@@ -16,6 +16,7 @@ from decimal import Decimal
 
 import asset_manager as assets
 import ace_adapter
+import resource_runtime
 
 RATE = 48000
 PLAN = "task/drama/drama-plan.json"
@@ -87,8 +88,17 @@ def locations():
     }
 
 
-def doctor():
+def doctor(deep=False):
+    """Lightweight, read-only readiness report with per-dimension states.
+
+    Never starts a model or a service: ACE status uses `ps --json` only; Tela/ComfyUI
+    services are not probed here. `deep=True` additionally reads the installed ACE CLI's
+    help text (still no service start). Inference verification is always NOT_RUN until a
+    real generated sample is checked.
+    """
     found = locations()
+    gpu_report = resource_runtime.probe_gpu()
+    gpu_state = gpu_report.get("status") or "UNKNOWN"
     report = {}
     for name, (_, files) in LAYOUT.items():
         root = found.get(name)
@@ -97,18 +107,62 @@ def doctor():
             for f in files
             if not root or not (root / f).is_file() or not (root / f).stat().st_size
         ]
-        report[name] = dict(
+        config_state = "CONFIGURED" if root else "NOT_CONFIGURED"
+        files_state = "PRESENT" if not missing else "MISSING"
+        service = {"status": "NOT_APPLICABLE", "evidence": "无独立服务"}
+        if name == "ace":
+            exe = ace_adapter.executable(root) if root else None
+            cli_state = "AVAILABLE" if exe and exe.is_file() else "UNAVAILABLE"
+            runtime_state = (
+                "READY" if cli_state == "AVAILABLE"
+                else ("NOT_CHECKED" if not root else "INVALID")
+            )
+            if exe and exe.is_file():
+                service = resource_runtime.ace_service_status(exe)
+            else:
+                service = {"status": "UNKNOWN", "evidence": "可执行文件不存在"}
+            model_state = "UNLOADED" if service["status"] == "STOPPED" else "UNKNOWN"
+        elif name in ("index", "moss"):
+            venv = root / ".venv/Scripts/python.exe" if root else None
+            cli_state = "AVAILABLE" if venv and venv.is_file() else "UNAVAILABLE"
+            runtime_state = (
+                "READY" if cli_state == "AVAILABLE"
+                else ("NOT_CHECKED" if not root else "INVALID")
+            )
+            model_state = "UNLOADED"
+        else:
+            cli_state, runtime_state, model_state = "NOT_CHECKED", "NOT_CHECKED", "UNLOADED"
+        dimensions = {
+            "config": config_state,
+            "files": files_state,
+            "runtime_env": runtime_state,
+            "cli": cli_state,
+            "service": service["status"],
+            "model": model_state,
+            "inference": "NOT_RUN",
+            "gpu_resource": gpu_state,
+        }
+        row = dict(
             root=str(root) if root else None,
             missing=missing,
             status="MISSING" if missing else "FILES_PRESENT",
+            dimensions=dimensions,
+            service_evidence=service.get("evidence"),
         )
-    return dict(
-        backends=report,
-        ffmpeg=shutil.which("ffmpeg"),
-        ffprobe=shutil.which("ffprobe"),
-        inference="NOT_RUN",
-        services="NOT_PROBED",
-    )
+        if deep and name == "ace" and root:
+            row["capabilities"] = ace_adapter.discover(root)
+        report[name] = row
+    deep_result = {
+        "backends": report,
+        "ffmpeg": shutil.which("ffmpeg"),
+        "ffprobe": shutil.which("ffprobe"),
+        "inference": "NOT_RUN",
+        "services": {name: row["dimensions"]["service"] for name, row in report.items()},
+        "gpu": gpu_report,
+        "deep": bool(deep),
+        "side_effects": "readonly: no model load, no service start, no lease acquired",
+    }
+    return deep_result
 
 
 def ace_capabilities():
@@ -1297,8 +1351,17 @@ def render(root, args):
         return result
     from audio_batch import execute
 
-    execute(root, [job])
-    return cached(job)
+    batches = execute(
+        root,
+        [job],
+        policy=getattr(args, "gpu_policy", None),
+        wait_seconds=getattr(args, "gpu_wait_seconds", None),
+    )
+    result = cached(job)
+    if batches:
+        result["resource"] = batches[0].get("resource")
+        result["service"] = batches[0].get("service")
+    return result
 
 
 def _retake_command(exe, song, at, seed, out):
@@ -1398,8 +1461,6 @@ def retake(root, args):
     if task_control.active_tasks(root):
         raise ValueError("工程有运行中或待核实的视频任务，请先检查 task status")
     gpu = host.probe()["gpu"]
-    if min_free_mb and (not gpu or gpu["free_mb"] < min_free_mb):
-        raise ValueError(f"无法确认显存满足 {min_free_mb} MiB，请稍后续作")
     log = local(root, f"logs/audio-ace-retake-{time.time_ns()}.log")
     log.parent.mkdir(parents=True, exist_ok=True)
     job = dict(
@@ -1427,13 +1488,33 @@ def retake(root, args):
 
     try:
         with log.open("xb") as log_stream, exclusive_audio(), ace_session(job):
-            publish(job, generate)
+            with resource_runtime.acquire(
+                "ace",
+                job=key,
+                min_free_mb=min_free_mb,
+                policy=getattr(args, "gpu_policy", None),
+                wait_seconds=getattr(args, "gpu_wait_seconds", None),
+                gpu=gpu,
+            ) as lease:
+                publish(job, generate)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
         raise ValueError(
             f"ace retake 执行失败，已完成的候选保留。查看 {log} ({type(exc).__name__})"
         ) from exc
     result = cached(job)
-    result["elapsed_seconds"] = round(time.monotonic() - start, 3)
+    elapsed = round(time.monotonic() - start, 3)
+    result["elapsed_seconds"] = elapsed
+    evidence = {"resource": dict(lease)}
+    service = job.get("service")
+    if service is not None:
+        service = dict(service)
+        if service.get("gpu_device") is None:
+            service["gpu_device"] = lease.get("device")
+        service["wait_seconds"] = lease.get("waited_seconds")
+        service["inference_seconds"] = elapsed
+        evidence["service"] = service
+    resource_runtime.merge_receipt(Path(job["output"]).parent, evidence)
+    result.update(evidence)
     return result
 
 
@@ -1494,32 +1575,47 @@ def song_score(root, args):
     if task_control.active_tasks(root):
         raise ValueError("工程有运行中或待核实的视频任务，请先检查 task status")
     gpu = host.probe()["gpu"]
-    if not gpu:
-        raise ValueError("未能探测 GPU 状态，请稍后续作")
     log = local(root, f"logs/audio-ace-score-{time.time_ns()}.log")
     log.parent.mkdir(parents=True, exist_ok=True)
     job = dict(backend="ace", base=str(base), request={"song": song, "format": fmt},
                key=key, inputs={}, install_fingerprint=digest(["ace-song-score", fmt, song]),
                output=output)
     folder.parent.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
     with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
         stage = Path(tmp) / "score"
         stage.mkdir()
         staged = stage / f"score.{fmt}"
         try:
             with log.open("xb") as stream, exclusive_audio(), ace_session(job):
-                subprocess.run(
-                    _song_score_command(exe, song, fmt, staged),
-                    cwd=base, stdout=stream, stderr=subprocess.STDOUT,
-                    check=True, timeout=900,
-                    env=dict(os.environ, HF_HUB_OFFLINE="1"),
-                )
+                with resource_runtime.acquire(
+                    "ace",
+                    job=key,
+                    min_free_mb=int(getattr(args, "min_free_mb", 0) or 0),
+                    policy=getattr(args, "gpu_policy", None),
+                    wait_seconds=getattr(args, "gpu_wait_seconds", None),
+                    gpu=gpu,
+                ) as lease:
+                    subprocess.run(
+                        _song_score_command(exe, song, fmt, staged),
+                        cwd=base, stdout=stream, stderr=subprocess.STDOUT,
+                        check=True, timeout=900,
+                        env=dict(os.environ, HF_HUB_OFFLINE="1"),
+                    )
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
             raise ValueError(
                 f"ace score 执行失败。查看 {log} ({type(exc).__name__})"
             ) from exc
         if not staged.is_file() or staged.stat().st_size == 0:
             raise ValueError("ACE 未写出乐谱文件：" + staged.name)
+        elapsed = round(time.monotonic() - start, 3)
+        service = job.get("service")
+        if service is not None:
+            service = dict(service)
+            if service.get("gpu_device") is None:
+                service["gpu_device"] = lease.get("device")
+            service["wait_seconds"] = lease.get("waited_seconds")
+            service["inference_seconds"] = elapsed
         receipt = {
             "schema": "ace-score/v1",
             "mode": "score",
@@ -1532,6 +1628,8 @@ def song_score(root, args):
             "source": "ace_library",
             "verification": "UNVERIFIED",
             "ace_version": capabilities.get("version"),
+            "resource": dict(lease),
+            "service": service,
         }
         assets.write_json_atomic(stage / "result.json", receipt)
         stage.rename(folder)
@@ -1771,10 +1869,22 @@ def music_source(root, args):
 def main(argv):
     parser = argparse.ArgumentParser(prog="h3av audio")
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("doctor", help="只检查本地文件")
+    sub.add_parser(
+        "doctor",
+        help="只读就绪报告：配置/文件/环境/CLI/服务/模型/推理/GPU 多维度，不启动模型",
+    ).add_argument("--deep", action="store_true", help="额外读取 ACE CLI 帮助（仍不启动服务）")
     sub.add_parser(
         "ace-capabilities", help="探测已安装 ACE CLI 的原生控制接口（不启动模型）"
     )
+    gpu_choices = list(resource_runtime.POLICIES)
+
+    def add_gpu_args(target):
+        target.add_argument("--min-free-mb", type=int, default=0,
+                            help="GPU 租约前可用显存下限（MiB）")
+        target.add_argument("--gpu-policy", choices=gpu_choices, default=None,
+                            help="GPU 资源冲突策略，缺省读 H3AV_RESOURCE_POLICY 或 auto")
+        target.add_argument("--gpu-wait-seconds", type=float, default=None,
+                            help="等待资源释放的最长秒数，缺省读 H3AV_GPU_WAIT_S 或 0")
     ops = {}
     for name in (
         "direct",
@@ -1838,9 +1948,7 @@ def main(argv):
         help="只处理指定后端，可重复",
     )
     batch.add_argument("--execute", action="store_true")
-    batch.add_argument(
-        "--min-free-mb", type=int, default=0, help="每批启动前可用显存下限（MiB）"
-    )
+    add_gpu_args(batch)
     run = ops["render"]
     run.add_argument("--backend", choices=["index", "moss", "ace"], required=True)
     words = run.add_mutually_exclusive_group()
@@ -1857,16 +1965,18 @@ def main(argv):
              "score/write_score/score_output/reference_audio/whole_song）",
     )
     run.add_argument("--execute", action="store_true")
+    add_gpu_args(run)
     again = ops["retake"]
     again.add_argument("--song", required=True, help="ACE 曲库歌曲 ID、唯一前缀或标题")
     again.add_argument("--at", type=float, required=True, help="保留前缀的秒数")
     again.add_argument("--seed", type=int, default=None)
     again.add_argument("--parent-candidate", help="来源候选 key（记录新旧候选关系）")
-    again.add_argument("--min-free-mb", type=int, default=0)
+    add_gpu_args(again)
     again.add_argument("--execute", action="store_true")
     sheet = ops["score"]
     sheet.add_argument("--song", required=True, help="ACE 曲库歌曲 ID、唯一前缀或标题")
     sheet.add_argument("--format", choices=list(ace_adapter.SCORE_FORMATS), default="abc")
+    add_gpu_args(sheet)
     sheet.add_argument("--execute", action="store_true")
     ops["extract"].add_argument("--file", type=Path, required=True)
     ops["extract"].add_argument("--start", type=float, default=0)
@@ -1878,7 +1988,7 @@ def main(argv):
     args = parser.parse_args(argv)
     try:
         if args.action == "doctor":
-            result = doctor()
+            result = doctor(deep=bool(getattr(args, "deep", False)))
         elif args.action == "ace-capabilities":
             result = ace_capabilities()
         else:

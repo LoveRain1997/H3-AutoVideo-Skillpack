@@ -1,6 +1,7 @@
 """Build an in-memory episode queue from the director plan and candidate receipts."""
 
 import argparse
+from contextlib import nullcontext
 import json
 from contextlib import contextmanager
 import os
@@ -9,6 +10,8 @@ import subprocess
 import time
 
 import audio_production as audio
+import resource_runtime
+from resource_runtime import ace_session
 import task_control
 import tela_window_plan as host
 
@@ -34,37 +37,17 @@ def exclusive_audio():
         yield
 
 
-@contextmanager
-def ace_session(job):
-    """Release only a local service started for this call. Leave preexisting sessions alone."""
-    if job["backend"] != "ace" or os.getenv("ACEMUSIC_HOST"):
-        yield
-        return
-    exe = str(Path(job["base"]) / "bin/acemusic.exe")
-
-    def status():
-        return json.loads(subprocess.check_output([exe, "ps", "--json"], timeout=15))
-
-    started_here = status().get("running") is False
-    try:
-        yield
-    finally:
-        if started_here:
-            state = status()
-            if (
-                state.get("running")
-                and not state.get("busy")
-                and not state.get("generating")
-            ):
-                subprocess.run(
-                    [exe, "service", "stop", "--json"],
-                    check=True,
-                    timeout=90,
-                    stdout=subprocess.DEVNULL,
-                )
+def _attach_evidence(batch, entry):
+    """Copy resource/service evidence onto each candidate receipt in this batch."""
+    for job in batch:
+        folder = Path(job["output"]).parent
+        resource_runtime.merge_receipt(folder, {
+            "resource": entry.get("resource"),
+            "service": entry.get("service"),
+        })
 
 
-def execute(root, jobs, min_free_mb=0, plan_hash=None):
+def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds=None):
     if not jobs:
         return []
     batches = []
@@ -73,47 +56,75 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None):
             group = [j for j in jobs if j["backend"] == backend and not audio.cached(j)]
             if not group:
                 continue
-            for batch in [[j] for j in group] if backend == "ace" else [group]:
-                if task_control.active_tasks(root):
-                    raise ValueError(
-                        "工程有运行中或待核实的视频任务，请先检查 task status"
-                    )
-                if (
-                    plan_hash
-                    and audio.assets._sha256_file(audio.local(root, audio.PLAN))
-                    != plan_hash
-                ):
-                    raise ValueError("导演计划已变化，请重新预览")
-                gpu = host.probe()["gpu"]
-                if min_free_mb and (not gpu or gpu["free_mb"] < min_free_mb):
-                    raise ValueError(f"无法确认显存满足 {min_free_mb} MiB，请稍后续作")
-                log = audio.local(root, f"logs/audio-{backend}-{time.time_ns()}.log")
-                log.parent.mkdir(parents=True, exist_ok=True)
-                start = time.monotonic()
-                try:
-                    with log.open("xb") as stream, ace_session(batch[0]):
-                        audio.launch(batch, stream)
-                    if not all(audio.cached(j) for j in batch):
-                        raise ValueError("候选缺失")
-                except (
-                    OSError,
-                    subprocess.SubprocessError,
-                    ValueError,
-                    KeyError,
-                ) as exc:
-                    raise ValueError(
-                        f"{backend} 执行失败，已完成候选保留。查看 {log} ({type(exc).__name__})"
-                    ) from exc
-                batches.append(
-                    dict(
-                        backend=backend,
-                        count=len(batch),
-                        log=str(log),
-                        seconds=round(time.monotonic() - start, 3),
-                        gpu_before=gpu,
-                        gpu_after=host.probe()["gpu"],
-                    )
-                )
+            groups = [[j] for j in group] if backend == "ace" else [group]
+            done = []
+            # One service session per backend group: consecutive jobs reuse the service
+            # instead of stopping and re-warming between candidates.
+            session = ace_session(group[0]) if backend == "ace" else nullcontext()
+            with session:
+                for batch in groups:
+                    if task_control.active_tasks(root):
+                        raise ValueError(
+                            "工程有运行中或待核实的视频任务，请先检查 task status"
+                        )
+                    if (
+                        plan_hash
+                        and audio.assets._sha256_file(audio.local(root, audio.PLAN))
+                        != plan_hash
+                    ):
+                        raise ValueError("导演计划已变化，请重新预览")
+                    gpu = host.probe()["gpu"]
+                    log = audio.local(root, f"logs/audio-{backend}-{time.time_ns()}.log")
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    with resource_runtime.acquire(
+                        backend,
+                        job=batch[0].get("key", ""),
+                        min_free_mb=min_free_mb,
+                        policy=policy,
+                        wait_seconds=wait_seconds,
+                        gpu=gpu,
+                    ) as lease:
+                        start = time.monotonic()
+                        try:
+                            with log.open("xb") as stream:
+                                audio.launch(batch, stream)
+                            if not all(audio.cached(j) for j in batch):
+                                raise ValueError("候选缺失")
+                        except (
+                            OSError,
+                            subprocess.SubprocessError,
+                            ValueError,
+                            KeyError,
+                        ) as exc:
+                            raise ValueError(
+                                f"{backend} 执行失败，已完成候选保留。查看 {log} ({type(exc).__name__})"
+                            ) from exc
+                        elapsed = round(time.monotonic() - start, 3)
+                        done.append(
+                            dict(
+                                backend=backend,
+                                count=len(batch),
+                                log=str(log),
+                                seconds=elapsed,
+                                inference_seconds=elapsed,
+                                gpu_before=gpu,
+                                gpu_after=host.probe()["gpu"],
+                                resource=lease,
+                            )
+                        )
+                service = group[0].get("service")
+            if service is None:
+                service = resource_runtime.external_service_evidence(backend)
+            for entry, batch in zip(done, groups):
+                entry["service"] = dict(service)
+                if entry["service"].get("gpu_device") is None and entry["resource"].get("device") is not None:
+                    entry["service"]["gpu_device"] = entry["resource"]["device"]
+                entry["service"]["wait_seconds"] = entry["resource"].get("waited_seconds")
+                entry["service"]["inference_seconds"] = entry.get("inference_seconds")
+                if service.get("service_started_by_skill") and entry is done[0]:
+                    entry["service"]["warmup_inference_seconds"] = entry.get("inference_seconds")
+                _attach_evidence(batch, entry)
+            batches.extend(done)
     return batches
 
 
@@ -269,7 +280,12 @@ def produce(root, args):
     )
     if args.execute and not blocked:
         result["batches"] = execute(
-            root, list(pending.values()), args.min_free_mb, fingerprint
+            root,
+            list(pending.values()),
+            args.min_free_mb,
+            fingerprint,
+            policy=getattr(args, "gpu_policy", None),
+            wait_seconds=getattr(args, "gpu_wait_seconds", None),
         )
         for row in rows:
             if row.get("key") in pending:

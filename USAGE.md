@@ -624,7 +624,7 @@ timing 与混音共用 48 kHz 解码。NEEDS_RECORDING 缺配音，NEEDS_EVENT �
 
 ### 资产制作与交付
 
-1. 运行 `python scripts/h3av.py audio doctor`。在用户目录 .h3-autovideo/audio-paths.json 设置 audio_root（包含 services/tts-index、services/sfx-moss 和 models/MOSS-SoundEffect-v2.0）、ace_root（含 bin/acemusic.exe 和 models），可用 H3_AUDIO_ROOT、H3_ACE_ROOT 覆盖。FILES_PRESENT 只确认关键文件。已有音频可以直接登记，剪辑需要 FFmpeg 和 FFprobe。
+1. 运行 `python scripts/h3av.py audio doctor`。在用户目录 .h3-autovideo/audio-paths.json 设置 audio_root（包含 services/tts-index、services/sfx-moss 和 models/MOSS-SoundEffect-v2.0）、ace_root（含 bin/acemusic.exe 和 models），可用 H3_AUDIO_ROOT、H3_ACE_ROOT 覆盖。默认 doctor 只读：每个后端分别报告配置、文件（PRESENT/MISSING）、运行环境、CLI、服务、模型、推理（NOT_RUN）与 GPU 资源八个维度，不启动服务或模型；`--deep` 额外读取已安装 ACE CLI 帮助（仍不启动服务）。ACE 服务状态只用 `ps --json`，探测失败为 UNKNOWN。已有音频可以直接登记，剪辑需要 FFmpeg 和 FFprobe。
 2. 从已有试音视频截取无背景音乐、无其他说话人的片段。试听确认后，用实际 SHA256 和确认记录登记。将 voice_profiles[].reference_audio_id 指向 voice-A。台词的 voice_profile_id 指向同角色 voice_id。
 
 ```powershell
@@ -635,7 +635,7 @@ python scripts/h3av.py audio render --project P --backend moss --seconds 3 --pro
 python scripts/h3av.py audio render --project P --backend ace --seconds 30 --prompt "低声部弦乐，缓慢，纯器乐"
 ```
 
-3. render 默认预览。仅经授权后追加 `--execute` 生成候选。IndexTTS 使用 checkpoints 下的 2.5，MOSS 制作音效和环境声，ACE 独立版制作音乐。逐条试听，使用返回的实际文件路径。已确认的台词登记为 dialogue，把 dialogue_lines[].audio_asset_id 设为对应 ID。台词超出事件长度时调整表演或导演时间轴。sound_events 绑定 sfx，ambience_beds 绑定 ambience，diegetic_music 和 non_diegetic_score 绑定 music，均使用 audio_asset_id，可调 gain_db。音效和音乐按事件区间截取，不自动循环。
+3. render 默认预览（只读：不申请 GPU 租约、不启动或关闭服务、不改变缓存 key）。仅经授权后追加 `--execute` 生成候选；`render` / `produce` / `retake` / `score` 可加 `--min-free-mb`、`--gpu-policy auto|wait|fail_fast|parallel`、`--gpu-wait-seconds`（也可用 H3AV_RESOURCE_POLICY / H3AV_GPU_WAIT_S）。资源协调与视频 Runner 共用同一租约；不自动降分辨率、缩短时长、换模型或结束外部进程；回执记录 resource/service 证据。IndexTTS 使用 checkpoints 下的 2.5，MOSS 制作音效和环境声，ACE 独立版制作音乐。逐条试听，使用返回的实际文件路径。已确认的台词登记为 dialogue，把 dialogue_lines[].audio_asset_id 设为对应 ID。台词超出事件长度时调整表演或导演时间轴。sound_events 绑定 sfx，ambience_beds 绑定 ambience，diegetic_music 和 non_diegetic_score 绑定 music，均使用 audio_asset_id，可调 gain_db。音效和音乐按事件区间截取，不自动循环。
 
 ```powershell
 python scripts/h3av.py audio register --project P --kind dialogue --line LINE-001 --id speech-1 --file line.wav --sha256 HASH --approval "确认记录"

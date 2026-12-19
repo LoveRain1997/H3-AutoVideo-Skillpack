@@ -131,13 +131,24 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
 - 真机预览（2026-12-19，`E:\ACE-Music` 0.3.2）：`music_control` 同时给出 `tempo 104 required`、`E-flat major`、`6/8`、`score=motif.abc`、`score_output abc`、`reference_audio=reference.wav(3s)` 时，`audio render` 预览返回 `NOT_RUN`、`ace_plan.conflicts`（乐谱头 `E minor/4/4` 被显式字段覆盖 `keyscale, timesignature`）、`limitations`（6/8 分母未受控）、`warnings`（required UNVERIFIED、reference_audio 非原生）与 `flags.cover=true`；预览未创建候选/日志目录，`acemusic ps --json` 仍为 `running:false`。
 - 无 GPU 测试覆盖（`tests/test_audio_production.py` 类 `AceControlBatchB`）：B01 短 ABC 动机传入与 `--score/--abc/--score-output` 命令；B02 Score + Plan 冲突、6/8 分母限制、`required` 警告、调性写法边界；B03 Score Output 缺失报错/哈希绑定与 `audio score`；B04 参考音频越界、时长上限、命令传递、执行前篡改与回执哈希；B05 retake 预览/语义/父候选/执行不覆盖原候选；B06 `--whole-song`；B07 旧 Caption + Lyrics 路线不变；B08 各能力不支持时明确报错不静默降级；B09 输入乐谱被修改导致 key 变化与候选缓存失效；B10 预览不启动服务、不写候选或日志。真实生成与控制遵循度仍待授权后实测。
 
+## Batch C：统一运行时资源管理（P2.5–P2.7）
+
+公共协调实现在 `tools/resource_runtime.py`，独立 Audio Runtime（`audio_production.py` / `audio_batch.py`）与视频 Runner（`runner/run_all.py` 的 `run_one()`）共用同一套 GPU 租约；证据写进候选 `result.json` 与 Runner 日志。
+
+- **Audio Doctor 多维只读状态**：`audio doctor` 默认不启动模型/服务、不申请租约，每个后端报告 `dimensions`：`config`（CONFIGURED / NOT_CONFIGURED）、`files`（PRESENT / MISSING）、`runtime_env`（READY / INVALID / NOT_CHECKED）、`cli`（AVAILABLE / UNAVAILABLE）、`service`（RUNNING / STOPPED / UNKNOWN / NOT_APPLICABLE）、`model`（LOADED / UNLOADED / UNKNOWN）、`inference`（NOT_RUN 直到真实推理验证）、`gpu_resource`（AVAILABLE / BUSY / UNAVAILABLE / UNKNOWN）。`audio doctor --deep` 额外读取已安装 ACE CLI 帮助（仍不启动服务）。ACE 服务状态只用 `ps --json`；探测失败返回 UNKNOWN，不伪造 STOPPED；不使用会自动拉起服务的 `list` / `show` 做健康检查。
+- **GPU 资源协调**：读 `nvidia-smi` CSV，支持多卡、`CUDA_VISIBLE_DEVICES` 过滤与 `H3AV_GPU_DEVICE` 指定；无 `nvidia-smi` 为 UNAVAILABLE（非 NVIDIA 且 `min_free_mb=0` 仍可继续），探测失败为 UNKNOWN。策略 `auto` / `wait` / `fail_fast` / `parallel`（`--gpu-policy` 或 `H3AV_RESOURCE_POLICY`；等待上限 `--gpu-wait-seconds` 或 `H3AV_GPU_WAIT_S`，默认 0 即立即返回）。多卡按可用显存从高到低尝试，占用时尝试下一张卡；`parallel` 仅在用户显式选择时跳过独占锁，仍检查显存并记录 `exclusive:false`。资源不足只等待或明确报错，**不自动降分辨率、缩短视频、切模型、结束外部进程或卸载他人模型**。
+- **跨进程锁**：每张卡一个 `$H3AV_HOME/leases/gpu-<index>.lock`（无卡时 `gpu-any.lock`），互斥有效性由操作系统文件锁（Windows `msvcrt.locking` / POSIX `fcntl.flock`）判定而非 PID；进程崩溃后锁自动释放，下一调用者回收并在证据标 `stale_recovered`。元数据写在锁字节之前的固定区域，Windows 字节锁不阻挡只读查看。现有 `$H3AV_HOME/audio.lock` 继续只承担音频任务互斥，两者不循环等待。
+- **服务生命周期**：`ace_session` 只停止“本次自己拉起且原本未运行”的 ACE 服务；执行前已运行记 `external` 并保持运行；`ACEMUSIC_HOST` 记 `external-host-env`；`H3AV_KEEP_ACE_SERVICE=1` 保留自启服务（`kept_by_policy`）；探测失败或 busy/generating 不强停。连续 ACE 候选在 `audio_batch.execute()` 中整组共用一个服务会话，不逐个关闭再预热。Tela CLI 记 `ephemeral_child`，Tela server 与 ComfyUI 服务记 `external`，本层不关闭。
+- **回执证据**：`resource` 记录 `backend` / `policy` / `min_free_mb` / `waited` / `waited_seconds` / `device` / `device_name` / `gpu_status` / `gpu_probe_error` / `exclusive` / `lease`（路径、token、`stale_recovered`、`released`）/ `acquired_at` / `released_at` / `gpu_after`；`service` 记录 `ownership` / `started_before` / `service_started_by_skill` / `gpu_device` / `wait_seconds` / `warmup_seconds` / `warmup_inference_seconds` / `inference_seconds` / `release_policy` / `release_action` / `end_status` / `error` / `started_at` / `ended_at`。Runner 在 `run_one()` 用 `resource_runtime.guard_generation()` 包住提交/等待/下载段，同格式证据写入日志。
+- **离线与无副作用探测覆盖**：`tests/test_resource_runtime.py` 对应 C01–C14。本轮不授权真实音乐生成，实际音乐控制与听感仍为 `UNVERIFIED`。
+
 ## 操作事实与已知限制（当前环境实测）
 
 - **`examples` 可用，`show <内置编号>` 不可用**：`acemusic show 52` 这类内置示例编号会报 `No song matches`，并可能触发生效服务的拉起/模型预热（实测卡在预热 173 s+）。要读回自己生成的计划，请用 `acemusic show <run 输出的真实 id>`；看服务状态用 `ps --json`（running/readiness）。
 - **首次启动/预热可长达数分钟**：在 `audio render --execute` 前告知用户；预热期间不要误判为卡死。
-- **服务归属**：`audio_batch.py` 约定只停止"本次自己启动且原本未运行"的服务，已有服务保持原样（"Leave preexisting sessions alone"）。外部已有 ACE 服务不要擅自 `service stop`；用户手动管控。
-- **显存争用**：本机 RTX 5080 16GB 同时跑 Tela 视频渲染与 ACE 会争抢显存（Tela 曾占 14.6 GB）。生成前检查 GPU 空闲/等待，不杀其他任务、不降视频质量（后续 P2 将做通用资源协调）。
-- **`audio doctor` 现状**：只报告关键文件存在（`FILES_PRESENT`）与 `inference: NOT_RUN` / `services: NOT_PROBED`；不代表推理已验证，不要把它当"可生成"证明。
+- **服务归属**：`ace_session`（`tools/resource_runtime.py`）只停止"本次自己启动且原本未运行"的服务，执行前已运行或 `ACEMUSIC_HOST` 指定的服务记外部归属并保持原样。外部已有 ACE 服务不要擅自 `service stop`；用户手动管控。`H3AV_KEEP_ACE_SERVICE=1` 可保留自建服务供连续任务复用。
+- **显存争用**：本机 RTX 5080 16GB 同时跑 Tela 视频渲染与 ACE 会争抢显存（Tela 曾占 14.6 GB）。Batch C 已接入公共 GPU 租约与策略（见上节），不杀其他任务、不降分辨率/时长/模型。缺少 `nvidia-smi` 的环境资源状态为 UNAVAILABLE，需 `min_free_mb=0` 才可继续；探测失败为 UNKNOWN，不当作显存充足或停止。
+- **`audio doctor` 现状**：只读多维状态（配置/文件/环境/CLI/服务/模型/推理/GPU），不启动服务或模型；`inference: NOT_RUN` 与 `gpu_resource` 独立展示，不代表推理已验证，不要把它当"可生成"证明。ACE 状态只用 `ps --json`，失败返回 UNKNOWN。
 - **`h3av reading plan --skill` 等 CLI 仅覆盖原 5 个独立 Skill**：music-director 已注册（见 `USAGE.md`）；旧命令行为以实际 CLI 为准。
 
 ## 实测样例（2026-12-19，《起雾的车窗》）

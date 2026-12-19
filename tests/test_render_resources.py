@@ -90,12 +90,23 @@ class Resources(unittest.TestCase):
         self.assertEqual(advise(job)["strategy"], "addguide_chain")
 
     def test_ambiguous_device(self):
-        with patch.dict(os.environ, {"H3AV_DISABLE_TELA_PROBE":""}), patch.object(
-                subprocess,"check_output",return_value="0, gpu, 1, 16000, 14000\n1, other, 2, 8000, 7000"):
-            os.environ.pop("CUDA_VISIBLE_DEVICES",None)
-            self.assertIsNone(tw.probe()["gpu"])
-            os.environ["CUDA_VISIBLE_DEVICES"]="1"
-            self.assertEqual(tw.probe()["gpu"]["free_mb"],7000)
+        os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+        os.environ.pop("H3AV_GPU_DEVICE", None)
+        rows = "0, gpu, 1, 16000, 14000\n1, other, 2, 8000, 7000"
+        with patch.dict(os.environ, {"H3AV_DISABLE_TELA_PROBE": ""}), patch.object(
+                subprocess, "check_output", return_value=rows), patch(
+                "resource_runtime.shutil.which", return_value="nvidia-smi"):
+            host = tw.probe()
+            self.assertEqual(len(host["gpus"]), 2)
+            self.assertEqual(host["gpu"]["free_mb"], 14000)  # multi-GPU: primary = most free
+            with patch.dict(os.environ, {"H3AV_GPU_DEVICE": "1"}):
+                self.assertEqual(tw.probe()["gpu"]["free_mb"], 7000)
+            os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+            try:
+                self.assertEqual(tw.probe()["gpu"]["free_mb"], 7000)
+                self.assertEqual(len(tw.probe()["gpus"]), 1)
+            finally:
+                os.environ.pop("CUDA_VISIBLE_DEVICES", None)
 
     def test_history_is_local(self):
         key = self.advice(16000)["history_key"]

@@ -4056,56 +4056,64 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 所以此分支只处理旧版本留下的状态。
         log(f"{key} 上次留在 intent（无 prompt_id），判定未成功提交，自动重试")
         e = None                     # 必须先清空，再进入下面的 render + submit
-    if e and e["status"] == "submitted" and e.get("prompt_id"):
-        log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
-        pid = e["prompt_id"]
-    else:
-        g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
-                   refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
-                   chain_image=chain_image, first_frame=first_frame, last_frame=last_frame,
-                   guide_has_audio=guide_has_audio, pins=pins, keyframe_until=keyframe_until,
-                   combo_lookup=make_combo_lookup(client.object_info),
-                   width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
-                   fps=cfg_defaults.get("fps", 24),
-                   **{k: cfg_defaults[k] for k in
-                      ("aspect_ratio", "megapixels", "profile", "quality_profile", "align")
-                      if k in cfg_defaults})
-        # 提交意图与提交动作放进同一个 try：submit 失败时把 intent 收敛为
-        # failed，绝不留下永久卡死的 intent（教训：HTTP 400 失败后 intent
-        # 残留，禁止重投，用户只能手删 .run_state.json）。
-        if addguide:
-            source = (mapping.get("video_input") or {}).get("node")
-            loader = g.get(str(source), {})
-            if "VHS_LoadVideo" not in loader.get("class_type", ""):
-                fail(f"{key}: AddGuide 未绑定视频加载节点")
-            # render() applies the ordinary guide cap. A continuation must see the real tail.
-            loader["inputs"].update(frame_load_cap=0, skip_first_frames=0)
-            problems = addguide_wiring_errors(g, key)
-            if problems:
-                fail("；".join(problems))
-        state.set(key, fingerprint, "intent")            # 先持久化提交意图
+    import resource_runtime
+
+    engine_name = "tela" if isinstance(client, TelaClient) else "comfyui"
+    with resource_runtime.guard_generation(engine_name, client, key) as lease:
+        log(f"{key} 资源协调：backend={lease['backend']} policy={lease['policy']} "
+            f"device={lease.get('device')} 等待={lease.get('waited_seconds')}s "
+            f"服务归属={lease['service'].get('ownership')} 释放={lease['service'].get('release_action')}")
+        client.last_resource = lease
+        if e and e["status"] == "submitted" and e.get("prompt_id"):
+            log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
+            pid = e["prompt_id"]
+        else:
+            g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
+                       refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
+                       chain_image=chain_image, first_frame=first_frame, last_frame=last_frame,
+                       guide_has_audio=guide_has_audio, pins=pins, keyframe_until=keyframe_until,
+                       combo_lookup=make_combo_lookup(client.object_info),
+                       width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
+                       fps=cfg_defaults.get("fps", 24),
+                       **{k: cfg_defaults[k] for k in
+                          ("aspect_ratio", "megapixels", "profile", "quality_profile", "align")
+                          if k in cfg_defaults})
+            # 提交意图与提交动作放进同一个 try：submit 失败时把 intent 收敛为
+            # failed，绝不留下永久卡死的 intent（教训：HTTP 400 失败后 intent
+            # 残留，禁止重投，用户只能手删 .run_state.json）。
+            if addguide:
+                source = (mapping.get("video_input") or {}).get("node")
+                loader = g.get(str(source), {})
+                if "VHS_LoadVideo" not in loader.get("class_type", ""):
+                    fail(f"{key}: AddGuide 未绑定视频加载节点")
+                # render() applies the ordinary guide cap. A continuation must see the real tail.
+                loader["inputs"].update(frame_load_cap=0, skip_first_frames=0)
+                problems = addguide_wiring_errors(g, key)
+                if problems:
+                    fail("；".join(problems))
+            state.set(key, fingerprint, "intent")            # 先持久化提交意图
+            try:
+                pid = client.submit(g)                       # 再提交
+            except Exception as ex:
+                # pre_submit=True 表示从未进入 CF 队列，无重复提交风险 →
+                # 下次直接自动重试，不需要用户记住 --retry-failed。
+                state.set(key, fingerprint, "failed",
+                          error="submit failed: " + str(ex)[:460], pre_submit=True)
+                raise
+            state.set(key, fingerprint, "submitted", prompt_id=pid)  # 再写回 id
+            log(f"{key} 已提交：{pid}")
         try:
-            pid = client.submit(g)                       # 再提交
+            outs = client.wait(pid)
+            info = client.pick_output(outs, (mapping.get(node_key) or {}).get("node"), kinds=kinds)
+            client.download(info, target, kind=kinds[0])
+            state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
+                      res_sig=res_signature(), run_id=run_id)
+            log(f"{key} 完成：{target}")
+            return target
         except Exception as ex:
-            # pre_submit=True 表示从未进入 CF 队列，无重复提交风险 →
-            # 下次直接自动重试，不需要用户记住 --retry-failed。
-            state.set(key, fingerprint, "failed",
-                      error="submit failed: " + str(ex)[:460], pre_submit=True)
+            state.set(key, fingerprint, "failed", error=str(ex)[:500], prompt_id=pid,
+                      **({"lost": True} if getattr(ex, "lost", False) else {}))
             raise
-        state.set(key, fingerprint, "submitted", prompt_id=pid)  # 再写回 id
-        log(f"{key} 已提交：{pid}")
-    try:
-        outs = client.wait(pid)
-        info = client.pick_output(outs, (mapping.get(node_key) or {}).get("node"), kinds=kinds)
-        client.download(info, target, kind=kinds[0])
-        state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
-                  res_sig=res_signature(), run_id=run_id)
-        log(f"{key} 完成：{target}")
-        return target
-    except Exception as ex:
-        state.set(key, fingerprint, "failed", error=str(ex)[:500], prompt_id=pid,
-                  **({"lost": True} if getattr(ex, "lost", False) else {}))
-        raise
 
 
 cfg_defaults = {}

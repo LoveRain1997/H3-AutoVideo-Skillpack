@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 620,
+  "file_count": 623,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 63158,
-      "sha256": "f755bc8675c9f20063e9cb6763b698d4c3314389e9c6510f94c7074e8ae81a36"
+      "bytes": 63890,
+      "sha256": "ca9e63bdf35b430e26504e5ca71d615f7c5860be43b1208a2b1c9b0d827a9c37"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "references/ace-music.md",
-      "bytes": 24602,
-      "sha256": "3d2c4cf9d97f19055685b60c27bf94d5547f5f0e5c1237e592162dee62927493"
+      "bytes": 28666,
+      "sha256": "5edc1caba19c5ebbeba35cdb58c09681ef2696f898870c474be7ecb15de2f973"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -1231,6 +1231,11 @@
       "sha256": "2ec7aa8de6fe22c5d1cf9001fac8748c212917ab28d438967e444d88a1e8d609"
     },
     {
+      "path": "reports/qwen21-native-image-migration-plan.md",
+      "bytes": 12494,
+      "sha256": "69bf069a37f489ade23ca815d8cc9df0b9295ec00a949196fe640059952a62b9"
+    },
+    {
       "path": "reports/workflow-profile-execution-strategy-spec.md",
       "bytes": 13177,
       "sha256": "33ec2a8deb18f68aa51fed0e9ab63676407c47f59049f3445c46527421a96504"
@@ -1257,8 +1262,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 327951,
-      "sha256": "e972f58ed688f32dc382818a1b31eb73197f461d7bf0e20557ff5da75709915d"
+      "bytes": 328655,
+      "sha256": "cd9603c22268c9c5b26e980287e2644bbf1fc3d67e4c58718c8917cd086cc0de"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1807,8 +1812,8 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 19194,
-      "sha256": "59fb7ec4c7ac545ae62b3114b0833cdf270cf8e74121cc372511808ea1ffa850"
+      "bytes": 19657,
+      "sha256": "41abcb459683f7f4e1b57afac82237ff58a18bfe0e628be7686bafe8f6cab00e"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
@@ -2182,8 +2187,13 @@
     },
     {
       "path": "tests/test_render_resources.py",
-      "bytes": 20040,
-      "sha256": "32bece164c17ed2ebbf2f50b69b96ce3d3c26dc6ef49b07b3ae0cf18c69f69a5"
+      "bytes": 20621,
+      "sha256": "9c0377b83a4e9f21bf99492462ef7d3573d4fad6eb77e168d7415c6cdc593d84"
+    },
+    {
+      "path": "tests/test_resource_runtime.py",
+      "bytes": 26669,
+      "sha256": "3a0fc30f7d5fa8e612fe577208abbcb26b0ccbcbc38e50e8fcb768a880e5bbf0"
     },
     {
       "path": "tests/test_review_coverage.py",
@@ -2262,13 +2272,13 @@
     },
     {
       "path": "tools/audio_batch.py",
-      "bytes": 11119,
-      "sha256": "c43667b01f22fcad65abf8286ae441686d4cf981228799687816ecd076a3b17a"
+      "bytes": 12588,
+      "sha256": "0b359e83ae08bfee30468268e258cbd2ce4f30b21600f41ad327e3436e670574"
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 76399,
-      "sha256": "2096e71a1b3d5a26f28f69c78fffe59b0adb60f345a6e80676f57d52b94d37ac"
+      "bytes": 81507,
+      "sha256": "9a9707f735c00eed5a9327f5ca1fed5fa27f25c8c0e99741f8f1641367e4d513"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -2971,6 +2981,11 @@
       "sha256": "71d8aa9e6810ceb9f0206f5802a9056224d50a73eafcd988a6f6f4500b999678"
     },
     {
+      "path": "tools/resource_runtime.py",
+      "bytes": 23352,
+      "sha256": "cc44fad3b561f15f91ce26a663ef1c9f6ac4440d4284befeafa5843adeaef861"
+    },
+    {
       "path": "tools/review_coverage.py",
       "bytes": 8979,
       "sha256": "f3d44db662aaa6f118580b88ca4221219785e0d62d86281c81a05f02c7e9aeac"
@@ -3057,8 +3072,8 @@
     },
     {
       "path": "tools/tela_window_plan.py",
-      "bytes": 24275,
-      "sha256": "1f27a90d41ab2fa9d104d7d53729f0eaa991592fec839fb47aa7ab7c005c1d67"
+      "bytes": 23655,
+      "sha256": "9646ed90dc957fd22513c9d55d7145f923c5f0591a5456e4a67cfac56b9397b9"
     },
     {
       "path": "tools/token_ledger.py",
