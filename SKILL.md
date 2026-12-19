@@ -42,10 +42,11 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 | 写歌、作词、作曲、编曲、配乐、BGM、角色歌、先作曲再编舞、看图配乐 | **音乐任务统一进入 `skills/music-director/SKILL.md`**（专业音乐创作层，先判交付终点：只要歌词/填词/纯音乐设计/Suno 或 ACE 提示词时交付即止，不启动模型、不建视频工程）。需要生成时由适配层调用 ACE（见 [ACE 适配卡](references/ace-music.md)），须用户授权。已有音乐分析走 `music-analysis`，已有母带交接不重新生成。 |
 | 舞蹈 MV | dance，完整分析音乐、参考权责与全片编舞，再分段 |
 | 短剧配音、音效、环境声或配乐 | 先读 [声音导演](skills/drama-director/references/audio-direction.md) 与 [短剧声音](USAGE.md#短剧声音)。沿用同一场景时间轴，先核对角色试音与声音来源。配乐/主题曲/角色歌的音乐创作由音乐导演专业实现（总导演定情绪节奏与用途）；仅检查时用 `audio doctor`，生成须单独授权。 |
+| 短剧分镜预演（生成前强制） | 提示词复核通过并 `h3av build` 后，按 `IMAGE_GEN.md` 用本地已选 Qwen 图像引擎对全部计划镜头 `prepare` → 逐镜写静态图提示词 → `render-all` → `pack` 纯图片宫格 → 逐页检查后 `approve` 写 `task/storyboard-preview.json`。缺失、过期、丢镜、占位图或未确认会阻断 build 合同与 `h3av run`/Runner。`h3av storyboard` 文字/参数核对板仅作辅助，不能替代真实图片宫格。 |
 | 短剧视频 | 由总导演按 [节奏与兑现](skills/drama-director/references/short-drama-directing.md#节奏与兑现) 结合剧情、受众与原作决定风格并写入导演计划。drama，按全集因果、表演、时钟、声音与调度设计，Job 从 Scene 切片 |
 | 动作迁移 | motion_transfer，逐一分析全部源视频，再做统一迁移方案 |
 | 互动小说 | galgame，交付 galgame.json 和 galgame_launcher.py，按 `GALGAME_MODE.md` 执行 |
-| 图片与分镜预演 | `IMAGE_GEN.md`。按需启用，预演图转首帧需明确选择和验证 |
+| 图片与分镜预演 | `IMAGE_GEN.md`。短剧生成前强制真实图片宫格预演与确认；舞蹈按需启用；预演图转首帧需明确选择和验证 |
 | 跨领域项目 | `skills/creative-orchestrator/SKILL.md`。共享用户合同、Canon、参考和资产登记 |
 
 仅设计、反推或写提示词时，止于用户要求的产物。无需启动引擎、安装模型或运行平台探针。
@@ -83,7 +84,7 @@ reading verify --project P --stage design
 
 ## 质量与证据
 
-提示词写作前做 G1，逐批做 G2，最后做全片 G3。主窗口亲自完成 G1、设计、写作、修复与复核；G2/G3（Galgame 为 G10）优先且必须使用当前宿主已提供的原生独立子代理或独立会话，按 task next 的 semantic_review 执行。直接调用宿主原生能力，无须 reviewer-command；同一模型即可。仅当原生能力不可用或调用失败且无其他已授权独立路径时，才实际自审并标明 SELF_REVIEW，在现有回执正文记录具体降级原因；不得冒充独立评审。除非用户明确选定并授权外部适配器，不调用、探测、安装或登录任何其他 AI/CLI，不读其配置、模型缓存或凭据，不以外部 AI 可用性阻断普通创作。文字审核不签成片回执。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md`、`core/quality/director-sovereignty.md` 与 `core/quality/director-intent.md` 执行。审核先读从现有母稿解析的 `director_intent`，按其 `review_focus` 与任务/风格动态加载 L1–L3 检查；`declared=false` 时指出缺少总导演决策，不套默认风格。
+提示词写作前做 G1，逐批做 G2，最后做全片 G3。主窗口亲自完成 G1、设计、写作、修复与复核；G2/G3（Galgame 为 G10）优先且必须使用当前宿主已提供的原生独立子代理或独立会话，按 task next 的 semantic_review 执行。直接调用宿主原生能力，无须 reviewer-command；同一模型即可。短剧的 G2/G3 不允许 SELF_REVIEW 放行。其他路线仅当原生能力不可用或调用失败且无其他已授权独立路径时，才实际自审并标明 SELF_REVIEW，在现有回执正文记录具体降级原因；不得冒充独立评审。除非用户明确选定并授权外部适配器，不调用、探测、安装或登录任何其他 AI/CLI，不读其配置、模型缓存或凭据，不以外部 AI 可用性阻断普通创作。文字审核不签成片回执。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md`、`core/quality/director-sovereignty.md` 与 `core/quality/director-intent.md` 执行。审核先读从现有母稿解析的 `director_intent`，按其 `review_focus` 与任务/风格动态加载 L1–L3 检查；`declared=false` 时指出缺少总导演决策，不套默认风格。
 按 `templates/prompt-audit.template.md` 写 task/prompt-audit.md，绑定当前提示词集合摘要与应用位置。BLOCK/FIX 先修复再复核。未执行、部分完成、未验证或明确豁免，分别记录 NOT_RUN、PARTIAL、UNVERIFIED、WAIVED。
 运行 `check --project P --stage prompts`。任何阶段失败，按返回的文件与错误码修复并复查。不得以格式成功替代阶段通过。
 艺术质量由独立语义审核与用户裁决。仅凭文件存在、节点名或审查分数不能证明实际视觉效果。
@@ -98,7 +99,7 @@ reading verify --project P --stage design
 
 1. **先设计，再选择能力。** 未知 ID 用 `capability list`、`capability list --id ID` 查真实定义、实现和依赖。设计阶段按 `references/generation-continuity-policy.md` 及 `LORA_DECISION.md` 决定状态承接与 LoRA；非彻底硬切先设计世界状态承接，再判断是否需要时间轴软参考；不要机械尾帧链，换机位不重置身体状态。普通 Ref2VA 软参考、原生首尾帧、时间码 pins、CF AddGuide 和 Tela 窗口化不可互相冒充；单窗足够不自动窗口化。音频条件不等于后期混音。LoRA 查同名资料、明确授权后才采用，不扫描无关权重。
 2. **实际执行必须完整 DICI。** 锁定引擎，准备实际 Job 计划、草案 build-config 与能力请求，按 [core/abstraction/README.md](core/abstraction/README.md#mandatory-video-decision-loop-dici-p0) 运行 `capability context --project P`（全工程）再 `--job JOB` 核对每个 Job，使用同一最新 discovery_sha256；上游设计/素材/模型改变后用 `capability sync --project P --generate-config` 自动刷新发现与组合求解、让真正受影响的旧决策失效，仅在仍有效时重派生配置，不让 AI 手动记忆多条命令。八轴（工作流、模型、采样、参考、音频、连续性、LoRA、后处理）及 required_comparisons 不得省略。严格首尾帧、时间码、参考音频、AddGuide、窗口化使用已注册的具体 ID。查看 execution_conditions、lora_review；按 `references/generation-strategy-guide.md` 和 strategy_review 比较耦合的模型、Sigma、LoRA、采样候选，不能以名称猜视觉效果。其余适用模型与引擎条款按 capability 阶段的 on_demand 查。动作迁移的 `task/segment-plan.json` 由 `master/transfer-plan.json` 自动派生，素材与参考用 `assets/manifest.json` 的 `asset_id` 贯通；`motion_reference_policy` 约束源背景风险，缺少可用净化能力时如实报缺失。
-3. **验证后编译。** 实际生成前运行 `capability platform --project P`（CF 可加 --base-url），blocked 先修，unknown 不称可用；不更换锁定引擎、不自动下载、不降低硬要求。context 只读，目录与静态图不证明真机。按真实 API/模板及段映射执行 `config generate P --write`、`build --project P`、`check --project P --stage build`、`run --project P --preflight-only`。Tela 单窗优先，显存估算只提示风险不自动分窗；`postprocess.trim_to_target` 将交付时长裁到目标帧，审片与交付以裁切后成片为准。实际参数查询 `params show --project P --job S01`；修改先 `config set P 参数名 值 --preview`。build 产生实际执行回执，run 复核；纯创作不要求。首次执行环境准备用正常 `run`（自动 prepare）或显式 `--prepare-only`，不要先把只读 preflight 的“尚未准备”当成 GPU/模型不可用。
+3. **验证后编译。** 实际生成前运行 `capability platform --project P`（CF 可加 --base-url），blocked 先修，unknown 不称可用；不更换锁定引擎、不自动下载、不降低硬要求。context 只读，目录与静态图不证明真机。按真实 API/模板及段映射执行 `config generate P --write`、`build --project P`、短剧再按 `IMAGE_GEN.md` 完成全镜真实预演图/纯图宫格检查并 `approve`（`task/storyboard-preview.json`）、`check --project P --stage build`、`run --project P --preflight-only`。Tela 单窗优先，显存估算只提示风险不自动分窗；`postprocess.trim_to_target` 将交付时长裁到目标帧，审片与交付以裁切后成片为准。实际参数查询 `params show --project P --job S01`；修改先 `config set P 参数名 值 --preview`。build 产生实际执行回执，run 复核；纯创作不要求。首次执行环境准备用正常 `run`（自动 prepare）或显式 `--prepare-only`，不要先把只读 preflight 的“尚未准备”当成 GPU/模型不可用。
 4. **授权与实际交付。** 报告有效工作流、模型、参考、音频、分段、提示词与未验证项，获得明确生成授权才 `project run P`（已编译可加 --generate-only）。安装、下载、覆盖也须明确确认。停止按 FIXED_PIPELINE.md P7 同时停止 Runner 与相应引擎任务。出片后核查实际文件和审片证据，`check --project P --stage final`。按事实报告已交付、未验证、阻塞，不伪造授权、调用或视觉通过。
 
 ## 需要细节时
@@ -109,4 +110,4 @@ reading verify --project P --stage design
 
 ## 摄影与短剧持续状态（现行）
 
-短剧和动作迁移设计阶段也使用共享 `skills/h3-camera-director/SKILL.md`。短剧的 `blocking.state_timeline`、actor_event.state_after 与 Job continuity_anchor 使用现有 Scene 时钟和 DICI，规则见 generation-continuity-policy。设计完成后以 `task next` 推进，不让独立 Job 重置人物世界状态。真实源段依赖按导演预先选择的源 Job 时间轴截帧，只在确实补充目标状态时选择单帧或 runtime_refs.capture={mode:timeline_grid,points:[...]}（最多9个点，Python/FFmpeg 自动合成一张普通软参考）。截图不覆盖导演计划，不锁下一段姿态、构图或人物可见性。正常工作禁止要求 AI 读取生成截图、宫格或逐帧识图；不因此寻找其他 AI。技术检查继续运行，实际视觉效果标未验证，可由用户自行查看。不是引擎切换或生成授权。
+短剧和动作迁移设计阶段也使用共享 `skills/h3-camera-director/SKILL.md`。短剧的 `blocking.state_timeline`、actor_event.state_after 与 Job continuity_anchor 使用现有 Scene 时钟和 DICI，规则见 generation-continuity-policy。设计完成后以 `task next` 推进，不让独立 Job 重置人物世界状态。真实源段依赖按导演预先选择的源 Job 时间轴截帧，只在确实补充目标状态时选择单帧或 runtime_refs.capture={mode:timeline_grid,points:[...]}（最多9个点，Python/FFmpeg 自动合成一张普通软参考）。截图不覆盖导演计划，不锁下一段姿态、构图或人物可见性。按 `IMAGE_GEN.md` 的短剧生成前强制真实图片分镜预演必须实际查看纯图宫格并确认；除此之外，正常工作不要求 AI 读取运行时生成截图/软参考宫格或逐帧识图，也不因此寻找其他 AI。技术检查继续运行，实际视觉效果标未验证，可由用户自行查看。不是引擎切换或生成授权。

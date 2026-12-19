@@ -478,6 +478,14 @@ def main(argv: list[str] | None = None) -> int:
 
         # 1 dialogue verbatim, read from the authoritative Scene clock
         expected = expected_lines(sc, job, lines)
+        if plan.get("schema_version")=="drama-director-plan/v2":
+            import drama_binding
+            for issue in drama_binding.dialogue_errors(sc,job,lines,body):
+                aud.error("E_DRAMA_SPEECH",loc,issue)
+            if mode=="Ref2VA":
+                count=len(seg.get("ref_assets") or [])+len(seg.get("ref_files") or [])
+                for issue in drama_binding.picture_errors(body,count,[]):
+                    aud.error("E_DRAMA_PICTURE",loc,issue)
         audit_voice_prompt(body, expected, voice_by_id, aud, loc)
         # 1b Ref2VA craft（guide §3/§4.2/§5/§6 的可机检规则）
         audit_ref2va_craft(body, expected, aud, loc)

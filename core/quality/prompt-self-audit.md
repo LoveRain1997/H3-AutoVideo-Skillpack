@@ -1,4 +1,20 @@
 # H3 Prompt Self-Audit — 语义审计与 G1/G2/G3 回执
+## 短剧必做的分类审查
+
+1. 主窗口在写词前对原文、导演意图、场景资产、分镜和时间轴做 G1。读取 `audit-basis` 的 `drama_review`，核对每个 Job 对应的镜头和文件，按下文 L0–L3 分类写设计证据。
+2. 写词后，将真实请求保存为 `task/review-request.md` 并交给宿主独立子代理或独立会话。包含本次 basis_sha256、prompt_sha256、drama_review、原文范围、导演意图、计划、资产及槽位、每段实际提示词和可用的执行参数。提供可访问原文或正文，禁止只发摘要或主审结论。可先用 `h3av storyboard --project P --out P/review/board` 看全片分镜辅助定位。无法查看时注明未观察，继续核对源材料，不增加看图回执。提示词 G2/G3 审核与构建后、视频生成前的真实图片分镜预演是两项检查：构建后必须按 `IMAGE_GEN.md` 完成全镜真实预演图/纯图宫格视觉确认并签发 `task/storyboard-preview.json`，不能用本审计替代或豁免。
+3. 独立审查者逐镜做 G2，再按完整时间轴做 G3，检查跨段状态、情绪与动作因果、空间和声音交接。以下要求可直接交给审查者。
+
+> 从原始剧情还原本镜人物知道什么、想做什么、观众应看见什么。L0 逐项对照时间与时长、素材和槽位、实际输入、运行时参考职责、音轨归属、实际画幅及执行参数。L1 核对动机如何通过表演、对白、对手反应和心理外化呈现。L2 结合指定风格判断节奏、机位、光线和构图是否支持该表达。L3 核对项目风险、身份与服装连续性、场景方位与门窗家具、道具及跨镜状态变化。指出证据位置和具体发现，不适用时说明理由。材料不足保留待审，发现问题定位到 Job、镜头和修复位置，修复后重新核对。避免镜头配额、固定运镜、词表打分。
+
+在原有 `task/prompt-audit.md` 表头记录真实的 `评审调用`（调用或独立会话来源）和 `评审请求 SHA256`（上述请求文件的原始字节摘要）。审计方式为 HOST_INDEPENDENT 或用户明确授权的 EXTERNAL_EXPLICIT。无独立能力时保留待审，不能 SELF_REVIEW 放行。哈希与覆盖只能核对材料，不能证明审查者身份或艺术结论。
+
+G1 和 G3 正文各一行分类复核。G2 每个审核批次下，按该批文件中每个 job_id 与 shot_id 组合各写一行镜头复核。同一镜头跨 Job 时分别核对。以下单行 JSON 仅示意格式，省略号必须换成实际依据。
+
+```text
+分类复核：{"L0":"…","L1":"…","L2":"…","L3":"…"}
+镜头复核：{"job_id":"S01","shot_id":"SH01","L0":"…","L1":"…","L2":"…","L3":"…"}
+```
 
 **审核覆盖合同（现行）**：不增加审核轮次、文件、评分或关键词门禁。G1、G3 必须各有实际判断正文；G2 每批在现有章节登记真实已审文件及当前指纹，支持一批审多段：
 ```text
@@ -14,7 +30,7 @@
 **首帧语义审核（dance / drama）**：G1 核对首帧设计与动作、摄影距离、剧情/连续性；G2 核对实际时间轴首帧处理是否落实且不显示原图到新构图的变形过程；G3 核对原图权威、派生图职责、全片一致性。逐一比较相邻生成段落的落幅与起幅：动作相位、支撑、方向、速度/动量、机位轨迹、拍点/对白与场景状态；核对后续非继承策略的 boundary_tradeoff 是否在实际 H3 正文中落实。特别防止反复出现开场预备动作、人物复位、突然拉远、重新入戏及无设计依据的剪辑跳变。允许有意匹配剪辑、新角度和叙事跳跃，不以首帧次数或是否生图评分。`0.00–0.01s` 只是 Ref2VA 语义实验，不是原生能力。不得用关键词、图片尺寸或脚本分数替代语义审核；无法识图不得声称实际画面通过。
 
 
-> 权威源文档（单一来源）。当前宿主 AI 负责实际审查，不把本规范当成调用其他 AI 的指令。G1 由主窗口完成；G2/G3 及 G10 优先使用宿主已有原生独立子代理，其次独立会话，重新读取实际原始依据、对照产物并复核，不要求另一品牌或模型。禁止为审查探测、安装、登录其他 AI 或访问其配置、凭据、模型缓存。
+> 权威源文档（单一来源）。当前宿主 AI 负责实际审查，不把本规范当成调用其他 AI 的指令。G1 由主窗口完成；短剧 G2/G3 必须使用宿主已有原生独立子代理或独立会话，无法调用时停在待审；非短剧及 G10 优先使用宿主已有原生独立子代理，其次独立会话，重新读取实际原始依据、对照产物并复核，不要求另一品牌或模型。禁止为审查探测、安装、登录其他 AI 或访问其配置、凭据、模型缓存。
 > 配套规范 `core/quality/h3-prompt-integrity.md`；权限制度 `core/quality/director-sovereignty.md`；权限边界 `core/quality/README.md`。
 > Rev.1 · 2026-12-11 · **审计对象是设计资料与提示词文本，不是生成后的视频。**
 
@@ -25,10 +41,10 @@
 | 阶段 | 谁做 | 时机 | 本文件是否定义方法 |
 |---|---|---|---|
 | **G1 写作前检查** | 主窗口创作主体 | 本轮写作之前，查设计完整性与本轮范围 | 否（见主权文档 §3） |
-| **G2 每批语义审计** | 当前 AI 或宿主已有独立审查者 | 每批（含单段特例）提示词写完，对照对应母稿切片 | **是——下面的完整指令** |
-| **G3 全片一致性审计** | 当前 AI 或宿主已有独立审查者 | 全部批次完成后，检查跨批状态与交接 | **是——同一套指令 + 跨批输入** |
+| **G2 每批语义审计** | 短剧：独立审查者；非短剧：当前 AI 或宿主已有独立审查者 | 每批（含单段特例）提示词写完，对照对应母稿切片 | **是——下面的完整指令** |
+| **G3 全片一致性审计** | 短剧：独立审查者；非短剧：当前 AI 或宿主已有独立审查者 | 全部批次完成后，检查跨批状态与交接 | **是——同一套指令 + 跨批输入** |
 
-G2 的审计对象可以是**一段**也可以是**一批**（批是段的推广，指令不变）；G3 把各批放回完整时间轴、输入前后批交接状态。两者都须实际执行。宿主原生独立能力可用时必须使用；不可用或调用失败且无其他已授权独立路径时才自审，并在现有回执正文说明原因。独立会话不是安装依赖。**脚本不参与语义审计；G1/G2/G3 只管生成前设计与提示词，不用 JSON PASS 冒充质量 PASS。生成后可通过现有 film-review 查真实视频；普通运行时参考按预定时间轴由脚本抽帧并绑定，不要求 AI 观察源帧或视觉验收才能继续。未观察的画面如实记未验证；用户另有明确确认条件时单独遵守。**
+G2 的审计对象可以是**一段**也可以是**一批**（批是段的推广，指令不变）；G3 把各批放回完整时间轴、输入前后批交接状态。两者都须实际执行。宿主原生独立能力可用时必须使用；仅非短剧在不可用或调用失败且无其他已授权独立路径时才自审，并在现有回执正文说明原因。独立会话不是安装依赖。**脚本不参与语义审计；G1/G2/G3 只管生成前设计与提示词，不用 JSON PASS 冒充质量 PASS。生成后可通过现有 film-review 查真实视频；普通运行时参考按预定时间轴由脚本抽帧并绑定，不要求 AI 观察源帧或视觉验收才能继续。未观察的画面如实记未验证；用户另有明确确认条件时单独遵守。**
 
 ## 1. 审计输入（只给这些，不给别的）
 
@@ -55,10 +71,10 @@ G3: Read all current prompts in whole-work order. Test artistic buildup, meaning
 
 0B. Dynamic Style & Task Audit (L0–L3, within this same pass)
 First read the resolved `director_intent` supplied in the review request (or the route master's embedded `director_intent` / compatible legacy fields). Do not impose an undeclared default style. Apply only the layers relevant to this task and work:
-- L0 Common facts (all tasks): timeline legality, reference authority, identity/costume/scene continuity, audio binding, capability/parameter consistency.
+- L0 Common facts (all tasks): timeline legality, reference authority and slot ownership, audio binding, capability and actual parameter consistency.
 - L1 Task type: load only the current task family's quality lens (drama dramatic rhythm/performance/motivation; dance music phrasing/choreography/body; galgame interaction/character voice/branch states; motion transfer mechanism fidelity/identity/spacetime continuity; music lyrics prosody/rhyme/singability, motif and form, arrangement texture/dynamics, vocal direction, medium function). Full reference: `core/quality/director-intent.md`; music-only deliverables (lyrics, design, platform prompt, candidates) use L0–L3 per `skills/music-director/references/review-and-audit.md`, and keep design intent / model input / generated facts separate — never treat "written in the prompt" as a generated fact.
 - L2 Style adaptation: derive the review focus from director_intent.style_brief, rhythm, execution_intent and creative_priorities. Judge whether the prompt expresses this declared style rather than a generic template. Same trait means different things in different styles (e.g. silence in a commercial short drama, a film drama or a suspense piece; fixed camera in a fast dance or a lyrical dance). Never treat a style word itself as a defect.
-- L3 Project-specific: apply director_intent.review_focus and current project risks (special transitions, key shots, complex actions, reference authority, persistent story states).
+- L3 Project-specific: apply director_intent.review_focus and current project risks (identity and costume continuity, scene orientation and fixed fixtures, props and cross-shot state; special transitions, key shots, complex actions, reference authority, persistent story states).
 Check three failures and cite the exact scene/prompt + intent item: intent loss (plan declares a direction, prompt uses an unrelated template), intent alienation (exaggerating a direction into mechanical cuts/motion/restarts), intent idling (fields exist but acting, camera, editing and sound do not express them). If `director_intent.declared` is false, report the missing director decision instead of guessing a style. These are review lenses, not keywords, scores or quotas.
 
 1. Authoritative Inputs
@@ -252,7 +268,7 @@ G2 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 ```
 
-并保留三章：`## G1 — Design Readiness`、`## G2 — Batch Prompt Integrity`、`## G3 — Whole-Work Consistency`。G1 是主窗口写作前的设计就绪声明（导演设计、时间轴、人物/表演/镜头/空间状态、本轮范围是否完整），由写作主体在开写前判定；G2/G3 由实际执行审查的当前 AI 或独立审查者判定。记录审计方式（SELF_REVIEW / HOST_INDEPENDENT / EXTERNAL_EXPLICIT）；PASS 只表示本次对应语义审查已完成且未留阻断，不等于独立评审通过或实际成片合格。三条的 `BLOCK` / `FIX` 必须在 `task/prompt-audit.md` 内给出修复位置与 Final Recheck，未解决时结论不得写 `PASS`。
+并保留三章：`## G1 — Design Readiness`、`## G2 — Batch Prompt Integrity`、`## G3 — Whole-Work Consistency`。G1 是主窗口写作前的设计就绪声明（导演设计、时间轴、人物/表演/镜头/空间状态、本轮范围是否完整），由写作主体在开写前判定；短剧 G2/G3 由独立审查者判定，其他路线按实际审查者判定。记录审计方式（SELF_REVIEW / HOST_INDEPENDENT / EXTERNAL_EXPLICIT）；PASS 只表示本次对应语义审查已完成且未留阻断，不等于独立评审通过或实际成片合格。三条的 `BLOCK` / `FIX` 必须在 `task/prompt-audit.md` 内给出修复位置与 Final Recheck，未解决时结论不得写 `PASS`。
 
 在实际 G1/G2/G3 审核开始前，用 `python scripts/h3av.py audit-basis --project P` 读取当前 prompt_sha256、basis_sha256 和实际输入清单（task next 同时提供命令）。结束时重新核对快照没有变化，再填写两个哈希。依据哈希从当前路线已登记的 ai_authored 设计产物（除提示词、仅执行用能力注册表）及 v2 素材解析器观察到的声明素材证据派生；覆盖缺席/新增设计文件、现有导演母稿、参考权责、时间轴及用户要求。旧版 creative_context 仅绑定声明，不冒充已验证素材。派生 Job context 继续由现有新鲜度检查负责；不把审核文件、运行日志、生成配置或 computed 时间戳写进依据哈希。任何依据变化使现有整份审计不再具有当前 PASS 资格；独立审核可以复用仍适用的证据，但须实际重审受影响范围及全片交接后再登记。旧回执缺依据哈希须补做审核，而非机械补字段。哈希只能证明当前输入一致，不能证明 AI 执行过独立审核。
 
@@ -266,7 +282,7 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 
 不另附步骤台账，不以 DONE 或文件读取记录代替审核。现有 G1/G2/G3 正文及 G2 批次范围指纹承担声明与证据；见首屏审核覆盖合同。
 
-主窗口按上文组织完整审查，写原有 prompt-audit.md；有艺术建议则写原有 art-review.md。宿主已有原生独立子代理或独立会话时必须直接调用，实际返回审查结果后记录 HOST_INDEPENDENT，无须 CLI；主窗口保存真实覆盖、发现、修复及复核证据，可记录宿主实际提供的会话标识，不得编造。没有其他模型、CLI 或子代理不构成安装依赖。用户明确选定并授权外部 stdin/stdout 适配器时才使用可选 review audit（参数见 CLI help，不属于默认任务命令），记录 EXTERNAL_EXPLICIT。仅原生能力不可用或调用失败且无其他已授权独立路径时记录 SELF_REVIEW，并在现有回执正文说明具体降级原因。主窗口须亲自完成 G1，程序不代签。未实际审查、证据不全或上下文不足如实 NOT_RUN/PARTIAL/UNVERIFIED；没有独立会话本身不是 NOT_RUN。若用户明确要求独立审核，SELF_REVIEW 不能满足该额外要求，报告独立部分待审。外部调用仅证明进程返回和输入哈希，不证明实际独立性或模型理解，不签成片回执。
+主窗口按上文组织完整审查，写原有 prompt-audit.md；有艺术建议则写原有 art-review.md。宿主已有原生独立子代理或独立会话时必须直接调用，实际返回审查结果后记录 HOST_INDEPENDENT，无须 CLI；主窗口保存真实覆盖、发现、修复及复核证据，可记录宿主实际提供的会话标识，不得编造。没有其他模型、CLI 或子代理不构成安装依赖。用户明确选定并授权外部 stdin/stdout 适配器时才使用可选 review audit（参数见 CLI help，不属于默认任务命令），记录 EXTERNAL_EXPLICIT。仅非短剧在原生能力不可用或调用失败且无其他已授权独立路径时记录 SELF_REVIEW，并在现有回执正文说明具体降级原因。主窗口须亲自完成 G1，程序不代签。未实际审查、证据不全或上下文不足如实 NOT_RUN/PARTIAL/UNVERIFIED；短剧无独立审查者时 G2/G3 保持 NOT_RUN。若用户明确要求独立审核，SELF_REVIEW 不能满足该额外要求，报告独立部分待审。外部调用仅证明进程返回和输入哈希，不证明实际独立性或模型理解，不签成片回执。
 
 - G1：实际母稿、时间轴、参考权责、当前写作范围及尚未解决的设计问题。涉及心理活动时核对是否无声/有声、说话身份、听觉权责、可见行为和后续知情状态已设计；无声戏不强制台词。短剧使用共享摄影执行卡；核对 Scene 持续状态、每个动作的持久变化、世界坐标与镜头坐标、固定机位理由和物理位置、Job 切分及状态锚点。单镜或合并 Job 是候选，不强制。
 - G2：实际审核的每批提示词路径、具体问题、设计或专业原文依据、修复位置和复核结果。只检查了部分文件就如实标 PARTIAL；没有实际审核才标 NOT_RUN。

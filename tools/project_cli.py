@@ -2462,6 +2462,7 @@ def _emit_task_next(args, doc, lines):
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),
         "action_detail": {k: doc[k] for k in ("guide", "status_commands", "note") if k in doc},
+        **({"storyboard": doc["storyboard"]} if "storyboard" in doc else {}),
         **({"audio_direction": doc["audio_direction"]} if "audio_direction" in doc else {}),
         "semantic_review": doc.get("semantic_review_head"),
         "decision_context": doc.get("decision_context"),
@@ -2477,7 +2478,7 @@ def _emit_task_next(args, doc, lines):
         "repair": ("issues", "repair_context", "hints", "advisories", "guide",
                    "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
         "capabilities": ("audio_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
-        "review": ("semantic_review", "audit_basis_note", "commands"),
+        "review": ("storyboard", "semantic_review", "audit_basis_note", "commands"),
     }
     if section:
         doc = {k: doc[k] for k in ("route", "stage", "action", "delivery_scope", *section_keys[section]) if k in doc}
@@ -2549,6 +2550,9 @@ def cmd_task_next(args, project: Path) -> int:
         _emit_task_next(args, doc, lines)
         return 0
     if route == "drama":
+        doc["storyboard"] = {
+            "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
+            "instruction": "逐镜核对参考槽、角色可见性、场景机位覆盖、心理因果、台词和动作。短剧 G1 主审、G2/G3 独立审核，L0–L3 证据必填。无独立复核时只保留草案。"}
         doc["audio_direction"] = {
             "instruction": "先比较原生声画和独立对白。只为发声角色规划试音。使用外部对白时，定镜前实测时长，复核动作、听者反应和切点。不得自动生成或换声。",
             "draft": "task/drama/drama-plan.json",
@@ -2686,6 +2690,11 @@ def cmd_task_next(args, project: Path) -> int:
                     "SELF_REVIEW 可完成生成前语义检查，但不等于独立评审或成片验收。"
                     "若用户明确要求独立评审而不可用，报告未执行的独立部分，不伪造。"
         }
+    if route=="drama" and "semantic_review" in doc:
+        doc["semantic_review"].update(
+            instruction=doc["storyboard"]["instruction"],
+            fallback="独立审核无法执行时，标记 NOT_RUN，修复条件后继续。自审不能替代短剧 G2/G3。",
+            note="审计依据取 audit-basis 的实际目标。复核原著与成片是不同任务，不能仅看概览或技术指标即声称艺术通过。")
     if stage in ("design", "prompts", "build", "preflight"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
     if doc["action"] == "CONFIRM_ENGINE":
@@ -2747,11 +2756,13 @@ def cmd_task_next(args, project: Path) -> int:
             if page.get("continue_command"):
                 lines.append("续读：" + page["continue_command"])
     if doc.get("semantic_review"):
-        lines.append("语义审查：当前 AI 亲自执行 G1/G2/G3；无需外部 AI 或 CLI。")
+        lines.append(doc["semantic_review"]["instruction"])
         lines.append(doc["semantic_review"]["note"])
     lines.append("重新查询：" + doc["next_query"])
     if route=="drama" and (project/"task/edit/edit-plan.json").is_file():
         doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
+    if doc.get("storyboard") and not args.json:
+        lines.append(doc["storyboard"]["command"])
     if doc.get("audio_direction") and not args.json:
         lines.extend(doc["audio_direction"][k] for k in ("instruction","direct","produce","timing"))
     _attach_recovery(args, project, doc, lines)

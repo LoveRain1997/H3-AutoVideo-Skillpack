@@ -1821,8 +1821,10 @@ def _keyframe_index(entries: list[dict], sid: str) -> tuple[list[dict], list[str
     errs: list[str] = []
     key_fields = ("shot_id", "instance_id", "instance_kind", "subject_binding",
                   "keyframe_order", "time_position", "temporal_role", "keyframe_control")
+    # A static character-to-Subject link carries no temporal constraint.
     marked = [e for e in entries
-              if any(e.get(k) not in (None, "") for k in key_fields)]
+              if any(e.get(k) not in (None, "") for k in key_fields
+                     if k != "subject_binding" or not (e.get("character_id") and e.get("role")=="identity_costume"))]
     if not marked:
         return [], errs
 
@@ -1926,9 +1928,10 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
     """
     errs: list[str] = []
     labels = _map_assets(doc or {})
+    visible = (doc or {}).get("_drama_visible", {})
     per_seg = ((doc or {}).get("per_segment") or {})
     order = [str(s.get("id")) for s in scenes]
-    slot_limit = tela_image_slots(wf_graph) if engine_name == "tela" else 0
+    slot_limit = tela_image_slots(wf_graph) if engine_name == "tela" and wf_graph else 0
     plan, prev_entries, chain_of = {}, [], {}
     keyframe_groups: dict[str, list[dict]] = {}
     frame_conditions: dict[str, list[dict]] = {}
@@ -1957,6 +1960,11 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             base = _static_only(prev_entries)            # 默认自动继承上一段（只带静态图）
             chain = chain_of.get(order[idx - 1], []) + [order[idx - 1]] if base else []
 
+        def allowed(entry):
+            cid = entry.get("character_id")
+            return not (sid in visible and cid and entry.get("role") == "identity_costume"
+                        and not entry.get("keyframe_control") and cid not in visible[sid])
+        base = [e for e in base if allowed(e)]
         # 项目基线：scope 命中全片/本段的素材，接在继承结果之后，不重复注入。
         # 有 crop 的素材还没物化，file 仍是原图路径——这时只按素材标识去重，
         # 否则同一原图的两个区域会被当成同一张图合并掉。
@@ -1972,7 +1980,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             if not _scope_hits_value(a.get("effective_scope") or a.get("scope"), sid, idx + 1):
                 continue
             e = _entry_from_asset(a, lab)
-            if not e["file"] or e["asset_id"] in have_ids:
+            if not allowed(e) or not e["file"] or e["asset_id"] in have_ids:
                 continue
             if not e.get("crop") and e["file"] in have_files:
                 continue
@@ -2024,6 +2032,9 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                     continue
                 entries = [x for x in entries if x["asset_id"] != key]
 
+        for entry in entries:
+            if not allowed(entry):
+                errs.append(f"{sid}: E_DRAMA_OFFSCREEN explicit identity {entry['character_id']} outside visibility")
         # 裁剪物化：同一原图的两个区域 → 两个不同副本文件，因此不会被下面的文件去重合并
         for e in entries:
             if not e.get("crop"):
@@ -2118,6 +2129,8 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
     for sid, entries in plan.items():
         for e in entries + (frame_conditions.get(sid) or []):
             if e.get("status") == "pending" and e.get("type") in RUNTIME_REF_TYPES:
+                if sid in visible and (root / e["file"]).exists():
+                    errs.append(f"{sid}: E_DRAMA_PENDING_FILE {e['file']} 是逻辑槽，禁止放置占位文件")
                 continue
             if preview and e.get("_preview_crop"):
                 continue
@@ -2394,6 +2407,9 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
     seam_requirements = {}
     if cfg.get("mode") == "drama":
         seam_module = load_skill_module(cfg, "drama_state")
+        binding = load_skill_module(cfg, "drama_binding")
+        if doc is not None:
+            doc = binding.scoped(doc, binding.read_plan(root))
         try:
             seam_requirements = seam_module.load_requirements(root)
         except (ValueError, KeyError, OSError, TypeError) as exc:
@@ -2423,6 +2439,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 "source_sha256": e.get("source_sha256"),
                 "file_sha256": e.get("file_sha256"),
                 "role": e["role"],
+                "character_id": e.get("character_id"),
                 "picture_label": e["picture_label"],
                 "input_slot": e["input_slot"],
                 "inherited_from": e.get("inherited_from"),
@@ -2527,6 +2544,13 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
             issues = seam_module.binding_errors(seam_requirements[sid], sc, entries,
                                                 frames_by_seg.get(sid) or [], engine_name, compiled=True)
             fail_list(f"段 {sid}: 导演连续性需求未绑定真实输入：", issues)
+        if (cfg.get("mode")=="drama" and doc and sid in doc.get("_drama_visible", {})
+                and (doc.get("assets") or entries)):
+            images = [e for e in entries if is_pic(e)]
+            ordered = list(sc.get("ref_assets") or []) + list(sc.get("ref_files") or [])
+            if ordered != [e["file"] for e in images]:
+                raise BuildError(f"{sid}: E_DRAMA_REF_ORDER 逐段输入与解析清单不同，请移除额外覆盖")
+            fail_list(f"{sid}: 请按局部槽位重写提示词",binding.picture_errors(sc["prompt"],len(images),images))
         # Real slots, pins, timing and execution strategy are already resolved.
         # The director reads reference-resolution/plan and writes any natural-language constraints.
     return notes
@@ -3907,6 +3931,11 @@ def main() -> int:
                 produced.add(dst.relative_to(root).as_posix())
             except ValueError:
                 produced.add(dst.as_posix())
+        rr = writes.get(root / REFERENCE_RESOLUTION_FILE)
+        if rr:
+            produced.update(e["file"] for row in json.loads(rr)["segments"].values()
+                            for e in row["references"] if e.get("status") == "pending"
+                            and e.get("type") == "generated_video_frame")
         pre_warns = precheck_warnings(project, graphs, root, "project")
         for w in pre_warns:
             print(f"WARN {w}")

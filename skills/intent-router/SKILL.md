@@ -32,7 +32,7 @@ description: Identify the user's intended deliverable and select story developme
 - 只有完整小说/剧本原文才触发 novel-to-assets；只有参考视频才触发 video-reverse。故事层不列 Scene/Shot/Job 或写 H3。已有完整小说/剧本、用户只要求把现成角色图库标记并选角提取时，按 drama → novel-to-assets 的 P0 处理；图库本身不是故事，不能代替 story-developer。
 - 视频工程按现有项目入口登记 mode 与交付范围 design_only/prompts/build/generate；已有工程先 inspect，不重建或切换引擎。纯设计、提示词、反推报告、图片、Galgame 纯文本不判定视频执行引擎、不探测、不安装。
 - 真正视频执行前确定 ComfyUI 或 Tela，并保持工程引擎锁。按实际引擎、模型与 Job 需求决策，不凭自然语言直接推断某个节点、模板或模型。不因权重缺失自动切引擎。模型路线和 LoRA、采样在锁定引擎内按现有 DICI 处理；试跑和真实验收分开。
-- 可选图片预演按 IMAGE_GEN.md 与 P4 执行，不自动生成宫格或首帧。用户许可图片生成不等于视频生成。用户授权之外的下载、付费、覆盖和生成须明确确认。
+- 分镜预演按 IMAGE_GEN.md 执行：短剧在提示词复核通过并构建后、视频生成前强制生成全部镜头的真实预演图与纯图片宫格并视觉确认（`task/storyboard-preview.json`），不自动把预演图用于视频输入或首帧；舞蹈按需启用。用户许可图片预演不等于视频生成授权。用户授权之外的下载、付费、覆盖和生成须明确确认。
 - 涉及导演设计时按实际路线加载对应 film-directing-knowledge 章节。工作区、私人资料、真实输出与阶段合同使用根 SKILL.md 的流程。
 
 ## 详细原文索引

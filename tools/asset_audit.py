@@ -54,6 +54,7 @@ def audit(root: Path) -> dict:
     assets = [a for a in (project.get("assets") or []) if isinstance(a, dict)]
     by_id = {str(a.get("id")): a for a in assets if a.get("id")}
 
+    image_facts = []
     for a in assets:
         aid = str(a.get("id") or "?")
         kind = str(a.get("kind") or "")
@@ -71,6 +72,15 @@ def audit(root: Path) -> dict:
             errors.append({"code": "E_ASSET_FILE_MISSING", "asset": aid,
                            "message": f"file 不存在：{raw}"})
             continue
+        fact = {"asset": aid, "role": a.get("asset_role") or a.get("role") or kind,
+                "file": raw, "width": None, "height": None}
+        try:
+            from PIL import Image
+            with Image.open(p) as im:
+                fact["width"], fact["height"] = im.size
+        except (ImportError, OSError, ValueError) as exc:
+            fact["unverified"] = str(exc)
+        image_facts.append(fact)
         want = str(a.get("sha256") or "")
         if want and _sha256(p) != want:
             errors.append({"code": "E_ASSET_SHA_MISMATCH", "asset": aid,
@@ -120,7 +130,7 @@ def audit(root: Path) -> dict:
                                  "message": "first_frame 未在 reference-map 登记为 opening_hero_keyframe"})
 
     return {"schema": "asset-audit/v1", "root": str(root),
-            "errors": errors, "warnings": warnings,
+            "errors": errors, "warnings": warnings, "images": image_facts,
             "counts": {"project_assets": len(assets), "reference_assets": len(ref_assets),
                        "scenes": len(scenes)}}
 

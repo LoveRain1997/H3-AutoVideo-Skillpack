@@ -13,6 +13,43 @@ def batch(files, evidence="Actual comparison evidence.", status="PASS", basis="c
 
 
 class ReviewCoverageTests(unittest.TestCase):
+    def test_drama_plan_scope_and_independent_review(self):
+        import check_deliverables as cd
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task/drama").mkdir(parents=True)
+            (root / "prompts").mkdir()
+            jobs = [{"job_id": "A", "shot_refs": ["X", "Y"]}, {"job_id": "B", "shot_refs": ["Y"]}]
+            (root / "task/drama/drama-plan.json").write_text(
+                json.dumps({"scenes": [{"jobs": jobs}]}), encoding="utf8")
+            for filename in ("job01.md", "job02.md"):
+                (root / "prompts" / filename).write_text("prompt", encoding="utf8")
+            review = cd.audit_basis(root, "drama")["drama_review"]
+            self.assertEqual(len(review["shots"]), 3)
+            evidence = {"L0": "图一绑定主角", "L1": "抬头回应", "L2": "静默蓄势", "L3": "门在左侧"}
+            overall = "分类复核：" + json.dumps(evidence)
+            marks = ["镜头复核：" + json.dumps({**s, **evidence}) for s in review["shots"]]
+            files = rc.targets(root, "drama")
+            parts = {"G1": overall, "G2": batch(files, "\n".join(marks)), "G3": overall}
+            self.assertFalse(rc.video_section_errors(parts, root, "drama"))
+            for bad in (marks[:-1], marks + marks[:1], [marks[0].replace('"L1"', '"X"'), *marks[1:]]):
+                self.assertTrue(rc.drama_errors({**parts, "G2": batch(files, "\n".join(bad))}, review))
+            self.assertTrue(rc.drama_errors({**parts, "G1": "ready"}, review))
+            self.assertTrue(rc.drama_errors({**parts, "G3": overall.replace('"L3"', '"X"')}, review))
+            swapped = "\n".join(batch({name: files[name]}, "\n".join(group))
+                                for name, group in zip(sorted(files), [marks[2:], marks[:2]]))
+            self.assertTrue(rc.drama_errors({**parts, "G2": swapped}, review))
+            path = root / "task/prompt-audit.md"
+            def errors(mode, extra=""):
+                path.write_text(f"审计方式：{mode}\n{extra}", encoding="utf8")
+                result = cd.Result()
+                cd._check_prompt_audit(path, result, root, "drama")
+                return {e["code"] for e in result.errors}
+            self.assertIn("E_PROMPT_AUDIT_INDEPENDENT_REQUIRED", errors("SELF_REVIEW"))
+            self.assertIn("E_PROMPT_AUDIT_REQUEST_REQUIRED", errors("HOST_INDEPENDENT"))
+            self.assertIn("E_PROMPT_AUDIT_REQUEST_MISMATCH",
+                          errors("HOST_INDEPENDENT", "评审调用：session-1\n评审请求 SHA256：bad"))
+
     def test_partial_stale_duplicate_and_empty_evidence(self):
         expected = {"prompts/job01.md": "a", "prompts/job02.md": "b"}
         self.assertFalse(rc.coverage_errors(batch(expected), expected, "current"))

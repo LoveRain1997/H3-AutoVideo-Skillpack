@@ -47,6 +47,8 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 ## 共享素材 / 时长 / 审核规则
 
+新建舞台环境按 [资产导演](../asset-art-director/SKILL.md) 生成横屏空间参考，覆盖脚步、群舞队形与摄影路径。原始参考、动作迁移源和成片画幅分别保留。
+
 - 素材身份统一登记 `assets/manifest.json`（`h3av assets add`），参考权责用 `asset_id` 写进 `reference-map.json`；舞蹈的音频/参考图不手写平行路径表，上游变化后运行 `h3av capability sync --project P --generate-config` 自动刷新并使受影响凭证失效。
 - 时长以导演节拍目标 `target_seconds` 为准；引擎网格生成帧数、交付裁切由 `postprocess` 自动派生，最终审片针对裁切后成片，跨段参考帧取实际保留尾帧；音乐舞蹈审核看节拍/重音/关键落点，不设统一 ±1s 时间容差。
 - 审片先由 `film_review --timeline` 按时间轴抽 1fps 概览、拍点/切点定点与局部 4fps 密帧（单表最多 9 格）；不具备视觉识别时明确标记视觉未执行，不自动判通过。

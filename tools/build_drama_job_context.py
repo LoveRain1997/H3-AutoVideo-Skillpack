@@ -515,7 +515,17 @@ def main(argv: list[str] | None = None) -> int:
         import audio_production
         _, mix = audio_production.compose(root, plan)
         audio_binding = mix["tracks"].get(job["job_id"])
+    import drama_binding
+    projected, binding_issues = drama_binding.preview(root,plan)
     context = {
+        "picture_slots": projected.get(job["job_id"], []),
+        "offscreen_speakers": sorted(c for c in speaking_chars if c and c not in frame_chars),
+        "private_lines": [l["line_id"] for l in all_lines if l.get("vocal_mode")=="voiceover"],
+        "source_review": [{"line_id":l["line_id"],"source_ref":l.get("source_ref"),
+            "check":"Verify the original passage and adaptation scope; a source label is not proof."} for l in lines],
+        "picture_issues": binding_issues,
+        "picture_policy": "Use only local picture_label in both subject_definitions and retention_analysis. Never infer visibility from speech. Runtime frames control only the stated dimensions.",
+        "director_review": "Check source text and knowledge boundaries. For each revelation trace stimulus, observable response, what remains private, and what the camera can see. Review changes of axis, occlusion, prop state and light in world space.",
         "schema_version": "drama-job-context/v1",
         "dialogue_drive": audio_binding,
         "director_style": director_style(plan),

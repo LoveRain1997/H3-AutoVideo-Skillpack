@@ -136,7 +136,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 舞蹈提示词定稿前自检 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | A 组结构自检 + B 组评审项；不替代 G1/G2/G3 |
 | 提示词审核证据（当前提示词集摘要、真实覆盖、修复与未审范围） | `core/quality/prompt-self-audit.md` §4.1 | G1/G2/G3 正文及实际产物合同；不要求步骤台账 |
 | Galgame | `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md` | 模式说明 |
-| 图片生成（补图 / 正式关键帧 / 可选分镜预演） | `IMAGE_GEN.md` | 能力说明 |
+| 图片生成（补图 / 正式关键帧 / 分镜预演） | `IMAGE_GEN.md` | 能力说明；短剧生成前真实图片宫格预演为强制流程 |
 | 知识库版本变更 | `references/KNOWLEDGE_CHANGELOG.md` | 变更记录 |
 
 ## 两种执行引擎（视频，二选一）

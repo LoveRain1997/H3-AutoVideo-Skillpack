@@ -521,8 +521,9 @@ def discover(root, catalog=None):
     if cfg.get("mode") == "drama":
         import drama_state as ds
         seam_requirements = ds.load_requirements(root)
-        if seam_requirements and not assembly_error:
-            refdoc = build.load_reference_map(root) or {}
+        if not assembly_error:
+            import drama_binding
+            refdoc = drama_binding.scoped(build.load_reference_map(root) or {}, drama_binding.read_plan(root))
             refdoc = {**refdoc, "_video_map": cfg.get("video_map") or {}}
             ref_preview, ref_errors = build.resolve_reference_plan(
                 refdoc, actual_scenes, engine, graphs[cfg["video_workflow"]], root, preview=True)
@@ -609,6 +610,11 @@ def discover(root, catalog=None):
             if (not fact["available"] or not actual_by_id.get(jid)
                     or actual_by_id[jid].get("audio_file") != drive["file"]):
                 binding_errors.append("dialogue_drive: missing effective Tela audio slot or approved slice")
+        if cfg.get("mode")=="drama" and ref_preview:
+            binding_errors.extend(ref_errors)
+            images=[e for e in ref_preview["slots"].get(jid,[]) if Path(e["file"]).suffix.lower() not in build.NON_IMAGE_REF_EXTS]
+            if images and jid in refdoc.get("_drama_visible",{}):
+                binding_errors.extend(drama_binding.picture_errors(actual_by_id[jid].get("prompt",""),len(images),images))
         seam = None
         if jid in seam_requirements:
             scene = actual_by_id.get(jid) or {}
@@ -1027,7 +1033,7 @@ def check_compiled(root, project, graphs, writes):
 
 
 def _policy_hash():
-    paths = ("tools/audio_production.py", "tools/audio_batch.py", "tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "schemas/build-config.schema.json", "tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
+    paths = ("tools/drama_binding.py", "tools/audio_production.py", "tools/audio_batch.py", "tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "schemas/build-config.schema.json", "tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
             "tools/tela_window_plan.py", "tools/lora_decision.py", "templates/tela/profiles.json",
             "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
@@ -1035,7 +1041,7 @@ def _policy_hash():
     return digest({p: file_hash(REPO / p) for p in paths})
 
 
-def _static_inputs(project, root):
+def _static_inputs(project, root, resolution=None):
     """Explicit static media, excluding outputs even if a previous run created them."""
     paths, outputs = set(), set()
     def add(target, value):
@@ -1052,6 +1058,14 @@ def _static_inputs(project, root):
         add(outputs, sc.get("file"))
         for key in ("ref_files", "audio_file", "first_frame", "last_frame", "video_ref", "video_refs"):
             add(paths, sc.get(key))
+    rr = root / "reference-resolution.json"
+    if project.get("reference_resolution") and (resolution is not None or rr.is_file()):
+        for row in (resolution if resolution is not None else read(rr)).get("segments", {}).values():
+            for entry in row.get("references", []):
+                if entry.get("type")=="generated_video_frame" and entry.get("status")=="pending":
+                    target = (root/entry["file"]).resolve()
+                    if target.is_relative_to((root/"runtime_refs").resolve()) and not target.exists():
+                        paths.discard(target)
     return sorted(paths - outputs)
 
 
@@ -1090,7 +1104,8 @@ def make_receipt(root, writes, graphs, copies=()):
     copy_sources = {Path(dst).resolve(): Path(src) for src, dst in copies}
     for variant in set(variants + [root / "project.json"]):
         project = json.loads(writes[variant]) if variant in writes else read(variant)
-        for path in _static_inputs(project, root):
+        current_rr = writes.get(root / "reference-resolution.json")
+        for path in _static_inputs(project, root, json.loads(current_rr) if current_rr else None):
             if path.is_relative_to(root) and (path.is_file() or path in copy_sources):
                 paths.append(path.relative_to(root).as_posix())
     hashes = {}

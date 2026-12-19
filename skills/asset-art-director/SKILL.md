@@ -57,14 +57,21 @@ description: L1 asset director for character/scene/prop key art and opening hero
 
 图像提示词按“身份/物理/摄影/风格/控制”分层写，不堆形容词；不把“同上”留给生成器。
 
+### 先分清用途，再确定画幅
+
+在原有资产条目保留 kind，按需写 asset_role、scene_id、view_role 和适用镜头。每张新图按 [图片规格](../../IMAGE_GEN.md) 分流。场景主图 scene_reference 与空间补图 scene_supplement 默认 2560×1440 横幅空镜。多人物关系图 ensemble 单独锁站位、朝向与视线，不能替代人物身份图。人物全身、脸、道具按各自可读范围构图。镜头首尾帧 shot_entry / shot_exit 依目标视频构图，不能直接拉伸场景母图。
+
+生成前逐镜对照机位、轴线、人物路线、视线落点与关键道具，把未覆盖的空间反馈给摄影导演。确需反打、侧移或局部细节时才补相应角度，说明摄影机从何处看向哪里、哪些区域原图未展示、哪些门窗和家具应在画面中换边或被遮挡。补图用主图作参考，保持世界坐标、材质、光向和当前剧情状态。未经授权不扩图、不覆盖竖屏原图。已有资产够用就复用。
+
 ## 3. 生成（用户同意后）
 
 ```bash
 python tools/media_env.py doctor
-python tools/gen_image.py --prompt "<完整英文/中文配方>" --out-dir assets/<kind>/
+python tools/gen_image.py --asset-role scene_reference --prompt-file scene.txt --out-dir assets/scene/
 ```
 
 - 有参考图时用图生图，提示词用「图1」指代参考图；无图时文生图，不传 `--image`。
+- 按现有 L0–L3 审核逐项回看。L0 用 `asset_audit.py --root P --json` 的 images 核对文件尺寸、身份和引用，未知尺寸另查。L1 检查短剧反打覆盖、舞蹈活动范围或游戏叠图安全区。L2 核对构图与光照意图。L3 逐镜比对项目锁定的门窗、家具、站位和道具。审核实际图片及受影响镜头，单看尺寸不能证明空间合理。
 - 一次只解决一个资产；生成后先看身份、肢体、材质、构图，不合格先改提示词重出，不把坏图登记成权威。
 - 记录 `engine{name,version,checkpoint,lora,seed,size,steps}` 与 `provenance`；不把缺字段当成已验证。
 - 同一角色跨 Job 的一致性靠身份锚点 + 参考权责，不靠每次重新描述脸。
