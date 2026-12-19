@@ -73,6 +73,9 @@
       "type": "string",
       "minLength": 1
     },
+    "director_intent": {
+      "$ref": "director-intent-v1.schema.json"
+    },
     "directorial_thesis": {
       "type": "object",
       "additionalProperties": false,
@@ -494,12 +497,12 @@
       "properties": {
         "rhythm_preference": {
           "type": "string",
-          "enum": ["payoff", "premium", "drama", "cinema", "auto", "fast_conflict", "standard", "slow_mood"],
-          "default": "payoff"
+          "minLength": 1,
+          "description": "开放式导演节奏策略；已有选项仅作参考，可自定义或混合。未填写时由总导演结合作品决定，不自动套用默认审美。"
         },
         "style_brief": {
           "type": "string",
-          "description": "用户混合风格、导演选择、信息释放和情绪兑现意图。优先于预设，不能扩大改编权限。"
+          "description": "兼容旧字段：用户混合风格、导演选择、信息释放和情绪兑现意图。新项目优先使用顶层 director_intent。"
         },
         "format": {
           "enum": [

@@ -7,6 +7,7 @@
   "required": ["schema", "unit", "core_emotion", "remembered_image", "development", "high_points", "breathing_points", "camera_language", "boundary_intent"],
   "properties": {
     "schema": {"const": "art-direction/v1"},
+    "director_intent": {"$ref": "director-intent-v1.schema.json"},
     "unit": {"type": "string", "description": "whole music work identifier"},
     "core_emotion": {"type": "string", "minLength": 10, "description": "what this song/work is emotionally about"},
     "remembered_image": {"type": "string", "minLength": 10, "description": "the visual image the audience should remember"},

@@ -76,14 +76,14 @@
   "rhythm_preference": {
    "label": "导演节奏风格",
    "options": [
-    {"key": "payoff", "label": "短剧爽感", "recommended": true, "direction": "尽早让人物面对选择，交锋改变局势，给关键反击与情绪兑现留足表演空间；语速偏快，对白与动作反应重叠，正反打与特写密接，配乐持续推压。"},
+    {"key": "payoff", "label": "强冲突兑现", "direction": "以人物选择、交锋与情绪兑现组织推进；语速、镜头密度与声音强度由戏剧节拍决定，不机械堆切镜或反转。"},
     {"key": "premium", "label": "精品短剧", "direction": "压缩重复铺垫，用行动与潜台词推进，保留细腻反应。"},
     {"key": "drama", "label": "正剧叙事", "direction": "循人物动机铺陈关系与选择的后果，让情绪逐步积累。"},
     {"key": "cinema", "label": "电影叙事", "direction": "用空间、视听线索和潜台词组织揭示与留白。"},
-    {"key": "auto", "label": "AI 自适应", "direction": "按原作、受众与创作要求决定推进和留白，说明选择及关键兑现点。"}
+    {"key": "auto", "label": "由总导演决定", "direction": "按原作、受众与创作要求决定推进与留白，并说明选择及关键兑现点。"}
    ],
    "legacy": {"fast_conflict": "快速交锋、突出冲突", "standard": "标准叙事，张弛均衡", "slow_mood": "慢节奏，氛围与表演优先"},
-   "default": "payoff", "source": "用户指定优先，未指定用短剧爽感。表演、摄影与改编权限独立。", "group": "简易", "mode": "drama"
+   "source": "由总导演结合作品、受众与原作决定；用户明确指定优先。这里只是可组合的参考策略，程序不自动选择审美。", "group": "简易", "mode": "drama"
   }
  },
  "advanced": {

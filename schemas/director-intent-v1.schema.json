@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "director-intent-v1.schema.json",
+  "title": "Director Intent (cross-task top-level creative decision contract)",
+  "description": "Top-director creative decision embedded in the existing route master (drama-plan, art-direction, transfer-plan or story-master). It is an open descriptive contract, not a new mandatory project file and not a closed style enum: custom, mixed and per-scene strategies are valid. Scripts verify field presence, schema and version binding only; artistic choices and their implementation are judged by AI review.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema",
+    "task_type",
+    "creative_goal",
+    "style_brief"
+  ],
+  "properties": {
+    "schema": {
+      "const": "director-intent/v1"
+    },
+    "task_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Route or task family, e.g. drama / dance / galgame / motion_transfer; custom subtypes are allowed."
+    },
+    "creative_goal": {
+      "description": "Who the work is for and what experience it should deliver. String or open object.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": true
+        }
+      ]
+    },
+    "style_brief": {
+      "description": "Visual, performance and narrative style. String or open object; supports custom and mixed styles.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": true
+        }
+      ]
+    },
+    "rhythm": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Free-form rhythm decision. strategy is an open string (no enum/default); progression may change by scene or section; pauses may be intentional.",
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "progression": {
+          "type": "string"
+        },
+        "intentional_pauses": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    "execution_intent": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "How the director intends performance, camera, editing and sound to carry the style; fields are descriptive, not forced keywords."
+    },
+    "creative_priorities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "review_focus": {
+      "type": "array",
+      "description": "Project-specific review concerns. Task-type and style review guides are loaded dynamically around these concerns; this list is not a scoring rubric.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

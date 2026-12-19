@@ -13,6 +13,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 **AI 审核不可省略**：舞蹈/短剧/动作迁移实际 G1→G2 批次→G3；Galgame G10。`audit-basis` 返回待审范围与指纹，实际审核后才登记覆盖与证据。`task next` 如提示 PERFORM_SEMANTIC_REVIEW 必须真正审查、修复再复核；不得只补 PASS 或刷新哈希。Build/Runner 正式执行核对当前回执，详见 `core/quality/prompt-self-audit.md`。
 
 - **先导演后编译**：舞蹈与短剧先从观众体验、人物特质、音乐或剧情支点发现艺术机会，按需比较真正不同的实现并推演可见效果；用 `knowledge browse` 发现未想到的专业机制与完整案例，读实际采用的原文。把选定方案落实到原有母稿，G1 质疑母稿本身，G2 查艺术表达有没有被压平，G3 查全片是否形成整体。方法见 `references/film-directing-knowledge/DIRECTING.md`；不是新增阶段、评分或候选数量门槛。
+- **顶层导演意图与决策权**：用户需求 → 顶层总导演（风格、叙事节奏、情绪曲线、表演/摄影/声音策略）→ 专业导演（专业实现）→ 提示词编译 → 分类审核。下层可提返修建议，但不得静默改变创作方向。统一契约 `director-intent/v1` 复用现有权威母稿嵌入（短剧 drama-plan、舞蹈 art-direction、动作迁移 transfer-plan/motion-sequence、Galgame story-master；不强制新增独立文件，见 `schemas/director-intent-v1.schema.json`）。程序不代选默认审美：慢/快、静/动、固定/运动、有/无配乐本身不是缺陷，未经总导演决策擅自套用才是问题；审核按 L0 事实 / L1 任务 / L2 风格 / L3 项目动态加载，详见 `core/quality/director-intent.md`。
 
 - 已有工程先 inspect；创作/恢复先 `task next P --json`，直接看开头 `agent_head`：当前 action、产物、必读原文、工程恢复与可执行查询。先核对用户要求和原始素材，再按当前阶段操作。仅查看、设计或提示词不越权生成。
 - **不要只看文件前80行就宣布已读。** 输出截断时用首屏 section_queries 单独取 recovery / sources / repair / capabilities / review；原文用 `reading page --path PATH --text --max-lines 60` 并按 next_cursor 续读，保留同一 project/stage（outline 续读保留 --outline）。先读当前核心，按 focus_sources 读取当前路线直接适用条款，再按专业问题检索其他知识。来源登记不证明阅读、理解或审核。
@@ -41,7 +42,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 | 写歌、作曲、BGM、先作曲再编舞、看图配乐 | 按 [ACE 音乐制作](references/ace-music.md) 分清歌词、歌曲、纯音乐和后续媒介。只要音乐时不建视频工程。 |
 | 舞蹈 MV | dance，完整分析音乐、参考权责与全片编舞，再分段 |
 | 短剧配音、音效、环境声或配乐 | 先读 [声音导演](skills/drama-director/references/audio-direction.md) 与 [短剧声音](USAGE.md#短剧声音)。沿用同一场景时间轴，先核对角色试音与声音来源。仅检查时用 `audio doctor`，生成须单独授权。 |
-| 短剧视频 | 按 [节奏与兑现](skills/drama-director/references/short-drama-directing.md#节奏与兑现) 确定风格。drama，按全集因果、表演、时钟、声音与调度设计，Job 从 Scene 切片 |
+| 短剧视频 | 由总导演按 [节奏与兑现](skills/drama-director/references/short-drama-directing.md#节奏与兑现) 结合剧情、受众与原作决定风格并写入导演计划。drama，按全集因果、表演、时钟、声音与调度设计，Job 从 Scene 切片 |
 | 动作迁移 | motion_transfer，逐一分析全部源视频，再做统一迁移方案 |
 | 互动小说 | galgame，交付 galgame.json 和 galgame_launcher.py，按 `GALGAME_MODE.md` 执行 |
 | 图片与分镜预演 | `IMAGE_GEN.md`。按需启用，预演图转首帧需明确选择和验证 |
@@ -81,7 +82,7 @@ reading verify --project P --stage design
 
 ## 质量与证据
 
-提示词写作前做 G1，逐批做 G2，最后做全片 G3。主窗口亲自完成 G1、设计、写作、修复与复核；G2/G3（Galgame 为 G10）优先且必须使用当前宿主已提供的原生独立子代理或独立会话，按 task next 的 semantic_review 执行。直接调用宿主原生能力，无须 reviewer-command；同一模型即可。仅当原生能力不可用或调用失败且无其他已授权独立路径时，才实际自审并标明 SELF_REVIEW，在现有回执正文记录具体降级原因；不得冒充独立评审。除非用户明确选定并授权外部适配器，不调用、探测、安装或登录任何其他 AI/CLI，不读其配置、模型缓存或凭据，不以外部 AI 可用性阻断普通创作。文字审核不签成片回执。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md` 与 `core/quality/director-sovereignty.md` 执行。
+提示词写作前做 G1，逐批做 G2，最后做全片 G3。主窗口亲自完成 G1、设计、写作、修复与复核；G2/G3（Galgame 为 G10）优先且必须使用当前宿主已提供的原生独立子代理或独立会话，按 task next 的 semantic_review 执行。直接调用宿主原生能力，无须 reviewer-command；同一模型即可。仅当原生能力不可用或调用失败且无其他已授权独立路径时，才实际自审并标明 SELF_REVIEW，在现有回执正文记录具体降级原因；不得冒充独立评审。除非用户明确选定并授权外部适配器，不调用、探测、安装或登录任何其他 AI/CLI，不读其配置、模型缓存或凭据，不以外部 AI 可用性阻断普通创作。文字审核不签成片回执。按 `core/quality/prompt-self-audit.md`、`core/quality/h3-prompt-integrity.md`、`core/quality/director-sovereignty.md` 与 `core/quality/director-intent.md` 执行。审核先读从现有母稿解析的 `director_intent`，按其 `review_focus` 与任务/风格动态加载 L1–L3 检查；`declared=false` 时指出缺少总导演决策，不套默认风格。
 按 `templates/prompt-audit.template.md` 写 task/prompt-audit.md，绑定当前提示词集合摘要与应用位置。BLOCK/FIX 先修复再复核。未执行、部分完成、未验证或明确豁免，分别记录 NOT_RUN、PARTIAL、UNVERIFIED、WAIVED。
 运行 `check --project P --stage prompts`。任何阶段失败，按返回的文件与错误码修复并复查。不得以格式成功替代阶段通过。
 艺术质量由独立语义审核与用户裁决。仅凭文件存在、节点名或审查分数不能证明实际视觉效果。

@@ -43,6 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import condition_ast as ca
 import creative_context_resolver as ccr
+import director_intent as director_intent_helper
 import gate_status
 import reading_receipt
 import review_receipt as rr
@@ -184,18 +185,24 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                     "core/quality/reference-authority.md", "core/quality/review-protocol.md")
     policy_hash = digest_bytes(canonical({rel: digest_bytes((ROOT / rel).read_bytes().replace(b"\r\n", b"\n"))
                                          for rel in policy_paths}))
+    intent_resolution = director_intent_helper.resolve_for_project(root, route)
     payload = {"route": route, "material_state": material_state, "inputs": rows,
+               "director_intent": intent_resolution,
                "review_policy_sha256": policy_hash}
     if adopted_motion_read_plan:
         payload["adopted_motion_evidence"] = [{k: r[k] for k in ("chain_id", "path", "state", "entry_sha256")
                                                 if k in r} for r in adopted_motion_read_plan]
     return {**payload, "basis_sha256": digest_bytes(canonical(payload)),
+            "director_intent_sha256": intent_resolution["intent_sha256"],
+            "director_intent": intent_resolution,
             "prompt_sha256": prompt_set_digest(root, route),
             "review_targets": rc.targets(root, route),
             "review_receipt_path": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
             "material_read_plan": material_read_plan,
             "adopted_motion_read_plan": adopted_motion_read_plan,
             "note": "Freshness snapshot only; matching hashes do not prove G1/G2/G3 were performed. "
+                    "director_intent_sha256 binds the review to the declared top-director intent; "
+                    "changing the intent invalidates old review receipts. "
                     "For source fidelity, read the original applicable text in material_read_plan; "
                     "a path/hash or derived design is not the original, and binary evidence is not observed media."}
 
@@ -275,7 +282,11 @@ def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
         instance = load_json(path)
     except (OSError, ValueError) as exc:
         return "UNAVAILABLE", [{"path": "$", "message": f"cannot load schema/instance: {exc}"}]
-    validator = jsonschema.Draft202012Validator(schema)
+    try:
+        resolver = jsonschema.RefResolver(base_uri=(ROOT / "schemas").as_uri() + "/", referrer=schema)
+        validator = jsonschema.Draft202012Validator(schema, resolver=resolver)
+    except Exception:
+        validator = jsonschema.Draft202012Validator(schema)
     errors = sorted(validator.iter_errors(instance),
                     key=lambda e: (list(e.absolute_path), list(e.absolute_schema_path)))
     if not errors and schema_rel == "schemas/drama-plan-v2.schema.json":

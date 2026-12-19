@@ -220,16 +220,19 @@ def build_visual_evidence(video: Path, out_dir: Path, facts: dict,
                       "sheets": sheets})
     route = (timeline or {}).get("route") or (timeline or {}).get("task_type")
     focus = (timeline or {}).get("review_focus") or []
+    intent = (timeline or {}).get("director_intent")
     return {
         "schema": "visual-evidence/v1",
         "generated_by": "python+ffmpeg (deterministic frame extraction)",
         "assessment": "not_run",
-        "note": "脚本只抽帧并计算时间差；是否影响创作目标由独立评审判断，脚本不自动判艺术不合格",
+        "note": "脚本只抽帧并计算时间差；是否影响创作目标由独立评审对照导演意图判断，脚本不自动判艺术不合格",
         "video_fps": fps,
         "video_duration_s": duration,
         "video_frames": total,
         "route": route,
         "review_focus": focus,
+        "director_intent": intent,
+        "director_intent_sha256": (intent or {}).get("intent_sha256") if isinstance(intent, dict) else None,
         "overview_1fps": overview,
         "first_last": {"file": str(first_last), "first_frame": 0,
                        "last_frame": total - 1,
@@ -382,6 +385,9 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         "visual_evidence": visual_evidence,
         "visual_evidence_manifest": str(out_dir / "visual-evidence" / "manifest.json") if visual_evidence else None,
         "visual_verification": "not_run",
+        "director_intent": (timeline or {}).get("director_intent"),
+        "director_intent_sha256": ((timeline or {}).get("director_intent") or {}).get("intent_sha256")
+        if isinstance((timeline or {}).get("director_intent"), dict) else None,
         "subtitles": {
             "stream_present": bool(srt),
             "file": str(srt) if srt else None,
@@ -417,6 +423,12 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         f"- 底部字幕带：`{band}`",
         f"- 字幕：{'容器字幕 ' + str(sub_facts['cue_count']) + ' 条' if srt else '无容器字幕'}",
         *([f"- 分层视觉证据：`{out_dir / 'visual-evidence' / 'manifest.json'}`（1fps 概览/时间点/局部密帧/首末帧；仅抽帧，视觉未验证）"] if visual_evidence else []),
+        *([f"- 导演意图：strategy={((timeline or {}).get('director_intent') or {}).get('strategy')}；"
+           f"意图 SHA256=`{((timeline or {}).get('director_intent') or {}).get('intent_sha256')}`；"
+           "成片是否实现该意图由独立评审对照实际画面判断，本文件只提供证据"]
+          if isinstance((timeline or {}).get("director_intent"), dict) else []),
+        *(["- 已知 review_focus：" + "；".join(str(x) for x in (timeline or {}).get("review_focus") or [])]
+          if (timeline or {}).get("review_focus") else []),
         "",
         "## 可选人工核对（视觉未验证，不要求 AI 读图）",
         "",
@@ -634,6 +646,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--threshold", type=float, default=0.30)
     ap.add_argument("--export-visual-evidence", action="store_true", help="可选人工查看用截图；不要求 AI 识图")
     ap.add_argument("--timeline", help="导演审片时间轴 JSON：points 定点、dense 局部 4fps 段、review_focus")
+    ap.add_argument("--director-intent", help="导演意图解析 JSON（director-intent-resolution/v1 或 director-intent/v1）；合并 review_focus 并绑定意图指纹")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     timeline = None
@@ -644,6 +657,28 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("时间轴顶层必须是对象")
         except (OSError, ValueError) as exc:
             raise SystemExit(f"ERROR: 时间轴不可读：{exc}")
+    if a.director_intent:
+        try:
+            import director_intent as di
+            doc = json.loads(Path(a.director_intent).read_text(encoding="utf-8-sig"))
+            if isinstance(doc, dict) and doc.get("schema") == "director-intent-resolution/v1":
+                intent = doc
+            elif isinstance(doc, dict) and isinstance(doc.get("director_intent"), dict):
+                inner = doc["director_intent"]
+                intent = inner if inner.get("schema") == "director-intent-resolution/v1" else di.resolve_inline(inner)
+            elif isinstance(doc, dict) and doc.get("schema") == "director-intent/v1":
+                intent = di.resolve_inline(doc)
+            else:
+                raise ValueError("需要 director-intent-resolution/v1 或 director-intent/v1")
+            timeline = dict(timeline or {})
+            timeline["director_intent"] = intent
+            timeline["director_intent_sha256"] = intent.get("intent_sha256")
+            if not timeline.get("route") and intent.get("route"):
+                timeline["route"] = intent.get("route")
+            focus = list(intent.get("review_focus") or [])
+            timeline["review_focus"] = list(dict.fromkeys([*focus, *(timeline.get("review_focus") or [])]))
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"ERROR: 导演意图不可读：{exc}")
     result = review(Path(a.video), Path(a.out),
                     expect_subtitles=a.expect_subtitles, threshold=a.threshold,
                     export_visual_evidence=a.export_visual_evidence, timeline=timeline)
