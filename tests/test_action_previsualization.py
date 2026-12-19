@@ -253,6 +253,12 @@ class ActionMomentDagTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown moment"):
             sp.action_moments(unknown, 1)
 
+    def test_strip_action_ref_keeps_same_line_visual_semantics(self):
+        # R06: only the structured <ActionRef:...> token is filtered, never the whole line.
+        kept = sp._strip_action_ref_clauses("The character closes her eyes. <ActionRef:deadbeef>")
+        self.assertIn("closes her eyes", kept)
+        self.assertNotIn("ActionRef", kept)
+
 
 class ActionPreviewPipelineTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
@@ -318,6 +324,14 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             self.assertEqual(sp.approved_errors(root), [])
             self.assertEqual(sp.action_binding_errors(root), [])
             self.assertEqual(doc2["shots"][1]["sha256"], doc["shots"][1]["sha256"])
+
+            # R01: action storyboard is a soft reference; a native Tela pin on its slot is rejected
+            # by the shared binding check (not only by a separate Runner copy).
+            project["scenes"][0]["pins"] = ["none", "none", "1"]
+            reasons = [i["reason"] for i in sp.action_binding_errors(root, project)
+                       if i["code"] == "E_ACTION_REF_INPUT"]
+            self.assertTrue(any("native pin" in r for r in reasons), reasons)
+            project["scenes"][0].pop("pins")
 
             # Binding gate facts: missing label / unreviewed image are caught.
             resolution["segments"]["S01"]["references"][2].pop("picture_label")
@@ -388,6 +402,61 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             self.assertTrue(any("A03" in r for r in reasons), reasons)
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+    def test_required_control_must_match_binding_mode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            # A02 must be supplied as an independent key-contact still, not only as a montage panel.
+            project["scenes"][0]["action_previsualization"]["moments"][1]["delivery"] = {
+                "control": "reference_images", "required_model_input": True}
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            draft = root / "previews/storyboard/draft01"
+            renders = root / "previews/storyboard/render01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            images = {sp._key(p["job"], p["shot"], p["moment"]): (75 + i, 85, 115)
+                      for i, p in enumerate([r[1] for r in rows])}
+            for _, packet_obj in rows:
+                fake_render(root, packet_obj, images)
+            pack_path = sp.pack(root, project, draft, renders, root / "previews/storyboard/pack01")
+            doc = json.loads(pack_path.read_text(encoding="utf-8"))
+            sp.approve(root, pack_path, "director", "ok")
+            plate_rel = doc["action_montages"][0]["file"]
+            resolution = json.loads((root / "reference-resolution.json").read_text(encoding="utf-8"))
+            resolution["segments"]["S01"]["references"].append({
+                "file": plate_rel, "role": "action_storyboard", "roles": [],
+                "asset_id": "img_action", "picture_label": "<Picture 3>", "input_slot": "ref_image_3",
+                "keyframe_control": "storyboard_panels", "file_sha256": sha(root / plate_rel)})
+            project["scenes"][0]["ref_files"].append(plate_rel)
+            (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            reasons = [i["reason"] for i in sp.action_binding_errors(root) if i["code"] == "E_ACTION_REF_MISSING"]
+            self.assertTrue(any("A02" in r for r in reasons), reasons)
+            # Binding the approved A02 still with its declared control satisfies the requirement.
+            a02_rel = "previews/storyboard/render01/S01-shot02-action-A02/still.png"
+            resolution["segments"]["S01"]["references"].append({
+                "file": a02_rel, "role": "action_storyboard", "roles": [],
+                "asset_id": "img_action_a02", "picture_label": "<Picture 4>", "input_slot": "ref_image_4",
+                "keyframe_control": "reference_images", "file_sha256": sha(root / a02_rel)})
+            project["scenes"][0]["ref_files"].append(a02_rel)
+            (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.assertEqual(sp.action_binding_errors(root), [])
+            # Same sha matching multiple approved moments is ambiguous, not silently first-match.
+            approved_doc = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
+            a02_row = next(r for r in approved_doc["shots"] if r["moment"] == "action:A02")
+            a01_row = next(r for r in approved_doc["shots"] if r["moment"] == "action:A01")
+            a02_row["sha256"] = a01_row["sha256"]
+            a01_rel = "previews/storyboard/render01/S01-shot02-action-A01/still.png"
+            resolution["segments"]["S01"]["references"][-1]["file"] = a01_rel
+            resolution["segments"]["S01"]["references"][-1]["file_sha256"] = sha(root / a01_rel)
+            project["scenes"][0]["ref_files"][-1] = a01_rel
+            (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            (root / sp.APPROVED_PATH).write_text(json.dumps(approved_doc), encoding="utf-8")
+            dup_codes = {i["code"] for i in sp.action_binding_errors(root)}
+            self.assertIn("E_ACTION_REF_INVALID", dup_codes)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
     def test_dependency_inputs_are_passed_and_prompt_change_invalidates(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -422,6 +491,13 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             self.assertEqual(dep["moment_id"], "A01")
             self.assertEqual(dep["input_index"], 3)
             self.assertEqual(dep["sha256"], sha(root / "previews/storyboard/render01/S01-shot02-action-A01/still.png"))
+            # R02: reference authority is compiled into the actual image prompt, not only the packet note.
+            compiled = (root / "previews/storyboard/render01/S01-shot02-action-A02/image-prompt.txt").read_text(
+                encoding="utf-8")
+            self.assertIn("Reference scope (binding contract, compiler-applied)", compiled)
+            self.assertIn("<image3> is the preceding action-moment still for moment A01; inherit only: pose, equipment",
+                          compiled)
+            self.assertIn("Do not copy its framing", compiled)
             pack_path = sp.pack(root, project, draft, root / "previews/storyboard/render01",
                                 root / "previews/storyboard/pack01")
             doc = json.loads(pack_path.read_text(encoding="utf-8"))
@@ -429,6 +505,13 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             self.assertEqual(a02_row["action_dependency_inputs"][0]["moment_id"], "A01")
             sp.approve(root, pack_path, "director", "dependency chain checked")
             self.assertEqual(sp.approved_errors(root), [])
+            # R05: manifest validation reconciles the required dependency set; a dropped record is caught.
+            approved_doc = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
+            a02_approved = next(r for r in approved_doc["shots"] if r["moment"] == "action:A02")
+            a02_approved["action_dependency_inputs"] = []
+            dep_issues = sp.validate_manifest(root, approved_doc, project=project)
+            self.assertTrue(any(i["code"] == "E_STORYBOARD_PREVIEW_ACTION"
+                                and "missing=['A01']" in i["reason"] for i in dep_issues), dep_issues)
             # Real prompt content change while plan stays untouched must invalidate the still.
             project["scenes"][0]["prompt"] = project["scenes"][0]["prompt"].replace(
                 "Hero strikes.", "Hero closes eyes.")
