@@ -256,26 +256,15 @@ def intervals(p, fps):
 
 
 def probe():
+    import resource_runtime
     import tela_env
-    host = {"gpu": None, "ram_gib": tela_env.host_ram_gb() or None,
+    report = resource_runtime.probe_gpu()
+    host = {"gpu": resource_runtime.primary_gpu(report),
+            "gpus": report.get("devices") or [],
+            "gpu_status": report.get("status") or "UNKNOWN",
+            "gpu_probe_error": report.get("error"),
+            "ram_gib": tela_env.host_ram_gb() or None,
             "media": {k: bool(shutil.which(k)) for k in ("ffmpeg", "ffprobe")}}
-    if os.getenv("H3AV_DISABLE_TELA_PROBE"):
-        return host
-    try:
-        data = subprocess.check_output([
-            "nvidia-smi", "--query-gpu=index,name,driver_version,memory.total,memory.free",
-            "--format=csv,noheader,nounits"], timeout=4, stderr=subprocess.DEVNULL,
-            encoding="utf-8", errors="replace")
-        rows = list(csv.reader(data.splitlines(), skipinitialspace=True))
-        visible = os.getenv("CUDA_VISIBLE_DEVICES")
-        if visible is not None:
-            rows = [r for r in rows if r and r[0] == visible.strip()]
-        if len(rows) == 1:
-            _, name, driver, total, free = rows[0]
-            if 0 <= int(free) <= int(total) and int(total) > 0:
-                host["gpu"] = dict(name=name, driver=driver, total_mb=int(total), free_mb=int(free))
-    except (OSError, ValueError, subprocess.SubprocessError, csv.Error):
-        pass
     return host
 
 
