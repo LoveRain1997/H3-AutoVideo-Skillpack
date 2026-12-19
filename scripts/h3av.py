@@ -1625,10 +1625,16 @@ def _motion_search(terms, limit, neighbors, exclude=()):
                     " --start HEADING_LINE --end END_LINE" if results else "未命中，请更换动作机制描述或编号"}
 
 
-def _library_search(library, terms, limit):
-    """Locate relevant original sections in an explicitly registered built-in library."""
+def _library_search(library, terms, limit, project=None, route=None):
+    """Locate relevant original sections in an explicitly registered built-in library.
+
+    Layer state is factual: L3 style/case knowledge is isolated by default and
+    excluded entries are skipped instead of returning body hits.
+    """
     import reading_receipt as rr
-    libraries = rr.load_contract().get("progressive", {}).get("knowledge_libraries", {})
+    import knowledge_architecture as ka
+    contract = rr.load_contract()
+    libraries = contract.get("progressive", {}).get("knowledge_libraries", {})
     if library != "all" and library not in libraries:
         raise ValueError("unknown built-in library; choose all or " + ", ".join(sorted(libraries)))
     if not 1 <= limit <= 50:
@@ -1636,7 +1642,13 @@ def _library_search(library, terms, limit):
     queries = list(dict.fromkeys(term.strip().casefold() for term in terms if term.strip()))
     if not queries:
         raise ValueError("supply at least one nonempty search term")
-    policy = rr.load_contract().get("progressive", {})
+    policy = contract.get("progressive", {})
+    root = Path(project).resolve() if project else None
+    if root is not None and not route:
+        route = gate_detect_route(root)[0]
+    kres = ka.resolve(route, root=root, contract=contract)
+    states = kres["entry_states"]
+    ents = ka.entries(contract)
     shared = [row["path"] for row in policy.get("knowledge_sources_shared", [])]
     if library == "all":
         definition = {"files": list(dict.fromkeys(
@@ -1644,8 +1656,26 @@ def _library_search(library, terms, limit):
             ["references/source-library/dance-motion-chain-h3-Rev1.14.md"] + shared))}
     else:
         definition = libraries[library]
+
+    def file_state(path):
+        eids = ka.entries_for_path(path, contract)
+        if not eids:
+            return "", "unregistered", []
+        order = ("excluded", "selected", "required", "available", "incompatible")
+        sts = [states.get(e, "") for e in eids]
+        for rank in order:
+            if rank in sts:
+                layer = next((ents[e].get("layer", "") for e in eids if states.get(e) == rank), "")
+                return layer, rank, eids
+        return ents[eids[0]].get("layer", ""), sts[0], eids
+
+    skipped = []
     hits = []
     for path in definition["files"]:
+        layer, state, eids = file_state(path)
+        if root is not None and state == "excluded":
+            skipped.extend(eids)
+            continue
         source = (REPO / path).resolve()
         source.relative_to(REPO.resolve())
         data, _ = rr._normalized(source)
@@ -1669,23 +1699,39 @@ def _library_search(library, terms, limit):
             # Excerpt is a locator, never a claim of full source coverage.
             excerpt = next((line.strip() for line in own.splitlines()
                             if any(term in line.casefold() for term in matched)), heading)
-            hits.append((score, path, start, {"path": path, "sha256": rr._sha(data),
+            hits.append((score, path, start, {"path": path, "layer": layer, "state": state,
+                "entry_ids": eids, "sha256": rr._sha(data),
                 "heading": heading, "start_line": start, "end_line": own_end,
                 "section_end_line": end, "matched_terms": matched, "excerpt": excerpt[:240]}))
     hits.sort(key=lambda x: (-x[0][0], -x[0][1], x[1], x[2]))
-    return {"library": library, "method": "lexical_section_locator", "routes": definition.get("routes", []),
-            "total": len(hits), "results": [row[3] for row in hits[:limit]],
-            "next": "Use reading page --project P --stage design --path PATH --start START_LINE --end END_LINE; "
-                    "expand to section_end_line for child sections and follow next_cursor. "
-                    "For a non-video task read the same source path directly. "
-                    "A hit or excerpt is not proof of reading or applying the source."
-                    if hits else "No lexical match; try body action, camera relation, emotion, or Chinese/English synonyms."}
+    out = {"library": library, "method": "lexical_section_locator",
+           "routes": definition.get("routes", []), "layer": definition.get("layer", ""),
+           "policy": kres["policy"], "total": len(hits),
+           "results": [row[3] for row in hits[:limit]],
+           "next": "Use reading page --project P --stage design --path PATH --start START_LINE --end END_LINE; "
+                   "expand to section_end_line for child sections and follow next_cursor. "
+                   "For a non-video task read the same source path directly. "
+                   "A hit or excerpt is not proof of reading or applying the source. "
+                   "L2/L3 knowledge used in shots must be authorized in knowledge_policy.select and declared in the shot knowledge_refs."
+                   if hits else "No lexical match (or the only matches are excluded by the project knowledge policy); try body action, camera relation, emotion, or Chinese/English synonyms."}
+    if skipped:
+        out["excluded_skipped"] = sorted(set(skipped))
+        out["excluded_note"] = ("excluded 状态的知识不返回正文命中：被项目 knowledge_policy 排除或 L3 默认隔离。"
+                                "如确需使用，须由用户明确授权并先写入 knowledge_policy.select。")
+    if root is None:
+        out["state_note"] = "未提供 --project：仅按路线默认态标注；L3 风格/案例默认隔离（excluded），显式检索仅返回定位，采用前须项目选择。"
+    return out
 
 
 def cmd_knowledge_browse(a) -> int:
     import reading_receipt as rr
     try:
-        doc = rr.knowledge_browse(a.route, a.stage)
+        project = getattr(a, "project", None)
+        root = Path(project).resolve() if project else None
+        route = getattr(a, "route", None)
+        if root is not None and not route:
+            route = gate_detect_route(root)[0]
+        doc = rr.knowledge_browse(route, a.stage, root=root)
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -1693,10 +1739,58 @@ def cmd_knowledge_browse(a) -> int:
         return 2
 
 
+def cmd_knowledge_context(a) -> int:
+    import knowledge_architecture as ka
+    root = Path(a.project).resolve()
+    if not root.is_dir():
+        print(f"not a directory: {root}", file=sys.stderr)
+        return 2
+    route = getattr(a, "route", None) or gate_detect_route(root)[0]
+    if not route:
+        print("knowledge context: route unknown; declare project route or pass --route", file=sys.stderr)
+        return 2
+    try:
+        doc = ka.shot_context(root, route, getattr(a, "shot", None))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"knowledge context: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(doc, ensure_ascii=False, indent=2))
+    return 1 if doc.get("issues") else 0
+
+
+def cmd_knowledge_check(a) -> int:
+    import knowledge_architecture as ka
+    issues = []
+    scope = []
+    try:
+        if getattr(a, "repo", False) or not getattr(a, "project", None):
+            issues.extend(ka.check_repo())
+            scope.append("repo")
+        if getattr(a, "project", None):
+            root = Path(a.project).resolve()
+            route = getattr(a, "route", None) or gate_detect_route(root)[0]
+            if not route:
+                raise ValueError("route unknown; declare project route or pass --route")
+            issues.extend(ka.check_project(root, route))
+            scope.append("project:" + route)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"knowledge check: {exc}", file=sys.stderr)
+        return 2
+    doc = {"status": "BLOCKED" if issues else "PASS", "scope": scope,
+           "issues": issues, "count": len(issues),
+           "note": "只检查索引/文件/路由兼容/依赖/排除/镜头结构化授权等事实约束；"
+                   "不判断画面风格是否成立，也不证明外部 AI 从未读取其他文件。"}
+    print(json.dumps(doc, ensure_ascii=False, indent=2))
+    return 1 if issues else 0
+
+
 def cmd_knowledge_search(a) -> int:
     if getattr(a, "library", None):
         try:
-            print(json.dumps(_library_search(a.library, a.terms, a.limit), ensure_ascii=False))
+            print(json.dumps(_library_search(a.library, a.terms, a.limit,
+                                             project=getattr(a, "project", None),
+                                             route=getattr(a, "route", None)),
+                             ensure_ascii=False))
         except (OSError, KeyError, ValueError, TypeError) as exc:
             print(f"library search: {exc}", file=sys.stderr)
             return 2
@@ -2023,6 +2117,19 @@ def _gate_contract_check(root: Path, route: str, stage: str, no_write: bool):
         return "NOT_RUN", [_gate_not_run("E_CONTRACT_NOT_RUN", "tools/check_deliverables.py", detail)], [], {"detail": detail}
     advisories = [f"{n.get('code', 'N_?')} {n.get('where', '')}: {n.get('message', '')}".strip()
                   for n in doc.get("notes", [])]
+    # Knowledge policy / shot-level authorization: factual contract checks only.
+    try:
+        import knowledge_architecture as ka
+        k_issues = ka.check_project(root, route)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        k_issues = [{"code": "E_KNOWLEDGE_CHECK_ERROR", "path": "core/quality/route-reading-contract.json",
+                     "reason": f"knowledge check failed: {exc}",
+                     "action": "修复知识注册表/策略数据后重跑 check。",
+                     "repair_class": "requires_dependency", "validator": "knowledge_architecture"}]
+    if k_issues:
+        issues.extend(k_issues)
+        if status == "PASS":
+            status = "BLOCKED"
     return status, issues, advisories, doc
 
 
@@ -3128,11 +3235,14 @@ def main() -> int:
     kr.add_argument("--category", default="general")
     kr.add_argument("--scope", default="user_global")
     kr.add_argument("--priority", type=int, default=100)
-    kb = ksub.add_parser("browse", help="无需关键词浏览跨专业知识与完整案例（不自动读正文）")
+    kb = ksub.add_parser("browse", help="无需关键词浏览知识索引与四态（不自动读正文）")
     kb.add_argument("--route", help="可选路线（dance/drama/motion_transfer/music 或合同内独立路线）；省略则展示全局导航")
     kb.add_argument("--stage", default="design", choices=("intake", "design", "prompts", "capability", "build", "preflight"))
+    kb.add_argument("--project", help="可选工程目录：读取 task/creative_context.json 的 knowledge_policy 解析 selected/excluded")
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
     ks.add_argument("--limit", type=int, default=20)
+    ks.add_argument("--project", help="可选工程目录：excluded 状态的知识不返回命中")
+    ks.add_argument("--route", help="可选路线（与 --project 一起用于知识策略解析）")
     knowledge_source = ks.add_mutually_exclusive_group()
     knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
     import reading_receipt as _reading_contract
@@ -3141,6 +3251,14 @@ def main() -> int:
                                   help="定位内置专业知识的原文章节，不扫描用户目录")
     ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同族原文相邻动作数量（不是相似度）")
     ks.add_argument("--exclude-motion", action="append", default=[], help="仅 --motion：本次探索暂避已采用的动作 ID，可重复；不是编舞禁止项")
+    kctx = ksub.add_parser("context", help="按项目 knowledge_policy 与镜头 knowledge_refs 输出镜头级知识注入（只读）")
+    kctx.add_argument("--project", required=True)
+    kctx.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), default=None)
+    kctx.add_argument("--shot", default=None, help="只查看指定镜头 ID")
+    kchk = ksub.add_parser("check", help="知识分层/排除/授权事实检查（仓库索引或项目）")
+    kchk.add_argument("--project", default=None)
+    kchk.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), default=None)
+    kchk.add_argument("--repo", action="store_true", help="检查知识索引、注册表、依赖与 L3 是否被列为必读/默认导航")
     ksub.add_parser("verify")
 
     tp = sub.add_parser("tela", help="Tela 能力位与依赖（check 只读；setup ensure 可下载官方底模）")
@@ -3398,6 +3516,8 @@ def main() -> int:
     if getattr(a, "kcmd", None) == "register": return cmd_knowledge_register(a)
     if getattr(a, "kcmd", None) == "browse": return cmd_knowledge_browse(a)
     if getattr(a, "kcmd", None) == "search": return cmd_knowledge_search(a)
+    if getattr(a, "kcmd", None) == "context": return cmd_knowledge_context(a)
+    if getattr(a, "kcmd", None) == "check": return cmd_knowledge_check(a)
     if getattr(a, "kcmd", None) == "verify": return cmd_knowledge_verify(a)
     return 2
 

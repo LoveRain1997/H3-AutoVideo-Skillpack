@@ -86,6 +86,30 @@
         "$ref": "#/$defs/userRequirement"
       }
     },
+    "knowledge_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "可选：知识四态策略（L0-L3）。select=项目选择加载的 L2/L3 知识 ID（L3 风格/案例默认隔离，必须在此显式选择）；exclude=明确排除的知识 ID 或通配模式（如 L3.*）；exclude_layers=整层排除（L2/L3）；note=导演说明。由 knowledge_architecture.py 做事实检查，不判断艺术质量。",
+      "required": [],
+      "properties": {
+        "select": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"},
+          "description": "项目级已选 L2/L3 知识 ID（如 L2.high_speed_camera、L3.magitek_fantasy）；镜头 knowledge_refs 必须是它的子集。"
+        },
+        "exclude": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"},
+          "description": "明确排除的知识 ID 或通配模式（如 L2.combat_melee、L3.*）；排除优先于选择。"
+        },
+        "exclude_layers": {
+          "type": "array",
+          "items": {"enum": ["L1", "L2", "L3"]},
+          "description": "整层排除；普通日常项目可排除 L3 或特定 L2 分支。"
+        },
+        "note": {"type": "string", "description": "导演对选择/排除理由的简短说明"}
+      }
+    },
     "sources": {
       "type": "array",
       "items": {

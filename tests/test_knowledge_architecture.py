@@ -1,0 +1,388 @@
+# -*- coding: utf-8 -*-
+"""HR-00 knowledge layering, on-demand loading and style isolation tests."""
+from __future__ import annotations
+
+import copy
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+if str(REPO / "tools") not in sys.path:
+    sys.path.insert(0, str(REPO / "tools"))
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+
+import knowledge_architecture as ka  # noqa: E402
+import reading_receipt as rr  # noqa: E402
+
+
+def _contract() -> dict:
+    return json.loads((REPO / ka.CONTRACT_REL).read_text(encoding="utf-8"))
+
+
+def _make_project(policy=None, files: dict | None = None) -> Path:
+    root = Path(tempfile.mkdtemp(prefix="hr00_"))
+    (root / "task").mkdir(parents=True, exist_ok=True)
+    ctx = {"delivery_scope": "prompts"}
+    if policy is not None:
+        ctx["knowledge_policy"] = policy
+    (root / "task/creative_context.json").write_text(json.dumps(ctx, ensure_ascii=False), encoding="utf-8")
+    for rel, doc in (files or {}).items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    return root
+
+
+class KnowledgeArchitectureRepo(unittest.TestCase):
+    def test_registry_and_indexes_are_complete(self):
+        self.assertEqual(ka.check_repo(), [])
+        contract = _contract()
+        ents = ka.entries(contract)
+        self.assertEqual(len(ents), 34)
+        layers = {}
+        for eid, entry in ents.items():
+            layers.setdefault(entry["layer"], []).append(eid)
+            self.assertRegex(eid, r"^L[123]\.[a-z0-9_]+$")
+            self.assertTrue(entry["load_when"], eid)
+            if entry["layer"] in ("L2", "L3"):
+                self.assertTrue(entry["exclude_when"], eid)
+            if entry.get("style"):
+                self.assertEqual(entry["layer"], "L3", eid)
+        self.assertEqual(len(layers["L1"]), 9)
+        self.assertEqual(len(layers["L2"]), 15)
+        self.assertEqual(len(layers["L3"]), 10)
+        arch = ka.architecture(contract)
+        self.assertEqual(sorted(arch["layers"]), ["L0", "L1", "L2", "L3"])
+        self.assertEqual(sorted(arch["states"]), ["available", "excluded", "required", "selected"])
+        self.assertEqual(len(arch["precedence"]), 6)
+        self.assertIn("不能证明外部 AI", arch["honesty_boundary"])
+        for rel in arch["indexes"]:
+            self.assertTrue((REPO / rel).is_file(), rel)
+        # 索引只给入口/条件，不展开正文（正文文件由 paths 登记）
+        index_text = (REPO / ka.INDEX_REL).read_text(encoding="utf-8")
+        for eid in ents:
+            self.assertIn(eid, index_text)
+
+    def test_hit_and_run_split_between_l2_and_l3(self):
+        ents = ka.entries()
+        for eid in ("L2.high_speed_camera", "L2.explosive_momentum", "L2.moving_hero",
+                    "L2.emotional_montage", "L2.visual_scale_escalation",
+                    "L2.front_mid_back_negative_space", "L2.combat_melee",
+                    "L2.mobile_casting", "L2.multi_stage_energy"):
+            self.assertEqual(ents[eid]["layer"], "L2", eid)
+            self.assertFalse(ents[eid].get("style"), eid)
+        case = ents["L3.hit_and_run_case"]
+        self.assertEqual(case["layer"], "L3")
+        self.assertTrue(case["style"])
+        self.assertTrue(case["case"])
+        self.assertEqual(case["status"], "not_packaged")
+        self.assertEqual(case["paths"], [])
+        for token in ("月轮", "墓园", "魔女", "巨兽", "非欧几何", "认知侵蚀"):
+            self.assertIn(token, case["capability"] + case["title"])
+        # 通用技法条目不得携带案例专属元素
+        for eid, entry in ents.items():
+            if entry["layer"] == "L2":
+                text = json.dumps(entry, ensure_ascii=False)
+                for token in ("月轮", "金色法阵", "墓园", "魔女", "非欧几何", "认知侵蚀"):
+                    self.assertNotIn(token, text, f"{eid} carries L3 case element {token}")
+
+    def test_style_knowledge_never_globally_required(self):
+        contract = _contract()
+        prog = contract["progressive"]
+        ents = ka.entries(contract)
+        l3_files = {p for eid, e in ents.items() if e["layer"] == "L3" for p in ka.entry_paths(e)}
+        for name, lib in prog["knowledge_libraries"].items():
+            if lib.get("layer") == "L3":
+                self.assertFalse(lib.get("default_navigation", True), name)
+        for row in prog.get("knowledge_sources_shared") or []:
+            if row.get("layer") == "L3":
+                self.assertEqual(row.get("selection"), "explicit", row.get("path"))
+        for row in prog.get("knowledge_libraries", {}).get("combat", {}).get("files", []):
+            self.assertNotIn("style-packs", row)
+        # A forced regression: listing an L3 file in a default library or route-required surface must be caught.
+        broken = copy.deepcopy(contract)
+        broken["progressive"]["knowledge_libraries"]["style_packs"]["default_navigation"] = True
+        broken["progressive"]["knowledge_libraries"]["camera"]["files"].append(
+            "references/style-packs/ink-wash-wuxia.md")
+        broken["progressive"]["on_demand"].append("references/style-packs/ink-wash-wuxia.md")
+        codes = {i["code"] for i in ka.check_repo(broken)}
+        self.assertIn("E_STYLE_DEFAULT_NAVIGATION", codes)
+        self.assertIn("E_STYLE_LISTED_REQUIRED", codes)
+        self.assertTrue(l3_files)
+
+
+class KnowledgeStates(unittest.TestCase):
+    def test_default_states_for_ordinary_dance(self):
+        res = ka.resolve("dance")
+        self.assertEqual(res["issues"], [])
+        states = res["entry_states"]
+        self.assertEqual(states["L1.dance_directing"], "required")
+        self.assertEqual(states["L1.directing_judgment"], "required")
+        self.assertEqual(states["L2.high_speed_camera"], "available")
+        self.assertEqual(states["L2.combat_melee"], "available")
+        self.assertEqual(states["L3.ink_wash_wuxia"], "excluded")
+        self.assertEqual(states["L3.heavy_mecha_tokusatsu"], "excluded")
+        self.assertEqual(states["L3.hit_and_run_case"], "excluded")
+        self.assertEqual(res["states"]["selected"], [])
+        self.assertEqual(len(res["states"]["excluded"]), 10)
+        self.assertEqual(res["precedence"], ka.architecture()["precedence"])
+        self.assertTrue(res["honesty_boundary"])
+
+    def test_policy_select_exclude_and_layers(self):
+        root = _make_project({"select": ["L2.high_speed_camera", "L3.ink_wash_wuxia"],
+                              "exclude": ["L3.heavy_mecha_tokusatsu"]})
+        res = ka.resolve("dance", root=root)
+        self.assertEqual(res["issues"], [])
+        self.assertEqual(res["entry_states"]["L2.high_speed_camera"], "selected")
+        self.assertEqual(res["entry_states"]["L3.ink_wash_wuxia"], "selected")
+        self.assertEqual(res["entry_states"]["L3.heavy_mecha_tokusatsu"], "excluded")
+        self.assertEqual(res["entry_states"]["L2.visual_motif"], "available")
+        # exclude_layers removes a whole layer and still conflicts with explicit select.
+        root = _make_project({"exclude_layers": ["L2"], "select": ["L2.visual_motif"]})
+        res = ka.resolve("dance", root=root)
+        self.assertIn("E_KNOWLEDGE_POLICY_CONFLICT", {i["code"] for i in res["issues"]})
+        self.assertEqual(res["entry_states"]["L2.visual_motif"], "excluded")
+        self.assertEqual(res["states"]["selected"], [])
+        # wildcard select must not pull default-excluded L3 into default navigation.
+        root = _make_project({"select": ["L3.*"]})
+        res = ka.resolve("dance", root=root)
+        codes = {i["code"] for i in res["issues"]}
+        self.assertIn("E_KNOWLEDGE_NOT_PACKAGED", codes)
+
+    def test_policy_error_codes(self):
+        cases = [
+            ({"select": ["L2.does_not_exist"]}, "E_KNOWLEDGE_ID_UNKNOWN"),
+            ({"select": ["L3.*.nope"]}, "E_KNOWLEDGE_POLICY_UNKNOWN_PATTERN"),
+            ({"select": ["L3.magitek_fantasy"]}, "E_KNOWLEDGE_DEPENDENCY_MISSING"),
+            ({"select": ["L3.cosmic_horror"]}, "E_KNOWLEDGE_NOT_PACKAGED"),
+            ({"select": ["L3.hit_and_run_case"]}, "E_KNOWLEDGE_NOT_PACKAGED"),
+            ({"select": ["L1.music_directing"]}, "E_KNOWLEDGE_ROUTE_INCOMPATIBLE"),
+            ({"exclude_layers": ["L9"]}, "E_KNOWLEDGE_POLICY_INVALID"),
+            ("not-an-object", "E_KNOWLEDGE_POLICY_INVALID"),
+        ]
+        for policy, code in cases:
+            root = _make_project(policy)
+            res = ka.resolve("dance", root=root)
+            self.assertIn(code, {i["code"] for i in res["issues"]}, policy)
+        # unreadable creative_context
+        root = _make_project()
+        (root / "task/creative_context.json").write_text("{broken", encoding="utf-8")
+        res = ka.resolve("dance", root=root)
+        self.assertIn("E_KNOWLEDGE_POLICY_UNREADABLE", {i["code"] for i in res["issues"]})
+
+    def test_dependency_resolved_when_parent_selected(self):
+        root = _make_project({"select": ["L2.vfx_directing", "L3.magitek_fantasy"]})
+        res = ka.resolve("dance", root=root)
+        self.assertEqual(res["issues"], [])
+        self.assertEqual(res["entry_states"]["L3.magitek_fantasy"], "selected")
+
+    def test_adding_l3_entries_does_not_grow_default_navigation(self):
+        base = _contract()
+        base_browse = rr.knowledge_browse("dance", contract=base)
+        base_res = ka.resolve("dance", contract=base)
+        extended = copy.deepcopy(base)
+        for i in range(20):
+            extended["progressive"]["knowledge_entries"][f"L3.future_style_{i}"] = {
+                "layer": "L3", "title": f"未来风格 {i}", "capability": "cap", "routes": list(ka.VALID_ROUTES),
+                "status": "not_packaged", "style": True, "case": False, "branch": False, "paths": [],
+                "load_when": ["x"], "exclude_when": ["y"], "requires": [],
+            }
+        ext_browse = rr.knowledge_browse("dance", contract=extended)
+        ext_res = ka.resolve("dance", contract=extended)
+        self.assertEqual([row["name"] for row in ext_browse["libraries"]],
+                         [row["name"] for row in base_browse["libraries"]])
+        self.assertEqual(len(ext_browse["conditional_techniques"]), len(base_browse["conditional_techniques"]))
+        self.assertEqual(len(ext_res["states"]["required"]), len(base_res["states"]["required"]))
+        self.assertEqual(len(ext_res["states"]["available"]), len(base_res["states"]["available"]))
+        self.assertEqual(len(ext_res["states"]["excluded"]), len(base_res["states"]["excluded"]) + 20)
+
+
+class ReadingPlanIsolation(unittest.TestCase):
+    def test_ordinary_dance_plan_has_no_style_or_combat_paths(self):
+        for policy in (None, {"exclude": ["L3.*", "L2.combat_melee", "L2.vfx_directing"]}):
+            root = _make_project(policy)
+            for stage in ("design", "prompts"):
+                plan = rr.reading_plan(root, "dance", stage)
+                all_paths = [row["path"] for bucket in ("current", "deferred", "on_demand", "excluded")
+                             for row in plan[bucket]]
+                for rel in all_paths:
+                    self.assertNotIn("references/style-packs/", rel)
+                    self.assertNotIn("references/source-library/action-vfx", rel)
+                    self.assertNotIn("references/source-library/jushen-gaoda", rel)
+                    self.assertNotIn("COMBAT-CHOREOGRAPHY.md", rel)
+                    self.assertNotIn("VFX-DIRECTING.md", rel)
+                know = plan["knowledge"]
+                self.assertEqual(know["states"]["selected"], [])
+                self.assertTrue(all(eid.startswith("L3.") for eid in ka.resolve("dance")["states"]["excluded"]))
+                for eid in ka.resolve("dance")["states"]["excluded"]:
+                    self.assertIn(eid, know["states"]["excluded"])
+                if policy:
+                    self.assertIn("L2.combat_melee", know["states"]["excluded"])
+                    self.assertIn("L2.vfx_directing", know["states"]["excluded"])
+                self.assertEqual(know["issues"], [])
+                states_on_demand = {row.get("knowledge_state") for row in plan["on_demand"]
+                                    if row.get("knowledge_state")}
+                self.assertTrue(states_on_demand <= {"required", "selected"})
+
+    def test_selected_l3_is_explicit_in_plan(self):
+        root = _make_project({"select": ["L3.ink_wash_wuxia"]})
+        plan = rr.reading_plan(root, "dance", "design")
+        rows = {row["path"]: row for bucket in ("current", "deferred", "on_demand", "excluded")
+                for row in plan[bucket]}
+        rel = "references/style-packs/ink-wash-wuxia.md"
+        self.assertIn(rel, rows)
+        self.assertEqual(rows[rel].get("knowledge_state"), "selected")
+        self.assertEqual(rows[rel].get("knowledge_entry"), "L3.ink_wash_wuxia")
+        # still not universally required in the browse default libraries
+        browse = rr.knowledge_browse("dance", root=root)
+        self.assertNotIn("style_packs", [row["name"] for row in browse["libraries"]])
+        self.assertIn("L3.ink_wash_wuxia", browse["states"]["selected"])
+        card = rr.stage_execution_card(plan)
+        self.assertEqual(card["knowledge_index"], "references/KNOWLEDGE_INDEX.md")
+        self.assertIn("L3.ink_wash_wuxia", card["knowledge_states"]["selected"])
+        self.assertNotIn("L3.ink_wash_wuxia", card["knowledge_states"]["excluded"])
+        self.assertIn("L3.heavy_mecha_tokusatsu", card["knowledge_states"]["excluded"])
+
+
+class ShotLevelIsolation(unittest.TestCase):
+    def test_shot_injects_only_declared_authorized_modules(self):
+        storyboard = {"segments": [{"id": "SEG01", "shots": [
+            {"shot_id": "SH01", "knowledge_refs": ["L2.high_speed_camera"]},
+            {"shot_id": "SH02"},
+        ]}]}
+        root = _make_project({"select": ["L2.high_speed_camera", "L3.ink_wash_wuxia"]},
+                             {"task/storyboard.json": storyboard})
+        ctx = ka.shot_context(root, "dance")
+        self.assertEqual(ctx["issues"], [])
+        self.assertEqual(ctx["status"], "OK")
+        sh01, sh02 = {row["shot_id"]: row for row in ctx["shots"]}["SH01"], {row["shot_id"]: row for row in ctx["shots"]}["SH02"]
+        self.assertEqual([row["id"] for row in sh01["injected"]], ["L2.high_speed_camera"])
+        self.assertEqual(sh01["not_injected_project_selected"], ["L3.ink_wash_wuxia"])
+        self.assertEqual(sh02["injected"], [])
+        self.assertEqual(sorted(sh02["not_injected_project_selected"]),
+                         ["L2.high_speed_camera", "L3.ink_wash_wuxia"])
+        only = ka.shot_context(root, "dance", "SH02")
+        self.assertEqual([row["shot_id"] for row in only["shots"]], ["SH02"])
+
+    def test_shot_reference_violations(self):
+        def run(policy, refs, route="dance", plan_rel="task/storyboard.json", doc=None):
+            if doc is None:
+                doc = {"segments": [{"id": "SEG01", "shots": [{"shot_id": "SH01", "knowledge_refs": refs}]}]}
+            root = _make_project(policy, {plan_rel: doc})
+            return ka.shot_context(root, route)
+
+        # L3 not selected by project (default isolation).
+        codes = {i["code"] for i in run(None, ["L3.ink_wash_wuxia"])["issues"]}
+        self.assertIn("E_SHOT_KNOWLEDGE_EXCLUDED", codes)
+        # L2 not selected by project -> unauthorized (available != selected).
+        codes = {i["code"] for i in run(None, ["L2.high_speed_camera"])["issues"]}
+        self.assertIn("E_SHOT_KNOWLEDGE_UNAUTHORIZED", codes)
+        # explicitly excluded L2.
+        codes = {i["code"] for i in run({"exclude": ["L2.high_speed_camera"]}, ["L2.high_speed_camera"])["issues"]}
+        self.assertIn("E_SHOT_KNOWLEDGE_EXCLUDED", codes)
+        # unknown ref and L1 ref.
+        codes = {i["code"] for i in run(None, ["L9.nope", "L1.directing_judgment"])["issues"]}
+        self.assertIn("E_KNOWLEDGE_REF_UNKNOWN", codes)
+        self.assertIn("E_SHOT_KNOWLEDGE_INVALID_LAYER", codes)
+        # dependency declared at project level but not in this shot nor project select is OK;
+        # when neither declares it, the shot fails.
+        codes = {i["code"] for i in run({"select": ["L3.magitek_fantasy"]}, ["L3.magitek_fantasy"])["issues"]}
+        self.assertIn("E_KNOWLEDGE_DEPENDENCY_MISSING", codes)
+        ctx = run({"select": ["L2.vfx_directing", "L2.mobile_casting", "L3.magitek_fantasy"]},
+                  ["L3.magitek_fantasy", "L2.mobile_casting"])
+        self.assertEqual(ctx["issues"], [])
+        injected = {row["id"] for row in ctx["shots"][0]["injected"]}
+        self.assertEqual(injected, {"L3.magitek_fantasy", "L2.mobile_casting"})
+        self.assertEqual(ctx["shots"][0]["not_injected_project_selected"], ["L2.vfx_directing"])
+        # wrong ref type
+        codes = {i["code"] for i in run(None, "L2.high_speed_camera")["issues"]}
+        self.assertIn("E_SHOT_KNOWLEDGE_REF_INVALID", codes)
+
+    def test_drama_shot_and_dependency_via_shot_refs(self):
+        plan = {"scenes": [{"scene_id": "SC01", "shots": [
+            {"shot_id": "D01", "knowledge_refs": ["L2.vfx_directing", "L3.magitek_fantasy"]},
+            {"shot_id": "D02", "knowledge_refs": ["L2.combat_melee"]},
+        ]}]}
+        root = _make_project({"select": ["L2.vfx_directing", "L3.magitek_fantasy"]},
+                             {"task/drama/drama-plan.json": plan})
+        ctx = ka.shot_context(root, "drama")
+        # D01: parent declared at project + shot -> OK.
+        rows = {row["shot_id"]: row for row in ctx["shots"]}
+        self.assertEqual([i["id"] for i in rows["D01"]["injected"]], ["L2.vfx_directing", "L3.magitek_fantasy"])
+        # D02: combat not selected at project -> unauthorized, and not injected.
+        self.assertEqual({i["code"] for i in rows["D02"]["issues"]}, {"E_SHOT_KNOWLEDGE_UNAUTHORIZED"})
+        self.assertEqual(rows["D02"]["injected"], [])
+        issues = ka.check_project(root, "drama")
+        self.assertEqual({i["code"] for i in issues}, {"E_SHOT_KNOWLEDGE_UNAUTHORIZED"})
+
+    def test_motion_transfer_and_galgame_sources(self):
+        transfer = {"segments": [{"segment_id": "T01", "knowledge_refs": ["L2.emotional_montage"]}]}
+        root = _make_project({"select": ["L2.emotional_montage"]}, {"master/transfer-plan.json": transfer})
+        ctx = ka.shot_context(root, "motion_transfer")
+        self.assertEqual(ctx["issues"], [])
+        self.assertEqual([row["id"] for row in ctx["shots"][0]["injected"]], ["L2.emotional_montage"])
+        gal = {"scenes": [{"scene_id": "G01", "knowledge_refs": ["L3.victorian_romanticism"]}]}
+        root = _make_project({"select": ["L3.ink_wash_wuxia"]}, {"task/galgame/story-master.json": gal})
+        codes = {i["code"] for i in ka.shot_context(root, "galgame")["issues"]}
+        # victorian is planned (not packaged) and not selected: reported, never injected.
+        self.assertTrue(codes)
+        self.assertIn("E_KNOWLEDGE_NOT_PACKAGED", codes)
+
+    def test_no_plan_is_not_an_error(self):
+        root = _make_project(None)
+        ctx = ka.shot_context(root, "dance")
+        self.assertEqual(ctx["status"], "NO_PLAN")
+        self.assertEqual(ctx["issues"], [])
+
+
+class KnowledgeCli(unittest.TestCase):
+    def _run(self, *args):
+        proc = subprocess.run([sys.executable, str(REPO / "scripts/h3av.py"), "knowledge", *args],
+                              cwd=str(REPO), capture_output=True, text=True, encoding="utf-8")
+        return proc
+
+    def test_check_repo_cli(self):
+        proc = self._run("check", "--repo")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = json.loads(proc.stdout)
+        self.assertEqual(doc["status"], "PASS")
+        self.assertEqual(doc["issues"], [])
+        self.assertIn("不证明", doc["note"])
+
+    def test_context_and_check_project_cli(self):
+        storyboard = {"segments": [{"id": "SEG01", "shots": [
+            {"shot_id": "SH01", "knowledge_refs": ["L2.high_speed_camera"]}]}]}
+        good = _make_project({"select": ["L2.high_speed_camera"]}, {"task/storyboard.json": storyboard})
+        proc = self._run("context", "--project", str(good), "--route", "dance", "--shot", "SH01")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = json.loads(proc.stdout)
+        self.assertEqual([row["id"] for row in doc["shots"][0]["injected"]], ["L2.high_speed_camera"])
+        self.assertTrue(doc["note"])
+        proc = self._run("check", "--project", str(good), "--route", "dance")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(json.loads(proc.stdout)["status"], "PASS")
+        bad = _make_project(None, {"task/storyboard.json": storyboard})
+        proc = self._run("check", "--project", str(bad), "--route", "dance")
+        self.assertEqual(proc.returncode, 1)
+        doc = json.loads(proc.stdout)
+        self.assertEqual(doc["status"], "BLOCKED")
+        self.assertIn("E_SHOT_KNOWLEDGE_UNAUTHORIZED", {i["code"] for i in doc["issues"]})
+
+    def test_browse_with_project_reports_states(self):
+        root = _make_project({"exclude": ["L3.ink_wash_wuxia", "L2.combat_melee"]})
+        proc = self._run("browse", "--project", str(root), "--route", "drama")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        doc = json.loads(proc.stdout)
+        self.assertNotIn("combat", [row["name"] for row in doc["libraries"]])
+        self.assertIn("L2.combat_melee", doc["states"]["excluded"])
+        self.assertIn("L2.vfx_directing", [row["id"] for row in doc["conditional_techniques"]])
+        self.assertEqual(doc["policy"]["present"], True)
+
+
+if __name__ == "__main__":
+    unittest.main()

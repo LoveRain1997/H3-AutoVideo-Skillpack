@@ -23,7 +23,7 @@ description: Shared physical cinematography for dance, drama and motion transfer
 
 舞蹈视角原文可查动作库 I 章、E 章；短剧与动作迁移直接使用共享 physical-camera-and-movement、CAMERA-EDIT-SOUND、BLOCKING 等适用原文，不为摄影强制加载整份舞蹈动作库。实际选用时回读完整适用条目。
 
-**知识查询**：用 `knowledge search --library camera` 按所需观看关系、构图、光线或运动查原文章节；`--library continuity` 查接缝和资产状态；`--library combat` 查动作链、冲击摄影边界与特效层次。真实动作库 I 章视角仍以原文为权威，不用搜索排序代替机位判断。
+**知识查询**：用 `knowledge search --library camera` 按所需观看关系、构图、光线或运动查原文章节；`--library continuity` 查接缝和资产状态；`--library combat` 仅在实际存在武打/特效时按需查 L2 动作链、冲击摄影边界与特效层次（L3 风格包默认隔离，须项目 `knowledge_policy.select` 显式选择；普通镜头不加载）。真实动作库 I 章视角仍以原文为权威，不用搜索排序代替机位判断。
 
 ## 详细原文索引
 

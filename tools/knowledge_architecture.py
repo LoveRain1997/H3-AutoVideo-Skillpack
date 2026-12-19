@@ -1,0 +1,594 @@
+# -*- coding: utf-8 -*-
+"""Knowledge layering, on-demand selection and style isolation (HR-00).
+
+The single source of truth is ``core/quality/route-reading-contract.json``:
+``progressive.knowledge_architecture`` defines layers/states/precedence and
+``progressive.knowledge_entries`` is the index-level registry.  This module
+only checks factual constraints:
+
+* index entries and files exist;
+* selected knowledge is compatible with the route and its dependencies resolve;
+* explicitly excluded / default-isolated style knowledge is not loaded;
+* style knowledge is never registered as globally required;
+* structured shot references never inject unauthorized style knowledge.
+
+It never judges whether a picture is "actually Cthulhu" or whether the art is
+good, and it cannot prove that an external AI never opened other files.
+"""
+from __future__ import annotations
+
+import fnmatch
+import json
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+CONTRACT_REL = "core/quality/route-reading-contract.json"
+INDEX_REL = "references/KNOWLEDGE_INDEX.md"
+POLICY_REL = "task/creative_context.json"
+VALID_ROUTES = ("dance", "drama", "motion_transfer", "galgame", "music")
+SHOT_SOURCES = {
+    "dance": ("task/storyboard.json", "segments", "shots"),
+    "drama": ("task/drama/drama-plan.json", "scenes", "shots"),
+    "motion_transfer": ("master/transfer-plan.json", "segments", None),
+    "galgame": ("task/galgame/story-master.json", "scenes", None),
+    "music": (None, None, None),
+}
+
+
+def _contract(contract=None) -> dict:
+    if contract is not None:
+        return contract
+    return json.loads((REPO / CONTRACT_REL).read_text(encoding="utf-8"))
+
+
+def progressive(contract=None) -> dict:
+    return _contract(contract).get("progressive", {})
+
+
+def architecture(contract=None) -> dict:
+    return progressive(contract).get("knowledge_architecture", {})
+
+
+def entries(contract=None) -> dict:
+    return progressive(contract).get("knowledge_entries", {})
+
+
+def entry_paths(entry: dict) -> list[str]:
+    """Ordered unique file paths of an entry."""
+    out = []
+    for row in entry.get("paths") or []:
+        if not isinstance(row, dict):
+            continue
+        p = row.get("path")
+        if p and p not in out:
+            out.append(p)
+    return out
+
+
+def entry_files(entry: dict) -> list[dict]:
+    return [dict(row) for row in (entry.get("paths") or []) if isinstance(row, dict) and row.get("path")]
+
+
+def entry_view(eid: str, entry: dict, state: str) -> dict:
+    """Index-level view only: capability, conditions and file entry, never body text."""
+    return {
+        "id": eid,
+        "layer": entry.get("layer"),
+        "title": entry.get("title", ""),
+        "capability": entry.get("capability", ""),
+        "load_when": list(entry.get("load_when") or []),
+        "exclude_when": list(entry.get("exclude_when") or []),
+        "requires": list(entry.get("requires") or []),
+        "routes": list(entry.get("routes") or []),
+        "style": bool(entry.get("style")),
+        "case": bool(entry.get("case")),
+        "branch": bool(entry.get("branch")),
+        "status": entry.get("status", "packaged"),
+        "state": state,
+        "files": entry_files(entry),
+    }
+
+
+def entries_for_path(path: str, contract=None) -> list[str]:
+    return [eid for eid, entry in entries(contract).items() if path in entry_paths(entry)]
+
+
+def _issue(code: str, path: str, reason: str, action: str = "") -> dict:
+    return {
+        "code": code,
+        "path": path,
+        "reason": reason,
+        "action": action or "按 knowledge_policy / 镜头 knowledge_refs 修正后重跑 knowledge check。",
+        "repair_class": "requires_author",
+        "validator": "knowledge_architecture",
+    }
+
+
+def _string_list(value) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [v.strip() for v in value if isinstance(v, str) and v.strip()]
+
+
+def load_policy(root, contract=None) -> dict:
+    """Read optional project knowledge policy from task/creative_context.json."""
+    out = {"present": False, "select": [], "exclude": [], "exclude_layers": [],
+           "note": "", "source": None, "issues": []}
+    if root is None:
+        return out
+    path = Path(root) / POLICY_REL
+    if not path.is_file():
+        return out
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        out["present"] = True
+        out["source"] = POLICY_REL
+        out["issues"].append(_issue(
+            "E_KNOWLEDGE_POLICY_UNREADABLE", POLICY_REL,
+            f"knowledge_policy 无法读取：{exc}",
+            "修复 task/creative_context.json 的 JSON 后重跑。"))
+        return out
+    if not isinstance(doc, dict):
+        out["present"] = True
+        out["source"] = POLICY_REL
+        out["issues"].append(_issue(
+            "E_KNOWLEDGE_POLICY_INVALID", POLICY_REL,
+            "creative_context 顶层不是对象",
+            "修复 task/creative_context.json 顶层对象后重跑。"))
+        return out
+    policy = doc.get("knowledge_policy")
+    if policy is None:
+        return out
+    out["present"] = True
+    out["source"] = POLICY_REL
+    if not isinstance(policy, dict):
+        out["issues"].append(_issue(
+            "E_KNOWLEDGE_POLICY_INVALID", POLICY_REL,
+            "knowledge_policy 必须是对象：{select, exclude, exclude_layers, note}",
+            "按 knowledge-architecture/v1 修正 knowledge_policy。"))
+        return out
+    for key in ("select", "exclude", "exclude_layers"):
+        raw = policy.get(key, [])
+        if raw is None:
+            raw = []
+        if not isinstance(raw, list) or any(not isinstance(x, str) or not x.strip() for x in raw):
+            out["issues"].append(_issue(
+                "E_KNOWLEDGE_POLICY_INVALID", POLICY_REL,
+                f"knowledge_policy.{key} 必须是字符串数组",
+                f"把 knowledge_policy.{key} 改为知识 ID 数组（如 [\"L2.high_speed_camera\"]）。"))
+            raw = []
+        out[key] = [x.strip() for x in raw]
+    note = policy.get("note", "")
+    out["note"] = note if isinstance(note, str) else ""
+    for layer in out["exclude_layers"]:
+        if layer not in ("L1", "L2", "L3"):
+            out["issues"].append(_issue(
+                "E_KNOWLEDGE_POLICY_INVALID", POLICY_REL,
+                f"knowledge_policy.exclude_layers 含未知层：{layer}",
+                "exclude_layers 只接受 L1 / L2 / L3。"))
+    return out
+
+
+def _expand_patterns(patterns: list[str], ents: dict, field: str) -> tuple[list[str], list[dict]]:
+    matched, issues = [], []
+    for raw in patterns:
+        if "*" in raw or "?" in raw or "[" in raw:
+            hits = sorted(eid for eid in ents if fnmatch.fnmatchcase(eid, raw))
+            if not hits:
+                issues.append(_issue(
+                    "E_KNOWLEDGE_POLICY_UNKNOWN_PATTERN", POLICY_REL,
+                    f"knowledge_policy.{field} 的模式未匹配任何知识条目：{raw}",
+                    f"检查 {field} 的模式拼写或删除无效项。"))
+            matched.extend(hits)
+        elif raw not in ents:
+            issues.append(_issue(
+                "E_KNOWLEDGE_ID_UNKNOWN", POLICY_REL,
+                f"knowledge_policy.{field} 引用了不存在的知识 ID：{raw}",
+                f"改用 references/KNOWLEDGE_INDEX.md 中的有效 ID，或删除 {raw}。"))
+        else:
+            matched.append(raw)
+    return list(dict.fromkeys(matched)), issues
+
+
+def resolve(route: str | None = None, root=None, contract=None, policy: dict | None = None) -> dict:
+    """Resolve the four knowledge states for one route and optional project policy."""
+    prog = progressive(contract)
+    arch = prog.get("knowledge_architecture", {})
+    ents = prog.get("knowledge_entries", {})
+    policies = load_policy(root, contract) if policy is None else dict(policy)
+    issues: list[dict] = list(policies.get("issues") or [])
+
+    select_ids, sel_issues = _expand_patterns(policies.get("select") or [], ents, "select")
+    exclude_ids, exc_issues = _expand_patterns(policies.get("exclude") or [], ents, "exclude")
+    issues.extend(sel_issues)
+    issues.extend(exc_issues)
+    for layer in policies.get("exclude_layers") or []:
+        if layer in ("L1", "L2", "L3"):
+            exclude_ids.extend(sorted(eid for eid, e in ents.items() if e.get("layer") == layer))
+    exclude_ids = list(dict.fromkeys(exclude_ids))
+
+    conflicts = sorted(set(select_ids) & set(exclude_ids))
+    for eid in conflicts:
+        issues.append(_issue(
+            "E_KNOWLEDGE_POLICY_CONFLICT", POLICY_REL,
+            f"{eid} 同时在 knowledge_policy.select 与排除集合中；按优先级排除生效",
+            f"从 select 移除 {eid}，或从 exclude/exclude_layers 移除该排除。"))
+    select_ids = [eid for eid in select_ids if eid not in set(exclude_ids)]
+
+    def compatible(eid: str) -> bool:
+        routes = ents[eid].get("routes") or list(VALID_ROUTES)
+        return route is None or route in routes
+
+    required_ids = [] if route is None else [
+        eid for eid, e in ents.items() if e.get("layer") == "L1" and compatible(eid)]
+
+    packaged_by_route = {eid for eid, e in ents.items() if e.get("status", "packaged") == "packaged"}
+    for eid in select_ids:
+        entry = ents[eid]
+        if entry.get("status", "packaged") != "packaged":
+            issues.append(_issue(
+                "E_KNOWLEDGE_NOT_PACKAGED", POLICY_REL,
+                f"{eid} 状态为 {entry.get('status')}，当前未随包提供正文",
+                f"从 select 移除 {eid}，或先随包补充该知识正文与索引。"))
+        if route is not None and not compatible(eid):
+            issues.append(_issue(
+                "E_KNOWLEDGE_ROUTE_INCOMPATIBLE", POLICY_REL,
+                f"{eid} 的路由范围为 {entry.get('routes')}，与当前路线 {route} 不兼容",
+                f"从 select 移除 {eid}，或改用当前路线兼容的模块/跨路线专业 Skill。"))
+        if entry.get("status", "packaged") == "packaged" and eid in packaged_by_route:
+            for req in entry.get("requires") or []:
+                if req not in ents:
+                    issues.append(_issue(
+                        "E_KNOWLEDGE_DEP_UNRESOLVED", POLICY_REL,
+                        f"{eid} 依赖的知识 ID 不存在：{req}",
+                        "修正 knowledge_entries 的 requires。"))
+                elif req not in set(select_ids) | set(required_ids):
+                    issues.append(_issue(
+                        "E_KNOWLEDGE_DEPENDENCY_MISSING", POLICY_REL,
+                        f"{eid} 依赖 {req}，但项目 knowledge_policy.select 未包含它",
+                        f"在 knowledge_policy.select 中同时加入 {req}。"))
+
+    states_map: dict[str, str] = {}
+    for eid, entry in ents.items():
+        if not compatible(eid):
+            state = "incompatible"
+        elif eid in exclude_ids:
+            state = "excluded"
+        elif eid in select_ids:
+            state = "selected"
+        elif entry.get("layer") == "L1":
+            state = "required" if route is not None else "available"
+        elif entry.get("layer") == "L2":
+            state = "available"
+        else:
+            state = "excluded"  # L3 default isolation, including planned / not packaged
+        states_map[eid] = state
+
+    buckets = {"required": [], "selected": [], "available": [], "excluded": [], "incompatible": []}
+    for eid in sorted(states_map):
+        buckets[states_map[eid]].append(eid)
+
+    return {
+        "route": route,
+        "layers": arch.get("layers", {}),
+        "states_definition": arch.get("states", {}),
+        "precedence": arch.get("precedence", []),
+        "precedence_rule": arch.get("precedence_rule", ""),
+        "indexes": arch.get("indexes", []),
+        "policy": {k: policies.get(k) for k in ("present", "select", "exclude", "exclude_layers", "note", "source")},
+        "entry_states": states_map,
+        "states": buckets,
+        "issues": issues,
+        "honesty_boundary": arch.get("honesty_boundary", ""),
+        "state_note": "required 表示当前路线默认导演知识范围（阶段强绑定仍以阅读计划 current 为准）；"
+                      "selected 才表示本次显式选择加载；available 可检索但不进入上下文；"
+                      "excluded 不得主动加载（含 L3 默认隔离）。",
+    }
+
+
+def _shot_records(root, route):
+    rel, container_key, child_key = SHOT_SOURCES.get(route, (None, None, None))
+    if not rel:
+        return None, None, []
+    path = Path(root) / rel
+    if not path.is_file():
+        return rel, None, []
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return rel, f"无法读取 {rel}: {exc}", []
+    rows = []
+    if not isinstance(doc, dict):
+        return rel, f"{rel} 顶层不是对象", []
+    containers = doc.get(container_key) or []
+    if not isinstance(containers, list):
+        return rel, None, []
+    for container in containers:
+        if not isinstance(container, dict):
+            continue
+        cid = container.get("id") or container.get("scene_id") or container.get("segment_id")
+        items = container.get(child_key) if child_key else [container]
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            sid = item.get("shot_id") or item.get("id") or f"{cid}:shot"
+            rows.append({"shot_id": str(sid), "container_id": cid,
+                         "start": item.get("start") if "start" in item else item.get("scene_start"),
+                         "end": item.get("end") if "end" in item else item.get("scene_end"),
+                         "knowledge_refs": item.get("knowledge_refs")})
+    return rel, None, rows
+
+
+def shot_context(root, route: str, shot_id: str | None = None, *, contract=None,
+                 res: dict | None = None) -> dict:
+    """Per-shot knowledge injection from structured shot ``knowledge_refs`` only."""
+    res = res or resolve(route, root=root, contract=contract)
+    rel, read_issue, rows = _shot_records(root, route)
+    issues: list[dict] = []
+    if read_issue:
+        issues.append(_issue("E_SHOT_PLAN_UNREADABLE", rel, read_issue,
+                             "修复计划/分镜 JSON 后重跑 knowledge context。"))
+    ents = entries(contract)
+    states_map = res["entry_states"]
+    selected = set(res["states"]["selected"])
+    required = set(res["states"]["required"])
+    out_shots = []
+    matched = False
+    for row in rows:
+        sid = row["shot_id"]
+        if shot_id is not None and sid != shot_id:
+            continue
+        matched = True
+        where = f"{rel}#{sid}"
+        raw = row["knowledge_refs"]
+        refs: list[str] = []
+        if raw is None:
+            refs = []
+        elif not isinstance(raw, list) or any(not isinstance(x, str) or not x.strip() for x in raw):
+            issues.append(_issue("E_SHOT_KNOWLEDGE_REF_INVALID", where,
+                                 "knowledge_refs 必须是知识 ID 字符串数组",
+                                 "改为如 [\"L2.high_speed_camera\"] 的数组。"))
+        else:
+            refs = list(dict.fromkeys(x.strip() for x in raw))
+        injected, rejected = [], []
+        shot_issues = []
+        for ref in refs:
+            if ref not in ents:
+                shot_issues.append(_issue("E_KNOWLEDGE_REF_UNKNOWN", where,
+                                          f"镜头 knowledge_refs 引用了不存在的知识 ID：{ref}",
+                                          "改用 references/KNOWLEDGE_INDEX.md 中的有效 ID。"))
+                continue
+            entry = ents[ref]
+            if entry.get("layer") not in ("L2", "L3"):
+                shot_issues.append(_issue("E_SHOT_KNOWLEDGE_INVALID_LAYER", where,
+                                          f"{ref} 属于 {entry.get('layer')}；镜头 knowledge_refs 只声明 L2/L3 模块",
+                                          "L0/L1 仍由路线阅读合同管理，不写入镜头 knowledge_refs。"))
+                continue
+            if entry.get("status", "packaged") != "packaged":
+                shot_issues.append(_issue("E_KNOWLEDGE_NOT_PACKAGED", where,
+                                          f"{ref} 状态为 {entry.get('status')}，未随包提供正文",
+                                          f"从镜头移除 {ref}，或先随包补充知识正文。"))
+                continue
+            state = states_map.get(ref)
+            if state == "incompatible":
+                shot_issues.append(_issue("E_KNOWLEDGE_ROUTE_INCOMPATIBLE", where,
+                                          f"{ref} 路由范围 {entry.get('routes')} 与当前路线 {route} 不兼容",
+                                          f"从镜头移除 {ref}。"))
+                continue
+            if ref not in selected:
+                if state == "excluded":
+                    reason = ("该知识被项目 knowledge_policy 明确排除"
+                              if ref in (res["policy"].get("exclude") or [])
+                              or entry.get("layer") in (res["policy"].get("exclude_layers") or [])
+                              else "L3 默认隔离，且未在项目 knowledge_policy.select 中显式选择")
+                    shot_issues.append(_issue("E_SHOT_KNOWLEDGE_EXCLUDED", where,
+                                              f"镜头 {sid} 引用了排除状态知识 {ref}：{reason}",
+                                              f"从镜头与项目 policy 一致地移除 {ref}，或由用户明确授权后先在 knowledge_policy.select 声明。"))
+                else:
+                    shot_issues.append(_issue("E_SHOT_KNOWLEDGE_UNAUTHORIZED", where,
+                                              f"镜头 {sid} 注入了未在项目 knowledge_policy.select 授权的知识/风格：{ref}",
+                                              f"先在 task/creative_context.json 的 knowledge_policy.select 声明 {ref}（项目级），再写入该镜头 knowledge_refs；未授权时从镜头移除。"))
+                continue
+            missing_dep = [req for req in (entry.get("requires") or [])
+                           if req not in set(refs) | selected | required]
+            if missing_dep:
+                shot_issues.append(_issue("E_KNOWLEDGE_DEPENDENCY_MISSING", where,
+                                          f"{ref} 依赖 {missing_dep}，但项目 select 与镜头 refs 均未包含",
+                                          f"在项目 knowledge_policy.select 或该镜头 knowledge_refs 中同时声明 {missing_dep}。"))
+                continue
+            injected.append(entry_view(ref, entry, "selected"))
+        issues.extend(shot_issues)
+        out_shots.append({
+            "shot_id": sid,
+            "container_id": row["container_id"],
+            "start": row["start"],
+            "end": row["end"],
+            "declared_refs": refs,
+            "injected": injected,
+            "not_injected_project_selected": [eid for eid in sorted(selected) if eid not in refs],
+            "issues": shot_issues,
+        })
+    if shot_id is not None and not matched:
+        raise ValueError(f"shot not found: {shot_id}")
+    return {
+        "status": "OK" if rows else "NO_PLAN",
+        "route": route,
+        "plan": rel,
+        "policy": res["policy"],
+        "precedence": res["precedence"],
+        "precedence_rule": res["precedence_rule"],
+        "states": {k: res["states"][k] for k in ("required", "selected", "excluded")},
+        "available_count": len(res["states"]["available"]),
+        "index": INDEX_REL,
+        "shots": out_shots,
+        "issues": list(res.get("issues") or []) + issues,
+        "note": "单镜头只接收该镜头 knowledge_refs 声明且项目已授权的 L2/L3 知识；项目已选但本镜未声明的风格不注入。",
+        "honesty_boundary": res["honesty_boundary"],
+    }
+
+
+def check_project(root, route: str, contract=None) -> list[dict]:
+    res = resolve(route, root=root, contract=contract)
+    ctx = shot_context(root, route, contract=contract, res=res)
+    out, seen = [], set()
+    for issue in list(res.get("issues") or []) + list(ctx.get("issues") or []):
+        key = (issue.get("code"), issue.get("path"), issue.get("reason"))
+        if key not in seen:
+            seen.add(key)
+            out.append(issue)
+    return out
+
+
+def check_repo(contract=None) -> list[dict]:
+    """Deterministic repo-level checks (index exists, registry valid, L3 never required)."""
+    doc = _contract(contract)
+    prog = doc.get("progressive", {})
+    arch = prog.get("knowledge_architecture") or {}
+    ents = prog.get("knowledge_entries") or {}
+    issues: list[dict] = []
+
+    for layer in ("L0", "L1", "L2", "L3"):
+        if layer not in (arch.get("layers") or {}):
+            issues.append(_issue("E_KNOWLEDGE_ARCHITECTURE_INVALID", CONTRACT_REL,
+                                 f"knowledge_architecture.layers 缺少 {layer}"))
+    for state in ("required", "selected", "available", "excluded"):
+        if state not in (arch.get("states") or {}):
+            issues.append(_issue("E_KNOWLEDGE_ARCHITECTURE_INVALID", CONTRACT_REL,
+                                 f"knowledge_architecture.states 缺少 {state}"))
+    if len(arch.get("precedence") or []) != 6:
+        issues.append(_issue("E_KNOWLEDGE_ARCHITECTURE_INVALID", CONTRACT_REL,
+                             "knowledge_architecture.precedence 必须完整声明 6 级优先级"))
+    for rel in [INDEX_REL, "references/style-packs/INDEX.md",
+                "references/source-library/INDEX.md",
+                "references/film-directing-knowledge/README.md"]:
+        if not (REPO / rel).is_file():
+            issues.append(_issue("E_KNOWLEDGE_INDEX_MISSING", rel,
+                                 f"知识索引入口不存在：{rel}",
+                                 "恢复该索引文件（只列能力/条件/文件入口，不展开正文）。"))
+    index_text = (REPO / INDEX_REL).read_text(encoding="utf-8") if (REPO / INDEX_REL).is_file() else ""
+    style_index = ((REPO / "references/style-packs/INDEX.md").read_text(encoding="utf-8")
+                   if (REPO / "references/style-packs/INDEX.md").is_file() else "")
+    source_index = ((REPO / "references/source-library/INDEX.md").read_text(encoding="utf-8")
+                    if (REPO / "references/source-library/INDEX.md").is_file() else "")
+
+    l3_files: set[str] = set()
+    covered_files: set[str] = set()
+    for eid, entry in ents.items():
+        if not isinstance(entry, dict):
+            issues.append(_issue("E_KNOWLEDGE_ENTRY_INVALID", CONTRACT_REL, f"{eid}: 条目必须是对象"))
+            continue
+        for key in ("layer", "title", "capability", "load_when", "exclude_when", "routes", "status", "paths", "requires"):
+            if key not in entry:
+                issues.append(_issue("E_KNOWLEDGE_ENTRY_INVALID", CONTRACT_REL,
+                                     f"{eid}: 缺少字段 {key}"))
+        layer = entry.get("layer")
+        if layer not in ("L1", "L2", "L3"):
+            issues.append(_issue("E_KNOWLEDGE_ENTRY_INVALID", CONTRACT_REL,
+                                 f"{eid}: layer 必须是 L1/L2/L3（L0 核心执行层固定）"))
+        if layer in ("L2", "L3") and (not entry.get("load_when") or not entry.get("exclude_when")):
+            issues.append(_issue("E_KNOWLEDGE_ENTRY_INVALID", CONTRACT_REL,
+                                 f"{eid}: L2/L3 必须写清 load_when 与 exclude_when"))
+        if entry.get("style") and layer != "L3":
+            issues.append(_issue("E_KNOWLEDGE_ENTRY_INVALID", CONTRACT_REL,
+                                 f"{eid}: 风格知识必须归入 L3"))
+        routes = entry.get("routes") or []
+        for r in routes:
+            if r not in VALID_ROUTES:
+                issues.append(_issue("E_KNOWLEDGE_ENTRY_INVALID", CONTRACT_REL,
+                                     f"{eid}: 未知路由 {r}"))
+        status = entry.get("status", "packaged")
+        if status not in ("packaged", "planned", "not_packaged"):
+            issues.append(_issue("E_KNOWLEDGE_ENTRY_INVALID", CONTRACT_REL,
+                                 f"{eid}: status 必须是 packaged/planned/not_packaged"))
+        paths = entry_paths(entry)
+        if status == "packaged" and not paths:
+            issues.append(_issue("E_KNOWLEDGE_ENTRY_INVALID", CONTRACT_REL,
+                                 f"{eid}: packaged 条目必须至少有一个文件入口"))
+        for rel in paths:
+            covered_files.add(rel)
+            if status == "packaged" and not (REPO / rel).is_file():
+                issues.append(_issue("E_KNOWLEDGE_FILE_MISSING", rel,
+                                     f"{eid}: 知识文件不存在：{rel}"))
+            if layer == "L3":
+                l3_files.add(rel)
+        for req in entry.get("requires") or []:
+            if req not in ents:
+                issues.append(_issue("E_KNOWLEDGE_DEP_UNRESOLVED", CONTRACT_REL,
+                                     f"{eid}: requires 指向不存在的条目 {req}"))
+            elif status == "packaged" and (ents[req].get("status", "packaged") != "packaged"):
+                issues.append(_issue("E_KNOWLEDGE_DEP_UNRESOLVED", CONTRACT_REL,
+                                     f"{eid}: 依赖的 {req} 尚未随包提供"))
+        if index_text and eid not in index_text:
+            issues.append(_issue("E_KNOWLEDGE_INDEX_INCOMPLETE", INDEX_REL,
+                                 f"总索引未登记知识 ID：{eid}"))
+        if layer == "L3":
+            for rel in paths:
+                target = style_index if rel.startswith("references/style-packs/") else (
+                    source_index if rel.startswith("references/source-library/") else index_text)
+                if target and Path(rel).name not in target:
+                    issues.append(_issue("E_KNOWLEDGE_INDEX_INCOMPLETE",
+                                         "references/style-packs/INDEX.md" if rel.startswith("references/style-packs/")
+                                         else "references/source-library/INDEX.md",
+                                         f"分索引未登记文件入口：{rel}（{eid}）"))
+
+    # Libraries and shared sources must be covered by the registry and layer metadata.
+    libs = prog.get("knowledge_libraries") or {}
+    default_files: set[str] = set()
+    for name, lib in libs.items():
+        files = list(lib.get("files") or [])
+        for rel in files:
+            covered_files.add(rel)
+            if not (REPO / rel).is_file():
+                issues.append(_issue("E_KNOWLEDGE_FILE_MISSING", rel,
+                                     f"knowledge_libraries.{name} 文件不存在：{rel}"))
+        if lib.get("default_navigation", True):
+            default_files.update(files)
+        elif not lib.get("layer"):
+            issues.append(_issue("E_KNOWLEDGE_ENTRY_INVALID", CONTRACT_REL,
+                                 f"knowledge_libraries.{name} 需要声明 layer"))
+    for row in prog.get("knowledge_sources_shared") or []:
+        rel = row.get("path")
+        if not rel:
+            continue
+        covered_files.add(rel)
+        if not (REPO / rel).is_file():
+            issues.append(_issue("E_KNOWLEDGE_FILE_MISSING", rel,
+                                 f"knowledge_sources_shared 文件不存在：{rel}"))
+        if row.get("layer") == "L3":
+            l3_files.add(rel)
+    for rel in sorted(covered_files):
+        if not entries_for_path(rel, doc):
+            issues.append(_issue("E_KNOWLEDGE_UNREGISTERED_FILE", rel,
+                                 f"知识文件未登记到 knowledge_entries：{rel}"))
+    for rel in sorted(l3_files & default_files):
+        issues.append(_issue("E_STYLE_DEFAULT_NAVIGATION", rel,
+                             f"L3 风格/案例知识被放入默认导航：{rel}",
+                             "从默认导航库移除，改为显式选择后检索。"))
+
+    # L3/style files must never appear in route-required reading surfaces.
+    named_required = set()
+    for route_name, route_doc in (doc.get("routes") or {}).items():
+        for item in route_doc.get("files") or []:
+            if isinstance(item, dict) and item.get("path"):
+                named_required.add((route_name, item["path"], "routes[].files"))
+    for stage, paths in (prog.get("stages") or {}).items():
+        for rel in paths or []:
+            named_required.add(("all", rel, f"stages.{stage}"))
+    for key in ("on_demand",):
+        for rel in prog.get(key) or []:
+            named_required.add(("all", rel, key))
+    for rel in (prog.get("lookup_only") or {}):
+        named_required.add(("all", rel, "lookup_only"))
+    for parent, rows in (prog.get("detail_sources") or {}).items():
+        for row in rows or []:
+            if isinstance(row, dict) and row.get("path"):
+                named_required.add(("detail", row["path"], f"detail_sources[{parent}]"))
+    for scope, rel, where in sorted(named_required):
+        if rel in l3_files:
+            issues.append(_issue("E_STYLE_LISTED_REQUIRED", rel,
+                                 f"L3 风格/案例知识被登记为路线必读/默认读取：{where} ({scope})",
+                                 "从必读清单移除；改为项目 knowledge_policy.select 显式选择。"))
+    return issues

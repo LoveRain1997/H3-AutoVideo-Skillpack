@@ -554,16 +554,20 @@
           "references/physical-camera-and-movement.md",
           "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
           "references/film-directing-knowledge/DIRECTING.md",
-          "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md"
+          "references/film-directing-knowledge/GLOSSARY.md"
         ],
-        "purpose": "机位、透视、焦距、运动触发与构图；发现可表达动作/关系的拍法"
+        "purpose": "机位、透视、焦距、运动触发与构图；发现可表达动作/关系的拍法",
+        "layer": "L1",
+        "default_navigation": true
       },
       "performance": {
         "files": [
           "references/human-performance-expression-library.md",
           "references/film-directing-knowledge/ACTING.md"
         ],
-        "purpose": "视线、表情、身体与动机的事件演进；不局限台词或情绪标签"
+        "purpose": "视线、表情、身体与动机的事件演进；不局限台词或情绪标签",
+        "layer": "L1",
+        "default_navigation": true
       },
       "drama": {
         "routes": [
@@ -576,7 +580,9 @@
           "skills/drama-director/references/visual-art-direction.md",
           "references/film-directing-knowledge/BLOCKING.md"
         ],
-        "purpose": "人物调度、因果、空间与声音、场面与剪辑"
+        "purpose": "人物调度、因果、空间与声音、场面与剪辑",
+        "layer": "L1",
+        "default_navigation": true
       },
       "dance": {
         "routes": [
@@ -587,10 +593,11 @@
           "references/dance-motion-system.md",
           "references/body-mechanics-and-costume-physics.md",
           "references/dance-camera-synchronization.md",
-          "references/film-directing-knowledge/DANCE-SPACE.md",
-          "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md"
+          "references/film-directing-knowledge/DANCE-SPACE.md"
         ],
-        "purpose": "身体机制、支撑、节拍、动作发展、摄影同步与衣料惯性；含舞蹈/MV 的速度反差、动量继承、重拍定势与快速回脸"
+        "purpose": "身体机制、支撑、节拍、动作发展、摄影同步与衣料惯性；含舞蹈/MV 的速度反差、动量继承、重拍定势与快速回脸",
+        "layer": "L1",
+        "default_navigation": true
       },
       "continuity": {
         "files": [
@@ -598,7 +605,9 @@
           "references/continuity-evidence.md",
           "references/film-directing-knowledge/ASSET-STATES.md"
         ],
-        "purpose": "入态出态、跨镜头状态、参考权责及交接"
+        "purpose": "入态出态、跨镜头状态、参考权责及交接",
+        "layer": "L1",
+        "default_navigation": true
       },
       "music": {
         "routes": [
@@ -612,9 +621,15 @@
           "skills/music-director/references/genre-playbook.md",
           "skills/music-director/references/media-scoring.md"
         ],
-        "purpose": "作词与多语填词、旋律和声曲式、编曲与制作、演唱导演、曲风与混合曲风、影视与游戏配乐；每篇含原理、选择依据、适用条件、正反案例、可执行表达与失败原因"
+        "purpose": "作词与多语填词、旋律和声曲式、编曲与制作、演唱导演、曲风与混合曲风、影视与游戏配乐；每篇含原理、选择依据、适用条件、正反案例、可执行表达与失败原因",
+        "layer": "L1",
+        "default_navigation": true
       },
       "action": {
+        "layer": "L3",
+        "default_navigation": false,
+        "selection": "explicit",
+        "case": true,
         "routes": [
           "dance",
           "drama",
@@ -625,7 +640,7 @@
           "references/source-library/action-vfx-reference-patterns.md",
           "references/source-library/jushen-gaoda-case-index.md"
         ],
-        "purpose": "全业务通用动作预演参考：接触拓扑、尺度/数量锁、冲击反馈、战损与状态账本、高密度动作镜头写法；不绑定某一业务路线，按动作或特效问题按需检索"
+        "purpose": "L3 案例层（默认隔离）：武打/特效/特摄参考提示词与巨神高达语料索引；仅在项目 knowledge_policy.select 显式选择后可检索与引用，不进入默认导航"
       },
       "dance_vfx": {
         "routes": ["dance"],
@@ -633,6 +648,9 @@
         "purpose": "仅在舞蹈明确授权特效时按需检索：非武打特效的因果、形态、生命周期、摄影曝光与风险试演；无特效不读取，不改变人物/场景权威"
       },
       "combat": {
+        "layer": "L2",
+        "default_navigation": false,
+        "selection": "conditional",
         "routes": [
           "dance",
           "drama",
@@ -641,12 +659,43 @@
         ],
         "files": [
           "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
-          "references/film-directing-knowledge/VFX-DIRECTING.md",
+          "references/film-directing-knowledge/VFX-DIRECTING.md"
+        ],
+        "purpose": "L2 条件技法：武打攻防链与 Hit & Run 连续攻防循环、兵器/机甲实体与战损、移动施法、多阶段特效、六层特效因果、世界规则与冲击帧边界；默认导航不加载，按镜头需求在 knowledge_policy.select 或 knowledge_refs 选择"
+      },
+      "style_packs": {
+        "layer": "L3",
+        "default_navigation": false,
+        "selection": "explicit",
+        "style": true,
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "files": [
           "references/style-packs/ink-wash-wuxia.md",
           "references/style-packs/heavy-mecha-tokusatsu.md",
           "references/style-packs/magitek-fantasy.md"
         ],
-        "purpose": "专业武打/特效导演知识与三类风格包：攻防链与 Hit & Run 连续攻防循环（阶段重叠、脱离换位、重新锁定、假性结束、动作/情绪交叉剪辑）、兵器/机甲实体与战损、移动施法与多阶段特效、六层特效因果、超自然世界规则、冲击帧/声音边界；跨路线可选检索，不改变当前工程主业务路线"
+        "purpose": "L3 特殊风格包（默认隔离）：水墨武侠、重型机甲特摄、魔导奇幻；须项目显式选择，且只在镜头 knowledge_refs 声明时进入该镜头上下文；索引见 references/style-packs/INDEX.md"
+      },
+      "hero_actions": {
+        "layer": "L3",
+        "default_navigation": false,
+        "selection": "explicit",
+        "case": true,
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer"
+        ],
+        "files": [
+          "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md",
+          "references/source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md"
+        ],
+        "purpose": "L3 案例层（默认隔离）：Hero 动作/开场迭代案例与复盘；须项目显式选择"
       }
     },
     "knowledge_sources_shared": [
@@ -807,7 +856,10 @@
               "证据核查"
             ]
           }
-        ]
+        ],
+        "layer": "L3",
+        "default_navigation": false,
+        "selection": "explicit"
       },
       {
         "path": "references/source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md",
@@ -843,7 +895,10 @@
               "连续性"
             ]
           }
-        ]
+        ],
+        "layer": "L3",
+        "default_navigation": false,
+        "selection": "explicit"
       },
       {
         "path": "references/source-library/action-vfx-reference-patterns.md",
@@ -889,7 +944,10 @@
               "提示词"
             ]
           }
-        ]
+        ],
+        "layer": "L3",
+        "default_navigation": false,
+        "selection": "explicit"
       },
       {
         "path": "references/source-library/jushen-gaoda-case-index.md",
@@ -945,8 +1003,972 @@
               "证据等级"
             ]
           }
-        ]
+        ],
+        "layer": "L3",
+        "default_navigation": false,
+        "selection": "explicit"
       }
-    ]
+    ],
+    "knowledge_architecture": {
+      "schema": "knowledge-architecture/v1",
+      "description": "知识四层（L0-L3）与四态（required/selected/available/excluded）契约；由 route-reading-contract、知识索引与导演意图共用，不另建平行系统。",
+      "layers": {
+        "L0": {
+          "name": "核心执行层",
+          "rule": "所有任务必读：路由、参考图权责、连续性、交付合同与审核机制；由路线阅读合同的 current 来源与核心 Skill 承载。",
+          "default_state": "required"
+        },
+        "L1": {
+          "name": "业务导演层",
+          "rule": "按业务路由读取：舞蹈/MV、短剧、动作迁移、Galgame、音乐；只加载当前路线兼容的导演知识。",
+          "default_state": "required"
+        },
+        "L2": {
+          "name": "专业技法层",
+          "rule": "按镜头实际需求选择性加载：高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、视觉母题、通用构图与负空间等；语义上可泛用不等于默认必读。",
+          "default_state": "available"
+        },
+        "L3": {
+          "name": "特殊风格与案例层",
+          "rule": "明确需要并写入项目 knowledge_policy.select 才允许加载；默认隔离，不得进入默认导航或通用技法。通用技法来自特殊案例时，只提取 L2 技法，不带入该案例的角色、场景、法阵、怪物或参数。",
+          "default_state": "excluded"
+        }
+      },
+      "states": {
+        "required": "当前路线/阶段的必读范围（L0 核心合同与核心 Skill + 当前路线 L1 导演知识）；阶段回执 current 决定强绑定范围。",
+        "selected": "导演按任务与镜头意图选择加载的 L2/L3 模块；项目级写在 task/creative_context.json 的 knowledge_policy.select，镜头级写在镜头 knowledge_refs（必须是项目已选子集）。",
+        "available": "可按问题检索但不进入当前上下文，不是推荐全读；未选择的 L2 默认处于此态。",
+        "excluded": "明确排除，不得主动加载或检索命中；来源为项目 knowledge_policy.exclude / exclude_layers、路由不兼容或 L3 默认隔离。"
+      },
+      "precedence": [
+        "用户明确要求与禁止项",
+        "参考图视觉权责与项目锁定",
+        "当前场景及镜头导演意图",
+        "已选定的特殊风格知识",
+        "已选定的通用专业技法",
+        "历史案例与经验建议"
+      ],
+      "precedence_rule": "低优先级知识不得覆盖高优先级创作授权；例如用户要求保持参考图自然光，即使选择克苏鲁风格也不得改成黑夜；用户明确不要特效，即使选了高速摄影也不得生成能量冲击波。",
+      "policy_location": {
+        "project": "task/creative_context.json -> knowledge_policy（select / exclude / exclude_layers / note）",
+        "shot": "task/storyboard.json segments[].shots[].knowledge_refs；task/drama/drama-plan.json scenes[].shots[].knowledge_refs；master/transfer-plan.json segments[].knowledge_refs；task/galgame/story-master.json scenes[].knowledge_refs"
+      },
+      "indexes": [
+        "references/KNOWLEDGE_INDEX.md",
+        "references/style-packs/INDEX.md",
+        "references/source-library/INDEX.md",
+        "references/film-directing-knowledge/README.md"
+      ],
+      "index_rule": "索引只给能力描述、适用条件、排除条件与文件入口，不展开正文；先读索引，再按镜头需要读对应原文。",
+      "honesty_boundary": "脚本只约束 Skill 构建的上下文、阅读计划、检索结果与结构化镜头引用；不能证明外部 AI 从未自行读取其他文件，也不判断画面是否真的克苏鲁或是否好看。"
+    },
+    "knowledge_entries": {
+      "L1.directing_judgment": {
+        "layer": "L1",
+        "title": "导演判断与全片声明",
+        "capability": "Spine、戏剧块、叙述拍、支点、类型合同、视点与形式、导演声明与艺术构思方法",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/DIRECTING.md"
+          },
+          {
+            "path": "references/film-directing-knowledge/GLOSSARY.md"
+          }
+        ],
+        "load_when": [
+          "舞蹈/短片/动作迁移/Galgame 设计阶段需要全片判断与术语对齐"
+        ],
+        "exclude_when": [],
+        "requires": []
+      },
+      "L1.camera_directing": {
+        "layer": "L1",
+        "title": "物理摄影机与摄影剪辑声音联合设计",
+        "capability": "物理机位描述、机位家族、运动纪律、镜头家族、视觉分句、切点、光线与声音策略",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/physical-camera-and-movement.md"
+          },
+          {
+            "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md"
+          }
+        ],
+        "load_when": [
+          "需要设计镜头、机位、光线、切点或声音关系"
+        ],
+        "exclude_when": [],
+        "requires": []
+      },
+      "L1.performance_directing": {
+        "layer": "L1",
+        "title": "表演与情绪导演",
+        "capability": "目标、障碍、策略、节拍、潜台词如何转成可见行为",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/ACTING.md"
+          }
+        ],
+        "load_when": [
+          "有角色表演、情绪转折或潜台词需要落地"
+        ],
+        "exclude_when": [],
+        "requires": []
+      },
+      "L1.space_blocking": {
+        "layer": "L1",
+        "title": "空间调度与关系线",
+        "capability": "场景基线、关系线、三角形、位移触发、遮挡与画面层",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/BLOCKING.md"
+          }
+        ],
+        "load_when": [
+          "需要安排人物站位、走位、空间关系与遮挡"
+        ],
+        "exclude_when": [],
+        "requires": []
+      },
+      "L1.continuity": {
+        "layer": "L1",
+        "title": "连续性与资产状态",
+        "capability": "入态出态、跨镜头交接、身份/稳定状态/运行时状态/世界资产四层与参考帧继承",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/segment-continuity-and-handoff.md"
+          },
+          {
+            "path": "references/continuity-evidence.md"
+          },
+          {
+            "path": "references/film-directing-knowledge/ASSET-STATES.md"
+          }
+        ],
+        "load_when": [
+          "任何跨镜头连续性、参考权责与资产状态设计"
+        ],
+        "exclude_when": [],
+        "requires": []
+      },
+      "L1.dance_directing": {
+        "layer": "L1",
+        "title": "舞蹈/MV 导演知识",
+        "capability": "身体机制、支撑、节拍、动作发展、摄影同步、衣料惯性与舞句空间",
+        "routes": [
+          "dance",
+          "motion_transfer"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/dance-motion-system.md"
+          },
+          {
+            "path": "references/body-mechanics-and-costume-physics.md"
+          },
+          {
+            "path": "references/dance-camera-synchronization.md"
+          },
+          {
+            "path": "references/film-directing-knowledge/DANCE-SPACE.md"
+          }
+        ],
+        "load_when": [
+          "舞蹈或动作迁移路线设计阶段"
+        ],
+        "exclude_when": [
+          "非舞蹈/动作迁移路线默认不加载；跨路线需要时显式选择"
+        ],
+        "requires": []
+      },
+      "L1.dance_motion_library": {
+        "layer": "L1",
+        "title": "舞蹈动作链原文库",
+        "capability": "Rev.1.14 主动作库：跨族身体机制、完整动作链、摄影范本与视角几何；声明采用条目须读完整原文",
+        "routes": [
+          "dance",
+          "motion_transfer"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md"
+          }
+        ],
+        "load_when": [
+          "舞蹈/动作迁移按乐句与身体任务检索并回读适用条目"
+        ],
+        "exclude_when": [
+          "不要求全文预读；非舞蹈路线不默认加载"
+        ],
+        "requires": []
+      },
+      "L1.drama_directing": {
+        "layer": "L1",
+        "title": "短剧导演知识",
+        "capability": "短片叙事、场面调度、声音方向、视觉美术方向与戏剧设计",
+        "routes": [
+          "drama",
+          "motion_transfer"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "skills/drama-director/references/short-drama-directing.md"
+          },
+          {
+            "path": "skills/drama-director/references/audio-direction.md"
+          },
+          {
+            "path": "skills/drama-director/references/visual-art-direction.md"
+          },
+          {
+            "path": "references/film-directing-knowledge/BLOCKING.md"
+          }
+        ],
+        "load_when": [
+          "短剧或动作迁移路线设计阶段"
+        ],
+        "exclude_when": [
+          "非短剧/动作迁移路线默认不加载"
+        ],
+        "requires": []
+      },
+      "L1.music_directing": {
+        "layer": "L1",
+        "title": "音乐导演知识",
+        "capability": "作词、旋律和声曲式、编曲制作、演唱导演、曲风与配乐",
+        "routes": [
+          "music"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "skills/music-director/references/songwriting.md"
+          },
+          {
+            "path": "skills/music-director/references/composition.md"
+          },
+          {
+            "path": "skills/music-director/references/arrangement-production.md"
+          },
+          {
+            "path": "skills/music-director/references/vocal-direction.md"
+          },
+          {
+            "path": "skills/music-director/references/genre-playbook.md"
+          },
+          {
+            "path": "skills/music-director/references/media-scoring.md"
+          }
+        ],
+        "load_when": [
+          "音乐独立创作或配乐任务"
+        ],
+        "exclude_when": [
+          "视频路线默认不加载；需要原创音乐时按跨路线检索或加载音乐导演 Skill"
+        ],
+        "requires": []
+      },
+      "L2.high_speed_camera": {
+        "layer": "L2",
+        "title": "高速摄影与目标重新捕捉",
+        "capability": "Tracking Burst、Whip Pan、Impact Cut、Camera Lag、Reacquisition、Speed Contrast 等高速运动摄影选择",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "skills/h3-camera-director/references/trajectory-and-review.md",
+            "locator": "## 11. 高速动作摄影与目标重新捕捉（Hit & Run / 舞蹈 / MV 共享）"
+          }
+        ],
+        "load_when": [
+          "镜头存在高速位移、目标出画或遮挡后重新捕捉、快慢反差"
+        ],
+        "exclude_when": [
+          "普通静态/日常镜头",
+          "项目明确不要高速运镜"
+        ],
+        "requires": []
+      },
+      "L2.explosive_momentum": {
+        "layer": "L2",
+        "title": "爆发、制动、换位与动量继承",
+        "capability": "上一句出口成为下一句入口；爆发—制动—定势—释放；换位与快速回脸",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/DANCE-SPACE.md",
+            "locator": "## 9. 速度反差、动量继承与快速切换（舞蹈 / MV 的 Hit & Run 迁移）"
+          }
+        ],
+        "load_when": [
+          "复杂动作、重拍爆发、快速换位或双人接力"
+        ],
+        "exclude_when": [
+          "普通舒缓乐句或静态镜头"
+        ],
+        "requires": []
+      },
+      "L2.moving_hero": {
+        "layer": "L2",
+        "title": "Moving Hero 动态 Hero 设计",
+        "capability": "运动中完成高潮构图；摄影机不必停，但保留脸、轮廓或动作峰值锚点与运动触发",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "skills/h3-camera-director/references/trajectory-and-review.md",
+            "locator": "## 11. 高速动作摄影与目标重新捕捉（Hit & Run / 舞蹈 / MV 共享）"
+          }
+        ],
+        "load_when": [
+          "动态 Hero 设计：旋裙、回眸、走秀或运动中高潮构图"
+        ],
+        "exclude_when": [
+          "固定机位静态构图"
+        ],
+        "requires": []
+      },
+      "L2.emotional_montage": {
+        "layer": "L2",
+        "title": "动作与情绪交叉剪辑",
+        "capability": "视觉分句、切点、动作峰值与情绪特写互切后重建空间/朝向/下一次动作方向",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+            "locator": "## 3. 视觉分句与切点"
+          }
+        ],
+        "load_when": [
+          "动作与情绪交叉剪辑、情绪蒙太奇、特写与主戏互切"
+        ],
+        "exclude_when": [
+          "单镜头无剪辑"
+        ],
+        "requires": []
+      },
+      "L2.visual_scale_escalation": {
+        "layer": "L2",
+        "title": "多级视觉尺度递进",
+        "capability": "局部蓄能→结构成形→尺度扩大→释放→衰减的逐级视觉高潮设计",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/VFX-DIRECTING.md",
+            "locator": "### 1.1 移动施法、多阶段蓄放与高速残留"
+          }
+        ],
+        "load_when": [
+          "视觉高潮需要多级尺度递进"
+        ],
+        "exclude_when": [
+          "项目明确不要特效或不允许超常尺度"
+        ],
+        "requires": [
+          "L2.vfx_directing"
+        ]
+      },
+      "L2.front_mid_back_negative_space": {
+        "layer": "L2",
+        "title": "前中后景与负空间",
+        "capability": "前中后景层次、负空间、遮挡与画面纵深构图（后续并入 COMPOSITION.md）",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+            "locator": "## 1. 摄影：只改有动机的维度"
+          },
+          {
+            "path": "references/film-directing-knowledge/BLOCKING.md",
+            "locator": "## 4. 遮挡与画面层"
+          }
+        ],
+        "load_when": [
+          "摄影设计、空间层次或负空间构图"
+        ],
+        "exclude_when": [
+          "不强制每个镜头使用负空间或复杂层次"
+        ],
+        "requires": []
+      },
+      "L2.complex_choreography": {
+        "layer": "L2",
+        "title": "复杂编舞与舞句空间",
+        "capability": "独舞/双人/群舞的空间谱、进入离开区域、朝向、路径、支撑、搭档与镜头关系",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/DANCE-SPACE.md"
+          }
+        ],
+        "load_when": [
+          "复杂编舞、双人接力、群舞调度与舞句空间设计"
+        ],
+        "exclude_when": [
+          "普通单人或静态舞句"
+        ],
+        "requires": []
+      },
+      "L2.combat_melee": {
+        "layer": "L2",
+        "title": "武打攻防与实体连续性",
+        "capability": "六阶段攻防链、Hit & Run 连续攻防循环（阶段重叠、脱离换位、重新锁定、假性结束）、八类动作、兵器/机甲实体与战损继承",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md"
+          }
+        ],
+        "load_when": [
+          "武打、近身对抗、群战、连续攻防循环",
+          "兵器/机甲实体与接触反馈"
+        ],
+        "exclude_when": [
+          "普通对话、日常舞蹈或无对抗项目"
+        ],
+        "requires": []
+      },
+      "L2.vfx_directing": {
+        "layer": "L2",
+        "title": "特效导演与因果",
+        "capability": "六层特效、动作阶段因果、世界规则优先、遮挡与可读性、冲击帧/顿帧/变速请求边界、声音派生",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/VFX-DIRECTING.md"
+          }
+        ],
+        "load_when": [
+          "明确存在能量/魔法/爆炸/冲击等特效，需要特效因果、遮挡与冲击边界"
+        ],
+        "exclude_when": [
+          "用户明确不要特效",
+          "普通日常写实场景"
+        ],
+        "requires": []
+      },
+      "L2.mobile_casting": {
+        "layer": "L2",
+        "branch": true,
+        "title": "移动施法（专业分支）",
+        "capability": "位移/换位、兵器或法器生成、瞄准锁定、释放并行；附着关系与反作用",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/VFX-DIRECTING.md",
+            "locator": "### 1.1 移动施法、多阶段蓄放与高速残留"
+          }
+        ],
+        "load_when": [
+          "明确存在施法、法器或超自然释放"
+        ],
+        "exclude_when": [
+          "无施法/超自然能力"
+        ],
+        "requires": [
+          "L2.vfx_directing"
+        ]
+      },
+      "L2.multi_stage_energy": {
+        "layer": "L2",
+        "branch": true,
+        "title": "多阶段能量释放（专业分支）",
+        "capability": "局部蓄能、结构成形、尺度扩大、释放、冲击反馈与残留账本",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/VFX-DIRECTING.md",
+            "locator": "### 1.1 移动施法、多阶段蓄放与高速残留"
+          }
+        ],
+        "load_when": [
+          "明确存在多阶段蓄能或能量特效释放"
+        ],
+        "exclude_when": [
+          "无能量特效"
+        ],
+        "requires": [
+          "L2.vfx_directing"
+        ]
+      },
+      "L2.micro_expression": {
+        "layer": "L2",
+        "title": "微表情与情绪表演链",
+        "capability": "15 条微表情原文条目与转译要求；按动机与情境选择，不整套套用",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/human-performance-expression-library.md"
+          }
+        ],
+        "load_when": [
+          "人物情绪表演、面部特写、微表情、角色魅力或舞者神态"
+        ],
+        "exclude_when": [
+          "无人物表情需求或纯远景动作"
+        ],
+        "requires": []
+      },
+      "L2.hero_composition": {
+        "layer": "L2",
+        "title": "Hero 构图与开场英雄关键帧",
+        "capability": "导演式英雄特写的两条创作路径、双角色接线、后续动作可接续与审查",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md"
+          }
+        ],
+        "load_when": [
+          "开场英雄特写、Hero 构图设计"
+        ],
+        "exclude_when": [
+          "未启用开场英雄关键帧或 Hero 构图"
+        ],
+        "requires": []
+      },
+      "L2.multi_actor_blocking": {
+        "layer": "L2",
+        "title": "多人调度",
+        "capability": "多人关系线、三角形调度、主次/同步/反应关系与遮挡画面层",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/BLOCKING.md",
+            "locator": "### 2.3 多人关系与三角形"
+          },
+          {
+            "path": "references/film-directing-knowledge/BLOCKING.md",
+            "locator": "## 4. 遮挡与画面层"
+          }
+        ],
+        "load_when": [
+          "多人对话、群戏、双人以上主次调度"
+        ],
+        "exclude_when": [
+          "单人镜头"
+        ],
+        "requires": []
+      },
+      "L2.visual_motif": {
+        "layer": "L2",
+        "title": "视觉母题",
+        "capability": "视觉母题、母题变奏与全片声明的落地线索",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/DIRECTING.md",
+            "locator": "## 5. 导演声明（全片只写一次）"
+          }
+        ],
+        "load_when": [
+          "需要视觉母题或母题变奏设计"
+        ],
+        "exclude_when": [
+          "不强制每个镜头使用视觉母题"
+        ],
+        "requires": []
+      },
+      "L3.ink_wash_wuxia": {
+        "layer": "L3",
+        "style": true,
+        "title": "水墨武侠风格包",
+        "capability": "黑白灰与朱砂点缀、实拍胶片质感、轻功借力与墨尘速度痕迹、兵器实体接触",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "paths": [
+          {
+            "path": "references/style-packs/ink-wash-wuxia.md"
+          }
+        ],
+        "load_when": [
+          "用户或项目明确要求水墨武侠/写意武侠风格"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未在项目 knowledge_policy.select 中显式选择",
+          "用户明确不要武侠/水墨风格"
+        ],
+        "requires": []
+      },
+      "L3.heavy_mecha_tokusatsu": {
+        "layer": "L3",
+        "style": true,
+        "title": "重型机甲特摄风格包",
+        "capability": "巨物尺度参照、轴线锁定、部件损伤与战损继承、雨幕/蒸汽/后坐等物理反馈",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "paths": [
+          {
+            "path": "references/style-packs/heavy-mecha-tokusatsu.md"
+          }
+        ],
+        "load_when": [
+          "用户或项目明确要求重型机甲/特摄风格"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未在项目 knowledge_policy.select 中显式选择",
+          "用户明确不要机甲/特摄"
+        ],
+        "requires": []
+      },
+      "L3.magitek_fantasy": {
+        "layer": "L3",
+        "style": true,
+        "title": "魔导奇幻风格包",
+        "capability": "符文武器、法阵、能量护盾与结界、魔导器械；能量有来源、代价与物理交互",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "paths": [
+          {
+            "path": "references/style-packs/magitek-fantasy.md"
+          }
+        ],
+        "load_when": [
+          "用户或项目明确要求魔导/魔法与机械并存的奇幻风格"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未在项目 knowledge_policy.select 中显式选择",
+          "用户明确不要魔法/奇幻"
+        ],
+        "requires": [
+          "L2.vfx_directing"
+        ]
+      },
+      "L3.cosmic_horror": {
+        "layer": "L3",
+        "style": true,
+        "title": "克苏鲁与超现实风格（预留）",
+        "capability": "宇宙恐怖、非欧几何、认知侵蚀与精神冲击；正文由 HR-H 单独隔离增补",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "planned",
+        "paths": [],
+        "load_when": [
+          "用户明确要求克苏鲁/宇宙恐怖/超现实认知异常，且该风格包已随包提供"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未随包提供前选择视为未打包",
+          "普通日常、爱情或写实项目"
+        ],
+        "requires": []
+      },
+      "L3.victorian_romanticism": {
+        "layer": "L3",
+        "style": true,
+        "title": "维多利亚/古典浪漫风格（预留）",
+        "capability": "维多利亚时代室内、古典肖像光线与服饰礼仪；正文由后续批次按需增补",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "planned",
+        "paths": [],
+        "load_when": [
+          "用户明确要求维多利亚/古典浪漫风格，且该风格包已随包提供"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未随包提供前选择视为未打包"
+        ],
+        "requires": []
+      },
+      "L3.hit_and_run_case": {
+        "layer": "L3",
+        "style": true,
+        "case": true,
+        "title": "Hit & Run 原始案例元素（未随包）",
+        "capability": "月轮/新月/金色法阵、墓园/魔女/巨兽、非欧几何/认知侵蚀等原始案例专属元素；仅当用户提供该案例并明确要求借鉴时加载，不得从通用技法反推",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "not_packaged",
+        "paths": [],
+        "load_when": [
+          "用户提供 Hit & Run 原始案例并明确要求借鉴其专属元素"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未随包收录",
+          "普通任务只需要 L2 的摄影/动作/剪辑技法时不得加载案例元素"
+        ],
+        "requires": []
+      },
+      "L3.action_vfx_reference_patterns": {
+        "layer": "L3",
+        "case": true,
+        "title": "武打/特效/特摄参考提示词案例",
+        "capability": "水墨武侠双人兵器战、重型机甲特摄与魔导战斗复盘；历史参考写法与需改写对照",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "paths": [
+          {
+            "path": "references/source-library/action-vfx-reference-patterns.md"
+          }
+        ],
+        "load_when": [
+          "需要对照原始参考提示词或复盘写法，且项目已显式选择该案例"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未在 knowledge_policy.select 中声明",
+          "不得把案例的角色、场景、数字参数复制到其他作品"
+        ],
+        "requires": []
+      },
+      "L3.jushen_gaoda_case": {
+        "layer": "L3",
+        "case": true,
+        "title": "巨神高达提示词语料索引",
+        "capability": "63 条 Ref2VA 的机制索引：Look Block、参考清障、尺度/数量锁、逐镜标签块、受击与环境账本",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "paths": [
+          {
+            "path": "references/source-library/jushen-gaoda-case-index.md"
+          }
+        ],
+        "load_when": [
+          "需要目标水平参照与高密度结构机制，且项目已显式选择该案例"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未在 knowledge_policy.select 中声明"
+        ],
+        "requires": []
+      },
+      "L3.video_reverse_t2va_13": {
+        "layer": "L3",
+        "case": true,
+        "title": "共享视频反推提示词案例",
+        "capability": "13 支视频、17 块历史 T2VA 提示词与后续反推对照；历史反推证据，不是现行模板",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "paths": [
+          {
+            "path": "references/source-library/video-reverse-t2va-13.md"
+          }
+        ],
+        "load_when": [
+          "视频反推/案例探索需要对照历史反推写法，且项目已显式选择该案例"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未在 knowledge_policy.select 中声明",
+          "不得复制案例身份、场景、声轨与旧参数"
+        ],
+        "requires": []
+      },
+      "L3.hero_action_cases": {
+        "layer": "L3",
+        "case": true,
+        "title": "Hero 动作/开场迭代案例",
+        "capability": "按用户反馈迭代的动作与开场案例（G6 旋裙、俯拍伸手回撤等）；保留证据等级与失败复盘",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer"
+        ],
+        "status": "packaged",
+        "paths": [
+          {
+            "path": "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md"
+          },
+          {
+            "path": "references/source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md"
+          }
+        ],
+        "load_when": [
+          "明确要借鉴该 Hero 动作案例的机制或复盘"
+        ],
+        "exclude_when": [
+          "L3 默认隔离；未在 knowledge_policy.select 中声明",
+          "不得照搬初始姿势与场景"
+        ],
+        "requires": []
+      }
+    }
   }
 }
