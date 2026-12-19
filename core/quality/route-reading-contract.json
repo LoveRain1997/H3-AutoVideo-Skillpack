@@ -293,7 +293,7 @@
           "focus_stages": [
             "prompts"
           ],
-          "focus_why": "高密度电影级镜头写法：Look Block、参考清障、逐镜标签块、环境与战损账本"
+          "focus_why": "高密度电影级镜头写法：Look Block、参考清障、逐镜标签块、环境与战损账本、高速动作六段思考顺序与快慢节奏"
         },
         {
           "path": "skills/h3-multimodal-prompt/references/drama.md",
@@ -590,7 +590,7 @@
           "references/film-directing-knowledge/DANCE-SPACE.md",
           "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md"
         ],
-        "purpose": "身体机制、支撑、节拍、动作发展、摄影同步与衣料惯性"
+        "purpose": "身体机制、支撑、节拍、动作发展、摄影同步与衣料惯性；含舞蹈/MV 的速度反差、动量继承、重拍定势与快速回脸"
       },
       "continuity": {
         "files": [
@@ -641,7 +641,7 @@
           "references/style-packs/heavy-mecha-tokusatsu.md",
           "references/style-packs/magitek-fantasy.md"
         ],
-        "purpose": "专业武打/特效导演知识与三类风格包：攻防链、兵器/机甲实体与战损、六层特效因果、超自然世界规则、冲击帧/声音边界；跨路线可选检索，不改变当前工程主业务路线"
+        "purpose": "专业武打/特效导演知识与三类风格包：攻防链与 Hit & Run 连续攻防循环（阶段重叠、脱离换位、重新锁定、假性结束、动作/情绪交叉剪辑）、兵器/机甲实体与战损、移动施法与多阶段特效、六层特效因果、超自然世界规则、冲击帧/声音边界；跨路线可选检索，不改变当前工程主业务路线"
       }
     },
     "knowledge_sources_shared": [
