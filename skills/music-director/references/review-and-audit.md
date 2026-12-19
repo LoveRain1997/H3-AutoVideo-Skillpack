@@ -31,15 +31,18 @@
 
 | 层 | 要写清什么 | 核对方式 |
 |---|---|---|
-| 设计意图 | 希望音乐怎样：曲式、段落能量、动机、配器、声线、情绪弧线、使用场景 | 读导演设计/母稿，判断内部一致性与是否服务于需求 |
-| 模型输入 | 适配层实际传给模型的字段与文本（ACE：caption + 歌词 + duration + seed；不含独立 bpm/key 字段） | 看 `music-request.json` / 实际 prompt 文本 |
-| 生成事实 | 实际输出实现了什么：时长（请求值 vs 实际值）、实测 BPM、调性/响度、是否唱出全部歌词、段落是否按 cue 执行 | 用实际音频测量（时长、响度、BPM 分析、转写核对歌词）与试听；**只写测到的** |
+| 第一层：创作目标 | 音乐导演/总导演希望音乐怎样：曲式、段落能量、动机、配器、声线、情绪弧线、使用场景，以及候选生成时 `music-request.json.music_control` 记录的目标字段与优先级（`required` / `preferred`） | 读当前 `music-plan.json` / `director_intent` 解析与候选 `music_control`；用 `python scripts/h3av.py audio music-review --project P --candidate KEY` 查看 `layers.director_target` |
+| 第二层：实际提交 | 适配层实际传给 ACE 的字段与文本（`ace_plan.fields`、`ace_controls`、`ace-plan.txt`、`score.abc`、`reference-audio.*`、`whole_song` 等） | `layers.submitted`（来自 `music-request.json` 与实际提交文件哈希）；`ace-plan.txt` 是提交文件，不是模型内部计划 |
+| 第三层：模型内部计划 / Score 产物 | 模型实际改写/生成的内部计划（若候选目录有捕获的 `model-plan.json`）与模型输出 `score_output` 产物；未捕获时如实写 `captured: false`，不能把提交的 plan 当模型内部计划 | `layers.model_plan`；`score_output` 只证明文件存在/哈希，不证明遵循度 |
+| 第四层：生成事实 | 实际输出实现了什么：真实时长、实测 BPM、响度、真峰值、是否唱出全部歌词、段落 cue 与留白是否兑现 | 绑定当前 `audio_sha256` 的 `analysis.json`（现有分析脚本估算 BPM，标 `ESTIMATED`；ffmpeg ebur128 测响度）与实际试听；`layers.generation_facts`。**只写测到的** |
 
 检查示例（必须靠实测，不靠提示词推断）：
-- 提示词写了 "128 BPM" → ACE 的 plan 可能给出另一数值；必须实测 BPM 并报告实际值。
+- 提示词写了 "128 BPM" → ACE plan 可能被模型改写；必须实测 BPM 并区分提交值/模型计划（若捕获）/实测值。
+- 历史实测样本：导演目标 104 / 模型计划 103 / 实际音频 102（偏差 −1.92%）。**不存在全局 BPM 合格阈值**：同样偏差在独立流行、舞蹈卡点、短剧配乐、循环 BGM、指定旋律演奏中意义不同；只有项目母稿用 `acceptance_criteria.tempo.max_abs_percent` 明确声明容差且实测绑定当前音频时，脚本才判定 `WITHIN/OUTSIDE_PROJECT_TOLERANCE`，否则 `required` 项保持 `UNVERIFIED`（`required_satisfied: null`），由音乐导演按业务判断是否返修。
 - 提示词写了 "bridge 抽空到纯钢琴" → 听/测得 bridge 段是否真的抽空；未听未测写"未验证"，不写"已完成"。
 - 歌词写了 50 行 → 转写/听写核对每行是否唱出、顺序是否正确、有无遗漏或重复。
 - 生成时长/响度/真峰值 → 以文件实测为准；ACE 输出通常 48 kHz 立体声、约 −16 LUFS（见 `references/ace-music.md`）。
+- 自动 BPM/音高分析可能有误差：记录分析方法、`bpm_candidates`、`tested_half_double` 与可信度说明，不把估算值当绝对事实。
 
 ## 3. 常见问题归类：意图丢失 / 异化 / 空转
 
@@ -50,9 +53,12 @@
 
 ## 4. 生成候选的评审与采用记录
 
-- 候选回执沿用现有 `result.json` 与候选目录（`audio/candidates/<key>/`：`original.flac`、`music-request.json`、`result.json`），不新建第二套候选管理系统。
-- 记录：候选文件、seed、请求文本、实测技术证据（时长/BPM/响度/歌词核对）、试听反馈摘要、采用/淘汰状态与原因。更换 seed 生成新候选，不覆盖旧候选。
-- 试听反馈要具体：哪一段、什么现象（如 "1:53–1:56 抽空未兑现"），不要写"感觉一般"。
+- 候选回执沿用现有 `result.json` 与候选目录（`audio/candidates/<key>/`：`original.flac`、`music-request.json`、`result.json`、按需生成的 `analysis.json`），不新建第二套候选管理系统。
+- 记录：候选文件、seed、请求文本、实测技术证据（时长/BPM/响度/歌词核对）、试听反馈摘要、采用/淘汰/返修决策与原因。更换 seed 生成新候选，不覆盖旧候选。
+- 命令行入口（均不改写旧回执顶层字段、不启动模型/服务）：`audio music-analyze`（复用现有分析脚本与 ffmpeg，绑定音频 SHA256）、`audio music-feedback`（时间区间反馈）、`audio music-decision`（采用/保留/返修/放弃）、`audio music-review`（四层对账与意图复核提示）、`audio music-compare`（多候选事实比较）。完整字段见根 `references/ace-music.md` Batch D 章节。
+- 试听反馈要具体：哪一段、什么现象（如 "1:53–1:56 抽空未兑现"），用 `--start/--end` 记录时间区间与观察；`--capability audio_capable` 仅用于确已实际试听的人或具备音频理解能力的评审；只能读写文字/元数据时标 `text_only` / `metadata_only` / `unknown`，听感状态保持 `UNVERIFIED`。音频变化后旧分析、旧反馈、旧决策自动失效（`STALE`），不能继承为当前版本证据。
+- 返修决策：`audio music-decision --decision retake --at <秒>` 必须写明 Retake 是“保留前 `--at` 秒前缀、重生成后段”，不是任意区间精确编辑；时间轴反馈只用于定位问题与选择切点，若反馈区间跨越切点会被标为 `spans_cut_boundary`，不能宣称只改了反馈区间。`audio retake --parent-candidate <key>` 产出的子候选保留父子来源与哈希，可追溯且不覆盖父候选。
+- 导演意图变化：`music-review` 首次记录 `intent_baseline`；之后母稿或上游继承依赖变更会提示 `recheck_required: true`（需复核是否仍适用，不强制重新生成），人工确认后用 `--ack-intent` 更新基线。`required` 控制项未测得/无项目明确容差时保持 `UNVERIFIED`，不能因生成成功判为满足。
 - **单次反馈不升格为全局规则**：一条候选的问题修当前作品；确认为可迁移的规律时，才写入对应知识文档或适配卡（说明证据来源与适用范围）。
 
 ## 5. 交付前人工核对清单
@@ -68,10 +74,10 @@
 
 ## 6. 禁止项
 
-- 用脚本关键词计数、词表或分数判断音乐质量。
-- 用"提示词写了"代替"生成实现"；把未执行的试听写成已通过。
+- 用脚本关键词计数、词表、固定审美评分或全局统一 BPM 阈值判断音乐质量。
+- 用"提示词写了"或"提交参数写了"代替"生成实现"；把未执行的试听写成已通过，或把文本/元数据审核当作已试听。
 - 把一次评审意见固化为新的全局规则或审美模板。
-- 为自检新增额外门禁轮次或重复回执体系。
+- 为自检新增额外门禁轮次或重复回执体系（`music-decision` 只记录决定，不阻止采用/淘汰）。
 
 ## 7. 相关入口
 

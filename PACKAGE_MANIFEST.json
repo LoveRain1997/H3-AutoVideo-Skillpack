@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 623,
+  "file_count": 625,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 63890,
-      "sha256": "ca9e63bdf35b430e26504e5ca71d615f7c5860be43b1208a2b1c9b0d827a9c37"
+      "bytes": 65961,
+      "sha256": "7c2aa8bf7cfe942c4631d6833296ac59529ab23879d9654ad17a1ec29da80f59"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "references/ace-music.md",
-      "bytes": 28666,
-      "sha256": "5edc1caba19c5ebbeba35cdb58c09681ef2696f898870c474be7ecb15de2f973"
+      "bytes": 37068,
+      "sha256": "1975bfde02b42121fcd89acc7819d1f7b0f42162033bf7b4b8bb75da001854df"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -1812,8 +1812,8 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 19657,
-      "sha256": "41abcb459683f7f4e1b57afac82237ff58a18bfe0e628be7686bafe8f6cab00e"
+      "bytes": 20793,
+      "sha256": "b18b9d720e31ecf344bc0d31cd10635d915f699117fc3b00b4b5fe05ea74cb75"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
@@ -1837,8 +1837,8 @@
     },
     {
       "path": "skills/music-director/references/review-and-audit.md",
-      "bytes": 7850,
-      "sha256": "5115e18b2b9dedaad443641b48cc857b010751abc5644add32bf597ce7af87b6"
+      "bytes": 11270,
+      "sha256": "04283267f4553f0f2229d8774c201a1b654657981acbf48c394c83aee79dcf7d"
     },
     {
       "path": "skills/music-director/references/songwriting.md",
@@ -2171,6 +2171,11 @@
       "sha256": "c7f91bea30c6ae4e4987477e787dd83c76da4412b5a954b58acb822641477159"
     },
     {
+      "path": "tests/test_music_review.py",
+      "bytes": 36670,
+      "sha256": "2011da730e2188e86d0a1d4bc9a7ef84ca7ed14e0cbfa04098bf57147e318117"
+    },
+    {
       "path": "tests/test_portable_core.py",
       "bytes": 22912,
       "sha256": "368a46d52c890719ea7e3243ad985f0b6cea2c260670fa7192a91f6c32d9d92f"
@@ -2192,8 +2197,8 @@
     },
     {
       "path": "tests/test_resource_runtime.py",
-      "bytes": 26669,
-      "sha256": "3a0fc30f7d5fa8e612fe577208abbcb26b0ccbcbc38e50e8fcb768a880e5bbf0"
+      "bytes": 27508,
+      "sha256": "a69c069bdb1a3cc68d301473c1ff71eadc8f5f154e945b1c8bc241cb9b989c4e"
     },
     {
       "path": "tests/test_review_coverage.py",
@@ -2277,8 +2282,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 81507,
-      "sha256": "9a9707f735c00eed5a9327f5ca1fed5fa27f25c8c0e99741f8f1641367e4d513"
+      "bytes": 85703,
+      "sha256": "db6721d14ebfd04b1e22ad163e371cda3995e759e03fce5e43083264ba117cc4"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -2929,6 +2934,11 @@
       "path": "tools/model_plan.py",
       "bytes": 19164,
       "sha256": "1515d9599cc10179a6b02b5852cd931836b93609a315da053c294ee102bdbb72"
+    },
+    {
+      "path": "tools/music_review.py",
+      "bytes": 63948,
+      "sha256": "d2182f98eb50ab9984287ecfd8030600aec8935e00cbda6a24f75e1992c6e21f"
     },
     {
       "path": "tools/parameter_catalog.py",

@@ -159,6 +159,13 @@ def doctor(deep=False):
         "inference": "NOT_RUN",
         "services": {name: row["dimensions"]["service"] for name, row in report.items()},
         "gpu": gpu_report,
+        # Device availability is not task sufficiency: 2.9 GiB free can still be too
+        # little for ACE. Doctor only reports device state; task fit is decided when a
+        # generation acquires a lease with an explicit --min-free-mb / backend need.
+        "gpu_task_fit": {
+            "status": "UNKNOWN",
+            "note": "Doctor 只探测设备可用与当前可用显存；任务是否足够需在生成申请资源时按后端需求和 --min-free-mb 判断，不把 AVAILABLE 当作任务资源充足",
+        },
         "deep": bool(deep),
         "side_effects": "readonly: no model load, no service start, no lease acquired",
     }
@@ -1897,6 +1904,11 @@ def main(argv):
         "score",
         "music-source",
         "produce",
+        "music-analyze",
+        "music-review",
+        "music-feedback",
+        "music-decision",
+        "music-compare",
         "plan",
         "compose",
         "mux",
@@ -1914,6 +1926,11 @@ def main(argv):
                 "score": "导出 ACE 曲库歌曲的乐谱（abc/midi/musicxml，默认只预览）",
                 "music-source": "已确认音乐交给舞蹈分析、短剧或游戏",
                 "produce": "整集声音分批制作，默认只列待办，--execute 串行执行并续作",
+                "music-analyze": "复用现有音乐分析，绑定候选音频 SHA256 记录技术事实",
+                "music-review": "候选评审快照：四层对账、试听反馈、候选决策与意图复核提示",
+                "music-feedback": "记录带时间区间的试听反馈（绑定音频 SHA256）",
+                "music-decision": "记录候选采用/保留/返修/放弃决策（不新增门禁）",
+                "music-compare": "多候选事实比较（不给艺术评分）",
                 "plan": "核对场景与音频资产",
                 "compose": "合成母轨与对白切片",
                 "mux": "生成替换音轨的候选视频",
@@ -1978,6 +1995,28 @@ def main(argv):
     sheet.add_argument("--format", choices=list(ace_adapter.SCORE_FORMATS), default="abc")
     add_gpu_args(sheet)
     sheet.add_argument("--execute", action="store_true")
+    ops["music-analyze"].add_argument("--candidate", required=True, help="候选 key")
+    ops["music-review"].add_argument("--candidate", required=True, help="候选 key")
+    ops["music-review"].add_argument("--ack-intent", action="store_true",
+                                     help="复核后将当前导演意图记录为新的基线")
+    feedback = ops["music-feedback"]
+    feedback.add_argument("--candidate", required=True, help="候选 key")
+    feedback.add_argument("--start", type=float, required=True, help="反馈区间开始秒")
+    feedback.add_argument("--end", type=float, default=None, help="反馈区间结束秒（省略表示至结尾）")
+    feedback.add_argument("--note", required=True, help="具体观察：哪一段、什么现象")
+    feedback.add_argument("--reviewer", default=None, help="反馈来源（用户/评审）")
+    feedback.add_argument("--capability", choices=["audio_capable", "text_only", "metadata_only", "unknown"],
+                          default="unknown",
+                          help="是否具备实际听觉能力；非 audio_capable 记为 UNVERIFIED")
+    decision = ops["music-decision"]
+    decision.add_argument("--candidate", required=True, help="候选 key")
+    decision.add_argument("--decision", choices=["adopt", "keep", "retake", "reject"], required=True)
+    decision.add_argument("--reason", required=True, help="决策原因")
+    decision.add_argument("--reviewer", default=None)
+    decision.add_argument("--at", type=float, default=None,
+                          help="仅 retake：保留前缀秒数（之后全部重生成，不是任意区间编辑）")
+    compare = ops["music-compare"]
+    compare.add_argument("--candidates", nargs="+", required=True, help="至少两个候选 key")
     ops["extract"].add_argument("--file", type=Path, required=True)
     ops["extract"].add_argument("--start", type=float, default=0)
     ops["extract"].add_argument("--end", type=float, required=True)
@@ -2018,6 +2057,30 @@ def main(argv):
                 result = retake(root, args)
             elif args.action == "score":
                 result = song_score(root, args)
+            elif args.action in (
+                "music-analyze", "music-review", "music-feedback",
+                "music-decision", "music-compare",
+            ):
+                import music_review
+
+                if args.action == "music-analyze":
+                    result = music_review.analyze_candidate(root, args.candidate)
+                elif args.action == "music-review":
+                    result = music_review.review_candidate(
+                        root, args.candidate, persist=True, ack_intent=bool(args.ack_intent)
+                    )
+                elif args.action == "music-feedback":
+                    result = music_review.add_feedback(
+                        root, args.candidate, args.start, args.end, args.note,
+                        reviewer=args.reviewer, capability=args.capability,
+                    )
+                elif args.action == "music-decision":
+                    result = music_review.record_decision(
+                        root, args.candidate, args.decision, args.reason,
+                        reviewer=args.reviewer, at_seconds=getattr(args, "at", None),
+                    )
+                else:
+                    result = music_review.compare_candidates(root, args.candidates)
             elif args.action == "plan":
                 result = schedule(root, read(root / PLAN))
             else:

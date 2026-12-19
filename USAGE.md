@@ -769,6 +769,19 @@ python scripts/h3av.py audio score --project P --song <ACE 曲库歌曲> --forma
 
 `audio retake` 用于 ACE 曲库歌曲的“保留前 `--at` 秒、重生成后段”，不是任意局部区间编辑；默认只预览，`--execute` 才执行，`--parent-candidate` 记录来源候选，新结果写入新候选不覆盖原文件。`audio score` 导出 ACE 曲库歌曲的乐谱（abc/midi/musicxml），默认只预览，产物在 `audio/scores/`，属于曲库侧转录而非候选音频的转录。
 
+生成后的候选评审、试听反馈与四层对账（均不启动模型/服务，不改写旧回执顶层字段；详细字段见 `references/ace-music.md` Batch D）：
+
+```powershell
+python scripts/h3av.py audio music-analyze --project P --candidate KEY
+python scripts/h3av.py audio music-review --project P --candidate KEY [--ack-intent]
+python scripts/h3av.py audio music-feedback --project P --candidate KEY --start 42 --end 63 --note "副歌旋律满意，但演唱力度不足" --reviewer user --capability audio_capable
+python scripts/h3av.py audio music-decision --project P --candidate KEY --decision adopt --reason "整体符合创作目标"
+python scripts/h3av.py audio music-decision --project P --candidate KEY --decision retake --reason "桥段与尾声重做" --at 60
+python scripts/h3av.py audio music-compare --project P --candidates A B C
+```
+
+`audio music-analyze` 复用现有分析脚本与 ffmpeg ebur128，把结果绑定到候选音频 SHA256（分析写 `analysis.json`，回执记哈希）；BPM 是估算值，记录方法与候选值。若当前 Python 缺少 numpy/scipy，可用 `H3AV_ANALYSIS_PYTHON` 指向已安装依赖的 Python（不自动安装）。`music-review` 分开呈现创作目标 / 实际提交 / 模型内部计划（未捕获 `model-plan.json` 时为 `captured:false`）/ 生成事实四层，并提示导演意图变更后的复核；`music-feedback` 的时间区间反馈绑定当前音频与 `--capability`，只有 `audio_capable` 条目算已试听证据，其余保持 `UNVERIFIED`；`music-decision` 只记录决定（`ADOPTED`/`KEPT`/`RETAKE_REQUESTED`/`REJECTED`），不新增门禁，retake 明确“保留前缀、重生成后段、不是任意区间精确编辑”；`music-compare` 只整理数值事实与差异，旋律/演唱/编曲标“待试听”，不给艺术评分。项目容差只读 `acceptance_criteria.tempo.max_abs_percent`（未声明则无全局 BPM 阈值，`required` 控制项保持 `UNVERIFIED`）；音频变化后旧分析/反馈/决策变 `STALE`，不继承为当前证据。
+
 试听确认后才登记，选一个目标执行。候选文件放在 audio/candidates 下，生成请求保存在 music-request.json。只交付歌曲可以直接交付选定 FLAC 和歌词。更换 seed 生成新候选，不覆盖旧候选。
 
 ```powershell
