@@ -20,6 +20,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
 SCHEMA = "film-review/v1"
 CUE_RE = re.compile(
     r"(?P<start>\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(?P<end>\d{2}:\d{2}:\d{2},\d{3})")
@@ -163,6 +167,52 @@ def make_dense_sheets(video: Path, out_dir: Path, label: str, start: float, end:
     return rows
 
 
+def resolve_review_intent(payload: dict, *, route: str | None = None,
+                          project: Path | str | None = None) -> tuple[dict, dict]:
+    """Validate an intent/resolution payload and optionally bind it to the current master.
+
+    A resolution file is never trusted at face value: its internal fingerprint and
+    derived fields are recomputed. With `project`, it must also equal the current
+    master's resolved intent, which rejects stale snapshots.
+    """
+    import director_intent as di
+    if not isinstance(payload, dict):
+        raise ValueError("导演意图载荷必须是 JSON 对象")
+    inner = payload
+    source_label = "payload"
+    if "director_intent" in payload and payload.get("schema") != di.RESOLUTION_SCHEMA \
+            and payload.get("schema") != di.SCHEMA:
+        inner = payload.get("director_intent")
+        source_label = "embedded"
+        if not isinstance(inner, dict):
+            raise ValueError("director_intent 字段必须是对象")
+    if inner.get("schema") == di.RESOLUTION_SCHEMA:
+        intent = di.verify_resolution(inner, expected_route=route)
+    elif inner.get("schema") == di.SCHEMA:
+        intent = di.resolve_inline(inner, route=route)
+    else:
+        raise ValueError(f"需要 {di.RESOLUTION_SCHEMA} 或 {di.SCHEMA}")
+    if project is not None:
+        fresh = di.verify_resolution_fresh(intent, Path(project), route or intent["route"])
+        binding = {
+            "state": "VERIFIED_AGAINST_MASTER",
+            "route": fresh["route"],
+            "master_path": fresh.get("master_path"),
+            "intent_sha256": fresh["intent_sha256"],
+            "source": source_label,
+        }
+        return fresh, binding
+    binding = {
+        "state": "VERIFIED_INTERNAL_ONLY",
+        "route": intent["route"],
+        "master_path": intent.get("master_path"),
+        "intent_sha256": intent["intent_sha256"],
+        "freshness": "NOT_CHECKED",
+        "source": source_label,
+    }
+    return intent, binding
+
+
 def build_visual_evidence(video: Path, out_dir: Path, facts: dict,
                           timeline: dict | None = None) -> dict:
     """Deterministic layered frame extraction from a director timeline.
@@ -233,6 +283,7 @@ def build_visual_evidence(video: Path, out_dir: Path, facts: dict,
         "review_focus": focus,
         "director_intent": intent,
         "director_intent_sha256": (intent or {}).get("intent_sha256") if isinstance(intent, dict) else None,
+        "director_intent_binding": (timeline or {}).get("director_intent_binding"),
         "overview_1fps": overview,
         "first_last": {"file": str(first_last), "first_frame": 0,
                        "last_frame": total - 1,
@@ -388,6 +439,7 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         "director_intent": (timeline or {}).get("director_intent"),
         "director_intent_sha256": ((timeline or {}).get("director_intent") or {}).get("intent_sha256")
         if isinstance((timeline or {}).get("director_intent"), dict) else None,
+        "director_intent_binding": (timeline or {}).get("director_intent_binding"),
         "subtitles": {
             "stream_present": bool(srt),
             "file": str(srt) if srt else None,
@@ -425,6 +477,7 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         *([f"- 分层视觉证据：`{out_dir / 'visual-evidence' / 'manifest.json'}`（1fps 概览/时间点/局部密帧/首末帧；仅抽帧，视觉未验证）"] if visual_evidence else []),
         *([f"- 导演意图：strategy={((timeline or {}).get('director_intent') or {}).get('strategy')}；"
            f"意图 SHA256=`{((timeline or {}).get('director_intent') or {}).get('intent_sha256')}`；"
+           f"绑定状态={((timeline or {}).get('director_intent_binding') or {}).get('state')}；"
            "成片是否实现该意图由独立评审对照实际画面判断，本文件只提供证据"]
           if isinstance((timeline or {}).get("director_intent"), dict) else []),
         *(["- 已知 review_focus：" + "；".join(str(x) for x in (timeline or {}).get("review_focus") or [])]
@@ -646,7 +699,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--threshold", type=float, default=0.30)
     ap.add_argument("--export-visual-evidence", action="store_true", help="可选人工查看用截图；不要求 AI 识图")
     ap.add_argument("--timeline", help="导演审片时间轴 JSON：points 定点、dense 局部 4fps 段、review_focus")
-    ap.add_argument("--director-intent", help="导演意图解析 JSON（director-intent-resolution/v1 或 director-intent/v1）；合并 review_focus 并绑定意图指纹")
+    ap.add_argument("--director-intent", help="导演意图解析 JSON（director-intent-resolution/v1 或 director-intent/v1）；校验指纹并合并 review_focus")
+    ap.add_argument("--project", type=Path, help="项目根：按当前母稿解析并核对最新导演意图指纹（最终验收必须带）")
+    ap.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), help="业务路线；与 --project 配合绑定母稿")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     timeline = None
@@ -657,28 +712,50 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("时间轴顶层必须是对象")
         except (OSError, ValueError) as exc:
             raise SystemExit(f"ERROR: 时间轴不可读：{exc}")
-    if a.director_intent:
-        try:
-            import director_intent as di
+    try:
+        import director_intent as di
+        route = a.route or ((timeline or {}).get("route") or (timeline or {}).get("task_type"))
+        intent = None
+        binding = None
+        if isinstance(timeline, dict) and timeline.get("director_intent") is not None:
+            intent, binding = resolve_review_intent(timeline["director_intent"], route=route)
+            old_sha = timeline.get("director_intent_sha256")
+            if old_sha and old_sha != intent["intent_sha256"]:
+                raise ValueError("时间轴 director_intent_sha256 与内嵌 intent 指纹不一致")
+            route = route or intent["route"]
+        if a.director_intent:
             doc = json.loads(Path(a.director_intent).read_text(encoding="utf-8-sig"))
-            if isinstance(doc, dict) and doc.get("schema") == "director-intent-resolution/v1":
-                intent = doc
-            elif isinstance(doc, dict) and isinstance(doc.get("director_intent"), dict):
-                inner = doc["director_intent"]
-                intent = inner if inner.get("schema") == "director-intent-resolution/v1" else di.resolve_inline(inner)
-            elif isinstance(doc, dict) and doc.get("schema") == "director-intent/v1":
-                intent = di.resolve_inline(doc)
-            else:
-                raise ValueError("需要 director-intent-resolution/v1 或 director-intent/v1")
+            doc_intent, doc_binding = resolve_review_intent(doc, route=route)
+            if intent is not None and intent["intent_sha256"] != doc_intent["intent_sha256"]:
+                raise ValueError("时间轴中的 director_intent 与 --director-intent 不一致")
+            intent, binding = doc_intent, doc_binding
+            route = route or intent["route"]
+        if a.project:
+            if not route:
+                raise ValueError("--project 需要 --route，或由时间轴/intent 提供业务路线")
+            fresh = di.resolve_for_project(a.project, route)
+            if intent is not None and intent["intent_sha256"] != fresh["intent_sha256"]:
+                raise ValueError(
+                    "导演意图解析结果已过期或与当前母稿不一致："
+                    f"解析={intent['intent_sha256']} 当前母稿={fresh['intent_sha256']}；请重新解析最新母稿")
+            intent = fresh
+            binding = {
+                "state": "VERIFIED_AGAINST_MASTER",
+                "route": fresh["route"],
+                "master_path": fresh.get("master_path"),
+                "intent_sha256": fresh["intent_sha256"],
+                "source": "master",
+            }
+        if intent is not None:
             timeline = dict(timeline or {})
             timeline["director_intent"] = intent
-            timeline["director_intent_sha256"] = intent.get("intent_sha256")
-            if not timeline.get("route") and intent.get("route"):
-                timeline["route"] = intent.get("route")
+            timeline["director_intent_sha256"] = intent["intent_sha256"]
+            timeline["director_intent_binding"] = binding
+            timeline["route"] = route or intent.get("route")
             focus = list(intent.get("review_focus") or [])
             timeline["review_focus"] = list(dict.fromkeys([*focus, *(timeline.get("review_focus") or [])]))
-        except (OSError, ValueError) as exc:
-            raise SystemExit(f"ERROR: 导演意图不可读：{exc}")
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"ERROR: 导演意图校验失败：{exc}")
     result = review(Path(a.video), Path(a.out),
                     expect_subtitles=a.expect_subtitles, threshold=a.threshold,
                     export_visual_evidence=a.export_visual_evidence, timeline=timeline)

@@ -114,6 +114,66 @@ class Direction(unittest.TestCase):
         self.assertEqual(style["review_focus"], ["伏笔是否累积"])
         self.assertEqual(style["intent_sha256"], compiler.director_intent.resolve_for_plan(plan)["intent_sha256"])
 
+    def test_project_cli_edits_authoritative_explicit_intent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plan = root / "task/drama/drama-plan.json"
+            plan.parent.mkdir(parents=True)
+            explicit = {
+                "schema": "director-intent/v1", "task_type": "drama",
+                "creative_goal": "悬疑叙事", "style_brief": "电影悬疑风格",
+                "rhythm": {"strategy": "slow-burn", "rationale": "旧理由"},
+            }
+            plan.write_text(json.dumps({
+                "episode_engine": {"rhythm_preference": "slow-burn"},
+                "director_intent": explicit,
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            def edit(action, **fields):
+                return json.loads(subprocess.check_output([sys.executable, "-B", "-X", "utf8",
+                    str(ROOT/"scripts/h3av.py"), "project", "edit", temp, "--job", "A", "--json"],
+                    input=json.dumps(dict(key="rhythm_preference", action=action, **fields)).encode()))
+
+            info = edit("read")
+            self.assertEqual(info["source"], "director_intent")
+            self.assertEqual(info["value"], "slow-burn")
+            self.assertIn("强冲突兑现", info["options"])
+
+            preview = edit("preview", value="强冲突兑现", revision=info["revision"])
+            saved = edit("save", value="强冲突兑现", revision=info["revision"],
+                         preview=preview["preview"])
+            data = json.loads(plan.read_text(encoding="utf-8"))
+            self.assertEqual(data["director_intent"]["rhythm"]["strategy"], "payoff")
+            self.assertEqual(data["episode_engine"]["rhythm_preference"], "slow-burn")
+            self.assertEqual(saved["source"], "director_intent")
+            self.assertEqual(saved["value"], "强冲突兑现")
+            self.assertNotEqual(saved["intent_sha256"], info["intent_sha256"])
+            self.assertEqual(saved["intent_sha256"], compiler.director_style(data)["intent_sha256"])
+
+            info2 = edit("read")
+            custom = "混合节奏：克制表演＋局部爆发"
+            prev2 = edit("preview", value=custom, revision=info2["revision"])
+            saved2 = edit("save", value=custom, revision=info2["revision"],
+                          preview=prev2["preview"])
+            data2 = json.loads(plan.read_text(encoding="utf-8"))
+            self.assertEqual(data2["director_intent"]["rhythm"]["strategy"], custom)
+            self.assertNotIn("rationale", data2["director_intent"]["rhythm"])
+            self.assertEqual(data2["episode_engine"]["rhythm_preference"], "slow-burn")
+            self.assertEqual(saved2["value"], custom)
+            self.assertNotEqual(saved2["intent_sha256"], saved["intent_sha256"])
+
+            info3 = edit("read")
+            prev3 = edit("preview", value=compiler.UNDECIDED_LABEL, revision=info3["revision"])
+            saved3 = edit("save", value=compiler.UNDECIDED_LABEL, revision=info3["revision"],
+                          preview=prev3["preview"])
+            data3 = json.loads(plan.read_text(encoding="utf-8"))
+            self.assertNotIn("rhythm", data3["director_intent"])
+            self.assertEqual(saved3["value"], compiler.UNDECIDED_LABEL)
+            self.assertTrue(saved3["declared"])
+            style3 = compiler.director_style(data3)
+            self.assertEqual(style3["rhythm_preference"], compiler.director_intent.UNDECLARED_STRATEGY)
+            self.assertEqual(style3["label"], compiler.UNDECIDED_LABEL)
+
     def test_legacy_and_schema(self):
         opts = compiler.rhythm_options()
         schema = json.loads((ROOT/"schemas/drama-plan-v2.schema.json").read_bytes())

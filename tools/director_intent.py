@@ -5,17 +5,28 @@
 No new required project file is introduced. The shared optional contract
 `schema: director-intent/v1` may be embedded in any existing route master:
 
-  drama            task/drama/drama-plan.json          top-level director_intent
+  drama            task/drama/drama-plan.json          top-level / episode_engine director_intent
   dance            task/art-direction.json             top-level director_intent
   motion_transfer  master/transfer-plan.json           top-level director_intent
                    master/motion-sequence.json         fallback location
   galgame          task/galgame/story-master.json      top-level director_intent
+  music            task/music/music-plan.json          top-level director_intent
+                   music-plan.json                     standalone music workspace fallback
+
+An embedded intent may also declare `serves` (business inheritance): when the
+music director writes for dance, drama, galgame or motion transfer, `serves`
+names the upstream route whose director-intent the specialist work must
+implement without rewriting. `resolve_for_project("music")` then attaches the
+upstream resolution under `inherited` (with pin status), so downstream model
+adapters and review read one inherited decision instead of two opinions.
 
 Older masters without the explicit block are resolved from route-specific
 declared fields (drama episode_engine style/rhythm, dance art-direction
-treatment, galgame visual style + adaptation policy). If no decision exists,
-the result is explicitly `declared: false` / strategy `undecided`; this helper
-never invents a default aesthetic or rhythm.
+treatment, motion transfer authority/claims, galgame visual style + adaptation
+policy, music plan style/tempo/goal fields). If no decision exists, the result
+is explicitly `declared: false` / strategy `undecided`; this helper never
+invents a default aesthetic, rhythm or genre. A present but unreadable/invalid
+master is an error, never silently downgraded to undeclared.
 """
 
 from __future__ import annotations
@@ -26,14 +37,34 @@ import json
 from pathlib import Path
 
 SCHEMA = "director-intent/v1"
+RESOLUTION_SCHEMA = "director-intent-resolution/v1"
 UNDECLARED_STRATEGY = "undecided"
+ROUTE_SEPARATORS = ("/", ":", "-", ".")
 
 ROUTE_MASTERS = {
     "drama": ("task/drama/drama-plan.json",),
     "dance": ("task/art-direction.json",),
     "motion_transfer": ("master/transfer-plan.json", "master/motion-sequence.json"),
     "galgame": ("task/galgame/story-master.json",),
+    # Music is both a standalone route (no video project required) and a
+    # specialist layer serving dance/drama/galgame. The workspace fallback lets
+    # a standalone song folder carry its plan without any project scaffold.
+    "music": ("task/music/music-plan.json", "music-plan.json"),
 }
+
+
+class DirectorIntentError(ValueError):
+    """Structured error for unreadable, invalid, mismatched or stale intent data."""
+
+    def __init__(self, code: str, message: str, path: str | None = None):
+        self.code = code
+        self.path = path
+        self.message = message
+        super().__init__(message)
+
+    def as_dict(self) -> dict:
+        return {"code": self.code, "message": self.message,
+                **({"path": self.path} if self.path else {})}
 
 
 def _canonical(obj) -> bytes:
@@ -41,11 +72,15 @@ def _canonical(obj) -> bytes:
                       separators=(",", ":")).encode("utf-8")
 
 
+def _nonempty_str(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _has_value(value) -> bool:
     if isinstance(value, str):
         return bool(value.strip())
     if isinstance(value, dict):
-        return any(_has_value(v) for v in value.values())
+        return len(value) > 0
     if isinstance(value, list):
         return any(_has_value(v) for v in value)
     return value is not None and value is not False
@@ -60,30 +95,110 @@ def _text(value) -> str:
 
 
 def validate_embedded_intent(raw, where: str = "director_intent") -> dict:
-    """Validate the structural contract only; never judge artistic content."""
+    """Validate the structural contract only; never judge artistic content.
+
+    Mirrors schemas/director-intent-v1.schema.json: required field presence,
+    JSON types, minLength/minProperties and nested field constraints.
+    """
     if not isinstance(raw, dict):
-        raise ValueError(f"{where} 必须是对象")
+        raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID", f"{where} 必须是对象")
     if raw.get("schema") != SCHEMA:
-        raise ValueError(f"{where}.schema 必须为 {SCHEMA}")
-    missing = [key for key in ("task_type", "creative_goal", "style_brief")
-               if not _has_value(raw.get(key))]
-    if missing:
-        raise ValueError(f"{where} 缺少必需字段：{', '.join(missing)}")
-    if "rhythm" in raw and not isinstance(raw.get("rhythm"), dict):
-        raise ValueError(f"{where}.rhythm 必须是对象")
+        raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                  f"{where}.schema 必须为 {SCHEMA}")
+    if not _nonempty_str(raw.get("task_type")):
+        raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                  f"{where}.task_type 必须是非空字符串")
+    for key in ("creative_goal", "style_brief"):
+        value = raw.get(key)
+        if isinstance(value, str):
+            if not value.strip():
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{where}.{key} 不能为空")
+        elif isinstance(value, dict):
+            if not value:
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{where}.{key} 对象不能为空")
+        else:
+            raise DirectorIntentError(
+                "E_DIRECTOR_INTENT_INVALID",
+                f"{where}.{key} 必须是字符串或非空对象")
+    if "rhythm" in raw:
+        rhythm = raw.get("rhythm")
+        if not isinstance(rhythm, dict):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.rhythm 必须是对象")
+        if "strategy" in rhythm and not _nonempty_str(rhythm.get("strategy")):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.rhythm.strategy 必须是非空字符串")
+        for key in ("rationale", "progression"):
+            if key in rhythm and not isinstance(rhythm.get(key), str):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{where}.rhythm.{key} 必须是字符串")
+        if "intentional_pauses" in rhythm and not isinstance(
+                rhythm.get("intentional_pauses"), (bool, str)):
+            raise DirectorIntentError(
+                "E_DIRECTOR_INTENT_INVALID",
+                f"{where}.rhythm.intentional_pauses 必须是布尔值或字符串")
+    if "execution_intent" in raw and not isinstance(raw.get("execution_intent"), dict):
+        raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                  f"{where}.execution_intent 必须是对象")
     for key in ("creative_priorities", "review_focus"):
-        if key in raw and (not isinstance(raw.get(key), list)
-                           or any(not isinstance(x, str) or not x.strip() for x in raw[key])):
-            raise ValueError(f"{where}.{key} 必须是非空字符串数组")
+        if key in raw:
+            rows = raw.get(key)
+            if (not isinstance(rows, list)
+                    or any(not _nonempty_str(x) for x in rows)):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{where}.{key} 必须是非空字符串数组")
+    if "serves" in raw:
+        serves = raw.get("serves")
+        if not isinstance(serves, dict):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.serves 必须是对象")
+        if "route" in serves and not _nonempty_str(serves.get("route")):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.serves.route 必须是非空字符串")
+        if "scope" in serves and not isinstance(serves.get("scope"), str):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.serves.scope 必须是字符串")
+        pin = serves.get("intent_sha256")
+        if pin is not None and (not isinstance(pin, str) or len(pin) != 64
+                                or any(c not in "0123456789abcdef" for c in pin)):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.serves.intent_sha256 必须是 64 位小写十六进制")
     return copy.deepcopy(raw)
 
 
-def _normalize_explicit(raw: dict | None) -> dict | None:
+def _route_for_task_type(task_type) -> str | None:
+    if not isinstance(task_type, str):
+        return None
+    value = task_type.strip()
+    for route in sorted(ROUTE_MASTERS, key=len, reverse=True):
+        if value == route:
+            return route
+        if any(value.startswith(route + sep) for sep in ROUTE_SEPARATORS):
+            return route
+    return None
+
+
+def validate_route_match(intent: dict, route: str, where: str = "director_intent") -> None:
+    if route not in ROUTE_MASTERS:
+        raise DirectorIntentError("E_ROUTE_UNKNOWN", f"未知业务路线：{route}")
+    task_type = intent.get("task_type")
+    if _route_for_task_type(task_type) != route:
+        raise DirectorIntentError(
+            "E_DIRECTOR_INTENT_ROUTE_MISMATCH",
+            f"{where}.task_type={task_type!r} 不属于业务路线 {route!r}；"
+            f"应为 {route}，或以 {route}/、{route}:、{route}-、{route}. 开头的子类型")
+
+
+def _normalize_explicit(raw: dict | None, route: str | None = None) -> dict | None:
     if raw is None:
         return None
     intent = validate_embedded_intent(raw)
-    rhythm = intent.get("rhythm") or {}
-    strategy = _text(rhythm.get("strategy")) or "declared_in_intent"
+    if route is not None:
+        validate_route_match(intent, route)
+    rhythm = intent.get("rhythm") if isinstance(intent.get("rhythm"), dict) else {}
+    strategy = _text(rhythm.get("strategy")) or UNDECLARED_STRATEGY
     style_brief = intent.get("style_brief")
     rationale = _text(rhythm.get("rationale")) or _text(rhythm.get("progression"))
     return {
@@ -118,7 +233,7 @@ def _legacy_drama(plan: dict) -> dict | None:
         "review_focus": [],
         "legacy_source": "episode_engine",
     }
-    return _normalize_explicit(intent)
+    return _normalize_explicit(intent, "drama")
 
 
 DANCE_FIELDS = (
@@ -161,7 +276,56 @@ def _legacy_dance(art: dict) -> dict | None:
         "review_focus": [],
         "legacy_source": "art-direction",
     }
-    return _normalize_explicit(intent)
+    return _normalize_explicit(intent, "dance")
+
+
+def _legacy_motion_transfer(master: dict) -> dict | None:
+    """Derive intent from existing motion-sequence/transfer-plan creative fields."""
+    schema = master.get("schema_version")
+    authority = master.get("authority") if isinstance(master.get("authority"), dict) else None
+    if authority is not None:
+        style = {k: _text(authority.get(k)) for k in ("identity", "motion", "audio")
+                 if _text(authority.get(k))}
+        mode = _text(master.get("mode"))
+        if mode:
+            style["mode"] = mode
+        if not style:
+            return None
+        execution = {k: v for k, v in style.items() if k != "mode"}
+        if mode:
+            execution["mode"] = mode
+        intent = {
+            "schema": SCHEMA, "task_type": "motion_transfer",
+            "creative_goal": _text(master.get("unit")) or "由动作序列母稿声明",
+            "style_brief": style,
+            "rhythm": {"strategy": "declared_in_motion_sequence"},
+            "execution_intent": execution,
+            "creative_priorities": [], "review_focus": [],
+            "legacy_source": "motion-sequence",
+        }
+        return _normalize_explicit(intent, "motion_transfer")
+
+    segments = master.get("segments") if isinstance(master.get("segments"), list) else []
+    claims = sorted({_text(seg.get("claim")) for seg in segments
+                     if isinstance(seg, dict) and _text(seg.get("claim"))})
+    if not claims:
+        return None
+    style = {"fidelity_claims": claims}
+    if _text(master.get("unit")):
+        style["unit"] = _text(master.get("unit"))
+    output = master.get("output") if isinstance(master.get("output"), dict) else {}
+    if output:
+        style["output"] = {k: output[k] for k in ("aspect", "fps") if k in output}
+    intent = {
+        "schema": SCHEMA, "task_type": "motion_transfer",
+        "creative_goal": _text(master.get("unit")) or "由动作迁移计划声明",
+        "style_brief": style,
+        "rhythm": {"strategy": "declared_in_transfer_plan"},
+        "execution_intent": {"fidelity_claims": claims},
+        "creative_priorities": [], "review_focus": [],
+        "legacy_source": "transfer-plan",
+    }
+    return _normalize_explicit(intent, "motion_transfer")
 
 
 def _legacy_galgame(story: dict) -> dict | None:
@@ -187,28 +351,121 @@ def _legacy_galgame(story: dict) -> dict | None:
         "review_focus": [],
         "legacy_source": "story-master",
     }
-    return _normalize_explicit(intent)
+    return _normalize_explicit(intent, "galgame")
+
+
+MUSIC_STYLE_FIELDS = (
+    "genre", "genre_blend", "style", "style_brief", "mood", "instrumentation",
+    "vocal", "vocal_type", "vocal_direction", "language", "tempo", "bpm", "key",
+    "time_signature", "meter", "groove",
+)
+
+
+def _str_list(value) -> list[str]:
+    if isinstance(value, list) and all(isinstance(x, str) and x.strip() for x in value):
+        return [x.strip() for x in value]
+    return []
+
+
+def _legacy_music(plan: dict) -> dict | None:
+    """Derive intent only from fields the music plan actually declared."""
+    style_brief = {k: plan[k] for k in MUSIC_STYLE_FIELDS if _has_value(plan.get(k))}
+    goal = next((_text(plan.get(k)) for k in ("creative_goal", "goal", "purpose", "brief", "logline")
+                 if _text(plan.get(k))), "")
+    if not style_brief and not goal:
+        return None
+    legacy_rhythm = plan.get("rhythm")
+    if isinstance(legacy_rhythm, dict):
+        rhythm = copy.deepcopy(legacy_rhythm)
+        if not _text(rhythm.get("strategy")):
+            rhythm["strategy"] = "declared_in_music_plan"
+    else:
+        rhythm = {"strategy": (_text(legacy_rhythm) or _text(plan.get("tempo"))
+                               or _text(plan.get("bpm")) or _text(plan.get("groove"))
+                               or "declared_in_music_plan")}
+    execution = {k: plan[k] for k in ("form", "structure", "sections", "arrangement",
+                                     "production", "mix_intent", "delivery", "handoff")
+                 if _has_value(plan.get(k))}
+    intent = {
+        "schema": SCHEMA,
+        "task_type": "music",
+        "creative_goal": goal or "由音乐计划声明（见 style_brief）",
+        "style_brief": style_brief or goal,
+        "rhythm": rhythm,
+        "execution_intent": execution,
+        "creative_priorities": _str_list(plan.get("creative_priorities")),
+        "review_focus": _str_list(plan.get("review_focus")),
+        "legacy_source": "music-plan",
+    }
+    if isinstance(plan.get("serves"), dict):
+        intent["serves"] = copy.deepcopy(plan["serves"])
+    return _normalize_explicit(intent, "music")
 
 
 LEGACY_RESOLVERS = {
     "drama": _legacy_drama,
     "dance": _legacy_dance,
+    "motion_transfer": _legacy_motion_transfer,
     "galgame": _legacy_galgame,
+    "music": _legacy_music,
 }
+
+
+def explicit_intent(route: str, master: dict) -> dict | None:
+    """Return the embedded raw director_intent object in its authoritative location."""
+    if not isinstance(master, dict):
+        return None
+    raw = master.get("director_intent")
+    if raw is not None:
+        return raw
+    if route == "drama" and isinstance(master.get("episode_engine"), dict):
+        raw = master["episode_engine"].get("director_intent")
+        if raw is not None:
+            return raw
+    return None
+
+
+def set_explicit_rhythm(raw: dict, strategy: str | None, rationale: str | None = None) -> None:
+    """Edit the authoritative explicit rhythm. strategy=None removes rhythm."""
+    if not isinstance(raw, dict):
+        raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID", "director_intent 必须是对象")
+    if strategy is None:
+        raw.pop("rhythm", None)
+        return
+    if not _nonempty_str(strategy):
+        raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID", "rhythm.strategy 不能为空")
+    rhythm = raw.get("rhythm")
+    if not isinstance(rhythm, dict):
+        rhythm = {}
+        raw["rhythm"] = rhythm
+    rhythm["strategy"] = strategy
+    if rationale is None:
+        rhythm.pop("rationale", None)
+    else:
+        rhythm["rationale"] = rationale
+
+
+def _intent_fingerprint(route: str, source: str, intent: dict) -> str:
+    return hashlib.sha256(_canonical({
+        "route": route,
+        "source": source,
+        "intent": intent,
+    })).hexdigest()
+
+
+def _undeclared_fingerprint(route: str) -> str:
+    return hashlib.sha256(_canonical({"route": route, "declared": False})).hexdigest()
 
 
 def resolve_from_master(route: str, master: dict | None, master_path: str) -> dict:
     if route not in ROUTE_MASTERS:
-        raise ValueError(f"未知业务路线：{route}")
-    raw = None
-    if isinstance(master, dict):
-        raw = master.get("director_intent")
-        if raw is None and route == "drama":
-            engine = master.get("episode_engine")
-            if isinstance(engine, dict):
-                raw = engine.get("director_intent")
+        raise DirectorIntentError("E_ROUTE_UNKNOWN", f"未知业务路线：{route}")
+    if master is not None and not isinstance(master, dict):
+        raise DirectorIntentError("E_MASTER_INVALID", f"{master_path} 顶层必须是 JSON 对象",
+                                  path=master_path)
+    raw = explicit_intent(route, master) if master is not None else None
     if raw is not None:
-        normalized = _normalize_explicit(raw)
+        normalized = _normalize_explicit(raw, route)
         source = "director_intent"
     else:
         resolver = LEGACY_RESOLVERS.get(route)
@@ -216,13 +473,8 @@ def resolve_from_master(route: str, master: dict | None, master_path: str) -> di
         source = "legacy_fields" if normalized else "undeclared"
     if normalized:
         intent = normalized["intent"]
-        fingerprint = hashlib.sha256(_canonical({
-            "route": route,
-            "source": source,
-            "intent": intent,
-        })).hexdigest()
         return {
-            "schema": "director-intent-resolution/v1",
+            "schema": RESOLUTION_SCHEMA,
             "route": route,
             "master_path": master_path,
             "declared": True,
@@ -232,11 +484,10 @@ def resolve_from_master(route: str, master: dict | None, master_path: str) -> di
             "style_brief_text": normalized["style_brief_text"],
             "review_focus": normalized["review_focus"],
             "intent": intent,
-            "intent_sha256": fingerprint,
+            "intent_sha256": _intent_fingerprint(route, source, intent),
         }
-    fingerprint = hashlib.sha256(_canonical({"route": route, "declared": False})).hexdigest()
     return {
-        "schema": "director-intent-resolution/v1",
+        "schema": RESOLUTION_SCHEMA,
         "route": route,
         "master_path": master_path,
         "declared": False,
@@ -246,19 +497,27 @@ def resolve_from_master(route: str, master: dict | None, master_path: str) -> di
         "style_brief_text": "",
         "review_focus": [],
         "intent": None,
-        "intent_sha256": fingerprint,
+        "intent_sha256": _undeclared_fingerprint(route),
     }
 
 
 def resolve_inline(raw: dict, route: str | None = None, master_path: str = "inline") -> dict:
     """Resolve a standalone director-intent/v1 object with the same fingerprint contract."""
-    normalized = _normalize_explicit(raw)
+    if not isinstance(raw, dict):
+        raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID", "director intent 必须是对象")
+    if route is None:
+        route = _route_for_task_type(raw.get("task_type"))
+        if route is None:
+            raise DirectorIntentError(
+                "E_DIRECTOR_INTENT_ROUTE_UNKNOWN",
+                f"无法从 task_type={raw.get('task_type')!r} 判定业务路线")
+    normalized = _normalize_explicit(raw, route)
     if not normalized:
-        raise ValueError("empty director intent")
+        raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID", "empty director intent")
     intent = normalized["intent"]
     return {
-        "schema": "director-intent-resolution/v1",
-        "route": route or intent.get("task_type"),
+        "schema": RESOLUTION_SCHEMA,
+        "route": route,
         "master_path": master_path,
         "declared": True,
         "source": "director_intent",
@@ -267,40 +526,184 @@ def resolve_inline(raw: dict, route: str | None = None, master_path: str = "inli
         "style_brief_text": normalized["style_brief_text"],
         "review_focus": normalized["review_focus"],
         "intent": intent,
-        "intent_sha256": hashlib.sha256(_canonical({
-            "route": route or intent.get("task_type"),
-            "source": "director_intent",
-            "intent": intent,
-        })).hexdigest(),
+        "intent_sha256": _intent_fingerprint(route, "director_intent", intent),
     }
 
 
+def verify_resolution(doc: dict, expected_route: str | None = None) -> dict:
+    """Reject invalid, internally inconsistent, forged or tampered resolution data."""
+    if not isinstance(doc, dict) or doc.get("schema") != RESOLUTION_SCHEMA:
+        raise DirectorIntentError("E_RESOLUTION_INVALID",
+                                  f"需要 {RESOLUTION_SCHEMA} 解析对象")
+    route = doc.get("route")
+    if route not in ROUTE_MASTERS:
+        raise DirectorIntentError("E_ROUTE_UNKNOWN", f"解析结果含未知业务路线：{route!r}")
+    if expected_route is not None and route != expected_route:
+        raise DirectorIntentError("E_DIRECTOR_INTENT_ROUTE_MISMATCH",
+                                  f"解析结果路线 {route!r} 与期望路线 {expected_route!r} 不一致")
+    declared = doc.get("declared")
+    if not isinstance(declared, bool):
+        raise DirectorIntentError("E_RESOLUTION_INVALID", "declared 必须是布尔值")
+    source = doc.get("source")
+    sha = doc.get("intent_sha256")
+    if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+        raise DirectorIntentError("E_RESOLUTION_INVALID", "intent_sha256 必须是 64 位小写十六进制")
+    if declared:
+        intent = doc.get("intent")
+        if not isinstance(intent, dict):
+            raise DirectorIntentError("E_RESOLUTION_INVALID", "declared=true 时 intent 必须是对象")
+        if source not in ("director_intent", "legacy_fields"):
+            raise DirectorIntentError("E_RESOLUTION_INVALID",
+                                      f"declared=true 时 source 非法：{source!r}")
+        validate_embedded_intent(intent)
+        validate_route_match(intent, route)
+        actual = _intent_fingerprint(route, source, intent)
+        if actual != sha:
+            raise DirectorIntentError(
+                "E_RESOLUTION_TAMPERED",
+                f"导演意图解析结果指纹不匹配（过期、伪造或被修改）：记录={sha} 实际={actual}")
+        normalized = _normalize_explicit(intent, route)
+        expected = {
+            "strategy": normalized["strategy"],
+            "style_brief_text": normalized["style_brief_text"],
+            "direction": normalized["direction"],
+            "review_focus": normalized["review_focus"],
+        }
+        for key, value in expected.items():
+            if doc.get(key) != value:
+                raise DirectorIntentError(
+                    "E_RESOLUTION_TAMPERED",
+                    f"导演意图解析字段 {key} 与内嵌 intent 不一致（期望 {value!r}）")
+    else:
+        if source != "undeclared":
+            raise DirectorIntentError("E_RESOLUTION_INVALID",
+                                      f"declared=false 时 source 必须为 undeclared，得到 {source!r}")
+        if doc.get("intent") is not None:
+            raise DirectorIntentError("E_RESOLUTION_INVALID",
+                                      "declared=false 时 intent 必须为 null")
+        actual = _undeclared_fingerprint(route)
+        if actual != sha:
+            raise DirectorIntentError(
+                "E_RESOLUTION_TAMPERED",
+                f"未声明导演意图的解析结果指纹不匹配：记录={sha} 实际={actual}")
+        for key, value in (("strategy", UNDECLARED_STRATEGY), ("direction", ""),
+                           ("style_brief_text", ""), ("review_focus", [])):
+            if doc.get(key) != value:
+                raise DirectorIntentError(
+                    "E_RESOLUTION_TAMPERED",
+                    f"未声明解析字段 {key} 与声明状态不一致（期望 {value!r}）")
+    return copy.deepcopy(doc)
+
+
+def verify_resolution_fresh(doc: dict, project: Path, route: str | None = None) -> dict:
+    """Verify a resolution against the project's current authoritative master."""
+    verified = verify_resolution(doc, expected_route=route)
+    target_route = route or verified["route"]
+    current = resolve_for_project(project, target_route)
+    if current["intent_sha256"] != verified["intent_sha256"]:
+        raise DirectorIntentError(
+            "E_DIRECTOR_INTENT_STALE",
+            "导演意图解析结果已过期：与当前母稿解析的 intent_sha256 不一致 "
+            f"（解析={verified['intent_sha256']} 母稿={current['intent_sha256']}）",
+            path=current.get("master_path"))
+    return current
+
+
 def resolve_for_plan(plan: dict, route: str = "drama") -> dict:
+    if route not in ROUTE_MASTERS:
+        raise DirectorIntentError("E_ROUTE_UNKNOWN", f"未知业务路线：{route}")
     return resolve_from_master(route, plan, ROUTE_MASTERS[route][0])
+
+
+def _inherited_intent(project: Path, intent: dict) -> dict | None:
+    """Resolve an optional `serves` declaration against the upstream route master.
+
+    A missing upstream declaration is reported as such, never replaced by a
+    default. A pinned upstream fingerprint that no longer matches the current
+    master marks the inheritance `stale_pin`; the specialist work is then out of
+    date with the top director and must be revisited.
+    """
+    serves = intent.get("serves")
+    if not isinstance(serves, dict):
+        return None
+    route = serves.get("route")
+    if not _nonempty_str(route):
+        return None
+    pin = _text(serves.get("intent_sha256")) or None
+    if route not in ROUTE_MASTERS or route == "music":
+        return {"route": route, "status": "unsupported_upstream_route", "declared": False,
+                "pin": pin, "intent_sha256": None}
+    upstream = resolve_for_project(Path(project), route)
+    if not upstream["declared"]:
+        status = "upstream_undeclared"
+    elif pin and pin != upstream["intent_sha256"]:
+        status = "stale_pin"
+    elif pin:
+        status = "pinned"
+    else:
+        status = "inherited"
+    row = {
+        "route": route,
+        "status": status,
+        "declared": upstream["declared"],
+        "source": upstream["source"],
+        "master_path": upstream["master_path"],
+        "strategy": upstream["strategy"],
+        "direction": upstream["direction"],
+        "style_brief_text": upstream["style_brief_text"],
+        "review_focus": upstream["review_focus"],
+        "intent_sha256": upstream["intent_sha256"],
+        "pin": pin,
+    }
+    if _text(serves.get("scope")):
+        row["scope"] = _text(serves.get("scope"))
+    return row
+
+
+def _with_inherited(project: Path, route: str, resolved: dict) -> dict:
+    if route != "music" or not resolved.get("declared"):
+        return resolved
+    inherited = _inherited_intent(project, resolved.get("intent") or {})
+    if inherited is None:
+        return resolved
+    return {**resolved, "inherited": inherited}
 
 
 def resolve_for_project(project: Path, route: str) -> dict:
     if route not in ROUTE_MASTERS:
-        raise ValueError(f"未知业务路线：{route}")
+        raise DirectorIntentError("E_ROUTE_UNKNOWN", f"未知业务路线：{route}")
     project = Path(project)
-    fallback = None
+    existing: list[tuple[str, dict]] = []
     for rel in ROUTE_MASTERS[route]:
         path = project / rel
         if not path.is_file():
-            if fallback is None:
-                fallback = rel
             continue
         try:
-            master = json.loads(path.read_text(encoding="utf-8-sig"))
-        except (OSError, json.JSONDecodeError):
-            master = None
-        if isinstance(master, dict) and master.get("director_intent") is not None:
-            return resolve_from_master(route, master, rel)
-        if fallback is None or fallback == rel:
-            fallback = rel
-            if route != "motion_transfer":
-                return resolve_from_master(route, master if isinstance(master, dict) else None, rel)
-    return resolve_from_master(route, None, fallback or ROUTE_MASTERS[route][0])
+            text = path.read_text(encoding="utf-8-sig")
+            master = json.loads(text)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise DirectorIntentError(
+                "E_MASTER_UNREADABLE",
+                f"母稿存在但无法读取或 JSON 损坏：{rel}: {exc}", path=rel) from exc
+        if not isinstance(master, dict):
+            raise DirectorIntentError("E_MASTER_INVALID",
+                                      f"母稿顶层必须是 JSON 对象：{rel}", path=rel)
+        existing.append((rel, master))
+    if not existing:
+        return _with_inherited(project, route,
+                               resolve_from_master(route, None, ROUTE_MASTERS[route][0]))
+    last_undeclared = None
+    for rel, master in existing:
+        try:
+            resolved = resolve_from_master(route, master, rel)
+        except DirectorIntentError as exc:
+            raise DirectorIntentError(exc.code, str(exc),
+                                      path=exc.path or rel) from exc
+        if resolved["declared"]:
+            return _with_inherited(project, route, resolved)
+        if last_undeclared is None:
+            last_undeclared = resolved
+    return _with_inherited(project, route, last_undeclared)
 
 
 def main(argv=None) -> int:
@@ -310,7 +713,14 @@ def main(argv=None) -> int:
     ap.add_argument("--route", required=True, choices=sorted(ROUTE_MASTERS))
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
-    result = resolve_for_project(args.project, args.route)
+    try:
+        result = resolve_for_project(args.project, args.route)
+    except DirectorIntentError as exc:
+        if args.json:
+            print(json.dumps({"error": exc.as_dict()}, ensure_ascii=False, indent=2))
+        else:
+            print(f"ERROR {exc.code}: {exc}" + (f" ({exc.path})" if exc.path else ""))
+        return 2
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

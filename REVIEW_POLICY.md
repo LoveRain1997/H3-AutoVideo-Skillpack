@@ -104,8 +104,8 @@
 
 ## 成片审查（2026-12-12 增补）
 
-提示词/JSON 检查不能代替看成片。出片后必须跑 `python tools/film_review.py <video> --out review`
-（或 `python scripts/h3av.py film-review ...`），拿到真实切点、联系表、字幕带与字幕结构告警；
+提示词/JSON 检查不能代替看成片。出片后必须跑 `python tools/film_review.py <video> --out review --project . --route <route>`
+（或 `python scripts/h3av.py film-review ...`），拿到真实切点、联系表、字幕带、字幕结构告警与已对照当前母稿核验的导演意图指纹；
 导演 AI 必须看 `review/contact-sheet.jpg` 与 `review/subtitle-band.jpg` 后才能写成片结论。
 身份漂移、肢体断裂、动作断点、越轴、字幕遮挡/出画、口型不齐，必须写具体帧/时间段与修改方向；
 机检 0 error 只代表文件可读，不代表成片通过。细则见 `references/film-review-policy.md`。

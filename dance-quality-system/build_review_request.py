@@ -136,6 +136,22 @@ def material_review_inputs(project, basis, design_sources, *, include_source_tex
     return evidence, text_sources
 
 
+def audit_protocol(route: str) -> dict:
+    """Route-scoped review lens; do not inject unrelated routes or the full audit manual."""
+    return {
+        "mode": "layered_dynamic",
+        "note": "Load only this route's questions and the declared director intent. "
+                "Do not assume another route's aesthetics or any undeclared default style.",
+        "layers": {
+            "L0": "Common facts: timeline legality, reference authority, identity/costume/scene continuity, audio binding, capability/parameter consistency.",
+            "L1": f"Task family lens for route={route}: director_stand + route_questions only.",
+            "L2": "Adaptation to declared style_brief, rhythm, execution_intent and creative_priorities.",
+            "L3": "Project-specific review_focus and current project risks.",
+        },
+        "route_questions": contract.questions(route),
+    }
+
+
 def compose_audit(project: Path, route: str, *, include_source_text=False) -> tuple[dict, dict]:
     """Whole-video G2/G3 request from the existing current audit snapshot."""
     import hashlib
@@ -242,7 +258,9 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
         "route": route,
         "director_stand": director_stand_block(route),
         "director_intent": intent,
-        "audit_rules": (REPO / "core/quality/prompt-self-audit.md").read_text(encoding="utf-8"),
+        # Load only the current route's question set plus the declared intent layers;
+        # do not inject unrelated route guides or the entire self-audit document.
+        "audit_protocol": audit_protocol(route),
         "design_sources": inputs,
         **({"planned_visibility_by_job": visibility,
             "visibility_limitations": visibility_unavailable,
@@ -342,6 +360,10 @@ def compose(project: Path, route: str) -> str:
         "L2 与所选风格、节奏、摄影/表演/声音意图的适配；L3 本项目 review_focus。"
         "慢或快、静或动、固定或运动、无配乐或有配乐本身都不是缺陷；检查它们是否服务于本契约并有具体声画落点，"
         "并指出意图丢失、意图异化或意图空转。若 declared=false，指出缺失的总导演决策，不得强加任何默认审美。",
+        "",
+        "### 本业务按需加载的审核问题（不含其他路线）",
+        "",
+        *[f"- {item}" for item in contract.questions(route)],
         "",
     ]
     idx = 1
