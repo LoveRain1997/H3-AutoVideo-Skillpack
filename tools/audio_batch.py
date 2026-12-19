@@ -218,6 +218,12 @@ def produce(root, args):
             row.update(status="BLOCKED", error=str(exc))
     blocked = any(r["status"] == "BLOCKED" for r in rows)
     result = dict(
+        queue_order=[
+            k
+            for k in ("index", "moss", "ace")
+            if any(j["backend"] == k for j in pending.values())
+        ],
+        min_free_mb=args.min_free_mb,
         status="BLOCKED" if blocked else "PREVIEW",
         items=rows,
         unique_pending=len(pending),

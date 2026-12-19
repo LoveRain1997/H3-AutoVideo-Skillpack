@@ -863,11 +863,13 @@ def prepare(root, args, plan=None):
         )
         inputs = dialogue_inputs(line, row)
     else:
-        if not args.prompt or not 0 < args.seconds <= (
-            30 if backend == "moss" else 600
+        if (
+            not args.prompt
+            or not args.prompt.strip()
+            or not 0 < args.seconds <= (30 if backend == "moss" else 600)
         ):
             raise ValueError("请指定声音描述和有效时长")
-        request = dict(prompt=args.prompt, seconds=args.seconds, seed=args.seed)
+        request = dict(prompt=args.prompt, seconds=float(args.seconds), seed=args.seed)
         if backend == "moss":
             request["weights"] = str(paths["effects"])
         inputs = {}

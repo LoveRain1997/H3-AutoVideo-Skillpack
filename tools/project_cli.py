@@ -2520,6 +2520,7 @@ def cmd_task_next(args, project: Path) -> int:
             "instruction": "先比较原生声画和独立对白。只为发声角色规划试音。使用外部对白时，定镜前实测时长，复核动作、听者反应和切点。不得自动生成或换声。",
             "draft": "task/drama/drama-plan.json",
             "direct": f"{command} audio direct --project {qproject}",
+            "produce": f"{command} audio produce --project {qproject}",
             "timing": f"{command} audio timing --project {qproject}",
         }
     for stage in reading.STAGES:
@@ -2717,7 +2718,7 @@ def cmd_task_next(args, project: Path) -> int:
         lines.append(doc["semantic_review"]["note"])
     lines.append("重新查询：" + doc["next_query"])
     if doc.get("audio_direction") and not args.json:
-        lines.extend(doc["audio_direction"][k] for k in ("instruction","direct","timing"))
+        lines.extend(doc["audio_direction"][k] for k in ("instruction","direct","produce","timing"))
     _attach_recovery(args, project, doc, lines)
     _emit_task_next(args, doc, lines)
     return 0
