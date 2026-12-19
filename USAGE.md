@@ -646,3 +646,16 @@ python scripts/h3av.py audio compose --project P
 
 4. 在能力发现与构建前完成 compose。audio/mixes 下保留 48 kHz 对白、按 Job 切片和终混。只向有对白的 Job 绑定对白切片。修改声音或时间轴后重新规划、合成和构建。对白驱动模式下，静默段也要移除旧 audio_file 覆盖。工程内的 IndexTTS 候选按生成时的台词、表演和音色核验，缺少台词摘要的旧候选需重新制作或作为外部录音单独试听确认。
 5. 画面完成后，若已确认整条替换原声，执行 `python scripts/h3av.py audio mux --project P --segments --replace-audio`，按导演帧界裁掉各段余帧并重编码。也可把 --segments 换为 --video final.mp4 复用已精剪且等长的视频流。分段终混会核对已编译的对白文件哈希，无法证明画面已经按该版本重拍。先确认各段版本，未绑定的原声音效会丢失。产出独立候选，需复核口型、跨段接缝、音效落点、音乐与人声平衡及削波后再交付。
+
+### 短剧自动混音与跨场续播
+
+在 `audio_direction.non_diegetic_score`、`diegetic_music[]`、`ambience_beds[]` 和 `scene_timeline.sound_events[]` 的对应对象上设置。以下为配乐对象示例，时间单位为秒。
+
+```json
+{"audio_asset_id":"score-A","entry":0,"exit":8,"gain_db":-6,"duck_under_dialogue":true,"continue_from_previous":true,"fade_out_seconds":0.4}
+```
+
+- 画外配乐默认跟随对白波形自动降低，画内音乐默认保持原动态。用 `duck_under_dialogue` 分别开关。无外部对白时不启用避让，环境声和动作音效不送入侧链。
+- 同场跨 Job 只排一次。跨场要续播时，上一场同层同资产须恰有一条播到场尾，下一场从零秒开始并明确设置 `continue_from_previous: true`。默认从头播放。可在上一场提前引入下一场的声音，或在下一场保留上一场的余音。素材不够不自动循环，检查 warnings 和实际听感。
+- 用 `fade_in_seconds`、`fade_out_seconds` 设置淡入淡出。已有 continuity 为 fade_in 或 fade_out 时默认对应 0.25 秒，最长为事件时长，可显式设 0 关闭。两段渐变合计不能超过事件时长。
+- 升级后对外部混音工程重新运行 `audio compose`，再刷新构建。旧混音保留。对白切片内容一致时可刷新原自动路径。查看 mix.json 中的 source_start（采样点）、ducking_active、pcm16_peaks 和 warnings。峰值上限为 PCM 满幅的 0.89，约 −1 dBFS。交付前复听接缝、对白清晰度和配乐恢复，另查 AAC 编码后的真峰值与整体响度。

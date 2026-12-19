@@ -11,6 +11,8 @@
 >
 > **对白反馈**。外部台词经确认绑定后，在 Job 定稿前运行 `audio timing --project P`。按 measured_end 安排发声结束、换气、听者反应与镜头切点。允许并发和跨镜。超时可调整事件及关联动作或重录，留白可用于静默和反应。复测后再 compose。脚本不替导演改时长、剪词或变速。
 >
+> **跨场混音**。先确定听音视角和声音进出点。同场跨 Job 的事件只排一次。雨声、音乐或动作尾音需要越过场界时，上一场排到场尾，下场同层同一资产从零秒标 continue_from_previous。声桥可先于画面进入或后于切镜退出，不重复触发。按需设 fade_in_seconds、fade_out_seconds。画外配乐默认随外部对白避让，画内音乐默认保持，用 duck_under_dialogue 调整。终混后核对短素材警告、对白清晰度、余音、接缝和峰值，详见 USAGE.md「短剧自动混音与跨场续播」。
+>
 > **声音戏剧性先判断**：声音桥的来源/方向/进出、听音视角、静默设计先按 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的声音部分定；本文件负责把它落成 `audio_direction` / `overall_soundscape` / `non_diegetic_music` 的可执行字段。
 
 ## 0. H3 原生音画的三处落点
