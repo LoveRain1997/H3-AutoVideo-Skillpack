@@ -16,7 +16,7 @@ description: Adapt a complete story into a playable visual novel with authoritat
 2. 建立唯一 Canon 事实账本（已有共享 Core 时复用），在 task/galgame/story-master.json 组织 source_canon、adaptation_policy、character_bible、world_scene_bible、route_graph、node_script、visual_asset_plan、image_prompts；这些是同一次反复推演的设计内容，不是相互割裂的审批步骤。导入已有 Ren'Py 先走现有转换入口，不能冒充已完成 Canon。
 3. 用玩家目标、选择后果、路线因果、角色状态、节奏和结局反推节点。修改任意分支时同步检查其他受影响设定、伏笔、资产和结局。冻结后只按母稿拆节点，不偷偷改变剧情。
 4. 按 asset-preparation 原文及已有模板准备身份/场景锚点，视觉权责和已确认素材优先；图片生成需用户同意，不因设计或纯文本交付强制启用。可预生成的图片按实际可达节点、指纹和选中路线去重，不无限生成所有分支。未生成资产如实标 pending。
-5. 输出 story-master JSON、task/story-master.md、Canon、galgame.json、prompts/sceneNN.md、适用图片工作流与资产，以及独立 galgame_launcher.py。设计只认一份 story-master，禁止再写互相冲突的独立路线图或人物账本。
+5. 输出 story-master JSON、task/story-master.md、Canon、galgame.json、prompts/sceneNN.md、适用图片工作流与资产，以及独立 galgame_launcher.py。设计只认一份 story-master，禁止再写互相冲突的独立路线图或人物账本。需要核对节点表情/立绘/背景状态与分支连续性时运行 `python tools/galgame_visual_plan.py <project> --write`，它只从 story-master + galgame.json 派生只读 `task/galgame/visual-plan.json`，不构成第二份创作母稿。
 6. 走 h3av check --stage design / prompts 与既有 Galgame 校验、独立艺术审核。实际启动和 Ren'Py 导出按 runtime 的验证方式执行；未运行不能称可玩或已导出通过。Galgame 不走 H3 build/run，不创建伪 project.json，不使用视频引擎锁。
 
 ## 成品边界

@@ -1,0 +1,201 @@
+# -*- coding: utf-8 -*-
+"""Batch F/G facts: source-plan derivation and request-boundary evidence."""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools"))
+
+import engine_request_evidence as ere  # noqa: E402
+import galgame_visual_plan as gvp  # noqa: E402
+import gen_build_config as gbc  # noqa: E402
+
+
+def write_json(path: Path, doc):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+class PlanDerivationTests(unittest.TestCase):
+    def test_dance_derives_segment_plan_from_storyboard_and_composition(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            ap = {
+                "required": True, "reason": "旋转急停需要接触时刻参考",
+                "moments": [{"id": "A01", "shot": 1, "scene_time": 1.2, "purpose": "finish"}],
+                "delivery": {"control": "storyboard_panels", "required_model_input": True},
+            }
+            write_json(root / "task/storyboard.json", {
+                "schema": "storyboard/v1",
+                "segments": [
+                    {"id": "SEG01", "seconds": 12.0, "action_previsualization": ap, "shots": [
+                        {"id": "SEG01-SH01", "start": 0.0, "end": 6.0, "size": "full",
+                         "start_state": "起势", "end_state": "转体中",
+                         "camera": {"movement": "缓慢推近"}},
+                        {"id": "SEG01-SH02", "start": 6.0, "end": 12.0, "size": "close_up",
+                         "start_state": "转体中", "end_state": "正面急停",
+                         "camera": {"movement": "固定"}}]},
+                    {"id": "SEG02", "seconds": 10.0, "shots": [
+                        {"id": "SEG02-SH01", "start": 0.0, "end": 10.0, "size": "medium",
+                         "start_state": "收势", "end_state": "微笑", "camera": {"movement": "横移"}}]},
+                ]})
+            write_json(root / "task/dance-composition.json", {
+                "schema": "dance-composition/v1", "segments": [
+                    {"id": "SEG01", "seconds": 12.0, "visual_event": "旋裙急停",
+                     "motions": [{"id": "M1", "description": "step / turn"}]},
+                    {"id": "SEG02", "seconds": 10.0, "visual_event": "",
+                     "motions": [{"id": "M2", "description": "wave arm / smile"}]},
+                ]})
+            (root / "task/audio").mkdir(parents=True)
+            (root / "task/audio/seg01.mp3").write_bytes(b"fake-audio-1")
+            write_json(root / "task/cuts_manifest.json", {"segments": [
+                {"audio_file": "task/audio/seg01.mp3"},
+                {"file": "seg02.mp3"},
+            ]})
+            doc, fact = gbc.derive_dance_segments(root, root / "task/storyboard.json")
+            segs = doc["segments"]
+            self.assertEqual([s["id"] for s in segs], ["S01", "S02"])
+            self.assertEqual(segs[0]["seconds"], 12.0)
+            self.assertEqual(segs[0]["choreography_summary"], "旋裙急停")
+            self.assertIn("wave arm", segs[1]["choreography_summary"])
+            self.assertEqual(segs[0]["handoff_out"], "正面急停")
+            self.assertEqual(segs[0]["audio_file"], "task/audio/seg01.mp3")
+            self.assertNotIn("audio_file", segs[1])
+            self.assertEqual(segs[0]["action_previsualization"]["moments"][0]["id"], "A01")
+            self.assertNotIn("action_previsualization", segs[1])
+            self.assertEqual(doc["generated_from"]["storyboard_sha256"],
+                             hashlib.sha256((root / "task/storyboard.json").read_bytes()).hexdigest())
+            # collect_segments picks the derived plan automatically, not a hand-maintained copy.
+            cfg = {"mode": "dance", "scenes": {"from": "segment_plan"}}
+            raw, source, src_fact = gbc.collect_segments(root, cfg)
+            self.assertEqual(len(raw), 2)
+            self.assertTrue(src_fact.get("_derived_doc"))
+            self.assertEqual(src_fact.get("derived_from"), "task/storyboard.json")
+
+    def test_transfer_plan_carries_director_action_previsualization(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            ap = {"required": True, "reason": "动作峰值",
+                  "moments": [{"id": "A01", "shot": 1, "scene_time": 2.0, "purpose": "dash"}],
+                  "delivery": {"control": "reference_images", "required_model_input": True}}
+            write_json(root / "master/transfer-plan.json", {
+                "schema_version": "transfer-plan/v1", "unit": "u1", "sequence": "seq",
+                "engine": {"name": "h3", "video_slot": "ref_video_0"},
+                "output": {"aspect": "9:16", "fps": 24},
+                "segments": [{"id": "S01", "source": "V01", "start": 0, "end": 8,
+                              "prompt_file": "prompts/seg01.md", "sequence_ids": ["MS01"],
+                              "entry_state": "A", "exit_state": "B",
+                              "action_previsualization": ap}],
+            })
+            doc, fact = gbc.derive_transfer_segments(root, root / "master/transfer-plan.json")
+            self.assertEqual(doc["segments"][0]["action_previsualization"], ap)
+            self.assertTrue(fact["generated"])
+
+    def test_galgame_visual_plan_derives_state_and_branch_continuity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_json(root / "task/galgame/story-master.json", {
+                "schema_version": "galgame-story-master/v1",
+                "route_graph": {"nodes": [{"id": "ND01", "type": "dialogue", "scene": "SC01"},
+                                          {"id": "ND02", "type": "choice", "scene": "SC01"}]},
+            })
+            write_json(root / "galgame.json", {
+                "project": {"id": "g", "title": "g"}, "start_node": "ND01",
+                "assets": [
+                    {"id": "A001", "kind": "background", "file": "assets/bg.png", "prompt": "x"},
+                    {"id": "A002", "kind": "character_anchor", "file": "assets/c_base.png",
+                     "prompt": "x", "owner_id": "CH01", "state_key": "calm"},
+                    {"id": "A003", "kind": "character", "file": "assets/c_smile.png",
+                     "prompt": "x", "owner_id": "CH01", "state_key": "smile",
+                     "canonical_asset_id": "A002", "variant_of": "A002"},
+                ],
+                "nodes": [
+                    {"id": "ND01", "type": "dialogue", "text": "a", "background": "A001", "next": "ND02",
+                     "characters": [{"id": "CH01", "sprite": "A002"}]},
+                    {"id": "ND02", "type": "choice", "text": "b", "background": "A001",
+                     "characters": [{"id": "CH01", "sprite": "A003"}],
+                     "choices": [{"id": "c1", "label": "笑", "target": "ND01"}]},
+                ],
+            })
+            doc, issues = gvp.derive_galgame_visual_plan(root)
+            self.assertEqual(issues, [])
+            rows = {r["node_id"]: r for r in doc["nodes"]}
+            self.assertEqual(rows["ND01"]["incoming"], ["ND02"])
+            self.assertEqual(rows["ND02"]["characters"][0]["state_key"], "smile")
+            self.assertEqual(rows["ND02"]["characters"][0]["canonical_asset_id"], "A002")
+            edge = next(e for e in doc["continuity"] if e["from"] == "ND01" and e["to"] == "ND02")
+            self.assertTrue(edge["same_background"])
+            self.assertEqual(edge["changed_character_states"], ["CH01"])
+            chain = next(a for a in doc["assets"] if a["asset_id"] == "A003")["canonical_chain"]
+            self.assertEqual(chain, ["A003", "A002"])
+
+
+class RequestEvidenceTests(unittest.TestCase):
+    def test_comfy_chain_evidence_roundtrip_and_tamper_detection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            img = root / "assets/ref.png"
+            img.parent.mkdir(parents=True)
+            img.write_bytes(b"fake-png-bytes")
+            out = root / "outputs/seg01.mp4"
+            out.parent.mkdir(parents=True)
+            out.write_bytes(b"fake-video")
+            graph = {
+                "1": {"class_type": "LoadImage", "inputs": {"image": "ref.png"}},
+                "2": {"class_type": "H3Sampler", "inputs": {"image": ["1", 0], "prompt": "p"}},
+                "3": {"class_type": "SaveVideo", "inputs": {"video": ["2", 0]}},
+            }
+            chain = ere.comfy_output_chain(graph, "3")
+            node_ids = [x["node_id"] for x in chain if "node_id" in x]
+            self.assertEqual(node_ids, ["1", "2", "3"])
+            doc = ere.build_evidence(
+                root, job_key="scene:S01", run_id="r1", engine="comfyui", transport="http",
+                endpoint="/prompt", payload={"prompt": graph, "client_id": "c"},
+                prompt="hello", prompt_id="pid1",
+                inputs=[{"label": "<Picture 1>", "control": "reference", "source_file": "assets/ref.png",
+                         "submitted_file": "ref.png", "sha256": ere.sha256_file(img)}],
+                pins=[None], preprocessing=[], output_chain=chain,
+                mapping={"video_output": {"node": "3"}})
+            rel = ere.write_evidence(root, "r1", "scene:S01", doc)
+            ere.finalize_evidence(root, rel, output_file=out)
+            self.assertTrue(ere.verify_run_evidence(root, "r1")["ok"])
+            # Tamper payload -> canonical hash mismatch.
+            p = root / rel
+            bad = json.loads(p.read_text(encoding="utf-8"))
+            bad["payload"]["prompt"]["2"]["inputs"]["prompt"] = "rewritten"
+            p.write_text(json.dumps(bad), encoding="utf-8")
+            res = ere.verify_run_evidence(root, "r1")
+            self.assertFalse(res["ok"])
+            self.assertTrue(any("payload hash mismatch" in i for i in res["issues"]))
+
+    def test_action_reference_bound_evidence_and_native_pin_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plate = root / "assets/plate.png"
+            plate.parent.mkdir(parents=True)
+            plate.write_bytes(b"approved-plating-image")
+            h = ere.sha256_file(plate)
+            write_json(root / "reference-resolution.json", {"segments": {"S01": {"references": [
+                {"role": "action_storyboard", "file": "assets/plate.png", "file_sha256": h}]}}})
+            doc = ere.build_evidence(
+                root, job_key="scene:S01", run_id="r1", engine="tela", transport="cli",
+                endpoint="tela render", payload={"argv": []}, prompt="p", prompt_id="jid",
+                inputs=[{"label": "<Picture 1>", "control": "reference", "source_file": "assets/plate.png",
+                         "submitted_file": "assets/plate.png", "sha256": h}], pins=["none"])
+            ere.write_evidence(root, "r1", "scene:S01", doc)
+            self.assertTrue(ere.verify_run_evidence(root, "r1")["ok"])
+            doc["pins"] = ["1"]
+            ere.write_evidence(root, "r1", "scene:S01", doc)
+            res = ere.verify_run_evidence(root, "r1")
+            self.assertFalse(res["ok"])
+            self.assertTrue(any("native pin" in i for i in res["issues"]), res)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1045,16 +1045,26 @@ class ComfyClient:
                  f"{e.read().decode('utf-8', 'replace')[:800]}")
         if not out.get("name"):
             fail(f"上传 {fp.name} 后 CF 未返回文件名：{out}")
+        if not hasattr(self, "_uploads"):
+            self._uploads = []
+        self._uploads.append({"source_file": str(fp.resolve()), "submitted_file": str(out["name"]),
+                              "sha256": hashlib.sha256(fp.read_bytes()).hexdigest()})
         return out["name"]
 
     def submit(self, graph):
-        out = self._post("/prompt", {"prompt": graph, "client_id": self.client_id})
+        payload = {"prompt": graph, "client_id": self.client_id}
+        out = self._post("/prompt", payload)
         if out.get("node_errors"):
             fail(f"CF 拒绝工作流（node_errors 原样透出）："
                  f"{json.dumps(out['node_errors'], ensure_ascii=False)[:1500]}")
         pid = out.get("prompt_id")
         if not pid:
             fail(f"CF 未返回 prompt_id：{json.dumps(out, ensure_ascii=False)[:800]}")
+        self.last_request = {
+            "engine": "comfyui", "transport": "http", "endpoint": "/prompt",
+            "payload": payload, "prompt_id": pid,
+            "uploads": list(getattr(self, "_uploads", [])),
+        }
         return pid
 
     def history(self, pid):
@@ -1994,6 +2004,10 @@ class TelaClient(ComfyClient):
         if not dst.is_file():
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(abs_, dst)
+        self._preprocess.append({"kind": "stage_copy", "source_file": abs_.as_posix(),
+                                 "submitted_file": dst.as_posix(),
+                                 "source_sha256": hashlib.sha256(abs_.read_bytes()).hexdigest(),
+                                 "submitted_sha256": hashlib.sha256(dst.read_bytes()).hexdigest()})
         return dst.as_posix()
 
     def _chain_frame(self, path):
@@ -2015,10 +2029,15 @@ class TelaClient(ComfyClient):
             if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 512:
                 fail(f"提取续接末帧失败：{src.name}：{(r.stderr or '')[-600:]}")
             os.replace(tmp, dst)
+        self._preprocess.append({"kind": "derived_last_frame", "source_file": src.resolve().as_posix(),
+                                 "submitted_file": dst.as_posix(),
+                                 "source_sha256": hashlib.sha256(src.read_bytes()).hexdigest(),
+                                 "submitted_sha256": hashlib.sha256(dst.read_bytes()).hexdigest()})
         return dst.as_posix()
 
     # ---- 请求准备 ----
     def _prepare(self, graph):
+        self._preprocess = []
         req = tela_build(graph, self._stage_path, self._chain_frame)
         tag = hashlib.sha1(json.dumps(req["body"], sort_keys=True, ensure_ascii=False)
                            .encode("utf-8")).hexdigest()[:12] + f"-{len(self._jobs):04d}"
@@ -2052,15 +2071,16 @@ class TelaClient(ComfyClient):
     def submit(self, graph):
         req = self._prepare(graph)
         self._log_inputs(req)
+        sent_body, endpoint = req["body"], "/v1/videos"
         if req["kind"] == "video":
             out = self._post("/v1/videos", req["body"])
             jid = out.get("id")
             if not jid:
                 fail(f"tela 未返回任务 id：{json.dumps(out, ensure_ascii=False)[:800]}")
         else:
-            body = dict(req["body"], response_format="b64_json")
-            path = "/v1/images/edits" if req["body"]["refs"] else "/v1/images/generations"
-            out = self._post(path, body, timeout=self.timeout_s)   # 图片接口同步：渲染多久等多久
+            sent_body = dict(req["body"], response_format="b64_json")
+            endpoint = "/v1/images/edits" if req["body"]["refs"] else "/v1/images/generations"
+            out = self._post(endpoint, sent_body, timeout=self.timeout_s)   # 图片接口同步：渲染多久等多久
             data = (out.get("data") or [{}])[0]
             if not data.get("b64_json"):
                 fail(f"tela 图片接口没有返回 b64_json：{json.dumps(out, ensure_ascii=False)[:600]}")
@@ -2069,7 +2089,53 @@ class TelaClient(ComfyClient):
             jid = f"img-{self._img_seq}"
         full = f"{req['nid']}~{jid}"
         self._jobs[full] = req
+        self._record_request(req, endpoint=endpoint, prompt_id=full, extra_payload=sent_body)
         return full
+
+    def _record_request(self, req, *, endpoint, prompt_id, extra_payload=None):
+        refs = list(req.get("refs") or [])
+        ref_i = 0
+        details = []
+        preprocess = list(getattr(self, "_preprocess", []))
+        for label, name in req.get("inputs") or []:
+            if str(label).startswith("<Picture") or str(label).startswith("<Video"):
+                raw = refs[ref_i] if ref_i < len(refs) else str(name)
+                ref_i += 1
+                try:
+                    submitted = tela_split_ref(raw)[0]
+                except Exception:
+                    submitted = str(raw)
+            elif str(label).startswith("<Audio"):
+                submitted = str(req.get("audio_file") or name)
+            else:
+                submitted = str(name)
+            source = next((pp.get("source_file") for pp in preprocess
+                           if pp.get("submitted_file") == submitted), submitted)
+            details.append({"label": str(label), "control": "reference",
+                            "source_file": source, "submitted_file": submitted,
+                            "sha256": hashlib.sha256(Path(submitted).read_bytes()).hexdigest()
+                            if Path(submitted).is_file() else None})
+        for key, control in (("first_frame", "first_frame"), ("last_frame", "last_frame")):
+            val = (req.get("body") or {}).get(key)
+            if val:
+                try:
+                    submitted = tela_split_ref(str(val))[0]
+                except Exception:
+                    submitted = str(val)
+                source = next((pp.get("source_file") for pp in preprocess
+                               if pp.get("submitted_file") == submitted), submitted)
+                details.append({"label": key, "control": control, "source_file": source,
+                                "submitted_file": submitted,
+                                "sha256": hashlib.sha256(Path(submitted).read_bytes()).hexdigest()
+                                if Path(submitted).is_file() else None})
+        payload = dict(req.get("body") or {}) if extra_payload is None else extra_payload
+        self.last_request = {
+            "engine": "tela", "transport": self.transport, "endpoint": endpoint,
+            "payload": payload, "prompt": req.get("prompt", ""), "prompt_id": prompt_id,
+            "pins": (req.get("body") or {}).get("pins"),
+            "inputs_detail": details,
+            "preprocess": preprocess,
+        }
 
     def reclaim(self, jid):
         """上次提交 / 等待中断的任务若仍在服务端，返回它的任务卡：
@@ -2483,6 +2549,9 @@ class TelaCliClient(TelaClient):
             args += ["--audio", req["audio_mode"]]
         args += ["--prompt", "@" + prompt_file.as_posix(), "-o", req["out"].as_posix()]
         jid = f"{req['nid']}~cli-{req['tag']}"
+        self._record_request(req, endpoint="tela render", prompt_id=jid,
+                             extra_payload={"argv": list(args), "prompt_file": prompt_file.as_posix(),
+                                            "refs": req["refs"], "body": req.get("body") or {}})
         self.render_started = time.monotonic()
         self.render_oom = False
         try:
@@ -3955,6 +4024,53 @@ LAST_RUN_SKIPPED = False
 INTERACTIVE_RUN = True
 
 
+def _capture_request_evidence(client, key, run_id, prompt, refs, first_frame, last_frame,
+                              pins, mapping, output_node, prompt_id, graph):
+    """R08: persist what this submission actually sent and bind it by SHA256."""
+    snap = getattr(client, "last_request", None)
+    if not isinstance(snap, dict):
+        return None
+    try:
+        import engine_request_evidence as ere
+    except ImportError:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+        import engine_request_evidence as ere
+    engine = snap.get("engine") or ("tela" if isinstance(client, TelaClient) else "comfyui")
+    inputs, preprocess, chain = [], [], []
+    if engine == "comfyui":
+        wanted = {str(r) for r in (refs or [])}
+        uploads_used = [u for u in (snap.get("uploads") or [])
+                        if str(u.get("submitted_file")) in wanted]
+        by_sub = {str(u.get("submitted_file")): u for u in uploads_used}
+        for i, ref in enumerate(refs or []):
+            rec = by_sub.get(str(ref)) or {}
+            inputs.append({"label": f"<Picture {i + 1}>", "control": "reference",
+                           "submitted_file": str(ref),
+                           "source_file": rec.get("source_file") or str(ref),
+                           "sha256": rec.get("sha256") or ere.sha256_file(ref)})
+        for keyc, val in (("first_frame", first_frame), ("last_frame", last_frame)):
+            if val:
+                inputs.append({"label": keyc, "control": keyc, "source_file": str(val),
+                               "submitted_file": str(val), "sha256": ere.sha256_file(val)})
+        preprocess = [{"kind": "upload", "source_file": u.get("source_file"),
+                       "submitted_file": u.get("submitted_file"),
+                       "source_sha256": u.get("sha256"), "submitted_sha256": u.get("sha256"),
+                       "sha256": u.get("sha256")} for u in uploads_used]
+        graph_actual = (snap.get("payload") or {}).get("prompt") or graph
+        out_id = (mapping.get(output_node) or {}).get("node")
+        chain = ere.comfy_output_chain(graph_actual, out_id)
+    else:
+        inputs = snap.get("inputs_detail") or []
+        preprocess = snap.get("preprocess") or []
+    doc = ere.build_evidence(
+        BASE, job_key=key, run_id=run_id, engine=engine, transport=snap.get("transport"),
+        endpoint=snap.get("endpoint"), payload=snap.get("payload"),
+        prompt=snap.get("prompt") or prompt, prompt_id=prompt_id, inputs=inputs,
+        pins=(pins if pins is not None else snap.get("pins")), preprocessing=preprocess,
+        output_chain=chain, mapping=mapping)
+    return ere.write_evidence(BASE, run_id, key, doc)
+
+
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
@@ -4064,6 +4180,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             f"device={lease.get('device')} 等待={lease.get('waited_seconds')}s "
             f"服务归属={lease['service'].get('ownership')} 释放={lease['service'].get('release_action')}")
         client.last_resource = lease
+        ev_rel = (e or {}).get("request_evidence")
         if e and e["status"] == "submitted" and e.get("prompt_id"):
             log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
             pid = e["prompt_id"]
@@ -4100,18 +4217,39 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                 state.set(key, fingerprint, "failed",
                           error="submit failed: " + str(ex)[:460], pre_submit=True)
                 raise
-            state.set(key, fingerprint, "submitted", prompt_id=pid)  # 再写回 id
+            try:
+                ev_rel = _capture_request_evidence(
+                    client, key, run_id, prompt, refs, first_frame, last_frame, pins,
+                    mapping, node_key, pid, g)
+            except Exception as ex:
+                log(f"警告：{key} 请求边界证据写入失败：{ex}")
+                ev_rel = None
+            state.set(key, fingerprint, "submitted", prompt_id=pid,
+                      request_evidence=ev_rel)  # 再写回 id
             log(f"{key} 已提交：{pid}")
         try:
             outs = client.wait(pid)
             info = client.pick_output(outs, (mapping.get(node_key) or {}).get("node"), kinds=kinds)
             client.download(info, target, kind=kinds[0])
+            out_sha = hashlib.sha256(target.read_bytes()).hexdigest() if target.is_file() else None
+            if ev_rel:
+                try:
+                    try:
+                        import engine_request_evidence as ere
+                    except ImportError:
+                        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+                        import engine_request_evidence as ere
+                    ere.finalize_evidence(BASE, ev_rel, output_file=target, output_sha256=out_sha)
+                except Exception as ex:
+                    log(f"警告：{key} 请求边界证据收尾失败：{ex}")
             state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
+                      request_evidence=ev_rel, output_sha256=out_sha,
                       res_sig=res_signature(), run_id=run_id)
             log(f"{key} 完成：{target}")
             return target
         except Exception as ex:
             state.set(key, fingerprint, "failed", error=str(ex)[:500], prompt_id=pid,
+                      request_evidence=ev_rel,
                       **({"lost": True} if getattr(ex, "lost", False) else {}))
             raise
 
@@ -6183,9 +6321,12 @@ def main():
             outputs.append(p)
             if p and Path(p).is_file():
                 link_into_run(p, run_id)
+            _done_state = state.entry("scene:" + sid, fp) or {}
             run_segments.append({"id": sid, "fingerprint": fp, "product": str(p),
                                   "render_strategy": sc.get("render_strategy"),
                                   "window_plan": sc.get("window_plan"),
+                                  "request_evidence": _done_state.get("request_evidence"),
+                                  "output_sha256": _done_state.get("output_sha256"),
                                   "skipped": bool(LAST_RUN_SKIPPED)})
             # R3：段间休息——只数本次真正提交并等待的段。跳过已完成段不推进计数：
             # 重启续跑时若把跳过段也算进去，第一段刚跳过就会触发休息（2026-12-06 实测）。
