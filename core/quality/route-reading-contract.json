@@ -614,21 +614,34 @@
         ],
         "purpose": "作词与多语填词、旋律和声曲式、编曲与制作、演唱导演、曲风与混合曲风、影视与游戏配乐；每篇含原理、选择依据、适用条件、正反案例、可执行表达与失败原因"
       },
+      "action": {
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "files": [
+          "references/source-library/action-vfx-reference-patterns.md",
+          "references/source-library/jushen-gaoda-case-index.md"
+        ],
+        "purpose": "全业务通用动作预演参考：接触拓扑、尺度/数量锁、冲击反馈、战损与状态账本、高密度动作镜头写法；不绑定某一业务路线，按动作或特效问题按需检索"
+      },
       "combat": {
         "routes": [
+          "dance",
           "drama",
-          "motion_transfer"
+          "motion_transfer",
+          "galgame"
         ],
         "files": [
           "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
           "references/film-directing-knowledge/VFX-DIRECTING.md",
           "references/style-packs/ink-wash-wuxia.md",
           "references/style-packs/heavy-mecha-tokusatsu.md",
-          "references/style-packs/magitek-fantasy.md",
-          "references/source-library/action-vfx-reference-patterns.md",
-          "references/source-library/jushen-gaoda-case-index.md"
+          "references/style-packs/magitek-fantasy.md"
         ],
-        "purpose": "武打动作分类与攻防链、兵器/机甲实体与战损、六层特效因果、超自然世界规则、冲击帧/声音边界与三类实战风格包；按具体动作或特效问题检索，不默认全文注入"
+        "purpose": "专业武打/特效导演知识与三类风格包：攻防链、兵器/机甲实体与战损、六层特效因果、超自然世界规则、冲击帧/声音边界；跨路线可选检索，不改变当前工程主业务路线"
       }
     },
     "knowledge_sources_shared": [
@@ -830,8 +843,10 @@
       {
         "path": "references/source-library/action-vfx-reference-patterns.md",
         "routes": [
+          "dance",
           "drama",
-          "motion_transfer"
+          "motion_transfer",
+          "galgame"
         ],
         "purpose": "用户提供的武打/特效/特摄参考提示词与实战复盘：兵器锁定、完整动作链、六层特效、战损继承、12 条避坑；导演层数值与夸张形容词不照抄进正文",
         "evidence": "user_provided_reference_prompt_unverified",
@@ -874,8 +889,10 @@
       {
         "path": "references/source-library/jushen-gaoda-case-index.md",
         "routes": [
+          "dance",
           "drama",
-          "motion_transfer"
+          "motion_transfer",
+          "galgame"
         ],
         "purpose": "巨神高达提示词语料（63 条 Ref2VA）的机制索引与目标水平参照：Look Block、参考清障、尺度/数量锁、逐镜标签块、受击与环境账本；不含原文与角色场景",
         "evidence": "user_provided_epic_prompt_corpus_unverified",

@@ -386,13 +386,25 @@ def _director_content_plan(root, scene, number, moment):
                               if _is_action_moment(moment) else None)}
 
 
+def _strip_action_ref_clauses(text):
+    """Remove clauses that only describe action_storyboard usage; they are binding, not visual content."""
+    kept = []
+    for line in str(text or "").splitlines():
+        if "<ActionRef:" in line:
+            continue
+        parts = re.split(r"(?<=[.!?])\s+", line)
+        kept.extend(p.strip() for p in parts if p.strip() and "<ActionRef:" not in p)
+    return " ".join(kept)
+
+
 def content_fingerprint(root, project, scene, number, moment="entry"):
     """Stable director-content fingerprint for one preview still (P0-E).
 
     Binds what the still depicts: job/shot/moment, action-moment identity, ratio, the content
-    hashes of non-action references and (when drama-plan exists) the plan subtree for the job.
-    It ignores <Picture N> numbering, binding location, action_storyboard references produced by
-    this preview pipeline, and compiled prompt wording.
+    hashes of non-action references, the plan subtree for a drama job, and the compiled prompt
+    fields (normalized so <Picture N> renumbering and action_storyboard usage clauses do not
+    count, while real prompt wording changes do). This prevents silently reusing a still after
+    the prompt was edited to depict a different eye state, side, camera, pose or lighting.
     """
     root = Path(root).resolve()
     fields, shots = shot_blocks(scene["prompt"])
@@ -400,7 +412,7 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
         raise ValueError(f"{scene['id']}: no Shot {number}")
     refs = ref_paths(root, project, scene)
     payload = {
-        "schema": "storyboard-content/v2",
+        "schema": "storyboard-content/v3",
         "job": scene["id"], "shot": int(number), "moment": moment,
         "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
                           if _is_action_moment(moment) else None),
@@ -408,16 +420,17 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
         "refs": _stable_refs(refs),
         "native_frames": {k: (scene.get(k), sha(root / scene[k]))
                           for k in ("first_frame", "last_frame") if scene.get(k)},
+        "prompt": {
+            "shot_source": _strip_action_ref_clauses(_normalize_prompt_refs(shots[number]["source"], refs)),
+            "subject_definitions": _strip_action_ref_clauses(
+                _normalize_prompt_refs(fields.get("subject_definitions", ""), refs)),
+            "retention_analysis": _strip_action_ref_clauses(
+                _normalize_prompt_refs(fields.get("retention_analysis", ""), refs)),
+        },
     }
     plan_part = _director_content_plan(root, scene, number, moment) if project.get("mode") == "drama" else None
     if plan_part is not None:
         payload["plan"] = plan_part
-    else:
-        payload["prompt"] = {
-            "shot_source": _normalize_prompt_refs(shots[number]["source"], refs),
-            "subject_definitions": _normalize_prompt_refs(fields.get("subject_definitions", ""), refs),
-            "retention_analysis": _normalize_prompt_refs(fields.get("retention_analysis", ""), refs),
-        }
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -452,16 +465,36 @@ def packet(root, project, scene, number, moment="entry"):
             "(or <Picture N>, which the compiler converts). Resolve Subject identities in natural language. No "
             "temporal choreography, audio, dialogue, lyrics, camera paths or internal labels. If ambiguous, "
             "resolve with the director before rendering. Do not invent identity, costume, set or focal length.")
+    refs_list = ref_paths(root, project, scene)
+    native_frames = {k: {"file": scene[k], "sha256": sha(root / scene[k]),
+                         "input_role": f"native_{k}", "model_input": "appended_reference"}
+                     for k in ("first_frame", "last_frame") if scene.get(k)}
+    action_deps = []
+    if action is not None:
+        for i, dep in enumerate(action.get("depends_on") or []):
+            if not isinstance(dep, dict) or not dep.get("moment_id"):
+                continue
+            mid = str(dep["moment_id"])
+            action_deps.append({
+                "moment_id": mid, "inherit": list(dep.get("inherit") or []),
+                "input_role": f"dep_{mid}",
+                "input_index": len(refs_list) + len(native_frames) + i + 1,
+                "model_input": "appended_reference",
+            })
+        if action_deps:
+            instruction += (" Dynamic dependency inputs (upstream action moments): "
+                            + "; ".join(f"<image{d['input_index']}> = moment {d['moment_id']}"
+                                        + (f" (inherit only: {', '.join(d['inherit'])})"
+                                           if d["inherit"] else "")
+                                        for d in action_deps) + ".")
     return {"purpose": "preview_only", "job": scene["id"], "shot": number, "moment": moment,
-            "action_moment": action,
+            "action_moment": action, "action_dependencies": action_deps,
             "content_fingerprint": content_fingerprint(root, project, scene, number, moment),
             "prompt_sha256": hashlib.sha256(scene["prompt"].encode()).hexdigest(),
             "reference_map_sha256": sha(refmap) if refmap.is_file() else None,
             "reference_resolution_sha256": sha(root / resolution_file) if resolution_file else None,
-            "ratio": _ratio(project, scene), "references": ref_paths(root, project, scene),
-            "native_frames": {k: {"file": scene[k], "sha256": sha(root / scene[k]),
-                                  "input_role": f"native_{k}", "model_input": "appended_reference"}
-                              for k in ("first_frame", "last_frame") if scene.get(k)},
+            "ratio": _ratio(project, scene), "references": refs_list,
+            "native_frames": native_frames,
             "subject_definitions": fields.get("subject_definitions", ""),
             "retention_analysis": fields.get("retention_analysis", ""),
             "shot_source": shots[number],
@@ -604,8 +637,54 @@ def _runtime_standin_info(root, project, ref, substitute):
             "upstream_moment": upstream_moment, "approximate": not exact}
 
 
+def _action_dependency_info(root, scene_id, shot, dep, substitute):
+    """Verify an upstream action-moment still used as a dynamic reference input (same Job + Shot + Moment)."""
+    root = Path(root).resolve()
+    src = Path(substitute).resolve()
+    mid = str(dep.get("moment_id"))
+    if not src.is_file():
+        raise ValueError(f"{scene_id}: dependency image for action moment {mid} is missing: {src}")
+    if not src.is_relative_to((root / "previews" / "storyboard").resolve()):
+        raise ValueError(f"{scene_id}: dependency image for action moment {mid} must be a storyboard preview")
+    source_path, run_path = src.parent / "source.json", src.parent / "preview-run.json"
+    if not source_path.is_file() or not run_path.is_file():
+        raise ValueError(f"{scene_id}: dependency image for action moment {mid} has no upstream preview receipt")
+    try:
+        upstream = read_json(source_path)
+        run = read_json(run_path)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{scene_id}: dependency image receipt unreadable: {exc}") from exc
+    expected_moment = ACTION_MOMENT_PREFIX + mid
+    if (str(upstream.get("job")) != str(scene_id) or int(upstream.get("shot") or 1) != int(shot)
+            or str(upstream.get("moment") or "") != expected_moment):
+        raise ValueError(
+            f"{scene_id}: dependency image {src.name} belongs to "
+            f"{upstream.get('job')}/shot {upstream.get('shot')}/{upstream.get('moment')}, "
+            f"expected {scene_id}/shot {shot}/{expected_moment} (Job + Shot + Moment identity required)")
+    if run.get("purpose") != "preview_only" or not run.get("images"):
+        raise ValueError("dependency image receipt is not a valid preview_only run")
+    images = run.get("images") or []
+    chosen = (run.get("selected_candidate") or {}).get("file") if isinstance(run.get("selected_candidate"), dict) else None
+    chosen = chosen or images[0].get("file")
+    if src.name != Path(chosen).name:
+        raise ValueError(f"dependency image {src.name} is not the upstream receipt's selected candidate")
+    row = next((i for i in images if isinstance(i, dict) and i.get("file") == chosen), None)
+    actual = sha(src)
+    if row is None or row.get("sha256") != actual:
+        raise ValueError("dependency image hash does not match its upstream preview receipt")
+    try:
+        rel = src.relative_to(root).as_posix()
+    except ValueError:
+        rel = str(src)
+    return {"moment_id": mid, "inherit": list(dep.get("inherit") or []),
+            "input_role": str(dep.get("input_role") or f"dep_{mid}"), "file": rel,
+            "sha256": actual, "purpose": "preview_only_action_dependency",
+            "upstream_job": str(upstream.get("job")), "upstream_shot": int(upstream.get("shot") or 1),
+            "upstream_moment": expected_moment}
+
+
 def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=None,
-           runtime_preview=None, image_engine=None, selected_candidate=None):
+           runtime_preview=None, image_engine=None, selected_candidate=None, dependency_images=None):
     saved = read_json(path)
     scene = next(s for s in project["scenes"] if s["id"] == saved["job"])
     current = packet(root, project, scene, saved["shot"], saved.get("moment", "entry"))
@@ -618,8 +697,19 @@ def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=Non
             raise ValueError(f"{scene['id']}: native {kind} frame missing or changed: {meta.get('file')}")
         native.append({"kind": kind, "file": str(meta["file"]), "sha256": meta["sha256"],
                        "input_role": str(meta.get("input_role") or f"native_{kind}")})
+    dep_inputs = []
+    for dep in current.get("action_dependencies") or []:
+        mid = str(dep.get("moment_id"))
+        substitute = ((dependency_images or {}).get(mid)
+                      or (dependency_images or {}).get(dep.get("input_role")))
+        if not substitute:
+            raise ValueError(
+                f"{scene['id']} shot {saved['shot']} action moment "
+                f"{str(saved.get('moment'))[len(ACTION_MOMENT_PREFIX):]} depends on {mid}; "
+                f"render that upstream moment first or pass --dependency-image {mid}=PATH")
+        dep_inputs.append(_action_dependency_info(root, scene["id"], saved["shot"], dep, substitute))
     prompt = compile_image_prompt(prompt_path.read_text(encoding="utf-8-sig"),
-                                  len(current["references"]) + len(native))
+                                  len(current["references"]) + len(native) + len(dep_inputs))
     ratio = ratio or current["ratio"]
     if ratio not in RATIOS:
         raise ValueError("Specify the intended image aspect ratio explicitly")
@@ -663,6 +753,14 @@ def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=Non
             native_inputs.append({"kind": meta["kind"], "file": meta["file"],
                                   "sha256": meta["sha256"], "input_role": meta["input_role"],
                                   "input_index": len(current["references"]) + i + 1})
+        for i, dep in enumerate(dep_inputs):
+            src = root / dep["file"]
+            dst = Path(temp) / f"preview_dep_{uuid.uuid4().hex}_{i}{src.suffix.lower()}"
+            shutil.copyfile(src, dst)
+            if sha(dst) != dep["sha256"]:
+                raise ValueError(f"Dependency image for {dep['moment_id']} changed while staging")
+            staged_refs.append({"slot": dep["input_role"], "file": dst})
+            dep["input_index"] = len(current["references"]) + len(native) + i + 1
         workflow_out = out / "image-workflow.api.json"
         iea.render_preview(backend, prompt_file=out / "image-prompt.txt", out_dir=out,
                            references=staged_refs, seed=seed, aspect_ratio=RATIOS[ratio],
@@ -677,6 +775,18 @@ def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=Non
             raise ValueError(f"Preview image too small ({w}x{h}); placeholder output is not a storyboard still")
     if selected_candidate is None:
         if len(images) != 1:
+            workflow = workflow_out if workflow_out.is_file() else out / "render-request.json"
+            (out / "preview-run.json").write_text(json.dumps({"purpose": "preview_only", "seed": seed,
+                "aspect_ratio": ratio, "engine": backend["engine"],
+                "implementation_id": backend["implementation_id"],
+                "workflow_sha256": sha(workflow) if workflow.is_file() else None,
+                "image_prompt_sha256": sha(out / "image-prompt.txt"),
+                "still_prompt_sha256": sha(prompt_path),
+                "runtime_preview_substitutions": substitutions,
+                "native_frame_inputs": native_inputs,
+                "action_dependency_inputs": dep_inputs,
+                "selected_candidate": None,
+                "images": images}, indent=2), encoding="utf-8")
             raise ValueError(f"{len(images)} candidate images produced; select one explicitly with "
                              "--select N (do not silently take the first output)")
         chosen_index, policy = 0, "single_output"
@@ -692,8 +802,10 @@ def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=Non
         "implementation_id": backend["implementation_id"],
         "workflow_sha256": sha(workflow) if workflow.is_file() else None,
         "image_prompt_sha256": sha(out / "image-prompt.txt"),
+        "still_prompt_sha256": sha(prompt_path),
         "runtime_preview_substitutions": substitutions,
         "native_frame_inputs": native_inputs,
+        "action_dependency_inputs": dep_inputs,
         "selected_candidate": {"file": chosen["file"], "sha256": chosen["sha256"],
                                "index": chosen_index + 1, "candidates": len(images), "policy": policy},
         "images": images}, indent=2), encoding="utf-8")
@@ -724,8 +836,41 @@ def _packet_sort_key(item, order, by_id):
     return (order.get(doc["job"], 10**9), int(doc["shot"]), rank)
 
 
+def _reselect_candidate(child, selected_candidate=None):
+    """Choose among already rendered candidates without re-running generation."""
+    run_path = child / "preview-run.json"
+    run = read_json(run_path)
+    images = run.get("images") or []
+    if not images:
+        raise ValueError(f"{child.name}: preview-run has no candidate images")
+    current = run.get("selected_candidate") if isinstance(run.get("selected_candidate"), dict) else {}
+    if selected_candidate is None:
+        chosen_name = current.get("file")
+        if not chosen_name:
+            if len(images) != 1:
+                raise ValueError(f"{child.name}: {len(images)} candidates were rendered without a selection; "
+                                 "pass --select STEM=N with --resume to choose one")
+            chosen_name = images[0]["file"]
+        idx = next((i for i, row in enumerate(images) if row.get("file") == chosen_name), None)
+        if idx is None:
+            raise ValueError(f"{child.name}: recorded selected candidate is not in images")
+        chosen = images[idx]
+    else:
+        if not isinstance(selected_candidate, int) or not 1 <= selected_candidate <= len(images):
+            raise ValueError(f"{child.name}: --select must be 1..{len(images)}")
+        idx = selected_candidate - 1
+        chosen = images[idx]
+        run["selected_candidate"] = {"file": chosen["file"], "sha256": chosen["sha256"],
+                                     "index": idx + 1, "candidates": len(images), "policy": "explicit_index"}
+        run_path.write_text(json.dumps(run, ensure_ascii=False, indent=2), encoding="utf-8")
+    image = child / chosen["file"]
+    if not image.is_file() or sha(image) != chosen.get("sha256"):
+        raise ValueError(f"{child.name}: candidate image missing or hash mismatch")
+    return image
+
+
 def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
-               image_engine=None):
+               image_engine=None, selections=None, resume=False):
     draft = Path(draft).resolve()
     prompt_dir = Path(prompt_dir).resolve() if prompt_dir else draft
     packets = _packets_in_order(draft)
@@ -739,8 +884,9 @@ def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
         raise ValueError("Missing still prompts (write one static image paragraph per packet): "
                          + ", ".join(p.stem + ".txt" for p in missing))
     out = Path(out).resolve()
-    if out.exists():
+    if out.exists() and not resume:
         raise FileExistsError(out)
+    out.mkdir(parents=True, exist_ok=True)
     seen_jobs = set()
     for path, doc in packets:
         for ref in doc.get("references") or []:
@@ -751,17 +897,47 @@ def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
                                      "include that earlier Job in this render-all or render it first")
         seen_jobs.add(doc["job"])
     runtime_map = {}
+    moment_images = {}
     rendered = []
     approx_ok = ((project.get("storyboard_preview") or {}).get("allow_approximate_runtime_standin") is True)
     for path, doc in packets:
         child = out / path.stem
-        render(root, project, path, prompt_dir / (path.stem + ".txt"), child, base, seed,
-               runtime_preview=runtime_map, image_engine=image_engine)
-        run = read_json(child / "preview-run.json")
-        chosen = (run.get("selected_candidate") or {}).get("file") or run["images"][0]["file"]
-        image = child / chosen
+        selected = (selections.get(path.stem) if isinstance(selections, dict)
+                    else selections if isinstance(selections, int) else None)
+        dep_map = {}
+        for dep in doc.get("action_dependencies") or []:
+            key = (doc["job"], doc["shot"], str(dep.get("moment_id")))
+            if key not in moment_images:
+                raise ValueError(
+                    f"{path.stem}: action moment depends on {dep.get('moment_id')} of {doc['job']} shot "
+                    f"{doc['shot']}, but that upstream moment has not been rendered in this run")
+            dep_map[str(dep.get("moment_id"))] = moment_images[key]
+        if resume and child.is_dir() and (child / "source.json").is_file() and (child / "preview-run.json").is_file():
+            if read_json(child / "source.json") != doc:
+                raise ValueError(f"{path.stem}: existing preview source differs from the current packet; "
+                                 "cannot resume without re-rendering")
+            existing = read_json(child / "preview-run.json")
+            prompt_sha = sha(prompt_dir / (path.stem + ".txt"))
+            if existing.get("still_prompt_sha256") and existing["still_prompt_sha256"] != prompt_sha:
+                raise ValueError(f"{path.stem}: still prompt changed after the existing render; "
+                                 "remove that preview folder or render to a new --out-dir")
+            if selected is not None:
+                image = _reselect_candidate(child, selected)
+            else:
+                image = _reselect_candidate(child, None)
+        else:
+            if child.exists():
+                raise FileExistsError(child)
+            render(root, project, path, prompt_dir / (path.stem + ".txt"), child, base, seed,
+                   runtime_preview=runtime_map, image_engine=image_engine,
+                   selected_candidate=selected, dependency_images=dep_map)
+            run = read_json(child / "preview-run.json")
+            chosen = (run.get("selected_candidate") or {}).get("file") or run["images"][0]["file"]
+            image = child / chosen
         job = doc["job"]
         moment = doc.get("moment") or "entry"
+        if _is_action_moment(moment):
+            moment_images[(job, int(doc["shot"]), str(moment)[len(ACTION_MOMENT_PREFIX):])] = image
         # Only a real entry/exit still stands in for start/end. A hero or action still is
         # never silently promoted: it is mapped only under explicit director authorization
         # and the substitution receipt then records approximate=true.
@@ -967,6 +1143,18 @@ def validate_manifest(root, doc, project=None, require_review=False):
         add("E_STORYBOARD_PREVIEW_PAGES",
             "grid pages must list every expected shot exactly once in editorial order")
     if not legacy:
+        for row in rows_by_key.values():
+            for dep in row.get("action_dependency_inputs") or []:
+                if not isinstance(dep, dict):
+                    continue
+                up_key = _key(row.get("job"), row.get("shot"),
+                              ACTION_MOMENT_PREFIX + str(dep.get("moment_id")))
+                up = rows_by_key.get(up_key)
+                if up is None or up.get("sha256") != dep.get("sha256"):
+                    add("E_STORYBOARD_PREVIEW_ACTION",
+                        f"{_key(row.get('job'), row.get('shot'), row.get('moment'))}: action dependency "
+                        f"{dep.get('moment_id')} no longer matches the packed upstream still — re-render "
+                        "dependent moments after an upstream change")
         _validate_action_montages(root, doc, expected_all, rows_by_key, add)
     if require_review:
         review = doc.get("review")
@@ -1107,6 +1295,27 @@ def _needs_action_input(scene):
     return False
 
 
+def _required_action_moments(scene):
+    """Required action-moment ids grouped by shot for one Scene (facts from action_previsualization)."""
+    ap = scene.get("action_previsualization")
+    if not isinstance(ap, dict):
+        return {}
+    delivery = ap.get("delivery") if isinstance(ap.get("delivery"), dict) else {}
+    out = {}
+    for m in ap.get("moments") or []:
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        d = m.get("delivery") if isinstance(m.get("delivery"), dict) else delivery
+        if not d.get("required_model_input"):
+            continue
+        try:
+            shot_no = int(m.get("shot") or 1)
+        except (TypeError, ValueError):
+            shot_no = 1
+        out.setdefault(shot_no, set()).add(str(m["id"]))
+    return out
+
+
 def _is_action_entry(entry):
     return (str(entry.get("role") or "").strip() == ACTION_REF_ROLE
             or ACTION_REF_ROLE in [str(x) for x in (entry.get("roles") or [])])
@@ -1154,14 +1363,19 @@ def action_binding_errors(root, project=None):
             approved = read_json(ap_path)
         except (OSError, ValueError):
             approved = None
-    approved_hashes = set()
+    # Approved binding identity is (job, shot[, moment], control, sha256), never a global hash set:
+    # a montage or still approved for another Job/Shot/Moment cannot satisfy this Scene.
+    montages_by_job_sha = {}
+    shots_by_job_sha = {}
     if isinstance(approved, dict):
-        for r in approved.get("shots") or []:
-            if isinstance(r, dict) and r.get("sha256"):
-                approved_hashes.add(str(r["sha256"]))
         for mg in approved.get("action_montages") or []:
             if isinstance(mg, dict) and mg.get("sha256"):
-                approved_hashes.add(str(mg["sha256"]))
+                key = (str(mg.get("job")), int(mg.get("shot") or 1), str(mg["sha256"]))
+                montages_by_job_sha[key] = mg
+        for row in approved.get("shots") or []:
+            if isinstance(row, dict) and row.get("sha256"):
+                key = (str(row.get("job")), int(row.get("shot") or 1), str(row["sha256"]))
+                shots_by_job_sha[key] = row
     segments = (resolution or {}).get("segments") if isinstance(resolution, dict) else None
     segments = segments if isinstance(segments, dict) else {}
     limit = resolution.get("slot_limit") if isinstance(resolution, dict) else None
@@ -1178,6 +1392,9 @@ def action_binding_errors(root, project=None):
                 "finish action stills, register the action montage as an action_storyboard asset, then rebuild")
             continue
         ref_files = {str(x) for x in (scene.get("ref_files") or [])}
+        required_by_shot = _required_action_moments(scene)
+        covered = {(sid, shot): set() for shot in required_by_shot}
+        montage_covered_shots = set()
         for e in acts:
             aid = e.get("asset_id") or e.get("picture_label") or "<action_storyboard>"
             label = str(e.get("picture_label") or "")
@@ -1215,11 +1432,59 @@ def action_binding_errors(root, project=None):
                 add("E_ACTION_REF_UNVERIFIED",
                     f"段 {sid}: task/storyboard-preview.json is missing; cannot verify action storyboard "
                     f"reference {aid} comes from a reviewed action montage")
-            elif actual not in approved_hashes:
-                add("E_ACTION_REF_UNVERIFIED",
-                    f"段 {sid}: action storyboard reference {aid} ({e['file']}) hash is not in the approved "
-                    "storyboard receipt (action montages / shot stills); unreviewed images cannot act as "
-                    "action references")
+                continue
+            control = str(e.get("keyframe_control") or "")
+            if control == "storyboard_panels":
+                mg = next((m for (job, _shot, h), m in montages_by_job_sha.items()
+                           if job == sid and h == actual), None)
+                if mg is None:
+                    add("E_ACTION_REF_UNVERIFIED",
+                        f"段 {sid}: action storyboard reference {aid} ({e['file']}) is not an approved "
+                        "action montage of this Job (hash must match this Job's action_montages entry)")
+                    continue
+                shot_no = int(mg.get("shot") or 1)
+                ids = {str(m.get("id")) for m in (mg.get("moments") or []) if isinstance(m, dict)}
+                montage_covered_shots.add((sid, shot_no))
+                covered.setdefault((sid, shot_no), set()).update(ids)
+                want = required_by_shot.get(shot_no)
+                if want is not None:
+                    missing_m = sorted(want - ids)
+                    if missing_m:
+                        add("E_ACTION_REF_MISSING",
+                            f"段 {sid} Shot {shot_no}: approved action montage {mg.get('file')} does not cover "
+                            f"required action moments {missing_m}")
+            elif control == "reference_images":
+                matched = None
+                for (job, shot_no, h), row in shots_by_job_sha.items():
+                    if job != sid or h != actual:
+                        continue
+                    am = row.get("action_moment") if isinstance(row.get("action_moment"), dict) else {}
+                    mid = str(am.get("id")) if am.get("id") else (
+                        str(row.get("moment"))[len(ACTION_MOMENT_PREFIX):]
+                        if str(row.get("moment") or "").startswith(ACTION_MOMENT_PREFIX) else "")
+                    if mid:
+                        matched = (shot_no, mid)
+                        break
+                if matched is None:
+                    add("E_ACTION_REF_UNVERIFIED",
+                        f"段 {sid}: action storyboard reference {aid} ({e['file']}) with control=reference_images "
+                        "does not match an approved action-moment still of this Job")
+                    continue
+                shot_no, mid = matched
+                covered.setdefault((sid, shot_no), set()).add(mid)
+            else:
+                add("E_ACTION_REF_INPUT",
+                    f"段 {sid}: action storyboard reference {aid} has invalid keyframe_control {control!r}; "
+                    "must be storyboard_panels or reference_images")
+        for shot_no, want in required_by_shot.items():
+            if not want:
+                continue
+            have = covered.get((sid, shot_no), set())
+            missing_m = sorted(want - have)
+            if missing_m and (sid, shot_no) not in montage_covered_shots:
+                add("E_ACTION_REF_MISSING",
+                    f"段 {sid} Shot {shot_no}: required action moments {missing_m} are not covered by any "
+                    "bound action_storyboard reference (montage or single action-moment still)")
         if isinstance(limit, int) and limit > 0 and len(entries) > limit:
             add("E_ACTION_REF_INPUT",
                 f"段 {sid}: {len(entries)} reference images exceed the template's {limit} input slots")
@@ -1292,6 +1557,29 @@ def pack(root, project, draft, renders, out):
             sub_path = _preview_path(root, sub.get("file"))
             if not sub_path.is_file() or sha(sub_path) != sub.get("sha256"):
                 raise ValueError(f"{path.stem}: runtime preview stand-in missing or hash mismatch")
+        dep_recorded = run.get("action_dependency_inputs") or []
+        dep_want = [str(d.get("moment_id")) for d in saved.get("action_dependencies") or []]
+        dep_have = [str(d.get("moment_id")) for d in dep_recorded]
+        if sorted(dep_want) != sorted(dep_have):
+            raise ValueError(f"{path.stem}: action dependency inputs not fully recorded in preview-run")
+        for dep in dep_recorded:
+            dep_path = _preview_path(root, dep.get("file"))
+            if not dep_path.is_file() or sha(dep_path) != dep.get("sha256"):
+                raise ValueError(f"{path.stem}: action dependency image missing or hash mismatch "
+                                 f"({dep.get('moment_id')})")
+            if (str(dep.get("upstream_job")) != str(saved["job"])
+                    or int(dep.get("upstream_shot") or 1) != int(saved["shot"])
+                    or str(dep.get("upstream_moment")) != ACTION_MOMENT_PREFIX + str(dep.get("moment_id"))):
+                raise ValueError(f"{path.stem}: action dependency identity does not match "
+                                 f"{saved['job']} shot {saved['shot']} moment {dep.get('moment_id')}")
+            upstream_ok = any(
+                r["job"] == saved["job"] and int(r["shot"]) == int(saved["shot"])
+                and r["moment"] == ACTION_MOMENT_PREFIX + str(dep.get("moment_id"))
+                and r["sha256"] == dep.get("sha256")
+                for r in shot_rows)
+            if not upstream_ok:
+                raise ValueError(f"{path.stem}: action dependency {dep.get('moment_id')} is stale or "
+                                 "does not match the packed upstream action-moment still")
         action = action_moment_spec(scene, saved["shot"], moment) if _is_action_moment(moment) else None
         image_paths.append(image)
         shot_rows.append({
@@ -1300,6 +1588,7 @@ def pack(root, project, draft, renders, out):
             "content_fingerprint": saved["content_fingerprint"],
             "image": image.relative_to(root).as_posix(), "sha256": sha(image),
             "runtime_preview_substitutions": run.get("runtime_preview_substitutions") or [],
+            "action_dependency_inputs": run.get("action_dependency_inputs") or [],
         })
     try:
         from PIL import Image  # noqa: F401
@@ -1410,6 +1699,30 @@ def _runtime_arg(values):
     return out
 
 
+def _dependency_arg(values):
+    out = {}
+    for value in values or []:
+        if "=" not in value:
+            raise ValueError("--dependency-image must be MOMENT_ID=PATH")
+        key, path = value.split("=", 1)
+        if not key or not path:
+            raise ValueError("--dependency-image must be MOMENT_ID=PATH")
+        out[key] = Path(path).resolve()
+    return out
+
+
+def _select_arg(values):
+    """Parse repeated --select STEM=N (dict) or N (global int)."""
+    out = {}
+    for value in values or []:
+        if "=" in value:
+            key, num = value.split("=", 1)
+            out[key] = int(num)
+        else:
+            return int(value)
+    return out or None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--project", required=True, type=Path)
@@ -1434,6 +1747,8 @@ def main():
                      help="1-based candidate index when the backend produces more than one output")
     run.add_argument("--runtime-preview", action="append", default=[], metavar="JOB=PATH",
                      help="Preview-only stand-in for a pending runtime reference slot")
+    run.add_argument("--dependency-image", action="append", default=[], metavar="MOMENT_ID=PATH",
+                     help="Upstream action-moment still for a declared depends_on dynamic reference")
     batch = sub.add_parser("render-all", help="Render every prepared packet in Job/Shot order")
     batch.add_argument("--draft", required=True, type=Path)
     batch.add_argument("--prompt-dir", type=Path, help="Directory with <packet-stem>.txt; default --draft")
@@ -1441,6 +1756,11 @@ def main():
     batch.add_argument("--image-engine", default=None,
                        help="Registered image backend (defaults to project declaration, then qwen)")
     batch.add_argument("--seed", type=int, default=336)
+    batch.add_argument("--select", action="append", default=[], metavar="STEM=N|N",
+                       help="Candidate index for one packet stem (or every packet); can be repeated")
+    batch.add_argument("--resume", action="store_true",
+                       help="Reuse matching existing packet renders under --out-dir; allows selecting another "
+                            "already-rendered candidate without re-running generation")
     pack_p = sub.add_parser("pack", help="Compose pure-image grid pages and the preview manifest")
     pack_p.add_argument("--draft", required=True, type=Path)
     pack_p.add_argument("--renders", required=True, type=Path)
@@ -1451,8 +1771,8 @@ def main():
     a = p.parse_args()
     root = a.project.resolve()
     project = read_json(root / "project.json")
-    if project.get("mode") not in ("dance", "drama"):
-        p.error("This preview recipe currently supports dance and drama")
+    if project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
+        p.error("This preview recipe supports dance, drama, motion_transfer and galgame")
     preview_root = (root / "previews" / "storyboard").resolve()
     out = a.out_dir.resolve() if a.out_dir else None
     if a.command in ("grid", "prepare", "render", "render-all", "pack"):
@@ -1468,10 +1788,12 @@ def main():
     elif a.command == "render":
         render(root, project, a.packet, a.prompt_file, out, a.base, a.seed, a.aspect_ratio,
                runtime_preview=_runtime_arg(a.runtime_preview), image_engine=a.image_engine,
-               selected_candidate=a.selected_candidate)
+               selected_candidate=a.selected_candidate,
+               dependency_images=_dependency_arg(a.dependency_image))
     elif a.command == "render-all":
         images = render_all(root, project, a.draft, out, a.base, a.seed, a.prompt_dir,
-                            image_engine=a.image_engine)
+                            image_engine=a.image_engine, selections=_select_arg(a.select),
+                            resume=a.resume)
         print(f"Rendered {len(images)} preview stills")
     elif a.command == "pack":
         manifest = pack(root, project, a.draft, a.renders, out)

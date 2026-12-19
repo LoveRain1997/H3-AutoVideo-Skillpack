@@ -4643,63 +4643,16 @@ def check_reference_resolution(cfg: dict, scenes: list, pre: list) -> None:
             pre.append(f"视频段 {sid} 的 ref_files 与 {name} 的参考清单不一致："
                        f"清单 {want} / 实际 {have}——参考图由构建期决定，"
                        f"改参考请改 task/reference-map.json 后重新构建")
-    # P0-C/P0-D：复杂动作分镜参考必须真的进入实际输入链——已编译的 <Picture N> 与 input_slot、
-    # 在本段 ref_files 里、是软参考（Tela pins 不得把动作宫格写成原生钉帧）、不占首尾帧。
-    for sc in scenes:
-        ap = sc.get("action_previsualization")
-        if not isinstance(ap, dict):
-            continue
-        delivery = ap.get("delivery") if isinstance(ap.get("delivery"), dict) else {}
-        needs = False
-        for m in ap.get("moments") or []:
-            if not isinstance(m, dict):
-                continue
-            d = m.get("delivery") if isinstance(m.get("delivery"), dict) else delivery
-            if d.get("required_model_input"):
-                needs = True
-                break
-        if not needs:
-            continue
-        sid = sc.get("id")
-        entries = (segs.get(sid) or {}).get("references") or []
-        acts = [e for e in entries if isinstance(e, dict)
-                and (str(e.get("role") or "").strip() == "action_storyboard"
-                     or "action_storyboard" in [str(x) for x in (e.get("roles") or [])])]
-        if not acts:
-            pre.append(f"{sid}: E_ACTION_REF_MISSING 复杂动作分镜参考未绑定 action_storyboard"
-                       "（reference-resolution 无动作参考；先完成动作分镜预演并把动作宫格登记为 "
-                       "action_storyboard 参考后重新构建，再生成）")
-            continue
-        ref_files = [str(x) for x in (sc.get("ref_files") or [])]
-        pins = sc.get("pins") if isinstance(sc.get("pins"), list) else None
-        limit = doc.get("slot_limit")
-        if isinstance(limit, int) and limit > 0 and len(entries) > limit:
-            pre.append(f"{sid}: E_ACTION_REF_INPUT 参考图 {len(entries)} 张超过模板 {limit} 个输入槽")
-        for e in acts:
-            aid = e.get("asset_id") or e.get("picture_label") or "<action_storyboard>"
-            label = str(e.get("picture_label") or "")
-            if not re.fullmatch(r"<Picture\s+\d+>", label):
-                pre.append(f"{sid}: E_ACTION_REF_INPUT 动作分镜参考 {aid} 缺少编译出的 <Picture N> 标签"
-                           f"（实际 {label or '无'}）")
-            if not str(e.get("input_slot") or "").strip():
-                pre.append(f"{sid}: E_ACTION_REF_INPUT 动作分镜参考 {aid} 缺少编译出的 input_slot")
-            if e.get("keyframe_control") == "native_keyframe":
-                pre.append(f"{sid}: E_ACTION_REF_INPUT 动作分镜参考 {aid} 不得是 native_keyframe（不是首帧）")
-            f = str(e.get("file") or "")
-            if e.get("status") == "pending" or not f:
-                pre.append(f"{sid}: E_ACTION_REF_INPUT 动作分镜参考 {aid} 只能是已生成的静态图片，不能是 pending 运行时槽")
-                continue
-            if f in (str(sc.get("first_frame") or ""), str(sc.get("last_frame") or "")):
-                pre.append(f"{sid}: E_ACTION_REF_INPUT 动作分镜参考 {f} 不得占用 first_frame/last_frame")
-            if not (BASE / f).is_file():
-                pre.append(f"{sid}: E_ACTION_REF_MISSING 动作分镜参考文件不存在：{f}")
-            if f not in ref_files:
-                pre.append(f"{sid}: E_ACTION_REF_INPUT 动作分镜参考 {f} 不在本段 ref_files，不会进入模型输入")
-            if pins and f in ref_files:
-                slot_i = ref_files.index(f)
-                if slot_i < len(pins) and str(pins[slot_i]).strip().lower() not in ("none", "", "null"):
-                    pre.append(f"{sid}: E_ACTION_REF_INPUT 动作分镜参考 {f} 被写成了原生 pin={pins[slot_i]!r}；"
-                               "动作宫格只能是软参考，不能当原生关键帧")
+    # P0-C/P0-D shared action-reference fact contract: use the same validator as
+    # tools/check_deliverables.py instead of a Runner-local copy. It checks compiled
+    # <Picture N> / input_slot, ref_files, soft-reference pins, and approved identity
+    # (Job + Shot + Moment + control + sha256) plus required-moment coverage.
+    try:
+        import storyboard_preview as _sp
+        for issue in _sp.action_binding_errors(BASE, cfg):
+            pre.append(f"{issue.get('code', 'E_ACTION_REF')}: {issue.get('reason', '')}")
+    except Exception as exc:  # missing tools or unreadable project/receipt must block, not pass silently
+        pre.append(f"E_ACTION_REF_CHECK: action reference check unavailable ({type(exc).__name__}: {exc})")
 
 
 def render_timeline_grid(product: Path, target: Path, points, ff, probe):

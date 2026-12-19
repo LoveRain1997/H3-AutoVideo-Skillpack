@@ -216,8 +216,11 @@ class KnowledgeLibraryTests(unittest.TestCase):
         contract = json.loads((REPO / "core/quality/route-reading-contract.json").read_text(encoding="utf-8"))
         progressive = contract["progressive"]
         library = progressive["knowledge_libraries"]["combat"]
-        self.assertEqual(library["routes"], ["drama", "motion_transfer"])
-        for rel in library["files"]:
+        self.assertEqual(library["routes"], ["dance", "drama", "motion_transfer", "galgame"])
+        self.assertIn("action", progressive["knowledge_libraries"])
+        action_library = progressive["knowledge_libraries"]["action"]
+        self.assertEqual(action_library["routes"], ["dance", "drama", "motion_transfer", "galgame"])
+        for rel in library["files"] + action_library["files"]:
             path = REPO / rel
             self.assertTrue(path.is_file(), rel)
             self.assertGreater(path.stat().st_size, 200, rel)
@@ -233,8 +236,11 @@ class KnowledgeLibraryTests(unittest.TestCase):
         shared = [row["path"] for row in drama["shared_cases"]]
         self.assertIn("references/source-library/action-vfx-reference-patterns.md", shared)
         dance = rr.knowledge_browse("dance")
-        self.assertNotIn("combat", [row["name"] for row in dance["libraries"]])
-        self.assertIn("combat", [row["name"] for row in dance["cross_route_libraries"]])
+        names = [row["name"] for row in dance["libraries"]]
+        self.assertIn("combat", names)
+        self.assertIn("action", names)
+        shared = [row["path"] for row in dance["shared_cases"]]
+        self.assertIn("references/source-library/jushen-gaoda-case-index.md", shared)
 
 
 if __name__ == "__main__":

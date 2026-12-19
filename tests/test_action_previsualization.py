@@ -8,6 +8,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
@@ -319,6 +320,156 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
             self.assertIn("E_ACTION_REF_INPUT",
                           {i["code"] for i in sp.action_binding_errors(root, project)})
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+    def test_cross_shot_binding_and_missing_moment_coverage_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            draft = root / "previews/storyboard/draft01"
+            renders = root / "previews/storyboard/render01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            images = {sp._key(p["job"], p["shot"], p["moment"]): (55 + i, 95, 125)
+                      for i, p in enumerate([r[1] for r in rows])}
+            for _, packet in rows:
+                fake_render(root, packet, images)
+            pack_path = sp.pack(root, project, draft, renders, root / "previews/storyboard/pack01")
+            doc = json.loads(pack_path.read_text(encoding="utf-8"))
+            sp.approve(root, pack_path, "director", "ok")
+            plate_rel = doc["action_montages"][0]["file"]
+            plate_sha = doc["action_montages"][0]["sha256"]
+            resolution = json.loads((root / "reference-resolution.json").read_text(encoding="utf-8"))
+            act_entry = {"file": plate_rel, "role": "action_storyboard", "roles": [],
+                         "asset_id": "img_action", "picture_label": "<Picture 3>",
+                         "input_slot": "ref_image_3", "keyframe_control": "storyboard_panels",
+                         "file_sha256": plate_sha}
+            resolution["segments"]["S01"]["references"].append(dict(act_entry))
+            project["scenes"][0]["ref_files"].append(plate_rel)
+            (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.assertEqual(sp.action_binding_errors(root), [])
+            # S02 may not borrow S01's approved montage even though its hash is in the receipt.
+            s02 = {"id": "S02", "ref_files": ["assets/set.png", "assets/hero.png", plate_rel],
+                   "action_previsualization": {
+                       "required": True, "reason": "complex_contact",
+                       "delivery": {"control": "storyboard_panels", "required_model_input": True},
+                       "moments": [{"id": "B01", "shot": 1, "scene_time": 0.4, "job_local_time": 0.4,
+                                    "purpose": "weapon_contact",
+                                    "delivery": {"control": "storyboard_panels", "required_model_input": True}}]},
+                   "prompt": "detailed_description:\n[Shot 1] At 00:00.400 Blades meet.\n"}
+            project["scenes"].append(s02)
+            resolution["segments"]["S02"] = {"references": [
+                {"file": "assets/set.png", "role": "world_scene", "picture_label": "<Picture 1>", "input_slot": "ref_image_1"},
+                {"file": "assets/hero.png", "role": "identity_costume", "picture_label": "<Picture 2>", "input_slot": "ref_image_2"},
+                dict(act_entry, file_sha256=plate_sha)]}
+            (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            codes = [i["code"] for i in sp.action_binding_errors(root)]
+            self.assertIn("E_ACTION_REF_UNVERIFIED", codes)
+            # control=reference_images must match an approved action-moment still (not a hero still).
+            resolution["segments"]["S02"]["references"][2] = {
+                "file": "assets/hero.png", "role": "action_storyboard", "roles": [],
+                "asset_id": "img_hero", "picture_label": "<Picture 3>", "input_slot": "ref_image_3",
+                "keyframe_control": "reference_images", "file_sha256": sha(root / "assets/hero.png")}
+            (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+            codes = [i["code"] for i in sp.action_binding_errors(root)]
+            self.assertIn("E_ACTION_REF_UNVERIFIED", codes)
+            # Every required action moment must be covered; an added moment is flagged.
+            project["scenes"][0]["action_previsualization"]["moments"].append({
+                "id": "A03", "shot": 2, "scene_time": 2.2, "job_local_time": 2.2,
+                "purpose": "recovery",
+                "delivery": {"control": "storyboard_panels", "required_model_input": True}})
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            reasons = [i["reason"] for i in sp.action_binding_errors(root) if i["code"] == "E_ACTION_REF_MISSING"]
+            self.assertTrue(any("A03" in r for r in reasons), reasons)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+    def test_dependency_inputs_are_passed_and_prompt_change_invalidates(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            project["scenes"][0]["action_previsualization"]["moments"][1]["depends_on"] = [
+                {"moment_id": "A01", "inherit": ["pose", "equipment"]}]
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            draft = root / "previews/storyboard/draft01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            packets = {r[0]: r[1] for r in rows}
+            self.assertEqual(packets["S01-shot02-action-A02.json"]["action_dependencies"][0]["inherit"],
+                             ["pose", "equipment"])
+            for name in packets:
+                text = "Keep <image1> scene and <image2> hero."
+                if name == "S01-shot02-action-A02.json":
+                    text += " Carry <image3> pose and equipment into the contact."
+                (draft / name.replace(".json", ".txt")).write_text(text, encoding="utf-8")
+            seen = {}
+
+            def fake_backend(spec, *, prompt_file, out_dir, references, seed, aspect_ratio,
+                             workflow_out=None, base=None):
+                seen[Path(prompt_file).parent.name] = [r.get("slot") for r in references]
+                write_png(Path(out_dir) / "still.png", 256, 256, (40, 60 + len(seen), 110))
+
+            with mock.patch.object(sp.iea, "render_preview", side_effect=fake_backend):
+                imgs = sp.render_all(root, project, draft, root / "previews/storyboard/render01")
+            self.assertEqual(len(imgs), 3)
+            self.assertEqual(seen["S01-shot02-action-A02"], [1, 2, "dep_A01"])
+            run_a02 = json.loads((root / "previews/storyboard/render01/S01-shot02-action-A02/preview-run.json")
+                                 .read_text(encoding="utf-8"))
+            dep = run_a02["action_dependency_inputs"][0]
+            self.assertEqual(dep["moment_id"], "A01")
+            self.assertEqual(dep["input_index"], 3)
+            self.assertEqual(dep["sha256"], sha(root / "previews/storyboard/render01/S01-shot02-action-A01/still.png"))
+            pack_path = sp.pack(root, project, draft, root / "previews/storyboard/render01",
+                                root / "previews/storyboard/pack01")
+            doc = json.loads(pack_path.read_text(encoding="utf-8"))
+            a02_row = next(r for r in doc["shots"] if r["moment"] == "action:A02")
+            self.assertEqual(a02_row["action_dependency_inputs"][0]["moment_id"], "A01")
+            sp.approve(root, pack_path, "director", "dependency chain checked")
+            self.assertEqual(sp.approved_errors(root), [])
+            # Real prompt content change while plan stays untouched must invalidate the still.
+            project["scenes"][0]["prompt"] = project["scenes"][0]["prompt"].replace(
+                "Hero strikes.", "Hero closes eyes.")
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            stale = {i["code"] for i in sp.approved_errors(root)}
+            self.assertIn("E_STORYBOARD_PREVIEW_CONTENT_STALE", stale)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+    def test_render_all_resume_reselects_candidate_without_rerun(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            draft = root / "previews/storyboard/draft01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            for name, _ in rows:
+                (draft / name.replace(".json", ".txt")).write_text(
+                    "Keep <image1> and <image2>.", encoding="utf-8")
+            calls = []
+
+            def fake_backend(spec, *, prompt_file, out_dir, references, seed, aspect_ratio,
+                             workflow_out=None, base=None):
+                stem = Path(prompt_file).parent.name
+                calls.append(stem)
+                if stem == "S01-shot01":
+                    write_png(Path(out_dir) / "a.png", 256, 256, (1, 2, 3))
+                    write_png(Path(out_dir) / "b.png", 256, 256, (4, 5, 6))
+                else:
+                    write_png(Path(out_dir) / "still.png", 256, 256, (7, 8, 9))
+
+            with mock.patch.object(sp.iea, "render_preview", side_effect=fake_backend):
+                with self.assertRaisesRegex(ValueError, "select one explicitly"):
+                    sp.render_all(root, project, draft, root / "previews/storyboard/render01")
+                self.assertEqual(calls, ["S01-shot01"])
+                record = json.loads((root / "previews/storyboard/render01/S01-shot01/preview-run.json")
+                                    .read_text(encoding="utf-8"))
+                self.assertIsNone(record["selected_candidate"])
+                self.assertEqual(len(record["images"]), 2)
+                imgs = sp.render_all(root, project, draft, root / "previews/storyboard/render01",
+                                     selections={"S01-shot01": 2}, resume=True)
+            self.assertEqual(len(imgs), 3)
+            self.assertEqual(calls, ["S01-shot01", "S01-shot02-action-A01", "S01-shot02-action-A02"])
+            run = json.loads((root / "previews/storyboard/render01/S01-shot01/preview-run.json")
+                             .read_text(encoding="utf-8"))
+            self.assertEqual(run["selected_candidate"]["file"], "b.png")
+            self.assertEqual(run["selected_candidate"]["policy"], "explicit_index")
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
     def test_director_content_change_invalidates_only_that_shot(self):
