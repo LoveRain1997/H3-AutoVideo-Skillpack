@@ -17,7 +17,7 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 8. **背景泄漏是动作迁移的独立导演决策**：在 `reference-map.json` 的 `motion_reference_policy`（或 `task/motion-reference-policy.json`）写明 `transfer_motion/transfer_camera` 与 `transfer_identity/transfer_outfit/transfer_background/transfer_lighting` 的布尔权责、`background_risk`（low/medium/high）、`mitigation` 与说明。接近源片背景才可用 `direct_guide`；人物/背景差异大或高风险近景、手部特写时，必须在 `foreground_isolation`、`pose_guidance`、`masked_guide`、`target_background_composite`、`per_shot_regeneration` 中选择，并把实际处理后的引导视频登记为 `mitigation_asset_id`。只靠提示词写“不要继承源背景”不算完成净化；本机缺少对应模型/节点/视频工具时按能力缺失明确报告，不能假装已净化。
 9. 完成 G1/G2/G3 和 h3av check --stage prompts；独立审核判断忠实度与身体物理，脚本只查真实结构、时间、引用。源分析、统一迁移设计、执行提示词各有权威，禁止互相替代。成片审计按任务类型判断时间码（普通动作迁移看动作链/首尾状态，精确动作复刻才看关键事件源时间差），不设全任务统一 ±1s 阈值；脚本只算实际时间差，由独立评审判断是否影响创作目标。
 
-历史案例用于技法发现而非替代本轮取证：`knowledge browse` 或 reading plan 的知识地图可查看共享原始反推提示词。按当前授权继承机制，人物与环境仍由当前参考权责决定；同源的不同反推版本保留冲突与证据，不因时长相同合并，不把原始 T2VA 三字段直接当成当前 Ref2VA/首尾帧模板。未取得真实视频或完整新版文本时只记录已知结论，不声明重新验证。
+历史案例用于技法发现而非替代本轮取证：`knowledge browse` 的 `shared_cases` 以隔离元数据列出共享原始反推提示词（L3 默认 excluded，须项目 `knowledge_policy.select` 显式选择后才加载正文）。按当前授权继承机制，人物与环境仍由当前参考权责决定；同源的不同反推版本保留冲突与证据，不因时长相同合并，不把原始 T2VA 三字段直接当成当前 Ref2VA/首尾帧模板。未取得真实视频或完整新版文本时只记录已知结论，不声明重新验证。
 
 ## 详细原文索引
 

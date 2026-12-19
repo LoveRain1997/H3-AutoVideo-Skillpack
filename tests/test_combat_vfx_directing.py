@@ -217,30 +217,50 @@ class KnowledgeLibraryTests(unittest.TestCase):
         progressive = contract["progressive"]
         library = progressive["knowledge_libraries"]["combat"]
         self.assertEqual(library["routes"], ["dance", "drama", "motion_transfer", "galgame"])
+        self.assertEqual(library["layer"], "L2")
+        self.assertFalse(library["default_navigation"])
+        self.assertNotIn("references/style-packs/ink-wash-wuxia.md", library["files"])
         self.assertIn("action", progressive["knowledge_libraries"])
         action_library = progressive["knowledge_libraries"]["action"]
         self.assertEqual(action_library["routes"], ["dance", "drama", "motion_transfer", "galgame"])
+        self.assertEqual(action_library["layer"], "L3")
+        self.assertFalse(action_library["default_navigation"])
         for rel in library["files"] + action_library["files"]:
             path = REPO / rel
             self.assertTrue(path.is_file(), rel)
             self.assertGreater(path.stat().st_size, 200, rel)
-        shared = {row["path"] for row in progressive["knowledge_sources_shared"]}
+        shared = {row["path"]: row for row in progressive["knowledge_sources_shared"]}
         self.assertIn("references/source-library/action-vfx-reference-patterns.md", shared)
         self.assertIn("references/source-library/jushen-gaoda-case-index.md", shared)
+        for key in ("references/source-library/action-vfx-reference-patterns.md", "references/source-library/jushen-gaoda-case-index.md"):
+            self.assertEqual(shared[key].get("layer"), "L3")
+            self.assertEqual(shared[key].get("selection"), "explicit")
         prompt_sources = [row["path"] for row in progressive["detail_sources"]["skills/h3-multimodal-prompt/SKILL.md"]]
         self.assertIn("skills/h3-multimodal-prompt/references/blockbuster-density.md", prompt_sources)
 
-    def test_browse_exposes_combat_on_drama_and_cross_route(self):
+    def test_browse_exposes_combat_as_conditional_and_cases_isolated(self):
+        # HR-00：combat 是 L2 条件技法（不是默认导航库），L3 案例默认隔离。
         drama = rr.knowledge_browse("drama")
-        self.assertIn("combat", [row["name"] for row in drama["libraries"]])
-        shared = [row["path"] for row in drama["shared_cases"]]
-        self.assertIn("references/source-library/action-vfx-reference-patterns.md", shared)
+        self.assertEqual([row["name"] for row in drama["libraries"]], ["camera", "performance", "drama", "continuity"])
+        cond_ids = [row["id"] for row in drama["conditional_techniques"]]
+        self.assertIn("L2.combat_melee", cond_ids)
+        self.assertIn("L2.vfx_directing", cond_ids)
+        isolated = {row["id"]: row for row in drama["isolated"]}
+        self.assertEqual(isolated["L3.action_vfx_reference_patterns"]["state"], "excluded")
+        self.assertEqual(isolated["L3.action_vfx_reference_patterns"]["status"], "packaged")
+        cases = {row["id"]: row for row in drama["shared_cases"]}
+        self.assertIn("L3.action_vfx_reference_patterns", cases)
+        self.assertEqual(cases["L3.action_vfx_reference_patterns"]["state"], "excluded")
         dance = rr.knowledge_browse("dance")
         names = [row["name"] for row in dance["libraries"]]
-        self.assertIn("combat", names)
-        self.assertIn("action", names)
-        shared = [row["path"] for row in dance["shared_cases"]]
-        self.assertIn("references/source-library/jushen-gaoda-case-index.md", shared)
+        self.assertNotIn("combat", names)
+        self.assertNotIn("action", names)
+        self.assertNotIn("style_packs", names)
+        cases = {row["id"]: row for row in dance["shared_cases"]}
+        self.assertIn("L3.jushen_gaoda_case", cases)
+        self.assertEqual(cases["L3.jushen_gaoda_case"]["state"], "excluded")
+        self.assertEqual(len(dance["states"]["excluded"]), 10)
+        self.assertEqual(dance["states"]["selected"], [])
 
 
 if __name__ == "__main__":

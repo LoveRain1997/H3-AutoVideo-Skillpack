@@ -1,0 +1,134 @@
+# H3 AutoVideo 知识总索引（L0–L3 · 四态 · 默认隔离）
+
+> 这是知识导航入口，不是正文。索引只给**能力描述、适用条件、排除条件、依赖与文件入口**；AI 先读索引，再按当前导演问题/镜头需要读取对应原文。
+> 机器可读的同一份注册表在 `core/quality/route-reading-contract.json` 的 `progressive.knowledge_architecture` 与 `progressive.knowledge_entries`；本文件与注册表必须一致（`python scripts/h3av.py knowledge check --repo` 会做事实核对）。
+
+## 1. 四层（L0–L3）
+
+| 层 | 名称 | 管什么 | 默认状态 |
+|---|---|---|---|
+| L0 | 核心执行层 | 路由、参考图权责、连续性、交付合同、审核机制（路线阅读合同的 `current` 来源与核心 Skill） | `required` |
+| L1 | 业务导演层 | 舞蹈/MV、短剧、动作迁移、Galgame、音乐及共享导演判断 | `required`（只限当前路线兼容模块） |
+| L2 | 专业技法层 | 高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、视觉母题、前后景/负空间 | `available`（可检索，不进上下文） |
+| L3 | 特殊风格与案例层 | 水墨武侠、重型机甲特摄、魔导奇幻、克苏鲁（预留）、维多利亚（预留）、Hit & Run 原始案例、各类参考提示词案例 | `excluded`（默认隔离） |
+
+**共享能力不等于共享风格，知识可用不等于默认读取。** 通用技法即使来自某个特殊案例，也只把技法本身放进 L2；案例的角色、场景、法阵、怪物、数值与美术元素留在 L3。
+
+## 2. 四态与项目/镜头声明
+
+| 状态 | 含义 | 怎么写 |
+|---|---|---|
+| `required` | 当前路线默认必读范围（L0 + 当前路线 L1）；阶段强绑定仍以阅读计划 `current` 为准 | 路线合同决定；不需要手写 |
+| `selected` | 导演按任务/镜头意图显式选择加载 | 项目级：`task/creative_context.json` → `knowledge_policy.select`；镜头级：镜头 `knowledge_refs`（必须是项目 `select` 的子集） |
+| `available` | 可检索但不进入当前上下文；不是推荐全读 | 不写任何字段；用 `knowledge search` 按问题定位 |
+| `excluded` | 明确排除，不得主动加载或检索命中 | `knowledge_policy.exclude` / `exclude_layers`；或路由不兼容；L3 未选择时默认即为此态 |
+
+项目级示例（普通日常舞蹈，明确不要特效/幻想/战斗）：
+
+```json
+"knowledge_policy": {
+  "select": ["L2.micro_expression"],
+  "exclude": ["L2.combat_melee", "L2.vfx_directing", "L2.mobile_casting", "L2.multi_stage_energy", "L2.visual_scale_escalation"],
+  "exclude_layers": ["L3"],
+  "note": "用户明确日常写实、无特效无幻想"
+}
+```
+
+镜头级示例（项目允许克苏鲁风格，但只有部分镜头使用；单镜头只接收本镜 `knowledge_refs`）：
+
+```json
+// task/storyboard.json -> segments[].shots[] 或 task/drama/drama-plan.json -> scenes[].shots[]
+{"shot_id": "SEG02-SH04", "knowledge_refs": ["L2.high_speed_camera", "L2.explosive_momentum"]}
+```
+
+- 项目 `select` 只代表“本片可能用到”；**未写入该镜 `knowledge_refs` 的 L2/L3 不会注入该镜**。
+- 典型镜头表（奥黛丽 MV 例）：贵族书房开场=`L2.hero_composition`/`L2.micro_expression`（不注入克苏鲁实体）；普通旋裙=`L2.complex_choreography`/`L2.explosive_momentum`；镜面异常=项目级风格 + 本镜声明；精神闪避=`L2.high_speed_camera`+`L2.explosive_momentum`；最终空座=`L2.front_mid_back_negative_space`/`L1.performance_directing`（不注入高速摄影与持续特效）。
+
+## 3. 优先级覆盖（低优先级不得覆盖高优先级）
+
+1. 用户明确要求与禁止项
+2. 参考图视觉权责与项目锁定
+3. 当前场景及镜头导演意图
+4. 已选定的特殊风格知识（L3）
+5. 已选定的通用专业技法（L2）
+6. 历史案例与经验建议（L3 案例/复盘）
+
+例：用户要求保持图 1 的白天自然光，即使选择了克苏鲁风格也不得自动变成黑夜；用户明确不要特效，即使参考了 Hit & Run 的高速摄影，也不得生成能量冲击波。
+
+## 4. L1 · 业务导演层（按路线）
+
+| ID | 能力 | 适用 / 加载条件 | 排除条件 | 文件入口 |
+|---|---|---|---|---|
+| `L1.directing_judgment` | 全片判断：Spine、戏剧块、支点、类型合同、视点、导演声明 | 舞蹈/短片/动作迁移/Galgame 设计 | — | `references/film-directing-knowledge/DIRECTING.md`、`GLOSSARY.md` |
+| `L1.camera_directing` | 物理机位、运动纪律、摄影/剪辑/声音联合设计 | 设计机位、光线、切点、声音 | — | `references/physical-camera-and-movement.md`、`film-directing-knowledge/CAMERA-EDIT-SOUND.md` |
+| `L1.performance_directing` | 目标/障碍/策略/潜台词转可见行为 | 角色表演、情绪转折 | — | `references/film-directing-knowledge/ACTING.md` |
+| `L1.space_blocking` | 空间基线、关系线、走位、遮挡 | 站位与空间调度 | — | `references/film-directing-knowledge/BLOCKING.md` |
+| `L1.continuity` | 入态出态、交接、资产状态与参考帧继承 | 跨镜头连续性 | — | `references/segment-continuity-and-handoff.md`、`continuity-evidence.md`、`ASSET-STATES.md` |
+| `L1.dance_directing` | 身体机制、支撑、节拍、衣料惯性、舞句空间 | 舞蹈 / 动作迁移 | 非舞蹈路线默认不加载 | `references/dance-motion-system.md` 等 4 篇（见 `film-directing-knowledge/README.md`） |
+| `L1.dance_motion_library` | Rev.1.14 主动作库：身体机制/动作链/摄影范本 | 舞蹈路线按乐句检索并回读条目 | 不要求全文预读 | `references/source-library/dance-motion-chain-h3-Rev1.14.md` |
+| `L1.drama_directing` | 短片叙事、场面、声音、视觉美术方向 | 短剧 / 动作迁移 | 非短剧路线默认不加载 | `skills/drama-director/references/*.md` |
+| `L1.music_directing` | 作词、曲式、编曲、演唱、曲风、配乐 | 音乐路线 | 视频路线默认不加载（跨路线可检索） | `skills/music-director/references/*.md` |
+
+## 5. L2 · 专业技法层（按镜头需求选择）
+
+| ID | 能力 | 适用 / 加载条件 | 排除条件 | 依赖 | 文件入口（章节） |
+|---|---|---|---|---|---|
+| `L2.high_speed_camera` | Tracking Burst、Whip Pan、Impact Cut、Camera Lag、Reacquisition、Speed Contrast | 高速运动镜头、目标出画后重新捕捉、快慢反差 | 普通静态镜头；明确不要高速运镜 | — | `skills/h3-camera-director/references/trajectory-and-review.md` §11 |
+| `L2.explosive_momentum` | 爆发、制动、换位、动量继承、快速回脸 | 复杂动作、重拍爆发、双人接力 | 普通舒缓舞句 | — | `film-directing-knowledge/DANCE-SPACE.md` §9 |
+| `L2.moving_hero` | Moving Hero：运动中高潮构图与视觉锚点 | 动态 Hero：旋裙、回眸、走秀高潮 | 固定机位静态构图 | — | `trajectory-and-review.md` §11 |
+| `L2.emotional_montage` | 动作与情绪交叉剪辑、切点后重建空间 | 情绪特写与动作互切、情绪蒙太奇 | 单镜头无剪辑 | — | `CAMERA-EDIT-SOUND.md` §3 |
+| `L2.visual_scale_escalation` | 多级视觉尺度递进（视觉高潮设计） | 视觉高潮逐级放大 | 明确不要特效/超常尺度 | `L2.vfx_directing` | `VFX-DIRECTING.md` §1.1 |
+| `L2.front_mid_back_negative_space` | 前中后景、负空间、遮挡层次（后续并入 COMPOSITION.md） | 摄影设计、空间层次 | 不强制每镜使用 | — | `CAMERA-EDIT-SOUND.md` §1、`BLOCKING.md` §4 |
+| `L2.complex_choreography` | 独舞/双人/群舞空间谱、路径、支撑与镜头关系 | 复杂编舞、群舞调度 | 普通单人或静态舞句 | — | `film-directing-knowledge/DANCE-SPACE.md` |
+| `L2.combat_melee` | 六阶段攻防链、Hit & Run 连续攻防循环、八类动作、兵器/机甲实体与战损 | 武打、近身对抗、群战、连续攻防 | 普通对话、日常舞蹈、无对抗项目 | — | `film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` |
+| `L2.vfx_directing` | 六层特效、因果、遮挡可读性、冲击帧边界、声音派生 | 明确存在能量/魔法/爆炸/冲击特效 | 用户明确不要特效；日常写实 | — | `film-directing-knowledge/VFX-DIRECTING.md` |
+| `L2.mobile_casting` | 移动施法：位移、施法、瞄准、释放并行与反作用 | 明确存在施法/法器/超自然释放 | 无施法/超自然能力 | `L2.vfx_directing` | `VFX-DIRECTING.md` §1.1 |
+| `L2.multi_stage_energy` | 多阶段能量释放：蓄能→成形→扩大→释放→衰减 | 明确存在能量特效或多阶段蓄放 | 无能量特效 | `L2.vfx_directing` | `VFX-DIRECTING.md` §1.1 |
+| `L2.micro_expression` | 15 条微表情原文条目与转译要求 | 情绪特写、微表情、舞者神态 | 无人物表情需求 | — | `references/human-performance-expression-library.md` |
+| `L2.hero_composition` | Hero 构图与开场英雄关键帧 | 开场英雄特写、Hero 构图 | 未启用 Hero 构图 | — | `film-directing-knowledge/OPENING-HERO-KEYFRAME.md` |
+| `L2.multi_actor_blocking` | 多人关系线、三角形调度、遮挡层次 | 多人对话、群戏、主次调度 | 单人镜头 | — | `BLOCKING.md` §2.3、§4 |
+| `L2.visual_motif` | 视觉母题与母题变奏 | 需要母题设计 | 不强制每镜使用视觉母题 | — | `DIRECTING.md` §5 |
+
+> 通用构图（COMPOSITION.md）与视觉叙事（VISUAL-NARRATIVE.md）正文由 HR-G 增补；克苏鲁/超现实（cosmic-horror.md）由 HR-H 独立隔离增补。
+
+## 6. L3 · 特殊风格与案例层（默认隔离，必须显式选择）
+
+| ID | 类型 | 能力 | 加载条件 | 排除条件 | 依赖 | 文件入口 |
+|---|---|---|---|---|---|---|
+| `L3.ink_wash_wuxia` | 风格 | 水墨武侠摄影美学、世界规则、材质与节奏 | 明确要求水墨武侠/写意武侠 | 未 `select` 即隔离；明确不要武侠 | — | `references/style-packs/ink-wash-wuxia.md` |
+| `L3.heavy_mecha_tokusatsu` | 风格 | 重型机甲特摄：尺度、轴线、战损、暴雨反馈 | 明确要求重型机甲/特摄 | 未 `select` 即隔离；明确不要机甲 | — | `references/style-packs/heavy-mecha-tokusatsu.md` |
+| `L3.magitek_fantasy` | 风格 | 魔导奇幻：符文武器、法阵、护盾、能量代价 | 明确要求魔导/魔法机械奇幻 | 未 `select` 即隔离；明确不要魔法 | `L2.vfx_directing` | `references/style-packs/magitek-fantasy.md` |
+| `L3.cosmic_horror` | 风格（预留） | 克苏鲁、非欧几何、认知侵蚀、精神冲击 | 明确要求且 HR-H 风格包已随包 | 未随包提供；日常/写实项目 | — | 未随包（`status: planned`） |
+| `L3.victorian_romanticism` | 风格（预留） | 维多利亚/古典浪漫室内、肖像光线与服饰 | 明确要求且已随包 | 未随包提供 | — | 未随包（`status: planned`） |
+| `L3.hit_and_run_case` | 案例（未随包） | 月轮/新月/金色法阵、墓园/魔女/巨兽、非欧几何/认知侵蚀等原始案例元素 | 用户提供该案例并明确要求借鉴 | 默认隔离；不得由通用技法反推 | — | 未随包（`status: not_packaged`） |
+| `L3.action_vfx_reference_patterns` | 案例 | 武打/特效/特摄参考提示词与复盘 | 需对照原始参考写法且项目已选 | 默认隔离；不得复制角色/场景/数值 | — | `references/source-library/action-vfx-reference-patterns.md` |
+| `L3.jushen_gaoda_case` | 案例 | 巨神高达 63 条语料机制索引 | 需目标水平参照且项目已选 | 默认隔离 | — | `references/source-library/jushen-gaoda-case-index.md` |
+| `L3.video_reverse_t2va_13` | 案例 | 13 支视频历史反推提示词与对照 | 视频反推探索且项目已选 | 默认隔离；不是现行模板 | — | `references/source-library/video-reverse-t2va-13.md` |
+| `L3.hero_action_cases` | 案例 | Hero 动作/开场迭代案例与复盘（G6、俯拍伸手回撤） | 明确借鉴该案例机制 | 默认隔离；不照搬初始姿势 | — | `references/source-library/hero-actions/` 两篇 |
+
+## 7. Hit & Run 知识归属（吸收但隔离）
+
+| 知识内容 | 归属 | 加载条件 |
+|---|---|---|
+| 摄影机超越与重新捕捉 | `L2.high_speed_camera` | 高速运动镜头 |
+| 爆发、制动、换位 | `L2.explosive_momentum` | 复杂动作 |
+| Moving Hero | `L2.moving_hero` | 动态 Hero 设计 |
+| 动作与情绪交叉剪辑 | `L2.emotional_montage` | 有对应叙事需求 |
+| 多级视觉尺度递进 | `L2.visual_scale_escalation` | 视觉高潮设计 |
+| 前中后景与负空间 | `L2.front_mid_back_negative_space`（通用构图） | 摄影设计 |
+| 连续攻防与接触反馈 | `L2.combat_melee` | 武打或战斗 |
+| 移动施法 | `L2.mobile_casting`（L2 专业分支） | 明确存在施法 |
+| 多阶段能量释放 | `L2.multi_stage_energy`（L2 专业分支） | 明确存在能量特效 |
+| 月轮、新月、金色法阵 | `L3.hit_and_run_case` / 对应 L3 风格包 | 对应风格或项目授权 |
+| 墓园、魔女、巨兽 | `L3.hit_and_run_case` | 明确借鉴该案例 |
+| 非欧几何、认知侵蚀 | `L3.cosmic_horror` / `L3.hit_and_run_case`（预留） | 超现实或克苏鲁需求 |
+
+舞蹈/MV 的迁移写法（速度反差、动量继承、重拍定势、快速回脸）只在 `L2` 条目/`DANCE-SPACE.md §9` 中描述技法本身，不携带月轮、法阵、墓园、魔女、巨兽等原始案例元素。
+
+## 8. 命令与诚实边界
+
+- `python scripts/h3av.py knowledge browse --route R [--project P]`：查看四层索引、四态、默认导航（L1）与条件技法/隔离风格；不返回正文。
+- `python scripts/h3av.py knowledge search --library all "术语" [--project P]`：定位原文行号；`--project` 下 `excluded` 条目直接跳过并列出 `excluded_skipped`。
+- `python scripts/h3av.py knowledge context --project P [--shot ID]`：按项目 `knowledge_policy` 与镜头 `knowledge_refs` 输出每镜注入清单、未注入的项目已选知识及问题。
+- `python scripts/h3av.py knowledge check [--repo] [--project P]`：事实检查——索引入口/文件存在、路由兼容、依赖可解析、排除项未加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格。
+- 脚本只约束 Skill 自己构建的上下文、阅读计划、检索与结构化镜头引用；**不能证明外部 AI 从未自行读取其他文件**，也不按关键词判断画面是否“克苏鲁”或是否有艺术质量，不强制每镜使用视觉母题，不以 Token 数作为艺术质量指标。

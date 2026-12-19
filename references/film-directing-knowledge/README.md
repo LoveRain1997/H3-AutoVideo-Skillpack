@@ -17,16 +17,43 @@
 
 本知识层**不产出** JSON、不新增 Gate、不改写提示词、不替代导演。导演读完它之后，仍要在自己的业务产物里作出选择，并留下理由。
 
-## 2. 四层结构
+## 2. 判断层索引（L1 业务导演 / L2 专业技法）
 
-| 层 | 文件 | 管什么 | 不管什么 |
+本目录是判断层索引：按**能力 + 适用条件 + 排除条件**选择文件，不要求整目录通读；具体镜头级授权见 `../KNOWLEDGE_INDEX.md`。L3 特殊风格与案例（`../style-packs/`、`../source-library/`）默认隔离，不在本目录默认加载范围内。
+
+| 层 | 文件 | 管什么 | 加载条件 / 排除条件 |
 |---|---|---|---|
-| A 术语与概念 | `GLOSSARY.md` | 统一词义、英文原名、适用边界 | 不提供万能公式 |
-| B 导演判断 | `DIRECTING.md` | Spine、戏剧块、支点、类型合同、视点、形式、全片声明 | 不替导演做最终选择 |
-| C 场景、表演与镜头设计 | `BLOCKING.md`、`ACTING.md`、`CAMERA-EDIT-SOUND.md`、`DANCE-SPACE.md`、`COMBAT-CHOREOGRAPHY.md`、`VFX-DIRECTING.md` | 空间、走位、表演、摄影、剪辑、声音、舞蹈空间、武打动作链与特效因果 | 不写 H3 正文 |
-| D 资产与 H3 实现映射 | `ASSET-STATES.md` + 各卡片「H3 落点」 | 身份/状态/运行时参考帧、字段映射、兵器/机甲战损状态继承 | 不新增 H3 字段族或资产系统 |
-| E 开场视觉入口 | `OPENING-HERO-KEYFRAME.md` | 导演式英雄特写开场的判断、两条创作路径、双角色接线与审查 | 不做封面图生成，不新增项目/资产系统 |
-| F 武打、特效与特摄 | `COMBAT-CHOREOGRAPHY.md`、`VFX-DIRECTING.md` + `references/style-packs/` 三套风格包 | 六阶段攻防链、八类动作、兵器/机甲实体与战损、六层特效、世界规则、冲击帧边界 | 不建独立动作/特效母稿或机甲资产库，不写 H3 正文 |
+| L1 | `GLOSSARY.md` | 统一词义、英文原名、适用边界 | 术语对齐时读；不提供万能公式 |
+| L1 | `DIRECTING.md` | Spine、戏剧块、支点、类型合同、视点、形式、全片声明、§5A 艺术构思 | 设计阶段全片判断；按需读 §5A，不要求整篇背 |
+| L1 | `BLOCKING.md` | 空间基线、走位、关系线、遮挡、位移触发 | 需要空间调度时；多人细分见 `L2.multi_actor_blocking` |
+| L1 | `ACTING.md` | 表演与情绪导演：目标、障碍、动作、调整、潜文本 | 有角色表演/情绪转折时 |
+| L1 | `CAMERA-EDIT-SOUND.md` | 镜头家族、光线、视觉分句、切点、声音桥 | 设计机位/剪辑/声音时；交叉剪辑细分见 `L2.emotional_montage`，前后景/负空间见 `L2.front_mid_back_negative_space` |
+| L1 | `DANCE-SPACE.md` | 舞句空间谱、进入离开区域、搭档与镜头关系；§9 动量继承/速度反差 | 舞蹈/动作迁移路线；§9 仅在 `L2.explosive_momentum` 被选择时作为技法加载 |
+| L1 | `ASSET-STATES.md` | 身份/稳定状态/运行时状态/世界资产四层与参考帧继承 | 涉及资产状态/换装/连续镜头时 |
+| L2 | `OPENING-HERO-KEYFRAME.md` | 导演式英雄特写开场的判断、两条创作路径、双角色接线与审查 | `L2.hero_composition`：仅启用开场英雄特写或 Hero 构图时；不做封面图生成，不新增资产系统 |
+| L2 | `COMBAT-CHOREOGRAPHY.md` | 六阶段攻防链、Hit & Run 连续攻防循环、八类动作、兵器/机甲实体与战损 | `L2.combat_melee`：仅武打/群战/近身对抗；普通对话、日常舞蹈排除 |
+| L2 | `VFX-DIRECTING.md` | 六层特效、因果、世界规则、遮挡可读性、冲击帧边界、移动施法/多阶段蓄放 | `L2.vfx_directing` 及专业分支 `L2.mobile_casting` / `L2.multi_stage_energy` / `L2.visual_scale_escalation`：仅明确存在特效/施法/能量时；用户明确不要特效即排除 |
+
+**不默认加载**：L3 风格包（`../style-packs/ink-wash-wuxia.md`、`heavy-mecha-tokusatsu.md`、`magitek-fantasy.md` 及预留的 cosmic-horror / victorian）与案例库（`../source-library/action-vfx-reference-patterns.md`、`jushen-gaoda-case-index.md` 等）默认隔离，须项目 `knowledge_policy.select` 显式选择，且只在声明该知识的镜头 `knowledge_refs` 中进入上下文。
+
+### Hit & Run 知识归属
+
+| 知识内容 | 归属 | 加载条件 |
+|---|---|---|
+| 摄影机超越与重新捕捉 | `L2.high_speed_camera`（`skills/h3-camera-director/references/trajectory-and-review.md §11`） | 高速运动镜头 |
+| 爆发、制动、换位 | `L2.explosive_momentum`（`DANCE-SPACE.md §9`、`trajectory-and-review.md §11`） | 复杂动作 |
+| Moving Hero | `L2.moving_hero` | 动态 Hero 设计 |
+| 动作与情绪交叉剪辑 | `L2.emotional_montage`（`CAMERA-EDIT-SOUND.md §3`） | 有对应叙事需求 |
+| 多级视觉尺度递进 | `L2.visual_scale_escalation`（`VFX-DIRECTING.md §1.1`） | 视觉高潮设计 |
+| 前中后景与负空间 | `L2.front_mid_back_negative_space`（通用构图知识） | 摄影设计 |
+| 连续攻防与接触反馈 | `L2.combat_melee`（`COMBAT-CHOREOGRAPHY.md`） | 武打或战斗 |
+| 移动施法 | `L2.mobile_casting`（L2 专业分支） | 明确存在施法 |
+| 多阶段能量释放 | `L2.multi_stage_energy`（L2 专业分支） | 明确存在能量特效 |
+| 月轮、新月、金色法阵 | `L3.hit_and_run_case` / 对应 L3 风格包 | 对应风格或项目授权 |
+| 墓园、魔女、巨兽 | `L3.hit_and_run_case` | 明确借鉴该案例 |
+| 非欧几何、认知侵蚀 | `L3.cosmic_horror` / `L3.hit_and_run_case`（预留） | 超现实或克苏鲁需求 |
+
+**不能因为某种通用技法来自一个特殊风格案例，就让 AI 必须读取整个案例。**
 
 ## 3. 业务线怎么调用
 
@@ -61,14 +88,16 @@
 5. 第二套导演 JSON、第二套分镜格式、第二套审核总分；
 6. 无署名批量复制整个知识库。
 
-## 6. 使用顺序
+## 6. 使用顺序（索引先行、按需读取、默认隔离）
 
-1. 先用 `GLOSSARY.md` 把词义对齐，避免“戏剧块”“表演拍”“支点”各说各话。
-2. 用 `DIRECTING.md` 定 Spine / 类型合同 / 视点 / 形式 / 全片声明；这是 P0A–P1 的判断。
-3. 短剧进入 `BLOCKING.md` 建空间基线，再进入 `ACTING.md` 设计表演；舞蹈进入 `DANCE-SPACE.md`，只用空间关系，不套静态站位锁定。
-4. 用 `CAMERA-EDIT-SOUND.md` 把空间、表演接到机位、切点、光线与声音；用 `ASSET-STATES.md` 判断身份/服装/道具/参考帧的版本关系；需要设计开场视觉入口时读 `OPENING-HERO-KEYFRAME.md`，再决定是否启用 `opening_hero_keyframe`。有武打、群战、机甲或特摄场面时读 `COMBAT-CHOREOGRAPHY.md` 与 `VFX-DIRECTING.md`，按需参照 `references/style-packs/` 的风格包，写入 `combat_events` / `vfx_events` / `blocking.prop_states`。
-5. 把判断写进现有 Schema 字段，写不进去的说明现有 Schema 缺字段，先改 Schema，不另起一份 JSON。
-6. 最后才写 H3 提示词；提示词里不出现术语名，只出现观众能看到、听到的事实。
+1. 先读 `../KNOWLEDGE_INDEX.md` 的层级/状态/适用条件，确定本任务真正需要的模块；不是每个任务都要读完全部文件。
+2. 术语没对齐时查 `GLOSSARY.md` 的相关条目；L1 导演判断按实际阶段问题读 `DIRECTING.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` 的对应小节。
+3. L2 技法按镜头需求选择（如高速摄影、Moving Hero、复杂编舞、交叉剪辑、微表情、多人调度、视觉母题）：先在项目 `knowledge_policy.select` 声明，再在镜头 `knowledge_refs` 声明；未选择的 L2 只保持 `available` 可检索，不进入上下文。
+4. 只有明确存在武打/近身对抗才读 `COMBAT-CHOREOGRAPHY.md`；只有明确存在特效/施法/能量才读 `VFX-DIRECTING.md` 及对应专业分支。普通文戏、日常舞蹈不读，也不写 `combat_events` / `vfx_events`。
+5. 需要设计开场视觉入口时读 `OPENING-HERO-KEYFRAME.md`（`L2.hero_composition`），再决定是否启用 `opening_hero_keyframe`。
+6. **L3 风格包与案例默认隔离**：`references/style-packs/` 与 `references/source-library/` 里的特殊风格/案例只有项目 `knowledge_policy.select` 显式授权且镜头 `knowledge_refs` 声明时才加载；不得因为选了某个 L2 技法就带入某个案例的角色、场景、法阵、怪物或数值。
+7. 优先级：用户明确要求与禁止项 ＞ 参考图视觉权责与项目锁定 ＞ 当前场景/镜头导演意图 ＞ 已选 L3 风格 ＞ 已选 L2 技法 ＞ 历史案例建议。低优先级不得覆盖高优先级授权（如用户要求参考图白天自然光，即选克苏鲁风格也不得改黑夜；用户不要特效，即选高速摄影也不得生成能量冲击波）。
+8. 把判断写进现有 Schema 字段，写不进去的说明现有 Schema 缺字段，先改 Schema，不另起一份 JSON；最后才写 H3 提示词，提示词里不出现术语名，只出现观众能看到、听到的事实。
 
 ---
 

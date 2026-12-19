@@ -240,52 +240,93 @@ def standalone_plan(skill, route=None):
             "deferred": [], "excluded": []}
 
 
-def knowledge_browse(route=None, stage="design", policy=None):
-    """Navigation, not a reading receipt or an artistic recommendation."""
-    contract = load_contract()
+def knowledge_browse(route=None, stage="design", policy=None, root=None, contract=None,
+                     resolved=None):
+    """Index-level navigation with four knowledge states; never body text.
+
+    L0/L1 are the route's required contract/director layer, L2 techniques are
+    conditional (available by default), L3 style/case knowledge is isolated by
+    default and only becomes ``selected`` through a project knowledge_policy.
+    """
+    import knowledge_architecture as ka
+    contract = contract if contract is not None else load_contract()
     policy = policy if policy is not None else contract.get("progressive", {})
     standalone = standalone_routes(policy)
     if route is not None and route not in contract.get("routes", {}) and route not in standalone:
         raise ValueError("unknown video route: " + route)
     if stage not in STAGES:
         raise ValueError("unknown stage: " + stage)
-    out = {"route": route, "stage": stage, "libraries": [], "motion": None,
-           "shared_cases": [], "method": "navigation_only",
-           "note": "先了解创作可能性，再按任务选择原文。分类仅导航，不是动作白名单；不强制全读、跨族配额或额外回执。"}
+    arch = policy.get("knowledge_architecture", {})
+    kres = resolved or ka.resolve(route, root=root, contract=contract)
+    ents = policy.get("knowledge_entries", {})
+    out = {"route": route, "stage": stage,
+           "layers": arch.get("layers", {}), "states_definition": arch.get("states", {}),
+           "precedence": arch.get("precedence", []),
+           "precedence_rule": arch.get("precedence_rule", ""),
+           "index": ka.INDEX_REL, "index_rule": arch.get("index_rule", ""),
+           "policy": kres.get("policy"), "issues": kres.get("issues", []),
+           "libraries": [], "conditional_techniques": [], "isolated": [],
+           "selected": [], "excluded": [], "motion": None, "shared_cases": [],
+           "method": "navigation_only",
+           "state_note": kres.get("state_note", ""),
+           "honesty_boundary": kres.get("honesty_boundary", ""),
+           "note": "先读索引（能力/适用条件/排除条件/文件入口），再按导演问题读取原文。"
+                   "分类仅导航，不是动作白名单；不强制全读、跨族配额或额外回执。"}
     if route in standalone:
         out["standalone_skill"] = standalone[route]
-        out["note"] = ("独立业务路线导航：按需读取六篇知识与自检卡；原文用 "
+        out["note"] = ("独立业务路线导航：按需读取适用知识与自检卡；原文用 "
                        f"reading page --skill {standalone[route]} --path PATH，"
                        "或用 knowledge search --library " + route + " \"术语\" 定位章节。"
                        "不建视频工程，不进入视频阶段回执。")
+    out["states"] = {k: kres["states"][k] for k in ("required", "selected", "available", "excluded")}
     if stage not in ("design", "prompts"):
         out["note"] = "此阶段以 reading plan 的执行合同为准；创作探索可查 design/prompts。"
         return out
+
+    # Route default navigation: only L1 libraries marked default_navigation.
     for name, lib in policy.get("knowledge_libraries", {}).items():
         if route and lib.get("routes") and route not in lib["routes"]:
             continue
-        out["libraries"].append({"name": name, "purpose": lib.get("purpose", ""),
+        if not lib.get("default_navigation", True):
+            continue
+        out["libraries"].append({"name": name, "layer": lib.get("layer", "L1"),
+                                 "purpose": lib.get("purpose", ""),
                                  "files": lib["files"]})
     # Library isolation is default loading order, not capability isolation: a
     # route keeps its own default navigation, while other route libraries stay
     # listed as on-demand cross-route retrieval (e.g. a drama director who
     # decides on an original song can find music knowledge without switching
     # the project route).
-    cross = [{"name": name, "purpose": lib.get("purpose", ""),
+    cross = [{"name": name, "layer": lib.get("layer", "L1"), "purpose": lib.get("purpose", ""),
               "files": lib["files"], "routes": lib.get("routes") or []}
              for name, lib in policy.get("knowledge_libraries", {}).items()
-             if route and lib.get("routes") and route not in lib["routes"]]
+             if route and lib.get("default_navigation", True)
+             and lib.get("routes") and route not in lib["routes"]]
     if cross:
         out["cross_route_libraries"] = cross
         out["cross_route_note"] = ("不属于当前路线的默认导航；需要其它领域创作时可按需检索"
                                    "（knowledge search --library NAME \"术语\"）或交给对应专业导演，"
                                    "不改变当前工程主业务路线，也不要求默认加载。")
+    for eid in sorted(ents):
+        entry = ents[eid]
+        routes = entry.get("routes") or []
+        if route and routes and route not in routes:
+            continue
+        view = ka.entry_view(eid, entry, kres["entry_states"].get(eid, ""))
+        if entry.get("layer") == "L2":
+            out["conditional_techniques"].append(view)
+        elif entry.get("layer") == "L3":
+            out["isolated"].append(view)
+            if entry.get("case"):
+                out["shared_cases"].append({
+                    "id": eid, "title": view["title"], "state": view["state"],
+                    "status": view["status"], "paths": ka.entry_paths(entry)})
+    out["selected"] = [ka.entry_view(eid, ents[eid], "selected") for eid in kres["states"]["selected"]]
+    out["excluded"] = list(kres["states"]["excluded"])
     if route in (None, "dance", "motion_transfer"):
         out["motion"] = {"path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
                          "purpose": "跨族身体机制、完整动作链和摄影范本；按音乐和身体任务组合、变奏",
                          "navigation": "reading page --outline；knowledge search --motion ID/动作机制"}
-    out["shared_cases"] = [source for source in policy.get("knowledge_sources_shared", [])
-                           if not route or not source.get("routes") or route in source["routes"]]
     # Creative discovery is optional navigation, never a receipt or judgement.
     if route in (None, "dance", "drama"):
         out["creative_exploration"] = {
@@ -300,7 +341,9 @@ def knowledge_browse(route=None, stage="design", policy=None):
             ),
             "note": "按实际艺术难题探索与阅读；无需打卡、固定候选或新增门禁。"
         }
-    out["next"] = "按当前导演问题阅读完整适用原文（reading page --outline 或直接打开）；先探索可能性，明确机制后可用 knowledge search --library all。"
+    out["next"] = ("先读 references/KNOWLEDGE_INDEX.md；L2 技法按镜头需要在 knowledge_policy.select 选择，"
+                   "L3 风格/案例默认隔离、明确需要才选择；项目镜头用 knowledge_refs 声明本镜所用知识，"
+                   "用 knowledge context --project P 查看注入结果，knowledge check 核对排除与授权。")
     return out
 
 
@@ -314,7 +357,11 @@ def reading_plan(root, route, stage, scope=None):
     # narrow ambiguous inputs or authorize stage registration.
     scope = ("unknown" if scope is None and scope_info["reasons"]
              else query_scope(scope_info, scope))
-    policy = load_contract().get("progressive", {})
+    contract_doc = load_contract()
+    policy = contract_doc.get("progressive", {})
+    import knowledge_architecture as ka
+    kres = ka.resolve(route, root=root, contract=contract_doc)
+    ents = policy.get("knowledge_entries", {})
     platforms = policy.get("platforms", {})
     stages = {key: set(policy.get("stages", {}).get(key, [])) for key in STAGES}
     assigned = set().union(*stages.values(), platforms.values())
@@ -341,19 +388,31 @@ def reading_plan(root, route, stage, scope=None):
                     focus[rel] = row.get("focus_why", "Read the applicable specialist rules before acting.")
             for key in parent_stages:
                 stages[key].add(rel)
+    excluded_paths = set()
+    for eid in kres["states"]["excluded"]:
+        excluded_paths.update(ka.entry_paths(ents.get(eid, {})))
+    # Default route navigation = L1 libraries only.  L2 stays available (index
+    # only) and L3 stays isolated unless the project explicitly selected it.
     knowledge_paths = set()
     for library in policy.get("knowledge_libraries", {}).values():
         if library.get("routes") and route not in library["routes"]:
             continue
-        knowledge_paths.update(library["files"])
-    navigation = knowledge_browse(route, stage, policy)
+        if not library.get("default_navigation", True):
+            continue
+        knowledge_paths.update(f for f in library["files"] if f not in excluded_paths)
+    selected_paths = {}
+    for eid in kres["states"]["selected"]:
+        for rel in ka.entry_paths(ents.get(eid, {})):
+            if rel not in excluded_paths:
+                selected_paths[rel] = eid
+    knowledge_paths.update(selected_paths)
+    navigation = knowledge_browse(route, stage, policy, root=root,
+                                  contract=contract_doc, resolved=kres)
     # The artistic method is an applicable focus source, not a gate or full-library load.
     # Surface it in the first-screen reading plan before an open creative task is designed.
     creative = navigation.get("creative_exploration", {})
     if stage == "design" and route in ("dance", "drama") and creative.get("method") in knowledge_paths:
         focus[creative["method"]] = "读取 §5A：从目标观看效果探索、比较和试演；按具体创作问题应用，不设候选配额。"
-    knowledge_paths.update(source["path"] for source in policy.get("knowledge_sources_shared", [])
-                           if not source.get("routes") or route in source["routes"])
     for key in ("design", "prompts"):
         stages[key].update(knowledge_paths)
     by_path = {item["path"]: item["why"] for item in files}
@@ -381,9 +440,20 @@ def reading_plan(root, route, stage, scope=None):
             bucket = "on_demand"
             record["bind_source"] = True
             record["why"] = "权威合同或字段参考：按实际问题查原文；保留来源版本"
+        elif rel in excluded_paths:
+            bucket = "excluded"
+            record["knowledge_state"] = "excluded"
+            record["why"] = "knowledge_policy 排除或 L3 默认隔离：不得主动加载"
         elif rel in knowledge_paths:
             bucket = "on_demand" if stage in applicable else "deferred"
-            record["why"] = "专业知识：按导演问题检索，不默认全文注入"
+            if rel in selected_paths:
+                record["knowledge_state"] = "selected"
+                record["knowledge_entry"] = selected_paths[rel]
+                record["why"] = (f"已选知识（{selected_paths[rel]}）：仅在声明的镜头/意图中加载；"
+                                 "未声明该知识的镜头不注入")
+            else:
+                record["knowledge_state"] = "required"
+                record["why"] = "当前路线 L1 导演知识：按导演问题检索，不默认全文注入"
         elif rel in policy.get("on_demand", []):
             bucket = "on_demand"
         else:
@@ -391,6 +461,13 @@ def reading_plan(root, route, stage, scope=None):
         plan[bucket].append(record)
     plan["focus_sources"] = [{"path": row["path"], "why": focus[row["path"]]}
                              for row in plan["on_demand"] if row["path"] in focus]
+    plan["knowledge"] = {
+        "index": ka.INDEX_REL, "policy": kres["policy"],
+        "states": {k: kres["states"][k] for k in ("required", "selected", "available", "excluded")},
+        "issues": kres["issues"], "precedence": kres["precedence"],
+        "state_note": kres["state_note"],
+        "honesty_boundary": kres["honesty_boundary"],
+    }
     if stage in ("design", "prompts") and not (scope == "design_only" and stage == "prompts"):
         plan["knowledge_navigation"] = navigation
     return plan
@@ -784,6 +861,9 @@ def stage_execution_card(plan, max_bytes=EXECUTION_CARD_BYTES):
             "incomplete_cards": [p["path"] for p in pages if not p["range_complete"]],
             "sources_index": index,
             "focus_sources": plan.get("focus_sources", []),
+            "knowledge_index": "references/KNOWLEDGE_INDEX.md",
+            "knowledge_states": {k: (plan.get("knowledge", {}).get("states", {}) or {}).get(k, [])
+                                 for k in ("selected", "excluded")},
             "pending_sections": [i["path"] for i in items
                                  if i["path"] not in {p["path"] for p in pages}],
             "note": "首次进入阶段的精简执行卡：仅含核心专业卡正文与当前来源索引。"

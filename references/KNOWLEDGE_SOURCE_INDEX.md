@@ -2,6 +2,8 @@
 
 The rules in this Skillpack are organized from the following source materials. The version/source status matters: do not silently substitute a newer, older or incomplete copy.
 
+> **阅读导航（2026-12-20 HR-00）**：本文件记录**来源与证据**；按层选择知识请看 `KNOWLEDGE_INDEX.md`（L0–L3 分层、required/selected/available/excluded 四态、优先级与文件入口）。L3 风格包/案例默认隔离，索引与正文分离；`history/source` 的存在不构成默认读取理由。
+
 ## 1. Canonical dance motion library
 
 **Source:** `LoveRain1997/h3-prompt-journal`
@@ -210,10 +212,12 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 **Source:** 用户提供的武打/特效/特摄参考提示词与实战复盘（水墨武侠 8 段、重型机甲特摄 8 段、魔导战斗 12 条避坑）。
 
 **Local files:**
-- `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` — 六阶段攻防链、八类动作（适用/前置/执行/结束/摄影/失败）、兵器实体登记、机甲拓扑与战损继承
-- `references/film-directing-knowledge/VFX-DIRECTING.md` — 六层特效、动作阶段因果、世界规则优先、遮挡可读性、冲击帧/顿帧/变速请求边界、声音派生
-- `references/style-packs/ink-wash-wuxia.md`、`references/style-packs/heavy-mecha-tokusatsu.md`、`references/style-packs/magitek-fantasy.md` — 三套实战风格包
-- `references/source-library/action-vfx-reference-patterns.md` — 来源案例与需按现行规则改写的写法对照
+- `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` — L2（`L2.combat_melee`）：六阶段攻防链、Hit & Run 连续攻防循环、八类动作（适用/前置/执行/结束/摄影/失败）、兵器实体登记、机甲拓扑与战损继承
+- `references/film-directing-knowledge/VFX-DIRECTING.md` — L2（`L2.vfx_directing`，专业分支 `L2.mobile_casting` / `L2.multi_stage_energy` / `L2.visual_scale_escalation`）：六层特效、动作阶段因果、世界规则优先、遮挡可读性、冲击帧/顿帧/变速请求边界、声音派生
+- `references/style-packs/ink-wash-wuxia.md`、`references/style-packs/heavy-mecha-tokusatsu.md`、`references/style-packs/magitek-fantasy.md` — **L3 风格包，默认隔离**（须项目 `knowledge_policy.select` 显式选择，索引见 `references/style-packs/INDEX.md`）
+- `references/source-library/action-vfx-reference-patterns.md` — **L3 案例，默认隔离**（来源案例与需按现行规则改写的写法对照，索引见 `references/source-library/INDEX.md`）
+
+**Hit & Run 归属（2026-12-20）**：通用技法分别归入 L2 条目（`L2.high_speed_camera`、`L2.explosive_momentum`、`L2.moving_hero`、`L2.emotional_montage`、`L2.visual_scale_escalation`、`L2.front_mid_back_negative_space`、`L2.combat_melee`、`L2.mobile_casting`、`L2.multi_stage_energy`）；原始案例专属元素（月轮/新月/金色法阵、墓园/魔女/巨兽、非欧几何/认知侵蚀）归入 L3 预留条目 `L3.hit_and_run_case` / `L3.cosmic_horror`，**未随包收录**，只在用户提供该案例并明确要求借鉴时使用，不得从通用技法反推，也不可让通用技法任务被迫读取整个案例。
 
 **Evidence:** `user_provided_reference_prompt_unverified`。案例中的导演层数字（焦段、角度、速度倍率、帧级顿帧/冲击帧）与夸张形容词不照抄进 H3 正文；不是现行语法规范或真实出片证据。**Role:** 判断层，写进现有 `drama-plan-v2` 的 `combat_events` / `vfx_events` / `blocking.prop_states`，不新增母稿、门禁或机甲资产库。
 

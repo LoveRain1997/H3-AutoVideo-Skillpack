@@ -239,6 +239,15 @@
           "continuity_anchor": {
             "type": "string"
           },
+        "knowledge_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^L[23]\\.[a-z0-9_]+$"
+          },
+          "uniqueItems": true,
+          "description": "可选：本镜头实际使用的 L2/L3 知识 ID（如 L2.high_speed_camera）。必须是 task/creative_context.json knowledge_policy.select 的子集；项目已选但本镜未声明的风格不注入本镜。"
+        },
           "claim": {
             "enum": [
               "lossless_guide",

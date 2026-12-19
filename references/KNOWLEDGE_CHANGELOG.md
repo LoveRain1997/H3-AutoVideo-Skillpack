@@ -1,5 +1,16 @@
 # Knowledge Changelog
 
+## HR-00 — 知识分层、按需加载与风格隔离 (2026-12-20)
+
+- 原则：**共享能力不等于共享风格，知识可用不等于默认读取**。知识架构分四层：L0 核心执行（必读）、L1 业务导演（按路线必读）、L2 专业技法（按镜头需求选择）、L3 特殊风格与案例（默认隔离）。
+- `core/quality/route-reading-contract.json` 新增 `progressive.knowledge_architecture`（层/四态/6 级优先级/策略位置/索引路径/诚实边界）与 `progressive.knowledge_entries`（34 个条目：9 L1 / 15 L2 / 10 L3）。`knowledge_libraries` 中 camera/performance/drama/dance/continuity/music 为 L1 默认导航；`combat` 降为 L2（仅 COMBAT-CHOREOGRAPHY/VFX-DIRECTING）；`action`、`style_packs`、`hero_actions` 为 L3 `default_navigation:false`；`knowledge_sources_shared` 的 4 个案例标 L3 且 `selection: explicit`。
+- Hit & Run 知识重新归属：摄影机超越/重新捕捉、爆发制动换位、Moving Hero、动作与情绪交叉剪辑、多级视觉尺度递进、前后景与负空间、连续攻防接触反馈、移动施法、多阶段能量释放归 L2；月轮/新月/金色法阵、墓园/魔女/巨兽、非欧几何/认知侵蚀归 L3 案例 `L3.hit_and_run_case`（未随包，须用户提供案例并授权）。通用技法不得携带案例元素。
+- 四态：`required` / `selected` / `available`（可检索不进上下文，不等于推荐全读）/ `excluded`（明确排除）。项目级策略 `task/creative_context.json -> knowledge_policy`（`select` / `exclude` / `exclude_layers`）；镜头级 `knowledge_refs` 位于 `storyboard.json` shots、`drama-plan.json` shots、`transfer-plan.json` segments、`galgame story-master.json` scenes（schema 均加可选字段）。
+- 镜头级风格隔离：项目 select 的 L3/L2 不等于每镜注入；单镜只收本镜 `knowledge_refs` 声明且项目已授权的条目。优先级：用户要求/禁止 ＞ 参考图权责与项目锁定 ＞ 当前场景/镜头导演意图 ＞ 已选 L3 风格 ＞ 已选 L2 技法 ＞ 历史案例建议。
+- 新增 `tools/knowledge_architecture.py`：`resolve()` 输出四态与 issue code（未知 ID/策略无效/冲突/路由不兼容/未打包/依赖缺失），`shot_context()` 计算镜头注入清单并检查未授权/被排除/未知引用，`check_repo()` 校验索引存在、条目/依赖、库文件覆盖、L3 未进默认导航或路线必读列表。`tools/reading_receipt.py`：`knowledge_browse` 改为索引级四态；`reading_plan` 仅将 L1 默认导航与项目 selected 路径列入知识路径；`stage_execution_card` 增加索引与四态摘要。`scripts/h3av.py`：`knowledge browse/search` 支持 `--project`（search 跳过 excluded），新增 `knowledge context --project P [--shot S]` 与 `knowledge check [--project P | --repo]`，`_gate_contract_check` 接入 `check_project`。
+- 文档：新增 `references/KNOWLEDGE_INDEX.md`、`references/style-packs/INDEX.md`、`references/source-library/INDEX.md`；更新 `references/film-directing-knowledge/README.md`、`references/agent-knowledge-use-protocol.md`、`references/KNOWLEDGE_SOURCE_INDEX.md`、`SKILL.md`、`AGENT_ROUTE_GUIDE.md` 与 intent-router / drama-director / h3-camera-director 知识查询说明。
+- 诚实边界：脚本只检查 Skill 自身构建的上下文/索引/检索/结构化引用，不能证明外部 AI 未读取其他文件；不按关键词判断画面风格，不以 Token 数作为艺术质量指标。
+
 
 ## Rev0.17.0 — engine semantics, LoRA host linears, syntax and anchor chain (2026-12-12)
 

@@ -104,6 +104,7 @@
           "location": {"type": "string", "pattern": "^LOC[0-9]{2,}$"},
           "lighting": {"type": "string", "minLength": 4, "description": "可选：本场景的光线、时间、天气与色调设计（导演按剧情决定，不需要 Canon 账本记载）"},
           "style_variant": {"type": "string", "pattern": "^STY[0-9]{2,}$", "description": "可选：引用 constraints.style_variants 的 id（梦境/回忆/主观画面）"},
+          "knowledge_refs": {"type": "array", "items": {"type": "string", "pattern": "^L[23]\\.[a-z0-9_]+$"}, "uniqueItems": true, "description": "可选：本镜头实际使用的 L2/L3 知识 ID（必须是项目 knowledge_policy.select 的子集；未声明的风格不注入本镜）"},
           "characters": {"type": "array", "items": {"type": "string", "pattern": "^CH[0-9]{2,}$"}},
           "assets": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^A[0-9]{3,}$"}},
           "beats": {
