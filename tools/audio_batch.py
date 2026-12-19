@@ -61,6 +61,7 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds
             # One service session per backend group: consecutive jobs reuse the service
             # instead of stopping and re-warming between candidates.
             session = ace_session(group[0]) if backend == "ace" else nullcontext()
+            session_device = None
             with session:
                 for batch in groups:
                     if task_control.active_tasks(root):
@@ -83,11 +84,12 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds
                         policy=policy,
                         wait_seconds=wait_seconds,
                         gpu=gpu,
+                        device=session_device if backend == "ace" else None,
                     ) as lease:
                         start = time.monotonic()
                         try:
                             with log.open("xb") as stream:
-                                audio.launch(batch, stream)
+                                audio.launch(batch, stream, device=lease.get("device"))
                             if not all(audio.cached(j) for j in batch):
                                 raise ValueError("候选缺失")
                         except (
@@ -100,6 +102,8 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds
                                 f"{backend} 执行失败，已完成候选保留。查看 {log} ({type(exc).__name__})"
                             ) from exc
                         elapsed = round(time.monotonic() - start, 3)
+                        if backend == "ace" and session_device is None and lease.get("device") is not None:
+                            session_device = str(lease.get("device"))
                         done.append(
                             dict(
                                 backend=backend,
@@ -117,8 +121,7 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds
                 service = resource_runtime.external_service_evidence(backend)
             for entry, batch in zip(done, groups):
                 entry["service"] = dict(service)
-                if entry["service"].get("gpu_device") is None and entry["resource"].get("device") is not None:
-                    entry["service"]["gpu_device"] = entry["resource"]["device"]
+                resource_runtime.bind_service_gpu(entry["service"], entry["resource"])
                 entry["service"]["wait_seconds"] = entry["resource"].get("waited_seconds")
                 entry["service"]["inference_seconds"] = entry.get("inference_seconds")
                 if service.get("service_started_by_skill") and entry is done[0]:

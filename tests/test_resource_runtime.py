@@ -300,8 +300,10 @@ class Runtime(unittest.TestCase):
             yield
 
         launches = []
+        launch_devices = []
 
-        def fake_launch(grp, stream):
+        def fake_launch(grp, stream, device=None):
+            launch_devices.append(device)
             for job in grp:
                 path = Path(job["output"])
                 path.write_bytes(b"audio")
@@ -323,6 +325,8 @@ class Runtime(unittest.TestCase):
             entries = batch.execute(root, jobs)
         self.assertEqual(sessions, ["k1"], "two ACE candidates must share one service session")
         self.assertEqual(launches, ["k1", "k2"])
+        self.assertEqual(len(launch_devices), 2, "both ACE launches get the leased device")
+        self.assertTrue(all(d is not None for d in launch_devices))
         self.assertEqual(len(entries), 2)
         for entry, job in zip(entries, jobs):
             self.assertIn("resource", entry)
@@ -452,6 +456,26 @@ class Runtime(unittest.TestCase):
                 self.assertEqual(lease["service"]["end_status"], "running")
             # same lease file namespace as audio runtime
             self.assertTrue(Path(lease["lease"]["path"]).is_relative_to(self.home / "leases"))
+
+    def test_e_bind_service_gpu_keeps_symbolic_external_unverified(self):
+        import resource_runtime as rr
+
+        skill = {"service_started_by_skill": True, "gpu_device": "cuda"}
+        rr.bind_service_gpu(skill, {"device": "0"})
+        self.assertEqual(skill["gpu_device"], "0")
+        self.assertEqual(skill["gpu_device_reported"], "cuda")
+        self.assertTrue(skill["gpu_device_verified"])
+
+        external = {"service_started_by_skill": False, "gpu_device": "cuda"}
+        rr.bind_service_gpu(external, {"device": "0"})
+        self.assertEqual(external["gpu_device"], "cuda")
+        self.assertEqual(external["gpu_device_reported"], "cuda")
+        self.assertFalse(external["gpu_device_verified"])
+
+        external_numeric = {"service_started_by_skill": False, "gpu_device": "1"}
+        rr.bind_service_gpu(external_numeric, {"device": "0"})
+        self.assertEqual(external_numeric["gpu_device"], "1")
+        self.assertFalse(external_numeric["gpu_device_verified"])
 
 
 if __name__ == "__main__":

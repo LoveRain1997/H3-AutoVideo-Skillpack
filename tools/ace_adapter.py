@@ -107,6 +107,12 @@ def discover(base):
         "executable": str(exe),
         "version": None,
         "controls": {},
+        "runtime": {
+            "source": "installed CLI `ps --json` (read-only; never starts the service)",
+            "service_running": None,
+            "sheetsage2_available": None,
+            "probe_error": None,
+        },
         "evidence_levels": [
             "DISCOVERED", "INTEGRATED", "EXECUTION_VERIFIED",
             "CONTROL_OBSERVED", "CONTROL_VERIFIED", "UNVERIFIED", "UNSUPPORTED",
@@ -148,6 +154,26 @@ def discover(base):
         return report
     found = _VERSION.search(version_text)
     report["version"] = found.group(1) if found else None
+    try:
+        ps = subprocess.run(
+            [str(exe), "ps", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            check=False,
+        )
+        raw = (ps.stdout or "").strip()
+        if raw:
+            state = json.loads(raw)
+            if isinstance(state, dict):
+                if isinstance(state.get("running"), bool):
+                    report["runtime"]["service_running"] = state["running"]
+                if "sheetsage2" in state:
+                    report["runtime"]["sheetsage2_available"] = bool(state["sheetsage2"])
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        report["runtime"]["probe_error"] = f"{type(exc).__name__}: {exc}"[:200]
 
     run_flags = _flags(run_help)
     plan_fields = []
@@ -211,6 +237,23 @@ def discover(base):
             + (" mention SheetSage2" if "sheetsage" in sheet_text else " do not mention SheetSage2"),
         },
     }
+    cover_control = report["controls"].get("cover")
+    if isinstance(cover_control, dict) and cover_control.get("supported"):
+        availability = report["runtime"].get("sheetsage2_available")
+        cover_control["dependencies"] = [
+            {
+                "name": "sheet_sage2",
+                "required_for": ["reference transcription before --cover generation"],
+                "availability": (
+                    "UNKNOWN" if availability is None else
+                    "AVAILABLE" if availability else "MISSING"
+                ),
+                "note": (
+                    "ACE --cover 需要 SheetSage2 转写参考音频；服务运行时 `ps --json` "
+                    "报告 sheetsage2=false 时执行会失败。适配层会明确拒绝，不静默降级。"
+                ),
+            }
+        ]
     return report
 
 

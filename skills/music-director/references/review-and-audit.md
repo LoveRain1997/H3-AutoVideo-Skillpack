@@ -33,7 +33,7 @@
 |---|---|---|
 | 第一层：创作目标 | 音乐导演/总导演希望音乐怎样：曲式、段落能量、动机、配器、声线、情绪弧线、使用场景，以及候选生成时 `music-request.json.music_control` 记录的目标字段与优先级（`required` / `preferred`） | 读当前 `music-plan.json` / `director_intent` 解析与候选 `music_control`；用 `python scripts/h3av.py audio music-review --project P --candidate KEY` 查看 `layers.director_target` |
 | 第二层：实际提交 | 适配层实际传给 ACE 的字段与文本（`ace_plan.fields`、`ace_controls`、`ace-plan.txt`、`score.abc`、`reference-audio.*`、`whole_song` 等） | `layers.submitted`（来自 `music-request.json` 与实际提交文件哈希）；`ace-plan.txt` 是提交文件，不是模型内部计划 |
-| 第三层：模型内部计划 / Score 产物 | 模型实际改写/生成的内部计划（若候选目录有捕获的 `model-plan.json`）与模型输出 `score_output` 产物；未捕获时如实写 `captured: false`，不能把提交的 plan 当模型内部计划 | `layers.model_plan`；`score_output` 只证明文件存在/哈希，不证明遵循度 |
+| 第三层：模型内部计划 / Score 产物 | 模型实际改写/生成的内部计划（候选目录捕获的 `model-plan.json`，需在 `result.json.model_plan` 登记哈希）与模型输出 `score_output` 产物；未捕获时如实写 `captured: false`，不能把提交的 plan 当模型内部计划 | `layers.model_plan` 同时核对 `captured` 与 `receipt_registered`；`score_output` 有输入乐谱时核对 `provenance`（与输入字节完全一致只能说明来源是输入乐谱，不能当模型独立生成），且均不证明音频遵循度 |
 | 第四层：生成事实 | 实际输出实现了什么：真实时长、实测 BPM、响度、真峰值、是否唱出全部歌词、段落 cue 与留白是否兑现 | 绑定当前 `audio_sha256` 的 `analysis.json`（现有分析脚本估算 BPM，标 `ESTIMATED`；ffmpeg ebur128 测响度）与实际试听；`layers.generation_facts`。**只写测到的** |
 
 检查示例（必须靠实测，不靠提示词推断）：
@@ -42,7 +42,10 @@
 - 提示词写了 "bridge 抽空到纯钢琴" → 听/测得 bridge 段是否真的抽空；未听未测写"未验证"，不写"已完成"。
 - 歌词写了 50 行 → 转写/听写核对每行是否唱出、顺序是否正确、有无遗漏或重复。
 - 生成时长/响度/真峰值 → 以文件实测为准；ACE 输出通常 48 kHz 立体声、约 −16 LUFS（见 `references/ace-music.md`）。
-- 自动 BPM/音高分析可能有误差：记录分析方法、`bpm_candidates`、`tested_half_double` 与可信度说明，不把估算值当绝对事实。
+- 自动 BPM/音高分析可能有误差：记录分析方法、`bpm_candidates`、`tested_half_double` 与可信度说明，不把估算值当绝对事实。实测中同一材料可能同时出现 90 与 181 这类倍速/半速候选；偏差超容差时先确认估算语义，再判断是否返修。
+- 生成后 Skill 从 ACE 运行日志捕获 `Plan: {...}` 写 `model-plan.json` 并登记到回执；`receipt_registered: false` 只能当目录中有未登记文件，不能作为正式模型计划证据。旧候选没有捕获时保持 `captured: false`。
+- `score_output` 与输入乐谱同时存在时核对 `matches_input_score` 与 `provenance`：字节一致说明它只是输入乐谱的副本，不是模型生成的乐谱；字节不同也仍不能证明音频遵循该乐谱。
+- Retake 是否保留前缀要用解码 PCM 对比验证：即使前缀相关系数接近 1，也可能只是“重建/重新编码后基本保留”而非逐样本相同；同时检查切点附近差异与后段重生成，衔接听感未试听时标 `UNVERIFIED`。
 
 ## 3. 常见问题归类：意图丢失 / 异化 / 空转
 
@@ -70,12 +73,12 @@
 - [ ] 模型输入：只用了适配卡证据支持能传的字段；没有把 Suno 规范当 ACE 规范。
 - [ ] 生成事实：时长、BPM、响度、歌词完整性、段落/ cue 执行有实测或有"未验证"标记。
 - [ ] 授权记录：用户授权后才执行生成；未擅自停止/卸载外部服务或占用 GPU 影响其他任务。
-- [ ] 交接包齐全（舞蹈：母带 + 实测分析；短剧：配乐对象 + 避让说明；Galgame：BGM + 循环点）。
+- [ ] 交接包齐全（舞蹈：母带 + 实测分析；短剧：配乐对象 + 避让说明与时间轴混音证据；Galgame：WAV + 循环接缝客观检查与实际播放行为说明；动作迁移：原声保留/替换音乐后视频流与动作时间轴核对）。Galgame 的 10 秒生成 cue 往往不是天然无缝循环（首尾振幅不连续），不能只凭文件登记就称循环已验证。
 
 ## 6. 禁止项
 
 - 用脚本关键词计数、词表、固定审美评分或全局统一 BPM 阈值判断音乐质量。
-- 用"提示词写了"或"提交参数写了"代替"生成实现"；把未执行的试听写成已通过，或把文本/元数据审核当作已试听。
+- 用"提示词写了"或"提交参数写了"代替"生成实现"；把未执行的试听写成已通过，或把文本/元数据审核当作已试听；把与输入字节相同的 `score_output` 说成模型独立生成乐谱；把单次 `CONTROL_OBSERVED` 说成稳定精确控制；把 `ps --json` 的 GPU 可用误判为任务资源充足。
 - 把一次评审意见固化为新的全局规则或审美模板。
 - 为自检新增额外门禁轮次或重复回执体系（`music-decision` 只记录决定，不阻止采用/淘汰）。
 

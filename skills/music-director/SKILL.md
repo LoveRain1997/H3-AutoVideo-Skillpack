@@ -50,7 +50,7 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
 | 已有母带交接（→ 编舞 / 短剧 / 游戏） | 音频登记与业务适配（不重录、不重写） | 否 |
 
 - 前三类与提示词：交付即止。用户明确要音频后才进入生成，且先生成方案预览再请求授权（`--execute` 必须由授权触发）。
-- 已有母带：登记后按 `audio music-source --target dance|drama|game` 交接；转编舞时以实测分析为准，不拿标称 BPM 切段。
+- 已有母带：登记后按 `audio music-source --target dance|drama|game` 交接；转编舞时以实测分析为准，不拿标称 BPM 切段。动作迁移没有独立 `music-source` 目标：默认保留源视频原声；确需替换音乐时先确认混音主带，用现有 `audio mux --video ... --replace-audio` 替换并核对视频流、时长与动作时间轴未被改动，未经用户授权不得为适配音乐重排动作。
 - 看封面/海报图：图片生成走 `IMAGE_GEN.md`；只要封面时不启动音乐模型。
 
 ## 按需组合的专业能力（18 项，不是 18 步流程）
@@ -84,9 +84,9 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
 2. **先做导演判断，再下笔**：先明确这首歌/这段配乐要让人听到什么、靠什么机制实现（节奏、动机、配器、演唱、留白），再写词/写结构/写提示词；不要从曲风标签或模板填空开始。结合作曲与编曲来回推演，不先定死曲式再硬塞。
 3. **按需读原文**：用 `knowledge browse --route music` 看导航，用 `knowledge search --library music "术语"` 定位章节，再用 `reading page --skill music-director --path PATH` 读实际原文；`reading plan --skill music-director`（或 `--route music`）列出核心卡、六篇知识文档、自检卡与 ACE 适配卡（无需视频工程）。只读与当前问题相关的原文，命中摘要不等于读过或采用。
 4. **产出可执行表达**：歌词带段落标签；设计写清意图、结构、编曲事件、演唱要点与可选参数；提示词只写模型实际能接收的控制（见适配卡证据等级）。
-5. **需要生成时走适配层**：先给生成方案与预览（`python scripts/h3av.py audio render --project P --backend ace ...` 默认预览），得到用户授权后追加 `--execute`。预览只读：不申请 GPU 租约、不启动服务。执行时由公共运行时协调 GPU 与服务归属（策略 auto/wait/fail_fast/parallel，可经 `--gpu-policy` 或 `H3AV_RESOURCE_POLICY` 设置；资源不足只等待或明确报错，不自动降质量、不杀外部进程）；就绪状态用 `python scripts/h3av.py audio doctor` 查看（多维只读，`--deep` 额外读 CLI 帮助；不启动模型/服务）。候选文件、请求与结果回执保留（含 resource/service 证据）；更换 seed 不覆盖旧候选。服务状态与外部服务由用户掌控，不擅自停止或卸载其他任务。已安装 ACE 的原生控制能力用 `python scripts/h3av.py audio ace-capabilities` 查询（只读 CLI 帮助，不启动模型）；结构化音乐控制见下节。
-6. **评审与反馈闭环**：交付前按 `references/review-and-audit.md` 做 L0–L3 自检；生成后分别核对四层：**创作目标（Music Director）→ 实际提交（ACE Adapter）→ 模型内部计划/Score（未捕获写 `captured:false`，不拿 `ace-plan.txt` 冒充）→ 生成事实（实际音频分析＋试听）**。用 `audio music-analyze --project P --candidate KEY` 复用现有分析（BPM 为估算、标方法；响度/真峰值用 ffmpeg ebur128）并绑定音频 SHA256；`audio music-feedback --candidate KEY --start S --end E --note "..." --capability audio_capable|text_only|metadata_only|unknown` 记录带时间区间的试听反馈（非实际试听保持 `UNVERIFIED`）；`audio music-decision --candidate KEY --decision adopt|keep|retake|reject --reason "..."` 记录采用/返修决定（retake 必须写“保留前缀、重生成后段、不是任意区间编辑”）；`audio music-review` 查看对账快照，`audio music-compare --candidates A B ...` 只比较事实、不给艺术分数。没有项目 `acceptance_criteria` 明确容差时不存在全局 BPM 阈值；`required` 控制项未验证保持 `UNVERIFIED`。导演意图变更后 `music-review` 提示复核（可用 `--ack-intent` 确认），不强制重新生成。音频变化后旧分析/反馈/决策失效，不继承为当前证据；没有实际听感的结论一律标 `UNVERIFIED`，不伪造已验证。
-7. **交接**：舞蹈（母带 + 实测分析 → `music-analysis` → `dance-director`）；短剧（配乐对象填入 `audio_direction`，对白避让）；Galgame（`bgm_file`/`sfx_file` 与循环点）；见 `references/media-scoring.md` 与 `USAGE.md`。
+5. **需要生成时走适配层**：先给生成方案与预览（`python scripts/h3av.py audio render --project P --backend ace ...` 默认预览），得到用户授权后追加 `--execute`。预览只读：不申请 GPU 租约、不启动服务。执行时由公共运行时协调 GPU 与服务归属（策略 auto/wait/fail_fast/parallel，可经 `--gpu-policy` 或 `H3AV_RESOURCE_POLICY` 设置；资源不足只等待或明确报错，不自动降质量、不杀外部进程）；就绪状态用 `python scripts/h3av.py audio doctor` 查看（多维只读，`--deep` 额外读 CLI 帮助；不启动模型/服务）。候选文件、请求与结果回执保留（含 resource/service 证据）；更换 seed 不覆盖旧候选。服务状态与外部服务由用户掌控，不擅自停止或卸载其他任务。已安装 ACE 的原生控制能力用 `python scripts/h3av.py audio ace-capabilities` 查询（只读 CLI 帮助与 `ps --json`，不启动模型）；返回的 `runtime.sheetsage2_available` 表示 Cover 所需转写模型是否就绪，明确为 false 时 `prepare` 直接拒绝而不静默降级，未经用户授权不下载/安装 gated 模型；结构化音乐控制见下节。
+6. **评审与反馈闭环**：交付前按 `references/review-and-audit.md` 做 L0–L3 自检；生成后分别核对四层：**创作目标（Music Director）→ 实际提交（ACE Adapter）→ 模型内部计划/Score（由运行日志捕获 `model-plan.json` 且登记到回执；未捕获写 `captured:false`，不拿 `ace-plan.txt` 冒充）→ 生成事实（实际音频分析＋试听）**。`score_output` 与输入乐谱字节一致时只记 `provenance=identical_to_input_score`，不能称模型独立生成；BPM 估算出现倍速/半速歧义时保留 `bpm_candidates`，不把估算值当绝对事实；Retake 前缀以解码 PCM 对比判断“基本保留/逐样本相同/已改变”，衔接听感未试听写 `UNVERIFIED`。用 `audio music-analyze --project P --candidate KEY` 复用现有分析（BPM 为估算、标方法；响度/真峰值用 ffmpeg ebur128）并绑定音频 SHA256；`audio music-feedback --candidate KEY --start S --end E --note "..." --capability audio_capable|text_only|metadata_only|unknown` 记录带时间区间的试听反馈（非实际试听保持 `UNVERIFIED`）；`audio music-decision --candidate KEY --decision adopt|keep|retake|reject --reason "..."` 记录采用/返修决定（retake 必须写“保留前缀、重生成后段、不是任意区间编辑”）；`audio music-review` 查看对账快照，`audio music-compare --candidates A B ...` 只比较事实、不给艺术分数。没有项目 `acceptance_criteria` 明确容差时不存在全局 BPM 阈值；`required` 控制项未验证保持 `UNVERIFIED`。导演意图变更后 `music-review` 提示复核（可用 `--ack-intent` 确认），不强制重新生成。音频变化后旧分析/反馈/决策失效，不继承为当前证据；没有实际听感的结论一律标 `UNVERIFIED`，不伪造已验证。
+7. **交接**：舞蹈（母带 + 实测分析 → `music-analysis` → `dance-director`，不拿音乐情绪自动改舞蹈设计）；短剧（配乐对象填入 `audio_direction`，按时间轴混音并核对对白避让；不默认所有短剧都要配乐，也不把音乐情绪自动变成打光/天气/场景）；Galgame（`bgm_file`/`sfx_file`，切换与读档行为之外还要检查循环接缝的客观 PCM 连续性，不能只看文件登记）；动作迁移（默认保留原声，替换音乐不改视频流与动作时间轴，动作节奏匹配需实际业务核验）。见 `references/media-scoring.md` 与 `USAGE.md`。
 
 ## 结构化音乐控制（`music_control`，ACE 可选）
 
@@ -115,7 +115,7 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
 - 三种“乐谱”必须分开：输入 Score（导演设计的 ABC）、模型输出 Score（`score_output` 产物，不等于音频实录）、音频转录 Score（`audio score --song <ACE 曲库歌曲>` 导出的曲库谱）。它们都不是最终音频的权威转录，最终权威永远是实际音频。
 - 局部返修用独立命令 `audio retake --song <ACE 曲库歌曲> --at <秒>`：按安装源码是“保留前 `--at` 秒前缀、重生成后段”，**不是任意局部区间编辑**；结果写入新候选，可用 `--parent-candidate` 记录来源候选且不覆盖原文件。
 - 适配器把「导演目标（`music_control`）」「提交参数（`ace_plan` / `ace_controls`，含 `limitations`、`warnings`、`conflicts`）」「实际随候选保存的输入文件（`ace-plan.txt`、`score.abc`、`reference-audio.*`）及哈希」分别记入 `music-request.json` / `result.json`；输入内容参与候选 key，改任何一个字段或输入文件都会生成新候选，缓存被改动即报错。
-- 提交成功只证明模型输入已下发，**不等于音频遵循**；生成后仍按 `references/review-and-audit.md` 实测 BPM/调性/时长、旋律与编曲并标 `UNVERIFIED` 或实测值。支持哪些控制以 `audio ace-capabilities` 的安装版探测为准（`DISCOVERED` / `INTEGRATED` / `EXECUTION_VERIFIED` / `CONTROL_OBSERVED` / `CONTROL_VERIFIED` / `UNVERIFIED` / `UNSUPPORTED`），不得从官方文档假定；不支持的接口直接拒绝，不静默降级成 Caption 文字。
+- 提交成功只证明模型输入已下发，**不等于音频遵循**；生成后仍按 `references/review-and-audit.md` 实测 BPM/调性/时长、旋律与编曲并标 `UNVERIFIED` 或实测值。支持哪些控制以 `audio ace-capabilities` 的安装版探测为准（`DISCOVERED` / `INTEGRATED` / `EXECUTION_VERIFIED` / `CONTROL_OBSERVED` / `CONTROL_VERIFIED` / `UNVERIFIED` / `UNSUPPORTED`），不得从官方文档假定；单次真实对照只到 `CONTROL_OBSERVED`，不称稳定精确控制；不支持的接口直接拒绝，不静默降级成 Caption 文字。
 
 ## 设计意图、模型输入、生成事实（必须分开写）
 
@@ -134,7 +134,7 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
 - 堆叠提示词式返修：同义词反复、否定句清单、空泛形容词（"极致""震撼""非常好听"）覆盖真实音乐决策；把单次试听反馈升格为全局规则。
 - 用 Suno/Udio 的提示词规范冒充 ACE 规范，或假装某模型的参数能力。
 - 纯歌词 / 纯设计 / 纯提示词时启动模型或建视频工程；未经授权生成、下载、删除或关闭外部服务。
-- 把解析出的提示词或模型 plan 当作生成事实，把"已生成"当作"已通过"。
+- 把解析出的提示词或模型 plan 当作生成事实，把"已生成"当作"已通过"；把与输入字节相同的 `score_output` 当作模型独立生成乐谱，或把单次 `CONTROL_OBSERVED` 当作稳定精确控制。
 
 ## 能力接口（DICI）
 

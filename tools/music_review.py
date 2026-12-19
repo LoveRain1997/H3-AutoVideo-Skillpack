@@ -706,6 +706,7 @@ def _layer_model_plan(root, folder, receipt, request):
         "source": None,
         "file": None,
         "sha256": None,
+        "receipt_registered": False,
         "fields": None,
         "score_output": None,
         "note": MODEL_PLAN_NOTE,
@@ -725,13 +726,26 @@ def _layer_model_plan(root, folder, receipt, request):
                     if isinstance(fields, dict) and k in fields
                 }
                 if picked:
+                    actual = assets._sha256_file(path)
+                    registered = receipt.get("model_plan")
+                    registered_ok = bool(
+                        isinstance(registered, dict)
+                        and registered.get("file") == "model-plan.json"
+                        and registered.get("sha256") == actual
+                    )
                     model_plan.update(
                         captured=True,
                         source="model-plan.json",
                         file="model-plan.json",
-                        sha256=assets._sha256_file(path),
+                        sha256=actual,
+                        receipt_registered=registered_ok,
                         fields=picked,
-                        note="model-plan.json 是候选目录中捕获的模型内部计划证据。",
+                        note=(
+                            "model-plan.json 是从 ACE run 日志的 Plan 行（模型内部计划）捕获，"
+                            "哈希已登记在候选回执。"
+                            if registered_ok else
+                            "model-plan.json 存在于候选目录但未在回执登记哈希（可能为人工补充证据）。"
+                        ),
                     )
                 else:
                     model_plan["error"] = "model-plan.json 没有可识别的 ACE plan 字段"
@@ -748,17 +762,46 @@ def _layer_model_plan(root, folder, receipt, request):
         else:
             out_path = Path(folder) / name
             if not out_path.is_file():
-                status, actual = "MISSING", None
+                status, current = "MISSING", None
             else:
-                actual = assets._sha256_file(out_path)
-                status = "CURRENT" if actual == score_out.get("sha256") else "STALE"
+                current = assets._sha256_file(out_path)
+                status = "CURRENT" if current == score_out.get("sha256") else "STALE"
+            input_score = (
+                (request.get("ace_controls") or {}).get("score")
+                if isinstance(request.get("ace_controls"), dict)
+                else None
+            )
+            input_sha = (
+                input_score.get("sha256") if isinstance(input_score, dict) else None
+            )
+            if input_sha:
+                same = current == input_sha
+                provenance = (
+                    "identical_to_input_score" if same else
+                    "differs_from_input_score" if current else "MISSING"
+                )
+                note = (
+                    "与输入乐谱 score.abc 字节一致；不能证明模型独立生成了乐谱，"
+                    "来源与输入乐谱相同。"
+                    if same else
+                    "与输入乐谱 score.abc 不同；但仍未证明音频遵循该乐谱。"
+                )
+            else:
+                provenance = "output_only_no_input_score"
+                note = (
+                    "未提供输入乐谱可比对；文件由 ACE --score-output 写出，"
+                    "只证明输出来源，不代表它是音频实录转录。"
+                )
             model_plan["score_output"] = {
                 "file": name,
                 "format": score_out.get("format"),
                 "sha256": score_out.get("sha256"),
-                "current_sha256": actual,
+                "current_sha256": current,
                 "status": status,
-                "note": "模型生成的 Score Output 文件；是否遵循乐谱/控制仍未由此证明",
+                "input_score_sha256": input_sha,
+                "matches_input_score": (current == input_sha) if input_sha else None,
+                "provenance": provenance,
+                "note": note,
             }
     return model_plan
 
