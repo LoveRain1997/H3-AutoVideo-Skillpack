@@ -52,3 +52,5 @@ description: Direct an established story into a complete episode, authoritative 
 - 角色、场景、开场关键帧等素材统一登记 `assets/manifest.json`（`h3av assets add`），`reference-map.json` 用 `asset_id` 声明身份/服装/世界权责；上游设计或素材变化后运行 `h3av capability sync --project P --generate-config` 自动刷新并使受影响凭证失效，不让 AI 手动记忆 discover→resolve→decisions-check 命令串。
 - 生成时长与交付时长分离：`target_seconds` 是导演目标，引擎网格生成帧数与 `postprocess.trim_to_target` 裁切帧由脚本派生，最终审片针对裁切后成片；跨段参考帧取实际保留尾帧，固定帧率帧级量化误差如实记录。
 - 对白短剧审核重点是台词、口型、说话人状态与叙事连续性，不设全任务统一 ±1s 时间差阈值；脚本只算实际时间差，`film_review --timeline` 抽 1fps 概览/台词口型定点/局部 4fps 密帧（单表最多 9 格），无视觉识别时明确标记视觉未执行，不自动判通过。
+
+局部返修查 references/episode-workflow.md 末节。成片先按根目录 references/film-review-policy.md 分流，需取舍时按 USAGE.md 的 edit 流程生成并复核候选。

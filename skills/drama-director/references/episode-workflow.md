@@ -94,3 +94,5 @@ python scripts/h3av.py check --project . --stage prompts
 - **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写 `continuity_mode`，说明它必须承接什么——`scene_opening` 没有前序状态；`same_shot_continuation` 要接上姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只承接空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。**视觉上怎么接是另一个决策**：只要不是彻底硬切到新场景/新时间，就必须判断是否用 `runtime_refs` 显式截取上一段有意义的身体状态帧作普通参考，哪怕本段换机位；空间参考与身体状态参考可以同时存在。普通参考是软约束，不冒充首尾帧或原生时间码关键帧。只有超过已锁定引擎的单窗上限且明确要求同一不中断镜头时，才走该引擎的真实续接路径——ComfyUI 拆 Job 并启用 `MiniMaxH3AddGuide`，Tela 在同一 Job 内声明 `windowed_long_video`。完整规则见 `references/generation-continuity-policy.md`。`seam_method` / `tail_frame_chain` / `keyframe_reconstruction` 不再作为新项目的必填字段。
 - **画幅有各自的摄影语法。** `episode_engine.format` 为 `vertical` 或 `horizontal`：竖屏用上下纵深组织人物、近景与局部保证手机可读；横屏用横向空间、双人同框、过肩与正反打。不设景别配额，不规定切镜频率。
 
+## 局部返修
+Scene 内 shot_id 标识镜头，顺序以时间轴为准。修改保号，插入新号，拆分时主体继承原号，合并保留主号，废号在返修说明中标记并停用。同步 shot_refs、可见区间、动作与声音交接、受影响的 Job 提示词和剪辑引用。jobNN 文件、局部说话人编号与成片 cut_id 各有用途。世界中存在不代表入画，未知声源不能提前揭露。未物化的资产留在设计中，进入 reference-map 前核对实际文件、登记身份与授权。

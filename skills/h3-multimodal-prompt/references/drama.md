@@ -74,3 +74,5 @@ Failures become `review-report/v2` findings (dimension + severity + evidence loc
 - **A voice from behind a subjective camera**: `the man whose eyes the camera is (S1) says, off-screen, <d>...</d>`. The speaker gets no `<Subject N>` unless a reference asset defines him.
 - **Ambiguous constraints are settled by asking the user, not by default.** When a user constraint can be read more than one way (`the man does not appear`: may his hands enter a first-person frame?), write the reading you used into the plan and list it as an explicit question in the delivery summary.
 
+## 发声与反应
+外部对白按 audio timing 的实际起止安排，原生对白先给换气余地并回看真实起音，不统一加延迟。近景可从听到、视线停住、呼吸改变到决定是否回应，允许压缩、重叠与静默。身份不足时可选已授权面部参考，核对槽位与实际出片。漫剧在开场明确媒介，切镜时仅补可能漂移的画法。
