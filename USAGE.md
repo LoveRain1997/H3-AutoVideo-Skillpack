@@ -609,6 +609,21 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 
 默认沿用 native_av。需要外部对白时，在 task/drama/drama-plan.json 顶层设置 audio_strategy 为 dialogue_drive，使用 Tela CLI。现阶段不支持把角色样本直接交给视频引擎克隆。以下 P 代表工程目录，ID 替换成实际计划值。
 
+### 分镜定稿前
+
+先写角色音色和台词草案。以下命令可分阶段使用，还不需要切 Job。direct 读取工程引擎锁，只报告建议。bind 会原子更新计划中指定角色或台词的资产 ID，仅用于下方 register 已确认的素材。换绑须追加 `--replace 旧ID`，旧样本仍保留。换声后需重新核验相关台词。
+
+```powershell
+python scripts/h3av.py audio direct --project P
+python scripts/h3av.py audio bind --project P --voice VOICE-001 --id voice-A
+python scripts/h3av.py audio bind --project P --line LINE-001 --id speech-1
+python scripts/h3av.py audio timing --project P
+```
+
+timing 与混音共用 48 kHz 解码。NEEDS_RECORDING 缺配音，NEEDS_EVENT 已有实测时长但未排入场景。delta_seconds 正值表示超时，负值表示剩余时长。OVERFLOW 需要导演调整，FITS 仅表示能放入事件区间。命令执行成功仍需看 needs_revision，工具不会改写分镜。原生声画无需外部台词测量。
+
+### 资产制作与交付
+
 1. 运行 `python scripts/h3av.py audio doctor`。在用户目录 .h3-autovideo/audio-paths.json 设置 audio_root（包含 services/tts-index、services/sfx-moss 和 models/MOSS-SoundEffect-v2.0）、ace_root（含 bin/acemusic.exe 和 models），可用 H3_AUDIO_ROOT、H3_ACE_ROOT 覆盖。FILES_PRESENT 只确认关键文件。已有音频可以直接登记，剪辑需要 FFmpeg 和 FFprobe。
 2. 从已有试音视频截取无背景音乐、无其他说话人的片段。试听确认后，用实际 SHA256 和确认记录登记。将 voice_profiles[].reference_audio_id 指向 voice-A。台词的 voice_profile_id 指向同角色 voice_id。
 

@@ -161,6 +161,13 @@ def register(root, args):
         if not args.character:
             raise ValueError("音色必须指定 --character")
         source.update(character_id=args.character)
+        if path.is_relative_to(root / "audio/auditions"):
+            clip = read(path.parent / "result.json")
+            if clip["sha256"] != args.sha256:
+                raise ValueError("试音与提取回执不一致")
+            source["audition"] = {
+                k: clip[k] for k in ("source_sha256", "start_sample", "end_sample")
+            }
     if args.kind == "dialogue":
         plan = read(root / PLAN)
         line = unique_line(plan, args.line)
@@ -226,6 +233,242 @@ def voice(root, plan, line):
     if row["source"]["character_id"] != line["character_id"]:
         raise ValueError("音色授权角色不一致")
     return profile, path, row
+
+
+def index_language(value):
+    tag = value.strip().lower()
+    return {
+        "chinese": "zh",
+        "mandarin": "zh",
+        "中文": "zh",
+        "普通话": "zh",
+        "english": "en",
+        "japanese": "ja",
+        "spanish": "es",
+        "cantonese": "yue",
+    }.get(tag, tag.split("-")[0])
+
+
+def bind(root, args):
+    path = local(root, PLAN)
+    before = assets._sha256_file(path)
+    plan = read(path)
+    if args.voice:
+        profiles = [v for v in plan["voice_profiles"] if v["voice_id"] == args.voice]
+        if len(profiles) != 1:
+            raise ValueError("需要唯一 voice_id")
+        target = profiles[0]
+        key = "reference_audio_id"
+        _, row = audio_file(root, args.id, "voice_sample")
+        if row["source"]["character_id"] != target["character_id"]:
+            raise ValueError("样本与角色不符")
+    else:
+        target = unique_line(plan, args.line)
+        key = "audio_asset_id"
+        checked_dialogue(root, plan, target, args.id)
+    old = target.get(key)
+    if old != args.id:
+        if old != args.replace:
+            raise ValueError(f"当前绑定为 {old}，换声或换对白须用 --replace 指明原 ID")
+        target[key] = args.id
+        if assets._sha256_file(path) != before:
+            raise ValueError("计划已变化，重新读取后再绑定")
+        assets.write_json_atomic(path, plan)
+    return dict(
+        target=args.voice or args.line,
+        previous=old,
+        asset_id=args.id,
+        changed=old != args.id,
+    )
+
+
+def checked_dialogue(root, plan, line, aid):
+    _, _, sample = voice(root, plan, line)
+    path, row = audio_file(root, aid, "dialogue")
+    for key, value in dialogue_inputs(line, sample).items():
+        if key != "voice_id" and row["source"].get(key) != value:
+            raise ValueError(f"{line['line_id']}: 台词、表演或音色已变化，请复核对白")
+    return path
+
+
+def direct(root, plan):
+    """Read a draft before jobs or final timing exist. Never infer artistic intent."""
+    strategy = plan.get("audio_strategy", "native_av")
+    if strategy not in ("native_av", "voice_reference", "dialogue_drive"):
+        raise ValueError("未知 audio_strategy")
+    cfg_path = local(root, "task/build-config.json")
+    cfg = read(cfg_path) if cfg_path.is_file() else {}
+    from reading_receipt import locked_platform
+
+    lock = locked_platform(root)
+    engine = lock["engine"]
+    transport = (cfg.get("execution_policy") or {}).get("tela_transport", "cli")
+    lines = plan.get("dialogue_lines", [])
+    active = {line.get("voice_profile_id") for line in lines}
+    requests = []
+    assets_now = assets.list_assets(root) if active else []
+    for vid in sorted(active, key=str):
+        profiles = [
+            p for p in plan.get("voice_profiles", []) if p.get("voice_id") == vid
+        ]
+        if not vid or len(profiles) != 1:
+            raise ValueError(f"{vid}: 发声角色需要唯一音色档案")
+        profile = profiles[0]
+        speaker = profile["character_id"]
+        spoken = [line for line in lines if line.get("voice_profile_id") == vid]
+        if any(line["character_id"] != speaker for line in spoken):
+            raise ValueError(f"{vid}: 发声角色不一致")
+        selected = profile.get("reference_audio_id")
+        available = [
+            a["asset_id"]
+            for a in assets_now
+            if a.get("kind") == "voice_sample"
+            and a.get("source", {}).get("character_id") == speaker
+        ]
+        row = dict(
+            voice_id=vid,
+            character_id=speaker,
+            language=profile.get("language"),
+            description=profile.get("voice_description"),
+            selected=selected,
+            registered=available,
+            lines=[line["line_id"] for line in spoken],
+        )
+        if selected:
+            try:
+                voice(root, plan, spoken[0])
+                row["action"] = "REUSE"
+            except (OSError, ValueError, KeyError) as exc:
+                row.update(action="RECHECK", reason=str(exc))
+        else:
+            row["action"] = "SELECT" if available else "PLAN_H3_AUDITION"
+            row["brief"] = (
+                "单人原创短句，自然语速，无音乐、其他人声和明显环境声。试听后确认。"
+            )
+        requests.append(row)
+    routes = {
+        "native_av": "保留原生表演，无需外部台词，不承诺锁声",
+        "dialogue_drive": (
+            "无发声角色，无需驱动"
+            if not lines
+            else "可评估独立对白，先选声再实测时长"
+            if engine == "tela" and transport == "cli"
+            else "需确认 Tela CLI，禁止自动切换引擎"
+        ),
+        "voice_reference": "未验证，禁止以对白驱动代替",
+    }
+    layers = []
+    for scene in plan.get("scenes", []):
+        direction = scene.get("audio_direction") or {}
+        timeline = scene.get("scene_timeline") or {}
+        for kind, backend, items in [
+            ("sfx", "moss", timeline.get("sound_events", [])),
+            ("ambience", "moss", direction.get("ambience_beds", [])),
+            (
+                "music",
+                "ace",
+                direction.get("diegetic_music", [])
+                + (
+                    [direction["non_diegetic_score"]]
+                    if direction.get("non_diegetic_score")
+                    else []
+                ),
+            ),
+        ]:
+            for i, item in enumerate(items):
+                layers.append(
+                    dict(
+                        scene_id=scene["scene_id"],
+                        kind=kind,
+                        event=item.get("event_id")
+                        or item.get("bed_id")
+                        or item.get("source")
+                        or i,
+                        selected=item.get("audio_asset_id"),
+                        candidate=backend,
+                    )
+                )
+    return dict(
+        layers=layers,
+        next_step=(
+            "复核引擎与策略，不可自动改锁"
+            if strategy == "voice_reference"
+            or (
+                strategy == "dialogue_drive"
+                and (not lines or engine != "tela" or transport != "cli")
+            )
+            else "原生声画，无需外部配音。试音建议只用于角色设计。"
+            if strategy == "native_av"
+            else "确认并绑定试音样本"
+            if any(x["action"] != "REUSE" for x in requests)
+            else "登记并绑定已审对白，或授权后使用 IndexTTS 制作候选"
+            if any(not x.get("audio_asset_id") for x in lines)
+            else "运行 audio timing 复核台词与动作时间轴"
+        ),
+        engine_reasons=lock.get("reasons", []),
+        strategy=strategy,
+        explicit="audio_strategy" in plan,
+        engine=engine,
+        transport=transport,
+        options=routes,
+        voices=requests,
+        unbound_lines=[x["line_id"] for x in lines if not x.get("audio_asset_id")],
+        inference="NOT_RUN",
+    )
+
+
+def decode_audio(source, path):
+    ff("-i", source, "-ar", RATE, "-ac", 2, "-c:a", "pcm_s16le", path)
+    length = samples(path)
+    if not length:
+        raise ValueError("空音轨")
+    return length
+
+
+def timing(root, plan):
+    """Measure the same PCM used for mixing, even before Job segmentation."""
+    events = {}
+    for scene in plan.get("scenes", []):
+        for ev in (scene.get("scene_timeline") or {}).get("dialogue_events", []):
+            lid = ev["line_id"]
+            if (
+                lid in events
+                or unique_line(plan, lid)["character_id"] != ev["character_id"]
+            ):
+                raise ValueError(f"{lid}: 重复事件或发声人不一致")
+            events[lid] = (scene["scene_id"], ev)
+    rows = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, line in enumerate(plan.get("dialogue_lines", [])):
+            lid = line["line_id"]
+            unique_line(plan, lid)
+            row = dict(line_id=lid, status="NEEDS_RECORDING")
+            rows.append(row)
+            if not line.get("audio_asset_id"):
+                continue
+            source = checked_dialogue(root, plan, line, line["audio_asset_id"])
+            count = decode_audio(source, Path(tmp) / f"{i}.wav")
+            row.update(status="NEEDS_EVENT", samples=count, seconds=count / RATE)
+            if lid not in events:
+                continue
+            sid, ev = events[lid]
+            start, end = frame(ev["start"]), frame(ev["end"])
+            if start < 0 or end <= start:
+                raise ValueError(f"{lid}: 事件区间无效")
+            extra = count - (end - start)
+            row.update(
+                scene_id=sid,
+                event_id=ev["event_id"],
+                slot_samples=end - start,
+                measured_end=(start + count) / RATE,
+                delta_seconds=extra / RATE,
+                status="OVERFLOW" if extra > 0 else "FITS",
+            )
+    return dict(
+        sample_rate=RATE,
+        lines=rows,
+        needs_revision=any(r["status"] != "FITS" for r in rows),
+    )
 
 
 def frame(t):
@@ -343,22 +586,11 @@ def mix(root, spec, folder):
         inputs, filters, voices, beds = [], [], [], []
         for i, cue in enumerate(spec["cues"]):
             path = Path(scratch) / f"{i}.wav"
-            ff(
-                "-i",
-                root / cue["path"],
-                "-ar",
-                RATE,
-                "-ac",
-                2,
-                "-c:a",
-                "pcm_s16le",
-                path,
-            )
-            length = samples(path)
+            length = decode_audio(root / cue["path"], path)
             span = cue["end"] - cue["start"]
-            if not length or (cue["kind"] == "dialogue" and length > span):
+            if cue["kind"] == "dialogue" and length > span:
                 raise ValueError(
-                    f"{cue['event']}: {length} samples / slot {span}，请调整导演时钟，不截断对白"
+                    f"{cue['event']}: {length} samples / slot {span}，请运行 audio timing 核对导演时钟，不截断对白"
                 )
             inputs.extend(["-i", str(path)])
             filters.append(
@@ -526,7 +758,7 @@ def render(root, args):
         request = dict(
             spk_audio_prompt=str(path),
             text=line["text"],
-            lang=line.get("language") or profile["language"],
+            lang=index_language(line.get("language") or profile["language"]),
             use_emo_text=bool(emotion),
             emo_text=emotion or None,
         )
@@ -824,9 +1056,37 @@ def main(argv):
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("doctor", help="只检查本地文件")
     ops = {}
-    for name in ("extract", "register", "render", "plan", "compose", "mux"):
-        ops[name] = sub.add_parser(name)
+    for name in (
+        "direct",
+        "bind",
+        "timing",
+        "extract",
+        "register",
+        "render",
+        "plan",
+        "compose",
+        "mux",
+    ):
+        ops[name] = sub.add_parser(
+            name,
+            help={
+                "direct": "草案阶段比较声音路线与角色试音需求",
+                "bind": "绑定已确认角色样本或台词",
+                "timing": "实测对白并反馈导演时间轴差值",
+                "extract": "截取待审试音",
+                "register": "登记已审音频",
+                "render": "预览后端请求，显式 --execute 才执行",
+                "plan": "核对场景与音频资产",
+                "compose": "合成母轨与对白切片",
+                "mux": "生成替换音轨的候选视频",
+            }[name],
+        )
         ops[name].add_argument("--project", type=Path, required=True)
+    choice = ops["bind"].add_mutually_exclusive_group(required=True)
+    choice.add_argument("--voice")
+    choice.add_argument("--line")
+    ops["bind"].add_argument("--id", required=True)
+    ops["bind"].add_argument("--replace")
     reg = ops["register"]
     reg.add_argument(
         "--kind",
@@ -858,7 +1118,13 @@ def main(argv):
             result = doctor()
         else:
             root = args.project.resolve(strict=True)
-            if args.action == "extract":
+            if args.action == "direct":
+                result = direct(root, read(local(root, PLAN)))
+            elif args.action == "bind":
+                result = bind(root, args)
+            elif args.action == "timing":
+                result = timing(root, read(local(root, PLAN)))
+            elif args.action == "extract":
                 result = extract(root, args)
             elif args.action == "register":
                 result = register(root, args)

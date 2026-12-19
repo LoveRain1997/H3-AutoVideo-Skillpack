@@ -186,6 +186,128 @@ class Audio(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "未知 Job"):
             ap.compose(self.root, self.plan)
 
+    def audio_cli(self, *args):
+        return json.loads(
+            subprocess.check_output(
+                [
+                    sys.executable,
+                    "-B",
+                    "-X",
+                    "utf8",
+                    str(ROOT / "scripts/h3av.py"),
+                    "audio",
+                    *args,
+                    "--project",
+                    str(self.root),
+                ]
+            )
+        )
+
+    def test_draft_and_binding(self):
+        self.plan["voice_profiles"][0]["reference_audio_id"] = None
+        self.plan["dialogue_lines"][0].pop("audio_asset_id")
+        self.plan["scenes"][0].pop("jobs")
+        self.planpath.write_text(json.dumps(self.plan))
+        direct = self.audio_cli("direct")
+        self.assertEqual(direct["voices"][0]["action"], "SELECT")
+        self.assertEqual(direct["layers"][0]["candidate"], "moss")
+        self.assertEqual(
+            self.audio_cli("timing")["lines"][0]["status"], "NEEDS_RECORDING"
+        )
+        for flag, target, asset in [("--voice", "V", "voice"), ("--line", "L", "line")]:
+            args = ["bind", flag, target, "--id", asset]
+            self.assertTrue(self.audio_cli(*args)["changed"])
+            self.assertFalse(self.audio_cli(*args)["changed"])
+        self.assertEqual(self.audio_cli("direct")["voices"][0]["action"], "REUSE")
+        self.assertFalse(self.audio_cli("timing")["needs_revision"])
+
+    def test_time_feedback(self):
+        event = self.plan["scenes"][0]["scene_timeline"]["dialogue_events"][0]
+        event["end"] = 4
+        self.planpath.write_text(json.dumps(self.plan))
+        before = self.planpath.read_bytes()
+        timing = self.audio_cli("timing")
+        self.assertEqual(self.planpath.read_bytes(), before)
+        row = timing["lines"][0]
+        self.assertEqual(
+            (row["status"], row["samples"], row["delta_seconds"], row["measured_end"]),
+            ("OVERFLOW", 48000, 0.5, 4.5),
+        )
+        with self.assertRaisesRegex(ValueError, "audio timing"):
+            ap.compose(self.root, self.plan, True)
+        event["end"] = 5
+        self.assertEqual(
+            ap.timing(self.root, self.plan)["lines"][0]["delta_seconds"], -0.5
+        )
+        self.plan["scenes"] = []
+        self.assertEqual(
+            ap.timing(self.root, self.plan)["lines"][0]["status"], "NEEDS_EVENT"
+        )
+
+    def test_no_automatic_replacement(self):
+        args = argparse.Namespace(
+            file=self.root / "door.wav",
+            kind="voice_sample",
+            id="voice2",
+            character="C",
+            sha256=ap.assets._sha256_file(self.root / "door.wav"),
+            approval="fixture",
+        )
+        ap.register(self.root, args)
+        change = argparse.Namespace(voice="V", id="voice2", replace=None)
+        with self.assertRaisesRegex(ValueError, "replace"):
+            ap.bind(self.root, change)
+        change.replace = "voice"
+        ap.bind(self.root, change)
+        with self.assertRaisesRegex(ValueError, "音色"):
+            ap.timing(self.root, ap.read(self.planpath))
+
+    def test_task_next(self):
+        for route in ("drama", "dance"):
+            (self.root / "project.manifest.json").write_text(
+                json.dumps(dict(mode=route, delivery_scope="design_only"))
+            )
+            result = json.loads(
+                subprocess.check_output(
+                    [
+                        sys.executable,
+                        "-B",
+                        "-X",
+                        "utf8",
+                        str(ROOT / "scripts/h3av.py"),
+                        "task",
+                        "next",
+                        str(self.root),
+                        "--scope",
+                        "design_only",
+                        "--json",
+                    ]
+                )
+            )
+            head = result["agent_head"]
+            if route == "drama":
+                self.assertIn("audio direct", head["audio_direction"]["direct"])
+                self.assertIn("audio timing", head["audio_direction"]["timing"])
+            else:
+                self.assertNotIn("audio_direction", head)
+
+    def test_native_and_audition(self):
+        self.plan.pop("audio_strategy")
+        self.plan["voice_profiles"][0].update(
+            character_id="other", reference_audio_id=None
+        )
+        self.plan["dialogue_lines"][0]["character_id"] = "other"
+        self.plan["dialogue_lines"].append(
+            dict(self.plan["dialogue_lines"][0], line_id="L2")
+        )
+        data = ap.direct(self.root, self.plan)
+        self.assertEqual(data["strategy"], "native_av")
+        self.assertEqual(len(data["voices"]), 1)
+        self.assertEqual(data["voices"][0]["action"], "PLAN_H3_AUDITION")
+        self.assertEqual(ap.direct(self.root, {})["voices"], [])
+        self.assertEqual(ap.index_language("Chinese"), "zh")
+        self.assertEqual(ap.index_language("en-US"), "en")
+
     def test_mix(self):
         folder, doc = ap.compose(self.root, self.plan, True)
         self.assertEqual(ap.samples(folder / "master.wav"), 384000)
@@ -241,6 +363,7 @@ class Audio(unittest.TestCase):
         jobs = cd.discover(self.root)["jobs"]
         self.assertEqual(set(doc["tracks"]), {"S01", "S03"})
         self.assertNotIn("dialogue_drive", jobs["S02"])
+        self.assertEqual(jobs["S02"]["audio_strategy"], "dialogue_drive")
         self.cfg["scenes"]["overrides"] = {"S02": {"audio_file": "old.wav"}}
         with self.assertRaisesRegex(gen.GenError, "S02"):
             gen.collect_segments(self.root, self.cfg)

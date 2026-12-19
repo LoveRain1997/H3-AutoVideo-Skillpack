@@ -347,6 +347,7 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
                     items.append({
                         "id": jid,
                         **({"dialogue_drive":track} if track else {}),
+                        "audio_strategy": raw.get("audio_strategy", "native_av"),
                         "seconds": job.get("duration_seconds", job.get("seconds")),
                         "scene_id": scene.get("scene_id") or scene.get("id"),
                         "audio_file": track.get("file") or job.get("audio_file"),
