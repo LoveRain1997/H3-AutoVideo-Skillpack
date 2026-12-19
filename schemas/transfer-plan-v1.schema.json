@@ -9,6 +9,7 @@
   "properties": {
     "schema_version": {"const": "transfer-plan/v1"},
     "unit": {"type": "string", "minLength": 2},
+    "director_intent": {"$ref": "director-intent-v1.schema.json"},
     "sequence": {"type": "string", "minLength": 6, "description": "上游 motion-sequence 文件路径；本计划不得反过来成为源动作权威"},
     "engine": {
       "type": "object",

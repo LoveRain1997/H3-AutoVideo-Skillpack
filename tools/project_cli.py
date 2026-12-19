@@ -1471,15 +1471,27 @@ def cmd_project_edit(args):
                 raise ValueError("需要已有的 v2 短剧导演计划")
             style = compiler.director_style(plan)
             choices = {r["label"]: r for r in compiler.rhythm_options()["options"]}
-            labels = list(choices)
+            labels = [compiler.UNDECIDED_LABEL, *choices]
             if style["label"] not in labels:
-                labels.insert(0, style["label"])
-            result.update(value=style["label"], options=labels, direction=style["direction"])
+                labels.insert(1, style["label"])
+            result.update(value=style["label"], options=labels, direction=style["direction"],
+                          declared=style["declared"], source=style["source"],
+                          intent_sha256=style["intent_sha256"],
+                          note="也可直接输入自定义或混合策略文本；程序不会代选默认审美。")
             if action != "read":
-                if draft not in choices:
-                    raise ValueError("请选择导演风格")
-                plan["episode_engine"][key] = choices[draft]["key"]
-                result["direction"] = choices[draft]["direction"]
+                draft = draft.strip()
+                if not draft:
+                    raise ValueError("节奏策略不能为空")
+                if draft == compiler.UNDECIDED_LABEL:
+                    plan["episode_engine"].pop(key, None)
+                    result["direction"] = "由总导演结合作品决定"
+                elif draft in choices:
+                    plan["episode_engine"][key] = choices[draft]["key"]
+                    result["direction"] = choices[draft]["direction"]
+                else:
+                    plan["episode_engine"][key] = draft
+                    result["direction"] = "自定义导演策略（按 style_brief 与导演意图执行）"
+                result["value"] = draft
                 text = json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
         elif key == "prompt":
             result["value"] = raw.decode("utf-8-sig").replace("\r\n", "\n")

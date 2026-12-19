@@ -30,4 +30,4 @@ AI 对照 prompt_review.json 修正问题，改动后用新目录重审。按工
 
 ## 风格与戏剧推进
 
-生成与审核共用 Job 上下文 director_style。优先遵守 style_brief 与原作授权。按[节奏与兑现](../skills/drama-director/references/short-drama-directing.md#节奏与兑现)在现有“戏剧推进”维度说明人物行动如何建立期待、改变局面或兑现情绪。允许跨段铺垫，保留有意留白。风格改变后重新检查设计和提示词，不将艺术取舍转成脚本阈值。
+生成与审核共用 Job 上下文 director_style（包含来自现有母稿的 director_intent、声明状态与意图指纹）。优先遵守总导演的 director_intent / style_brief 与原作授权；未声明时指示缺失决策而不是自动选风格。按[节奏与兑现](../skills/drama-director/references/short-drama-directing.md#节奏与兑现)在现有“戏剧推进”维度说明人物行动如何建立期待、改变局面或兑现情绪。允许跨段铺垫，保留有意留白。风格改变后重新检查设计和提示词，不将艺术取舍转成脚本阈值。

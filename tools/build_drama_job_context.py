@@ -38,6 +38,13 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import director_intent
+
+
+UNDECIDED_LABEL = "未指定（由总导演决定）"
+
 
 def rhythm_options():
     path = Path(__file__).resolve().parents[1] / "config/user-input-options.json"
@@ -45,19 +52,36 @@ def rhythm_options():
 
 
 def director_style(plan):
-    engine = plan.get("episode_engine") or {}
+    """Pass the director's declared intent through unchanged; never pick a default style."""
+    resolved = director_intent.resolve_for_plan(plan, "drama")
     options = rhythm_options()
-    key = engine.get("rhythm_preference", options["default"])
     profiles = {row["key"]: row for row in options["options"]}
-    if key in options["legacy"]:
-        profile = dict(label=options["legacy"][key], direction=options["legacy"][key])
+    intent = resolved.get("intent") or {}
+    strategy = resolved["strategy"]
+    if not resolved["declared"]:
+        label, direction = UNDECIDED_LABEL, ""
+    elif strategy in options["legacy"]:
+        label = direction = options["legacy"][strategy]
+    elif strategy in profiles:
+        label, direction = profiles[strategy]["label"], profiles[strategy]["direction"]
     else:
-        profile = profiles.get(key)
-    if not profile:
-        raise ValueError(f"未知节奏偏好 {key}")
-    return dict(rhythm_preference=key, label=profile["label"], direction=profile["direction"],
-                style_brief=engine.get("style_brief", ""), source="plan" if "rhythm_preference" in engine else "default",
-                priorities="原作与用户授权优先。保留已设计的表演、台词和时间轴，按整场判断推进与兑现，不规定镜头数或停顿。")
+        label = (resolved.get("style_brief_text") or strategy
+                 if strategy in ("declared_in_style_brief", "declared_in_intent") else strategy)
+        direction = resolved.get("direction") or resolved.get("style_brief_text", "")
+    style_brief = intent.get("style_brief") if resolved["declared"] else ""
+    priorities = intent.get("creative_priorities") or []
+    return dict(
+        rhythm_preference=strategy,
+        label=label,
+        direction=direction,
+        style_brief=style_brief,
+        source=resolved["source"],
+        declared=resolved["declared"],
+        intent_sha256=resolved["intent_sha256"],
+        director_intent=intent or None,
+        review_focus=resolved.get("review_focus", []),
+        priorities=priorities or "导演声明的创作意图与用户授权优先。保留已设计的表演、台词和时间轴，不规定镜头数、停顿或固定审美。",
+    )
 
 
 def sha256_file(path: Path) -> str | None:

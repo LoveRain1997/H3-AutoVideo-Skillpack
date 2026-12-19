@@ -12,14 +12,15 @@ import build_drama_job_context as compiler
 
 
 class Direction(unittest.TestCase):
-    def test_style_round_trip(self):
+    def test_style_round_trip_and_no_default(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             plan = root / "task/drama/drama-plan.json"
             plan.parent.mkdir(parents=True)
-            original = json.dumps(dict(episode_engine={"style_brief": "表演克制"},
-                scenes=[dict(scene_id="S", jobs=[dict(job_id="A", shot_refs=["X"], duration_seconds=2)],
-                             shots=[dict(shot_id="X")])])).encode()
+            base = dict(episode_engine={"style_brief": "表演克制"},
+                        scenes=[dict(scene_id="S", jobs=[dict(job_id="A", shot_refs=["X"], duration_seconds=2)],
+                                     shots=[dict(shot_id="X")])], )
+            original = json.dumps(base).encode()
             plan.write_bytes(original)
 
             def edit(action, **fields):
@@ -32,26 +33,98 @@ class Direction(unittest.TestCase):
                 self.assertEqual(compiler.main([str(plan), "--job", "A", "--out", str(out)]), 0)
                 return json.loads(out.read_bytes())["director_style"]
 
-            self.assertEqual(context()["rhythm_preference"], "payoff")
+            style = context()
+            self.assertEqual(style["rhythm_preference"], "declared_in_style_brief")
+            self.assertEqual(style["style_brief"], "表演克制")
+            self.assertTrue(style["declared"])
+            self.assertEqual(style["source"], "legacy_fields")
+            self.assertNotEqual(style["label"], "payoff")
+            self.assertEqual(len(style["intent_sha256"]), 64)
+
             info = edit("read")
-            self.assertEqual(len(info["options"]), 5)
+            self.assertIn(compiler.UNDECIDED_LABEL, info["options"])
+            self.assertEqual(len(info["options"]), 7)
             fields = dict(value="电影叙事", revision=info["revision"])
             preview = edit("preview", **fields)
             self.assertEqual(plan.read_bytes(), original)
             saved = edit("save", preview=preview["preview"], **fields)
-            self.assertEqual(context()["rhythm_preference"], "cinema")
-            self.assertEqual(context()["style_brief"], "表演克制")
+            style = context()
+            self.assertEqual(style["rhythm_preference"], "cinema")
+            self.assertEqual(style["style_brief"], "表演克制")
             edit("undo", revision=saved["revision"], before=saved["before"])
             self.assertEqual(plan.read_bytes(), original)
+
+    def test_undeclared_and_custom_strategy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plan = root / "task/drama/drama-plan.json"
+            plan.parent.mkdir(parents=True)
+            plan.write_text(json.dumps(dict(
+                episode_engine={"format": "vertical", "opening_strategy": "x", "core_conflict": "x",
+                                "hook_type": "information", "expectation_ledger": []},
+                scenes=[dict(scene_id="S", jobs=[dict(job_id="A", shot_refs=["X"], duration_seconds=2)],
+                             shots=[dict(shot_id="X")])])), encoding="utf-8")
+            out = root / "ctx.json"
+            self.assertEqual(compiler.main([str(plan), "--job", "A", "--out", str(out)]), 0)
+            style = json.loads(out.read_bytes())["director_style"]
+            self.assertFalse(style["declared"])
+            self.assertEqual(style["rhythm_preference"], "undecided")
+            self.assertEqual(style["label"], compiler.UNDECIDED_LABEL)
+            self.assertIsNone(style["director_intent"])
+
+            info = json.loads(subprocess.check_output([sys.executable, "-B", "-X", "utf8",
+                str(ROOT/"scripts/h3av.py"), "project", "edit", temp, "--job", "A", "--json"],
+                input=json.dumps(dict(key="rhythm_preference", action="read")).encode()))
+            value = "混合节奏：克制表演＋快速反转"
+            preview = json.loads(subprocess.check_output([sys.executable, "-B", "-X", "utf8",
+                str(ROOT/"scripts/h3av.py"), "project", "edit", temp, "--job", "A", "--json"],
+                input=json.dumps(dict(key="rhythm_preference", action="preview", value=value,
+                                      revision=info["revision"])).encode()))
+            saved = json.loads(subprocess.check_output([sys.executable, "-B", "-X", "utf8",
+                str(ROOT/"scripts/h3av.py"), "project", "edit", temp, "--job", "A", "--json"],
+                input=json.dumps(dict(key="rhythm_preference", action="save", value=value,
+                                      revision=info["revision"],
+                                      preview=preview["preview"])).encode()))
+            self.assertEqual(saved["value"], value)
+            self.assertEqual(compiler.main([str(plan), "--job", "A", "--out", str(out)]), 0)
+            style = json.loads(out.read_bytes())["director_style"]
+            self.assertTrue(style["declared"])
+            self.assertEqual(style["rhythm_preference"], value)
+
+    def test_explicit_director_intent_overrides_legacy(self):
+        plan = {
+            "episode_engine": {"rhythm_preference": "drama", "style_brief": "旧字段"},
+            "director_intent": {
+                "schema": "director-intent/v1",
+                "task_type": "drama",
+                "creative_goal": {"audience": "streaming", "experience": "slow-burn suspense"},
+                "style_brief": {"visual_style": "custom mixed", "performance_style": "restrained"},
+                "rhythm": {"strategy": "slow-burn-suspense", "rationale": "信息差累积"},
+                "execution_intent": {"editing": "少量长镜头"},
+                "creative_priorities": ["悬念"],
+                "review_focus": ["伏笔是否累积"],
+            },
+        }
+        style = compiler.director_style(plan)
+        self.assertEqual(style["rhythm_preference"], "slow-burn-suspense")
+        self.assertEqual(style["source"], "director_intent")
+        self.assertTrue(style["declared"])
+        self.assertEqual(style["label"], "slow-burn-suspense")
+        self.assertEqual(style["style_brief"], plan["director_intent"]["style_brief"])
+        self.assertEqual(style["review_focus"], ["伏笔是否累积"])
+        self.assertEqual(style["intent_sha256"], compiler.director_intent.resolve_for_plan(plan)["intent_sha256"])
 
     def test_legacy_and_schema(self):
         opts = compiler.rhythm_options()
         schema = json.loads((ROOT/"schemas/drama-plan-v2.schema.json").read_bytes())
         field = schema["properties"]["episode_engine"]["properties"]["rhythm_preference"]
-        self.assertEqual(field["default"], opts["default"])
-        self.assertEqual(set(field["enum"]), set(opts["legacy"]) | {v["key"] for v in opts["options"]})
-        for key in field["enum"]:
-            self.assertEqual(compiler.director_style({"episode_engine":{"rhythm_preference":key}})["rhythm_preference"], key)
+        self.assertNotIn("default", field)
+        self.assertNotIn("enum", field)
+        self.assertNotIn("default", opts)
+        self.assertTrue(all("recommended" not in item for item in opts["options"]))
+        self.assertIn("director_intent", schema["properties"])
+        for key in [v["key"] for v in opts["options"]] + ["custom-open-strategy"]:
+            self.assertEqual(compiler.director_style({"episode_engine": {"rhythm_preference": key}})["rhythm_preference"], key)
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
     def test_board(self):

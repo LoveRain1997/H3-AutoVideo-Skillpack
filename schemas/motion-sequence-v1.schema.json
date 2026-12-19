@@ -9,6 +9,7 @@
   "properties": {
     "schema_version": {"const": "motion-sequence/v1"},
     "unit": {"type": "string", "minLength": 2, "description": "完整动作序列标识，如 3 条源视频联合迁移"},
+    "director_intent": {"$ref": "director-intent-v1.schema.json"},
     "mode": {"enum": ["single_source", "multi_continuous", "multi_independent"], "description": "源视频之间是否真有连续关系；没有就写 multi_independent，不强行拼接。"},
     "sources": {
       "type": "array",

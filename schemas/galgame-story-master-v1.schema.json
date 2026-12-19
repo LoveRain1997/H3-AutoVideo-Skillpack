@@ -9,6 +9,7 @@
   "properties": {
     "schema_version": {"const": "galgame-story-master/v1"},
     "unit": {"type": "string", "minLength": 2, "description": "本单元标识，如 chapter 03 / 序章弧"},
+    "director_intent": {"$ref": "director-intent-v1.schema.json"},
     "source": {
       "type": "object",
       "additionalProperties": false,
