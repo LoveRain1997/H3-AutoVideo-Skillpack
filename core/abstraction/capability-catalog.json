@@ -274,6 +274,18 @@
           ]
         },
         {
+          "id": "video.condition.motion_reference_mitigation",
+          "label": "源背景风险缓解引导",
+          "summary": "动作迁移中绑定已处理的净化/姿态/遮罩/合成引导视频（asset_id），避免继承源背景；未提供已登记引导素材即视为能力缺失，不假装完成背景净化。",
+          "default_necessity": "preferred",
+          "produces": [
+            "motion_mitigation_guide_video"
+          ],
+          "owner_skills": [
+            "reference-mapper"
+          ]
+        },
+        {
           "id": "video.condition.timed_keyframe",
           "label": "原生时间码关键帧",
           "summary": "在指定时间点注入原生关键帧。",
@@ -1566,6 +1578,27 @@
       ],
       "produces": [
         "soft_reference_condition"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      }
+    },
+    {
+      "id": "impl.motion_reference_mitigation.build",
+      "capability_id": "video.condition.motion_reference_mitigation",
+      "kind": "script",
+      "provider": "tools/gen_build_config.py",
+      "path": "tools/gen_build_config.py",
+      "consumes": [
+        "motion_reference_policy",
+        "mitigation_guide_video"
+      ],
+      "produces": [
+        "motion_mitigation_guide_video"
       ],
       "priority": 10,
       "status": {

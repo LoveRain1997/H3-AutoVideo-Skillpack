@@ -14,7 +14,7 @@ description: Identify the user's intended deliverable and select story developme
 | 一句话创意、角色素材、世界观、不完整故事，或原创小说/剧本 | story_seed 预路由 → story-developer，形成故事包后才决定媒介，不建 project.json |
 | 舞蹈、音乐、歌词、卡点或无音乐的正向编舞 | dance → 全曲/素材分析、舞蹈导演、编舞与摄影 |
 | 小说只改编剧本 | story-developer 交付完整剧本即停，不进入视频工程 |
-| 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → 适用时 novel-to-assets，再整集导演设计 |
+| 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → 适用时 novel-to-assets（有现成角色图库时先做 P0 图库标记与选角），再整集导演设计 |
 | 参考视频反推、复刻动作、换人或动作迁移 | motion_transfer → video-reverse：全部源视频逐个分析、联合分析、统一迁移方案，再编译全部提示词 |
 | 仅定妆/场景/道具图片或图片分析 | image_only → asset-art-director 或只分析，按交付目标停止 |
 | 视觉小说、可点击分支、互动阅读、存档 | galgame → galgame-director / runtime，独立 galgame.json 与 launcher |
@@ -22,7 +22,7 @@ description: Identify the user's intended deliverable and select story developme
 | 玩法型游戏 | game 能力未就绪，如实说明，不误入 Galgame |
 
 - 若有实质歧义，只确认会改变结果的问题。无人值守可记录假设并自决；故事种子仍须比较方向、形成完整故事包，user_confirmation 不得伪造。
-- 只有完整小说/剧本原文才触发 novel-to-assets；只有参考视频才触发 video-reverse。故事层不列 Scene/Shot/Job 或写 H3。
+- 只有完整小说/剧本原文才触发 novel-to-assets；只有参考视频才触发 video-reverse。故事层不列 Scene/Shot/Job 或写 H3。已有完整小说/剧本、用户只要求把现成角色图库标记并选角提取时，按 drama → novel-to-assets 的 P0 处理；图库本身不是故事，不能代替 story-developer。
 - 视频工程按现有项目入口登记 mode 与交付范围 design_only/prompts/build/generate；已有工程先 inspect，不重建或切换引擎。纯设计、提示词、反推报告、图片、Galgame 纯文本不判定视频执行引擎、不探测、不安装。
 - 真正视频执行前确定 ComfyUI 或 Tela，并保持工程引擎锁。按实际引擎、模型与 Job 需求决策，不凭自然语言直接推断某个节点、模板或模型。不因权重缺失自动切引擎。模型路线和 LoRA、采样在锁定引擎内按现有 DICI 处理；试跑和真实验收分开。
 - 可选图片预演按 IMAGE_GEN.md 与 P4 执行，不自动生成宫格或首帧。用户许可图片生成不等于视频生成。用户授权之外的下载、付费、覆盖和生成须明确确认。

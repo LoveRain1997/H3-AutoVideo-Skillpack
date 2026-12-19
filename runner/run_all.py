@@ -2238,6 +2238,63 @@ def concat_extended(outputs, merged, scenes, all_scenes):
         return make_concat(parts, merged, target_fps=24, tela=True)
 
 
+def delivery_trim_plan(cfg, scenes):
+    """Return the delivered frame budget derived by gen_build_config.
+
+    Only target-vs-generation duration differs; generation files stay intact
+    for audit/retry, and the merged film (audio and video on the same clock)
+    is trimmed to the requested delivery length.
+    """
+    post = cfg.get("postprocess") if isinstance(cfg.get("postprocess"), dict) else {}
+    if post.get("trim_to_target") is not True:
+        return None
+    rows = post.get("segments") if isinstance(post.get("segments"), dict) else {}
+    fps = None
+    gen_total = trim_total = 0
+    parts = []
+    for sc in scenes:
+        row = rows.get(str(sc.get("id")))
+        if not isinstance(row, dict):
+            return None
+        r_fps = int(row.get("generation_fps") or 0)
+        gen_frames = int(row.get("generation_frames") or 0)
+        trim_frames = row.get("trim_frames")
+        if r_fps <= 0 or gen_frames <= 0 or not isinstance(trim_frames, int) or trim_frames <= 0:
+            return None
+        if fps is None:
+            fps = r_fps
+        elif fps != r_fps:
+            return None
+        gen_total += gen_frames
+        trim_total += min(trim_frames, gen_frames)
+        parts.append({"id": sc.get("id"), "generation_frames": gen_frames,
+                      "trim_frames": trim_frames, "target_seconds": row.get("target_seconds")})
+    if not fps or trim_total >= gen_total:
+        return None
+    return {"fps": fps, "frames": trim_total, "seconds": round(trim_total / fps, 6),
+            "source_frames": gen_total, "segments": parts}
+
+
+def trim_delivery_video(src: Path, plan: dict) -> Path:
+    src = Path(src)
+    out = src.with_name(f"{src.stem}_trim{src.suffix or '.mp4'}")
+    frames, fps, seconds = int(plan["frames"]), int(plan["fps"]), float(plan["seconds"])
+    args = ["ffmpeg", "-v", "error", "-y", "-i", str(src),
+            "-map", "0:v:0", "-map", "0:a:0?",
+            "-frames:v", str(frames), "-t", f"{seconds:.6f}",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+            "-r", str(fps), "-c:a", "aac", "-ar", "48000", "-ac", "2",
+            "-movflags", "+faststart", str(out)]
+    proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0 or not out.is_file() or out.stat().st_size < 1024:
+        fail("交付裁切失败：" + (proc.stderr or "")[-500:])
+    rate, got_frames, _ = tela_probe_video(out)
+    if rate != fps or got_frames != frames:
+        fail(f"交付裁切后帧数不符：期望 {frames} 帧/{fps}fps，实际 {got_frames} 帧/{rate}fps")
+    log(f"交付裁切完成：{src.name} → {out.name}（{frames} 帧 / {seconds:g}s @ {fps}fps；生成 {plan['source_frames']} 帧）")
+    return out
+
+
 def _bridge_args(req, args, plan, source):
     n = plan["overlap"]
     forced = plan["forced"]
@@ -4461,7 +4518,8 @@ def delivery_scope(cfg, scenes):
 def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict],
                        merged: str | None = None,
                        upscale: dict | None = None,
-                       subtitles: dict | None = None) -> Path:
+                       subtitles: dict | None = None,
+                       trim: dict | None = None) -> Path:
     """写 Run 清单：这次跑的是什么配置、每段的指纹与产物。"""
     d = run_dir(run_id)
     d.mkdir(parents=True, exist_ok=True)
@@ -4478,6 +4536,7 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
         "merged_file": merged,
         "upscale": upscale,
         "subtitles": subtitles,
+        "trim": trim,
         "parameter_snapshot": "parameter-snapshot.json"
         if (BASE / "parameter-snapshot.json").is_file() else None,
     }
@@ -6048,6 +6107,7 @@ def main():
     merged_rel = None
     upscale_meta = None
     subtitle_meta = None
+    trim_meta = None
     if outputs and not args.only_assets:
         _task_update(phase="merge")
         if len(scenes) != total_scenes:
@@ -6068,6 +6128,20 @@ def main():
             fail("合并未完成，无法执行后续超分或字幕处理")
     if merged_ready:
         final_path = merged_path
+        trim_plan = delivery_trim_plan(cfg, scenes)
+        if trim_plan and len(scenes) == total_scenes:
+            _task_update(phase="trim")
+            trimmed_path = trim_delivery_video(merged_path, trim_plan)
+            trim_meta = {
+                "status": "trimmed",
+                "source_file": _rel_to_base(merged_path).as_posix(),
+                "output_rel": _rel_to_base(trimmed_path).as_posix(),
+                **trim_plan,
+            }
+            final_path = trimmed_path
+        elif trim_plan:
+            trim_meta = {"status": "skipped_partial_selection",
+                         "reason": "局部运行不能按全片总目标帧裁切预览"}
         if upscale_settings:
             _task_update(phase="upscale")
             upscale_meta = run_upscale_stage(merged_path, upscale_settings, policy, client)
@@ -6082,7 +6156,7 @@ def main():
         link_into_run(final_path, run_id)
         merged_rel = _rel_to_base(final_path).as_posix()
     write_run_manifest(run_id, engine, cfg, run_segments, merged_rel,
-                       upscale=upscale_meta, subtitles=subtitle_meta)
+                       upscale=upscale_meta, subtitles=subtitle_meta, trim=trim_meta)
     if merged_ready and merged_rel:
         receipt = BASE / "task/last-run.json"
         last = load_json(receipt)

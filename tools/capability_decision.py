@@ -666,6 +666,8 @@ def discover(root, catalog=None):
             "lora_decision_sha256": file_hash(root / "task/lora_decision.json"),
             "drama_state_plan_sha256": file_hash(root / "task/drama/drama-plan.json") if cfg.get("mode") == "drama" else None,
             "reference_map_sha256": file_hash(root / "task/reference-map.json"),
+            "motion_policy_sha256": file_hash(root / "task/motion-reference-policy.json"),
+            "asset_manifest_sha256": file_hash(root / "assets/manifest.json"),
             "authorization_sha256": file_hash(root / "task/capability-authorizations.json"),
             "video_map": cfg.get("video_map"), "sigma_declaration": sigma, "parameters": cfg.get("parameters") or {},
             "features": cfg.get("features") or {}, "models": candidate_models, "workflows": wf_options,
@@ -813,7 +815,16 @@ def verify(root):
         result = resolve_project(root, doc, cat, inventory)
         if read(root / RESOLUTION) != result:
             raise ValueError("E_CAPABILITY_RESOLUTION_STALE: resolve the current requests again")
-        return review_errors(inventory, read(root / DECISIONS), doc, result)
+        policy_errors = []
+        if inventory.get("mode") == "motion_transfer":
+            gen = sys.modules.get("gen_build_config")
+            if gen is None:
+                spec = importlib.util.spec_from_file_location(
+                    "_h3_policy_gen", REPO / "tools/gen_build_config.py")
+                gen = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(gen)
+            _, policy_errors = gen.motion_policy_errors(root, required=True)
+        return policy_errors + review_errors(inventory, read(root / DECISIONS), doc, result)
     except Exception as exc:
         return [f"CAPABILITY_DECISION_BLOCKED: {exc}"]
 
@@ -1016,7 +1027,7 @@ def check_compiled(root, project, graphs, writes):
 
 
 def _policy_hash():
-    paths = ("tools/audio_production.py", "tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
+    paths = ("tools/audio_production.py", "tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "schemas/build-config.schema.json", "tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
             "tools/tela_window_plan.py", "tools/lora_decision.py", "templates/tela/profiles.json",
             "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",

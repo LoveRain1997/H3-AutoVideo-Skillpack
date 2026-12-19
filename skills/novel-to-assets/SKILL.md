@@ -1,12 +1,13 @@
 ---
 name: novel-to-assets
-description: Extract characters, scenes and props from a novel into generation-ready assets plus drama segments (the dramatic content units that drama-director turns into shots). Use when the user supplies a novel/script for short-drama video generation. Produces no image storyboards and no shot design - that is drama-director's job.
+description: Extract characters, scenes and props from a novel into generation-ready assets plus drama segments (the dramatic content units that drama-director turns into shots). Use when the user supplies a novel/script for short-drama video generation. When the user supplies a character image library (e.g. character design sheets) and asks to index it and cast roles into the current novel, first build a reusable library index and cast map and extract selected characters into the project. Produces no image storyboards and no shot design - that is drama-director's job.
 ---
 
 # novel-to-assets —— 小说 → 角色/场景/道具 + 剧情节段（镜头设计交给 drama-director）
 
-本 skill 分五步处理小说正文（P1–P5，执行方法就写在这里，不另引外部文档）：
+本 skill 处理小说正文：可选的 **P0 角色图库选角**（仅当用户提供现成角色图库并要求采用时），以及正文五步（P1–P5，执行方法就写在这里，不另引外部文档）：
 
+- **P0 角色图库选角（可选）**：先给整个角色图库建立可复用的标记索引，再从与小说同题材/同时代的角色池中为小说角色选角，输出首选/备选、置信度、贴合点与缺口，并把候选图复制到当前工程。详细流程、字段、索引与命名规范见 [references/character-library-casting.md](references/character-library-casting.md)。图库卡只是选角与设计底稿，不是可直接生成的干净角色参考图；选角是初步映射，用户确认前不改 `task/reference-map.json` 或 `project.json`。
 - **P1 拆章取爽点**：通读全文，按剧情节点切出完整的戏剧事件；标出每章的情绪高点、揭示与反转。
 - **P2 叙述转媒介**：小说里的心理、议论、概括性叙述要换成短剧能承载的媒介，**按内容选媒介，不是全部改成动作**——可用人物行动及其后果、对白、旁白、主观视角镜头、环境意象、沉默、声音。只有"心理活动导致了可见的选择或后果"时才转成行动；细腻的内心活动可以保留为旁白或意象，不为视觉化把心理全改写成动作。
 - **P3 人物场景合并**：同功能的次要人物、同类场景可合并，减少资产与转场成本；合并记为改编决定。
@@ -27,7 +28,7 @@ description: Extract characters, scenes and props from a novel into generation-r
   - `free` 自由再创作：保留人物内核与世界观，故事结构、关系、结局可以重新设计。
   **未明确时默认 `light`，并在开工前告诉用户"按轻度改编做，要更忠于原文或更自由请说一声"**；用户明确说了就按用户说的。`visual_only` 不是忠实度档位，而是"只做视觉化、文字不动"的工作范围，可与任一档并列。
 - **时长/节奏**：只问成片范围（30–60 秒 / 1–3 分钟推荐 / 3–5 分钟 / 完整故事 / 自定义）与节奏偏好（快冲突 / 标准有铺垫推荐 / 慢氛围 / 自动）。节奏偏好原样交给 drama-director 在选片型与排时间预算时使用；拆段只按剧情节点，服从工作流单段上限。这些是体验预设，不是 H3 保证规格。
-- **资产策略**：已有图锁定（推荐）/ 部分图+缺失补齐 / 全部生成 / 只出角色设定图。AI 先给资产清单与合并建议，同一角色不得因场景不同重复建身份；用户只确认名称、重要形象差异和关键道具。**缺图时走图片生成流**：选「部分图+缺失补齐 / 全部生成 / 只出角色设定图」或用户没提供资产图时，按 `IMAGE_GEN.md` 提议用 Qwen2.1 文生图（角色/场景设定图）或图生图（基于已有图做变体）——先问用户同意才生成，产出的图登记为图1 权威，并同时回填 `task/reference-map.json`、`project.json.assets[]` 的 `file` / `sha256` 与 Runner 读取的 `ref_files` / `ref_assets`。
+- **资产策略**：已有图锁定（推荐）/ 从角色图库选角 / 部分图+缺失补齐 / 全部生成 / 只出角色设定图。用户给的是**角色图库**（一批角色设计卡/设定图）时，先按 P0 建全库索引与选角映射，不要直接把整张设定卡塞进生成参考；选角确认后再产出干净角色参考图。AI 先给资产清单与合并建议，同一角色不得因场景不同重复建身份；用户只确认名称、重要形象差异和关键道具。**缺图时走图片生成流**：选「部分图+缺失补齐 / 全部生成 / 只出角色设定图」或用户没提供资产图时，按 `IMAGE_GEN.md` 提议用 Qwen2.1 文生图（角色/场景设定图）或图生图（基于已有图做变体）——先问用户同意才生成，产出的图登记为图1 权威，并同时回填 `task/reference-map.json`、`project.json.assets[]` 的 `file` / `sha256` 与 Runner 读取的 `ref_files` / `ref_assets`。
 - **声音/口型**：保留原音原对白 / 生成角色对白（**仅工作流确有音频生成能力时开放，提示词请求不等于工作流能力**）/ 旁白 / 无对白环境声 / 先无声后配音；口型=全部同步（推荐正面镜头）/ 指定角色台词 / 旁白不需要 / 不做。语言默认沿用原文或用户明确指定，方言口音须明确，不按角色姓名猜测；音色默认「自动匹配角色（推荐）」。
 - **字幕**：短剧默认开启，按 `scene.lines` 的台词与段内时间生成 SRT/ASS 并在合并后烧录；舞蹈与动作反推默认关闭。没有台词行不产出，仍不承诺凭空生成字幕。
 
@@ -38,10 +39,12 @@ description: Extract characters, scenes and props from a novel into generation-r
 3. **剧情节段**来自 P4 的分集地图：每段记 `{id, 事件, 冲突, 各方目标, 情绪转折, 揭示的信息, 权力变化, 时长上限, ref_assets[]}`。一段对应一个完整的戏剧事件；「时长上限」只是容量提示，不是剪辑指标。节段**只定戏剧内容，不定镜头**——镜头数、景别、运镜、切点全部由 drama-director 按戏剧事件决定（一个节段可能拆成多个 Job，也可能并入同一场戏）。本 skill 的产物里不出现运镜、切镜或 `[Shot N]`。
 4. **P2 按内容选媒介**：心理与叙述的转换见上面 P2；行动后果、可争夺证据只是其中一种媒介，旁白、主观视角、意象、沉默、声音同样可用。禁止的是没有信息量的假运动，不是心理描写本身。
 5. **台词与原文**：可见文字/歌词一律逐字保留不编造；对白按用户选定的 `adaptation_fidelity` 执行——`strict` 逐字不改，`light` 仅轻微口语化，`fast` 可压缩，`free` 可重写；范围含 `visual_only` 时只诊断、不改台词。
+6. **角色图库边界**：图库里的角色设定卡（含标题文字、三视图分格、边框、排版条或灰底）只能作为选角与设计底稿，**不得直接登记为 H3 身份参考**。建立初步标记与选角映射时不得修改原图库图片、不得先把候选图写入 `task/reference-map.json` / `project.json`；用户确认选角后，需先生成或改写为无文字、无排版条、无边框、无分镜格的干净单人角色图并验证身份与服装，再登记为权威参考。选角只从同题材/同时代池筛选；没有合适候选时明确写「无」，不硬凑，置信度低的候选标注需改设项。
 
 ## 输出
 
 - 资产写进 `project.json` 的 `assets[]`（schema 见 `schemas/project.schema.json`）。`assets[]` 是资产清单，不是每次都要重生成的队列：已有图的资产写 `file` / `sha256`，并在 `reference-map.json` / `ref_files`（或段级 `ref_assets`）登记为执行输入；只有缺图且用户同意时才把该资产留给图片生成流。
+- 角色图库选角产物落在当前工程 `charNN/`（`charNN` 为图库批次或目录代号）：`charNN-index.md` / `.csv` / `.json`（图库总索引，同时复制一份到图库根目录方便复用）、`charNN-cast-map.md` / `.json`（小说角色 → 候选映射）、`selected/`（候选图副本）。这些是初步选角材料，不是执行参考登记；具体字段、置信度与命名见 [references/character-library-casting.md](references/character-library-casting.md)。
 - 剧情节段交给 `skills/drama-director/SKILL.md`：节段 id 记入 `task/drama/drama-plan.json` 各场的 `source_segment_refs`，戏剧内容展开为各场戏的 `beats`。
 - `project.json.scenes[]`（段 id、`seconds`、`ref_assets`、`prompt`）在 drama-director 之后才产生：每项是一个 Job，与计划里的 `jobs[]` 一一对应，提示词由 `skills/h3-multimodal-prompt/SKILL.md` 逐 Job 编写。每段 `ref_assets` 只能引用已定义的资产 id，否则 run_all.py 会指名报错。
 

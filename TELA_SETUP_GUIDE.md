@@ -225,6 +225,27 @@ huggingface-cli download ostris/ostris_h3_image_vae \
   --local-dir "$TELA_MODELS/vae"
 ```
 
+**可选：独立超分权重**（只有用 `h3av upscale` / Runner 的 `--upscale` / `post.upscale` 时才需要；不超分可以不下）。目录布局与仓库内路径一致，可以直接 `--local-dir "$TELA_MODELS"`：
+
+```bash
+# SeedVR2 3B INT8-ConvRot（4K 常用；约 3.2 GB）+ 配套 EMA VAE（约 0.47 GB）
+# 必须用 Comfy-Org 这份转换版：带 positive_conditioning / negative_conditioning 张量，Tela 才认。
+huggingface-cli download Comfy-Org/SeedVR2 \
+  diffusion_models/seedvr2_3b_int8_convrot.safetensors \
+  vae/seedvr2_ema_vae_fp16.safetensors \
+  --local-dir "$TELA_MODELS"
+
+# RelayVSR x2（快；只支持固定 x2 / x4，x4 文件名按仓库页核对）
+huggingface-cli download Comfy-Org/RelayVSR \
+  diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors \
+  vae/relayvsr_flash_vae_x2_fp32.safetensors \
+  --local-dir "$TELA_MODELS"
+```
+
+- 2026-12-18 实测跑通的组合就是上面两条（RTX 5080 16GB · Tela 0.5.22 · SeedVR2 3B INT8 @4K）。社区里的 `seedvr2_ema_3b_fp16.safetensors`（如 numz/SeedVR2_comfyUI）**不行**：缺 `positive_conditioning` / `negative_conditioning`，Tela 会报 `unrecognized --upscaler checkpoint`。
+- SeedVR2-7B 的权重文件名 Tela 认 `seedvr2_7b_int8_convrot.safetensors`，16GB 卡未验证，来源以仓库页为准。
+- 这份权重不在 `tela_env.py check` 的清单里（该清单只覆盖生成通道），超分前用 `h3av upscale`（默认 dry-run）看 Tela 能否认到权重。
+
 **网络不通时**（本包补充，非 Tela 官方内容）：HuggingFace 可换镜像端点——命令前先 `set HF_ENDPOINT=https://hf-mirror.com`（Windows）或 `export HF_ENDPOINT=https://hf-mirror.com`；镜像上没有的仓库按用户所在网络环境另找来源，找不到就如实告诉用户，不要换成名字相近的别的权重。
 
 ## 5. 第 4 步：验证
@@ -415,6 +436,8 @@ Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、
 | 中文文件名的参考图报错 | Tela 是窄字符入口 | Runner 会自动把非 ASCII 路径暂存到纯 ASCII 目录；若任务目录与临时目录都含中文，设 `tela_workdir` |
 | 引导视频被拒 | Tela 要求引导视频恰好 24 fps | 先用 ffmpeg 转成 24 fps；细节见 `tela-engine.md` |
 | 提示词里的 `<Picture N>` 对不上图 | `runtime_refs` 显式截帧也占一张 Picture，排在普通参考图之后；看 `run.log` 里每段提交前的 `Tela 输入：` 一行，以它为准 |
+| 超分报 `unrecognized --upscaler checkpoint` | 权重不是 Tela 认的转换版：SeedVR2 必须带 `positive_conditioning` / `negative_conditioning` 张量，社区 fp16 重存版没有 | 删掉错误文件，按 §4「可选：独立超分权重」放 Comfy-Org 的 `seedvr2_3b_int8_convrot.safetensors` |
+| 超分整片报 `tela: bad allocation` | 独立超分会把整段输出帧缓存在主机内存（4K 实测约 200 MB/帧，150 帧≈30 GB 工作集）；显存不是这里的瓶颈 | 不要加 `--no-segment`；`run_upscale` 估算超总物理内存 50% 会自动按关键帧分段放大，也可用 `--segment-seconds N` 手调段长 |
 
 ## 11. 许可证
 

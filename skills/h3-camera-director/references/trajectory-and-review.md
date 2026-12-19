@@ -78,6 +78,7 @@ Read the shot back and answer these design questions:
 6. Is the whole block written in relations, with no measurements?
 7. Is the locked-off choice a deliberate observation position (stated reason) rather than the default for every segment? A batch in which most segments are `fully locked` is a **review signal**, not a scoring penalty — the independent reviewer decides whether the camera design serves the work. Camera description must state an observation stance or a motivated move, not only a placement. `tools/final_format.py` no longer implements `W_CAMERA_LOCKED_RATIO` or `W_CAMERA_NO_MOTIVE`; these are director/reviewer judgments, not machine warnings (see `dance-quality-system/evaluation/compliance-gates.md`).
 8. **Does the coverage show a real body event?** If this is a close-up, what exactly is the hand/foot/waist/face doing, and does the shot preserve direction, speed, support and body state? If this is full body, what action or spatial relation does it establish? Does the cut back to full body re-establish the dancer's position instead of resetting her?
+9. **Does the ending keep faces readable?** H3 generation degrades faces when the subject becomes very small or the camera pulls far away. For a face/emotion/line beat, hold or tighten the framing and settle on a readable face size instead of ending on a large pull-out; if the scene needs distance, cut or hand off before the face becomes too small. This is a generation-feasibility judgement, not a ban on wide shots.
 
 A "no" is a design revision, not a score deduction.
 

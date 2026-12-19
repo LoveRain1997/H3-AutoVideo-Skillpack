@@ -1114,8 +1114,24 @@ def _cmd_sync(args):
     result = {"status": "BLOCKED", "updated": []}
     try:
         catalog = load_catalog(args.catalog)
+        old_inventory = None
+        if (root / cd.DISCOVERY).is_file():
+            try:
+                old_inventory = cd.read(root / cd.DISCOVERY)
+            except (OSError, ValueError):
+                old_inventory = None
         for attempt in range(2):
             inventory = cd.discover(root, catalog)
+            if old_inventory is not None:
+                old_jobs = old_inventory.get("jobs") or {}
+                new_jobs = inventory.get("jobs") or {}
+                changed = sorted(jid for jid in set(old_jobs) | set(new_jobs)
+                                 if old_jobs.get(jid) != new_jobs.get(jid))
+                result["changed_jobs"] = changed
+                result["unchanged_jobs"] = sorted(set(new_jobs) - set(changed))
+                result["non_job_changes"] = sorted(
+                    key for key in set(old_inventory) | set(inventory)
+                    if key != "jobs" and old_inventory.get(key) != inventory.get(key))
             doc = load_requests(root / cd.REQUEST)
             jsonschema.validate(doc, cd.read(REQUEST_SCHEMA))
             resolution = cd.resolve_project(root, doc, catalog, inventory)
@@ -1127,7 +1143,12 @@ def _cmd_sync(args):
             result.update(discovery_sha256=cd.digest(inventory), summary=resolution["summary"])
             result["issues"] = cd.verify(root)
             if result["issues"] or resolution["summary"].get("hard_blocked"):
-                result["next"] = "核对请求与变更后候选，重新确认受影响的决策，不可只替换摘要"
+                if result.get("changed_jobs") is not None:
+                    result["next"] = (
+                        "核对请求与变更后候选；只对 changed_jobs / non_job_changes 重新做实际决策，"
+                        "未变 Job 保留原决策，更新审计摘要后跑 decisions-check；不得只替换摘要")
+                else:
+                    result["next"] = "核对请求与变更后候选，重新确认受影响的决策，不可只替换摘要"
                 break
             if attempt or not args.generate_config:
                 result["status"] = "PASS"

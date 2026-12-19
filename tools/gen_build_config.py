@@ -54,6 +54,14 @@ DEFAULT_FILES = {
     "cuts_manifest": "task/cuts_manifest.json",
     "segment_plan": "task/segment-plan.json",
 }
+TRANSFER_PLAN = "master/transfer-plan.json"
+TRANSFER_POLICY_KEYS = ("transfer_motion", "transfer_camera", "transfer_identity",
+                        "transfer_outfit", "transfer_background", "transfer_lighting")
+MOTION_BACKGROUND_MITIGATIONS = ("direct_guide", "foreground_isolation", "pose_guidance",
+                                 "masked_guide", "target_background_composite",
+                                 "per_shot_regeneration")
+MOTION_HIGH_RISK_MITIGATIONS = ("foreground_isolation", "pose_guidance", "masked_guide",
+                                "target_background_composite", "per_shot_regeneration")
 
 
 class GenError(Exception):
@@ -309,6 +317,224 @@ def tela_video_map(facts: dict) -> dict:
     return out
 
 
+def _load_manifest(root: Path) -> tuple[dict | None, list[str]]:
+    """Load assets/manifest.json and verify identity, paths and hashes."""
+    path = root / "assets" / "manifest.json"
+    errors: list[str] = []
+    if not path.is_file():
+        return None, errors
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        return None, [f"assets/manifest.json 不可读：{exc}"]
+    if not isinstance(doc, dict) or doc.get("schema_version") != "asset-manifest/v1":
+        return None, ["assets/manifest.json 不是 asset-manifest/v1"]
+    by_id: dict[str, dict] = {}
+    for i, asset in enumerate(doc.get("assets") or [], 1):
+        if not isinstance(asset, dict):
+            errors.append(f"assets/manifest.json assets[{i}] 不是对象")
+            continue
+        aid = asset.get("asset_id")
+        if not isinstance(aid, str) or not aid.strip():
+            errors.append(f"assets/manifest.json assets[{i}] 缺少 asset_id")
+            continue
+        if aid in by_id:
+            errors.append(f"assets/manifest.json asset_id 重复：{aid}")
+        by_id[aid] = asset
+        rel_path = asset.get("path")
+        if not isinstance(rel_path, str) or not rel_path.strip():
+            errors.append(f"assets/manifest.json {aid} 缺少 path")
+            continue
+        file_path = (root / rel_path).resolve()
+        try:
+            file_path.relative_to(root.resolve())
+        except ValueError:
+            errors.append(f"assets/manifest.json {aid} 路径越出工程：{rel_path}")
+            continue
+        if not file_path.is_file():
+            errors.append(f"assets/manifest.json {aid} 文件不存在：{rel_path}")
+            continue
+        want = asset.get("sha256")
+        if not isinstance(want, str) or not re.fullmatch(r"[0-9a-f]{64}", want):
+            errors.append(f"assets/manifest.json {aid} 缺少合法 sha256")
+        elif sha(file_path) != want:
+            errors.append(f"assets/manifest.json {aid} 素材已被修改，哈希失效：{rel_path}；重新登记后再生成")
+    return {"doc": doc, "by_id": by_id}, errors
+
+
+def _reference_map_path(root: Path) -> Path | None:
+    for cand in (root / "reference-map.json", root / "task" / "reference-map.json"):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def motion_policy_payload(root: Path) -> tuple[dict | None, str | None, list[str]]:
+    """Read the director's motion_reference_policy from reference-map or its own task file."""
+    errors: list[str] = []
+    policy = None
+    source = None
+    task_path = root / "task" / "motion-reference-policy.json"
+    if task_path.is_file():
+        try:
+            doc = json.loads(task_path.read_text(encoding="utf-8-sig"))
+            policy = doc.get("motion_reference_policy", doc) if isinstance(doc, dict) else None
+            source = "task/motion-reference-policy.json"
+        except (OSError, ValueError) as exc:
+            errors.append(f"task/motion-reference-policy.json 不可读：{exc}")
+    rm = _reference_map_path(root)
+    if policy is None and rm:
+        try:
+            doc = json.loads(rm.read_text(encoding="utf-8-sig"))
+            if isinstance(doc, dict) and isinstance(doc.get("motion_reference_policy"), dict):
+                policy = doc["motion_reference_policy"]
+                source = rel(root, rm)
+        except (OSError, ValueError) as exc:
+            errors.append(f"reference-map.json 不可读：{exc}")
+    if policy is not None and not isinstance(policy, dict):
+        errors.append("motion_reference_policy 必须是对象")
+        policy = None
+    return policy, source, errors
+
+
+def motion_policy_errors(root: Path, *, required: bool = True) -> tuple[dict | None, list[str]]:
+    """Validate motion_reference_policy and whether its mitigation is actually available."""
+    policy, source, errors = motion_policy_payload(root)
+    manifest, manifest_errors = _load_manifest(root)
+    errors.extend(manifest_errors)
+    if policy is None:
+        if required:
+            errors.append(
+                "E_MOTION_POLICY_MISSING: motion_transfer 使用源视频引导时必须声明 motion_reference_policy"
+                "（reference-map.json 根字段或 task/motion-reference-policy.json）")
+        return None, errors
+    for key in TRANSFER_POLICY_KEYS:
+        if key not in policy or not isinstance(policy.get(key), bool):
+            errors.append(f"motion_reference_policy.{key} 必须是显式布尔值")
+    if not isinstance(policy.get("background_risk"), str) \
+            or policy.get("background_risk") not in ("low", "medium", "high"):
+        errors.append("motion_reference_policy.background_risk 必须是 low / medium / high")
+    mitigation = policy.get("mitigation")
+    if mitigation not in MOTION_BACKGROUND_MITIGATIONS:
+        errors.append("motion_reference_policy.mitigation 必须是 "
+                      + " / ".join(MOTION_BACKGROUND_MITIGATIONS))
+    risk = policy.get("background_risk")
+    if policy.get("transfer_background") is True and risk in ("medium", "high"):
+        errors.append("motion_reference_policy 禁止在 medium/high 背景风险下仍声明 transfer_background=true")
+    if not isinstance(policy.get("mitigation_note"), str) or not policy["mitigation_note"].strip():
+        if risk in ("medium", "high"):
+            errors.append("motion_reference_policy.mitigation_note 需写明该风险的具体处理方式")
+    asset_id = policy.get("mitigation_asset_id")
+    if isinstance(asset_id, str) and asset_id.strip() and manifest and asset_id in manifest["by_id"]:
+        asset = manifest["by_id"][asset_id]
+        if asset.get("media") != "video":
+            errors.append(f"E_MOTION_MITIGATION_ASSET_TYPE: {asset_id} 必须是 video 且已处理")
+        else:
+            policy["_resolved_mitigation_path"] = asset.get("path")
+    if risk == "high" and mitigation == "direct_guide":
+        errors.append("E_MOTION_BACKGROUND_RISK: 高风险源背景不得只用提示词/原视频直接引导；"
+                      "需选择分割净化、姿态引导、遮罩局部引导、目标背景合成或高风险近景独立生成")
+    if risk == "high" and mitigation in MOTION_HIGH_RISK_MITIGATIONS:
+        if not isinstance(asset_id, str) or not asset_id.strip():
+            errors.append(
+                f"E_MOTION_MITIGATION_CAPABILITY_MISSING: 已选 {mitigation} 但未提供已处理的引导素材 "
+                "mitigation_asset_id；当前本机没有可直接假装完成的背景净化执行器。"
+                "请先产出净化/姿态/遮罩引导视频并用 asset_manager 登记为 video 素材")
+        elif not manifest or asset_id not in manifest["by_id"]:
+            errors.append(f"E_MOTION_MITIGATION_ASSET_UNREGISTERED: {asset_id} 未在 assets/manifest.json 登记")
+        elif manifest["by_id"][asset_id].get("media") != "video":
+            errors.append(f"E_MOTION_MITIGATION_ASSET_TYPE: {asset_id} 必须是 video 且已处理")
+    return policy, [e for e in errors if e]
+
+
+def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dict]:
+    """Derive task/segment-plan.json from the sole director authority: transfer-plan.json."""
+    doc = read_json(transfer_path, "transfer-plan")
+    if not isinstance(doc, dict) or doc.get("schema_version") != "transfer-plan/v1":
+        raise GenError("master/transfer-plan.json 不是 transfer-plan/v1")
+    raw_segments = doc.get("segments")
+    if not isinstance(raw_segments, list) or not raw_segments:
+        raise GenError("master/transfer-plan.json 缺少 segments")
+    policy, _, _ = motion_policy_payload(root)
+    manifest, _ = _load_manifest(root)
+    guide_path = None
+    if isinstance(policy, dict) and isinstance(policy.get("_resolved_mitigation_path"), str):
+        guide_path = policy["_resolved_mitigation_path"]
+    elif isinstance(policy, dict) and policy.get("mitigation_asset_id") and manifest:
+        asset = manifest["by_id"].get(str(policy["mitigation_asset_id"]))
+        if asset and asset.get("media") == "video":
+            guide_path = asset.get("path")
+    source_video = guide_path or None
+    source_asset_id = (policy or {}).get("mitigation_asset_id") if guide_path else None
+    if not source_video and manifest:
+        videos = [a for a in manifest["by_id"].values() if a.get("media") == "video"]
+        rm = _reference_map_path(root)
+        rm_doc = read_json(rm, "reference-map") if rm else {}
+        vr = rm_doc.get("video_ref") if isinstance(rm_doc, dict) else None
+        if isinstance(vr, dict):
+            if vr.get("asset_id") and str(vr["asset_id"]) in manifest["by_id"]:
+                source_asset_id = str(vr["asset_id"])
+                source_video = manifest["by_id"][source_asset_id].get("path")
+            elif isinstance(vr.get("path"), str) and (root / vr["path"]).is_file():
+                source_video = vr["path"]
+        elif isinstance(vr, str) and (root / vr).is_file():
+            source_video = vr
+        if not source_video and len(videos) == 1:
+            source_video = videos[0].get("path")
+            source_asset_id = videos[0].get("asset_id")
+    segments = []
+    for i, item in enumerate(raw_segments, 1):
+        if not isinstance(item, dict):
+            raise GenError(f"transfer-plan.segments[{i}] 不是对象")
+        start, end = item.get("start"), item.get("end")
+        if not isinstance(start, (int, float)) or isinstance(start, bool) \
+                or not isinstance(end, (int, float)) or isinstance(end, bool) or end <= start:
+            raise GenError(f"transfer-plan 段 {item.get('id')} 的 start/end 无效")
+        seconds = round(float(end) - float(start), 3)
+        if seconds > 15.000001 or seconds < 5.0:
+            raise GenError(f"transfer-plan 段 {item.get('id')} 的 {seconds:g}s 不在 5–15s 执行段范围")
+        seg = {
+            "id": item["id"],
+            "seconds": seconds,
+            "source": item.get("source"),
+            "source_start": float(start),
+            "source_end": float(end),
+            "prompt_file": item.get("prompt_file"),
+            "sequence_ids": item.get("sequence_ids"),
+            "handoff_in": item.get("entry_state"),
+            "handoff_out": item.get("exit_state"),
+        }
+        for key in ("continuity_anchor", "claim", "status", "generation_strategy"):
+            if key in item:
+                seg[key] = copy.deepcopy(item[key])
+        if source_video:
+            seg["video_ref"] = source_video
+        segments.append(seg)
+    transfer_sha = sha(transfer_path)
+    out = {
+        "schema_version": "segment-plan/v1",
+        "generated_from": {
+            "file": rel(root, transfer_path),
+            "sha256": transfer_sha,
+            "unit": doc.get("unit"),
+            "sequence": doc.get("sequence"),
+            "source_video": source_video,
+            "source_asset_id": source_asset_id,
+        },
+        "segments": segments,
+    }
+    derived_text = json.dumps(out, ensure_ascii=False, indent=2) + "\n"
+    fact = {
+        "from": "segment_plan",
+        "file": "task/segment-plan.json",
+        "derived_from": rel(root, transfer_path),
+        "derived_from_sha256": transfer_sha,
+        "sha256": hashlib.sha256(derived_text.encode("utf-8")).hexdigest(),
+        "generated": True,
+    }
+    return out, fact
+
+
 def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
     sc = cfg.get("scenes") or {}
     src = sc.get("from")
@@ -322,10 +548,20 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
         source["file"] = None
     else:
         path = root / (sc.get("file") or DEFAULT_FILES[src])
-        if not path.is_file():
-            raise GenError(f"段来源不存在：{path}")
-        source.update({"file": rel(root, path), "sha256": sha(path)})
-        raw = read_json(path, f"段来源 {src}")
+        derived_doc = None
+        if src == "segment_plan" and cfg.get("mode") == "motion_transfer":
+            transfer_path = root / TRANSFER_PLAN
+            if transfer_path.is_file():
+                derived_doc, source = derive_transfer_segments(root, transfer_path)
+                path = root / DEFAULT_FILES["segment_plan"]
+        if derived_doc is not None:
+            raw = derived_doc["segments"]
+            source["_derived_doc"] = derived_doc
+        else:
+            if not path.is_file():
+                raise GenError(f"段来源不存在：{path}")
+            source.update({"file": rel(root, path), "sha256": sha(path)})
+            raw = read_json(path, f"段来源 {src}")
         if src == "director_plan":
             import audio_production
             try:
@@ -482,11 +718,9 @@ def validate_refs(root: Path, cfg: dict, segment_ids: set[str], errors: list[str
                 if sid not in segment_ids:
                     errors.append(f"reference_roles.per_segment 指向不存在的段：{sid}")
 
-    rm = None
-    for cand in (root / "reference-map.json", root / "task" / "reference-map.json"):
-        if cand.is_file():
-            rm = cand
-            break
+    rm = _reference_map_path(root)
+    manifest, manifest_errors = _load_manifest(root)
+    errors.extend(manifest_errors)
     if rm:
         doc = read_json(rm, "reference-map.json")
         for i, asset in enumerate(doc.get("assets") or [], 1):
@@ -494,12 +728,39 @@ def validate_refs(root: Path, cfg: dict, segment_ids: set[str], errors: list[str
                 errors.append(f"reference-map.assets[{i}] 不是对象")
                 continue
             raw = asset.get("source") or asset.get("file")
+            aid = asset.get("asset_id")
+            if manifest is not None:
+                if not isinstance(aid, str) or not aid.strip():
+                    errors.append(f"reference-map.assets[{i}] 缺少 asset_id：存在 assets/manifest.json 时"
+                                  "参考权责必须指向已登记素材")
+                elif aid not in manifest["by_id"]:
+                    errors.append(f"reference-map.assets[{i}] asset_id={aid!r} 未在 assets/manifest.json 登记")
+                else:
+                    path = manifest["by_id"][aid].get("path")
+                    if raw and (root / raw).resolve() != (root / path).resolve():
+                        errors.append(f"reference-map.assets[{i}] source={raw!r} 与 manifest {aid} 的 path={path!r} 不一致")
+                    raw = raw or path
+            elif aid:
+                errors.append(f"reference-map.assets[{i}] 使用 asset_id={aid!r} 但缺少 assets/manifest.json")
             check_file(raw, f"reference-map.assets[{i}]")
             for sid in asset.get("per_segment") or {}:
                 if sid not in segment_ids:
                     errors.append(f"reference-map.assets[{i}].per_segment 指向不存在的段：{sid}")
+        vr = doc.get("video_ref") if isinstance(doc, dict) else None
+        if isinstance(vr, dict) and vr.get("asset_id"):
+            if not manifest or vr["asset_id"] not in manifest["by_id"]:
+                errors.append(f"reference-map.video_ref.asset_id={vr['asset_id']!r} 未在 assets/manifest.json 登记")
+            else:
+                asset = manifest["by_id"][vr["asset_id"]]
+                if asset.get("media") != "video":
+                    errors.append("reference-map.video_ref 必须引用 video 素材")
+                if vr.get("path") and (root / vr["path"]).resolve() != (root / asset.get("path", "")).resolve():
+                    errors.append("reference-map.video_ref.path 与 manifest path 不一致")
     else:
         warnings.append("未找到 reference-map.json；如果工程使用参考图，必须补上，不能用示例名代替")
+    if cfg.get("mode") == "motion_transfer":
+        _, policy_errors = motion_policy_errors(root, required=True)
+        errors.extend(policy_errors)
     return checked
 
 
@@ -740,15 +1001,63 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str) -> int
             patch["ref_files"] = list(item["ref_files"])
         if source != "cuts_manifest" and item.get("audio_file"):
             patch["audio_file"] = str(item["audio_file"]).replace("\\", "/")
+        if item.get("video_ref"):
+            patch["video_ref"] = str(item["video_ref"]).replace("\\", "/")
+        if item.get("source_start") is not None:
+            patch["source_start"] = item["source_start"]
         if not patch:
             continue
         slot = dict(overrides.get(sid) or {})
-        slot.update(patch)
+        # Explicit director override keeps precedence over derived reference binding.
+        for key, value in patch.items():
+            slot.setdefault(key, value)
         overrides[sid] = slot
         written += 1
     if written:
         sc["overrides"] = overrides
     return written
+
+
+def apply_time_budget(cfg: dict, segments: list[dict], source_fields: dict,
+                      warnings: list[str]) -> None:
+    """Separate requested delivery duration from the engine's grid generation duration."""
+    import tela_window_plan as tw
+    fps = int((cfg.get("defaults") or {}).get("fps")
+              or (cfg.get("output") or {}).get("fps") or 24)
+    if fps <= 0:
+        raise GenError(f"output/ defaults fps 非法：{fps}")
+    existing = dict(cfg.get("postprocess") or {})
+    trim_enabled = existing.get("trim_to_target", True)
+    if not isinstance(trim_enabled, bool):
+        raise GenError("postprocess.trim_to_target 必须是布尔值")
+    rows = {}
+    for item in segments:
+        target = float(item["seconds"])
+        gen_frames = tw.frames_from_seconds(target, fps)
+        gen_seconds = round(gen_frames / fps, 6)
+        target_frames = max(1, int(round(target * fps)))
+        trim_frames = min(gen_frames, target_frames) if trim_enabled else gen_frames
+        delivered = round(trim_frames / fps, 6)
+        if trim_enabled and trim_frames < gen_frames:
+            warnings.append(
+                f"段 {item['id']}：目标 {target:g}s，生成 {gen_frames} 帧/{gen_seconds:g}s，"
+                f"裁到 {trim_frames} 帧/{delivered:g}s（帧级量化）")
+        rows[item["id"]] = {
+            "target_seconds": target,
+            "generation_frames": gen_frames,
+            "generation_fps": fps,
+            "generation_seconds": gen_seconds,
+            "trim_to_target": bool(trim_enabled and trim_frames < gen_frames),
+            "trim_frames": trim_frames if trim_enabled else None,
+            "delivered_seconds": delivered if trim_enabled else gen_seconds,
+            "grid_headroom_seconds": round(gen_seconds - target, 6),
+        }
+    cfg["postprocess"] = {
+        "trim_to_target": trim_enabled,
+        "segments": rows,
+    }
+    source_fields["postprocess"] = (
+        "segment target_seconds + fps 派生；生成帧按引擎网格，交付裁到目标帧（帧级量化，不承诺任意小数秒）")
 
 
 def generate(root: Path, write: bool = False, preflight: bool = False,
@@ -786,7 +1095,13 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
     cfg["engine"] = engine
 
     segments, src, src_fact = collect_segments(root, cfg)
-    source_fields["scenes"] = f"{src_fact.get('file') or 'scenes.list'}（{src}）"
+    derived_doc = src_fact.pop("_derived_doc", None)
+    if derived_doc is not None:
+        source_fields["scenes"] = (
+            f"task/segment-plan.json（自动派生自 {src_fact.get('derived_from')} "
+            f"sha256={src_fact.get('derived_from_sha256','')[:12]}）")
+    else:
+        source_fields["scenes"] = f"{src_fact.get('file') or 'scenes.list'}（{src}）"
     prompt_rows, prompt_pattern = check_prompts(root, cfg, segments)
     audio_files, copies = build_audio(root, cfg, segments, src, errors, warnings)
     if copies:
@@ -823,6 +1138,7 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         source_fields["video_map"] = "现有配置（显式节点映射）"
 
     apply_output_defaults(cfg, source_fields, warnings)
+    apply_time_budget(cfg, segments, source_fields, warnings)
     try:
         output_contract(cfg)
     except ValueError as exc:
@@ -864,6 +1180,16 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         trace_path = root / "task" / "build-config.source.json"
         write_atomic(trace_path, json.dumps(trace, ensure_ascii=False, indent=2) + "\n")
         result["written"] = [rel(root, cfg_path), rel(root, trace_path)]
+        if derived_doc is not None:
+            seg_path = root / DEFAULT_FILES["segment_plan"]
+            old_seg = seg_path.read_text(encoding="utf-8-sig") if seg_path.is_file() else ""
+            new_seg = json.dumps(derived_doc, ensure_ascii=False, indent=2) + "\n"
+            if old_seg != new_seg:
+                if old_seg:
+                    write_atomic(root / "task" / "segment-plan.bak.json", old_seg)
+                    result["segment_plan_backup"] = "task/segment-plan.bak.json"
+                write_atomic(seg_path, new_seg)
+            result["written"].append(rel(root, seg_path))
         if preflight:
             build = root / "task" / "build.py"
             if not build.is_file():

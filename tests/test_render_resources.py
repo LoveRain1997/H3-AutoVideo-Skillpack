@@ -37,10 +37,19 @@ class Resources(unittest.TestCase):
 
     def test_resources_and_explicit_override(self):
         self.assertEqual(self.advice(16000)["scene_override"]["render_strategy"], "single_pass")
-        self.assertEqual(self.advice(16000, mp=2)["scene_override"]["window_plan"]["frames"], 90)
+        # Memory estimate is a risk hint only: engine-supported single_pass is never auto-windowed.
+        risky = self.advice(16000, mp=2)
+        self.assertEqual(risky["scene_override"]["render_strategy"], "single_pass")
+        self.assertEqual(risky["action"], "review_memory")
+        self.assertEqual(risky["risk"], "memory_budget")
+        self.assertNotIn("window_plan", risky["scene_override"])
         self.assertEqual(self.advice(9000, render_strategy="single_pass")["action"], "review_memory")
         self.assertEqual(self.advice(None)["action"], "verify_host")
         self.assertEqual(self.advice(9000, seconds=40, transport="server")["action"], "requires_cli")
+        explicit = self.advice(16000, mp=2, render_strategy="windowed_long_video")
+        self.assertEqual(explicit["scene_override"]["render_strategy"], "windowed_long_video")
+        self.assertEqual(explicit["scene_override"]["window_plan"]["frames"],
+                         tw.choose_window_frames(tw.frames_from_seconds(12)))
 
     def test_draft_to_discovery(self):
         import capability_engine as ce
@@ -50,17 +59,20 @@ class Resources(unittest.TestCase):
         path = self.root/"task/build-config.json"
         path.write_text(json.dumps(dict(engine="tela", mode="dance", engine_lock=engine_lock.build_lock("tela"),
             output=dict(fps=24,megapixels=1), scenes={"from":"list","list":[
-                dict(id="A", seconds=12),dict(id="B",seconds=12,render_strategy="single_pass")]})))
+                dict(id="A", seconds=8),dict(id="B",seconds=12,render_strategy="windowed_long_video")]})))
         args = ["render-plan", "--project", str(self.root)]
-        host = {"gpu": dict(name="mock",driver="1",total_mb=12000,free_mb=9500)}
+        host = {"gpu": dict(name="mock",driver="1",total_mb=32000,free_mb=16000)}
         with patch.object(tw, "probe", return_value=host), contextlib.redirect_stdout(io.StringIO()) as out:
             orig = path.read_bytes()
             self.assertEqual(ce.main(args), 0, out.getvalue())
             self.assertEqual(orig,path.read_bytes())
             self.assertEqual(ce.main(args+["--write"]),0,out.getvalue())
             data = json.loads(path.read_bytes())
+            # render-plan freezes only missing defaults: A gets single_pass (engine-supported),
+            # B already declared windowed and is left untouched.
             self.assertEqual(set(data["scenes"]["overrides"]),{"A"})
-            self.assertEqual(data["scenes"]["overrides"]["A"]["window_plan"]["frames"],90)
+            self.assertEqual(data["scenes"]["overrides"]["A"]["render_strategy"], "single_pass")
+            self.assertNotIn("window_plan", data["scenes"]["overrides"]["A"])
             first = cd.discover(self.root)
             host["gpu"]["free_mb"] = 11000
             self.assertEqual(ce.main(args+["--write"]),0,out.getvalue())
@@ -91,12 +103,15 @@ class Resources(unittest.TestCase):
         self.assertEqual(self.advice(15900)["basis"], "previous_oom")
         self.assertEqual(self.advice(15900, mp=.8)["basis"], "estimated")
         tw.record(key, {"frames": 107}, "ok", 55, 15000)
-        self.assertEqual(self.advice(16000)["scene_override"]["window_plan"]["frames"], 107)
+        after = self.advice(16000)
+        self.assertEqual(after["scene_override"]["render_strategy"], "single_pass")
+        self.assertEqual(after["suggested_strategy"], "windowed_long_video")
+        self.assertNotIn("window_plan", after["scene_override"])
         tw.history_path(key).write_text("broken")
         self.assertEqual(self.advice(16000)["basis"], "estimated")
 
     def test_discovery_build_and_cli(self):
-        rec = self.advice(9000)
+        rec = self.advice(9000, render_strategy="windowed_long_video")
         windows = rec["prompt_windows"]
         sc = dict(id="J", seconds=12, prompt=" || ".join(str(i) for i in range(len(windows))),
                   **rec["scene_override"])
@@ -109,7 +124,7 @@ class Resources(unittest.TestCase):
         client = runner.TelaCliClient("mock", self.root)
         client.set_window_plan(sc["window_plan"])
         self.assertEqual(client.expected_windows, len(windows))
-        self.assertEqual(client.window_frames, 90)
+        self.assertEqual(client.window_frames, sc["window_plan"]["frames"])
         self.assertEqual(windows[-1]["end_frame"], tw.frames_from_seconds(12))
         self.assertTrue(tw.validate_plan(sc["window_plan"], prompt="one"))
         self.assertTrue(tw.validate_plan(sc["window_plan"], prompt=sc["prompt"], transport="server"))

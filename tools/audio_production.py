@@ -840,31 +840,8 @@ def drive_tracks(root, plan, cfg):
     return tracks
 
 
-def worker(backend, root, request, out):
-    if backend == "index":
-        from indextts.infer_v2_5 import IndexTTS2
-
-        model = root / "checkpoints"
-        tts = IndexTTS2(
-            cfg_path=str(model / "config.yaml"),
-            model_dir=str(model),
-            use_qwen_emo=request["use_emo_text"],
-        )
-        tts.infer(output_path=str(out), **request)
-    elif backend == "moss":
-        import torch
-        from moss_soundeffect_v2 import MossSoundEffectPipeline
-
-        pipe = MossSoundEffectPipeline.from_pretrained(
-            request.pop("weights"), torch_dtype=torch.bfloat16, device="cuda"
-        )
-        pipe.save_audio(pipe(**request), str(out))
-    else:
-        raise ValueError("unsupported worker")
-
-
-def render(root, args):
-    """Generate one candidate on explicit request only. Never auto-approve."""
+def prepare(root, args, plan=None):
+    """Resolve a single request for both render and episode production."""
     backend = args.backend
     paths = locations()
     info = doctor()["backends"]
@@ -872,7 +849,8 @@ def render(root, args):
         raise ValueError("模型文件未就绪，请先运行 audio doctor")
     base = paths[backend]
     if backend == "index":
-        plan = read(root / PLAN)
+        if plan is None:
+            plan = read(local(root, PLAN))
         line = unique_line(plan, args.line)
         profile, path, row = voice(root, plan, line)
         emotion = args.prompt or (line.get("delivery") or {}).get("emotion")
@@ -902,46 +880,140 @@ def render(root, args):
     key = digest([backend, version, inputs, request])
     folder = local(root, "audio/candidates/" + key)
     filename = "original.flac" if backend == "ace" else "original.wav"
-    if not args.execute:
-        return dict(
-            status="NOT_RUN",
-            backend=backend,
-            inputs=inputs,
-            key=key,
-            output=str(folder / filename),
+    return dict(
+        backend=backend,
+        base=str(base),
+        request=request,
+        key=key,
+        inputs=inputs,
+        install_fingerprint=version,
+        output=str(folder / filename),
+    )
+
+
+def cached(job):
+    path = Path(job["output"])
+    if not path.parent.exists():
+        return None
+    receipt = read(path.parent / "result.json")
+    if (
+        any(
+            receipt.get(k) != job[k]
+            for k in ("key", "inputs", "backend", "install_fingerprint")
         )
-    if folder.exists():
-        receipt = read(folder / "result.json")
-        if (
-            receipt.get("key") != key
-            or receipt.get("inputs") != inputs
-            or receipt.get("backend") != backend
-            or assets._sha256_file(folder / filename) != receipt["sha256"]
-        ):
-            raise ValueError("缓存发生变化")
-        return receipt
+        or assets._sha256_file(path) != receipt["sha256"]
+    ):
+        raise ValueError(f"候选缓存已变化 {path}")
+    return dict(receipt, output=str(path))
+
+
+def publish(job, generate):
+    """Publish a complete candidate before starting the next request."""
+    target = Path(job["output"])
+    folder = target.parent
     folder.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
         stage = Path(tmp) / "candidate"
         stage.mkdir()
-        out = stage / filename
-        if backend == "ace":
-            cmd = [
-                str(base / "bin/acemusic.exe"),
-                "run",
-                "--json",
-                "--duration",
-                str(args.seconds),
-                "--seed",
-                str(args.seed),
-                "-o",
-                str(out),
-                "--",
-                args.prompt,
-            ]
-            payload = None
-        else:
-            cmd = [
+        out = stage / target.name
+        generate(out)
+        streams = probe(out)
+        if (
+            len(streams) != 1
+            or streams[0]["codec_type"] != "audio"
+            or not float(streams[0]["duration"]) > 0
+        ):
+            raise ValueError("无有效独立音频")
+        receipt = {
+            k: job[k]
+            for k in ("backend", "inputs", "key", "install_fingerprint", "output")
+        }
+        receipt.update(
+            status="UNREVIEWED", sha256=assets._sha256_file(out), audio=streams[0]
+        )
+        assets.write_json_atomic(stage / "result.json", receipt)
+        stage.rename(folder)
+
+
+def worker(backend, root, jobs):
+    if backend == "index":
+        from indextts.infer_v2_5 import IndexTTS2
+
+        model = root / "checkpoints"
+        tts = IndexTTS2(
+            cfg_path=str(model / "config.yaml"),
+            model_dir=str(model),
+            use_qwen_emo=any(j["request"]["use_emo_text"] for j in jobs),
+        )
+
+        def generate(out, req):
+            tts.infer(output_path=str(out), **req)
+    elif backend == "moss":
+        import torch
+        from moss_soundeffect_v2 import MossSoundEffectPipeline
+
+        pipe = MossSoundEffectPipeline.from_pretrained(
+            jobs[0]["request"]["weights"], torch_dtype=torch.bfloat16, device="cuda"
+        )
+
+        def generate(out, req):
+            pipe.save_audio(
+                pipe(**{k: v for k, v in req.items() if k != "weights"}), str(out)
+            )
+    else:
+        raise ValueError("unsupported worker")
+    for job in jobs:
+        req = job["request"]
+        print("candidate", job["key"], flush=True)
+        if (
+            backend == "index"
+            and assets._sha256_file(Path(req["spk_audio_prompt"]))
+            != job["inputs"]["voice_sha256"]
+        ):
+            raise ValueError("试音样本在执行前变更")
+        publish(job, lambda out, request=req: generate(out, request))
+
+
+def launch(jobs, log):
+    backend = jobs[0]["backend"]
+    base = Path(jobs[0]["base"])
+
+    def run(cmd, payload=None):
+        subprocess.run(
+            cmd,
+            cwd=base,
+            input=payload,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=True,
+            timeout=3600 * len(jobs),
+            env=dict(os.environ, HF_HUB_OFFLINE="1"),
+        )
+
+    if backend == "ace":
+        (job,) = jobs
+        req = job["request"]
+        publish(
+            job,
+            lambda out: run(
+                [
+                    str(base / "bin/acemusic.exe"),
+                    "run",
+                    "--json",
+                    "--duration",
+                    str(req["seconds"]),
+                    "--seed",
+                    str(req["seed"]),
+                    "-o",
+                    str(out),
+                    "--",
+                    req["prompt"],
+                ]
+            ),
+        )
+    else:
+        run(
+            [
                 str(base / ".venv/Scripts/python.exe"),
                 "-X",
                 "utf8",
@@ -949,50 +1021,22 @@ def render(root, args):
                 str(Path(__file__).resolve()),
                 "_worker",
                 backend,
-                str(out),
-            ]
-            payload = json.dumps(request).encode()
-        proc = subprocess.run(
-            cmd,
-            cwd=base,
-            input=payload,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=3600,
-            env=dict(os.environ, HF_HUB_OFFLINE="1"),
+            ],
+            json.dumps(jobs).encode(),
         )
-        if proc.returncode or not out.is_file():
-            raise ValueError(f"{backend} 生成失败，退出码 {proc.returncode}")
-        stream = subprocess.check_output(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-select_streams",
-                "a:0",
-                "-show_entries",
-                "stream=sample_rate,duration,channels,duration_ts,time_base",
-                "-of",
-                "json",
-                str(out),
-            ]
+
+
+def render(root, args):
+    job = prepare(root, args)
+    if not args.execute:
+        return dict(
+            status="NOT_RUN",
+            **{k: job[k] for k in ("backend", "inputs", "key", "output")},
         )
-        facts = json.loads(stream)["streams"][0]
-        if not float(facts["duration"]) > 0:
-            raise ValueError("无有效音频")
-        receipt = dict(
-            status="UNREVIEWED",
-            backend=backend,
-            inputs=inputs,
-            key=key,
-            install_fingerprint=version,
-            sha256=assets._sha256_file(out),
-            audio=facts,
-            output=str(folder / filename),
-        )
-        assets.write_json_atomic(stage / "result.json", receipt)
-        stage.rename(folder)
-    return receipt
+    from audio_batch import execute
+
+    execute(root, [job])
+    return cached(job)
 
 
 def extract(root, args):
@@ -1048,7 +1092,7 @@ def probe(path):
                 "-v",
                 "error",
                 "-show_entries",
-                "stream=codec_type,duration,nb_frames,r_frame_rate,width,height",
+                "stream=codec_type,duration,nb_frames,r_frame_rate,width,height,sample_rate,channels,duration_ts,time_base",
                 "-of",
                 "json",
                 str(path),
@@ -1184,6 +1228,7 @@ def main(argv):
         "extract",
         "register",
         "render",
+        "produce",
         "plan",
         "compose",
         "mux",
@@ -1197,6 +1242,7 @@ def main(argv):
                 "extract": "截取待审试音",
                 "register": "登记已审音频",
                 "render": "预览后端请求，显式 --execute 才执行",
+                "produce": "整集声音分批制作，默认只列待办，--execute 串行执行并续作",
                 "plan": "核对场景与音频资产",
                 "compose": "合成母轨与对白切片",
                 "mux": "生成替换音轨的候选视频",
@@ -1219,6 +1265,17 @@ def main(argv):
     reg.add_argument("--line")
     for field in ("id", "approval", "sha256"):
         reg.add_argument("--" + field, required=True)
+    batch = ops["produce"]
+    batch.add_argument(
+        "--backend",
+        choices=["index", "moss", "ace"],
+        action="append",
+        help="只处理指定后端，可重复",
+    )
+    batch.add_argument("--execute", action="store_true")
+    batch.add_argument(
+        "--min-free-mb", type=int, default=0, help="每批启动前可用显存下限（MiB）"
+    )
     run = ops["render"]
     run.add_argument("--backend", choices=["index", "moss", "ace"], required=True)
     run.add_argument("--prompt")
@@ -1249,6 +1306,13 @@ def main(argv):
                 result = extract(root, args)
             elif args.action == "register":
                 result = register(root, args)
+            elif args.action == "produce":
+                import audio_batch
+
+                result = audio_batch.produce(root, args)
+                if result["status"] == "BLOCKED":
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                    return 1
             elif args.action == "render":
                 result = render(root, args)
             elif args.action == "plan":
@@ -1279,6 +1343,6 @@ def main(argv):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["_worker"]:
         sys.path.insert(0, str(Path.cwd()))
-        worker(sys.argv[2], Path.cwd(), json.load(sys.stdin), Path(sys.argv[3]))
+        worker(sys.argv[2], Path.cwd(), json.load(sys.stdin))
     else:
         raise SystemExit(main(sys.argv[1:]))

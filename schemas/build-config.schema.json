@@ -200,6 +200,34 @@
       "$ref": "parameter-ledger.schema.json",
       "description": "全参数账本：项目默认 / Target 覆盖 / Job 覆盖 / Run 覆盖四层。模型与 LoRA 是独立对象（文件 / 强度 / 模式 / 启用状态）。构建期解析出本次实际生效参数、逐条核对映射落在真实工作流上，并写 parameter-snapshot.json；段级覆盖落到该段的工作流副本。不写这一块时行为与从前一致。"
     },
+    "postprocess": {
+      "type": "object",
+      "description": "生成时长与交付时长分离：target_seconds 是导演目标，generation_* 是引擎网格实际生成，trim_to_target 表示合并后裁到目标帧。固定帧率存在帧级量化误差。",
+      "additionalProperties": false,
+      "required": ["trim_to_target", "segments"],
+      "properties": {
+        "trim_to_target": {"type": "boolean"},
+        "segments": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["target_seconds", "generation_frames", "generation_fps",
+                         "generation_seconds", "trim_to_target", "delivered_seconds"],
+            "properties": {
+              "target_seconds": {"type": "number", "exclusiveMinimum": 0},
+              "generation_frames": {"type": "integer", "minimum": 1},
+              "generation_fps": {"type": "integer", "minimum": 1},
+              "generation_seconds": {"type": "number", "exclusiveMinimum": 0},
+              "trim_to_target": {"type": "boolean"},
+              "trim_frames": {"type": ["integer", "null"], "minimum": 1},
+              "delivered_seconds": {"type": "number", "exclusiveMinimum": 0},
+              "grid_headroom_seconds": {"type": "number"}
+            }
+          }
+        }
+      }
+    },
     "continuity": {
       "type": "object",
       "description": "本次工程声明需要的连续性能力（continuity-capability/v1 的五个标识）。声明了但当前引擎/工作流给不了 → 构建失败，不静默降级；能力事实由 tools/continuity_capability.py 从真实工作流算出并写进 project.json 的 continuity_capabilities。native_av_latent_continuation 本包明确不做（不是待办）：声明即构建失败。",
