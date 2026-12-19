@@ -692,6 +692,42 @@ class Audio(unittest.TestCase):
         self.assertEqual(int(result["streams"][0]["nb_frames"]), 192)
         self.assertEqual(result["status"], "UNREVIEWED")
 
+    def test_edl_dialogue(self):
+        import edit_plan as ed
+
+        _, doc = ap.compose(self.root, self.plan, True)
+        scenes = []
+        for jid in ("A", "B"):
+            file = self.root / (jid + ".mp4")
+            ap.ff(
+                "-f",
+                "lavfi",
+                "-i",
+                "color=size=64x64:duration=4:rate=24",
+                "-c:v",
+                "libx264",
+                file,
+            )
+            scenes.append(
+                dict(id=jid, file=file.name, audio_file=doc["tracks"][jid]["file"])
+            )
+        (self.root / "project.json").write_text(
+            json.dumps(dict(mode="drama", output=dict(fps=24), scenes=scenes))
+        )
+        (self.root / ed.PLAN).parent.mkdir()
+        cuts = [
+            dict(cut_id="X", source_job="A", in_frame=24, out_frame=96),
+            dict(cut_id="Y", source_job="B", in_frame=0, out_frame=72),
+        ]
+        (self.root / ed.PLAN).write_text(json.dumps(dict(audio="scene", cuts=cuts)))
+        spec = ed.compile_plan(self.root)
+        self.assertEqual(
+            next(c["start"] for c in spec["mix"]["cues"] if c["kind"] == "dialogue"),
+            120000,
+        )
+        ed.render(self.root, spec)
+        self.assertEqual(ed.verify(self.root, spec)["frames"], 144)
+
     def test_mux(self):
         folder, doc = ap.compose(self.root, self.plan, True)
         video = self.root / "video.mp4"

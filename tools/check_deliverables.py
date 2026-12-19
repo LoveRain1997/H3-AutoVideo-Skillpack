@@ -29,6 +29,7 @@ gate-status/v3, legacy v1 contexts keep gate-status/v2.
 """
 from __future__ import annotations
 
+import subprocess
 import argparse
 import hashlib
 import json
@@ -574,6 +575,16 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     # task/reviews/receipt.json (or an explicit user skip) is the only proof that
     # someone looked at the picture; prompt/contract PASS cannot stand in for it.
     if final_stage:
+        if route == "drama" and (root/"task/edit/edit-plan.json").exists():
+            import edit_plan
+            try:
+                edited=edit_plan.validate(root, edit_plan.compile_plan(root))
+                if review_block["state"]=="REVIEWED" and not any(
+                    item["artifact_sha256"]==edited["sha256"] for item in review_block["basis"]["reviewed_artifacts"]):
+                    raise ValueError("请复核 output/edited.mp4 并将其纳入成片审核回执")
+                res.add("edited-film","VALID",edit_plan.OUTPUT,None)
+            except (OSError,ValueError,KeyError,TypeError,IndexError,ArithmeticError,AttributeError,subprocess.SubprocessError) as exc:
+                res.add("edited-film","BLOCKED",str(exc),"E_EDIT_STALE",error=True)
         review = rr.inspect_review_state(root)
         if review["state"] not in ("REVIEWED", "USER_SKIPPED"):
             res.add("final-review", "BLOCKED",

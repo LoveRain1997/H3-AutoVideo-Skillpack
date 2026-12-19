@@ -31,7 +31,7 @@
 | `task/knowledge_trace.json`（只登记「动链编号 → 动作库行号」，不写说明） | 来源校验器 |
 | `task/segment-plan.json`（由 composition 适配，只补 handoff、机位摘要、prompt_file） | `templates/build.py` |
 | `task/master-prompt.md` + `prompts/segNN.md` | 母稿校验、批次校验、H3 审计、runner |
-| `task/prompt-audit.md`（G1/G2/G3 独立审计回执；`task/art-review.md` 是艺术评审，两者不能合并） | `check_deliverables.py`、build |
+| `task/prompt-audit.md`（G1/G2/G3 审核回执；`task/art-review.md` 是艺术评审，两者不能合并） | `check_deliverables.py`、build |
 | `task/art-review.md`（评审会话写，导演不写） | 导演按回执修改 |
 
 ### 机器生成（AI 不写、不改）
@@ -57,7 +57,7 @@
 | `task/common/capability-registry.json`（只在声称 `verified` 时改；没真实证据就保持 `unverified`） | 能力门 |
 | `task/common/canon.json` / `reference-registry.json` / `asset-registry.json`（用了共享 Core 才写） | 上下文检查、评审投喂包 |
 | `task/reviews/`（条件产物：只有计划声明 `review_refs` 时才需要；评审会话写） | 计划校验器核对 `review_refs` |
-| `task/prompt-audit.md`（G1/G2/G3 独立审计回执；不能和 `task/art-review.md` 合并） | `check_deliverables.py`、build |
+| `task/prompt-audit.md`（G1/G2/G3 审核回执；不能和 `task/art-review.md` 合并） | `check_deliverables.py`、build |
 | `task/art-review.md`（评审会话写） | 导演按回执修改 |
 
 `task/common/decisions.jsonl` 不是必写：只有重大取舍追加一行。
@@ -86,7 +86,7 @@
 | `master/transfer-plan.json`（模式与分段计划，`segments` 在这里） | 迁移校验器 |
 | `task/transfer-master.md`（统一迁移母稿） | 母稿校验、批次校验 |
 | `prompts/segNN.md` | 批次校验、H3 审计、runner |
-| `task/prompt-audit.md`（G1/G2/G3 独立审计回执；`task/art-review.md` 是艺术评审，两者不能合并） | `check_deliverables.py`、build |
+| `task/prompt-audit.md`（G1/G2/G3 审核回执；`task/art-review.md` 是艺术评审，两者不能合并） | `check_deliverables.py`、build |
 | `task/art-review.md`（评审会话写） | 导演按回执修改 |
 
 ### 机器生成
@@ -122,3 +122,5 @@
 ### 不产出
 
 `character_bible.md`、`world_scene_bible.md`、`route_graph.md` / `route_graph.json`、`visual_asset_plan.md`、`task/knowledge_trace.json`（galgame 的知识证据就是 `story-master.json`）。角色与场景锚点、分支图、资产计划只存在于 `story-master.json`，不另立平行文档。空账本（`entries: []`）不算交付：它合规但证明不了原文事实已读完。
+
+短剧可选 task/edit/edit-plan.json。启用后以 task/edit/edit-verify.json 绑定的剪辑成片为交付对象，保留原始合并版与实际审片要求。

@@ -2717,6 +2717,8 @@ def cmd_task_next(args, project: Path) -> int:
         lines.append("语义审查：当前 AI 亲自执行 G1/G2/G3；无需外部 AI 或 CLI。")
         lines.append(doc["semantic_review"]["note"])
     lines.append("重新查询：" + doc["next_query"])
+    if route=="drama" and (project/"task/edit/edit-plan.json").is_file():
+        doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
     if doc.get("audio_direction") and not args.json:
         lines.extend(doc["audio_direction"][k] for k in ("instruction","direct","produce","timing"))
     _attach_recovery(args, project, doc, lines)

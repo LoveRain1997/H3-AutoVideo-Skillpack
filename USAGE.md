@@ -668,3 +668,35 @@ python scripts/h3av.py audio compose --project P
 - 非对白事件可指定 production_prompt 和 production_seed，默认使用事件描述或声源及声学特征、种子 0。续播使用相邻同层同标识，从上一场末尾延续至本场。MOSS 超过 30 秒、ACE 超过 600 秒需另行安排，不自动截短。
 - 核对队列并获授权后才追加 `--execute`。选中范围有 BLOCKED 时不会启动。检查 logs/audio-*.log，修复后重跑相同命令。已完成候选按输入、安装指纹和文件哈希复用。SHARED 表示共享同一请求，BOUND 表示已绑定，BIND_EXISTING 提示手动绑定已有素材。
 - UNREVIEWED 需试听后再 register 和绑定。对白使用 bind --line，其他素材在事件填写 audio_asset_id，续播各场使用同一 ID。之后执行 audio timing 和 audio compose。重试不会自动批准或覆盖原计划。
+
+## 短剧剪辑 edit
+
+原始工程完成全段合并后，按审片结论选择保留的画面。在 task/edit/edit-plan.json 写入下例，按项目替换 ID 和帧号。没有此文件时沿用原交付流程。
+
+```json
+{
+  "audio": "native",
+  "cuts": [
+    {"cut_id":"C1","source_job":"S01","in_frame":6,"out_frame":90},
+    {"cut_id":"C2","source_job":"S02","in_frame":0,"out_frame":48}
+  ],
+  "unused":{"S03":"反应重复，保留原始素材"},
+  "subtitles":[{"cut_id":"C1","in_frame":12,"out_frame":64,"text":"你听见了吗？"}]
+}
+```
+
+零基帧号，含入点不含出点。cuts 顺序就是成片顺序。允许同一素材取多次，每次独立 cut_id。unused 逐项说明没有采用的 Job。字幕按所指素材帧号映射为 MP4 可切换文字轨。一个字幕不得跨出该剪辑片段。
+
+- native 同步裁切片段原声，检查实际口型和字尾。silent 明确去掉原声。
+- dialogue_drive 必须选 scene，先 audio compose。按导演事件和选段重新混音。跨 Job 连续区间先合并再判断是否截断台词。整段删除会一起移除对应声音，重放会重复对应声音。
+- 声桥或重放例外可指定顶层 `"cue_frames":{"SC01/D01":[24],"SC01/SND-02":[]}`，键取 mix.json 的 scene/event。数组为成片起始帧，整条事件按指定位置播放，空数组明确移除。核对说话人的口型、音乐接缝、字幕和画外声。原生音轨不支持按角色独立重排。
+
+```powershell
+python scripts/h3av.py edit check --project P
+python scripts/h3av.py edit render --project P
+python scripts/h3av.py edit verify --project P
+```
+
+check 读取素材和计划，不渲染。render 仅在授权后执行，重编码 H.264 CRF16，写 output/edited.mp4，保留原合并版。再次运行会替换上一次由工具生成且未修改的候选。verify 写 task/edit/edit-verify.json，测量帧数、音画长度、字幕轨、响度与真峰值、切点亮度变化和相邻音量。技术测量不代表观感合格。复看剪辑版并将其纳入现有审核回执，再执行 check --stage final。
+
+可选顶层 takes 按 Job 选用另一条本地候选，例如 `{"S01":{"file":"segments/alt.mp4","sha256":"实际文件摘要","reason":"保留未被遮挡的反应"}}`。对白驱动的候选还需按真实生成记录填写 drive_sha256。哈希只确认文件，不能证明口型合格。每个 cut 可选 brightness（−1 到 1，默认 0），按实际曝光调整，不自动拉平明暗对比。

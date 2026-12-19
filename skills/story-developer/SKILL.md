@@ -30,3 +30,4 @@ description: Develop a complete story from a seed, character, world, partial plo
 
 先读核心执行卡，再读实际任务适用原文。`reading plan --skill story-developer` 查询清单，`reading page --skill story-developer --path PATH --outline` 定位并按行续读；无需视频工程。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；v2 按需读取、阶段绑定原文身份，v1 视频路线仍保留原文全文覆盖。与现行根入口和真实合同冲突的旧示例不具新权威。
 
+短剧题材与兑现需要具体拍法时查 ../drama-director/references/short-drama-directing.md 的「按需选择题材拍法」，保留原作和用户定调。

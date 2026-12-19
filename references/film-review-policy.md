@@ -58,3 +58,6 @@ python scripts/h3av.py film-review output/merged.mp4 --out review
 仅当用户明确要求“先看上一段再继续”时，导演在目标 Job 的 `continuity_anchor.require_user_source_confirmation` 写 true。普通软参考、原生关键帧及 AddGuide 均不自动启用。Build 将其编译到现有连续性清单，Runner 在目标段提交前核对真实源视频、计划与参考清单的哈希和用户确认记录；没有或已过期则明确停止，保留已生成源段，可续跑。先运行 `python scripts/h3av.py film-review seam --project P --job S02`，用户实际查看源视频后，按真实确认记录执行 `python scripts/h3av.py film-review seam --project P --job S02 --confirm-source <source_sha256> --reason "<用户确认依据>"`。该本地记录不是身份认证或视觉识别结果；AI 不得自行编造确认。源视频或计划/绑定变化后须重新确认。旧 review_source、普通 accepted 或技术 PASS 均不能替代。
 
 技术报告新鲜度：`python scripts/h3av.py film-review verify <实际视频> --receipt review/film-review.json`，返回 CURRENT（0）、STALE（1）、NOT_RUN（3）；CURRENT 仅代表对应视频字节，不是视觉验收。
+
+## 短剧返修分流
+看原片后在现有评审理由中写 Job、时间码、事实、影响、归因和处置。先对比垫图、导演计划、提示词、实际参数和出片，定位最早错误。正常素材 KEEP，头尾局部缺陷 TRIM，可调色或修声 REPAIR，有代价但不伤剧情 RETAKE_OPTIONAL，关键身份或因果不可修复 RETAKE_REQUIRED，可借反应镜与声桥规避 EDIT_AROUND。仅建议重拍可说明取舍后豁免。技术告警不足以判艺术失败，重复套路须有具体证据且仅作建议。记录保留、待修、待重拍或待复核，修后复看切点。剪辑决策见 USAGE.md。
