@@ -1,6 +1,6 @@
 ---
 name: intent-router
-description: Identify the user's intended deliverable and select story development, dance, drama, motion transfer, Galgame, image-only or cross-domain orchestration. Do not infer execution authorization.
+description: Identify the user's intended deliverable and select story development, music direction, dance, drama, motion transfer, Galgame, image-only or cross-domain orchestration. Do not infer execution authorization.
 ---
 
 # 意图路由
@@ -12,7 +12,11 @@ description: Identify the user's intended deliverable and select story developme
 | 用户目的与输入 | 路线及下一步 |
 |---|---|
 | 一句话创意、角色素材、世界观、不完整故事，或原创小说/剧本 | story_seed 预路由 → story-developer，形成故事包后才决定媒介，不建 project.json |
-| 只写歌词、原创歌曲、纯音乐、游戏 BGM、看图配乐或先写歌再跳舞 | 先按根目录 references/ace-music.md 制作音乐。只写词不推理；有实际选定母带后再转舞蹈。 |
+| 只写歌词 / 改写歌词 / 原曲填词 / 多语填词 / 空耳 | **music-director**（作词·填词交付）：交付歌词即止，不启动模型、不建视频工程 |
+| 原创歌曲、纯音乐、编曲设计、Suno 或 ACE 提示词 | **music-director**：先判终点——只要设计或平台提示词时交付即止；要成品音频时用户授权后走适配层（当前 ACE，见 `references/ace-music.md`） |
+| 短剧配乐、舞蹈原创曲、Galgame BGM/主题曲/角色歌、看图配乐 | **music-director** 专业实现；总导演确定情绪节奏与业务用途，配乐不擅改上游意图。独立歌曲不建视频工程；只有确需视频/Galgame 交付时才进入对应路线 |
+| 已有音乐，要 BPM / 节拍 / 结构 / 歌词时间轴分析 | **music-analysis**（`skills/music-analysis/SKILL.md`）：只调用分析能力，不重新生成 |
+| 已有母带，要交接给编舞 / 短剧 / Galgame / 游戏 | **不重新生成**：登记后按目标交接（舞蹈先实测分析；短剧绑 audio_asset_id；Galgame 用 bgm_file/sfx_file）；先作曲再编舞才进 music-director |
 | 舞蹈、已有音乐或歌词驱动编舞、卡点或无音乐的正向编舞 | dance → 全曲/素材分析、舞蹈导演、编舞与摄影 |
 | 小说只改编剧本 | story-developer 交付完整剧本即停，不进入视频工程 |
 | 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → 适用时 novel-to-assets（有现成角色图库时先做 P0 图库标记与选角），再整集导演设计 |
@@ -23,6 +27,8 @@ description: Identify the user's intended deliverable and select story developme
 | 玩法型游戏 | game 能力未就绪，如实说明，不误入 Galgame |
 
 - 若有实质歧义，只确认会改变结果的问题。无人值守可记录假设并自决；故事种子仍须比较方向、形成完整故事包，user_confirmation 不得伪造。
+- 音乐是独立业务路线：**不写 `project.json`、不判视频引擎、不建视频工程**；需要落导演意图时写 `music-plan.json`（视频/Galgame 工程内为 `task/music/music-plan.json`）。纯歌词、纯设计、纯提示词不启动任何模型或音频服务。
+- 跨路线音乐发现：已进入舞蹈/短剧/Galgame 工程但总导演决定做原创音乐或配乐时，`director_opportunities` 的 `cross_domain` 含 `creative.music_direction`，按需加载 `skills/music-director/SKILL.md`；`knowledge browse` 的 `cross_route_libraries` 与 `knowledge search --library music` 可跨路线检索音乐知识。**路线隔离只是默认加载顺序，不是能力隔离，也不改变当前工程主业务路线。**
 - 只有完整小说/剧本原文才触发 novel-to-assets；只有参考视频才触发 video-reverse。故事层不列 Scene/Shot/Job 或写 H3。已有完整小说/剧本、用户只要求把现成角色图库标记并选角提取时，按 drama → novel-to-assets 的 P0 处理；图库本身不是故事，不能代替 story-developer。
 - 视频工程按现有项目入口登记 mode 与交付范围 design_only/prompts/build/generate；已有工程先 inspect，不重建或切换引擎。纯设计、提示词、反推报告、图片、Galgame 纯文本不判定视频执行引擎、不探测、不安装。
 - 真正视频执行前确定 ComfyUI 或 Tela，并保持工程引擎锁。按实际引擎、模型与 Job 需求决策，不凭自然语言直接推断某个节点、模板或模型。不因权重缺失自动切引擎。模型路线和 LoRA、采样在锁定引擎内按现有 DICI 处理；试跑和真实验收分开。

@@ -168,15 +168,24 @@ def specialist_details(route, parent, policy=None):
 
 
 STANDALONE_SKILLS = ("intent-router", "story-developer", "asset-art-director",
-                     "galgame-director", "creative-orchestrator")
+                     "galgame-director", "creative-orchestrator", "music-director")
 
 
-def standalone_plan(skill):
+def standalone_routes(policy=None):
+    """Standalone (non-video-project) routes declared by the reading contract."""
+    if policy is None:
+        policy = load_contract().get("progressive", {})
+    rows = policy.get("standalone_routes") or {}
+    return {route: spec["skill"] for route, spec in rows.items()
+            if isinstance(spec, dict) and spec.get("skill") in STANDALONE_SKILLS}
+
+
+def standalone_plan(skill, route=None):
     """Reference-only view; never creates an H3 project or stage receipt."""
     if skill not in STANDALONE_SKILLS:
         raise ValueError("unsupported standalone specialist")
     parent = f"skills/{skill}/SKILL.md"
-    return {"route": skill, "stage": "reference",
+    return {"route": route or skill, "stage": "reference",
             "current": [{"path": parent, "why": "核心入口"}],
             "on_demand": [{"path": path, "why": "适用专业原文", "detail_for": parent}
                           for path in specialist_details(skill, parent)],
@@ -186,15 +195,21 @@ def standalone_plan(skill):
 def knowledge_browse(route=None, stage="design", policy=None):
     """Navigation, not a reading receipt or an artistic recommendation."""
     contract = load_contract()
-    if route is not None and route not in contract.get("routes", {}):
+    policy = policy if policy is not None else contract.get("progressive", {})
+    standalone = standalone_routes(policy)
+    if route is not None and route not in contract.get("routes", {}) and route not in standalone:
         raise ValueError("unknown video route: " + route)
     if stage not in STAGES:
         raise ValueError("unknown stage: " + stage)
-    if policy is None:
-        policy = contract.get("progressive", {})
     out = {"route": route, "stage": stage, "libraries": [], "motion": None,
            "shared_cases": [], "method": "navigation_only",
            "note": "先了解创作可能性，再按任务选择原文。分类仅导航，不是动作白名单；不强制全读、跨族配额或额外回执。"}
+    if route in standalone:
+        out["standalone_skill"] = standalone[route]
+        out["note"] = ("独立业务路线导航：按需读取六篇知识与自检卡；原文用 "
+                       f"reading page --skill {standalone[route]} --path PATH，"
+                       "或用 knowledge search --library " + route + " \"术语\" 定位章节。"
+                       "不建视频工程，不进入视频阶段回执。")
     if stage not in ("design", "prompts"):
         out["note"] = "此阶段以 reading plan 的执行合同为准；创作探索可查 design/prompts。"
         return out
@@ -203,6 +218,20 @@ def knowledge_browse(route=None, stage="design", policy=None):
             continue
         out["libraries"].append({"name": name, "purpose": lib.get("purpose", ""),
                                  "files": lib["files"]})
+    # Library isolation is default loading order, not capability isolation: a
+    # route keeps its own default navigation, while other route libraries stay
+    # listed as on-demand cross-route retrieval (e.g. a drama director who
+    # decides on an original song can find music knowledge without switching
+    # the project route).
+    cross = [{"name": name, "purpose": lib.get("purpose", ""),
+              "files": lib["files"], "routes": lib.get("routes") or []}
+             for name, lib in policy.get("knowledge_libraries", {}).items()
+             if route and lib.get("routes") and route not in lib["routes"]]
+    if cross:
+        out["cross_route_libraries"] = cross
+        out["cross_route_note"] = ("不属于当前路线的默认导航；需要其它领域创作时可按需检索"
+                                   "（knowledge search --library NAME \"术语\"）或交给对应专业导演，"
+                                   "不改变当前工程主业务路线，也不要求默认加载。")
     if route in (None, "dance", "motion_transfer"):
         out["motion"] = {"path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
                          "purpose": "跨族身体机制、完整动作链和摄影范本；按音乐和身体任务组合、变奏",

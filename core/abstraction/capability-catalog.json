@@ -80,6 +80,21 @@
           ]
         },
         {
+          "id": "creative.music_direction",
+          "label": "音乐导演创作",
+          "summary": "作词、原曲填词、旋律与曲式、编曲制作、演唱导演与配乐设计；交付歌词/音乐设计/平台提示词，生成音频仅在授权后经模型适配层执行（当前 ACE）。不建视频工程。",
+          "default_necessity": "preferred",
+          "produces": [
+            "lyrics",
+            "music_design",
+            "music_prompt",
+            "music_candidates"
+          ],
+          "owner_skills": [
+            "music-director"
+          ]
+        },
+        {
           "id": "creative.dance_choreography",
           "label": "编舞与动作链",
           "summary": "动作链、姿态、重心、节拍与空间能量。",
@@ -862,6 +877,35 @@
       ]
     },
     {
+      "id": "music-director",
+      "path": "skills/music-director/SKILL.md",
+      "type": "director",
+      "capabilities": [
+        "creative.music_direction"
+      ],
+      "input_contract": [
+        "user_request",
+        "director_intent",
+        "reference_audio"
+      ],
+      "output_contract": [
+        "lyrics",
+        "music_design",
+        "music_prompt",
+        "music_candidates"
+      ],
+      "script_dependencies": [
+        "tools/director_intent.py",
+        "tools/audio_production.py"
+      ],
+      "does_not_own": [
+        "audio_runtime",
+        "model_runtime",
+        "shot_design",
+        "video_execution"
+      ]
+    },
+    {
       "id": "novel-to-assets",
       "path": "skills/novel-to-assets/SKILL.md",
       "type": "functional",
@@ -1284,6 +1328,31 @@
       ],
       "produces": [
         "music_analysis"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      }
+    },
+    {
+      "id": "impl.music_director.skill",
+      "capability_id": "creative.music_direction",
+      "kind": "skill",
+      "provider": "music-director",
+      "path": "skills/music-director/SKILL.md",
+      "consumes": [
+        "user_request",
+        "director_intent",
+        "reference_audio"
+      ],
+      "produces": [
+        "lyrics",
+        "music_design",
+        "music_prompt",
+        "music_candidates"
       ],
       "priority": 10,
       "status": {

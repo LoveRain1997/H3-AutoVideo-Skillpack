@@ -1,6 +1,8 @@
-# ACE Music V1 Flash 音乐制作
+# ACE Music V1 Flash 音乐适配卡
 
-依据 [官方提示词指南](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/PROMPTING.md) 和本地 acemusic 0.3.2 CLI。以下示例均为原创，按任务挑选。用户已有母带且只要编舞时直接进入 music-analysis。
+本文件是**模型适配层（Model Adapter）**文档，不是音乐创作知识：创作原理与手法见 `skills/music-director/SKILL.md` 及其 `references/` 六篇知识。换模型时新增对应适配卡，不重写通用音乐知识。
+
+依据：[官方提示词指南 PROMPTING.md](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/PROMPTING.md)、[官方 HTTP API](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/API.md)、本地 acemusic 0.3.2 CLI、本 Skillpack 适配器（`h3av audio render --backend ace` → `tools/audio_production.py`）与本机实测记录（2026-12-19）。以下示例均为原创；用户已有母带且只要编舞时直接进入 `music-analysis`，不重新生成。
 
 ## 从需求到声音
 
@@ -32,6 +34,81 @@ caption 优先用具体英文听觉描述。写明流派、声音质感、主导
 
 **看图配乐与歌曲封面**。把画面中可见的空间、材质、运动、人物关系转成音色、混响与速度。例如雨夜空站可用稀疏电钢琴和远处金属打击。ACE 接收文字，不把图片路径当音频输入。反向制作封面时从已选歌词和段落取一个主体、一个动作、一处环境，按 IMAGE_GEN.md 的现有绘图流程另行生成。只要封面时不启动 ACE。
 
+---
+
+# ACE 适配证据（能力分级）
+
+## 证据分级定义
+
+| 等级 | 含义 | 判定标准 |
+|---|---|---|
+| **接受参数** | 模型/接口接收该字段并纳入处理 | 官方接口文档或 API 字段表明确接受；请求里确实传入 |
+| **理解意图** | 输入的语义被模型转化为自身计划并影响输出 | 有实测证据显示输出跟随该语义，而非仅仅"收到文本" |
+| **稳定执行** | 同一输入在多条件下可预期地复现/保持 | 官方说明复现条件 + 本地多次实测一致 |
+| **精确控制** | 能确定性地把某个数值/结构落到输出 | 需要显式参数或可验证的强控制；实测数值与目标高度一致 |
+
+"文档写了"只到"接受参数"；"提示词写了"不等于"精确控制"。
+
+## 证据总表（截至 2026-12-19）
+
+| 能力/字段 | 等级 | 证据来源 | 事实与限制 |
+|---|---|---|---|
+| caption（风格/人声/乐器/情绪/制作/速度文字） | 接受参数 + 理解意图 | 官方 PROMPTING + 本地实测 | 模型读 `# Caption` + `# Lyric`，先生成 **plan**（tempo / key / metre / duration / language / 自己重写的 caption），之后一切跟随 plan。官方建议：具体子流派、可听描述；避免矛盾（如 slow + high-energy）与艺术家名 |
+| 歌词 + 段落标签（`[Verse]`/`[Chorus]`/`[Bridge]`/`[Outro]` 等） | 接受参数 + 稳定执行（结构） | 官方 PROMPTING + 本地实测 | 段落标签与 `- 编曲注释` 是训练格式；无歌词行的标签=器乐段；重复副歌需每次写全；空歌词或只有标签 → `[Instrumental]` |
+| 括号内和声/气声/ad-libs | 接受参数（语义效果一般） | 官方 PROMPTING + 实测 | 写法正确会被当背景人声/拟声词；具体"在哪个字后进和声"控制有限 |
+| 括号内编曲 cue（如"抽空到纯钢琴"） | 理解意图（不稳定） | 本地实测 | 2026-12-19 实测：bridge 未抽空到纯钢琴、outro 未变轻反成高能收尾；视为"建议"而非保证，关键结构需在后续结构标签与配器描述中加强或人工剪辑 |
+| duration（`--duration` 秒，0.08–600） | 接受参数 + 稳定执行 | 官方 CLI/API + 本地实测 | 请求 200 s → 实际 199.32 s；官方说明模型可略早于请求结束；歌词量与时长要匹配（过密会赶/漏，过短留长器乐段） |
+| seed（`--seed`） | 接受参数 + 稳定执行 | 官方 PROMPTING + 本地实测 | 同 prompt 不同 seed = 不同歌曲；复现需相同 weights/backend/precision/concurrency。近似满意时先换几个 seed 再重写 prompt |
+| bpm / keyscale / timesignature（精确速度/调性/拍号） | 仅 HTTP API 字段；本地适配器未接入 | 官方 API.md | CLI `run` 与本地适配器**不传**这些字段。实测：文字写 104 BPM → ACE plan 写 103 BPM → librosa 实测 102.0 BPM（全程一致）。因此目前 BPM 只能算"文字建议"，不是精确控制 |
+| language / plan_caption / plan_caption_prompt | 仅 HTTP API 字段；本地适配器未接入 | 官方 API.md | 可用于固定/替换 plan 里的语言与描述；本地未验证 |
+| `--abc`（先写 ABC 谱）/ `--score`（按 ABC 谱演唱/编曲）/ `--cover` / `retake` | 官方支持；本地适配器未集成 | 官方 PROMPTING + API.md | 这些是 ACE 实现"精确控制"的现有入口（先出谱可编辑、再按谱生成；cover 保留原旋律与和声）；当前 Skillpack 未接线，标 documented / not_integrated |
+| 输出格式与响度 | 稳定执行 | 官方 API.md + 本地实测 | 48 kHz 立体声 FLAC；官方做 −16 LUFS 响度匹配（实测 −16.0 LUFS，true peak −0.6 dBFS） |
+| 歌曲标题 | 实测行为 | 本地实测 | 未指定标题时 ACE library 自动用**首句歌词**做标题；不是错误 |
+| 提示词否定句（no drums…） | 理解意图（不可靠） | 官方建议 + 经验 | 官方建议写"要什么"而非否定/矛盾描述；本地未做系统对照实验 |
+| 语言检测 | 接受参数（自动） | 官方 PROMPTING + 本地实测 | 从歌词检测语言写入 plan；约 30 种语言。caption 用英文、歌词用目标语言是最稳组合 |
+| 主题/角色一致性跨多首 | 未验证 | — | 单次生成独立进行；跨歌曲的同一角色声线一致性本地未验证 |
+
+## 本 Skillpack 适配器实际传什么
+
+`python scripts/h3av.py audio render --project P --backend ace --prompt "<caption>" [--lyrics-file lyrics.txt | --lyrics TEXT] --seconds N --seed S`，授权后追加 `--execute`。执行层实际调用：
+
+```text
+bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed> -o <out> -- <caption>
+```
+
+歌词（UTF-8）经 stdin 传入。**不传** bpm / keyscale / timesignature / language / plan_caption / abc / score。所以：
+
+- 设计意图里的 BPM、调性、拍号只能写进 caption 文字，属于"模型输入的意图建议"，结果必须以实测为准。
+- 生成请求保存在候选目录 `music-request.json`，结果保存在 `result.json`；候选原文件 `original.flac`，不自动批准、不覆盖旧候选。
+- 候选目录：`audio/candidates/<key>/`。只交付歌曲可直接交付选定 FLAC 与歌词文本。
+
+## 操作事实与已知限制（当前环境实测）
+
+- **`examples` 可用，`show <内置编号>` 不可用**：`acemusic show 52` 这类内置示例编号会报 `No song matches`，并可能触发生效服务的拉起/模型预热（实测卡在预热 173 s+）。要读回自己生成的计划，请用 `acemusic show <run 输出的真实 id>`；看服务状态用 `ps --json`（running/readiness）。
+- **首次启动/预热可长达数分钟**：在 `audio render --execute` 前告知用户；预热期间不要误判为卡死。
+- **服务归属**：`audio_batch.py` 约定只停止"本次自己启动且原本未运行"的服务，已有服务保持原样（"Leave preexisting sessions alone"）。外部已有 ACE 服务不要擅自 `service stop`；用户手动管控。
+- **显存争用**：本机 RTX 5080 16GB 同时跑 Tela 视频渲染与 ACE 会争抢显存（Tela 曾占 14.6 GB）。生成前检查 GPU 空闲/等待，不杀其他任务、不降视频质量（后续 P2 将做通用资源协调）。
+- **`audio doctor` 现状**：只报告关键文件存在（`FILES_PRESENT`）与 `inference: NOT_RUN` / `services: NOT_PROBED`；不代表推理已验证，不要把它当"可生成"证明。
+- **`h3av reading plan --skill` 等 CLI 仅覆盖原 5 个独立 Skill**：music-director 已注册（见 `USAGE.md`）；旧命令行为以实际 CLI 为准。
+
+## 实测样例（2026-12-19，《起雾的车窗》）
+
+| 项 | 设计意图 / 请求 | 生成事实 |
+|---|---|---|
+| 输入 | caption 791 字符（英文）+ 歌词 1167 字符（51 行，含段落标签）＝1958 ≤ 4096；请求 200 s、seed 1219、目标 104 BPM | ACE plan 自行重写为 "polished Mandopop ballad with strong city pop influences…saxophone melody…"，bpm 103、E♭ major、4/4、200 s |
+| 实际文件 | — | 199.32 s，48 kHz 立体声 FLAC，−16.0 LUFS，true peak −0.6 dBFS |
+| 速度 | 文字目标 104 BPM | librosa 实测 102.0 BPM（拍距 0.588 s，小节 2.35 s，全程一致） |
+| 歌词 | 51 行按段落顺序 | Whisper 转写核对：全部唱出、顺序正确；标题自动取首句歌词 |
+| 段落标签 | `[Verse 1 - …]`、`[Chorus - …]` 等 | 被原样接受；段落顺序与重复有效 |
+| 括号内编曲 cue | bridge 抽空为纯钢琴、outro 变轻 | **未兑现**：bridge 未抽空（仅短暂抽空后回满），outro 反而高能收尾（约 3:03 最后高潮，3:13 乐队硬收） |
+| 可用的编舞/剪辑事实 | — | 约 0:09.4 鼓贝斯进入；0:18.8 抽空入主歌 1；1:05.3 副歌 1；1:53.0→1:55.9 抽空约 2.9 s；2:14.1 桥段；2:33.5→2:35.9 抽空约 2.4 s（全曲最强）；2:54.7–3:03.5 器乐过门；3:13.5 硬收，尾音到约 3:16 |
+
+结论：ACE 对 caption + 段落标签的**全局风格与结构意图理解较好**，但数值（BPM）不精确跟从文字，细粒度编曲 cue 遵循不稳定。提示词/设计里写了什么，必须在生成后实测核对；未测项标"未验证"。
+
+## 适配新模型的写法（约定）
+
+以后接入其他音乐模型时，在本目录新增一张适配卡（或放 `references/`），只写：输入字段表（哪些能传、哪些只是文字）、证据等级与来源、已知限制与运维事实、本 Skillpack 调用方式与候选回执格式。**不要把通用词曲编唱知识复制进适配卡，也不要把某平台的规范当通用音乐规范。**
+
 ## 执行与交接
 
 P 是工作目录。使用 USAGE.md 的 ACE 命令。默认预览，用户授权后生成。先确认音频可解码、时长、实际演唱、歌词遗漏、重音、结尾与使用范围。候选不自动批准。正式使用时登记 music 并保留原始音频、歌词与输入。候选版更换 seed，避免覆盖。
@@ -39,3 +116,4 @@ P 是工作目录。使用 USAGE.md 的 ACE 命令。默认预览，用户授权
 - 舞蹈：用户要求一条龙时，在同一工程使用选定母带与实测分析结果继续 music-analysis → dance-director → 编舞与镜头 → 构建。逐句对齐，确认真实鼓点，不直接拿标称 BPM 切段。视频生成需在授权范围内。
 - 短剧：明确要配乐才设置 production_prompt，主题曲或画内演唱可加 production_lyrics。确认后绑定 audio_asset_id。画外配乐可避让对白；不把歌当角色试音。
 - 游戏：按场景状态复用 bgm_file，过场音效使用 sfx_file。切换时复核循环点、读档和音量。仅指 Web Launcher。
+- 评审：生成后按 `skills/music-director/references/review-and-audit.md` 核对设计意图 / 模型输入 / 生成事实；实际听感未执行标 `UNVERIFIED`。

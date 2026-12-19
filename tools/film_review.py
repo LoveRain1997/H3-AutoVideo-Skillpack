@@ -167,6 +167,63 @@ def make_dense_sheets(video: Path, out_dir: Path, label: str, start: float, end:
     return rows
 
 
+def generation_intent_binding(project: Path, route: str, current: dict) -> dict:
+    """Compare the review-time current master intent with the intent recorded
+    when the project's completed segments were generated (runner .run_state.json).
+
+    This reuses the existing generation state/provenance instead of adding a
+    separate gate: if the master changed after generation, review can only bind
+    to the current master, not prove the old video was generated from it.
+    """
+    state_path = Path(project) / ".run_state.json"
+    if not state_path.is_file():
+        return {"state": "NOT_RECORDED", "reason": "缺少 .run_state.json 生成状态"}
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"state": "NOT_RECORDED", "reason": f"生成状态无法读取：{exc}"}
+    if not isinstance(state, dict):
+        return {"state": "NOT_RECORDED", "reason": "生成状态格式无效"}
+    completed = [e for e in state.values()
+                 if isinstance(e, dict) and e.get("status") == "completed"]
+    recorded = []
+    for entry in completed:
+        prov = entry.get("director_intent")
+        if not isinstance(prov, dict):
+            continue
+        recorded.append({
+            "route": prov.get("route"),
+            "declared": prov.get("declared"),
+            "master_path": prov.get("master_path"),
+            "intent_sha256": prov.get("intent_sha256"),
+            "intent_dependency_sha256": prov.get("intent_dependency_sha256"),
+            "source": prov.get("source"),
+        })
+    if not recorded:
+        return {"state": "NOT_RECORDED",
+                "completed_segments": len(completed),
+                "reason": "生成时未记录导演意图来源（旧版 Runner 生成）"}
+    mismatches = []
+    for row in recorded:
+        own_diff = row.get("intent_sha256") != current.get("intent_sha256")
+        dep_diff = (route == "music" and row.get("intent_dependency_sha256")
+                    != current.get("intent_dependency_sha256"))
+        if own_diff or dep_diff:
+            mismatches.append(row)
+    if mismatches:
+        return {"state": "MISMATCH",
+                "completed_segments": len(completed),
+                "recorded": recorded,
+                "current_intent_sha256": current.get("intent_sha256"),
+                "current_intent_dependency_sha256": current.get("intent_dependency_sha256"),
+                "reason": "成片生成后当前母稿导演意图已变化；旧视频不能证明按当前意图生成，"
+                          "需按当前母稿重新生成或重新确认生成来源"}
+    state_label = "MATCH" if len(recorded) == len(completed) else "PARTIAL"
+    return {"state": state_label, "completed_segments": len(completed),
+            "recorded": recorded, "current_intent_sha256": current.get("intent_sha256"),
+            "current_intent_dependency_sha256": current.get("intent_dependency_sha256")}
+
+
 def resolve_review_intent(payload: dict, *, route: str | None = None,
                           project: Path | str | None = None) -> tuple[dict, dict]:
     """Validate an intent/resolution payload and optionally bind it to the current master.
@@ -194,12 +251,17 @@ def resolve_review_intent(payload: dict, *, route: str | None = None,
         raise ValueError(f"需要 {di.RESOLUTION_SCHEMA} 或 {di.SCHEMA}")
     if project is not None:
         fresh = di.verify_resolution_fresh(intent, Path(project), route or intent["route"])
+        gen = generation_intent_binding(Path(project), route or intent["route"], fresh)
+        if gen["state"] == "MISMATCH":
+            raise ValueError(gen["reason"])
         binding = {
             "state": "VERIFIED_AGAINST_MASTER",
             "route": fresh["route"],
             "master_path": fresh.get("master_path"),
             "intent_sha256": fresh["intent_sha256"],
+            "intent_dependency_sha256": fresh.get("intent_dependency_sha256"),
             "source": source_label,
+            "generation_intent": gen,
         }
         return fresh, binding
     binding = {
@@ -734,17 +796,25 @@ def main(argv: list[str] | None = None) -> int:
             if not route:
                 raise ValueError("--project 需要 --route，或由时间轴/intent 提供业务路线")
             fresh = di.resolve_for_project(a.project, route)
-            if intent is not None and intent["intent_sha256"] != fresh["intent_sha256"]:
+            if intent is not None and (
+                    intent["intent_sha256"] != fresh["intent_sha256"]
+                    or (route == "music" and intent.get("intent_dependency_sha256")
+                        != fresh.get("intent_dependency_sha256"))):
                 raise ValueError(
                     "导演意图解析结果已过期或与当前母稿不一致："
                     f"解析={intent['intent_sha256']} 当前母稿={fresh['intent_sha256']}；请重新解析最新母稿")
+            gen = generation_intent_binding(Path(a.project), route, fresh)
+            if gen["state"] == "MISMATCH":
+                raise ValueError(gen["reason"])
             intent = fresh
             binding = {
                 "state": "VERIFIED_AGAINST_MASTER",
                 "route": fresh["route"],
                 "master_path": fresh.get("master_path"),
                 "intent_sha256": fresh["intent_sha256"],
+                "intent_dependency_sha256": fresh.get("intent_dependency_sha256"),
                 "source": "master",
+                "generation_intent": gen,
             }
         if intent is not None:
             timeline = dict(timeline or {})

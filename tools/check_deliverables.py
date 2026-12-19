@@ -98,16 +98,68 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     freshness contract, not hashed as another source of director authority.
     """
     root = Path(root).resolve()
-    if route not in ("dance", "drama", "motion_transfer", "galgame"):
-        raise ValueError("unknown semantic audit route")
-    entries = load_json(CONTRACT)["routes"][route]["artifact_contract"]
-    rows = []
-    adopted_motion_read_plan = []
     def digest_bytes(data):
         return hashlib.sha256(data).hexdigest()
     def canonical(doc):
         return json.dumps(doc, ensure_ascii=False, sort_keys=True,
                           separators=(",", ":")).encode("utf-8")
+    policy_paths = ("core/quality/director-stand.md", "core/quality/prompt-self-audit.md",
+                    "core/quality/reference-authority.md", "core/quality/review-protocol.md")
+    if route == "music":
+        # Music is a standalone route (no video gate contract), but reuses the
+        # same audit-basis contract: own intent fingerprint + derived inherited
+        # upstream dependency. Upstream change invalidates music review freshness
+        # without redefining the music director's own intent_sha256.
+        rows = []
+        for rel in director_intent_helper.ROUTE_MASTERS["music"]:
+            path = root / rel
+            if not path.is_file():
+                rows.append({"artifact_id": "music_plan", "path": rel, "state": "ABSENT"})
+            else:
+                if not path.resolve().is_relative_to(root):
+                    raise ValueError(f"music audit basis escapes project: {rel}")
+                data = path.read_bytes().replace(b"\r\n", b"\n")
+                rows.append({"artifact_id": "music_plan", "path": rel, "state": "PRESENT",
+                             "sha256": digest_bytes(data)})
+        try:
+            intent_resolution = director_intent_helper.resolve_for_project(root, "music")
+        except director_intent_helper.DirectorIntentError as exc:
+            intent_resolution = {
+                "schema": "director-intent-resolution/v1", "route": "music",
+                "master_path": exc.path, "declared": False, "source": "invalid",
+                "strategy": "invalid", "direction": "", "style_brief_text": "",
+                "review_focus": [], "intent": None,
+                "intent_sha256": digest_bytes(canonical({
+                    "route": "music", "invalid": exc.as_dict()})),
+                "error": exc.as_dict(),
+            }
+        policy_hash = digest_bytes(canonical({
+            rel: digest_bytes((ROOT / rel).read_bytes().replace(b"\r\n", b"\n"))
+            for rel in policy_paths}))
+        payload = {"route": "music", "material_state": "NOT_APPLICABLE",
+                   "inputs": rows, "director_intent": intent_resolution,
+                   "review_policy_sha256": policy_hash}
+        return {
+            **payload,
+            "basis_sha256": digest_bytes(canonical(payload)),
+            "director_intent_sha256": intent_resolution.get("intent_sha256"),
+            "intent_dependency_sha256": intent_resolution.get("intent_dependency_sha256"),
+            "director_intent": intent_resolution,
+            "prompt_sha256": None,
+            "review_targets": [],
+            "review_receipt_path": "music-review.md",
+            "material_read_plan": [],
+            "adopted_motion_read_plan": [],
+            "note": "Music audit-basis: own director_intent_sha256 plus "
+                    "intent_dependency_sha256 (upstream route fingerprint/status when "
+                    "serves is declared). Upstream changes invalidate old music review "
+                    "freshness; they require re-checking compatibility, not forced regeneration.",
+        }
+    if route not in ("dance", "drama", "motion_transfer", "galgame"):
+        raise ValueError("unknown semantic audit route")
+    entries = load_json(CONTRACT)["routes"][route]["artifact_contract"]
+    rows = []
+    adopted_motion_read_plan = []
     for aid, entry in sorted(entries.items()):
         if entry.get("type") != "ai_authored" or aid in ("prompts", "capability_registry") or (route == "galgame" and aid == "canon_ledger"):
             continue
@@ -181,10 +233,6 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         else:
             material_state = "LEGACY_DECLARATION_ONLY"
     # Bind only the explicitly adopted original entries, not unrelated library changes.
-    policy_paths = ("core/quality/director-stand.md", "core/quality/prompt-self-audit.md",
-                    "core/quality/reference-authority.md", "core/quality/review-protocol.md")
-    policy_hash = digest_bytes(canonical({rel: digest_bytes((ROOT / rel).read_bytes().replace(b"\r\n", b"\n"))
-                                         for rel in policy_paths}))
     try:
         intent_resolution = director_intent_helper.resolve_for_project(root, route)
     except director_intent_helper.DirectorIntentError as exc:
@@ -203,6 +251,9 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 "route": route, "invalid": exc.as_dict()})),
             "error": exc.as_dict(),
         }
+    policy_hash = digest_bytes(canonical({
+        rel: digest_bytes((ROOT / rel).read_bytes().replace(b"\r\n", b"\n"))
+        for rel in policy_paths}))
     payload = {"route": route, "material_state": material_state, "inputs": rows,
                "director_intent": intent_resolution,
                "review_policy_sha256": policy_hash}

@@ -719,16 +719,49 @@ python scripts/h3av.py subtitle burn --video film.mp4 --file approved.ass --out 
 
 依据：[FFmpeg subtitles/libass](https://ffmpeg.org/ffmpeg-filters.html#subtitles-1)、[FFmpeg 流复制](https://ffmpeg.org/ffmpeg.html#Streamcopy)、[VLC 字幕说明](https://docs.videolan.me/vlc-user/desktop/3.0/en/basic/subtitles.html)。
 
-## ACE 写歌与配乐
+## 音乐创作（Music Director）
 
-按 [ACE 制作指南](references/ace-music.md) 写听觉描述和 UTF-8 歌词。P 可为空工作目录。预览命令如下，仅授权生成后追加 --execute。首次启动可能长时间预热。纯音乐省略 --lyrics-file，演唱可选 --lyrics 或 --lyrics-file。单次 0 到 600 秒之间，最长 600 秒。
+所有音乐任务统一从 `skills/music-director/SKILL.md` 进入：它是专业音乐创作层（作词 · 作曲 · 编曲 · 演唱 · 制作 · 配乐），模型（当前 ACE Music）只是适配层，换模型不改创作知识。音乐是独立业务路线，**不写 `project.json`、不建视频工程**；独立歌曲可在任意工作目录完成。
+
+| 用户需求 | 交付物 | 启动模型 |
+|---|---|---|
+| 原创歌词 / 歌词改写 / 原曲填词 / 多语填词 | 歌词（或节奏适配歌词） | 否 |
+| 音乐创作设计 | 完整音乐设计（意图、曲式、编曲、演唱、制作方向） | 否 |
+| Suno 提示词 / ACE 提示词 | 对应平台 Style + 歌词 / Caption + Lyrics + 必要参数 | 否 |
+| 原创歌曲生成 / 短剧配乐 / Galgame BGM / 角色主题 | 音乐候选或配乐资产 + 创作记录 | 用户授权后（走适配层） |
+| 已有音乐分析 | BPM、节拍、结构、歌词时间轴 | 仅调用 `music-analysis`，不重新生成 |
+| 已有母带交接 | 音频登记与业务适配（舞蹈/短剧/Galgame） | 不重新生成 |
+
+- 配乐模式（舞蹈/短剧/Galgame/动作迁移）：总导演定情绪节奏与用途，音乐导演在意图内做专业实现；不擅改上游情绪节奏或角色设定。上游意图与继承用 `director-intent/v1` 的 `serves` 字段声明（可用 `intent_sha256` 固定上游指纹；上游变化返回 `stale_pin` 只提示复核、不强制重新生成；授权的艺术反差写 `relationship` + `authorization`）。视频/Galgame 路线需要原创音乐或配乐时，可由 `task next` 的 `director_opportunities.cross_domain`（`creative.music_direction`）发现音乐导演；`knowledge browse --route dance|drama|galgame` 的 `cross_route_libraries` 与 `knowledge search --library music` 允许跨路线按需检索，不改变主路线。
+- 纯歌词、纯设计、纯提示词交付即止：不启动模型、不初始化或探测音频服务、不建视频工程。
+
+```powershell
+# 无需视频工程的专业原文导航与读取
+python scripts/h3av.py reading plan --skill music-director
+python scripts/h3av.py reading plan --route music
+python scripts/h3av.py reading page --skill music-director --path skills/music-director/references/songwriting.md --start 1 --end 40 --text
+python scripts/h3av.py knowledge browse --route music
+python scripts/h3av.py knowledge search --library music "押韵" --limit 5
+python scripts/h3av.py knowledge search --library music "loop point" --limit 5
+
+# 音乐导演意图（独立音乐工作区写 music-plan.json；视频/Galgame 工程内写 task/music/music-plan.json）
+python tools/director_intent.py --project P --route music --json
+```
+
+`music-plan.json` 可直接嵌入 `director_intent`（`schema: director-intent/v1`，`task_type: music` 或 `music/<subtype>`），也兼容直接声明的 `creative_goal/style/genre/bpm/mood/...` 字段；无声明时解析为 `declared: false`，不补默认风格。配乐时在 `director_intent.serves` 写 `{"route": "drama", "scope": "第三场至结尾配乐"}`（可附 `intent_sha256` 固定上游指纹）；`--route music` 解析结果的 `inherited` 给出上游意图与 `pinned / stale_pin / upstream_undeclared` 状态，并输出审核依赖指纹 `intent_dependency_sha256`（上游意图变化会使旧音乐审核失效并提示复核，不改音乐自身 `intent_sha256`，也不强制重新生成）。音乐审核依据用 `python scripts/h3av.py audit-basis --project <工程> --route music --json`。未建 `music-plan.json` 时可直接在设计文本中写意图。
+
+音乐自检继承 L0–L3：L0 事实由脚本核对（字符限制、文件、时长、格式、授权、音频绑定）；L1 专业 / L2 风格 / L3 专项由 AI 按 `skills/music-director/references/review-and-audit.md` 动态自检；实际听感由用户或具备音频理解能力的评审确认，未执行时标 `UNVERIFIED`。**提示词里写了什么不算生成事实**：设计意图 / 模型输入 / 生成事实分开记录，BPM、时长、响度、歌词是否唱全以实测为准。
+
+## ACE 写歌与配乐（适配层执行）
+
+需要音频时才走本层：先读 `skills/music-director/SKILL.md` 定意图与设计，再按 [ACE 适配卡](references/ace-music.md) 翻译成 ACE 实际接收的字段（caption + UTF-8 歌词 + 时长 + seed；ACE 不接收独立 BPM/key 字段，能力证据分级与已知限制见该卡）。P 可为空工作目录。预览命令如下，仅授权生成后追加 --execute。首次启动可能长时间预热。纯音乐省略 --lyrics-file，演唱可选 --lyrics 或 --lyrics-file。单次 0 到 600 秒之间，最长 600 秒。
 
 ```powershell
 python scripts/h3av.py audio render --project P --backend ace --prompt "Mandarin dance pop, bright female lead, steady kick, rising chorus" --lyrics-file lyrics.txt --seconds 30 --seed 7
 python scripts/h3av.py audio render --project P --backend ace --prompt "Instrumental chamber score, felt piano, cello, restrained late swell" --seconds 15
 ```
 
-试听确认后才登记，选一个目标执行。候选文件放在 audio/candidates 下，生成请求保存在 music-request.json。只交付歌曲可以直接交付选定 FLAC 和歌词。
+试听确认后才登记，选一个目标执行。候选文件放在 audio/candidates 下，生成请求保存在 music-request.json。只交付歌曲可以直接交付选定 FLAC 和歌词。更换 seed 生成新候选，不覆盖旧候选。
 
 ```powershell
 python scripts/h3av.py audio register --project P --kind music --id theme --file FILE --sha256 HASH --approval "实际确认记录"
@@ -737,4 +770,4 @@ python scripts/h3av.py audio music-source --project P --id theme --target drama
 python scripts/h3av.py audio music-source --project P --id theme --target game
 ```
 
-舞蹈输出真实母带路径与分析文件，交给现有全曲分析和编舞。短剧返回可填入 audio_direction 的配乐对象，游戏生成节点可用的 WAV 相对路径。以上操作不自动提交视频任务。短剧按需在音乐对象设置 production_prompt 与可选 production_lyrics，音效保持原生优先。
+舞蹈输出真实母带路径与分析文件，交给现有全曲分析和编舞（实测 BPM/拍点，不拿标称 BPM 切段）。短剧返回可填入 audio_direction 的配乐对象（对白避让说明见 `skills/music-director/references/media-scoring.md`）；游戏生成节点可用的 WAV 相对路径。以上操作不自动提交视频任务。短剧按需在音乐对象设置 production_prompt 与可选 production_lyrics，音效保持原生优先。已有母带直接登记交接，不重新生成。外部 ACE 服务由用户掌控，不擅自停止（当前只停本次自启且原本未运行的服务）；本机显存与 Tela 争用时先等待或提示。

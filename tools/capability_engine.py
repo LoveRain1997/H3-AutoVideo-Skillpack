@@ -145,7 +145,12 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
             if set(cap.get("owner_skills") or []) & owners:
                 group = "route_professional"
             elif cid in ("creative.story_development", "creative.story_to_assets", "creative.video_reverse",
-                         "creative.music_analysis", "creative.segment_planning", "creative.dance_choreography"):
+                         "creative.music_analysis", "creative.music_direction", "creative.segment_planning",
+                         "creative.dance_choreography"):
+                # Cross-route discovery only: a top director who decides to
+                # commission original music / scoring can find the music director
+                # here. Discovery is navigation, not a requirement or approval,
+                # and it does not change the project's primary route.
                 group = "cross_domain"
             elif cid in declared:
                 group = "cross_domain"

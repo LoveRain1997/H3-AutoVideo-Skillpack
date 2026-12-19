@@ -358,5 +358,163 @@ class DirectorIntentContract(unittest.TestCase):
                                          if e["artifact_id"] == "film-director-intent"], label)
 
 
+class MotionTransferMasterPrecedence(unittest.TestCase):
+    EXPLICIT = {
+        "schema": "director-intent/v1",
+        "task_type": "motion_transfer",
+        "creative_goal": "显式动作迁移意图",
+        "style_brief": "忠实动作时间线",
+        "rhythm": {"strategy": "source-driven"},
+    }
+
+    def test_explicit_intent_beats_legacy_fields_regardless_of_file_order(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            transfer = root / "master/transfer-plan.json"
+            sequence = root / "master/motion-sequence.json"
+            transfer.parent.mkdir(parents=True)
+            # transfer-plan has legacy fields first in ROUTE_MASTERS order.
+            transfer.write_text(json.dumps({
+                "schema_version": "transfer-plan/v1", "unit": "旧字段计划",
+                "output": {"aspect": "9:16"}, "segments": [{"claim": "guided"}],
+            }, ensure_ascii=False), encoding="utf-8")
+            sequence.write_text(json.dumps({
+                "schema_version": "motion-sequence/v1",
+                "director_intent": self.EXPLICIT,
+            }, ensure_ascii=False), encoding="utf-8")
+            resolved = di.resolve_for_project(root, "motion_transfer")
+            self.assertTrue(resolved["declared"])
+            self.assertEqual(resolved["source"], "director_intent")
+            self.assertEqual(resolved["master_path"], "master/motion-sequence.json")
+            self.assertEqual(resolved["intent"]["creative_goal"], "显式动作迁移意图")
+
+            # When both files carry explicit intent, ROUTE_MASTERS order decides.
+            transfer.write_text(json.dumps({
+                "schema_version": "transfer-plan/v1",
+                "director_intent": {**self.EXPLICIT, "creative_goal": "计划显式意图"},
+            }, ensure_ascii=False), encoding="utf-8")
+            resolved = di.resolve_for_project(root, "motion_transfer")
+            self.assertEqual(resolved["source"], "director_intent")
+            self.assertEqual(resolved["master_path"], "master/transfer-plan.json")
+            self.assertEqual(resolved["intent"]["creative_goal"], "计划显式意图")
+
+    def test_corrupt_explicit_intent_is_not_hidden_by_legacy_master(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            transfer = root / "master/transfer-plan.json"
+            sequence = root / "master/motion-sequence.json"
+            transfer.parent.mkdir(parents=True)
+            transfer.write_text(json.dumps({
+                "schema_version": "transfer-plan/v1", "unit": "旧计划",
+                "output": {"aspect": "9:16"}, "segments": [{"claim": "guided"}],
+            }, ensure_ascii=False), encoding="utf-8")
+            sequence.write_text(json.dumps({
+                "schema_version": "motion-sequence/v1",
+                "director_intent": {"schema": "director-intent/v1", "task_type": "drama"},
+            }, ensure_ascii=False), encoding="utf-8")
+            with self.assertRaises(di.DirectorIntentError) as ctx:
+                di.resolve_for_project(root, "motion_transfer")
+            self.assertIn(ctx.exception.code,
+                          ("E_DIRECTOR_INTENT_ROUTE_MISMATCH",
+                           "E_DIRECTOR_INTENT_INVALID", "E_MASTER_INVALID"))
+
+            # Transfer master is the higher-priority explicit intent; a corrupt
+            # motion-sequence master still fails existence validation.
+            sequence.write_text("{broken json", encoding="utf-8")
+            with self.assertRaises(di.DirectorIntentError) as ctx:
+                di.resolve_for_project(root, "motion_transfer")
+            self.assertEqual(ctx.exception.code, "E_MASTER_UNREADABLE")
+
+
+class GenerationIntentProvenance(unittest.TestCase):
+    INTENT = {
+        "schema": "director-intent/v1", "task_type": "drama",
+        "creative_goal": "家庭悬疑短剧", "style_brief": "冷色写实",
+        "rhythm": {"strategy": "缓慢累积的压迫感"},
+    }
+
+    def test_generation_provenance_distinguishes_generation_and_review_intent(self):
+        import film_review
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plan = root / "task/drama/drama-plan.json"
+            plan.parent.mkdir(parents=True)
+            plan.write_text(json.dumps({"director_intent": self.INTENT},
+                                       ensure_ascii=False), encoding="utf-8")
+            generated = di.resolve_for_project(root, "drama")
+            (root / ".run_state.json").write_text(json.dumps({
+                "S01": {
+                    "status": "completed", "fingerprint": "fp1",
+                    "file": "segments/S01.mp4",
+                    "director_intent": {
+                        "schema": "generation-intent-provenance/v1",
+                        "route": "drama", "declared": True,
+                        "master_path": "task/drama/drama-plan.json",
+                        "intent_sha256": generated["intent_sha256"],
+                        "source": "director_intent", "strategy": generated["strategy"],
+                    },
+                }
+            }, ensure_ascii=False), encoding="utf-8")
+            matched = film_review.generation_intent_binding(root, "drama", generated)
+            self.assertEqual(matched["state"], "MATCH")
+            verified, binding = film_review.resolve_review_intent(
+                generated, route="drama", project=root)
+            self.assertEqual(verified["intent_sha256"], generated["intent_sha256"])
+            self.assertEqual(binding["generation_intent"]["state"], "MATCH")
+
+            # Master changes after generation: review can bind to the new master,
+            # but cannot prove the old video was generated from it.
+            plan.write_text(json.dumps({"director_intent": {
+                **self.INTENT, "rhythm": {"strategy": "改为快节奏"}},
+            }, ensure_ascii=False), encoding="utf-8")
+            changed = di.resolve_for_project(root, "drama")
+            mismatch = film_review.generation_intent_binding(root, "drama", changed)
+            self.assertEqual(mismatch["state"], "MISMATCH")
+            self.assertIn("重新生成", mismatch["reason"])
+            with self.assertRaises(ValueError):
+                film_review.resolve_review_intent(changed, route="drama", project=root)
+
+    def test_runner_state_records_generation_intent_provenance(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "run_all_for_provenance_test", ROOT / "runner/run_all.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        provenance = {
+            "schema": "generation-intent-provenance/v1", "route": "drama",
+            "declared": True, "master_path": "task/drama/drama-plan.json",
+            "intent_sha256": "a" * 64, "source": "director_intent",
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            old_state = mod.STATE_FILE
+            old_prov = mod._GEN_INTENT_PROVENANCE
+            try:
+                mod.STATE_FILE = Path(temp) / ".run_state.json"
+                mod._GEN_INTENT_PROVENANCE = provenance
+                mod.State().set("S01", "fp1", "completed", file="segments/S01.mp4")
+                saved = json.loads(mod.STATE_FILE.read_text(encoding="utf-8"))
+            finally:
+                mod.STATE_FILE = old_state
+                mod._GEN_INTENT_PROVENANCE = old_prov
+        self.assertEqual(saved["S01"]["director_intent"], provenance)
+        self.assertEqual(saved["S01"]["status"], "completed")
+
+    def test_missing_generation_provenance_is_explicitly_not_recorded(self):
+        import film_review
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plan = root / "task/drama/drama-plan.json"
+            plan.parent.mkdir(parents=True)
+            plan.write_text(json.dumps({"director_intent": self.INTENT},
+                                       ensure_ascii=False), encoding="utf-8")
+            current = di.resolve_for_project(root, "drama")
+            result = film_review.generation_intent_binding(root, "drama", current)
+            self.assertEqual(result["state"], "NOT_RECORDED")
+            verified, binding = film_review.resolve_review_intent(
+                current, route="drama", project=root)
+            self.assertEqual(verified["intent_sha256"], current["intent_sha256"])
+            self.assertEqual(binding["generation_intent"]["state"], "NOT_RECORDED")
+
+
 if __name__ == "__main__":
     unittest.main()

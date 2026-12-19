@@ -27,4 +27,4 @@ description: Measure actual audio, align lyrics, analyze phrase and rhythm struc
 
 `creative.music_analysis` · 输入 `audio` · 输出 `music_analysis` · 不拥有镜头设计、模型路线选择。导演通过能力请求调用，不按脚本名点名；BPM/节拍/歌词事件是供编舞、镜头和提示词消费的创作事实，不是执行配置。
 
-需先作曲时读根目录 references/ace-music.md。audio music-source --target dance 的实测结果是分析输入，继续核对真实全曲。
+需先作曲时读 `skills/music-director/SKILL.md`（音乐导演）及其适配卡 `references/ace-music.md`；已有音乐只要分析时只调用本 Skill，不触发音乐导演重新生成。audio music-source --target dance 的实测结果是分析输入，继续核对真实全曲。

@@ -53,6 +53,9 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 STATE_FILE = BASE / ".run_state.json"
+# Generation-time director intent provenance, stamped into .run_state.json so
+# film review can distinguish "intent used at generation" from "current master".
+_GEN_INTENT_PROVENANCE = None
 LOG_FILE = BASE / "run.log"
 POLICY_FILE = BASE / "execution-policy.json"
 
@@ -2838,6 +2841,8 @@ class State:
         return e if e and e.get("fingerprint") == fp else None
 
     def set(self, key, fp, status, **kw):
+        if _GEN_INTENT_PROVENANCE is not None and "director_intent" not in kw:
+            kw["director_intent"] = _GEN_INTENT_PROVENANCE
         self.data[key] = {"fingerprint": fp, "status": status,
                           "time": time.strftime("%Y-%m-%d %H:%M:%S"), **kw}
         self.save()
@@ -5253,6 +5258,25 @@ def main():
         import capability_decision as cd
         reading.require_scope(BASE, "generate")
         route = detect_mode(cfg)
+        global _GEN_INTENT_PROVENANCE
+        try:
+            import director_intent as di
+            res = di.resolve_for_project(BASE, route)
+            _GEN_INTENT_PROVENANCE = {
+                "schema": "generation-intent-provenance/v1",
+                "route": route,
+                "declared": bool(res.get("declared")),
+                "master_path": res.get("master_path"),
+                "intent_sha256": res.get("intent_sha256"),
+                "intent_dependency_sha256": res.get("intent_dependency_sha256"),
+                "source": res.get("source"),
+                "strategy": res.get("strategy"),
+            }
+        except Exception as exc:
+            _GEN_INTENT_PROVENANCE = {
+                "schema": "generation-intent-provenance/v1",
+                "route": route, "state": "UNRESOLVED", "error": str(exc),
+            }
         platform = reading.locked_platform(BASE)
         if platform["engine"] != engine:
             raise ValueError("current project engine lock is unconfirmed or inconsistent: " +
