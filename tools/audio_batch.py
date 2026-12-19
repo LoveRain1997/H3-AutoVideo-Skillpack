@@ -119,7 +119,7 @@ def requests(plan):
                     continue
                 aid = item.get("audio_asset_id")
                 prompt = item.get("production_prompt")
-                if not aid and not prompt and strategy == "native_av":
+                if not aid and not prompt:
                     continue
                 label = (
                     item.get("event_id")

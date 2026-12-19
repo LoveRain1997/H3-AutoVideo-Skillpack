@@ -100,3 +100,5 @@ python galgame_launcher.py --project galgame.json
 8. 选择分支后队列转向该路线，不继续无限预生成未选路线；
 9. `settings.sfx_click=false` 时点击静音；默认开启时下一步/分支可听到点击音；
 10. 「导出 .rpy」返回的 `script.rpy` 通过导出自检（label/jump/image/menu/return 一致性），坏格式请求返回 400，自检失败返回 422 并带问题清单。
+
+节点一次性音效可用 sfx_file 指向项目内 WAV。进入节点播放，离开时停止，读档与继续游戏不重复触发。保留独立的 sfx_click。可用 audio render --backend moss 预览请求，授权生成并试听后再绑定。

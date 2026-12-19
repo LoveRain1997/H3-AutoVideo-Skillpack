@@ -82,8 +82,8 @@
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 14715,
-      "sha256": "6856850aba524ecf44ca6ffa23aa779ad9a5a885c9b513465d9ace4348cf2637"
+      "bytes": 14995,
+      "sha256": "9a3dfedd608e7d1df55f9daa43f8be32c703b906aad28ffe50496784d66cc908"
     },
     {
       "path": "GEMINI.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 52519,
-      "sha256": "95accce2c63fd0b7d8f7e92750f34fbbe74915e51dc6addf6ee2b80f735da6cf"
+      "bytes": 52601,
+      "sha256": "10fcabca1e886de4180efd3cd7510a4610da7cff0ed068722c0dd0ab8e9e8971"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -837,8 +837,8 @@
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 97291,
-      "sha256": "8dc36abca9a91c72a32d3821121e6fd2f5d857aab2d6a184accfe57d48f28911"
+      "bytes": 98399,
+      "sha256": "4febe155cce7fdfb3c358af7fc14788a41f1f594563065338abfe8b3a3f2587d"
     },
     {
       "path": "install_dsh_skill.bat",
@@ -1342,8 +1342,8 @@
     },
     {
       "path": "schemas/galgame-project.schema.json",
-      "bytes": 7221,
-      "sha256": "5e47b8657567398fa08a5bf1f1f77ea0c1b89f1fb77b975a2ae7881f76924363"
+      "bytes": 7274,
+      "sha256": "cf4ce99fc5038c1dee09ce0888c778e0aa2a26f468de0274d2c2e71014cb70ce"
     },
     {
       "path": "schemas/galgame-story-master-v1.schema.json",
@@ -1592,8 +1592,8 @@
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
-      "bytes": 23996,
-      "sha256": "cdfbe4879444592cd9c7072ed22401ea1eb6d1f18d63bab5e48713093918c3e6"
+      "bytes": 24337,
+      "sha256": "a19fa8a560924d303c5787fe7d4eafcd49d9141d29867aa168284708575985a6"
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
@@ -1702,8 +1702,8 @@
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
-      "bytes": 5861,
-      "sha256": "93f2947a49ebbf1aeb4020b4ae4ac3512e58d455d10f98f495415f2432aa475b"
+      "bytes": 6114,
+      "sha256": "0130db4412d2c48c8109d778feb6d92b0726a7bd8e40fe276badc9afa78d2c59"
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
@@ -2072,8 +2072,8 @@
     },
     {
       "path": "tests/test_audio_production.py",
-      "bytes": 31588,
-      "sha256": "b61c0121fa95112eca0ab3f37d32f798bad8cdb7058f86939d10f25487935b20"
+      "bytes": 32363,
+      "sha256": "d412f86dafe40badc7261e2ff9893a97a283572519f8b0e484a794f52efc39eb"
     },
     {
       "path": "tests/test_director_style.py",
@@ -2187,13 +2187,13 @@
     },
     {
       "path": "tools/audio_batch.py",
-      "bytes": 9767,
-      "sha256": "be223fdd0a5773a6b0d3ae527e23f6236221567352aba9f6735e1a3e178afe55"
+      "bytes": 9739,
+      "sha256": "50262fbb8b38362657825ae8aaed4857b8583ebf83d6cef42d63961d0feaeaa5"
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 49403,
-      "sha256": "15b161c9bfe2ff047ca65ae91730d88e3b0c66d32fe69b55808f6825672b7f64"
+      "bytes": 50543,
+      "sha256": "e72afd667bb2468772d8a1a40e980cc9cad75d41cb55c3b5b996c926ed895a65"
     },
     {
       "path": "tools/build_drama_job_context.py",

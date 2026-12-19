@@ -195,6 +195,7 @@
         "text"
       ],
       "properties": {
+        "sfx_file": {"type":"string","minLength":1},
         "id": {
           "type": "string"
         },

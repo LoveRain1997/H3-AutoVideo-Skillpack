@@ -273,6 +273,7 @@ class Project:
                 raise ValueError(f"节点 {nid} type 不支持：{node.get('type')}")
             if not isinstance(node.get("text", ""), str):
                 raise ValueError(f"节点 {nid} 的 text 必须是字符串")
+            self.node_sound(nid)
             target = node.get("next")
             transitions[nid] = []
             if target:
@@ -338,6 +339,15 @@ class Project:
             if char.get("sprite"):
                 out.append(str(char["sprite"]))
         return out
+
+    def node_sound(self,nid):
+        value=self.nodes.get(nid,{}).get("sfx_file")
+        if not value:
+            return None
+        path=safe_relative_file(self.root,value)
+        if path.suffix.lower()!=".wav" or not path.is_file():
+            raise ValueError("节点音效需为工程内 WAV")
+        return path
 
     def asset_path(self, aid: str) -> Path:
         return safe_relative_file(self.root, self.assets[aid]["file"])
@@ -1570,15 +1580,20 @@ function exportRenpy(){window.location.href='/api/export?format=renpy'}
 let actx=null;
 function tick(){try{if(boot&&!boot.sfx_click)return;actx=actx||new(window.AudioContext||window.webkitAudioContext)();let t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type='triangle';o.frequency.setValueAtTime(880,t);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.18,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.07);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+.08)}catch(e){}}
 async function init(){try{boot=await api('/api/bootstrap');document.title=boot.title;document.getElementById('title').textContent=boot.title;document.getElementById('menuTitle').textContent=boot.title;document.getElementById('menuInfo').textContent=(boot.mock_mode?'【模拟图片测试模式】占位背景 / 立绘已就绪，可测试分支与存档。':(boot.has_autosave?'发现自动存档，可以继续上次进度。':'一个简单的故事、选择与存档体验。'));document.getElementById('continueBtn').classList.toggle('hidden',!boot.has_autosave);await pollStatus()}catch(e){showError(e)}}
-async function startGame(mode){try{current=await api('/api/start',{mode});document.getElementById('menu').classList.add('hidden');render();}catch(e){showError(e)}}
+let nodeSound=null;
+function enterSound(play=true){
+ if(nodeSound){nodeSound.pause();nodeSound=null}
+ if(play && current.node.sfx){nodeSound=new Audio(current.node.sfx);nodeSound.play().catch(e=>console.warn(e))}
+}
+async function startGame(mode){try{current=await api('/api/start',{mode});document.getElementById('menu').classList.add('hidden');enterSound(mode==='new');render();}catch(e){showError(e)}}
 function render(){if(!current)return;let n=current.node;document.getElementById('speaker').textContent=n.speaker||'';document.getElementById('namebox').style.visibility=n.speaker?'visible':'hidden';document.getElementById('text').textContent=n.text||'';let bg=document.getElementById('bg'),empty=document.getElementById('empty');if(current.background_url){bg.src=current.background_url+'?t='+Date.now();bg.style.display='block';empty.style.display='none'}else{bg.style.display='none';empty.style.display='grid'}
 let sprites=document.getElementById('sprites');sprites.innerHTML='';(current.characters||[]).forEach(c=>{if(c.url){let im=document.createElement('img');im.src=c.url+'?t='+Date.now();im.alt=c.name||'';if(c.position==='left'){im.style.left='8%'}else if(c.position==='right'){im.style.right='8%'}else{im.style.left='50%';im.style.transform='translateX(-50%)'}sprites.appendChild(im)}});
 let choices=document.getElementById('choices');choices.innerHTML='';(n.choices||[]).forEach(c=>{let b=document.createElement('button');b.textContent=c.label;b.onclick=()=>choose(c.id);choices.appendChild(b)});document.getElementById('next').classList.toggle('hidden',(n.choices||[]).length>0||!n.next);document.getElementById('next').textContent=n.type==='end'?'已到结局':'下一步';pollStatus()}
-async function nextNode(){try{tick();current=await api('/api/next',{});render()}catch(e){showError(e)}}
-async function choose(id){try{tick();current=await api('/api/choose',{choice_id:id});render()}catch(e){showError(e)}}
+async function nextNode(){try{tick();current=await api('/api/next',{});enterSound(true);render()}catch(e){showError(e)}}
+async function choose(id){try{tick();current=await api('/api/choose',{choice_id:id});enterSound(true);render()}catch(e){showError(e)}}
 async function saveGame(slot){try{await api('/api/save',{slot});alert('已保存到存档 '+slot)}catch(e){showError(e)}}
-async function loadGame(slot){try{current=await api('/api/load',{slot});document.getElementById('menu').classList.add('hidden');render()}catch(e){showError(e)}}
-async function restartGame(){if(!confirm('确定重新开始？当前进度会保留在存档槽，但自动存档会更新。'))return;try{current=await api('/api/start',{mode:'new'});document.getElementById('menu').classList.add('hidden');render()}catch(e){showError(e)}}
+async function loadGame(slot){try{current=await api('/api/load',{slot});document.getElementById('menu').classList.add('hidden');enterSound(false);render()}catch(e){showError(e)}}
+async function restartGame(){if(!confirm('确定重新开始？当前进度会保留在存档槽，但自动存档会更新。'))return;try{current=await api('/api/start',{mode:'new'});document.getElementById('menu').classList.add('hidden');enterSound(true);render()}catch(e){showError(e)}}
 let completedSnapshot='';
 async function pollStatus(){try{let s=await api('/api/status');let t=boot&&boot.mock_mode?'模拟图片测试模式 · 无 ComfyUI':(s.enabled?`图片后台准备中 · 已完成 ${s.completed} · 排队 ${s.queued}${s.active?' · 正在生成':''}${s.last_error?' · 最近错误：'+s.last_error.slice(0,70):''}`:'图片预生成未启用');document.getElementById('status').textContent=t;let snap=(s.completed_assets||[]).join('|');if(current&&snap!==completedSnapshot){completedSnapshot=snap;current=await api('/api/view');render(false)}}catch(e){}}
 setInterval(pollStatus,3500);init();
@@ -1626,6 +1641,7 @@ class App:
                               "url": asset_url(c.get("sprite")), "position": c.get("position", "center")})
         view_node = {"id": node["id"], "type": node.get("type", "dialogue"),
                      "speaker": node.get("speaker", ""), "text": node.get("text", ""),
+                     "sfx": "/node-sfx/"+urllib.parse.quote(node["id"],safe="") if node.get("sfx_file") else None,
                      "next": node.get("next"),
                      "choices": [{"id": c.get("id"), "label": c.get("label", "继续")}
                                  for c in self.project.visible_choices(node, self.state.flags)]}
@@ -1708,6 +1724,11 @@ def make_handler(app: App):
                         return self.send_json(app.game_payload())
                 if path == "/api/status":
                     return self.send_json(app.prefetch.status())
+                if path.startswith("/node-sfx/"):
+                    fp=app.project.node_sound(urllib.parse.unquote(path[len("/node-sfx/"):]))
+                    if not fp:
+                        return self.send_json({"error":"无节点音效"},404)
+                    return self.send_bytes(fp.read_bytes(),"audio/wav")
                 if path.startswith("/asset/"):
                     aid = urllib.parse.unquote(path[len("/asset/"):])
                     if aid not in app.project.assets:
