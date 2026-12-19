@@ -1,13 +1,16 @@
 """ACE Music adapter: installed-version capability discovery and music-control mapping.
 
 Capabilities are read from the installed CLI's own version/help output, never assumed
-from vendor docs. A CLI flag only proves the interface exists; whether generated audio
-actually follows submitted plan fields stays UNVERIFIED until measured on real output.
+from vendor docs. A CLI flag only proves the interface exists (DISCOVERED) and that this
+adapter integrates it (INTEGRATED); whether generated audio actually follows a control
+(EXECUTION_VERIFIED / CONTROL_OBSERVED / CONTROL_VERIFIED) stays UNVERIFIED until measured
+on real output.
 
 The adapter is model-facing only: it does not decide artistic intent, does not add
 defaults for fields the music director left open, and does not run any model.
 """
 
+import hashlib
 import json
 import math
 import os
@@ -18,9 +21,11 @@ import subprocess
 CONTROLS_SCHEMA = "ace-controls/v1"
 PLAN_SCHEMA = "ace-plan-fields/v1"
 PLAN_FIELDS = ("bpm", "caption", "duration", "keyscale", "language", "timesignature")
-SUBMIT_ORDER = ("bpm", "keyscale", "timesignature", "language")
+PLAN_SUBMIT_ORDER = ("bpm", "keyscale", "timesignature", "language")
+SUBMIT_ORDER = PLAN_SUBMIT_ORDER
 PRIORITIES = ("required", "preferred")
 DEFAULT_PRIORITY = "preferred"
+SCORE_FORMATS = ("abc", "midi", "musicxml")
 
 # Limits observed in the installed 0.3.2 package source (options.py / step15/pipeline.py):
 # bpm 0.08..300; beats per bar 1..32 (only the numerator is consumed); language is a
@@ -35,6 +40,7 @@ _CONTROL_BLOCKS = {
     "meter": ("target", "timesignature"),
     "language": ("target", "language"),
 }
+_OTHER_BLOCKS = ("score", "write_score", "score_output", "reference_audio", "whole_song")
 _KEY = re.compile(r"^([A-Ga-g])([#b♯♭]|-?flat|-?sharp)?\s*(major|minor|maj|min)$", re.I)
 _METER = re.compile(r"^(\d{1,2})\s*/\s*(\d{1,2})$")
 _LANG = re.compile(r"^[a-z]{2,3}$")
@@ -43,6 +49,12 @@ _ACCIDENTAL = {
     "": "", "b": "♭", "♭": "♭", "-flat": "♭", "flat": "♭",
     "#": "♯", "♯": "♯", "-sharp": "♯", "sharp": "♯",
 }
+# Deterministic header anchors only (same patterns the installed options.py uses for
+# score_metas); this is exact-anchor extraction, not musical interpretation.
+_ABC_KEY = re.compile(r"^K:\s*([A-G])([#b]?)(m|min|minor|maj|major)?\s*$", re.M)
+_ABC_METER = re.compile(r"^M:\s*(\d+)/(\d+)\s*$", re.M)
+_ABC_TEMPO = re.compile(r"^Q:\s*(\d+)/(\d+)\s*=\s*(\d+(?:\.\d+)?)\s*$", re.M)
+_ABC_K = re.compile(r"^K:\s*\S+", re.M)
 
 
 def executable(base):
@@ -71,6 +83,22 @@ def _flags(text):
     return set(re.findall(r"--([a-z][a-z0-9-]*)", text))
 
 
+# Which adapter path uses each discovered interface. "plan" and everything Batch B adds
+# is INTEGRATED only once audio_production actually passes it; discovery alone is
+# DISCOVERED. Execution/control evidence is never claimed from help text.
+_INTEGRATION = {
+    "plan": "INTEGRATED (audio render --control-file)",
+    "abc": "INTEGRATED (music_control.write_score)",
+    "score": "INTEGRATED (music_control.score)",
+    "cover": "INTEGRATED (music_control.reference_audio)",
+    "score_output": "INTEGRATED (music_control.score_output)",
+    "whole_song": "INTEGRATED (music_control.whole_song)",
+    "retake": "INTEGRATED (audio retake)",
+    "song_score": "INTEGRATED (audio score)",
+    "sheet_sage2": "NOT_INTEGRATED (installed CLI has the subcommand; not wrapped)",
+}
+
+
 def discover(base):
     """Report the installed ACE CLI's control interfaces with their evidence."""
     exe = executable(base)
@@ -79,25 +107,44 @@ def discover(base):
         "executable": str(exe),
         "version": None,
         "controls": {},
+        "evidence_levels": [
+            "DISCOVERED", "INTEGRATED", "EXECUTION_VERIFIED",
+            "CONTROL_OBSERVED", "CONTROL_VERIFIED", "UNVERIFIED", "UNSUPPORTED",
+        ],
         "verification": {
             "plan_fields_enforced": "UNVERIFIED",
-            "note": "CLI 帮助只证明接口存在；字段是否被生成结果遵循必须先做真实生成并实测音频，不能由帮助文本推断。",
+            "score_following": "UNVERIFIED",
+            "cover_preservation": "UNVERIFIED",
+            "retake_continuity": "UNVERIFIED",
+            "whole_song_equivalence": "UNVERIFIED",
+            "score_output_matches_audio": "UNVERIFIED",
+            "note": "CLI 帮助只证明接口存在（DISCOVERED）；适配器已接入记 INTEGRATED；"
+                    "是否真正生效（EXECUTION_VERIFIED / CONTROL_OBSERVED / CONTROL_VERIFIED）"
+                    "必须做完真实生成并核对输出，不能由帮助文本推断。",
         },
     }
     if not exe.is_file():
         report["error"] = "ACE 可执行文件不存在"
-        for name in ("plan", "abc", "score", "cover", "retake", "score_output", "whole_song"):
-            report["controls"][name] = {"supported": False, "evidence": "可执行文件不存在"}
+        for name in ("plan", "abc", "score", "cover", "retake", "score_output",
+                     "whole_song", "song_score"):
+            report["controls"][name] = {
+                "supported": False, "status": "UNSUPPORTED", "evidence": "可执行文件不存在",
+            }
         return report
     try:
         version_text = _help(exe, ["--version"]).strip()
         run_help = _help(exe, ["run", "--help"])
         plan_help = _help(exe, ["plan", "--help"])
         retake_help = _help(exe, ["retake", "--help"])
+        score_help = _help(exe, ["score", "--help"])
+        sheetsage_help = _help(exe, ["sheetsage2", "--help"])
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         report["error"] = f"能力探测失败：{type(exc).__name__}: {exc}"
-        for name in ("plan", "abc", "score", "cover", "retake", "score_output", "whole_song"):
-            report["controls"][name] = {"supported": False, "evidence": report["error"]}
+        for name in ("plan", "abc", "score", "cover", "retake", "score_output",
+                     "whole_song", "song_score"):
+            report["controls"][name] = {
+                "supported": False, "status": "UNSUPPORTED", "evidence": report["error"],
+            }
         return report
     found = _VERSION.search(version_text)
     report["version"] = found.group(1) if found else None
@@ -110,15 +157,24 @@ def discover(base):
 
     def flag_control(name, flags, source):
         present = [f for f in flags if f in run_flags]
+        supported = bool(present)
         return {
-            "supported": bool(present),
+            "supported": supported,
+            "status": "DISCOVERED" if supported else "UNSUPPORTED",
+            "integration": _INTEGRATION[name] if supported else None,
+            "verification": "UNVERIFIED" if supported else None,
             "evidence": f"installed CLI `{source}` lists " + ", ".join("--" + f for f in present)
             if present else f"installed CLI `{source}` has no " + " / ".join("--" + f for f in flags),
         }
 
+    sheet_text = (score_help + "\n" + sheetsage_help).lower()
+    plan_supported = "plan" in run_flags and bool(plan_fields)
     report["controls"] = {
         "plan": {
-            "supported": "plan" in run_flags and bool(plan_fields),
+            "supported": plan_supported,
+            "status": "DISCOVERED" if plan_supported else "UNSUPPORTED",
+            "integration": _INTEGRATION["plan"] if plan_supported else None,
+            "verification": "UNVERIFIED" if plan_supported else None,
             "evidence": "installed CLI `run --help` lists --plan; `plan --help` fields: "
             + (", ".join(plan_fields) if plan_fields else "未列出"),
             "fields": plan_fields,
@@ -130,9 +186,29 @@ def discover(base):
         "whole_song": flag_control("whole_song", ("whole-song",), "run --help"),
         "retake": {
             "supported": "at" in _flags(retake_help),
+            "status": "DISCOVERED" if "at" in _flags(retake_help) else "UNSUPPORTED",
+            "integration": _INTEGRATION["retake"] if "at" in _flags(retake_help) else None,
+            "verification": "UNVERIFIED" if "at" in _flags(retake_help) else None,
             "evidence": "installed CLI `retake --help` lists --at"
             if "at" in _flags(retake_help)
             else "installed CLI `retake --help` has no --at",
+        },
+        "song_score": {
+            "supported": "format" in _flags(score_help),
+            "status": "DISCOVERED" if "format" in _flags(score_help) else "UNSUPPORTED",
+            "integration": _INTEGRATION["song_score"] if "format" in _flags(score_help) else None,
+            "verification": "UNVERIFIED" if "format" in _flags(score_help) else None,
+            "evidence": "installed CLI `score --help` lists --format"
+            if "format" in _flags(score_help)
+            else "installed CLI `score --help` has no --format",
+        },
+        "sheet_sage2": {
+            "supported": "sheetsage" in sheet_text,
+            "status": "DISCOVERED" if "sheetsage" in sheet_text else "UNSUPPORTED",
+            "integration": None,
+            "verification": "UNVERIFIED",
+            "evidence": "installed CLI `score --help` / `sheetsage2 --help`"
+            + (" mention SheetSage2" if "sheetsage" in sheet_text else " do not mention SheetSage2"),
         },
     }
     return report
@@ -148,20 +224,27 @@ def normalize_bpm(value):
 
 
 def normalize_tonality(value):
+    """Return the ACE plan spelling for a major/minor key; other modes are refused."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError("调性需要写成字符串，例如 E-flat major 或 F# minor")
     match = _KEY.match(value.strip())
     if not match:
-        raise ValueError(f"无法识别的调性写法 {value!r}（需要根音 + 可选升降号 + major/minor）")
+        raise ValueError(
+            f"无法识别的调性写法 {value!r}：ACE keyscale 只接受 major/minor 调"
+            "（根音 + 可选一个升降号 + major/minor）；其它调式请写进设计/Caption，"
+            "不要作为 tonality.target 下发。升降号按输入原样保留，不做等音改写。"
+        )
     root, accidental, mode = match.group(1).upper(), match.group(2) or "", match.group(3).lower()
     accidental = _ACCIDENTAL.get(accidental.lower() if accidental else "", accidental)
     return f"{root}{accidental} {'minor' if mode in ('minor', 'min') else 'major'}"
 
 
-def normalize_meter(value):
+def parse_meter(value):
+    """Return (beats, unit, declared) for an N/D meter string."""
     if not isinstance(value, str):
         raise ValueError("拍号需要写成字符串，例如 4/4")
-    match = _METER.match(value.strip())
+    declared = value.strip()
+    match = _METER.match(declared)
     if not match:
         raise ValueError(f"无法识别的拍号写法 {value!r}（需要 N/D，例如 4/4）")
     beats, unit = int(match.group(1)), int(match.group(2))
@@ -169,8 +252,13 @@ def normalize_meter(value):
         raise ValueError(f"拍号每小节拍数需在 {BEATS_MIN}..{BEATS_MAX} 之间")
     if unit not in METER_DENOMINATORS:
         raise ValueError("拍号分母需是 1/2/4/8/16/32")
-    # Installed ACE consumes only the numerator before "/" as timesignature.
-    return str(beats)
+    return beats, unit, declared
+
+
+def normalize_meter(value):
+    # Installed ACE consumes only the numerator before "/" as timesignature; the
+    # denominator is NOT structured-controlled and is recorded as a limitation.
+    return str(parse_meter(value)[0])
 
 
 def normalize_language(value):
@@ -187,14 +275,91 @@ def _priority(value, where):
     return value
 
 
-def map_control(control):
-    """Map a model-agnostic music control intent onto ACE plan fields.
+def validate_abc(text):
+    """Deterministic ABC anchor check matching the installed parser's requirement:
+    a K: header and at least one complete bar after it."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("ABC 乐谱为空")
+    header = _ABC_K.search(text)
+    if not header:
+        raise ValueError("ABC 乐谱缺少 K: 调性头")
+    for line in text[header.end():].splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("%") or re.match(r"^[A-Za-z]:", stripped):
+            continue
+        if "|" in stripped and re.search(r"[A-Ga-gzZxX]", stripped.split("|", 1)[0]):
+            return text
+    raise ValueError("ABC 乐谱需要 K: 头之后至少一个完整小节（以 | 结束）")
 
-    Unspecified blocks stay unspecified: no default bpm, key or meter is ever added.
+
+def score_metas(text):
+    """Exact ABC header anchors (key / metre numerator / quarter-note tempo)."""
+    metas = {}
+    key = _ABC_KEY.search(text)
+    if key:
+        mode = "minor" if key.group(3) in ("m", "min", "minor") else "major"
+        metas["keyscale"] = f"{key.group(1)}{key.group(2).replace('b', '♭')} {mode}"
+    metre = _ABC_METER.search(text)
+    if metre:
+        metas["timesignature"] = metre.group(1)
+    tempo = _ABC_TEMPO.search(text)
+    if tempo:
+        bpm = float(tempo.group(3)) * 4 * int(tempo.group(1)) / int(tempo.group(2))
+        metas["bpm"] = int(bpm) if bpm.is_integer() else round(bpm, 1)
+    return metas
+
+
+def _sha256_text(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _project_file(source, base_dir, what):
+    if not isinstance(source, str) or not source.strip() or "\x00" in source:
+        raise ValueError(f"{what}.source 需要非空文件路径")
+    if base_dir is None:
+        path = Path(source)
+        if not path.is_absolute():
+            raise ValueError(f"{what}.source 相对路径需要工程根目录作为基准")
+    else:
+        path = Path(source) if Path(source).is_absolute() else Path(base_dir) / source
+    root = Path(base_dir).resolve() if base_dir is not None else None
+    try:
+        resolved = path.resolve(strict=True)
+    except OSError as exc:
+        raise ValueError(f"{what}.source 文件不存在：{source}") from exc
+    if not resolved.is_file():
+        raise ValueError(f"{what}.source 不是文件：{source}")
+    if root is not None and not resolved.is_relative_to(root):
+        raise ValueError(f"{what}.source 越出工程目录：{source}")
+    return resolved
+
+
+def _string_list(value, where):
+    if value is None:
+        return []
+    if not isinstance(value, list) or any(not isinstance(v, str) or not v.strip() for v in value):
+        raise ValueError(f"{where} 需要非空字符串列表")
+    return [v.strip() for v in value]
+
+
+def map_control(control, *, base_dir=None):
+    """Map a model-agnostic music control intent onto ACE inputs.
+
+    Unspecified blocks stay unspecified: no default bpm, key, meter, score or reference
+    is ever added. Limitations (e.g. a meter denominator ACE cannot receive) and conflicts
+    (explicit plan fields overriding score header values) are reported, never hidden.
     """
     if not isinstance(control, dict):
         raise ValueError("music_control 需要 JSON 对象")
-    unknown = sorted(set(control) - set(_CONTROL_BLOCKS))
+    unknown = sorted(set(control) - set(_CONTROL_BLOCKS) - set(_OTHER_BLOCKS))
     if unknown:
         raise ValueError(f"music_control 含未知字段：{', '.join(unknown)}")
     normalizers = {
@@ -203,7 +368,7 @@ def map_control(control):
         "timesignature": normalize_meter,
         "language": normalize_language,
     }
-    fields, priorities, intent = {}, {}, {}
+    fields, priorities, intent, limitations, warnings = {}, {}, {}, [], []
     for block, (target_key, ac_key) in _CONTROL_BLOCKS.items():
         raw = control.get(block)
         if raw is None:
@@ -222,15 +387,180 @@ def map_control(control):
         fields[ac_key] = normalizers[ac_key](target)
         priorities[ac_key] = priority
         intent[block] = {target_key: target, "priority": priority}
-    if not fields:
-        raise ValueError("music_control 未给出任何控制字段（tempo / tonality / meter / language）")
-    return {
+        if block == "meter":
+            beats, unit, declared = parse_meter(target)
+            if unit != 4:
+                limitations.append(
+                    f"meter_denominator: 拍号 {declared} 只把分子 {beats} 作为 timesignature 下发；"
+                    f"分母 {unit} 没有得到结构化控制（已安装 ACE 只消费 '/' 前分子），"
+                    "不能视为精确实现了该拍号"
+                )
+    if not fields and not any(control.get(k) is not None for k in _OTHER_BLOCKS):
+        raise ValueError(
+            "music_control 未给出任何控制字段（tempo / tonality / meter / language / "
+            "score / write_score / score_output / reference_audio / whole_song）"
+        )
+
+    score = None
+    if control.get("score") is not None:
+        raw = control["score"]
+        if not isinstance(raw, dict):
+            raise ValueError("music_control.score 需要对象")
+        extra = sorted(set(raw) - {"source", "purpose", "priority"})
+        if extra:
+            raise ValueError(f"music_control.score 含未知字段：{', '.join(extra)}")
+        if not isinstance(raw.get("source"), str):
+            raise ValueError("music_control.score.source 缺失")
+        purpose = raw.get("purpose")
+        if purpose is not None and (not isinstance(purpose, str) or not purpose.strip()):
+            raise ValueError("music_control.score.purpose 需要非空字符串")
+        priority = _priority(raw.get("priority"), "music_control.score")
+        path = _project_file(raw["source"], base_dir, "music_control.score")
+        if path.suffix.lower() != ".abc":
+            raise ValueError("music_control.score.source 需要 .abc 文件")
+        text = validate_abc(path.read_text(encoding="utf-8-sig"))
+        score = {
+            "file": "score.abc",
+            "sha256": _sha256_text(text),
+            "bytes": len(text.encode("utf-8")),
+            "source": raw["source"],
+            "purpose": purpose.strip() if purpose else None,
+            "priority": priority,
+            "metas": score_metas(text),
+        }
+        intent["score"] = {
+            k: v for k, v in (("source", raw["source"]), ("purpose", score["purpose"]),
+                              ("priority", priority)) if v is not None
+        }
+        score["_text"] = text
+
+    write_score = None
+    if control.get("write_score") is not None:
+        raw = control["write_score"]
+        if not isinstance(raw, dict):
+            raise ValueError("music_control.write_score 需要对象")
+        extra = sorted(set(raw) - {"priority"})
+        if extra:
+            raise ValueError(f"music_control.write_score 含未知字段：{', '.join(extra)}")
+        write_score = {"priority": _priority(raw.get("priority"), "music_control.write_score")}
+        intent["write_score"] = dict(write_score)
+
+    score_output = None
+    if control.get("score_output") is not None:
+        raw = control["score_output"]
+        if not isinstance(raw, dict):
+            raise ValueError("music_control.score_output 需要对象")
+        extra = sorted(set(raw) - {"format"})
+        if extra:
+            raise ValueError(f"music_control.score_output 含未知字段：{', '.join(extra)}")
+        fmt = raw.get("format")
+        if fmt not in SCORE_FORMATS:
+            raise ValueError("music_control.score_output.format 需要 abc / midi / musicxml 之一")
+        score_output = {"format": fmt}
+        intent["score_output"] = {"format": fmt}
+
+    reference = None
+    if control.get("reference_audio") is not None:
+        raw = control["reference_audio"]
+        if not isinstance(raw, dict):
+            raise ValueError("music_control.reference_audio 需要对象")
+        extra = sorted(set(raw) - {"source", "preserve", "allow_changes", "priority"})
+        if extra:
+            raise ValueError(f"music_control.reference_audio 含未知字段：{', '.join(extra)}")
+        if not isinstance(raw.get("source"), str):
+            raise ValueError("music_control.reference_audio.source 缺失")
+        priority = _priority(raw.get("priority"), "music_control.reference_audio")
+        preserve = _string_list(raw.get("preserve"), "music_control.reference_audio.preserve")
+        allow_changes = _string_list(
+            raw.get("allow_changes"), "music_control.reference_audio.allow_changes"
+        )
+        path = _project_file(raw["source"], base_dir, "music_control.reference_audio")
+        reference = {
+            "file": "reference-audio" + path.suffix.lower(),
+            "path": str(path),
+            "sha256": _sha256_file(path),
+            "bytes": path.stat().st_size,
+            "source": raw["source"],
+            "priority": priority,
+            "preserve": preserve,
+            "allow_changes": allow_changes,
+        }
+        intent["reference_audio"] = {
+            "source": raw["source"],
+            **({"preserve": preserve} if preserve else {}),
+            **({"allow_changes": allow_changes} if allow_changes else {}),
+            "priority": priority,
+        }
+        warnings.append(
+            "reference_audio: preserve / allow_changes 是导演意图，不是 ACE 独立参数；"
+            "安装版只提供 --cover 参考条件（固定参考噪声强度），能否保留旋律/节奏/音色或更换编曲未验证（UNVERIFIED）"
+        )
+
+    whole_song = None
+    if control.get("whole_song") is not None:
+        raw = control["whole_song"]
+        if not isinstance(raw, dict) or set(raw) - {"priority"}:
+            raise ValueError("music_control.whole_song 需要对象且只接受 priority")
+        whole_song = {"priority": _priority(raw.get("priority"), "music_control.whole_song")}
+        intent["whole_song"] = dict(whole_song)
+
+    required_fields = [k for k in PLAN_SUBMIT_ORDER if priorities.get(k) == "required"]
+    if required_fields:
+        warnings.append(
+            "required 字段（" + ", ".join(required_fields) + "）已按计划字段提交，"
+            "但是否被生成音频遵循尚未验证（UNVERIFIED），不能静默视为已满足"
+        )
+
+    conflicts = None
+    if score is not None:
+        metas = score["metas"]
+        overridden = [
+            k for k in ("bpm", "keyscale", "timesignature")
+            if k in fields and k in metas and str(fields[k]) != str(metas[k])
+        ]
+        conflicts = {
+            "score_metas": metas,
+            "overridden_by_music_control": overridden,
+            "policy": "显式 music_control 字段优先于乐谱头值（已安装源码：given values win）；"
+                      "Caption 文本不做解析，与 plan/score 的一致性由导演保证",
+        }
+
+    capabilities = []
+    if fields:
+        capabilities.append("plan")
+    if score is not None:
+        capabilities.append("score")
+    if write_score is not None:
+        capabilities.append("abc")
+    if score_output is not None:
+        capabilities.append("score_output")
+    if reference is not None:
+        capabilities.append("cover")
+    if whole_song is not None:
+        capabilities.append("whole_song")
+
+    mapped = {
         "schema": PLAN_SCHEMA,
-        "fields": {k: fields[k] for k in SUBMIT_ORDER if k in fields},
-        "priorities": {k: priorities[k] for k in SUBMIT_ORDER if k in priorities},
+        "fields": {k: fields[k] for k in PLAN_SUBMIT_ORDER if k in fields},
+        "priorities": {k: priorities[k] for k in PLAN_SUBMIT_ORDER if k in priorities},
         "intent": intent,
-        "unspecified": [k for k in SUBMIT_ORDER if k not in fields],
+        "unspecified": [k for k in PLAN_SUBMIT_ORDER if k not in fields],
+        "limitations": limitations,
+        "warnings": warnings,
+        "conflicts": conflicts,
+        "score": score,
+        "write_score": write_score,
+        "score_output": score_output,
+        "reference_audio": reference,
+        "whole_song": whole_song,
+        "flags": {
+            **({"abc": True} if write_score is not None else {}),
+            **({"whole_song": True} if whole_song is not None else {}),
+            **({"cover": True} if reference is not None else {}),
+        },
+        "capabilities_required": capabilities,
     }
+    return mapped
 
 
 def plan_text(mapped):
@@ -240,7 +570,7 @@ def plan_text(mapped):
         "# ACE plan fields submitted by H3 music director (adapter ace_plan/v1).",
         "# Unlisted fields are left to the model; do not add defaults here.",
     ]
-    for key in SUBMIT_ORDER:
+    for key in PLAN_SUBMIT_ORDER:
         if key in fields:
             lines.append(f"{key}: {fields[key]}")
     return "\n".join(lines) + "\n"

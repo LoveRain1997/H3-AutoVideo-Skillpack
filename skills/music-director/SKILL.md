@@ -90,7 +90,7 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
 
 ## 结构化音乐控制（`music_control`，ACE 可选）
 
-当导演或用户明确决定了 BPM、调性、拍号或演唱语言时，把决定写成与模型无关的 `music_control`，放进音乐计划 JSON（顶层字段，与 `director_intent` 并列），渲染预览时用 `--control-file` 交给适配器；短剧逐集制作时也可放在对应音乐项的 `music_control`。适配器负责转成 ACE 实际接收的 plan 字段并校验；**未指定的字段保持未指定，适配器不补默认 BPM、调性或曲式**。旧的 Caption + Lyrics 调用不带 `--control-file` 时行为与缓存身份不变。
+当导演或用户明确决定了速度、调性、拍号、语言、乐谱条件或参考音频控制时，把决定写成与模型无关的 `music_control`，放进音乐计划 JSON（顶层字段，与 `director_intent` 并列），渲染预览时用 `--control-file` 交给适配器；短剧逐集制作时也可放在对应音乐项的 `music_control`。适配器负责校验能力、转成 ACE 实际接收的输入并记录来源；**未指定的字段保持未指定，适配器不补默认 BPM、调性、曲式，也不强制任何歌曲使用乐谱或参考音频**。旧的 Caption + Lyrics 调用不带 `--control-file` 时行为与缓存身份不变。
 
 ```json
 {
@@ -98,22 +98,31 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
     "tempo": {"target_bpm": 104, "priority": "required"},
     "tonality": {"target": "E-flat major", "priority": "preferred"},
     "meter": {"target": "4/4", "priority": "preferred"},
-    "language": {"target": "zh"}
+    "language": {"target": "zh"},
+    "score": {"source": "motif.abc", "purpose": "theme_motif", "priority": "preferred"},
+    "write_score": {"priority": "preferred"},
+    "score_output": {"format": "abc"},
+    "reference_audio": {"source": "reference.flac", "preserve": ["melody"], "allow_changes": ["arrangement"]},
+    "whole_song": {"priority": "preferred"}
   }
 }
 ```
 
-- `priority`：`required`（用户/总导演必须满足）或 `preferred`（导演偏好，省略时按 `preferred` 记录）。它先随请求留存，用于生成后的对账判定；本层只如实下发，不因优先级替导演改写目标，也不规定偏差多少算不合格。
-- 只写真正被决定的块：只定速度就只写 `tempo`。`tonality.target` 接受 `E-flat major`、`F# minor` 等写法并归一为 ACE plan 拼写（`E♭ major`）；`meter.target` 写 `4/4` 这类拍号（ACE 只消费分子）。
-- 适配器把「导演目标（`music_control`）」「提交参数（`ace_plan.fields` 与 `priorities`、`unspecified`）」「模型计划（候选目录 `ace-plan.txt` 及其 `ace_plan_sha256`）」分别记入 `music-request.json` / `result.json`；plan 内容参与候选 key，因此改了控制字段会生成新候选、不覆盖旧候选。
-- 提交成功只证明模型输入已下发，**不等于音频遵循**；生成后仍按 `references/review-and-audit.md` 实测 BPM/调性/时长并标 `UNVERIFIED` 或实测值。支持哪些控制以 `audio ace-capabilities` 的安装版探测为准，不得从官方文档假定。
+- `priority`：`required`（用户/总导演必须满足）或 `preferred`（导演偏好，省略时按 `preferred` 记录）。本层如实下发，不因优先级替导演改写目标，也不规定偏差多少算不合格；`required` 字段会带 `UNVERIFIED` 提示一起提交，因为模型是否遵循尚未验证。
+- 只写真正被决定的块：`tempo.target_bpm`、`tonality.target`（只接受 major/minor 调，单升降号原样保留，不做等音改写）、`meter.target`（`N/D`；ACE 只接收分子，分母非 4 时会在 `limitations` 里明确记录分母未受结构化控制，不能宣称精确实现 6/8）、`language.target`（2–3 位代码）。
+- 乐谱条件（可选，用于原创旋律/主题动机）：`score.source` 指向工程内的 `.abc` 文件（需 `K:` 调性头与至少一个完整小节 `|`），经 `--score` 作为生成条件；`write_score` 传 `--abc` 让模型先写乐谱；`score_output.format`（`abc` / `midi` / `musicxml`）让模型同时输出乐谱文件并做哈希绑定。乐谱头里的 key/metre/tempo 只用于记录与冲突提示，显式 `music_control` 字段优先，冲突记入 `ace_plan.conflicts`；Caption 文本不解析。
+- 参考音频（可选，Cover）：`reference_audio.source` 指向工程内的参考音频，`preserve` / `allow_changes` 是导演意图记录，**不是 ACE 原生参数**；安装版只提供 `--cover` 固定条件，保留了什么必须生成后核对，不得宣传成精确翻唱参数。参考音频文件哈希参与请求与候选绑定，且请求时长不能超过参考音频时长。
+- 三种“乐谱”必须分开：输入 Score（导演设计的 ABC）、模型输出 Score（`score_output` 产物，不等于音频实录）、音频转录 Score（`audio score --song <ACE 曲库歌曲>` 导出的曲库谱）。它们都不是最终音频的权威转录，最终权威永远是实际音频。
+- 局部返修用独立命令 `audio retake --song <ACE 曲库歌曲> --at <秒>`：按安装源码是“保留前 `--at` 秒前缀、重生成后段”，**不是任意局部区间编辑**；结果写入新候选，可用 `--parent-candidate` 记录来源候选且不覆盖原文件。
+- 适配器把「导演目标（`music_control`）」「提交参数（`ace_plan` / `ace_controls`，含 `limitations`、`warnings`、`conflicts`）」「实际随候选保存的输入文件（`ace-plan.txt`、`score.abc`、`reference-audio.*`）及哈希」分别记入 `music-request.json` / `result.json`；输入内容参与候选 key，改任何一个字段或输入文件都会生成新候选，缓存被改动即报错。
+- 提交成功只证明模型输入已下发，**不等于音频遵循**；生成后仍按 `references/review-and-audit.md` 实测 BPM/调性/时长、旋律与编曲并标 `UNVERIFIED` 或实测值。支持哪些控制以 `audio ace-capabilities` 的安装版探测为准（`DISCOVERED` / `INTEGRATED` / `EXECUTION_VERIFIED` / `CONTROL_OBSERVED` / `CONTROL_VERIFIED` / `UNVERIFIED` / `UNSUPPORTED`），不得从官方文档假定；不支持的接口直接拒绝，不静默降级成 Caption 文字。
 
 ## 设计意图、模型输入、生成事实（必须分开写）
 
 | 层 | 内容 | 证据来源 |
 |---|---|---|
 | 设计意图 | 希望音乐怎样表现：曲式、动机、配器、演唱、情绪弧线 | 导演设计与母稿 |
-| 模型输入 | 适配层实际能传给模型的字段：ACE 当前接受 caption、歌词、时长、seed；可选的结构化控制（`music_control`：BPM / 调性 / 拍号 / 语言）经适配器写入 ACE plan 文件，属于用户或导演明确决定时才下发的字段 | 适配卡 `references/ace-music.md` |
+| 模型输入 | 适配层实际能传给模型的字段：ACE 当前接受 caption、歌词、时长、seed；可选的结构化控制（`music_control`：BPM / 调性 / 拍号 / 语言 → ACE plan 文件；ABC 乐谱 → `--score` / `--abc`；参考音频 → `--cover`；`score_output`；`whole_song`）都属于用户或导演明确决定时才下发的输入 | 适配卡 `references/ace-music.md` |
 | 生成事实 | 实际输出实现了什么：真实时长、实测 BPM、调性、响度、是否唱出全部歌词、段落 cue 遵循度 | 实测与试听记录 |
 
 提示词里写了 128 BPM、五声音阶或纯钢琴桥段，不等于生成结果满足这些要求；未测量写"未验证"。
