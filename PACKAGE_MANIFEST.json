@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 605,
+  "file_count": 606,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -312,8 +312,8 @@
     },
     {
       "path": "config/user-input-options.json",
-      "bytes": 9170,
-      "sha256": "bdeb437b001e1a0300e75b2b232aa2239aa0568a0620fa91fc04293a81a79345"
+      "bytes": 9264,
+      "sha256": "0eb8b8981946c451ceaf9b1ef573cc57720f36144be81917cb056517e0ab9f98"
     },
     {
       "path": "core/README.md",
@@ -1252,8 +1252,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 324532,
-      "sha256": "976ebc61f5d6e8e59d24601dc9ea345c01abca3ebcbb312bd8d38501672ba05b"
+      "bytes": 326767,
+      "sha256": "ce5508769b693f255b2a56e4fa2e16dd32d2626f480cf2f3eb41d36e555d06b9"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1592,8 +1592,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 9923,
-      "sha256": "6a1d6914ab6c03f18105827f03972ed2c3e3ad7093f01579212001aa613add75"
+      "bytes": 10290,
+      "sha256": "bfbc2d1d6160a8728517902c7135aa6d9d2c15ca0af3ae3749b40f0345926807"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1622,8 +1622,8 @@
     },
     {
       "path": "skills/drama-director/references/short-drama-directing.md",
-      "bytes": 18093,
-      "sha256": "15ae1c9e9a0cb21eef2079f7970afd84cd81063594cb1d960ead083205509ffa"
+      "bytes": 19408,
+      "sha256": "d7de1b4eb1d994314e54fd7769b22a676277e579641962c0067bd1705a9b562f"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -2079,6 +2079,11 @@
       "path": "tests/test_audio_production.py",
       "bytes": 35004,
       "sha256": "90a37d463e21fae9401072d029a7ae80ba4bd5ecbc0c216507959295d4cc8391"
+    },
+    {
+      "path": "tests/test_delivery_trim.py",
+      "bytes": 3115,
+      "sha256": "d16a371a2b8a4bc8e961edd63a9d73386bed55831d998c2c9f781a86ca25d498"
     },
     {
       "path": "tests/test_director_style.py",

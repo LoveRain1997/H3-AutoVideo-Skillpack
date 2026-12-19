@@ -2239,11 +2239,12 @@ def concat_extended(outputs, merged, scenes, all_scenes):
 
 
 def delivery_trim_plan(cfg, scenes):
-    """Return the delivered frame budget derived by gen_build_config.
+    """Return the delivered per-segment frame budget derived by gen_build_config.
 
-    Only target-vs-generation duration differs; generation files stay intact
-    for audit/retry, and the merged film (audio and video on the same clock)
-    is trimmed to the requested delivery length.
+    target_seconds / trim_frames are per-segment delivery budgets. Generation
+    files stay intact for audit/retry; each segment is trimmed to its own budget
+    before concatenation, so a multi-segment film keeps every internal boundary
+    on the delivery clock instead of trimming only the tail of the merged film.
     """
     post = cfg.get("postprocess") if isinstance(cfg.get("postprocess"), dict) else {}
     if post.get("trim_to_target") is not True:
@@ -2265,20 +2266,23 @@ def delivery_trim_plan(cfg, scenes):
             fps = r_fps
         elif fps != r_fps:
             return None
+        keep_frames = min(trim_frames, gen_frames)
         gen_total += gen_frames
-        trim_total += min(trim_frames, gen_frames)
+        trim_total += keep_frames
         parts.append({"id": sc.get("id"), "generation_frames": gen_frames,
-                      "trim_frames": trim_frames, "target_seconds": row.get("target_seconds")})
+                      "trim_frames": keep_frames, "frames": keep_frames,
+                      "target_seconds": row.get("target_seconds")})
     if not fps or trim_total >= gen_total:
         return None
     return {"fps": fps, "frames": trim_total, "seconds": round(trim_total / fps, 6),
             "source_frames": gen_total, "segments": parts}
 
 
-def trim_delivery_video(src: Path, plan: dict) -> Path:
+def _trim_video_to_frames(src: Path, out: Path, frames: int, fps: int) -> Path:
     src = Path(src)
-    out = src.with_name(f"{src.stem}_trim{src.suffix or '.mp4'}")
-    frames, fps, seconds = int(plan["frames"]), int(plan["fps"]), float(plan["seconds"])
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    seconds = frames / fps
     args = ["ffmpeg", "-v", "error", "-y", "-i", str(src),
             "-map", "0:v:0", "-map", "0:a:0?",
             "-frames:v", str(frames), "-t", f"{seconds:.6f}",
@@ -2291,8 +2295,41 @@ def trim_delivery_video(src: Path, plan: dict) -> Path:
     rate, got_frames, _ = tela_probe_video(out)
     if rate != fps or got_frames != frames:
         fail(f"交付裁切后帧数不符：期望 {frames} 帧/{fps}fps，实际 {got_frames} 帧/{rate}fps")
-    log(f"交付裁切完成：{src.name} → {out.name}（{frames} 帧 / {seconds:g}s @ {fps}fps；生成 {plan['source_frames']} 帧）")
     return out
+
+
+def trim_delivery_video(src: Path, plan: dict) -> Path:
+    src = Path(src)
+    out = src.with_name(f"{src.stem}_trim{src.suffix or '.mp4'}")
+    frames, fps = int(plan["frames"]), int(plan["fps"])
+    _trim_video_to_frames(src, out, frames, fps)
+    log(f"交付裁切完成：{src.name} → {out.name}（{frames} 帧 / {frames / fps:g}s @ {fps}fps；生成 {plan['source_frames']} 帧）")
+    return out
+
+
+def trim_delivery_segments(outputs, plan: dict, workdir: Path) -> list[Path]:
+    """Trim every segment to its own delivery budget before concatenation."""
+    parts = plan.get("segments") or []
+    if len(parts) != len(outputs):
+        fail(f"交付裁切段数不符：计划 {len(parts)} 段，实际 {len(outputs)} 段")
+    fps = int(plan["fps"])
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    trimmed = []
+    for idx, (src, row) in enumerate(zip(outputs, parts), 1):
+        frames = int(row.get("frames") or row.get("trim_frames") or 0)
+        gen_frames = int(row.get("generation_frames") or 0)
+        if frames <= 0:
+            fail(f"交付裁切段 {row.get('id') or idx} 缺少有效目标帧数")
+        if gen_frames and frames >= gen_frames:
+            trimmed.append(Path(src))
+            continue
+        out = workdir / f"{idx:02d}_{row.get('id') or 'seg'}.mp4"
+        _trim_video_to_frames(Path(src), out, frames, fps)
+        log(f"分段交付裁切：{row.get('id') or Path(src).name} → {frames} 帧/{frames / fps:g}s ("
+            f"生成 {gen_frames or '?'} 帧)")
+        trimmed.append(out)
+    return trimmed
 
 
 def _bridge_args(req, args, plan, source):
@@ -6112,31 +6149,42 @@ def main():
         merged_path = BASE / delivery["target"]
         if len(outputs) != len(scenes) or not all(Path(p).is_file() for p in outputs):
             fail("合并前核对失败：产物与本次选段不一致")
-        if (mode == "dance" and features.get("music_sync") and not features.get("dialogue_lipsync")
-                and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)):
-            merged_ready = merge_music_master(outputs, merged_path, scenes, cfg, tela=engine == "tela")
-        elif engine == "tela" and any(sc.get("extend_from") for sc in scenes):
-            merged_ready = concat_extended(outputs, merged_path, scenes, all_scenes)
-        else:
-            merged_ready = make_concat(outputs, merged_path, tela=engine == "tela")
+        has_extend = engine == "tela" and any(sc.get("extend_from") for sc in scenes)
+        trim_plan = None if has_extend else delivery_trim_plan(cfg, scenes)
+        trim_tmp = None
+        merge_outputs = outputs
+        try:
+            if trim_plan:
+                _task_update(phase="trim")
+                trim_tmp = tempfile.TemporaryDirectory(prefix="h3-trim-")
+                merge_outputs = trim_delivery_segments(outputs, trim_plan, Path(trim_tmp.name))
+            if (mode == "dance" and features.get("music_sync") and not features.get("dialogue_lipsync")
+                    and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)):
+                merged_ready = merge_music_master(merge_outputs, merged_path, scenes, cfg, tela=engine == "tela")
+            elif has_extend:
+                merged_ready = concat_extended(merge_outputs, merged_path, scenes, all_scenes)
+            else:
+                merged_ready = make_concat(merge_outputs, merged_path, tela=engine == "tela")
+        finally:
+            if trim_tmp:
+                trim_tmp.cleanup()
+        if merged_ready and trim_plan:
+            rate, got_frames, _ = tela_probe_video(merged_path)
+            if rate != int(trim_plan["fps"]) or got_frames != int(trim_plan["frames"]):
+                fail(f"分段裁切后合并帧数不符：期望 {trim_plan['frames']} 帧/{trim_plan['fps']}fps，"
+                     f"实际 {got_frames} 帧/{rate}fps")
+            trim_meta = {
+                "status": "trimmed",
+                "mode": "per_segment",
+                "source_file": _rel_to_base(merged_path).as_posix(),
+                "output_rel": _rel_to_base(merged_path).as_posix(),
+                **{k: v for k, v in trim_plan.items() if k != "segments"},
+                "segments": trim_plan["segments"],
+            }
         if not merged_ready and (upscale_settings or subtitle_enabled(cfg)):
             fail("合并未完成，无法执行后续超分或字幕处理")
     if merged_ready:
         final_path = merged_path
-        trim_plan = delivery_trim_plan(cfg, scenes)
-        if trim_plan and len(scenes) == total_scenes:
-            _task_update(phase="trim")
-            trimmed_path = trim_delivery_video(merged_path, trim_plan)
-            trim_meta = {
-                "status": "trimmed",
-                "source_file": _rel_to_base(merged_path).as_posix(),
-                "output_rel": _rel_to_base(trimmed_path).as_posix(),
-                **trim_plan,
-            }
-            final_path = trimmed_path
-        elif trim_plan:
-            trim_meta = {"status": "skipped_partial_selection",
-                         "reason": "局部运行不能按全片总目标帧裁切预览"}
         if upscale_settings:
             _task_update(phase="upscale")
             upscale_meta = run_upscale_stage(merged_path, upscale_settings, policy, client)

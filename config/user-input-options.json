@@ -76,7 +76,7 @@
   "rhythm_preference": {
    "label": "导演节奏风格",
    "options": [
-    {"key": "payoff", "label": "短剧爽感", "recommended": true, "direction": "尽早让人物面对选择，交锋改变局势，给关键反击与情绪兑现留足表演空间。"},
+    {"key": "payoff", "label": "短剧爽感", "recommended": true, "direction": "尽早让人物面对选择，交锋改变局势，给关键反击与情绪兑现留足表演空间；语速偏快，对白与动作反应重叠，正反打与特写密接，配乐持续推压。"},
     {"key": "premium", "label": "精品短剧", "direction": "压缩重复铺垫，用行动与潜台词推进，保留细腻反应。"},
     {"key": "drama", "label": "正剧叙事", "direction": "循人物动机铺陈关系与选择的后果，让情绪逐步积累。"},
     {"key": "cinema", "label": "电影叙事", "direction": "用空间、视听线索和潜台词组织揭示与留白。"},
@@ -113,3 +113,4 @@
  "lyrics_sources": ["逐句 SRT（推荐）", "歌词原文（需校对时间轴）", "只有音频（ASR 草稿需人工校对）", "纯音乐/无歌词", "无音乐"],
  "subtitle": {"status": "supported", "label": "字幕", "text": "短剧忽略旧开关，始终保留无字幕母版；定剪后显式使用 subtitle。其他路线默认关闭，可显式开启。"}
 }
+
