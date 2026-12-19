@@ -580,3 +580,27 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 5. 纯设计/提示词可止于对应交付；实际执行需重新检查受影响的设计与提示词摘要、能力发现/解析/决策、平台及编译回执。旧工程复制的启动脚本、build.py、run_all.py 不可冒充当前版本；有漂移按实际检查指引备份后修复。生成前重新确认实际执行授权。旧输出不因升级自动清除。
 
 开发者验证使用 `python scripts/h3av.py test`；不再使用 pytest、旧 --fast/--slow 参数或 test_impact。离线冒烟不等于真实生成或独立审核通过。
+
+## 写词前核对、变更同步和完整交付
+
+先在工程草案确定引擎和工作流，再用 `python scripts/h3av.py capability render-plan --project P` 查看 output_contract 与实际分窗建议。画幅若不匹配先处理，未确认时不批量写词。以下命令均接在 `python scripts/h3av.py` 后。
+
+| 场景 | 操作 |
+|---|---|
+| 调整画幅和像素预算 | `config set P output.aspect_ratio 9:16 --preview` 或 `config set P output.megapixels 1.0 --preview`。确认后去掉 --preview，写 task/build-config.json 的工程 output。显式宽高或质量档冲突时先解决冲突。用 config get 查源值，重新构建后 inspect 核对执行值。 |
+| E_ASSET_REF_NOT_FOUND | `assets add P --file 图片路径 --id AST-A`，工程有 task/build-config.json 即可登记。用 assets list 核对去重后实际 ID、路径，统一 task/reference-map.json 和 task/capability-requests.json 的 asset_id。 |
+| E_CAPABILITY_DISCOVERY_STALE | `capability sync --project P` 重算发现和解析，保留原决策。若不再匹配，重新比较受影响的 Job，在 task/capability-decisions.json 记录真实选择和 discovery_sha256。决策有效后可加 --generate-config 生成配置并复验。 |
+| E_PROMPT_AUDIT_BASIS_MISMATCH | `audit-basis --project P --sync` 按已有批次刷新摘要并备份。变化批次和受影响的总体结论转 NOT_RUN，按原文复审。新增或删除文件需要先人工调整批次范围。 |
+| E_CAPABILITY_EXECUTION_COPY_STALE | 比对工程 task/build.py、run_all.py 和仓库 templates/build.py、runner/run_all.py，备份并保留工程改动后同步，重新构建执行回执。 |
+
+参考图最小结构示例。label 与槽位对应，路径、内容职责和实际素材必须匹配。
+
+```json
+{
+  "references": [{"file":"assets/images/a.png","role":"identity_costume","slot":"Picture 1"}],
+  "assets": [{"label":"<Picture 1>","asset_id":"AST-A","source":"assets/images/a.png","controls":["身份"],"preserve":["面部特征"],"forbid":["原机位"],"scope":"S01"}],
+  "per_segment": {"S01":{"inherit_from":null,"add":["<Picture 1>"]}}
+}
+```
+
+授权局部运行时使用 `run --project P -- --silent --segments S01`。新版 Runner 只将局部合并写入 output/partial/范围标识/preview.mp4。先查 task/last-run.json 的 delivery，部分运行不可作为全片。全片交付需在授权范围内清除段选择，复核全部 Job 指纹，复用有效产物并重新合成。全范围运行可能生成缺失或失效段。最后执行 `check --project P --stage final`。旧工程先同步执行副本。

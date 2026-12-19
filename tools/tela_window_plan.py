@@ -380,16 +380,28 @@ def advise(host, output, scene, req, transport, version, policy):
         _, cap, wf = next(row for row in RESOURCE_CANDIDATES if budget >= row[0])
         reason = "estimated"
     rows = recent(key) if key else []
+    window_success = None
     for old in reversed(rows):
         if old["outcome"] == "oom" and gpu["free_mb"] <= old["free_mb"]:
+            if window_success and window_success["frames"] < old["frames"]:
+                cap = wf = window_success["frames"]
+                reason, prior = "previous_window_success", window_success
+                break
             cap = min(cap, old["frames"] - GRID)
             wf = min(wf, cap)
             reason, prior = "previous_oom", old
             break
         if old["outcome"] == "ok" and gpu["free_mb"] >= old["free_mb"]:
+            if old.get("windows", 1) != 1 or old["frames"] < total:
+                if window_success is None and old["frames"] < total:
+                    window_success = old
+                continue
             cap = wf = old["frames"]
             reason, prior = "previous_success", old
             break
+    if window_success and prior is None and total > cap:
+        wf = window_success["frames"]
+        reason, prior = "previous_window_success", window_success
     result = dict(basis=reason, previous=prior, performance=performance(rows) if rows else None, estimated_single_frames=cap if key else None,
                   total_frames=total, transport=transport, history_key=key)
     if cap < MIN_WINDOW_FRAMES:

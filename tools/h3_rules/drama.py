@@ -25,6 +25,13 @@ import re
 import sys
 from pathlib import Path
 
+# final_format / h3av 都以 `python -I` 启动本模块：隔离模式下脚本目录与 cwd 都不在
+# sys.path，drama_state、h3_rules.* 会 ImportError。显式把 tools/ 加进来（与
+# scripts/h3av.py 的处理一致），否则整条 h3-drama 子审计在启动时就失败。
+_TOOLS_DIR = Path(__file__).resolve().parents[1]
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+
 ART_KEYS = ("lighting", "color", "depth", "texture", "mood")
 SHOT = re.compile(r"(?m)^[ \t]*\[Shot\s+(\d+)\]")
 SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")

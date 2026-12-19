@@ -4441,6 +4441,23 @@ def scene_param_hash(sc: dict) -> str | None:
     ).hexdigest()[:16]
 
 
+def delivery_scope(cfg, scenes):
+    expected = [s["id"] for s in cfg.get("scenes", [])]
+    selected = [s["id"] for s in scenes]
+    full = bool(expected) and expected == selected
+    missing = [sid for sid in expected if sid not in selected]
+    path = Path(cfg.get("merged_file") or "output/merged.mp4")
+    if not full:
+        token = hashlib.sha256(json.dumps(selected).encode()).hexdigest()[:16]
+        path = Path("output/partial") / token / "preview.mp4"
+        if (BASE / path).resolve() != BASE.resolve() / path:
+            fail("局部预览路径不能重定向")
+        if (BASE / path).resolve() == (BASE / (cfg.get("merged_file") or "output/merged.mp4")).resolve():
+            fail("局部预览与正式成片路径冲突")
+    return dict(scope="full" if full else "partial", selected=selected, missing=missing,
+                expected_count=len(expected), target=path.as_posix())
+
+
 def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict],
                        merged: str | None = None,
                        upscale: dict | None = None,
@@ -4457,6 +4474,7 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "config_sha256": config_fingerprint(cfg),
         "segments": segments,
+        "delivery": delivery_scope(cfg, segments),
         "merged_file": merged,
         "upscale": upscale,
         "subtitles": subtitles,
@@ -4974,6 +4992,7 @@ def write_last_run(cfg: dict, defaults: dict, size, engine: str,
     }
     if plan is not None:
         doc["execution"] = plan
+        doc["delivery"] = dict(delivery_scope(cfg, plan["jobs"]), status="pending")
     task = BASE / "task"
     task.mkdir(parents=True, exist_ok=True)
     tmp = task / "last-run.json.tmp"
@@ -6034,7 +6053,10 @@ def main():
         if len(scenes) != total_scenes:
             log(f"注意：本次只跑了 {len(scenes)}/{total_scenes} 段，"
                 f"合并产物只含选中的这几段")
-        merged_path = BASE / (cfg.get("merged_file") or "output/merged.mp4")
+        delivery = delivery_scope(cfg, scenes)
+        merged_path = BASE / delivery["target"]
+        if len(outputs) != len(scenes) or not all(Path(p).is_file() for p in outputs):
+            fail("合并前核对失败：产物与本次选段不一致")
         if (mode == "dance" and features.get("music_sync") and not features.get("dialogue_lipsync")
                 and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)):
             merged_ready = merge_music_master(outputs, merged_path, scenes, cfg, tela=engine == "tela")
@@ -6061,9 +6083,22 @@ def main():
         merged_rel = _rel_to_base(final_path).as_posix()
     write_run_manifest(run_id, engine, cfg, run_segments, merged_rel,
                        upscale=upscale_meta, subtitles=subtitle_meta)
+    if merged_ready and merged_rel:
+        receipt = BASE / "task/last-run.json"
+        last = load_json(receipt)
+        if last.get("execution") != json.loads(json.dumps(plan, default=str)):
+            fail("执行期间 last-run.json 已变化，拒绝签发交付记录")
+        last["delivery"].update(status="merged", file=merged_rel, sha256=sha256_file(final_path))
+        tmp = receipt.with_suffix(".tmp")
+        tmp.write_text(json.dumps(last, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(receipt)
     _task_update(state="completed", phase="done")
     log(f"Run 清单：{RUNS_DIRNAME}/{run_id}/run.json")
-    log("全部完成。")
+    if not args.only_assets and len(scenes) != total_scenes:
+        log(f"局部运行结束，不能交付全片。预览：{merged_rel or '未合并'}。"
+            "请清除段范围，按全段运行以复核指纹、复用有效段并重新合成。")
+    else:
+        log("全部完成。")
     # R4：完成后关机——默认关；只在全部目标段成功 + 合并产物就绪后触发
     if runtime["shutdown"]["enabled"]:
         if not merged_ready:

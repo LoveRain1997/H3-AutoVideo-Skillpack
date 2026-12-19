@@ -1052,6 +1052,12 @@ def cmd_config_layers(args) -> int:
 def cmd_config_get(args) -> int:
     project = project_path(args.dir)
     path, cfg = load_config(project, args)
+    if args.parameter in ("output.megapixels", "output.aspect_ratio"):
+        field = args.parameter.split(".")[1]
+        value = (cfg.get("output") or {}).get(field)
+        emit(args, dict(parameter_id=args.parameter, value=value, config=str(path)),
+             [f"{args.parameter} = {value!r} ({path})"])
+        return 0
     engine = project_engine(project, cfg, args)
     catalog = catalog_for(project, cfg, engine)
     if control_of(catalog, args.parameter):
@@ -1079,6 +1085,33 @@ def cmd_config_set(args, *, prepare=None) -> int:
     engine = project_engine(project, cfg, args)
     pid = args.parameter
     value = parse_value(args.value)
+    if pid in ("output.aspect_ratio", "output.megapixels"):
+        import gen_build_config as gen
+        if args.layer != "project" or args.job or args.run or args.from_seg or args.to_seg:
+            raise ValueError("output 只能在工程层设置")
+        field = pid.split(".")[1]
+        out = cfg.setdefault("output", {})
+        if any(out.get(k) is not None for k in ("width", "height")) or (
+                field == "megapixels" and out.get("quality_profile")):
+            raise ValueError("存在固定宽高或清晰度档，先在 task/build-config.json 解决冲突")
+        before = out.get(field)
+        if field == "aspect_ratio":
+            caps = gen.output_contract({**cfg, "engine": engine, "output": {}})
+            options = caps["supported_ratios"]
+            matches = [s for s in options if value in (s, s.split()[0])]
+            if len(matches) != 1:
+                raise ValueError(f"请先确认实际工作流画幅，候选 {options}")
+            value = matches[0]
+        elif value is None:
+            raise ValueError("megapixels 需要正数")
+        out[field] = value
+        out.setdefault("sources", {})[field] = "user"
+        gen.output_contract({**cfg, "engine": engine})
+        if not args.preview:
+            write_json_atomic(path, cfg)
+        emit(args, dict(parameter_id=pid, before=before, value=value, preview=args.preview,
+                        config=str(path)), [f"{pid}: {before} → {value}", "预览，未写入" if args.preview else "请重新核对导演设计、能力决策并构建"])
+        return 0
     job_graph = project_graph(project, cfg, args.job) if args.job else None
     catalog = catalog_for(project, cfg, engine, selected_graph=job_graph)
 
@@ -2133,7 +2166,7 @@ def cmd_project_inspect(args) -> int:
 
 def cmd_assets(args) -> int:
     project = project_path(args.dir)
-    if not (project / "project.json").is_file():
+    if not ((project / "project.json").is_file() or (project / "task/build-config.json").is_file()):
         raise ValueError(f"不是工程目录（缺 project.json）：{project}")
     if args.sub == "add":
         if args.file:

@@ -542,6 +542,8 @@ def discover(root, catalog=None):
                   for name, graph in graphs.items()}
     segment_by_id = {s["id"]: s for s in segments}
     jobs = {}
+    gen.apply_output_defaults(cfg, {}, [])
+    format_contract = gen.output_contract(cfg)
     render_output = build.resolve_output(cfg.get("output") or {}, cfg.get("capabilities") or {})
     scene_values = [_scene_values(cfg, item, idx, items, build) for idx, item in enumerate(items, 1)]
     native_modes = bool(model_res) or any((v.get("generation_strategy") or item.get("generation_strategy") or {}).get("mode")
@@ -643,7 +645,7 @@ def discover(root, catalog=None):
     director_routes(jobs, engine, (cfg.get("execution_policy") or {}).get("tela_transport", "cli"),
                     int(render_output.get("fps") or 24))
     return {"schema": "capability-discovery/v1", "engine": engine, "mode": cfg["mode"],
-            "render_output": render_output, "has_source_video": bool(cfg.get("source_video")),
+            "output_contract": format_contract, "render_output": render_output, "has_source_video": bool(cfg.get("source_video")),
             "transport": (cfg.get("execution_policy") or {}).get("tela_transport", "cli"),
             "engine_version": (cfg.get("engine_lock") or {}).get("engine_version"),
             "source": source, "catalog_sha256": digest(catalog), "model_catalog_sha256": digest(model_cat),

@@ -66,3 +66,8 @@ non_diegetic_music:
 
 Write prompts only after `capability-resolution.json` has no hard blocker. A `<Picture N>` slot means a soft reference; a native first frame appears in `frame_conditions`, not as another Picture. Do not turn a resolved soft reference into a claim that the first frame is locked.
 
+## 情绪可读性
+
+根据景别、光线、肤色和人物意图选择强度。以脸红为例，微弱暖色可能几乎不可见；自然可读时双颊局部轻微泛红，肤质与唇色稳定；过强时可能像浓腮红或改变妆造。除非有意夸张，先选能让观众读懂的自然强度。远景用姿态与动作承接，不靠夸大肤色弥补。
+
+用诱因、身体反应与掩饰行动表达情绪。例如害羞可以先避开对视、下巴微收，再借整理衣袖掩饰，抬眼试探对方反应。按人物选用，动作可重叠或省略，避免所有人套同一套动作。成片核对表情是否可读、身份妆造是否漂移。

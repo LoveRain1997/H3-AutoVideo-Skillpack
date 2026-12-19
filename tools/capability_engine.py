@@ -369,11 +369,15 @@ def _check_input_assets(req: dict, root: Path | None,
             continue
 
         entry = asset_index.get(aid)
+        if entry and root and ref.get("path") and entry.get("path"):
+            if (Path(root) / ref["path"]).resolve() != (Path(root) / entry["path"]).resolve():
+                (problems if required else notes).append(f"asset_path_mismatch:{aid}")
+                continue
         if asset_index_available and entry is None:
             code = f"asset_ref_not_found:{aid}"
             if required:
                 problems.append(code)
-                notes.append(f"资产引用 {aid} 不在工程资产清单中；硬输入不能当成已满足")
+                notes.append(f"资产引用 {aid} 未登记；核对 task/reference-map.json 与 task/capability-requests.json 的 asset_id，再用 assets add P --file 文件 --id {aid}")
             else:
                 notes.append(f"可选资产引用 {aid} 不在工程资产清单中；不阻断")
             continue
@@ -995,7 +999,7 @@ def _cmd_render_plan(args):
                 tmp.replace(path)
             finally:
                 tmp.unlink(missing_ok=True)
-        print(json.dumps({"host": host, "jobs": plans, "updated": changed,
+        print(json.dumps({"host": host, "output_contract": inventory.get("output_contract"), "jobs": plans, "updated": changed,
                           "next": "author window blocks, then discover, resolve and review"}, ensure_ascii=False))
         return 0
     except Exception as exc:
@@ -1101,6 +1105,41 @@ def _cmd_context(args) -> int:
         return 1
 
 
+def _cmd_sync(args):
+    """Refresh machine facts only. Never transfer a decision to a changed discovery."""
+    import capability_decision as cd
+    import gen_build_config as gen
+    import jsonschema
+    root = Path(args.project).resolve()
+    result = {"status": "BLOCKED", "updated": []}
+    try:
+        catalog = load_catalog(args.catalog)
+        for attempt in range(2):
+            inventory = cd.discover(root, catalog)
+            doc = load_requests(root / cd.REQUEST)
+            jsonschema.validate(doc, cd.read(REQUEST_SCHEMA))
+            resolution = cd.resolve_project(root, doc, catalog, inventory)
+            for rel, data in ((cd.DISCOVERY, inventory), (cd.RESOLUTION, resolution)):
+                if not (root / rel).exists() or cd.read(root / rel) != data:
+                    import project_cli
+                    project_cli.write_json_atomic(root / rel, data)
+                    result["updated"].append(str(rel))
+            result.update(discovery_sha256=cd.digest(inventory), summary=resolution["summary"])
+            result["issues"] = cd.verify(root)
+            if result["issues"] or resolution["summary"].get("hard_blocked"):
+                result["next"] = "核对请求与变更后候选，重新确认受影响的决策，不可只替换摘要"
+                break
+            if attempt or not args.generate_config:
+                result["status"] = "PASS"
+                break
+            gen.generate(root, write=True)
+            result["updated"].append("task/build-config.json")
+    except Exception as exc:
+        result["issues"] = [str(exc)]
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return int(result["status"] != "PASS")
+
+
 def _cmd_discover(args) -> int:
     import capability_decision as cd
     root = Path(args.project).resolve()
@@ -1177,6 +1216,10 @@ def main(argv: list[str] | None = None) -> int:
     context.add_argument("--section", choices=("model", "sampling", "conditions", "requests"),
                          help="read one Job decision domain; uses the same full discovery and resolution")
     context.set_defaults(func=_cmd_context)
+    sync = sub.add_parser("sync", help="刷新发现与解析，核对已有审核，绝不自动签发决策")
+    sync.add_argument("--project", required=True)
+    sync.add_argument("--generate-config", action="store_true", help="决策有效时生成配置并重新核对")
+    sync.set_defaults(func=_cmd_sync)
     discovery = sub.add_parser("discover", help="inspect per-Job actual workflow/model/sampling candidates")
     discovery.add_argument("--project", required=True)
     discovery.add_argument("--out")

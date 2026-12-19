@@ -113,3 +113,75 @@ def galgame_errors(text, basis):
     if len(mode) != 1 or mode[0] not in ("SELF_REVIEW", "HOST_INDEPENDENT", "EXTERNAL_EXPLICIT"):
         errors.append(issue("G10_MODE", "record actual reviewer mode"))
     return errors + coverage_errors(parts["G10"], basis["review_targets"], basis["basis_sha256"])
+
+
+def sync_pending(root, basis):
+    """Refresh canonical video audit rows, never transfer a verdict to changed evidence."""
+    import tempfile
+    path = root / "task/prompt-audit.md"
+    if basis["review_receipt_path"] != "task/prompt-audit.md" or path.resolve() != path:
+        raise ValueError("仅支持工程内视频 prompt-audit.md")
+    raw = path.read_bytes()
+    text = raw.decode("utf-8-sig").replace("\r\n", "\n")
+    targets = basis["review_targets"]
+    if not targets or not basis["prompt_sha256"]:
+        raise ValueError("缺少可审提示词")
+    head, sep, rest = text.partition("## G1")
+    if not sep:
+        raise ValueError("请先按模板创建审计标题与 G1/G2/G3")
+    changed = set()
+    def replace(label, value):
+        nonlocal head
+        regex = rf"(?m)^([ \t-]*{label}[ \t]*[:：][ \t]*)(.*)$"
+        matches = list(re.finditer(regex, head))
+        if len(matches) != 1:
+            raise ValueError(f"审计模板字段应恰好一处：{label}")
+        m = matches[0]
+        if m[2].strip() == value:
+            return False
+        head = head[:m.start(2)] + value + head[m.end(2):]
+        return True
+
+    design = replace("审计依据 SHA256", basis["basis_sha256"])
+    prompts = replace("审计对象 SHA256", basis["prompt_sha256"])
+    seen = set()
+    def batch(m):
+        row = json.loads(m[1])
+        files = row["files"]
+        if not isinstance(files, dict) or not files or set(files) - targets.keys() or seen.intersection(files):
+            raise ValueError("审核批次有重复或失效路径，请先人工调整覆盖范围")
+        seen.update(files)
+        current = {name: targets[name] for name in files}
+        if design or files != current or row.get("basis_sha256") != basis["basis_sha256"]:
+            changed.update(files)
+            row.update(files=current, basis_sha256=basis["basis_sha256"], status="NOT_RUN")
+            return "审核批次：" + json.dumps(row, ensure_ascii=False)
+        return m[0]
+
+    rest = re.sub(r"(?m)^审核批次[ \t]*[:：][ \t]*(.+)$", batch, rest)
+    if set(targets) != seen:
+        raise ValueError("请先为未覆盖文件划分真实审核批次：" + str(sorted(set(targets)-seen)))
+    if design:
+        replace("G1 结论", "NOT_RUN")
+    if prompts or changed or design:
+        replace("G2 结论", "NOT_RUN")
+        replace("G3 结论", "NOT_RUN")
+        data = head + sep + rest
+        if b"\r\n" in raw:
+            data = data.replace("\n", "\r\n")
+        backup = path.with_suffix("." + hashlib.sha256(raw).hexdigest() + ".bak")
+        if not backup.exists():
+            with backup.open("xb") as f:
+                f.write(raw)
+        if backup.read_bytes() != raw:
+            raise ValueError("备份内容不一致")
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+            tmp = Path(f.name)
+            f.write(data.encode("utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf8"))
+        try:
+            if path.read_bytes() != raw:
+                raise ValueError("审计文件已被其他进程修改")
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return {"invalidated_files": sorted(changed), "design_changed": design, "prompts_changed": prompts}
