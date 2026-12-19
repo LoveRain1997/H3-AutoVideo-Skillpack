@@ -1,6 +1,6 @@
 {
  "task": "h3-dance-music-video",
- "default_engine": "comfyui",
+ "default_engine": "tela",
  "segment_seconds": {
   "min": 10,
   "max": 15,

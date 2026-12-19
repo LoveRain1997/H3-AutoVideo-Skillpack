@@ -7,6 +7,46 @@
     "assets"
   ],
   "properties": {
+    "motion_reference_policy": {
+      "type": "object",
+      "description": "动作迁移导演决策：哪些维度跟随源视频、哪些禁止继承、源背景泄漏风险与已落实的缓解方式。motion_transfer 使用源视频引导时必须声明。",
+      "additionalProperties": false,
+      "required": [
+        "transfer_motion",
+        "transfer_camera",
+        "transfer_identity",
+        "transfer_outfit",
+        "transfer_background",
+        "transfer_lighting",
+        "background_risk",
+        "mitigation"
+      ],
+      "properties": {
+        "transfer_motion": {"type": "boolean"},
+        "transfer_camera": {"type": "boolean"},
+        "transfer_identity": {"type": "boolean"},
+        "transfer_outfit": {"type": "boolean"},
+        "transfer_background": {"type": "boolean"},
+        "transfer_lighting": {"type": "boolean"},
+        "background_risk": {"enum": ["low", "medium", "high"]},
+        "mitigation": {
+          "enum": [
+            "direct_guide",
+            "foreground_isolation",
+            "pose_guidance",
+            "masked_guide",
+            "target_background_composite",
+            "per_shot_regeneration"
+          ]
+        },
+        "mitigation_note": {"type": "string"},
+        "mitigation_asset_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "已处理并登记在 assets/manifest.json 的净化/姿态/遮罩/合成引导视频 asset_id"
+        }
+      }
+    },
     "references": {
       "type": "array",
       "minItems": 1,
@@ -197,8 +237,8 @@
           },
           "asset_id": {
             "type": "string",
-            "pattern": "^AST-[A-Za-z0-9-]+$",
-            "description": "Optional asset-registry id this reference implements."
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "assets/manifest.json 登记的唯一 asset_id；存在 manifest 时参考权责必须指向已登记素材。"
           },
           "state_key": {
             "type": "string",

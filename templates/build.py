@@ -948,6 +948,8 @@ def build_project(cfg: dict, scenes: list[dict], engine: str | None = None) -> d
     project["defaults"] = cfg.get("defaults") or {}
     project["output"] = resolve_output(cfg.get("output") or {}, cfg.get("capabilities") or {})
     project["features"] = features
+    if isinstance(cfg.get("postprocess"), dict):
+        project["postprocess"] = cfg["postprocess"]
     project["capabilities"] = cfg.get("capabilities") or {}
     project["user_options"] = cfg.get("user_options") or {}
     project["assets"] = cfg.get("assets") or []

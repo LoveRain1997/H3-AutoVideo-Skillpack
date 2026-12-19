@@ -112,6 +112,133 @@ def make_contact_sheet(video: Path, out: Path, duration: float, count: int = 9) 
     return out
 
 
+def _ffmpeg_error(proc, label):
+    raise SystemExit(f"ERROR: {label}生成失败：{(proc.stderr or '')[-500:]}")
+
+
+def make_frame_sheet(video: Path, out: Path, frame_numbers: list[int], *, scale: int = 360) -> Path:
+    """Exact frame-number contact sheet (max 9 cells, 3 columns)."""
+    frames = sorted(set(int(n) for n in frame_numbers if int(n) >= 0))[:9]
+    if not frames:
+        raise ValueError("frame sheet requires at least one frame")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cols = 3
+    rows = max(1, (len(frames) + cols - 1) // cols)
+    expr = "+".join(f"eq(n\\,{n})" for n in frames)
+    vf = (f"select='{expr}',scale={scale}:-2,"
+          f"tile={cols}x{rows}:padding=6:margin=6:color=0x111111")
+    proc = run([ffmpeg(), "-v", "error", "-y", "-i", str(video), "-an", "-vf", vf,
+                "-frames:v", "1", "-q:v", "3", str(out)])
+    if proc.returncode != 0 or not out.is_file():
+        _ffmpeg_error(proc, "定点联系表")
+    return out
+
+
+def make_dense_sheets(video: Path, out_dir: Path, label: str, start: float, end: float,
+                      fps_out: float = 4.0, *, duration: float = 0.0) -> list[dict]:
+    """Local dense contact sheets (4fps default), max 9 cells per image."""
+    start = max(0.0, float(start))
+    end = min(float(duration), float(end)) if duration > 0 else float(end)
+    if end <= start:
+        return []
+    out_dir.mkdir(parents=True, exist_ok=True)
+    step = 9.0 / max(0.1, float(fps_out))
+    rows = []
+    cursor = start
+    index = 1
+    while cursor < end - 0.02:
+        span = min(step, end - cursor)
+        out = out_dir / f"dense-{label}-{index:02d}.jpg"
+        vf = (f"fps={fps_out:.3f},scale=360:-2,"
+              "tile=3x3:padding=6:margin=6:color=0x111111")
+        proc = run([ffmpeg(), "-v", "error", "-y", "-ss", f"{cursor:.4f}",
+                    "-t", f"{span:.4f}", "-i", str(video), "-an", "-vf", vf,
+                    "-frames:v", "1", "-q:v", "3", str(out)])
+        if proc.returncode == 0 and out.is_file():
+            rows.append({"file": str(out), "start": round(cursor, 3),
+                         "end": round(min(end, cursor + span), 3),
+                         "fps": float(fps_out)})
+        cursor += span
+        index += 1
+    return rows
+
+
+def build_visual_evidence(video: Path, out_dir: Path, facts: dict,
+                          timeline: dict | None = None) -> dict:
+    """Deterministic layered frame extraction from a director timeline.
+
+    Python/FFmpeg only extracts and records arithmetic time differences.
+    Whether a time offset hurts the creative goal is always left to the
+    independent reviewer; this function never marks a film pass or fail.
+    """
+    out_dir = out_dir / "visual-evidence"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fps = float((facts.get("video") or {}).get("fps") or 24)
+    duration = float(facts.get("duration_s") or 0)
+    total = max(1, int((facts.get("video") or {}).get("frames") or round(duration * fps)))
+    source_frames = [i for i in range(0, total, max(1, int(round(fps))))][:200]
+    overview = []
+    for chunk_at in range(0, len(source_frames), 9):
+        chunk = source_frames[chunk_at:chunk_at + 9]
+        out = out_dir / f"overview-1fps-{chunk_at // 9 + 1:02d}.jpg"
+        make_frame_sheet(video, out, chunk)
+        overview.append({"file": str(out), "times": [round(n / fps, 3) for n in chunk]})
+    first_last = out_dir / "first-last.jpg"
+    make_frame_sheet(video, first_last, [0, total - 1], scale=360)
+    points = []
+    for item in (timeline or {}).get("points") or []:
+        if not isinstance(item, dict):
+            continue
+        t = item.get("t", item.get("time"))
+        if not isinstance(t, (int, float)) or isinstance(t, bool):
+            continue
+        t = max(0.0, min(max(0.0, duration - 1.0 / fps), float(t)))
+        frame = min(total - 1, max(0, int(round(t * fps))))
+        safe = re.sub(r"[^A-Za-z0-9_-]+", "_", str(item.get("label") or "point"))[:40]
+        out = out_dir / f"point-{len(points) + 1:02d}-{safe}.jpg"
+        make_frame_sheet(video, out, [frame])
+        row = {"label": item.get("label"), "file": str(out), "requested_t": float(t),
+               "frame": frame, "actual_t": round(frame / fps, 6)}
+        if isinstance(item.get("source_t"), (int, float)) and not isinstance(item.get("source_t"), bool):
+            row["source_t"] = float(item["source_t"])
+            row["delta_s"] = round(frame / fps - float(item["source_t"]), 3)
+            if isinstance(item.get("source_frame"), int) and item.get("source_fps"):
+                row["source_delta_s"] = round(frame / float(item["source_fps"]) - item["source_frame"] / float(item["source_fps"]), 3)
+        points.append(row)
+    dense = []
+    for i, item in enumerate((timeline or {}).get("dense") or [], 1):
+        if not isinstance(item, dict):
+            continue
+        start, end = item.get("start"), item.get("end")
+        if not isinstance(start, (int, float)) or not isinstance(end, (int, float)):
+            continue
+        label = re.sub(r"[^A-Za-z0-9_-]+", "_", str(item.get("label") or i))[:24]
+        sheets = make_dense_sheets(video, out_dir, label, float(start), float(end),
+                                   float(item.get("fps") or 4.0), duration=duration)
+        dense.append({"label": item.get("label"), "requested_start": start,
+                      "requested_end": end, "fps": float(item.get("fps") or 4.0),
+                      "sheets": sheets})
+    route = (timeline or {}).get("route") or (timeline or {}).get("task_type")
+    focus = (timeline or {}).get("review_focus") or []
+    return {
+        "schema": "visual-evidence/v1",
+        "generated_by": "python+ffmpeg (deterministic frame extraction)",
+        "assessment": "not_run",
+        "note": "脚本只抽帧并计算时间差；是否影响创作目标由独立评审判断，脚本不自动判艺术不合格",
+        "video_fps": fps,
+        "video_duration_s": duration,
+        "video_frames": total,
+        "route": route,
+        "review_focus": focus,
+        "overview_1fps": overview,
+        "first_last": {"file": str(first_last), "first_frame": 0,
+                       "last_frame": total - 1,
+                       "last_frame_t": round((total - 1) / fps, 6)},
+        "timeline_points": points,
+        "dense_segments": dense,
+    }
+
+
 def make_subtitle_band(video: Path, out: Path, duration: float, count: int = 9) -> Path:
     """底部字幕带联系表：烧录字幕没有容器流时，导演仍能检查字号/换行/遮挡。"""
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -214,7 +341,8 @@ def subtitle_checks(doc: dict, orientation: str) -> tuple[dict, list[str]]:
 
 
 def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
-           threshold: float = 0.30, export_visual_evidence: bool = False) -> dict:
+           threshold: float = 0.30, export_visual_evidence: bool = False,
+           timeline: dict | None = None) -> dict:
     video = video.expanduser().resolve()
     if not video.is_file():
         raise SystemExit(f"ERROR: 视频不存在：{video}")
@@ -227,6 +355,8 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
     cuts = scene_cuts(video, threshold)
     sheet = make_contact_sheet(video, out_dir / "contact-sheet.jpg", facts["duration_s"], count=9) if export_visual_evidence else None
     band = make_subtitle_band(video, out_dir / "subtitle-band.jpg", facts["duration_s"], count=9) if export_visual_evidence else None
+    visual_evidence = (build_visual_evidence(video, out_dir, facts, timeline)
+                       if (timeline is not None or export_visual_evidence) else None)
     srt = extract_subtitles(video, out_dir / "subtitles.srt")
     sub_doc = parse_srt(srt) if srt else {"cues": []}
     sub_facts, warnings = subtitle_checks(sub_doc, orientation)
@@ -249,6 +379,8 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         "scene_cuts": cuts,
         "contact_sheet": str(sheet) if sheet else None,
         "subtitle_band": str(band) if band else None,
+        "visual_evidence": visual_evidence,
+        "visual_evidence_manifest": str(out_dir / "visual-evidence" / "manifest.json") if visual_evidence else None,
         "visual_verification": "not_run",
         "subtitles": {
             "stream_present": bool(srt),
@@ -265,6 +397,9 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
             "听音频：人声是否可懂、口型是否对、音乐是否盖人声",
         ],
     }
+    if visual_evidence is not None:
+        ev_path = out_dir / "visual-evidence" / "manifest.json"
+        ev_path.write_text(json.dumps(visual_evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     receipt = out_dir / "film-review.json"
     tmp_receipt = receipt.with_suffix(".tmp")
     tmp_receipt.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -281,6 +416,7 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         f"- 联系表：`{sheet}`",
         f"- 底部字幕带：`{band}`",
         f"- 字幕：{'容器字幕 ' + str(sub_facts['cue_count']) + ' 条' if srt else '无容器字幕'}",
+        *([f"- 分层视觉证据：`{out_dir / 'visual-evidence' / 'manifest.json'}`（1fps 概览/时间点/局部密帧/首末帧；仅抽帧，视觉未验证）"] if visual_evidence else []),
         "",
         "## 可选人工核对（视觉未验证，不要求 AI 读图）",
         "",
@@ -497,11 +633,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--expect-subtitles", action="store_true")
     ap.add_argument("--threshold", type=float, default=0.30)
     ap.add_argument("--export-visual-evidence", action="store_true", help="可选人工查看用截图；不要求 AI 识图")
+    ap.add_argument("--timeline", help="导演审片时间轴 JSON：points 定点、dense 局部 4fps 段、review_focus")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    timeline = None
+    if a.timeline:
+        try:
+            timeline = json.loads(Path(a.timeline).read_text(encoding="utf-8-sig"))
+            if not isinstance(timeline, dict):
+                raise ValueError("时间轴顶层必须是对象")
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"ERROR: 时间轴不可读：{exc}")
     result = review(Path(a.video), Path(a.out),
                     expect_subtitles=a.expect_subtitles, threshold=a.threshold,
-                    export_visual_evidence=a.export_visual_evidence)
+                    export_visual_evidence=a.export_visual_evidence, timeline=timeline)
     if a.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

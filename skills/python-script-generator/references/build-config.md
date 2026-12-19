@@ -14,6 +14,13 @@
 > ComfyUI 的节点映射必须来自真实工作流分析并显式写入。测试夹具在 `tests/fixtures/build-config/`，
 > 只用于回归，不进入正常创作流程，也不得作为起手配置复制。
 
+## 自动派生与时长分离（现行）
+
+- **动作迁移**：`master/transfer-plan.json` 是唯一导演权威源。`config generate` 自动派生 `task/segment-plan.json`（段落 ID、目标时长、源时间窗、prompt_file、sequence_ids、handoff_in/out、`generated_from.sha256` 与参考绑定），不再让 AI 手写第二份执行计划；上游 transfer-plan 改动后自动替换派生文件并备份旧版。`video_ref` 从统一素材清单/政策派生（优先 `motion_reference_policy.mitigation_asset_id`，其次 manifest 唯一源视频/`video_ref.asset_id`）；段级显式 override 优先。
+- **统一素材**：`assets/manifest.json` 校验 asset_id 唯一、路径在工程内、文件存在、sha256 与当前字节一致；`reference-map.json` 存在 manifest 时每条 `assets[]` 必须带已登记 `asset_id`，`source` 与 manifest 路径一致。素材修改会立即可见为哈希失效。
+- **目标时长 vs 生成时长**：生成器在 `postprocess` 写 `trim_to_target` 与逐段 `target_seconds / generation_frames / generation_fps / generation_seconds / trim_frames / delivered_seconds / grid_headroom_seconds`。Runner 合并后在视频与音频同一交付时钟裁到目标帧（原生成文件保留），最终审片针对裁切后成片；帧级量化误差如实记录，不承诺任意小数秒。
+- **背景风险决策**：`motion_transfer` 的 `motion_reference_policy` 在 `reference-map.json` 根字段或 `task/motion-reference-policy.json` 校验；高风险无可用缓解资产时按 `E_MOTION_BACKGROUND_RISK` / `E_MOTION_MITIGATION_CAPABILITY_MISSING` 阻止编译，不靠提示词声明蒙混。
+
 教训：在此之前每个任务都由 AI 现写一份 `task/build.py`，写对它要靠读 Runner 源码；仓库里没有样例，
 它的职责在六处文档里说法不一。启动脚本早先也是 AI 现写，出过事才改成模板。
 

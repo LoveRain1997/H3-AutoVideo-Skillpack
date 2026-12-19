@@ -2704,6 +2704,8 @@ def cmd_upscale(a) -> int:
             src, out, route=a.route, scale=a.scale, tela_bin=a.tela_bin,
             extra=extra, execute=a.execute, timeout_s=a.timeout,
             models_dir=a.models or os.environ.get("TELA_MODELS") or None,
+            auto_segment=not getattr(a, "no_segment", False),
+            segment_seconds=(getattr(a, "segment_seconds", 0.0) or None),
         )
     except tela_upscale.UpscaleError as exc:
         if a.json:
@@ -2714,7 +2716,17 @@ def cmd_upscale(a) -> int:
     if a.json:
         print(json.dumps({"ok": True, **rep}, ensure_ascii=False, indent=2))
     else:
-        print(" ".join(rep["command"]))
+        if rep.get("segmented") or rep.get("segments"):
+            print(f"分段放大：{rep.get('segment_count') or len(rep.get('segments') or [])} 段"
+                  f"（切法 {rep.get('split_mode')}，估算帧缓冲 "
+                  f"{(rep.get('estimated_bytes') or 0) / (1 << 30):.1f} GiB，预算 "
+                  f"{(rep.get('ram_budget_bytes') or 0) / (1 << 30):.1f} GiB）")
+            for seg in rep.get("segments") or []:
+                print(f"  段 {seg['index']}: 起始帧 {seg['start_frame']} / {seg['frames']} 帧"
+                      f" @ {seg['start_time']}s")
+                print("    " + " ".join(seg.get("command") or []))
+        else:
+            print(" ".join(rep["command"]))
         print("dry-run；加 --execute 才会执行。" if not rep["executed"]
               else f"完成：{rep['output']}（{rep['bytes']} bytes）")
     return 0
@@ -2866,6 +2878,9 @@ def main() -> int:
     us.add_argument("--models", default="", help="Tela 模型根；缺省读 TELA_MODELS")
     us.add_argument("--extra", action="append", default=[], metavar="KEY=VALUE",
                     help="官方修饰符，如 detail=1.0、interval=15、color-fix=lab")
+    us.add_argument("--segment-seconds", type=float, default=0.0,
+                    help="分段放大目标时长（秒）；0=按可用内存自动判断是否需要分段")
+    us.add_argument("--no-segment", action="store_true", help="关闭分段放大（整段一次跑）")
     us.add_argument("--timeout", type=int, default=7200)
     us.add_argument("--execute", action="store_true", help="真正执行；缺省只打印命令")
     us.add_argument("--json", action="store_true")

@@ -220,9 +220,19 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
 
 
 def strategy_for(total, declared="", request=None, capacity=SINGLE_PASS_MAX_FRAMES):
+    """Select the execution window strategy.
+
+    Single-pass is preferred whenever the engine supports the requested frame
+    count.  ``capacity`` is a host-memory *risk estimate*, not an engine
+    limit: it never auto-splits a Job.  Only an explicit director decision
+    (``declared``/``request``), the engine's own single-pass ceiling, or a
+    later OOM re-decision may choose windowed execution.
+    """
     if declared:
         return str(declared).strip().lower()
-    if request or total > min(capacity, SINGLE_PASS_MAX_FRAMES):
+    if request:
+        return "windowed_long_video"
+    if total > SINGLE_PASS_MAX_FRAMES:
         return "windowed_long_video"
     return "single_pass"
 
@@ -413,11 +423,23 @@ def advise(host, output, scene, req, transport, version, policy):
                     action="review_memory" if total > cap else "verify_host" if not key else "review_before_build")
     declared = scene.get("render_strategy")
     request = scene.get("window_plan") or {}
-    strategy = strategy_for(total, declared, request, cap)
+    # Engine-supported single_pass is the default.  Memory estimates and old
+    # OOM samples only raise a review risk; they never rewrite the strategy.
+    strategy = strategy_for(total, declared, request)
     if declared and strategy == "windowed_long_video" and not request.get("frames"):
         wf = choose_window_frames(total)  # Mirror the existing explicit build default.
+    warnings = []
     if not key and not declared and not request and total <= SINGLE_PASS_MAX_FRAMES:
-        result["warning"] = "单窗仅为接口候选，主机容量未知"
+        warnings.append("单窗仅为接口候选，主机容量未知")
+    if strategy == "single_pass" and cap < total:
+        warnings.append(
+            f"显存风险提示：容量估算约 {cap} 帧 < 实际 {total} 帧；按单窗优先执行，"
+            "不自动拆窗。需要规避风险时由导演显式声明 windowed_long_video，"
+            "或实际 OOM 后按失败记录重新决策")
+        result["risk"] = "memory_budget"
+        result["suggested_strategy"] = "windowed_long_video"
+    if warnings:
+        result["warning"] = "；".join(warnings)
     if strategy == "windowed_long_video" and transport != "cli":
         return dict(result, action="requires_cli")
     if strategy not in ("single_pass", "windowed_long_video") or (
@@ -440,15 +462,18 @@ def advise(host, output, scene, req, transport, version, policy):
             growth = max(0, peak - (gpu["total_mb"] - sample["free_mb"]))
             result["observed_growth_mb"] = growth
             if growth >= gpu["free_mb"]:
-                result["warning"] = "当前可用显存不超过上次采样的整卡占用增量，请先复核"
+                result["warning"] = (
+                    (result.get("warning", "") + "；") if result.get("warning") else ""
+                ) + "当前可用显存不超过上次采样的整卡占用增量，请先复核"
             break
     blocks = intervals(p, fps)
     for block in blocks:
         block["advance_start_s"] = min(sec, block["advance_start_s"])
         block["action_end_s"] = min(sec, block["end_s"])
+    risk = (p["frames"] > cap or (gpu is not None and (
+        gpu["free_mb"] < 4096 or result.get("observed_growth_mb", 0) >= gpu["free_mb"])))
     return dict(result, scene_override=override, prompt_windows=blocks,
-                action="review_memory" if p["frames"] > cap or (gpu and (
-                    gpu["free_mb"] < 4096 or result.get("observed_growth_mb", 0) >= gpu["free_mb"])) else
+                action="review_memory" if risk else
                 "verify_host" if not key else "review_before_build")
 
 

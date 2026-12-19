@@ -36,3 +36,5 @@ H3 通用 GUI 已移除，Galgame 的本地标准库服务及浏览器游玩界�
 
 Galgame 的路线节点、分支与演出计划仍由本 Skill 负责；需要背景图、角色立绘、场景变体或配音等能力时，写 `task/capability-requests.json` 并走 `python scripts/h3av.py capability resolve`。视觉小说不因调用 DICI 就强制进入 H3 视频工程，也不把 `project.json`、Tela/CF 节点或模型路线写进 `galgame.json`。
 
+共享执行合同：进入图片/配音批处理时，实际素材统一登记 `assets/manifest.json`（`h3av assets add`）并由 `asset_id` 引用；生成目标与最终交付时长分离时沿用 `postprocess.trim_to_target` 派生口径；视觉审核按作品类型定重点，不套统一时间容差，未实际看图必须标记视觉未执行，不自动判通过。
+

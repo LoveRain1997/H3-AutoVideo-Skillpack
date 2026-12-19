@@ -192,7 +192,12 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - `--quant text` 新增 `auto|nvfp4|nvfp4a8`，缺省由 `int8` 改为 `auto`（有 w4a8 / nvfp4a8 文本编码器时会自动选）。本包仍显式写 `text=int8`（`execution-policy.json.tela_text_quant`），保证不同机器产物一致；要用 4-bit 文本编码器就显式改这个字段，不要依赖 auto。
 - 采样器扩到 10 个（`lcm` / `euler` / `piflow` / `res_2s` / `euler_ancestral` / `res_multistep` / `dpmpp_2m` / `dpmpp_2m_sde` / `er_sde` / `dpmpp_3m_sde`）。模板默认 `lcm` 不变；带历史槽的采样器分窗时必须用 `pin` / `pin:carry`，`warmup` / `average` 只适用于 0-history sampler。
 - 新增 serve/render 参数：`--gpu-limit`、`--preload-codecs`、`--window-blend auto|average|pin[:carry]|warmup[:steps[:carry]]`。`server` 通道把窗口参数交给 `tela serve` 启动层；`cli` 通道由 Runner 按段级 `window_plan` 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope` 到 `tela render`。`windowed_long_video` 默认 `124` 帧 / overlap `22` / `warmup:4:5`（有 guide 时 `average`），`rope=global`；窗口数由构建期计算，不手填。
-- 独立超分通道（`-i clip.mp4 --upscaler RelayVSR|SeedVR2|SeedVR2-7B`）与生成解耦。0.5.19+ 才暴露 `--upscaler`；本包在 `tools/tela_upscale.py` 接通，`h3av upscale` 默认 dry-run，`--execute` 才执行；Runner 用 `--upscale` / `execution-policy.json.upscale` 接线，**默认关闭**。命令行会带 `--models <tela_models>`，与 serve/render 共用同一个模型根；非 ASCII 输入/输出自动复制到纯 ASCII 工作目录并在结束后清理。只在全片合并后超分，不逐段超分；不调用任何本地第三方 CLI。通用修饰符 `vae` / `quant` / `seed` 三条路线都可用，路线专属项才按 `relayvsr` / `seedvr2` 区分。
+- 独立超分通道（`-i clip.mp4 --upscaler RelayVSR|SeedVR2|SeedVR2-7B`）与生成解耦。0.5.19+ 才暴露 `--upscaler`；本包在 `tools/tela_upscale.py` 接通，`h3av upscale` 默认 dry-run，`--execute` 才执行；Runner 用 `--upscale` / `execution-policy.json.upscale` 接线，**默认关闭**。命令行会带 `--models <tela_models>`，与 serve/render 共用同一个模型根；非 ASCII 输入/输出自动复制到纯 ASCII 工作目录并在结束后清理。只在全片合并后超分，不逐段超分；不调用任何本地第三方 CLI。通用修饰符 `vae` / `quant` / `seed` 三条路线都可用，路线专属项才按 `relayvsr` / `seedvr2` 区分。**分段放大（2026-12）**：Tela 独立超分会把整段输出帧缓存在主机内存里，估算超过总物理内存一半时 `run_upscale` 自动按关键帧无损流拷贝切段（`--segment-seconds N` 可按秒数强制切），逐段调用同一条 Tela 命令后 concat 视频并回填原音频、核对帧数；关键帧过稀导致单段仍超硬上限（80%）时退到精确帧边界重编码切段；`--no-segment` 可关闭自动分段。
+- 独立超分的权重与实测口径（2026-12-18，RTX 5080 16GB · Tela 0.5.22 · SeedVR2 3B INT8 @2162×3848）：
+  - 权重：Tela 只认带 `positive_conditioning` / `negative_conditioning` 的转换版 checkpoint——`Comfy-Org/SeedVR2` 的 `diffusion_models/seedvr2_3b_int8_convrot.safetensors` + `vae/seedvr2_ema_vae_fp16.safetensors`（已跑通）；社区 fp16 重存版缺这两个张量，报 `unrecognized --upscaler checkpoint`。`relayvsr` 只认 x2 / x4 固定倍率（`relayvsr_x2_lightx2v_int8_convrot.safetensors` + `vae/relayvsr_flash_vae_x2_fp32.safetensors`）；`seedvr2` / `seedvr2-7b` 支持任意 x1.0–x4.0（4K 竖屏 832×1480 走 x2.6 → 2162×3848，输出宽高取偶）。取法见仓库 `TELA_SETUP_GUIDE.md` §4「可选：独立超分权重」，`tela_env.py check` 不查这类权重。
+  - 显存：4K SeedVR2 3B INT8 峰值 10.76 GiB（16GB 卡够用），GPU 利用率 99%；分段放大不改变单帧显存峰值，显存吃紧靠 `TELA_VRAM_BUDGET` / 降倍率或分块。
+  - 耗时：约 4.3 s/帧（150 帧 ≈ 648 s，其中 enc 151 s / dit 50 s / vae 435 s，VAE 解码占大头）。
+  - 主机内存：Tela 独立超分把整段输出帧缓存在内存里，实测约 200 MB/帧（150 帧 4K 工作集峰值 ≈ 30 GB）；整片直接跑会 `bad allocation`，靠上面的自动分段解决（估算系数按 8 倍 RGB24 单帧、按总物理内存取预算）。
 - `tela doctor --json` 顶层（`gpu` / `models` / `media` / `host`）未变，`models.checkpoints[]` 多了 `capabilities` / `family` / `format` / `bytes` / `source`，现有解析按 `name` / `format` 读取，兼容。
 - **同机多版本**：`TELA_BIN` 指哪个二进制就跑哪个。`tools/tela_env.py check` 会在 `build/` 下有更新版本时打印「注意：当前用的是 X，但已有 Y」，但不会自动切换；换版本改 `TELA_BIN` 或传 `--tela-bin`。
 
@@ -246,7 +251,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - 预量化权重上的 LoRA 模式按权重族分开：INT8/BF16 用 `:fold`（官方 Ref2VA 默认）或 `:branch` / `:ref`；INT4/NVFP4 只能用 `:branch` / `:ref`。`lcm` 采样必须配 LoRA。
 - 参考输入的扩展名在 Tela 认的清单里。
 - 引导视频恰好 24 fps（不满足报错）；比本段长只告警（Tela 只按开头的帧做动作）；`audio=forced` 时引导视频必须带音轨。
-- **窗口计划**：构建期给每段写 `render_strategy` 与 `window_plan`。≤651 帧走 `single_pass`；超过自动 `windowed_long_video`。窗口帧数必须落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 计算并与 ` || ` 提示词块数完全一致；不一致直接构建失败。`server` 只允许 `single_pass`，`windowed` 第一阶段只走 `cli`；HTTP 请求级 `window_*` 会被静默忽略。
+- **窗口计划**：构建期给每段写 `render_strategy` 与 `window_plan`。引擎支持且未显式分窗时 **single_pass 优先**（≤651 帧）；显存估算或历史 OOM 只给出风险提示/`action=review_memory`，**不自动拆窗**；超过 651 帧、导演显式声明 `windowed_long_video`，或 OOM 证据确认后才进入窗口化。窗口帧数必须落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 计算并与 ` || ` 提示词块数完全一致；不一致直接构建失败。`server` 只允许 `single_pass`，`windowed` 第一阶段只走 `cli`；HTTP 请求级 `window_*` 会被静默忽略。生成窗口不是导演镜头：执行层分窗不要求导演重写镜头结构。
 - **段长上限**：CF 当前打包工作流单 Job >15 秒报错，需 AddGuide 或新建 Tela 项目；Tela single_pass ≤651 帧（约 27.1 s），超过自动进入窗口化，不靠缩时长凑。
 
 **不要把 15 秒写进 Tela 的 `max_segment_seconds`。** 旧 ComfyUI 模板的 15 被复制进 Tela 工程时，构建会以 `templates/tela/profiles.json` 的 600 秒为唯一事实源覆盖它；显式 `single_pass` 超过 651 帧会被 `tela_window_plan.plan()` 直接拒绝，不能再靠“多切几个 Job”绕过。
@@ -275,9 +280,9 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 | H3 实际出片长度 | `frames / 24`，帧数只能是 **17k+5**（5 / 22 / 39 / 56 … 328） | 328 帧 = 13.6667 s |
 
 - 差异量级由网格决定：24 fps 下一格是 1 帧 ≈ 0.0417 s，段末最多差半格到一格，常见 0.2–0.5 s；段越长绝对差越大。这是 Tela/H3 的运行时行为，不是提示词写错、不是音频切错、也不是构建失败。
-- **不做任何对齐动作**：不裁剪视频到音频长度、不拉伸音频、不为了“刚好等于段长”改秒数或改帧数、不在提示词里写“exactly N seconds”去逼引擎（写了也不会照做）。音频原样复制，视频按引擎输出帧数交付。
-- **不设校验脚本**：没有“视频时长 = 音频时长”这类断言，`final_format.py` / Runner 预检 / 构建门禁都不检查这一项；`tools/final_format.py` 只把 `duration_audio` 当合同读取，不当运行时断言。
-- 交付与说明里**不要**把这个差异写成“已知问题”或“限制”；它就是口径的一部分（用户 2026-12-08 定稿：合理差异，已接受）。
+- **生成时长与交付时长分离**：`gen_build_config` 写入 `postprocess`，明确 `target_seconds`、`generation_frames`、`generation_fps`、`generation_seconds`、`trim_to_target`、`trim_frames`、`delivered_seconds`。单段生成文件保持原样供审计/续跑；合并后 Runner 在视频与音频同一交付时钟上裁到目标帧（例如目标 9.66s → 生成 243 帧/10.125s → 交付 232 帧/9.667s）。裁切重编码不拉伸、不改目标秒数；固定帧率存在帧级量化误差，不能承诺任意小数秒绝对精确。
+- **不设时长相等断言**：`final_format.py` / 构建门禁不要求生成时长等于音频；交付审查针对裁切后的成片，跨段参考帧取实际保留的尾帧而不是被裁掉的生成尾部。
+- 交付与说明里**不要**把这个差异写成“已知问题”或“限制”；它由 `postprocess` 显式记录并处理。
 
 ## 9.5 参考工作流库（参数吸收）
 
@@ -343,7 +348,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - 舞蹈/动作迁移两个引擎都支持，**默认都只送 1 条参考视频**（多条直接报错；显式 concat 才拼、且合计 ≤12 秒；多条 guide 各自进 conditioning + VAE，实测容易爆显存）。ComfyUI 的 `ref_videos` 节点上限 3 条、Tela 0.4.36+ 可 4 条，只有显式 `guide_mode: "slots"` 才用多槽。判断某份 CF 工作流能不能做，看 `workflow-capability.md` 的「动作/舞蹈引导视频」=「已接 N / 3 条」，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。CF 的空 guide 槽必须摘链，否则 `video=""` 会报 `could not be loaded with cv`。
 - 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**在 CF 侧走 `video_input_slots`（每槽一个 `VHS_LoadVideo`）→ `ref_videos.ref_video_k`，在 Tela 侧走段级 `video_input` 映射到 `ref_video_0`（多段由版本决定直送/拼接）。视图生成只按字段语义归一（`ref_video*` → `ref_video_0`；旧工程的 `chain_last_frame` 只按兼容语义读，新视图不生成该字段），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265/301。
 - Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
-- **Tela 长视频是窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不是“永久禁止分窗”**：≤651 帧走 `single_pass`（约 27.1 s）；超过或显式要求时走 `windowed_long_video`。窗口帧数落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算；提示词用 ` || ` 一窗一块，块数不等于窗口数直接失败。`windowed` 第一阶段只允许 `tela_transport=cli`；`server` 的请求级窗口参数会被忽略，只能把真实帧数写进 `tela_serve_args`。
+- **Tela 长视频是窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不是“永久禁止分窗”**：≤651 帧单窗优先（约 27.1 s），显存风险只提示不自动分窗；超过引擎上限、显式要求或 OOM 证据确认后才走 `windowed_long_video`。651 帧只是当前模型/分辨率/量化/音频/实测记录相关的候选上限，不是所有设备的固定安全阈值。窗口帧数落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算；提示词用 ` || ` 一窗一块，块数不等于窗口数直接失败。`windowed` 第一阶段只允许 `tela_transport=cli`；`server` 的请求级窗口参数会被忽略，只能把真实帧数写进 `tela_serve_args`。
   为什么强调 `rope=global`：窗口化时 `rope=local` 会让每个窗口从 0 起算，晚窗口把开场描述当成自己的开头——实测 13.4 s 段 6 窗时 9 s 后又回跪。全局时间轴可避免这种重读；提示词仍要按窗口分块，不能整段重复。
   实测：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧单窗跑通，峰值 14.99 GB、单段 5 分 03 秒（旧版 6 窗 6 分 08 秒，更慢）。651 帧 / 30 s / 60 s 的真实接缝尚未实测；不得把离线合同测试当作样片通过。
   **1.0MP 是 16GB 档的实测建议值，不是 Tela 引擎硬上限**：硬约束只有宽高为 32 倍数、帧数在 `17k+5` 网格、模板槽位。1.2MP（如 9:16 的 832×1472）允许执行，构建期只打印显存风险 warning；OOM 原样报错，不自动降档。
