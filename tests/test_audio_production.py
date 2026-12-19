@@ -120,6 +120,73 @@ class Audio(unittest.TestCase):
                 path.write_bytes(b"fixture")
         return paths
 
+    def test_ace_lyrics(self):
+        from unittest.mock import patch
+
+        paths = self.fake_paths()
+        words = self.root / "中文.txt"
+        words.write_text("[Chorus]\n向光而行", encoding="utf-8-sig")
+        args = argparse.Namespace(
+            backend="ace", prompt="Dance pop", seconds=30, seed=3, lyrics_file=words
+        )
+        with patch.object(ap, "locations", return_value=paths):
+            song = ap.prepare(self.root, args)
+            with (
+                patch.object(
+                    ap, "publish", side_effect=lambda job, fn: fn("test.flac")
+                ),
+                patch.object(subprocess, "run") as run,
+            ):
+                ap.launch([song], None)
+                self.assertIn("--lyrics-file", run.call_args.args[0])
+                self.assertEqual(
+                    run.call_args.kwargs["input"].decode(), "[Chorus]\n向光而行"
+                )
+            words.write_text("[Chorus]", encoding="utf8")
+            with self.assertRaises(ValueError):
+                ap.prepare(self.root, args)
+            args.lyrics_file = None
+            self.assertNotEqual(song["key"], ap.prepare(self.root, args)["key"])
+            args.lyrics = "x" * 4096
+            with self.assertRaises(ValueError):
+                ap.prepare(self.root, args)
+
+    def test_ace_service(self):
+        import audio_batch as batch
+        from unittest.mock import patch
+
+        job = dict(backend="ace", base=str(self.root))
+        with (
+            patch.dict("os.environ", {"ACEMUSIC_HOST": ""}),
+            patch.object(
+                subprocess,
+                "check_output",
+                side_effect=[
+                    b'{"running":true}',
+                    b'{"running":false}',
+                    b'{"running":true,"busy":false}',
+                ],
+            ),
+            patch.object(subprocess, "run") as run,
+        ):
+            with batch.ace_session(job):
+                pass
+            run.assert_not_called()
+            with batch.ace_session(job):
+                pass
+            self.assertEqual(run.call_args.args[0][1:3], ["service", "stop"])
+
+    def test_music_handoff(self):
+        self.make_sound("music", [4000] * 4)
+        args = argparse.Namespace(id="music", target="game")
+        result = ap.music_source(self.root, args)
+        self.assertEqual(ap.samples(self.root / result["bgm_file"]), 192000)
+        args.target = "drama"
+        self.assertEqual(
+            ap.music_source(self.root, args)["non_diegetic_score"]["audio_asset_id"],
+            "music",
+        )
+
     def test_preview(self):
         from unittest.mock import patch
 
@@ -457,6 +524,7 @@ class Audio(unittest.TestCase):
             patch.dict("os.environ", {"H3AV_HOME": str(self.root / "home")}),
             patch.object(ap, "locations", return_value=paths),
             patch.object(ap, "launch", side_effect=fake),
+            patch.object(batch, "ace_session"),
             patch.object(batch.host, "probe", return_value={"gpu": {"free_mb": 12000}}),
         ):
             preview = batch.produce(self.root, args)

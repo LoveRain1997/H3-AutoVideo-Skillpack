@@ -850,6 +850,12 @@ def drive_tracks(root, plan, cfg):
 def prepare(root, args, plan=None):
     """Resolve a single request for both render and episode production."""
     backend = args.backend
+    lyrics = getattr(args, "lyrics", None)
+    lyric_file = getattr(args, "lyrics_file", None)
+    if lyric_file is not None:
+        lyrics = Path(lyric_file).read_text(encoding="utf-8-sig")
+    if lyrics is not None and backend != "ace":
+        raise ValueError("歌词只适用于 ACE")
     paths = locations()
     info = doctor()["backends"]
     if info[backend]["missing"] or (backend == "moss" and info["effects"]["missing"]):
@@ -876,7 +882,17 @@ def prepare(root, args, plan=None):
             or not 0 < args.seconds <= (30 if backend == "moss" else 600)
         ):
             raise ValueError("请指定声音描述和有效时长")
-        request = dict(prompt=args.prompt, seconds=float(args.seconds), seed=args.seed)
+        request = dict(
+            prompt=args.prompt.strip(), seconds=float(args.seconds), seed=args.seed
+        )
+        if backend == "ace":
+            if lyrics is not None:
+                lyrics = lyrics.strip()
+                if not re.sub(r"\[[^\]]*\]", "", lyrics).strip():
+                    raise ValueError("歌曲需要实际歌词，纯音乐请省略歌词参数")
+                request["lyrics"] = lyrics
+            if len(args.prompt) + len(lyrics or "") > 4096:
+                raise ValueError("ACE 描述与歌词合计不能超过 4096 字符")
         if backend == "moss":
             request["weights"] = str(paths["effects"])
         inputs = {}
@@ -940,6 +956,8 @@ def publish(job, generate):
         receipt.update(
             status="UNREVIEWED", sha256=assets._sha256_file(out), audio=streams[0]
         )
+        if job["backend"] == "ace":
+            assets.write_json_atomic(stage / "music-request.json", job["request"])
         assets.write_json_atomic(stage / "result.json", receipt)
         stage.rename(folder)
 
@@ -1027,14 +1045,16 @@ def launch(jobs, log):
                     "run",
                     "--json",
                     "--duration",
-                    str(req["seconds"]),
+                    format(req["seconds"], "g"),
+                    *(["--lyrics-file", "-"] if "lyrics" in req else []),
                     "--seed",
                     str(req["seed"]),
                     "-o",
                     str(out),
                     "--",
                     req["prompt"],
-                ]
+                ],
+                req["lyrics"].encode("utf8") if "lyrics" in req else None,
             ),
         )
     else:
@@ -1242,6 +1262,59 @@ def mux(root, folder, doc, video):
     return receipt
 
 
+def music_source(root, args):
+    """Prepare an approved source without changing a video plan or starting generation."""
+    source, row = audio_file(root, args.id, "music")
+    result = dict(
+        asset_id=args.id, source=str(source), sha256=row["sha256"], target=args.target
+    )
+    if args.target == "dance":
+        script = Path(__file__).parent / "audio-lyric-splitter/scripts/analyze_audio.py"
+        dest = local(root, "audio/music-analysis/" + row["sha256"] + ".json")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+            data = Path(tmp) / "analysis.json"
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-X",
+                    "utf8",
+                    "-B",
+                    str(script),
+                    str(source),
+                    "--out",
+                    str(data),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+            facts = read(data)
+            assets.write_json_atomic(dest, dict(facts, source_sha256=row["sha256"]))
+        result.update(
+            analysis=str(dest),
+            bpm_candidate=facts["bpm"],
+            next="核对首拍、半倍速和歌词，再进入 music-analysis 与整舞编排",
+        )
+    elif args.target == "game":
+        dest = local(root, "audio/music/" + row["sha256"] + ".wav")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+            wav = Path(tmp) / "bgm.wav"
+            decode_audio(source, wav)
+            if dest.exists():
+                if assets._sha256_file(dest) != assets._sha256_file(wav):
+                    raise ValueError("既有 BGM 已变化，拒绝覆盖")
+            else:
+                wav.rename(dest)
+        result["bgm_file"] = dest.relative_to(root).as_posix()
+    elif args.target == "drama":
+        result["non_diegetic_score"] = {
+            "audio_asset_id": args.id,
+            "duck_under_dialogue": True,
+        }
+    return result
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="h3av audio")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -1254,6 +1327,7 @@ def main(argv):
         "extract",
         "register",
         "render",
+        "music-source",
         "produce",
         "plan",
         "compose",
@@ -1268,6 +1342,7 @@ def main(argv):
                 "extract": "截取待审试音",
                 "register": "登记已审音频",
                 "render": "预览后端请求，显式 --execute 才执行",
+                "music-source": "已确认音乐交给舞蹈分析、短剧或游戏",
                 "produce": "整集声音分批制作，默认只列待办，--execute 串行执行并续作",
                 "plan": "核对场景与音频资产",
                 "compose": "合成母轨与对白切片",
@@ -1291,6 +1366,10 @@ def main(argv):
     reg.add_argument("--line")
     for field in ("id", "approval", "sha256"):
         reg.add_argument("--" + field, required=True)
+    ops["music-source"].add_argument("--id", required=True)
+    ops["music-source"].add_argument(
+        "--target", choices=["dance", "game", "drama"], required=True
+    )
     batch = ops["produce"]
     batch.add_argument(
         "--backend",
@@ -1304,6 +1383,9 @@ def main(argv):
     )
     run = ops["render"]
     run.add_argument("--backend", choices=["index", "moss", "ace"], required=True)
+    words = run.add_mutually_exclusive_group()
+    words.add_argument("--lyrics", help="ACE 歌词正文，省略歌词制作纯音乐")
+    words.add_argument("--lyrics-file", type=Path, help="带段落标签的 UTF-8 歌词")
     run.add_argument("--prompt")
     run.add_argument("--line")
     run.add_argument("--seconds", type=float, default=0)
@@ -1332,6 +1414,8 @@ def main(argv):
                 result = extract(root, args)
             elif args.action == "register":
                 result = register(root, args)
+            elif args.action == "music-source":
+                result = music_source(root, args)
             elif args.action == "produce":
                 import audio_batch
 

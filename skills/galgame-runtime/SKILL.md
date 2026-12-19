@@ -102,3 +102,5 @@ python galgame_launcher.py --project galgame.json
 10. 「导出 .rpy」返回的 `script.rpy` 通过导出自检（label/jump/image/menu/return 一致性），坏格式请求返回 400，自检失败返回 422 并带问题清单。
 
 节点一次性音效可用 sfx_file 指向项目内 WAV。进入节点播放，离开时停止，读档与继续游戏不重复触发。保留独立的 sfx_click。可用 audio render --backend moss 预览请求，授权生成并试听后再绑定。
+
+Web 节点 bgm_file 指向已确认 WAV，相同路径延续，不填即停。用 audio music-source --target game 转换已审音乐。导出 Ren’Py 时另核对声音。

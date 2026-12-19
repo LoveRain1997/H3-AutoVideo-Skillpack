@@ -1,6 +1,7 @@
 """Build an in-memory episode queue from the director plan and candidate receipts."""
 
 import argparse
+import json
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -33,6 +34,36 @@ def exclusive_audio():
         yield
 
 
+@contextmanager
+def ace_session(job):
+    """Release only a local service started for this call. Leave preexisting sessions alone."""
+    if job["backend"] != "ace" or os.getenv("ACEMUSIC_HOST"):
+        yield
+        return
+    exe = str(Path(job["base"]) / "bin/acemusic.exe")
+
+    def status():
+        return json.loads(subprocess.check_output([exe, "ps", "--json"], timeout=15))
+
+    started_here = status().get("running") is False
+    try:
+        yield
+    finally:
+        if started_here:
+            state = status()
+            if (
+                state.get("running")
+                and not state.get("busy")
+                and not state.get("generating")
+            ):
+                subprocess.run(
+                    [exe, "service", "stop", "--json"],
+                    check=True,
+                    timeout=90,
+                    stdout=subprocess.DEVNULL,
+                )
+
+
 def execute(root, jobs, min_free_mb=0, plan_hash=None):
     if not jobs:
         return []
@@ -60,7 +91,7 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None):
                 log.parent.mkdir(parents=True, exist_ok=True)
                 start = time.monotonic()
                 try:
-                    with log.open("xb") as stream:
+                    with log.open("xb") as stream, ace_session(batch[0]):
                         audio.launch(batch, stream)
                     if not all(audio.cached(j) for j in batch):
                         raise ValueError("候选缺失")
@@ -167,6 +198,7 @@ def requests(plan):
                                 [item.get("source"), item.get("acoustic_character")],
                             )
                         ),
+                        lyrics=item.get("production_lyrics"),
                         seconds=span,
                         seed=item.get("production_seed", 0),
                     )
@@ -202,6 +234,7 @@ def produce(root, args):
                 backend=row["backend"],
                 line=row.get("line"),
                 prompt=row.get("prompt"),
+                lyrics=row.get("lyrics"),
                 seconds=row.get("seconds"),
                 seed=row.get("seed"),
             )

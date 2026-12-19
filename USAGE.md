@@ -718,3 +718,23 @@ python scripts/h3av.py subtitle burn --video film.mp4 --file approved.ass --out 
 4. 使用已验证的 EDL 可执行 `python scripts/h3av.py subtitle sidecar --project P --out film.srt`，读取显式填写的 subtitles，不从台词自动猜时间。只改字幕不会使剪辑母版失效。交付前用目标设备检查开头、切点、末尾、字幕开关和中文缺字。技术成功不代表排版已审。
 
 依据：[FFmpeg subtitles/libass](https://ffmpeg.org/ffmpeg-filters.html#subtitles-1)、[FFmpeg 流复制](https://ffmpeg.org/ffmpeg.html#Streamcopy)、[VLC 字幕说明](https://docs.videolan.me/vlc-user/desktop/3.0/en/basic/subtitles.html)。
+
+## ACE 写歌与配乐
+
+按 [ACE 制作指南](references/ace-music.md) 写听觉描述和 UTF-8 歌词。P 可为空工作目录。预览命令如下，仅授权生成后追加 --execute。首次启动可能长时间预热。纯音乐省略 --lyrics-file，演唱可选 --lyrics 或 --lyrics-file。单次 0 到 600 秒之间，最长 600 秒。
+
+```powershell
+python scripts/h3av.py audio render --project P --backend ace --prompt "Mandarin dance pop, bright female lead, steady kick, rising chorus" --lyrics-file lyrics.txt --seconds 30 --seed 7
+python scripts/h3av.py audio render --project P --backend ace --prompt "Instrumental chamber score, felt piano, cello, restrained late swell" --seconds 15
+```
+
+试听确认后才登记，选一个目标执行。候选文件放在 audio/candidates 下，生成请求保存在 music-request.json。只交付歌曲可以直接交付选定 FLAC 和歌词。
+
+```powershell
+python scripts/h3av.py audio register --project P --kind music --id theme --file FILE --sha256 HASH --approval "实际确认记录"
+python scripts/h3av.py audio music-source --project P --id theme --target dance
+python scripts/h3av.py audio music-source --project P --id theme --target drama
+python scripts/h3av.py audio music-source --project P --id theme --target game
+```
+
+舞蹈输出真实母带路径与分析文件，交给现有全曲分析和编舞。短剧返回可填入 audio_direction 的配乐对象，游戏生成节点可用的 WAV 相对路径。以上操作不自动提交视频任务。短剧按需在音乐对象设置 production_prompt 与可选 production_lyrics，音效保持原生优先。
