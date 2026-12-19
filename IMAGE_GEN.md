@@ -200,6 +200,10 @@ python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/
 
 **待生成运行时参考**：packet 中的 `status: preview_pending` 槽在视频生成前没有真实帧。`render-all` 按 Job 顺序处理时，只把前序 Job 已渲染的同源 receipt 静帧作为该槽的**预演专用承接图**并写入 `preview-run.json` 与最终 manifest；它永不写回正式 reference-map、首帧或视频输入。承接必须来自 `previews/storyboard/` 下有 `source.json` + `preview-run.json` 的真实预演静帧、Job 与图片哈希一致；`capture.mode=start/end` 只接受 `moment=entry/exit` 的明确首/末镜预演，`hero` 或动作时刻静帧不是首尾帧，默认阻断。项目显式声明 `storyboard_preview.allow_approximate_runtime_standin: true` 时才可作为近似承接，替换记录写 `approximate: true` 并记 `upstream_moment`，不得冒充真实视频帧。单独 `render` 某个依赖运行时槽的镜头时，必须显式传 `--runtime-preview JOB=PATH`（或 `JOB:MODE=PATH`）；不得伪造占位图或跳槽。
 
+**动作依赖继承与断点续跑**：声明 `depends_on` 的下游动作时刻在生成时会真实接收上游已选定静帧作为动态参考输入（排在 references 与原生首尾帧之后，slot 为 `dep_<moment_id>`）；`render` 必须提供 `--dependency-image MOMENT_ID=PATH`，`render-all` 按拓扑顺序自动解析同 Job/Shot 的上游静帧并核对上游 `source.json` 的 Job/Shot/Moment 与所选图哈希，实际输入写入 `preview-run.json` 的 `action_dependency_inputs` 与 `pack.json` 的 `shots[].action_dependency_inputs`。上游静帧变更后 `pack`/`validate_manifest` 会拒绝仍引用旧哈希的下游图。多候选时 `render-all` 支持 `--select STEM=N`（或全局 `N`）；选中失败后可用 `--resume` 复用已渲染候选，并用 `--select STEM=N --resume` 改选另一张已生成候选，不重新调用引擎；若静帧提示词文件变化则 `--resume` 阻断并提示重渲。内容指纹现同时绑定计划子树与去除 `<Picture N>` 编号及 action_storyboard 用法句后的提示词正文（v3）：只改编号/动作参考绑定位置可复用静帧，真实改写画面语义（睁眼→闭眼、左侧→右侧、机位/动作/光照）会使旧预演内容失效。
+
+**动作参考绑定身份**：`action_binding_errors` 与 Runner preflight 共用同一校验实现，按 `(Job, Shot, Moment, control, sha256)` 核对已批准回执：`storyboard_panels` 必须匹配本 Job 本 Shot 的 `action_montages`，`reference_images` 必须匹配本 Job 本 Shot 对应动作时刻静帧；并检查所有 `required_model_input` 的动作节点均被对应参考覆盖。跨 Job 借用其它镜头的宫格或普通 hero 图不能满足绑定。该合同对 Drama / Dance / Motion Transfer 等任何声明了 `action_previsualization` 的路线生效，不依赖 route 名称。
+
 ### 第二步：合成纯图片宫格并逐镜检查
 
 全部镜头渲染完成后，离线合成纯图片宫格分镜板与绑定清单（3 列 × 3 行，每页最多 9 镜，自动分页；只贴真实生成图，不叠文字卡、示意卡或参数标注）：

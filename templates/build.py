@@ -823,8 +823,24 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
             scene["shot_id"] = it["shot_id"]
         if mode == "drama" and "shots" in it:
             scene["shots"] = int(it["shots"])
-        if mode == "drama" and isinstance(it.get("action_previsualization"), dict):
-            scene["action_previsualization"] = it["action_previsualization"]
+        if isinstance(it.get("action_previsualization"), dict):
+            if mode == "drama":
+                scene["action_previsualization"] = it["action_previsualization"]
+            else:
+                # Shared action-previsualization contract for dance / motion_transfer / galgame:
+                # validate with the same builder rules instead of restricting it to drama.
+                ap_in = it["action_previsualization"]
+                built_ap = _job_action_previsualization(
+                    {"shot_refs": ["__scene__"]}, {"__scene__": {"action_previsualization": ap_in}},
+                    sid, 0.0, float(it.get("seconds") or 0))
+                if built_ap:
+                    by_mid = {str(m.get("id")): m for m in (ap_in.get("moments") or [])
+                              if isinstance(m, dict) and m.get("id")}
+                    for row in built_ap.get("moments") or []:
+                        src_m = by_mid.get(row["id"]) or {}
+                        if src_m.get("shot") not in (None, ""):
+                            row["shot"] = int(src_m["shot"])
+                    scene["action_previsualization"] = built_ap
         try:
             scene["prompt"] = read_prompt(
                 root / resolve(prompt_file, variables, label, errs), sid, prompt_contract)

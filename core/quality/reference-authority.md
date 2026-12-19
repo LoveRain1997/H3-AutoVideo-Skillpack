@@ -55,9 +55,9 @@
 - **不提供**人物身份、服装、场景空间、道具造型权威，也不覆盖它们（`forbid` 必写；身份/服装/场景仍由各自权威参考决定）。
 - **不是首帧、不是原生关键帧**：`keyframe_control` 只能是 `storyboard_panels`（动作宫格）或 `reference_images`（单张关键接触姿态）；禁止 `native_keyframe`、禁止 `opening_keyframe` 或首尾帧字段；不占用 `first_frame` / `last_frame`；不默认继承到下一段，须用 `scope` / `effective_scope` 限定到具体 Job/镜头。
 - 编译进 `reference-resolution.json` 的普通 Picture 槽（有 `<Picture N>` 标签与 `input_slot`，`file_sha256` 可核验），并纳入槽位容量检查；Tela 上它是软参考（pin 只能是 `none`），ComfyUI 上它是普通参考图输入。是否真的被模型逐格遵循不属于脚本保证范围；脚本只核对它确实进入输入链路且来自已批准的动作宫格或动作时刻图。
-- 已批准回执（`task/storyboard-preview.json`）是来源凭据：动作参考的图片哈希必须等于回执里的某个 `action_montages[].sha256` 或镜头图 `shots[].sha256`；未审阅图片不能充当动作参考（`E_ACTION_REF_UNVERIFIED`）。
+- 已批准回执（`task/storyboard-preview.json`）是来源凭据：动作参考必须按 `(Job, Shot, Moment, control, sha256)` 匹配本 Job 本 Shot 的回执条目——`storyboard_panels` 对应本 Shot 的 `action_montages`，`reference_images` 对应本 Shot 某个动作时刻静帧；并覆盖全部 `required_model_input` 节点。跨 Job 借用其它镜头宫格、把普通 hero 图当动作参考、只覆盖部分必需动作节点或未审阅图片都阻断（`E_ACTION_REF_UNVERIFIED` / `E_ACTION_REF_MISSING`）。
 - 动作宫格不是硬时间控制：多时间点精确钉帧需要另行验证的能力证据；普通动作参考以软参考输入，正文写 `<Picture N>` 的有序动作规划用法，由作者时间轴决定发生时刻。
-- 动作时刻可写可选 `state_ref`（本 Scene `blocking.state_timeline` 的 `state_id`）、`camera_ref`（本 Scene `camera_events[].event_id`）与 `depends_on`（同 Shot 更早/同时刻节点 + 继承维度 `pose/blocking/equipment/damage/environment/camera`）。依赖是静态图生成的 DAG：禁止循环、未来依赖和未知 ID；无依赖可并行，有依赖按拓扑顺序生成，每次仍传永久锚点，上游图只继承列出的动态维度，硬切可断开图像依赖但保留世界状态。剧本时间用 Scene 时钟，编译为 Job 本地时间，不与成片 timecode 或源视频时间混用。
+- 动作时刻可写可选 `state_ref`（本 Scene `blocking.state_timeline` 的 `state_id`）、`camera_ref`（本 Scene `camera_events[].event_id`）与 `depends_on`（同 Shot 更早/同时刻节点 + 继承维度 `pose/blocking/equipment/damage/environment/camera`）。依赖是静态图生成的 DAG：禁止循环、未来依赖和未知 ID；无依赖可并行，有依赖按拓扑顺序生成，每次仍传永久锚点，上游选定静帧按 `dep_<moment_id>` 作为真实输入传给下游生图并记录上游哈希，`inherit` 只列出继承维度，硬切可断开图像依赖但保留世界状态。剧本时间用 Scene 时钟，编译为 Job 本地时间，不与成片 timecode 或源视频时间混用。
 
 ## 4. 现有系统落地
 

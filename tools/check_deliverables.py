@@ -617,6 +617,9 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if not preview_issues:
             res.add("storyboard_preview", "VALID", "approved real-image storyboard preview matches current project.json")
+    # Action previsualization is a shared contract across routes: validate whenever the
+    # project declares required action input, independent of the route's preview policy.
+    if scope in ("build", "generate") and not series_root and (root / "project.json").is_file():
         action_issues = sp.action_binding_errors(root)
         for issue in action_issues:
             res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
@@ -991,6 +994,7 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
         if route == "drama":
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
+        if (root / "project.json").is_file():
             for issue in sp.action_binding_errors(root):
                 res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
         return [{"code": e["code"], "reason": e["detail"]} for e in res.errors]
