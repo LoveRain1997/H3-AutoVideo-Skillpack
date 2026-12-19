@@ -44,7 +44,7 @@ This table is a design palette, not a checklist. Choose the pattern that serves 
 | A face or eye reveal | settle to close and hold; the camera stops before the reveal completes |
 | An extension line (backbend, leg line) | low side placement, hold through the extension, no drift |
 | The scale of the space | retreat to wide or let her leave the frame |
-| A peak that must be remembered | lock the frame (Hero lock) through the peak and the breath after it |
+| A peak that must be remembered | lock the frame (Hero lock) through the peak and the breath after it, or hold a Moving Hero composition while the camera travels with the peak if motion itself is the memory point |
 | A relation between two points in space | shoulder pass or occlusion-reveal, timed to her crossing |
 
 ## 6. Camera block — five parts, written once
@@ -64,6 +64,8 @@ Write the block in design order, one continuous sentence chain: placement → fi
 ## 8. Hero lock
 
 When a technique, landing, face reveal or line must read clearly, the camera locks into a stable composition through the peak and the breath after it, then either settles or hands off. During the lock, the framing holds; motion inside the frame carries the shot.
+
+Hero lock is one choice, not the default for every peak. **Moving Hero** lets the camera keep moving with a spin, strike, runway pass or glance-back so that speed and travel are part of the memory point: the camera is triggered by the action/impact, travels alongside/around/back with a readable subject, contact point or silhouette, and lands on a clear visual anchor. Motion is the point, not an excuse for aimless drift.
 
 ## 9. Design self-check
 
@@ -98,3 +100,27 @@ A "no" is a design revision, not a score deduction.
 - **镜头是特效的一层**：前景尘雾/雨幕/火星（L1）可短暂遮挡形成纵深，但关键接触点与人物面部不能被长期盖住；`vfx_events[].occludes_action` 为真时写明遮挡时长与让开时机。
 - **精确帧级留到剪辑**：2–3 帧顿帧、单帧剪影反相冲击帧、精确变速曲线，H3 只能请求近似观感，不能保证帧级；导演要求精确帧级时，成片审核后走现有编辑路线处理，不默认与模型生成叠加。
 - **评审关注**：接触点是否可读、轴线是否稳定、摄影机运动是否由动作触发、冲击镜头是否服务交锋而不是炫技；这些是导演/AI 评审判断，脚本不按关键词判分。
+
+## 11. 高速动作摄影与目标重新捕捉（Hit & Run / 舞蹈 / MV 共享）
+
+高速段落的摄影不是"更快地摇镜头"，而是随动作方向、接触和主体落点持续重建观看关系。以下技法是共享调色盘，按导演需要选择，不作为每镜必填：
+
+| 技法 | 短剧/武打 | 舞蹈 / MV | 写清的关键 |
+|---|---|---|---|
+| **Tracking Burst** | 突进/追击时并行加速 | 快速入场、滑步/走秀 | 摄影机与主体并行方向、前景视差、衣料/头发惯性、脚步落点；不是只加运动模糊 |
+| **Whip Pan** | 高速目标切换 | 旋身换位 | 甩摇跨过前景/遮挡后落到新目标；落点方向与轴线可读，不连续乱甩 |
+| **Impact Cut** | 接触瞬间切入眼神/兵器/接触点/受击局部 | 重拍动作特写 | 切入前可读攻防关系，切入后在冲击后重新建立空间 |
+| **Camera Lag** | 冲击后摄影机短暂滞后再追上 | 身体爆发后的跟随 | 滞后方向与受力/位移一致，再回稳；不是随机震动 |
+| **Reacquisition** | 目标出画/被遮挡后重新捕捉落点 | 转身后快速回脸 | 明确新的位置、景别、朝向与下一次攻击/动作方向，不瞬移回旧中心 |
+| **Occlusion Reveal** | 前景身体/柱体/烟尘让开后揭示新攻击 | 裙摆、手臂遮挡转场 | 遮挡物、遮挡时长、让开时机与揭示内容 |
+| **Match on Action** | 跨镜动作相位衔接 | 跨段编舞衔接 | 切在共享动作相位/方向上，下一镜继承动量与支撑，不重新起势 |
+| **Speed Contrast** | 高速攻击接短暂凝滞/受击反应 | 快速编舞接慢速 Hero/回脸 | 快慢由镜头与剪辑对比，精确变速曲线留给后期 |
+| **Moving Hero** | 运动中完成高潮构图 | 旋裙、回眸、走秀高潮 | 摄影机不必停；运动路径有触发与构图落点，脸/接触点/剪影保持可读 |
+
+使用纪律：
+
+- **每次摄影行为都要有新触发**：突进触发跟踪，接触触发切入/滞后，脱离触发重新捕捉；一次镜头内叠加多种行为时，后一个行为必须由新动作/拍点启动，并写清结束构图。
+- **几何可行性仍优先**：并排跟踪不能同时让主体"回头找到镜头"；要正脸/眼神就换到前侧机位或切开，不能一边背跟一边要求正脸。
+- **交叉剪辑重建空间**：高速动作峰值后切情绪特写（呼吸、眼神、手部、他人反应），切回时先给可读的距离/朝向/下一次动作方向；舞蹈/MV 的双人接力、快速段接慢速 Hero 同理，不能把剪辑边界当重置。
+- **速度表达靠参照物与惯性**：主体位移用前景掠过、背景视差、衣料/发丝/尘土拖曳、落点变化表现；速度线/运动模糊只是辅助，不替代物理关系。
+- **评审关注**：重新捕捉是否落在主体/落点、Moving Hero 是否仍有可读焦点、切回后空间是否重建、快慢反差是否服务高潮；由导演/AI 评审判断，脚本不按关键词判分。

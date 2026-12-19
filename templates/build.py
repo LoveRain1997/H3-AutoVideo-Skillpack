@@ -501,7 +501,8 @@ def _job_generation_strategy(jb: dict, shots: dict, job_id) -> dict | None:
 
 
 ACTION_PREVIS_PURPOSES = ("preparation", "windup", "dash", "weapon_contact", "contact",
-                          "impact_reaction", "recoil", "recovery", "finish", "other")
+                          "impact_reaction", "recoil", "recovery", "disengage", "reposition",
+                          "reacquire", "cast_release", "false_finish", "finish", "other")
 ACTION_DELIVERY_CONTROLS = ("storyboard_panels", "reference_images")
 ACTION_MOMENT_INHERIT = ("pose", "blocking", "equipment", "damage", "environment", "camera")
 

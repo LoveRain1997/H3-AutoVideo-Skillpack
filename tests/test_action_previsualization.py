@@ -646,6 +646,10 @@ class SchemaTests(unittest.TestCase):
         inherit = moment_props["depends_on"]["items"]["properties"]["inherit"]["items"]["enum"]
         self.assertEqual(set(inherit), {"pose", "blocking", "equipment", "damage", "environment", "camera"})
         self.assertIn("storyboard_panels", ap["properties"]["delivery"]["properties"]["control"]["enum"])
+        self.assertTrue({"disengage", "reposition", "reacquire", "cast_release", "false_finish"}
+                        <= set(moment_props["purpose"]["enum"]))
+        self.assertTrue({"disengage", "reposition", "reacquire", "cast_release", "false_finish"}
+                        <= set(load_build_module().ACTION_PREVIS_PURPOSES))
         seg = json.loads((REPO / "schemas/segment-plan.schema.json").read_text(encoding="utf-8"))
         seg_ap = seg["properties"]["segments"]["items"]["properties"]["action_previsualization"]
         self.assertEqual(seg_ap["properties"]["moments"]["maxItems"], 9)

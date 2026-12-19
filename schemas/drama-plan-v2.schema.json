@@ -1811,10 +1811,15 @@
                       "impact_reaction",
                       "recoil",
                       "recovery",
+                      "disengage",
+                      "reposition",
+                      "reacquire",
+                      "cast_release",
+                      "false_finish",
                       "finish",
                       "other"
                     ],
-                    "description": "该状态在动作链里的作用：蓄势/预备、发力、冲刺/位移、兵器接触、接触（泛化）、冲击反馈、反作用、恢复接招、收招等。"
+                    "description": "该状态在动作链里的作用：蓄势/预备、发力、冲刺/位移、兵器接触、接触（泛化）、冲击反馈、反作用、恢复接招、借力脱离、换位、重新锁定、移动施法释放、假性结束、收招等。"
                   },
                   "note": {
                     "type": "string",

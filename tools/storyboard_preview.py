@@ -469,8 +469,11 @@ def packet(root, project, scene, number, moment="entry"):
             "state continuity from prior shot. The still must work as a readable start/state for later H3 motion, "
             "not a beautiful endpoint. Use <image1> etc. in original input order (or <Picture N>, which the compiler "
             "converts). Resolve Subject identities in natural language. No temporal choreography, audio, dialogue, "
-            "lyrics, camera paths, panel borders, labels or numbering. Do not invent identity, costume, set, extra "
-            "weapons or focal length.")
+            "lyrics, camera paths, panel borders, labels or numbering. For a fast-motion moment, express "
+            "direction and momentum through body lean, support, cloth/hair inertia, debris and foreground/"
+            "background parallax rather than speed lines; if the moment is a Moving Hero peak, keep the dynamic "
+            "composition readable around face, contact point or silhouette and state why the camera frames it "
+            "this way at this instant. Do not invent identity, costume, set, extra weapons or focal length.")
     else:
         instruction = (
             "Director: choose the requested instant within this shot (entry=start, hero=one important pose, "
