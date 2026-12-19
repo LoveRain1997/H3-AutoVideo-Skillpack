@@ -978,8 +978,17 @@ def cmd_test(a) -> int:
                 if not context.get("source_pages") or context.get("source_bytes", 0) > 32768:
                     raise RuntimeError(f"{route}: task next did not expose bounded source context")
                 opened = call("reading", "open", "--project", project, "--stage", "intake", as_json=True)
-                if not (opened.get("stage_context") or {}).get("source_pages"):
-                    raise RuntimeError(f"{route}: reading open did not expose source context")
+                card = opened.get("execution_card") or {}
+                if (opened.get("mode") != "execution_card" or not card.get("sources_index")
+                        or card.get("source_bytes", 0) > 4096):
+                    raise RuntimeError(f"{route}: reading open did not return bounded execution card")
+                ctx_opened = call("reading", "open", "--project", project, "--stage", "intake",
+                                  "--context", as_json=True)
+                if not (ctx_opened.get("stage_context") or {}).get("source_pages"):
+                    raise RuntimeError(f"{route}: reading open --context did not expose source context")
+                resumed = call("reading", "open", "--project", project, "--stage", "intake", as_json=True)
+                if resumed.get("mode") != "resume" or not resumed.get("recovery"):
+                    raise RuntimeError(f"{route}: repeated reading open did not return resume summary")
                 metadata = call("task", "next", project, "--json", "--metadata-only", as_json=True)
                 if metadata.get("stage_context") is not None or metadata.get("recovery_context") is not None:
                     raise RuntimeError(f"{route}: metadata-only query unexpectedly emitted source/recovery content")
@@ -1469,6 +1478,20 @@ def load_tool(name: str):
     return mod
 
 
+def _metric(root, event: str, **fields) -> None:
+    """Best-effort execution metrics; never affects command outcome."""
+    try:
+        path = REPO / "tools" / "run_metrics.py"
+        if not path.is_file():
+            return
+        spec = importlib.util.spec_from_file_location("_h3_run_metrics", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.record(root, event, **fields)
+    except Exception:
+        pass
+
+
 def dispatch_project_cli(argv: list[str]) -> int:
     """工程与配置管理：派发给 tools/project_cli.py（CLI 唯一执行入口）。"""
     mod = load_tool("project_cli")
@@ -1899,6 +1922,24 @@ def _gate_extract_path(detail: str, fallback: str) -> str:
     return (m.group(0).rstrip(".,;:") if m else fallback)
 
 
+GATE_REPAIR_CLASS = {
+    "E_SHOT_FIRST_TS": "semantic_preserving",
+    "E_SHOT_ORDER": "requires_author",
+    "E_FRESHNESS": "deterministic_recompile",
+    "E_PROMPT_NAMING": "deterministic_rename",
+    "E_PROMPT_SEQUENCE": "deterministic_rename",
+    "E_READING_STAGE_STALE": "deterministic_register",
+    "E_READING_STAGE_MISSING": "deterministic_register",
+    "E_READING_RECEIPT_MISSING": "deterministic_register",
+    "E_READING_RECEIPT_STALE": "deterministic_register",
+    "E_READING_RECEIPT_TASK_TYPE": "deterministic_reset",
+    "E_READING_RECEIPT_ROUTE": "deterministic_reset",
+    "E_PROMPT_AUDIT_COVERAGE_STALE": "requires_review",
+    "E_PROMPT_AUDIT_BATCH_BASIS_STALE": "requires_review",
+    "E_PROMPT_AUDIT_BASIS_MISMATCH": "requires_review",
+}
+
+
 def _gate_issue_of(code: str, where: str, detail: str) -> dict:
     act, hint = GATE_ACTIONS.get(code, GATE_DEFAULT_ACTION)
     if code == "E_SCHEMA_INVALID" and detail.lstrip().startswith("$"):
@@ -1908,7 +1949,10 @@ def _gate_issue_of(code: str, where: str, detail: str) -> dict:
     else:
         path = _gate_extract_path(detail, where)
     return {"code": code, "path": path,
-            "reason": detail, "action": f"{act} — {hint}"}
+            "reason": detail, "action": f"{act} — {hint}",
+            "action_code": act,
+            "repair_class": GATE_REPAIR_CLASS.get(code, "requires_author"),
+            "validator": "h3av_gate"}
 
 
 def _gate_not_run(code, where, detail):
@@ -1933,6 +1977,7 @@ def _gate_contract_issues(doc, route):
             issue["artifact_path"] = entry["path"]
             if issue["code"] == "E_SCHEMA_INVALID" and detail.lstrip().startswith("$"):
                 issue["field_path"] = issue["path"]
+                issue["location"] = {"json_path": issue["path"]}
                 issue["path"] = entry["path"]
         if entry.get("schema"):
             issue["schema_path"] = entry["schema"]
@@ -2097,6 +2142,34 @@ def cmd_inspect(a) -> int:
         print(f"not a directory: {root}", file=sys.stderr)
         return 2
     route, src = gate_detect_route(root)
+    route = getattr(a, "route", None) or route
+    if getattr(a, "contracts", False) or getattr(a, "artifact", None):
+        if not route:
+            print("无法确定路线：请声明 route 或传 --route", file=sys.stderr)
+            return 2
+        try:
+            cs = load_tool("contract_service")
+            if getattr(a, "artifact", None):
+                doc = cs.describe_artifact(root, route, a.artifact, scope=getattr(a, "scope", None))
+            else:
+                doc = cs.describe_route(root, route, scope=getattr(a, "scope", None),
+                                        stage=getattr(a, "stage", None))
+        except (ValueError, OSError, TypeError) as exc:
+            print(f"CONTRACT ERROR: {exc}", file=sys.stderr)
+            return 2
+        if a.json:
+            print(json.dumps(doc, ensure_ascii=False, indent=2))
+        else:
+            print(f"CONTRACT DESCRIBE route={route} scope={doc.get('scope')}")
+            rows = doc["artifacts"] if "artifacts" in doc else [doc]
+            for row in rows:
+                print(f"- {row['artifact_id']}: {row['path']} [{row['type']}/{row['authority']}] "
+                      f"requirement={row['requirement']} schema={row.get('schema_path')}")
+                if row.get("depends_on"):
+                    print(f"    depends_on: {', '.join(row['depends_on'])}")
+                if row.get("template"):
+                    print(f"    template: {row['template']}")
+        return 0
     stage, why = (gate_detect_stage(root, route) + ("",))[:2] if route else (None, "")
     lines = [f"Project: {root}", f"Route: {route or '(未声明)'} (source: {src})"]
     if route:
@@ -2149,6 +2222,115 @@ def cmd_inspect(a) -> int:
     return 0
 
 
+def cmd_metrics(a) -> int:
+    root = Path(a.project).resolve()
+    if not root.is_dir():
+        print(f"not a directory: {root}", file=sys.stderr)
+        return 2
+    mod = load_tool("run_metrics")
+    if mod is None:
+        return 3
+    print(json.dumps(mod.summary(root), ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_compile(a) -> int:
+    root = Path(a.project).resolve()
+    if not root.is_dir():
+        print(f"not a directory: {root}", file=sys.stderr)
+        return 2
+    route = getattr(a, "route", None) or gate_detect_route(root)[0]
+    if not route:
+        print("无法确定路线：请在 manifest/project.json 声明 mode，或用 --route 指定", file=sys.stderr)
+        return 2
+    mod = load_tool("artifact_compiler")
+    if mod is None:
+        print("artifact_compiler module missing", file=sys.stderr)
+        return 3
+    try:
+        result = mod.compile_target(root, route, getattr(a, "target", None),
+                                    write=not getattr(a, "dry_run", False))
+    except (ValueError, OSError, TypeError, KeyError) as exc:
+        print(json.dumps({"status": "NOT_RUN", "route": route, "reason": str(exc)},
+                         ensure_ascii=False, indent=2))
+        return 3
+    _metric(root, "compile", route=route, target=result.get("target"),
+            status=result.get("status"), written=result.get("written"))
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    status = result.get("status")
+    if status in ("COMPILED", "UNCHANGED", "DRY_RUN"):
+        return 0
+    return 3 if status == "NOT_RUN" else 1
+
+
+def cmd_contract(a) -> int:
+    """Describe artifact contracts, scaffold deterministic shells, or validate locally."""
+    root = Path(a.project).resolve()
+    if not root.is_dir():
+        print(f"not a directory: {root}", file=sys.stderr)
+        return 2
+    cs = load_tool("contract_service")
+    if cs is None:
+        print("contract_service module missing", file=sys.stderr)
+        return 3
+    route = getattr(a, "route", None) or gate_detect_route(root)[0]
+    if not route:
+        print("无法确定路线：请在 manifest/project.json 声明 mode，或用 --route 指定",
+              file=sys.stderr)
+        return 2
+    sub = a.contract_cmd
+    try:
+        if sub == "describe":
+            stage = getattr(a, "stage", None)
+            if getattr(a, "artifact", None):
+                doc = cs.describe_artifact(root, route, a.artifact, scope=getattr(a, "scope", None))
+            else:
+                doc = cs.describe_route(root, route, scope=getattr(a, "scope", None), stage=stage)
+        elif sub == "scaffold":
+            doc = cs.scaffold_artifact(root, route, a.artifact, scope=getattr(a, "scope", None))
+            if getattr(a, "write", False):
+                target = root / doc["path"]
+                if target.exists() and not getattr(a, "force", False):
+                    doc["written"] = False
+                    doc["write_error"] = f"{doc['path']} 已存在；使用 --force 覆盖"
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = target.with_name(target.name + ".tmp")
+                    tmp.write_text(doc["content"], encoding="utf-8")
+                    tmp.replace(target)
+                    doc["written"] = True
+                    doc["written_path"] = doc["path"]
+        elif sub == "validate":
+            if getattr(a, "file", None):
+                doc = cs.validate_prompt_file(root, route, Path(a.file))
+            else:
+                if not getattr(a, "artifact", None):
+                    print("contract validate requires --artifact or --file", file=sys.stderr)
+                    return 2
+                doc = cs.validate_artifact(root, route, a.artifact, scope=getattr(a, "scope", None))
+        else:
+            print(f"unknown contract command: {sub}", file=sys.stderr)
+            return 2
+    except (ValueError, OSError, TypeError, KeyError) as exc:
+        print(f"CONTRACT ERROR: {exc}", file=sys.stderr)
+        return 2
+    _metric(root, "contract_" + str(sub), route=route,
+            state=doc.get("state") if isinstance(doc, dict) else None)
+    if sub == "validate":
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+    elif sub == "scaffold":
+        print(json.dumps({k: v for k, v in doc.items() if k != "content"}, ensure_ascii=False, indent=2))
+        if getattr(a, "write", False) and doc.get("written"):
+            print(f"WROTE {doc['written_path']}")
+    else:
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+    if sub == "validate" and doc.get("state") not in ("PASS", "PRESENT", "VALID"):
+        return 1
+    if sub == "scaffold" and getattr(a, "write", False) and not doc.get("written"):
+        return 1
+    return 0
+
+
 def cmd_audit_basis(a) -> int:
     root = Path(a.project).resolve()
     route = a.route or gate_detect_route(root)[0]
@@ -2161,6 +2343,9 @@ def cmd_audit_basis(a) -> int:
         if getattr(a, "sync", False):
             import review_coverage
             result["sync"] = review_coverage.sync_pending(root, result)
+        _metric(root, "audit_basis", route=route, synced=bool(getattr(a, "sync", False)),
+                initialized=bool((result.get("sync") or {}).get("initialized")),
+                invalidated=len((result.get("sync") or {}).get("invalidated_files") or []))
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(json.dumps({"status": "NOT_RUN", "reason": str(exc)}, ensure_ascii=False))
         return 3
@@ -2183,6 +2368,42 @@ def cmd_check(a) -> int:
         return dispatch_retire(rargv)
     route, _ = gate_detect_route(root)
     route = a.route or route
+    if getattr(a, "artifact", None) or getattr(a, "file", None) or getattr(a, "changed", False):
+        if not route:
+            print(json.dumps({"state": "NOT_RUN", "scope": "local", "full_gate": False,
+                              "issues": [{"code": "E_ROUTE_UNKNOWN", "reason": "无法确定路线",
+                                          "repair_class": "requires_author",
+                                          "validator": "local_check"}]}, ensure_ascii=False))
+            return 3
+        lc = load_tool("local_check")
+        if lc is None:
+            print(json.dumps({"state": "NOT_RUN", "scope": "local", "full_gate": False,
+                              "issues": [{"code": "E_LOCAL_CHECK_MISSING",
+                                          "reason": "tools/local_check.py 缺失",
+                                          "repair_class": "requires_dependency",
+                                          "validator": "local_check"}]}, ensure_ascii=False))
+            return 3
+        try:
+            if getattr(a, "artifact", None):
+                result = lc.check_artifact(root, route, a.artifact)
+            elif getattr(a, "file", None):
+                result = lc.check_file(root, route, a.file)
+            else:
+                result = lc.check_changed(root, route, stage=a.stage,
+                                          parallel=bool(getattr(a, "parallel", False)))
+        except (ValueError, OSError, TypeError, KeyError) as exc:
+            print(json.dumps({"state": "NOT_RUN", "scope": "local", "full_gate": False,
+                              "issues": [{"code": "E_LOCAL_CHECK_ERROR", "reason": str(exc),
+                                          "repair_class": "requires_dependency",
+                                          "validator": "local_check"}]}, ensure_ascii=False))
+            return 3
+        _metric(root, "local_check", scope=result.get("scope"), state=result.get("state"),
+                issues=len(result.get("issues") or []))
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        state = result.get("state")
+        if state in ("PASS", "PRESENT", "NO_CHANGES"):
+            return 0
+        return 3 if state == "NOT_RUN" else 1
     if not route:
         # 没有工程骨架 ≠ 缺依赖。先分辨这两件事，否则 agent 会去装依赖而不是建工程。
         if not gate_looks_like_project(root):
@@ -2440,6 +2661,8 @@ def cmd_reading(a) -> int:
         except (OSError, ValueError, AttributeError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
+        _metric(root, "reading_" + a.reading_cmd, route=route, stage=stage, path=a.path,
+                bytes_out=len(json.dumps(result, ensure_ascii=False)))
         _emit_reading_page(a, result)
         return 0
     task_type = a.task_type or mod.detect_task_type(root, route)
@@ -2447,9 +2670,25 @@ def cmd_reading(a) -> int:
         try:
             readings = [] if a.content else None
             context = None
-            if not a.content and not getattr(a, "metadata_only", False):
-                context = mod.stage_context(mod.reading_plan(root, route, a.stage))
+            explicit_context = bool(getattr(a, "context", False))
+            metadata_only = bool(getattr(a, "metadata_only", False))
+            plan = mod.reading_plan(root, route, a.stage)
+            if explicit_context and not metadata_only and not a.content:
+                context = mod.stage_context(plan)
+            receipt_path = root / mod.RECEIPT_REL
+            already = False
+            if receipt_path.is_file():
+                try:
+                    previous = json.loads(receipt_path.read_text(encoding="utf-8"))
+                    already = isinstance(previous.get("stages"), dict) and a.stage in previous["stages"]
+                except (OSError, ValueError):
+                    already = False
             record = mod.open_stage(root, route, task_type, a.stage, readings=readings, reset=a.reset)
+            payload = {"route": route, "stage": a.stage, "status": "SOURCES_REGISTERED",
+                       "files": record["files"], "detail_sources": record.get("detail_sources", []),
+                       "metadata_only": metadata_only}
+            if readings is not None:
+                payload["readings"] = readings
             if context is not None:
                 seen = {row["path"]: row["sha256"] for row in context["source_pages"]}
                 registered = {row["path"]: row["sha256"] for row in record["files"]}
@@ -2462,14 +2701,62 @@ def cmd_reading(a) -> int:
                             f'--project "{root}" --stage {a.stage} --path "{page["path"]}" '
                             f'--cursor "{page["next_cursor"]}" --text --max-lines 60')
                 context["note"] += " 本次另已登记来源版本，仍不证明理解或审核。"
-            print(json.dumps({"route": route, "stage": a.stage, "status": "SOURCES_REGISTERED",
-                              "files": record["files"], "detail_sources": record.get("detail_sources", []),
-                              "readings": readings, "stage_context": context,
-                              "metadata_only": getattr(a, "metadata_only", False)}, ensure_ascii=False))
+                payload["stage_context"] = context
+                payload["mode"] = "context"
+            elif metadata_only or a.content:
+                payload["mode"] = "metadata_only" if metadata_only else "content"
+            elif already and not a.reset:
+                # Recovery path for a stage already registered: never repeat the full packet.
+                stored = None
+                try:
+                    prev = json.loads(receipt_path.read_text(encoding="utf-8"))
+                    stored = (prev.get("stages") or {}).get(a.stage)
+                except (OSError, ValueError):
+                    stored = None
+                diff = mod._record_diff(stored, record) if stored else None
+                payload.update({"mode": "resume", "status": "SOURCES_REGISTERED",
+                                "changed_sources": diff,
+                                "sources_index": [{"path": r["path"], "sha256": r["sha256"],
+                                                   "total_lines": r["total_lines"]}
+                                                  for r in record["files"]],
+                                "recovery": mod.reading_resume(root, route, task_type, a.stage),
+                                "note": "本阶段此前已登记：默认只返回变化来源与恢复摘要，不重复输出正文。"
+                                        "需要原文用 reading page；需要限预算阶段正文包用 reading open --context。"})
+            else:
+                card = mod.stage_execution_card(plan)
+                seen = {row["path"]: row["sha256"] for row in card["sources_index"]}
+                registered = {row["path"]: row["sha256"] for row in record["files"]}
+                if seen != registered:
+                    raise ValueError("stage sources changed during card delivery; retry reading open")
+                for page in card["execution_cards"]:
+                    if page.get("next_cursor"):
+                        page["continue_command"] = (
+                            f'"{sys.executable}" "{REPO / "scripts/h3av.py"}" reading page '
+                            f'--project "{root}" --stage {a.stage} --path "{page["path"]}" '
+                            f'--cursor "{page["next_cursor"]}" --text --max-lines 60')
+                payload.update({"mode": "execution_card", "execution_card": card,
+                                "note": "来源已登记；默认返回精简执行卡与索引，不证明已理解或审核。"})
+            _metric(root, "reading_open", route=route, stage=a.stage,
+                    mode=payload.get("mode"),
+                    bytes_out=len(json.dumps(payload, ensure_ascii=False)))
+            print(json.dumps(payload, ensure_ascii=False))
             return 0
         except (OSError, ValueError, AttributeError, TypeError) as exc:
             print(f"FAIL {exc}", file=sys.stderr)
             return 1
+    if a.reading_cmd in ("status", "resume"):
+        try:
+            if a.reading_cmd == "status":
+                result = mod.reading_status(root, route, task_type, a.stage)
+            else:
+                result = mod.reading_resume(root, route, task_type, a.stage)
+            _metric(root, "reading_" + a.reading_cmd, route=route, stage=a.stage,
+                    status=result.get("status"))
+        except (OSError, ValueError, AttributeError, TypeError) as exc:
+            print(f"READING ERROR: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     errors = mod.verify_receipt(root, route, task_type, stage=a.stage)
     if a.json:
         print(json.dumps({"status": "PASS" if not errors else "BLOCKED",
@@ -2930,7 +3217,32 @@ def main() -> int:
     _gate_common(gi)
     gi.add_argument("--config", help="预览指定工程配置文件")
     gi.add_argument("--run-arg", action="append", help="预览本次覆盖，可重复，如 --run-arg=--segments=S02")
+    gi.add_argument("--contracts", action="store_true", help="输出当前路线的产物合同索引（路径/类型/依赖/模板）")
+    gi.add_argument("--artifact", help="输出单个产物的字段契约（必填/类型/枚举/依赖/可用资源 ID）")
+    gi.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
+    gi.add_argument("--stage", choices=GATE_STAGES)
     gi.set_defaults(fn=cmd_inspect)
+    ct = sub.add_parser("contract", help="产物合同描述 / 确定性模板 / 局部校验")
+    ctsub = ct.add_subparsers(dest="contract_cmd", required=True)
+    ctd = ctsub.add_parser("describe", help="描述当前路线的产物合同与字段")
+    _gate_common(ctd)
+    ctd.add_argument("--artifact", help="只描述单个产物 ID")
+    ctd.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
+    ctd.add_argument("--stage", choices=GATE_STAGES)
+    ctd.set_defaults(fn=cmd_contract)
+    cts = ctsub.add_parser("scaffold", help="生成最小合法结构（仅填确定性事实，列出缺失字段）")
+    _gate_common(cts)
+    cts.add_argument("--artifact", required=True)
+    cts.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
+    cts.add_argument("--write", action="store_true", help="写入产物路径（已存在则拒绝，除非 --force）")
+    cts.add_argument("--force", action="store_true")
+    cts.set_defaults(fn=cmd_contract)
+    ctv = ctsub.add_parser("validate", help="局部只读校验单个产物或单个提示词文件")
+    _gate_common(ctv)
+    ctv.add_argument("--artifact")
+    ctv.add_argument("--file")
+    ctv.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
+    ctv.set_defaults(fn=cmd_contract)
     ab = sub.add_parser("audit-basis", help="只读输出当前审计对象和依据哈希及来源，不签发 PASS")
     _gate_common(ab, routes=(*GATE_ROUTES, "music"))
     ab.add_argument("--sync", action="store_true", help="更新已有批次的事实摘要，变更部分标为 NOT_RUN")
@@ -2940,12 +3252,24 @@ def main() -> int:
     gc.add_argument("--stage", choices=GATE_STAGES + ("retire",), default=None,
                     help="缺省时按产物存在链自动识别；retire 走引擎退役门禁")
     gc.add_argument("--no-write", action="store_true", help="audit only，不写 gate-status.json")
+    gc.add_argument("--artifact", help="局部只读校验单个产物（不写 gate-status.json）")
+    gc.add_argument("--file", help="局部只读校验单个提示词文件（含 Shot 合同）")
+    gc.add_argument("--changed", action="store_true", help="仅校验相对上次门禁基线发生变化的产物")
+    gc.add_argument("--parallel", action="store_true", help="可选：并行执行互相独立的局部文件检查")
     gc.set_defaults(fn=cmd_check)
     gb = sub.add_parser("build", help="通过 prompts 门禁后编译工程（调用 task/build.py）")
     _gate_common(gb)
     gb.add_argument("--preflight-only", action="store_true", help="只验证编译条件")
     gb.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 task/build.py 的参数")
     gb.set_defaults(fn=cmd_build)
+    gcp = sub.add_parser("compile", help="确定性编译派生产物（segment-plan / drama contexts / galgame visual plan）")
+    _gate_common(gcp)
+    gcp.add_argument("--target", choices=("segment-plan", "drama-job-contexts", "galgame-visual-plan"))
+    gcp.add_argument("--dry-run", action="store_true", help="只计算与比对，不写文件")
+    gcp.set_defaults(fn=cmd_compile)
+    gmt = sub.add_parser("metrics", help="查看工程执行测量摘要（task/metrics.jsonl，不含 token 估算）")
+    gmt.add_argument("--project", default=".")
+    gmt.set_defaults(fn=cmd_metrics)
     gr = sub.add_parser("run", help="通过 preflight 门禁后执行生成（调用 runner/run_all.py）")
     _gate_common(gr)
     prep = gr.add_mutually_exclusive_group()
@@ -2973,17 +3297,27 @@ def main() -> int:
             query.add_argument("--outline", action="store_true", help="分页列出标题及原文起止行")
             query.add_argument("--cursor")
         query.set_defaults(fn=cmd_reading)
-    rdo = rdsub.add_parser("open", help="登记指定阶段的当前来源")
+    rdo = rdsub.add_parser("open", help="登记指定阶段的当前来源（默认精简执行卡）")
     rdo.add_argument("--project", default=".", help="项目根目录")
     rdo.add_argument("--route", choices=GATE_ROUTES, default=None)
     rdo.add_argument("--task-type", default=None)
     rdo.add_argument("--json", action="store_true")
     rdo_context = rdo.add_mutually_exclusive_group()
+    rdo_context.add_argument("--context", action="store_true", help="显式输出限预算阶段正文包（32 KiB 原文）")
     rdo_context.add_argument("--content", action="store_true", help="兼容：输出全部当前核心正文，不限默认上下文包预算")
     rdo_context.add_argument("--metadata-only", action="store_true", help="仅登记来源身份，不输出正文；非阅读")
     rdo.add_argument("--stage", choices=reading_receipt.STAGES, required=True)
     rdo.add_argument("--reset", action="store_true", help="仅 intake：重登记当前来源合同，不改创作产物")
     rdo.set_defaults(fn=cmd_reading)
+    for name, help_text in (("status", "只读查看阶段来源登记状态"),
+                            ("resume", "上下文恢复摘要：任务状态、来源状态与变化项")):
+        rdr = rdsub.add_parser(name, help=help_text)
+        rdr.add_argument("--project", default=".", help="项目根目录")
+        rdr.add_argument("--route", choices=GATE_ROUTES, default=None)
+        rdr.add_argument("--task-type", default=None)
+        rdr.add_argument("--json", action="store_true")
+        rdr.add_argument("--stage", choices=reading_receipt.STAGES)
+        rdr.set_defaults(fn=cmd_reading)
     rdv = rdsub.add_parser("verify", help="只核对回执与当前文件，不写任何文件")
     rdv.add_argument("--project", default=".", help="项目根目录")
     rdv.add_argument("--route", choices=GATE_ROUTES, default=None)
@@ -3047,9 +3381,12 @@ def main() -> int:
         import tela_quality_probe
         return tela_quality_probe.main(a, REPO)
     if a.cmd == "inspect": return cmd_inspect(a)
+    if a.cmd == "contract": return cmd_contract(a)
     if a.cmd == "audit-basis": return cmd_audit_basis(a)
     if a.cmd == "check": return cmd_check(a)
     if a.cmd == "build": return cmd_build(a)
+    if a.cmd == "compile": return cmd_compile(a)
+    if a.cmd == "metrics": return cmd_metrics(a)
     if a.cmd == "run": return cmd_run(a)
     if a.cmd == "reading": return cmd_reading(a)
     if a.cmd == "review": return cmd_review(a)

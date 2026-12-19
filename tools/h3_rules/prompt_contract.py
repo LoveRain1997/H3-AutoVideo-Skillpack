@@ -25,6 +25,15 @@ except ImportError:  # generated build.py loads this file by path, not as a pack
     sys.modules[_spec.name] = h3syntax
     _spec.loader.exec_module(h3syntax)
 
+try:
+    import timeunits as _timeunits
+except ImportError:
+    _tu_spec = _ilu.spec_from_file_location(
+        "_h3_timeunits_for_prompt_contract", Path(__file__).resolve().parents[1] / "timeunits.py")
+    _timeunits = _ilu.module_from_spec(_tu_spec)
+    sys.modules[_tu_spec.name] = _timeunits
+    _tu_spec.loader.exec_module(_timeunits)
+
 REPO = Path(__file__).resolve().parents[2]
 ROUTE_UNITS = REPO / "core" / "quality" / "route-units.json"
 
@@ -78,10 +87,31 @@ class Issue:
     message: str
     path: str = ""
     severity: str = "ERROR"
+    line: int | None = None
+    shot: int | None = None
+    actual: str | None = None
+    expected: str | None = None
+    action: str | None = None
+    repair_class: str = "requires_author"
+    validator: str = "prompt_contract"
 
-    def as_dict(self) -> dict[str, str]:
-        return {"code": self.code, "message": self.message,
-                "path": self.path, "severity": self.severity}
+    def as_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"code": self.code, "message": self.message,
+                               "path": self.path, "severity": self.severity}
+        location = {}
+        if self.line is not None:
+            location["line"] = self.line
+        if self.shot is not None:
+            location["shot"] = self.shot
+        if location:
+            out["location"] = location
+        for key in ("actual", "expected", "action"):
+            value = getattr(self, key)
+            if value is not None:
+                out[key] = value
+        out["repair_class"] = self.repair_class
+        out["validator"] = self.validator
+        return out
 
 
 @dataclass
@@ -237,6 +267,7 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
     A dance Segment may contain one shot or many; the count comes from
     task/storyboard.json.  A drama Job uses its shot_refs.  The first `[Shot 1]`
     carries no timestamp; every later shot starts with `At MM:SS.mmm`.
+    Independent problems are accumulated so one run surfaces all of them.
     """
     if route not in ("dance", "drama"):
         return []
@@ -244,26 +275,21 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         return [Issue("E_PROMPT_CONTRACT_UNREADABLE", f"读取失败：{exc}", str(path))]
-    body = parse_prompt(text).body
+    parsed_prompt = parse_prompt(text)
+    body = parsed_prompt.body
     shot_text = h3syntax.shot_field_text(body)
     expected: int | None = None
     duration: float | None = None
+    issues: list[Issue] = []
     if route == "dance":
         seg, issue = _dance_segment(root, index)
         if issue is not None:
-            return [issue]
-        shots = seg.get("shots") if isinstance(seg, dict) else None
-        expected = len(shots) if isinstance(shots, list) else None
-        seconds = seg.get("seconds") if isinstance(seg, dict) else None
-        duration = float(seconds) if isinstance(seconds, (int, float)) else None
-        # The exact v02 mistake: `[Shot 1] 00:00.000–...` carries a timestamp
-        # without the official `At` prefix, so a parser that only looks for
-        # `At` would miss it.  Any clock on the first shot line is illegal.
-        first_line = next(
-            (line for line in shot_text.splitlines()
-             if re.match(r"\s*\[Shot\s+1\]", line)), "")
-        if re.search(r"\d{1,2}:\d{2}\.\d{2,3}", first_line):
-            return [Issue("E_SHOT_FIRST_TS", "[Shot 1] 不得带时间码", str(path))]
+            issues.append(issue)
+        else:
+            shots = seg.get("shots") if isinstance(seg, dict) else None
+            expected = len(shots) if isinstance(shots, list) else None
+            seconds = seg.get("seconds") if isinstance(seg, dict) else None
+            duration = float(seconds) if isinstance(seconds, (int, float)) else None
     else:
         job = _drama_job(plan, index)
         if job:
@@ -272,33 +298,64 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
             seconds = job.get("duration_seconds")
             duration = float(seconds) if isinstance(seconds, (int, float)) else None
 
+    # Map shot numbers to absolute file lines so diagnostics point at the source.
+    line_by_shot: dict[int, int] = {}
+    start_at = max(0, (parsed_prompt.body_start_line or 1) - 1)
+    for offset, raw_line in enumerate(text.splitlines()[start_at:], start_at + 1):
+        m = re.match(r"\s*\[Shot\s+(\d+)\]", raw_line)
+        if m and int(m.group(1)) not in line_by_shot:
+            line_by_shot[int(m.group(1))] = offset
+
     parsed = h3syntax.parse_shots(shot_text)
     nums = [s.number for s in parsed.shots]
     if not nums:
-        return [Issue("E_SHOT_SYNTAX", "正文没有 [Shot 1]", str(path))]
-    issues: list[Issue] = []
+        return issues + [Issue("E_SHOT_SYNTAX", "正文没有 [Shot 1]", str(path),
+                               repair_class="requires_author",
+                               action="补全镜头正文后复查")]
     if nums != list(range(1, len(nums) + 1)):
-        issues.append(Issue("E_SHOT_SEQUENCE", f"镜头编号不连续：{nums[:8]}", str(path)))
+        issues.append(Issue("E_SHOT_SEQUENCE", f"镜头编号不连续：{nums[:8]}", str(path),
+                            actual=str(nums[:8]), expected="1..N 连续",
+                            repair_class="deterministic_renumber"))
     if expected is not None and len(nums) != expected:
         issues.append(Issue(
             "E_SHOT_COUNT",
-            f"{len(nums)} 个 [Shot] 与分镜 {expected} 个镜头不一致", str(path)))
+            f"{len(nums)} 个 [Shot] 与分镜 {expected} 个镜头不一致", str(path),
+            actual=f"{len(nums)} shots", expected=f"{expected} shots",
+            repair_class="requires_author"))
     for parsed_issue in parsed.errors:
         code = parsed_issue["code"]
+        line = line_by_shot.get(parsed_issue.get("shot")) or parsed_issue.get("line")
         if code == "E_SHOT_FIRST_TIMESTAMP":
-            issues.append(Issue("E_SHOT_FIRST_TS", "[Shot 1] 不得带时间码", str(path)))
+            issues.append(Issue(
+                "E_SHOT_FIRST_TS", "[Shot 1] 不得带时间码", str(path),
+                line=line, shot=1, actual=parsed_issue.get("matched"),
+                expected="Shot 1 整行不含 MM:SS.mmm",
+                action="FIX_SHOT_SYNTAX: 首镜直接描述画面与动作；后续镜头用 'At MM:SS.mmm' 写切点",
+                repair_class="semantic_preserving"))
         elif code == "E_SHOT_LATER_UNTIMED":
-            issues.append(Issue("E_SHOT_SYNTAX", parsed_issue["message"], str(path)))
+            issues.append(Issue("E_SHOT_SYNTAX", parsed_issue["message"], str(path),
+                                line=line, shot=parsed_issue.get("shot"),
+                                expected="后续镜头行首含 At MM:SS.mmm",
+                                repair_class="requires_author"))
         elif code == "E_SHOT_TIME_ORDER":
-            issues.append(Issue("E_SHOT_ORDER", parsed_issue["message"], str(path)))
+            issues.append(Issue("E_SHOT_ORDER", parsed_issue["message"], str(path),
+                                line=line, shot=parsed_issue.get("shot"),
+                                actual=parsed_issue.get("actual"), expected="切点严格递增",
+                                repair_class="requires_author"))
     if duration is not None:
+        # Preserve audio measurement precision through the shared conversion
+        # boundary; the 10 ms allowance absorbs float->ms serialization noise only.
+        limit_ms = _timeunits.seconds_to_ms(duration) + 10
         for shot in parsed.shots[1:]:
-            if shot.timestamp_ms is not None and shot.timestamp_ms / 1000 > duration + 0.01:
+            if shot.timestamp_ms is not None and shot.timestamp_ms > limit_ms:
                 issues.append(Issue(
                     "E_SHOT_BEYOND",
-                    f"[Shot {shot.number}] 切点 {shot.timestamp_ms / 1000:.3f}s "
-                    f"超出本段 {duration:.3f}s", str(path)))
-                break
+                    f"[Shot {shot.number}] 切点 {_timeunits.format_h3_ms(shot.timestamp_ms)} "
+                    f"超出本段 {_timeunits.format_h3_ms(_timeunits.seconds_to_ms(duration))}", str(path),
+                    line=line_by_shot.get(shot.number), shot=shot.number,
+                    actual=_timeunits.format_h3_ms(shot.timestamp_ms),
+                    expected=f"<= {_timeunits.format_h3_ms(_timeunits.seconds_to_ms(duration))}",
+                    repair_class="requires_author"))
     return issues
 
 
