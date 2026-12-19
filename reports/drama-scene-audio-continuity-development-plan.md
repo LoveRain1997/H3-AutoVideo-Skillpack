@@ -1,6 +1,6 @@
 # 短剧场景连续性与 H3 音色先行开发计划
 
-日期：2026-12-19 | 修订：Rev2（独立 TTS 与双引擎直驱） | 状态：规划，未实现验收 | 优先级：P0/P1
+日期：2026-12-19 | 修订：Rev3（统一声音制作：配音＋音乐＋音效＋Galgame＋部署） | 状态：规划，未实现验收 | 优先级：P0/P1
 本文件为开发资料，不是运行时 Skill 指令；不改变现行合同或默认配置，待实现和验收后再同步。
 
 ## 1. 已确认的产品决策
@@ -136,3 +136,114 @@ CF 优先核查原生工作流，必要时适配 ExactAudioLock 等插件；验�
 额外验收：无 CF 环境独立 TTS→Tela 成片；CF 路线不依赖 Tela；两引擎同一对白母轨哈希；视频重试母轨不变；无指令误读、无试音台词复述、无错说话者；许可与 Windows 安装验证。事实检查由脚本完成，听感/口型/表演由审核完成。未跑实机一律待验证。
 
 本修订仅更新开发计划，未修改生产代码、未安装模型或插件、未执行实机测试。此前 P1 中完整对白先行的基础能力提升为专业配音路线 P0，复杂多轨剪辑仍为 P1。
+
+## 13. Rev3：音乐 / 特效音 / 氛围 / Galgame 全域声音制作与部署方案（2026-12-19）
+> 本节为研究确认后的开发蓝图，并未实施。若与前文“短剧没有后期配音”“不默认外部 TTS”等旧文字冲突，以 Rev2/Rev3 的可选生产路线为目标；正式执行前必须再修改运行时导演与合同，不可把开发计划视为已生效规则。不要把乐曲生成与声音效果生成混为一谈。目标始终是不依赖 ComfyUI：Tela 单独可用；Galgame 在未安装 CF/任何音频 AI 时仍可阅读和播放现有点击反馈音。
+
+### 13.1 权责与模型选型
+| 声音生产线 | 默认候选 | 任务 | 非目标 |
+|---|---|---|---|
+| VOICE / TTS | IndexTTS2 系列、H3 预生成权威音色 | 配音、对白、旁白、语速情绪，供 H3 直驱或 Galgame 播放 | 不生成全部环境声/背景乐 |
+| MUSIC | ACE Music V1 Flash | 片头、片尾、主题曲、器乐 BGM、Galgame 路线/场景主题、舞蹈音乐 | 不负责一两百毫秒的 UI 点击音或精确拟音 |
+| SFX / AMBIENCE | MOSS-SoundEffect v2.0 | 脚步、开关门、衣料、风雨、鸟虫、室内环境、场景氛围等非语音音频 | 不用生成随机长音乐代替 ACE |
+| UI-SFX | 现有 Galgame Web Audio 合成器＋授权/生成音效资产 | 点击、悬停、确认、取消、分支、存读档、通知 | 不为每次鼠标点击实时调度生成模型 |
+| POST / MIX | FFmpeg＋项目统一声音时间轴 | 音轨裁切、对齐、淡入淡出、响度、采样率、导出、预听 | 不用波形规则冒充艺术审核 |
+
+ACE 官方来源：
+- [GitHub](https://github.com/ACE-Music/ACE-Music-V1-Flash)、[Hugging Face](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)、[ModelScope（用户提供）](https://www.modelscope.cn/models/acemusic/ACE-Music-V1-Flash)。
+- [安装手册](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/INSTALL.md)、[HTTP API](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/API.md)、[桌面/CLI](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/desktop.md)、[权重许可证](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)。
+- 官方确认：Rust CLI/服务＋独立 Python 推理环境、Windows 原生安装、loopback HTTP API，约 13GB 权重磁盘起点、8GB GPU 起点（以官方硬件配置为准），适配 RTX 5080 16GB 的推理精度需实测。
+- API 已提供 POST /api/sessions 的 caption/lyrics/duration/seed/abc/bpm/keyscale/timesignature、轮询会话、FLAC 导出；地址默认 127.0.0.1:23765，但可能上移端口，须通过服务查询/身份验证发现，不写死。
+- 完整歌曲和长 BGM 是优势；生成结果不等于无缝循环、精确 hit point 或无声泄漏；必须后处理并验收。
+MOSS 官方来源：
+- [OpenMOSS/MOSS-TTS 源码与独立安装](https://github.com/OpenMOSS/MOSS-TTS/blob/main/moss_soundeffect_v2/README.md)、[v2.0 权重](https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0)、[MOSS 官方介绍](https://www.moss.cn/en/models/moss-sound-effect)。
+- 官方注明独立 Python 3.12 环境，最小推理包用 [torch-cu128]，MossSoundEffectPipeline.from_pretrained、seconds/num_inference_steps/cfg_scale 与 save_audio API；可生成最高约 30 秒、48kHz 的中文/英文文本音效和氛围。权重页标记 Apache-2.0，但发布/分发仍需核查最终代码与所有依赖。
+- MOSS 的 RTX 5080 16GB 性能、峰值显存、长声床拼接和 Win11 兼容尚未实测；不能将模型接口存在视为“可一键整合”。
+可比候选：[Stable Audio Open Small](https://huggingface.co/stabilityai/stable-audio-open-small) 偏短音效，最长约 11 秒；其社区许可证与商业条件不同，暂列备用，不额外增加默认依赖。
+
+### 13.2 统一声音导演合同（复用现有 Scene 七轨与项目资产）
+建立逻辑层的 AudioPlan，由现有 Scene 设计派生，不额外制造一个平行的剧情真相。每个音频事件建议含：event_id、type(voice/music/sfx/ambience/ui)、scope(series/episode/scene/shot/job/node/choice)、source_kind(user_asset/generated/procedural/h3_native)、canonical_asset_id、backend、prompt、start/end（Scene 时钟或 Galgame 节点/动作触发）、loop_mode、gain/ducking、spatial_direction、diegetic、priority、rights、status、hash、generated_from；具体字段名须先核对现有 schema 再注册。音频文件和项目描述分开；资产身份由 canonical ID 与真实哈希确定，生成后保存原始母版与可派生的适配版本（如 WAV/OGG）。
+声音职责优先级：对白可懂度 > 必要交互反馈 > 叙事音效 > 氛围 > 音乐（不是统一响度常数；特殊剧情允许 AI 导演有依据地调整）。任何音轨的文字风格、歌词、情绪禁止写回 H3 场景/时间/天气/光照/服装视觉参数；只能在音乐与表演语义轨上起作用。动作音效按真实动作触发点，不能因为提示词出现“开门”就永久循环开门声。
+支持不生成：无音乐、不需要的 UI 音、剧情静默等是显式合法状态；无素材时可以音频降级，不能伪造生成成功。
+
+### 13.3 音乐（ACE）制作路线
+1. AI 导演先规划 series_theme、character_motif、scene_bgm、transition_stinger、ending、Galgame route_theme 与 battle/tension/romance 变体；记录曲目用途、情绪曲线、配器、语言、是否人声、关键对白避让、预期段落与大致目标时长。
+2. 对于短剧普通 BGM 默认 **器乐优先**，不要与对白竞争；有歌词的歌曲必须显式指定用户授权/原创歌词。舞蹈音乐保留音乐作为节奏权威，已有用户提供音乐不因 ACE 接入而被擅自替换。
+3. 通过 ACE CLI 或 HTTP 发送 **音乐专用** prompt（caption、可选歌词、duration、seed、BPM/调性/拍号），记录真实 request/response/session id、源 FLAC、模型版本、哈希，审听候选后确认。版本更新时不静默替换。
+4. 将选中母版按需要制作淡入淡出、短促转场、可循环片段和混音版。循环音轨必须检查首尾波形与听感，不假设模型生成天然无缝；音乐段落点与镜头点不强制对齐，导演可重新安排剪辑。
+5. Galgame 支持按章节/节点/路线切换 BGM、跨节点持续、淡出、分支条件切歌与回读存档恢复；避免“每点一下就重新播放背景乐”。
+6. ACE 服务可在分发包外独立安装或由整合包可选安装，平台 Skill 只依赖可发现的 CLI/API 能力，不依赖 CF 节点。
+候选 API 示例（以官方 docs/API.md 为准，不是已实现 Skill 参数）：
+```json
+{"caption":"Instrumental intimate chamber strings and soft piano, restrained tension, 82 BPM, no vocals","duration":90,"seed":42,"abc":true}
+```
+可通过 POST /api/sessions 发起并从 GET /api/sessions/{id}/flac 取得结果；服务需以 GET /api/identity 识别，且应查询会话状态。不要用任意网页任意 Origin 打开本地无鉴权 API。
+
+### 13.4 特效音（MOSS）与环境声音
+定义三类可用来源：（A）现有用户许可音效/程序合成，适合确定性点击、通知、精确节拍；（B）MOSS 按需离线批量生成，适合特定材料声与自然氛围；（C）H3 原生动作/环境声，适合贴合视频动作，前提是该模式实际支持且未锁掉相关声轨。优先使用已合格资产缓存，不为每个 Job/每次播放重复生成。
+示例分类：UI 点击/确认/取消/通知、脚步/门/碰撞/衣物、动物与天气、室内/街道/森林/海滩/夜雨等氛围、心跳/呼吸（注意与对白不重叠）、过场 stinger、失败/成功 feedback。每次生成单个声事件或可控持续声床，原始录音资产独立归档；不把包含语音的混合音频冒充干净背景。连续氛围使用 loopable 或定长多段拼接策略，按听感审查接缝、噪声、空间透视、音量。
+触发音效时：使用节点/动作/时间轴 event_id 绑定（例如开门接触门把/门扇动作）；镜头切换不重复事件；跨 Scene 延续声床时，声音时间线可与视频切点错开；明确 J/L cut 权责。H3 音频直驱对白 + 后期 SFX 时需避免 H3 已生成同一撞击/对白造成重复。若 H3 是单一混音音轨，不能假设能无损去除音乐后替换。
+MOSS 推理候选示意（源自官方 README，独立进程，不导入 CF）：
+```python
+from moss_soundeffect_v2 import MossSoundEffectPipeline
+import torch
+pipe = MossSoundEffectPipeline.from_pretrained(
+    "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+    torch_dtype=torch.bfloat16, device="cuda")
+audio = pipe(prompt="轻微木门关闭，短促低沉，没有人声与背景音乐。",
+             seconds=4, num_inference_steps=100, cfg_scale=4.0)
+pipe.save_audio(audio, "door_close.wav")
+```
+上述参数是官方示例风格；生产服务需使用 pin 版本和白名单路径，并验证不污染 TTS/ACE/H3 环境。
+
+### 13.5 Galgame 声音路线（原有功能兼容为第一约束）
+真实现状：当前 GALGAME_MODE.md §8/§12、skills/galgame-runtime/SKILL.md 已明示 *点击音已实现*（浏览器 Web Audio API 合成，settings.sfx_click 默认 true），**尚无 BGM 播放、语音播放或配音合成**；不要把本计划说成 Galgame 已支持音乐/配音。当前 Launcher 仍可零 AI 音频依赖运行，现有 Ren'Py 导出需要继续过 renpy_export_selfcheck。
+逐层增强： 
+- P0 保持现有 sfx_click=true/false 兼容；新增可选确认/取消/通知等 UI 类别、素材音色替换、总音量及单类别静音。程序合成是零依赖 fallback。不要让任何生成服务在玩家点击时阻塞 UI。
+- P1 音频资产预构建：每个角色可按 node_id+line_id 关联已生成 IndexTTS 语音，播放台词时与文字推进和立绘表情同步；用户可关闭语音或跳过，快速点击须取消上一条语音，自动播放/手动点下一条策略须与用户设置一致，不能无条件强制等待语音播完。
+- P1 节点/场景 BGM：系列/场景/角色/路线曲目声明，scene enter 时播放并跨 node 持续；同曲不重启，分支切换按淡出淡入策略，暂停/恢复及存读档重建当前 BGM 与音量/播放位置（是否恢复精确位置为显式可配置能力）。
+- P1 ambience：可与 BGM 并行循环，场景变更时可独立换声床；雨声/风声/街道的人物位置变化由游戏 state 触发，不按台词随机重置。
+- P1 interaction cue：choice hover、confirm/cancel、notification、branch_selected、item_acquired、save/load 等，避免同一个 UI 动作重复触发多音；文本打字声可选且限速，默认不每字符响；浏览器自动播放策略下用户首次交互后才解锁音频，静音设置持久保存。
+- Ren'Py export：从同一音频资产与事件映射派生对应 play music / play sound / voice / stop / fade，路径、许可证、选项和分支触发要与 Launcher 语义一致；目前输出不支持这些功能，设计后需专项回归。
+- 缺失音频资产不能阻止剧情阅读，除非用户指定音频必需；走静音或合成 fallback 并记录状态；不凭空引用音频文件。
+Galgame 与短剧复用角色 voice_family_id 和音乐/声床资产，但 runtime 节点触发和短剧 Scene 时间轴是不同的执行模式，不能互相伪装。
+
+### 13.6 独立部署与可选整合包（Windows 11 / RTX 5080 16GB）
+模块逻辑建议：
+```text
+H3-AutoVideo/
+  skillpack/                  # 纯 Skill 与 Runner；平台安装可独立存在
+  engines/tela/              # 可选的独立 H3 生成后端
+  engines/comfyui/           # 可选：不安装也能使用 Tela
+  services/tts-index/        # 独立 Python 虚拟环境/进程
+  services/music-ace/        # 官方 ACE CLI/Rust HTTP 服务及私有 Python 环境
+  services/sfx-moss/         # 独立 Python 3.12 虚拟环境/进程
+  models/                    # 用适配器把各模型目录映射到既有模型根
+  user-data/                 # 便携模式选项；常规模式遵守 ~/.h3-autovideo
+```
+以上为逻辑层，不要求在 Git 仓库真的创建所有目录；用户创作项目根位置由用户自己维护，models/ 与用户数据按原整合包规划映射。服务可在包外任意位置安装：注册 executable/API/weights 路径、版本、能力和健康状态，禁止强依赖固定绝对路径。平台 Skill 不直接捆绑大型权重或多个 Python 环境，不因安装未选模块而运行失败。依赖锁定在各自环境中：IndexTTS / ACE / MOSS / Tela / CF 相互隔离；同一张 16GB 显卡采用任务队列，VOICE→MUSIC→SFX→H3 分阶段启动、释放与显存回收，允许复用既有生成资产；并发只在实际验证有资源余量时启用。
+推荐部署模式：
+- minimal：仅 Skillpack + 已有 Tela（或 CF），保留 H3 原生声画与 Galgame 合成点击，无新增模型；
+- voice：再安装 IndexTTS worker，支持专业对白；
+- soundtrack：再安装 ACE Music CLI/本地服务，支持原创音乐与 BGM；
+- full-audio：按需加装 MOSS SFX worker；没有它依旧可用用户资产和内建点击音。
+Windows ACE 官方提供 setup EXE/MSI 与安装脚本；**不要在产品启动时静默执行远程 PowerShell 管道**，先展示来源、模型下载体积与许可，在明确授权后按固定发行版 checksum 安装。ACE 官方安装说明称原生 Windows NVIDIA 支持 vLLM 路线；官方提供 acemusic hardware、acemusic setup、acemusic service start、acemusic run、HTTP API，实际 RTX 5080 的精度、显存预算与 shutdown 回收需要实机记录。音频生成服务只监听 127.0.0.1，发现/请求失败可明确降级；录制日志不得包含私人歌词/剧本全文（除用户授权）。对每个引擎分别设置队列、超时、取消、状态、缓存、版本 Pin 与恢复，不能假设其 HTTP 请求是同步完成。
+输出：项目目录保留原始音轨、音色/音乐/SFX 母版、派生剪辑轨、manifest、event timeline 与合成产物。可使用 FFmpeg 统一输出采样率/声道并按项目采样时钟合成；监听 UI 的格式可输出 OGG/WAV/兼容格式，但不要无损格式假设所有浏览器支持。固定录音源/音乐母版哈希，重渲染画面不重生音频。
+
+### 13.7 许可审查——ACE 权重绝非无条件 Apache
+截至本次查阅的 [ACE 权重许可证](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)：代码 Apache-2.0；模型权重使用 ACE Music v1 Flash Community License，存在分发 NOTICE/协议、界面/README 标注链接、商业总收入条件。许可证对过去 12 个月关联总收入超过 USD 500,000 的使用规定通知及后续单独许可；主要提供音乐生成的自助 API/服务另有许可限制，**不等于**综合视频编辑器的附属音乐功能必然受同样限制，具体产品形态需逐条判断。禁止用该模型输出训练其他不被许可的 AI 模型。整合包分发前须审查权重再分发、安装同意、UI attribution、第三方歌词版权与声音克隆授权。MOSS 权重页面标 Apache-2.0、ACE 代码 Apache-2.0，但各服务整体依赖及商业发布仍需逐项保留许可证记录。尚未完成法律/分发验收前不把完整模型权重直接提交 Git 或预捆绑至发行包。
+
+### 13.8 任务分期与验收清单
+| 阶段 | 任务 | 可验证交付 |
+|---|---|---|
+| P0-F 音频基础 | 检查 Scene/Galgame 当前声音契约、既有 Web Audio 点击、音轨资产结构；定义可选接口 | 原有 Galgame 点击/短剧回归不退化；无 CF 场景正常启动 |
+| P0-G 音乐 | ACE 官方 CLI/API 独立安装、设备识别、提示词与进度/导出适配、缓存/授权 | 无 CF 的 RTX 5080 完成原创器乐/歌词测试、FLAC 验证、BGM 播放；失败能恢复 |
+| P0-H 音效 | MOSS 独立推理、单发 SFX/氛围、录音缓存、与自带点击音 fallback | 门/脚步/雨三类 SFX；触发时机符合场景；Galgame 不安装 MOSS 仍可点击 |
+| P1-Galgame | 语音/BGM/环境循环/节点音效、暂停/跳过/存档/路线切换、Ren'Py 导出 | 连续 10+ 节点无异常重播，分支切换与语音跳过正确，存读档结果一致 |
+| P1-Scene | 音乐避让对白，配乐主题复用，跨 Job 声床，J/L cut、响度混音 | 原音轨与最终轨哈希/对齐证据；实听无异常接缝 |
+| P2-Pack | 可选安装/卸载、磁盘与显存预算、许可展示、模型下载与更新策略 | minimal/voice/soundtrack/full-audio 四种安装配置的 Windows 回归 |
+
+优先顺序：保留原有 P0-A/B/B2/C/D/E 计划（专业配音主线）→ F（统一声音合同）→ G（ACE 音乐，可独立并行）→ H（MOSS SFX）→ P1 Galgame/后期精修。所有模型必须用实际 checkpoint/版本和可复现命令测量 RTX 5080 显存、安装/启动/首音时间，不能以项目 README 参数替代测试证据。脚本检查音频长度、路径、时间区间、哈希与音轨重复；艺术层审核音乐风格/声音可懂度/交互反馈/氛围连续性。逐阶段记录状态、实测证据、Git SHA 和阻塞事项；未运行不能写“已实现”。
+
+### 13.9 状态结论
+已确认（上游官方资料）：ACE 独立 Windows CLI/本地服务/API 与音乐生成控制字段；MOSS 独立 Python 文本音效接口；仓库现有 Galgame 点击音、零依赖阅读模式。待验证：本机 Tela/CF 的音频直驱、IndexTTS 情绪提示词映射、ACE 与 MOSS 的 RTX5080 性能、最终分发许可、跨平台音轨集成。**本次仅开发文档，不修改任何生产源码、不安装权重、不声称端到端链路已完成。**
