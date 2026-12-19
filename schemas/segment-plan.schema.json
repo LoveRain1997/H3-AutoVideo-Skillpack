@@ -46,6 +46,106 @@
      },
      "handoff_out": {
       "type": "string"
+     },
+     "action_previsualization": {
+      "type": "object",
+      "description": "可选：跨业务共享动作预演合同（dance / motion_transfer 等 Scene 级）。导演声明 required/moments[]（id、shot、scene_time、purpose，可选 state_ref/camera_ref/depends_on[{moment_id, inherit[]}]）与 delivery{control,required_model_input}；构建期按同一规则校验并写入 project.json。普通镜头不写此字段。",
+      "required": [
+       "required",
+       "reason",
+       "moments",
+       "delivery"
+      ],
+      "properties": {
+       "required": {
+        "type": "boolean"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "moments": {
+        "type": "array",
+        "maxItems": 9,
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "scene_time",
+          "purpose"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9_-]{1,24}$"
+          },
+          "shot": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "scene_time": {
+           "type": "number",
+           "minimum": 0
+          },
+          "purpose": {
+           "type": "string"
+          },
+          "state_ref": {
+           "type": "string"
+          },
+          "camera_ref": {
+           "type": "string"
+          },
+          "depends_on": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "moment_id"
+            ],
+            "properties": {
+             "moment_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,24}$"
+             },
+             "inherit": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+               "enum": [
+                "pose",
+                "blocking",
+                "equipment",
+                "damage",
+                "environment",
+                "camera"
+               ]
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       "delivery": {
+        "type": "object",
+        "required": [
+         "control",
+         "required_model_input"
+        ],
+        "properties": {
+         "control": {
+          "enum": [
+           "storyboard_panels",
+           "reference_images"
+          ]
+         },
+         "required_model_input": {
+          "type": "boolean"
+         }
+        }
+       }
+      }
      }
     }
    }
