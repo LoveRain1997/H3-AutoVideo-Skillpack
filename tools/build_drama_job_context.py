@@ -495,6 +495,7 @@ def main(argv: list[str] | None = None) -> int:
         "schema_version": "drama-job-context/v1",
         "dialogue_drive": audio_binding,
         "director_style": director_style(plan),
+        "subtitle_policy": "保留发声标签与台词，不把对白渲染为画面字幕；字幕仅在最终定剪后单独制作。",
         "audio_strategy": plan.get("audio_strategy","native_av"),
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "plan_ref": str(plan_path),

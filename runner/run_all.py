@@ -2964,16 +2964,9 @@ def guide_label_errors(prompt, slot_count):
 
 
 def subtitle_enabled(cfg: dict) -> bool:
-    """成片字幕是否启用。
-
-    默认只对短剧（mode=drama）开启。舞蹈与动作反推没有台词行，默认关闭；
-    显式写 features.subtitles=true 才开启（仍要求 scene.lines 真有台词）。
-    """
-    feat = cfg.get("features") or {}
-    value = feat.get("subtitles")
-    if isinstance(value, bool):
-        return value
-    return str(cfg.get("mode") or "").strip().lower() == "drama"
+    """Legacy auto-burn flags never apply to drama masters."""
+    return (str(cfg.get("mode") or "").strip().lower() not in ("", "drama")
+            and (cfg.get("features") or {}).get("subtitles") is True)
 
 
 def _probe_video_meta(path) -> dict:
@@ -3156,7 +3149,7 @@ def burn_subtitle_file(video: Path, ass: Path, out: Path) -> tuple[bool, str]:
 
 
 def apply_subtitles(cfg: dict, scenes: list, outputs: list, video: Path) -> dict:
-    """短剧默认字幕：生成 SRT/ASS 并烧一份 `.subtitled.mp4`；失败保留干净成片。"""
+    """非短剧显式启用时：生成 SRT/ASS 并烧一份 `.subtitled.mp4`；失败保留干净成片。"""
     if not subtitle_enabled(cfg):
         return {"enabled": False, "status": "disabled"}
     cues = collect_subtitle_cues(cfg, scenes, outputs)
@@ -3849,7 +3842,7 @@ def write_capability_report(cfg, out, size, engine="comfyui", graph=None):
               if has_audio else "当前配置没有接音频槽，传入音频会被忽略")),
         line("时长", state("duration", "status"), f"单段上限 {maxsec}s" if maxsec else "按工作流约束"),
         line("字幕", "支持（合并后烧录）" if subtitle_enabled(cfg) else "关闭",
-             "短剧默认开启；舞蹈/反推默认关闭。只从 scene.lines 生成 SRT/ASS，"
+             "短剧始终输出无字幕母版，按需使用 h3av subtitle；其他路线显式开启。"
              "无台词不产出；烧录依赖 ffmpeg 的 subtitles/libass"),
         line("角色对白生成", state("dialogue_audio"),
              f"需要音频生成路径；本项目 dialogue_lipsync={bool(feat.get('dialogue_lipsync'))}"),
@@ -3901,11 +3894,13 @@ def resolve_features(cfg, mode):
     f = {"music_sync": mode == "dance",
          "dance_choreography": mode == "dance",
          "dialogue_lipsync": False,
-         "subtitles": str(mode or "").strip().lower() == "drama"}
+         "subtitles": False}
     for k in f:
         v = (cfg.get("features") or {}).get(k)
         if isinstance(v, bool):
             f[k] = v
+    if str(mode).strip().lower() == "drama":
+        f["subtitles"] = False
     return f
 
 

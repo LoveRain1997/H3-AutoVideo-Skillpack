@@ -924,9 +924,7 @@ def build_project(cfg: dict, scenes: list[dict], engine: str | None = None) -> d
             raise BuildError(f"{key} 应为对象")
     features = {"music_sync": mode == "dance", "dance_choreography": mode == "dance",
                 "dialogue_lipsync": False,
-                # 字幕只对短剧默认开启。舞蹈/动作反推没有台词行，默认关闭；
-                # 用户显式写 true 才烧录（仍要求 scene.lines 有台词）。
-                "subtitles": mode == "drama"}
+                "subtitles": False}
     for k, v in (cfg.get("features") or {}).items():
         if isinstance(v, bool):
             features[k] = v
@@ -947,6 +945,8 @@ def build_project(cfg: dict, scenes: list[dict], engine: str | None = None) -> d
     project["video_map"] = cfg["video_map"]
     project["defaults"] = cfg.get("defaults") or {}
     project["output"] = resolve_output(cfg.get("output") or {}, cfg.get("capabilities") or {})
+    if mode == "drama":
+        features["subtitles"] = False
     project["features"] = features
     if isinstance(cfg.get("postprocess"), dict):
         project["postprocess"] = cfg["postprocess"]

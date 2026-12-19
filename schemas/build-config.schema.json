@@ -158,7 +158,7 @@
         },
         "subtitles": {
           "type": "boolean",
-          "description": "成片字幕开关。drama 默认 true；dance / motion_transfer 默认 false。"
+          "description": "短剧忽略旧开关，始终保留无字幕母版；定剪后显式使用 subtitle。其他路线默认关闭，可显式开启。"
         },
         "opening_hero_keyframe": {
           "type": "boolean",

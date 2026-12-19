@@ -111,7 +111,7 @@ def compile_plan(root):
         frames=cursor,
         cuts=cuts,
         sources=used,
-        plan=audio.digest(plan),
+        plan=audio.digest({k: v for k, v in plan.items() if k != "subtitles"}),
         project=audio.digest(project),
     )
     drama = audio.local(root, audio.PLAN)
@@ -148,7 +148,19 @@ def compile_plan(root):
         spec["mix"] = remap(mix, cuts, fps, cursor, plan.get("cue_frames", {}))
     require(mode == "scene" or not plan.get("cue_frames"), "cue_frames 仅适用 scene")
     spec["audio"] = mode
-    spec["subtitles"] = []
+    spec["master_policy"] = "clean-v1"
+    return spec
+
+
+def subtitle_cues(root, spec):
+    plan = audio.read(audio.local(root, PLAN))
+    require(
+        audio.digest({k: v for k, v in plan.items() if k != "subtitles"})
+        == spec["plan"],
+        "剪辑计划已变化",
+    )
+    cuts = spec["cuts"]
+    cues = []
     for entry in plan.get("subtitles", []):
         cut = next((c for c in cuts if c["id"] == entry["cut_id"]), None)
         a, b = entry["in_frame"], entry["out_frame"]
@@ -160,10 +172,10 @@ def compile_plan(root):
             and entry["text"].strip(),
             "字幕超出采用范围",
         )
-        spec["subtitles"].append(
+        cues.append(
             [cut["at"] + a - cut["start"], cut["at"] + b - cut["start"], entry["text"]]
         )
-    return spec
+    return cues
 
 
 def remap(doc, cuts, fps, total, overrides):
@@ -262,22 +274,6 @@ def render(root, spec):
             audio.mix(root, spec["mix"], tmp / "audio")
             maps += ["-map", f"{len(videos)}:a:0"]
             args += ["-i", tmp / "audio/master.wav"]
-        if spec["subtitles"]:
-            path = tmp / "final.srt"
-            path.write_text(
-                "".join(
-                    f"{i}\n{stamp(a, fps)} --> {stamp(b, fps)}\n{text}\n\n"
-                    for i, (a, b, text) in enumerate(spec["subtitles"], 1)
-                ),
-                encoding="utf8",
-            )
-            args += ["-i", path]
-            maps += [
-                "-map",
-                f"{len(videos) + int(spec['audio'] == 'scene')}:s:0",
-                "-c:s",
-                "mov_text",
-            ]
         output = tmp / "edited.mp4"
         audio.ff(
             *args,
@@ -379,7 +375,7 @@ def verify(root, spec):
     require(int(video["nb_frames"]) == spec["frames"], "成片帧数不符")
     for kind, need in (
         ("audio", spec["audio"] != "silent"),
-        ("subtitle", bool(spec["subtitles"])),
+        ("subtitle", False),
     ):
         require(
             sum(v["codec_type"] == kind for v in streams) == int(need),

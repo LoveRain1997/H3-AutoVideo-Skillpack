@@ -685,7 +685,7 @@ python scripts/h3av.py audio compose --project P
 }
 ```
 
-零基帧号，含入点不含出点。cuts 顺序就是成片顺序。允许同一素材取多次，每次独立 cut_id。unused 逐项说明没有采用的 Job。字幕按所指素材帧号映射为 MP4 可切换文字轨。一个字幕不得跨出该剪辑片段。
+零基帧号，含入点不含出点。cuts 顺序就是成片顺序。允许同一素材取多次，每次独立 cut_id。unused 逐项说明没有采用的 Job。字幕仅保留创作数据，按所指素材帧号映射，默认不渲染也不封装。一个字幕不得跨出该剪辑片段。
 
 - native 同步裁切片段原声，检查实际口型和字尾。silent 明确去掉原声。
 - dialogue_drive 必须选 scene，先 audio compose。按导演事件和选段重新混音。跨 Job 连续区间先合并再判断是否截断台词。整段删除会一起移除对应声音，重放会重复对应声音。
@@ -700,3 +700,21 @@ python scripts/h3av.py edit verify --project P
 check 读取素材和计划，不渲染。render 仅在授权后执行，重编码 H.264 CRF16，写 output/edited.mp4，保留原合并版。再次运行会替换上一次由工具生成且未修改的候选。verify 写 task/edit/edit-verify.json，测量帧数、音画长度、字幕轨、响度与真峰值、切点亮度变化和相邻音量。技术测量不代表观感合格。复看剪辑版并将其纳入现有审核回执，再执行 check --stage final。
 
 可选顶层 takes 按 Job 选用另一条本地候选，例如 `{"S01":{"file":"segments/alt.mp4","sha256":"实际文件摘要","reason":"保留未被遮挡的反应"}}`。对白驱动的候选还需按真实生成记录填写 drive_sha256。哈希只确认文件，不能证明口型合格。每个 cut 可选 brightness（−1 到 1，默认 0），按实际曝光调整，不自动拉平明暗对比。
+
+## 独立字幕交付
+
+短剧生成、剪辑、调色和超分默认只产出干净母版。旧 features.subtitles=true 不再触发短剧字幕。已有项目应通过原工程同步流程更新 task/build.py 和 run_all.py，旧副本不会自行改变。旧版内嵌字幕剪辑需从原始素材重做干净剪辑并 verify。旧烧录文件只能从未烧录素材重做。模型偶发画字须看片确认。
+
+1. 定剪、变速和最终画幅确定后再校时。以实际发声确认字头字尾，用剧本核对专名、断句和标点。逐镜检查换行、阅读速度、脸部和平台界面遮挡。先确认字体授权、字形覆盖、描边和安全区。带样式交付优先审定 ASS，按输出画布设置 PlayResX/Y，避免后续裁切。
+2. 在单独的交付目录复制母版为 film.mp4，再任选下列操作。不要把同名外挂放在干净母版旁，播放器可能自动加载。输出文件禁止覆盖。输入支持 UTF-8 SRT/ASS，旧中文编码可指定 --encoding gb18030。
+
+```powershell
+python scripts/h3av.py subtitle sidecar --video film.mp4 --file approved.srt --out film.srt
+python scripts/h3av.py subtitle soft --video film.mp4 --file approved.srt --out film.soft.mp4
+python scripts/h3av.py subtitle burn --video film.mp4 --file approved.ass --out film.burn.mp4
+```
+
+3. 外挂同目录同名，自动加载取决于播放器，必要时手动选择。SRT 优先文字兼容，ASS 的字体样式取决于渲染器。soft 将文字转为 MP4 mov_text，音视频流复制，复杂排版可能丢失。burn 用 libass 合成像素，H.264 CRF16 重编码视频并复制音频，可用 --fonts 指定字体目录。烧录版不要同时加载外挂。三种模式都要求输入母版没有字幕轨。
+4. 使用已验证的 EDL 可执行 `python scripts/h3av.py subtitle sidecar --project P --out film.srt`，读取显式填写的 subtitles，不从台词自动猜时间。只改字幕不会使剪辑母版失效。交付前用目标设备检查开头、切点、末尾、字幕开关和中文缺字。技术成功不代表排版已审。
+
+依据：[FFmpeg subtitles/libass](https://ffmpeg.org/ffmpeg-filters.html#subtitles-1)、[FFmpeg 流复制](https://ffmpeg.org/ffmpeg.html#Streamcopy)、[VLC 字幕说明](https://docs.videolan.me/vlc-user/desktop/3.0/en/basic/subtitles.html)。
