@@ -386,14 +386,25 @@ def _director_content_plan(root, scene, number, moment):
                               if _is_action_moment(moment) else None)}
 
 
+ACTION_REF_TOKEN = re.compile(r"<ActionRef:[^>]*>", re.I)
+
+
 def _strip_action_ref_clauses(text):
-    """Remove clauses that only describe action_storyboard usage; they are binding, not visual content."""
+    """Drop only an action-reference usage clause, never arbitrary text on the same line.
+
+    A binding sentence starts with the normalized <ActionRef:...> token (e.g. "<Picture 3> is the
+    ordered action-planning reference; ..."), so from that sentence to line end is binding/usage
+    metadata. Sentences before it on the same line (e.g. "The character closes her eyes.") are
+    visual content and stay in the content fingerprint; a mid-sentence token is also kept.
+    """
     kept = []
     for line in str(text or "").splitlines():
-        if "<ActionRef:" in line:
-            continue
-        parts = re.split(r"(?<=[.!?])\s+", line)
-        kept.extend(p.strip() for p in parts if p.strip() and "<ActionRef:" not in p)
+        sentences = re.split(r"(?<=[.!?])\s+", line)
+        cut = next((i for i, part in enumerate(sentences)
+                    if re.match(r"\s*<ActionRef:", part, re.I)), None)
+        if cut is not None:
+            sentences = sentences[:cut]
+        kept.extend(p.strip() for p in sentences if p.strip())
     return " ".join(kept)
 
 
@@ -547,6 +558,32 @@ def compile_image_prompt(text, count):
     if not text:
         raise ValueError("Supply the director's reviewed static image prompt")
     return text
+
+
+def _dependency_scope_clause(dep_inputs):
+    """Compiler-owned reference authority for upstream action-moment inputs.
+
+    The director decides the art; the compiler guarantees every rendered prompt states what each
+    dynamic dependency image may and may not contribute, instead of relying on the writer to
+    remember the packet instruction.
+    """
+    if not dep_inputs:
+        return ""
+    parts = []
+    for dep in dep_inputs:
+        inherit = [str(x) for x in (dep.get("inherit") or []) if str(x).strip()]
+        idx = dep.get("input_index")
+        mid = dep.get("moment_id")
+        if inherit:
+            parts.append(
+                f"<image{idx}> is the preceding action-moment still for moment {mid}; inherit only: "
+                f"{', '.join(inherit)} from it. Do not copy its framing, camera position, background, "
+                "lighting, or any aspect not listed.")
+        else:
+            parts.append(
+                f"<image{idx}> is an ordering-only action-moment reference for moment {mid}; do not copy "
+                "its pose, framing, camera position, background, lighting or style.")
+    return " Reference scope (binding contract, compiler-applied): " + " ".join(parts)
 
 
 def safe_id(value):
@@ -715,8 +752,11 @@ def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=Non
                 f"{str(saved.get('moment'))[len(ACTION_MOMENT_PREFIX):]} depends on {mid}; "
                 f"render that upstream moment first or pass --dependency-image {mid}=PATH")
         dep_inputs.append(_action_dependency_info(root, scene["id"], saved["shot"], dep, substitute))
+    for i, dep in enumerate(dep_inputs):
+        dep["input_index"] = len(current["references"]) + len(native) + i + 1
     prompt = compile_image_prompt(prompt_path.read_text(encoding="utf-8-sig"),
                                   len(current["references"]) + len(native) + len(dep_inputs))
+    prompt += _dependency_scope_clause(dep_inputs)
     ratio = ratio or current["ratio"]
     if ratio not in RATIOS:
         raise ValueError("Specify the intended image aspect ratio explicitly")
@@ -1165,18 +1205,36 @@ def validate_manifest(root, doc, project=None, require_review=False):
         add("E_STORYBOARD_PREVIEW_PAGES",
             "grid pages must list every expected shot exactly once in editorial order")
     if not legacy:
-        for row in rows_by_key.values():
-            for dep in row.get("action_dependency_inputs") or []:
-                if not isinstance(dep, dict):
-                    continue
-                up_key = _key(row.get("job"), row.get("shot"),
-                              ACTION_MOMENT_PREFIX + str(dep.get("moment_id")))
+        expected_by_key = {r["key"]: r for r in expected_all}
+        for key, row in rows_by_key.items():
+            # Reconcile against the current plan, not just the recorded list: a missing dependency
+            # record must be caught as well as a stale hash.
+            exp = expected_by_key.get(key) or {}
+            am = exp.get("action_moment") or {}
+            want_deps = {str(d.get("moment_id")): list(d.get("inherit") or [])
+                         for d in (am.get("depends_on") or []) if isinstance(d, dict) and d.get("moment_id")}
+            dep_list = row.get("action_dependency_inputs") or []
+            dep_list = [d for d in dep_list if isinstance(d, dict)]
+            have_deps = [str(d.get("moment_id")) for d in dep_list]
+            missing_dep = sorted(set(want_deps) - set(have_deps))
+            extra_dep = sorted(set(have_deps) - set(want_deps))
+            dup_dep = sorted({m for m in have_deps if have_deps.count(m) > 1})
+            if missing_dep or extra_dep or dup_dep:
+                add("E_STORYBOARD_PREVIEW_ACTION",
+                    f"{key}: action dependency records do not match the plan "
+                    f"(missing={missing_dep} extra={extra_dep} duplicate={dup_dep}); re-render/pack")
+            for dep in dep_list:
+                mid = str(dep.get("moment_id"))
+                if mid in want_deps and list(dep.get("inherit") or []) != want_deps[mid]:
+                    add("E_STORYBOARD_PREVIEW_ACTION",
+                        f"{key}: action dependency {mid} inherit={dep.get('inherit')!r} does not match "
+                        f"plan inherit={want_deps[mid]!r}")
+                up_key = _key(row.get("job"), row.get("shot"), ACTION_MOMENT_PREFIX + mid)
                 up = rows_by_key.get(up_key)
                 if up is None or up.get("sha256") != dep.get("sha256"):
                     add("E_STORYBOARD_PREVIEW_ACTION",
-                        f"{_key(row.get('job'), row.get('shot'), row.get('moment'))}: action dependency "
-                        f"{dep.get('moment_id')} no longer matches the packed upstream still — re-render "
-                        "dependent moments after an upstream change")
+                        f"{key}: action dependency {mid} no longer matches the packed upstream still — "
+                        "re-render dependent moments after an upstream change")
         _validate_action_montages(root, doc, expected_all, rows_by_key, add)
     if require_review:
         review = doc.get("review")
@@ -1318,7 +1376,7 @@ def _needs_action_input(scene):
 
 
 def _required_action_moments(scene):
-    """Required action-moment ids grouped by shot for one Scene (facts from action_previsualization)."""
+    """Required action moments as {shot: {moment_id: declared_control}} from action_previsualization."""
     ap = scene.get("action_previsualization")
     if not isinstance(ap, dict):
         return {}
@@ -1334,7 +1392,8 @@ def _required_action_moments(scene):
             shot_no = int(m.get("shot") or 1)
         except (TypeError, ValueError):
             shot_no = 1
-        out.setdefault(shot_no, set()).add(str(m["id"]))
+        control = str(d.get("control") or "storyboard_panels")
+        out.setdefault(shot_no, {})[str(m["id"])] = control
     return out
 
 
@@ -1385,19 +1444,17 @@ def action_binding_errors(root, project=None):
             approved = read_json(ap_path)
         except (OSError, ValueError):
             approved = None
-    # Approved binding identity is (job, shot[, moment], control, sha256), never a global hash set:
-    # a montage or still approved for another Job/Shot/Moment cannot satisfy this Scene.
-    montages_by_job_sha = {}
-    shots_by_job_sha = {}
+    # Approved binding identity is (job, shot, moment, control, sha256): a montage or still
+    # approved for another Job/Shot/Moment, or the wrong control mode, cannot satisfy this Scene.
+    approved_montages = []
+    approved_shots = []
     if isinstance(approved, dict):
         for mg in approved.get("action_montages") or []:
             if isinstance(mg, dict) and mg.get("sha256"):
-                key = (str(mg.get("job")), int(mg.get("shot") or 1), str(mg["sha256"]))
-                montages_by_job_sha[key] = mg
+                approved_montages.append(mg)
         for row in approved.get("shots") or []:
             if isinstance(row, dict) and row.get("sha256"):
-                key = (str(row.get("job")), int(row.get("shot") or 1), str(row["sha256"]))
-                shots_by_job_sha[key] = row
+                approved_shots.append(row)
     segments = (resolution or {}).get("segments") if isinstance(resolution, dict) else None
     segments = segments if isinstance(segments, dict) else {}
     limit = resolution.get("slot_limit") if isinstance(resolution, dict) else None
@@ -1413,10 +1470,14 @@ def action_binding_errors(root, project=None):
                 "(action_previsualization requires action_storyboard, but reference-resolution has none); "
                 "finish action stills, register the action montage as an action_storyboard asset, then rebuild")
             continue
-        ref_files = {str(x) for x in (scene.get("ref_files") or [])}
+        ref_files_list = [str(x) for x in (scene.get("ref_files") or [])]
+        ref_files = set(ref_files_list)
+        pins = scene.get("pins") if isinstance(scene.get("pins"), list) else None
         required_by_shot = _required_action_moments(scene)
+        controls_by_shot = {}
+        for m in action_moments(scene):
+            controls_by_shot.setdefault(int(m["shot"]), {})[str(m["id"])] = str(m.get("control") or "")
         covered = {(sid, shot): set() for shot in required_by_shot}
-        montage_covered_shots = set()
         for e in acts:
             aid = e.get("asset_id") or e.get("picture_label") or "<action_storyboard>"
             label = str(e.get("picture_label") or "")
@@ -1434,14 +1495,22 @@ def action_binding_errors(root, project=None):
             if e.get("keyframe_control") == "native_keyframe":
                 add("E_ACTION_REF_INPUT",
                     f"段 {sid}: action storyboard reference {aid} cannot be native_keyframe")
-            if str(e["file"]) in (str(scene.get("first_frame") or ""), str(scene.get("last_frame") or "")):
+            ef = str(e["file"])
+            if ef in (str(scene.get("first_frame") or ""), str(scene.get("last_frame") or "")):
                 add("E_ACTION_REF_INPUT",
                     f"段 {sid}: action storyboard reference {aid} cannot occupy first_frame/last_frame")
-            if str(e["file"]) not in ref_files:
+            if ef not in ref_files:
                 add("E_ACTION_REF_INPUT",
                     f"段 {sid}: action storyboard reference {aid} is not in this scene's ref_files "
                     "(it will not be uploaded to the model input)")
-            p = root / str(e["file"])
+            elif pins:
+                slot_i = ref_files_list.index(ef)
+                if slot_i < len(pins) and str(pins[slot_i]).strip().lower() not in ("none", "", "null"):
+                    add("E_ACTION_REF_INPUT",
+                        f"段 {sid}: action storyboard reference {aid} ({ef}) is written as native "
+                        f"pin={pins[slot_i]!r}; action storyboard may only be a soft reference, "
+                        "never a native keyframe")
+            p = root / ef
             if not p.is_file():
                 add("E_ACTION_REF_MISSING", f"段 {sid}: action storyboard reference file missing: {e['file']}")
                 continue
@@ -1457,43 +1526,72 @@ def action_binding_errors(root, project=None):
                 continue
             control = str(e.get("keyframe_control") or "")
             if control == "storyboard_panels":
-                mg = next((m for (job, _shot, h), m in montages_by_job_sha.items()
-                           if job == sid and h == actual), None)
-                if mg is None:
+                hits = []
+                for mg in approved_montages:
+                    if str(mg.get("job")) == sid and str(mg.get("sha256")) == actual:
+                        key = (int(mg.get("shot") or 1), mg)
+                        if key not in hits:
+                            hits.append(key)
+                hit_shots = {s for s, _ in hits}
+                if not hits:
                     add("E_ACTION_REF_UNVERIFIED",
-                        f"段 {sid}: action storyboard reference {aid} ({e['file']}) is not an approved "
+                        f"段 {sid}: action storyboard reference {aid} ({ef}) is not an approved "
                         "action montage of this Job (hash must match this Job's action_montages entry)")
                     continue
-                shot_no = int(mg.get("shot") or 1)
+                if len(hit_shots) > 1:
+                    add("E_ACTION_REF_INVALID",
+                        f"段 {sid}: action storyboard reference {aid} ({ef}) hash matches approved montages "
+                        f"of multiple shots {sorted(hit_shots)}; cannot prove the target Shot — re-pack "
+                        "with distinct montage images")
+                    continue
+                shot_no, mg = hits[0]
+                mg_control = str(mg.get("control") or "")
+                if mg_control != control:
+                    add("E_ACTION_REF_INPUT",
+                        f"段 {sid}: action storyboard reference {aid} is approved as control={mg_control!r} "
+                        f"but bound as control={control!r}")
+                    continue
                 ids = {str(m.get("id")) for m in (mg.get("moments") or []) if isinstance(m, dict)}
-                montage_covered_shots.add((sid, shot_no))
-                covered.setdefault((sid, shot_no), set()).update(ids)
-                want = required_by_shot.get(shot_no)
-                if want is not None:
-                    missing_m = sorted(want - ids)
-                    if missing_m:
-                        add("E_ACTION_REF_MISSING",
-                            f"段 {sid} Shot {shot_no}: approved action montage {mg.get('file')} does not cover "
-                            f"required action moments {missing_m}")
+                for mid in ids:
+                    # A montage contains every moment panel, but it only satisfies moments whose
+                    # director-declared control is storyboard_panels.
+                    if controls_by_shot.get(shot_no, {}).get(mid) == "storyboard_panels":
+                        covered.setdefault((sid, shot_no), set()).add((mid, "storyboard_panels"))
             elif control == "reference_images":
-                matched = None
-                for (job, shot_no, h), row in shots_by_job_sha.items():
-                    if job != sid or h != actual:
+                hits = []
+                for row in approved_shots:
+                    if str(row.get("job")) != sid or str(row.get("sha256")) != actual:
                         continue
+                    shot_no = int(row.get("shot") or 1)
                     am = row.get("action_moment") if isinstance(row.get("action_moment"), dict) else {}
                     mid = str(am.get("id")) if am.get("id") else (
                         str(row.get("moment"))[len(ACTION_MOMENT_PREFIX):]
                         if str(row.get("moment") or "").startswith(ACTION_MOMENT_PREFIX) else "")
-                    if mid:
-                        matched = (shot_no, mid)
-                        break
-                if matched is None:
+                    if mid and (shot_no, mid) not in hits:
+                        hits.append((shot_no, mid))
+                if not hits:
                     add("E_ACTION_REF_UNVERIFIED",
-                        f"段 {sid}: action storyboard reference {aid} ({e['file']}) with control=reference_images "
+                        f"段 {sid}: action storyboard reference {aid} ({ef}) with control=reference_images "
                         "does not match an approved action-moment still of this Job")
                     continue
-                shot_no, mid = matched
-                covered.setdefault((sid, shot_no), set()).add(mid)
+                if len(hits) > 1:
+                    add("E_ACTION_REF_INVALID",
+                        f"段 {sid}: action storyboard reference {aid} ({ef}) hash matches multiple approved "
+                        f"action moments {hits}; identity is ambiguous — render a distinct still per moment")
+                    continue
+                shot_no, mid = hits[0]
+                declared = controls_by_shot.get(shot_no, {}).get(mid)
+                if declared is None:
+                    add("E_ACTION_REF_UNVERIFIED",
+                        f"段 {sid}: action storyboard reference {aid} matches approved still "
+                        f"{shot_no}/{mid}, but the current plan declares no such action moment")
+                    continue
+                if declared != "reference_images":
+                    add("E_ACTION_REF_INPUT",
+                        f"段 {sid} Shot {shot_no}: action moment {mid} declares control={declared!r}; "
+                        "a reference_images still cannot satisfy it")
+                    continue
+                covered.setdefault((sid, shot_no), set()).add((mid, "reference_images"))
             else:
                 add("E_ACTION_REF_INPUT",
                     f"段 {sid}: action storyboard reference {aid} has invalid keyframe_control {control!r}; "
@@ -1502,11 +1600,12 @@ def action_binding_errors(root, project=None):
             if not want:
                 continue
             have = covered.get((sid, shot_no), set())
-            missing_m = sorted(want - have)
-            if missing_m and (sid, shot_no) not in montage_covered_shots:
+            missing_m = sorted(mid for mid, want_control in want.items()
+                               if (mid, want_control) not in have)
+            if missing_m:
                 add("E_ACTION_REF_MISSING",
-                    f"段 {sid} Shot {shot_no}: required action moments {missing_m} are not covered by any "
-                    "bound action_storyboard reference (montage or single action-moment still)")
+                    f"段 {sid} Shot {shot_no}: required action moments {missing_m} are not covered by a "
+                    "bound action_storyboard reference with the declared control")
         if isinstance(limit, int) and limit > 0 and len(entries) > limit:
             add("E_ACTION_REF_INPUT",
                 f"段 {sid}: {len(entries)} reference images exceed the template's {limit} input slots")

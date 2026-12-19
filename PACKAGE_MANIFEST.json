@@ -92,8 +92,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 40200,
-      "sha256": "8d0eca05e327d3ecbcafff7ddb68db953691435170415333d4c8ce0bf246df56"
+      "bytes": 41313,
+      "sha256": "fe88268d2abf35d8f3de7599276e348efc1311fe1f320e9a00ec0b3b0669510d"
     },
     {
       "path": "LORA_DECISION.md",
@@ -422,8 +422,8 @@
     },
     {
       "path": "core/quality/reference-authority.md",
-      "bytes": 13211,
-      "sha256": "f7fba650cd130e31476bb6591b25172ae390fa8264cf07503569e4372dd64e07"
+      "bytes": 13844,
+      "sha256": "2f2079b642461b08e3c219162abdcac013276a664afb218aa3122794bbd997b5"
     },
     {
       "path": "core/quality/review-prompt.md",
@@ -2172,8 +2172,8 @@
     },
     {
       "path": "tests/test_action_previsualization.py",
-      "bytes": 35870,
-      "sha256": "a956361066c99ea529125a433320c976bbdeff2a04a47093044cc8e130cfe000"
+      "bytes": 42265,
+      "sha256": "d1491a7cbef78d7c6d10e9acd7c4904426571fd92ba1270a345021282b720bb9"
     },
     {
       "path": "tests/test_audio_production.py",
@@ -3127,8 +3127,8 @@
     },
     {
       "path": "tools/storyboard_preview.py",
-      "bytes": 96845,
-      "sha256": "b654148177612da069af2492d91df26139e70ff73a44439dc15ac093508c4fba"
+      "bytes": 102604,
+      "sha256": "625b0d0850969dc729c70705cdc68c221ca69fa23a78124e2bac7263d49a4943"
     },
     {
       "path": "tools/subtitle_delivery.py",
