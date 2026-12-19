@@ -76,11 +76,30 @@ caption 优先用具体英文听觉描述。写明流派、声音质感、主导
 bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed> -o <out> -- <caption>
 ```
 
-歌词（UTF-8）经 stdin 传入。**不传** bpm / keyscale / timesignature / language / plan_caption / abc / score。所以：
+- 歌词（UTF-8）经 stdin 传入。当前适配器**不传** bpm / keyscale / timesignature / language / plan_caption / abc / score（新版安装版可用 `--plan` 文件传结构化字段，见下节“已安装版本的原生控制接口”）。
 
 - 设计意图里的 BPM、调性、拍号只能写进 caption 文字，属于"模型输入的意图建议"，结果必须以实测为准。
 - 生成请求保存在候选目录 `music-request.json`，结果保存在 `result.json`；候选原文件 `original.flac`，不自动批准、不覆盖旧候选。
 - 候选目录：`audio/candidates/<key>/`。只交付歌曲可直接交付选定 FLAC 与歌词文本。
+
+## 已安装版本的原生控制接口（2026-12-19 对照本机 `E:\ACE-Music\bin\acemusic.exe` 0.3.2 实测）
+
+以下均来自本机安装版的 `--help` / `ps --json` / `hardware --json` / `plan --from` 实际输出，不来自官方文档推断。
+
+| 能力 | 本机 0.3.2 实际接口 | 说明 / 证据等级 |
+|---|---|---|
+| BPM / 调性 / 拍号 / 语言 / 时长 | `run` 没有 `--bpm` 等独立参数；走两步：`acemusic plan … -o plan.txt` → 编辑文本 plan → `run … --plan plan.txt` | 计划文件为 `key: value` 文本（`#` 开头行忽略；删掉某行表示交给模型自选），字段为 `bpm`、`caption`、`duration`、`keyscale`、`language`、`timesignature`。`plan --from <song>` 可回写资料库歌曲的 plan（不生成音乐）。实测示例值：`bpm: 103`、`keyscale: E♭ major`、`timesignature: 4`、`duration: 200`。`run --help`：`--plan` 表示 “fixes its fields”。是否被严格执行须生成后实测（P2.2 / P3） |
+| 描述覆盖 | `--plan-caption` / `--plan-caption-file` 替换 plan 的 caption；`--plan-caption-prompt` 在 plan 后改用给定描述 | 已见于 `run --help` / `plan --help`；实际效果未验证 |
+| ABC 乐谱 | `--abc` 先写 ABC 乐谱再生成；`--score <abc 文件>` 让音乐跟随 ABC 乐谱；`--score-output` / `--score-format {abc,midi,musicxml}` | CLI 能力已确认；生成质量与遵循度未验证（P2.3） |
+| Cover（参考翻唱） | `--cover <资料库歌曲或音频文件>` | CLI 能力已确认；输入限制未验证（P2.3） |
+| 整曲一次渲染 | `--whole-song`（所有 music token 之后一次渲染） | CLI 能力已确认；对稳定性/时长的影响未验证 |
+| 局部重生成 | `retake --at <秒> --seed <新 seed> <song>`：保留前缀并重生成后半段 | 已见于 `retake --help`；可用于副歌/结尾返修（P2.8 版本比较） |
+| 乐谱导出/转写 | `score <song> --format {abc,midi,musicxml}` | 可用于“生成事实”的客观证据（P2.9） |
+| 格式 | `--format {flac,mp3,wav}`，默认由输出扩展名决定，否则 flac；`--duration` 上限 600 s | 已确认 |
+| 服务与状态 | `ps --json` → `{"running": bool, "host": "http://127.0.0.1:23765"}`；`hardware --json` 给出 GPU 显存总量/空闲量与推荐配置；`serve --port`（默认取 `ACEMUSIC_HOST` 或 23765 起首个空闲端口）；`service start/stop`、`pause`、`stop`、`resume` | 本机实测：`ps --json` 返回 `host=http://127.0.0.1:23765`；`hardware --json` 返回 RTX 5080 15.9 GiB 总显存 / 14.0 GiB 空闲、推荐 `vllm` + `int8` |
+| 会拉起服务的命令 | `list`、`show` 在服务未运行时自动在后台启动服务并预热（`list --json` 实测输出 “Starting ACE Music in the background… / Ready · Startup 56.0s”） | **检查状态只用 `ps --json`**，不要用 `list` / `show` 探测（会占显存）；`plan --from <song>` 在服务已运行时才免启动 |
+
+本机安装布局：`E:\ACE-Music\{bin,config,data,models,runtime}`；`bin\acemusic.exe` 为调度入口。当前适配器 `audio_production.py` 只用了 `run --json --duration --lyrics-file --seed -o -- <caption>`，P2.2 起改为可带 plan 文件传递 `bpm / keyscale / timesignature / language`。
 
 ## 操作事实与已知限制（当前环境实测）
 
