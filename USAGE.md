@@ -629,5 +629,5 @@ python scripts/h3av.py audio plan --project P
 python scripts/h3av.py audio compose --project P
 ```
 
-4. 在能力发现与构建前完成 compose。audio/mixes 下保留 48 kHz 对白、按 Job 切片和终混。只向有对白的 Job 绑定对白切片。修改声音或时间轴后重新规划、合成和构建。
-5. 画面完成后，若已确认整条替换原声，执行 `python scripts/h3av.py audio mux --project P --segments --replace-audio`，按导演帧界裁掉各段余帧并重编码。也可把 --segments 换为 --video final.mp4 复用已精剪且等长的视频流。先确认各段版本，未绑定的原声音效会丢失。产出独立候选，需复核口型、跨段接缝、音效落点、音乐与人声平衡及削波后再交付。
+4. 在能力发现与构建前完成 compose。audio/mixes 下保留 48 kHz 对白、按 Job 切片和终混。只向有对白的 Job 绑定对白切片。修改声音或时间轴后重新规划、合成和构建。对白驱动模式下，静默段也要移除旧 audio_file 覆盖。工程内的 IndexTTS 候选按生成时的台词、表演和音色核验，缺少台词摘要的旧候选需重新制作或作为外部录音单独试听确认。
+5. 画面完成后，若已确认整条替换原声，执行 `python scripts/h3av.py audio mux --project P --segments --replace-audio`，按导演帧界裁掉各段余帧并重编码。也可把 --segments 换为 --video final.mp4 复用已精剪且等长的视频流。分段终混会核对已编译的对白文件哈希，无法证明画面已经按该版本重拍。先确认各段版本，未绑定的原声音效会丢失。产出独立候选，需复核口型、跨段接缝、音效落点、音乐与人声平衡及削波后再交付。

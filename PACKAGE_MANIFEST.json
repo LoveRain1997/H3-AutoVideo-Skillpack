@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 45468,
-      "sha256": "0484d445225d6100e41788cea1310ab2dfded316ef7574330b7ee8f3aefadf77"
+      "bytes": 45799,
+      "sha256": "5ceafe1742d7f0a19e0da0d5a6e90d0ec12f8f61835917ca63c87e99003d1abb"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1952,8 +1952,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 216583,
-      "sha256": "9afde3e64df4494a412c0e7e78a1a07d017e3110e87d454b7ddc1e7b911a0d25"
+      "bytes": 216672,
+      "sha256": "6ff9e656679baf24408a768da0f237ff2edce20f71af1d35204e853e9d8b125b"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2062,8 +2062,8 @@
     },
     {
       "path": "tests/test_audio_production.py",
-      "bytes": 10825,
-      "sha256": "4139df6f863a3e92120ffa8f4a757c0ffbc2c6f4502e3ac3752779cc72d700d8"
+      "bytes": 13324,
+      "sha256": "6f34df0bee6f44072ed7e212f86f6742c1d0282357eeaf339365162448698701"
     },
     {
       "path": "tests/test_director_style.py",
@@ -2172,8 +2172,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 29873,
-      "sha256": "bd12320ca06a6178e7eee2e94aa6f462ea256ff4c7f5ca135a9a66c0cd813875"
+      "bytes": 32067,
+      "sha256": "cff0a4d887396d17bcedfb103e8d0543baa12587c19592efac4bdf59f492f557"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -2362,8 +2362,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 42477,
-      "sha256": "fea6c46b7639e57c01005dfce7182c8c6c2dd2afeab0bf1a89c6cc704bbc571e"
+      "bytes": 42671,
+      "sha256": "9437c4938ab6ed0bfd57115dd7cf09d85d9da0b358041fee4ce6e8118d16eab2"
     },
     {
       "path": "tools/gen_image.py",
