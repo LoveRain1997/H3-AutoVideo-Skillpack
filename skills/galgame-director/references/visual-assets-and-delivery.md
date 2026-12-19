@@ -3,7 +3,7 @@
 G10 防跳过：现有 task/art-review.md 首部写 `审计依据 SHA256：...`、`审计方式：SELF_REVIEW`（按实际）、`G10 结论：PASS`（按实际）；`## G10 — Semantic Review` 内用 `审核批次：{"files":{"实际路径":"当前SHA256"},"basis_sha256":"本次审计依据SHA256","status":"PASS"}` 加真实审核正文登记全部当前目标，见 h3av audit-basis --project P --route galgame。实际 galgame.json 和剧情母稿也在覆盖范围；正式出图前检查，已有锚点准备和模拟/离线预览不要求成片 G10。项目复制版 launcher 真实出图需可定位当前 Skillpack（H3_SKILLPACK_ROOT）；缺失不静默放行。
 
 
-**已有图默认继承，不重绘视觉设计。** 仅用户明确要求或已获授权的特殊剧情确需改变外观/世界状态时，才改变指定维度；没有现成合格目标图时，必须先用原始权威图（必要时附当前状态图）走现有图生图框架，生成并登记正式状态参考，再供视频或 Galgame 使用。禁止仅靠视频正文重新设定既有款式、颜色、妆发或持续性伤妆。已有合格目标状态图直接复用；普通姿态、运镜、表情和构图变化不等于外观变化。 详细规则见仓库根 `core/quality/reference-authority.md`。
+**已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 
 > 原章节保留，跨章节查 [核心入口](../SKILL.md)。原文中未加链接的相对路径按原 SKILL.md 目录或 Skillpack 根解释。适用任务才读取，不将原文的示例或历史做法视为新门禁。

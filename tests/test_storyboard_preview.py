@@ -12,6 +12,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 
 import storyboard_preview as sp  # noqa: E402
+import image_engine_adapter as iea  # noqa: E402
+import asset_canvas  # noqa: E402
 
 
 def write_png(path, width, height, rgb=(120, 140, 160)):
@@ -148,6 +150,22 @@ class StoryboardPreviewTests(unittest.TestCase):
                                                encoding="utf-8")
             self.assertIn("E_STORYBOARD_PREVIEW_STALE",
                           {i["code"] for i in sp.approved_errors(root)})
+
+
+    def test_registered_image_adapter_and_purpose_sizes(self):
+        backend = iea.resolve_backend({"engines": {"image_source_engine": "qwen2.1"}})
+        self.assertEqual(backend["engine"], "qwen")
+        self.assertEqual(backend["implementation_id"], "impl.image_generation.qwen")
+        self.assertEqual(backend["adapter"], "qwen_comfy_cli")
+        # Future project declaring Tela resolves through registration, never silently Qwen.
+        with self.assertRaisesRegex(ValueError, "not registered|not ready"):
+            iea.resolve_backend({"engines": {"image_source_engine": "tela"}})
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "scene"}), (2560, 1440))
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "background"}), (2560, 1440))
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "character"}), (1440, 1440))
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "face"}), (1440, 1440))
+        self.assertIsNone(asset_canvas.purpose_size({"asset_role": "character", "aspect_ratio": "9:16"}))
+        self.assertIsNone(asset_canvas.purpose_size({"asset_role": "shot_entry", "aspect_ratio": "9:16"}))
 
 
 if __name__ == "__main__":

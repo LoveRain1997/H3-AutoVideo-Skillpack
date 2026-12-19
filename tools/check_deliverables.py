@@ -609,7 +609,9 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         for issue in review_execution_errors(root, route):
             res.add("art_review", "BLOCKED", issue["reason"], issue["code"], error=True)
 
-    if route == "drama" and scope in ("build", "generate") and not series_root:
+    declared_scope = ctx.get("delivery_scope") or scope
+    preview_required = scope == "generate" or (scope == "build" and declared_scope == "generate")
+    if route == "drama" and scope in ("build", "generate") and preview_required and not series_root:
         preview_issues = sp.approved_errors(root)
         for issue in preview_issues:
             res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
@@ -886,7 +888,9 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                         "E_PROMPT_AUDIT_BASIS_MISMATCH", error=True)
 
     mode = field_value("审计方式")
-    modes = {"SELF_REVIEW", "HOST_INDEPENDENT", "EXTERNAL_EXPLICIT"}
+    independent_modes = {"HOST_SUBAGENT", "HOST_SESSION", "HOST_INDEPENDENT",
+                         "EXTERNAL_EXPLICIT"}
+    modes = independent_modes | {"SELF_REVIEW"}
     if not mode or mode.strip().strip("*` ") not in modes:
         res.add("prompt_audit", "BLOCKED", "unrecognized audit mode; record actual review actor",
                 "E_PROMPT_AUDIT_MODE_UNKNOWN", error=True)
@@ -894,17 +898,31 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
         # Legacy receipts never acquire an independent-review claim by absence.
         actual_mode = mode.strip().strip("*` ") if mode else "LEGACY_UNCLASSIFIED"
         res.fact("prompt_audit_mode", actual_mode)
-        if route == "drama":
-            call = field_value("评审调用")
-            if actual_mode not in ("HOST_INDEPENDENT", "EXTERNAL_EXPLICIT"):
-                res.add("prompt_audit", "BLOCKED", "短剧 G2/G3 须独立子代理或独立会话复核，无法调用时保留待审",
-                        "E_PROMPT_AUDIT_INDEPENDENT_REQUIRED", error=True)
-            if not call or is_placeholder(call) or not field_value("评审请求 SHA256"):
-                res.add("prompt_audit", "BLOCKED", "缺少评审调用和 task/review-request.md 的评审请求 SHA256",
-                        "E_PROMPT_AUDIT_REQUEST_REQUIRED", error=True)
-        elif actual_mode in ("SELF_REVIEW", "LEGACY_UNCLASSIFIED"):
+        call = field_value("评审调用")
+        recorded_req_hash = field_value("评审请求 SHA256")
+        if actual_mode in independent_modes:
+            # Script can only check recorded call evidence, never attest reviewer identity.
+            if not call or is_placeholder(call) or not recorded_req_hash or is_placeholder(recorded_req_hash):
+                if route == "drama":
+                    res.add("prompt_audit", "BLOCKED",
+                            "缺少评审调用和 task/prompt-review-request.md 的评审请求 SHA256；"
+                            "无法调用独立审查者时 G2/G3 记 NOT_RUN，已审但独立性无法验证记 UNVERIFIED",
+                            "E_PROMPT_AUDIT_REQUEST_REQUIRED", error=True)
+                else:
+                    res.add("prompt_audit", "PRESENT",
+                            "独立方式缺少评审调用/请求哈希，独立性未验证（NOT_ATTESTED）",
+                            "N_PROMPT_AUDIT_INDEPENDENCE_UNVERIFIED")
+            else:
+                res.fact("prompt_audit_independence", "RECORDED_NOT_ATTESTED")
+        if route == "drama" and actual_mode not in independent_modes:
+            res.add("prompt_audit", "BLOCKED",
+                    "短剧 G2/G3 须由宿主原生独立子代理或独立会话复核；无法调用时 G2/G3 记 NOT_RUN"
+                    "（已审但独立性无法验证记 UNVERIFIED），不得降级 SELF_REVIEW 或写 PASS",
+                    "E_PROMPT_AUDIT_INDEPENDENT_REQUIRED", error=True)
+        elif route != "drama" and actual_mode == "SELF_REVIEW":
+            res.fact("prompt_audit_independence", "SELF_REVIEW")
             res.add("prompt_audit", "PRESENT",
-                    f"{actual_mode}: semantic review is not verified independent approval",
+                    "SELF_REVIEW: semantic review is not verified independent approval",
                     "N_PROMPT_AUDIT_INDEPENDENCE_UNVERIFIED")
 
     allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "NOT_RUN", "PARTIAL",
@@ -933,10 +951,10 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
 
     if root is not None and (field_value("评审调用") or field_value("评审请求 SHA256")):
         recorded_request = field_value("评审请求 SHA256")
-        request = ccr.safe_read(root, "task/review-request.md")
+        request = ccr.safe_read(root, "task/prompt-review-request.md")
         if (not recorded_request or not request.get("ok") or
                 hashlib.sha256(request["data"]).hexdigest() != recorded_request.strip().lower()):
-            res.add("prompt_audit", "STALE", "independent review request missing or changed",
+            res.add("prompt_audit", "STALE", "prompt review request missing or changed",
                     "E_PROMPT_AUDIT_REQUEST_MISMATCH", error=True)
         elif route == "drama" and any(
             not value or value.strip("*` ").lower().encode("utf-8") not in request["data"].lower()

@@ -308,7 +308,7 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
         raise ValueError("G2 PASS requires actual coverage of all current prompt paths")
     coverage_line = "审核批次：" + json.dumps({"files": {p: expected[p] for p in coverage},
                                              "status": response["g2_status"], "basis_sha256": basis["basis_sha256"]}, ensure_ascii=False)
-    for key in ("g2", "g3", "art_review"):
+    for key in ("g2", "g3"):
         if not _valid_text(response.get(key)):
             raise ValueError("reviewer did not return evidence: " + key)
         if re.search(r"(?m)^## G[123]\s*[-—–]", response[key]):
@@ -324,7 +324,8 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
         raise ValueError("review target changed during review; result not applied")
     if (audit_path.read_bytes() if audit_path.is_file() else None) != prior_bytes:
         raise ValueError("creator audit changed during review; result not applied")
-    targets = [root / REQUEST_REL, root / "task/art-review.md", audit_path]
+    prompt_request_rel = builder.contract.PROMPT_REVIEW_REQUEST
+    targets = [root / prompt_request_rel, audit_path]
     for target in targets:
         if not target.resolve().is_relative_to(root) or target.is_symlink():
             raise ValueError("review output escapes project: " + str(target))
@@ -346,7 +347,7 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
         "", "## G3 — Whole-Work Consistency", response["g3"].strip(),
         "", "Final Recheck：仅核对调用前后输入快照；未完成的修复须实际复审，不自动批准。", "",
     ])
-    for target, text in zip(targets, (request_text, response["art_review"].strip() + "\n", audit)):
+    for target, text in zip(targets, (request_text, audit)):
         target.write_bytes(text.encode("utf-8"))
     status = "REVIEW_RETURNED" if all(v == "PASS" for v in (
         g1_status, response["g2_status"], response["g3_status"])) else "REVIEW_REQUIRED"

@@ -8,6 +8,15 @@
 2. **写出来的文件只有三种归宿：下游要读（AI 写）／机器生成（AI 不写、不改）／不产出。** 没有消费者的文件不写。
 3. **报告类全项目只留两份，职责不同**：`task/prompt-audit.md`（G1/G2/G3 提示词一致性审计：BLOCK/FIX/REVIEW/PASS，发现硬冲突必须修复）与 `task/art-review.md`（独立艺术评审：只给建议、不评分、不阻断，用户决定是否采纳）。门禁证据另存为 `task/reviews/receipt.json`（有效评审）或 `task/reviews/skip.json`（用户明确跳过），由 `h3av review` 生成；prose 不会把 review 刷成 REVIEWED。检查结果不再落盘成报告——`scripts/h3av.py check` 的输出直接作为工具结果返回给 AI，唯一持久化机器记录是 `task/gate-status.json`（2026-12-11 收束，`contract-check.json`/`gate-report.md` 废止）。AI 不写自评、进度、分析、总结类 Markdown。
 
+| 文件 | 职责 | 写入者 |
+|---|---|---|
+| `task/review-request.md` | 艺术评审输入 | 现有生成器 |
+| `task/art-review.md` | 艺术评审结果 | 评审 AI |
+| `task/prompt-review-request.md` | 提示词语义审核输入 | 现有生成器 / `review audit` |
+| `task/prompt-audit.md` | 提示词语义审核结果 | 审核 AI |
+| `task/gate-status.json` | 合同检查结果 | 检查脚本 |
+| `task/storyboard-preview.json` | 短剧真实分镜预演合同回执（构建后、生成前） | `storyboard_preview approve`（导演/视觉确认） |
+
 机器可读版产物合同：`core/quality/route-units.json`（由 `tools/check_deliverables.py` 执行）。本文件与其冲突时，以 route-units.json 为准。
 
 「想过」的证据只记选择，一句话理由，不写论述。下游不读的内容，留在对话里，不落盘。
@@ -36,7 +45,7 @@
 
 ### 机器生成（AI 不写、不改）
 
-`task/cuts_manifest.json`（audio-lyric-splitter）、`project.json` / `workflow*.api.json` / `execution-policy.json` / `全部提示词合并.md`（build.py）、`task/review-request.md`（生成器）、`task/reviews/receipt.json` / `skip.json`（`h3av review` 写入的正式证据）、`task/gate-status.json`（`h3av.py` → `check_deliverables.py` 写入的唯一最终机器记录；`gate.py` 只查格式、不写任何状态文件）、`task/lora_decision.json`（LoRA 决策流程）。
+`task/cuts_manifest.json`（audio-lyric-splitter）、`project.json` / `workflow*.api.json` / `execution-policy.json` / `全部提示词合并.md`（build.py）、`task/review-request.md`（艺术评审输入，生成器）、`task/prompt-review-request.md`（提示词语义审核输入，生成器 / `review audit`）、`task/reviews/receipt.json` / `skip.json`（`h3av review` 写入的正式证据）、`task/gate-status.json`（`h3av.py` → `check_deliverables.py` 写入的唯一最终机器记录；`gate.py` 只查格式、不写任何状态文件）、`task/lora_decision.json`（LoRA 决策流程）。
 
 ### 不产出
 
@@ -64,7 +73,7 @@
 
 ### 机器生成
 
-`task/generation/contexts/<JOB>.json`（测试脚本编译）、`task/review-request.md`、`task/gate-status.json`（`h3av.py` → `check_deliverables.py` 写入的唯一最终机器记录；`gate.py` 只查格式、不写任何状态文件）。
+`task/generation/contexts/<JOB>.json`（测试脚本编译）、`task/review-request.md`（艺术评审输入，生成器）、`task/prompt-review-request.md`（提示词语义审核输入，生成器 / `review audit`）、`task/gate-status.json`（`h3av.py` → `check_deliverables.py` 写入的唯一最终机器记录；`gate.py` 只查格式、不写任何状态文件）。
 
 ### 不产出
 
@@ -91,7 +100,7 @@
 
 ### 机器生成
 
-`task/review-request.md`、`task/gate-status.json`、`project.json` / `workflow*.api.json`（build.py）。
+`task/review-request.md`（艺术评审输入，生成器）、`task/prompt-review-request.md`（提示词语义审核输入，生成器 / `review audit`）、`task/gate-status.json`、`project.json` / `workflow*.api.json`（build.py）。
 
 ### 不产出
 
@@ -117,7 +126,7 @@
 
 ### 机器生成
 
-`task/review-request.md`、`task/gate-status.json`、`assets/` 下已生成的图片。
+`task/review-request.md`（艺术评审输入，生成器）、`task/prompt-review-request.md`（提示词语义审核输入，生成器 / `review audit`）、`task/gate-status.json`、`assets/` 下已生成的图片。
 
 ### 不产出
 

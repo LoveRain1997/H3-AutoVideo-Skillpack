@@ -1,13 +1,24 @@
 # 评审协议（Review Protocol）
 
-审核不可跳过：视频仍使用 G1/G2/G3 的 prompt-audit.md；Galgame 使用现有 art-review.md 的 `## G10 — Semantic Review`。G10 正文记录真实审核批次及指纹、实际审查方式、当前依据 SHA256 和结论。audit-basis 输出待审目标；不能直接复制为已审声明。正式执行前重新核对当前回执，独立性或实际视觉结果不得由脚本代签。
+> 本文件是审查者独立性、评审执行与调用证据口径的唯一权威；不定义产物字段（见 `deliverables.md`）、G1/G2/G3 方法（见 `prompt-self-audit.md`）或审核结果阻断政策（见 `REVIEW_POLICY.md`）。
 
+## 0. 三类检查各归其位
 
-> 适用全部路线。艺术回执正文固定 `task/art-review.md`；投喂固定 `task/review-request.md`。门禁只认正式证据 `task/reviews/receipt.json`（或用户跳过 `skip.json`），`art-review.md` 本身不会把 review 刷成 REVIEWED。投喂与正文两处名字由 `dance-quality-system/review_io_contract.py` 锁定，改名先改那里与测试。
+| 检查 | 执行者 | 输入 / 输出 | 负责什么 |
+|---|---|---|---|
+| 合同检查 | Python 脚本（`h3av check` / Runner） | 项目产物 → `task/gate-status.json` | 结构、字段、哈希、引用、产物存在性、时间轴合法性；不做语义与艺术判断 |
+| 提示词语义审核 | 审核 AI（短剧 G2/G3 按 §1 独立执行） | `task/prompt-review-request.md` → `task/prompt-audit.md` | G1/G2/G3、物理合理性、人物一致性、镜头连续性、提示词可执行性 |
+| 作品艺术评审 | 评审 AI | 生成器产出的 `task/review-request.md` → `task/art-review.md`（以及既有 `task/reviews/receipt.json`） | 导演表达、叙事、编舞、摄影、音乐、完成度；按 `REVIEW_POLICY.md` 提供建议，不新增隐性生成门禁 |
+
+文件名由 `dance-quality-system/review_io_contract.py` 与 `deliverables.md` 锁定：`task/review-request.md` 属艺术评审，`task/prompt-review-request.md` 属提示词语义审核，二者不得互相覆盖或代用。Galgame 仍按现有 `task/art-review.md` 的 `## G10 — Semantic Review` 执行；其依据、状态与批次哈希按 `prompt-self-audit.md` 与现有 G10 合同记录。
 
 ## 1. 独立性
 
-当前 AI 必须执行实际语义审查与必要艺术复核。宿主已有原生独立子代理时必须优先调用，其次原生独立会话；直接使用宿主能力，无须 reviewer-command。短剧主窗口亲审 G1，G2/G3 必须由独立审查者复核，无法调用时停在待审。仅非短剧在不可用或调用失败且无其他已授权独立路径时由当前 AI 自审并明示 SELF_REVIEW，在现有回执正文记录具体降级原因。不同会话才可称独立，不要求不同品牌、模型或第三方 CLI。不要为此搜索、安装、登录外部 AI，或检查其缓存、配置、凭据；外部适配器仅用户明确授权后可用。自审建议不得冒充独立评审回执；用户明确要求独立审核而不可用时如实报告。用户跳过判断也不等于独立通过。生成前 G1/G2/G3 按 prompt-self-audit.md；真实成片验收及授权不因自审而省略。
+当前 AI 必须执行实际语义审查与必要艺术复核。宿主已有原生独立子代理时必须优先调用，其次原生独立会话；直接使用宿主能力，无须 reviewer-command。**短剧主窗口亲审 G1，G2/G3 必须由独立审查者复核；无法调用时 G2/G3 记 `NOT_RUN`，已审但独立性无法验证记 `UNVERIFIED`，不得降级 `SELF_REVIEW` 或写 `PASS`。** 仅非短剧在不可用或调用失败且无其他已授权独立路径时由当前 AI 自审并明示 `SELF_REVIEW`，在回执正文记录具体降级原因。
+
+独立性的统一口径是**上下文/角色隔离，不是品牌或模型不同**：不承担该提示词写作的宿主原生子代理或独立会话均可；不要求外部模型、不同品牌或第三方 CLI。不要为此搜索、安装、登录外部 AI，或检查其缓存、配置、凭据；外部适配器仅用户明确授权后可用。自审建议不得冒充独立评审回执；用户明确要求独立审核而不可用时如实报告；用户跳过判断也不等于独立通过。
+
+**独立性是执行证据维度，G1/G2/G3 结论是审查结果维度。** 脚本只能核对回执中的 `审计方式`、`评审调用`、`评审请求 SHA256` 以及请求文件哈希，对声明的独立方式记录 `RECORDED_NOT_ATTESTED`，不能证明审查者身份或模型理解；不得根据 AI 自填 `mode=independent` 宣称独立性已获证明。审核状态只使用 `PASS / FIX / BLOCK / REVIEW / NOT_RUN / PARTIAL / UNVERIFIED / WAIVED`，不得使用“待审/等待复核/基本通过”等自然语言状态。生成前 G1/G2/G3 按 `prompt-self-audit.md`；真实成片验收及授权不因自审而省略。
 
 ## 2. 审艺术、合理性、一致性与可执行性；客观事实归门禁
 
@@ -20,7 +31,7 @@
 3. **提示词**：该业务 `prompts/` 下的全部段落文件，按序号给齐。
 4. **切段与节拍**：只有舞蹈加这一项——`task/cuts_manifest.json` 原文，段界、拍点、`accent`、`lyric_events` 都在里面。没有它，“与音乐同拍吗”这一问就只能猜。
 
-编排、分镜、母稿、参考权责与实际导演依据必须随审查范围提供原文；只给提示词无法辨认摄影设计被模板化。图片/音频未实际传入时只审声明与文本，不声称观察素材。短剧 Shot 在 drama-plan 内，不要求另造 storyboard。G2/G3 生成前语义完整性由 prompt-self-audit.md 的现行合同约束；这里的一轮艺术建议不作为审美分数门禁。可用 review audit 显式调用独立进程，复用现有三份文本，不将文本审核签成成片回执。
+编排、分镜、母稿、参考权责与实际导演依据必须随审查范围提供原文；只给提示词无法辨认摄影设计被模板化。图片/音频未实际传入时只审声明与文本，不声称观察素材。短剧 Shot 在 drama-plan 内，不要求另造 storyboard。G2/G3 生成前语义完整性由 `prompt-self-audit.md` 的现行合同约束；这里的艺术建议不作为审美分数门禁。可用 `h3av review audit` 显式调用独立进程，但它只写提示词语义审核的 `task/prompt-review-request.md` / `task/prompt-audit.md`，不复用也不覆盖艺术评审文件，不将文本审核签成成片回执。
 
 ## 4. 回执
 

@@ -31,6 +31,8 @@
 
 ## 三、落到具体项目
 
-`dance-quality-system/build_review_request.py --route <业务> --project <项目根> --write` 生成 `task/review-request.md`：导演台原文 + 导演意图与风格契约 + 切段与节拍（舞蹈）+ **导演构思与设计依据全文内嵌** + **提示词全文内嵌**（分节，提示词一节标明是评审对象）+ 回执要求，一份文件自足。审核读完这一份就作答，不再打开别的文件——每多开一个文件就多一轮，19 段散读就是 19 轮，慢的是这个。这份生成物是投喂的唯一入口，不手抄、不改写。
+`dance-quality-system/build_review_request.py --route <业务> --project <项目根> --write` 生成艺术评审的 `task/review-request.md`：导演台原文 + 导演意图与风格契约 + 切段与节拍（舞蹈）+ **导演构思与设计依据全文内嵌** + **提示词全文内嵌**（分节，提示词一节标明是评审对象）+ 回执要求，一份文件自足。审核读完这一份就作答，不再打开别的文件——每多开一个文件就多一轮，19 段散读就是 19 轮，慢的是这个。这份生成物是艺术评审投喂的唯一入口，不手抄、不改写。
+
+提示词语义审核（G1/G2/G3）使用独立的 `task/prompt-review-request.md`（`build_review_request.py --prompt-audit --write` 或 `h3av review audit` 生成），回执写 `task/prompt-audit.md`；不要与艺术评审的 `task/review-request.md` / `task/art-review.md` 混用或互相覆盖。G1/G2/G3 方法与独立性分别见 `prompt-self-audit.md`、`review-protocol.md`。
 
 回执只留判断与清单，不留分数、不留等级枚举、不留哈希。下一轮看首行就知道审的是哪一版。
