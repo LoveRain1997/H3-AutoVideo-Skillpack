@@ -140,7 +140,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 四条业务线（舞蹈 / 短剧 / 动作迁移 / galgame）相同：AI 按 Skill 写完全部产物，**写作过程中不调用任何脚本**；但**阶段交付边界必须过统一入口门禁**——设计产物写完跑 `python scripts/h3av.py check --stage design`，提示词全部写完跑 `--stage prompts`，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修复后重跑，**PASS 才算阶段完成**（格式层单独 PASS 不算，它不替代合同检查）。**出片后还要跑 `--stage final`**：没有 `task/reviews/receipt.json`（或用户明确 `skip.json`），文本 PASS 不得当成画面质量证明。环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前执行；编译与执行另有 `h3av build` / `h3av run` 的前置门禁兜底。
 
-> **短剧导演系统（2026-12-09）**：先判作品形态，画幅决定摄影语法（`episode_engine.format`）；多集项目先立系列故事引擎，单集按「开场建立期待 → 行动 → 升级 → 兑现 → 集尾」设计并追踪期待兑现；关键事件按 刺激→意图→策略→可见行为→对手反应→关系变化→观众认知 推导。**剪辑关系写在 Shot 之间（`edit_relation`），Job 边界不等于剪辑边界**——每个 Job 声明 `continuity_mode`，决定从上一 Job 继承什么、允许变什么。**字幕默认策略**：短剧开启；舞蹈与动作反推关闭。字幕只从 `scene.lines` 的台词与段内时间生成，不靠 ASR 猜。方法见 `skills/drama-director/references/short-drama-directing.md`。
+> **短剧导演系统（2026-12-09）**：先判作品形态，画幅决定摄影语法（`episode_engine.format`）；多集项目先立系列故事引擎，单集按「开场建立期待 → 行动 → 升级 → 兑现 → 集尾」设计并追踪期待兑现；关键事件按 刺激→意图→策略→可见行为→对手反应→关系变化→观众认知 推导。**剪辑关系写在 Shot 之间（`edit_relation`），Job 边界不等于剪辑边界**——每个 Job 声明 `continuity_mode`，决定从上一 Job 继承什么、允许变什么。**字幕默认策略**：短剧始终交付无字幕母版，不要求 H3 绘制台词。字幕在定剪后显式处理。舞蹈与动作反推默认关闭。方法见 `skills/drama-director/references/short-drama-directing.md`。
 
 | 阶段 | 必读文件 | 必交产物 |
 |---|---|---|
