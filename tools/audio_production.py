@@ -15,6 +15,7 @@ import wave
 from decimal import Decimal
 
 import asset_manager as assets
+import ace_adapter
 
 RATE = 48000
 PLAN = "task/drama/drama-plan.json"
@@ -108,6 +109,22 @@ def doctor():
         inference="NOT_RUN",
         services="NOT_PROBED",
     )
+
+
+def ace_capabilities():
+    """Probe the installed ACE CLI's controls (no model is started)."""
+    base = locations().get("ace")
+    if base is None:
+        return {
+            "schema": ace_adapter.CONTROLS_SCHEMA,
+            "error": "未配置 ACE 安装目录（H3_ACE_ROOT / audio-paths.json ace_root）",
+            "controls": {},
+        }
+    return ace_adapter.discover(base)
+
+
+def _sha256_text(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def local(root, rel):
@@ -856,6 +873,14 @@ def prepare(root, args, plan=None):
         lyrics = Path(lyric_file).read_text(encoding="utf-8-sig")
     if lyrics is not None and backend != "ace":
         raise ValueError("歌词只适用于 ACE")
+    control = getattr(args, "control", None)
+    control_file = getattr(args, "control_file", None)
+    if control is not None and control_file is not None:
+        raise ValueError("音乐控制参数只能给出一种来源")
+    if control_file is not None:
+        control = ace_adapter.control_from_file(control_file)
+    if control is not None and backend != "ace":
+        raise ValueError("音乐控制参数只适用于 ACE")
     paths = locations()
     info = doctor()["backends"]
     if info[backend]["missing"] or (backend == "moss" and info["effects"]["missing"]):
@@ -893,6 +918,28 @@ def prepare(root, args, plan=None):
                 request["lyrics"] = lyrics
             if len(args.prompt) + len(lyrics or "") > 4096:
                 raise ValueError("ACE 描述与歌词合计不能超过 4096 字符")
+            if control is not None:
+                mapped = ace_adapter.map_control(control)
+                capabilities = ace_adapter.discover(base)
+                plan_support = capabilities["controls"].get("plan", {})
+                if not plan_support.get("supported"):
+                    raise ValueError(
+                        "已安装的 ACE 未提供 plan 控制，不能提交结构化音乐控制："
+                        + str(plan_support.get("evidence"))
+                    )
+                text = ace_adapter.plan_text(mapped)
+                # Director target (music_control) and submitted ACE plan fields are
+                # recorded separately; the plan text itself is saved beside the candidate.
+                request["music_control"] = mapped["intent"]
+                request["ace_plan"] = {
+                    "schema": ace_adapter.PLAN_SCHEMA,
+                    "fields": mapped["fields"],
+                    "priorities": mapped["priorities"],
+                    "unspecified": mapped["unspecified"],
+                    "plan_sha256": _sha256_text(text),
+                    "ace_version": capabilities.get("version"),
+                }
+                plan_text = text
         if backend == "moss":
             request["weights"] = str(paths["effects"])
         inputs = {}
@@ -905,7 +952,7 @@ def prepare(root, args, plan=None):
     key = digest([backend, version, inputs, request])
     folder = local(root, "audio/candidates/" + key)
     filename = "original.flac" if backend == "ace" else "original.wav"
-    return dict(
+    job = dict(
         backend=backend,
         base=str(base),
         request=request,
@@ -914,6 +961,9 @@ def prepare(root, args, plan=None):
         install_fingerprint=version,
         output=str(folder / filename),
     )
+    if backend == "ace" and "ace_plan" in request:
+        job["plan_text"] = plan_text
+    return job
 
 
 def cached(job):
@@ -929,6 +979,15 @@ def cached(job):
         or assets._sha256_file(path) != receipt["sha256"]
     ):
         raise ValueError(f"候选缓存已变化 {path}")
+    if job.get("plan_text") is not None:
+        plan_path = path.parent / "ace-plan.txt"
+        expected = _sha256_text(job["plan_text"])
+        if (
+            receipt.get("ace_plan_sha256") != expected
+            or not plan_path.is_file()
+            or _sha256_text(plan_path.read_text(encoding="utf-8")) != expected
+        ):
+            raise ValueError(f"候选缓存已变化 {path}")
     return dict(receipt, output=str(path))
 
 
@@ -957,6 +1016,16 @@ def publish(job, generate):
             status="UNREVIEWED", sha256=assets._sha256_file(out), audio=streams[0]
         )
         if job["backend"] == "ace":
+            if job.get("plan_text") is not None:
+                plan_path = stage / "ace-plan.txt"
+                plan_sha = (
+                    _sha256_text(plan_path.read_text(encoding="utf-8"))
+                    if plan_path.is_file()
+                    else None
+                )
+                if plan_sha != _sha256_text(job["plan_text"]):
+                    raise ValueError("ACE 计划文件缺失或与请求不一致")
+                receipt["ace_plan_sha256"] = plan_sha
             assets.write_json_atomic(stage / "music-request.json", job["request"])
         assets.write_json_atomic(stage / "result.json", receipt)
         stage.rename(folder)
@@ -1037,26 +1106,30 @@ def launch(jobs, log):
     if backend == "ace":
         (job,) = jobs
         req = job["request"]
-        publish(
-            job,
-            lambda out: run(
-                [
-                    str(base / "bin/acemusic.exe"),
-                    "run",
-                    "--json",
-                    "--duration",
-                    format(req["seconds"], "g"),
-                    *(["--lyrics-file", "-"] if "lyrics" in req else []),
-                    "--seed",
-                    str(req["seed"]),
-                    "-o",
-                    str(out),
-                    "--",
-                    req["prompt"],
-                ],
+
+        def generate(out):
+            plan_path = Path(out).parent / "ace-plan.txt"
+            command = [
+                str(base / "bin/acemusic.exe"),
+                "run",
+                "--json",
+                "--duration",
+                format(req["seconds"], "g"),
+                *(["--lyrics-file", "-"] if "lyrics" in req else []),
+                "--seed",
+                str(req["seed"]),
+            ]
+            if job.get("plan_text") is not None:
+                with plan_path.open("w", encoding="utf-8", newline="\n") as stream:
+                    stream.write(job["plan_text"])
+                command += ["--plan", str(plan_path)]
+            command += ["-o", str(out), "--", req["prompt"]]
+            run(
+                command,
                 req["lyrics"].encode("utf8") if "lyrics" in req else None,
-            ),
-        )
+            )
+
+        publish(job, generate)
     else:
         run(
             [
@@ -1075,10 +1148,15 @@ def launch(jobs, log):
 def render(root, args):
     job = prepare(root, args)
     if not args.execute:
-        return dict(
+        result = dict(
             status="NOT_RUN",
             **{k: job[k] for k in ("backend", "inputs", "key", "output")},
         )
+        if "ace_plan" in job["request"]:
+            result["ace_plan"] = job["request"]["ace_plan"]
+            result["music_control"] = job["request"]["music_control"]
+            result["plan_text"] = job["plan_text"]
+        return result
     from audio_batch import execute
 
     execute(root, [job])
@@ -1319,6 +1397,9 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="h3av audio")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("doctor", help="只检查本地文件")
+    sub.add_parser(
+        "ace-capabilities", help="探测已安装 ACE CLI 的原生控制接口（不启动模型）"
+    )
     ops = {}
     for name in (
         "direct",
@@ -1390,6 +1471,11 @@ def main(argv):
     run.add_argument("--line")
     run.add_argument("--seconds", type=float, default=0)
     run.add_argument("--seed", type=int, default=0)
+    run.add_argument(
+        "--control-file",
+        type=Path,
+        help="音乐控制意图 JSON（含 music_control：tempo/tonality/meter/language）",
+    )
     run.add_argument("--execute", action="store_true")
     ops["extract"].add_argument("--file", type=Path, required=True)
     ops["extract"].add_argument("--start", type=float, default=0)
@@ -1402,6 +1488,8 @@ def main(argv):
     try:
         if args.action == "doctor":
             result = doctor()
+        elif args.action == "ace-capabilities":
+            result = ace_capabilities()
         else:
             root = args.project.resolve(strict=True)
             if args.action == "direct":

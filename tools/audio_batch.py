@@ -202,6 +202,10 @@ def requests(plan):
                         seconds=span,
                         seed=item.get("production_seed", 0),
                     )
+                    # Optional structured music control declared by the music director;
+                    # absent means the caption + lyrics route stays unchanged.
+                    if item.get("music_control") is not None:
+                        row["control"] = item["music_control"]
                 if stop == duration:
                     following.setdefault(slot, []).append(row)
                 yield row
@@ -237,6 +241,7 @@ def produce(root, args):
                 lyrics=row.get("lyrics"),
                 seconds=row.get("seconds"),
                 seed=row.get("seed"),
+                control=row.get("control"),
             )
             job = audio.prepare(root, opts, plan)
             key = job["key"]

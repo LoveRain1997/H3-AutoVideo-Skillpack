@@ -76,9 +76,9 @@ caption 优先用具体英文听觉描述。写明流派、声音质感、主导
 bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed> -o <out> -- <caption>
 ```
 
-- 歌词（UTF-8）经 stdin 传入。当前适配器**不传** bpm / keyscale / timesignature / language / plan_caption / abc / score（新版安装版可用 `--plan` 文件传结构化字段，见下节“已安装版本的原生控制接口”）。
+- 歌词（UTF-8）经 stdin 传入。旧路线**不传** bpm / keyscale / timesignature / language / plan_caption / abc / score；带 `--control-file` 时适配器按需生成 `ace-plan.txt` 并以 `--plan` 传入结构化字段（见下节“适配器落点”）。
 
-- 设计意图里的 BPM、调性、拍号只能写进 caption 文字，属于"模型输入的意图建议"，结果必须以实测为准。
+- 设计意图里的 BPM、调性、拍号只写进 caption 文字时属于"模型输入的意图建议"，结果必须以实测为准；要用 plan 字段下发须走下方“适配器落点”。
 - 生成请求保存在候选目录 `music-request.json`，结果保存在 `result.json`；候选原文件 `original.flac`，不自动批准、不覆盖旧候选。
 - 候选目录：`audio/candidates/<key>/`。只交付歌曲可直接交付选定 FLAC 与歌词文本。
 
@@ -100,6 +100,21 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
 | 会拉起服务的命令 | `list`、`show` 在服务未运行时自动在后台启动服务并预热（`list --json` 实测输出 “Starting ACE Music in the background… / Ready · Startup 56.0s”） | **检查状态只用 `ps --json`**，不要用 `list` / `show` 探测（会占显存）；`plan --from <song>` 在服务已运行时才免启动 |
 
 本机安装布局：`E:\ACE-Music\{bin,config,data,models,runtime}`；`bin\acemusic.exe` 为调度入口。当前适配器 `audio_production.py` 只用了 `run --json --duration --lyrics-file --seed -o -- <caption>`，P2.2 起改为可带 plan 文件传递 `bpm / keyscale / timesignature / language`。
+
+### 适配器落点（`tools/ace_adapter.py`，Batch A：P2.2 + P2.4）
+
+- 能力探测：`python scripts/h3av.py audio ace-capabilities`（只跑已安装 acemusic 的 `--version` / `run --help` / `plan --help` / `retake --help`，**不启动服务、不加载模型**）→ 返回 `ace-controls/v1`：`version`、各控制接口 `supported` 与 `evidence`、`verification.plan_fields_enforced = "UNVERIFIED"`。`run` 带 `--control-file` 时适配器会再次探测，安装版缺少 `--plan` 或 plan 字段表时直接拒绝，不静默降级成 caption 文字。
+- 控制意图：`--control-file` 读取 JSON 顶层 `music_control`：
+  - `tempo.target_bpm`（数字，已安装 0.3.2 源码校验范围 `0.08..300`）→ plan `bpm`
+  - `tonality.target`（如 `E-flat major`、`F# minor`、`Bb maj`）→ 归一为安装版拼写 `E♭ major` / `F♯ minor` → plan `keyscale`
+  - `meter.target`（`N/D`，如 `4/4`；已安装源码只消费分子且要求 `1..32` 拍）→ plan `timesignature`（分子字符串）
+  - `language.target`（2–3 位小写代码，如 `zh`、`ja`）→ plan `language`
+  - 每块可带 `priority: required|preferred`（省略按 `preferred` 记录，仅用于后续对账，不改写目标）。
+  - 只下发明确给出的块；缺失的块不写进 plan 文件、不补默认 BPM/调性/拍号；`{}` 或未知字段/取值直接报错。
+- 候选与来源绑定：`prepare()` 把 `music_control`（导演目标 + priority）与 `ace_plan`（提交字段、priority、`unspecified`、`plan_sha256`、`ace_version`）写入 `music-request.json`；两者都进入候选 `key`（缓存身份），因此改控制字段就是新候选。`launch()` 在候选暂存目录写 `ace-plan.txt`（UTF-8、`\n` 行尾）并传 `acemusic run … --plan ace-plan.txt`；`publish()` 把 `ace_plan_sha256` 记入 `result.json`；`cached()` 额外校验 plan 文件存在且哈希未变，被改动即报“候选缓存已变化”。
+- 兼容：不带 `--control-file` 时请求字典、命令行、缓存 key 与旧版完全一致；短剧逐集队列里音乐项若带 `music_control` 也走同一路径。
+- 尚未接入适配器（Batch B 研究对象）：`--abc` / `--score` / `--cover` / `retake --at` / `--whole-song`（能力探测已报告支持，但调用与验收未做）。
+- 已从安装版 `options.py` / `lm/conditions.py` / `lm/stages.py` / `step15/pipeline.py` 读到的格式事实（不依赖官方文档）：bpm `0.08..300`；keyscale 以 `B♭ major`、`F# minor` 形式写入 plan；timesignature 只取 `/` 前分子、`1..32`；language 为 2–3 位代码、训练语言表含 `zh/ja/ko/en`；传 `--score` 时乐谱的 key/metre/tempo 作为默认 plan 值、显式给出的值优先；`plan_caption` 最长 2048 字符且会替换 plan 的 caption。
 
 ## 操作事实与已知限制（当前环境实测）
 

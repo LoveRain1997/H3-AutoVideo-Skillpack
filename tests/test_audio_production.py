@@ -860,3 +860,263 @@ class Audio(unittest.TestCase):
         )
         self.assertEqual([s["codec_type"] for s in info["streams"]], ["video", "audio"])
         self.assertAlmostEqual(float(info["streams"][1]["duration"]), 8, places=2)
+
+class AcePlanControl(unittest.TestCase):
+    RUN_HELP = """Make a song and save its audio
+
+Options:
+      --json
+      --lyrics <lyrics>
+      --lyrics-file <lyrics-file>
+      --score-output <score-output>
+      --plan <file>
+      --abc
+      --score <score>
+      --cover <cover>
+      --whole-song
+"""
+    PLAN_HELP = "Write only the plan\n\nFields: bpm, caption, duration, keyscale, language, timesignature. Lines starting with # are ignored.\n"
+    RETAKE_HELP = "Keep a prefix and regenerate the rest\n\nOptions:\n      --at <at>\n"
+    VERSION = "acemusic 0.3.2 (ACE Music V1 Flash)"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="ace-plan-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.paths = {}
+        for key, (_, files) in ap.LAYOUT.items():
+            base = self.root / key
+            self.paths[key] = base
+            for rel in files:
+                path = base / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+        (self.paths["ace"] / "bin/acemusic.exe").write_bytes(b"exe")
+
+    def discover_patch(self, run_help=None, plan_help=None, retake_help=None):
+        from unittest.mock import patch
+
+        table = {
+            "--version": self.VERSION,
+            "run": self.RUN_HELP if run_help is None else run_help,
+            "plan": self.PLAN_HELP if plan_help is None else plan_help,
+            "retake": self.RETAKE_HELP if retake_help is None else retake_help,
+        }
+
+        def fake_run(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 0, table.get(cmd[1], ""), "")
+
+        return patch("ace_adapter.subprocess.run", side_effect=fake_run)
+
+    def ace_args(self, **overrides):
+        values = dict(
+            backend="ace", prompt="Mandopop ballad", seconds=30, seed=7,
+            lyrics="[Verse]\n你好", execute=False,
+        )
+        values.update(overrides)
+        return argparse.Namespace(**values)
+
+    def write_control(self, music_control):
+        path = self.root / "music-plan.json"
+        path.write_text(
+            json.dumps({"director_intent": {}, "music_control": music_control}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        return path
+
+    def test_map_control_to_plan_fields(self):
+        import ace_adapter
+
+        mapped = ace_adapter.map_control({
+            "tempo": {"target_bpm": 104, "priority": "required"},
+            "tonality": {"target": "E-flat major", "priority": "preferred"},
+            "meter": {"target": "4/4", "priority": "preferred"},
+        })
+        self.assertEqual(
+            mapped["fields"], {"bpm": 104, "keyscale": "E♭ major", "timesignature": "4"}
+        )
+        self.assertEqual(
+            mapped["priorities"],
+            {"bpm": "required", "keyscale": "preferred", "timesignature": "preferred"},
+        )
+        self.assertEqual(mapped["unspecified"], ["language"])
+        self.assertEqual(
+            mapped["intent"]["tempo"], {"target_bpm": 104, "priority": "required"}
+        )
+        lines = ace_adapter.plan_text(mapped).splitlines()
+        self.assertIn("bpm: 104", lines)
+        self.assertIn("keyscale: E♭ major", lines)
+        self.assertIn("timesignature: 4", lines)
+        self.assertFalse(any(line.startswith("language:") for line in lines))
+        # Only specified fields are sent: no default bpm/key/meter is invented.
+        only = ace_adapter.map_control({"tempo": {"target_bpm": 96}})
+        self.assertEqual(only["fields"], {"bpm": 96})
+        self.assertEqual(only["priorities"], {"bpm": "preferred"})
+        self.assertEqual(only["unspecified"], ["keyscale", "timesignature", "language"])
+        body = [l for l in ace_adapter.plan_text(only).splitlines() if not l.startswith("#")]
+        self.assertEqual(body, ["bpm: 96"])
+        self.assertEqual(ace_adapter.normalize_tonality("f# minor"), "F♯ minor")
+        self.assertEqual(ace_adapter.normalize_tonality("Bb maj"), "B♭ major")
+        self.assertEqual(ace_adapter.normalize_meter("6/8"), "6")
+        self.assertEqual(ace_adapter.map_control({"language": {"target": "ZH"}})["fields"], {"language": "zh"})
+
+    def test_control_validation(self):
+        import ace_adapter
+
+        bad = [
+            {},
+            {"tempo": {"target_bpm": 0}},
+            {"tempo": {"target_bpm": 301}},
+            {"tempo": {"target_bpm": True}},
+            {"tempo": {"target_bpm": "104"}},
+            {"tempo": {"target_bpm": 100, "priority": "must"}},
+            {"tempo": {"tempo": 100}},
+            {"tempo": 100},
+            {"tonality": {"target": "E"}},
+            {"tonality": {"target": "H major"}},
+            {"meter": {"target": "33/4"}},
+            {"meter": {"target": "4/3"}},
+            {"meter": {"target": "waltz"}},
+            {"language": {"target": "chinese"}},
+            {"mood": {"target": "calm"}},
+        ]
+        for control in bad:
+            with self.assertRaises(ValueError, msg=str(control)):
+                ace_adapter.map_control(control)
+        with self.assertRaises(ValueError):
+            ace_adapter.control_from_document({"director_intent": {}}, "文件")
+
+    def test_discover_installed_cli_controls(self):
+        import ace_adapter
+
+        with self.discover_patch():
+            caps = ace_adapter.discover(self.paths["ace"])
+        self.assertEqual(caps["version"], "0.3.2")
+        for name in ("plan", "abc", "score", "cover", "retake", "score_output", "whole_song"):
+            self.assertTrue(caps["controls"][name]["supported"], name)
+        self.assertEqual(
+            caps["controls"]["plan"]["fields"],
+            ["bpm", "caption", "duration", "keyscale", "language", "timesignature"],
+        )
+        self.assertEqual(caps["verification"]["plan_fields_enforced"], "UNVERIFIED")
+        # Older CLI without --plan / Fields line: plan reported unsupported, not assumed.
+        with self.discover_patch(run_help="Options:\n  --json\n  --lyrics <lyrics>\n", plan_help="Write only the plan\n"):
+            old = ace_adapter.discover(self.paths["ace"])
+        self.assertFalse(old["controls"]["plan"]["supported"])
+        self.assertFalse(old["controls"]["abc"]["supported"])
+        self.assertTrue(old["controls"]["retake"]["supported"])
+        self.assertIn("evidence", old["controls"]["plan"])
+
+    def test_render_preview_with_control_keeps_legacy_route(self):
+        from unittest.mock import patch
+
+        control_file = self.write_control({
+            "tempo": {"target_bpm": 104, "priority": "required"},
+            "tonality": {"target": "E-flat major"},
+        })
+        with patch.object(ap, "locations", return_value=self.paths), self.discover_patch():
+            legacy = ap.render(self.root, self.ace_args(control_file=None))
+            result = ap.render(self.root, self.ace_args(control_file=control_file))
+        self.assertEqual(legacy["status"], "NOT_RUN")
+        self.assertNotIn("ace_plan", legacy)
+        self.assertEqual(result["ace_plan"]["fields"], {"bpm": 104, "keyscale": "E♭ major"})
+        self.assertEqual(
+            result["music_control"]["tempo"], {"target_bpm": 104, "priority": "required"}
+        )
+        self.assertIn("bpm: 104", result["plan_text"])
+        self.assertNotEqual(legacy["key"], result["key"])
+        with patch.object(ap, "locations", return_value=self.paths):
+            with self.assertRaises(ValueError):
+                ap.prepare(
+                    self.root,
+                    self.ace_args(backend="moss", prompt="rain", seconds=3, lyrics=None,
+                                  control_file=control_file),
+                )
+        with patch.object(ap, "locations", return_value=self.paths), self.discover_patch(
+            run_help="Options:\n  --json\n", plan_help="Write only the plan\n"
+        ):
+            with self.assertRaisesRegex(ValueError, "plan"):
+                ap.prepare(self.root, self.ace_args(control_file=control_file))
+
+    def test_plan_file_cache_identity_and_publish(self):
+        from unittest.mock import patch
+
+        control = {"tempo": {"target_bpm": 104, "priority": "required"}, "meter": {"target": "3/4"}}
+        with patch.object(ap, "locations", return_value=self.paths), self.discover_patch():
+            job = ap.prepare(self.root, self.ace_args(control=control))
+        plan_file = Path(job["output"]).parent / "ace-plan.txt"
+
+        def fake_generate(out):
+            with open(Path(out).parent / "ace-plan.txt", "w", encoding="utf-8", newline="\n") as stream:
+                stream.write(job["plan_text"])
+            Path(out).write_bytes(b"fake-audio")
+
+        with patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "30"}]):
+            ap.publish(job, fake_generate)
+        receipt = ap.cached(job)
+        self.assertEqual(receipt["ace_plan_sha256"], ap._sha256_text(job["plan_text"]))
+        self.assertEqual(receipt["status"], "UNREVIEWED")
+        request = json.loads((plan_file.parent / "music-request.json").read_text(encoding="utf-8"))
+        self.assertEqual(request["ace_plan"]["fields"], {"bpm": 104, "timesignature": "3"})
+        self.assertEqual(request["music_control"]["meter"], {"target": "3/4", "priority": "preferred"})
+        self.assertEqual(request["ace_plan"]["plan_sha256"], ap._sha256_text(job["plan_text"]))
+        with patch.object(ap, "locations", return_value=self.paths), self.discover_patch():
+            other = ap.prepare(self.root, self.ace_args(control={
+                "tempo": {"target_bpm": 105, "priority": "required"}, "meter": {"target": "3/4"},
+            }))
+        self.assertNotEqual(job["key"], other["key"])
+        # Tampered plan text invalidates cache reuse.
+        with open(plan_file, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(job["plan_text"].replace("104", "96"))
+        with self.assertRaises(ValueError):
+            ap.cached(job)
+
+    def test_launch_passes_plan_file_and_keeps_legacy_command(self):
+        from unittest.mock import patch
+
+        with patch.object(ap, "locations", return_value=self.paths), self.discover_patch():
+            job = ap.prepare(self.root, self.ace_args(control={"tempo": {"target_bpm": 104}}))
+            legacy = ap.prepare(self.root, self.ace_args(control=None))
+        stage = self.root / "stage"
+        stage.mkdir()
+        out = stage / "original.flac"
+        captured = {}
+
+        def fake_publish(j, fn):
+            fn(str(out))
+            captured["cmd"] = run_mock.call_args.args[0]
+
+        with patch.object(ap, "publish", side_effect=fake_publish), patch.object(subprocess, "run") as run_mock:
+            ap.launch([job], None)
+            self.assertIn("--plan", captured["cmd"])
+            plan_arg = captured["cmd"][captured["cmd"].index("--plan") + 1]
+            self.assertEqual(Path(plan_arg).read_text(encoding="utf-8"), job["plan_text"])
+            self.assertEqual(captured["cmd"][-2:], ["--", "Mandopop ballad"])
+            run_mock.reset_mock()
+            ap.launch([legacy], None)
+            self.assertNotIn("--plan", run_mock.call_args.args[0])
+
+    def test_ace_capabilities_command(self):
+        from unittest.mock import patch
+
+        with patch.object(ap, "locations", return_value=self.paths), self.discover_patch(), patch("builtins.print") as printed:
+            rc = ap.main(["ace-capabilities"])
+        self.assertEqual(rc, 0)
+        payload = json.loads(printed.call_args.args[0])
+        self.assertEqual(payload["version"], "0.3.2")
+        self.assertTrue(payload["controls"]["plan"]["supported"])
+
+    def test_episode_music_control_passthrough(self):
+        import audio_batch as batch
+
+        plan = {"scenes": [{
+            "scene_id": "SC", "jobs": [{"duration_seconds": 10}], "scene_timeline": {},
+            "audio_direction": {"non_diegetic_score": {
+                "production_prompt": "tense", "production_lyrics": None,
+                "production_seed": 1, "start": 0, "end": 10,
+                "music_control": {"tempo": {"target_bpm": 60}},
+            }},
+        }]}
+        rows = list(batch.requests(plan))
+        self.assertEqual(rows[0]["backend"], "ace")
+        self.assertEqual(rows[0]["control"], {"tempo": {"target_bpm": 60}})

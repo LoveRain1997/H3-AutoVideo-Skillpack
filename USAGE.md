@@ -754,12 +754,16 @@ python tools/director_intent.py --project P --route music --json
 
 ## ACE 写歌与配乐（适配层执行）
 
-需要音频时才走本层：先读 `skills/music-director/SKILL.md` 定意图与设计，再按 [ACE 适配卡](references/ace-music.md) 翻译成 ACE 实际接收的字段（caption + UTF-8 歌词 + 时长 + seed；ACE 不接收独立 BPM/key 字段，能力证据分级与已知限制见该卡）。P 可为空工作目录。预览命令如下，仅授权生成后追加 --execute。首次启动可能长时间预热。纯音乐省略 --lyrics-file，演唱可选 --lyrics 或 --lyrics-file。单次 0 到 600 秒之间，最长 600 秒。
+需要音频时才走本层：先读 `skills/music-director/SKILL.md` 定意图与设计，再按 [ACE 适配卡](references/ace-music.md) 翻译成 ACE 实际接收的字段（caption + UTF-8 歌词 + 时长 + seed；明确决定 BPM/调性/拍号/语言时可加 `--control-file` 走 ACE plan，其余结构化能力以 `audio ace-capabilities` 的安装版探测为准）。P 可为空工作目录。预览命令如下，仅授权生成后追加 --execute。首次启动可能长时间预热。纯音乐省略 --lyrics-file，演唱可选 --lyrics 或 --lyrics-file。单次 0 到 600 秒之间，最长 600 秒。
 
 ```powershell
 python scripts/h3av.py audio render --project P --backend ace --prompt "Mandarin dance pop, bright female lead, steady kick, rising chorus" --lyrics-file lyrics.txt --seconds 30 --seed 7
 python scripts/h3av.py audio render --project P --backend ace --prompt "Instrumental chamber score, felt piano, cello, restrained late swell" --seconds 15
+python scripts/h3av.py audio ace-capabilities
+python scripts/h3av.py audio render --project P --backend ace --prompt "Mandopop ballad, 104 BPM" --lyrics-file lyrics.txt --seconds 200 --seed 7 --control-file music-plan.json
 ```
+
+`--control-file` 读取 JSON 顶层的 `music_control`（`tempo.target_bpm` / `tonality.target` / `meter.target` / `language`，可带 `priority: required|preferred`），适配器只把明确给出的字段写成 ACE plan 文件随候选保存；未给出的字段不补默认值，不带该参数时与原 Caption + Lyrics 路线和缓存身份完全一致。`audio ace-capabilities` 只读已安装 CLI 的帮助信息，不启动模型；字段是否被音频遵循须生成后实测（见 `references/ace-music.md`）。
 
 试听确认后才登记，选一个目标执行。候选文件放在 audio/candidates 下，生成请求保存在 music-request.json。只交付歌曲可以直接交付选定 FLAC 和歌词。更换 seed 生成新候选，不覆盖旧候选。
 

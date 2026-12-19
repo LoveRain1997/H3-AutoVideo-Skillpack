@@ -84,16 +84,36 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
 2. **先做导演判断，再下笔**：先明确这首歌/这段配乐要让人听到什么、靠什么机制实现（节奏、动机、配器、演唱、留白），再写词/写结构/写提示词；不要从曲风标签或模板填空开始。结合作曲与编曲来回推演，不先定死曲式再硬塞。
 3. **按需读原文**：用 `knowledge browse --route music` 看导航，用 `knowledge search --library music "术语"` 定位章节，再用 `reading page --skill music-director --path PATH` 读实际原文；`reading plan --skill music-director`（或 `--route music`）列出核心卡、六篇知识文档、自检卡与 ACE 适配卡（无需视频工程）。只读与当前问题相关的原文，命中摘要不等于读过或采用。
 4. **产出可执行表达**：歌词带段落标签；设计写清意图、结构、编曲事件、演唱要点与可选参数；提示词只写模型实际能接收的控制（见适配卡证据等级）。
-5. **需要生成时走适配层**：先给生成方案与预览（`python scripts/h3av.py audio render --project P --backend ace ...` 默认预览），得到用户授权后追加 `--execute`。候选文件、请求与结果回执保留；更换 seed 不覆盖旧候选。服务状态与外部服务由用户掌控，不擅自停止或卸载其他任务。
+5. **需要生成时走适配层**：先给生成方案与预览（`python scripts/h3av.py audio render --project P --backend ace ...` 默认预览），得到用户授权后追加 `--execute`。候选文件、请求与结果回执保留；更换 seed 不覆盖旧候选。服务状态与外部服务由用户掌控，不擅自停止或卸载其他任务。已安装 ACE 的原生控制能力用 `python scripts/h3av.py audio ace-capabilities` 查询（只读 CLI 帮助，不启动模型）；结构化音乐控制见下节。
 6. **评审**：交付前按 `references/review-and-audit.md` 做 L0–L3 自检；生成后分别核对**设计意图 → 模型输入 → 生成事实**（时长、BPM、响度、实际演唱/段落执行等实测）。没有实际听感的结论一律标 `UNVERIFIED`，不伪造已验证。
 7. **交接**：舞蹈（母带 + 实测分析 → `music-analysis` → `dance-director`）；短剧（配乐对象填入 `audio_direction`，对白避让）；Galgame（`bgm_file`/`sfx_file` 与循环点）；见 `references/media-scoring.md` 与 `USAGE.md`。
+
+## 结构化音乐控制（`music_control`，ACE 可选）
+
+当导演或用户明确决定了 BPM、调性、拍号或演唱语言时，把决定写成与模型无关的 `music_control`，放进音乐计划 JSON（顶层字段，与 `director_intent` 并列），渲染预览时用 `--control-file` 交给适配器；短剧逐集制作时也可放在对应音乐项的 `music_control`。适配器负责转成 ACE 实际接收的 plan 字段并校验；**未指定的字段保持未指定，适配器不补默认 BPM、调性或曲式**。旧的 Caption + Lyrics 调用不带 `--control-file` 时行为与缓存身份不变。
+
+```json
+{
+  "music_control": {
+    "tempo": {"target_bpm": 104, "priority": "required"},
+    "tonality": {"target": "E-flat major", "priority": "preferred"},
+    "meter": {"target": "4/4", "priority": "preferred"},
+    "language": {"target": "zh"}
+  }
+}
+```
+
+- `priority`：`required`（用户/总导演必须满足）或 `preferred`（导演偏好，省略时按 `preferred` 记录）。它先随请求留存，用于生成后的对账判定；本层只如实下发，不因优先级替导演改写目标，也不规定偏差多少算不合格。
+- 只写真正被决定的块：只定速度就只写 `tempo`。`tonality.target` 接受 `E-flat major`、`F# minor` 等写法并归一为 ACE plan 拼写（`E♭ major`）；`meter.target` 写 `4/4` 这类拍号（ACE 只消费分子）。
+- 适配器把「导演目标（`music_control`）」「提交参数（`ace_plan.fields` 与 `priorities`、`unspecified`）」「模型计划（候选目录 `ace-plan.txt` 及其 `ace_plan_sha256`）」分别记入 `music-request.json` / `result.json`；plan 内容参与候选 key，因此改了控制字段会生成新候选、不覆盖旧候选。
+- 提交成功只证明模型输入已下发，**不等于音频遵循**；生成后仍按 `references/review-and-audit.md` 实测 BPM/调性/时长并标 `UNVERIFIED` 或实测值。支持哪些控制以 `audio ace-capabilities` 的安装版探测为准，不得从官方文档假定。
 
 ## 设计意图、模型输入、生成事实（必须分开写）
 
 | 层 | 内容 | 证据来源 |
 |---|---|---|
 | 设计意图 | 希望音乐怎样表现：曲式、动机、配器、演唱、情绪弧线 | 导演设计与母稿 |
-| 模型输入 | 适配层实际能传给模型的字段；ACE 当前接受 caption、歌词、时长、seed，不接收独立 BPM/key 字段 | 适配卡 `references/ace-music.md` |
+| 模型输入 | 适配层实际能传给模型的字段：ACE 当前接受 caption、歌词、时长、seed；可选的结构化控制（`music_control`：BPM / 调性 / 拍号 / 语言）经适配器写入 ACE plan 文件，属于用户或导演明确决定时才下发的字段 | 适配卡 `references/ace-music.md` |
 | 生成事实 | 实际输出实现了什么：真实时长、实测 BPM、调性、响度、是否唱出全部歌词、段落 cue 遵循度 | 实测与试听记录 |
 
 提示词里写了 128 BPM、五声音阶或纯钢琴桥段，不等于生成结果满足这些要求；未测量写"未验证"。

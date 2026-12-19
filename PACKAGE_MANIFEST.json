@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 619,
+  "file_count": 620,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 61494,
-      "sha256": "c9aea7403758d240116f82d8df19b38e9012a5dd58a57fd43ec1178bdd841ee5"
+      "bytes": 62318,
+      "sha256": "e0fbe8c46e3506e4fcf8aadba5b6eb9ed4864034c6d3c2e539604441fcfb18c9"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "references/ace-music.md",
-      "bytes": 16454,
-      "sha256": "333d550150d467e6411a673e3c7d9a3ee2954e8398b3924540eb9da46cd68e2a"
+      "bytes": 19339,
+      "sha256": "8b44c74792fb6498b80f1e872892883cbbd93e852b43e7605e32c7d5696f62ae"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -1807,8 +1807,8 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 14340,
-      "sha256": "56cb63d1fea729f5acfe094dcac89cd57aea736974bbe158f68a0a44a9b23838"
+      "bytes": 16706,
+      "sha256": "06847214d8ac683a6a972339970e5675a917ad74ada0c41ef0f349bc459caae4"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
@@ -2127,8 +2127,8 @@
     },
     {
       "path": "tests/test_audio_production.py",
-      "bytes": 35004,
-      "sha256": "90a37d463e21fae9401072d029a7ae80ba4bd5ecbc0c216507959295d4cc8391"
+      "bytes": 47299,
+      "sha256": "dd798fc439787b6957b1b76e3ddb8ad7ef627a7012c03512d9e685bb2b35cd5d"
     },
     {
       "path": "tests/test_delivery_trim.py",
@@ -2196,6 +2196,11 @@
       "sha256": "8c70ee9fe04c01d54800736a6807fc1f195487cbf9341202b5dd3055bf2f4a06"
     },
     {
+      "path": "tools/ace_adapter.py",
+      "bytes": 10662,
+      "sha256": "969b86b5b8873e127fd1dfdb24ea58ae6ea398b335a379e32652ef77d84c431b"
+    },
+    {
       "path": "tools/add_lora.py",
       "bytes": 33192,
       "sha256": "c768fb412b5c09763ecb688e9d704dc140737587203f740c3307daf4c4462c26"
@@ -2257,13 +2262,13 @@
     },
     {
       "path": "tools/audio_batch.py",
-      "bytes": 10783,
-      "sha256": "6c9742751e074a69169e94db69b4864d3ba05359294c558ce8b800ed4754a575"
+      "bytes": 11119,
+      "sha256": "c43667b01f22fcad65abf8286ae441686d4cf981228799687816ecd076a3b17a"
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 54348,
-      "sha256": "e3d7d6d34c52fd75c289d8b8cc3f6bd21a2e5be1e0a2d709f95c11add7a7e0c1"
+      "bytes": 58359,
+      "sha256": "e47b53c2a5043a85b3963c18f28f60b7949b91d9615493c977fb9933bc0cac2a"
     },
     {
       "path": "tools/build_drama_job_context.py",
