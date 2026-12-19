@@ -168,6 +168,10 @@ python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/
 
 可重复 --job 只抽指定 Job；`--shot all` 提取全部实际镜头（短剧强制检查必须覆盖全片所有计划镜头）；`--moment entry / hero / exit` 指定选帧意图，默认 entry（镜头起点），分镜板通常用 hero 选每镜关键瞬间并在全套中保持一致。这三个名称仅为内部数据，不是 H3 官方字段，也不是 Qwen 图像提示词语言。HERO/EXIT 需导演选择具体可见时刻，不把整个动作序列压成一张图。已有原生首尾帧的 Job 仍原样保留权威首尾帧，预演图独立生成且绝不覆盖它们；待生成运行时参考帧在 packet 中保留为显式 `preview_pending` 槽，不伪造正式参考路径。
 
+**复杂动作镜头（动作分镜）**：导演在导演母稿的 Shot 上声明 `action_previsualization`（`required`、`reason`、`moments[]`（`id` / `scene_time` / `purpose`，可选 `note` / `state_ref` / `camera_ref` / `depends_on`）、`delivery.control` = `storyboard_panels` 或 `reference_images`、`delivery.required_model_input`），`h3av build` 把每个 moment 的 Scene 时钟时间换算为 Job 本地时间写入 `project.json` 的段级 `action_previsualization`，并校验 moment 依赖 DAG：`depends_on[{moment_id, inherit[]}]` 只能指向同 Shot 更早或同时刻节点，`inherit` 取 `pose/blocking/equipment/damage/environment/camera`，拒绝循环、未来依赖与未知 ID；`state_ref` 指向本 Scene `blocking.state_timeline` 的 `state_id`，`camera_ref` 指向本 Scene `camera_events[].event_id`。凡声明了 moments 的 Shot，`prepare` 自动为该 Shot 的每个动作节点各抽一个 packet（`<job>-shotNN-action-<moment-id>.json`，`moment=action:<id>`），并按依赖拓扑顺序排列；张数由导演决定、单镜最多 9 个（单张宫格最多九格），脚本不按关键词判断动作复杂度。每个动作静帧写清该时刻的身体力学与支点、握持/兵器指向、接触点与双方间距、受击反应姿态，不写时间过程、音效或宫格边框/编号。Hero 标签不强制宫格——安静 Hero 镜头可以只抽单张，非 Hero 的复杂接触/遮挡才需要动作时刻。
+
+**两段式确认（P0-E）**：每个 packet 记录 `content_fingerprint`（导演内容指纹：Job / Shot / moment 身份、动作时刻的 Scene 时间与 purpose、画幅、非动作参考图内容哈希；有 `task/drama/drama-plan.json` 时以该 Job 相关的 scene/shot/job/scene_timeline 子树为导演内容锚点）。已渲染静帧绑定导演内容指纹：动作、姿态、人物状态、场景、机位或身份参考图**真的变化**时该镜必须重新 `prepare`/渲染；仅 `<Picture N>` 重新编号、参考绑定位置变化、正文补充动作参考用法等**执行配置变化**不会让静帧失效——只需重新 `pack`（复用原渲染）并由 `approve` 重新绑定最终 `project.json`。`E_STORYBOARD_PREVIEW_CONTENT_STALE` 表示内容过期需重渲，`E_STORYBOARD_PREVIEW_STALE` 表示执行配置已变、需重新 `pack` 并 `approve`。
+
 AI 导演逐镜读取 packet JSON、原文 .raw.txt、已有 storyboard/导演计划与 reference-map，将指定瞬间转写成单幅电影分镜的自然语言，按 packet 同名保存为 UTF-8 的 `<packet-stem>.txt`（例如 `S01-shot01.txt`，放在 draft 目录或 `--prompt-dir`）。不是复制整段 Shot，也不是按固定关键词生成姿态。写清图片权责、可见角色及服装、姿势与左右站位、表情视线、景别、静态机位高度/方向、背景与构图。不得凭空加焦距、角度数字、灯光、道具或新身份；已有参考图的背景、服装锁定按原权责保持。运动路径转成选定时刻的构图；音频、对白、唱词、时间码、动态过程不送图片模型。H3 <Picture N> 转为 Qwen 原生 <imageN>，<Subject N> 解析为自然语言角色身份，移除 H3 标签和内部字段。脚本只做可判定的标签及槽位检查，不用关键词评分审美或声称自动理解镜头。逐镜转写完成后可再由独立 AI 子代理按 prompt 与 packet 核对标签/槽位/静态画面逻辑；发现错位先回改 H3 正文或导演母稿，不靠脚本猜姿态。
 
 示例（仅说明语法；实际图号与姿势取自本 Job）：
@@ -190,9 +194,11 @@ python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/
 python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/render01-S01-shot01 render --packet PROJECT/previews/storyboard/draft01/S01-shot01.json --prompt-file PROJECT/previews/storyboard/draft01/S01-shot01.txt --seed 336
 ```
 
-默认取项目画幅；缺失时明确指定 `--aspect-ratio`。预演使用空 latent 画布并保持参考条件接线（不沿用参考图自身 latent 构图）；具体后端参数由 `image_engine_adapter.py` 按其已注册实现映射，例如 Qwen 走 `gen_image.py --canvas-empty --aspect-ratio ...`，固定 Sigma 步数从该后端模板读取，不自行改曲线。每次渲染独立目录，记录源 packet、最终图片提示词、引擎/实现 ID、workflow（或请求）哈希、seed、画幅、输出图片哈希及运行时承接替换记录。不会写 reference-map、keyframe-prompts、project.json、first_frame 或 last_frame，不改变授权，不覆盖已存在的预览目录。输出小于 256 像素边的占位图会直接拒绝。
+默认取项目画幅；缺失时明确指定 `--aspect-ratio`。预演使用空 latent 画布并保持参考条件接线（不沿用参考图自身 latent 构图）；具体后端参数由 `image_engine_adapter.py` 按其已注册实现映射，例如 Qwen 走 `gen_image.py --canvas-empty --aspect-ratio ...`，固定 Sigma 步数从该后端模板读取，不自行改曲线。每次渲染独立目录，记录源 packet、最终图片提示词、引擎/实现 ID、workflow（或请求）哈希、seed、画幅、输出图片哈希、候选选择与运行时承接替换记录。不会写 reference-map、keyframe-prompts、project.json、first_frame 或 last_frame，不改变授权，不覆盖已存在的预览目录。输出小于 256 像素边的占位图会直接拒绝。
 
-**待生成运行时参考**：packet 中的 `status: preview_pending` 槽在视频生成前没有真实帧。`render-all` 按 Job 顺序处理时，只把前序 Job 已生成的预演静帧作为该槽的**预演专用承接图**（`capture.mode=start/end` 对应前序 Job 首/末镜预演图），并把替换记录写入 `preview-run.json` 与最终 manifest；它永不写回正式 reference-map、首帧或视频输入。单独 `render` 某个依赖运行时槽的镜头时，必须显式传 `--runtime-preview JOB=PATH`；不得伪造占位图或跳槽。
+**候选选择与原生首尾帧**：若后端一次产出多张候选，`render` 必须显式 `--select N`（1-based），否则直接报错，不静默取首图；单候选也记录 `selected_candidate{file, sha256, index, candidates, policy}` 与完整候选列表，`pack` 只使用所选候选并核对哈希。Scene 已有的 `first_frame`/`last_frame` 不再只是 packet 里的字段：渲染时按 `native_first_frame` / `native_last_frame` 追加为参考条件输入（排在普通 references 之后，`<imageN>` 编号顺延），文件哈希与 packet 核对，实际输入写入 `preview-run.json` 的 `native_frame_inputs`；它们仍是正式视频首尾帧，不被预演图覆盖。
+
+**待生成运行时参考**：packet 中的 `status: preview_pending` 槽在视频生成前没有真实帧。`render-all` 按 Job 顺序处理时，只把前序 Job 已渲染的同源 receipt 静帧作为该槽的**预演专用承接图**并写入 `preview-run.json` 与最终 manifest；它永不写回正式 reference-map、首帧或视频输入。承接必须来自 `previews/storyboard/` 下有 `source.json` + `preview-run.json` 的真实预演静帧、Job 与图片哈希一致；`capture.mode=start/end` 只接受 `moment=entry/exit` 的明确首/末镜预演，`hero` 或动作时刻静帧不是首尾帧，默认阻断。项目显式声明 `storyboard_preview.allow_approximate_runtime_standin: true` 时才可作为近似承接，替换记录写 `approximate: true` 并记 `upstream_moment`，不得冒充真实视频帧。单独 `render` 某个依赖运行时槽的镜头时，必须显式传 `--runtime-preview JOB=PATH`（或 `JOB:MODE=PATH`）；不得伪造占位图或跳槽。
 
 ### 第二步：合成纯图片宫格并逐镜检查
 
@@ -202,13 +208,17 @@ python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/
 python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/pack01 pack --draft PROJECT/previews/storyboard/draft01 --renders PROJECT/previews/storyboard/render01
 ```
 
-产物为 `previews/storyboard/pack01/storyboard-01.png`、`storyboard-02.png`……以及 `pack.json`。`pack` 会核对：所有计划镜头覆盖且顺序一致、每个 packet 与当前 `project.json` 一致、渲染来源一致、图片哈希与最小尺寸有效、运行时预演承接已记录、宫格页覆盖全部镜头。随后必须实际查看这些纯图分镜页（或逐张预演图）并用正常导演分镜眼光检查：人物身份与服装、场景与道具、姿态/心理状态与行动逻辑、左右站位与轴线、机位/景别/构图、跨镜连续性，以及画面是否与对应镜头的 H3 提示词和台词意图一致；不得只凭清单存在或测试通过宣布检查完成。发现错位时回到导演计划、H3 正文或 still 转写修正；若提示词或 `project.json` 变化，必须重新构建、`prepare`、渲染受影响镜头、重新 `pack`，旧回执自动失效。检查确认后签发回执：
+产物为 `previews/storyboard/pack01/storyboard-01.png`、`storyboard-02.png`……以及 `pack.json`（`storyboard-preview/v2`）。`pack` 会核对：所有计划镜头与动作时刻覆盖且顺序一致、每个 packet 的导演内容指纹与当前 `project.json` 一致、渲染来源一致、图片哈希与最小尺寸有效、运行时预演承接已记录、宫格页覆盖全部镜头。对声明了动作时刻的 Shot，`pack` 还会按 Scene 时钟顺序把该 Shot 的动作静帧合成一张 Job 专用**动作宫格** `action-<job>-shotNN.png`（纯图、无文字、无边框、无编号，最多九格），并把文件、哈希、面板数、control 与逐格 `image_sha256` 写入 `pack.json` 的 `action_montages[]`。随后必须实际查看这些纯图分镜页（或逐张预演图）并用正常导演分镜眼光检查：人物身份与服装、场景与道具、姿态/心理状态与行动逻辑、左右站位与轴线、机位/景别/构图、跨镜连续性，以及画面是否与对应镜头的 H3 提示词和台词意图一致；不得只凭清单存在或测试通过宣布检查完成。发现错位时回到导演计划、H3 正文或 still 转写修正；动作/姿态/状态/场景/机位变化须重新构建、`prepare`、渲染受影响镜头、重新 `pack`，旧回执自动失效。检查确认后签发回执：
 
 ```bash
 python tools/storyboard_preview.py --project PROJECT approve --pack PROJECT/previews/storyboard/pack01/pack.json --reviewer "导演/独立审阅者标识" --notes "实际检查过的镜号与结论"
 ```
 
-`approve` 写入 `task/storyboard-preview.json`，绑定当前 `project.json` 哈希、全部镜头图片与哈希、宫格页哈希及审阅人/说明。审阅人可以是导演或独立视觉审阅者，这只是**预演视觉确认**：不替代 G2/G3 提示词审核，也不因这里写“导演”而放宽 G2/G3 的独立要求。之后按范围跑 `h3av check --stage build` / `h3av run`；任何 `project.json` 变化都会使回执 STALE 并阻断，需重走上述流程。此回执只证明真实图片已生成、覆盖完整并经视觉确认，不替代 G1/G2/G3 提示词独立复核，也不把预演图升级为视频输入。预览确认不代表用户自动同意开始视频生成；若要提升为正式开场帧，必须重新走已有 opening_hero_keyframe 资产设计、权责、授权和能力绑定流程。`h3av storyboard` 文字/参数核对板是辅助工具，不能代替本节的真实图片宫格与 `task/storyboard-preview.json`。
+`approve` 写入 `task/storyboard-preview.json`，绑定当前 `project.json` 执行配置哈希、全部镜头图片与哈希、内容指纹、宫格页哈希、动作宫格 `action_montages` 及审阅人/说明。审阅人可以是导演或独立视觉审阅者，这只是**预演视觉确认**：不替代 G2/G3 提示词审核，也不因这里写“导演”而放宽 G2/G3 的独立要求。之后按范围跑 `h3av check --stage build` / `h3av run`；任何 `project.json` 变化都会使回执 STALE 并阻断——若只是参考编号/绑定位置变化，重新 `pack`（复用原渲染）并 `approve` 即可；若是导演内容变化，须重渲受影响镜头。此回执只证明真实图片已生成、覆盖完整并经视觉确认，不替代 G1/G2/G3 提示词独立复核；普通预演宫格不会自动升级为视频输入。
+
+### 第三步：复杂动作参考进入 H3 输入（P0-C / P0-D）
+
+动作宫格是**正式动作参考**而不是普通确认板：先 `python tools/asset_manager.py add PROJECT --file previews/storyboard/pack01/action-S01-shot02.png --kind action_storyboard` 登记图片哈希，再在 `task/reference-map.json` 的 asset 里声明 `role: action_storyboard`、`keyframe_control: storyboard_panels`（单张关键接触图用 `reference_images`）、限定 `scope`/`effective_scope` 到该 Job（如 `job:S01`，动作参考不默认继承到下一段）、并写清有限权责 `controls` / `preserve` / `forbid`（只提供 body mechanics / combat spacing / weapon trajectories / contact relationships / reaction poses，不覆盖身份、服装、场景权威）。动作参考永远不是 `native_keyframe`/首帧，也不能写 `opening_keyframe`；编译器把它按普通 Picture 槽编号写入 `reference-resolution.json`（`role: action_storyboard`、`picture_label: <Picture N>`、`input_slot`、`file_sha256`）。H3 正文按参考映射实际给出的 `<Picture N>` 写用法（有序动作规划参考、从左到右/从上到下读作同一动作链的连续时刻、重复人物是同一主体不同时刻而非新角色、不复制宫格布局/静态姿势/重复兵器、由正文时间轴决定发生时刻），不写死图号。随后重新 `h3av build` → `storyboard_preview pack`（复用原渲染）→ `approve`。最终 `h3av check --stage build` 与 Runner preflight 的 `action_binding_errors` 只验事实：声明 `required_model_input` 的段必须在 reference-resolution 有 `action_storyboard` 引用、有编译出的 `<Picture N>` 与 `input_slot`、不在 `first_frame`/`last_frame`、在本段 `ref_files`、图片哈希与已批准回执中的动作宫格或动作时刻图一致、不超模板槽位；缺绑定或未审阅图片报 `E_ACTION_REF_MISSING` / `E_ACTION_REF_INPUT` / `E_ACTION_REF_UNVERIFIED`。强制输入动作参考不等于强制模型逐格复现动作，动作宫格不是硬时间控制。普通 `preview_only` 预演始终不写正式资产：正式动作参考在回执批准后由现有 `asset_manager.py` + `reference-map` + `h3av build` 登记并编译进实际槽位；`approve` 只读签发回执，不修改 `project.json`，避免“批准→改工程→再批准”的循环。
 
 ### 验证范围
 

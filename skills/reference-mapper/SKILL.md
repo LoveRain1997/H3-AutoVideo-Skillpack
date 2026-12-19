@@ -15,13 +15,14 @@ description: Inspect actual reference assets and assign explicit identity, world
 3. 统一素材身份：源文件先用 `h3av assets add P --file <源文件> --kind source_video`（现有 `asset_manager.py`）登记进 `assets/manifest.json`，由清单管理 asset_id、路径、媒体类型、哈希与状态。在 `task/reference-map.json` 写实际素材、角色、`asset_id`、scopes、资产职责和 per_segment 绑定；存在 manifest 时每条参考权责必须带已登记 `asset_id`，`source` 必须与 manifest 路径一致。素材被修改或旧哈希失效时由生成器报错，不静默沿用旧凭证。共享 Core 启用时，同一权责写入现有 reference-registry，registry 决定权责，map 决定执行位置。字段、角色值及合法示例以 schema 和详细原文为准。
 4. 同一人一个 Subject，编号不随位置变化；多人分别绑定身份/服装及初始空间关系。移动、遮挡、接触和后续站位要在导演时间轴中保持身份连续，禁止人物融合或无依据新增角色。
 5. 身份图、服装状态、场景图、姿势参考、开场正式关键帧及运行时截图是不同用途。普通 Picture 不保证硬首帧；运行时截图须声明来源 Job、capture 与参考用途 authority；按源提示词时间轴预选1–9个本地秒数（timeline_grid），由 build 预留一个槽、Runner 自动拼图注入。截图只补充信息，不继承机位、不覆盖导演调度、不作 pins、不要求识图。不要机械截图比例或自动传递上一段姿态。正式首尾帧须对应实际 frame_conditions 和模式；预演草稿不登记为权威。
+   **动作分镜参考（`action_storyboard`）**：只有在 `task/storyboard-preview.json` 已批准后才把 `pack.json` 里 `action_montages[]` 的动作宫格（或动作时刻静帧）用 `h3av assets add P --file previews/storyboard/<pack>/action-<job>-shotNN.png --kind action_storyboard` 登记为正式资产，再写入 `task/reference-map.json`：`role: action_storyboard`、`keyframe_control: storyboard_panels`（单张关键接触姿态图用 `reference_images`）、`scope` / `effective_scope` 限定到对应 Job（如 `job:S01`；动作参考不默认继承到下一段，需复用就在该段显式 `per_segment` 绑定）、`controls` 写身体力学/间距/兵器轨迹/接触关系/反应姿态、`forbid` 写不覆盖身份/服装/场景权威。它永不写 `keyframe_control: native_keyframe`、`opening_keyframe`、`shot_id`/`time_position` 等时间关键帧字段，也不能放进首尾帧。来源凭据是已批准回执的图片哈希（`action_montages[].sha256` 或 `shots[].sha256`）；未审阅图片不登记。动作参考只占普通 Picture 槽（`<Picture N>` 由编译器决定），不是硬首帧、不保证模型逐格复现动作。
 6. 执行绑定由脚本派生：动作迁移的 `master/transfer-plan.json` 派生每段 `source_start/end`、`video_ref` 与 `segment-plan.json`；manifest 与实际 policy 决定是否改用已登记的净化/姿态/遮罩引导视频。AI 不重复手填 `source_video`、场景级 `video_ref` 或派生计划。
 7. `motion_transfer` 必须在 `reference-map.json` 根字段（或 `task/motion-reference-policy.json`）声明 `motion_reference_policy`：六个 transfer_* 布尔权责、`background_risk`、`mitigation`、`mitigation_note`；高风险缓解必须给出实际处理并登记的 `mitigation_asset_id`，否则按能力缺失报告，不能只靠提示词声称不会继承源背景。
 8. 逐 Job 核对实际槽序及作用范围，发现同维度争权、素材缺失、类型与能力不匹配或授权不清先交导演/用户裁决。脚本在 design/capability 阶段检查未注册 asset_id、ID 不一致、路径/哈希失效与参考权责是否传入执行配置；语义冲突进入 G2/G3 审核。不得靠关键词判断外观与空间自洽。
 
 ## 角色选择
 
-identity_costume：人物身份/服装；world_master：用户指定的完整视觉世界；environment：环境；pose_structure：姿态结构；camera_composition：构图；style：画风；prop：道具；opening_hero_keyframe：有明确职责的正式开场资产。运行时参考与旧角色名的合法形状查原文和当前 schema，不自行创造枚举。
+identity_costume：人物身份/服装；world_master：用户指定的完整视觉世界；environment：环境；pose_structure：姿态结构；camera_composition：构图；style：画风；prop：道具；opening_hero_keyframe：有明确职责的正式开场资产；action_storyboard：已批准动作宫格/关键动作姿态的软参考（有限权责，见执行卡第 5 条）。运行时参考与旧角色名的合法形状查原文和当前 schema，不自行创造枚举。
 
 ## 详细原文索引
 

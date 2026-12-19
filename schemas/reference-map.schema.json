@@ -84,7 +84,8 @@
                   "camera_composition",
                   "style",
                   "prop",
-                  "opening_hero_keyframe"
+                  "opening_hero_keyframe",
+                  "action_storyboard"
                 ]
               },
               {
@@ -99,7 +100,8 @@
                     "camera_composition",
                     "style",
                     "prop",
-                    "opening_hero_keyframe"
+                    "opening_hero_keyframe",
+                    "action_storyboard"
                   ]
                 }
               }
@@ -348,7 +350,7 @@
               "storyboard_panels"
             ],
             "default": "reference_images",
-            "description": "What the engine really receives. native_keyframe = true native first-frame/timed keyframe; reference_images = ordinary soft Picture reference; storyboard_panels = storyboard montage. Only native_keyframe may be described as native temporal control."
+            "description": "What the engine really receives. native_keyframe = true native first-frame/timed keyframe; reference_images = ordinary soft Picture reference; storyboard_panels = storyboard montage (ordered panels read left-to-right, top-to-bottom as successive moments, never simultaneous). Only native_keyframe may be described as native temporal control. action_storyboard assets must declare storyboard_panels (for an action montage) or reference_images (for one key contact pose); they are never a hard first frame or identity/costume/scene authority."
           },
           "state_asset_ids": {
             "type": "array",
@@ -412,7 +414,34 @@
             "type": "string",
             "description": "生效段/镜头，或全片"
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "role": {
+                  "const": "action_storyboard"
+                }
+              },
+              "required": [
+                "role"
+              ]
+            },
+            "then": {
+              "required": [
+                "keyframe_control"
+              ],
+              "properties": {
+                "keyframe_control": {
+                  "enum": [
+                    "reference_images",
+                    "storyboard_panels"
+                  ]
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "per_segment": {

@@ -52,15 +52,15 @@ SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", 
                    "audio_file", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide", "extend_from",
                    "video_refs", "source_start", "source_range",
                    "generation_strategy", "first_frame", "last_frame", "pins", "keyframe_until",
-                   "render_strategy", "window_plan",
+                   "render_strategy", "window_plan", "action_previsualization",
                    "video_workflow", "video_map", "seed", "file", "parameters")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file", "pins"))      # 只由装配逻辑决定
-# parameters 是参数账本算出来的段级生效参数（带节点映射），不是配置里手写的字段，
-# 所以不放进 SCENE_SETTABLE：段级参数只能经 parameters.jobs.<段 id> 声明。
-SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED - frozenset(("parameters",))
 # 只给构建期读、不写进 project.json 的段级键（写进去 Runner 也不读）：
 # shot_execution 按 Job 决定，构建时读 scenes.overrides.<段 id>，作为真实执行策略和导演上下文，不改写正文。
-SCENE_BUILD_ONLY = frozenset(("shot_execution",))
+# action_previsualization 则相反：由导演母稿的 Shot 推导出来，写进 project.json 供分镜预演/门禁读，
+# 但不允许在 build-config 里手写（母稿是唯一权威）。
+SCENE_BUILD_ONLY = frozenset(("shot_execution", "action_previsualization"))
+SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED - frozenset(("parameters",)) - SCENE_BUILD_ONLY
 OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "SaveAnimatedWEBP", "SaveAnimatedPNG",
                   "SaveAUDIO", "VHS_VideoCombine")
 TELA_OUTPUT_CLASSES = ("TelaVideo", "TelaImage")   # Tela 单节点参数模板的节点类型（engine=tela）
@@ -500,6 +500,171 @@ def _job_generation_strategy(jb: dict, shots: dict, job_id) -> dict | None:
     return {"mode": mode}
 
 
+ACTION_PREVIS_PURPOSES = ("preparation", "windup", "dash", "weapon_contact", "contact",
+                          "impact_reaction", "recoil", "recovery", "finish", "other")
+ACTION_DELIVERY_CONTROLS = ("storyboard_panels", "reference_images")
+ACTION_MOMENT_INHERIT = ("pose", "blocking", "equipment", "damage", "environment", "camera")
+
+
+def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
+                                 j_end: float) -> dict | None:
+    """Job 覆盖镜头的 action_previsualization → project.json 段级字段。
+
+    导演在 drama-plan 的 Shot 上声明复杂动作的关键状态；构建期只做算术与结构核对
+    （moment id 唯一、scene_time 落在 Scene 时钟的本 Job 区间与镜头区间内、单镜 ≤9 格、
+    required=true 时必须有 moments / delivery / required_model_input=true）。
+    不按关键词判断动作复杂度，也不固定张数——动作节点由导演决定。
+    """
+    order = [s for s in (jb.get("shot_refs") or []) if s in shots]
+    if not order and jb.get("shot_id") in shots:
+        order = [jb.get("shot_id")]
+    rows: list[dict] = []
+    reasons: list[str] = []
+    required = False
+    controls: list[str] = []
+    needs_input = False
+    for shot_no, sid in enumerate(order, 1):
+        shot = shots.get(sid) or {}
+        ap = shot.get("action_previsualization")
+        if ap is None:
+            continue
+        if not isinstance(ap, dict):
+            raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization 必须是对象")
+        is_req = ap.get("required") is True
+        moments = ap.get("moments")
+        if moments is None:
+            moments = []
+        if not isinstance(moments, list):
+            raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.moments 必须是数组")
+        if is_req and not moments:
+            raise BuildError(f"Job {job_id}: 镜头 {sid} 声明 required 动作预演但没有任何 moments")
+        if len(moments) > 9:
+            raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.moments 有 "
+                             f"{len(moments)} 个，单张动作宫格最多九格；请删减或拆分镜头")
+        d = ap.get("delivery")
+        if d is not None and not isinstance(d, dict):
+            raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.delivery 必须是对象")
+        if d is not None:
+            control = str(d.get("control") or "")
+            if control not in ACTION_DELIVERY_CONTROLS:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 的动作预演 delivery.control 只能是 "
+                                 + " / ".join(ACTION_DELIVERY_CONTROLS))
+            if not isinstance(d.get("required_model_input"), bool):
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 的 delivery.required_model_input 必须是布尔值")
+            if is_req and d.get("required_model_input") is not True:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.required=true 时 "
+                                 "delivery.required_model_input 必须为 true（复杂动作必须进入实际模型输入）")
+        if is_req:
+            reason = str(ap.get("reason") or "").strip()
+            if not reason:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.required=true 时必须写 reason")
+            if d is None:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.required=true 时必须写 delivery")
+            reasons.append(reason)
+            required = True
+        moment_delivery = ({"control": str(d.get("control")),
+                            "required_model_input": bool(d.get("required_model_input"))}
+                           if d is not None else None)
+        if moment_delivery:
+            controls.append(moment_delivery["control"])
+            needs_input = needs_input or moment_delivery["required_model_input"]
+        s_start, s_end = shot.get("scene_start"), shot.get("scene_end")
+        seen: set[str] = set()
+        ordered = sorted(
+            moments,
+            key=lambda m: (float((m or {}).get("scene_time", 0)) if isinstance(m, dict) else 0.0,
+                           str((m or {}).get("id") or "") if isinstance(m, dict) else ""))
+        for m in ordered:
+            if not isinstance(m, dict):
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.moments 项必须是对象")
+            mid = str(m.get("id") or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", mid):
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 的动作节点 id 非法：{m.get('id')!r}")
+            if mid in seen:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 的动作节点 id 重复：{mid}")
+            seen.add(mid)
+            t = m.get("scene_time")
+            if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t) or t < 0:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 scene_time 必须是非负秒数")
+            t = float(t)
+            if not (j_start - 1e-6 <= t <= j_end + 1e-6):
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 scene_time={t:g} "
+                                 f"不在本 Job 的 Scene 时间范围 [{j_start:g}, {j_end:g}]")
+            if isinstance(s_start, (int, float)) and not isinstance(s_start, bool) and t < float(s_start) - 1e-6:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 scene_time={t:g} 早于镜头起点 {s_start:g}")
+            if isinstance(s_end, (int, float)) and not isinstance(s_end, bool) and t > float(s_end) + 1e-6:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 scene_time={t:g} 晚于镜头终点 {s_end:g}")
+            purpose = str(m.get("purpose") or "").strip()
+            if purpose not in ACTION_PREVIS_PURPOSES:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 purpose={purpose!r} 不在允许清单 "
+                                 + " / ".join(ACTION_PREVIS_PURPOSES))
+            row = {"id": mid, "shot": shot_no, "scene_time": round(t, 3),
+                   "job_local_time": round(t - j_start, 3), "purpose": purpose}
+            if str(m.get("note") or "").strip():
+                row["note"] = str(m["note"]).strip()
+            for key in ("state_ref", "camera_ref"):
+                if str(m.get(key) or "").strip():
+                    row[key] = str(m[key]).strip()
+            if m.get("depends_on") is not None:
+                deps = m.get("depends_on")
+                if not isinstance(deps, list):
+                    raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 depends_on 必须是数组")
+                norm = []
+                for dep in deps:
+                    if isinstance(dep, str):
+                        dep = {"moment_id": dep}
+                    if not isinstance(dep, dict) or not str(dep.get("moment_id") or "").strip():
+                        raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 depends_on 项必须含 moment_id")
+                    inherit = dep.get("inherit") or []
+                    if not isinstance(inherit, list) or any(x not in ACTION_MOMENT_INHERIT for x in inherit):
+                        raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 inherit 只能取 "
+                                         + " / ".join(ACTION_MOMENT_INHERIT))
+                    norm.append({"moment_id": str(dep["moment_id"]).strip(),
+                                 "inherit": list(dict.fromkeys(inherit))})
+                if norm:
+                    row["depends_on"] = norm
+            if moment_delivery:
+                row["delivery"] = dict(moment_delivery)
+            rows.append(row)
+        shot_rows = [r for r in rows if r["shot"] == shot_no]
+        by_id = {r["id"]: r for r in shot_rows}
+        edges = {}
+        for r in shot_rows:
+            edges[r["id"]] = []
+            for dep in r.get("depends_on") or []:
+                did = dep["moment_id"]
+                if did not in by_id:
+                    raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {r['id']} 依赖未知节点 {did!r}")
+                if did == r["id"]:
+                    raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {r['id']} 不能依赖自身")
+                if by_id[did]["scene_time"] > r["scene_time"] + 1e-6:
+                    raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {r['id']} 依赖未来节点 {did}"
+                                     "（依赖必须更早或同时刻）")
+                edges[r["id"]].append(did)
+        state, done = {}, set()
+
+        def _visit(node):
+            if state.get(node) == 1:
+                raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点依赖存在循环（{node}）")
+            if node in done:
+                return
+            state[node] = 1
+            for nxt in edges.get(node, []):
+                _visit(nxt)
+            state[node] = 2
+            done.add(node)
+        for node in edges:
+            _visit(node)
+    if not rows:
+        return None
+    rows.sort(key=lambda r: (r["shot"], r["scene_time"], r["id"]))
+    control = "storyboard_panels" if "storyboard_panels" in controls or not controls else controls[0]
+    return {"required": required,
+            "reason": "; ".join(dict.fromkeys(reasons)),
+            "delivery": {"control": control, "required_model_input": needs_input},
+            "moments": rows}
+
+
 def _dialogue_line_index(doc: dict, scene: dict) -> dict:
     """line_id -> 台词正文。兼容顶层 dialogue_lines 与 scene.dialogue_lines。"""
     out = {}
@@ -608,6 +773,9 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
                 lines = _job_dialogue_lines(doc, scene, j_start, j_end)
                 if lines:
                     item["lines"] = lines
+                action_previs = _job_action_previsualization(jb, shots, item["id"], j_start, j_end)
+                if action_previs:
+                    item["action_previsualization"] = action_previs
                 items.append(item)
         return items
     raw = (doc.get("segments") or []) if isinstance(doc, dict) else doc   # 切段清单有两种历史形态
@@ -655,6 +823,8 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
             scene["shot_id"] = it["shot_id"]
         if mode == "drama" and "shots" in it:
             scene["shots"] = int(it["shots"])
+        if mode == "drama" and isinstance(it.get("action_previsualization"), dict):
+            scene["action_previsualization"] = it["action_previsualization"]
         try:
             scene["prompt"] = read_prompt(
                 root / resolve(prompt_file, variables, label, errs), sid, prompt_contract)
@@ -1436,6 +1606,48 @@ KEYFRAME_TEMPORAL_ROLES = ("opening_keyframe", "start", "intermediate",
 INSTANCE_KINDS = ("primary", "reflection", "screen", "photo",
                   "flashback_self", "clone", "disguise_double")
 ALL_SCOPE = ("全片", "all", "*", "")
+ACTION_REF_ROLE = "action_storyboard"
+ACTION_REF_CONTROLS = ("storyboard_panels", "reference_images")
+
+
+def is_action_ref(entry: dict) -> bool:
+    """动作分镜参考（action_storyboard）：软参考，只提供身体力学/间距/兵器轨迹/接触关系/反应姿态。
+
+    它不是身份、服装、场景权威，也不是原生首帧/时间关键帧；解析、继承与门禁按这个
+    事实区分，不靠文件名或目录猜。
+    """
+    if not isinstance(entry, dict):
+        return False
+    if str(entry.get("role") or "").strip() == ACTION_REF_ROLE:
+        return True
+    roles = entry.get("roles")
+    return isinstance(roles, (list, tuple)) and any(str(r).strip() == ACTION_REF_ROLE for r in roles)
+
+
+def _action_ref_errors(entries: list[dict], sid: str) -> list[str]:
+    errs: list[str] = []
+    for e in entries:
+        if not is_action_ref(e):
+            continue
+        aid = e.get("asset_id") or e.get("file") or "<action_storyboard>"
+        if not e.get("controls") or not e.get("forbid"):
+            errs.append(f"段 {sid}: 动作分镜参考 {aid} 必须同时声明 controls 与 forbid"
+                        "（有限权责：只提供动作/接触关系，不覆盖身份/服装/场景权威）")
+        control = str(e.get("keyframe_control") or "")
+        if control not in ACTION_REF_CONTROLS:
+            errs.append(f"段 {sid}: 动作分镜参考 {aid} 必须声明 keyframe_control=storyboard_panels"
+                        f" 或 reference_images（实际 {control or '未声明'}）")
+        if str(e.get("temporal_role") or "") == "opening_keyframe" or control == "native_keyframe":
+            errs.append(f"段 {sid}: 动作分镜参考 {aid} 不是首帧/原生关键帧，"
+                        "不能使用 opening_keyframe 或 native_keyframe")
+        bad = [k for k in ("shot_id", "instance_id", "keyframe_order", "time_position",
+                           "temporal_role") if e.get(k) not in (None, "")]
+        if bad:
+            errs.append(f"段 {sid}: 动作分镜参考 {aid} 不是角色时间关键帧，不能声明 {', '.join(bad)}")
+        suffix = Path(str(e.get("file") or "")).suffix.lower()
+        if not suffix or suffix in NON_IMAGE_REF_EXTS:
+            errs.append(f"段 {sid}: 动作分镜参考 {aid} 必须是图片文件，实际 {e.get('file')!r}")
+    return errs
 
 
 def _scope_hits(scope: str, sid: str, index: int) -> bool:
@@ -1574,11 +1786,17 @@ def _per_segment_declared(per_seg: dict, sid: str, idx: int, errs: list[str]):
 
 
 def _entry_from_asset(a: dict, key: str = "") -> dict:
+    raw_role = a.get("role")
+    role = raw_role if isinstance(raw_role, str) and raw_role.strip() else ""
+    roles = [str(r) for r in (a.get("roles") or []) if str(r).strip()]
+    if not role:
+        role = roles[0] if roles else "identity_costume"
     return {
         "asset_id": str(key or a.get("label") or ""),
         "file": str(a.get("source") or ""),
         "source": str(a.get("source") or ""),
-        "role": str(a.get("role") or "identity_costume"),
+        "role": role,
+        "roles": roles,
         "controls": list(a.get("controls") or []),
         "preserve": list(a.get("preserve") or []),
         "forbid": list(a.get("forbid") or []),
@@ -1710,6 +1928,10 @@ def _static_only(entries: list[dict]) -> list[dict]:
     for e in entries:
         if e.get("status") == "pending" and e.get("type") in RUNTIME_REF_TYPES:
             continue
+        if is_action_ref(e):
+            # 动作分镜参考绑定的是某个具体动作事件/Job；继承成下一段的常驻 Picture 会
+            # 把旧动作板当成新镜头的姿态指令，要复用请在下一段显式登记或 add。
+            continue
         if any(e.get(k) not in (None, "") for k in KEYFRAME_FIELDS) \
                 or e.get("keyframe_control"):
             continue
@@ -1822,9 +2044,12 @@ def _keyframe_index(entries: list[dict], sid: str) -> tuple[list[dict], list[str
     key_fields = ("shot_id", "instance_id", "instance_kind", "subject_binding",
                   "keyframe_order", "time_position", "temporal_role", "keyframe_control")
     # A static character-to-Subject link carries no temporal constraint.
+    # 动作分镜参考（action_storyboard）用 keyframe_control 声明其软参考控制方式，
+    # 但它不是角色时间关键帧，不进入关键帧绑定校验。
     marked = [e for e in entries
-              if any(e.get(k) not in (None, "") for k in key_fields
-                     if k != "subject_binding" or not (e.get("character_id") and e.get("role")=="identity_costume"))]
+              if not is_action_ref(e)
+              and any(e.get(k) not in (None, "") for k in key_fields
+                      if k != "subject_binding" or not (e.get("character_id") and e.get("role")=="identity_costume"))]
     if not marked:
         return [], errs
 
@@ -2064,6 +2289,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
         # 先对全集跑一次关键帧校验（开场必须是 order=1/position=0），再拆出槽位清单。
         _, opening_errs = _keyframe_index(uniq, sid)
         errs.extend(opening_errs)
+        errs.extend(_action_ref_errors(uniq, sid))
         opening_frames = [e for e in uniq
                           if str(e.get("temporal_role") or "") == "opening_keyframe"
                           and str(e.get("keyframe_control") or "") == "native_keyframe"]
@@ -2139,6 +2365,10 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                 p = root / p
             if not p.is_file():
                 errs.append(f"段 {sid}: 参考图不存在 {e['file']}（素材 {e['asset_id']}）")
+                continue
+            if is_action_ref(e) and not e.get("file_sha256"):
+                # 动作分镜参考必须能核验真实图片内容（与批准的分镜宫格哈希对照）
+                e["file_sha256"] = _sha256_file(p)
     return {"slots": plan, "chains": chain_of, "slot_limit": slot_limit,
             "keyframe_groups": keyframe_groups, "frame_conditions": frame_conditions}, errs
 
@@ -2439,6 +2669,10 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 "source_sha256": e.get("source_sha256"),
                 "file_sha256": e.get("file_sha256"),
                 "role": e["role"],
+                "roles": e.get("roles") or None,
+                "controls": e.get("controls") or None,
+                "preserve": e.get("preserve") or None,
+                "forbid": e.get("forbid") or None,
                 "character_id": e.get("character_id"),
                 "picture_label": e["picture_label"],
                 "input_slot": e["input_slot"],
@@ -2496,6 +2730,19 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                                            "engine": engine_name,
                                            "segments": len(entries_by_seg)}
         notes.append(f"参考继承已展开：{len(entries_by_seg)} 段，清单写到 {REFERENCE_RESOLUTION_FILE}")
+        for sc in scenes:
+            sid = str(sc.get("id"))
+            ap = sc.get("action_previsualization")
+            if not isinstance(ap, dict):
+                continue
+            entries = entries_by_seg.get(sid) or []
+            need = [m for m in ap.get("moments") or []
+                    if isinstance(m, dict)
+                    and bool((m.get("delivery") or ap.get("delivery") or {}).get("required_model_input"))]
+            if need and not any(is_action_ref(e) for e in entries):
+                notes.append(f"段 {sid}: 复杂动作分镜参考尚未绑定（{len(need)} 个动作节点要求 "
+                             "action_storyboard 进入模型输入）；先完成分镜预演，把动作宫格登记为 "
+                             "action_storyboard 参考后做最终 build（check/run 前会阻断缺失）")
 
     for sc in scenes:
         sid = str(sc.get("id"))

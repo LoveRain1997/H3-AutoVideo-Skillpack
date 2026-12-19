@@ -617,6 +617,12 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if not preview_issues:
             res.add("storyboard_preview", "VALID", "approved real-image storyboard preview matches current project.json")
+        action_issues = sp.action_binding_errors(root)
+        for issue in action_issues:
+            res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
+        if not action_issues:
+            res.add("action_reference", "VALID",
+                    "complex action storyboard references enter actual Picture input slots (or none required)")
 
     # 2. count checks
     arts = contract["routes"][route].get("artifact_contract", {})
@@ -985,6 +991,8 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
         if route == "drama":
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
+            for issue in sp.action_binding_errors(root):
+                res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
         return [{"code": e["code"], "reason": e["detail"]} for e in res.errors]
     if route == "galgame":
         try:

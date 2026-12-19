@@ -517,6 +517,8 @@ def main(argv: list[str] | None = None) -> int:
         audio_binding = mix["tracks"].get(job["job_id"])
     import drama_binding
     projected, binding_issues = drama_binding.preview(root,plan)
+    combat_events = _slice_combat_events(scene.get("combat_events"), start, end)
+    vfx_events = _slice_events(scene.get("vfx_events"), start, end)
     context = {
         "picture_slots": projected.get(job["job_id"], []),
         "offscreen_speakers": sorted(c for c in speaking_chars if c and c not in frame_chars),
@@ -611,6 +613,18 @@ def main(argv: list[str] | None = None) -> int:
         "acceptance": job.get("acceptance", []),
         "input_hashes": input_hashes,
     }
+    # Optional action/VFX declarations appear only when the Scene uses them, so
+    # ordinary dialogue plans keep the same context shape as before.
+    if combat_events:
+        context["combat_events"] = combat_events
+    if vfx_events:
+        context["vfx_events"] = vfx_events
+    if combat_events or vfx_events:
+        context["timebase"]["job_local_seconds"] = (
+            context["timebase"]["job_local_seconds"] + ["combat_events", "vfx_events"])
+    prop_states = (scene.get("blocking") or {}).get("prop_states") or []
+    if prop_states:
+        context["prop_states"] = prop_states
 
     payload = json.dumps(context, ensure_ascii=False, indent=2) + "\n"
     if args.out:
@@ -729,6 +743,15 @@ def _slice_events(events, start: float, end: float) -> list[dict]:
             continue
         out.append(item)
     out.sort(key=lambda x: (x["start"], x["end"], str(x.get("event_id", ""))))
+    return out
+
+
+def _slice_combat_events(events, start: float, end: float) -> list[dict]:
+    """Slice optional combat_events and their nested Scene-clock phases."""
+    out = _slice_events(events, start, end)
+    for item in out:
+        if isinstance(item.get("phases"), list):
+            item["phases"] = _slice_events(item["phases"], start, end)
     return out
 
 

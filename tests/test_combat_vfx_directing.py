@@ -1,0 +1,241 @@
+"""P1/P2: optional combat/VFX Scene events, weapon prop fields, job-context slicing, combat knowledge library."""
+import copy
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools"))
+
+import build_drama_job_context as compiler  # noqa: E402
+import drama_timeline  # noqa: E402
+import reading_receipt as rr  # noqa: E402
+
+EXAMPLE = REPO / "examples/drama/drama-plan.example.json"
+SCHEMA = REPO / "schemas/drama-plan-v2.schema.json"
+
+
+def fixture():
+    plan = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    scene = plan["scenes"][0]
+    scene["blocking"]["prop_states"] = [{
+        "asset_id": "AST-WPN-001", "holder": "CHAR-A", "state": "drawn_clean",
+        "grip": "right_hand", "attachment": "hand", "droppable": True,
+        "transferable": False, "holsterable": True, "breakable": True, "vfx_attached": True,
+    }]
+    scene["combat_events"] = [
+        {
+            "event_id": "CBT-01", "start": 0.5, "end": 2.0,
+            "actor": "CHAR-B", "targets": ["CHAR-A"], "kind": "heavy_weapon",
+            "action": "overhead downward cut toward the table edge",
+            "trigger_ref": "SC01-BEAT-01",
+            "phases": [
+                {"phase": "stimulus", "start": 0.5, "end": 0.7, "behavior": "glance at incoming hand"},
+                {"phase": "preparation", "start": 0.7, "end": 1.0, "behavior": "weight shifts onto front foot"},
+                {"phase": "drive", "start": 1.0, "end": 1.3, "behavior": "torque through hips, blade arcs down"},
+                {"phase": "contact", "start": 1.3, "end": 1.5, "behavior": "edge meets raised weapon"},
+                {"phase": "impact", "start": 1.5, "end": 1.8, "behavior": "CHAR-A's wrist rocks back"},
+                {"phase": "recovery", "start": 1.8, "end": 2.0, "behavior": "blade rebounds to guard"},
+            ],
+            "support": "front foot on floor, rear heel lifted",
+            "weapon_refs": ["AST-WPN-001"], "contact": "edge-on-edge block at center frame",
+            "outcome": "CHAR-A holds the block but is pressed back",
+            "state_after": "blade locked, CHAR-A stepped back",
+            "follow_up_ref": "CBT-02", "camera_ref": "CAM-01", "sound_refs": ["SND-01", "SND-02"],
+        },
+        {
+            "event_id": "CBT-02", "start": 2.0, "end": 2.8,
+            "actor": "CHAR-A", "targets": ["CHAR-B"], "kind": "heavy_weapon",
+            "action": "low upward counter", "trigger_ref": "CBT-01",
+            "outcome": "CHAR-B's guard opens",
+        },
+    ]
+    scene["vfx_events"] = [{
+        "event_id": "VFX-01", "start": 1.3, "end": 1.8, "trigger_ref": "CBT-01",
+        "combat_phase": "contact", "layer": "L3_contact_impact", "source": "steel edge contact",
+        "behavior": "brief white sparks at contact point then fade", "attached_to": "AST-WPN-001",
+        "occludes_action": False, "world_rule": "solid steel contact", "sound_refs": ["SND-01"],
+    }]
+    return plan, scene
+
+
+def messages(plan):
+    return " | ".join(e["message"] for e in drama_timeline.timeline_errors(plan))
+
+
+def compile_context(plan, job_id):
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        plan_path = root / "task/drama/drama-plan.json"
+        plan_path.parent.mkdir(parents=True)
+        plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        out = root / "ctx.json"
+        rc = compiler.main([str(plan_path), "--job", job_id, "--out", str(out)])
+        assert rc == 0, rc
+        return json.loads(out.read_text(encoding="utf-8"))
+
+
+class SchemaTests(unittest.TestCase):
+    def test_schema_accepts_optional_combat_vfx_and_weapon_fields(self):
+        import jsonschema
+        schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+        plan, _ = fixture()
+        jsonschema.Draft202012Validator(schema).validate(plan)
+        definitions = schema["definitions"]
+        self.assertIn("combatEvent", definitions)
+        self.assertIn("vfxEvent", definitions)
+        layers = definitions["vfxEvent"]["properties"]["layer"]["enum"]
+        self.assertEqual(len(layers), 6)
+        props = definitions["blocking"]["properties"]["prop_states"]["items"]["properties"]
+        for key in ("grip", "droppable", "transferable", "holsterable", "breakable", "vfx_attached"):
+            self.assertIn(key, props)
+
+    def test_schema_rejects_bad_layer_id_and_prop_type(self):
+        import jsonschema
+        schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+        validator = jsonschema.Draft202012Validator(schema)
+        bad_layer, scene = fixture()
+        scene["vfx_events"][0]["layer"] = "L7_unknown"
+        self.assertTrue(list(validator.iter_errors(bad_layer)))
+        bad_id, scene = fixture()
+        scene["combat_events"][0]["event_id"] = "BAD-1"
+        self.assertTrue(list(validator.iter_errors(bad_id)))
+        bad_prop, scene = fixture()
+        scene["blocking"]["prop_states"][0]["droppable"] = "yes"
+        self.assertTrue(list(validator.iter_errors(bad_prop)))
+
+
+class TimelineFactTests(unittest.TestCase):
+    def test_valid_combat_and_vfx_have_no_errors(self):
+        plan, _ = fixture()
+        self.assertEqual(drama_timeline.timeline_errors(plan), [])
+
+    def test_phase_bounds_overlap_and_scene_clock(self):
+        plan, scene = fixture()
+        scene["combat_events"][0]["phases"][2]["start"] = 0.4
+        self.assertIn("phase outside combat event or empty interval", messages(plan))
+
+        plan, scene = fixture()
+        scene["combat_events"][0]["phases"][1]["start"] = 0.6
+        self.assertIn("combat phases overlap or are out of order", messages(plan))
+
+        plan, scene = fixture()
+        scene["combat_events"][1]["end"] = 30.0
+        self.assertIn("combat event outside Scene or empty interval", messages(plan))
+
+        plan, scene = fixture()
+        scene["vfx_events"][0]["end"] = 0.0
+        self.assertIn("vfx event outside Scene or empty interval", messages(plan))
+
+    def test_duplicate_and_colliding_ids(self):
+        plan, scene = fixture()
+        scene["combat_events"][1]["event_id"] = "CBT-01"
+        self.assertIn("empty or duplicate event_id", messages(plan))
+
+        plan, scene = fixture()
+        scene["combat_events"][0]["event_id"] = "ACT-01"
+        self.assertIn("collides with scene_timeline event", messages(plan))
+
+    def test_reference_existence_facts(self):
+        plan, scene = fixture()
+        scene["combat_events"][0]["weapon_refs"] = ["AST-WPN-999"]
+        self.assertIn("weapon_ref AST-WPN-999 not declared in blocking.prop_states", messages(plan))
+
+        plan, scene = fixture()
+        scene["combat_events"][0]["trigger_ref"] = "NOPE"
+        self.assertIn("unknown combat trigger_ref NOPE", messages(plan))
+
+        plan, scene = fixture()
+        scene["combat_events"][0]["follow_up_ref"] = "CBT-01"
+        self.assertIn("unknown combat follow_up_ref CBT-01", messages(plan))
+
+        plan, scene = fixture()
+        scene["combat_events"][0]["camera_ref"] = "CAM-99"
+        self.assertIn("unknown combat camera_ref CAM-99", messages(plan))
+
+        plan, scene = fixture()
+        scene["combat_events"][0]["sound_refs"] = ["SND-99"]
+        self.assertIn("unknown combat sound_ref SND-99", messages(plan))
+
+        plan, scene = fixture()
+        scene["combat_events"][0]["targets"] = ["CHAR-A", "CHAR-B"]
+        self.assertIn("combat actor cannot target itself", messages(plan))
+
+        plan, scene = fixture()
+        scene["vfx_events"][0]["trigger_ref"] = "VFX-01"
+        self.assertIn("unknown vfx trigger_ref VFX-01", messages(plan))
+
+        plan, scene = fixture()
+        scene["vfx_events"][0]["sound_refs"] = ["SND-99"]
+        self.assertIn("unknown vfx sound_ref SND-99", messages(plan))
+
+
+class JobContextTests(unittest.TestCase):
+    def test_ordinary_plan_context_shape_unchanged(self):
+        plan = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        ctx = compile_context(plan, "S01")
+        self.assertNotIn("combat_events", ctx)
+        self.assertNotIn("vfx_events", ctx)
+        self.assertNotIn("prop_states", ctx)
+        self.assertNotIn("combat_events", ctx["timebase"]["job_local_seconds"])
+
+    def test_combat_and_vfx_are_sliced_to_job_local_time(self):
+        plan, scene = fixture()
+        scene["combat_events"].append({
+            "event_id": "CBT-03", "start": 12.5, "end": 13.0,
+            "actor": "CHAR-A", "targets": ["CHAR-B"], "action": "re-engage",
+            "trigger_ref": "SC01-BEAT-01", "outcome": "contact renewed",
+        })
+        scene["vfx_events"].append({
+            "event_id": "VFX-02", "start": 12.5, "end": 13.5, "trigger_ref": "CBT-03",
+            "layer": "L2_subject_attached", "source": "blade aura",
+            "behavior": "thin glow on the edge then fades",
+        })
+        first = compile_context(plan, "S01")
+        self.assertEqual([e["event_id"] for e in first["combat_events"]], ["CBT-01", "CBT-02"])
+        self.assertEqual(first["combat_events"][0]["start"], 0.5)
+        self.assertEqual(first["combat_events"][0]["phases"][0]["start"], 0.5)
+        self.assertEqual(first["combat_events"][0]["phases"][-1]["end"], 2.0)
+        self.assertEqual(first["vfx_events"][0]["start"], 1.3)
+        self.assertEqual(first["prop_states"][0]["grip"], "right_hand")
+        self.assertIn("combat_events", first["timebase"]["job_local_seconds"])
+        self.assertIn("vfx_events", first["timebase"]["job_local_seconds"])
+
+        second = compile_context(plan, "S02")
+        self.assertEqual([e["event_id"] for e in second["combat_events"]], ["CBT-03"])
+        self.assertEqual(second["combat_events"][0]["start"], 0.5)
+        self.assertEqual(second["combat_events"][0]["end"], 1.0)
+        self.assertEqual(second["vfx_events"][0]["start"], 0.5)
+        self.assertEqual(second["vfx_events"][0]["end"], 1.5)
+
+
+class KnowledgeLibraryTests(unittest.TestCase):
+    def test_combat_library_registered_and_files_exist(self):
+        contract = json.loads((REPO / "core/quality/route-reading-contract.json").read_text(encoding="utf-8"))
+        progressive = contract["progressive"]
+        library = progressive["knowledge_libraries"]["combat"]
+        self.assertEqual(library["routes"], ["drama", "motion_transfer"])
+        for rel in library["files"]:
+            path = REPO / rel
+            self.assertTrue(path.is_file(), rel)
+            self.assertGreater(path.stat().st_size, 200, rel)
+        shared = {row["path"] for row in progressive["knowledge_sources_shared"]}
+        self.assertIn("references/source-library/action-vfx-reference-patterns.md", shared)
+        self.assertIn("references/source-library/jushen-gaoda-case-index.md", shared)
+        prompt_sources = [row["path"] for row in progressive["detail_sources"]["skills/h3-multimodal-prompt/SKILL.md"]]
+        self.assertIn("skills/h3-multimodal-prompt/references/blockbuster-density.md", prompt_sources)
+
+    def test_browse_exposes_combat_on_drama_and_cross_route(self):
+        drama = rr.knowledge_browse("drama")
+        self.assertIn("combat", [row["name"] for row in drama["libraries"]])
+        shared = [row["path"] for row in drama["shared_cases"]]
+        self.assertIn("references/source-library/action-vfx-reference-patterns.md", shared)
+        dance = rr.knowledge_browse("dance")
+        self.assertNotIn("combat", [row["name"] for row in dance["libraries"]])
+        self.assertIn("combat", [row["name"] for row in dance["cross_route_libraries"]])
+
+
+if __name__ == "__main__":
+    unittest.main()

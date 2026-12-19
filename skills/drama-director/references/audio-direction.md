@@ -182,6 +182,23 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 
 判断标准：**没有触发源的声音不写。** 脚步声要对应脚掌落地，门轴声要对应门开始转动，玻璃破碎要对应撞击瞬间。声音可以先于画面出现（预示），但必须在计划里写明它对应哪个即将发生的事件，不能只是“加点气氛”。
 
+### 3.1 战斗与特效的声音派生（可选）
+
+有 `combat_events` 或 `vfx_events` 的 Scene，声音由事件派生，`trigger_ref` 直接指向 `CBT-*` / `VFX-*` 或对应七轨事件：
+
+| 事件/阶段 | 常见 `category` | `source` 写物理发声体 |
+|---|---|---|
+| 蓄力/聚能（`preparation`） | `prop_foley` / `device_sound` | 兵刃嗡鸣、能量充能、机械伺服 |
+| 位移/冲刺（`drive`） | `footstep` / `prop_foley` / `environment_event` | 蹬地脚步、衣料猎猎、风压、推进器 |
+| 接触/格挡（`contact`） | `impact` | 金属碰撞、护甲受击、地面受击 |
+| 机甲挥击/炮击 | `device_sound` / `impact` | 液压关节、金属刮擦、炮口爆响与后坐 |
+| 环境破坏（`impact`/`recovery`） | `environment_event` | 墙体碎裂、玻璃雨、碎石落地 |
+| 战斗结束余声（`recovery`） | `environment_event` / `prop_foley` | 余烬、滴水、尘土落定、兵器入鞘 |
+
+- **对白优先**：`audio_direction.mix_hierarchy` 默认对白清晰优先，战斗音效与配乐不得随意盖过正在说的话；若导演要让爆炸/打击打断台词，写成明确的时间点决定。
+- **音频路线按项目实际能力选**：H3 原生声画（`audio_strategy: "native_av"`，对白与拟音同出）与外加拟音分轨（`dialogue_drive` 或项目实际接入的音频制作/拟音能力，如 HunyuanVideo-Foley）都是合法路径；不强制统一音频引擎，也不假设前一 Job 自动继承声音。
+- **克制形容词**：写发声体、远近、持续时间与物理结果，不用 `deafening` / `blistering` / `explosive` 等夸张词代替。
+
 ## 4. 场景声景（audio_direction）
 
 声音事件管瞬间，`audio_direction` 管整场结构。

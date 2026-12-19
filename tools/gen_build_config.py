@@ -687,6 +687,19 @@ def build_audio(root: Path, cfg: dict, segments: list[dict], source: str,
     return audio_files, copies
 
 
+ACTION_REF_ROLE = "action_storyboard"
+ACTION_REF_CONTROLS = ("storyboard_panels", "reference_images")
+ACTION_REF_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+_GLOBAL_SCOPES = ("", "全片", "all", "*")
+
+
+def _is_action_asset(asset: dict) -> bool:
+    if str(asset.get("role") or "").strip() == ACTION_REF_ROLE:
+        return True
+    roles = asset.get("roles")
+    return isinstance(roles, list) and any(str(r).strip() == ACTION_REF_ROLE for r in roles)
+
+
 def validate_refs(root: Path, cfg: dict, segment_ids: set[str], errors: list[str],
                   warnings: list[str]) -> list[str]:
     checked = []
@@ -745,6 +758,30 @@ def validate_refs(root: Path, cfg: dict, segment_ids: set[str], errors: list[str
             elif aid:
                 errors.append(f"reference-map.assets[{i}] 使用 asset_id={aid!r} 但缺少 assets/manifest.json")
             check_file(raw, f"reference-map.assets[{i}]")
+            if _is_action_asset(asset):
+                # 动作分镜参考的有限权责：软参考（宫格/关键接触图），绑定到具体 Job，绝不
+                # 全片继承、不当首帧、不冒充身份/服装/场景权威。
+                label = asset.get("label") or f"assets[{i}]"
+                control = str(asset.get("keyframe_control") or "")
+                if control not in ACTION_REF_CONTROLS:
+                    errors.append(f"reference-map.assets[{i}] {label}: action_storyboard 必须声明 "
+                                  f"keyframe_control=storyboard_panels（动作宫格）或 reference_images"
+                                  f"（单张关键接触姿态图），实际 {control or '未声明'}")
+                scope = asset.get("effective_scope") or asset.get("scope")
+                bits = list(scope) if isinstance(scope, (list, tuple)) else [scope]
+                if any(str(x or "").strip().lower() in _GLOBAL_SCOPES or str(x or "").strip() == "全片"
+                       for x in bits):
+                    errors.append(f"reference-map.assets[{i}] {label}: action_storyboard 必须限定到"
+                                  "具体 Job/镜头（如 job:S01 或 S01），不得全片生效")
+                if not (asset.get("controls") and asset.get("forbid")):
+                    errors.append(f"reference-map.assets[{i}] {label}: action_storyboard 必须同时声明 "
+                                  "controls 与 forbid（只提供身体力学/间距/兵器轨迹/接触关系/反应姿态，"
+                                  "不覆盖身份/服装/场景权威）")
+                if isinstance(raw, str) and raw and Path(raw).suffix.lower() not in ACTION_REF_EXTS:
+                    errors.append(f"reference-map.assets[{i}] {label}: action_storyboard 必须是图片文件，"
+                                  f"实际 {raw}")
+                if str(asset.get("temporal_role") or "") == "opening_keyframe":
+                    errors.append(f"reference-map.assets[{i}] {label}: action_storyboard 不是开场首帧")
             for sid in asset.get("per_segment") or {}:
                 if sid not in segment_ids:
                     errors.append(f"reference-map.assets[{i}].per_segment 指向不存在的段：{sid}")

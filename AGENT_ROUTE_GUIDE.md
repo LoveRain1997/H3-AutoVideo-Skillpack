@@ -27,7 +27,7 @@
 | 导演要把创作效果交给功能 Skill / 执行层（开场特写、身份锚点、首帧、参考权责、模型路线、后期等） | 先写 `task/capability-requests.json`（能力 ID、硬/偏好、输入资产、产物、下游），再运行 `python scripts/h3av.py capability resolve`；导演文件只依赖能力接口，不写节点号、工作流文件名或引擎参数 | `core/abstraction/README.md`、`references/capability-abstraction/director-interface.md`、`core/schemas/capability-request.schema.json` |
 | 只有一句话创意/人物/世界观/片段，或用户要写小说、剧本、原创互动故事，尚无完整文本 | 先走故事开发，不判视频 mode、不写 `project.json`、不列 Job、不判引擎；先理解创意 → 2–3 个方向 → 一个高影响问题 → 故事核心 → 按媒介写作；交棒必须带 `story/00-package.md`（含路由记录） | `skills/story-developer/SKILL.md`、`references/creator-interview-protocol.md` |
 | 用户要求全自动 / 无人值守 / 不要打断 / 直接做完 | **仍按上一条完整走故事开发与后续阶段**；只取消等待，改为 AI 自问自答高影响问题、选择方向并记录假设与风险；不得把“未获用户确认”写成“已确认” | `skills/intent-router/references/routing-and-interaction.md` §故事开发预路由、`references/creator-interview-protocol.md` §3.1 |
-| 任务需要导演判断：问“为什么这样拍 / 走位怎么走 / 多人对话怎么不越轴 / 表演怎么落地 / 剪辑和声音为什么在这里” | 先读判断层，作出选择；再把选择写进业务线现有 Schema，**不新建第二套导演 JSON、不新增 Gate** | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` |
+| 任务需要导演判断：问“为什么这样拍 / 走位怎么走 / 多人对话怎么不越轴 / 表演怎么落地 / 剪辑和声音为什么在这里” | 先读判断层，作出选择；再把选择写进业务线现有 Schema，**不新建第二套导演 JSON、不新增 Gate** | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` / `COMBAT-CHOREOGRAPHY.md` / `VFX-DIRECTING.md`；风格参考 `references/style-packs/` |
 | 用户明确要求项目化管理 / 跨领域项目（如"小说同时出短剧和互动小说"） | 走 Creative OS 路线：总控判定 primary + supporting domains，初始化共享 Core（合同/Canon/参考权责/资产注册），再按路由表进领域导演；审批门命中时必须显式问用户 | `skills/creative-orchestrator/SKILL.md`、`core/README.md` |
 | 任何创作任务，**动手写设计之前** | 先按 `references/agent-knowledge-use-protocol.md` 确定本单元读取范围，完整读本路线 Skill 与本单元必需物料；需要实际执行时再读引擎能力。直接进入构思与写作；**不运行脚本、不等待任何 READY/PASS**。`task/creative_context.json` 只是可选的上下文记录，不是开工许可证 | 本路线导演 Skill、`USER_INPUT_GUIDE.md`、`references/agent-knowledge-use-protocol.md` |
 | 任何 H3 视频任务，进入 design/prompts 门禁前 | 用 task next 的 stage_context 获取核心原文，按 cursor 续读，reading plan/page 按需查专业详情；reading open 默认同时输出正文并登记来源，不证明 AI 已理解或应用知识 | `core/quality/route-reading-contract.json`、`tools/reading_receipt.py` |
@@ -149,7 +149,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | `generate` 短剧 | 构建后、视频生成前强制按 `IMAGE_GEN.md` 完成全部计划镜头真实预演与确认 | 经图片能力注册/适配层调用已选图片引擎 |
 | `generate` 舞蹈 / Galgame | 按现有首帧决策 / 场景与立绘需求执行，不额外新增统一强制预演 | 按现有图片能力与授权 |
 
-完整图片用途、尺寸、命令与引擎适配规则见 `IMAGE_GEN.md`；预演合同阻断只针对缺失、失效、过期、占位或未确认等产物事实，不属于作品艺术评审（见 `REVIEW_POLICY.md`）。
+完整图片用途、尺寸、命令与引擎适配规则见 `IMAGE_GEN.md`；预演合同阻断只针对缺失、失效、过期、占位或未确认等产物事实，不属于作品艺术评审（见 `REVIEW_POLICY.md`）。导演在 Shot 上声明 `action_previsualization` 的复杂动作镜头，预演除镜头级静帧外还必须覆盖每个动作时刻，并在 `pack` 产出 Job 专用动作宫格（`action_montages`）；批准后该宫格须按 `role: action_storyboard` 登记进 reference-map 并进入实际 Picture 输入槽（缺失或未审阅报 `E_ACTION_REF_MISSING` / `E_ACTION_REF_INPUT` / `E_ACTION_REF_UNVERIFIED`）。预演静帧绑定导演内容指纹：只改参考编号/绑定位置时重新 `pack`（复用原渲染）并 `approve` 即可，动作/姿态/状态/场景/机位或身份参考图真的变化才须重渲。（普通文戏不写 `action_previsualization`，不增加额外负担。）动作时刻可声明 `state_ref`/`camera_ref` 与 `depends_on[{moment_id, inherit[]}]` 依赖 DAG（拒绝循环/未来依赖/未知 ID）；Hero 标签不强制动作宫格，安静 Hero 可只见单张。预演运行时承接只认 `entry`/`exit` 静帧，`hero` 或动作时刻静帧须项目显式 `storyboard_preview.allow_approximate_runtime_standin: true` 才可近似并记 `approximate: true`；多候选须 `--select N`，原生首尾帧追加为参考输入并写入收据，细节见 `IMAGE_GEN.md`。
 
 > **短剧导演系统（2026-12-09）**：先判作品形态，画幅决定摄影语法（`episode_engine.format`）；多集项目先立系列故事引擎，单集按「开场建立期待 → 行动 → 升级 → 兑现 → 集尾」设计并追踪期待兑现；关键事件按 刺激→意图→策略→可见行为→对手反应→关系变化→观众认知 推导。**剪辑关系写在 Shot 之间（`edit_relation`），Job 边界不等于剪辑边界**——每个 Job 声明 `continuity_mode`，决定从上一 Job 继承什么、允许变什么。**字幕默认策略**：短剧始终交付无字幕母版，不要求 H3 绘制台词。字幕在定剪后显式处理。舞蹈与动作反推默认关闭。方法见 `skills/drama-director/references/short-drama-directing.md`。
 
@@ -161,7 +161,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v2；只提建议，不写 approved 门，不阻断 |
 | H3 编译 | `skills/h3-multimodal-prompt/references/drama.md` §9 | 逐 Job H3 提示词；可自由读取计划与上下文，无批准前置 |
 | 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 主窗口；短剧 G2/G3 独立复核） | `task/prompt-audit.md`（G1/G2/G3 回执）；请求 `task/prompt-review-request.md`，不要写艺术评审的 `task/review-request.md`；BLOCK/FIX 修复后重跑，未执行/无独立能力见 `NOT_RUN`/`UNVERIFIED` 状态映射，不得写 PASS |
-| 生成前真实分镜预演（按 scope） | `IMAGE_GEN.md`、上方 scope 表 | `delivery_scope=generate` 短剧在 `h3av build` 后完成全镜真实预演、纯图宫格、视觉确认并 `approve` 签发 `task/storyboard-preview.json`；缺失/过期/丢镜/占位/未确认由合同阻断，引擎经已注册图片适配层选择 |
+| 生成前真实分镜预演（按 scope） | `IMAGE_GEN.md`、上方 scope 表 | `delivery_scope=generate` 短剧在 `h3av build` 后完成全镜真实预演、纯图宫格、视觉确认并 `approve` 签发 `task/storyboard-preview.json`；声明 `action_previsualization` 的复杂动作 Shot 还须完成动作时刻静帧、动作宫格登记为 `action_storyboard` 参考并进入模型输入槽；缺失/过期/丢镜/占位/未确认/动作参考未绑定由合同阻断，引擎经已注册图片适配层选择 |
 | 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词+G1/G2/G3 回执写完）→ `h3av build` → 完成真实分镜预演与确认 → `--stage build` | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；`task/prompt-audit.md` 缺失或 G1/G2/G3 非 PASS 不得通过；`delivery_scope=generate` 的短剧 `task/storyboard-preview.json` 缺失/过期/未确认不得通过；N_* 与 NOTE 交 AI 判断 |
 
 短剧只接受当前 `task/drama/drama-plan.json` 及对应 Schema；不再迁移旧计划或继承旧批准。拉片研究原文保留在 `research-archive/drama-lapian-research/`（按需参考，不是流程步骤）。

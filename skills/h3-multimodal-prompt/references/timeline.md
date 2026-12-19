@@ -23,3 +23,5 @@ The segment has one clock. Cuts and camera moves both live on it.
 - A cut earns its place by adding new visual information (subject, space, state, viewpoint, time); a framing change inside the same setup reads better as camera movement than as a new Shot.
 - How a segment enters, and whether its boundary needs a camera change, is designed once in §6.1 and not restated per Shot.
 
+高密度动作/特效/机甲/特摄镜头的逐镜写法（全局 Look Block、`Start state` / `Lens chain` / `Camera` / `VFX & impact` / `Hit / damage` / `Environment` / `Handoff` 标签块，仍按本节 `[Shot 1]` 与 `[Shot N] At MM:SS.mmm` 语法）见 [blockbuster-density.md](blockbuster-density.md)。
+

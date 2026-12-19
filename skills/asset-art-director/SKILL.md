@@ -86,6 +86,8 @@ python tools/gen_image.py --asset-role scene_reference --prompt-file scene.txt -
 
 只写 `reference-map` 而没有进段级输入，视频段拿不到图；只写 `project.assets.file` 而没有 `reference-map`，提示词编号与真实槽位对不上。
 
+**复杂动作的动作参考**：动作时刻静帧与 Job 专用动作宫格由 `tools/storyboard_preview.py` 的 `prepare`/`render-all`/`pack` 产出（`pack.json` 的 `action_montages[]`，纯图无文字无边框无编号、最多九格），无需另画一套。分镜批准后按 `IMAGE_GEN.md` 第三步用 `h3av assets add P --file <动作宫格> --kind action_storyboard` 登记，并在 `task/reference-map.json` 写 `role: action_storyboard`、`keyframe_control: storyboard_panels`（单张关键接触姿态图用 `reference_images`）、Job 级 `scope`/`effective_scope`、`controls`/`forbid`；它不是 `opening_hero_keyframe`、不写 `native_keyframe`，不覆盖身份/服装/场景权威（见 `core/quality/reference-authority.md`）。
+
 ## 5. 审计
 
 ```bash
