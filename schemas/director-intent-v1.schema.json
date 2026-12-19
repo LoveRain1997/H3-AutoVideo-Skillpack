@@ -124,6 +124,14 @@
         "scope": {
           "type": "string",
           "description": "What part of the work this specialist delivers for the upstream route, e.g. one cue, a character theme or the full score."
+        },
+        "relationship": {
+          "type": "string",
+          "description": "Optional open description of how the specialist output relates to the upstream intent, e.g. follow / counterpoint / contrast. An intentional contrast must be authorized by the top director or the user; review must not treat an authorized contrast as intent loss."
+        },
+        "authorization": {
+          "type": "string",
+          "description": "Optional record of who authorized the relationship (e.g. user requirement, top director decision in the master)."
         }
       }
     }

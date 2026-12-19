@@ -13,7 +13,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 **AI 审核不可省略**：舞蹈/短剧/动作迁移实际 G1→G2 批次→G3；Galgame G10。`audit-basis` 返回待审范围与指纹，实际审核后才登记覆盖与证据。`task next` 如提示 PERFORM_SEMANTIC_REVIEW 必须真正审查、修复再复核；不得只补 PASS 或刷新哈希。Build/Runner 正式执行核对当前回执，详见 `core/quality/prompt-self-audit.md`。
 
 - **先导演后编译**：舞蹈与短剧先从观众体验、人物特质、音乐或剧情支点发现艺术机会，按需比较真正不同的实现并推演可见效果；用 `knowledge browse` 发现未想到的专业机制与完整案例，读实际采用的原文。把选定方案落实到原有母稿，G1 质疑母稿本身，G2 查艺术表达有没有被压平，G3 查全片是否形成整体。方法见 `references/film-directing-knowledge/DIRECTING.md`；不是新增阶段、评分或候选数量门槛。
-- **顶层导演意图与决策权**：用户需求 → 顶层总导演（风格、叙事节奏、情绪曲线、表演/摄影/声音策略）→ 专业导演（专业实现）→ 提示词编译 → 分类审核。下层可提返修建议，但不得静默改变创作方向。统一契约 `director-intent/v1` 复用现有权威母稿嵌入（短剧 drama-plan、舞蹈 art-direction、动作迁移 transfer-plan/motion-sequence、Galgame story-master；不强制新增独立文件，见 `schemas/director-intent-v1.schema.json`）。程序不代选默认审美：慢/快、静/动、固定/运动、有/无配乐本身不是缺陷，未经总导演决策擅自套用才是问题；审核按 L0 事实 / L1 任务 / L2 风格 / L3 项目动态加载，详见 `core/quality/director-intent.md`。
+- **顶层导演意图与决策权**：用户需求 → 顶层总导演（风格、叙事节奏、情绪曲线、表演/摄影/声音策略）→ 专业导演（专业实现）→ 提示词编译 → 分类审核。下层可提返修建议，但不得静默改变创作方向。统一契约 `director-intent/v1` 复用现有权威母稿嵌入（短剧 drama-plan、舞蹈 art-direction、动作迁移 transfer-plan/motion-sequence、Galgame story-master、音乐 `music-plan.json` / `task/music/music-plan.json`；不强制新增独立文件，见 `schemas/director-intent-v1.schema.json`）。专业层为上游业务配乐时用可选字段 `serves` 声明服务对象（音乐配乐继承短剧/舞蹈/Galgame 的总导演意图，不擅改上游情绪节奏）。程序不代选默认审美：慢/快、静/动、固定/运动、有/无配乐本身不是缺陷，未经总导演决策擅自套用才是问题；审核按 L0 事实 / L1 任务 / L2 风格 / L3 项目动态加载，详见 `core/quality/director-intent.md`。
 
 - 已有工程先 inspect；创作/恢复先 `task next P --json`，直接看开头 `agent_head`：当前 action、产物、必读原文、工程恢复与可执行查询。先核对用户要求和原始素材，再按当前阶段操作。仅查看、设计或提示词不越权生成。
 - **不要只看文件前80行就宣布已读。** 输出截断时用首屏 section_queries 单独取 recovery / sources / repair / capabilities / review；原文用 `reading page --path PATH --text --max-lines 60` 并按 next_cursor 续读，保留同一 project/stage（outline 续读保留 --outline）。先读当前核心，按 focus_sources 读取当前路线直接适用条款，再按专业问题检索其他知识。来源登记不证明阅读、理解或审核。
@@ -33,15 +33,15 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 选择业务
 
-读 `skills/intent-router/SKILL.md`，只加载命中分支。无视频工程可用 `reading plan --skill story-developer`（也支持 intent-router、galgame-director、asset-art-director、creative-orchestrator）查专业原文清单，再 `reading page --skill story-developer --path PATH --outline` 定位；省略 --path 时读取核心入口。用户的画面、台词、连续性与身份硬要求优先于可选技法。
+读 `skills/intent-router/SKILL.md`，只加载命中分支。无视频工程可用 `reading plan --skill story-developer`（也支持 intent-router、galgame-director、asset-art-director、creative-orchestrator、music-director）查专业原文清单，再 `reading page --skill story-developer --path PATH --outline` 定位；省略 --path 时读取核心入口。音乐路线可用 `reading plan --route music`（等价 `--skill music-director`）、`knowledge browse --route music` 与 `knowledge search --library music "术语"`。用户的画面、台词、连续性与身份硬要求优先于可选技法。
 
 | 输入或交付 | 进入方式 |
 |---|---|
 | 已有小说，交付改编剧本或剧本正文 | 先走 story-developer 的改编与剧本交付。只要剧本时在此结束，不选引擎；明确要求继续视频才交给短剧导演 |
 | 一句话、人物或故事片段 | `skills/story-developer/SKILL.md`。形成完整故事和带路由记录的 story/00-package.md 后再按目标交接。纯写作在此结束 |
-| 写歌、作曲、BGM、先作曲再编舞、看图配乐 | 按 [ACE 音乐制作](references/ace-music.md) 分清歌词、歌曲、纯音乐和后续媒介。只要音乐时不建视频工程。 |
+| 写歌、作词、作曲、编曲、配乐、BGM、角色歌、先作曲再编舞、看图配乐 | **音乐任务统一进入 `skills/music-director/SKILL.md`**（专业音乐创作层，先判交付终点：只要歌词/填词/纯音乐设计/Suno 或 ACE 提示词时交付即止，不启动模型、不建视频工程）。需要生成时由适配层调用 ACE（见 [ACE 适配卡](references/ace-music.md)），须用户授权。已有音乐分析走 `music-analysis`，已有母带交接不重新生成。 |
 | 舞蹈 MV | dance，完整分析音乐、参考权责与全片编舞，再分段 |
-| 短剧配音、音效、环境声或配乐 | 先读 [声音导演](skills/drama-director/references/audio-direction.md) 与 [短剧声音](USAGE.md#短剧声音)。沿用同一场景时间轴，先核对角色试音与声音来源。仅检查时用 `audio doctor`，生成须单独授权。 |
+| 短剧配音、音效、环境声或配乐 | 先读 [声音导演](skills/drama-director/references/audio-direction.md) 与 [短剧声音](USAGE.md#短剧声音)。沿用同一场景时间轴，先核对角色试音与声音来源。配乐/主题曲/角色歌的音乐创作由音乐导演专业实现（总导演定情绪节奏与用途）；仅检查时用 `audio doctor`，生成须单独授权。 |
 | 短剧视频 | 由总导演按 [节奏与兑现](skills/drama-director/references/short-drama-directing.md#节奏与兑现) 结合剧情、受众与原作决定风格并写入导演计划。drama，按全集因果、表演、时钟、声音与调度设计，Job 从 Scene 切片 |
 | 动作迁移 | motion_transfer，逐一分析全部源视频，再做统一迁移方案 |
 | 互动小说 | galgame，交付 galgame.json 和 galgame_launcher.py，按 `GALGAME_MODE.md` 执行 |
@@ -69,7 +69,8 @@ reading verify --project P --stage design
 - task next 默认附阶段原文包（最多 32 KiB 原文，非 JSON 总长度），优先专业执行卡。首屏 focus_sources 是适用专业规则导航，不是新增门禁。PARTIAL 必须按同路径和 cursor 续读当前核心资料；长篇专业详情/案例按需用 page --outline 和范围读取，不默认全文注入。plan 给出 current、deferred、on_demand、excluded。--metadata-only 只用于状态查询，不代替阅读。
 - open 默认登记来源并返回同样的有限原文包；--content 保留完整核心正文输出，--metadata-only 只登记不输出正文。按需资料仅绑定来源身份。若 task next 已返回相同 SHA256 的正文，不必重复读；按实际适用原文继续。verify 累计核对，不证明理解或审核。合同版本变化用 `reading open --project P --stage intake --reset` 重登记，不改产物。
 - 专业能力发现：design/prompts/capability 的 task next 附 director_opportunities，从现有能力目录显示路线专业能力、跨域机会及执行候选、依赖与请求范围。先按作品需要比较，再把实际取舍写入原有计划和 DICI；不要求逐项打卡或强制使用。登记不是验证，锁定引擎不因导航变更。
-- 创作知识：先看 task next / reading plan 返回的 knowledge_navigation（也可直接 `knowledge browse`，无需关键词）。从身体、摄影、表演、环境、剪辑与完整案例发现可用技法，再按当前导演问题选读原文；不按风格锁类别，不强制全读或逐库打卡。已知问题用 `knowledge search --library all "动作或摄影机制"` 或指定现有库，动作编号用 `knowledge search --motion C8`。命中只定位，实际采用须回读完整适用原文。不编造来源、字段或知识。Schema 由脚本校验。适用知识按 `references/agent-knowledge-use-protocol.md`，全片设计按 `core/quality/whole-work-first.md`。
+- 创作知识：先看 task next / reading plan 返回的 knowledge_navigation（也可直接 `knowledge browse`，无需关键词；音乐路线用 `knowledge browse --route music`）。从身体、摄影、表演、环境、剪辑与完整案例发现可用技法，再按当前导演问题选读原文；不按风格锁类别，不强制全读或逐库打卡。已知问题用 `knowledge search --library all "动作或摄影机制"` 或指定现有库（含 `--library music`），动作编号用 `knowledge search --motion C8`。命中只定位，实际采用须回读完整适用原文。不编造来源、字段或知识。Schema 由脚本校验。适用知识按 `references/agent-knowledge-use-protocol.md`，全片设计按 `core/quality/whole-work-first.md`。
+- 跨路线按需发现：`knowledge browse` 只把本路线库放进默认 `libraries`，其他路线的库列在 `cross_route_libraries`（默认不加载、可跨路线检索）；舞蹈/短剧/Galgame/动作迁移的 `director_opportunities.cross_domain` 会显示 `creative.music_direction` 等跨域创作能力。需要时加载对应专业 Skill，不改变当前工程主业务路线。
 
 | 阅读阶段 | 本阶段任务与边界 |
 |---|---|

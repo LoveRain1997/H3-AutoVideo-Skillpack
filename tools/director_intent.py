@@ -160,6 +160,10 @@ def validate_embedded_intent(raw, where: str = "director_intent") -> dict:
         if "scope" in serves and not isinstance(serves.get("scope"), str):
             raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
                                       f"{where}.serves.scope 必须是字符串")
+        for key in ("relationship", "authorization"):
+            if key in serves and not isinstance(serves.get(key), str):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{where}.serves.{key} 必须是字符串")
         pin = serves.get("intent_sha256")
         if pin is not None and (not isinstance(pin, str) or len(pin) != 64
                                 or any(c not in "0123456789abcdef" for c in pin)):
@@ -592,6 +596,13 @@ def verify_resolution(doc: dict, expected_route: str | None = None) -> dict:
                 raise DirectorIntentError(
                     "E_RESOLUTION_TAMPERED",
                     f"未声明解析字段 {key} 与声明状态不一致（期望 {value!r}）")
+    if route == "music" and "intent_dependency_sha256" in doc:
+        actual_dep = _music_intent_dependency(doc)
+        if doc.get("intent_dependency_sha256") != actual_dep:
+            raise DirectorIntentError(
+                "E_RESOLUTION_TAMPERED",
+                "音乐导演继承依赖指纹不匹配（过期、伪造或被修改）："
+                f"记录={doc.get('intent_dependency_sha256')} 实际={actual_dep}")
     return copy.deepcopy(doc)
 
 
@@ -600,12 +611,17 @@ def verify_resolution_fresh(doc: dict, project: Path, route: str | None = None) 
     verified = verify_resolution(doc, expected_route=route)
     target_route = route or verified["route"]
     current = resolve_for_project(project, target_route)
-    if current["intent_sha256"] != verified["intent_sha256"]:
-        raise DirectorIntentError(
-            "E_DIRECTOR_INTENT_STALE",
-            "导演意图解析结果已过期：与当前母稿解析的 intent_sha256 不一致 "
-            f"（解析={verified['intent_sha256']} 母稿={current['intent_sha256']}）",
-            path=current.get("master_path"))
+    own_changed = current["intent_sha256"] != verified["intent_sha256"]
+    dependency_changed = (target_route == "music"
+                          and current.get("intent_dependency_sha256")
+                          != verified.get("intent_dependency_sha256"))
+    if own_changed or dependency_changed:
+        detail = ("音乐导演继承的上游导演意图已变化；需重新判断现有音乐是否仍适用，不强制重新生成。"
+                  if dependency_changed and not own_changed else
+                  "导演意图解析结果已过期：与当前母稿解析的 intent_sha256 不一致 "
+                  f"（解析={verified['intent_sha256']} 母稿={current['intent_sha256']}）")
+        raise DirectorIntentError("E_DIRECTOR_INTENT_STALE", detail,
+                                  path=current.get("master_path"))
     return current
 
 
@@ -657,16 +673,50 @@ def _inherited_intent(project: Path, intent: dict) -> dict | None:
     }
     if _text(serves.get("scope")):
         row["scope"] = _text(serves.get("scope"))
+    # relationship / authorization record an explicitly authorized artistic
+    # stance (follow / counterpoint / contrast ...) so review does not treat
+    # an authorized contrast against the picture as intent loss.
+    for key in ("relationship", "authorization"):
+        if _text(serves.get(key)):
+            row[key] = _text(serves.get(key))
+    # A stale pin asks for a re-check of the affected music design; it never
+    # forces regeneration by itself.
+    row["recheck_required"] = status == "stale_pin"
     return row
 
 
+def _music_intent_dependency(resolved: dict) -> str:
+    """Derived review dependency for music; never mutates the intent_sha256 definition.
+
+    Standalone music has no upstream dependency. When `serves` is present, the
+    upstream route status and fingerprint are folded into this separate digest so
+    an upstream creative change invalidates music review freshness even though the
+    music director's own design fingerprint is intentionally unchanged.
+    """
+    inherited = resolved.get("inherited") if isinstance(resolved.get("inherited"), dict) else None
+    row = None
+    if inherited is not None:
+        row = {k: inherited.get(k) for k in (
+            "route", "status", "declared", "source", "master_path", "intent_sha256",
+            "pin", "scope", "relationship", "authorization", "recheck_required",
+        ) if k in inherited}
+    return hashlib.sha256(_canonical({
+        "route": "music",
+        "intent_sha256": resolved.get("intent_sha256"),
+        "inherited": row,
+    })).hexdigest()
+
+
 def _with_inherited(project: Path, route: str, resolved: dict) -> dict:
-    if route != "music" or not resolved.get("declared"):
+    if route != "music":
         return resolved
-    inherited = _inherited_intent(project, resolved.get("intent") or {})
-    if inherited is None:
-        return resolved
-    return {**resolved, "inherited": inherited}
+    out = {**resolved}
+    if resolved.get("declared"):
+        inherited = _inherited_intent(project, resolved.get("intent") or {})
+        if inherited is not None:
+            out["inherited"] = inherited
+    out["intent_dependency_sha256"] = _music_intent_dependency(out)
+    return out
 
 
 def resolve_for_project(project: Path, route: str) -> dict:
@@ -692,6 +742,19 @@ def resolve_for_project(project: Path, route: str) -> dict:
     if not existing:
         return _with_inherited(project, route,
                                resolve_from_master(route, None, ROUTE_MASTERS[route][0]))
+    # Authoritative precedence: an explicit director_intent in any route master
+    # wins over legacy-derived fields in another master, regardless of file
+    # order. Within the same tier, ROUTE_MASTERS order is authoritative (for
+    # motion_transfer: transfer-plan before motion-sequence; for music:
+    # task/music/music-plan.json before workspace music-plan.json).
+    for rel, master in existing:
+        if explicit_intent(route, master) is not None:
+            try:
+                resolved = resolve_from_master(route, master, rel)
+            except DirectorIntentError as exc:
+                raise DirectorIntentError(exc.code, str(exc),
+                                          path=exc.path or rel) from exc
+            return _with_inherited(project, route, resolved)
     last_undeclared = None
     for rel, master in existing:
         try:

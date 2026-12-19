@@ -441,6 +441,40 @@
           "path": "skills/music-analysis/references/segmentation.md"
         }
       ],
+      "skills/music-director/SKILL.md": [
+        {
+          "path": "skills/music-director/references/songwriting.md",
+          "focus_why": "作词、韵律与字音匹配、原曲填词、多语与角色填词"
+        },
+        {
+          "path": "skills/music-director/references/composition.md",
+          "focus_why": "旋律动机、和声调性、节拍律动与曲式能量曲线"
+        },
+        {
+          "path": "skills/music-director/references/arrangement-production.md",
+          "focus_why": "乐器分工、音色、频段动态与混音交付意图"
+        },
+        {
+          "path": "skills/music-director/references/vocal-direction.md",
+          "focus_why": "声线选择、咬字气息、真假声、对唱与和声"
+        },
+        {
+          "path": "skills/music-director/references/genre-playbook.md",
+          "focus_why": "曲风技法与用户自定义混合曲风"
+        },
+        {
+          "path": "skills/music-director/references/media-scoring.md",
+          "focus_why": "舞蹈/短剧/角色主题/Galgame 配乐、循环与对白避让"
+        },
+        {
+          "path": "skills/music-director/references/review-and-audit.md",
+          "focus_why": "音乐 L0–L3 自检与设计意图/模型输入/生成事实核对"
+        },
+        {
+          "path": "references/ace-music.md",
+          "focus_why": "ACE 模型适配证据、已知限制与生成交接"
+        }
+      ],
       "skills/creative-orchestrator/SKILL.md": [
         {
           "path": "skills/creative-orchestrator/references/domain-routing.md"
@@ -490,6 +524,12 @@
         "build",
         "preflight"
       ]
+    },
+    "standalone_routes": {
+      "music": {
+        "skill": "music-director",
+        "purpose": "独立音乐创作路线：由 music-director 承载作词/作曲/编曲/演唱/配乐与模型适配层交接；不建视频工程、不进入视频阶段回执"
+      }
     },
     "knowledge_libraries": {
       "camera": {
@@ -542,6 +582,20 @@
           "references/film-directing-knowledge/ASSET-STATES.md"
         ],
         "purpose": "入态出态、跨镜头状态、参考权责及交接"
+      },
+      "music": {
+        "routes": [
+          "music"
+        ],
+        "files": [
+          "skills/music-director/references/songwriting.md",
+          "skills/music-director/references/composition.md",
+          "skills/music-director/references/arrangement-production.md",
+          "skills/music-director/references/vocal-direction.md",
+          "skills/music-director/references/genre-playbook.md",
+          "skills/music-director/references/media-scoring.md"
+        ],
+        "purpose": "作词与多语填词、旋律和声曲式、编曲与制作、演唱导演、曲风与混合曲风、影视与游戏配乐；每篇含原理、选择依据、适用条件、正反案例、可执行表达与失败原因"
       }
     },
     "knowledge_sources_shared": [

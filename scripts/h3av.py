@@ -2152,6 +2152,9 @@ def cmd_inspect(a) -> int:
 def cmd_audit_basis(a) -> int:
     root = Path(a.project).resolve()
     route = a.route or gate_detect_route(root)[0]
+    if not route:
+        if (root / "task" / "music" / "music-plan.json").is_file() or (root / "music-plan.json").is_file():
+            route = "music"
     try:
         import check_deliverables
         result = check_deliverables.audit_basis(root, route)
@@ -2386,13 +2389,21 @@ def _emit_reading_page(a, result):
 
 def cmd_reading(a) -> int:
     """Read bounded sources or manage a route receipt."""
+    standalone_route = None
+    if (a.reading_cmd in ("plan", "page") and not a.skill and a.route
+            and a.project == "." and not a.stage and not a.scope):
+        import reading_receipt
+        skill = reading_receipt.standalone_routes().get(a.route)
+        if skill:
+            a.skill = skill
+            standalone_route = a.route
     if a.reading_cmd in ("plan", "page") and a.skill:
-        if a.route or a.stage or a.scope or a.project != ".":
+        if (a.route and standalone_route != a.route) or a.stage or a.scope or a.project != ".":
             print("--skill is for standalone references only", file=sys.stderr)
             return 2
         import reading_receipt
         try:
-            plan = reading_receipt.standalone_plan(a.skill)
+            plan = reading_receipt.standalone_plan(a.skill, route=standalone_route)
             result = plan if a.reading_cmd == "plan" else reading_receipt.reading_page(
                 plan, a.path or plan["current"][0]["path"], a.start, a.end,
                 a.max_bytes, a.max_lines, a.cursor, outline=a.outline)
@@ -2827,13 +2838,15 @@ def main() -> int:
     kr.add_argument("--scope", default="user_global")
     kr.add_argument("--priority", type=int, default=100)
     kb = ksub.add_parser("browse", help="无需关键词浏览跨专业知识与完整案例（不自动读正文）")
-    kb.add_argument("--route", help="可选视频路线；省略则展示全局导航")
+    kb.add_argument("--route", help="可选路线（dance/drama/motion_transfer/music 或合同内独立路线）；省略则展示全局导航")
     kb.add_argument("--stage", default="design", choices=("intake", "design", "prompts", "capability", "build", "preflight"))
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
     ks.add_argument("--limit", type=int, default=20)
     knowledge_source = ks.add_mutually_exclusive_group()
     knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
-    knowledge_source.add_argument("--library", choices=("all", "camera", "performance", "drama", "dance", "continuity"),
+    import reading_receipt as _reading_contract
+    _kb_libraries = tuple(_reading_contract.load_contract().get("progressive", {}).get("knowledge_libraries", {}))
+    knowledge_source.add_argument("--library", choices=("all",) + _kb_libraries,
                                   help="定位内置专业知识的原文章节，不扫描用户目录")
     ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同族原文相邻动作数量（不是相似度）")
     ks.add_argument("--exclude-motion", action="append", default=[], help="仅 --motion：本次探索暂避已采用的动作 ID，可重复；不是编舞禁止项")
@@ -2894,10 +2907,10 @@ def main() -> int:
     us.add_argument("--json", action="store_true")
     us.set_defaults(fn=cmd_upscale)
 
-    def _gate_common(p):
+    def _gate_common(p, routes=GATE_ROUTES):
         p.add_argument("--project", default=".", help="项目根目录")
         p.add_argument("--json", action="store_true", help="stdout 仅输出机器对象")
-        p.add_argument("--route", choices=GATE_ROUTES, default=None)
+        p.add_argument("--route", choices=routes, default=None)
 
     wf = sub.add_parser("workflow", help="分析外部 ComfyUI 视频工作流，仅生成本地接入草案")
     wf.add_argument("source", help="UI 或 API JSON")
@@ -2915,7 +2928,7 @@ def main() -> int:
     gi.add_argument("--run-arg", action="append", help="预览本次覆盖，可重复，如 --run-arg=--segments=S02")
     gi.set_defaults(fn=cmd_inspect)
     ab = sub.add_parser("audit-basis", help="只读输出当前审计对象和依据哈希及来源，不签发 PASS")
-    _gate_common(ab)
+    _gate_common(ab, routes=(*GATE_ROUTES, "music"))
     ab.add_argument("--sync", action="store_true", help="更新已有批次的事实摘要，变更部分标为 NOT_RUN")
     ab.set_defaults(fn=cmd_audit_basis)
     gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式+骨架）")
@@ -2941,11 +2954,11 @@ def main() -> int:
     import reading_receipt
     for name in ("plan", "page"):
         query = rdsub.add_parser(name, help="只读阶段资料清单" if name == "plan" else "按 UTF-8 正文字节分页")
-        _gate_common(query)
+        _gate_common(query, routes=tuple(GATE_ROUTES) + tuple(reading_receipt.standalone_routes()))
         query.add_argument("--stage", choices=reading_receipt.STAGES)
         query.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
         query.add_argument("--skill", choices=reading_receipt.STANDALONE_SKILLS,
-                           help="无视频工程时按专业查询")
+                           help="无视频工程时按专业查询（--route music 等价 --skill music-director）")
         if name == "page":
             query.add_argument("--path", help="合同内原文路径；--skill 单独使用时默认核心入口")
             query.add_argument("--start", type=int, default=1)

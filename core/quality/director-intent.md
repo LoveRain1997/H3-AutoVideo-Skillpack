@@ -1,6 +1,6 @@
 # 顶层导演意图与动态分类审核（跨任务）
 
-本文件统一创作流程、决策权责与质量保障机制，**不统一艺术风格、节奏或审美判断**。适用于短剧、舞蹈、动作迁移与 Galgame。
+本文件统一创作流程、决策权责与质量保障机制，**不统一艺术风格、节奏或审美判断**。适用于短剧、舞蹈、动作迁移、Galgame 与音乐（独立歌曲及配乐）。
 
 ## 1. 决策权与继承链
 
@@ -16,6 +16,7 @@
 - 下层发现设计不可执行或存在艺术问题，可提出返修建议，但**不得静默修改创作方向**；错误设计回到母稿，表达丢失回到提示词。
 - **禁止未经决策的默认审美**：程序、模板、专业方法和编译阶段不得自动替导演选择快/慢、静/动、固定/运动、有配乐/无配乐或某种电影节风格。
 - 用户明确选择优先；用户未指定时由总导演结合作品、受众与原作自主决定并写明理由。
+- **音乐导演的两种模式**：独立歌曲创作时音乐导演兼总导演（风格、曲式、能量曲线、歌词、编曲、演唱自决并写明依据）；为舞蹈、短剧、Galgame、动作迁移配乐时，总导演确定作品意图（情绪节奏、业务用途、人物设定），音乐导演负责专业实现，**不得擅自改变短剧情绪节奏或角色设定**，上游也不替音乐导演规定具体编曲手法。配乐任务在音乐意图的 `serves` 字段声明上游路线与范围，由解析器核对继承关系。
 
 ## 2. 统一意图契约：复用现有创作母稿
 
@@ -27,6 +28,9 @@
 | 舞蹈 | `task/art-direction.json` | 顶层 `director_intent`（兼容旧艺术构思字段） |
 | 动作迁移 | `master/transfer-plan.json`（或 `master/motion-sequence.json`） | 顶层 `director_intent`（兼容旧 `motion-sequence.authority/mode` 与 `transfer-plan.segments[].claim`） |
 | Galgame | `task/galgame/story-master.json` | 顶层 `director_intent`（兼容旧画风/改编策略字段） |
+| 音乐 | `music-plan.json`（独立音乐工作区）或 `task/music/music-plan.json`（工程内） | 顶层 `director_intent`（兼容旧的 `creative_goal/goal/brief`、`style/genre/mood/instrumentation/vocal/bpm/tempo/key/...` 与 `sections/form/arrangement/production/mix_intent` 等已声明字段）；不强制新文件，只要词/设计/提示词时也可只在设计文本中声明 |
+
+同一路线存在多个候选母稿时（动作迁移的 `transfer-plan.json` / `motion-sequence.json`，音乐的工程内 / 工作区计划），**显式 `director_intent/v1` 优先于另一文件的旧字段推导**，不按文件遍历顺序决定创作权威；同一优先级（两者都显式，或都仅旧字段）才按上表母稿顺序取权威。任何候选母稿损坏仍直接报错，不被其他文件掩盖。
 
 Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描述性扩展，**不是封闭枚举**）：
 
@@ -36,12 +40,17 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 - `rhythm`：`strategy` 为开放式字符串，`rationale`、`progression`、`intentional_pauses` 说明节拍如何随场景/段落变化。
 - `execution_intent`：表演、摄影、剪辑、声音如何承载风格（描述性）。
 - `creative_priorities`、`review_focus`：本片优先级与项目专项审核关注点。
+- `serves`（可选，业务继承）：专业层为上游业务配乐/服务时声明 `{"route": "drama|dance|galgame|motion_transfer", "scope": "交付范围", "intent_sha256": "可选固定上游意图指纹", "relationship": "可选：follow / counterpoint / contrast 等开放描述", "authorization": "可选：谁授权了该关系"}`。`resolve_for_project("music")` 解析时会把上游路线的声明结果附在 `inherited`（含 `status`：`inherited` / `pinned` / `stale_pin` / `upstream_undeclared` / `unsupported_upstream_route`，以及 `relationship`、`authorization`、`recheck_required`），下游适配层与评审据此读取继承意图；上游未声明如实报告，不代选默认。
+  - 继承边界：①上游正常声明 → 继承其创作目标、情绪节奏与业务用途；②上游变化 → 解析结果随之更新；若音乐计划在设计时存了 `intent_sha256` 固定，则给出 `stale_pin` + `recheck_required=true`，**提示重新判断受影响的音乐设计是否适用，不自动强制重新生成**；③`upstream_undeclared` → 不补默认审美；④独立音乐创作不写 `serves`，不要求存在上游工程；⑤用户明确指定的音乐风格/语言/反差要求优先，写入音乐自身意图并注明来源，`serves` 只约束业务用途、情绪节奏与角色设定，不覆盖用户明示；⑥音乐与画面有意形成反差时，在 `serves.relationship`（如 `counterpoint`）与 `serves.authorization` 记录总导演或用户授权，L2 审核不得把授权反差判为意图丢失。
 
-旧母稿没有显式契约时，代码仅从已声明字段推导（如短剧 `rhythm_preference`/`style_brief`、舞蹈 `art-direction` 全文、动作迁移 `authority`/`mode` 或分段 `claim`、Galgame `visual_style`/`adaptation_policy`）；**母稿有效但没有任何声明则返回 `declared=false` / `strategy=undecided`，不补默认风格**。母稿存在但无法读取、JSON 损坏或顶层非对象时返回结构化错误（`E_MASTER_UNREADABLE` / `E_MASTER_INVALID`），不会被伪装成 `undecided`。
+- **指纹分层**：音乐导演解析结果保留音乐自身创作意图的 `intent_sha256`（定义不变），另输出审核依赖指纹 `intent_dependency_sha256`，把 `serves` 上游路线的状态与实际指纹（或独立创作时的无继承状态）纳入。上游短剧/舞蹈等修改创作意图而音乐设计不变时，音乐自身 `intent_sha256` 不变，但依赖指纹变化：旧解析/旧审核失效（`E_DIRECTOR_INTENT_STALE`），要求音乐导演重新判断现有音乐是否仍适用，**不强制重新生成**。`audit-basis --route music` 同时暴露两个指纹；篡改依赖指纹按 `E_RESOLUTION_TAMPERED` 拒绝。
+- **生成来源绑定**：Runner 提交/完成生成时把当时解析的导演意图来源（路线、母稿、`intent_sha256`、音乐依赖指纹）写入 `.run_state.json` 条目的 `director_intent` 字段。成片审片带 `--project` 时除核对当前母稿外，还读取该来源记录：当前母稿与生成时记录不一致则拒绝并标记 `generation_intent.state=MISMATCH`（旧视频不能证明按新意图生成）；旧工程无记录如实标 `NOT_RECORDED`，不伪造一致。
+
+旧母稿没有显式契约时，代码仅从已声明字段推导（如短剧 `rhythm_preference`/`style_brief`、舞蹈 `art-direction` 全文、动作迁移 `authority`/`mode` 或分段 `claim`、Galgame `visual_style`/`adaptation_policy`、音乐 `music-plan` 的 goal/style/tempo 等字段）；**母稿有效但没有任何声明则返回 `declared=false` / `strategy=undecided`，不补默认风格**。母稿存在但无法读取、JSON 损坏或顶层非对象时返回结构化错误（`E_MASTER_UNREADABLE` / `E_MASTER_INVALID`），不会被伪装成 `undecided`。完全找不到母稿时解析器仍可返回 `declared=false`（创作早期合法）；提示词审核、生成与最终验收等阶段是否必须存在母稿，由既有阶段合同判断，不在解析器中全局禁止。
 
 运行时结构校验与 Schema 一一对应（必填字段、字符串/对象类型、数组项、`rhythm` 与 `execution_intent` 对象类型、非空白内容）。编辑器修改节奏时：存在显式 `director_intent` 就只改其中的权威 `rhythm.strategy`，不改旧的 `episode_engine.rhythm_preference`；保存后重新解析并返回新的 `intent_sha256`。
 
-成片审片证据需内嵌并校验 `director_intent` 与 `intent_sha256`：解析结果文件会重算指纹并拒绝伪造/篡改；传 `--project --route` 时还会与当前母稿重新解析的指纹核对，过期解析直接拒绝。最终阶段若存在 `review/film-review.json`，要求绑定状态为 `VERIFIED_AGAINST_MASTER` 且指纹等于当前母稿。
+成片审片证据需内嵌并校验 `director_intent` 与 `intent_sha256`：解析结果文件会重算指纹并拒绝伪造/篡改；传 `--project --route` 时还会与当前母稿重新解析的指纹核对，过期解析直接拒绝。最终阶段若存在 `review/film-review.json`，要求绑定状态为 `VERIFIED_AGAINST_MASTER` 且指纹等于当前母稿；`director_intent_binding.generation_intent` 区分生成来源一致（`MATCH` / `PARTIAL`）、不一致（`MISMATCH`，审片拒绝）与旧工程未记录（`NOT_RECORDED`）。
 
 ## 3. 风格与节奏自由组合
 
@@ -53,30 +62,33 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 | 舞蹈 | 快节奏编舞、古典舞、抒情舞、爵士、走秀式编舞 |
 | Galgame | 日常互动、情感沉浸、悬疑探索、喜剧互动 |
 | 动作迁移 | 忠实复现、风格迁移、镜头复现、创意融合 |
+| 音乐 | 流行、摇滚、国风/民乐、电子、爵士、古典、说唱、影视感、用户自定义混合曲风；曲式（有无副歌、有无 Drop）由歌曲与用途决定 |
 
-**不是禁止慢节奏，而是禁止未经导演决策产生的慢节奏。** 同样，选择快节奏也不等于机械堆切镜、运镜、对白或反转。
+**不是禁止慢节奏，而是禁止未经导演决策产生的慢节奏。** 同样，选择快节奏也不等于机械堆切镜、运镜、对白或反转。音乐同理：高燃不等于战鼓，煽情不等于钢琴独奏，古风不等于古筝，舞曲不等于 128 BPM，所有歌不必有副歌——**不是禁止这些选择，而是禁止未经导演决策的默认套用**。
 
 ## 4. 四层动态提示词自检（在现有 G1/G2/G3 内执行，不新增轮次）
 
 | 层 | 作用 | 检查内容 |
 |---|---|---|
 | **L0 通用事实** | 所有任务共享 | 时间轴合法性、参考图引用与权责、身份/服装连续、音频绑定、生成能力与参数一致 |
-| **L1 任务类型** | 按 dance / drama / galgame / motion_transfer 加载 | 该任务的专业创作要求（见下表） |
+| **L1 任务类型** | 按 dance / drama / galgame / motion_transfer / music 加载 | 该任务的专业创作要求（见下表） |
 | **L2 风格适配** | 从 `director_intent` 动态生成 | 提示词是否表达所选风格、节奏、摄影语言、表演与声音策略；检查意图丢失/异化/空转 |
 | **L3 项目专项** | 从 `review_focus` 与当前风险生成 | 特殊转场、指定镜头、复杂动作、参考素材权责、特定剧情状态等 |
 
 **按需加载**：评审请求只注入当前业务路线的审核问题（`review_io_contract` 的 route_questions）、当前路线导演台段落、声明的 `director_intent` JSON 与 L0–L3 协议；不再整份注入通用自检手册或其他任务/风格检查。
 
+音乐交付（歌词、音乐设计、平台提示词、经授权的生成候选、配乐交接）沿用同一 L0–L3 分层，操作卡见 `skills/music-director/references/review-and-audit.md`：L0 事实由脚本核对（字符限制、文件、时长、格式、授权、音频绑定）；L1 专业、L2 风格、L3 专项由 AI 自检；**实际听感由用户或具备实际音频理解能力的评审确认，未执行标 `UNVERIFIED`**。必须区分**设计意图 / 模型输入 / 生成事实**：提示词写了 BPM、五声音阶或纯钢琴桥段，不等于生成结果满足；未测量写"未验证"。音乐配乐任务另需核对 `serves` 继承的上游意图是否被遵守（情绪节奏、角色设定未被擅改）。
+
 ### 任务类型检查重点（思考方向，不是评分指标）
 
-| 维度 | 短剧 | 舞蹈 | Galgame | 动作迁移 |
-|---|---|---|---|---|
-| 时间组织 | 戏剧节拍 | 音乐乐句 | 交互节点 | 原始动作时间轴 |
-| 人物表现 | 表演与动机 | 编舞与身体表现 | 角色性格 | 动作还原 |
-| 摄影 | 叙事与人物关系 | 动作展示与构图 | 沉浸感与视角 | 原始镜头关系 |
-| 声音 | 对白、音效、配乐 | 音乐与动作同步 | 配音、交互音效 | 原音频同步 |
-| 连续性 | 剧情状态 | 姿态与动作链 | 分支状态 | 动作轨迹 |
-| 核心质量 | 叙事感染力 | 编舞艺术性 | 互动体验 | 迁移忠实度 |
+| 维度 | 短剧 | 舞蹈 | Galgame | 动作迁移 | 音乐 |
+|---|---|---|---|---|---|
+| 时间组织 | 戏剧节拍 | 音乐乐句 | 交互节点 | 原始动作时间轴 | 乐句、拍位、段落与能量曲线 |
+| 人物表现 | 表演与动机 | 编舞与身体表现 | 角色性格 | 动作还原 | 演唱声线、咬字与叙述者口吻（角色词） |
+| 摄影 | 叙事与人物关系 | 动作展示与构图 | 沉浸感与视角 | 原始镜头关系 | —（不适用；媒介约束改看"功能对齐"） |
+| 声音 | 对白、音效、配乐 | 音乐与动作同步 | 配音、交互音效 | 原音频同步 | 词曲编唱、音色织体、动态与响度、对白避让 |
+| 连续性 | 剧情状态 | 姿态与动作链 | 分支状态 | 动作轨迹 | 动机/主题与和声的延续、调性/音色一致性 |
+| 核心质量 | 叙事感染力 | 编舞艺术性 | 互动体验 | 迁移忠实度 | 听觉体验与风格兑现（旋律、演唱、混音、情绪） |
 
 ### 同任务不同风格的差异（示例）
 
@@ -99,19 +111,30 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 | 局部特写 | 检查是否强化动作 | 检查手眼身法表达 | 检查情绪细节 |
 | 镜头运动 | 检查动势配合 | 检查身体线条 | 检查情感表达 |
 
+音乐：
+
+| 检查内容 | 流行舞曲 | 抒情叙事歌 | 用户自定义混合曲风（如后摇×国风） |
+|---|---|---|---|
+| 前奏长度 | 检查是否快速进入律动 | 检查是否建立了叙事气氛 | 检查是否按渐强结构铺垫 |
+| 副歌/释放段 | 检查 Hook 与律动是否兑现 | 检查情绪命题与可跟唱性 | 不要求传统副歌，检查高潮崩发是否成立 |
+| 配器密度 | 检查四踩推进与层次变化 | 检查留白与单件乐器是否到位 | 检查笛/箫与电吉他铺底的融合是否清晰 |
+| 自定义风格命名 | 不适用 | 不适用 | 检查是否被平台默认风格覆盖；未被授权改变即视为意图丢失 |
+
 这些是评审思考方向，不是机械评分指标；具体风格未列及时，评审从 `director_intent` 推导关注点，不得硬套表格。
 
 ## 5. 意图传递链与三类失败
 
 ```text
 导演意图（母稿 director_intent 或兼容字段）
-  → 任务专业设计（剧情/编舞/交互）
-    → Scene / Shot / Segment（表演、摄影、节奏、声音）
-      → Prompt Compilation（模型提示词）
+  → 任务专业设计（剧情/编舞/交互/音乐设计：词曲编唱配）
+    → Scene / Shot / Segment（表演、摄影、节奏、声音）或音乐 cue/歌词/结构
+      → Prompt Compilation（视频模型提示词或音乐模型输入：caption + 歌词 + 实际可传参数）
         → G1/G2/G3 分类自检（含 L0–L3）
           → 独立评审（按任务与风格判断艺术质量）
-            → 生成与成片验收（对照实际成片与导演意图）
+            → 生成与成片/成品验收（对照实际成片或实际音频与导演意图）
 ```
+
+音乐路线还要单独对账三层，不得把上层当下层事实：**设计意图**（希望音乐怎样）→ **模型输入**（适配层实际能传的字段，如 ACE 的 caption/lyrics/duration/seed）→ **生成事实**（实测时长、BPM、响度、实际演唱歌词、段落 cue 遵循度）。配乐任务（`serves`）的验收还要看上游导演意图是否被保持。
 
 审核必须定位具体场景/提示词/意图项，重点识别：
 
