@@ -273,6 +273,10 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
     request, basis = builder.compose_audit(root, route, include_source_text=include_source_text)
+    if route == "drama":
+        request["drama_review"] = basis["drama_review"]
+        request["basis_sha256"] = basis["basis_sha256"]
+        request["prompt_sha256"] = basis["prompt_sha256"]
     audit_path = root / "task/prompt-audit.md"
     prior = ccr.safe_read(root, "task/prompt-audit.md") if audit_path.exists() else None
     if prior is not None and not prior.get("ok"):
@@ -309,6 +313,12 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
             raise ValueError("reviewer did not return evidence: " + key)
         if re.search(r"(?m)^## G[123]\s*[-—–]", response[key]):
             raise ValueError("conflicting top-level audit sections")
+    if route == "drama" and g1_status == response["g2_status"] == response["g3_status"] == "PASS":
+        import review_coverage as rc
+        errors = rc.drama_errors({"G1": g1_body, "G2": coverage_line + "\n" + response["g2"],
+                                   "G3": response["g3"]}, basis["drama_review"])
+        if errors:
+            raise ValueError(errors[0]["reason"])
     after = cd.audit_basis(root, route)
     if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256")):
         raise ValueError("review target changed during review; result not applied")

@@ -403,6 +403,16 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
                  [str(root), "--prompts", _rel(root, prompts)], r)
         run_rule("h3-contracts", ROOT / "tools" / "h3_rules" / "contracts.py",
                  [str(root), "--prompts-dir", _rel(root, prompts)], r)
+    if job_mode and plan_doc and plan_doc.get("schema_version")=="drama-director-plan/v2":
+        import drama_binding
+        try:
+            binding_errors=drama_binding.prompt_errors(root,plan_doc,list(bodies.values()))
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
+            binding_errors=[str(exc)]
+        for issue in binding_errors:
+            r.fail("drama-binding",issue,"E_DRAMA_BINDING")
+        if not binding_errors:
+            r.ok("drama-binding","current authored Job bodies match declared local references and line ownership")
     if job_mode and (root / "project.json").is_file() and plan and plan.is_file():
         run_rule("h3-drama", ROOT / "tools" / "h3_rules" / "drama.py",
                  ["--root", str(root), "--plan", str(plan)], r)

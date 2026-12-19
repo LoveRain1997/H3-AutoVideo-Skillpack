@@ -4629,13 +4629,17 @@ def check_reference_resolution(cfg: dict, scenes: list, pre: list) -> None:
         declared = [e.get("file") for e in pending if e.get("type") == "generated_video_frame"]
         if len(declared) != len(set(declared)) or sorted(str(f) for f in declared) != sorted(pending_paths(sc)):
             pre.append(f"{sid}: runtime_refs 占位路径与 PENDING 清单不一致")
+        if cfg.get("mode")=="drama":
+            for row in pending:
+                if (BASE / row["file"]).exists():
+                    pre.append(f"{sid}: E_DRAMA_PENDING_FILE {row['file']} 是运行时槽，不得放置占位文件；先移出工程并重新构建")
         want = [str(e.get("file")) for e in entries if e.get("file")]
         have = [str(x) for x in (sc.get("ref_files") or [])]
         idx = 0
         for f in have:
             if idx < len(want) and f == want[idx]:
                 idx += 1
-        if idx != len(want):
+        if idx != len(want) or (cfg.get("mode")=="drama" and want and (have != want or sc.get("ref_assets"))):
             pre.append(f"视频段 {sid} 的 ref_files 与 {name} 的参考清单不一致："
                        f"清单 {want} / 实际 {have}——参考图由构建期决定，"
                        f"改参考请改 task/reference-map.json 后重新构建")
@@ -5408,9 +5412,18 @@ def main():
             if not (BASE / r).is_file():
                 pre.append(f"资产 {a['id']} 参考图不存在：{r}")
     asset_paths = {}
+    asset_requests = {}
+    from asset_canvas import asset_request
     for a in assets:
         p = Path(a.get("file") or f"assets/{a.get('kind', 'asset')}/{a['id']}.png")
         asset_paths[a["id"]] = p if p.is_absolute() else BASE / p
+        try:
+            asset_requests[a["id"]] = asset_request(img_graph, img_map, a)
+        except ValueError as exc:
+            # Existing files used only as references need no image-generation graph.
+            if not args.only_videos and not asset_paths[a["id"]].is_file():
+                pre.append(f"资产 {a['id']}：{exc}")
+            asset_requests[a["id"]] = (img_graph, img_map)
     for sc in scenes:
         if args.only_assets:
             continue                     # 视频阶段本次不跑，跳过视频预检
@@ -5557,7 +5570,7 @@ def main():
                                      sg(sc), pre)
         # Tela 静态预检：把每个资产/每段的模板用占位输入渲染一遍，核对 Tela 的硬约束
         for a in assets:
-            tela_preflight(f"资产 {a['id']}", img_graph, img_map, prompt=a.get("prompt", ""),
+            tela_preflight(f"资产 {a['id']}", *asset_requests[a["id"]], prompt=a.get("prompt", ""),
                            seed=a.get("seed", cfg_defaults.get("seed")), seconds=None,
                            n_refs=len(a.get("refs") or []), has_audio=False, has_video=False,
                            later_ids=(), defaults=cfg_defaults, pre=pre, warn=warns)
@@ -5760,7 +5773,8 @@ def main():
             if engine == "comfyui":
                 check_slots(aid, img_map, has_refs=bool(ref_files),
                             has_audio=False, has_video=False, label="资产", map_name="image_map")
-            run_one("asset:" + aid, graph=img_graph, mapping=img_map, client=client,
+            asset_graph, asset_map = asset_requests[aid]
+            run_one("asset:" + aid, graph=asset_graph, mapping=asset_map, client=client,
                     state=state, fingerprint=fp, target=target, prompt=a.get("prompt", ""),
                     seed=a.get("seed", cfg_defaults.get("seed", 336)), seconds=None,
                     refs=ref_uploads, kinds=("images",), node_key="image_output",
@@ -5846,6 +5860,12 @@ def main():
                 # availability, extraction, slot binding and fingerprints remain mandatory.
                 _resolved = resolve_runtime_refs(sc, rr_doc, state, run_id)
                 ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] + [Path(p) if Path(p).is_absolute() else BASE / p for p in _resolved]
+            if mode=="drama" and "subject_definitions:" in str(sc.get("prompt") or ""):
+                import drama_binding
+                entries=((rr_doc or {}).get("segments",{}).get(sid) or {}).get("references") or []
+                problems=drama_binding.picture_errors(sc["prompt"],len(ref_paths),entries)
+                if problems:
+                    fail(f"{sid}: " + "; ".join(problems))
             af = BASE / sc["audio_file"] if sc.get("audio_file") else None
             # motion_transfer：动作参考视频上传到 CF input 目录（与音频同机制）
             vf = BASE / (sc.get("video_ref") or cfg.get("source_video") or "") \

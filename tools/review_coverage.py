@@ -80,6 +80,76 @@ def coverage_errors(text, expected, basis_sha256=None):
     return errors
 
 
+def drama_review(root):
+    """Expose the same planned shot scope to the writer, reviewer and gate."""
+    root = Path(root).resolve()
+    path = root / "task/drama/drama-plan.json"
+    if not path.resolve().is_relative_to(root):
+        raise ValueError("drama plan escapes project")
+    plan = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+    try:
+        jobs = [job for scene in plan.get("scenes", []) for job in scene.get("jobs", [])]
+    except AttributeError as exc:
+        raise ValueError("drama-plan.json 缺少场景对象") from exc
+    if not all(isinstance(job, dict) for job in jobs):
+        raise ValueError("drama-plan.json 缺少 Job 对象")
+    shots = [{"job_id": job.get("job_id"), "shot_id": ref,
+              "prompt": f"prompts/job{index:02d}.md"}
+             for index, job in enumerate(jobs, 1)
+             for ref in (job.get("shot_refs") or [job.get("shot_id")]) if ref]
+    return {
+        "shots": shots,
+        "L0": "核对时间与时长、素材和槽位、实际输入、运行时参考权责、音轨归属、画幅及实际参数。",
+        "L1": "追溯剧情动机、知情边界、心理外化、动作与对白因果、对手反应。",
+        "L2": "依据导演风格与节奏核对表演、机位、光线及构图如何表达意图。",
+        "L3": "核对项目指定风险、身份与服装连续性、场景方位与门窗家具、道具与跨镜状态。",
+        "instructions": "主窗口 G1、独立 G3 各写一行 分类复核：{L0至L3具体证据}；"
+                        "独立 G2 在所属审核批次下每镜写一行 镜头复核：{job_id,shot_id,L0,L1,L2,L3}。"
+                        "冒号后均为单行 JSON 对象，字段值用字符串。不适用须说明依据。"
+                        "缺材料列出缺口，禁止代签 PASS。可辅助查看 h3av storyboard --project P --out P/review/board。",
+    }
+
+
+def drama_errors(parts, review):
+    """Check declared scope and evidence fields only, never judge their artistic merit."""
+    errors = []
+    expected = {(s["job_id"], s["shot_id"]): s["prompt"] for s in review["shots"]}
+    if not expected or len(expected) != len(review["shots"]) or any(not all(k) for k in expected):
+        errors.append(issue("SHOT_PLAN", "drama-plan.json 缺少有效且唯一的 Job / Shot 组合"))
+    seen = set()
+    for stage in ("G1", "G2", "G3"):
+        files = {}
+        count = 0
+        for kind, raw in re.findall(r"(?m)^(审核批次|镜头复核|分类复核)[ \t]*[:：][ \t]*(.*)$", parts[stage]):
+            try:
+                row = json.loads(raw)
+                if not isinstance(row, dict):
+                    raise ValueError("expected JSON object")
+                if stage == "G2" and kind == "审核批次":
+                    files = row["files"]
+                    continue
+                if stage == "G2" and kind == "镜头复核":
+                    key = row["job_id"], row["shot_id"]
+                    if key in seen or key not in expected or expected[key] not in files:
+                        raise ValueError(f"重复、未知或不属于当前批次的镜头 {key}")
+                    seen.add(key)
+                elif stage != "G2" and kind == "分类复核":
+                    count += 1
+                else:
+                    raise ValueError(f"{kind} 所在章节不符")
+                for level in ("L0", "L1", "L2", "L3"):
+                    value = row.get(level)
+                    if not isinstance(value, str) or value.strip() in ("", "PASS", "…", "...", "N/A"):
+                        raise ValueError(f"{level} 缺少复核依据")
+            except (KeyError, ValueError, TypeError) as exc:
+                errors.append(issue("DRAMA_EVIDENCE", f"{stage} {kind}: {exc}"))
+        if stage != "G2" and count != 1:
+            errors.append(issue("DRAMA_EVIDENCE", f"{stage} 需要一行分类复核（L0–L3）"))
+    for key in expected.keys() - seen:
+        errors.append(issue("SHOT_MISSING", f"G2 缺少镜头复核 {key}，见 {expected[key]}"))
+    return errors
+
+
 def video_section_errors(parts, root, route, *, basis_sha256=None):
     if not parts:
         return [issue("SECTION_ORDER", "G1/G2/G3 must each occur once in order")]
@@ -90,7 +160,9 @@ def video_section_errors(parts, root, route, *, basis_sha256=None):
     if route in ("dance", "drama", "motion_transfer"):
         try:
             errors += coverage_errors(parts["G2"], targets(root, route), basis_sha256)
-        except (OSError, ValueError, TypeError) as exc:
+            if route == "drama":
+                errors += drama_errors(parts, drama_review(root))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             errors.append(issue("COVERAGE_UNAVAILABLE", str(exc)))
     elif not prose_present(parts["G2"]):
         errors.append(issue("G2_EMPTY", "G2 has no review evidence"))

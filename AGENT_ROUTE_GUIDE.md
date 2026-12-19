@@ -36,7 +36,7 @@
 | 首次私人库引导；当前任务有相关私有知识；用户纠正做法、确认长期偏好、实测或总结可复用经验 | 按 `private status` 的读取/提醒设置执行；首次告知一次，相关时询问读取或直接按已授权范围检索；结束或重要修正时主动给出精炼的保存建议，经用户明确同意后 `private save`。项目专属只留项目，通用缺陷按 Skill 改进流程；不保存原始聊天，不阻断本次创作 | `PRIVATE_LAYER.md` |
 | 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
 | 要装或下载任何东西（ComfyUI 或 Tela） | 已有 CF 补节点时先用 `setup_comfyui.py plan --preset plugins --workflow 文件`，按实际 UI 或 API 图列出插件，保留未知来源。先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`tools/setup_tela.py plan/apply`、`TELA_SETUP_GUIDE.md` |
-| 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；需要跨镜头一致性、特效参考、成组资产或开场关键帧时读 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记；用户给了图则不启用缺图补齐；如需视频分镜预演仍可按 IMAGE_GEN.md 在 P4 独立启用 | `IMAGE_GEN.md`、`skills/asset-art-director/SKILL.md` |
+| 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；需要跨镜头一致性、特效参考、成组资产或开场关键帧时读 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记；用户给了图则不启用缺图补齐；短剧在提示词复核通过并构建后、视频生成前按 IMAGE_GEN.md 强制执行全部镜头真实图片宫格预演与视觉确认 | `IMAGE_GEN.md`、`skills/asset-art-director/SKILL.md` |
 | 用户提供现成角色图库（角色设计卡/设定图），要求标记并提取到当前小说/短剧 | 先走 `novel-to-assets` P0：给整座图库建可复用索引（保留一份在图库根）→ 按同题材池给小说角色选角并输出首选/备选与置信度 → 复制候选图到工程 `charNN/selected`；图库设定卡仅作设计底稿，不直接进 reference-map | `skills/novel-to-assets/SKILL.md`、`skills/novel-to-assets/references/character-library-casting.md` |
 | 要把故事/创意做成可执行视频、短剧或提交生成 | 在写导演设计、拆 Shot、排 Job **之前**先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。先结合本机能力门选择引擎并锁定；引擎锁定不等于模型锁定——再按 `references/model-selection-policy.md` 为每个 Job 写出 `task/model-plan.json`（Ref2VA / FL2VA / Tela 专用 pi-H3、checkpoint、Adapter、LoRA、采样），硬需求不能被速度偏好降级；`profile` 的 `runtime_verified / visual_verified / documented` 三态按该文件读，参数存在不等于已验证。普通生成可走 Tela-first；Tela 的单一任务长镜头走 `windowed_long_video`，跨 Job 同步音画延续或任意多节点后处理等 Tela 不提供的能力才选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`references/model-selection-policy.md`、`skills/intent-router/SKILL.md` |
 | 只做分析 / 提示词 / 编舞设计 / 反推报告 / Galgame 纯文本 | **一律不碰引擎服务**：不判引擎、不探测、不启动、不索取工作流 | — |
@@ -149,8 +149,9 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 导演规划 | `skills/drama-director/SKILL.md`（执行卡及适用原文章节）+ `schemas/drama-plan-v2.schema.json` | `task/drama/drama-plan.json`（v2） |
 | 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v2；只提建议，不写 approved 门，不阻断 |
 | H3 编译 | `skills/h3-multimodal-prompt/references/drama.md` §9 | 逐 Job H3 提示词；可自由读取计划与上下文，无批准前置 |
-| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 默认当前 AI 实际自审，已有独立会话可增强复核） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
-| 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词+G1/G2/G3 回执写完） | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；`task/prompt-audit.md` 缺失或 G1/G2/G3 非 PASS 不得通过；N_* 与 NOTE 交 AI 判断 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，短剧 G2/G3 必须独立复核，其他路线遵循根 Skill） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
+| 生成前真实分镜预演（强制） | `IMAGE_GEN.md` | 提示词复核通过并 `h3av build` 后：全镜 packet、逐镜静态图提示词、本地已选 Qwen 预演图、纯图片宫格 `pack`，实际逐页视觉检查后 `approve` 写 `task/storyboard-preview.json`；缺回执、过期、丢镜、占位图或未确认阻断 `check --stage build`、`h3av run` 与 Runner |
+| 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词+G1/G2/G3 回执写完）→ `h3av build` → 完成真实分镜预演与确认 → `--stage build` | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；`task/prompt-audit.md` 缺失或 G1/G2/G3 非 PASS 不得通过；`task/storyboard-preview.json` 缺失/过期/未确认不得通过；N_* 与 NOTE 交 AI 判断 |
 
 短剧只接受当前 `task/drama/drama-plan.json` 及对应 Schema；不再迁移旧计划或继承旧批准。拉片研究原文保留在 `research-archive/drama-lapian-research/`（按需参考，不是流程步骤）。
 
@@ -195,7 +196,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 
 ## 五、脚本核不了的，靠制度
 
-脚本只能核哈希与结构，证明不了 G2/G3 真由另一个会话审过：所以 G1 由主窗口判定，G2/G3 默认当前 AI 实际自审；已有宿主独立能力才按需使用，自审不得冒充独立审计。禁止为此寻找其他 AI、CLI 或凭据。其余“说过=做过”的规则都由门禁与回归测试执行，跳过时工具会直接给出 Path / Reason / Action。
+脚本只能核哈希与结构，证明不了 G2/G3 真由另一个会话审过：所以 G1 由主窗口判定，短剧 G2/G3 必须独立复核；其他路线遵循根 Skill，自审不得冒充独立审计。禁止为此寻找其他 AI、CLI 或凭据。其余“说过=做过”的规则都由门禁与回归测试执行，跳过时工具会直接给出 Path / Reason / Action。
 
 ## 五·补、规则-执行对照表（每条规则配它的强制层）
 

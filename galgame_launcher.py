@@ -845,7 +845,15 @@ def validate_workflow(project: Project):
 
 
 def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
+    # Official generation loads Skillpack tools in require_generation_review().
+    if __package__ or (Path(__file__).parent / "tools/asset_canvas.py").is_file():
+        from tools.asset_canvas import scene_size, set_native_size
+    else:
+        from asset_canvas import scene_size, set_native_size
     g = copy.deepcopy(graph)
+    size = scene_size(asset)
+    if size:
+        set_native_size(g, size)
     def set_value(key, value):
         spec = mapping.get(key) or {}
         if not spec.get("node") or not spec.get("field") or value is None:
@@ -858,8 +866,8 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
     base_seed = int(project.image_generation.get("seed", 20261203))
     set_value("seed", int(asset.get("seed", stable_seed(base_seed, asset["id"]))))
     for key in ("width", "height", "aspect_ratio", "megapixels"):
-        if key in asset:
-            if not (mapping.get(key) or {}).get("node"):
+        if key in asset and not size:
+            if not isinstance(mapping.get(key), dict) or not mapping[key].get("node"):
                 raise ValueError(f"资产 {asset['id']} 指定了 {key}，但工作流映射没有该动态参数；请移除该参数或补充真实映射")
             set_value(key, asset[key])
     # 以图生图：变体自动把母版图作为第一张参考图（image_input 槽由 workflow_map 声明）
@@ -891,7 +899,7 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
     sw = mapping.get("switch_by_refs") or {}
     if isinstance(sw, dict) and sw.get("node"):
         g[str(sw["node"])].setdefault("inputs", {})[sw.get("field", "switch")] = (
-            sw.get("with_refs", False) if refs else sw.get("without_refs", True))
+            sw.get("with_refs", False) if refs and not size else sw.get("without_refs", True))
     im_cfg = mapping.get("image_input") or {}
     slots_cfg = mapping.get("image_input_slots") or {}
     prim, scale = im_cfg.get("primary_slot"), im_cfg.get("scale_node")

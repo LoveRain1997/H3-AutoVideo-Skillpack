@@ -998,11 +998,18 @@ def prepare(root, args, plan=None):
                     raise ValueError("已安装的 ACE 不支持所需控制（不静默降级）：" + details)
                 if mapped["reference_audio"] is not None:
                     runtime = capabilities.get("runtime") or {}
+                    component = (capabilities.get("optional_components") or {}).get("sheet_sage2") or {}
                     if runtime.get("sheetsage2_available") is False:
                         raise ValueError(
                             "ACE cover 需要 SheetSage2 转写参考音频，但当前 ACE 服务报告 "
                             "sheetsage2=false；未启动生成。请先安装/配置 SheetSage2，"
                             "或改用非 Cover 控制；不静默降级。"
+                        )
+                    if runtime.get("sheetsage2_available") is None and component.get("present") is False:
+                        raise ValueError(
+                            "ACE cover 需要 SheetSage2（含 MERT）；服务未运行且磁盘模型目录未发现完整组件"
+                            f"（状态 {component.get('status')}，路径 {component.get('path')}）；未启动生成。"
+                            "请先由用户授权执行 `acemusic setup --sheetsage2`，或改用非 Cover 控制；不静默降级。"
                         )
                 # Director target (music_control) and submitted ACE inputs are recorded
                 # separately; see docs in references/ace-music.md.

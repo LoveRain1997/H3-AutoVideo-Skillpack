@@ -42,6 +42,7 @@ def timeline_errors(plan):
     lines = index(plan["dialogue_lines"], "line_id", "dialogue_lines")
     scenes = index(plan["scenes"], "scene_id", "scenes")
     index((j for s in scenes.values() for j in s["jobs"]), "job_id", "jobs")
+    seen_lines = set()
     for sid, scene in scenes.items():
         from drama_state import state_errors
         errors.extend(state_errors(scene))
@@ -97,12 +98,24 @@ def timeline_errors(plan):
             ref = event.get("trigger_ref") or event.get("stimulus_ref")
             if ref and ref not in events and ref not in beats:
                 fail(f"{sid}/{event['event_id']}", f"unknown trigger {ref}")
-        for event in tracks["dialogue_events"]:
+        latest_end = -1
+        for event in sorted(tracks["dialogue_events"], key=lambda e:e["start"]):
             where = f"{sid}/{event['event_id']}"
             line = lines.get(event["line_id"])
             if not line or any(event.get(k, line.get(k)) != line.get(k)
                                for k in ("character_id", "text")):
                 fail(where, f"G7 dialogue mismatch {event['line_id']}")
+            if line:
+                if event["line_id"] in seen_lines:
+                    fail(where, "G7 duplicate line_id; give repeated utterances distinct line IDs")
+                seen_lines.add(event["line_id"])
+                if line.get("overlap")=="none" and event["start"] < latest_end-1e-6:
+                    fail(where, "G7 overlap=none contradicts overlapping dialogue; declare interruption or adjust clock")
+                latest_end=max(latest_end,event["end"])
+                if plan.get("audio_strategy","native_av")=="native_av" and any(
+                    event["start"] < j["scene_time_range"][1]-1e-6 < event["end"]-1e-6
+                    for j in scene["jobs"]):
+                    fail(where, "G7 native dialogue crosses Job boundary; move cut, split at natural pause or use dialogue_drive")
             conflict = sync_error(event, actions)
             if conflict:
                 fail(where, f"G7 {conflict}")

@@ -10,7 +10,7 @@ description: Inspect actual reference assets and assign explicit identity, world
 
 ## 阶段执行卡
 
-1. 根据用户提供的素材身份、权责、导演计划与文件事实登记参考，不强制 AI 识图。无法从文字确定的关键素材身份由用户说明；不凭文件名猜测。不得读取生成截图或宫格做 AI 视觉审查，也不寻找其他视觉 AI。裁脸图不能独立提供完整身体信息。
+1. 根据用户提供的素材身份、权责、导演计划与文件事实登记参考，不强制 AI 识图。无法从文字确定的关键素材身份由用户说明；不凭文件名猜测。不得读取运行时生成截图或软参考宫格做 AI 视觉审查，也不寻找其他视觉 AI；短剧生成前的真实图片分镜预演按 `IMAGE_GEN.md` 的逐页视觉检查执行，不写入正式 reference-map。裁脸图不能独立提供完整身体信息。
 2. 为每张图建立对象、控制维度、时间范围、不继承项。用户指定的主参考在授权维度内为视觉事实，不用文字重建脸型、发型、衣服或背景。允许用户明确要求的变化，记录冲突裁决；不凭技术偏好改动身份或场景。
 3. 统一素材身份：源文件先用 `h3av assets add P --file <源文件> --kind source_video`（现有 `asset_manager.py`）登记进 `assets/manifest.json`，由清单管理 asset_id、路径、媒体类型、哈希与状态。在 `task/reference-map.json` 写实际素材、角色、`asset_id`、scopes、资产职责和 per_segment 绑定；存在 manifest 时每条参考权责必须带已登记 `asset_id`，`source` 必须与 manifest 路径一致。素材被修改或旧哈希失效时由生成器报错，不静默沿用旧凭证。共享 Core 启用时，同一权责写入现有 reference-registry，registry 决定权责，map 决定执行位置。字段、角色值及合法示例以 schema 和详细原文为准。
 4. 同一人一个 Subject，编号不随位置变化；多人分别绑定身份/服装及初始空间关系。移动、遮挡、接触和后续站位要在导演时间轴中保持身份连续，禁止人物融合或无依据新增角色。

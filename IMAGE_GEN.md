@@ -1,4 +1,4 @@
-# IMAGE_GEN —— 资产补图、正式关键帧与可选分镜预演（Qwen2.1 / H3-Image）
+# IMAGE_GEN —— 资产补图、正式关键帧与分镜预演（Qwen2.1 / H3-Image；短剧生成前强制）
 
 **已有图默认继承，不重绘视觉设计。** 仅用户明确要求或已获授权的特殊剧情确需改变外观/世界状态时，才改变指定维度；没有现成合格目标图时，必须先用原始权威图（必要时附当前状态图）走现有图生图框架，生成并登记正式状态参考，再供视频或 Galgame 使用。禁止仅靠视频正文重新设定既有款式、颜色、妆发或持续性伤妆。已有合格目标状态图直接复用；普通姿态、运镜、表情和构图变化不等于外观变化。 详细规则见仓库根 `core/quality/reference-authority.md`。
 
@@ -27,7 +27,9 @@
 | **ComfyUI + Qwen2.1** | **默认**（默认选它） | `templates/qwen21-image/` 底料 + `tools/gen_image.py` | 默认，无需用户指定 |
 | Tela + H3-Image | **已接通并真跑过**（`image.t2i` verified；`image.i2i` unverified） | `templates/tela/image/h3-image-t2i.json`、`h3-image-i2i.json`；`templates/build.py:stage_tela_dual_engine()` 按 `image_map` 有无参考槽选模板；`runner/run_all.py --only-assets` 走 `/v1/images/*` 或 `tela render --frames 1` | 仅用户明确要求同源或指定 Tela 时 |
 
-**图片默认分辨率 = 2.0 MP**（2026-12-18 定；为让传入视频的图片物料更清晰，2026-12-18 实跑验证）。这是图片生成的默认值，本文件为唯一权威：Qwen 底料 `templates/qwen21-image/qwen21-图生图-ui.json` 的 ResolutionSelector 写 `megapixels: 2`（`widgets_values` 与 `widgets_values_named` 两处同值），1:1 下经该节点 `multiple=32` 对齐实测输出 **1440×1440**（约 2.07 MP）；Tela 模板 `h3-image-t2i.json` / `h3-image-i2i.json` 写死 `width/height: 1440`（32 的倍数，满足 Tela 对齐，与 Qwen 同尺寸）。分镜预演画幅跟随工程、分辨率仍走 Qwen 底料的 2.0 MP。这套默认值只作用于图片；**视频输出分辨率不受影响**，仍按 `output.aspect_ratio` + `megapixels` 或 `quality_profile` 推导（16 GB 卡上视频建议不超过 1.0 MP）。需要更大或更小的图时按各工具的参数覆盖，不改动默认。
+**先按用途分流。** 新建场景主图、空间补图和多人物关系图默认 16:9、2560×1440，独立于最终视频。Qwen 直接调用 `python tools/gen_image.py --asset-role scene_reference --prompt-file scene.txt`，补图用 `scene_supplement`，关系图用 `ensemble`。有授权原图时加 `--image`，保留编码器参考并独立设定输出画布。Runner 按资产 kind=scene 或 asset_role 选用；Galgame 按 scene_anchor / background 选用。Qwen 设置空潜空间原生宽高，Tela 设置 TelaImage 宽高。目标尺寸仅为请求；模型不支持时说明限制，明确选定其他原生规格再生成，分别记录原生与后期放大尺寸，不静默降档。角色、面部和道具按用途决定比例；首尾帧使用 `--asset-role shot_entry` 或 `shot_exit` 加项目 `--aspect-ratio "9:16 (Portrait Widescreen)"` 等原生枚举。区分场景母图预览与真实镜头首帧预览。空间覆盖检查见 [资产导演](skills/asset-art-director/SKILL.md)。
+
+**通用图片底料默认分辨率 = 2.0 MP**（2026-12-18 定；为让传入视频的图片物料更清晰，2026-12-18 实跑验证）。未按用途另设尺寸时使用以下底料：Qwen 底料 `templates/qwen21-image/qwen21-图生图-ui.json` 的 ResolutionSelector 写 `megapixels: 2`（`widgets_values` 与 `widgets_values_named` 两处同值），1:1 下经该节点 `multiple=32` 对齐实测输出 **1440×1440**（约 2.07 MP）；Tela 模板 `h3-image-t2i.json` / `h3-image-i2i.json` 写死 `width/height: 1440`（32 的倍数，满足 Tela 对齐，与 Qwen 同尺寸）。分镜预演画幅跟随工程、分辨率仍走 Qwen 底料的 2.0 MP。这套默认值只作用于图片；**视频输出分辨率不受影响**，仍按 `output.aspect_ratio` + `megapixels` 或 `quality_profile` 推导（16 GB 卡上视频建议不超过 1.0 MP）。需要更大或更小的图时按各工具的参数覆盖，不改动默认。
 
 Tela 出图的真跑记录（0.5.4，RTX 5080 16 GB）：cli 通道 `--only-assets` 一次 1.00 MP / 66.0 s（DiT 46.7 / encode 14.3 / decode 0.1），产物 1,016,541 B PNG；serve 通道 3.7 s / 0.38 MP（矩阵 A）。两条通道都**不挂 LoRA**——图片主干 `minimax_h3_image_pruned_bf16` 自带蒸馏，视频那条「6 步 lcm 必须配蒸馏 LoRA」的纪律不适用于图片。
 
@@ -138,21 +140,21 @@ python tools/setup_comfyui.py apply --plan plan.json --confirmed --plan-sha256 <
 
 本工作流签名（QwenImage21 + Power Lora Loader + 双 Switch）与 R-001~003 不同；**测试通过后**登记为 R-004（见 `skills/python-script-generator/references/workflow-recipes.md`）。
 
-## 可选配方：视频分镜预演（Storyboard Previsualization）
+## 视频分镜预演（Storyboard Previsualization）
 
-适用于 dance / drama 已有导演设计与 H3 提示词、需要在正式视频生成前确认构图的工程。复用现有 IMAGE_GEN 与 P4 确认，不新增导演 Skill、强制门禁或参考权威。用户启用预演才实际生图；纯设计、只要提示词、未部署图引擎均可跳过。图引擎须符合项目已选图像路线；此配方目前仅实现 ComfyUI + Qwen-Image-2.1，不把 Qwen 标签送入 Tela H3-Image，也不切换视频引擎。
+适用于 dance / drama 已有导演设计与 H3 提示词、需要在正式视频生成前确认分镜的工程。**短剧（drama）是强制流程**：提示词经 G1/G2/G3 独立复核通过并 `h3av build` 得到最新 `project.json` 后、进入 `h3av check --stage build` / `h3av run` 之前，必须用本配方为全部计划镜头生成真实单张预演图、合成纯图片宫格分镜板、完成视觉检查并签发 `task/storyboard-preview.json`。drama 的 build/preflight/final 合同与 Runner 执行前检查都会核对这份回执与当前 `project.json` 的绑定；缺失、过期、丢镜、占位图或未确认一律阻断，不能跳过预览直接视频生成。dance 仍沿用同一配方，按导演需要选用，暂不作强制门禁。本流程不新增导演 Skill、审美评分或固定风格规则；图引擎须符合项目已选图像路线。此配方目前仅实现 ComfyUI + Qwen-Image-2.1，不把 Qwen 标签送入 Tela H3-Image，也不切换视频引擎。若图像引擎未运行，停在本阶段并说明；不得擅自启动模型/服务，也不得以“先跑视频再补看”绕过。
 
-### 提取与转换
+### 第一步：提取全部镜头包
 
 在当前提示词已通过既有阶段检查、构建得到最新 project.json 后运行。project.json 中的 prompt 是从原始 prompts/*.md 的 H3 BODY 编译出的正文；源文件变更须先重新构建，不手改 project.json。脚本提取 subject_definitions、retention_analysis 和 detailed_description / integrated_multimodal_description 中的真实镜头。summary 和声音字段中引用的 Shot 不算镜头声明。未使用 Shot 分段的正文按单镜头处理。保留原文与参考槽顺序，不猜测角色或帧。
 
 ```bash
-python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/draft01 prepare --job S01 --shot 1 --moment entry
+python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/draft01 prepare --shot all --moment hero
 ```
 
-可重复 --job；--shot all 提取所有实际镜头；--moment entry / hero / exit 指定选帧意图。默认首个镜头起点。这三个名称仅为内部数据，不是 H3 官方字段，也不是 Qwen 图像提示词语言。HERO/EXIT 需导演选择具体可见时刻，不把整个动作序列压成一张图。已有原生首尾帧的 Job 可提取供检查，当前渲染配方不重新生成此类 Job；待生成运行时参考帧缺失时也不猜图或跳槽。
+可重复 --job 只抽指定 Job；`--shot all` 提取全部实际镜头（短剧强制检查必须覆盖全片所有计划镜头）；`--moment entry / hero / exit` 指定选帧意图，默认 entry（镜头起点），分镜板通常用 hero 选每镜关键瞬间并在全套中保持一致。这三个名称仅为内部数据，不是 H3 官方字段，也不是 Qwen 图像提示词语言。HERO/EXIT 需导演选择具体可见时刻，不把整个动作序列压成一张图。已有原生首尾帧的 Job 仍原样保留权威首尾帧，预演图独立生成且绝不覆盖它们；待生成运行时参考帧在 packet 中保留为显式 `preview_pending` 槽，不伪造正式参考路径。
 
-AI 导演读取 packet JSON、原文 .raw.txt、已有 storyboard/导演计划与 reference-map，将指定瞬间转写成单幅电影分镜的自然语言，保存 UTF-8 的 still.txt。不是复制整段 Shot，也不是按固定关键词生成姿态。写清图片权责、可见角色及服装、姿势与左右站位、表情视线、景别、静态机位高度/方向、背景与构图。不得凭空加焦距、角度数字、灯光、道具或新身份；已有参考图的背景、服装锁定按原权责保持。运动路径转成选定时刻的构图；音频、对白、唱词、时间码、动态过程不送图片模型。H3 <Picture N> 转为 Qwen 原生 <imageN>，<Subject N> 解析为自然语言角色身份，移除 H3 标签和内部字段。脚本只做可判定的标签及槽位检查，不用关键词评分审美或声称自动理解镜头。
+AI 导演逐镜读取 packet JSON、原文 .raw.txt、已有 storyboard/导演计划与 reference-map，将指定瞬间转写成单幅电影分镜的自然语言，按 packet 同名保存为 UTF-8 的 `<packet-stem>.txt`（例如 `S01-shot01.txt`，放在 draft 目录或 `--prompt-dir`）。不是复制整段 Shot，也不是按固定关键词生成姿态。写清图片权责、可见角色及服装、姿势与左右站位、表情视线、景别、静态机位高度/方向、背景与构图。不得凭空加焦距、角度数字、灯光、道具或新身份；已有参考图的背景、服装锁定按原权责保持。运动路径转成选定时刻的构图；音频、对白、唱词、时间码、动态过程不送图片模型。H3 <Picture N> 转为 Qwen 原生 <imageN>，<Subject N> 解析为自然语言角色身份，移除 H3 标签和内部字段。脚本只做可判定的标签及槽位检查，不用关键词评分审美或声称自动理解镜头。逐镜转写完成后可再由独立 AI 子代理按 prompt 与 packet 核对标签/槽位/静态画面逻辑；发现错位先回改 H3 正文或导演母稿，不靠脚本猜姿态。
 
 示例（仅说明语法；实际图号与姿势取自本 Job）：
 
@@ -160,26 +162,50 @@ AI 导演读取 packet JSON、原文 .raw.txt、已有 storyboard/导演计划�
 
 ### 实际渲染（用户已同意预演、图像路线已确认）
 
-先按本文件既有规则执行 media_env doctor 的图像任务检查，确认目标 CF 实例的模型与节点可用。不要因为视频走 Tela 就擅自启动另一个图像引擎。将导演转写的 still.txt 与 packet 配对：
+先按本文件既有规则执行 media_env doctor 的图像任务检查，确认目标 CF 实例的模型与节点可用。用户已明确要求启用本预演流程时，直接按已选本地 Qwen 图像路线执行；不要因为视频走 Tela 就擅自启动或切换另一个图像引擎，也不要在未获确认时自行拉起 ComfyUI。引擎未运行就停在待执行，不得跳过本阶段。
+
+全部 packet 的 `<packet-stem>.txt` 写齐后，按 Job / Shot 顺序批量渲染：
 
 ```bash
-python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/render01 render --packet PROJECT/previews/storyboard/draft01/S01-shot01.json --prompt-file still.txt --base http://127.0.0.1:8188 --seed 336
+python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/render01 render-all --draft PROJECT/previews/storyboard/draft01 --base http://127.0.0.1:8188 --seed 336
 ```
 
-默认取项目画幅；缺失时明确指定 --aspect-ratio 9:16 等支持值。采用参考条件 + 空 latent 画布，保持 encoder.vae 与原有图片输入接线；不沿用参考图自身 latent 构图。固定 Sigma 步数从 UI 底稿读取（当前 9 步），不自行改曲线。普通图生图默认仍用 reference latent。每次渲染独立目录，记录源 packet、最终图片提示词、实际提交的 API 图、seed、画幅及输出图片哈希。不会写 reference-map、keyframe-prompts、project.json、first_frame 或 last_frame，不改变授权，不覆盖已存在的预览目录。
+单镜补渲或调试仍可用：
 
-预览后在现有 P4 确认中展示实际图片，按人物/服装、场景、姿态站位、摄影机/构图检查。修正回到原导演产物和 H3 正文，重新构建并提取；不直接用草稿图替代视频输入。预览确认不代表用户同意开始视频生成。若要提升为正式开场帧，必须重新走已有 opening_hero_keyframe 资产设计、权责、授权和能力绑定流程。
+```bash
+python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/render01-S01-shot01 render --packet PROJECT/previews/storyboard/draft01/S01-shot01.json --prompt-file PROJECT/previews/storyboard/draft01/S01-shot01.txt --base http://127.0.0.1:8188 --seed 336
+```
+
+默认取项目画幅；缺失时明确指定 --aspect-ratio 9:16 等支持值。采用参考条件 + 空 latent 画布，保持 encoder.vae 与原有图片输入接线；不沿用参考图自身 latent 构图。固定 Sigma 步数从 UI 底稿读取（当前 9 步），不自行改曲线。普通图生图默认仍用 reference latent。每次渲染独立目录，记录源 packet、最终图片提示词、实际提交的 API 图、seed、画幅、输出图片哈希及运行时承接替换记录。不会写 reference-map、keyframe-prompts、project.json、first_frame 或 last_frame，不改变授权，不覆盖已存在的预览目录。输出小于 256 像素边的占位图会直接拒绝。
+
+**待生成运行时参考**：packet 中的 `status: preview_pending` 槽在视频生成前没有真实帧。`render-all` 按 Job 顺序处理时，只把前序 Job 已生成的预演静帧作为该槽的**预演专用承接图**（`capture.mode=start/end` 对应前序 Job 首/末镜预演图），并把替换记录写入 `preview-run.json` 与最终 manifest；它永不写回正式 reference-map、首帧或视频输入。单独 `render` 某个依赖运行时槽的镜头时，必须显式传 `--runtime-preview JOB=PATH`；不得伪造占位图或跳槽。
+
+### 第二步：合成纯图片宫格并逐镜检查
+
+全部镜头渲染完成后，离线合成纯图片宫格分镜板与绑定清单（3 列 × 3 行，每页最多 9 镜，自动分页；只贴真实生成图，不叠文字卡、示意卡或参数标注）：
+
+```bash
+python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/pack01 pack --draft PROJECT/previews/storyboard/draft01 --renders PROJECT/previews/storyboard/render01
+```
+
+产物为 `previews/storyboard/pack01/storyboard-01.png`、`storyboard-02.png`……以及 `pack.json`。`pack` 会核对：所有计划镜头覆盖且顺序一致、每个 packet 与当前 `project.json` 一致、渲染来源一致、图片哈希与最小尺寸有效、运行时预演承接已记录、宫格页覆盖全部镜头。随后必须实际查看这些纯图分镜页（或逐张预演图）并用正常导演分镜眼光检查：人物身份与服装、场景与道具、姿态/心理状态与行动逻辑、左右站位与轴线、机位/景别/构图、跨镜连续性，以及画面是否与对应镜头的 H3 提示词和台词意图一致；不得只凭清单存在或测试通过宣布检查完成。发现错位时回到导演计划、H3 正文或 still 转写修正；若提示词或 `project.json` 变化，必须重新构建、`prepare`、渲染受影响镜头、重新 `pack`，旧回执自动失效。检查确认后签发回执：
+
+```bash
+python tools/storyboard_preview.py --project PROJECT approve --pack PROJECT/previews/storyboard/pack01/pack.json --reviewer "导演/独立审阅者标识" --notes "实际检查过的镜号与结论"
+```
+
+`approve` 写入 `task/storyboard-preview.json`，绑定当前 `project.json` 哈希、全部镜头图片与哈希、宫格页哈希及审阅人/说明。之后才能跑 `h3av check --stage build` / `h3av run`；任何 `project.json` 变化都会使回执 STALE 并阻断，需重走上述流程。此回执只证明真实图片已生成、覆盖完整并经视觉确认，不替代 G1/G2/G3 提示词独立复核，也不把预演图升级为视频输入。预览确认不代表用户自动同意开始视频生成；若要提升为正式开场帧，必须重新走已有 opening_hero_keyframe 资产设计、权责、授权和能力绑定流程。`h3av storyboard` 文字/参数核对板是辅助工具，不能代替本节的真实图片宫格与 `task/storyboard-preview.json`。
 
 ### 验证范围
 
-当前是可选实验配方，CPU 测试只证明提取、引用绑定、格式转换、调用与隔离行为。尚无本配方真机对照样片，不保证模型遵循画幅、站位或镜头。实际验证以 S20 等代表性段落做原文 A / 静态转写 B 的同 seed 对照，固定参考图、模型、画幅和 Sigma；至少单人 2、双人 2、换装 1。独立评审对身份、服装、场景、姿态站位、机位分别评价，记录失败与复现条件，禁止脚本按审美关键词评分。A/B 为独立实验，不把未转换的 A 原文送进正式预览转换入口。仅凭一次样图不得提升能力证据等级。
+当前已有 CPU 测试覆盖镜头提取、待生成运行时槽标记、真实预演包/pure-image 宫格编排、哈希与项目指纹绑定、占位图与缺镜拒绝、未确认/过期回执阻断；尚无本配方真机样片级 A/B 对照，不保证模型遵循画幅、站位或镜头。实际验证以代表性段落做原文 A / 静态转写 B 的同 seed 对照，固定参考图、模型、画幅和 Sigma；独立评审判读身份、服装、场景、姿态站位、机位，记录失败与复现条件，禁止脚本按审美关键词评分。A/B 为独立实验，不把未转换的 A 原文送进正式预览转换入口。仅凭一次样图不得提升能力证据等级。
 
 参考：[Qwen-Image-2.1 官方仓库](https://github.com/QwenLM/Qwen-Image)、[ComfyUI 图像节点](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_qwen.py)、[画幅节点源码](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_resolution.py)。官方多参考写法不等于本地 Turbo 画质验证。
 
-## 多格分镜预演
+## 多格分镜预演（手工离线拼版）
 
-先按镜头顺序列出每格动作落点、景别、视线、光线、承接和变化，保持同一身份与空间轴线。沿用单格预演流程取得图片后，用 Pillow 离线合成。九宫格按顺序传入九个图片路径。示例为一行三格。
+标准的全部镜头分镜请用上面的 `pack` 自动分页生成；以下 `grid` 仅用于临时手工对照。先按镜头顺序列出每格动作落点、景别、视线、光线、承接和变化，保持同一身份与空间轴线。用 Pillow 离线合成，传真实图片路径，不叠文字。
 
 `python tools/storyboard_preview.py --project P --out-dir P/previews/storyboard/board01 grid --columns 3 --frames A.png B.png C.png`
 
-交付 storyboard.png。此图只用于比较镜头，不自动写入视频参考、首帧或 timeline_grid。
+交付 `storyboard.png`。此图只用于比较镜头，不自动写入视频参考、首帧或 timeline_grid。

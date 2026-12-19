@@ -99,6 +99,114 @@ _INTEGRATION = {
 }
 
 
+def _models_dir(base):
+    """Resolve the ACE models directory without starting any service."""
+    base = Path(base)
+    settings = base / "config" / "acemusic" / "settings.json"
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        configured = (data or {}).get("models")
+        if configured:
+            return Path(configured)
+    except (OSError, ValueError, TypeError):
+        pass
+    return base / "models"
+
+
+def _file_fingerprint(path):
+    data = path.read_bytes()
+    return len(data), hashlib.sha256(data).hexdigest()
+
+
+def inspect_optional_components(base):
+    """Read-only optional model-store discovery (never downloads or starts models)."""
+    models = _models_dir(base)
+    root = models / "sheetsage2"
+    required = {
+        "sheet_sage2_config": root / "SheetSage2" / "config.json",
+        "sheet_sage2_weights": root / "SheetSage2" / "model.safetensors",
+        "mert_config": root / "MERT-v2-FullSong" / "config.json",
+        "mert_weights": root / "MERT-v2-FullSong" / "model.safetensors",
+    }
+    files = {}
+    for name, path in required.items():
+        present = path.is_file() and path.stat().st_size > 0
+        files[name] = {
+            "present": present,
+            "bytes": path.stat().st_size if path.is_file() else 0,
+            "path": str(path),
+        }
+    present = all(item["present"] for item in files.values())
+    partial = root.is_dir() and any(root.rglob("*.part"))
+    status = "PRESENT" if present else ("INCOMPLETE" if root.exists() and any(root.iterdir()) else "MISSING")
+    if partial:
+        status = "INCOMPLETE"
+    config_info = {}
+    for key in ("sheet_sage2_config", "mert_config"):
+        path = required[key]
+        if files[key]["present"]:
+            try:
+                cfg = json.loads(path.read_text(encoding="utf-8"))
+                config_info[key] = {
+                    "architectures": cfg.get("architectures"),
+                    "model_type": cfg.get("model_type"),
+                    "name_or_path": cfg.get("_name_or_path"),
+                }
+            except (OSError, ValueError, TypeError):
+                config_info[key] = {}
+    licenses = [p for p in sorted(root.rglob("LICENSE*")) if p.is_file()] if root.is_dir() else []
+    version = None
+    config_path = required["sheet_sage2_config"]
+    fingerprint = None
+    if files["sheet_sage2_config"]["present"]:
+        try:
+            cfg = json.loads(config_path.read_text(encoding="utf-8"))
+            for field in ("version", "model_version", "release", "revision"):
+                if cfg.get(field):
+                    version = str(cfg[field])
+                    break
+        except (OSError, ValueError, TypeError):
+            pass
+    if present:
+        digest = hashlib.sha256()
+        for name in sorted(required):
+            digest.update(name.encode("utf-8"))
+            digest.update(str(files[name]["bytes"]).encode("utf-8"))
+            if name.endswith("_config"):
+                digest.update(required[name].read_bytes())
+        fingerprint = digest.hexdigest()[:16]
+    return {
+        "schema": "ace-optional-components/v1",
+        "models_dir": str(models),
+        "sheet_sage2": {
+            "component": "sheet_sage2",
+            "used_by": ["cover"],
+            "required": False,
+            "status": status,
+            "present": present,
+            "path": str(root),
+            "files": files,
+            "config_info": config_info,
+            "version": version,
+            "fingerprint": fingerprint,
+            "license": {
+                "present": bool(licenses),
+                "files": [str(p) for p in licenses],
+                "label": "non-commercial",
+                "acknowledgement_required": True,
+                "note": "ACE setup --sheetsage2 标注为非商业许可；安装/使用前需用户明确授权，缺失只阻塞 Cover。",
+            },
+            "authorization": {
+                "required": True,
+                "state": "user_confirmation_required_before_install",
+                "tool_auto_download": False,
+            },
+            "install_hint": "acemusic setup --sheetsage2",
+            "background": "可选组件；不参与普通歌曲、Plan、Score 或 Retake 路径。",
+        },
+    }
+
+
 def discover(base):
     """Report the installed ACE CLI's control interfaces with their evidence."""
     exe = executable(base)
@@ -108,11 +216,14 @@ def discover(base):
         "version": None,
         "controls": {},
         "runtime": {
-            "source": "installed CLI `ps --json` (read-only; never starts the service)",
+            "source": "installed CLI `ps --json` + model directory discovery (read-only; never starts the service or downloads models)",
             "service_running": None,
             "sheetsage2_available": None,
+            "sheetsage2_installed": None,
+            "sheetsage2_model_status": None,
             "probe_error": None,
         },
+        "optional_components": inspect_optional_components(base),
         "evidence_levels": [
             "DISCOVERED", "INTEGRATED", "EXECUTION_VERIFIED",
             "CONTROL_OBSERVED", "CONTROL_VERIFIED", "UNVERIFIED", "UNSUPPORTED",
@@ -129,6 +240,9 @@ def discover(base):
                     "必须做完真实生成并核对输出，不能由帮助文本推断。",
         },
     }
+    component = report["optional_components"]["sheet_sage2"]
+    report["runtime"]["sheetsage2_installed"] = component["present"]
+    report["runtime"]["sheetsage2_model_status"] = component["status"]
     if not exe.is_file():
         report["error"] = "ACE 可执行文件不存在"
         for name in ("plan", "abc", "score", "cover", "retake", "score_output",
@@ -240,17 +354,28 @@ def discover(base):
     cover_control = report["controls"].get("cover")
     if isinstance(cover_control, dict) and cover_control.get("supported"):
         availability = report["runtime"].get("sheetsage2_available")
+        if availability is True:
+            dep_availability = "AVAILABLE"
+        elif availability is False:
+            dep_availability = "MISSING"
+        elif component["present"]:
+            dep_availability = "INSTALLED_UNVERIFIED"
+        elif component["status"] == "MISSING":
+            dep_availability = "MISSING"
+        else:
+            dep_availability = "UNKNOWN"
         cover_control["dependencies"] = [
             {
                 "name": "sheet_sage2",
                 "required_for": ["reference transcription before --cover generation"],
-                "availability": (
-                    "UNKNOWN" if availability is None else
-                    "AVAILABLE" if availability else "MISSING"
-                ),
+                "availability": dep_availability,
+                "component_status": component["status"],
+                "version": component["version"],
+                "license": component["license"]["label"],
                 "note": (
                     "ACE --cover 需要 SheetSage2 转写参考音频；服务运行时 `ps --json` "
-                    "报告 sheetsage2=false 时执行会失败。适配层会明确拒绝，不静默降级。"
+                    "报告 sheetsage2=false 或磁盘模型缺失时适配层会明确拒绝，不静默降级；"
+                    "服务未运行时磁盘发现只记 INSTALLED_UNVERIFIED。缺失只阻塞 Cover。"
                 ),
             }
         ]

@@ -695,7 +695,9 @@ def validate_refs(root: Path, cfg: dict, segment_ids: set[str], errors: list[str
         if not raw or not isinstance(raw, str):
             return
         p = root / raw
-        if not p.is_file():
+        if cfg.get("mode")=="drama" and Path(raw).as_posix().startswith("runtime_refs/"):
+            errors.append(f"{where}: 不得手工填写运行时占位路径 {raw}，请只在 reference-map.per_segment 声明 runtime_refs")
+        elif not p.is_file():
             errors.append(f"{where} 引用的文件不存在：{raw}")
         else:
             checked.append(raw)

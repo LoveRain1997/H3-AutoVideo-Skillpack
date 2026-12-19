@@ -49,6 +49,7 @@ import reading_receipt
 import review_receipt as rr
 import review_coverage as rc
 import route_validators as rv
+import storyboard_preview as sp
 from h3_rules import prompt_contract
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -265,6 +266,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "director_intent": intent_resolution,
             "prompt_sha256": prompt_set_digest(root, route),
             "review_targets": rc.targets(root, route),
+            **({"drama_review": rc.drama_review(root)} if route == "drama" else {}),
             "review_receipt_path": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
             "material_read_plan": material_read_plan,
             "adopted_motion_read_plan": adopted_motion_read_plan,
@@ -607,6 +609,13 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         for issue in review_execution_errors(root, route):
             res.add("art_review", "BLOCKED", issue["reason"], issue["code"], error=True)
 
+    if route == "drama" and scope in ("build", "generate") and not series_root:
+        preview_issues = sp.approved_errors(root)
+        for issue in preview_issues:
+            res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
+        if not preview_issues:
+            res.add("storyboard_preview", "VALID", "approved real-image storyboard preview matches current project.json")
+
     # 2. count checks
     arts = contract["routes"][route].get("artifact_contract", {})
     prompts_entry = arts.get("prompts")
@@ -885,7 +894,15 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
         # Legacy receipts never acquire an independent-review claim by absence.
         actual_mode = mode.strip().strip("*` ") if mode else "LEGACY_UNCLASSIFIED"
         res.fact("prompt_audit_mode", actual_mode)
-        if actual_mode in ("SELF_REVIEW", "LEGACY_UNCLASSIFIED"):
+        if route == "drama":
+            call = field_value("评审调用")
+            if actual_mode not in ("HOST_INDEPENDENT", "EXTERNAL_EXPLICIT"):
+                res.add("prompt_audit", "BLOCKED", "短剧 G2/G3 须独立子代理或独立会话复核，无法调用时保留待审",
+                        "E_PROMPT_AUDIT_INDEPENDENT_REQUIRED", error=True)
+            if not call or is_placeholder(call) or not field_value("评审请求 SHA256"):
+                res.add("prompt_audit", "BLOCKED", "缺少评审调用和 task/review-request.md 的评审请求 SHA256",
+                        "E_PROMPT_AUDIT_REQUEST_REQUIRED", error=True)
+        elif actual_mode in ("SELF_REVIEW", "LEGACY_UNCLASSIFIED"):
             res.add("prompt_audit", "PRESENT",
                     f"{actual_mode}: semantic review is not verified independent approval",
                     "N_PROMPT_AUDIT_INDEPENDENCE_UNVERIFIED")
@@ -921,6 +938,12 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                 hashlib.sha256(request["data"]).hexdigest() != recorded_request.strip().lower()):
             res.add("prompt_audit", "STALE", "independent review request missing or changed",
                     "E_PROMPT_AUDIT_REQUEST_MISMATCH", error=True)
+        elif route == "drama" and any(
+            not value or value.strip("*` ").lower().encode("utf-8") not in request["data"].lower()
+            for value in (field_value("审计对象 SHA256"), field_value("审计依据 SHA256"))
+        ):
+            res.add("prompt_audit", "STALE", "请将当前 prompt_sha256 和 basis_sha256 随实际材料交给独立复审者",
+                    "E_PROMPT_AUDIT_REQUEST_STALE", error=True)
 
     if "Final Recheck" not in text:
         res.add("prompt_audit", "PRESENT",
@@ -941,6 +964,9 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
         if not path.resolve().is_relative_to(root):
             return [{"code": "E_PROMPT_AUDIT_PATH", "reason": "audit receipt escapes project"}]
         _check_prompt_audit(path, res, root=root, route=route)
+        if route == "drama":
+            for issue in sp.approved_errors(root):
+                res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         return [{"code": e["code"], "reason": e["detail"]} for e in res.errors]
     if route == "galgame":
         try:
