@@ -245,3 +245,6 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 | 把 `<Audio N>` 当整段音频复制 | 参考音频原台词被带进新剧本 | 音色参考写 `reference`；整段复用才写 `fully_copy` |
 | 给同一角色建两个基础 Profile | 模型/执行层不知道用哪个声线 | 一个 base；语言/年龄/伪装用有 scope 的 variant |
 | 整段静音却没有设计 | 观众读到的是空白 | 要么写明静默的戏剧作用，要么给出真实声床 |
+
+## 整集制作
+先用 audio produce --project P 预览。对白定时前先选 --backend index，定镜后复核每个事件的 production_prompt、时长和续播范围，再按需选 moss、ace。仅获授权后追加 --execute。失败时保留已完成候选，修复来源后重跑。试听确认并绑定后才能进入终混。详见 USAGE.md「整集声音调度」。

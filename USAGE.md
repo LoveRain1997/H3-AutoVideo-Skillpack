@@ -659,3 +659,12 @@ python scripts/h3av.py audio compose --project P
 - 同场跨 Job 只排一次。跨场要续播时，上一场同层同资产须恰有一条播到场尾，下一场从零秒开始并明确设置 `continue_from_previous: true`。默认从头播放。可在上一场提前引入下一场的声音，或在下一场保留上一场的余音。素材不够不自动循环，检查 warnings 和实际听感。
 - 用 `fade_in_seconds`、`fade_out_seconds` 设置淡入淡出。已有 continuity 为 fade_in 或 fade_out 时默认对应 0.25 秒，最长为事件时长，可显式设 0 关闭。两段渐变合计不能超过事件时长。
 - 升级后对外部混音工程重新运行 `audio compose`，再刷新构建。旧混音保留。对白切片内容一致时可刷新原自动路径。查看 mix.json 中的 source_start（采样点）、ducking_active、pcm16_peaks 和 warnings。峰值上限为 PCM 满幅的 0.89，约 −1 dBFS。交付前复听接缝、对白清晰度和配乐恢复，另查 AAC 编码后的真峰值与整体响度。
+
+### 整集声音调度
+
+先用 `python scripts/h3av.py audio produce --project P` 预览。读取导演计划和已审资产，不生成。dialogue_drive 按台词、动作音效、环境声和音乐整理队列。native_av 仅为明确填写 production_prompt 的非对白事件制作候选。缺少角色试音时先登记并绑定。计划尚未定镜时可先只做对白。
+
+- `--backend index` 只处理对白，`--backend moss --backend ace` 只处理音效、环境和音乐。省略则按 IndexTTS、MOSS、ACE 顺序串行。前两者每批各加载一次，ACE 逐条调用。每批等待前一进程退出。可用 `--min-free-mb 12000` 设置启动前可用显存下限，数值仅为示例。默认只记录显存，不保证不会 OOM。
+- 非对白事件可指定 production_prompt 和 production_seed，默认使用事件描述或声源及声学特征、种子 0。续播使用相邻同层同标识，从上一场末尾延续至本场。MOSS 超过 30 秒、ACE 超过 600 秒需另行安排，不自动截短。
+- 核对队列并获授权后才追加 `--execute`。选中范围有 BLOCKED 时不会启动。检查 logs/audio-*.log，修复后重跑相同命令。已完成候选按输入、安装指纹和文件哈希复用。SHARED 表示共享同一请求，BOUND 表示已绑定，BIND_EXISTING 提示手动绑定已有素材。
+- UNREVIEWED 需试听后再 register 和绑定。对白使用 bind --line，其他素材在事件填写 audio_asset_id，续播各场使用同一 ID。之后执行 audio timing 和 audio compose。重试不会自动批准或覆盖原计划。
