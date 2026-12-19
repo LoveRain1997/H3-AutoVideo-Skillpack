@@ -651,6 +651,62 @@ class MusicReviewTest(unittest.TestCase):
         self.assertFalse((self.root / "logs").exists())
         self.assertEqual(list(self.root.rglob("*.lock")), [])
 
+    def test_e_model_plan_receipt_binding_and_score_provenance(self):
+        key = "boundModelPlan"
+        folder, audio, sha = self.add_candidate(
+            key,
+            bpm=104,
+            priority="required",
+            model_plan={"schema": "ace-model-plan/v1", "fields": {"bpm": 103}},
+        )
+        self.analyze(key, bpm=102.0, duration=199.3)
+        unregistered = mr.review_candidate(self.root, key, persist=False)
+        self.assertFalse(unregistered["layers"]["model_plan"]["receipt_registered"])
+        self.assertIn("未在回执登记", unregistered["layers"]["model_plan"]["note"])
+        receipt = self.receipt(key)
+        receipt["model_plan"] = {
+            "file": "model-plan.json",
+            "sha256": ap.assets._sha256_file(folder / "model-plan.json"),
+        }
+        (folder / "result.json").write_text(
+            json.dumps(receipt, ensure_ascii=False), encoding="utf-8"
+        )
+        registered = mr.review_candidate(self.root, key, persist=False)
+        self.assertTrue(registered["layers"]["model_plan"]["receipt_registered"])
+        self.assertIn("已登记", registered["layers"]["model_plan"]["note"])
+
+        score_key = "scoreOutputProvenance"
+        score_bytes = b"X:1\nT:Input\nK:C\nC2 C2 |\n"
+        score_sha = mr._sha_text(score_bytes.decode("utf-8"))
+        request, plan_text = self.request()
+        request["ace_controls"]["score"] = {
+            "source": "score.abc", "sha256": score_sha,
+        }
+        score_folder, _, _ = self.add_candidate(
+            score_key, request=request, plan_text=plan_text,
+            receipt_extra={"score_output": {
+                "file": "score-output.abc", "format": "abc", "sha256": score_sha,
+            }},
+        )
+        (score_folder / "score-output.abc").write_bytes(score_bytes)
+        self.analyze(score_key, bpm=102.0, duration=199.3)
+        same = mr.review_candidate(self.root, score_key, persist=False)
+        output = same["layers"]["model_plan"]["score_output"]
+        self.assertTrue(output["matches_input_score"])
+        self.assertEqual(output["provenance"], "identical_to_input_score")
+        self.assertEqual(output["input_score_sha256"], score_sha)
+        other = b"X:1\nT:Other\nK:G\nG2 G2 |\n"
+        (score_folder / "score-output.abc").write_bytes(other)
+        receipt = self.receipt(score_key)
+        receipt["score_output"]["sha256"] = ap.assets._sha256_file(score_folder / "score-output.abc")
+        (score_folder / "result.json").write_text(
+            json.dumps(receipt, ensure_ascii=False), encoding="utf-8"
+        )
+        differs = mr.review_candidate(self.root, score_key, persist=False)
+        output = differs["layers"]["model_plan"]["score_output"]
+        self.assertFalse(output["matches_input_score"])
+        self.assertEqual(output["provenance"], "differs_from_input_score")
+
 
 if __name__ == "__main__":
     unittest.main()

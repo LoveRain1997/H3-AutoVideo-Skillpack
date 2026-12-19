@@ -765,7 +765,7 @@ python scripts/h3av.py audio retake --project P --song <ACE 曲库歌曲> --at 1
 python scripts/h3av.py audio score --project P --song <ACE 曲库歌曲> --format abc
 ```
 
-`--control-file` 读取 JSON 顶层的 `music_control`（`tempo.target_bpm` / `tonality.target` / `meter.target` / `language`，可带 `priority: required|preferred`；可选 `score.source`（工程内 `.abc`）/ `write_score` / `score_output.format` / `reference_audio`（工程内参考音频 + `preserve` / `allow_changes` 意图）/ `whole_song`），适配器只把明确给出的控制写成 ACE plan 文件或对应输入随候选保存；未给出时不补默认值，不带该参数时与原 Caption + Lyrics 路线和缓存身份完全一致。`audio ace-capabilities` 只读已安装 CLI 的帮助信息，不启动模型；不支持的接口直接报错不静默降级，控制是否被音频遵循须生成后实测（见 `references/ace-music.md`）。
+`--control-file` 读取 JSON 顶层的 `music_control`（`tempo.target_bpm` / `tonality.target` / `meter.target` / `language`，可带 `priority: required|preferred`；可选 `score.source`（工程内 `.abc`）/ `write_score` / `score_output.format` / `reference_audio`（工程内参考音频 + `preserve` / `allow_changes` 意图）/ `whole_song`），适配器只把明确给出的控制写成 ACE plan 文件或对应输入随候选保存；未给出时不补默认值，不带该参数时与原 Caption + Lyrics 路线和缓存身份完全一致。`audio ace-capabilities` 只读已安装 CLI 的帮助信息与 `ps --json` 状态，不启动模型/服务；`runtime.sheetsage2_available` 与 `cover.dependencies` 用于提前发现 Cover 缺少 SheetSage2 转写模型，服务明确报告缺失时 `prepare` 直接拒绝，不静默降级；不支持的接口直接报错。`score_output` 与输入乐谱同时存在时回执与评审会记录 `matches_input_score` / `provenance`：字节完全相同只说明输出是输入乐谱的副本，不代表模型独立生成。控制是否被音频遵循须生成后实测，单次对照只记 `CONTROL_OBSERVED`（见 `references/ace-music.md`）。
 
 `audio retake` 用于 ACE 曲库歌曲的“保留前 `--at` 秒、重生成后段”，不是任意局部区间编辑；默认只预览，`--execute` 才执行，`--parent-candidate` 记录来源候选，新结果写入新候选不覆盖原文件。`audio score` 导出 ACE 曲库歌曲的乐谱（abc/midi/musicxml），默认只预览，产物在 `audio/scores/`，属于曲库侧转录而非候选音频的转录。
 
@@ -780,7 +780,7 @@ python scripts/h3av.py audio music-decision --project P --candidate KEY --decisi
 python scripts/h3av.py audio music-compare --project P --candidates A B C
 ```
 
-`audio music-analyze` 复用现有分析脚本与 ffmpeg ebur128，把结果绑定到候选音频 SHA256（分析写 `analysis.json`，回执记哈希）；BPM 是估算值，记录方法与候选值。若当前 Python 缺少 numpy/scipy，可用 `H3AV_ANALYSIS_PYTHON` 指向已安装依赖的 Python（不自动安装）。`music-review` 分开呈现创作目标 / 实际提交 / 模型内部计划（未捕获 `model-plan.json` 时为 `captured:false`）/ 生成事实四层，并提示导演意图变更后的复核；`music-feedback` 的时间区间反馈绑定当前音频与 `--capability`，只有 `audio_capable` 条目算已试听证据，其余保持 `UNVERIFIED`；`music-decision` 只记录决定（`ADOPTED`/`KEPT`/`RETAKE_REQUESTED`/`REJECTED`），不新增门禁，retake 明确“保留前缀、重生成后段、不是任意区间精确编辑”；`music-compare` 只整理数值事实与差异，旋律/演唱/编曲标“待试听”，不给艺术评分。项目容差只读 `acceptance_criteria.tempo.max_abs_percent`（未声明则无全局 BPM 阈值，`required` 控制项保持 `UNVERIFIED`）；音频变化后旧分析/反馈/决策变 `STALE`，不继承为当前证据。
+`audio music-analyze` 复用现有分析脚本与 ffmpeg ebur128，把结果绑定到候选音频 SHA256（分析写 `analysis.json`，回执记哈希）；BPM 是估算值，记录方法与候选值。若当前 Python 缺少 numpy/scipy，可用 `H3AV_ANALYSIS_PYTHON` 指向已安装依赖的 Python（不自动安装）。`music-review` 分开呈现创作目标 / 实际提交 / 模型内部计划（由运行日志捕获 `model-plan.json` 并登记回执；未捕获为 `captured:false`，未登记回执标 `receipt_registered:false`）/ 生成事实四层，并提示导演意图变更后的复核；`music-feedback` 的时间区间反馈绑定当前音频与 `--capability`，只有 `audio_capable` 条目算已试听证据，其余保持 `UNVERIFIED`；`music-decision` 只记录决定（`ADOPTED`/`KEPT`/`RETAKE_REQUESTED`/`REJECTED`），不新增门禁，retake 明确“保留前缀、重生成后段、不是任意区间精确编辑”；`music-compare` 只整理数值事实与差异，旋律/演唱/编曲标“待试听”，不给艺术评分。项目容差只读 `acceptance_criteria.tempo.max_abs_percent`（未声明则无全局 BPM 阈值，`required` 控制项保持 `UNVERIFIED`）；音频变化后旧分析/反馈/决策变 `STALE`，不继承为当前证据。
 
 试听确认后才登记，选一个目标执行。候选文件放在 audio/candidates 下，生成请求保存在 music-request.json。只交付歌曲可以直接交付选定 FLAC 和歌词。更换 seed 生成新候选，不覆盖旧候选。
 
@@ -791,4 +791,4 @@ python scripts/h3av.py audio music-source --project P --id theme --target drama
 python scripts/h3av.py audio music-source --project P --id theme --target game
 ```
 
-舞蹈输出真实母带路径与分析文件，交给现有全曲分析和编舞（实测 BPM/拍点，不拿标称 BPM 切段）。短剧返回可填入 audio_direction 的配乐对象（对白避让说明见 `skills/music-director/references/media-scoring.md`）；游戏生成节点可用的 WAV 相对路径。以上操作不自动提交视频任务。短剧按需在音乐对象设置 production_prompt 与可选 production_lyrics，音效保持原生优先。已有母带直接登记交接，不重新生成。外部 ACE 服务由用户掌控，不擅自停止（当前只停本次自启且原本未运行的服务）；本机显存与 Tela 争用时先等待或提示。
+舞蹈输出真实母带路径与绑定源 SHA 的分析文件（复用现有音乐分析器），交给现有全曲分析和编舞（实测 BPM/拍点，不拿标称 BPM 切段；BPM 估算保留倍速/半速候选）。短剧返回可填入 audio_direction 的配乐对象，按现有声音时间轴混音并核对对白避让与跨场续播（素材不足时拒绝续播而非自动循环），不默认所有短剧都要配乐，也不把音乐情绪自动转成视觉打光/场景/天气。游戏生成节点可用的 WAV 相对路径；节点切换/读档行为之外，还要检查循环接缝的客观 PCM 连续性（首尾振幅不连续不等于无缝循环，听感仍须试听）。动作迁移没有独立 `music-source` 目标：默认保留源视频原声；确需替换音乐时用现有 `audio mux --video ... --replace-audio` 并核对视频流与动作时间轴未变，动作节奏匹配需业务实测。以上操作不自动提交视频任务。短剧按需在音乐对象设置 production_prompt 与可选 production_lyrics，音效保持原生优先。已有母带直接登记交接，不重新生成。外部 ACE 服务由用户掌控，不擅自停止（当前只停本次自启且原本未运行的服务）；本机显存与 Tela 争用时先等待或提示。

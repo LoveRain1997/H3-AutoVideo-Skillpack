@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import wave
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import asset_manager as assets
@@ -995,6 +996,14 @@ def prepare(root, args, plan=None):
                         for name in unsupported
                     )
                     raise ValueError("已安装的 ACE 不支持所需控制（不静默降级）：" + details)
+                if mapped["reference_audio"] is not None:
+                    runtime = capabilities.get("runtime") or {}
+                    if runtime.get("sheetsage2_available") is False:
+                        raise ValueError(
+                            "ACE cover 需要 SheetSage2 转写参考音频，但当前 ACE 服务报告 "
+                            "sheetsage2=false；未启动生成。请先安装/配置 SheetSage2，"
+                            "或改用非 Cover 控制；不静默降级。"
+                        )
                 # Director target (music_control) and submitted ACE inputs are recorded
                 # separately; see docs in references/ace-music.md.
                 request["music_control"] = mapped["intent"]
@@ -1093,6 +1102,19 @@ def cached(job):
             or _sha256_text(plan_path.read_text(encoding="utf-8")) != expected
         ):
             raise ValueError(f"候选缓存已变化 {path}")
+    model_plan_meta = receipt.get("model_plan")
+    if isinstance(model_plan_meta, dict):
+        name = model_plan_meta.get("file")
+        model_plan_path = path.parent / name if isinstance(name, str) else None
+        if (
+            not isinstance(name, str)
+            or not name
+            or "/" in name
+            or "\\" in name
+            or not model_plan_path.is_file()
+            or assets._sha256_file(model_plan_path) != model_plan_meta.get("sha256")
+        ):
+            raise ValueError(f"候选缓存已变化 {path}")
     controls = job["request"].get("ace_controls") if job.get("backend") == "ace" else None
     if controls:
         if controls.get("score"):
@@ -1189,12 +1211,44 @@ def publish(job, generate):
                 score_out = stage / name
                 if not score_out.is_file():
                     raise ValueError("请求了乐谱输出但 ACE 未写出乐谱文件：" + name)
-                receipt["score_output"] = {
-                    "file": name,
-                    "format": fmt,
-                    "sha256": assets._sha256_file(score_out),
-                }
+                out_sha = assets._sha256_file(score_out)
+                meta = {"file": name, "format": fmt, "sha256": out_sha}
+                input_score = controls.get("score") or {}
+                if input_score.get("sha256"):
+                    same = out_sha == input_score["sha256"]
+                    meta.update(
+                        input_score_sha256=input_score["sha256"],
+                        matches_input_score=same,
+                        provenance=(
+                            "identical_to_input_score" if same
+                            else "differs_from_input_score"
+                        ),
+                        note=(
+                            "ACE 写出的 score-output 与输入 score.abc 字节一致；"
+                            "不能把它当模型独立生成的乐谱，来源与输入乐谱相同。"
+                            if same else
+                            "ACE 写出的 score-output 与输入 score.abc 不同；"
+                            "仍未证明音频遵循该乐谱。"
+                        ),
+                    )
+                else:
+                    meta.update(
+                        input_score_sha256=None,
+                        matches_input_score=None,
+                        provenance="output_only_no_input_score",
+                        note=(
+                            "未提供输入乐谱可供比对；文件由 ACE --score-output 写出，"
+                            "只证明输出来源，不代表它是音频实录转录。"
+                        ),
+                    )
+                receipt["score_output"] = meta
             assets.write_json_atomic(stage / "music-request.json", job["request"])
+            model_plan_path = stage / "model-plan.json"
+            if model_plan_path.is_file():
+                receipt["model_plan"] = {
+                    "file": "model-plan.json",
+                    "sha256": assets._sha256_file(model_plan_path),
+                }
         if job.get("receipt_extra"):
             receipt.update(job["receipt_extra"])
         assets.write_json_atomic(stage / "result.json", receipt)
@@ -1257,9 +1311,109 @@ def worker(backend, root, jobs):
         publish(job, lambda out, request=req: generate(out, request))
 
 
-def launch(jobs, log):
+def _capture_ace_model_plan(stage, log, base):
+    """Capture the model's internal plan from the finished ACE session (best effort).
+
+    `acemusic run --json` prints the session directory; that session's events.jsonl
+    contains the `metadata` event with the plan fields the model actually rewrote
+    (e.g. bpm 103). This is model-side evidence, distinct from the submitted
+    ace-plan.txt. If the log/session cannot be read, no file is written and music
+    review keeps model_plan.captured=false instead of faking one.
+    """
+    name = getattr(log, "name", None)
+    if not name:
+        return False
+    try:
+        text = Path(name).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    metadata = None
+    session_id = None
+    source = None
+    # Current ACE CLI prints the model's rewritten plan as a `Plan: {...}` line
+    # before the final pretty-printed run receipt.
+    for line in reversed(text.splitlines()):
+        match = re.match(r"^\s*Plan:\s*(\{.*\})\s*$", line)
+        if match:
+            try:
+                parsed = json.loads(match.group(1))
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict) and any(
+                key in parsed for key in ace_adapter.PLAN_FIELDS
+            ):
+                metadata = parsed
+                source = "ACE run log Plan line (model internal plan)"
+                break
+    ids = re.findall(r'"id"\s*:\s*"([0-9a-f]{32})"', text)
+    if ids:
+        session_id = ids[-1]
+    if metadata is None:
+        session_raw = None
+        for line in reversed(text.splitlines()):
+            candidate = line.strip()
+            if not candidate.startswith("{"):
+                continue
+            try:
+                payload = json.loads(candidate)
+            except ValueError:
+                continue
+            if isinstance(payload, dict):
+                for key in ("session", "session_dir", "session_id"):
+                    value = payload.get(key)
+                    if isinstance(value, str) and value.strip():
+                        session_raw = value.strip()
+                        break
+            if session_raw:
+                break
+        if session_raw:
+            paths = [Path(session_raw)]
+            if not Path(session_raw).is_absolute():
+                paths.append(Path(base) / "data/acemusic/outputs/versions" / Path(session_raw).name)
+                paths.append(Path(base) / "data/acemusic/outputs/versions" / session_raw)
+            session_dir = next((p for p in paths if (p / "events.jsonl").is_file()), None)
+            if session_dir is not None:
+                try:
+                    lines = (session_dir / "events.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+                except OSError:
+                    lines = []
+                for line in lines:
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(event, dict) and event.get("event") == "metadata":
+                        meta = event.get("metadata")
+                        if isinstance(meta, dict):
+                            metadata = meta
+                if metadata is not None:
+                    session_id = session_id or session_dir.name
+                    source = "ACE session events.jsonl metadata event"
+    if not isinstance(metadata, dict):
+        return False
+    fields = {k: metadata[k] for k in ace_adapter.PLAN_FIELDS if k in metadata}
+    if not fields:
+        return False
+    assets.write_json_atomic(
+        Path(stage) / "model-plan.json",
+        {
+            "schema": "ace-model-plan/v1",
+            "source": source,
+            "session_id": session_id,
+            "captured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "fields": fields,
+        },
+    )
+    return True
+
+
+def launch(jobs, log, device=None):
     backend = jobs[0]["backend"]
     base = Path(jobs[0]["base"])
+    proc_env = dict(os.environ, HF_HUB_OFFLINE="1")
+    if device is not None:
+        # Pin CUDA's logical device 0 to the physical GPU held by the lease.
+        proc_env["CUDA_VISIBLE_DEVICES"] = str(device)
 
     def run(cmd, payload=None):
         subprocess.run(
@@ -1270,7 +1424,7 @@ def launch(jobs, log):
             stderr=subprocess.STDOUT,
             check=True,
             timeout=3600 * len(jobs),
-            env=dict(os.environ, HF_HUB_OFFLINE="1"),
+            env=proc_env,
         )
 
     if backend == "ace":
@@ -1324,6 +1478,7 @@ def launch(jobs, log):
                 command,
                 req["lyrics"].encode("utf8") if "lyrics" in req else None,
             )
+            _capture_ace_model_plan(stage, log, base)
 
         publish(job, generate)
     else:
@@ -1361,6 +1516,7 @@ def render(root, args):
     batches = execute(
         root,
         [job],
+        min_free_mb=getattr(args, "min_free_mb", 0) or 0,
         policy=getattr(args, "gpu_policy", None),
         wait_seconds=getattr(args, "gpu_wait_seconds", None),
     )
@@ -1483,6 +1639,9 @@ def retake(root, args):
     start = time.monotonic()
 
     def generate(out):
+        retake_env = dict(os.environ, HF_HUB_OFFLINE="1")
+        if lease.get("device") is not None:
+            retake_env["CUDA_VISIBLE_DEVICES"] = str(lease["device"])
         subprocess.run(
             _retake_command(exe, song, at, seed, out),
             cwd=base,
@@ -1490,7 +1649,7 @@ def retake(root, args):
             stderr=subprocess.STDOUT,
             check=True,
             timeout=3600,
-            env=dict(os.environ, HF_HUB_OFFLINE="1"),
+            env=retake_env,
         )
 
     try:
@@ -1515,8 +1674,7 @@ def retake(root, args):
     service = job.get("service")
     if service is not None:
         service = dict(service)
-        if service.get("gpu_device") is None:
-            service["gpu_device"] = lease.get("device")
+        resource_runtime.bind_service_gpu(service, lease)
         service["wait_seconds"] = lease.get("waited_seconds")
         service["inference_seconds"] = elapsed
         evidence["service"] = service
@@ -1827,27 +1985,12 @@ def music_source(root, args):
         asset_id=args.id, source=str(source), sha256=row["sha256"], target=args.target
     )
     if args.target == "dance":
-        script = Path(__file__).parent / "audio-lyric-splitter/scripts/analyze_audio.py"
         dest = local(root, "audio/music-analysis/" + row["sha256"] + ".json")
         dest.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
-            data = Path(tmp) / "analysis.json"
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-X",
-                    "utf8",
-                    "-B",
-                    str(script),
-                    str(source),
-                    "--out",
-                    str(data),
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-            )
-            facts = read(data)
-            assets.write_json_atomic(dest, dict(facts, source_sha256=row["sha256"]))
+        import music_review
+
+        facts = music_review.run_bpm_analyzer(source)
+        assets.write_json_atomic(dest, dict(facts, source_sha256=row["sha256"]))
         result.update(
             analysis=str(dest),
             bpm_candidate=facts["bpm"],

@@ -534,6 +534,32 @@ def guard_generation(backend, client, job):
             lease["elapsed_seconds"] = elapsed
 
 
+def bind_service_gpu(service, resource):
+    """Bind a service record to the physical GPU lease without hiding symbolic reports.
+
+    ACE `ps --json` often reports device="cuda" (a logical name). For a service this
+    call started, the launch environment is pinned to the leased physical device, so
+    that device is authoritative; the raw report is kept as gpu_device_reported.
+    An externally started service cannot be bound this way and stays unverified.
+    """
+    if not isinstance(service, dict):
+        return service
+    device = resource.get("device") if isinstance(resource, dict) else None
+    device = str(device) if device is not None else None
+    reported = service.get("gpu_device")
+    if device is not None and reported is not None and str(reported) != device:
+        service["gpu_device_reported"] = reported
+    if service.get("service_started_by_skill") and device is not None:
+        service["gpu_device"] = device
+        service["gpu_device_verified"] = True
+    else:
+        if device is not None and reported is None:
+            service["gpu_device"] = device
+        if reported is not None or device is not None:
+            service["gpu_device_verified"] = False
+    return service
+
+
 def merge_receipt(folder, extra):
     """Attach resource/service evidence to an existing candidate receipt."""
     path = Path(folder) / "result.json"

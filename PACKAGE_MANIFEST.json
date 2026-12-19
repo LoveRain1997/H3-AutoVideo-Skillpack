@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 65961,
-      "sha256": "7c2aa8bf7cfe942c4631d6833296ac59529ab23879d9654ad17a1ec29da80f59"
+      "bytes": 67094,
+      "sha256": "41f397caf313df64b8ea437b497f22368220a3d03abd929ee39ddead785f2739"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "references/ace-music.md",
-      "bytes": 37068,
-      "sha256": "1975bfde02b42121fcd89acc7819d1f7b0f42162033bf7b4b8bb75da001854df"
+      "bytes": 42217,
+      "sha256": "08f56875869390732f063016d7137786eb5692c09476ea94f76333653937583d"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -1797,8 +1797,8 @@
     },
     {
       "path": "skills/music-analysis/SKILL.md",
-      "bytes": 2907,
-      "sha256": "132087235ab3155d143f1e212ca0d035f2737630f7ec3e92f3a7ea33f91455fc"
+      "bytes": 3025,
+      "sha256": "b12f62a579aab4acf607f2dabdd6bfcf12faece1c4b442cca60dbc543cb3aa0a"
     },
     {
       "path": "skills/music-analysis/references/audio-evidence.md",
@@ -1812,8 +1812,8 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 20793,
-      "sha256": "b18b9d720e31ecf344bc0d31cd10635d915f699117fc3b00b4b5fe05ea74cb75"
+      "bytes": 22297,
+      "sha256": "17205ad22945a00f4441359a6e5274a77ead7ce6cfbafbbfbf94d0677e3cc31f"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
@@ -1837,8 +1837,8 @@
     },
     {
       "path": "skills/music-director/references/review-and-audit.md",
-      "bytes": 11270,
-      "sha256": "04283267f4553f0f2229d8774c201a1b654657981acbf48c394c83aee79dcf7d"
+      "bytes": 12855,
+      "sha256": "136d811cd9ad78925af6030d22395f9b5e06559c4eefa5473f5fe1ddd4c69014"
     },
     {
       "path": "skills/music-director/references/songwriting.md",
@@ -2132,8 +2132,8 @@
     },
     {
       "path": "tests/test_audio_production.py",
-      "bytes": 72851,
-      "sha256": "9f45dba1b810f6220eebbc601af92aee056695c8754c6f81bf0d9e4a84416d62"
+      "bytes": 81805,
+      "sha256": "1fe27324de5c94b710169e6dc90a22857909731ed2fd7334eff3e75303689759"
     },
     {
       "path": "tests/test_delivery_trim.py",
@@ -2172,8 +2172,8 @@
     },
     {
       "path": "tests/test_music_review.py",
-      "bytes": 36670,
-      "sha256": "2011da730e2188e86d0a1d4bc9a7ef84ca7ed14e0cbfa04098bf57147e318117"
+      "bytes": 39529,
+      "sha256": "683cc4382419f81837ab0f0aeeb36a09f23e1b172b3f57343ea48dfcc92fb4d2"
     },
     {
       "path": "tests/test_portable_core.py",
@@ -2197,8 +2197,8 @@
     },
     {
       "path": "tests/test_resource_runtime.py",
-      "bytes": 27508,
-      "sha256": "a69c069bdb1a3cc68d301473c1ff71eadc8f5f154e945b1c8bc241cb9b989c4e"
+      "bytes": 28746,
+      "sha256": "4c0143cff55719ac731fb05824d0d4ebf81734913e4dc7ebbf632794a833ef01"
     },
     {
       "path": "tests/test_review_coverage.py",
@@ -2212,8 +2212,8 @@
     },
     {
       "path": "tools/ace_adapter.py",
-      "bytes": 26151,
-      "sha256": "08e4a66c1e2a712699c71514d3226f26547f0d2d8fb908312a99c3fa7412066d"
+      "bytes": 28022,
+      "sha256": "98021a1f94dde8036dee0cf50deaa2e6daa101e447fb5f5693bd9ec7c780eca7"
     },
     {
       "path": "tools/add_lora.py",
@@ -2277,13 +2277,13 @@
     },
     {
       "path": "tools/audio_batch.py",
-      "bytes": 12588,
-      "sha256": "0b359e83ae08bfee30468268e258cbd2ce4f30b21600f41ad327e3436e670574"
+      "bytes": 12800,
+      "sha256": "1df1ed7ac78b2a8ded3ecc65519401389d9c60dc4627e3d7aa1f50cb03a8fe70"
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 85703,
-      "sha256": "db6721d14ebfd04b1e22ad163e371cda3995e759e03fce5e43083264ba117cc4"
+      "bytes": 92388,
+      "sha256": "ea92cdfd770ff99ebacb3428e01246d3971de0f7627a674baa83c38d73b8870e"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -2937,8 +2937,8 @@
     },
     {
       "path": "tools/music_review.py",
-      "bytes": 63948,
-      "sha256": "d2182f98eb50ab9984287ecfd8030600aec8935e00cbda6a24f75e1992c6e21f"
+      "bytes": 66008,
+      "sha256": "30692f07dfe185bb344f8e1939ee40d6d75cc144dec7c5d7d11e89fa5bc4cb28"
     },
     {
       "path": "tools/parameter_catalog.py",
@@ -2992,8 +2992,8 @@
     },
     {
       "path": "tools/resource_runtime.py",
-      "bytes": 23352,
-      "sha256": "cc44fad3b561f15f91ce26a663ef1c9f6ac4440d4284befeafa5843adeaef861"
+      "bytes": 24575,
+      "sha256": "bc06abac15ab904a467fed604baae3e2ea8ab3f3c7386d63218f0c38479de950"
     },
     {
       "path": "tools/review_coverage.py",

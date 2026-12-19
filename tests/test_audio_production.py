@@ -513,7 +513,7 @@ class Audio(unittest.TestCase):
         args = argparse.Namespace(backend=None, execute=False, min_free_mb=0)
         launched = []
 
-        def fake(jobs, log):
+        def fake(jobs, log, device=None):
             launched.append([j["backend"] for j in jobs])
             for j in jobs:
                 ap.publish(
@@ -1601,3 +1601,207 @@ class AceControlBatchB(_AceFixture):
         self.assertFalse((self.root / "logs").exists())
         self.assertEqual(list((self.root / "audio" / "candidates").iterdir()), [folder])
         self.assertEqual(list((self.root / "audio").iterdir()), [folder.parent])
+
+
+class BatchE(_AceFixture):
+    def caps(self, unsupported=(), runtime=None):
+        names = ("plan", "abc", "score", "cover", "score_output", "whole_song",
+                 "retake", "song_score")
+        report = {
+            "version": "0.3.2",
+            "controls": {
+                name: {"supported": name not in unsupported, "evidence": "fixture"}
+                for name in names
+            },
+        }
+        if runtime is not None:
+            report["runtime"] = runtime
+        return report
+
+    def test_e_model_plan_capture_and_cache_binding(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        stage = self.root / "capture"
+        stage.mkdir()
+        log = self.root / "ace-run.log"
+        log.write_text(
+            "warming up\n"
+            'Plan: {"bpm": 103, "keyscale": "E\\u266d major", "timesignature": "4"}\n'
+            "rendering\n",
+            encoding="utf-8",
+        )
+        with log.open("r", encoding="utf-8") as handle:
+            self.assertTrue(ap._capture_ace_model_plan(stage, handle, self.paths["ace"]))
+        captured = json.loads((stage / "model-plan.json").read_text(encoding="utf-8"))
+        self.assertEqual(captured["fields"]["bpm"], 103)
+        self.assertEqual(captured["fields"]["keyscale"], "E♭ major")
+        self.assertIn("Plan line", captured["source"])
+
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            job = ap.prepare(self.root, self.ace_args())
+
+        def fake(out):
+            plan = {"schema": "ace-model-plan/v1", "fields": {"bpm": 103}}
+            (Path(out).parent / "model-plan.json").write_text(
+                json.dumps(plan), encoding="utf-8"
+            )
+            Path(out).write_bytes(b"candidate-audio")
+
+        with patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "30"}]):
+            ap.publish(job, fake)
+        receipt = ap.cached(job)
+        folder = Path(job["output"]).parent
+        self.assertEqual(
+            receipt["model_plan"]["sha256"],
+            ap.assets._sha256_file(folder / "model-plan.json"),
+        )
+        self.assertEqual(ap.cached(job)["key"], job["key"])
+        (folder / "model-plan.json").write_text('{"fields":{"bpm":99}}', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            ap.cached(job)
+
+    def test_e_score_output_provenance(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        self.write_asset("assets/motif.abc", self.MOTIF)
+        control = {
+            "score": {"source": "assets/motif.abc"},
+            "score_output": {"format": "abc"},
+        }
+
+        def publish_with(score_bytes, seed):
+            with patch.object(ap, "locations", return_value=self.paths), patch.object(
+                ace_adapter, "discover", return_value=self.caps()
+            ):
+                job = ap.prepare(self.root, self.ace_args(control=control, seed=seed))
+
+            def fake(out):
+                (Path(out).parent / "score.abc").write_bytes(self.MOTIF.encode("utf-8"))
+                (Path(out).parent / "score-output.abc").write_bytes(score_bytes)
+                Path(out).write_bytes(b"candidate-audio")
+
+            with patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "30"}]):
+                ap.publish(job, fake)
+            return ap.cached(job)
+
+        same = publish_with(self.MOTIF.encode("utf-8"), 7)
+        self.assertTrue(same["score_output"]["matches_input_score"])
+        self.assertEqual(same["score_output"]["provenance"], "identical_to_input_score")
+        self.assertEqual(same["score_output"]["input_score_sha256"], ap._sha256_text(self.MOTIF))
+        differs = publish_with(b"X:1\nK:G\nG2 G2 |\n", 8)
+        self.assertFalse(differs["score_output"]["matches_input_score"])
+        self.assertEqual(differs["score_output"]["provenance"], "differs_from_input_score")
+
+    def test_e_render_min_free_and_launch_device_pin(self):
+        import ace_adapter
+        import audio_batch
+        from unittest.mock import patch
+
+        args = self.ace_args(
+            execute=True, min_free_mb=15000, gpu_policy="fail_fast", gpu_wait_seconds=2.0
+        )
+        seen = {}
+
+        def fake_execute(root, jobs, **kwargs):
+            seen.update(kwargs)
+            return [{"resource": {"device": 1}, "service": {"backend": "ace"}}]
+
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            job = ap.prepare(self.root, self.ace_args())
+            with patch.object(audio_batch, "execute", side_effect=fake_execute), patch.object(
+                ap, "cached", return_value={"key": job["key"], "status": "UNREVIEWED"}
+            ):
+                result = ap.render(self.root, args)
+            self.assertEqual(seen, {"min_free_mb": 15000, "policy": "fail_fast", "wait_seconds": 2.0})
+            self.assertEqual(result["resource"]["device"], 1)
+
+            import io
+
+            calls = []
+
+            def fake_run(cmd, **kwargs):
+                calls.append(kwargs)
+                if "-o" in cmd:
+                    Path(cmd[cmd.index("-o") + 1]).write_bytes(b"candidate-audio")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            launch_job = ap.prepare(self.root, self.ace_args())
+            with patch.object(subprocess, "run", side_effect=fake_run), patch.object(
+                ap, "probe", return_value=[{"codec_type": "audio", "duration": "30"}]
+            ):
+                ap.launch([launch_job], io.StringIO(""), device=2)
+            self.assertTrue(calls)
+            for kwargs in calls:
+                self.assertEqual(kwargs["env"]["CUDA_VISIBLE_DEVICES"], "2")
+
+    def test_e_cover_refused_when_sheetsage2_missing(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        self.write_asset("assets/reference.wav", b"fake-reference-audio")
+        control = {"reference_audio": {"source": "assets/reference.wav"}}
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ap, "probe", return_value=[{"codec_type": "audio", "duration": "12.0"}]
+        ):
+            with patch.object(
+                ace_adapter, "discover",
+                return_value=self.caps(runtime={"service_running": True, "sheetsage2_available": False}),
+            ):
+                with self.assertRaisesRegex(ValueError, "SheetSage2"):
+                    ap.prepare(self.root, self.ace_args(control=control, seconds=10))
+            with patch.object(
+                ace_adapter, "discover",
+                return_value=self.caps(runtime={"service_running": False, "sheetsage2_available": None}),
+            ):
+                job = ap.prepare(self.root, self.ace_args(control=control, seconds=10))
+        self.assertEqual(job["backend"], "ace")
+
+    def test_e_discover_runtime_and_cover_dependency(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        table = {
+            "--version": self.VERSION,
+            "run": self.RUN_HELP,
+            "plan": self.PLAN_HELP,
+            "retake": self.RETAKE_HELP,
+            "score": self.SCORE_HELP,
+        }
+
+        def fake_run(cmd, **kwargs):
+            if cmd[1] == "ps":
+                return subprocess.CompletedProcess(
+                    cmd, 0, '{"running":true,"sheetsage2":false,"gpu_device":"cuda"}', ""
+                )
+            return subprocess.CompletedProcess(cmd, 0, table.get(cmd[1], ""), "")
+
+        with patch("ace_adapter.subprocess.run", side_effect=fake_run):
+            report = ace_adapter.discover(self.paths["ace"])
+        self.assertTrue(report["runtime"]["service_running"])
+        self.assertIs(report["runtime"]["sheetsage2_available"], False)
+        cover = report["controls"]["cover"]["dependencies"][0]
+        self.assertEqual(cover["name"], "sheet_sage2")
+        self.assertEqual(cover["availability"], "MISSING")
+
+    def test_e_music_source_dance_reuses_analyzer(self):
+        from unittest.mock import patch
+
+        source = self.root / "registered.wav"
+        source.write_bytes(b"audio")
+        row = {"sha256": ap.assets._sha256_file(source), "source": {"approval": "test"}}
+        with patch.object(ap, "audio_file", return_value=(source, row)), patch(
+            "music_review.run_bpm_analyzer", return_value={"bpm": 121.5, "duration": 10.0}
+        ) as analyzer:
+            result = ap.music_source(
+                self.root, argparse.Namespace(id="theme", target="dance")
+            )
+        analyzer.assert_called_once_with(source)
+        stored = json.loads(Path(result["analysis"]).read_text(encoding="utf-8"))
+        self.assertEqual(stored["bpm"], 121.5)
+        self.assertEqual(stored["source_sha256"], row["sha256"])
