@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 596,
+  "file_count": 598,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 19579,
-      "sha256": "bfa89cea6a97496681cd916af26a2cfd4e7795360bc13e3fa7e64f43ab5173fb"
+      "bytes": 19874,
+      "sha256": "93b744c6efcad68eea167faf4bc0dafb04edf9ffb01a41c1cbfe6a0863908a48"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 42294,
-      "sha256": "581312ed25b9cac301f2010d44aae60dee427ed1b0cf13ea0adfe9509fbcfc31"
+      "bytes": 45468,
+      "sha256": "0484d445225d6100e41788cea1310ab2dfded316ef7574330b7ee8f3aefadf77"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1197,8 +1197,8 @@
     },
     {
       "path": "reports/drama-scene-audio-continuity-development-plan.md",
-      "bytes": 39043,
-      "sha256": "0d3de6124a2b5524b2d79e66d2efd5a57f774e4262833483f4cb55a2cf85247b"
+      "bytes": 39760,
+      "sha256": "c70c444659213168d27f7e12b4d41b7c452f1ee8d3f02ab9eb96abb4f06ef54c"
     },
     {
       "path": "reports/p5-capability-acceptance.md",
@@ -1317,8 +1317,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 82693,
-      "sha256": "8fd4453b36a737934cf002ff292fd5673d756a785a6611108d2e548e85c79058"
+      "bytes": 83524,
+      "sha256": "d66d99ad92e0c93f5b022c48271057aeabd9938ffd7e167f0646b82eb7689889"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1472,8 +1472,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 160460,
-      "sha256": "a59076dd292e4ea10d6574833343bd3053472f6d3af9bbf2e80acda4c907c6bd"
+      "bytes": 160695,
+      "sha256": "e8ee5e50dcaacb9012db493242bbebfc4da99db3c5acbd8b92915fbd3e285065"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1587,8 +1587,8 @@
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
-      "bytes": 20952,
-      "sha256": "7d8197997bf9173c90dc5588d80da5a92fbaa3b830ad8078e6ea3b02b471cb6a"
+      "bytes": 21697,
+      "sha256": "789c84eb7a23f4e424820f99167fd4ebbc38465e39c69574648f81a9020f80b0"
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
@@ -1597,8 +1597,8 @@
     },
     {
       "path": "skills/drama-director/references/dramatic-design.md",
-      "bytes": 15749,
-      "sha256": "a0dc5633478b25a2926a962ac9524ee1e55ec430dea63df06f39b2e3fb6b6f3b"
+      "bytes": 15684,
+      "sha256": "1e4b2137af86423a87dfb8b03c86fc25fc3e2a73411482988498584c25a9013e"
     },
     {
       "path": "skills/drama-director/references/episode-workflow.md",
@@ -2061,6 +2061,11 @@
       "sha256": "5e4455e6a149dd7c171c005fa146178e124b59a21dfeb6f6f820cf236c47601a"
     },
     {
+      "path": "tests/test_audio_production.py",
+      "bytes": 10825,
+      "sha256": "4139df6f863a3e92120ffa8f4a757c0ffbc2c6f4502e3ac3752779cc72d700d8"
+    },
+    {
       "path": "tests/test_director_style.py",
       "bytes": 3405,
       "sha256": "ea5c64d5d19c525f56c60a4be733b447c3d25cf5e5032b8d40f0ce6108849978"
@@ -2166,9 +2171,14 @@
       "sha256": "504ca1e076975b57ec8241d43a9248e9d61c6c4c0208ce8fd4f91c5335eadcf5"
     },
     {
+      "path": "tools/audio_production.py",
+      "bytes": 29873,
+      "sha256": "bd12320ca06a6178e7eee2e94aa6f462ea256ff4c7f5ca135a9a66c0cd813875"
+    },
+    {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 36896,
-      "sha256": "8e96d9fdd26f34302c3ffec9974881ed51ba4f30b462e33bddd742873bd1f0dd"
+      "bytes": 37226,
+      "sha256": "74dda804dce33570b33fe1191885f9f7e1d3112bd97edb748a8cf086bc8f5c2f"
     },
     {
       "path": "tools/build_launcher_exe.py",
@@ -2182,8 +2192,8 @@
     },
     {
       "path": "tools/capability_decision.py",
-      "bytes": 65827,
-      "sha256": "1eea8a149cf350d86139c928d44b74156b3305a8134a73939538162f871ddde8"
+      "bytes": 66806,
+      "sha256": "b794b665fffca0c35133dcddbca2af974399221b8ccde0947b53be176a4997c6"
     },
     {
       "path": "tools/capability_engine.py",
@@ -2352,8 +2362,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 41706,
-      "sha256": "bdaf53900a14d2d8d4f81cfcb8aeb328d4f33f8482b805f71c892060afeb0b9d"
+      "bytes": 42477,
+      "sha256": "fea6c46b7639e57c01005dfce7182c8c6c2dd2afeab0bf1a89c6cc704bbc571e"
     },
     {
       "path": "tools/gen_image.py",

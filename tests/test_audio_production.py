@@ -1,0 +1,283 @@
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import audio_production as ap
+import gen_build_config as gen
+import capability_decision as cd
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs FFmpeg")
+class Audio(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="声音-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.planpath = self.root / ap.PLAN
+        self.planpath.parent.mkdir(parents=True)
+        self.jobs = [
+            dict(job_id=k, duration_seconds=4, scene_time_range=[4 * i, 4 * i + 4])
+            for i, k in enumerate("AB")
+        ]
+        self.plan = dict(
+            audio_strategy="dialogue_drive",
+            voice_profiles=[
+                dict(
+                    voice_id="V",
+                    character_id="C",
+                    reference_audio_id="voice",
+                    language="zh",
+                )
+            ],
+            dialogue_lines=[
+                dict(
+                    line_id="L",
+                    character_id="C",
+                    voice_profile_id="V",
+                    text="试音",
+                    audio_asset_id="line",
+                )
+            ],
+            scenes=[
+                dict(
+                    scene_id="SC",
+                    jobs=self.jobs,
+                    scene_timeline=dict(
+                        dialogue_events=[
+                            dict(
+                                event_id="D",
+                                line_id="L",
+                                character_id="C",
+                                start=3.5,
+                                end=4.5,
+                            )
+                        ],
+                        sound_events=[
+                            dict(event_id="S", start=1, end=2, audio_asset_id="door")
+                        ],
+                    ),
+                )
+            ],
+        )
+        self.planpath.write_text(json.dumps(self.plan), encoding="utf8")
+        for i, (aid, kind) in enumerate(
+            [("voice", "voice_sample"), ("line", "dialogue"), ("door", "sfx")]
+        ):
+            path = self.root / (aid + ".wav")
+            with wave.open(str(path), "wb") as f:
+                f.setparams((1, 2, 48000, 0, "NONE", ""))
+                f.writeframes((1000 + i).to_bytes(2, "little") * 48000)
+            ap.register(
+                self.root,
+                argparse.Namespace(
+                    file=path,
+                    kind=kind,
+                    id=aid,
+                    line="L",
+                    character="C",
+                    sha256=ap.assets._sha256_file(path),
+                    approval="synthetic fixture",
+                ),
+            )
+        self.cfg = dict(
+            mode="drama",
+            engine="tela",
+            scenes={"from": "director_plan"},
+            output={"fps": 24},
+        )
+        (self.root / "task/build-config.json").write_text(json.dumps(self.cfg))
+        (self.root / "prompts").mkdir()
+        for n in ("01", "02"):
+            (self.root / f"prompts/job{n}.md").write_text("## H3 BODY\ntest")
+        self.cfg["scenes"]["prompt_file"] = "prompts/job{nn}.md"
+        (self.root / "task/build-config.json").write_text(json.dumps(self.cfg))
+
+    def test_extract(self):
+        args = argparse.Namespace(file=self.root / "voice.wav", start=0.25, end=0.75)
+        clip = ap.extract(self.root, args)
+        self.assertEqual(clip["status"], "UNREVIEWED")
+        self.assertEqual(ap.samples(Path(clip["output"])), 24000)
+        self.assertEqual(ap.extract(self.root, args), clip)
+        args.end = 2
+        with self.assertRaises(ValueError):
+            ap.extract(self.root, args)
+        self.assertEqual(len(list((self.root / "audio/auditions").iterdir())), 1)
+
+    def test_preview(self):
+        from unittest.mock import patch
+
+        paths = {k: self.root / k for k in ap.LAYOUT}
+        for k, (_, files) in ap.LAYOUT.items():
+            for f in files:
+                path = paths[k] / f
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+        with patch.object(ap, "locations", return_value=paths):
+            for backend in ("index", "moss", "ace"):
+                result = ap.render(
+                    self.root,
+                    argparse.Namespace(
+                        backend=backend,
+                        line="L",
+                        prompt="test",
+                        seconds=3,
+                        seed=0,
+                        execute=False,
+                    ),
+                )
+                self.assertEqual(result["status"], "NOT_RUN")
+                self.assertFalse(Path(result["output"]).exists())
+
+    def test_mix(self):
+        folder, doc = ap.compose(self.root, self.plan, True)
+        self.assertEqual(ap.samples(folder / "master.wav"), 384000)
+        self.assertEqual(ap.compose(self.root, self.plan, True)[1], doc)
+
+        def pcm(file):
+            with wave.open(str(file)) as f:
+                return f.readframes(f.getnframes())
+
+        combined = b"".join(pcm(self.root / doc["tracks"][j]["file"]) for j in "AB")
+        self.assertEqual(combined, pcm(folder / "dialogue.wav"))
+        self.assertNotEqual(combined, pcm(folder / "master.wav"))
+        self.assertTrue(any(combined[4 * 48000 * 4 - 100 : 4 * 48000 * 4 + 100]))
+        items, _, _ = gen.collect_segments(self.root, self.cfg)
+        self.assertEqual(items[1]["audio_file"], doc["tracks"]["B"]["file"])
+        (folder / "B.drive.wav").write_bytes((folder / "A.drive.wav").read_bytes())
+        with self.assertRaises(ValueError):
+            ap.compose(self.root, self.plan)
+
+    def test_real_drama_discovery(self):
+        plan = json.loads(
+            (ROOT / "examples/drama/drama-plan.example.json").read_bytes()
+        )
+        plan["audio_strategy"] = "dialogue_drive"
+        for i, line in enumerate(plan["dialogue_lines"]):
+            vid = line["voice_profile_id"]
+            profile = next(v for v in plan["voice_profiles"] if v["voice_id"] == vid)
+            profile["reference_audio_id"] = "voice" + str(i)
+            line["audio_asset_id"] = "line" + str(i)
+        self.planpath.write_text(json.dumps(plan), encoding="utf8")
+        for i, line in enumerate(plan["dialogue_lines"]):
+            for j, (aid, kind) in enumerate(
+                [("voice", "voice_sample"), ("line", "dialogue")]
+            ):
+                path = self.root / f"{aid}{i}.wav"
+                with wave.open(str(path), "wb") as f:
+                    f.setparams((1, 2, 48000, 0, "NONE", ""))
+                    f.writeframes((2000 + i * 2 + j).to_bytes(2, "little") * 48000)
+                ap.register(
+                    self.root,
+                    argparse.Namespace(
+                        file=path,
+                        kind=kind,
+                        id=aid + str(i),
+                        line=line["line_id"],
+                        character=line["character_id"],
+                        sha256=ap.assets._sha256_file(path),
+                        approval="synthetic fixture",
+                    ),
+                )
+        (self.root / "prompts/job03.md").write_text("## H3 BODY\ntest")
+        folder, doc = ap.compose(self.root, plan, True)
+        jobs = cd.discover(self.root)["jobs"]
+        self.assertEqual(set(doc["tracks"]), {"S01", "S03"})
+        self.assertNotIn("dialogue_drive", jobs["S02"])
+        self.assertEqual(jobs["S01"]["dialogue_drive"], doc["tracks"]["S01"])
+        self.assertFalse(
+            [e for e in jobs["S01"]["model_binding_errors"] if "dialogue_drive" in e]
+        )
+        import jsonschema
+
+        jsonschema.validate(
+            plan, json.loads((ROOT / "schemas/drama-plan-v2.schema.json").read_bytes())
+        )
+
+    def test_guard(self):
+        self.assertEqual(ap.drive_tracks(self.root, {}, {}), {})
+        with self.assertRaises(ValueError):
+            ap.drive_tracks(self.root, self.plan, dict(engine="comfyui"))
+        self.plan["dialogue_lines"][0]["text"] = "updated"
+        with self.assertRaises(ValueError):
+            ap.schedule(self.root, self.plan)
+        self.plan["dialogue_lines"][0]["text"] = "试音"
+        sample, _ = ap.audio_file(self.root, "voice", "voice_sample")
+        sample.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            ap.schedule(self.root, self.plan)
+
+    def test_grid_tail_removal(self):
+        folder, doc = ap.compose(self.root, self.plan, True)
+        scenes = []
+        for jid in ("A", "B"):
+            file = self.root / (jid + ".mp4")
+            ap.ff(
+                "-f",
+                "lavfi",
+                "-i",
+                "color=size=64x64:duration=4.25:rate=24",
+                "-c:v",
+                "libx264",
+                file,
+            )
+            scenes.append(dict(id=jid, file=file.name, seconds=4))
+        (self.root / "project.json").write_text(
+            json.dumps(dict(mode="drama", scenes=scenes))
+        )
+        result = ap.mux(self.root, folder, doc, None)
+        self.assertEqual(int(result["streams"][0]["nb_frames"]), 192)
+        self.assertEqual(result["status"], "UNREVIEWED")
+
+    def test_mux(self):
+        folder, doc = ap.compose(self.root, self.plan, True)
+        video = self.root / "video.mp4"
+        ap.ff(
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=64x64:duration=8:rate=24",
+            "-c:v",
+            "libx264",
+            video,
+        )
+        proc = subprocess.check_output(
+            [
+                sys.executable,
+                "-B",
+                "-X",
+                "utf8",
+                str(ROOT / "scripts/h3av.py"),
+                "audio",
+                "mux",
+                "--project",
+                str(self.root),
+                "--video",
+                str(video),
+                "--replace-audio",
+            ]
+        )
+        dest = json.loads(proc)["output"]
+        info = json.loads(
+            subprocess.check_output(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "stream=codec_type,duration",
+                    "-of",
+                    "json",
+                    dest,
+                ]
+            )
+        )
+        self.assertEqual([s["codec_type"] for s in info["streams"]], ["video", "audio"])
+        self.assertAlmostEqual(float(info["streams"][1]["duration"]), 8, places=2)

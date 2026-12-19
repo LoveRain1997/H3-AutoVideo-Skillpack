@@ -342,6 +342,7 @@
             "type": "boolean",
             "description": "True only when the speaker's face is readable on screen during the line. A voiceover line with a visible character keeps face_visible true (the face is on screen) but vocal_mode voiceover — the lips must stay closed."
           },
+          "audio_asset_id": {"type":"string","minLength":1},
           "voice_profile_id": {
             "type": "string",
             "pattern": "^VOICE-",
@@ -607,6 +608,11 @@
     "updated_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "audio_strategy": {
+      "enum": ["native_av", "voice_reference", "dialogue_drive"],
+      "default": "native_av",
+      "description": "未声明沿用原生。voice_reference 未验证时阻断，不能替换为强制音轨。"
     },
     "voice_profiles": {
       "type": "array",
@@ -2633,6 +2639,8 @@
       ],
       "description": "One sound that happens at a known moment, bound to the visible event that causes it. Sustained beds belong in audio_direction; this track is for events.",
       "properties": {
+        "audio_asset_id": {"type":"string","minLength":1},
+        "gain_db": {"type":"number","minimum":-96,"maximum":24},
         "event_id": {
           "type": "string",
           "pattern": "^SND-"
@@ -2739,6 +2747,8 @@
               "continuity"
             ],
             "properties": {
+              "audio_asset_id": {"type":"string","minLength":1},
+              "gain_db": {"type":"number","minimum":-96,"maximum":24},
               "bed_id": {
                 "type": "string"
               },
@@ -2775,6 +2785,8 @@
               "source"
             ],
             "properties": {
+              "audio_asset_id": {"type":"string","minLength":1},
+              "gain_db": {"type":"number","minimum":-96,"maximum":24},
               "description": {
                 "type": "string",
                 "minLength": 1
@@ -2797,6 +2809,8 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "audio_asset_id": {"type":"string","minLength":1},
+            "gain_db": {"type":"number","minimum":-96,"maximum":24},
             "description": {
               "type": "string"
             },

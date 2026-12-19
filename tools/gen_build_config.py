@@ -327,14 +327,25 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
         source.update({"file": rel(root, path), "sha256": sha(path)})
         raw = read_json(path, f"段来源 {src}")
         if src == "director_plan":
+            import audio_production
+            try:
+                drive = audio_production.drive_tracks(root,raw,cfg)
+            except (OSError, ValueError, KeyError) as exc:
+                raise GenError(f"音轨未就绪，请核对 audio plan / compose：{exc}") from exc
             items = []
             for scene in raw.get("scenes") or []:
                 for job in scene.get("jobs") or []:
+                    jid = job.get("job_id") or job.get("id")
+                    track = drive.get(jid) or {}
+                    prior = ((sc.get("overrides") or {}).get(jid) or {}).get("audio_file")
+                    if prior and prior != track.get("file") and (track or str(prior).startswith("audio/mixes/")):
+                        raise GenError(f"{jid}: 旧 audio_file 与声音策略冲突，核对后移除旧覆盖")
                     items.append({
-                        "id": job.get("job_id") or job.get("id"),
+                        "id": jid,
+                        **({"dialogue_drive":track} if track else {}),
                         "seconds": job.get("duration_seconds", job.get("seconds")),
                         "scene_id": scene.get("scene_id") or scene.get("id"),
-                        "audio_file": job.get("audio_file"),
+                        "audio_file": track.get("file") or job.get("audio_file"),
                         "shots": job.get("shots", 1),
                         "render_strategy": job.get("render_strategy"),
                     })

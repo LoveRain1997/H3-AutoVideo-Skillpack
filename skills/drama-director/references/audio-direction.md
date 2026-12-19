@@ -1,7 +1,9 @@
 # 声音导演（对白 / 旁白 / 画外音 / 音效 / 环境声 / 音乐 / 跨 Job 连续性）
 
 > 适用：`drama-director` 的整集、场景与 Job 设计阶段。本文件是方法层，写进 `drama-plan.json` 的结构以 `schemas/drama-plan-v2.schema.json` 为准。
-> 前提：短剧没有后期配音。对白、旁白、画外音、呼吸、环境声、动作音效、现场音乐与观众配乐全部由 H3 在生成时完成。声音不是画面的备注，而是与表演、机位同等的一等设计对象。
+> 先确定全片声音来源。旧工程和未指定的计划沿用 H3 原生声画（native_av）。用户需要稳定角色音色或外部对白时，先试音、确认角色与样本、制作台词，再按场景编排。选择 dialogue_drive 前确认 Tela CLI 与终混替换范围。操作见根目录 USAGE.md 的「短剧声音」。
+>
+> 对白驱动时，按已审台词的真实时长设计口型、换气、抢话与听者反应。跨 Job 的话只制作一次，保留场景时钟和切点前后的语气。仅对白送入驱动槽。环境声、音效、配乐在母轨按事件叠加，替换原声前逐项核对遗漏的呼吸、脚步及画外声。原生提示词规则用于描述画面与声音意图，不承诺后期保留原声。
 >
 > **声音戏剧性先判断**：声音桥的来源/方向/进出、听音视角、静默设计先按 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的声音部分定；本文件负责把它落成 `audio_direction` / `overall_soundscape` / `non_diegetic_music` 的可执行字段。
 
@@ -68,6 +70,8 @@ a measured natural cadence, and a subtle northern Mandarin accent.
 - 没有真实参考音频时，只能说“用固定文字提高一致性”，不能声称已经克隆/锁定真实声纹。
 
 ### 1.3 `<Audio N>`：音色参考不是整段音频复制
+
+下述规则仅适用于已验证的音色参考槽。当前自动构建未开放 voice_reference。IndexTTS 的试音样本只供合成台词使用，不能把样本填进 Tela 强制音频，也不要给对白驱动虚构参考编号。
 
 H3 Ref2VA 可以用 `<Audio N>` 参考说话人的 voice timbre 与 delivery，但它必须绑定目标 speaker，关系写 `reference`：
 
