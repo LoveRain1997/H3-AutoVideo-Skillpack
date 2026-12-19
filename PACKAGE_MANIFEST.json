@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 62318,
-      "sha256": "e0fbe8c46e3506e4fcf8aadba5b6eb9ed4864034c6d3c2e539604441fcfb18c9"
+      "bytes": 63158,
+      "sha256": "f755bc8675c9f20063e9cb6763b698d4c3314389e9c6510f94c7074e8ae81a36"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "references/ace-music.md",
-      "bytes": 19339,
-      "sha256": "8b44c74792fb6498b80f1e872892883cbbd93e852b43e7605e32c7d5696f62ae"
+      "bytes": 24602,
+      "sha256": "3d2c4cf9d97f19055685b60c27bf94d5547f5f0e5c1237e592162dee62927493"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -1807,8 +1807,8 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 16706,
-      "sha256": "06847214d8ac683a6a972339970e5675a917ad74ada0c41ef0f349bc459caae4"
+      "bytes": 19194,
+      "sha256": "59fb7ec4c7ac545ae62b3114b0833cdf270cf8e74121cc372511808ea1ffa850"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
@@ -2127,8 +2127,8 @@
     },
     {
       "path": "tests/test_audio_production.py",
-      "bytes": 47299,
-      "sha256": "dd798fc439787b6957b1b76e3ddb8ad7ef627a7012c03512d9e685bb2b35cd5d"
+      "bytes": 72851,
+      "sha256": "9f45dba1b810f6220eebbc601af92aee056695c8754c6f81bf0d9e4a84416d62"
     },
     {
       "path": "tests/test_delivery_trim.py",
@@ -2197,8 +2197,8 @@
     },
     {
       "path": "tools/ace_adapter.py",
-      "bytes": 10662,
-      "sha256": "969b86b5b8873e127fd1dfdb24ea58ae6ea398b335a379e32652ef77d84c431b"
+      "bytes": 26151,
+      "sha256": "08e4a66c1e2a712699c71514d3226f26547f0d2d8fb908312a99c3fa7412066d"
     },
     {
       "path": "tools/add_lora.py",
@@ -2267,8 +2267,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 58359,
-      "sha256": "e47b53c2a5043a85b3963c18f28f60b7949b91d9615493c977fb9933bc0cac2a"
+      "bytes": 76399,
+      "sha256": "2096e71a1b3d5a26f28f69c78fffe59b0adb60f345a6e80676f57d52b94d37ac"
     },
     {
       "path": "tools/build_drama_job_context.py",

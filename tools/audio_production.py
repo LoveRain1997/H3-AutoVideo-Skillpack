@@ -918,28 +918,67 @@ def prepare(root, args, plan=None):
                 request["lyrics"] = lyrics
             if len(args.prompt) + len(lyrics or "") > 4096:
                 raise ValueError("ACE 描述与歌词合计不能超过 4096 字符")
+            plan_text = None
+            score_text = None
+            reference_source = None
             if control is not None:
-                mapped = ace_adapter.map_control(control)
+                mapped = ace_adapter.map_control(control, base_dir=root)
                 capabilities = ace_adapter.discover(base)
-                plan_support = capabilities["controls"].get("plan", {})
-                if not plan_support.get("supported"):
-                    raise ValueError(
-                        "已安装的 ACE 未提供 plan 控制，不能提交结构化音乐控制："
-                        + str(plan_support.get("evidence"))
+                unsupported = [
+                    name for name in mapped["capabilities_required"]
+                    if not capabilities["controls"].get(name, {}).get("supported")
+                ]
+                if unsupported:
+                    details = "; ".join(
+                        f"{name}: {capabilities['controls'].get(name, {}).get('evidence')}"
+                        for name in unsupported
                     )
-                text = ace_adapter.plan_text(mapped)
-                # Director target (music_control) and submitted ACE plan fields are
-                # recorded separately; the plan text itself is saved beside the candidate.
+                    raise ValueError("已安装的 ACE 不支持所需控制（不静默降级）：" + details)
+                # Director target (music_control) and submitted ACE inputs are recorded
+                # separately; see docs in references/ace-music.md.
                 request["music_control"] = mapped["intent"]
-                request["ace_plan"] = {
-                    "schema": ace_adapter.PLAN_SCHEMA,
-                    "fields": mapped["fields"],
-                    "priorities": mapped["priorities"],
-                    "unspecified": mapped["unspecified"],
-                    "plan_sha256": _sha256_text(text),
-                    "ace_version": capabilities.get("version"),
+                controls_meta = {
+                    "limitations": mapped["limitations"],
+                    "warnings": mapped["warnings"],
+                    "flags": mapped["flags"],
                 }
-                plan_text = text
+                if mapped["fields"]:
+                    plan_text = ace_adapter.plan_text(mapped)
+                    request["ace_plan"] = {
+                        "schema": ace_adapter.PLAN_SCHEMA,
+                        "fields": mapped["fields"],
+                        "priorities": mapped["priorities"],
+                        "unspecified": mapped["unspecified"],
+                        "plan_sha256": _sha256_text(plan_text),
+                        "ace_version": capabilities.get("version"),
+                        "conflicts": mapped["conflicts"],
+                    }
+                if mapped["score"] is not None:
+                    score_text = mapped["score"]["_text"]
+                    controls_meta["score"] = {
+                        k: v for k, v in mapped["score"].items() if k != "_text"
+                    }
+                for name in ("write_score", "score_output", "whole_song"):
+                    if mapped[name] is not None:
+                        controls_meta[name] = mapped[name]
+                if mapped["reference_audio"] is not None:
+                    ref = mapped["reference_audio"]
+                    reference_source = ref["path"]
+                    controls_meta["reference_audio"] = {
+                        k: v for k, v in ref.items() if k != "path"
+                    }
+                    try:
+                        ref_streams = probe(Path(reference_source))
+                        ref_duration = float(ref_streams[0]["duration"])
+                    except (OSError, subprocess.SubprocessError, KeyError, IndexError, ValueError) as exc:
+                        raise ValueError(f"无法读取参考音频时长：{exc}") from exc
+                    if float(args.seconds) > ref_duration + 1e-6:
+                        raise ValueError(
+                            f"参考音频翻唱时长上限：请求 {format(float(args.seconds), 'g')}s "
+                            f"超过参考音频 {ref_duration:.2f}s（已安装源码限制）"
+                        )
+                    controls_meta["reference_audio"]["duration_seconds"] = round(ref_duration, 3)
+                request["ace_controls"] = controls_meta
         if backend == "moss":
             request["weights"] = str(paths["effects"])
         inputs = {}
@@ -961,8 +1000,13 @@ def prepare(root, args, plan=None):
         install_fingerprint=version,
         output=str(folder / filename),
     )
-    if backend == "ace" and "ace_plan" in request:
-        job["plan_text"] = plan_text
+    if backend == "ace" and "ace_controls" in request:
+        if "ace_plan" in request:
+            job["plan_text"] = plan_text
+        if score_text is not None:
+            job["score_text"] = score_text
+        if reference_source is not None:
+            job["reference"] = {"source": reference_source}
     return job
 
 
@@ -988,6 +1032,38 @@ def cached(job):
             or _sha256_text(plan_path.read_text(encoding="utf-8")) != expected
         ):
             raise ValueError(f"候选缓存已变化 {path}")
+    controls = job["request"].get("ace_controls") if job.get("backend") == "ace" else None
+    if controls:
+        if controls.get("score"):
+            score_path = path.parent / "score.abc"
+            expected = controls["score"]["sha256"]
+            if (
+                receipt.get("ace_score_sha256") != expected
+                or not score_path.is_file()
+                or _sha256_text(score_path.read_text(encoding="utf-8")) != expected
+            ):
+                raise ValueError(f"候选缓存已变化 {path}")
+        if controls.get("reference_audio"):
+            ref_path = path.parent / controls["reference_audio"]["file"]
+            expected = controls["reference_audio"]["sha256"]
+            if (
+                receipt.get("reference_audio_sha256") != expected
+                or not ref_path.is_file()
+                or assets._sha256_file(ref_path) != expected
+            ):
+                raise ValueError(f"候选缓存已变化 {path}")
+        if controls.get("score_output"):
+            meta = receipt.get("score_output") or {}
+            name = meta.get("file")
+            if (
+                not isinstance(name, str)
+                or not name
+                or "/" in name
+                or "\\" in name
+                or not (path.parent / name).is_file()
+                or assets._sha256_file(path.parent / name) != meta.get("sha256")
+            ):
+                raise ValueError(f"候选缓存已变化 {path}")
     return dict(receipt, output=str(path))
 
 
@@ -1026,7 +1102,40 @@ def publish(job, generate):
                 if plan_sha != _sha256_text(job["plan_text"]):
                     raise ValueError("ACE 计划文件缺失或与请求不一致")
                 receipt["ace_plan_sha256"] = plan_sha
+            controls = job["request"].get("ace_controls") or {}
+            if controls.get("score"):
+                score_path = stage / "score.abc"
+                score_sha = (
+                    _sha256_text(score_path.read_text(encoding="utf-8"))
+                    if score_path.is_file()
+                    else None
+                )
+                if score_sha != controls["score"]["sha256"]:
+                    raise ValueError("ACE 输入乐谱文件缺失或与请求不一致")
+                receipt["ace_score_sha256"] = score_sha
+            if controls.get("reference_audio"):
+                ref_meta = controls["reference_audio"]
+                ref_path = stage / ref_meta["file"]
+                if (
+                    not ref_path.is_file()
+                    or assets._sha256_file(ref_path) != ref_meta["sha256"]
+                ):
+                    raise ValueError("ACE 参考音频文件缺失或与请求不一致")
+                receipt["reference_audio_sha256"] = ref_meta["sha256"]
+            if controls.get("score_output"):
+                fmt = controls["score_output"]["format"]
+                name = f"score-output.{fmt}"
+                score_out = stage / name
+                if not score_out.is_file():
+                    raise ValueError("请求了乐谱输出但 ACE 未写出乐谱文件：" + name)
+                receipt["score_output"] = {
+                    "file": name,
+                    "format": fmt,
+                    "sha256": assets._sha256_file(score_out),
+                }
             assets.write_json_atomic(stage / "music-request.json", job["request"])
+        if job.get("receipt_extra"):
+            receipt.update(job["receipt_extra"])
         assets.write_json_atomic(stage / "result.json", receipt)
         stage.rename(folder)
 
@@ -1106,9 +1215,10 @@ def launch(jobs, log):
     if backend == "ace":
         (job,) = jobs
         req = job["request"]
+        controls = req.get("ace_controls") or {}
 
         def generate(out):
-            plan_path = Path(out).parent / "ace-plan.txt"
+            stage = Path(out).parent
             command = [
                 str(base / "bin/acemusic.exe"),
                 "run",
@@ -1120,9 +1230,34 @@ def launch(jobs, log):
                 str(req["seed"]),
             ]
             if job.get("plan_text") is not None:
+                plan_path = stage / "ace-plan.txt"
                 with plan_path.open("w", encoding="utf-8", newline="\n") as stream:
                     stream.write(job["plan_text"])
                 command += ["--plan", str(plan_path)]
+            if controls.get("score"):
+                score_path = stage / "score.abc"
+                with score_path.open("w", encoding="utf-8", newline="\n") as stream:
+                    stream.write(job["score_text"])
+                command += ["--score", str(score_path)]
+            if controls.get("reference_audio"):
+                ref_meta = controls["reference_audio"]
+                source = Path(job["reference"]["source"])
+                if assets._sha256_file(source) != ref_meta["sha256"]:
+                    raise ValueError("参考音频在执行前被修改")
+                ref_path = stage / ref_meta["file"]
+                shutil.copyfile(source, ref_path)
+                command += ["--cover", str(ref_path)]
+            if controls.get("score_output"):
+                fmt = controls["score_output"]["format"]
+                command += [
+                    "--score-output", str(stage / f"score-output.{fmt}"),
+                    "--score-format", fmt,
+                ]
+            flags = controls.get("flags") or {}
+            if flags.get("abc"):
+                command += ["--abc"]
+            if flags.get("whole_song"):
+                command += ["--whole-song"]
             command += ["-o", str(out), "--", req["prompt"]]
             run(
                 command,
@@ -1154,13 +1289,253 @@ def render(root, args):
         )
         if "ace_plan" in job["request"]:
             result["ace_plan"] = job["request"]["ace_plan"]
-            result["music_control"] = job["request"]["music_control"]
             result["plan_text"] = job["plan_text"]
+        if "ace_controls" in job["request"]:
+            result["ace_controls"] = job["request"]["ace_controls"]
+        if "music_control" in job["request"]:
+            result["music_control"] = job["request"]["music_control"]
         return result
     from audio_batch import execute
 
     execute(root, [job])
     return cached(job)
+
+
+def _retake_command(exe, song, at, seed, out):
+    return [
+        str(exe),
+        "retake",
+        "--json",
+        "--at",
+        format(at, "g"),
+        *(["--seed", str(int(seed))] if seed is not None else []),
+        "-o",
+        str(out),
+        song,
+    ]
+
+
+def retake(root, args):
+    """Prefix-keep retake of an ACE library song (never an arbitrary mid-interval edit)."""
+    import time
+
+    base = locations().get("ace")
+    if base is None:
+        raise ValueError("未配置 ACE 安装目录，请先运行 audio doctor")
+    info = doctor()["backends"]
+    if info["ace"]["missing"]:
+        raise ValueError("模型文件未就绪，请先运行 audio doctor")
+    song = str(getattr(args, "song", "") or "").strip()
+    if not song or song.startswith("-") or "\x00" in song or "\n" in song:
+        raise ValueError("需要 ACE 曲库歌曲 ID、唯一前缀或标题")
+    at = float(args.at)
+    if not math.isfinite(at) or not 0 < at < 600:
+        raise ValueError("--at 需要 0–600 秒之间的保留时长")
+    seed = getattr(args, "seed", None)
+    if seed is not None and int(seed) < 0:
+        raise ValueError("--seed 不能为负")
+    capabilities = ace_adapter.discover(base)
+    support = capabilities["controls"].get("retake", {})
+    if not support.get("supported"):
+        raise ValueError(
+            "已安装的 ACE 不支持 retake（不静默降级）：" + str(support.get("evidence"))
+        )
+    parent = None
+    parent_key = getattr(args, "parent_candidate", None)
+    if parent_key:
+        parent_key = identity(parent_key)
+        parent_dir = local(root, "audio/candidates/" + parent_key)
+        receipt_path = parent_dir / "result.json"
+        if not receipt_path.is_file():
+            raise ValueError("父候选不存在：" + parent_key)
+        parent_receipt = read(receipt_path)
+        parent_audio = parent_dir / "original.flac"
+        parent_sha = parent_receipt.get("sha256")
+        if parent_audio.is_file() and assets._sha256_file(parent_audio) != parent_sha:
+            raise ValueError("父候选文件与回执不一致：" + parent_key)
+        parent = {"key": parent_key, "sha256": parent_sha}
+    request = {
+        "mode": "retake",
+        "song": song,
+        "at_seconds": at,
+        "seed": int(seed) if seed is not None else None,
+    }
+    version = digest(
+        [(str(base / f), (base / f).stat().st_size, (base / f).stat().st_mtime_ns)
+         for f in LAYOUT["ace"][1]]
+    )
+    key = digest(["ace-retake", version, request, parent])
+    folder = local(root, "audio/candidates/" + key)
+    output = str(folder / "original.flac")
+    exe = base / "bin/acemusic.exe"
+    semantics = {
+        "keeps": "ACE 曲库歌曲 --at 秒之前的前缀",
+        "regenerates": "--at 之后的部分（可用新 seed）",
+        "not_supported": "任意局部区间替换或中段编辑；安装源码 Timeline.fork 只保留前缀 latent，"
+                         "切点之后仅留最多 256 帧原 PCM 作声学重叠，再重生成后续",
+        "resolution": "安装源码按 25 帧/秒定位切点（0.04 s/帧，需偶数帧）；CLI 秒数是否取整未实测",
+        "verification": "UNVERIFIED",
+    }
+    if not getattr(args, "execute", False):
+        return {
+            "status": "NOT_RUN",
+            "mode": "retake",
+            "backend": "ace",
+            "key": key,
+            "output": output,
+            "request": request,
+            "parent": parent,
+            "retake": semantics,
+            "command": _retake_command(exe, song, at, seed, output),
+        }
+    min_free_mb = int(getattr(args, "min_free_mb", 0) or 0)
+    if min_free_mb < 0:
+        raise ValueError("显存下限不能为负")
+    import task_control
+    from audio_batch import ace_session, exclusive_audio
+    import tela_window_plan as host
+
+    if task_control.active_tasks(root):
+        raise ValueError("工程有运行中或待核实的视频任务，请先检查 task status")
+    gpu = host.probe()["gpu"]
+    if min_free_mb and (not gpu or gpu["free_mb"] < min_free_mb):
+        raise ValueError(f"无法确认显存满足 {min_free_mb} MiB，请稍后续作")
+    log = local(root, f"logs/audio-ace-retake-{time.time_ns()}.log")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    job = dict(
+        backend="ace",
+        base=str(base),
+        request=request,
+        key=key,
+        inputs={},
+        install_fingerprint=version,
+        output=output,
+        receipt_extra={"retake": {**semantics, "request": request, "parent": parent}},
+    )
+    start = time.monotonic()
+
+    def generate(out):
+        subprocess.run(
+            _retake_command(exe, song, at, seed, out),
+            cwd=base,
+            stdout=log_stream,
+            stderr=subprocess.STDOUT,
+            check=True,
+            timeout=3600,
+            env=dict(os.environ, HF_HUB_OFFLINE="1"),
+        )
+
+    try:
+        with log.open("xb") as log_stream, exclusive_audio(), ace_session(job):
+            publish(job, generate)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+        raise ValueError(
+            f"ace retake 执行失败，已完成的候选保留。查看 {log} ({type(exc).__name__})"
+        ) from exc
+    result = cached(job)
+    result["elapsed_seconds"] = round(time.monotonic() - start, 3)
+    return result
+
+
+def _song_score_command(exe, song, fmt, out):
+    return [str(exe), "score", "--json", "--format", fmt, "-o", str(out), song]
+
+
+def song_score(root, args):
+    """Export/transcribe an ACE library song's score (a library-side transcription,
+    not a transcription of the candidate audio and not the model-written score)."""
+    import time
+
+    base = locations().get("ace")
+    if base is None:
+        raise ValueError("未配置 ACE 安装目录，请先运行 audio doctor")
+    if doctor()["backends"]["ace"]["missing"]:
+        raise ValueError("模型文件未就绪，请先运行 audio doctor")
+    song = str(getattr(args, "song", "") or "").strip()
+    if not song or song.startswith("-") or "\x00" in song or "\n" in song:
+        raise ValueError("需要 ACE 曲库歌曲 ID、唯一前缀或标题")
+    fmt = args.format
+    capabilities = ace_adapter.discover(base)
+    support = capabilities["controls"].get("song_score", {})
+    if not support.get("supported"):
+        raise ValueError(
+            "已安装的 ACE 不支持 score 命令（不静默降级）：" + str(support.get("evidence"))
+        )
+    key = digest(["ace-song-score", fmt, song])
+    folder = local(root, "audio/scores/" + key)
+    output = str(folder / f"score.{fmt}")
+    exe = base / "bin/acemusic.exe"
+    command = _song_score_command(exe, song, fmt, output)
+    if not getattr(args, "execute", False):
+        return {
+            "status": "NOT_RUN",
+            "mode": "score",
+            "backend": "ace",
+            "key": key,
+            "output": output,
+            "song": song,
+            "format": fmt,
+            "source": "ace_library",
+            "verification": "UNVERIFIED",
+            "note": "score 命令导出的谱来自 ACE 曲库歌曲（安装源码可能走 SheetSage2），"
+                    "既不是候选音频的转录，也不是模型生成的 Score Output",
+            "command": command,
+        }
+    receipt_path = folder / "result.json"
+    if receipt_path.is_file():
+        receipt = read(receipt_path)
+        if assets._sha256_file(folder / receipt["file"]) != receipt["sha256"]:
+            raise ValueError("既有乐谱文件已变化")
+        return receipt
+    import task_control
+    from audio_batch import ace_session, exclusive_audio
+    import tela_window_plan as host
+
+    if task_control.active_tasks(root):
+        raise ValueError("工程有运行中或待核实的视频任务，请先检查 task status")
+    gpu = host.probe()["gpu"]
+    if not gpu:
+        raise ValueError("未能探测 GPU 状态，请稍后续作")
+    log = local(root, f"logs/audio-ace-score-{time.time_ns()}.log")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    job = dict(backend="ace", base=str(base), request={"song": song, "format": fmt},
+               key=key, inputs={}, install_fingerprint=digest(["ace-song-score", fmt, song]),
+               output=output)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
+        stage = Path(tmp) / "score"
+        stage.mkdir()
+        staged = stage / f"score.{fmt}"
+        try:
+            with log.open("xb") as stream, exclusive_audio(), ace_session(job):
+                subprocess.run(
+                    _song_score_command(exe, song, fmt, staged),
+                    cwd=base, stdout=stream, stderr=subprocess.STDOUT,
+                    check=True, timeout=900,
+                    env=dict(os.environ, HF_HUB_OFFLINE="1"),
+                )
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            raise ValueError(
+                f"ace score 执行失败。查看 {log} ({type(exc).__name__})"
+            ) from exc
+        if not staged.is_file() or staged.stat().st_size == 0:
+            raise ValueError("ACE 未写出乐谱文件：" + staged.name)
+        receipt = {
+            "schema": "ace-score/v1",
+            "mode": "score",
+            "backend": "ace",
+            "song": song,
+            "format": fmt,
+            "file": staged.name,
+            "sha256": assets._sha256_file(staged),
+            "bytes": staged.stat().st_size,
+            "source": "ace_library",
+            "verification": "UNVERIFIED",
+            "ace_version": capabilities.get("version"),
+        }
+        assets.write_json_atomic(stage / "result.json", receipt)
+        stage.rename(folder)
+    return receipt
 
 
 def extract(root, args):
@@ -1408,6 +1783,8 @@ def main(argv):
         "extract",
         "register",
         "render",
+        "retake",
+        "score",
         "music-source",
         "produce",
         "plan",
@@ -1423,6 +1800,8 @@ def main(argv):
                 "extract": "截取待审试音",
                 "register": "登记已审音频",
                 "render": "预览后端请求，显式 --execute 才执行",
+                "retake": "ACE 曲库歌曲保留前缀、重生成后段（默认只预览）",
+                "score": "导出 ACE 曲库歌曲的乐谱（abc/midi/musicxml，默认只预览）",
                 "music-source": "已确认音乐交给舞蹈分析、短剧或游戏",
                 "produce": "整集声音分批制作，默认只列待办，--execute 串行执行并续作",
                 "plan": "核对场景与音频资产",
@@ -1474,9 +1853,21 @@ def main(argv):
     run.add_argument(
         "--control-file",
         type=Path,
-        help="音乐控制意图 JSON（含 music_control：tempo/tonality/meter/language）",
+        help="音乐控制意图 JSON（含 music_control：tempo/tonality/meter/language/"
+             "score/write_score/score_output/reference_audio/whole_song）",
     )
     run.add_argument("--execute", action="store_true")
+    again = ops["retake"]
+    again.add_argument("--song", required=True, help="ACE 曲库歌曲 ID、唯一前缀或标题")
+    again.add_argument("--at", type=float, required=True, help="保留前缀的秒数")
+    again.add_argument("--seed", type=int, default=None)
+    again.add_argument("--parent-candidate", help="来源候选 key（记录新旧候选关系）")
+    again.add_argument("--min-free-mb", type=int, default=0)
+    again.add_argument("--execute", action="store_true")
+    sheet = ops["score"]
+    sheet.add_argument("--song", required=True, help="ACE 曲库歌曲 ID、唯一前缀或标题")
+    sheet.add_argument("--format", choices=list(ace_adapter.SCORE_FORMATS), default="abc")
+    sheet.add_argument("--execute", action="store_true")
     ops["extract"].add_argument("--file", type=Path, required=True)
     ops["extract"].add_argument("--start", type=float, default=0)
     ops["extract"].add_argument("--end", type=float, required=True)
@@ -1513,6 +1904,10 @@ def main(argv):
                     return 1
             elif args.action == "render":
                 result = render(root, args)
+            elif args.action == "retake":
+                result = retake(root, args)
+            elif args.action == "score":
+                result = song_score(root, args)
             elif args.action == "plan":
                 result = schedule(root, read(root / PLAN))
             else:

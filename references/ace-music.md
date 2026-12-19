@@ -99,7 +99,7 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
 | 服务与状态 | `ps --json` → `{"running": bool, "host": "http://127.0.0.1:23765"}`；`hardware --json` 给出 GPU 显存总量/空闲量与推荐配置；`serve --port`（默认取 `ACEMUSIC_HOST` 或 23765 起首个空闲端口）；`service start/stop`、`pause`、`stop`、`resume` | 本机实测：`ps --json` 返回 `host=http://127.0.0.1:23765`；`hardware --json` 返回 RTX 5080 15.9 GiB 总显存 / 14.0 GiB 空闲、推荐 `vllm` + `int8` |
 | 会拉起服务的命令 | `list`、`show` 在服务未运行时自动在后台启动服务并预热（`list --json` 实测输出 “Starting ACE Music in the background… / Ready · Startup 56.0s”） | **检查状态只用 `ps --json`**，不要用 `list` / `show` 探测（会占显存）；`plan --from <song>` 在服务已运行时才免启动 |
 
-本机安装布局：`E:\ACE-Music\{bin,config,data,models,runtime}`；`bin\acemusic.exe` 为调度入口。当前适配器 `audio_production.py` 只用了 `run --json --duration --lyrics-file --seed -o -- <caption>`，P2.2 起改为可带 plan 文件传递 `bpm / keyscale / timesignature / language`。
+本机安装布局：`E:\ACE-Music\{bin,config,data,models,runtime}`；`bin\acemusic.exe` 为调度入口。适配器（`audio_production.py`）默认只传 `run --json --duration --lyrics-file --seed -o -- <caption>`；Batch A 起按需追加 `--plan`，Batch B 起按需追加 `--score` / `--abc` / `--score-output` / `--score-format` / `--cover` / `--whole-song`，并可调用 `retake` / `score` 子命令。
 
 ### 适配器落点（`tools/ace_adapter.py`，Batch A：P2.2 + P2.4）
 
@@ -113,8 +113,23 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
   - 只下发明确给出的块；缺失的块不写进 plan 文件、不补默认 BPM/调性/拍号；`{}` 或未知字段/取值直接报错。
 - 候选与来源绑定：`prepare()` 把 `music_control`（导演目标 + priority）与 `ace_plan`（提交字段、priority、`unspecified`、`plan_sha256`、`ace_version`）写入 `music-request.json`；两者都进入候选 `key`（缓存身份），因此改控制字段就是新候选。`launch()` 在候选暂存目录写 `ace-plan.txt`（UTF-8、`\n` 行尾）并传 `acemusic run … --plan ace-plan.txt`；`publish()` 把 `ace_plan_sha256` 记入 `result.json`；`cached()` 额外校验 plan 文件存在且哈希未变，被改动即报“候选缓存已变化”。
 - 兼容：不带 `--control-file` 时请求字典、命令行、缓存 key 与旧版完全一致；短剧逐集队列里音乐项若带 `music_control` 也走同一路径。
-- 尚未接入适配器（Batch B 研究对象）：`--abc` / `--score` / `--cover` / `retake --at` / `--whole-song`（能力探测已报告支持，但调用与验收未做）。
 - 已从安装版 `options.py` / `lm/conditions.py` / `lm/stages.py` / `step15/pipeline.py` 读到的格式事实（不依赖官方文档）：bpm `0.08..300`；keyscale 以 `B♭ major`、`F# minor` 形式写入 plan；timesignature 只取 `/` 前分子、`1..32`；language 为 2–3 位代码、训练语言表含 `zh/ja/ko/en`；传 `--score` 时乐谱的 key/metre/tempo 作为默认 plan 值、显式给出的值优先；`plan_caption` 最长 2048 字符且会替换 plan 的 caption。
+
+### Batch B：Score / Score Output / Cover / Retake / Whole Song（`tools/ace_adapter.py` + `audio_production.py`）
+
+- 能力探测扩展：`audio ace-capabilities` 另读 `score --help` / `sheetsage2 --help`，新报告 `score`、`score_output`、`cover`、`whole_song`、`abc`、`song_score`、`sheet_sage2`；证据分级沿用 `DISCOVERED` → `INTEGRATED` → `EXECUTION_VERIFIED` / `CONTROL_OBSERVED` / `CONTROL_VERIFIED`，未做真实生成验证的继续标 `UNVERIFIED`（`verification.score_following` / `cover_preservation` / `retake_continuity` / `whole_song_equivalence` / `score_output_matches_audio` 均为 `UNVERIFIED`）。不支持的接口在校验阶段直接报“不静默降级”，不会退回成 Caption 文字。
+- `music_control` 新增块（与 Batch A 的 `tempo` / `tonality` / `meter` / `language` 同一 JSON，不另建计划文件）：
+  - `score: {source, purpose?, priority?}`：工程内 `.abc` 文件，确定性锚点校验（必须有 `K:` 头，且 `K:` 后至少一个含音符并以 `|` 收尾的完整小节，对应安装版 `completed_abc_prefix` 要求）。乐谱头 `K:` / `M:` / `Q:` 只提取为 `score.metas` 用于记录与冲突提示（与安装版 `score_metas` 同规则）；显式 plan 字段优先，差异记入 `ace_plan.conflicts.overridden_by_music_control`；Caption 文本不解析。生成时随候选保存为 `score.abc` 并传 `--score`。
+  - `write_score: {priority?}` → 传 `--abc`（先让模型写 ABC 再生成）。
+  - `score_output: {format: abc|midi|musicxml}` → 传 `--score-output <候选目录>/score-output.<fmt>` 与 `--score-format`；`publish()` 要求该文件实际存在并记 `result.json.score_output = {file, format, sha256}`，缺失即报错（不静默忽略）；`cached()` 校验其哈希。
+  - `reference_audio: {source, preserve?, allow_changes?, priority?}`：工程内参考音频，复制为 `reference-audio.<ext>` 随候选保存并传 `--cover`；`preserve` / `allow_changes` 只记录为导演意图并附 `UNVERIFIED` 提示（安装版只有 `--cover` 固定参考条件，无独立保留/改写参数）。执行前校验源文件哈希，被改即报错；请求时长超过参考音频时长（ffprobe 实测）直接拒绝（安装源码限制）。`publish()` / `cached()` 校验随候选保存的参考文件哈希。
+  - `whole_song: {priority?}` → 传 `--whole-song`。
+  - 只写给出的块：控制字段为空时不生成 `ace-plan.txt`；只有非 plan 控制时 `request.ace_controls` 记录限制/警告/标志与输入哈希，同样进入候选 key。`limitations` 记录如 `6/8` 只下发分子 `6`、分母 `8` 未受结构化控制；`warnings` 记录 `required` 字段已提交但遵循度 `UNVERIFIED`、`preserve/allow_changes` 非原生参数等。
+- `audio retake --project P --song <ACE 曲库歌曲> --at <秒> [--seed N] [--parent-candidate <key>] [--execute]`：默认只返回命令预览（`NOT_RUN`）。安装源码 `timeline.py Timeline.fork` 的语义是保留前缀 latent 与 PCM、切点（25 帧/秒，需偶数帧）之后仅重叠最多 256 帧原 PCM 再重生成后续；**不是任意局部区间替换或中段编辑**，预览与回执中的 `retake.not_supported` / `resolution` / `verification: UNVERIFIED` 如实标注。`--parent-candidate` 校验父候选存在及文件哈希并在回执记录 `retake.parent = {key, sha256}`；新候选写入独立目录，不覆盖原文件。
+- `audio score --project P --song <ACE 曲库歌曲> --format abc|midi|musicxml [--execute]`：调用 `acemusic score` 导出/转写曲库歌曲乐谱到 `audio/scores/<key>/score.<fmt>`，回执 `source: ace_library`、`verification: UNVERIFIED`。这是曲库侧转录，既不是候选音频的转录，也不是模型输出 Score。
+- 三类 Score 在数据里保持分开：输入 Score（`ace_controls.score`）、模型输出 Score（`result.json.score_output`）、曲库/音频转录 Score（`audio/scores/.../result.json`）；最终权威仍是实际音频。
+- 真机预览（2026-12-19，`E:\ACE-Music` 0.3.2）：`music_control` 同时给出 `tempo 104 required`、`E-flat major`、`6/8`、`score=motif.abc`、`score_output abc`、`reference_audio=reference.wav(3s)` 时，`audio render` 预览返回 `NOT_RUN`、`ace_plan.conflicts`（乐谱头 `E minor/4/4` 被显式字段覆盖 `keyscale, timesignature`）、`limitations`（6/8 分母未受控）、`warnings`（required UNVERIFIED、reference_audio 非原生）与 `flags.cover=true`；预览未创建候选/日志目录，`acemusic ps --json` 仍为 `running:false`。
+- 无 GPU 测试覆盖（`tests/test_audio_production.py` 类 `AceControlBatchB`）：B01 短 ABC 动机传入与 `--score/--abc/--score-output` 命令；B02 Score + Plan 冲突、6/8 分母限制、`required` 警告、调性写法边界；B03 Score Output 缺失报错/哈希绑定与 `audio score`；B04 参考音频越界、时长上限、命令传递、执行前篡改与回执哈希；B05 retake 预览/语义/父候选/执行不覆盖原候选；B06 `--whole-song`；B07 旧 Caption + Lyrics 路线不变；B08 各能力不支持时明确报错不静默降级；B09 输入乐谱被修改导致 key 变化与候选缓存失效；B10 预览不启动服务、不写候选或日志。真实生成与控制遵循度仍待授权后实测。
 
 ## 操作事实与已知限制（当前环境实测）
 

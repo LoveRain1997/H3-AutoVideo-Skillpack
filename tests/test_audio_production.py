@@ -861,7 +861,7 @@ class Audio(unittest.TestCase):
         self.assertEqual([s["codec_type"] for s in info["streams"]], ["video", "audio"])
         self.assertAlmostEqual(float(info["streams"][1]["duration"]), 8, places=2)
 
-class AcePlanControl(unittest.TestCase):
+class _AceFixture(unittest.TestCase):
     RUN_HELP = """Make a song and save its audio
 
 Options:
@@ -869,6 +869,7 @@ Options:
       --lyrics <lyrics>
       --lyrics-file <lyrics-file>
       --score-output <score-output>
+      --score-format <fmt>
       --plan <file>
       --abc
       --score <score>
@@ -876,8 +877,13 @@ Options:
       --whole-song
 """
     PLAN_HELP = "Write only the plan\n\nFields: bpm, caption, duration, keyscale, language, timesignature. Lines starting with # are ignored.\n"
-    RETAKE_HELP = "Keep a prefix and regenerate the rest\n\nOptions:\n      --at <at>\n"
+    RETAKE_HELP = "Keep a prefix and regenerate the rest\n\nOptions:\n      --at <at>\n      --seed <seed>\n"
+    SCORE_HELP = "Read, transcribe or export a song's score\n\nOptions:\n      --json\n      --format <format>\n      -o <output>\n"
     VERSION = "acemusic 0.3.2 (ACE Music V1 Flash)"
+    MOTIF = (
+        "X:1\nT:Original Character Motif\nM:4/4\nL:1/8\nQ:1/4=104\nK:Em\n"
+        "E2 G2 A2 B2 | A2 G2 E4 |\nG2 A2 B2 d2 | B2 A2 E4 |\n"
+    )
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="ace-plan-")
@@ -893,7 +899,7 @@ Options:
                 path.write_bytes(b"fixture")
         (self.paths["ace"] / "bin/acemusic.exe").write_bytes(b"exe")
 
-    def discover_patch(self, run_help=None, plan_help=None, retake_help=None):
+    def discover_patch(self, run_help=None, plan_help=None, retake_help=None, score_help=None):
         from unittest.mock import patch
 
         table = {
@@ -901,12 +907,22 @@ Options:
             "run": self.RUN_HELP if run_help is None else run_help,
             "plan": self.PLAN_HELP if plan_help is None else plan_help,
             "retake": self.RETAKE_HELP if retake_help is None else retake_help,
+            "score": self.SCORE_HELP if score_help is None else score_help,
         }
 
         def fake_run(cmd, **kwargs):
             return subprocess.CompletedProcess(cmd, 0, table.get(cmd[1], ""), "")
 
         return patch("ace_adapter.subprocess.run", side_effect=fake_run)
+
+    def write_asset(self, relative, data):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(data, str):
+            path.write_text(data, encoding="utf-8", newline="\n")
+        else:
+            path.write_bytes(data)
+        return path
 
     def ace_args(self, **overrides):
         values = dict(
@@ -924,6 +940,8 @@ Options:
         )
         return path
 
+
+class AcePlanControl(_AceFixture):
     def test_map_control_to_plan_fields(self):
         import ace_adapter
 
@@ -1120,3 +1138,466 @@ Options:
         rows = list(batch.requests(plan))
         self.assertEqual(rows[0]["backend"], "ace")
         self.assertEqual(rows[0]["control"], {"tempo": {"target_bpm": 60}})
+
+
+class AceControlBatchB(_AceFixture):
+    def caps(self, unsupported=()):
+        names = ("plan", "abc", "score", "cover", "score_output", "whole_song",
+                 "retake", "song_score")
+        return {
+            "version": "0.3.2",
+            "controls": {
+                name: {"supported": name not in unsupported, "evidence": "fixture"}
+                for name in names
+            },
+        }
+
+    def test_b01_abc_score_input_passing(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        self.write_asset("assets/motif.abc", self.MOTIF)
+        control = {
+            "score": {"source": "assets/motif.abc", "purpose": "theme_motif"},
+            "write_score": {},
+            "score_output": {"format": "abc"},
+        }
+        mapped = ace_adapter.map_control(control, base_dir=self.root)
+        self.assertEqual(mapped["fields"], {})
+        self.assertEqual(mapped["capabilities_required"], ["score", "abc", "score_output"])
+        self.assertEqual(
+            mapped["score"]["metas"], {"keyscale": "E minor", "timesignature": "4", "bpm": 104}
+        )
+        self.assertEqual(mapped["score"]["file"], "score.abc")
+        self.assertEqual(mapped["flags"], {"abc": True})
+        self.assertEqual(
+            mapped["intent"]["score"],
+            {"source": "assets/motif.abc", "purpose": "theme_motif", "priority": "preferred"},
+        )
+        # Deterministic anchor checks only: K: header and one complete bar are required.
+        with self.assertRaisesRegex(ValueError, "K:"):
+            ace_adapter.validate_abc("X:1\nE2 G2 |\n")
+        with self.assertRaisesRegex(ValueError, "小节"):
+            ace_adapter.validate_abc("X:1\nK:Em\nE2 G2\n")
+        bad = self.write_asset("assets/bad.abc", "X:1\nK:Em\nE2 G2\n")
+        with self.assertRaises(ValueError):
+            ace_adapter.map_control({"score": {"source": str(bad)}}, base_dir=self.root)
+
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            job = ap.prepare(self.root, self.ace_args(control=control, seconds=20))
+            legacy = ap.prepare(self.root, self.ace_args(control=None, seconds=20))
+            preview = ap.render(
+                self.root, self.ace_args(control=control, seconds=20, control_file=None)
+            )
+        self.assertEqual(job["request"]["ace_controls"]["score"]["sha256"], mapped["score"]["sha256"])
+        self.assertTrue(job["request"]["ace_controls"]["flags"]["abc"])
+        self.assertNotIn("bpm", job["request"].get("ace_plan", {}).get("fields", {}))
+        self.assertNotEqual(job["key"], legacy["key"])
+        self.assertNotIn("ace_controls", legacy["request"])
+        self.assertEqual(preview["status"], "NOT_RUN")
+        self.assertIn("score", preview["ace_controls"])
+
+        stage = self.root / "stage-b01"
+        stage.mkdir()
+        captured = {}
+
+        def fake_publish(j, fn):
+            fn(str(stage / "original.flac"))
+            captured["cmd"] = run_mock.call_args.args[0]
+
+        with patch.object(ap, "publish", side_effect=fake_publish), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ) as _:
+            with patch.object(subprocess, "run") as run_mock:
+                ap.launch([job], None)
+        cmd = captured["cmd"]
+        self.assertIn("--score", cmd)
+        self.assertEqual(
+            Path(cmd[cmd.index("--score") + 1]).read_text(encoding="utf-8"), self.MOTIF
+        )
+        self.assertIn("--abc", cmd)
+        self.assertIn("--score-format", cmd)
+        self.assertEqual(cmd[cmd.index("--score-format") + 1], "abc")
+        self.assertTrue(Path(cmd[cmd.index("--score-output") + 1]).name == "score-output.abc")
+        self.assertNotIn("--plan", cmd)
+        self.assertNotIn("--cover", cmd)
+        self.assertNotIn("--whole-song", cmd)
+        # Unsupported CLI score interface: refuses instead of degrading silently.
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps(unsupported=("score",))
+        ):
+            with self.assertRaisesRegex(ValueError, "不静默降级"):
+                ap.prepare(self.root, self.ace_args(control=control, seconds=20))
+
+    def test_b02_score_plan_conflict_limitations_and_required(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        self.write_asset("assets/motif.abc", self.MOTIF)
+        control = {
+            "tempo": {"target_bpm": 100, "priority": "required"},
+            "tonality": {"target": "E minor"},
+            "meter": {"target": "6/8"},
+            "score": {"source": "assets/motif.abc"},
+        }
+        mapped = ace_adapter.map_control(control, base_dir=self.root)
+        self.assertEqual(
+            mapped["fields"], {"bpm": 100, "keyscale": "E minor", "timesignature": "6"}
+        )
+        self.assertEqual(mapped["conflicts"]["overridden_by_music_control"], ["bpm", "timesignature"])
+        self.assertEqual(mapped["conflicts"]["score_metas"]["bpm"], 104)
+        self.assertTrue(any("meter_denominator" in item and "6/8" in item for item in mapped["limitations"]))
+        self.assertTrue(any("required" in item and "UNVERIFIED" in item for item in mapped["warnings"]))
+        plan = ace_adapter.plan_text(mapped).splitlines()
+        self.assertIn("bpm: 100", plan)
+        self.assertIn("keyscale: E minor", plan)
+        self.assertIn("timesignature: 6", plan)
+        self.assertFalse(any(line.startswith("caption:") for line in plan))
+        # Same numerator, different denominator: same submitted field, different limitation text.
+        three_four = ace_adapter.map_control({"meter": {"target": "3/4"}})
+        three_eight = ace_adapter.map_control({"meter": {"target": "3/8"}})
+        self.assertEqual(three_four["fields"]["timesignature"], "3")
+        self.assertEqual(three_eight["fields"]["timesignature"], "3")
+        self.assertEqual(three_four["limitations"], [])
+        self.assertTrue(any("3/8" in item for item in three_eight["limitations"]))
+        self.assertNotEqual(three_four["intent"]["meter"], three_eight["intent"]["meter"])
+        # Key spellings: one accidental max, no enharmonic rewrite, no other modes.
+        self.assertEqual(ace_adapter.normalize_tonality("Eb major"), "E♭ major")
+        self.assertEqual(ace_adapter.normalize_tonality("D# minor"), "D♯ minor")
+        self.assertEqual(ace_adapter.normalize_tonality("c minor"), "C minor")
+        for bad in ("E dorian", "C## major", "F mixolydian", "H major"):
+            with self.assertRaises(ValueError, msg=bad):
+                ace_adapter.normalize_tonality(bad)
+
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            job = ap.prepare(self.root, self.ace_args(control=control, seconds=20))
+        request = job["request"]
+        self.assertEqual(request["ace_plan"]["fields"]["bpm"], 100)
+        self.assertEqual(request["ace_plan"]["conflicts"]["overridden_by_music_control"], ["bpm", "timesignature"])
+        self.assertTrue(any("6/8" in item for item in request["ace_controls"]["limitations"]))
+        self.assertTrue(any("required" in item for item in request["ace_controls"]["warnings"]))
+        stage = self.root / "stage-b02"
+        stage.mkdir()
+        captured = {}
+
+        def fake_publish(j, fn):
+            fn(str(stage / "original.flac"))
+            captured["cmd"] = run_mock.call_args.args[0]
+
+        with patch.object(ap, "publish", side_effect=fake_publish), patch.object(subprocess, "run") as run_mock:
+            ap.launch([job], None)
+        cmd = captured["cmd"]
+        self.assertIn("--plan", cmd)
+        self.assertIn("--score", cmd)
+        plan_arg = Path(cmd[cmd.index("--plan") + 1]).read_text(encoding="utf-8")
+        self.assertIn("bpm: 100", plan_arg)
+        self.assertIn("timesignature: 6", plan_arg)
+
+    def test_b03_score_output_binding_and_song_score(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        self.write_asset("assets/motif.abc", self.MOTIF)
+        control = {"score_output": {"format": "musicxml"}}
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            job = ap.prepare(self.root, self.ace_args(control=control))
+        folder = Path(job["output"]).parent
+
+        def write_audio_only(out):
+            Path(out).write_bytes(b"fake-audio")
+
+        with patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "30"}]):
+            with self.assertRaisesRegex(ValueError, "乐谱"):
+                ap.publish(job, write_audio_only)
+
+        def write_with_score(out):
+            (Path(out).parent / "score-output.musicxml").write_bytes(b"<score/>")
+            Path(out).write_bytes(b"fake-audio")
+
+        with patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "30"}]):
+            ap.publish(job, write_with_score)
+        receipt = ap.cached(job)
+        self.assertEqual(receipt["score_output"]["file"], "score-output.musicxml")
+        self.assertEqual(
+            receipt["score_output"]["sha256"],
+            ap.assets._sha256_file(folder / "score-output.musicxml"),
+        )
+        (folder / "score-output.musicxml").write_bytes(b"tampered")
+        with self.assertRaises(ValueError):
+            ap.cached(job)
+
+        score_args = argparse.Namespace(song="5e23201bb4d641c59c3e10f3ff711ec9", format="abc", execute=False)
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            preview = ap.song_score(self.root, score_args)
+        self.assertEqual(preview["status"], "NOT_RUN")
+        self.assertEqual(preview["command"][1], "score")
+        self.assertEqual(preview["command"][-1], "5e23201bb4d641c59c3e10f3ff711ec9")
+        self.assertEqual(preview["source"], "ace_library")
+        self.assertEqual(preview["verification"], "UNVERIFIED")
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps(unsupported=("song_score",))
+        ):
+            with self.assertRaisesRegex(ValueError, "score"):
+                ap.song_score(self.root, score_args)
+
+    def test_b04_cover_reference_audio_checks(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        ref_bytes = b"fake-reference-audio"
+        ref_path = self.write_asset("assets/reference.wav", ref_bytes)
+        control = {
+            "tempo": {"target_bpm": 103},
+            "reference_audio": {
+                "source": "assets/reference.wav",
+                "preserve": ["melody"],
+                "allow_changes": ["arrangement"],
+            },
+        }
+        mapped = ace_adapter.map_control(control, base_dir=self.root)
+        self.assertEqual(mapped["reference_audio"]["file"], "reference-audio.wav")
+        self.assertEqual(mapped["reference_audio"]["sha256"], ap.assets._sha256_file(ref_path))
+        self.assertEqual(mapped["flags"], {"cover": True})
+        self.assertEqual(mapped["intent"]["reference_audio"]["preserve"], ["melody"])
+        self.assertEqual(mapped["intent"]["reference_audio"]["allow_changes"], ["arrangement"])
+        self.assertTrue(any("UNVERIFIED" in item for item in mapped["warnings"]))
+        outside = Path(tempfile.mkdtemp(prefix="outside-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(outside, ignore_errors=True))
+        (outside / "ref.wav").write_bytes(b"x")
+        with self.assertRaisesRegex(ValueError, "越出工程目录"):
+            ace_adapter.map_control({"reference_audio": {"source": str(outside / "ref.wav")}}, base_dir=self.root)
+        with self.assertRaises(ValueError):
+            ace_adapter.map_control({"reference_audio": {"source": "assets/missing.wav"}}, base_dir=self.root)
+
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ), patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "12.0"}]):
+            job = ap.prepare(self.root, self.ace_args(control=control, seconds=10))
+            with self.assertRaisesRegex(ValueError, "超过参考音频"):
+                ap.prepare(self.root, self.ace_args(control=control, seconds=13))
+        meta = job["request"]["ace_controls"]["reference_audio"]
+        self.assertEqual(meta["sha256"], mapped["reference_audio"]["sha256"])
+        self.assertEqual(meta["duration_seconds"], 12.0)
+        self.assertEqual(job["request"]["ace_controls"]["flags"], {"cover": True})
+
+        stage = self.root / "stage-b04"
+        stage.mkdir()
+        captured = {}
+
+        def fake_publish(j, fn):
+            fn(str(stage / "original.flac"))
+            captured["cmd"] = run_mock.call_args.args[0]
+
+        with patch.object(ap, "publish", side_effect=fake_publish), patch.object(subprocess, "run") as run_mock:
+            ap.launch([job], None)
+        cmd = captured["cmd"]
+        self.assertIn("--cover", cmd)
+        cover_arg = Path(cmd[cmd.index("--cover") + 1])
+        self.assertEqual(cover_arg.name, "reference-audio.wav")
+        self.assertEqual(cover_arg.read_bytes(), ref_bytes)
+        self.assertIn("--plan", cmd)
+        ref_path.write_bytes(b"changed-after-prepare")
+        with patch.object(ap, "publish", side_effect=fake_publish):
+            with self.assertRaisesRegex(ValueError, "参考音频在执行前被修改"):
+                ap.launch([job], None)
+
+        # Publish keeps the reference file hashed; missing or altered copy is rejected.
+        ref_path.write_bytes(ref_bytes)
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ), patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "12.0"}]):
+            fresh = ap.prepare(self.root, self.ace_args(control=control, seconds=10))
+
+        def audio_only(out):
+            (Path(out).parent / "ace-plan.txt").write_text(fresh["plan_text"], encoding="utf-8", newline="\n")
+            Path(out).write_bytes(b"fake-audio")
+
+        def audio_and_ref(out):
+            (Path(out).parent / "reference-audio.wav").write_bytes(ref_bytes)
+            (Path(out).parent / "ace-plan.txt").write_text(fresh["plan_text"], encoding="utf-8", newline="\n")
+            Path(out).write_bytes(b"fake-audio")
+
+        with patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "10"}]):
+            with self.assertRaisesRegex(ValueError, "参考音频"):
+                ap.publish(fresh, audio_only)
+            ap.publish(fresh, audio_and_ref)
+        receipt = ap.cached(fresh)
+        self.assertEqual(receipt["reference_audio_sha256"], meta["sha256"])
+
+    def test_b05_retake_semantics_parent_and_execution(self):
+        import ace_adapter
+        from contextlib import nullcontext
+        from unittest.mock import patch
+        import tela_window_plan
+
+        args = argparse.Namespace(
+            song="5e23201bb4d641c59c3e10f3ff711ec9", at=30.0, seed=5,
+            parent_candidate=None, execute=False, min_free_mb=0,
+        )
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            preview = ap.retake(self.root, args)
+        self.assertEqual(preview["status"], "NOT_RUN")
+        self.assertEqual(preview["mode"], "retake")
+        self.assertEqual(preview["command"][1], "retake")
+        self.assertEqual(preview["command"][preview["command"].index("--at") + 1], "30")
+        self.assertEqual(preview["command"][preview["command"].index("--seed") + 1], "5")
+        self.assertEqual(preview["command"][-1], "5e23201bb4d641c59c3e10f3ff711ec9")
+        self.assertIn("任意局部", preview["retake"]["not_supported"])
+        self.assertEqual(preview["retake"]["verification"], "UNVERIFIED")
+        self.assertIsNone(preview["parent"])
+        self.assertEqual(preview["output"], str(self.root / "audio" / "candidates" / preview["key"] / "original.flac"))
+        self.assertFalse((self.root / "logs").exists())
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            with self.assertRaisesRegex(ValueError, "--at"):
+                ap.retake(self.root, argparse.Namespace(**{**vars(args), "at": 0}))
+            with self.assertRaisesRegex(ValueError, "retake"):
+                with patch.object(ace_adapter, "discover", return_value=self.caps(unsupported=("retake",))):
+                    ap.retake(self.root, args)
+
+        # Parent candidate: preview records key + sha; tampering is detected.
+        parent_key = "a" * 64
+        parent_dir = self.root / "audio" / "candidates" / parent_key
+        parent_dir.mkdir(parents=True)
+        (parent_dir / "original.flac").write_bytes(b"parent-audio")
+        (parent_dir / "result.json").write_text(
+            json.dumps({"key": parent_key, "sha256": ap.assets._sha256_file(parent_dir / "original.flac")}),
+            encoding="utf-8",
+        )
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            child = ap.retake(self.root, argparse.Namespace(**{**vars(args), "parent_candidate": parent_key}))
+        self.assertEqual(child["parent"]["key"], parent_key)
+        self.assertEqual(child["parent"]["sha256"], ap.assets._sha256_file(parent_dir / "original.flac"))
+        self.assertNotEqual(child["key"], preview["key"])
+        (parent_dir / "original.flac").write_bytes(b"tampered-parent")
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            with self.assertRaisesRegex(ValueError, "父候选"):
+                ap.retake(self.root, argparse.Namespace(**{**vars(args), "parent_candidate": parent_key}))
+            with self.assertRaisesRegex(ValueError, "父候选"):
+                ap.retake(self.root, argparse.Namespace(**{**vars(args), "parent_candidate": "b" * 64}))
+
+        # Execution: original parent bytes stay untouched; child receipt links the parent.
+        (parent_dir / "original.flac").write_bytes(b"parent-audio")
+        parent_sha = ap.assets._sha256_file(parent_dir / "original.flac")
+        exec_args = argparse.Namespace(**{**vars(args), "parent_candidate": parent_key, "execute": True})
+
+        def fake_run(cmd, **kwargs):
+            out = Path(cmd[cmd.index("-o") + 1])
+            out.write_bytes(b"child-audio")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ), patch("task_control.active_tasks", return_value=[]), patch.object(
+            tela_window_plan, "probe", return_value={"gpu": {"free_mb": 4096}}
+        ), patch("audio_batch.exclusive_audio", lambda: nullcontext()), patch(
+            "audio_batch.ace_session", lambda job: nullcontext()
+        ), patch.object(subprocess, "run", side_effect=fake_run), patch.object(
+            ap, "probe", return_value=[{"codec_type": "audio", "duration": "60"}]
+        ):
+            result = ap.retake(self.root, exec_args)
+        self.assertEqual(result["status"], "UNREVIEWED")
+        self.assertEqual(result["retake"]["parent"]["key"], parent_key)
+        self.assertEqual(result["retake"]["parent"]["sha256"], parent_sha)
+        self.assertEqual(result["retake"]["request"]["at_seconds"], 30.0)
+        self.assertEqual(ap.assets._sha256_file(parent_dir / "original.flac"), parent_sha)
+        self.assertEqual(result["key"], child["key"])
+
+    def test_b06_whole_song_flag_and_b08_unsupported_capabilities(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        control = {"whole_song": {"priority": "preferred"}, "tempo": {"target_bpm": 90}}
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            job = ap.prepare(self.root, self.ace_args(control=control, seconds=120))
+        self.assertEqual(job["request"]["ace_controls"]["flags"], {"whole_song": True})
+        stage = self.root / "stage-b06"
+        stage.mkdir()
+        captured = {}
+
+        def fake_publish(j, fn):
+            fn(str(stage / "original.flac"))
+            captured["cmd"] = run_mock.call_args.args[0]
+
+        with patch.object(ap, "publish", side_effect=fake_publish), patch.object(subprocess, "run") as run_mock:
+            ap.launch([job], None)
+        self.assertIn("--whole-song", captured["cmd"])
+        self.assertIn("--plan", captured["cmd"])
+
+        self.write_asset("assets/motif.abc", self.MOTIF)
+        self.write_asset("assets/reference.wav", b"ref")
+        cases = {
+            "plan": ({"tempo": {"target_bpm": 90}}, "plan"),
+            "abc": ({"write_score": {}}, "abc"),
+            "score_output": ({"score_output": {"format": "abc"}}, "score_output"),
+            "cover": ({"reference_audio": {"source": "assets/reference.wav"}}, "cover"),
+            "whole_song": ({"whole_song": {}}, "whole_song"),
+        }
+        for capability, (control, name) in cases.items():
+            with patch.object(ap, "locations", return_value=self.paths), patch.object(
+                ace_adapter, "discover", return_value=self.caps(unsupported=(capability,))
+            ), patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "10"}]):
+                with self.assertRaisesRegex(ValueError, "不静默降级") as caught:
+                    ap.prepare(self.root, self.ace_args(control=control, seconds=10))
+            self.assertIn(name, str(caught.exception))
+
+    def test_b07_b09_b10_legacy_cache_invalidation_and_preview_side_effects(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        motif = self.write_asset("assets/motif.abc", self.MOTIF)
+        control = {"score": {"source": "assets/motif.abc"}}
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            legacy = ap.prepare(self.root, self.ace_args(control=None))
+            first = ap.prepare(self.root, self.ace_args(control=control))
+            preview = ap.render(self.root, self.ace_args(control=control, control_file=None))
+        self.assertEqual(preview["status"], "NOT_RUN")
+        # B07: legacy Caption + Lyrics request shape is unchanged.
+        self.assertEqual(
+            set(legacy["request"]), {"prompt", "seconds", "seed", "lyrics"}
+        )
+        self.assertNotIn("plan_text", legacy)
+        self.assertEqual(first["request"]["ace_controls"]["score"]["sha256"], ap._sha256_text(self.MOTIF))
+
+        def fake(out):
+            (Path(out).parent / "score.abc").write_bytes(self.MOTIF.encode("utf-8"))
+            Path(out).write_bytes(b"candidate-audio")
+
+        with patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "20"}]):
+            ap.publish(first, fake)
+        self.assertEqual(ap.cached(first)["ace_score_sha256"], first["request"]["ace_controls"]["score"]["sha256"])
+        folder = Path(first["output"]).parent
+        (folder / "score.abc").write_text("X:1\nK:G\nG2 G2 |\n", encoding="utf-8", newline="\n")
+        with self.assertRaises(ValueError):
+            ap.cached(first)
+        # B09: editing the source score invalidates identity and the stale candidate cache.
+        motif.write_text(self.MOTIF + "D2 E2 F4 |\n", encoding="utf-8", newline="\n")
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            second = ap.prepare(self.root, self.ace_args(control=control))
+        self.assertNotEqual(first["key"], second["key"])
+        self.assertIsNone(ap.cached(second))
+        # B10: preview-only paths never touch candidates/logs or launch a process.
+        self.assertFalse((self.root / "logs").exists())
+        self.assertEqual(list((self.root / "audio" / "candidates").iterdir()), [folder])
+        self.assertEqual(list((self.root / "audio").iterdir()), [folder.parent])

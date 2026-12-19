@@ -761,9 +761,13 @@ python scripts/h3av.py audio render --project P --backend ace --prompt "Mandarin
 python scripts/h3av.py audio render --project P --backend ace --prompt "Instrumental chamber score, felt piano, cello, restrained late swell" --seconds 15
 python scripts/h3av.py audio ace-capabilities
 python scripts/h3av.py audio render --project P --backend ace --prompt "Mandopop ballad, 104 BPM" --lyrics-file lyrics.txt --seconds 200 --seed 7 --control-file music-plan.json
+python scripts/h3av.py audio retake --project P --song <ACE 曲库歌曲> --at 120 --seed 8
+python scripts/h3av.py audio score --project P --song <ACE 曲库歌曲> --format abc
 ```
 
-`--control-file` 读取 JSON 顶层的 `music_control`（`tempo.target_bpm` / `tonality.target` / `meter.target` / `language`，可带 `priority: required|preferred`），适配器只把明确给出的字段写成 ACE plan 文件随候选保存；未给出的字段不补默认值，不带该参数时与原 Caption + Lyrics 路线和缓存身份完全一致。`audio ace-capabilities` 只读已安装 CLI 的帮助信息，不启动模型；字段是否被音频遵循须生成后实测（见 `references/ace-music.md`）。
+`--control-file` 读取 JSON 顶层的 `music_control`（`tempo.target_bpm` / `tonality.target` / `meter.target` / `language`，可带 `priority: required|preferred`；可选 `score.source`（工程内 `.abc`）/ `write_score` / `score_output.format` / `reference_audio`（工程内参考音频 + `preserve` / `allow_changes` 意图）/ `whole_song`），适配器只把明确给出的控制写成 ACE plan 文件或对应输入随候选保存；未给出时不补默认值，不带该参数时与原 Caption + Lyrics 路线和缓存身份完全一致。`audio ace-capabilities` 只读已安装 CLI 的帮助信息，不启动模型；不支持的接口直接报错不静默降级，控制是否被音频遵循须生成后实测（见 `references/ace-music.md`）。
+
+`audio retake` 用于 ACE 曲库歌曲的“保留前 `--at` 秒、重生成后段”，不是任意局部区间编辑；默认只预览，`--execute` 才执行，`--parent-candidate` 记录来源候选，新结果写入新候选不覆盖原文件。`audio score` 导出 ACE 曲库歌曲的乐谱（abc/midi/musicxml），默认只预览，产物在 `audio/scores/`，属于曲库侧转录而非候选音频的转录。
 
 试听确认后才登记，选一个目标执行。候选文件放在 audio/candidates 下，生成请求保存在 music-request.json。只交付歌曲可以直接交付选定 FLAC 和歌词。更换 seed 生成新候选，不覆盖旧候选。
 
