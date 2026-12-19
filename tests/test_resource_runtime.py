@@ -67,6 +67,8 @@ class Runtime(unittest.TestCase):
             self.assertEqual(result["services"]["ace"], "STOPPED")
             self.assertEqual(result["inference"], "NOT_RUN")
             self.assertIn("readonly", result["side_effects"])
+            self.assertEqual(result["gpu_task_fit"]["status"], "UNKNOWN")
+            self.assertIn("min-free-mb", result["gpu_task_fit"]["note"])
             dims = result["backends"]["ace"]["dimensions"]
             self.assertEqual(dims, {
                 "config": "CONFIGURED", "files": "PRESENT", "runtime_env": "READY",
@@ -88,6 +90,16 @@ class Runtime(unittest.TestCase):
             self.assertTrue(deep["deep"])
             self.assertEqual(deep["backends"]["ace"]["capabilities"], {"controls": {}})
             discover.assert_called_once()
+
+        # Device AVAILABLE with only 2970 MiB free is still not a claim that ACE can fit.
+        tight = {"status": "AVAILABLE", "devices": [
+            {"index": "0", "name": "mock", "driver": "1", "total_mb": 16303, "free_mb": 2970}], "error": None}
+        with patch.object(rr, "probe_gpu", return_value=tight), \
+                patch.object(subprocess, "check_output", return_value=stopped):
+            tight_report = ap.doctor()
+        self.assertEqual(tight_report["backends"]["ace"]["dimensions"]["gpu_resource"], "AVAILABLE")
+        self.assertEqual(tight_report["gpu_task_fit"]["status"], "UNKNOWN")
+        self.assertIsNone(tight_report["backends"]["ace"].get("task_fit"))
 
     # C02: ACE stopped is recognized via `ps --json`; probe failure is UNKNOWN, never STOPPED.
     def test_c02_ace_service_status(self):
