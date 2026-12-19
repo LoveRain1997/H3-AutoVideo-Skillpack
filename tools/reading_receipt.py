@@ -57,6 +57,54 @@ def contract_sha256() -> str:
     return _sha(data)
 
 
+def _route_contract_payload(route: str) -> dict:
+    """The slice of the reading contract that actually governs one route.
+
+    A change to another route's file list or detail sources must not force a
+    reload of this route's sources.  Shared tables (platforms, stage policy)
+    stay inside the slice because they apply to every route.
+    """
+    doc = load_contract()
+    entry = (doc.get("routes") or {}).get(route) or {}
+    prog = doc.get("progressive") or {}
+    paths = {item.get("path") for item in (entry.get("files") or [])
+             if isinstance(item, dict) and item.get("path")}
+    sliced: dict = {}
+    for key, val in prog.items():
+        if isinstance(val, dict):
+            if key in ("stages", "lookup_only"):
+                sliced[key] = {p: v for p, v in val.items() if p in paths}
+            elif key == "detail_sources":
+                sliced[key] = {p: rows for p, rows in val.items() if p in paths}
+            elif key == "platforms":
+                sliced[key] = val
+            elif key == "standalone_routes":
+                continue
+            else:
+                sliced[key] = {
+                    name: item for name, item in val.items()
+                    if not isinstance(item, dict) or not item.get("routes")
+                    or route in item.get("routes")}
+        elif isinstance(val, list):
+            filtered = []
+            for item in val:
+                if isinstance(item, dict):
+                    if item.get("path") in paths:
+                        filtered.append(item)
+                elif item in paths:
+                    filtered.append(item)
+            sliced[key] = filtered
+        else:
+            sliced[key] = val
+    return {"route": entry, "progressive": sliced}
+
+
+def route_contract_sha256(route: str) -> str:
+    payload = json.dumps(_route_contract_payload(route), ensure_ascii=False,
+                         sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return _sha(payload)
+
+
 def required_files(route: str) -> list[dict]:
     doc = load_contract()
     route_doc = (doc.get("routes") or {}).get(route) or {}
@@ -555,15 +603,31 @@ def stage_record(root, route, stage, readings=None, *, _fingerprints=None):
     return record
 
 
+def _identity(route: str, task_type: str) -> dict:
+    return {"schema_version": SCHEMA, "route": route, "task_type": task_type,
+            "contract_sha256": contract_sha256(),
+            "route_contract_sha256": route_contract_sha256(route)}
+
+
+def _identity_compatible(previous: dict, current: dict) -> bool:
+    """A global contract change is migratable only when this route's slice is unchanged."""
+    for key in ("schema_version", "route", "task_type"):
+        if previous.get(key) != current[key]:
+            return False
+    if previous.get("contract_sha256") == current["contract_sha256"]:
+        return True
+    return previous.get("route_contract_sha256") == current["route_contract_sha256"]
+
+
 def open_stage(root, route, task_type, stage, *, readings=None, reset=False):
     path = root / RECEIPT_REL
     if reset and stage != "intake":
         raise ValueError("--reset is only valid at intake")
     previous = {} if reset or not path.exists() else json.loads(path.read_text(encoding="utf8"))
-    identity = {"schema_version": SCHEMA, "route": route, "task_type": task_type,
-                "contract_sha256": contract_sha256()}
-    if not isinstance(previous, dict) or (previous and any(previous.get(k) != v for k, v in identity.items())):
-        raise ValueError("source receipt identity changed; use reading open --stage intake --reset")
+    identity = _identity(route, task_type)
+    if previous:
+        if not isinstance(previous, dict) or not _identity_compatible(previous, identity):
+            raise ValueError("source receipt identity changed; use reading open --stage intake --reset")
     stages = previous.get("stages", {})
     if not isinstance(stages, dict):
         raise ValueError("invalid receipt stages; reset at intake")
@@ -576,6 +640,38 @@ def open_stage(root, route, task_type, stage, *, readings=None, reset=False):
     return record
 
 
+_SKILL_SOURCE_PREFIXES = ("skills/", "core/", "references/", "templates/", "SCHEMA", "AGENT_")
+
+
+def _change_kind(path: str) -> str:
+    return "skill_source" if str(path).startswith(_SKILL_SOURCE_PREFIXES) else "project_state"
+
+
+def _record_diff(stored, current) -> dict:
+    def index(rec):
+        if not isinstance(rec, dict):
+            return {}
+        rows = list(rec.get("files") or []) + list(rec.get("detail_sources") or [])
+        return {row["path"]: row.get("sha256") for row in rows if isinstance(row, dict) and "path" in row}
+
+    old, new = index(stored), index(current)
+    added = sorted(set(new) - set(old))
+    removed = sorted(set(old) - set(new))
+    modified = sorted(p for p in set(old) & set(new) if old[p] != new[p])
+    meta = []
+    if isinstance(stored, dict) and isinstance(current, dict):
+        for key in ("engine",):
+            if stored.get(key) != current.get(key):
+                meta.append(key)
+    kinds: dict[str, list[str]] = {}
+    for rel in modified + added + removed:
+        kinds.setdefault(_change_kind(rel), []).append(rel)
+    requires_reload = any(_change_kind(rel) == "skill_source" for rel in modified + added + removed)
+    return {"added": added, "removed": removed, "modified": modified, "meta_changed": meta,
+            "changed_kinds": kinds, "requires_source_reload": requires_reload,
+            "requires_intake_reset": False}
+
+
 def verify_stages(root, route, doc, stage):
     if stage is None:
         scope = reading_plan(root, route, "intake")["delivery_scope"]
@@ -586,10 +682,23 @@ def verify_stages(root, route, doc, stage):
     for key in STAGES[:STAGES.index(stage)+1]:
         current = stage_record(root, route, key, _fingerprints=fingerprints)
         stored = records.get(key) if isinstance(records, dict) else None
-        if stored != current or not current["files"]:
-            errors.append({"code": "E_READING_STAGE_STALE" if stored else "E_READING_STAGE_MISSING",
-                           "path": RECEIPT_REL.as_posix(), "reason": f"{key}: missing, stale or outside scope",
-                           "action": f'python scripts/h3av.py reading open --project "{root}" --stage {key}'})
+        if stored == current and current["files"]:
+            continue
+        changes = _record_diff(stored, current) if stored else {
+            "added": [], "removed": [], "modified": [], "meta_changed": [],
+            "changed_kinds": {}, "requires_source_reload": False,
+            "requires_intake_reset": False, "stage_not_registered": True,
+            "files": [r["path"] for r in current.get("files", [])]}
+        if stored:
+            reason = f"{key}: sources changed or outside scope"
+        else:
+            reason = f"{key}: missing or outside scope"
+        errors.append({"code": "E_READING_STAGE_STALE" if stored else "E_READING_STAGE_MISSING",
+                       "path": RECEIPT_REL.as_posix(), "stage": key, "reason": reason,
+                       "changes": changes,
+                       "requires_source_reload": changes["requires_source_reload"],
+                       "requires_intake_reset": changes["requires_intake_reset"],
+                       "action": f'python scripts/h3av.py reading open --project "{root}" --stage {key}'})
     return errors
 
 
@@ -610,14 +719,173 @@ def verify_receipt(root: str | Path, route: str,
             raise ValueError("expected object")
     except (OSError, ValueError) as exc:
         return issue("E_READING_RECEIPT_PARSE", str(exc))
-    checks = (("schema_version", SCHEMA, "SCHEMA"), ("route", route, "ROUTE"),
-              ("task_type", task_type or detect_task_type(root, route), "TASK_TYPE"),
-              ("contract_sha256", contract_sha256(), "STALE"))
-    for key, expected, code in checks:
+    current_task_type = task_type or detect_task_type(root, route)
+    for key, expected, code in (("schema_version", SCHEMA, "SCHEMA"),
+                                ("route", route, "ROUTE"),
+                                ("task_type", current_task_type, "TASK_TYPE")):
         if doc.get(key) != expected:
             return issue("E_READING_RECEIPT_" + code, f"{key} differs from current source contract")
+    current_contract = contract_sha256()
+    if doc.get("contract_sha256") != current_contract:
+        route_slice = route_contract_sha256(route)
+        stored_slice = doc.get("route_contract_sha256")
+        if not stored_slice or stored_slice != route_slice:
+            return issue("E_READING_RECEIPT_STALE",
+                         "contract_sha256 differs from current source contract for this route")
+        # Global contract changed elsewhere; this route's slice is identical, so
+        # the registered stage sources remain valid without a reload.
     try:
         return verify_stages(root, route, doc, stage)
     except (ValueError, OSError, AttributeError, TypeError) as exc:
         return issue("E_READING_STAGE_INVALID", str(exc),
                      "Resolve the current delivery_scope and source files, then run task next again.")
+
+
+EXECUTION_CARD_BYTES = 4096
+
+
+def stage_execution_card(plan, max_bytes=EXECUTION_CARD_BYTES):
+    """First-entry packet: compact execution cards plus a full source index.
+
+    Only core specialist cards (``*/SKILL.md`` among the current sources) are
+    included verbatim, bounded by ``max_bytes``.  Everything else stays in the
+    index and is fetched explicitly via ``reading page`` or ``reading open --context``.
+    """
+    if not 256 <= max_bytes <= STAGE_CONTEXT_BYTES:
+        raise ValueError("execution card byte budget outside supported range")
+    items = list(plan.get("current") or [])
+    cards = [item for item in items if str(item.get("path", "")).endswith("/SKILL.md")]
+    index = []
+    for item in items:
+        source = (REPO / item["path"]).resolve()
+        source.relative_to(REPO.resolve())
+        data, lines = _normalized(source)
+        index.append({"path": item["path"], "why": item.get("why", ""),
+                      "sha256": _sha(data), "total_lines": lines,
+                      "bytes": len(data),
+                      "card": item in cards})
+    pages = []
+    used = 0
+    if cards:
+        per = max(1, max_bytes // len(cards))
+        for item in cards:
+            share = min(per, max_bytes - used)
+            if share < 128:
+                break
+            page = reading_page({"route": plan["route"], "stage": plan["stage"],
+                                 "current": [item], "on_demand": []},
+                                item["path"], max_bytes=share, max_lines=1000)
+            pages.append({**page, "why": item.get("why", "")})
+            used += page["bytes"]
+    return {"status": "EXECUTION_CARD", "route": plan["route"], "stage": plan["stage"],
+            "source_byte_budget": max_bytes, "source_bytes": used,
+            "required_sections": len(items),
+            "execution_cards": pages,
+            "incomplete_cards": [p["path"] for p in pages if not p["range_complete"]],
+            "sources_index": index,
+            "focus_sources": plan.get("focus_sources", []),
+            "pending_sections": [i["path"] for i in items
+                                 if i["path"] not in {p["path"] for p in pages}],
+            "note": "首次进入阶段的精简执行卡：仅含核心专业卡正文与当前来源索引。"
+                    "其余规则用 reading page 按需读取，或用 reading open --context 获取限预算阶段正文包。"
+                    "登记来源不代表已理解或已审核。"}
+
+
+def reading_status(root, route, task_type=None, stage=None) -> dict:
+    """Read-only summary of stage registration against current sources."""
+    root = Path(root).resolve()
+    path = root / RECEIPT_REL
+    resolved_type = task_type or detect_task_type(root, route)
+    out = {"status": "READY", "route": route, "stage": stage,
+           "receipt": RECEIPT_REL.as_posix(), "required_sections": 0,
+           "completed_sections": 0, "pending_sections": [], "changed_sections": []}
+    plan = reading_plan(root, route, stage or "design")
+    current = stage_record(root, route, stage or "design", _fingerprints={})
+    out["required_sections"] = len(current["files"])
+    if not path.is_file():
+        out["status"] = "NO_RECEIPT"
+        out["pending_sections"] = [r["path"] for r in current["files"]]
+        return out
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        out["status"] = "UNREADABLE"
+        return out
+    doc_type = doc.get("task_type")
+    issues = verify_receipt(root, route, doc_type, stage=stage)
+    stored = (doc.get("stages") or {}).get(stage or "design") if isinstance(doc.get("stages"), dict) else None
+    if stored:
+        out["completed_sections"] = len(stored.get("files") or [])
+    if issues:
+        out["status"] = "STALE"
+        out["issues"] = issues
+        changed = []
+        for row in issues:
+            changed.extend((row.get("changes") or {}).get("modified", []))
+            changed.extend((row.get("changes") or {}).get("added", []))
+        out["changed_sections"] = sorted(set(changed))
+        out["pending_sections"] = [r["path"] for r in current["files"]
+                                   if r["path"] not in {e["path"] for e in (stored or {}).get("files", [])}]
+        out["route_contract_unchanged"] = doc_type == resolved_type
+    else:
+        out["status"] = "READY"
+    out["plan_delivery_scope"] = plan.get("delivery_scope")
+    out["note"] = ("SOURCES_REGISTERED 只代表来源身份已登记，不证明已理解、应用或审核。"
+                   "stage 参数为空时按当前阶段、否则 design 查询。")
+    return out
+
+
+def recovery_pointer(root, route) -> dict:
+    """Persist nothing: read the existing project recovery context when available."""
+    root = Path(root).resolve()
+    out: dict = {"current_stage": None, "next_actions": [], "open_items": [], "active_tasks": []}
+    runs = root / "runs"
+    if runs.is_dir():
+        states = sorted(runs.glob("*/task-state.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for path in states[:3]:
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(doc, dict):
+                continue
+            row = {"task_id": doc.get("task_id") or path.parent.name,
+                   "state": doc.get("state"), "stage": doc.get("stage")}
+            out["active_tasks"].append(row)
+            if out["current_stage"] is None and row.get("stage"):
+                out["current_stage"] = row["stage"]
+            if not out["next_actions"] and isinstance(doc.get("next_actions"), list):
+                out["next_actions"] = doc["next_actions"]
+    manifest = root / "project.manifest.json"
+    if manifest.is_file():
+        try:
+            doc = json.loads(manifest.read_text(encoding="utf-8"))
+            out["current_stage"] = out["current_stage"] or doc.get("current_stage")
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def reading_resume(root, route, task_type=None, stage=None) -> dict:
+    """Context-compaction recovery: task state, source identity summary, changed items.
+
+    Never re-emits full document text; pending reads stay explicit pointers.
+    """
+    root = Path(root).resolve()
+    status = reading_status(root, route, task_type, stage)
+    pointer = recovery_pointer(root, route)
+    out = {"status": status["status"], "route": route,
+           "stage": stage or pointer.get("current_stage") or "design",
+           "required_sections": status["required_sections"],
+           "completed_sections": status["completed_sections"],
+           "pending_sections": status["pending_sections"],
+           "changed_sections": status["changed_sections"],
+           "task_state": pointer,
+           "issues": status.get("issues", []),
+           "next": ("登记缺失或失效：运行 reading open --project P --stage STAGE；"
+                    "再按需 reading page 读取 pending_sections 中的原文。"
+                    if status["status"] != "READY" else
+                    "来源登记有效；恢复创作只需按 pending_sections/实际任务读取必要原文，"
+                    "无需重复阅读已登记的稳定文档。"),
+           "note": "恢复摘要不包含完整规范正文；登记不证明理解或审核。"}
+    return out

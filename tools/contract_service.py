@@ -1,0 +1,583 @@
+# -*- coding: utf-8 -*-
+"""Artifact contract discovery, deterministic scaffolding and local validation.
+
+Authority is never duplicated here: artifact entries come from
+``core/quality/route-units.json``, field definitions from the referenced JSON
+Schemas, template shells from ``dance-quality-system/templates`` and
+``templates/prompt-audit.template.md``, and validation reuses
+``check_deliverables.schema_check`` / ``h3_rules.prompt_contract``.
+
+Scaffolds never invent creative facts: unknown fields stay absent and are listed
+under ``missing_facts`` so the author fills them.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+if str(REPO / "tools") not in sys.path:
+    sys.path.insert(0, str(REPO / "tools"))
+
+ROUTES = ("dance", "drama", "motion_transfer", "galgame")
+AUTHORITY = {"ai_authored": "creative_source", "generated": "derived",
+             "review_output": "review", "runtime_output": "runtime"}
+STAGE_BY_SCOPE = {"design_only": "design", "prompts": "prompts",
+                  "build": "build", "generate": "build"}
+
+TEMPLATES = {
+    ("dance", "dance_composition"): "dance-quality-system/templates/composition.template.json",
+    ("dance", "storyboard"): "dance-quality-system/templates/storyboard.template.json",
+    ("dance", "prompt_audit"): "templates/prompt-audit.template.md",
+    ("drama", "prompt_audit"): "templates/prompt-audit.template.md",
+    ("motion_transfer", "prompt_audit"): "templates/prompt-audit.template.md",
+    ("galgame", "art_review"): "templates/prompt-audit.template.md",
+}
+
+
+def load_contract() -> dict:
+    return json.loads((REPO / "core/quality/route-units.json").read_text(encoding="utf-8"))
+
+
+def _read_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+
+
+def detect_route(root: Path) -> str | None:
+    root = Path(root)
+    for rel, key in (("project.manifest.json", "mode"), ("project.json", "mode"),
+                     ("task/creative_context.json", "route"), ("task/build-config.json", "mode")):
+        doc = _read_json(root / rel)
+        if isinstance(doc, dict) and str(doc.get(key) or "") in ROUTES:
+            return str(doc[key])
+    return None
+
+
+def detect_scope(root: Path, default: str = "prompts") -> str:
+    root = Path(root)
+    for rel in ("project.manifest.json", "task/creative_context.json"):
+        doc = _read_json(root / rel)
+        if isinstance(doc, dict):
+            value = doc.get("delivery_scope") or (doc.get("task") or {}).get("delivery_scope") \
+                if isinstance(doc.get("task"), dict) else doc.get("delivery_scope")
+            if value in ("design_only", "prompts", "build", "generate"):
+                return value
+    return default
+
+
+def project_facts(root: Path, route: str) -> dict:
+    """Deterministic facts already present in the project.  Missing stays missing."""
+    root = Path(root)
+    facts: dict = {"route": route}
+    for rel in ("project.json", "project.manifest.json"):
+        doc = _read_json(root / rel)
+        if not isinstance(doc, dict):
+            continue
+        for key in ("project_id", "id", "title", "task_type", "delivery_scope"):
+            value = doc.get(key)
+            if value not in (None, "") and key not in facts:
+                facts[key] = value
+        if isinstance(doc.get("project"), dict):
+            for key in ("id", "title"):
+                value = doc["project"].get(key)
+                if value not in (None, "") and key not in facts:
+                    facts[key] = value
+    cc = _read_json(root / "task/creative_context.json")
+    if isinstance(cc, dict):
+        task = cc.get("task") if isinstance(cc.get("task"), dict) else {}
+        if task.get("task_type") and "task_type" not in facts:
+            facts["task_type"] = task["task_type"]
+        if task.get("delivery_scope") and "delivery_scope" not in facts:
+            facts["delivery_scope"] = task["delivery_scope"]
+        for req in cc.get("user_requirements") or []:
+            if isinstance(req, dict) and req.get("statement"):
+                facts.setdefault("user_requirements", []).append(req["statement"])
+    music = _read_json(root / "task/music-analysis.json")
+    if isinstance(music, dict):
+        audio = {}
+        for key in ("bpm", "duration_seconds", "duration", "sample_rate",
+                    "first_downbeat_sec", "beat_sec", "bar_sec", "file", "audio_file"):
+            if key in music and music[key] not in (None, ""):
+                audio[key] = music[key]
+        if audio:
+            facts["audio"] = audio
+    cuts = _read_json(root / "task/cuts_manifest.json")
+    if isinstance(cuts, dict) and isinstance(cuts.get("segments"), list):
+        facts["cut_count"] = len(cuts["segments"])
+    return facts
+
+
+def _schema_for(schema_rel: str | None) -> dict | None:
+    if not schema_rel:
+        return None
+    doc = _read_json(REPO / schema_rel)
+    return doc if isinstance(doc, dict) else None
+
+
+def _resolve_ref(schema: dict, root_schema: dict) -> dict:
+    seen = set()
+    while isinstance(schema, dict) and "$ref" in schema:
+        ref = schema["$ref"]
+        if not ref.startswith("#/") or ref in seen:
+            break
+        seen.add(ref)
+        node = root_schema
+        for part in ref[2:].split("/"):
+            part = part.replace("~1", "/").replace("~0", "~")
+            node = node.get(part) if isinstance(node, dict) else None
+        if not isinstance(node, dict):
+            break
+        merged = dict(node)
+        merged.update({k: v for k, v in schema.items() if k != "$ref"})
+        schema = merged
+    return schema
+
+
+def summarize_schema(schema: dict | None, *, max_depth: int = 3) -> dict | None:
+    """Field contract summary: required, types, enums, nested object shapes."""
+    if not isinstance(schema, dict):
+        return None
+
+    def walk(node, depth):
+        node = _resolve_ref(node, schema)
+        if not isinstance(node, dict):
+            return {}
+        out: dict = {"type": node.get("type")}
+        for key in ("enum", "const", "default", "minimum", "maximum",
+                    "minItems", "maxItems", "minLength", "format", "description"):
+            if key in node:
+                out[key] = node[key]
+        if isinstance(node.get("required"), list):
+            out["required"] = list(node["required"])
+        props = node.get("properties")
+        if isinstance(props, dict):
+            out["properties"] = {}
+            for name, sub in props.items():
+                if depth <= 0:
+                    out["properties"][name] = {"type": (sub or {}).get("type") if isinstance(sub, dict) else None}
+                    continue
+                out["properties"][name] = walk(sub, depth - 1)
+        items = node.get("items")
+        if isinstance(items, dict):
+            out["items"] = walk(items, depth - 1)
+        for comb in ("oneOf", "anyOf", "allOf"):
+            if isinstance(node.get(comb), list):
+                out[comb] = [walk(x, depth - 1) for x in node[comb][:8]]
+        return out
+
+    return walk(schema, max_depth)
+
+
+def _context_fields(root: Path, route: str, scope: str, facts: dict) -> dict:
+    root = Path(root)
+    task_type = facts.get("task_type")
+    has_images = (root / "task/reference-map.json").is_file() or bool(
+        (facts.get("user_reference_images") or []))
+    shared = (root / "task/common/reference-registry.json").is_file()
+    cap = _read_json(root / "task/common/capability-registry.json") or {}
+    claims = any(isinstance(c, dict) and (c.get("verified") is True or c.get("status") == "verified")
+                 for c in cap.get("capabilities") or []) if isinstance(cap, dict) else False
+    plan = _read_json(root / "task/drama/drama-plan.json") if route == "drama" else {}
+    return {
+        "task": {"route": route, "task_type": task_type, "delivery_scope": scope},
+        "sources": {"has_user_reference_material": bool(has_images)},
+        "review": {"ran": (root / "task/prompt-audit.md").is_file()
+                   or (root / "task/art-review.md").is_file()},
+        "capability": {"claims_verified": bool(claims)},
+        "shared_core": {"used": shared},
+        "canon": {"registration_required": shared or (root / "task/drama/canon").exists()},
+        "drama_plan": {"review_refs": bool(isinstance(plan, dict) and plan.get("review_refs"))},
+        "story_master": {"exists": (root / "task/galgame/story-master.json").is_file()},
+        "delivery": {"scope": "visual_complete" if scope in ("build", "generate") else "text_playable"},
+        "project": {"has_major_tradeoff": (root / "task/common/decisions.jsonl").is_file()},
+        "participation": {},
+    }
+
+
+def _requirement_of(entry: dict, scope: str, fields: dict) -> str:
+    import condition_ast as ca
+    state, req = ca.requirement_state(entry, fields, scope)
+    if state == "NOT_IN_SCOPE":
+        return "NOT_IN_SCOPE"
+    return req
+
+
+def _current_state(root: Path, spec: str) -> dict:
+    root = Path(root)
+    if not spec:
+        return {"exists": False}
+    if "*" in spec:
+        files = sorted(root.glob(spec))
+        return {"exists": bool(files), "files": [p.relative_to(root).as_posix() for p in files][:64]}
+    path = root / spec
+    return {"exists": path.exists(), "is_dir": path.is_dir()}
+
+
+def describe_artifact(root: Path, route: str, artifact_id: str, *,
+                      scope: str | None = None, facts: dict | None = None,
+                      contract: dict | None = None) -> dict:
+    root = Path(root)
+    if route not in ROUTES:
+        raise ValueError("unknown route: " + str(route))
+    contract = contract or load_contract()
+    entries = contract["routes"][route].get("artifact_contract", {})
+    if artifact_id not in entries:
+        raise ValueError(f"unknown artifact {artifact_id!r} for route {route}")
+    entry = entries[artifact_id]
+    scope = scope or detect_scope(root)
+    facts = facts if facts is not None else project_facts(root, route)
+    fields = _context_fields(root, route, scope, facts)
+    schema = _schema_for(entry.get("schema"))
+    template = TEMPLATES.get((route, artifact_id))
+    descriptor = {
+        "artifact_id": artifact_id,
+        "route": route,
+        "path": entry.get("path"),
+        "type": entry.get("type"),
+        "authority": AUTHORITY.get(entry.get("type"), entry.get("type")),
+        "scope": scope,
+        "required_by": STAGE_BY_SCOPE.get(scope),
+        "required_scopes": entry.get("required_scopes") or [],
+        "requirement": _requirement_of(entry, scope, fields),
+        "producer": entry.get("producer"),
+        "schema_path": entry.get("schema"),
+        "depends_on": entry.get("depends_on") or [],
+        "consumers": entry.get("consumers") or [],
+        "count_source": entry.get("count_source"),
+        "freshness_rule": entry.get("freshness_rule"),
+        "filename_pattern": entry.get("filename_pattern"),
+        "completion_rule": entry.get("completion_rule"),
+        "note": entry.get("note"),
+        "template": template if template and (REPO / template).is_file() else None,
+        "validation": {
+            "schema": bool(entry.get("schema")),
+            "cross_reference": route == "dance" and artifact_id in ("dance_composition", "storyboard"),
+            "prompt_contract": artifact_id == "prompts",
+        },
+        "schema": summarize_schema(schema),
+        "current": _current_state(root, entry.get("path") or ""),
+    }
+    if route == "dance" and artifact_id == "dance_composition":
+        descriptor["available_resources"] = available_resources(root, route)
+    return descriptor
+
+
+def describe_route(root: Path, route: str, *, scope: str | None = None,
+                   stage: str | None = None, contract: dict | None = None) -> dict:
+    """All artifacts for a route under the current project state and delivery scope."""
+    root = Path(root)
+    if route not in ROUTES:
+        raise ValueError("unknown route: " + str(route))
+    contract = contract or load_contract()
+    scope = scope or detect_scope(root)
+    facts = project_facts(root, route)
+    entries = contract["routes"][route].get("artifact_contract", {})
+    rows = []
+    for aid in entries:
+        row = describe_artifact(root, route, aid, scope=scope, facts=facts, contract=contract)
+        if stage:
+            row["in_scope_of_stage"] = row["requirement"] not in ("NOT_IN_SCOPE", "NOT_APPLICABLE")
+        rows.append(row)
+    return {"route": route, "scope": scope, "facts_known": sorted(facts.keys()),
+            "artifact_count": len(rows), "artifacts": rows}
+
+
+def available_resources(root: Path, route: str) -> dict:
+    """Legal library IDs sourced from the existing registry/catalogs, not a new list."""
+    root = Path(root)
+    out: dict = {"route": route}
+    if route != "dance":
+        return out
+    import importlib.util
+    checker_path = REPO / "dance-quality-system/check_composition.py"
+    spec = importlib.util.spec_from_file_location("_h3_check_composition", checker_path)
+    checker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checker)
+    try:
+        lines = checker.load_library(checker.DEFAULT_LIBRARY)
+        entries, problems, counts = checker.build_registry(lines, checker.CATALOG_DIR)
+    except (OSError, ValueError) as exc:
+        return {"route": route, "state": "UNAVAILABLE", "reason": str(exc)}
+    routine_ids = [{"id": e["id"], "name": e["name"]} for e in entries.values()
+                   if e.get("catalog") == "routine-catalog.md"]
+    out["routine_ids"] = routine_ids
+    out["catalog_state"] = "VALID" if not [p for p in problems if p.get("level") == "ERROR"] else "INVALID"
+    out["motion_chain_catalog"] = {
+        "source": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
+        "catalog": "dance-quality-system/catalogs/motion-catalog.md",
+        "entry_count": counts.get("原编号", 0) + counts.get("索引别名", 0),
+        "query": "python scripts/h3av.py knowledge search --motion <ID|动作机制>",
+    }
+    out["original_choreography"] = {
+        "allowed": True,
+        "rule": "动作库是知识来源而非创作权限；原创动作不填库内 chain/routine_id，"
+                "引用不存在的库编号会被 ROUTINE-UNKNOWN 拦截；可在 gaps[] 登记知识缺口。",
+    }
+    out["camera_catalog"] = {
+        "source": "dance-quality-system/catalogs/camera-catalog.md",
+        "query": "python dance-quality-system/check_composition.py find <关键词> --catalog camera-catalog.md",
+    }
+    return out
+
+
+def _walk_todos(value, path="$") -> list[str]:
+    out: list[str] = []
+    if isinstance(value, dict):
+        for key, sub in value.items():
+            out.extend(_walk_todos(sub, f"{path}.{key}"))
+    elif isinstance(value, list):
+        for i, sub in enumerate(value):
+            out.extend(_walk_todos(sub, f"{path}[{i}]"))
+    elif isinstance(value, str) and "TODO" in value:
+        out.append(path)
+    return out
+
+
+def _fill_creative_template(doc: dict, route: str, artifact_id: str, facts: dict) -> tuple[dict, list[str]]:
+    """Fill only deterministic facts into the existing template; never invent art."""
+    doc = copy.deepcopy(doc)
+    filled: list[str] = []
+    audio = facts.get("audio") or {}
+    if artifact_id == "dance_composition":
+        work = doc.setdefault("work", {})
+        if facts.get("project_id") or facts.get("id"):
+            work["id"] = facts.get("project_id") or facts.get("id")
+            filled.append("work.id")
+        if facts.get("title"):
+            work["title"] = facts["title"]
+            filled.append("work.title")
+        # Template sample numbers must never masquerade as measured facts.
+        if isinstance(audio.get("bpm"), (int, float)):
+            work["bpm"] = audio["bpm"]
+            filled.append("work.bpm")
+        else:
+            work["bpm"] = None
+        duration = audio.get("duration_seconds", audio.get("duration"))
+        if isinstance(duration, (int, float)):
+            work["duration_seconds"] = duration
+            filled.append("work.duration_seconds")
+        else:
+            work["duration_seconds"] = None
+        music = work.get("music") if isinstance(work.get("music"), dict) else {}
+        if audio.get("file") or audio.get("audio_file"):
+            music["file"] = audio.get("file") or audio.get("audio_file")
+            filled.append("work.music.file")
+        else:
+            music["file"] = None
+        author = doc.setdefault("author", {})
+        if facts.get("author_id"):
+            author["id"] = facts["author_id"]
+            filled.append("author.id")
+    elif artifact_id == "storyboard":
+        comp = facts.get("composition_path")
+        if comp:
+            doc["composition"] = comp
+            filled.append("composition")
+    return doc, filled
+
+
+def _skeleton_from_schema(schema: dict, root_schema: dict | None = None) -> tuple[dict, list[str]]:
+    """Minimal dict built from const/default fields; required unknown fields reported."""
+    root_schema = root_schema or schema
+    node = _resolve_ref(schema, root_schema)
+    doc: dict = {}
+    missing: list[str] = []
+    if not isinstance(node, dict) or node.get("type") != "object":
+        return doc, missing
+    required = set(node.get("required") or [])
+    props = node.get("properties") or {}
+    for name, raw in props.items():
+        sub = _resolve_ref(raw, root_schema) if isinstance(raw, dict) else {}
+        if "const" in sub:
+            doc[name] = sub["const"]
+        elif "default" in sub and sub.get("type") == "object":
+            doc[name] = copy.deepcopy(sub["default"])
+        elif sub.get("type") == "object" and isinstance(sub.get("properties"), dict):
+            child, child_missing = _skeleton_from_schema(sub, root_schema)
+            if child or (name in required and not child_missing):
+                doc[name] = child
+            missing.extend(f"{name}.{m}" for m in child_missing)
+            continue
+        elif "default" in sub:
+            doc[name] = sub["default"]
+        elif name in required:
+            missing.append(name)
+    for name in sorted(required - set(doc)):
+        if name not in missing:
+            missing.append(name)
+    return doc, missing
+
+
+def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
+                      scope: str | None = None) -> dict:
+    """Deterministic shell in the artifact's declared format.
+
+    Returns ``content`` plus explicit ``missing_facts`` (creative fields the AI
+    must author) and ``deterministic_facts_filled``.  Never writes files.
+    """
+    root = Path(root)
+    descriptor = describe_artifact(root, route, artifact_id, scope=scope)
+    facts = project_facts(root, route)
+    fmt = "markdown" if str(descriptor["path"] or "").endswith((".md", ".txt")) else "json"
+    template = descriptor.get("template")
+    filled: list[str] = []
+    missing: list[str] = []
+    if template:
+        raw = REPO / template
+        if fmt == "json":
+            base = _read_json(raw)
+            if not isinstance(base, dict):
+                raise ValueError(f"template unreadable: {template}")
+            if artifact_id == "dance_composition":
+                facts.setdefault("composition_path", descriptor["path"])
+            doc, filled = _fill_creative_template(base, route, artifact_id, facts)
+            missing = _walk_todos(doc)
+            if artifact_id == "dance_composition":
+                work = doc.get("work") or {}
+                for key in ("bpm", "duration_seconds"):
+                    if work.get(key) is None:
+                        missing.append("work." + key)
+                if isinstance(work.get("music"), dict) and work["music"].get("file") is None:
+                    missing.append("work.music.file")
+            content = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+        else:
+            content = raw.read_text(encoding="utf-8")
+            missing = [label for label in ("审计对象", "审计对象 SHA256", "审计依据",
+                                           "审计依据 SHA256", "审计方式", "评审调用",
+                                           "评审请求 SHA256", "G1 结论", "G2 结论", "G3 结论")
+                       if f"{label}：" in content and "<" in content.split(f"{label}：", 1)[1].splitlines()[0]]
+    else:
+        schema_rel = descriptor.get("schema_path")
+        schema = _schema_for(schema_rel)
+        if not isinstance(schema, dict):
+            content = json.dumps({"schema_version": None,
+                                  "_note": f"no schema or template for {route}/{artifact_id}"},
+                                 ensure_ascii=False, indent=2) + "\n"
+            missing = ["schema_unavailable"]
+        else:
+            node = _resolve_ref(schema, schema)
+            doc, missing = _skeleton_from_schema(schema, schema)
+            props = (node or {}).get("properties") or {}
+            if isinstance(props.get("schema_version"), dict):
+                doc["schema_version"] = props["schema_version"].get("const",
+                                                                     props["schema_version"].get("default"))
+            content = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+    return {"artifact_id": artifact_id, "route": route, "path": descriptor["path"],
+            "format": fmt, "template": template,
+            "authority": descriptor["authority"],
+            "deterministic_facts_filled": filled,
+            "missing_facts": sorted(set(missing)),
+            "content": content,
+            "note": "仅填充工程中已存在的确定性事实；missing_facts 是仍需作者/导演编写的创意或事实字段，"
+                    "不得用空泛内容或虚构数值通过 schema。"}
+
+
+def validate_artifact(root: Path, route: str, artifact_id: str, *,
+                      path: Path | None = None, scope: str | None = None) -> dict:
+    """Local, read-only validation of one artifact (schema + existing checkers)."""
+    root = Path(root).resolve()
+    import check_deliverables as cd
+    from h3_rules import prompt_contract
+    descriptor = describe_artifact(root, route, artifact_id, scope=scope)
+    rel = descriptor["path"]
+    issues: list[dict] = []
+    if path is not None:
+        target = Path(path).resolve()
+        rel = target.relative_to(root).as_posix() if target.is_relative_to(root) else str(path)
+    else:
+        if "*" in rel:
+            candidates = sorted(root.glob(rel))
+            target = candidates[0] if candidates else None
+        else:
+            target = root / rel
+    if target is None or not target.exists():
+        issues.append({"code": "E_ARTIFACT_MISSING", "path": rel, "reason": "artifact not present",
+                       "repair_class": "requires_author", "validator": "contract_service"})
+        return {"artifact_id": artifact_id, "route": route, "path": rel,
+                "state": "MISSING", "issues": issues, "full_gate": False}
+    if descriptor.get("schema_path") and target.suffix == ".json" and target.is_file():
+        st, schema_errors = cd.schema_check(target, descriptor["schema_path"])
+        if st == "UNAVAILABLE":
+            return {"artifact_id": artifact_id, "route": route, "path": rel,
+                    "state": "NOT_RUN", "issues": [{
+                        "code": "E_SCHEMA_UNAVAILABLE", "path": rel,
+                        "reason": schema_errors[0]["message"] if schema_errors else "schema unavailable",
+                        "repair_class": "requires_dependency", "validator": "schema_check"}],
+                    "full_gate": False}
+        if st == "INVALID":
+            for err in schema_errors:
+                issues.append({"code": "E_SCHEMA_INVALID", "path": rel,
+                               "location": {"json_path": err["path"]},
+                               "reason": err["message"],
+                               "repair_class": "requires_author", "validator": "schema_check"})
+    if route == "dance" and artifact_id in ("dance_composition", "storyboard"):
+        comp = target if artifact_id == "dance_composition" else root / "task/dance-composition.json"
+        sb = target if artifact_id == "storyboard" else root / "task/storyboard.json"
+        if comp.is_file() and sb.is_file():
+            cmd = [sys.executable, "-I", "-X", "utf8", str(REPO / "dance-quality-system/check_composition.py"),
+                   "check", str(comp), "--storyboard", str(sb), "--json"]
+            proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            try:
+                doc = json.loads(proc.stdout or "{}")
+            except ValueError:
+                doc = {}
+            for row in doc.get("issues") or []:
+                issues.append({"code": row.get("code", "E_COMPOSITION"),
+                               "path": rel, "reason": row.get("message", ""),
+                               "where": row.get("where"),
+                               "repair_class": "requires_author",
+                               "validator": "check_composition"})
+            if proc.returncode not in (0, 1):
+                return {"artifact_id": artifact_id, "route": route, "path": rel,
+                        "state": "NOT_RUN", "issues": issues + [{
+                            "code": "E_CHECKER_NOT_RUN", "path": rel,
+                            "reason": (proc.stderr or "")[-400:],
+                            "repair_class": "requires_dependency", "validator": "check_composition"}],
+                        "full_gate": False}
+    if artifact_id == "prompts":
+        pc = prompt_contract.load_route_contract(route)
+        if pc is not None:
+            files = ([target] if target.is_file() else
+                     sorted((root / Path(pc.filename_pattern).parent).glob(Path(pc.filename_pattern).name)))
+            for f in files:
+                for issue in prompt_contract.validate_file(f, pc):
+                    issues.append({**issue.as_dict(), "path": f.relative_to(root).as_posix()})
+    state = "PASS" if not issues else "BLOCKED"
+    return {"artifact_id": artifact_id, "route": route, "path": rel, "state": state,
+            "issues": issues, "full_gate": False,
+            "note": "局部校验不写 gate-status.json，不签发全局 PASS。"}
+
+
+def validate_prompt_file(root: Path, route: str, target: Path, *, index: int | None = None) -> dict:
+    """Validate one prompt file: marker/body + shot contract (if applicable)."""
+    root = Path(root).resolve()
+    target = Path(target).resolve()
+    from h3_rules import prompt_contract
+    pc = prompt_contract.load_route_contract(route)
+    if pc is None:
+        return {"state": "NOT_RUN", "file": str(target),
+                "issues": [{"code": "E_PROMPT_CONTRACT_MISSING", "path": str(target),
+                            "reason": f"route-units 缺少 {route}.artifact_contract.prompts",
+                            "repair_class": "requires_dependency", "validator": "prompt_contract"}],
+                "full_gate": False}
+    rel = target.relative_to(root).as_posix() if target.is_relative_to(root) else str(target)
+    issues = [issue.as_dict() for issue in prompt_contract.validate_file(target, pc)]
+    rx = prompt_contract._number_re(pc.filename_pattern)
+    m = rx.match(rel)
+    if m:
+        idx = int(m.group(1))
+        for issue in prompt_contract.validate_prompt_shots(target, idx, route, root):
+            issues.append(issue.as_dict())
+    elif route in ("dance", "drama"):
+        issues.append({"code": "E_PROMPT_NAME", "path": rel,
+                       "reason": f"{rel} 不符合契约 {pc.filename_pattern}",
+                       "repair_class": "deterministic_rename", "validator": "prompt_contract"})
+    return {"scope": "file", "file": rel, "state": "PASS" if not issues else "BLOCKED",
+            "issues": issues, "full_gate": False,
+            "note": "局部单文件检查不写 gate-status.json，不签发全局 PASS。"}

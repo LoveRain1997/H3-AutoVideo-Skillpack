@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 
 SHOT_RE = re.compile(r"^\s*\[Shot\s+(\d+)\]\s*(.*)$")
 TIME_RE = re.compile(r"\bAt\s+(\d{2}):(\d{2})\.(\d{3})\b")
+# Any clock-looking token on the first shot line is illegal, with or without `At`.
+CLOCK_RE = re.compile(r"\d{1,2}:\d{2}\.\d{2,3}")
 SUBJECT_RE = re.compile(
     r"^\s*<Subject\s+(\d+)>\s*(?:(:|—)\s*(.*)|(is|supplies)\s+(.*))?$",
     re.IGNORECASE,
@@ -85,16 +87,23 @@ def parse_shots(body: str) -> ShotParse:
         tm = TIME_RE.search(rest)
         out.shots.append(Shot(number, _ms(*tm.groups()) if tm else None, idx, rest))
     if out.shots:
-        if out.shots[0].timestamp_ms is not None:
+        first = out.shots[0]
+        clock = CLOCK_RE.search(first.text)
+        if first.timestamp_ms is not None or clock:
             out.errors.append({"code": "E_SHOT_FIRST_TIMESTAMP",
-                               "message": "[Shot 1] 不带时间码，后续才写 At MM:SS.mmm"})
+                               "message": "[Shot 1] 不带时间码，后续才写 At MM:SS.mmm",
+                               "shot": 1, "line": first.line,
+                               "matched": (clock.group(0) if clock else first.text.strip()[:24])})
         for prev, cur in zip(out.shots, out.shots[1:]):
             if cur.timestamp_ms is None:
                 out.errors.append({"code": "E_SHOT_LATER_UNTIMED",
-                                   "message": f"[Shot {cur.number}] 缺 At MM:SS.mmm"})
+                                   "message": f"[Shot {cur.number}] 缺 At MM:SS.mmm",
+                                   "shot": cur.number, "line": cur.line})
             elif prev.timestamp_ms is not None and cur.timestamp_ms <= prev.timestamp_ms:
                 out.errors.append({"code": "E_SHOT_TIME_ORDER",
-                                   "message": f"[Shot {cur.number}] 时间码未递增"})
+                                   "message": f"[Shot {cur.number}] 时间码未递增",
+                                   "shot": cur.number, "line": cur.line,
+                                   "actual": f"{cur.timestamp_ms}ms <= {prev.timestamp_ms}ms"})
     return out
 
 

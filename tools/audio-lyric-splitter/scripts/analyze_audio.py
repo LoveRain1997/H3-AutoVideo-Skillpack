@@ -130,16 +130,80 @@ def analyze(audio_path, bpm_low=50.0, bpm_high=180.0):
         "low_energy_sec": low_segs,
     }
 
+# Optional content-addressed cache for measured audio facts.
+# Key = audio content sha256 + parameters + analyzer/library versions.
+# Creative decisions (cut strategy, chosen BPM override) are never cached here.
+ANALYZER_VERSION = "analyze-audio/v1"
+
+
+def _cache_dir():
+    base = os.environ.get("H3AV_CACHE_DIR") or os.path.join(
+        os.path.expanduser("~"), ".h3-autovideo", "cache")
+    return os.path.join(base, "audio-analysis")
+
+
+def _file_sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def cache_key(audio_path, bpm_low, bpm_high):
+    import hashlib
+    payload = {
+        "version": ANALYZER_VERSION,
+        "script_sha256": _file_sha256(os.path.abspath(__file__)),
+        "audio_sha256": _file_sha256(audio_path),
+        "bpm_low": float(bpm_low), "bpm_high": float(bpm_high),
+        "sr": SR,
+        "numpy": np.__version__, "scipy": __import__("scipy").__version__,
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def analyze_cached(audio_path, bpm_low, bpm_high):
+    """Return (info, cache_hit). Same audio + same params ⇒ identical measured facts."""
+    key = cache_key(audio_path, bpm_low, bpm_high)
+    folder = _cache_dir()
+    cached = os.path.join(folder, key + ".json")
+    if os.path.isfile(cached):
+        try:
+            with open(cached, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and "bpm" in data and "duration" in data:
+                return data, True
+        except (OSError, ValueError):
+            pass
+    info = analyze(audio_path, bpm_low, bpm_high)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(suffix=".tmp", dir=folder)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(info, f, ensure_ascii=False)
+        os.replace(tmp, cached)
+    except OSError:
+        pass
+    return info, False
+
+
 def main():
     ap = argparse.ArgumentParser(description="分析音乐 BPM/首拍/间奏")
     ap.add_argument("audio", help="音频文件路径（mp3/wav/m4a/flac 等 ffmpeg 支持格式）")
     ap.add_argument("--out", help="将分析结果写入该 JSON 文件")
     ap.add_argument("--bpm-low", type=float, default=50.0)
     ap.add_argument("--bpm-high", type=float, default=180.0)
+    ap.add_argument("--no-cache", action="store_true", help="忽略缓存，强制重新分析实测事实")
     args = ap.parse_args()
     if not os.path.exists(args.audio):
         sys.exit(f"找不到音频：{args.audio}")
-    info = analyze(args.audio, args.bpm_low, args.bpm_high)
+    if args.no_cache:
+        info, hit = analyze(args.audio, args.bpm_low, args.bpm_high), False
+    else:
+        info, hit = analyze_cached(args.audio, args.bpm_low, args.bpm_high)
+    print(("[缓存命中: 同音频+同分析参数] " if hit else "") + "实测事实：")
     print(f"时长 {info['duration']:.3f}s | BPM {info['bpm']:.2f} | beat {info['beat_sec']:.4f}s "
           f"| bar(4拍) {info['bar_sec']:.4f}s | 首拍 {info['first_downbeat_sec']:.3f}s")
     print("自相关候选峰:", info["bpm_candidates"], " 半/倍速试验:", info["tested_half_double"])
