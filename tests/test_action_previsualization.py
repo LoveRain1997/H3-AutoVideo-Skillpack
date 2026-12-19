@@ -268,6 +268,10 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             packets = [r[1] for r in rows]
             self.assertEqual(packets[1]["moment"], "action:A01")
             self.assertEqual(packets[1]["action_moment"]["purpose"], "preparation")
+            ins = packets[1]["instruction"].lower()
+            for phrase in ("director-designed still", "visual hierarchy", "foreground/midground/background",
+                           "scale reference", "silhouette readability", "not a poster", "start/state"):
+                self.assertIn(phrase, ins)
             self.assertTrue(packets[1]["content_fingerprint"].startswith("sha256:"))
             images = {sp._key(p["job"], p["shot"], p["moment"]): (60 + i, 90, 130)
                       for i, p in enumerate(packets)}
@@ -472,6 +476,54 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             self.assertEqual(run["selected_candidate"]["policy"], "explicit_index")
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+    def test_upstream_reselect_invalidates_dependent_resume_node(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            project["scenes"][0]["action_previsualization"]["moments"][1]["depends_on"] = [
+                {"moment_id": "A01", "inherit": ["pose", "equipment"]}]
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            draft = root / "previews/storyboard/draft01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            for name, _ in rows:
+                text = "Keep <image1> and <image2>."
+                if name == "S01-shot02-action-A02.json":
+                    text += " Carry <image3>."
+                (draft / name.replace(".json", ".txt")).write_text(text, encoding="utf-8")
+            calls = []
+
+            def fake_backend(spec, *, prompt_file, out_dir, references, seed, aspect_ratio,
+                             workflow_out=None, base=None):
+                stem = Path(prompt_file).parent.name
+                calls.append(stem)
+                if stem == "S01-shot02-action-A01":
+                    write_png(Path(out_dir) / "a.png", 256, 256, (10, 20, 30))
+                    write_png(Path(out_dir) / "b.png", 256, 256, (40, 50, 60))
+                else:
+                    write_png(Path(out_dir) / "still.png", 256, 256, (70, 80, 90))
+
+            with mock.patch.object(sp.iea, "render_preview", side_effect=fake_backend):
+                sp.render_all(root, project, draft, root / "previews/storyboard/render01",
+                              selections={"S01-shot02-action-A01": 1})
+                self.assertEqual(calls, ["S01-shot01", "S01-shot02-action-A01", "S01-shot02-action-A02"])
+                old_a02 = json.loads((root / "previews/storyboard/render01/S01-shot02-action-A02/preview-run.json")
+                                     .read_text(encoding="utf-8"))
+                self.assertEqual(old_a02["action_dependency_inputs"][0]["sha256"],
+                                 sha(root / "previews/storyboard/render01/S01-shot02-action-A01/a.png"))
+                sp.render_all(root, project, draft, root / "previews/storyboard/render01",
+                              selections={"S01-shot02-action-A01": 2}, resume=True)
+            self.assertEqual(calls, ["S01-shot01", "S01-shot02-action-A01", "S01-shot02-action-A02",
+                                     "S01-shot02-action-A02"])
+            run_a01 = json.loads((root / "previews/storyboard/render01/S01-shot02-action-A01/preview-run.json")
+                                 .read_text(encoding="utf-8"))
+            self.assertEqual(run_a01["selected_candidate"]["file"], "b.png")
+            new_a02 = json.loads((root / "previews/storyboard/render01/S01-shot02-action-A02/preview-run.json")
+                                 .read_text(encoding="utf-8"))
+            self.assertEqual(new_a02["action_dependency_inputs"][0]["sha256"],
+                             sha(root / "previews/storyboard/render01/S01-shot02-action-A01/b.png"))
+            self.assertTrue((root / "previews/storyboard/render01/_superseded/S01-shot02-action-A02-1").is_dir())
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
     def test_director_content_change_invalidates_only_that_shot(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -511,6 +563,10 @@ class SchemaTests(unittest.TestCase):
         inherit = moment_props["depends_on"]["items"]["properties"]["inherit"]["items"]["enum"]
         self.assertEqual(set(inherit), {"pose", "blocking", "equipment", "damage", "environment", "camera"})
         self.assertIn("storyboard_panels", ap["properties"]["delivery"]["properties"]["control"]["enum"])
+        seg = json.loads((REPO / "schemas/segment-plan.schema.json").read_text(encoding="utf-8"))
+        seg_ap = seg["properties"]["segments"]["items"]["properties"]["action_previsualization"]
+        self.assertEqual(seg_ap["properties"]["moments"]["maxItems"], 9)
+        self.assertIn("depends_on", seg_ap["properties"]["moments"]["items"]["properties"])
         ref_schema = json.loads((REPO / "schemas/reference-map.schema.json").read_text(encoding="utf-8"))
         self.assertIn("action_storyboard", ref_schema["properties"]["references"]["items"]["properties"]["role"]["anyOf"][0]["enum"])
         self.assertIn("action_storyboard", json.dumps(ref_schema["properties"]["assets"], ensure_ascii=False))

@@ -449,22 +449,29 @@ def packet(root, project, scene, number, moment="entry"):
             f"Director: author the still for action moment {action['id']} ({action.get('purpose')}) of "
             f"Shot {number}: scene_time {action.get('scene_time')}s (job-local {action.get('job_local_time')}s)"
             + (f" — {action['note']}" if action.get("note") else "") + ". "
-            "Write one continuous static image prompt paragraph: reference authority, body mechanics and weight "
-            "support, grip and weapon direction, contact point and spacing between subjects, reaction pose, "
-            "expression and gaze, framing, static camera position/height/direction, light and composition. "
-            "Use <image1> etc. in original input order (or <Picture N>, which the compiler converts). Resolve "
-            "Subject identities in natural language. No temporal choreography, audio, dialogue, lyrics, camera "
-            "paths, panel borders, labels or numbering. Do not invent identity, costume, set, extra weapons or "
-            "focal length.")
+            "Write one continuous static image prompt paragraph as a director-designed still (not a video frame "
+            "extraction, not a poster): reference authority, body mechanics and weight support, grip and weapon "
+            "direction, contact point and spacing between subjects, reaction pose, expression and gaze, framing, "
+            "static camera position/height/direction, visual hierarchy (first read, second read, background order), "
+            "foreground/midground/background depth and scale reference, silhouette readability, key/fill/rim light "
+            "budget with preserved shadow structure, VFX source/layer/occlusion/light response if any, and carried "
+            "state continuity from prior shot. The still must work as a readable start/state for later H3 motion, "
+            "not a beautiful endpoint. Use <image1> etc. in original input order (or <Picture N>, which the compiler "
+            "converts). Resolve Subject identities in natural language. No temporal choreography, audio, dialogue, "
+            "lyrics, camera paths, panel borders, labels or numbering. Do not invent identity, costume, set, extra "
+            "weapons or focal length.")
     else:
         instruction = (
             "Director: choose the requested instant within this shot (entry=start, hero=one important pose, "
             "exit=end). Read the existing storyboard/plan and reference-map. Write one continuous static image "
-            "prompt paragraph: reference authority, visible pose and relative positions, expression, framing, "
-            "camera position/height/direction, light and composition. Use <image1> etc. in original input order "
-            "(or <Picture N>, which the compiler converts). Resolve Subject identities in natural language. No "
-            "temporal choreography, audio, dialogue, lyrics, camera paths or internal labels. If ambiguous, "
-            "resolve with the director before rendering. Do not invent identity, costume, set or focal length.")
+            "prompt paragraph as a director-designed still (not a video frame extraction, not a poster): reference "
+            "authority, visible pose and relative positions, expression, framing, camera position/height/direction, "
+            "visual hierarchy and foreground/midground/background depth, scale reference if a large subject appears, "
+            "light and shadow budget, carried state continuity, and how this still serves the next motion beat. "
+            "Use <image1> etc. in original input order (or <Picture N>, which the compiler converts). Resolve Subject "
+            "identities in natural language. No temporal choreography, audio, dialogue, lyrics, camera paths or "
+            "internal labels. If ambiguous, resolve with the director before rendering. Do not invent identity, "
+            "costume, set or focal length.")
     refs_list = ref_paths(root, project, scene)
     native_frames = {k: {"file": scene[k], "sha256": sha(root / scene[k]),
                          "input_role": f"native_{k}", "model_input": "appended_reference"}
@@ -912,6 +919,7 @@ def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
                     f"{path.stem}: action moment depends on {dep.get('moment_id')} of {doc['job']} shot "
                     f"{doc['shot']}, but that upstream moment has not been rendered in this run")
             dep_map[str(dep.get("moment_id"))] = moment_images[key]
+        reused = False
         if resume and child.is_dir() and (child / "source.json").is_file() and (child / "preview-run.json").is_file():
             if read_json(child / "source.json") != doc:
                 raise ValueError(f"{path.stem}: existing preview source differs from the current packet; "
@@ -921,11 +929,25 @@ def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
             if existing.get("still_prompt_sha256") and existing["still_prompt_sha256"] != prompt_sha:
                 raise ValueError(f"{path.stem}: still prompt changed after the existing render; "
                                  "remove that preview folder or render to a new --out-dir")
-            if selected is not None:
-                image = _reselect_candidate(child, selected)
+            dep_now = {mid: sha(Path(p)) for mid, p in dep_map.items()}
+            dep_old = {str(d.get("moment_id")): d.get("sha256")
+                       for d in existing.get("action_dependency_inputs") or [] if isinstance(d, dict)}
+            if dep_now != dep_old:
+                # Upstream candidate/state changed → invalidate only this dependent node, keep its
+                # old render under _superseded for audit, and re-render it with the new input.
+                sup_root = out / "_superseded"
+                sup_root.mkdir(parents=True, exist_ok=True)
+                n = 1
+                while (sup_root / f"{path.stem}-{n}").exists():
+                    n += 1
+                child.rename(sup_root / f"{path.stem}-{n}")
             else:
-                image = _reselect_candidate(child, None)
-        else:
+                if selected is not None:
+                    image = _reselect_candidate(child, selected)
+                else:
+                    image = _reselect_candidate(child, None)
+                reused = True
+        if not reused:
             if child.exists():
                 raise FileExistsError(child)
             render(root, project, path, prompt_dir / (path.stem + ".txt"), child, base, seed,

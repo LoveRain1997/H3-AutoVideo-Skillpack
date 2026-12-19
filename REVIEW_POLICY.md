@@ -14,7 +14,7 @@
 | 提示词语义审核 | 审核 AI（G1/G2/G3；独立性见 `review-protocol.md`） | 查物理合理性、人物/镜头连续性与提示词可执行性；方法与状态见 `prompt-self-audit.md` |
 | 作品艺术评审 | 评审 AI | 导演表达、叙事、编舞、摄影、音乐、完成度；按本政策只给一轮建议，不因审美偏好新增隐性生成门禁 |
 
-**短剧真实分镜预演属于产物合同事实，不属于作品艺术评审。** `task/storyboard-preview.json` 缺失、未覆盖当前 `project.json` 全部计划镜头、存在占位图/缺镜/过期/未确认时，按合同阻断 build/preflight/Runner；阻断依据是可验证的产物合同，不是“构图不够漂亮”。预演不合格应修改提示词或重新预演，艺术判断本身不单独阻断。完整预演配方见 `IMAGE_GEN.md`，执行范围见 `AGENT_ROUTE_GUIDE.md`。`task/prompt-review-request.md`、`task/review-request.md` 等产物所有权见 `deliverables.md`。
+**短剧真实分镜预演属于产物合同事实，不属于作品艺术评审。** `task/storyboard-preview.json` 缺失、未覆盖当前 `project.json` 全部计划镜头、存在占位图/缺镜/过期/未确认时，按合同阻断 build/preflight/Runner；阻断依据是可验证的产物合同，不是“构图不够漂亮”。预演不合格应修改提示词或重新预演，艺术判断本身不单独阻断。分镜静帧的视觉层级、纵深尺度、光影、动作因果、状态连续性与“能否作为 H3 起点”的导演质量，复用现有导演/视觉审阅与 G2/G3 独立 AI 审核会话给出意见并写入审阅说明，不另设独立评审或新门禁。完整预演配方见 `IMAGE_GEN.md`，执行范围见 `AGENT_ROUTE_GUIDE.md`。`task/prompt-review-request.md`、`task/review-request.md` 等产物所有权见 `deliverables.md`。
 
 ## 三条边界
 

@@ -92,8 +92,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 39151,
-      "sha256": "7b7c4a4b5719e237ccd042253b946211fa52249a1c64bfd7ca0e3abd6ca31110"
+      "bytes": 40200,
+      "sha256": "8d0eca05e327d3ecbcafff7ddb68db953691435170415333d4c8ce0bf246df56"
     },
     {
       "path": "LORA_DECISION.md",
@@ -122,8 +122,8 @@
     },
     {
       "path": "REVIEW_POLICY.md",
-      "bytes": 14603,
-      "sha256": "947b14fd4bee19e2aadfa55b7c493b75f19f6586cf40bcfbbe607e2199cca06f"
+      "bytes": 14871,
+      "sha256": "3a56f4154c4eef5ef8d441a3dbb7cb9a8a041ea123b311db4e6d298109122195"
     },
     {
       "path": "SKILL.md",
@@ -1207,8 +1207,8 @@
     },
     {
       "path": "references/source-library/jushen-gaoda-case-index.md",
-      "bytes": 10506,
-      "sha256": "5188f0d9cd98138a4685ee189f573aa8d40e7e9bbb0fb3e531568b1e29679a33"
+      "bytes": 13279,
+      "sha256": "5f1a5d118ec02a1b75e952e1327302c5f08b17db53b41237120eb61a97f640be"
     },
     {
       "path": "references/source-library/video-reverse-t2va-13.md",
@@ -1507,8 +1507,8 @@
     },
     {
       "path": "schemas/segment-plan.schema.json",
-      "bytes": 857,
-      "sha256": "430877339b5ec3f5273a15ac82fbf1f34aa9e96dcfa7fb87c09083390056d5b3"
+      "bytes": 3383,
+      "sha256": "2320853381c4421b1520ad9fff864d4399f500fc7772fc8fc5f3e782b8c8e4fc"
     },
     {
       "path": "schemas/task-control.schema.json",
@@ -1547,8 +1547,8 @@
     },
     {
       "path": "skills/asset-art-director/SKILL.md",
-      "bytes": 10435,
-      "sha256": "37bcb9f776ae8f74df2840b835640fdb75626ec2954a0fead0d082676185b31e"
+      "bytes": 12992,
+      "sha256": "b124b0220de7c322704f7f3682ab060b9faafedb5d1f156c46dad84b21ec6bd3"
     },
     {
       "path": "skills/cf-workflow-analyzer/SKILL.md",
@@ -1762,8 +1762,8 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 5950,
-      "sha256": "eb43c9452083b9342cfa50041c7460cb4425d61c2c8254451189f62f54532cb9"
+      "bytes": 7043,
+      "sha256": "d93b053839eaa870562670945dc7b1d0352e0b2d2a511f84bf31cbe72f6efe2e"
     },
     {
       "path": "skills/h3-camera-director/references/trajectory-and-review.md",
@@ -2172,8 +2172,8 @@
     },
     {
       "path": "tests/test_action_previsualization.py",
-      "bytes": 31860,
-      "sha256": "63cac052bec1f71e4c06d6d1a01d1e927e631d2418f9ee7e07c19eac156a7378"
+      "bytes": 35870,
+      "sha256": "a956361066c99ea529125a433320c976bbdeff2a04a47093044cc8e130cfe000"
     },
     {
       "path": "tests/test_audio_production.py",
@@ -3127,8 +3127,8 @@
     },
     {
       "path": "tools/storyboard_preview.py",
-      "bytes": 95196,
-      "sha256": "f3a635e4423b97555ea9859d215e53b253cb1c50e67836e8ec5bdc2502cd3ba2"
+      "bytes": 96845,
+      "sha256": "b654148177612da069af2492d91df26139e70ff73a44439dc15ac093508c4fba"
     },
     {
       "path": "tools/subtitle_delivery.py",
