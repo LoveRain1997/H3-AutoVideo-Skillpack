@@ -2796,7 +2796,8 @@ def _tela_needs_audio(project: dict) -> bool:
     if feats.get("dialogue_lipsync") or feats.get("music_sync"):
         return True
     for sc in project.get("scenes") or []:
-        if isinstance(sc, dict) and any(k in sc for k in ("audio", "audio_files", "voice", "tts")):
+        if isinstance(sc, dict) and (sc.get("audio_file") or any(
+                k in sc for k in ("audio", "audio_files", "voice", "tts"))):
             return True
     return False
 
@@ -3007,7 +3008,7 @@ def video_job_spec(project: dict, tela_view: dict | None) -> dict:
     jobs, req = [], set()
     for s in project.get("scenes") or []:
         video_ref = s.get("video_ref") or source_video or ""
-        audio = s.get("audio") or (s.get("audio_files") or [])
+        audio = [s["audio_file"]] if s.get("audio_file") else (s.get("audio") or s.get("audio_files") or [])
         job = {"id": s.get("id"), "seconds": s.get("seconds"),
                "render_strategy": s.get("render_strategy"),
                "window_plan": s.get("window_plan"),

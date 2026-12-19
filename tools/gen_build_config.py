@@ -338,8 +338,12 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
                     jid = job.get("job_id") or job.get("id")
                     track = drive.get(jid) or {}
                     prior = ((sc.get("overrides") or {}).get(jid) or {}).get("audio_file")
-                    if prior and prior != track.get("file") and (track or str(prior).startswith("audio/mixes/")):
-                        raise GenError(f"{jid}: 旧 audio_file 与声音策略冲突，核对后移除旧覆盖")
+                    for explicit in (prior, job.get("audio_file")):
+                        if not explicit:
+                            continue
+                        path = Path(explicit).as_posix()
+                        if path != track.get("file") and (drive or path.startswith("audio/mixes/")):
+                            raise GenError(f"{jid}: 旧 audio_file 与声音策略冲突，核对后移除旧覆盖")
                     items.append({
                         "id": jid,
                         **({"dialogue_drive":track} if track else {}),

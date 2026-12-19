@@ -170,6 +170,20 @@ def register(root, args):
             line_sha256=line_hash(line),
             voice_sha256=sample["sha256"],
         )
+    if path.is_relative_to(root / "audio/candidates"):
+        receipt = read(path.parent / "result.json")
+        allowed = {"index": {"dialogue"}, "moss": {"sfx", "ambience"}, "ace": {"music"}}
+        if (
+            receipt.get("sha256") != args.sha256
+            or receipt.get("key") != path.parent.name
+            or args.kind not in allowed.get(receipt.get("backend"), set())
+        ):
+            raise ValueError("候选文件、声音用途或回执不一致")
+        if args.kind == "dialogue" and receipt.get("inputs") != dialogue_inputs(
+            line, sample
+        ):
+            raise ValueError("候选对白与当前台词、表演或音色不符，请重新试音")
+        source["candidate_key"] = receipt["key"]
     result = assets.import_file(
         root, path, kind=args.kind, asset_id=identity(args.id), source_info=source
     )
@@ -190,6 +204,15 @@ def unique_line(plan, lid):
 
 def line_hash(line):
     return digest({k: v for k, v in line.items() if k != "audio_asset_id"})
+
+
+def dialogue_inputs(line, sample):
+    return dict(
+        voice_sha256=sample["sha256"],
+        voice_id=line["voice_profile_id"],
+        line_id=line["line_id"],
+        line_sha256=line_hash(line),
+    )
 
 
 def voice(root, plan, line):
@@ -420,6 +443,10 @@ def compose(root, plan, create=False):
         spec
     ):
         raise ValueError("声音时间轴已变化")
+    if not isinstance(doc.get("tracks"), dict) or set(doc["tracks"]) - set(
+        spec["jobs"]
+    ):
+        raise ValueError("对白切片含未知 Job 或清单格式错误")
     for jid, (start, end) in spec["jobs"].items():
         used = any(
             c["kind"] == "dialogue" and c["start"] < end and c["end"] > start
@@ -503,9 +530,7 @@ def render(root, args):
             use_emo_text=bool(emotion),
             emo_text=emotion or None,
         )
-        inputs = dict(
-            voice_sha256=row["sha256"], voice_id=profile["voice_id"], line_id=args.line
-        )
+        inputs = dialogue_inputs(line, row)
     else:
         if not args.prompt or not 0 < args.seconds <= (
             30 if backend == "moss" else 600
@@ -534,7 +559,12 @@ def render(root, args):
         )
     if folder.exists():
         receipt = read(folder / "result.json")
-        if assets._sha256_file(folder / filename) != receipt["sha256"]:
+        if (
+            receipt.get("key") != key
+            or receipt.get("inputs") != inputs
+            or receipt.get("backend") != backend
+            or assets._sha256_file(folder / filename) != receipt["sha256"]
+        ):
             raise ValueError("缓存发生变化")
         return receipt
     folder.parent.mkdir(parents=True, exist_ok=True)
@@ -705,13 +735,33 @@ def mux(root, folder, doc, video):
             doc["jobs"]
         ):
             raise ValueError("画面顺序或工程类型与母轨不符")
+        if read(root / PLAN).get("audio_strategy") == "dialogue_drive":
+            for scene in scenes:
+                jid = scene["id"]
+                expected = doc["tracks"].get(jid)
+                bound = scene.get("audio_file")
+                if expected:
+                    if (
+                        not bound
+                        or assets._sha256_file(local(root, bound)) != expected["sha256"]
+                    ):
+                        raise ValueError(
+                            f"{jid}: 已编译对白与当前切片不符，请重新构建并核对画面"
+                        )
+                elif bound:
+                    raise ValueError(f"{jid}: 无对白段残留旧切片，请重新构建")
         fps = int((project.get("output") or {}).get("fps") or 24)
+        if fps <= 0:
+            raise ValueError("无效帧率")
         tolerance = 1 / fps
         args, filters, hashes = [], [], []
         size = None
         for i, scene in enumerate(scenes):
             file = local(root, scene["file"])
-            info = next(s for s in probe(file) if s["codec_type"] == "video")
+            streams = [s for s in probe(file) if s["codec_type"] == "video"]
+            if len(streams) != 1:
+                raise ValueError(f"{file}: 需要唯一视频流")
+            info = streams[0]
             start, end = doc["jobs"][scene["id"]]
             n = round(Fraction(end * fps, RATE)) - round(Fraction(start * fps, RATE))
             dims = (info["width"], info["height"])
@@ -832,6 +882,8 @@ def main(argv):
         OSError,
         subprocess.SubprocessError,
         wave.Error,
+        ArithmeticError,
+        EOFError,
     ) as exc:
         print(f"BLOCKED audio: {exc}", file=sys.stderr)
         return 1

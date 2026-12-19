@@ -136,6 +136,56 @@ class Audio(unittest.TestCase):
                 self.assertEqual(result["status"], "NOT_RUN")
                 self.assertFalse(Path(result["output"]).exists())
 
+    def test_audio_file_survives_build(self):
+        from templates import build
+
+        project = dict(
+            mode="drama", scenes=[dict(id="A", audio_file="voice.wav"), dict(id="B")]
+        )
+        spec = build.video_job_spec(project, None)
+        self.assertEqual(spec["jobs"][0]["audio"], ["voice.wav"])
+        self.assertEqual(spec["jobs"][1]["audio"], [])
+        self.assertIn("audio", spec["requires"])
+        self.assertEqual(
+            build.tela_video_map_for(project)["audio_input"]["field"], "ref_audio_0"
+        )
+
+    def test_candidate_changed_before_registration(self):
+        folder = self.root / "audio/candidates" / ("a" * 64)
+        folder.mkdir(parents=True)
+        path = folder / "original.wav"
+        shutil.copyfile(self.root / "line.wav", path)
+        _, sample = ap.audio_file(self.root, "voice", "voice_sample")
+        line = self.plan["dialogue_lines"][0]
+        receipt = dict(
+            key=folder.name,
+            backend="index",
+            inputs=ap.dialogue_inputs(line, sample),
+            sha256=ap.assets._sha256_file(path),
+        )
+        (folder / "result.json").write_text(json.dumps(receipt))
+        line["text"] = "新台词"
+        self.planpath.write_text(json.dumps(self.plan))
+        with self.assertRaisesRegex(ValueError, "候选对白"):
+            ap.register(
+                self.root,
+                argparse.Namespace(
+                    file=path,
+                    kind="dialogue",
+                    id="updated",
+                    line="L",
+                    approval="fixture",
+                    sha256=receipt["sha256"],
+                ),
+            )
+
+    def test_unknown_track(self):
+        folder, doc = ap.compose(self.root, self.plan, True)
+        doc["tracks"]["ghost"] = doc["tracks"]["A"]
+        (folder / "mix.json").write_text(json.dumps(doc))
+        with self.assertRaisesRegex(ValueError, "未知 Job"):
+            ap.compose(self.root, self.plan)
+
     def test_mix(self):
         folder, doc = ap.compose(self.root, self.plan, True)
         self.assertEqual(ap.samples(folder / "master.wav"), 384000)
@@ -191,6 +241,9 @@ class Audio(unittest.TestCase):
         jobs = cd.discover(self.root)["jobs"]
         self.assertEqual(set(doc["tracks"]), {"S01", "S03"})
         self.assertNotIn("dialogue_drive", jobs["S02"])
+        self.cfg["scenes"]["overrides"] = {"S02": {"audio_file": "old.wav"}}
+        with self.assertRaisesRegex(gen.GenError, "S02"):
+            gen.collect_segments(self.root, self.cfg)
         self.assertEqual(jobs["S01"]["dialogue_drive"], doc["tracks"]["S01"])
         self.assertFalse(
             [e for e in jobs["S01"]["model_binding_errors"] if "dialogue_drive" in e]
@@ -229,6 +282,13 @@ class Audio(unittest.TestCase):
                 file,
             )
             scenes.append(dict(id=jid, file=file.name, seconds=4))
+        (self.root / "project.json").write_text(
+            json.dumps(dict(mode="drama", scenes=scenes))
+        )
+        with self.assertRaisesRegex(ValueError, "已编译对白"):
+            ap.mux(self.root, folder, doc, None)
+        for scene in scenes:
+            scene["audio_file"] = doc["tracks"][scene["id"]]["file"]
         (self.root / "project.json").write_text(
             json.dumps(dict(mode="drama", scenes=scenes))
         )
