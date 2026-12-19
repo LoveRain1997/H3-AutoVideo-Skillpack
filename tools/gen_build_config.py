@@ -512,6 +512,30 @@ def package_output_defaults() -> dict:
     return {k: doc[k] for k in ("aspect_ratio", "megapixels") if doc.get(k) is not None}
 
 
+def output_contract(cfg):
+    """Resolve the same output facts for editing, discovery and compilation."""
+    import math
+    caps = cfg.get("capabilities") or {}
+    if cfg.get("engine") == "tela":
+        caps = tela_capabilities(tela_facts())
+    choices = (caps.get("aspect_ratio") or {}).get("values") or []
+    output = cfg.get("output") or {}
+    ratio = output.get("aspect_ratio")
+    mp = output.get("megapixels")
+    if ratio is not None and (not isinstance(ratio, str) or not ratio.strip()):
+        raise ValueError("output.aspect_ratio 需要非空画幅名称")
+    if ratio and choices and ratio not in choices:
+        raise ValueError(f"task/build-config.json output.aspect_ratio={ratio!r} 不在工作流选项 {choices}")
+    if mp is not None:
+        limits = (caps.get("megapixels") or {}).get("range") or {}
+        if (type(mp) not in (int, float) or not math.isfinite(mp) or mp <= 0
+                or mp < (limits.get("min") or 0) or (limits.get("max") is not None and mp > limits["max"])):
+            raise ValueError(f"task/build-config.json output.megapixels={mp!r} 无效，范围 {limits}")
+    return dict(aspect_ratio=ratio, supported_ratios=choices, megapixels=mp,
+                width=output.get("width"), height=output.get("height"),
+                source="workflow" if choices else "unverified")
+
+
 def apply_output_defaults(cfg: dict, source_fields: dict, warnings: list[str]) -> None:
     """Fill only absent output fields; never overwrite an explicit user choice.
 
@@ -778,6 +802,10 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         source_fields["video_map"] = "现有配置（显式节点映射）"
 
     apply_output_defaults(cfg, source_fields, warnings)
+    try:
+        output_contract(cfg)
+    except ValueError as exc:
+        raise GenError(str(exc)) from exc
 
     refs = validate_refs(root, cfg, {x["id"] for x in segments}, errors, warnings)
     validate_config(root, cfg, segments, errors)

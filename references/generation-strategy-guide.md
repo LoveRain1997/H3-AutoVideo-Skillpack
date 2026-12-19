@@ -105,3 +105,11 @@
 ## 逐 Job 连续性与 LoRA 决策证据
 
 在现有 capability context 中查看 execution_conditions 和 lora_review。CF AddGuide 是后续 Job 的真实前序视频引导；Tela 窗口是同一 Job 内的重叠窗口，不得互换，也不得宣称同步 AV latent 延续。普通状态关键帧无需启用这些能力。实际需要时使用注册的 video.continuity.addguide_chain、video.continuity.tela_extend（媒体尾部重编码，见 generation-continuity-policy.md 的跨 Job 执行）或 video.continuity.windowed_long_video，并对正确 Job 提出请求。原有窗口算术、prompt blocks、接线及政策由同一构建工具校验。LoRA 先比较实际选中 loader、强度、CLIP 值与同名资料和确认记录；未选分支仍查 sampling 的完整组合。decision-only 匹配不是权重哈希认证，正式构建继续执行原校验。不把实际启用的 LoRA 或连续镜头标为 not_applicable。不要为短镜头默认启用窗口化。
+
+## 写词前决策
+
+先跑 capability render-plan，核对 output_contract 和每个 Job 的实际工作流。以 supported_ratios 为模板选项，显式宽高按真实尺寸核对。选项为空时查实际模板或节点；不能把某个模板的枚举推广到引擎。画幅不符时保留用户要求，先确认可行替代，禁止静默裁画面。将有效画幅和参考图可支持的取景写回现有导演设计，换画幅后复核站位、裁切、视线与构图。
+
+按 [构图与景别](../skills/h3-camera-director/references/viewpoint-and-coverage.md#参考构图与目标裁切) 和 [情绪可读性](../skills/h3-multimodal-prompt/SKILL.md#情绪可读性) 设计表演与剪辑。审核逐镜对照设计与提示词，成片再看实际可读程度。
+
+只有审核采用多窗且计划 expected_windows 大于 1 时才写逐窗动作块。collapses to a single pass 说明当前任务只用单窗，不能外推更长任务。显存估算只提供候选，同配置实际成功和 OOM 记录优先。不得以估算擅改已确认的分辨率、引擎或创作方案。

@@ -2155,6 +2155,9 @@ def cmd_audit_basis(a) -> int:
     try:
         import check_deliverables
         result = check_deliverables.audit_basis(root, route)
+        if getattr(a, "sync", False):
+            import review_coverage
+            result["sync"] = review_coverage.sync_pending(root, result)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(json.dumps({"status": "NOT_RUN", "reason": str(exc)}, ensure_ascii=False))
         return 3
@@ -2193,6 +2196,30 @@ def cmd_check(a) -> int:
     extra_lines: list = []
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
+    if route in ("dance", "drama", "motion_transfer"):
+        if stage == "final":
+            delivery = (read_json(root / "task/last-run.json") or {}).get("delivery") or {}
+            if delivery.get("scope") == "partial":
+                issues = list(issues) + [_gate_issue_of("E_PARTIAL_DELIVERY", "task/last-run.json",
+                    "最近只运行部分段，旧合并文件不能证明全片已更新。清除段范围后全段复核并合成。")]
+                status = "BLOCKED"
+            elif delivery:
+                product = root / (delivery.get("file") or "")
+                if (delivery.get("status") != "merged" or not product.is_file()
+                        or not product.resolve().is_relative_to(root) or sha256(product) != delivery.get("sha256")):
+                    issues = list(issues) + [_gate_issue_of("E_DELIVERY_STALE", "task/last-run.json",
+                        "最近运行尚未合成、文件缺失或摘要不符，请核对运行状态并完成全段合成。")]
+                    status = "BLOCKED"
+        if stage in ("design", "prompts") and (root / "task/build-config.json").is_file():
+            import gen_build_config as gen
+            cfg = read_json(root / "task/build-config.json") or {}
+            try:
+                gen.apply_output_defaults(cfg, {}, [])
+                output = gen.output_contract(cfg)
+                extra_lines.append("写词前输出核对 " + json.dumps(output, ensure_ascii=False))
+            except (ValueError, gen.GenError) as exc:
+                issues = list(issues) + [_gate_issue_of("E_OUTPUT_CONTRACT", "task/build-config.json", str(exc))]
+                status = "BLOCKED"
     if stage in ("design", "prompts", "build", "preflight"):
         reading_issues = _gate_reading_check(root, route, stage)
         if reading_issues:
@@ -2862,6 +2889,7 @@ def main() -> int:
     gi.set_defaults(fn=cmd_inspect)
     ab = sub.add_parser("audit-basis", help="只读输出当前审计对象和依据哈希及来源，不签发 PASS")
     _gate_common(ab)
+    ab.add_argument("--sync", action="store_true", help="更新已有批次的事实摘要，变更部分标为 NOT_RUN")
     ab.set_defaults(fn=cmd_audit_basis)
     gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式+骨架）")
     _gate_common(gc)

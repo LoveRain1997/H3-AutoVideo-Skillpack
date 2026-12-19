@@ -195,11 +195,13 @@ def execution_environment(project: Path | str, *, prepare: bool = False,
         if not (folder / "pyvenv.cfg").is_file():
             raise ValueError("project .venv lacks pyvenv.cfg; refusing automatic installation")
         # A venv/bin/python symlink is normal on POSIX; sys.prefix is the identity.
-        identity = run([*cmd, "-I", "-c", "import sys;print(sys.prefix)"])
+        # -I 会忽略 PYTHONIOENCODING，子进程按系统 locale 输出；父进程按 utf-8 解码，
+        # 含中文的工程路径会被解码坏掉并误判环境不符。显式加 -X utf8 固定两侧编码。
+        identity = run([*cmd, "-I", "-X", "utf8", "-c", "import sys;print(sys.prefix)"])
         if identity.returncode or Path(identity.stdout.strip()).resolve() != folder:
             raise ValueError("project .venv interpreter does not identify this environment")
     def probe():
-        return run([*cmd, "-I", "-c", _REQUIREMENT_PROBE, *[str(p) for _, p in reqs]])
+        return run([*cmd, "-I", "-X", "utf8", "-c", _REQUIREMENT_PROBE, *[str(p) for _, p in reqs]])
     checked = probe()
     if checked.returncode and prepare and not explicit:
         for tag, path in reqs:
