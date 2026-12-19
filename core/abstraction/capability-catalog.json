@@ -1577,6 +1577,9 @@
       "kind": "script",
       "provider": "gen_image.py",
       "path": "tools/gen_image.py",
+      "engines": [
+        "comfyui"
+      ],
       "consumes": [
         "image_prompt",
         "reference_image"

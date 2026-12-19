@@ -5,7 +5,7 @@ description: Adapt a complete story into a playable visual novel with authoritat
 
 # 视觉小说导演
 
-**已有图默认继承，不重绘视觉设计。** 仅用户明确要求或已获授权的特殊剧情确需改变外观/世界状态时，才改变指定维度；没有现成合格目标图时，必须先用原始权威图（必要时附当前状态图）走现有图生图框架，生成并登记正式状态参考，再供视频或 Galgame 使用。禁止仅靠视频正文重新设定既有款式、颜色、妆发或持续性伤妆。已有合格目标状态图直接复用；普通姿态、运镜、表情和构图变化不等于外观变化。 详细规则见仓库根 `core/quality/reference-authority.md`。
+**已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 
 新建 scene_anchor / background 使用 [资产导演](../asset-art-director/SKILL.md) 的横屏场景规格。核对人物层、对话框遮挡、跨节点房间状态和变体光向。已有图与角色立绘分别保留原权责。

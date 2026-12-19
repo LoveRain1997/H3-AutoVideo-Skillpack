@@ -217,6 +217,9 @@
         "skills/reference-mapper/SKILL.md",
         "core/quality/prompt-self-audit.md",
         "core/quality/h3-prompt-integrity.md",
+        "core/quality/review-protocol.md",
+        "REVIEW_POLICY.md",
+        "core/quality/deliverables.md",
         "LORA_DECISION.md",
         "references/generation-continuity-policy.md"
       ],
@@ -229,10 +232,17 @@
       ],
       "build": [
         "skills/python-script-generator/SKILL.md",
-        "skills/python-script-generator/references/build-config.md"
+        "skills/python-script-generator/references/build-config.md",
+        "FIXED_PIPELINE.md",
+        "IMAGE_GEN.md",
+        "core/quality/deliverables.md",
+        "REVIEW_POLICY.md"
       ],
       "preflight": [
-        "skills/python-script-generator/SKILL.md"
+        "skills/python-script-generator/SKILL.md",
+        "FIXED_PIPELINE.md",
+        "core/quality/deliverables.md",
+        "REVIEW_POLICY.md"
       ]
     },
     "platforms": {

@@ -1,9 +1,11 @@
 """Deterministic review-contract tests, not reviewer reasoning tests."""
+import hashlib
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import review_coverage as rc
 
@@ -49,6 +51,72 @@ class ReviewCoverageTests(unittest.TestCase):
             self.assertIn("E_PROMPT_AUDIT_REQUEST_REQUIRED", errors("HOST_INDEPENDENT"))
             self.assertIn("E_PROMPT_AUDIT_REQUEST_MISMATCH",
                           errors("HOST_INDEPENDENT", "评审调用：session-1\n评审请求 SHA256：bad"))
+
+    def test_prompt_audit_request_is_separate_from_art_review_request(self):
+        import check_deliverables as cd
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task").mkdir(parents=True)
+            (root / "prompts").mkdir()
+            (root / "prompts/job01.md").write_text("prompt", encoding="utf-8")
+            prompt_sha, basis_sha = "a" * 64, "b" * 64
+            prompt_request = json.dumps({"prompt_sha256": prompt_sha, "basis_sha256": basis_sha,
+                                         "call_id": "call-1"}, ensure_ascii=False)
+            (root / "task/prompt-review-request.md").write_text(prompt_request, encoding="utf-8")
+            (root / "task/review-request.md").write_text("ART REVIEW FEED ONLY", encoding="utf-8")
+            request_hash = hashlib.sha256(prompt_request.encode("utf-8")).hexdigest()
+            audit = root / "task/prompt-audit.md"
+            audit.write_text("\n".join([
+                "审计对象：job01", "审计对象 SHA256：" + prompt_sha,
+                "审计依据：plan", "审计依据 SHA256：" + basis_sha,
+                "审计方式：HOST_SUBAGENT", "评审调用：subagent-session-7",
+                "评审请求 SHA256：" + request_hash,
+                "G1 结论：PASS", "G2 结论：PASS", "G3 结论：PASS",
+                "## G1 — Design Readiness", "ready",
+                "## G2 — Batch Prompt Integrity", "checked",
+                "## G3 — Whole-Work Consistency", "checked", "Final Recheck：verified"]),
+                encoding="utf-8")
+            basis = {"prompt_sha256": prompt_sha, "basis_sha256": basis_sha}
+            with patch.object(cd, "audit_basis", return_value=basis), \
+                    patch.object(cd.reading_receipt, "verify_receipt", return_value=[]):
+                res = cd.Result()
+                cd._check_prompt_audit(audit, res, root=root, route="drama")
+                self.assertNotIn("E_PROMPT_AUDIT_REQUEST_MISMATCH",
+                                 {row["code"] for row in res.errors})
+                facts = {row["fact_id"]: row["value"] for row in res.facts}
+                self.assertEqual(facts.get("prompt_audit_independence"), "RECORDED_NOT_ATTESTED")
+                # Using the art-review request hash must not satisfy the prompt-audit gate.
+                art_hash = hashlib.sha256((root / "task/review-request.md").read_bytes()).hexdigest()
+                audit.write_text(audit.read_text(encoding="utf-8").replace(request_hash, art_hash),
+                                 encoding="utf-8")
+                res2 = cd.Result()
+                cd._check_prompt_audit(audit, res2, root=root, route="drama")
+                self.assertIn("E_PROMPT_AUDIT_REQUEST_MISMATCH",
+                              {row["code"] for row in res2.errors})
+
+    def test_run_prompt_audit_keeps_art_review_files_untouched(self):
+        import review_receipt
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task/drama").mkdir(parents=True)
+            (root / "prompts").mkdir()
+            (root / "task/drama/drama-plan.json").write_text(
+                json.dumps({"scenes": [{"jobs": [{"job_id": "J1", "shot_refs": ["S1"]}]}]}), encoding="utf-8")
+            (root / "task/creative_context.json").write_text("{}", encoding="utf-8")
+            (root / "task/episode-master.md").write_text("episode master", encoding="utf-8")
+            (root / "prompts/job01.md").write_text("prompt", encoding="utf-8")
+            (root / "task/review-request.md").write_text("ART REVIEW INPUT", encoding="utf-8")
+            (root / "task/art-review.md").write_text("ART REVIEW RESULT", encoding="utf-8")
+            response = {"g2_status": "PASS", "g3_status": "PASS",
+                        "g2_coverage": ["prompts/job01.md"],
+                        "g2": "actual comparison", "g3": "actual seam check"}
+            with patch("drama_session.invoke", return_value=response):
+                result = review_receipt.run_prompt_audit(root, "drama", ["fake-reviewer"])
+            self.assertEqual(result["status"], "REVIEW_REQUIRED")  # G1 stays creator-owned NOT_RUN
+            self.assertTrue((root / "task/prompt-review-request.md").is_file())
+            self.assertIn("G2 结论：PASS", (root / "task/prompt-audit.md").read_text(encoding="utf-8"))
+            self.assertEqual((root / "task/review-request.md").read_text(encoding="utf-8"), "ART REVIEW INPUT")
+            self.assertEqual((root / "task/art-review.md").read_text(encoding="utf-8"), "ART REVIEW RESULT")
 
     def test_partial_stale_duplicate_and_empty_evidence(self):
         expected = {"prompts/job01.md": "a", "prompts/job02.md": "b"}

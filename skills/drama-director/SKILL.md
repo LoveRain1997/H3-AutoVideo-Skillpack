@@ -5,7 +5,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 # 短剧导演
 
-**已有图默认继承，不重绘视觉设计。** 仅用户明确要求或已获授权的特殊剧情确需改变外观/世界状态时，才改变指定维度；没有现成合格目标图时，必须先用原始权威图（必要时附当前状态图）走现有图生图框架，生成并登记正式状态参考，再供视频或 Galgame 使用。禁止仅靠视频正文重新设定既有款式、颜色、妆发或持续性伤妆。已有合格目标状态图直接复用；普通姿态、运镜、表情和构图变化不等于外观变化。 详细规则见仓库根 `core/quality/reference-authority.md`。
+**已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 **角色来自外部角色图库时**：图库设定卡（含标题文字、三视图分格、边框或排版条）只作选角与设计底稿，不是可直接使用的身份参考；用户确认选角后，先按 `skills/novel-to-assets/references/character-library-casting.md` 产出无文字、无排版条、无边框、无分镜格的干净角色图并登记权威参考，再进入导演计划与提示词。
 
@@ -20,8 +20,8 @@ description: Direct an established story into a complete episode, authoritative 
 3. 在 task/drama/drama-plan.json（drama-director-plan/v2）组织 Scene → Shot → Job。Scene 的 scene_timeline 是唯一时钟，七轨 actor/performance/dialogue/reaction/camera/composition/sound 允许真实重叠；Job 局部时间由编译器派生，不手写第二套时间轴。Shot 是导演剪辑单位，Job 是生成窗口，可包含多个镜头。
 4. 先读取共享 `skills/h3-camera-director/SKILL.md` 及适用详细原文；固定机位仍是需要理由、物理观察位置和构图的摄影决策。短剧不另建摄影文件。在同一次导演判断中落实角色目标、刺激、动作、反应、站位、视线、构图、摄影机起点/触发/路径/落幅、声源及信息揭示。每一场都能解释人物行动和观众理解的因果关系。
 5. 设计原生声画：voice_profiles 固定跨 Job 的声线；每句对白有明确 speaker/vocal_mode/delivery，音画同步与画外方向来自计划。涉及心理活动先决定无声表演或私人 voiceover，独白不泄露给其他人物、不驱动口型；混合对白按实际时间窗处理。详细听觉权责及 H3 句式见 audio-direction.md §2.1 和 sound-and-language.md §7.1。环境声、动作音、画内音乐、观众配乐区分，不假定后期配音或前一 Job 自动继承声音。
-6. 多镜或多 Job 的 Scene 用 `blocking.state_timeline` 登记持续世界状态（时间点、人物位置/姿态/支撑/朝向、道具、事件依据）；仅在状态改变或跨越动作的边界需要新快照，其他时间继承。Job 的 handoff 身体/道具视图由编译器取 Scene 状态，禁止写第二套冲突状态。同场景连续 Job 明确 `continuity_anchor`，按真实 reference-map、目标机位关键帧、AddGuide 或用户已接受的文字软约束取舍；不默认为文字。普通参考不是硬首帧，换机位不得把旧机位硬钉。先比较合并 Job 的可行性。分镜预演按 `IMAGE_GEN.md` 执行：短剧在提示词 G2/G3 独立复核通过并 `h3av build` 得到最新 `project.json` 后、进入 `h3av check --stage build` / `h3av run` 前，必须用本地 Qwen 图像引擎按全部计划镜头生成真实预演图、合成纯图片宫格并完成视觉确认，签发 `task/storyboard-preview.json`；缺失、过期或未确认会被执行门禁阻断。预演不取代文字导演计划，不自动升格为首帧。
-7. 完成设计后用 h3av check --stage design。写好整集母稿与每 Job 上下文，主窗口忠实编译 H3 正文；写正文前读取 `director_intent`（或兼容的 episode_engine.rhythm_preference 与 style_brief）及其版本指纹，按已声明的表演、镜头、声音与节奏策略落笔，不得擅自替换风格或套用无关模板；`declared=false` 时先由总导演补充决策。G1 由主窗口自审，G2 逐镜和 G3 全片必须交独立子代理或独立会话。按 audit-basis 的 L0–L3 分类给证据，无法独立复核就停在待审。drama_session.py 仅是用户明确授权的可选实验，不是正常流程。未运行、未验证或待修复如实记录，不以文件存在替代成片验收。
+6. 多镜或多 Job 的 Scene 用 `blocking.state_timeline` 登记持续世界状态（时间点、人物位置/姿态/支撑/朝向、道具、事件依据）；仅在状态改变或跨越动作的边界需要新快照，其他时间继承。Job 的 handoff 身体/道具视图由编译器取 Scene 状态，禁止写第二套冲突状态。同场景连续 Job 明确 `continuity_anchor`，按真实 reference-map、目标机位关键帧、AddGuide 或用户已接受的文字软约束取舍；不默认为文字。普通参考不是硬首帧，换机位不得把旧机位硬钉。先比较合并 Job 的可行性。分镜预演按 `AGENT_ROUTE_GUIDE.md` 的 scope 边界与 `IMAGE_GEN.md` 执行：`delivery_scope=generate` 短剧在提示词 G2/G3 复核通过并 `h3av build` 得到当前 `project.json` 后、进入 `h3av check --stage build` / `h3av run` 前，经已注册图片适配层完成全部计划镜头真实预演、纯图宫格与视觉确认，签发 `task/storyboard-preview.json`；缺失、过期或未确认由合同阻断；`design_only`/`prompts` 不强制且不启动引擎。预演不取代文字导演计划，不自动升格为首帧。
+7. 完成设计后用 h3av check --stage design。写好整集母稿与每 Job 上下文，主窗口忠实编译 H3 正文；写正文前读取 `director_intent`（或兼容的 episode_engine.rhythm_preference 与 style_brief）及其版本指纹，按已声明的表演、镜头、声音与节奏策略落笔，不得擅自替换风格或套用无关模板；`declared=false` 时先由总导演补充决策。G1 由主窗口自审，G2 逐镜和 G3 全片必须交独立子代理或独立会话。按 audit-basis 的 L0–L3 分类给证据，无法独立复核时 G2/G3 记 `NOT_RUN`（已审但独立性无法验证记 `UNVERIFIED`）。drama_session.py 仅是用户明确授权的可选实验，不是正常流程。未运行、未验证或待修复如实记录，不以文件存在替代成片验收。
 
 **知识查询**：按具体戏剧问题用 `knowledge search --library drama` 查场面调度、叙事、声音和摄影方法；用 `--library performance` 查具体微表情/可见表演，用 `--library camera` 查物理机位。原文读取后再落实到 Scene 时间轴。69 KB 的 drama-plan-v2.schema.json 不需要作为叙事知识全文注入；写字段时查对应结构，完整设计由现有 schema/阶段合同核验。
 
@@ -56,4 +56,4 @@ description: Direct an established story into a complete episode, authoritative 
 局部返修查 references/episode-workflow.md 末节。成片先按根目录 references/film-review-policy.md 分流，需取舍时按 USAGE.md 的 edit 流程生成并复核候选。
 
 ## 落笔与交付
-先读 references/episode-workflow.md 的逐镜核对要求。生成上下文后，先修 picture_issues，再按 picture_slots 写本段正文。提示词复核通过并 `h3av build` 后，按 `IMAGE_GEN.md` 用本地 Qwen 图像引擎对全部计划镜头执行 `prepare` → 逐镜写 `<packet-stem>.txt` → `render-all` → `pack`，实际查看纯图片宫格分镜页检查人物、场景、心理与行动逻辑、站位、机位与跨镜连续性；发现问题回到导演计划/H3 正文修正并重走流程，确认后 `approve` 签发 `task/storyboard-preview.json`，才能通过 `h3av check --stage build` 与 `h3av run`。`h3av storyboard` 文字/参数核对板仅作辅助，不能用传参表或示意卡代替真实图片宫格与独立判断。禁止填充占位图、删除人物绑定、扩大全片作用域、修改工程依赖绕过检查。
+先读 references/episode-workflow.md 的逐镜核对要求。生成上下文后，先修 picture_issues，再按 picture_slots 写本段正文。短剧真实分镜预演按 `AGENT_ROUTE_GUIDE.md` 的 scope 表和 `IMAGE_GEN.md` 执行：`delivery_scope=generate` 时，`h3av build` 后经图片能力适配层完成全部计划镜头真实预演、纯图宫格、逐镜视觉核对并 `approve` 签发 `task/storyboard-preview.json`，才能通过 `h3av check --stage build` 与 `h3av run`；`design_only`/`prompts` 不强制且不启动引擎。`h3av storyboard` 文字/参数核对板仅辅助，不能用传参表或示意卡代替真实图片宫格与独立判断。禁止填充占位图、删除人物绑定、扩大全片作用域、修改工程依赖绕过检查。

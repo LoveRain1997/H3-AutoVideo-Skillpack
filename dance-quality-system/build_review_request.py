@@ -11,7 +11,8 @@ composition、storyboard、参考权责等，原文内嵌）+ 提示词全文。
     python build_review_request.py --route dance --project "D:\\...\\2026-12-silver-fairy-moonlit-dance-mv"
     python build_review_request.py --route dance --project "..." --write
 
---write 落盘到项目的 task/review-request.md（固定名字），stdout 也打印同一份原文。
+--write 落盘艺术评审投喂到 task/review-request.md；加 --prompt-audit 则生成 G1/G2/G3 语义审核请求
+JSON 到 task/prompt-review-request.md，不复用艺术评审文件。
 """
 from __future__ import annotations
 
@@ -303,8 +304,7 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
             "is unavailable use PARTIAL or UNVERIFIED. Do not modify prompts or G1. "
             "Return only JSON: g2_status, g3_status (PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED), "
             "g2_coverage (explicit list of prompt paths actually reviewed; PASS requires all paths), "
-            "g2, g3 (nonempty Markdown evidence with locations and repair scope), "
-            "art_review (nonempty whole-work advice, not a rendered-film verdict). "
+            "g2, g3 (nonempty Markdown evidence with locations and repair scope). "
             "Do not emit receipt headers or top-level G1/G2/G3 headings."
         ),
     }
@@ -421,7 +421,7 @@ def compose(project: Path, route: str) -> str:
         snapshot = cd.audit_basis(project, route)
         lines += ["", "G10 正式审核回执要求（仍写 task/art-review.md）：",
                   "审计依据 SHA256：" + snapshot["basis_sha256"],
-                  "审计方式：记录实际方式 SELF_REVIEW / HOST_INDEPENDENT / EXTERNAL_EXPLICIT",
+                  "审计方式：实际方式 HOST_SUBAGENT / HOST_SESSION / HOST_INDEPENDENT(兼容) / EXTERNAL_EXPLICIT / SELF_REVIEW",
                   "G10 结论：实际 PASS / FIX / BLOCK / PARTIAL / NOT_RUN / UNVERIFIED",
                   "## G10 — Semantic Review",
                   '逐批写 审核批次：{"files":{"实际路径":"当前 SHA256"},"status":"实际状态","basis_sha256":"本次审计依据 SHA256"}，下一行起写真实判断依据。不要仅复制目标清单；PASS 必须实际审查全部目标。',
@@ -433,13 +433,25 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="导演台 + 提示词 + 固定回执，拼成一份投喂包")
     parser.add_argument("--route", required=True, choices=sorted(contract.ROUTE_INPUTS))
     parser.add_argument("--project", required=True, type=Path)
-    parser.add_argument("--write", action="store_true", help=f"另存为项目的 {REQUEST_OUTPUT}")
+    parser.add_argument("--write", action="store_true",
+                        help=f"另存为项目的 {REQUEST_OUTPUT}（--prompt-audit 时为 {contract.PROMPT_REVIEW_REQUEST}）")
+    parser.add_argument("--prompt-audit", action="store_true",
+                        help="生成 G1/G2/G3 语义审核请求 JSON（task/prompt-review-request.md），不生成艺术评审投喂包")
     args = parser.parse_args()
 
     project = args.project.resolve()
     if not project.is_dir():
         print(f"missing project: {project}")
         return 2
+    if args.prompt_audit:
+        request, _ = compose_audit(project, args.route)
+        text = json.dumps(request, ensure_ascii=False)
+        if args.write:
+            target = project / contract.PROMPT_REVIEW_REQUEST
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+        print(text)
+        return 0
     text = compose(project, args.route)
     missing = [line for line in text.splitlines() if line.startswith("- [缺]")]
     if args.write:

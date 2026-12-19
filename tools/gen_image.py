@@ -45,7 +45,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
-from asset_canvas import SPACE_ROLES, SHOT_ROLES, set_native_size, scene_size
+from asset_canvas import SPACE_ROLES, SHOT_ROLES, set_native_size, purpose_size
 sys.path.insert(0, str(REPO / "tools" / "workflow-tools"))
 from ui_to_api import ui_to_api  # noqa: E402
 
@@ -151,7 +151,7 @@ def configure_canvas(graph: dict, refs: bool, canvas_empty: bool = False,
     """Reference conditioning and initial latent are independent in the UI template."""
     if asset_role in SHOT_ROLES and not aspect_ratio:
         raise ValueError("镜头首尾帧需 --aspect-ratio 指定项目目标画幅")
-    size = scene_size({"asset_role": asset_role, "aspect_ratio": aspect_ratio})
+    size = purpose_size({"asset_role": asset_role, "aspect_ratio": aspect_ratio})
     if size:
         set_native_size(graph, size)
         aspect_ratio = None
@@ -191,7 +191,7 @@ def main() -> int:
                     help="reference image (repeatable, up to 16); presence switches to img2img")
     ap.add_argument("--out-dir", "--out", default="gen_images")
     ap.add_argument("--asset-role", choices=SPACE_ROLES + SHOT_ROLES + ("character", "face", "prop"),
-                    help="Scene and ensemble references default to 2560x1440. Shot frames need --aspect-ratio.")
+                    help="Scene/ensemble references default to 2560x1440; character/face default to 1440x1440. Shot frames need --aspect-ratio.")
     ap.add_argument("--canvas-empty", action="store_true", help="Keep reference conditioning but start from an empty latent")
     ap.add_argument("--aspect-ratio", help="ResolutionSelector native combo value; empty canvas only")
     ap.add_argument("--workflow-out", type=Path, help="Save exact submitted API graph for provenance")

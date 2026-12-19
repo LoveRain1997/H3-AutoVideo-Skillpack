@@ -1,6 +1,6 @@
 # 短剧导演 — episode-workflow
 
-> 原章节号保留，跨章节查 [核心入口](../SKILL.md)。原文内未加链接的相对路径按原 SKILL.md 所在目录或仓库根解释。默认交付文字导演计划；短剧在提示词复核通过并构建后、进入 `check --stage build` / 视频生成前，强制按 `IMAGE_GEN.md` 对全部计划镜头生成真实预演图、合成纯图片宫格并完成视觉确认，签发 `task/storyboard-preview.json`；缺失或过期会被执行门禁阻断。预演不替代计划或批准，也不自动升格为视频输入。创作确认与生成授权分开。
+> 原章节号保留，跨章节查 [核心入口](../SKILL.md)。原文内未加链接的相对路径按原 SKILL.md 所在目录或仓库根解释。短剧真实分镜预演按 `IMAGE_GEN.md` 与 `AGENT_ROUTE_GUIDE.md` 的 scope 边界执行，不替代计划或批准，也不自动升格为视频输入；创作确认与生成授权分开。
 
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
@@ -16,7 +16,7 @@
 
 > **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
 
-> **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批 Job 写完跑 G2 对照母稿审计（人物站位/视线/OTS/对白对象/道具状态/空间反应 + 九项内部结构），全部完成后跑 G3 全片一致性；BLOCK/FIX 先做最小修复再构建。短剧 G2/G3 必须交独立子代理或独立会话复核，无法调用时停在待审。生成后按短剧创作契约审核实际音视频。本模块只给业务特有检查点，语义质量由实际审查的 AI 判断，脚本不按关键词判。
+> **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批 Job 写完跑 G2 对照母稿审计（人物站位/视线/OTS/对白对象/道具状态/空间反应 + 九项内部结构），全部完成后跑 G3 全片一致性；BLOCK/FIX 先做最小修复再构建。短剧 G2/G3 必须交独立子代理或独立会话复核，无法调用时 G2/G3 记 `NOT_RUN`（已审但独立性无法验证记 `UNVERIFIED`）。生成后按短剧创作契约审核实际音视频。本模块只给业务特有检查点，语义质量由实际审查的 AI 判断，脚本不按关键词判。
 > 拉片知识、决策卡、固定片型、100 分评分卡**不是活动流程**：它们退为可按问题读取的研究证据（§9），不决定镜头怎么拍。
 
 ## 镜头可见性
@@ -25,7 +25,7 @@ Shot 的 `composition.frame_subjects` 仅表示默认可见角色，允许空数
 
 ## 短剧 Job 生成与独立审核
 
-按 [短剧创作契约](../../../references/drama-creative-contract.md) 准备原文、人物资产、技法依据与验收标准。新短剧由当前主窗口直接读取完整 Job context，亲自写作并重新对照原始依据审查；按 G1/G2/G3 处理，其中 G1 由主窗口完成，G2/G3 必须交独立子代理或独立会话，无法调用时停在待审。tools/drama_session.py 仅用户明确授权外部适配器的可选实验，正常工程不调用。禁止探测其他 AI/CLI、缓存或凭据。G7 在 Scene 台词事件上标注同步关系，G8 关联人物、摄影和构图，固定机位与有触发的复合路径均可。成片审核只用对应真实音视频，缺片记 NOT_RUN。独立评审保留证据，风格建议不扣结构分。
+按 [短剧创作契约](../../../references/drama-creative-contract.md) 准备原文、人物资产、技法依据与验收标准。新短剧由当前主窗口直接读取完整 Job context，亲自写作并重新对照原始依据审查；按 G1/G2/G3 处理，其中 G1 由主窗口完成，G2/G3 必须交独立子代理或独立会话，无法调用时 G2/G3 记 `NOT_RUN`（已审但独立性无法验证记 `UNVERIFIED`）。tools/drama_session.py 仅用户明确授权外部适配器的可选实验，正常工程不调用。禁止探测其他 AI/CLI、缓存或凭据。G7 在 Scene 台词事件上标注同步关系，G8 关联人物、摄影和构图，固定机位与有触发的复合路径均可。成片审核只用对应真实音视频，缺片记 NOT_RUN。独立评审保留证据，风格建议不扣结构分。
 
 ## 1. 工作方式：AI 做创作，写完只跑一次测试
 
@@ -56,7 +56,7 @@ python scripts/h3av.py check --project . --stage prompts
 - 编译 Job 上下文用 `python tools/build_drama_job_context.py task/drama/drama-plan.json --all-jobs`，每个 Job 生成 `task/generation/contexts/<JOB>.json`。它把能力状态如实写进上下文，不拦截。
 - 艺术自检材料用 `python -I -X utf8 -B dance-quality-system/build_review_request.py --route drama --project <项目目录> --write` 生成一次（§11）。
 - 报告代码速查：`E_DELIVERY_MISSING` → 计划已有、`prompts/jobNN.md` 未写；`E_NAME_SEQUENCE / E_COUNT_MISMATCH / E_DURATION_MISMATCH / E_VERSION_MIXED` → 修编号、时长与版本；`E_FIELD_CONTRACT / E_TIMECODE / E_LABEL_ROLE / E_PLANNING_RESIDUE` → 修格式；`N_*` 与 `NOTE` 是建议，不是失败。
-- **构建后与视频生成前的强制真实分镜预演**：`--stage prompts` PASS 后运行 `h3av build --project P` 生成最新 `project.json`；随后按 `IMAGE_GEN.md` 执行 `storyboard_preview.py prepare --shot all --moment hero` → 逐镜写 `<packet-stem>.txt` → `render-all`（本地已选 Qwen 引擎）→ `pack` 合成纯图片宫格 → 逐页检查人物身份服装、场景道具、心理与行动逻辑、站位轴线、机位构图及跨镜连续性，必要时回改导演计划/H3 正文并重建重跑 → `approve` 写入 `task/storyboard-preview.json`。之后才运行 `h3av check --stage build`、`h3av run --preflight-only` / `h3av run`。预览回执绑定当前 `project.json`，任何变化都会 STALE；缺回执、丢镜、占位图或未确认会被 build/preflight/final 合同与 Runner 阻断。预演图不得替代正式参考或视频输入。
+- **构建后与视频生成前的真实分镜预演（按 scope）**：`delivery_scope=generate` 时，`--stage prompts` PASS 后运行 `h3av build --project P`，按 `IMAGE_GEN.md` 经已注册图片适配层完成全部计划镜头真实预演、纯图宫格与逐镜视觉核对（人物身份服装、场景道具、心理与行动逻辑、站位轴线、机位构图、跨镜连续性），签发 `task/storyboard-preview.json` 后再跑 `h3av check --stage build`、`h3av run`；回执绑定当前 `project.json`，变化即 STALE，缺回执/丢镜/占位/未确认由合同阻断。`design_only`/`prompts` 不强制预演、不启动引擎；预演图不得替代正式参考或视频输入。
 
 ## 2. 创作单位是整集（Whole-Work-First，最高优先级）
 

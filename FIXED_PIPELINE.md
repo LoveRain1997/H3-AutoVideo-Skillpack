@@ -1,6 +1,6 @@
 # FIXED_PIPELINE —— 固定执行流水线（防发散、省 token，强制）
 
-> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 校验口径（2026-12-20 修订）：创作阶段脚本不参与创意与艺术判断；三类检查的职责与阻断边界见 `REVIEW_POLICY.md`。阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。作品艺术评审只跑一轮、只提建议，不拦不轮回，由用户确认；提示词语义审核与短剧预演产物合同按各自权威文档执行。
 
 > 本文件是 H3 视频实际执行的详细操作参考。P0–P7 为历史操作章节号，不是第二套阶段机；现行创作顺序、交付范围、阅读版本和能力门禁以根 SKILL.md、task next、reading plan 与 DICI 为准。只查本次适用章节；不把较旧的更严格字眼当作额外门禁。目录结构与命名按现有 schema 和 PROJECT_SCAFFOLD.md。
 
@@ -53,7 +53,7 @@
 
 ## P4 确认门（停下等用户）
 
-**生成前分镜预演（短剧强制 / 舞蹈按需）**：短剧在提示词复核通过并 `h3av build` 后、进入 `check --stage build` / `run` 前，必须按 [IMAGE_GEN.md 的分镜预演配方](IMAGE_GEN.md) 对全部计划镜头由导演静态转写后复用已选本地 Qwen 图像路线出图，`pack` 合成纯图片宫格并实际逐页检查，确认后 `approve` 写 `task/storyboard-preview.json`；缺失、过期、丢镜、占位图或未确认会阻断 build 合同与 `h3av run`/Runner。舞蹈沿用同一配方按需启用。ENTRY/HERO/EXIT 只是内部选帧元数据，不是 H3 或图像语法；草稿不进入 reference-map、正式首尾帧或 Runner。预览授权不等于视频生成授权。
+**生成前分镜预演（按执行范围）**：执行范围以 `AGENT_ROUTE_GUIDE.md` 的「执行范围与图片预演边界」为准。`generate` 短剧在提示词复核通过并 `h3av build` 后、进入 `check --stage build` / `run` 前，按 `IMAGE_GEN.md` 的短剧预演合同经已注册图片引擎适配层完成全部计划镜头真实预演、纯图宫格与视觉确认，签发 `task/storyboard-preview.json`；缺失、过期、丢镜、占位图或未确认由现有 build 合同与 Runner 阻断。`design_only` / `prompts` 不强制预演且不启动引擎；用户明确要求图片预览时按授权范围执行。`generate` 舞蹈按现有首帧决策、Galgame 按场景/立绘需求，不额外新增统一预演门禁。ENTRY/HERO/EXIT 只是内部选帧元数据，不是 H3 或图像语法；草稿不进入 reference-map、正式首尾帧或 Runner。图片预览授权不等于视频生成授权。
 
 展示：段数与切点、每段一句概要、API 文件名与用途、模型清单；启用 `opening_hero_keyframe` 时另附开场图路径、它承担的身份/开场姿态权责、原生首帧还是普通软参考；短剧另附每个 Job 对应的镜头、时长与切点理由（来自 `task/drama/drama-plan.json`）。Tela 路线把「API 文件名与用途、模型清单」换成：引擎与通道（server / cli）、Tela 模板文件名及其与包内原件的差异、checkpoint / 量化 / LoRA 文件名。用户明确说「确认/可以生成」才进 P5；**沉默不算答复**；输出摘要 ≠ 授权执行。摘要末尾固定附一节**「还缺什么」**：逐项列出进 P5 之前仍缺的输入与需要用户裁决的解读（例如 ComfyUI 程序目录、tela 可执行文件与模型目录的位置、约束词的解读），每项写成明确的问题。试片（只跑某几段）在构建配置里用 `variants` 声明，启动时 `一键启动.bat --config project_<name>.json`；也可以直接给段范围参数（`--segments S01,S05` / `--from-seg S01 --to-seg S05`）。Runner 不询问运行选项；交互运行时由**启动器菜单**统一询问（工程文件 / 段范围 / 段间休息 / 完成后关机 / 画幅清晰度），选择转成 Runner 的 CLI 旗标传入（优先级仍是启动参数 > project.json runtime > 包默认），除清晰度外全部回车 = 跟随工程配置；清晰度菜单回车 = **0.8MP**（选 2 才跟随工程配置）；`--silent`/`--no-interactive` 跳过菜单。**引擎不在启动器菜单里问**：新工程由 AI 在 P1 按创作需求完成能力匹配并写入配置，启动器只按已定的引擎执行。
 

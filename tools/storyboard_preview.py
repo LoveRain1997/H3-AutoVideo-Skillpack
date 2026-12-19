@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Qwen storyboard preview. Read the built project; never edit video assets."""
+"""Real-image storyboard preview through the registered image-engine adapter.
+
+Reads the built project and never edits formal video assets. Rendering resolves
+the project's registered `visual.image_generation` backend; Qwen is one
+implementation, not a hardcoded requirement.
+"""
 from __future__ import annotations
 
 import argparse
@@ -9,13 +14,14 @@ from pathlib import Path
 import re
 import shutil
 import struct
-import subprocess
-import sys
 import tempfile
 import uuid
 from datetime import datetime, timezone
 
 REPO = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(REPO / "tools"))
+import image_engine_adapter as iea  # noqa: E402
 FIELDS = re.compile(r"(?im)^\s*(subject_definitions|summary|retention_analysis|detailed_description|integrated_multimodal_description|overall_soundscape|non_diegetic_music)\s*[:：][ \t]*")
 SHOTS = re.compile(r"(?m)^\s*\[Shot\s+(\d+)\][ \t]*([^\n]*)")
 RATIOS = {"1:1": "1:1 (Square)", "3:2": "3:2 (Photo)", "4:3": "4:3 (Standard)",
@@ -137,7 +143,7 @@ def ref_paths(root, project, scene):
                     raise ValueError(f"{scene['id']}: image slot {i} missing or not an image: {name}")
                 refs.append({"slot": i, "file": str(name), "sha256": sha(path)})
             if len(refs) > 16:
-                raise ValueError("Current Qwen workflow has at most 16 reference slots; do not silently truncate")
+                raise ValueError("Preview image backend supports at most 16 reference slots; do not silently truncate")
             return refs
     else:
         assets = {a["id"]: a for a in project.get("assets") or []}
@@ -149,7 +155,7 @@ def ref_paths(root, project, scene):
             paths.append(asset.get("file") or f"assets/{asset.get('kind', 'asset')}/{aid}.png")
         paths.extend(scene.get("ref_files") or [])
     if len(paths) > 16:
-        raise ValueError("Current Qwen workflow has at most 16 reference slots; do not silently truncate")
+        raise ValueError("Preview image backend supports at most 16 reference slots; do not silently truncate")
     refs = []
     for i, name in enumerate(paths, 1):
         path = root / name
@@ -178,7 +184,7 @@ def packet(root, project, scene, number, moment="entry"):
             "subject_definitions": fields.get("subject_definitions", ""),
             "retention_analysis": fields.get("retention_analysis", ""),
             "shot_source": shots[number],
-            "instruction": "Director: choose the requested instant within this shot (entry=start, hero=one important pose, exit=end). Read the existing storyboard/plan and reference-map. Write one continuous static Qwen image paragraph: reference authority, visible pose and relative positions, expression, framing, camera position/height/direction, light and composition. Use <image1> etc. in original input order (or <Picture N>, which the compiler converts). Resolve Subject identities in natural language. No temporal choreography, audio, dialogue, lyrics, camera paths or internal labels. If ambiguous, resolve with the director before rendering. Do not invent identity, costume, set or focal length."}
+            "instruction": "Director: choose the requested instant within this shot (entry=start, hero=one important pose, exit=end). Read the existing storyboard/plan and reference-map. Write one continuous static image prompt paragraph: reference authority, visible pose and relative positions, expression, framing, camera position/height/direction, light and composition. Use <image1> etc. in original input order (or <Picture N>, which the compiler converts). Resolve Subject identities in natural language. No temporal choreography, audio, dialogue, lyrics, camera paths or internal labels. If ambiguous, resolve with the director before rendering. Do not invent identity, costume, set or focal length."}
 
 
 def expected_shots(project):
@@ -231,7 +237,8 @@ def prepare(root, project, out, jobs, shot, moment="entry"):
     return rows
 
 
-def render(root, project, path, prompt_path, out, base, seed, ratio=None, runtime_preview=None):
+def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=None,
+           runtime_preview=None, image_engine=None):
     saved = read_json(path)
     scene = next(s for s in project["scenes"] if s["id"] == saved["job"])
     current = packet(root, project, scene, saved["shot"], saved.get("moment", "entry"))
@@ -243,15 +250,13 @@ def render(root, project, path, prompt_path, out, base, seed, ratio=None, runtim
         raise ValueError("Specify the intended image aspect ratio explicitly")
     if seed < 0:
         raise ValueError("Use a fixed nonnegative preview seed")
+    backend = iea.resolve_backend(project, image_engine)
     out.mkdir(parents=True, exist_ok=False)
     (out / "source.json").write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "image-prompt.txt").write_text(prompt, encoding="utf-8")
     substitutions = []
+    staged_refs = []
     with tempfile.TemporaryDirectory(prefix="h3-preview-") as temp:
-        args = [sys.executable, str(REPO / "tools/gen_image.py"), "--prompt-file", str((out / "image-prompt.txt").resolve()),
-                "--out-dir", str(out.resolve()), "--base", base, "--seed", str(seed),
-                "--canvas-empty", "--aspect-ratio", RATIOS[ratio],
-                "--workflow-out", str((out / "image-workflow.api.json").resolve())]
         for ref in current["references"]:
             if ref.get("status") == "preview_pending":
                 source_job = ref.get("source_job")
@@ -281,8 +286,11 @@ def render(root, project, path, prompt_path, out, base, seed, ratio=None, runtim
             shutil.copyfile(src, dst)
             if sha(dst) != ref["sha256"]:
                 raise ValueError("Reference changed while staging")
-            args += ["--image", str(dst)]
-        subprocess.run(args, check=True)
+            staged_refs.append({"slot": ref["slot"], "file": dst})
+        workflow_out = out / "image-workflow.api.json"
+        iea.render_preview(backend, prompt_file=out / "image-prompt.txt", out_dir=out,
+                           references=staged_refs, seed=seed, aspect_ratio=RATIOS[ratio],
+                           workflow_out=workflow_out, base=base)
     images = [{"file": p.name, "sha256": sha(p)} for p in sorted(out.iterdir())
               if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and p.stat().st_size]
     if not images:
@@ -291,8 +299,12 @@ def render(root, project, path, prompt_path, out, base, seed, ratio=None, runtim
         w, h = image_size(out / item["file"])
         if min(w, h) < MIN_PREVIEW_SIDE:
             raise ValueError(f"Preview image too small ({w}x{h}); placeholder output is not a storyboard still")
+    workflow = workflow_out if workflow_out.is_file() else out / "render-request.json"
     (out / "preview-run.json").write_text(json.dumps({"purpose": "preview_only", "seed": seed,
-        "aspect_ratio": ratio, "workflow_sha256": sha(out / "image-workflow.api.json"),
+        "aspect_ratio": ratio,
+        "engine": backend["engine"],
+        "implementation_id": backend["implementation_id"],
+        "workflow_sha256": sha(workflow) if workflow.is_file() else None,
         "image_prompt_sha256": sha(out / "image-prompt.txt"),
         "runtime_preview_substitutions": substitutions,
         "images": images}, indent=2), encoding="utf-8")
@@ -308,7 +320,8 @@ def _packets_in_order(draft):
     return project_packets
 
 
-def render_all(root, project, draft, out, base, seed, prompt_dir=None):
+def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
+               image_engine=None):
     draft = Path(draft).resolve()
     prompt_dir = Path(prompt_dir).resolve() if prompt_dir else draft
     packets = _packets_in_order(draft)
@@ -337,7 +350,7 @@ def render_all(root, project, draft, out, base, seed, prompt_dir=None):
     for path, doc in packets:
         child = out / path.stem
         render(root, project, path, prompt_dir / (path.stem + ".txt"), child, base, seed,
-               runtime_preview=runtime_map)
+               runtime_preview=runtime_map, image_engine=image_engine)
         run = read_json(child / "preview-run.json")
         image = child / run["images"][0]["file"]
         job = doc["job"]
@@ -679,7 +692,9 @@ def main():
     run = sub.add_parser("render", help="Explicit image generation for one packet")
     run.add_argument("--packet", required=True, type=Path)
     run.add_argument("--prompt-file", required=True, type=Path)
-    run.add_argument("--base", required=True, help="Approved running Qwen ComfyUI endpoint")
+    run.add_argument("--base", default=None, help="Optional backend service endpoint; Qwen defaults to localhost:8188")
+    run.add_argument("--image-engine", default=None,
+                     help="Registered image backend (defaults to project declaration, then qwen)")
     run.add_argument("--seed", type=int, default=336)
     run.add_argument("--aspect-ratio", choices=list(RATIOS))
     run.add_argument("--runtime-preview", action="append", default=[], metavar="JOB=PATH",
@@ -687,7 +702,9 @@ def main():
     batch = sub.add_parser("render-all", help="Render every prepared packet in Job/Shot order")
     batch.add_argument("--draft", required=True, type=Path)
     batch.add_argument("--prompt-dir", type=Path, help="Directory with <packet-stem>.txt; default --draft")
-    batch.add_argument("--base", required=True, help="Approved running Qwen ComfyUI endpoint")
+    batch.add_argument("--base", default=None, help="Optional backend service endpoint; Qwen defaults to localhost:8188")
+    batch.add_argument("--image-engine", default=None,
+                       help="Registered image backend (defaults to project declaration, then qwen)")
     batch.add_argument("--seed", type=int, default=336)
     pack_p = sub.add_parser("pack", help="Compose pure-image grid pages and the preview manifest")
     pack_p.add_argument("--draft", required=True, type=Path)
@@ -715,9 +732,10 @@ def main():
         print(f"Prepared {len(rows)} preview source packets; no images generated")
     elif a.command == "render":
         render(root, project, a.packet, a.prompt_file, out, a.base, a.seed, a.aspect_ratio,
-               runtime_preview=_runtime_arg(a.runtime_preview))
+               runtime_preview=_runtime_arg(a.runtime_preview), image_engine=a.image_engine)
     elif a.command == "render-all":
-        images = render_all(root, project, a.draft, out, a.base, a.seed, a.prompt_dir)
+        images = render_all(root, project, a.draft, out, a.base, a.seed, a.prompt_dir,
+                            image_engine=a.image_engine)
         print(f"Rendered {len(images)} preview stills")
     elif a.command == "pack":
         manifest = pack(root, project, a.draft, a.renders, out)

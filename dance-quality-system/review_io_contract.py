@@ -17,9 +17,11 @@ ROLES = {
 }
 
 # ---- 四条业务共用的固定名字 ---------------------------------------------
-REVIEW_PROMPT = "review-prompt.md"                 # 项目根：投喂清单
-REVIEW_OUTPUT = "task/art-review.md"               # 审核回执（四业务同名）
-REVIEW_REQUEST = "task/review-request.md"          # 投喂包（固定题 + 固定附件）
+REVIEW_PROMPT = "review-prompt.md"                 # 项目根：艺术评审投喂说明
+REVIEW_OUTPUT = "task/art-review.md"               # 艺术评审回执（四业务同名）
+REVIEW_REQUEST = "task/review-request.md"          # 艺术评审投喂包（生成器写，Art review AI 读）
+PROMPT_REVIEW_REQUEST = "task/prompt-review-request.md"  # 提示词语义审核投喂包（生成器/审核器写，语义审核 AI 读；与艺术评审分离）
+PROMPT_AUDIT_OUTPUT = "task/prompt-audit.md"       # G1/G2/G3 语义审核回执（审核 AI 写，合同只验结构/哈希）
 # 经验上收不另立文件：写进 art-review.md 末节「经验上收」，一份回执说完所有事。
 
 # ---- 投喂：导演台 + 提示词 + 判断该业务艺术质量所必需的依据 ---------------
