@@ -151,11 +151,18 @@ def inspect_optional_components(base):
                     "architectures": cfg.get("architectures"),
                     "model_type": cfg.get("model_type"),
                     "name_or_path": cfg.get("_name_or_path"),
+                    "base_model_revision": cfg.get("base_model_revision"),
+                    "base_model_sha256": cfg.get("base_model_sha256"),
+                    "tokenizer_schema_version": cfg.get("tokenizer_schema_version"),
+                    "tokenizer_fingerprint": cfg.get("tokenizer_fingerprint"),
                 }
             except (OSError, ValueError, TypeError):
                 config_info[key] = {}
     licenses = [p for p in sorted(root.rglob("LICENSE*")) if p.is_file()] if root.is_dir() else []
     version = None
+    revision = None
+    config_info_main = config_info.get("sheet_sage2_config") or {}
+    revision = config_info_main.get("base_model_revision")
     config_path = required["sheet_sage2_config"]
     fingerprint = None
     if files["sheet_sage2_config"]["present"]:
@@ -167,6 +174,18 @@ def inspect_optional_components(base):
                     break
         except (OSError, ValueError, TypeError):
             pass
+    license_text = ""
+    if licenses:
+        try:
+            license_text = licenses[0].read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            pass
+    if "Attribution-NonCommercial 4.0" in license_text:
+        license_label = "CC BY-NC 4.0"
+    elif "NonCommercial" in license_text or "non-commercial" in license_text.lower():
+        license_label = "non-commercial"
+    else:
+        license_label = "unknown"
     if present:
         digest = hashlib.sha256()
         for name in sorted(required):
@@ -188,17 +207,20 @@ def inspect_optional_components(base):
             "files": files,
             "config_info": config_info,
             "version": version,
+            "revision": revision,
             "fingerprint": fingerprint,
             "license": {
                 "present": bool(licenses),
                 "files": [str(p) for p in licenses],
-                "label": "non-commercial",
+                "label": license_label,
+                "non_commercial": True,
                 "acknowledgement_required": True,
                 "note": "ACE setup --sheetsage2 标注为非商业许可；安装/使用前需用户明确授权，缺失只阻塞 Cover。",
             },
             "authorization": {
                 "required": True,
-                "state": "user_confirmation_required_before_install",
+                "state": "installed" if present else "not_installed_requires_user_authorization",
+                "license_acknowledgement": "user_confirmed_before_install (not machine-verifiable)",
                 "tool_auto_download": False,
             },
             "install_hint": "acemusic setup --sheetsage2",

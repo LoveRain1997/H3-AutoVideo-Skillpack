@@ -1604,7 +1604,7 @@ class AceControlBatchB(_AceFixture):
 
 
 class BatchE(_AceFixture):
-    def caps(self, unsupported=(), runtime=None):
+    def caps(self, unsupported=(), runtime=None, optional_components=None):
         names = ("plan", "abc", "score", "cover", "score_output", "whole_song",
                  "retake", "song_score")
         report = {
@@ -1616,6 +1616,8 @@ class BatchE(_AceFixture):
         }
         if runtime is not None:
             report["runtime"] = runtime
+        if optional_components is not None:
+            report["optional_components"] = optional_components
         return report
 
     def test_e_model_plan_capture_and_cache_binding(self):
@@ -1760,7 +1762,66 @@ class BatchE(_AceFixture):
                 return_value=self.caps(runtime={"service_running": False, "sheetsage2_available": None}),
             ):
                 job = ap.prepare(self.root, self.ace_args(control=control, seconds=10))
+            with patch.object(
+                ace_adapter, "discover",
+                return_value=self.caps(
+                    runtime={"service_running": False, "sheetsage2_available": None},
+                    optional_components={
+                        "sheet_sage2": {"present": False, "status": "MISSING", "path": "fixture"}
+                    },
+                ),
+            ):
+                with self.assertRaisesRegex(ValueError, "磁盘模型目录未发现完整组件"):
+                    ap.prepare(self.root, self.ace_args(control=control, seconds=10))
         self.assertEqual(job["backend"], "ace")
+
+    def test_f_optional_component_discovery_and_license(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        root = self.root / "ace"
+        component_dir = root / "models" / "sheetsage2"
+        for rel, data in {
+            "SheetSage2/config.json": json.dumps({
+                "architectures": ["SheetSage2Model"],
+                "base_model_revision": "ef3b0e441d17b9f6ecd3b031d8d6d2d8f25fc683",
+                "base_model_sha256": "e6dd" * 16,
+                "tokenizer_schema_version": "v1",
+            }),
+            "SheetSage2/model.safetensors": "weights" * 10,
+            "SheetSage2/LICENSE": "Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)",
+            "MERT-v2-FullSong/config.json": json.dumps({"architectures": ["MERT2Model"]}),
+            "MERT-v2-FullSong/model.safetensors": "mert" * 10,
+            "MERT-v2-FullSong/LICENSE": "Creative Commons Attribution-NonCommercial 4.0",
+        }.items():
+            path = component_dir / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(data, encoding="utf-8")
+        table = {
+            "--version": self.VERSION,
+            "run": self.RUN_HELP,
+            "plan": self.PLAN_HELP,
+            "retake": self.RETAKE_HELP,
+            "score": self.SCORE_HELP,
+        }
+
+        def fake_run(cmd, **kwargs):
+            if cmd[1] == "ps":
+                return subprocess.CompletedProcess(cmd, 0, '{"running":false}', "")
+            return subprocess.CompletedProcess(cmd, 0, table.get(cmd[1], ""), "")
+
+        with patch("ace_adapter.subprocess.run", side_effect=fake_run):
+            report = ace_adapter.discover(root)
+        component = report["optional_components"]["sheet_sage2"]
+        self.assertTrue(component["present"])
+        self.assertEqual(component["status"], "PRESENT")
+        self.assertEqual(component["license"]["label"], "CC BY-NC 4.0")
+        self.assertTrue(component["license"]["non_commercial"])
+        self.assertEqual(component["revision"], "ef3b0e441d17b9f6ecd3b031d8d6d2d8f25fc683")
+        self.assertTrue(component["fingerprint"])
+        cover = report["controls"]["cover"]["dependencies"][0]
+        self.assertEqual(cover["availability"], "INSTALLED_UNVERIFIED")
+        self.assertTrue(report["runtime"]["sheetsage2_installed"])
 
     def test_e_discover_runtime_and_cover_dependency(self):
         import ace_adapter
