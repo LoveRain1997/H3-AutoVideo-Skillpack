@@ -69,6 +69,84 @@ class DirectorIntentContract(unittest.TestCase):
                 "schema": "director-intent/v1", "task_type": "drama",
                 "creative_goal": "x", "style_brief": "y", "rhythm": "fast"}})
 
+    def test_strict_runtime_types_match_schema(self):
+        invalid_intents = [
+            {"schema": "director-intent/v1", "task_type": 123,
+             "creative_goal": True, "style_brief": ["example"]},
+            {"schema": "director-intent/v1", "task_type": "drama",
+             "creative_goal": "x", "style_brief": "y", "rhythm": {"strategy": 123}},
+            {"schema": "director-intent/v1", "task_type": "drama",
+             "creative_goal": "x", "style_brief": "y", "rhythm": "fast"},
+            {"schema": "director-intent/v1", "task_type": "drama",
+             "creative_goal": "x", "style_brief": "y", "execution_intent": ["not", "object"]},
+            {"schema": "director-intent/v1", "task_type": "drama",
+             "creative_goal": "x", "style_brief": "y", "review_focus": [123]},
+            {"schema": "director-intent/v1", "task_type": "drama",
+             "creative_goal": {}, "style_brief": "y"},
+            {"schema": "director-intent/v1", "task_type": "drama",
+             "creative_goal": "x", "style_brief": "y", "review_focus": ["   "]},
+            {"schema": "director-intent/v1", "task_type": "drama",
+             "creative_goal": "x", "style_brief": "y", "rhythm": {"intentional_pauses": 3}},
+        ]
+        for raw in invalid_intents:
+            with self.assertRaises(di.DirectorIntentError, msg=raw):
+                di.validate_embedded_intent(raw)
+            with self.assertRaises(di.DirectorIntentError, msg=raw):
+                di.resolve_for_plan({"director_intent": raw})
+        valid = {
+            "schema": "director-intent/v1", "task_type": "drama/suspense",
+            "creative_goal": "x", "style_brief": "y",
+            "rhythm": {"strategy": "open", "intentional_pauses": True},
+            "execution_intent": {}, "review_focus": ["a"],
+        }
+        self.assertEqual(di.validate_embedded_intent(valid), valid)
+        try:
+            import jsonschema
+        except ImportError:
+            return
+        schema = json.loads((ROOT / "schemas/director-intent-v1.schema.json").read_text(encoding="utf-8"))
+        validator = jsonschema.Draft202012Validator(schema)
+        self.assertTrue(validator.is_valid(valid))
+        for raw in invalid_intents:
+            self.assertFalse(validator.is_valid(raw), raw)
+
+    def test_task_type_route_cross_validation(self):
+        raw = {"schema": "director-intent/v1", "task_type": "dance",
+               "creative_goal": "g", "style_brief": "s"}
+        with self.assertRaises(di.DirectorIntentError) as ctx:
+            di.resolve_for_plan({"director_intent": raw}, "drama")
+        self.assertEqual(ctx.exception.code, "E_DIRECTOR_INTENT_ROUTE_MISMATCH")
+        with self.assertRaises(di.DirectorIntentError):
+            di.resolve_inline(raw, route="drama")
+        subtype = {**raw, "task_type": "drama/suspense"}
+        resolved = di.resolve_for_plan({"director_intent": subtype}, "drama")
+        self.assertEqual(resolved["intent"]["task_type"], "drama/suspense")
+        self.assertEqual(di.resolve_inline({**raw, "task_type": "dance-ritual"})["route"], "dance")
+        with self.assertRaises(di.DirectorIntentError):
+            di.resolve_inline({**raw, "task_type": "commercial"})
+
+    def test_corrupt_master_is_invalid_not_undeclared(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "task/drama/drama-plan.json"
+            path.parent.mkdir(parents=True)
+            path.write_text("{broken json", encoding="utf-8")
+            with self.assertRaises(di.DirectorIntentError) as ctx:
+                di.resolve_for_project(root, "drama")
+            self.assertEqual(ctx.exception.code, "E_MASTER_UNREADABLE")
+            path.write_text("[1, 2, 3]", encoding="utf-8")
+            with self.assertRaises(di.DirectorIntentError) as ctx:
+                di.resolve_for_project(root, "drama")
+            self.assertEqual(ctx.exception.code, "E_MASTER_INVALID")
+            path.unlink()
+            missing = di.resolve_for_project(root, "drama")
+            self.assertFalse(missing["declared"])
+            self.assertEqual(missing["source"], "undeclared")
+            # CLI surfaces a structured error with exit code 2.
+            path.write_text("{broken json", encoding="utf-8")
+            cli = di.main(["--project", str(root), "--route", "drama", "--json"])
+            self.assertEqual(cli, 2)
+
     def test_other_routes_legacy_resolution(self):
         dance = di.resolve_for_plan({"visual_thesis": "light through water", "editing_grammar": "long takes"},
                                     "dance")
@@ -82,9 +160,30 @@ class DirectorIntentContract(unittest.TestCase):
         self.assertTrue(galgame["declared"])
         self.assertEqual(galgame["intent"]["style_brief"]["visual_style"], "soft pastel")
         self.assertEqual(galgame["intent"]["style_brief"]["adaptation_policy"], "light_vn")
-        motion = di.resolve_for_plan({"schema_version": "transfer-plan/v1"}, "motion_transfer")
-        self.assertFalse(motion["declared"])
-        self.assertEqual(motion["strategy"], "undecided")
+        motion_empty = di.resolve_for_plan({"schema_version": "transfer-plan/v1"}, "motion_transfer")
+        self.assertFalse(motion_empty["declared"])
+        self.assertEqual(motion_empty["strategy"], "undecided")
+        motion = di.resolve_for_plan({
+            "schema_version": "motion-sequence/v1",
+            "unit": "两段联迁",
+            "mode": "multi_continuous",
+            "authority": {"identity": "用主体参考图替换人物", "motion": "忠实源动作时间线",
+                          "audio": "保留源片节奏与音效"},
+        }, "motion_transfer")
+        self.assertTrue(motion["declared"])
+        self.assertEqual(motion["source"], "legacy_fields")
+        self.assertEqual(motion["intent"]["legacy_source"], "motion-sequence")
+        self.assertEqual(motion["strategy"], "declared_in_motion_sequence")
+        transfer = di.resolve_for_plan({
+            "schema_version": "transfer-plan/v1",
+            "unit": "执行计划",
+            "output": {"aspect": "9:16", "fps": 24},
+            "segments": [{"claim": "guided"}, {"claim": "reconstructed"}],
+        }, "motion_transfer")
+        self.assertTrue(transfer["declared"])
+        self.assertEqual(transfer["intent"]["legacy_source"], "transfer-plan")
+        self.assertEqual(transfer["intent"]["style_brief"]["fidelity_claims"],
+                         ["guided", "reconstructed"])
 
     def test_schemas_expose_optional_director_intent(self):
         for name in ("drama-plan-v2.schema.json", "art-direction-v1.schema.json",
@@ -156,6 +255,107 @@ class DirectorIntentContract(unittest.TestCase):
             self.assertIn("slow-burn-suspense", text)
             self.assertIn("伏笔累积", text)
             self.assertIn("L0", text)
+            self.assertIn("本业务按需加载的审核问题", text)
+
+    def test_audit_protocol_is_route_scoped(self):
+        import build_review_request as brr
+        protocol = brr.audit_protocol("drama")
+        self.assertEqual(protocol["mode"], "layered_dynamic")
+        questions = protocol["route_questions"]
+        self.assertTrue(questions)
+        self.assertTrue(all(isinstance(x, str) and x for x in questions))
+        # Other routes are not injected; full self-audit manual is not included.
+        self.assertNotIn("舞蹈", " ".join(questions))
+        self.assertNotIn("audit_rules", protocol)
+        dance = brr.audit_protocol("dance")
+        self.assertNotEqual(questions, dance["route_questions"])
+
+    def test_resolution_tamper_and_staleness_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plan = root / "task/drama/drama-plan.json"
+            plan.parent.mkdir(parents=True)
+            raw = {
+                "schema": "director-intent/v1", "task_type": "drama",
+                "creative_goal": "悬疑", "style_brief": "慢热悬疑",
+                "rhythm": {"strategy": "slow-burn", "rationale": "信息差累积"},
+                "review_focus": ["伏笔"],
+            }
+            plan.write_text(json.dumps({"director_intent": raw}, ensure_ascii=False), encoding="utf-8")
+            resolution = di.resolve_for_project(root, "drama")
+            self.assertEqual(di.verify_resolution(resolution)["intent_sha256"],
+                             resolution["intent_sha256"])
+            self.assertEqual(di.verify_resolution_fresh(resolution, root, "drama")["intent_sha256"],
+                             resolution["intent_sha256"])
+
+            forged = json.loads(json.dumps(resolution))
+            forged["intent"]["rhythm"]["strategy"] = "payoff"
+            with self.assertRaises(di.DirectorIntentError) as ctx:
+                di.verify_resolution(forged)
+            self.assertEqual(ctx.exception.code, "E_RESOLUTION_TAMPERED")
+
+            forged2 = json.loads(json.dumps(resolution))
+            forged2["strategy"] = "payoff"
+            with self.assertRaises(di.DirectorIntentError):
+                di.verify_resolution(forged2)
+
+            plan.write_text(json.dumps({"director_intent": {**raw, "style_brief": "新版本"}},
+                                       ensure_ascii=False), encoding="utf-8")
+            with self.assertRaises(di.DirectorIntentError) as ctx:
+                di.verify_resolution_fresh(resolution, root, "drama")
+            self.assertEqual(ctx.exception.code, "E_DIRECTOR_INTENT_STALE")
+
+            import film_review
+            with self.assertRaises(ValueError):
+                film_review.resolve_review_intent(forged, route="drama")
+            with self.assertRaises(ValueError):
+                film_review.resolve_review_intent(resolution, route="drama", project=root)
+            current = di.resolve_for_project(root, "drama")
+            verified, binding = film_review.resolve_review_intent(
+                current, route="drama", project=root)
+            self.assertEqual(verified["intent_sha256"], current["intent_sha256"])
+            self.assertEqual(binding["state"], "VERIFIED_AGAINST_MASTER")
+            internal, internal_binding = film_review.resolve_review_intent(current, route="drama")
+            self.assertEqual(internal["intent_sha256"], current["intent_sha256"])
+            self.assertEqual(internal_binding["state"], "VERIFIED_INTERNAL_ONLY")
+
+    def test_final_gate_requires_master_verified_film_intent(self):
+        import check_deliverables as cd
+        contract = json.loads(cd.CONTRACT.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plan = root / "task/drama/drama-plan.json"
+            plan.parent.mkdir(parents=True)
+            plan.write_text(json.dumps({"director_intent": {
+                "schema": "director-intent/v1", "task_type": "drama",
+                "creative_goal": "g", "style_brief": "s",
+                "rhythm": {"strategy": "open-strategy"},
+            }}, ensure_ascii=False), encoding="utf-8")
+            current = di.resolve_for_project(root, "drama")
+            (root / "review").mkdir()
+            film = root / "review/film-review.json"
+            cases = [
+                ("stale", "0" * 64, {"state": "VERIFIED_AGAINST_MASTER"},
+                 "BLOCKED", "E_FILM_DIRECTOR_INTENT_STALE"),
+                ("unverified", current["intent_sha256"], {"state": "VERIFIED_INTERNAL_ONLY"},
+                 "BLOCKED", "E_FILM_DIRECTOR_INTENT_UNVERIFIED"),
+                ("ok", current["intent_sha256"], {"state": "VERIFIED_AGAINST_MASTER"},
+                 "VALID", None),
+            ]
+            for label, sha, binding, state, code in cases:
+                film.write_text(json.dumps({
+                    "director_intent": current,
+                    "director_intent_sha256": sha,
+                    "director_intent_binding": binding,
+                }, ensure_ascii=False), encoding="utf-8")
+                res = cd.Result()
+                cd.check_route(root, contract, "drama", "final", None, res, final_stage=True)
+                rows = [i for i in res.items if i["artifact_id"] == "film-director-intent"]
+                self.assertEqual(len(rows), 1, label)
+                self.assertEqual(rows[0]["state"], state, label)
+                if code:
+                    self.assertIn(code, [e["code"] for e in res.errors
+                                         if e["artifact_id"] == "film-director-intent"], label)
 
 
 if __name__ == "__main__":

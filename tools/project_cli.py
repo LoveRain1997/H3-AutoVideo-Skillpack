@@ -1466,8 +1466,12 @@ def cmd_project_edit(args):
             raise ValueError("请输入文本")
         if key == "rhythm_preference":
             import build_drama_job_context as compiler
+            di = compiler.director_intent
             plan = json.loads(raw.decode("utf-8-sig"))
-            if not isinstance(plan, dict) or not isinstance(plan.get("episode_engine"), dict):
+            if not isinstance(plan, dict):
+                raise ValueError("短剧导演计划必须是 JSON 对象")
+            explicit = di.explicit_intent("drama", plan)
+            if explicit is None and not isinstance(plan.get("episode_engine"), dict):
                 raise ValueError("需要已有的 v2 短剧导演计划")
             style = compiler.director_style(plan)
             choices = {r["label"]: r for r in compiler.rhythm_options()["options"]}
@@ -1477,21 +1481,38 @@ def cmd_project_edit(args):
             result.update(value=style["label"], options=labels, direction=style["direction"],
                           declared=style["declared"], source=style["source"],
                           intent_sha256=style["intent_sha256"],
-                          note="也可直接输入自定义或混合策略文本；程序不会代选默认审美。")
+                          note="也可直接输入自定义或混合策略文本；程序不会代选默认审美。"
+                               + (" 当前由显式 director_intent 为唯一权威。" if explicit is not None else ""))
             if action != "read":
                 draft = draft.strip()
                 if not draft:
                     raise ValueError("节奏策略不能为空")
-                if draft == compiler.UNDECIDED_LABEL:
-                    plan["episode_engine"].pop(key, None)
-                    result["direction"] = "由总导演结合作品决定"
-                elif draft in choices:
-                    plan["episode_engine"][key] = choices[draft]["key"]
-                    result["direction"] = choices[draft]["direction"]
+                if explicit is not None:
+                    if not isinstance(explicit, dict):
+                        raise ValueError("director_intent 必须是对象")
+                    if draft == compiler.UNDECIDED_LABEL:
+                        di.set_explicit_rhythm(explicit, None)
+                    elif draft in choices:
+                        row = choices[draft]
+                        di.set_explicit_rhythm(explicit, row["key"], row["direction"])
+                    else:
+                        di.set_explicit_rhythm(explicit, draft)
                 else:
-                    plan["episode_engine"][key] = draft
-                    result["direction"] = "自定义导演策略（按 style_brief 与导演意图执行）"
-                result["value"] = draft
+                    engine = plan["episode_engine"]
+                    if draft == compiler.UNDECIDED_LABEL:
+                        engine.pop(key, None)
+                    elif draft in choices:
+                        engine[key] = choices[draft]["key"]
+                    else:
+                        engine[key] = draft
+                new_style = compiler.director_style(plan)
+                if new_style["label"] not in labels:
+                    labels.insert(1, new_style["label"])
+                result.update(value=new_style["label"], options=labels,
+                              direction=(new_style["direction"] if new_style["label"] != compiler.UNDECIDED_LABEL
+                                         else "由总导演结合作品决定"),
+                              declared=new_style["declared"], source=new_style["source"],
+                              intent_sha256=new_style["intent_sha256"])
                 text = json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
         elif key == "prompt":
             result["value"] = raw.decode("utf-8-sig").replace("\r\n", "\n")

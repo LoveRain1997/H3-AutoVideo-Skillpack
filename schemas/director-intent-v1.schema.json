@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "director-intent-v1.schema.json",
   "title": "Director Intent (cross-task top-level creative decision contract)",
-  "description": "Top-director creative decision embedded in the existing route master (drama-plan, art-direction, transfer-plan or story-master). It is an open descriptive contract, not a new mandatory project file and not a closed style enum: custom, mixed and per-scene strategies are valid. Scripts verify field presence, schema and version binding only; artistic choices and their implementation are judged by AI review.",
+  "description": "Top-director creative decision embedded in the existing route master (drama-plan, art-direction, transfer-plan, story-master or music-plan). It is an open descriptive contract, not a new mandatory project file and not a closed style enum: custom, mixed and per-scene strategies are valid. Scripts verify field presence, schema and version binding only; artistic choices and their implementation are judged by AI review.",
   "type": "object",
   "additionalProperties": true,
   "required": [
@@ -18,14 +18,16 @@
     "task_type": {
       "type": "string",
       "minLength": 1,
-      "description": "Route or task family, e.g. drama / dance / galgame / motion_transfer; custom subtypes are allowed."
+      "pattern": "\\S",
+      "description": "Route or task family. Must equal the owning route (drama / dance / galgame / motion_transfer / music) or begin with the route plus one of / : - . for an open subtype (e.g. music/standalone-song, drama/suspense); a different route is rejected so task-specific review cannot load the wrong lens."
     },
     "creative_goal": {
       "description": "Who the work is for and what experience it should deliver. String or open object.",
       "oneOf": [
         {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "\\S"
         },
         {
           "type": "object",
@@ -39,7 +41,8 @@
       "oneOf": [
         {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "\\S"
         },
         {
           "type": "object",
@@ -55,7 +58,8 @@
       "properties": {
         "strategy": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "rationale": {
           "type": "string"
@@ -84,7 +88,8 @@
       "type": "array",
       "items": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "pattern": "\\S"
       }
     },
     "review_focus": {
@@ -92,7 +97,34 @@
       "description": "Project-specific review concerns. Task-type and style review guides are loaded dynamically around these concerns; this list is not a scoring rubric.",
       "items": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "pattern": "\\S"
+      }
+    },
+    "serves": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Optional business inheritance. When a specialist director (e.g. music for dance, drama or galgame) works inside an upstream route, it names the upstream route whose declared director-intent it must implement: the upstream owns goal, emotion and rhythm; the specialist owns the professional realization and must not silently rewrite the upstream direction.",
+      "properties": {
+        "route": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Upstream route that owns the business intent, e.g. drama / dance / galgame / motion_transfer."
+        },
+        "source": {
+          "type": "string",
+          "description": "Optional locator of the upstream master or brief; the authoritative master is still resolved from the route contract."
+        },
+        "intent_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Optional pin to the upstream resolved intent fingerprint. When the upstream master changes, resolution reports stale_pin instead of silently following."
+        },
+        "scope": {
+          "type": "string",
+          "description": "What part of the work this specialist delivers for the upstream route, e.g. one cue, a character theme or the full score."
+        }
       }
     }
   }

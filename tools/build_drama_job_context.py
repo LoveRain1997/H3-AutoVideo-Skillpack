@@ -58,7 +58,7 @@ def director_style(plan):
     profiles = {row["key"]: row for row in options["options"]}
     intent = resolved.get("intent") or {}
     strategy = resolved["strategy"]
-    if not resolved["declared"]:
+    if not resolved["declared"] or strategy == director_intent.UNDECLARED_STRATEGY:
         label, direction = UNDECIDED_LABEL, ""
     elif strategy in options["legacy"]:
         label = direction = options["legacy"][strategy]

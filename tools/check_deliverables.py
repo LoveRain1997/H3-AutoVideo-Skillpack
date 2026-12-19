@@ -185,7 +185,24 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                     "core/quality/reference-authority.md", "core/quality/review-protocol.md")
     policy_hash = digest_bytes(canonical({rel: digest_bytes((ROOT / rel).read_bytes().replace(b"\r\n", b"\n"))
                                          for rel in policy_paths}))
-    intent_resolution = director_intent_helper.resolve_for_project(root, route)
+    try:
+        intent_resolution = director_intent_helper.resolve_for_project(root, route)
+    except director_intent_helper.DirectorIntentError as exc:
+        intent_resolution = {
+            "schema": "director-intent-resolution/v1",
+            "route": route,
+            "master_path": exc.path,
+            "declared": False,
+            "source": "invalid",
+            "strategy": "invalid",
+            "direction": "",
+            "style_brief_text": "",
+            "review_focus": [],
+            "intent": None,
+            "intent_sha256": digest_bytes(canonical({
+                "route": route, "invalid": exc.as_dict()})),
+            "error": exc.as_dict(),
+        }
     payload = {"route": route, "material_state": material_state, "inputs": rows,
                "director_intent": intent_resolution,
                "review_policy_sha256": policy_hash}
@@ -605,6 +622,35 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         else:
             res.add("final-review", "PRESENT",
                     f"review state={review['state']}", None)
+        film_path = root / "review" / "film-review.json"
+        if film_path.is_file():
+            try:
+                film_doc = load_json(film_path)
+                current_intent = director_intent_helper.resolve_for_project(root, route)
+            except (OSError, ValueError) as exc:
+                res.add("film-director-intent", "BLOCKED",
+                        f"成片审片证据或当前导演意图无法核对：{exc}",
+                        "E_FILM_DIRECTOR_INTENT_INVALID", error=True)
+            else:
+                film_intent = film_doc.get("director_intent") if isinstance(film_doc, dict) else None
+                binding = (film_doc or {}).get("director_intent_binding") or {} \
+                    if isinstance(film_doc, dict) else {}
+                expected = current_intent["intent_sha256"]
+                if (not isinstance(film_intent, dict)
+                        or film_doc.get("director_intent_sha256") != expected
+                        or film_intent.get("intent_sha256") != expected):
+                    res.add("film-director-intent", "BLOCKED",
+                            "成片审片证据未绑定当前导演意图或已过期；"
+                            "请用 film_review --project 重新生成证据",
+                            "E_FILM_DIRECTOR_INTENT_STALE", error=True)
+                elif binding.get("state") != "VERIFIED_AGAINST_MASTER":
+                    res.add("film-director-intent", "BLOCKED",
+                            "成片审片证据未对照当前母稿验证导演意图指纹；"
+                            "请用 film_review --project 重新生成证据",
+                            "E_FILM_DIRECTOR_INTENT_UNVERIFIED", error=True)
+                else:
+                    res.add("film-director-intent", "VALID",
+                            f"intent_sha256={expected}", None)
     return ctx
 
 

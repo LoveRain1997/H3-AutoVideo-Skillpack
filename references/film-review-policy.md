@@ -14,12 +14,15 @@
 ## 命令
 
 ```powershell
-python tools/film_review.py output/merged.mp4 --out review
+# 成片证据绑定当前导演意图与母稿指纹（最终验收必须带 --project --route）
+python tools/film_review.py output/merged.mp4 --out review --project . --route drama
 # 有硬字幕要求时
-python tools/film_review.py output/merged.mp4 --out review --expect-subtitles
+python tools/film_review.py output/merged.mp4 --out review --project . --route drama --expect-subtitles
 # 或统一入口
-python scripts/h3av.py film-review output/merged.mp4 --out review
+python scripts/h3av.py film-review output/merged.mp4 --out review --project . --route drama
 ```
+
+`--director-intent <文件>` 可传 `director-intent-resolution/v1` 或 `director-intent/v1`；脚本会重算指纹并拒绝伪造或字段被改的解析结果。带 `--project` 时还会与当前母稿解析出的意图指纹比对，过期结果直接拒绝；最终阶段（`check --stage final`）要求 `review/film-review.json` 的 `director_intent_binding.state` 为 `VERIFIED_AGAINST_MASTER` 且指纹与当前母稿一致。
 
 ## 产物
 

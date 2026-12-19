@@ -122,8 +122,8 @@
     },
     {
       "path": "REVIEW_POLICY.md",
-      "bytes": 13250,
-      "sha256": "c5ddceb1285ff94dab56f22de6e30d5f2542e2feaa12a6fb63d617fe9daef38f"
+      "bytes": 13329,
+      "sha256": "71d7f7ad6352e89b868d7c680e7931ddaa3c314c38f8b98d6b147c872746db77"
     },
     {
       "path": "SKILL.md",
@@ -367,8 +367,8 @@
     },
     {
       "path": "core/quality/director-intent.md",
-      "bytes": 8107,
-      "sha256": "ed6cf6c8643e78d498ab37a333df945d436127bd211dbc58f53014bf9aca26b0"
+      "bytes": 9708,
+      "sha256": "0b420ee7fc95e173a37577410d29064546e9590bf373620ed9de2fdf9184085d"
     },
     {
       "path": "core/quality/director-sovereignty.md",
@@ -587,8 +587,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 25000,
-      "sha256": "79a507d64f22dc8c25be7573b434dc869bfd900e56d5e8b062ac6cad6bafb28a"
+      "bytes": 26176,
+      "sha256": "f0d38b77050008f76719f7b7c466e5c841071da324b7aab37faf45d61774436c"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -1067,8 +1067,8 @@
     },
     {
       "path": "references/film-review-policy.md",
-      "bytes": 5872,
-      "sha256": "f7c9cdfd01f325aeed3d7b2c8b17f8c99398f047927cafdf9aee53f1acdbc68c"
+      "bytes": 6486,
+      "sha256": "7adb0824339daf0575d35e78eab2efd4c8b2ccec60d2ad3df4c2243703993ad9"
     },
     {
       "path": "references/film-type-state-machine.md",
@@ -1327,8 +1327,8 @@
     },
     {
       "path": "schemas/director-intent-v1.schema.json",
-      "bytes": 3113,
-      "sha256": "d0bb44d3ade1cb50493bc448d16999ce7a3b62873ac655745c02ffd82ad4056d"
+      "bytes": 4900,
+      "sha256": "153f176618e551e4293cac18a8f66b96c62aaaf02cf97579b189102d5bcb7f21"
     },
     {
       "path": "schemas/drama-director-plan-v1.schema.json",
@@ -2097,13 +2097,13 @@
     },
     {
       "path": "tests/test_director_intent.py",
-      "bytes": 8626,
-      "sha256": "da5a5b6509970fba94b8e1f31b90bbbc62fe3c6e7eac54229560f2b482e33360"
+      "bytes": 19883,
+      "sha256": "c0b0d5c14fafdee760d05cdddb898807ecf5c0106e0c6188b655bace76259128"
     },
     {
       "path": "tests/test_director_style.py",
-      "bytes": 7929,
-      "sha256": "3ad52e2d9ee5378ad202b21d0ca43111bebd47558c1b5d7b2c38e233592d2505"
+      "bytes": 11514,
+      "sha256": "6c3f46fe55332ed5eb3a188748e6b495b10511d2861e9371a6701fcf585970ec"
     },
     {
       "path": "tests/test_drama_state.py",
@@ -2222,8 +2222,8 @@
     },
     {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 38224,
-      "sha256": "87d8ea5053a9643dba344758ee4c2a52890ed31339a6d6a596fd6ed4a425d4dc"
+      "bytes": 38275,
+      "sha256": "594bec74cf4e2d89301b1342d283d4f2da8643eb27c8a5565545b77e3efc2e86"
     },
     {
       "path": "tools/build_launcher_exe.py",
@@ -2247,8 +2247,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 55296,
-      "sha256": "6917df01aa36904bd4039a8909e6f2e0982bcf1f25be50cef31c3d8216b4a14f"
+      "bytes": 57779,
+      "sha256": "a00412c33b525ed582f11d6a2eb138c0da96dbff0dcabcf2836a279aa134089b"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2292,8 +2292,8 @@
     },
     {
       "path": "tools/director_intent.py",
-      "bytes": 12748,
-      "sha256": "44857b82481fda8545e4a0f3699f4fe7f08346456194f3fc8ad8e255a304d306"
+      "bytes": 32434,
+      "sha256": "9afe6d0fa0a7831c8bf51d5633f83e63e0f421fe2de54b0a4a0930cbe5562dee"
     },
     {
       "path": "tools/doc_drift.py",
@@ -2397,8 +2397,8 @@
     },
     {
       "path": "tools/film_review.py",
-      "bytes": 34806,
-      "sha256": "90e4c61a94408e8783ebbc85e0f2bae29038bf83e42bbfb792762c2320e09234"
+      "bytes": 38689,
+      "sha256": "8abdb314fda519a7b78b608184fcd2e2e6f0d94784f995493f1632b23af4ba39"
     },
     {
       "path": "tools/final_format.py",
@@ -2902,8 +2902,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 162649,
-      "sha256": "af1ce8a31ba4d6ba5f1623d23f8970f9801e89b53602b30573448f1147e7866c"
+      "bytes": 163890,
+      "sha256": "2fd063e6cb432dca7d91aca29254f92498f5eb4dd66d1ac627b8769af242c833"
     },
     {
       "path": "tools/project_workspace.py",

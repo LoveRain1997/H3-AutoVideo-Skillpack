@@ -25,19 +25,23 @@
 |---|---|---|
 | 短剧 | `task/drama/drama-plan.json` | 顶层 `director_intent`（兼容旧 `episode_engine.rhythm_preference` / `style_brief`） |
 | 舞蹈 | `task/art-direction.json` | 顶层 `director_intent`（兼容旧艺术构思字段） |
-| 动作迁移 | `master/transfer-plan.json`（或 `master/motion-sequence.json`） | 顶层 `director_intent` |
+| 动作迁移 | `master/transfer-plan.json`（或 `master/motion-sequence.json`） | 顶层 `director_intent`（兼容旧 `motion-sequence.authority/mode` 与 `transfer-plan.segments[].claim`） |
 | Galgame | `task/galgame/story-master.json` | 顶层 `director_intent`（兼容旧画风/改编策略字段） |
 
 Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描述性扩展，**不是封闭枚举**）：
 
-- `task_type`：任务类型/子类型，允许自定义。
+- `task_type`：任务类型/子类型；允许自定义子类型，但必须归属当前业务路线：等于路线名，或以 `路线/`、`路线:`、`路线-`、`路线.` 开头（如 `drama/suspense`）。路线不一致直接报错，避免加载错审核视角。
 - `creative_goal`：受众与体验目标，字符串或开放对象。
 - `style_brief`：视觉、表演、叙事风格，字符串或开放对象；允许新风格、混合风格。
 - `rhythm`：`strategy` 为开放式字符串，`rationale`、`progression`、`intentional_pauses` 说明节拍如何随场景/段落变化。
 - `execution_intent`：表演、摄影、剪辑、声音如何承载风格（描述性）。
 - `creative_priorities`、`review_focus`：本片优先级与项目专项审核关注点。
 
-旧母稿没有显式契约时，代码仅从已声明字段推导（如短剧 `rhythm_preference`/`style_brief`、舞蹈 `art-direction` 全文、Galgame `visual_style`/`adaptation_policy`）；**没有任何声明则返回 `declared=false` / `strategy=undecided`，不补默认风格**。
+旧母稿没有显式契约时，代码仅从已声明字段推导（如短剧 `rhythm_preference`/`style_brief`、舞蹈 `art-direction` 全文、动作迁移 `authority`/`mode` 或分段 `claim`、Galgame `visual_style`/`adaptation_policy`）；**母稿有效但没有任何声明则返回 `declared=false` / `strategy=undecided`，不补默认风格**。母稿存在但无法读取、JSON 损坏或顶层非对象时返回结构化错误（`E_MASTER_UNREADABLE` / `E_MASTER_INVALID`），不会被伪装成 `undecided`。
+
+运行时结构校验与 Schema 一一对应（必填字段、字符串/对象类型、数组项、`rhythm` 与 `execution_intent` 对象类型、非空白内容）。编辑器修改节奏时：存在显式 `director_intent` 就只改其中的权威 `rhythm.strategy`，不改旧的 `episode_engine.rhythm_preference`；保存后重新解析并返回新的 `intent_sha256`。
+
+成片审片证据需内嵌并校验 `director_intent` 与 `intent_sha256`：解析结果文件会重算指纹并拒绝伪造/篡改；传 `--project --route` 时还会与当前母稿重新解析的指纹核对，过期解析直接拒绝。最终阶段若存在 `review/film-review.json`，要求绑定状态为 `VERIFIED_AGAINST_MASTER` 且指纹等于当前母稿。
 
 ## 3. 风格与节奏自由组合
 
@@ -61,7 +65,7 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 | **L2 风格适配** | 从 `director_intent` 动态生成 | 提示词是否表达所选风格、节奏、摄影语言、表演与声音策略；检查意图丢失/异化/空转 |
 | **L3 项目专项** | 从 `review_focus` 与当前风险生成 | 特殊转场、指定镜头、复杂动作、参考素材权责、特定剧情状态等 |
 
-**按需加载**：只读取当前任务类型与当前导演意图相关检查，不每次注入全部评审文档。
+**按需加载**：评审请求只注入当前业务路线的审核问题（`review_io_contract` 的 route_questions）、当前路线导演台段落、声明的 `director_intent` JSON 与 L0–L3 协议；不再整份注入通用自检手册或其他任务/风格检查。
 
 ### 任务类型检查重点（思考方向，不是评分指标）
 
@@ -119,10 +123,10 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 
 | 检查项目 | 负责方 |
 |---|---|
-| 导演意图是否存在、结构合法 | 脚本 |
-| 任务类型与评审配置是否匹配 | 脚本 |
-| 提示词/上下文绑定最新导演意图版本 | 脚本（指纹） |
-| 修改导演意图后旧评审失效 | 脚本（audit-basis 重算） |
+| 导演意图是否存在、结构合法、路线匹配、母稿是否损坏 | 脚本 |
+| 任务类型与评审配置是否匹配 | 脚本（路线交叉校验 + 按需加载当前路线问题） |
+| 提示词/上下文绑定最新导演意图版本 | 脚本（指纹；编辑权威字段后重算） |
+| 修改导演意图后旧评审失效 | 脚本（audit-basis 重算；成片证据 `--project` 母稿指纹核对） |
 | 是否执行必要独立评审 | 脚本检查回执；AI 实际审查 |
 | 节奏是否拖沓、舞蹈艺术性、摄影是否符合风格 | AI 独立评审 |
 | 风格选择是否合理、创作取舍 | 用户 / 总导演 |
