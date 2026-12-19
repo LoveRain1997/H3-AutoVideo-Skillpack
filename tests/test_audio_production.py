@@ -308,6 +308,122 @@ class Audio(unittest.TestCase):
         self.assertEqual(ap.index_language("Chinese"), "zh")
         self.assertEqual(ap.index_language("en-US"), "en")
 
+    def make_sound(self, kind, levels):
+        path = self.root / f"{kind}.wav"
+        with wave.open(str(path), "wb") as f:
+            f.setparams((2, 2, 48000, 0, "NONE", ""))
+            for level in levels:
+                f.writeframes(level.to_bytes(2, "little", signed=True) * 96000)
+        ap.register(
+            self.root,
+            argparse.Namespace(
+                file=path,
+                kind=kind,
+                id=kind,
+                sha256=ap.assets._sha256_file(path),
+                approval="fixture",
+            ),
+        )
+
+    def pcm_left(self, path):
+        from array import array
+
+        with wave.open(str(path)) as f:
+            return array("h", f.readframes(f.getnframes()))[::2]
+
+    def test_music_ducking_and_timing(self):
+        self.make_sound("music", [6000] * 8)
+        scene = self.plan["scenes"][0]
+        score = {"audio_asset_id": "music"}
+        scene["audio_direction"] = {"non_diegetic_score": score}
+        first, doc = ap.compose(self.root, self.plan, True)
+        self.assertTrue(doc["ducking_active"])
+        score["duck_under_dialogue"] = False
+        second, raw = ap.compose(self.root, self.plan, True)
+        self.assertFalse(raw["ducking_active"])
+        self.assertNotEqual(first, second)
+        self.planpath.write_text(json.dumps(self.plan))
+        self.cfg["scenes"]["overrides"] = {
+            "A": {"audio_file": doc["tracks"]["A"]["file"]}
+        }
+        items, _, _ = gen.collect_segments(self.root, self.cfg)
+        self.assertEqual(items[0]["audio_file"], raw["tracks"]["A"]["file"])
+        (first / "A.drive.wav").write_bytes(b"tampered")
+        with self.assertRaisesRegex(gen.GenError, "冲突"):
+            gen.collect_segments(self.root, self.cfg)
+        self.assertEqual(
+            (first / "dialogue.wav").read_bytes(),
+            (second / "dialogue.wav").read_bytes(),
+        )
+        a = self.pcm_left(first / "master.wav")
+        b = self.pcm_left(second / "master.wav")
+        self.assertEqual(a[0], 6000)
+        self.assertEqual(a[3 * 48000], b[3 * 48000])
+        self.assertLess(a[4 * 48000], b[4 * 48000] - 500)
+        self.assertAlmostEqual(a[7 * 48000], 6000, delta=2)
+        dialogue = self.pcm_left(first / "dialogue.wav")
+        self.assertEqual(next(i for i, x in enumerate(dialogue) if x), 168000)
+        self.assertEqual(next(i for i, x in enumerate(b) if x != 6000), 48000)
+
+    def test_peak_protection(self):
+        self.make_sound("music", [30000] * 8)
+        self.plan["scenes"][0]["audio_direction"] = {
+            "diegetic_music": [{"audio_asset_id": "music", "gain_db": 6}]
+        }
+        folder, doc = ap.compose(self.root, self.plan, True)
+        self.assertFalse(doc["ducking_active"])
+        peak = max(map(abs, self.pcm_left(folder / "master.wav")))
+        self.assertLessEqual(peak, round(32768 * 0.89) + 1)
+        self.assertGreater(peak, 28000)
+        self.assertEqual(doc["pcm16_peaks"]["master"], peak)
+
+    def test_scene_continuation(self):
+        self.make_sound("ambience", [2000, 4000])
+
+        def scene(jid):
+            return dict(
+                scene_id=jid,
+                jobs=[dict(job_id=jid, duration_seconds=1, scene_time_range=[0, 1])],
+                scene_timeline={},
+                audio_direction=dict(
+                    ambience_beds=[
+                        dict(
+                            bed_id="rain",
+                            audio_asset_id="ambience",
+                            continuity="sustained",
+                        )
+                    ]
+                ),
+            )
+
+        plan = dict(scenes=[scene("X"), scene("Y")])
+        bed = plan["scenes"][1]["audio_direction"]["ambience_beds"][0]
+        bed.update(continue_from_previous=True, fade_out_seconds=0.1)
+        first, doc = ap.compose(self.root, plan, True)
+        self.assertEqual(doc["cues"][1]["source_start"], 48000)
+        pcm = self.pcm_left(first / "master.wav")
+        self.assertEqual(list(pcm[47999:48001]), [2000, 4000])
+        self.assertLess(abs(pcm[-1]), 10)
+        bed["continue_from_previous"] = False
+        second, _ = ap.compose(self.root, plan, True)
+        self.assertEqual(self.pcm_left(second / "master.wav")[48000], 2000)
+        bed.update(continue_from_previous=True, start=0.2)
+        with self.assertRaisesRegex(ValueError, "续播"):
+            ap.schedule(self.root, plan)
+
+    def test_short_bed_and_fades(self):
+        self.make_sound("ambience", [7000])
+        bed = dict(audio_asset_id="ambience", continuity="fade_in")
+        self.plan["scenes"][0]["audio_direction"] = dict(ambience_beds=[bed])
+        folder, doc = ap.compose(self.root, self.plan, True)
+        self.assertEqual(doc["warnings"][0]["short_samples"], 7 * 48000)
+        pcm = self.pcm_left(folder / "master.wav")
+        self.assertEqual(pcm[0], 0)
+        self.assertEqual(pcm[24000], 7000)
+        bed.update(fade_in_seconds=5, fade_out_seconds=5)
+        with self.assertRaisesRegex(ValueError, "淡入淡出"):
+            ap.schedule(self.root, self.plan)
+
     def test_mix(self):
         folder, doc = ap.compose(self.root, self.plan, True)
         self.assertEqual(ap.samples(folder / "master.wav"), 384000)
@@ -372,6 +488,11 @@ class Audio(unittest.TestCase):
             [e for e in jobs["S01"]["model_binding_errors"] if "dialogue_drive" in e]
         )
         import jsonschema
+
+        direction = plan["scenes"][0].setdefault("audio_direction", {})
+        direction.setdefault("non_diegetic_score", {}).update(
+            duck_under_dialogue=False, fade_in_seconds=0.1, continue_from_previous=False
+        )
 
         jsonschema.validate(
             plan, json.loads((ROOT / "schemas/drama-plan-v2.schema.json").read_bytes())

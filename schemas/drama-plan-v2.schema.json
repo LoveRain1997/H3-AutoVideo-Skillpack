@@ -2641,6 +2641,9 @@
       "properties": {
         "audio_asset_id": {"type":"string","minLength":1},
         "gain_db": {"type":"number","minimum":-96,"maximum":24},
+        "continue_from_previous": {"type":"boolean","default":false},
+        "fade_in_seconds": {"type":"number","minimum":0},
+        "fade_out_seconds": {"type":"number","minimum":0},
         "event_id": {
           "type": "string",
           "pattern": "^SND-"
@@ -2749,6 +2752,9 @@
             "properties": {
               "audio_asset_id": {"type":"string","minLength":1},
               "gain_db": {"type":"number","minimum":-96,"maximum":24},
+              "continue_from_previous": {"type":"boolean","default":false},
+              "fade_in_seconds": {"type":"number","minimum":0},
+              "fade_out_seconds": {"type":"number","minimum":0},
               "bed_id": {
                 "type": "string"
               },
@@ -2787,6 +2793,10 @@
             "properties": {
               "audio_asset_id": {"type":"string","minLength":1},
               "gain_db": {"type":"number","minimum":-96,"maximum":24},
+              "continue_from_previous": {"type":"boolean","default":false},
+              "fade_in_seconds": {"type":"number","minimum":0},
+              "fade_out_seconds": {"type":"number","minimum":0},
+              "duck_under_dialogue": {"type":"boolean","default":false},
               "description": {
                 "type": "string",
                 "minLength": 1
@@ -2811,6 +2821,10 @@
           "properties": {
             "audio_asset_id": {"type":"string","minLength":1},
             "gain_db": {"type":"number","minimum":-96,"maximum":24},
+            "continue_from_previous": {"type":"boolean","default":false},
+            "fade_in_seconds": {"type":"number","minimum":0},
+            "fade_out_seconds": {"type":"number","minimum":0},
+            "duck_under_dialogue": {"type":"boolean","default":true},
             "description": {
               "type": "string"
             },

@@ -484,7 +484,9 @@ def schedule(root, plan):
         raise ValueError("重复 line_id")
     jobs, cues, seen = {}, [], set()
     offset = 0
+    previous = {}
     for scene in plan["scenes"]:
+        following = {}
         end = 0
         for job in scene["jobs"]:
             jid = identity(job["job_id"])
@@ -501,7 +503,7 @@ def schedule(root, plan):
         timeline = scene["scene_timeline"]
         direction = scene.get("audio_direction") or {}
 
-        def add(item, kind, aid, event, **meta):
+        def add(item, kind, aid, event, *, layer=None, **meta):
             start = frame(item.get("start", item.get("entry", 0)))
             stop = frame(item.get("end", item.get("exit", Decimal(end) / RATE)))
             if not 0 <= start < stop <= end:
@@ -515,6 +517,39 @@ def schedule(root, plan):
             gain = float(item.get("gain_db", 0))
             if not math.isfinite(gain) or not -96 <= gain <= 24:
                 raise ValueError("gain_db 超出范围")
+            if layer:
+                for key in ("continue_from_previous", "duck_under_dialogue"):
+                    if key in item and not isinstance(item[key], bool):
+                        raise ValueError(f"{event}: {key} 必须为布尔值")
+                slot = (layer, aid)
+                span = stop - start
+                fades = []
+                for side in ("fade_in", "fade_out"):
+                    default = (
+                        min(span, RATE // 4) if item.get("continuity") == side else 0
+                    )
+                    key = side + "_seconds"
+                    fades.append(frame(item[key]) if key in item else default)
+                if min(fades) < 0 or sum(fades) > span:
+                    raise ValueError(f"{event}: 淡入淡出长度超过事件区间")
+                source_start = 0
+                if item.get("continue_from_previous"):
+                    candidates = previous.pop(slot, [])
+                    if start or len(candidates) != 1:
+                        raise ValueError(
+                            f"{event}: 续播需要上一场末尾唯一且同层同资产的声音，本场从零开始"
+                        )
+                    source_start = candidates[0]
+                if stop == end:
+                    following.setdefault(slot, []).append(source_start + span)
+                meta.update(
+                    layer=layer,
+                    source_start=source_start,
+                    fade_in=fades[0],
+                    fade_out=fades[1],
+                    duck=kind == "music"
+                    and item.get("duck_under_dialogue", layer == "score"),
+                )
             cues.append(
                 dict(
                     scene=scene["scene_id"],
@@ -547,21 +582,35 @@ def schedule(root, plan):
                 voice_sha256=row["sha256"],
                 line_sha256=line_hash(line),
             )
-        for key, kind, group in [
-            ("event_id", "sfx", timeline.get("sound_events", [])),
-            ("bed_id", "ambience", direction.get("ambience_beds", [])),
-            ("source", "music", direction.get("diegetic_music", [])),
-            ("source", "music", [direction.get("non_diegetic_score") or {}]),
+        for key, kind, layer, group in [
+            ("event_id", "sfx", "sfx", timeline.get("sound_events", [])),
+            ("bed_id", "ambience", "ambience", direction.get("ambience_beds", [])),
+            ("source", "music", "diegetic", direction.get("diegetic_music", [])),
+            ("source", "music", "score", [direction.get("non_diegetic_score") or {}]),
         ]:
             for i, item in enumerate(group):
                 if item.get("audio_asset_id"):
-                    add(item, kind, item["audio_asset_id"], item.get(key, str(i)))
+                    add(
+                        item,
+                        kind,
+                        item["audio_asset_id"],
+                        item.get(key, str(i)),
+                        layer=layer,
+                    )
+        previous = following
         offset += end
     if set(lines) != seen:
         raise ValueError("对白表与场景发声事件不一致")
     if not jobs or not cues:
         raise ValueError("没有已绑定音频的场景或 Job")
-    return dict(sample_rate=RATE, samples=offset, jobs=jobs, cues=cues)
+    return dict(
+        sample_rate=RATE,
+        samples=offset,
+        jobs=jobs,
+        cues=cues,
+        mixer="scene-v2",
+        peak_limit=0.89,
+    )
 
 
 def ff(*args):
@@ -579,25 +628,70 @@ def samples(path):
         return f.getnframes()
 
 
+def pcm_peak(path):
+    from array import array
+
+    peak = 0
+    with wave.open(str(path)) as stream:
+        while chunk := stream.readframes(RATE):
+            values = array("h", chunk)
+            if sys.byteorder != "little":
+                values.byteswap()
+            peak = max(peak, max(values), -min(values))
+    return peak
+
+
 def mix(root, spec, folder):
     """Mix once, then cut sample-exact Job tracks from the dialogue stem."""
     folder.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(dir=folder) as scratch:
-        inputs, filters, voices, beds = [], [], [], []
+        inputs, filters, voices, beds, music = [], [], [], [], []
+        decoded = {}
+        warnings = []
         for i, cue in enumerate(spec["cues"]):
-            path = Path(scratch) / f"{i}.wav"
-            length = decode_audio(root / cue["path"], path)
+            if cue["sha256"] not in decoded:
+                path = Path(scratch) / f"{i}.wav"
+                decoded[cue["sha256"]] = (path, decode_audio(root / cue["path"], path))
+            path, length = decoded[cue["sha256"]]
             span = cue["end"] - cue["start"]
             if cue["kind"] == "dialogue" and length > span:
                 raise ValueError(
                     f"{cue['event']}: {length} samples / slot {span}，请运行 audio timing 核对导演时钟，不截断对白"
                 )
+            source = cue.get("source_start", 0)
+            available = length - source
+            if available <= 0:
+                raise ValueError(f"{cue['event']}: 续播素材已耗尽，请补充音源")
+            if available < span and (source or cue["kind"] in ("ambience", "music")):
+                warnings.append(
+                    dict(
+                        scene=cue["scene"],
+                        event=cue["event"],
+                        short_samples=span - available,
+                    )
+                )
             inputs.extend(["-i", str(path)])
-            filters.append(
-                f"[{i}:a]atrim=end_sample={span},asetpts=PTS-STARTPTS,"
-                f"volume={cue['gain_db']}dB,adelay={cue['start']}S:all=1[c{i}]"
+            chain = [
+                f"atrim=start_sample={source}:end_sample={source + span}",
+                "asetpts=PTS-STARTPTS",
+                "aformat=sample_fmts=fltp",
+                f"volume={cue['gain_db']}dB",
+            ]
+            for side in ("in", "out"):
+                count = min(cue.get("fade_" + side, 0), available)
+                if count:
+                    at = 0 if side == "in" else min(span, available) - count
+                    chain.append(f"afade=t={side}:ss={at}:ns={count}")
+            chain.append(f"adelay={cue['start']}S:all=1")
+            filters.append(f"[{i}:a]" + ",".join(chain) + f"[c{i}]")
+            group = (
+                voices
+                if cue["kind"] == "dialogue"
+                else music
+                if cue.get("duck")
+                else beds
             )
-            (voices if cue["kind"] == "dialogue" else beds).append(f"[c{i}]")
+            group.append(f"[c{i}]")
 
         def layer(labels, name):
             filters.append(
@@ -606,16 +700,31 @@ def mix(root, spec, folder):
             )
 
         maps = []
+        limiter = f"alimiter=limit={spec['peak_limit']}:level=false:latency=true"
         if voices:
             layer(voices, "voice")
-            filters.append("[voice]asplit=2[drive][spoken]")
+            split = (
+                "asplit=3[drive][spoken][key]" if music else "asplit=2[drive][spoken]"
+            )
+            filters.append(f"[voice]{limiter},{split}")
             maps += ["-map", "[drive]", "-c:a", "pcm_s16le", folder / "dialogue.wav"]
             beds.append("[spoken]")
-        layer(beds, "mix")
+        if music and voices:
+            layer(music, "music")
+            filters.append(
+                "[music][key]sidechaincompress=threshold=0.012:ratio=3:attack=20:release=350[ducked]"
+            )
+            beds.append("[ducked]")
+        else:
+            beds.extend(music)
+        layer(beds, "sum")
+        filters.append(f"[sum]{limiter}[mix]")
+        graph = Path(scratch) / "mix.txt"
+        graph.write_text(";".join(filters), encoding="utf8")
         ff(
             *inputs,
-            "-filter_complex",
-            ";".join(filters),
+            "-filter_complex_script",
+            graph,
             *maps,
             "-map",
             "[mix]",
@@ -646,10 +755,18 @@ def mix(root, spec, folder):
     master = folder / "master.wav"
     if samples(master) != spec["samples"]:
         raise ValueError("母轨采样数不符")
+    peaks = {"master": pcm_peak(master)}
+    if voices:
+        peaks["dialogue"] = pcm_peak(folder / "dialogue.wav")
+    if max(peaks.values()) > math.ceil(spec["peak_limit"] * 32768):
+        raise ValueError("混音超出 PCM 峰值限制，请检查增益和 FFmpeg 限幅")
     doc = dict(
+        pcm16_peaks=peaks,
         source_sha256=digest(spec),
         tracks=tracks,
         master_sha256=assets._sha256_file(master),
+        warnings=warnings,
+        ducking_active=bool(music and voices),
         **spec,
     )
     assets.write_json_atomic(folder / "mix.json", doc)
@@ -670,6 +787,10 @@ def compose(root, plan, create=False):
                 )
             assets.write_json_atomic(pending / "mix.json", doc)
             pending.rename(folder)
+    if not folder.exists():
+        raise ValueError(
+            "声音时间轴或混音版本已变化，请运行 audio compose 并复核构建绑定"
+        )
     doc = read(local(root, (folder / "mix.json").relative_to(root)))
     if any(doc.get(k) != v for k, v in spec.items()) or doc["source_sha256"] != digest(
         spec

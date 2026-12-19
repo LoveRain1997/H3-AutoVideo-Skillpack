@@ -343,6 +343,11 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
                             continue
                         path = Path(explicit).as_posix()
                         if path != track.get("file") and (drive or path.startswith("audio/mixes/")):
+                            # A new music mix can relocate an unchanged generated dialogue slice.
+                            if (track and re.fullmatch(r"audio/mixes/[0-9a-f]{64}/" + re.escape(jid) + r"\.drive\.wav", path)
+                                    and audio_production.local(root, path).is_file()
+                                    and sha(root / path) == track["sha256"]):
+                                continue
                             raise GenError(f"{jid}: 旧 audio_file 与声音策略冲突，核对后移除旧覆盖")
                     items.append({
                         "id": jid,
