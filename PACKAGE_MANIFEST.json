@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 604,
+  "file_count": 605,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -82,8 +82,8 @@
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 14995,
-      "sha256": "9a3dfedd608e7d1df55f9daa43f8be32c703b906aad28ffe50496784d66cc908"
+      "bytes": 15171,
+      "sha256": "e064bb58b745d7ca3e81e58f725010c2394a9352237d3cc1dc9deb0633b3ffb0"
     },
     {
       "path": "GEMINI.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 20636,
-      "sha256": "b5d5ded59976008b5f6ac241c224fe17e47f72f49604e6f3137acd6eb8edeff4"
+      "bytes": 20836,
+      "sha256": "61e2f2bcfd827ff3f7fb85b8d125719b0cc25f9a07789bec0a5c265aee9d9b46"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 54968,
-      "sha256": "d38fb0e756e2c0d354ee36e17a8fc54c19efe556fc681046d8d241a8155e43af"
+      "bytes": 56602,
+      "sha256": "286f11a06953e4f727a81738c099be517ed8d4503791b24babdc6ec19d9d585a"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -837,8 +837,8 @@
     },
     {
       "path": "galgame_launcher.py",
-      "bytes": 98399,
-      "sha256": "4febe155cce7fdfb3c358af7fc14788a41f1f594563065338abfe8b3a3f2587d"
+      "bytes": 99267,
+      "sha256": "aa833ee2ee673d306f2acbb74eb6e09bc9b421989b00522abb302487e050f11c"
     },
     {
       "path": "install_dsh_skill.bat",
@@ -904,6 +904,11 @@
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
       "bytes": 21242,
       "sha256": "b68d88d278f50429105619937d5889470461ff82c922dbb9d27286926c3df339"
+    },
+    {
+      "path": "references/ace-music.md",
+      "bytes": 3795,
+      "sha256": "31546527a9907bbee3ba9e48d628baf75f0f0d9cbd7b088af7d8ced51f8d0e97"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -1322,8 +1327,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 84979,
-      "sha256": "3221d9a86a43e49c2cd62b5e2a90ca1fe426ca4442f3d4f14a653f55bd9b36ad"
+      "bytes": 85113,
+      "sha256": "14b446cb8dc492761c15ed731079588f3e721157b01753e8043f127982810a7d"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1342,8 +1347,8 @@
     },
     {
       "path": "schemas/galgame-project.schema.json",
-      "bytes": 7274,
-      "sha256": "cf4ce99fc5038c1dee09ce0888c778e0aa2a26f468de0274d2c2e71014cb70ce"
+      "bytes": 7327,
+      "sha256": "eb47065ec6ce4b5f2c004357183f80e94f0fc5e023a2e82531b21c1127804b7c"
     },
     {
       "path": "schemas/galgame-story-master-v1.schema.json",
@@ -1492,8 +1497,8 @@
     },
     {
       "path": "skills/asset-art-director/SKILL.md",
-      "bytes": 8617,
-      "sha256": "b8c77190b0b3920e58b03b2da5156218b3eb882f799959a0fa1e283e836f023e"
+      "bytes": 8713,
+      "sha256": "0ef41fd2180a394ab16ef07d59cc46fc41661231dd7d7e3d1c4ff419d2fafdff"
     },
     {
       "path": "skills/cf-workflow-analyzer/SKILL.md",
@@ -1592,8 +1597,8 @@
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
-      "bytes": 24337,
-      "sha256": "a19fa8a560924d303c5787fe7d4eafcd49d9141d29867aa168284708575985a6"
+      "bytes": 24463,
+      "sha256": "88451db837957d62cdd12632f57de12afaf21afaf3fa6671dda03ca4293cf120"
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
@@ -1652,8 +1657,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 5084,
-      "sha256": "86fed30fccaf4470ff7e074b3569dfc029aff25304c14a9ec835e381023bfbd7"
+      "bytes": 5180,
+      "sha256": "980b81394769f1dc741bf1c06de22ee8d200cbb764c441a3c289c39d23c44f72"
     },
     {
       "path": "skills/galgame-director/references/asset-preparation.md",
@@ -1702,8 +1707,8 @@
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
-      "bytes": 6114,
-      "sha256": "0130db4412d2c48c8109d778feb6d92b0726a7bd8e40fe276badc9afa78d2c59"
+      "bytes": 6289,
+      "sha256": "fa6dd696d1b6226351d794d6de5ca4f17471943818a7ed9d06c9f3cb5bf09c77"
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
@@ -1762,8 +1767,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 4391,
-      "sha256": "cd38a65a51b14932521dffdde2e868bbe2eddaa7ce99243e7058134295a75e8f"
+      "bytes": 4620,
+      "sha256": "356c66e336ccfe6f162964fcd9152b2d2a8cf5d02d8af6f9e00083d16f5d6cbb"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1772,13 +1777,13 @@
     },
     {
       "path": "skills/intent-router/references/routing-and-interaction.md",
-      "bytes": 17302,
-      "sha256": "6a50c4f92184668fbc00734940f9b5f230b583e0f1bfceb8095d0e24ca6c8af7"
+      "bytes": 17481,
+      "sha256": "9b614255c58b47c246e3ef3e7c59ed418e6d3436d79b97fd41b007f07b7e61ce"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
-      "bytes": 2614,
-      "sha256": "816693adaa9bf97c8906aa68ec4b2831c38d3e8c55126966e8956c071ca109a6"
+      "bytes": 2764,
+      "sha256": "ab88694d402417d8c319b45f56e4616a3f6813eed3bc76dca993110a65446458"
     },
     {
       "path": "skills/music-analysis/references/audio-evidence.md",
@@ -2072,8 +2077,8 @@
     },
     {
       "path": "tests/test_audio_production.py",
-      "bytes": 32363,
-      "sha256": "d412f86dafe40badc7261e2ff9893a97a283572519f8b0e484a794f52efc39eb"
+      "bytes": 35004,
+      "sha256": "90a37d463e21fae9401072d029a7ae80ba4bd5ecbc0c216507959295d4cc8391"
     },
     {
       "path": "tests/test_director_style.py",
@@ -2187,13 +2192,13 @@
     },
     {
       "path": "tools/audio_batch.py",
-      "bytes": 9739,
-      "sha256": "50262fbb8b38362657825ae8aaed4857b8583ebf83d6cef42d63961d0feaeaa5"
+      "bytes": 10783,
+      "sha256": "6c9742751e074a69169e94db69b4864d3ba05359294c558ce8b800ed4754a575"
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 50543,
-      "sha256": "e72afd667bb2468772d8a1a40e980cc9cad75d41cb55c3b5b996c926ed895a65"
+      "bytes": 54348,
+      "sha256": "e3d7d6d34c52fd75c289d8b8cc3f6bd21a2e5be1e0a2d709f95c11add7a7e0c1"
     },
     {
       "path": "tools/build_drama_job_context.py",

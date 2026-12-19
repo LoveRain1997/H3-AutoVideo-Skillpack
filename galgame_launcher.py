@@ -274,6 +274,7 @@ class Project:
             if not isinstance(node.get("text", ""), str):
                 raise ValueError(f"节点 {nid} 的 text 必须是字符串")
             self.node_sound(nid)
+            self.node_sound(nid,"bgm_file")
             target = node.get("next")
             transitions[nid] = []
             if target:
@@ -340,8 +341,8 @@ class Project:
                 out.append(str(char["sprite"]))
         return out
 
-    def node_sound(self,nid):
-        value=self.nodes.get(nid,{}).get("sfx_file")
+    def node_sound(self,nid,key="sfx_file"):
+        value=self.nodes.get(nid,{}).get(key)
         if not value:
             return None
         path=safe_relative_file(self.root,value)
@@ -1580,8 +1581,14 @@ function exportRenpy(){window.location.href='/api/export?format=renpy'}
 let actx=null;
 function tick(){try{if(boot&&!boot.sfx_click)return;actx=actx||new(window.AudioContext||window.webkitAudioContext)();let t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type='triangle';o.frequency.setValueAtTime(880,t);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.18,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.07);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+.08)}catch(e){}}
 async function init(){try{boot=await api('/api/bootstrap');document.title=boot.title;document.getElementById('title').textContent=boot.title;document.getElementById('menuTitle').textContent=boot.title;document.getElementById('menuInfo').textContent=(boot.mock_mode?'【模拟图片测试模式】占位背景 / 立绘已就绪，可测试分支与存档。':(boot.has_autosave?'发现自动存档，可以继续上次进度。':'一个简单的故事、选择与存档体验。'));document.getElementById('continueBtn').classList.toggle('hidden',!boot.has_autosave);await pollStatus()}catch(e){showError(e)}}
-let nodeSound=null;
+let nodeSound=null, bgm=null, bgmPath=null;
 function enterSound(play=true){
+ const track=current.node.bgm;
+ if(track!==bgmPath){
+   if(bgm)bgm.pause();
+   bgm=null;bgmPath=track;
+   if(track){bgm=new Audio(track);bgm.loop=true;bgm.volume=.35;bgm.play().catch(e=>{bgmPath=null;console.warn(e)})}
+ }
  if(nodeSound){nodeSound.pause();nodeSound=null}
  if(play && current.node.sfx){nodeSound=new Audio(current.node.sfx);nodeSound.play().catch(e=>console.warn(e))}
 }
@@ -1641,6 +1648,7 @@ class App:
                               "url": asset_url(c.get("sprite")), "position": c.get("position", "center")})
         view_node = {"id": node["id"], "type": node.get("type", "dialogue"),
                      "speaker": node.get("speaker", ""), "text": node.get("text", ""),
+                     "bgm": "/node-bgm/"+urllib.parse.quote(node["bgm_file"],safe="") if node.get("bgm_file") else None,
                      "sfx": "/node-sfx/"+urllib.parse.quote(node["id"],safe="") if node.get("sfx_file") else None,
                      "next": node.get("next"),
                      "choices": [{"id": c.get("id"), "label": c.get("label", "继续")}
@@ -1724,6 +1732,12 @@ def make_handler(app: App):
                         return self.send_json(app.game_payload())
                 if path == "/api/status":
                     return self.send_json(app.prefetch.status())
+                if path.startswith("/node-bgm/"):
+                    name=urllib.parse.unquote(path[len("/node-bgm/"):])
+                    nid=next((k for k,n in app.project.nodes.items() if n.get("bgm_file")==name),None)
+                    if nid is None:
+                        return self.send_json({"error":"未登记的 BGM"},404)
+                    return self.send_bytes(app.project.node_sound(nid,"bgm_file").read_bytes(),"audio/wav")
                 if path.startswith("/node-sfx/"):
                     fp=app.project.node_sound(urllib.parse.unquote(path[len("/node-sfx/"):]))
                     if not fp:
