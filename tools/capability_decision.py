@@ -600,6 +600,15 @@ def discover(root, catalog=None):
         if assembly_error:
             for fact in execution_conditions.values():
                 fact["reason"] = assembly_error
+        drive = segment_by_id[jid].get("dialogue_drive")
+        if drive:
+            fact = _condition_bindings(actual_graph, engine, job_vm)["audio_reference_binding"]
+            if any(n.get("class_type")=="TelaVideo" and n.get("inputs",{}).get("audio")=="none"
+                   for n in actual_graph.values()):
+                binding_errors.append("dialogue_drive conflicts with audio=none")
+            if (not fact["available"] or not actual_by_id.get(jid)
+                    or actual_by_id[jid].get("audio_file") != drive["file"]):
+                binding_errors.append("dialogue_drive: missing effective Tela audio slot or approved slice")
         seam = None
         if jid in seam_requirements:
             scene = actual_by_id.get(jid) or {}
@@ -629,6 +638,7 @@ def discover(root, catalog=None):
                      "execution_conditions": execution_conditions, "continuity_review": seam, "lora_review": lora_review,
                      "model_binding_errors": binding_errors, "expected": {"workflow": wf,
                      "model": model["profile_id"] if model else "workflow_native", "sampling": selected},
+                     **({"dialogue_drive":drive} if drive else {}),
                      "audio_file": values.get("audio_file") or segment_by_id[jid].get("audio_file"),
                      "ref_files": values.get("ref_files") or segment_by_id[jid].get("ref_files") or [],
                      "strategy": values.get("generation_strategy") or item.get("generation_strategy"),
@@ -937,6 +947,9 @@ def check_compiled(root, project, graphs, writes):
     build = _build_module()
     for jid, sc in scenes.items():
         expected = inventory["jobs"][jid]
+        drive = expected.get("dialogue_drive")
+        if drive and (sc.get("audio_file") != drive["file"] or file_hash(Path(root)/drive["file"]) != drive["sha256"]):
+            errors.append(f"{jid}: E_DIALOGUE_DRIVE_STALE")
         wf = sc.get("video_workflow") or project.get("video_workflow")
         vm = sc.get("video_map") or project.get("video_map") or {}
         if wf not in graphs:
@@ -1001,7 +1014,7 @@ def check_compiled(root, project, graphs, writes):
 
 
 def _policy_hash():
-    paths = ("tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
+    paths = ("tools/audio_production.py", "tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
             "tools/tela_window_plan.py", "tools/lora_decision.py", "templates/tela/profiles.json",
             "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",

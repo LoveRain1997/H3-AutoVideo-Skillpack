@@ -39,6 +39,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 | 已有小说，交付改编剧本或剧本正文 | 先走 story-developer 的改编与剧本交付。只要剧本时在此结束，不选引擎；明确要求继续视频才交给短剧导演 |
 | 一句话、人物或故事片段 | `skills/story-developer/SKILL.md`。形成完整故事和带路由记录的 story/00-package.md 后再按目标交接。纯写作在此结束 |
 | 舞蹈 MV | dance，完整分析音乐、参考权责与全片编舞，再分段 |
+| 短剧配音、音效、环境声或配乐 | 先读 [声音导演](skills/drama-director/references/audio-direction.md) 与 [短剧声音](USAGE.md#短剧声音)。沿用同一场景时间轴，先核对角色试音与声音来源。仅检查时用 `audio doctor`，生成须单独授权。 |
 | 短剧视频 | 按 [节奏与兑现](skills/drama-director/references/short-drama-directing.md#节奏与兑现) 确定风格。drama，按全集因果、表演、时钟、声音与调度设计，Job 从 Scene 切片 |
 | 动作迁移 | motion_transfer，逐一分析全部源视频，再做统一迁移方案 |
 | 互动小说 | galgame，交付 galgame.json 和 galgame_launcher.py，按 `GALGAME_MODE.md` 执行 |

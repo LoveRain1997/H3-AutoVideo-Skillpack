@@ -486,9 +486,16 @@ def main(argv: list[str] | None = None) -> int:
             input_hashes[key] = sha256_file(p)
 
     contract = _contract(root, plan)
+    audio_binding = None
+    if plan.get("audio_strategy") == "dialogue_drive":
+        import audio_production
+        _, mix = audio_production.compose(root, plan)
+        audio_binding = mix["tracks"].get(job["job_id"])
     context = {
         "schema_version": "drama-job-context/v1",
+        "dialogue_drive": audio_binding,
         "director_style": director_style(plan),
+        "audio_strategy": plan.get("audio_strategy","native_av"),
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "plan_ref": str(plan_path),
         "plan_id": plan.get("plan_id"),

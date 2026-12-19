@@ -2756,6 +2756,9 @@ def main() -> int:
               "设置 H3AV_PYTHON 或把 3.9+ 加到 PATH 后重试。", file=sys.stderr)
         return 3
     argv = sys.argv[1:]
+    if argv and argv[0] == "audio":
+        import audio_production
+        return audio_production.main(argv[1:])
     if argv and argv[0] == "private":
         import private_library
         return private_library.main(argv[1:], DATA_HOME, REPO)
@@ -2772,6 +2775,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")
     sub.add_parser("status")
+    sub.add_parser("audio", help="声音资产、独立配音/音乐/音效、对白切片与终混（audio --help）")
     sub.add_parser("private", help="私人创作资料库：init/status/policy/save/search（private --help）")
     ver = sub.add_parser("version", help="版本、仓库地址与升级步骤")
     ver.add_argument("--json", action="store_true")

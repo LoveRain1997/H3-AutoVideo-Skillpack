@@ -604,3 +604,30 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 ```
 
 授权局部运行时使用 `run --project P -- --silent --segments S01`。新版 Runner 只将局部合并写入 output/partial/范围标识/preview.mp4。先查 task/last-run.json 的 delivery，部分运行不可作为全片。全片交付需在授权范围内清除段选择，复核全部 Job 指纹，复用有效产物并重新合成。全范围运行可能生成缺失或失效段。最后执行 `check --project P --stage final`。旧工程先同步执行副本。
+
+## 短剧声音
+
+默认沿用 native_av。需要外部对白时，在 task/drama/drama-plan.json 顶层设置 audio_strategy 为 dialogue_drive，使用 Tela CLI。现阶段不支持把角色样本直接交给视频引擎克隆。以下 P 代表工程目录，ID 替换成实际计划值。
+
+1. 运行 `python scripts/h3av.py audio doctor`。在用户目录 .h3-autovideo/audio-paths.json 设置 audio_root（包含 services/tts-index、services/sfx-moss 和 models/MOSS-SoundEffect-v2.0）、ace_root（含 bin/acemusic.exe 和 models），可用 H3_AUDIO_ROOT、H3_ACE_ROOT 覆盖。FILES_PRESENT 只确认关键文件。已有音频可以直接登记，剪辑需要 FFmpeg 和 FFprobe。
+2. 从已有试音视频截取无背景音乐、无其他说话人的片段。试听确认后，用实际 SHA256 和确认记录登记。将 voice_profiles[].reference_audio_id 指向 voice-A。台词的 voice_profile_id 指向同角色 voice_id。
+
+```powershell
+python scripts/h3av.py audio extract --project P --file trial.mp4 --start 0 --end 4
+python scripts/h3av.py audio register --project P --kind voice_sample --character CHAR-A --id voice-A --file audition.wav --sha256 HASH --approval "确认记录"
+python scripts/h3av.py audio render --project P --backend index --line LINE-001
+python scripts/h3av.py audio render --project P --backend moss --seconds 3 --prompt "木门轻响，室内短混响"
+python scripts/h3av.py audio render --project P --backend ace --seconds 30 --prompt "低声部弦乐，缓慢，纯器乐"
+```
+
+3. render 默认预览。仅经授权后追加 `--execute` 生成候选。IndexTTS 使用 checkpoints 下的 2.5，MOSS 制作音效和环境声，ACE 独立版制作音乐。逐条试听，使用返回的实际文件路径。已确认的台词登记为 dialogue，把 dialogue_lines[].audio_asset_id 设为对应 ID。台词超出事件长度时调整表演或导演时间轴。sound_events 绑定 sfx，ambience_beds 绑定 ambience，diegetic_music 和 non_diegetic_score 绑定 music，均使用 audio_asset_id，可调 gain_db。音效和音乐按事件区间截取，不自动循环。
+
+```powershell
+python scripts/h3av.py audio register --project P --kind dialogue --line LINE-001 --id speech-1 --file line.wav --sha256 HASH --approval "确认记录"
+python scripts/h3av.py audio register --project P --kind sfx --id door --file door.wav --sha256 HASH --approval "确认记录"
+python scripts/h3av.py audio plan --project P
+python scripts/h3av.py audio compose --project P
+```
+
+4. 在能力发现与构建前完成 compose。audio/mixes 下保留 48 kHz 对白、按 Job 切片和终混。只向有对白的 Job 绑定对白切片。修改声音或时间轴后重新规划、合成和构建。
+5. 画面完成后，若已确认整条替换原声，执行 `python scripts/h3av.py audio mux --project P --segments --replace-audio`，按导演帧界裁掉各段余帧并重编码。也可把 --segments 换为 --video final.mp4 复用已精剪且等长的视频流。先确认各段版本，未绑定的原声音效会丢失。产出独立候选，需复核口型、跨段接缝、音效落点、音乐与人声平衡及削波后再交付。
