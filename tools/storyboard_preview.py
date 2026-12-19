@@ -386,6 +386,109 @@ def _director_content_plan(root, scene, number, moment):
                               if _is_action_moment(moment) else None)}
 
 
+def _compact(value):
+    """Drop empty/None entries so the packet only carries director-authored facts."""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            cleaned = _compact(item)
+            if cleaned not in (None, "", [], {}):
+                out[key] = cleaned
+        return out
+    if isinstance(value, list):
+        return [_compact(v) for v in value if _compact(v) not in (None, "", [], {})]
+    if isinstance(value, str):
+        return value.strip() or None
+    return value
+
+
+def _still_neighbor(shot):
+    if not isinstance(shot, dict):
+        return None
+    comp = shot.get("composition") if isinstance(shot.get("composition"), dict) else {}
+    return _compact({
+        "shot_id": shot.get("shot_id") or shot.get("id"),
+        "audience_purpose": shot.get("audience_purpose") or shot.get("visual_goal"),
+        "shot_size": comp.get("shot_size") or shot.get("size"),
+        "visual_hierarchy": comp.get("visual_hierarchy"),
+        "cut_in_reason": shot.get("cut_in_reason") or shot.get("cut_reason_in"),
+        "cut_out_reason": shot.get("cut_out_reason") or shot.get("cut_reason_out"),
+        "edit_relation": shot.get("edit_relation"),
+    })
+
+
+def _still_context(root, project, scene, number, moment="entry"):
+    """Director-authored still intent carried into the preview packet (three-layer still design).
+
+    Three layers the director already wrote (or left empty): facts / composition / narrative.
+    This only passes structured intent through; it never judges whether the still is beautiful.
+    """
+    root = Path(root)
+    plan_path = root / "task/drama/drama-plan.json"
+    if project.get("mode") == "drama" and plan_path.is_file():
+        try:
+            plan = read_json(plan_path)
+        except (OSError, ValueError):
+            plan = None
+        if isinstance(plan, dict):
+            p_scene, p_job = _plan_job_context(plan, scene.get("id"))
+            if p_scene is not None and p_job is not None:
+                shots = [s for s in (p_scene.get("shots") or []) if isinstance(s, dict)]
+                by_id = {s.get("shot_id") or s.get("id"): s for s in shots}
+                order = [s for s in (p_job.get("shot_refs") or []) if s in by_id]
+                if not order and p_job.get("shot_id") in by_id:
+                    order = [p_job.get("shot_id")]
+                idx = int(number) - 1
+                if 0 <= idx < len(order):
+                    shot = by_id[order[idx]]
+                    thesis = plan.get("directorial_thesis") if isinstance(plan.get("directorial_thesis"), dict) else {}
+                    return _compact({
+                        "source": "task/drama/drama-plan.json",
+                        "shot_id": order[idx],
+                        "still_design": shot.get("still_design") if isinstance(shot.get("still_design"), dict) else None,
+                        "visual_motif": thesis.get("visual_motif"),
+                        "scene_art_direction": p_scene.get("art_direction") if isinstance(p_scene.get("art_direction"), dict) else None,
+                        "audience_purpose": shot.get("audience_purpose"),
+                        "edit": {k: shot.get(k) for k in ("cut_in_reason", "cut_out_reason", "edit_relation") if shot.get(k)},
+                        "previous_shot": _still_neighbor(by_id.get(order[idx - 1])) if idx > 0 else None,
+                        "next_shot": _still_neighbor(by_id.get(order[idx + 1])) if idx + 1 < len(order) else None,
+                    }) or None
+    sb_path = root / "task/storyboard.json"
+    if sb_path.is_file():
+        try:
+            sb = read_json(sb_path)
+        except (OSError, ValueError):
+            sb = None
+        if isinstance(sb, dict):
+            seg = next((s for s in (sb.get("segments") or []) if isinstance(s, dict)
+                        and str(s.get("id") or s.get("segment_id")) == str(scene.get("id"))), None)
+            if seg is not None:
+                shots = [s for s in (seg.get("shots") or []) if isinstance(s, dict)]
+                idx = int(number) - 1
+                if 0 <= idx < len(shots):
+                    shot = shots[idx]
+                    art = None
+                    ad_path = root / "task/art-direction.json"
+                    if ad_path.is_file():
+                        try:
+                            loaded = read_json(ad_path)
+                            art = loaded if isinstance(loaded, dict) else None
+                        except (OSError, ValueError):
+                            art = None
+                    return _compact({
+                        "source": "task/storyboard.json",
+                        "shot_id": shot.get("shot_id") or shot.get("id"),
+                        "still_design": shot.get("still_design") if isinstance(shot.get("still_design"), dict) else None,
+                        "visual_motif": (art or {}).get("visual_motif"),
+                        "motifs": (art or {}).get("motifs") if isinstance((art or {}).get("motifs"), list) else None,
+                        "audience_purpose": shot.get("visual_goal"),
+                        "edit": {k: shot.get(k) for k in ("cut_reason_in", "cut_reason_out") if shot.get(k)},
+                        "previous_shot": _still_neighbor(shots[idx - 1]) if idx > 0 else None,
+                        "next_shot": _still_neighbor(shots[idx + 1]) if idx + 1 < len(shots) else None,
+                    }) or None
+    return None
+
+
 ACTION_REF_TOKEN = re.compile(r"<ActionRef:[^>]*>", re.I)
 
 
@@ -442,6 +545,9 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
     plan_part = _director_content_plan(root, scene, number, moment) if project.get("mode") == "drama" else None
     if plan_part is not None:
         payload["plan"] = plan_part
+    still_part = _still_context(root, project, scene, number, moment)
+    if still_part is not None:
+        payload["still_context"] = still_part
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -455,37 +561,52 @@ def packet(root, project, scene, number, moment="entry"):
     action = action_moment_spec(scene, number, moment) if _is_action_moment(moment) else None
     refmap = root / "task/reference-map.json"
     resolution_file = (project.get("reference_resolution") or {}).get("file")
+    three_layers = (
+        "Author the still in three director layers (think in layers; output one continuous natural-language image "
+        "prompt, never layer labels): (1) FACT CONSISTENCY — reference authority, identity, costume, set, props, "
+        "pose/blocking, spatial relations and carried continuity (Carries/New); (2) CAMERA COMPOSITION — visual "
+        "centre, visual hierarchy and reading order (first read, second read, background), foreground/midground/background depth and "
+        "occlusion, sightlines, negative space, geometry (body/cloth/costume lines against set lines), light and "
+        "shadow layers, scale reference and silhouette readability; (3) CINEMATIC NARRATIVE — how this frame "
+        "connects to the previous/next shot and cut, the declared visual motif if any, emotional shift, scale "
+        "progression and climax position. ")
+    context_note = (
+        "director_still_context carries the director's structured intent: if still_design is present, follow its "
+        "facts/composition/narrative (and optional motif) as authored intent and preserve them in the prompt; if it "
+        "is absent, derive the three layers yourself from the plan, neighbouring shots and references. Use "
+        "visual_motif and previous_shot/next_shot only to connect this frame to the edit and motif; never let them "
+        "override reference authority or add characters/props/sets the project did not authorize. ")
     if action is not None:
         instruction = (
             f"Director: author the still for action moment {action['id']} ({action.get('purpose')}) of "
             f"Shot {number}: scene_time {action.get('scene_time')}s (job-local {action.get('job_local_time')}s)"
             + (f" — {action['note']}" if action.get("note") else "") + ". "
-            "Write one continuous static image prompt paragraph as a director-designed still (not a video frame "
-            "extraction, not a poster): reference authority, body mechanics and weight support, grip and weapon "
-            "direction, contact point and spacing between subjects, reaction pose, expression and gaze, framing, "
-            "static camera position/height/direction, visual hierarchy (first read, second read, background order), "
-            "foreground/midground/background depth and scale reference, silhouette readability, key/fill/rim light "
-            "budget with preserved shadow structure, VFX source/layer/occlusion/light response if any, and carried "
-            "state continuity from prior shot. The still must work as a readable start/state for later H3 motion, "
-            "not a beautiful endpoint. Use <image1> etc. in original input order (or <Picture N>, which the compiler "
-            "converts). Resolve Subject identities in natural language. No temporal choreography, audio, dialogue, "
-            "lyrics, camera paths, panel borders, labels or numbering. For a fast-motion moment, express "
-            "direction and momentum through body lean, support, cloth/hair inertia, debris and foreground/"
-            "background parallax rather than speed lines; if the moment is a Moving Hero peak, keep the dynamic "
-            "composition readable around face, contact point or silhouette and state why the camera frames it "
-            "this way at this instant. Do not invent identity, costume, set, extra weapons or focal length.")
+            + three_layers
+            + "Write one continuous static image prompt paragraph as a director-designed still (not a video frame "
+            "extraction, not a poster): body mechanics and weight support, grip and weapon direction, contact point "
+            "and spacing between subjects, reaction pose, expression and gaze, framing, static camera "
+            "position/height/direction, VFX source/layer/occlusion/light response if any. The still must work as a "
+            "readable start/state for later H3 motion, not a beautiful endpoint. Use <image1> etc. in original input "
+            "order (or <Picture N>, which the compiler converts). Resolve Subject identities in natural language. No "
+            "temporal choreography, audio, dialogue, lyrics, camera paths, panel borders, labels or numbering. For a "
+            "fast-motion moment, express direction and momentum through body lean, support, cloth/hair inertia, debris "
+            "and foreground/background parallax rather than speed lines; if the moment is a Moving Hero peak, keep the "
+            "dynamic composition readable around face, contact point or silhouette and state why the camera frames it "
+            "this way at this instant. Do not invent identity, costume, set, extra weapons or focal length. "
+            + context_note)
     else:
         instruction = (
             "Director: choose the requested instant within this shot (entry=start, hero=one important pose, "
-            "exit=end). Read the existing storyboard/plan and reference-map. Write one continuous static image "
-            "prompt paragraph as a director-designed still (not a video frame extraction, not a poster): reference "
-            "authority, visible pose and relative positions, expression, framing, camera position/height/direction, "
-            "visual hierarchy and foreground/midground/background depth, scale reference if a large subject appears, "
-            "light and shadow budget, carried state continuity, and how this still serves the next motion beat. "
-            "Use <image1> etc. in original input order (or <Picture N>, which the compiler converts). Resolve Subject "
-            "identities in natural language. No temporal choreography, audio, dialogue, lyrics, camera paths or "
-            "internal labels. If ambiguous, resolve with the director before rendering. Do not invent identity, "
-            "costume, set or focal length.")
+            "exit=end). Read the existing storyboard/plan and reference-map. "
+            + three_layers
+            + "Write one continuous static image prompt paragraph as a director-designed still (not a video frame "
+            "extraction, not a poster): visible pose and relative positions, expression, framing, camera "
+            "position/height/direction, and how this still serves the next motion beat. Use <image1> etc. in original "
+            "input order (or <Picture N>, which the compiler converts). Resolve Subject identities in natural "
+            "language. No temporal choreography, audio, dialogue, lyrics, camera paths or internal labels. If "
+            "ambiguous, resolve with the director before rendering. Do not invent identity, costume, set or focal "
+            "length. "
+            + context_note)
     refs_list = ref_paths(root, project, scene)
     native_frames = {k: {"file": scene[k], "sha256": sha(root / scene[k]),
                          "input_role": f"native_{k}", "model_input": "appended_reference"}
@@ -510,6 +631,7 @@ def packet(root, project, scene, number, moment="entry"):
                                         for d in action_deps) + ".")
     return {"purpose": "preview_only", "job": scene["id"], "shot": number, "moment": moment,
             "action_moment": action, "action_dependencies": action_deps,
+            "director_still_context": _still_context(root, project, scene, number, moment),
             "content_fingerprint": content_fingerprint(root, project, scene, number, moment),
             "prompt_sha256": hashlib.sha256(scene["prompt"].encode()).hexdigest(),
             "reference_map_sha256": sha(refmap) if refmap.is_file() else None,

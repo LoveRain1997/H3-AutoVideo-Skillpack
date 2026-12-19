@@ -281,5 +281,112 @@ class StoryboardPreviewTests(unittest.TestCase):
         self.assertIsNone(asset_canvas.purpose_size({"asset_role": "shot_entry", "aspect_ratio": "9:16"}))
 
 
+class StillDesignContextTests(unittest.TestCase):
+    """Director-authored still intent (facts / composition / narrative) reaches the preview packet."""
+
+    @staticmethod
+    def _plan():
+        return {
+            "directorial_thesis": {
+                "audience_experience": "从优雅日常滑入不安",
+                "dramatic_focus": "她在旋转中第一次感到世界不对",
+                "visual_principle": "秩序与错误细节并置",
+                "visual_motif": "圆环：满月 → 裙摆弧线 → 瞳孔 → 空椅",
+            },
+            "scenes": [{
+                "scene_id": "SC01",
+                "art_direction": {"color": "冷窗光为主，高潮加入暖金轮廓光"},
+                "shots": [
+                    {"shot_id": "SH01", "audience_purpose": "建立书房与人物",
+                     "composition": {"shot_size": "wide", "visual_hierarchy": "窗边人物 > 桌面花"}},
+                    {"shot_id": "SH02", "audience_purpose": "旋裙 Hero，情绪到达峰值",
+                     "cut_in_reason": "建立之后进入动作", "cut_out_reason": "高潮后切开",
+                     "composition": {"shot_size": "medium", "visual_hierarchy": "裙摆弧线 > 脸"},
+                     "still_design": {
+                         "facts": "金色长发、深蓝长裙，站在窗与书桌之间，裙摆刚展开",
+                         "composition": "人物偏右，窗光勾出轮廓，裙摆弧线呼应拱窗，脸在视觉中心",
+                         "narrative": "承接建立镜头，第一拍母题由月轮转为裙摆弧线，为结尾空椅埋伏笔",
+                         "motif": "裙摆圆弧呼应拱窗",
+                     }},
+                    {"shot_id": "SH03", "audience_purpose": "空椅收束",
+                     "composition": {"shot_size": "medium", "visual_hierarchy": "空椅 > 窗外"}},
+                ],
+                "jobs": [{"job_id": "S01", "shot_refs": ["SH01", "SH02", "SH03"],
+                          "scene_time_range": [0, 9], "duration_seconds": 9}],
+            }],
+        }
+
+    def test_drama_packet_carries_still_design_motif_and_neighbours(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            (root / "task/drama").mkdir(parents=True, exist_ok=True)
+            (root / "task/drama/drama-plan.json").write_text(
+                json.dumps(self._plan(), ensure_ascii=False), encoding="utf-8")
+            scene = project["scenes"][0]
+            pkt = sp.packet(root, project, scene, 2, "hero")
+            ctx = pkt["director_still_context"]
+            self.assertEqual(ctx["shot_id"], "SH02")
+            self.assertEqual(ctx["still_design"]["composition"], self._plan()["scenes"][0]["shots"][1]["still_design"]["composition"])
+            self.assertIn("圆环", ctx["visual_motif"])
+            self.assertIn("冷窗光", ctx["scene_art_direction"]["color"])
+            self.assertEqual(ctx["previous_shot"]["shot_id"], "SH01")
+            self.assertEqual(ctx["next_shot"]["shot_id"], "SH03")
+            self.assertEqual(ctx["edit"]["cut_out_reason"], "高潮后切开")
+            for marker in ("FACT CONSISTENCY", "CAMERA COMPOSITION", "CINEMATIC NARRATIVE", "director_still_context"):
+                self.assertIn(marker, pkt["instruction"])
+            # Shot 1 has no still_design: context still carries motif + next shot, never invents still_design.
+            pkt1 = sp.packet(root, project, scene, 1, "hero")
+            ctx1 = pkt1["director_still_context"]
+            self.assertEqual(ctx1["shot_id"], "SH01")
+            self.assertNotIn("still_design", ctx1)
+            self.assertEqual(ctx1["next_shot"]["shot_id"], "SH02")
+            self.assertNotIn("previous_shot", ctx1)
+
+    def test_still_design_change_invalidates_director_fingerprint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            (root / "task/drama").mkdir(parents=True, exist_ok=True)
+            plan_file = root / "task/drama/drama-plan.json"
+            plan = self._plan()
+            plan_file.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+            scene = project["scenes"][0]
+            before = sp.content_fingerprint(root, project, scene, 2, "hero")
+            plan["scenes"][0]["shots"][1]["still_design"]["composition"] = "人物偏左，留出右侧负空间，裙摆弧线指向空椅方向"
+            plan_file.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+            after = sp.content_fingerprint(root, project, scene, 2, "hero")
+            self.assertNotEqual(before, after)
+
+    def test_dance_storyboard_still_design_and_motif_context(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "task").mkdir(parents=True, exist_ok=True)
+            (root / "task/storyboard.json").write_text(json.dumps({
+                "segments": [{"id": "S01", "shots": [
+                    {"shot_id": "D01", "visual_goal": "旋转蓄势", "size": "full",
+                     "still_design": {"facts": "白裙舞者，单脚支撑",
+                                      "composition": "环形楼梯框住人物，裙摆弧线延续阶梯曲线",
+                                      "narrative": "母题首次出现，为下一段旋转蓄势"}},
+                    {"shot_id": "D02", "visual_goal": "旋裙 Hero", "size": "medium"},
+                ]}],
+            }, ensure_ascii=False), encoding="utf-8")
+            (root / "task/art-direction.json").write_text(json.dumps({
+                "visual_motif": "圆弧：裙摆、旋转、环形建筑",
+                "motifs": [{"name": "圆弧", "returns_at": "旋裙 Hero / 终镜", "variation": "由建筑到身体再到空场"}],
+            }, ensure_ascii=False), encoding="utf-8")
+            ctx = sp._still_context(root, {"mode": "dance"}, {"id": "S01"}, 1)
+            self.assertEqual(ctx["source"], "task/storyboard.json")
+            self.assertEqual(ctx["shot_id"], "D01")
+            self.assertEqual(ctx["still_design"]["facts"], "白裙舞者，单脚支撑")
+            self.assertNotIn("motif", ctx["still_design"])
+            self.assertIn("圆弧", ctx["visual_motif"])
+            self.assertEqual(ctx["motifs"][0]["name"], "圆弧")
+            self.assertEqual(ctx["next_shot"]["shot_id"], "D02")
+            ctx2 = sp._still_context(root, {"mode": "dance"}, {"id": "S01"}, 2)
+            self.assertNotIn("still_design", ctx2)
+            self.assertEqual(ctx2["previous_shot"]["shot_id"], "D01")
+
+
 if __name__ == "__main__":
     unittest.main()

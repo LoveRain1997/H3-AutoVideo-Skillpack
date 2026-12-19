@@ -202,6 +202,8 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 - `CAMERA-EDIT-SOUND.md` — 摄影/光线/剪辑/声音联合设计：镜头家族、视觉分句、切点、声音桥与 H3 落点
 - `DANCE-SPACE.md` — 舞句空间谱：进入/离开区域、朝向、路径、支撑、搭档关系、镜头关系
 - `ASSET-STATES.md` — 身份/稳定状态/运行时状态/世界资产四层，防止换装新建 Subject
+- `COMPOSITION.md` — L2（`L2.cinematic_composition` / 部分 `L2.front_mid_back_negative_space`）：电影级构图——视觉中心与层级、非对称视觉平衡、多层框景、尺度反差、叙事负空间、动态几何构图、不完整对称与光影构图
+- `VISUAL-NARRATIVE.md` — L2（`L2.visual_motif` / `L2.visual_scale_progression` / `L2.color_narrative`）：视觉母题的建立→变奏→回收、跨镜头视觉尺度控制、跨镜头色彩叙事
 
 **Role:** 术语名、概念指向与导演判断线索来自该源；本包只做操作化改写，保留适用业务、条件、例外与 H3 字段落点，不整表搬运原文，不引入 CINEDANCE 16 段结构、Seedance 固定提示词、米制坐标/固定距离或生成后 AI 视频质检。该层不新增 JSON、Gate 或第二套工作流，最终权威仍是 `drama-plan.json` / `dance-composition.json` / `storyboard.json` 与 H3 提示词。
 
@@ -214,10 +216,11 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 **Local files:**
 - `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` — L2（`L2.combat_melee`）：六阶段攻防链、Hit & Run 连续攻防循环、八类动作（适用/前置/执行/结束/摄影/失败）、兵器实体登记、机甲拓扑与战损继承
 - `references/film-directing-knowledge/VFX-DIRECTING.md` — L2（`L2.vfx_directing`，专业分支 `L2.mobile_casting` / `L2.multi_stage_energy` / `L2.visual_scale_escalation`）：六层特效、动作阶段因果、世界规则优先、遮挡可读性、冲击帧/顿帧/变速请求边界、声音派生
-- `references/style-packs/ink-wash-wuxia.md`、`references/style-packs/heavy-mecha-tokusatsu.md`、`references/style-packs/magitek-fantasy.md` — **L3 风格包，默认隔离**（须项目 `knowledge_policy.select` 显式选择，索引见 `references/style-packs/INDEX.md`）
+- `references/style-packs/ink-wash-wuxia.md`、`references/style-packs/heavy-mecha-tokusatsu.md`、`references/style-packs/magitek-fantasy.md`、`references/style-packs/cosmic-horror.md` — **L3 风格包，默认隔离**（须项目 `knowledge_policy.select` 显式选择，索引见 `references/style-packs/INDEX.md`）；`cosmic-horror.md` 收录克苏鲁与超现实八种演出机制（空间/时间/尺度/因果/认知异常、现实侵蚀、假性恢复、理性抵抗），恐怖来自世界而非人物被怪物化
+
 - `references/source-library/action-vfx-reference-patterns.md` — **L3 案例，默认隔离**（来源案例与需按现行规则改写的写法对照，索引见 `references/source-library/INDEX.md`）
 
-**Hit & Run 归属（2026-12-20）**：通用技法分别归入 L2 条目（`L2.high_speed_camera`、`L2.explosive_momentum`、`L2.moving_hero`、`L2.emotional_montage`、`L2.visual_scale_escalation`、`L2.front_mid_back_negative_space`、`L2.combat_melee`、`L2.mobile_casting`、`L2.multi_stage_energy`）；原始案例专属元素（月轮/新月/金色法阵、墓园/魔女/巨兽、非欧几何/认知侵蚀）归入 L3 预留条目 `L3.hit_and_run_case` / `L3.cosmic_horror`，**未随包收录**，只在用户提供该案例并明确要求借鉴时使用，不得从通用技法反推，也不可让通用技法任务被迫读取整个案例。
+**Hit & Run 归属（2026-12-20）**：通用技法分别归入 L2 条目（`L2.high_speed_camera`、`L2.explosive_momentum`、`L2.moving_hero`、`L2.emotional_montage`、`L2.visual_scale_progression` / `L2.visual_scale_escalation`、`L2.front_mid_back_negative_space`、`L2.cinematic_composition`、`L2.combat_melee`、`L2.mobile_casting`、`L2.multi_stage_energy`）；原始案例专属元素（月轮/新月/金色法阵、墓园/魔女/巨兽、非欧几何/认知侵蚀）归入 L3 条目：原始案例 `L3.hit_and_run_case` **未随包**（只在用户提供该案例并明确要求借鉴时使用）；克苏鲁/超现实演出机制收录于 `L3.cosmic_horror`（`cosmic-horror.md`，默认隔离，须项目显式选择）。不得从通用技法反推，也不可让通用技法任务被迫读取整个案例或风格包。
 
 **Evidence:** `user_provided_reference_prompt_unverified`。案例中的导演层数字（焦段、角度、速度倍率、帧级顿帧/冲击帧）与夸张形容词不照抄进 H3 正文；不是现行语法规范或真实出片证据。**Role:** 判断层，写进现有 `drama-plan-v2` 的 `combat_events` / `vfx_events` / `blocking.prop_states`，不新增母稿、门禁或机甲资产库。
 

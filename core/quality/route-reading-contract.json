@@ -677,9 +677,10 @@
         "files": [
           "references/style-packs/ink-wash-wuxia.md",
           "references/style-packs/heavy-mecha-tokusatsu.md",
-          "references/style-packs/magitek-fantasy.md"
+          "references/style-packs/magitek-fantasy.md",
+          "references/style-packs/cosmic-horror.md"
         ],
-        "purpose": "L3 特殊风格包（默认隔离）：水墨武侠、重型机甲特摄、魔导奇幻；须项目显式选择，且只在镜头 knowledge_refs 声明时进入该镜头上下文；索引见 references/style-packs/INDEX.md"
+        "purpose": "L3 特殊风格包（默认隔离）：水墨武侠、重型机甲特摄、魔导奇幻、克苏鲁与超现实；须项目显式选择，且只在镜头 knowledge_refs 声明时进入该镜头上下文；索引见 references/style-packs/INDEX.md"
       },
       "hero_actions": {
         "layer": "L3",
@@ -1025,7 +1026,7 @@
         },
         "L2": {
           "name": "专业技法层",
-          "rule": "按镜头实际需求选择性加载：高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、视觉母题、通用构图与负空间等；语义上可泛用不等于默认必读。",
+          "rule": "按镜头实际需求选择性加载：高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、视觉母题、电影构图、跨镜视觉尺度与色彩叙事、通用构图与负空间等；语义上可泛用不等于默认必读。",
           "default_state": "available"
         },
         "L3": {
@@ -1422,7 +1423,7 @@
       "L2.visual_scale_escalation": {
         "layer": "L2",
         "title": "多级视觉尺度递进",
-        "capability": "局部蓄能→结构成形→尺度扩大→释放→衰减的逐级视觉高潮设计",
+        "capability": "特效能量的多阶段尺度蓄放（局部蓄能→结构成形→尺度扩大→释放→衰减）；跨镜头的观众尺度感知递进另见 L2.visual_scale_progression",
         "routes": [
           "dance",
           "drama",
@@ -1450,7 +1451,7 @@
       "L2.front_mid_back_negative_space": {
         "layer": "L2",
         "title": "前中后景与负空间",
-        "capability": "前中后景层次、负空间、遮挡与画面纵深构图（后续并入 COMPOSITION.md）",
+        "capability": "前中后景层次、叙事负空间、遮挡与画面纵深构图（通用构图）",
         "routes": [
           "dance",
           "drama",
@@ -1461,8 +1462,8 @@
         "style": false,
         "paths": [
           {
-            "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
-            "locator": "## 1. 摄影：只改有动机的维度"
+            "path": "references/film-directing-knowledge/COMPOSITION.md",
+            "locator": "## 2. 前中后景：每一层都要有工作"
           },
           {
             "path": "references/film-directing-knowledge/BLOCKING.md",
@@ -1474,6 +1475,32 @@
         ],
         "exclude_when": [
           "不强制每个镜头使用负空间或复杂层次"
+        ],
+        "requires": []
+      },
+      "L2.cinematic_composition": {
+        "layer": "L2",
+        "title": "电影级构图",
+        "capability": "视觉中心与层级、非对称视觉平衡、多层框景、尺度反差、叙事负空间、动态几何构图、不完整对称与光影构图",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/COMPOSITION.md",
+            "locator": "## 1. 先定视觉中心，再定平衡"
+          }
+        ],
+        "load_when": [
+          "摄影设计需要决定画面为什么这样取景（视觉中心、层次、平衡、留白、几何、光影构图）"
+        ],
+        "exclude_when": [
+          "不强制每个镜头使用多种构图手法；简单正拍、空镜与极简构图同样合法"
         ],
         "requires": []
       },
@@ -1694,8 +1721,8 @@
       },
       "L2.visual_motif": {
         "layer": "L2",
-        "title": "视觉母题",
-        "capability": "视觉母题、母题变奏与全片声明的落地线索",
+        "title": "视觉母题与母题变奏",
+        "capability": "视觉母题的建立→变奏→回收、业务迁移与母题缺席的用法；由导演按作品选择，不强制填写、不设固定数量",
         "routes": [
           "dance",
           "drama",
@@ -1706,15 +1733,67 @@
         "style": false,
         "paths": [
           {
-            "path": "references/film-directing-knowledge/DIRECTING.md",
-            "locator": "## 5. 导演声明（全片只写一次）"
+            "path": "references/film-directing-knowledge/VISUAL-NARRATIVE.md",
+            "locator": "## 1. 视觉母题（Visual Motif）是什么"
           }
         ],
         "load_when": [
-          "需要视觉母题或母题变奏设计"
+          "需要全片视觉母题、母题变奏或母题回收设计"
         ],
         "exclude_when": [
           "不强制每个镜头使用视觉母题"
+        ],
+        "requires": []
+      },
+      "L2.color_narrative": {
+        "layer": "L2",
+        "title": "跨镜头色彩叙事",
+        "capability": "全片色彩基线、色彩变化的事件触发、母题色与跨镜色温/光比推进",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/VISUAL-NARRATIVE.md",
+            "locator": "## 4. 跨镜头色彩叙事"
+          }
+        ],
+        "load_when": [
+          "需要跨镜头色彩推进、母题色或色彩/光比转折"
+        ],
+        "exclude_when": [
+          "单镜独立任务；用户或参考图已锁定色彩且无跨镜色彩叙事需求"
+        ],
+        "requires": []
+      },
+      "L2.visual_scale_progression": {
+        "layer": "L2",
+        "title": "跨镜头视觉尺度控制",
+        "capability": "从人物内部到身体/道具、空间/建筑、环境/天空再回到人物的尺度感知递进、正常参照、每镜一级跃迁与高潮后回收（不依赖特效）",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/VISUAL-NARRATIVE.md",
+            "locator": "## 3. 跨镜头视觉尺度控制"
+          }
+        ],
+        "load_when": [
+          "需要设计视觉高潮的尺度变化与回收"
+        ],
+        "exclude_when": [
+          "明确不需要跨镜尺度设计或仅单镜独立任务"
         ],
         "requires": []
       },
@@ -1801,22 +1880,26 @@
       "L3.cosmic_horror": {
         "layer": "L3",
         "style": true,
-        "title": "克苏鲁与超现实风格（预留）",
-        "capability": "宇宙恐怖、非欧几何、认知侵蚀与精神冲击；正文由 HR-H 单独隔离增补",
+        "title": "克苏鲁与超现实风格包",
+        "capability": "空间/时间/尺度/因果/认知异常、现实侵蚀、假性恢复与理性抵抗八种演出机制；恐怖来自人物所处的世界，人物保持真实优雅理性，不简化为触手/黑背景/紫光",
         "routes": [
           "dance",
           "drama",
           "motion_transfer",
           "galgame"
         ],
-        "status": "planned",
-        "paths": [],
+        "status": "packaged",
+        "paths": [
+          {
+            "path": "references/style-packs/cosmic-horror.md"
+          }
+        ],
         "load_when": [
-          "用户明确要求克苏鲁/宇宙恐怖/超现实认知异常，且该风格包已随包提供"
+          "用户或项目明确要求克苏鲁/宇宙恐怖/超现实心理不安风格，且在 knowledge_policy.select 显式选择"
         ],
         "exclude_when": [
-          "L3 默认隔离；未随包提供前选择视为未打包",
-          "普通日常、爱情或写实项目"
+          "L3 默认隔离；未在项目 knowledge_policy.select 中显式选择",
+          "用户明确不要恐怖/超现实/心理惊悚；普通日常、写实或纯爱情项目"
         ],
         "requires": []
       },

@@ -8,13 +8,13 @@
 | `L3.ink_wash_wuxia` | 水墨武侠 | 黑白灰与朱砂点缀、实拍胶片质感、轻功借力、墨尘速度痕迹、兵器实体接触；冷兵器/身法对决或行侠场面 | 用户或项目明确要求水墨武侠/写意武侠 | 未 `select` 即隔离；用户明确不要武侠 | — | `ink-wash-wuxia.md` |
 | `L3.heavy_mecha_tokusatsu` | 重型机甲特摄 | 巨物尺度参照、轴线锁定、部件损伤与战损继承、雨幕/蒸汽/后坐反馈；巨型机体近身或远程战斗 | 用户或项目明确要求重型机甲/特摄 | 未 `select` 即隔离；用户明确不要机甲/特摄 | — | `heavy-mecha-tokusatsu.md` |
 | `L3.magitek_fantasy` | 魔导奇幻 | 符文武器、法阵、能量护盾与结界、魔导器械；能量有来源、代价与物理交互 | 用户或项目明确要求魔导/魔法与机械并存 | 未 `select` 即隔离；用户明确不要魔法/奇幻 | `L2.vfx_directing` | `magitek-fantasy.md` |
+| `L3.cosmic_horror` | 克苏鲁与超现实 | 空间/时间/尺度/因果/认知异常、现实侵蚀、假性恢复、理性抵抗；恐怖来自世界，人物保持真实优雅理性，不简化为触手/黑背景/紫光 | 用户或项目明确要求克苏鲁/宇宙恐怖/超现实心理不安 | 未 `select` 即隔离；明确不要恐怖/超现实/心理惊悚；日常/写实项目 | — | `cosmic-horror.md` |
 
 ## 预留（尚未随包，不得伪造正文）
 
 | 计划 ID | 计划风格 | 状态 | 说明 |
 |---|---|---|---|
-| `L3.cosmic_horror` | 克苏鲁与超现实 | planned（HR-H 独立隔离增补） | 未随包前选择会被 `knowledge check` 判为 `E_KNOWLEDGE_NOT_PACKAGED`；不得用通用特效/战斗知识冒充克苏鲁风格 |
-| `L3.victorian_romanticism` | 维多利亚 / 古典浪漫 | planned | 未随包前同上；日常古典场景仅用 L1/L2 通用导演与构图知识，不虚构风格包 |
+| `L3.victorian_romanticism` | 维多利亚 / 古典浪漫 | planned | 未随包前选择会被 `knowledge check` 判为 `E_KNOWLEDGE_NOT_PACKAGED`；日常古典场景仅用 L1/L2 通用导演与构图知识，不虚构风格包 |
 | `L3.hit_and_run_case` | Hit & Run 原始案例元素 | not_packaged | 月轮/新月/金色法阵、墓园/魔女/巨兽、非欧几何/认知侵蚀等专属元素未随包；只有用户提供该案例并明确要求借鉴时才使用，**不得从 L2 通用技法反推案例元素** |
 
 ## 隔离规则

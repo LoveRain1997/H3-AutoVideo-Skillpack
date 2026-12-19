@@ -150,6 +150,11 @@
               }
             }
           }
+        },
+        "visual_motif": {
+          "type": "string",
+          "minLength": 1,
+          "description": "可选：全片视觉母题（反复出现并被有意改变的形态、物件、光色或动作结构）；由导演按作品选择，不强制填写、不设固定数量。"
         }
       }
     },
@@ -345,7 +350,10 @@
             "type": "boolean",
             "description": "True only when the speaker's face is readable on screen during the line. A voiceover line with a visible character keeps face_visible true (the face is on screen) but vocal_mode voiceover — the lips must stay closed."
           },
-          "audio_asset_id": {"type":"string","minLength":1},
+          "audio_asset_id": {
+            "type": "string",
+            "minLength": 1
+          },
           "voice_profile_id": {
             "type": "string",
             "pattern": "^VOICE-",
@@ -613,7 +621,11 @@
       "format": "date-time"
     },
     "audio_strategy": {
-      "enum": ["native_av", "voice_reference", "dialogue_drive"],
+      "enum": [
+        "native_av",
+        "voice_reference",
+        "dialogue_drive"
+      ],
       "default": "native_av",
       "description": "未声明沿用原生。voice_reference 未验证时阻断，不能替换为强制音轨。"
     },
@@ -1927,6 +1939,33 @@
               }
             }
           ]
+        },
+        "still_design": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "可选：导演为分镜预演静帧（storyboard preview still）亲自写的三层画面意图，由图片提示词承载为自然语言；不强制填写、不设固定镜头数，也不构成审美评分。",
+          "properties": {
+            "facts": {
+              "type": "string",
+              "minLength": 1,
+              "description": "第一层 事实一致性：人物、服装、场景、姿态、道具、空间关系与连续性锚点（Carries/New）。"
+            },
+            "composition": {
+              "type": "string",
+              "minLength": 1,
+              "description": "第二层 摄影构图：视觉中心与层级（第一阅读/第二阅读）、前中后景、遮挡、视线、负空间、几何关系与光影层次。"
+            },
+            "narrative": {
+              "type": "string",
+              "minLength": 1,
+              "description": "第三层 电影叙事：本帧与前后镜头/剪辑的关系、情绪变化、尺度递进与高潮位置。"
+            },
+            "motif": {
+              "type": "string",
+              "minLength": 1,
+              "description": "可选：本镜呼应的全片视觉母题形态（构图/服装/道具/光线中的落点）；不强制每镜填写。"
+            }
+          }
         }
       }
     },
@@ -3067,13 +3106,35 @@
       ],
       "description": "One sound that happens at a known moment, bound to the visible event that causes it. Sustained beds belong in audio_direction; this track is for events.",
       "properties": {
-        "audio_asset_id": {"type":"string","minLength":1},
-        "gain_db": {"type":"number","minimum":-96,"maximum":24},
-        "continue_from_previous": {"type":"boolean","default":false},
-        "production_prompt": {"type":"string","minLength":1},
-        "production_seed": {"type":"integer","minimum":0},
-        "fade_in_seconds": {"type":"number","minimum":0},
-        "fade_out_seconds": {"type":"number","minimum":0},
+        "audio_asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gain_db": {
+          "type": "number",
+          "minimum": -96,
+          "maximum": 24
+        },
+        "continue_from_previous": {
+          "type": "boolean",
+          "default": false
+        },
+        "production_prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "production_seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fade_in_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fade_out_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
         "event_id": {
           "type": "string",
           "pattern": "^SND-"
@@ -3180,13 +3241,35 @@
               "continuity"
             ],
             "properties": {
-              "audio_asset_id": {"type":"string","minLength":1},
-              "gain_db": {"type":"number","minimum":-96,"maximum":24},
-              "continue_from_previous": {"type":"boolean","default":false},
-              "production_prompt": {"type":"string","minLength":1},
-              "production_seed": {"type":"integer","minimum":0},
-              "fade_in_seconds": {"type":"number","minimum":0},
-              "fade_out_seconds": {"type":"number","minimum":0},
+              "audio_asset_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "gain_db": {
+                "type": "number",
+                "minimum": -96,
+                "maximum": 24
+              },
+              "continue_from_previous": {
+                "type": "boolean",
+                "default": false
+              },
+              "production_prompt": {
+                "type": "string",
+                "minLength": 1
+              },
+              "production_seed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "fade_in_seconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "fade_out_seconds": {
+                "type": "number",
+                "minimum": 0
+              },
               "bed_id": {
                 "type": "string"
               },
@@ -3223,15 +3306,43 @@
               "source"
             ],
             "properties": {
-              "audio_asset_id": {"type":"string","minLength":1},
-              "gain_db": {"type":"number","minimum":-96,"maximum":24},
-              "continue_from_previous": {"type":"boolean","default":false},
-              "production_prompt": {"type":"string","minLength":1},
-              "production_lyrics": {"type":"string","minLength":1},
-              "production_seed": {"type":"integer","minimum":0},
-              "fade_in_seconds": {"type":"number","minimum":0},
-              "fade_out_seconds": {"type":"number","minimum":0},
-              "duck_under_dialogue": {"type":"boolean","default":false},
+              "audio_asset_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "gain_db": {
+                "type": "number",
+                "minimum": -96,
+                "maximum": 24
+              },
+              "continue_from_previous": {
+                "type": "boolean",
+                "default": false
+              },
+              "production_prompt": {
+                "type": "string",
+                "minLength": 1
+              },
+              "production_lyrics": {
+                "type": "string",
+                "minLength": 1
+              },
+              "production_seed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "fade_in_seconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "fade_out_seconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "duck_under_dialogue": {
+                "type": "boolean",
+                "default": false
+              },
               "description": {
                 "type": "string",
                 "minLength": 1
@@ -3254,15 +3365,43 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "audio_asset_id": {"type":"string","minLength":1},
-            "gain_db": {"type":"number","minimum":-96,"maximum":24},
-            "continue_from_previous": {"type":"boolean","default":false},
-            "production_prompt": {"type":"string","minLength":1},
-            "production_lyrics": {"type":"string","minLength":1},
-            "production_seed": {"type":"integer","minimum":0},
-            "fade_in_seconds": {"type":"number","minimum":0},
-            "fade_out_seconds": {"type":"number","minimum":0},
-            "duck_under_dialogue": {"type":"boolean","default":true},
+            "audio_asset_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "gain_db": {
+              "type": "number",
+              "minimum": -96,
+              "maximum": 24
+            },
+            "continue_from_previous": {
+              "type": "boolean",
+              "default": false
+            },
+            "production_prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "production_lyrics": {
+              "type": "string",
+              "minLength": 1
+            },
+            "production_seed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "fade_in_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "fade_out_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "duck_under_dialogue": {
+              "type": "boolean",
+              "default": true
+            },
             "description": {
               "type": "string"
             },

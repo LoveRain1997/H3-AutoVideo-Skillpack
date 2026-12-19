@@ -9,8 +9,8 @@
 |---|---|---|---|
 | L0 | 核心执行层 | 路由、参考图权责、连续性、交付合同、审核机制（路线阅读合同的 `current` 来源与核心 Skill） | `required` |
 | L1 | 业务导演层 | 舞蹈/MV、短剧、动作迁移、Galgame、音乐及共享导演判断 | `required`（只限当前路线兼容模块） |
-| L2 | 专业技法层 | 高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、视觉母题、前后景/负空间 | `available`（可检索，不进上下文） |
-| L3 | 特殊风格与案例层 | 水墨武侠、重型机甲特摄、魔导奇幻、克苏鲁（预留）、维多利亚（预留）、Hit & Run 原始案例、各类参考提示词案例 | `excluded`（默认隔离） |
+| L2 | 专业技法层 | 高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、电影构图、视觉母题、跨镜视觉尺度与色彩叙事、前后景/负空间 | `available`（可检索，不进上下文） |
+| L3 | 特殊风格与案例层 | 水墨武侠、重型机甲特摄、魔导奇幻、克苏鲁与超现实、维多利亚（预留）、Hit & Run 原始案例、各类参考提示词案例 | `excluded`（默认隔离） |
 
 **共享能力不等于共享风格，知识可用不等于默认读取。** 通用技法即使来自某个特殊案例，也只把技法本身放进 L2；案例的角色、场景、法阵、怪物、数值与美术元素留在 L3。
 
@@ -77,8 +77,11 @@
 | `L2.explosive_momentum` | 爆发、制动、换位、动量继承、快速回脸 | 复杂动作、重拍爆发、双人接力 | 普通舒缓舞句 | — | `film-directing-knowledge/DANCE-SPACE.md` §9 |
 | `L2.moving_hero` | Moving Hero：运动中高潮构图与视觉锚点 | 动态 Hero：旋裙、回眸、走秀高潮 | 固定机位静态构图 | — | `trajectory-and-review.md` §11 |
 | `L2.emotional_montage` | 动作与情绪交叉剪辑、切点后重建空间 | 情绪特写与动作互切、情绪蒙太奇 | 单镜头无剪辑 | — | `CAMERA-EDIT-SOUND.md` §3 |
-| `L2.visual_scale_escalation` | 多级视觉尺度递进（视觉高潮设计） | 视觉高潮逐级放大 | 明确不要特效/超常尺度 | `L2.vfx_directing` | `VFX-DIRECTING.md` §1.1 |
-| `L2.front_mid_back_negative_space` | 前中后景、负空间、遮挡层次（后续并入 COMPOSITION.md） | 摄影设计、空间层次 | 不强制每镜使用 | — | `CAMERA-EDIT-SOUND.md` §1、`BLOCKING.md` §4 |
+| `L2.visual_scale_escalation` | 特效能量的多阶段尺度蓄放（局部蓄能→结构成形→尺度扩大→释放→衰减） | 视觉高潮需要特效能量的多阶段蓄放 | 明确不要特效/超常尺度 | `L2.vfx_directing` | `VFX-DIRECTING.md` §1.1 |
+| `L2.visual_scale_progression` | 跨镜头视觉尺度控制：人物内部→身体/道具→空间/建筑→环境/天空→回到人物；正常参照、每镜一级跃迁、高潮后回收（不依赖特效） | 视觉高潮设计、跨镜尺度递进 | 明确不需要跨镜尺度设计或仅单镜任务 | — | `film-directing-knowledge/VISUAL-NARRATIVE.md` §3 |
+| `L2.color_narrative` | 跨镜头色彩叙事：色彩基线、事件触发的色彩转折、母题色与色温/光比推进 | 跨镜色彩推进或色彩/光比转折 | 单镜任务；参考图/用户已锁定色彩且无跨镜需求 | — | `film-directing-knowledge/VISUAL-NARRATIVE.md` §4 |
+| `L2.cinematic_composition` | 电影级构图：视觉中心与层级、非对称平衡、多层框景、尺度反差、叙事负空间、动态几何、不完整对称、光影构图 | 摄影设计需要决定画面为什么这样取景 | 简单正拍/空镜/极简构图同样合法；不强制每镜使用多种手法 | — | `film-directing-knowledge/COMPOSITION.md` |
+| `L2.front_mid_back_negative_space` | 前中后景、负空间、遮挡层次（通用构图） | 摄影设计、空间层次 | 不强制每镜使用 | — | `film-directing-knowledge/COMPOSITION.md` §2、`BLOCKING.md` §4 |
 | `L2.complex_choreography` | 独舞/双人/群舞空间谱、路径、支撑与镜头关系 | 复杂编舞、群舞调度 | 普通单人或静态舞句 | — | `film-directing-knowledge/DANCE-SPACE.md` |
 | `L2.combat_melee` | 六阶段攻防链、Hit & Run 连续攻防循环、八类动作、兵器/机甲实体与战损 | 武打、近身对抗、群战、连续攻防 | 普通对话、日常舞蹈、无对抗项目 | — | `film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` |
 | `L2.vfx_directing` | 六层特效、因果、遮挡可读性、冲击帧边界、声音派生 | 明确存在能量/魔法/爆炸/冲击特效 | 用户明确不要特效；日常写实 | — | `film-directing-knowledge/VFX-DIRECTING.md` |
@@ -87,9 +90,9 @@
 | `L2.micro_expression` | 15 条微表情原文条目与转译要求 | 情绪特写、微表情、舞者神态 | 无人物表情需求 | — | `references/human-performance-expression-library.md` |
 | `L2.hero_composition` | Hero 构图与开场英雄关键帧 | 开场英雄特写、Hero 构图 | 未启用 Hero 构图 | — | `film-directing-knowledge/OPENING-HERO-KEYFRAME.md` |
 | `L2.multi_actor_blocking` | 多人关系线、三角形调度、遮挡层次 | 多人对话、群戏、主次调度 | 单人镜头 | — | `BLOCKING.md` §2.3、§4 |
-| `L2.visual_motif` | 视觉母题与母题变奏 | 需要母题设计 | 不强制每镜使用视觉母题 | — | `DIRECTING.md` §5 |
+| `L2.visual_motif` | 视觉母题与母题变奏：建立→变奏→回收、业务迁移、母题缺席 | 需要全片视觉母题、母题变奏或回收设计 | 不强制填写/不设固定数量；不强制每镜使用视觉母题 | — | `film-directing-knowledge/VISUAL-NARRATIVE.md` §1 |
 
-> 通用构图（COMPOSITION.md）与视觉叙事（VISUAL-NARRATIVE.md）正文由 HR-G 增补；克苏鲁/超现实（cosmic-horror.md）由 HR-H 独立隔离增补。
+> 构图（`COMPOSITION.md`）、视觉母题/尺度/色彩叙事（`VISUAL-NARRATIVE.md`）为 L2 通用技法，按镜头需求选择；克苏鲁与超现实（`style-packs/cosmic-horror.md`）为 L3 风格包，默认隔离、须项目显式选择。
 
 ## 6. L3 · 特殊风格与案例层（默认隔离，必须显式选择）
 
@@ -98,7 +101,7 @@
 | `L3.ink_wash_wuxia` | 风格 | 水墨武侠摄影美学、世界规则、材质与节奏 | 明确要求水墨武侠/写意武侠 | 未 `select` 即隔离；明确不要武侠 | — | `references/style-packs/ink-wash-wuxia.md` |
 | `L3.heavy_mecha_tokusatsu` | 风格 | 重型机甲特摄：尺度、轴线、战损、暴雨反馈 | 明确要求重型机甲/特摄 | 未 `select` 即隔离；明确不要机甲 | — | `references/style-packs/heavy-mecha-tokusatsu.md` |
 | `L3.magitek_fantasy` | 风格 | 魔导奇幻：符文武器、法阵、护盾、能量代价 | 明确要求魔导/魔法机械奇幻 | 未 `select` 即隔离；明确不要魔法 | `L2.vfx_directing` | `references/style-packs/magitek-fantasy.md` |
-| `L3.cosmic_horror` | 风格（预留） | 克苏鲁、非欧几何、认知侵蚀、精神冲击 | 明确要求且 HR-H 风格包已随包 | 未随包提供；日常/写实项目 | — | 未随包（`status: planned`） |
+| `L3.cosmic_horror` | 风格 | 克苏鲁与超现实：空间/时间/尺度/因果/认知异常、现实侵蚀、假性恢复、理性抵抗；恐怖来自世界，人物保持真实优雅理性 | 用户或项目明确要求克苏鲁/超现实心理不安，且 `knowledge_policy.select` 显式选择 | 未 `select` 即隔离；明确不要恐怖/超现实/心理惊悚；日常/写实项目 | — | `references/style-packs/cosmic-horror.md` |
 | `L3.victorian_romanticism` | 风格（预留） | 维多利亚/古典浪漫室内、肖像光线与服饰 | 明确要求且已随包 | 未随包提供 | — | 未随包（`status: planned`） |
 | `L3.hit_and_run_case` | 案例（未随包） | 月轮/新月/金色法阵、墓园/魔女/巨兽、非欧几何/认知侵蚀等原始案例元素 | 用户提供该案例并明确要求借鉴 | 默认隔离；不得由通用技法反推 | — | 未随包（`status: not_packaged`） |
 | `L3.action_vfx_reference_patterns` | 案例 | 武打/特效/特摄参考提示词与复盘 | 需对照原始参考写法且项目已选 | 默认隔离；不得复制角色/场景/数值 | — | `references/source-library/action-vfx-reference-patterns.md` |
@@ -114,14 +117,14 @@
 | 爆发、制动、换位 | `L2.explosive_momentum` | 复杂动作 |
 | Moving Hero | `L2.moving_hero` | 动态 Hero 设计 |
 | 动作与情绪交叉剪辑 | `L2.emotional_montage` | 有对应叙事需求 |
-| 多级视觉尺度递进 | `L2.visual_scale_escalation` | 视觉高潮设计 |
+| 多级视觉尺度递进 | `L2.visual_scale_progression`（跨镜通用）+ `L2.visual_scale_escalation`（特效蓄放分支） | 视觉高潮设计 |
 | 前中后景与负空间 | `L2.front_mid_back_negative_space`（通用构图） | 摄影设计 |
 | 连续攻防与接触反馈 | `L2.combat_melee` | 武打或战斗 |
 | 移动施法 | `L2.mobile_casting`（L2 专业分支） | 明确存在施法 |
 | 多阶段能量释放 | `L2.multi_stage_energy`（L2 专业分支） | 明确存在能量特效 |
 | 月轮、新月、金色法阵 | `L3.hit_and_run_case` / 对应 L3 风格包 | 对应风格或项目授权 |
 | 墓园、魔女、巨兽 | `L3.hit_and_run_case` | 明确借鉴该案例 |
-| 非欧几何、认知侵蚀 | `L3.cosmic_horror` / `L3.hit_and_run_case`（预留） | 超现实或克苏鲁需求 |
+| 非欧几何、认知侵蚀 | `L3.cosmic_horror`（已随包）/ `L3.hit_and_run_case`（原始案例未随包） | 超现实或克苏鲁需求（项目显式选择风格） |
 
 舞蹈/MV 的迁移写法（速度反差、动量继承、重拍定势、快速回脸）只在 `L2` 条目/`DANCE-SPACE.md §9` 中描述技法本身，不携带月轮、法阵、墓园、魔女、巨兽等原始案例元素。
 
