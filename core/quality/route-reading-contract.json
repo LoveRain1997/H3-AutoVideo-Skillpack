@@ -289,6 +289,13 @@
           "path": "skills/h3-multimodal-prompt/references/sound-and-language.md"
         },
         {
+          "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
+          "focus_stages": [
+            "prompts"
+          ],
+          "focus_why": "高密度电影级镜头写法：Look Block、参考清障、逐镜标签块、环境与战损账本"
+        },
+        {
           "path": "skills/h3-multimodal-prompt/references/drama.md",
           "routes": [
             "drama",
@@ -606,6 +613,22 @@
           "skills/music-director/references/media-scoring.md"
         ],
         "purpose": "作词与多语填词、旋律和声曲式、编曲与制作、演唱导演、曲风与混合曲风、影视与游戏配乐；每篇含原理、选择依据、适用条件、正反案例、可执行表达与失败原因"
+      },
+      "combat": {
+        "routes": [
+          "drama",
+          "motion_transfer"
+        ],
+        "files": [
+          "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
+          "references/film-directing-knowledge/VFX-DIRECTING.md",
+          "references/style-packs/ink-wash-wuxia.md",
+          "references/style-packs/heavy-mecha-tokusatsu.md",
+          "references/style-packs/magitek-fantasy.md",
+          "references/source-library/action-vfx-reference-patterns.md",
+          "references/source-library/jushen-gaoda-case-index.md"
+        ],
+        "purpose": "武打动作分类与攻防链、兵器/机甲实体与战损、六层特效因果、超自然世界规则、冲击帧/声音边界与三类实战风格包；按具体动作或特效问题检索，不默认全文注入"
       }
     },
     "knowledge_sources_shared": [
@@ -800,6 +823,104 @@
               "动作",
               "表演",
               "连续性"
+            ]
+          }
+        ]
+      },
+      {
+        "path": "references/source-library/action-vfx-reference-patterns.md",
+        "routes": [
+          "drama",
+          "motion_transfer"
+        ],
+        "purpose": "用户提供的武打/特效/特摄参考提示词与实战复盘：兵器锁定、完整动作链、六层特效、战损继承、12 条避坑；导演层数值与夸张形容词不照抄进正文",
+        "evidence": "user_provided_reference_prompt_unverified",
+        "cases": [
+          {
+            "id": "INK_WUXIA",
+            "heading": "## A. 水墨武侠双人兵器战（8 段参考提示词）",
+            "opportunity": "兵器数量与持有手守恒、借力点、墨尘拖尾表现超常速度、分段续接容器",
+            "facets": [
+              "动作",
+              "兵器",
+              "特效",
+              "连续性"
+            ]
+          },
+          {
+            "id": "MECHA_TOKUSATSU",
+            "heading": "## B. 重型机甲特摄（8 段参考提示词）",
+            "opportunity": "轴线锁定、部件损伤累计、尺度参照、雨幕/蒸汽/后坐等物理反馈",
+            "facets": [
+              "动作",
+              "机甲",
+              "特效",
+              "连续性"
+            ]
+          },
+          {
+            "id": "MAGITEK_12",
+            "heading": "## C. 魔导奇幻战斗 12 条实战避坑",
+            "opportunity": "首镜构图、轴线、兵器数量、材质、特效纵深、支点、双轨拟音与正文写法边界",
+            "facets": [
+              "动作",
+              "特效",
+              "声音",
+              "提示词"
+            ]
+          }
+        ]
+      },
+      {
+        "path": "references/source-library/jushen-gaoda-case-index.md",
+        "routes": [
+          "drama",
+          "motion_transfer"
+        ],
+        "purpose": "巨神高达提示词语料（63 条 Ref2VA）的机制索引与目标水平参照：Look Block、参考清障、尺度/数量锁、逐镜标签块、受击与环境账本；不含原文与角色场景",
+        "evidence": "user_provided_epic_prompt_corpus_unverified",
+        "cases": [
+          {
+            "id": "JGDA_STRUCTURE",
+            "heading": "## 2. 可迁移机制索引（达到该水平的抓手）",
+            "opportunity": "全局 Look Block、参考清障、要素数量锁、尺度对齐锁、逐镜标签块、环境与损伤账本、声音锁",
+            "facets": [
+              "提示词",
+              "结构",
+              "光学",
+              "连续性"
+            ]
+          },
+          {
+            "id": "JGDA_CHAPTERS",
+            "heading": "## 3. 六章机制与反例",
+            "opportunity": "六章镜头机制与不应固定的规则：威胁建立、尺度参照、近战受力、战损继承、战前状态机",
+            "facets": [
+              "动作",
+              "叙事",
+              "连续性",
+              "反例"
+            ]
+          },
+          {
+            "id": "JGDA_SPECIALS",
+            "heading": "## 4. 四个专项的机制与纠错",
+            "opportunity": "引雷能量阶段、抱摔受力链、同武器 ID 跨镜头、武器状态机与单一时间源",
+            "facets": [
+              "动作",
+              "能量阶段",
+              "兵器",
+              "时间轴"
+            ]
+          },
+          {
+            "id": "JGDA_BOUNDARY",
+            "heading": "## 5. 与现行规范的边界（迁移时必须改写）",
+            "opportunity": "焦段/占比是特定构图而非通用约束，帧级不承诺，BGM 不全局禁止",
+            "facets": [
+              "边界",
+              "提示词",
+              "证据等级"
             ]
           }
         ]

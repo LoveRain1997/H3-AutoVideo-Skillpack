@@ -155,3 +155,27 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 | 风格选择是否合理、创作取舍 | 用户 / 总导演 |
 
 禁止重新引入：固定切镜次数、固定动作密度、审美关键词黑名单、固定运镜数量、强制所有短剧 `payoff`、强制所有舞蹈 fast choreography、按关键词次数判艺术质量、用脚本代替独立 AI 评审。
+
+## 7. 武打、特效与特摄的导演声明边界（drama / motion_transfer）
+
+高阶动作与特效能力不新增母稿、独立门禁或资产库，全部落在现有权威文件：
+
+| 导演决定 | 落点 | 说明 |
+|---|---|---|
+| 世界规则（轻功/魔导/机甲惯性/特摄爆炸、能量代价、惯性规则） | `director_intent.execution_intent`（开放描述字段，如 `world_rules`） | 不套默认牛顿物理；规则一旦声明，跨镜、跨 Job 保持一致，变更须显式改声明 |
+| 攻防动作链 | `drama-plan.json` 的 `scenes[].combat_events`（Scene 时钟） | 由导演按动作复杂度声明；普通文戏不写，脚本不按关键词判断 |
+| 特效表现与因果 | `scenes[].vfx_events`（`trigger_ref` 指向真实触发事件，`layer` L1–L6） | 无触发源的特效不写；与动作阶段耦合，遵守已声明的世界规则 |
+| 兵器/关键实体与战损 | `blocking.prop_states` + `asset-registry` 状态版本（`variant_of`/`state_key`/`effective_scope`）+ `state_timeline` | 不另建机甲/武器资产库；兵器与挂载数量按镜守恒 |
+| 冲击帧/顿帧/变速 | 导演层设计记录与成片后编辑路线 | H3 可请求近似物理观感但不保证精确帧级；精确帧级只在成片审核后编辑，不默认与模型生成叠加 |
+| 战斗声音派生 | `scene_timeline.sound_events`（`trigger_ref` → `CBT-*`/`VFX-*`） | 对白清晰优先；H3 原生对白与拟音分轨按项目实际音频能力选择，不强制统一引擎 |
+
+- **权限不变**：动作复杂度、是否使用精确帧级效果、是否启用动作预演均由导演决定并留理由；不设固定动作数量、特效数量、顿帧帧数或速度倍率配额。
+- **脚本边界不变**：脚本只校验结构、Scene 时钟算术与引用存在性（`drama_timeline.py`）；动作好不好看、特效是否符合世界规则由独立 AI/导演评审判断。
+- **知识按需**：需要时用 `knowledge search --library combat` 检索武打动作链、特效层次与风格包，读原文后落实到现有母稿，不把术语或数值直接写进 H3 正文。
+## 8. 全业务视觉状态与动作预演判断（v2 增量）
+
+- **三层分离**：专业知识是横向能力（按当前问题检索），业务路线是纵向任务所有者（dance / drama / motion_transfer / galgame），引擎能力是执行事实；三者不可混用。武打、特效、特摄、机甲只是专业导演路线，不另建平行 Runner、母稿或状态计划。
+- **业务适配**：Dance/MV 沿用唯一源链，MV 是 Dance 的复合导演意图（允许叙事、亮相、情绪段、道具与特效），歌词/音乐只驱动节奏与表演，不自动改场景昼夜或生成魔法；Drama 复杂动作事件关联既有 blocking/camera/sound 轨，场景母图与镜头构图分离；Motion Transfer 的源视频按源时间抽帧、保留源→目标时间映射，优先复用真实抽帧，不把抽帧宫格冒充精确姿态控制；Galgame 状态按事件/分支作用域登记，不把未选分支状态带进当前分支，静态立绘不强制动作分镜。
+- **Hero 与动作风险独立**：Hero 是叙事/表演记忆点，不等于高难动作，也不等于预演采样模式 `hero`；视觉重要性、动作风险、参考控制需求分别判断。动作时刻是否必须预演用三态记录：`required`（最小充分参考 + 交付控制）、`not_required`（不写 `action_previsualization`，留简短理由）、`unresolved`（正式编译前解决）。
+- **动作预演计划**：`action_previsualization.moments[]` 可含 `state_ref`（Scene 状态快照）、`camera_ref`（Scene 相机事件）与 `depends_on[{moment_id, inherit[]}]`。依赖拒绝循环/未来依赖/未知 ID；`inherit` 只列动态维度（pose / blocking / equipment / damage / environment / camera），永久身份锚点每次单独传入。景别与镜头运动由现有摄影导演负责；脚本只验结构、时间与引用，不按关键词判复杂度。
+- **失效传播按依赖**：上游选图或某节点状态变化只使依赖它的后继及相关 Job 失效，不要求整片重生成；已批准动作参考仍是软参考，不承诺模型逐格复现，精确帧级顿帧/冲击帧只在成片后编辑。

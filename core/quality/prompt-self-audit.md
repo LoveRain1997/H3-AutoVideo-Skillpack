@@ -80,6 +80,18 @@ First read the resolved `director_intent` supplied in the review request (or the
 - L3 Project-specific: apply director_intent.review_focus and current project risks (identity and costume continuity, scene orientation and fixed fixtures, props and cross-shot state; special transitions, key shots, complex actions, reference authority, persistent story states).
 Check three failures and cite the exact scene/prompt + intent item: intent loss (plan declares a direction, prompt uses an unrelated template), intent alienation (exaggerating a direction into mechanical cuts/motion/restarts), intent idling (fields exist but acting, camera, editing and sound do not express them). If `director_intent.declared` is false, report the missing director decision instead of guessing a style. These are review lenses, not keywords, scores or quotas.
 
+0C. Cinematic Density & Visual Grammar (only when the work declares a high-density cinematic/blockbuster style or contains complex action/VFX/tokusatsu/mecha scenes; never a length quota)
+Read the prompt as a shooting document rather than a summary and cite exact prompt text:
+  - Global look/lock block stated once and consistent: medium/optics/grade/exposure/frame hygiene; reference cleanup (turnaround panels, grey studio backdrop and inset boxes of reference sheets must not leak into the shot; a Picture declared as location/lighting anchor only must not produce an empty scene without the declared subjects); sound lock matching the declared audio route (do not treat absence of BGM as a global rule and do not demand music when the director declared N/A).
+  - Subject definitions bind each <Subject N> to the declared <Picture N> and state only current state, scale, damage, equipment and count locks (e.g. strictly ONE weapon/entity); they must not overwrite reference image authority with a competing re-description of identity or costume.
+  - Each high-density Shot gives a readable chain: start state continuing from the previous frame; timed in-shot phases; camera rig, placement, trigger and end framing; VFX layers with source, behavior and decay; contact and force feedback; hit/damage ledger; environment inherited (carries) and new; exact end handoff. Missing physical facts that contradict the plan or declared style are FIX; optional craft enrichment is advice.
+  - Scale and relation locks use comparable environment references (buildings, windows, people, ground pressure) plus same-height/eye-line/screen-side relations when both sides share a frame. Physical height ratio and on-screen percentage are different facts; numeric values from one reference case are not universal constraints.
+  - One timeline only: summary, shot headers, in-shot times and handoffs agree with the Job-local clock derived from the plan; conflicting cut times are FIX.
+  - Contact, damage, weapon/equipment state, wetness and environmental debris persist across Shots and Jobs through declared state; silent resets are FIX.
+  - Sound: overall_soundscape gives physical sources and results only; dialogue appears once on the timeline and is not repeated in soundscape; hyperbolic adjectives do not replace physical sources.
+  - Frame-level terms (2-frame impact frame, hit-stop counts, speed ramps) are director shorthand, not guaranteed executable precision; do not demand exact frames from text and do not accept claims that text guarantees them.
+Do not reward verbosity, lens numbers or negative-word density by themselves; judge whether each sentence changes a visible or audible fact.
+
 1. Authoritative Inputs
 Use the following sources in this order:
   1. User requirements and authorization; original source evidence, declared reference authority, and project-wide character, costume, scene and prop definitions.

@@ -736,6 +736,234 @@
         },
         "audio_direction": {
           "$ref": "#/definitions/audioDirection"
+        },
+        "combat_events": {
+          "type": "array",
+          "description": "Optional Scene-clock action chain for complex fights (武打/群战/机甲/特摄等). Ordinary dialogue scenes omit it; the director declares complexity.",
+          "items": {
+            "$ref": "#/definitions/combatEvent"
+          }
+        },
+        "vfx_events": {
+          "type": "array",
+          "description": "Optional Scene-clock visual effect events, each causally tied to an action/camera/sound event and obeying the work's established world rules.",
+          "items": {
+            "$ref": "#/definitions/vfxEvent"
+          }
+        }
+      }
+    },
+    "combatEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "actor",
+        "action",
+        "outcome"
+      ],
+      "description": "Optional Scene-clock combat event: cause, attack/defense behavior, support, contact and consequence. Checked only for structural and time facts.",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^CBT-"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "kind": {
+          "type": "string",
+          "description": "Open label, e.g. unarmed, traditional_wuxia, heavy_weapon, group, supernatural, mecha, tokusatsu, action_transition."
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the actor does and the intent behind it."
+        },
+        "trigger_ref": {
+          "type": "string",
+          "description": "Stimulus: timeline event id, combat event id or beat id."
+        },
+        "phases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/combatPhase"
+          }
+        },
+        "support": {
+          "type": "string",
+          "description": "Ground, body or terrain support and pivot at the moment of force."
+        },
+        "weapon_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "asset_id values declared in scene blocking.prop_states."
+        },
+        "contact": {
+          "type": "string",
+          "description": "Contact point and result (hit, block, parry, graze, dodge, miss, clash, grapple...)."
+        },
+        "outcome": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Concrete result of this exchange."
+        },
+        "state_after": {
+          "type": "string",
+          "description": "Persistent world state after the event (position, damage, weapon state)."
+        },
+        "follow_up_ref": {
+          "type": "string",
+          "description": "Next combat event id that continues the exchange."
+        },
+        "camera_ref": {
+          "type": "string",
+          "description": "camera_events event_id framing this action."
+        },
+        "sound_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "combatPhase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "phase",
+        "start",
+        "end",
+        "behavior"
+      ],
+      "properties": {
+        "phase": {
+          "enum": [
+            "stimulus",
+            "preparation",
+            "drive",
+            "contact",
+            "impact",
+            "recovery"
+          ],
+          "description": "刺激与判断 / 预备与支点 / 发力与轨迹 / 接触与对抗 / 冲击与反馈 / 恢复与下一招."
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "behavior": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "vfxEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "start",
+        "end",
+        "trigger_ref",
+        "layer",
+        "source",
+        "behavior"
+      ],
+      "description": "Optional Scene-clock visual effect event with a causal trigger and a declared VFX layer.",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^VFX-"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "trigger_ref": {
+          "type": "string",
+          "description": "Causal event id: timeline event, combat event, beat or parent VFX event."
+        },
+        "combat_phase": {
+          "enum": [
+            "stimulus",
+            "preparation",
+            "drive",
+            "contact",
+            "impact",
+            "recovery"
+          ]
+        },
+        "layer": {
+          "enum": [
+            "L1_foreground_camera",
+            "L2_subject_attached",
+            "L3_contact_impact",
+            "L4_reaction_debris",
+            "L5_midground_environment",
+            "L6_background_environment"
+          ],
+          "description": "Six VFX layers, from camera foreground (L1) to large environment (L6)."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What produces the effect (weapon, body, rune, thruster, explosion, weather...)."
+        },
+        "behavior": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Form, motion, affected objects and decay during this interval."
+        },
+        "attached_to": {
+          "type": "string",
+          "description": "character_id or prop asset_id the effect is attached to."
+        },
+        "occludes_action": {
+          "type": "boolean",
+          "description": "True only when the effect deliberately blocks part of the action during the interval."
+        },
+        "world_rule": {
+          "type": "string",
+          "description": "Optional note on the established world rule the effect follows."
+        },
+        "state_after": {
+          "type": "string"
+        },
+        "sound_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -1082,6 +1310,34 @@
               "state": {
                 "type": "string",
                 "minLength": 1
+              },
+              "grip": {
+                "type": "string",
+                "description": "握持手/连接方式（如 right_hand / left_hand / two_hand / back_mount / wrist_link）。"
+              },
+              "attachment": {
+                "type": "string",
+                "description": "与持有者的连接/挂载说明。"
+              },
+              "droppable": {
+                "type": "boolean",
+                "description": "本场是否允许脱手。"
+              },
+              "transferable": {
+                "type": "boolean",
+                "description": "本场是否允许转交。"
+              },
+              "holsterable": {
+                "type": "boolean",
+                "description": "本场是否允许收纳。"
+              },
+              "breakable": {
+                "type": "boolean",
+                "description": "本场是否允许损坏。"
+              },
+              "vfx_attached": {
+                "type": "boolean",
+                "description": "是否有特效依附在该实体上。"
               }
             }
           }
@@ -1502,6 +1758,161 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "description": "Shot end on the Scene clock (seconds)."
+        },
+        "action_previsualization": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "复杂动作镜头的关键状态动作分镜需求（可选）。导演声明后，storyboard preview 必须为该 Shot 的每个 moment 生成真实静态图并合成纯图动作宫格；delivery.required_model_input=true 时，该 Job 最终 build 必须把已批准的动作宫格登记为 action_storyboard 参考并进入实际 Picture 输入槽。普通文戏不写此字段。",
+          "required": [
+            "required",
+            "reason",
+            "moments"
+          ],
+          "properties": {
+            "required": {
+              "type": "boolean",
+              "description": "true = 本 Shot 属于复杂动作（兵器交锋/群战/机甲近身战/变身合体/大规模魔法/复杂爆炸等），必须完成动作关键状态预演。"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "description": "导演给出的理由/动作类型（如 complex_weapon_combat / mecha_melee / transformation / mass_magic）；脚本只检查非空，不按关键词判断复杂度。"
+            },
+            "moments": {
+              "type": "array",
+              "maxItems": 9,
+              "description": "导演选定的关键动作状态；数量由导演决定，1–9 个（单张动作宫格最多九格）。每个 moment 的 scene_time 落在 Scene 唯一时钟上。",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "scene_time",
+                  "purpose"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,24}$",
+                    "description": "动作节点 id（仅本 Shot 内唯一），如 A01。"
+                  },
+                  "scene_time": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "动作节点在 Scene 时钟上的秒数。"
+                  },
+                  "purpose": {
+                    "enum": [
+                      "preparation",
+                      "windup",
+                      "dash",
+                      "weapon_contact",
+                      "contact",
+                      "impact_reaction",
+                      "recoil",
+                      "recovery",
+                      "finish",
+                      "other"
+                    ],
+                    "description": "该状态在动作链里的作用：蓄势/预备、发力、冲刺/位移、兵器接触、接触（泛化）、冲击反馈、反作用、恢复接招、收招等。"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "可选：导演对该时刻画面的事实补充（不替代 H3 正文）。"
+                  },
+                  "state_ref": {
+                    "type": "string",
+                    "description": "可选：引用本 Scene state_timeline 中该时刻生效的 state_id（世界状态快照），用于确认动作为何从该状态开始。"
+                  },
+                  "camera_ref": {
+                    "type": "string",
+                    "description": "可选：引用本 Scene 的 camera_events[].event_id，说明该动作时刻的机位。只属相机投影，不改变世界状态。"
+                  },
+                  "depends_on": {
+                    "type": "array",
+                    "description": "可选：图像生成依赖边（DAG）。依赖同 Shot 内更早或同时刻的时刻；声明继承的动态维度，上一图只负责列出的维度，永久身份锚点每次仍单独传入。拒绝循环、未来依赖与未知 ID。",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "moment_id"
+                      ],
+                      "properties": {
+                        "moment_id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                        },
+                        "inherit": {
+                          "type": "array",
+                          "uniqueItems": true,
+                          "items": {
+                            "enum": [
+                              "pose",
+                              "blocking",
+                              "equipment",
+                              "damage",
+                              "environment",
+                              "camera"
+                            ]
+                          },
+                          "description": "从依赖时刻继承的动态维度；不得继承永久身份/服装权威。"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "delivery": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "control",
+                "required_model_input"
+              ],
+              "properties": {
+                "control": {
+                  "enum": [
+                    "storyboard_panels",
+                    "reference_images"
+                  ],
+                  "description": "动作宫格进入 H3 的控制方式：storyboard_panels=一张有序宫格软参考；reference_images=单张关键接触姿态图软参考。永远不是 native_keyframe/硬首帧。"
+                },
+                "required_model_input": {
+                  "type": "boolean",
+                  "description": "true = 最终 build/生成前必须把动作参考登记为 action_storyboard 并进入实际模型输入槽；不能只停在人工确认板。"
+                }
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "required": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "delivery"
+                ],
+                "properties": {
+                  "moments": {
+                    "minItems": 1
+                  },
+                  "delivery": {
+                    "properties": {
+                      "required_model_input": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
         }
       }
     },

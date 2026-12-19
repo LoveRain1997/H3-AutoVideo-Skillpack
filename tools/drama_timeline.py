@@ -144,4 +144,56 @@ def timeline_errors(plan):
                     fail(where, "G8 missing anticipation_reason")
             elif trigger and camera["start"] < trigger.get("start", 0):
                 fail(where, f"G8 camera precedes {ref}")
+
+        # Optional combat/VFX events share the Scene clock; only structural, time
+        # arithmetic and reference existence are checked here (never aesthetics).
+        combat = scene.get("combat_events") or []
+        vfx = scene.get("vfx_events") or []
+        combat_index = index(combat, "event_id", f"{sid}/combat_events")
+        vfx_index = index(vfx, "event_id", f"{sid}/vfx_events")
+        for eid in sorted((set(combat_index) | set(vfx_index)) & set(events)):
+            fail(f"{sid}/{eid}", "event_id collides with scene_timeline event")
+        known_causes = set(events) | set(combat_index) | set(vfx_index) | set(beats)
+        prop_ids = {p.get("asset_id") for p in (scene.get("blocking") or {}).get("prop_states", [])}
+        camera_ids = {c["event_id"] for c in tracks["camera_events"]}
+        sound_ids = {s["event_id"] for s in tracks["sound_events"]}
+        for eid, event in combat_index.items():
+            where = f"{sid}/{eid}"
+            if not 0 <= event["start"] < event["end"] <= cursor:
+                fail(where, "combat event outside Scene or empty interval")
+            if event["actor"] in (event.get("targets") or []):
+                fail(where, "combat actor cannot target itself")
+            phase_cursor = event["start"]
+            for i, phase in enumerate(event.get("phases") or []):
+                pwhere = f"{where}/phases[{i}]"
+                if not (event["start"] - 1e-6 <= phase["start"] < phase["end"] <= event["end"] + 1e-6):
+                    fail(pwhere, "phase outside combat event or empty interval")
+                if phase["start"] < phase_cursor - 1e-6:
+                    fail(pwhere, "combat phases overlap or are out of order")
+                phase_cursor = max(phase_cursor, phase["end"])
+            trigger = event.get("trigger_ref")
+            if trigger and (trigger == eid or trigger not in known_causes):
+                fail(where, f"unknown combat trigger_ref {trigger}")
+            follow = event.get("follow_up_ref")
+            if follow and (follow == eid or follow not in combat_index):
+                fail(where, f"unknown combat follow_up_ref {follow}")
+            for wid in event.get("weapon_refs") or []:
+                if wid not in prop_ids:
+                    fail(where, f"weapon_ref {wid} not declared in blocking.prop_states")
+            camera_ref = event.get("camera_ref")
+            if camera_ref and camera_ref not in camera_ids:
+                fail(where, f"unknown combat camera_ref {camera_ref}")
+            for sref in event.get("sound_refs") or []:
+                if sref not in sound_ids:
+                    fail(where, f"unknown combat sound_ref {sref}")
+        for eid, event in vfx_index.items():
+            where = f"{sid}/{eid}"
+            if not 0 <= event["start"] < event["end"] <= cursor:
+                fail(where, "vfx event outside Scene or empty interval")
+            trigger = event["trigger_ref"]
+            if trigger == eid or trigger not in known_causes:
+                fail(where, f"unknown vfx trigger_ref {trigger}")
+            for sref in event.get("sound_refs") or []:
+                if sref not in sound_ids:
+                    fail(where, f"unknown vfx sound_ref {sref}")
     return errors

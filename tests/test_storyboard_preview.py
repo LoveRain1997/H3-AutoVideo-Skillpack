@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
@@ -151,6 +152,118 @@ class StoryboardPreviewTests(unittest.TestCase):
             self.assertIn("E_STORYBOARD_PREVIEW_STALE",
                           {i["code"] for i in sp.approved_errors(root)})
 
+
+    def test_render_pending_standin_exact_exit_and_rejects_tamper_missing_escape(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            draft = root / "previews/storyboard/draft01"
+            rows = sp.prepare(root, project, draft, None, "all", "exit")
+            prompts = root / "previews/storyboard/draft01"
+            for row in rows:
+                (prompts / (row[0].replace(".json", ".txt"))).write_text(
+                    "Keep the scene and the hero identity as in <image1> and <image2>.", encoding="utf-8")
+            calls = []
+
+            def fake_backend(spec, *, prompt_file, out_dir, references, seed, aspect_ratio,
+                             workflow_out=None, base=None):
+                calls.append([(r.get("slot"), Path(r["file"]).name) for r in references])
+                write_png(Path(out_dir) / "still.png", 256, 256, (50 + len(calls), 80, 120))
+
+            with mock.patch.object(sp.iea, "render_preview", side_effect=fake_backend):
+                renders = root / "previews/storyboard/render01"
+                first = sp.render(root, project, draft / "S01-shot02.json",
+                                  prompts / "S01-shot02.txt", renders / "S01-shot02", seed=336)
+                self.assertEqual(first, None)
+                run1 = json.loads((renders / "S01-shot02/preview-run.json").read_text(encoding="utf-8"))
+                self.assertEqual(run1["selected_candidate"]["policy"], "single_output")
+                standin = renders / "S01-shot02/still.png"
+                second = sp.render(root, project, draft / "S02-shot01.json",
+                                   prompts / "S02-shot01.txt", renders / "S02-shot01", seed=336,
+                                   runtime_preview={"S01": standin})
+                run2 = json.loads((renders / "S02-shot01/preview-run.json").read_text(encoding="utf-8"))
+                sub = run2["runtime_preview_substitutions"][0]
+                self.assertFalse(sub["approximate"])
+                self.assertEqual(sub["upstream_moment"], "exit")
+                self.assertEqual(sub["sha256"], sha(standin))
+                # tampered upstream image no longer matches its receipt
+                write_png(standin, 256, 256, (200, 10, 10))
+                with self.assertRaisesRegex(ValueError, "hash does not match"):
+                    sp.render(root, project, draft / "S02-shot01.json", prompts / "S02-shot01.txt",
+                              renders / "S02-shot01-b", seed=336, runtime_preview={"S01": standin})
+                # stand-in outside previews/storyboard
+                with self.assertRaisesRegex(ValueError, "under previews/storyboard"):
+                    sp.render(root, project, draft / "S02-shot01.json", prompts / "S02-shot01.txt",
+                              renders / "S02-shot01-c", seed=336,
+                              runtime_preview={"S01": root / "assets/hero.png"})
+                # missing upstream receipt
+                loose = root / "previews/storyboard/loose/still.png"
+                write_png(loose, 256, 256, (10, 100, 10))
+                with self.assertRaisesRegex(ValueError, "no upstream preview receipt"):
+                    sp.render(root, project, draft / "S02-shot01.json", prompts / "S02-shot01.txt",
+                              renders / "S02-shot01-d", seed=336, runtime_preview={"S01": loose})
+
+    def test_render_all_does_not_promote_hero_to_start_end_without_authorization(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            draft = root / "previews/storyboard/draft01"
+            sp.prepare(root, project, draft, None, "all", "hero")
+            for name in ("S01-shot01", "S01-shot02", "S02-shot01"):
+                (draft / f"{name}.txt").write_text("Keep <image1> scene and <image2> hero.", encoding="utf-8")
+            calls = []
+
+            def fake_backend(spec, *, prompt_file, out_dir, references, seed, aspect_ratio,
+                             workflow_out=None, base=None):
+                calls.append(1)
+                write_png(Path(out_dir) / "still.png", 256, 256, (30, 40 + len(calls), 90))
+
+            with mock.patch.object(sp.iea, "render_preview", side_effect=fake_backend):
+                with self.assertRaises(ValueError):
+                    sp.render_all(root, project, draft, root / "previews/storyboard/render01")
+                project["storyboard_preview"] = {"allow_approximate_runtime_standin": True}
+                imgs = sp.render_all(root, project, draft, root / "previews/storyboard/render02")
+                self.assertEqual(len(imgs), 3)
+                run = json.loads((root / "previews/storyboard/render02/S02-shot01/preview-run.json")
+                                 .read_text(encoding="utf-8"))
+                sub = run["runtime_preview_substitutions"][0]
+                self.assertTrue(sub["approximate"])
+                self.assertEqual(sub["upstream_moment"], "hero")
+
+    def test_render_candidate_selection_and_native_frame_input(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            write_png(root / "assets/entry.png", 256, 256, (90, 90, 20))
+            project["scenes"][0]["first_frame"] = "assets/entry.png"
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            draft = root / "previews/storyboard/draft01"
+            sp.prepare(root, project, draft, ["S01"], "1", "hero")
+            packet = json.loads((draft / "S01-shot01.json").read_text(encoding="utf-8"))
+            self.assertTrue(packet["native_frames"]["first_frame"]["model_input"] == "appended_reference")
+            prompt = draft / "S01-shot01.txt"
+            prompt.write_text("Keep <image1>, <image2>, and <image3> (native entry frame).", encoding="utf-8")
+            seen = []
+
+            def fake_backend(spec, *, prompt_file, out_dir, references, seed, aspect_ratio,
+                             workflow_out=None, base=None):
+                seen.append([r.get("slot") for r in references])
+                write_png(Path(out_dir) / "a.png", 256, 256, (1, 2, 3))
+                write_png(Path(out_dir) / "b.png", 256, 256, (4, 5, 6))
+
+            with mock.patch.object(sp.iea, "render_preview", side_effect=fake_backend):
+                with self.assertRaisesRegex(ValueError, "select one explicitly"):
+                    sp.render(root, project, draft / "S01-shot01.json", prompt,
+                              root / "previews/storyboard/render01", seed=336)
+                sp.render(root, project, draft / "S01-shot01.json", prompt,
+                          root / "previews/storyboard/render02", seed=336, selected_candidate=2)
+            self.assertEqual(seen[-1], [1, 2, "native_first_frame"])
+            run = json.loads((root / "previews/storyboard/render02/preview-run.json").read_text(encoding="utf-8"))
+            self.assertEqual(run["selected_candidate"]["file"], "b.png")
+            self.assertEqual(run["selected_candidate"]["policy"], "explicit_index")
+            self.assertEqual(len(run["images"]), 2)
+            self.assertEqual(run["native_frame_inputs"][0]["input_role"], "native_first_frame")
+            self.assertEqual(run["native_frame_inputs"][0]["input_index"], 3)
 
     def test_registered_image_adapter_and_purpose_sizes(self):
         backend = iea.resolve_backend({"engines": {"image_source_engine": "qwen2.1"}})

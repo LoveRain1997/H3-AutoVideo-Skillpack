@@ -22,7 +22,7 @@
 
 **范围判定**：当前创作单元的全部用户物料用 `FULL_UNIT`；Skill 取执行卡及适用原文章节；仅明确执行全库导入或版本审计时用 `FULL_CORPUS`；日常创作按问题 `TARGETED`；案例和探索性比较才允许 `SAMPLED`；与任务无关的资料是 `NOT_APPLICABLE`。不得用“按需读取”把必需物料降成片段，也不得用“完整”把全部业务资料都塞进上下文。
 
-**专业知识发现与定位**：先用 `reading plan` / `task next` 的 knowledge_navigation（无需关键词也可用 `knowledge browse`）了解现有专业技法和共享完整案例。根据创作意图、素材、运动机制、空间、光线、剪辑、表演与连续性发现新的可能性，而非只沿用户的风格词筛选。案例可以关联多个维度，族别和维度仅供导航，不是过滤器、审美评分或必选清单。按任务自由阅读、比较与组合；已明确问题时可用 `knowledge search --library all` 或指定 camera/performance/drama/dance/continuity、`knowledge search --motion` 精确定位。未命中可浏览标题、换词、查其他来源或原创；脚本不代替导演选材。搜索命中和知识地图均不是阅读证明，采用时用 reading page 读完整适用原文，必要时扩展到 section_end_line，按现有追溯字段记录实际应用。独立评审根据完整作品判断有效性。不强制全文预读、不加知识数量门槛。非视频任务可直接打开对应路径。
+**专业知识发现与定位**：先用 `reading plan` / `task next` 的 knowledge_navigation（无需关键词也可用 `knowledge browse`）了解现有专业技法和共享完整案例。根据创作意图、素材、运动机制、空间、光线、剪辑、表演与连续性发现新的可能性，而非只沿用户的风格词筛选。案例可以关联多个维度，族别和维度仅供导航，不是过滤器、审美评分或必选清单。按任务自由阅读、比较与组合；已明确问题时可用 `knowledge search --library all` 或指定 camera/performance/drama/dance/continuity/combat、`knowledge search --motion` 精确定位。未命中可浏览标题、换词、查其他来源或原创；脚本不代替导演选材。搜索命中和知识地图均不是阅读证明，采用时用 reading page 读完整适用原文，必要时扩展到 section_end_line，按现有追溯字段记录实际应用。独立评审根据完整作品判断有效性。不强制全文预读、不加知识数量门槛。非视频任务可直接打开对应路径。
 
 共享反推案例保留历史提示词和证据限制，不是现行语法标准。使用 `references/source-library/video-reverse-t2va-13.md` 时，先区分原片已证实事实、历史反推推断和当前导演改编；按当前参考权责替换身份、服装、环境和声音，时间窗与 Shot 结构由现行模式及实际能力决定。不得把儿童日常表演移植到成人化/性感设计，不从案例引入未经授权的外貌、素材或声轨。
 

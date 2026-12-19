@@ -1,0 +1,369 @@
+"""P0-B..E: complex action storyboard reference loop (schema → preview → binding → gate)."""
+import hashlib
+import importlib.util
+import json
+import struct
+import sys
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools"))
+
+import storyboard_preview as sp  # noqa: E402
+
+
+def load_build_module():
+    path = REPO / "templates" / "build.py"
+    spec = importlib.util.spec_from_file_location("h3av_build_for_test", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def write_png(path, width, height, rgb=(120, 140, 160)):
+    raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n"
+                     + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(raw))
+                     + chunk(b"IEND", b""))
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def action_plan(moments):
+    return {
+        "required": True,
+        "reason": "complex_weapon_combat",
+        "moments": moments,
+        "delivery": {"control": "storyboard_panels", "required_model_input": True},
+    }
+
+
+BASE_MOMENTS = [
+    {"id": "A01", "scene_time": 0.5, "purpose": "preparation"},
+    {"id": "A02", "scene_time": 1.6, "purpose": "weapon_contact"},
+]
+
+
+def make_project(root, with_plan=True):
+    write_png(root / "assets/set.png", 64, 64, (10, 20, 30))
+    write_png(root / "assets/hero.png", 64, 64, (30, 20, 10))
+    (root / "task/drama").mkdir(parents=True, exist_ok=True)
+    (root / "task/reference-map.json").write_text("{}", encoding="utf-8")
+    resolution = {"segments": {"S01": {"references": [
+        {"file": "assets/set.png", "role": "world_scene", "picture_label": "<Picture 1>", "input_slot": "ref_image_1"},
+        {"file": "assets/hero.png", "role": "identity_costume", "picture_label": "<Picture 2>", "input_slot": "ref_image_2"},
+    ]}}}
+    (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+    project = {
+        "mode": "drama",
+        "output": {"aspect_ratio": "9:16 (Portrait Widescreen)"},
+        "reference_resolution": {"file": "reference-resolution.json"},
+        "scenes": [{
+            "id": "S01",
+            "ref_files": ["assets/set.png", "assets/hero.png"],
+            "action_previsualization": {
+                "required": True, "reason": "complex_weapon_combat",
+                "delivery": {"control": "storyboard_panels", "required_model_input": True},
+                "moments": [
+                    {"id": "A01", "shot": 2, "scene_time": 0.5, "job_local_time": 0.5,
+                     "purpose": "preparation",
+                     "delivery": {"control": "storyboard_panels", "required_model_input": True}},
+                    {"id": "A02", "shot": 2, "scene_time": 1.6, "job_local_time": 1.6,
+                     "purpose": "weapon_contact",
+                     "delivery": {"control": "storyboard_panels", "required_model_input": True}},
+                ],
+            },
+            "prompt": "detailed_description:\n[Shot 1] Hero waits.\n[Shot 2] At 00:00.500 Hero strikes.\n",
+        }],
+    }
+    (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+    if with_plan:
+        plan = {"scenes": [{
+            "scene_id": "SC01",
+            "location_asset_id": "set",
+            "art_direction": "ink wash cliff",
+            "shots": [
+                {"shot_id": "SC01-SH01", "pov": "wide", "camera_design": {"mode": "locked"}},
+                {"shot_id": "SC01-SH02", "pov": "medium", "camera_design": {"mode": "whip_pan"},
+                 "action_previsualization": action_plan(BASE_MOMENTS)},
+            ],
+            "jobs": [{"job_id": "S01", "shot_refs": ["SC01-SH01", "SC01-SH02"],
+                      "scene_time_range": [0, 3], "duration_seconds": 3, "h3_mode": "ref2va"}],
+            "scene_timeline": {"actor_events": [{"event_id": "ACT-01", "start": 0.2, "end": 1.0,
+                                                 "character_id": "C1", "action": "draws jian"}]},
+        }]}
+        (root / "task/drama/drama-plan.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+    return project
+
+
+def fake_render(root, packet, images):
+    stem = sp._key(packet["job"], packet["shot"], packet["moment"])
+    child = root / "previews/storyboard/render01" / stem
+    child.mkdir(parents=True, exist_ok=True)
+    (child / "source.json").write_text(json.dumps(packet, ensure_ascii=False), encoding="utf-8")
+    image = child / "still.png"
+    write_png(image, 256, 256, images[stem])
+    (child / "preview-run.json").write_text(json.dumps({
+        "purpose": "preview_only", "seed": 336, "aspect_ratio": "9:16",
+        "workflow_sha256": "0" * 64, "image_prompt_sha256": "0" * 64,
+        "runtime_preview_substitutions": [],
+        "images": [{"file": "still.png", "sha256": sha(image)}],
+    }), encoding="utf-8")
+
+
+class BuildActionPrevisualizationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.b = load_build_module()
+
+    def test_job_action_previsualization_maps_scene_clock_to_job_time(self):
+        shots = {"SH1": {}, "SH2": {"scene_start": 2.0, "scene_end": 3.0,
+                                    "action_previsualization": action_plan([
+                                        {"id": "A02", "scene_time": 2.6, "purpose": "impact_reaction"},
+                                        {"id": "A01", "scene_time": 2.2, "purpose": "weapon_contact"},
+                                    ])}}
+        jb = {"shot_refs": ["SH1", "SH2"]}
+        ap = self.b._job_action_previsualization(jb, shots, "J01", 2.0, 4.0)
+        self.assertTrue(ap["required"])
+        self.assertEqual([m["id"] for m in ap["moments"]], ["A01", "A02"])
+        self.assertEqual(ap["moments"][0]["shot"], 2)
+        self.assertAlmostEqual(ap["moments"][0]["job_local_time"], 0.2)
+        self.assertEqual(ap["delivery"], {"control": "storyboard_panels", "required_model_input": True})
+
+    def test_job_action_previsualization_dependency_dag_and_refs(self):
+        moments = [
+            {"id": "A01", "scene_time": 2.2, "purpose": "preparation",
+             "state_ref": "ST-01", "camera_ref": "CAM-01"},
+            {"id": "A02", "scene_time": 2.6, "purpose": "weapon_contact",
+             "depends_on": [{"moment_id": "A01", "inherit": ["pose", "equipment"]}]},
+            {"id": "A03", "scene_time": 2.8, "purpose": "impact_reaction",
+             "depends_on": [{"moment_id": "A01", "inherit": ["blocking"]},
+                            {"moment_id": "A02", "inherit": ["equipment"]}]},
+        ]
+        shots = {"SH2": {"scene_start": 2.0, "scene_end": 3.0,
+                         "action_previsualization": action_plan(moments)}}
+        ap = self.b._job_action_previsualization({"shot_refs": ["SH2"]}, shots, "J01", 2.0, 4.0)
+        by_id = {m["id"]: m for m in ap["moments"]}
+        self.assertEqual(by_id["A01"]["state_ref"], "ST-01")
+        self.assertEqual(by_id["A01"]["camera_ref"], "CAM-01")
+        self.assertEqual(by_id["A02"]["depends_on"][0]["inherit"], ["pose", "equipment"])
+        self.assertEqual([d["moment_id"] for d in by_id["A03"]["depends_on"]], ["A01", "A02"])
+
+        unknown = shots["SH2"]["action_previsualization"]["moments"]
+        bad = {"SH2": {"action_previsualization": action_plan([
+            {"id": "A01", "scene_time": 2.2, "purpose": "preparation",
+             "depends_on": [{"moment_id": "A99"}]}])}}
+        with self.assertRaisesRegex(self.b.BuildError, "未知节点"):
+            self.b._job_action_previsualization({"shot_refs": ["SH2"]}, bad, "J01", 2.0, 4.0)
+        future = {"SH2": {"action_previsualization": action_plan([
+            {"id": "A01", "scene_time": 2.2, "purpose": "preparation",
+             "depends_on": [{"moment_id": "A02"}]},
+            {"id": "A02", "scene_time": 2.6, "purpose": "weapon_contact"}])}}
+        with self.assertRaisesRegex(self.b.BuildError, "依赖未来节点"):
+            self.b._job_action_previsualization({"shot_refs": ["SH2"]}, future, "J01", 2.0, 4.0)
+        cycle = {"SH2": {"action_previsualization": action_plan([
+            {"id": "A01", "scene_time": 2.2, "purpose": "preparation",
+             "depends_on": [{"moment_id": "A02"}]},
+            {"id": "A02", "scene_time": 2.2, "purpose": "weapon_contact",
+             "depends_on": [{"moment_id": "A01"}]}])}}
+        with self.assertRaisesRegex(self.b.BuildError, "循环"):
+            self.b._job_action_previsualization({"shot_refs": ["SH2"]}, cycle, "J01", 2.0, 4.0)
+        self.assertEqual(len(unknown), 3)
+
+    def test_job_action_previsualization_rejects_out_of_window_and_too_many(self):
+        shots = {"SH1": {"action_previsualization": action_plan([{"id": "A01", "scene_time": 9.0, "purpose": "dash"}])}}
+        with self.assertRaises(self.b.BuildError):
+            self.b._job_action_previsualization({"shot_refs": ["SH1"]}, shots, "J01", 0.0, 5.0)
+        too_many = [{"id": f"A{i:02d}", "scene_time": i * 0.1, "purpose": "dash"} for i in range(10)]
+        shots = {"SH1": {"action_previsualization": action_plan(too_many)}}
+        with self.assertRaises(self.b.BuildError):
+            self.b._job_action_previsualization({"shot_refs": ["SH1"]}, shots, "J01", 0.0, 5.0)
+
+    def test_action_ref_is_soft_scoped_and_never_inherited(self):
+        action = {"asset_id": "img_act", "file": "assets/images/act.png", "role": "action_storyboard",
+                  "roles": [], "keyframe_control": "storyboard_panels", "controls": ["body_mechanics"],
+                  "forbid": ["identity_takeover"], "preserve": []}
+        identity = {"asset_id": "img_hero", "file": "assets/images/hero.png", "role": "identity_costume",
+                    "roles": [], "controls": ["face"], "forbid": [], "preserve": []}
+        rest = self.b._static_only([action, identity])
+        self.assertEqual([e["asset_id"] for e in rest], ["img_hero"])
+        self.assertEqual(self.b._action_ref_errors([action], "S01"), [])
+
+    def test_keyframe_index_ignores_action_storyboard_control(self):
+        action = {"asset_id": "img_act", "file": "assets/images/act.png", "role": "action_storyboard",
+                  "roles": [], "keyframe_control": "storyboard_panels", "controls": ["body_mechanics"],
+                  "forbid": ["identity_takeover"], "preserve": []}
+        summary, errs = self.b._keyframe_index([action], "S01")
+        self.assertEqual(errs, [])
+        self.assertEqual(summary, [])
+        entry = self.b._entry_from_asset({
+            "role": "action_storyboard", "source": "assets/images/act.png",
+            "keyframe_control": "storyboard_panels", "controls": ["body_mechanics"],
+            "preserve": ["spacing"], "forbid": ["identity_takeover"]}, "img_act")
+        self.assertEqual(entry["role"], "action_storyboard")
+        self.assertEqual(entry["keyframe_control"], "storyboard_panels")
+
+    def test_action_ref_validation_rejects_native_keyframe_and_identity_fields(self):
+        bad = {"asset_id": "img_act", "file": "assets/images/act.mp4", "role": "action_storyboard",
+               "roles": [], "keyframe_control": "native_keyframe", "controls": [], "forbid": [],
+               "shot_id": "SH1", "temporal_role": "opening_keyframe"}
+        errs = self.b._action_ref_errors([bad], "S01")
+        joined = "\n".join(errs)
+        self.assertIn("controls", joined)
+        self.assertIn("keyframe_control", joined)
+        self.assertIn("首帧", joined)
+        self.assertIn("角色时间关键帧", joined)
+
+
+class ActionMomentDagTests(unittest.TestCase):
+    def test_action_moments_topological_order_and_rejections(self):
+        scene = {"id": "S01", "action_previsualization": {"moments": [
+            {"id": "B", "shot": 1, "scene_time": 1.0, "purpose": "impact_reaction",
+             "depends_on": [{"moment_id": "A", "inherit": ["pose"]}]},
+            {"id": "A", "shot": 1, "scene_time": 1.0, "purpose": "preparation"},
+        ]}}
+        rows = sp.action_moments(scene, 1)
+        self.assertEqual([r["id"] for r in rows], ["A", "B"])
+        self.assertEqual(rows[1]["depends_on"], [{"moment_id": "A", "inherit": ["pose"]}])
+        cycle = {"id": "S01", "action_previsualization": {"moments": [
+            {"id": "A", "shot": 1, "scene_time": 1.0, "purpose": "preparation",
+             "depends_on": [{"moment_id": "B"}]},
+            {"id": "B", "shot": 1, "scene_time": 1.0, "purpose": "impact_reaction",
+             "depends_on": [{"moment_id": "A"}]},
+        ]}}
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            sp.action_moments(cycle, 1)
+        unknown = {"id": "S01", "action_previsualization": {"moments": [
+            {"id": "A", "shot": 1, "scene_time": 1.0, "purpose": "preparation",
+             "depends_on": [{"moment_id": "Z"}]},
+        ]}}
+        with self.assertRaisesRegex(ValueError, "unknown moment"):
+            sp.action_moments(unknown, 1)
+
+
+class ActionPreviewPipelineTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+    def test_multi_moment_preview_pack_and_binding(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            draft = root / "previews/storyboard/draft01"
+            renders = root / "previews/storyboard/render01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            self.assertEqual([r[0] for r in rows],
+                             ["S01-shot01.json", "S01-shot02-action-A01.json", "S01-shot02-action-A02.json"])
+            packets = [r[1] for r in rows]
+            self.assertEqual(packets[1]["moment"], "action:A01")
+            self.assertEqual(packets[1]["action_moment"]["purpose"], "preparation")
+            self.assertTrue(packets[1]["content_fingerprint"].startswith("sha256:"))
+            images = {sp._key(p["job"], p["shot"], p["moment"]): (60 + i, 90, 130)
+                      for i, p in enumerate(packets)}
+            for packet in packets:
+                fake_render(root, packet, images)
+            pack_path = sp.pack(root, project, draft, renders, root / "previews/storyboard/pack01")
+            doc = json.loads(pack_path.read_text(encoding="utf-8"))
+            self.assertEqual(doc["schema_version"], "storyboard-preview/v2")
+            self.assertEqual(len(doc["action_montages"]), 1)
+            mg = doc["action_montages"][0]
+            self.assertEqual((mg["job"], mg["shot"], mg["panels"], mg["columns"]), ("S01", 2, 2, 2))
+            self.assertEqual([m["id"] for m in mg["moments"]], ["A01", "A02"])
+            self.assertEqual(mg["moments"][0]["image_sha256"], sp.sha(root / "previews/storyboard/render01/S01-shot02-action-A01/still.png"))
+            plate = root / mg["file"]
+            self.assertTrue(plate.is_file())
+            self.assertEqual(sp.sha(plate), mg["sha256"])
+            target = sp.approve(root, pack_path, "director", "checked both action moments and identities")
+            self.assertEqual(sp.approved_errors(root), [])
+
+            # Re-binding only (add an action_storyboard Picture, rewrite <Picture N> usage text):
+            # execution config changes, director content does not → existing stills are reused.
+            resolution = json.loads((root / "reference-resolution.json").read_text(encoding="utf-8"))
+            plate_rel = plate.relative_to(root).as_posix()
+            resolution["segments"]["S01"]["references"].append({
+                "file": plate_rel, "role": "action_storyboard", "roles": [],
+                "asset_id": "img_action", "picture_label": "<Picture 3>", "input_slot": "ref_image_3",
+                "keyframe_control": "storyboard_panels", "file_sha256": sha(plate),
+                "controls": ["body_mechanics", "weapon_trajectories", "contact_relationships"],
+                "preserve": [], "forbid": ["identity_takeover", "costume_takeover", "scene_takeover"]})
+            (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+            project["scenes"][0]["ref_files"].append(plate_rel)
+            project["scenes"][0]["prompt"] += (
+                "<Picture 3> is the ordered action-planning reference; read panels left to right. "
+                "Use it for body mechanics, spacing, trajectories, contact relationships and reaction poses; "
+                "the authored shot timeline determines timing.\n")
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            codes = {i["code"] for i in sp.approved_errors(root)}
+            self.assertIn("E_STORYBOARD_PREVIEW_STALE", codes)
+            self.assertNotIn("E_STORYBOARD_PREVIEW_CONTENT_STALE", codes)
+            pack2 = sp.pack(root, project, draft, renders, root / "previews/storyboard/pack02")
+            doc2 = json.loads(pack2.read_text(encoding="utf-8"))
+            self.assertEqual(doc2["action_montages"][0]["sha256"], mg["sha256"])
+            sp.approve(root, pack2, "director", "re-approved binding after action reference registration")
+            self.assertEqual(sp.approved_errors(root), [])
+            self.assertEqual(sp.action_binding_errors(root), [])
+            self.assertEqual(doc2["shots"][1]["sha256"], doc["shots"][1]["sha256"])
+
+            # Binding gate facts: missing label / unreviewed image are caught.
+            resolution["segments"]["S01"]["references"][2].pop("picture_label")
+            (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+            self.assertIn("E_ACTION_REF_INPUT",
+                          {i["code"] for i in sp.action_binding_errors(root, project)})
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+    def test_director_content_change_invalidates_only_that_shot(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            draft = root / "previews/storyboard/draft01"
+            renders = root / "previews/storyboard/render01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            images = {sp._key(p["job"], p["shot"], p["moment"]): (70, 100 + i, 120) for i, p in enumerate([r[1] for r in rows])}
+            for _, packet in rows:
+                fake_render(root, packet, images)
+            pack_path = sp.pack(root, project, draft, renders, root / "previews/storyboard/pack01")
+            sp.approve(root, pack_path, "director", "ok")
+            # Real director content change: camera design of the action shot changes in the plan.
+            plan_path = root / "task/drama/drama-plan.json"
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["scenes"][0]["shots"][1]["camera_design"] = {"mode": "handheld_chase"}
+            plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+            issues = sp.approved_errors(root)
+            stale = [i for i in issues if i["code"] == "E_STORYBOARD_PREVIEW_CONTENT_STALE"]
+            self.assertEqual(len(stale), 2)   # both action moments of Shot 2
+            self.assertTrue(all("shot02" in i["reason"] for i in stale))
+            with self.assertRaises(ValueError):
+                sp.pack(root, project, draft, renders, root / "previews/storyboard/pack02")
+
+
+class SchemaTests(unittest.TestCase):
+    def test_schemas_declare_action_fields(self):
+        plan_schema = json.loads((REPO / "schemas/drama-plan-v2.schema.json").read_text(encoding="utf-8"))
+        shot_props = plan_schema["definitions"]["shot"]["properties"]
+        self.assertIn("action_previsualization", shot_props)
+        ap = shot_props["action_previsualization"]
+        self.assertIn("moments", ap["properties"])
+        self.assertEqual(ap["properties"]["moments"]["maxItems"], 9)
+        moment_props = ap["properties"]["moments"]["items"]["properties"]
+        for field in ("state_ref", "camera_ref", "depends_on"):
+            self.assertIn(field, moment_props)
+        inherit = moment_props["depends_on"]["items"]["properties"]["inherit"]["items"]["enum"]
+        self.assertEqual(set(inherit), {"pose", "blocking", "equipment", "damage", "environment", "camera"})
+        self.assertIn("storyboard_panels", ap["properties"]["delivery"]["properties"]["control"]["enum"])
+        ref_schema = json.loads((REPO / "schemas/reference-map.schema.json").read_text(encoding="utf-8"))
+        self.assertIn("action_storyboard", ref_schema["properties"]["references"]["items"]["properties"]["role"]["anyOf"][0]["enum"])
+        self.assertIn("action_storyboard", json.dumps(ref_schema["properties"]["assets"], ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    unittest.main()

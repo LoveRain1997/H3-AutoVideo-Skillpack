@@ -205,6 +205,28 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 
 **License boundary:** 源仓库根为 MIT `LICENSE`，但 `VERSION` 与部分文件末尾另有“未经授权禁止复制、传播或二次分发”的声明。两种声明如何适用尚未由源方书面澄清；在澄清前，本包只保留术语名、短概念指向与来源链接，不复制整章、整表或大段原文。若未来引入大段原文，必须单独确认授权并在文件头保留完整版权与许可声明。
 
+## Film directing judgment layer — action / VFX supplement
+
+**Source:** 用户提供的武打/特效/特摄参考提示词与实战复盘（水墨武侠 8 段、重型机甲特摄 8 段、魔导战斗 12 条避坑）。
+
+**Local files:**
+- `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` — 六阶段攻防链、八类动作（适用/前置/执行/结束/摄影/失败）、兵器实体登记、机甲拓扑与战损继承
+- `references/film-directing-knowledge/VFX-DIRECTING.md` — 六层特效、动作阶段因果、世界规则优先、遮挡可读性、冲击帧/顿帧/变速请求边界、声音派生
+- `references/style-packs/ink-wash-wuxia.md`、`references/style-packs/heavy-mecha-tokusatsu.md`、`references/style-packs/magitek-fantasy.md` — 三套实战风格包
+- `references/source-library/action-vfx-reference-patterns.md` — 来源案例与需按现行规则改写的写法对照
+
+**Evidence:** `user_provided_reference_prompt_unverified`。案例中的导演层数字（焦段、角度、速度倍率、帧级顿帧/冲击帧）与夸张形容词不照抄进 H3 正文；不是现行语法规范或真实出片证据。**Role:** 判断层，写进现有 `drama-plan-v2` 的 `combat_events` / `vfx_events` / `blocking.prop_states`，不新增母稿、门禁或机甲资产库。
+
+## Prompt corpus — 巨神高达 target-level index
+
+**Source:** 用户提供的《巨神高达_提取》飞书导出包（镜头索引表、提示词数据 JSON、4 组专项 TXT、59 条成片镜头、26 张图片）；原始文件与全文留在用户空间，不提交进本仓库。
+
+**Local files:**
+- `references/source-library/jushen-gaoda-case-index.md` — 63 条 Ref2VA 提示词的机制索引：全局 Look Block、参考清障、尺度/数量锁、逐镜标签块、镜内时间码、受击/环境账本、六章与四专项机制及反例
+- `skills/h3-multimodal-prompt/references/blockbuster-density.md` — 可迁移的高密度电影级提示词写法（骨架、规则、自检与反模式）
+
+**Evidence:** `user_provided_epic_prompt_corpus_unverified`。未做受控渲染对照；语料中的焦段/占比/帧级数值是特定构图与导演速记，不是通用约束，不全局禁止 BGM，不承诺精确帧级。**Role:** 写着水平指引与独立评审检查项，不新增母稿、门禁或脚本规则。
+
 ## 12. Chinese novel workflow (chapter state and delivery)
 
 **Source:** `PenglongHuang/chinese-novelist-skill` — https://github.com/PenglongHuang/chinese-novelist-skill

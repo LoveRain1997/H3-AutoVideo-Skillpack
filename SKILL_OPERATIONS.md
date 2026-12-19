@@ -114,7 +114,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 当前要做什么 | 打开（按顺序） | 权威出处 |
 |---|---|---|
 | 判定任务类型（必做第一步） | `skills/intent-router/SKILL.md` | 判定表 + 执行引擎判定表 |
-| 要回答“为什么这样拍 / 走位 / 表演 / 不越轴 / 剪辑与声音” | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` | 判断层：写进业务线现有 Schema，不新增 JSON、不新增 Gate、不产出提示词正文 |
+| 要回答“为什么这样拍 / 走位 / 表演 / 不越轴 / 剪辑与声音” | `references/film-directing-knowledge/README.md` → `DIRECTING.md` / `GLOSSARY.md` / `BLOCKING.md` / `ACTING.md` / `CAMERA-EDIT-SOUND.md` / `DANCE-SPACE.md` / `ASSET-STATES.md` / `COMBAT-CHOREOGRAPHY.md` / `VFX-DIRECTING.md`；风格参考 `references/style-packs/` | 判断层：写进业务线现有 Schema，不新增 JSON、不新增 Gate、不产出提示词正文 |
 | 只有一句话/人物/世界观/片段，或要原创小说/剧本/互动故事 | `skills/story-developer/SKILL.md` + `references/creator-interview-protocol.md` | 先故事后媒介；不写 project.json、不列 Job、不判引擎 |
 | 开工前的结构参数、用户输入预检、工作流条件门 | `USER_INPUT_GUIDE.md`（§0.3 故事、§0.5 工作流、§0.6 引擎文案） | 各节 |
 | 私人库首次使用、相关创作知识或可复用经验 | `PRIVATE_LAYER.md` | 自动补建空库；读取按授权；有价值时主动建议保存，明确同意才写入；永不进本仓库 |

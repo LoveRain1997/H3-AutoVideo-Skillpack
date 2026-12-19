@@ -159,6 +159,61 @@ def state_errors(scene):
             fail(where, "E_CONTINUITY_SHOT: same-shot continuation does not share its boundary Shot")
         if mode in ("same_scene_new_angle", "reaction_shot") and prev["shot_refs"][-1] == job["shot_refs"][0]:
             fail(where, "E_CONTINUITY_SHOT: new-angle/reaction cut must reference the actual new Shot")
+    # action_previsualization moment references and dependency DAG (facts only)
+    state_ids = {row["state_id"] for row in rows}
+    camera_ids = {c["event_id"] for c in scene["scene_timeline"]["camera_events"]}
+    inherit_dims = {"pose", "blocking", "equipment", "damage", "environment", "camera"}
+    for shot in shots:
+        ap = shot.get("action_previsualization")
+        if not isinstance(ap, dict):
+            continue
+        moments = [m for m in (ap.get("moments") or []) if isinstance(m, dict) and m.get("id")]
+        by_id = {str(m["id"]): m for m in moments}
+        edges = {}
+        for m in moments:
+            mid = str(m["id"])
+            where = f"{sid}/{shot.get('shot_id')}/{mid}"
+            if m.get("state_ref") and m["state_ref"] not in state_ids:
+                fail(where, f"E_ACTION_MOMENT_REF: unknown state_ref {m['state_ref']}")
+            if m.get("camera_ref") and m["camera_ref"] not in camera_ids:
+                fail(where, f"E_ACTION_MOMENT_REF: unknown camera_ref {m['camera_ref']}")
+            deps = m.get("depends_on") or []
+            if not isinstance(deps, list):
+                fail(where, "E_ACTION_MOMENT_DAG: depends_on must be a list")
+                deps = []
+            edges[mid] = []
+            for dep in deps:
+                did = dep.get("moment_id") if isinstance(dep, dict) else dep
+                if did not in by_id:
+                    fail(where, f"E_ACTION_MOMENT_DAG: unknown dependency {did!r}")
+                    continue
+                if did == mid:
+                    fail(where, "E_ACTION_MOMENT_DAG: self dependency")
+                if isinstance(dep, dict):
+                    bad = [d for d in (dep.get("inherit") or []) if d not in inherit_dims]
+                    if bad:
+                        fail(where, f"E_ACTION_MOMENT_DAG: unknown inherit dimensions {bad}")
+                try:
+                    if float(by_id[did].get("scene_time")) > float(m.get("scene_time")) + 1e-6:
+                        fail(where, f"E_ACTION_MOMENT_DAG: future dependency {did}")
+                except (TypeError, ValueError):
+                    fail(where, f"E_ACTION_MOMENT_DAG: non-numeric scene_time for {did}")
+                edges[mid].append(did)
+        visiting, done = set(), set()
+
+        def walk(node):
+            if node in done:
+                return
+            if node in visiting:
+                fail(f"{sid}/{shot.get('shot_id')}/{node}", "E_ACTION_MOMENT_DAG: dependency cycle")
+                return
+            visiting.add(node)
+            for child in edges.get(node, []):
+                walk(child)
+            visiting.discard(node)
+            done.add(node)
+        for mid in edges:
+            walk(mid)
     return errors
 
 
