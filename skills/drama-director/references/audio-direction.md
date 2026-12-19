@@ -248,3 +248,5 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 
 ## 整集制作
 先用 audio produce --project P 预览。对白定时前先选 --backend index，定镜后复核每个事件的 production_prompt、时长和续播范围，再按需选 moss、ace。仅获授权后追加 --execute。失败时保留已完成候选，修复来源后重跑。试听确认并绑定后才能进入终混。详见 USAGE.md「整集声音调度」。
+
+短剧默认 H3 原生现场声。普通敲门、脚步、夜间底噪只写声音设计，不填 production_prompt。仅需独立替换、精确对点或跨场连续时才明确填写，配乐也按需启用。选独立对白不等于委托模型制作其他声音。整轨替换前检查 check_final_mix 项，未绑定声音会丢失。

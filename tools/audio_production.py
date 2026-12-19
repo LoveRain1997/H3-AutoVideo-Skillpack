@@ -385,7 +385,14 @@ def direct(root, plan):
                         or item.get("source")
                         or i,
                         selected=item.get("audio_asset_id"),
-                        candidate=backend,
+                        candidate=backend if item.get("production_prompt") else None,
+                        source="asset"
+                        if item.get("audio_asset_id")
+                        else "external"
+                        if item.get("production_prompt")
+                        else "native"
+                        if strategy == "native_av"
+                        else "check_final_mix",
                     )
                 )
     return dict(
@@ -951,6 +958,10 @@ def worker(backend, root, jobs):
         def generate(out, req):
             tts.infer(output_path=str(out), **req)
     elif backend == "moss":
+        import importlib.util
+
+        if os.name == "nt" and importlib.util.find_spec("triton") is None:
+            os.environ["TORCH_COMPILE_DISABLE"] = "1"
         import torch
         from moss_soundeffect_v2 import MossSoundEffectPipeline
 
@@ -959,9 +970,22 @@ def worker(backend, root, jobs):
         )
 
         def generate(out, req):
-            pipe.save_audio(
-                pipe(**{k: v for k, v in req.items() if k != "weights"}), str(out)
+            data = (
+                pipe(**{k: v for k, v in req.items() if k != "weights"})
+                .detach()
+                .float()
+                .cpu()
             )
+            if data.ndim == 3:
+                data = data[0]
+            if data.ndim == 1:
+                data = data.unsqueeze(0)
+            if data.ndim != 2 or not torch.isfinite(data).all() or not data.abs().max():
+                raise ValueError("MOSS 返回无效或空波形")
+            pcm = (data.clamp(-1, 1) * 32767).round().short().T.contiguous().numpy()
+            with wave.open(str(out), "wb") as f:
+                f.setparams((data.shape[0], 2, int(pipe.sample_rate), 0, "NONE", ""))
+                f.writeframes(pcm.tobytes())
     else:
         raise ValueError("unsupported worker")
     for job in jobs:

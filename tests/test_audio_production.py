@@ -214,7 +214,7 @@ class Audio(unittest.TestCase):
         self.planpath.write_text(json.dumps(self.plan))
         direct = self.audio_cli("direct")
         self.assertEqual(direct["voices"][0]["action"], "SELECT")
-        self.assertEqual(direct["layers"][0]["candidate"], "moss")
+        self.assertEqual(direct["layers"][0]["source"], "asset")
         self.assertEqual(
             self.audio_cli("timing")["lines"][0]["status"], "NEEDS_RECORDING"
         )
@@ -439,8 +439,8 @@ class Audio(unittest.TestCase):
             for k in ("E1", "E2")
         ]
         scene["audio_direction"] = dict(
-            non_diegetic_score=dict(description="配乐"),
-            ambience_beds=[dict(bed_id="rain", description="环境")],
+            non_diegetic_score=dict(production_prompt="配乐"),
+            ambience_beds=[dict(bed_id="rain", production_prompt="环境")],
         )
         self.planpath.write_text(json.dumps(self.plan))
         args = argparse.Namespace(backend=None, execute=False, min_free_mb=0)
@@ -524,6 +524,22 @@ class Audio(unittest.TestCase):
             self.assertTrue(all(r["status"] == "UNREVIEWED" for r in resumed["items"]))
             self.assertEqual(ap.read(self.planpath), self.plan)
 
+    def test_drama_native_effects(self):
+        import audio_batch
+
+        scene = self.plan["scenes"][0]
+        scene["scene_timeline"]["sound_events"] = [
+            dict(event_id="door", source="knock", start=0, end=2)
+        ]
+        scene["audio_direction"] = dict(
+            ambience_beds=[dict(bed_id="room", description="night")]
+        )
+        self.assertEqual(
+            [r["kind"] for r in audio_batch.requests(self.plan)], ["dialogue"]
+        )
+        self.plan["audio_strategy"] = "native_av"
+        self.assertEqual(list(audio_batch.requests(self.plan)), [])
+
     def test_episode_resource_guards(self):
         from unittest.mock import patch
         import audio_batch as batch
@@ -571,6 +587,9 @@ class Audio(unittest.TestCase):
         plan = dict(scenes=[scene("X"), scene("Y")])
         self.assertEqual(list(batch.requests(plan)), [])
         plan["audio_strategy"] = "dialogue_drive"
+        self.assertEqual(list(batch.requests(plan)), [])
+        for s in plan["scenes"]:
+            s["audio_direction"]["ambience_beds"][0]["production_prompt"] = "雨声"
         rows = list(batch.requests(plan))
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["seconds"], 8)
