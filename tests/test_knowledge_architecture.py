@@ -43,7 +43,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
         self.assertEqual(ka.check_repo(), [])
         contract = _contract()
         ents = ka.entries(contract)
-        self.assertEqual(len(ents), 34)
+        self.assertEqual(len(ents), 37)
         layers = {}
         for eid, entry in ents.items():
             layers.setdefault(entry["layer"], []).append(eid)
@@ -54,7 +54,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
             if entry.get("style"):
                 self.assertEqual(entry["layer"], "L3", eid)
         self.assertEqual(len(layers["L1"]), 9)
-        self.assertEqual(len(layers["L2"]), 15)
+        self.assertEqual(len(layers["L2"]), 18)
         self.assertEqual(len(layers["L3"]), 10)
         arch = ka.architecture(contract)
         self.assertEqual(sorted(arch["layers"]), ["L0", "L1", "L2", "L3"])
@@ -159,7 +159,7 @@ class KnowledgeStates(unittest.TestCase):
             ({"select": ["L2.does_not_exist"]}, "E_KNOWLEDGE_ID_UNKNOWN"),
             ({"select": ["L3.*.nope"]}, "E_KNOWLEDGE_POLICY_UNKNOWN_PATTERN"),
             ({"select": ["L3.magitek_fantasy"]}, "E_KNOWLEDGE_DEPENDENCY_MISSING"),
-            ({"select": ["L3.cosmic_horror"]}, "E_KNOWLEDGE_NOT_PACKAGED"),
+            ({"select": ["L3.victorian_romanticism"]}, "E_KNOWLEDGE_NOT_PACKAGED"),
             ({"select": ["L3.hit_and_run_case"]}, "E_KNOWLEDGE_NOT_PACKAGED"),
             ({"select": ["L1.music_directing"]}, "E_KNOWLEDGE_ROUTE_INCOMPATIBLE"),
             ({"exclude_layers": ["L9"]}, "E_KNOWLEDGE_POLICY_INVALID"),
@@ -339,6 +339,110 @@ class ShotLevelIsolation(unittest.TestCase):
         self.assertEqual(ctx["status"], "NO_PLAN")
         self.assertEqual(ctx["issues"], [])
 
+
+
+class FilmAestheticsKnowledge(unittest.TestCase):
+    """Film-aesthetics L2 entries and the isolated cosmic-horror L3 style pack."""
+
+    def test_l2_aesthetics_entries_are_catalogued_and_optional(self):
+        ents = ka.entries()
+        expected = {
+            "L2.cinematic_composition": ("COMPOSITION.md", "## 1. 先定视觉中心"),
+            "L2.visual_motif": ("VISUAL-NARRATIVE.md", "## 1. 视觉母题"),
+            "L2.color_narrative": ("VISUAL-NARRATIVE.md", "## 4. 跨镜头色彩叙事"),
+            "L2.visual_scale_progression": ("VISUAL-NARRATIVE.md", "## 3. 跨镜头视觉尺度控制"),
+        }
+        for eid, (filename, locator) in expected.items():
+            entry = ents[eid]
+            self.assertEqual(entry["layer"], "L2", eid)
+            self.assertFalse(entry.get("style"), eid)
+            self.assertEqual(entry["status"], "packaged", eid)
+            self.assertTrue(entry["paths"], eid)
+            self.assertEqual(Path(entry["paths"][0]["path"]).name, filename, eid)
+            self.assertIn(locator, entry["paths"][0].get("locator", ""), eid)
+            self.assertTrue((REPO / entry["paths"][0]["path"]).is_file(), eid)
+        # default: available, not required, not excluded — and selectable per project.
+        res = ka.resolve("dance")
+        self.assertEqual(res["issues"], [])
+        for eid in expected:
+            self.assertEqual(res["entry_states"][eid], "available", eid)
+        root = _make_project({"select": list(expected)})
+        res = ka.resolve("dance", root=root)
+        self.assertEqual(res["issues"], [])
+        for eid in expected:
+            self.assertEqual(res["entry_states"][eid], "selected", eid)
+
+    def test_composition_and_visual_narrative_docs(self):
+        comp = (REPO / "references/film-directing-knowledge/COMPOSITION.md").read_text(encoding="utf-8")
+        for token in ("视觉中心", "非对称视觉平衡", "多层框景", "尺度反差", "叙事负空间",
+                      "动态几何构图", "不完整对称", "光影也是构图", "不要求每镜都同时使用多种构图手法"):
+            self.assertIn(token, comp)
+        vis = (REPO / "references/film-directing-knowledge/VISUAL-NARRATIVE.md").read_text(encoding="utf-8")
+        for token in ("建立", "变奏", "回收", "跨镜头视觉尺度控制", "正常参照", "跨镜头色彩叙事",
+                      "不要求有特效才能做尺度递进", "不规定必须几个镜头", "不设为必填字段"):
+            self.assertIn(token, vis)
+        # blockbuster density references the cross-shot scale method without fixing shot counts.
+        density = (REPO / "skills/h3-multimodal-prompt/references/blockbuster-density.md").read_text(encoding="utf-8")
+        self.assertIn("VISUAL-NARRATIVE.md", density)
+        self.assertIn("观众感知尺度的改变", density)
+
+    def test_cosmic_horror_is_packaged_but_isolated_by_default(self):
+        ents = ka.entries()
+        entry = ents["L3.cosmic_horror"]
+        self.assertEqual(entry["layer"], "L3")
+        self.assertTrue(entry["style"])
+        self.assertEqual(entry["status"], "packaged")
+        self.assertEqual([p["path"] for p in entry["paths"]], ["references/style-packs/cosmic-horror.md"])
+        doc = (REPO / "references/style-packs/cosmic-horror.md").read_text(encoding="utf-8")
+        for token in ("空间异常", "时间异常", "尺度异常", "因果异常", "认知异常", "现实侵蚀",
+                      "假性恢复", "理性抵抗", "优雅、真实、理性", "恐怖来自人物所处的世界",
+                      "不要把克苏鲁简化成触手", "默认隔离", "knowledge_policy.select"):
+            self.assertIn(token, doc)
+        # default for a normal project: excluded, never in default libraries or reading plan.
+        res = ka.resolve("dance")
+        self.assertEqual(res["entry_states"]["L3.cosmic_horror"], "excluded")
+        browse = rr.knowledge_browse("dance")
+        self.assertNotIn("style_packs", [row["name"] for row in browse["libraries"]])
+        plan = rr.reading_plan(_make_project(None), "dance", "design")
+        paths = [row["path"] for bucket in ("current", "deferred", "on_demand", "excluded") for row in plan[bucket]]
+        self.assertNotIn("references/style-packs/cosmic-horror.md", paths)
+        # explicit project selection: selected, available to declared shots only.
+        root = _make_project({"select": ["L3.cosmic_horror", "L2.cinematic_composition", "L2.color_narrative"]})
+        res = ka.resolve("dance", root=root)
+        self.assertEqual(res["issues"], [])
+        self.assertEqual(res["entry_states"]["L3.cosmic_horror"], "selected")
+        plan = rr.reading_plan(root, "dance", "design")
+        rows = {row["path"]: row for bucket in ("current", "deferred", "on_demand", "excluded") for row in plan[bucket]}
+        self.assertEqual(rows["references/style-packs/cosmic-horror.md"].get("knowledge_state"), "selected")
+        # a shot that does not declare it never receives it.
+        sb = {"segments": [{"id": "SEG01", "shots": [
+            {"shot_id": "SH01", "knowledge_refs": ["L2.cinematic_composition"]},
+            {"shot_id": "SH02"},
+        ]}]}
+        sroot = _make_project({"select": ["L3.cosmic_horror", "L2.cinematic_composition"]}, {"task/storyboard.json": sb})
+        ctx = ka.shot_context(sroot, "dance")
+        self.assertEqual(ctx["issues"], [])
+        rows = {row["shot_id"]: row for row in ctx["shots"]}
+        self.assertEqual([i["id"] for i in rows["SH01"]["injected"]], ["L2.cinematic_composition"])
+        self.assertEqual(rows["SH01"]["not_injected_project_selected"], ["L3.cosmic_horror"])
+        self.assertEqual(rows["SH02"]["injected"], [])
+        self.assertIn("L3.cosmic_horror", rows["SH02"]["not_injected_project_selected"])
+
+    def test_schemas_accept_optional_still_design_and_visual_motif(self):
+        import jsonschema
+        drama = json.loads((REPO / "schemas/drama-plan-v2.schema.json").read_text(encoding="utf-8"))
+        shot_schema = drama["definitions"]["shot"]["properties"]["still_design"]
+        jsonschema.validate({"facts": "a", "composition": "b", "narrative": "c", "motif": "d"}, shot_schema)
+        with self.assertRaises(jsonschema.ValidationError):
+            jsonschema.validate({"unknown": "x"}, shot_schema)
+        self.assertNotIn("still_design", drama["definitions"]["shot"].get("required", []))
+        thesis = drama["properties"]["directorial_thesis"]
+        self.assertIn("visual_motif", thesis["properties"])
+        self.assertNotIn("visual_motif", thesis.get("required", []))
+        storyboard = json.loads((REPO / "dance-quality-system/schemas/storyboard.schema.json").read_text(encoding="utf-8"))
+        sb_shot = storyboard["$defs"]["shot"]
+        self.assertIn("still_design", sb_shot["properties"])
+        self.assertNotIn("still_design", sb_shot.get("required", []))
 
 class KnowledgeCli(unittest.TestCase):
     def _run(self, *args):

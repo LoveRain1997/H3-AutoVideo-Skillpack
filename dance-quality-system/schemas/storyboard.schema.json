@@ -534,6 +534,33 @@
           },
           "uniqueItems": true,
           "description": "可选：本镜头实际使用的 L2/L3 知识 ID（如 L2.high_speed_camera）。必须是 task/creative_context.json knowledge_policy.select 的子集；项目已选但本镜未声明的风格不注入本镜。"
+        },
+        "still_design": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "可选：导演为分镜预演静帧（storyboard preview still）亲自写的三层画面意图，由图片提示词承载为自然语言；不强制填写、不设固定镜头数，也不构成审美评分。",
+          "properties": {
+            "facts": {
+              "type": "string",
+              "minLength": 1,
+              "description": "第一层 事实一致性：人物、服装、场景、姿态、道具、空间关系与连续性锚点（Carries/New）。"
+            },
+            "composition": {
+              "type": "string",
+              "minLength": 1,
+              "description": "第二层 摄影构图：视觉中心与层级（第一阅读/第二阅读）、前中后景、遮挡、视线、负空间、几何关系与光影层次。"
+            },
+            "narrative": {
+              "type": "string",
+              "minLength": 1,
+              "description": "第三层 电影叙事：本帧与前后镜头/剪辑的关系、情绪变化、尺度递进与高潮位置。"
+            },
+            "motif": {
+              "type": "string",
+              "minLength": 1,
+              "description": "可选：本镜呼应的全片视觉母题形态（构图/服装/道具/光线中的落点）；不强制每镜填写。"
+            }
+          }
         }
       }
     },

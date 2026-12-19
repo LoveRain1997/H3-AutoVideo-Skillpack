@@ -1,5 +1,12 @@
 # Knowledge Changelog
 
+## HR-G / HR-H / HR-I — 电影美学、克苏鲁与超现实风格包、静帧三层画面意图 (2026-12-20)
+
+- **HR-G 共享电影美学与视觉叙事（L2，按需选择）**：新增 `references/film-directing-knowledge/COMPOSITION.md`（`L2.cinematic_composition`：视觉中心与层级、非对称视觉平衡、多层框景、尺度反差、叙事负空间、动态几何构图、不完整对称、光影构图；`L2.front_mid_back_negative_space` 改指其 §2）与 `VISUAL-NARRATIVE.md`（`L2.visual_motif`：母题建立→变奏→回收与业务迁移；`L2.visual_scale_progression`：跨镜头视觉尺度控制，人物内部→身体/道具→空间/建筑→环境/天空→回到人物，不依赖特效、不规定镜头数；`L2.color_narrative`：跨镜头色彩叙事）。`L2.visual_scale_escalation` 保留为特效蓄放分支。`drama-plan-v2` 的 `directorial_thesis` 增加可选 `visual_motif`；`blockbuster-density.md`、`CAMERA-EDIT-SOUND.md`、`VFX-DIRECTING.md` 补充分工与指针；舞蹈沿用既有 `art-direction.json` 的 `visual_motif` / `motifs[]`。
+- **HR-H 克苏鲁与超现实风格包（L3，默认隔离）**：新增 `references/style-packs/cosmic-horror.md`，收录空间/时间/尺度/因果/认知异常、现实侵蚀、假性恢复、理性抵抗八种演出机制；核心原则为恐怖来自人物所处的世界、人物保持真实优雅理性、不简化为触手/黑背景/紫光；服从用户授权与参考图权责。`L3.cosmic_horror` 由 `planned` 改为 `packaged`，加入 `style_packs` 库文件与 `style-packs/INDEX.md`；默认 `excluded`，须项目 `knowledge_policy.select` 且镜头 `knowledge_refs` 声明才注入。`L3.victorian_romanticism` 仍为预留未随包。
+- **HR-I 分镜静帧摄影与叙事信息传递**：`drama-plan-v2` 与舞蹈 `storyboard.schema.json` 的 shot 增加可选 `still_design`（`facts` 事实一致性 / `composition` 摄影构图 / `narrative` 电影叙事 / 可选 `motif`），均为导演撰写、非必填、不设固定数量。`tools/storyboard_preview.py`：`packet()` 说明改为三层导演意图；新增 `_still_context()` 从 `task/drama/drama-plan.json` 或 `task/storyboard.json` + `task/art-direction.json` 读取导演已写的 `still_design`、全片视觉母题、场景 `art_direction` 与前后镜/剪辑摘要，作为 `director_still_context` 传入 packet；该上下文纳入 `content_fingerprint`，改 `still_design` 或母题会使旧静帧失效。`IMAGE_GEN.md`、`asset-art-director`、`h3-camera-director`、`drama-director`、`storyboard-review.md` 同步三层意图与审核问题；脚本只传递结构、不判断审美。
+- 测试：`tests/test_knowledge_architecture.py` 更新条目计数（37 = 9 L1 + 18 L2 + 10 L3），新增电影美学 L2 条目、构图/视觉叙事文档、克苏鲁风格包隔离与八机制、schema 可选字段测试；`tests/test_storyboard_preview.py` 新增 `StillDesignContextTests`（drama 前后镜/母题/风格上下文、指纹失效、舞蹈 storyboard 上下文）。
+
 ## HR-00 — 知识分层、按需加载与风格隔离 (2026-12-20)
 
 - 原则：**共享能力不等于共享风格，知识可用不等于默认读取**。知识架构分四层：L0 核心执行（必读）、L1 业务导演（按路线必读）、L2 专业技法（按镜头需求选择）、L3 特殊风格与案例（默认隔离）。
