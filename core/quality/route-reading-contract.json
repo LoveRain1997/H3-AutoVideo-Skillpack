@@ -627,6 +627,11 @@
         ],
         "purpose": "全业务通用动作预演参考：接触拓扑、尺度/数量锁、冲击反馈、战损与状态账本、高密度动作镜头写法；不绑定某一业务路线，按动作或特效问题按需检索"
       },
+      "dance_vfx": {
+        "routes": ["dance"],
+        "files": ["references/film-directing-knowledge/DANCE-VFX.md"],
+        "purpose": "仅在舞蹈明确授权特效时按需检索：非武打特效的因果、形态、生命周期、摄影曝光与风险试演；无特效不读取，不改变人物/场景权威"
+      },
       "combat": {
         "routes": [
           "dance",

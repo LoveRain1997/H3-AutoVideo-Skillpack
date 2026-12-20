@@ -266,7 +266,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "director_intent": intent_resolution,
             "prompt_sha256": prompt_set_digest(root, route),
             "review_targets": rc.targets(root, route),
-            **({"drama_review": rc.drama_review(root)} if route == "drama" else {}),
+            **({f"{route}_review": rc.shot_review(root, route)} if route in rc.INDEPENDENT_VIDEO_ROUTES else {}),
             "review_receipt_path": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
             "material_read_plan": material_read_plan,
             "adopted_motion_read_plan": adopted_motion_read_plan,
@@ -693,6 +693,9 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         else:
             res.add("final-review", "PRESENT",
                     f"review state={review['state']}", None)
+        if route == "dance":
+            for reason in rr.delivery_review_errors(root, review):
+                res.add("final-review", "BLOCKED", reason, "E_FINAL_REVIEW_MISSING", error=True)
         film_path = root / "review" / "film-review.json"
         if film_path.is_file():
             try:
@@ -911,8 +914,8 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
         recorded_req_hash = field_value("评审请求 SHA256")
         if actual_mode in independent_modes:
             # Script can only check recorded call evidence, never attest reviewer identity.
-            if not call or is_placeholder(call) or not recorded_req_hash or is_placeholder(recorded_req_hash):
-                if route == "drama":
+            if not call or is_placeholder(call) or call.strip().upper() in {"NOT_RUN", "UNVERIFIED", "SELF_REVIEW", "N/A"} or not recorded_req_hash or is_placeholder(recorded_req_hash):
+                if route in rc.INDEPENDENT_VIDEO_ROUTES:
                     res.add("prompt_audit", "BLOCKED",
                             "缺少评审调用和 task/prompt-review-request.md 的评审请求 SHA256；"
                             "无法调用独立审查者时 G2/G3 记 NOT_RUN，已审但独立性无法验证记 UNVERIFIED",
@@ -923,12 +926,12 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                             "N_PROMPT_AUDIT_INDEPENDENCE_UNVERIFIED")
             else:
                 res.fact("prompt_audit_independence", "RECORDED_NOT_ATTESTED")
-        if route == "drama" and actual_mode not in independent_modes:
+        if route in rc.INDEPENDENT_VIDEO_ROUTES and actual_mode not in independent_modes:
             res.add("prompt_audit", "BLOCKED",
-                    "短剧 G2/G3 须由宿主原生独立子代理或独立会话复核；无法调用时 G2/G3 记 NOT_RUN"
+                    "舞蹈/短剧 G2/G3 须由宿主原生独立子代理或独立会话复核；无法调用时 G2/G3 记 NOT_RUN"
                     "（已审但独立性无法验证记 UNVERIFIED），不得降级 SELF_REVIEW 或写 PASS",
                     "E_PROMPT_AUDIT_INDEPENDENT_REQUIRED", error=True)
-        elif route != "drama" and actual_mode == "SELF_REVIEW":
+        elif route not in rc.INDEPENDENT_VIDEO_ROUTES and actual_mode == "SELF_REVIEW":
             res.fact("prompt_audit_independence", "SELF_REVIEW")
             res.add("prompt_audit", "PRESENT",
                     "SELF_REVIEW: semantic review is not verified independent approval",
@@ -965,7 +968,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                 hashlib.sha256(request["data"]).hexdigest() != recorded_request.strip().lower()):
             res.add("prompt_audit", "STALE", "prompt review request missing or changed",
                     "E_PROMPT_AUDIT_REQUEST_MISMATCH", error=True)
-        elif route == "drama" and any(
+        elif route in rc.INDEPENDENT_VIDEO_ROUTES and any(
             not value or value.strip("*` ").lower().encode("utf-8") not in request["data"].lower()
             for value in (field_value("审计对象 SHA256"), field_value("审计依据 SHA256"))
         ):

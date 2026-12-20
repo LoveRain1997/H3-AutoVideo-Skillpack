@@ -7,14 +7,14 @@
 | 检查 | 执行者 | 输入 / 输出 | 负责什么 |
 |---|---|---|---|
 | 合同检查 | Python 脚本（`h3av check` / Runner） | 项目产物 → `task/gate-status.json` | 结构、字段、哈希、引用、产物存在性、时间轴合法性；不做语义与艺术判断 |
-| 提示词语义审核 | 审核 AI（短剧 G2/G3 按 §1 独立执行） | `task/prompt-review-request.md` → `task/prompt-audit.md` | G1/G2/G3、物理合理性、人物一致性、镜头连续性、提示词可执行性 |
+| 提示词语义审核 | 审核 AI（舞蹈/短剧 G2/G3 按 §1 独立执行） | `task/prompt-review-request.md` → `task/prompt-audit.md` | G1/G2/G3、物理合理性、人物一致性、镜头连续性、提示词可执行性 |
 | 作品艺术评审 | 评审 AI | 生成器产出的 `task/review-request.md` → `task/art-review.md`（以及既有 `task/reviews/receipt.json`） | 导演表达、叙事、编舞、摄影、音乐、完成度；按 `REVIEW_POLICY.md` 提供建议，不新增隐性生成门禁 |
 
 文件名由 `dance-quality-system/review_io_contract.py` 与 `deliverables.md` 锁定：`task/review-request.md` 属艺术评审，`task/prompt-review-request.md` 属提示词语义审核，二者不得互相覆盖或代用。Galgame 仍按现有 `task/art-review.md` 的 `## G10 — Semantic Review` 执行；其依据、状态与批次哈希按 `prompt-self-audit.md` 与现有 G10 合同记录。
 
 ## 1. 独立性
 
-当前 AI 必须执行实际语义审查与必要艺术复核。宿主已有原生独立子代理时必须优先调用，其次原生独立会话；直接使用宿主能力，无须 reviewer-command。**短剧主窗口亲审 G1，G2/G3 必须由独立审查者复核；无法调用时 G2/G3 记 `NOT_RUN`，已审但独立性无法验证记 `UNVERIFIED`，不得降级 `SELF_REVIEW` 或写 `PASS`。** 仅非短剧在不可用或调用失败且无其他已授权独立路径时由当前 AI 自审并明示 `SELF_REVIEW`，在回执正文记录具体降级原因。
+当前 AI 必须执行实际语义审查与必要艺术复核。宿主已有原生独立子代理时必须优先调用，其次原生独立会话；直接使用宿主能力，无须 reviewer-command。**舞蹈/短剧主窗口亲审 G1，G2/G3 必须由独立审查者复核；无法调用时 G2/G3 记 `NOT_RUN`，已审但独立性无法验证记 `UNVERIFIED`，不得降级 `SELF_REVIEW` 或写 `PASS`。** 仅动作迁移/Galgame在不可用或调用失败且无其他已授权独立路径时由当前 AI 自审并明示 `SELF_REVIEW`，在回执正文记录具体降级原因。
 
 独立性的统一口径是**上下文/角色隔离，不是品牌或模型不同**：不承担该提示词写作的宿主原生子代理或独立会话均可；不要求外部模型、不同品牌或第三方 CLI。不要为此搜索、安装、登录外部 AI，或检查其缓存、配置、凭据；外部适配器仅用户明确授权后可用。自审建议不得冒充独立评审回执；用户明确要求独立审核而不可用时如实报告；用户跳过判断也不等于独立通过。
 
