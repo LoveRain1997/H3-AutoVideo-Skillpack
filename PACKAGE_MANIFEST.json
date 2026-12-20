@@ -2397,8 +2397,8 @@
     },
     {
       "path": "tests/test_storyboard_preview.py",
-      "bytes": 36330,
-      "sha256": "92d21b34c66d56dd34348b49c29f2bef4eaea61811e06e7f50105084516e795d"
+      "bytes": 36426,
+      "sha256": "32b261e261287817cebeccbeffc15dff9b8b0cf1d38006c411a662ebbbea5b50"
     },
     {
       "path": "tests/test_systemic_fixes.py",

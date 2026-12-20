@@ -230,7 +230,8 @@ class StoryboardPreviewTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ai-image-authorization"):
                 sp.approve(root, pack_path, "ai", "review")
             target = sp.approve(root, pack_path, "user", "checked faces, costumes, props, framing across all shots")
-            self.assertEqual(target, root / "task/storyboard-preview.json")
+            # Windows TEMP may use an 8.3 alias. approve() resolves the project root.
+            self.assertEqual(target, root.resolve() / "task/storyboard-preview.json")
             self.assertEqual(sp.approved_errors(root), [])
             (root / "project.json").write_text((root / "project.json").read_text(encoding="utf-8") + "\n",
                                                encoding="utf-8")
