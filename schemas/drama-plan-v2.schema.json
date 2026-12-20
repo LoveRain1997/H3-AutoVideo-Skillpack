@@ -1801,8 +1801,7 @@
             },
             "moments": {
               "type": "array",
-              "maxItems": 9,
-              "description": "导演选定的关键动作状态；数量由导演决定，1–9 个（单张动作宫格最多九格）。每个 moment 的 scene_time 落在 Scene 唯一时钟上。",
+              "description": "导演选定的关键动作状态；数量由导演决定（至少 1 个，不设上限）。每个 moment 的 scene_time 落在 Scene 唯一时钟上；storyboard_preview pack 按 Scene 时钟顺序每张最多九格合成动作宫格，超过九格自动拆成多张（part 1..N）。",
               "items": {
                 "type": "object",
                 "additionalProperties": false,

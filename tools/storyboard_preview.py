@@ -77,6 +77,8 @@ def action_moments(scene, shot=None):
 
     Built from drama-plan Shot.action_previsualization; no keyword guessing and no fixed count.
     Dependency edges must reference declared moments of the same Shot; cycles are rejected.
+    A Shot may declare any number of moments; pack() splits them into pure-image montages of
+    at most MAX_ACTION_PANELS panels following this topological / Scene-clock order.
     """
     ap = scene.get("action_previsualization")
     if not isinstance(ap, dict):
@@ -117,11 +119,7 @@ def action_moments(scene, shot=None):
                 raise ValueError(f"{scene.get('id')}: action moment {r['id']} depends on itself")
             if did not in ids:
                 raise ValueError(f"{scene.get('id')}: action moment {r['id']} depends on unknown moment {did!r}")
-    out = _action_order(out)
-    if len(out) > MAX_ACTION_PANELS:
-        raise ValueError(f"{scene.get('id')} shot {shot}: {len(out)} action moments exceed "
-                         f"{MAX_ACTION_PANELS} panels per montage")
-    return out
+    return _action_order(out)
 
 
 def action_moment_spec(scene, shot, moment):
@@ -337,19 +335,19 @@ def _event_in_window(ev, start, end):
     return b >= start - 1e-6 and a <= end + 1e-6
 
 
-def _director_content_plan(root, scene, number, moment):
-    """Director-authored content for one still: drama-plan scene/shot/job/timeline subtree.
-
-    Prompt wording, <Picture N> numbering and reference binding location are compiled output:
-    adding an action-storyboard Picture must not invalidate an already rendered still.
-    Action / pose / character-state / scene / camera changes in the plan do invalidate it.
-    """
-    plan_path = Path(root) / "task/drama/drama-plan.json"
-    if not plan_path.is_file():
+def _load_optional_json(path):
+    path = Path(path)
+    if not path.is_file():
         return None
     try:
-        plan = read_json(plan_path)
+        return read_json(path)
     except (OSError, ValueError):
+        return None
+
+
+def _drama_plan_part(root, scene, number, moment):
+    plan = _load_optional_json(Path(root) / "task/drama/drama-plan.json")
+    if not isinstance(plan, dict):
         return None
     p_scene, p_job = _plan_job_context(plan, scene.get("id"))
     if p_scene is None or p_job is None:
@@ -380,10 +378,89 @@ def _director_content_plan(root, scene, number, moment):
                 if isinstance(v, list) else v)
             for k, v in timeline.items()}
     job_content = {k: v for k, v in p_job.items() if k != "reference_ids"}
-    return {"scene": scene_content, "shot": shots_by_id[order[int(number) - 1]],
+    return {"source": "task/drama/drama-plan.json",
+            "scene": scene_content, "shot": shots_by_id[order[int(number) - 1]],
             "job": job_content, "shot_order": order,
             "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
                               if _is_action_moment(moment) else None)}
+
+
+def _dance_plan_part(root, scene, number, moment):
+    sb = _load_optional_json(Path(root) / "task/storyboard.json")
+    if not isinstance(sb, dict):
+        return None
+    seg = next((s for s in (sb.get("segments") or []) if isinstance(s, dict)
+                and str(s.get("id") or s.get("segment_id")) == str(scene.get("id"))), None)
+    if seg is None:
+        return None
+    shots = [s for s in (seg.get("shots") or []) if isinstance(s, dict)]
+    if not (1 <= int(number) <= len(shots)):
+        return None
+    order = [str(s.get("shot_id") or s.get("id") or i + 1) for i, s in enumerate(shots)]
+    return {"source": "task/storyboard.json",
+            "segment": {k: v for k, v in seg.items() if k != "shots"},
+            "shot": shots[int(number) - 1], "shot_order": order,
+            "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
+                              if _is_action_moment(moment) else None)}
+
+
+def _transfer_plan_part(root, scene, number, moment):
+    plan = _load_optional_json(Path(root) / "master/transfer-plan.json")
+    if not isinstance(plan, dict):
+        return None
+    segments = [s for s in (plan.get("segments") or []) if isinstance(s, dict)]
+    seg = next((s for s in segments if str(s.get("id")) == str(scene.get("id"))), None)
+    if seg is None:
+        return None
+    return {"source": "master/transfer-plan.json",
+            "segment": seg,
+            "plan": {k: plan.get(k) for k in ("unit", "sequence", "engine", "output", "director_intent")
+                     if plan.get(k) is not None},
+            "segment_order": [str(s.get("id")) for s in segments],
+            "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
+                              if _is_action_moment(moment) else None)}
+
+
+def _galgame_plan_part(root, scene, number, moment):
+    master = _load_optional_json(Path(root) / "task/galgame/story-master.json")
+    if not isinstance(master, dict):
+        return None
+    sc = next((s for s in (master.get("scenes") or []) if isinstance(s, dict)
+               and str(s.get("id")) == str(scene.get("id"))), None)
+    if sc is None:
+        return None
+    loc = next((l for l in (master.get("locations") or []) if isinstance(l, dict)
+                and str(l.get("id")) == str(sc.get("location"))), None)
+    chars = {str(c.get("id")): c for c in (master.get("characters") or []) if isinstance(c, dict)}
+    return {"source": "task/galgame/story-master.json",
+            "scene": sc, "location": loc,
+            "characters": [chars[str(cid)] for cid in (sc.get("characters") or []) if str(cid) in chars],
+            "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
+                              if _is_action_moment(moment) else None)}
+
+
+def _director_content_plan(root, scene, number, moment, mode=None):
+    """Director-authored content for one still, from the route's own plan.
+
+    drama -> task/drama/drama-plan.json (scene/shot/job/timeline subtree)
+    dance -> task/storyboard.json (segment + shot + shot order)
+    motion_transfer -> master/transfer-plan.json (segment + plan facts)
+    galgame -> task/galgame/story-master.json (scene + location + characters)
+
+    Prompt wording, <Picture N> numbering and reference binding location are compiled output:
+    adding an action-storyboard Picture must not invalidate an already rendered still.
+    Action / pose / character-state / scene / camera changes in the plan do invalidate it.
+    """
+    mode = mode or "drama"
+    if mode == "drama":
+        return _drama_plan_part(root, scene, number, moment)
+    if mode == "dance":
+        return _dance_plan_part(root, scene, number, moment)
+    if mode == "motion_transfer":
+        return _transfer_plan_part(root, scene, number, moment)
+    if mode == "galgame":
+        return _galgame_plan_part(root, scene, number, moment)
+    return None
 
 
 def _compact(value):
@@ -515,10 +592,11 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
     """Stable director-content fingerprint for one preview still (P0-E).
 
     Binds what the still depicts: job/shot/moment, action-moment identity, ratio, the content
-    hashes of non-action references, the plan subtree for a drama job, and the compiled prompt
-    fields (normalized so <Picture N> renumbering and action_storyboard usage clauses do not
-    count, while real prompt wording changes do). This prevents silently reusing a still after
-    the prompt was edited to depict a different eye state, side, camera, pose or lighting.
+    hashes of non-action references, the director-authored plan subtree of the project's route
+    (drama-plan / storyboard.json / transfer-plan.json / story-master.json), and the compiled
+    prompt fields (normalized so <Picture N> renumbering and action_storyboard usage clauses do
+    not count, while real prompt wording changes do). This prevents silently reusing a still
+    after the prompt was edited to depict a different eye state, side, camera, pose or lighting.
     """
     root = Path(root).resolve()
     fields, shots = shot_blocks(scene["prompt"])
@@ -526,7 +604,7 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
         raise ValueError(f"{scene['id']}: no Shot {number}")
     refs = ref_paths(root, project, scene)
     payload = {
-        "schema": "storyboard-content/v3",
+        "schema": "storyboard-content/v4",
         "job": scene["id"], "shot": int(number), "moment": moment,
         "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
                           if _is_action_moment(moment) else None),
@@ -542,7 +620,7 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
                 _normalize_prompt_refs(fields.get("retention_analysis", ""), refs)),
         },
     }
-    plan_part = _director_content_plan(root, scene, number, moment) if project.get("mode") == "drama" else None
+    plan_part = _director_content_plan(root, scene, number, moment, project.get("mode"))
     if plan_part is not None:
         payload["plan"] = plan_part
     still_part = _still_context(root, project, scene, number, moment)
@@ -571,11 +649,15 @@ def packet(root, project, scene, number, moment="entry"):
         "connects to the previous/next shot and cut, the declared visual motif if any, emotional shift, scale "
         "progression and climax position. ")
     context_note = (
-        "director_still_context carries the director's structured intent: if still_design is present, follow its "
-        "facts/composition/narrative (and optional motif) as authored intent and preserve them in the prompt; if it "
-        "is absent, derive the three layers yourself from the plan, neighbouring shots and references. Use "
-        "visual_motif and previous_shot/next_shot only to connect this frame to the edit and motif; never let them "
-        "override reference authority or add characters/props/sets the project did not authorize. ")
+        "director_plan carries this route's director-authored plan facts for this shot when a plan "
+        "file exists (drama-plan scene/shot/job/timeline, dance storyboard segment+shot, transfer-plan "
+        "segment, or galgame story-master scene/location/characters); it is the fact authority for this "
+        "still. director_still_context carries the director's structured intent: if still_design is present, "
+        "follow its facts/composition/narrative (and optional motif) as authored intent and preserve them "
+        "in the prompt; if it is absent, derive the three layers yourself from the plan, neighbouring shots "
+        "and references. Use visual_motif and previous_shot/next_shot only to connect this frame to the "
+        "edit and motif; never let them override reference authority or add characters/props/sets the "
+        "project did not authorize. ")
     if action is not None:
         instruction = (
             f"Director: author the still for action moment {action['id']} ({action.get('purpose')}) of "
@@ -629,19 +711,22 @@ def packet(root, project, scene, number, moment="entry"):
                                         + (f" (inherit only: {', '.join(d['inherit'])})"
                                            if d["inherit"] else "")
                                         for d in action_deps) + ".")
-    return {"purpose": "preview_only", "job": scene["id"], "shot": number, "moment": moment,
-            "action_moment": action, "action_dependencies": action_deps,
-            "director_still_context": _still_context(root, project, scene, number, moment),
-            "content_fingerprint": content_fingerprint(root, project, scene, number, moment),
-            "prompt_sha256": hashlib.sha256(scene["prompt"].encode()).hexdigest(),
-            "reference_map_sha256": sha(refmap) if refmap.is_file() else None,
-            "reference_resolution_sha256": sha(root / resolution_file) if resolution_file else None,
-            "ratio": _ratio(project, scene), "references": refs_list,
-            "native_frames": native_frames,
-            "subject_definitions": fields.get("subject_definitions", ""),
-            "retention_analysis": fields.get("retention_analysis", ""),
-            "shot_source": shots[number],
-            "instruction": instruction}
+    plan_part = _compact(_director_content_plan(root, scene, number, moment, project.get("mode")))
+    result = {"purpose": "preview_only", "job": scene["id"], "shot": number, "moment": moment,
+              "action_moment": action, "action_dependencies": action_deps,
+              "director_plan": plan_part,
+              "director_still_context": _still_context(root, project, scene, number, moment),
+              "content_fingerprint": content_fingerprint(root, project, scene, number, moment),
+              "prompt_sha256": hashlib.sha256(scene["prompt"].encode()).hexdigest(),
+              "reference_map_sha256": sha(refmap) if refmap.is_file() else None,
+              "reference_resolution_sha256": sha(root / resolution_file) if resolution_file else None,
+              "ratio": _ratio(project, scene), "references": refs_list,
+              "native_frames": native_frames,
+              "subject_definitions": fields.get("subject_definitions", ""),
+              "retention_analysis": fields.get("retention_analysis", ""),
+              "shot_source": shots[number],
+              "instruction": instruction}
+    return result
 
 
 def expected_items(project):
@@ -853,7 +938,8 @@ def _action_dependency_info(root, scene_id, shot, dep, substitute):
 
 
 def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=None,
-           runtime_preview=None, image_engine=None, selected_candidate=None, dependency_images=None):
+           runtime_preview=None, image_engine=None, selected_candidate=None, dependency_images=None,
+           count=None):
     saved = read_json(path)
     scene = next(s for s in project["scenes"] if s["id"] == saved["job"])
     current = packet(root, project, scene, saved["shot"], saved.get("moment", "entry"))
@@ -887,6 +973,8 @@ def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=Non
         raise ValueError("Specify the intended image aspect ratio explicitly")
     if seed < 0:
         raise ValueError("Use a fixed nonnegative preview seed")
+    if count is not None and (not isinstance(count, int) or not 1 <= count <= 8):
+        raise ValueError("--count must be 1..8")
     backend = iea.resolve_backend(project, image_engine)
     out.mkdir(parents=True, exist_ok=False)
     (out / "source.json").write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -934,9 +1022,12 @@ def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=Non
             staged_refs.append({"slot": dep["input_role"], "file": dst})
             dep["input_index"] = len(current["references"]) + len(native) + i + 1
         workflow_out = out / "image-workflow.api.json"
-        iea.render_preview(backend, prompt_file=out / "image-prompt.txt", out_dir=out,
-                           references=staged_refs, seed=seed, aspect_ratio=RATIOS[ratio],
-                           workflow_out=workflow_out, base=base)
+        preview_kwargs = dict(prompt_file=out / "image-prompt.txt", out_dir=out,
+                              references=staged_refs, seed=seed, aspect_ratio=RATIOS[ratio],
+                              workflow_out=workflow_out, base=base)
+        if count and count > 1:
+            preview_kwargs["count"] = count
+        iea.render_preview(backend, **preview_kwargs)
     images = [{"file": p.name, "sha256": sha(p)} for p in sorted(out.iterdir())
               if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and p.stat().st_size]
     if not images:
@@ -1042,7 +1133,7 @@ def _reselect_candidate(child, selected_candidate=None):
 
 
 def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
-               image_engine=None, selections=None, resume=False):
+               image_engine=None, selections=None, resume=False, count=None):
     draft = Path(draft).resolve()
     prompt_dir = Path(prompt_dir).resolve() if prompt_dir else draft
     packets = _packets_in_order(draft)
@@ -1117,7 +1208,7 @@ def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
                 raise FileExistsError(child)
             render(root, project, path, prompt_dir / (path.stem + ".txt"), child, base, seed,
                    runtime_preview=runtime_map, image_engine=image_engine,
-                   selected_candidate=selected, dependency_images=dep_map)
+                   selected_candidate=selected, dependency_images=dep_map, count=count)
             run = read_json(child / "preview-run.json")
             chosen = (run.get("selected_candidate") or {}).get("file") or run["images"][0]["file"]
             image = child / chosen
@@ -1394,7 +1485,12 @@ def approved_errors(root):
 
 
 def _validate_action_montages(root, doc, expected_all, rows_by_key, add):
-    """P0-B: one pure-image action montage per Shot that declares action moments."""
+    """P0-B: pure-image action montage(s) per Shot that declares action moments.
+
+    A Shot may declare more than MAX_ACTION_PANELS moments: pack emits consecutive montages
+    (part 1..N, each 1..MAX_ACTION_PANELS panels) following Scene-clock order; together their
+    moments must equal the current plan exactly.
+    """
     groups = {}
     for r in expected_all:
         if r["action_moment"] is not None:
@@ -1409,7 +1505,8 @@ def _validate_action_montages(root, doc, expected_all, rows_by_key, add):
         add("E_STORYBOARD_PREVIEW_ACTION",
             "manifest action_montages must be a list when action previsualization is declared")
         montages = []
-    seen = set()
+    parts_by_group = {}
+    seen_files = {}
     for mg in montages:
         if not isinstance(mg, dict):
             add("E_STORYBOARD_PREVIEW_ACTION", "action montage entry is not an object")
@@ -1421,13 +1518,22 @@ def _validate_action_montages(root, doc, expected_all, rows_by_key, add):
                 f"action montage has invalid job/shot: {mg.get('job')!r}/{mg.get('shot')!r}")
             continue
         tag = _key(gkey[0], gkey[1])
-        if gkey in seen:
-            add("E_STORYBOARD_PREVIEW_ACTION", f"{tag}: duplicate action montage")
-        seen.add(gkey)
+        try:
+            part = int(mg.get("part", 1))
+        except (TypeError, ValueError):
+            part = 0
+        if part < 1:
+            add("E_STORYBOARD_PREVIEW_ACTION", f"{tag}: action montage part must be a positive integer")
+            continue
+        parts_by_group.setdefault(gkey, []).append(mg)
         expected = groups.get(gkey)
         if not expected:
             add("E_STORYBOARD_PREVIEW_ACTION", f"{tag}: action montage declared for a shot without action moments")
             continue
+        file_key = mg.get("file")
+        if file_key in seen_files:
+            add("E_STORYBOARD_PREVIEW_ACTION", f"{tag}: action montage file reused across entries: {file_key}")
+        seen_files[file_key] = gkey
         try:
             plate = _preview_path(root, mg.get("file"))
         except (ValueError, OSError) as exc:
@@ -1450,25 +1556,50 @@ def _validate_action_montages(root, doc, expected_all, rows_by_key, add):
             continue
         if mg.get("panels") != len(moments) or not 1 <= len(moments) <= MAX_ACTION_PANELS:
             add("E_STORYBOARD_PREVIEW_ACTION",
-                f"{tag}: action montage panels={mg.get('panels')!r} moments={len(moments)}; "
+                f"{tag}: action montage part {part} panels={mg.get('panels')!r} moments={len(moments)}; "
                 f"must be 1–{MAX_ACTION_PANELS} and equal")
         if str(mg.get("control") or "") not in ("storyboard_panels", "reference_images"):
             add("E_STORYBOARD_PREVIEW_ACTION",
                 f"{tag}: action montage control must be storyboard_panels or reference_images")
-        if len(moments) != len(expected):
-            add("E_STORYBOARD_PREVIEW_ACTION",
-                f"{tag}: action montage has {len(moments)} moments, current plan declares {len(expected)}; re-pack")
-        for i, exp in enumerate(expected):
-            if i >= len(moments):
-                break
-            got = moments[i]
+        for i, got in enumerate(moments):
             if not isinstance(got, dict):
-                add("E_STORYBOARD_PREVIEW_ACTION", f"{tag}: moment {i + 1} is not an object")
+                add("E_STORYBOARD_PREVIEW_ACTION", f"{tag}: montage part {part} moment {i + 1} is not an object")
+    for gkey, expected in groups.items():
+        tag = _key(gkey[0], gkey[1])
+        parts = parts_by_group.get(gkey) or []
+        if not parts:
+            add("E_STORYBOARD_PREVIEW_ACTION", f"{tag}: no action montage for declared action moments")
+            continue
+        ordered = sorted(parts, key=lambda mg: int(mg.get("part", 1)))
+        seq = [int(mg.get("part", 1)) for mg in ordered]
+        if seq != list(range(1, len(ordered) + 1)):
+            add("E_STORYBOARD_PREVIEW_ACTION",
+                f"{tag}: action montage parts must be numbered 1..{len(ordered)} (got {seq})")
+        for mg in ordered:
+            if "parts" in mg and mg.get("parts") != len(ordered):
+                add("E_STORYBOARD_PREVIEW_ACTION",
+                    f"{tag}: montage part {mg.get('part')} declares parts={mg.get('parts')!r}, "
+                    f"found {len(ordered)} montages")
+        flat = []
+        for mg in ordered:
+            for got in mg.get("moments") or []:
+                flat.append((mg, got))
+        if len(flat) != len(expected):
+            add("E_STORYBOARD_PREVIEW_ACTION",
+                f"{tag}: action montages hold {len(flat)} moments in total, current plan declares "
+                f"{len(expected)}; re-pack")
+        for i, exp in enumerate(expected):
+            if i >= len(flat):
+                break
+            mg, got = flat[i]
+            part = mg.get("part", 1)
+            if not isinstance(got, dict):
                 continue
             mid = exp["action_moment"]["id"]
             if got.get("id") != mid:
                 add("E_STORYBOARD_PREVIEW_ACTION",
-                    f"{tag}: panel {i + 1} is {got.get('id')!r}, expected {mid!r} (Scene clock order)")
+                    f"{tag}: panel {i + 1} (part {part}) is {got.get('id')!r}, expected {mid!r} "
+                    "(Scene clock order)")
             for field in ("scene_time", "purpose"):
                 if got.get(field) != exp["action_moment"].get(field):
                     add("E_STORYBOARD_PREVIEW_ACTION",
@@ -1480,10 +1611,6 @@ def _validate_action_montages(root, doc, expected_all, rows_by_key, add):
             elif got.get("image_sha256") != row.get("sha256"):
                 add("E_STORYBOARD_PREVIEW_ACTION",
                     f"{tag}: moment {mid} panel image hash does not match the rendered still")
-    for gkey in groups:
-        if gkey not in seen:
-            add("E_STORYBOARD_PREVIEW_ACTION",
-                f"{_key(gkey[0], gkey[1])}: no action montage for declared action moments")
 
 
 def _needs_action_input(scene):
@@ -1670,18 +1797,19 @@ def action_binding_errors(root, project=None):
                         "with distinct montage images")
                     continue
                 shot_no, mg = hits[0]
-                mg_control = str(mg.get("control") or "")
-                if mg_control != control:
+                mg_controls = {str(m.get("control") or "") for _, m in hits}
+                if control not in mg_controls:
                     add("E_ACTION_REF_INPUT",
-                        f"段 {sid}: action storyboard reference {aid} is approved as control={mg_control!r} "
-                        f"but bound as control={control!r}")
+                        f"段 {sid}: action storyboard reference {aid} is approved as control="
+                        f"{sorted(mg_controls)[0]!r} but bound as control={control!r}")
                     continue
-                ids = {str(m.get("id")) for m in (mg.get("moments") or []) if isinstance(m, dict)}
-                for mid in ids:
-                    # A montage contains every moment panel, but it only satisfies moments whose
-                    # director-declared control is storyboard_panels.
-                    if controls_by_shot.get(shot_no, {}).get(mid) == "storyboard_panels":
-                        covered.setdefault((sid, shot_no), set()).add((mid, "storyboard_panels"))
+                for _, mg in hits:
+                    ids = {str(m.get("id")) for m in (mg.get("moments") or []) if isinstance(m, dict)}
+                    for mid in ids:
+                        # A montage contains every moment panel of its page, but it only satisfies
+                        # moments whose director-declared control is storyboard_panels.
+                        if controls_by_shot.get(shot_no, {}).get(mid) == "storyboard_panels":
+                            covered.setdefault((sid, shot_no), set()).add((mid, "storyboard_panels"))
             elif control == "reference_images":
                 hits = []
                 for row in approved_shots:
@@ -1853,38 +1981,43 @@ def pack(root, project, draft, renders, out):
             "shots": [_key(shot_rows[pi + j]["job"], shot_rows[pi + j]["shot"], shot_rows[pi + j]["moment"])
                       for j in range(len(chunk))],
         })
-    # Job 专用动作宫格：同 Shot 的所有动作时刻静帧按 Scene 时钟顺序合成一张纯图板
-    # （无文字、无边框、无编号，最多九格）。它才是后续登记为 action_storyboard 的正式参考图。
+    # Job 专用动作宫格：同 Shot 的动作时刻静帧按 Scene 时钟顺序合成纯图板
+    # （无文字、无边框、无编号，每张最多九格）。它才是后续登记为 action_storyboard 的正式参考图。
+    # 动作节点超过九格时按同一顺序拆成多张：action-<job>-shotNN-01.png、-02.png……（part/parts 记录页序）。
     groups = {}
     for row in shot_rows:
         if row.get("action_moment"):
             groups.setdefault((row["job"], int(row["shot"])), []).append(row)
     action_montages = []
     for (job, shot_no), rows in groups.items():
-        if len(rows) > MAX_ACTION_PANELS:
-            raise ValueError(f"{_key(job, shot_no)}: {len(rows)} action moments exceed {MAX_ACTION_PANELS} panels")
         scene = by_id[job]
         specs = {m["id"]: m for m in action_moments(scene, shot_no)}
-        controls = {specs[r["action_moment"]["id"]]["control"] for r in rows
-                    if r["action_moment"]["id"] in specs}
-        control = "storyboard_panels" if ("storyboard_panels" in controls or not controls) else "reference_images"
-        n = len(rows)
-        cols = 1 if n == 1 else 2 if n <= 4 else 3
-        plate_file = out / f"action-{_key(job, shot_no)}.png"
-        _paste_grid([root / r["image"] for r in rows], plate_file, cols)
-        action_montages.append({
-            "job": job, "shot": int(shot_no),
-            "file": plate_file.relative_to(root).as_posix(),
-            "sha256": sha(plate_file),
-            "panels": n, "columns": cols, "control": control,
-            "moments": [{
-                "id": r["action_moment"]["id"],
-                "scene_time": r["action_moment"].get("scene_time"),
-                "job_local_time": r["action_moment"].get("job_local_time"),
-                "purpose": r["action_moment"].get("purpose"),
-                "image": r["image"], "image_sha256": r["sha256"],
-            } for r in rows],
-        })
+        total_parts = (len(rows) + MAX_ACTION_PANELS - 1) // MAX_ACTION_PANELS
+        base_name = f"action-{_key(job, shot_no)}"
+        for part_idx in range(total_parts):
+            chunk = rows[part_idx * MAX_ACTION_PANELS:(part_idx + 1) * MAX_ACTION_PANELS]
+            controls = {specs[r["action_moment"]["id"]]["control"] for r in chunk
+                        if r["action_moment"]["id"] in specs}
+            control = "storyboard_panels" if ("storyboard_panels" in controls or not controls) else "reference_images"
+            n = len(chunk)
+            cols = 1 if n == 1 else 2 if n <= 4 else 3
+            plate_file = out / (f"{base_name}.png" if total_parts == 1
+                                else f"{base_name}-{part_idx + 1:02d}.png")
+            _paste_grid([root / r["image"] for r in chunk], plate_file, cols)
+            action_montages.append({
+                "job": job, "shot": int(shot_no),
+                "part": part_idx + 1, "parts": total_parts,
+                "file": plate_file.relative_to(root).as_posix(),
+                "sha256": sha(plate_file),
+                "panels": n, "columns": cols, "control": control,
+                "moments": [{
+                    "id": r["action_moment"]["id"],
+                    "scene_time": r["action_moment"].get("scene_time"),
+                    "job_local_time": r["action_moment"].get("job_local_time"),
+                    "purpose": r["action_moment"].get("purpose"),
+                    "image": r["image"], "image_sha256": r["sha256"],
+                } for r in chunk],
+            })
     manifest = {
         "schema_version": "storyboard-preview/v2",
         "purpose": "preview_only",
@@ -1988,6 +2121,8 @@ def main():
     run.add_argument("--image-engine", default=None,
                      help="Registered image backend (defaults to project declaration, then qwen)")
     run.add_argument("--seed", type=int, default=336)
+    run.add_argument("--count", type=int, default=None,
+                     help="Generate N candidate images (1-8) into this packet's out dir; choose one with --select")
     run.add_argument("--aspect-ratio", choices=list(RATIOS))
     run.add_argument("--select", type=int, default=None, dest="selected_candidate",
                      help="1-based candidate index when the backend produces more than one output")
@@ -2002,6 +2137,8 @@ def main():
     batch.add_argument("--image-engine", default=None,
                        help="Registered image backend (defaults to project declaration, then qwen)")
     batch.add_argument("--seed", type=int, default=336)
+    batch.add_argument("--count", type=int, default=None,
+                       help="Generate N candidate images (1-8) per packet; choose the approved one with --select")
     batch.add_argument("--select", action="append", default=[], metavar="STEM=N|N",
                        help="Candidate index for one packet stem (or every packet); can be repeated")
     batch.add_argument("--resume", action="store_true",
@@ -2035,11 +2172,11 @@ def main():
         render(root, project, a.packet, a.prompt_file, out, a.base, a.seed, a.aspect_ratio,
                runtime_preview=_runtime_arg(a.runtime_preview), image_engine=a.image_engine,
                selected_candidate=a.selected_candidate,
-               dependency_images=_dependency_arg(a.dependency_image))
+               dependency_images=_dependency_arg(a.dependency_image), count=a.count)
     elif a.command == "render-all":
         images = render_all(root, project, a.draft, out, a.base, a.seed, a.prompt_dir,
                             image_engine=a.image_engine, selections=_select_arg(a.select),
-                            resume=a.resume)
+                            resume=a.resume, count=a.count)
         print(f"Rendered {len(images)} preview stills")
     elif a.command == "pack":
         manifest = pack(root, project, a.draft, a.renders, out)

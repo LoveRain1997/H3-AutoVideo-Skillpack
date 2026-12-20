@@ -49,7 +49,7 @@
 
 ### 3.1 动作分镜参考（`action_storyboard`）的有限权责
 
-复杂动作镜头（兵器交锋、群战、机甲近身战、变身/合体、大规模魔法、复杂爆炸等）由导演在 Shot 上声明 `action_previsualization`，经真实静帧预演合成 Job 专用动作宫格（`previews/storyboard/<pack>/action-<job>-shotNN.png`，纯图、无文字、无边框、无编号、最多九格），登记为正式资产（`asset_manager.py add --kind action_storyboard`）后才进入 H3：
+复杂动作镜头（兵器交锋、群战、机甲近身战、变身/合体、大规模魔法、复杂爆炸等）由导演在 Shot 上声明 `action_previsualization`，经真实静帧预演合成 Job 专用动作宫格（`previews/storyboard/<pack>/action-<job>-shotNN.png`，纯图、无文字、无边框、无编号、每张最多九格；超过九个动作节点时按 Scene 时钟顺序拆成 `-01.png`、`-02.png`… 多张），登记为正式资产（`asset_manager.py add --kind action_storyboard`）后才进入 H3：
 
 - **只提供**身体力学与重心支点、双方间距与战斗走位、兵器/部件轨迹、接触与格挡关系、受击/反作用姿态（`controls` 必写）。
 - **不提供**人物身份、服装、场景空间、道具造型权威，也不覆盖它们（`forbid` 必写；身份/服装/场景仍由各自权威参考决定）。

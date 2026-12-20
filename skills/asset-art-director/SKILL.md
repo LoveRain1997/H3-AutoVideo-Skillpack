@@ -38,8 +38,9 @@ description: L1 asset director for character/scene/prop key art and opening hero
 
 - 同功能次要角色、同类场景可合并，减少资产与转场成本；合并写进 `decisions.jsonl`。
 - 换装、战损、妆容变化是同一角色的**状态资产**，不是新身份；一个角色只有一个 `<Subject N>`。已有图时以图生图派生新状态文件，不覆盖母版；按现有 asset-registry（如启用）记录 canonical_asset_id / variant_of / state_key / scope，令新图只接管授权变化维度，原图仍管其他维度。
-- 场景图是空镜：不站人、不带字幕、不带分镜格；角色图是干净单图：无排版、无边框、无多视图拼版（三视图只在用户明确要设定板时单独出）。
-- 道具图单件、纯背景、材质可读。
+- 场景图是空镜：不站人、不带字幕、不带分镜格。角色身份底图默认出角色设定板 `character_sheet`（左大特写 + FRONT/SIDE/BACK 全身三视图 + 可选底部信息条，中性灰棚，供参考槽加载；写法见 [references/character-design-sheet.md](references/character-design-sheet.md)）；需要单一干净视角时（Galgame 立绘、表情差分、派生底稿、只要一张单帧参考）再出 `character` 干净单图：无排版、无边框、无多视图拼版。设定板里的灰棚、分格、标签与文字不进成片——H3 Look Block 写清障句。
+- 道具图单件、纯背景、材质可读；默认 `asset_role: prop`、1440×1440（可显式指定 16:9 横板放主图 + 折叠态插框一图两态）。
+- 机甲、怪兽、Q 版公仔等**巨物/非人身份主体**与人物同一规格：默认 `character_sheet` 灰棚三视图设定板（2560×1440），特写换成主体全貌/头部特写；进 H3 的 Look Block 同样写清障句，清障范围把灰棚/分格/标签/信息条换成该主体的对应元素（如「discard the grey studio background, panel dividers and labels of <Picture N>」）。派生战损/强化状态时以当前有效设定板为母版做图生图状态变体（`variant_of`/`state_key`），不覆盖母版。
 
 ## 2. 设计每个资产的画面（导演层，不是“写好看”）
 
@@ -70,7 +71,7 @@ description: L1 asset director for character/scene/prop key art and opening hero
 - **特效分层**：写清发源体、介质、遮挡层、接触点、飞散/衰减与照明响应；区分前景过曝粒子、中景主体特效与远景环境光。不要用形容词替代物理来源。
 - **连续性锚点**：每镜写清身份锚点（每次仍传原始权威）、动态锚点（当前姿态/装备状态/战损/接触/世界位置）、上一镜遗留（`Carries`）与新增（`New`）、镜尾交接（`Handoff`）；允许授权的变化，不静默修复战损或换手。
 - **服务动态**：静帧是后续视频动作的有效起点/中间态，不是漂亮终点。动作时刻要写清支点、握持、武器指向、接触点、双方间距与受力趋势；HERO 镜头要有独立视觉记忆点，但不等于动作峰值，也不强制宫格。
-- **高速动作关键状态**：复杂高速动作由导演按控制收益选择必要节点（单镜 1–9，不要求全填九格）：起势、突进、接触、冲击反馈、借力脱离、换位落点、重新锁定、移动施法/释放、假性结束等；简单动作不增加额外生图成本。每张静帧同时回答"动作是什么"与"此刻为什么这样拍"——机位/景别/透视与身体动量的关系、画面第一阅读点；高速瞬间用身体前倾、支撑、衣料/头发惯性、碎屑方向和前景/背景视差线索表达运动方向，不靠速度线；Moving Hero 可以使用动态构图的倾斜/前景掠过，但脸、接触点或剪影必须可读，不能变成无焦点的糊片。
+- **高速动作关键状态**：复杂高速动作由导演按控制收益选择必要节点（数量不限；不要求填满九格，单张动作宫格最多九格，超过九个节点由 `pack` 按 Scene 时钟顺序拆成多张 `action-<job>-shotNN-01.png`、`-02.png`…）：起势、突进、接触、冲击反馈、借力脱离、换位落点、重新锁定、移动施法/释放、假性结束等；简单动作不增加额外生图成本。每张静帧同时回答"动作是什么"与"此刻为什么这样拍"——机位/景别/透视与身体动量的关系、画面第一阅读点；高速瞬间用身体前倾、支撑、衣料/头发惯性、碎屑方向和前景/背景视差线索表达运动方向，不靠速度线；Moving Hero 可以使用动态构图的倾斜/前景掠过，但脸、接触点或剪影必须可读，不能变成无焦点的糊片。
 - **参考权责与继承**：每张动作静帧仍传原始人物/场景权威；上游动作静帧只继承 `depends_on.inherit` 声明的维度（`pose/blocking/equipment/damage/environment/camera`），不复制其构图、机位、背景、光照或风格。复杂镜头按导演选择单张关键状态图或纯图宫格，作为正式软参考传入 H3，不自动升格为首尾帧；由 H3 时间轴提示词控制动作顺序与摄影切换。
 - **文字与排版**：纯图，无边框、无编号、无字幕、无说明文字；生成后从候选里显式选图（`render` 多候选必须 `--select N`，已有候选可用 `render-all --select STEM=N --resume` 改选，不重跑）。
 
@@ -78,7 +79,7 @@ description: L1 asset director for character/scene/prop key art and opening hero
 
 ### 先分清用途，再确定画幅
 
-在原有资产条目保留 kind，按需写 asset_role、scene_id、view_role 和适用镜头。每张新图按 [图片规格](../../IMAGE_GEN.md) 分流。场景主图 scene_reference 与空间补图 scene_supplement 默认 2560×1440 横幅空镜。多人物关系图 ensemble 单独锁站位、朝向与视线，不能替代人物身份图。人物全身、脸、道具按各自可读范围构图。镜头首尾帧 shot_entry / shot_exit 依目标视频构图，不能直接拉伸场景母图。
+在原有资产条目保留 kind，按需写 asset_role、scene_id、view_role 和适用镜头。每张新图按 [图片规格](../../IMAGE_GEN.md) 分流。场景主图 scene_reference 与空间补图 scene_supplement 默认 2560×1440 横幅空镜。角色缺图默认 `character_sheet` 角色设定板（2560×1440，参考加载用）；单一干净视角用 `character` / `face`（1440×1440）。多人物关系图 ensemble 单独锁站位、朝向与视线，不能替代人物身份图。人物全身、脸、道具按各自可读范围构图。镜头首尾帧 shot_entry / shot_exit 依目标视频构图，不能直接拉伸场景母图。
 
 生成前逐镜对照机位、轴线、人物路线、视线落点与关键道具，把未覆盖的空间反馈给摄影导演。确需反打、侧移或局部细节时才补相应角度，说明摄影机从何处看向哪里、哪些区域原图未展示、哪些门窗和家具应在画面中换边或被遮挡。补图用主图作参考，保持世界坐标、材质、光向和当前剧情状态。未经授权不扩图、不覆盖竖屏原图。已有资产够用就复用。
 
@@ -105,7 +106,7 @@ python tools/gen_image.py --asset-role scene_reference --prompt-file scene.txt -
 
 只写 `reference-map` 而没有进段级输入，视频段拿不到图；只写 `project.assets.file` 而没有 `reference-map`，提示词编号与真实槽位对不上。
 
-**复杂动作的动作参考**：动作时刻静帧与 Job 专用动作宫格由 `tools/storyboard_preview.py` 的 `prepare`/`render-all`/`pack` 产出（`pack.json` 的 `action_montages[]`，纯图无文字无边框无编号、最多九格），无需另画一套。分镜批准后按 `IMAGE_GEN.md` 第三步用 `h3av assets add P --file <动作宫格> --kind action_storyboard` 登记，并在 `task/reference-map.json` 写 `role: action_storyboard`、`keyframe_control: storyboard_panels`（单张关键接触姿态图用 `reference_images`）、Job 级 `scope`/`effective_scope`、`controls`/`forbid`；它不是 `opening_hero_keyframe`、不写 `native_keyframe`，不覆盖身份/服装/场景权威（见 `core/quality/reference-authority.md`）。
+**复杂动作的动作参考**：动作时刻静帧与 Job 专用动作宫格由 `tools/storyboard_preview.py` 的 `prepare`/`render-all`/`pack` 产出（`pack.json` 的 `action_montages[]`，纯图无文字无边框无编号、每张最多九格；超过九个节点按 Scene 时钟顺序拆多张，`part`/`parts` 记页序），无需另画一套。分镜批准后按 `IMAGE_GEN.md` 第三步用 `h3av assets add P --file <动作宫格> --kind action_storyboard` 登记（多张分页时逐张登记、各占一个动作参考槽），并在 `task/reference-map.json` 写 `role: action_storyboard`、`keyframe_control: storyboard_panels`（单张关键接触姿态图用 `reference_images`）、Job 级 `scope`/`effective_scope`、`controls`/`forbid`；它不是 `opening_hero_keyframe`、不写 `native_keyframe`，不覆盖身份/服装/场景权威（见 `core/quality/reference-authority.md`）。
 
 ## 5. 审计
 

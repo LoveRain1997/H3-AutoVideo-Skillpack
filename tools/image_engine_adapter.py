@@ -110,12 +110,14 @@ def resolve_backend(project: dict | None = None, requested: str | None = None) -
 
 def render_preview(spec: dict, *, prompt_file: Path, out_dir: Path, references: list[dict],
                    seed: int, aspect_ratio: str, workflow_out: Path | None = None,
-                   base: str | None = None) -> None:
+                   base: str | None = None, count: int | None = None) -> None:
     """Invoke a resolved backend without changing its tool contract.
 
     `qwen_comfy_cli` wraps the existing gen_image.py flags. Other registered
     backends receive one JSON request via `--request <json>` and must write the
     generated image(s) into `out_dir`; no Qwen/ComfyUI-specific flag is leaked.
+    `count` > 1 requests that many candidates (distinct seeds seed..seed+count-1)
+    into the same `out_dir`; selection stays an explicit caller decision.
     """
     out_dir = Path(out_dir).resolve()
     prompt_file = Path(prompt_file).resolve()
@@ -125,6 +127,8 @@ def render_preview(spec: dict, *, prompt_file: Path, out_dir: Path, references: 
                 "--canvas-empty", "--aspect-ratio", aspect_ratio]
         if base:
             args += ["--base", base]
+        if count and int(count) > 1:
+            args += ["--count", str(int(count))]
         if workflow_out is not None:
             args += ["--workflow-out", str(Path(workflow_out).resolve())]
         for ref in references:
@@ -138,6 +142,7 @@ def render_preview(spec: dict, *, prompt_file: Path, out_dir: Path, references: 
         "prompt_file": str(prompt_file),
         "out_dir": str(out_dir),
         "seed": seed,
+        "count": int(count) if count else 1,
         "aspect_ratio": aspect_ratio,
         "workflow_out": str(Path(workflow_out).resolve()) if workflow_out else None,
         "references": [{"slot": ref.get("slot"), "file": str(ref["file"])}

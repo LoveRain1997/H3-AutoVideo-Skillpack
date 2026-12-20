@@ -37,7 +37,7 @@
 | 用户第一次用 / 本机缺 ComfyUI、插件或模型 | 完整安装引导，不得只丢一个下载链接；首次介绍本 skill 时主动提一句这份教程的存在 | `COMFYUI_SETUP_GUIDE.md` |
 | 要装或下载任何东西（ComfyUI 或 Tela） | 已有 CF 补节点时先用 `setup_comfyui.py plan --preset plugins --workflow 文件`，按实际 UI 或 API 图列出插件，保留未知来源。先出缺失清单 → 给用户看并明确问「是否安装这些（约 XX GB）？」→ 用户明确同意后才执行；**沉默不算同意，不得自己加 `--confirmed`** | `tools/setup_comfyui.py plan/apply`、`tools/setup_tela.py plan/apply`、`TELA_SETUP_GUIDE.md` |
 | 用户没给参考图 | 主动提议用随包 Qwen2.1 工作流补图，先问用户；需要跨镜头一致性、特效参考、成组资产或开场关键帧时读 `skills/asset-art-director/SKILL.md` 做盘点、设计与三处登记；用户给了图则不启用缺图补齐；短剧在提示词复核通过并构建后、视频生成前按 IMAGE_GEN.md 强制执行全部镜头真实图片宫格预演与视觉确认 | `IMAGE_GEN.md`、`skills/asset-art-director/SKILL.md` |
-| 用户提供现成角色图库（角色设计卡/设定图），要求标记并提取到当前小说/短剧 | 先走 `novel-to-assets` P0：给整座图库建可复用索引（保留一份在图库根）→ 按同题材池给小说角色选角并输出首选/备选与置信度 → 复制候选图到工程 `charNN/selected`；图库设定卡仅作设计底稿，不直接进 reference-map | `skills/novel-to-assets/SKILL.md`、`skills/novel-to-assets/references/character-library-casting.md` |
+| 用户提供现成角色图库（角色设计卡/设定图），要求标记并提取到当前小说/短剧 | 先走 `novel-to-assets` P0：给整座图库建可复用索引（保留一份在图库根）→ 按同题材池给小说角色选角并输出首选/备选与置信度 → 复制候选图到工程 `charNN/selected`；确认选角前设定卡不写入 reference-map，确认后可按 `character_sheet` 设定板直接登记为身份参考（H3 写清障句） | `skills/novel-to-assets/SKILL.md`、`skills/novel-to-assets/references/character-library-casting.md` |
 | 要把故事/创意做成可执行视频、短剧或提交生成 | 在写导演设计、拆 Shot、排 Job **之前**先读创作需求，提取必须满足的画面与生成能力；**任务能力匹配优先于引擎偏好**。先结合本机能力门选择引擎并锁定；引擎锁定不等于模型锁定——再按 `references/model-selection-policy.md` 为每个 Job 写出 `task/model-plan.json`（Ref2VA / FL2VA / Tela 专用 pi-H3、checkpoint、Adapter、LoRA、采样），硬需求不能被速度偏好降级；`profile` 的 `runtime_verified / visual_verified / documented` 三态按该文件读，参数存在不等于已验证。普通生成可走 Tela-first；Tela 的单一任务长镜头走 `windowed_long_video`，跨 Job 同步音画延续或任意多节点后处理等 Tela 不提供的能力才选 ComfyUI 并自主派生工作流。不得把“选 ComfyUI 还是 Tela”作为问题抛给用户；只有安装下载、覆盖删除或创作结果实质取舍才询问 | `references/user-intent-to-director.md`、`references/compiled-execution-context.md`、`references/model-selection-policy.md`、`skills/intent-router/SKILL.md` |
 | 只做分析 / 提示词 / 编舞设计 / 反推报告 / Galgame 纯文本 | **一律不碰引擎服务**：不判引擎、不探测、不启动、不索取工作流 | — |
 | 用户要求实际提交图片/视频生成 | 才检查/启动引擎服务；停止时按各自的停止约定（ComfyUI：`/interrupt` + 清队列；Tela：删排队任务 + 关启动窗口） | `skills/python-script-generator/references/cf-server-bootstrap.md`、`skills/python-script-generator/references/tela-engine.md` |
@@ -136,7 +136,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
         → 一轮独立评审建议（不阻断）→ 逐 Job H3
 ```
 
-若用户给出角色设计图库，进入导演前先做 `novel-to-assets` P0 选角：全库建可复用索引（图库根留一份）→ 按同题材池给小说角色选首选/备选与置信度 → 复制候选图到工程 `charNN/selected`。图库设定卡只作选角与设计底稿，不能直接当身份参考；确认选角后再产出无字、无排版条、无分镜格的干净角色图并登记权威参考。
+若用户给出角色设计图库，进入导演前先做 `novel-to-assets` P0 选角：全库建可复用索引（图库根留一份）→ 按同题材池给小说角色选首选/备选与置信度 → 复制候选图到工程 `charNN/selected`。确认选角前设定卡只作选角与设计底稿、不写入参考绑定；确认后可按 `character_sheet` 设定板直接登记为身份参考（参考加载用；H3 提示词 Look Block 必须写清障句），需要单一干净视角时再图生图改出无字、无排版条、无分镜格的干净角色图。
 
 四条业务线（舞蹈 / 短剧 / 动作迁移 / galgame）相同：AI 按 Skill 写完全部产物，**写作过程中不调用任何脚本**；但**阶段交付边界必须过统一入口门禁**——设计产物写完跑 `python scripts/h3av.py check --stage design`，提示词全部写完跑 `--stage prompts`，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修复后重跑，**PASS 才算阶段完成**（格式层单独 PASS 不算，它不替代合同检查）。**出片后还要跑 `--stage final`**：没有 `task/reviews/receipt.json`（或用户明确 `skip.json`），文本 PASS 不得当成画面质量证明。环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前执行；编译与执行另有 `h3av build` / `h3av run` 的前置门禁兜底。
 

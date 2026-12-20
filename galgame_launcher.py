@@ -847,11 +847,14 @@ def validate_workflow(project: Project):
 def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
     # Official generation loads Skillpack tools in require_generation_review().
     if __package__ or (Path(__file__).parent / "tools/asset_canvas.py").is_file():
-        from tools.asset_canvas import scene_size, set_native_size
+        from tools.asset_canvas import purpose_size, set_native_size
     else:
-        from asset_canvas import scene_size, set_native_size
+        from asset_canvas import purpose_size, set_native_size
     g = copy.deepcopy(graph)
-    size = scene_size(asset)
+    # 按用途对齐原生画布（与 IMAGE_GEN.md 规格表一致）：角色锚点/立绘 1440×1440，
+    # 场景锚点/背景/CG 2560×1440；显式 width/height/aspect_ratio/megapixels 优先。
+    role = asset.get("asset_role") or asset.get("role") or asset.get("kind")
+    size = purpose_size({**asset, "asset_role": role})
     if size:
         set_native_size(g, size)
     def set_value(key, value):
@@ -895,11 +898,13 @@ def make_workflow(project: Project, graph, mapping, asset, client: ComfyClient):
         refs.append(client.upload_image(p))
     # switch_by_refs：一张工作流同时服务锚点图（无 refs=文生图）与变体图（有 refs=图生图），
     # 按 refs 有无切潜在源开关；主参考槽（image_input.primary_slot）随 refs 摘/接——
-    # 无 refs 摘除主槽让底料桩图链（14→6）不可达，有 refs 接回缩放链
+    # 无 refs 摘除主槽让底料桩图链（14→6）不可达，有 refs 接回缩放链。
+    # 注意：画布尺寸只决定生成像素，不改变参考条件——有 refs 时必须走 TextEncodeQwenImage21
+    # 参考 latent（switch=false），不能被 set_native_size 选中的空 latent 覆盖。
     sw = mapping.get("switch_by_refs") or {}
     if isinstance(sw, dict) and sw.get("node"):
         g[str(sw["node"])].setdefault("inputs", {})[sw.get("field", "switch")] = (
-            sw.get("with_refs", False) if refs and not size else sw.get("without_refs", True))
+            sw.get("with_refs", False) if refs else sw.get("without_refs", True))
     im_cfg = mapping.get("image_input") or {}
     slots_cfg = mapping.get("image_input_slots") or {}
     prim, scale = im_cfg.get("primary_slot"), im_cfg.get("scale_node")
