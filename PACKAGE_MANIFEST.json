@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 680,
+  "file_count": 687,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -37,8 +37,8 @@
     },
     {
       "path": ".gitignore",
-      "bytes": 2041,
-      "sha256": "71378a74dd1fb49654e7f9851151597bde358106f6f011e2baf9e68161abaa6c"
+      "bytes": 2179,
+      "sha256": "49951df939e416fd779a3791feec52b18fe6941fdc8b49e78e93e9834821fa68"
     },
     {
       "path": "AGENTS.md",
@@ -197,8 +197,8 @@
     },
     {
       "path": "apps/studio/src/bridge.rs",
-      "bytes": 13347,
-      "sha256": "7750e2005eda6ea279250b9212394757fec2194d1384729572363cffefbe6683"
+      "bytes": 14004,
+      "sha256": "bb9e268695084e07334a85cc3fffe846439150ea8ee27a3d615e29c0d5a92e00"
     },
     {
       "path": "apps/studio/src/console.rs",
@@ -857,8 +857,38 @@
     },
     {
       "path": "launcher/entry.py",
-      "bytes": 7998,
-      "sha256": "d8bcd8e50363e8ed60587445e1819a64410623ac26ba04767851b95d953fcb6a"
+      "bytes": 8527,
+      "sha256": "868cb601f9263e03324f734c7503696b15663cef1bffc3596b943efbd34b1cdf"
+    },
+    {
+      "path": "packaging/INTEGRATED_PRODUCT_ROADMAP.md",
+      "bytes": 5988,
+      "sha256": "09c7c93ccf933d09e938f68bbcdb2049a93eaee4f24032f65e9fea262df43029"
+    },
+    {
+      "path": "packaging/PRODUCT_LAYOUT.md",
+      "bytes": 4659,
+      "sha256": "e77dbbefa0f68309ff8f32004342769345ed5eaf80c99b1e375193e0f63b45a4"
+    },
+    {
+      "path": "packaging/RELEASE_CONTRACT.md",
+      "bytes": 2142,
+      "sha256": "79e81ccd7d95f0f4bbd1d2090ff4d09f9ce55f7498eed4dd6f0e2d2e076f25cb"
+    },
+    {
+      "path": "packaging/build_skill.py",
+      "bytes": 4558,
+      "sha256": "953ffd43172ecffe31359369615ee4b373fd74e7e4a1bcf49c4bf281088b10d9"
+    },
+    {
+      "path": "packaging/classify_files.py",
+      "bytes": 1648,
+      "sha256": "d89b32b2ee4bb85085a9cba753691ed53ef484673e3d2984df2d7487ff09423d"
+    },
+    {
+      "path": "packaging/test_build_skill.py",
+      "bytes": 2468,
+      "sha256": "381316e267cfab5ad22315425264ec49eaadfc837020080358971110514cb5db"
     },
     {
       "path": "profiles/README.md",
@@ -1572,8 +1602,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 192282,
-      "sha256": "4e1ead51b85512688bc0ad3b91a71b0f4ce8d38cfd64817cf145d85165f14564"
+      "bytes": 192471,
+      "sha256": "12e5bd9dbde7d58707727d8306de82b7a57b2ee2440a715ccf9278bb3b848299"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -3206,6 +3236,11 @@
       "sha256": "ff2586da74275fd816f70dfc5ddbfbace8883360d34547193d962497ed7a4253"
     },
     {
+      "path": "tools/portable_env.py",
+      "bytes": 839,
+      "sha256": "aff9cff7d3f3770d8228e482470e46366c877ba5c385306cbab04009439b15c1"
+    },
+    {
       "path": "tools/private_library.py",
       "bytes": 10043,
       "sha256": "9f2fb16eea21915e3623f4d4c64a66a75deca99467f344925448620be71560fd"
@@ -3267,8 +3302,8 @@
     },
     {
       "path": "tools/runtime_paths.py",
-      "bytes": 9673,
-      "sha256": "e4f97321172c6c028250535ac7378fe5fb1063faabe64fe7da14bce83e631fc7"
+      "bytes": 10177,
+      "sha256": "418d37c58025be85a900b2cd0cb0881a928d474c006d7b5f246aeda05133f73e"
     },
     {
       "path": "tools/runtime_sync.py",
