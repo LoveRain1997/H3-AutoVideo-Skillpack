@@ -2646,7 +2646,21 @@ def cmd_task_next(args, project: Path) -> int:
     doc["focus_sources"] = plan.get("focus_sources", [])
     if not getattr(args, "metadata_only", False) and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION"):
         try:
-            doc["stage_context"] = reading.stage_context(plan)
+            # Explicit source requests always return the original pages. A verified
+            # receipt suppresses repetition only, never the obligation to read.
+            changes = reading.verify_receipt(project, route, stage=stage)
+            if getattr(args, "section", None) != "sources" and not changes:
+                doc["stage_context"] = {
+                    "status": "RESUME", "source_bytes": 0, "source_pages": [],
+                    "incomplete_sources": [], "stage": stage, "route": route,
+                    "note": "来源指纹未变。如上下文缺失，用 --section sources 取回正文；登记不能证明已读。",
+                    "sources_command": query + " --section sources"}
+            else:
+                doc["stage_context"] = reading.stage_context(plan)
+                if changes:
+                    doc["stage_context"]["source_changes"] = [
+                        {"stage": item.get("stage"), "code": item["code"], "changes": item.get("changes", {})}
+                        for item in changes]
         except (OSError, ValueError, TypeError) as exc:
             doc["stage_context"] = {"status": "NOT_RUN", "source_pages": [],
                                     "note": f"阶段原文未成功取得：{exc}；不得当成已读"}
@@ -2697,9 +2711,16 @@ def cmd_task_next(args, project: Path) -> int:
             note="审计依据取 audit-basis 的实际目标。复核原著与成片是不同任务，不能仅看概览或技术指标即声称艺术通过。")
     if route == "dance" and "semantic_review" in doc:
         doc["semantic_review"].update(
-            instruction="G1 主窗口核对完整舞句与设计；G2/G3 独立复核，按 audit-basis 的 dance_review 逐镜登记 L0–L3，核对走位替代编舞、动作被切碎及摄影压平动势；特效仅按授权与实际风险检查。",
+            instruction="G1 主窗口核对完整舞句与设计；G2/G3 独立复核，按 audit-basis 的 dance_review 逐镜登记 L0–L3，核对走位替代编舞、动作被切碎及摄影压平动势；特效仅按授权与实际风险检查。按 dance_review.singing 对照实际所选唱句、段内时间、可见口型和跨切续唱；勿把伴唱自动判作漏唱。",
             fallback="没有独立审查者时标 NOT_RUN，独立性无法验证标 UNVERIFIED；自审不能放行正式交付或生成。",
             note="不要探测外部 AI；当前请求与回执绑定哈希仅证明声明和输入一致，不证明实际审查者身份。")
+    if route in ("dance", "drama") and "semantic_review" in doc:
+        doc["semantic_review"]["instruction"] += (
+            f" 独立审查者用 {route}_review.shots[].focus 对应 questions 逐镜检查，"
+            "同段共用事实只核一次。G3 通看全片及接缝，不重复逐镜报告。")
+        doc["commands"]["prompt_review_request"] = (
+            f'"{sys.executable}" "{REPO / "dance-quality-system/build_review_request.py"}" '
+            f'--project {qproject} --route {route} --prompt-audit --write --summary')
     if stage in ("design", "prompts", "build", "preflight"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
     if doc["action"] == "CONFIRM_ENGINE":

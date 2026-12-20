@@ -383,6 +383,8 @@ def reading_plan(root, route, stage, scope=None):
                 raise ValueError(f"duplicate detail source: {rel}")
             detail_parents[rel] = parent
             for row in policy["detail_sources"][parent]:
+                if row.get("focus_knowledge") and row["focus_knowledge"] not in kres["states"]["selected"]:
+                    continue
                 if row["path"] == rel and stage in row.get("focus_stages", []) and (
                         not row.get("focus_routes") or route in row["focus_routes"]):
                     focus[rel] = row.get("focus_why", "Read the applicable specialist rules before acting.")

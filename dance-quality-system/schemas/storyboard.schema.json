@@ -16,6 +16,10 @@
     "note": {
       "type": "string"
     },
+    "singing": {
+      "enum": ["none", "selected", "full"],
+      "description": "原唱口型范围。纯舞 none，重点唱句 selected，全唱 full。原唱存在不代表画中人开口。"
+    },
     "composition": {
       "type": "string",
       "description": "对应的编排方案文件名（仅作标注；编号引用由 check_composition.py 核对）。"
@@ -251,6 +255,19 @@
         "handoff_point"
       ],
       "properties": {
+        "singing_cues": {
+          "type": "array",
+          "description": "selected 在起唱镜登记本段 lyric_events 序号（从 1 开始），可选连续原词片段。时间由歌词对齐派生。跨切镜不重复起唱。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["line"],
+            "properties": {
+              "line": {"type": "integer", "minimum": 1},
+              "text": {"type": "string", "minLength": 1}
+            }
+          }
+        },
         "generation_strategy": {
           "type": "object",
           "additionalProperties": false,

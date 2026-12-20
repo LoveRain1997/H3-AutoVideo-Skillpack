@@ -28,7 +28,13 @@ SCHEMA = "engine-request-evidence/v1"
 def sha256_file(path) -> str | None:
     try:
         p = Path(path)
-        return hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None
+        if not p.is_file():
+            return None
+        digest = hashlib.sha256()
+        with p.open("rb") as f:
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
     except OSError:
         return None
 
@@ -144,26 +150,101 @@ def write_evidence(root, run_id, job_key, doc: dict) -> str:
 
 def finalize_evidence(root, rel_path, *, output_file, output_sha256=None) -> None:
     if not rel_path:
-        return
+        raise ValueError("missing evidence path")
     path = Path(root) / rel_path
-    if not path.is_file():
-        return
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return
+    doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    if path.resolve() != evidence_path(root, doc["run_id"], doc["job_key"]).resolve():
+        raise ValueError("request evidence identity mismatch")
     doc.setdefault("result", {})
     doc["result"]["output_file"] = _rel_or_str(Path(root), str(output_file))
     doc["result"]["output_sha256"] = output_sha256 or sha256_file(output_file)
     write_evidence(root, doc.get("run_id") or "", doc.get("job_key") or path.stem, doc)
 
 
-def verify_run_evidence(root, run_id=None) -> dict:
+def verify_run_evidence(root, run_id=None, *, final=False) -> dict:
+    try:
+        return _verify(Path(root).resolve(), run_id, final)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+        return {"ok": False, "evidence_count": 0, "issues": [f"invalid run evidence: {exc}"]}
+
+
+def _verify(root, run_id, final):
+    def load(path):
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+
+    last_path = root / "task/last-run.json"
+    delivery = {}
+    if final or (not run_id and last_path.is_file()):
+        delivery = load(last_path)["delivery"]
+        run_id = delivery.get("run_id")
+        if not run_id:
+            raise ValueError("task/last-run.json missing delivery.run_id")
+    if run_id and not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", str(run_id)):
+        raise ValueError("unsafe run id")
+    manifest = root / "runs" / str(run_id) / "run.json"
+    expected = {}
+    if final or (run_id and manifest.is_file()):
+        run = load(manifest)
+        rows = run["segments"]
+        selected = [r["id"] for r in rows]
+        if not selected or run["run_id"] != run_id or len(set(selected)) != len(selected):
+            raise ValueError("run.json invalid run_id or duplicate/empty segment list")
+        if selected != run["delivery"]["selected"]:
+            raise ValueError("run.json selected segments mismatch")
+        if delivery and (selected != delivery["selected"] or run["merged_file"] != delivery.get("file")):
+            raise ValueError("last-run delivery differs from run.json")
+        if final:
+            project = load(root / "project.json")
+            if (selected != [s["id"] for s in project["scenes"]] or delivery.get("scope") != "full"
+                    or delivery.get("status") != "merged" or run["delivery"]["scope"] != "full"):
+                raise ValueError("final requires current full merged run")
+            for name, setting in load(last_path).get("execution", {}).get("settings", {}).items():
+                if setting.get("source") == "cli" and name in ("aspect_ratio", "megapixels"):
+                    output = project.setdefault("output", {})
+                    output[name] = setting["value"]
+                    output.setdefault("sources", {})[name] = "cli"
+            digest = hashlib.sha256(json.dumps(project, ensure_ascii=False, sort_keys=True, default=str).encode())
+            snapshot = root / "parameter-snapshot.json"
+            if snapshot.is_file():
+                digest.update(snapshot.read_bytes())
+            if run["config_sha256"] != digest.hexdigest():
+                raise ValueError("run configuration changed")
+        if not final and (root / "project.json").is_file():
+            configured = [s["id"] for s in load(root / "project.json")["scenes"]]
+            if (any(sid not in configured for sid in selected)
+                    or (run["delivery"]["scope"] == "full" and selected != configured)):
+                raise ValueError("run selection conflicts with project scenes")
+        expected = {f"scene:{row['id']}": row for row in rows}
+    elif (root / "project.json").is_file():
+        # Without a selection manifest there is no evidence of a narrower scope.
+        project = load(root / "project.json")
+        required = {f"scene:{s['id']}" for s in project["scenes"]}
+        if not run_id:
+            raise ValueError("specify --run-id; cannot pool evidence across runs")
+        recorded = {load(path)["job_key"] for path in manifest.parent.glob("request_evidence/*.json")}
+        if required - recorded:
+            raise ValueError(f"missing request evidence: {sorted(required - recorded)}")
+    return _check_files(root, run_id, expected)
+
+
+def _check_files(root, run_id, expected):
     """Verify recorded request evidence and (when present) action references against resolution."""
     root = Path(root)
     issues = []
     files = []
-    if run_id:
+    bindings = {}
+    if expected:
+        for key, row in expected.items():
+            rel = row.get("request_evidence")
+            if not rel:
+                issues.append(f"{key}: missing request evidence")
+                continue
+            path = (root / rel).resolve()
+            if not path.is_relative_to(root / "runs") or path in bindings:
+                raise ValueError(f"{key}: invalid or duplicate evidence path")
+            bindings[path] = key
+            files.append(path)
+    elif run_id:
         files = sorted((root / "runs" / str(run_id) / "request_evidence").glob("*.json"))
     else:
         files = sorted((root / "runs").glob("*/request_evidence/*.json"))
@@ -174,6 +255,22 @@ def verify_run_evidence(root, run_id=None) -> dict:
         except (OSError, ValueError) as exc:
             issues.append(f"{path.name}: unreadable evidence: {exc}")
             continue
+        if expected:
+            key = bindings[path]
+            row = expected[key]
+            origin = doc["run_id"]
+            if (not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", origin)
+                    or path != evidence_path(root, origin, key) or doc["job_key"] != key
+                    or (origin != run_id and not row.get("skipped"))):
+                issues.append(f"{key}: evidence identity mismatch")
+            result = doc["result"]
+            if (not row.get("output_sha256") or result.get("output_sha256") != row["output_sha256"]
+                    or not (root / row["product"]).resolve().is_relative_to(root)
+                    or not result.get("output_file")
+                    or (root / result["output_file"]).resolve() != (root / row["product"]).resolve()):
+                issues.append(f"{key}: request result does not match run product")
+        elif run_id and (doc["run_id"] != run_id or path != evidence_path(root, run_id, doc["job_key"])):
+            issues.append(f"{path.name}: evidence identity mismatch")
         docs.append(doc)
         if doc.get("schema") != SCHEMA:
             issues.append(f"{path.name}: schema is not {SCHEMA}")
@@ -199,13 +296,12 @@ def verify_run_evidence(root, run_id=None) -> dict:
     # Action reference evidence must be bound to the approved SHA and never native-pinned.
     resolution = root / "reference-resolution.json"
     if resolution.is_file():
-        try:
-            rr = json.loads(resolution.read_text(encoding="utf-8-sig"))
-        except ValueError:
-            rr = {}
+        rr = json.loads(resolution.read_text(encoding="utf-8-sig"))
+        if not isinstance(rr, dict) or not isinstance(rr.get("segments"), dict):
+            raise ValueError("invalid reference-resolution.json")
         for sid, block in ((rr.get("segments") or {}) if isinstance(rr, dict) else {}).items():
             side_docs = [d for d in docs if str(d.get("job_key") or "") == f"scene:{sid}"]
-            if docs and not side_docs:
+            if expected and f"scene:{sid}" not in expected:
                 continue
             for entry in ((block or {}).get("references") or []):
                 if not isinstance(entry, dict):
@@ -239,19 +335,7 @@ def verify_run_evidence(root, run_id=None) -> dict:
                                 issues.append(f"action reference {sid}/{entry.get('file')} is written as a "
                                               f"native pin in {d.get('job_key')}: pins[{idx}]={pins[idx]!r}")
     if not files:
-        resolution = root / "reference-resolution.json"
-        if resolution.is_file():
-            try:
-                rr = json.loads(resolution.read_text(encoding="utf-8-sig"))
-            except ValueError:
-                rr = {}
-            for block in (rr.get("segments") or {}).values() if isinstance(rr, dict) else []:
-                for entry in ((block or {}).get("references") or []):
-                    if isinstance(entry, dict) and "action_storyboard" in (
-                            entry.get("roles") if isinstance(entry.get("roles"), list) else [entry.get("role")]):
-                        issues.append("action references exist but no request evidence was recorded; "
-                                      "the request-boundary proof is missing")
-                        break
+        issues.append("no request evidence was recorded")
     return {"ok": not issues, "evidence_count": len(docs), "issues": issues}
 
 

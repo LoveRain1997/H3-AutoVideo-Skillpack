@@ -258,6 +258,9 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     payload = {"route": route, "material_state": material_state, "inputs": rows,
                "director_intent": intent_resolution,
                "review_policy_sha256": policy_hash}
+    review = rc.shot_review(root, route) if route in rc.INDEPENDENT_VIDEO_ROUTES else None
+    if review and review.get("singing"):
+        payload["singing_source_sha256"] = review["singing"]["source_sha256"]
     if adopted_motion_read_plan:
         payload["adopted_motion_evidence"] = [{k: r[k] for k in ("chain_id", "path", "state", "entry_sha256")
                                                 if k in r} for r in adopted_motion_read_plan]
@@ -266,7 +269,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "director_intent": intent_resolution,
             "prompt_sha256": prompt_set_digest(root, route),
             "review_targets": rc.targets(root, route),
-            **({f"{route}_review": rc.shot_review(root, route)} if route in rc.INDEPENDENT_VIDEO_ROUTES else {}),
+            **({f"{route}_review": review} if review is not None else {}),
             "review_receipt_path": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
             "material_read_plan": material_read_plan,
             "adopted_motion_read_plan": adopted_motion_read_plan,
@@ -693,8 +696,12 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         else:
             res.add("final-review", "PRESENT",
                     f"review state={review['state']}", None)
-        if route == "dance":
-            for reason in rr.delivery_review_errors(root, review):
+        if route in ("dance", "drama", "motion_transfer") and not series_root:
+            import engine_request_evidence as ere
+            for reason in ere.verify_run_evidence(root, final=True)["issues"]:
+                res.add("request-evidence", "BLOCKED", reason, "E_REQUEST_EVIDENCE", error=True)
+            edited_delivery = route == "drama" and (root / "task/edit/edit-plan.json").exists()
+            for reason in rr.delivery_review_errors(root, review, edited=edited_delivery):
                 res.add("final-review", "BLOCKED", reason, "E_FINAL_REVIEW_MISSING", error=True)
         film_path = root / "review" / "film-review.json"
         if film_path.is_file():
@@ -882,6 +889,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                     "审计对象 SHA256 does not match the current prompts; the audit is stale",
                     "E_PROMPT_AUDIT_DIGEST_MISMATCH", error=True)
 
+    basis = None
     if root is not None and route in ("dance", "drama", "motion_transfer"):
         try:
             basis = audit_basis(root, route, context_result=context_result)
@@ -968,12 +976,12 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                 hashlib.sha256(request["data"]).hexdigest() != recorded_request.strip().lower()):
             res.add("prompt_audit", "STALE", "prompt review request missing or changed",
                     "E_PROMPT_AUDIT_REQUEST_MISMATCH", error=True)
-        elif route in rc.INDEPENDENT_VIDEO_ROUTES and any(
-            not value or value.strip("*` ").lower().encode("utf-8") not in request["data"].lower()
-            for value in (field_value("审计对象 SHA256"), field_value("审计依据 SHA256"))
-        ):
-            res.add("prompt_audit", "STALE", "请将当前 prompt_sha256 和 basis_sha256 随实际材料交给独立复审者",
-                    "E_PROMPT_AUDIT_REQUEST_STALE", error=True)
+        elif route in rc.INDEPENDENT_VIDEO_ROUTES and basis is not None:
+            try:
+                rc.verify_packet(request["data"], basis, route)
+            except (ValueError, TypeError, KeyError) as exc:
+                res.add("prompt_audit", "STALE", f"{exc}。重新生成 prompt-review-request.md 并交独立复核",
+                        "E_PROMPT_AUDIT_REQUEST_STALE", error=True)
 
     if "Final Recheck" not in text:
         res.add("prompt_audit", "PRESENT",
@@ -998,6 +1006,14 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if (root / "project.json").is_file():
+            if route == "dance":
+                import dance_singing
+                try:
+                    audio_errors = dance_singing.audio_errors(root)
+                except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError) as exc:
+                    audio_errors = [f"不能核对原唱音轨 {exc}"]
+                for reason in audio_errors:
+                    res.add("singing", "BLOCKED", reason, "E_SINGING_AUDIO", error=True)
             for issue in sp.action_binding_errors(root):
                 res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
         return [{"code": e["code"], "reason": e["detail"]} for e in res.errors]

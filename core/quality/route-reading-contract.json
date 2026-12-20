@@ -290,6 +290,7 @@
         },
         {
           "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
+          "focus_knowledge": "L2.high_speed_camera",
           "focus_stages": [
             "prompts"
           ],
@@ -1313,6 +1314,18 @@
         "exclude_when": [
           "视频路线默认不加载；需要原创音乐时按跨路线检索或加载音乐导演 Skill"
         ],
+        "requires": []
+      },
+      "L2.dance_vfx": {
+        "layer": "L2",
+        "title": "舞蹈特效",
+        "capability": "舞蹈特效的触发、消退、曝光与动作可读性",
+        "routes": ["dance"],
+        "status": "packaged",
+        "style": false,
+        "paths": [{"path": "references/film-directing-knowledge/DANCE-VFX.md"}],
+        "load_when": ["项目明确选择舞蹈特效"],
+        "exclude_when": ["未授权特效或明确无特效"],
         "requires": []
       },
       "L2.high_speed_camera": {

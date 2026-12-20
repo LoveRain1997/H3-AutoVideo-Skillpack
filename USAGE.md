@@ -605,6 +605,14 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 
 授权局部运行时使用 `run --project P -- --silent --segments S01`。新版 Runner 只将局部合并写入 output/partial/范围标识/preview.mp4。先查 task/last-run.json 的 delivery，部分运行不可作为全片。全片交付需在授权范围内清除段选择，复核全部 Job 指纹，复用有效产物并重新合成。全范围运行可能生成缺失或失效段。最后执行 `check --project P --stage final`。旧工程先同步执行副本。
 
+### 恢复阅读和生成证据
+
+阶段来源指纹仍有效时，`task next P --json` 可返回 `RESUME`。新会话缺正文时用 `task next P --json --section sources`，继续按游标读完适用原文。高速摄影专项仅在选择 `L2.high_speed_camera` 后进入优先阅读。舞蹈特效单独选择 `L2.dance_vfx`。
+
+舞蹈切片按母带内容、时间窗、编码参数及切片摘要复用。旧切片保留在原目录，打包只取本轮清单。编舞和分镜按段 ID 匹配。旧工程的手工覆盖与历史自动值无法区分时，检查 `task/build-config.json` 中的 `scenes.overrides.<段ID>.audio_file`，删除该字段可恢复自动派生。新配置会在现有 `build-config.source.json` 记录自动值。
+
+用 `python tools/engine_request_evidence.py P --run-id RUN_ID` 核对指定运行。局部预览只核对选中段。舞蹈、短剧和动作迁移的最终验收要求全段请求证据、输出摘要和当前合并交付记录。剪辑短剧复核剪辑成片，其他路线复核实际交付文件。旧运行缺少 `delivery.run_id` 时保留原产物，按新版 Runner 重新生成完整运行清单。缺少真实提交证据的段需获得授权后重跑，不得补造回执。
+
 ## 短剧声音
 
 默认沿用 native_av。需要外部对白时，在 task/drama/drama-plan.json 顶层设置 audio_strategy 为 dialogue_drive，使用 Tela CLI。现阶段不支持把角色样本直接交给视频引擎克隆。以下 P 代表工程目录，ID 替换成实际计划值。

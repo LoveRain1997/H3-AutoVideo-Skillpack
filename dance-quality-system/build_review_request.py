@@ -153,6 +153,20 @@ def audit_protocol(route: str) -> dict:
     }
 
 
+def route_instruction(route, adopted_motion):
+    if route == "drama":
+        return ("按 drama_review 核人物动机、画内外身份、表演和机位。对照 planned_visibility_by_job、"
+                "visibility_limitations 和 world_state_refs_by_job 回查 Scene 状态变化，含提示词摘要。"
+                "planned_capture_visibility_by_job 只说明预定参考职责，null 未知，[] 计划空镜。"
+                "发声或存在于世界状态不等于出镜。")
+    if route == "dance":
+        return ("按 dance_review 对照编舞母稿和实际乐句，检查走位是否挤掉编舞；"
+                "允许有意停顿、重复与静止。核对 dance_review.singing 的所选唱句、段内起止、"
+                "可见发声与跨镜续唱；重点句策略下其余原唱不算漏唱；只审计划，不声称逐字同步。" +
+                ("将 adopted_motion_sources 的实际采用条目逐项对应母稿与定时正文；缺原文须标明。" if adopted_motion else ""))
+    return "按当前路线的 route_questions 和完整原稿复核实际提示词及跨段交接。"
+
+
 def compose_audit(project: Path, route: str, *, include_source_text=False) -> tuple[dict, dict]:
     """Whole-video G2/G3 request from the existing current audit snapshot."""
     import hashlib
@@ -268,7 +282,7 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
             "world_state_refs_by_job": world_state_refs,
             "planned_capture_visibility_by_job": capture_visibility} if route == "drama" else {}),
         "material_evidence": [row for row in basis["inputs"] if row["artifact_id"] == "declared_material"],
-        "adopted_motion_sources": adopted_motion,
+        **({"adopted_motion_sources": adopted_motion} if adopted_motion else {}),
         "material_review_access": material_access,
         "declared_source_text": source_text,
         "prompts": prompts,
@@ -286,19 +300,12 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
             "(excessive transformation such as cutting every second when the goal is intense rhythm), and "
             "intent idling (fields exist but acting, camera, editing and sound do not express them). "
             "Tie defects to a specific scene/prompt and the exact intent item they fail. "
-            "Review G2 for the full current set as one batch and G3 for the whole work. "
-            "Challenge the director plan itself as well as its implementation: user authorization, original visual authority, competing costume/scene instructions, image-to-image prerequisites for authorized persistent changes, entry-state tradeoffs, physical/causal continuity and appropriateness of selected capabilities. "
-            "Use actual evidence supplied in design_sources; absent capability/binding/media evidence is unverified, and planned future assets are not evidence of completion. Route defects back to plan, asset preparation, capability choice or prompt as appropriate. "
-            "Use actual Shot/Job/event IDs and exact prompt excerpts. Check shot necessity, "
-            "whether continuing the previous view loses information, and faithful compilation "
-            "of camera, performance, sound and state. Repetition may be intentional: no quotas. "
-            "For drama, compare planned_visibility_by_job with timed prompt descriptions; voice and world state do not imply visibility. Respect visibility_limitations; absent projection is not an empty frame or verified visibility. Resolve world_state_refs_by_job state IDs in the original Scene plan and compare all prompt fields, including summary, against persistent state and authored change events. "
-            "Compare planned_capture_visibility_by_job with the target reference purpose; null means unknown, [] means planned empty frame. This is source-plan evidence, not screenshot recognition. "
-            "For dance, test actual dance phrase development, not travel disguised as dance, cut timing and camera/body relative movement; for authorized VFX only, compare source, propagation, form, decay and subject exposure. "
-            "For dance, compare adopted_motion_sources to the specific authored motion and its timed H3 prose. "
-            "Check whether the selected or adapted support, force, path, peak and recovery actually survive. "
-            "A source ID or copied trace is not a performance; do not force unrelated library moves or penalize original movement. "
-            "An unresolved entry is missing evidence, not a verified source. "
+            "G2 对比原文与每份实际提示词。若有逐镜索引，按当前路线的 shots[].focus 选择 questions。"
+            "同一 Job 共用的槽位、时钟和参数只核一次，各镜可引用该事实并说明差异。"
+            "专项仅在适用处展开。若原文与索引冲突或正文擅加内容，以原始证据为准并报告。"
+            "G3 独立通看完整时间轴与跨段接缝，按本路线 G3 任务给全片结论，避免复述逐镜报告。"
+            "指出实际 Job、镜头、原句和修复位置。不要代签 G1，不按镜数、词频或运动密度评分。"
+            + route_instruction(route, adopted_motion) +
             "Weak design goes back to the plan; lost design goes back to the prompt. "
             "Compare the design with actual original source text where available; material_review_access "
             "distinguishes original text in design_sources or declared_source_text from HASH_ONLY, "
@@ -309,7 +316,7 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
             "Return only JSON: g2_status, g3_status (PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED), "
             "g2_coverage (explicit list of prompt paths actually reviewed; PASS requires all paths), "
             "g2, g3 (nonempty Markdown evidence with locations and repair scope). "
-            "For dance/drama follow the route review instructions: G2 shot evidence lines and G3 classification evidence, not G1. "
+            "Follow the current route's evidence format. Do not sign G1. "
             "Do not emit receipt headers or top-level G1/G2/G3 headings."
         ),
     }
@@ -442,7 +449,10 @@ def main() -> int:
                         help=f"另存为项目的 {REQUEST_OUTPUT}（--prompt-audit 时为 {contract.PROMPT_REVIEW_REQUEST}）")
     parser.add_argument("--prompt-audit", action="store_true",
                         help="生成 G1/G2/G3 语义审核请求 JSON（task/prompt-review-request.md），不生成艺术评审投喂包")
+    parser.add_argument("--summary", action="store_true", help="保存完整审核请求后仅输出路径、摘要和范围")
     args = parser.parse_args()
+    if args.summary and not (args.write and args.prompt_audit):
+        parser.error("--summary requires --prompt-audit --write")
 
     project = args.project.resolve()
     if not project.is_dir():
@@ -453,8 +463,22 @@ def main() -> int:
         text = json.dumps(request, ensure_ascii=False)
         if args.write:
             target = project / contract.PROMPT_REVIEW_REQUEST
+            if target.is_symlink() or not target.resolve().is_relative_to(project.resolve()):
+                raise ValueError("review request path escapes project")
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
+            target.write_bytes(text.encode("utf-8"))
+        if args.summary:
+            import hashlib
+            review = request.get(args.route + "_review", {})
+            singing = review.get("singing") or {}
+            print(json.dumps({"request": str(target.resolve()), "route": args.route,
+                              "request_sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+                              "prompts": len(request["prompts"]), "shots": len(review.get("shots", [])),
+                              "singing_cues": len(singing.get("cues", [])),
+                              "singing_shots": sum("singing_cue" in s.get("focus", []) for s in review.get("shots", [])),
+                              "instruction": "独立审查者读取完整请求。此摘要仅供调度，不可代替原文或审核。"},
+                             ensure_ascii=False))
+            return 0
         print(text)
         return 0
     text = compose(project, args.route)

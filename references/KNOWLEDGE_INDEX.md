@@ -73,6 +73,7 @@
 
 | ID | 能力 | 适用 / 加载条件 | 排除条件 | 依赖 | 文件入口（章节） |
 |---|---|---|---|---|---|
+| `L2.dance_vfx` | 舞蹈特效触发、消退与曝光 | 明确选择舞蹈特效 | 未授权特效 | — | `references/film-directing-knowledge/DANCE-VFX.md` |
 | `L2.high_speed_camera` | Tracking Burst、Whip Pan、Impact Cut、Camera Lag、Reacquisition、Speed Contrast | 高速运动镜头、目标出画后重新捕捉、快慢反差 | 普通静态镜头；明确不要高速运镜 | — | `skills/h3-camera-director/references/trajectory-and-review.md` §11 |
 | `L2.explosive_momentum` | 爆发、制动、换位、动量继承、快速回脸 | 复杂动作、重拍爆发、双人接力 | 普通舒缓舞句 | — | `film-directing-knowledge/DANCE-SPACE.md` §9 |
 | `L2.moving_hero` | Moving Hero：运动中高潮构图与视觉锚点 | 动态 Hero：旋裙、回眸、走秀高潮 | 固定机位静态构图 | — | `trajectory-and-review.md` §11 |
