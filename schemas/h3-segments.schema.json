@@ -38,6 +38,12 @@
        "null"
       ]
      },
+     "audio_driver_file": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "seed": {
       "type": [
        "integer",

@@ -618,12 +618,14 @@ def make_combo_lookup(object_info_fn, cache=None):
 
 
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
-           width=None, height=None, fps=24, refs=None, audio=None, source_video=None,
+           width=None, height=None, fps=24, refs=None, audio=None, audio_driver=None,
+           source_video=None,
            video_refs=None, chain_image=None, first_frame=None, last_frame=None,
            guide_has_audio=False, combo_lookup=None, pins=None, keyframe_until=None, **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
+                "audio_driver": audio_driver,
                 "source_video": source_video, "chain_image": chain_image,
                 "first_frame": first_frame, "last_frame": last_frame,
                 "pins": pins, "keyframe_until": keyframe_until,
@@ -693,6 +695,10 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
     if audio and (mapping or {}).get("audio_input"):
         nid, field = resolve_node(g, mapping["audio_input"], "audio_input")
         g[nid]["inputs"][field or "audio"] = audio
+    # 干声驱动：第二个 LoadAudio 只接 H3 的 ref_audio_0；成片音频仍由 audio_input 的节点输出。
+    if audio_driver and (mapping or {}).get("audio_driver_input"):
+        nid, field = resolve_node(g, mapping["audio_driver_input"], "audio_driver_input")
+        g[nid]["inputs"][field or "audio"] = audio_driver
     # 续接末帧（CF 的 AddGuide.image 槽）：图片先落到 CF input 目录，这里只写文件名
     if chain_image and (mapping or {}).get("chain_input"):
         nid, field = resolve_node(g, mapping["chain_input"], "chain_input")
@@ -4025,7 +4031,9 @@ INTERACTIVE_RUN = True
 
 
 def _capture_request_evidence(client, key, run_id, prompt, refs, first_frame, last_frame,
-                              pins, mapping, output_node, prompt_id, graph):
+                              pins, mapping, output_node, prompt_id, graph,
+                              audio=None, audio_driver=None,
+                              audio_source=None, audio_driver_source=None):
     """R08: persist what this submission actually sent and bind it by SHA256."""
     snap = getattr(client, "last_request", None)
     if not isinstance(snap, dict):
@@ -4056,6 +4064,19 @@ def _capture_request_evidence(client, key, run_id, prompt, refs, first_frame, la
                        "submitted_file": u.get("submitted_file"),
                        "source_sha256": u.get("sha256"), "submitted_sha256": u.get("sha256"),
                        "sha256": u.get("sha256")} for u in uploads_used]
+        for label, control, submitted, source in (
+                ("<Audio 1>", "audio", audio, audio_source),
+                ("Audio Driver", "audio_driver", audio_driver, audio_driver_source)):
+            if not source:
+                continue
+            digest = ere.sha256_file(source)
+            inputs.append({"label": label, "control": control,
+                           "submitted_file": str(submitted or Path(source).name),
+                           "source_file": str(source), "sha256": digest})
+            preprocess.append({"kind": "audio_copy", "source_file": str(source),
+                               "submitted_file": str(submitted or Path(source).name),
+                               "source_sha256": digest,
+                               "submitted_sha256": digest, "sha256": digest})
         graph_actual = (snap.get("payload") or {}).get("prompt") or graph
         out_id = (mapping.get(output_node) or {}).get("node")
         chain = ere.comfy_output_chain(graph_actual, out_id)
@@ -4072,7 +4093,8 @@ def _capture_request_evidence(client, key, run_id, prompt, refs, first_frame, la
 
 
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
-            prompt, seed, seconds, refs, audio=None, source_video=None, video_refs=None,
+            prompt, seed, seconds, refs, audio=None, audio_driver=None,
+            audio_source=None, audio_driver_source=None, source_video=None, video_refs=None,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
             kinds=("images",), node_key="image_output", retry_failed=False, run_id=None,
             pins=None, keyframe_until=None, addguide=False):
@@ -4186,7 +4208,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             pid = e["prompt_id"]
         else:
             g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
-                       refs=refs, audio=audio, source_video=source_video, video_refs=video_refs,
+                       refs=refs, audio=audio, audio_driver=audio_driver,
+                       source_video=source_video, video_refs=video_refs,
                        chain_image=chain_image, first_frame=first_frame, last_frame=last_frame,
                        guide_has_audio=guide_has_audio, pins=pins, keyframe_until=keyframe_until,
                        combo_lookup=make_combo_lookup(client.object_info),
@@ -4220,13 +4243,17 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             try:
                 ev_rel = _capture_request_evidence(
                     client, key, run_id, prompt, refs, first_frame, last_frame, pins,
-                    mapping, node_key, pid, g)
+                    mapping, node_key, pid, g,
+                    audio=audio, audio_driver=audio_driver,
+                    audio_source=audio_source, audio_driver_source=audio_driver_source)
             except Exception as ex:
                 log(f"警告：{key} 请求边界证据写入失败：{ex}")
                 ev_rel = None
             state.set(key, fingerprint, "submitted", prompt_id=pid,
                       request_evidence=ev_rel)  # 再写回 id
             log(f"{key} 已提交：{pid}")
+        if key.startswith("scene:") and not ev_rel:
+            raise RuntimeError(f"{key} 已提交 {pid}，缺少请求证据，保留任务 ID 并阻止交付")
         try:
             outs = client.wait(pid)
             info = client.pick_output(outs, (mapping.get(node_key) or {}).get("node"), kinds=kinds)
@@ -4241,6 +4268,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                         import engine_request_evidence as ere
                     ere.finalize_evidence(BASE, ev_rel, output_file=target, output_sha256=out_sha)
                 except Exception as ex:
+                    if key.startswith("scene:"):
+                        raise RuntimeError(f"{key} 请求证据收尾失败：{ex}") from ex
                     log(f"警告：{key} 请求边界证据收尾失败：{ex}")
             state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
                       request_evidence=ev_rel, output_sha256=out_sha,
@@ -5080,6 +5109,7 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
 
 
 def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
+                has_audio_driver=False,
                 label="视频段", map_name="video_map"):
     """提交前的输入槽位完整性校验（R5）：映射了槽位却拿不到值 = 空槽，硬失败并点名槽位。
 
@@ -5091,6 +5121,7 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
     """
     for slot, value, what in (("image_input", has_refs, "参考图"),
                               ("audio_input", has_audio, "音频"),
+                              ("audio_driver_input", has_audio_driver, "干声驱动音频"),
                               ("video_input", has_video, "参考/引导视频")):
         spec = mapping.get(slot)
         if not (isinstance(spec, dict) and spec.get("node")):
@@ -5662,6 +5693,23 @@ def main():
                 tela_check_ext(str(fp), f"视频段 {sid} 的 {key}", TELA_IMAGE_EXTS, pre)
         if sc.get("audio_file") and not (BASE / sc["audio_file"]).is_file():
             pre.append(f"视频段 {sid} 音频不存在：{sc['audio_file']}")
+        if sc.get("audio_driver_file"):
+            if engine != "comfyui":
+                pre.append(f"视频段 {sid}: audio_driver_file 需要 ComfyUI 双 LoadAudio；Tela 未实现")
+            if not (BASE / sc["audio_driver_file"]).is_file():
+                pre.append(f"视频段 {sid} 干声驱动音频不存在：{sc['audio_driver_file']}")
+            dmap = ((scene_map(sc) or {}).get("audio_driver_input") or {})
+            amap = ((scene_map(sc) or {}).get("audio_input") or {})
+            if not dmap.get("node"):
+                pre.append(f"视频段 {sid}: 配置了 audio_driver_file，但 video_map 缺少 audio_driver_input")
+            elif (str(dmap.get("node")) == str(amap.get("node"))
+                  and str(dmap.get("field") or "audio") == str(amap.get("field") or "audio")):
+                pre.append(f"视频段 {sid}: audio_driver_input 与 audio_input 不能指向同一节点字段；双音轨必须分开两个 LoadAudio")
+            if (sc.get("audio_file")
+                    and Path(str(sc["audio_file"])).name == Path(str(sc["audio_driver_file"])).name):
+                pre.append(f"视频段 {sid}: audio_file 与 audio_driver_file 文件名相同，CF input 目录会互相覆盖")
+        elif (scene_map(sc) or {}).get("audio_driver_input"):
+            pre.append(f"视频段 {sid}: video_map 映射了 audio_driver_input，但本段没有 audio_driver_file")
     check_reference_resolution(cfg, cfg.get("scenes") or [], pre)
     check_capabilities(cfg, pre, warns)          # 用户选项 vs 工作流真实能力（P0）
     # 单条参考：默认只允许 1 条；多条必须显式 concat（合计 ≤12 s）或 slots，预检就拦下
@@ -6015,6 +6063,16 @@ def main():
                 if problems:
                     fail(f"{sid}: " + "; ".join(problems))
             af = BASE / sc["audio_file"] if sc.get("audio_file") else None
+            adf = BASE / sc["audio_driver_file"] if sc.get("audio_driver_file") else None
+            if adf is not None:
+                if engine != "comfyui":
+                    fail(f"视频段 {sid} 配置了 audio_driver_file，但当前引擎是 {engine}；"
+                         f"独立干声驱动目前只支持 ComfyUI 双 LoadAudio")
+                if not adf.is_file():
+                    fail(f"视频段 {sid} 的干声驱动音频不存在：{sc['audio_driver_file']}")
+                if af is not None and af.name == adf.name:
+                    fail(f"视频段 {sid} 的 audio_file 与 audio_driver_file 文件名相同（{af.name}），"
+                         f"复制到 CF input 目录会互相覆盖；请使用不同文件名")
             # motion_transfer：动作参考视频上传到 CF input 目录（与音频同机制）
             vf = BASE / (sc.get("video_ref") or cfg.get("source_video") or "") \
                 if (sc.get("video_ref") or cfg.get("source_video")) else None
@@ -6027,7 +6085,8 @@ def main():
             # （先判后传：别把参考图白传一遍再失败）
             if engine == "comfyui":
                 check_slots(sid, smap, has_refs=bool(ref_paths),
-                            has_audio=af is not None, has_video=vf is not None)
+                            has_audio=af is not None, has_audio_driver=adf is not None,
+                            has_video=vf is not None)
             if sc.get("video_ref") and not (smap.get("video_input") or {}).get("node"):
                 fail(f"视频段 {sid} 有 video_ref={sc['video_ref']}，但 video_map 没有 video_input 映射——"
                      f"参考视频不会注入，提交出去是空参考。普通动作引导请补 video_input；"
@@ -6070,6 +6129,28 @@ def main():
                         if opts is not None and audio_name not in opts:
                             log(f"  提示：{audio_name} 不在实例的输入列表里（该列表有缓存，"
                                 f"不影响本次提交）")
+            driver_name = None
+            if adf is not None:
+                if not input_dir or not input_dir.is_dir():
+                    fail(f"视频段 {sid} 有干声驱动音频，但 execution-policy.json 未配置有效的 "
+                         f"comfy_input_dir（CF 的 input 目录），无法注入音频")
+                shutil.copy2(adf, input_dir / adf.name)
+                driver_name = adf.name
+                seen = client.input_has_file(driver_name)
+                if seen is False:
+                    fail(f"视频段 {sid} 的干声驱动切片 {driver_name} 已复制进 {input_dir}，"
+                         f"但运行实例的 input 目录里没有它——comfy_input_dir 不是该实例真实读取的 "
+                         f"input 目录")
+                if seen is None:
+                    log(f"  提示：无法确认运行实例是否看得见 {driver_name}（/view 探测失败）")
+                else:
+                    opts = instance_input_options(client, sg(sc),
+                                                   (smap.get("audio_driver_input") or {}).get("node"),
+                                                   (smap.get("audio_driver_input") or {}).get("field"))
+                    if opts is not None and driver_name not in opts:
+                        log(f"  提示：{driver_name} 不在实例的输入列表里（该列表有缓存，"
+                            f"不影响本次提交）")
+                log(f"  {sid} 双音轨：成片音轨 {audio_name or '（无）'} / H3 干声驱动 {driver_name}")
             video_name = None
             chain_image = None
             guide_has_audio = False
@@ -6248,6 +6329,7 @@ def main():
                       "first_frame": sha256_file(first_img) if first_img else None,
                       "last_frame": sha256_file(last_img) if last_img else None,
                       "audio": sha256_file(af) if af else None,
+                      "audio_driver": sha256_file(adf) if adf else None,
                       "video_refs": [sha256_file(p) for p in extra_vids] or None,
                       "video_ref": sha256_file(vf) if vf is not None else None,
                       "params": scene_param_hash(sc),
@@ -6305,6 +6387,9 @@ def main():
                         state=state, fingerprint=fp, target=target, prompt=s_prompt,
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
                         seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
+                        audio_driver=driver_name,
+                        audio_source=str(af) if af is not None else None,
+                        audio_driver_source=str(adf) if adf is not None else None,
                         source_video=video_name, video_refs=tela_vids or None,
                         chain_image=chain_image, first_frame=first_img,
                         last_frame=last_img, guide_has_audio=guide_has_audio,
@@ -6403,12 +6488,17 @@ def main():
         merged_rel = _rel_to_base(final_path).as_posix()
     write_run_manifest(run_id, engine, cfg, run_segments, merged_rel,
                        upscale=upscale_meta, subtitles=subtitle_meta, trim=trim_meta)
+    if run_segments:
+        import engine_request_evidence as ere
+        proof = ere.verify_run_evidence(BASE, run_id)
+        if not proof["ok"]:
+            fail("请求证据不完整，不能交付 " + " | ".join(proof["issues"]))
     if merged_ready and merged_rel:
         receipt = BASE / "task/last-run.json"
         last = load_json(receipt)
         if last.get("execution") != json.loads(json.dumps(plan, default=str)):
             fail("执行期间 last-run.json 已变化，拒绝签发交付记录")
-        last["delivery"].update(status="merged", file=merged_rel, sha256=sha256_file(final_path))
+        last["delivery"].update(run_id=run_id, status="merged", file=merged_rel, sha256=sha256_file(final_path))
         tmp = receipt.with_suffix(".tmp")
         tmp.write_text(json.dumps(last, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(receipt)

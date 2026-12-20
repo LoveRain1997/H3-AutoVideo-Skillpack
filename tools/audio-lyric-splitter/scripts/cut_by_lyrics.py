@@ -23,6 +23,7 @@ render_strategy=windowed_long_video 分窗，而不是把音频硬切成多个�
 
 BPM 来源优先级：--bpm/--first-beat 显式参数 > --analysis JSON > 自动分析（调用同目录 analyze_audio.py）。
 """
+import hashlib, tempfile
 import argparse, json, os, re, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
@@ -226,6 +227,18 @@ def cut_one(ff, src, s, e, out, bitrate="192k"):
                        capture_output=True, text=True, encoding="utf-8")
     if r.returncode: raise RuntimeError(r.stderr[-500:])
 
+
+def cut_wav_exact(ff, src, start_sample, end_sample, sample_rate, out):
+    """Cut a PCM track on the exact same sample grid for delivery and driver audio."""
+    af = (f"aresample={sample_rate}:first_pts=0,"
+          f"atrim=start_sample={int(start_sample)}:end_sample={int(end_sample)},"
+          "asetpts=PTS-STARTPTS")
+    r = subprocess.run([ff, "-y", "-v", "error", "-i", str(src), "-vn", "-map", "0:a:0",
+                        "-af", af, "-ar", str(int(sample_rate)), "-ac", "2",
+                        "-c:a", "pcm_s16le", "-map_metadata", "-1", str(out)],
+                       capture_output=True, text=True, encoding="utf-8")
+    if r.returncode: raise RuntimeError(r.stderr[-500:])
+
 def verify(fp, outdir, rows, lyrics, T, min_seg, max_seg):
     segs = [(r["start"], r["end"]) for r in rows]
     problems = []
@@ -243,9 +256,58 @@ def verify(fp, outdir, rows, lyrics, T, min_seg, max_seg):
     return dict(measured=[round(x, 3) for x in measured],
                 total=round(sum(measured), 3), problems=problems, split=split)
 
+def file_digest(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def cached_cut(ff, src, row, outdir, bitrate, source_hash, previous):
+    target = outdir / row["file"]
+    key = [source_hash, row["start"], row["end"], bitrate, "mp3-lame/v1"]
+    old = previous.get(target.name, {})
+    hit = (old.get("cut_key") == key and target.is_file() and not target.is_symlink()
+           and old.get("audio_sha256") == file_digest(target))
+    if not hit:
+        with tempfile.TemporaryDirectory(dir=outdir) as scratch:
+            staged = Path(scratch) / target.name
+            cut_one(ff, src, row["start"], row["end"], staged, bitrate)
+            staged.replace(target)
+    row.update(cut_key=key, audio_sha256=old["audio_sha256"] if hit else file_digest(target))
+    return hit
+
+
+def cached_cut_exact(ff, src, name, start_sample, end_sample, sample_rate, outdir,
+                     source_hash, previous):
+    target = outdir / name
+    key = [source_hash, int(start_sample), int(end_sample), int(sample_rate), "wav-s16-exact/v1"]
+    old = previous.get(name, {})
+    hit = (old.get("cut_key") == key and target.is_file() and not target.is_symlink()
+           and old.get("track_sha256") == file_digest(target))
+    if not hit:
+        with tempfile.TemporaryDirectory(dir=outdir) as scratch:
+            staged = Path(scratch) / target.name
+            cut_wav_exact(ff, src, start_sample, end_sample, sample_rate, staged)
+            staged.replace(target)
+    return hit, (old["track_sha256"] if hit else file_digest(target))
+
+
+def wav_frames(path):
+    import wave
+    with wave.open(str(path), "rb") as w:
+        return w.getnframes(), w.getframerate(), w.getnchannels()
+
+
 def main():
     ap = argparse.ArgumentParser(description="歌词感知音乐分段（切点不进唱词；默认 ComfyUI 10-15s，Tela 10-27.125s）")
     ap.add_argument("--audio", required=True)
+    ap.add_argument("--driver-audio",
+                    help="可选：独立驱动音频（如本地 Demucs 人声干声）。给出后同时按同一采样网格切出 "
+                         "PCM WAV 成片音轨 *_mix.wav 与驱动轨 *_vocals.wav，写入 audio_driver_file 等字段")
+    ap.add_argument("--sample-rate", type=int, default=48000,
+                    help="--driver-audio 模式的采样率（默认 48000）")
     ap.add_argument("--srt", required=True)
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--analysis", help="analyze_audio.py 产出的 JSON")
@@ -268,6 +330,10 @@ def main():
 
     for p, label in ((args.audio, "音频"), (args.srt, "SRT")):
         if not os.path.exists(p): sys.exit(f"找不到{label}：{p}")
+    if args.driver_audio and not os.path.exists(args.driver_audio):
+        sys.exit(f"找不到干声驱动音频：{args.driver_audio}")
+    if args.sample_rate <= 0:
+        sys.exit("--sample-rate 必须为正整数")
 
     lyrics = parse_srt(args.srt)
     ff, fp = find_exe("ffmpeg"), find_exe("ffprobe")
@@ -291,9 +357,9 @@ def main():
     bpm = args.bpm if args.bpm is not None else (info["bpm"] if info else 120.0)
     fb = args.first_beat if args.first_beat is not None else (info["first_downbeat_sec"] if info else 0.0)
 
-    max_seg = max_seg if max_seg is not None else (
+    max_seg = args.max_seg if args.max_seg is not None else (
         27.125 if args.engine == "tela" else 15.0)
-    target = target if target is not None else (args.min_seg + max_seg) / 2
+    target = args.target if args.target is not None else (args.min_seg + max_seg) / 2
     if max_seg <= args.min_seg:
         sys.exit(f"--max {max_seg:g} 必须大于 --min {args.min_seg:g}")
 
@@ -316,21 +382,58 @@ def main():
         return
 
     outdir = Path(args.outdir); outdir.mkdir(parents=True, exist_ok=True)
-    for old in outdir.glob("seg*.mp3"): old.unlink()
+    manifest_path = outdir / "cuts_manifest.json"
+    try:
+        previous = {s["file"]: s for s in json.loads(manifest_path.read_text(encoding="utf-8-sig"))["segments"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        previous = {}
+    source_hash = file_digest(args.audio)
+    driver_hash = file_digest(args.driver_audio) if args.driver_audio else None
+    # Keep optional CTC positions with their exact lyric occurrence across exports.
+    positions = {}
+    alignment = Path(args.srt).with_suffix(".align.json")
+    if alignment.is_file():
+        for item in json.loads(alignment.read_text(encoding="utf-8-sig"))["rows"]:
+            if item.get("chars") and item.get("start") is not None and item.get("end") is not None:
+                positions[(item["text"], round(item["start"], 3), round(item["end"], 3))] = item["chars"]
     segs = []
     for r in rows:
         a, b = r["start"], r["end"]
-        nm = f"seg{r['seg']:02d}_{hms(a)}-{hms(b)}.mp3"
-        r["file"] = nm
-        cut_one(ff, args.audio, a, b, outdir / nm, args.bitrate)
+        if args.driver_audio:
+            sr = int(args.sample_rate)
+            start_sample, end_sample = int(round(a * sr)), int(round(b * sr))
+            base = f"seg{r['seg']:02d}_{hms(a)}-{hms(b)}"
+            mix_nm, voc_nm = base + "_mix.wav", base + "_vocals.wav"
+            r["file"] = mix_nm
+            r.update(start_sample=start_sample, end_sample=end_sample,
+                     samples=end_sample - start_sample, sample_rate=sr)
+            reused_mix, mix_sha = cached_cut_exact(
+                ff, args.audio, mix_nm, start_sample, end_sample, sr, outdir, source_hash, previous)
+            reused_voc, voc_sha = cached_cut_exact(
+                ff, args.driver_audio, voc_nm, start_sample, end_sample, sr, outdir,
+                driver_hash, previous)
+            r.update(audio_sha256=mix_sha, audio_driver_file=voc_nm,
+                     audio_driver_sha256=voc_sha,
+                     audio_driver_start_sample=start_sample,
+                     audio_driver_samples=end_sample - start_sample)
+            reused = reused_mix and reused_voc
+            print("已复用" if reused else "已生成", mix_nm, "+", voc_nm)
+        else:
+            nm = f"seg{r['seg']:02d}_{hms(a)}-{hms(b)}.mp3"
+            r["file"] = nm
+            reused = cached_cut(ff, args.audio, r, outdir, args.bitrate, source_hash, previous)
+            print("已复用" if reused else "已生成", nm)
         ev = [{"text": tx, "local_start": round(s - a, 3), "local_end": round(e - a, 3),
                "global_start": round(s, 3), "global_end": round(e, 3)}
               for s, e, tx in lyrics if a - 1e-6 <= s and e <= b + 1e-6]
+        for event in ev:
+            chars = positions.get((event["text"], event["global_start"], event["global_end"]))
+            if chars:
+                event["chars"] = chars
         segs.append({**r,
                      "lyrics": [x["text"] for x in ev],
                      "lyric_events": ev,
                      "beats": cu.beats_in_segment(a, b)})
-        print("已生成", nm)
 
     meta = {"source": os.path.basename(args.audio), "srt": os.path.basename(args.srt),
             "bpm": bpm, "beat_sec": round(cu.beat, 4), "bar_sec": round(cu.bar, 4),
@@ -343,9 +446,30 @@ def main():
                 "onbeat": f"正拍 k%2==0（约{2*cu.beat:.2f}s）",
                 "offbeat": f"弱拍/反拍（每{cu.beat:.2f}s）"},
             "note": "beats[].local 为相对段头秒(H3段内用)，global 为原曲时间；散板/自由句以 lyric_events 字位为准。"}
+    if args.driver_audio:
+        exact_problems = []
+        for row in segs:
+            if row["file"].endswith(".wav"):
+                try:
+                    mf, mr, _ = wav_frames(outdir / row["file"])
+                    vf, vr, _ = wav_frames(outdir / row["audio_driver_file"])
+                except Exception as exc:
+                    exact_problems.append(f"seg{row['seg']} 无法读取 WAV：{exc}")
+                    continue
+                if mr != args.sample_rate or vr != args.sample_rate:
+                    exact_problems.append(f"seg{row['seg']} 采样率不一致：{mr}/{vr}")
+                if mf != row["samples"] or vf != row["samples"]:
+                    exact_problems.append(f"seg{row['seg']} 采样数不一致：{mf}/{vf}，期望 {row['samples']}")
+        if exact_problems:
+            sys.exit("双音轨采样级校验失败：" + "；".join(exact_problems[:8]))
+        meta.update({"driver_source": os.path.basename(args.driver_audio),
+                     "driver_sha256": driver_hash, "sample_rate": int(args.sample_rate),
+                     "track_format": "pcm_s16le wav sample-exact dual-track"})
     manifest = {"meta": meta, "segments": segs}
-    (outdir / "cuts_manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
-                                               encoding="utf-8")
+    with tempfile.TemporaryDirectory(dir=outdir) as scratch:
+        staged = Path(scratch) / manifest_path.name
+        staged.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        staged.replace(manifest_path)
 
     rep = verify(fp, outdir, rows, lyrics, T, args.min_seg, max_seg)
     print("\n=== ffprobe 独立校验 ===")
@@ -361,8 +485,7 @@ def main():
     if not zip_path and args.title:
         zip_path = str(outdir.parent / f"{args.title}_H3分段_{len(segs)}段_不切歌词.zip")
     if zip_path:
-        files = sorted([p for p in outdir.iterdir()
-                        if p.suffix.lower() == ".mp3" or p.name == "cuts_manifest.json"])
+        files = [manifest_path] + [outdir / row["file"] for row in segs]
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
             for p in files: z.write(p, p.name)
         print("已打包", zip_path, f"({len(files)} 个文件)")
