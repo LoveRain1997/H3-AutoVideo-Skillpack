@@ -96,6 +96,9 @@ class ReviewCoverageTests(unittest.TestCase):
                 return {e["code"] for e in result.errors}
             self.assertIn("E_PROMPT_AUDIT_INDEPENDENT_REQUIRED", errors("SELF_REVIEW"))
             self.assertIn("E_PROMPT_AUDIT_REQUEST_REQUIRED", errors("HOST_INDEPENDENT"))
+            self.assertIn("E_PROMPT_AUDIT_REQUEST_REQUIRED",
+                          errors("HOST_INDEPENDENT",
+                                 "评审调用：NO_CALL_RECORDED\n评审请求 SHA256：" + "a" * 64))
             self.assertIn("E_PROMPT_AUDIT_REQUEST_MISMATCH",
                           errors("HOST_INDEPENDENT", "评审调用：session-1\n评审请求 SHA256：bad"))
 

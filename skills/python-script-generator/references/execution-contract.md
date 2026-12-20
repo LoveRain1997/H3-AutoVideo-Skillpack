@@ -3,7 +3,7 @@
 > 原章节保留，跨章节查 [核心入口](../SKILL.md)。原文中未加链接的相对路径按原 SKILL.md 目录或 Skillpack 根解释。历史示例仅说明结构；现行引擎锁、能力决策及编译回执优先，旧备用模板不能授权切换引擎。
 
 
-# Python Script Generator（统一包 · Rev0.2 合同对齐）
+# Python Script Generator（统一包 · 合同对齐；版本以 VERSION.json 为准）
 
 > 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
 

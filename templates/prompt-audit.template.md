@@ -5,13 +5,13 @@
 审计依据：<填写母稿、storyboard/plan、素材、本轮实际读取的 Skill 原文>
 审计依据 SHA256：<h3av audit-basis 的 basis_sha256；核对实际设计、素材并完成受影响审核后登记>
 审计方式：<HOST_SUBAGENT | HOST_SESSION | HOST_INDEPENDENT(兼容) | EXTERNAL_EXPLICIT | SELF_REVIEW>
-评审调用：<实际子代理/独立会话标识或外部调用证据；无法调用写 NOT_RUN>
+评审调用：<实际子代理/独立会话标识或外部调用回执证据；未实际调用写 NO_CALL_RECORDED，不得填结论枚举>
 评审请求 SHA256：<task/prompt-review-request.md 原始字节 SHA256>
 G1 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 G2 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 
-> `G1 结论` / `G2 结论` / `G3 结论` 只能写 `PASS`、`FIX`、`BLOCK`、`REVIEW`、`NOT_RUN`、`PARTIAL`、`UNVERIFIED`、`WAIVED`。未完成时如实写未完成状态，不得写 `PASS`。模板里的尖括号是占位符，必须逐项替换；保留 `<...>` 会被结构门禁拒绝。G1 是主窗口写作前的设计就绪声明；舞蹈/短剧 G2/G3 必须交宿主原生独立子代理或独立会话（无法调用写 NOT_RUN，已审但独立性无法验证写 UNVERIFIED），仅动作迁移/Galgame无独立路径时可写 SELF_REVIEW，不冒充独立评审。请求哈希绑定 `task/prompt-review-request.md`，不是艺术评审的 `task/review-request.md`。任一 `BLOCK`/`FIX` 必须在本文件留下修复位置与 Final Recheck；未解决不得写 PASS。
+> `G1 结论` / `G2 结论` / `G3 结论` 只能写 `PASS`、`FIX`、`BLOCK`、`REVIEW`、`NOT_RUN`、`PARTIAL`、`UNVERIFIED`、`WAIVED`。未完成时如实写未完成状态，不得写 `PASS`。`评审调用` 是调用证据栏，不是结论栏：填实际子代理/独立会话标识或外部调用回执；未实际调用写 `NO_CALL_RECORDED`（独立审查路由仍会被门禁拦下），不要填 `NOT_RUN` 等结论枚举。G1/G2/G3 的结论按各自枚举独立填写；未完成写 `NOT_RUN` / `UNVERIFIED`，不得写 `PASS`。模板里的尖括号是占位符，必须逐项替换；保留 `<...>` 会被结构门禁拒绝。G1 是主窗口写作前的设计就绪声明；舞蹈/短剧 G2/G3 必须交宿主原生独立子代理或独立会话（无法调用时 G2/G3 结论写 NOT_RUN，已审但独立性无法验证写 UNVERIFIED），仅动作迁移/Galgame无独立路径时可写 SELF_REVIEW，不冒充独立评审。请求哈希绑定 `task/prompt-review-request.md`，不是艺术评审的 `task/review-request.md`。任一 `BLOCK`/`FIX` 必须在本文件留下修复位置与 Final Recheck；未解决不得写 PASS。
 
 ## G1 — Design Readiness
 
