@@ -11,8 +11,10 @@
 | 驱动干声 | `audio_driver_file` | `video_map.audio_driver_input` → `H3.ref_audios.ref_audio_0` | 只驱动 H3 表演/口型，不进成片混音 |
 
 - 工作流必须有两个独立 `LoadAudio` 节点；`audio_driver_input` 与 `audio_input` 不能指向同一节点字段。
+- 严格双音轨还要求路径隔离：`audio_input`（交付混音）不得同时进入 H3 `ref_audios`，`audio_driver_input`（干声驱动）不得同时进入最终封装 `CreateVideo.audio` / `VHS_VideoCombine.audio`。通过混音节点或额外参考槽造成交叉污染时返回 `E_AUDIO_TRACK_CROSSTALK`；导演明确要求的混音/额外参考音频必须作为可见的 scoped 例外记录，不能默认放宽。
 - 两个节点分别用不同文件名的切片，避免 ComfyUI `input` 目录互相覆盖。
-- `build.py` / `gen_build_config.py` 会拒绝缺失驱动映射、同一节点字段或 Tela 路线上的 `audio_driver_file`。
+- `audio_binding.resolve_audio_context()` 是 Discovery、Build 配置校验、编译后 `check_compiled`、`diagnose` 与 Runner preflight/runtime 的唯一音频事实入口；场景 `video_map` 先与顶层映射合并，再针对实际生效工作流判定。
+- 引擎边界：ComfyUI 支持双 LoadAudio 双音轨；Tela 仅支持单音轨，双音轨会明确拒绝（`E_AUDIO_DUAL_TRACK_UNSUPPORTED`）。在 Tela 原生双音轨或“驱动参与生成 + 交付混音独立封装”流程实现并验证前，不得把 Tela 标记为支持双音轨。
 
 ## 音源与切段
 1. 分离人声只用本地 Demucs（`htdemucs`），不调用云端分离。保留分离出的 `vocals` 与解码出的原混音，并统一到同一采样率（默认 48000 Hz）、双声道 PCM。
