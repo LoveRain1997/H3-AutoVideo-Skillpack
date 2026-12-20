@@ -1331,6 +1331,8 @@
       "L2.high_speed_camera": {
         "layer": "L2",
         "title": "高速摄影与目标重新捕捉",
+        "evidence": "candidate_mechanism",
+        "counterexample": ["无方向依据地甩镜，遮挡结束后主体复位或镜像换边"],
         "capability": "Tracking Burst、Whip Pan、Impact Cut、Camera Lag、Reacquisition、Speed Contrast 等高速运动摄影选择",
         "routes": [
           "dance",
@@ -1384,6 +1386,8 @@
       "L2.moving_hero": {
         "layer": "L2",
         "title": "Moving Hero 动态 Hero 设计",
+        "evidence": "candidate_mechanism",
+        "counterexample": ["把所有高潮变成停步摆拍，或为突出背景把运动主体缩成不可读的点"],
         "capability": "运动中完成高潮构图；摄影机不必停，但保留脸、轮廓或动作峰值锚点与运动触发",
         "routes": [
           "dance",
@@ -1990,6 +1994,8 @@
         "layer": "L3",
         "case": true,
         "title": "巨神高达提示词语料索引",
+        "evidence": "prompt_text_only",
+        "counterexample": ["将案例建筑占比、机械结构、冲击帧数或尾部余量固定到普通镜头"],
         "capability": "63 条 Ref2VA 的机制索引：Look Block、参考清障、尺度/数量锁、逐镜标签块、受击与环境账本",
         "routes": [
           "dance",

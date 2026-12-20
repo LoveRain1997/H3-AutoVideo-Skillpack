@@ -257,6 +257,26 @@ class ReadingPlanIsolation(unittest.TestCase):
 
 
 class ShotLevelIsolation(unittest.TestCase):
+    def test_scope_binds_real_timeline_ids_group_and_full_chapter(self):
+        shots = [{"id": "SEG01-SH01", "shot_id": "catalog", "start": 0, "end": 1,
+                  "knowledge_refs": ["L2.high_speed_camera"]},
+                 {"id": "SEG01-SH02", "shot_id": "catalog", "start": 1, "end": 2}]
+        root = _make_project({"select": ["L2.high_speed_camera"]},
+                             {"task/storyboard.json": {"segments": [{"id": "SEG01", "shots": shots}]}})
+        intent = {"style_brief": {"shot_groups": [{"container_id": "SEG01", "shots": ["SEG01-SH01"],
+                                                   "purpose": "reacquire"}]}}
+        ctx = ka.direction_scope(root, "dance", intent)
+        self.assertEqual(ctx["shots"][0]["source"], "task/storyboard.json#/segments/0/shots/0")
+        self.assertEqual(ctx["shots"][0]["groups"], [0])
+        f = ctx["modules"]["L2.high_speed_camera"]["files"][0]
+        self.assertGreater(f["end_line"], f["start_line"])
+        self.assertEqual(len(f["sha256"]), 64)
+        local = ka.direction_scope(root, "dance", intent, shot_ids=["SEG01-SH02"])
+        self.assertEqual(local["groups"], {})
+        self.assertEqual(local["modules"], {})
+        self.assertEqual(local["shots"][0]["knowledge"], [])
+
+
     def test_shot_injects_only_declared_authorized_modules(self):
         storyboard = {"segments": [{"id": "SEG01", "shots": [
             {"shot_id": "SH01", "knowledge_refs": ["L2.high_speed_camera"]},

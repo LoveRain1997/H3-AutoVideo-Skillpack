@@ -199,6 +199,51 @@ class PlanDerivationTests(unittest.TestCase):
 
 
 class RequestEvidenceTests(unittest.TestCase):
+    def test_active_picture_budget_and_request_order(self):
+        graph = {
+            "1": {"class_type": "LoadImage", "inputs": {"image": "a.png"}},
+            "2": {"class_type": "LoadImage", "inputs": {"image": "b.png"}},
+            "3": {"class_type": "LoadImage", "inputs": {"image": "unused.png"}},
+            "4": {"class_type": "PrimitiveStringMultiline", "inputs": {"value": "original"}},
+            "5": {"class_type": "MiniMaxH3ReferenceToVideo", "inputs": {
+                "ref_images.ref_image_1": ["2", 0], "prompt": ["4", 0], "ref_images.ref_image_0": ["1", 0]}},
+            "6": {"class_type": "CreateVideo", "inputs": {"video": ["5", 0]}}}
+        vm = {"video_output": {"node": "6"}, "prompt": {"node": "4", "field": "value"},
+              "image_input_slots": [{"node": str(i)} for i in (1, 2, 3)]}
+        self.assertEqual(ere.picture_budget(graph, "comfyui", vm, 3),
+                         {"selected": 3, "capacity": 2, "state": "overflow"})
+        self.assertFalse(ere.cf_binding_errors(graph, vm, "original", ["a.png", "b.png"]))
+        self.assertTrue(ere.cf_binding_errors(graph, vm, "original", ["b.png", "a.png"]))
+        self.assertTrue(ere.cf_binding_errors(graph, vm, "original", ["a.png"]))
+        self.assertTrue(ere.cf_binding_errors(graph, vm, "changed", ["a.png", "b.png"]))
+        graph["5"]["inputs"]["prompt"] = ["3", 0]
+        self.assertTrue(ere.cf_binding_errors(graph, vm, "original", ["a.png", "b.png"]))
+        tela = {"7": {"class_type": "TelaVideo", "inputs": {"ref_image_0": "", "ref_image_1": ""}}}
+        self.assertEqual(ere.picture_budget(tela, "tela", {}, 1)["state"], "fits")
+        self.assertEqual(ere.picture_budget({}, "comfyui", {}, 0)["state"], "unknown")
+
+    def test_tela_job_body_and_order_are_bound_beyond_internal_hash(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            write_json(p / "project.json", {"engine": "tela", "scenes": [{"id": "A", "prompt": "approved"}]})
+            images = []
+            for i in (1, 2):
+                images.append({"label": f"<Picture {i}>", "submitted_file": f"{i}.png",
+                               "sha256": str(i)*64})
+            write_json(p / "reference-resolution.json", {"segments": {"A": {"references": [
+                {"file_sha256": image["sha256"]} for image in images]}}})
+            def check(prompt="approved", refs=None, rows=images):
+                doc = ere.build_evidence(p, job_key="scene:A", run_id="run", engine="tela",
+                    transport="http", endpoint="/generate", payload={"refs": refs or ["1.png", "2.png"],
+                    "prompt": prompt}, prompt=prompt, prompt_id="a", inputs=rows)
+                ere.write_evidence(p, "run", "scene:A", doc)
+                return ere.verify_run_evidence(p, "run")["ok"]
+            self.assertTrue(check())
+            self.assertFalse(check(prompt="unexpected"))
+            self.assertFalse(check(refs=["2.png", "1.png"]))
+            self.assertFalse(check(rows=[dict(images[0], sha256="0"*64), images[1]]))
+
+
     def test_comfy_chain_evidence_roundtrip_and_tamper_detection(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

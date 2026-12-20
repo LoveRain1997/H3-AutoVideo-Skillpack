@@ -273,6 +273,8 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
         "route": route,
         "director_stand": director_stand_block(route),
         "director_intent": intent,
+        "direction_scope": basis["direction_scope"],
+        "review_job_inputs": basis["review_job_inputs"],
         # Load only the current route's question set plus the declared intent layers;
         # do not inject unrelated route guides or the entire self-audit document.
         "audit_protocol": audit_protocol(route),
@@ -300,6 +302,11 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
             "(excessive transformation such as cutting every second when the goal is intense rhythm), and "
             "intent idling (fields exist but acting, camera, editing and sound do not express them). "
             "Tie defects to a specific scene/prompt and the exact intent item they fail. "
+            "review_job_inputs 仅为已有的静态发现结果。按段核对资产、正式次序与可用槽，缺证据须标明，不能声称已提交。"
+            "G2 先独立质疑设计，按 direction_scope.shots 的 source 和 groups 对照原文，"
+            "检查尺度、动作机制、摄影焦点和局部授权。案例只借机制，跨媒介只接指定方向、形状或节奏。"
+            "G3 按全片目标逆查每个 Job 六字段中适用的决定，检查遗漏、矛盾、越权新增和接缝。"
+            "缺陷写明 source/字段、镜头与时间、原句、严重性、最小返修范围和受影响下游。"
             "G2 对比原文与每份实际提示词。若有逐镜索引，按当前路线的 shots[].focus 选择 questions。"
             "同一 Job 共用的槽位、时钟和参数只核一次，各镜可引用该事实并说明差异。"
             "专项仅在适用处展开。若原文与索引冲突或正文擅加内容，以原始证据为准并报告。"
@@ -321,7 +328,7 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
         ),
     }
     after = cd.audit_basis(project, route)
-    if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256")):
+    if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "review_job_inputs")):
         raise ValueError("audit inputs changed during packet creation")
     return request, basis
 

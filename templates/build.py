@@ -1707,13 +1707,18 @@ def _scope_hits_value(value, sid: str, index: int) -> bool:
 
 def _comfy_slot_label(scene_map: dict, i: int) -> str:
     """ComfyUI 的图片输入槽：按真实映射的节点号 + 字段给出（字段里 {i} 就地展开）。"""
+    slots = (scene_map or {}).get("image_input_slots")
+    if isinstance(slots, list):
+        if i >= len(slots) or not isinstance(slots[i], dict):
+            return ""
+        return f"{slots[i].get('node')}:{slots[i].get('field') or 'image'}"
     ii = (scene_map or {}).get("image_input")
     if not isinstance(ii, dict):
         return ""
     node = ii.get("node")
-    field = str(ii.get("field") or "image")
+    field = str(ii.get("placeholder_field") or ii.get("field") or "image")
     if "{i}" in field:
-        field = field.replace("{i}", str(i))
+        field = field.replace("{i}", str(i + int(ii.get("start_index") or 0)))
     elif i:
         field = f"{field}_{i}"
     return f"{node}:{field}"

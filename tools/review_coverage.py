@@ -114,6 +114,10 @@ def verify_packet(raw, basis, route):
     for field in ("prompt_sha256", "basis_sha256", "review_targets", review_key):
         if field not in basis or packet.get(field) != basis[field]:
             raise ValueError(f"审核请求 {field} 未覆盖当前审核范围")
+    if packet.get("review_job_inputs") != basis.get("review_job_inputs"):
+        raise ValueError("已审核的工作流、输入次序或参数发生变化")
+    if packet.get("direction_scope") != basis.get("direction_scope"):
+        raise ValueError("审核请求缺少当前镜头授权范围或来源定位")
     def compare(key, expected):
         texts = packet.get(key)
         if not isinstance(texts, dict) or set(texts) != set(expected):
@@ -518,6 +522,48 @@ def sync_pending(root, basis, *, create_missing: bool = True):
             return "审核批次：" + json.dumps(row, ensure_ascii=False)
         return m[0]
 
+    # Split only independently attributable shot evidence. Never move an old
+    # verdict onto new text or retain it after a design/material change.
+    if prompts and not design and basis.get("route") in INDEPENDENT_VIDEO_ROUTES:
+        review = basis.get(basis["route"] + "_review", {})
+        owners = {(s["job_id"], s["shot_id"]): s["prompt"] for s in review.get("shots", [])}
+
+        def split_batch(match):
+            try:
+                mark = json.loads(match[1])
+                files = mark["files"]
+                if (mark.get("status") != "PASS" or mark.get("basis_sha256") != basis["basis_sha256"]
+                        or not set(files) <= targets.keys()):
+                    return match[0]
+                keep = {k:v for k,v in files.items() if targets[k] == v}
+                stale = {k:v for k,v in files.items() if k not in keep}
+                if not keep or not stale:
+                    return match[0]
+                proofs = {}
+                for line in match[2].splitlines():
+                    if not line.strip():
+                        continue
+                    m = re.fullmatch(r"镜头复核[ \t]*[:：][ \t]*(.+)", line)
+                    if not m:
+                        return match[0]
+                    proof = json.loads(m[1])
+                    key = proof["job_id"], proof["shot_id"]
+                    if key in proofs or owners.get(key) not in files:
+                        return match[0]
+                    proofs[key] = line
+                if set(proofs) != {k for k,v in owners.items() if v in files} or not proofs:
+                    return match[0]
+                preserved = [line for key,line in proofs.items() if owners[key] in keep]
+                if not preserved:
+                    return match[0]
+                def header(paths, status):
+                    return "审核批次：" + json.dumps({**mark, "files": paths, "status": status}, ensure_ascii=False)
+                return "\n".join([header(keep, "PASS"), *preserved, header(stale, "NOT_RUN"), ""])
+            except (KeyError, TypeError, ValueError, AttributeError):
+                return match[0]
+
+        rest = re.sub(r"(?ms)^审核批次[ \t]*[:：][ \t]*([^\n]+)\n(.*?)(?=^审核批次[ \t]*[:：]|^##\s+G3\b|\Z)",
+                      split_batch, rest)
     rest = re.sub(r"(?m)^审核批次[ \t]*[:：][ \t]*(.+)$", batch, rest)
     remaining = sorted(set(targets) - seen)
     if remaining:

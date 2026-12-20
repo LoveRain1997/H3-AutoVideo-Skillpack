@@ -90,6 +90,25 @@ def prompt_set_digest(root: Path, route: str | None = None) -> str | None:
     return h.hexdigest()
 
 
+def review_job_inputs(root, route):
+    """Only material DICI facts, excluding timestamps and unselected candidates."""
+    path = root / "task/capability-discovery.json"
+    if not path.is_file() or route not in ("dance", "drama", "motion_transfer"):
+        return {}
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError("capability discovery outside project")
+    doc = load_json(path)
+    if not isinstance(doc, dict) or not isinstance(doc.get("jobs", {}), dict):
+        raise ValueError("invalid capability discovery")
+    if doc.get("mode") != route:
+        return {}
+    keys = ("workflow", "route_mode", "seconds", "picture_budget", "picture_order",
+            "picture_assets", "picture_roles", "audio_file", "effective_parameters", "model_binding_errors")
+    return {"scope": "static_discovery_only", "engine": doc.get("engine"),
+            "jobs": {sid: {k: job[k] for k in keys if k in job}
+                     for sid, job in doc.get("jobs", {}).items()}}
+
+
 def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     """Snapshot the existing design inputs, not review outputs or runtime state.
 
@@ -258,6 +277,8 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     payload = {"route": route, "material_state": material_state, "inputs": rows,
                "director_intent": intent_resolution,
                "review_policy_sha256": policy_hash}
+    import knowledge_architecture as ka
+    payload["direction_scope"] = ka.direction_scope(root, route, intent_resolution.get("intent"))
     review = rc.shot_review(root, route) if route in rc.INDEPENDENT_VIDEO_ROUTES else None
     if review and review.get("singing"):
         payload["singing_source_sha256"] = review["singing"]["source_sha256"]
@@ -269,6 +290,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "director_intent": intent_resolution,
             "prompt_sha256": prompt_set_digest(root, route),
             "review_targets": rc.targets(root, route),
+            "review_job_inputs": review_job_inputs(root, route),
             **({f"{route}_review": review} if review is not None else {}),
             "review_receipt_path": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
             "material_read_plan": material_read_plan,
@@ -1006,6 +1028,21 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if (root / "project.json").is_file():
+            from h3_rules.prompt_contract import parse_prompt
+            try:
+                scenes = load_json(root / "project.json")["scenes"]
+                prefix = "job" if route == "drama" else "seg"
+                if len(scenes) != len(rc.targets(root, route)):
+                    res.add("prompt_audit", "STALE", "实际 Job 数与审核范围不同，重新构建",
+                            "E_COMPILED_PROMPT_DRIFT", error=True)
+                for index, sc in enumerate(scenes, 1):
+                    rel = f"prompts/{prefix}{index:02d}.md"
+                    body = parse_prompt((root / rel).read_text(encoding="utf-8-sig")).body
+                    if not body or body != sc.get("prompt"):
+                        res.add("prompt_audit", "STALE", f"{rel} 与已编译 {sc.get('id')} 正文不同，重新构建",
+                                "E_COMPILED_PROMPT_DRIFT", error=True)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                res.add("prompt_audit", "BLOCKED", str(exc), "E_COMPILED_PROMPT_DRIFT", error=True)
             if route == "dance":
                 import dance_singing
                 try:

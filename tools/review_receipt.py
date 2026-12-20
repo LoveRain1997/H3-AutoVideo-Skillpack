@@ -344,7 +344,7 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
         if errors:
             raise ValueError(errors[0]["reason"])
     after = cd.audit_basis(root, route)
-    if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256")):
+    if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "review_job_inputs")):
         raise ValueError("review target changed during review; result not applied")
     if (audit_path.read_bytes() if audit_path.is_file() else None) != prior_bytes:
         raise ValueError("creator audit changed during review; result not applied")

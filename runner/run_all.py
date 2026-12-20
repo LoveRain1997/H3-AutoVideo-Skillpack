@@ -2536,7 +2536,7 @@ class TelaCliClient(TelaClient):
         self._log_inputs(req)
         prompt_file = self.workdir / "prompts" / (req["tag"] + ".txt")
         prompt_file.parent.mkdir(parents=True, exist_ok=True)
-        prompt_file.write_text(req["prompt"], encoding="utf-8")   # @file：不受命令行长度与编码影响
+        prompt_file.write_bytes(req["prompt"].encode("utf-8"))   # @file：不受命令行长度与编码影响
         args = ["render", "--window-frames", str(self.window_frames),
                 "--window-rope", self.window_rope]
         if self.window_overlap > 0:
@@ -2557,6 +2557,7 @@ class TelaCliClient(TelaClient):
         jid = f"{req['nid']}~cli-{req['tag']}"
         self._record_request(req, endpoint="tela render", prompt_id=jid,
                              extra_payload={"argv": list(args), "prompt_file": prompt_file.as_posix(),
+                                            "prompt_file_sha256": sha256_file(prompt_file),
                                             "refs": req["refs"], "body": req.get("body") or {}})
         self.render_started = time.monotonic()
         self.render_oom = False
@@ -4231,6 +4232,11 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                 problems = addguide_wiring_errors(g, key)
                 if problems:
                     fail("；".join(problems))
+            if key.startswith("scene:") and engine_name == "comfyui":
+                import engine_request_evidence as ere
+                problems = ere.cf_binding_errors(g, mapping, prompt, refs)
+                if problems:
+                    fail(f"{key}: " + "；".join(problems))
             state.set(key, fingerprint, "intent")            # 先持久化提交意图
             try:
                 pid = client.submit(g)                       # 再提交
@@ -5670,6 +5676,11 @@ def main():
                            "当前执行层不做伪窗口，请先拆成独立 Job")
             else:
                 pre.append(f"视频段 {sid}: 未知 render_strategy={st!r}")
+        import engine_request_evidence as ere
+        budget = ere.picture_budget(sg(sc), engine, sc.get("video_map") or cfg.get("video_map") or {},
+                                    len(sc.get("ref_assets") or []) + len(sc.get("ref_files") or []))
+        if budget["state"] == "overflow":
+            pre.append(f"{sid}: {budget['selected']} 张参考图超出当前工作流 {budget['capacity']} 槽")
         for r in sc.get("ref_assets") or []:
             if r not in defined_assets:
                 pre.append(f"视频段 {sid} 引用未定义资产 {r}")

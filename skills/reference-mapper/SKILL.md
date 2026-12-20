@@ -10,6 +10,8 @@ description: Inspect actual reference assets and assign explicit identity, world
 
 ## 阶段执行卡
 
+写词前查看 DICI 逐 Job 的 `picture_budget`、`picture_assets`、`picture_order`、`picture_roles`。先算本次实际选择的工作流可用槽，再按本镜失败代价取舍。资产库、用于制作分镜的母图、获批预演、正式发送的 Picture 分开记录。只用于制作预演的图不重复占槽；必须独立锁定的人物和场景保留原权威。未用满合法，容量未知须查实际工作流。超限回到 per_segment 或改用受支持的控制方式，核对输入顺序再编译，禁止截断、隐式捆绑或偷偷换引擎。
+
 1. 根据用户提供的素材身份、权责、导演计划与文件事实登记参考，不强制 AI 识图。无法从文字确定的关键素材身份由用户说明；不凭文件名猜测。不得读取运行时生成截图或软参考宫格做 AI 视觉审查，也不寻找其他视觉 AI；短剧生成前的真实图片分镜预演按 `IMAGE_GEN.md` 的逐页视觉检查执行，不写入正式 reference-map。裁脸图不能独立提供完整身体信息。
 2. 为每张图建立对象、控制维度、时间范围、不继承项。用户指定的主参考在授权维度内为视觉事实，不用文字重建脸型、发型、衣服或背景。允许用户明确要求的变化，记录冲突裁决；不凭技术偏好改动身份或场景。
 3. 统一素材身份：源文件先用 `h3av assets add P --file <源文件> --kind source_video`（现有 `asset_manager.py`）登记进 `assets/manifest.json`，由清单管理 asset_id、路径、媒体类型、哈希与状态。在 `task/reference-map.json` 写实际素材、角色、`asset_id`、scopes、资产职责和 per_segment 绑定；存在 manifest 时每条参考权责必须带已登记 `asset_id`，`source` 必须与 manifest 路径一致。素材被修改或旧哈希失效时由生成器报错，不静默沿用旧凭证。共享 Core 启用时，同一权责写入现有 reference-registry，registry 决定权责，map 决定执行位置。字段、角色值及合法示例以 schema 和详细原文为准。
