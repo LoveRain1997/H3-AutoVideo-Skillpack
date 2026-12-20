@@ -52,6 +52,7 @@ class AudioBindingContext:
     reference_binding: dict | None
     reference_fact: dict = field(default_factory=dict)
     delivery_fact: dict = field(default_factory=dict)
+    crosstalk_evidence: tuple = ()
 
     def to_dict(self):
         return {
@@ -60,9 +61,12 @@ class AudioBindingContext:
             "delivery_binding": self.delivery_binding, "driver_binding": self.driver_binding,
             "reference_binding": self.reference_binding,
             "reference_fact": self.reference_fact, "delivery_fact": self.delivery_fact,
+            "crosstalk_evidence": list(self.crosstalk_evidence),
         }
 
     def available(self):
+        if self.crosstalk_evidence:
+            return False
         facts = [f for f in (self.reference_fact, self.delivery_fact)
                  if f and not f.get("not_applicable")]
         if not facts:
@@ -89,6 +93,23 @@ class AudioBindingContext:
                 "reason": "Tela 未实现双音轨；仅 ComfyUI 双 LoadAudio 支持 audio_driver_file",
             })
             return out
+        if self.mode == "dual_track" and self.crosstalk_evidence:
+            selected_node = "/".join(str(x) for x in (
+                (self.delivery_binding or {}).get("node"), (self.driver_binding or {}).get("node")) if x)
+            old = expected.get("reference_fact") if isinstance(expected, dict) else None
+            return [{
+                "code": "E_AUDIO_TRACK_CROSSTALK", "stage": stage, "scene": scene_id,
+                "audio_mode": self.mode,
+                "selected_mapping": "audio_input+audio_driver_input",
+                "selected_node": selected_node,
+                "expected_mapping": "audio_input->mux; audio_driver_input->H3_ref",
+                "expected_node": f"{(self.delivery_binding or {}).get('node')}->mux;{(self.driver_binding or {}).get('node')}->H3_ref",
+                "target_node": None, "target_field": "CreateVideo.audio / ref_audios",
+                "discovery_result": (old or {}).get("available") if isinstance(old, dict) else None,
+                "compiled_result": False, "root_cause": "audio_track_crosstalk",
+                "reason": "dual-track audio paths are not isolated: " + "; ".join(self.crosstalk_evidence),
+                "evidence": list(self.crosstalk_evidence),
+            }]
         for kind, fact in (("reference", self.reference_fact), ("delivery", self.delivery_fact)):
             if not fact or fact.get("not_applicable"):
                 continue
@@ -333,7 +354,9 @@ def resolve_audio_context(effective_scene, effective_video_map, effective_graph,
         ref_fact = dict(common)
         del_fact = dict(common, target_node=delivery_target_node, target_field=delivery_target_field,
                         selected_mapping="audio_input", expected_mapping="audio_input")
+        crosstalk = []
     elif not gf.node_is_load_audio(graph, delivery_binding):
+        crosstalk = []
         del_fact = _fact(False, "audio_input must map a LoadAudio.audio node",
                          selected_mapping="audio_input", selected_node=dnode,
                          expected_mapping="audio_input", expected_node=dnode,
@@ -344,6 +367,7 @@ def resolve_audio_context(effective_scene, effective_video_map, effective_graph,
                          expected_mapping="audio_driver_input", expected_node=rnode,
                          target_node=h3_node, target_field=h3_field)
     elif not gf.node_is_load_audio(graph, driver_binding):
+        crosstalk = []
         ref_fact = _fact(False, "audio_driver_input must map a LoadAudio.audio node",
                          selected_mapping="audio_driver_input", selected_node=rnode,
                          expected_mapping="audio_driver_input", expected_node=rnode,
@@ -354,6 +378,7 @@ def resolve_audio_context(effective_scene, effective_video_map, effective_graph,
                          expected_mapping="audio_input", expected_node=dnode,
                          target_node=delivery_target_node, target_field=delivery_target_field)
     elif path_error:
+        crosstalk = []
         ref_fact = _fact(None, path_error, selected_mapping="audio_driver_input", selected_node=rnode,
                          expected_mapping="audio_driver_input", expected_node=rnode,
                          target_node=h3_node, target_field=h3_field)
@@ -400,9 +425,30 @@ def resolve_audio_context(effective_scene, effective_video_map, effective_graph,
                              target_node=delivery_target_node, target_field=delivery_target_field,
                              code=None if ok else "E_AUDIO_DELIVERY_BINDING",
                              root_cause=None if ok else "audio_delivery_wiring_mismatch")
+        # Reverse-path isolation: both positive routes may exist while a custom
+        # workflow also cross-feeds the wrong LoadAudio through a mix node or an
+        # extra reference slot.  Strict dual-track requires isolated tracks.
+        h3_ref_pred = (lambda nid, f, node: str(node.get("class_type") or "").startswith("MiniMaxH3")
+                       and (f.startswith("ref_audios.ref_audio_") or f.startswith("ref_audio_")))
+        mux_pred = lambda nid, f, node: f == "audio" and node.get("class_type") in ("CreateVideo", "VHS_VideoCombine")
+        crosstalk = []
+        # Only classify cross-talk after both intended positive routes are proved.
+        # If delivery is simply wrong, keep the precise delivery/reference error.
+        if ref_fact.get("available") is True and del_fact.get("available") is True:
+            if h3 and _reaches(graph, delivery_binding, conditioning, h3_ref_pred):
+                crosstalk.append("audio_input (delivery) also reaches H3 reference audio")
+            if delivery_target_node is not None and _reaches(graph, driver_binding, active, mux_pred):
+                crosstalk.append("audio_driver_input (driver) also reaches final mux audio")
+        if crosstalk:
+            message = "dual-track cross-track contamination: " + "; ".join(crosstalk)
+            ref_fact = dict(ref_fact, available=False, allowed=False, reason=message,
+                            code="E_AUDIO_TRACK_CROSSTALK", root_cause="audio_track_crosstalk")
+            del_fact = dict(del_fact, available=False, allowed=False, reason=message,
+                            code="E_AUDIO_TRACK_CROSSTALK", root_cause="audio_track_crosstalk")
 
     return AudioBindingContext(engine, mode, delivery_file, driver_file,
-                               delivery_binding, driver_binding, ref_binding, ref_fact, del_fact)
+                               delivery_binding, driver_binding, ref_binding, ref_fact, del_fact,
+                               tuple(crosstalk))
 
 
 def encode_diagnostic(diag):
@@ -461,7 +507,7 @@ def diff_context(expected, current):
         return {"expected": expected, "current": current} if expected != current else {}
     out = {}
     for key in ("engine", "mode", "delivery_file", "driver_file",
-                "delivery_binding", "driver_binding", "reference_binding"):
+                "delivery_binding", "driver_binding", "reference_binding", "crosstalk_evidence"):
         if expected.get(key) != current.get(key):
             out[key] = {"discovery": expected.get(key), "compiled": current.get(key)}
     for key in ("reference_fact", "delivery_fact"):

@@ -5694,7 +5694,7 @@ def main():
             else:
                 pre.append(f"视频段 {sid}: 未知 render_strategy={st!r}")
         import engine_request_evidence as ere
-        budget = ere.picture_budget(sg(sc), engine, sc.get("video_map") or cfg.get("video_map") or {},
+        budget = ere.picture_budget(sg(sc), engine, scene_map(sc),
                                     len(sc.get("ref_assets") or []) + len(sc.get("ref_files") or []))
         if budget["state"] == "overflow":
             pre.append(f"{sid}: {budget['selected']} 张参考图超出当前工作流 {budget['capacity']} 槽")

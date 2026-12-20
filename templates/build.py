@@ -1354,10 +1354,11 @@ def addguide_wiring_errors(graph: dict | None, label: str) -> list[str]:
     return errs
 
 
-def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None) -> list[str]:
+def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None, *, cfg: dict) -> list[str]:
     """Runner 提交前预检的同款规则，提前到构建期；另加 Runner 会静默放过的情况。
 
     produced: 这些路径视为「运行时会由本工程的其他段产出」，可以暂不存在；缺省按 scenes 推算。
+    cfg: 必填的工程源配置；用于定位 Skillpack 根目录和加载共享模块，禁止传空字典代替。
     """
     errs: list[str] = []
     assets = project.get("assets") or []
@@ -1464,6 +1465,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
     if produced is None:
         produced = {f"segments/{x.get('id')}.mp4" for x in scenes}
     audio_mod = load_skill_module(cfg, "audio_binding")
+    ej = load_skill_module(cfg, "effective_job")
     audio_diags = []
     for sc in scenes:
         sid = sc.get("id", "?")
@@ -1507,25 +1509,31 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         if sc.get("audio_file") and caps.get("audio_input") == "unsupported":
             errs.append(f"{w}: 配置了 audio_file，但 capabilities.audio_input 是 unsupported")
         scene_graph = graph_for(sc.get("video_workflow") or project.get("video_workflow"), f"段 {sid}")
+        effective_scene_graph = scene_graph
+        if scene_graph is not None and sc.get("parameters"):
+            try:
+                effective_scene_graph = ej.apply_patch(scene_graph, sc.get("parameters") or {})
+            except Exception as exc:
+                errs.append(f"{w}: 段级生效参数无法应用到工作流：{exc}")
+        mp_eff = audio_mod.merge_video_map(vm, sc.get("video_map"))
         if scene_graph is not None:
-            mp_eff = audio_mod.merge_video_map(vm, sc.get("video_map"))
-            a_ctx = audio_mod.resolve_audio_context(sc, mp_eff, scene_graph, engine)
+            a_ctx = audio_mod.resolve_audio_context(sc, mp_eff, effective_scene_graph, engine)
             audio_diags.extend(a_ctx.diagnostics("build_config", sid))
-        if sc.get("addguide") and scene_graph is not None:
-            errs.extend(addguide_wiring_errors(scene_graph, f"{label} 段 {sid}"))
+        if sc.get("addguide") and effective_scene_graph is not None:
+            errs.extend(addguide_wiring_errors(effective_scene_graph, f"{label} 段 {sid}"))
         if sc.get("video_workflow"):
-            g = graph_for(sc["video_workflow"], f"段 {sid}.video_workflow")
-            mp = sc.get("video_map") or vm
+            g = effective_scene_graph
             if g is not None:
-                if not mp.get("prompt") or not mp.get("video_output"):
+                if not mp_eff.get("prompt") or not mp_eff.get("video_output"):
                     errs.append(f"{w}: 段级 video_map 必须含 prompt 与 video_output")
-                check_map_against_graph(mp, g, f"{label} 段 {sid}.video_map", errs)
-                check_res_wiring(f"段 {sid}.video_map", mp, g)
+                check_map_against_graph(mp_eff, g, f"{label} 段 {sid}.video_map", errs)
+                check_res_wiring(f"段 {sid}.video_map", mp_eff, g)
         elif sc.get("video_map") and top_graph:
-            check_map_against_graph(sc["video_map"], top_graph, f"{label} 段 {sid}.video_map", errs)
-            check_res_wiring(f"段 {sid}.video_map", sc["video_map"], top_graph)
+            map_graph = effective_scene_graph if effective_scene_graph is not None else top_graph
+            check_map_against_graph(mp_eff, map_graph, f"{label} 段 {sid}.video_map", errs)
+            check_res_wiring(f"段 {sid}.video_map", mp_eff, map_graph)
         n_pics = len(files) + len(refs)
-        vi = (sc.get("video_map") or vm).get("video_input")
+        vi = mp_eff.get("video_input")
         if isinstance(vi, dict) and vi.get("field") == "chain_last_frame":
             errs.append(f"{w}: video_map.video_input 还是 chain_last_frame（自动末帧图片），该字段已废弃；"
                         "需要身体状态时用 reference-map.per_segment.runtime_refs 显式截帧作普通参考，"
@@ -2864,7 +2872,7 @@ def build_variants(cfg: dict, project: dict, graphs: dict, root: Path, extra_pro
                 for s in vp["scenes"]
                 if s.get("video_ref") and not (root / s["video_ref"]).is_file() and s["video_ref"] not in inside]
         fail_list(f"variants[{name}] 预检失败：",
-                  precheck(vp, graphs, root, f"variants[{name}]", produced=produced) + deps)
+                  precheck(vp, graphs, root, f"variants[{name}]", produced=produced, cfg=cfg) + deps)
         out.append((root / (v.get("file") or f"project_{name}.json"), vp))
     return out
 
@@ -2894,12 +2902,13 @@ def check_workflow_inputs(cfg: dict, root: Path, scenes: list[dict]) -> None:
         return cache[name]
 
     errs: list[str] = []
+    audio_mod = load_skill_module(cfg, "audio_binding")
     default_wf = cfg.get("video_workflow") or "workflow.api.json"
-    plans = [("top", default_wf, cfg.get("video_map") or {})]
+    top_vm = cfg.get("video_map") or {}
+    plans = [("top", default_wf, top_vm)]
     for sc in scenes:
-        vm = sc.get("video_map") or {}
-        if vm:
-            plans.append((sc.get("id"), sc.get("video_workflow") or default_wf, vm))
+        plans.append((sc.get("id"), sc.get("video_workflow") or default_wf,
+                      audio_mod.merge_video_map(top_vm, sc.get("video_map"))))
     seen_plans = set()
     for sid, wf, vm in plans:
         key = (wf, json.dumps(vm, sort_keys=True))
@@ -4214,7 +4223,7 @@ def main() -> int:
         for w in pre_warns:
             print(f"WARN {w}")
         notes.extend(f"预检提示：{w}" for w in pre_warns)
-        fail_list("预检失败：", precheck(project, graphs, root, "project", produced=produced))
+        fail_list("预检失败：", precheck(project, graphs, root, "project", produced=produced, cfg=cfg))
         variants = build_variants(cfg, project, graphs, root, extra_produced=produced)
 
         # ComfyUI 工程：本机装了 Tela 就顺带把 Tela 方案补齐，产出同时兼容两种引擎。
