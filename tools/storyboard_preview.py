@@ -22,6 +22,7 @@ REPO = Path(__file__).resolve().parents[1]
 import sys  # noqa: E402
 sys.path.insert(0, str(REPO / "tools"))
 import image_engine_adapter as iea  # noqa: E402
+import storyboard_continuity as sc  # noqa: E402
 FIELDS = re.compile(r"(?im)^\s*(subject_definitions|summary|retention_analysis|detailed_description|integrated_multimodal_description|overall_soundscape|non_diegetic_music)\s*[:：][ \t]*")
 SHOTS = re.compile(r"(?m)^\s*\[Shot\s+(\d+)\][ \t]*([^\n]*)")
 RATIOS = {"1:1": "1:1 (Square)", "3:2": "3:2 (Photo)", "4:3": "4:3 (Standard)",
@@ -44,7 +45,7 @@ def _action_identity(moment):
     if not isinstance(moment, dict):
         return None
     out = {k: moment[k] for k in ("id", "shot", "scene_time", "job_local_time", "purpose", "note",
-                                   "state_ref", "camera_ref", "depends_on")
+                                   "state_ref", "camera_ref", "depends_on", "visual_depends_on")
            if moment.get(k) is not None}
     return out
 
@@ -52,9 +53,16 @@ def _action_identity(moment):
 def _action_order(rows):
     """Stable topological order by dependency edge; ties fall back to (scene_time, id)."""
     by_id = {r["id"]: r for r in rows}
+    # Only same-Shot moments order the action DAG; a cross-Shot source is another node's business.
     deps = {r["id"]: {d.get("moment_id") if isinstance(d, dict) else str(d)
-                      for d in (r.get("depends_on") or [])}
+                      for d in (r.get("depends_on") or []) if not (isinstance(d, dict) and d.get("source"))}
             for r in rows}
+    # Same-Shot dependencies must point at a declared moment of this Shot; the shared graph
+    # resolver reports cross-Shot sources.
+    for rid, wanted in deps.items():
+        for did in sorted(wanted):
+            if did not in by_id:
+                raise ValueError(f"action moment {rid} depends on unknown moment {did!r}")
     ordered = []
     ready = sorted([r for r in rows if not (deps[r["id"]] & set(by_id))],
                    key=lambda r: (float(r.get("scene_time") or 0), r["id"]))
@@ -76,7 +84,9 @@ def action_moments(scene, shot=None):
     """Director-declared key action states of a Shot (from project.json action_previsualization).
 
     Built from drama-plan Shot.action_previsualization; no keyword guessing and no fixed count.
-    Dependency edges must reference declared moments of the same Shot; cycles are rejected.
+    Same-Shot dependency edges must reference declared moments of the same Shot; cycles are
+    rejected. Items addressed by ``{source, inherit}`` are cross-Shot stills: they do not order
+    the action DAG and are validated by storyboard_continuity.resolve_edges.
     A Shot may declare any number of moments; pack() splits them into pure-image montages of
     at most MAX_ACTION_PANELS panels following this topological / Scene-clock order.
     """
@@ -105,11 +115,20 @@ def action_moments(scene, shot=None):
         for key in ("state_ref", "camera_ref"):
             if m.get(key):
                 row[key] = str(m[key])
-        if m.get("depends_on"):
-            if not isinstance(m["depends_on"], list):
-                raise ValueError(f"{scene.get('id')}: action moment {row['id']} depends_on must be a list")
-            row["depends_on"] = [dict(x) if isinstance(x, dict) else {"moment_id": str(x)}
-                                 for x in m["depends_on"]]
+        # Same-Shot edges keep their {moment_id, inherit} storage; items addressed by {source}
+        # are cross-Shot and are carried apart so legacy readers only ever see moment ids.
+        for key in ("depends_on", "visual_depends_on"):
+            items = m.get(key)
+            if not items:
+                continue
+            if not isinstance(items, list):
+                raise ValueError(f"{scene.get('id')}: action moment {row['id']} {key} must be a list")
+            for item in items:
+                if isinstance(item, dict) and item.get("source"):
+                    row.setdefault("visual_depends_on", []).append(dict(item))
+                elif key == "depends_on":
+                    row.setdefault("depends_on", []).append(
+                        dict(item) if isinstance(item, dict) else {"moment_id": str(item)})
         out.append(row)
     ids = {r["id"] for r in out}
     for r in out:
@@ -317,12 +336,12 @@ def _normalize_prompt_refs(text, refs):
 
 
 def _plan_job_context(plan, job_id):
-    for sc in (plan or {}).get("scenes") or []:
-        if not isinstance(sc, dict):
+    for psc in (plan or {}).get("scenes") or []:
+        if not isinstance(psc, dict):
             continue
-        for jb in sc.get("jobs") or []:
+        for jb in psc.get("jobs") or []:
             if isinstance(jb, dict) and str(jb.get("job_id") or jb.get("id")) == str(job_id):
-                return sc, jb
+                return psc, jb
     return None, None
 
 
@@ -425,16 +444,16 @@ def _galgame_plan_part(root, scene, number, moment):
     master = _load_optional_json(Path(root) / "task/galgame/story-master.json")
     if not isinstance(master, dict):
         return None
-    sc = next((s for s in (master.get("scenes") or []) if isinstance(s, dict)
-               and str(s.get("id")) == str(scene.get("id"))), None)
-    if sc is None:
+    msc = next((s for s in (master.get("scenes") or []) if isinstance(s, dict)
+                and str(s.get("id")) == str(scene.get("id"))), None)
+    if msc is None:
         return None
     loc = next((l for l in (master.get("locations") or []) if isinstance(l, dict)
-                and str(l.get("id")) == str(sc.get("location"))), None)
+                and str(l.get("id")) == str(msc.get("location"))), None)
     chars = {str(c.get("id")): c for c in (master.get("characters") or []) if isinstance(c, dict)}
     return {"source": "task/galgame/story-master.json",
-            "scene": sc, "location": loc,
-            "characters": [chars[str(cid)] for cid in (sc.get("characters") or []) if str(cid) in chars],
+            "scene": msc, "location": loc,
+            "characters": [chars[str(cid)] for cid in (msc.get("characters") or []) if str(cid) in chars],
             "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
                               if _is_action_moment(moment) else None)}
 
@@ -632,6 +651,10 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
     still_part = _still_context(root, project, scene, number, moment)
     if still_part is not None:
         payload["still_context"] = still_part
+    block = _shot_block(scene, number)
+    if block and block.get("depends_on"):
+        # A cross-Shot declaration binds what this still may inherit. Stills without one keep their v4 hash.
+        payload["visual_dependencies"] = block
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -719,6 +742,24 @@ def packet(root, project, scene, number, moment="entry"):
                                         + (f" (inherit only: {', '.join(d['inherit'])})"
                                            if d["inherit"] else "")
                                         for d in action_deps) + ".")
+    # Cross-Shot dependencies are resolved and narrowed here, once, so the author writes <imageN> against
+    # the inputs this still really gets. Only stills that declare them gain the key: every other packet
+    # stays byte-identical to a draft prepared before the continuity contract.
+    node = {"key": _key(scene["id"], number, moment), "job": scene["id"], "kind": "action" if action is not None
+            else "shot", "_scene": scene, "shot": int(number),
+            "moment": moment if action is not None else None}
+    visual_deps = []
+    if any(dep["kind"] == "visual" for dep in sc.declared_dependencies(node)):
+        visual_deps = _visual_dependencies(root, project, scene, number, moment, action)
+        passed = [dep for dep in visual_deps if dep["passed"]]
+        for rank, dep in enumerate(passed, 1):
+            dep["input_index"] = len(refs_list) + len(native_frames) + len(action_deps) + rank
+        if passed:
+            instruction += (" Cross-Shot dependency inputs (selected upstream stills of other Shots): "
+                            + "; ".join(f"<image{dep['input_index']}> = {dep['source_key']}"
+                                        + (f" (inherit only: {', '.join(dep['inherit'])})"
+                                           if dep["inherit"] else "")
+                                        for dep in passed) + ".")
     plan_part = _compact(_director_content_plan(root, scene, number, moment, project.get("mode")))
     result = {"purpose": "preview_only", "job": scene["id"], "shot": number, "moment": moment,
               "action_moment": action, "action_dependencies": action_deps,
@@ -734,6 +775,8 @@ def packet(root, project, scene, number, moment="entry"):
               "retention_analysis": fields.get("retention_analysis", ""),
               "shot_source": shots[number],
               "instruction": instruction}
+    if visual_deps:
+        result["visual_dependencies"] = visual_deps
     return result
 
 
@@ -827,8 +870,9 @@ def prepare(root, project, out, jobs, shot, moment="entry"):
             if acts:
                 # 复杂动作镜头：每个导演声明的动作节点各出一张真实静帧（不固定张数、不按关键词触发）
                 for m in acts:
-                    moment = ACTION_MOMENT_PREFIX + m["id"]
-                    rows.append((f"{_key(jid, n, moment)}.json", packet(root, project, scene, n, moment)))
+                    node_moment = ACTION_MOMENT_PREFIX + m["id"]
+                    rows.append((f"{_key(jid, n, node_moment)}.json",
+                                 packet(root, project, scene, n, node_moment)))
             else:
                 rows.append((f"{_key(jid, n)}.json", packet(root, project, scene, n, moment)))
     out.mkdir(parents=True, exist_ok=False)
@@ -836,6 +880,19 @@ def prepare(root, project, out, jobs, shot, moment="entry"):
         (out / name).write_text(json.dumps(row, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         raw = "\n\n".join(v for v in (row["subject_definitions"], row["retention_analysis"], row["shot_source"]["source"]) if v)
         (out / name.replace(".json", ".raw.txt")).write_text(raw, encoding="utf-8")
+        if row.get("visual_dependencies"):
+            # Author-facing context beside the packet: the world state at this still's own instant and
+            # what each upstream still may lend. Not a packet (different purpose), never a model input.
+            scene = by_id[row["job"]]
+            state = _node_state(root, project, scene, row["shot"], row["moment"], row.get("action_moment"),
+                                _shot_block(scene, row["shot"]))
+            context = {"purpose": "still_context", "job": row["job"], "shot": row["shot"], "moment": row["moment"],
+                       "current_state": state,
+                       "visual_dependencies": [{k: dep.get(k) for k in
+                                               ("source_key", "via", "inherit", "inherit_declared", "dropped", "passed")}
+                                              for dep in row["visual_dependencies"]]}
+            (out / name.replace(".json", ".context.json")).write_text(
+                json.dumps(context, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return rows
 
 
@@ -945,37 +1002,489 @@ def _action_dependency_info(root, scene_id, shot, dep, substitute):
             "upstream_moment": expected_moment}
 
 
-def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=None,
-           runtime_preview=None, image_engine=None, selected_candidate=None, dependency_images=None,
-           count=None):
+def _shot_block(scene, number):
+    """The Shot-level visual_continuity block compiled onto a Job, if any."""
+    return next((b for b in scene.get("visual_dependencies") or []
+                 if isinstance(b, dict) and int(b.get("shot") or 0) == int(number)), None)
+
+
+def _project_nodes(project):
+    """Every still of the project as a continuity node, in editorial order."""
+    by_id = {s["id"]: s for s in project.get("scenes") or []}
+    nodes = []
+    for index, row in enumerate(expected_items(project)):
+        action = row["action_moment"]
+        nodes.append({"key": row["key"], "job": row["job"], "shot": int(row["shot"]), "moment": row["moment"],
+                      "kind": "action" if action is not None else "shot",
+                      "scene_time": (action or {}).get("scene_time"),
+                      "_scene": by_id[row["job"]], "order": index})
+    return nodes
+
+
+def _project_graph(project):
+    """Every still of the project as a continuity node, plus its resolved dependency edges."""
+    nodes = _project_nodes(project)
+    return nodes, sc.resolve_edges(project.get("scenes") or [], nodes=nodes)
+
+
+def _director_scene_id(root, job_id):
+    plan = _load_optional_json(Path(root) / "task/drama/drama-plan.json")
+    scene, _ = _plan_job_context(plan, job_id) if isinstance(plan, dict) else (None, None)
+    return scene.get("scene_id") if isinstance(scene, dict) else None
+
+
+def _plan_shot(root, job_id, number):
+    """(director Scene, Shot) behind one still, or (None, {})."""
+    plan = _load_optional_json(Path(root) / "task/drama/drama-plan.json")
+    if not isinstance(plan, dict):
+        return None, {}
+    scene, job = _plan_job_context(plan, job_id)
+    if scene is None or job is None:
+        return None, {}
+    shots = {s.get("shot_id"): s for s in (scene.get("shots") or []) if isinstance(s, dict) and s.get("shot_id")}
+    order = [s for s in (job.get("shot_refs") or []) if s in shots]
+    if not order and job.get("shot_id") in shots:
+        order = [job.get("shot_id")]
+    return scene, (shots.get(order[int(number) - 1]) if 1 <= int(number) <= len(order) else {})
+
+
+def _node_state(root, project, scene, number, moment, action, block):
+    """World state in force at this still's own instant, or None when the route has no timeline.
+
+    An action moment uses its own scene_time, never the Shot start. A Shot-level still uses
+    scene_start for entry, scene_end for exit and the director's still_time for hero; a hero
+    without a pinned instant is reported as unresolved instead of silently borrowing the Shot
+    start (a hero with only state_ref is resolved from that state, with no instant claimed).
+    """
+    if project.get("mode") != "drama":
+        return None
+    p_scene, shot = _plan_shot(root, scene.get("id"), number)
+    if p_scene is None:
+        return None
+    import drama_state
+    timeline = (p_scene.get("blocking") or {}).get("state_timeline") or []
+    block, outgoing, time = block or {}, False, None
+    if action is not None:
+        declared, time, source = action.get("state_ref"), action.get("scene_time"), "action_moment.scene_time"
+    else:
+        declared = block.get("state_ref")
+        if moment == "entry":
+            time, source = shot.get("scene_start"), "shot.scene_start"
+        elif moment == "exit":
+            time, source, outgoing = shot.get("scene_end"), "shot.scene_end", True
+        elif block.get("still_time") is not None:
+            time, source = block.get("still_time"), "visual_continuity.still_time"
+        else:
+            start, end = shot.get("scene_start"), shot.get("scene_end")
+            window = (drama_state.job_world_state(p_scene, float(start), float(end))
+                      if isinstance(start, (int, float)) and isinstance(end, (int, float)) else [])
+            pinned = next((s for s in timeline if isinstance(s, dict) and s.get("state_id") == declared), None) \
+                if declared else None
+            if pinned is not None:
+                return {"resolved": True, "source": "visual_continuity.state_ref", "node_time": None,
+                        "state_id": pinned.get("state_id"), "at": pinned.get("at"),
+                        "characters": _compact(pinned.get("characters") or []),
+                        "props": _compact(pinned.get("props") or []), "event_refs": pinned.get("event_refs") or []}
+            return {"resolved": False, "source": "unresolved_hero",
+                    "note": "hero still has no pinned instant; pin it with visual_continuity.still_time "
+                            "or state_ref, or take state facts from the director's description",
+                    "states_in_window": [{"state_id": w["state_id"], "from": w["start"], "to": w["end"]}
+                                         for w in window]}
+    where = f"{scene['id']} Shot {number}"
+    if declared:
+        row = next((s for s in timeline if isinstance(s, dict) and s.get("state_id") == declared), None)
+        if row is None:
+            raise ValueError(f"E_VISUAL_STATE_CONFLICT: {where}: state_ref {declared!r} is not in this "
+                             f"Scene's blocking.state_timeline")
+        if time is not None and float(row.get("at") or 0) > float(time) + 1e-6:
+            raise ValueError(f"E_VISUAL_STATE_CONFLICT: {where}: state {declared!r} only starts at "
+                             f"{float(row.get('at') or 0):g}s, after this still's instant {float(time):g}s")
+        source = "state_ref"
+    else:
+        row = drama_state.state_at(p_scene, float(time), outgoing=outgoing) if time is not None else None
+    if row is None:
+        return None
+    return {"resolved": True, "source": source,
+            "node_time": round(float(time), 3) if time is not None else None,
+            "state_id": row.get("state_id"), "at": row.get("at"),
+            "characters": _compact(row.get("characters") or []), "props": _compact(row.get("props") or []),
+            "event_refs": row.get("event_refs") or []}
+
+
+def _same_director_scene(root, job_a, job_b):
+    """False only when both Jobs sit in known, different director Scenes (routes without a plan: True)."""
+    a, b = _director_scene_id(root, job_a), _director_scene_id(root, job_b)
+    return a is None or b is None or str(a) == str(b)
+
+
+def _upstream_states(root, project, up_scene, source_node):
+    """World state(s) the upstream still may depict, as comparable {characters, props} rows.
+
+    An action moment stands at its own scene_time. The instant of a Shot-level still is not pinned
+    by the dependency, so it may show any state of its Shot window — unless the director pinned
+    state_ref on that Shot, which is then the only candidate.
+    """
+    block = _shot_block(up_scene, source_node["shot"]) or {}
+    if source_node["kind"] == "action":
+        up_action = next((r for r in sc.shot_moments(up_scene, source_node["shot"])
+                          if str(r["id"]) == sc.action_moment_id(source_node["moment"])), None)
+        state = _node_state(root, project, up_scene, source_node["shot"], source_node["moment"], up_action, block)
+        return [state] if isinstance(state, dict) and state.get("resolved") else []
+    p_scene, shot = _plan_shot(root, up_scene["id"], source_node["shot"])
+    start, end = shot.get("scene_start"), shot.get("scene_end")
+    if p_scene is None or not isinstance(start, (int, float)) or not isinstance(end, (int, float)) \
+            or float(end) <= float(start):
+        return []
+    import drama_state
+    pinned = block.get("state_ref")
+    return [{"state_id": w["state_id"], "characters": w["characters"], "props": w["props"]}
+            for w in drama_state.job_world_state(p_scene, float(start), float(end))
+            if pinned is None or w["state_id"] == pinned]
+
+
+def _narrowed_inherit(root, project, scene, number, moment, action, source_node, inherit, via="moment"):
+    """Inherit dimensions an upstream still may truly lend to this still, and why others were dropped."""
+    node_state = _node_state(root, project, scene, number, moment, action, _shot_block(scene, number))
+    node = {"kind": "action" if sc.is_action_moment(moment) else "shot", "_scene": scene, "shot": int(number),
+            "moment": moment if sc.is_action_moment(moment) else None}
+    return sc.filter_inherit(
+        inherit, node_kind=node["kind"], node_is_entry=sc.is_entry_node(node), via=via,
+        same_scene=_same_director_scene(root, scene["id"], source_node["_scene"]["id"]),
+        node_state=node_state if isinstance(node_state, dict) and node_state.get("resolved") else None,
+        source_state=_upstream_states(root, project, source_node["_scene"], source_node))
+
+
+def _visual_dependencies(root, project, scene, number, moment, action):
+    """Cross-Shot dependencies of one still, narrowed to what this node may truly inherit.
+
+    Only stills that declare them get this packet key, so every packet without a cross-Shot
+    dependency stays byte-identical to drafts prepared before the continuity contract.
+    """
+    key = _key(scene["id"], number, moment)
+    nodes, edges = _project_graph(project)
+    mine = [e for e in edges if e["target_key"] == key and e["kind"] == "visual"]
+    if not mine:
+        return []
+    by_key = {n["key"]: n for n in nodes}
+    out = []
+    for edge in mine:
+        up = by_key[edge["source_key"]]
+        effective, dropped, checked = _narrowed_inherit(
+            root, project, scene, number, moment, action, up, edge["inherit"], via=edge["via"])
+        out.append({"source": {"job_id": up["job"], "shot": up["shot"], "moment": up["moment"]},
+                    "source_key": edge["source_key"], "via": edge["via"],
+                    "inherit": effective, "inherit_declared": edge["inherit"], "dropped": dropped,
+                    "state_checked": checked, "passed": bool(effective),
+                    "input_role": f"dep_{edge['source_key']}", "model_input": "appended_reference" if effective else None})
+    return out
+
+
+def _visual_dependency_info(root, dep, substitute):
+    """Verify an upstream still used as a cross-Shot dependency input (any Job / Shot / moment)."""
+    root = Path(root).resolve()
+    src = Path(substitute).resolve()
+    want = dep.get("source") or {}
+    if not src.is_file():
+        raise ValueError(f"dependency image for upstream still {dep.get('source_key')} is missing: {src}")
+    if not src.is_relative_to((root / "previews" / "storyboard").resolve()):
+        raise ValueError(f"dependency image {src.name} for {dep.get('source_key')} must be a storyboard preview")
+    source_path, run_path = src.parent / "source.json", src.parent / "preview-run.json"
+    if not source_path.is_file() or not run_path.is_file():
+        raise ValueError(f"dependency image for {dep.get('source_key')} has no upstream preview receipt")
+    try:
+        upstream = read_json(source_path)
+        run = read_json(run_path)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"dependency image receipt unreadable: {exc}") from exc
+    actual_moment = upstream.get("moment") or None
+    declared_moment = want.get("moment")
+    # An action source must be that exact moment; a Shot-level source is whichever single still the
+    # Shot has (entry / hero / exit — the receipt records which), never one of its action moments.
+    wrong_moment = (actual_moment != declared_moment if sc.is_action_moment(declared_moment)
+                    else sc.is_action_moment(actual_moment))
+    if (str(upstream.get("job")) != str(want.get("job_id"))
+            or int(upstream.get("shot") or 1) != int(want.get("shot") or 1)
+            or wrong_moment):
+        raise ValueError(
+            f"dependency image {src.name} belongs to {upstream.get('job')}/shot {upstream.get('shot')}/"
+            f"{upstream.get('moment')}, expected {want.get('job_id')}/shot {want.get('shot')}/"
+            f"{declared_moment or 'the Shot-level still'} (Job + Shot + Moment identity required)")
+    if run.get("purpose") != "preview_only" or not run.get("images"):
+        raise ValueError("dependency image receipt is not a valid preview_only run")
+    images = run.get("images") or []
+    chosen = (run.get("selected_candidate") or {}).get("file") if isinstance(run.get("selected_candidate"), dict) else None
+    chosen = chosen or images[0].get("file")
+    if src.name != Path(chosen).name:
+        raise ValueError(f"dependency image {src.name} is not the upstream receipt's selected candidate")
+    row = next((i for i in images if isinstance(i, dict) and i.get("file") == chosen), None)
+    actual = sha(src)
+    if row is None or row.get("sha256") != actual:
+        raise ValueError("dependency image hash does not match its upstream preview receipt")
+    try:
+        rel = src.relative_to(root).as_posix()
+    except ValueError:
+        rel = str(src)
+    return {"source_key": dep["source_key"], "kind": "visual", "via": dep.get("via"),
+            "source": {"job_id": str(upstream.get("job")), "shot": int(upstream.get("shot") or 1),
+                       "moment": actual_moment},
+            "inherit": list(dep.get("inherit") or []),
+            "inherit_declared": list(dep.get("inherit_declared") or dep.get("inherit") or []),
+            "dropped": list(dep.get("dropped") or []), "state_checked": bool(dep.get("state_checked")),
+            "input_role": str(dep.get("input_role") or f"dep_{dep['source_key']}"),
+            "input_index": dep.get("input_index"), "file": rel, "sha256": actual,
+            "purpose": "preview_only_visual_dependency",
+            "upstream_job": str(upstream.get("job")), "upstream_shot": int(upstream.get("shot") or 1),
+            "upstream_moment": actual_moment}
+
+
+def _resolution_authority(root, project, current):
+    """Declared authority of each reference slot, read from the compiled resolution at render time.
+
+    Packets keep only slot/file/hash so earlier drafts stay valid; controls / preserve / forbid are
+    looked up here so the compiler states exactly what the director already declared, no more.
+    """
+    resolution_file = (project.get("reference_resolution") or {}).get("file")
+    count = len(current["references"])
+    if not resolution_file:
+        return [{} for _ in range(count)]
+    entries = ((read_json(Path(root) / resolution_file).get("segments") or {}).get(current["job"]) or {}).get("references") or []
+    return [entries[i] if i < len(entries) and isinstance(entries[i], dict) else {} for i in range(count)]
+
+
+def _input_plan(current, native, dep_inputs, vis_inputs, substitutions, authority):
+    """The one ordered input plan of a still; every <imageN> in the prompt derives from it."""
+    plan = []
+    for i, ref in enumerate(current["references"]):
+        meta = authority[i]
+        if ref.get("status") == "preview_pending":
+            sub = next((s for s in substitutions if s["slot"] == ref["slot"]), None)
+            plan.append({"index": i + 1, "kind": "runtime_standin", "slot": ref["slot"], "stage_slot": ref["slot"],
+                         "role": ref.get("role"), "source_job": ref.get("source_job"), "capture": ref.get("capture"),
+                         "authority": list(meta.get("authority") or ref.get("authority") or []),
+                         "file": sub["file"] if sub else None, "sha256": sub["sha256"] if sub else None,
+                         "approximate": sub["approximate"] if sub else None})
+        else:
+            plan.append({"index": i + 1, "kind": "reference", "slot": ref["slot"], "stage_slot": ref["slot"],
+                         "role": meta.get("role") or ref.get("role"),
+                         "roles": list(meta.get("roles") or ref.get("roles") or []),
+                         "asset_id": meta.get("asset_id"), "character_id": meta.get("character_id"),
+                         "subject_binding": meta.get("subject_binding"),
+                         "preserve": [str(x) for x in (meta.get("preserve") or meta.get("controls") or []) if str(x).strip()],
+                         "forbid": [str(x) for x in (meta.get("forbid") or []) if str(x).strip()],
+                         "keyframe_control": meta.get("keyframe_control") or ref.get("keyframe_control"),
+                         "file": ref["file"], "sha256": ref["sha256"]})
+    for meta in native:
+        plan.append({"index": meta["input_index"], "kind": "native_frame", "frame": meta["kind"],
+                     "stage_slot": meta["input_role"], "keyframe_control": meta.get("keyframe_control"),
+                     "file": meta["file"], "sha256": meta["sha256"]})
+    for dep in list(dep_inputs) + list(vis_inputs):
+        # inherit = the scope actually written into the prompt; inherit_declared = what the director wrote.
+        effective = dep.get("inherit_effective", dep.get("inherit"))
+        plan.append({"index": dep["input_index"], "kind": "dependency", "dependency_kind": dep.get("kind", "action"),
+                     "stage_slot": dep["input_role"], "source_key": dep.get("source_key"),
+                     "source": dep.get("source"), "inherit": list(effective or []),
+                     "inherit_declared": list(dep.get("inherit_declared") or dep.get("inherit") or []),
+                     "dropped": list(dep.get("dropped") or []), "file": dep["file"], "sha256": dep["sha256"]})
+    return sorted(plan, key=lambda item: item["index"])
+
+
+def _authority_sentence(item):
+    role = item.get("role") or "/".join(item.get("roles") or []) or "reference"
+    who = (f"; subject {item['subject_binding']}" if item.get("subject_binding")
+           else f"; character {item['character_id']}" if item.get("character_id") else "")
+    gives, denies = item.get("preserve") or [], item.get("forbid") or []
+    text = f"<image{item['index']}> ({role}{who}) supplies only: "
+    text += "; ".join(gives) if gives else "what its role names"
+    if denies:
+        text += ". Must not supply: " + "; ".join(denies)
+    return text + "."
+
+
+_DROP_WORDS = {
+    sc.DROP_CROSS_SCENE: "state from another Scene is carried by the state timeline and state assets, not by a still",
+    sc.DROP_SHOT_LEVEL_INSTANT: "a Shot-level pose/blocking/camera declaration reaches only the Shot's entry node",
+    sc.DROP_STATE_CHANGED: "the state timeline changed it between the two stills",
+}
+
+
+def _world_state_lines(state, detail, plan):
+    """Director-authored world state at this still's instant, transcribed mechanically."""
+    bound = {item.get("asset_id"): item["index"] for item in plan
+             if item["kind"] == "reference" and item.get("asset_id")}
+    unbound, lines = [], []
+    fields = (("position", "pose", "support") if detail == "compact"
+              else ("position", "orientation", "pose", "support", "gaze", "motion", "eye_state"))
+    for character in state.get("characters") or []:
+        facts = [f"{field}: {character[field]}" for field in fields if character.get(field)]
+        ids = character.get("appearance_state_asset_ids") or []
+        shown = [f"<image{bound[a]}>" for a in ids if a in bound]
+        unbound.extend(a for a in ids if a not in bound)
+        if shown:
+            facts.append("appearance state: " + ", ".join(shown))
+        if facts:
+            lines.append(f"  {character.get('character_id') or 'character'} — " + "; ".join(facts) + ".")
+    for prop in state.get("props") or []:
+        text = f"  {prop.get('asset_id') or 'prop'} — state: {prop.get('state') or 'as declared'}"
+        if prop.get("holder"):
+            text += f"; holder: {prop['holder']}"
+        if detail == "full" and prop.get("location"):
+            text += f"; location: {prop['location']}"
+        lines.append(text + ".")
+    return lines, sorted(set(unbound))
+
+
+def _authority_block(plan, state, state_detail):
+    """Compiler-owned reference authority appended to every formal still prompt.
+
+    Not optional: an upstream still or a permanent asset without a written scope is just an
+    unconstrained image input, which is exactly how identity and state drift across a long story.
+    """
+    lines = ["Reference authority (binding contract, compiler-applied):"]
+    for item in plan:
+        if item["kind"] == "reference":
+            lines.append("  " + _authority_sentence(item))
+        elif item["kind"] == "native_frame":
+            lines.append(f"  <image{item['index']}> is the formal native {item['frame']} frame of this shot"
+                         f" (keyframe_control {item.get('keyframe_control') or 'n/a'}); it constrains that "
+                         "frame only and does not redefine identity, costume or scene.")
+        elif item["kind"] == "runtime_standin":
+            mode = (item.get("capture") or {}).get("mode") or "end"
+            lines.append(f"  <image{item['index']}> is a preview-only stand-in for a runtime frame of Job "
+                         f"{item.get('source_job')} (capture {mode}), never a real video frame; authority: "
+                         f"{', '.join(item.get('authority') or []) or 'only what the director states'}.")
+    lines.append("  Permanent identity, costume, prop and scene authority come only from the references "
+                 "above, never from an upstream still or a stand-in.")
+    dropped = [(item, d) for item in plan if item["kind"] == "dependency" for d in item.get("dropped") or []]
+    if dropped:
+        lines.append("  Do not inherit from upstream stills: " + "; ".join(
+            f"<image{item['index']}> {d['dim']} ({_DROP_WORDS.get(d['reason'], d['reason'])})"
+            for item, d in dropped) + ".")
+    if isinstance(state, dict) and state.get("resolved"):
+        clock = (f"Scene clock {state['node_time']:g}s" if state.get("node_time") is not None else "unpinned instant")
+        lines.append(f"World state at this still ({clock}; state {state.get('state_id')}):")
+        lines.extend(_world_state_lines(state, state_detail, plan)[0])
+    lines.append("Camera: framing, camera position and screen-space composition follow the director's still "
+                 "description for this shot, never an upstream still.")
+    return "\n" + "\n".join(lines)
+
+
+def _visual_scope_clause(dep_inputs):
+    """Compiler-owned scope for cross-Shot upstream stills (same contract as the action clause)."""
+    if not dep_inputs:
+        return ""
+    parts = []
+    for dep in dep_inputs:
+        source = dep.get("source") or {}
+        where = f"{source.get('job_id')} Shot {source.get('shot')}"
+        if sc.is_action_moment(source.get("moment")):
+            where += f" moment {sc.action_moment_id(source['moment'])}"
+        inherit = [str(x) for x in (dep.get("inherit") or []) if str(x).strip()]
+        text = f"<image{dep.get('input_index')}> is the selected upstream storyboard still for {where}; "
+        text += (f"inherit only: {', '.join(inherit)} from it" if inherit else "it is an ordering-only reference")
+        parts.append(text + ". Do not copy its framing, camera position, background, lighting, or any aspect "
+                     "not listed.")
+    return " Upstream still scope (binding contract, compiler-applied): " + " ".join(parts)
+
+
+STATE_DETAILS = ("compact", "full")
+
+
+def _prepare_request(root, project, path, prompt_path, *, seed, ratio, count, backend, runtime_preview,
+                     dependency_images, visual_images, state_detail, experimental_plain_prompt):
+    """Everything a render will actually send, resolved and fingerprinted before any generation.
+
+    Reads only: cache validation calls it for every node without touching the engine.
+    """
     saved = read_json(path)
     scene = next(s for s in project["scenes"] if s["id"] == saved["job"])
-    current = packet(root, project, scene, saved["shot"], saved.get("moment", "entry"))
+    number, moment = saved["shot"], saved.get("moment", "entry")
+    current = packet(root, project, scene, number, moment)
     if current != saved:
         raise ValueError("Preview source changed; rebuild/prepare and re-review")
-    native = []
+    label = _key(scene["id"], number, moment)
+    native, native_inputs = [], []
     for kind, meta in (current.get("native_frames") or {}).items():
         p = Path(root) / str(meta.get("file") or "")
         if not p.is_file() or sha(p) != meta.get("sha256"):
             raise ValueError(f"{scene['id']}: native {kind} frame missing or changed: {meta.get('file')}")
         native.append({"kind": kind, "file": str(meta["file"]), "sha256": meta["sha256"],
-                       "input_role": str(meta.get("input_role") or f"native_{kind}")})
-    dep_inputs = []
+                       "input_role": str(meta.get("input_role") or f"native_{kind}"),
+                       "keyframe_control": meta.get("keyframe_control")})
+        native_inputs.append({"kind": kind, "file": str(meta["file"]), "sha256": meta["sha256"],
+                              "input_role": native[-1]["input_role"],
+                              "input_index": len(current["references"]) + len(native_inputs) + 1})
+    dep_inputs, by_key = [], {}
+    if current.get("action_dependencies"):
+        # Only a still with same-Shot action dependencies needs the node index (to resolve its upstream).
+        by_key = {n["key"]: n for n in _project_nodes(project)}
     for dep in current.get("action_dependencies") or []:
         mid = str(dep.get("moment_id"))
         substitute = ((dependency_images or {}).get(mid)
                       or (dependency_images or {}).get(dep.get("input_role")))
         if not substitute:
             raise ValueError(
-                f"{scene['id']} shot {saved['shot']} action moment "
-                f"{str(saved.get('moment'))[len(ACTION_MOMENT_PREFIX):]} depends on {mid}; "
+                f"{scene['id']} shot {number} action moment "
+                f"{str(moment)[len(ACTION_MOMENT_PREFIX):]} depends on {mid}; "
                 f"render that upstream moment first or pass --dependency-image {mid}=PATH")
-        dep_inputs.append(_action_dependency_info(root, scene["id"], saved["shot"], dep, substitute))
-    for i, dep in enumerate(dep_inputs):
-        dep["input_index"] = len(current["references"]) + len(native) + i + 1
-    prompt = compile_image_prompt(prompt_path.read_text(encoding="utf-8-sig"),
-                                  len(current["references"]) + len(native) + len(dep_inputs))
-    prompt += _dependency_scope_clause(dep_inputs)
+        dep_inputs.append(_action_dependency_info(root, scene["id"], number, dep, substitute))
+    clause_parts = []
+    for dep in dep_inputs:
+        dep["input_index"] = len(current["references"]) + len(native) + len(clause_parts) + 1
+        dep["source_key"] = _key(scene["id"], number, ACTION_MOMENT_PREFIX + dep["moment_id"])
+        effective, dropped, checked = _narrowed_inherit(
+            root, project, scene, number, moment, current.get("action_moment"),
+            by_key[dep["source_key"]], dep["inherit"])
+        # The action DAG keeps passing the image (its binding contract is unchanged); the written
+        # scope narrows to what the director's timeline still allows at this moment.
+        dep.update(source={"job_id": dep["upstream_job"], "shot": dep["upstream_shot"],
+                           "moment": dep["upstream_moment"]},
+                   inherit_effective=effective, inherit_declared=list(dep.get("inherit") or []),
+                   dropped=dropped, state_checked=checked)
+        clause_parts.append({"moment_id": dep["moment_id"], "inherit": effective, "input_index": dep["input_index"]})
+    vis_inputs = []
+    for dep in current.get("visual_dependencies") or []:
+        if not dep.get("passed", True):
+            continue            # every declared dimension was dropped for this node: no image input
+        substitute = (visual_images or {}).get(dep["source_key"])
+        if not substitute:
+            raise ValueError(f"{label}: depends on upstream still {dep['source_key']}; render that upstream "
+                             f"still first or pass --dependency-image {dep['source_key']}=PATH")
+        info = _visual_dependency_info(root, dep, substitute)
+        info["input_index"] = dep.get("input_index")
+        vis_inputs.append(info)
+    substitutions = []
+    for ref in current["references"]:
+        if ref.get("status") != "preview_pending":
+            continue
+        source_job = ref.get("source_job")
+        mode = (ref.get("capture") or {}).get("mode") or "end"
+        substitute = ((runtime_preview or {}).get((source_job, mode))
+                      or (runtime_preview or {}).get(source_job))
+        if not substitute:
+            raise ValueError(
+                f"{scene['id']}: runtime slot <Picture {ref['slot']}> needs preview-only stand-in "
+                f"from {source_job}; supply --runtime-preview {source_job}=PATH or render-all in Job order")
+        substitutions.append(_runtime_standin_info(root, project, ref, substitute))
+    plan = _input_plan(current, native_inputs, dep_inputs, vis_inputs, substitutions,
+                       _resolution_authority(root, project, current))
+    capacity = iea.describe_reference_capabilities(backend)["reference_inputs"]["capacity"]
+    if len(plan) > capacity:
+        used = {kind: sum(1 for item in plan if item["kind"] == kind) for kind in
+                ("reference", "runtime_standin", "native_frame", "dependency")}
+        raise ValueError(
+            f"E_VISUAL_REFERENCE_CAPACITY: {label} needs {len(plan)} image inputs but the resolved image "
+            f"backend accepts {capacity} (references {used['reference']}, runtime stand-ins "
+            f"{used['runtime_standin']}, native frames {used['native_frame']}, upstream stills "
+            f"{used['dependency']}); no reference is dropped silently — re-declare the references or "
+            "dependencies for this shot")
+    author_text = compile_image_prompt(prompt_path.read_text(encoding="utf-8-sig"), len(plan))
+    state = _node_state(root, project, scene, number, moment, current.get("action_moment"),
+                        _shot_block(scene, number))
+    if experimental_plain_prompt:
+        prompt = author_text
+    else:
+        prompt = (author_text + _dependency_scope_clause(clause_parts) + _visual_scope_clause(vis_inputs)
+                  + _authority_block(plan, state, state_detail))
     ratio = ratio or current["ratio"]
     if ratio not in RATIOS:
         raise ValueError("Specify the intended image aspect ratio explicitly")
@@ -983,103 +1492,164 @@ def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=Non
         raise ValueError("Use a fixed nonnegative preview seed")
     if count is not None and (not isinstance(count, int) or not 1 <= count <= 8):
         raise ValueError("--count must be 1..8")
-    backend = iea.resolve_backend(project, image_engine)
-    out.mkdir(parents=True, exist_ok=False)
-    (out / "source.json").write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
-    (out / "image-prompt.txt").write_text(prompt, encoding="utf-8")
-    substitutions = []
+    identity = iea.implementation_identity(backend)
+    fingerprint = sc.render_fingerprint({
+        "content_fingerprint": current["content_fingerprint"],
+        "still_prompt_sha256": hashlib.sha256(author_text.encode("utf-8")).hexdigest(),
+        "image_prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+        "input_plan": [{k: item.get(k) for k in ("index", "kind", "slot", "role", "sha256", "preserve", "forbid",
+                                                "source_key", "inherit", "frame", "source_job", "approximate")}
+                       for item in plan],
+        "backend": {"implementation_id": backend.get("implementation_id"), "adapter": backend.get("adapter"),
+                    "identity": identity},
+        "seed": seed, "aspect_ratio": ratio, "count": count,
+        "state_detail": None if experimental_plain_prompt else state_detail,
+        "experimental_plain_prompt": bool(experimental_plain_prompt)})
+    return {"root": str(Path(root).resolve()),
+            "saved": current, "scene": scene, "number": number, "moment": moment, "label": label,
+            "still_prompt_sha256": sha(prompt_path), "state_detail": state_detail,
+            "native": native, "native_inputs": native_inputs, "dep_inputs": dep_inputs, "vis_inputs": vis_inputs,
+            "substitutions": substitutions, "plan": plan, "author_text": author_text, "prompt": prompt,
+            "ratio": ratio, "state": state, "identity": identity, "fingerprint": fingerprint,
+            "state_assets_unbound": (_world_state_lines(state, state_detail, plan)[1]
+                                     if isinstance(state, dict) and state.get("resolved") else []),
+            "experimental_plain_prompt": bool(experimental_plain_prompt), "backend": backend, "seed": seed,
+            "count": count, "capacity": capacity}
+
+
+def _generate(request, staging, base, prompt_path):
+    """Stage the planned inputs and run the registered local backend into the staging directory.
+
+    Returns True when several candidates were produced without a selection: the render itself is
+    complete and publishable (candidates + receipt with selected_candidate=null), only the choice
+    is still open, so --resume --select can pick among them without generating again.
+    """
+    root, current, backend = Path(request["root"]), request["saved"], request["backend"]
+    staging = Path(staging)
+    (staging / "source.json").write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+    (staging / "image-prompt.txt").write_text(request["prompt"], encoding="utf-8")
+    # Debug comparison copy: the director's own text without the compiler-owned authority.
+    (staging / "image-prompt.author.txt").write_text(request["author_text"] + "\n", encoding="utf-8")
     staged_refs = []
     with tempfile.TemporaryDirectory(prefix="h3-preview-") as temp:
-        for ref in current["references"]:
-            if ref.get("status") == "preview_pending":
-                source_job = ref.get("source_job")
-                mode = (ref.get("capture") or {}).get("mode") or "end"
-                substitute = ((runtime_preview or {}).get((source_job, mode))
-                              or (runtime_preview or {}).get(source_job))
-                if not substitute:
-                    raise ValueError(
-                        f"{scene['id']}: runtime slot <Picture {ref['slot']}> needs preview-only stand-in "
-                        f"from {source_job}; supply --runtime-preview {source_job}=PATH or render-all in Job order")
-                info = _runtime_standin_info(root, project, ref, substitute)
-                expected_sha, src = info["sha256"], Path(substitute).resolve()
-                substitutions.append(info)
-            else:
-                src, expected_sha = root / ref["file"], ref["sha256"]
-            dst = Path(temp) / f"preview_{uuid.uuid4().hex}_{ref['slot']}{src.suffix.lower()}"
+        for item in request["plan"]:
+            src = root / item["file"]
+            dst = Path(temp) / f"preview_{uuid.uuid4().hex}_{item['stage_slot']}{src.suffix.lower()}"
             shutil.copyfile(src, dst)
-            if sha(dst) != expected_sha:
-                raise ValueError("Reference changed while staging")
-            staged_refs.append({"slot": ref["slot"], "file": dst})
-        native_inputs = []
-        for i, meta in enumerate(native):
-            src = root / meta["file"]
-            dst = Path(temp) / f"preview_native_{uuid.uuid4().hex}_{i}{src.suffix.lower()}"
-            shutil.copyfile(src, dst)
-            if sha(dst) != meta["sha256"]:
-                raise ValueError(f"Native {meta['kind']} frame changed while staging")
-            staged_refs.append({"slot": meta["input_role"], "file": dst})
-            native_inputs.append({"kind": meta["kind"], "file": meta["file"],
-                                  "sha256": meta["sha256"], "input_role": meta["input_role"],
-                                  "input_index": len(current["references"]) + i + 1})
-        for i, dep in enumerate(dep_inputs):
-            src = root / dep["file"]
-            dst = Path(temp) / f"preview_dep_{uuid.uuid4().hex}_{i}{src.suffix.lower()}"
-            shutil.copyfile(src, dst)
-            if sha(dst) != dep["sha256"]:
-                raise ValueError(f"Dependency image for {dep['moment_id']} changed while staging")
-            staged_refs.append({"slot": dep["input_role"], "file": dst})
-            dep["input_index"] = len(current["references"]) + len(native) + i + 1
-        workflow_out = out / "image-workflow.api.json"
-        preview_kwargs = dict(prompt_file=out / "image-prompt.txt", out_dir=out,
-                              references=staged_refs, seed=seed, aspect_ratio=RATIOS[ratio],
+            if sha(dst) != item["sha256"]:
+                raise ValueError(f"<image{item['index']}> ({item['kind']}) changed while staging")
+            staged_refs.append({"slot": item["stage_slot"], "file": dst})
+        workflow_out = staging / "image-workflow.api.json"
+        preview_kwargs = dict(prompt_file=staging / "image-prompt.txt", out_dir=staging,
+                              references=staged_refs, seed=request["seed"], aspect_ratio=RATIOS[request["ratio"]],
                               workflow_out=workflow_out, base=base)
-        if count and count > 1:
-            preview_kwargs["count"] = count
+        if request["count"] and request["count"] > 1:
+            preview_kwargs["count"] = request["count"]
         iea.render_preview(backend, **preview_kwargs)
-    images = [{"file": p.name, "sha256": sha(p)} for p in sorted(out.iterdir())
-              if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and p.stat().st_size]
-    if not images:
-        raise ValueError("No nonempty image output")
-    for item in images:
-        w, h = image_size(out / item["file"])
+    images = []
+    for p in sorted(staging.iterdir()):
+        if p.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp") or not p.stat().st_size:
+            continue
+        w, h = image_size(p)                 # header only; also the record of the real output size
         if min(w, h) < MIN_PREVIEW_SIDE:
             raise ValueError(f"Preview image too small ({w}x{h}); placeholder output is not a storyboard still")
-    if selected_candidate is None:
-        if len(images) != 1:
-            workflow = workflow_out if workflow_out.is_file() else out / "render-request.json"
-            (out / "preview-run.json").write_text(json.dumps({"purpose": "preview_only", "seed": seed,
-                "aspect_ratio": ratio, "engine": backend["engine"],
-                "implementation_id": backend["implementation_id"],
-                "workflow_sha256": sha(workflow) if workflow.is_file() else None,
-                "image_prompt_sha256": sha(out / "image-prompt.txt"),
-                "still_prompt_sha256": sha(prompt_path),
-                "runtime_preview_substitutions": substitutions,
-                "native_frame_inputs": native_inputs,
-                "action_dependency_inputs": dep_inputs,
-                "selected_candidate": None,
-                "images": images}, indent=2), encoding="utf-8")
-            raise ValueError(f"{len(images)} candidate images produced; select one explicitly with "
-                             "--select N (do not silently take the first output)")
-        chosen_index, policy = 0, "single_output"
+        images.append({"file": p.name, "sha256": sha(p), "size": [w, h]})
+    if not images:
+        raise ValueError("No nonempty image output")
+    selected = request.get("selected_candidate")
+    needs_selection = selected is None and len(images) != 1
+    if selected is not None and (not isinstance(selected, int) or not 1 <= selected <= len(images)):
+        raise ValueError(f"--select must be 1..{len(images)}")
+    if needs_selection:
+        chosen, policy = None, None
+    elif selected is None:
+        chosen, policy = images[0], "single_output"
     else:
-        if not isinstance(selected_candidate, int) or not 1 <= selected_candidate <= len(images):
-            raise ValueError(f"--select must be 1..{len(images)}")
-        chosen_index, policy = selected_candidate - 1, "explicit_index"
-    chosen = images[chosen_index]
-    workflow = workflow_out if workflow_out.is_file() else out / "render-request.json"
-    (out / "preview-run.json").write_text(json.dumps({"purpose": "preview_only", "seed": seed,
-        "aspect_ratio": ratio,
-        "engine": backend["engine"],
-        "implementation_id": backend["implementation_id"],
-        "workflow_sha256": sha(workflow) if workflow.is_file() else None,
-        "image_prompt_sha256": sha(out / "image-prompt.txt"),
-        "still_prompt_sha256": sha(prompt_path),
-        "runtime_preview_substitutions": substitutions,
-        "native_frame_inputs": native_inputs,
-        "action_dependency_inputs": dep_inputs,
-        "selected_candidate": {"file": chosen["file"], "sha256": chosen["sha256"],
-                               "index": chosen_index + 1, "candidates": len(images), "policy": policy},
-        "images": images}, indent=2), encoding="utf-8")
+        chosen, policy = images[selected - 1], "explicit_index"
+    workflow = staging / "image-workflow.api.json"
+    dependency_inputs = ([dict(dep, kind="action") for dep in request["dep_inputs"]]
+                         + [dict(dep) for dep in request["vis_inputs"]])
+    run = {"purpose": "preview_only", "seed": request["seed"], "aspect_ratio": request["ratio"],
+           "engine": backend["engine"],
+           "implementation_id": backend["implementation_id"],
+           "implementation": request["identity"],
+           "workflow_sha256": sha(workflow) if workflow.is_file() else None,
+           "image_prompt_sha256": sha(staging / "image-prompt.txt"),
+           "still_prompt_sha256": sha(prompt_path),
+           "render_fingerprint": request["fingerprint"],
+           "input_plan": request["plan"],
+           "runtime_preview_substitutions": request["substitutions"],
+           "native_frame_inputs": request["native_inputs"],
+           "action_dependency_inputs": request["dep_inputs"],
+           "dependency_inputs": dependency_inputs,
+           "current_state": request["state"],
+           "state_detail": None if request["experimental_plain_prompt"] else request["state_detail"],
+           "state_assets_unbound": request["state_assets_unbound"],
+           "experimental_plain_prompt": request["experimental_plain_prompt"],
+           "selected_candidate": ({"file": chosen["file"], "sha256": chosen["sha256"],
+                                   "index": images.index(chosen) + 1, "candidates": len(images), "policy": policy}
+                                  if chosen else None),
+           "images": images}
+    (staging / "preview-run.json").write_text(json.dumps(run, ensure_ascii=False, indent=2), encoding="utf-8")
+    return needs_selection
+
+
+def render(root, project, path, prompt_path, out, base=None, seed=336, ratio=None,
+           runtime_preview=None, image_engine=None, selected_candidate=None, dependency_images=None,
+           count=None, visual_images=None, state_detail="compact", experimental_plain_prompt=False,
+           supersede=False):
+    """Render one packet into its own directory and publish it only once its receipt verifies.
+
+    Generation runs in a sibling staging directory: a failed or interrupted render leaves the
+    previous version, its selection receipt and the approval untouched, and downstream nodes can
+    never pick up a half-finished render. With supersede=True the previous version moves to
+    _superseded/ at the moment the new one is complete.
+    """
+    if state_detail not in STATE_DETAILS:
+        raise ValueError("state_detail must be compact or full")
+    out = Path(out).resolve()
+    if out.exists() and not supersede:
+        raise FileExistsError(out)
+    prompt_path = Path(prompt_path)
+    backend = iea.resolve_backend(project, image_engine)
+    request = _prepare_request(root, project, path, prompt_path, seed=seed, ratio=ratio, count=count,
+                               backend=backend, runtime_preview=runtime_preview,
+                               dependency_images=dependency_images, visual_images=visual_images,
+                               state_detail=state_detail,
+                               experimental_plain_prompt=experimental_plain_prompt)
+    request["selected_candidate"] = selected_candidate
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # .staging/<run id>/<still>/ keeps the still's directory name inside the staging area (logs and
+    # receipts read it) while no two runs can ever share a staging directory.
+    staging_root = out.parent / ".staging" / uuid.uuid4().hex
+    staging = staging_root / out.name
+    staging.mkdir(parents=True, exist_ok=False)
+    try:
+        needs_selection = _generate(request, staging, base, prompt_path)
+    except BaseException:
+        shutil.rmtree(staging_root, ignore_errors=True)
+        raise
+    superseded = None
+    if out.exists():
+        sup_root = out.parent / "_superseded"
+        n = 1
+        while (sup_root / f"{out.name}-{n}").exists():
+            n += 1
+        superseded = sup_root / f"{out.name}-{n}"
+        superseded.parent.mkdir(parents=True, exist_ok=True)
+        out.rename(superseded)
+    try:
+        staging.rename(out)
+    except OSError:
+        if superseded is not None:
+            superseded.rename(out)       # put the previous version back before failing
+        shutil.rmtree(staging_root, ignore_errors=True)
+        raise
+    shutil.rmtree(staging_root, ignore_errors=True)
+    if needs_selection:
+        run = read_json(out / "preview-run.json")
+        raise ValueError(f"{len(run['images'])} candidate images produced; select one explicitly with "
+                         "--select N (do not silently take the first output)")
 
 
 def _packets_in_order(draft):
@@ -1140,105 +1710,361 @@ def _reselect_candidate(child, selected_candidate=None):
     return image
 
 
-def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
-               image_engine=None, selections=None, resume=False, count=None):
+def _cached(child):
+    """Existing render of a node (packet + receipt), or None when absent or unreadable."""
+    if not (child / "source.json").is_file() or not (child / "preview-run.json").is_file():
+        return None
+    try:
+        return {"source": read_json(child / "source.json"), "run": read_json(child / "preview-run.json")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _selected_image(child, run):
+    """The still a receipt selected, verified against its recorded hash; None when it cannot serve."""
+    images = run.get("images") if isinstance(run, dict) else None
+    if not isinstance(images, list) or not images or not isinstance(images[0], dict):
+        return None
+    selected = run.get("selected_candidate") if isinstance(run.get("selected_candidate"), dict) else {}
+    chosen = selected.get("file") or images[0].get("file")
+    row = next((i for i in images if isinstance(i, dict) and i.get("file") == chosen), None)
+    image = (child / chosen) if chosen else None
+    if row is None or image is None or not image.is_file() or row.get("sha256") != sha(image):
+        return None
+    return image
+
+
+def _standin_requirements(project, key, doc, by_job, moment_of):
+    """Which still may stand in for each pending runtime slot of one packet.
+
+    The existing runtime contract, unchanged: capture start takes the source Job's first entry
+    still, end its last exit still; only a project that explicitly allows approximate stand-ins
+    may fall back to another still (then the Job's first / last). ``moment_of(key)`` is the instant
+    a still really depicts (the moment of its packet or render) — never its position in a grid, so
+    a Job's last panel is not assumed to be an exit, and a missing qualified still is reported
+    before anything is rendered.
+    """
+    approx_ok = (project.get("storyboard_preview") or {}).get("allow_approximate_runtime_standin") is True
+    rows = []
+    for ref in doc.get("references") or []:
+        if ref.get("status") != "preview_pending":
+            continue
+        job = ref.get("source_job")
+        mode = (ref.get("capture") or {}).get("mode") or "end"
+        expected = "entry" if mode == "start" else "exit"
+        members = [n for n in by_job.get(job) or [] if moment_of(n["key"])]
+        exact = [n for n in members if moment_of(n["key"]) == expected]
+        candidates = exact or (members if approx_ok else [])
+        if not candidates:
+            raise ValueError(
+                f"{key}: runtime slot <Picture {ref['slot']}> capture={mode} needs a {expected} preview from "
+                f"{job}, but that Job has no {expected} still"
+                + ("" if approx_ok else "; render an entry/exit still or set "
+                   "storyboard_preview.allow_approximate_runtime_standin=true for an explicit approximate stand-in"))
+        chosen = candidates[0] if mode == "start" else candidates[-1]
+        rows.append({"slot": ref["slot"], "source_job": job, "mode": mode, "expected": expected,
+                     "standin_key": chosen["key"], "exact": bool(exact)})
+    return rows
+
+
+def _stale_reason(cached, run, request):
+    """Why a fingerprinted render no longer matches, in plain words (first difference found)."""
+    if cached["source"].get("content_fingerprint") != request["saved"].get("content_fingerprint"):
+        return "director content or packet changed"
+    if run.get("still_prompt_sha256") != request.get("still_prompt_sha256"):
+        return "still prompt changed"
+    before = {i.get("index"): i for i in run.get("input_plan") or [] if isinstance(i, dict)}
+    for item in request["plan"]:
+        old = before.get(item["index"])
+        if old is None:
+            return f"input <image{item['index']}> was added"
+        if old.get("sha256") != item.get("sha256"):
+            return f"input <image{item['index']}> changed ({item['kind']})"
+        if old.get("source_key") != item.get("source_key") or list(old.get("inherit") or []) != list(item.get("inherit") or []):
+            return f"authority of <image{item['index']}> changed"
+    if len(before) != len(request["plan"]):
+        return "an input was removed"
+    if (run.get("implementation") or {}).get("files") != (request.get("identity") or {}).get("files"):
+        return "image engine implementation or template changed"
+    if run.get("state_detail") != (None if request["experimental_plain_prompt"] else request["state_detail"]):
+        return "state detail level changed"
+    return "compiled prompt or compiler version changed"
+
+
+def run_all(root, project, draft, out, base=None, seed=336, prompt_dir=None, image_engine=None,
+            selections=None, resume=False, count=None, jobs=None, include_dependencies=False,
+            invalidate=None, dry_run=False, state_detail="compact", experimental_plain_prompt=False):
+    """Render prepared stills in global dependency order and report the decision made per node.
+
+    One invalidation rule covers everything: a cached render is reused only while the fingerprint
+    of its actual inputs matches; a node that changed is re-rendered, and only then do its
+    dependents re-evaluate their own inputs (a changed upstream does not pre-condemn them).
+    Returns (images of the requested stills in editorial order, report).
+    """
+    if state_detail not in STATE_DETAILS:
+        raise ValueError("state_detail must be compact or full")
     draft = Path(draft).resolve()
     prompt_dir = Path(prompt_dir).resolve() if prompt_dir else draft
+    out = Path(out).resolve()
     packets = _packets_in_order(draft)
     if not packets:
         raise ValueError("No preview packets found in --draft")
     order = {s["id"]: i for i, s in enumerate(project.get("scenes") or [])}
     by_id = {s["id"]: s for s in project.get("scenes") or []}
     packets.sort(key=lambda item: _packet_sort_key(item, order, by_id))
-    missing = [p for p, _ in packets if not (prompt_dir / (p.stem + ".txt")).is_file()]
-    if missing:
+    backend = iea.resolve_backend(project, image_engine)
+    draft_index = {}
+    for path, doc in packets:
+        scene = by_id.get(doc["job"])
+        if scene is None:
+            raise ValueError(f"{path.name}: unknown Job {doc['job']}")
+        key = _key(doc["job"], doc["shot"], doc.get("moment") or "entry")
+        if key in draft_index:
+            raise ValueError(f"Duplicate packet for {key} in --draft")
+        if packet(root, project, scene, doc["shot"], doc.get("moment", "entry")) != doc:
+            raise ValueError(f"{path.stem}: preview source is stale against the current project; re-run prepare")
+        draft_index[key] = (path, doc)
+    draft_order = [_key(doc["job"], doc["shot"], doc.get("moment") or "entry") for _, doc in packets]
+
+    wanted = [k for k in draft_order if not jobs or draft_index[k][1]["job"] in jobs]
+    unknown = sorted(set(jobs or []) - {doc["job"] for _, doc in packets})
+    if unknown:
+        raise ValueError(f"--jobs names Jobs that are not in --draft: {', '.join(unknown)}")
+    if not wanted:
+        raise ValueError("--jobs selected no packet")
+    requested = set(wanted)
+    forced = list(invalidate or [])
+    for stem in forced:
+        if stem not in draft_index:
+            raise ValueError(f"--invalidate {stem}: no such packet in --draft")
+        if stem not in requested:
+            wanted.append(stem)
+
+    nodes, edges = _project_graph(project)
+    by_key = {n["key"]: n for n in nodes}
+    by_job = {}
+    for node in nodes:
+        by_job.setdefault(node["job"], []).append(node)
+    incoming = {}
+    for edge in edges:
+        incoming.setdefault(edge["target_key"], []).append(edge["source_key"])
+
+    cache_memo, stale_packet = {}, set()
+
+    def fresh_cache(key):
+        """Existing render whose packet still equals the current one; None otherwise.
+
+        A render whose saved packet no longer matches (the project or a reference changed after it
+        was rendered) is remembered in stale_packet so the report can name the real reason.
+        """
+        if key in cache_memo:
+            return cache_memo[key]
+        cached = None
+        if resume:
+            found = _cached(out / key)
+            if found is not None and isinstance(found["source"], dict) and isinstance(found["run"], dict):
+                src = found["source"]
+                scene = by_id.get(src.get("job"))
+                if scene is not None and _key(src["job"], src["shot"], src.get("moment") or "entry") == key:
+                    try:
+                        same = packet(root, project, scene, src["shot"], src.get("moment", "entry")) == src
+                    except (ValueError, KeyError, TypeError):
+                        same = False
+                    if same:
+                        cached = found
+                    else:
+                        stale_packet.add(key)
+        cache_memo[key] = cached
+        return cached
+
+    def available(key):
+        return key in draft_index or fresh_cache(key) is not None
+
+    def still_moment(key):
+        """The instant a still really depicts: the moment of its packet (in --draft) or of its render."""
+        if key in draft_index:
+            return draft_index[key][1].get("moment") or "entry"
+        cached = fresh_cache(key)
+        return (cached["source"].get("moment") or "entry") if cached else None
+
+    # Everything the requested stills need, directly or transitively. A still outside --draft can
+    # only be reused from an earlier run; it is never rendered here.
+    needed, standin, queue = [], {}, list(wanted)
+    while queue:
+        key = queue.pop(0)
+        if key in needed:
+            continue
+        needed.append(key)
+        if key not in draft_index:
+            continue
+        for row in _standin_requirements(project, key, draft_index[key][1], by_job, still_moment):
+            standin.setdefault(key, []).append(row)
+            if row["standin_key"] not in needed:
+                queue.append(row["standin_key"])
+        for source in incoming.get(key) or []:
+            if source not in needed:
+                queue.append(source)
+    unreachable = [k for k in needed if not available(k)]
+    if unreachable:
+        raise ValueError("upstream stills needed by this run are neither in --draft nor reusable under "
+                         "--out-dir: " + ", ".join(unreachable) + "; prepare and render them first")
+    no_prompt = [k for k in needed if k in draft_index and not (prompt_dir / (k + ".txt")).is_file()]
+    if no_prompt:
         raise ValueError("Missing still prompts (write one static image paragraph per packet): "
-                         + ", ".join(p.stem + ".txt" for p in missing))
-    out = Path(out).resolve()
+                         + ", ".join(k + ".txt" for k in no_prompt))
+    extra = [{"source_key": row["standin_key"], "target_key": key, "inherit": [], "kind": "runtime_standin",
+              "via": "runtime"} for key, rows in standin.items() for row in rows]
+    keep = set(needed)
+    sub_edges = [e for e in list(edges) + extra if e["source_key"] in keep and e["target_key"] in keep]
+    ordered = sc.topological_order([by_key[k] for k in needed], sub_edges)
+
     if out.exists() and not resume:
         raise FileExistsError(out)
-    out.mkdir(parents=True, exist_ok=True)
-    seen_jobs = set()
-    for path, doc in packets:
-        for ref in doc.get("references") or []:
-            if ref.get("status") == "preview_pending":
-                source_job = ref.get("source_job")
-                if source_job not in seen_jobs and source_job != doc["job"]:
-                    raise ValueError(f"{path.stem}: pending runtime slot needs preview from {source_job}; "
-                                     "include that earlier Job in this render-all or render it first")
-        seen_jobs.add(doc["job"])
-    runtime_map = {}
-    moment_images = {}
-    rendered = []
-    approx_ok = ((project.get("storyboard_preview") or {}).get("allow_approximate_runtime_standin") is True)
-    for path, doc in packets:
-        child = out / path.stem
-        selected = (selections.get(path.stem) if isinstance(selections, dict)
+    # The output directory appears with the first render (render() creates it), so a run that stops
+    # in planning — an --jobs guard, a missing prompt — leaves no empty directory behind.
+    index, changed, report = {}, set(), {
+        "dry_run": dry_run, "requested": list(wanted),
+        "implicit": [k for k in ordered if k not in requested],
+        "reuse": [], "reused_legacy": [], "rerender": [], "reselect": [], "pending": [],
+        "dropped_dimensions": [], "state_unresolved": [], "state_assets_unbound": [],
+        "repack_required": False, "review": []}
+    for key in ordered:
+        path, doc = draft_index.get(key, (None, None))
+        child = out / key
+        cached = fresh_cache(key)
+        if doc is None:
+            image = _selected_image(child, cached["run"])
+            if image is None:
+                raise ValueError(f"{key}: earlier render has no verified selected image; re-render it")
+            index[key] = (image, sha(image))
+            report["reuse"].append({"key": key, "reason": "rendered in an earlier run; reused as is"})
+            continue
+
+        def action_key(dep, _job=doc["job"], _shot=doc["shot"]):
+            return _key(_job, _shot, ACTION_MOMENT_PREFIX + str(dep["moment_id"]))
+
+        selected = (selections.get(key) if isinstance(selections, dict)
                     else selections if isinstance(selections, int) else None)
-        dep_map = {}
-        for dep in doc.get("action_dependencies") or []:
-            key = (doc["job"], doc["shot"], str(dep.get("moment_id")))
-            if key not in moment_images:
-                raise ValueError(
-                    f"{path.stem}: action moment depends on {dep.get('moment_id')} of {doc['job']} shot "
-                    f"{doc['shot']}, but that upstream moment has not been rendered in this run")
-            dep_map[str(dep.get("moment_id"))] = moment_images[key]
-        reused = False
-        if resume and child.is_dir() and (child / "source.json").is_file() and (child / "preview-run.json").is_file():
-            if read_json(child / "source.json") != doc:
-                raise ValueError(f"{path.stem}: existing preview source differs from the current packet; "
-                                 "cannot resume without re-rendering")
-            existing = read_json(child / "preview-run.json")
-            prompt_sha = sha(prompt_dir / (path.stem + ".txt"))
-            if existing.get("still_prompt_sha256") and existing["still_prompt_sha256"] != prompt_sha:
-                raise ValueError(f"{path.stem}: still prompt changed after the existing render; "
-                                 "remove that preview folder or render to a new --out-dir")
-            dep_now = {mid: sha(Path(p)) for mid, p in dep_map.items()}
-            dep_old = {str(d.get("moment_id")): d.get("sha256")
-                       for d in existing.get("action_dependency_inputs") or [] if isinstance(d, dict)}
-            if dep_now != dep_old:
-                # Upstream candidate/state changed → invalidate only this dependent node, keep its
-                # old render under _superseded for audit, and re-render it with the new input.
-                sup_root = out / "_superseded"
-                sup_root.mkdir(parents=True, exist_ok=True)
-                n = 1
-                while (sup_root / f"{path.stem}-{n}").exists():
-                    n += 1
-                child.rename(sup_root / f"{path.stem}-{n}")
-            else:
-                if selected is not None:
-                    image = _reselect_candidate(child, selected)
+        needs = [(action_key(dep), f"action moment {dep.get('moment_id')}")
+                 for dep in doc.get("action_dependencies") or []]
+        needs += [(dep["source_key"], f"upstream still {dep['source_key']}")
+                  for dep in doc.get("visual_dependencies") or [] if dep.get("passed", True)]
+        needs += [(row["standin_key"], f"the {row['expected']} still of Job {row['source_job']} for runtime slot "
+                  f"<Picture {row['slot']}>") for row in standin.get(key) or []]
+        waiting = [what for source, what in needs if source not in index]
+        if waiting:
+            if dry_run:
+                report["pending"].append({"key": key, "reason": "waits for: " + "; ".join(waiting)})
+                continue
+            raise ValueError(f"{key}: upstream inputs are not available: " + "; ".join(waiting))
+        dep_map = {str(dep["moment_id"]): index[action_key(dep)][0]
+                   for dep in doc.get("action_dependencies") or []}
+        vis_map = {dep["source_key"]: index[dep["source_key"]][0]
+                   for dep in doc.get("visual_dependencies") or [] if dep.get("passed", True)}
+        runtime_map = {(row["source_job"], row["mode"]): index[row["standin_key"]][0]
+                       for row in standin.get(key) or []}
+        request = _prepare_request(root, project, path, prompt_dir / f"{key}.txt", seed=seed, ratio=None,
+                                   count=count, backend=backend, runtime_preview=runtime_map,
+                                   dependency_images=dep_map, visual_images=vis_map,
+                                   state_detail=state_detail,
+                                   experimental_plain_prompt=experimental_plain_prompt)
+        request["selected_candidate"] = selected
+        for item in request["plan"]:
+            for dropped in (item.get("dropped") or []) if item["kind"] == "dependency" else []:
+                report["dropped_dimensions"].append({"key": key, "source_key": item.get("source_key"),
+                                                     "dim": dropped["dim"], "reason": dropped["reason"]})
+        state = request["state"]
+        if isinstance(state, dict) and not state.get("resolved"):
+            report["state_unresolved"].append(dict(state, key=key))
+        report["state_assets_unbound"] += [dict(key=key, asset_id=a) for a in request["state_assets_unbound"]]
+
+        reason = "director content or packet changed" if key in stale_packet else "no cached render"
+        decision, legacy, image = "rerender", False, None
+        if key in forced:
+            reason = "explicit --invalidate"
+        elif cached is not None:
+            run = cached["run"]
+            image = _selected_image(child, run)
+            if run.get("experimental_plain_prompt"):
+                reason = "cached render is an experimental plain-prompt render"
+            elif image is None:
+                reason = "selected candidate image is missing or its hash changed"
+            elif "render_fingerprint" in run:
+                if run["render_fingerprint"] == request["fingerprint"]:
+                    decision = "reuse"
                 else:
-                    image = _reselect_candidate(child, None)
-                reused = True
-        if not reused:
-            if child.exists():
-                raise FileExistsError(child)
-            render(root, project, path, prompt_dir / (path.stem + ".txt"), child, base, seed,
-                   runtime_preview=runtime_map, image_engine=image_engine,
-                   selected_candidate=selected, dependency_images=dep_map, count=count)
-            run = read_json(child / "preview-run.json")
-            chosen = (run.get("selected_candidate") or {}).get("file") or run["images"][0]["file"]
-            image = child / chosen
-        job = doc["job"]
-        moment = doc.get("moment") or "entry"
-        if _is_action_moment(moment):
-            moment_images[(job, int(doc["shot"]), str(moment)[len(ACTION_MOMENT_PREFIX):])] = image
-        # Only a real entry/exit still stands in for start/end. A hero or action still is
-        # never silently promoted: it is mapped only under explicit director authorization
-        # and the substitution receipt then records approximate=true.
-        if moment == "entry":
-            runtime_map.setdefault((job, "start"), image)
-        elif moment == "exit":
-            runtime_map[(job, "end")] = image
-        if approx_ok:
-            runtime_map.setdefault((job, "start"), image)
-            runtime_map[(job, "end")] = image
-            runtime_map[job] = image
-        elif moment in ("entry", "exit"):
-            runtime_map[job] = image
-        rendered.append(image)
-    return rendered
+                    reason = _stale_reason(cached, run, request)
+            else:
+                # Receipt from before the continuity contract: no actual-input fingerprint exists, so
+                # it is reused only under the checks that contract performed, and reported as such.
+                dep_now = {str(dep["moment_id"]): index[action_key(dep)][1]
+                           for dep in doc.get("action_dependencies") or []}
+                dep_old = {str(d.get("moment_id")): d.get("sha256")
+                           for d in run.get("action_dependency_inputs") or [] if isinstance(d, dict)}
+                sub_now = {row["slot"]: index[row["standin_key"]][1] for row in standin.get(key) or []}
+                sub_old = {s.get("slot"): s.get("sha256")
+                           for s in run.get("runtime_preview_substitutions") or [] if isinstance(s, dict)}
+                prompt_same = not run.get("still_prompt_sha256") or run["still_prompt_sha256"] == request["still_prompt_sha256"]
+                if prompt_same and dep_now == dep_old and sub_now == sub_old:
+                    decision, legacy = "reuse", True
+                elif not prompt_same:
+                    reason = "still prompt changed after the existing render"
+                elif dep_now != dep_old:
+                    reason = "upstream still changed"
+                else:
+                    reason = "runtime stand-in changed"
+        if decision == "reuse" and selected is not None and \
+                (cached["run"].get("selected_candidate") or {}).get("index") != selected:
+            decision, reason = "reselect", f"candidate {selected} selected"
+            rows = cached["run"].get("images") or []
+            if not isinstance(selected, int) or not 1 <= selected <= len(rows):
+                raise ValueError(f"{key}: --select must be 1..{len(rows)}")
+            if dry_run:
+                # Only reported: the receipt keeps its current selection, so the stills that depend on
+                # this one cannot verify the new image yet and are reported as pending.
+                report["reselect"].append({"key": key, "reason": reason})
+                changed.add(key)
+                continue
+            image = _reselect_candidate(child, selected)
+        if decision in ("reuse", "reselect"):
+            report["reuse" if decision == "reuse" else "reselect"].append({"key": key, "reason": reason})
+            if legacy:
+                report["reused_legacy"].append(key)
+            if decision == "reselect":
+                changed.add(key)
+        else:
+            if dry_run:
+                report["pending"].append({"key": key, "reason": reason})
+                continue
+            if jobs and key not in requested and not include_dependencies:
+                raise ValueError(f"{key}: an upstream still outside --jobs must be re-rendered ({reason}); "
+                                 "pass --include-dependencies to render it")
+            render(root, project, path, prompt_dir / f"{key}.txt", child, base, seed,
+                   runtime_preview=runtime_map, image_engine=image_engine, selected_candidate=selected,
+                   dependency_images=dep_map, visual_images=vis_map, count=count, state_detail=state_detail,
+                   experimental_plain_prompt=experimental_plain_prompt, supersede=True)
+            image = _selected_image(child, read_json(child / "preview-run.json"))
+            if image is None:
+                raise ValueError(f"{key}: rendered but no verified selected image")
+            changed.add(key)
+            report["rerender"].append({"key": key, "reason": reason})
+        index[key] = (image, sha(image))
+    review = changed | {e["target_key"] for e in sub_edges if e["source_key"] in changed}
+    report["review"] = [k for k in ordered if k in review]
+    report["repack_required"] = bool(changed)
+    if not dry_run:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "render-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                                                 encoding="utf-8")
+    return [index[k][0] for k in wanted if k in index], report
+
+
+def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
+               image_engine=None, selections=None, resume=False, count=None, **options):
+    """Compatibility wrapper: the rendered stills of run_all(), without its report."""
+    images, _ = run_all(root, project, draft, out, base, seed, prompt_dir, image_engine, selections,
+                        resume, count, **options)
+    return images
 
 
 def _paste_grid(paths, target, columns):
@@ -1428,6 +2254,18 @@ def validate_manifest(root, doc, project=None, require_review=False):
     if pages and page_order != expected_keys:
         add("E_STORYBOARD_PREVIEW_PAGES",
             "grid pages must list every expected shot exactly once in editorial order")
+    # Continuity boards are review aids recorded only when they were produced; they never count as pages.
+    for item in doc.get("continuity_boards") or []:
+        if not isinstance(item, dict):
+            add("E_STORYBOARD_PREVIEW_PAGES", "continuity board entry is not an object")
+            continue
+        try:
+            board = _preview_path(root, item.get("file"))
+        except (ValueError, OSError) as exc:
+            add("E_STORYBOARD_PREVIEW_PAGES", f"continuity board: {exc}")
+            continue
+        if not board.is_file() or sha(board) != item.get("sha256"):
+            add("E_STORYBOARD_PREVIEW_PAGES", f"continuity board missing or changed: {item.get('file')}")
     if not legacy:
         expected_by_key = {r["key"]: r for r in expected_all}
         for key, row in rows_by_key.items():
@@ -1453,12 +2291,11 @@ def validate_manifest(root, doc, project=None, require_review=False):
                     add("E_STORYBOARD_PREVIEW_ACTION",
                         f"{key}: action dependency {mid} inherit={dep.get('inherit')!r} does not match "
                         f"plan inherit={want_deps[mid]!r}")
-                up_key = _key(row.get("job"), row.get("shot"), ACTION_MOMENT_PREFIX + mid)
-                up = rows_by_key.get(up_key)
-                if up is None or up.get("sha256") != dep.get("sha256"):
-                    add("E_STORYBOARD_PREVIEW_ACTION",
-                        f"{key}: action dependency {mid} no longer matches the packed upstream still — "
-                        "re-render dependent moments after an upstream change")
+            for message in _action_dependency_issues(root, key, row, rows_by_key):
+                add("E_STORYBOARD_PREVIEW_ACTION", message)
+            # Cross-Shot stills are reconciled the same way: plan vs receipt vs the packed upstream.
+            for message in _visual_dependency_issues(root, key, row, rows_by_key):
+                add("E_VISUAL_DEPENDENCY_STALE", message)
         _validate_action_montages(root, doc, expected_all, rows_by_key, add)
     if require_review:
         review = doc.get("review")
@@ -1878,7 +2715,101 @@ def action_binding_errors(root, project=None):
     return issues
 
 
-def pack(root, project, draft, renders, out):
+def _render_integrity_issues(root, draft, key, run):
+    """A rendered still whose recorded real inputs no longer match the files on disk.
+
+    An old version kept after a failed re-render stays viewable, but the contract must still say
+    that it no longer matches what is on disk now.
+    """
+    issues = []
+    for item in (run.get("input_plan") if isinstance(run.get("input_plan"), list) else []):
+        if not isinstance(item, dict) or not item.get("file"):
+            continue
+        path = Path(root) / item["file"]
+        if not path.is_file() or sha(path) != item.get("sha256"):
+            issues.append(f"E_VISUAL_RENDER_STALE: input <image{item.get('index')}> ({item.get('kind')}) of {key} "
+                          "is missing or changed since it was rendered; re-run render-all --resume")
+    prompt = Path(draft) / (key + ".txt")
+    if prompt.is_file() and run.get("still_prompt_sha256") and sha(prompt) != run["still_prompt_sha256"]:
+        issues.append(f"E_VISUAL_RENDER_STALE: still prompt of {key} changed after it was rendered; "
+                      "re-run render-all --resume")
+    return issues
+
+
+def _action_dependency_issues(root, key, row, index):
+    """Same-Shot action dependencies of one packed still vs the receipt and the packed upstream."""
+    issues = []
+    for dep in row.get("action_dependency_inputs") or []:
+        if not isinstance(dep, dict):
+            continue
+        mid = str(dep.get("moment_id"))
+        if (str(dep.get("upstream_job")) != str(row["job"])
+                or int(dep.get("upstream_shot") or 1) != int(row["shot"])
+                or str(dep.get("upstream_moment")) != ACTION_MOMENT_PREFIX + mid):
+            issues.append(f"{key}: action dependency identity does not match {row['job']} shot {row['shot']} moment {mid}")
+            continue
+        try:
+            path = _preview_path(root, dep.get("file"))
+        except (ValueError, OSError) as exc:
+            issues.append(f"{key}: action dependency image ({mid}): {exc}")
+            continue
+        if not path.is_file() or sha(path) != dep.get("sha256"):
+            issues.append(f"{key}: action dependency image missing or hash mismatch ({mid})")
+            continue
+        up = index.get(_key(row["job"], row["shot"], ACTION_MOMENT_PREFIX + mid))
+        if up is None or up.get("sha256") != dep.get("sha256"):
+            issues.append(f"{key}: action dependency {mid} is stale or does not match the packed upstream "
+                          "action-moment still")
+    return issues
+
+
+def _visual_dependency_issues(root, key, row, index):
+    """Cross-Shot dependencies of one still: the plan, the receipt and the packed upstream must agree.
+
+    Returns plain reasons; callers attach E_VISUAL_DEPENDENCY_STALE.
+    """
+    if row.get("dependency_inputs") is None:
+        return []           # receipt from before the continuity contract: no cross-Shot dependency exists
+    issues = []
+    want = {str(d.get("source_key")): d for d in row.get("visual_dependencies") or [] if d.get("passed", True)}
+    have = [d for d in row["dependency_inputs"] if isinstance(d, dict) and d.get("kind") == "visual"]
+    keys = [str(d.get("source_key")) for d in have]
+    missing = sorted(set(want) - set(keys))
+    extra = sorted(set(keys) - set(want))
+    duplicate = sorted({k for k in keys if keys.count(k) > 1})
+    if missing or extra or duplicate:
+        issues.append(f"{key}: visual dependency records do not match the plan "
+                      f"(missing={missing} extra={extra} duplicate={duplicate}); re-render/pack")
+    for dep in have:
+        source = want.get(str(dep.get("source_key")))
+        if source is None:
+            continue
+        if list(dep.get("inherit") or []) != list(source.get("inherit") or []):
+            issues.append(f"{key}: upstream still {dep.get('source_key')} inherit={dep.get('inherit')!r} "
+                          f"does not match plan inherit={source.get('inherit')!r}")
+            continue
+        try:
+            path = _preview_path(root, dep.get("file"))
+        except (ValueError, OSError) as exc:
+            issues.append(f"{key}: upstream still {dep.get('source_key')} image: {exc}")
+            continue
+        if not path.is_file() or sha(path) != dep.get("sha256"):
+            issues.append(f"{key}: upstream still {dep.get('source_key')} image missing or hash mismatch")
+            continue
+        up = index.get(str(dep.get("source_key")))
+        if up is None or up.get("sha256") != dep.get("sha256"):
+            issues.append(f"{key}: upstream still {dep.get('source_key')} no longer matches the packed still "
+                          f"— re-render {key} after the upstream change")
+    return issues
+
+
+def pack(root, project, draft, renders, out, per_page=9, continuity_board=False):
+    """Compose pure-image grid pages and the preview manifest in two phases.
+
+    Phase 1 indexes every packed still (selected image, hash, receipt) without assuming any order;
+    phase 2 verifies each dependency against that index, so an upstream still may sit in any Job or
+    Shot and generation order never has to match editorial order.
+    """
     root = Path(root).resolve()
     draft = Path(draft).resolve()
     renders = Path(renders).resolve()
@@ -1888,6 +2819,8 @@ def pack(root, project, draft, renders, out):
         raise ValueError("--out-dir must be a new child directory of PROJECT/previews/storyboard")
     if out.exists():
         raise FileExistsError(out)
+    if not 1 <= int(per_page) <= MAX_ACTION_PANELS:
+        raise ValueError(f"--per-page must be 1..{MAX_ACTION_PANELS}")
     packets = _packets_in_order(draft)
     if not packets:
         raise ValueError("No preview packets found in --draft")
@@ -1896,6 +2829,8 @@ def pack(root, project, draft, renders, out):
     packets.sort(key=lambda item: _packet_sort_key(item, order, by_id))
     shot_rows = []
     image_paths = []
+    index = {}
+    # ---- phase 1: index every still
     for path, saved in packets:
         scene = by_id.get(saved["job"])
         if scene is None:
@@ -1923,6 +2858,11 @@ def pack(root, project, draft, renders, out):
         run = read_json(run_path)
         if run.get("purpose") != "preview_only" or not run.get("images"):
             raise ValueError(f"{path.stem}: invalid preview-run receipt")
+        if run.get("experimental_plain_prompt"):
+            raise ValueError(
+                f"{path.stem}: E_STORYBOARD_PREVIEW_EXPERIMENTAL: this still was rendered without the "
+                "compiler-owned reference authority (--experimental-plain-prompt); an experimental comparison "
+                "still cannot satisfy the formal storyboard approval contract — re-render it normally")
         selected = run.get("selected_candidate")
         chosen_name = (selected.get("file") if isinstance(selected, dict) else None) or run["images"][0]["file"]
         chosen_row = next((i for i in run["images"] if i.get("file") == chosen_name), None)
@@ -1944,50 +2884,53 @@ def pack(root, project, draft, renders, out):
             sub_path = _preview_path(root, sub.get("file"))
             if not sub_path.is_file() or sha(sub_path) != sub.get("sha256"):
                 raise ValueError(f"{path.stem}: runtime preview stand-in missing or hash mismatch")
-        dep_recorded = run.get("action_dependency_inputs") or []
+        dep_recorded = [d for d in run.get("action_dependency_inputs") or [] if isinstance(d, dict)]
         dep_want = [str(d.get("moment_id")) for d in saved.get("action_dependencies") or []]
         dep_have = [str(d.get("moment_id")) for d in dep_recorded]
         if sorted(dep_want) != sorted(dep_have):
             raise ValueError(f"{path.stem}: action dependency inputs not fully recorded in preview-run")
-        for dep in dep_recorded:
-            dep_path = _preview_path(root, dep.get("file"))
-            if not dep_path.is_file() or sha(dep_path) != dep.get("sha256"):
-                raise ValueError(f"{path.stem}: action dependency image missing or hash mismatch "
-                                 f"({dep.get('moment_id')})")
-            if (str(dep.get("upstream_job")) != str(saved["job"])
-                    or int(dep.get("upstream_shot") or 1) != int(saved["shot"])
-                    or str(dep.get("upstream_moment")) != ACTION_MOMENT_PREFIX + str(dep.get("moment_id"))):
-                raise ValueError(f"{path.stem}: action dependency identity does not match "
-                                 f"{saved['job']} shot {saved['shot']} moment {dep.get('moment_id')}")
-            upstream_ok = any(
-                r["job"] == saved["job"] and int(r["shot"]) == int(saved["shot"])
-                and r["moment"] == ACTION_MOMENT_PREFIX + str(dep.get("moment_id"))
-                and r["sha256"] == dep.get("sha256")
-                for r in shot_rows)
-            if not upstream_ok:
-                raise ValueError(f"{path.stem}: action dependency {dep.get('moment_id')} is stale or "
-                                 "does not match the packed upstream action-moment still")
+        for message in _render_integrity_issues(root, draft, path.stem, run):
+            raise ValueError(message)
         action = action_moment_spec(scene, saved["shot"], moment) if _is_action_moment(moment) else None
-        image_paths.append(image)
-        shot_rows.append({
+        row = {
             "job": saved["job"], "shot": saved["shot"], "moment": moment,
             "action_moment": _action_identity(action) if action else None,
             "content_fingerprint": saved["content_fingerprint"],
             "image": image.relative_to(root).as_posix(), "sha256": sha(image),
             "runtime_preview_substitutions": run.get("runtime_preview_substitutions") or [],
-            "action_dependency_inputs": run.get("action_dependency_inputs") or [],
-        })
+            "action_dependency_inputs": dep_recorded,
+        }
+        if isinstance(run.get("dependency_inputs"), list):
+            row["dependency_inputs"] = run.get("dependency_inputs") or []
+        if isinstance(saved.get("visual_dependencies"), list):
+            row["visual_dependencies"] = [
+                {"source_key": d.get("source_key"), "passed": bool(d.get("passed", True)),
+                 "inherit": list(d.get("inherit") or []),
+                 "inherit_declared": list(d.get("inherit_declared") or d.get("inherit") or [])}
+                for d in saved["visual_dependencies"] if isinstance(d, dict)]
+        key = _key(saved["job"], saved["shot"], moment)
+        if key in index:
+            raise ValueError(f"{path.stem}: duplicate still {key}")
+        index[key] = row
+        image_paths.append(image)
+        shot_rows.append(row)
+    # ---- phase 2: verify every dependency against the complete index
+    for row in shot_rows:
+        key = _key(row["job"], row["shot"], row["moment"])
+        for message in _action_dependency_issues(root, key, row, index):
+            raise ValueError(message)
+        for message in _visual_dependency_issues(root, key, row, index):
+            raise ValueError(f"E_VISUAL_DEPENDENCY_STALE: {message}")
     try:
         from PIL import Image  # noqa: F401
     except ImportError as exc:
         raise SystemExit("多格拼版需要 Pillow。请在当前 Python 环境安装 Pillow。") from exc
     out.mkdir(parents=True, exist_ok=False)
     pages = []
-    per_page = 9
-    for pi in range(0, len(image_paths), per_page):
-        chunk = image_paths[pi:pi + per_page]
-        page_file = out / f"storyboard-{pi // per_page + 1:02d}.png"
-        _paste_grid(chunk, page_file, 3)
+    for pi in range(0, len(image_paths), int(per_page)):
+        chunk = image_paths[pi:pi + int(per_page)]
+        page_file = out / f"storyboard-{pi // int(per_page) + 1:02d}.png"
+        _paste_grid(chunk, page_file, min(3, len(chunk)))
         pages.append({
             "file": page_file.relative_to(root).as_posix(),
             "sha256": sha(page_file),
@@ -2031,6 +2974,23 @@ def pack(root, project, draft, renders, out):
                     "image": r["image"], "image_sha256": r["sha256"],
                 } for r in chunk],
             })
+    # 连续性对照板（可选）：每条跨镜头依赖一行，左上游、右本镜，供用户看图核对跨镜头连续性。
+    # 它只是审核辅助：不进 pages（pages 必须恰好覆盖每个镜头一次），也不进任何模型输入。
+    continuity_boards = []
+    if continuity_board:
+        for row in shot_rows:
+            key = _key(row["job"], row["shot"], row["moment"])
+            sources = [str(d.get("source_key")) for d in row.get("visual_dependencies") or []
+                       if d.get("passed", True) and str(d.get("source_key")) in index]
+            if not sources:
+                continue
+            board_file = out / f"continuity-{key}.png"
+            _paste_grid([panel for source in sources
+                         for panel in (root / index[source]["image"], root / row["image"])], board_file, 2)
+            continuity_boards.append({
+                "file": board_file.relative_to(root).as_posix(), "sha256": sha(board_file),
+                "still": key, "upstream": sources,
+                "layout": "one row per dependency: upstream still on the left, this still on the right"})
     manifest = {
         "schema_version": "storyboard-preview/v2",
         "purpose": "preview_only",
@@ -2040,6 +3000,8 @@ def pack(root, project, draft, renders, out):
         "pages": pages,
         "action_montages": action_montages,
     }
+    if continuity_boards:
+        manifest["continuity_boards"] = continuity_boards
     issues = validate_manifest(root, manifest, project=project)
     if issues:
         raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
@@ -2095,13 +3057,14 @@ def _runtime_arg(values):
 
 
 def _dependency_arg(values):
+    """--dependency-image KEY=PATH: KEY is a same-Shot moment id or an upstream packet stem."""
     out = {}
     for value in values or []:
         if "=" not in value:
-            raise ValueError("--dependency-image must be MOMENT_ID=PATH")
+            raise ValueError("--dependency-image must be MOMENT_ID=PATH or UPSTREAM_STEM=PATH")
         key, path = value.split("=", 1)
         if not key or not path:
-            raise ValueError("--dependency-image must be MOMENT_ID=PATH")
+            raise ValueError("--dependency-image must be MOMENT_ID=PATH or UPSTREAM_STEM=PATH")
         out[key] = Path(path).resolve()
     return out
 
@@ -2144,9 +3107,15 @@ def main():
                      help="1-based candidate index when the backend produces more than one output")
     run.add_argument("--runtime-preview", action="append", default=[], metavar="JOB=PATH",
                      help="Preview-only stand-in for a pending runtime reference slot")
-    run.add_argument("--dependency-image", action="append", default=[], metavar="MOMENT_ID=PATH",
-                     help="Upstream action-moment still for a declared depends_on dynamic reference")
-    batch = sub.add_parser("render-all", help="Render every prepared packet in Job/Shot order")
+    run.add_argument("--dependency-image", action="append", default=[], metavar="KEY=PATH",
+                     help="Upstream still for a declared dependency: KEY is a same-Shot moment id or the "
+                          "upstream packet stem of another Shot (e.g. S01-shot03)")
+    run.add_argument("--state-detail", choices=STATE_DETAILS, default="compact",
+                     help="How much of the director's world state is transcribed into the prompt")
+    run.add_argument("--experimental-plain-prompt", action="store_true",
+                     help="A/B comparison only: omit the compiler-owned reference authority. Such a render "
+                          "is flagged in its receipt and cannot be packed or approved")
+    batch = sub.add_parser("render-all", help="Render every prepared packet in dependency order")
     batch.add_argument("--draft", required=True, type=Path)
     batch.add_argument("--prompt-dir", type=Path, help="Directory with <packet-stem>.txt; default --draft")
     batch.add_argument("--base", default=None, help="Optional backend service endpoint; Qwen defaults to localhost:8188")
@@ -2158,11 +3127,31 @@ def main():
     batch.add_argument("--select", action="append", default=[], metavar="STEM=N|N",
                        help="Candidate index for one packet stem (or every packet); can be repeated")
     batch.add_argument("--resume", action="store_true",
-                       help="Reuse matching existing packet renders under --out-dir; allows selecting another "
-                            "already-rendered candidate without re-running generation")
+                       help="Reuse each existing render under --out-dir whose actual inputs still match; "
+                            "re-render only what changed (the previous version moves to _superseded)")
+    batch.add_argument("--jobs", action="append", default=[], metavar="JOB",
+                       help="Render only these Jobs; repeatable. Upstream stills they depend on are reused "
+                            "or need --include-dependencies")
+    batch.add_argument("--include-dependencies", action="store_true",
+                       help="Also re-render upstream stills outside --jobs when they are no longer valid")
+    batch.add_argument("--invalidate", action="append", default=[], metavar="STEM",
+                       help="Force a re-render of one packet stem even if its inputs match; repeatable")
+    batch.add_argument("--dry-run", action="store_true",
+                       help="Print the per-node decision (reuse / rerender / reselect / pending) as JSON; "
+                            "generate nothing and write nothing")
+    batch.add_argument("--state-detail", choices=STATE_DETAILS, default="compact",
+                       help="How much of the director's world state is transcribed into the prompt")
+    batch.add_argument("--experimental-plain-prompt", action="store_true",
+                       help="A/B comparison only: omit the compiler-owned reference authority. Such renders "
+                            "are flagged in their receipts and cannot be packed or approved")
     pack_p = sub.add_parser("pack", help="Compose pure-image grid pages and the preview manifest")
     pack_p.add_argument("--draft", required=True, type=Path)
     pack_p.add_argument("--renders", required=True, type=Path)
+    pack_p.add_argument("--per-page", type=int, default=9,
+                        help="Still count per grid page (1-9); re-paging never generates images")
+    pack_p.add_argument("--continuity-board", action="store_true",
+                        help="Also write one upstream|this-still comparison image per cross-Shot dependency "
+                             "(review aid only; not a page, not a model input)")
     app = sub.add_parser("approve", help="Record human/director visual confirmation of a generated pack")
     app.add_argument("--pack", required=True, type=Path)
     app.add_argument("--reviewer", choices=("user", "ai"), required=True)
@@ -2189,14 +3178,24 @@ def main():
         render(root, project, a.packet, a.prompt_file, out, a.base, a.seed, a.aspect_ratio,
                runtime_preview=_runtime_arg(a.runtime_preview), image_engine=a.image_engine,
                selected_candidate=a.selected_candidate,
-               dependency_images=_dependency_arg(a.dependency_image), count=a.count)
+               dependency_images=_dependency_arg(a.dependency_image), count=a.count,
+               state_detail=a.state_detail, experimental_plain_prompt=a.experimental_plain_prompt)
     elif a.command == "render-all":
-        images = render_all(root, project, a.draft, out, a.base, a.seed, a.prompt_dir,
+        _, report = run_all(root, project, a.draft, out, a.base, a.seed, a.prompt_dir,
                             image_engine=a.image_engine, selections=_select_arg(a.select),
-                            resume=a.resume, count=a.count)
-        print(f"Rendered {len(images)} preview stills")
+                            resume=a.resume, count=a.count, jobs=a.jobs or None,
+                            include_dependencies=a.include_dependencies, invalidate=a.invalidate or None,
+                            dry_run=a.dry_run, state_detail=a.state_detail,
+                            experimental_plain_prompt=a.experimental_plain_prompt)
+        if a.dry_run:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            print(f"Rendered {len(report['requested'])} requested stills; reused {len(report['reuse'])}, "
+                  f"re-rendered {len(report['rerender'])}, re-selected {len(report['reselect'])}; "
+                  f"review {len(report['review'])} still(s): {out / 'render-report.json'}")
     elif a.command == "pack":
-        manifest = pack(root, project, a.draft, a.renders, out)
+        manifest = pack(root, project, a.draft, a.renders, out, per_page=a.per_page,
+                        continuity_board=a.continuity_board)
         print(manifest)
     else:
         print(approve(root, a.pack, a.reviewer, a.notes, ai_image_authorization=a.ai_image_authorization))

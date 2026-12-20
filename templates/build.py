@@ -52,14 +52,15 @@ SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", 
                    "audio_file", "audio_driver_file", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide", "extend_from",
                    "video_refs", "source_start", "source_range",
                    "generation_strategy", "first_frame", "last_frame", "pins", "keyframe_until",
-                   "render_strategy", "window_plan", "action_previsualization",
+                   "render_strategy", "window_plan", "action_previsualization", "visual_dependencies",
                    "video_workflow", "video_map", "seed", "file", "parameters")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file", "pins"))      # 只由装配逻辑决定
 # 只给构建期读、不写进 project.json 的段级键（写进去 Runner 也不读）：
 # shot_execution 按 Job 决定，构建时读 scenes.overrides.<段 id>，作为真实执行策略和导演上下文，不改写正文。
 # action_previsualization 则相反：由导演母稿的 Shot 推导出来，写进 project.json 供分镜预演/门禁读，
 # 但不允许在 build-config 里手写（母稿是唯一权威）。
-SCENE_BUILD_ONLY = frozenset(("shot_execution", "action_previsualization"))
+# visual_dependencies 同理：导演母稿的 visual_continuity 编译成 Job 节点身份后写入，供分镜预演读。
+SCENE_BUILD_ONLY = frozenset(("shot_execution", "action_previsualization", "visual_dependencies"))
 SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED - frozenset(("parameters",)) - SCENE_BUILD_ONLY
 OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "SaveAnimatedWEBP", "SaveAnimatedPNG",
                   "SaveAUDIO", "VHS_VideoCombine")
@@ -508,7 +509,7 @@ ACTION_MOMENT_INHERIT = ("pose", "blocking", "equipment", "damage", "environment
 
 
 def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
-                                 j_end: float) -> dict | None:
+                                 j_end: float, shot_index: dict | None = None) -> dict | None:
     """Job 覆盖镜头的 action_previsualization → project.json 段级字段。
 
     导演在 drama-plan 的 Shot 上声明复杂动作的关键状态；构建期只做算术与结构核对
@@ -516,6 +517,9 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
     required=true 时必须有 moments / delivery / required_model_input=true）。
     不按关键词判断动作复杂度，也不固定张数——动作节点数量由导演决定；
     节点超过九格时由 storyboard_preview 的 pack 按 Scene 时钟顺序拆成多张动作宫格。
+    depends_on 项二选一：{moment_id, inherit} 是同 Shot 的动作依赖，原样归一化；
+    {source, inherit} 是跨 Shot / 跨 Job 的上游静帧，用全计划镜头索引换算成 Job 节点身份后
+    存进该节点的 visual_depends_on（不动 depends_on 的既有存储形态，旧工程零迁移）。
     """
     order = [s for s in (jb.get("shot_refs") or []) if s in shots]
     if not order and jb.get("shot_id") in shots:
@@ -608,12 +612,23 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
                 deps = m.get("depends_on")
                 if not isinstance(deps, list):
                     raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 depends_on 必须是数组")
-                norm = []
+                norm, visual = [], []
                 for dep in deps:
                     if isinstance(dep, str):
                         dep = {"moment_id": dep}
-                    if not isinstance(dep, dict) or not str(dep.get("moment_id") or "").strip():
-                        raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 depends_on 项必须含 moment_id")
+                    if not isinstance(dep, dict):
+                        raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 depends_on 项必须是对象")
+                    where = f"Job {job_id}: 镜头 {sid} 动作节点 {mid}"
+                    if dep.get("source") is not None:
+                        # 跨 Shot / 跨 Job 的上游静帧：换算成 Job 节点身份，与同 Shot 的 moment_id 依赖分开存放
+                        if shot_index is None:
+                            raise BuildError(f"{where}: 跨镜头依赖只能在导演母稿里声明（需要全计划的镜头索引）")
+                        visual.append({
+                            "source": _resolve_dependency_source(dep["source"], job_id, shot_no, shot_index, where),
+                            "inherit": _visual_inherit(dep.get("inherit"), where)})
+                        continue
+                    if not str(dep.get("moment_id") or "").strip():
+                        raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 depends_on 项必须含 moment_id 或 source")
                     inherit = dep.get("inherit") or []
                     if not isinstance(inherit, list) or any(x not in ACTION_MOMENT_INHERIT for x in inherit):
                         raise BuildError(f"Job {job_id}: 镜头 {sid} 动作节点 {mid} 的 inherit 只能取 "
@@ -622,6 +637,8 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
                                  "inherit": list(dict.fromkeys(inherit))})
                 if norm:
                     row["depends_on"] = norm
+                if visual:
+                    row["visual_depends_on"] = visual
             if moment_delivery:
                 row["delivery"] = dict(moment_delivery)
             rows.append(row)
@@ -662,6 +679,143 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
             "reason": "; ".join(dict.fromkeys(reasons)),
             "delivery": {"control": control, "required_model_input": needs_input},
             "moments": rows}
+
+
+def _visual_inherit(inherit, where: str) -> list:
+    """跨镜头依赖继承的动态维度：与动作依赖同一份六维清单；至少写一项（没有维度的上游图不该进输入）。"""
+    if not isinstance(inherit, list) or any(x not in ACTION_MOMENT_INHERIT for x in inherit):
+        raise BuildError(f"{where}: inherit 只能取 {' / '.join(ACTION_MOMENT_INHERIT)}")
+    out = list(dict.fromkeys(inherit))
+    if not out:
+        raise BuildError(f"{where}: 跨镜头依赖必须至少写一个继承维度")
+    return out
+
+
+def _plan_shot_index(doc: dict) -> dict:
+    """shot_id -> [{scene_id, job_id, shot_no, shot}]，覆盖整份计划。
+
+    重名的 shot_id 保留多条，由 source.scene_id 消歧；shot_no 是该 Shot 在所属 Job 内的序号，
+    与 project.json 里 [Shot N] 的编号同一口径。
+    """
+    index: dict = {}
+    for scene in doc.get("scenes") or []:
+        if not isinstance(scene, dict):
+            continue
+        shots = {s.get("shot_id"): s for s in (scene.get("shots") or [])
+                 if isinstance(s, dict) and s.get("shot_id")}
+        for jb in scene.get("jobs") or []:
+            if not isinstance(jb, dict):
+                continue
+            refs = [r for r in (jb.get("shot_refs") or []) if r in shots]
+            if not refs and jb.get("shot_id") in shots:
+                refs = [jb.get("shot_id")]
+            job_id = jb.get("job_id") or jb.get("id")
+            for shot_no, sid in enumerate(refs, 1):
+                index.setdefault(sid, []).append({"scene_id": scene.get("scene_id"), "job_id": job_id,
+                                                  "shot_no": shot_no, "shot": shots[sid]})
+    return index
+
+
+def _resolve_dependency_source(source, job_id, shot_no, index: dict, where: str) -> dict:
+    """导演寻址 {scene_id?, shot_id, moment?} → Job 节点身份 {job_id, shot, moment}。
+
+    普通 Shot 每个只有一张镜头级静帧：不写 moment 就是它；具体时刻只接受 action:<id>。
+    entry / hero / exit 没有图可指，直接拒绝并指引，不猜。
+    """
+    if not isinstance(source, dict) or not str(source.get("shot_id") or "").strip():
+        raise BuildError(f"{where}: 跨镜头依赖的 source 必须是对象并写 shot_id")
+    sid = str(source["shot_id"]).strip()
+    rows = index.get(sid) or []
+    if not rows:
+        raise BuildError(f"{where}: 依赖的镜头 {sid!r} 不在导演计划里")
+    scene_id = str(source.get("scene_id") or "").strip()
+    if scene_id:
+        rows = [r for r in rows if str(r.get("scene_id")) == scene_id]
+        if not rows:
+            raise BuildError(f"{where}: 镜头 {sid!r} 不在 Scene {scene_id!r} 里")
+    if len(rows) > 1:
+        raise BuildError(f"{where}: 镜头 {sid!r} 在多个 Scene 里重名"
+                         f"（{sorted(str(r.get('scene_id')) for r in rows)}），source 必须写 scene_id")
+    row = rows[0]
+    if row["job_id"] == job_id and row["shot_no"] == shot_no:
+        raise BuildError(f"{where}: 节点不能依赖自己所在的 Shot（同 Shot 内的动作依赖请写 moment_id）")
+    shot = row["shot"] if isinstance(row["shot"], dict) else {}
+    ap = shot.get("action_previsualization")
+    moments = ap.get("moments") if isinstance(ap, dict) else None
+    declared = {str(m.get("id")) for m in (moments or []) if isinstance(m, dict) and m.get("id")}
+    out = {"job_id": row["job_id"], "shot": row["shot_no"], "moment": None, "source_shot_id": sid}
+    if row.get("scene_id") is not None:
+        out["source_scene_id"] = row["scene_id"]
+    moment = source.get("moment")
+    if moment in (None, ""):
+        if declared:
+            raise BuildError(f"{where}: 镜头 {sid!r} 是动作镜头，没有镜头级静帧；"
+                             "请写 moment: action:<id> 指向它的某个动作时刻")
+        return out
+    moment = str(moment).strip()
+    if not moment.startswith("action:") or moment[len("action:"):] not in declared:
+        raise BuildError(f"{where}: source.moment={moment!r} 无图可指。普通 Shot 每个只有一张镜头级静帧，"
+                         f"不写 moment 表示它；具体时刻只接受 action:<id>（该镜头已声明：{sorted(declared)}）")
+    out["moment"] = moment
+    return out
+
+
+def _job_visual_dependencies(scene: dict, jb: dict, shots: dict, job_id, index: dict) -> list[dict] | None:
+    """Job 覆盖镜头的 visual_continuity → project.json 段级 visual_dependencies。
+
+    state_ref 必须是本 Scene 已登记的状态快照；still_time 必须落在本 Shot 的 Scene 时间区间内。
+    依赖图本身（未知节点、成环）在全部段装配完后用共享模块统一校验。
+    """
+    order = [s for s in (jb.get("shot_refs") or []) if s in shots]
+    if not order and jb.get("shot_id") in shots:
+        order = [jb.get("shot_id")]
+    blocking = scene.get("blocking") if isinstance(scene.get("blocking"), dict) else {}
+    timeline = blocking.get("state_timeline")
+    states = ({str(s.get("state_id")) for s in timeline if isinstance(s, dict)}
+              if isinstance(timeline, list) else set())
+    out: list[dict] = []
+    for shot_no, sid in enumerate(order, 1):
+        shot = shots.get(sid) or {}
+        vc = shot.get("visual_continuity")
+        if vc is None:
+            continue
+        if not isinstance(vc, dict):
+            raise BuildError(f"Job {job_id}: 镜头 {sid} 的 visual_continuity 必须是对象")
+        where = f"Job {job_id}: 镜头 {sid} visual_continuity"
+        block: dict = {"shot": shot_no}
+        if vc.get("state_ref") is not None:
+            state_ref = str(vc["state_ref"]).strip()
+            if states and state_ref not in states:
+                raise BuildError(f"{where}: state_ref {state_ref!r} 不在本 Scene 的 blocking.state_timeline 里")
+            block["state_ref"] = state_ref
+        if vc.get("still_time") is not None:
+            raw = vc["still_time"]
+            if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw) or raw < 0:
+                raise BuildError(f"{where}: still_time 必须是非负秒数（Scene 时钟），实际 {raw!r}")
+            lo = shot.get("scene_start")
+            hi = shot.get("scene_end")
+            lo = float(lo) if isinstance(lo, (int, float)) and not isinstance(lo, bool) else None
+            hi = float(hi) if isinstance(hi, (int, float)) and not isinstance(hi, bool) else None
+            if (lo is not None and raw < lo - 1e-6) or (hi is not None and raw > hi + 1e-6):
+                raise BuildError(f"{where}: still_time={float(raw):g} 不在本 Shot 的 Scene 时间区间 "
+                                 f"[{lo}, {hi}] 内")
+            block["still_time"] = round(float(raw), 3)
+        deps_in = vc.get("depends_on")
+        if deps_in is None:
+            deps_in = []
+        if not isinstance(deps_in, list):
+            raise BuildError(f"{where}: depends_on 必须是数组")
+        deps = []
+        for dep in deps_in:
+            if not isinstance(dep, dict):
+                raise BuildError(f"{where}: depends_on 项必须是对象")
+            deps.append({"source": _resolve_dependency_source(dep.get("source"), job_id, shot_no, index, where),
+                         "inherit": _visual_inherit(dep.get("inherit"), where)})
+        if deps:
+            block["depends_on"] = deps
+        if len(block) > 1:
+            out.append(block)
+    return out or None
 
 
 def _dialogue_line_index(doc: dict, scene: dict) -> dict:
@@ -740,6 +894,8 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
     doc = read_json(root / (sc.get("file") or DEFAULT_SOURCE_FILES[src]), "scenes.file")
     if src == "director_plan":
         items = []
+        # 两遍编译：先收齐全计划的 Shot → Job 映射，跨 Shot / 跨 Job 的依赖才能换算成节点身份
+        shot_index = _plan_shot_index(doc)
         for scene in doc.get("scenes") or []:
             shots = {s.get("shot_id"): s for s in (scene.get("shots") or [])
                      if isinstance(s, dict) and s.get("shot_id")}
@@ -753,6 +909,9 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
                 refs = jb.get("shot_refs") or []
                 if item["shots"] == 1 and len(refs) <= 1:
                     item["shot_id"] = refs[0] if refs else jb.get("shot_id")
+                if refs:
+                    # 构建末尾的全图校验按导演声明的镜头数取节点；不落到 project.json。
+                    item["_shot_numbers"] = list(range(1, len(refs) + 1))
                 for k in ("render_strategy", "window_plan", "extend_from"):
                     if jb.get(k) is not None:
                         item[k] = jb.get(k)
@@ -772,9 +931,13 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
                 lines = _job_dialogue_lines(doc, scene, j_start, j_end)
                 if lines:
                     item["lines"] = lines
-                action_previs = _job_action_previsualization(jb, shots, item["id"], j_start, j_end)
+                action_previs = _job_action_previsualization(jb, shots, item["id"], j_start, j_end,
+                                                              shot_index=shot_index)
                 if action_previs:
                     item["action_previsualization"] = action_previs
+                visual = _job_visual_dependencies(scene, jb, shots, item["id"], shot_index)
+                if visual:
+                    item["visual_dependencies"] = visual
                 items.append(item)
         return items
     raw = (doc.get("segments") or []) if isinstance(doc, dict) else doc   # 切段清单有两种历史形态
@@ -805,10 +968,14 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
         prompt_contract = None
     errs: list[str] = []
     scenes = []
+    shot_numbers = {}
     for idx, it in enumerate(items, 1):
         sid = it.get("id")
         if not sid or not isinstance(sid, str):
             raise BuildError(f"第 {idx} 个来源段缺少字符串 id：{it}")
+        declared = it.pop("_shot_numbers", None)
+        if declared:
+            shot_numbers[sid] = declared
         label = f"段 {sid}"
         variables = {**it, "id": sid, "index": idx, "nn": f"{idx:02d}",
                      "prev_id": items[idx - 2].get("id", "") if idx > 1 else ""}
@@ -840,6 +1007,10 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
                         if src_m.get("shot") not in (None, ""):
                             row["shot"] = int(src_m["shot"])
                     scene["action_previsualization"] = built_ap
+        if isinstance(it.get("visual_dependencies"), list) and it["visual_dependencies"]:
+            # 编译后的跨镜头静帧依赖：短剧来自导演母稿，其他路线可在 list 段项里直接写 Job/Shot 寻址；
+            # 两种来源都在装配末尾用共享模块做同一份图校验。
+            scene["visual_dependencies"] = it["visual_dependencies"]
         try:
             scene["prompt"] = read_prompt(
                 root / resolve(prompt_file, variables, label, errs), sid, prompt_contract)
@@ -882,6 +1053,16 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
     ids = [s["id"] for s in scenes]
     if len(set(ids)) != len(ids):
         errs.append(f"段 id 重复：{sorted({i for i in ids if ids.count(i) > 1})}")
+    if not errs and any(s.get("visual_dependencies") for s in scenes):
+        # 跨镜头静帧依赖的全图校验（未知节点、成环、维度越界）：与分镜预演用同一个共享模块
+        try:
+            continuity = load_skill_module(cfg, "storyboard_continuity")
+        except BuildError as e:
+            errs.append(str(e))
+        else:
+            for s in scenes:
+                shot_numbers.setdefault(s["id"], range(1, int(s.get("shots") or 1) + 1))
+            errs.extend(f"视觉依赖：{msg}" for msg in continuity.compiled_errors(scenes, shot_numbers))
     fail_list("段装配失败：", errs)
     return scenes
 

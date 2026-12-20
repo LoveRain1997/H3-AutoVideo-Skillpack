@@ -59,6 +59,18 @@
 - 动作宫格不是硬时间控制：多时间点精确钉帧需要另行验证的能力证据；普通动作参考以软参考输入，正文写 `<Picture N>` 的有序动作规划用法，由作者时间轴决定发生时刻。
 - 动作时刻可写可选 `state_ref`（本 Scene `blocking.state_timeline` 的 `state_id`）、`camera_ref`（本 Scene `camera_events[].event_id`）与 `depends_on`（同 Shot 更早/同时刻节点 + 继承维度 `pose/blocking/equipment/damage/environment/camera`）。依赖是静态图生成的 DAG：禁止循环、未来依赖和未知 ID；无依赖可并行，有依赖按拓扑顺序生成，每次仍传永久锚点，上游选定静帧按 `dep_<moment_id>` 作为真实输入传给下游生图并记录上游哈希；编译器把每个上游图的 `inherit only` 权责写入实际生图提示词（未列出的构图/机位/背景/光照不得复制，空 `inherit` 为仅排序依赖），上游候选改选时 `--resume` 只失效并重渲下游节点、旧图留在 `_superseded/`。`inherit` 只列出继承维度，硬切可断开图像依赖但保留世界状态。剧本时间用 Scene 时钟，编译为 Job 本地时间，不与成片 timecode 或源视频时间混用。
 
+### 3.2 跨镜头有限继承（Storyboard Continuity）
+
+分层（永久资产 / 状态资产 / 上游静帧 / 承接图）是**职责划分**，不是覆盖优先级。分镜预演以单张静帧为生成单位：
+
+- **永久资产每次重传**：身份、服装、场景等永久锚点每次渲染都随本 Job 的参考图整份传入并保持既有权责；它们从不由上游静帧代传，也不因"上一张图里是对的"而省略。
+- **上游静帧只按声明继承**：导演在 Shot 上声明 `visual_continuity.depends_on[{source, inherit}]`（或给单个动作时刻写 `{source, inherit}`），上游静帧只贡献列出的 `pose / blocking / equipment / damage / environment / camera`；未列出的构图、机位、背景、光照、风格一律不复制。编译器把这份范围写进实际生图提示词，并逐节点继续收窄：镜头级声明的瞬时维度只到达该镜头的入口节点；两张静帧之间状态时间轴已改变的维度剔除；来自另一个 Scene 的静帧只借 `pose / camera`；全部维度被剔除的上游图不进入输入。
+- **剧情状态不走静帧**：受伤、换装、换武器、换场景之后的连续性由 `state_timeline` 与状态资产承载（§2.2）。上游静帧不得覆盖已经发生的剧情变化；事件之后旧静帧不再是锚点，需要时先准备事件之后状态的正式状态图（§2）。硬切、时间跳跃、换场景应断开图片依赖，而不是让静帧去传递状态。
+- **静帧不是首尾帧**：预演静帧可以给运行时槽做预演专用承接，但 `capture.mode=start/end` 只取来源 Job 真实的 entry / exit 静帧，普通 hero 或动作时刻静帧不能冒充。跨 Job 借静帧辅助生图，也不同于跨 Job 借宫格满足 `required_model_input`——后者仍按 3.1 阻断。
+- **编译器拥有的授权块**：每张正式静帧的提示词末尾由编译器追加 `Reference authority (binding contract, compiler-applied)`，逐张写明输入权责、按本静帧自身时刻解析的世界状态与机位归属；它不可关闭，关闭它的实验渲染不能进入批准。
+
+局部返修范围、输入容量与验证范围见 `IMAGE_GEN.md`「长剧情的跨镜头连续性」。
+
 ## 4. 现有系统落地
 
 - 舞蹈：现有 dance-composition/storyboard、reference-map 及 creative_decisions 记录授权状态和逐段参考权责。
