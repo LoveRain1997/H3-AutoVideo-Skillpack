@@ -356,6 +356,15 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
                     actual=_timeunits.format_h3_ms(shot.timestamp_ms),
                     expected=f"<= {_timeunits.format_h3_ms(_timeunits.seconds_to_ms(duration))}",
                     repair_class="requires_author"))
+    if route == "dance" and expected is not None and (root / "task/storyboard.json").is_file():
+        try:
+            import dance_singing
+            board = json.loads((root / "task/storyboard.json").read_text(encoding="utf-8-sig"))
+            singing = dance_singing.project(root, board, {index: body}, only=index)
+            for message in singing.get("errors", []):
+                issues.append(Issue("E_SINGING_CUE", message, str(path), repair_class="requires_author"))
+        except (ValueError, OSError) as exc:
+            issues.append(Issue("E_SINGING_CUE", str(exc), str(path)))
     return issues
 
 

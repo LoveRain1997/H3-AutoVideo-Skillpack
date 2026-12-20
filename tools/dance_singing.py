@@ -1,0 +1,298 @@
+"""Project song-clock events into dance shots. No audio inference or prose scoring."""
+import hashlib
+import json
+import math
+import re
+from pathlib import Path
+
+from h3_rules import syntax
+
+
+def _key(text):
+    return "".join(c for c in text if c.isalnum()).lower()
+
+
+def _read(root, rel):
+    path = (root / rel).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError(f"歌词依据越界 {rel}")
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{rel} 须为对象")
+    return data
+
+
+def _track_path(root, rel):
+    if not rel:
+        return None
+    for p in (root / rel, root / "task" / rel):
+        if p.is_file():
+            return p
+    return None
+
+
+def _wav_info(path):
+    import wave
+    try:
+        with wave.open(str(path), "rb") as w:
+            return w.getnframes(), w.getframerate(), w.getnchannels()
+    except (wave.Error, OSError, EOFError):
+        return None
+
+
+def audio_errors(root):
+    """Require the compiled delivery/driver tracks to match the reviewed cut, even after an override."""
+    root = Path(root).resolve()
+    board = _read(root, "task/storyboard.json")
+    if board.get("singing") not in ("selected", "full"):
+        return []
+    cuts = _read(root, "task/cuts_manifest.json")["segments"]
+    scenes = _read(root, "project.json")["scenes"]
+    errors = []
+    for n, seg in enumerate(board["segments"]):
+        cut = cuts[n]
+        scene = scenes[n]
+        # 双音轨：只要 cuts_manifest 或 project 任一侧声明了干声驱动，两路都必须可核对。
+        manifest_driver = cut.get("audio_driver_file")
+        actual_driver = scene.get("audio_driver_file")
+        if manifest_driver or actual_driver:
+            if not manifest_driver or not actual_driver:
+                errors.append(f"{seg['id']} 干声驱动轨缺失：cuts_manifest 与 project 的 audio_driver_file 必须同时声明")
+            else:
+                source = _track_path(root, manifest_driver)
+                target = (root / actual_driver).resolve()
+                if (not source or not source.resolve().is_relative_to(root) or not target.is_relative_to(root)
+                        or not target.is_file() or not target.stat().st_size):
+                    errors.append(f"{seg['id']} 干声驱动轨不存在或越界")
+                else:
+                    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+                    if (cut.get("audio_driver_sha256", digest) != digest or
+                            (source.resolve() != target and
+                             hashlib.sha256(target.read_bytes()).hexdigest() != digest)):
+                        errors.append(f"{seg['id']} 实际干声驱动轨与审核的切段不同")
+                    if scene.get("audio_file") and target == (root / scene["audio_file"]).resolve():
+                        errors.append(f"{seg['id']} 干声驱动轨与成片音轨指向同一文件，双音轨未分开")
+                    info = _wav_info(target)
+                    if not info:
+                        errors.append(f"{seg['id']} 干声驱动轨必须是 PCM WAV 以便采样级核对")
+                    else:
+                        frames, rate, _channels = info
+                        want_sr = cut.get("sample_rate")
+                        want_samples = cut.get("audio_driver_samples", cut.get("samples"))
+                        if want_sr is not None and rate != want_sr:
+                            errors.append(f"{seg['id']} 干声驱动采样率 {rate} 与清单 {want_sr} 不一致")
+                        if want_samples is not None and frames != want_samples:
+                            errors.append(f"{seg['id']} 干声驱动采样数 {frames} 与清单 {want_samples} 不一致")
+                        if ("audio_driver_start_sample" in cut and "start_sample" in cut
+                                and cut["audio_driver_start_sample"] != cut["start_sample"]):
+                            errors.append(f"{seg['id']} 干声驱动起点样本与成片音轨不一致")
+                        delivery = (root / scene["audio_file"]).resolve() if scene.get("audio_file") else None
+                        if delivery is not None and delivery.suffix.lower() == ".wav":
+                            dinfo = _wav_info(delivery)
+                            if not dinfo:
+                                errors.append(f"{seg['id']} 成片音轨不是可解析的 PCM WAV")
+                            elif dinfo[0] != frames or dinfo[1] != rate:
+                                errors.append(f"{seg['id']} 成片音轨与干声驱动的采样数/采样率不一致")
+        if not (cut.get("lyric_events") if board["singing"] == "full"
+                else any(s.get("singing_cues") for s in seg["shots"])):
+            continue
+        audio = cut.get("audio_file") or cut.get("file")
+        actual = scene.get("audio_file")
+        if not audio or not actual or scene["id"] != seg["id"]:
+            errors.append(f"{seg['id']} 唱句段缺对应音轨或段号不一致")
+            continue
+        source = _track_path(root, audio)
+        target = (root / actual).resolve()
+        if (not source or not source.resolve().is_relative_to(root) or not target.is_relative_to(root)
+                or not target.is_file() or not target.stat().st_size):
+            errors.append(f"{seg['id']} 唱句音轨不存在或越界")
+            continue
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        if (cut.get("audio_sha256", digest) != digest or
+                (source.resolve() != target and hashlib.sha256(target.read_bytes()).hexdigest() != digest)):
+            errors.append(f"{seg['id']} 实际音轨与审核的切段不同，须核对音源并重新对齐")
+    prev_end = None
+    for cut in cuts:
+        if "start_sample" not in cut or "end_sample" not in cut:
+            prev_end = None
+            continue
+        if cut["end_sample"] - cut["start_sample"] != cut.get("samples", cut["end_sample"] - cut["start_sample"]):
+            errors.append(f"段 {cut.get('id', '?')} 起止样本与 samples 不一致")
+        if prev_end is not None and cut["start_sample"] != prev_end:
+            errors.append(f"段 {cut.get('id', '?')} 样本起点 {cut['start_sample']} 与前段终点 {prev_end} 不连续")
+        prev_end = cut["end_sample"]
+    return errors
+
+
+def _span(event, fragment, aligned):
+    """Only claim a character window when its source, occurrence and clock agree."""
+    start, end = event["global_start"], event["global_end"]
+    line, part = _key(event["text"]), _key(fragment)
+    if not part or part not in line:
+        raise ValueError("口型片段不在指定歌词中")
+    if line == part:
+        return start, end, "line"
+    offset = line.find(part)
+    rows = [r for r in aligned if _key(r["text"]) == line and r.get("start") is not None
+            and abs(r["start"] - start) <= .001 and r.get("end") is not None and abs(r["end"] - end) <= .001]
+    if line.rfind(part) == offset:
+        chars = (rows[0].get("chars") if len(rows) == 1 else event.get("chars")) or []
+        if len(chars) == len(line):
+            window = chars[offset:offset + len(part)]
+            if all(isinstance(c, list) and len(c) == 2 and start-.001 <= c[0] <= c[1] <= end+.001
+                   for c in window) and all(a[0] <= b[0] for a, b in zip(window, window[1:])):
+                return window[0][0], window[-1][1], "aligned_chars"
+    return start, end, "line_only"
+
+
+def _shot_at(shots, t):
+    return next((i for i, s in enumerate(shots, 1) if s["start"] <= t < s["end"]), None)
+
+
+def _prompt_cues(body):
+    text = syntax.shot_field_text(body)
+    shots = syntax.parse_shots(text).shots
+    lines = text.splitlines()
+    for i, shot in enumerate(shots):
+        stop = shots[i+1].line-1 if i+1 < len(shots) else len(lines)
+        for lyric in re.findall(r"<d>\s*\[[^\]]+\]\s*(.*?)</d>", "\n".join(lines[shot.line-1:stop]), re.S):
+            yield shot.number, lyric.strip()
+
+
+def project(root, board, bodies=None, *, only=None):
+    try:
+        return _project(root, board, bodies, only)
+    except (TypeError, KeyError, IndexError, AttributeError, OSError, ArithmeticError) as exc:
+        raise ValueError(f"歌词时钟或镜头字段不完整 {exc}") from exc
+
+
+def _project(root, board, bodies, only):
+    """Shared projection for authoring, local validation, independent review and Runner."""
+    root = Path(root).resolve()
+    mode = board.get("singing")
+    segments = board.get("segments", [])
+    declared = any(s.get("singing_cues") for seg in segments for s in seg["shots"])
+    if mode not in (None, "none", "selected", "full"):
+        raise ValueError("storyboard.singing 须为 none / selected / full")
+    if mode == "none" and not declared:
+        errors = []
+        events = [event for cut in _read(root, "task/cuts_manifest.json").get("segments", [])
+                  for event in (cut.get("lyric_events") or [])]
+        if events:
+            for n, seg in enumerate(segments, 1):
+                body = (bodies or {}).get(n)
+                for _shot, text in (_prompt_cues(body) if body else []):
+                    key = _key(text)
+                    if key and any(key in _key(event["text"]) for event in events):
+                        errors.append(f"{seg['id']} singing=none 但正文含原唱歌词唱句 <d>")
+        return {"policy": "none", "cues": [], "errors": errors, "warnings": [],
+                "source_sha256": hashlib.sha256(b"none").hexdigest()}
+    manifest = _read(root, "task/cuts_manifest.json")
+    cuts = manifest.get("segments", [])
+    if not declared and mode is None and not any(c.get("lyric_events") for c in cuts):
+        return {}
+    srt = (manifest.get("meta") or {}).get("srt") or "lyrics_aligned.srt"
+    stem = Path(srt).stem
+    aligned = _read(root, f"task/{stem}.align.json").get("rows", [])
+    errors, cues, warnings = [], [], []
+    if declared and mode != "selected":
+        errors.append("singing_cues 仅用于 storyboard.singing=selected")
+    if mode and len(cuts) != len(segments):
+        errors.append("cuts_manifest 与 storyboard 段数不一致")
+    if mode == "selected" and not declared:
+        errors.append("selected 需要在实际起唱镜声明 singing_cues")
+    facts = []
+    for n, seg in enumerate(segments, 1):
+        if only is not None and n != only:
+            continue
+        sid, shots = seg["id"], seg["shots"]
+        cut = cuts[n-1] if n <= len(cuts) else {}
+        events = cut.get("lyric_events") or []
+        origin = cut.get("start", 0)
+        facts.append({k: cut.get(k) for k in ("id", "seg", "start", "end", "audio_file", "file",
+                                             "audio_sha256", "lyric_events")})
+        if mode and "start" in cut and n > 1 and n <= len(cuts) and abs(cut["start"] - cuts[n-2]["end"]) > .0011:
+            errors.append(f"{sid} 音轨时间窗与前段不连续")
+        if mode == "full" and cut.get("lyrics") and len(events) != len(cut["lyrics"]):
+            errors.append(f"{sid} 歌词与已对齐事件数量不一致")
+        if mode and (cut.get("seg", n) != n or cut.get("id", sid) not in (sid, f"S{n:02d}")
+                     or "start" not in cut or "end" not in cut
+                     or abs(cut["end"] - origin - seg["seconds"]) > .0011):
+            errors.append(f"{sid} 歌词段号或切割时间窗不符")
+        for i, e in enumerate(events, 1):
+            if not (all(math.isfinite(e[k]) and abs(e[k]+origin-e[g]) <= .0011
+                        for k, g in (("local_start", "global_start"), ("local_end", "global_end")))
+                    and 0 <= e["local_start"] < e["local_end"] <= cut["end"]-origin+.0011):
+                errors.append(f"{sid} 歌词 {i} 全局与段内时间不一致")
+        selected = [(i, c["line"], c.get("text")) for i, shot in enumerate(shots, 1)
+                    for c in shot.get("singing_cues", [])]
+        if mode == "full":
+            selected = [(_shot_at(shots, e["local_start"]), i, None) for i, e in enumerate(events, 1)]
+        body = (bodies or {}).get(n)
+        actual = list(_prompt_cues(body)) if body is not None else []
+        prompt_shots = syntax.parse_shots(syntax.shot_field_text(body)).shots if body else []
+        boundaries = [0] + [s.timestamp_ms / 1000 for s in prompt_shots[1:] if s.timestamp_ms is not None]
+        boundaries.append(seg.get("seconds", 0))
+        if mode is None:
+            # Legacy <d> may be speech. Only diagnose uniquely identifiable song fragments.
+            selected = []
+            for shot, text in actual:
+                matches = [i for i, e in enumerate(events, 1) if _key(text) and _key(text) in _key(e["text"])]
+                if len(matches) == 1:
+                    selected.append((shot, matches[0], text))
+                else:
+                    warnings.append(f"{sid} Shot {shot} 发声用途或同词出现位置不明确，须人工核对")
+        expected = []
+        for shot, number, fragment in selected:
+            if type(number) is not int or not 1 <= number <= len(events):
+                errors.append(f"{sid} 无对应歌词 {number}")
+                continue
+            event = events[number-1]
+            text = event["text"] if fragment is None else fragment
+            try:
+                a, b, precision = _span(event, text, aligned)
+            except ValueError as exc:
+                errors.append(f"{sid} 歌词 {number} {exc}")
+                continue
+            lo, hi = round(a-origin, 3), round(b-origin, 3)
+            first = _shot_at(shots, lo)
+            crossed = [j for j, s in enumerate(shots, 1) if s["start"] < hi and s["end"] > lo]
+            cue = dict(segment=sid, line=number, text=text, precision=precision, local=[lo, hi],
+                       global_seconds=[round(a, 3), round(b, 3)], shot=shot, overlaps=crossed)
+            if body and len(boundaries) == len(prompt_shots)+1 and shot and 1 <= shot <= len(prompt_shots):
+                begin, finish = boundaries[shot-1:shot+1]
+                cue["prompt_window"] = [begin, finish]
+                if hi <= begin or lo >= finish or (mode and precision != "line_only" and lo < begin):
+                    errors.append(f"{sid} 歌词 {number} 与正文 Shot {shot} 时间 {begin}–{finish}s 不符")
+            cues.append(cue)
+            if precision == "line_only":
+                warnings.append(f"{sid} 歌词 {number} 只有整句范围，片段起点待核")
+            if shot not in crossed or (precision != "line_only" and shot != first):
+                msg = f"{sid} 歌词 {number} 段内 {lo}–{hi}s 与 Shot {shot} 不符，核对 Shot {crossed}"
+                (errors if mode else warnings).append(msg)
+            if len(crossed) > 1:
+                warnings.append(f"{sid} 歌词 {number} 跨镜 {crossed}，核对续唱或有意切离")
+            expected.append((shot, _key(text)))
+        if mode and len(selected) != len(set(selected)):
+            errors.append(f"{sid} 同一唱句重复声明")
+        if body is not None and mode in ("selected", "full"):
+            for shot, text in actual:
+                if (_key(text) and any(_key(text) in _key(event["text"]) for event in events)
+                        and (shot, _key(text)) not in expected):
+                    warnings.append(f"{sid} Shot {shot} 出现未分配的歌词同文发声，核对表演对白或误唱")
+        if body is not None and mode in ("selected", "full") and expected:
+            authored = [(shot, _key(text)) for shot, text in actual]
+            # Permit unrelated spoken dialogue. Require ordered, distinct singing blocks.
+            it = iter(authored)
+            for pair in expected:
+                if not any(item == pair for item in it):
+                    errors.append(f"{sid} Shot {pair[0]} 缺少对应唱句 <d> 或顺序不符")
+            if any(authored.count(pair) > expected.count(pair) for pair in set(expected)):
+                errors.append(f"{sid} 重复起唱，核对跨镜接续")
+    if only is None and mode == "full" and not cues:
+        errors.append("full 缺少带时钟的 lyric_events")
+    return {"policy": mode or "legacy", "cues": cues, "errors": errors, "warnings": warnings,
+            "source_sha256": hashlib.sha256(json.dumps([facts, aligned], ensure_ascii=False, sort_keys=True,
+                                                       separators=(",", ":")).encode()).hexdigest()}

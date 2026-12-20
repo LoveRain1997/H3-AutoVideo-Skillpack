@@ -49,7 +49,7 @@ DEFAULT_SOURCE_FILES = {
 }
 # project.json.scenes[] 里 Runner 认可的键；其余键写进去 Runner 也不会读，直接拒绝
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", "ref_files",
-                   "audio_file", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide", "extend_from",
+                   "audio_file", "audio_driver_file", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide", "extend_from",
                    "video_refs", "source_start", "source_range",
                    "generation_strategy", "first_frame", "last_frame", "pins", "keyframe_until",
                    "render_strategy", "window_plan", "action_previsualization",
@@ -512,9 +512,10 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
     """Job 覆盖镜头的 action_previsualization → project.json 段级字段。
 
     导演在 drama-plan 的 Shot 上声明复杂动作的关键状态；构建期只做算术与结构核对
-    （moment id 唯一、scene_time 落在 Scene 时钟的本 Job 区间与镜头区间内、单镜 ≤9 格、
+    （moment id 唯一、scene_time 落在 Scene 时钟的本 Job 区间与镜头区间内、
     required=true 时必须有 moments / delivery / required_model_input=true）。
-    不按关键词判断动作复杂度，也不固定张数——动作节点由导演决定。
+    不按关键词判断动作复杂度，也不固定张数——动作节点数量由导演决定；
+    节点超过九格时由 storyboard_preview 的 pack 按 Scene 时钟顺序拆成多张动作宫格。
     """
     order = [s for s in (jb.get("shot_refs") or []) if s in shots]
     if not order and jb.get("shot_id") in shots:
@@ -539,9 +540,6 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
             raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.moments 必须是数组")
         if is_req and not moments:
             raise BuildError(f"Job {job_id}: 镜头 {sid} 声明 required 动作预演但没有任何 moments")
-        if len(moments) > 9:
-            raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.moments 有 "
-                             f"{len(moments)} 个，单张动作宫格最多九格；请删减或拆分镜头")
         d = ap.get("delivery")
         if d is not None and not isinstance(d, dict):
             raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.delivery 必须是对象")
@@ -1480,7 +1478,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         files = list(sc.get("ref_files") or [])
         for f in files:
             must_exist(f, f"段 {sid}.ref_files", allow=produced)
-        for key in ("audio_file", "lyrics_file"):
+        for key in ("audio_file", "audio_driver_file", "lyrics_file"):
             if sc.get(key):
                 must_exist(sc[key], f"段 {sid}.{key}", allow=produced)
         ref = sc.get("video_ref")
@@ -1506,6 +1504,16 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
             must_exist(vref, f"段 {sid}.video_refs[{k}]")
         if sc.get("audio_file") and caps.get("audio_input") == "unsupported":
             errs.append(f"{w}: 配置了 audio_file，但 capabilities.audio_input 是 unsupported")
+        if sc.get("audio_driver_file"):
+            svm = sc.get("video_map") or vm
+            drv = svm.get("audio_driver_input")
+            aud = svm.get("audio_input")
+            if engine != "comfyui":
+                errs.append(f"{w}: audio_driver_file 需要 ComfyUI 双 LoadAudio（audio_driver_input）；Tela 未实现")
+            elif not isinstance(drv, dict) or not drv.get("node"):
+                errs.append(f"{w}: 配置了 audio_driver_file，但 video_map 缺少 audio_driver_input")
+            elif isinstance(aud, dict) and str(aud.get("node")) == str(drv.get("node")) and str(aud.get("field") or "audio") == str(drv.get("field") or "audio"):
+                errs.append(f"{w}: audio_driver_input 与 audio_input 不能指向同一节点字段")
         scene_graph = graph_for(sc.get("video_workflow") or project.get("video_workflow"), f"段 {sid}")
         if sc.get("addguide") and scene_graph is not None:
             errs.extend(addguide_wiring_errors(scene_graph, f"{label} 段 {sid}"))

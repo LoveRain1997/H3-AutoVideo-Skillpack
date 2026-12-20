@@ -465,11 +465,19 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
     cuts_path = root / "task/cuts_manifest.json"
     cuts = read_json(cuts_path, "cuts_manifest") if cuts_path.is_file() else {}
     cut_segs = cuts.get("segments") if isinstance(cuts, dict) and isinstance(cuts.get("segments"), list) else []
+    ids = [s.get("id") if isinstance(s, dict) else None for s in sb["segments"]]
+    if any(not isinstance(i, str) or not i.strip() for i in ids) or len(set(ids)) != len(ids):
+        raise GenError("task/storyboard.json segments[].id 缺失或重复")
+    if comp_path.exists() and (len(comp_by_id) != len(comp_segs) or set(comp_by_id) != set(ids)):
+        raise GenError("task/dance-composition.json segments[].id 必须唯一且与 storyboard 逐段对应")
+    if cuts_path.exists() and len(cut_segs) != len(ids):
+        raise GenError("task/cuts_manifest.json segments 数量与 storyboard 不符")
     segments = []
+    elapsed = 0.0
     for n, st in enumerate(sb["segments"], 1):
         if not isinstance(st, dict):
             raise GenError(f"storyboard 第 {n} 段不是对象")
-        comp_seg = comp_by_id.get(str(st.get("id"))) or (comp_segs[n - 1] if n - 1 < len(comp_segs) else {})
+        comp_seg = comp_by_id.get(st["id"], {})
         shots = [s for s in (st.get("shots") or []) if isinstance(s, dict)]
         motions = [m for m in (comp_seg.get("motions") or []) if isinstance(m, dict)]
         choreo = str(comp_seg.get("visual_event") or "").strip()
@@ -480,7 +488,10 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
         moves = [str((s.get("camera") or {}).get("movement") or "") for s in shots
                  if isinstance(s.get("camera"), dict) and s.get("camera", {}).get("movement")]
         seg = {
-            "id": f"S{n:02d}",
+            # 保留 storyboard 的权威段编号（schema 强制 SEGnn）；entry_preparation
+            # 绑定把 compiled project.json.scenes[].id 与 storyboard id 直接比对，
+            # 另起 S01 会把两者打散。
+            "id": str(st.get("id") or f"S{n:02d}"),
             "seconds": float(st.get("seconds") or sum(float(s.get("end") or 0) - float(s.get("start") or 0)
                                                        for s in shots)),
             "choreography_summary": choreo[:400],
@@ -488,13 +499,49 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
             "handoff_in": str((shots[0].get("start_state") if shots else "") or ""),
             "handoff_out": str((shots[-1].get("end_state") if shots else "") or ""),
         }
-        cut = cut_segs[n - 1] if n - 1 < len(cut_segs) and isinstance(cut_segs[n - 1], dict) else {}
+        cut = cut_segs[n - 1] if cut_segs else {}
+        sid, seconds = seg["id"], seg["seconds"]
+        if not isinstance(cut, dict) or any(
+                str(cut[k]) not in (sid, str(n), f"S{n:02d}", f"SEG{n:02d}") or
+                (sid != f"SEG{n:02d}" and str(cut[k]) != sid)
+                for k in ("id", "seg", "segment_id") if k in cut):
+            raise GenError(f"cuts_manifest.segments[{n-1}] 段编号与 {sid} 不符")
+        if not 0 < seconds < float("inf"):
+            raise GenError(f"{sid} storyboard.seconds 须为有限正数")
+        if (("start" in cut) != ("end" in cut)
+                or ("start_sec" in cut) != ("end_sec" in cut)):
+            raise GenError(f"{sid} cuts_manifest.start/end 必须成对提供")
+        for row, fields in ((comp_seg, {"seconds": seconds}),
+                            (cut, {"seconds": seconds, "length": seconds, "duration": seconds,
+                                   "duration_sec": seconds, "duration_seconds": seconds,
+                                   "start_sec": elapsed, "end_sec": elapsed + seconds,
+                                   "start": elapsed, "end": elapsed + seconds})):
+            for field, expected in fields.items():
+                if field in row and (type(row[field]) not in (int, float)
+                                     or not abs(row[field] - expected) <= 0.001):
+                    raise GenError(f"{sid} {'cuts_manifest' if row is cut else 'dance-composition'}.{field}"
+                                   f"={row[field]} 与 storyboard 预期 {expected:.3f}s 不符")
+        elapsed += seconds
         audio_raw = cut.get("audio_file") or cut.get("file")
+        if cut_segs and not audio_raw:
+            raise GenError(f"{sid} cuts_manifest 缺少 audio_file/file")
         if audio_raw:
             cand = [root / str(audio_raw), root / "task" / str(audio_raw)]
             found = next((p for p in cand if p.is_file()), None)
-            if found is not None:
-                seg["audio_file"] = found.resolve().relative_to(root.resolve()).as_posix()
+            if found is None or not found.resolve().is_relative_to(root.resolve()):
+                raise GenError(f"{sid} cuts_manifest 音轨缺失或越界 {audio_raw}")
+            if cut.get("audio_sha256") and sha(found) != cut["audio_sha256"]:
+                raise GenError(f"{sid} cuts_manifest 音轨内容已改变 {audio_raw}")
+            seg["audio_file"] = found.resolve().relative_to(root.resolve()).as_posix()
+        driver_raw = cut.get("audio_driver_file") or st.get("audio_driver_file")
+        if driver_raw:
+            cand = [root / str(driver_raw), root / "task" / str(driver_raw)]
+            found = next((p for p in cand if p.is_file()), None)
+            if found is None or not found.resolve().is_relative_to(root.resolve()):
+                raise GenError(f"{sid} cuts_manifest 干声驱动轨缺失或越界 {driver_raw}")
+            if cut.get("audio_driver_sha256") and sha(found) != cut["audio_driver_sha256"]:
+                raise GenError(f"{sid} cuts_manifest 干声驱动轨内容已改变 {driver_raw}")
+            seg["audio_driver_file"] = found.resolve().relative_to(root.resolve()).as_posix()
         ap = st.get("action_previsualization") or comp_seg.get("action_previsualization")
         if isinstance(ap, dict):
             seg["action_previsualization"] = copy.deepcopy(ap)
@@ -731,43 +778,51 @@ def check_prompts(root: Path, cfg: dict, segments: list[dict]) -> tuple[list[dic
 
 
 def build_audio(root: Path, cfg: dict, segments: list[dict], source: str,
-                errors: list[str], warnings: list[str]) -> tuple[list[str], list[dict]]:
-    """Resolve explicit audio_file; never invent a track name."""
+                errors: list[str], warnings: list[str]) -> tuple[list[str], list[str], list[dict]]:
+    """Resolve explicit delivery and optional driver audio tracks; never invent a track name."""
     sc = cfg.get("scenes") or {}
-    audio_files = []
+    audio_files, driver_files = [], []
     copies = []
     need_copy = source == "cuts_manifest"
-    for item in segments:
-        raw = item.get("audio_file") or (item.get("file") if source == "cuts_manifest" else None)
+
+    def resolve_track(item: dict, field: str, required_manifest: bool) -> str:
+        raw = item.get(field)
+        if field == "audio_file" and not raw and source == "cuts_manifest":
+            raw = item.get("file")
         if not raw:
-            if source == "cuts_manifest":
+            if required_manifest:
                 errors.append(f"段 {item['id']} 在 cuts_manifest 中没有 audio_file；生成器不猜音轨")
-            else:
+            elif field == "audio_file":
                 warnings.append(f"段 {item['id']} 没有 audio_file：若本段静默，"
                                 "或由 H3 同步生成对白/环境声，属正常；否则请补显式音轨")
-            audio_files.append("")
-            continue
+            return ""
         path = root / str(raw)
         if not path.is_file():
-            errors.append(f"段 {item['id']} 的 audio_file 不存在：{raw}")
-            audio_files.append("")
-            continue
-        audio_files.append(str(raw).replace("\\", "/"))
+            errors.append(f"段 {item['id']} 的 {field} 不存在：{raw}")
+            return ""
+        rel = str(raw).replace("\\", "/")
         if need_copy:
             parent = path.parent.resolve()
             try:
                 parent_rel = parent.relative_to(root.resolve()).as_posix()
             except ValueError:
                 errors.append(f"段 {item['id']} 的音频不在工程目录内：{raw}")
-                continue
+                return ""
             cp = {"from": f"{parent_rel}/*{path.suffix}", "to": "segments/audio"}
             if cp not in copies:
                 copies.append(cp)
+        return rel
+
+    for item in segments:
+        audio_files.append(resolve_track(item, "audio_file", source == "cuts_manifest"))
+        driver_files.append(resolve_track(item, "audio_driver_file", False))
     if need_copy and audio_files and all(audio_files):
         derive = dict(sc.get("derive") or {})
         derive.setdefault("audio_file", "segments/audio/{basename:file}")
+        if driver_files and all(driver_files):
+            derive.setdefault("audio_driver_file", "segments/audio/{basename:audio_driver_file}")
         sc["derive"] = derive
-    return audio_files, copies
+    return audio_files, driver_files, copies
 
 
 ACTION_REF_ROLE = "action_storyboard"
@@ -1031,6 +1086,25 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
             if not (root / str(src)).is_file():
                 errors.append(f"workflows.source 不存在：{src}")
     limits = limits_for(cfg.get("engine"))
+    overrides = (cfg.get("scenes") or {}).get("overrides") or {}
+    driver_used = False
+    for item in segments:
+        sid = item["id"]
+        override = overrides.get(sid) or {}
+        for raw in (item.get("audio_driver_file"), override.get("audio_driver_file")):
+            if not raw:
+                continue
+            driver_used = True
+            if not (root / str(raw)).is_file():
+                errors.append(f"段 {sid} 的 audio_driver_file 不存在：{raw}")
+    if driver_used:
+        vm = cfg.get("video_map") or {}
+        drv, aud = vm.get("audio_driver_input"), vm.get("audio_input")
+        if not isinstance(drv, dict) or not drv.get("node"):
+            errors.append("配置了 audio_driver_file，但 video_map 缺少 audio_driver_input 映射")
+        elif (isinstance(aud, dict) and str(aud.get("node")) == str(drv.get("node"))
+              and str(aud.get("field") or "audio") == str(drv.get("field") or "audio")):
+            errors.append("video_map.audio_driver_input 与 audio_input 指向同一节点字段；双音轨必须分开两个 LoadAudio")
     for item in segments:
         sec = float(item["seconds"])
         scenes = cfg.get("scenes") or {}
@@ -1111,10 +1185,19 @@ def apply_sigma_schedule(root: Path, cfg: dict, errors: list[str],
         f"图签名 {ledger['sigma_trace']['graph_signature']}）")
 
 
-def apply_segment_overrides(cfg: dict, segments: list[dict], source: str) -> int:
+def apply_segment_overrides(cfg: dict, segments: list[dict], source: str, *,
+                            previous_audio=None, derived_audio=None) -> int:
     """逐段事实写进 overrides；build 不会自动合并 segment-plan 的其他键。"""
     sc = cfg.setdefault("scenes", {})
     overrides = dict(sc.get("overrides") or {})
+    for sid, old in (previous_audio or {}).items():
+        slot = dict(overrides.get(sid) or {})
+        if old and slot.get("audio_file") == old:
+            slot.pop("audio_file")
+            if slot:
+                overrides[sid] = slot
+            else:
+                overrides.pop(sid, None)
     written = 0
     for item in segments:
         sid = item.get("id")
@@ -1123,6 +1206,8 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str) -> int
             patch["ref_files"] = list(item["ref_files"])
         if source != "cuts_manifest" and item.get("audio_file"):
             patch["audio_file"] = str(item["audio_file"]).replace("\\", "/")
+        if source != "cuts_manifest" and item.get("audio_driver_file"):
+            patch["audio_driver_file"] = str(item["audio_driver_file"]).replace("\\", "/")
         if item.get("video_ref"):
             patch["video_ref"] = str(item["video_ref"]).replace("\\", "/")
         if item.get("source_start") is not None:
@@ -1132,10 +1217,12 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str) -> int
         slot = dict(overrides.get(sid) or {})
         # Explicit director override keeps precedence over derived reference binding.
         for key, value in patch.items():
+            if key == "audio_file" and key not in slot and derived_audio is not None:
+                derived_audio[sid] = value
             slot.setdefault(key, value)
         overrides[sid] = slot
         written += 1
-    if written:
+    if written or previous_audio:
         sc["overrides"] = overrides
     return written
 
@@ -1225,7 +1312,7 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
     else:
         source_fields["scenes"] = f"{src_fact.get('file') or 'scenes.list'}（{src}）"
     prompt_rows, prompt_pattern = check_prompts(root, cfg, segments)
-    audio_files, copies = build_audio(root, cfg, segments, src, errors, warnings)
+    audio_files, driver_files, copies = build_audio(root, cfg, segments, src, errors, warnings)
     if copies:
         cfg["copy"] = list(cfg.get("copy") or [])
         for cp in copies:
@@ -1242,7 +1329,25 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
     source_fields["prompts"] = "prompts 扫描：" + ", ".join(r["path"] for r in prompt_rows)
     if audio_files and any(audio_files):
         source_fields["audio"] = "cuts_manifest / segment-plan 的显式 audio_file"
-    overrides = apply_segment_overrides(cfg, segments, src)
+    if driver_files and any(driver_files):
+        source_fields["audio_driver"] = "cuts_manifest / segment-plan 的显式 audio_driver_file（人声驱动轨）"
+    trace_file = root / "task/build-config.source.json"
+    previous = read_json(trace_file, "build-config.source") if trace_file.is_file() else {}
+    previous_audio = previous.get("derived_audio", {})
+    if "derived_audio" not in previous and previous.get("schema") == "build-config-source/v1":
+        # The old trace recorded source paths but not ownership. A different
+        # override is explicit. Never guess when the two paths were identical.
+        old_paths = {s["id"]: s.get("audio_file") for s in previous.get("segments", [])}
+        for item in segments:
+            sid = item["id"]
+            slot = (sc.get("overrides") or {}).get(sid) or {}
+            old = old_paths.get(sid)
+            if old and old == slot.get("audio_file") and old != item.get("audio_file"):
+                errors.append(f"{sid} 旧版音轨来源不明，删除 scenes.overrides.{sid}.audio_file "
+                              "以重新派生，或明确指定新的覆盖路径")
+    derived_audio = {}
+    overrides = apply_segment_overrides(cfg, segments, src, previous_audio=previous_audio,
+                                        derived_audio=derived_audio)
     if overrides:
         source_fields["overrides"] = "segment-plan 显式 ref_files/audio_file（构建期必须逐段落到 project.json）"
 
@@ -1282,10 +1387,12 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
             src_fact.get("file"): src_fact.get("sha256"),
             **{r["path"]: r["sha256"] for r in prompt_rows},
         }.items() if k and v},
+        "derived_audio": derived_audio,
         "fields": source_fields,
         "capability_resolution": cap_trace,
-        "segments": [{"id": s["id"], "seconds": s["seconds"], "audio_file": a}
-                     for s, a in zip(segments, audio_files)],
+        "segments": [{"id": s["id"], "seconds": s["seconds"], "audio_file": a,
+                      "audio_driver_file": d}
+                     for s, a, d in zip(segments, audio_files, driver_files)],
         "references_checked": refs,
         "warnings": warnings,
     }

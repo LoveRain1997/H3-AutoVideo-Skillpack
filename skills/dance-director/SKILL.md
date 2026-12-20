@@ -15,6 +15,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 1. 先读用户意图、全部参考素材和整首音乐/歌词，区分正向编舞、整曲 MV、逆向重建、无音乐和仅图片分析；不要把仅分析变成生成。无音频不编造 BPM 或 Audio 标签。
 2. 用 reference-mapper 建立人物、服装、世界、身体姿态及机位的权责；有音频才执行 music-analysis，以真实拍点和切段清单为证据。
+   有原唱时在分镜前先落实[唱句与镜头时间](references/deliverables.md#原唱与镜头时间)。按用户意图确定纯舞、重点句或全唱。分镜和写词使用同一份 `audit-basis` 的 `dance_review.singing`，先核对起唱镜和跨镜，再落笔。
 3. 先按 [DIRECTING.md §5A](../../references/film-directing-knowledge/DIRECTING.md) 从人物魅力、乐句/动作动力、观看关系发现艺术机会；浏览完整案例，不仅搜索已想到的动作。重要选择按需比较不同实现，试演完整代表舞句并回到全片；不能从动作列表或机位模板开始填空。形成整片视觉命题、音乐戏剧结构、动作能量弧线、空间调度、观看目的、剪辑关系；写入 task/art-direction.json。双人/多人舞在同一套空间调度里先定每人的位置、主从/同步/反应关系、换位与各自收尾，不写全体同一句动作。结合 dance-choreography 与 h3-camera-director 同时设计动作和镜头，来回推演，不先编完舞再机械添加运镜。
 4. **先保护完整舞句，再切镜。** 按乐句试演代表身体动机（发力→发展→峰值→回收），再比较持续观看、局部切入或有意打断的效果；不要让每镜站定、走位、回脸、裙摆复位挤掉编舞。用 storyboard 的 motion_refs / motion_detail / visible_action_focus 对应真实身体事件；摄影与身体相对运动先推演，跟速只在有观看目的时使用。舞蹈化叙事用身体重心和动力传递情绪，不把移动到道具旁当主舞句。保持身份/服装/世界与安全约束，但不默认直立、小幅或慢速。明确需要特效才用 knowledge search --library dance_vfx 定位独立专项，按音乐/身体触发和可见效果比较方案，不读取武打或特殊风格；无特效不加载。
 5. 以 task/dance-composition.json 为编舞唯一源，task/storyboard.json 记录真实 Shot Timeline；Segment 只是生成窗口，不等同于镜头。保持音乐、表演和摄影共用时间轴。导演根据整片节奏选择局部特写、回脸、镜头停留和动作衔接，不能用固定镜头/动作数量代替审美。

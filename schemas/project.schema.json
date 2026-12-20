@@ -705,6 +705,13 @@
               "null"
             ]
           },
+          "audio_driver_file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "可选的独立驱动音频（如 Demucs 人声干声）：经 video_map.audio_driver_input 注入 H3 音频条件；成片音轨仍由 audio_file 经 CreateVideo.audio 封装。"
+          },
           "video_ref": {
             "type": [
               "string",

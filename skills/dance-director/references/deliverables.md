@@ -41,3 +41,10 @@
 | analyze_image_only | 仅图 | 只分析不生成；不虚构未出现的运动 |
 不同 task_type 选择不同工具与产物，不得用单一 mode=dance 兼容所有流程。
 
+
+### 原唱与镜头时间
+
+1. 先核母带版本、起点、歌词和实际演唱。用已校对的定时歌词生成 `task/cuts_manifest.json`。按段号、段起点与 `lyric_events` 定位同词的本次出现。段内秒数等于原曲秒数减本段起点。LRC 行首不能充当句中某字的起点。若有同源 `task/<SRT同名>.align.json` 或切割事件自带 chars，按同句、同时间窗及字符位置取片段估计；只有句级数据时先听校，无法核实就标明缺口或选完整句。
+2. 在 `task/storyboard.json` 顶层写 `singing`。纯舞或原唱作画外配乐用 `none`，全唱用 `full`，仅重点句用 `selected`。后者在起唱镜写 `"singing_cues":[{"line":2,"text":"要演唱的连续原词"}]`，line 从本段 1 开始，整句省略 text。保留原唱的其他句子不要求出镜演唱。旧计划没有策略时只诊断可定位的同词发声，别把对白当唱句。
+3. 分镜后执行 `python scripts/h3av.py audit-basis --project P`。读取 `dance_review.singing.cues` 的 local、shot、overlaps 和 precision。核对 errors 与 warnings。起唱应属于相应镜头，优先试正面或四分之三角度的可读脸部。舞蹈、侧脸和句中切镜均可有意采用，明确续唱、声音保留或切离嘴部的目的，不能为凑口型损害编舞。
+4. 假如同一 LoadAudio 同时连接 H3 参考和 CreateVideo，换干声会改变交付音轨。先核接线与授权，只有具备独立驱动和母带封装路径、同起点同长度且核实延迟时才分轨。不得把音频条件称为逐音素锁定。成片须按选中唱句实际听看起音、尾音、接缝和混音，区分模型偏差与母带时钟漂移。

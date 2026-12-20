@@ -1,0 +1,127 @@
+"""Offline song clock, shot and audit boundary regression tests."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import dance_singing as ds
+import review_coverage as rc
+
+
+class SingingTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        (self.root / "task").mkdir()
+        self.shots = [{"id": "A", "start": 0, "end": 3}, {"id": "B", "start": 3, "end": 7}]
+        self.board = {"singing": "selected", "segments": [{"id": "SEG01", "seconds": 7, "shots": self.shots}]}
+        self.shots[1]["singing_cues"] = [{"line": 1, "text": "归来"}]
+        self.event = {"text": "等你 归来", "local_start": 1, "local_end": 5,
+                      "global_start": 11, "global_end": 15}
+        self.cut = {"seg": 1, "start": 10, "end": 17, "file": "song.mp3", "lyric_events": [self.event]}
+        self.save("task/cuts_manifest.json", {"segments": [self.cut]})
+        self.save("task/lyrics_aligned.align.json", {"rows": [
+            {"text": "等你 归来", "start": 11, "end": 15,
+             "chars": [[11, 11.1], [12, 12.1], [13.5, 13.7], [14, 15]]}]})
+        self.body = "[Shot 1] turn\n[Shot 2] At 00:03.000, <d>[Chinese] 归来</d>"
+
+    def save(self, name, value):
+        (self.root / name).write_text(json.dumps(value), encoding="utf8")
+
+    def check(self):
+        return ds.project(self.root, self.board, {1: self.body})
+
+    def test_selected_character_window_and_review(self):
+        result = self.check()
+        self.assertFalse(result["errors"])
+        self.assertEqual(result["cues"][0]["local"], [3.5, 5])
+        self.save("task/storyboard.json", self.board)
+        review = rc.dance_review(self.root)
+        self.assertNotIn("singing_cue", review["shots"][0]["focus"])
+        self.assertIn("singing_cue", review["shots"][1]["focus"])
+        self.body = self.body.replace("03.000", "05.500")
+        self.assertTrue(self.check()["errors"])
+
+    def test_missing_wrong_repeated_and_legacy(self):
+        orig = self.body
+        for text in ("", "其他", "归来</d><d>[Chinese] 归来"):
+            self.body = orig.replace("归来", text)
+            self.assertTrue(self.check()["errors"])
+        del self.board["singing"]
+        del self.shots[1]["singing_cues"]
+        self.body = "[Shot 1] <d>[Chinese] 归来</d>\n[Shot 2] At 00:03.000, turn"
+        self.assertTrue(self.check()["errors"])
+
+    def test_line_only_does_not_invent_fragment_time(self):
+        old = self.check()
+        (self.root / "task/lyrics_aligned.align.json").unlink()
+        result = self.check()
+        self.assertNotEqual(old["source_sha256"], result["source_sha256"])
+        self.assertEqual(result["cues"][0]["precision"], "line_only")
+        self.assertTrue(result["warnings"])
+        self.assertFalse(result["errors"])
+
+    def test_no_singing_and_full_with_legal_cut(self):
+        del self.shots[1]["singing_cues"]
+        self.board["singing"] = "none"
+        self.body = "[Shot 1] turn\n[Shot 2] At 00:03.000, dance"
+        self.assertFalse(self.check()["errors"])
+        self.body = "[Shot 1] <d>[Chinese] 归来</d>\n[Shot 2] At 00:03.000, dance"
+        self.assertTrue(self.check()["errors"])
+        self.body = "[Shot 1] <d>[Chinese] 台词对白</d>\n[Shot 2] At 00:03.000, dance"
+        self.assertFalse(self.check()["errors"])
+        self.board["singing"] = "full"
+        self.body = "[Shot 1] turn\n[Shot 2] At 00:03.000, dance"
+        self.assertTrue(self.check()["errors"])
+        self.body = self.body.replace("turn", "<d>[Chinese] 等你 归来</d>")
+        result = self.check()
+        self.assertFalse(result["errors"])
+        self.assertEqual(result["cues"][0]["overlaps"], [1, 2])
+        self.assertTrue(result["warnings"])
+
+    def test_wrong_clock_and_audio_override(self):
+        self.event["global_start"] = 12
+        self.save("task/cuts_manifest.json", {"segments": [self.cut]})
+        self.assertTrue(self.check()["errors"])
+        self.save("task/storyboard.json", self.board)
+        self.save("project.json", {"scenes": [{"id": "SEG01", "audio_file": "other.mp3"}]})
+        (self.root / "song.mp3").write_bytes(b"mixed")
+        (self.root / "other.mp3").write_bytes(b"wrong")
+        self.assertTrue(ds.audio_errors(self.root))
+        (self.root / "other.mp3").write_bytes(b"mixed")
+        self.assertFalse(ds.audio_errors(self.root))
+
+    def test_dual_track_sample_grid_and_distinct_files(self):
+        import hashlib
+        import wave
+        self.save("task/storyboard.json", self.board)
+        sr, frames = 48000, 7 * 48000
+
+        def write_wav(path):
+            with wave.open(str(path), "wb") as w:
+                w.setnchannels(2)
+                w.setsampwidth(2)
+                w.setframerate(sr)
+                w.writeframes(b"\x00\x00\x00\x00" * frames)
+
+        mix, vocals = self.root / "mix.wav", self.root / "vocals.wav"
+        write_wav(mix)
+        write_wav(vocals)
+        self.cut.update({
+            "start": 0, "end": 7, "file": "mix.wav", "audio_file": "mix.wav",
+            "audio_sha256": hashlib.sha256(mix.read_bytes()).hexdigest(),
+            "audio_driver_file": "vocals.wav",
+            "audio_driver_sha256": hashlib.sha256(vocals.read_bytes()).hexdigest(),
+            "sample_rate": sr, "start_sample": 0, "end_sample": frames, "samples": frames,
+            "audio_driver_start_sample": 0, "audio_driver_samples": frames,
+        })
+        self.save("task/cuts_manifest.json", {"segments": [self.cut]})
+        self.save("project.json", {"scenes": [{"id": "SEG01", "audio_file": "mix.wav",
+                                               "audio_driver_file": "vocals.wav"}]})
+        self.assertEqual(ds.audio_errors(self.root), [])
+        self.save("project.json", {"scenes": [{"id": "SEG01", "audio_file": "mix.wav",
+                                               "audio_driver_file": "mix.wav"}]})
+        self.assertTrue(ds.audio_errors(self.root))
