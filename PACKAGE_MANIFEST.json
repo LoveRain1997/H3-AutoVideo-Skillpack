@@ -1572,8 +1572,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 188728,
-      "sha256": "ba35812eb0a1e093767c835059d49dcce8cd9ee1b4ffea16faa1130d78d2bc76"
+      "bytes": 188762,
+      "sha256": "63439206771f01aae5ab3b89705cdaef038501109ffd00e46bb1abe13f0980d7"
     },
     {
       "path": "scripts/setup-dev.ps1",
