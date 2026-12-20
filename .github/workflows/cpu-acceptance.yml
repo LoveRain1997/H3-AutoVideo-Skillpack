@@ -28,6 +28,14 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install host contract dependency
-        run: python -m pip install -r config/requirements-gate.txt
+        run: python -m pip install -r config/requirements-gate.txt Pillow
+      - name: Check runtime sources and ownership
+        run: python scripts/h3av.py knowledge check --repo
+      - name: Check distribution integrity
+        run: python scripts/h3av.py manifest --check
+      - name: Admission regression
+        run: python -m unittest discover -s tests -p test_runtime_admission.py
+      - name: Local preview regression
+        run: python -m unittest discover -s tests -p test_storyboard_preview.py
       - name: Offline public CLI smoke
         run: python scripts/h3av.py test

@@ -87,7 +87,7 @@ ComfyUI 有自带的 **ComfyUI Manager**（菜单里）。两种方式任选：
 以下节点全部是 **ComfyUI 核心内置**（`comfy_extras/`），**不要**为此多装插件：
 `MiniMaxH3ReferenceToVideo` / `MiniMaxH3AddGuide`（`nodes_minimax_h3.py`）、`TrimAudioDuration` / `VAEDecodeAudio`（`nodes_audio.py`）、`ComfySwitchNode`（`nodes_logic.py`）、`ResolutionSelector`（`nodes_resolution.py`）、`ManualSigmas` / `BasicScheduler` / `BasicGuider`（`nodes_custom_sampler.py`）、`ComfyMathExpression`（`nodes_math.py`）、`ImageAddNoise`（`nodes_images.py`）、`TextGenerate`（`nodes_replacements.py`）。
 
-> 教训（2026-12-05 用户纠正）：T8mars 的 audio / prompt-enhancer 插件、ComfyMath 插件**在默认两张图中都不需要**——之前 grep 到这些节点名出现在它们的 tests/tools 里是**引用**不是注册，误判了。加载报红先更新 ComfyUI 核心（便携版跑 `update\update_comfyui.bat`）。
+> 默认工作流无需 T8mars 的音频或提示词增强插件及 ComfyMath。节点依赖以实际注册与工作流调用为准，加载失败先核对核心版本。
 
 ⚠️ `taeh3.safetensors` 是 **TAE 快速 VAE**，放 `models/vae_approx/`（本机实测路径），**不是插件资源**；T8mars 插件只带了它的预览脚本，不影响工作流执行。
 

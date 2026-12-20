@@ -1,6 +1,6 @@
 # Creative OS Core（共享项目与证据核心）
 
-> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](../REVIEW_POLICY.md)。
 
 共享 Core 是所有领域（舞蹈 / 短剧 / Galgame / 游戏 / 资产 / 音频 / 剪辑）共同的项目状态与证据层。它**只做索引与权威管理，不替代任何领域计划正文，也不改变 Runner / Galgame 的运行合同**。
 

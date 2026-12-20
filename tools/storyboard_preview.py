@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import subprocess
 import tempfile
 import uuid
 from datetime import datetime, timezone
@@ -875,6 +876,8 @@ def prepare(root, project, out, jobs, shot, moment="entry"):
                                  packet(root, project, scene, n, node_moment)))
             else:
                 rows.append((f"{_key(jid, n)}.json", packet(root, project, scene, n, moment)))
+    if any(Path(name).name != name or "/" in name or "\\" in name for name, _ in rows):
+        raise ValueError("Unsafe storyboard packet name")
     out.mkdir(parents=True, exist_ok=False)
     for name, row in rows:
         (out / name).write_text(json.dumps(row, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -3081,7 +3084,67 @@ def _select_arg(values):
     return out or None
 
 
-def main():
+def preview_stage(root, project, *, execute=False, selections=None, count=None, per_page=9,
+                  seed=336, continuity_board=False, moment="hero"):
+    """Prepare all current stills, stop for creative inputs, resume and publish for human review."""
+    root = Path(root).resolve()
+    home = root / "previews/storyboard/production"
+    renders = home / "renders"
+    if not renders.resolve().is_relative_to(root):
+        raise ValueError("Preview output outside project")
+    home.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=home) as tmp:
+        fresh = Path(tmp) / "draft"
+        rows = prepare(root, project, fresh, None, "all", moment)
+        identity = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()[:20]
+        draft = home / ("draft-" + identity)
+        if not draft.exists():
+            # Reuse authored text only for identical packets with matching render receipts.
+            previous = [d for d in home.glob("draft-*") if d.is_dir() and not d.is_symlink()]
+            for name, _ in rows:
+                key = Path(name).stem
+                child = renders / key
+                if not (child / "preview-run.json").is_file():
+                    continue
+                run = read_json(child / "preview-run.json")
+                if not _selected_image(child, run):
+                    continue
+                for old in previous:
+                    prompt = old / (key + ".txt")
+                    if (not prompt.is_symlink() and prompt.is_file() and (old / name).is_file()
+                            and sha(prompt) == run.get("still_prompt_sha256")
+                            and sha(old / name) == sha(fresh / name)):
+                        shutil.copyfile(prompt, fresh / prompt.name)
+                        break
+            fresh.rename(draft)
+        elif (draft.is_symlink() or any(sha(draft / f.name) != sha(f) for f in fresh.iterdir())
+              or {p.name for p, _ in _packets_in_order(draft)} != {name for name, _ in rows}):
+            raise ValueError(f"Generated draft changed: {draft}. Restore original packets before resuming.")
+    prompts = [(draft / name).with_suffix(".txt") for name, _ in rows]
+    missing = [f.name for f in prompts if not f.is_file() or not f.read_text(encoding="utf-8-sig").strip()]
+    result = {"draft": str(draft), "stills": len(rows), "missing": missing}
+    if missing:
+        return dict(result, action="WRITE_STILL_PROMPTS", generated=False)
+    images, report = run_all(root, project, draft, renders, resume=True, dry_run=not execute,
+                             selections=selections, count=count, seed=seed)
+    if not execute:
+        return dict(result, action="AWAIT_IMAGE_AUTHORIZATION", plan=report, generated=False)
+    signature = [identity, sha(root / "project.json"), per_page, continuity_board,
+                 [(sha(im), sha(renders / Path(name).stem / "preview-run.json"))
+                  for im, (name, _) in zip(images, rows)]]
+    key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()[:20]
+    target = home / ("board-" + key)
+    manifest = target / "pack.json"
+    if target.exists():
+        if target.is_symlink() or not manifest.is_file() or validate_manifest(root, read_json(manifest), project=project):
+            raise ValueError(f"Invalid existing board: {target}. Use pack with a new directory.")
+    else:
+        pack(root, project, draft, renders, target, per_page=per_page, continuity_board=continuity_board)
+    return dict(result, action="AWAIT_USER_REVIEW", pack=str(manifest), review=report["review"],
+                generated=bool(report["rerender"]))
+
+
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--project", required=True, type=Path)
     p.add_argument("--out-dir", type=Path, help="New child directory of PROJECT/previews/storyboard")
@@ -3157,8 +3220,30 @@ def main():
     app.add_argument("--reviewer", choices=("user", "ai"), required=True)
     app.add_argument("--ai-image-authorization", help="用户明确要求 AI 查看这些预演图片的原话及范围")
     app.add_argument("--notes", required=True, help="What was visually checked in the pure-image grid pages")
-    a = p.parse_args()
+    stage = sub.add_parser("preview", help="准备全部预演包，默认只规划；授权后续跑并拼版")
+    stage.add_argument("--execute", action="store_true", help="仅在已授权本机预演时执行")
+    stage.add_argument("--seed", type=int, default=336)
+    stage.add_argument("--moment", choices=("entry", "hero", "exit"), default="hero")
+    stage.add_argument("--select", action="append", default=[], metavar="STEM=N|N")
+    stage.add_argument("--count", type=int)
+    stage.add_argument("--per-page", type=int, choices=range(1, MAX_ACTION_PANELS + 1), default=9)
+    stage.add_argument("--continuity-board", action="store_true")
+    a = p.parse_args(argv)
     root = a.project.resolve()
+    if a.command == "preview":
+        try:
+            project = read_json(root / "project.json")
+            if not isinstance(project, dict) or project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
+                raise ValueError("Unsupported project mode")
+            result = preview_stage(root, project, execute=a.execute, seed=a.seed, moment=a.moment,
+                                   count=a.count, selections=_select_arg(a.select), per_page=a.per_page,
+                                   continuity_board=a.continuity_board)
+        except (ValueError, KeyError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+            print(json.dumps({"action": "REPAIR_PREVIEW", "code": "E_IMAGE_PREVIEW",
+                              "project": str(root), "reason": str(exc)}, ensure_ascii=False))
+            return 2
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
     project = read_json(root / "project.json")
     if project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
         p.error("This preview recipe supports dance, drama, motion_transfer and galgame")

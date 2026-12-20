@@ -32,7 +32,7 @@ description: Shared physical cinematography for dance, drama and motion transfer
 | [references/viewpoint-and-coverage.md](references/viewpoint-and-coverage.md) | 观看目的、镜头语言、构图、局部特写、物理视角（§0–2） |
 | [references/trajectory-and-review.md](references/trajectory-and-review.md) | 摄影路径、触发、落幅、Hero Lock / Moving Hero、高速动作摄影与重新捕捉及设计自检（§3–11） |
 
-先读核心执行卡，再读取当前任务适用的详细原文；执行卡不是完整专业知识。已有视频工程用 `reading plan --project P --stage design` 定位，`reading page` 按原文行号续读。参考图映射在 prompts 阶段也可回查。尚未建工程时直接按上表打开适用章节。v2 的适用原文由阶段回执绑定来源身份，不自动全文注入；v1 保留全部旧正文覆盖。与根 SKILL.md 的现行版本口径冲突时以根入口和现有实际合同为准；不要恢复已退役的额外门禁。
+按[阶段阅读](../../SKILL.md#阶段恢复与执行)查阅适用原文。
 
 ## DICI 能力接口
 

@@ -6,7 +6,7 @@
 
 宿主只需发现唯一根 SKILL.md。DSH 的根与各子 Skill 都有 SKILLPACK_ROOT，子 Skill 本地 references 随卡片安装，仅用于宿主方便打开；脚本、schema、跨 Skill 引用与最新原文统一以完整源仓库为权威。Windows/Shell 入口共用 `python scripts/h3av.py install-dsh`，显式安装才写宿主目录；预检所有目标文件，有任何冲突则不复制本批并返回非零。旧卡片与用户修改无法可靠区分时保留旧文件，用户核对后移到 skills 目录外的备份再重跑；不自动覆盖、不删文件、不下载。没有 Hook 时直接使用同一 CLI。
 
-视频工程先 inspect。新工程从 intake 开始，使用 task next --json 自动获取 stage_context，按 continue_command 续读当前核心原文；按需使用 reading plan/page，将返回的 text 交给当前模型。每页保留原路径、阶段和 next_cursor；继续时不重复传起止行。宿主截断 JSON 时缩小 max-bytes，重取同一页。游标过期时重新定位文件。主机可以自行按需查询 on_demand，不预取 deferred 或 excluded。各阶段 reading open --stage 默认提供有界正文并登记来源，恢复时 task next 重算实际合同，再决定能否继续。旧全文回执退役，按当前来源合同重新登记。
+视频工程先 inspect。新工程从 intake 开始，使用 task next --json 自动获取 stage_context，按 continue_command 续读当前核心原文；按需使用 reading plan/page，将返回的 text 交给当前模型。每页保留原路径、阶段和 next_cursor；继续时不重复传起止行。宿主截断 JSON 时缩小 max-bytes，重取同一页。游标过期时重新定位文件。主机可以自行按需查询 on_demand，不预取 deferred 或 excluded。各阶段 reading open --stage 默认提供有界正文并登记来源，恢复时 task next 重算实际合同，再决定能否继续。
 
 ## 原生项目入口（P4）
 

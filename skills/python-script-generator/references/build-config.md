@@ -1,6 +1,6 @@
 # build-config —— 构建配置合同
 
-> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](../../../REVIEW_POLICY.md)。
 
 > `task/build.py` 是模板：从 `templates/build.py` 原样复制到任务目录，禁止手改。
 > `task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成；
@@ -209,7 +209,7 @@ Tela 不走 `addguide`：同一任务内 ≤651 帧用 `single_pass`，更长的
 ## execution_policy
 
 ComfyUI 引擎下缺省给出 `base_url`、`auto_discovery`、`interactive_fallback`、`extra_candidates`、`comfy_input_dir`、`comfy_output_dir`，
-配置里的键覆盖同名缺省。`comfy_input_dir` 留空 = 用**工程目录下的 `input`**（启动器把它作为 `--input-directory` 传给实例，Runner 也往同一目录拷素材）；显式写了就必须是运行实例真实读取的 input 目录——Runner 启动前探针校验它存在且可写，注入音频/参考视频后还会用 `GET /view?filename=…&type=input` 探测实例是否看得见该文件（该端点按实例自己的 input 目录解析路径，找不到就是 404），看不见就直接报错。`/object_info` 的 options 只是建 schema 时的快照（有缓存），只作参考不作为判据。禁止照抄其他任务的值（2026-12-06 实测教训）。
+配置里的键覆盖同名缺省。`comfy_input_dir` 留空 = 用**工程目录下的 `input`**（启动器把它作为 `--input-directory` 传给实例，Runner 也往同一目录拷素材）；显式写了就必须是运行实例真实读取的 input 目录——Runner 启动前探针校验它存在且可写，注入音频/参考视频后还会用 `GET /view?filename=…&type=input` 探测实例是否看得见该文件（该端点按实例自己的 input 目录解析路径，找不到就是 404），看不见就直接报错。`/object_info` 的 options 只是建 schema 时的快照（有缓存），只作参考不作为判据。禁止照抄其他任务的值。
 
 Tela 引擎下缺省给出 `base_url`（`http://127.0.0.1:8791`）、`interactive_fallback: false`、`tela_transport`（`server`）、
 `tela_bin`、`tela_models`、`tela_workdir`（三个路径键缺省空串，留空则读环境变量 `TELA_BIN` / `TELA_MODELS` 与 `PATH`）。

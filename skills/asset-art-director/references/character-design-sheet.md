@@ -113,5 +113,5 @@ body-proportion and color authority — never render it as a split layout or a m
 ## 5. 登记与验收
 
 - 登记：`project.json.assets[]`（`file`/`sha256`/`engine`）、`task/reference-map.json`（`role: character_sheet`；`authority_dimensions` 写身份、服装、体型比例、配色；不写背景/光线/排版）、段级 `ref_assets` / `ref_files` 三处齐全，再跑 `asset_audit.py --strict`。
-- 验收（逐张看）：特写与三视图是同一张脸、同一发型；三视图服装结构/配色一致；正面背面不矛盾（后视发饰、披挂、系带）；全身完整、同高同比例；无多余人物/肢体/乱码标签；所选画风与项目一致。
+- 验收（交用户逐张确认）：特写与三视图是同一张脸、同一发型；三视图服装结构/配色一致；正面背面不矛盾（后视发饰、披挂、系带）；全身完整、同高同比例；无多余人物/肢体/乱码标签；所选画风与项目一致。
 - 不合格先改提示词重出，不把坏图登记为权威，也不拿"参数存在"当已验证。

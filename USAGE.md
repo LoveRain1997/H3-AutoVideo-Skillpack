@@ -179,7 +179,7 @@ Tela 是 MiniMax-H3 的另一个执行引擎：一个可执行文件加量化权
 
 拿到界面格式也不必慌：Runner 内置 UI→API 转换器会尝试纠正，但**转换后若无可达输出节点会直接失败**，仍需按上面第 2 步重新导出。包内有独立转换器 `tools/workflow-tools/ui_to_api.py` 可先离线检查。
 
-> **转换器 widget 错位坑（2026-12-02 实测事故）**：新版 ComfyUI 的 UI 节点 `widgets_values` 顺序与 inputs 里的 widget 槽位顺序可能不一致（含隐藏/已连线 widget 占位），转换器按序取值会把 COMBO 值取错——实测 `tiny_vae` 取成 `8`、`ref_image_size` 取成空串，提交被 CF 以 `value_not_in_list` 拒绝（HTTP 400）。
+> **转换器 widget 顺序**　ComfyUI UI 节点的 `widgets_values` 与 inputs 的 widget 槽位可能包含隐藏或已连线的占位。遇到 HTTP 400 的 `value_not_in_list`，按节点输入定义核对转换后的 COMBO 值。
 > **强制**：转换后、提交前必须用 `/object_info` 逐节点校验所有 COMBO 值在合法 options 内；不合法就按 UI 原值或 object_info 默认值修正 API 产物。Runner 的 `validate_combos()` 已在提交前做此拦截（报错会指名节点/字段/合法值），但 AI 生成产物时就该先用 object_info 校验一遍，别等运行时才发现。
 
 > AI 会先问你「用哪份工作流 API」，并把上面这套区分和导出方法讲清楚；请把导出的 API 文件随素材一起提供，不要用包内 `examples/` 的示例当执行工作流。
@@ -576,7 +576,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 1. 检查活动任务，按实际状态停止或完成；备份旧工程、配置、成片及用户修改。升级不自动迁移或删除这些文件。
 2. 更新完整源仓库。DSH 安装按 HOST_ADAPTERS.md 核对冲突并重装，重启后用 skill-source 核对实际来源。
 3. 用 `python scripts/h3av.py task next P --json` 查实际下一步。先核对 recovery_context 原样工程要求、素材职责、历史决定及实际母稿位置；required_reads 必须补读，历史记录不等于当前验证或新的授权。用户新增的已确认硬要求更新原有 creative_context.user_requirements，不另建恢复文件。缺少或冲突的 delivery_scope 先按用户目标协调声明。只有从未选择引擎的新工程才可首次选引擎；已有工程保持原选择。
-4. 旧全文回执已退役，当前来源需要重登记时执行 `python scripts/h3av.py reading open --project P --stage intake --reset`，再按阶段命令继续。重登记不是语义审核。旧 engine-lock/v1 不支持原位自动转换；无法恢复当前有效锁时另建同引擎工程，复用经过核对的创作材料。不得手填虚假确认、跳过门禁或强行改引擎。
+4. 当前来源需要重登记时执行 `python scripts/h3av.py reading open --project P --stage intake --reset`，再按阶段命令继续。重登记不是语义审核。旧 engine-lock/v1 不支持原位自动转换；无法恢复当前有效锁时另建同引擎工程，复用经过核对的创作材料。不得手填虚假确认、跳过门禁或强行改引擎。
 5. 纯设计/提示词可止于对应交付；实际执行需重新检查受影响的设计与提示词摘要、能力发现/解析/决策、平台及编译回执。旧工程复制的启动脚本、build.py、run_all.py 不可冒充当前版本；有漂移按实际检查指引备份后修复。生成前重新确认实际执行授权。旧输出不因升级自动清除。
 
 开发者验证使用 `python scripts/h3av.py test`；不再使用 pytest、旧 --fast/--slow 参数或 test_impact。离线冒烟不等于真实生成或独立审核通过。
@@ -777,7 +777,7 @@ python scripts/h3av.py audio score --project P --song <ACE 曲库歌曲> --forma
 
 `audio retake` 用于 ACE 曲库歌曲的“保留前 `--at` 秒、重生成后段”，不是任意局部区间编辑；默认只预览，`--execute` 才执行，`--parent-candidate` 记录来源候选，新结果写入新候选不覆盖原文件。`audio score` 导出 ACE 曲库歌曲的乐谱（abc/midi/musicxml），默认只预览，产物在 `audio/scores/`，属于曲库侧转录而非候选音频的转录。
 
-生成后的候选评审、试听反馈与四层对账（均不启动模型/服务，不改写旧回执顶层字段；详细字段见 `references/ace-music.md` Batch D）：
+生成后的候选评审、试听反馈与四层对账（均不启动模型/服务，不改写旧回执顶层字段；详细字段见 `references/ace-music.md` 候选评审章节）：
 
 ```powershell
 python scripts/h3av.py audio music-analyze --project P --candidate KEY

@@ -20,7 +20,7 @@
 
 > **UI 边界（2026-12-12 定案）**：`0.21.0` 移除的是 **H3 桌面工程台 / 启动器控制台**，不是 Galgame 成品。Galgame runtime 的本地 Python 标准库服务 + 浏览器原生 HTML/CSS/JS 仍是本路线唯一允许的交付形态；它不是通用控制台，只服务 `galgame.json` 的游玩、存档与图片生成。不得把这个例外扩展成新的桌面 UI 层。
 
-> 三条边界（2026-12-11 修订）：创作阶段只读知识、自由改编，脚本不参与创意与艺术判断；设计/提示词阶段交付边界必须经唯一公开入口 `python scripts/h3av.py check` 做确定性检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成（galgame 不使用 build/run）。独立评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界：创作阶段只读知识、自由改编，脚本不参与创意与艺术判断；设计/提示词阶段交付边界必须经唯一公开入口 `python scripts/h3av.py check` 做确定性检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成（galgame 不使用 build/run）。独立评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 ## 故事先行（Whole-Work-First，最高优先级）
 

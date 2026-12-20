@@ -5,7 +5,7 @@
 
 # intent-router —— 意图自动判断（统一包第一步）
 
-> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](../../../REVIEW_POLICY.md)。
 
 AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.json`。**故事开发例外**：只有创意/人物/世界观/片段时先走下方预路由，不写 `project.json`。
 
@@ -71,14 +71,14 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 | 信号 | mode | 后续 |
 |---|---|---|
 | **只有一句话/人物/世界观/片段，或明确要写小说/剧本/原创互动故事，尚无完整文本** | **`story_seed`（预路由状态，不是 mode）** | **story-developer：创意诊断 → 2–3 个方向 → 一个关键问题 → 故事核心 → 小说/短剧剧本/互动故事方案。不写 project.json、不列 Job、不判引擎；故事成立且用户明确要做视频后再进入下方对应 mode** |
-| 小说/故事文本 + 角色/场景/道具诉求；无音乐 | `drama` | novel-to-assets（有现成角色图库先做 P0 索引/选角；再出资产 + 剧情节段）→ 图工作流出资产 → drama-director（AI 原生导演规划 → `task/drama/drama-plan.json`）→ 逐 Job H3 → 视频工作流逐段出片 → 合成 |
+| 小说或原剧本要拍短剧 | `drama` | drama-director 决定改编、表演和分镜；需要原文事实、选角或清单才查 novel-to-assets。|
 | 只写歌词、原曲填词、原创歌曲、纯音乐、短剧配乐、游戏循环音乐、看图写歌 | 音乐制作（**music-director**，独立业务路线） | 先读 `skills/music-director/SKILL.md`，按交付分流停在歌词、音乐设计、平台提示词或已授权的音乐候选；不写 project.json、不建视频工程。纯词/纯设计/纯提示词不启动模型；生成走适配层（ACE 适配证据见 `references/ace-music.md`） |
 | 已有音乐要分析 BPM/节拍/歌词时间轴 | 音乐分析（**music-analysis**） | 只调用分析能力取证，不重新生成；结果交舞蹈/短剧/音乐导演消费 |
 | 已有母带要交接给舞蹈 / 短剧 / Galgame | 已有母带交接（**不重新生成**） | 登记后按目标交接：舞蹈走实测分析 → 编舞；短剧绑 audio_asset_id；Galgame 用 bgm_file/sfx_file |
-| 图片 + 音乐/歌词 + 舞蹈/卡点/编舞/运镜 | `dance` | music-analysis → dance-director/choreography/camera → 逐段 H3 → 视频工作流 → 合成 |
+| 图片 + 音乐/歌词 + 舞蹈/卡点/编舞/运镜 | `dance` | 音乐实测 → dance-director 统一编舞与摄影 → 逐段 H3 → 视频工作流 → 合成 |
 | **用户提供参考视频 + 要反推/迁移/复刻/换人/只换角色不改动作** | **`motion_transfer`** | **video-reverse（反推七铁律+五通道）→ 全部 N 个源视频逐个反推 → 联合分析（跨视频动作连续关系、入口/出口、统一动作序列）→ 统一迁移方案 →（仅在存在实质歧义时）用户确认 → 一次性生成 N 个迁移提示词 → 批量执行。禁止"反推 Video1→迁移 Video1→反推 Video2"；执行引擎与能力在写迁移提示词前确认：CF 的 `MiniMaxH3ReferenceToVideo` 有 `ref_videos.ref_video_0..2` 输入，上游 `VHS_LoadVideo` 把视频解码成 IMAGE 帧序列送入；默认工作流该加载节点是 `mode=4` bypass，必须在派生工作流里启用、接线并通过预检后才算可用，不能把默认状态当成已接通；Tela 用 `ref_video_N` 原生视频槽。两者输入机制不同（帧序列 vs 视频文件），不宣称完全等价；只有证据确认当前路径不可用时，才走关键帧+文字重构的显式降级** |
-| 小说改编 + 音乐/歌词 | `drama`，段计划叠加 beats/字位 | 资产照出；卡点进段 prompt；镜头设计同样先走 `drama-director`（不出图像分镜） |
-| 只有图片，明确要角色短片 | `drama`（纯资产+短片） | 只做角色/场景/道具与段 |
+| 小说改编 + 音乐/歌词 | `drama`，段计划叠加 beats/字位 | drama-director 统一决定音乐落点与分镜，图片按交付范围执行 |
+| 只有图片，明确要角色短片 | `drama`（纯资产+短片） | drama-director 统筹短片故事、表演与分镜 |
 | 只要角色定妆照/场景设定图/道具图，不做视频 | `image_only` | `asset-art-director`：盘点 → 提示词 → 生成（用户同意）→ 三处登记 → `tools/asset_audit.py` |
 | **小说/故事文本 + 想要可点击推进、有选择分支和存档的视觉小说/互动阅读** | **`galgame`** | **galgame-director + galgame-runtime：原文事实账本 → 角色/场景设定 → 路线图 → 节点对话/分支 → 资产计划 → `galgame.json` + `galgame_launcher.py`；零依赖本地 UI，可选 ComfyUI 后台预生成。不写 project.json、不调 run_all.py** |
 | **想要玩法型游戏（操作/关卡/数值/引擎运行），不是"读故事点选分支"** | **`game`** | **game-director 能力尚未就绪：如实告知并停下确认，禁止误入 galgame 路线（视觉小说 ≠ 玩法游戏）** |

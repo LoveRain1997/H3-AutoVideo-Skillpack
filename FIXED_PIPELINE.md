@@ -1,6 +1,6 @@
 # FIXED_PIPELINE —— 固定执行流水线（防发散、省 token，强制）
 
-> 校验口径（2026-12-20 修订）：创作阶段脚本不参与创意与艺术判断；三类检查的职责与阻断边界见 `REVIEW_POLICY.md`。阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。作品艺术评审只跑一轮、只提建议，不拦不轮回，由用户确认；提示词语义审核与短剧预演产物合同按各自权威文档执行。
+> 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](REVIEW_POLICY.md)。
 
 > 本文件是 H3 视频实际执行的详细操作参考。P0–P7 为历史操作章节号，不是第二套阶段机；现行创作顺序、交付范围、阅读版本和能力门禁以根 SKILL.md、task next、reading plan 与 DICI 为准。只查本次适用章节；不把较旧的更严格字眼当作额外门禁。目录结构与命名按现有 schema 和 PROJECT_SCAFFOLD.md。
 
@@ -90,7 +90,7 @@
 
 ## 全阶段 Token 纪律
 
-1. 每轮回复带上当前 API 工作流名与模型文件名（用户实锤要求）；Tela 路线带 Tela 模板名与 checkpoint / 量化 / LoRA 文件名。
-2. 已确认过的产物不重复校验。
+1. 执行确认与交付注明实际 API 工作流名与模型文件名；Tela 路线带 Tela 模板名与 checkpoint / 量化 / LoRA 文件名。
+2. 复用仍有效的产物，来源变化时按依赖重检，保留阶段门禁。
 3. 找不到的信息先问，不发散搜索；每次工具调用前自问「这一步的产出会被哪个阶段消费」，没有答案就不调用。
 

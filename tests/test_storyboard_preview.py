@@ -69,6 +69,37 @@ def make_project(root):
 
 
 class LocalImagePolicyTests(unittest.TestCase):
+    def test_preview_stage_stops_resumes_reuses_and_waits_for_user(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            project["scenes"].pop()
+            (root / "project.json").write_text(json.dumps(project), encoding="utf-8")
+            calls = []
+
+            def backend(spec, *, out_dir, **kwargs):
+                calls.append(1)
+                write_png(Path(out_dir) / "still.png", 256, 256, (30, 40 + len(calls), 90))
+
+            with mock.patch.object(sp.iea, "render_preview", side_effect=backend):
+                result = sp.preview_stage(root, project, execute=True)
+                self.assertEqual(result["action"], "WRITE_STILL_PROMPTS")
+                self.assertEqual(len(result["missing"]), 2)
+                for name in result["missing"]:
+                    (Path(result["draft"]) / name).write_text("Keep <image1> scene and <image2> hero.", encoding="utf8")
+                self.assertEqual(sp.preview_stage(root, project)["action"], "AWAIT_IMAGE_AUTHORIZATION")
+                self.assertFalse(calls)
+                done = sp.preview_stage(root, project, execute=True)
+                self.assertEqual(done["action"], "AWAIT_USER_REVIEW")
+                self.assertEqual(done["pack"], sp.preview_stage(root, project, execute=True)["pack"])
+                self.assertNotEqual(done["pack"], sp.preview_stage(root, project, execute=True, per_page=1)["pack"])
+                self.assertEqual(len(calls), 2)
+                self.assertFalse((root / sp.APPROVED_PATH).exists())
+                project["scenes"][0]["prompt"] = project["scenes"][0]["prompt"].replace("turns", "waves")
+                changed = sp.preview_stage(root, project)
+                self.assertIn("S01-shot02.txt", changed["missing"])
+                self.assertEqual(len(calls), 2)
+
     def test_no_remote_image_service_or_adapter(self):
         import local_image
         import gen_image

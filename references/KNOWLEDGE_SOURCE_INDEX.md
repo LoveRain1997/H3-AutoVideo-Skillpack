@@ -177,7 +177,7 @@ Read: model card, file table, merge method, validation status. Facts used: `mini
 
 Consumed by: `templates/tela/profiles.json` (`profiles.nvfp4_hybrid`，仅留作历史来源，`auto_select=false`)、`TELA_SETUP_GUIDE.md` §1 的“不可用”条目、`skills/python-script-generator/references/tela-engine.md` §ComfyUI 打包 NVFP4 验证状态.
 
-Boundary: community experimental tensor-selection merge, not an official MiniMax release; validation is four cases at fixed seeds, so it does **not** establish that NVFP4 quality beats INT8. It was validated in **ComfyUI**, not in Tela. 2026-12-09 实测 Tela 0.5.4 拒绝加载：`comfy_quant` 为 `{"format":"nvfp4"}`、`weight_scale` 是 CUTLASS 128x4 swizzled 布局，Tela 只接受线性 ModelOpt scale，报 `unsupported ComfyUI NVFP4 checkpoint`。因此它只能作 ComfyUI 用途与历史来源，不能作为 Tela 默认；Tela 侧 NVFP4 默认改用原生 `minimax-h3-ref2va-nvfp4`。
+Boundary: community experimental tensor-selection merge, not an official MiniMax release; validation is four cases at fixed seeds, so it does **not** establish that NVFP4 quality beats INT8. It was validated in **ComfyUI**, not in Tela. Tela 0.5.4 拒绝加载：`comfy_quant` 为 `{"format":"nvfp4"}`、`weight_scale` 是 CUTLASS 128x4 swizzled 布局，Tela 只接受线性 ModelOpt scale，报 `unsupported ComfyUI NVFP4 checkpoint`。因此它只能作 ComfyUI 用途与历史来源，不能作为 Tela 默认；Tela 侧 NVFP4 默认改用原生 `minimax-h3-ref2va-nvfp4`。
 
 
 ## Human performance and micro-expression library

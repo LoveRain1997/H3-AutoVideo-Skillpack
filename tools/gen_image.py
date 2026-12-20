@@ -219,7 +219,7 @@ def submit_and_save(base: str, graph: dict, outdir: Path, timeout: int) -> list[
     return saved
 
 
-def main() -> int:
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     prompt_group = ap.add_mutually_exclusive_group()
     prompt_group.add_argument("--prompt")
@@ -240,7 +240,7 @@ def main() -> int:
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--export-txt2img", action="store_true",
                     help="with --out: write a text-to-image API workflow, no generation")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
 
     graph = load_base_graph()
     enc = graph.setdefault(NODE_ENCODER, {"class_type": "TextEncodeQwenImage21", "inputs": {}})

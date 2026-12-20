@@ -21,5 +21,5 @@ description: Route multi-domain work through existing shared Core facts and doma
 | [references/domain-routing.md](references/domain-routing.md) | 总控职责、层级与主/协作领域路由 |
 | [references/core-lifecycle.md](references/core-lifecycle.md) | Core 初始化、权威、状态、新鲜度、评审边界 |
 
-先读核心执行卡，再读实际任务适用原文。`reading plan --skill creative-orchestrator` 查询清单，`reading page --skill creative-orchestrator --path PATH --outline` 定位并按行续读；无需视频工程。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；当前视频路线按阶段登记来源、按需读取适用原文；不再支持旧全文回执。与现行根入口和真实合同冲突的旧示例不具新权威。
+先读核心执行卡，再读实际任务适用原文。`reading plan --skill creative-orchestrator` 查询清单，`reading page --skill creative-orchestrator --path PATH --outline` 定位并按行续读；无需视频工程。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；当前视频路线按阶段登记来源、按需读取适用原文。
 

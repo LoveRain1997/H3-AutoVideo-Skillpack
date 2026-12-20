@@ -5,6 +5,8 @@ description: Inspect actual reference assets and assign explicit identity, world
 
 # 参考图权责映射
 
+主窗口决定每个素材的控制维度和适用范围，按冲突查本模块。编号、哈希及实际槽序使用编译结果。
+
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 
@@ -35,7 +37,7 @@ identity_costume：人物身份/服装；world_master：用户指定的完整视
 | [references/binding-and-delivery.md](references/binding-and-delivery.md) | 实际看图、冲突处理、槽位与交付（§2–4） |
 | [references/multi-person.md](references/multi-person.md) | 多人身份、空间关系与防融合（§5） |
 
-先读核心执行卡，再读取当前任务适用的详细原文；执行卡不是完整专业知识。已有视频工程用 `reading plan --project P --stage design` 定位，`reading page` 按原文行号续读。参考图映射在 prompts 阶段也可回查。尚未建工程时直接按上表打开适用章节。v2 的适用原文由阶段回执绑定来源身份，不自动全文注入；v1 保留全部旧正文覆盖。与根 SKILL.md 的现行版本口径冲突时以根入口和现有实际合同为准；不要恢复已退役的额外门禁。
+按[阶段阅读](../../SKILL.md#阶段恢复与执行)查阅适用原文。
 
 ## DICI 能力接口
 

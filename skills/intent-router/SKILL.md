@@ -17,9 +17,9 @@ description: Identify the user's intended deliverable and select story developme
 | 短剧配乐、舞蹈原创曲、Galgame BGM/主题曲/角色歌、看图配乐 | **music-director** 专业实现；总导演确定情绪节奏与业务用途，配乐不擅改上游意图。独立歌曲不建视频工程；只有确需视频/Galgame 交付时才进入对应路线 |
 | 已有音乐，要 BPM / 节拍 / 结构 / 歌词时间轴分析 | **music-analysis**（`skills/music-analysis/SKILL.md`）：只调用分析能力，不重新生成 |
 | 已有母带，要交接给编舞 / 短剧 / Galgame / 游戏 | **不重新生成**：登记后按目标交接（舞蹈先实测分析；短剧绑 audio_asset_id；Galgame 用 bgm_file/sfx_file）；先作曲再编舞才进 music-director |
-| 舞蹈、已有音乐或歌词驱动编舞、卡点或无音乐的正向编舞 | dance → 全曲/素材分析、舞蹈导演、编舞与摄影 |
+| 舞蹈、已有音乐或歌词驱动编舞、卡点或无音乐的正向编舞 | dance → dance-director 依据全曲与素材统一编舞和摄影 |
 | 小说只改编剧本 | story-developer 交付完整剧本即停，不进入视频工程 |
-| 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → 适用时 novel-to-assets（有现成角色图库时先做 P0 图库标记与选角），再整集导演设计 |
+| 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → drama-director 统一整集设计，原文事实与选角按需查 novel-to-assets |
 | 参考视频反推、复刻动作、换人或动作迁移 | motion_transfer → video-reverse：全部源视频逐个分析、联合分析、统一迁移方案，再编译全部提示词 |
 | 仅定妆/场景/道具图片或图片分析 | image_only → asset-art-director 或只分析，按交付目标停止 |
 | 视觉小说、可点击分支、互动阅读、存档 | galgame → galgame-director / runtime，独立 galgame.json 与 launcher |
@@ -42,6 +42,6 @@ description: Identify the user's intended deliverable and select story developme
 | [references/routing-and-interaction.md](references/routing-and-interaction.md) | 故事预路由、意图引导、判定表、跨路线规则 |
 | [references/engine-and-model.md](references/engine-and-model.md) | 执行引擎锁与逐 Job 模型路线 |
 
-先读核心执行卡，再读取当前任务适用的详细原文；执行卡不是完整专业知识。已有视频工程用 `reading plan --project P --stage intake` 定位，`reading page` 按原文行号续读。参考图映射在 prompts 阶段也可回查。尚未建工程时直接按上表打开适用章节。v2 的适用原文由阶段回执绑定来源身份，不自动全文注入；v1 保留全部旧正文覆盖。与根 SKILL.md 的现行版本口径冲突时以根入口和现有实际合同为准；不要恢复已退役的额外门禁。
+按[阶段阅读](../../SKILL.md#阶段恢复与执行)查阅适用原文。
 
 只交付一镜或一场时，沿用短剧路线的局部设计或提示词范围。确认上下文、角色、可见性与进出状态即可，不强建全集或发起生成。明确要求工程构建时再走对应阶段检查。

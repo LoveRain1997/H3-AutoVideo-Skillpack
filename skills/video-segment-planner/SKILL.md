@@ -38,7 +38,7 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 `segment-plan.json`（schema：`schemas/segment-plan.schema.json`）→ 交
 h3-multimodal-prompt 写每段提示词 → 交 python-script-generator 绑定执行。
 
-**派生来源（Batch F）**：业务母稿是唯一创作源，脚本自动派生 `task/segment-plan.json`，不要求 AI 再手写一份：
+**派生来源**：业务母稿是唯一创作源，脚本自动派生 `task/segment-plan.json`，不要求 AI 再手写一份：
 - **Dance**：`gen_build_config.py derive_dance_segments()` 从 `task/storyboard.json`（Shot Timeline / start_state / end_state / 镜头摘要）与 `task/dance-composition.json`（visual_event / motions）派生 S01… 段计划；`action_previsualization` 若导演决定需要预演，只在 storyboard 段（或 composition 段）声明一次并自动带入；`cuts_manifest` 只提供存在文件的显式 `audio_file`，不猜音轨。
 - **Motion Transfer**：`derive_transfer_segments()` 从 `master/transfer-plan.json` 派生；段内可选 `action_previsualization` 同样自动带入。
 - **Drama**：`director_plan`（drama-plan）直接进入构建配置，不另建 segment-plan。

@@ -97,7 +97,7 @@
         {
           "id": "creative.dance_choreography",
           "label": "编舞与动作链",
-          "summary": "动作链、姿态、重心、节拍与空间能量。",
+          "summary": "舞蹈导演在整舞母稿内运用的动作链、姿态、重心、节拍与空间能量知识。",
           "default_necessity": "preferred",
           "produces": [
             "choreography"
@@ -109,7 +109,7 @@
         {
           "id": "creative.camera_design",
           "label": "摄影机设计",
-          "summary": "机位、光轴、景别、运动与剪辑关系。",
+          "summary": "所属业务导演在同一镜头计划内运用的机位、光轴、景别、运动与剪辑知识。",
           "default_necessity": "preferred",
           "produces": [
             "camera_plan"
@@ -1020,7 +1020,7 @@
     {
       "id": "video-reverse",
       "path": "skills/video-reverse/SKILL.md",
-      "type": "functional",
+      "type": "director",
       "capabilities": [
         "creative.video_reverse"
       ],

@@ -5,6 +5,8 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 # 舞蹈 MV 导演
 
+由舞蹈导演在同一整舞母稿内统一决定编舞、摄影和剪辑。音乐时位以实测为准，按需查 music-analysis。舞句、重心与连接查 dance-choreography，轨迹与覆盖查 h3-camera-director。
+
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 
@@ -13,7 +15,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 ## 阶段执行卡
 
-1. 先读用户意图、全部参考素材和整首音乐/歌词，区分正向编舞、整曲 MV、逆向重建、无音乐和仅图片分析；不要把仅分析变成生成。无音频不编造 BPM 或 Audio 标签。
+1. 先读用户意图、全部素材的授权说明与事实和整首音乐/歌词，区分正向编舞、整曲 MV、逆向重建、无音乐和仅图片分析；不要把仅分析变成生成。无音频不编造 BPM 或 Audio 标签。
 2. 用 reference-mapper 建立人物、服装、世界、身体姿态及机位的权责；有音频才执行 music-analysis，以真实拍点和切段清单为证据。
    有原唱时在分镜前先落实[唱句与镜头时间](references/deliverables.md#原唱与镜头时间)。按用户意图确定纯舞、重点句或全唱。分镜和写词使用同一份 `audit-basis` 的 `dance_review.singing`，先核对起唱镜和跨镜，再落笔。
 3. 先按 [DIRECTING.md §5A](../../references/film-directing-knowledge/DIRECTING.md) 从人物魅力、乐句/动作动力、观看关系发现艺术机会；浏览完整案例，不仅搜索已想到的动作。重要选择按需比较不同实现，试演完整代表舞句并回到全片；不能从动作列表或机位模板开始填空。形成整片视觉命题、音乐戏剧结构、动作能量弧线、空间调度、观看目的、剪辑关系；写入 task/art-direction.json。双人/多人舞在同一套空间调度里先定每人的位置、主从/同步/反应关系、换位与各自收尾，不写全体同一句动作。结合 dance-choreography 与 h3-camera-director 同时设计动作和镜头，来回推演，不先编完舞再机械添加运镜。
@@ -37,13 +39,13 @@ description: Direct a whole dance MV from music, visual references and user inte
 | [references/directing-and-continuity.md](references/directing-and-continuity.md) | 六工作域、共同设计、镜头节奏、三种转场、四种权威、开场关键帧（§2） |
 | [references/deliverables.md](references/deliverables.md) | 全程一致性、交付物、用户选项和任务类型（§3–4） |
 
-先读核心执行卡，再读取当前任务适用的详细原文；执行卡不是完整专业知识。已有视频工程用 `reading plan --project P --stage design` 定位，`reading page` 按原文行号续读。参考图映射在 prompts 阶段也可回查。尚未建工程时直接按上表打开适用章节。v2 的适用原文由阶段回执绑定来源身份，不自动全文注入；v1 保留全部旧正文覆盖。与根 SKILL.md 的现行版本口径冲突时以根入口和现有实际合同为准；不要恢复已退役的额外门禁。
+按[阶段阅读](../../SKILL.md#阶段恢复与执行)查阅适用原文。
 
 ## 能力交接（DICI）
 
 导演计划成立后，把需要功能 Skill / 执行层兑现的部分写成 `task/capability-requests.json`：身份锚点、开场特写、参考映射、首帧/软参考、H3 模式、模型路线校验/编译、字幕/合并等。每条只写 `capability_id`、`hard/preferred/optional`、输入资产、标准产物与下游，不写 ComfyUI 节点、Tela 模板、工作流文件名或 `build-config` 字段。
 
-**编舞、镜头设计、音乐分析是导演与对应创作 Skill 的主权判断，不写成 capability request，也不通过 resolve 外包。** 能力请求只承接执行/资产/校验类需求；模型路线由 AI 导演选，请求只要求校验并编译 `model-plan`。
+**编舞、镜头和音乐表现由舞蹈导演统筹，不写成 capability request，也不通过 resolve 外包。** 能力请求只承接执行/资产/校验类需求；模型路线由 AI 导演选，请求只要求校验并编译 `model-plan`。
 
 运行 `python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json --strict`。`hard_blocked=true` 时不得进入提示词或编译；`blocked/unknown/needs_confirmation` 必须先补能力、换实现或让用户裁决。舞蹈导演保留编舞、镜头、剪辑和表演的创作主权，不替功能 Skill 决定内部实现。
 

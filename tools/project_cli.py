@@ -2653,7 +2653,7 @@ def _emit_task_next(args, doc, lines):
                        ("recovery", "sources", "repair", "capabilities", "review")} if query else {}
     head = {
         "action": doc.get("action"), "route": doc.get("route"), "stage": doc.get("stage"),
-        "scope": doc.get("delivery_scope"),
+        "scope": doc.get("delivery_scope"), "director": doc.get("director"),
         "instruction": "First check the requested deliverable and recovered requirements. "
                        "Read the actual current sources and applicable focus sources; a receipt or truncated output is not reading. "
                        "Use section queries or bounded reading page commands, not repeated head-only reads. "
@@ -2853,6 +2853,7 @@ def cmd_task_next(args, project: Path) -> int:
 
     plan = reading.reading_plan(project, route, stage, scope)
     doc["platform"] = plan["platform"]
+    doc["director"] = plan.get("director")
     doc["materials"] = plan["current"]
     doc["reference_materials"] = plan["on_demand"]
     doc["focus_sources"] = plan.get("focus_sources", [])
