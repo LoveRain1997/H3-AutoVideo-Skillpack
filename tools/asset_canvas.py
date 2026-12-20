@@ -2,8 +2,12 @@
 import copy
 
 SPACE_ROLES = ("scene", "scene_reference", "scene_supplement", "ensemble",
-               "scene_anchor", "background")
-CHARACTER_ROLES = ("character", "face")
+               "scene_anchor", "background", "cg")
+CHARACTER_ROLES = ("character", "face", "character_anchor")
+# 道具/单件物件：独立于人物与场景，默认 1:1 1440×1440（显式 width/height 或 aspect_ratio 可覆盖）。
+PROP_ROLES = ("prop",)
+# 角色设定板（身份参考加载用）：左大特写 + 正/侧/背全身三视图，可带底部信息条。
+SHEET_ROLES = ("character_sheet", "character_design", "turnaround")
 SHOT_ROLES = ("shot_entry", "shot_exit")
 CANVAS_FIELDS = ("width", "height", "aspect_ratio", "megapixels")
 
@@ -24,18 +28,33 @@ def scene_size(asset):
     return 2560, 1440
 
 
+def _default_size(asset, label, aspect="1:1", size=(1440, 1440)):
+    w, h = asset.get("width"), asset.get("height")
+    if w is not None or h is not None:
+        if not all(type(v) is int and v > 0 for v in (w, h)):
+            raise ValueError(f"{label}显式尺寸需要正整数 width 和 height")
+        return w, h
+    if asset.get("megapixels") or (asset.get("aspect_ratio") or aspect).split()[0] != aspect:
+        return None
+    return size
+
+
 def purpose_size(asset):
-    """Purpose-specific native canvas defaults; never one global canvas for every image."""
+    """Purpose-specific native canvas defaults; never one global canvas for every image.
+
+    Aligned defaults: scene / background / CG / ensemble 2560×1440 (16:9);
+    character_sheet / character_design / turnaround 2560×1440 (16:9);
+    character / face / character_anchor 1440×1440 (1:1); prop 1440×1440 (1:1).
+    Shot frames and explicit aspect_ratio / megapixels return None so the engine's
+    native ResolutionSelector picks the project ratio instead.
+    """
     role = asset.get("asset_role") or asset.get("role") or asset.get("kind")
     if role in CHARACTER_ROLES:
-        w, h = asset.get("width"), asset.get("height")
-        if w is not None or h is not None:
-            if not all(type(v) is int and v > 0 for v in (w, h)):
-                raise ValueError("人物设定图显式尺寸需要正整数 width 和 height")
-            return w, h
-        if asset.get("megapixels") or (asset.get("aspect_ratio") or "1:1").split()[0] != "1:1":
-            return None
-        return 1440, 1440
+        return _default_size(asset, "人物设定图", "1:1", (1440, 1440))
+    if role in PROP_ROLES:
+        return _default_size(asset, "道具图", "1:1", (1440, 1440))
+    if role in SHEET_ROLES:
+        return _default_size(asset, "角色设定板", "16:9", (2560, 1440))
     return scene_size(asset)
 
 

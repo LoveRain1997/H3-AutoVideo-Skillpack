@@ -277,8 +277,20 @@ class StoryboardPreviewTests(unittest.TestCase):
         self.assertEqual(asset_canvas.purpose_size({"asset_role": "background"}), (2560, 1440))
         self.assertEqual(asset_canvas.purpose_size({"asset_role": "character"}), (1440, 1440))
         self.assertEqual(asset_canvas.purpose_size({"asset_role": "face"}), (1440, 1440))
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "character_sheet"}), (2560, 1440))
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "character_design"}), (2560, 1440))
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "turnaround"}), (2560, 1440))
+        self.assertIsNone(asset_canvas.purpose_size({"asset_role": "character_sheet", "aspect_ratio": "9:16"}))
         self.assertIsNone(asset_canvas.purpose_size({"asset_role": "character", "aspect_ratio": "9:16"}))
         self.assertIsNone(asset_canvas.purpose_size({"asset_role": "shot_entry", "aspect_ratio": "9:16"}))
+        # Aligned defaults for every declared role (prop / CG / galgame anchors).
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "prop"}), (1440, 1440))
+        self.assertEqual(asset_canvas.purpose_size({"kind": "prop"}), (1440, 1440))
+        self.assertIsNone(asset_canvas.purpose_size({"asset_role": "prop", "aspect_ratio": "16:9 (Widescreen)"}))
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "cg"}), (2560, 1440))
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "character_anchor"}), (1440, 1440))
+        self.assertEqual(asset_canvas.purpose_size({"asset_role": "scene"}), (2560, 1440))
+        self.assertIsNone(asset_canvas.purpose_size({"asset_role": "scene_anchor", "aspect_ratio": "4:3"}))
 
 
 class StillDesignContextTests(unittest.TestCase):
@@ -386,6 +398,112 @@ class StillDesignContextTests(unittest.TestCase):
             ctx2 = sp._still_context(root, {"mode": "dance"}, {"id": "S01"}, 2)
             self.assertNotIn("still_design", ctx2)
             self.assertEqual(ctx2["previous_shot"]["shot_id"], "D01")
+
+
+class RoutePlanContextAndCandidateTests(unittest.TestCase):
+    """P0-3/P0-2: route plan context reaches every preview packet; --count candidates stay explicit."""
+
+    def test_dance_transfer_and_galgame_packets_carry_route_plan_and_bind_fingerprint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            scene = project["scenes"][0]
+            # dance: task/storyboard.json segment + shot
+            project["mode"] = "dance"
+            sb = {"segments": [{"id": "S01", "music_section": "verse", "shots": [
+                {"shot_id": "D01", "visual_goal": "旋转蓄势", "size": "full"},
+                {"shot_id": "D02", "visual_goal": "旋裙 Hero", "size": "medium"}]}]}
+            (root / "task/storyboard.json").write_text(json.dumps(sb, ensure_ascii=False), encoding="utf-8")
+            pkt = sp.packet(root, project, scene, 1, "hero")
+            self.assertEqual(pkt["director_plan"]["source"], "task/storyboard.json")
+            self.assertEqual(pkt["director_plan"]["shot"]["shot_id"], "D01")
+            self.assertEqual(pkt["director_plan"]["segment"]["music_section"], "verse")
+            fp_before = pkt["content_fingerprint"]
+            sb["segments"][0]["shots"][0]["visual_goal"] = "旋转蓄势改为回眸"
+            (root / "task/storyboard.json").write_text(json.dumps(sb, ensure_ascii=False), encoding="utf-8")
+            self.assertNotEqual(fp_before, sp.content_fingerprint(root, project, scene, 1, "hero"))
+            (root / "task/storyboard.json").unlink()
+
+            # motion_transfer: master/transfer-plan.json segment
+            project["mode"] = "motion_transfer"
+            tp = {"unit": "seconds", "output": {"segments": 1}, "segments": [
+                {"id": "S01", "source": "source.mp4", "start": 0, "end": 3.5,
+                 "entry_state": "人物左移起势", "exit_state": "收势停在中线"}]}
+            (root / "master").mkdir(parents=True, exist_ok=True)
+            (root / "master/transfer-plan.json").write_text(json.dumps(tp, ensure_ascii=False), encoding="utf-8")
+            pkt = sp.packet(root, project, scene, 1, "hero")
+            self.assertEqual(pkt["director_plan"]["source"], "master/transfer-plan.json")
+            self.assertEqual(pkt["director_plan"]["segment"]["exit_state"], "收势停在中线")
+            self.assertEqual(pkt["director_plan"]["segment_order"], ["S01"])
+            fp_before = pkt["content_fingerprint"]
+            tp["segments"][0]["exit_state"] = "转身离开"
+            (root / "master/transfer-plan.json").write_text(json.dumps(tp, ensure_ascii=False), encoding="utf-8")
+            self.assertNotEqual(fp_before, sp.content_fingerprint(root, project, scene, 1, "hero"))
+
+            # galgame: task/galgame/story-master.json scene + location + referenced characters
+            project["mode"] = "galgame"
+            gm = {"characters": [{"id": "CH01", "name": "沈清鸾"}, {"id": "CH02", "name": "路人"}],
+                  "locations": [{"id": "LOC01", "name": "书房", "scene_anchor": "assets/set.png"}],
+                  "scenes": [{"id": "S01", "location": "LOC01", "characters": ["CH01"],
+                              "purpose": "建立书房日常"}]}
+            (root / "task/galgame").mkdir(parents=True, exist_ok=True)
+            (root / "task/galgame/story-master.json").write_text(json.dumps(gm, ensure_ascii=False), encoding="utf-8")
+            pkt = sp.packet(root, project, scene, 1, "hero")
+            self.assertEqual(pkt["director_plan"]["source"], "task/galgame/story-master.json")
+            self.assertEqual(pkt["director_plan"]["location"]["name"], "书房")
+            self.assertEqual([c["id"] for c in pkt["director_plan"]["characters"]], ["CH01"])
+            fp_before = pkt["content_fingerprint"]
+            gm["scenes"][0]["purpose"] = "改为深夜对峙"
+            (root / "task/galgame/story-master.json").write_text(json.dumps(gm, ensure_ascii=False), encoding="utf-8")
+            self.assertNotEqual(fp_before, sp.content_fingerprint(root, project, scene, 1, "hero"))
+
+    def test_render_count_requests_candidates_and_keeps_selection_explicit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            draft = root / "previews/storyboard/draft01"
+            sp.prepare(root, project, draft, ["S01"], "1", "hero")
+            prompt = draft / "S01-shot01.txt"
+            prompt.write_text("Keep <image1> scene and <image2> hero.", encoding="utf-8")
+            seen = []
+
+            def fake_backend(spec, *, prompt_file, out_dir, references, seed, aspect_ratio,
+                             workflow_out=None, base=None, count=None):
+                seen.append(count)
+                n = int(count or 1)
+                for i in range(n):
+                    write_png(Path(out_dir) / f"cand{i + 1}.png", 256, 256, (10 * (i + 1), 60, 120))
+
+            with mock.patch.object(sp.iea, "render_preview", side_effect=fake_backend):
+                with self.assertRaisesRegex(ValueError, "select one explicitly"):
+                    sp.render(root, project, draft / "S01-shot01.json", prompt,
+                              root / "previews/storyboard/render01", seed=336, count=3)
+                with self.assertRaisesRegex(ValueError, "--count must be 1..8"):
+                    sp.render(root, project, draft / "S01-shot01.json", prompt,
+                              root / "previews/storyboard/render01b", seed=336, count=9)
+                sp.render(root, project, draft / "S01-shot01.json", prompt,
+                          root / "previews/storyboard/render02", seed=336, count=3,
+                          selected_candidate=2)
+            self.assertEqual(seen[-1], 3)
+            run = json.loads((root / "previews/storyboard/render02/preview-run.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(run["images"]), 3)
+            self.assertEqual(run["selected_candidate"]["file"], "cand2.png")
+            self.assertEqual(run["selected_candidate"]["policy"], "explicit_index")
+
+    def test_image_adapter_passes_count_only_when_multiple_candidates(self):
+        spec = {"adapter": "qwen_comfy_cli", "path": "gen_image.py"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            calls = []
+            with mock.patch.object(iea.subprocess, "run", side_effect=lambda args, check=True: calls.append(args)):
+                iea.render_preview(spec, prompt_file=root / "p.txt", out_dir=root / "o1",
+                                   references=[], seed=336, aspect_ratio="9:16 (Portrait Widescreen)")
+                iea.render_preview(spec, prompt_file=root / "p.txt", out_dir=root / "o2",
+                                   references=[], seed=336, aspect_ratio="9:16 (Portrait Widescreen)",
+                                   count=4)
+            self.assertNotIn("--count", calls[0])
+            self.assertIn("--count", calls[1])
+            self.assertEqual(calls[1][calls[1].index("--count") + 1], "4")
 
 
 if __name__ == "__main__":

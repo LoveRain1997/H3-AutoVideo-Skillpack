@@ -22,7 +22,11 @@ workflow; encoder vae comes from the template itself.
 Usage:
   python tools/gen_image.py --prompt "..." --out-dir out/
   python tools/gen_image.py --prompt "...把图1的角色换成..." --image 图1.png [--image 图2.png ...]
+  python tools/gen_image.py --asset-role character_sheet --prompt-file sheet.txt --image 角色图.png --out-dir assets/char/
+    (角色设定板：左大特写 + 正/侧/背全身三视图，默认 2560x1440；写法见 skills/asset-art-director/references/character-design-sheet.md)
   python tools/gen_image.py --prompt "..." --seed 123
+  python tools/gen_image.py --asset-role character_sheet --prompt-file sheet.txt --seed 100 --count 4 --out-dir assets/char/
+    (batch candidates: 4 images with seeds 100..103; pick one by explicit review/--select, never auto-pick semantics)
   python tools/gen_image.py --prompt-file still.txt --image ref.png --canvas-empty --aspect-ratio "9:16 (Portrait Widescreen)"
   python tools/gen_image.py --export-txt2img --out task/workflows/image.api.json
     (derive a text-to-image API from the bundled base for galgame anchor images;
@@ -45,7 +49,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
-from asset_canvas import SPACE_ROLES, SHOT_ROLES, set_native_size, purpose_size
+from asset_canvas import SPACE_ROLES, SHOT_ROLES, SHEET_ROLES, set_native_size, purpose_size
 sys.path.insert(0, str(REPO / "tools" / "workflow-tools"))
 from ui_to_api import ui_to_api  # noqa: E402
 
@@ -182,6 +186,36 @@ def fixed_steps(graph: dict, requested: int | None = None) -> int:
     return actual
 
 
+def submit_and_save(base: str, graph: dict, outdir: Path, timeout: int) -> list[Path]:
+    """Submit one API graph, wait for its history entry, download its images."""
+    pid = post(base + "/prompt", {"prompt": graph, "client_id": "gen-image"})["prompt_id"]
+    print(f"  prompt_id={pid}")
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        h = get_json(base + f"/history/{urllib.parse.quote(pid)}")
+        if pid in h:
+            outs = h[pid].get("outputs", {})
+            if outs or h[pid].get("status", {}).get("completed"):
+                break
+        time.sleep(2)
+    else:
+        raise SystemExit(f"timeout after {timeout}s; check {base}/history")
+    outdir.mkdir(parents=True, exist_ok=True)
+    saved = []
+    for nid, o in outs.items():
+        for im in o.get("images", []):
+            q = urllib.parse.urlencode({"filename": im["filename"], "subfolder": im.get("subfolder", ""),
+                                        "type": im.get("type", "output")})
+            dest = outdir / Path(im["filename"]).name
+            with urllib.request.urlopen(f"{base}/view?{q}", timeout=120) as r, \
+                    open(dest, "wb") as f:
+                shutil.copyfileobj(r, f)
+            saved.append(dest)
+    if not saved:
+        raise SystemExit(f"no images in history output: {json.dumps(outs)[:400]}")
+    return saved
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     prompt_group = ap.add_mutually_exclusive_group()
@@ -190,13 +224,15 @@ def main() -> int:
     ap.add_argument("--image", action="append",
                     help="reference image (repeatable, up to 16); presence switches to img2img")
     ap.add_argument("--out-dir", "--out", default="gen_images")
-    ap.add_argument("--asset-role", choices=SPACE_ROLES + SHOT_ROLES + ("character", "face", "prop"),
-                    help="Scene/ensemble references default to 2560x1440; character/face default to 1440x1440. Shot frames need --aspect-ratio.")
+    ap.add_argument("--asset-role", choices=SPACE_ROLES + SHOT_ROLES + SHEET_ROLES + ("character", "face", "prop"),
+                    help="Scene/background/ensemble/CG references default to 2560x1440; character_sheet/character_design/turnaround (三视图设定板) default to 2560x1440; character/face default to 1440x1440; prop defaults to 1440x1440. Shot frames need --aspect-ratio.")
     ap.add_argument("--canvas-empty", action="store_true", help="Keep reference conditioning but start from an empty latent")
     ap.add_argument("--aspect-ratio", help="ResolutionSelector native combo value; empty canvas only")
     ap.add_argument("--workflow-out", type=Path, help="Save exact submitted API graph for provenance")
     ap.add_argument("--base", default="http://127.0.0.1:8188")
     ap.add_argument("--seed", type=int, default=-1)
+    ap.add_argument("--count", type=int, default=1,
+                    help="Number of candidate images to generate (1-8); seed+i per candidate when --seed >= 0")
     ap.add_argument("--steps", type=int, help="Assert the template fixed curve step count; default reads the curve")
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--export-txt2img", action="store_true",
@@ -220,6 +256,8 @@ def main() -> int:
         a.prompt = a.prompt_file.read_text(encoding="utf-8-sig")
     if not a.prompt or not a.prompt.strip():
         raise SystemExit("--prompt or --prompt-file is required unless --export-txt2img is used")
+    if not 1 <= a.count <= 8:
+        raise SystemExit("--count must be 1..8")
     imgs = [Path(p) for p in (a.image or [])]
     if len(imgs) > MAX_REFS:
         raise SystemExit(f"max {MAX_REFS} reference images")
@@ -229,47 +267,30 @@ def main() -> int:
     mode = configure_canvas(graph, bool(imgs), a.canvas_empty, a.aspect_ratio, a.asset_role)
     steps = fixed_steps(graph, a.steps)
     enc["inputs"]["prompt"] = a.prompt
-    graph[NODE_SEED]["inputs"]["seed"] = a.seed
-    for i, img in enumerate(imgs, start=1):
-        wire_reference(graph, i, upload_image(a.base, img))
-    for n in graph.values():
-        # UI 底稿的 filename_prefix 带 %date:...% 模板，只在网页端展开；API 提交时按当前
-        # 时间展开并追加种子，否则每次运行覆盖同一输出文件，history 各段指向同一张图
-        if n.get("class_type") == "SaveImage":
-            fp = n["inputs"].get("filename_prefix", "qw21")
-            fp = re.sub(r"%date:[^%]*%", datetime.now().strftime("%Y%m%d%H%M%S"), fp)
-            n["inputs"]["filename_prefix"] = f"{fp}_s{a.seed}_{uuid.uuid4().hex[:8]}"
-
-    if a.workflow_out:
-        a.workflow_out.parent.mkdir(parents=True, exist_ok=True)
-        with a.workflow_out.open("x", encoding="utf-8") as f:
-            json.dump(graph, f, ensure_ascii=False, indent=2)
-    pid = post(a.base + "/prompt", {"prompt": graph, "client_id": "gen-image"})["prompt_id"]
-    print(f"submitted {pid} (mode={mode}, refs={len(imgs)}, steps={steps})")
-    t0 = time.time()
-    while time.time() - t0 < a.timeout:
-        h = get_json(a.base + f"/history/{urllib.parse.quote(pid)}")
-        if pid in h:
-            outs = h[pid].get("outputs", {})
-            if outs or h[pid].get("status", {}).get("completed"):
-                break
-        time.sleep(2)
-    else:
-        raise SystemExit(f"timeout after {a.timeout}s; check {a.base}/history")
+    uploaded = [upload_image(a.base, img) for img in imgs]
     outdir = Path(a.out_dir)
-    outdir.mkdir(parents=True, exist_ok=True)
-    saved = []
-    for nid, o in outs.items():
-        for im in o.get("images", []):
-            q = urllib.parse.urlencode({"filename": im["filename"], "subfolder": im.get("subfolder", ""),
-                                        "type": im.get("type", "output")})
-            dest = outdir / Path(im["filename"]).name
-            with urllib.request.urlopen(f"{a.base}/view?{q}", timeout=120) as r, \
-                    open(dest, "wb") as f:
-                shutil.copyfileobj(r, f)
-            saved.append(dest)
-    if not saved:
-        raise SystemExit(f"no images in history output: {json.dumps(outs)[:400]}")
+    saved: list[Path] = []
+    for i in range(a.count):
+        g = copy.deepcopy(graph)
+        seed = a.seed + i if a.seed >= 0 else -1
+        g[NODE_SEED]["inputs"]["seed"] = seed
+        for slot, filename in enumerate(uploaded, start=1):
+            wire_reference(g, slot, filename)
+        for n in g.values():
+            # UI 底稿的 filename_prefix 带 %date:...% 模板，只在网页端展开；API 提交时按当前
+            # 时间展开并追加种子，否则每次运行覆盖同一输出文件，history 各段指向同一张图
+            if n.get("class_type") == "SaveImage":
+                fp = n["inputs"].get("filename_prefix", "qw21")
+                fp = re.sub(r"%date:[^%]*%", datetime.now().strftime("%Y%m%d%H%M%S"), fp)
+                n["inputs"]["filename_prefix"] = f"{fp}_s{seed}_{uuid.uuid4().hex[:8]}"
+        if a.workflow_out:
+            a.workflow_out.parent.mkdir(parents=True, exist_ok=True)
+            target = (a.workflow_out if a.count == 1 else
+                      a.workflow_out.with_name(f"{a.workflow_out.stem}-{i + 1:02d}{a.workflow_out.suffix}"))
+            with target.open("x", encoding="utf-8") as f:
+                json.dump(g, f, ensure_ascii=False, indent=2)
+        print(f"submitted candidate {i + 1}/{a.count} (mode={mode}, refs={len(imgs)}, steps={steps}, seed={seed})")
+        saved.extend(submit_and_save(a.base, g, outdir, a.timeout))
     for s in saved:
         print(f"saved {s}")
     return 0

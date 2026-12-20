@@ -183,14 +183,16 @@ class BuildActionPrevisualizationTests(unittest.TestCase):
             self.b._job_action_previsualization({"shot_refs": ["SH2"]}, cycle, "J01", 2.0, 4.0)
         self.assertEqual(len(unknown), 3)
 
-    def test_job_action_previsualization_rejects_out_of_window_and_too_many(self):
+    def test_job_action_previsualization_rejects_out_of_window_and_allows_many_moments(self):
         shots = {"SH1": {"action_previsualization": action_plan([{"id": "A01", "scene_time": 9.0, "purpose": "dash"}])}}
         with self.assertRaises(self.b.BuildError):
             self.b._job_action_previsualization({"shot_refs": ["SH1"]}, shots, "J01", 0.0, 5.0)
-        too_many = [{"id": f"A{i:02d}", "scene_time": i * 0.1, "purpose": "dash"} for i in range(10)]
-        shots = {"SH1": {"action_previsualization": action_plan(too_many)}}
-        with self.assertRaises(self.b.BuildError):
-            self.b._job_action_previsualization({"shot_refs": ["SH1"]}, shots, "J01", 0.0, 5.0)
+        # 动作节点数量不限：超过九格时由 storyboard_preview pack 按 Scene 时钟顺序拆成多张动作宫格。
+        many = [{"id": f"A{i:02d}", "scene_time": i * 0.1, "purpose": "dash"} for i in range(12)]
+        shots = {"SH1": {"action_previsualization": action_plan(many)}}
+        ap = self.b._job_action_previsualization({"shot_refs": ["SH1"]}, shots, "J01", 0.0, 5.0)
+        self.assertEqual(len(ap["moments"]), 12)
+        self.assertEqual([m["id"] for m in ap["moments"]], [f"A{i:02d}" for i in range(12)])
 
     def test_action_ref_is_soft_scoped_and_never_inherited(self):
         action = {"asset_id": "img_act", "file": "assets/images/act.png", "role": "action_storyboard",
@@ -338,6 +340,55 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
             self.assertIn("E_ACTION_REF_INPUT",
                           {i["code"] for i in sp.action_binding_errors(root, project)})
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+    def test_more_than_nine_moments_paginate_into_multiple_action_montages(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root, with_plan=False)
+            moments = [{"id": f"A{i:02d}", "shot": 2, "scene_time": round(0.2 + i * 0.2, 3),
+                        "job_local_time": round(0.2 + i * 0.2, 3), "purpose": "dash",
+                        "delivery": {"control": "storyboard_panels", "required_model_input": True}}
+                       for i in range(1, 13)]
+            project["scenes"][0]["action_previsualization"]["moments"] = moments
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            draft = root / "previews/storyboard/draft01"
+            renders = root / "previews/storyboard/render01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            self.assertEqual(len([r for r in rows if "action" in r[0]]), 12)
+            packets = [r[1] for r in rows]
+            images = {sp._key(p["job"], p["shot"], p["moment"]): (40 + i, 80, 120)
+                      for i, p in enumerate(packets)}
+            for packet in packets:
+                fake_render(root, packet, images)
+            out = root / "previews/storyboard/pack01"
+            pack_path = sp.pack(root, project, draft, renders, out)
+            doc = json.loads(pack_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(doc["action_montages"]), 2)
+            first, second = doc["action_montages"]
+            self.assertEqual((first["part"], first["parts"], first["panels"]), (1, 2, 9))
+            self.assertEqual((second["part"], second["parts"], second["panels"]), (2, 2, 3))
+            self.assertEqual(first["file"], "previews/storyboard/pack01/action-S01-shot02-01.png")
+            self.assertEqual(second["file"], "previews/storyboard/pack01/action-S01-shot02-02.png")
+            self.assertEqual([m["id"] for m in first["moments"]], [f"A{i:02d}" for i in range(1, 10)])
+            self.assertEqual([m["id"] for m in second["moments"]], ["A10", "A11", "A12"])
+            self.assertTrue((root / first["file"]).is_file() and (root / second["file"]).is_file())
+            self.assertEqual(sp.approved_errors(root)[0]["code"], "E_STORYBOARD_PREVIEW_MISSING")
+            sp.approve(root, pack_path, "director", "checked 12 action moments across two montage pages")
+            self.assertEqual(sp.approved_errors(root), [])
+            # Dropping one page breaks the joined coverage check.
+            broken = json.loads(pack_path.read_text(encoding="utf-8"))
+            broken["action_montages"] = broken["action_montages"][:1]
+            codes = {i["code"] for i in sp.validate_manifest(root, broken, project=project)}
+            self.assertIn("E_STORYBOARD_PREVIEW_ACTION", codes)
+            # Removing a part in the middle leaves a numbering gap, rejected by manifest validation.
+            gap = json.loads(pack_path.read_text(encoding="utf-8"))
+            gap["action_montages"][0]["part"] = 2
+            gap["action_montages"][0]["parts"] = 2
+            gap["action_montages"][1]["part"] = 3
+            gap["action_montages"][1]["parts"] = 2
+            codes = {i["code"] for i in sp.validate_manifest(root, gap, project=project)}
+            self.assertIn("E_STORYBOARD_PREVIEW_ACTION", codes)
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
     def test_cross_shot_binding_and_missing_moment_coverage_rejected(self):
@@ -639,7 +690,9 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("action_previsualization", shot_props)
         ap = shot_props["action_previsualization"]
         self.assertIn("moments", ap["properties"])
-        self.assertEqual(ap["properties"]["moments"]["maxItems"], 9)
+        # 动作节点不限数量；九格只是单张动作宫格的面板上限（pack 超九格拆多张）。
+        self.assertNotIn("maxItems", ap["properties"]["moments"])
+        self.assertIn("九格", ap["properties"]["moments"]["description"])
         moment_props = ap["properties"]["moments"]["items"]["properties"]
         for field in ("state_ref", "camera_ref", "depends_on"):
             self.assertIn(field, moment_props)
@@ -652,7 +705,8 @@ class SchemaTests(unittest.TestCase):
                         <= set(load_build_module().ACTION_PREVIS_PURPOSES))
         seg = json.loads((REPO / "schemas/segment-plan.schema.json").read_text(encoding="utf-8"))
         seg_ap = seg["properties"]["segments"]["items"]["properties"]["action_previsualization"]
-        self.assertEqual(seg_ap["properties"]["moments"]["maxItems"], 9)
+        self.assertNotIn("maxItems", seg_ap["properties"]["moments"])
+        self.assertIn("九格", seg_ap["properties"]["moments"]["description"])
         self.assertIn("depends_on", seg_ap["properties"]["moments"]["items"]["properties"])
         ref_schema = json.loads((REPO / "schemas/reference-map.schema.json").read_text(encoding="utf-8"))
         self.assertIn("action_storyboard", ref_schema["properties"]["references"]["items"]["properties"]["role"]["anyOf"][0]["enum"])

@@ -65,7 +65,7 @@
        },
        "moments": {
         "type": "array",
-        "maxItems": 9,
+        "description": "动作节点不限数量；单张动作宫格最多九格，超过时 pack 按 scene_time 顺序拆成多张。",
         "items": {
          "type": "object",
          "required": [
