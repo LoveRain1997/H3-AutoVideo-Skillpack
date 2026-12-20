@@ -43,7 +43,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
         self.assertEqual(ka.check_repo(), [])
         contract = _contract()
         ents = ka.entries(contract)
-        self.assertEqual(len(ents), 37)
+        self.assertEqual(len(ents), 38)
         layers = {}
         for eid, entry in ents.items():
             layers.setdefault(entry["layer"], []).append(eid)
@@ -54,7 +54,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
             if entry.get("style"):
                 self.assertEqual(entry["layer"], "L3", eid)
         self.assertEqual(len(layers["L1"]), 9)
-        self.assertEqual(len(layers["L2"]), 18)
+        self.assertEqual(len(layers["L2"]), 19)
         self.assertEqual(len(layers["L3"]), 10)
         arch = ka.architecture(contract)
         self.assertEqual(sorted(arch["layers"]), ["L0", "L1", "L2", "L3"])
@@ -203,6 +203,13 @@ class KnowledgeStates(unittest.TestCase):
 
 
 class ReadingPlanIsolation(unittest.TestCase):
+    def test_high_speed_only_when_selected(self):
+        for route in ("dance", "drama"):
+            for selected in (False, True):
+                root = _make_project({"select": ["L2.high_speed_camera"]} if selected else None)
+                focus = rr.reading_plan(root, route, "prompts")["focus_sources"]
+                self.assertEqual(any(x["path"].endswith("blockbuster-density.md") for x in focus), selected)
+
     def test_ordinary_dance_plan_has_no_style_or_combat_paths(self):
         for policy in (None, {"exclude": ["L3.*", "L2.combat_melee", "L2.vfx_directing"]}):
             root = _make_project(policy)

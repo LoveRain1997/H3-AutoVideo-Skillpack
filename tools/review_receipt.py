@@ -164,10 +164,8 @@ def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
     }
 
 
-def delivery_review_errors(root, review):
-    """A prompt-only receipt cannot cover the delivered dance film."""
-    if review.get("state") != "REVIEWED":
-        return []
+def delivery_review_errors(root, review, *, edited=False):
+    """Check the full run even on explicit review skip. Edited films bind separately."""
     root = Path(root).resolve()
     last, error = _read(root, "task/last-run.json")
     if error or not isinstance(last, dict):
@@ -179,6 +177,8 @@ def delivery_review_errors(root, review):
     actual, error = _artifact_hash(root, rel)
     if error or actual != delivery.get("sha256"):
         return ["当前成片缺失或交付摘要已过期"]
+    if edited or review.get("state") != "REVIEWED":
+        return []
     receipt, error = _read(root, review["basis"]["receipt_path"])
     if error or not isinstance(receipt, dict):
         return ["成片审核回执无法读取"]

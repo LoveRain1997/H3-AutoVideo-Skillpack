@@ -82,6 +82,111 @@ def coverage_errors(text, expected, basis_sha256=None):
     return errors
 
 
+# These are review questions, never a semantic score or a requirement to add events.
+_QUESTIONS = {
+    "on_screen_dialogue": "说话人、可见口型、动作与反应时序是否符合原句和导演安排？",
+    "off_screen_dialogue": "画外声方向和听者反应是否合理？声音不能把说话人或其参考图带入画面。",
+    "voiceover": "分清观众和角色的知情范围。可见的内心声人物是否避免对口型，心理变化能否从表演或视听关系读出？",
+    "device_playback": "设备声源和空间归属是否清楚，是否误让画内人物对口型？",
+    "singing": "演唱者、唱句、音源与可见发声动作是否对应？",
+    "group_vocal": "合声成员、起止及画内外关系是否明确？",
+    "speech": "回查原句、发声方式和可见性，证据不足时标明缺口。",
+    "carry": "跨镜台词是否从当前进度续接，有无从头重说或漏字？",
+    "visual": "无计划台词的区间靠什么传递信息或情绪？检查是否擅加对白，不要求补台词或反应镜头。",
+    "reaction": "谁感知到什么才产生反应？先后、并发或延迟是否符合知情边界？",
+    "sound": "声源、触发与空间是否对应，是否重复生成已交给后期的声音？",
+    "combat": "按本镜实际承接的攻防阶段检查受力、接触、遮挡、兵器与战损状态，不要求每镜做完整套动作。",
+    "vfx": "先核授权，再核触发、传播、衰减、主体可读性及跨镜残留。知识引用不授予特效权限。",
+    "singing_cue": "按 singing.cues 的段内时间核发声人、原词和可见嘴型。核对转头/遮挡/切镜续唱及禁唱指令冲突，区分原混音与驱动音。只审计划，不声称逐字同步。",
+    "phrase": "按本段 motion_refs 回查舞句，身体重心、动力和音乐相位能否看清？检查切点与摄影相对运动。",
+    "insert": "本镜承担什么观看任务，是否遮掉相邻舞句关键相位？空镜、定格、细节镜不要求独立完成舞步。",
+    "speed": "高速位移后观众能否找回目标，速度反差是否服务本镜意图？",
+    "unknown": "镜头或时间窗依据不完整，回查原始母稿，不能把未知判断成静默或空镜。",
+}
+
+
+def verify_packet(raw, basis, route):
+    """Check transport content against the same snapshot as the author's audit."""
+    packet = json.loads(raw)
+    review_key = route + "_review"
+    if not isinstance(packet, dict) or packet.get("route") != route:
+        raise ValueError("审核请求路线不符")
+    for field in ("prompt_sha256", "basis_sha256", "review_targets", review_key):
+        if field not in basis or packet.get(field) != basis[field]:
+            raise ValueError(f"审核请求 {field} 未覆盖当前审核范围")
+    def compare(key, expected):
+        texts = packet.get(key)
+        if not isinstance(texts, dict) or set(texts) != set(expected):
+            raise ValueError(f"审核请求缺少或多出 {key} 原文")
+        for name, digest in expected.items():
+            text = texts[name]
+            if not isinstance(text, str) or not any(
+                    hashlib.sha256(prefix + text.encode("utf-8")).hexdigest() == digest
+                    for prefix in (b"", bytes.fromhex("efbbbf"))):
+                raise ValueError(f"审核请求 {name} 与实际原文不一致")
+    compare("prompts", basis["review_targets"])
+    compare("design_sources", {row["path"]: row["sha256"] for row in basis["inputs"]
+                               if row.get("state") == "PRESENT"})
+
+
+def _focus(review, route):
+    selected = {k for shot in review["shots"] for k in shot["focus"]}
+    review["questions"] = {k: v for k, v in _QUESTIONS.items() if k in selected}
+    review["G3"] = (
+        "沿全片核对因果、人物知情变化、空间轴线、身份、道具和声音接缝，指出前后镜头证据。"
+        if route == "drama" else
+        "通看音乐结构、舞句发展和接缝，查动作重启、方向跳变、身体动力被摄影抵消及主题是否兑现。")
+    return review
+
+
+def _drama_shots(plan):
+    from build_drama_job_context import _job_scene_window, _job_timeline, _slice_events
+    lines = {line["line_id"]: line for line in plan.get("dialogue_lines", [])}
+    rows = []
+    index = 0
+    for scene in plan.get("scenes", []):
+        shots = {s["shot_id"]: s for s in scene.get("shots", [])}
+        for job in scene.get("jobs", []):
+            index += 1
+            start, end, clock = _job_scene_window(scene, job)
+            timeline, _, conflicts = _job_timeline(scene, job, start, end)
+            entering = {e.get("line_id") for e in timeline["dialogue_events"] if e.get("enters_mid_event")}
+            tracks = {"reaction": timeline["reaction_events"], "sound": timeline["sound_events"],
+                      "combat": _slice_events(scene.get("combat_events"), start, end),
+                      "vfx": _slice_events(scene.get("vfx_events"), start, end)}
+            for ref in job.get("shot_refs") or [job.get("shot_id")]:
+                if not ref:
+                    continue
+                shot = shots.get(ref, {})
+                row = {"job_id": job["job_id"], "shot_id": ref, "prompt": f"prompts/job{index:02d}.md"}
+                rows.append(row)
+                row["focus"] = ["unknown"]
+                if (clock != "declared" or conflicts or not (scene.get("scene_timeline") or job.get("timeline"))
+                        or any(type(shot.get(k)) not in (int, float) for k in ("scene_start", "scene_end"))):
+                    continue
+                lo = max(0, shot["scene_start"] - start)
+                hi = min(end - start, shot["scene_end"] - start)
+                if hi <= lo:
+                    continue
+                focus = []
+                speech = _slice_events(timeline["dialogue_events"], lo, hi)
+                for event in speech:
+                    mode = lines.get(event.get("line_id"), {}).get("vocal_mode")
+                    focus.append(mode if mode in {"on_screen_dialogue", "off_screen_dialogue", "voiceover",
+                                                 "device_playback", "singing", "group_vocal"} else "speech")
+                    if event.get("enters_mid_event") or event.get("line_id") in entering:
+                        focus.append("carry")
+                if not speech:
+                    focus.append("visual")
+                focus.extend(k for k, events in tracks.items() if _slice_events(events, lo, hi))
+                if "L2.high_speed_camera" in (shot.get("knowledge_refs") or []):
+                    focus.append("speed")
+                row["focus"] = list(dict.fromkeys(focus))
+                if speech:
+                    row["line_ids"] = [e.get("line_id") for e in speech]
+    return rows
+
+
 def drama_review(root):
     """Expose the same planned shot scope to the writer, reviewer and gate."""
     root = Path(root).resolve()
@@ -95,12 +200,8 @@ def drama_review(root):
         raise ValueError("drama-plan.json 缺少场景对象") from exc
     if not all(isinstance(job, dict) for job in jobs):
         raise ValueError("drama-plan.json 缺少 Job 对象")
-    shots = [{"job_id": job.get("job_id"), "shot_id": ref,
-              "prompt": f"prompts/job{index:02d}.md"}
-             for index, job in enumerate(jobs, 1)
-             for ref in (job.get("shot_refs") or [job.get("shot_id")]) if ref]
-    return {
-        "shots": shots,
+    return _focus({
+        "shots": _drama_shots(plan),
         "L0": "核对时间与时长、素材和槽位、实际输入、运行时参考权责、音轨归属、画幅及实际参数。",
         "L1": "追溯剧情动机、知情边界、心理外化、动作与对白因果、对手反应。",
         "L2": "依据导演风格与节奏核对表演、机位、光线及构图如何表达意图。",
@@ -109,7 +210,7 @@ def drama_review(root):
                         "独立 G2 在所属审核批次下每镜写一行 镜头复核：{job_id,shot_id,L0,L1,L2,L3}。"
                         "冒号后均为单行 JSON 对象，字段值用字符串。不适用须说明依据。"
                         "缺材料列出缺口，禁止代签 PASS。可辅助查看 h3av storyboard --project P --out P/review/board。",
-    }
+    }, "drama")
 
 
 def dance_review(root):
@@ -120,17 +221,38 @@ def dance_review(root):
         raise ValueError("dance storyboard escapes project")
     plan = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
     shots = [{"job_id": seg.get("id"), "shot_id": shot.get("id"),
-              "prompt": f"prompts/seg{index:02d}.md"}
+              "prompt": f"prompts/seg{index:02d}.md",
+              "motion_refs": shot.get("motion_refs", []),
+              "focus": (["phrase" if shot.get("motion_refs") else "insert"]
+                        + [key for eid, key in (("L2.dance_vfx", "vfx"), ("L2.high_speed_camera", "speed"))
+                           if eid in (shot.get("knowledge_refs") or [])])}
              for index, seg in enumerate(plan.get("segments", []), 1)
              for shot in seg.get("shots", [])]
-    return {
+    import dance_singing
+    from h3_rules.prompt_contract import parse_prompt
+    bodies = {}
+    for n in range(1, len(plan.get("segments", []))+1):
+        source = root / f"prompts/seg{n:02d}.md"
+        if not source.resolve().is_relative_to(root):
+            raise ValueError("dance prompt escapes project")
+        if source.is_file():
+            bodies[n] = parse_prompt(source.read_text(encoding="utf-8-sig")).body
+    singing = dance_singing.project(root, plan, bodies)
+    affected = {(c["segment"], i) for c in singing.get("cues", []) for i in c["overlaps"] + [c["shot"]]}
+    positions = {(seg["id"], shot["id"]): i for seg in plan.get("segments", [])
+                 for i, shot in enumerate(seg["shots"], 1)}
+    for row in shots:
+        if (row["job_id"], positions[row["job_id"], row["shot_id"]]) in affected:
+            row["focus"].append("singing_cue")
+    return _focus({
+        **({"singing": singing} if singing else {}),
         "shots": shots,
         "L0": "核对时间、拍点、素材绑定、参考权责与镜头可见性。",
         "L1": "核对舞句发力、支撑、峰值和回收；位移是否取代编舞，剪辑是否截断核心动作，摄影相对运动是否抹掉动作表现。",
         "L2": "依据实际风格、音乐乐句和表演意图判断静止、重复、速度、构图及镜头停留；不设舞步或镜头配额。",
         "L3": "核对项目风险、身份服装场景与衔接；仅在授权特效存在时复核其来源、轨迹、层次、衰减与曝光/遮挡；实际未验证须明示。",
         "instructions": "G1/G3 各写一行 分类复核：{L0至L3具体证据}；G2 在相应批次下逐镜写 镜头复核：{job_id,shot_id,L0,L1,L2,L3}。job_id 为 storyboard 段 id，shot_id 为 shots[].id（不是构图库 shot_id）；不适用须说明依据。"
-    }
+    }, "dance")
 
 
 def shot_review(root, route):
@@ -196,7 +318,9 @@ def video_section_errors(parts, root, route, *, basis_sha256=None):
         try:
             errors += coverage_errors(parts["G2"], targets(root, route), basis_sha256)
             if route in INDEPENDENT_VIDEO_ROUTES:
-                errors += shot_errors(parts, shot_review(root, route), route)
+                review = shot_review(root, route)
+                errors += [issue("SINGING", detail) for detail in review.get("singing", {}).get("errors", [])]
+                errors += shot_errors(parts, review, route)
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             errors.append(issue("COVERAGE_UNAVAILABLE", str(exc)))
     elif not prose_present(parts["G2"]):

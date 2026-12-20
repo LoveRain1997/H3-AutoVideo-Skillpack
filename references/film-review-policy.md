@@ -34,6 +34,16 @@ python scripts/h3av.py film-review output/merged.mp4 --out review --project . --
 | `review/subtitles.srt` | 容器内字幕（若有）；可继续查行宽、CPS、重叠、时长 |
 | `review/film-review.md` | 给导演 AI 的审查清单与机检结果 |
 
+## 成片分章镜头索引板（可选交付物，复盘用）
+
+`storyboard_preview.py pack` 的预演宫格是**纯图无文字**的生成参考；成片之后若要给用户/团队一张「每格是真实成片截图 + 镜头号 + 镜头名 + 时间码 + 源 take + 章标题 + 页码」的分章索引板（每章 1–N 页，每页默认 12 格、4 列），用独立工具 `tools/shot_index_board.py`：
+
+```bash
+python tools/shot_index_board.py --project P --index P/task/shot-index.json --out-dir P/review/shot-index
+```
+
+索引 JSON 的 schema 是 `shot-index/v1`：`title` + `chapters[{title, shots[]}]`，每个镜头必须给 `no`（镜头号）与 `name`（镜头名），画面来源二选一：`frame_file`（真实成片截图路径）或 `file`（成片/片段视频）+ `time`（秒）或 `timecode`（`MM:SS` / `HH:MM:SS`，由 ffmpeg 抽帧）；`source_take` 写源 take 名，作为该格元数据一并印在板上并写进 `board.json`（`shot-index-board/v1`，含每页文件哈希与逐格 `frame_sha256`）。本工具只产出复盘索引：不写 `reference-map` / `project.json` / 首帧，不进入模型输入，也不替代预演 `pack` / `approve`。索引里的镜头号、镜头名、时间码、源 take 必须是真实成片事实，不编造。
+
 ## 判定纪律
 
 - **没有实际人工视觉验收，不得写「视觉通过」；技术交付不依赖 AI 看图。** 机检 0 error 只代表文件可读、字幕结构没硬错。

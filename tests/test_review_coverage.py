@@ -15,6 +15,53 @@ def batch(files, evidence="Actual comparison evidence.", status="PASS", basis="c
 
 
 class ReviewCoverageTests(unittest.TestCase):
+    def test_drama_focus_by_intersection_and_voice(self):
+        plan = {"dialogue_lines": [{"line_id": "A", "vocal_mode": "voiceover"},
+                                   {"line_id": "B", "vocal_mode": "off_screen_dialogue"}],
+                "scenes": [{"jobs": [{"job_id": "J1", "scene_time_range": [0, 4], "shot_refs": ["a", "b"]},
+                                     {"job_id": "J2", "scene_time_range": [4, 8], "shot_refs": ["c", "d"]}],
+                            "shots": [{"shot_id": key, "scene_start": 2*i, "scene_end": 2*i+2}
+                                      for i, key in enumerate("abcd")],
+                            "scene_timeline": {"dialogue_events": [
+                                {"line_id": "A", "start": 0, "end": 2},
+                                {"line_id": "B", "start": 3, "end": 5}]},
+                            "combat_events": [{"start": 2, "end": 3}],
+                            "vfx_events": [{"start": 4, "end": 6}]}]}
+        shots = rc._drama_shots(plan)
+        self.assertEqual([s["focus"] for s in shots], [
+            ["voiceover"], ["off_screen_dialogue", "combat"],
+            ["off_screen_dialogue", "carry", "vfx"], ["visual"]])
+        self.assertEqual(shots[2]["line_ids"], ["B"])
+        del plan["scenes"][0]["shots"][3]["scene_start"]
+        self.assertEqual(rc._drama_shots(plan)[3]["focus"], ["unknown"])
+
+    def test_dance_focus_is_scoped_to_authored_shot(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "task").mkdir()
+            path = root / "task/storyboard.json"
+            shots = [{"id": "a", "motion_refs": ["M01"]}, {"id": "b", "motion_refs": []}]
+            plan = {"segments": [{"id": "SEG01", "shots": shots}]}
+            path.write_text(json.dumps(plan))
+            review = rc.dance_review(root)
+            self.assertEqual(set(review["questions"]), {"phrase", "insert"})
+            shots[1]["knowledge_refs"] = ["L2.dance_vfx", "L2.high_speed_camera"]
+            path.write_text(json.dumps(plan))
+            review = rc.dance_review(root)
+            self.assertEqual(review["shots"][0]["focus"], ["phrase"])
+            self.assertEqual(review["shots"][1]["focus"], ["insert", "vfx", "speed"])
+            self.assertNotIn("voiceover", review["questions"])
+
+    def test_prompt_packet_requires_real_body_and_focus(self):
+        basis = {"prompt_sha256": "a", "basis_sha256": "b", "inputs": [],
+                 "review_targets": {"a.md": hashlib.sha256(b"body").hexdigest()},
+                 "drama_review": {"shots": [{"focus": ["visual"]}]}}
+        packet = dict(basis, route="drama", prompts={"a.md": "body"}, design_sources={})
+        rc.verify_packet(json.dumps(packet), basis, "drama")
+        for change in ({"prompts": {"a.md": "other"}}, {"drama_review": {}}, {"route": "dance"}):
+            with self.assertRaises(ValueError):
+                rc.verify_packet(json.dumps({**packet, **change}), basis, "drama")
+
     def test_drama_plan_scope_and_independent_review(self):
         import check_deliverables as cd
         with tempfile.TemporaryDirectory() as tmp:
@@ -162,7 +209,21 @@ class ReviewCoverageTests(unittest.TestCase):
             with patch("drama_session.invoke", return_value=response):
                 result = review_receipt.run_prompt_audit(root, "drama", ["fake-reviewer"])
             self.assertEqual(result["status"], "REVIEW_REQUIRED")  # G1 stays creator-owned NOT_RUN
-            self.assertTrue((root / "task/prompt-review-request.md").is_file())
+            request_path = root / "task/prompt-review-request.md"
+            self.assertTrue(request_path.is_file())
+            request = json.loads(request_path.read_bytes())
+            self.assertNotIn("For dance", request["instruction"])
+            self.assertNotIn("adopted_motion_sources", request)
+            self.assertEqual(request["drama_review"]["shots"][0]["focus"], ["unknown"])
+            import check_deliverables as cd
+            rc.verify_packet(request_path.read_bytes(), cd.audit_basis(root, "drama"), "drama")
+            import subprocess
+            cli = Path(__file__).resolve().parents[1] / "dance-quality-system/build_review_request.py"
+            summary = json.loads(subprocess.check_output([sys.executable, "-X", "utf8", str(cli),
+                                  "--project", str(root), "--route", "drama", "--prompt-audit", "--write", "--summary"]))
+            self.assertEqual(summary["request_sha256"], hashlib.sha256(request_path.read_bytes()).hexdigest())
+            self.assertEqual(summary["shots"], 1)
+            self.assertNotIn("design_sources", summary)
             self.assertIn("G2 结论：PASS", (root / "task/prompt-audit.md").read_text(encoding="utf-8"))
             self.assertEqual((root / "task/review-request.md").read_text(encoding="utf-8"), "ART REVIEW INPUT")
             self.assertEqual((root / "task/art-review.md").read_text(encoding="utf-8"), "ART REVIEW RESULT")

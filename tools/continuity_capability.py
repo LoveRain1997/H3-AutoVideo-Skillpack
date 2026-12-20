@@ -101,7 +101,7 @@ def _nodes_of(graph: dict) -> list[dict]:
                 continue
             cls = str(node.get("class_type") or node.get("type") or "")
             ins = node.get("inputs")
-            keys = set(ins.keys()) if isinstance(ins, dict) else set()
+            keys = sorted(ins.keys()) if isinstance(ins, dict) else []
             out.append({"id": str(nid), "class": cls, "keys": keys,
                         "mode": node.get("mode", 0)})
     elif isinstance(nodes, list):
@@ -125,7 +125,7 @@ def _nodes_of(graph: dict) -> list[dict]:
             named = node.get("widgets_values_named")
             if isinstance(named, dict):
                 keys |= {str(k) for k in named.keys()}
-            out.append({"id": nid, "class": cls, "keys": keys, "mode": node.get("mode", 0)})
+            out.append({"id": nid, "class": cls, "keys": sorted(keys), "mode": node.get("mode", 0)})
     return out
 
 

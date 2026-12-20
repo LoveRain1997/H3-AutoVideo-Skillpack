@@ -23,6 +23,67 @@ def write_json(path: Path, doc):
 
 
 class PlanDerivationTests(unittest.TestCase):
+    def test_bad_dance_bindings_are_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            sb = root / "task/storyboard.json"
+            write_json(sb, {"segments": [{"id": "SEG01", "seconds": 10}]})
+            for cid, change in [("SEG03", {}), ("SEG01", {"length": 14}),
+                                ("SEG01", {"start": 1, "end": 11}),
+                                ("SEG01", {"seg": 2}), ("SEG01", {"file": "missing.mp3"})]:
+                write_json(root / "task/dance-composition.json", {"segments": [{"id": cid}]})
+                (root / "a.mp3").write_bytes(b"audio")
+                write_json(root / "task/cuts_manifest.json", {"segments": [{"file": "a.mp3", **change}]})
+                with self.subTest(cid=cid, change=change), self.assertRaises(gbc.GenError):
+                    gbc.derive_dance_segments(root, sb)
+
+    def test_refresh_generated_audio_only(self):
+        cfg, auto = {}, {}
+        def update(path, previous):
+            new = {}
+            gbc.apply_segment_overrides(cfg, [{"id": "SEG01", "audio_file": path}], "segment_plan",
+                                        previous_audio=previous, derived_audio=new)
+            return new
+        auto = update("old", auto)
+        auto = update("new", auto)
+        slot = cfg["scenes"]["overrides"]["SEG01"]
+        self.assertEqual(slot["audio_file"], "new")
+        slot["audio_file"] = "director"
+        self.assertEqual(update("changed", auto), {})
+        self.assertEqual(cfg["scenes"]["overrides"]["SEG01"]["audio_file"], "director")
+
+    def test_run_coverage_and_scope(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            product = root / "S01.mp4"
+            product.write_bytes(b"segment")
+            doc = ere.build_evidence(root, job_key="scene:S01", run_id="r1", engine="tela",
+                                     transport="cli", endpoint="tela", payload={}, prompt="p", prompt_id="1", inputs=[])
+            rel = ere.write_evidence(root, "r1", "scene:S01", doc)
+            ere.finalize_evidence(root, rel, output_file=product)
+            write_json(root / "reference-resolution.json", {"segments": {"S02": {"references": [
+                {"role": "action_storyboard", "file_sha256": "1"*64}]}}})
+            self.assertFalse(ere.verify_run_evidence(root, "r1")["ok"])
+            row = {"id": "S01", "product": str(product), "output_sha256": ere.sha256_file(product),
+                   "request_evidence": rel}
+            run = {"run_id": "r1", "segments": [row], "delivery": {"selected": ["S01"], "scope": "partial"},
+                   "merged_file": "out.mp4"}
+            manifest = root / "runs/r1/run.json"
+            write_json(manifest, run)
+            self.assertTrue(ere.verify_run_evidence(root, "r1")["ok"])
+            project = {"scenes": [{"id": "S01"}]}
+            write_json(root / "project.json", project)
+            write_json(root / "task/last-run.json", {"delivery": {"run_id": "r1", "selected": ["S01"],
+                       "scope": "full", "status": "merged", "file": "out.mp4"}})
+            self.assertFalse(ere.verify_run_evidence(root, final=True)["ok"])
+            run["delivery"]["scope"] = "full"
+            run["config_sha256"] = hashlib.sha256(json.dumps(project, sort_keys=True).encode()).hexdigest()
+            write_json(manifest, run)
+            self.assertTrue(ere.verify_run_evidence(root, final=True)["ok"])
+            row["request_evidence"] = None
+            write_json(manifest, run)
+            self.assertFalse(ere.verify_run_evidence(root, final=True)["ok"])
+
     def test_dance_derives_segment_plan_from_storyboard_and_composition(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -54,19 +115,20 @@ class PlanDerivationTests(unittest.TestCase):
                 ]})
             (root / "task/audio").mkdir(parents=True)
             (root / "task/audio/seg01.mp3").write_bytes(b"fake-audio-1")
+            (root / "task/seg02.mp3").write_bytes(b"a2")
             write_json(root / "task/cuts_manifest.json", {"segments": [
                 {"audio_file": "task/audio/seg01.mp3"},
                 {"file": "seg02.mp3"},
             ]})
             doc, fact = gbc.derive_dance_segments(root, root / "task/storyboard.json")
             segs = doc["segments"]
-            self.assertEqual([s["id"] for s in segs], ["S01", "S02"])
+            self.assertEqual([s["id"] for s in segs], ["SEG01", "SEG02"])
             self.assertEqual(segs[0]["seconds"], 12.0)
             self.assertEqual(segs[0]["choreography_summary"], "旋裙急停")
             self.assertIn("wave arm", segs[1]["choreography_summary"])
             self.assertEqual(segs[0]["handoff_out"], "正面急停")
             self.assertEqual(segs[0]["audio_file"], "task/audio/seg01.mp3")
-            self.assertNotIn("audio_file", segs[1])
+            self.assertEqual(segs[1]["audio_file"], "task/seg02.mp3")
             self.assertEqual(segs[0]["action_previsualization"]["moments"][0]["id"], "A01")
             self.assertNotIn("action_previsualization", segs[1])
             self.assertEqual(doc["generated_from"]["storyboard_sha256"],

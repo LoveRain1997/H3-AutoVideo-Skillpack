@@ -315,6 +315,7 @@ class CompilerTests(unittest.TestCase):
             scaffold_dance_project(root)
             (root / "task/audio").mkdir(parents=True)
             (root / "task/audio/seg01.mp3").write_bytes(b"a1")
+            (root / "task/seg02.mp3").write_bytes(b"a2")
             write_json(root / "task/cuts_manifest.json", {"segments": [
                 {"audio_file": "task/audio/seg01.mp3"}, {"file": "seg02.mp3"}]})
             first = ac.compile_target(root, "dance")
@@ -340,6 +341,7 @@ class CompilerTests(unittest.TestCase):
             scaffold_dance_project(root)
             (root / "task/audio").mkdir(parents=True)
             (root / "task/audio/seg01.mp3").write_bytes(b"a1")
+            (root / "task/seg02.mp3").write_bytes(b"a2")
             write_json(root / "task/cuts_manifest.json", {"segments": [
                 {"audio_file": "task/audio/seg01.mp3"}, {"file": "seg02.mp3"}]})
             real = ac._compute_dance
@@ -479,6 +481,53 @@ class AuditAssemblyTests(unittest.TestCase):
 
 
 class CacheMetricsParallelTests(unittest.TestCase):
+    def test_cut_cli_default_window_and_repeat(self):
+        import shutil, zipfile, subprocess
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("requires ffmpeg and ffprobe")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "cut"
+            out.mkdir()
+            (out / "seg-old.mp3").write_bytes(b"old")
+            (root / "a.srt").write_text("1\n00:00:01,000 --> 00:00:04,000\nfirst\n\n"
+                                        "2\n00:00:14,000 --> 00:00:17,000\nsecond\n")
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=400:duration=24",
+                            root / "audio.wav"], check=True)
+            for i in range(2):
+                r = subprocess.run([sys.executable, "-X", "utf8", "-B",
+                                    REPO / "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
+                                    "--audio", root / "audio.wav", "--srt", root / "a.srt",
+                                    "--bpm", "120", "--first-beat", "0", "--outdir", out,
+                                    "--zip", root / "result.zip"], capture_output=True, encoding="utf8")
+                self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+                self.assertEqual(r.stdout.count("已复用"), 2 * i)
+            with zipfile.ZipFile(root / "result.zip") as z:
+                self.assertNotIn("seg-old.mp3", z.namelist())
+            self.assertTrue((out / "seg-old.mp3").is_file())
+
+    def test_cut_reuses_verified_bytes_and_keeps_previous_on_failure(self):
+        import importlib.util
+        from unittest.mock import patch
+        spec = importlib.util.spec_from_file_location(
+            "cuts", REPO / "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py")
+        cuts = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cuts)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            row = {"file": "seg01.mp3", "start": 0, "end": 11}
+            def cut(bitrate="192k"):
+                return cuts.cached_cut("ff", "a", row, root, bitrate, "hash", {"seg01.mp3": dict(row)})
+            with patch.object(cuts, "cut_one", side_effect=lambda *a: a[4].write_bytes(b"audio")):
+                self.assertFalse(cut())
+                self.assertTrue(cut())
+                (root / row["file"]).write_bytes(b"tampered")
+                self.assertFalse(cut())
+            with patch.object(cuts, "cut_one", side_effect=RuntimeError("failed")):
+                with self.assertRaises(RuntimeError):
+                    cut("128k")
+            self.assertEqual((root / row["file"]).read_bytes(), b"audio")
+
     def test_audio_cache_reuses_same_facts_and_invalidates_on_params(self):
         try:
             import numpy  # noqa: F401
@@ -566,6 +615,7 @@ class CLISurfaceTests(unittest.TestCase):
             scaffold_dance_project(root)
             (root / "task/audio").mkdir(parents=True)
             (root / "task/audio/seg01.mp3").write_bytes(b"a1")
+            (root / "task/seg02.mp3").write_bytes(b"a2")
             write_json(root / "task/cuts_manifest.json", {"segments": [
                 {"audio_file": "task/audio/seg01.mp3"}, {"file": "seg02.mp3"}]})
             env = {"H3AV_HOME": str(root / "home")}
