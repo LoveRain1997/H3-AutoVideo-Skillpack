@@ -218,7 +218,7 @@ Skillpack 将导演设计与底层推理分开。AI 提出需要的效果，由�
 | 图片资产 | 默认生图路线（Qwen2.1） | 可选 H3-Image 生图路线；具体模式验证状态有区别 |
 | 安装文档 | [COMFYUI_SETUP_GUIDE.md](COMFYUI_SETUP_GUIDE.md) | [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) |
 
-图片生成默认走 ComfyUI + Qwen2.1，只有用户明确要求「图与视频同源」或指定 Tela 出图时才用 H3-Image；口径以 [IMAGE_GEN.md §0](IMAGE_GEN.md) 为准，视频引擎选 Tela 不改变图片默认。
+图片生成默认走 ComfyUI + Qwen2.1，只有用户明确要求「图与视频同源」或指定 Tela 出图时才用 H3-Image；口径以 [IMAGE_GEN.md 引擎](IMAGE_GEN.md) 为准，视频引擎选 Tela 不改变图片默认。
 
 以上窗口限制来自[本包引擎限制实现](tools/engine_limits.py)，不是整个 H3 模型系列的普遍限制；Tela 的窗口式长视频也不是无限制的单次推理。具体执行前应查看工程能力、策略与显存条件。
 

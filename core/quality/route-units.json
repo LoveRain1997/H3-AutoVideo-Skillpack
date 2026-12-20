@@ -305,7 +305,8 @@
         "prompt_audit.json",
         "art-review-upgrade.json",
         "自评/进度/分析/总结类 Markdown"
-      ]
+      ],
+      "director": "dance-director"
     },
     "drama": {
       "unit": "episode",
@@ -551,7 +552,8 @@
         },
         "layout": "系列根 project.manifest.json 声明 episode_range 与 episodes[]；每集可以是子项目（parent_project_id 关联）或同一工程内按 manifest 的 episodes[].paths 显式登记的平行目录——检查器按登记路径逐集校验，不猜测",
         "completion_rule": "系列完成 = 登记范围内每一集的 prompts 数量与该集计划 jobs 数量一致且全部 VALID；不允许单集 VALID 冒充全剧完成"
-      }
+      },
+      "director": "drama-director"
     },
     "motion_transfer": {
       "unit": "full_source_motion_sequence",
@@ -741,7 +743,8 @@
         "segment_plan.json",
         "反推中文报告",
         "onset 单独落盘"
-      ]
+      ],
+      "director": "video-reverse"
     },
     "galgame": {
       "unit": "story_arc",
@@ -885,7 +888,8 @@
         "route_graph.json",
         "visual_asset_plan.md",
         "task/knowledge_trace.json"
-      ]
+      ],
+      "director": "galgame-director"
     }
   },
   "plan_contracts": {

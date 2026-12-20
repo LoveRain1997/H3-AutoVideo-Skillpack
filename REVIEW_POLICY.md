@@ -1,12 +1,8 @@
-# 评审与校验的定位（2026-12-09 定稿）
+# 评审与校验的定位
 
-**现行补充（2026-12-18）**：原有一轮评审同时审艺术、合理性、一致性、可执行性；导演母稿也接受质疑。审美建议不作为评分门禁，但明确的用户授权、参考权责、状态、因果或能力矛盾按原 G1/G2/G3 及对应路线修复。脚本只验客观事实，既有回执与审核轮次不增加。
+机械合同由程序校验，创作与语义由主窗口及独立审稿人负责。授权、来源、实际绑定、审核覆盖和真实交付证据按合同阻断。审美建议由用户决定，不转成程序配额。
 
-## 一句话
-
-**AI 自主创作；产物形成后只查输出格式；实际执行时才查环境。作品审查只跑一轮建议，不以分数或状态阻断生成，用户决定是否采纳。**
-
-## 三类检查与阻断边界（2026-12-20）
+## 三类检查与阻断边界
 
 | 检查 | 负责者 | 结果用途 |
 |---|---|---|
@@ -36,25 +32,25 @@
 
 注意 `drama.py` 读的是 `project.json` 里的提示词，不是 `prompts/jobNN.md`：改了 Markdown 还没重新构建时，手动审计到的是上一次构建的正文。
 
-### 门禁不 fail-open（2026-12-10）
+### 门禁不 fail-open
 
 - 适用范围成立、但校验器文件缺失 → `E_RULE_MODULE_MISSING` 构建失败，不再静默 `SKIP`。`h3-craft` / `h3-contracts` / `h3-drama` 都是这样。
 - `build.py` 末尾必跑 `final_format.py`：缺这个脚本、或缺提示词目录，都直接失败，不生成可运行工程。
 - “不适用”才允许跳过，比如舞蹈交付没有 job 提示词时跳过 `h3-drama`、没有 `reference-registry.json` 时跳过 image-engine 提醒。
 
-### 连续性能力必须分层说证据（2026-12-10）
+### 连续性能力必须分层说证据
 
 - `available=true` 至少要落到 `evidence_level=wired_in_graph`（节点真接到输出）或 `template_slot`（模板真有这个槽）。
 - ComfyUI 出现 `*Continuation*` 类节点但没接线 → `node_present_unwired`，算不可用。
 - Tela 只看模板输入表：Runner 认键但模板没预置槽 → `runner_accepts_only`，算不可用。
 - 只有 CLI 参数支持、没有工作流级证据 → `interface_only`，不参与可用判定。
 
-### AddGuide 与接线分开判（2026-12-10）
+### AddGuide 与接线分开判
 
 - `addguide_wiring_errors()` 管“工作流接通没有”；`addguide_policy_errors()` 管“合同允不允许”。
 - 政策合同（ComfyUI AddGuide）：写了 `addguide` 必须写 `shot_id`、同 `shot_id` 各段 `seconds` 之和超过 ComfyUI 单窗 15 秒、`video_ref` 指向的上一段必须存在且同 `shot_id`。缺一条就构建失败。Tela 超过 `single_pass` 时不走 AddGuide，按 `windowed_long_video` 校验窗口数与提示词块数。
 
-### 任务骨架 --fix 留底（2026-12-10）
+### 任务骨架 --fix 留底
 
 - `tools/verify_task_scaffold.py --fix` 覆盖任务文件前先写 `.scaffold_backup/<文件名>.<时间戳>`；没有备份的 `--fix` 不再允许。
 - 提示词命名跟 `task/build-config.json` 的 `scenes.prompt_file` 走：短剧 `jobNN.md` 不会再被写死的 `segNN.md` 误报。
@@ -72,7 +68,7 @@
 
 `entry/outgoing`、句数预算、台词逐字、交接锚点、风格词、镜头几何、圈数、音频来源等语义项，一律只报 `N_*` / `W_*`，交 AI 与独立评审。
 
-## note 的权限（2026-12-10 明确）
+## note 的权限
 
 - `N_*` 是**审计线索**，不是返修命令。AI 可以逐条解释为什么不采纳；不必为了清零而改稿。
 - 为了清零而机械复制交接锚点，会制造重复句和多余动作约束，比留着 note 更伤提示词。
@@ -83,7 +79,7 @@
 
 **明确不判**：镜头好不好看、光线是否符合美术基调、台词是否在交代环境、动作是否够密、评审分数高低。
 
-## 产物合同层（2026-12-11 增补；同日收束为统一入口）
+## 产物合同层
 
 格式层之外另有一层**产物合同检查**，两者分开、不混装。**两层都由统一入口 `scripts/h3av.py` 调度**——这是 AI / Skill 唯一认识的公开 CLI：
 
@@ -92,7 +88,7 @@
 | 格式层 | `python scripts/h3av.py check --stage prompts/build/preflight/final` → 内部 `final_format.py` | JSON/字段族/编号/时间码/标签/命名/版本 | 不写 |
 | 合同层 | `python scripts/h3av.py check --stage design/prompts/build/preflight/final` → 内部 `check_deliverables.py` | 本路线该产出的文件在不在、数量对不对、schema 合不合规、引用断没断、派生物过没过期、有没有禁用文件；`final` 还要求 `task/reviews/receipt.json` 或用户明确 `skip.json` | `task/gate-status.json`（gate-status/v2，唯一持久化机器记录） |
 
-统一入口的四条纪律（2026-12-11 定案）：
+统一入口的四条纪律：
 
 1. **`h3av.py` 是唯一公开入口**：AI 只用 `inspect`（读状态，自动识别路线与阶段）/ `check`（当前阶段全部门禁）/ `build`（prompts 门禁通过后才编译）/ `run`（preflight 门禁通过后才执行）。`gate.py`、`final_format.py`、`verify_task_scaffold.py`、`check_deliverables.py` 降为内部模块，AI 不直接调用。
 2. **检查输出就是修复任务**：BLOCKED 时每条 ERROR 自带 Path / Reason / Action，末尾 `NEXT_ACTION: REPAIR_AND_RERUN`；AI 读错误 → 修文件 → 重跑同一命令 → PASS 才算阶段完成。不另生成报告文件通知 AI；持久化只留 `task/gate-status.json` 一份最终机器记录（`contract-check.json` / `gate-report.md` 已废止）。
@@ -101,7 +97,7 @@
 
 合同层只验证**可确定的事实**（文件存在、数量、schema、引用、哈希新鲜度、禁用清单），不判断艺术质量；导演判断、语义一致性仍归 AI 审计与独立评审。`NOT_APPLICABLE ≠ PASS ≠ ERROR`：设计-only 任务不因缺 `project.json` 失败；无音频舞蹈不因缺 `music-analysis.json` 失败。`gate.py` 不带 `--stage` 时行为与历史完全一致（只跑格式，兼容包装），已有工程不受影响。退出码沿用 contract-protocol：PASS=0 / BLOCKED=1 / NOT_RUN=3 / 用法错误=2。
 
-### 引擎退役门禁（2026-12-11 增补）
+### 引擎退役门禁
 
 产物合同回答「这次交付合不合法」，**引擎退役回答「关掉一个执行入口后还能不能干成活」**，两者不可互相替代。退役结论走独立合同 `engine-retirement-result/v1`，权威文档在 `core/quality/engine-retirement.md`。
 
@@ -112,7 +108,7 @@
 - 策略必须拦住执行层：`h3av build|run` 在 `converge` 下拒绝非默认引擎（`E_ENGINE_NOT_PRIMARY`，可用 `--allow-legacy-engine` 显式放行既有旧工程），在 `retired` 下拒绝退役引擎（`E_ENGINE_RETIRED`，无后门）。没有 `engine-policy.json` 的历史工程按 `parallel` 放行。
 - 门禁本身不启动模型：业务证据只读外部矩阵结果，旧工程在副本上派生，备份还原只做 zip 与磁盘校验。
 
-## 成片审查（2026-12-12 增补）
+## 成片审查
 
 提示词/JSON 检查不能代替看成片。出片后必须跑 `python tools/film_review.py <video> --out review --project . --route <route>`
 （或 `python scripts/h3av.py film-review ...`），拿到真实切点、联系表、字幕带、字幕结构告警与已对照当前母稿核验的导演意图指纹；

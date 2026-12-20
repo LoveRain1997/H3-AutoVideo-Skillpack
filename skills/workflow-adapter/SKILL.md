@@ -5,9 +5,9 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 
 # workflow-adapter —— 用户自带图/视频工作流 → 映射合同
 
-外部 CF 视频图先按 [统一接入步骤](../../USAGE.md#接入外部-comfyui-视频工作流) 运行 `python scripts/h3av.py workflow 源文件 --intake 新目录`。核对报告的活动路径与实际 API 后再采用映射。多分支分别核对最终提示词、参考、音频、LoRA、各级种子和输出，不沿用其他图节点号。
+外部工作流先由 [工作流分析](../cf-workflow-analyzer/SKILL.md) 确认真实接口，再据此适配。
 
-> 校验口径（2026-12-11 修订）：创作阶段脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；内部模块 `tools/gate.py`、`tools/final_format.py` 由 h3av 调度，AI 不直接调用；H3 格式规则在 `tools/h3_rules/` 复用。评审只跑一轮、只提改进建议，不拦不轮回，由用户确认（见仓库根目录 REVIEW_POLICY.md）。
+> 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](../../REVIEW_POLICY.md)。
 
 分析用户提供或包内底料派生的实际 API 工作流，产出供配置生成器与构建器消费的 `image_map` / `video_map` 事实；不手写 project.json。与 H3-Dance 的 cf-workflow-analyzer 同源经验，但只需映射，不生成独立执行脚本（执行脚本只有一个固定的 run_all.py）。
 
@@ -22,7 +22,7 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 
 ## Runner 行为合同（写 project.json 前必读）
 
-映射的形状对不等于跑得起来。下面是 `runner/run_all.py` 与两份校验器的实际行为，原先只能读源码确认，这里直接列出（2026-12-05 实测）：
+映射的形状对不等于跑得起来。下面是 `runner/run_all.py` 与两份校验器的实际行为：
 
 | Runner 的事实 | 对 project.json 的要求 |
 |---|---|
@@ -56,7 +56,6 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 - **object_info 双层 COMBO 校验**：转换后逐节点校验合法值（转换期诊断见 `tools/workflow-tools/ui_to_api.py`，提交期拦截见 Runner `validate_combos()`）；坑位总清单见 `skills/python-script-generator/references/workflow-to-api.md`。
 - **提交前预检（写 project.json 之前该跑的）**：`tools/verify_workflow_inputs.py` 按 `references/workflow-preflight-contract.md` 出错误码与退出码——结构/孤儿/悬空/映射 + 活跃度分级 + COMBO 合法值（只给建议不改值）+ 节点注册性与模型文件存在性（`--server` / `--models-root` / `--ui`，缺事实源时只记 `NOTE:` 不算 problem）。手上只有一张 ComfyUI 出图时，先用 `tools/read_comfy_png.py` 把 `prompt`（API）与 `workflow`（界面）分别取出来，再走预检；对外发布前用 `tools/sanitize_workflow.py` 擦路径、剔私有 LoRA，并把需人工确认项过一遍。
 
-（历史：本节原先引用某台开发机上旧 ComfyUI 工作台目录里的一份 WORKFLOW-ADAPT-PLAYBOOK.md §6——该目录随安装清理已散佚，经验要点已并入上述仓库机制，2026-12-06 改为仓库内引用。分发件禁止引用任何机器特定路径。）
 
 ## DICI 能力接口
 

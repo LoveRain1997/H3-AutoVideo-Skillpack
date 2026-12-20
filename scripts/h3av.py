@@ -1769,6 +1769,8 @@ def cmd_knowledge_check(a) -> int:
     try:
         if getattr(a, "repo", False) or not getattr(a, "project", None):
             issues.extend(ka.check_repo())
+            admission, costs = ka.check_admission(a.registered_commands)
+            issues.extend(admission)
             scope.append("repo")
         if getattr(a, "project", None):
             root = Path(a.project).resolve()
@@ -1784,6 +1786,8 @@ def cmd_knowledge_check(a) -> int:
            "issues": issues, "count": len(issues),
            "note": "只检查索引/文件/路由兼容/依赖/排除/镜头结构化授权等事实约束；"
                    "不判断画面风格是否成立，也不证明外部 AI 从未读取其他文件。"}
+    if "repo" in scope:
+        doc["reading_cost"] = costs
     print(json.dumps(doc, ensure_ascii=False, indent=2))
     return 1 if issues else 0
 
@@ -3230,6 +3234,12 @@ def main() -> int:
               "设置 H3AV_PYTHON 或把 3.9+ 加到 PATH 后重试。", file=sys.stderr)
         return 3
     argv = sys.argv[1:]
+    if argv and argv[0] == "image":
+        if argv[1:2] == ["asset"]:
+            import gen_image
+            return gen_image.main(argv[2:])
+        import storyboard_preview
+        return storyboard_preview.main(argv[1:])
     if argv and argv[0] == "storyboard":
         import drama_board
         return drama_board.main(argv[1:])
@@ -3258,6 +3268,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")
     sub.add_parser("status")
+    sub.add_parser("image", help="本地图片生产，asset 生成资产，--project P preview 编排分镜")
     sub.add_parser("storyboard", help="短剧逐镜预览，核对局部参考槽、台词与构图")
     sub.add_parser("subtitle", help="独立字幕交付 sidecar/soft/burn")
     sub.add_parser("edit", help="短剧成片剪辑 check/render/verify")
@@ -3540,6 +3551,8 @@ def main() -> int:
     dg.set_defaults(fn=cmd_diagnose)
 
     a = ap.parse_args()
+    if a.cmd == "knowledge" and a.kcmd == "check":
+        a.registered_commands = set(sub.choices).union(PROJECT_CLI_CMDS)
     if a.cmd == "init": return cmd_init(a)
     if a.cmd == "status": return cmd_status(a)
     if a.cmd == "version": return cmd_version(a)

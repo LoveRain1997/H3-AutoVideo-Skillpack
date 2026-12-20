@@ -57,6 +57,11 @@ def contract_sha256() -> str:
     return _sha(data)
 
 
+def route_director(route: str) -> str:
+    units = json.loads((REPO / "core/quality/route-units.json").read_text(encoding="utf-8"))
+    return units["routes"][route]["director"]
+
+
 def _route_contract_payload(route: str) -> dict:
     """The slice of the reading contract that actually governs one route.
 
@@ -72,7 +77,9 @@ def _route_contract_payload(route: str) -> dict:
     sliced: dict = {}
     for key, val in prog.items():
         if isinstance(val, dict):
-            if key in ("stages", "lookup_only"):
+            if key == "stages":
+                sliced[key] = {name: sorted(set(files) & paths) for name, files in val.items()}
+            elif key == "lookup_only":
                 sliced[key] = {p: v for p, v in val.items() if p in paths}
             elif key == "detail_sources":
                 sliced[key] = {p: rows for p, rows in val.items() if p in paths}
@@ -96,7 +103,7 @@ def _route_contract_payload(route: str) -> dict:
             sliced[key] = filtered
         else:
             sliced[key] = val
-    return {"route": entry, "progressive": sliced}
+    return {"route": entry, "director": route_director(route), "progressive": sliced}
 
 
 def route_contract_sha256(route: str) -> str:
@@ -383,6 +390,8 @@ def reading_plan(root, route, stage, scope=None):
                 raise ValueError(f"duplicate detail source: {rel}")
             detail_parents[rel] = parent
             for row in policy["detail_sources"][parent]:
+                if stage in policy.get("lookup_only", {}).get(parent, []):
+                    continue
                 if row.get("focus_knowledge") and row["focus_knowledge"] not in kres["states"]["selected"]:
                     continue
                 if row["path"] == rel and stage in row.get("focus_stages", []) and (
@@ -421,7 +430,8 @@ def reading_plan(root, route, stage, scope=None):
     for rel in sorted(set().union(*stages.values())):
         if rel not in by_path:
             by_path[rel] = "阶段参考"
-    plan = {"route": route, "stage": stage, "delivery_scope": scope, "platform": platform,
+    director = route_director(route)
+    plan = {"route": route, "director": director, "stage": stage, "delivery_scope": scope, "platform": platform,
             "declared_scope": scope_info["scope"], "scope_reasons": scope_info["reasons"],
             "current": [], "deferred": [], "on_demand": [], "excluded": []}
     for rel, why in by_path.items():
@@ -441,7 +451,10 @@ def reading_plan(root, route, stage, scope=None):
         elif stage in applicable and stage in policy.get("lookup_only", {}).get(rel, []):
             bucket = "on_demand"
             record["bind_source"] = True
-            record["why"] = "权威合同或字段参考：按实际问题查原文；保留来源版本"
+            if rel.endswith("/SKILL.md"):
+                record["why"] += f"。由 {director} 按需查阅，写回同一母稿"
+            if rel == "IMAGE_GEN.md" and route == "drama" and scope == "generate":
+                focus[rel] = "构建后进入本地预演，需用户实际确认"
         elif rel in excluded_paths:
             bucket = "excluded"
             record["knowledge_state"] = "excluded"
@@ -693,8 +706,8 @@ def _identity_compatible(previous: dict, current: dict) -> bool:
     for key in ("schema_version", "route", "task_type"):
         if previous.get(key) != current[key]:
             return False
-    if previous.get("contract_sha256") == current["contract_sha256"]:
-        return True
+    if "route_contract_sha256" not in previous:
+        return previous.get("contract_sha256") == current["contract_sha256"]
     return previous.get("route_contract_sha256") == current["route_contract_sha256"]
 
 

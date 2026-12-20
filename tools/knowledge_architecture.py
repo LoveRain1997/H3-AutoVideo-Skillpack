@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -672,3 +674,95 @@ def check_repo(contract=None) -> list[dict]:
                                  f"L3 风格/案例知识被登记为路线必读/默认读取：{where} ({scope})",
                                  "从必读清单移除；改为项目 knowledge_policy.select 显式选择。"))
     return issues
+
+# Admission checks concern shipped instructions and routing facts, never artistic prose.
+_HISTORY = re.compile(r"实锤|在途重构|不拦不轮回|旧全文回执|v1 保留全部|v1 视频路线|\bBatch [A-Z]\b|本轮不授权|"
+                      r"20\d\d-\d\d-\d\d (?:修复|实测|用户纠正)|\bP[0-9]-[A-Z]\b")
+_COMMAND = re.compile(r"(?<![\w./-])(?:h3av|scripts/h3av\.py)\s+([a-z][a-z0-9-]*)\b")
+
+
+def runtime_text_issues(rel, text, commands, repo=REPO):
+    result = []
+    for n, line in enumerate(text.splitlines(), 1):
+        def report(code, reason, action):
+            result.append(_issue(code, rel, f"L{n} {reason}", action))
+        if _HISTORY.search(line):
+            report("E_RUNTIME_HISTORY", "开发过程标记进入运行指令", "提炼现行规则，开发证据放入 reports 或提交记录")
+        for command in _COMMAND.findall(line):
+            if command not in commands:
+                report("E_RUNTIME_COMMAND", command, "对照 h3av --help 核实命令注册")
+        for link in re.findall(r"\]\(([^)# :]+)(?:#[^)]*)?\)", line):
+            path = (repo / rel).parent / link
+            if not path.resolve().is_relative_to(repo.resolve()) or not path.exists():
+                report("E_RUNTIME_LINK", link, "使用相对当前文档的有效链接")
+    return result
+
+
+def check_admission(commands):
+    """Use actual CLI registrations, DICI paths and the effective reading plans."""
+    import capability_engine as ce
+    import reading_receipt as rr
+    catalog = ce.load_catalog()
+    issues = [_issue("E_RUNTIME_CATALOG", "core/abstraction/capability-catalog.json", warning,
+                     "修正 DICI 注册或实现路径") for warning in ce.validate_catalog(catalog, REPO)]
+    skills = {s["id"]: s for s in catalog["skills"]}
+    files = set(REPO.glob("*.md"))
+    files.update((REPO / "skills").rglob("*.md"))
+    files.update((REPO / "core/quality").glob("*.md"))
+    files.update(f for f in (REPO / "references").glob("*.md") if f.name != "KNOWLEDGE_CHANGELOG.md")
+    costs = {}
+    paragraphs = {}
+    for path in sorted(files):
+        rel = path.relative_to(REPO).as_posix()
+        text = path.read_text(encoding="utf-8-sig")
+        if path.name == "SKILL.md" and path.parent != REPO:
+            if skills.get(path.parent.name, {}).get("path") != rel:
+                issues.append(_issue("E_RUNTIME_SKILL", rel, "未注册专业入口", "复用已有模块或在 DICI 登记"))
+        if path.name == "SKILL.md" or path.parent == REPO:
+            costs[rel] = len(text)
+        if path.name == "SKILL.md" or path.name in {"IMAGE_GEN.md", "AGENT_ROUTE_GUIDE.md"}:
+            for paragraph in text.split("\n\n"):
+                paragraph = paragraph.strip()
+                if len(paragraph) >= 120:
+                    paragraphs.setdefault(paragraph, set()).add(rel)
+        issues.extend(runtime_text_issues(rel, text, commands))
+    routes = json.loads((REPO / "core/quality/route-units.json").read_text(encoding="utf8"))["routes"]
+    stage_chars = {}
+    for route, unit in routes.items():
+        director = unit.get("director")
+        owners = [s for s in unit["skills"] if skills.get(s, {}).get("type") == "director"]
+        if not director or owners != [director]:
+            issues.append(_issue("E_RUNTIME_DIRECTOR", "core/quality/route-units.json",
+                                 f"{route}: {owners}", "为路线绑定唯一已注册业务导演"))
+    with tempfile.TemporaryDirectory() as empty:
+        for route in rr.load_contract()["routes"]:
+            stage_chars[route] = _route_costs(rr, Path(empty), route, skills, issues)
+    # Exact repetition is an editorial lead only. Shared safety reminders can be intentional.
+    return issues, {"entry_chars": costs, "default_stage_chars": stage_chars,
+                    "repeated_passages": [sorted(paths) for paths in paragraphs.values() if len(paths) > 1]}
+
+
+def _route_costs(rr, root, route, skills, issues):
+    costs = {}
+    for stage in rr.STAGES:
+        # No local project configuration participates in the default reading budget.
+        plan = rr.reading_plan(root, route, stage)
+        current = {row["path"] for row in plan["current"]}
+        if stage == "design":
+            cards = {p for p in current if p.endswith("/SKILL.md")}
+            expected = skills.get(plan["director"], {}).get("path")
+            if cards != {expected}:
+                issues.append(_issue("E_RUNTIME_DESIGN", CONTRACT_REL, f"{route}: {sorted(cards)}",
+                                     "设计阶段只默认加载业务导演，专业卡按需查阅并绑定来源"))
+        size = 0
+        for row in plan["current"] + plan["on_demand"]:
+            rel = row["path"]
+            source = (REPO / rel).resolve()
+            if (not source.is_relative_to(REPO) or not source.is_file()
+                    or rel.split("/")[0] in {"reports", "audit", "research-archive", "tests"}
+                    or source.name == "KNOWLEDGE_CHANGELOG.md"):
+                issues.append(_issue("E_RUNTIME_SOURCE", rel, f"{route}/{stage}", "修正运行来源或改用专业知识原文"))
+            elif rel in current:
+                size += len(source.read_text(encoding="utf-8-sig"))
+        costs[stage] = size
+    return costs

@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把导演台、切段与节拍、导演构思与设计依据、提示词、回执拼成一份可以直接发给审核 AI 的投喂包。
+"""区分作品评议与提示词独立艺术审核。作品评议使用本业务设计依据。
+提示词审核只发送 prompt_art_review/v1 文字及范围指纹，主窗口保留工程核查。
 
-发的东西按业务定：本业务的导演台（core/quality/director-stand.md 原文）+ 切段与节拍（舞蹈）
-+ 导演构思与设计依据（review_io_contract.ROUTE_INPUTS 里除提示词以外的文件：art-direction、
-composition、storyboard、参考权责等，原文内嵌）+ 提示词全文。
-审核者要能对照「导演想做什么 → 镜头怎么设计 → 提示词写成了什么」；只给提示词，
-审核就只能判文字表面。回执名只从 REVIEW_OUTPUT 取。
-
-    python build_review_request.py --route dance --project "D:\\...\\2026-12-silver-fairy-moonlit-dance-mv"
+    python build_review_request.py --route dance --project P --prompt-audit --write
     python build_review_request.py --route dance --project "..." --write
 
 --write 落盘艺术评审投喂到 task/review-request.md；加 --prompt-audit 则生成 G1/G2/G3 语义审核请求

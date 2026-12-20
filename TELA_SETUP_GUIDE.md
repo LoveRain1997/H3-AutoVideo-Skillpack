@@ -15,7 +15,7 @@
 - 本包的用法（本包做法）：执行入口仍然只有 `runner/run_all.py` 一个。Tela 路线下 AI 不分析用户的工作流，改为选用包内的 Tela 模板
   （`templates/tela/`），其余流程（段计划、提示词、参考图权责、构建配置、状态机、续跑、合成）与 ComfyUI 路线完全相同。细节见
   `skills/python-script-generator/references/tela-engine.md`。
-- **Tela 侧有两条生图链路**：视频工程走 `runner/`（图片模板 `templates/tela/image/h3-image-t2i.json` / `h3-image-i2i.json`，节点类型 `TelaImage`），Galgame 走它自己的单文件启动器（`TelaImageClient`，`tela render` cli 通道，引擎由 `galgame.json` 的 `image_generation.engine` 决定）。`tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI —— 它不在 H3-Image 链路上。这两条链路是可用能力，不是默认路线：图片默认仍走 ComfyUI + Qwen2.1，只有用户明确要求同源或指定 Tela 出图时才用它们，口径以仓库根 `IMAGE_GEN.md §0` 为准。
+- **Tela 侧有两条生图链路**：视频工程走 `runner/`（图片模板 `templates/tela/image/h3-image-t2i.json` / `h3-image-i2i.json`，节点类型 `TelaImage`），Galgame 走它自己的单文件启动器（`TelaImageClient`，`tela render` cli 通道，引擎由 `galgame.json` 的 `image_generation.engine` 决定）。`tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI —— 它不在 H3-Image 链路上。这两条链路是可用能力，不是默认路线：图片默认仍走 ComfyUI + Qwen2.1，只有用户明确要求同源或指定 Tela 出图时才用它们，口径以仓库根 `IMAGE_GEN.md 引擎` 为准。
 - **两条引擎可以并存**（本包做法）：构建时只要本机装了 Tela，就算你选的是 ComfyUI，也会多产出一份 `project.tela.json` 与对应的 Tela 模板副本；启动器切引擎时用它，ComfyUI 那套原样不动。所以"先按 ComfyUI 建好、回头再试 Tela"不需要重建工程。
 - Tela 引擎本身不会自动下载模型；本包的 `tools/setup_tela.py` 只读列缺，用户确认后 `apply --confirmed` 才下载权重（见 §4、第 9 节）。
 
@@ -242,7 +242,7 @@ huggingface-cli download Comfy-Org/RelayVSR \
   --local-dir "$TELA_MODELS"
 ```
 
-- 2026-12-18 实测跑通的组合就是上面两条（RTX 5080 16GB · Tela 0.5.22 · SeedVR2 3B INT8 @4K）。社区里的 `seedvr2_ema_3b_fp16.safetensors`（如 numz/SeedVR2_comfyUI）**不行**：缺 `positive_conditioning` / `negative_conditioning`，Tela 会报 `unrecognized --upscaler checkpoint`。
+- 社区里的 `seedvr2_ema_3b_fp16.safetensors`（如 numz/SeedVR2_comfyUI）**不行**：缺 `positive_conditioning` / `negative_conditioning`，Tela 会报 `unrecognized --upscaler checkpoint`。
 - SeedVR2-7B 的权重文件名 Tela 认 `seedvr2_7b_int8_convrot.safetensors`，16GB 卡未验证，来源以仓库页为准。
 - 这份权重不在 `tela_env.py check` 的清单里（该清单只覆盖生成通道），超分前用 `h3av upscale`（默认 dry-run）看 Tela 能否认到权重。
 
@@ -453,7 +453,7 @@ Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、
 |---|---|
 | Runner 的 Tela 通道（HTTP 与 CLI 两种）、构建模板、校验器、启动器分支 | 有自动化测试：用假的 `tela serve` 与假的 `tela` 命令行做端到端用例（提交、轮询、续跑不重复提交、失败与重投、任务丢失、超时），与 ComfyUI 路线共用一套回归 |
 | 启动链修复（2026-12-07）：checkpoint 解析链、失败暴露日志首行、`tela_base_url` 与 ComfyUI `base_url` 分离、端口预检、preflight 接入、`profiles.json` 能力目录、目录按类型核对、双引擎视图 | 自动化测试覆盖（`tests/test_launcher_tela.py` 28 项、`tests/test_tela_env.py` 27 项、`tests/test_runner_tela.py` 75 项、`tests/test_build_template.py` 44 项，全量 540 passed / 12 skipped）；`resolve-ref2va` 在 RTX 5080 · tela v0.4.31 上实测选中 NVFP4 并拒绝 W6A8 / image-only |
-| 端到端真机（本机 `tela serve` 起服） | **2026-12-07 实测**：`tela serve --checkpoint minimax-h3-ref2va-nvfp4.safetensors --models <ComfyUI models>` 15 s 内 `/health` 就绪、24 s 装载完成（`nvfp4 loaded 12.83 GB`），`LoRAs none` 属正常（LoRA 由请求体带）。完整出片链路本次未重跑 |
+| 服务就绪 | 检查 `/health` 和权重装载状态。LoRA 由请求体传入，服务启动日志里的 `LoRAs none` 不代表 Job 未使用 LoRA。就绪不证明实际出片。 |
 | 模板里的采样配方（checkpoint / 量化 / LoRA / 步数） | 取自 Tela 官方文档的配方，**已经真机渲染验证**（见下） |
 | 真机冒烟（静态图、单图视频、带音频、续接） | **已完成（2026-12-06，RTX 5080 16GB · tela v0.4.27）**：0.29MP / 39 帧四项全过——静态图（TelaImage 0.96MP PNG）、单图视频、外部音频（`ref_audio_0` + `audio=generate`，产物含 aac 音轨）、续接（上一段末帧进 `<Picture 2>`）；产物 ffprobe 复核 416×736 @24fps、帧数落在 17k+5 网格。实测：nvfp4 权重装载 2.9 s（50/50 层驻留 11.4 GB）、文本编码器 25.6 GB mmap 流式、每段渲染约 19 s（DiT ~10 s）。中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测 |
 | 经 ComfyUI 的旁路（Tela 仓库 `comfyui/` 下的轻量节点 `TelaVideoRender` / `TelaImageRender`） | 存在，但不是本包的 Tela 路线，**未经本包测试**。它们只是替一个已在运行的 `tela serve` 转发请求，输出是 `video_path` 而不是 `VIDEO`；要用的话按 ComfyUI 路线的"用户自带工作流"处理 |

@@ -253,6 +253,9 @@
       "references/source-library/dance-motion-chain-h3-Rev1.14.md"
     ],
     "detail_sources": {
+      "core/quality/prompt-self-audit.md": [
+        {"path": "core/quality/prompt-repair.md"}
+      ],
       "skills/h3-multimodal-prompt/SKILL.md": [
         {
           "path": "skills/h3-multimodal-prompt/references/foundations.md"
@@ -503,6 +506,14 @@
       ]
     },
     "lookup_only": {
+      "skills/music-analysis/SKILL.md": ["design"],
+      "skills/dance-choreography/SKILL.md": ["design"],
+      "skills/h3-camera-director/SKILL.md": ["design"],
+      "skills/reference-mapper/SKILL.md": ["design"],
+      "dance-quality-system/README.md": ["design"],
+      "core/quality/deliverables.md": ["prompts", "build", "preflight"],
+      "REVIEW_POLICY.md": ["build", "preflight"],
+      "IMAGE_GEN.md": ["build"],
       "USER_INPUT_GUIDE.md": [
         "intake",
         "design"

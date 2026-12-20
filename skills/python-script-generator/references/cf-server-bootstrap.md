@@ -1,7 +1,7 @@
 # CF 服务生命周期：三段式发现 + 纯 server 模式自动拉起
 
 适用范围：所有需要 ComfyUI HTTP 服务的单文件生成脚本（MV / 舞蹈 / 短剧 / 动作迁移）。
-来源：2026-12-03 实测定案；官方文档确认 ComfyUI 默认即 HTTP server，
+ComfyUI 默认即 HTTP server，
 `--disable-auto-launch` 只阻止弹浏览器，**不启动任何 GUI**，是真正的纯 server 模式。
 
 > **执行引擎是 Tela 时不适用本文**：Tela 没有 ComfyUI 式的目录扫描、venv 选择与交互式服务发现，也不做「在线复用」。对应规则见同目录 `tela-engine.md` 第 7 节与文末「六、Tela 引擎的对应做法」。
@@ -34,7 +34,7 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 
 - **无黑窗**：Windows 用 `CREATE_NO_WINDOW | DETACHED_PROCESS`（禁止用 VBScript 启动脚本）。
 - **日志**：重定向到任务目录 `cf-server.log`，启动失败可查。
-- **启动环境（2026-12-06 实锤）**：子进程环境必须设 `PYTHONIOENCODING=utf-8`、`PYTHONUTF8=1`、`PYTHONUNBUFFERED=1`，并移除 `HTTP(S)_PROXY` 等代理变量（启动器同款三件套）。实测：ComfyUI 日志含 emoji（📊），不带 UTF-8 时重定向 stdout 在首个 emoji 上抛 `UnicodeEncodeError: 'gbk' codec`，进程秒死且无 health。
+- **启动环境**：子进程环境必须设 `PYTHONIOENCODING=utf-8`、`PYTHONUTF8=1`、`PYTHONUNBUFFERED=1`，并移除 `HTTP(S)_PROXY` 等代理变量（启动器同款三件套）。实测：ComfyUI 日志含 emoji（📊），不带 UTF-8 时重定向 stdout 在首个 emoji 上抛 `UnicodeEncodeError: 'gbk' codec`，进程秒死且无 health。
 - **端口**：从 `--base-url` 尾段或 `COMFYUI_PORT` 取，默认 8188。
 - **参数**：`--cf-dir` 显式指定安装目录；`--no-auto-start` 关闭自动拉起（只连在线服务）。
 
@@ -65,7 +65,7 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 > 3. 用户说"装/是/开始"后，才跑 `apply --plan plan.json --confirmed`。**没有用户确认就执行 apply = 违规**；`--confirmed` 标记只能由用户授权后加，AI 不得自行加。
 > 4. 用户拒绝或没回答 → 停在那里，不下载、不安装。
 
-**模型在场核对（2026-12-06 实锤）**：文件存在性检查会被 `extra_model_paths.yaml` 指向空目录骗过（检查工具报「All present」，运行实例 `object_info` 却全部缺失）。权威核对 = 服务健康后查 `object_info` 逐类比对，字段映射：`UNETLoader→unet_name`、`CLIPLoader→clip_name`、`VAELoader→vae_name`、LoRA 在 `LoraLoader(ModelOnly)→lora_name` 的并集；缺任何一项 → 走本节安装引导。任务级 `extra_model_paths.yaml` + `--extra-model-paths-config` 是接模型根的标准方式（见舞蹈任务模式），不要改全局 yaml。
+**模型在场核对**：文件存在性检查会被 `extra_model_paths.yaml` 指向空目录骗过（检查工具报「All present」，运行实例 `object_info` 却全部缺失）。权威核对 = 服务健康后查 `object_info` 逐类比对，字段映射：`UNETLoader→unet_name`、`CLIPLoader→clip_name`、`VAELoader→vae_name`、LoRA 在 `LoraLoader(ModelOnly)→lora_name` 的并集；缺任何一项 → 走本节安装引导。任务级 `extra_model_paths.yaml` + `--extra-model-paths-config` 是接模型根的标准方式（见舞蹈任务模式），不要改全局 yaml。
 >
 > 该文件含 6 个插件 + 6 个模型的准确下载地址、随包默认工作流路径（`templates/drama-default-workflow/`）与 Export (API) 的正确步骤。用户说"我不会装/第一次用/没有环境"时同样触发。
 

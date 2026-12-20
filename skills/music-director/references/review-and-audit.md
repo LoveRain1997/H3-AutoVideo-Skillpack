@@ -60,7 +60,7 @@
 
 - 候选回执沿用现有 `result.json` 与候选目录（`audio/candidates/<key>/`：`original.flac`、`music-request.json`、`result.json`、按需生成的 `analysis.json`），不新建第二套候选管理系统。
 - 记录：候选文件、seed、请求文本、实测技术证据（时长/BPM/响度/歌词核对）、试听反馈摘要、采用/淘汰/返修决策与原因。更换 seed 生成新候选，不覆盖旧候选。
-- 命令行入口（均不改写旧回执顶层字段、不启动模型/服务）：`audio music-analyze`（复用现有分析脚本与 ffmpeg，绑定音频 SHA256）、`audio music-feedback`（时间区间反馈）、`audio music-decision`（采用/保留/返修/放弃）、`audio music-review`（四层对账与意图复核提示）、`audio music-compare`（多候选事实比较）。完整字段见根 `references/ace-music.md` Batch D 章节。
+- 命令行入口（均不改写旧回执顶层字段、不启动模型/服务）：`audio music-analyze`（复用现有分析脚本与 ffmpeg，绑定音频 SHA256）、`audio music-feedback`（时间区间反馈）、`audio music-decision`（采用/保留/返修/放弃）、`audio music-review`（四层对账与意图复核提示）、`audio music-compare`（多候选事实比较）。完整字段见根 `references/ace-music.md` 候选评审章节。
 - 试听反馈要具体：哪一段、什么现象（如 "1:53–1:56 抽空未兑现"），用 `--start/--end` 记录时间区间与观察；`--capability audio_capable` 仅用于确已实际试听的人或具备音频理解能力的评审；只能读写文字/元数据时标 `text_only` / `metadata_only` / `unknown`，听感状态保持 `UNVERIFIED`。音频变化后旧分析、旧反馈、旧决策自动失效（`STALE`），不能继承为当前版本证据。
 - 返修决策：`audio music-decision --decision retake --at <秒>` 必须写明 Retake 是“保留前 `--at` 秒前缀、重生成后段”，不是任意区间精确编辑；时间轴反馈只用于定位问题与选择切点，若反馈区间跨越切点会被标为 `spans_cut_boundary`，不能宣称只改了反馈区间。`audio retake --parent-candidate <key>` 产出的子候选保留父子来源与哈希，可追溯且不覆盖父候选。
 - 导演意图变化：`music-review` 首次记录 `intent_baseline`；之后母稿或上游继承依赖变更会提示 `recheck_required: true`（需复核是否仍适用，不强制重新生成），人工确认后用 `--ack-intent` 更新基线。`required` 控制项未测得/无项目明确容差时保持 `UNVERIFIED`，不能因生成成功判为满足。

@@ -5,6 +5,8 @@ description: Compose a whole dance with music, performers, reference authority a
 
 # 综合编舞
 
+供舞蹈导演按舞句问题查阅，直接落实到整舞母稿。动作迁移只使用获准调整的维度。
+
 ## 阶段执行卡
 
 1. 完整理解用户要求、全部人物/服装/场景素材及整首音乐（无音频则用文本节奏，不虚构 BPM/歌词）。根据乐句、真实拍点、表演目的、空间、身体条件与参考权责，设计贯穿整舞的身体语言、动作母题、能量弧线。
@@ -24,7 +26,7 @@ description: Compose a whole dance with music, performers, reference authority a
 | [references/composition-workflow.md](references/composition-workflow.md) | 整体编舞、四阶段、协同摄影及职责 |
 | [references/movement-and-continuity.md](references/movement-and-continuity.md) | 动作来源、身体机制、变奏、Hero、状态衔接与自检 |
 
-先读核心执行卡，再读取当前任务适用的详细原文；执行卡不是完整专业知识。已有视频工程用 `reading plan --project P --stage design` 定位，`reading page` 按原文行号续读。参考图映射在 prompts 阶段也可回查。尚未建工程时直接按上表打开适用章节。v2 的适用原文由阶段回执绑定来源身份，不自动全文注入；v1 保留全部旧正文覆盖。与根 SKILL.md 的现行版本口径冲突时以根入口和现有实际合同为准；不要恢复已退役的额外门禁。
+按[阶段阅读](../../SKILL.md#阶段恢复与执行)查阅适用原文。
 
 ## DICI 能力接口
 

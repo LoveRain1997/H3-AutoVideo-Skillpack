@@ -130,7 +130,7 @@ director_plan 等）+ `segments/` + `output/merged.mp4` + `.venv/` + `.run_state
 
 - 分段统一 `segments/Sxx.mp4`（segment_id=Sxx），合并固定 `output/merged.mp4`；文档/Runner/manifest/示例一律使用同一规则。
 - 视频段产物只接受 videos（工作流用 SaveVideo 输出；绝不回退 images）——下载后过 ffprobe 可解码校验，否则该段不算成功（T11）。Tela 引擎的产物由 Runner 从 `/v1/videos/{id}/content` 下载后走同一套校验。
-- 音频注入仅支持本机 CF；`comfy_input_dir` 是**运行实例的属性**，必须等于该实例的真实 input 目录，禁止照抄其他任务的值（2026-12-06 实测教训）。**留空 = 用工程目录下的 `input`**（启动器把它作为 `--input-directory` 传给实例，Runner 也往同一目录拷素材，两边天然对齐，素材不落 ComfyUI 安装目录）；显式写了就必须是实例真实读取的目录，Runner 启动前探针校验它存在且可写。Tela 引擎不经 input 目录：音频文件以路径直接交给 Tela（`ref_audio_0` / `--audio`），`comfy_input_dir` 不适用。
+- 音频注入仅支持本机 CF；`comfy_input_dir` 是**运行实例的属性**，必须等于该实例的真实 input 目录，禁止照抄其他任务的值。**留空 = 用工程目录下的 `input`**（启动器把它作为 `--input-directory` 传给实例，Runner 也往同一目录拷素材，两边天然对齐，素材不落 ComfyUI 安装目录）；显式写了就必须是实例真实读取的目录，Runner 启动前探针校验它存在且可写。Tela 引擎不经 input 目录：音频文件以路径直接交给 Tela（`ref_audio_0` / `--audio`），`comfy_input_dir` 不适用。
 
 ## 执行经验（2026-12-04 实战，通用原则）
 

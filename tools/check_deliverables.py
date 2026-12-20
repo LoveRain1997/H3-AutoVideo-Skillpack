@@ -123,7 +123,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     def canonical(doc):
         return json.dumps(doc, ensure_ascii=False, sort_keys=True,
                           separators=(",", ":")).encode("utf-8")
-    policy_paths = ("core/quality/director-stand.md", "core/quality/prompt-self-audit.md",
+    policy_paths = ("core/quality/prompt-repair.md", "core/quality/director-stand.md", "core/quality/prompt-self-audit.md",
                     "core/quality/reference-authority.md", "core/quality/review-protocol.md")
     if route == "music":
         # Music is a standalone route (no video gate contract), but reuses the

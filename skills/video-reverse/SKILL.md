@@ -27,6 +27,6 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 | [references/motion-fidelity.md](references/motion-fidelity.md) | 迁移保真、多人异步、身份空间、非对称结束 |
 | [references/segmentation-and-prompts.md](references/segmentation-and-prompts.md) | 引擎窗口、长视频切分、H3 官方字段、交付 |
 
-先读核心执行卡，再读实际任务适用原文。已有视频工程用 `reading plan --project P --stage design` 和 `reading page --project P --stage design --path PATH --outline` 查原文。 未建工程时可直接打开上表文件。核心卡不是完整专业知识；当前视频路线按阶段登记来源、按需读取适用原文；不再支持旧全文回执。与现行根入口和真实合同冲突的旧示例不具新权威。
+按[阶段阅读](../../SKILL.md#阶段恢复与执行)查阅适用原文。
 
 动作迁移中的摄影设计使用共享 h3-camera-director，并保持原片授权的动作、时序、身体状态和空间关系。新机位不自动重置演员状态；用现有源时间轴/in-out 与真实参考权责表达，不另建短剧状态表。运行时参考图及 pins 必须真实绑定，按 generation-continuity-policy 和 DICI 验证。

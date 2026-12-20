@@ -183,6 +183,7 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
                                   ("UNKNOWN" if request_state == "UNREADABLE" else "NOT_RECORDED"),
                               "implementations": implementations})
     return {"stage": stage, "route": route, "locked_engine": engine,
+            "director": units["routes"].get(route, {}).get("director"),
             "status": "NAVIGATION_ONLY", "groups": groups,
             "request_state": request_state, "request_error": request_error, "recorded_requests": requests,
             "unregistered_request_ids": sorted(declared - set(index["capabilities"])),
