@@ -1,6 +1,6 @@
 # H3 AutoVideo Skillpack — 用户提示词模板包
 
-> 版本依据：H3-AutoVideo-Skillpack `main` / [VERSION.json](VERSION.json)（当前 `0.28.1`）
+> 版本依据：H3-AutoVideo-Skillpack `main` / [VERSION.json](VERSION.json)（唯一权威；本文不重复维护版本号，实际值以 `VERSION.json` 与 `python scripts/h3av.py --version` 为准）
 >
 > 用途：让不熟悉 H3、ComfyUI、Tela、工作流和工程配置的用户，用自然语言启动正确路线。README 只给最短入口；需要完整约束时复制本文件对应模板。
 

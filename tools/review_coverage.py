@@ -399,7 +399,7 @@ def init_audit(root, basis: dict) -> dict:
         "审计依据": "、".join(inputs) if inputs else "见 audit-basis inputs",
         "审计依据 SHA256": basis["basis_sha256"],
         "审计方式": "NOT_RUN",
-        "评审调用": "NOT_RUN",
+        "评审调用": "NO_CALL_RECORDED",
         "评审请求 SHA256": req_hash,
         "G1 结论": "NOT_RUN",
         "G2 结论": "NOT_RUN",

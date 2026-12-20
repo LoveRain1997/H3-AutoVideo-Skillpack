@@ -292,14 +292,14 @@ Absolute Restrictions
 审计依据：<母稿、storyboard/plan、素材、Skill 原文>
 审计依据 SHA256：<h3av audit-basis 输出的 basis_sha256>
 审计方式：<HOST_SUBAGENT | HOST_SESSION | HOST_INDEPENDENT(兼容) | EXTERNAL_EXPLICIT | SELF_REVIEW>
-评审调用：<实际子代理/独立会话标识或外部调用证据；无法调用时填 NOT_RUN>
+评审调用：<实际子代理/独立会话标识或外部调用回执证据；未实际调用时填 NO_CALL_RECORDED，不填结论枚举>
 评审请求 SHA256：<task/prompt-review-request.md 的原始字节 SHA256>
 G1 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 G2 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
 ```
 
-并保留三章：`## G1 — Design Readiness`、`## G2 — Batch Prompt Integrity`、`## G3 — Whole-Work Consistency`。G1 是主窗口写作前的设计就绪声明（导演设计、时间轴、人物/表演/镜头/空间状态、本轮范围是否完整），由写作主体在开写前判定；舞蹈/短剧 G2/G3 由独立审查者判定，其他路线按实际审查者判定。按上述枚举记录 `审计方式`、`评审调用`、`评审请求 SHA256`；独立方式是执行/证据维度，PASS 是审查结论维度。PASS 只表示本次对应语义审查已完成且未留阻断，不等于独立评审通过或实际成片合格。三条的 `BLOCK` / `FIX` 必须在 `task/prompt-audit.md` 内给出修复位置与 Final Recheck，未解决时结论不得写 `PASS`。审核状态只使用 `PASS / FIX / BLOCK / REVIEW / NOT_RUN / PARTIAL / UNVERIFIED / WAIVED`，不得写“待审/等待复核/基本通过”等自然语言状态。
+并保留三章：`## G1 — Design Readiness`、`## G2 — Batch Prompt Integrity`、`## G3 — Whole-Work Consistency`。G1 是主窗口写作前的设计就绪声明（导演设计、时间轴、人物/表演/镜头/空间状态、本轮范围是否完整），由写作主体在开写前判定；舞蹈/短剧 G2/G3 由独立审查者判定，其他路线按实际审查者判定。按上述枚举记录 `审计方式`、`评审调用`、`评审请求 SHA256`；`评审调用` 只填实际调用证据，未实际调用写 `NO_CALL_RECORDED`，不把 G1/G2/G3 结论枚举填进该栏；独立方式是执行/证据维度，PASS 是审查结论维度。PASS 只表示本次对应语义审查已完成且未留阻断，不等于独立评审通过或实际成片合格。三条的 `BLOCK` / `FIX` 必须在 `task/prompt-audit.md` 内给出修复位置与 Final Recheck，未解决时结论不得写 `PASS`。审核状态只使用 `PASS / FIX / BLOCK / REVIEW / NOT_RUN / PARTIAL / UNVERIFIED / WAIVED`，不得写“待审/等待复核/基本通过”等自然语言状态。
 
 在实际 G1/G2/G3 审核开始前，用 `python scripts/h3av.py audit-basis --project P` 读取当前 prompt_sha256、basis_sha256 和实际输入清单（task next 同时提供命令）。结束时重新核对快照没有变化，再填写两个哈希。依据哈希从当前路线已登记的 ai_authored 设计产物（除提示词、仅执行用能力注册表）及 v2 素材解析器观察到的声明素材证据派生；覆盖缺席/新增设计文件、现有导演母稿、参考权责、时间轴及用户要求。旧版 creative_context 仅绑定声明，不冒充已验证素材。派生 Job context 继续由现有新鲜度检查负责；不把审核文件、运行日志、生成配置或 computed 时间戳写进依据哈希。任何依据变化使现有整份审计不再具有当前 PASS 资格；独立审核可以复用仍适用的证据，但须实际重审受影响范围及全片交接后再登记。旧回执缺依据哈希须补做审核，而非机械补字段。哈希只能证明当前输入一致，不能证明 AI 执行过独立审核。
 

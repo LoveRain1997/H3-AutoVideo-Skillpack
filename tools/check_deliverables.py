@@ -922,7 +922,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
         recorded_req_hash = field_value("评审请求 SHA256")
         if actual_mode in independent_modes:
             # Script can only check recorded call evidence, never attest reviewer identity.
-            if not call or is_placeholder(call) or call.strip().upper() in {"NOT_RUN", "UNVERIFIED", "SELF_REVIEW", "N/A"} or not recorded_req_hash or is_placeholder(recorded_req_hash):
+            if not call or is_placeholder(call) or call.strip().upper() in {"NOT_RUN", "NO_CALL_RECORDED", "UNVERIFIED", "SELF_REVIEW", "N/A"} or not recorded_req_hash or is_placeholder(recorded_req_hash):
                 if route in rc.INDEPENDENT_VIDEO_ROUTES:
                     res.add("prompt_audit", "BLOCKED",
                             "缺少评审调用和 task/prompt-review-request.md 的评审请求 SHA256；"

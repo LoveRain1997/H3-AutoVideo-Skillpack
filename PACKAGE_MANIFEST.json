@@ -152,18 +152,18 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 68507,
-      "sha256": "7cb8dd19b5db855c65dd9a6468f6af5c4db6247df6b2d6c59cbed5ac02273990"
+      "bytes": 68721,
+      "sha256": "f2608c88c0adcbfe2e526d727fb42041a72d57692dc91675f3ee8ad53ec4c2d1"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 33620,
-      "sha256": "d28b816da224e86de1cd5db32ff313898a964d0a361e6637f3b30c9f90596336"
+      "bytes": 33763,
+      "sha256": "abd0abc02fd731df60618d757117b93ccee89752fedc2cc6c52a141622b2724d"
     },
     {
       "path": "USER_PROMPT_TEMPLATES.md",
-      "bytes": 23357,
-      "sha256": "3c3787812df168f30cb9fb82399194d4ed4b01062b244e282554b00697eab2e0"
+      "bytes": 23463,
+      "sha256": "96b7158df59b41a095a268679e58f0411ae7318d44f3e28dd34bd2920608822e"
     },
     {
       "path": "VERSION.json",
@@ -412,8 +412,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 46441,
-      "sha256": "bb6011de7c449d7c29624a919690d55b9fa54064081c2c1ceff4c40df2e536ed"
+      "bytes": 46605,
+      "sha256": "c6fa903d006b5a45c783189592019da7ac616f40081052f8f35577147f57992c"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -917,8 +917,8 @@
     },
     {
       "path": "references/ace-music.md",
-      "bytes": 47127,
-      "sha256": "39a5056e3431be3b89dba687703707c08a15b922c5b278a4ab223c60f11cb662"
+      "bytes": 47980,
+      "sha256": "b99a419a7e518d526feeab1af8787bc4455395e8fd345b2d383e04ab9e51592b"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -1897,8 +1897,8 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 22483,
-      "sha256": "f389a7e61bb4823375089e71a6f625f5cb7172a03150c792f7b1ed29575306a4"
+      "bytes": 22520,
+      "sha256": "cc41ea839912c0e1442d92cc76dd5fcd188e0c79dc5f5ae3f44b42d05ac0faca"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
@@ -1967,8 +1967,8 @@
     },
     {
       "path": "skills/python-script-generator/references/execution-contract.md",
-      "bytes": 6422,
-      "sha256": "ae4297da0d97b2943bc7d28536f2403763f1372dc06ce3d3179dc4e55e2713c0"
+      "bytes": 6447,
+      "sha256": "bf7158bb7814816a0e7eeadae25e0f3f8bcae85f022e57a789db5e60ad85851f"
     },
     {
       "path": "skills/python-script-generator/references/per-segment-api.md",
@@ -2147,8 +2147,8 @@
     },
     {
       "path": "templates/prompt-audit.template.md",
-      "bytes": 4128,
-      "sha256": "f6ce9fb97cb4d1f5835b0366b806ab4c4764b2124b95f5c9a2499e2fd6f9c52c"
+      "bytes": 4531,
+      "sha256": "9bde8ac09b121104b39f75aa80c83a2d5466e4b8ad2b03ec255b52d7adec6914"
     },
     {
       "path": "templates/qwen21-image/galgame-image-map.json",
@@ -2277,8 +2277,8 @@
     },
     {
       "path": "tests/test_execution_efficiency.py",
-      "bytes": 35433,
-      "sha256": "42c3f45567643d9a86b0148627cd8fa042a1404584f6355ab7e6986abda50131"
+      "bytes": 35501,
+      "sha256": "27f85f947010b2d76b3bf7a80efdd51cb13ba0f36d1b7e9b9d95b2b0106b34b4"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2327,8 +2327,8 @@
     },
     {
       "path": "tests/test_review_coverage.py",
-      "bytes": 16981,
-      "sha256": "12f616a5f0ae50602da3f868e271a2e5dfa78b8765b7a96a2651a57e552bf69c"
+      "bytes": 17199,
+      "sha256": "ceee009bf489035fb785f47d43bd2500482687acf8ae013299254348d610232d"
     },
     {
       "path": "tests/test_shot_index_board.py",
@@ -2457,8 +2457,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 65901,
-      "sha256": "801cbca9987f79a31ebc17aa7d26a37372441d097573a1801c35ee05bb642fdd"
+      "bytes": 65921,
+      "sha256": "6fa193fe1bf77a190b61ba11b69d8fb278a3801cac234e9e44c7eaa8ea9f08bc"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -3192,8 +3192,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 29351,
-      "sha256": "369cce5bd6567a8ad2e8d6354725b22d0004b36a62e8ce527541a542636198ab"
+      "bytes": 29360,
+      "sha256": "83a03dd1d4497ff5296edadc8ba9174debdba45a9886e01cb6c05bfeaa4957e2"
     },
     {
       "path": "tools/review_receipt.py",

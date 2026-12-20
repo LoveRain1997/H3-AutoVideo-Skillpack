@@ -414,6 +414,7 @@ class AuditAssemblyTests(unittest.TestCase):
             self.assertIn("审计依据 SHA256：B1", audit)
             self.assertIn("审计对象 SHA256：P1", audit)
             self.assertIn("G1 结论：NOT_RUN", audit)
+            self.assertIn("评审调用：NO_CALL_RECORDED", audit)
             self.assertNotIn("<填写提示词文件", audit)
             rows = [json.loads(m.group(1)) for m in
                     __import__("re").finditer(r"(?m)^审核批次：(.+)$", audit)]
