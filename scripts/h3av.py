@@ -1076,12 +1076,12 @@ def cmd_test(a) -> int:
             (review_project / "task/drama/drama-plan.json").write_text(
                 '{"scenes":[{"jobs":[{"job_id":"S01"},{"job_id":"S02"}]}]}', encoding="utf-8")
             (review_project / "task/episode-master.md").write_text("Two shots, one scene.", encoding="utf-8")
-            (review_project / "prompts/job01.md").write_text("First shot", encoding="utf-8")
+            (review_project / "prompts/job01.md").write_text("## H3 BODY\n[Shot 1] First shot", encoding="utf-8")
             adapter = scratch / "review_adapter.py"
             adapter.write_text(
                 "import json,sys\n"
                 "r=json.load(sys.stdin)\n"
-                "assert len(r['prompts']) == 2 and 'task/drama/drama-plan.json' in r['design_sources']\n"
+                "assert len(r['prompts']) == 2 and 'design_sources' not in r and r['role']=='prompt_art_review/v1'\n"
                 "assert 'call_id' in r and 'g1_status' not in r\n"
                 "print(json.dumps(dict(g2_status='FIX',g3_status='PASS',"
                 "g2_coverage=['prompts/job01.md'],g2='job01: test evidence',g3='test seam evidence',art_review='test advice')))\n",
@@ -1091,7 +1091,7 @@ def cmd_test(a) -> int:
             missing = call(*args, expected=3, as_json=True)
             if missing["status"] != "NOT_RUN" or (review_project / "task/prompt-audit.md").exists():
                 raise RuntimeError("partial prompt set entered independent whole-work review")
-            (review_project / "prompts/job02.md").write_text("Second shot", encoding="utf-8")
+            (review_project / "prompts/job02.md").write_text("## H3 BODY\n[Shot 1] Second shot", encoding="utf-8")
             observed = call(*args, expected=1, as_json=True)
             if (observed["G1"] != "NOT_RUN" or observed["G2"] != "FIX"
                     or observed["status"] != "REVIEW_REQUIRED"
@@ -3451,7 +3451,7 @@ def main() -> int:
     ra.add_argument("--route", choices=("dance", "drama", "motion_transfer"))
     ra.add_argument("--timeout", type=int, default=600)
     ra.add_argument("--include-source-text", action="store_true",
-                    help="仅用户明确授权时附加项目已声明的原始文本；不读取私人库或传输媒体")
+                    help="旧参数，提示词艺术审核拒绝附加原始资料")
     ra.add_argument("--reviewer-command", nargs=argparse.REMAINDER, required=True,
                     help="仅用户已明确授权的外部评审适配器命令（放最后）；普通任务不需要此命令")
     ra.set_defaults(fn=cmd_review)

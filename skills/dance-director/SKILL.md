@@ -20,7 +20,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 4. **先保护完整舞句，再切镜。** 按乐句试演代表身体动机（发力→发展→峰值→回收），再比较持续观看、局部切入或有意打断的效果；不要让每镜站定、走位、回脸、裙摆复位挤掉编舞。用 storyboard 的 motion_refs / motion_detail / visible_action_focus 对应真实身体事件；摄影与身体相对运动先推演，跟速只在有观看目的时使用。舞蹈化叙事用身体重心和动力传递情绪，不把移动到道具旁当主舞句。保持身份/服装/世界与安全约束，但不默认直立、小幅或慢速。明确需要特效才用 knowledge search --library dance_vfx 定位独立专项，按音乐/身体触发和可见效果比较方案，不读取武打或特殊风格；无特效不加载。
 5. 以 task/dance-composition.json 为编舞唯一源，task/storyboard.json 记录真实 Shot Timeline；Segment 只是生成窗口，不等同于镜头。保持音乐、表演和摄影共用时间轴。导演根据整片节奏选择局部特写、回脸、镜头停留和动作衔接，不能用固定镜头/动作数量代替审美。
 6. 在现有任务产物中记录实际采用的知识、重要创意决策及参考权责，按上游母稿派生 segment-plan；不得手改脚本生成的切割清单和 project.json。普通段落通过正常参考与真实 handoff 承接；仅明确的同一不中断镜头超出单窗时采用实际引擎的续接路径。首帧/尾帧、软参考及预演图片分开。
-7. 完成设计后走 h3av check --stage design。按 H3 Skill 写每段正文并完成 G1/G2/G3 审核和 prompts 阶段检查；G2/G3 必须交宿主独立审查者，按 audit-basis 的 dance_review 逐镜复核；无独立能力仅交未验草案，不得 SELF_REVIEW 放行。独立语义评审不以关键词代替判断。按交付范围结束或进入已有能力决策及构建流程。
+7. 完成设计后走 h3av check --stage design。按 H3 Skill 写每段正文并完成 G1/G2/G3 审核和 prompts 阶段检查；G2/G3 必须交宿主独立审查者，仅审提示词艺术性，按批简评和全片总评，不访问图片；无独立能力仅交未验草案，不得 SELF_REVIEW 放行。独立语义评审不以关键词代替判断。按交付范围结束或进入已有能力决策及构建流程。
 
 ## 关键交付
 

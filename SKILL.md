@@ -5,6 +5,8 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 # H3 AutoVideo
 
+**图片权限**　所有生图、重绘和分镜预演只走本机 ComfyUI 或本机 Tela 的已支持路线。禁止在线生图、宿主自带云生图工具、远程 API、代理转发及云端回退。本地不可用就保留提示词和待执行状态，不上传素材。默认由用户查看本地图并反馈；AI 不打开、预览、反推或识别图片，也不委派其他模型看图。仅用户明确要求 AI 查看时，主窗口按指定图片和目的读取。提供路径、授权生成、要求自检或授权一次读图均不代表授权其他读图。脚本本地校验格式、哈希、拼版和授权生成的素材输入照常执行。提示词独立审核始终只读文字。
+
 先确定用户想看到的结果、已有素材和本轮交付终点。让 AI 处理技术选择，只向用户确认影响结果的关键歧义、素材身份和授权。
 工程开发、代码测试按修改范围工作。以下流程用于创作和执行。
 
@@ -20,7 +22,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 - **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 - **首帧准备（dance / drama 必做）**：先设计每个生成 Job 的第一张可见画面，再选择 `reuse_reference`、`inherit_state`、`inline_recomposition` 或 `derived_keyframe`。首帧决策必做，不等于每段重构或生图。舞蹈通常只在全片开场重点建立首帧空间；后续优先继承前段动作与镜头交接。短剧同样先继承剧情/表演/空间状态。后续仍可重构、派生图或直接复用，但必须权衡上一段落幅、下一段起幅及剪辑意图，记录 `boundary_tradeoff`；换景别不等于重置姿态。舞蹈写 storyboard.segments[].entry_preparation；短剧写 scenes[].jobs[].entry_preparation。按 [首帧准备合同](references/entry-preparation.md) 执行；复杂图生图使用现有 IMAGE_GEN.md，不得跳过实际图片与参考绑定。
 - 整片先设计，再切段；导演负责创作，脚本负责事实、能力与执行。禁止脚本按固定词句、词数、审美分类或转场白名单拦截创作，也禁止编译器自动追加 H3 创作正文；真实绑定信息由 AI 读取后自行写入，按原样提交审核后的正文。写前 G1、逐批 G2、全片 G3；实际执行才走 DICI、锁定引擎与生成授权。技术 PASS 不等于成片验收。
-- 短剧按 Scene 世界状态、Shot 可见性和 Job 局部时间编译；原图身份与场景权责优先，不重绘。普通截图只作需要的暂态补充，默认不要求 AI 看图、不硬锁下一段；单帧或 MAX 9 宫格按缺失信息选择。声音、独白和歌词不自行改变人物/场景状态。
+- 短剧按 Scene 世界状态、Shot 可见性和 Job 局部时间编译；原图身份与场景权责优先，不重绘。普通截图只作需要的暂态补充，默认禁止 AI 看图、不硬锁下一段；单帧或 MAX 9 宫格按缺失信息选择。声音、独白和歌词不自行改变人物/场景状态。
 
 ## 定位与恢复
 
@@ -42,7 +44,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 | 写歌、作词、作曲、编曲、配乐、BGM、角色歌、先作曲再编舞、看图配乐 | **音乐任务统一进入 `skills/music-director/SKILL.md`**（专业音乐创作层，先判交付终点：只要歌词/填词/纯音乐设计/Suno 或 ACE 提示词时交付即止，不启动模型、不建视频工程）。需要生成时由适配层调用 ACE（见 [ACE 适配卡](references/ace-music.md)），须用户授权。已有音乐分析走 `music-analysis`，已有母带交接不重新生成。 |
 | 舞蹈 MV | dance，完整分析音乐、参考权责与全片编舞，再分段 |
 | 短剧配音、音效、环境声或配乐 | 先读 [声音导演](skills/drama-director/references/audio-direction.md) 与 [短剧声音](USAGE.md#短剧声音)。沿用同一场景时间轴，先核对角色试音与声音来源。配乐/主题曲/角色歌的音乐创作由音乐导演专业实现（总导演定情绪节奏与用途）；仅检查时用 `audio doctor`，生成须单独授权。 |
-| 短剧分镜预演（按 scope） | `IMAGE_GEN.md`（执行范围见 `AGENT_ROUTE_GUIDE.md`）。`generate` 短剧在提示词复核通过并 `h3av build` 后，经已注册图片适配层完成全部计划镜头真实预演、纯图宫格、视觉确认并 `approve` 签发 `task/storyboard-preview.json`；`design_only`/`prompts` 不强制且不启动引擎。缺失/过期/丢镜/占位/未确认由合同阻断；`h3av storyboard` 仅辅助，不能替代真实图片宫格。 |
+| 短剧分镜预演（按 scope） | `IMAGE_GEN.md`（执行范围见 `AGENT_ROUTE_GUIDE.md`）。`generate` 短剧在提示词复核通过并 `h3av build` 后，经已注册图片适配层完成全部计划镜头真实预演、纯图宫格、用户看图确认并 `approve` 签发 `task/storyboard-preview.json`；`design_only`/`prompts` 不强制且不启动引擎。缺失/过期/丢镜/占位/未确认由合同阻断；`h3av storyboard` 仅辅助，不能替代真实图片宫格。 |
 | 短剧视频 | 由总导演按 [节奏与兑现](skills/drama-director/references/short-drama-directing.md#节奏与兑现) 结合剧情、受众与原作决定风格并写入导演计划。drama，按全集因果、表演、时钟、声音与调度设计，Job 从 Scene 切片 |
 | 动作迁移 | motion_transfer，逐一分析全部源视频，再做统一迁移方案 |
 | 互动小说 | galgame，交付 galgame.json 和 galgame_launcher.py，按 `GALGAME_MODE.md` 执行 |
@@ -112,4 +114,4 @@ reading verify --project P --stage design
 
 ## 摄影与短剧持续状态（现行）
 
-短剧和动作迁移设计阶段也使用共享 `skills/h3-camera-director/SKILL.md`。短剧的 `blocking.state_timeline`、actor_event.state_after 与 Job continuity_anchor 使用现有 Scene 时钟和 DICI，规则见 generation-continuity-policy。设计完成后以 `task next` 推进，不让独立 Job 重置人物世界状态。真实源段依赖按导演预先选择的源 Job 时间轴截帧，只补充目标状态时选单帧或 runtime_refs.capture={mode:timeline_grid,points:[...]}（最多9个点，Python/FFmpeg 自动合成一张普通软参考）；截图不覆盖导演计划，不锁下一段姿态、构图或人物可见性，按既有软参考机制处理，不要求 AI 逐张打开。短剧在 `delivery_scope=generate` 下的真实图片分镜预演属于另一项产物合同，按 `IMAGE_GEN.md` 实际查看纯图宫格并确认；两类图片用途不同，规则各自适用。除执行合同要求的检查外，不为软参考寻找其他 AI；技术检查继续运行，实际视觉效果标未验证，可由用户自行查看。不是引擎切换或生成授权。
+短剧和动作迁移设计阶段也使用共享 `skills/h3-camera-director/SKILL.md`。短剧的 `blocking.state_timeline`、actor_event.state_after 与 Job continuity_anchor 使用现有 Scene 时钟和 DICI，规则见 generation-continuity-policy。设计完成后以 `task next` 推进，不让独立 Job 重置人物世界状态。真实源段依赖按导演预先选择的源 Job 时间轴截帧，只补充目标状态时选单帧或 runtime_refs.capture={mode:timeline_grid,points:[...]}（最多9个点，Python/FFmpeg 自动合成一张普通软参考）；截图不覆盖导演计划，不锁下一段姿态、构图或人物可见性，按既有软参考机制处理，不要求 AI 逐张打开。短剧在 `delivery_scope=generate` 下的真实图片分镜预演属于另一项产物合同，按 `IMAGE_GEN.md` 交用户本地查看纯图宫格并确认，只有用户明确授权才由主窗口读图；两类图片用途不同，规则各自适用。除执行合同要求的检查外，不为软参考寻找其他 AI；技术检查继续运行，实际视觉效果标未验证，可由用户自行查看。不是引擎切换或生成授权。

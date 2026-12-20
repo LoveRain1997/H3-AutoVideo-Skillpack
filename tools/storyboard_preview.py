@@ -1464,11 +1464,16 @@ def validate_manifest(root, doc, project=None, require_review=False):
         review = doc.get("review")
         if not isinstance(review, dict):
             add("E_STORYBOARD_PREVIEW_NOT_APPROVED",
-                "missing review receipt: view the pure-image grid pages, then run storyboard_preview.py approve")
+                "missing review receipt: ask the user to check the local grid pages, then record their confirmation with approve")
         else:
             if review.get("status") != "PASS":
                 add("E_STORYBOARD_PREVIEW_NOT_APPROVED",
                     f"storyboard review status is {review.get('status')!r}, not PASS")
+            if review.get("reviewer") not in ("user", "ai"):
+                add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "请按当前用户确认或明确授权的 AI 审核重新签发")
+            authorization = review.get("ai_image_authorization")
+            if review.get("reviewer") == "ai" and not (isinstance(authorization, str) and authorization.strip()):
+                add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "AI 读图缺少用户授权范围")
             for field in ("reviewer", "notes", "at"):
                 value = review.get(field)
                 if not isinstance(value, str) or not value.strip():
@@ -1482,7 +1487,7 @@ def approved_errors(root):
     if not path.is_file():
         return [{"code": "E_STORYBOARD_PREVIEW_MISSING",
                  "reason": "drama build/generate requires task/storyboard-preview.json; "
-                           "prepare/render-all/pack the real image storyboard, inspect grids, then approve"}]
+                           "prepare/render-all/pack the real image storyboard, obtain user confirmation of the local grids, then approve"}]
     if not path.resolve().is_relative_to(root):
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": "storyboard receipt escapes project"}]
     try:
@@ -2042,13 +2047,15 @@ def pack(root, project, draft, renders, out):
     return out / "pack.json"
 
 
-def approve(root, pack_path, reviewer, notes):
+def approve(root, pack_path, reviewer, notes, *, ai_image_authorization=None):
     root = Path(root).resolve()
     pack_path = Path(pack_path).resolve()
     if not pack_path.is_file():
         raise ValueError(f"pack manifest not found: {pack_path}")
-    if not reviewer or not reviewer.strip():
-        raise ValueError("--reviewer is required")
+    if reviewer not in ("user", "ai"):
+        raise ValueError("须由用户确认预演图后使用 --reviewer user；AI 读图需要用户明确授权")
+    if reviewer == "ai" and not (ai_image_authorization or "").strip():
+        raise ValueError("AI 读图必须提供 --ai-image-authorization 并记录用户明确授权的范围")
     if not notes or not notes.strip():
         raise ValueError("--notes is required (record what you visually checked)")
     doc = read_json(pack_path)
@@ -2063,6 +2070,7 @@ def approve(root, pack_path, reviewer, notes):
         pack_rel = str(pack_path)
     doc["source_pack"] = {"file": pack_rel, "sha256": sha(pack_path)}
     doc["review"] = {"status": "PASS", "reviewer": reviewer.strip(),
+                     **({"ai_image_authorization": ai_image_authorization.strip()} if reviewer == "ai" else {}),
                      "notes": notes.strip(),
                      "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     issues = validate_manifest(root, doc, project=project, require_review=True)
@@ -2157,7 +2165,8 @@ def main():
     pack_p.add_argument("--renders", required=True, type=Path)
     app = sub.add_parser("approve", help="Record human/director visual confirmation of a generated pack")
     app.add_argument("--pack", required=True, type=Path)
-    app.add_argument("--reviewer", required=True)
+    app.add_argument("--reviewer", choices=("user", "ai"), required=True)
+    app.add_argument("--ai-image-authorization", help="用户明确要求 AI 查看这些预演图片的原话及范围")
     app.add_argument("--notes", required=True, help="What was visually checked in the pure-image grid pages")
     a = p.parse_args()
     root = a.project.resolve()
@@ -2190,7 +2199,7 @@ def main():
         manifest = pack(root, project, a.draft, a.renders, out)
         print(manifest)
     else:
-        print(approve(root, a.pack, a.reviewer, a.notes))
+        print(approve(root, a.pack, a.reviewer, a.notes, ai_image_authorization=a.ai_image_authorization))
     return 0
 
 

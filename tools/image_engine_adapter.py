@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""Engine-neutral image backend adapter for storyboard preview.
-
-Backends are resolved from the existing `visual.image_generation` capability
-registrations in `core/abstraction/capability-catalog.json`.  The current Qwen
-implementation is one registered adapter (`gen_image.py`). Future Tela Image
-H3 or independent image engines can register another `visual.image_generation`
-implementation; if its script accepts `--request <json>`, this adapter invokes
-it without changing storyboard_preview.py.
-
-This module never starts a model service. A missing/unready registration or a
-not-running engine is reported as a failure; callers must not fake output.
-"""
+"""Storyboard previews use the registered local ComfyUI adapter only."""
 from __future__ import annotations
 
 import json
@@ -103,7 +92,9 @@ def resolve_backend(project: dict | None = None, requested: str | None = None) -
         raise ValueError(f"image implementation path escapes repository: {rel}") from exc
     if not path.is_file():
         raise ValueError(f"registered image implementation file is missing: {rel}")
-    adapter = "qwen_comfy_cli" if path.name == "gen_image.py" else "request_json_cli"
+    if key != "qwen" or path != (REPO / "tools/gen_image.py").resolve():
+        raise ValueError("E_IMAGE_LOCAL_ONLY 未核对的图片后端不可执行")
+    adapter = "qwen_comfy_cli"
     return {"engine": key, "requested": str(declared), "implementation_id": impl.get("id"),
             "provider": impl.get("provider"), "path": str(path), "adapter": adapter}
 
@@ -111,43 +102,25 @@ def resolve_backend(project: dict | None = None, requested: str | None = None) -
 def render_preview(spec: dict, *, prompt_file: Path, out_dir: Path, references: list[dict],
                    seed: int, aspect_ratio: str, workflow_out: Path | None = None,
                    base: str | None = None, count: int | None = None) -> None:
-    """Invoke a resolved backend without changing its tool contract.
-
-    `qwen_comfy_cli` wraps the existing gen_image.py flags. Other registered
-    backends receive one JSON request via `--request <json>` and must write the
-    generated image(s) into `out_dir`; no Qwen/ComfyUI-specific flag is leaked.
-    `count` > 1 requests that many candidates (distinct seeds seed..seed+count-1)
-    into the same `out_dir`; selection stays an explicit caller decision.
-    """
+    """Run only the shipped local adapter, never a caller-provided executable."""
+    from local_image import local_url
+    if base:
+        base = local_url(base)
+    trusted = REPO / "tools/gen_image.py"
+    if spec.get("adapter") != "qwen_comfy_cli" or Path(spec["path"]).resolve() != trusted.resolve():
+        raise ValueError("E_IMAGE_LOCAL_ONLY 禁止外部图片适配器")
     out_dir = Path(out_dir).resolve()
     prompt_file = Path(prompt_file).resolve()
-    if spec.get("adapter") == "qwen_comfy_cli":
-        args = [sys.executable, spec["path"], "--prompt-file", str(prompt_file),
-                "--out-dir", str(out_dir), "--seed", str(seed),
-                "--canvas-empty", "--aspect-ratio", aspect_ratio]
-        if base:
-            args += ["--base", base]
-        if count and int(count) > 1:
-            args += ["--count", str(int(count))]
-        if workflow_out is not None:
-            args += ["--workflow-out", str(Path(workflow_out).resolve())]
-        for ref in references:
-            args += ["--image", str(ref["file"])]
-        subprocess.run(args, check=True)
-        return
-    request_path = out_dir / "render-request.json"
-    payload = {
-        "schema": REQUEST_SCHEMA,
-        "purpose": "preview_only",
-        "prompt_file": str(prompt_file),
-        "out_dir": str(out_dir),
-        "seed": seed,
-        "count": int(count) if count else 1,
-        "aspect_ratio": aspect_ratio,
-        "workflow_out": str(Path(workflow_out).resolve()) if workflow_out else None,
-        "references": [{"slot": ref.get("slot"), "file": str(ref["file"])}
-                       for ref in references],
-    }
-    request_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                            encoding="utf-8")
-    subprocess.run([sys.executable, spec["path"], "--request", str(request_path)], check=True)
+    args = [sys.executable, spec["path"], "--prompt-file", str(prompt_file),
+            "--out-dir", str(out_dir), "--seed", str(seed),
+            "--canvas-empty", "--aspect-ratio", aspect_ratio]
+    if base:
+        args += ["--base", base]
+    if count and int(count) > 1:
+        args += ["--count", str(int(count))]
+    if workflow_out is not None:
+        args += ["--workflow-out", str(Path(workflow_out).resolve())]
+    for ref in references:
+        args += ["--image", str(ref["file"])]
+    subprocess.run(args, check=True)
+    return

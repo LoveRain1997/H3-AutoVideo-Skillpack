@@ -297,10 +297,6 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
     request, basis = builder.compose_audit(root, route, include_source_text=include_source_text)
-    if route == "drama":
-        request["drama_review"] = basis["drama_review"]
-        request["basis_sha256"] = basis["basis_sha256"]
-        request["prompt_sha256"] = basis["prompt_sha256"]
     audit_path = root / "task/prompt-audit.md"
     prior = ccr.safe_read(root, "task/prompt-audit.md") if audit_path.exists() else None
     if prior is not None and not prior.get("ok"):

@@ -7,7 +7,7 @@
 | 检查 | 执行者 | 输入 / 输出 | 负责什么 |
 |---|---|---|---|
 | 合同检查 | Python 脚本（`h3av check` / Runner） | 项目产物 → `task/gate-status.json` | 结构、字段、哈希、引用、产物存在性、时间轴合法性；不做语义与艺术判断 |
-| 提示词语义审核 | 审核 AI（舞蹈/短剧 G2/G3 按 §1 独立执行） | `task/prompt-review-request.md` → `task/prompt-audit.md` | G1/G2/G3、物理合理性、人物一致性、镜头连续性、提示词可执行性 |
+| 提示词语义审核 | G1 主窗口，舞蹈与短剧 G2/G3 独立 | `task/prompt-review-request.md` → `task/prompt-audit.md` | G2 只审提示词艺术表达，G3 简评全片艺术一致性 |
 | 作品艺术评审 | 评审 AI | 生成器产出的 `task/review-request.md` → `task/art-review.md`（以及既有 `task/reviews/receipt.json`） | 导演表达、叙事、编舞、摄影、音乐、完成度；按 `REVIEW_POLICY.md` 提供建议，不新增隐性生成门禁 |
 
 文件名由 `dance-quality-system/review_io_contract.py` 与 `deliverables.md` 锁定：`task/review-request.md` 属艺术评审，`task/prompt-review-request.md` 属提示词语义审核，二者不得互相覆盖或代用。Galgame 仍按现有 `task/art-review.md` 的 `## G10 — Semantic Review` 执行；其依据、状态与批次哈希按 `prompt-self-audit.md` 与现有 G10 合同记录。
@@ -31,7 +31,7 @@
 3. **提示词**：该业务 `prompts/` 下的全部段落文件，按序号给齐。
 4. **切段与节拍**：只有舞蹈加这一项——`task/cuts_manifest.json` 原文，段界、拍点、`accent`、`lyric_events` 都在里面。没有它，“与音乐同拍吗”这一问就只能猜。
 
-编排、分镜、母稿、参考权责与实际导演依据必须随审查范围提供原文；只给提示词无法辨认摄影设计被模板化。图片/音频未实际传入时只审声明与文本，不声称观察素材。短剧 Shot 在 drama-plan 内，不要求另造 storyboard。G2/G3 生成前语义完整性由 `prompt-self-audit.md` 的现行合同约束；这里的艺术建议不作为审美分数门禁。可用 `h3av review audit` 显式调用独立进程，但它只写提示词语义审核的 `task/prompt-review-request.md` / `task/prompt-audit.md`，不复用也不覆盖艺术评审文件，不将文本审核签成成片回执。
+提示词独立审稿人只接收 `prompt_art_review/v1` 的正文、创作意图和范围指纹。禁止工具调用、项目检索、看图和生图。G1 主窗口核对母稿、素材声明与技术事实。分镜图交用户看，明示授权 AI 读图时也只限主窗口指定范围，不能转交 G2/G3。成片评审另按用户授权执行。
 
 ## 4. 回执
 

@@ -31,7 +31,7 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 
 审核批次：{"files":{"prompts/seg01.md":"<实际本批文件SHA256>"},"basis_sha256":"<本轮实际依据SHA256>","status":"<实际批次状态>"}
 
-此行仅是结构示例，按 audit-basis 的真实待审范围与完成情况替换；只有实际复核通过才写 PASS，不能照抄待审清单。每批一行及真实审核正文。舞蹈/短剧在批次下按实际镜头各写一行 镜头复核：{"job_id":"<真实段/Job ID>","shot_id":"<真实镜头 ID>","L0":"<实际证据>","L1":"<实际证据>","L2":"<实际证据>","L3":"<实际证据>"}。舞蹈使用 storyboard shots[].id，不使用构图库 shot_id。
+此行仅是结构示例。每批只写一条真实艺术简评，有问题才写段号、镜头、原因与改法。只审文本，不访问图片或项目资料。
 
 - 审计范围：
 - 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
@@ -40,7 +40,7 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 
 ## G3 — Whole-Work Consistency
 
-舞蹈/短剧同 G1 记一行分类复核，但依据为全片实际复核。
+只写全片艺术发展与关键接缝的实际判断，不重复 G2。
 
 ### 全片
 

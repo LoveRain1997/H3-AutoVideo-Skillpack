@@ -1000,7 +1000,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                     "E_PROMPT_AUDIT_REQUEST_MISMATCH", error=True)
         elif route in rc.INDEPENDENT_VIDEO_ROUTES and basis is not None:
             try:
-                rc.verify_packet(request["data"], basis, route)
+                rc.verify_packet(request["data"], basis, route, root)
             except (ValueError, TypeError, KeyError) as exc:
                 res.add("prompt_audit", "STALE", f"{exc}。重新生成 prompt-review-request.md 并交独立复核",
                         "E_PROMPT_AUDIT_REQUEST_STALE", error=True)

@@ -2552,7 +2552,7 @@ def cmd_task_next(args, project: Path) -> int:
     if route == "drama":
         doc["storyboard"] = {
             "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
-            "instruction": "逐镜核对参考槽、角色可见性、场景机位覆盖、心理因果、台词和动作。短剧 G1 主审、G2/G3 独立审核，L0–L3 证据必填。无独立复核时只保留草案。"}
+            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，等待用户确认。未经用户明确授权，AI 不查看图片。"}
         doc["audio_direction"] = {
             "instruction": "先比较原生声画和独立对白。只为发声角色规划试音。使用外部对白时，定镜前实测时长，复核动作、听者反应和切点。不得自动生成或换声。",
             "draft": "task/drama/drama-plan.json",
@@ -2623,7 +2623,7 @@ def cmd_task_next(args, project: Path) -> int:
                     action = "PERFORM_SEMANTIC_REVIEW"
                 if review_issues:
                     doc["semantic_review_head"] = {"status": "REVIEW_REQUIRED", "receipt": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
-                        "instruction": ("独立 G2/G3；依据 audit-basis 的逐镜范围登记真实复核证据。无独立能力仅保留草稿。" if route in ("dance", "drama") else "实际审查当前设计与提示词；依据 audit-basis 的 review_targets 登记已审批次、真实证据和结论。不能仅补 PASS 或更新哈希。"),
+                        "instruction": ("独立 G2/G3 仅审提示词艺术性。每批简评，只详列问题，禁止访问图片。无独立能力仅保留草稿。" if route in ("dance", "drama") else "实际审查当前设计与提示词；依据 audit-basis 的 review_targets 登记已审批次、真实证据和结论。不能仅补 PASS 或更新哈希。"),
                         "issues": [{"code": x.get("code"), "reason": x.get("reason")} for x in review_issues[:6]]}
                 doc.update(action=action,
                            issues=reported, status=result.get("status"),
@@ -2704,20 +2704,13 @@ def cmd_task_next(args, project: Path) -> int:
                     "SELF_REVIEW 可完成生成前语义检查，但不等于独立评审或成片验收。"
                     "若用户明确要求独立评审而不可用，报告未执行的独立部分，不伪造。"
         }
-    if route=="drama" and "semantic_review" in doc:
+    if route in ("dance", "drama", "motion_transfer") and "semantic_review" in doc:
         doc["semantic_review"].update(
-            instruction=doc["storyboard"]["instruction"],
-            fallback="独立审核无法执行时，标记 NOT_RUN，修复条件后继续。自审不能替代短剧 G2/G3。",
-            note="审计依据取 audit-basis 的实际目标。复核原著与成片是不同任务，不能仅看概览或技术指标即声称艺术通过。")
-    if route == "dance" and "semantic_review" in doc:
-        doc["semantic_review"].update(
-            instruction="G1 主窗口核对完整舞句与设计；G2/G3 独立复核，按 audit-basis 的 dance_review 逐镜登记 L0–L3，核对走位替代编舞、动作被切碎及摄影压平动势；特效仅按授权与实际风险检查。按 dance_review.singing 对照实际所选唱句、段内时间、可见口型和跨切续唱；勿把伴唱自动判作漏唱。",
-            fallback="没有独立审查者时标 NOT_RUN，独立性无法验证标 UNVERIFIED；自审不能放行正式交付或生成。",
-            note="不要探测外部 AI；当前请求与回执绑定哈希仅证明声明和输入一致，不证明实际审查者身份。")
-    if route in ("dance", "drama") and "semantic_review" in doc:
-        doc["semantic_review"]["instruction"] += (
-            f" 独立审查者用 {route}_review.shots[].focus 对应 questions 逐镜检查，"
-            "同段共用事实只核一次。G3 通看全片及接缝，不重复逐镜报告。")
+            instruction="G1 主窗口核母稿与设计。G2 按批只审 H3 正文的艺术性，G3 简评全片艺术一致性。只详列具体问题，不写逐镜证据表。",
+            host_independent="只传 prompt-review-request.md 的文本数据，不传项目目录、图片或原始资料。独立审稿人禁止调用工具、读图与生图。",
+            note="图片仅本机生成，用户自行查看。AI 读图须用户另行明确授权，且不交给提示词审稿人。")
+        if route != "motion_transfer":
+            doc["semantic_review"]["fallback"] = "没有独立审查者时标 NOT_RUN，独立性无法验证标 UNVERIFIED；自审不能放行。"
         doc["commands"]["prompt_review_request"] = (
             f'"{sys.executable}" "{REPO / "dance-quality-system/build_review_request.py"}" '
             f'--project {qproject} --route {route} --prompt-audit --write --summary')
