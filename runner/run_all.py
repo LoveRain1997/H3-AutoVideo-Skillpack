@@ -964,10 +964,16 @@ class ComfyClient:
         self.poll_s = float(poll_s)
         self.client_id = uuid.uuid4().hex
 
+    def _open_request(self, request, *, timeout):
+        if getattr(self, "_local_images", False):
+            from local_image import open_local
+            return open_local(request, timeout=timeout)
+        return urllib.request.urlopen(request, timeout=timeout)
+
     def _get(self, path, params=None, binary=False, timeout=60, headers=None):
         url = self.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
         req = urllib.request.Request(url, headers=dict(headers or {}), method="GET")
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with self._open_request(req, timeout=timeout) as r:
             return r.read() if binary else json.loads(r.read().decode("utf-8"))
 
     def _post(self, path, payload, headers=None, timeout=120):
@@ -975,7 +981,7 @@ class ComfyClient:
         req = urllib.request.Request(self.base + path, data=body, method="POST",
                                      headers={"Content-Type": "application/json", **(headers or {})})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with self._open_request(req, timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             fail(f"POST {path} 失败（HTTP {e.code}）："
@@ -996,7 +1002,7 @@ class ComfyClient:
         req = urllib.request.Request(self.base + "/free", data=body, method="POST",
                                      headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with self._open_request(req, timeout=30) as r:
                 r.read()
             return True
         except Exception:
@@ -1023,7 +1029,7 @@ class ComfyClient:
         url = self.base + "/view?" + urllib.parse.urlencode(
             {"filename": str(filename), "type": "input"})
         try:
-            with urllib.request.urlopen(url, timeout=20) as r:
+            with self._open_request(url, timeout=20) as r:
                 r.read(1)
             return True
         except urllib.error.HTTPError as e:
@@ -1044,7 +1050,7 @@ class ComfyClient:
         req = urllib.request.Request(self.base + "/upload/image", data=body, method="POST",
                                      headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with self._open_request(req, timeout=120) as r:
                 out = json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             fail(f"上传失败 {fp.name}（HTTP {e.code}）："
@@ -2209,7 +2215,7 @@ class TelaClient(ComfyClient):
     def _delete(self, sid):
         req = urllib.request.Request(self.base + f"/v1/videos/{urllib.parse.quote(sid)}",
                                      headers=self._auth(), method="DELETE")
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with self._open_request(req, timeout=30) as r:
             r.read()
 
     def _cancel(self, sid):
@@ -5961,6 +5967,13 @@ def main():
             sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         return sh, mh
 
+    if assets and not args.only_videos:
+        from local_image import check_graph, local_url
+        for graph, _ in asset_requests.values():
+            check_graph(graph, tela=engine == "tela")
+        if not isinstance(client, TelaCliClient):
+            client.base = local_url(client.base)
+            client._local_images = True
     if not args.only_videos:
         _task_update(phase="assets")
         for a in assets:

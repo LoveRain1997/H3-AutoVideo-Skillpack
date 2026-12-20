@@ -140,6 +140,18 @@ def run(context, output, generator, reviewer, video=None):
     def review(role, media=None):
         request = {"role": role, "context": context, "prompt": prompt, "call_id": uuid.uuid4().hex,
                    "instruction": "独立审核。按 review_dimensions 顺序返回 JSON 对象，items 为十项证据。"}
+        if role == "prompt_review":
+            request.pop("context")
+            request["instruction"] = (
+                "仅审文本艺术性，不调用工具、不看图、不核素材参数。"
+                "返回 JSON，decision 为 approve/rework/blocked，feedback 为简短艺术判断，问题标镜头和改法。")
+            reply = invoke(reviewer, request)
+            decision = reply.get("decision")
+            if decision not in ("approve", "rework", "blocked") or not str(reply.get("feedback") or "").strip():
+                raise ValueError("missing prompt art verdict or feedback")
+            save(role + ".json", dict(trace, role=role, call_id=request["call_id"],
+                                       decision=decision, feedback=reply["feedback"]))
+            return decision
         if media:
             request["video_base64"] = base64.b64encode(media).decode("ascii")
         rows = invoke(reviewer, request)["items"]
@@ -155,7 +167,7 @@ def run(context, output, generator, reviewer, video=None):
     prior = load_json(output / "prompt_review.json")
     if any(prior[key] != value for key, value in trace.items()):
         raise ValueError("prompt review belongs to another run")
-    decision = verdict(prior["items"])
+    decision = verdict(prior["items"]) if "items" in prior else prior["decision"]
     probe = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
                                      "-show_entries", "stream=codec_type", "-of", "json", str(video)])
     if not json.loads(probe)["streams"]:

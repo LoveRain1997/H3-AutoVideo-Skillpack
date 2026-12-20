@@ -68,6 +68,58 @@ def make_project(root):
     return project
 
 
+class LocalImagePolicyTests(unittest.TestCase):
+    def test_no_remote_image_service_or_adapter(self):
+        import local_image
+        import gen_image
+        for url in ("https://example.org", "http://127.0.0.1@example.org", "http://192.168.0.2:8188",
+                    "file:///x", "http://localhost.example.org", "http://[::ffff:127.0.0.1]/"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                local_image.open_local(url, timeout=1)
+        with self.assertRaises(ValueError):
+            gen_image.upload_image("https://example.org", Path("missing.png"))
+        with mock.patch.object(iea.subprocess, "run") as run:
+            opts = dict(prompt_file=Path("p"), out_dir=Path("."), references=[], seed=1, aspect_ratio="1:1")
+            with self.assertRaises(ValueError):
+                iea.render_preview(iea.resolve_backend(requested="qwen"), base="https://example.org", **opts)
+            with self.assertRaises(ValueError):
+                iea.render_preview({"path": "other.py", "adapter": "request_json_cli"}, **opts)
+            run.assert_not_called()
+        with self.assertRaises(ValueError):
+            local_image.check_graph({"1": {"class_type": "CloudImageAPI"}})
+        local_image.check_graph({"1": {"class_type": "TelaImage"}}, tela=True)
+        self.assertEqual(local_image.local_url("http://localhost:8188"), "http://127.0.0.1:8188")
+        self.assertEqual(local_image.local_url("http://[::1]:8188"), "http://[::1]:8188")
+
+    def test_loopback_no_proxy_or_redirect(self):
+        import local_image
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+        calls = []
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                calls.append(self.path)
+                self.send_response(302 if self.path == "/redirect" else 200)
+                self.send_header("Location", "/never")
+                self.end_headers()
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            t = Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                with mock.patch.dict("os.environ", {"http_proxy": "http://127.0.0.1:1", "no_proxy": ""}):
+                    url = "http://localhost:" + str(server.server_port)
+                    with local_image.open_local(url + "/ok", timeout=2) as response:
+                        self.assertEqual(response.status, 200)
+                    with self.assertRaises(ValueError):
+                        local_image.open_local(url + "/redirect", timeout=2)
+                self.assertEqual(calls, ["/ok", "/redirect"])
+            finally:
+                server.shutdown()
+                t.join()
+
+
 class StoryboardPreviewTests(unittest.TestCase):
     def test_prepare_keeps_pending_runtime_slot_explicit(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -144,7 +196,9 @@ class StoryboardPreviewTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in out.iterdir()),
                              ["pack.json", "storyboard-01.png"])
             self.assertEqual(sp.approved_errors(root)[0]["code"], "E_STORYBOARD_PREVIEW_MISSING")
-            target = sp.approve(root, pack_path, "director", "checked faces, costumes, props, framing across all shots")
+            with self.assertRaisesRegex(ValueError, "ai-image-authorization"):
+                sp.approve(root, pack_path, "ai", "review")
+            target = sp.approve(root, pack_path, "user", "checked faces, costumes, props, framing across all shots")
             self.assertEqual(target, root / "task/storyboard-preview.json")
             self.assertEqual(sp.approved_errors(root), [])
             (root / "project.json").write_text((root / "project.json").read_text(encoding="utf-8") + "\n",
@@ -491,7 +545,7 @@ class RoutePlanContextAndCandidateTests(unittest.TestCase):
             self.assertEqual(run["selected_candidate"]["policy"], "explicit_index")
 
     def test_image_adapter_passes_count_only_when_multiple_candidates(self):
-        spec = {"adapter": "qwen_comfy_cli", "path": "gen_image.py"}
+        spec = iea.resolve_backend(requested="qwen")
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             calls = []

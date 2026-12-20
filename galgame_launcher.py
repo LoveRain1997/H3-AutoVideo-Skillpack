@@ -428,16 +428,24 @@ class GameState:
         self._enter(str(choice.get("target", choice.get("next"))))
 
 
+def _local_images():
+    if (Path(__file__).parent / "tools/local_image.py").is_file():
+        from tools import local_image
+    else:
+        import local_image
+    return local_image
+
+
 class ComfyClient:
     def __init__(self, base_url: str, timeout_s=900, poll_s=2):
-        self.base = base_url.rstrip("/")
+        self.base = _local_images().local_url(base_url.rstrip("/"))
         self.timeout_s = float(timeout_s)
         self.poll_s = float(poll_s)
         self.client_id = uuid.uuid4().hex
 
     def request(self, path, data=None, method="GET", headers=None, timeout=60):
         req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers or {})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _local_images().open_local(req, timeout=timeout) as r:
             return r.read()
 
     def health(self):
@@ -448,6 +456,7 @@ class ComfyClient:
             return False
 
     def submit(self, graph):
+        _local_images().check_graph(graph)
         payload = json.dumps({"prompt": graph, "client_id": self.client_id}).encode("utf-8")
         try:
             raw = self.request("/prompt", payload, "POST", {"Content-Type": "application/json"}, 120)

@@ -1,5 +1,7 @@
 # IMAGE_GEN —— 资产补图、正式关键帧与分镜预演（经图片能力注册/引擎适配层；短剧按 scope 强制）
 
+**图片权限**　所有生图、重绘和分镜预演只走本机 ComfyUI 或本机 Tela 的已支持路线。禁止在线生图、宿主自带云生图工具、远程 API、代理转发及云端回退。本地不可用就保留提示词和待执行状态，不上传素材。默认由用户查看本地图并反馈；AI 不打开、预览、反推或识别图片，也不委派其他模型看图。仅用户明确要求 AI 查看时，主窗口按指定图片和目的读取。提供路径、授权生成、要求自检或授权一次读图均不代表授权其他读图。脚本本地校验格式、哈希、拼版和授权生成的素材输入照常执行。提示词独立审核始终只读文字。
+
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 
@@ -161,7 +163,7 @@ python tools/setup_comfyui.py apply --plan plan.json --confirmed --plan-sha256 <
 |---|---|---|
 | `design_only` / `prompts` | 不强制，不启动引擎；用户明确请求图片预览时按授权范围执行图片流程（需已有当前 `project.json`，图片授权不等于视频生成授权） | 仅用户明确授权时 |
 | `build` | 仅交付 build 时不强制；工程声明 `delivery_scope=generate` 的短剧在 `check --stage build` 阶段即检查预演回执 | 构建脚本不自动启动引擎 |
-| `generate` 短剧 | **强制**：提示词 G1/G2/G3 通过并 `h3av build` 得到当前 `project.json` 后、进入 `check --stage build` / `h3av run` 之前，完成全部计划镜头真实预演、纯图宫格与视觉确认并签发 `task/storyboard-preview.json` | 经图片能力注册/适配层选择已选图片引擎 |
+| `generate` 短剧 | **强制**：提示词 G1/G2/G3 通过并 `h3av build` 得到当前 `project.json` 后、进入 `check --stage build` / `h3av run` 之前，完成全部计划镜头真实预演、纯图宫格与用户看图确认并签发 `task/storyboard-preview.json` | 经图片能力注册/适配层选择已选图片引擎 |
 | `generate` 舞蹈 / Galgame | 舞蹈按现有首帧决策、Galgame 按场景/立绘需求按需执行，不额外新增统一强制门禁 | 按现有图片能力与授权 |
 
 短剧预演缺失、过期、丢镜、占位图或未确认由 build/preflight/final 合同与 Runner 阻断；阻断依据是产物合同事实，不是审美评分（见 `REVIEW_POLICY.md`）。预演必须经 `tools/image_engine_adapter.py` 从能力注册中解析图片后端，当前默认 `impl.image_generation.qwen`；Tela Image H3、独立图片引擎通过注册新的 `visual.image_generation` 实现接入（见 §0），不把 Qwen/ComfyUI 写死在预演脚本里。不新增导演 Skill、审美评分或固定风格规则；图引擎须符合项目已选图像路线。若图片引擎未运行或项目声明的实现未注册/未就绪，停在本阶段并说明；不得擅自启动模型/服务，也不得以“先跑视频再补看”绕过。
@@ -226,13 +228,13 @@ python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/
 python tools/storyboard_preview.py --project PROJECT --out-dir PROJECT/previews/storyboard/pack01 pack --draft PROJECT/previews/storyboard/draft01 --renders PROJECT/previews/storyboard/render01
 ```
 
-产物为 `previews/storyboard/pack01/storyboard-01.png`、`storyboard-02.png`……以及 `pack.json`（`storyboard-preview/v2`）。`pack` 会核对：所有计划镜头与动作时刻覆盖且顺序一致、每个 packet 的导演内容指纹与当前 `project.json` 一致、渲染来源一致、图片哈希与最小尺寸有效、运行时预演承接已记录、宫格页覆盖全部镜头。对声明了动作时刻的 Shot，`pack` 还会按 Scene 时钟顺序把该 Shot 的动作静帧合成 Job 专用**动作宫格**（纯图、无文字、无边框、无编号，每张最多九格；单张时命名 `action-<job>-shotNN.png`，超过九格时按同一顺序拆成 `action-<job>-shotNN-01.png`、`-02.png`…），并把文件、哈希、`part`/`parts`、面板数、control 与逐格 `image_sha256` 写入 `pack.json` 的 `action_montages[]`（校验时合并同一 Shot 的各页，逐格核对与当前计划一致）。随后必须实际查看这些纯图分镜页（或逐张预演图）并用正常导演分镜眼光检查：人物身份与服装、场景与道具、姿态/心理状态与行动逻辑、左右站位与轴线、机位/景别/构图、跨镜连续性，以及画面是否与对应镜头的 H3 提示词和台词意图一致；不得只凭清单存在或测试通过宣布检查完成。发现错位时回到导演计划、H3 正文或 still 转写修正；动作/姿态/状态/场景/机位变化须重新构建、`prepare`、渲染受影响镜头、重新 `pack`，旧回执自动失效。检查确认后签发回执：
+产物为 `previews/storyboard/pack01/storyboard-01.png`、`storyboard-02.png`……以及 `pack.json`（`storyboard-preview/v2`）。`pack` 会核对：所有计划镜头与动作时刻覆盖且顺序一致、每个 packet 的导演内容指纹与当前 `project.json` 一致、渲染来源一致、图片哈希与最小尺寸有效、运行时预演承接已记录、宫格页覆盖全部镜头。对声明了动作时刻的 Shot，`pack` 还会按 Scene 时钟顺序把该 Shot 的动作静帧合成 Job 专用**动作宫格**（纯图、无文字、无边框、无编号，每张最多九格；单张时命名 `action-<job>-shotNN.png`，超过九格时按同一顺序拆成 `action-<job>-shotNN-01.png`、`-02.png`…），并把文件、哈希、`part`/`parts`、面板数、control 与逐格 `image_sha256` 写入 `pack.json` 的 `action_montages[]`（校验时合并同一 Shot 的各页，逐格核对与当前计划一致）。随后由用户实际查看这些纯图分镜页（或逐张预演图）并用正常导演分镜眼光检查：人物身份与服装、场景与道具、姿态/心理状态与行动逻辑、左右站位与轴线、机位/景别/构图、跨镜连续性，以及画面是否与对应镜头的 H3 提示词和台词意图一致；不得只凭清单存在或测试通过宣布检查完成。发现错位时回到导演计划、H3 正文或 still 转写修正；动作/姿态/状态/场景/机位变化须重新构建、`prepare`、渲染受影响镜头、重新 `pack`，旧回执自动失效。检查确认后签发回执：
 
 ```bash
-python tools/storyboard_preview.py --project PROJECT approve --pack PROJECT/previews/storyboard/pack01/pack.json --reviewer "导演/独立审阅者标识" --notes "实际检查过的镜号与结论"
+python tools/storyboard_preview.py --project PROJECT approve --pack PROJECT/previews/storyboard/pack01/pack.json --reviewer user --notes "实际检查过的镜号与结论"
 ```
 
-`approve` 写入 `task/storyboard-preview.json`，绑定当前 `project.json` 执行配置哈希、全部镜头图片与哈希、内容指纹、宫格页哈希、动作宫格 `action_montages` 及审阅人/说明。审阅人可以是导演或独立视觉审阅者，这只是**预演视觉确认**：不替代 G2/G3 提示词审核，也不因这里写“导演”而放宽 G2/G3 的独立要求。之后按范围跑 `h3av check --stage build` / `h3av run`；任何 `project.json` 变化都会使回执 STALE 并阻断——若只是参考编号/绑定位置变化，重新 `pack`（复用原渲染）并 `approve` 即可；若是导演内容变化，须重渲受影响镜头。此回执只证明真实图片已生成、覆盖完整并经视觉确认，不替代 G1/G2/G3 提示词独立复核；普通预演宫格不会自动升级为视频输入。
+`approve` 写入 `task/storyboard-preview.json`，绑定当前 `project.json` 执行配置哈希、全部镜头图片与哈希、内容指纹、宫格页哈希、动作宫格 `action_montages` 及审阅人/说明。默认由用户审阅。只在用户明确授权主窗口看图时用 `--reviewer ai --ai-image-authorization "用户原话及授权范围"`，提示词独立审查者不得看图，这只是**预演视觉确认**：不替代 G2/G3 提示词审核，也不因这里写“导演”而放宽 G2/G3 的独立要求。之后按范围跑 `h3av check --stage build` / `h3av run`；任何 `project.json` 变化都会使回执 STALE 并阻断——若只是参考编号/绑定位置变化，重新 `pack`（复用原渲染）并 `approve` 即可；若是导演内容变化，须重渲受影响镜头。此回执只证明真实图片已生成、覆盖完整并经视觉确认，不替代 G1/G2/G3 提示词独立复核；普通预演宫格不会自动升级为视频输入。
 
 ### 第三步：复杂动作参考进入 H3 输入（P0-C / P0-D）
 

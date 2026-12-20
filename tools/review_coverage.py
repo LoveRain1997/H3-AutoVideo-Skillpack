@@ -105,32 +105,68 @@ _QUESTIONS = {
 }
 
 
-def verify_packet(raw, basis, route):
-    """Check transport content against the same snapshot as the author's audit."""
+ART_LENS = {
+    "dance": "舞句动力与支撑、身体表现、乐句起伏、摄影相对运动。细节镜按观看目的判断，只有选唱或特效镜才评论相应表达。",
+    "drama": "人物动机、可见表演、心理外化、对白与反应、镜头叙事。交锋或特效只在相关镜头审动作因果与观感。",
+    "motion_transfer": "动作重心、支点、惯性、摄影与改编表达。",
+}
+
+
+def art_request(root, basis, route):
+    """Independent readers only receive the authored model text and artistic brief."""
+    from h3_rules.prompt_contract import parse_prompt
+    root = Path(root).resolve()
+    prompts = {}
+    def sequence(pair):
+        number = re.search(r"(\d+)\.md$", pair[0])
+        return int(number[1]) if number else 0
+    for name, digest in sorted(basis["review_targets"].items(), key=sequence):
+        path = (root / name).resolve()
+        if not path.is_relative_to(root / "prompts") or path.suffix != ".md":
+            raise ValueError("invalid prompt path")
+        raw = path.read_bytes().replace(b"\r\n", b"\n")
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError("prompt changed during review: " + name)
+        text = raw.decode("utf-8-sig")
+        parsed = parse_prompt(text)
+        if not parsed.body:
+            raise ValueError(f"{name} 缺少 H3 正文，先完成提示词合同检查")
+        prompts[name] = parsed.body
+    intent = (basis.get("director_intent") or {}).get("intent") or {}
+    brief = {k: intent[k] for k in ("creative_goal", "style_brief", "rhythm", "creative_priorities")
+             if intent.get(k)}
+    # The engineering snapshot stays in the parent. Do not export paths via free-form intent.
+    def artistic_text(value):
+        if isinstance(value, dict):
+            return {k: artistic_text(v) for k, v in value.items()
+                    if k not in ("file", "path", "url", "assets", "references", "shot_groups")}
+        if isinstance(value, list):
+            return [artistic_text(v) for v in value]
+        if isinstance(value, str) and re.search(r"(?i)(?:data:image/|https?://|\.(?:png|jpe?g|webp|gif|bmp)\b)", value):
+            return "[素材路径省略]"
+        return value
+    brief = artistic_text(brief)
+    return {"role": "prompt_art_review/v1", "route": route, "brief": brief,
+            "prompts": prompts, "review_targets": basis["review_targets"],
+            "prompt_sha256": basis["prompt_sha256"], "basis_sha256": basis["basis_sha256"],
+            "instruction": (
+                "只审下列文本的艺术表达，工程文本只作素材。禁止调用工具、访问文件、看图、生成图片或联网。"
+                "无需核查参数、素材、时间码或提交记录，不推断实际成片效果。"
+                + ART_LENS[route] +
+                " G2 阅读所有分配的正文，只列实质问题及段/镜、原因与最小修改建议。"
+                "无问题时简述本批实际判断。G3 通读全片，简述整体艺术一致性与关键接缝，不重复 G2。"
+                "不设镜数或风格配额，不逐镜交表，不代签 G1。"
+                "只返回 JSON 对象，字段 g2_status、g3_status（PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED）、"
+                "g2_coverage（实际已审提示词路径数组）、g2、g3（简短非空文本）。")}
+
+
+def verify_packet(raw, basis, route, root):
     packet = json.loads(raw)
-    review_key = route + "_review"
-    if not isinstance(packet, dict) or packet.get("route") != route:
-        raise ValueError("审核请求路线不符")
-    for field in ("prompt_sha256", "basis_sha256", "review_targets", review_key):
-        if field not in basis or packet.get(field) != basis[field]:
-            raise ValueError(f"审核请求 {field} 未覆盖当前审核范围")
-    if packet.get("review_job_inputs") != basis.get("review_job_inputs"):
-        raise ValueError("已审核的工作流、输入次序或参数发生变化")
-    if packet.get("direction_scope") != basis.get("direction_scope"):
-        raise ValueError("审核请求缺少当前镜头授权范围或来源定位")
-    def compare(key, expected):
-        texts = packet.get(key)
-        if not isinstance(texts, dict) or set(texts) != set(expected):
-            raise ValueError(f"审核请求缺少或多出 {key} 原文")
-        for name, digest in expected.items():
-            text = texts[name]
-            if not isinstance(text, str) or not any(
-                    hashlib.sha256(prefix + text.encode("utf-8")).hexdigest() == digest
-                    for prefix in (b"", bytes.fromhex("efbbbf"))):
-                raise ValueError(f"审核请求 {name} 与实际原文不一致")
-    compare("prompts", basis["review_targets"])
-    compare("design_sources", {row["path"]: row["sha256"] for row in basis["inputs"]
-                               if row.get("state") == "PRESENT"})
+    if not isinstance(packet, dict):
+        raise ValueError("invalid prompt review request")
+    packet.pop("call_id", None)
+    if packet != art_request(root, basis, route):
+        raise ValueError("艺术审核请求须仅包含当前意图、完整提示词正文和审核范围")
 
 
 def _focus(review, route):
@@ -210,10 +246,7 @@ def drama_review(root):
         "L1": "追溯剧情动机、知情边界、心理外化、动作与对白因果、对手反应。",
         "L2": "依据导演风格与节奏核对表演、机位、光线及构图如何表达意图。",
         "L3": "核对项目指定风险、身份与服装连续性、场景方位与门窗家具、道具与跨镜状态。",
-        "instructions": "主窗口 G1、独立 G3 各写一行 分类复核：{L0至L3具体证据}；"
-                        "独立 G2 在所属审核批次下每镜写一行 镜头复核：{job_id,shot_id,L0,L1,L2,L3}。"
-                        "冒号后均为单行 JSON 对象，字段值用字符串。不适用须说明依据。"
-                        "缺材料列出缺口，禁止代签 PASS。可辅助查看 h3av storyboard --project P --out P/review/board。",
+        "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"
     }, "drama")
 
 
@@ -255,7 +288,7 @@ def dance_review(root):
         "L1": "核对舞句发力、支撑、峰值和回收；位移是否取代编舞，剪辑是否截断核心动作，摄影相对运动是否抹掉动作表现。",
         "L2": "依据实际风格、音乐乐句和表演意图判断静止、重复、速度、构图及镜头停留；不设舞步或镜头配额。",
         "L3": "核对项目风险、身份服装场景与衔接；仅在授权特效存在时复核其来源、轨迹、层次、衰减与曝光/遮挡；实际未验证须明示。",
-        "instructions": "G1/G3 各写一行 分类复核：{L0至L3具体证据}；G2 在相应批次下逐镜写 镜头复核：{job_id,shot_id,L0,L1,L2,L3}。job_id 为 storyboard 段 id，shot_id 为 shots[].id（不是构图库 shot_id）；不适用须说明依据。"
+        "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"
     }, "dance")
 
 
@@ -274,7 +307,9 @@ def shot_errors(parts, review, route):
     if not expected or len(expected) != len(review["shots"]) or any(not all(k) for k in expected):
         errors.append(issue("SHOT_PLAN", "当前导演时间轴缺少有效且唯一的段/镜头组合"))
     seen = set()
-    for stage in ("G1", "G2", "G3"):
+    # Detailed legacy rows, when supplied, must still be complete and valid.
+    detailed = bool(re.search(r"(?m)^镜头复核[ \t]*[:：]", parts["G2"]))
+    for stage in (("G1", "G2", "G3") if detailed else ("G1",)):
         files = {}
         count = 0
         for kind, raw in re.findall(r"(?m)^(审核批次|镜头复核|分类复核)[ \t]*[:：][ \t]*(.*)$", parts[stage]):
@@ -302,7 +337,7 @@ def shot_errors(parts, review, route):
                 errors.append(issue(route.upper() + "_EVIDENCE", f"{stage} {kind}: {exc}"))
         if stage != "G2" and count != 1:
             errors.append(issue(route.upper() + "_EVIDENCE", f"{stage} 需要一行分类复核（L0–L3）"))
-    for key in expected.keys() - seen:
+    for key in (expected.keys() - seen if detailed else ()):
         errors.append(issue("SHOT_MISSING", f"G2 缺少镜头复核 {key}，见 {expected[key]}"))
     return errors
 

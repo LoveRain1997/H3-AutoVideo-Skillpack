@@ -2,40 +2,17 @@
 
 > 本文件是 G1/G2/G3 语义审核范围、覆盖合同与回执格式的唯一权威。独立审查者的调用与独立性口径见 `core/quality/review-protocol.md`；产物所有权见 `core/quality/deliverables.md`；短剧构建后的真实图片分镜预演另按 `IMAGE_GEN.md` 合同执行，不能用本审计替代或豁免。
 
-## 舞蹈与短剧必做的分类审查
+## 0. 职责与范围
 
-1. **G1（写作前）**：主窗口读取 `h3av audit-basis --project P` 的 `dance_review` / `drama_review`，对照原文、导演意图、场景资产、分镜与时间轴，核对每个 Job 的镜头和文件，按下文 L0–L3 写设计证据。
-2. **生成审核请求**：写词后生成 `task/prompt-review-request.md`（`python dance-quality-system/build_review_request.py --route dance --project P --prompt-audit --write`；`h3av review audit` 也会生成同一文件）。请求包含当前 `basis_sha256`、`prompt_sha256`、当前路线的 `dance_review` / `drama_review`、原文范围、导演意图、计划、资产及槽位、每段实际提示词和可用执行参数；提供可访问原文或正文，禁止只发摘要或主审结论。**不得写入或复用艺术评审的 `task/review-request.md`。**
-3. **G2/G3（写词后）**：交宿主原生独立子代理或独立会话（无此能力且无授权外部路径时记 `NOT_RUN`）；已审但独立性无法验证记 `UNVERIFIED`。不得降级 `SELF_REVIEW` 或写 `PASS`。独立审查者逐镜做 G2，再按完整时间轴做 G3，检查跨段状态、情绪与动作因果、空间和声音交接。以下要求可直接交给审查者。
+- G1 由主窗口对照用户需求、原始母稿、导演意图、参考权责、能力和时间轴。舞蹈与短剧写一行 `分类复核：{"L0":"事实","L1":"业务","L2":"风格","L3":"风险"}`，用本次实际证据替换示例。脚本负责参数、哈希、音轨、槽位及实际提交校验。
+- G2 由独立审稿人阅读本批全部 H3 正文，仅审艺术性。舞蹈关注舞句、音乐表现、身体与摄影；短剧关注动机、心理外化与表演；其他专项按镜头取舍。每批一句实际判断，只有问题写段/镜、原因与最小修复。不交逐镜 L0–L3 表。
+- G3 通读全片提示词，仅简评整体艺术发展和关键接缝，不逐对复述。可由同一独立审稿人连续完成。独立性、调用与未执行状态按 `review-protocol.md`。舞蹈和短剧无法独立复核记 NOT_RUN，无法验证记 UNVERIFIED，均不能放行。
 
-### 从导演依据追到实际提交
+## 1. 纯文字投喂
 
-G1 对照 direction_scope.shots[].source 及原字段，检查全片视觉决定、场景约束、镜头组目的与参考预算是否足以拍摄。按依赖选取准备、接触、制动、动态高潮、交接等预演节点，单页至多九格。已有短剧 generate 全镜预演照常执行。预演通过只代表可供判断，正式引用另核 Job、Shot、节点、asset_id、控制模式、顺序及摘要。永久人物、场景、装备母图保留原权威。
+运行 `python dance-quality-system/build_review_request.py --route dance --project P --prompt-audit --write --summary`，换成实际路线。给审稿人传保存的请求正文，勿传工作区、图片、素材清单、执行参数、全量母稿、G1 意见或聊天历史。关闭审稿人工具权限，禁止读图、访问项目、联网和生图。默认由用户自行查看本地预演图。仅用户明确请求时主窗口可按范围看图，提示词审核仍保持纯文本。
 
-G2 独立质疑艺术设计、可执行性及案例迁移，逐镜核授权，防止前一画风或身份渗入下一媒介。G3 从母稿定位逆查整部作品与各 Job 正文，记录遗漏、矛盾、无授权新增。缺陷在原证据里写原字段路径、时间与镜头、实际原句、严重性、受影响节点和修复位置。只改局部提示词时保留可单独归属的未变镜头证据；检查相邻接缝与依赖，G3 重新核对最终集合。缺少执行证据不得推断模型已收到，缺成片观察不得认定艺术通过。
-
-### 按业务分配独立审核
-
-用 `task next` 给出的 `prompt_review_request` 命令保存完整请求。加 `--summary` 时主窗口只接收路径、哈希和数量。宿主独立审查者必须能读取该文件；无法访问就提供完整内容，不能只给摘要。优先让同一位独立审查者一次读取共用母稿，连续完成 G2 和 G3。G1 由主窗口保留。
-
-- G2 逐镜使用当前路线的 `shots[].focus` 查询同包 `questions`。同 Job 的参数、画幅和参考槽核一次，其他镜可明确引用该证据并写差异，保留逐镜 L0–L3。专项题只在适用镜头展开。索引是导航，若正文擅加台词、特效或人物，仍要指出。
-- 短剧按 `line_ids` 回查原句。画内对白核可见发声，画外对白核听者与声源，内心声核知情边界和表演，续句核接缝，静默镜按画面任务判断。攻防、声音与特效只核时间窗内实际承担的阶段。未知时间窗须回查母稿。
-- 演唱按 `dance_review.singing` 核对用户选择与实际覆盖。G2 核对唱词、段内起止、可见发声人、冲突禁令及转头遮挡，G3 核跨镜续唱与交付母带。只选重点句时不可把其余有原唱的句子计为漏唱。字符对齐是估计，只有整句时间的片段不得声称精确同步；材料不足时保留未验证项。
-- 舞蹈按段内 `motion_refs` 核舞句相位和摄影；细节镜看切入和返回是否损失核心动作。知识选择不代表特效授权。
-- G3 独立通看全片，举跨镜证据说明关系和状态发展或舞句与音乐结构。发现问题指向母稿、资产、能力或具体提示词，不重抄 G2。
-
-> 短剧：从原始剧情还原本镜人物知道什么、想做什么、观众应看见什么。L0 逐项对照时间与时长、素材和槽位、实际输入、运行时参考职责、音轨归属、实际画幅及执行参数。L1 核对动机如何通过表演、对白、对手反应和心理外化呈现。L2 结合指定风格判断节奏、机位、光线和构图是否支持该表达。L3 核对项目风险、身份与服装连续性、场景方位与门窗家具、道具及跨镜状态变化。指出证据位置和具体发现，不适用时说明理由。材料不足如实记 `PARTIAL` 或 `UNVERIFIED`，发现问题定位到 Job、镜头和修复位置，修复后重新核对。避免镜头配额、固定运镜、词表打分。
-
-在 `task/prompt-audit.md` 表头记录真实的 `审计方式`（`HOST_SUBAGENT` / `HOST_SESSION` / 兼容 `HOST_INDEPENDENT` / `EXTERNAL_EXPLICIT` / `SELF_REVIEW`）、`评审调用`（实际调用或独立会话证据）和 `评审请求 SHA256`（`task/prompt-review-request.md` 原始字节摘要）。**独立性（执行方式与调用证据）和 G1/G2/G3 结论是两个维度**：脚本只能核对字段、请求哈希与结论枚举，记录 `RECORDED_NOT_ATTESTED`，不能证明审查者身份或艺术结论；`SELF_REVIEW` 不得写成独立通过。舞蹈/短剧无法调用独立审查者时 G2/G3 记 `NOT_RUN`，已审但独立性无法验证记 `UNVERIFIED`，保留为未通过状态等待复核。
-
-舞蹈：L0 核对素材、拍点与时间，L1 核对舞句与摄影相对运动，L2 核对实际音乐/风格表达，L3 核对项目实际风险和授权专项（无特效不读特效风格知识）。依据 audit-basis 的 dance_review。
-
-G1 和 G3 正文各一行分类复核。G2 每个审核批次下，按该批文件中每个 job_id 与 shot_id 组合各写一行镜头复核。同一镜头跨 Job 时分别核对。舞蹈以 audit-basis 的 dance_review.shots 为准：job_id 为 storyboard.segments[].id，shot_id 为 shots[].id（不是构图库 shot_id），覆盖真实镜头而不是要求额外镜头。以下单行 JSON 仅示意格式，省略号必须换成实际依据。
-
-```text
-分类复核：{"L0":"…","L1":"…","L2":"…","L3":"…"}
-镜头复核：{"job_id":"S01","shot_id":"SH01","L0":"…","L1":"…","L2":"…","L3":"…"}
-```
+长片可在宿主允许时并行分批。先保存完整请求，再以同一命令去掉 `--write --summary`，用 `--g2-batch 1/4` 至 `4/4` 分别取得各批输入。按实际完成范围登记各批及独立调用证据，所有批次须对应同一完整请求摘要。G3 只做一次全片复核。批数按需要决定。
 
 **审核覆盖合同（现行）**：不增加审核轮次、文件、评分或关键词门禁。G1、G3 必须各有实际判断正文；G2 每批在现有章节登记真实已审文件及当前指纹，支持一批审多段：
 ```text
@@ -48,49 +25,11 @@ G1 和 G3 正文各一行分类复核。G2 每个审核批次下，按该批文�
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 
-**首帧语义审核（dance / drama）**：G1 核对首帧设计与动作、摄影距离、剧情/连续性；G2 核对实际时间轴首帧处理是否落实且不显示原图到新构图的变形过程；G3 核对原图权威、派生图职责、全片一致性。逐一比较相邻生成段落的落幅与起幅：动作相位、支撑、方向、速度/动量、机位轨迹、拍点/对白与场景状态；核对后续非继承策略的 boundary_tradeoff 是否在实际 H3 正文中落实。特别防止反复出现开场预备动作、人物复位、突然拉远、重新入戏及无设计依据的剪辑跳变。允许有意匹配剪辑、新角度和叙事跳跃，不以首帧次数或是否生图评分。`0.00–0.01s` 只是 Ref2VA 语义实验，不是原生能力。不得用关键词、图片尺寸或脚本分数替代语义审核；无法识图不得声称实际画面通过。
+## 2. 主窗口设计与修复备查
 
-
-> 权威源文档（单一来源）。G1 由主窗口完成；舞蹈/短剧 G2/G3 必须使用宿主已有原生独立子代理或独立会话，无法调用时 G2/G3 记 `NOT_RUN`（已审但独立性无法验证记 `UNVERIFIED`）；动作迁移及 G10 优先使用宿主已有原生独立子代理，其次独立会话，不要求另一品牌或模型。独立性的统一口径与证据边界见 `core/quality/review-protocol.md`；禁止为审查探测、安装、登录其他 AI 或访问其配置、凭据、模型缓存。
-> 配套规范 `core/quality/h3-prompt-integrity.md`；权限制度 `core/quality/director-sovereignty.md`；权限边界 `core/quality/README.md`。
-> Rev.2 · 2026-12-20 · **审计对象是设计资料与提示词文本，不是生成后的视频。**
-
-## 0. 审计阶段（G1 / G2 / G3 衔接）
-
-三道检查的完整制度见 `core/quality/director-sovereignty.md`，本文件定义 **G2 / G3 的审计方法**，并在 §4 定义 **G1/G2/G3 的交付回执格式与门禁**：
-
-| 阶段 | 谁做 | 时机 | 本文件是否定义方法 |
-|---|---|---|---|
-| **G1 写作前检查** | 主窗口创作主体 | 本轮写作之前，查设计完整性与本轮范围 | 否（见主权文档 §3） |
-| **G2 每批语义审计** | 舞蹈/短剧：独立审查者；动作迁移：当前 AI 或宿主已有独立审查者 | 每批（含单段特例）提示词写完，对照对应母稿切片 | **是——下面的完整指令** |
-| **G3 全片一致性审计** | 舞蹈/短剧：独立审查者；动作迁移：当前 AI 或宿主已有独立审查者 | 全部批次完成后，检查跨批状态与交接 | **是——同一套指令 + 跨批输入** |
-
-G2 的审计对象可以是**一段**也可以是**一批**（批是段的推广，指令不变）；G3 把各批放回完整时间轴、输入前后批交接状态。两者都须实际执行。宿主原生独立能力可用时必须使用；仅动作迁移/Galgame在不可用或调用失败且无其他已授权独立路径时才自审，并在现有回执正文说明原因。独立会话不是安装依赖。**脚本不参与语义审计；G1/G2/G3 只管生成前设计与提示词，不用 JSON PASS 冒充质量 PASS。生成后可通过现有 film-review 查真实视频；普通运行时参考按预定时间轴由脚本抽帧并绑定，不要求 AI 观察源帧或视觉验收才能继续。未观察的画面如实记未验证；用户另有明确确认条件时单独遵守。**
-
-## 1. 审计输入（只给这些，不给别的）
-
-1. 全局导演设计（唯一权威母稿，G2 用它逐项对照，禁止把母稿压缩成摘要）。
-2. 当前批次（或单段）原始素材和参考图职责。当前 AI 用 audit-basis 的 material_read_plan 逐项读取适用的原始文本（剧本、歌词、创作资料等），对照母稿与提示词；哈希和设计摘要不代替原文。可选外部审查默认仅发送原有设计/提示词与素材指纹；只有用户明确同意发送已声明的项目原始文本时，才在 reviewer-command 前加 --include-source-text。material_review_access 标记实际传入的文本与仅有指纹/元数据的材料，不得据未提供的正文判断忠实度。不会自动发送媒体或扫描私人库。
-3. 当前批次（或单段）H3 最终提示词。
-4. 当前批次（或单段）镜头和动作计划。
-5. 前后批次（或段）的状态交接信息。
-
-## 2. 完整审计指令（原文，作为唯一权威）
+下列原有专业检查只供主窗口按问题查阅，不附加给 G2/G3，不要求逐条输出。素材依据用用户声明与工程合同，不能擅自看图。
 
 ```text
-H3 PROMPT SELF-AUDIT — TEMPORAL & SPATIAL CONSISTENCY
-
-Act as an H3 prompt consistency auditor for this review pass. If you authored the work, this is self-review; do not claim independent review. Reload the original evidence and challenge the design rather than repeat prior conclusions. Your responsibility is to challenge both the underlying design decisions and the authored prompt before generation: reasonableness, reference authority, causal continuity, proportionality of the chosen method, and feasibility with available evidence. Do not treat the director plan as infallible. You are NOT the creative director. Do not redesign the scene, invent actions, or simplify the director's intent. Your task is to determine whether every instruction can coexist in the same physical scene and whether the timeline describes a feasible sequence of visual states.
-
-0. Design Reasonableness (G1/G2/G3, same review pass)
-Check the user's actual objective and authorization first. Compare the intended outcome with the design and the simplest adequate feasible alternatives, without requiring the cheapest or simplest choice. Identify unnecessary redesign, unsupported assumptions, accidental state resets, and avoidable conflicts. If a design is wrong, report the exact plan location and return to the director; if a required state asset is missing return to asset preparation; if the chosen method is unsupported return to capability decision; only prompt-expression defects belong to prompt repair. Distinguish an explicitly planned future dependency from a missing execution prerequisite. If actual capability or media evidence is not supplied, state what is unverified. Do not create another mandatory review pass or impose creative quotas.
-
-0A. Artistic Expression (within existing G1/G2/G3; dance/drama)
-G1: Challenge the underlying artistic choices, not just missing fields. Read the complete unit, declared director intent, and actual source evidence. Ask how the proposed representative phrase or dramatic block realizes the intended viewer experience, how character/music/story shapes it, and whether a feasible alternative would materially improve it. Interchangeable stock gestures or coverage may undermine specific intent. Deliberate simple, static, repetitive or abstract treatments are valid when they serve the declared intent; do not penalize slow, fast, locked, moving, silent or scored choices by themselves. Return concrete design contradictions or omissions to the mother plan; purely artistic preference is REVIEW advice, not a new gate.
-Dance-specific countercheck: reconstruct the complete musical movement phrase from composition and storyboard. For every planned shot compare actual visible initiation, weight transfer, articulation, peak and recovery, and whether the cut preserves the intended phrase or replaces it with repeated entry/settling. Travel, posing, stillness and inserts are valid only as purposeful choices; if the requested dance has become a walk-through, FIX the plan or the prompt that lost the movement. Examine camera/body relative speed and framing; never require fixed shot durations or banned verbs. For authorized VFX, check visible mechanism, timing, source, shape, propagation, attenuation and exposure/occlusion; do not load VFX or combat aesthetics when excluded. An untested risk is not a verified render.
-G2: Compare the actual timed prompt with the declared director intent and chosen expressive mechanisms: movement initiation/weight/recovery and rhythmic articulation, actor tactics and reaction, viewpoint and reveal, focal/space transition, sound cue and visible result as applicable. A fluent summary with the same nouns can lose nuance and causal relationships. Identify exact text and upstream location. Lost required design or contradiction is FIX; optional enhancement is advice. Do not add unauthorized style or count artistic features.
-G3: Read all current prompts in whole-work order. Test artistic buildup, meaningful return/contrast, information and emotional timing, visual rhythm and boundary continuity against the original objective and declared intent. Locate concrete interchangeable, diluted or disconnected intervals and explain the effect on viewing; revise plan or prompt at the right layer if it fails the actual design. No fixed score, mandatory novelty, shot count, added review round, or evidence of actual render from text. Use the existing review prose and statuses.
-
 0B. Dynamic Style & Task Audit (L0–L3, within this same pass)
 First read the resolved `director_intent` supplied in the review request (or the route master's embedded `director_intent` / compatible legacy fields). Do not impose an undeclared default style. Apply only the layers relevant to this task and work:
 - L0 Common facts (all tasks): timeline legality, reference authority and slot ownership, audio binding, capability and actual parameter consistency.
@@ -276,55 +215,12 @@ Absolute Restrictions
 
 ## 3. 审计结果如何落地
 
-- `PASS`：段落进入构建流程。
-- `FIX`：按 D 项最小修复指令改当前段，改完重跑 affected 指令的 Final Recheck（E 项），再跑一次 G2。
-- `BLOCK`：当前段不得交付；先修复，再 G2；修复引入新矛盾时继续修，直到无 BLOCK/FIX。
-- `REVIEW`：交导演判断，不自动改；导演决定后按决定执行。
-- `Unverified Assumptions`（C 项）单列，不当成错误，也不当通过证据。
-
-审计回执统一写入 `task/prompt-audit.md`：G1 用 `## G1 — Design Readiness` 分章、G2 用 `## G2 — Batch Prompt Integrity` 分章、G3 用 `## G3 — Whole-Work Consistency` 分章，一段一节；这是提示词一致性审计的文本回执，不建 JSON、不打分，但文件头必须写 `审计对象 SHA256`，由脚本对当前提示词集重算并比对——提示词一改，旧回执立即变成 STALE，必须重审。它与艺术评审 `task/art-review.md` 是两份不同的回执：前者判可执行事实是否互相矛盾（BLOCK/FIX 必须修复），后者给艺术与整体方案合理性建议（不以分数阻断、用户决定艺术取舍）；其中发现的明确语义/授权/能力矛盾转回既有相应合同修复。不得把 G1/G2/G3 写进 `task/art-review.md`，也不得用艺术评审替换 G1/G2/G3。审计者不得替用户决定创作方向，用户保留最终取舍。
-
-输出范本（教学用，非通用检查表）：`core/quality/examples/prompt-self-audit-sample-input.md` + `prompt-self-audit-sample.md`，展示如何引原句举证、分 BLOCK/FIX/REVIEW、给最小修复与 Final Recheck。
+只在实际审完当前范围后记录 PASS。FIX 或 BLOCK 给出最小可执行修复，主窗口处理后重审受影响范围，G3 对最终版本复核。模板见 `templates/prompt-audit.template.md`。不得自动转移旧 PASS。
 
 ## 4. 交付回执格式与门禁
 
-`task/prompt-audit.md` 是 dance / drama / motion_transfer 在 `prompts`、`build`、`generate` 范围的必交产物；`design_only` 不要求。模板见 `templates/prompt-audit.template.md`。
-
-文件头必须逐行写明：
-
-```text
-审计对象：<哪些提示词/版本/段号>
-审计对象 SHA256：<当前提示词集哈希；提示词一改即失效>
-审计依据：<母稿、storyboard/plan、素材、Skill 原文>
-审计依据 SHA256：<h3av audit-basis 输出的 basis_sha256>
-审计方式：<HOST_SUBAGENT | HOST_SESSION | HOST_INDEPENDENT(兼容) | EXTERNAL_EXPLICIT | SELF_REVIEW>
-评审调用：<实际子代理/独立会话标识或外部调用回执证据；未实际调用时填 NO_CALL_RECORDED，不填结论枚举>
-评审请求 SHA256：<task/prompt-review-request.md 的原始字节 SHA256>
-G1 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
-G2 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
-G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>
-```
-
-并保留三章：`## G1 — Design Readiness`、`## G2 — Batch Prompt Integrity`、`## G3 — Whole-Work Consistency`。G1 是主窗口写作前的设计就绪声明（导演设计、时间轴、人物/表演/镜头/空间状态、本轮范围是否完整），由写作主体在开写前判定；舞蹈/短剧 G2/G3 由独立审查者判定，其他路线按实际审查者判定。按上述枚举记录 `审计方式`、`评审调用`、`评审请求 SHA256`；`评审调用` 只填实际调用证据，未实际调用写 `NO_CALL_RECORDED`，不把 G1/G2/G3 结论枚举填进该栏；独立方式是执行/证据维度，PASS 是审查结论维度。PASS 只表示本次对应语义审查已完成且未留阻断，不等于独立评审通过或实际成片合格。三条的 `BLOCK` / `FIX` 必须在 `task/prompt-audit.md` 内给出修复位置与 Final Recheck，未解决时结论不得写 `PASS`。审核状态只使用 `PASS / FIX / BLOCK / REVIEW / NOT_RUN / PARTIAL / UNVERIFIED / WAIVED`，不得写“待审/等待复核/基本通过”等自然语言状态。
-
-在实际 G1/G2/G3 审核开始前，用 `python scripts/h3av.py audit-basis --project P` 读取当前 prompt_sha256、basis_sha256 和实际输入清单（task next 同时提供命令）。结束时重新核对快照没有变化，再填写两个哈希。依据哈希从当前路线已登记的 ai_authored 设计产物（除提示词、仅执行用能力注册表）及 v2 素材解析器观察到的声明素材证据派生；覆盖缺席/新增设计文件、现有导演母稿、参考权责、时间轴及用户要求。旧版 creative_context 仅绑定声明，不冒充已验证素材。派生 Job context 继续由现有新鲜度检查负责；不把审核文件、运行日志、生成配置或 computed 时间戳写进依据哈希。任何依据变化使现有整份审计不再具有当前 PASS 资格；独立审核可以复用仍适用的证据，但须实际重审受影响范围及全片交接后再登记。旧回执缺依据哈希须补做审核，而非机械补字段。哈希只能证明当前输入一致，不能证明 AI 执行过独立审核。
-
-上面的尖括号是格式占位符，不是默认可抄的结论。`审计对象`、`审计对象 SHA256`、`审计依据` 和三条结论都必须逐项替换；保留 `<...>` 会被 `tools/check_deliverables.py` 以占位符错误阻断，不能靠空模板过门禁。`审计对象 SHA256` 必须等于脚本对当前 `prompts/seg*.md` / `prompts/job*.md` 重算的集合哈希，提示词改动后旧值立即失效。
-
-`NOT_RUN` / `PARTIAL` / `UNVERIFIED` / `WAIVED` 可以如实记录，但不得写成 `PASS`；此时可以交付明确标注的草稿，不得声称提示词已最终验收或进入正式生成。
-
-`tools/check_deliverables.py` 只做客观合同检查：三章有正文，实际审核批次覆盖全部当前目标及指纹，审计对象/依据当前、实际审核方式已登记，结论为 PASS。它不判断审计写得是否深刻，也不按关键词判断镜头艺术；语义质量仍由实际审查的 AI 负责。
+使用现有 `task/prompt-audit.md`，登记当前对象、依据、哈希、审计方式、评审调用、完整请求 SHA256、G1/G2/G3 结论和 Final Recheck。状态使用 PASS / FIX / BLOCK / REVIEW / NOT_RUN / PARTIAL / UNVERIFIED / WAIVED。旧逐镜记录若继续提交仍须完整有效。旧全量审核包须按纯文字合同重新生成并复核。
 
 ### 4.1 实际审核证据
 
-不另附步骤台账，不以 DONE 或文件读取记录代替审核。现有 G1/G2/G3 正文及 G2 批次范围指纹承担声明与证据；见首屏审核覆盖合同。
-
-主窗口按上文组织完整审查，写 `task/prompt-audit.md`；有艺术建议则写 `task/art-review.md`。宿主已有原生独立子代理或独立会话时必须直接调用，实际返回审查结果后记录 `HOST_SUBAGENT` 或 `HOST_SESSION`（兼容 `HOST_INDEPENDENT`），无须 CLI；主窗口保存真实覆盖、发现、修复及复核证据，可记录宿主实际提供的会话标识，不得编造。没有其他模型、CLI 或子代理不构成安装依赖。用户明确选定并授权外部 stdin/stdout 适配器时才使用可选 `h3av review audit`（参数见 CLI help，不属于默认任务命令），记录 `EXTERNAL_EXPLICIT`；该命令生成 `task/prompt-review-request.md` 与 `task/prompt-audit.md`，不覆盖艺术评审的 `task/review-request.md` / `task/art-review.md`。仅动作迁移/Galgame在原生能力不可用或调用失败且无其他已授权独立路径时记录 `SELF_REVIEW`，并在回执正文说明具体降级原因。主窗口须亲自完成 G1，程序不代签。未实际审查、证据不全或上下文不足如实写 `NOT_RUN` / `PARTIAL` / `UNVERIFIED`；舞蹈/短剧无独立审查者时 G2/G3 写 `NOT_RUN`，已审但独立性无法验证写 `UNVERIFIED`。若用户明确要求独立审核，`SELF_REVIEW` 不能满足该额外要求；外部调用仅证明进程返回和输入哈希，不证明实际独立性或模型理解，不签成片回执。脚本只核对字段、请求哈希、覆盖与结论枚举，对独立方式输出事实 `RECORDED_NOT_ATTESTED`，不宣称独立性已证明。
-
-- G1：实际母稿、时间轴、参考权责、当前写作范围及尚未解决的设计问题。涉及心理活动时核对是否无声/有声、说话身份、听觉权责、可见行为和后续知情状态已设计；无声戏不强制台词。短剧使用共享摄影执行卡；核对 Scene 持续状态、每个动作的持久变化、世界坐标与镜头坐标、固定机位理由和物理位置、Job 切分及状态锚点。单镜或合并 Job 是候选，不强制。
-- G2：实际审核的每批提示词路径、具体问题、设计或专业原文依据、修复位置和复核结果。只检查了部分文件就如实标 PARTIAL；没有实际审核才标 NOT_RUN。
-- G3：对照全部实际 Job 与当前提示词集合、Scene 状态快照/派生 handoff、连续性 anchor 与参考映射，检查遗漏、跨段状态、人物/场景/声音权责、整体叙事或编舞。对每个同场景接缝指出前一动作完成后的支撑、位置、道具、视线是否延续；新机位改变画面坐标不改变世界；离开画面的角色不消失。生成后状态验证不写成 G3 PASS。无必要的附加功能不强制采用，已明确放弃或未执行的事项在相关正文说明。
-
-脚本保持当前提示词集合 SHA256、实际交付结构、G1/G2/G3 状态和累计来源版本检查。不得把这些检查或 AI 的自述当成独立审核已经发生的证明。专业知识实际应用引用现有导演产物与 knowledge_trace，不新增审计副本、固定词表、命中数量或额外审批层。舞蹈按 audit-basis 的 adopted_motion_read_plan（外部评审包为 adopted_motion_sources 原文）回查实际采用条目，核对具体动作的支撑、发力、路径、峰值、回收及其改编理由如何在对应时间窗体现；编号/引句/来源登记不代替动作机制。只在实际声明借用时回查，不要求原创套用条目或全库阅读。
-
-旧全文回执和步骤台账门禁已退役。历史台账可保留作记录，但不作为当前验收证据；不要求补齐或复写 DONE。
+G1 主窗口实际核查。G2 每批记录已审文件及指纹、具体简评与必要修复。G3 记录全片艺术结论。文件、状态和调用声明不能证明理解或艺术质量。定位、授权、预演和最终成片验收各自保留原有执行检查。

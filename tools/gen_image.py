@@ -49,6 +49,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
+from local_image import local_url, open_local, check_graph
 from asset_canvas import SPACE_ROLES, SHOT_ROLES, SHEET_ROLES, set_native_size, purpose_size
 sys.path.insert(0, str(REPO / "tools" / "workflow-tools"))
 from ui_to_api import ui_to_api  # noqa: E402
@@ -66,16 +67,17 @@ MAX_REFS = 16
 def post(url: str, payload: dict) -> dict:
     req = urllib.request.Request(url, data=json.dumps(payload).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with open_local(req, timeout=120) as r:
         return json.loads(r.read().decode())
 
 
 def get_json(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=60) as r:
+    with open_local(url, timeout=60) as r:
         return json.loads(r.read().decode())
 
 
 def upload_image(base: str, fp: Path) -> str:
+    base = local_url(base)
     boundary = "----img" + uuid.uuid4().hex
     body = (f"--{boundary}\r\n"
             f'Content-Disposition: form-data; name="image"; filename="{fp.name}"\r\n'
@@ -85,7 +87,7 @@ def upload_image(base: str, fp: Path) -> str:
          f"--{boundary}--\r\n").encode()
     req = urllib.request.Request(base + "/upload/image", data=body, method="POST",
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with open_local(req, timeout=120) as r:
         out = json.loads(r.read().decode())
     if not out.get("name"):
         raise SystemExit(f"upload failed: {out}")
@@ -188,6 +190,7 @@ def fixed_steps(graph: dict, requested: int | None = None) -> int:
 
 def submit_and_save(base: str, graph: dict, outdir: Path, timeout: int) -> list[Path]:
     """Submit one API graph, wait for its history entry, download its images."""
+    check_graph(graph)
     pid = post(base + "/prompt", {"prompt": graph, "client_id": "gen-image"})["prompt_id"]
     print(f"  prompt_id={pid}")
     t0 = time.time()
@@ -207,7 +210,7 @@ def submit_and_save(base: str, graph: dict, outdir: Path, timeout: int) -> list[
             q = urllib.parse.urlencode({"filename": im["filename"], "subfolder": im.get("subfolder", ""),
                                         "type": im.get("type", "output")})
             dest = outdir / Path(im["filename"]).name
-            with urllib.request.urlopen(f"{base}/view?{q}", timeout=120) as r, \
+            with open_local(f"{base}/view?{q}", timeout=120) as r, \
                     open(dest, "wb") as f:
                 shutil.copyfileobj(r, f)
             saved.append(dest)
@@ -252,6 +255,8 @@ def main() -> int:
         print(f"text-to-image API written: {dest} (switch_15=true, reference chain unwired)")
         return 0
 
+    a.base = local_url(a.base)
+    check_graph(graph)
     if a.prompt_file:
         a.prompt = a.prompt_file.read_text(encoding="utf-8-sig")
     if not a.prompt or not a.prompt.strip():

@@ -1,5 +1,7 @@
 # H3 分路线执行细则
 
+**图片权限**　所有生图、重绘和分镜预演只走本机 ComfyUI 或本机 Tela 的已支持路线。禁止在线生图、宿主自带云生图工具、远程 API、代理转发及云端回退。本地不可用就保留提示词和待执行状态，不上传素材。默认由用户查看本地图并反馈；AI 不打开、预览、反推或识别图片，也不委派其他模型看图。仅用户明确要求 AI 查看时，主窗口按指定图片和目的读取。提供路径、授权生成、要求自检或授权一次读图均不代表授权其他读图。脚本本地校验格式、哈希、拼版和授权生成的素材输入照常执行。提示词独立审核始终只读文字。
+
 按路线和问题查阅，不是第二启动入口。共同创作、授权与执行合同适用当前唯一阶段流程；使用根 `SKILL.md` 的阶段流程；阶段来源范围及应用证据以 `references/agent-knowledge-use-protocol.md` 和实际阶段合同为准。
 
 用词以根 `TERMINOLOGY.md` 为准：IR、编译、合同、静态检查、门禁、回执、来源凭证、准入、能力解析、Scene/Shot/Job/Segment。它只约束人读文本与错误信息，不改 schema 字段名、代码标识符或文件名。
@@ -115,7 +117,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 定创意决策 | `references/creative-decisions.md` | `task/creative_decisions.json` |
 | 合同自检（写提示词前必过） | `python scripts/h3av.py check --project <项目根> --stage design`（结构门，不判艺术） | 三态报告里 `CONTRACT_PASS` 才写提示词；缺 `dance-composition.json` / `storyboard.json`、storyboard 的 `shots` 为空时直接 BLOCKED；单镜头的艺术选择由导演与独立评审判断。ERROR 交 AI 修正后重跑，不替代创作 |
 | 写提示词 | `skills/h3-multimodal-prompt/SKILL.md` | 按 `task/build-config.json` 的 `scenes.prompt_file` 落盘：dance `prompts/segNN.md`、drama `prompts/jobNN.md`（AI 整合写作：动作、音乐、人物、场景、摄影成一段完整表达；编号不进正文） |
-| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，G2/G3 优先且必须使用可用的宿主原生独立子代理或独立会话，不可用或调用失败且无其他已授权独立路径才自审并记录原因） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
+| 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 由主窗口判定，舞蹈和短剧 G2/G3 必须由独立审查者仅审文字艺术性，无法执行时记 NOT_RUN） | `task/prompt-audit.md`：G1 设计就绪 + 每批 G2 + 全片 G3；回执必须含审计对象、审计依据、G1/G2/G3 结论；BLOCK/FIX 修复后重跑，未解决不得标 FINAL；未执行写 NOT_RUN，不得写 PASS；在 G1/G2/G3 正文记录实际审核对象、应用依据、未审范围与修复；无需步骤台账 |
 | 导演审片（一轮建议） | `core/quality/director-stand.md` 的舞蹈导演台 + 导演构思 + 镜头时间轴 + 参考权责 + 全部段落提示词 | `task/art-review.md`：各审层答案 + 一张待改清单；不阻断，用户决定是否采纳。门禁另认 `task/reviews/receipt.json`（或 `skip.json`），prose 不是 receipt |
 | 阶段门禁（合同+格式+G1/G2/G3 回执） | `python scripts/h3av.py check --project <项目根> --stage prompts` | 工具输出直接返回（每条 ERROR 带 Path/Reason/Action）；唯一持久化记录 `task/gate-status.json`；不手写 `prompt_audit.json`。`task/prompt-audit.md` 缺失、G1/G2/G3 未完成或仍有未解决 BLOCK/FIX 时不得 PASS |
 | 排段出片 | `skills/video-segment-planner/SKILL.md` + `runner/run_all.py` | 段计划、工作流、成片 |
@@ -161,7 +163,7 @@ DICI 能力交接：领域导演写 task/capability-requests.json
 | 独立评审（一轮建议） | `core/schemas/review-report.schema.json` | review-report/v2；只提建议，不写 approved 门，不阻断 |
 | H3 编译 | `skills/h3-multimodal-prompt/references/drama.md` §9 | 逐 Job H3 提示词；可自由读取计划与上下文，无批准前置 |
 | 提示词一致性审计（强制） | `core/quality/prompt-self-audit.md`（G1 主窗口；舞蹈/短剧 G2/G3 独立复核） | `task/prompt-audit.md`（G1/G2/G3 回执）；请求 `task/prompt-review-request.md`，不要写艺术评审的 `task/review-request.md`；BLOCK/FIX 修复后重跑，未执行/无独立能力见 `NOT_RUN`/`UNVERIFIED` 状态映射，不得写 PASS |
-| 生成前真实分镜预演（按 scope） | `IMAGE_GEN.md`、上方 scope 表 | `delivery_scope=generate` 短剧在 `h3av build` 后完成全镜真实预演、纯图宫格、视觉确认并 `approve` 签发 `task/storyboard-preview.json`；声明 `action_previsualization` 的复杂动作 Shot 还须完成动作时刻静帧、动作宫格登记为 `action_storyboard` 参考并进入模型输入槽；缺失/过期/丢镜/占位/未确认/动作参考未绑定由合同阻断，引擎经已注册图片适配层选择 |
+| 生成前真实分镜预演（按 scope） | `IMAGE_GEN.md`、上方 scope 表 | `delivery_scope=generate` 短剧在 `h3av build` 后完成全镜真实预演、纯图宫格、用户看图确认并 `approve` 签发 `task/storyboard-preview.json`；声明 `action_previsualization` 的复杂动作 Shot 还须完成动作时刻静帧、动作宫格登记为 `action_storyboard` 参考并进入模型输入槽；缺失/过期/丢镜/占位/未确认/动作参考未绑定由合同阻断，引擎经已注册图片适配层选择 |
 | 阶段门禁（必过） | `python scripts/h3av.py check --project . --stage design`（计划写完）→ `--stage prompts`（提示词+G1/G2/G3 回执写完）→ `h3av build` → 完成真实分镜预演与确认 → `--stage build` | 合同层查产物存在/数量/命名 + JSON/Schema/时间码/标签位置；BLOCKED 修复重跑，PASS 才算阶段完成；`task/prompt-audit.md` 缺失或 G1/G2/G3 非 PASS 不得通过；`delivery_scope=generate` 的短剧 `task/storyboard-preview.json` 缺失/过期/未确认不得通过；N_* 与 NOTE 交 AI 判断 |
 
 短剧只接受当前 `task/drama/drama-plan.json` 及对应 Schema；不再迁移旧计划或继承旧批准。拉片研究原文保留在 `research-archive/drama-lapian-research/`（按需参考，不是流程步骤）。

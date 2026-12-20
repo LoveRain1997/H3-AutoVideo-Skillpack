@@ -76,17 +76,36 @@ class ReviewCoverageTests(unittest.TestCase):
             self.assertEqual(review["shots"][1]["focus"], ["insert", "vfx", "speed"])
             self.assertNotIn("voiceover", review["questions"])
 
-    def test_prompt_packet_requires_real_body_and_focus(self):
-        basis = {"prompt_sha256": "a", "basis_sha256": "b", "inputs": [],
-                 "review_targets": {"a.md": hashlib.sha256(b"body").hexdigest()},
-                 "drama_review": {"shots": [{"focus": ["visual"]}]}}
-        packet = dict(basis, route="drama", prompts={"a.md": "body"}, design_sources={})
-        rc.verify_packet(json.dumps(packet), basis, "drama")
-        for change in ({"prompts": {"a.md": "other"}}, {"drama_review": {}}, {"route": "dance"},
-                       {"review_job_inputs": {"jobs": {"S01": {"picture_order": ["other"]}}}},
-                       {"direction_scope": {"groups": {"1": {"purpose": "unapproved"}}}}):
-            with self.assertRaises(ValueError):
-                rc.verify_packet(json.dumps({**packet, **change}), basis, "drama")
+    def test_short_art_review_keeps_file_coverage_and_g1(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "task").mkdir()
+            (root / "prompts").mkdir()
+            (root / "task/storyboard.json").write_text(json.dumps({
+                "segments": [{"id": "SEG01", "shots": [{"id": "A"}, {"id": "B"}]}]}))
+            (root / "prompts/seg01.md").write_text("body")
+            g1 = "分类复核：" + json.dumps(dict(L0="time", L1="phrase", L2="style", L3="scope"))
+            parts = {"G1": g1, "G2": batch(rc.targets(root, "dance"), "turn readable, cut preserves peak"),
+                     "G3": "Opening and ending share the same movement theme."}
+            self.assertFalse(rc.video_section_errors(parts, root, "dance"))
+            for label in ("G1", "G2", "G3"):
+                self.assertTrue(rc.video_section_errors({**parts, label: ""}, root, "dance"))
+            (root / "prompts/seg01.md").write_text("changed")
+            self.assertTrue(rc.video_section_errors(parts, root, "dance"))
+
+    def test_art_packet_excludes_media_and_rejects_substitution(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "prompts").mkdir()
+            (root / "prompts/job01.md").write_text("assets/private.png\n## H3 BODY\n[Shot 1] hold", encoding="utf8")
+            basis = {"prompt_sha256": "a", "basis_sha256": "b", "review_targets": rc.targets(root, "drama"),
+                     "review_job_inputs": {"file": "hidden.png"}, "drama_review": {"shots": []}}
+            packet = rc.art_request(root, basis, "drama")
+            self.assertNotIn(".png", json.dumps(packet))
+            rc.verify_packet(json.dumps(packet), basis, "drama", root)
+            for change in ({"prompts": {}}, {"route": "dance"}, {"design_sources": {"img": "x.png"}}):
+                with self.assertRaises(ValueError):
+                    rc.verify_packet(json.dumps({**packet, **change}), basis, "drama", root)
 
     def test_drama_plan_scope_and_independent_review(self):
         import check_deliverables as cd
@@ -229,7 +248,7 @@ class ReviewCoverageTests(unittest.TestCase):
                 json.dumps({"scenes": [{"jobs": [{"job_id": "J1", "shot_refs": ["S1"]}]}]}), encoding="utf-8")
             (root / "task/creative_context.json").write_text("{}", encoding="utf-8")
             (root / "task/episode-master.md").write_text("episode master", encoding="utf-8")
-            (root / "prompts/job01.md").write_text("prompt", encoding="utf-8")
+            (root / "prompts/job01.md").write_text("## H3 BODY\n[Shot 1] hold", encoding="utf-8")
             (root / "task/review-request.md").write_text("ART REVIEW INPUT", encoding="utf-8")
             (root / "task/art-review.md").write_text("ART REVIEW RESULT", encoding="utf-8")
             response = {"g2_status": "PASS", "g3_status": "PASS",
@@ -243,9 +262,11 @@ class ReviewCoverageTests(unittest.TestCase):
             request = json.loads(request_path.read_bytes())
             self.assertNotIn("For dance", request["instruction"])
             self.assertNotIn("adopted_motion_sources", request)
-            self.assertEqual(request["drama_review"]["shots"][0]["focus"], ["unknown"])
+            self.assertNotIn("drama_review", request)
+            self.assertNotIn("design_sources", request)
+            self.assertEqual(request["role"], "prompt_art_review/v1")
             import check_deliverables as cd
-            rc.verify_packet(request_path.read_bytes(), cd.audit_basis(root, "drama"), "drama")
+            rc.verify_packet(request_path.read_bytes(), cd.audit_basis(root, "drama"), "drama", root)
             import subprocess
             cli = Path(__file__).resolve().parents[1] / "dance-quality-system/build_review_request.py"
             summary = json.loads(subprocess.check_output([sys.executable, "-X", "utf8", str(cli),
@@ -253,6 +274,10 @@ class ReviewCoverageTests(unittest.TestCase):
             self.assertEqual(summary["request_sha256"], hashlib.sha256(request_path.read_bytes()).hexdigest())
             self.assertEqual(summary["shots"], 1)
             self.assertNotIn("design_sources", summary)
+            part = json.loads(subprocess.check_output([sys.executable, "-X", "utf8", str(cli),
+                              "--project", str(root), "--route", "drama", "--prompt-audit", "--g2-batch", "1/1"]))
+            self.assertEqual(part["parent_sha256"], summary["request_sha256"])
+            self.assertEqual(part["prompts"], {"prompts/job01.md": "[Shot 1] hold"})
             self.assertIn("G2 结论：PASS", (root / "task/prompt-audit.md").read_text(encoding="utf-8"))
             self.assertEqual((root / "task/review-request.md").read_text(encoding="utf-8"), "ART REVIEW INPUT")
             self.assertEqual((root / "task/art-review.md").read_text(encoding="utf-8"), "ART REVIEW RESULT")

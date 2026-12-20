@@ -296,7 +296,7 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             plate = root / mg["file"]
             self.assertTrue(plate.is_file())
             self.assertEqual(sp.sha(plate), mg["sha256"])
-            target = sp.approve(root, pack_path, "director", "checked both action moments and identities")
+            target = sp.approve(root, pack_path, "user", "checked both action moments and identities")
             self.assertEqual(sp.approved_errors(root), [])
 
             # Re-binding only (add an action_storyboard Picture, rewrite <Picture N> usage text):
@@ -322,7 +322,7 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             pack2 = sp.pack(root, project, draft, renders, root / "previews/storyboard/pack02")
             doc2 = json.loads(pack2.read_text(encoding="utf-8"))
             self.assertEqual(doc2["action_montages"][0]["sha256"], mg["sha256"])
-            sp.approve(root, pack2, "director", "re-approved binding after action reference registration")
+            sp.approve(root, pack2, "user", "re-approved binding after action reference registration")
             self.assertEqual(sp.approved_errors(root), [])
             self.assertEqual(sp.action_binding_errors(root), [])
             self.assertEqual(doc2["shots"][1]["sha256"], doc["shots"][1]["sha256"])
@@ -374,7 +374,7 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             self.assertEqual([m["id"] for m in second["moments"]], ["A10", "A11", "A12"])
             self.assertTrue((root / first["file"]).is_file() and (root / second["file"]).is_file())
             self.assertEqual(sp.approved_errors(root)[0]["code"], "E_STORYBOARD_PREVIEW_MISSING")
-            sp.approve(root, pack_path, "director", "checked 12 action moments across two montage pages")
+            sp.approve(root, pack_path, "user", "checked 12 action moments across two montage pages")
             self.assertEqual(sp.approved_errors(root), [])
             # Dropping one page breaks the joined coverage check.
             broken = json.loads(pack_path.read_text(encoding="utf-8"))
@@ -404,7 +404,7 @@ class ActionPreviewPipelineTests(unittest.TestCase):
                 fake_render(root, packet, images)
             pack_path = sp.pack(root, project, draft, renders, root / "previews/storyboard/pack01")
             doc = json.loads(pack_path.read_text(encoding="utf-8"))
-            sp.approve(root, pack_path, "director", "ok")
+            sp.approve(root, pack_path, "user", "ok")
             plate_rel = doc["action_montages"][0]["file"]
             plate_sha = doc["action_montages"][0]["sha256"]
             resolution = json.loads((root / "reference-resolution.json").read_text(encoding="utf-8"))
@@ -470,7 +470,7 @@ class ActionPreviewPipelineTests(unittest.TestCase):
                 fake_render(root, packet_obj, images)
             pack_path = sp.pack(root, project, draft, renders, root / "previews/storyboard/pack01")
             doc = json.loads(pack_path.read_text(encoding="utf-8"))
-            sp.approve(root, pack_path, "director", "ok")
+            sp.approve(root, pack_path, "user", "ok")
             plate_rel = doc["action_montages"][0]["file"]
             resolution = json.loads((root / "reference-resolution.json").read_text(encoding="utf-8"))
             resolution["segments"]["S01"]["references"].append({
@@ -554,7 +554,7 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             doc = json.loads(pack_path.read_text(encoding="utf-8"))
             a02_row = next(r for r in doc["shots"] if r["moment"] == "action:A02")
             self.assertEqual(a02_row["action_dependency_inputs"][0]["moment_id"], "A01")
-            sp.approve(root, pack_path, "director", "dependency chain checked")
+            sp.approve(root, pack_path, "user", "dependency chain checked")
             self.assertEqual(sp.approved_errors(root), [])
             # R05: manifest validation reconciles the required dependency set; a dropped record is caught.
             approved_doc = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
@@ -669,7 +669,7 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             for _, packet in rows:
                 fake_render(root, packet, images)
             pack_path = sp.pack(root, project, draft, renders, root / "previews/storyboard/pack01")
-            sp.approve(root, pack_path, "director", "ok")
+            sp.approve(root, pack_path, "user", "ok")
             # Real director content change: camera design of the action shot changes in the plan.
             plan_path = root / "task/drama/drama-plan.json"
             plan = json.loads(plan_path.read_text(encoding="utf-8"))
