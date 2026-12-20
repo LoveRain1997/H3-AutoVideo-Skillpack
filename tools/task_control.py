@@ -237,6 +237,42 @@ def _scope_label(segments: str = "", from_seg: str = "",
     return "全片"
 
 
+def _initial_segments(project: Path, segments: str = "", from_seg: str = "",
+                      to_seg: str = "") -> dict:
+    """Seed per-segment task facts (PENDING/SKIPPED) from project.json scenes."""
+    raw = read_json(project / "project.json", {}) or {}
+    scenes = raw.get("scenes") if isinstance(raw, dict) else None
+    if not isinstance(scenes, list):
+        return {}
+    ids = [str(s.get("id")) for s in scenes if isinstance(s, dict) and s.get("id")]
+
+    def norm(v: str) -> str:
+        text = str(v or "").strip().upper()
+        m = re.fullmatch(r"(?:SEG|S)?0*(\d+)", text)
+        return m.group(1) if m else text
+
+    wanted: set[str] | None = None
+    if segments:
+        tokens = [norm(x) for x in str(segments).split(",") if x.strip()]
+        wanted = {sid for sid in ids if norm(sid) in tokens}
+    elif from_seg or to_seg:
+        lo = norm(from_seg) if from_seg else None
+        hi = norm(to_seg) if to_seg else None
+        picked = []
+        for sid in ids:
+            n = norm(sid)
+            if lo is not None and n.isdigit() and lo.isdigit() and int(n) < int(lo):
+                continue
+            if hi is not None and n.isdigit() and hi.isdigit() and int(n) > int(hi):
+                continue
+            picked.append(sid)
+        wanted = set(picked)
+    out = {}
+    for sid in ids:
+        out[sid] = {"status": "PENDING" if wanted is None or sid in wanted else "SKIPPED"}
+    return out
+
+
 def start_task(project: Path, *, task_id: str | None = None,
                build_only: bool = False, generate_only: bool = False,
                dry_run: bool = False, build_args: list[str] | None = None,
@@ -319,6 +355,7 @@ def start_task(project: Path, *, task_id: str | None = None,
         "command": cmd,
         "log": log_file.relative_to(project).as_posix(),
         "control": control_path(project, task_id).relative_to(project).as_posix(),
+        "segments": _initial_segments(project, segments, from_seg, to_seg),
     }
     write_json_atomic(folder / "task-state.json", state)
     write_control(project, task_id, "run")
@@ -358,6 +395,9 @@ def _worker(state_file: Path) -> int:
     env = dict(os.environ)
     env["H3AV_TASK_STATE"] = str(state_file)
     env["H3AV_CONTROL_FILE"] = str(project / state["control"])
+    # Agent/detached mode owns its engine inside the detached worker session;
+    # closing the AI console or a status-query timeout must not stop the engine.
+    env["H3AV_TASK_OWN_ENGINE"] = "1"
     proc = None
     try:
         update_state(state_file, state="running", phase="starting",
