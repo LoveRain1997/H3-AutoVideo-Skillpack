@@ -2582,6 +2582,11 @@ def cmd_check(a) -> int:
             elif ss == "BLOCKED" and status == "PASS":
                 status = "BLOCKED"
 
+    if stage == "build":
+        extra_lines.append(
+            "覆盖范围：check --stage build 只核对构建产物合同/哈希，不等于编译图拓扑已通过；"
+            "真实图接线与双音轨绑定由 `h3av build` 的 check_compiled 及 Runner preflight 校验。"
+            "执行 build 前先跑 `h3av diagnose --project <工程> --stage build`。")
     next_action = NEXT_PROCEED if status == "PASS" and not issues else NEXT_REPAIR
     if status == "NOT_RUN":
         next_action = NEXT_DEPS
@@ -3075,6 +3080,14 @@ def cmd_capability(a) -> int:
                             str(REPO / "tools" / "capability_engine.py"), *args])
 
 
+def cmd_diagnose(a) -> int:
+    """统一只读诊断入口：根因、配置漂移、工作流接线与过期回执。"""
+    import diagnose
+    report = diagnose.diagnose(a.project, a.stage)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if report.get("status") == "PASS" else 1
+
+
 def capability_gate(root: Path, *, runtime: bool = False, config: str = "project.json") -> list[dict]:
     """Fail closed at the official video execution boundary; never rewrite a decision."""
     try:
@@ -3478,6 +3491,10 @@ def main() -> int:
                          help="DICI 能力目录、能力请求校验与解析（转发 tools/capability_engine.py）")
     cp2.add_argument("rest", nargs=argparse.REMAINDER)
     cp2.set_defaults(fn=cmd_capability)
+    dg = sub.add_parser("diagnose", help="统一只读工程诊断：根因 / 配置漂移 / 双音轨接线 / 过期回执")
+    dg.add_argument("--project", default=".")
+    dg.add_argument("--stage", default="build")
+    dg.set_defaults(fn=cmd_diagnose)
 
     a = ap.parse_args()
     if a.cmd == "init": return cmd_init(a)
@@ -3512,6 +3529,7 @@ def main() -> int:
     if a.cmd == "model-plan": return cmd_model_plan(a)
     if a.cmd == "film-review": return cmd_film_review(a)
     if a.cmd == "capability": return cmd_capability(a)
+    if a.cmd == "diagnose": return cmd_diagnose(a)
     if a.cmd == "tela": return cmd_tela(a)
     if a.cmd == "upscale": return cmd_upscale(a)
     if getattr(a, "kcmd", None) == "register": return cmd_knowledge_register(a)

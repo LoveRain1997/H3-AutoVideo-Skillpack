@@ -32,6 +32,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "schema": {
+          "const": "engine-profile/v1"
+        },
         "video_engine": {
           "enum": [
             "comfyui",
@@ -136,7 +139,7 @@
       "$ref": "#/$defs/mapSet"
     },
     "video_map": {
-      "$ref": "#/$defs/mapSet"
+      "$ref": "#/$defs/videoMapSet"
     },
     "defaults": {
       "type": "object"
@@ -581,6 +584,33 @@
         "$ref": "#/$defs/map"
       }
     },
+    "videoMapSet": {
+      "type": "object",
+      "description": "字段到工作流节点的映射。单点映射是 map；多槽映射 image_input_slots / audio_input_slots / video_input_slots 是 map 数组（与 build.py/Runner 实现一致）。",
+      "properties": {
+        "image_input_slots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/map"
+          }
+        },
+        "audio_input_slots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/map"
+          }
+        },
+        "video_input_slots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/map"
+          }
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/map"
+      }
+    },
     "workflow": {
       "type": "object",
       "required": [
@@ -767,6 +797,11 @@
     },
     "sceneFields": {
       "type": "object",
+      "properties": {
+        "video_map": {
+          "$ref": "#/$defs/videoMapSet"
+        }
+      },
       "propertyNames": {
         "enum": [
           "shots",

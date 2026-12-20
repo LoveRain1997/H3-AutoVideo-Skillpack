@@ -4,6 +4,9 @@
 审计对象 SHA256：<填入 h3av 输出或对当前提示词集计算的 SHA256；提示词一改就必须重审>
 审计依据：<填写母稿、storyboard/plan、素材、本轮实际读取的 Skill 原文>
 审计依据 SHA256：<h3av audit-basis 的 basis_sha256；核对实际设计、素材并完成受影响审核后登记>
+设计依据 SHA256：<语义设计/素材分项哈希；仅此项变化才使旧设计审核失效>
+审核规则 SHA256：<评审规则、问题与镜头透镜分项哈希；变化时必须按复核范围重审>
+请求包格式 SHA256：<请求包机械格式哈希；仅此项变化可由 audit-basis --sync 自动迁移>
 审计方式：<HOST_SUBAGENT | HOST_SESSION | HOST_INDEPENDENT(兼容) | EXTERNAL_EXPLICIT | SELF_REVIEW>
 评审调用：<实际子代理/独立会话标识或外部调用回执证据；未实际调用写 NO_CALL_RECORDED，不得填结论枚举>
 评审请求 SHA256：<task/prompt-review-request.md 原始字节 SHA256>

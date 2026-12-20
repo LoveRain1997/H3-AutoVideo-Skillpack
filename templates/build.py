@@ -1463,6 +1463,8 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
 
     if produced is None:
         produced = {f"segments/{x.get('id')}.mp4" for x in scenes}
+    audio_mod = load_skill_module(cfg, "audio_binding")
+    audio_diags = []
     for sc in scenes:
         sid = sc.get("id", "?")
         w = f"{label} 段 {sid}"
@@ -1504,17 +1506,11 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
             must_exist(vref, f"段 {sid}.video_refs[{k}]")
         if sc.get("audio_file") and caps.get("audio_input") == "unsupported":
             errs.append(f"{w}: 配置了 audio_file，但 capabilities.audio_input 是 unsupported")
-        if sc.get("audio_driver_file"):
-            svm = sc.get("video_map") or vm
-            drv = svm.get("audio_driver_input")
-            aud = svm.get("audio_input")
-            if engine != "comfyui":
-                errs.append(f"{w}: audio_driver_file 需要 ComfyUI 双 LoadAudio（audio_driver_input）；Tela 未实现")
-            elif not isinstance(drv, dict) or not drv.get("node"):
-                errs.append(f"{w}: 配置了 audio_driver_file，但 video_map 缺少 audio_driver_input")
-            elif isinstance(aud, dict) and str(aud.get("node")) == str(drv.get("node")) and str(aud.get("field") or "audio") == str(drv.get("field") or "audio"):
-                errs.append(f"{w}: audio_driver_input 与 audio_input 不能指向同一节点字段")
         scene_graph = graph_for(sc.get("video_workflow") or project.get("video_workflow"), f"段 {sid}")
+        if scene_graph is not None:
+            mp_eff = audio_mod.merge_video_map(vm, sc.get("video_map"))
+            a_ctx = audio_mod.resolve_audio_context(sc, mp_eff, scene_graph, engine)
+            audio_diags.extend(a_ctx.diagnostics("build_config", sid))
         if sc.get("addguide") and scene_graph is not None:
             errs.extend(addguide_wiring_errors(scene_graph, f"{label} 段 {sid}"))
         if sc.get("video_workflow"):
@@ -1537,6 +1533,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None)
         used = positive_picture_refs(sc.get("prompt") or "")
         if used and max(used) > n_pics:
             errs.append(f"{w}: 提示词引用了 <Picture {max(used)}>，但参考图只有 {len(files) + len(refs)} 张")
+    errs.extend(audio_mod.format_aggregated(audio_diags))
 
     if engine == "tela":
         # Tela 的两条硬约束提前到构建期（其余由 Runner --check 用渲染后的模板核对）

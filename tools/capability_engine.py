@@ -379,12 +379,22 @@ def _check_input_assets(req: dict, root: Path | None,
                 (problems if required else notes).append(f"asset_path_mismatch:{aid}")
                 continue
         if asset_index_available and entry is None:
-            code = f"asset_ref_not_found:{aid}"
+            exact = next((key for key in sorted(asset_index) if key.casefold() == aid.casefold()), None)
+            if exact:
+                code = f"asset_ref_case_mismatch:{aid}->{exact}"
+                message = (f"资产引用 {aid} 与注册表精确 ID {exact} 仅大小写不同；"
+                           f"请把 capability-requests.json / reference-map.json 中的 asset_id 改为 {exact}"
+                           f"（不要猜测或改写 manifest；注册表 ID 是权威来源）")
+            else:
+                code = f"asset_ref_not_found:{aid}"
+                message = (f"资产引用 {aid} 未登记；核对 task/reference-map.json 与 "
+                           f"task/capability-requests.json 的 asset_id，再运行 assets add P --file 文件 --id {aid}")
             if required:
                 problems.append(code)
-                notes.append(f"资产引用 {aid} 未登记；核对 task/reference-map.json 与 task/capability-requests.json 的 asset_id，再用 assets add P --file 文件 --id {aid}")
+                notes.append(message)
             else:
-                notes.append(f"可选资产引用 {aid} 不在工程资产清单中；不阻断")
+                notes.append(f"可选资产引用 {aid} 不在工程资产清单中；不阻断"
+                             + (f"（精确 ID 是 {exact}）" if exact else ""))
             continue
 
         raw_path = str(ref.get("path") or (entry or {}).get("path")
@@ -873,6 +883,8 @@ def decision_context_view(result, args):
         head = {**base, "job_ids": [row["job_id"] for row in result["jobs"]],
                 "job_query": prefix + ' --job "<JOB>"',
                 "blocker_count": len(result["project_blockers"]),
+                "blocked_request_count": result.get("blocked_request_count", 0),
+                "root_cause_count": len(result.get("root_causes") or []),
                 "next": result["next"]}
     else:
         job = result["job"]
@@ -1044,16 +1056,31 @@ def _cmd_context(args) -> int:
         doc = load_requests(root / cd.REQUEST)
         resolved = cd.resolve_project(root, doc, catalog, inventory)
         scopes = {req["request_id"]: list(cd.targets(req, doc, jobs)) for req in doc["requests"]}
-        result = {k: inventory[k] for k in ("engine", "mode", "required_axes", "verification",
-                  "sigma_declaration", "authorization_sha256", "lora_decision_sha256")}
+        diagnosis = resolved.get("diagnosis") or []
         blocked = [{"request_id": row["request_id"], "capability_id": row["capability_id"],
                     "necessity": row["necessity"], "outcome": row["outcome"],
                     "jobs": scopes[row["request_id"]], "missing": row["missing"]}
                    for row in resolved["requests"]
                    if (row["necessity"] == "hard" and row["outcome"] != "satisfied")
                    or row["outcome"] == "needs_confirmation"]
+        blocking_roots = [
+            {"code": row["code"], "capability_id": row["capability_id"],
+             "state": "ROOT_BLOCKED",
+             "affected_count": len(row.get("affected_request_ids") or []),
+             "affected_jobs": sorted({j for rid in (row.get("affected_request_ids") or [])
+                                      for j in (scopes.get(rid) or [])}),
+             "root_request_ids": row.get("root_request_ids") or [],
+             "dependent_request_ids": row.get("dependent_request_ids") or [],
+             "repair_target": row.get("repair_target"), "action": row.get("action")}
+            for row in diagnosis
+        ] if diagnosis else blocked
+        result = {k: inventory[k] for k in ("engine", "mode", "required_axes", "verification",
+                  "sigma_declaration", "authorization_sha256", "lora_decision_sha256")}
         result.update(engine_lock=lock, discovery_sha256=digest, project_summary=resolved["summary"],
-                      project_blockers=blocked, resolution_warnings=resolved["warnings"],
+                      root_causes=diagnosis,
+                      project_blockers=blocking_roots,
+                      blocked_request_count=len(blocked),
+                      resolution_warnings=resolved["warnings"],
                       platform_evidence="supplied_snapshot_not_live" if report else "unknown",
                       limits=["A projection is not authorization, a live probe or an artistic decision.",
                               "Resolution includes all Jobs and cross-Job dependencies.",
@@ -1147,7 +1174,8 @@ def _cmd_sync(args):
                     import project_cli
                     project_cli.write_json_atomic(root / rel, data)
                     result["updated"].append(str(rel))
-            result.update(discovery_sha256=cd.digest(inventory), summary=resolution["summary"])
+            result.update(discovery_sha256=cd.digest(inventory), summary=resolution["summary"],
+                          root_causes=resolution.get("diagnosis") or [])
             result["issues"] = cd.verify(root)
             if result["issues"] or resolution["summary"].get("hard_blocked"):
                 if result.get("changed_jobs") is not None:

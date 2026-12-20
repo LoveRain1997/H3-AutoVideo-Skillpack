@@ -37,6 +37,24 @@ CAPABILITY_KEYS = (
 HARD_OK = {"native", "derived"}
 ENGINE_OK = {"verified", "runtime_verified", "verified_limited", "documented"}
 ENGINE_STOP = {"unavailable", "unknown"}
+MODEL_ROUTES = ("registered_profile", "workflow_native", "custom_model")
+
+
+def selection_route(sel: dict) -> str:
+    """返回选择路线；旧文件没有 model_route 时按 registered_profile 处理。"""
+    raw = sel.get("model_route")
+    if raw in (None, ""):
+        return "registered_profile"
+    return str(raw).strip()
+
+
+def model_choice(model: dict | None) -> str:
+    """能力解析模型轴使用的选择标识；非登记路线以路线名作为选择。"""
+    if not model:
+        return "workflow_native"
+    if model.get("model_route") in ("workflow_native", "custom_model"):
+        return str(model["model_route"])
+    return str(model.get("profile_id") or "workflow_native")
 
 
 class ModelPlanError(ValueError):
@@ -164,6 +182,56 @@ def profile_problems(profile: dict, engine: str, *, allow_unverified: bool = Fal
     return issues
 
 
+def _selection_issues(where: str, sel: dict, profiles: dict[str, dict],
+                      engine: str) -> list[dict]:
+    issues: list[dict] = []
+    route = selection_route(sel)
+    if route not in MODEL_ROUTES:
+        issues.append({"code": "E_MODEL_PLAN_ROUTE", "where": where,
+                       "message": f"model_route 只能是 {' / '.join(MODEL_ROUTES)}，实际 {route!r}"})
+        return issues
+    reason_ok = bool(str(sel.get("reason") or "").strip())
+    if route == "registered_profile":
+        pid = str(sel.get("profile_id") or "").strip()
+        if not pid:
+            issues.append({"code": "E_MODEL_PLAN_PROFILE", "where": where,
+                           "message": "registered_profile 缺 profile_id"})
+        else:
+            profile = profiles.get(pid)
+            if profile is None:
+                issues.append({"code": "E_MODEL_PLAN_PROFILE_UNKNOWN", "where": where,
+                               "message": f"未登记 profile：{pid}"})
+            else:
+                for issue in profile_problems(
+                        profile, engine,
+                        allow_unverified=bool(sel.get("allow_unverified")),
+                        requirements=sel.get("requirements") or {}):
+                    issues.append({**issue, "where": where, "profile_id": pid})
+        if not reason_ok:
+            issues.append({"code": "E_MODEL_PLAN_REASON", "where": where,
+                           "message": "必须写 reason：为什么这段选这条模型路线"})
+        return issues
+
+    # 用户指定工作流 / 自定义模型：不要求存在于官方 Model Profile 白名单。
+    # 这里只检查声明是否完整、是否试图自动替换模型；真实 checkpoint/loader 绑定由
+    # capability discovery 读取实际工作流节点验证，DICI 继续核对各个条件能力。
+    pid = str(sel.get("profile_id") or "").strip()
+    if pid:
+        issues.append({"code": "E_MODEL_PLAN_PROFILE_FORBIDDEN", "where": where,
+                       "message": f"{route} 不查官方 profile，不要填写 profile_id；用 checkpoint 声明实际模型"})
+    if sel.get("checkpoint_replacement") not in (None, False):
+        issues.append({"code": "E_MODEL_PLAN_CHECKPOINT_REPLACEMENT", "where": where,
+                       "message": "禁止自动替换用户选定模型；checkpoint_replacement 必须为 false"})
+    checkpoint = str(sel.get("checkpoint") or "").strip()
+    if route == "custom_model" and not checkpoint:
+        issues.append({"code": "E_MODEL_PLAN_CHECKPOINT", "where": where,
+                       "message": "custom_model 必须填写 checkpoint（实际模型文件名）"})
+    if not reason_ok:
+        issues.append({"code": "E_MODEL_PLAN_REASON", "where": where,
+                       "message": "必须写 reason：为什么这段选这条模型路线"})
+    return issues
+
+
 def check_plan(plan: dict, catalog: dict, *, engine: str | None = None,
                scene_ids: list[str] | None = None) -> list[dict]:
     """校验 model-plan。只做确定性检查，不评价艺术选择。"""
@@ -184,9 +252,9 @@ def check_plan(plan: dict, catalog: dict, *, engine: str | None = None,
         issues.append({"code": "E_MODEL_PLAN_JOBS", "where": "jobs",
                        "message": "jobs 必须是对象（可为空，表示只用 project_default）"})
     default = plan.get("project_default")
-    if not isinstance(default, dict) or not default.get("profile_id"):
+    if not isinstance(default, dict):
         issues.append({"code": "E_MODEL_PLAN_DEFAULT", "where": "project_default",
-                       "message": "project_default 必须有 profile_id"})
+                       "message": "project_default 必须是模型选择对象"})
     selections: list[tuple[str, dict]] = []
     if isinstance(default, dict):
         selections.append(("project_default", default))
@@ -202,24 +270,7 @@ def check_plan(plan: dict, catalog: dict, *, engine: str | None = None,
             issues.append({"code": "E_MODEL_PLAN_JOB_UNKNOWN", "where": jid,
                            "message": f"model-plan 指向不存在的段 {jid}"})
     for where, sel in selections:
-        pid = str(sel.get("profile_id") or "")
-        if not pid:
-            issues.append({"code": "E_MODEL_PLAN_PROFILE", "where": where,
-                           "message": "缺 profile_id"})
-            continue
-        profile = profiles.get(pid)
-        if profile is None:
-            issues.append({"code": "E_MODEL_PLAN_PROFILE_UNKNOWN", "where": where,
-                           "message": f"未登记 profile：{pid}"})
-            continue
-        for issue in profile_problems(
-                profile, resolved_engine,
-                allow_unverified=bool(sel.get("allow_unverified")),
-                requirements=sel.get("requirements") or {}):
-            issues.append({**issue, "where": where, "profile_id": pid})
-        if not str(sel.get("reason") or "").strip():
-            issues.append({"code": "E_MODEL_PLAN_REASON", "where": where,
-                           "message": "必须写 reason：为什么这段选这条模型路线"})
+        issues.extend(_selection_issues(where, sel, profiles, resolved_engine))
     return issues
 
 
@@ -244,6 +295,31 @@ def _lora_specs(profile: dict) -> list[dict]:
     return out
 
 
+def _raw_route(raw: dict) -> str | None:
+    """Job 局部覆盖自己声明的路线；未声明时返回 None 以继承默认路线。"""
+    if "model_route" in raw:
+        return selection_route(raw)
+    if "checkpoint" in raw or "loader" in raw:
+        return "custom_model" if "checkpoint" in raw else "workflow_native"
+    if str(raw.get("profile_id") or "").strip():
+        return "registered_profile"
+    return None
+
+
+def _merge_selection(default: dict, raw: dict) -> dict:
+    sel = {**default, **(raw or {})}
+    route = _raw_route(raw or {})
+    default_route = selection_route(default)
+    profile_changed = str((raw or {}).get("profile_id") or "") != str(default.get("profile_id") or "")
+    if (route and route != default_route) or (route is None and profile_changed):
+        # 路线切换时不得继承上一条路线的模型身份/工作流绑定。
+        for key in ("profile_id", "checkpoint", "loader", "authority",
+                    "checkpoint_replacement", "allow_unverified", "workflow", "bindings"):
+            if key not in (raw or {}):
+                sel.pop(key, None)
+    return sel
+
+
 def resolve_plan(plan: dict, catalog: dict, *, engine: str | None = None,
                  scene_ids: list[str] | None = None) -> dict:
     """把 model-plan 解析为每 Job 的实际参数；不写盘。"""
@@ -256,25 +332,57 @@ def resolve_plan(plan: dict, catalog: dict, *, engine: str | None = None,
     jobs = plan.get("jobs") or {}
     out_jobs: dict[str, dict] = {}
     for jid, raw in jobs.items():
-        sel = {**default, **(raw or {})}
-        if sel.get("profile_id") != default.get("profile_id"):
-            for key in ("bindings", "workflow", "allow_unverified"):
-                if key not in (raw or {}):
-                    sel.pop(key, None)
-        profile = profiles[str(sel["profile_id"])]
+        sel = _merge_selection(default, raw or {})
+        route = selection_route(sel)
+        profile = profiles.get(str(sel.get("profile_id") or "")) if route == "registered_profile" else None
         out_jobs[str(jid)] = _resolve_selection(sel, profile, resolved_engine)
+    default_route = selection_route(default)
+    default_profile = (profiles.get(str(default.get("profile_id") or ""))
+                       if default_route == "registered_profile" else None)
     return {
         "schema": "model-plan-resolution/v1",
         "engine": resolved_engine,
-        "project_default": _resolve_selection(default, profiles[str(default["profile_id"])],
-                                               resolved_engine),
+        "project_default": _resolve_selection(default, default_profile, resolved_engine),
         "jobs": out_jobs,
     }
 
 
-def _resolve_selection(sel: dict, profile: dict, engine: str) -> dict:
-    out: dict[str, Any] = {
+def _resolve_selection(sel: dict, profile: dict | None, engine: str) -> dict:
+    route = selection_route(sel)
+    if route in ("workflow_native", "custom_model"):
+        model: dict[str, Any] = {}
+        checkpoint = str(sel.get("checkpoint") or "").strip()
+        if checkpoint:
+            model["checkpoint"] = checkpoint
+        loader = str(sel.get("loader") or "").strip()
+        if loader:
+            model["loader"] = loader
+        out: dict[str, Any] = {
+            "model_route": route,
+            "label": "Workflow-native model" if route == "workflow_native" else "Custom model",
+            "family": route,
+            "engine": engine,
+            "engine_status": "workflow_declared",
+            "capabilities": {},
+            "reason": str(sel.get("reason") or ""),
+            "model": model,
+            "bindings": dict(sel.get("bindings") or {}),
+            "workflow": sel.get("workflow"),
+            "tradeoffs": list(sel.get("tradeoffs") or []),
+            "constraints": {"checkpoint_replacement": False},
+        }
+        authority = str(sel.get("authority") or "").strip()
+        if authority:
+            out["authority"] = authority
+        if sel.get("requirements"):
+            out["declared_requirements"] = dict(sel.get("requirements") or {})
+        return {k: v for k, v in out.items()
+                if k == "model" or v not in (None, {}, [])}
+
+    assert profile is not None, f"registered_profile resolve missing profile: {sel!r}"
+    out = {
         "profile_id": profile["id"],
+        "model_route": "registered_profile",
         "label": profile.get("label"),
         "family": profile.get("family"),
         "base_mode": profile.get("base_mode"),

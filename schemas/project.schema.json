@@ -21,6 +21,10 @@
       "additionalProperties": false,
       "description": "0.17 起的引擎语义拆分；旧 engine / image_engine 保留为别名，读优先 engines。",
       "properties": {
+        "schema": {
+          "const": "engine-profile/v1",
+          "description": "engine-profile 编译器写入的版本标识；旧工程可省略。"
+        },
         "video_engine": {
           "enum": [
             "comfyui",
@@ -163,6 +167,14 @@
           "items": {
             "type": "object"
           }
+        },
+        "audio_input": {
+          "$ref": "#/$defs/map",
+          "description": "成片音轨加载映射：通常为 LoadAudio.audio，其输出进入 CreateVideo.audio（交付音轨）。双音轨时与 audio_driver_input 必须指向不同 LoadAudio 节点。"
+        },
+        "audio_driver_input": {
+          "$ref": "#/$defs/map",
+          "description": "可选干声驱动映射：通常为第二个 LoadAudio.audio，其输出只进入 H3 ref_audios.ref_audio_0（口型/音乐条件）；成片音轨仍走 audio_input。"
         },
         "audio_link": {
           "$ref": "#/$defs/map",
@@ -496,11 +508,17 @@
           "description": "本次提交的段集合；只决定提交哪几段，不改段上的提示词 / 参考图 / 音频 / 时长",
           "properties": {
             "from": {
-              "type": "string",
+              "type": [
+                "string",
+                "null"
+              ],
               "description": "起始段 id（含）"
             },
             "to": {
-              "type": "string",
+              "type": [
+                "string",
+                "null"
+              ],
               "description": "结束段 id（含）"
             },
             "only": {

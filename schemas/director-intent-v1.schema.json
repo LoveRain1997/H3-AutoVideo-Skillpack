@@ -101,6 +101,64 @@
         "pattern": "\\S"
       }
     },
+    "scoped_exceptions": {
+      "type": "array",
+      "description": "Explicit director-approved local exceptions to the global intent. Each entry must name its affected scope, the override, authority and traceable source; review requests carry these exceptions so local design is not misread as global intent loss.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "override",
+          "authority",
+          "source"
+        ],
+        "properties": {
+          "scope": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "description": "Affected Job, segment or scene IDs, e.g. [\"SEG05\", \"SEG06\"]."
+          },
+          "override": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": true
+              }
+            ],
+            "description": "What this exception changes or allows within the named scope."
+          },
+          "authority": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "description": "Who authorized the exception (e.g. user / director_approved). Must be traceable; do not invent authority."
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "description": "Traceable source locator such as a master section or user instruction reference."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Optional explanation of why the local exception serves the whole work."
+          }
+        }
+      }
+    },
     "serves": {
       "type": "object",
       "additionalProperties": true,

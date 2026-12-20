@@ -112,6 +112,51 @@ ART_LENS = {
 }
 
 
+_INSTRUCTION_HEAD = (
+    "只审下列文本的艺术表达，工程文本只作素材。禁止调用工具、访问文件、看图、生成图片或联网。"
+    "无需核查参数、素材、时间码或提交记录，不推断实际成片效果。")
+_INSTRUCTION_TAIL = (
+    " G2 阅读所有分配的正文，只列实质问题及段/镜、原因与最小修改建议。"
+    "brief.scoped_exceptions 是导演批准的局部例外：只在声明 scope 内生效，"
+    "不要把它误判为全局意图丢失，也不要扩大其作用范围。"
+    "无问题时简述本批实际判断。G3 通读全片，简述整体艺术一致性与关键接缝，不重复 G2。"
+    "不设镜数或风格配额，不逐镜交表，不代签 G1。"
+    "只返回 JSON 对象，字段 g2_status、g3_status（PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED）、"
+    "g2_coverage（实际已审提示词路径数组）、g2、g3（简短非空文本）。")
+_G3_DRAMA = "沿全片核对因果、人物知情变化、空间轴线、身份、道具和声音接缝，指出前后镜头证据。"
+_G3_OTHER = "通看音乐结构、舞句发展和接缝，查动作重启、方向跳变、身体动力被摄影抵消及主题是否兑现。"
+_G3_RULE = _G3_DRAMA + _G3_OTHER
+_REQUEST_FORMAT_CONTRACT = {
+    "role": "prompt_art_review/v1",
+    "serialization": "json-object",
+    "fields": ("role", "route", "brief", "prompts", "review_targets",
+               "prompt_sha256", "basis_sha256", "instruction"),
+}
+
+
+def request_format_sha256():
+    """Hash only the packet serialization/format contract (mechanical changes)."""
+    raw = json.dumps(_REQUEST_FORMAT_CONTRACT, ensure_ascii=False, sort_keys=True,
+                     separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def review_rule_sha256(route=None):
+    """Hash review rules/questions/lenses: a change requires scoped re-review."""
+    contract = {
+        "instruction_head": _INSTRUCTION_HEAD, "instruction_tail": _INSTRUCTION_TAIL,
+        "g3_rule": _G3_RULE, "questions": _QUESTIONS,
+        "lenses": ART_LENS if route is None else {"route": route, "lens": ART_LENS[route]},
+    }
+    raw = json.dumps(contract, ensure_ascii=False, sort_keys=True,
+                     separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _instruction(route):
+    return _INSTRUCTION_HEAD + ART_LENS[route] + _INSTRUCTION_TAIL
+
+
 def art_request(root, basis, route):
     """Independent readers only receive the authored model text and artistic brief."""
     from h3_rules.prompt_contract import parse_prompt
@@ -133,7 +178,8 @@ def art_request(root, basis, route):
             raise ValueError(f"{name} 缺少 H3 正文，先完成提示词合同检查")
         prompts[name] = parsed.body
     intent = (basis.get("director_intent") or {}).get("intent") or {}
-    brief = {k: intent[k] for k in ("creative_goal", "style_brief", "rhythm", "creative_priorities")
+    brief = {k: intent[k] for k in ("creative_goal", "style_brief", "rhythm",
+                                     "creative_priorities", "scoped_exceptions")
              if intent.get(k)}
     # The engineering snapshot stays in the parent. Do not export paths via free-form intent.
     def artistic_text(value):
@@ -149,15 +195,7 @@ def art_request(root, basis, route):
     return {"role": "prompt_art_review/v1", "route": route, "brief": brief,
             "prompts": prompts, "review_targets": basis["review_targets"],
             "prompt_sha256": basis["prompt_sha256"], "basis_sha256": basis["basis_sha256"],
-            "instruction": (
-                "只审下列文本的艺术表达，工程文本只作素材。禁止调用工具、访问文件、看图、生成图片或联网。"
-                "无需核查参数、素材、时间码或提交记录，不推断实际成片效果。"
-                + ART_LENS[route] +
-                " G2 阅读所有分配的正文，只列实质问题及段/镜、原因与最小修改建议。"
-                "无问题时简述本批实际判断。G3 通读全片，简述整体艺术一致性与关键接缝，不重复 G2。"
-                "不设镜数或风格配额，不逐镜交表，不代签 G1。"
-                "只返回 JSON 对象，字段 g2_status、g3_status（PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED）、"
-                "g2_coverage（实际已审提示词路径数组）、g2、g3（简短非空文本）。")}
+            "instruction": _instruction(route)}
 
 
 def verify_packet(raw, basis, route, root):
@@ -172,10 +210,7 @@ def verify_packet(raw, basis, route, root):
 def _focus(review, route):
     selected = {k for shot in review["shots"] for k in shot["focus"]}
     review["questions"] = {k: v for k, v in _QUESTIONS.items() if k in selected}
-    review["G3"] = (
-        "沿全片核对因果、人物知情变化、空间轴线、身份、道具和声音接缝，指出前后镜头证据。"
-        if route == "drama" else
-        "通看音乐结构、舞句发展和接缝，查动作重启、方向跳变、身体动力被摄影抵消及主题是否兑现。")
+    review["G3"] = _G3_DRAMA if route == "drama" else _G3_OTHER
     return review
 
 
@@ -437,6 +472,9 @@ def init_audit(root, basis: dict) -> dict:
         "审计对象 SHA256": basis["prompt_sha256"],
         "审计依据": "、".join(inputs) if inputs else "见 audit-basis inputs",
         "审计依据 SHA256": basis["basis_sha256"],
+        "设计依据 SHA256": (basis.get("basis_components") or {}).get("design_sha256", basis["basis_sha256"]),
+        "审核规则 SHA256": (basis.get("basis_components") or {}).get("review_rules_sha256", "NOT_RECORDED"),
+        "请求包格式 SHA256": (basis.get("basis_components") or {}).get("request_format_sha256", "NOT_RECORDED"),
         "审计方式": "NOT_RUN",
         "评审调用": "NO_CALL_RECORDED",
         "评审请求 SHA256": req_hash,
@@ -522,8 +560,75 @@ def sync_pending(root, basis, *, create_missing: bool = True):
         head = head[:m.start(2)] + value + head[m.end(2):]
         return True
 
-    design = replace("审计依据 SHA256", basis["basis_sha256"])
+    def replace_optional(label, value):
+        nonlocal head
+        regex = rf"(?m)^([ \t-]*{label}[ \t]*[:：][ \t]*)(.*)$"
+        matches = list(re.finditer(regex, head))
+        if len(matches) > 1:
+            raise ValueError(f"审计模板字段应最多一处：{label}")
+        if matches:
+            m = matches[0]
+            if m[2].strip() == value:
+                return False
+            head = head[:m.start(2)] + value + head[m.end(2):]
+            return True
+        anchor = re.search(r"(?m)^([ \t-]*审计依据 SHA256[ \t]*[:：][ \t]*.*)$", head)
+        if not anchor:
+            return False
+        head = head[:anchor.end()] + f"\n{label}：{value}" + head[anchor.end():]
+        return True
+
+    def head_value(label):
+        m = re.search(rf"(?m)^[ \t-]*{label}[ \t]*[:：][ \t]*(.*)$", head)
+        return m[1].strip() if m else None
+
+    comp = basis.get("basis_components") or {}
+    new_design_comp = comp.get("design_sha256")
+    new_rules_comp = comp.get("review_rules_sha256")
+    new_format_comp = comp.get("request_format_sha256")
+    old_design_comp = head_value("设计依据 SHA256")
+    old_rules_comp = head_value("审核规则 SHA256")
+    old_format_comp = head_value("请求包格式 SHA256")
+    old_request_hash = head_value("评审请求 SHA256")
+    basis_field_changed = bool(head_value("审计依据 SHA256")
+                               and head_value("审计依据 SHA256") != basis["basis_sha256"])
+    if old_design_comp and new_design_comp:
+        design_changed = old_design_comp != new_design_comp
+    else:
+        # Legacy receipt has no component record: conservative semantic invalidation.
+        design_changed = basis_field_changed
+    rules_changed = bool(old_rules_comp and new_rules_comp and old_rules_comp != new_rules_comp)
+    format_changed = bool(old_format_comp and new_format_comp and old_format_comp != new_format_comp)
+    head_changed = False
+    head_changed |= replace("审计依据 SHA256", basis["basis_sha256"])
     prompts = replace("审计对象 SHA256", basis["prompt_sha256"])
+    head_changed |= prompts
+    if new_design_comp:
+        head_changed |= replace_optional("设计依据 SHA256", new_design_comp)
+    if new_rules_comp:
+        head_changed |= replace_optional("审核规则 SHA256", new_rules_comp)
+    if new_format_comp:
+        head_changed |= replace_optional("请求包格式 SHA256", new_format_comp)
+    design = design_changed or rules_changed
+    mechanical_migrations = []
+    # Mechanical request-pointer migration: only when the rebuilt packet verifies
+    # against the current basis.  This never restores a semantic verdict.
+    req_path = root / "task/prompt-review-request.md"
+    if req_path.is_file() and basis.get("route") in INDEPENDENT_VIDEO_ROUTES and old_request_hash:
+        req_raw = req_path.read_bytes()
+        cur_req_hash = hashlib.sha256(req_raw).hexdigest()
+        if old_request_hash != cur_req_hash:
+            try:
+                verify_packet(req_raw, basis, basis["route"], root)
+                packet_ok = True
+            except Exception:
+                packet_ok = False
+            if packet_ok:
+                head_changed |= replace("评审请求 SHA256", cur_req_hash)
+                mechanical_migrations.append("review_request_serialization" if not (design_changed or rules_changed or prompts)
+                                             else "review_request_rebuilt_for_changed_basis")
+    if format_changed and not design:
+        mechanical_migrations.append("review_request_format_contract")
     if design:
         replace("G1 结论", "NOT_RUN")
     seen = set()
@@ -549,9 +654,15 @@ def sync_pending(root, basis, *, create_missing: bool = True):
         unknown_hash = [name for name, digest in files.items() if not digest or "<" in str(digest)]
         for name in sorted(set(stale) | set(unknown_hash)):
             invalidated.append({"path": name,
-                                "reason": "design_or_material_changed" if design
+                                "reason": ("review_rules_changed" if rules_changed else
+                                           "design_or_material_changed") if design
                                 else ("prompt_changed" if name in stale else "unhashed_batch")})
         if design or files != current or row.get("basis_sha256") != basis["basis_sha256"]:
+            if design:
+                reason = "review_rules_changed" if rules_changed else "design_or_material_changed"
+                for name in sorted(files):
+                    if not any(x.get("path") == name and x.get("reason") == reason for x in invalidated):
+                        invalidated.append({"path": name, "reason": reason})
             changed.update(files)
             row.update(files=current, basis_sha256=basis["basis_sha256"], status="NOT_RUN")
             return "审核批次：" + json.dumps(row, ensure_ascii=False)
@@ -618,7 +729,7 @@ def sync_pending(root, basis, *, create_missing: bool = True):
             rest = rest.rstrip("\n") + "\n\n" + line + "\n"
     if added or removed:
         replace("审计对象", "、".join(sorted(targets)))
-    if design or prompts or changed or removed or added:
+    if design or prompts or changed or removed or added or head_changed or mechanical_migrations:
         if design or prompts or changed:
             replace("G2 结论", "NOT_RUN")
             replace("G3 结论", "NOT_RUN")
@@ -629,5 +740,8 @@ def sync_pending(root, basis, *, create_missing: bool = True):
             "removed_files": sorted(removed),
             "new_batches": new_batches,
             "invalidated": invalidated,
-            "design_changed": design,
+            "design_changed": design_changed,
+            "review_rules_changed": rules_changed,
+            "request_format_changed": format_changed,
+            "mechanical_migrations": mechanical_migrations,
             "prompts_changed": prompts}

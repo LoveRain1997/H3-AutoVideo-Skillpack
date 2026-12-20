@@ -1087,24 +1087,27 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
                 errors.append(f"workflows.source 不存在：{src}")
     limits = limits_for(cfg.get("engine"))
     overrides = (cfg.get("scenes") or {}).get("overrides") or {}
-    driver_used = False
+    def _check_driver_binding(label: str, vm: dict):
+        drv, aud = vm.get("audio_driver_input"), vm.get("audio_input")
+        if not isinstance(drv, dict) or not drv.get("node"):
+            errors.append(f"{label}: 配置了 audio_driver_file，但 video_map 缺少 audio_driver_input 映射")
+        elif (isinstance(aud, dict) and str(aud.get("node")) == str(drv.get("node"))
+              and str(aud.get("field") or "audio") == str(drv.get("field") or "audio")):
+            errors.append(f"{label}: video_map.audio_driver_input 与 audio_input 指向同一节点字段；双音轨必须分开两个 LoadAudio")
     for item in segments:
         sid = item["id"]
         override = overrides.get(sid) or {}
+        has_driver = False
         for raw in (item.get("audio_driver_file"), override.get("audio_driver_file")):
             if not raw:
                 continue
-            driver_used = True
+            has_driver = True
             if not (root / str(raw)).is_file():
                 errors.append(f"段 {sid} 的 audio_driver_file 不存在：{raw}")
-    if driver_used:
-        vm = cfg.get("video_map") or {}
-        drv, aud = vm.get("audio_driver_input"), vm.get("audio_input")
-        if not isinstance(drv, dict) or not drv.get("node"):
-            errors.append("配置了 audio_driver_file，但 video_map 缺少 audio_driver_input 映射")
-        elif (isinstance(aud, dict) and str(aud.get("node")) == str(drv.get("node"))
-              and str(aud.get("field") or "audio") == str(drv.get("field") or "audio")):
-            errors.append("video_map.audio_driver_input 与 audio_input 指向同一节点字段；双音轨必须分开两个 LoadAudio")
+        if has_driver:
+            # Scene-level video_map is authoritative for that Job; otherwise inherit top.
+            effective_vm = override.get("video_map") or cfg.get("video_map") or {}
+            _check_driver_binding(f"段 {sid}", effective_vm)
     for item in segments:
         sec = float(item["seconds"])
         scenes = cfg.get("scenes") or {}

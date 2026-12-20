@@ -162,6 +162,13 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         return {
             **payload,
             "basis_sha256": digest_bytes(canonical(payload)),
+            "basis_components": {
+                "design_sha256": digest_bytes(canonical({k: v for k, v in payload.items()
+                                                         if k != "review_policy_sha256"})),
+                "review_policy_sha256": policy_hash,
+                "review_rules_sha256": rc.review_rule_sha256(None),
+                "request_format_sha256": rc.request_format_sha256(),
+            },
             "director_intent_sha256": intent_resolution.get("intent_sha256"),
             "intent_dependency_sha256": intent_resolution.get("intent_dependency_sha256"),
             "director_intent": intent_resolution,
@@ -286,6 +293,13 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         payload["adopted_motion_evidence"] = [{k: r[k] for k in ("chain_id", "path", "state", "entry_sha256")
                                                 if k in r} for r in adopted_motion_read_plan]
     return {**payload, "basis_sha256": digest_bytes(canonical(payload)),
+            "basis_components": {
+                "design_sha256": digest_bytes(canonical({k: v for k, v in payload.items()
+                                                         if k != "review_policy_sha256"})),
+                "review_policy_sha256": policy_hash,
+                "review_rules_sha256": rc.review_rule_sha256(route if route in rc.ART_LENS else None),
+                "request_format_sha256": rc.request_format_sha256(),
+            },
             "director_intent_sha256": intent_resolution["intent_sha256"],
             "director_intent": intent_resolution,
             "prompt_sha256": prompt_set_digest(root, route),
@@ -996,7 +1010,9 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
         request = ccr.safe_read(root, "task/prompt-review-request.md")
         if (not recorded_request or not request.get("ok") or
                 hashlib.sha256(request["data"]).hexdigest() != recorded_request.strip().lower()):
-            res.add("prompt_audit", "STALE", "prompt review request missing or changed",
+            res.add("prompt_audit", "STALE",
+                    "prompt review request missing or changed; run `h3av audit-basis --sync` for a "
+                    "verified mechanical request-pointer migration, otherwise rebuild the request and re-review affected scope",
                     "E_PROMPT_AUDIT_REQUEST_MISMATCH", error=True)
         elif route in rc.INDEPENDENT_VIDEO_ROUTES and basis is not None:
             try:

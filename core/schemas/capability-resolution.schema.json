@@ -41,7 +41,9 @@
           },
           "missing": {"type": "array", "items": {"type": "string"}},
           "produced": {"type": "array", "items": {"type": "string"}},
-          "notes": {"type": "array", "items": {"type": "string"}}
+          "notes": {"type": "array", "items": {"type": "string"}},
+          "diagnosis_state": {"enum": ["SATISFIED", "ROOT_BLOCKED", "DEPENDENCY_BLOCKED", "UNKNOWN"]},
+          "root_codes": {"type": "array", "items": {"type": "string"}}
         }
       }
     },
@@ -55,7 +57,29 @@
         "blocked": {"type": "integer", "minimum": 0},
         "unknown": {"type": "integer", "minimum": 0},
         "needs_confirmation": {"type": "integer", "minimum": 0},
-        "hard_blocked": {"type": "boolean"}
+        "hard_blocked": {"type": "boolean"},
+        "root_blocked": {"type": "integer", "minimum": 0},
+        "dependency_blocked": {"type": "integer", "minimum": 0}
+      }
+    },
+    "diagnosis": {
+      "type": "array",
+      "description": "按共同缺失证据归并的根因；受影响范围与修复入口，供统一诊断入口展示。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "capability_id", "reason", "root_request_ids",
+                     "dependent_request_ids", "affected_request_ids", "repair_target", "action"],
+        "properties": {
+          "code": {"type": "string"},
+          "capability_id": {"type": "string"},
+          "reason": {"type": "string"},
+          "root_request_ids": {"type": "array", "items": {"type": "string"}},
+          "dependent_request_ids": {"type": "array", "items": {"type": "string"}},
+          "affected_request_ids": {"type": "array", "items": {"type": "string"}},
+          "repair_target": {"type": "string"},
+          "action": {"type": "string"}
+        }
       }
     },
     "warnings": {"type": "array", "items": {"type": "string"}}

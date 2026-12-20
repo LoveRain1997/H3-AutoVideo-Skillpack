@@ -101,6 +101,7 @@ def resolve_rows(rows, requests, scopes, implementations, authorized, *, max_sta
             options.append(None)
         domains[rid] = options
     state, assignment, states = solve(domains, scopes, implementations, max_states=max_states)
+    empty_roots = [rid for rid in domains if not domains[rid]]
     for row in rows:
         rid = row["request_id"]
         if state == "feasible":
@@ -116,6 +117,14 @@ def resolve_rows(rows, requests, scopes, implementations, authorized, *, max_sta
             elif row.get("selected") and row["outcome"] != "needs_confirmation":
                 row.update(outcome="blocked", selected=None, missing=["omitted_for_feasible_combination"])
         elif domains[rid] and row.get("selected") and row["outcome"] in ("satisfied", "degraded"):
+            if state == "infeasible" and empty_roots:
+                # One hard request has an empty domain.  Other requests are
+                # individually satisfied; do not rewrite all of them to blocked
+                # with missing=['combination_infeasible'] (avalanche).  The
+                # diagnosis layer marks them DEPENDENCY_BLOCKED and points to
+                # the actual empty-domain roots.
+                row["notes"].append("combination_infeasible:dependency_on_blocked_hard_request")
+                continue
             row.update(outcome="unknown" if state == "search_limit" else "blocked", selected=None,
                        missing=["combination_" + state])
     return rows, state, states
