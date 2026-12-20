@@ -2768,7 +2768,8 @@ def cmd_reading(a) -> int:
         except (OSError, ValueError, AttributeError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
-        _metric(root, "reading_" + a.reading_cmd, route=route, stage=stage, path=a.path,
+        _metric(root, "reading_" + a.reading_cmd, route=route, stage=stage,
+                path=getattr(a, "path", None),
                 bytes_out=len(json.dumps(result, ensure_ascii=False)))
         _emit_reading_page(a, result)
         return 0
