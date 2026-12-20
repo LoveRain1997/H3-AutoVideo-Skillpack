@@ -689,6 +689,78 @@
             "type": "object",
             "description": "段级映射覆盖：节点号按本段 API 重新定位；必须含 prompt 与 video_output"
           },
+          "visual_dependencies": {
+            "type": "array",
+            "description": "由 build 从导演母稿编译的跨镜头静帧依赖（AI 不得手改）：每项 {shot, state_ref?, depends_on:[{source:{job_id, shot, moment|null}, source_shot_id?, source_scene_id?, inherit[]}]}。source.moment 为 null 指向该 Shot 的镜头级静帧，action:<id> 指向动作时刻静帧；只供分镜预演读取，Runner 不读。",
+            "items": {
+              "type": "object",
+              "required": [
+                "shot",
+                "depends_on"
+              ],
+              "properties": {
+                "shot": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "state_ref": {
+                  "type": "string"
+                },
+                "still_time": {
+                  "type": "number"
+                },
+                "depends_on": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "source",
+                      "inherit"
+                    ],
+                    "properties": {
+                      "source": {
+                        "type": "object",
+                        "required": [
+                          "job_id",
+                          "shot"
+                        ],
+                        "properties": {
+                          "job_id": {
+                            "type": "string"
+                          },
+                          "shot": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "moment": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      },
+                      "inherit": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "enum": [
+                            "pose",
+                            "blocking",
+                            "equipment",
+                            "damage",
+                            "environment",
+                            "camera"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "ref_assets": {
             "type": "array",
             "items": {

@@ -2,6 +2,7 @@
 """Storyboard previews use the registered local ComfyUI adapter only."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -11,6 +12,16 @@ REPO = Path(__file__).resolve().parents[1]
 CATALOG_PATH = REPO / "core" / "abstraction" / "capability-catalog.json"
 CAPABILITY_ID = "visual.image_generation"
 REQUEST_SCHEMA = "preview-image-request/v1"
+
+# Files whose content defines what the local implementation does with a request.
+IDENTITY_FILES = {
+    "adapter_cli": "tools/gen_image.py",
+    "workflow_template": "templates/qwen21-image/qwen21-图生图-ui.json",
+    "ui_to_api": "tools/workflow-tools/ui_to_api.py",
+    "asset_canvas": "tools/asset_canvas.py",
+}
+# Facts that shape an output but cannot be verified from repository files; reported, never filled in.
+EVIDENCE_MISSING = ("model_weights", "comfyui_version", "output_resolution")
 
 ALIASES = {
     "qwen": "qwen",
@@ -97,6 +108,41 @@ def resolve_backend(project: dict | None = None, requested: str | None = None) -
     adapter = "qwen_comfy_cli"
     return {"engine": key, "requested": str(declared), "implementation_id": impl.get("id"),
             "provider": impl.get("provider"), "path": str(path), "adapter": adapter}
+
+
+def describe_reference_capabilities(spec: dict) -> dict:
+    """Image inputs the resolved implementation accepts.
+
+    The capacity has one source, ``gen_image.MAX_REFS``: every image handed to the backend
+    (reference, native frame, stand-in, upstream still) occupies one of these slots.
+    """
+    tools_dir = str(REPO / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import gen_image
+    return {"reference_inputs": {"capacity": int(gen_image.MAX_REFS), "ordered": True,
+                                 "supports_multi_image": True},
+            "execution": {"max_concurrency": 1},      # one local GPU model run at a time
+            "capacity_source": "tools/gen_image.py:MAX_REFS"}
+
+
+def _file_identity(rel: str) -> dict | None:
+    try:
+        return {"path": rel, "sha256": hashlib.sha256((REPO / rel).read_bytes()).hexdigest()}
+    except OSError:
+        return None
+
+
+def implementation_identity(spec: dict) -> dict:
+    """What can be verified about the implementation that will run, and what cannot.
+
+    File hashes are real evidence. Model weights, the ComfyUI build and the real output
+    resolution are unknown to this repository and are listed under evidence_missing instead
+    of being replaced by placeholders.
+    """
+    return {"implementation_id": spec.get("implementation_id"), "adapter": spec.get("adapter"),
+            "files": {name: _file_identity(rel) for name, rel in IDENTITY_FILES.items()},
+            "evidence_missing": list(EVIDENCE_MISSING)}
 
 
 def render_preview(spec: dict, *, prompt_file: Path, out_dir: Path, references: list[dict],

@@ -696,8 +696,31 @@ class SchemaTests(unittest.TestCase):
         moment_props = ap["properties"]["moments"]["items"]["properties"]
         for field in ("state_ref", "camera_ref", "depends_on"):
             self.assertIn(field, moment_props)
-        inherit = moment_props["depends_on"]["items"]["properties"]["inherit"]["items"]["enum"]
+
+        def resolve(node):
+            """Follow a { $ref: "#/definitions/x" } node to its definition."""
+            ref = node.get("$ref") if isinstance(node, dict) else None
+            return plan_schema["definitions"][ref.rsplit("/", 1)[1]] if ref else node
+
+        # depends_on 项有两种形态：同 Shot 动作依赖 {moment_id, inherit}（原形态，继续有效），
+        # 以及跨镜头依赖 {source, inherit}（Storyboard Continuity）。
+        branches = moment_props["depends_on"]["items"]["oneOf"]
+        by_required = {tuple(sorted(b["required"])): b for b in branches}
+        self.assertEqual(set(by_required), {("moment_id",), ("inherit", "source")})
+        inherit = resolve(by_required[("moment_id",)]["properties"]["inherit"])["items"]["enum"]
         self.assertEqual(set(inherit), {"pose", "blocking", "equipment", "damage", "environment", "camera"})
+        cross = by_required[("inherit", "source")]
+        self.assertEqual(resolve(cross["properties"]["inherit"])["minItems"], 1)
+        source = resolve(cross["properties"]["source"])
+        self.assertEqual(source["required"], ["shot_id"])
+        self.assertEqual(set(source["properties"]), {"scene_id", "shot_id", "moment"})
+        # Shot 级跨镜头声明 visual_continuity：普通镜头一张静帧，moment 只接受 action:<id>。
+        continuity = shot_props["visual_continuity"]
+        self.assertEqual(set(continuity["properties"]), {"still_time", "state_ref", "depends_on"})
+        shot_dep = continuity["properties"]["depends_on"]["items"]
+        self.assertEqual(tuple(sorted(shot_dep["required"])), ("inherit", "source"))
+        self.assertEqual(resolve(shot_dep["properties"]["source"]), source)
+        self.assertEqual(resolve(shot_dep["properties"]["inherit"])["minItems"], 1)
         self.assertIn("storyboard_panels", ap["properties"]["delivery"]["properties"]["control"]["enum"])
         self.assertTrue({"disengage", "reposition", "reacquire", "cast_release", "false_finish"}
                         <= set(moment_props["purpose"]["enum"]))

@@ -638,6 +638,61 @@
     }
   },
   "definitions": {
+    "visualDependencySource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shot_id"
+      ],
+      "properties": {
+        "scene_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "可选：上游 Shot 所在的导演 Scene。shot_id 在多个 Scene 重名时必填，否则构建报歧义。"
+        },
+        "shot_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "上游 Shot 的 shot_id（导演镜头身份，不是 Job 内序号）。不写 moment 时指向该 Shot 的镜头级静帧；该 Shot 声明了动作时刻则必须用 moment 指明是哪一个。"
+        },
+        "moment": {
+          "type": "string",
+          "pattern": "^action:[A-Za-z0-9_-]{1,24}$",
+          "description": "可选：只接受 action:<id>，指向上游 Shot 已声明的某个动作时刻静帧。普通镜头每个 Shot 只有一张镜头级静帧，没有逐镜 entry/hero/exit 三张，写这些会被拒绝。"
+        }
+      }
+    },
+    "visualInherit": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "pose",
+          "blocking",
+          "equipment",
+          "damage",
+          "environment",
+          "camera"
+        ]
+      },
+      "description": "从依赖静帧继承的动态维度；不得继承永久身份/服装权威。为空表示仅排序依赖。"
+    },
+    "visualInheritRequired": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "pose",
+          "blocking",
+          "equipment",
+          "damage",
+          "environment",
+          "camera"
+        ]
+      },
+      "description": "跨 Shot / 跨 Job 依赖必须继承的动态维度（至少一项）。pose/blocking/camera 只描述一个瞬间；damage/equipment/environment 持续到导演时间轴改变为止；不得继承永久身份/服装权威。"
+    },
     "scene": {
       "type": "object",
       "additionalProperties": false,
@@ -1780,6 +1835,45 @@
           "exclusiveMinimum": 0,
           "description": "Shot end on the Scene clock (seconds)."
         },
+        "visual_continuity": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "可选：本 Shot 静帧的跨镜头视觉连续性声明。上游静帧只按列出的维度被继承，永久身份/服装/场景权威每次仍由本 Job 的参考图单独提供。普通镜头每个 Shot 只有一张镜头级静帧，声明作用于这张静帧；声明了 action_previsualization 的动作镜头，声明作用于该镜头的每个动作时刻，其中姿态/位置/机位只到达最早的节点，持续维度在两点之间已被 state_timeline 改变时会被编译器剔除并记录原因。上游静帧永远不是正式首尾帧，也不改变 required_model_input 的动作宫格绑定合同。",
+          "properties": {
+            "still_time": {
+              "type": "number",
+              "minimum": 0,
+              "description": "可选：本 Shot 镜头级静帧（如 hero）所代表的代表性时刻，Scene 时钟秒数，须落在本 Shot 的 [scene_start, scene_end] 内。世界状态按该时刻解析；不写时 entry 取 scene_start、exit 取 scene_end、hero 记为未解析。"
+            },
+            "state_ref": {
+              "type": "string",
+              "minLength": 1,
+              "description": "可选：本 Shot 镜头级静帧引用的本 Scene blocking.state_timeline 的 state_id；必须在该静帧时刻已生效。动作节点按自身 scene_time 解析，或在各自的 moment 上写 state_ref。"
+            },
+            "depends_on": {
+              "type": "array",
+              "minItems": 1,
+              "description": "跨 Shot / 跨 Job 的上游静帧依赖。每项必须至少写一个继承维度；硬切、时间跳跃或新场景应断开图片依赖（不声明），而不是靠静帧传递状态。",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "inherit"
+                ],
+                "properties": {
+                  "source": {
+                    "$ref": "#/definitions/visualDependencySource"
+                  },
+                  "inherit": {
+                    "$ref": "#/definitions/visualInheritRequired"
+                  }
+                }
+              }
+            }
+          }
+        },
         "action_previsualization": {
           "type": "object",
           "additionalProperties": false,
@@ -1855,34 +1949,42 @@
                   },
                   "depends_on": {
                     "type": "array",
-                    "description": "可选：图像生成依赖边（DAG）。依赖同 Shot 内更早或同时刻的时刻；声明继承的动态维度，上一图只负责列出的维度，永久身份锚点每次仍单独传入。拒绝循环、未来依赖与未知 ID。",
+                    "description": "可选：图像生成依赖边（DAG）。每项二选一：{moment_id, inherit} 依赖同 Shot 内更早或同时刻的动作节点（拒绝循环、未来依赖与未知 ID）；{source, inherit} 依赖跨 Shot / 跨 Job 的上游静帧。上一图只负责列出的维度，永久身份锚点每次仍单独传入；两点之间 state_timeline 已改变的维度会被编译器剔除并记录原因。",
                     "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "moment_id"
-                      ],
-                      "properties": {
-                        "moment_id": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "moment_id"
+                          ],
+                          "properties": {
+                            "moment_id": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                            },
+                            "inherit": {
+                              "$ref": "#/definitions/visualInherit"
+                            }
+                          }
                         },
-                        "inherit": {
-                          "type": "array",
-                          "uniqueItems": true,
-                          "items": {
-                            "enum": [
-                              "pose",
-                              "blocking",
-                              "equipment",
-                              "damage",
-                              "environment",
-                              "camera"
-                            ]
-                          },
-                          "description": "从依赖时刻继承的动态维度；不得继承永久身份/服装权威。"
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "source",
+                            "inherit"
+                          ],
+                          "properties": {
+                            "source": {
+                              "$ref": "#/definitions/visualDependencySource"
+                            },
+                            "inherit": {
+                              "$ref": "#/definitions/visualInheritRequired"
+                            }
+                          }
                         }
-                      }
+                      ]
                     }
                   }
                 }
