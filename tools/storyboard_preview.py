@@ -500,6 +500,8 @@ def _still_context(root, project, scene, number, moment="entry"):
     Three layers the director already wrote (or left empty): facts / composition / narrative.
     This only passes structured intent through; it never judges whether the still is beautiful.
     """
+    import director_intent
+    from knowledge_architecture import shot_look
     root = Path(root)
     plan_path = root / "task/drama/drama-plan.json"
     if project.get("mode") == "drama" and plan_path.is_file():
@@ -522,6 +524,8 @@ def _still_context(root, project, scene, number, moment="entry"):
                     return _compact({
                         "source": "task/drama/drama-plan.json",
                         "shot_id": order[idx],
+                        "direction": shot_look(director_intent.explicit_intent("drama", plan),
+                                               p_scene.get("scene_id"), order[idx]),
                         "still_design": shot.get("still_design") if isinstance(shot.get("still_design"), dict) else None,
                         "visual_motif": thesis.get("visual_motif"),
                         "scene_art_direction": p_scene.get("art_direction") if isinstance(p_scene.get("art_direction"), dict) else None,
@@ -554,7 +558,9 @@ def _still_context(root, project, scene, number, moment="entry"):
                             art = None
                     return _compact({
                         "source": "task/storyboard.json",
-                        "shot_id": shot.get("shot_id") or shot.get("id"),
+                        "shot_id": shot.get("id") or shot.get("shot_id"),
+                        "direction": shot_look(director_intent.explicit_intent("dance", art or {}),
+                                               seg.get("id"), shot.get("id") or shot.get("shot_id")),
                         "still_design": shot.get("still_design") if isinstance(shot.get("still_design"), dict) else None,
                         "visual_motif": (art or {}).get("visual_motif"),
                         "motifs": (art or {}).get("motifs") if isinstance((art or {}).get("motifs"), list) else None,
@@ -655,7 +661,9 @@ def packet(root, project, scene, number, moment="entry"):
         "still. director_still_context carries the director's structured intent: if still_design is present, "
         "follow its facts/composition/narrative (and optional motif) as authored intent and preserve them "
         "in the prompt; if it is absent, derive the three layers yourself from the plan, neighbouring shots "
-        "and references. Use visual_motif and previous_shot/next_shot only to connect this frame to the "
+        "and references. Carry the global Look and this shot group's purpose only. Across media, "
+        "match only authorized geometry, direction or timing, never another identity or style. "
+        "Use visual_motif and previous_shot/next_shot only to connect this frame to the "
         "edit and motif; never let them override reference authority or add characters/props/sets the "
         "project did not authorize. ")
     if action is not None:

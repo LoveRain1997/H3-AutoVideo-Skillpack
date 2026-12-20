@@ -2721,6 +2721,9 @@ def cmd_task_next(args, project: Path) -> int:
         doc["commands"]["prompt_review_request"] = (
             f'"{sys.executable}" "{REPO / "dance-quality-system/build_review_request.py"}" '
             f'--project {qproject} --route {route} --prompt-audit --write --summary')
+    if route in ("dance", "drama", "motion_transfer") and stage in ("design", "prompts"):
+        doc["commands"]["picture_budget"] = (
+            f'{command} capability context --project {qproject} --job "<JOB>" --section conditions')
     if stage in ("design", "prompts", "build", "preflight"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
     if doc["action"] == "CONFIRM_ENGINE":

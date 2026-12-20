@@ -15,6 +15,30 @@ def batch(files, evidence="Actual comparison evidence.", status="PASS", basis="c
 
 
 class ReviewCoverageTests(unittest.TestCase):
+    def test_local_prompt_repair_retains_only_attributable_unchanged_evidence(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            files = {"a": "old", "b": "same"}
+            rows = [{"job_id": name, "shot_id": "shot", "prompt": name} for name in files]
+            basis = {"route": "dance", "review_receipt_path": rc.AUDIT_REL,
+                     "basis_sha256": "design", "prompt_sha256": "original",
+                     "review_targets": files, "dance_review": {"shots": rows}}
+            rc.sync_pending(root, basis)
+            path = root / rc.AUDIT_REL
+            prefix = path.read_text(encoding="utf8").split("## G2")[0]
+            evidence = "\n".join("镜头复核：" + json.dumps(dict(r, L0="time", L1="phrase",
+                                  L2="style", L3="identity")) for r in rows)
+            path.write_text(prefix + "## G2\n" + batch(files, evidence, basis="design") +
+                            "\n## G3\nprior\n", encoding="utf8")
+            result = rc.sync_pending(root, dict(basis, prompt_sha256="changed",
+                                                review_targets={"a": "new", "b": "same"}))
+            self.assertEqual(result["invalidated_files"], ["a"])
+            text = path.read_text(encoding="utf8")
+            self.assertIn('"job_id": "b"', text)
+            self.assertNotIn('"job_id": "a"', text)
+            self.assertIn("G3 结论：NOT_RUN", text)
+
+
     def test_drama_focus_by_intersection_and_voice(self):
         plan = {"dialogue_lines": [{"line_id": "A", "vocal_mode": "voiceover"},
                                    {"line_id": "B", "vocal_mode": "off_screen_dialogue"}],
@@ -58,7 +82,9 @@ class ReviewCoverageTests(unittest.TestCase):
                  "drama_review": {"shots": [{"focus": ["visual"]}]}}
         packet = dict(basis, route="drama", prompts={"a.md": "body"}, design_sources={})
         rc.verify_packet(json.dumps(packet), basis, "drama")
-        for change in ({"prompts": {"a.md": "other"}}, {"drama_review": {}}, {"route": "dance"}):
+        for change in ({"prompts": {"a.md": "other"}}, {"drama_review": {}}, {"route": "dance"},
+                       {"review_job_inputs": {"jobs": {"S01": {"picture_order": ["other"]}}}},
+                       {"direction_scope": {"groups": {"1": {"purpose": "unapproved"}}}}):
             with self.assertRaises(ValueError):
                 rc.verify_packet(json.dumps({**packet, **change}), basis, "drama")
 

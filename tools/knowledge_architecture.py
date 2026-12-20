@@ -86,6 +86,10 @@ def entry_view(eid: str, entry: dict, state: str) -> dict:
         "status": entry.get("status", "packaged"),
         "state": state,
         "files": entry_files(entry),
+        "authority": "case_evidence" if entry.get("case") else (
+            "scoped_style" if entry.get("style") else "technique"),
+        "evidence": entry.get("evidence", "documented_only"),
+        "counterexample": entry.get("counterexample") or entry.get("exclude_when", []),
     }
 
 
@@ -292,6 +296,8 @@ def _shot_records(root, route):
     if not rel:
         return None, None, []
     path = Path(root) / rel
+    if not path.resolve().is_relative_to(Path(root).resolve()):
+        return rel, "plan path escapes project", []
     if not path.is_file():
         return rel, None, []
     try:
@@ -304,18 +310,22 @@ def _shot_records(root, route):
     containers = doc.get(container_key) or []
     if not isinstance(containers, list):
         return rel, None, []
-    for container in containers:
+    for ci, container in enumerate(containers):
         if not isinstance(container, dict):
             continue
         cid = container.get("id") or container.get("scene_id") or container.get("segment_id")
         items = container.get(child_key) if child_key else [container]
         if not isinstance(items, list):
             continue
-        for item in items:
+        for si, item in enumerate(items):
             if not isinstance(item, dict):
                 continue
-            sid = item.get("shot_id") or item.get("id") or f"{cid}:shot"
-            rows.append({"shot_id": str(sid), "container_id": cid,
+            # Dance shot_id can be a shared catalogue key, not the timeline identity.
+            sid = ((item.get("id") if route == "dance" else item.get("shot_id"))
+                   or item.get("id") or item.get("shot_id") or cid or f"row-{ci}")
+            pointer = f"{rel}#/{container_key}/{ci}" + (f"/{child_key}/{si}" if child_key else "")
+            rows.append({"shot_id": str(sid), "container_id": cid, "source": pointer,
+                         "fields": sorted(k for k in item if k not in ("id", "shot_id", "knowledge_refs")),
                          "start": item.get("start") if "start" in item else item.get("scene_start"),
                          "end": item.get("end") if "end" in item else item.get("scene_end"),
                          "knowledge_refs": item.get("knowledge_refs")})
@@ -336,6 +346,7 @@ def shot_context(root, route: str, shot_id: str | None = None, *, contract=None,
     selected = set(res["states"]["selected"])
     required = set(res["states"]["required"])
     out_shots = []
+    cache = {}
     matched = False
     for row in rows:
         sid = row["shot_id"]
@@ -399,11 +410,17 @@ def shot_context(root, route: str, shot_id: str | None = None, *, contract=None,
                                           f"{ref} 依赖 {missing_dep}，但项目 select 与镜头 refs 均未包含",
                                           f"在项目 knowledge_policy.select 或该镜头 knowledge_refs 中同时声明 {missing_dep}。"))
                 continue
-            injected.append(entry_view(ref, entry, "selected"))
+            if ref not in cache:
+                view = entry_view(ref, entry, "selected")
+                view["files"] = [chapter_source(f) for f in view["files"]]
+                cache[ref] = view
+            injected.append(cache[ref])
         issues.extend(shot_issues)
         out_shots.append({
             "shot_id": sid,
             "container_id": row["container_id"],
+            "source": row["source"],
+            "fields": row["fields"],
             "start": row["start"],
             "end": row["end"],
             "declared_refs": refs,
@@ -428,6 +445,69 @@ def shot_context(root, route: str, shot_id: str | None = None, *, contract=None,
         "note": "单镜头只接收该镜头 knowledge_refs 声明且项目已授权的 L2/L3 知识；项目已选但本镜未声明的风格不注入。",
         "honesty_boundary": res["honesty_boundary"],
     }
+
+
+def chapter_source(file):
+    """Whole Markdown section, including nested headings. Use reading page for continuation."""
+    import hashlib
+    path = (REPO / file["path"]).resolve()
+    if not path.is_relative_to(REPO.resolve()) or not path.is_file():
+        return {**file, "sha256": None}
+    lines = path.read_text(encoding="utf-8-sig").splitlines(keepends=True)
+    locator = file.get("locator", "")
+    start, end = 0, len(lines)
+    if locator.startswith("#"):
+        matches = [n for n, line in enumerate(lines) if line.strip() == locator.strip()]
+        if len(matches) != 1:
+            return {**file, "sha256": None, "status": "locator_unresolved"}
+        start = matches[0]
+        depth = len(locator) - len(locator.lstrip("#"))
+        for i in range(start+1, len(lines)):
+            heading = lines[i].split(" ", 1)[0]
+            if heading and len(heading) <= depth and not heading.strip("#"):
+                end = i
+                break
+    digest = hashlib.sha256("".join(lines[start:end]).encode("utf-8")).hexdigest()
+    return {**file, "start_line": start+1, "end_line": end, "sha256": digest}
+
+
+def shot_look(intent, container_id, shot_id):
+    """Keep a whole-work Look and only the groups owning this timeline shot."""
+    brief = (intent or {}).get("style_brief")
+    if not isinstance(brief, dict):
+        return {"look": brief} if brief else {}
+    groups = brief.get("shot_groups") or []
+    return {"look": {k: v for k, v in brief.items() if k != "shot_groups"},
+            "groups": {str(i): group for i, group in enumerate(groups)
+                       if isinstance(group, dict) and group.get("container_id") == container_id
+                       and isinstance(group.get("shots"), list) and shot_id in group["shots"]}}
+
+
+def direction_scope(root, route, intent, *, scene_id=None, shot_ids=None):
+    """Project existing source locations and authorized knowledge, never a second clock."""
+    ctx = shot_context(root, route)
+    rows, modules, groups = [], {}, {}
+    for shot in ctx["shots"]:
+        sid, cid = shot["shot_id"], shot["container_id"]
+        if ((scene_id is not None and cid != scene_id)
+                or (shot_ids is not None and sid not in shot_ids)):
+            continue
+        row = {k: shot[k] for k in ("container_id", "shot_id", "source", "start", "end", "fields")}
+        selected = shot_look(intent, cid, sid).get("groups", {})
+        row["groups"] = [int(i) for i in selected]
+        groups.update(selected)
+        row["knowledge"] = []
+        for entry in shot["injected"]:
+            eid = entry["id"]
+            row["knowledge"].append(eid)
+            if eid not in modules:
+                files = entry["files"]
+                modules[eid] = {"authority": entry["authority"], "evidence": entry["evidence"],
+                                "requires": entry["requires"], "files": files}
+        rows.append(row)
+    return {"shots": rows, "modules": modules,
+            "groups": groups,
+            "issues": ctx["issues"]}
 
 
 def check_project(root, route: str, contract=None) -> list[dict]:

@@ -94,6 +94,94 @@ def comfy_output_chain(graph: dict, output_node_id) -> list[dict]:
     return nodes + [{"edge": e} for e in edges]
 
 
+def _upstream_ids(graph, node):
+    return {row["node_id"] for row in comfy_output_chain(graph, node) if "node_id" in row}
+
+
+def _picture_fields(inputs):
+    return sorted((int(m[1]), value) for key, value in inputs.items()
+                  if (m := re.fullmatch(r"(?:ref_images\.)?ref_image_(\d+)", key)))
+
+
+def picture_budget(graph, engine, mapping, count):
+    """Count only physical slots on the selected output path; never infer by loader order."""
+    out = (mapping.get("video_output") or {}).get("node")
+    active = _upstream_ids(graph, out) if engine == "comfyui" and out is not None else set(graph)
+    slots = mapping.get("image_input_slots")
+    first = mapping.get("image_input") or {}
+    limits = []
+    if isinstance(slots, list) and slots:
+        limits.append(len({(str(s["node"]), s.get("field") or "image") for s in slots
+                           if isinstance(s, dict) and str(s.get("node")) in active
+                           and (s.get("field") or "image") in graph.get(str(s["node"]), {}).get("inputs", {})}))
+    elif first.get("placeholder_field"):
+        fields = (graph.get(str(first.get("node"))) or {}).get("inputs", {})
+        prefix = first["placeholder_field"]
+        start = int(first.get("start_index", 0))
+        available = 0
+        while "{i}" in prefix and prefix.replace("{i}", str(start+available)) in fields:
+            available += 1
+        limits.append(available)
+    elif first.get("node") and not slots:
+        limits.append(int(str(first["node"]) in active))
+    for nid in active:
+        node = graph.get(nid, {})
+        if node.get("class_type") in ("MiniMaxH3ReferenceToVideo", "TelaVideo"):
+            fields = _picture_fields(node.get("inputs", {}))
+            if engine == "tela" or fields:
+                limits.append(len(fields))
+            elif node.get("class_type") == "MiniMaxH3ReferenceToVideo":
+                limits.append(0)
+    limit = min(limits) if limits else None
+    return {"selected": count, "capacity": limit,
+            "state": "unknown" if limit is None else "overflow" if count > limit else "fits"}
+
+
+def cf_binding_errors(graph, mapping, prompt, refs):
+    """Compare actual rendered CF request in model slot order, including unused wired slots."""
+    out = (mapping.get("video_output") or {}).get("node")
+    active = _upstream_ids(graph, out)
+    errors = []
+    source = mapping.get("prompt") or {}
+    pid = str(source.get("node"))
+    if pid not in active or graph.get(pid, {}).get("inputs", {}).get(source.get("field")) != prompt:
+        errors.append("CF prompt missing, disconnected or different from reviewed body")
+    seen_reference_node = False
+    for nid in active:
+        node = graph.get(nid, {})
+        if node.get("class_type") != "MiniMaxH3ReferenceToVideo":
+            continue
+        seen_reference_node = True
+        source_link = node.get("inputs", {}).get("prompt")
+        if source_link is None:
+            errors.append(f"CF node {nid}: H3 prompt path unverified")
+        elif isinstance(source_link, list) and source_link and pid not in _upstream_ids(graph, source_link[0]):
+            errors.append(f"CF node {nid}: mapped prompt is outside H3 prompt path")
+        elif isinstance(source_link, str) and source_link != prompt:
+            errors.append(f"CF node {nid}: inline prompt differs from reviewed body")
+        slots = _picture_fields(node.get("inputs", {}))
+        actual = []
+        for index, val in slots:
+            connected = isinstance(val, list) and len(val) == 2
+            if connected:
+                loaders = [graph[k]["inputs"].get("image") for k in _upstream_ids(graph, val[0])
+                           if graph.get(k, {}).get("class_type") == "LoadImage"]
+                val = loaders[0] if len(loaders) == 1 else None
+            if val not in ("", None) or connected:
+                actual.append(val)
+        if actual != list(refs or []):
+            errors.append(f"CF node {nid}: actual Picture order {actual} differs from submitted {refs}")
+    if refs and not seen_reference_node:
+        # Other workflows can use directly mapped image loaders without Ref2VA.
+        slots = mapping.get("image_input_slots") or [mapping.get("image_input") or {}]
+        if isinstance(slots, list):
+            observed = [graph[str(slot["node"])]["inputs"].get(slot.get("field") or "image")
+                        for slot in slots if str(slot.get("node")) in active]
+            if observed != list(refs):
+                errors.append("CF picture mapping unverified on output path")
+    return errors
+
+
 def build_evidence(root, *, job_key, run_id, engine, transport, endpoint,
                    payload, prompt, prompt_id, inputs, pins=None,
                    preprocessing=None, output_chain=None, mapping=None,
@@ -248,6 +336,9 @@ def _check_files(root, run_id, expected):
         files = sorted((root / "runs" / str(run_id) / "request_evidence").glob("*.json"))
     else:
         files = sorted((root / "runs").glob("*/request_evidence/*.json"))
+    project_path = root / "project.json"
+    project = json.loads(project_path.read_text(encoding="utf-8-sig")) if project_path.is_file() else {}
+    scenes = {"scene:" + s["id"]: s for s in project.get("scenes", [])}
     docs = []
     for path in files:
         try:
@@ -279,6 +370,37 @@ def _check_files(root, run_id, expected):
         prompt = (doc.get("prompt") or {}).get("text", "")
         if (doc.get("prompt") or {}).get("sha256") != sha256_text(prompt):
             issues.append(f"{path.name}: prompt hash mismatch")
+        scene = scenes.get(doc.get("job_key"))
+        pictures = [i for i in doc.get("inputs", []) if str(i.get("label", "")).startswith("<Picture ")]
+        if scene is not None and "prompt" in scene:
+            if scene["prompt"] != prompt or doc["engine"] != project.get("engine"):
+                issues.append(f"{path.name}: engine or prompt differs from compiled Job")
+            sent = [i["submitted_file"] for i in pictures]
+            payload = doc["payload"]
+            if doc["engine"] == "comfyui":
+                mapping = scene.get("video_map") or project.get("video_map") or {}
+                issues.extend(f"{path.name}: {e}" for e in cf_binding_errors(
+                    payload.get("prompt", {}), mapping, prompt, sent))
+            elif doc["engine"] == "tela":
+                body = payload.get("body", payload)
+                if body.get("prompt") != prompt or body.get("pins") != doc.get("pins"):
+                    issues.append(f"{path.name}: Tela prompt or pins differ from payload")
+                refs = body.get("refs", [])
+                declared = [i for i in doc.get("inputs", []) if i["label"].startswith(("<Picture ", "<Video ", "<Audio "))]
+                if len(refs) != len(declared):
+                    issues.append(f"{path.name}: unaccounted Tela media input")
+                if "argv" in payload:
+                    argv = payload["argv"]
+                    cli_refs = [argv[i+1] for i, arg in enumerate(argv) if arg == "--ref"]
+                    if cli_refs != payload.get("refs") or cli_refs != refs[:len(cli_refs)] or len(cli_refs) < len(sent):
+                        issues.append(f"{path.name}: Tela CLI --ref differs from request")
+                    prompts = [argv[i+1] for i, arg in enumerate(argv) if arg == "--prompt"]
+                    if prompts != ["@" + str(payload.get("prompt_file"))]:
+                        issues.append(f"{path.name}: CLI prompt argument differs from submitted file")
+                    if payload.get("prompt_file_sha256") != sha256_text(prompt):
+                        issues.append(f"{path.name}: Tela CLI prompt file unverified")
+                if [re.sub(r":\d+x\d+$", "", str(x)) for x in refs[:len(sent)]] != sent:
+                    issues.append(f"{path.name}: Tela Picture order differs from payload")
         result = doc.get("result") or {}
         out_file = result.get("output_file")
         if out_file:
@@ -303,7 +425,21 @@ def _check_files(root, run_id, expected):
             side_docs = [d for d in docs if str(d.get("job_key") or "") == f"scene:{sid}"]
             if expected and f"scene:{sid}" not in expected:
                 continue
-            for entry in ((block or {}).get("references") or []):
+            ordered = (block or {}).get("references") or []
+            for d in side_docs:
+                pictures = [i for i in d.get("inputs", []) if str(i.get("label", "")).startswith("<Picture ")]
+                if len(pictures) != len(ordered):
+                    issues.append(f"{sid}: expected {len(ordered)} Pictures, received {len(pictures)}")
+                for n, (entry, actual) in enumerate(zip(ordered, pictures), 1):
+                    label = f"<Picture {n}>"
+                    if actual["label"] != label or entry.get("picture_label", label) != label:
+                        issues.append(f"{sid}: incorrect Picture label at slot {n}")
+                    want = entry.get("file_sha256")
+                    if not want and entry.get("file") and entry.get("type") != "runtime_ref":
+                        want = sha256_file(root / entry["file"])
+                    if want and actual.get("sha256") != want:
+                        issues.append(f"{sid}: {label} input hash differs from approved reference")
+            for entry in ordered:
                 if not isinstance(entry, dict):
                     continue
                 roles = entry.get("roles") if isinstance(entry.get("roles"), list) else [entry.get("role")]

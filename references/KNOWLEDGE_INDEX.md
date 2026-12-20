@@ -3,6 +3,12 @@
 > 这是知识导航入口，不是正文。索引只给**能力描述、适用条件、排除条件、依赖与文件入口**；AI 先读索引，再按当前导演问题/镜头需要读取对应原文。
 > 机器可读的同一份注册表在 `core/quality/route-reading-contract.json` 的 `progressive.knowledge_architecture` 与 `progressive.knowledge_entries`；本文件与注册表必须一致（`python scripts/h3av.py knowledge check --repo` 会做事实核对）。
 
+## 使用范围
+
+路线决定交付物。镜头可同时描述内容、媒介、风格、摄影、动作、特效、叙事功能及连续性，按依赖与失败代价决定深化程度。Hero 表示观看功能，Hit & Run 可用于动作、摄影或剪辑。技法与案例分开选，使用前者不授权后者的画风或实体。
+
+`knowledge context --project P --shot ID` 按真实时间轴 ID 定位，舞蹈用 shots[].id。只对本镜采用的模块读取 files 给出的 start_line 至 end_line，按 reading page 的游标续完，定位失败先重查章节。审核依据的 direction_scope 给出来源指针、授权模块和章节摘要。文件存在、读取、独立审核与模型实测分别记证。证据等级从候选机制、单例实测、同条件复现到跨工程验证逐步积累；记录引擎版本、输入摘要、参数、实测差异、失败原因假设、修复和反例。不可把文本案例当已验证成片。
+
 ## 1. 四层（L0–L3）
 
 | 层 | 名称 | 管什么 | 默认状态 |

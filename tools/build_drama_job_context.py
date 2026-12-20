@@ -519,7 +519,19 @@ def main(argv: list[str] | None = None) -> int:
     projected, binding_issues = drama_binding.preview(root,plan)
     combat_events = _slice_combat_events(scene.get("combat_events"), start, end)
     vfx_events = _slice_events(scene.get("vfx_events"), start, end)
+    import knowledge_architecture as ka
+    style = director_style(plan)
+    scope = ka.direction_scope(root, "drama", style.get("director_intent"),
+                               scene_id=scene.get("scene_id"), shot_ids=shot_ids)
+    if isinstance(style["style_brief"], dict) and "shot_groups" in style["style_brief"]:
+        brief = {k: v for k, v in style["style_brief"].items() if k != "shot_groups"}
+        for key in ("label", "direction"):
+            if style[key] == json.dumps(style["style_brief"], ensure_ascii=False, sort_keys=True):
+                style[key] = json.dumps(brief, ensure_ascii=False, sort_keys=True)
+        style["style_brief"] = brief
+        style["director_intent"] = {**style["director_intent"], "style_brief": brief}
     context = {
+        "direction_scope": scope,
         "picture_slots": projected.get(job["job_id"], []),
         "offscreen_speakers": sorted(c for c in speaking_chars if c and c not in frame_chars),
         "private_lines": [l["line_id"] for l in all_lines if l.get("vocal_mode")=="voiceover"],
@@ -530,7 +542,7 @@ def main(argv: list[str] | None = None) -> int:
         "director_review": "Check source text and knowledge boundaries. For each revelation trace stimulus, observable response, what remains private, and what the camera can see. Review changes of axis, occlusion, prop state and light in world space.",
         "schema_version": "drama-job-context/v1",
         "dialogue_drive": audio_binding,
-        "director_style": director_style(plan),
+        "director_style": style,
         "subtitle_policy": "保留发声标签与台词，不把对白渲染为画面字幕；字幕仅在最终定剪后单独制作。",
         "audio_strategy": plan.get("audio_strategy","native_av"),
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),

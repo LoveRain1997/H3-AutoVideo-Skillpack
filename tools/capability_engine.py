@@ -878,6 +878,7 @@ def decision_context_view(result, args):
         job = result["job"]
         review = job["strategy_review"]
         head = {**base, "job_id": jid, "expected": job["expected"],
+                "picture_budget": job.get("picture_budget"),
                 "render_advice": {k: v for k, v in (job.get("render_advice") or {}).items()
                                   if k != "prompt_windows"},
                 "required_comparisons": review["required_comparisons"],
@@ -891,7 +892,8 @@ def decision_context_view(result, args):
                           "selected_model": job.get("model")},
                 "sampling": {"sampling": review["sampling"], "shared_controls": review["shared_controls"],
                              "effective_parameters": job["effective_parameters"]},
-                "conditions": {k: job[k] for k in ("workflow", "route_mode", "execution_conditions",
+                "conditions": {k: job.get(k) for k in ("workflow", "route_mode", "execution_conditions",
+                              "picture_budget", "picture_assets", "picture_order", "picture_roles",
                               "continuity_review", "lora_review", "audio_file", "ref_files",
                               "render_strategy", "window_plan_request", "runtime_requirements")},
                 "requests": {k: result[k] for k in ("requests", "resolution", "request_scopes",

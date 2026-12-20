@@ -518,15 +518,20 @@ def discover(root, catalog=None):
         assembly_error = str(exc)
     actual_by_id = {sc["id"]: sc for sc in actual_scenes}
     seam_requirements, ref_preview, ref_errors = {}, {}, []
+    refdoc = build.load_reference_map(root) or {}
     if cfg.get("mode") == "drama":
         import drama_state as ds
+        import drama_binding
         seam_requirements = ds.load_requirements(root)
-        if not assembly_error:
-            import drama_binding
-            refdoc = drama_binding.scoped(build.load_reference_map(root) or {}, drama_binding.read_plan(root))
-            refdoc = {**refdoc, "_video_map": cfg.get("video_map") or {}}
-            ref_preview, ref_errors = build.resolve_reference_plan(
-                refdoc, actual_scenes, engine, graphs[cfg["video_workflow"]], root, preview=True)
+        refdoc = drama_binding.scoped(refdoc, drama_binding.read_plan(root))
+    if refdoc:
+        # During design there may be no prompt files. Still project the same per-Job
+        # inheritance and limits, without inventing a prompt or an execution receipt.
+        draft = actual_scenes or [{**item, **_scene_values(cfg, item, i, items, build)}
+                                  for i, item in enumerate(items, 1)]
+        ref_preview, ref_errors = build.resolve_reference_plan(
+            {**refdoc, "_video_map": cfg.get("video_map") or {}}, draft, engine,
+            graphs[cfg["video_workflow"]], root, preview=True)
     candidate_models = []
     for p in model_cat.get("profiles") or []:
         if ((p.get("engine_support") or {}).get(engine) or {}).get("status") == "unavailable":
@@ -610,10 +615,21 @@ def discover(root, catalog=None):
             if (not fact["available"] or not actual_by_id.get(jid)
                     or actual_by_id[jid].get("audio_file") != drive["file"]):
                 binding_errors.append("dialogue_drive: missing effective Tela audio slot or approved slice")
-        if cfg.get("mode")=="drama" and ref_preview:
-            binding_errors.extend(ref_errors)
-            images=[e for e in ref_preview["slots"].get(jid,[]) if Path(e["file"]).suffix.lower() not in build.NON_IMAGE_REF_EXTS]
-            if images and jid in refdoc.get("_drama_visible",{}):
+        from engine_request_evidence import picture_budget
+        binding_errors.extend(ref_errors)
+        images = [e for e in ref_preview.get("slots", {}).get(jid, [])
+                  if Path(e["file"]).suffix.lower() not in build.NON_IMAGE_REF_EXTS]
+        scene = actual_by_id.get(jid) or values
+        bound_files = list(scene.get("ref_files") or [])
+        for image in images:
+            if image["file"] not in bound_files:
+                bound_files.append(image["file"])
+        count = len(bound_files) + len(scene.get("ref_assets") or [])
+        budget = picture_budget(actual_graph, engine, job_vm, count)
+        if budget["state"] == "overflow":
+            binding_errors.append(f"{jid}: {count} Pictures exceed workflow capacity {budget['capacity']}")
+        if cfg.get("mode") == "drama" and ref_preview:
+            if images and jid in actual_by_id and jid in refdoc.get("_drama_visible",{}):
                 binding_errors.extend(drama_binding.picture_errors(actual_by_id[jid].get("prompt",""),len(images),images))
         seam = None
         if jid in seam_requirements:
@@ -638,6 +654,11 @@ def discover(root, catalog=None):
         if sigma and (engine != "comfyui" or selected != sigma.get("profile")):
             raise ValueError(f"{jid}: sigma declaration does not match the active workflow; derive and rediscover")
         jobs[jid] = {"scene_id": segment_by_id[jid].get("scene_id"), "seconds": segment_by_id[jid]["seconds"],
+                     "picture_budget": budget,
+                     "picture_order": bound_files,
+                     "picture_assets": scene.get("ref_assets") or [],
+                     "picture_roles": [{k: e[k] for k in ("asset_id", "file", "file_sha256", "role",
+                                         "controls", "forbid", "status", "source_job") if k in e} for e in images],
                      "workflow": wf, "model": model, "route_mode": route_mode,
                      "effective_parameters": job_patch, "effective_workflow": effective,
                      "runtime_requirements": effective["runtime_requirements"],
@@ -983,6 +1004,17 @@ def check_compiled(root, project, graphs, writes):
             if (sc.get("parameters") or {}) != (expected.get("effective_parameters") or {}):
                 errors.append(f"{jid}: E_CAPABILITY_EFFECTIVE_PARAMETERS_CHANGED")
             graph = ej.apply_patch(graph, sc.get("parameters") or {})
+            from engine_request_evidence import picture_budget
+            actual_budget = picture_budget(graph, engine, vm, len(sc.get("ref_files") or []) +
+                                           len(sc.get("ref_assets") or []))
+            if actual_budget["state"] == "overflow":
+                errors.append(f"{jid}: E_PICTURE_CAPACITY {actual_budget}")
+            if "picture_order" in expected and (
+                    expected["picture_order"] != (sc.get("ref_files") or [])
+                    or expected.get("picture_assets", []) != (sc.get("ref_assets") or [])):
+                errors.append(f"{jid}: E_PICTURE_ORDER_CHANGED review reference-map and rediscover")
+            if expected.get("picture_budget") and expected["picture_budget"] != actual_budget:
+                errors.append(f"{jid}: E_PICTURE_BUDGET_CHANGED rediscover before build")
             if engine == "comfyui" and wf != expected["workflow"]:
                 errors.append(f"{jid}: E_CAPABILITY_COMPILED_WORKFLOW_CHANGED")
             target = inventory["workflows"][expected["workflow"]]["sampling"].get("sampler_id")
@@ -1036,7 +1068,7 @@ def _policy_hash():
     paths = ("tools/drama_binding.py", "tools/audio_production.py", "tools/audio_batch.py", "tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "schemas/build-config.schema.json", "tools/capability_decision.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
             "tools/tela_window_plan.py", "tools/lora_decision.py", "templates/tela/profiles.json",
-            "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py",
+            "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py", "tools/engine_request_evidence.py",
              "core/abstraction/capability-catalog.json", "references/model-profiles/catalog.json")
     return digest({p: file_hash(REPO / p) for p in paths})
 
