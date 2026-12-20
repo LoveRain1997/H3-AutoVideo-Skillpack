@@ -52,6 +52,55 @@ class ReviewCoverageTests(unittest.TestCase):
             self.assertIn("E_PROMPT_AUDIT_REQUEST_MISMATCH",
                           errors("HOST_INDEPENDENT", "评审调用：session-1\n评审请求 SHA256：bad"))
 
+    def test_dance_shot_scope_and_independence(self):
+        import check_deliverables as cd
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task").mkdir()
+            (root / "prompts").mkdir()
+            (root / "task/storyboard.json").write_text(json.dumps({"segments": [
+                {"id": "S01", "shots": [{"id": "A", "shot_id": "catalog"}, {"id": "B", "shot_id": "catalog"}]},
+                {"id": "S02", "shots": [{"id": "A", "shot_id": "catalog"}]}]}))
+            for name in ("seg01.md", "seg02.md"):
+                (root / "prompts" / name).write_text("prompt")
+            review = cd.audit_basis(root, "dance")["dance_review"]
+            self.assertEqual([(r["job_id"], r["shot_id"]) for r in review["shots"]],
+                             [("S01", "A"), ("S01", "B"), ("S02", "A")])
+            evidence = {"L0": "actual binding", "L1": "weight transfer", "L2": "phrase peak", "L3": "no authorized VFX"}
+            overall = "分类复核：" + json.dumps(evidence)
+            marks = ["镜头复核：" + json.dumps({**row, **evidence}) for row in review["shots"]]
+            files = rc.targets(root, "dance")
+            parts = {"G1": overall, "G2": batch(files, "\n".join(marks)), "G3": overall}
+            self.assertFalse(rc.video_section_errors(parts, root, "dance"))
+            for altered in (marks[:-1], marks + marks[:1], [marks[0].replace('A', 'catalog'), *marks[1:]]):
+                self.assertTrue(rc.video_section_errors({**parts, "G2": batch(files, "\n".join(altered))}, root, "dance"))
+            for mode, code in (("SELF_REVIEW", "INDEPENDENT_REQUIRED"), ("HOST_SESSION", "REQUEST_REQUIRED")):
+                path = root / "task/prompt-audit.md"
+                path.write_text("审计方式：" + mode, encoding="utf-8")
+                result = cd.Result()
+                cd._check_prompt_audit(path, result, root, "dance")
+                self.assertIn("E_PROMPT_AUDIT_" + code, {e["code"] for e in result.errors})
+
+    def test_dance_final_receipt_must_cover_current_film(self):
+        import review_receipt as rr
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task").mkdir()
+            (root / "output").mkdir()
+            (root / "task/review-request.md").write_text("review request")
+            (root / "prompt.md").write_text("prompt")
+            film = root / "output/final.mp4"
+            film.write_bytes(b"test film bytes")
+            (root / "task/last-run.json").write_text(json.dumps({"delivery": {
+                "scope": "full", "status": "merged", "file": "output/final.mp4",
+                "sha256": hashlib.sha256(film.read_bytes()).hexdigest()}}))
+            rr.write_receipt(root, reviewer="test", artifacts=["prompt.md"])
+            self.assertTrue(rr.delivery_review_errors(root, rr.inspect_review_state(root)))
+            rr.write_receipt(root, reviewer="test", artifacts=["output/final.mp4"])
+            self.assertFalse(rr.delivery_review_errors(root, rr.inspect_review_state(root)))
+            film.write_bytes(b"changed")
+            self.assertEqual(rr.inspect_review_state(root)["state"], "PENDING")
+
     def test_prompt_audit_request_is_separate_from_art_review_request(self):
         import check_deliverables as cd
         with tempfile.TemporaryDirectory() as tmp:

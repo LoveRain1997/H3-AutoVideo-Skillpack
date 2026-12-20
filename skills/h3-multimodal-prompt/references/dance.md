@@ -57,6 +57,7 @@ Read the segment as a design, section by section:
   ```
 
   Do not make the identity reference the performer clause of a fused style sentence (`<tempo/genre labels> performed by the woman shown in <Picture N>`).
+- **Do not turn dancing into travel**: timed [Shot] body prose must preserve the actual movement phrase: initiation, weight/support, articulation, peak, recovery or deliberately carried state. Travel is a connective function, not a replacement for choreography. Cut on an intended event rather than repeatedly reset to a readable face. Describe camera/body relative motion; a matched-speed track is deliberate, not default. Keep identity and environment locked without suppressing intended body inclination or natural follow-through. Authorized effects only: use visible source, geometry, relative scale, trajectory, trigger, decay and subject/lighting interaction; do not add unrelated effects.
 - **One clock**: body movement and camera trajectory share one absolute local timeline, so a camera change lands on the beat that caused it.
 - **Peak and recovery**: name the segment's main peak and its recovery explicitly; a window that ends mid-action ends there because that is the intended hand-off state.
 - **Outgoing state**: close with the exact outgoing physical state, except for the final segment.

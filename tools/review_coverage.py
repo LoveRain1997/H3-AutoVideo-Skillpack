@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+INDEPENDENT_VIDEO_ROUTES = frozenset({"dance", "drama"})
+
 
 def targets(root, route):
     root = Path(root).resolve()
@@ -110,12 +112,41 @@ def drama_review(root):
     }
 
 
-def drama_errors(parts, review):
+def dance_review(root):
+    """Actual timeline IDs, not reusable catalogue shot_id labels."""
+    root = Path(root).resolve()
+    path = root / "task/storyboard.json"
+    if not path.resolve().is_relative_to(root):
+        raise ValueError("dance storyboard escapes project")
+    plan = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+    shots = [{"job_id": seg.get("id"), "shot_id": shot.get("id"),
+              "prompt": f"prompts/seg{index:02d}.md"}
+             for index, seg in enumerate(plan.get("segments", []), 1)
+             for shot in seg.get("shots", [])]
+    return {
+        "shots": shots,
+        "L0": "核对时间、拍点、素材绑定、参考权责与镜头可见性。",
+        "L1": "核对舞句发力、支撑、峰值和回收；位移是否取代编舞，剪辑是否截断核心动作，摄影相对运动是否抹掉动作表现。",
+        "L2": "依据实际风格、音乐乐句和表演意图判断静止、重复、速度、构图及镜头停留；不设舞步或镜头配额。",
+        "L3": "核对项目风险、身份服装场景与衔接；仅在授权特效存在时复核其来源、轨迹、层次、衰减与曝光/遮挡；实际未验证须明示。",
+        "instructions": "G1/G3 各写一行 分类复核：{L0至L3具体证据}；G2 在相应批次下逐镜写 镜头复核：{job_id,shot_id,L0,L1,L2,L3}。job_id 为 storyboard 段 id，shot_id 为 shots[].id（不是构图库 shot_id）；不适用须说明依据。"
+    }
+
+
+def shot_review(root, route):
+    if route == "dance":
+        return dance_review(root)
+    if route == "drama":
+        return drama_review(root)
+    raise ValueError("no shot review for " + str(route))
+
+
+def shot_errors(parts, review, route):
     """Check declared scope and evidence fields only, never judge their artistic merit."""
     errors = []
     expected = {(s["job_id"], s["shot_id"]): s["prompt"] for s in review["shots"]}
     if not expected or len(expected) != len(review["shots"]) or any(not all(k) for k in expected):
-        errors.append(issue("SHOT_PLAN", "drama-plan.json 缺少有效且唯一的 Job / Shot 组合"))
+        errors.append(issue("SHOT_PLAN", "当前导演时间轴缺少有效且唯一的段/镜头组合"))
     seen = set()
     for stage in ("G1", "G2", "G3"):
         files = {}
@@ -142,12 +173,16 @@ def drama_errors(parts, review):
                     if not isinstance(value, str) or value.strip() in ("", "PASS", "…", "...", "N/A"):
                         raise ValueError(f"{level} 缺少复核依据")
             except (KeyError, ValueError, TypeError) as exc:
-                errors.append(issue("DRAMA_EVIDENCE", f"{stage} {kind}: {exc}"))
+                errors.append(issue(route.upper() + "_EVIDENCE", f"{stage} {kind}: {exc}"))
         if stage != "G2" and count != 1:
-            errors.append(issue("DRAMA_EVIDENCE", f"{stage} 需要一行分类复核（L0–L3）"))
+            errors.append(issue(route.upper() + "_EVIDENCE", f"{stage} 需要一行分类复核（L0–L3）"))
     for key in expected.keys() - seen:
         errors.append(issue("SHOT_MISSING", f"G2 缺少镜头复核 {key}，见 {expected[key]}"))
     return errors
+
+
+def drama_errors(parts, review):
+    return shot_errors(parts, review, "drama")
 
 
 def video_section_errors(parts, root, route, *, basis_sha256=None):
@@ -160,8 +195,8 @@ def video_section_errors(parts, root, route, *, basis_sha256=None):
     if route in ("dance", "drama", "motion_transfer"):
         try:
             errors += coverage_errors(parts["G2"], targets(root, route), basis_sha256)
-            if route == "drama":
-                errors += drama_errors(parts, drama_review(root))
+            if route in INDEPENDENT_VIDEO_ROUTES:
+                errors += shot_errors(parts, shot_review(root, route), route)
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             errors.append(issue("COVERAGE_UNAVAILABLE", str(exc)))
     elif not prose_present(parts["G2"]):

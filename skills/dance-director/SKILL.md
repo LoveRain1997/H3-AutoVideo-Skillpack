@@ -16,9 +16,10 @@ description: Direct a whole dance MV from music, visual references and user inte
 1. 先读用户意图、全部参考素材和整首音乐/歌词，区分正向编舞、整曲 MV、逆向重建、无音乐和仅图片分析；不要把仅分析变成生成。无音频不编造 BPM 或 Audio 标签。
 2. 用 reference-mapper 建立人物、服装、世界、身体姿态及机位的权责；有音频才执行 music-analysis，以真实拍点和切段清单为证据。
 3. 先按 [DIRECTING.md §5A](../../references/film-directing-knowledge/DIRECTING.md) 从人物魅力、乐句/动作动力、观看关系发现艺术机会；浏览完整案例，不仅搜索已想到的动作。重要选择按需比较不同实现，试演完整代表舞句并回到全片；不能从动作列表或机位模板开始填空。形成整片视觉命题、音乐戏剧结构、动作能量弧线、空间调度、观看目的、剪辑关系；写入 task/art-direction.json。双人/多人舞在同一套空间调度里先定每人的位置、主从/同步/反应关系、换位与各自收尾，不写全体同一句动作。结合 dance-choreography 与 h3-camera-director 同时设计动作和镜头，来回推演，不先编完舞再机械添加运镜。
-4. 以 task/dance-composition.json 为编舞唯一源，task/storyboard.json 记录真实 Shot Timeline；Segment 只是生成窗口，不等同于镜头。保持音乐、表演和摄影共用时间轴。导演根据整片节奏选择局部特写、回脸、镜头停留和动作衔接，不能用固定镜头/动作数量代替审美。
-5. 在现有任务产物中记录实际采用的知识、重要创意决策及参考权责，按上游母稿派生 segment-plan；不得手改脚本生成的切割清单和 project.json。普通段落通过正常参考与真实 handoff 承接；仅明确的同一不中断镜头超出单窗时采用实际引擎的续接路径。首帧/尾帧、软参考及预演图片分开。
-6. 完成设计后走 h3av check --stage design。按 H3 Skill 写每段正文并完成 G1/G2/G3 审核和 prompts 阶段检查；独立语义评审不以关键词代替判断。按交付范围结束或进入已有能力决策及构建流程。
+4. **先保护完整舞句，再切镜。** 按乐句试演代表身体动机（发力→发展→峰值→回收），再比较持续观看、局部切入或有意打断的效果；不要让每镜站定、走位、回脸、裙摆复位挤掉编舞。用 storyboard 的 motion_refs / motion_detail / visible_action_focus 对应真实身体事件；摄影与身体相对运动先推演，跟速只在有观看目的时使用。舞蹈化叙事用身体重心和动力传递情绪，不把移动到道具旁当主舞句。保持身份/服装/世界与安全约束，但不默认直立、小幅或慢速。明确需要特效才用 knowledge search --library dance_vfx 定位独立专项，按音乐/身体触发和可见效果比较方案，不读取武打或特殊风格；无特效不加载。
+5. 以 task/dance-composition.json 为编舞唯一源，task/storyboard.json 记录真实 Shot Timeline；Segment 只是生成窗口，不等同于镜头。保持音乐、表演和摄影共用时间轴。导演根据整片节奏选择局部特写、回脸、镜头停留和动作衔接，不能用固定镜头/动作数量代替审美。
+6. 在现有任务产物中记录实际采用的知识、重要创意决策及参考权责，按上游母稿派生 segment-plan；不得手改脚本生成的切割清单和 project.json。普通段落通过正常参考与真实 handoff 承接；仅明确的同一不中断镜头超出单窗时采用实际引擎的续接路径。首帧/尾帧、软参考及预演图片分开。
+7. 完成设计后走 h3av check --stage design。按 H3 Skill 写每段正文并完成 G1/G2/G3 审核和 prompts 阶段检查；G2/G3 必须交宿主独立审查者，按 audit-basis 的 dance_review 逐镜复核；无独立能力仅交未验草案，不得 SELF_REVIEW 放行。独立语义评审不以关键词代替判断。按交付范围结束或进入已有能力决策及构建流程。
 
 ## 关键交付
 
@@ -52,3 +53,5 @@ description: Direct a whole dance MV from music, visual references and user inte
 - 素材身份统一登记 `assets/manifest.json`（`h3av assets add`），参考权责用 `asset_id` 写进 `reference-map.json`；舞蹈的音频/参考图不手写平行路径表，上游变化后运行 `h3av capability sync --project P --generate-config` 自动刷新并使受影响凭证失效。
 - 时长以导演节拍目标 `target_seconds` 为准；引擎网格生成帧数、交付裁切由 `postprocess` 自动派生，最终审片针对裁切后成片，跨段参考帧取实际保留尾帧；音乐舞蹈审核看节拍/重音/关键落点，不设统一 ±1s 时间容差。
 - 审片先由 `film_review --timeline` 按时间轴抽 1fps 概览、拍点/切点定点与局部 4fps 密帧（单表最多 9 格）；不具备视觉识别时明确标记视觉未执行，不自动判通过。
+
+- 正式生成结束后，依据 task/last-run.json 的实际全片交付文件（含最终裁切、超分/字幕版本）审片，用既有 review write --artifact 登记该成片，再执行 check --stage final；只有提示词的 receipt 或技术抽帧不能代替成片复核。用户明确 skip 仍按既有协议记录，不声称已审。

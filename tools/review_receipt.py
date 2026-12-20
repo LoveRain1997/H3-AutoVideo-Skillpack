@@ -164,6 +164,30 @@ def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
     }
 
 
+def delivery_review_errors(root, review):
+    """A prompt-only receipt cannot cover the delivered dance film."""
+    if review.get("state") != "REVIEWED":
+        return []
+    root = Path(root).resolve()
+    last, error = _read(root, "task/last-run.json")
+    if error or not isinstance(last, dict):
+        return ["缺少当前运行交付记录 task/last-run.json"]
+    delivery = last.get("delivery") or {}
+    rel = delivery.get("file")
+    if delivery.get("scope") != "full" or delivery.get("status") != "merged" or not rel:
+        return ["当前运行尚未完成全片合并"]
+    actual, error = _artifact_hash(root, rel)
+    if error or actual != delivery.get("sha256"):
+        return ["当前成片缺失或交付摘要已过期"]
+    receipt, error = _read(root, review["basis"]["receipt_path"])
+    if error or not isinstance(receipt, dict):
+        return ["成片审核回执无法读取"]
+    if not any(row.get("path") == rel and row.get("artifact_sha256") == actual
+               for row in receipt.get("reviewed_artifacts", [])):
+        return ["当前最终成片未列入实际评审回执；复核后用 review write --artifact " + rel]
+    return []
+
+
 def inspect_skip(root: str | Path, skip_rel: str = SKIP_REL) -> dict:
     root = Path(root).resolve()
     if not (root / skip_rel).is_file():
@@ -313,10 +337,10 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
             raise ValueError("reviewer did not return evidence: " + key)
         if re.search(r"(?m)^## G[123]\s*[-—–]", response[key]):
             raise ValueError("conflicting top-level audit sections")
-    if route == "drama" and g1_status == response["g2_status"] == response["g3_status"] == "PASS":
+    if route in ("dance", "drama") and g1_status == response["g2_status"] == response["g3_status"] == "PASS":
         import review_coverage as rc
-        errors = rc.drama_errors({"G1": g1_body, "G2": coverage_line + "\n" + response["g2"],
-                                   "G3": response["g3"]}, basis["drama_review"])
+        errors = rc.shot_errors({"G1": g1_body, "G2": coverage_line + "\n" + response["g2"],
+                                   "G3": response["g3"]}, basis[f"{route}_review"], route)
         if errors:
             raise ValueError(errors[0]["reason"])
     after = cd.audit_basis(root, route)
