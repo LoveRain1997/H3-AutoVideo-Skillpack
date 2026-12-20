@@ -11,10 +11,20 @@
 | 层 | 谁负责 | 产出 |
 |---|---|---|
 | 创作决策 | AI 导演 | 这段要人物一致、多参考、首尾帧、动作状态、音频还是速度 |
-| 模型选择 | AI 导演 | `task/model-plan.json`：Job → `profile_id` + 理由 + 硬需求 + 取舍 |
-| 可行性验证 | 脚本 | Profile 是否存在、引擎是否支持、Adapter/权重是否兼容、硬需求是否满足 |
-| 编译与执行 | Runner | 把 Profile 解析成 CF 参数 / Tela CLI 参数，按段重载模型 |
+| 模型选择 | AI 导演 | `task/model-plan.json`：Job → `model_route`（`registered_profile` / `workflow_native` / `custom_model`）+ 理由 + 硬需求 + 取舍 |
+| 可行性验证 | 脚本 | 模型路线声明完整、引擎支持、实际工作流节点/加载器/checkpoint 绑定、硬需求满足 |
+| 编译与执行 | Runner | 按路线落成 CF 参数 / Tela 参数，按段重载模型；禁止自动替换用户选定 checkpoint |
 | 结果复核 | AI + 真实帧/音频 | 画面没实现设计时，定位是提示词、参考、模型还是引擎问题 |
+
+### 1.1 三条正式模型路线（不是白名单）
+
+| `model_route` | 权威来源 | 验证方式 |
+|---|---|---|
+| `registered_profile` | 官方 Model Profile 目录的 `profile_id` | Profile 能力与引擎证据、硬需求、实际工作流 checkpoint/adapter 绑定 |
+| `workflow_native` | 用户指定的实际工作流 | 读取真实工作流输出路径上的 checkpoint/loader；声明了 checkpoint/loader 时必须精确匹配 |
+| `custom_model` | 用户指定的模型 | `checkpoint` 必填；可选 `loader`；核对真实工作流节点上的模型、加载器与兼容性 |
+
+未登记在官方目录的模型不等于不可用，也不等于已经运行验证通过。`model_route` 与模型实际运行证据分别记录；`checkpoint_replacement` 必须为 `false`，脚本不会静默换成官方模型。`registered_profile` 仍是旧文件的默认路线（省略 `model_route` 且填写 `profile_id` 时等价）。
 
 脚本不能替 AI 决定“哪条路线艺术上更好”；AI 不能替脚本宣称“本机已经能跑”。
 

@@ -87,8 +87,12 @@ python scripts/h3av.py capability check --request task/capability-requests.json 
 
 For dance, drama and motion_transfer execution, do not treat capability discovery as optional.
 First design the whole work. Lock the engine. Before compiling, inspect the actual API
-workflow(s) and write a draft build-config plus the authoritative Job plan. Do not invent
-a model profile for a custom workflow: use workflow_native only with the real graph as evidence.
+workflow(s) and write a draft build-config plus the authoritative Job plan. Do not invent a
+registered profile for a custom workflow: `task/model-plan.json` formally supports
+`model_route: workflow_native` (real graph is the evidence), `custom_model` (declared
+checkpoint/loader verified on the real graph), and `registered_profile` (official catalog).
+Unregistered models are not unavailable models, and scripts never auto-replace the user's
+selected checkpoint.
 
 1. Before writing requests, use `python scripts/h3av.py capability list` for registered IDs,
    then `capability list --id CAPABILITY_ID` (repeat --id) or `--category reference`
@@ -99,8 +103,16 @@ a model profile for a custom workflow: use workflow_native only with the real gr
    `video.condition.timed_keyframe`, `video.condition.audio_reference`).
    The effective Job workflow exposes condition_bindings, used by resolution and compiled
    graph recheck. FL2VA requires both ends; I2VA and L2VA require their respective end.
-   External audio needs actual Job audio_file; a mux does not count. Unknown custom CF
-   frame/timecode paths need specialized evidence. `video.continuity.addguide_chain` (CF) and `video.continuity.windowed_long_video` (Tela) use
+   External audio needs an actual Job audio_file and a proved mapping into H3 reference audio; a
+muxed output or orphan loader does not count. For a dual-track Job (`audio_driver_file`
+present), `audio_driver_input` must feed H3 `ref_audios` while `audio_input` must be a distinct
+LoadAudio feeding the delivered `CreateVideo.audio`; configuration validation checks both.
+Discovery, Build config validation, post-compile `check_compiled`, `diagnose`, and Runner
+preflight/runtime all call `audio_binding.resolve_audio_context(effective_scene,
+effective_video_map, effective_graph, engine)`; Scene overrides are merged over the top-level
+`video_map` first.  A scene override that loses top-level audio slots or swaps delivery/driver
+wiring must fail with structured `E_AUDIO_*` diagnostics aggregated by root cause.
+Unknown custom CF frame/timecode paths need specialized evidence. `video.continuity.addguide_chain` (CF) and `video.continuity.windowed_long_video` (Tela) use
    scoped execution_conditions from actual scene assembly and the effective graph, not general
    template features. AddGuide requires a same-shot prior Job and actual mapped video on the
    selected guide path. Tela requires a real overlapping CLI window plan and matching prompt

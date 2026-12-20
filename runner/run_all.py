@@ -5540,7 +5540,12 @@ def main():
         return sc.get("video_workflow") or cfg.get("video_workflow")
 
     def scene_map(sc):
-        return sc.get("video_map") or vid_map
+        """Effective map: top-level video_map overlaid by the scene override.
+
+        Scene overrides may carry only image slots or only one audio slot.  Returning
+        the override verbatim silently drops top-level audio mappings; merge instead.
+        """
+        return {**vid_map, **(sc.get("video_map") or {})}
 
     img_graph = load_workflow(cfg["image_workflow"]) if assets else None
     vid_graphs = {}
@@ -5594,6 +5599,12 @@ def main():
 
     # ---------- 提交前全量预检（P1-03）：一次收集所有错误，不跑到中途才报 ----------
     pre = []
+    audio_diags = []
+    try:
+        import audio_binding as audio_mod
+    except Exception as exc:
+        audio_mod = None
+        pre.append(f"双音轨事实解析器不可用（audio_binding）：{exc}")
     warns = []
     defined_assets = {a["id"] for a in assets}
     for a in assets:
@@ -5711,22 +5722,17 @@ def main():
         if sc.get("audio_file") and not (BASE / sc["audio_file"]).is_file():
             pre.append(f"视频段 {sid} 音频不存在：{sc['audio_file']}")
         if sc.get("audio_driver_file"):
-            if engine != "comfyui":
-                pre.append(f"视频段 {sid}: audio_driver_file 需要 ComfyUI 双 LoadAudio；Tela 未实现")
             if not (BASE / sc["audio_driver_file"]).is_file():
                 pre.append(f"视频段 {sid} 干声驱动音频不存在：{sc['audio_driver_file']}")
-            dmap = ((scene_map(sc) or {}).get("audio_driver_input") or {})
-            amap = ((scene_map(sc) or {}).get("audio_input") or {})
-            if not dmap.get("node"):
-                pre.append(f"视频段 {sid}: 配置了 audio_driver_file，但 video_map 缺少 audio_driver_input")
-            elif (str(dmap.get("node")) == str(amap.get("node"))
-                  and str(dmap.get("field") or "audio") == str(amap.get("field") or "audio")):
-                pre.append(f"视频段 {sid}: audio_driver_input 与 audio_input 不能指向同一节点字段；双音轨必须分开两个 LoadAudio")
             if (sc.get("audio_file")
                     and Path(str(sc["audio_file"])).name == Path(str(sc["audio_driver_file"])).name):
                 pre.append(f"视频段 {sid}: audio_file 与 audio_driver_file 文件名相同，CF input 目录会互相覆盖")
         elif (scene_map(sc) or {}).get("audio_driver_input"):
             pre.append(f"视频段 {sid}: video_map 映射了 audio_driver_input，但本段没有 audio_driver_file")
+        if audio_mod is not None and (sc.get("audio_file") or sc.get("audio_driver_file")):
+            ctx = audio_mod.resolve_audio_context(sc, scene_map(sc), sg(sc), engine)
+            audio_diags.extend(ctx.diagnostics("preflight", sid))
+    pre.extend(audio_mod.format_aggregated(audio_diags) if audio_mod is not None else [])
     check_reference_resolution(cfg, cfg.get("scenes") or [], pre)
     check_capabilities(cfg, pre, warns)          # 用户选项 vs 工作流真实能力（P0）
     # 单条参考：默认只允许 1 条；多条必须显式 concat（合计 ≤12 s）或 slots，预检就拦下
@@ -6111,6 +6117,13 @@ def main():
                 check_slots(sid, smap, has_refs=bool(ref_paths),
                             has_audio=af is not None, has_audio_driver=adf is not None,
                             has_video=vf is not None)
+            if sc.get("audio_file") or sc.get("audio_driver_file"):
+                import audio_binding as runtime_audio_mod
+                audio_ctx = runtime_audio_mod.resolve_audio_context(sc, smap, sg(sc), engine)
+                audio_issues = runtime_audio_mod.format_aggregated(
+                    audio_ctx.diagnostics("runtime_preflight", sid))
+                if audio_issues:
+                    fail("\n".join(audio_issues))
             if sc.get("video_ref") and not (smap.get("video_input") or {}).get("node"):
                 fail(f"视频段 {sid} 有 video_ref={sc['video_ref']}，但 video_map 没有 video_input 映射——"
                      f"参考视频不会注入，提交出去是空参考。普通动作引导请补 video_input；"

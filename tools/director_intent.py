@@ -149,6 +149,39 @@ def validate_embedded_intent(raw, where: str = "director_intent") -> dict:
                     or any(not _nonempty_str(x) for x in rows)):
                 raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
                                           f"{where}.{key} 必须是非空字符串数组")
+    if "scoped_exceptions" in raw:
+        rows = raw.get("scoped_exceptions")
+        if not isinstance(rows, list):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.scoped_exceptions 必须是数组")
+        for idx, row in enumerate(rows):
+            at = f"{where}.scoped_exceptions[{idx}]"
+            if not isinstance(row, dict):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID", f"{at} 必须是对象")
+            extra = set(row) - {"scope", "override", "authority", "source", "reason"}
+            if extra:
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{at} 含未知字段：{sorted(extra)}")
+            scope = row.get("scope")
+            if (not isinstance(scope, list) or not scope
+                    or any(not _nonempty_str(x) for x in scope)):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{at}.scope 必须是非空字符串数组")
+            if len({str(x).strip() for x in scope}) != len(scope):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{at}.scope 不能有重复项")
+            override = row.get("override")
+            if not (_nonempty_str(override)
+                    or (isinstance(override, dict) and bool(override))):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{at}.override 必须是非空字符串或非空对象")
+            for key in ("authority", "source"):
+                if not _nonempty_str(row.get(key)):
+                    raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                              f"{at}.{key} 必须是非空可追溯字符串")
+            if "reason" in row and not isinstance(row.get("reason"), str):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{at}.reason 必须是字符串")
     if "serves" in raw:
         serves = raw.get("serves")
         if not isinstance(serves, dict):
@@ -211,6 +244,7 @@ def _normalize_explicit(raw: dict | None, route: str | None = None) -> dict | No
         "style_brief_text": _text(style_brief),
         "direction": rationale or _text(intent.get("execution_intent")) or _text(style_brief),
         "review_focus": [x.strip() for x in (intent.get("review_focus") or []) if x.strip()],
+        "scoped_exceptions": copy.deepcopy(intent.get("scoped_exceptions") or []),
     }
 
 
