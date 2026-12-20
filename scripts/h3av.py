@@ -101,6 +101,10 @@ def _repo_root() -> Path:
 REPO = _repo_root()
 if str(REPO / "tools") not in sys.path:
     sys.path.insert(0, str(REPO / "tools"))
+# Portable defaults are optional and explicitly enabled by the desktop host.
+if os.environ.get("H3AV_PORTABLE") == "1":
+    from portable_env import apply_defaults
+    apply_defaults(REPO)
 VERSION_FILE = REPO / "VERSION.json"
 PACKAGE_MANIFEST = REPO / "PACKAGE_MANIFEST.json"
 UPDATE_INTERVAL_S = 24 * 3600

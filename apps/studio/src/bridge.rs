@@ -14,7 +14,7 @@ pub fn root() -> Result<PathBuf> {
     let candidates = env::var_os("H3_SKILLPACK_ROOT")
         .map(PathBuf::from)
         .into_iter()
-        .chain(exe.ancestors().skip(1).map(Path::to_path_buf));
+        .chain(exe.ancestors().skip(1).flat_map(|p| [p.to_path_buf(), p.join("skillpack")]));
     candidates
         .into_iter()
         .find(|p| p.join("scripts/h3av.py").is_file() && p.join("SKILL.md").is_file())
@@ -41,8 +41,23 @@ pub fn cli_input(args: &[&str], input: Option<Value>) -> Result<Value> {
 fn execute(args: &[&str], input: Option<Value>, json: bool) -> Result<std::process::Output> {
     use std::{io::Write, process::Stdio};
     let dir = root()?;
-    let python = env::var_os("H3_STUDIO_PYTHON").unwrap_or_else(|| "python.exe".into());
-    let mut child = Command::new(python)
+    let python = env::var_os("H3_STUDIO_PYTHON")
+        .or_else(|| env::var_os("H3AV_PYTHON"))
+        .or_else(|| {
+            if dir.file_name()?.to_str()?.eq_ignore_ascii_case("skillpack") {
+                let p = dir.parent()?.join("runtime").join("python").join("python.exe");
+                if p.is_file() { return Some(p.into_os_string()); }
+            }
+            None
+        })
+        .unwrap_or_else(|| "python.exe".into());
+    let mut command = Command::new(python);
+    if dir.file_name().and_then(|n| n.to_str()).map_or(false, |n| n.eq_ignore_ascii_case("skillpack")) {
+        if dir.parent().map_or(false, |p| p.join("runtime").is_dir()) {
+            command.env("H3AV_PORTABLE", "1");
+        }
+    }
+    let mut child = command
         .current_dir(&dir)
         .env("H3_SKILLPACK_ROOT", &dir)
         .env("PYTHONUTF8", "1")

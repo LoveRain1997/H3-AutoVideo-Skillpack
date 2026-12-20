@@ -51,9 +51,10 @@ def resolve_root(anchor: Path | str | None = None) -> Path:
     else:
         here = Path(__file__).resolve()
         cands += [here.parents[1], Path.cwd()]
-    for c in cands:
-        if looks_like_root(c):
-            return Path(c).resolve()
+    for base in cands:
+        for c in (base, base / "skillpack"):
+            if looks_like_root(c):
+                return Path(c).resolve()
 
     raise RuntimeError(
         "找不到 Skillpack 根（需要 scripts/h3av.py 与 tools/final_format.py）。"
@@ -76,6 +77,17 @@ def find_python(cwd: Path | str | None = None) -> list[str]:
         if found:
             return [found]
         raise RuntimeError(f"H3AV_PYTHON 指向的 Python 不存在：{env}")
+
+    # Only a nested portable Skillpack may discover the sibling runtime.
+    try:
+        root = resolve_root()
+    except RuntimeError:
+        root = None
+    if is_frozen() and root is not None and root.name.lower() == "skillpack":
+        portable = root.parent / "runtime" / "python"
+        for candidate in (portable / "python.exe", portable / "bin" / "python3"):
+            if candidate.is_file():
+                return [str(candidate)]
 
     if not is_frozen() and Path(sys.executable).is_file():
         return [sys.executable]
