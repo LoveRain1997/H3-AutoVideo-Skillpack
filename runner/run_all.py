@@ -114,6 +114,36 @@ def _task_update(**fields) -> None:
             pass
 
 
+def _task_segment(segment_id: str, **fields) -> None:
+    """Merge per-segment lifecycle facts into the task state file (no-op without task)."""
+    path = _task_state_file()
+    if not path or not path.is_file() or not segment_id:
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    segments = data.setdefault("segments", {})
+    if not isinstance(segments, dict):
+        segments = {}
+        data["segments"] = segments
+    old = segments.get(segment_id) if isinstance(segments.get(segment_id), dict) else {}
+    old.update(fields)
+    old["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    segments[segment_id] = old
+    data["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                       encoding="utf-8", newline="\n")
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _control_action() -> str:
     raw = os.environ.get("H3AV_CONTROL_FILE")
     if not raw:
@@ -464,6 +494,34 @@ def _runner_source() -> Path | None:
             return p
     p = BASE / "runner" / "run_all.py"
     return p if p.is_file() else None
+
+
+def _asset_resolver_mod():
+    """Load the shared asset resolver from the Skillpack (same authority as Build)."""
+    try:
+        import asset_resolver
+        return asset_resolver
+    except ImportError:
+        pass
+    roots = []
+    if os.environ.get("H3_SKILLPACK_ROOT"):
+        roots.append(Path(os.environ["H3_SKILLPACK_ROOT"]).expanduser())
+    try:
+        hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
+        if hint:
+            roots.append(Path(hint).expanduser())
+    except (OSError, ValueError):
+        pass
+    roots.append(Path(__file__).resolve().parents[1])
+    for root in roots:
+        if (root / "tools" / "asset_resolver.py").is_file():
+            sys.path.insert(0, str(root / "tools"))
+            try:
+                import asset_resolver
+                return asset_resolver
+            except ImportError:
+                continue
+    return None
 
 
 def check_runner_drift():
@@ -856,20 +914,18 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
         for i, slot in enumerate(iss):
             if not isinstance(slot, dict) or not slot.get("node"):
                 fail(f"image_input_slots 第 {i + 1} 项缺少 node")
-            pat = str(slot.get("match") or "")
-            nid, field = resolve_node(g, slot, "image_input_slots")
-            if not pat:
-                continue
-            if pat.endswith((".png", ".jpg", ".jpeg", ".webp")):
-                # 带扩展名 = 精确文件名。子串匹配会把 SC01_anchor.png 当成 C01_anchor.png
-                want = Path(pat.replace("\\", "/")).name
-                hit = next((r for r in pool if Path(r.replace("\\", "/")).name == want), None)
-            else:
-                hit = next((r for r in pool if pat.replace("\\", "/") in r.replace("\\", "/")), None)
-            if not hit:
-                fail(f"image_input_slots 第 {i + 1} 个槽要求参考图路径含“{pat}”，"
-                     f"但本段参考图里没有：{pool}")
-            g[nid]["inputs"][field or "image"] = hit
+            resolve_node(g, slot, "image_input_slots")
+        # Shared resolver: Windows compares case-insensitively, POSIX case-sensitively;
+        # supports {node, field, asset_id} as well as legacy {node, field, match}.
+        resolver = _asset_resolver_mod()
+        if resolver is None:
+            fail("缺少共享资产解析器 tools/asset_resolver.py，拒绝按旧式文件名匹配灌槽")
+        resolved = resolver.resolve_image_slots(mapping, pool)
+        if resolved["errors"]:
+            fail(resolver.format_errors(resolved["errors"]))
+        for b in resolved["bindings"]:
+            nid, field = resolve_node(g, {"node": b["node"], "field": b.get("field")}, "image_input_slots")
+            g[nid]["inputs"][field or "image"] = b["ref"]
     return g
 
 
@@ -4213,6 +4269,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         if e and e["status"] == "submitted" and e.get("prompt_id"):
             log(f"{key} 已提交，查询 /history 续等：{e['prompt_id']}")
             pid = e["prompt_id"]
+            if key.startswith("scene:"):
+                _task_segment(key.split(":", 1)[1], status="SUBMITTED", prompt_id=pid)
         else:
             g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                        refs=refs, audio=audio, audio_driver=audio_driver,
@@ -4244,6 +4302,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                 if problems:
                     fail(f"{key}: " + "；".join(problems))
             state.set(key, fingerprint, "intent")            # 先持久化提交意图
+            if key.startswith("scene:"):
+                _task_segment(key.split(":", 1)[1], status="RUNNING")
             try:
                 pid = client.submit(g)                       # 再提交
             except Exception as ex:
@@ -4251,6 +4311,9 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                 # 下次直接自动重试，不需要用户记住 --retry-failed。
                 state.set(key, fingerprint, "failed",
                           error="submit failed: " + str(ex)[:460], pre_submit=True)
+                if key.startswith("scene:"):
+                    _task_segment(key.split(":", 1)[1], status="FAILED",
+                                  error="submit failed: " + str(ex)[:300])
                 raise
             try:
                 ev_rel = _capture_request_evidence(
@@ -4263,6 +4326,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                 ev_rel = None
             state.set(key, fingerprint, "submitted", prompt_id=pid,
                       request_evidence=ev_rel)  # 再写回 id
+            if key.startswith("scene:"):
+                _task_segment(key.split(":", 1)[1], status="SUBMITTED", prompt_id=pid)
             log(f"{key} 已提交：{pid}")
         if key.startswith("scene:") and not ev_rel:
             raise RuntimeError(f"{key} 已提交 {pid}，缺少请求证据，保留任务 ID 并阻止交付")
@@ -4286,12 +4351,25 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
                       request_evidence=ev_rel, output_sha256=out_sha,
                       res_sig=res_signature(), run_id=run_id)
+            if key.startswith("scene:"):
+                _task_segment(key.split(":", 1)[1], status="COMPLETED",
+                              prompt_id=pid, product=str(target))
             log(f"{key} 完成：{target}")
             return target
         except Exception as ex:
             state.set(key, fingerprint, "failed", error=str(ex)[:500], prompt_id=pid,
                       request_evidence=ev_rel,
                       **({"lost": True} if getattr(ex, "lost", False) else {}))
+            if key.startswith("scene:"):
+                # A wait timeout is NOT a generation failure: keep prompt_id and mark
+                # UNKNOWN so status/resume can reconcile with the engine, never blind resubmit.
+                err_text = str(ex)
+                is_timeout = any(t in err_text.lower() for t in ("超时", "timeout", "timed out"))
+                is_lost = bool(getattr(ex, "lost", False))
+                _task_segment(key.split(":", 1)[1],
+                              status="UNKNOWN" if is_timeout else
+                                     ("INTERRUPTED" if is_lost else "FAILED"),
+                              prompt_id=pid, error=err_text[:300])
             raise
 
 
@@ -5877,6 +5955,113 @@ def main():
     if warns:
         for w in warns:
             log("提醒（不阻断）：" + w)
+    # ---------- Dry Compile：用 Runner 真实 render / 证据构造逻辑离线构建目标请求 ----------
+    # 不启动引擎、不提交任务；等价于正式提交前的最后一次"真实请求"验证。
+    if not args.only_assets and scenes:
+        # 输出路径冲突：同一批目标段不允许写同一个产物文件。
+        seen_targets: dict[str, str] = {}
+        for sc in scenes:
+            target = str(sc.get("file") or f"segments/{sc['id']}.mp4")
+            key = os.path.normcase(os.path.abspath(str(BASE / target)))
+            if key in seen_targets:
+                pre.append(f"输出路径冲突：段 {sc['id']} 与 {seen_targets[key]} 都写 {target}")
+            else:
+                seen_targets[key] = str(sc["id"])
+        if engine != "tela":
+            model_cfg = BASE / "extra_model_paths.yaml"
+            if not model_cfg.is_file():
+                pre.append("缺少 extra_model_paths.yaml；模型路径未验证，不能输出 PREFLIGHT PASS")
+            else:
+                try:
+                    import validate_extra_model_paths as model_gate
+                except Exception as exc:
+                    pre.append(f"模型路径校验器不可用：{exc}")
+                else:
+                    checked_graphs = list(vid_graphs.items())
+                    if img_graph and not args.only_videos:
+                        checked_graphs.append(("image_workflow", img_graph))
+                    seen_model_issues: set[tuple[str, str]] = set()
+                    for wf_name, wf_graph in checked_graphs:
+                        try:
+                            issues_m = model_gate.check_workflow_models(model_cfg, wf_graph)
+                        except RuntimeError as exc:
+                            warns.append(f"{wf_name}: [MODEL_PATH_UNVERIFIED] {exc}")
+                            continue
+                        except Exception as exc:
+                            pre.append(f"模型路径验证失败（{wf_name}）：{exc}")
+                            continue
+                        for issue in issues_m:
+                            sig = (issue.code, issue.message)
+                            if sig in seen_model_issues:
+                                continue
+                            seen_model_issues.add(sig)
+                            if issue.severity == "warning":
+                                warns.append(f"{wf_name}: [{issue.code}] {issue.message}")
+                            else:
+                                pre.append(f"模型路径预检（{wf_name}）[{issue.code}] {issue.message}")
+        import engine_request_evidence as ere_dry
+        for sc in scenes:
+            sid = sc["id"]
+            smap = scene_map(sc)
+            prompt_dry = str(sc.get("prompt") or "")
+            if not prompt_dry.strip():
+                continue
+            ref_paths = []
+            for aid in sc.get("ref_assets") or []:
+                p = asset_paths.get(aid)
+                if p is not None:
+                    ref_paths.append(p)
+            for rf in sc.get("ref_files") or []:
+                p = Path(str(rf))
+                ref_paths.append(p if p.is_absolute() else BASE / p)
+            if engine == "tela":
+                ref_vals = [str(p) for p in ref_paths]
+                af = sc.get("audio_file")
+                audio_val = str(BASE / af) if af else None
+                adf = sc.get("audio_driver_file")
+                driver_val = str(BASE / adf) if adf else None
+                vf = sc.get("video_ref") or cfg.get("source_video")
+                video_val = str(BASE / vf) if vf else None
+                video_vals = [str(BASE / str(v)) for v in (sc.get("video_refs") or [])] or None
+                first_val = str(BASE / str(sc["first_frame"])) if sc.get("first_frame") else None
+                last_val = str(BASE / str(sc["last_frame"])) if sc.get("last_frame") else None
+            else:
+                ref_vals = [Path(str(p)).name for p in ref_paths]
+                af = sc.get("audio_file")
+                audio_val = Path(str(af)).name if af else None
+                adf = sc.get("audio_driver_file")
+                driver_val = Path(str(adf)).name if adf else None
+                vf = sc.get("video_ref") or cfg.get("source_video")
+                video_val = Path(str(vf)).name if vf else None
+                video_vals = [f"{sid}_guide.mp4"] if sc.get("video_refs") else None
+                first_val = Path(str(sc["first_frame"])).name if sc.get("first_frame") else None
+                last_val = Path(str(sc["last_frame"])).name if sc.get("last_frame") else None
+            try:
+                g_dry = render(sg(sc), smap, prompt=prompt_dry,
+                               seed=sc.get("seed", cfg_defaults.get("seed")),
+                               seconds=sc.get("seconds", 10), refs=ref_vals,
+                               audio=audio_val, audio_driver=driver_val,
+                               source_video=video_val, video_refs=video_vals,
+                               first_frame=first_val, last_frame=last_val,
+                               guide_has_audio=False, pins=sc.get("pins"),
+                               keyframe_until=sc.get("keyframe_until"),
+                               width=cfg_defaults.get("width"),
+                               height=cfg_defaults.get("height"),
+                               fps=cfg_defaults.get("fps", 24),
+                               **{k: cfg_defaults[k] for k in
+                                  ("aspect_ratio", "megapixels", "profile", "quality_profile", "align")
+                                  if k in cfg_defaults})
+            except Exception as exc:
+                pre.append(f"Dry Compile 失败（{sid}）：{exc}")
+                continue
+            if engine != "tela":
+                try:
+                    problems_dry = ere_dry.cf_binding_errors(g_dry, smap, prompt_dry, ref_vals)
+                except Exception as exc:
+                    problems_dry = [f"请求绑定证据无法构造：{exc}"]
+                for problem in problems_dry:
+                    pre.append(f"Dry Compile 绑定失败（{sid}）：{problem}")
+            log(f"  Dry Compile OK：{sid}（{len(g_dry)} 节点，{len(ref_vals)} 参考图）")
     if pre:
         fail("预检失败（" + str(len(pre)) + " 项）：\n  - " + "\n  - ".join(pre[:12]))
 

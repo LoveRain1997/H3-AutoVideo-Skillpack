@@ -517,6 +517,73 @@ def init_audit(root, basis: dict) -> dict:
             "note": "初始化仅生成技术外壳（路径、哈希、批次范围）；评审方式/调用证据/结论须实际审核后由 AI 填写。"}
 
 
+def migration_decision(root, basis) -> dict:
+    """Read-only tri-state classification for an existing audit receipt.
+
+    UNCHANGED: no mechanical field differs.
+    MECHANICAL_REBIND: only provably mechanical values differ (request packet
+      serialization/format that verify_packet accepts against current basis).
+    REVIEW_REQUIRED: semantic inputs (design, prompts, review rules) changed or
+      receipt structure is legacy/ambiguous.
+
+    This function never writes files and never fabricates an independent verdict.
+    """
+    root = Path(root).resolve()
+    path = root / AUDIT_REL
+    if not path.is_file():
+        return {"status": "REVIEW_REQUIRED", "reasons": ["audit_receipt_missing"],
+                "mechanical": [], "semantic": ["audit_receipt_missing"]}
+    text = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+    head, sep, _ = text.partition("## G1")
+    if not sep:
+        return {"status": "REVIEW_REQUIRED", "reasons": ["audit_receipt_malformed"],
+                "mechanical": [], "semantic": ["audit_receipt_malformed"]}
+
+    def head_value(label):
+        m = re.search(rf"(?m)^[ \t-]*{label}[ \t]*[:：][ \t]*(.*)$", head)
+        return m[1].strip() if m else None
+
+    comp = basis.get("basis_components") or {}
+    old_design = head_value("设计依据 SHA256")
+    old_rules = head_value("审核规则 SHA256")
+    old_format = head_value("请求包格式 SHA256")
+    old_prompts = head_value("审计对象 SHA256")
+    old_request = head_value("评审请求 SHA256")
+    old_basis = head_value("审计依据 SHA256")
+    semantic, mechanical = [], []
+    if old_design and comp.get("design_sha256") and old_design != comp["design_sha256"]:
+        semantic.append("design_changed")
+    if old_rules and comp.get("review_rules_sha256") and old_rules != comp["review_rules_sha256"]:
+        semantic.append("review_rules_changed")
+    if old_prompts and basis.get("prompt_sha256") and old_prompts != basis["prompt_sha256"]:
+        semantic.append("prompts_changed")
+    if not old_design or not old_rules:
+        # Legacy receipts without component fingerprints cannot prove semantics unchanged.
+        if old_basis and old_basis != basis.get("basis_sha256"):
+            semantic.append("legacy_receipt_without_component_fingerprints")
+    if old_format and comp.get("request_format_sha256") and old_format != comp["request_format_sha256"]:
+        mechanical.append("request_format_changed")
+    req_path = root / "task/prompt-review-request.md"
+    if req_path.is_file() and old_request and basis.get("route") in INDEPENDENT_VIDEO_ROUTES:
+        cur_raw = req_path.read_bytes()
+        cur_hash = hashlib.sha256(cur_raw).hexdigest()
+        if old_request != cur_hash:
+            try:
+                verify_packet(cur_raw, basis, basis["route"], root)
+            except Exception:
+                semantic.append("review_request_not_verifiable_for_current_basis")
+            else:
+                mechanical.append("review_request_serialization_changed")
+    if semantic:
+        status = "REVIEW_REQUIRED"
+    elif mechanical:
+        status = "MECHANICAL_REBIND"
+    else:
+        status = "UNCHANGED"
+    return {"status": status, "reasons": sorted(set(semantic + mechanical)),
+            "mechanical": sorted(set(mechanical)), "semantic": sorted(set(semantic))}
+
+
 def sync_pending(root, basis, *, create_missing: bool = True):
     """Refresh canonical audit rows, adjust coverage, never transfer a verdict.
 
@@ -529,6 +596,9 @@ def sync_pending(root, basis, *, create_missing: bool = True):
     path = root / AUDIT_REL
     if basis.get("review_receipt_path") != AUDIT_REL or path.resolve() != path:
         raise ValueError("仅支持工程内视频 prompt-audit.md")
+    pre_migration = migration_decision(root, basis) if path.is_file() else {
+        "status": "REVIEW_REQUIRED", "reasons": ["audit_receipt_missing"],
+        "mechanical": [], "semantic": ["audit_receipt_missing"]}
     targets = basis.get("review_targets")
     if not targets or not basis.get("prompt_sha256"):
         raise ValueError("缺少可审提示词")
@@ -744,4 +814,5 @@ def sync_pending(root, basis, *, create_missing: bool = True):
             "review_rules_changed": rules_changed,
             "request_format_changed": format_changed,
             "mechanical_migrations": mechanical_migrations,
-            "prompts_changed": prompts}
+            "prompts_changed": prompts,
+            "migration_decision": pre_migration}

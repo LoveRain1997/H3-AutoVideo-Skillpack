@@ -2447,9 +2447,11 @@ def cmd_audit_basis(a) -> int:
     try:
         import check_deliverables
         result = check_deliverables.audit_basis(root, route)
+        import review_coverage
         if getattr(a, "sync", False):
-            import review_coverage
             result["sync"] = review_coverage.sync_pending(root, result)
+        else:
+            result["migration_decision"] = review_coverage.migration_decision(root, result)
         _metric(root, "audit_basis", route=route, synced=bool(getattr(a, "sync", False)),
                 initialized=bool((result.get("sync") or {}).get("initialized")),
                 invalidated=len((result.get("sync") or {}).get("invalidated_files") or []))
@@ -2971,14 +2973,51 @@ def cmd_run(a) -> int:
                           ["E_EXECUTION_ENVIRONMENT: " + env_state["detail"]], a.json, NEXT_DEPS, None)
     summary += ["生成解释器：" + subprocess.list2cmdline(env_state["python"])]
     if getattr(a, "preflight_only", False) or prepare_only:
+        # Preflight PASS 必须覆盖真实启动条件：调用工程内 Runner 的 --check
+        # （含模型路径、参考槽位绑定、双音轨与 Dry Compile），但不启动服务、不提交任务。
+        check_env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO), "H3AV_DRY_COMPILE": "1"}
+        check_args = list(runner_args)
+        if "--check" not in check_args:
+            check_args = ["--check", *check_args]
+        check_cmd = [*env_state["python"], "-I", "-X", "utf8", str(root / "run_all.py"), *check_args]
+        proc = subprocess.run(check_cmd, cwd=root, env=check_env,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip().splitlines()
+        if proc.returncode != 0:
+            tail = [ln for ln in combined if ln.strip()][-12:]
+            if a.json:
+                print(json.dumps({
+                    "status": "BLOCKED", "route": route, "stage": "preflight",
+                    "issues": [{"code": "E_PREFLIGHT_RUNNER_CHECK", "path": "run_all.py --check",
+                                "reason": "\n".join(tail), "action": "按 Dry Compile / 预检错误修复后重跑"}],
+                    "advisories": [], "next_action": "NEXT_REPAIR"}, ensure_ascii=False))
+            else:
+                print("\n".join(combined), file=sys.stderr)
+            return 1
+        dry_lines = [ln for ln in combined if "Dry Compile OK" in ln]
         return _gate_emit("PASS", route, "preflight", [], advisories,
-                          summary + ["已验证生成环境；未验证实时服务、显存或实际生成，未提交任务"], a.json, NEXT_PROCEED, None)
+                          summary + dry_lines + [
+                              "已完成离线预检与 Dry Compile；未启动引擎、未验证实时服务/显存，未提交任务"],
+                          a.json, NEXT_PROCEED, None)
     if not a.json:
         print("\n".join(summary), flush=True)
     if a.json:
         print(json.dumps({"status": "PASS", "route": route, "stage": "preflight",
                           "issues": [], "next_action": "RUNNING"}, ensure_ascii=False))
     cmd = [*env_state["python"], "-I", "-X", "utf8", str(root / "run_all.py"), *runner_args]
+    own_engine = (os.environ.get("H3AV_TASK_OWN_ENGINE") == "1"
+                  and (root / "start_gen.ps1").is_file()
+                  and not any(str(x) == "--base-url" or str(x).startswith("--base-url=")
+                              for x in runner_args))
+    if own_engine:
+        # Detached Agent task: the worker owns a private engine process tree inside
+        # its own detached session, so AI query timeouts never stop ComfyUI/Tela.
+        import shutil
+        shell = shutil.which("powershell") or shutil.which("pwsh")
+        if shell:
+            launch = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                      "-File", str(root / "start_gen.ps1"), *runner_args]
+            return subprocess.run(launch, cwd=root, env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}).returncode
     return subprocess.run(cmd, cwd=root, env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}).returncode
 
 

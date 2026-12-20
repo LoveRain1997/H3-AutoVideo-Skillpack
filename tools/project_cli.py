@@ -539,6 +539,218 @@ def cmd_project_create(args) -> int:
     return 0
 
 
+def cmd_project_sync_runtime(args) -> int:
+    """一次盘点并同步全部官方运行副本（模板、Runner、启动脚本、随附工具）。"""
+    root = project_path(args.dir)
+    if not root.is_dir():
+        print(f"FAIL 目录不存在: {root}", file=sys.stderr)
+        return 2
+    import runtime_sync
+    if getattr(args, "check", False):
+        plan = runtime_sync.plan_runtime(root, REPO)
+        stale = [r["path"] for r in plan["files"] if r["status"] != "current"]
+        lines = [f"同步计划：{len(stale)} 个副本需更新" if stale else "运行副本均为最新"]
+        for r in plan["files"]:
+            if r["status"] != "current":
+                tag = "用户改动" if r["user_modified"] else ("旧版模板" if r["old_template"] else r["status"])
+                lines.append(f"  - {r['path']}（{tag}）")
+        emit(args, {"ok": True, "planned": plan}, lines)
+        return 0
+    receipt = runtime_sync.sync_runtime(root, repo=REPO, apply=True)
+    ok = receipt.get("status") in ("synced", "up_to_date")
+    lines = [f"运行副本同步：{receipt.get('status')}（事务 {receipt.get('transaction_id')}）"]
+    for row in receipt.get("files") or []:
+        lines.append(f"  - {row['path']} ← {row['source']}"
+                     + (f"｜旧文件备份 {row['backup']}" if row.get("backup") else ""))
+        if row.get("user_modified"):
+            lines.append(f"    注意：{row['path']} 曾被用户修改，已备份后同步官方版本")
+    emit(args, {"ok": ok, "receipt": receipt}, lines)
+    return 0 if ok else 1
+
+
+def _prep_run(cmd: list[str], cwd: Path, timeout: int = 300) -> dict:
+    try:
+        proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
+        return {"code": proc.returncode, "stdout": proc.stdout or "", "stderr": proc.stderr or ""}
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"code": 1, "stdout": "", "stderr": str(exc)}
+
+
+def _prep_json(step: dict):
+    for text in (step.get("stdout") or "", (step.get("stdout") or "") + "\n" + (step.get("stderr") or "")):
+        for line in reversed(text.splitlines()):
+            line = line.strip()
+            if line.startswith("{") and line.endswith("}"):
+                try:
+                    return json.loads(line)
+                except ValueError:
+                    continue
+    return None
+
+
+def cmd_project_prepare(args) -> int:
+    """统一工程准备入口：同步 → 资产规范化 → 能力/回执同步 → Build → Dry Preflight。
+
+    不启动生成，不替代导演决策或独立评审；最终只返回四种工程状态。
+    """
+    root = project_path(args.dir)
+    if not root.is_dir():
+        print(f"FAIL 目录不存在: {root}", file=sys.stderr)
+        return 2
+    import asset_resolver
+    import runtime_sync
+    apply = not getattr(args, "plan", False)
+    steps: list[dict] = []
+    auto_repairs: list[dict] = []
+    issues: list[dict] = []
+    result = {"schema": "h3av-project-prepare/v1", "project": str(root),
+              "status": "READY", "applied": apply, "steps": steps,
+              "auto_repairs": auto_repairs, "issues": issues,
+              "next_action": "READY"}
+
+    def finish(status: str, next_action: str) -> int:
+        result["status"] = status
+        result["next_action"] = next_action
+        lines = [f"工程准备状态：{status}"]
+        for s in steps:
+            lines.append(f"  [{s['step']}] {s['status']} (exit={s.get('code')})")
+        for r in auto_repairs:
+            lines.append(f"  AUTO_REPAIRED {r.get('kind')}: {r.get('from')} → {r.get('to')}")
+        for i in issues[:8]:
+            lines.append(f"  - [{i.get('code')}] {i.get('reason')}")
+        emit(args, result, lines)
+        return 0 if status == "READY" else 3
+
+    # 1) 一次性检查/同步所有官方运行副本（备份统一落 .h3-autovideo/backups/）。
+    if apply:
+        rs = runtime_sync.sync_runtime(root, repo=REPO, apply=True)
+    else:
+        plan_rs = runtime_sync.plan_runtime(root, REPO)
+        rs = {"status": "planned", "planned": [r["path"] for r in plan_rs["files"] if r["status"] != "current"],
+              "verification": {"ok": True}, "files": []}
+    steps.append({"step": "sync_runtime", "status": rs.get("status"), "code": 0 if rs.get("verification", {}).get("ok") else 1,
+                  "detail": rs})
+    if rs.get("verification", {}).get("ok") is False:
+        issues.append({"code": "E_RUNTIME_SYNC_FAILED", "reason": "官方运行副本同步校验失败",
+                       "action": "检查 .h3-autovideo/sync-receipts/ 并重试 project sync-runtime"})
+        return finish("SYSTEM_BLOCKED", "SYSTEM_BLOCKED")
+    for row in rs.get("files") or []:
+        if row.get("path"):
+            auto_repairs.append({"kind": "runtime_template_sync", "from": row.get("before_sha256"),
+                                 "to": row.get("path"), "backup": row.get("backup")})
+
+    # 2) 资产路径大小写与 manifest/reference-map 冲突检查；可证明等价的大小写修正自动落盘。
+    asset_plan = asset_resolver.canonicalize_project_paths(root, apply=False)
+    repairs = asset_plan.get("repairs") or []
+    if apply and repairs:
+        txn = "prepare-" + __import__("time").strftime("%Y%m%d-%H%M%S")
+        for rel in ("assets/manifest.json", "task/reference-map.json", "reference-map.json"):
+            p = root / rel
+            if p.is_file():
+                try:
+                    runtime_sync.backup_file(root, p, txn)
+                except OSError:
+                    pass
+        applied_assets = asset_resolver.canonicalize_project_paths(root, apply=True)
+        repairs = applied_assets.get("repairs") or repairs
+        asset_plan["conflicts"] = applied_assets.get("conflicts") or asset_plan.get("conflicts") or []
+    for r in repairs:
+        r2 = dict(r)
+        r2["kind"] = "asset_path_case"
+        r2.setdefault("semantic_changed", False)
+        auto_repairs.append(r2)
+    steps.append({"step": "canonicalize_assets", "status": "repaired" if repairs else "clean",
+                  "repairs": len(repairs), "conflicts": asset_plan.get("conflicts") or []})
+    for conflict in asset_plan.get("conflicts") or []:
+        issues.append({"code": conflict.get("code") or "E_ASSET_SOURCE_CONFLICT",
+                       "reason": conflict.get("detail"), "action": "修正 manifest / reference-map 冲突后重试"})
+
+    if not apply:
+        result["planned"] = {"runtime": rs.get("planned") or rs.get("detail", {}).get("planned"),
+                             "asset_repairs": repairs}
+        return finish("SYSTEM_BLOCKED" if issues else "USER_DECISION_REQUIRED",
+                      "SYSTEM_BLOCKED" if issues else "USER_DECISION_REQUIRED")
+    if issues:
+        return finish("SYSTEM_BLOCKED", "SYSTEM_BLOCKED")
+
+    py = sys.executable
+    h3av = str(REPO / "scripts" / "h3av.py")
+    cap_tool = str(REPO / "tools" / "capability_engine.py")
+
+    # 3) 能力事实增量刷新（只刷新事实，绝不自动签发决策）。
+    cap = _prep_run([py, cap_tool, "sync", "--project", str(root)], root)
+    steps.append({"step": "capability_sync", "status": "ok" if cap["code"] == 0 else "blocked",
+                  "code": cap["code"], "detail": (cap["stdout"] + cap["stderr"])[-1200:]})
+    if cap["code"] != 0:
+        blob = (cap["stdout"] + cap["stderr"]).lower()
+        code = "E_CAPABILITY_DECISION_REQUIRED" if any(k in blob for k in ("decision", "决策", "confirm", "签发")) else "E_CAPABILITY_SYNC_FAILED"
+        issues.append({"code": code, "reason": (cap["stdout"] + cap["stderr"])[-600:].strip(),
+                       "action": "确认需要决策的能力项后重试" if code.endswith("REQUIRED") else "查看 capability sync 输出"})
+        return finish("USER_DECISION_REQUIRED" if code.endswith("REQUIRED") else "SYSTEM_BLOCKED",
+                      "USER_DECISION_REQUIRED" if code.endswith("REQUIRED") else "SYSTEM_BLOCKED")
+
+    # 4) 机械回执迁移（只允许程序比较后迁移；语义变化置 NOT_RUN）。
+    aud = _prep_run([py, h3av, "audit-basis", "--project", str(root), "--sync", "--json"], root)
+    steps.append({"step": "audit_basis_sync", "status": "ok" if aud["code"] == 0 else "blocked",
+                  "code": aud["code"], "detail": (aud["stdout"] + aud["stderr"])[-1200:]})
+    if aud["code"] != 0:
+        issues.append({"code": "E_REVIEW_RECEIPT_SYNC_FAILED",
+                       "reason": (aud["stdout"] + aud["stderr"])[-600:].strip(),
+                       "action": "修复回执结构后重试；不得由 AI 手动改写审核哈希"})
+        return finish("CREATIVE_DECISION_REQUIRED", "CREATIVE_DECISION_REQUIRED")
+
+    # 5) Build（原子编译现有工程；失败按合同/能力分类）。
+    bld = _prep_run([py, h3av, "build", str(root), "--json"], root, timeout=420)
+    bj = _prep_json(bld)
+    steps.append({"step": "build", "status": "ok" if bld["code"] == 0 else "blocked",
+                  "code": bld["code"], "detail": (bld["stdout"] + bld["stderr"])[-2000:]})
+    if bld["code"] != 0:
+        blob = (bld["stdout"] + bld["stderr"])
+        low = blob.lower()
+        if any(k in blob for k in ("审核", "复审", "G1", "独立评审")) or any(k in low for k in ("not_run", "review")):
+            code, status = "E_CREATIVE_REVIEW_REQUIRED", "CREATIVE_DECISION_REQUIRED"
+        elif any(k in blob for k in ("DICI", "能力决策", "决策", "capability")) or "决策" in low:
+            code, status = "E_CAPABILITY_DECISION_REQUIRED", "USER_DECISION_REQUIRED"
+        else:
+            code, status = "E_BUILD_FAILED", "SYSTEM_BLOCKED"
+        issues.append({"code": code, "reason": blob[-1200:].strip(),
+                       "action": "按 Build 诊断修复"})
+        return finish(status, status)
+
+    # 6) Preflight + Dry Compile（不会启动引擎或提交生成）。
+    seg_args = []
+    if getattr(args, "segments", None):
+        seg_args += ["--segments", str(args.segments)]
+    if getattr(args, "from_seg", None):
+        seg_args += ["--from-seg", str(args.from_seg)]
+    if getattr(args, "to_seg", None):
+        seg_args += ["--to-seg", str(args.to_seg)]
+    pre = _prep_run([py, h3av, "run", "--project", str(root), "--json", "--preflight-only", "--", *seg_args],
+                    root, timeout=420)
+    pj = _prep_json(pre)
+    steps.append({"step": "preflight_dry_compile", "status": "ok" if pre["code"] == 0 else "blocked",
+                  "code": pre["code"], "detail": (pre["stdout"] + pre["stderr"])[-2000:]})
+    if pre["code"] != 0:
+        blob = pre["stdout"] + pre["stderr"]
+        for item in (pj or {}).get("issues") or []:
+            issues.append({"code": item.get("code") or "E_PREFLIGHT_BLOCKED",
+                           "reason": item.get("reason"), "action": item.get("action") or "按预检诊断修复"})
+        if not issues:
+            issues.append({"code": "E_PREFLIGHT_BLOCKED", "reason": blob[-1200:].strip(),
+                           "action": "按 Dry Compile / 预检错误修复"})
+        low = blob.lower()
+        if any(k in blob for k in ("审核", "复审", "G1")):
+            status = "CREATIVE_DECISION_REQUIRED"
+        elif any(k in blob for k in ("决策", "DICI")) or "decision" in low:
+            status = "USER_DECISION_REQUIRED"
+        else:
+            status = "SYSTEM_BLOCKED"
+        return finish(status, status)
+    result["preflight"] = pj
+    return finish("READY", "READY")
+
+
 def cmd_project_run(args) -> int:
     """无人值守跑一个工程：默认「构建 + 生成」，供 AI / 脚本直接调用。
 
@@ -2904,6 +3116,17 @@ def build_parser() -> argparse.ArgumentParser:
     pcr.add_argument("--projects-home", help="默认父目录（缺省 $H3AV_PROJECTS_HOME 或 ~/H3Projects）")
     pcr.add_argument("--force", action="store_true", help="允许已有素材的非空目录；不覆盖预留工程文件")
     pcr.add_argument("--no-register", action="store_true", help="只建目录不登记")
+    psync = add_json(psub.add_parser("sync-runtime", help="一次性盘点/同步官方运行副本（事务备份+回执）"))
+    psync.add_argument("dir")
+    psync.add_argument("--check", action="store_true", help="只列出过期副本，不写入")
+    for _name, _help in (("prepare", "统一工程准备：同步→资产→能力/回执→Build→Dry Preflight（不生成）"),
+                         ("reconcile", "prepare 的别名：统一工程恢复入口（不生成）")):
+        pprep = add_json(psub.add_parser(_name, help=_help))
+        pprep.add_argument("dir")
+        pprep.add_argument("--segments", help="目标段（如 SEG05,SEG06）")
+        pprep.add_argument("--from-seg", dest="from_seg")
+        pprep.add_argument("--to-seg", dest="to_seg")
+        pprep.add_argument("--plan", action="store_true", help="只输出计划，不写文件、不构建")
     prun = add_json(psub.add_parser("run", help="无人值守跑工程（默认 构建 + 生成）"))
     prun.add_argument("dir")
     prun.add_argument("--dry-run", action="store_true", help="只试构建，配合 --generate-only 只做预检，均不调用 Runner")
@@ -3126,6 +3349,9 @@ def main(argv=None) -> int:
         if args.cmd == "project":
             return {"edit": cmd_project_edit, "list": cmd_project_list, "add": cmd_project_add,
                     "create": cmd_project_create, "run": cmd_project_run,
+                    "sync-runtime": cmd_project_sync_runtime,
+                    "prepare": cmd_project_prepare,
+                    "reconcile": cmd_project_prepare,
                     "remove": cmd_project_remove, "show": cmd_project_show,
                     "resolution": cmd_project_resolution,
                     "playback": cmd_project_playback,

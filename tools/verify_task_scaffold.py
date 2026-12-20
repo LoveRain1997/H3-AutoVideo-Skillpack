@@ -94,13 +94,10 @@ def main() -> int:
     fixed: list[str] = []
 
     def copy_from(src: Path, dst: Path, what: str) -> None:
-        # 覆盖用户任务文件前先留底：--fix 不是「无脑覆写」授权。
+        # 覆盖用户任务文件前先留底；所有 Skill 备份统一落 .h3-autovideo/backups/。
         if dst.is_file():
-            backup_dir = task / ".scaffold_backup"
-            backup_dir.mkdir(parents=True, exist_ok=True)
-            stamp = time.strftime("%Y%m%d-%H%M%S")
-            backup = backup_dir / f"{dst.name}.{stamp}"
-            shutil.copyfile(dst, backup)
+            import runtime_sync
+            backup = runtime_sync.backup_file(task, dst, label=what)
             fixed.append(f"{what} 旧文件已备份 → {backup.relative_to(task).as_posix()}")
         shutil.copyfile(src, dst)
         fixed.append(f"{what} ← 模板补齐/覆写")
@@ -197,6 +194,8 @@ def main() -> int:
     strays = [p.name for p in task.glob("*.py") if p.name != "run_all.py"]
     require(not strays, f"任务根出现私造脚本：{strays}（PROJECT_SCAFFOLD §3 禁止）")
     junk = [p.name for p in task.glob("*.bak")] + [p.name for p in task.glob("pre-redesign*")]
+    if (task / ".scaffold_backup").exists():
+        problems.append("任务根存在旧式 .scaffold_backup；备份应统一放在 .h3-autovideo/backups/，请迁移后移除")
     require(not junk, f"任务根出现备份/弃稿文件：{junk}")
 
     # ---- 输出 ----

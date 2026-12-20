@@ -1466,6 +1466,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
         produced = {f"segments/{x.get('id')}.mp4" for x in scenes}
     audio_mod = load_skill_module(cfg, "audio_binding")
     ej = load_skill_module(cfg, "effective_job")
+    asset_mod = load_skill_module(cfg, "asset_resolver")
     audio_diags = []
     for sc in scenes:
         sid = sc.get("id", "?")
@@ -1541,6 +1542,16 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
         used = positive_picture_refs(sc.get("prompt") or "")
         if used and max(used) > n_pics:
             errs.append(f"{w}: 提示词引用了 <Picture {max(used)}>，但参考图只有 {len(files) + len(refs)} 张")
+        # 与 Runner 使用同一资产解析器：Windows 大小写不敏感、POSIX 敏感，
+        # 支持槽位 asset_id 与旧式 match；把参考图槽位错误提前到 Build 预检。
+        if mp_eff.get("image_input_slots"):
+            slot_refs = []
+            for f in files:
+                res_f = asset_mod.canonicalize_path(root, f, must_exist=False)
+                slot_refs.append(str(res_f.get("canonical") if res_f.get("exists") else f))
+            slot_res = asset_mod.resolve_image_slots(mp_eff, slot_refs, root=root)
+            for err in slot_res.get("errors") or []:
+                errs.append(f"{w}: 参考图槽位绑定失败 [{err.get('code')}] {err.get('detail')}")
     errs.extend(audio_mod.format_aggregated(audio_diags))
 
     if engine == "tela":
@@ -2179,7 +2190,8 @@ def _keyframe_index(entries: list[dict], sid: str) -> tuple[list[dict], list[str
 
 
 def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
-                           wf_graph: dict, root: Path, *, preview=False) -> tuple[dict, list[str]]:
+                           wf_graph: dict, root: Path, *, preview=False,
+                           asset_mod=None) -> tuple[dict, list[str]]:
     """把 reference-map 的段级继承展开成每段的最终参考清单。
 
     默认规则（定稿）：未在 per_segment 声明的段，自动继承上一段的清单；
@@ -2401,6 +2413,13 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             if not p.is_file():
                 errs.append(f"段 {sid}: 参考图不存在 {e['file']}（素材 {e['asset_id']}）")
                 continue
+            if asset_mod is not None:
+                canon = asset_mod.canonicalize_path(root, e["file"], must_exist=False)
+                if canon.get("exists") and canon.get("canonical"):
+                    e["file"] = str(canon["canonical"])
+                    p = Path(e["file"])
+                    if not p.is_absolute():
+                        p = root / p
             if is_action_ref(e) and not e.get("file_sha256"):
                 # 动作分镜参考必须能核验真实图片内容（与批准的分镜宫格哈希对照）
                 e["file_sha256"] = _sha256_file(p)
@@ -2691,7 +2710,9 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
     if doc is not None:
         doc = dict(doc)
         doc["_video_map"] = project.get("video_map")
-        plan, errs = resolve_reference_plan(doc, scenes, engine_name, wf_graph, root)
+        asset_mod = load_skill_module(cfg, "asset_resolver")
+        plan, errs = resolve_reference_plan(doc, scenes, engine_name, wf_graph, root,
+                                            asset_mod=asset_mod)
         fail_list("参考继承解析失败：", errs)
         entries_by_seg = plan["slots"]
         frames_by_seg = plan.get("frame_conditions") or {}
