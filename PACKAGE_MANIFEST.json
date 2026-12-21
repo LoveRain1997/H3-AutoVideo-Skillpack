@@ -1372,8 +1372,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 357035,
-      "sha256": "74f122e2085e97a3b4da2a677e86e5cb17440f32b29c3c73575e28c8c84629d1"
+      "bytes": 357721,
+      "sha256": "145fd03b77386fed8706d9a0296b1c59c45740fde72bc20218eb1fdf917f108f"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1607,8 +1607,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 196762,
-      "sha256": "5c2e1af7e26a8993b9026fb0404bf5ac7498048ace2ffe572ff8c4af5fa2f3db"
+      "bytes": 197474,
+      "sha256": "393e3f2fea8d49f08f0e33fd1f4186d0a5a28f1d1e28faf2cfdb7d586440e54a"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2277,8 +2277,8 @@
     },
     {
       "path": "tests/test_dance_singing.py",
-      "bytes": 7769,
-      "sha256": "4a9f35a7d1a7dab83811f52881609ea3c7df4de6c137bacdbc9eb93cde195ad7"
+      "bytes": 8496,
+      "sha256": "c05682553d00d3bed608e1be45262839ab5169ebb03bf93cecb0b9915aabcb6e"
     },
     {
       "path": "tests/test_delivery_trim.py",
@@ -2367,8 +2367,8 @@
     },
     {
       "path": "tests/test_render_resources.py",
-      "bytes": 21489,
-      "sha256": "461d39a4cd31a9485a20a4d911f409a975591139b9033cf8b67e2233e6102dd6"
+      "bytes": 21666,
+      "sha256": "92260127bf3354c885f28e7b118b816249e298462c4e0c03631325aae56fde03"
     },
     {
       "path": "tests/test_resource_runtime.py",
@@ -2477,8 +2477,8 @@
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
-      "bytes": 24905,
-      "sha256": "55cf9bd4c2b7f32d512f83b274ced34508ecae8730008981ba1d4c082a939b76"
+      "bytes": 24935,
+      "sha256": "b89505f1c1e9a2e9e4299dfeefbaa8fbc920ab0a804afb4a0c893f4d506f4471"
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/separate_voice.py",
@@ -2567,8 +2567,8 @@
     },
     {
       "path": "tools/dance_singing.py",
-      "bytes": 20968,
-      "sha256": "806483b0bb726312379c6fd3250c9eac4b250cc08d7f9f63797e0fabd1bd6881"
+      "bytes": 22356,
+      "sha256": "ce8f4c88b4b4d343533f63aa0fba1455599f76d834334514a41fb179928e2dcc"
     },
     {
       "path": "tools/decision_status.py",

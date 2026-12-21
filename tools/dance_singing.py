@@ -75,6 +75,30 @@ def planning_audio(root, engine):
             "driver_role": role, "advice": advice, "verified_content": False}
 
 
+def check_music_duration(cfg, product):
+    """Catch direct concat of padded H3 outputs, including after interpolation."""
+    import subprocess
+
+    features = cfg.get("features") or {}
+    scenes = cfg.get("scenes") or []
+    if (not features.get("music_sync", True) or features.get("dialogue_lipsync")
+            or not scenes or not all(s.get("audio_file") and not s.get("lines") for s in scenes)):
+        return
+    expected = sum(float(s["seconds"]) for s in scenes)
+    fps = float((cfg.get("output") or {}).get("fps") or (cfg.get("defaults") or {}).get("fps") or 24)
+    result = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                             "stream=codec_type,duration", "-of", "json", str(product)],
+                            capture_output=True, check=True, timeout=30)
+    streams = json.loads(result.stdout)["streams"]
+    for kind in ("video", "audio"):
+        duration = next((s.get("duration") for s in streams if s.get("codec_type") == kind), None)
+        if duration in (None, "N/A"):
+            raise ValueError(f"无法核验 {kind} 流时长")
+        actual = float(duration)
+        if not (fps > 0 and expected > 0 and abs(actual - expected) <= 1 / fps + .025):
+            raise ValueError(f"{kind} 实测 {actual:.3f}s，音乐计划 {expected:.3f}s。按切片边界裁去各段余帧并合成母带，禁止直接拼接。")
+
+
 def audio_errors(root):
     """Require the compiled delivery/driver tracks to match the reviewed cut, even after an override."""
     root = Path(root).resolve()
