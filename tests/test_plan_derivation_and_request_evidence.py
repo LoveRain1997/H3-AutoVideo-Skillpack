@@ -52,6 +52,37 @@ class PlanDerivationTests(unittest.TestCase):
         self.assertEqual(update("changed", auto), {})
         self.assertEqual(cfg["scenes"]["overrides"]["SEG01"]["audio_file"], "director")
 
+    def test_recut_replaces_only_derived_bindings(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, cfg, owned = Path(d), {}, {}
+            row = dict(id="SEG01", audio_file="mix", audio_driver_file="old",
+                       ref_files=["A"], video_ref="prev", source_start=0)
+            gbc.refresh_segment_overrides(root, cfg, [row], "segment_plan", owned)
+            trace = root / "task/build-config.source.json"
+            write_json(trace, {"derived_overrides": owned})
+            cfg["scenes"]["overrides"]["SEG01"]["video_ref"] = "explicit"
+            new = dict(id="SEG01", audio_file="mix2", ref_files=["B"], audio_driver_file="new")
+            for _ in range(2):
+                owned = {}
+                gbc.refresh_segment_overrides(root, cfg, [new], "segment_plan", owned)
+                self.assertEqual(cfg["scenes"]["overrides"]["SEG01"],
+                                 dict(audio_file="mix2", ref_files=["B"], audio_driver_file="new",
+                                      video_ref="explicit"))
+                self.assertNotIn("video_ref", owned["SEG01"])
+                write_json(trace, {"derived_overrides": owned})
+            gbc.refresh_segment_overrides(root, cfg, [], "segment_plan")
+            self.assertEqual(cfg["scenes"]["overrides"], {"SEG01": {"video_ref": "explicit"}})
+
+    def test_legacy_driver_ambiguity_needs_explicit_resolution(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_json(root / "task/build-config.source.json",
+                       {"schema": "build-config-source/v1", "derived_audio": {},
+                        "segments": [{"id": "A", "audio_driver_file": "old"}]})
+            cfg = {"scenes": {"overrides": {"A": {"audio_driver_file": "old"}}}}
+            with self.assertRaisesRegex(gbc.GenError, "audio_driver_file"):
+                gbc.refresh_segment_overrides(root, cfg, [{"id": "A"}], "segment_plan")
+
     def test_run_coverage_and_scope(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

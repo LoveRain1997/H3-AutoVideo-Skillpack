@@ -508,7 +508,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 1. 准备一张角色参考图和一段音乐；
 2. `mode` 设为 `dance`（或省略让 Runner 从 `audio_file` 推断）；
 3. 让 AI 走 `music-analysis` → `dance-director` → `h3-camera-director` → `video-segment-planner`，产出带 beats / 字位的段计划；
-4. 新工程从 intake 开始，使用 `task next . --json` 获取阶段原文包和下一步；按返回的 continue_command 续读未完成核心资料，reading plan/page 按需读取专业原文。`reading open --project . --stage 阶段` 默认提供有界正文并登记来源；--content 可显式请求全核心正文，--metadata-only 只登记。`reading verify` 核对累计来源。来源合同变更时从 intake --reset 重登记。登记不证明理解，实际应用由导演产物和独立审核核对；
+4. 新工程从 intake 开始，使用 `task next . --json --brief` 定位下一步，按 section_queries 获取 recovery 和 sources；按返回的 continue_command 续读未完成核心资料，reading plan/page 按需读取专业原文。`reading open --project . --stage 阶段` 默认提供有界正文并登记来源；--content 可显式请求全核心正文，--metadata-only 只登记。`reading verify` 核对累计来源。来源合同变更时从 intake --reset 重登记。登记不证明理解，实际应用由导演产物和独立审核核对；
 5. 在 `video_map` 里把 `audio_input` 映射到工作流的 `LoadAudio.audio`；
 6. 配好 `comfy_input_dir`，运行 `python run_all.py`。
 
@@ -575,7 +575,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 
 1. 检查活动任务，按实际状态停止或完成；备份旧工程、配置、成片及用户修改。升级不自动迁移或删除这些文件。
 2. 更新完整源仓库。DSH 安装按 HOST_ADAPTERS.md 核对冲突并重装，重启后用 skill-source 核对实际来源。
-3. 用 `python scripts/h3av.py task next P --json` 查实际下一步。先核对 recovery_context 原样工程要求、素材职责、历史决定及实际母稿位置；required_reads 必须补读，历史记录不等于当前验证或新的授权。用户新增的已确认硬要求更新原有 creative_context.user_requirements，不另建恢复文件。缺少或冲突的 delivery_scope 先按用户目标协调声明。只有从未选择引擎的新工程才可首次选引擎；已有工程保持原选择。
+3. 用 `python scripts/h3av.py task next P --json --brief` 查实际下一步。按分区命令获取 recovery 和 sources，先核对 recovery_context 原样工程要求、素材职责、历史决定及实际母稿位置；required_reads 必须补读，历史记录不等于当前验证或新的授权。用户新增的已确认硬要求更新原有 creative_context.user_requirements，不另建恢复文件。缺少或冲突的 delivery_scope 先按用户目标协调声明。只有从未选择引擎的新工程才可首次选引擎；已有工程保持原选择。
 4. 当前来源需要重登记时执行 `python scripts/h3av.py reading open --project P --stage intake --reset`，再按阶段命令继续。重登记不是语义审核。旧 engine-lock/v1 不支持原位自动转换；无法恢复当前有效锁时另建同引擎工程，复用经过核对的创作材料。不得手填虚假确认、跳过门禁或强行改引擎。
 5. 纯设计/提示词可止于对应交付；实际执行需重新检查受影响的设计与提示词摘要、能力发现/解析/决策、平台及编译回执。旧工程复制的启动脚本、build.py、run_all.py 不可冒充当前版本；有漂移按实际检查指引备份后修复。生成前重新确认实际执行授权。旧输出不因升级自动清除。
 

@@ -524,7 +524,7 @@ def discover(root, catalog=None):
     segments, src, source = gen.collect_segments(root, cfg)
     if src != "list":
         cfg["scenes"]["file"] = source["file"]
-    gen.apply_segment_overrides(cfg, segments, src)
+    gen.refresh_segment_overrides(root, cfg, segments, src)
     if engine == "tela":
         gen.apply_tela(cfg, gen.tela_facts(), {})
     build = _build_module()
@@ -535,10 +535,11 @@ def discover(root, catalog=None):
     if model_res:
         cfg = mp.apply_to_build_config(cfg, model_res)
     graphs, _, _ = build.prepare_workflows(cfg, root)
-    items = build.load_scene_sources(cfg, root)
+    # A regenerated board can precede the on-disk segment plan. Never mix revisions.
+    items = segments if source.pop("_derived_doc", None) is not None else build.load_scene_sources(cfg, root)
     # Use the same assembly as build; an incomplete draft can still be inspected.
     try:
-        actual_scenes = build.assemble_scenes(cfg, root)
+        actual_scenes = build.assemble_scenes(cfg, root, source_items=items)
         assembly_error = None
     except build.BuildError as exc:
         actual_scenes = []

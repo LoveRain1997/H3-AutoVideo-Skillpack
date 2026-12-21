@@ -967,11 +967,11 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
     return items
 
 
-def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
+def assemble_scenes(cfg: dict, root: Path, *, source_items=None) -> list[dict]:
     sc = cfg.get("scenes") or {}
     if not isinstance(sc, dict):
         raise BuildError("scenes 应为对象")
-    items = load_scene_sources(cfg, root)
+    items = load_scene_sources(cfg, root) if source_items is None else [dict(row) for row in source_items]
     if not items:
         raise BuildError("scenes 为空：没有可生成的段")
     mode = cfg.get("mode")

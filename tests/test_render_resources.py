@@ -78,6 +78,24 @@ class Resources(unittest.TestCase):
             self.assertEqual(ce.main(args+["--write"]),0,out.getvalue())
             self.assertEqual(cd.digest(first),cd.digest(cd.discover(self.root)))
 
+    def test_discovery_uses_current_board_before_compilation(self):
+        task = self.root / "task"
+        task.mkdir()
+        cfg = dict(engine="tela", mode="dance", engine_lock=engine_lock.build_lock("tela"),
+                   output=dict(fps=24, megapixels=1), scenes={"from": "segment_plan"})
+        (task/"build-config.json").write_text(json.dumps(cfg))
+        board = dict(segments=[dict(id="SEG01", seconds=8, shots=[{}, {}, {}])])
+        (task/"storyboard.json").write_text(json.dumps(board))
+        plan = task/"segment-plan.json"
+        first = cd.discover(self.root)
+        self.assertNotIn("_derived_doc", first["source"])
+        self.assertFalse(plan.exists())
+        self.assertEqual(first["jobs"]["SEG01"]["render_input"]["shots"], 3)
+        stale = json.dumps(dict(segments=[dict(id="OLD", seconds=3)]))
+        plan.write_text(stale)
+        self.assertEqual(cd.digest(cd.discover(self.root)), cd.digest(first))
+        self.assertEqual(plan.read_text(), stale)
+
     def test_cf_requires_bound_chain(self):
         import capability_engine as ce
         _, advise = ce._render_adviser({"engine": "comfyui"})
@@ -172,6 +190,21 @@ class Resources(unittest.TestCase):
         self.assertEqual(jobs["D"]["strategy_review"]["director_route"]["action"], "preserve_state_change_camera")
         gs.director_routes(jobs, "tela", "cli", 24)
         self.assertIn("windowed_long_video", review["required_comparisons"]["continuity"])
+
+    def test_long_cf_jobs_and_explicit_continuity_source(self):
+        import generation_strategy as gs
+        def job(seconds, shots=1):
+            return dict(seconds=seconds, render_input={"shots": shots, "shot_id": "X"},
+                        strategy_review={"required_comparisons": {}})
+        jobs = {"A": job(8), "B": job(8), "C": job(19, 3), "D": job(20)}
+        jobs["B"]["continuity_review"] = {"requirement": {"source_job": "other",
+                                                          "mode": "same_shot_continuation"}}
+        gs.director_routes(jobs, "comfyui", "cli", 24)
+        cards = [j["strategy_review"]["director_route"] for j in jobs.values()]
+        self.assertEqual(cards[0]["shot_seconds"], 8)
+        self.assertEqual(cards[1]["source_job"], "other")
+        self.assertEqual(cards[2]["action"], "split_at_authored_cuts")
+        self.assertEqual(cards[3]["action"], "plan_same_shot_chain")
 
     def test_multi_shot_refs_remain_cuts_in_one_job(self):
         import generation_strategy as gs

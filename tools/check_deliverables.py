@@ -212,6 +212,12 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 # Computed resolver timestamps/locks are not creative changes.
                 declaration.pop("computed", None)
                 data = canonical(declaration)
+            elif f.suffix.lower() == ".json":
+                # JSON formatting/key order is mechanical; semantic changes still alter the hash.
+                try:
+                    data = canonical(json.loads(data))
+                except (ValueError, TypeError):
+                    pass
             rows.append({"artifact_id": aid, "path": f.relative_to(root).as_posix(),
                          "state": "PRESENT", "sha256": digest_bytes(data)})
             if route == "dance" and aid == "dance_composition":
@@ -229,9 +235,17 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             path = root / rel
             if not path.resolve().is_relative_to(root):
                 raise ValueError("Galgame review input escapes project: " + rel)
-            rows.append({"artifact_id": "galgame_review_input", "path": rel,
-                         "state": "PRESENT" if path.is_file() else "ABSENT",
-                         **({"sha256": digest_bytes(path.read_bytes().replace(b"\r\n", b"\n"))} if path.is_file() else {})})
+            row = {"artifact_id": "galgame_review_input", "path": rel,
+                   "state": "PRESENT" if path.is_file() else "ABSENT"}
+            if path.is_file():
+                blob = path.read_bytes().replace(b"\r\n", b"\n")
+                if path.suffix.lower() == ".json":
+                    try:
+                        blob = canonical(json.loads(blob))
+                    except (ValueError, TypeError):
+                        pass
+                row["sha256"] = digest_bytes(blob)
+            rows.append(row)
     cc = root / "task/creative_context.json"
     material_state = "NOT_DECLARED"
     material_read_plan = []
@@ -617,6 +631,45 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                     "not required for this delivery scope" if req == "NOT_IN_SCOPE"
                     else f"condition not met: {entry.get('required_when') or entry.get('not_applicable_when')}")
             continue
+        if route == "galgame" and aid == "canon_ledger":
+            story = root / "task/galgame/story-master.json"
+            rel = None
+            if story.is_file():
+                try:
+                    rel = (load_json(story).get("source") or {}).get("canon_ledger")
+                except (OSError, ValueError):
+                    rel = None
+            if not isinstance(rel, str) or not rel.strip():
+                res.add(aid, "BLOCKED", "story-master.json source.canon_ledger is missing",
+                        "E_ARTIFACT_MISSING", error=True)
+                continue
+            rel_path = Path(rel)
+            if rel_path.is_absolute() or ".." in rel_path.parts:
+                res.add(aid, "BLOCKED",
+                        f"canon_ledger must be project-relative and stay inside project: {rel}",
+                        "E_ARTIFACT_INVALID", error=True)
+                continue
+            ledger = root / rel_path
+            if not ledger.is_file():
+                res.add(aid, "MISSING",
+                        f"required by scope {scope}: {rel} (from story-master.json source.canon_ledger)",
+                        "E_ARTIFACT_MISSING", error=True)
+                continue
+            try:
+                ledger_doc = load_json(ledger)
+            except (OSError, ValueError):
+                res.add(aid, "BLOCKED", f"canon ledger is not valid JSON: {rel}",
+                        "E_SCHEMA_INVALID", error=True)
+                continue
+            entries_value = ledger_doc.get("entries") if isinstance(ledger_doc, dict) else None
+            if (not isinstance(ledger_doc, dict) or ledger_doc.get("schema_version") != "canon/v1"
+                    or not isinstance(entries_value, list) or not entries_value):
+                res.add(aid, "BLOCKED",
+                        f"canon ledger must be canon/v1 with non-empty entries: {rel}",
+                        "E_SCHEMA_INVALID", error=True)
+                continue
+            res.add(aid, "VALID", f"canon/v1 entries={len(entries_value)} ({rel})")
+            continue
         spec = entry.get("path", "")
         if "<JOB>" in spec:
             d = root / spec.split("<JOB>")[0].rstrip("/\\")
@@ -727,7 +780,8 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     # 3-7. final delivery: a rendered project is not delivered on text PASS alone.
     # task/reviews/receipt.json (or an explicit user skip) is the only proof that
     # someone looked at the picture; prompt/contract PASS cannot stand in for it.
-    if final_stage:
+    if final_stage and route != "galgame":
+        # Galgame 的最终审核由 G10（task/art-review.md）承担，不要求视频成片回执。
         if route == "drama" and (root/"task/edit/edit-plan.json").exists():
             import edit_plan
             try:

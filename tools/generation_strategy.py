@@ -114,7 +114,8 @@ def director_routes(jobs, engine, transport, fps):
         mode = req.get("mode") or job.get("continuity_mode")
         shot = inputs.get("shot_id")
         key = (job.get("scene_id"), shot) if shot and inputs.get("shots", 1) == 1 else None
-        same = key and previous == key and mode in (None, "same_shot_continuation")
+        same = (key and previous == key and mode in (None, "same_shot_continuation")
+                and (not req.get("source_job") or req["source_job"] == groups[-1][-1][0]))
         if not same:
             groups.append([])
         groups[-1].append((jid, job, mode))
@@ -135,7 +136,9 @@ def director_routes(jobs, engine, transport, fps):
             if multi:
                 card.pop("shot_seconds")
             compare = []
-            if multi:
+            if engine == "comfyui" and job["seconds"] > 15:
+                card["action"] = "split_at_authored_cuts" if multi else "plan_same_shot_chain"
+            elif multi:
                 card["action"] = "keep_authored_cuts"
             elif mode in ("time_jump", "location_change", "hard_cut"):
                 card["action"] = "respect_cut"
@@ -143,9 +146,7 @@ def director_routes(jobs, engine, transport, fps):
                 card["action"] = "preserve_state_change_camera"
                 card["anchor"] = (req.get("anchor") or {}).get("method")
             elif engine == "comfyui" and duration > 15:
-                if job["seconds"] > 15:
-                    card["action"] = "split_at_action_boundaries"
-                elif index:
+                if index:
                     card["action"] = "verify_addguide_chain"
                     compare = ["addguide_chain", "state_anchor"]
                 else:
@@ -183,3 +184,5 @@ def director_routes(jobs, engine, transport, fps):
             review["director_route"] = card
             if compare:
                 review["required_comparisons"]["continuity"] = compare
+            else:
+                review["required_comparisons"].pop("continuity", None)

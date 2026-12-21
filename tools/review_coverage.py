@@ -21,8 +21,14 @@ def targets(root, route):
     for path in sorted(set(paths)):
         if not path.resolve().is_relative_to(root):
             raise ValueError("review target escapes project: " + str(path))
-        result[path.relative_to(root).as_posix()] = hashlib.sha256(
-            path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        blob = path.read_bytes().replace(b"\r\n", b"\n")
+        if path.suffix.lower() == ".json":
+            try:
+                blob = json.dumps(json.loads(blob), ensure_ascii=False, sort_keys=True,
+                                  separators=(",", ":")).encode("utf-8")
+            except (ValueError, TypeError):
+                pass
+        result[path.relative_to(root).as_posix()] = hashlib.sha256(blob).hexdigest()
     return result
 
 
@@ -556,16 +562,26 @@ def migration_decision(root, basis) -> dict:
     old_request = head_value("评审请求 SHA256")
     old_basis = head_value("审计依据 SHA256")
     semantic, mechanical = [], []
+    new_basis = basis.get("basis_sha256")
+    basis_changed = bool(old_basis and new_basis and old_basis != new_basis)
     if old_design and comp.get("design_sha256") and old_design != comp["design_sha256"]:
         semantic.append("design_changed")
     if old_rules and comp.get("review_rules_sha256") and old_rules != comp["review_rules_sha256"]:
         semantic.append("review_rules_changed")
     if old_prompts and basis.get("prompt_sha256") and old_prompts != basis["prompt_sha256"]:
         semantic.append("prompts_changed")
-    if not old_design or not old_rules:
-        # Legacy receipts without component fingerprints cannot prove semantics unchanged.
-        if old_basis and old_basis != basis.get("basis_sha256"):
-            semantic.append("legacy_receipt_without_component_fingerprints")
+    # Missing component fingerprints cannot prove semantics unchanged. Legacy
+    # receipts (with or without a matching top-level basis) stay conservative.
+    components = (
+        ("design", old_design, comp.get("design_sha256")),
+        ("review_rules", old_rules, comp.get("review_rules_sha256")),
+        ("prompts", old_prompts, basis.get("prompt_sha256")),
+        ("request_format", old_format, comp.get("request_format_sha256")),
+    )
+    if not old_basis or not new_basis:
+        semantic.append("basis_fingerprint_missing")
+    elif any(not old or not new for _, old, new in components):
+        semantic.append("receipt_components_missing")
     if old_format and comp.get("request_format_sha256") and old_format != comp["request_format_sha256"]:
         mechanical.append("request_format_changed")
     req_path = root / "task/prompt-review-request.md"
@@ -579,6 +595,10 @@ def migration_decision(root, basis) -> dict:
                 semantic.append("review_request_not_verifiable_for_current_basis")
             else:
                 mechanical.append("review_request_serialization_changed")
+    # A changed top-level basis must be explained by a recognized mechanical
+    # field; otherwise (policy/material/unknown inputs) require review.
+    if basis_changed and not semantic and not mechanical:
+        semantic.append("unclassified_basis_change")
     if semantic:
         status = "REVIEW_REQUIRED"
     elif mechanical:

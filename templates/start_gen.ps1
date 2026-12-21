@@ -852,7 +852,7 @@ if ($engine -eq 'tela') {
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
-    & $h3ControlPython run_all.py --base-url $telaBase @runOptions --engine $engine
+    & $h3ControlPython run_all.py --_h3av-preflighted --base-url $telaBase @runOptions --engine $engine
   } else {
     Write-Host 'tela 通道：cli（不起服务进程）'
     if ((Test-Path $probe) -and $effCkpt) {
@@ -866,7 +866,7 @@ if ($engine -eq 'tela') {
         exit 1
       }
     }
-    & $h3ControlPython run_all.py @runOptions --engine $engine
+    & $h3ControlPython run_all.py --_h3av-preflighted @runOptions --engine $engine
   }
   $rc = $LASTEXITCODE
   Write-Host "Runner 退出码=$rc"
@@ -1002,7 +1002,7 @@ if ($engine -eq 'tela') {
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
-& $h3ControlPython run_all.py --base-url $base @runOptions --engine $engine
+& $h3ControlPython run_all.py --_h3av-preflighted --base-url $base @runOptions --engine $engine
 $rc = $LASTEXITCODE
 Write-Host "Runner 退出码=$rc"
 

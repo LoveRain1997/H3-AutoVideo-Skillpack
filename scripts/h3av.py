@@ -1912,6 +1912,7 @@ GATE_PROMPT_PATTERN = {
     "dance": "prompts/seg*.md",
     "drama": "prompts/job*.md",
     "motion_transfer": "prompts/seg*.md",
+    "galgame": "prompts/scene*.md",
 }
 
 # 每个错误码的修复动作（AI 修复闭环的指令部分）
@@ -2064,7 +2065,7 @@ def gate_detect_stage(root: Path, route: str) -> tuple[str, str]:
         return "design", "设计权威产物尚未产出"
     if route == "galgame":
         if (root / "galgame.json").is_file():
-            return "preflight", "galgame.json 已产出（骨架检查不适用于 galgame）"
+            return "final", "galgame.json 已产出，按实际交付范围复核节点、素材和 G10"
         return "prompts", "story-master 已产出，galgame.json 待编译"
     pat = GATE_PROMPT_PATTERN.get(route, "prompts/*.md")
     prompts = sorted((root / "prompts").glob(Path(pat).name)) if (root / "prompts").is_dir() else []
@@ -2351,8 +2352,8 @@ def cmd_inspect(a) -> int:
             pat = GATE_PROMPT_PATTERN[route]
             n = len(sorted((root / "prompts").glob(Path(pat).name))) if (root / "prompts").is_dir() else 0
             lines.append(f"Prompts: {n} file(s) matching {pat}")
-        lines.append(f"project.json: {'present' if (root / 'project.json').is_file() else 'absent'}")
-        lines.append(f"run_all.py: {'present' if (root / 'run_all.py').is_file() else 'absent'}")
+        for name in (("galgame.json", "galgame_launcher.py") if route == "galgame" else ("project.json", "run_all.py")):
+            lines.append(f"{name}: {'present' if (root / name).is_file() else 'absent'}")
         gs = root / "task" / "gate-status.json"
         if gs.is_file():
             try:
@@ -2640,7 +2641,7 @@ def cmd_check(a) -> int:
             "E_GATE_DEPS_MISSING", "gate-deps",
             f"缺门禁依赖 {', '.join(deps['missing'])}，合同层无法运行：{deps['install']}")]
 
-    if stage in ("prompts", "build", "preflight", "final"):
+    if route != "galgame" and stage in ("prompts", "build", "preflight", "final"):
         fs, fi, flines = _gate_format_check(root)
         issues += fi
         extra_lines += flines
@@ -2659,7 +2660,7 @@ def cmd_check(a) -> int:
             elif ss == "BLOCKED" and status == "PASS":
                 status = "BLOCKED"
 
-    if stage == "build":
+    if route != "galgame" and stage == "build":
         extra_lines.append(
             "覆盖范围：check --stage build 只核对构建产物合同/哈希，不等于编译图拓扑已通过；"
             "真实图接线与双音轨绑定由 `h3av build` 的 check_compiled 及 Runner preflight 校验。"
@@ -2669,8 +2670,11 @@ def cmd_check(a) -> int:
         next_action = NEXT_DEPS
     next_stage = None
     if status == "PASS" and stage != "final":
-        idx = GATE_STAGES.index(stage)
-        next_stage = GATE_STAGES[idx + 1] if idx + 1 < len(GATE_STAGES) else "run"
+        if route == "galgame":
+            next_stage = {"design": "prompts", "prompts": "build", "build": "final", "preflight": "final"}[stage]
+        else:
+            idx = GATE_STAGES.index(stage)
+            next_stage = GATE_STAGES[idx + 1] if idx + 1 < len(GATE_STAGES) else "run"
     return _gate_emit(status, route, stage, issues, advisories, extra_lines,
                       a.json, next_action, next_stage)
 
@@ -2966,6 +2970,37 @@ def cmd_reading(a) -> int:
     return 0 if not errors else 1
 
 
+def _run_preflight_child(cmd, *, cwd, env, timeout):
+    """Run a preflight child with captured output, timeout and process-tree cleanup."""
+    kwargs = dict(cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                  text=True, encoding="utf-8", errors="replace")
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **kwargs)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+            subprocess.run([taskkill if os.path.isfile(taskkill) else "taskkill",
+                            "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        else:
+            import signal
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                proc.kill()
+        try:
+            proc.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+        raise
+    return proc.returncode, out or "", err or ""
+
+
 def cmd_run(a) -> int:
     root = Path(a.project).resolve()
     if not root.is_dir():
@@ -3056,15 +3091,37 @@ def cmd_run(a) -> int:
     if getattr(a, "preflight_only", False) or prepare_only:
         # Preflight PASS 必须覆盖真实启动条件：调用工程内 Runner 的 --check
         # （含模型路径、参考槽位绑定、双音轨与 Dry Compile），但不启动服务、不提交任务。
+        # 显式内部标记声明入口所有权：Runner 仍执行自身运行时合同与 Dry Compile，
+        # 但不再反向回调 h3av 公共 CLI。
         check_env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO), "H3AV_DRY_COMPILE": "1"}
         check_args = list(runner_args)
+        if "--_h3av-preflighted" not in check_args:
+            check_args = ["--_h3av-preflighted", *check_args]
         if "--check" not in check_args:
             check_args = ["--check", *check_args]
         check_cmd = [*env_state["python"], "-I", "-X", "utf8", str(root / "run_all.py"), *check_args]
-        proc = subprocess.run(check_cmd, cwd=root, env=check_env,
-                              capture_output=True, text=True, encoding="utf-8", errors="replace")
-        combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip().splitlines()
-        if proc.returncode != 0:
+        try:
+            timeout = float(os.environ.get("H3AV_PREFLIGHT_TIMEOUT_S", "1800") or 0)
+        except ValueError:
+            timeout = 1800.0
+        if timeout <= 0:
+            timeout = 1800.0
+        try:
+            proc_rc, proc_stdout, proc_stderr = _run_preflight_child(
+                check_cmd, cwd=root, env=check_env, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            if a.json:
+                print(json.dumps({
+                    "status": "BLOCKED", "route": route, "stage": "preflight",
+                    "issues": [{"code": "E_PREFLIGHT_TIMEOUT", "path": "run_all.py --check",
+                                "reason": f"Runner --check 超过 {timeout:g}s 未结束；已终止子进程树",
+                                "action": "查看日志定位卡点后重跑预检"}],
+                    "advisories": [], "next_action": "NEXT_REPAIR"}, ensure_ascii=False))
+            else:
+                print(f"预检超时：Runner --check 超过 {timeout:g}s 未结束；已终止子进程树", file=sys.stderr)
+            return 1
+        combined = ((proc_stdout or "") + "\n" + (proc_stderr or "")).strip().splitlines()
+        if proc_rc != 0:
             tail = [ln for ln in combined if ln.strip()][-12:]
             if a.json:
                 print(json.dumps({
