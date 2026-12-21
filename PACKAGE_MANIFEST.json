@@ -1987,8 +1987,8 @@
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
-      "bytes": 36900,
-      "sha256": "2bfb3fb2ee16531da1de18f43424192c3d66147e151bd813db7a33c4f44416f7"
+      "bytes": 37301,
+      "sha256": "87e88499454292e59229a6b8974d26c45d0006f77a2250c6b9b11a9b31c17365"
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
@@ -2032,8 +2032,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 61510,
-      "sha256": "4c74e5a1d300a8b73e032a30f7b3e7ca5f8304d7a04bcb98c69b1d561a9c0159"
+      "bytes": 61745,
+      "sha256": "2c1d72c35421e2ab57c460d73b1742849b5dea8071f4e35685496a510176478d"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -2287,8 +2287,8 @@
     },
     {
       "path": "tests/test_delivery_trim.py",
-      "bytes": 3115,
-      "sha256": "d16a371a2b8a4bc8e961edd63a9d73386bed55831d998c2c9f781a86ca25d498"
+      "bytes": 5041,
+      "sha256": "95635fc805a9b1c533b4323c5b013abab63ea919c0501413dc15e21663b73bf6"
     },
     {
       "path": "tests/test_director_intent.py",
@@ -2747,8 +2747,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 83189,
-      "sha256": "2897c22f8c01d31a8d95ed0fcd14030aa30357ae0643ddef0a23af860e101431"
+      "bytes": 83995,
+      "sha256": "003e0be773e274ddc258f57be3550379d647121d7b71b237225b9cfb9635a4b4"
     },
     {
       "path": "tools/gen_image.py",
