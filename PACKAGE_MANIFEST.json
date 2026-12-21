@@ -1082,8 +1082,8 @@
     },
     {
       "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
-      "bytes": 13842,
-      "sha256": "7d59d8c7609fc0698e9c314951cc52cf8f17b79fe6228f194288b258e665b029"
+      "bytes": 13821,
+      "sha256": "505ac1d2e6f346ac1cdeac858d8f4a41a6d2e68164d08d7b87669e489b1afdef"
     },
     {
       "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
@@ -1697,13 +1697,13 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 9078,
-      "sha256": "99440e649d83adfa22cd9212262a1b5faf70ef3b80f504a5faef4bdff74ec003"
+      "bytes": 9045,
+      "sha256": "60e38e7aac4d5bb1e686024664ad3e7d5313882f8293d64a9abeff15396facad"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
-      "bytes": 7470,
-      "sha256": "384371462de20629fb5d18d931517956790b6e36a015aa3ac56a581edd5ab11c"
+      "bytes": 7443,
+      "sha256": "6a0b62fc17f837da89b7b5cdb7d942a70b3727e0e87600d0ffdc2de1a841c6ae"
     },
     {
       "path": "skills/dance-director/references/directing-and-continuity.md",
@@ -3287,8 +3287,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 43731,
-      "sha256": "8ed177f4d9d7a6945daa4aa80f5aaeff00e22f906690f7c27a65239f29a583ea"
+      "bytes": 43716,
+      "sha256": "d763fa979e0959564a6aa3596a3e870568f8d7520bf33134c08dbc8feabb7dce"
     },
     {
       "path": "tools/review_receipt.py",
