@@ -247,7 +247,7 @@ def standalone_plan(skill, route=None):
     if skill not in STANDALONE_SKILLS:
         raise ValueError("unsupported standalone specialist")
     parent = f"skills/{skill}/SKILL.md"
-    return {"route": route or skill, "stage": "reference",
+    return {"route": route or skill, "director": skill, "stage": "reference",
             "current": [{"path": parent, "why": "核心入口"}],
             "on_demand": [{"path": path, "why": "适用专业原文", "detail_for": parent}
                           for path in specialist_details(skill, parent)],
@@ -288,10 +288,10 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
                    "分类仅导航，不是动作白名单；不强制全读、跨族配额或额外回执。"}
     if route in standalone:
         out["standalone_skill"] = standalone[route]
-        out["note"] = ("独立业务路线导航：按需读取适用知识与自检卡；原文用 "
-                       f"reading page --skill {standalone[route]} --path PATH，"
-                       "或用 knowledge search --library " + route + " \"术语\" 定位章节。"
-                       "不建视频工程，不进入视频阶段回执。")
+        lookup = (f'也可用 knowledge search --library {route} "术语" 定位章节。'
+                  if route in policy.get("knowledge_libraries", {}) else "")
+        out["note"] = (f"独立路线按需读取原文。使用 reading page --skill {standalone[route]} --path PATH。"
+                       f"{lookup}不建视频工程，不进入视频阶段回执。")
     out["states"] = {k: kres["states"][k] for k in ("required", "selected", "available", "excluded")}
     if stage not in ("design", "prompts"):
         out["note"] = "此阶段以 reading plan 的执行合同为准；创作探索可查 design/prompts。"

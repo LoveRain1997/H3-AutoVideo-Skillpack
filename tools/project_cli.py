@@ -2478,7 +2478,9 @@ def _repair_navigation(doc, plan, command, qproject):
             if not (REPO / path).is_file():
                 continue
             ref = {"path": path}
-            if path in accessible:
+            if path in accessible and plan.get("route") == "galgame":
+                ref["read_outline"] = f'{command} reading page --skill galgame-director --path "{path}" --outline'
+            elif path in accessible:
                 ref["read_outline"] = (f'{command} reading page --project {qproject} '
                                        f'--stage {stage} --path "{path}" --outline')
             else:
@@ -2628,7 +2630,8 @@ def recovery_context(project: Path, route, *, max_bytes=RECOVERY_VALUE_BYTES):
 
 
 def _attach_recovery(args, project, doc, lines):
-    if getattr(args, "metadata_only", False):
+    if (getattr(args, "metadata_only", False) or getattr(args, "section", None) not in (None, "recovery")
+            or (getattr(args, "brief", False) and not getattr(args, "section", None))):
         return
     try:
         result = recovery_context(project, doc.get("route"))
@@ -2682,7 +2685,7 @@ def _emit_task_next(args, doc, lines):
         "semantic_review": doc.get("semantic_review_head"),
         "decision_context": doc.get("decision_context"),
         "decision_commands": {k: commands[k] for k in ("confirm_existing", "first_selection_examples",
-                             "build_after_fix", "preflight_after_fix", "audit_basis") if k in commands},
+                             "build_after_fix", "preflight_after_fix", "audit_basis", "prompt_review_request", "picture_budget") if k in commands},
     }
     # Compact arrays are intentionally emitted on one physical line each in the
     # head, so tools with head_limit=80 see the whole navigation, not half a list.
@@ -2692,12 +2695,14 @@ def _emit_task_next(args, doc, lines):
         "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
         "repair": ("issues", "repair_context", "hints", "advisories", "guide",
                    "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
-        "capabilities": ("audio_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
+        "capabilities": ("audio_direction", "performance_audio", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
         "review": ("storyboard", "semantic_review", "audit_basis_note", "commands"),
     }
     if section:
         doc = {k: doc[k] for k in ("route", "stage", "action", "delivery_scope", *section_keys[section]) if k in doc}
     if getattr(args, "brief", False) and not section:
+        head["recovery_status"] = "ON_DEMAND"
+        head["source_status"] = "ON_DEMAND"
         print(json.dumps({"agent_head": head}, ensure_ascii=False, separators=(",", ":")))
         return
     if getattr(args, "json", False):
@@ -2830,9 +2835,11 @@ def cmd_task_next(args, project: Path) -> int:
     if args.scope:
         query += f" --scope {args.scope}"
     doc = {"route": route, "route_source": source, "verified": [], "issues": [], "next_query": query}
-    if advance and route not in reading.load_contract()["routes"]:
+    game = route == "galgame"
+    video_routes = reading.load_contract()["routes"]
+    if advance and route not in video_routes and not game:
         return _advance_result(args, dict(doc, action="ROUTE"))
-    if route not in reading.load_contract()["routes"]:
+    if route not in video_routes and not game:
         doc.update(action="ROUTE", stage="intake", guide="skills/intent-router/SKILL.md")
         lines = ["先确认业务路线，见 skills/intent-router/SKILL.md"]
         _attach_recovery(args, project, doc, lines)
@@ -2875,9 +2882,21 @@ def cmd_task_next(args, project: Path) -> int:
         _emit_task_next(args, doc, lines)
         return 0
     limit = stop[scope]
+    if game:
+        limit = {"design_only": "design", "prompts": "prompts", "build": "build", "generate": "final"}[scope]
     if advance:
         doc["director"] = reading.route_director(route)
-        if args.until and reading.STAGES.index(args.until) < reading.STAGES.index(limit):
+        game_stages = ("design", "prompts", "build", "final")
+        if game and (args.prepare or args.refresh_sources or args.until in ("preflight", "capability", "intake")):
+            return _advance_result(args, dict(doc, action="REPAIR", stage="design", issues=[
+                {"code": "E_GALGAME_STAGE", "reason": "视觉小说独立运行，不使用视频预检或阶段回执。用 --until design / prompts / build / final。"}]))
+        if args.until and game:
+            if args.until not in game_stages:
+                return _advance_result(args, dict(doc, action="REPAIR", stage="design", issues=[
+                    {"code": "E_GALGAME_STAGE", "reason": "未知的 Galgame 阶段：" + str(args.until)}]))
+            if game_stages.index(args.until) < game_stages.index(limit):
+                limit = args.until
+        elif args.until and (limit == "final" or reading.STAGES.index(args.until) < reading.STAGES.index(limit)):
             limit = args.until
         doc["stage"] = "design"
         if args.prepare and limit != "preflight":
@@ -2903,7 +2922,7 @@ def cmd_task_next(args, project: Path) -> int:
             "produce": f"{command} audio produce --project {qproject}",
             "timing": f"{command} audio timing --project {qproject}",
         }
-    for stage in reading.STAGES:
+    for stage in (("design", "prompts", "build", "final") if game else reading.STAGES):
         doc["stage"] = stage
         # check already verifies reading for design/prompts/build/preflight.
         # Intake and capability do not call check and must verify explicitly.
@@ -2991,13 +3010,14 @@ def cmd_task_next(args, project: Path) -> int:
                            issues=reported, status=result.get("status"),
                            hints=result.get("hints", []), advisories=result.get("advisories", []))
                 break
-            if stage == "build":
+            if stage == "build" and not game:
                 issues = cli.capability_gate(project, runtime=True)
                 if issues:
                     doc.update(action="REBUILD", issues=issues)
                     break
         doc["verified"].append(stage)
-        if advance and stage == "design" and limit != "design":
+        if advance and stage == "design" and limit != "design" and (
+                not game or (project / "galgame.json").is_file()):
             import artifact_compiler
             derived = artifact_compiler.compile_target(project, route)
             doc["derived"] = derived["status"]
@@ -3010,7 +3030,12 @@ def cmd_task_next(args, project: Path) -> int:
 
     if advance:
         return _advance_result(args, doc)
-    plan = reading.reading_plan(project, route, stage, scope)
+    if game:
+        skill = reading.route_director(route)
+        plan = reading.standalone_plan(skill, route=route)
+        plan.update(stage=stage, platform={"engine": "not_applicable"})
+    else:
+        plan = reading.reading_plan(project, route, stage, scope)
     doc["platform"] = plan["platform"]
     doc["director"] = plan.get("director")
     doc["materials"] = plan["current"]
@@ -3022,16 +3047,16 @@ def cmd_task_next(args, project: Path) -> int:
             doc["performance_audio"] = dance_singing.planning_audio(project, plan["platform"]["engine"])
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             doc["performance_audio"] = {"status": "NOT_RUN", "reason": str(exc)[:200]}
-    if getattr(args, "brief", False) and not args.section:
-        doc["knowledge_navigation"] = plan.get("knowledge_navigation")
-        _emit_task_next(args, doc, [])
-        return 0
-    if not getattr(args, "metadata_only", False) and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION"):
+    section = getattr(args, "section", None)
+    brief = getattr(args, "brief", False) and not section
+    include_full = not brief and not section
+    if (not getattr(args, "metadata_only", False) and (include_full or section == "sources")
+            and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION")):
         try:
             # Explicit source requests always return the original pages. A verified
             # receipt suppresses repetition only, never the obligation to read.
-            changes = reading.verify_receipt(project, route, stage=stage)
-            if getattr(args, "section", None) != "sources" and not changes:
+            changes = [] if game else reading.verify_receipt(project, route, stage=stage)
+            if not game and section != "sources" and not changes:
                 doc["stage_context"] = {
                     "status": "RESUME", "source_bytes": 0, "source_pages": [],
                     "incomplete_sources": [], "stage": stage, "route": route,
@@ -3054,15 +3079,18 @@ def cmd_task_next(args, project: Path) -> int:
         "read_source": f'{command} reading page --project {qproject} --stage {stage} --path "<PATH>" --text --max-lines 60',
         "recheck": doc["next_query"],
     }
+    if game:
+        doc["commands"].pop("reading_open")
+        doc["commands"].update(reading_plan=f"{command} reading plan --skill {skill}",
+                               read_source=f'{command} reading page --skill {skill} --path "<PATH>" --text --max-lines 60')
     for page in doc.get("stage_context", {}).get("source_pages", []):
         if page.get("next_cursor"):
-            page["continue_command"] = (f'{command} reading page --project {qproject} '
-                                        f'--stage {stage} --path "{page["path"]}" '
-                                        f'--cursor "{page["next_cursor"]}" --text --max-lines 60')
+            page["continue_command"] = (doc["commands"]["read_source"].replace("<PATH>", page["path"])
+                                        + f' --cursor "{page["next_cursor"]}"')
     if plan.get("knowledge_navigation"):
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
-    if (stage in ("design", "prompts", "capability")
+    if ((include_full or section == "capabilities") and stage in ("design", "prompts", "capability")
             and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION")
             and not getattr(args, "metadata_only", False)):
         try:
@@ -3070,7 +3098,7 @@ def cmd_task_next(args, project: Path) -> int:
             doc["director_opportunities"] = ce.stage_opportunities(plan, project, repo=REPO)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             doc["director_opportunities"] = {"status": "NOT_RUN", "note": str(exc)}
-    if route in ("dance", "drama", "motion_transfer", "galgame") and stage in ("prompts", "capability", "build", "preflight"):
+    if stage in ("prompts", "capability", "build", "preflight", "final"):
         doc["commands"]["audit_basis"] = f'{command} audit-basis --project {qproject}'
         doc["audit_basis_note"] = "当前 AI 实际审核前后核对同一输入快照；设计或提示词改变后重审，不直接刷新哈希。"
         doc["semantic_review"] = {
@@ -3099,7 +3127,7 @@ def cmd_task_next(args, project: Path) -> int:
     if route in ("dance", "drama", "motion_transfer") and stage in ("design", "prompts"):
         doc["commands"]["picture_budget"] = (
             f'{command} capability context --project {qproject} --job "<JOB>" --section conditions')
-    if stage in ("design", "prompts", "build", "preflight"):
+    if stage in ("design", "prompts", "build", "preflight", "final"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
     if doc["action"] == "CONFIRM_ENGINE":
         doc["commands"]["confirm_existing"] = f'{command} project engine confirm {qproject}'
@@ -3108,7 +3136,7 @@ def cmd_task_next(args, project: Path) -> int:
                 f'{command} project engine confirm {qproject} --engine {name}'
                 for name in engine_lock.ENGINES]
         doc["note"] = "Explicit user engine selection/confirmation required; do not treat this command as generation authorization."
-    if stage == "build":
+    if stage == "build" and not game:
         doc["commands"]["build_after_fix"] = f'{command} build --project {qproject}'
     if stage == "preflight":
         doc["commands"]["preflight_after_fix"] = f'{command} run --project {qproject} --preflight-only'
@@ -3121,15 +3149,24 @@ def cmd_task_next(args, project: Path) -> int:
                               "task/capability-requests.json"],
             "note": "Read-only projection, not execution authorization. Full resolve/discover/check remain required."
         }
-    if doc["issues"]:
+    if doc["issues"] and (include_full or section == "repair"):
         doc["repair_context"] = _repair_navigation(doc, plan, command, qproject)
     doc["required_outputs"] = {
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
-        "prompts": [cli.GATE_PROMPT_PATTERN[route], "task/art-review.md" if route == "galgame" else "task/prompt-audit.md"],
+        "prompts": [cli.GATE_PROMPT_PATTERN[route], "task/story-master.md" if game else "task/prompt-audit.md"],
         "capability": ["task/capability-decisions.json"],
-        "build": ["project.json", "task/capability-execution-receipt.json"],
-        "preflight": ["run_all.py"],
+        "build": ["galgame.json", "task/art-review.md"] if game else ["project.json", "task/capability-execution-receipt.json"],
+        "preflight": ["run_all.py"], "final": ["galgame.json", "task/art-review.md"],
     }[stage]
+    if route == "drama" and (project / "task/edit/edit-plan.json").is_file():
+        doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
+    if brief or section:
+        if section == "recovery":
+            _attach_recovery(args, project, doc, [])
+        if brief:
+            doc["commands"]["recheck"] = doc["next_query"] + " --brief"
+        _emit_task_next(args, doc, [])
+        return 0
     lines = [f"{route} · {scope} · {stage} → {doc['action']}",
              "已核对 " + (", ".join(doc["verified"]) or "无"),
              "阶段关键产物（不是完整合同清单） " + ", ".join(doc["required_outputs"])]
@@ -3163,8 +3200,6 @@ def cmd_task_next(args, project: Path) -> int:
         lines.append(doc["semantic_review"]["instruction"])
         lines.append(doc["semantic_review"]["note"])
     lines.append("重新查询：" + doc["next_query"])
-    if route=="drama" and (project/"task/edit/edit-plan.json").is_file():
-        doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
     if doc.get("storyboard") and not args.json:
         lines.append(doc["storyboard"]["command"])
     if doc.get("audio_direction") and not args.json:

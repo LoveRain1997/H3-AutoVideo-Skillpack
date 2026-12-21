@@ -753,7 +753,7 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
     if audio and (mapping or {}).get("audio_input"):
         nid, field = resolve_node(g, mapping["audio_input"], "audio_input")
         g[nid]["inputs"][field or "audio"] = audio
-    # 干声驱动：第二个 LoadAudio 只接 H3 的 ref_audio_0；成片音频仍由 audio_input 的节点输出。
+    # 独立驱动：第二个 LoadAudio 只接 H3 的 ref_audio_0；成片音频仍由 audio_input 的节点输出。
     if audio_driver and (mapping or {}).get("audio_driver_input"):
         nid, field = resolve_node(g, mapping["audio_driver_input"], "audio_driver_input")
         g[nid]["inputs"][field or "audio"] = audio_driver
@@ -3459,6 +3459,73 @@ def _copy_tela_video(ff, outputs, merged, groups, fps):
     return True
 
 
+def music_master_static_problems(scenes, *, manifest_path=None):
+    """Checks that do not depend on generated videos; shared by preflight and merge."""
+    manifest = Path(manifest_path) if manifest_path else BASE / "task" / "cuts_manifest.json"
+    if not manifest.is_file():
+        return [], [], None
+    try:
+        doc = json.loads(manifest.read_text(encoding="utf-8-sig"))
+        meta = doc["meta"]
+        cuts = doc["segments"]
+        if not isinstance(meta, dict) or not isinstance(cuts, list):
+            raise TypeError("meta/segments 结构非法")
+        raw_source = meta["source"]
+        if not isinstance(raw_source, str) or not raw_source.strip():
+            raise ValueError("meta.source 为空")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return [f"E_MASTER_MANIFEST_INVALID: {manifest.name}: {exc}"], [], None
+    source = Path(raw_source)
+    source = source if source.is_absolute() else BASE / source
+    hashes = {str(meta["source_sha256"])} - {"None", ""} if meta.get("source_sha256") else set()
+    for cut in cuts:
+        if not isinstance(cut, dict):
+            continue
+        key = cut.get("mix_cut_key") or cut.get("cut_key")
+        if isinstance(key, list) and key and isinstance(key[0], str):
+            hashes.add(key[0])
+    if not source.is_file() and Path(raw_source).name == raw_source and hashes:
+        source = BASE / "assets" / "audio" / source.name
+    problems = []
+    if not source.is_file():
+        problems.append(f"E_MASTER_SOURCE_MISSING: 原始音乐不存在：{raw_source}")
+    elif hashes and hashes != {sha256_file(source)}:
+        problems.append(f"E_MASTER_SOURCE_HASH_MISMATCH: 原始音乐与切片来源摘要不一致：{raw_source}")
+    spans = []
+    for sc in scenes:
+        sid = sc.get("id")
+        audio = sc.get("audio_file")
+        matches = []
+        if audio:
+            for cut in cuts:
+                if isinstance(cut, dict) and isinstance(cut.get("file"), str) \
+                        and Path(cut["file"]).name == Path(audio).name:
+                    matches.append(cut)
+        if len(matches) != 1:
+            problems.append(f"E_MASTER_CUT_BINDING: {sid} 音频切片无法唯一绑定（命中 {len(matches)} 个）")
+            continue
+        cut = matches[0]
+        try:
+            start, end = float(cut["start"]), float(cut["end"])
+        except (KeyError, TypeError, ValueError):
+            problems.append(f"E_MASTER_CUT_RANGE: {sid} 切片缺少合法 start/end")
+            continue
+        if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
+            problems.append(f"E_MASTER_CUT_RANGE: {sid} 音乐时间区间非法（{start}, {end}）")
+            continue
+        try:
+            planned = float(sc["seconds"])
+        except (KeyError, TypeError, ValueError):
+            problems.append(f"E_MASTER_CUT_DURATION: {sid} 计划时长缺失或非法")
+            continue
+        span = end - start
+        if abs(planned - span) > 0.05:
+            problems.append(f"E_MASTER_CUT_DURATION: {sid} 计划时长 {planned:g}s 与音乐切片 {span:.3f}s 不一致")
+            continue
+        spans.append((start, end))
+    return problems, spans, source
+
+
 def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
     """Use the declared cut manifest, never infer music intervals from render lengths."""
     manifest = BASE / "task" / "cuts_manifest.json"
@@ -3472,32 +3539,15 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
         source = Path(doc["meta"]["source"])
         source = source if source.is_absolute() else BASE / source
         cuts = doc["segments"]
-        # Older splitters kept only the basename and per-cut source fingerprints.
-        hashes = {doc["meta"].get("source_sha256")} - {None}
-        for cut in cuts:
-            key = cut.get("mix_cut_key") or cut.get("cut_key")
-            if isinstance(key, list) and key:
-                hashes.add(key[0])
-        if not source.is_file() and Path(doc["meta"]["source"]).name == doc["meta"]["source"] and hashes:
-            source = BASE / "assets" / "audio" / source.name
-        if hashes and (not source.is_file() or hashes != {sha256_file(source)}):
-            raise ValueError("母带缺失或与切片来源摘要不一致，请核对 assets/audio 和 cuts_manifest.json")
-        spans = []
-        for sc in scenes:
-            audio = sc.get("audio_file")
-            matches = [c for c in cuts if audio and Path(c["file"]).name == Path(audio).name]
-            if len(matches) != 1:
-                raise ValueError(f"{sc.get('id')} 音频切片无法唯一绑定")
-            start, end = float(matches[0]["start"]), float(matches[0]["end"])
-            if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
-                raise ValueError("音乐时间区间非法")
-            if abs(float(sc["seconds"]) - (end - start)) > 0.05:
-                raise ValueError(f"{sc.get('id')} 计划时长与音乐切片不一致")
-            spans.append((start, end))
-        if not source.is_file() or len(outputs) != len(spans):
-            raise ValueError("母带缺失或段数不一致")
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        fail(f"舞蹈母带合成无法验证：{exc}")
+        fail(f"E_MASTER_MANIFEST_INVALID: {exc}")
+    problems, spans, source = music_master_static_problems(scenes, manifest_path=manifest)
+    if problems:
+        fail("舞蹈母带合成无法验证：" + "；".join(problems[:4]))
+    if len(outputs) != len(spans):
+        fail(f"E_MASTER_OUTPUT_COUNT: 生成段数 {len(outputs)} 与母带切片数 {len(spans)} 不一致")
+    if not source.is_file():
+        fail(f"E_MASTER_SOURCE_MISSING: 原始音乐不存在：{doc.get('meta', {}).get('source')}")
     ff = shutil.which("ffmpeg")
     if not ff:
         fail("母带合成需要 ffmpeg")
@@ -3521,7 +3571,7 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
             ext = tw.extend_plan(cfg["scenes"], follower, fps, "cli")
             expected = ext["keep"] if follower is scenes[i] else ext["source_start"] + ext["overlap"]
             if frames != expected:
-                fail("母带切点与 Extend 重叠区不一致，请按音乐时间轴复核分段后重新构建")
+                fail(f"E_MASTER_EXTEND_BOUNDARY: 母带切点与 Extend 重叠区不一致（{frames} != {expected}），请按音乐时间轴复核分段后重新构建")
         previous = boundary
         streams, _ = _merge_streams(p)
         v = next((s for s in streams if s.get("codec_type") == "video"), {})
@@ -3530,7 +3580,7 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
         except (KeyError, ValueError, TypeError):
             fail(f"无法验证视频流时长：{p}")
         if frames <= 0 or available + 0.00001 < frames / fps:
-            fail(f"视频段不足目标交付帧数，不能静默补帧：{p}")
+            fail(f"E_MASTER_FRAME_SHORTAGE: 视频段不足目标交付帧数（需 {frames} 帧，实际 {available:g}s），不能静默补帧：{p}")
         if v.get("nb_frames") == str(frames):
             tracks.append([v])
         inputs += ["-i", str(p)]
@@ -5221,7 +5271,7 @@ def check_slots(sid, mapping, *, has_refs, has_audio, has_video,
     """
     for slot, value, what in (("image_input", has_refs, "参考图"),
                               ("audio_input", has_audio, "音频"),
-                              ("audio_driver_input", has_audio_driver, "干声驱动音频"),
+                              ("audio_driver_input", has_audio_driver, "独立驱动音频"),
                               ("video_input", has_video, "参考/引导视频")):
         spec = mapping.get(slot)
         if not (isinstance(spec, dict) and spec.get("node")):
@@ -5403,9 +5453,29 @@ def verify_skill_preflight():
     entry = root / "scripts/h3av.py"
     # Direct Runner invocations share the authorized preparation path; --check is read-only.
     flag = "--preflight-only" if "--check" in sys.argv else "--prepare-only"
-    gate = subprocess.run([sys.executable, "-I", "-X", "utf8", str(entry), "run", "--project", str(BASE),
-                           flag, "--", *sys.argv[1:]], cwd=BASE)
-    if gate.returncode:
+    command = [sys.executable, "-I", "-X", "utf8", str(entry), "run", "--project", str(BASE),
+               flag, "--", *sys.argv[1:]]
+    timeout = float(os.environ.get("H3AV_PREFLIGHT_TIMEOUT_S", "1800") or 0)
+    kwargs = {}
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        kwargs["start_new_session"] = True
+    gate = subprocess.Popen(command, cwd=BASE, **kwargs)
+    try:
+        returncode = gate.wait(timeout=timeout if timeout > 0 else None)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(gate.pid), "/T", "/F"], capture_output=True)
+        else:
+            import signal
+            try:
+                os.killpg(gate.pid, signal.SIGKILL)
+            except OSError:
+                gate.kill()
+        gate.wait()
+        fail("Skill 执行条件预检超时；已终止预检子进程树")
+    if returncode:
         fail("Skill 执行条件未通过，按上方提示修复后重试")
 
 
@@ -5415,6 +5485,9 @@ def runner_parser():
         allow_abbrev=False,
     )
     ap.add_argument("--check", action="store_true")
+    # Internal entry ownership marker: only h3av's control-layer preflight
+    # passes this after it has already invoked this Runner for --check.
+    ap.add_argument("--_h3av-preflighted", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--only-assets", action="store_true")
     ap.add_argument("--only-videos", action="store_true")
     ap.add_argument("--base-url")
@@ -5811,7 +5884,7 @@ def main():
             pre.append(f"视频段 {sid} 音频不存在：{sc['audio_file']}")
         if sc.get("audio_driver_file"):
             if not (BASE / sc["audio_driver_file"]).is_file():
-                pre.append(f"视频段 {sid} 干声驱动音频不存在：{sc['audio_driver_file']}")
+                pre.append(f"视频段 {sid} 独立驱动音频不存在：{sc['audio_driver_file']}")
             if (sc.get("audio_file")
                     and Path(str(sc["audio_file"])).name == Path(str(sc["audio_driver_file"])).name):
                 pre.append(f"视频段 {sid}: audio_file 与 audio_driver_file 文件名相同，CF input 目录会互相覆盖")
@@ -6072,6 +6145,11 @@ def main():
                 for problem in problems_dry:
                     pre.append(f"Dry Compile 绑定失败（{sid}）：{problem}")
             log(f"  Dry Compile OK：{sid}（{len(g_dry)} 节点，{len(ref_vals)} 参考图）")
+    if (not args.only_assets and mode == "dance" and features.get("music_sync")
+            and not features.get("dialogue_lipsync") and scenes
+            and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)):
+        master_problems, _, _ = music_master_static_problems(scenes)
+        pre.extend(master_problems)
     if pre:
         fail("预检失败（" + str(len(pre)) + " 项）：\n  - " + "\n  - ".join(pre[:12]))
 
@@ -6292,9 +6370,9 @@ def main():
             if adf is not None:
                 if engine != "comfyui":
                     fail(f"视频段 {sid} 配置了 audio_driver_file，但当前引擎是 {engine}；"
-                         f"独立干声驱动目前只支持 ComfyUI 双 LoadAudio")
+                         f"独立音轨驱动目前只支持 ComfyUI 双 LoadAudio")
                 if not adf.is_file():
-                    fail(f"视频段 {sid} 的干声驱动音频不存在：{sc['audio_driver_file']}")
+                    fail(f"视频段 {sid} 的独立驱动音频不存在：{sc['audio_driver_file']}")
                 if af is not None and af.name == adf.name:
                     fail(f"视频段 {sid} 的 audio_file 与 audio_driver_file 文件名相同（{af.name}），"
                          f"复制到 CF input 目录会互相覆盖；请使用不同文件名")
@@ -6364,13 +6442,13 @@ def main():
             driver_name = None
             if adf is not None:
                 if not input_dir or not input_dir.is_dir():
-                    fail(f"视频段 {sid} 有干声驱动音频，但 execution-policy.json 未配置有效的 "
+                    fail(f"视频段 {sid} 有独立驱动音频，但 execution-policy.json 未配置有效的 "
                          f"comfy_input_dir（CF 的 input 目录），无法注入音频")
                 shutil.copy2(adf, input_dir / adf.name)
                 driver_name = adf.name
                 seen = client.input_has_file(driver_name)
                 if seen is False:
-                    fail(f"视频段 {sid} 的干声驱动切片 {driver_name} 已复制进 {input_dir}，"
+                    fail(f"视频段 {sid} 的独立驱动切片 {driver_name} 已复制进 {input_dir}，"
                          f"但运行实例的 input 目录里没有它——comfy_input_dir 不是该实例真实读取的 "
                          f"input 目录")
                 if seen is None:
@@ -6382,7 +6460,7 @@ def main():
                     if opts is not None and driver_name not in opts:
                         log(f"  提示：{driver_name} 不在实例的输入列表里（该列表有缓存，"
                             f"不影响本次提交）")
-                log(f"  {sid} 双音轨：成片音轨 {audio_name or '（无）'} / H3 干声驱动 {driver_name}")
+                log(f"  {sid} 双音轨：成片音轨 {audio_name or '（无）'} / H3 独立驱动 {driver_name}")
             video_name = None
             chain_image = None
             guide_has_audio = False
@@ -6755,7 +6833,8 @@ if __name__ == "__main__":
         if "--help" in sys.argv or "-h" in sys.argv:
             runner_parser().parse_args()
             sys.exit(0)
-        verify_skill_preflight()
+        if "--_h3av-preflighted" not in sys.argv:
+            verify_skill_preflight()
         bootstrap_environment()
         main()
     except TaskStopped:

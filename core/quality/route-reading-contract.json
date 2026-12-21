@@ -555,6 +555,10 @@
       ]
     },
     "standalone_routes": {
+      "galgame": {
+        "skill": "galgame-director",
+        "purpose": "视觉小说按剧情母稿、节点与分支资产交付，使用独立运行时，不进入视频阶段回执。"
+      },
       "music": {
         "skill": "music-director",
         "purpose": "独立音乐创作路线：由 music-director 承载作词/作曲/编曲/演唱/配乐与模型适配层交接；不建视频工程、不进入视频阶段回执"

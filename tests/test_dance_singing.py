@@ -125,6 +125,20 @@ class SingingTests(unittest.TestCase):
         self.assertEqual(result["cues"][0]["overlaps"], [1, 2])
         self.assertTrue(result["warnings"])
 
+    def test_pure_dance_checks_clock_and_single_track(self):
+        del self.shots[1]["singing_cues"]
+        self.board["singing"] = "none"
+        self.save("task/storyboard.json", self.board)
+        self.save("project.json", {"scenes": [{"id": "SEG01", "audio_file": "other.mp3"}]})
+        (self.root / "song.mp3").write_bytes(b"mix")
+        (self.root / "other.mp3").write_bytes(b"changed")
+        self.assertTrue(ds.audio_errors(self.root))
+        (self.root / "other.mp3").write_bytes(b"mix")
+        self.assertEqual(ds.audio_errors(self.root), [])
+        self.event["global_start"] = 12
+        self.save("task/cuts_manifest.json", {"segments": [self.cut]})
+        self.assertTrue(ds.project(self.root, self.board)["errors"])
+
     def test_wrong_clock_and_audio_override(self):
         self.event["global_start"] = 12
         self.save("task/cuts_manifest.json", {"segments": [self.cut]})

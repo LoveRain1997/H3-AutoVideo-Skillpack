@@ -58,7 +58,10 @@ class MusicDirectorRegistration(unittest.TestCase):
 
     def test_standalone_reading_plan_and_knowledge_browse(self):
         self.assertIn("music-director", rr.STANDALONE_SKILLS)
-        self.assertEqual(rr.standalone_routes(), {"music": "music-director"})
+        self.assertEqual(rr.standalone_routes(), {"music": "music-director", "galgame": "galgame-director"})
+        game = rr.knowledge_browse("galgame")
+        self.assertEqual(game["standalone_skill"], "galgame-director")
+        self.assertNotIn("--library galgame", game["note"])
 
         plan = rr.standalone_plan("music-director")
         self.assertEqual(plan["current"][0]["path"], "skills/music-director/SKILL.md")

@@ -540,9 +540,9 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
         if driver_raw:
             found = dance_singing.track_path(root, str(driver_raw), cut.get("audio_driver_sha256"))
             if found is None or not found.resolve().is_relative_to(root.resolve()):
-                raise GenError(f"{sid} cuts_manifest 干声驱动轨缺失或越界 {driver_raw}")
+                raise GenError(f"{sid} cuts_manifest 独立驱动轨缺失或越界 {driver_raw}")
             if cut.get("audio_driver_sha256") and sha(found) != cut["audio_driver_sha256"]:
-                raise GenError(f"{sid} cuts_manifest 干声驱动轨内容已改变 {driver_raw}")
+                raise GenError(f"{sid} cuts_manifest 独立驱动轨内容已改变 {driver_raw}")
             seg["audio_driver_file"] = found.resolve().relative_to(root.resolve()).as_posix()
         ap = st.get("action_previsualization") or comp_seg.get("action_previsualization")
         if isinstance(ap, dict):
@@ -1193,19 +1193,55 @@ def apply_sigma_schedule(root: Path, cfg: dict, errors: list[str],
         f"图签名 {ledger['sigma_trace']['graph_signature']}）")
 
 
+def refresh_segment_overrides(root, cfg, segments, source, derived=None):
+    """Project the same source ownership in discovery and build, including after recuts."""
+    trace = root / "task/build-config.source.json"
+    prior = read_json(trace, "build-config.source") if trace.is_file() else {}
+    prior_project = prior.get("project") if isinstance(prior, dict) else None
+    if prior_project:
+        try:
+            same_project = Path(prior_project).resolve() == Path(root).resolve()
+        except OSError:
+            same_project = False
+        if not same_project:
+            # A copied source trace from another project cannot prove ownership here.
+            prior = {}
+    owned = prior.get("derived_overrides")
+    if owned is None:
+        owned = {sid: {"audio_file": path} for sid, path in prior.get("derived_audio", {}).items()}
+        if prior.get("schema") == "build-config-source/v1":
+            slots = (cfg.get("scenes") or {}).get("overrides") or {}
+            current = {s["id"]: s for s in segments}
+            for old in prior.get("segments", []):
+                sid = old["id"]
+                for key in ("audio_file", "audio_driver_file"):
+                    if key == "audio_file" and "derived_audio" in prior:
+                        continue
+                    value = old.get(key)
+                    if (value and value == (slots.get(sid) or {}).get(key)
+                            and value != current.get(sid, {}).get(key)):
+                        raise GenError(f"{sid} 旧版音轨来源不明，请核对 scenes.overrides.{sid}.{key}，"
+                                       "删除旧值以重新派生，或明确指定新的覆盖路径")
+    return apply_segment_overrides(cfg, segments, source, previous=owned, derived=derived)
+
+
 def apply_segment_overrides(cfg: dict, segments: list[dict], source: str, *,
-                            previous_audio=None, derived_audio=None) -> int:
-    """逐段事实写进 overrides；build 不会自动合并 segment-plan 的其他键。"""
+                            previous_audio=None, derived_audio=None, previous=None, derived=None) -> int:
+    """Only replace unchanged, previously derived values. Preserve explicit overrides."""
     sc = cfg.setdefault("scenes", {})
     overrides = dict(sc.get("overrides") or {})
+    owned = dict(previous or {})
     for sid, old in (previous_audio or {}).items():
+        owned[sid] = {"audio_file": old}
+    for sid, fields in owned.items():
         slot = dict(overrides.get(sid) or {})
-        if old and slot.get("audio_file") == old:
-            slot.pop("audio_file")
-            if slot:
-                overrides[sid] = slot
-            else:
-                overrides.pop(sid, None)
+        for key in ("audio_file", "audio_driver_file", "ref_files", "video_ref", "source_start"):
+            if key in fields and key in slot and slot[key] == fields[key]:
+                del slot[key]
+        if slot:
+            overrides[sid] = slot
+        else:
+            overrides.pop(sid, None)
     written = 0
     for item in segments:
         sid = item.get("id")
@@ -1225,12 +1261,14 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str, *,
         slot = dict(overrides.get(sid) or {})
         # Explicit director override keeps precedence over derived reference binding.
         for key, value in patch.items():
+            if key not in slot and derived is not None:
+                derived.setdefault(sid, {})[key] = copy.deepcopy(value)
             if key == "audio_file" and key not in slot and derived_audio is not None:
                 derived_audio[sid] = value
             slot.setdefault(key, value)
         overrides[sid] = slot
         written += 1
-    if written or previous_audio:
+    if written or owned:
         sc["overrides"] = overrides
     return written
 
@@ -1299,6 +1337,27 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         "mode": "task/build-config.json",
         "engine": "task/build-config.json",
     }
+    try:
+        manifest = json.loads((root / "project.manifest.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        manifest = {}
+    manifest_identity = None
+    if isinstance(manifest, dict):
+        manifest_identity = manifest.get("project_id") or manifest.get("display_name")
+    identity = str(manifest_identity or root.name)
+    old_name = cfg.get("name")
+    if manifest_identity and old_name and old_name not in {manifest_identity, manifest.get("display_name"), root.name}:
+        # Copied config carries another project's runtime identity. Re-derive
+        # identity and drop segment overrides owned by that foreign project.
+        warnings.append(f"build-config.name={old_name!r} 不属于当前工程；已按工程身份 {identity!r} 重新派生，"
+                        "并忽略旧工程的段级覆盖")
+        cfg["name"] = identity
+        if isinstance(cfg.get("scenes"), dict):
+            cfg["scenes"].pop("overrides", None)
+        source_fields["identity"] = "project.manifest.json（忽略其他工程遗留 name / scenes.overrides）"
+    elif not old_name:
+        cfg["name"] = identity
+        source_fields["identity"] = "project.manifest.json / 工程目录"
     import capability_decision as cd
     if cd.managed(root):
         errors.extend(cd.verify(root))
@@ -1338,24 +1397,9 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
     if audio_files and any(audio_files):
         source_fields["audio"] = "cuts_manifest / segment-plan 的显式 audio_file"
     if driver_files and any(driver_files):
-        source_fields["audio_driver"] = "cuts_manifest / segment-plan 的显式 audio_driver_file（人声驱动轨）"
-    trace_file = root / "task/build-config.source.json"
-    previous = read_json(trace_file, "build-config.source") if trace_file.is_file() else {}
-    previous_audio = previous.get("derived_audio", {})
-    if "derived_audio" not in previous and previous.get("schema") == "build-config-source/v1":
-        # The old trace recorded source paths but not ownership. A different
-        # override is explicit. Never guess when the two paths were identical.
-        old_paths = {s["id"]: s.get("audio_file") for s in previous.get("segments", [])}
-        for item in segments:
-            sid = item["id"]
-            slot = (sc.get("overrides") or {}).get(sid) or {}
-            old = old_paths.get(sid)
-            if old and old == slot.get("audio_file") and old != item.get("audio_file"):
-                errors.append(f"{sid} 旧版音轨来源不明，删除 scenes.overrides.{sid}.audio_file "
-                              "以重新派生，或明确指定新的覆盖路径")
-    derived_audio = {}
-    overrides = apply_segment_overrides(cfg, segments, src, previous_audio=previous_audio,
-                                        derived_audio=derived_audio)
+        source_fields["audio_driver"] = "cuts_manifest / segment-plan 的显式 audio_driver_file（独立驱动轨）"
+    derived_overrides = {}
+    overrides = refresh_segment_overrides(root, cfg, segments, src, derived_overrides)
     if overrides:
         source_fields["overrides"] = "segment-plan 显式 ref_files/audio_file（构建期必须逐段落到 project.json）"
 
@@ -1388,6 +1432,7 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         "schema": "build-config-source/v1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "project": str(root),
+        "project_id": identity,
         "inputs": {k: v for k, v in {
             "task/build-config.json": sha(cfg_path),
             "task/capability-resolution.json": (
@@ -1395,7 +1440,8 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
             src_fact.get("file"): src_fact.get("sha256"),
             **{r["path"]: r["sha256"] for r in prompt_rows},
         }.items() if k and v},
-        "derived_audio": derived_audio,
+        "derived_overrides": derived_overrides,
+        "derived_audio": {sid: row["audio_file"] for sid, row in derived_overrides.items() if "audio_file" in row},
         "fields": source_fields,
         "capability_resolution": cap_trace,
         "segments": [{"id": s["id"], "seconds": s["seconds"], "audio_file": a,

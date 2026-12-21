@@ -105,8 +105,8 @@ def audio_errors(root):
     board = _read(root, "task/storyboard.json")
     cuts = _read(root, "task/cuts_manifest.json").get("segments") or []
     scenes = _read(root, "project.json").get("scenes") or []
-    if board.get("singing") not in ("selected", "full") and not any(
-            item.get("audio_driver_file") for item in cuts + scenes):
+    if not cuts and board.get("singing") not in ("selected", "full") and not any(
+            item.get("audio_driver_file") for item in scenes):
         return []
     if len(cuts) != len(scenes) or len(cuts) != len(board.get("segments", [])):
         return ["分镜、实际工程与音频切片段数不一致"]
@@ -149,25 +149,28 @@ def audio_errors(root):
                                 and cut["audio_driver_start_sample"] != cut["start_sample"]):
                             errors.append(f"{seg['id']} 独立驱动起点样本与成片音轨不一致")
                         delivery = (root / scene["audio_file"]).resolve() if scene.get("audio_file") else None
-                        if delivery is not None and delivery.suffix.lower() == ".wav":
+                        if delivery is not None and delivery.is_relative_to(root) and delivery.suffix.lower() == ".wav":
                             dinfo = _wav_info(delivery)
                             if not dinfo:
                                 errors.append(f"{seg['id']} 成片音轨不是可解析的 PCM WAV")
                             elif dinfo[0] != frames or dinfo[1] != rate:
                                 errors.append(f"{seg['id']} 成片音轨与独立驱动的采样数/采样率不一致")
-        if not manifest_driver and not (cut.get("lyric_events") if board.get("singing") == "full"
-                else any(s.get("singing_cues") for s in seg["shots"])):
-            continue
         audio = cut.get("audio_file") or cut.get("file")
+        # A time-only legacy manifest may describe a silent dance. Once a cut
+        # declares a track, check its binding even during instrumental breaks.
+        if not (audio or manifest_driver or actual_driver or
+                (board.get("singing") == "full" and cut.get("lyric_events")) or
+                any(s.get("singing_cues") for s in seg["shots"])):
+            continue
         actual = scene.get("audio_file")
         if not audio or not actual or scene["id"] != seg["id"]:
-            errors.append(f"{seg['id']} 唱句段缺对应音轨或段号不一致")
+            errors.append(f"{seg['id']} 缺交付音轨或段号不一致")
             continue
         source = track_path(root, audio, cut.get("audio_sha256"))
         target = (root / actual).resolve()
         if (not source or not source.resolve().is_relative_to(root) or not target.is_relative_to(root)
                 or not target.is_file() or not target.stat().st_size):
-            errors.append(f"{seg['id']} 唱句音轨不存在或越界")
+            errors.append(f"{seg['id']} 交付音轨不存在或越界")
             continue
         digest = hashlib.sha256(source.read_bytes()).hexdigest()
         if (cut.get("audio_sha256", digest) != digest or
@@ -228,6 +231,13 @@ def project(root, board, bodies=None, *, only=None):
         raise ValueError(f"歌词时钟或镜头字段不完整 {exc}") from exc
 
 
+def _event_on_clock(event, cut):
+    origin = cut["start"]
+    return (all(math.isfinite(event[k]) and abs(event[k]+origin-event[g]) <= .0011
+                for k, g in (("local_start", "global_start"), ("local_end", "global_end")))
+            and 0 <= event["local_start"] < event["local_end"] <= cut["end"]-origin+.0011)
+
+
 def _project(root, board, bodies, only):
     """Shared projection for authoring, local validation, independent review and Runner."""
     root = Path(root).resolve()
@@ -254,20 +264,31 @@ def _project(root, board, bodies, only):
                                  "size": shot.get("size"),
                                  "driver": role if cut.get("audio_driver_file") else "delivery_or_unknown"})
     driver_facts = {"driver_role": role, "driver_sha256": (manifest.get("meta") or {}).get("driver_sha256"),
-                    "tracks": [{k: c.get(k) for k in ("audio_driver_file", "audio_driver_sha256",
+                    "source_sha256": (manifest.get("meta") or {}).get("source_sha256"),
+                    "tracks": [{k: c.get(k) for k in ("id", "seg", "start", "end", "file", "audio_file",
+                               "start_sample", "end_sample", "sample_rate", "samples",
+                               "audio_driver_file", "audio_driver_sha256",
                                "audio_sha256", "audio_driver_start_sample", "audio_driver_samples",
                                "lyric_events")} for c in cuts]}
     if mode == "none" and not declared:
         errors = []
-        events = [event for cut in cuts
-                  for event in (cut.get("lyric_events") or [])]
-        if events:
-            for n, seg in enumerate(segments, 1):
-                body = (bodies or {}).get(n)
-                for _shot, text in (_prompt_cues(body) if body else []):
-                    key = _key(text)
-                    if key and any(key in _key(event["text"]) for event in events):
-                        errors.append(f"{seg['id']} singing=none 但正文含原唱歌词唱句 <d>")
+        if cuts and len(cuts) != len(segments):
+            errors.append("cuts_manifest 与 storyboard 段数不一致")
+        for n, (seg, cut) in enumerate(zip(segments, cuts), 1):
+            if only is not None and only != n:
+                continue
+            events = cut.get("lyric_events") or []
+            if "start" in cut and "end" in cut:
+                if abs(cut["end"] - cut["start"] - seg["seconds"]) > .0011:
+                    errors.append(f"{seg['id']} 音轨时长与分镜不一致")
+                for i, event in enumerate(events, 1):
+                    if not _event_on_clock(event, cut):
+                        errors.append(f"{seg['id']} 歌词 {i} 全局与段内时间不一致")
+            body = (bodies or {}).get(n)
+            for _shot, text in (_prompt_cues(body) if body else []):
+                key = _key(text)
+                if key and any(key in _key(event["text"]) for event in events):
+                    errors.append(f"{seg['id']} singing=none 但正文含原唱歌词唱句 <d>")
         warnings = []
         if exposure:
             warnings.append("纯舞与原唱时段重叠。核对表演者是否会被读作演唱，按舞句选择表情、视线和身体覆盖。")
@@ -307,9 +328,7 @@ def _project(root, board, bodies, only):
                      or abs(cut["end"] - origin - seg["seconds"]) > .0011):
             errors.append(f"{sid} 歌词段号或切割时间窗不符")
         for i, e in enumerate(events, 1):
-            if not (all(math.isfinite(e[k]) and abs(e[k]+origin-e[g]) <= .0011
-                        for k, g in (("local_start", "global_start"), ("local_end", "global_end")))
-                    and 0 <= e["local_start"] < e["local_end"] <= cut["end"]-origin+.0011):
+            if not _event_on_clock(e, cut):
                 errors.append(f"{sid} 歌词 {i} 全局与段内时间不一致")
         selected = [(i, c["line"], c.get("text")) for i, shot in enumerate(shots, 1)
                     for c in shot.get("singing_cues", [])]

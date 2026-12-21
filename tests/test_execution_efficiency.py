@@ -66,6 +66,37 @@ def scaffold_dance_project(root: Path):
 
 
 class StageTransactionTests(unittest.TestCase):
+    def test_brief_has_working_commands_and_bounded_sections(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for route in ("dance", "drama", "motion_transfer", "galgame"):
+                write_json(root/"project.manifest.json", {"mode": route, "delivery_scope": "design_only"})
+                def query(*args):
+                    return json.loads(subprocess.check_output([
+                        sys.executable, "-B", "-X", "utf8", str(REPO/"scripts/h3av.py"),
+                        "task", "next", str(root), "--json", *args]))
+                short = query("--brief")
+                self.assertEqual(set(short), {"agent_head"})
+                head = short["agent_head"]
+                self.assertTrue(head["required_outputs"])
+                if route == "galgame":
+                    self.assertEqual(head["director"], "galgame-director")
+                    self.assertIn("--skill galgame-director", head["commands"]["reading_plan"])
+                    self.assertNotIn("reading_open", head["commands"])
+                    self.assertNotIn("build_after_fix", head["decision_commands"])
+                else:
+                    self.assertIn("reading open", head["commands"]["reading_open"])
+                self.assertTrue(head["commands"]["recheck"].endswith("--brief"))
+                self.assertEqual(head["recovery_status"], "ON_DEMAND")
+                self.assertIn("reading page", head["read_source"])
+                recovery = query("--section", "recovery")
+                self.assertIn("recovery_context", recovery)
+                self.assertNotIn("stage_context", recovery)
+                self.assertEqual(recovery["action"], head["action"])
+                sources = query("--section", "sources")
+                self.assertIn("stage_context", sources)
+                self.assertNotIn("recovery_context", sources)
+
     def test_case_repairs_are_narrow(self):
         motions = [{"origin": "original"}, {"origin": "adapted"}, {"origin": "original", "source": "keep"}]
         d = {"segments": [{"motions": motions}]}
