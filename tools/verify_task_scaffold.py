@@ -81,15 +81,8 @@ def template_mismatch(name: str, dst: Path, template: Path, repo: Path) -> str:
     return f"{name} 与模板不一致（禁止手改；若是从旧版模板复制的，重新原样复制即可）"
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description="任务骨架校验/修复（PROJECT_SCAFFOLD §2/§4）")
-    ap.add_argument("task", help="任务目录")
-    ap.add_argument("--fix", action="store_true", help="可复制项不一致时从 skill 仓库补齐")
-    ap.add_argument("--skillpack-root", default=str(REPO), help="skill 仓库根（缺省=本工具所在仓库）")
-    a = ap.parse_args()
-
-    task = Path(a.task)
-    repo = Path(a.skillpack_root)
+def check_scaffold(task, repo=REPO, *, fix=False):
+    task, repo = Path(task), Path(repo)
     problems: list[str] = []
     fixed: list[str] = []
 
@@ -112,11 +105,11 @@ def main() -> int:
         dst = task / name
         if not dst.is_file():
             problems.append(f"缺失 {name}（PROJECT_SCAFFOLD §2）")
-            if a.fix:
+            if fix:
                 copy_from(src, dst, name)
         elif sha(dst) != sha(src):
             problems.append(template_mismatch(name, dst, src, repo))
-            if a.fix:
+            if fix:
                 copy_from(src, dst, name)
 
     # ---- build 产物与配置 ----
@@ -186,7 +179,7 @@ def main() -> int:
     alias = task / "workflow.api.json"
     if wf.is_file() and not alias.is_file():
         require(False, "缺失 workflow.api.json 别名（= first）")
-        if a.fix:
+        if fix:
             alias.write_bytes(wf.read_bytes())
             fixed.append("补 workflow.api.json 别名")
 
@@ -198,6 +191,20 @@ def main() -> int:
         problems.append("任务根存在旧式 .scaffold_backup；备份应统一放在 .h3-autovideo/backups/，请迁移后移除")
     require(not junk, f"任务根出现备份/弃稿文件：{junk}")
 
+    return {"problems": problems, "fixed": fixed}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="任务骨架校验/修复（PROJECT_SCAFFOLD §2/§4）")
+    ap.add_argument("task", help="任务目录")
+    ap.add_argument("--fix", action="store_true", help="可复制项不一致时从 skill 仓库补齐")
+    ap.add_argument("--skillpack-root", default=str(REPO), help="skill 仓库根（缺省=本工具所在仓库）")
+    a = ap.parse_args()
+
+    task = Path(a.task)
+    repo = Path(a.skillpack_root)
+    result = check_scaffold(task, repo, fix=a.fix)
+    problems, fixed = result["problems"], result["fixed"]
     # ---- 输出 ----
     for m in problems:
         print("❌", m)

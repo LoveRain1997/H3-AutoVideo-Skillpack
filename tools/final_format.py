@@ -827,6 +827,29 @@ def decisions_checks(decisions: Path, profiles: Path, r: R,
                "N_FEATURE_UNREGISTERED")
 
 
+def collect(root, *, prompts=None, plan=None, decisions=None, profiles=None, project=None):
+    root = Path(root)
+    prompts = prompts or root / "prompts"
+    plan = plan or root / "task/drama/drama-plan.json"
+    # drama 计划只对「短剧交付」生效：舞蹈/运动迁移是 segNN + cuts_manifest，
+    # 工程里即便留着旧 drama-plan.json，也不该拿它去比 Job 数。
+    if plan.is_file():
+        has_jobs = any(prompts.glob("job*.md"))
+        mode = ""
+        try:
+            mode = str(json.loads((root / "project.json").read_text(encoding="utf-8")).get("mode") or "")
+        except (OSError, ValueError):
+            pass
+        if not has_jobs and mode in ("dance", "motion_transfer"):
+            plan = None
+    r = R()
+    if decisions:
+        decisions_checks(decisions, profiles or ROOT / "templates/tela/profiles.json", r, project=project)
+    else:
+        check(root, prompts, plan if plan and plan.is_file() else None, r)
+    return {"checks": r.checks, "errors": r.errors, "notes": r.notes}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("root", nargs="?", default=".")
@@ -847,57 +870,44 @@ def main(argv=None) -> int:
         pp = Path(a.profiles) if a.profiles else ROOT / "templates" / "tela" / "profiles.json"
         if a.profiles and not Path(a.profiles).is_absolute():
             pp = root / a.profiles
-        r = R()
         project_path = Path(a.project) if a.project else None
         if project_path is not None and not project_path.is_absolute():
             project_path = root / project_path
-        decisions_checks(dp, pp, r, project=project_path)
-        for name, status, detail in r.checks:
-            code = next((e["code"] for e in r.errors if e["check"] == name and e["detail"] == detail), "")
+        result = collect(root, decisions=dp, profiles=pp, project=project_path)
+        for name, status, detail in result["checks"]:
+            code = next((e["code"] for e in result["errors"] if e["check"] == name and e["detail"] == detail), "")
             print(f"[{status}] {name}" + (f" ({code})" if code else "") + (f": {detail}" if detail else ""))
         if a.json:
             print(json.dumps({"checks": [{"check": n, "status": s, "detail": d}
-                                         for n, s, d in r.checks],
-                              "errors": r.errors, "notes": r.notes},
+                                         for n, s, d in result["checks"]],
+                              "errors": result["errors"], "notes": result["notes"]},
                              ensure_ascii=False, indent=2))
-        if r.errors:
-            print(f"CREATIVE-DECISIONS FAIL: {len(r.errors)} error(s)", file=sys.stderr)
+        if result["errors"]:
+            print(f"CREATIVE-DECISIONS FAIL: {len(result['errors'])} error(s)", file=sys.stderr)
             return 1
         print("CREATIVE-DECISIONS OK")
         return 0
 
     prompts = Path(a.prompts) if Path(a.prompts).is_absolute() else root / a.prompts
     plan = Path(a.plan) if Path(a.plan).is_absolute() else root / a.plan
-    # drama 计划只对「短剧交付」生效：舞蹈/运动迁移是 segNN + cuts_manifest，
-    # 工程里即便留着旧 drama-plan.json，也不该拿它去比 Job 数。
-    if plan.is_file():
-        has_jobs = any(prompts.glob("job*.md"))
-        mode = ""
-        try:
-            mode = str(json.loads((root / "project.json").read_text(encoding="utf-8")).get("mode") or "")
-        except (OSError, ValueError):
-            pass
-        if not has_jobs and mode in ("dance", "motion_transfer"):
-            plan = None
-    r = R()
     try:
-        check(root, prompts, plan if (plan is not None and plan.is_file()) else None, r)
+        result = collect(root, prompts=prompts, plan=plan)
     except (OSError, json.JSONDecodeError) as exc:
         print(f"FINAL-FORMAT-INVALID: {exc}", file=sys.stderr)
         return 2
-    for name, status, detail in r.checks:
-        code = next((e["code"] for e in r.errors if e["check"] == name and e["detail"] == detail), "")
+    for name, status, detail in result["checks"]:
+        code = next((e["code"] for e in result["errors"] if e["check"] == name and e["detail"] == detail), "")
         print(f"[{status}] {name}" + (f" ({code})" if code else "") + (f": {detail}" if detail and status != "OK" else ""))
     if a.json:
-        print(json.dumps({"checks": [{"check": n, "status": s, "detail": d} for n, s, d in r.checks],
-                          "errors": r.errors, "notes": r.notes}, ensure_ascii=False, indent=2))
+        print(json.dumps({"checks": [{"check": n, "status": s, "detail": d} for n, s, d in result["checks"]],
+                          "errors": result["errors"], "notes": result["notes"]}, ensure_ascii=False, indent=2))
     if a.report:
         out = Path(a.report) if Path(a.report).is_absolute() else root / a.report
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text("\n".join(f"[{s}] {n}" + (f": {d}" if d else "") for n, s, d in r.checks) + "\n",
+        out.write_text("\n".join(f"[{s}] {n}" + (f": {d}" if d else "") for n, s, d in result["checks"]) + "\n",
                        encoding="utf-8")
-    if r.errors:
-        print(f"FINAL-FORMAT FAIL: {len(r.errors)} error(s)", file=sys.stderr)
+    if result["errors"]:
+        print(f"FINAL-FORMAT FAIL: {len(result['errors'])} error(s)", file=sys.stderr)
         return 1
     print("FINAL-FORMAT OK")
     return 0

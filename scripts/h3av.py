@@ -121,23 +121,10 @@ SECRET_HINTS = ("credential", "secret", "token", ".ssh", ".aws", "password", "pr
 
 # Host-side gate dependencies. Runner has its own venv, but h3av/check_deliverables
 # run in the user's Python; missing deps are NOT_RUN, never PASS.
-GATE_REQUIREMENTS = REPO / "config" / "requirements-gate.txt"
-GATE_DEPS = (("jsonschema", "jsonschema"),)
-
-
-def gate_deps_state() -> dict:
-    missing = []
-    for module, package in GATE_DEPS:
-        try:
-            importlib.import_module(module)
-        except (ImportError, OSError):
-            missing.append(package)
-    return {
-        "ok": not missing,
-        "missing": missing,
-        "requirements": str(GATE_REQUIREMENTS),
-        "install": f"python -m pip install -r {GATE_REQUIREMENTS}",
-    }
+import gate
+from gate import (GATE_ROUTES, GATE_STAGES, GATE_PLAN_CANDIDATES, GATE_PROMPT_PATTERN,
+                  gate_detect_route, gate_detect_stage, gate_deps_state, load_tool,
+                  _run_preflight_child, _gate_format_check)
 
 
 
@@ -594,7 +581,7 @@ def cmd_test(a) -> int:
     """Small, offline smoke of the current public CLI; not full product acceptance."""
     import tempfile
 
-    if cmd_manifest(argparse.Namespace(check=True)):
+    if sync_manifest(check=True):
         print("SMOKE FAILED: package manifest")
         return 1
     manifest = read_json(PACKAGE_MANIFEST) or {}
@@ -1111,6 +1098,10 @@ def cmd_test(a) -> int:
 
 
 def cmd_manifest(a) -> int:
+    return sync_manifest(check=a.check)
+
+
+def sync_manifest(*, check=False) -> int:
     """把清单与工作树对齐：补登记 git 跟踪但没登记的文件，删掉已不存在的条目。
 
     以前这里只重算已有条目的指纹，不收录新文件——于是新文件永远进不了清单，
@@ -1158,7 +1149,7 @@ def cmd_manifest(a) -> int:
     if not cov["available"]:
         print("  WARN 不是 git 工作树或没有 git：只重算了已有条目，没有做收录/删除对齐")
 
-    if getattr(a, "check", False):
+    if check:
         bad = changed or added or dropped
         return 1 if bad else 0
 
@@ -1469,28 +1460,6 @@ def ensure_dirs_ok() -> bool:
 PROJECT_CLI_CMDS = ("project", "config", "models", "params", "assets", "task", "engines")
 
 
-_TOOL_CACHE = {}
-
-
-def load_tool(name: str):
-    """加载 skill 仓库里的 tools/ 模块（不靠 sys.path）。"""
-    import importlib.util
-    path = REPO / "tools" / f"{name}.py"
-    if not path.is_file():
-        print(f"FAIL 找不到 {path}", file=sys.stderr)
-        return None
-    import hashlib
-    source = path.read_bytes()
-    fingerprint = hashlib.sha256(source).digest()
-    cached = _TOOL_CACHE.get(path)
-    if cached and cached[0] == fingerprint:
-        return cached[1]
-    spec = importlib.util.spec_from_file_location(f"_h3_{name}", path)
-    mod = importlib.util.module_from_spec(spec)
-    exec(compile(source, str(path), "exec", dont_inherit=True), mod.__dict__)
-    _TOOL_CACHE[path] = (fingerprint, mod)
-    return mod
-
 
 def _metric(root, event: str, **fields) -> None:
     """Best-effort execution metrics; never affects command outcome."""
@@ -1507,7 +1476,6 @@ def dispatch_project_cli(argv: list[str]) -> int:
     mod = load_tool("project_cli")
     if mod is None:
         return 2
-    mod.cli_host = sys.modules.get(__name__)
     return mod.main(argv)
 
 
@@ -1888,398 +1856,12 @@ def cmd_knowledge_verify(a) -> int:
 # ---------------------------------------------------------------------------
 # Phase 3 — 项目阶段门禁（2026-12-11 统一入口收束）
 #
-# AI / Skill 只调用 `python scripts/h3av.py inspect|check|build|run`。内部模块
-# tools/gate.py、tools/final_format.py、tools/verify_task_scaffold.py、
-# tools/check_deliverables.py 由这里调度，不直接对 AI 暴露。脚本只做确定性
-# 合同与配置检查，不判断艺术质量（边界见 EXPECTED_OUTPUT.md / REVIEW_POLICY.md）。
-#
-# 修复闭环：BLOCKED 时每条 ERROR 自带 Path/Reason/Action，AI 修文件 → 重跑同一
-# 命令 → PASS 才算阶段完成。退出码沿用 contract-protocol：PASS=0 / BLOCKED=1 /
-# NOT_RUN=3 / 用法错误=2；NOT_RUN 永远不是 PASS。
-
-GATE_ROUTES = ("dance", "drama", "motion_transfer", "galgame")
-GATE_STAGES = ("design", "prompts", "build", "preflight", "final")
-GATE_RUNNER = REPO / "runner" / "run_all.py"
-
-# 各路线的设计权威产物与提示词形态（探测用；权威定义在 route-units/v5）
-GATE_PLAN_CANDIDATES = {
-    "dance": ["task/storyboard.json", "task/segment-plan.json"],
-    "drama": ["task/drama/drama-plan.json"],
-    "motion_transfer": ["master/transfer-plan.json"],
-    "galgame": ["task/galgame/story-master.json"],
-}
-GATE_PROMPT_PATTERN = {
-    "dance": "prompts/seg*.md",
-    "drama": "prompts/job*.md",
-    "motion_transfer": "prompts/seg*.md",
-    "galgame": "prompts/scene*.md",
-}
-
-# 每个错误码的修复动作（AI 修复闭环的指令部分）
-GATE_ACTIONS = {
-    "E_ARTIFACT_MISSING": ("CREATE_MISSING_ARTIFACT", "按 Reason 中的路径补齐该产物"),
-    "E_COUNT_MISMATCH": ("ALIGN_PROMPT_COUNT", "按计划声明的数量补齐或删除提示词文件"),
-    "E_PROMPT_NAMING": ("RENAME_PROMPTS", "重命名为 jobNN.md（drama 路线禁止 segNN.md）"),
-    "E_FRESHNESS": ("RECOMPILE_CONTEXTS", "重新编译派生上下文，绑定当前 plan 哈希"),
-    "E_FORBIDDEN_ARTIFACT": ("REMOVE_OR_REQUEST_APPROVAL", "删除该文件，或请求用户批准纳入产物合同"),
-    "E_SCHEMA_INVALID": ("FIX_SCHEMA_FIELDS", "按 schema 修正字段后重跑"),
-    "E_SCHEMA_UNAVAILABLE": ("INSTALL_GATE_DEPS", "安装 config/requirements-gate.txt 后重跑"),
-    "E_SERIES_INCOMPLETE": ("DELIVER_EPISODES", "补齐登记范围内缺失的集，或修正 manifest.status"),
-    "E_SERIES_EPISODE": ("DELIVER_EPISODE", "补齐该集 plan+prompts，或把 episodes[].status 改回 planned"),
-    "E_CONTEXT_ROUTE": ("ALIGN_ROUTE", "task/creative_context.json 的 route 与当前路线不一致，修正后重跑"),
-    "E_CONTEXT_PARSE": ("FIX_JSON", "修复该 JSON 的语法错误"),
-    "E_PLAN_PARSE": ("FIX_JSON", "修复该 JSON 的语法错误"),
-    "E_DURATION_LIMIT": ("FIX_JOB_DURATION", "按已锁定引擎的单窗上限调整 Job 时长；Tela 超过 single_pass 时声明 windowed_long_video"),
-    "E_SHOT_DESIGN_MISSING": ("WRITE_STORYBOARD", "先写 task/storyboard.json（Shot Timeline），再写提示词；Segment 是生成窗口，不是镜头"),
-    "E_SHOT_COUNT": ("ALIGN_SHOT_COUNT", "按 storyboard 该段的 shots 数量补/删 [Shot N]，或修正 storyboard"),
-    "E_SHOT_FIRST_TS": ("FIX_SHOT_SYNTAX", "[Shot 1] 不写时间码；后续镜头用 'At MM:SS.mmm' 写切点"),
-    "E_SHOT_SYNTAX": ("FIX_SHOT_SYNTAX", "首个镜头写 [Shot 1]，后续镜头写 [Shot N] At MM:SS.mmm"),
-    "E_SHOT_SEQUENCE": ("FIX_SHOT_SYNTAX", "镜头编号从 1 连续递增"),
-    "E_SHOT_ORDER": ("FIX_SHOT_SYNTAX", "切点时间码必须严格递增"),
-    "E_SHOT_BEYOND": ("FIX_SHOT_SYNTAX", "切点必须落在本段时长内"),
-}
-GATE_DEFAULT_ACTION = ("FIX_AND_RERUN", "按 Reason 修复后重跑本命令")
-
-GATE_ACTIONS.setdefault(
-    "E_GATE_DEPS_MISSING",
-    ("INSTALL_GATE_DEPS", "按 Reason 里的命令装齐 gate 依赖后重跑"),
-)
-
-NEXT_REPAIR = "REPAIR_AND_RERUN"
-NEXT_PROCEED = "PROCEED_TO_NEXT_STAGE"
-NEXT_DEPS = "RESOLVE_DEPENDENCIES"
-# 空目录不是"缺依赖"：机器要看到的是"这里还没有工程"，否则它会去装依赖而不是建工程。
-NEXT_PROJECT = "CREATE_PROJECT"
-
-# 判定一个目录是不是工程：只看工程骨架标志，不看是否合法（合法性交给后面的合同层）。
-GATE_PROJECT_MARKERS = ("project.json", "manifest.json", "task", "prompts", "master")
-
-
-def gate_looks_like_project(root: Path) -> bool:
-    return any((root / marker).exists() for marker in GATE_PROJECT_MARKERS)
-
-_GATE_PATH_RE = re.compile(r"(?:task|prompts|master|workflows|project|schemas)[\w/\\.*<>\[\]-]*")
-_GATE_FAIL_RE = re.compile(r"\[FAIL\]\s+(\S+)\s+\(([A-Z0-9_]+)\):\s*(.+)")
-
-
-def _gate_load_json(p: Path):
-    return json.loads(p.read_text(encoding="utf-8"))
-
-
-def _internal_json(call, *args):
-    """Only for trusted synchronous validators in this CLI. Preserve wire and exit checks."""
-    import contextlib
-    import io
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        try:
-            code = call(*args)
-        except (Exception, SystemExit) as exc:
-            import traceback
-            traceback.print_exc(file=err)
-            return 3, "", err.getvalue()
-    return code, out.getvalue(), err.getvalue()
-
-
-def check_stage_json(project, stage, *, no_write=True):
-    return _internal_json(cmd_check, argparse.Namespace(project=str(project), stage=stage,
-                          no_write=no_write, json=True, route=None))
-
-
-def _gate_run_tool(*args, capture: bool = True, cwd: Path | None = None):
-    """capture 时返回 (code, stdout, stderr)——JSON 解析只信 stdout。"""
-    if capture and cwd is None and args and args[0] == REPO / "tools/check_deliverables.py":
-        import check_deliverables
-        return _internal_json(check_deliverables.main, list(map(str, args[1:])))
-    cmd = [sys.executable, "-I", "-X", "utf8", *[str(a) for a in args]]
-    if capture:
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", cwd=str(cwd) if cwd else None)
-        return proc.returncode, proc.stdout or "", proc.stderr or ""
-    proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None,
-                          env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)})
-    return proc.returncode, "", ""
-
-
-def gate_detect_route(root: Path) -> tuple[str | None, str]:
-    """返回 (route, 来源说明)。优先级：manifest.mode > project.json.mode > creative_context.route"""
-    mf = root / "project.manifest.json"
-    if mf.is_file():
-        try:
-            m = _gate_load_json(mf)
-            if str(m.get("mode") or "") in GATE_ROUTES:
-                return m["mode"], "project.manifest.json.mode"
-        except (OSError, ValueError):
-            pass
-    pj = root / "project.json"
-    if pj.is_file():
-        try:
-            m = _gate_load_json(pj)
-            if str(m.get("mode") or "") in GATE_ROUTES:
-                return m["mode"], "project.json.mode"
-        except (OSError, ValueError):
-            pass
-    cc = root / "task" / "creative_context.json"
-    if cc.is_file():
-        try:
-            m = _gate_load_json(cc)
-            if str(m.get("route") or "") in GATE_ROUTES:
-                return m["route"], "task/creative_context.json.route"
-        except (OSError, ValueError):
-            pass
-    cfg = root / "task/build-config.json"
-    if cfg.is_file():
-        try:
-            mode = _gate_load_json(cfg).get("mode")
-            if mode in GATE_ROUTES:
-                return mode, "task/build-config.json.mode"
-        except (OSError, ValueError, AttributeError):
-            pass
-    return None, "未声明"
-
-
-def gate_detect_task_type(root: Path, route: str) -> str:
-    """任务子类型只从工程声明读，不从提示词猜。"""
-    for rel in ("project.manifest.json", "task/creative_context.json", "project.json"):
-        p = root / rel
-        if not p.is_file():
-            continue
-        try:
-            doc = _gate_load_json(p)
-        except (OSError, ValueError):
-            continue
-        value = doc.get("task_type")
-        if isinstance(value, str) and value:
-            return value
-    return {"dance": "full_music_mv", "drama": "episode",
-            "motion_transfer": "full_source_motion_sequence"}.get(route, "UNKNOWN")
-
-
-def gate_detect_stage(root: Path, route: str) -> tuple[str, str]:
-    """按产物存在链推断建议阶段：design → prompts → preflight。"""
-    plan = next((spec for spec in GATE_PLAN_CANDIDATES.get(route, []) if (root / spec).is_file()), None)
-    if route == "dance" and plan == "task/storyboard.json" and not all(
-            (root / "task" / f).is_file() for f in ("art-direction.json", "dance-composition.json")):
-        return "design", "整舞设计母稿尚未齐备"
-    if plan is None:
-        return "design", "设计权威产物尚未产出"
-    if route == "galgame":
-        if (root / "galgame.json").is_file():
-            return "final", "galgame.json 已产出，按实际交付范围复核节点、素材和 G10"
-        return "prompts", "story-master 已产出，galgame.json 待编译"
-    pat = GATE_PROMPT_PATTERN.get(route, "prompts/*.md")
-    prompts = sorted((root / "prompts").glob(Path(pat).name)) if (root / "prompts").is_dir() else []
-    if not prompts:
-        return "prompts", f"plan 在位（{plan}）但无提示词文件"
-    if not (root / "project.json").is_file() or not (root / "run_all.py").is_file():
-        return "prompts", "提示词在位，工程未编译（下一步是 h3av build）"
-    return "preflight", "工程已编译，进入执行前检查"
-
-
-def _gate_extract_path(detail: str, fallback: str) -> str:
-    m = _GATE_PATH_RE.search(detail or "")
-    return (m.group(0).rstrip(".,;:") if m else fallback)
-
-
-GATE_REPAIR_CLASS = {
-    "E_SHOT_FIRST_TS": "semantic_preserving",
-    "E_SHOT_ORDER": "requires_author",
-    "E_FRESHNESS": "deterministic_recompile",
-    "E_PROMPT_NAMING": "deterministic_rename",
-    "E_PROMPT_SEQUENCE": "deterministic_rename",
-    "E_READING_STAGE_STALE": "deterministic_register",
-    "E_READING_STAGE_MISSING": "deterministic_register",
-    "E_READING_RECEIPT_MISSING": "deterministic_register",
-    "E_READING_RECEIPT_STALE": "deterministic_register",
-    "E_READING_RECEIPT_TASK_TYPE": "deterministic_reset",
-    "E_READING_RECEIPT_ROUTE": "deterministic_reset",
-    "E_PROMPT_AUDIT_COVERAGE_STALE": "requires_review",
-    "E_PROMPT_AUDIT_BATCH_BASIS_STALE": "requires_review",
-    "E_PROMPT_AUDIT_BASIS_MISMATCH": "requires_review",
-}
-
-
-def _gate_issue_of(code: str, where: str, detail: str) -> dict:
-    act, hint = GATE_ACTIONS.get(code, GATE_DEFAULT_ACTION)
-    if code == "E_SCHEMA_INVALID" and detail.lstrip().startswith("$"):
-        path = detail.split(":", 1)[0].strip()
-    elif code == "E_SCHEMA_INVALID":
-        path = where
-    else:
-        path = _gate_extract_path(detail, where)
-    return {"code": code, "path": path,
-            "reason": detail, "action": f"{act} — {hint}",
-            "action_code": act,
-            "repair_class": GATE_REPAIR_CLASS.get(code, "requires_author"),
-            "validator": "h3av_gate"}
-
-
-def _gate_not_run(code, where, detail):
-    return {"code": code, "path": str(where), "reason": detail,
-            "action": "RESTORE_CHECK_AND_RERUN — restore the actual checker/input; do not edit a verdict or hash to bypass it"}
-
-
-def _gate_contract_issues(doc, route):
-    """Attach registered artifact paths, retaining original check IDs and field pointers."""
-    entries = json.loads((REPO / "core/quality/route-units.json").read_text(
-        encoding="utf-8"))["routes"][route]["artifact_contract"]
-    issues = []
-    for row in doc["checks"]:
-        if row.get("status") not in ("MISSING", "STALE", "BLOCKED", "FAIL", "NOT_RUN"):
-            continue
-        aid = row["check_id"]
-        entry = entries.get(aid, {})
-        detail = row.get("detail", "")
-        issue = _gate_issue_of(row.get("code", "E_CONTRACT"), aid, detail)
-        issue["artifact_id"] = aid
-        if entry.get("path"):
-            issue["artifact_path"] = entry["path"]
-            if issue["code"] == "E_SCHEMA_INVALID" and detail.lstrip().startswith("$"):
-                issue["field_path"] = issue["path"]
-                issue["location"] = {"json_path": issue["path"]}
-                issue["path"] = entry["path"]
-        if entry.get("schema"):
-            issue["schema_path"] = entry["schema"]
-        if entry.get("producer"):
-            issue["producer"] = entry["producer"]
-        issues.append(issue)
-    return issues
-
-
-def _gate_contract_check(root: Path, route: str, stage: str, no_write: bool):
-    """返回 (状态, issues, advisories, raw)。状态 ∈ PASS/BLOCKED/NOT_RUN。"""
-    args = [REPO / "tools" / "check_deliverables.py", root,
-            "--route", route, "--stage", stage, "--json"]
-    if no_write:
-        args.append("--no-write")
-    try:
-        code, out, err = _gate_run_tool(*args)
-        doc = json.loads(out)
-        if not isinstance(doc, dict) or doc.get("schema_version") != "contract-result/v1" or doc.get("route") != route:
-            raise ValueError("unexpected contract result identity")
-        if not isinstance(doc.get("checks"), list) or not doc["checks"]:
-            raise ValueError("missing contract checks")
-        if any(not isinstance(row, dict) or not row.get("check_id") or
-               row.get("status") not in ("MISSING", "STALE", "BLOCKED", "FAIL", "NOT_RUN",
-                                         "PASS", "PRESENT", "VALID", "NOT_APPLICABLE")
-               for row in doc["checks"]):
-            raise ValueError("unknown contract check state")
-        issues = _gate_contract_issues(doc, route)
-        state = doc.get("state")
-        if code == 3 or state == "CONTRACT_NOT_RUN" or any(
-                row.get("status") == "NOT_RUN" for row in doc["checks"]):
-            raise ValueError("contract checker did not complete")
-        if state == "CONTRACT_PASS" and code == 0 and not issues and doc.get("errors", 0) == 0:
-            status = "PASS"
-        elif state == "CONTRACT_BLOCKED" and code == 1:
-            status = "BLOCKED"
-            if not issues:
-                issues = [_gate_issue_of("E_CONTRACT", route, "contract blocked without detail")]
-        else:
-            raise ValueError(f"contract exit/state/check mismatch: {code}/{state}")
-    except (OSError, ValueError, TypeError, KeyError) as exc:
-        detail = f"{exc}; " + locals().get("err", "")[-1500:]
-        return "NOT_RUN", [_gate_not_run("E_CONTRACT_NOT_RUN", "tools/check_deliverables.py", detail)], [], {"detail": detail}
-    advisories = [f"{n.get('code', 'N_?')} {n.get('where', '')}: {n.get('message', '')}".strip()
-                  for n in doc.get("notes", [])]
-    # Knowledge policy / shot-level authorization: factual contract checks only.
-    try:
-        import knowledge_architecture as ka
-        k_issues = ka.check_project(root, route)
-    except (OSError, ValueError, TypeError, KeyError) as exc:
-        k_issues = [{"code": "E_KNOWLEDGE_CHECK_ERROR", "path": "core/quality/route-reading-contract.json",
-                     "reason": f"knowledge check failed: {exc}",
-                     "action": "修复知识注册表/策略数据后重跑 check。",
-                     "repair_class": "requires_dependency", "validator": "knowledge_architecture"}]
-    if k_issues:
-        issues.extend(k_issues)
-        if status == "PASS":
-            status = "BLOCKED"
-    return status, issues, advisories, doc
-
-
-def _gate_format_check(root: Path):
-    """H3 格式层（final_format.py）。只在有提示词的阶段运行。"""
-    checks = [("FINAL-FORMAT", [root])]
-    decisions = root / "task" / "creative_decisions.json"
-    if decisions.is_file():
-        checks.append(("CREATIVE-DECISIONS", [root, "--decisions", str(decisions), "--project", str(root)]))
-    statuses, issues, lines = [], [], []
-    for name, args in checks:
-        try:
-            code, out, err = _gate_run_tool(REPO / "tools" / "final_format.py", *args)
-        except OSError as exc:
-            code, out, err = 3, "", str(exc)
-        rows = []
-        for ln in (out + err).splitlines():
-            match = _GATE_FAIL_RE.search(ln)
-            if match:
-                rows.append(_gate_issue_of(match.group(2), match.group(1),
-                                           f"{match.group(1)}: {match.group(3)}"))
-        issues.extend(rows)
-        lines.extend(ln.strip() for ln in (out + err).splitlines() if name in ln)
-        if code == 0 and not rows and f"{name} OK" in out.splitlines():
-            statuses.append("PASS")
-        elif code == 1 and rows:
-            statuses.append("BLOCKED")
-        else:
-            statuses.append("NOT_RUN")
-            issues.append(_gate_not_run("E_FORMAT_NOT_RUN", "tools/final_format.py",
-                                        f"{name} did not return a valid result (exit {code}): {err[-1200:]}"))
-    return ("NOT_RUN" if "NOT_RUN" in statuses else "BLOCKED" if "BLOCKED" in statuses else "PASS"), issues, lines
-
-
-def _gate_scaffold_check(root: Path):
-    """工程骨架层（verify_task_scaffold.py）。只在工程已编译后适用。"""
-    if not (root / "task" / "build.py").is_file() and not (root / "run_all.py").is_file():
-        return "BLOCKED", [_gate_issue_of("E_SCAFFOLD", "task-scaffold",
-                "preflight requires compiled launchers: task/build.py and run_all.py")], []
-    try:
-        code, out, err = _gate_run_tool(REPO / "tools" / "verify_task_scaffold.py", root)
-    except OSError as exc:
-        return "NOT_RUN", [_gate_not_run("E_SCAFFOLD_NOT_RUN", "tools/verify_task_scaffold.py", str(exc))], []
-    issues = []
-    for ln in (out + err).splitlines():
-        if ln.startswith("❌"):
-            issues.append(_gate_issue_of("E_SCAFFOLD", "task-scaffold", ln[1:].strip()))
-    if code not in (0, 1) or (code == 1 and not issues) or (code == 0 and issues):
-        return "NOT_RUN", issues + [_gate_not_run("E_SCAFFOLD_NOT_RUN", "tools/verify_task_scaffold.py",
-                f"scaffold exit {code}: {err[-1200:]}")], []
-    return ("PASS" if code == 0 else "BLOCKED"), issues, \
-        [ln.strip() for ln in (out + err).splitlines() if ln.startswith(("🔧", "✅"))]
-
-
-def _gate_reading_check(root: Path, route: str, stage: str) -> list[dict]:
-    """Verify source identity, not comprehension or artistic application.
-
-    Checks accumulated stage sources; no whole-file receipt mode.
-    Every independent check recomputes current hashes.
-    """
-    if route not in ("dance", "drama", "motion_transfer"):
-        return []
-    mod = load_tool("reading_receipt")
-    if mod is None:
-        return [{
-            "code": "E_READING_MODULE_MISSING",
-            "path": "tools/reading_receipt.py",
-            "reason": "reading receipt 模块缺失，无法证明必读文件已登记",
-            "action": "RESTORE_MODULE — 恢复 tools/reading_receipt.py 后重跑",
-        }]
-    return mod.verify_receipt(root, route, gate_detect_task_type(root, route), stage=stage)
-
-
-def _gate_emit(status: str, route, stage: str, issues: list, advisories: list,
-               extra_lines: list, as_json: bool, next_action: str, next_stage) -> int:
+def _print_result(doc, as_json):
+    status, route, stage = doc["status"], doc["route"], doc["stage"]
+    issues, advisories = doc["issues"], doc["advisories"]
+    extra_lines = doc.get("hints", [])
+    next_action, next_stage = doc["next_action"], doc.get("next_stage")
     if as_json:
-        doc = {"status": status, "route": route, "stage": stage,
-               "issues": issues, "advisories": advisories,
-               "next_action": next_action}
-        if extra_lines:
-            # 人看到的提示，机器也要看到：否则 JSON 只有 RESOLVE_DEPENDENCIES 这种状态码，
-            # 冷启动的 agent 无从知道该装什么、该建什么。
-            doc["hints"] = list(extra_lines)
-        if next_stage:
-            doc["next_stage"] = next_stage
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return {"PASS": 0, "BLOCKED": 1, "NOT_RUN": 3}[status]
     print("H3AV GATE RESULT")
@@ -2357,7 +1939,7 @@ def cmd_inspect(a) -> int:
         gs = root / "task" / "gate-status.json"
         if gs.is_file():
             try:
-                g = _gate_load_json(gs)
+                g = read_json(gs) or {}
                 if g.get("schema_version") == "gate-status/v3":
                     lines.append(f"Last gate-status: {g.get('contract', {}).get('state')} @ {g.get('generated_at')}")
                 else:
@@ -2579,199 +2161,40 @@ def cmd_check(a) -> int:
         if state in ("PASS", "PRESENT", "NO_CHANGES"):
             return 0
         return 3 if state == "NOT_RUN" else 1
-    if not route:
-        # 没有工程骨架 ≠ 缺依赖。先分辨这两件事，否则 agent 会去装依赖而不是建工程。
-        if not gate_looks_like_project(root):
-            return _gate_emit(
-                "NOT_RUN", None, a.stage or "-", [], [],
-                [f'还没有工程：python tools/project_cli.py project create "{root}" --template <dance|drama|motion_transfer>'],
-                a.json, NEXT_PROJECT, None)
-        return _gate_emit("NOT_RUN", None, a.stage or "-",
-                          [], [], ["无法确定路线：请在 manifest/project.json 声明 mode，或用 --route 指定"],
-                          a.json, NEXT_DEPS, None)
-    stage = a.stage or gate_detect_stage(root, route)[0]
-
-    status, issues, advisories, extra = _gate_contract_check(root, route, stage, a.no_write)
-    extra_lines: list = []
-    if isinstance(extra, dict) and extra.get("detail"):
-        extra_lines.append(f"contract layer: {extra['detail']}")
-    if route in ("dance", "drama", "motion_transfer"):
-        if stage == "final":
-            delivery = (read_json(root / "task/last-run.json") or {}).get("delivery") or {}
-            if delivery.get("scope") == "partial":
-                issues = list(issues) + [_gate_issue_of("E_PARTIAL_DELIVERY", "task/last-run.json",
-                    "最近只运行部分段，旧合并文件不能证明全片已更新。清除段范围后全段复核并合成。")]
-                status = "BLOCKED"
-            elif delivery:
-                product = root / (delivery.get("file") or "")
-                if (delivery.get("status") != "merged" or not product.is_file()
-                        or not product.resolve().is_relative_to(root) or sha256(product) != delivery.get("sha256")):
-                    issues = list(issues) + [_gate_issue_of("E_DELIVERY_STALE", "task/last-run.json",
-                        "最近运行尚未合成、文件缺失或摘要不符，请核对运行状态并完成全段合成。")]
-                    status = "BLOCKED"
-            if route == "dance" and delivery.get("scope") != "partial":
-                import dance_singing
-                cfg = read_json(root / "project.json") or {}
-                movie = root / (delivery.get("file") or cfg.get("merged_file") or "output/merged.mp4")
-                if movie.is_file() and movie.resolve().is_relative_to(root.resolve()):
-                    try:
-                        dance_singing.check_music_duration(cfg, movie)
-                    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-                        issues = list(issues) + [_gate_issue_of("E_MUSIC_DURATION", str(movie), str(exc))]
-                        status = "BLOCKED"
-        if stage in ("design", "prompts") and (root / "task/build-config.json").is_file():
-            import gen_build_config as gen
-            cfg = read_json(root / "task/build-config.json") or {}
-            try:
-                gen.apply_output_defaults(cfg, {}, [])
-                output = gen.output_contract(cfg)
-                extra_lines.append("写词前输出核对 " + json.dumps(output, ensure_ascii=False))
-            except (ValueError, gen.GenError) as exc:
-                issues = list(issues) + [_gate_issue_of("E_OUTPUT_CONTRACT", "task/build-config.json", str(exc))]
-                status = "BLOCKED"
-    if stage in ("design", "prompts", "build", "preflight"):
-        reading_issues = _gate_reading_check(root, route, stage)
-        if reading_issues:
-            issues = list(issues) + reading_issues
-            status = "BLOCKED" if status in ("PASS", "BLOCKED") else status
-    if status == "NOT_RUN" and not gate_deps_state()["ok"]:
-        deps = gate_deps_state()
-        extra_lines.append(f"install gate deps: {deps['install']}")
-        issues = list(issues) + [_gate_issue_of(
-            "E_GATE_DEPS_MISSING", "gate-deps",
-            f"缺门禁依赖 {', '.join(deps['missing'])}，合同层无法运行：{deps['install']}")]
-
-    if route != "galgame" and stage in ("prompts", "build", "preflight", "final"):
-        fs, fi, flines = _gate_format_check(root)
-        issues += fi
-        extra_lines += flines
-        if fs == "NOT_RUN":
-            status = "NOT_RUN"
-        elif fs == "BLOCKED" and status == "PASS":
-            status = "BLOCKED"
-
-    if stage == "preflight":
-        ss, si, slines = _gate_scaffold_check(root)
-        if ss != "SKIPPED":
-            issues += si
-            extra_lines += slines
-            if ss == "NOT_RUN":
-                status = "NOT_RUN"
-            elif ss == "BLOCKED" and status == "PASS":
-                status = "BLOCKED"
-
-    if route != "galgame" and stage == "build":
-        extra_lines.append(
-            "覆盖范围：check --stage build 只核对构建产物合同/哈希，不等于编译图拓扑已通过；"
-            "真实图接线与双音轨绑定由 `h3av build` 的 check_compiled 及 Runner preflight 校验。"
-            "执行 build 前先跑 `h3av diagnose --project <工程> --stage build`。")
-    next_action = NEXT_PROCEED if status == "PASS" and not issues else NEXT_REPAIR
-    if status == "NOT_RUN":
-        next_action = NEXT_DEPS
-    next_stage = None
-    if status == "PASS" and stage != "final":
-        if route == "galgame":
-            next_stage = {"design": "prompts", "prompts": "build", "build": "final", "preflight": "final"}[stage]
-        else:
-            idx = GATE_STAGES.index(stage)
-            next_stage = GATE_STAGES[idx + 1] if idx + 1 < len(GATE_STAGES) else "run"
-    return _gate_emit(status, route, stage, issues, advisories, extra_lines,
-                      a.json, next_action, next_stage)
+    return _print_result(gate.check_stage(root, a.stage, route=route, no_write=a.no_write), a.json)
 
 
-def engine_policy_guard(root: Path) -> dict:
-    """执行许可：engine-policy 说这个引擎此刻还能不能干活。
-
-    没有这一层，converge/retired 只是文档状态，build/run 照样能起旧引擎。
-    """
-    mod = load_tool("engine_retire_gate")
-    if mod is None:
-        # 门禁模块缺失：未声明额外退役策略的工程按 parallel 走；
-        # 但工程已经写了 engine-policy.json 时不能盲跑——读不懂策略就等于不能证明许可。
-        if (root / "engine-policy.json").is_file():
-            return {"allowed": False, "code": "E_ENGINE_POLICY_INVALID",
-                    "reason": "工程声明了 engine-policy.json，但 engine_retire_gate 不可用，无法确认许可",
-                    "action": "恢复 tools/engine_retire_gate.py 并重新核对策略"}
-        return {"allowed": True, "code": "N_GUARD_UNAVAILABLE",
-                "reason": "未声明 engine-policy，按 parallel 放行", "action": ""}
-    return mod.enforce(root)
-
-
-def forwarded_args(args):
-    # argparse.REMAINDER retains the option separator.
-    return args[1:] if args[:1] == ["--"] else args
-
-
-def _execution_scope_issues(root: Path, required: str) -> list[dict]:
-    try:
-        import reading_receipt as reading
-        reading.require_scope(root, required)
-        return []
-    except Exception as exc:
-        return [{"code": "E_DELIVERY_SCOPE_BLOCKED", "path": "project.manifest.json",
-                 "reason": str(exc),
-                 "action": "Confirm the intended delivery scope and reconcile existing declarations; "
-                           "scope alone is not execution authorization."}]
-
-
-def cmd_build(a) -> int:
+def _execute(a, operation):
     root = Path(a.project).resolve()
     if not root.is_dir():
         print(f"not a directory: {root}", file=sys.stderr)
         return 2
-    route, _ = gate_detect_route(root)
-    route = a.route or route
-    if not route:
-        return _gate_emit("NOT_RUN", None, "build", [], [], ["无法确定路线"], a.json, NEXT_DEPS, None)
-    if route == "galgame":
-        return _gate_emit("NOT_RUN", route, "build", [], [],
-                          ["galgame 路线不出视频工程，不使用 build/run；产物为 galgame.json + galgame_launcher.py"],
-                          a.json, NEXT_DEPS, None)
-    scope_issues = _execution_scope_issues(root, "build")
-    if scope_issues:
-        return _gate_emit("BLOCKED", route, "build", scope_issues, [], [], a.json, NEXT_REPAIR, None)
-    guard = engine_policy_guard(root)
-    if not guard["allowed"]:
-        return _gate_emit("BLOCKED", route, "build",
-                          [{"code": guard["code"], "path": "engine-policy.json",
-                            "reason": guard["reason"], "action": guard["action"]}],
-                          [], [f"BUILD_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
-    cap_issues = capability_gate(root) if route in ("dance", "drama", "motion_transfer") else []
-    if cap_issues:
-        return _gate_emit("BLOCKED", route, "build", cap_issues + _gate_reading_check(root, route, "build"), [],
-                          ["BUILD_REFUSED: DICI 硬要求未满足，拒绝编译"], a.json, NEXT_REPAIR, None)
-    reading_issues = _gate_reading_check(root, route, "build")
-    if reading_issues:
-        return _gate_emit("BLOCKED", route, "build", reading_issues, [],
-                          ["BUILD_REFUSED: 阶段来源缺失或过期，拒绝编译"], a.json,
-                          NEXT_REPAIR, None)
-    status, issues, advisories, _ = _gate_contract_check(
-        root, route, "prompts", bool(getattr(a, "preflight_only", False)
-                                    or "--dry-run" in forwarded_args(a.extra)))
-    if status != "PASS":
-        return _gate_emit(status if status != "PASS" else "BLOCKED", route, "build",
-                          issues, advisories,
-                          ["BUILD_REFUSED: prompts 阶段门禁未通过，拒绝编译"], a.json, NEXT_REPAIR, None)
-    build_py = root / "task" / "build.py"
-    if not build_py.is_file():
-        return _gate_emit("BLOCKED", route, "build",
-                          [_gate_issue_of("E_ARTIFACT_MISSING", "task/build.py",
-                                          "task/build.py 不存在（由模板 templates/build.py 落成工程，不由 AI 现写）")],
-                          advisories, [], a.json, NEXT_REPAIR, None)
-    if getattr(a, "preflight_only", False):
-        return _gate_emit("PASS", route, "build", [], advisories,
-                          ["仅验证编译条件"], a.json, NEXT_PROCEED, None)
-    if a.json:
-        print(json.dumps({"status": "PASS", "route": route, "stage": "build",
-                          "issues": [], "next_action": "BUILDING"}, ensure_ascii=False))
-    build_args = forwarded_args(a.extra)
-    code, _, _ = _gate_run_tool(build_py, *build_args, capture=False, cwd=root)
-    if code == 0 and route in ("dance", "drama", "motion_transfer") and "--dry-run" not in build_args:
-        issues = capability_gate(root, runtime=True)
-        if issues:
-            return _gate_emit("BLOCKED", route, "build", issues, [],
-                              ["BUILD_REFUSED: missing or stale execution receipt; update copied build.py"], a.json, NEXT_REPAIR, None)
-    return code
+
+    def notify(action, route, summary):
+        if a.json:
+            print(json.dumps({"status": "PASS", "route": route,
+                              "stage": "build" if action == "BUILDING" else "preflight",
+                              "issues": [], "next_action": action}, ensure_ascii=False), flush=True)
+        elif summary:
+            print("\n".join(summary), flush=True)
+
+    options = {"prepare_only": getattr(a, "prepare_only", False), "human": not a.json} if operation is gate.run_project else {}
+    doc = operation(root, route=a.route, extra=a.extra, notify=notify,
+                    preflight_only=getattr(a, "preflight_only", False), **options)
+    if "exit_code" in doc:
+        return doc["exit_code"]
+    if not a.json and doc["issues"] and doc["issues"][0]["code"] in ("E_PREFLIGHT_TIMEOUT", "E_PREFLIGHT_RUNNER_CHECK"):
+        print(doc["issues"][0]["reason"], file=sys.stderr)
+        return 1
+    return _print_result(doc, a.json)
+
+
+def cmd_build(a):
+    return _execute(a, gate.build_project)
+
+
+def cmd_run(a):
+    return _execute(a, gate.run_project)
 
 
 def _emit_reading_page(a, result):
@@ -2970,180 +2393,6 @@ def cmd_reading(a) -> int:
     return 0 if not errors else 1
 
 
-def _run_preflight_child(cmd, *, cwd, env, timeout):
-    """Run a preflight child with captured output, timeout and process-tree cleanup."""
-    kwargs = dict(cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                  text=True, encoding="utf-8", errors="replace")
-    if os.name == "nt":
-        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    else:
-        kwargs["start_new_session"] = True
-    import runtime_paths
-    proc = subprocess.Popen(cmd, **kwargs)
-    try:
-        out, err = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        runtime_paths.terminate_process_tree(proc)
-        try:
-            proc.communicate(timeout=15)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.communicate()
-        raise
-    return proc.returncode, out or "", err or ""
-
-
-def cmd_run(a) -> int:
-    root = Path(a.project).resolve()
-    if not root.is_dir():
-        print(f"not a directory: {root}", file=sys.stderr)
-        return 2
-    route, _ = gate_detect_route(root)
-    route = a.route or route
-    if not route:
-        return _gate_emit("NOT_RUN", None, "preflight", [], [], ["无法确定路线"], a.json, NEXT_DEPS, None)
-    if route == "galgame":
-        return _gate_emit("NOT_RUN", route, "preflight", [], [],
-                          ["galgame 路线不使用 run；启动 galgame_launcher.py 即可"], a.json, NEXT_DEPS, None)
-    scope_issues = _execution_scope_issues(root, "generate")
-    if scope_issues:
-        return _gate_emit("BLOCKED", route, "preflight", scope_issues, [], [], a.json, NEXT_REPAIR, None)
-    guard = engine_policy_guard(root)
-    if not guard["allowed"]:
-        return _gate_emit("BLOCKED", route, "preflight",
-                          [{"code": guard["code"], "path": "engine-policy.json",
-                            "reason": guard["reason"], "action": guard["action"]}],
-                          [], [f"RUN_REFUSED: {guard['reason']}"], a.json, NEXT_REPAIR, None)
-    import describe_generation
-    runner_args = forwarded_args(a.extra)
-    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    parser.add_argument("--config")
-    selected, _ = parser.parse_known_args(runner_args)
-    config = selected.config or describe_generation.default_config(root)
-    if not selected.config and config != "project.json":
-        runner_args = [*runner_args, "--config", config]
-    if config != "project.json":
-        view = describe_generation.read_json(root / config)
-        if not isinstance(view, dict) or not view or view.get("mode", route) != route:
-            return _gate_emit("BLOCKED", route, "preflight",
-                              [_gate_issue_of("E_CONFIG_VIEW", config, "所选配置不可读或业务路线不一致")],
-                              [], [], a.json, NEXT_REPAIR, None)
-    cap_issues = capability_gate(root, runtime=True, config=config) if route in ("dance", "drama", "motion_transfer") else []
-    if cap_issues:
-        return _gate_emit("BLOCKED", route, "preflight", cap_issues + _gate_reading_check(root, route, "preflight"), [],
-                          ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], a.json, NEXT_REPAIR, None)
-    reading_issues = _gate_reading_check(root, route, "preflight")
-    if reading_issues:
-        return _gate_emit("BLOCKED", route, "preflight", reading_issues, [],
-                          ["RUN_REFUSED: 阶段来源缺失或过期，拒绝执行"], a.json,
-                          NEXT_REPAIR, None)
-    readonly = bool(getattr(a, "preflight_only", False) or "--check" in runner_args)
-    prepare_only = bool(getattr(a, "prepare_only", False))
-    status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", readonly or prepare_only)
-    extra: list = []
-    fs, fi, flines = _gate_format_check(root)
-    issues += fi
-    extra += flines
-    ss, si, slines = _gate_scaffold_check(root)
-    if ss != "SKIPPED":
-        issues += si
-        extra += slines
-    if status != "PASS" or fs != "PASS" or ss == "BLOCKED" or issues:
-        state = "NOT_RUN" if "NOT_RUN" in (status, fs, ss) else "BLOCKED"
-        return _gate_emit(state, route, "preflight", issues, advisories,
-                          extra + (["RUN_REFUSED: 执行前门禁未通过"] if not a.json else []),
-                          a.json, NEXT_REPAIR, None)
-    if not (root / "run_all.py").is_file():
-        return _gate_emit("BLOCKED", route, "preflight",
-                          [_gate_issue_of("E_PROJECT_RUNNER_MISSING", "run_all.py",
-                                          "工程根缺少 run_all.py；Skillpack 的 runner/run_all.py 以脚本所在目录为 BASE，不能替代工程内 Runner")],
-                          [], ["RUN_REFUSED: 先运行 h3av build 生成工程内 run_all.py"], a.json,
-                          NEXT_REPAIR, None)
-    try:
-        _, _, plan = describe_generation.resolve_launch(root, config, runner_args)
-    except ValueError as exc:
-        return _gate_emit("BLOCKED", route, "preflight",
-                          [_gate_issue_of("E_LAUNCH_ARGUMENT", config, str(exc))],
-                          [], [], a.json, NEXT_REPAIR, None)
-    summary = [f"执行配置 {config}", *describe_generation.launch_summary(plan)]
-    if (root / "task/capability-requests.json").is_file():
-        report = describe_generation.read_json(root / "task/capability-resolution.json")
-        for item in report.get("requests", []):
-            implementation = (item.get("selected") or {}).get("implementation_id") or "未选定"
-            summary.append(f"{item['capability_id']} → {implementation} · {item['outcome']}")
-    import runtime_paths
-    try:
-        env_state = runtime_paths.execution_environment(root, prepare=not readonly, root=REPO)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-        return _gate_emit("NOT_RUN", route, "preflight", [], advisories, [str(exc)], a.json, NEXT_DEPS, None)
-    if not env_state["ok"]:
-        return _gate_emit("NOT_RUN", route, "preflight", [], advisories,
-                          ["E_EXECUTION_ENVIRONMENT: " + env_state["detail"]], a.json, NEXT_DEPS, None)
-    summary += ["生成解释器：" + subprocess.list2cmdline(env_state["python"])]
-    if getattr(a, "preflight_only", False) or prepare_only:
-        # Preflight PASS 必须覆盖真实启动条件：调用工程内 Runner 的 --check
-        # （含模型路径、参考槽位绑定、双音轨与 Dry Compile），但不启动服务、不提交任务。
-        # 显式内部标记声明入口所有权：Runner 仍执行自身运行时合同与 Dry Compile，
-        # 但不再反向回调 h3av 公共 CLI。
-        check_env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO), "H3AV_DRY_COMPILE": "1"}
-        check_args = list(runner_args)
-        if "--_h3av-preflighted" not in check_args:
-            check_args = ["--_h3av-preflighted", *check_args]
-        if "--check" not in check_args:
-            check_args = ["--check", *check_args]
-        check_cmd = [*env_state["python"], "-I", "-X", "utf8", str(root / "run_all.py"), *check_args]
-        timeout = runtime_paths.preflight_timeout()
-        try:
-            proc_rc, proc_stdout, proc_stderr = _run_preflight_child(
-                check_cmd, cwd=root, env=check_env, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            if a.json:
-                print(json.dumps({
-                    "status": "BLOCKED", "route": route, "stage": "preflight",
-                    "issues": [{"code": "E_PREFLIGHT_TIMEOUT", "path": "run_all.py --check",
-                                "reason": f"Runner --check 超过 {timeout:g}s 未结束；已终止子进程树",
-                                "action": "查看日志定位卡点后重跑预检"}],
-                    "advisories": [], "next_action": "NEXT_REPAIR"}, ensure_ascii=False))
-            else:
-                print(f"预检超时：Runner --check 超过 {timeout:g}s 未结束；已终止子进程树", file=sys.stderr)
-            return 1
-        combined = ((proc_stdout or "") + "\n" + (proc_stderr or "")).strip().splitlines()
-        if proc_rc != 0:
-            tail = [ln for ln in combined if ln.strip()][-12:]
-            if a.json:
-                print(json.dumps({
-                    "status": "BLOCKED", "route": route, "stage": "preflight",
-                    "issues": [{"code": "E_PREFLIGHT_RUNNER_CHECK", "path": "run_all.py --check",
-                                "reason": "\n".join(tail), "action": "按 Dry Compile / 预检错误修复后重跑"}],
-                    "advisories": [], "next_action": "NEXT_REPAIR"}, ensure_ascii=False))
-            else:
-                print("\n".join(combined), file=sys.stderr)
-            return 1
-        dry_lines = [ln for ln in combined if "Dry Compile OK" in ln]
-        return _gate_emit("PASS", route, "preflight", [], advisories,
-                          summary + dry_lines + [
-                              "已完成离线预检与 Dry Compile；未启动引擎、未验证实时服务/显存，未提交任务"],
-                          a.json, NEXT_PROCEED, None)
-    if not a.json:
-        print("\n".join(summary), flush=True)
-    if a.json:
-        print(json.dumps({"status": "PASS", "route": route, "stage": "preflight",
-                          "issues": [], "next_action": "RUNNING"}, ensure_ascii=False))
-    cmd = [*env_state["python"], "-I", "-X", "utf8", str(root / "run_all.py"), *runner_args]
-    own_engine = (os.environ.get("H3AV_TASK_OWN_ENGINE") == "1"
-                  and (root / "start_gen.ps1").is_file()
-                  and not any(str(x) == "--base-url" or str(x).startswith("--base-url=")
-                              for x in runner_args))
-    if own_engine:
-        # Detached Agent task: the worker owns a private engine process tree inside
-        # its own detached session, so AI query timeouts never stop ComfyUI/Tela.
-        import shutil
-        shell = shutil.which("powershell") or shutil.which("pwsh")
-        if shell:
-            launch = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                      "-File", str(root / "start_gen.ps1"), *runner_args]
-            return subprocess.run(launch, cwd=root, env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}).returncode
-    return subprocess.run(cmd, cwd=root, env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}).returncode
 
 
 TELA_ENV_TOOL = REPO / "tools" / "tela_env.py"
@@ -3250,17 +2499,6 @@ def cmd_diagnose(a) -> int:
     report = diagnose.diagnose(a.project, a.stage)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report.get("status") == "PASS" else 1
-
-
-def capability_gate(root: Path, *, runtime: bool = False, config: str = "project.json") -> list[dict]:
-    """Fail closed at the official video execution boundary; never rewrite a decision."""
-    try:
-        import capability_decision as cd
-        errors = cd.verify_receipt(root, config) if runtime else cd.verify(root)
-    except Exception as exc:
-        errors = [f"capability gate unavailable: {exc}"]
-    return [_gate_issue_of("E_CAPABILITY_DECISION_BLOCKED", "task/capability-decisions.json", message)
-            for message in errors]
 
 
 def cmd_upscale(a) -> int:

@@ -1261,36 +1261,13 @@ def _forbidden_files(route: str, scope: str | None = None,
     return _FORBIDDEN.get(route, [])
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("root", nargs="?", default=".")
-    ap.add_argument("--route", choices=["dance", "drama", "motion_transfer", "galgame"], default=None)
-    ap.add_argument("--stage", choices=sorted(SCOPES), default="auto")
-    ap.add_argument("--task-type", default=None)
-    ap.add_argument("--scope", choices=sorted(set(SCOPES.values()) - {None}), default=None,
-                    help="override delivery scope directly")
-    ap.add_argument("--no-write", action="store_true", help="audit only, write no state files")
-    ap.add_argument("--json", action="store_true",
-                    help="stdout carries only contract-result/v1 JSON; diagnostics go to stderr")
-    a = ap.parse_args(argv)
-    root = Path(a.root).resolve()
-    if not root.is_dir():
-        print(f"not a directory: {root}", file=sys.stderr)
-        return 2
-
-    try:
-        contract = load_json(CONTRACT)
-    except (OSError, ValueError) as exc:
-        print(f"CONTRACT_NOT_RUN: cannot read contract: {exc}", file=sys.stderr)
-        return 3
-    if str(contract.get("schema")) not in ("route-units/v5", "route-units/v4"):
-        print(f"CONTRACT_NOT_RUN: unexpected contract schema {contract.get('schema')!r}", file=sys.stderr)
-        return 3
+def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_write=True):
+    root = Path(root).resolve()
+    contract = load_json(CONTRACT)
+    if contract.get("schema") not in ("route-units/v5", "route-units/v4"):
+        raise ValueError("unexpected contract schema")
     if not HAVE_JSONSCHEMA:
-        print("CONTRACT_NOT_RUN: jsonschema not installed; schema checks cannot run. "
-              "Install host gate deps: python -m pip install -r config/requirements-gate.txt",
-              file=sys.stderr)
-        return 3
+        raise ValueError("jsonschema not installed; install config/requirements-gate.txt")
 
     manifest = {}
     mf = root / "project.manifest.json"
@@ -1299,27 +1276,19 @@ def main(argv=None) -> int:
             manifest = load_json(mf)
         except (OSError, ValueError):
             pass
-    route = a.route or manifest.get("mode")
+    route = route or manifest.get("mode")
     if route not in ("dance", "drama", "motion_transfer", "galgame"):
-        print(f"CONTRACT_NOT_RUN: no route (pass --route or set manifest.mode); got {route!r}",
-              file=sys.stderr)
-        return 3
-    scope = a.scope \
-        or (SCOPES.get(a.stage) if a.stage != "auto" else None) \
+        raise ValueError(f"no route: {route!r}")
+    scope = scope \
+        or (SCOPES.get(stage) if stage != "auto" else None) \
         or manifest.get("delivery_scope") or "generate"
 
     res = Result()
-    ctx = check_route(root, contract, route, scope, a.task_type, res,
-                      final_stage=(a.stage == "final"))
+    ctx = check_route(root, contract, route, scope, task_type, res,
+                      final_stage=(stage == "final"))
 
     state = "CONTRACT_BLOCKED" if res.errors else "CONTRACT_PASS"
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-    for item in res.items:
-        art_id, st, detail = item["artifact_id"], item["state"], item["detail"]
-        mark = {"MISSING": "MISSING", "STALE": "STALE", "BLOCKED": "BLOCKED",
-                "VALID": "VALID", "PRESENT": "PRESENT", "NOT_APPLICABLE": "N/A"}.get(st, st)
-        print(f"[{mark}] {art_id}" + (f": {detail}" if detail else ""), file=sys.stderr)
 
     # A single artifact may have many independent failures. Bind each code to
     # its exact failed check instead of overwriting by artifact ID.
@@ -1347,19 +1316,17 @@ def main(argv=None) -> int:
         "statement": "Contract and configuration only. No artistic-quality judgement was performed.",
     }
 
-    if not a.no_write:
+    if not no_write:
         context_result = ctx.get("context_result")
         if context_result is not None:
             gs = gate_status.build(
-                root, route, a.stage if a.stage != "auto" else "design", scope,
+                root, route, stage if stage != "auto" else "design", scope,
                 res.items, res.errors, context_result,
                 artifact_entries=ctx.get("artifact_entries") or {},
                 contract_rel=str(CONTRACT))
             bad = gate_status.validate(gs)
             if bad:
-                print("CONTRACT_NOT_RUN: generated gate-status/v3 is invalid: "
-                      + "; ".join(bad[:3]), file=sys.stderr)
-                return 3
+                raise ValueError("generated gate-status/v3 is invalid: " + "; ".join(bad[:3]))
             reading_receipt._atomic_write(root / "task/gate-status.json", gs)
         else:
             # Legacy v1 context: keep the v2 record until the project migrates
@@ -1377,13 +1344,41 @@ def main(argv=None) -> int:
             }
             reading_receipt._atomic_write(root / "task/gate-status.json", gs)
 
-    if a.json:
-        print(json.dumps(contract_result, ensure_ascii=False, indent=2))
+    return contract_result
 
-    if res.errors:
-        for e in res.errors:
-            print(f"ERROR {e['code']} {e['artifact_id']}: {e['detail']}", file=sys.stderr)
-        print(f"CONTRACT_BLOCKED: {len(res.errors)} error(s)", file=sys.stderr)
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("root", nargs="?", default=".")
+    ap.add_argument("--route", choices=["dance", "drama", "motion_transfer", "galgame"], default=None)
+    ap.add_argument("--stage", choices=sorted(SCOPES), default="auto")
+    ap.add_argument("--task-type", default=None)
+    ap.add_argument("--scope", choices=sorted(set(SCOPES.values()) - {None}), default=None,
+                    help="override delivery scope directly")
+    ap.add_argument("--no-write", action="store_true", help="audit only, write no state files")
+    ap.add_argument("--json", action="store_true",
+                    help="stdout carries only contract-result/v1 JSON; diagnostics go to stderr")
+    a = ap.parse_args(argv)
+    root = Path(a.root).resolve()
+    if not root.is_dir():
+        print(f"not a directory: {root}", file=sys.stderr)
+        return 2
+
+    try:
+        doc = evaluate(root, route=a.route, stage=a.stage, task_type=a.task_type, scope=a.scope, no_write=a.no_write)
+    except (OSError, ValueError) as exc:
+        print(f"CONTRACT_NOT_RUN: {exc}", file=sys.stderr)
+        return 3
+    for row in doc["checks"]:
+        mark = "N/A" if row["status"] == "NOT_APPLICABLE" else row["status"]
+        print(f"[{mark}] {row['check_id']}" + (f": {row['detail']}" if row["detail"] else ""), file=sys.stderr)
+    if a.json:
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+    for row in doc["checks"]:
+        if row.get("code"):
+            print(f"ERROR {row['code']} {row['check_id']}: {row['detail']}", file=sys.stderr)
+    if doc["errors"]:
+        print(f"CONTRACT_BLOCKED: {doc['errors']} error(s)", file=sys.stderr)
         return 1
     print("CONTRACT_PASS", file=sys.stderr)
     return 0
