@@ -92,8 +92,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 5846,
-      "sha256": "df5164d751c77eaf67bd381cc9b52d43c3ee5cbd850cf38026ec26b42f1a1451"
+      "bytes": 5932,
+      "sha256": "0648d1f051d4a38c72a65a3296200edb83618aad35a637fd80d1b06ceb9493d8"
     },
     {
       "path": "LORA_DECISION.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 73839,
-      "sha256": "d80e8c607ca202063f98cfbfb2c7389939da278aa356f04f64b06086feb1c754"
+      "bytes": 74118,
+      "sha256": "e2bb11e98aff26815d77a5db2f01dea46955fbe1391b9c1b2afbc3a3a8753bbf"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1372,8 +1372,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 364064,
-      "sha256": "e4bc6f464c3324cabde3f4f083c8d68f1f7acb41ef7d72b7e51684f3992edf5d"
+      "bytes": 364053,
+      "sha256": "d585cedf558b4e8efd19a01f77da340bcfb551d576eb16f4221ad994e6b7b7b3"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1607,8 +1607,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 163757,
-      "sha256": "f2311222e65d040639da37980547d3a8597e441a4a6269ecefa956e82726850d"
+      "bytes": 164060,
+      "sha256": "ed3685d045785d3caf1719cfa579cda632cf031912c3569c55f981d97b1ded03"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2322,8 +2322,8 @@
     },
     {
       "path": "tests/test_engineering_control_fixes.py",
-      "bytes": 19301,
-      "sha256": "a1dce649ebb599fddae1e29e7d713a415f352959990afe52e820d7ab214b8f20"
+      "bytes": 21066,
+      "sha256": "d3339feb504212a4c89656e5285db9ffac30311e8062a08d80c3a4fa4cfb53cb"
     },
     {
       "path": "tests/test_entry_preparation.py",
@@ -2337,8 +2337,8 @@
     },
     {
       "path": "tests/test_incremental_review_closure.py",
-      "bytes": 25004,
-      "sha256": "747c2f75c400b4f1f71accdc3aaa7ee7759b5dc40fd5bac9fbc91357e62a62b5"
+      "bytes": 27364,
+      "sha256": "7a9432f99c57a078ac7598be30296c48aa80b4555c6d0fac04817ea282c5182c"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2392,8 +2392,8 @@
     },
     {
       "path": "tests/test_review_coverage.py",
-      "bytes": 25825,
-      "sha256": "3419c1e76f31c33feb432fa38b7be7070990417cacb57c3a64619430f1991f5d"
+      "bytes": 26052,
+      "sha256": "c72085d99b5a09831b1aa14233a691a3e39d86b31f16c51b848628c9e45eba01"
     },
     {
       "path": "tests/test_runtime_admission.py",
@@ -2412,8 +2412,8 @@
     },
     {
       "path": "tests/test_storyboard_preview.py",
-      "bytes": 39255,
-      "sha256": "b35fb30ede344f9c985538e7c1fa78d481a2e5e408693c09148d79db09335fd0"
+      "bytes": 41012,
+      "sha256": "4bee0401688462a306e06cb659afcaec09a90e6f74adb0f50ae74d792d410404"
     },
     {
       "path": "tests/test_systemic_fixes.py",
@@ -2547,8 +2547,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 85322,
-      "sha256": "200875211b84c0c5fcc4114bd22e859ca94daff837bab9fa97764fc6fa44e1c0"
+      "bytes": 85347,
+      "sha256": "1ed68ab4462cf9ab06f2fc539a003aff446501ae812ca92f6252f7b7a6953497"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2742,8 +2742,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 43333,
-      "sha256": "09f671422ac6c9c3864d4c1d7fa1cc0efa02948005d187999060f736672517b8"
+      "bytes": 43696,
+      "sha256": "d25cfa68bc44ab1150b829439455d15bcaa00c5679351a5e60d447b99333fe08"
     },
     {
       "path": "tools/gate_status.py",
@@ -3297,18 +3297,18 @@
     },
     {
       "path": "tools/resource_runtime.py",
-      "bytes": 24575,
-      "sha256": "bc06abac15ab904a467fed604baae3e2ea8ab3f3c7386d63218f0c38479de950"
+      "bytes": 27733,
+      "sha256": "ebb6f3b6bb1ee3ba2bc95250c7abdb95d213607aca58fbe1098df46c4ea6654b"
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 74839,
-      "sha256": "152d34182cc9e1e0cf894204a9bb748a133780e793a12160c1cd6a8c884729ed"
+      "bytes": 76258,
+      "sha256": "1840bc14dcd92c9ce4239ed026e7ea6b951ea1221099fac2303c02721c61006f"
     },
     {
       "path": "tools/review_receipt.py",
-      "bytes": 36862,
-      "sha256": "0abf4981b3428ce5c7f398cef5c1c37e3a805530b20009db4938862ad70cccd5"
+      "bytes": 37318,
+      "sha256": "ccc0879ae2b7735a0fa2e54957017f415a6c52f7f984f4a8bccf8ec98e619e40"
     },
     {
       "path": "tools/route_validators.py",
@@ -3372,8 +3372,8 @@
     },
     {
       "path": "tools/storyboard_preview.py",
-      "bytes": 192081,
-      "sha256": "7f4ede44efee466960c5466eed5c0805444a6f7f5b4bc24588fb4c470801a7ed"
+      "bytes": 191247,
+      "sha256": "a27e9f663ecd25f2039c9d0b62dfe6a4d8e8ba2e37cceac4edfd8b9fe0f30ca7"
     },
     {
       "path": "tools/subtitle_delivery.py",

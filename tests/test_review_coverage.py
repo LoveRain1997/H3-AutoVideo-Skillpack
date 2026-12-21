@@ -64,6 +64,9 @@ class ReviewCoverageTests(unittest.TestCase):
             doc = relay("reviewer")
             self.assertEqual(doc["assurance"], "HOST_RECORDED")
             self.assertEqual(doc["status"], "REVIEW_RETURNED")
+            receipt_text = (root / "task/prompt-audit.md").read_text(encoding="utf-8")
+            self.assertIn("审核证据等级：HOST_RECORDED", receipt_text)
+            self.assertIn("不是身份认证", receipt_text)
             self.assertFalse(gate(), gate())
             with patch.dict("os.environ", {"H3AV_REVIEW_POLICY":"signed"}):
                 self.assertTrue(gate())

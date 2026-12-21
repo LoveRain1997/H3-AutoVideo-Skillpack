@@ -2072,7 +2072,11 @@ def _run_queue(root, project, draft, out, base, seed, prompt_dir, image_engine,
             if max_new is not None and (len(report["rerender"]) + 1) * (count or 1) > max_new:
                 raise ValueError(f"{key}: 超过本次新增候选上限 {max_new}，已完成项可复用")
             if len(active) >= workers:
-                finish(next(iter(active)))
+                # Release whichever submission finished first; waiting on the oldest
+                # submission would stall behind a slow one (head-of-line blocking).
+                from concurrent.futures import FIRST_COMPLETED, wait
+                done, _ = wait(list(active.values()), return_when=FIRST_COMPLETED)
+                finish(next(k for k, future in active.items() if future in done))
             active[key] = pool.submit(render, root, project, path, prompt_dir / f"{key}.txt", child, base, seed,
                    runtime_preview=runtime_map, image_engine=image_engine, selected_candidate=selected,
                    dependency_images=dep_map, visual_images=vis_map, count=count, state_detail=state_detail,
@@ -3141,45 +3145,19 @@ def _select_arg(values):
 
 
 def release_project_preview(root):
-    """Only reclaim the local worker if its latest output belongs to this approved board."""
-    from local_image import open_local
-    base = "http://127.0.0.1:8188"
-    try:
-        board = read_json(Path(root) / APPROVED_PATH)
-        if board.get("review", {}).get("status") != "PASS":
-            return "SKIPPED_NO_APPROVAL"
-        names = {Path(row["image"]).name for row in board["shots"]}
-        with open_local(base + "/history?max_items=1", timeout=2) as response:
-            history = json.load(response)
-        if len(history) != 1:
-            return "SKIPPED_NO_HISTORY"
-        outputs = next(iter(history.values()))["outputs"]
-        files = {row["filename"] for output in outputs.values() for row in output.get("images", [])}
-        if not names.intersection(files):
-            return "SKIPPED_UNRELATED"
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        return "SKIPPED_UNAVAILABLE"
-    return _release_idle_preview(base)
+    """Delegate to the shared runtime: reclaim the local worker only for this approved board."""
+    import resource_runtime
+    return resource_runtime.release_approved_preview(root)
 
 
 def _release_idle_preview(base):
-    import urllib.request
-    from local_image import open_local
-    try:
-        with open_local(base + "/queue", timeout=5) as response:
-            queue = json.load(response)
-        if not isinstance(queue, dict) or queue.get("queue_running") != [] or queue.get("queue_pending") != []:
-            return "SKIPPED_BUSY_OR_UNKNOWN"
-        request = urllib.request.Request(base + "/free", data=b'{"unload_models":true,"free_memory":true}',
-                                         headers={"Content-Type": "application/json"})
-        with open_local(request, timeout=5):
-            return "REQUESTED_CHECK_VRAM_BEFORE_VIDEO"
-    except (OSError, ValueError) as exc:
-        return f"NOT_CONFIRMED: {exc}"
+    """Delegate to the shared runtime: ask an idle local worker to unload models."""
+    import resource_runtime
+    return resource_runtime.release_comfyui_idle(base)
 
 
 def preview_stage(root, project, *, execute=False, selections=None, count=None, per_page=9,
-                  max_new=None, release_idle=False, workers=2,
+                  max_new=None, release_idle=False, workers=1,
                   seed=336, continuity_board=False, moment="hero"):
     """Prepare all current stills, stop for creative inputs, resume and publish for human review."""
     root = Path(root).resolve()
@@ -3240,7 +3218,10 @@ def preview_stage(root, project, *, execute=False, selections=None, count=None, 
     # This stage owns the local image submission and knows the next locked engine.
     release_idle = release_idle or (project.get("engine") == "tela"
                                     and (project.get("engine_lock") or {}).get("locked") is True)
-    base = "http://127.0.0.1:8188" if release_idle else None
+    base = None
+    if release_idle:
+        import resource_runtime
+        base = resource_runtime.comfyui_base()
     def render_batch():
         return run_all(root, project, draft, renders, base=base, dry_run=not execute,
                        max_new=max_new, **options)
@@ -3362,7 +3343,8 @@ def main(argv=None):
     stage.add_argument("--moment", choices=("entry", "hero", "exit"), default="hero")
     stage.add_argument("--select", action="append", default=[], metavar="STEM=N|N")
     stage.add_argument("--count", type=int)
-    stage.add_argument("--workers", type=int, choices=(1, 2), default=2, help="独立预演图的本机并发提交上限")
+    stage.add_argument("--workers", type=int, choices=(1, 2), default=1,
+                       help="本机并发提交上限；默认 1 串行，仅实测有提速时再用 2（不保证 GPU 并行推理）")
     stage.add_argument("--max-new", type=int, help="限制本次新增预演候选数量，超出上限不提交")
     stage.add_argument("--release-idle", action="store_true", help="授权本机预演结束后向空闲 ComfyUI 请求卸载模型")
     stage.add_argument("--per-page", type=int, choices=range(1, MAX_ACTION_PANELS + 1), default=9)

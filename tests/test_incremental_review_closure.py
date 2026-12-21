@@ -387,6 +387,40 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertIn("E_PROMPT_AUDIT_EVIDENCE_TAMPERED", codes)
         self.assertNotEqual(facts.get("prompt_audit_independence"), "INDEPENDENT_REVIEW")
 
+    def test_incremental_packet_cannot_drop_scope_context_or_widen_scope(self):
+        make_dance_project(self.root)
+        bootstrap_g1(self.root)
+        self.signed_run()
+        for number in (12, 20):
+            (self.root / f"prompts/seg{number:02d}.md").write_text(
+                f"## H3 BODY\n[Shot 1] repaired body for segment {number}\n", encoding="utf-8")
+        basis = cd.audit_basis(self.root, "dance")
+        scope = rc.review_scope(self.root, basis, "dance")
+        self.assertEqual(scope["review_mode"], "incremental")
+        request = rc.art_request(self.root, basis, "dance", scope=scope)
+        rc.verify_packet(json.dumps(request), basis, "dance", self.root, scope=scope)
+        graph = rc._dependency_graph(self.root, "dance", basis["review_targets"],
+                                     sorted(basis["review_targets"], key=rc._sequence_key))
+        # A packet that drops a scope-required context prompt AND the matching handoff used
+        # to verify because handoffs were checked only against the request's own context.
+        omitted = sorted(request["context_prompts"])[0]
+        forged = json.loads(json.dumps(request))
+        del forged["context_prompts"][omitted]
+        forged["affected_handoffs"] = rc._handoffs_for(graph, set(forged["review_targets"]),
+                                                       set(forged["context_prompts"]))
+        with self.assertRaisesRegex(ValueError, "遗漏必要关联上下文"):
+            rc.verify_packet(json.dumps(forged), basis, "dance", self.root)
+        with self.assertRaisesRegex(ValueError, "遗漏必要关联上下文"):
+            rc.verify_packet(json.dumps(forged), basis, "dance", self.root, scope=scope)
+        # Widening beyond the computed scope (e.g. smuggling an unreviewed target) is rejected too.
+        widened = json.loads(json.dumps(request))
+        outside = next(name for name in basis["review_targets"] if name not in set(scope["required"]) | set(scope["context"]))
+        widened["review_targets"][outside] = basis["review_targets"][outside]
+        widened["prompts"][outside] = rc._prompt_bodies(
+            self.root, {outside: basis["review_targets"][outside]})[outside]
+        with self.assertRaisesRegex(ValueError, "超出当前审核范围"):
+            rc.verify_packet(json.dumps(widened), basis, "dance", self.root)
+
     def test_missing_host_trust_root_stays_unverified(self):
         make_dance_project(self.root)
         bootstrap_g1(self.root)
