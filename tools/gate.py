@@ -35,6 +35,8 @@ import importlib
 import re
 
 REPO = Path(__file__).resolve().parents[1]
+if str(REPO / "tools") not in sys.path:
+    sys.path.insert(0, str(REPO / "tools"))
 from contract_service import detect_route_source as gate_detect_route
 from reading_receipt import detect_task_type as gate_detect_task_type
 
@@ -231,10 +233,11 @@ def _gate_contract_issues(doc, route):
     return issues
 
 
-def _gate_contract_check(root, route, stage, no_write, *, task_type=None):
+def _gate_contract_check(root, route, stage, no_write, *, task_type=None, reading_issues=(), on_record=None):
     try:
         import check_deliverables
-        doc = check_deliverables.evaluate(root, route=route, stage=stage, task_type=task_type, no_write=no_write)
+        doc = check_deliverables.evaluate(root, route=route, stage=stage, task_type=task_type, no_write=no_write,
+                                          reading_issues=reading_issues, on_record=on_record)
         issues = _gate_contract_issues(doc, route)
         if not doc["checks"] or any(row["status"] == "NOT_RUN" for row in doc["checks"]):
             raise ValueError("contract checker did not complete")
@@ -298,7 +301,7 @@ def _gate_scaffold_check(root: Path):
         return "NOT_RUN", [_gate_not_run("E_SCAFFOLD_NOT_RUN", "tools/verify_task_scaffold.py", str(exc))], []
 
 
-def _gate_reading_check(root: Path, route: str, stage: str) -> list[dict]:
+def _gate_reading_check(root: Path, route: str, stage: str, task_type=None) -> list[dict]:
     """Verify source identity, not comprehension or artistic application.
 
     Checks accumulated stage sources; no whole-file receipt mode.
@@ -314,7 +317,7 @@ def _gate_reading_check(root: Path, route: str, stage: str) -> list[dict]:
             "reason": "reading receipt 模块缺失，无法证明必读文件已登记",
             "action": "RESTORE_MODULE — 恢复 tools/reading_receipt.py 后重跑",
         }]
-    return mod.verify_receipt(root, route, gate_detect_task_type(root, route), stage=stage)
+    return mod.verify_receipt(root, route, task_type, stage=stage)
 
 
 def result(status, route, stage, issues, advisories, hints, next_action, next_stage):
@@ -342,7 +345,34 @@ def check_stage(root, stage=None, *, route=None, no_write=True, task_type=None):
                           NEXT_DEPS, None)
     stage = stage or gate_detect_stage(root, route)[0]
 
-    status, issues, advisories, extra = _gate_contract_check(root, route, stage, no_write, task_type=task_type)
+    return _evaluate_stage(root, route, stage, no_write, task_type)
+
+
+def build_and_preflight(root, route, no_write, task_type):
+    """Consume in order without intervening edits. Only the build contract is shared."""
+    records = []
+    reading = _gate_reading_check(root, route, "build", task_type)
+    contract = _gate_contract_check(root, route, "build", no_write, task_type=task_type,
+                                    reading_issues=reading, on_record=records.append)
+    build = _evaluate_stage(root, route, "build", no_write, task_type, contract, reading)
+    yield build
+    if build["status"] != "PASS":
+        return
+    try:
+        for record in records:
+            record("preflight")
+    except Exception as exc:
+        contract = ("NOT_RUN", [_gate_not_run("E_CONTRACT_NOT_RUN", "tools/check_deliverables.py",
+                                              str(exc))], [], {"detail": str(exc)})
+    yield _evaluate_stage(root, route, "preflight", no_write, task_type, contract)
+
+
+def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, reading_issues=None):
+    if reading_issues is None and stage in ("design", "prompts", "build", "preflight"):
+        reading_issues = _gate_reading_check(root, route, stage, task_type)
+    status, issues, advisories, extra = contract or _gate_contract_check(
+        root, route, stage, no_write, task_type=task_type, reading_issues=reading_issues)
+    issues = list(issues)
     extra_lines: list = []
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
@@ -381,7 +411,6 @@ def check_stage(root, stage=None, *, route=None, no_write=True, task_type=None):
                 issues = list(issues) + [_gate_issue_of("E_OUTPUT_CONTRACT", "task/build-config.json", str(exc))]
                 status = "BLOCKED"
     if stage in ("design", "prompts", "build", "preflight"):
-        reading_issues = _gate_reading_check(root, route, stage)
         if reading_issues:
             issues = list(issues) + reading_issues
             status = "BLOCKED" if status in ("PASS", "BLOCKED") else status

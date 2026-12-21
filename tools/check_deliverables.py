@@ -473,7 +473,7 @@ KNOWN_TASK_TYPES = {
 
 def check_route(root: Path, contract: dict, route: str, scope: str,
                 task_type: str | None, res: Result,
-                final_stage: bool = False) -> dict:
+                final_stage: bool = False, reading_issues=None) -> dict:
     ctx: dict = {"task_type": task_type}
     cc = root / "task" / "creative_context.json"
     cc_doc = None
@@ -693,7 +693,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             continue
         if aid == "prompt_audit":
             _check_prompt_audit(root / spec, res, root=root, route=route,
-                                context_result=context_result)
+                                context_result=context_result, reading_issues=reading_issues)
         schema = entry.get("schema")
         if schema and (root / spec).is_file() and spec.endswith(".json"):
             st, schema_errors = schema_check(root / spec, schema)
@@ -906,7 +906,7 @@ def _check_galgame_story_master(root: Path, res: Result) -> None:
 
 
 def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
-                        route: str | None = None, context_result=None) -> None:
+                        route: str | None = None, context_result=None, reading_issues=None) -> None:
     """Structural check for the G1/G2/G3 receipt, not an art judgment.
 
     The receipt is a markdown file because the audit is prose.  The gate can
@@ -978,7 +978,13 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                     f"missing or empty {name}",
                     "E_PROMPT_AUDIT_FIELD_MISSING", error=True)
 
-    digest = prompt_set_digest(path.parent.parent, route)
+    basis = basis_error = None
+    if root is not None and route in ("dance", "drama", "motion_transfer"):
+        try:
+            basis = audit_basis(root, route, context_result=context_result)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            basis_error = str(exc)
+    digest = basis["prompt_sha256"] if basis is not None else prompt_set_digest(path.parent.parent, route)
     recorded_digest = field_value("审计对象 SHA256")
     if digest:
         if is_placeholder(recorded_digest):
@@ -994,23 +1000,19 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                     "审计对象 SHA256 does not match the current prompts; the audit is stale",
                     "E_PROMPT_AUDIT_DIGEST_MISMATCH", error=True)
 
-    basis = None
-    if root is not None and route in ("dance", "drama", "motion_transfer"):
-        try:
-            basis = audit_basis(root, route, context_result=context_result)
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            res.add("prompt_audit", "BLOCKED", f"audit basis unavailable: {exc}",
-                    "E_PROMPT_AUDIT_BASIS_UNAVAILABLE", error=True)
-        else:
-            recorded_basis = field_value("审计依据 SHA256")
-            if not recorded_basis or is_placeholder(recorded_basis):
-                res.add("prompt_audit", "STALE",
-                        "missing 审计依据 SHA256; run audit-basis and review the actual design inputs before recording PASS",
-                        "E_PROMPT_AUDIT_BASIS_MISSING", error=True)
-            elif recorded_basis.strip().strip("*` ").lower() != basis["basis_sha256"]:
-                res.add("prompt_audit", "STALE",
-                        "审计依据 SHA256 differs from current design/material evidence; review affected G1/G2/G3 again",
-                        "E_PROMPT_AUDIT_BASIS_MISMATCH", error=True)
+    if basis_error is not None:
+        res.add("prompt_audit", "BLOCKED", f"audit basis unavailable: {basis_error}",
+                "E_PROMPT_AUDIT_BASIS_UNAVAILABLE", error=True)
+    if basis is not None:
+        recorded_basis = field_value("审计依据 SHA256")
+        if not recorded_basis or is_placeholder(recorded_basis):
+            res.add("prompt_audit", "STALE",
+                    "missing 审计依据 SHA256; run audit-basis and review the actual design inputs before recording PASS",
+                    "E_PROMPT_AUDIT_BASIS_MISSING", error=True)
+        elif recorded_basis.strip().strip("*` ").lower() != basis["basis_sha256"]:
+            res.add("prompt_audit", "STALE",
+                    "审计依据 SHA256 differs from current design/material evidence; review affected G1/G2/G3 again",
+                    "E_PROMPT_AUDIT_BASIS_MISMATCH", error=True)
 
     mode = field_value("审计方式")
     independent_modes = {"HOST_SUBAGENT", "HOST_SESSION", "HOST_INDEPENDENT",
@@ -1096,7 +1098,9 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                 "N_PROMPT_AUDIT_NO_RECHECK")
 
     if root is not None and route:
-        for issue in reading_receipt.verify_receipt(root, route, stage="prompts"):
+        if reading_issues is None:
+            reading_issues = reading_receipt.verify_receipt(root, route, stage="prompts")
+        for issue in reading_issues:
             res.add("prompt_audit", "BLOCKED", issue["reason"], issue["code"], error=True)
 
 
@@ -1261,7 +1265,8 @@ def _forbidden_files(route: str, scope: str | None = None,
     return _FORBIDDEN.get(route, [])
 
 
-def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_write=True):
+def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_write=True,
+             reading_issues=None, on_record=None):
     root = Path(root).resolve()
     contract = load_json(CONTRACT)
     if contract.get("schema") not in ("route-units/v5", "route-units/v4"):
@@ -1285,7 +1290,7 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
 
     res = Result()
     ctx = check_route(root, contract, route, scope, task_type, res,
-                      final_stage=(stage == "final"))
+                      final_stage=(stage == "final"), reading_issues=reading_issues)
 
     state = "CONTRACT_BLOCKED" if res.errors else "CONTRACT_PASS"
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -1316,7 +1321,7 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
         "statement": "Contract and configuration only. No artistic-quality judgement was performed.",
     }
 
-    if not no_write:
+    def record(stage):
         context_result = ctx.get("context_result")
         if context_result is not None:
             gs = gate_status.build(
@@ -1344,6 +1349,10 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
             }
             reading_receipt._atomic_write(root / "task/gate-status.json", gs)
 
+    if not no_write:
+        record(stage)
+        if on_record is not None:
+            on_record(record)
     return contract_result
 
 

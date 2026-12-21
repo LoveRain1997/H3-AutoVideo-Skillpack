@@ -1,5 +1,9 @@
 # Knowledge Changelog
 
+## 执行架构收敛 01–03
+
+删除通用执行缓存。工程、编译与门禁在进程内传递结构化结果。任务查询只读，推进按范围编译，同一次推进的构建与预检共享交付合同，单独检查重新计算。审核摘要取自同一份实时依据。
+
 ## SC-P0 — 长剧情分镜连续性（Storyboard Continuity）(2026-12-20)
 
 - 原则：**单张静帧是生成单位，永久资产每次重传，上游静帧只按声明的维度被有限继承**。现有同 Shot 动作依赖 DAG 扩展为全剧一张视觉依赖图（新共享模块 `tools/storyboard_continuity.py`：节点 `(job, shot, moment)`、三类边、校验、稳定拓扑序、上下游闭包、维度收窄、渲染指纹；`templates/build.py` 与 `tools/storyboard_preview.py` 共用）。不新增 Skill、平行状态时间轴或独立质量门禁；剧情状态仍只由 `blocking.state_timeline` 与状态资产承载。

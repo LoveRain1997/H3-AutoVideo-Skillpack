@@ -181,6 +181,78 @@ class IncrementalCycleTests(unittest.TestCase):
         tools = Path(__file__).resolve().parents[1] / "tools"
         self.assertFalse((tools / ("execution" + "_context.py")).exists())
 
+    def test_next_is_read_only_and_matches_cli(self):
+        import project_cli
+        import hashlib
+        for route in ("dance", "drama", "motion_transfer", "galgame"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                write_json(root / "project.manifest.json", {"mode": route, "delivery_scope": "design_only"})
+
+                def snapshot():
+                    return {p: (p.stat().st_mtime_ns, hashlib.sha256(p.read_bytes()).hexdigest()
+                                if p.is_file() else None) for p in root.rglob("*")}
+
+                before = snapshot()
+                expected = project_cli.next_action(root, brief=True)
+                raw = subprocess.check_output([sys.executable, "-X", "utf8", "-B", str(REPO / "scripts/h3av.py"),
+                                               "task", "next", td, "--json", "--brief"])
+                self.assertEqual(expected, json.loads(raw))
+                project_cli.next_action(root)
+                self.assertEqual(before, snapshot())
+
+    def test_advance_compile_count_by_scope(self):
+        import artifact_compiler as ac
+        import project_cli
+        from unittest.mock import Mock
+        for scope, count in (("design_only", 0), ("prompts", 1)):
+            with self.subTest(scope=scope), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                from test_execution_efficiency import scaffold_dance_project
+                scaffold_dance_project(root)
+                write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": scope})
+                compute = Mock(return_value=("BLOCKED", [{"code": "TEST_STOP"}], {}))
+                with patch.dict(ac.COMPUTERS, {"dance": compute}), patch("gate._gate_reading_check", return_value=[]), \
+                        patch("gate.check_stage", return_value={"status": "PASS"}):
+                    doc = project_cli.advance_stage(root)
+                self.assertEqual(compute.call_count, count, doc)
+
+    def test_adjacent_scopes_share_contract_only_within_walk(self):
+        import gate
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            recorded = []
+
+            def evaluate(*args, **kwargs):
+                kwargs["on_record"](recorded.append)
+                return "PASS", [], [], {}
+
+            with patch.object(gate, "_gate_contract_check", side_effect=evaluate) as check, \
+                    patch.object(gate, "_gate_reading_check", return_value=[]) as read, \
+                    patch.object(gate, "_gate_format_check", return_value=("PASS", [], [])), \
+                    patch.object(gate, "_gate_scaffold_check", return_value=("PASS", [], [])):
+                results = list(gate.build_and_preflight(root, "dance", False, "full_music_mv"))
+                self.assertEqual([r["stage"] for r in results], ["build", "preflight"])
+                self.assertEqual(recorded, ["preflight"])
+                self.assertEqual(check.call_count, 1)
+                self.assertEqual(read.call_count, 2)
+
+    def test_audit_uses_one_prompt_digest(self):
+        import check_deliverables as cd
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path = root / "task/prompt-audit.md"
+            path.parent.mkdir()
+            path.write_text("NOT_RUN", encoding="utf-8")
+            with patch.object(cd, "prompt_set_digest", wraps=cd.prompt_set_digest) as digest, \
+                    patch.object(cd, "audit_basis", wraps=cd.audit_basis) as basis:
+                res = cd.Result()
+                cd._check_prompt_audit(path, res, root=root, route="dance")
+                basis.assert_called_once()
+                digest.assert_called_once()
+                self.assertTrue(res.errors)
+                self.assertNotIn("E_PROMPT_AUDIT_BASIS_UNAVAILABLE", [e["code"] for e in res.errors])
+
     def test_atomic_write_if_changed_noop_and_replace(self):
         with tempfile.TemporaryDirectory() as td:
             target = Path(td) / "out.md"
