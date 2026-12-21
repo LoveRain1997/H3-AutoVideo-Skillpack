@@ -33,8 +33,8 @@ python scripts/h3av.py image --project P approve --pack PACK --reviewer user --n
 ```
 
 1. `WRITE_STILL_PROMPTS` 给出 draft 和 missing。按每个 packet、同名 .raw.txt、适用的 .context.json 及导演的 still_design 写对应 UTF-8 .txt。保留选定时刻的事实、构图与叙事作用。每张只写一幅静止画面，角色用自然语言，参考用实际顺序的 `<image1>` 等；音轨、时间码、H3 标签及工作流字段留在工程。已有决定互相冲突时先修母稿。
-2. 重复第一条查看依赖计划。明确获准后才加 `--execute`。沿用同一 `--moment`、种子和候选数。默认 hero，运行时替代帧需要准确入口或出口时改用 entry 或 exit。多候选由用户选定后传 `--select STEM=N`。不得擅自授权近似替代。
-3. `AWAIT_USER_REVIEW` 返回 pack 路径。交用户查看该目录下的纯图片页和动作宫格。确认后用实际路径替换 PACK，据实记录反馈。只有用户明确要求主窗口读图并实际核对时才用 `--reviewer ai --ai-image-authorization "原话及范围"`。签发 `task/storyboard-preview.json` 后复查 build。独立提示词审核仍只读文字。
+2. 重复第一条查看依赖计划。先核对 shot_returns 中回切的叙事差异，不按相似度删镜。stills 为计划静帧数，new_candidates_upper 为本次新增候选上界，拼版、复用和重新选择不计入生成。可用 --max-new N 限制本次新增数，CHECK_IMAGE_BUDGET 时先核对范围。锁定 Tela 的工程实际预演后自动请求空闲的本机 ComfyUI 卸载，其他路线按需加 --release-idle。短剧 Tela CLI 首次渲染前核对最近输出是否属于本工程拼版。若出现 OOM，仅当未写出产物、空闲服务匹配且卸载后可用显存实测回升，才原参数重试一次。明确获准后才加 `--execute`。沿用同一 `--moment`、种子和候选数。独立静帧默认 2 路并发（`--workers 1|2`，有视觉依赖链的仍按顺序）；短剧已有执行回执时预演同时后台核对执行输入，结果见 execution_inputs。默认 hero，运行时替代帧需要准确入口或出口时改用 entry 或 exit。多候选由用户选定后传 `--select STEM=N`。不得擅自授权近似替代。
+3. `AWAIT_USER_REVIEW` 返回 pack 路径。交用户查看该目录下的纯图片页和动作宫格。确认后用实际路径替换 PACK，据实记录反馈。两种审核都需用户在本机交互确认，禁止代点。无人值守时停在此处。旧回执缺交互记录时复核原拼版再签发，无需重画。只有用户明确要求主窗口读图并实际核对时才用 `--reviewer ai --ai-image-authorization "原话及范围"`。签发 `task/storyboard-preview.json` 后复查 build。独立提示词审核仍只读文字。
 4. 普通预演保持 preview_only。导演声明 required_model_input 时，经用户确认的动作图按 action_storyboard 用途登记，按编译的 Picture 号说明是同一主体的连续动作参考，正文时间轴决定动作。重新构建、复用有效渲染、拼版并确认。动作宫格不充当首尾帧。
 
 ## 局部恢复

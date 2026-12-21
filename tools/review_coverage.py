@@ -7,6 +7,9 @@ import re
 from pathlib import Path
 
 INDEPENDENT_VIDEO_ROUTES = frozenset({"dance", "drama"})
+REQUEST_ROLE = "prompt_art_review/v2"
+LEGACY_REQUEST_ROLE = "prompt_art_review/v1"
+EVIDENCE_DIR_REL = "task/reviews/prompt-review-calls"
 
 
 def targets(root, route):
@@ -50,10 +53,17 @@ def prose_present(text):
                for line in text.splitlines())
 
 
-def coverage_errors(text, expected, basis_sha256=None):
-    """Verify explicit batch scope, currentness and presence of review prose."""
+def coverage_errors(text, expected, basis_sha256=None, *, historical_bases=None):
+    """Verify explicit batch scope, currentness and presence of review prose.
+
+    ``historical_bases`` lists basis digests of older signed independent calls
+    that the final verifier has already validated as still covering unchanged
+    current targets.  A batch signed under such a digest is not stale; the
+    current-round summary batch still has to match ``basis_sha256``.
+    """
     errors = []
     covered = set()
+    historical_bases = set(historical_bases or ())
     marks = list(re.finditer(r"(?m)^审核批次\s*[:：]\s*(.+)$", text))
     if not marks:
         errors.append(issue("COVERAGE_MISSING", "No reviewed batch declared; perform actual review."))
@@ -63,7 +73,8 @@ def coverage_errors(text, expected, basis_sha256=None):
             files = row["files"]
             if not isinstance(files, dict) or not files or not all(isinstance(k, str) and isinstance(v, str) for k, v in files.items()):
                 raise ValueError("files must map reviewed paths to SHA256")
-            if basis_sha256 is not None and row.get("basis_sha256") != basis_sha256:
+            if basis_sha256 is not None and row.get("basis_sha256") != basis_sha256 \
+                    and row.get("basis_sha256") not in historical_bases:
                 errors.append(issue("BATCH_BASIS_STALE", f"batch {i+1}: review basis changed; re-review affected design"))
             if row.get("status") != "PASS":
                 errors.append(issue("COVERAGE_NOT_PASS", f"batch {i+1}: {row.get('status')!r}"))
@@ -130,14 +141,23 @@ _INSTRUCTION_TAIL = (
     "不设镜数或风格配额，不逐镜交表，不代签 G1。"
     "只返回 JSON 对象，字段 g2_status、g3_status（PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED）、"
     "g2_coverage（实际已审提示词路径数组）、g2、g3（简短非空文本）。")
+_INCREMENTAL_NOTE = (
+    " 本轮是增量复审：只把 prompts 中列出的正文作为 G2 必须覆盖的复核对象；"
+    "context_prompts 与 affected_handoffs 只提供动作母题、角色、音乐结构、相邻交接和全局风格的上下文，"
+    "不计入本轮 g2_coverage，也不得把未提供正文的段落写成新结论。"
+    "G3 仍按全片艺术一致性、音乐、舞句/动力与摄影关系判断，但只说明本轮变更及其影响范围的接缝与整体一致性，"
+    "不重复 G2；已有历史审核证据覆盖且未受影响的段落直接沿用，不重签、不伪造新结论。"
+    "首审和增量复审只调整本轮任务范围，不改变 G2 批次正文与 G3 全片一致性的职责划分。")
 _G3_DRAMA = "沿全片核对因果、人物知情变化、空间轴线、身份、道具和声音接缝，指出前后镜头证据。"
 _G3_OTHER = "通看音乐结构、舞句发展和接缝，查动作重启、方向跳变、身体动力被摄影抵消及主题是否兑现。"
 _G3_RULE = _G3_DRAMA + _G3_OTHER
+REVIEW_MODES = ("full", "incremental")
 _REQUEST_FORMAT_CONTRACT = {
-    "role": "prompt_art_review/v1",
+    "role": REQUEST_ROLE,
     "serialization": "json-object",
-    "fields": ("role", "route", "brief", "prompts", "review_targets",
-               "prompt_sha256", "basis_sha256", "instruction"),
+    "fields": ("role", "route", "review_mode", "brief", "prompts", "context_prompts",
+               "affected_handoffs", "review_targets", "prompt_sha256", "basis_sha256",
+               "design_sha256", "review_policy_sha256", "target_rules_sha256", "instruction"),
 }
 
 
@@ -148,31 +168,478 @@ def request_format_sha256():
     return hashlib.sha256(raw).hexdigest()
 
 
-def review_rule_sha256(route=None):
-    """Hash review rules/questions/lenses: a change requires scoped re-review."""
-    contract = {
+def _rule_contract(route=None, focus=None):
+    if focus is None:
+        questions = _QUESTIONS
+    else:
+        questions = {k: _QUESTIONS[k] for k in sorted(set(focus)) if k in _QUESTIONS}
+    return {
         "instruction_head": _INSTRUCTION_HEAD, "instruction_tail": _INSTRUCTION_TAIL,
-        "g3_rule": _G3_RULE, "questions": _QUESTIONS,
-        "lenses": ART_LENS if route is None else {"route": route, "lens": ART_LENS[route]},
+        "incremental_note": _INCREMENTAL_NOTE,
+        "g3_rule": _G3_RULE, "questions": questions,
+        "lenses": ART_LENS if route is None else {"route": route, "lens": ART_LENS.get(route, "")},
     }
-    raw = json.dumps(contract, ensure_ascii=False, sort_keys=True,
+
+
+def review_rule_sha256(route=None, *, focus=None):
+    """Hash review rules/questions/lenses: a change requires scoped re-review."""
+    raw = json.dumps(_rule_contract(route, focus), ensure_ascii=False, sort_keys=True,
                      separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def target_review_rule_sha256(route, focus):
+    """Per-target rule fingerprint: question edits invalidate only targets using them."""
+    return review_rule_sha256(route if route in ART_LENS else None, focus=focus)
+
+
+def target_focus(basis, route, target):
+    review = basis.get(f"{route}_review") or {}
+    keys = set()
+    for shot in review.get("shots") or []:
+        if isinstance(shot, dict) and shot.get("prompt") == target:
+            keys.update(shot.get("focus") or [])
+    keys = {k for k in keys if k in _QUESTIONS}
+    if not keys:
+        keys = set(_QUESTIONS)
+    return sorted(keys)
 
 
 def _instruction(route):
     return _INSTRUCTION_HEAD + ART_LENS[route] + _INSTRUCTION_TAIL
 
 
-def art_request(root, basis, route):
-    """Independent readers only receive the authored model text and artistic brief."""
+def _instruction_for(route, mode):
+    base = _instruction(route)
+    return base if mode == "full" else base + _INCREMENTAL_NOTE
+
+
+def _sequence_key(value):
+    match = re.search(r"(\d+)\.md$", str(value))
+    return (int(match[1]) if match else 10 ** 9, str(value))
+
+
+def _json_doc(root, rel):
+    path = root / rel
+    if not path.is_file() or not path.resolve().is_relative_to(root):
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+
+
+def _as_text_set(value):
+    if not value:
+        return set()
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, dict):
+        return {str(k) for k in value}
+    if isinstance(value, list):
+        out = set()
+        for item in value:
+            if isinstance(item, (str, int, float)):
+                out.add(str(item))
+            elif isinstance(item, dict):
+                for key in ("id", "character_id", "shot_id", "line_id", "name"):
+                    if item.get(key) is not None:
+                        out.add(str(item[key]))
+                        break
+        return out
+    return set()
+
+
+def _dependency_graph(root, route, targets, ordered):
+    """Structured handoff/dependency graph; no semantic guessing from prose."""
+    root = Path(root).resolve()
+    ordered = list(ordered)
+    seq = {name: _sequence_key(name)[0] for name in ordered}
+    meta = {name: {"index": seq[name], "id": Path(name).stem, "motion": set(),
+                   "subjects": set(), "music_section": None, "scene": None,
+                   "shots": set(), "lines": set()} for name in ordered}
+
+    def target_for_index(index):
+        for name in ordered:
+            if seq[name] == index:
+                return name
+        return None
+
+    if route == "dance":
+        storyboard = _json_doc(root, "task/storyboard.json") or {}
+        segments = storyboard.get("segments") or []
+        seg_target = {}
+        previous_of = {}
+        for i, segment in enumerate(segments, 1):
+            target = target_for_index(i)
+            if target is None or not isinstance(segment, dict):
+                continue
+            seg_id = str(segment.get("id") or meta[target]["id"])
+            meta[target]["id"] = seg_id
+            seg_target[seg_id] = target
+            previous_of[target] = seg_id
+            prep = segment.get("entry_preparation")
+            tradeoff = (prep or {}).get("boundary_tradeoff") if isinstance(prep, dict) else None
+            if isinstance(tradeoff, dict) and tradeoff.get("previous_job"):
+                meta[target]["explicit_previous"] = str(tradeoff["previous_job"])
+            for shot in segment.get("shots") or []:
+                if not isinstance(shot, dict):
+                    continue
+                meta[target]["motion"].update(_as_text_set(shot.get("motion_refs")))
+                meta[target]["subjects"].update(_as_text_set(shot.get("subject")))
+                meta[target]["subjects"].update(_as_text_set(shot.get("characters")))
+                meta[target]["subjects"].update(_as_text_set(shot.get("character_ids")))
+        composition = _json_doc(root, "task/dance-composition.json") or {}
+        for segment in composition.get("segments") or []:
+            if not isinstance(segment, dict):
+                continue
+            target = seg_target.get(str(segment.get("id")))
+            if target is None:
+                continue
+            meta[target]["motion"].update(_as_text_set(segment.get("motions") and [
+                m.get("id") for m in segment.get("motions") or [] if isinstance(m, dict)]))
+            meta[target]["subjects"].update(_as_text_set(segment.get("visual_subject")))
+            if segment.get("section_role"):
+                meta[target]["section_role"] = str(segment["section_role"])
+            for shot in segment.get("shots") or []:
+                if isinstance(shot, dict):
+                    meta[target]["motion"].update(_as_text_set(shot.get("motion_refs")))
+                    meta[target]["subjects"].update(_as_text_set(shot.get("subject")))
+        music = _json_doc(root, "task/music-analysis.json") or {}
+        full = music.get("full_analysis") if isinstance(music.get("full_analysis"), dict) else {}
+        for section in full.get("section_readings") or []:
+            if not isinstance(section, dict):
+                continue
+            for item in section.get("manifest_ranges") or []:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("segment_id") in seg_target:
+                    meta[seg_target[item["segment_id"]]]["music_section"] = str(section.get("id"))
+    elif route == "drama":
+        plan = _json_doc(root, "task/drama/drama-plan.json") or {}
+        index = 0
+        for scene_no, scene in enumerate(plan.get("scenes") or [], 1):
+            if not isinstance(scene, dict):
+                continue
+            scene_chars = set()
+            for key in ("characters", "character_ids", "cast"):
+                scene_chars.update(_as_text_set(scene.get(key)))
+            for job in scene.get("jobs") or []:
+                index += 1
+                target = target_for_index(index)
+                if target is None or not isinstance(job, dict):
+                    continue
+                meta[target]["id"] = str(job.get("job_id") or meta[target]["id"])
+                meta[target]["scene"] = str(scene_no)
+                meta[target]["shots"].update(_as_text_set(job.get("shot_refs")))
+                meta[target]["lines"].update(_as_text_set(job.get("line_ids")))
+                meta[target]["subjects"].update(scene_chars)
+                for key in ("characters", "character_ids", "cast"):
+                    meta[target]["subjects"].update(_as_text_set(job.get(key)))
+
+    edges = {name: {} for name in ordered}
+
+    def add(left, right, kind, detail):
+        if left == right or left not in edges or right not in edges:
+            return
+        key = (right, kind)
+        edges[left].setdefault(key, {"target": left, "context": right, "kind": kind, "detail": detail})
+
+    # Ordered boundaries: explicit previous_job wins, otherwise index adjacency.
+    for i, name in enumerate(ordered):
+        prev_name = ordered[i - 1] if i > 0 else None
+        next_name = ordered[i + 1] if i + 1 < len(ordered) else None
+        if prev_name:
+            add(prev_name, name, "adjacent", f"{meta[prev_name]['id']} -> {meta[name]['id']} boundary")
+            add(name, prev_name, "adjacent", f"{meta[prev_name]['id']} -> {meta[name]['id']} boundary")
+        if next_name:
+            add(name, next_name, "adjacent", f"{meta[name]['id']} -> {meta[next_name]['id']} boundary")
+            add(next_name, name, "adjacent", f"{meta[name]['id']} -> {meta[next_name]['id']} boundary")
+    if route == "dance":
+        by_id = {meta[name]["id"]: name for name in ordered}
+        for name in ordered:
+            prev_id = meta[name].get("explicit_previous")
+            if prev_id and prev_id in by_id and by_id[prev_id] != name:
+                prev_name = by_id[prev_id]
+                add(name, prev_name, "adjacent", f"{prev_id} -> {meta[name]['id']} boundary")
+                add(prev_name, name, "adjacent", f"{prev_id} -> {meta[name]['id']} boundary")
+
+    def shared_nearest(kind, attr):
+        groups = {}
+        for name in ordered:
+            for value in sorted(meta[name].get(attr) or []):
+                if value:
+                    groups.setdefault(value, []).append(name)
+        for value, members in groups.items():
+            if len(members) < 2:
+                continue
+            for pos, name in enumerate(members):
+                before = members[pos - 1] if pos > 0 else None
+                after = members[pos + 1] if pos + 1 < len(members) else None
+                for other in (before, after):
+                    if other:
+                        detail = f"{kind}:{value}"
+                        add(name, other, kind, detail)
+                        add(other, name, kind, detail)
+
+    for name in ordered:
+        if meta[name].get("music_section") is not None:
+            meta[name]["_music"] = {meta[name]["music_section"]}
+        if meta[name].get("scene") is not None:
+            meta[name]["_scene"] = {meta[name]["scene"]}
+    shared_nearest("motion_motif", "motion")
+    shared_nearest("character", "subjects")
+    shared_nearest("music_section", "_music")
+    shared_nearest("scene_continuity", "_scene")
+    shared_nearest("shot_continuity", "shots")
+    shared_nearest("line_continuity", "lines")
+    result = {}
+    for name in ordered:
+        rows = list(edges[name].values())
+        rows.sort(key=lambda row: (_sequence_key(row["context"]), row["kind"], row["detail"]))
+        result[name] = rows
+    return result
+
+
+def _handoffs_for(graph, required, context):
+    allowed = set(required) | set(context)
+    rows = {}
+    for target in sorted(required, key=_sequence_key):
+        for edge in graph.get(target, []):
+            if edge["context"] not in allowed:
+                continue
+            item = {"target": target, "context": edge["context"],
+                    "kind": edge["kind"], "detail": edge["detail"]}
+            rows[(target, edge["context"], edge["kind"], edge["detail"])] = item
+    return sorted(rows.values(), key=lambda row: (
+        _sequence_key(row["target"]), _sequence_key(row["context"]), row["kind"], row["detail"]))
+
+
+def evaluate_evidence(root, route, basis):
+    """Verify immutable signed call records and keep only still-valid coverage.
+
+    Original signed requests/responses are never rewritten.  Old evidence for an
+    unchanged target remains valid even after the overall prompt digest changes.
+    """
+    import review_receipt as rr
+    root = Path(root).resolve()
+    records = rr.read_evidence_records(root)
+    # Stable chronological order: a newer valid signed call owns a target when
+    # two signed calls both cover it (re-review without intervening change).
+    records = sorted(records, key=lambda row: (
+        str(row.get("recorded_at") or "") if isinstance(row, dict) else "",
+        str(row.get("call_id") or "") if isinstance(row, dict) else ""))
+    targets = dict(basis.get("review_targets") or {})
+    comp = basis.get("basis_components") or {}
+    design = comp.get("design_sha256")
+    policy = comp.get("review_policy_sha256")
+    state = {"records": len(records), "verified_calls": [], "coverage": {},
+             "tampered": [], "unverified": [], "historical_bases": set(), "errors": []}
+    seen_call_ids = set()
+    for record in records:
+        if not isinstance(record, dict) or record.get("_invalid"):
+            state["tampered"].append({"call_id": None, "reason": "evidence record file unreadable or malformed"})
+            state["errors"].append(issue("EVIDENCE_TAMPERED", "独立审核证据文件损坏或被改写"))
+            continue
+        request = record.get("request")
+        response = record.get("response")
+        if not isinstance(request, dict) or not isinstance(response, dict):
+            state["tampered"].append({"call_id": record.get("call_id"), "reason": "request/response missing"})
+            state["errors"].append(issue("EVIDENCE_TAMPERED", "独立审核证据缺少原始请求或返回内容"))
+            continue
+        if request.get("route") != route:
+            continue
+        call_id = record.get("call_id") or request.get("call_id")
+        if isinstance(call_id, str) and call_id:
+            if call_id in seen_call_ids:
+                state["tampered"].append({"call_id": call_id, "reason": "duplicate call_id evidence record"})
+                state["errors"].append(issue("EVIDENCE_TAMPERED", f"独立审核调用证据重复: {call_id}"))
+                continue
+            seen_call_ids.add(call_id)
+        host_state = rr.evidence_state(record)
+        if host_state in ("NO_KEY", "NO_SIGNATURE", "NO_VERIFIER"):
+            state["unverified"].append({"call_id": call_id, "state": host_state})
+            continue
+        if host_state not in ("VERIFIED", "HOST_RECORDED"):
+            state["tampered"].append({"call_id": call_id, "state": host_state})
+            state["errors"].append(issue("EVIDENCE_TAMPERED", f"独立审核记录损坏或签名无效: {call_id}"))
+            continue
+        try:
+            if not request.get("call_id") or (record.get("call_id") not in (None, request.get("call_id"))):
+                raise ValueError("call_id mismatch")
+            if not isinstance(response.get("g2_coverage"), list) or \
+                    len(set(response["g2_coverage"])) != len(response["g2_coverage"]) or \
+                    not all(isinstance(p, str) for p in response["g2_coverage"]):
+                raise ValueError("invalid g2_coverage")
+            if not isinstance(response.get("g2"), str) or not response["g2"].strip():
+                raise ValueError("missing g2 evidence")
+            if not isinstance(response.get("g3"), str) or not response["g3"].strip():
+                raise ValueError("missing g3 evidence")
+            request_targets = request.get("review_targets")
+            request_prompts = request.get("prompts")
+            if not isinstance(request_targets, dict) or not isinstance(request_prompts, dict):
+                raise ValueError("request targets missing")
+            if set(request_targets) != set(request_prompts):
+                raise ValueError("request targets and prompt bodies differ")
+            covered = set(response["g2_coverage"])
+            if not covered <= set(request_prompts):
+                raise ValueError("coverage includes paths not present in the signed request")
+            if response.get("g2_status") == "PASS" and covered != set(request_prompts):
+                raise ValueError("G2 PASS does not cover the signed request targets")
+            for path in covered:
+                if path in targets and request_targets.get(path) == targets.get(path) and path.endswith(".md"):
+                    current_body = _prompt_bodies(root, {path: targets[path]})[path]
+                    if request_prompts.get(path) != current_body:
+                        raise ValueError("signed prompt body differs from current prompt: " + path)
+            role = request.get("role")
+            if role == REQUEST_ROLE:
+                if request.get("review_mode") not in REVIEW_MODES:
+                    raise ValueError("invalid review_mode")
+                context_prompts = request.get("context_prompts")
+                if not isinstance(context_prompts, dict) or \
+                        set(context_prompts) & set(request_prompts):
+                    raise ValueError("invalid context_prompts")
+                rule_map = request.get("target_rules_sha256")
+                if not isinstance(rule_map, dict) or set(rule_map) != set(request_targets):
+                    raise ValueError("target_rules_sha256 does not cover request targets")
+                design_ok = request.get("design_sha256") == design and \
+                    request.get("review_policy_sha256") == policy
+            elif role == LEGACY_REQUEST_ROLE:
+                design_ok = request.get("basis_sha256") == basis.get("basis_sha256") and \
+                    request.get("prompt_sha256") == basis.get("prompt_sha256")
+                rule_map = None
+            else:
+                raise ValueError("unsupported request role")
+        except (TypeError, ValueError, KeyError, AttributeError) as exc:
+            state["tampered"].append({"call_id": call_id, "reason": str(exc)})
+            state["errors"].append(issue("EVIDENCE_INVALID", f"独立审核证据结构无效: {call_id}: {exc}"))
+            continue
+        valid_targets = []
+        if response.get("g2_status") == "PASS" and design_ok:
+            for path in sorted(covered, key=_sequence_key):
+                if path not in targets:
+                    continue
+                if request["review_targets"].get(path) != targets[path]:
+                    continue
+                if rule_map is not None:
+                    rule_digest = target_review_rule_sha256(route, target_focus(basis, route, path))
+                    if rule_map.get(path) != rule_digest:
+                        continue
+                valid_targets.append(path)
+                state["coverage"][path] = {
+                    "call_id": call_id, "basis_sha256": request.get("basis_sha256"),
+                    "hash": targets[path],
+                }
+        state["verified_calls"].append({
+            "call_id": call_id, "role": role, "assurance": host_state, "review_mode": request.get("review_mode"),
+            "basis_sha256": request.get("basis_sha256"),
+            "g2_status": response.get("g2_status"), "g3_status": response.get("g3_status"),
+            "valid_targets": valid_targets, "request": request, "response": response,
+        })
+        # A current target belongs to exactly one still-valid call (the newest one).
+    # Historical batches rendered from valid_targets stay disjoint and sum to the
+    # full current audit set without duplicating a path across batches.
+    winner = {}
+    for call_row in state["verified_calls"]:
+        for path in call_row["valid_targets"]:
+            winner[path] = call_row["call_id"]
+    coverage = {}
+    for call_row in state["verified_calls"]:
+        call_row["valid_targets"] = [
+            p for p in call_row["valid_targets"] if winner.get(p) == call_row["call_id"]]
+        for path in call_row["valid_targets"]:
+            coverage[path] = {
+                "call_id": call_row["call_id"],
+                "basis_sha256": call_row.get("basis_sha256"),
+                "hash": targets[path],
+            }
+        if call_row["valid_targets"] and isinstance(call_row.get("basis_sha256"), str):
+            state["historical_bases"].add(call_row["basis_sha256"])
+    state["coverage"] = coverage
+    state["historical_bases"] = sorted(state["historical_bases"])
+    return state
+
+
+def combined_audit_status(root, route, basis, evidence=None):
+    evidence = evidence if evidence is not None else evaluate_evidence(root, route, basis)
+    targets = dict(basis.get("review_targets") or {})
+    missing = [name for name in sorted(set(targets) - set(evidence["coverage"]), key=_sequence_key)]
+    errors = list(evidence["errors"])
+    if missing:
+        errors.append(issue("INCREMENTAL_INCOMPLETE",
+                            "独立审核证据未覆盖全部当前目标: " + ", ".join(missing)))
+    return {"records": evidence["records"], "verified_calls": evidence["verified_calls"],
+            "coverage": evidence["coverage"], "missing": missing,
+            "tampered": evidence["tampered"], "unverified": evidence["unverified"],
+            "historical_bases": evidence["historical_bases"], "errors": errors,
+            "complete": bool(targets) and not missing and not evidence["errors"]}
+
+
+def review_scope(root, basis, route, *, evidence=None):
+    """Deterministically decide first-review vs minimal incremental scope."""
+    root = Path(root).resolve()
+    targets = dict(basis.get("review_targets") or {})
+    ordered = sorted(targets, key=_sequence_key)
+    if not targets:
+        return {"status": "NO_TARGETS", "review_mode": "covered", "required": [],
+                "context": [], "affected_handoffs": [], "coverage": {}, "evidence": evidence or {},
+                "g1_required": False, "g2_required": False, "g3_required": False}
+    if route not in INDEPENDENT_VIDEO_ROUTES:
+        return {"status": "REVIEW_REQUIRED", "review_mode": "full", "required": ordered,
+                "context": [], "affected_handoffs": [], "coverage": {}, "evidence": evidence or {},
+                "g1_required": True, "g2_required": True, "g3_required": True}
+    ev = evidence if evidence is not None else evaluate_evidence(root, route, basis)
+    stale = [name for name in ordered if name not in ev["coverage"]]
+    if not stale:
+        return {"status": "COVERED", "review_mode": "covered", "required": [],
+                "context": [], "affected_handoffs": [], "coverage": ev["coverage"], "evidence": ev,
+                "g1_required": False, "g2_required": False, "g3_required": False}
+    if not ev["coverage"]:
+        return {"status": "REVIEW_REQUIRED", "review_mode": "full", "required": ordered,
+                "context": [], "affected_handoffs": [], "coverage": {}, "evidence": ev,
+                "g1_required": True, "g2_required": True, "g3_required": True}
+    graph = _dependency_graph(root, route, targets, ordered)
+    required = set(stale)
+    context = set()
+    for target in stale:
+        for edge in graph.get(target, []):
+            other = edge["context"]
+            if other in targets and other not in required:
+                context.add(other)
+    handoffs = _handoffs_for(graph, required, context)
+    return {"status": "REVIEW_REQUIRED", "review_mode": "incremental",
+            "required": stale, "context": sorted(context, key=_sequence_key),
+            "affected_handoffs": handoffs, "coverage": ev["coverage"], "evidence": ev,
+            "g1_required": False, "g2_required": True, "g3_required": True}
+
+
+def _artistic_brief(basis, route):
+    intent = (basis.get("director_intent") or {}).get("intent") or {}
+    brief = {k: intent[k] for k in ("creative_goal", "style_brief", "rhythm",
+                                     "creative_priorities", "scoped_exceptions")
+             if intent.get(k)}
+    if route == "dance":
+        policy = ((basis.get("dance_review") or {}).get("singing") or {}).get("policy")
+        if policy in ("none", "selected", "full"):
+            brief["singing"] = policy
+
+    def artistic_text(value):
+        if isinstance(value, dict):
+            return {k: artistic_text(v) for k, v in value.items()
+                    if k not in ("file", "path", "url", "assets", "references", "shot_groups")}
+        if isinstance(value, list):
+            return [artistic_text(v) for v in value]
+        if isinstance(value, str) and re.search(r"(?i)(?:data:image/|https?://|\.(?:png|jpe?g|webp|gif|bmp)\b)", value):
+            return "[素材路径省略]"
+        return value
+    return artistic_text(brief)
+
+
+def _prompt_bodies(root, target_map):
     from h3_rules.prompt_contract import parse_prompt
     root = Path(root).resolve()
     prompts = {}
-    def sequence(pair):
-        number = re.search(r"(\d+)\.md$", pair[0])
-        return int(number[1]) if number else 0
-    for name, digest in sorted(basis["review_targets"].items(), key=sequence):
+    for name, digest in sorted(target_map.items(), key=lambda pair: _sequence_key(pair[0])):
         path = (root / name).resolve()
         if not path.is_relative_to(root / "prompts") or path.suffix != ".md":
             raise ValueError("invalid prompt path")
@@ -184,38 +651,111 @@ def art_request(root, basis, route):
         if not parsed.body:
             raise ValueError(f"{name} 缺少 H3 正文，先完成提示词合同检查")
         prompts[name] = parsed.body
-    intent = (basis.get("director_intent") or {}).get("intent") or {}
-    brief = {k: intent[k] for k in ("creative_goal", "style_brief", "rhythm",
-                                     "creative_priorities", "scoped_exceptions")
-             if intent.get(k)}
-    # The engineering snapshot stays in the parent. Do not export paths via free-form intent.
-    def artistic_text(value):
-        if isinstance(value, dict):
-            return {k: artistic_text(v) for k, v in value.items()
-                    if k not in ("file", "path", "url", "assets", "references", "shot_groups")}
-        if isinstance(value, list):
-            return [artistic_text(v) for v in value]
-        if isinstance(value, str) and re.search(r"(?i)(?:data:image/|https?://|\.(?:png|jpe?g|webp|gif|bmp)\b)", value):
-            return "[素材路径省略]"
-        return value
-    if route == "dance":
-        policy = ((basis.get("dance_review") or {}).get("singing") or {}).get("policy")
-        if policy in ("none", "selected", "full"):
-            brief["singing"] = policy
-    brief = artistic_text(brief)
-    return {"role": "prompt_art_review/v1", "route": route, "brief": brief,
-            "prompts": prompts, "review_targets": basis["review_targets"],
+    return prompts
+
+
+def art_request(root, basis, route, *, scope=None):
+    """Independent readers only receive scoped authored text, brief and handoffs."""
+    root = Path(root).resolve()
+    targets = dict(basis["review_targets"])
+    scope = scope if scope is not None else review_scope(root, basis, route)
+    mode = scope["review_mode"]
+    if mode == "covered":
+        required, context = [], []
+    elif mode == "full":
+        required = sorted(targets, key=_sequence_key)
+        context = []
+    else:
+        required = list(scope["required"])
+        context = list(scope["context"])
+    prompts = _prompt_bodies(root, {p: targets[p] for p in required if p.endswith(".md")})
+    context_prompts = _prompt_bodies(root, {p: targets[p] for p in context if p.endswith(".md")})
+    comp = basis.get("basis_components") or {}
+    target_rules = {p: target_review_rule_sha256(route, target_focus(basis, route, p))
+                    for p in required}
+    handoffs = list(scope.get("affected_handoffs") or []) if mode == "incremental" else []
+    return {"role": REQUEST_ROLE, "route": route, "review_mode": mode,
+            "brief": _artistic_brief(basis, route),
+            "prompts": prompts, "context_prompts": context_prompts,
+            "affected_handoffs": handoffs,
+            "review_targets": {p: targets[p] for p in required},
             "prompt_sha256": basis["prompt_sha256"], "basis_sha256": basis["basis_sha256"],
-            "instruction": _instruction(route)}
+            "design_sha256": comp.get("design_sha256"),
+            "review_policy_sha256": comp.get("review_policy_sha256"),
+            "target_rules_sha256": target_rules,
+            "instruction": _instruction_for(route, mode if mode in REVIEW_MODES else "full")}
 
 
 def verify_packet(raw, basis, route, root):
     packet = json.loads(raw)
     if not isinstance(packet, dict):
         raise ValueError("invalid prompt review request")
+    packet = dict(packet)
     packet.pop("call_id", None)
-    if packet != art_request(root, basis, route):
-        raise ValueError("艺术审核请求须仅包含当前意图、完整提示词正文和审核范围")
+    if set(packet) != set(_REQUEST_FORMAT_CONTRACT["fields"]):
+        raise ValueError("艺术审核请求字段集合不符合当前请求合同")
+    if packet.get("role") != REQUEST_ROLE or packet.get("route") != route:
+        raise ValueError("艺术审核请求角色或业务路线不一致")
+    mode = packet.get("review_mode")
+    if mode not in REVIEW_MODES:
+        raise ValueError("艺术审核请求的 review_mode 无效")
+    targets = dict(basis.get("review_targets") or {})
+    comp = basis.get("basis_components") or {}
+    if packet.get("basis_sha256") != basis.get("basis_sha256") or \
+            packet.get("prompt_sha256") != basis.get("prompt_sha256"):
+        raise ValueError("艺术审核请求绑定的提示词或依据哈希已过期")
+    if packet.get("design_sha256") != comp.get("design_sha256") or \
+            packet.get("review_policy_sha256") != comp.get("review_policy_sha256"):
+        raise ValueError("艺术审核请求的设计依据或审核政策指纹已过期")
+    request_targets = packet.get("review_targets")
+    prompts = packet.get("prompts")
+    context = packet.get("context_prompts")
+    if not isinstance(request_targets, dict) or not request_targets or \
+            not isinstance(prompts, dict) or not isinstance(context, dict):
+        raise ValueError("艺术审核请求缺少 review_targets/prompts/context_prompts")
+    if set(request_targets) != set(prompts):
+        raise ValueError("prompts 必须与 review_targets 一一对应")
+    if set(context) & set(prompts) or any(p not in targets for p in set(context) | set(prompts)):
+        raise ValueError("上下文提示词不得与复核目标重叠或越出当前目标")
+    for p, digest in request_targets.items():
+        if targets.get(p) != digest:
+            raise ValueError("艺术审核请求目标哈希已过期: " + p)
+    body_sources = {**prompts, **context}
+    for p, body in body_sources.items():
+        expected = _prompt_bodies(root, {p: targets[p]})[p]
+        if body != expected:
+            raise ValueError("艺术审核请求正文与当前提示词不一致: " + p)
+    if mode == "full":
+        if set(request_targets) != set(targets) or context:
+            raise ValueError("首审必须覆盖全部当前目标且不得夹带增量上下文")
+        if packet.get("affected_handoffs") != []:
+            raise ValueError("首审请求的 affected_handoffs 必须为空")
+    else:
+        handoffs = packet.get("affected_handoffs")
+        if not isinstance(handoffs, list):
+            raise ValueError("incremental 请求缺少 affected_handoffs 列表")
+        scope = review_scope(root, basis, route)
+        if scope["status"] == "REVIEW_REQUIRED" and scope["review_mode"] == "full":
+            raise ValueError("存在全局变更或尚无有效审核证据，必须首审全片")
+        if scope["review_mode"] == "incremental":
+            missing = set(scope["required"]) - set(request_targets)
+            if missing:
+                raise ValueError("增量请求遗漏必要复审目标: " + ", ".join(sorted(missing)))
+        graph = _dependency_graph(root, route, targets, sorted(targets, key=_sequence_key))
+        expected_handoffs = _handoffs_for(graph, set(request_targets), set(context))
+        if handoffs != expected_handoffs:
+            raise ValueError("affected_handoffs 与当前依赖范围不一致")
+    tr = packet.get("target_rules_sha256")
+    if not isinstance(tr, dict) or set(tr) != set(request_targets):
+        raise ValueError("target_rules_sha256 必须覆盖本轮全部复核目标")
+    for p, digest in tr.items():
+        if digest != target_review_rule_sha256(route, target_focus(basis, route, p)):
+            raise ValueError("审核规则指纹已过期: " + p)
+    if packet.get("brief") != _artistic_brief(basis, route):
+        raise ValueError("艺术审核请求 brief 与当前导演意图不一致")
+    if packet.get("instruction") != _instruction_for(route, mode):
+        raise ValueError("艺术审核请求 instruction 与当前审核模式不一致")
+    return True
 
 
 def _focus(review, route):
@@ -392,7 +932,7 @@ def drama_errors(parts, review):
     return shot_errors(parts, review, "drama")
 
 
-def video_section_errors(parts, root, route, *, basis_sha256=None):
+def video_section_errors(parts, root, route, *, basis_sha256=None, historical_bases=None):
     if not parts:
         return [issue("SECTION_ORDER", "G1/G2/G3 must each occur once in order")]
     errors = []
@@ -401,7 +941,8 @@ def video_section_errors(parts, root, route, *, basis_sha256=None):
             errors.append(issue(label + "_EMPTY", label + " has no review evidence"))
     if route in ("dance", "drama", "motion_transfer"):
         try:
-            errors += coverage_errors(parts["G2"], targets(root, route), basis_sha256)
+            errors += coverage_errors(parts["G2"], targets(root, route), basis_sha256,
+                                      historical_bases=historical_bases)
             if route in INDEPENDENT_VIDEO_ROUTES:
                 review = shot_review(root, route)
                 errors += [issue("SINGING", detail) for detail in review.get("singing", {}).get("errors", [])]
@@ -706,6 +1247,14 @@ def sync_pending(root, basis, *, create_missing: bool = True):
     if new_format_comp:
         head_changed |= replace_optional("请求包格式 SHA256", new_format_comp)
     design = design_changed or rules_changed
+    historical_bases, valid_coverage = set(), set()
+    if basis.get("route") in INDEPENDENT_VIDEO_ROUTES and not design:
+        try:
+            ev = evaluate_evidence(root, basis["route"], basis)
+            historical_bases = set(ev.get("historical_bases") or ())
+            valid_coverage = set(ev.get("coverage") or ())
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            historical_bases, valid_coverage = set(), set()
     mechanical_migrations = []
     # Mechanical request-pointer migration: only when the rebuilt packet verifies
     # against the current basis.  This never restores a semantic verdict.
@@ -746,6 +1295,13 @@ def sync_pending(root, basis, *, create_missing: bool = True):
             return ""
         seen.update(files)
         current = {name: targets[name] for name in files}
+        if (not design and basis.get("route") in INDEPENDENT_VIDEO_ROUTES
+                and row.get("basis_sha256") != basis["basis_sha256"]
+                and row.get("basis_sha256") in historical_bases
+                and files == current and set(files) <= valid_coverage):
+            # Unchanged targets stay covered by an older verified signed call;
+            # keep the original signed batch basis instead of rewriting its fact.
+            return m[0]
         stale = [name for name, digest in files.items() if current[name] != digest]
         unknown_hash = [name for name, digest in files.items() if not digest or "<" in str(digest)]
         for name in sorted(set(stale) | set(unknown_hash)):

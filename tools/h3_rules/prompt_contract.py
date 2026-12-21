@@ -291,7 +291,26 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
             seconds = seg.get("seconds") if isinstance(seg, dict) else None
             duration = float(seconds) if isinstance(seconds, (int, float)) else None
     else:
+        if plan is None:
+            source = root / "task/drama/drama-plan.json"
+            if source.is_file():
+                try:
+                    plan = json.loads(source.read_text(encoding="utf-8-sig"))
+                except (OSError, ValueError) as exc:
+                    issues.append(Issue("E_DRAMA_PLAN", str(exc), str(source)))
         job = _drama_job(plan, index)
+        if job and plan.get("schema_version") == "drama-director-plan/v2":
+            from h3_rules import drama
+            audit = drama.Audit()
+            if job.get("h3_mode") == "Ref2VA":
+                drama.audit_ref_sections(body, audit, str(path))
+            scene = next(sc for sc in plan["scenes"] if isinstance(sc, dict) and job in sc.get("jobs", []))
+            lines = {v["line_id"]:v for v in plan.get("dialogue_lines", []) if isinstance(v, dict) and v.get("line_id")}
+            profiles = {v["voice_id"]:v for v in plan.get("voice_profiles", []) if isinstance(v, dict) and v.get("voice_id")}
+            if lines and profiles and plan.get("audio_strategy", "native_av") == "native_av":
+                drama.audit_voice_prompt(body, drama.expected_lines(scene, job, lines), profiles,
+                                         audit, str(path), native=True)
+            issues.extend(Issue(e["code"], e["msg"], str(path)) for e in audit.errors)
         if job:
             refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
             expected = len(refs) if refs else None

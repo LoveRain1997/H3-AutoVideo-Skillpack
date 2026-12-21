@@ -602,6 +602,10 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
     if prop_states:
         context["prop_states"] = prop_states
 
+    from drama_timeline import drama_review_targets, review_notes
+    guidance = review_notes(drama_review_targets(plan), job_id)
+    if guidance:
+        context["continuity_review"] = guidance
     return context
 
 

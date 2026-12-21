@@ -57,7 +57,46 @@ def scoped(doc, plan):
         ):
             item = dict(item, character_id=item["asset_id"])
         assets.append(item)
-    return dict(doc, assets=assets, _drama_visible=visibility(plan))
+    scopes, selected = {}, {}
+    for scene in plan.get("scenes", []):
+        for job in scene.get("jobs", []):
+            if not job.get("job_id"):
+                continue
+            refs = [f"shot:{s}" for s in job.get("shot_refs", []) if isinstance(s, str)]
+            if scene.get("scene_id"):
+                refs.append("scene:" + scene["scene_id"])
+            scopes[job["job_id"]] = refs
+            selected[job["job_id"]] = job.get("reference_ids") or []
+    # Legacy prose is not a selector. Join by unique source and role, never by
+    # stripping REF-/CHAR- prefixes or guessing IDs from natural language.
+    def link(row, field):
+        return (str(row.get(field) or "").replace("\\", "/"), row.get("role"))
+    references = [row for row in doc.get("references", []) if isinstance(row, dict)]
+    candidates = Counter(link(row, "source") for row in assets if isinstance(row.get("role"), str))
+    inferred = {}
+    for i, asset in enumerate(assets):
+        if asset.get("effective_scope") or not isinstance(asset.get("role"), str):
+            continue
+        key = link(asset, "source")
+        if not key[0] or candidates[key] != 1:
+            continue
+        matches = [x for x in references if link(x, "file") == key and x.get("id")]
+        if len(matches) != 1:
+            continue
+        ref = matches[0]
+        declared = ref.get("scopes") or []
+        jobs = []
+        for jid, ids in selected.items():
+            if ref["id"] not in ids:
+                continue
+            tokens = {"all", "全片", "*", jid, "job:" + jid, *scopes[jid]}
+            tokens.update(tag.split(":", 1)[1] for tag in scopes[jid])
+            if not declared or tokens.intersection(declared):
+                jobs.append(jid)
+        if jobs:
+            inferred[i] = jobs
+    return dict(doc, assets=assets, _drama_visible=visibility(plan), _drama_scope=scopes,
+                _drama_reference_jobs=inferred)
 
 
 def read_plan(root):

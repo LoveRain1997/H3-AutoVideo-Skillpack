@@ -308,6 +308,61 @@ class ReadingExecutionTests(unittest.TestCase):
 
 
 class ContractServiceTests(unittest.TestCase):
+    def test_drama_draft_and_all_transaction_errors(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_json(root / "project.manifest.json", {"project_id": "draft", "mode": "drama"})
+            data = cs.scaffold_artifact(root, "drama", "drama_plan", scope="prompts")
+            draft = json.loads(data["content"])
+            self.assertEqual(draft["schema_version"], "drama-director-plan/v2")
+            self.assertEqual(draft["status"], "draft")
+            self.assertIn("locked_rationale", data["row_templates"]["cameraDesign"])
+            scene = draft["scenes"][0]
+            self.assertEqual(scene["scene_timeline"]["actor_events"], [])
+            self.assertIn("state_timeline", scene["blocking"])
+            self.assertFalse((root / data["path"]).exists())
+            with self.assertRaises(ac.DesignValidationError) as exc:
+                ac.apply_design(root, "drama", {"artifacts":{"drama_plan":draft}}, write=True)
+            self.assertGreater(len(exc.exception.issues), 3)
+            self.assertFalse((root / data["path"]).exists())
+            write_json(root / data["path"], draft)
+            result = cs.validate_artifact(root, "drama", "drama_plan", scope="prompts")
+            self.assertTrue(any(i.get("allowed_values") for i in result["issues"]))
+            job = scene["jobs"][0]
+            job.update(scene_time_range=[0, 5], shot_refs=None)
+            scene["shots"][0]["scene_end"] = 5
+            draft["voice_profiles"] = [{"voice_description":"dry measured tone"}]
+            self.assertGreater(ac._normalize_design("drama_plan", draft), 0)
+            self.assertEqual(job["shot_refs"], ["SC01-SH01"])
+            self.assertEqual(job["duration_seconds"], 5)
+            self.assertEqual(ac._normalize_design("drama_plan", draft), 0)
+
+    def test_prompt_local_check_uses_only_current_speakers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            job = {"h3_mode":"Ref2VA","scene_time_range":[0,6],"shot_refs":["SH01"]}
+            scene = {"jobs":[job], "scene_timeline":{"dialogue_events":[{"start":1,"line_id":"L"}]}}
+            plan = {"schema_version":"drama-director-plan/v2","scenes":[scene],
+                    "dialogue_lines":[{"line_id":"L","voice_profile_id":"V"}],
+                    "voice_profiles":[{"voice_id":"V","voice_description":"quiet steady voice"}]}
+            write_json(root / "task/drama/drama-plan.json", plan)
+            target = root / "prompts/job01.md"
+            write_text(target, """## H3 BODY
+summary: test
+detailed_description:
+[Shot 1] Waits.""")
+            codes = {i["code"] for i in cs.validate_prompt_file(root, "drama", target)["issues"]}
+            self.assertTrue({"E_SECTION_MISSING","E_VOICE_DESCRIPTION_MISMATCH"} <= codes, codes)
+            original = target.read_text(encoding="utf8")
+            write_text(target, original + " Quiet steady voice: line")
+            self.assertFalse(any(i["code"] == "E_VOICE_DESCRIPTION_MISMATCH"
+                                 for i in cs.validate_prompt_file(root, "drama", target)["issues"]))
+            write_text(target, original)
+            plan["audio_strategy"] = "dialogue_drive"
+            write_json(root / "task/drama/drama-plan.json", plan)
+            self.assertFalse(any(i["code"] == "E_VOICE_DESCRIPTION_MISMATCH"
+                                 for i in cs.validate_prompt_file(root, "drama", target)["issues"]))
+
     def test_describe_lists_artifact_contract_and_legal_routine_ids(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

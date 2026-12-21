@@ -2719,7 +2719,8 @@ def cmd_project_apply(args):
             raise ValueError("unknown route")
         changes = _design_transaction(project, route, args.file, args.plan)
     except (KeyError, ValueError, TypeError, AttributeError, RuntimeError, OSError) as exc:
-        print(json.dumps({"status": "BLOCKED", "code": "E_DESIGN_TRANSACTION", "reason": str(exc)[:900]},
+        print(json.dumps({"status": "BLOCKED", "code": "E_DESIGN_TRANSACTION", "reason": str(exc)[:900],
+                          "issues": getattr(exc, "issues", [])},
                          ensure_ascii=False))
         return 1
     print(json.dumps({"status": "PLANNED" if args.plan else "APPLIED", "route": route,
@@ -2756,7 +2757,8 @@ def _advance_result(doc, details):
     output = {k: doc[k] for k in ("route", "director", "stage", "delivery_scope", "verified", "changes",
                                     "registered", "derived", "status") if k in doc}
     output.update(stop_reason=reason, action=action, issue_count=len(issues),
-                  issues=issues if details else list(groups.values())[:4])
+                  issues=issues if details or any(i.get("code") == "E_DESIGN_TRANSACTION" for i in issues)
+                  else list(groups.values())[:4])
     if reason not in ("COMPLETED", "PLANNED"):
         output["query"] = doc["next_query"]
     return output
@@ -2912,18 +2914,31 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 doc["registered"] = _refresh_registered(project, route, limit)
         except (OSError, ValueError, KeyError, AttributeError, TypeError, RuntimeError) as exc:
             return dict(doc, action="REPAIR", issues=[
-                {"code": "E_DESIGN_TRANSACTION", "reason": str(exc)}])
+                {"code": "E_DESIGN_TRANSACTION", "reason": str(exc)}, *getattr(exc, "issues", [])])
     if route == "drama":
         doc["storyboard"] = {
             "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
             "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，等待用户确认。未经用户明确授权，AI 不查看图片。"}
         doc["audio_direction"] = {
-            "instruction": "先比较原生声画和独立对白。只为发声角色规划试音。使用外部对白时，定镜前实测时长，复核动作、听者反应和切点。不得自动生成或换声。",
+            "instruction": "分镜前先排完整场戏。逐角色含设备、画外决定声源和是否必须固定音色，按实际句长安排听者反应与切点。为关键声效选原生或独立来源。不得自动生成或换声。",
             "draft": "task/drama/drama-plan.json",
+            "scaffold": f"{command} contract scaffold --project {qproject} --artifact drama_plan",
+            "validate": f"{command} contract validate --project {qproject} --artifact drama_plan",
             "direct": f"{command} audio direct --project {qproject}",
             "produce": f"{command} audio produce --project {qproject}",
             "timing": f"{command} audio timing --project {qproject}",
         }
+        from drama_timeline import design_choices, project_review_targets
+        targets = project_review_targets(project)
+        if targets:
+            platform = reading.locked_platform(project)
+            try:
+                cfg = read_json(project / "task/build-config.json", {}) or {}
+                transport = (cfg.get("execution_policy") or {}).get("tela_transport", "cli")
+            except (ValueError, AttributeError, OSError):
+                transport = None
+            doc["audio_direction"]["design_choices"] = design_choices(targets, platform["engine"], transport)
+        doc["storyboard"]["design"] = "按信息变化设计视点。回切前比较留在听者、同框或画外延续，先在母稿消除冗余，再按最终镜头预演。"
     task_type = reading.detect_task_type(project, route) if not game else None
     build_checks = None
     for stage in (("design", "prompts", "build", "final") if game else reading.STAGES):
@@ -3074,6 +3089,10 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         "read_source": f'{command} reading page --project {qproject} --stage {stage} --path "<PATH>" --text --max-lines 60',
         "recheck": doc["next_query"],
     }
+    if not game and any(i.get("code") == "E_READING_STAGE_STALE" for i in doc.get("issues", [])):
+        problems = [i for i in doc["issues"] if i.get("code", "").startswith("E_READING_")]
+        if all(i["code"] == "E_READING_STAGE_STALE" for i in problems):
+            doc["commands"]["reading_open"] += " --changed"
     if game:
         doc["commands"].pop("reading_open")
         doc["commands"].update(reading_plan=f"{command} reading plan --skill {skill}",
@@ -3116,6 +3135,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             note="图片仅本机生成，用户自行查看。AI 读图须用户另行明确授权，且不交给提示词审稿人。")
         if route != "motion_transfer":
             doc["semantic_review"]["fallback"] = "没有独立审查者时标 NOT_RUN，独立性无法验证标 UNVERIFIED；自审不能放行。"
+            import review_receipt
+            command_key = "review_host" if review_receipt.review_policy() == "signed" else "review_native"
+            entry = "host --signed" if command_key == "review_host" else "audit --project " + qproject + " --native CREATOR_SESSION"
+            doc["commands"][command_key] = f"{command} review {entry}"
+            if doc.get("semantic_review_head"):
+                doc["semantic_review_head"]["command"] = doc["commands"][command_key]
         doc["commands"]["prompt_review_request"] = (
             f'"{sys.executable}" "{REPO / "dance-quality-system/build_review_request.py"}" '
             f'--project {qproject} --route {route} --prompt-audit --write --summary')

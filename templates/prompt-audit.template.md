@@ -34,7 +34,7 @@ G3 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIV
 
 审核批次：{"files":{"prompts/seg01.md":"<实际本批文件SHA256>"},"basis_sha256":"<本轮实际依据SHA256>","status":"<实际批次状态>"}
 
-此行仅是结构示例。每批只写一条真实艺术简评，有问题才写段号、镜头、原因与改法。只审文本，不访问图片或项目资料。
+此行仅是结构示例。每批只写一条真实艺术简评，有问题才写段号、镜头、原因与改法。增量审核只写请求给出的本轮 `prompts` 与相关上下文判断，不重写未变批次评语；G3 按请求的全片接缝影响范围回应。只审文本，不访问图片或项目资料。
 
 - 审计范围：
 - 结论：<PASS | FIX | BLOCK | REVIEW | NOT_RUN | PARTIAL | UNVERIFIED | WAIVED>

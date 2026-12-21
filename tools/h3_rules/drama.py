@@ -238,14 +238,43 @@ def audit_voice_registry(plan: dict, aud: "Audit") -> dict[str, dict]:
     return by_id
 
 
+def audit_ref_sections(body, aud, loc):
+    sections = ["subject_definitions:", "summary:", "retention_analysis:",
+                "detailed_description:", "overall_soundscape:", "non_diegetic_music:"]
+    pos = []
+    for sec in sections:
+        m = re.search(rf"(?m)^\s*{re.escape(sec)}", body)
+        if not m:
+            aud.error("E_SECTION_MISSING", loc, f"Ref2VA 缺少段落 {sec}")
+        else:
+            pos.append(m.start())
+    if len(pos) == len(sections) and pos != sorted(pos):
+        aud.error("E_SECTION_ORDER", loc, "Ref2VA 六段顺序不是 "
+                  "subject_definitions → summary → retention_analysis → "
+                  "detailed_description → overall_soundscape → non_diegetic_music")
+    if "integrated_multimodal_description" in body:
+        aud.error("E_MODE_FIELD_MIX", loc,
+                  "Ref2VA 不得用 integrated_multimodal_description（那是 T2VA/I2VA 字段族）")
+
+
 def audit_voice_prompt(body: str, expected: dict, by_id: dict[str, dict],
-                       aud: "Audit", loc: str) -> None:
+                       aud: "Audit", loc: str, *, native=False) -> None:
     """Prompt-side deterministic checks. Whether it sounds like the same person
     remains an audio/independent review question."""
+    checked = set()
     for lid, line in expected.items():
         prof = by_id.get(line.get("voice_profile_id"))
         if not prof:
             continue
+        desc = prof.get("voice_description")
+        if native and isinstance(desc, str) and desc.strip() and desc not in checked:
+            checked.add(desc)
+            # The same phrase may be integrated into a sentence before a delivery cue.
+            wording = " ".join(desc.split()).rstrip(".。").casefold()
+            if wording and not re.search(r"(?<!\w)" + re.escape(wording) + r"(?!\w)",
+                                         " ".join(body.split()).casefold()):
+                aud.error("E_VOICE_DESCRIPTION_MISMATCH", loc,
+                          f"{lid} 需逐字保留 {line.get('voice_profile_id')} 的 voice_description：{desc}")
         if prof.get("reference_audio_id") and "<Audio" not in body:
             aud.note("N_VOICE_AUDIO_REFERENCE_ABSENT", loc,
                      f"{lid} 声明了 reference_audio_id，但正文没有 <Audio N>；"
@@ -435,22 +464,7 @@ def main(argv: list[str] | None = None) -> int:
                 aud.error("E_MODE_FIELD_MIX", loc,
                           f"{mode} 提示词缺少 integrated_multimodal_description 字段族")
         else:
-            sections = ["subject_definitions:", "summary:", "retention_analysis:",
-                        "detailed_description:", "overall_soundscape:", "non_diegetic_music:"]
-            pos = []
-            for sec in sections:
-                m = re.search(rf"(?m)^\s*{re.escape(sec)}", body)
-                if not m:
-                    aud.error("E_SECTION_MISSING", loc, f"Ref2VA 缺少段落 {sec}")
-                else:
-                    pos.append(m.start())
-            if len(pos) == len(sections) and pos != sorted(pos):
-                aud.error("E_SECTION_ORDER", loc, "Ref2VA 六段顺序不是 "
-                          "subject_definitions → summary → retention_analysis → "
-                          "detailed_description → overall_soundscape → non_diegetic_music")
-            if "integrated_multimodal_description" in body:
-                aud.error("E_MODE_FIELD_MIX", loc,
-                          "Ref2VA 不得用 integrated_multimodal_description（那是 T2VA/I2VA 字段族）")
+            audit_ref_sections(body, aud, loc)
             block = ""
             if "retention_analysis:" in body:
                 block = body.split("retention_analysis:", 1)[-1].split("detailed_description:", 1)[0]
@@ -486,7 +500,8 @@ def main(argv: list[str] | None = None) -> int:
                 count=len(seg.get("ref_assets") or [])+len(seg.get("ref_files") or [])
                 for issue in drama_binding.picture_errors(body,count,[]):
                     aud.error("E_DRAMA_PICTURE",loc,issue)
-        audit_voice_prompt(body, expected, voice_by_id, aud, loc)
+        audit_voice_prompt(body, expected, voice_by_id, aud, loc,
+                           native=plan.get("audio_strategy", "native_av") == "native_av")
         # 1b Ref2VA craft（guide §3/§4.2/§5/§6 的可机检规则）
         audit_ref2va_craft(body, expected, aud, loc)
         stats.append({

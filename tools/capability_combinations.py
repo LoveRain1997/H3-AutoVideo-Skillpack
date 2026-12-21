@@ -125,6 +125,20 @@ def resolve_rows(rows, requests, scopes, implementations, authorized, *, max_sta
                 # the actual empty-domain roots.
                 row["notes"].append("combination_infeasible:dependency_on_blocked_hard_request")
                 continue
+            if state == "infeasible":
+                for candidate in domains[rid]:
+                    if not candidate:
+                        continue
+                    iid = candidate["selected"]["implementation_id"]
+                    for dep in implementations[iid].get("requires_capabilities", []):
+                        uncovered = set(scopes[rid])
+                        for other, options in domains.items():
+                            if other != rid and any(c and c["outcome"] == "satisfied"
+                                                    and c["capability_id"] == dep for c in options):
+                                uncovered.difference_update(scopes[other])
+                        if uncovered:
+                            row["notes"].append(f"{iid} requires {dep} for {sorted(uncovered)}; "
+                                                "check task/capability-requests.json scope and provider")
             row.update(outcome="unknown" if state == "search_limit" else "blocked", selected=None,
                        missing=["combination_" + state])
     return rows, state, states

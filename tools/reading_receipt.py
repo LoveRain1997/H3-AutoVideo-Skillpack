@@ -778,6 +778,39 @@ def _identity_compatible(previous: dict, current: dict) -> bool:
     return previous.get("route_contract_sha256") == current["route_contract_sha256"]
 
 
+def open_changed(root, route, task_type, through):
+    """Refresh registered stages together and deliver changed sources once, before resuming."""
+    path = root / RECEIPT_REL
+    previous = json.loads(path.read_text(encoding="utf8"))
+    identity = _identity(route, task_type)
+    if not _identity_compatible(previous, identity):
+        raise ValueError("source receipt identity changed; use reading open --stage intake --reset")
+    stages = previous["stages"]
+    changes, delivered, fingerprints = {}, {}, {}
+    for stage in STAGES[:STAGES.index(through)+1]:
+        if not stages.get(stage):
+            raise ValueError(f"unregistered {stage}: use reading open --stage {stage} first")
+        record = stage_record(root, route, stage, _fingerprints=fingerprints)
+        if not record["files"]:
+            raise ValueError("stage outside project delivery scope")
+        if record == stages[stage]:
+            continue
+        diff = changes[stage] = _record_diff(stages[stage], record)
+        for row in record["files"] + record.get("detail_sources", []):
+            rel = row["path"]
+            if rel not in diff["added"] + diff["modified"] or rel in delivered:
+                continue
+            data, _ = _normalized(REPO / rel)
+            if _sha(data) != row["sha256"]:
+                raise ValueError(f"source changed during refresh: {rel}")
+            delivered[rel] = {**row, "text": data.decode("utf8")}
+        stages[stage] = record
+    if changes:
+        _atomic_write(path, {**identity, "generated_at": now(), "stages": stages})
+    return {"status": "SOURCES_REGISTERED", "changed_stages": changes,
+            "readings": list(delivered.values()), "note": "仅登记来源，按变化正文复核适用要求，不证明理解或审核"}
+
+
 def open_stage(root, route, task_type, stage, *, readings=None, reset=False):
     path = root / RECEIPT_REL
     if reset and stage != "intake":
@@ -794,6 +827,8 @@ def open_stage(root, route, task_type, stage, *, readings=None, reset=False):
     if not record["files"]:
         raise ValueError("stage outside project delivery scope")
     # Preserve unrelated stages; every later check recomputes the cumulative source identities.
+    if stages.get(stage) == record and not reset:
+        return record
     stages[stage] = record
     _atomic_write(path, {**identity, "generated_at": now(), "stages": stages})
     return record
@@ -858,6 +893,9 @@ def verify_stages(root, route, doc, stage):
                        "requires_source_reload": changes["requires_source_reload"],
                        "requires_intake_reset": changes["requires_intake_reset"],
                        "action": f'python scripts/h3av.py reading open --project "{root}" --stage {key}'})
+    if errors and all(e["code"] == "E_READING_STAGE_STALE" for e in errors):
+        for error in errors:
+            error["action"] = f'python scripts/h3av.py reading open --project "{root}" --stage {stage} --changed'
     return errors
 
 

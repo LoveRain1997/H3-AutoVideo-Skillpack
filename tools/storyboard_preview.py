@@ -1796,7 +1796,21 @@ def _stale_reason(cached, run, request):
 
 def run_all(root, project, draft, out, base=None, seed=336, prompt_dir=None, image_engine=None,
             selections=None, resume=False, count=None, jobs=None, include_dependencies=False,
-            invalidate=None, dry_run=False, state_detail="compact", experimental_plain_prompt=False):
+            invalidate=None, dry_run=False, state_detail="compact", experimental_plain_prompt=False, max_new=None,
+            workers=1):
+    """Bound local submissions. ComfyUI retains GPU scheduling and batch ownership."""
+    from concurrent.futures import ThreadPoolExecutor
+    if workers not in (1, 2):
+        raise ValueError("preview workers must be 1 or 2")
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return _run_queue(root, project, draft, out, base, seed, prompt_dir, image_engine,
+                          selections, resume, count, jobs, include_dependencies, invalidate,
+                          dry_run, state_detail, experimental_plain_prompt, max_new, workers, pool)
+
+
+def _run_queue(root, project, draft, out, base, seed, prompt_dir, image_engine,
+               selections, resume, count, jobs, include_dependencies, invalidate,
+               dry_run, state_detail, experimental_plain_prompt, max_new, workers, pool):
     """Render prepared stills in global dependency order and report the decision made per node.
 
     One invalidation rule covers everything: a cached render is reused only while the fingerprint
@@ -1931,6 +1945,16 @@ def run_all(root, project, draft, out, base=None, seed=336, prompt_dir=None, ima
         "reuse": [], "reused_legacy": [], "rerender": [], "reselect": [], "pending": [],
         "dropped_dimensions": [], "state_unresolved": [], "state_assets_unbound": [],
         "repack_required": False, "review": []}
+    active = {}
+
+    def finish(key):
+        active.pop(key).result()
+        folder = out / key
+        image = _selected_image(folder, read_json(folder / "preview-run.json"))
+        if image is None:
+            raise ValueError(f"{key}: rendered but no verified selected image")
+        index[key] = (image, sha(image))
+
     for key in ordered:
         path, doc = draft_index.get(key, (None, None))
         child = out / key
@@ -1954,6 +1978,9 @@ def run_all(root, project, draft, out, base=None, seed=336, prompt_dir=None, ima
                   for dep in doc.get("visual_dependencies") or [] if dep.get("passed", True)]
         needs += [(row["standin_key"], f"the {row['expected']} still of Job {row['source_job']} for runtime slot "
                   f"<Picture {row['slot']}>") for row in standin.get(key) or []]
+        for source, _ in needs:
+            if source in active:
+                finish(source)
         waiting = [what for source, what in needs if source not in index]
         if waiting:
             if dry_run:
@@ -2042,16 +2069,22 @@ def run_all(root, project, draft, out, base=None, seed=336, prompt_dir=None, ima
             if jobs and key not in requested and not include_dependencies:
                 raise ValueError(f"{key}: an upstream still outside --jobs must be re-rendered ({reason}); "
                                  "pass --include-dependencies to render it")
-            render(root, project, path, prompt_dir / f"{key}.txt", child, base, seed,
+            if max_new is not None and (len(report["rerender"]) + 1) * (count or 1) > max_new:
+                raise ValueError(f"{key}: 超过本次新增候选上限 {max_new}，已完成项可复用")
+            if len(active) >= workers:
+                finish(next(iter(active)))
+            active[key] = pool.submit(render, root, project, path, prompt_dir / f"{key}.txt", child, base, seed,
                    runtime_preview=runtime_map, image_engine=image_engine, selected_candidate=selected,
                    dependency_images=dep_map, visual_images=vis_map, count=count, state_detail=state_detail,
                    experimental_plain_prompt=experimental_plain_prompt, supersede=True)
-            image = _selected_image(child, read_json(child / "preview-run.json"))
-            if image is None:
-                raise ValueError(f"{key}: rendered but no verified selected image")
             changed.add(key)
             report["rerender"].append({"key": key, "reason": reason})
+            if workers == 1:
+                finish(key)
+            continue
         index[key] = (image, sha(image))
+    for key in list(active):
+        finish(key)
     review = changed | {e["target_key"] for e in sub_edges if e["source_key"] in changed}
     report["review"] = [k for k in ordered if k in review]
     report["repack_required"] = bool(changed)
@@ -2070,7 +2103,7 @@ def render_all(root, project, draft, out, base=None, seed=336, prompt_dir=None,
     return images
 
 
-def _paste_grid(paths, target, columns):
+def _paste_grid(paths, target, columns, *, max_side=4096):
     try:
         from PIL import Image, ImageOps
     except ImportError as exc:
@@ -2080,7 +2113,7 @@ def _paste_grid(paths, target, columns):
     with Image.open(paths[0]) as first:
         width, height = ImageOps.exif_transpose(first).size
     rows = (len(paths) + columns - 1) // columns
-    scale = min(1, 4096 / max(width * columns, height * rows))
+    scale = min(1, max_side / max(width * columns, height * rows))
     w, h = max(1, int(width * scale)), max(1, int(height * scale))
     board = Image.new("RGB", (columns * w, rows * h), "#161b22")
     for i, path in enumerate(paths):
@@ -2311,6 +2344,8 @@ def validate_manifest(root, doc, project=None, require_review=False):
                     f"storyboard review status is {review.get('status')!r}, not PASS")
             if review.get("reviewer") not in ("user", "ai"):
                 add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "请按当前用户确认或明确授权的 AI 审核重新签发")
+            if review.get("confirmation") != "local_interactive":
+                add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "缺本机交互确认，请核对已有拼版并重新 approve，无需重新生图")
             authorization = review.get("ai_image_authorization")
             if review.get("reviewer") == "ai" and not (isinstance(authorization, str) and authorization.strip()):
                 add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "AI 读图缺少用户授权范围")
@@ -2933,7 +2968,7 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
     for pi in range(0, len(image_paths), int(per_page)):
         chunk = image_paths[pi:pi + int(per_page)]
         page_file = out / f"storyboard-{pi // int(per_page) + 1:02d}.png"
-        _paste_grid(chunk, page_file, min(3, len(chunk)))
+        _paste_grid(chunk, page_file, min(3, len(chunk)), max_side=2048)
         pages.append({
             "file": page_file.relative_to(root).as_posix(),
             "sha256": sha(page_file),
@@ -3012,6 +3047,22 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
     return out / "pack.json"
 
 
+def _confirm_review(pack_path, reviewer, notes, authorization):
+    """An explicit local interaction, not cryptographic proof of identity."""
+    prompt = (f"预演目录 {pack_path.parent}\n审核人 {reviewer}\n审核意见 {notes}\n"
+              + (f"AI 读图授权范围 {authorization}\n" if reviewer == "ai" else "")
+              + "确认已完成上述审核，并允许按此版预演继续？")
+    if sys.platform == "win32":
+        import ctypes
+        return ctypes.windll.user32.MessageBoxW(None, prompt, "H3 分镜确认", 0x124) == 6
+    if not sys.stdin or not sys.stdin.isatty():
+        return False
+    try:
+        return input(prompt + " [YES/no] ") == "YES"
+    except (EOFError, OSError):
+        return False
+
+
 def approve(root, pack_path, reviewer, notes, *, ai_image_authorization=None):
     root = Path(root).resolve()
     pack_path = Path(pack_path).resolve()
@@ -3023,6 +3074,7 @@ def approve(root, pack_path, reviewer, notes, *, ai_image_authorization=None):
         raise ValueError("AI 读图必须提供 --ai-image-authorization 并记录用户明确授权的范围")
     if not notes or not notes.strip():
         raise ValueError("--notes is required (record what you visually checked)")
+    fingerprint = sha(pack_path)
     doc = read_json(pack_path)
     project = read_json(root / "project.json")
     issues = validate_manifest(root, doc, project=project)
@@ -3033,8 +3085,12 @@ def approve(root, pack_path, reviewer, notes, *, ai_image_authorization=None):
         pack_rel = pack_path.relative_to(root).as_posix()
     except ValueError:
         pack_rel = str(pack_path)
-    doc["source_pack"] = {"file": pack_rel, "sha256": sha(pack_path)}
-    doc["review"] = {"status": "PASS", "reviewer": reviewer.strip(),
+    if not _confirm_review(pack_path, reviewer, notes, ai_image_authorization):
+        raise ValueError("AWAIT_USER_REVIEW：未收到本机交互确认，保留拼版，不签发审核。")
+    if sha(pack_path) != fingerprint or read_json(root / "project.json") != project:
+        raise ValueError("预演或工程在确认期间变化，请重新核对")
+    doc["source_pack"] = {"file": pack_rel, "sha256": fingerprint}
+    doc["review"] = {"status": "PASS", "reviewer": reviewer.strip(), "confirmation": "local_interactive",
                      **({"ai_image_authorization": ai_image_authorization.strip()} if reviewer == "ai" else {}),
                      "notes": notes.strip(),
                      "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
@@ -3084,10 +3140,53 @@ def _select_arg(values):
     return out or None
 
 
+def release_project_preview(root):
+    """Only reclaim the local worker if its latest output belongs to this approved board."""
+    from local_image import open_local
+    base = "http://127.0.0.1:8188"
+    try:
+        board = read_json(Path(root) / APPROVED_PATH)
+        if board.get("review", {}).get("status") != "PASS":
+            return "SKIPPED_NO_APPROVAL"
+        names = {Path(row["image"]).name for row in board["shots"]}
+        with open_local(base + "/history?max_items=1", timeout=2) as response:
+            history = json.load(response)
+        if len(history) != 1:
+            return "SKIPPED_NO_HISTORY"
+        outputs = next(iter(history.values()))["outputs"]
+        files = {row["filename"] for output in outputs.values() for row in output.get("images", [])}
+        if not names.intersection(files):
+            return "SKIPPED_UNRELATED"
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return "SKIPPED_UNAVAILABLE"
+    return _release_idle_preview(base)
+
+
+def _release_idle_preview(base):
+    import urllib.request
+    from local_image import open_local
+    try:
+        with open_local(base + "/queue", timeout=5) as response:
+            queue = json.load(response)
+        if not isinstance(queue, dict) or queue.get("queue_running") != [] or queue.get("queue_pending") != []:
+            return "SKIPPED_BUSY_OR_UNKNOWN"
+        request = urllib.request.Request(base + "/free", data=b'{"unload_models":true,"free_memory":true}',
+                                         headers={"Content-Type": "application/json"})
+        with open_local(request, timeout=5):
+            return "REQUESTED_CHECK_VRAM_BEFORE_VIDEO"
+    except (OSError, ValueError) as exc:
+        return f"NOT_CONFIRMED: {exc}"
+
+
 def preview_stage(root, project, *, execute=False, selections=None, count=None, per_page=9,
+                  max_new=None, release_idle=False, workers=2,
                   seed=336, continuity_board=False, moment="hero"):
     """Prepare all current stills, stop for creative inputs, resume and publish for human review."""
     root = Path(root).resolve()
+    if count is not None and not 1 <= count <= 8:
+        raise ValueError("--count must be 1..8")
+    if max_new is not None and max_new < 0:
+        raise ValueError("--max-new must be non-negative")
     home = root / "previews/storyboard/production"
     renders = home / "renders"
     if not renders.resolve().is_relative_to(root):
@@ -3123,13 +3222,48 @@ def preview_stage(root, project, *, execute=False, selections=None, count=None, 
     prompts = [(draft / name).with_suffix(".txt") for name, _ in rows]
     missing = [f.name for f in prompts if not f.is_file() or not f.read_text(encoding="utf-8-sig").strip()]
     result = {"draft": str(draft), "stills": len(rows), "missing": missing}
+    if project.get("mode") == "drama":
+        from drama_timeline import project_review_targets
+        targets = project_review_targets(root)
+        if targets:
+            result["shot_returns"] = targets["shot_returns"]
+    result["candidate_limit"] = len(rows) * (count or 1)
     if missing:
         return dict(result, action="WRITE_STILL_PROMPTS", generated=False)
-    images, report = run_all(root, project, draft, renders, resume=True, dry_run=not execute,
-                             selections=selections, count=count, seed=seed)
+    options = dict(resume=True, selections=selections, count=count, seed=seed, workers=workers)
+    if execute and max_new is not None:
+        _, estimate = run_all(root, project, draft, renders, dry_run=True, **options)
+        upper = len(estimate["pending"]) * (count or 1)
+        if upper > max_new:
+            return dict(result, action="CHECK_IMAGE_BUDGET", generated=False, new_candidates_upper=upper,
+                        max_new=max_new, plan=estimate)
+    # This stage owns the local image submission and knows the next locked engine.
+    release_idle = release_idle or (project.get("engine") == "tela"
+                                    and (project.get("engine_lock") or {}).get("locked") is True)
+    base = "http://127.0.0.1:8188" if release_idle else None
+    def render_batch():
+        return run_all(root, project, draft, renders, base=base, dry_run=not execute,
+                       max_new=max_new, **options)
+
+    if execute and project.get("mode") == "drama" and (root / "task/capability-execution-receipt.json").is_file():
+        from concurrent.futures import ThreadPoolExecutor
+        from gate import capability_gate
+        with ThreadPoolExecutor(max_workers=1) as checks:
+            check = checks.submit(capability_gate, root, runtime=True)
+            images, report = render_batch()
+            issues = check.result()
+        result["execution_inputs"] = {"status": "BLOCKED" if issues else "PASS",
+                                      "issues": issues, "full_preflight": False}
+    else:
+        images, report = render_batch()
+    if execute and release_idle and report["rerender"]:
+        result["memory_release"] = _release_idle_preview(base)
+    result["reused"] = len(report["reuse"]) + len(report["reselect"])
+    result["new_candidates" if execute else "new_candidates_upper"] = (
+        len(report["rerender" if execute else "pending"]) * (count or 1))
     if not execute:
         return dict(result, action="AWAIT_IMAGE_AUTHORIZATION", plan=report, generated=False)
-    signature = [identity, sha(root / "project.json"), per_page, continuity_board,
+    signature = [identity, sha(root / "project.json"), per_page, continuity_board, 2048,
                  [(sha(im), sha(renders / Path(name).stem / "preview-run.json"))
                   for im, (name, _) in zip(images, rows)]]
     key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()[:20]
@@ -3140,7 +3274,9 @@ def preview_stage(root, project, *, execute=False, selections=None, count=None, 
             raise ValueError(f"Invalid existing board: {target}. Use pack with a new directory.")
     else:
         pack(root, project, draft, renders, target, per_page=per_page, continuity_board=continuity_board)
-    return dict(result, action="AWAIT_USER_REVIEW", pack=str(manifest), review=report["review"],
+    action = ("REPAIR_EXECUTION_INPUTS" if result.get("execution_inputs", {}).get("issues")
+              else "AWAIT_USER_REVIEW")
+    return dict(result, action=action, pack=str(manifest), review=report["review"],
                 generated=bool(report["rerender"]))
 
 
@@ -3226,6 +3362,9 @@ def main(argv=None):
     stage.add_argument("--moment", choices=("entry", "hero", "exit"), default="hero")
     stage.add_argument("--select", action="append", default=[], metavar="STEM=N|N")
     stage.add_argument("--count", type=int)
+    stage.add_argument("--workers", type=int, choices=(1, 2), default=2, help="独立预演图的本机并发提交上限")
+    stage.add_argument("--max-new", type=int, help="限制本次新增预演候选数量，超出上限不提交")
+    stage.add_argument("--release-idle", action="store_true", help="授权本机预演结束后向空闲 ComfyUI 请求卸载模型")
     stage.add_argument("--per-page", type=int, choices=range(1, MAX_ACTION_PANELS + 1), default=9)
     stage.add_argument("--continuity-board", action="store_true")
     a = p.parse_args(argv)
@@ -3236,6 +3375,7 @@ def main(argv=None):
             if not isinstance(project, dict) or project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
                 raise ValueError("Unsupported project mode")
             result = preview_stage(root, project, execute=a.execute, seed=a.seed, moment=a.moment,
+                                   max_new=a.max_new, release_idle=a.release_idle, workers=a.workers,
                                    count=a.count, selections=_select_arg(a.select), per_page=a.per_page,
                                    continuity_board=a.continuity_board)
         except (ValueError, KeyError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
@@ -3243,7 +3383,7 @@ def main(argv=None):
                               "project": str(root), "reason": str(exc)}, ensure_ascii=False))
             return 2
         print(json.dumps(result, ensure_ascii=False))
-        return 0
+        return 2 if result["action"] in ("CHECK_IMAGE_BUDGET", "REPAIR_EXECUTION_INPUTS") else 0
     project = read_json(root / "project.json")
     if project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
         p.error("This preview recipe supports dance, drama, motion_transfer and galgame")

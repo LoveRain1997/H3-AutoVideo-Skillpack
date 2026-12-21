@@ -21,6 +21,90 @@ import runtime_sync  # noqa: E402
 import validate_extra_model_paths as vmp  # noqa: E402
 
 
+class DecisionDiagnosticsTests(unittest.TestCase):
+    def test_review_host_missing_or_invalid_key_cannot_enroll(self):
+        import review_receipt as rr
+        from unittest.mock import patch
+        with patch.object(rr, "_host_review_key", side_effect=FileNotFoundError):
+            self.assertIn(rr.host_readiness()["state"], ("NO_KEY", "NO_VERIFIER"))
+        with patch.object(rr, "_host_review_key", return_value="not-hex"):
+            self.assertIn(rr.host_readiness()["state"], ("INVALID_KEY", "NO_VERIFIER"))
+
+    def test_refresh_registered_changes_once(self):
+        import reading_receipt as rr
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            receipt = root / rr.RECEIPT_REL
+            receipt.parent.mkdir(parents=True)
+            rel = "skills/drama-director/SKILL.md"
+            data, lines = rr._normalized(rr.REPO / rel)
+            identity = rr._identity("drama", "drama")
+            stale = {"files": [{"path": rel, "sha256": "old"}]}
+            current = {"files": [{"path": rel, "sha256": rr._sha(data), "total_lines": lines}]}
+            receipt.write_text(json.dumps(dict(identity, stages={"intake": stale, "design": stale})))
+            with patch.object(rr, "stage_record", return_value=current):
+                doc = rr.open_changed(root, "drama", "drama", "design")
+                self.assertEqual(len(doc["readings"]), 1)
+                self.assertEqual(set(doc["changed_stages"]), {"intake","design"})
+                with patch.object(rr, "_atomic_write") as write:
+                    self.assertFalse(rr.open_changed(root, "drama", "drama", "design")["readings"])
+                    write.assert_not_called()
+
+    def test_template_never_decides(self):
+        import capability_decision as cd
+        inv = {"jobs": {"A": {"strategy_review": {"required_comparisons": {"model": ["m1", "m2"]}}}}}
+        axes = cd.decision_template(inv)["jobs"]["A"]
+        self.assertEqual(set(axes), set(cd.AXES))
+        self.assertTrue(all(not x["reason"] and x["choice"] is None for x in axes.values()))
+        self.assertEqual(axes["model"]["comparisons"], {"m1": "", "m2": ""})
+
+    def test_infeasible_identifies_dependency_gap(self):
+        from capability_combinations import resolve_rows
+        rows = [dict(request_id=k, necessity="hard", selected={"implementation_id": k},
+                     capability_id=k, outcome="satisfied", notes=[]) for k in ("route", "audio")]
+        impl = {k: dict(capability_id=k, status=dict(executable="ready", policy="allowed",
+                                                      technical="native")) for k in ("route", "audio")}
+        impl["route"]["requires_capabilities"] = ["audio"]
+        result, state, _ = resolve_rows(rows, rows, {"route": {"A", "B"}, "audio": {"A"}}, impl, None)
+        self.assertEqual(state, "infeasible")
+        self.assertIn("requires audio for ['B']", result[0]["notes"][0])
+
+    def test_sync_submits_filled_decisions_only_when_valid(self):
+        import capability_decision as cd
+        import capability_engine as ce
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inv = {"jobs": {"A": {"strategy_review": {"required_comparisons": {}}}}}
+            decisions = {"schema": "capability-decisions/v1",
+                         "discovery_sha256": cd.digest(inv), "jobs": {"A": {}}}
+            filled = root / "filled.json"
+            filled.write_text(json.dumps(decisions), encoding="utf8")
+            resolution = {"summary": {"hard_blocked": False, "satisfied": 0}, "diagnosis": []}
+
+            def run(review_issues):
+                with patch.object(ce, "load_catalog", return_value={}), \
+                        patch.object(ce, "load_requests", return_value={"requests": []}), \
+                        patch("jsonschema.validate"), \
+                        patch.object(cd, "discover", return_value=inv), \
+                        patch.object(cd, "resolve_project", return_value=resolution), \
+                        patch.object(cd, "verify", return_value=[]), \
+                        patch.object(cd, "review_errors", return_value=review_issues):
+                    return ce.sync(root, decisions_from=filled)
+
+            ok = run([])
+            self.assertEqual(ok["status"], "PASS")
+            self.assertIn(cd.DECISIONS, ok["updated"])
+            self.assertEqual(json.loads((root / cd.DECISIONS).read_text(encoding="utf8")), decisions)
+            (root / cd.DECISIONS).unlink()
+
+            bad = run(["stale digest"])
+            self.assertEqual(bad["status"], "BLOCKED")
+            self.assertEqual(bad["issues"], ["stale digest"])
+            self.assertFalse((root / cd.DECISIONS).exists())
+
+
 class AssetResolverTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

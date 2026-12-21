@@ -423,6 +423,16 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, read
         root, route, stage, no_write, task_type=task_type, reading_issues=reading_issues)
     issues = list(issues)
     extra_lines: list = []
+    if route == "drama" and stage in ("design", "prompts", "final"):
+        from drama_timeline import project_review_targets, review_notes
+        targets = project_review_targets(root)
+        if targets:
+            advisories.extend(review_notes(targets))
+    if route in ("dance", "drama") and stage in ("design", "prompts"):
+        from review_receipt import host_readiness, review_policy
+        host = host_readiness() if review_policy() == "signed" else None
+        if host and host["state"] != "READY":
+            advisories.append(f"独立审核 {host['state']}：{host['next']}。可继续草稿，验证前停止构建与预演。")
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
     if route in ("dance", "drama", "motion_transfer"):

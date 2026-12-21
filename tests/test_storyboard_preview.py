@@ -89,8 +89,13 @@ class LocalImagePolicyTests(unittest.TestCase):
                     (Path(result["draft"]) / name).write_text("Keep <image1> scene and <image2> hero.", encoding="utf8")
                 self.assertEqual(sp.preview_stage(root, project)["action"], "AWAIT_IMAGE_AUTHORIZATION")
                 self.assertFalse(calls)
-                done = sp.preview_stage(root, project, execute=True)
+                limited = sp.preview_stage(root, project, execute=True, max_new=1)
+                self.assertEqual(limited["action"], "CHECK_IMAGE_BUDGET")
+                self.assertFalse(calls)
+                done = sp.preview_stage(root, project, execute=True, max_new=2)
                 self.assertEqual(done["action"], "AWAIT_USER_REVIEW")
+                self.assertEqual(done["new_candidates"], 2)
+                self.assertEqual(sp.preview_stage(root, project)["new_candidates_upper"], 0)
                 self.assertEqual(done["pack"], sp.preview_stage(root, project, execute=True)["pack"])
                 self.assertNotEqual(done["pack"], sp.preview_stage(root, project, execute=True, per_page=1)["pack"])
                 self.assertEqual(len(calls), 2)
@@ -99,6 +104,43 @@ class LocalImagePolicyTests(unittest.TestCase):
                 changed = sp.preview_stage(root, project)
                 self.assertIn("S01-shot02.txt", changed["missing"])
                 self.assertEqual(len(calls), 2)
+
+    def test_independent_stills_overlap_with_static_execution_check(self):
+        import threading
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            project["scenes"].pop()
+            (root / "project.json").write_text(json.dumps(project), encoding="utf-8")
+            (root / "task/capability-execution-receipt.json").write_text("{}")
+            draft = sp.preview_stage(root, project)
+            for name in draft["missing"]:
+                (Path(draft["draft"]) / name).write_text("Keep <image1> scene and <image2> hero.")
+            barrier = threading.Barrier(3, timeout=5)
+            def backend(spec, *, out_dir, **kwargs):
+                barrier.wait()
+                write_png(Path(out_dir) / "still.png", 256, 256)
+            def inspect(*args, **kwargs):
+                barrier.wait()
+                return []
+            with mock.patch.object(sp.iea, "render_preview", side_effect=backend), \
+                    mock.patch("gate.capability_gate", side_effect=inspect):
+                result = sp.preview_stage(root, project, execute=True)
+            self.assertEqual(result["new_candidates"], 2)
+            self.assertEqual(result["execution_inputs"]["status"], "PASS")
+            self.assertFalse(result["execution_inputs"]["full_preflight"])
+            self.assertEqual([s["shot"] for s in sp.read_json(Path(result["pack"]))["shots"]], [1,2])
+
+    def test_release_only_idle_local_queue(self):
+        import io
+        base = "http://127.0.0.1:8188"
+        with mock.patch("local_image.open_local", return_value=io.BytesIO(b'{"queue_running":[1]}')) as call:
+            self.assertIn("SKIPPED", sp._release_idle_preview(base))
+            self.assertEqual(call.call_count, 1)
+        idle = io.BytesIO(b'{"queue_running":[],"queue_pending":[]}')
+        with mock.patch("local_image.open_local", side_effect=[idle, io.BytesIO()]) as call:
+            self.assertIn("REQUESTED", sp._release_idle_preview(base))
+            self.assertEqual(call.call_args[0][0].full_url, base + "/free")
 
     def test_no_remote_image_service_or_adapter(self):
         import local_image
@@ -151,6 +193,7 @@ class LocalImagePolicyTests(unittest.TestCase):
                 t.join()
 
 
+@mock.patch.object(sp, "_confirm_review", new=lambda *args: True)
 class StoryboardPreviewTests(unittest.TestCase):
     def test_prepare_keeps_pending_runtime_slot_explicit(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -229,6 +272,10 @@ class StoryboardPreviewTests(unittest.TestCase):
             self.assertEqual(sp.approved_errors(root)[0]["code"], "E_STORYBOARD_PREVIEW_MISSING")
             with self.assertRaisesRegex(ValueError, "ai-image-authorization"):
                 sp.approve(root, pack_path, "ai", "review")
+            with mock.patch.object(sp, "_confirm_review", return_value=False):
+                with self.assertRaisesRegex(ValueError, "AWAIT_USER_REVIEW"):
+                    sp.approve(root, pack_path, "user", "checked")
+                self.assertFalse((root / sp.APPROVED_PATH).exists())
             target = sp.approve(root, pack_path, "user", "checked faces, costumes, props, framing across all shots")
             # Windows TEMP may use an 8.3 alias. approve() resolves the project root.
             self.assertEqual(target, root.resolve() / "task/storyboard-preview.json")

@@ -158,6 +158,24 @@ class Resources(unittest.TestCase):
         self.assertTrue(tw.validate_plan(sc["window_plan"], prompt="one"))
         self.assertTrue(tw.validate_plan(sc["window_plan"], prompt=sc["prompt"], transport="server"))
 
+    def test_oom_retry_only_when_preview_memory_reclaimed(self):
+        client = runner.TelaCliClient("mock", self.root)
+        client.preview_checked = True
+        client.last_request = {"payload": {}}
+        args = ["render", "--seed", "7"]
+        oom = (1, "", ["CUDA out of memory"])
+        out = self.root / "test.mp4"
+        with patch.object(client, "_run", side_effect=[oom, oom]) as run, \
+                patch.object(client, "_recover_preview_memory", return_value=True):
+            self.assertEqual(client._render_attempts(args, out), oom)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[0], run.call_args_list[1])
+            self.assertTrue(client.render_oom)
+        with patch.object(client, "_run", return_value=oom) as run, \
+                patch.object(client, "_recover_preview_memory", return_value=False):
+            self.assertEqual(client._render_attempts(args, out), oom)
+            run.assert_called_once()
+
     def test_window_clock(self):
         rec = self.advice(9000, seconds=35)
         blocks = rec["prompt_windows"]

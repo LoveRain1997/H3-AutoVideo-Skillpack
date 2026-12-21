@@ -15,6 +15,64 @@ def batch(files, evidence="Actual comparison evidence.", status="PASS", basis="c
 
 
 class ReviewCoverageTests(unittest.TestCase):
+    def test_native_session_does_not_require_machine_policy(self):
+        import check_deliverables as cd
+        import review_receipt as rr
+        import io
+        with tempfile.TemporaryDirectory() as temp, patch.dict("os.environ", {"H3AV_REVIEW_POLICY":"native"}), \
+                patch.object(rr, "_host_review_key", side_effect=AssertionError("unexpected machine key")), \
+                patch.dict(sys.modules, {"cryptography": None}):
+            root = Path(temp)
+            task = root / "task"
+            task.mkdir()
+            (root / "prompts").mkdir()
+            for name, data in {"creative_context":{"route":"dance", "delivery_scope":"prompts"},
+                               "storyboard":{"segments":[{"id":"SEG01", "shots":[{"id":"SH01"}]}]},
+                               "segment-plan":{"segments":[{"id":"SEG01"}]},
+                               "dance-composition":{"segments":[]}, "art-direction":{},
+                               "creative_decisions":{}, "knowledge_trace":{}}.items():
+                (task / (name+".json")).write_text(json.dumps(data))
+            (task / "master-prompt.md").write_text("master")
+            (root / "prompts/seg01.md").write_text("## H3 BODY\n[Shot 1] turn")
+            import reading_receipt as reading
+            for stage in ("intake", "design", "prompts"):
+                reading.open_stage(root, "dance", reading.detect_task_type(root, "dance"), stage)
+            design = cd.audit_basis(root, "dance")["basis_components"]["design_sha256"]
+            audit = task / "prompt-audit.md"
+            audit.write_text(f"设计依据 SHA256：{design}\nG1 结论：PASS\n## G1 — Design Readiness\n"
+                             '分类复核：{"L0":"timeline","L1":"phrase","L2":"style","L3":"scope"}\n'
+                             "## G2 — Batch Prompt Integrity\n## G3 — Whole-Work Consistency\n", encoding="utf8")
+
+            def gate():
+                result = cd.Result()
+                cd._check_prompt_audit(audit, result, root=root, route="dance")
+                return result.errors
+
+            def relay(session):
+                stream = io.StringIO()
+                def reply():
+                    packet = json.loads(stream.getvalue())["request"]
+                    return json.dumps(dict(review_mode="HOST_SUBAGENT", reviewer_session=session,
+                        call_id=packet["call_id"], g2_status="PASS", g3_status="PASS",
+                        g2_coverage=list(packet["prompts"]), g2="Turn follows the beat.",
+                        g3="The single shot sustains the visual motif."))
+                with patch("sys.stdout", stream), patch("sys.stdin.readline", side_effect=reply):
+                    return rr.run_prompt_audit(root, "dance", None, native_creator="writer")
+
+            with self.assertRaisesRegex(ValueError, "UNVERIFIED"):
+                relay("writer")
+            doc = relay("reviewer")
+            self.assertEqual(doc["assurance"], "HOST_RECORDED")
+            self.assertEqual(doc["status"], "REVIEW_RETURNED")
+            self.assertFalse(gate(), gate())
+            with patch.dict("os.environ", {"H3AV_REVIEW_POLICY":"signed"}):
+                self.assertTrue(gate())
+            evidence = root / doc["evidence_record"]
+            record = json.loads(evidence.read_bytes())
+            record["response"]["g3"] += "changed"
+            evidence.write_text(json.dumps(record))
+            self.assertTrue(gate())
+
     def test_local_prompt_repair_retains_only_attributable_unchanged_evidence(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -293,7 +351,8 @@ class ReviewCoverageTests(unittest.TestCase):
             self.assertNotIn("adopted_motion_sources", request)
             self.assertNotIn("drama_review", request)
             self.assertNotIn("design_sources", request)
-            self.assertEqual(request["role"], "prompt_art_review/v1")
+            self.assertEqual(request["role"], "prompt_art_review/v2")
+            self.assertEqual(request["review_mode"], "full")
             import check_deliverables as cd
             rc.verify_packet(request_path.read_bytes(), cd.audit_basis(root, "drama"), "drama", root)
             import subprocess

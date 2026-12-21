@@ -492,6 +492,7 @@ class BuildCompileTests(unittest.TestCase):
 
 # ------------------------------------------------------------------ pipeline
 
+@mock.patch.object(sp, "_confirm_review", new=lambda *args: True)
 class PipelineTests(unittest.TestCase):
     """T12-T24 on small compiled projects; every generation is the mock backend."""
 
@@ -626,6 +627,17 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue((self.renders / "_superseded/S02-shot01-1").is_dir())
         self.assertEqual(load_json(self.renders / "render-report.json")["rerender"], report["rerender"])
         self.assertEqual(list((self.renders / ".staging").iterdir()), [])   # no staging leftovers
+
+    def test_two_workers_respect_visual_dependency_chain(self):
+        project = self.chain()
+        self.prepare(project)
+        with mock.patch.object(sp.iea, "render_preview", side_effect=self.backend):
+            images, report = sp.run_all(self.root, project, self.draft, self.renders, workers=2)
+        self.assertEqual(len(images), 4)
+        self.assertEqual(len(report["rerender"]), 4)
+        calls = self.backend.calls
+        self.assertLess(calls.index("S01-shot01"), calls.index("S02-shot01"))
+        self.assertLess(calls.index("S02-shot01"), calls.index("S03-shot01"))
 
     def test_t14_prompt_change_rerenders_that_still_and_its_dependents_only(self):
         project = self.chain()
@@ -1048,6 +1060,7 @@ class PipelineTests(unittest.TestCase):
 # ------------------------------------------------------------------ end to end
 
 @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+@mock.patch.object(sp, "_confirm_review", new=lambda *args: True)
 class ThreeSceneEndToEndTests(unittest.TestCase):
     """T25: three Scenes, 27 stills, mock backend, build -> prepare -> render-all -> pack -> approve -> validate."""
 

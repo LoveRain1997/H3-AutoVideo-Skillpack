@@ -2502,6 +2502,8 @@ class TelaCliClient(TelaClient):
                  window_blend=None, expected_windows=1):
         super().__init__("http://tela.invalid", workdir, timeout_s=timeout_s, poll_s=poll_s)
         self.device_meter = None
+        self.preview_root = None
+        self.preview_checked = False
         self.tela_bin = str(tela_bin)
         self.models_dir = str(models_dir) if models_dir else ""
         # `tela render` 原生支持 per-Job 窗口参数；single_pass / windowed 都落到命令行。
@@ -2523,6 +2525,41 @@ class TelaCliClient(TelaClient):
         self.window_overlap = int(p.get("overlap") or 0)
         self.window_blend = str(p.get("blend") or "")
         self.expected_windows = int(p.get("expected_windows") or 1)
+
+    def _recover_preview_memory(self):
+        if not self.preview_root:
+            return False
+        import storyboard_preview
+        import tela_window_plan as tw
+        before = tw.probe().get("gpu")
+        if not before or before.get("free_mb") is None:
+            return False
+        result = storyboard_preview.release_project_preview(self.preview_root)
+        log(f"Tela 本机预演显存交接 {result}")
+        if not result.startswith("REQUESTED"):
+            return False
+        for _ in range(10):
+            time.sleep(.5)
+            after = tw.probe().get("gpu")
+            if (after and all(before[k] == after[k] for k in ("name", "driver", "total_mb"))
+                    and after["free_mb"] > before["free_mb"]):
+                log(f"可用显存 {before['free_mb']} → {after['free_mb']} MiB")
+                return True
+        return False
+
+    def _render_attempts(self, args, out):
+        if self.preview_root and not self.preview_checked:
+            self._recover_preview_memory()
+            self.preview_checked = True
+        for attempt in range(2):
+            rc, stdout, lines = self._run(args, timeout=self.timeout_s)
+            diagnostic = "\n".join([stdout or "", *lines]).lower()
+            self.render_oom = bool(rc) and any(p in diagnostic for p in (
+                "out of memory", "outofmemory", "cuda_error_out_of_memory", "显存不足", "显存溢出"))
+            if not self.render_oom or attempt or out.exists() or not self._recover_preview_memory():
+                return rc, stdout, lines
+            self.last_request["payload"]["retry_after_preview_oom"] = {"exit_code": rc}
+            log(f"Tela 首次 OOM (rc={rc})，已实测显存回升，原参数仅重试一次")
 
     def _run(self, args, timeout=None, echo=True):
         """跑一次 tela，返回 (退出码, stdout, stderr 行)。stderr 逐行转进 run.log（Tela 的日志只在 stderr）。"""
@@ -2626,15 +2663,11 @@ class TelaCliClient(TelaClient):
         try:
             if self.device_meter:
                 with self.device_meter:
-                    rc, stdout, lines = self._run(args, timeout=self.timeout_s)
+                    rc, stdout, lines = self._render_attempts(args, req["out"])
             else:
-                rc, stdout, lines = self._run(args, timeout=self.timeout_s)
+                rc, stdout, lines = self._render_attempts(args, req["out"])
         finally:
             self.render_elapsed = time.monotonic() - self.render_started
-        if rc:
-            diagnostic = "\n".join([stdout or "", *lines]).lower()
-            self.render_oom = any(p in diagnostic for p in (
-                "out of memory", "outofmemory", "cuda_error_out_of_memory", "显存不足", "显存溢出"))
         out = req["out"]
         # cli 通道核对实际窗口数：single_pass 预期 1，windowed 预期 N。
         ok, detail, _ = tela_window_log_verdict("\n".join(lines), self.expected_windows)
@@ -6698,6 +6731,7 @@ def main():
                                 pr.requirements_for_graph(sg(sc), engine), "cli",
                                 cfg["engine_lock"].get("engine_version"), resource_policy)
                 history_key = rec["history_key"]
+                client.preview_root = BASE if cfg.get("mode") == "drama" and (BASE / "task/storyboard-preview.json").is_file() else None
                 client.device_meter = tw.DevicePeak(host["gpu"]) if history_key else None
                 client.render_elapsed = None
                 log(f"{sid} 显存复核 {host['gpu']} / {rec['basis']} / {rec['action']}，沿用已审核窗口")

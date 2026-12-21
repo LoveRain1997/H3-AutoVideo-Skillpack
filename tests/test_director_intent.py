@@ -11,6 +11,38 @@ import director_intent as di
 
 
 class DirectorIntentContract(unittest.TestCase):
+    def test_design_precedes_timing_and_camera(self):
+        from drama_timeline import drama_review_targets, design_choices
+        targets = drama_review_targets({"dialogue_lines": [
+            {"line_id": "a", "character_id": "device", "vocal_mode": "device_playback"}]})
+        design = design_choices(targets, "tela", "cli")
+        self.assertEqual(design["speakers"], {"device": 1})
+        self.assertIn("dialogue_drive", design["voice_options"][1])
+        self.assertNotIn("dialogue_drive", design_choices(targets, "comfyui", "cli")["voice_options"][1])
+        self.assertFalse(design["return_groups"])
+
+    def test_device_voice_returns_and_cuts_are_not_verdicts(self):
+        from drama_timeline import drama_review_targets
+        from film_review import drama_evidence, drama_checklist
+        scene = dict(scene_id="s", jobs=[dict(job_id=k, scene_time_range=[i, i+1], shot_refs=[k])
+                                         for i, k in enumerate("ab")],
+                     shots=[dict(shot_id=k, scene_start=i, scene_end=i+1, camera_design=dict(mode="locked"),
+                                 composition=dict(frame_subjects=["device"], shot_size="close"))
+                            for i, k in enumerate("ab")],
+                     scene_timeline=dict(dialogue_events=[dict(start=.5, end=1.5, line_id="L")],
+                                         sound_events=[dict(event_id="ding", start=1, end=1.1)]))
+        targets = drama_review_targets(dict(scenes=[scene], dialogue_lines=[
+            dict(line_id="L", character_id="device", vocal_mode="device_playback")]))
+        self.assertEqual(targets["dialogue"][0]["jobs"], {"a": [.5, 1], "b": [0, .5]})
+        self.assertEqual(targets["cross_job_voices"][0]["jobs"], ["a", "b"])
+        self.assertEqual(targets["shot_returns"][0]["shot_ids"], ["a", "b"])
+        self.assertEqual(targets["sound_events"][0]["jobs"], {"b": [0, .1]})
+        result = drama_evidence(targets, [{"t": 1.2}], 2)
+        self.assertEqual(result["cut_candidates_by_order"][0]["delta_s"], .2)
+        self.assertFalse(drama_evidence(targets, [{"t": 1.2}], 3)["cut_candidates_by_order"])
+        self.assertEqual(set(result["verification"].values()), {"NOT_RUN"})
+        self.assertIn("ding", " ".join(drama_checklist(result)))
+
     def test_open_contract_custom_mixed_style(self):
         plan = {
             "director_intent": {

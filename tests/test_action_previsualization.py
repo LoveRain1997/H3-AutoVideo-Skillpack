@@ -194,6 +194,30 @@ class BuildActionPrevisualizationTests(unittest.TestCase):
         self.assertEqual(len(ap["moments"]), 12)
         self.assertEqual([m["id"] for m in ap["moments"]], [f"A{i:02d}" for i in range(12)])
 
+    def test_identity_slot_order_and_director_scope(self):
+        import drama_binding
+        assets = [dict(label=f"<Picture {i}>", scope="场内连续使用", source=f"{i}.png", role=role)
+                  for i, role in enumerate(["identity_costume", "environment", "prop"], 1)]
+        assets[0].update(character_id="A", subject_binding="<Subject 1>")
+        refs = [dict(id=f"r{i}", file=a["source"], role=a["role"], scopes=["SC"])
+                for i, a in enumerate(assets)]
+        jobs = [dict(job_id=jid, reference_ids=["r0", "r1", "r2"]) for jid in ["J1", "J2"]]
+        plan = dict(scenes=[dict(scene_id="SC", jobs=jobs)])
+        with tempfile.TemporaryDirectory() as temp:
+            def resolve():
+                doc = drama_binding.scoped(dict(assets=assets, references=refs), plan)
+                return self.b.resolve_reference_plan(doc, [{"id":"J1"}, {"id":"J2"}],
+                                                     "tela", {}, Path(temp), preview=True)
+            out, issues = resolve()
+            for entries in out["slots"].values():
+                self.assertEqual([x["asset_id"] for x in entries], [a["label"] for a in assets])
+            self.assertFalse(any("E_REFERENCE_SCOPE" in e for e in issues))
+            self.assertNotIn("effective_scope", assets[0])
+            assets[2]["effective_scope"] = ["job:J1"]
+            self.assertEqual(len(resolve()[0]["slots"]["J2"]), 2)
+            refs[0]["scopes"] = ["OTHER"]
+            self.assertTrue(any("E_REFERENCE_SCOPE" in e for e in resolve()[1]))
+
     def test_action_ref_is_soft_scoped_and_never_inherited(self):
         action = {"asset_id": "img_act", "file": "assets/images/act.png", "role": "action_storyboard",
                   "roles": [], "keyframe_control": "storyboard_panels", "controls": ["body_mechanics"],
@@ -262,6 +286,7 @@ class ActionMomentDagTests(unittest.TestCase):
         self.assertNotIn("ActionRef", kept)
 
 
+@mock.patch.object(sp, "_confirm_review", new=lambda *args: True)
 class ActionPreviewPipelineTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
     def test_multi_moment_preview_pack_and_binding(self):

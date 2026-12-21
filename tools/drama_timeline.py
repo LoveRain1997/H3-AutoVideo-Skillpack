@@ -197,3 +197,105 @@ def timeline_errors(plan):
                 if sref not in sound_ids:
                     fail(where, f"unknown vfx sound_ref {sref}")
     return errors
+
+
+def drama_review_targets(plan):
+    """Project explicit scene facts only. No media inference or acceptance decisions."""
+    lines = {x["line_id"]: x for x in plan.get("dialogue_lines", []) if x.get("line_id")}
+    voices, dialogue, cues, returns, shots = {}, [], [], [], []
+    for scene in plan.get("scenes", []):
+        sid = scene.get("scene_id")
+        tracks = scene.get("scene_timeline") or {}
+        jobs = [j for j in scene.get("jobs", []) if j.get("job_id")]
+        groups = {}
+        for shot in scene.get("shots", []):
+            ident = shot.get("shot_id")
+            comp = shot.get("composition") or {}
+            mode = (shot.get("camera_design") or {}).get("mode")
+            subjects = tuple(sorted(comp.get("frame_subjects") or []))
+            size = comp.get("shot_size")
+            shots.append(dict(scene_id=sid, shot_id=ident, scene_start=shot.get("scene_start"),
+                              scene_end=shot.get("scene_end")))
+            if subjects and size and mode and ident:
+                groups.setdefault((subjects, size, mode), []).append(ident)
+        for (subjects, size, mode), ids in groups.items():
+            if len(ids) > 1:
+                returns.append(dict(scene_id=sid, subjects=list(subjects), size=size, mode=mode,
+                                    shot_ids=ids, jobs=[j["job_id"] for j in jobs
+                                    if set(ids).intersection(j.get("shot_refs", []))]))
+        for key, dest in (("dialogue_events", dialogue), ("sound_events", cues)):
+            for event in tracks.get(key, []):
+                start, end = event.get("start"), event.get("end")
+                if start is None or end is None:
+                    continue
+                row = dict(scene_id=sid, event_id=event.get("event_id"), scene_time=[start, end], jobs={})
+                for job in jobs:
+                    if len(job.get("scene_time_range") or []) != 2:
+                        continue
+                    a, b = job["scene_time_range"]
+                    if max(a, start) < min(b, end) or (start == end and a <= start < b):
+                        row["jobs"][job["job_id"]] = [round(max(a, start)-a, 6), round(min(b, end)-a, 6)]
+                dest.append(row)
+                if key == "sound_events":
+                    row.update(source=event.get("source"), sync=event.get("sync_requirement"))
+                    continue
+                line = lines.get(event.get("line_id"), {})
+                actor = line.get("character_id") or event.get("character_id")
+                row.update(character_id=actor, line_id=event.get("line_id"), text=line.get("text"),
+                           mode=line.get("vocal_mode"), voice_profile_id=line.get("voice_profile_id"))
+                if actor:
+                    voice = voices.setdefault(actor, dict(character_id=actor, jobs=[], line_ids=[], profiles=[]))
+                    for field, values in (("jobs", row["jobs"]), ("line_ids", [row["line_id"]]),
+                                          ("profiles", [row["voice_profile_id"]])):
+                        voice[field].extend(v for v in values if v and v not in voice[field])
+    return dict(audio_strategy=plan.get("audio_strategy", "native_av"),
+                speaker_counts={actor: sum(x.get("character_id") == actor for x in lines.values())
+                                for actor in dict.fromkeys(x.get("character_id") for x in lines.values())
+                                if actor},
+                cross_job_voices=[v for v in voices.values() if len(v["jobs"]) > 1],
+                dialogue=dialogue, sound_events=cues, shots=shots, shot_returns=returns)
+
+
+def design_choices(targets, engine, transport):
+    """Offer choices before shot and job boundaries are committed, without changing locks."""
+    actors = targets["speaker_counts"]
+    shared = [row["character_id"] for row in targets["cross_job_voices"]]
+    drive = engine == "tela" and transport == "cli"
+    return {
+        "speakers": actors,
+        "cross_job": shared, "audio_strategy": targets["audio_strategy"],
+        "voice_options": [
+            "先比较同一表演连续生成与分段原生。原生只能统一声线描述，分段需跨段对听。",
+            ("若音色必须稳定，先确认 dialogue_drive 的逐句批准音轨和实测时长，再定镜头起止。"
+             if drive else "当前锁未确认支持对白驱动，若必须固定音色，先解决声音来源与引擎兼容性。")
+        ] if actors else [],
+        "return_groups": [row["shot_ids"] for row in targets["shot_returns"]],
+        "coverage_choice": "先排听者反应、同框调度和画外续句。只有新增信息或有意重复才安排回切，定稿后再按镜预演。",
+        "cue_sources": [row["event_id"] for row in targets["sound_events"] if row["sync"] != "ambient_only"],
+    }
+
+
+def review_notes(targets, job_id=None):
+    notes = []
+    actors = [v["character_id"] for v in targets["cross_job_voices"] if not job_id or job_id in v["jobs"]]
+    if actors:
+        advice = ("原生声画的文字声线设定不能锁音色。要求固定声线时先确认已审对白驱动与引擎兼容性"
+                  if targets["audio_strategy"] == "native_av" else "逐段核对批准的声音来源与实际音轨绑定")
+        notes.append("跨段角色 " + "、".join(actors) + "：" + advice + "，成片按角色跨段对听。")
+    for group in targets["shot_returns"]:
+        if not job_id or job_id in group["jobs"]:
+            notes.append("同主体、景别与机位模式 " + " / ".join(group["shot_ids"])
+                         + "：核对回切的表演、空间或信息递进，允许有意复现。")
+    return notes
+
+
+def project_review_targets(root):
+    import json
+    path = root / "task/drama/drama-plan.json"
+    if not path.is_file():
+        return None
+    try:
+        return drama_review_targets(json.loads(path.read_text(encoding="utf-8-sig")))
+    except (ValueError, TypeError, AttributeError, KeyError, OSError):
+        # Incomplete drafts belong to the schema validator, never replace its diagnostics.
+        return None

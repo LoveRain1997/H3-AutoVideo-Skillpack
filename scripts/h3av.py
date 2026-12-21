@@ -1072,7 +1072,8 @@ def cmd_test(a) -> int:
             adapter.write_text(
                 "import json,sys\n"
                 "r=json.load(sys.stdin)\n"
-                "assert len(r['prompts']) == 2 and 'design_sources' not in r and r['role']=='prompt_art_review/v1'\n"
+                "assert len(r['prompts']) == 2 and 'design_sources' not in r and r['role']=='prompt_art_review/v2'\n"
+                "assert r['review_mode'] == 'full' and r['context_prompts'] == {}\n"
                 "assert 'call_id' in r and 'g1_status' not in r\n"
                 "print(json.dumps(dict(g2_status='FIX',g3_status='PASS',"
                 "g2_coverage=['prompts/job01.md'],g2='job01: test evidence',g3='test seam evidence',art_review='test advice')))\n",
@@ -2074,7 +2075,10 @@ def cmd_contract(a) -> int:
     if sub == "validate":
         print(json.dumps(doc, ensure_ascii=False, indent=2))
     elif sub == "scaffold":
-        print(json.dumps({k: v for k, v in doc.items() if k != "content"}, ensure_ascii=False, indent=2))
+        view = {k: v for k, v in doc.items() if k != "content"}
+        if doc["artifact_id"] == "drama_plan" and not getattr(a, "write", False):
+            view["draft"] = json.loads(doc["content"])
+        print(json.dumps(view, ensure_ascii=False, indent=2))
         if getattr(a, "write", False) and doc.get("written"):
             print(f"WROTE {doc['written_path']}")
     else:
@@ -2096,6 +2100,15 @@ def cmd_audit_basis(a) -> int:
         import check_deliverables
         result = check_deliverables.audit_basis(root, route)
         import review_coverage
+        if route in ("dance", "drama", "motion_transfer", "galgame") and result.get("review_targets"):
+            scope = review_coverage.review_scope(root, result, route)
+            result["review_scope"] = {k: scope.get(k) for k in
+                                      ("status", "review_mode", "required", "context", "affected_handoffs",
+                                       "g1_required", "g2_required", "g3_required")}
+            result["review_scope"]["covered_count"] = len(scope.get("coverage") or {})
+            if scope.get("evidence"):
+                result["review_scope"]["tampered"] = len(scope["evidence"].get("tampered") or [])
+                result["review_scope"]["unverified"] = len(scope["evidence"].get("unverified") or [])
         if getattr(a, "sync", False):
             result["sync"] = review_coverage.sync_pending(root, result)
         else:
@@ -2293,6 +2306,11 @@ def cmd_reading(a) -> int:
     task_type = a.task_type or mod.detect_task_type(root, route)
     if a.reading_cmd == "open":
         try:
+            if getattr(a, "changed", False):
+                if a.reset:
+                    raise ValueError("--changed cannot reset a receipt")
+                print(json.dumps(mod.open_changed(root, route, task_type, a.stage), ensure_ascii=False))
+                return 0
             readings = [] if a.content else None
             context = None
             explicit_context = bool(getattr(a, "context", False))
@@ -2332,12 +2350,7 @@ def cmd_reading(a) -> int:
                 payload["mode"] = "metadata_only" if metadata_only else "content"
             elif already and not a.reset:
                 # Recovery path for a stage already registered: never repeat the full packet.
-                stored = None
-                try:
-                    prev = json.loads(receipt_path.read_text(encoding="utf-8"))
-                    stored = (prev.get("stages") or {}).get(a.stage)
-                except (OSError, ValueError):
-                    stored = None
+                stored = previous["stages"].get(a.stage)
                 diff = mod._record_diff(stored, record) if stored else None
                 payload.update({"mode": "resume", "status": "SOURCES_REGISTERED",
                                 "changed_sources": diff,
@@ -2559,14 +2572,61 @@ def cmd_review(a) -> int:
     import json
     import review_receipt as rr
     try:
+        if a.rcmd == "host":
+            if a.install_public_key:
+                result = rr.install_host_public_key(a.install_public_key, a.fingerprint)
+            elif a.signed or rr.review_policy() == "signed":
+                result = rr.host_readiness()
+            else:
+                result = {"state": "NATIVE", "assurance": "NOT_RUN",
+                          "next": "review audit --project P --native CREATOR_SESSION，宿主转交独立子代理或独立会话"}
+            result["policy"] = rr.review_policy()
+            print(json.dumps(result, ensure_ascii=False))
+            return 0 if result["state"] in ("NATIVE", "READY") else 2
+        if a.rcmd == "status":
+            import check_deliverables as cd
+            import review_coverage as rc
+            root = Path(a.project).resolve()
+            route = a.route or gate_detect_route(root)[0]
+            basis = cd.audit_basis(root, route)
+            scope = rc.review_scope(root, basis, route)
+            combined = rc.combined_audit_status(root, route, basis, scope.get("evidence")) \
+                if route in rc.INDEPENDENT_VIDEO_ROUTES else None
+            doc = {"route": route, "review_policy": rr.review_policy(),
+                   "assurance": sorted({c["assurance"] for c in (combined or {}).get("verified_calls", [])
+                                        if c.get("valid_targets")}),
+                   "basis_sha256": basis.get("basis_sha256"),
+                   "prompt_sha256": basis.get("prompt_sha256"),
+                   "basis_components": basis.get("basis_components"),
+                   "needs_review": scope.get("status") == "REVIEW_REQUIRED",
+                   "review_mode": scope.get("review_mode"),
+                   "required_targets": scope.get("required") or [],
+                   "context_targets": scope.get("context") or [],
+                   "affected_handoffs": scope.get("affected_handoffs") or [],
+                   "g1_required": bool(scope.get("g1_required")),
+                   "g2_required": bool(scope.get("g2_required")),
+                   "g3_required": bool(scope.get("g3_required")),
+                   "covered_targets": sorted((scope.get("coverage") or {}).keys()),
+                   "migration_decision": rc.migration_decision(root, basis),
+                   **({"missing_targets": combined["missing"],
+                       "evidence_complete": combined["complete"],
+                       "tampered_evidence": len(combined["tampered"]),
+                       "unverified_evidence": len(combined["unverified"])} if combined else {})}
+            print(json.dumps(doc, ensure_ascii=False, indent=2))
+            return 0
         if a.rcmd == "audit":
+            if a.native is not None:
+                for stream in (sys.stdin, sys.stdout):
+                    if hasattr(stream, "reconfigure"):
+                        stream.reconfigure(encoding="utf-8")
             root = Path(a.project).resolve()
             route = a.route or gate_detect_route(root)[0]
             try:
                 doc = rr.run_prompt_audit(root, route, a.reviewer_command, timeout=a.timeout,
-                                          include_source_text=a.include_source_text)
+                                          include_source_text=a.include_source_text, native_creator=a.native)
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-                print(json.dumps({"status": "NOT_RUN", "reason": str(exc),
+                state = "UNVERIFIED" if str(exc).startswith("UNVERIFIED:") else "NOT_RUN"
+                print(json.dumps({"status": state, "reason": str(exc),
                                   "note": "No new review verdict issued; inspect prior evidence separately."}, ensure_ascii=False))
                 return 3
             print(json.dumps(doc, ensure_ascii=False, indent=2))
@@ -2851,6 +2911,7 @@ def main() -> int:
     rdo.add_argument("--task-type", default=None)
     rdo.add_argument("--json", action="store_true")
     rdo_context = rdo.add_mutually_exclusive_group()
+    rdo_context.add_argument("--changed", action="store_true", help="累计刷新已登记阶段，仅返回变化原文并去重")
     rdo_context.add_argument("--context", action="store_true", help="显式输出限预算阶段正文包（32 KiB 原文）")
     rdo_context.add_argument("--content", action="store_true", help="兼容：输出全部当前核心正文，不限默认上下文包预算")
     rdo_context.add_argument("--metadata-only", action="store_true", help="仅登记来源身份，不输出正文；非阅读")
@@ -2875,13 +2936,20 @@ def main() -> int:
     rdv.set_defaults(fn=cmd_reading)
     rv = sub.add_parser("review", help="写正式审片回执（receipt）或用户跳过回执（skip）")
     rvsub = rv.add_subparsers(dest="rcmd", required=True)
+    rh = rvsub.add_parser("host", help="检查独立审核宿主；仅管理员可显式登记公钥")
+    rh.add_argument("--signed", action="store_true", help="仅诊断可选的签名验证环境")
+    rh.add_argument("--install-public-key", help="管理员提供的宿主 Ed25519 原始公钥十六进制文件")
+    rh.add_argument("--fingerprint", help="经独立渠道确认的公钥原始字节 SHA256")
+    rh.set_defaults(fn=cmd_review)
     ra = rvsub.add_parser("audit", help="调用明确选定的独立评审进程，审当前完整视频提示词；不签发成片回执")
     ra.add_argument("--project", default=".")
     ra.add_argument("--route", choices=("dance", "drama", "motion_transfer"))
     ra.add_argument("--timeout", type=int, default=600)
     ra.add_argument("--include-source-text", action="store_true",
                     help="旧参数，提示词艺术审核拒绝附加原始资料")
-    ra.add_argument("--reviewer-command", nargs=argparse.REMAINDER, required=True,
+    transport = ra.add_mutually_exclusive_group(required=True)
+    transport.add_argument("--native", metavar="CREATOR_SESSION", help="输出纯文字请求，等待宿主从独立会话转回单行 JSON")
+    transport.add_argument("--reviewer-command", nargs=argparse.REMAINDER,
                     help="仅用户已明确授权的外部评审适配器命令（放最后）；普通任务不需要此命令")
     ra.set_defaults(fn=cmd_review)
     rw = rvsub.add_parser("write", help="写 task/reviews/receipt.json")
@@ -2896,6 +2964,10 @@ def main() -> int:
     rs.add_argument("--confirmation-id", required=True)
     rs.add_argument("--reason", default="user declined review")
     rs.set_defaults(fn=cmd_review)
+    rst = rvsub.add_parser("status", help="只读输出当前审稿覆盖、增量范围和审核证据状态")
+    rst.add_argument("--project", default=".")
+    rst.add_argument("--route", choices=("dance", "drama", "motion_transfer"))
+    rst.set_defaults(fn=cmd_review)
     mp = sub.add_parser("model-plan",
                         help="模型目录体检、model-plan 校验与解析（转发 tools/model_plan.py）")
     mp.add_argument("rest", nargs=argparse.REMAINDER)
