@@ -42,7 +42,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from h3_rules.prompt_contract import parse_prompt  # noqa: E402
 from engine_limits import limits_for  # noqa: E402
-import execution_context as exec_ctx  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = REPO / "schemas" / "build-config.schema.json"
@@ -71,7 +70,7 @@ class GenError(Exception):
 
 def read_json(path: Path, label: str):
     try:
-        return json.loads(exec_ctx.read_bytes(path).decode("utf-8-sig"))
+        return json.loads(path.read_bytes().decode("utf-8-sig"))
     except FileNotFoundError:
         raise GenError(f"{label} 不存在：{path}")
     except ValueError as exc:
@@ -133,7 +132,7 @@ def capability_resolution_trace(root: Path, engine: str,
 
 
 def sha(path: Path) -> str:
-    return exec_ctx.digest(path)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def rel(root: Path, path: Path) -> str:

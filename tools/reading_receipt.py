@@ -15,7 +15,6 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-import execution_context as exec_ctx
 
 REPO = Path(__file__).resolve().parents[1]
 CONTRACT_REL = "core/quality/route-reading-contract.json"
@@ -32,7 +31,7 @@ def _sha(data: bytes) -> str:
 
 
 def _normalized(path: Path) -> tuple[bytes, int]:
-    data = exec_ctx.normalized(path)
+    data = path.read_bytes().replace(b"\r\n", b"\n")
     return data, len(data.decode("utf-8").splitlines())
 
 
@@ -874,7 +873,7 @@ def verify_receipt(root: str | Path, route: str,
     if not path.is_file():
         return issue("E_READING_RECEIPT_MISSING", "缺少阶段来源登记；登记不证明理解", command)
     try:
-        doc = json.loads(exec_ctx.read_bytes(path).decode("utf-8"))
+        doc = json.loads(path.read_bytes().decode("utf-8"))
         if not isinstance(doc, dict):
             raise ValueError("expected object")
     except (OSError, ValueError) as exc:

@@ -1510,7 +1510,8 @@ class AceControlBatchB(_AceFixture):
         ), patch.object(subprocess, "run", side_effect=fake_run), patch.object(
             ap, "probe", return_value=[{"codec_type": "audio", "duration": "60"}]
         ):
-            result = ap.retake(self.root, exec_args)
+            with patch.dict("os.environ", {"H3AV_HOME": str(self.root / "test-home")}):
+                result = ap.retake(self.root, exec_args)
         self.assertEqual(result["status"], "UNREVIEWED")
         self.assertEqual(result["retake"]["parent"]["key"], parent_key)
         self.assertEqual(result["retake"]["parent"]["sha256"], parent_sha)
