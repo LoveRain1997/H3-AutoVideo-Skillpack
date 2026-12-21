@@ -421,6 +421,12 @@ def _select_field(doc, selector, field):
     return target, key
 
 
+class DesignValidationError(ValueError):
+    def __init__(self, issues):
+        self.issues = issues
+        super().__init__(f"{len(issues)} design errors: {issues[0]}")
+
+
 def _normalize_design(aid, doc):
     repairs = 0
     if aid == "dance_composition":
@@ -429,6 +435,38 @@ def _normalize_design(aid, doc):
                 if motion.get("origin") == "original" and "source" not in motion:
                     motion["source"] = None
                     repairs += 1
+    if aid == "drama_plan" and doc.get("schema_version") == "drama-director-plan/v2":
+        from h3_rules.drama import voice_description_hash
+        def fill(row, name, value):
+            nonlocal repairs
+            if row.get(name) is None:
+                row[name] = value
+                repairs += 1
+        for profile in doc.get("voice_profiles") or []:
+            if isinstance(profile, dict) and isinstance(profile.get("voice_description"), str):
+                fill(profile, "description_hash", voice_description_hash(profile["voice_description"]))
+        for scene in doc.get("scenes") or []:
+            if not isinstance(scene, dict):
+                continue
+            shots = scene.get("shots") or []
+            for job in scene.get("jobs") or []:
+                if not isinstance(job, dict):
+                    continue
+                if (scene.get("blocking") or {}).get("state_timeline"):
+                    for field in ("handoff_in", "handoff_out"):
+                        fill(job, field, {})
+                span = job.get("scene_time_range")
+                if not isinstance(span, list) or len(span) != 2 or not all(type(v) in (float, int) for v in span):
+                    continue
+                start, end = span
+                if start >= end:
+                    continue
+                fill(job, "duration_seconds", round(end-start, 6))
+                if shots and all(isinstance(s, dict) and s.get("shot_id")
+                                 and all(type(s.get(k)) in (int, float) for k in ("scene_start", "scene_end"))
+                                 for s in shots):
+                    fill(job, "shot_refs", [s["shot_id"] for s in shots if
+                         s["scene_start"] < end - 1e-6 and s["scene_end"] > start + 1e-6])
     if aid in ("art_direction", "drama_plan"):
         rhythm = (doc.get("director_intent") or {}).get("rhythm") or {}
         pauses = rhythm.get("intentional_pauses")
@@ -521,6 +559,7 @@ def apply_design(root, route, request, *, write=False, normalize=False):
             docs[aid] = copy.deepcopy(originals[aid])
         parent, key = _select_field(docs[aid], op.get("selector"), op["field"])
         parent[key] = op["value"]
+    failures = []
     with tempfile.TemporaryDirectory() as td:
         for aid, doc in docs.items():
             json.dumps(doc, allow_nan=False)
@@ -566,9 +605,13 @@ def apply_design(root, route, request, *, write=False, normalize=False):
                 path.write_bytes(_json_bytes(doc))
             state, errors = cd.schema_check(path, entry.get("schema") or _DESIGN_SCHEMAS[aid])
             if state != "VALID":
-                raise ValueError(f"{aid}: {state}: {errors[:3]}"[:900])
+                failures.extend(dict(artifact_id=aid, file=entry["path"], state=state, **e)
+                                for e in errors or [{"message": "validation unavailable"}])
+                continue
             if doc != old:
                 outputs[entry["path"]] = _json_bytes(doc)
+    if failures:
+        raise DesignValidationError(failures)
     if any(path.resolve() != path or (path.read_bytes() if path.exists() else None) != data
            for path, data in snapshot.items()):
         raise ValueError("design changed during validation")

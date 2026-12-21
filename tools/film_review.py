@@ -456,9 +456,44 @@ def subtitle_checks(doc: dict, orientation: str) -> tuple[dict, list[str]]:
     }, warnings
 
 
+def drama_evidence(targets, cuts, duration):
+    """Keep expected events separate from observations and avoid guessing edit offsets."""
+    shots = targets["shots"]
+    comparisons = []
+    if (shots and len({x["scene_id"] for x in shots}) == 1
+            and shots[0]["scene_start"] == 0 and shots[-1]["scene_end"] is not None
+            and abs(shots[-1]["scene_end"] - duration) <= 0.05
+            and len(cuts) == len(shots) - 1
+            and all(a["scene_end"] == b["scene_start"] and b["scene_start"] is not None
+                    for a, b in zip(shots, shots[1:]))):
+        for shot, cut in zip(shots[1:], cuts):
+            comparisons.append(dict(shot_id=shot["shot_id"], planned=shot["scene_start"],
+                                    detected=cut["t"], delta_s=round(cut["t"] - shot["scene_start"], 4)))
+    return dict(expected=targets, cut_candidates_by_order=comparisons,
+                verification={k: "NOT_RUN" for k in ("dialogue_text", "speaker_identity",
+                              "cue_timing", "unplanned_audio", "prop_continuity", "shot_similarity")})
+
+
+def drama_checklist(evidence):
+    targets = evidence["expected"]
+    yield "## 短剧复核（以下为计划，内容未验证）"
+    yield "按场内秒数复听句首句尾、空白段、画外归属和提示音。转写需区分带提示与裸听，音高不能证明身份。"
+    for actor in targets["cross_job_voices"]:
+        yield f"- 跨段对听 {actor['character_id']} {' / '.join(actor['jobs'])}：{', '.join(actor['line_ids'])}"
+    for item in targets["dialogue"] + targets["sound_events"]:
+        label = (f"{item['line_id']} {item['character_id']} {item['mode']} {item['text']}"
+                 if "line_id" in item else f"{item['event_id']} {item['source']} {item['sync']}")
+        yield f"- {item['scene_id']} {item['scene_time']} {label}"
+    yield "对照参考权责检查新增物件、连线、文字和标记。回切对比构图和表演递进，区分有意复现与冻结。"
+    for group in targets["shot_returns"]:
+        yield "- 对照 " + " / ".join(group["shot_ids"])
+    for cut in evidence["cut_candidates_by_order"]:
+        yield f"- {cut['shot_id']} 入镜候选偏差 {cut['delta_s']:+.3f}s（按序匹配，需回看）"
+
+
 def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
            threshold: float = 0.30, export_visual_evidence: bool = False,
-           timeline: dict | None = None) -> dict:
+           timeline: dict | None = None, drama_targets=None) -> dict:
     video = video.expanduser().resolve()
     if not video.is_file():
         raise SystemExit(f"ERROR: 视频不存在：{video}")
@@ -517,6 +552,8 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
             "听音频：人声是否可懂、口型是否对、音乐是否盖人声",
         ],
     }
+    if drama_targets:
+        result["drama_review"] = drama_evidence(drama_targets, cuts, facts["duration_s"])
     if visual_evidence is not None:
         ev_path = out_dir / "visual-evidence" / "manifest.json"
         ev_path.write_text(json.dumps(visual_evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -545,6 +582,7 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         *(["- 已知 review_focus：" + "；".join(str(x) for x in (timeline or {}).get("review_focus") or [])]
           if (timeline or {}).get("review_focus") else []),
         "",
+        *(drama_checklist(result["drama_review"]) if drama_targets else []),
         "## 可选人工核对（视觉未验证，不要求 AI 读图）",
         "",
         *[f"- {x}" for x in result["optional_human_review"]],
@@ -826,7 +864,11 @@ def main(argv: list[str] | None = None) -> int:
             timeline["review_focus"] = list(dict.fromkeys([*focus, *(timeline.get("review_focus") or [])]))
     except (OSError, ValueError) as exc:
         raise SystemExit(f"ERROR: 导演意图校验失败：{exc}")
-    result = review(Path(a.video), Path(a.out),
+    targets = None
+    if a.project and route == "drama":
+        from drama_timeline import project_review_targets
+        targets = project_review_targets(Path(a.project))
+    result = review(Path(a.video), Path(a.out), drama_targets=targets,
                     expect_subtitles=a.expect_subtitles, threshold=a.threshold,
                     export_visual_evidence=a.export_visual_evidence, timeline=timeline)
     if a.json:

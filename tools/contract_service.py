@@ -418,6 +418,69 @@ def _skeleton_from_schema(schema: dict, root_schema: dict | None = None) -> tupl
     return doc, missing
 
 
+def _drama_skeleton(schema, root, facts):
+    """One editable scene, no invented performance. Optional rows stay outside the draft."""
+    from datetime import datetime, timezone
+    rows, choices = {}, {}
+
+    def shape(raw, path):
+        node = _resolve_ref(raw, schema)
+        for key in ("const", "default"):
+            if key in node:
+                return copy.deepcopy(node[key])
+        if "enum" in node:
+            choices[path] = node["enum"]
+        if node.get("type") == "array":
+            item = node.get("items", {})
+            example = shape(item, path + "[]")
+            count = node.get("minItems", 0)
+            if not count and isinstance(example, dict):
+                rows[path] = example
+            return [copy.deepcopy(example) for _ in range(count)]
+        if node.get("type") == "object":
+            props = node.get("properties", {})
+            fields = list(node.get("required", []))
+            if "shot_id" in fields:
+                fields += [k for k in ("scene_start", "scene_end") if k in props and k not in fields]
+            return {k: shape(props.get(k, {}), path + "." + k) for k in fields}
+        return None
+
+    doc = shape(schema, "$")
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    project_id = facts.get("project_id") or facts.get("id")
+    doc.update(plan_version=1, status="draft", created_at=stamp, updated_at=stamp)
+    if project_id:
+        doc.update(project_id=str(project_id), plan_id="DRP-" + str(project_id))
+    for name, rel in (("contract_ref", "task/common/user-contract.json"), ("canon_ref", "task/common/canon.md"),
+                      ("reference_registry_ref", "task/reference-map.json"), ("asset_registry_ref", "assets/manifest.json")):
+        if (root / rel).is_file():
+            doc[name] = rel
+    scene = doc["scenes"][0]
+    scene["scene_id"] = "SC01"
+    state_schema = schema["definitions"]["blocking"]["properties"]["state_timeline"]
+    states = scene["blocking"]["state_timeline"] = shape(state_schema, "$.scenes[].blocking.state_timeline")
+    states[0].update(at=0, state_id="SC01-ST01")
+    scene["shots"][0].update(shot_id="SC01-SH01", scene_start=0)
+    scene["jobs"][0].update(job_id="JOB-01", scene_time_range=[0, None], shot_refs=["SC01-SH01"])
+    for name in ("cameraDesign", "cameraEvent", "actorEvent"):
+        props = schema["definitions"][name]["properties"]
+        rows[name] = {k: shape(v, name + "." + k) for k, v in props.items()}
+    missing = []
+    def collect(value, path):
+        if value is None:
+            missing.append(path)
+        elif isinstance(value, dict):
+            for key, child in value.items():
+                collect(child, path + "." + key)
+        elif isinstance(value, list):
+            for i, child in enumerate(value):
+                collect(child, f"{path}[{i}]")
+    collect(doc, "$")
+    return doc, missing, {"row_templates": rows, "allowed_values": choices,
+            "guidance": "仅一个可扩展起点，按剧情增删镜头、Job 和事件。锁机位写 start_position、locked_rationale；"
+                        "动作快照引用 blocking.state_timeline；交接由快照投影，保留空对象。空值待创作，不能直接验收。"}
+
+
 def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
                       scope: str | None = None) -> dict:
     """Deterministic shell in the artifact's declared format.
@@ -430,6 +493,7 @@ def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
     facts = project_facts(root, route)
     fmt = "markdown" if str(descriptor["path"] or "").endswith((".md", ".txt")) else "json"
     template = descriptor.get("template")
+    hints = {}
     filled: list[str] = []
     missing: list[str] = []
     if template:
@@ -466,7 +530,11 @@ def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
             missing = ["schema_unavailable"]
         else:
             node = _resolve_ref(schema, schema)
-            doc, missing = _skeleton_from_schema(schema, schema)
+            if route == "drama" and artifact_id == "drama_plan":
+                doc, missing, hints = _drama_skeleton(schema, root, facts)
+                filled = [k for k, v in doc.items() if v is not None and not isinstance(v, (list, dict))]
+            else:
+                doc, missing = _skeleton_from_schema(schema, schema)
             props = (node or {}).get("properties") or {}
             if isinstance(props.get("schema_version"), dict):
                 doc["schema_version"] = props["schema_version"].get("const",
@@ -477,7 +545,7 @@ def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
             "authority": descriptor["authority"],
             "deterministic_facts_filled": filled,
             "missing_facts": sorted(set(missing)),
-            "content": content,
+            "content": content, **hints,
             "note": "仅填充工程中已存在的确定性事实；missing_facts 是仍需作者/导演编写的创意或事实字段，"
                     "不得用空泛内容或虚构数值通过 schema。"}
 
@@ -518,6 +586,7 @@ def validate_artifact(root: Path, route: str, artifact_id: str, *,
             for err in schema_errors:
                 issues.append({"code": "E_SCHEMA_INVALID", "path": rel,
                                "location": {"json_path": err["path"]},
+                               **{k: err[k] for k in ("actual_type","expected_type","allowed_values") if k in err},
                                "reason": err["message"],
                                "repair_class": "requires_author", "validator": "schema_check"})
     if route == "dance" and artifact_id in ("dance_composition", "storyboard"):
@@ -545,13 +614,10 @@ def validate_artifact(root: Path, route: str, artifact_id: str, *,
                             "repair_class": "requires_dependency", "validator": "check_composition"}],
                         "full_gate": False}
     if artifact_id == "prompts":
-        pc = prompt_contract.load_route_contract(route)
-        if pc is not None:
-            files = ([target] if target.is_file() else
-                     sorted((root / Path(pc.filename_pattern).parent).glob(Path(pc.filename_pattern).name)))
-            for f in files:
-                for issue in prompt_contract.validate_file(f, pc):
-                    issues.append({**issue.as_dict(), "path": f.relative_to(root).as_posix()})
+        if path is not None:
+            return validate_prompt_file(root, route, target)
+        plan = _read_json(root / "task/drama/drama-plan.json") if route == "drama" else None
+        issues.extend(issue.as_dict() for issue in prompt_contract.validate_design(root, route, plan=plan))
     state = "PASS" if not issues else "BLOCKED"
     return {"artifact_id": artifact_id, "route": route, "path": rel, "state": state,
             "issues": issues, "full_gate": False,

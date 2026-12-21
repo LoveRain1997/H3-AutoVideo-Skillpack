@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """区分作品评议与提示词独立艺术审核。作品评议使用本业务设计依据。
-提示词审核只发送 prompt_art_review/v1 文字及范围指纹，主窗口保留工程核查。
+提示词审核只发送 prompt_art_review/v2 文字、最小复审范围及依赖指纹，主窗口保留工程核查。
 
     python build_review_request.py --route dance --project P --prompt-audit --write
     python build_review_request.py --route dance --project "..." --write
@@ -169,7 +169,7 @@ def _audit_fingerprint(project: Path, basis: dict, prompts: list[Path]) -> dict:
 
 
 def compose_audit(project: Path, route: str, *, include_source_text=False) -> tuple[dict, dict]:
-    """Whole-video G2/G3 request from the existing current audit snapshot."""
+    """First review or minimal incremental G2/G3 request from current evidence."""
     sys.path.insert(0, str(REPO / "tools"))
     import check_deliverables as cd
     project = project.resolve()
@@ -198,7 +198,10 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
     if include_source_text:
         raise ValueError("提示词艺术审核不接受原始素材附件")
     before_snapshot = _audit_fingerprint(project, basis, all_prompts)
-    request = rc.art_request(project, basis, route)
+    scope = rc.review_scope(project, basis, route)
+    if scope["status"] == "COVERED":
+        raise ValueError("当前签名证据已覆盖全部目标，无需重复独立审核")
+    request = rc.art_request(project, basis, route, scope=scope)
     if _audit_fingerprint(project, basis, all_prompts) != before_snapshot:
         after = cd.audit_basis(project, route)
         if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "basis_components", "review_job_inputs")):
@@ -357,7 +360,7 @@ def main() -> int:
             chosen = names[(i-1)*len(names)//n:i*len(names)//n]
             for key in ("prompts", "review_targets"):
                 request[key] = {name: request[key][name] for name in chosen}
-            request.update(role="prompt_art_batch/v1", batch=args.g2_batch,
+            request.update(role="prompt_art_batch/v2", batch=args.g2_batch,
                            parent_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
                            instruction=request["instruction"].split("G3 通读")[0] +
                            "仅返回 g2_status、g2_coverage、g2。不得签发全片结论。")
@@ -375,7 +378,14 @@ def main() -> int:
             singing = review.get("singing") or {}
             print(json.dumps({"request": str(target.resolve()), "route": args.route,
                               "request_sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
-                              "prompts": len(request["prompts"]), "shots": len(review.get("shots", [])),
+                              "review_mode": request.get("review_mode"),
+                              "prompts": len(request["prompts"]),
+                              "total_prompts": len(basis["review_targets"]),
+                              "context_prompts": len(request.get("context_prompts") or {}),
+                              "affected_handoffs": len(request.get("affected_handoffs") or []),
+                              "targets": list(request["review_targets"]),
+                              "context": list(request.get("context_prompts") or {}),
+                              "shots": len(review.get("shots", [])),
                               "singing_cues": len(singing.get("cues", [])),
                               "singing_shots": sum("singing_cue" in s.get("focus", []) for s in review.get("shots", [])),
                               "instruction": "独立审查者读取完整请求。此摘要仅供调度，不可代替原文或审核。"},

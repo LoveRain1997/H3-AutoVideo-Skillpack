@@ -596,7 +596,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 |---|---|
 | 调整画幅和像素预算 | `config set P output.aspect_ratio 9:16 --preview` 或 `config set P output.megapixels 1.0 --preview`。确认后去掉 --preview，写 task/build-config.json 的工程 output。显式宽高或质量档冲突时先解决冲突。用 config get 查源值，重新构建后 inspect 核对执行值。 |
 | E_ASSET_REF_NOT_FOUND | `assets add P --file 图片路径 --id AST-A`，工程有 task/build-config.json 即可登记。用 assets list 核对去重后实际 ID、路径，统一 task/reference-map.json 和 task/capability-requests.json 的 asset_id。 |
-| E_CAPABILITY_DISCOVERY_STALE | `capability sync --project P` 重算发现和解析，保留原决策。若不再匹配，重新比较受影响的 Job，在 task/capability-decisions.json 记录真实选择和 discovery_sha256。决策有效后可加 --generate-config 生成配置并复验。 |
+| E_CAPABILITY_DISCOVERY_STALE | 首次可用 `capability context --project P --decision-template` 获取所有 Job、决策轴和待比较项的空白结构，命令不写文件、不替代判断。`capability sync --project P --decisions-from <填好的模板.json>` 一步校验并写入决策，摘要须与本次发现一致，核对不过则拒绝写入。`capability sync --project P` 重算发现和解析，保留原决策。若不再匹配，重新比较受影响的 Job，在 task/capability-decisions.json 记录真实选择和 discovery_sha256。决策有效后可加 --generate-config 生成配置并复验。 |
 | E_PROMPT_AUDIT_BASIS_MISMATCH | `audit-basis --project P --sync` 按已有批次刷新摘要并备份。变化批次和受影响的总体结论转 NOT_RUN，按原文复审。新增或删除文件需要先人工调整批次范围。 |
 | E_CAPABILITY_EXECUTION_COPY_STALE | 比对工程 task/build.py、run_all.py 和仓库 templates/build.py、runner/run_all.py，备份并保留工程改动后同步，重新构建执行回执。 |
 
@@ -809,6 +809,11 @@ python scripts/h3av.py audio music-source --project P --id theme --target game
 舞蹈输出真实母带路径与绑定源 SHA 的分析文件（复用现有音乐分析器），交给现有全曲分析和编舞（实测 BPM/拍点，不拿标称 BPM 切段；BPM 估算保留倍速/半速候选）。短剧返回可填入 audio_direction 的配乐对象，按现有声音时间轴混音并核对对白避让与跨场续播（素材不足时拒绝续播而非自动循环），不默认所有短剧都要配乐，也不把音乐情绪自动转成视觉打光/场景/天气。游戏生成节点可用的 WAV 相对路径；节点切换/读档行为之外，还要检查循环接缝的客观 PCM 连续性（首尾振幅不连续不等于无缝循环，听感仍须试听）。动作迁移没有独立 `music-source` 目标：默认保留源视频原声；确需替换音乐时用现有 `audio mux --video ... --replace-audio` 并核对视频流与动作时间轴未变，动作节奏匹配需业务实测。以上操作不自动提交视频任务。短剧按需在音乐对象设置 production_prompt 与可选 production_lyrics，音效保持原生优先。已有母带直接登记交接，不重新生成。外部 ACE 服务由用户掌控，不擅自停止（当前只停本次自启且原本未运行的服务）；本机显存与 Tela 争用时先等待或提示。
 
 ## 批量设计与阶段推进
+
+- 短剧先在 `task next P --brief --json` 的 audio_direction 和 storyboard 中安排整场声源、听者反应及视点，再切 Job。参考登记用 references 的 id、file、role、scopes 对应 Job.reference_ids。无机器范围时，唯一匹配的文件与角色按导演选择派生；歧义用 assets[].effective_scope 明确 Job 列表，不从描述猜测。
+- 已登记阶段遇到来源变更，用 `reading open --project P --stage prompts --changed` 一次取回截至提示词阶段的变化正文。首次登记、任务身份改变或合同不兼容按原入口处理。
+- 默认 `review host` 显示 NATIVE，无需注册表、公钥、管理员或验签库。宿主通过 `review audit --project P --native CREATOR_SESSION` 转交独立审核，输入输出协议见 core/quality/review-protocol.md。
+- 可选签名模式由宿主全程设置 `H3AV_REVIEW_POLICY=signed`，用 `review host --signed` 诊断。缺少机器信任根时，仅由管理员从真实独立审核宿主取得 32 字节 Ed25519 公钥的十六进制文本，并经独立渠道核对原始公钥 SHA256。管理员在提升权限的终端执行 `python scripts/h3av.py review host --install-public-key FILE --fingerprint SHA256`。不可使用工程或创作者自产密钥。READY 只表示验签配置有效。使用获授权的独立适配器执行 `review audit --project P --reviewer-command ADAPTER`，宿主按 tools/review_receipt.py 的 review_message 返回 host_signature。无可信签名按未验证处理。
 
 以下命令接在 `python scripts/h3av.py` 之后，P 是工程根目录。已有工程先 inspect。用 `task next P --json --brief` 定位，按返回的分区命令补齐依据。`reading plan --project P --stage design --brief` 仅列核心、焦点来源及版本差异。已知标题可用 `reading page --project P --stage design --path PATH --section 阶段执行卡 --text`，按游标续读。相同指纹只表示内容未变。
 

@@ -928,6 +928,19 @@ def resolve_project(root, doc, catalog, inventory=None):
             "summary": summary, "diagnosis": diagnosis, "warnings": list(dict.fromkeys(warnings))}
 
 
+def decision_template(inventory):
+    """Only machine-owned structure. Blank choices and reasoning cannot pass review."""
+    jobs = {}
+    for jid, job in inventory["jobs"].items():
+        required = (job.get("strategy_review") or {}).get("required_comparisons") or {}
+        axes = jobs[jid] = {}
+        for axis in AXES:
+            axes[axis] = {"choice": None, "reason": ""}
+            if required.get(axis):
+                axes[axis]["comparisons"] = dict.fromkeys(required[axis], "")
+    return {"schema": "capability-decisions/v1", "discovery_sha256": digest(inventory), "jobs": jobs}
+
+
 def review_errors(inventory, decisions, doc, resolved):
     errors = []
     audio_diags = []

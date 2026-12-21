@@ -2158,6 +2158,18 @@ RUNTIME_REF_DIR = "runtime_refs"     # 运行时截图落盘位置（相对工�
 RUNTIME_REF_TYPES = ("generated_video_frame",)
 
 
+def _temporal_binding(entry):
+    # character_id is required to validate a keyframe, never enough to declare one.
+    if is_action_ref(entry):
+        return False
+    if any(entry.get(k) not in (None, "") for k in
+           ("shot_id", "instance_id", "instance_kind", "keyframe_order",
+            "time_position", "temporal_role", "keyframe_control")):
+        return True
+    return bool(entry.get("subject_binding") and not (
+        entry.get("character_id") and entry.get("role") == "identity_costume"))
+
+
 def _static_only(entries: list[dict]) -> list[dict]:
     """继承只带静态参考图：运行时参考帧与时间关键帧都不自动传给下一段。
 
@@ -2174,8 +2186,7 @@ def _static_only(entries: list[dict]) -> list[dict]:
             # 动作分镜参考绑定的是某个具体动作事件/Job；继承成下一段的常驻 Picture 会
             # 把旧动作板当成新镜头的姿态指令，要复用请在下一段显式登记或 add。
             continue
-        if any(e.get(k) not in (None, "") for k in KEYFRAME_FIELDS) \
-                or e.get("keyframe_control"):
+        if _temporal_binding(e):
             continue
         keep.append(dict(e))
     return keep
@@ -2283,15 +2294,7 @@ def _keyframe_index(entries: list[dict], sid: str) -> tuple[list[dict], list[str
     (reflection/screen/photo/...) explains the second visible instance.
     """
     errs: list[str] = []
-    key_fields = ("shot_id", "instance_id", "instance_kind", "subject_binding",
-                  "keyframe_order", "time_position", "temporal_role", "keyframe_control")
-    # A static character-to-Subject link carries no temporal constraint.
-    # 动作分镜参考（action_storyboard）用 keyframe_control 声明其软参考控制方式，
-    # 但它不是角色时间关键帧，不进入关键帧绑定校验。
-    marked = [e for e in entries
-              if not is_action_ref(e)
-              and any(e.get(k) not in (None, "") for k in key_fields
-                      if k != "subject_binding" or not (e.get("character_id") and e.get("role")=="identity_costume"))]
+    marked = [e for e in entries if _temporal_binding(e)]
     if not marked:
         return [], errs
 
@@ -2397,8 +2400,20 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
     errs: list[str] = []
     labels = _map_assets(doc or {})
     visible = (doc or {}).get("_drama_visible", {})
+    drama_scope = (doc or {}).get("_drama_scope", {})
+    matched_labels = set()
     per_seg = ((doc or {}).get("per_segment") or {})
     order = [str(s.get("id")) for s in scenes]
+    for i, jobs in (doc or {}).get("_drama_reference_jobs", {}).items():
+        asset = doc["assets"][i]
+        original = asset.get("scope")
+        if asset.get("effective_scope") or not original or any(
+                _scope_hits_value(original, sid, n) or original in drama_scope.get(sid, ())
+                for n, sid in enumerate(order, 1)):
+            continue
+        for label, entry in labels.items():
+            if entry is asset:
+                labels[label] = dict(asset, effective_scope=jobs)
     slot_limit = tela_image_slots(wf_graph) if engine_name == "tela" and wf_graph else 0
     plan, prev_entries, chain_of = {}, [], {}
     keyframe_groups: dict[str, list[dict]] = {}
@@ -2432,7 +2447,16 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             cid = entry.get("character_id")
             return not (sid in visible and cid and entry.get("role") == "identity_costume"
                         and not entry.get("keyframe_control") and cid not in visible[sid])
-        base = [e for e in base if allowed(e)]
+        def in_scope(asset):
+            scope = asset.get("effective_scope") or asset.get("scope")
+            if _scope_hits_value(scope, sid, idx + 1):
+                return True
+            values = scope if isinstance(scope, list) else [scope]
+            return any(v in drama_scope.get(sid, ()) for v in values)
+
+        base = [e for e in base if allowed(e) and not (
+            drama_scope and labels.get(e["asset_id"], {}).get("effective_scope")
+            and not in_scope(labels[e["asset_id"]]))]
         # 项目基线：scope 命中全片/本段的素材，接在继承结果之后，不重复注入。
         # 有 crop 的素材还没物化，file 仍是原图路径——这时只按素材标识去重，
         # 否则同一原图的两个区域会被当成同一张图合并掉。
@@ -2445,8 +2469,9 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             # 音频走 video_map.audio_input 那条独立通道。
             if str(lab).lower().startswith("<audio"):
                 continue
-            if not _scope_hits_value(a.get("effective_scope") or a.get("scope"), sid, idx + 1):
+            if not in_scope(a):
                 continue
+            matched_labels.add(lab)
             e = _entry_from_asset(a, lab)
             if not allowed(e) or not e["file"] or e["asset_id"] in have_ids:
                 continue
@@ -2491,6 +2516,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                 a, key = _label_lookup(labels, lab, sid, "per_segment.add", errs)
                 if a is None:
                     continue
+                matched_labels.add(key)
                 e = _entry_from_asset(a, key)
                 if e["asset_id"] not in {x["asset_id"] for x in entries}:
                     entries.append(e)
@@ -2579,6 +2605,15 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
         chain_of[sid] = chain
         prev_entries = slot_entries
 
+    if drama_scope:
+        for label, asset in labels.items():
+            if label in matched_labels or not label.lower().startswith("<picture"):
+                continue
+            scope = asset.get("effective_scope") or asset.get("scope")
+            if scope:
+                errs.append(f"E_REFERENCE_SCOPE task/reference-map.json {label} ({asset.get('asset_id')}): "
+                            f"{scope!r} 未命中任何 Job。请填写 effective_scope（Job ID 列表、scene:场景ID、"
+                            f"shot:镜头ID）或 per_segment.<Job>.add。当前 Job: {order}")
     # 同一镜头跨段的同一角色仍须保持同一个 Subject；关键帧不能被下一段当成新人物。
     seen_shot_subject: dict[tuple[str, str], str] = {}
     for sid, groups in keyframe_groups.items():

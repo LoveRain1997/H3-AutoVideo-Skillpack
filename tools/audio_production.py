@@ -474,7 +474,10 @@ def direct(root, plan):
                         else "check_final_mix",
                     )
                 )
+    from drama_timeline import drama_review_targets
+    shared = drama_review_targets(plan)["cross_job_voices"]
     return dict(
+        cross_job_voices=shared,
         layers=layers,
         next_step=(
             "复核引擎与策略，不可自动改锁"
@@ -483,6 +486,8 @@ def direct(root, plan):
                 strategy == "dialogue_drive"
                 and (not lines or engine != "tela" or transport != "cli")
             )
+            else "跨段原生声画未锁音色。需固定声线时先确认 Tela CLI 对白驱动、批准样本与逐句音轨；保留原生则逐角色跨段对听。"
+            if strategy == "native_av" and shared
             else "原生声画，无需外部配音。试音建议只用于角色设计。"
             if strategy == "native_av"
             else "确认并绑定试音样本"

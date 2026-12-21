@@ -1058,6 +1058,11 @@ def _cmd_context(args) -> int:
                     raise ValueError(f"{key}: stale platform requirements")
         doc = load_requests(root / cd.REQUEST)
         resolved = cd.resolve_project(root, doc, catalog, inventory)
+        if getattr(args, "decision_template", False):
+            if jid or args.section:
+                raise ValueError("--decision-template covers all Jobs; omit --job and --section")
+            print(json.dumps(cd.decision_template(inventory), ensure_ascii=False, indent=2))
+            return 0
         scopes = {req["request_id"]: list(cd.targets(req, doc, jobs)) for req in doc["requests"]}
         diagnosis = resolved.get("diagnosis") or []
         blocked = [{"request_id": row["request_id"], "capability_id": row["capability_id"],
@@ -1142,7 +1147,7 @@ def _cmd_context(args) -> int:
         return 1
 
 
-def sync(root, *, catalog=None, generate_config=False):
+def sync(root, *, catalog=None, generate_config=False, decisions_from=None):
     """Refresh machine facts only. Never transfer a decision to a changed discovery."""
     import capability_decision as cd
     import gen_build_config as gen
@@ -1177,6 +1182,20 @@ def sync(root, *, catalog=None, generate_config=False):
                     import runtime_paths
                     runtime_paths.atomic_write_if_changed(root / rel, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
                     result["updated"].append(str(rel))
+            if not attempt and decisions_from is not None:
+                # Never migrate old choices to a new snapshot. The author edits the generated
+                # context template with its original digest intact, then submits it once.
+                decisions = cd.read(Path(decisions_from))
+                issues = cd.review_errors(inventory, decisions, doc, resolution)
+                if issues or resolution["summary"].get("hard_blocked"):
+                    result.update(issues=issues, root_causes=resolution.get("diagnosis") or [],
+                                  next="重新获取 --decision-template 并核对变更目标，不改旧摘要")
+                    break
+                import runtime_paths
+                if not (root / cd.DECISIONS).is_file() or cd.read(root / cd.DECISIONS) != decisions:
+                    runtime_paths.atomic_write_if_changed(root / cd.DECISIONS,
+                        json.dumps(decisions, ensure_ascii=False, indent=2) + "\n")
+                    result["updated"].append(cd.DECISIONS)
             result.update(discovery_sha256=cd.digest(inventory), summary=resolution["summary"],
                           root_causes=resolution.get("diagnosis") or [])
             result["issues"] = cd.verify(root)
@@ -1199,7 +1218,8 @@ def sync(root, *, catalog=None, generate_config=False):
 
 
 def _cmd_sync(args):
-    result = sync(args.project, catalog=args.catalog, generate_config=args.generate_config)
+    result = sync(args.project, catalog=args.catalog, generate_config=args.generate_config,
+                  decisions_from=getattr(args, "decisions_from", None))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return int(result["status"] != "PASS")
 
@@ -1277,11 +1297,13 @@ def main(argv: list[str] | None = None) -> int:
     context.add_argument("--project", required=True)
     context.add_argument("--job", help="Actual Job ID; omit for the whole project's compact index")
     context.add_argument("--platform-report")
+    context.add_argument("--decision-template", action="store_true", help="输出全工程空白决策骨架，不写入或批准")
     context.add_argument("--section", choices=("model", "sampling", "conditions", "requests"),
                          help="read one Job decision domain; uses the same full discovery and resolution")
     context.set_defaults(func=_cmd_context)
     sync = sub.add_parser("sync", help="刷新发现与解析，核对已有审核，绝不自动签发决策")
     sync.add_argument("--project", required=True)
+    sync.add_argument("--decisions-from", help="提交已填写的 --decision-template，原摘要须与本次发现一致")
     sync.add_argument("--generate-config", action="store_true", help="决策有效时生成配置并重新核对")
     sync.set_defaults(func=_cmd_sync)
     discovery = sub.add_parser("discover", help="inspect per-Job actual workflow/model/sampling candidates")

@@ -246,7 +246,16 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 declaration = json.loads(data)
                 # Computed resolver timestamps/locks are not creative changes.
                 declaration.pop("computed", None)
-                execution_sources[aid] = declaration.pop("execution", None)
+                execution_sources[aid] = {"execution": declaration.pop("execution", None)}
+                # delivery_scope is an execution-plane selector, not director intent:
+                # prompts -> generate (or back) must not invalidate artistic review.
+                declaration_task = declaration.get("task")
+                if isinstance(declaration_task, dict) and "delivery_scope" in declaration_task:
+                    declaration_task = dict(declaration_task)
+                    execution_sources[aid]["delivery_scope"] = declaration_task.pop("delivery_scope", None)
+                    declaration["task"] = declaration_task
+                elif "delivery_scope" in declaration:
+                    execution_sources[aid]["delivery_scope"] = declaration.pop("delivery_scope", None)
                 data = canonical(declaration)
             elif aid == "reference_map":
                 mapping = json.loads(data)
@@ -1042,8 +1051,22 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                 return m.group(1).strip()
         return None
 
+    basis = basis_error = None
+    if root is not None and route in ("dance", "drama", "motion_transfer"):
+        try:
+            basis = audit_basis(root, route, context_result=context_result)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            basis_error = str(exc)
+    evidence_state = None
+    if root is not None and route in rc.INDEPENDENT_VIDEO_ROUTES and basis is not None:
+        try:
+            evidence_state = rc.evaluate_evidence(root, route, basis)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            evidence_state = None
+    historical_bases = evidence_state.get("historical_bases") if evidence_state else None
     for issue in rc.video_section_errors(sections, root or path.parent.parent, route,
-                                         basis_sha256=field_value("审计依据 SHA256")):
+                                         basis_sha256=field_value("审计依据 SHA256"),
+                                         historical_bases=historical_bases):
         res.add("prompt_audit", "BLOCKED", issue["reason"], issue["code"], error=True)
 
     for name in ("审计对象", "审计依据"):
@@ -1057,12 +1080,6 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                     f"missing or empty {name}",
                     "E_PROMPT_AUDIT_FIELD_MISSING", error=True)
 
-    basis = basis_error = None
-    if root is not None and route in ("dance", "drama", "motion_transfer"):
-        try:
-            basis = audit_basis(root, route, context_result=context_result)
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            basis_error = str(exc)
     digest = basis["prompt_sha256"] if basis is not None else prompt_set_digest(path.parent.parent, route)
     recorded_digest = field_value("审计对象 SHA256")
     if digest:
@@ -1121,8 +1138,92 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
             else:
                 import review_receipt
                 packet = ccr.safe_read(root, "task/prompt-review-request.md") if root else {}
-                verified = packet.get("ok") and review_receipt.verified_audit(
-                    packet["data"], sections, call, field_value("宿主签名"), verdict("G2"), verdict("G3"), actual_mode)
+                ledger_used = bool(evidence_state and evidence_state.get("records"))
+                if ledger_used and basis is not None:
+                    combined = rc.combined_audit_status(root, route, basis, evidence_state)
+                    for err in combined.get("errors") or []:
+                        res.add("prompt_audit", "BLOCKED", err["reason"], err["code"], error=True)
+                    if evidence_state.get("tampered"):
+                        res.add("prompt_audit", "BLOCKED",
+                                "独立审核证据被篡改或结构无效，拒绝组合进最终审核",
+                                "E_PROMPT_AUDIT_EVIDENCE_TAMPERED", error=True)
+                    packet_ok = False
+                    try:
+                        packet_doc = json.loads(packet["data"].decode("utf-8-sig")) if packet.get("ok") else {}
+                        packet_ok = packet_doc.get("call_id") == call
+                    except (TypeError, ValueError, UnicodeDecodeError, AttributeError):
+                        packet_ok = False
+                    latest = next((row for row in evidence_state.get("verified_calls") or []
+                                   if row.get("call_id") == call), None)
+                    receipt_ok = False
+                    if packet_ok and latest is not None and not evidence_state.get("tampered"):
+                        g2_header = (verdict("G2") or "").strip("*` ").upper()
+                        g3_header = (verdict("G3") or "").strip("*` ").upper()
+                        g3_expected = (latest["response"].get("g3") or "").strip() + "\n\n" + review_receipt.RECHECK
+                        batches = []
+                        for line in sections.get("G2", "").splitlines():
+                            if line.startswith("审核批次："):
+                                try:
+                                    batches.append(json.loads(line.split("：", 1)[1]))
+                                except (ValueError, IndexError):
+                                    pass
+                        expected_batches = []
+                        for call_row in evidence_state.get("verified_calls") or []:
+                            valid = list(call_row.get("valid_targets") or [])
+                            if not valid:
+                                continue
+                            req = call_row.get("request") or {}
+                            req_targets = req.get("review_targets") or {}
+                            expected_batches.append({
+                                "call_id": call_row.get("call_id"),
+                                "files": {p: req_targets[p] for p in valid},
+                                "status": call_row["response"].get("g2_status"),
+                                "basis_sha256": req.get("basis_sha256"),
+                                "review_mode": req.get("review_mode"),
+                            })
+                        if latest is not None and not any(
+                                row.get("call_id") == latest.get("call_id") for row in expected_batches):
+                            req = latest.get("request") or {}
+                            req_targets = req.get("review_targets") or {}
+                            expected_batches.append({
+                                "call_id": latest.get("call_id"),
+                                "files": {p: req_targets[p] for p in
+                                          (latest["response"].get("g2_coverage") or [])},
+                                "status": latest["response"].get("g2_status"),
+                                "basis_sha256": basis.get("basis_sha256"),
+                                "review_mode": req.get("review_mode"),
+                            })
+                        batch_keys = ("call_id", "files", "status", "basis_sha256", "review_mode")
+                        actual_batches = sorted(
+                            (json.dumps({k: row.get(k) for k in batch_keys}, ensure_ascii=False,
+                                        sort_keys=True) for row in batches if isinstance(row, dict)))
+                        wanted_batches = sorted(
+                            json.dumps(row, ensure_ascii=False, sort_keys=True) for row in expected_batches)
+                        prose_ok = actual_batches == wanted_batches
+                        for call_row in evidence_state.get("verified_calls") or []:
+                            if not call_row.get("valid_targets"):
+                                continue
+                            signed_g2 = call_row["response"].get("g2", "").strip()
+                            if not signed_g2 or signed_g2 not in sections.get("G2", ""):
+                                prose_ok = False
+                                break
+                        res.fact("prompt_review_assurance", latest.get("assurance"))
+                        receipt_ok = (
+                            packet_doc == latest["request"]
+                            and latest["response"].get("review_mode") == actual_mode
+                            and latest["response"].get("g2_status") == g2_header
+                            and latest["response"].get("g3_status") == g3_header
+                            and sections.get("G3", "") == g3_expected
+                            and prose_ok)
+                    if not receipt_ok and latest is not None and not evidence_state.get("tampered"):
+                        res.add("prompt_audit", "BLOCKED",
+                                "当前回执未保留最新审核证据的原始评语/批次/结论（疑似篡改或未同步），拒绝放行",
+                                "E_PROMPT_AUDIT_EVIDENCE_TAMPERED", error=True)
+                    verified = bool(receipt_ok and combined.get("complete")
+                                    and not evidence_state.get("tampered"))
+                else:
+                    verified = packet.get("ok") and review_receipt.verified_audit(
+                        packet["data"], sections, call, field_value("宿主签名"), verdict("G2"), verdict("G3"), actual_mode)
                 res.fact("prompt_audit_independence", "INDEPENDENT_REVIEW" if verified else "RECORDED_NOT_ATTESTED")
                 res.fact("prompt_review_evidence", "INDEPENDENT_REVIEW" if verified else "UNVERIFIED")
                 if not verified and route in rc.INDEPENDENT_VIDEO_ROUTES:

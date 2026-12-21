@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -293,6 +294,61 @@ def _host_review_key():
     return Path("/etc/h3-autovideo/review-ed25519.pub").read_text(encoding="ascii").strip()
 
 
+def review_policy():
+    policy = os.environ.get("H3AV_REVIEW_POLICY", "native").strip().lower()
+    if policy not in ("native", "signed"):
+        raise ValueError("H3AV_REVIEW_POLICY must be native or signed")
+    return policy
+
+
+def host_readiness():
+    """Discover only machine policy. A configured verifier is not a review."""
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError:
+        return {"state": "NO_VERIFIER", "next": "在运行 h3av 的 Python 环境安装 cryptography"}
+    try:
+        text = _host_review_key()
+    except (OSError, ImportError, KeyError, ValueError):
+        return {"state": "NO_KEY", "next": "由管理员从受信独立审核宿主取得 Ed25519 公钥并核对指纹，运行 review host --install-public-key FILE --fingerprint SHA256"}
+    try:
+        raw = bytes.fromhex(text)
+        Ed25519PublicKey.from_public_bytes(raw)
+    except (TypeError, ValueError):
+        return {"state": "INVALID_KEY", "next": "请管理员修复机器级审核公钥"}
+    return {"state": "READY", "fingerprint": hashlib.sha256(raw).hexdigest(),
+            "next": "使用已授权的独立审核宿主，review audit --project P --reviewer-command ADAPTER；仅有效签名计入独立证据"}
+
+
+def install_host_public_key(path, fingerprint):
+    """Explicit administrator enrollment only. No private keys, fallback, or key rotation."""
+    if host_readiness()["state"] == "NO_VERIFIER":
+        raise ValueError("安装公钥前需要 cryptography")
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    raw = bytes.fromhex(Path(path).read_text(encoding="ascii").strip())
+    Ed25519PublicKey.from_public_bytes(raw)
+    if not fingerprint or hashlib.sha256(raw).hexdigest() != fingerprint.lower():
+        raise ValueError("独立来源的公钥 SHA256 不匹配")
+    if host_readiness()["state"] != "NO_KEY":
+        raise ValueError("不会替换已有机器级信任根")
+    if sys.platform == "win32":
+        import winreg
+        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\H3-AutoVideo", 0,
+                                winreg.KEY_WRITE | winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            try:
+                winreg.QueryValueEx(key, "ReviewEd25519")
+            except FileNotFoundError:
+                winreg.SetValueEx(key, "ReviewEd25519", 0, winreg.REG_SZ, raw.hex())
+            else:
+                raise ValueError("机器级公钥已存在")
+    else:
+        dest = Path("/etc/h3-autovideo/review-ed25519.pub")
+        dest.parent.mkdir(mode=0o755, exist_ok=True)
+        with dest.open("x", encoding="ascii") as stream:
+            stream.write(raw.hex())
+    return host_readiness()
+
+
 def review_message(request, response):
     """Canonical payload for the independent host, never signed by the project."""
     data = {"domain": "h3av/prompt-review/v1", "request": request,
@@ -304,20 +360,148 @@ def review_message(request, response):
     return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
-def host_verified(request, response, signature):
-    if not signature or not isinstance(request, dict) or not request.get("call_id"):
-        return False
+def host_verify_state(request, response, signature):
+    """VERIFIED / INVALID / NO_SIGNATURE / NO_KEY / NO_VERIFIER.
+
+    Missing host trust root is an honest UNVERIFIED state, never silently green
+    and never misreported as tampering.
+    """
+    if not signature:
+        return "NO_SIGNATURE"
+    if not isinstance(request, dict) or not request.get("call_id"):
+        return "INVALID"
     try:
         from cryptography.exceptions import InvalidSignature
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     except ImportError:
-        return False
+        return "NO_VERIFIER"
     try:
-        key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(_host_review_key()))
+        key_text = _host_review_key()
+    except (OSError, ImportError, FileNotFoundError, KeyError, ValueError):
+        return "NO_KEY"
+    try:
+        key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(key_text))
         key.verify(bytes.fromhex(signature), review_message(request, response))
-        return True
-    except (InvalidSignature, ValueError, OSError, TypeError, KeyError, AttributeError):
-        return False
+        return "VERIFIED"
+    except InvalidSignature:
+        return "INVALID"
+    except (ValueError, OSError, TypeError, KeyError, AttributeError):
+        return "INVALID"
+
+
+def host_verified(request, response, signature):
+    return host_verify_state(request, response, signature) == "VERIFIED"
+
+
+EVIDENCE_DIR_REL = "task/reviews/prompt-review-calls"
+
+
+def read_evidence_records(root) -> list[dict]:
+    """Read immutable per-call evidence files without trusting their contents."""
+    root = Path(root).resolve()
+    directory = root / EVIDENCE_DIR_REL
+    if not directory.is_dir() or not directory.resolve().is_relative_to(root):
+        return []
+    records = []
+    for path in sorted(directory.glob("*.json")):
+        if not path.resolve().is_relative_to(directory):
+            records.append({"_invalid": True, "_path": str(path), "_error": "path escapes evidence directory"})
+            continue
+        try:
+            doc = json.loads(path.read_bytes().decode("utf-8-sig"))
+            if not isinstance(doc, dict):
+                raise ValueError("evidence record is not a JSON object")
+            doc["_path"] = path.relative_to(root).as_posix()
+            doc["_bytes_sha256"] = _sha(path.read_bytes())
+            records.append(doc)
+        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            records.append({"_invalid": True, "_path": path.relative_to(root).as_posix(), "_error": str(exc)})
+    return records
+
+
+def _session_id(value):
+    return (isinstance(value, str) and value == value.strip() and 0 < len(value) <= 256
+            and value.isprintable() and value.upper() not in
+            {"SELF_REVIEW", "NOT_RUN", "UNVERIFIED", "UNKNOWN", "N/A", "NONE", "SELF"})
+
+
+def _native_digest(record):
+    # Detect accidental edits, not an identity attestation.
+    fields = ("schema", "call_id", "recorded_at", "request", "response", "host_call")
+    return _sha(json.dumps({k: record.get(k) for k in fields}, sort_keys=True,
+                           ensure_ascii=False, separators=(",", ":")).encode("utf8"))
+
+
+def evidence_state(record):
+    request, response = record["request"], record["response"]
+    if record.get("schema") != "prompt-review-call/native-v1":
+        return host_verify_state(request, response, record.get("host_signature"))
+    if record.get("host_signature") is not None or record.get("content_sha256") != _native_digest(record):
+        return "INVALID"
+    if review_policy() == "signed":
+        return "NO_SIGNATURE"
+    call = record.get("host_call")
+    if not isinstance(call, dict):
+        return "INVALID"
+    creator, reviewer = call.get("creator_session"), call.get("reviewer_session")
+    if (not _session_id(creator) or not _session_id(reviewer) or creator.casefold() == reviewer.casefold()
+            or call.get("call_id") != request.get("call_id") or not call.get("call_id")
+            or response.get("review_mode") not in ("HOST_SESSION", "HOST_SUBAGENT")):
+        return "INVALID"
+    return "HOST_RECORDED"
+
+
+def native_exchange(request, creator, timeout):
+    """The host dispatches this text packet and relays one isolated session result."""
+    if not _session_id(creator) or creator == "CREATOR_SESSION" or review_policy() != "native":
+        raise ValueError("需要真实创作会话 ID 和 native 审核模式")
+    print(json.dumps({"status": "AWAIT_HOST_REVIEW", "request": request,
+                      "return": "由宿主原样转交独立评审 JSON，附 call_id、review_mode、reviewer_session"},
+                     ensure_ascii=False), flush=True)
+    import queue
+    import threading
+    replies = queue.Queue()
+    def receive():
+        try:
+            replies.put(sys.stdin.readline())
+        except (OSError, UnicodeError):
+            replies.put("")
+    threading.Thread(target=receive, daemon=True).start()
+    try:
+        raw = replies.get(timeout=timeout)
+    except queue.Empty:
+        raise ValueError("NOT_RUN: independent review timeout") from None
+    if not raw:
+        raise ValueError("NOT_RUN: host returned no independent review")
+    return json.loads(raw)
+
+
+def write_evidence_record(root, request: dict, response: dict, signature: str | None, *, host_call=None) -> str:
+    """Append-only evidence record. Existing signed facts are never overwritten."""
+    root = Path(root).resolve()
+    call_id = request.get("call_id") if isinstance(request, dict) else None
+    if not isinstance(call_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,96}", call_id):
+        raise ValueError("evidence record requires a safe call_id")
+    directory = root / EVIDENCE_DIR_REL
+    if not directory.resolve().is_relative_to(root):
+        raise ValueError("evidence directory escapes project")
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{call_id}.json"
+    if target.exists():
+        raise ValueError("evidence record already exists; old signed evidence is immutable")
+    doc = {"schema": "prompt-review-call/v1", "call_id": call_id, "recorded_at": now(),
+           "request": request, "response": response, "host_signature": signature}
+    if host_call is not None:
+        doc.update(schema="prompt-review-call/native-v1", host_call=host_call)
+        doc["content_sha256"] = _native_digest(doc)
+        if evidence_state(doc) != "HOST_RECORDED":
+            raise ValueError("UNVERIFIED: 宿主独立会话、调用 ID 或审核方式不匹配")
+    try:
+        with target.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+    except FileExistsError as exc:
+        raise ValueError("evidence record already exists; old signed evidence is immutable") from exc
+    return target.relative_to(root).as_posix()
 
 
 RECHECK = "Final Recheck：仅核对调用前后输入快照；未完成的修复须实际复审，不自动批准。"
@@ -342,15 +526,72 @@ def verified_audit(raw, sections, call, signature, g2, g3, mode="EXTERNAL_EXPLIC
         return False
 
 
-def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=False):
+def _render_audit_receipt(*, request, basis, response, signature, verified,
+                          call_id, request_hash, mode, g1_status, g1_body,
+                          evidence_calls, combined) -> str:
+    import review_coverage as rc
+    batches = []
+    seen_calls = set()
+    # Keep every still-valid historical batch as its original fact.
+    ordered_calls = sorted(evidence_calls, key=lambda row: (
+        min((rc._sequence_key(p) for p in row.get("valid_targets") or ["~"]), default=(10 ** 9, "~")),
+        str(row.get("call_id"))))
+    for call in ordered_calls:
+        valid = list(call.get("valid_targets") or [])
+        if not valid:
+            continue
+        seen_calls.add(call.get("call_id"))
+        req = call.get("request") or {}
+        resp = call.get("response") or {}
+        files = {p: req["review_targets"][p] for p in valid if p in (req.get("review_targets") or {})}
+        if not files:
+            continue
+        row = {"files": files, "status": resp.get("g2_status"),
+               "basis_sha256": req.get("basis_sha256"), "call_id": call.get("call_id"),
+               "review_mode": req.get("review_mode")}
+        batches.append("审核批次：" + json.dumps(row, ensure_ascii=False) + "\n" + resp.get("g2", "").strip())
+    if call_id not in seen_calls:
+        files = {p: request["review_targets"][p] for p in response["g2_coverage"]}
+        row = {"files": files, "status": response["g2_status"],
+               "basis_sha256": basis["basis_sha256"], "call_id": call_id,
+               "review_mode": request.get("review_mode")}
+        batches.append("审核批次：" + json.dumps(row, ensure_ascii=False) + "\n" + response["g2"].strip())
+    g2_body = "\n\n".join(batches)
+    comp = basis.get("basis_components") or {}
+    lines = [
+        "# H3 Prompt Audit — G1/G2/G3 回执",
+        "审计对象：当前完整提示词集合",
+        "审计对象 SHA256：" + basis["prompt_sha256"],
+        "审计依据：当前导演母稿、参考权责与独立审查投喂包",
+        "审计依据 SHA256：" + basis["basis_sha256"],
+        "设计依据 SHA256：" + str(comp.get("design_sha256", "NOT_RECORDED")),
+        "审核规则 SHA256：" + str(comp.get("review_rules_sha256", "NOT_RECORDED")),
+        "请求包格式 SHA256：" + str(comp.get("request_format_sha256", "NOT_RECORDED")),
+        "审计方式：" + mode,
+        "评审调用：" + call_id,
+        "评审请求 SHA256：" + request_hash,
+        "调用证据：" + ("INDEPENDENT_REVIEW" if verified else "UNVERIFIED"),
+        *(["宿主签名：" + signature] if verified and signature else []),
+        *(["独立性依据：宿主会话记录（未签名）"] if verified and not signature else []),
+        "G1 结论：" + g1_status, "G2 结论：" + response["g2_status"], "G3 结论：" + response["g3_status"],
+        "", "## G1 — Design Readiness", g1_body,
+        "", "## G2 — Batch Prompt Integrity", g2_body,
+        "", "## G3 — Whole-Work Consistency", response["g3"].strip(),
+        "", RECHECK, "",
+    ]
+    return "\n".join(lines)
+
+
+def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=False, native_creator=None):
     """Explicit pre-generation independent process; never sign a film receipt."""
     import importlib.util
     import uuid
     import check_deliverables as cd
     import drama_session
+    import review_coverage as rc
     root = Path(root).resolve()
-    if not command or not 1 <= timeout <= 3600:
-        raise ValueError("explicit reviewer command and timeout 1..3600 required")
+    if bool(command) == (native_creator is not None) or not 1 <= timeout <= 3600:
+        raise ValueError("select one review transport and timeout 1..3600")
     spec = importlib.util.spec_from_file_location(
         "_h3_review_packet", REPO / "dance-quality-system/build_review_request.py")
     builder = importlib.util.module_from_spec(spec)
@@ -364,9 +605,13 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
     old = prior_bytes.decode("utf-8-sig").replace("\r\n", "\n") if prior_bytes else ""
     header = old.split("## G1", 1)[0]
     g1 = re.search(r"(?ms)^## G1\s*[-—–]\s*Design Readiness\s*\n(.*?)(?=^## G[23]\s*[-—–]|\Z)", old)
+    old_design = re.search(r"(?m)^设计依据 SHA256\s*[:：]\s*([0-9a-f]{64})\s*$", header)
     old_basis = re.search(r"(?m)^审计依据 SHA256\s*[:：]\s*([0-9a-f]{64})\s*$", header)
     old_g1 = re.search(r"(?m)^G1 结论\s*[:：]\s*(PASS|FIX|BLOCK|REVIEW|NOT_RUN|PARTIAL|UNVERIFIED|WAIVED)\s*$", header)
-    if g1 and g1.group(1).strip() and old_basis and old_basis.group(1) == basis["basis_sha256"] and old_g1:
+    design_now = (basis.get("basis_components") or {}).get("design_sha256")
+    design_same = bool(old_design and design_now and old_design.group(1) == design_now) or bool(
+        not old_design and old_basis and old_basis.group(1) == basis["basis_sha256"])
+    if g1 and g1.group(1).strip() and design_same and old_g1:
         g1_status, g1_body = old_g1.group(1), g1.group(1).strip()
     else:
         g1_status, g1_body = "NOT_RUN", "主窗口尚未登记与当前依据一致的 G1；须实际核对设计，不由评审进程代签。"
@@ -374,26 +619,32 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
     request["call_id"] = call_id
     # Match the exact UTF-8 transport serialization in drama_session.invoke.
     request_text = json.dumps(request, ensure_ascii=False)
-    response = drama_session.invoke(command, request, timeout=timeout)
+    response = (native_exchange(request, native_creator, timeout) if native_creator is not None
+                else drama_session.invoke(command, request, timeout=timeout))
     allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "PARTIAL", "UNVERIFIED"}
     if not isinstance(response, dict) or any(response.get(k) not in allowed for k in ("g2_status", "g3_status")):
         raise ValueError("reviewer did not return recognized G2/G3 verdicts")
-    # A request listing all files does not prove that the reviewer reviewed them.
+    # A request listing targets does not prove the reviewer reviewed them.
     coverage = response.get("g2_coverage")
     if not isinstance(coverage, list) or not all(isinstance(path, str) for path in coverage) or len(set(coverage)) != len(coverage):
         raise ValueError("reviewer must explicitly return unique g2_coverage paths")
-    expected = basis["review_targets"]
-    if not coverage or any(path not in expected for path in coverage) or (response["g2_status"] == "PASS" and set(coverage) != set(expected)):
-        raise ValueError("G2 PASS requires actual coverage of all current prompt paths")
-    coverage_line = "审核批次：" + json.dumps({"files": {p: expected[p] for p in coverage},
-                                             "status": response["g2_status"], "basis_sha256": basis["basis_sha256"]}, ensure_ascii=False)
+    expected_bodies = set((request.get("prompts") or {}).keys())
+    expected_targets = request.get("review_targets") or {}
+    if not coverage or any(path not in expected_bodies for path in coverage) or \
+            (response["g2_status"] == "PASS" and set(coverage) != expected_bodies):
+        scope_note = "本轮请求目标" if request.get("review_mode") == "incremental" else "当前全部提示词路径"
+        raise ValueError("G2 PASS requires actual coverage of all " + scope_note)
     for key in ("g2", "g3"):
         if not _valid_text(response.get(key)):
             raise ValueError("reviewer did not return evidence: " + key)
         if re.search(r"(?m)^## G[123]\s*[-—–]", response[key]):
             raise ValueError("conflicting top-level audit sections")
-    if route in ("dance", "drama") and g1_status == response["g2_status"] == response["g3_status"] == "PASS":
-        import review_coverage as rc
+    coverage_line = "审核批次：" + json.dumps({"files": {p: expected_targets[p] for p in coverage},
+                                             "status": response["g2_status"], "basis_sha256": basis["basis_sha256"],
+                                             "call_id": call_id, "review_mode": request.get("review_mode")},
+                                            ensure_ascii=False)
+    if request.get("review_mode") == "full" and route in ("dance", "drama") and \
+            g1_status == response["g2_status"] == response["g3_status"] == "PASS":
         errors = rc.shot_errors({"G1": g1_body, "G2": coverage_line + "\n" + response["g2"],
                                    "G3": response["g3"]}, basis[f"{route}_review"], route)
         if errors:
@@ -414,32 +665,40 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
     if mode not in ("EXTERNAL_EXPLICIT", "HOST_SESSION", "HOST_INDEPENDENT", "HOST_SUBAGENT"):
         raise ValueError("unknown host review mode")
     signature = response.get("host_signature")
-    verified = host_verified(request, response, signature)
-    evidence = "INDEPENDENT_REVIEW" if verified else "UNVERIFIED"
-    audit = "\n".join([
-        "# H3 Prompt Audit — G1/G2/G3 回执",
-        "审计对象：当前完整提示词集合",
-        "审计对象 SHA256：" + basis["prompt_sha256"],
-        "审计依据：当前导演母稿、参考权责与独立审查投喂包",
-        "审计依据 SHA256：" + basis["basis_sha256"],
-        "审计方式：" + mode,
-        "G1 结论：" + g1_status, "G2 结论：" + response["g2_status"], "G3 结论：" + response["g3_status"],
-        "评审调用：" + call_id,
-        "评审请求 SHA256：" + request_hash,
-        "调用证据：" + evidence,
-        *(["宿主签名：" + signature] if verified else []),
-        "", "## G1 — Design Readiness", g1_body,
-        "", "## G2 — Batch Prompt Integrity", coverage_line, response["g2"].strip(),
-        "", "## G3 — Whole-Work Consistency", response["g3"].strip(),
-        "", "Final Recheck：仅核对调用前后输入快照；未完成的修复须实际复审，不自动批准。", "",
-    ])
+    stored_response = {"review_mode": mode, "g2_status": response["g2_status"],
+                       "g3_status": response["g3_status"],
+                       "g2_coverage": list(response["g2_coverage"]),
+                       "g2": response["g2"], "g3": response["g3"]}
+    host_call = None
+    if native_creator is not None:
+        if "host_signature" in response:
+            raise ValueError("签名结果须由受信适配器直接返回，不能改作未签名会话")
+        host_call = {"creator_session": native_creator, "reviewer_session": response.get("reviewer_session"),
+                     "call_id": response.get("call_id")}
+    evidence_rel = write_evidence_record(root, request, stored_response, signature, host_call=host_call)
+    ev_state = rc.evaluate_evidence(root, route, basis)
+    combined = rc.combined_audit_status(root, route, basis, ev_state)
+    assurance = next((c["assurance"] for c in ev_state["verified_calls"] if c["call_id"] == call_id), "UNVERIFIED")
+    verified = assurance in ("VERIFIED", "HOST_RECORDED")
+    audit = _render_audit_receipt(
+        request=request, basis=basis, response=stored_response, signature=signature,
+        verified=verified, call_id=call_id, request_hash=request_hash, mode=mode,
+        g1_status=g1_status, g1_body=g1_body,
+        evidence_calls=ev_state.get("verified_calls") or [], combined=combined)
     for target, text in zip(targets, (request_text, audit)):
         target.write_bytes(text.encode("utf-8"))
-    status = "REVIEW_RETURNED" if verified and all(v == "PASS" for v in (
-        g1_status, response["g2_status"], response["g3_status"])) else "REVIEW_REQUIRED"
-    return {"status": status, "evidence": evidence, "call_id": call_id, "request_sha256": request_hash,
+    all_pass = all(v == "PASS" for v in (g1_status, stored_response["g2_status"], stored_response["g3_status"]))
+    status = "REVIEW_RETURNED" if verified and all_pass and combined.get("complete") else "REVIEW_REQUIRED"
+    return {"status": status, "assurance": assurance, "evidence": "INDEPENDENT_REVIEW" if verified else "UNVERIFIED",
+            "call_id": call_id, "request_sha256": request_hash,
             "basis_sha256": basis["basis_sha256"], "prompt_sha256": basis["prompt_sha256"],
-            "G1": g1_status, "G2": response["g2_status"], "G3": response["g3_status"],
+            "review_mode": request.get("review_mode"),
+            "required_targets": list((request.get("review_targets") or {}).keys()),
+            "context_prompts": list((request.get("context_prompts") or {}).keys()),
+            "affected_handoffs": request.get("affected_handoffs") or [],
+            "missing_targets": combined.get("missing") or [],
+            "evidence_record": evidence_rel,
+            "G1": g1_status, "G2": stored_response["g2_status"], "G3": stored_response["g3_status"],
             "files": [p.relative_to(root).as_posix() for p in targets],
             "note": "Actual process returned text review; no final film receipt or generation authorization. "
                     "Run the existing contract checks separately."}

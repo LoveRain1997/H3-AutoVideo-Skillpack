@@ -7,7 +7,7 @@
 | 检查 | 执行者 | 输入 / 输出 | 负责什么 |
 |---|---|---|---|
 | 合同检查 | Python 脚本（`h3av check` / Runner） | 项目产物 → `task/gate-status.json` | 结构、字段、哈希、引用、产物存在性、时间轴合法性；不做语义与艺术判断 |
-| 提示词语义审核 | G1 主窗口，舞蹈与短剧 G2/G3 独立 | `task/prompt-review-request.md` → `task/prompt-audit.md` | G2 只审提示词艺术表达，G3 简评全片艺术一致性 |
+| 提示词语义审核 | G1 主窗口，舞蹈与短剧 G2/G3 独立 | `task/prompt-review-request.md` → `task/prompt-audit.md` + `task/reviews/prompt-review-calls/` | G2 按本轮范围审提示词艺术表达，G3 以全片一致性标准简评本轮影响范围 |
 | 作品艺术评审 | 评审 AI | 生成器产出的 `task/review-request.md` → `task/art-review.md`（以及既有 `task/reviews/receipt.json`） | 导演表达、叙事、编舞、摄影、音乐、完成度；按 `REVIEW_POLICY.md` 提供建议，不新增隐性生成门禁 |
 
 文件名由 `dance-quality-system/review_io_contract.py` 与 `deliverables.md` 锁定：`task/review-request.md` 属艺术评审，`task/prompt-review-request.md` 属提示词语义审核，二者不得互相覆盖或代用。Galgame 仍按现有 `task/art-review.md` 的 `## G10 — Semantic Review` 执行；其依据、状态与批次哈希按 `prompt-self-audit.md` 与现有 G10 合同记录。
@@ -18,11 +18,13 @@
 
 独立性的统一口径是**上下文/角色隔离，不是品牌或模型不同**：不承担该提示词写作的宿主原生子代理或独立会话均可；不要求外部模型、不同品牌或第三方 CLI。不要为此搜索、安装、登录外部 AI，或检查其缓存、配置、凭据；外部适配器仅用户明确授权后可用。自审建议不得冒充独立评审回执；用户明确要求独立审核而不可用时如实报告；用户跳过判断也不等于独立通过。
 
-**独立性是执行证据维度，G1/G2/G3 结论是审查结果维度。** 手填调用、请求哈希或进程返回只算声明。舞蹈、短剧只接受可信宿主对实际独立调用的签名。未调用记 NOT_RUN，缺签名、缺信任配置、无法验证或内容被改记 UNVERIFIED，保留原评语但不放行。签名只证明受信宿主的声明，不能证明理解。机械迁移记 BASIS_MIGRATED，不生成审核事实。
+**舞蹈和短剧默认由宿主独立审核。** 主窗口执行 G1。宿主调用未参与写词的子代理或独立会话完成 G2/G3。使用 `review audit --project P --native CREATOR_SESSION`，宿主将输出的 request 原样交给独立审稿人，向同一进程的标准输入返回一行 JSON。保留实际 g2_status、g3_status、g2_coverage、g2、g3，宿主附上本轮 call_id、真实 reviewer_session 和 review_mode（HOST_SUBAGENT 或 HOST_SESSION）。两会话必须不同。只传文字，禁止主窗口代写返回、编造会话标识或改历史记录。无调用记 NOT_RUN，无法核对来源记 UNVERIFIED，均停在草稿。
 
-宿主须隔离生成与评审上下文并保管私钥，在完成独立评审后对 `tools/review_receipt.py` 的 `review_message(request, response)` 返回的字节作 Ed25519 签名，返回十六进制 `host_signature`。调用层写入原回执，门禁从当前请求、调用 ID、两轮结论、覆盖范围和原评语重建验签。信任根由管理员在工程外预置，Windows 为 HKLM\\SOFTWARE\\H3-AutoVideo 的字符串值 ReviewEd25519，其他系统为 /etc/h3-autovideo/review-ed25519.pub，内容是原始公钥的十六进制。验证端使用 cryptography，缺失即无法验证。不得让创作者控制宿主签名或配置公钥；无法建立隔离信任时保留草稿。
+调用层写入 `task/reviews/prompt-review-calls/<call_id>.json` 与 `task/prompt-audit.md`。默认 HOST_RECORDED 表示宿主转交的未签名记录，信任宿主提供的会话身份。SHA256 只校验内容绑定，不能独立证明身份或理解。门禁组合当前目标、规则和设计依据仍有效的批次。机械迁移记 BASIS_MIGRATED。
 
-**回执迁移分三类，禁止手改 SHA256 让旧结论重新通过。** 请求包序列化/格式变化（`request_format_sha256` 或经 `audit-basis --sync` 验证的请求指针字节变化）可由程序自动迁移，不改变审核状态；设计/素材/提示词内容变化必须使受影响批次回到 `NOT_RUN` 并重审；审核规则、审核问题或镜头透镜变化（`review_rules_sha256`）必须按规则影响范围重审。旧回执没有分项哈希时按保守语义变化处理，只做失效、不迁移结论；机械迁移程序永不生成或转移 PASS 结论，独立审核身份与结论仍只能由实际审核产生。
+需强认证时由宿主对整个流程设置 `H3AV_REVIEW_POLICY=signed`，仅接受受信适配器返回的 Ed25519 host_signature，签名输入为 tools/review_receipt.py 的 review_message。历史签名记录始终验签，不能自动降级。仅此路径使用 cryptography 和机器公钥，配置见 USAGE.md。
+
+**回执迁移分三类，禁止手改 SHA256 让旧结论重新通过。** 请求包序列化/格式变化（`request_format_sha256` 或经 `audit-basis --sync` 验证的请求指针字节变化）可由程序自动迁移，不改变审核状态；设计/素材/提示词内容变化必须使受影响批次回到 `NOT_RUN` 并重审；审核规则、审核问题或镜头透镜变化（`review_rules_sha256`）必须按规则影响范围重审。交付范围/执行口径变化只更新执行依据，不触发艺术复审。旧回执没有分项哈希时按保守语义变化处理，只做失效、不迁移结论；机械迁移程序永不生成或转移 PASS 结论，独立审核身份与结论仍只能由实际审核产生。
 
 审核状态只使用 `PASS / FIX / BLOCK / REVIEW / NOT_RUN / PARTIAL / UNVERIFIED / WAIVED`，不得使用“待审/等待复核/基本通过”等自然语言状态。生成前 G1/G2/G3 按 `prompt-self-audit.md`；真实成片验收及授权不因自审而省略。
 
@@ -36,7 +38,7 @@
 
 导演台、原作、全片计划和舞蹈切段节拍供主窗口核对。独立提示词审稿按 [投喂范围](prompt-self-audit.md#1-纯文字投喂) 执行。独立作品评议如有单独委托，使用自己的 review-request，不代替提示词审核。
 
-提示词独立审稿人只接收 `prompt_art_review/v1` 的正文、创作意图和范围指纹。禁止工具调用、项目检索、看图和生图。G1 主窗口核对母稿、素材声明与技术事实。分镜图交用户看，明示授权 AI 读图时也只限主窗口指定范围，不能转交 G2/G3。成片评审另按用户授权执行。
+提示词独立审稿人只接收 `prompt_art_review/v2` 的正文、创作意图与范围指纹：首审为 `review_mode: full`（全量提示词），后续为 `incremental`（本轮必审目标 `prompts`、仅作上下文的关联 `context_prompts` 与 `affected_handoffs`）。不要求审稿人看项目文件或补写差异说明。禁止工具调用、项目检索、看图和生图。G1 主窗口核对母稿、素材声明与技术事实。分镜图交用户看，明示授权 AI 读图时也只限主窗口指定范围，不能转交 G2/G3。成片评审另按用户授权执行。
 
 ## 4. 回执
 
@@ -70,13 +72,13 @@ python scripts/h3av.py review skip --project <项目目录> \
 
 ## 5. 一次审完，一次列全，一次改完
 
-全部提示词当一份文档读——它们共用一套艺术要求、一个时钟、一条接续链；分批或拆会话会把“整体成不成立”切成互不相看的碎块。待改点在一次审核里列完，由写提示词的一方一次改完，不拆轮次报问题。
+首审全部提示词当一份文档读——它们共用一套艺术要求、一个时钟、一条接续链；待改点在一次审核里列完，由写提示词的一方一次改完，不拆轮次报问题。
 
 ## 6. 返修与重审
 
-- 改完只回来看受影响段：哪几条清单落在哪些段，就看那些段与它们牵连的交接，不全文重审。
+- 只重审失效范围：请求合同自动给出本轮 `prompts`（未覆盖或已变更目标）与 `context_prompts`（动作母题、角色、音乐结构、相邻及台词连续性等关联上下文）。审稿人仍按全片标准判断，但只对本轮目标给出结论，不重写未变段评语。
+- G1 在设计依据不变时保留；G2 只复核失效目标；G3 每次按全片接缝与艺术一致性回应本轮影响范围。交付范围等执行口径变化不触发艺术复审。
 - 改完仍不成立的，按标准时间轴（段的切点、镜的边界）重新切分再评；切分是修复手段，不是重审单位，也不是逐段过关的理由。
-- 重审仍是一次看完全片、一次列全。
 
 ## 7. 评审不得做的事
 
