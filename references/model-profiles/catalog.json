@@ -1,6 +1,6 @@
 {
   "schema": "model-profile-catalog/v1",
-  "updated": "2026-12-12",
+  "updated": "2026-12-21",
   "note": "模型方案目录只登记可被 AI 选择、且能说清边界的路线。engine_support 不是营销声明：documented 只代表上游文档/源码有依据，不等于本机真实出片；runtime_verified / visual_verified 必须另有证据。",
   "profiles": [
     {
@@ -352,6 +352,104 @@
         "runtime_verified": true,
         "visual_verified": false,
         "notes": ["2026-12-12 至 2026-12-13 本机 4-step Tela 真实出片通过；256×256 低清下首帧有接缝，只作路由与首尾帧验证"]
+      }
+    },
+    {
+      "schema": "model-profile/v1",
+      "id": "h3-singularity-v3-ref2va-pruned-int8",
+      "label": "H3 Singularity V3 Ref2VA Pruned INT8（CF 16GB 档主力）",
+      "family": "h3",
+      "version": "V3",
+      "base_mode": "Ref2VA",
+      "template_mode": "ref2va",
+      "checkpoint": "Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "decoder": "video_vae",
+      "adapter": null,
+      "loras": [],
+      "capabilities": {
+        "identity_reference": "native",
+        "costume_reference": "native",
+        "scene_reference": "native",
+        "multi_reference_images": "native",
+        "first_frame_anchor": "unknown",
+        "last_frame_anchor": "unknown",
+        "native_timed_keyframe": "unknown",
+        "source_video_reference": "unknown",
+        "audio_generation": "native",
+        "windowed_long_video": "unknown"
+      },
+      "engine_support": {
+        "comfyui": {
+          "status": "documented",
+          "workflow": "templates/dance-default-workflow/工作流-ui.json；templates/drama-default-workflow/工作流-ui.json",
+          "evidence": ["DataifyResearch/Minimax-h3_Singularity_V3 模型卡与文件列表（约 20.97GB，16GB 档 pruned_int8）", "随包舞蹈/短剧默认工作流 UNETLoader 已切换为该文件"],
+          "limits": ["仅上游文档与文件登记，未做本机真实出片或视觉验收；每个工程仍需 preflight", "仅按 Ref2VA 多参考/音频路线登记，首尾帧与原生时间码未验证", "默认工作流原有采样器与 LoRA 节点保留，需在工程内实际核对"]
+        },
+        "tela": {
+          "status": "unknown",
+          "workflow": null,
+          "limits": ["未验证 Tela 加载与量化合同；仅作为 ComfyUI 主力模型，不自动选为 Tela 路线"]
+        }
+      },
+      "constraints": {
+        "notes": ["V3 显存档规则：≤16GB 用 pruned_int8；显存 >16GB（24GB+）改用 h3-singularity-v3-ref2va-int8"]},
+      "tradeoffs": ["作者自评：运动质量、画质与音频同步优于原版 ref2va；参考图一致性与时序稳定性略低于原版", "社区融合微调模型，受 MiniMax H3 社区许可协议约束"],
+      "evidence": {
+        "documentation": true,
+        "source_verified": true,
+        "runtime_verified": false,
+        "visual_verified": false,
+        "notes": ["2026-12-21 核对 HuggingFace 文件列表与模型卡；未在本地启动生成"]
+      }
+    },
+    {
+      "schema": "model-profile/v1",
+      "id": "h3-singularity-v3-ref2va-int8",
+      "label": "H3 Singularity V3 Ref2VA INT8（CF >16GB 档主力）",
+      "family": "h3",
+      "version": "V3",
+      "base_mode": "Ref2VA",
+      "template_mode": "ref2va",
+      "checkpoint": "Minimax-h3_Singularity_ref2va_v3_int8.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "decoder": "video_vae",
+      "adapter": null,
+      "loras": [],
+      "capabilities": {
+        "identity_reference": "native",
+        "costume_reference": "native",
+        "scene_reference": "native",
+        "multi_reference_images": "native",
+        "first_frame_anchor": "unknown",
+        "last_frame_anchor": "unknown",
+        "native_timed_keyframe": "unknown",
+        "source_video_reference": "unknown",
+        "audio_generation": "native",
+        "windowed_long_video": "unknown"
+      },
+      "engine_support": {
+        "comfyui": {
+          "status": "documented",
+          "workflow": "templates/dance-default-workflow/工作流-ui.json；templates/drama-default-workflow/工作流-ui.json",
+          "evidence": ["DataifyResearch/Minimax-h3_Singularity_V3 模型卡与文件列表（约 34.00GB，>16GB 档 int8 全量版）", "与 pruned_int8 同一 Singularity V3 模型族，只改变显存档权重文件"],
+          "limits": ["仅上游文档与文件登记，未做本机真实出片或视觉验收；每个工程仍需 preflight", "模型文件约 34GB，需按实际显存/内存确认 ComfyUI 卸载与加载策略", "默认模板写的是 16GB 档 pruned_int8；使用本档必须同步改 UNETLoader.unet_name"]
+        },
+        "tela": {
+          "status": "unknown",
+          "workflow": null,
+          "limits": ["未验证 Tela 加载与量化合同；仅作为 ComfyUI 主力模型，不自动选为 Tela 路线"]
+        }
+      },
+      "constraints": {
+        "notes": ["V3 显存档规则：显存 >16GB（24GB+）用 int8 全量版；≤16GB 用 h3-singularity-v3-ref2va-pruned-int8"]},
+      "tradeoffs": ["与 pruned_int8 同一模型族，按显存档区分文件；更依赖显存与主机内存余量", "社区融合微调模型，受 MiniMax H3 社区许可协议约束"],
+      "evidence": {
+        "documentation": true,
+        "source_verified": true,
+        "runtime_verified": false,
+        "visual_verified": false,
+        "notes": ["2026-12-21 核对 HuggingFace 文件列表与模型卡；未在本地启动生成"]
       }
     }
   ]

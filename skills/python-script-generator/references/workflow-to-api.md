@@ -67,7 +67,7 @@ UI→API 的三个真机口径（2026-12-07 用 LoraManager 0.8.30 示例校准�
 
 ## 随包默认工作流是可操作底料（2026-12-05 用户明确）
 
-两条路线的底料都可无头派生：**舞蹈** `templates/dance-default-workflow/工作流-ui.json`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`）、**短剧** `templates/drama-default-workflow/工作流-ui.json`（UNET `Cobijada_H3_Hybrid...`）。下面以短剧底料为例，它——AI **可以直接在它上面无头操作**，产出任务所需的 API 变体，**不要**让用户回 ComfyUI 手改后重新导出：
+两条路线的底料都可无头派生：**舞蹈** `templates/dance-default-workflow/工作流-ui.json`（CF 主力 UNET `Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors`，16GB 档；显存 >16GB 改 `Minimax-h3_Singularity_ref2va_v3_int8.safetensors`）、**短剧** `templates/drama-default-workflow/工作流-ui.json`（同为 Singularity V3，按显存档选择）。下面以短剧底料为例，它——AI **可以直接在它上面无头操作**，产出任务所需的 API 变体，**不要**让用户回 ComfyUI 手改后重新导出：
 
 | 需求 | 操作 | 工具 |
 |---|---|---|

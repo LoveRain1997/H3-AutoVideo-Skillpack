@@ -3781,20 +3781,20 @@
     "cnr_id": "comfy-core",
     "models": [
      {
-      "name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "name": "Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors",
       "directory": "diffusion_models",
-      "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+      "url": "https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3/resolve/main/Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors"
      }
     ],
     "ver": "0.33.0",
     "widget_ue_connectable": {}
    },
    "widgets_values": [
-    "Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors",
+    "Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors",
     "default"
    ],
    "widgets_values_named": {
-    "unet_name": "Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors",
+    "unet_name": "Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors",
     "weight_dtype": "default"
    }
   },

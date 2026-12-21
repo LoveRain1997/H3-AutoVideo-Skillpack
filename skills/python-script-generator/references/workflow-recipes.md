@@ -3,11 +3,11 @@
 > 用户工作流经本包改造**测试通过后**，AI 必须把这次的修改回写成一条配方（"模板修复代码"）。
 
 **随包路线底料（不是配方，是起点）**：
-- **舞蹈**：`templates/dance-default-workflow/`（UI 版，UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` 20GB，Civitai 2941735/3330613）
-- **短剧**：`templates/drama-default-workflow/`（UI 版，UNET `Cobijada_H3_Hybrid...`）
+- **舞蹈**：`templates/dance-default-workflow/`（UI 版，默认 UNET `Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors`，16GB 档；显存 >16GB 改 `Minimax-h3_Singularity_ref2va_v3_int8.safetensors`）
+- **短剧**：`templates/drama-default-workflow/`（UI 版，默认 UNET `Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors`，16GB 档；显存 >16GB 改 `Minimax-h3_Singularity_ref2va_v3_int8.safetensors`）
 - **互动小说生图**：`templates/qwen21-image/`（UI 版 + `galgame-image-map.json`；API 一律现场转换，不维护副本）
 
-两份 H3 底料结构同源（首段/续接双链 + rgthree 组开关），R-001/R-002/R-003 对两者都适用；差异只在 UNET 文件名（舞蹈的 `Float` 节点 227=fps 24、短剧的 `Power Lora Loader` 节点）——**映射节点 ID 前先跑 `analyze_workflow.py` 核对**。
+两份 H3 底料结构同源（首段/续接双链 + rgthree 组开关），R-001/R-002/R-003 对两者都适用；差异只在其余节点/默认参数（舞蹈的 `Float` 节点 227=fps 24、短剧的 `Power Lora Loader` 节点）——**映射节点 ID 前先跑 `analyze_workflow.py` 核对**。CF 主力 UNET 已统一为 Singularity V3：16GB 档 `..._v3_pruned_int8.safetensors`，显存 >16GB 用 `..._v3_int8.safetensors`；两条模板默认写 16GB 档，构建前按本机显存核对并同步 `UNETLoader.unet_name`。
 > 配方是可复用的转换规则：下次遇到**同签名**的工作流，直接套用，不再从零分析。
 
 ## 登记格式（每条一个段落）

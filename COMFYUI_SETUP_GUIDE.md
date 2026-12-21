@@ -3,7 +3,9 @@
 > 适用：完全没接触过 ComfyUI 的新手。跟着做一遍就能跑通本包自带的默认工作流。
 > **触发时机**：AI 检测到本机没有 ComfyUI、没有必需插件/模型，或用户说"我不会装/第一次用"时，必须主动引用本文件，按步骤引导，不要只丢一句"请自行安装"。
 > **先确认引擎**：本文件只管 ComfyUI 路线。用户要用 **Tela 引擎**出视频时不要引导他装 ComfyUI——看 `TELA_SETUP_GUIDE.md`（Tela 不需要 ComfyUI、插件和工作流）。怎么判定见 `USER_INPUT_GUIDE.md §0.6`。
-> 随包默认工作流（按路线分）：**舞蹈** `templates/dance-default-workflow/`（UNET `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8`，20GB）；**短剧** `templates/drama-default-workflow/`（UNET `Cobijada_H3_Hybrid...`）。两者均含 Ref2VA + VHS_VideoCombine，随包提供 UI 图，API 图按工程派生。
+> 随包默认工作流（按路线分）：**舞蹈** `templates/dance-default-workflow/`、**短剧** `templates/drama-default-workflow/`（均含 Ref2VA + VHS_VideoCombine，随包提供 UI 图，API 图按工程派生）。两条路线默认 UNET 均为 CF 主力模型 **Singularity V3**：16GB 档用 `Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors`（约 21GB）；显存 **>16GB（24GB+）** 改用 `Minimax-h3_Singularity_ref2va_v3_int8.safetensors`（约 34GB）。
+>
+> 模型来源：https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3 （社区 Ref2VA 融合微调，按 MiniMax H3 社区许可协议使用）
 
 ---
 
@@ -22,10 +24,10 @@ python tools/setup_comfyui.py plan --preset plugins --root "D:\ComfyUI_windows_p
 
 不想手动一步步来？让 AI 用随包工具做：
 
-1. **检测**（只读，不下载）：`python tools/setup_comfyui.py plan --preset h3 --unet drama --mirror-hf --out plan.json`
+1. **检测**（只读，不下载）：`python tools/setup_comfyui.py plan --preset h3 --mirror-hf --out plan.json`
    - 扫描本机 ComfyUI 根目录、插件、`extra_model_paths.yaml` 指向的共享模型目录
    - 同时检查 Python 3.9+、Git、7-Zip、FFmpeg、FFprobe、aria2c，并列出每个缺失项的官方安装地址
-   - `--unet drama|dance|both` 选择 H3 底模：短剧用 drama（Cobijada），舞蹈用 dance（b25-49），默认两个都列；只做一种业务时选单个可省约 20GB
+   - `--unet` 选择 CF 主力模型 Singularity V3 权重：默认 `both`（或 `drama` / `dance` / `pruned`）装 16GB 档 `..._v3_pruned_int8.safetensors`；**显存 >16GB** 时传 `--unet full` 改列 `..._v3_int8.safetensors`（约 34GB）
    - 输出缺什么 + 每项的确切下载地址 + 总大小；新装时给出 ComfyUI 便携包直链与安装目标
 2. **你确认**：AI 把 plan 给你过目，明确问"是否安装这些（约 XX GB）？"——**你没明确说"装"之前，AI 不会下载任何东西**。
 3. **执行**（需确认标记）：先核对 plan 打印的 `plan_sha256`，再运行 `python tools/setup_comfyui.py apply --plan plan.json --confirmed --plan-sha256 <指纹>`
@@ -95,9 +97,15 @@ ComfyUI 有自带的 **ComfyUI Manager**（菜单里）。两种方式任选：
 
 **国内加速**：把链接里的 `huggingface.co` 换成 `hf-mirror.com`；或用命令行先设 `set HF_ENDPOINT=https://hf-mirror.com`。
 
+**CF 主力 UNET 按显存档选择**（只装其中一份，模板 `UNETLoader.unet_name` 同步改成对应文件名）：
+
+| 显存档 | UNET 文件 | 大小 | 放到哪个目录 | 下载地址 |
+|---|---|---|---|---|
+| **≤16GB（含 16GB）** | `Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors`（默认） | 约 21GB | `models/diffusion_models/` | https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3/resolve/main/Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors |
+| **>16GB（24GB+）** | `Minimax-h3_Singularity_ref2va_v3_int8.safetensors` | 约 34GB | `models/diffusion_models/` | https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3/resolve/main/Minimax-h3_Singularity_ref2va_v3_int8.safetensors |
+
 | 模型 | 放到哪个目录 | 下载地址 |
 |---|---|---|
-| UNET `Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors`（约21GB） | `models/diffusion_models/` | https://huggingface.co/Winnougan/Cobijada_Minimax-H3_Hybrid_Pruned_ComfyUI/tree/main |
 | CLIP `qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors`（约25GB） | `models/text_encoders/` | https://huggingface.co/OTMFLY/Qwen3-VL-32B-Ultra-Heretic-MiniMax-H3-ComfyUI-INT8-ConvRot |
 | 视频 VAE `minimax_h3_video_vae_fp16.safetensors`（4.9GB） | `models/vae/` | https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors |
 | 音频 VAE `minimax_h3_audio_vae_fp32.safetensors`（605MB） | `models/vae/` | https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors |
@@ -140,6 +148,6 @@ python run_all.py --check --config project.json
 
 - **工作流节点报红/缺失**：插件没装全或 ComfyUI 版本太旧 → 回第 2 步
 - **加载模型报 not found**：文件放错目录或文件名不对 → 对照第 3 步表格
-- **显存不够**：UNET 有 BF16(40GB) / INT8(21GB) / W4A8(12.5GB) 三个版本，换小量化版
+- **显存不够 / 选错权重**：CF 主力 Singularity V3 16GB 档用 `Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors`（约21GB）；显存 >16GB 用 `Minimax-h3_Singularity_ref2va_v3_int8.safetensors`（约34GB）。切换后必须同步改工作流 `UNETLoader.unet_name`，不能保留旧文件名。
 - **下载慢/断线**：换 `hf-mirror.com` 镜像 + 断点续传工具
 - **更多 H3 教程**：https://comfyui-wiki.com/zh/tutorial/advanced/video/minimax/minimax-h3
