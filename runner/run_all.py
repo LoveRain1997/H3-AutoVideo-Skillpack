@@ -5450,12 +5450,27 @@ def verify_skill_preflight():
         fail("缺少 Skillpack，无法复核工程。请设置 H3_SKILLPACK_ROOT 或使用 h3av run。")
     root = source.parents[1]
     os.environ["H3_SKILLPACK_ROOT"] = str(root)
+    tools_dir = str(root / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    try:
+        import runtime_paths
+    except ImportError:
+        runtime_paths = None
     entry = root / "scripts/h3av.py"
     # Direct Runner invocations share the authorized preparation path; --check is read-only.
     flag = "--preflight-only" if "--check" in sys.argv else "--prepare-only"
     command = [sys.executable, "-I", "-X", "utf8", str(entry), "run", "--project", str(BASE),
                flag, "--", *sys.argv[1:]]
-    timeout = float(os.environ.get("H3AV_PREFLIGHT_TIMEOUT_S", "1800") or 0)
+    if runtime_paths is not None:
+        timeout = runtime_paths.preflight_timeout()
+    else:
+        try:
+            timeout = float(os.environ.get("H3AV_PREFLIGHT_TIMEOUT_S", "1800") or 0)
+        except (TypeError, ValueError):
+            timeout = 1800.0
+        if not (timeout > 0 and timeout < float("inf")):
+            timeout = 1800.0
     kwargs = {}
     if os.name == "nt":
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
@@ -5463,17 +5478,21 @@ def verify_skill_preflight():
         kwargs["start_new_session"] = True
     gate = subprocess.Popen(command, cwd=BASE, **kwargs)
     try:
-        returncode = gate.wait(timeout=timeout if timeout > 0 else None)
-    except subprocess.TimeoutExpired:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(gate.pid), "/T", "/F"], capture_output=True)
+        if runtime_paths is not None:
+            returncode = runtime_paths.wait_process_tree(gate, timeout)
         else:
-            import signal
-            try:
-                os.killpg(gate.pid, signal.SIGKILL)
-            except OSError:
-                gate.kill()
-        gate.wait()
+            returncode = gate.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if runtime_paths is None:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(gate.pid), "/T", "/F"], capture_output=True)
+            else:
+                import signal
+                try:
+                    os.killpg(gate.pid, signal.SIGKILL)
+                except OSError:
+                    gate.kill()
+            gate.wait()
         fail("Skill 执行条件预检超时；已终止预检子进程树")
     if returncode:
         fail("Skill 执行条件未通过，按上方提示修复后重试")
@@ -6833,7 +6852,11 @@ if __name__ == "__main__":
         if "--help" in sys.argv or "-h" in sys.argv:
             runner_parser().parse_args()
             sys.exit(0)
-        if "--_h3av-preflighted" not in sys.argv:
+        # The internal marker only suppresses recursive preflight for the
+        # read-only --check child launched by h3av.  Public Runner launches
+        # (and any real generation) always pass through control-layer preflight.
+        internal_check = "--_h3av-preflighted" in sys.argv and "--check" in sys.argv
+        if not internal_check:
             verify_skill_preflight()
         bootstrap_environment()
         main()

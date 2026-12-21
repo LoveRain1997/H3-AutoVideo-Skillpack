@@ -595,9 +595,10 @@ def migration_decision(root, basis) -> dict:
                 semantic.append("review_request_not_verifiable_for_current_basis")
             else:
                 mechanical.append("review_request_serialization_changed")
-    # A changed top-level basis must be explained by a recognized mechanical
-    # field; otherwise (policy/material/unknown inputs) require review.
-    if basis_changed and not semantic and not mechanical:
+    # A changed top-level basis must be fully explained by semantic changes or
+    # absent; a recognized mechanical field (request serialization/format) does
+    # not explain a basis digest change.  Mixed or unknown changes stay review-required.
+    if basis_changed and not semantic:
         semantic.append("unclassified_basis_change")
     if semantic:
         status = "REVIEW_REQUIRED"

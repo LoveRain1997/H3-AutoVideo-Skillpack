@@ -24,6 +24,7 @@ sys.path.insert(0, str(REPO / "tools"))
 
 import review_io_contract as contract  # noqa: E402
 import director_intent  # noqa: E402
+import runtime_paths as rp  # noqa: E402
 
 STAND_DOC = REPO / "core" / "quality" / contract.DIRECTOR_STAND
 REQUEST_OUTPUT = contract.REVIEW_REQUEST
@@ -148,6 +149,25 @@ def audit_protocol(route: str) -> dict:
     }
 
 
+def _audit_fingerprint(project: Path, basis: dict, prompts: list[Path]) -> dict:
+    """Cheap stat snapshot of files that feed the audit basis and request packet."""
+    paths = {p for p in prompts}
+    for row in basis.get("inputs") or []:
+        if isinstance(row, dict) and row.get("path"):
+            paths.add(project / str(row["path"]))
+    for rel in (basis.get("review_targets") or {}):
+        paths.add(project / str(rel))
+    paths.add(project / "task/capability-discovery.json")
+    snapshot = {}
+    for path in sorted(paths, key=str):
+        try:
+            st = path.stat()
+            snapshot[str(path)] = (st.st_size, st.st_mtime_ns, st.st_ino)
+        except OSError:
+            snapshot[str(path)] = None
+    return snapshot
+
+
 def compose_audit(project: Path, route: str, *, include_source_text=False) -> tuple[dict, dict]:
     """Whole-video G2/G3 request from the existing current audit snapshot."""
     sys.path.insert(0, str(REPO / "tools"))
@@ -177,10 +197,12 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
     import review_coverage as rc
     if include_source_text:
         raise ValueError("提示词艺术审核不接受原始素材附件")
+    before_snapshot = _audit_fingerprint(project, basis, all_prompts)
     request = rc.art_request(project, basis, route)
-    after = cd.audit_basis(project, route)
-    if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "review_job_inputs")):
-        raise ValueError("audit inputs changed during packet creation")
+    if _audit_fingerprint(project, basis, all_prompts) != before_snapshot:
+        after = cd.audit_basis(project, route)
+        if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "review_job_inputs")):
+            raise ValueError("audit inputs changed during packet creation")
     return request, basis
 
 
@@ -346,7 +368,7 @@ def main() -> int:
             if target.is_symlink() or not target.resolve().is_relative_to(project.resolve()):
                 raise ValueError("review request path escapes project")
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(text.encode("utf-8"))
+            rp.atomic_write_if_changed(target, text.encode("utf-8"))
         if args.summary:
             import hashlib
             review = basis.get(args.route + "_review", {})
@@ -366,7 +388,7 @@ def main() -> int:
     if args.write:
         target = project / REQUEST_OUTPUT
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        rp.atomic_write_if_changed(target, text)
     print(text)
     rows, problems = attachments(project, args.route)
     for p in problems:

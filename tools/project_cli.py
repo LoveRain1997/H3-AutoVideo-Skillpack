@@ -2885,6 +2885,10 @@ def cmd_task_next(args, project: Path) -> int:
     if game:
         limit = {"design_only": "design", "prompts": "prompts", "build": "build", "generate": "final"}[scope]
     if advance:
+        if args.until == "final" and not game:
+            return _advance_result(args, dict(doc, action="REPAIR", stage="design", issues=[
+                {"code": "E_STAGE_UNSUPPORTED",
+                 "reason": "--until final 仅用于 Galgame；视频路线使用 design / prompts / capability / build / preflight。"}]))
         doc["director"] = reading.route_director(route)
         game_stages = ("design", "prompts", "build", "final")
         if game and (args.prepare or args.refresh_sources or args.until in ("preflight", "capability", "intake")):
@@ -3215,12 +3219,15 @@ def cmd_task(args) -> int:
         if not project.is_dir():
             raise ValueError("project not found")
         import run_metrics
+        import execution_context
         if args.plan:
             return cmd_task_next(args, project)
-        with run_metrics.timed(project, "task_advance", until=args.until) as metric:
+        with execution_context.activate() as cycle_ctx, \
+                run_metrics.timed(project, "task_advance", until=args.until) as metric:
             args._metric = metric
             code = cmd_task_next(args, project)
             metric["exit_code"] = code
+            metric.update(cycle_ctx.stats())
             return code
     if args.task_cmd == "next":
         if not project.is_dir():
@@ -3498,7 +3505,7 @@ def build_parser() -> argparse.ArgumentParser:
     tsub = t.add_subparsers(dest="task_cmd", required=True)
     advance = add_json(tsub.add_parser("advance", help="按工程交付上限推进到指定阶段，不启动引擎"))
     advance.add_argument("dir")
-    advance.add_argument("--until", choices=("design", "prompts", "capability", "build", "preflight"))
+    advance.add_argument("--until", choices=("design", "prompts", "capability", "build", "preflight", "final"))
     advance.add_argument("--file", help="可选批量设计输入或 - 表示 stdin")
     advance.add_argument("--plan", action="store_true", help="仅预览设计变更，不写工程")
     advance.add_argument("--refresh-sources", action="store_true", help="仅刷新已登记阶段的来源身份，不证明理解或审核")

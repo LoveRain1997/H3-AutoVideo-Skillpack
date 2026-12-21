@@ -14,9 +14,12 @@
 """
 from __future__ import annotations
 
+import math
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT_MARKERS = ("scripts/h3av.py", "tools/final_format.py")
@@ -231,3 +234,76 @@ def execution_environment(project: Path | str, *, prepare: bool = False,
         return result
     result["ok"] = True
     return result
+
+
+def preflight_timeout(default: float = 1800.0) -> float:
+    """Single authority for H3AV_PREFLIGHT_TIMEOUT_S parsing.
+
+    Invalid, non-finite or non-positive values fall back to the default instead
+    of silently disabling the timeout.
+    """
+    raw = os.environ.get("H3AV_PREFLIGHT_TIMEOUT_S", str(default))
+    try:
+        value = float(raw.strip() if isinstance(raw, str) else raw)
+    except (TypeError, ValueError):
+        return float(default)
+    if not math.isfinite(value) or value <= 0:
+        return float(default)
+    return value
+
+
+def terminate_process_tree(proc: subprocess.Popen, *, grace_seconds: float = 15.0) -> None:
+    """Terminate a child and every descendant, then reap it."""
+    if os.name == "nt":
+        taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                                "System32", "taskkill.exe")
+        subprocess.run([taskkill if os.path.isfile(taskkill) else "taskkill",
+                        "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+    else:
+        import signal
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            proc.kill()
+    try:
+        proc.wait(timeout=grace_seconds)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.wait(timeout=grace_seconds)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def wait_process_tree(proc: subprocess.Popen, timeout: float | None) -> int:
+    """Wait for ``proc``; on timeout kill the whole tree and re-raise TimeoutExpired."""
+    try:
+        return proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        terminate_process_tree(proc)
+        raise
+
+
+def atomic_write_if_changed(path: Path | str, data: bytes | str, *, encoding: str = "utf-8") -> bool:
+    """Atomically replace ``path`` only when its bytes differ; return whether it wrote."""
+    path = Path(path)
+    payload = data.encode(encoding) if isinstance(data, str) else bytes(data)
+    if path.is_file() and not path.is_symlink():
+        try:
+            if path.read_bytes() == payload:
+                return False
+        except OSError:
+            pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix="." + path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload)
+        os.replace(tmp_name, path)
+    finally:
+        try:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+        except OSError:
+            pass
+    return True
