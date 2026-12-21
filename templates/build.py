@@ -919,7 +919,7 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
                 # v1-v3 plans used id/seconds - both shapes are read here.
                 item = {"id": jb.get("job_id") or jb.get("id"),
                         "seconds": jb.get("duration_seconds", jb.get("seconds")),
-                        "shots": int(jb.get("shots", 1) or 1)}
+                        "shots": len(jb.get("shot_refs") or []) or int(jb.get("shots", 1) or 1)}
                 item["continuity_mode"] = jb.get("continuity_mode")
                 refs = jb.get("shot_refs") or []
                 if item["shots"] == 1 and len(refs) <= 1:
@@ -1002,7 +1002,7 @@ def assemble_scenes(cfg: dict, root: Path) -> list[dict]:
                 scene[k] = it.get(k)
         if it.get("shot_id") and isinstance(it["shot_id"], str):
             scene["shot_id"] = it["shot_id"]
-        if mode == "drama" and "shots" in it:
+        if mode in ("dance", "drama") and type(it.get("shots")) is int:
             scene["shots"] = int(it["shots"])
         if isinstance(it.get("action_previsualization"), dict):
             if mode == "drama":

@@ -106,7 +106,7 @@ _QUESTIONS = {
 
 
 ART_LENS = {
-    "dance": "舞句动力与支撑、身体表现、乐句起伏、摄影相对运动。细节镜按观看目的判断，只有选唱或特效镜才评论相应表达。",
+    "dance": "舞句支撑、重心与位移能否带动服装和视线？比喻手势有无身体因果？检查表演者与画外歌声的角色是否清楚，切镜与摄影是否掩盖动作发展。",
     "drama": "人物动机、可见表演、心理外化、对白与反应、镜头叙事。交锋或特效只在相关镜头审动作因果与观感。",
     "motion_transfer": "动作重心、支点、惯性、摄影与改编表达。",
 }
@@ -120,6 +120,7 @@ _INSTRUCTION_TAIL = (
     "brief.scoped_exceptions 是导演批准的局部例外：只在声明 scope 内生效，"
     "不要把它误判为全局意图丢失，也不要扩大其作用范围。"
     "无问题时简述本批实际判断。G3 通读全片，简述整体艺术一致性与关键接缝，不重复 G2。"
+    "在关键处反问持续观看、调度或切镜能否更好地传递动作、信息或情绪；只指出有具体收益的替代。"
     "不设镜数或风格配额，不逐镜交表，不代签 G1。"
     "只返回 JSON 对象，字段 g2_status、g3_status（PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED）、"
     "g2_coverage（实际已审提示词路径数组）、g2、g3（简短非空文本）。")
@@ -191,6 +192,10 @@ def art_request(root, basis, route):
         if isinstance(value, str) and re.search(r"(?i)(?:data:image/|https?://|\.(?:png|jpe?g|webp|gif|bmp)\b)", value):
             return "[素材路径省略]"
         return value
+    if route == "dance":
+        policy = ((basis.get("dance_review") or {}).get("singing") or {}).get("policy")
+        if policy in ("none", "selected", "full"):
+            brief["singing"] = policy
     brief = artistic_text(brief)
     return {"role": "prompt_art_review/v1", "route": route, "brief": brief,
             "prompts": prompts, "review_targets": basis["review_targets"],
@@ -320,7 +325,7 @@ def dance_review(root):
         **({"singing": singing} if singing else {}),
         "shots": shots,
         "L0": "核对时间、拍点、素材绑定、参考权责与镜头可见性。",
-        "L1": "核对舞句发力、支撑、峰值和回收；位移是否取代编舞，剪辑是否截断核心动作，摄影相对运动是否抹掉动作表现。",
+        "L1": "对照原唱时段与画面表演意图。舞句看蓄力、重心传递、支点、峰值、回收和服装反馈；检验剪辑、位移或镜头跟随是否掩盖舞蹈。",
         "L2": "依据实际风格、音乐乐句和表演意图判断静止、重复、速度、构图及镜头停留；不设舞步或镜头配额。",
         "L3": "核对项目风险、身份服装场景与衔接；仅在授权特效存在时复核其来源、轨迹、层次、衰减与曝光/遮挡；实际未验证须明示。",
         "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"

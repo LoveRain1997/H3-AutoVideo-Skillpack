@@ -449,6 +449,44 @@ def shot_context(root, route: str, shot_id: str | None = None, *, contract=None,
     }
 
 
+def director_search(terms, *, route=None, root=None, limit=3):
+    """Read only the indexed L1 editing examples. Query text ranks, never enforces style."""
+    import reading_receipt as rr
+    contract = rr.load_contract()
+    policy = resolve(route, root=root, contract=contract)
+    entry = entries(contract)["L1.camera_directing"]
+    if route and route not in entry["routes"]:
+        raise ValueError("route has no camera knowledge")
+    if not 1 <= limit <= 6:
+        raise ValueError("director limit must be 1..6")
+    if policy["issues"] or policy["entry_states"].get("L1.camera_directing") in ("excluded", "incompatible"):
+        return {"matches": [], "issues": policy["issues"]}
+    path = next(f["path"] for f in entry_files(entry) if f["path"].endswith("/CAMERA-EDIT-SOUND.md"))
+    if set(entries_for_path(path, contract)) & set(policy["states"]["excluded"]):
+        return {"matches": [], "excluded": path}
+    data = (REPO / path).read_bytes().replace(b"\r\n", b"\n")
+    lines = data.splitlines(keepends=True)
+    words = set(" ".join(terms).casefold().split())
+    results = []
+    in_cases = False
+    for raw in rr._outline(lines):
+        span, title = raw.decode().strip().split(" ", 1)
+        if title.startswith("## "):
+            in_cases = title == "## 9. 导演试演案例"
+        if not in_cases or not title.startswith("### ") or title == "### 证据边界":
+            continue
+        start, end = map(int, span.split("-"))
+        text = b"".join(lines[start:end]).decode().strip()
+        weight = sum(2 * int(word in title.casefold()) + int(word in text.casefold()) for word in words)
+        if weight:
+            results.append((weight, {"title": title[4:], "start_line": start, "end_line": end,
+                                     "text": text, "evidence": "design_example", "local_verified": False}))
+    results.sort(key=lambda pair: -pair[0])
+    return {"route": route, "source": path, "source_sha256": rr._sha(data),
+            "provenance": "### 证据边界", "matches": [r for _, r in results[:limit]],
+            "execution": "按 capability render-plan 核对实际引擎和 Job；示例不授权执行。"}
+
+
 def chapter_source(file):
     """Whole Markdown section, including nested headings. Use reading page for continuation."""
     import hashlib

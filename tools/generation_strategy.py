@@ -128,6 +128,12 @@ def director_routes(jobs, engine, transport, fps):
             boundary = mode or ("same_shot_continuation" if index else "independent_or_cut")
             card = dict(boundary=boundary, shot_seconds=round(duration, 5),
                         source_job=req.get("source_job") or (group[index-1][0] if index else None))
+            card["native_shots"] = inputs.get("shots", 1)
+            card["editorial_unit"] = ("native_sequence" if multi else
+                                      "continuous_across_jobs" if len(group) > 1 else "single_shot")
+            card["job_seconds"] = job["seconds"]
+            if multi:
+                card.pop("shot_seconds")
             compare = []
             if multi:
                 card["action"] = "keep_authored_cuts"

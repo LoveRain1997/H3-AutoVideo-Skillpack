@@ -943,7 +943,9 @@ def _render_adviser(inventory, report=None):
         if inventory["engine"] == "comfyui":
             binding = job["execution_conditions"]["addguide_job_binding"]
             if job["seconds"] > 15:
-                return {"action": "plan_same_shot_chain", "max_job_seconds": 15, "binding": binding}
+                action = ("split_at_authored_cuts" if job["render_input"].get("shots", 1) > 1
+                          else "plan_same_shot_chain")
+                return {"action": action, "max_job_seconds": 15, "binding": binding}
             if (job["render_input"].get("addguide") or job.get("render_strategy") == "addguide_chain") and not binding.get("available"):
                 return {"action": "repair_addguide", "binding": binding}
             return {"strategy": "addguide_chain" if binding.get("available") else "single_pass",

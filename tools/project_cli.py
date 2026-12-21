@@ -2656,6 +2656,7 @@ def _emit_task_next(args, doc, lines):
     head = {
         "action": doc.get("action"), "route": doc.get("route"), "stage": doc.get("stage"),
         "scope": doc.get("delivery_scope"), "director": doc.get("director"),
+        **({"performance_audio": doc["performance_audio"]} if doc.get("performance_audio") else {}),
         "instruction": "First check the requested deliverable and recovered requirements. "
                        "Read the actual current sources and applicable focus sources; a receipt or truncated output is not reading. "
                        "Use section queries or bounded reading page commands, not repeated head-only reads. "
@@ -3015,7 +3016,14 @@ def cmd_task_next(args, project: Path) -> int:
     doc["materials"] = plan["current"]
     doc["reference_materials"] = plan["on_demand"]
     doc["focus_sources"] = plan.get("focus_sources", [])
+    if route == "dance" and stage in ("design", "prompts"):
+        import dance_singing
+        try:
+            doc["performance_audio"] = dance_singing.planning_audio(project, plan["platform"]["engine"])
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            doc["performance_audio"] = {"status": "NOT_RUN", "reason": str(exc)[:200]}
     if getattr(args, "brief", False) and not args.section:
+        doc["knowledge_navigation"] = plan.get("knowledge_navigation")
         _emit_task_next(args, doc, [])
         return 0
     if not getattr(args, "metadata_only", False) and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION"):

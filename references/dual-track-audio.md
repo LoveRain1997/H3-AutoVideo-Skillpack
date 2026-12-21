@@ -1,4 +1,12 @@
-# 双音轨：干声驱动与成片混音分离（ComfyUI H3）
+# 双音轨：表演驱动与成片混音分离（ComfyUI H3）
+
+## 先决定谁在发声
+
+纯舞用 storyboard.singing=none。原唱作观众配乐，画面写合唇、呼吸、目光、动作重心与同伴反应。可在 `cut_by_lyrics.py` 原切片命令中提供 `--driver-audio 同步伴奏.wav --driver-role instrumental`，节奏导轨用 rhythm。保留原混音作 --audio，核对来自同一版本、同起点、同速度及相同前导静音。文件名或相同采样数不能证明已去人声或内容对齐。无可用导轨时保留风险提示，不擅自替换用户母带。
+
+需要演唱时选择 selected 或 full，使用 --driver-role vocals，按真实唱句窗口写发声人和台词，留出可读口型与切镜交接。只有部分镜头演唱时可事先制作按同一母带时间轴编排的驱动轨，演唱区保留人声，纯舞区改为伴奏，检查过渡。角色声明只作依据，不检测实际声部。未声明 driver_role 的旧工程标未知。
+
+当前双轨只支持已验接线的本机 ComfyUI。Tela 的单轨条件不能伪装成独立驱动；锁定 Tela 时保留既有模式或等待获准的合成方案。对比时先看用户反馈的原速原帧，再分开比较超分与插帧，避免把后期重建误归因于生成。
 
 ## 适用条件
 - 舞蹈/MV 在 ComfyUI H3 Ref2VA 工作流中使用唱歌口型，且要求口型尽量跟随干声、成片保留原混音。
@@ -8,7 +16,7 @@
 | 通道 | 项目字段 | 工作流节点 | 职责 |
 | --- | --- | --- | --- |
 | 成片音轨 | `audio_file` | `video_map.audio_input` → `CreateVideo.audio` | 只负责最终视频封装的原混音，不再作为 H3 音频条件 |
-| 驱动干声 | `audio_driver_file` | `video_map.audio_driver_input` → `H3.ref_audios.ref_audio_0` | 只驱动 H3 表演/口型，不进成片混音 |
+| 驱动轨 | `audio_driver_file` | `video_map.audio_driver_input` → `H3.ref_audios.ref_audio_0` | 只驱动 H3 节奏或演唱，不进成片混音 |
 
 - 工作流必须有两个独立 `LoadAudio` 节点；`audio_driver_input` 与 `audio_input` 不能指向同一节点字段。
 - 严格双音轨还要求路径隔离：`audio_input`（交付混音）不得同时进入 H3 `ref_audios`，`audio_driver_input`（干声驱动）不得同时进入最终封装 `CreateVideo.audio` / `VHS_VideoCombine.audio`。通过混音节点或额外参考槽造成交叉污染时返回 `E_AUDIO_TRACK_CROSSTALK`；导演明确要求的混音/额外参考音频必须作为可见的 scoped 例外记录，不能默认放宽。

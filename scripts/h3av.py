@@ -1800,6 +1800,24 @@ def cmd_knowledge_check(a) -> int:
 
 
 def cmd_knowledge_search(a) -> int:
+    if getattr(a, "director", False):
+        import knowledge_architecture as ka
+        root = Path(a.project).resolve() if a.project else None
+        route = gate_detect_route(root)[0] if root else a.route
+        try:
+            if root and (not route or (a.route and a.route != route)):
+                raise ValueError("unknown or conflicting project route")
+            result = ka.director_search(a.terms, root=root, route=route, limit=3 if a.limit is None else a.limit)
+            rendered = json.dumps(result, ensure_ascii=False)
+            if root:
+                _metric(root, "knowledge_search", bytes_out=len(rendered.encode("utf8")))
+            print(rendered)
+            return 1 if result.get("issues") else 0
+        except (OSError, ValueError) as exc:
+            print(f"director search: {exc}", file=sys.stderr)
+            return 2
+    if a.limit is None:
+        a.limit = 20
     if getattr(a, "library", None):
         try:
             import time
@@ -3353,10 +3371,11 @@ def main() -> int:
     kb.add_argument("--stage", default="design", choices=("intake", "design", "prompts", "capability", "build", "preflight"))
     kb.add_argument("--project", help="可选工程目录：读取 task/creative_context.json 的 knowledge_policy 解析 selected/excluded")
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
-    ks.add_argument("--limit", type=int, default=20)
+    ks.add_argument("--limit", type=int)
     ks.add_argument("--project", help="可选工程目录：excluded 状态的知识不返回命中")
     ks.add_argument("--route", help="可选路线（与 --project 一起用于知识策略解析）")
     knowledge_source = ks.add_mutually_exclusive_group()
+    knowledge_source.add_argument("--director", action="store_true", help="按意图查少量导演试演与实施边界")
     knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
     import reading_receipt as _reading_contract
     _kb_libraries = tuple(_reading_contract.load_contract().get("progressive", {}).get("knowledge_libraries", {}))

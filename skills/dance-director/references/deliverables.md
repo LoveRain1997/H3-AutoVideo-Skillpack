@@ -44,6 +44,8 @@
 
 ### 原唱与镜头时间
 
+纯舞也读 `dance_review.singing.vocal_overlap`，按歌词重叠区对照实际景别、节拍和画面职责。该表是时钟交集，不证明有可见嘴部或实际发声。输入策略见 [双轨分工](../../../references/dual-track-audio.md)。衣裙限制步幅时，试演承重腿、髋肩反向和布料滞后如何让位移可读。抽掉想象道具后仍应看得出舞句的动力和情绪。机械质感若属用户意图，可让关节分离与流动段形成反差。
+
 1. 先核母带版本、起点、歌词和实际演唱。用已校对的定时歌词生成 `task/cuts_manifest.json`。按段号、段起点与 `lyric_events` 定位同词的本次出现。段内秒数等于原曲秒数减本段起点。LRC 行首不能充当句中某字的起点。若有同源 `task/<SRT同名>.align.json` 或切割事件自带 chars，按同句、同时间窗及字符位置取片段估计；只有句级数据时先听校，无法核实就标明缺口或选完整句。
 2. 在 `task/storyboard.json` 顶层写 `singing`。纯舞或原唱作画外配乐用 `none`，全唱用 `full`，仅重点句用 `selected`。后者在起唱镜写 `"singing_cues":[{"line":2,"text":"要演唱的连续原词"}]`，line 从本段 1 开始，整句省略 text。保留原唱的其他句子不要求出镜演唱。旧计划没有策略时只诊断可定位的同词发声，别把对白当唱句。
 3. 分镜后执行 `python scripts/h3av.py audit-basis --project P`。读取 `dance_review.singing.cues` 的 local、shot、overlaps 和 precision。核对 errors 与 warnings。起唱应属于相应镜头，优先试正面或四分之三角度的可读脸部。舞蹈、侧脸和句中切镜均可有意采用，明确续唱、声音保留或切离嘴部的目的，不能为凑口型损害编舞。

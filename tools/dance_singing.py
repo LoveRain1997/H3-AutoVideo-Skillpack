@@ -24,12 +24,19 @@ def _read(root, rel):
     return data
 
 
-def _track_path(root, rel):
+def track_path(root, rel, expected=None):
+    """Resolve explicit files first. A relocated bare cut requires matching content evidence."""
     if not rel:
         return None
+    root = Path(root).resolve()
     for p in (root / rel, root / "task" / rel):
         if p.is_file():
-            return p
+            return p if p.resolve().is_relative_to(root) else None
+    if expected and Path(rel).name == str(rel):
+        candidate = (root / "task/audio_cuts" / rel).resolve()
+        if (candidate.is_relative_to(root) and candidate.is_file()
+                and hashlib.sha256(candidate.read_bytes()).hexdigest() == expected):
+            return candidate
     return None
 
 
@@ -42,60 +49,89 @@ def _wav_info(path):
         return None
 
 
+def planning_audio(root, engine):
+    """Project declared music roles before authoring. No inference from pixels or filenames."""
+    root = Path(root).resolve()
+    board = _read(root, "task/storyboard.json")
+    manifest = _read(root, "task/cuts_manifest.json")
+    cuts = manifest.get("segments", [])
+    mode = board.get("singing")
+    role = (manifest.get("meta") or {}).get("driver_role", "unspecified")
+    lyric_segments = sum(bool(c.get("lyric_events") or c.get("lyrics")) for c in cuts)
+    drivers = sum(bool(c.get("audio_driver_file")) for c in cuts)
+    if not (mode or lyric_segments or drivers):
+        return None
+    if drivers and engine == "tela":
+        advice = "Tela 当前不支持双轨。保持引擎锁，核对已批准的单轨或后期方案。"
+    elif mode == "none":
+        advice = "原唱作画外配乐。对照歌词重叠镜头，试演视线、呼吸和全身动力。"
+        if lyric_segments and (drivers != len(cuts) or role not in ("instrumental", "rhythm")):
+            advice += "核对人声误驱风险；双轨 CF 可用同源伴奏驱动，母带交付。"
+    elif mode in ("selected", "full"):
+        advice = "按唱句起点、持续时间和换气排镜，核对口型可见性与声源。人声条件不保证逐字同步。"
+    else:
+        advice = "原唱由谁发声？先决定画外配乐、局部演唱或全唱，再安排表演与切镜。"
+    return {"singing": mode, "lyric_segments": lyric_segments, "driver_segments": drivers,
+            "driver_role": role, "advice": advice, "verified_content": False}
+
+
 def audio_errors(root):
     """Require the compiled delivery/driver tracks to match the reviewed cut, even after an override."""
     root = Path(root).resolve()
     board = _read(root, "task/storyboard.json")
-    if board.get("singing") not in ("selected", "full"):
+    cuts = _read(root, "task/cuts_manifest.json").get("segments") or []
+    scenes = _read(root, "project.json").get("scenes") or []
+    if board.get("singing") not in ("selected", "full") and not any(
+            item.get("audio_driver_file") for item in cuts + scenes):
         return []
-    cuts = _read(root, "task/cuts_manifest.json")["segments"]
-    scenes = _read(root, "project.json")["scenes"]
+    if len(cuts) != len(scenes) or len(cuts) != len(board.get("segments", [])):
+        return ["分镜、实际工程与音频切片段数不一致"]
     errors = []
     for n, seg in enumerate(board["segments"]):
         cut = cuts[n]
         scene = scenes[n]
-        # 双音轨：只要 cuts_manifest 或 project 任一侧声明了干声驱动，两路都必须可核对。
+        # 双音轨：只要 cuts_manifest 或 project 任一侧声明了独立驱动，两路都必须可核对。
         manifest_driver = cut.get("audio_driver_file")
         actual_driver = scene.get("audio_driver_file")
         if manifest_driver or actual_driver:
             if not manifest_driver or not actual_driver:
-                errors.append(f"{seg['id']} 干声驱动轨缺失：cuts_manifest 与 project 的 audio_driver_file 必须同时声明")
+                errors.append(f"{seg['id']} 独立驱动轨缺失：cuts_manifest 与 project 的 audio_driver_file 必须同时声明")
             else:
-                source = _track_path(root, manifest_driver)
+                source = track_path(root, manifest_driver, cut.get("audio_driver_sha256"))
                 target = (root / actual_driver).resolve()
                 if (not source or not source.resolve().is_relative_to(root) or not target.is_relative_to(root)
                         or not target.is_file() or not target.stat().st_size):
-                    errors.append(f"{seg['id']} 干声驱动轨不存在或越界")
+                    errors.append(f"{seg['id']} 独立驱动轨不存在或越界")
                 else:
                     digest = hashlib.sha256(source.read_bytes()).hexdigest()
                     if (cut.get("audio_driver_sha256", digest) != digest or
                             (source.resolve() != target and
                              hashlib.sha256(target.read_bytes()).hexdigest() != digest)):
-                        errors.append(f"{seg['id']} 实际干声驱动轨与审核的切段不同")
+                        errors.append(f"{seg['id']} 实际独立驱动轨与审核的切段不同")
                     if scene.get("audio_file") and target == (root / scene["audio_file"]).resolve():
-                        errors.append(f"{seg['id']} 干声驱动轨与成片音轨指向同一文件，双音轨未分开")
+                        errors.append(f"{seg['id']} 独立驱动轨与成片音轨指向同一文件，双音轨未分开")
                     info = _wav_info(target)
                     if not info:
-                        errors.append(f"{seg['id']} 干声驱动轨必须是 PCM WAV 以便采样级核对")
+                        errors.append(f"{seg['id']} 独立驱动轨必须是 PCM WAV 以便采样级核对")
                     else:
                         frames, rate, _channels = info
                         want_sr = cut.get("sample_rate")
                         want_samples = cut.get("audio_driver_samples", cut.get("samples"))
                         if want_sr is not None and rate != want_sr:
-                            errors.append(f"{seg['id']} 干声驱动采样率 {rate} 与清单 {want_sr} 不一致")
+                            errors.append(f"{seg['id']} 独立驱动采样率 {rate} 与清单 {want_sr} 不一致")
                         if want_samples is not None and frames != want_samples:
-                            errors.append(f"{seg['id']} 干声驱动采样数 {frames} 与清单 {want_samples} 不一致")
+                            errors.append(f"{seg['id']} 独立驱动采样数 {frames} 与清单 {want_samples} 不一致")
                         if ("audio_driver_start_sample" in cut and "start_sample" in cut
                                 and cut["audio_driver_start_sample"] != cut["start_sample"]):
-                            errors.append(f"{seg['id']} 干声驱动起点样本与成片音轨不一致")
+                            errors.append(f"{seg['id']} 独立驱动起点样本与成片音轨不一致")
                         delivery = (root / scene["audio_file"]).resolve() if scene.get("audio_file") else None
                         if delivery is not None and delivery.suffix.lower() == ".wav":
                             dinfo = _wav_info(delivery)
                             if not dinfo:
                                 errors.append(f"{seg['id']} 成片音轨不是可解析的 PCM WAV")
                             elif dinfo[0] != frames or dinfo[1] != rate:
-                                errors.append(f"{seg['id']} 成片音轨与干声驱动的采样数/采样率不一致")
-        if not (cut.get("lyric_events") if board["singing"] == "full"
+                                errors.append(f"{seg['id']} 成片音轨与独立驱动的采样数/采样率不一致")
+        if not manifest_driver and not (cut.get("lyric_events") if board.get("singing") == "full"
                 else any(s.get("singing_cues") for s in seg["shots"])):
             continue
         audio = cut.get("audio_file") or cut.get("file")
@@ -103,7 +139,7 @@ def audio_errors(root):
         if not audio or not actual or scene["id"] != seg["id"]:
             errors.append(f"{seg['id']} 唱句段缺对应音轨或段号不一致")
             continue
-        source = _track_path(root, audio)
+        source = track_path(root, audio, cut.get("audio_sha256"))
         target = (root / actual).resolve()
         if (not source or not source.resolve().is_relative_to(root) or not target.is_relative_to(root)
                 or not target.is_file() or not target.stat().st_size):
@@ -176,9 +212,30 @@ def _project(root, board, bodies, only):
     declared = any(s.get("singing_cues") for seg in segments for s in seg["shots"])
     if mode not in (None, "none", "selected", "full"):
         raise ValueError("storyboard.singing 须为 none / selected / full")
+    manifest = _read(root, "task/cuts_manifest.json")
+    cuts = manifest.get("segments", [])
+    role = (manifest.get("meta") or {}).get("driver_role") or "unspecified"
+    exposure = []
+    for n, seg in enumerate(segments, 1):
+        if (only is not None and only != n) or n > len(cuts):
+            continue
+        cut = cuts[n-1]
+        for number, shot in enumerate(seg["shots"], 1):
+            lines = [i for i, event in enumerate(cut.get("lyric_events") or [], 1)
+                     if event.get("local_start") is not None and event.get("local_end") is not None
+                     and event["local_start"] < shot.get("end", 0)
+                     and event["local_end"] > shot.get("start", 0)]
+            if lines:
+                exposure.append({"segment": seg["id"], "shot": number, "lines": lines,
+                                 "size": shot.get("size"),
+                                 "driver": role if cut.get("audio_driver_file") else "delivery_or_unknown"})
+    driver_facts = {"driver_role": role, "driver_sha256": (manifest.get("meta") or {}).get("driver_sha256"),
+                    "tracks": [{k: c.get(k) for k in ("audio_driver_file", "audio_driver_sha256",
+                               "audio_sha256", "audio_driver_start_sample", "audio_driver_samples",
+                               "lyric_events")} for c in cuts]}
     if mode == "none" and not declared:
         errors = []
-        events = [event for cut in _read(root, "task/cuts_manifest.json").get("segments", [])
+        events = [event for cut in cuts
                   for event in (cut.get("lyric_events") or [])]
         if events:
             for n, seg in enumerate(segments, 1):
@@ -187,10 +244,14 @@ def _project(root, board, bodies, only):
                     key = _key(text)
                     if key and any(key in _key(event["text"]) for event in events):
                         errors.append(f"{seg['id']} singing=none 但正文含原唱歌词唱句 <d>")
-        return {"policy": "none", "cues": [], "errors": errors, "warnings": [],
-                "source_sha256": hashlib.sha256(b"none").hexdigest()}
-    manifest = _read(root, "task/cuts_manifest.json")
-    cuts = manifest.get("segments", [])
+        warnings = []
+        if exposure:
+            warnings.append("纯舞与原唱时段重叠。核对表演者是否会被读作演唱，按舞句选择表情、视线和身体覆盖。")
+            if any(r["driver"] not in ("instrumental", "rhythm") for r in exposure):
+                warnings.append("人声条件可能诱发表演歧义。可评估同源伴奏驱动，原混音交付；声明不证明已去除人声。")
+        return {"policy": "none", "cues": [], "errors": errors, "warnings": warnings,
+                "vocal_overlap": exposure,
+                "source_sha256": hashlib.sha256(json.dumps(driver_facts, sort_keys=True).encode()).hexdigest()}
     if not declared and mode is None and not any(c.get("lyric_events") for c in cuts):
         return {}
     srt = (manifest.get("meta") or {}).get("srt") or "lyrics_aligned.srt"
@@ -293,6 +354,9 @@ def _project(root, board, bodies, only):
                 errors.append(f"{sid} 重复起唱，核对跨镜接续")
     if only is None and mode == "full" and not cues:
         errors.append("full 缺少带时钟的 lyric_events")
+    if cues and role in ("instrumental", "rhythm"):
+        warnings.append("唱句与非人声驱动声明并存，核对实际驱动及后期对齐安排。")
     return {"policy": mode or "legacy", "cues": cues, "errors": errors, "warnings": warnings,
-            "source_sha256": hashlib.sha256(json.dumps([facts, aligned], ensure_ascii=False, sort_keys=True,
+            "vocal_overlap": exposure,
+            "source_sha256": hashlib.sha256(json.dumps([facts, aligned, driver_facts], ensure_ascii=False, sort_keys=True,
                                                        separators=(",", ":")).encode()).hexdigest()}
