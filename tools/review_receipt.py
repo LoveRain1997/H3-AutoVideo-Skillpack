@@ -408,11 +408,13 @@ def read_evidence_records(root) -> list[dict]:
             records.append({"_invalid": True, "_path": str(path), "_error": "path escapes evidence directory"})
             continue
         try:
-            doc = json.loads(path.read_bytes().decode("utf-8-sig"))
+            raw = path.read_bytes()
+            doc = json.loads(raw.decode("utf-8-sig"))
             if not isinstance(doc, dict):
                 raise ValueError("evidence record is not a JSON object")
             doc["_path"] = path.relative_to(root).as_posix()
-            doc["_bytes_sha256"] = _sha(path.read_bytes())
+            # Digest the same bytes that were parsed: a second read could race an edit.
+            doc["_bytes_sha256"] = _sha(raw)
             records.append(doc)
         except (OSError, UnicodeDecodeError, ValueError) as exc:
             records.append({"_invalid": True, "_path": path.relative_to(root).as_posix(), "_error": str(exc)})
@@ -530,6 +532,8 @@ def _render_audit_receipt(*, request, basis, response, signature, verified,
                           call_id, request_hash, mode, g1_status, g1_body,
                           evidence_calls, combined) -> str:
     import review_coverage as rc
+    current_assurance = next((row.get("assurance") for row in (combined or {}).get("verified_calls") or []
+                              if row.get("call_id") == call_id), None)
     batches = []
     seen_calls = set()
     # Keep every still-valid historical batch as its original fact.
@@ -571,8 +575,10 @@ def _render_audit_receipt(*, request, basis, response, signature, verified,
         "评审调用：" + call_id,
         "评审请求 SHA256：" + request_hash,
         "调用证据：" + ("INDEPENDENT_REVIEW" if verified else "UNVERIFIED"),
+        "审核证据等级：" + (current_assurance or "UNVERIFIED"),
         *(["宿主签名：" + signature] if verified and signature else []),
-        *(["独立性依据：宿主会话记录（未签名）"] if verified and not signature else []),
+        *(["独立性依据：宿主会话记录（未签名）：内容哈希只防误改，不是身份认证；需要签名认证时设 H3AV_REVIEW_POLICY=signed"]
+          if verified and not signature else []),
         "G1 结论：" + g1_status, "G2 结论：" + response["g2_status"], "G3 结论：" + response["g3_status"],
         "", "## G1 — Design Readiness", g1_body,
         "", "## G2 — Batch Prompt Integrity", g2_body,

@@ -71,38 +71,67 @@ class DecisionDiagnosticsTests(unittest.TestCase):
         self.assertIn("requires audio for ['B']", result[0]["notes"][0])
 
     def test_sync_submits_filled_decisions_only_when_valid(self):
+        """Exercise the real capability_decision.review_errors validator on a minimal fixture."""
         import capability_decision as cd
         import capability_engine as ce
         from unittest.mock import patch
+        inv = {"engine": "tela", "jobs": {"JOB-01": {
+            "model": {"model_route": "registered_profile", "template_mode": "ref2va"},
+            "expected": {},
+            "strategy_review": {"required_comparisons": {}},
+            "lora_review": {"state": "observed"},
+            "continuity_review": {},
+        }}}
+        doc = {"schema": "capability-request/v1", "requests": [
+            {"request_id": "R1", "capability_id": "model.route_selection",
+             "necessity": "hard", "scope": {"job_id": "JOB-01"}},
+            {"request_id": "R2", "capability_id": "execution.video_generation",
+             "necessity": "hard", "scope": {"job_id": "JOB-01"}},
+            {"request_id": "R3", "capability_id": "video.h3.ref2va",
+             "necessity": "hard", "scope": {"job_id": "JOB-01"}},
+        ]}
+        resolution = {"requests": [{"request_id": rid, "outcome": "satisfied"} for rid in ("R1", "R2", "R3")],
+                      "summary": {"hard_blocked": False, "satisfied": 3}, "diagnosis": []}
+        decisions = {"schema": "capability-decisions/v1", "discovery_sha256": cd.digest(inv),
+                     "jobs": {"JOB-01": {axis: {"choice": "retain", "reason": "fixture review"}
+                                         for axis in cd.AXES}}}
+        self.assertEqual(cd.review_errors(inv, decisions, doc, resolution), [])
+        stale = json.loads(json.dumps(decisions))
+        stale["discovery_sha256"] = "0" * 64
+        wrong_schema = json.loads(json.dumps(decisions))
+        wrong_schema["schema"] = "capability-decisions/v0"
+        bad_axis = json.loads(json.dumps(decisions))
+        bad_axis["jobs"]["JOB-01"]["lora"]["choice"] = "maybe"
+
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            inv = {"jobs": {"A": {"strategy_review": {"required_comparisons": {}}}}}
-            decisions = {"schema": "capability-decisions/v1",
-                         "discovery_sha256": cd.digest(inv), "jobs": {"A": {}}}
-            filled = root / "filled.json"
-            filled.write_text(json.dumps(decisions), encoding="utf8")
-            resolution = {"summary": {"hard_blocked": False, "satisfied": 0}, "diagnosis": []}
+            (root / cd.REQUEST).parent.mkdir(parents=True, exist_ok=True)
+            (root / cd.REQUEST).write_text(json.dumps(doc), encoding="utf8")
 
-            def run(review_issues):
+            def run(payload):
+                filled = root / "filled.json"
+                filled.write_text(json.dumps(payload), encoding="utf8")
                 with patch.object(ce, "load_catalog", return_value={}), \
-                        patch.object(ce, "load_requests", return_value={"requests": []}), \
                         patch("jsonschema.validate"), \
                         patch.object(cd, "discover", return_value=inv), \
                         patch.object(cd, "resolve_project", return_value=resolution), \
-                        patch.object(cd, "verify", return_value=[]), \
-                        patch.object(cd, "review_errors", return_value=review_issues):
+                        patch.object(cd, "verify", return_value=[]):
                     return ce.sync(root, decisions_from=filled)
 
-            ok = run([])
-            self.assertEqual(ok["status"], "PASS")
+            ok = run(decisions)
+            self.assertEqual(ok["status"], "PASS", ok)
             self.assertIn(cd.DECISIONS, ok["updated"])
-            self.assertEqual(json.loads((root / cd.DECISIONS).read_text(encoding="utf8")), decisions)
-            (root / cd.DECISIONS).unlink()
+            accepted = (root / cd.DECISIONS).read_bytes()
+            self.assertEqual(json.loads(accepted), decisions)
 
-            bad = run(["stale digest"])
-            self.assertEqual(bad["status"], "BLOCKED")
-            self.assertEqual(bad["issues"], ["stale digest"])
-            self.assertFalse((root / cd.DECISIONS).exists())
+            for payload, code in ((stale, "E_CAPABILITY_DECISION_STALE"),
+                                  (wrong_schema, "E_CAPABILITY_DECISION_STALE"),
+                                  (bad_axis, "JOB-01/lora: E_CAPABILITY_DISPOSITION_MISSING")):
+                with self.subTest(code=code):
+                    blocked = run(payload)
+                    self.assertEqual(blocked["status"], "BLOCKED")
+                    self.assertIn(code, " | ".join(blocked["issues"]))
+                    self.assertEqual((root / cd.DECISIONS).read_bytes(), accepted)
 
 
 class AssetResolverTests(unittest.TestCase):

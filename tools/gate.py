@@ -430,9 +430,14 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, read
             advisories.extend(review_notes(targets))
     if route in ("dance", "drama") and stage in ("design", "prompts"):
         from review_receipt import host_readiness, review_policy
-        host = host_readiness() if review_policy() == "signed" else None
-        if host and host["state"] != "READY":
-            advisories.append(f"独立审核 {host['state']}：{host['next']}。可继续草稿，验证前停止构建与预演。")
+        if review_policy() == "signed":
+            host = host_readiness()
+            if host["state"] != "READY":
+                advisories.append(f"独立审核 {host['state']}：{host['next']}。可继续草稿，验证前停止构建与预演。")
+        else:
+            advisories.append("独立审核策略 native：证据等级为 HOST_RECORDED（宿主转交记录，未签名），"
+                              "内容哈希只防误改，不证明创作者/评审会话身份；需要签名级独立审核时设 "
+                              "H3AV_REVIEW_POLICY=signed 并配置宿主公钥。")
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
     if route in ("dance", "drama", "motion_transfer"):

@@ -2529,12 +2529,12 @@ class TelaCliClient(TelaClient):
     def _recover_preview_memory(self):
         if not self.preview_root:
             return False
-        import storyboard_preview
+        import resource_runtime as rr
         import tela_window_plan as tw
         before = tw.probe().get("gpu")
         if not before or before.get("free_mb") is None:
             return False
-        result = storyboard_preview.release_project_preview(self.preview_root)
+        result = rr.release_approved_preview(self.preview_root)
         log(f"Tela 本机预演显存交接 {result}")
         if not result.startswith("REQUESTED"):
             return False

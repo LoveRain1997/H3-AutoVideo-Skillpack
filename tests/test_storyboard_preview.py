@@ -125,7 +125,8 @@ class LocalImagePolicyTests(unittest.TestCase):
                 return []
             with mock.patch.object(sp.iea, "render_preview", side_effect=backend), \
                     mock.patch("gate.capability_gate", side_effect=inspect):
-                result = sp.preview_stage(root, project, execute=True)
+                # Explicitly opt into two submissions: this test proves overlap with the static check.
+                result = sp.preview_stage(root, project, execute=True, workers=2)
             self.assertEqual(result["new_candidates"], 2)
             self.assertEqual(result["execution_inputs"]["status"], "PASS")
             self.assertFalse(result["execution_inputs"]["full_preflight"])
@@ -141,6 +142,30 @@ class LocalImagePolicyTests(unittest.TestCase):
         with mock.patch("local_image.open_local", side_effect=[idle, io.BytesIO()]) as call:
             self.assertIn("REQUESTED", sp._release_idle_preview(base))
             self.assertEqual(call.call_args[0][0].full_url, base + "/free")
+
+    def test_shared_runtime_release_requires_board_files_in_this_project(self):
+        import io
+        import resource_runtime as rt
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            still = root / "previews/storyboard/production/renders/A-shot01/x.png"
+            still.parent.mkdir(parents=True)
+            still.write_bytes(b"x")
+            (root / "task").mkdir(parents=True, exist_ok=True)
+            (root / rt.PREVIEW_BOARD_REL).write_text(json.dumps({
+                "review": {"status": "PASS"},
+                "shots": [{"image": "previews/storyboard/production/renders/A-shot01/x.png"}]}), encoding="utf-8")
+            history = {"1": {"outputs": {"9": {"images": [{"filename": "x.png"}]}}}}
+            queue = {"queue_running": [], "queue_pending": []}
+            calls = [io.BytesIO(json.dumps(history).encode()), io.BytesIO(json.dumps(queue).encode()), io.BytesIO()]
+            with mock.patch("local_image.open_local", side_effect=calls) as call:
+                self.assertEqual(rt.release_approved_preview(root, "http://127.0.0.1:8188"),
+                                 "REQUESTED_CHECK_VRAM_BEFORE_VIDEO")
+                self.assertEqual(call.call_args[0][0].full_url, "http://127.0.0.1:8188/free")
+            # Same file name from another project cannot claim ownership once this project's still is gone.
+            still.unlink()
+            with mock.patch("local_image.open_local", side_effect=AssertionError("worker must not be contacted")):
+                self.assertEqual(rt.release_approved_preview(root, "http://127.0.0.1:8188"), "SKIPPED_NO_APPROVAL")
 
     def test_no_remote_image_service_or_adapter(self):
         import local_image

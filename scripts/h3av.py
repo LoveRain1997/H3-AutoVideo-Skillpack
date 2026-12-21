@@ -2593,8 +2593,10 @@ def cmd_review(a) -> int:
             combined = rc.combined_audit_status(root, route, basis, scope.get("evidence")) \
                 if route in rc.INDEPENDENT_VIDEO_ROUTES else None
             doc = {"route": route, "review_policy": rr.review_policy(),
-                   "assurance": sorted({c["assurance"] for c in (combined or {}).get("verified_calls", [])
-                                        if c.get("valid_targets")}),
+                   "assurance": (combined or {}).get("assurance") or [],
+                   **({"assurance_note": "HOST_RECORDED 表示宿主转交记录（未签名）：内容哈希只防误改，"
+                                         "不证明会话身份；需要签名认证时设 H3AV_REVIEW_POLICY=signed"}
+                      if "HOST_RECORDED" in ((combined or {}).get("assurance") or []) else {}),
                    "basis_sha256": basis.get("basis_sha256"),
                    "prompt_sha256": basis.get("prompt_sha256"),
                    "basis_components": basis.get("basis_components"),
@@ -2607,7 +2609,8 @@ def cmd_review(a) -> int:
                    "g2_required": bool(scope.get("g2_required")),
                    "g3_required": bool(scope.get("g3_required")),
                    "covered_targets": sorted((scope.get("coverage") or {}).keys()),
-                   "migration_decision": rc.migration_decision(root, basis),
+                   "migration_decision": rc.migration_decision(
+                       root, basis, evidence=scope.get("evidence") or None),
                    **({"missing_targets": combined["missing"],
                        "evidence_complete": combined["complete"],
                        "tampered_evidence": len(combined["tampered"]),

@@ -416,10 +416,13 @@ def _handoffs_for(graph, required, context):
 
 
 def evaluate_evidence(root, route, basis):
-    """Verify immutable signed call records and keep only still-valid coverage.
+    """Verify immutable review call records; keep only still-valid coverage.
 
-    Original signed requests/responses are never rewritten.  Old evidence for an
-    unchanged target remains valid even after the overall prompt digest changes.
+    Records are either host-signed (assurance VERIFIED) or host-relayed under the
+    native policy (assurance HOST_RECORDED: hash only detects accidental edits, not
+    reviewer identity).  Original requests/responses are never rewritten.  Old
+    evidence for an unchanged target remains valid even after the overall prompt
+    digest changes.
     """
     import review_receipt as rr
     root = Path(root).resolve()
@@ -570,6 +573,8 @@ def combined_audit_status(root, route, basis, evidence=None):
                             "独立审核证据未覆盖全部当前目标: " + ", ".join(missing)))
     return {"records": evidence["records"], "verified_calls": evidence["verified_calls"],
             "coverage": evidence["coverage"], "missing": missing,
+            "assurance": sorted({row.get("assurance") for row in evidence["verified_calls"]
+                                 if row.get("valid_targets") and row.get("assurance")}),
             "tampered": evidence["tampered"], "unverified": evidence["unverified"],
             "historical_bases": evidence["historical_bases"], "errors": errors,
             "complete": bool(targets) and not missing and not evidence["errors"]}
@@ -686,7 +691,13 @@ def art_request(root, basis, route, *, scope=None):
             "instruction": _instruction_for(route, mode if mode in REVIEW_MODES else "full")}
 
 
-def verify_packet(raw, basis, route, root):
+def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
+    """Validate a review packet against one deterministic scope contract.
+
+    Incremental packets must carry exactly the scope's required targets, required
+    context prompts and affected handoffs computed by review_scope() -- the same
+    contract art_request() uses to build them -- not merely be self-consistent.
+    """
     packet = json.loads(raw)
     if not isinstance(packet, dict):
         raise ValueError("invalid prompt review request")
@@ -734,15 +745,24 @@ def verify_packet(raw, basis, route, root):
         handoffs = packet.get("affected_handoffs")
         if not isinstance(handoffs, list):
             raise ValueError("incremental 请求缺少 affected_handoffs 列表")
-        scope = review_scope(root, basis, route)
+        scope = scope if scope is not None else review_scope(root, basis, route, evidence=evidence)
         if scope["status"] == "REVIEW_REQUIRED" and scope["review_mode"] == "full":
             raise ValueError("存在全局变更或尚无有效审核证据，必须首审全片")
         if scope["review_mode"] == "incremental":
             missing = set(scope["required"]) - set(request_targets)
             if missing:
                 raise ValueError("增量请求遗漏必要复审目标: " + ", ".join(sorted(missing)))
-        graph = _dependency_graph(root, route, targets, sorted(targets, key=_sequence_key))
-        expected_handoffs = _handoffs_for(graph, set(request_targets), set(context))
+            omitted_context = set(scope["context"]) - set(context) - set(request_targets)
+            if omitted_context:
+                raise ValueError("增量请求遗漏必要关联上下文: " + ", ".join(sorted(omitted_context)))
+            outside = ((set(request_targets) | set(context))
+                       - set(scope["required"]) - set(scope["context"]))
+            if outside:
+                raise ValueError("增量请求超出当前审核范围: " + ", ".join(sorted(outside)))
+            expected_handoffs = list(scope["affected_handoffs"])
+        else:
+            graph = _dependency_graph(root, route, targets, sorted(targets, key=_sequence_key))
+            expected_handoffs = _handoffs_for(graph, set(request_targets), set(context))
         if handoffs != expected_handoffs:
             raise ValueError("affected_handoffs 与当前依赖范围不一致")
     tr = packet.get("target_rules_sha256")
@@ -1069,7 +1089,7 @@ def init_audit(root, basis: dict) -> dict:
             "note": "初始化仅生成技术外壳（路径、哈希、批次范围）；评审方式/调用证据/结论须实际审核后由 AI 填写。"}
 
 
-def migration_decision(root, basis) -> dict:
+def migration_decision(root, basis, *, evidence=None) -> dict:
     """Read-only tri-state classification for an existing audit receipt.
 
     UNCHANGED: no mechanical field differs.
@@ -1131,7 +1151,7 @@ def migration_decision(root, basis) -> dict:
         cur_hash = hashlib.sha256(cur_raw).hexdigest()
         if old_request != cur_hash:
             try:
-                verify_packet(cur_raw, basis, basis["route"], root)
+                verify_packet(cur_raw, basis, basis["route"], root, evidence=evidence)
             except Exception:
                 semantic.append("review_request_not_verifiable_for_current_basis")
             else:
@@ -1248,6 +1268,7 @@ def sync_pending(root, basis, *, create_missing: bool = True):
         head_changed |= replace_optional("请求包格式 SHA256", new_format_comp)
     design = design_changed or rules_changed
     historical_bases, valid_coverage = set(), set()
+    ev = None
     if basis.get("route") in INDEPENDENT_VIDEO_ROUTES and not design:
         try:
             ev = evaluate_evidence(root, basis["route"], basis)
@@ -1264,7 +1285,7 @@ def sync_pending(root, basis, *, create_missing: bool = True):
         cur_req_hash = hashlib.sha256(req_raw).hexdigest()
         if old_request_hash != cur_req_hash:
             try:
-                verify_packet(req_raw, basis, basis["route"], root)
+                verify_packet(req_raw, basis, basis["route"], root, evidence=ev)
                 packet_ok = True
             except Exception:
                 packet_ok = False
