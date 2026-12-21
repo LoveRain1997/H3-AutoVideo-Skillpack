@@ -133,15 +133,15 @@ DEPENDENCY_HINTS = {
 # (id, filename, subdir under models/, url_kind, url, approx_bytes, preset)
 # preset: which capability set needs it - "h3" (video), "qwen-image", or "all".
 MODELS = [
-    ("unet", "Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors",
+    # CF 主力模型 Singularity V3：16GB 档用 pruned_int8（默认）；显存 >16GB 用 int8 全量版。
+    ("unet", "Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors",
      "diffusion_models", "hf",
-     "https://huggingface.co/Winnougan/Cobijada_Minimax-H3_Hybrid_Pruned_ComfyUI/resolve/main/Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors",
-     21_000_000_000, "h3"),
-    # dance default workflow UNET (Civitai model 2941735, file 3330613)
-    ("unet_dance", "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
-     "diffusion_models", "direct",
-     "https://civitai.com/api/download/models/3330613",
-     20_000_000_000, "h3"),
+     "https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3/resolve/main/Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors",
+     20_967_647_456, "h3"),
+    ("unet_full", "Minimax-h3_Singularity_ref2va_v3_int8.safetensors",
+     "diffusion_models", "hf",
+     "https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3/resolve/main/Minimax-h3_Singularity_ref2va_v3_int8.safetensors",
+     34_004_507_622, "h3"),
     ("clip", "qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
      "text_encoders", "hf",
      "https://huggingface.co/OTMFLY/Qwen3-VL-32B-Ultra-Heretic-MiniMax-H3-ComfyUI-INT8-ConvRot/resolve/main/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
@@ -368,7 +368,11 @@ def build_plan(root: Path | None, gpu: str, use_hf: bool, preset: str = "all",
     plugins = plugin_inventory(root, kinds)
     missing["plugins"] = [row for row in plugins if row["state"] == "missing"]
     deps = probe_dependencies(need_git=bool(missing["plugins"]), need_archive=root is None)
-    skip_unet = {"unet"} if unet == "dance" else ({"unet_dance"} if unet == "drama" else set())
+    if unet == "full":
+        skip_unet = {"unet"}
+    else:
+        # both/drama/dance/pruned all use the 16GB-safe pruned_int8 main model.
+        skip_unet = {"unet_full"}
 
     if root is None:
         target = _install_target(install_root)
@@ -645,8 +649,8 @@ def main() -> int:
     pp.add_argument("--mirror-hf", action="store_true", help="Use hf-mirror.com for HuggingFace files")
     pp.add_argument("--preset", default="all", choices=["all", "h3", "qwen-image", "plugins"],
                     help="capability set: h3 video, qwen-image (IMAGE_GEN), plugins (existing ComfyUI only), or all")
-    pp.add_argument("--unet", default="both", choices=["both", "drama", "dance"],
-                    help="h3 底模二选一：drama=短剧 Cobijada，dance=舞蹈 b25-49；默认两个都列")
+    pp.add_argument("--unet", default="both", choices=["both", "drama", "dance", "pruned", "full"],
+                    help="H3 CF 主力模型 Singularity V3：默认 pruned_int8（16GB 档）；full 为 >16GB 用的 int8 全量版")
     pp.add_argument("--workflow", action="append", help="按实际 UI/API JSON 筛选插件，可重复指定。模型由 --preset 决定")
     pp.add_argument("--out", help="Write plan JSON to this file")
 

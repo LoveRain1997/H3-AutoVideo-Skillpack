@@ -62,8 +62,8 @@
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
-      "bytes": 13121,
-      "sha256": "d235584dca8d7c566310a76d2369be208b75453374ff00e5a0349d0361f45a53"
+      "bytes": 14246,
+      "sha256": "8c5207233325cff842af323444c2cea1d6fd79bfe78368ff054c465701deea01"
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
@@ -287,8 +287,8 @@
     },
     {
       "path": "config/project-defaults.json",
-      "bytes": 3459,
-      "sha256": "1c49543a77c198c50da56c98e17e34e012594101c74b6333c5671f82b7c8a47d"
+      "bytes": 3823,
+      "sha256": "dd9390b43b6d65a0a0938c3b11dce6cb253fb8cdffa0c1c9cfd7a1cfe13f7ee9"
     },
     {
       "path": "config/requirements-asr.txt",
@@ -1162,13 +1162,13 @@
     },
     {
       "path": "references/model-profiles/catalog.json",
-      "bytes": 16034,
-      "sha256": "5a6a73eeebe2dc02b54322e7f6e4f16ac07fcd8407f9a40f83f7a46aac6fdd31"
+      "bytes": 21038,
+      "sha256": "bd7ae87b2f96b61377c37d9b0d7a32c8d2da22237f385a6f75487a771a22d9bb"
     },
     {
       "path": "references/model-selection-policy.md",
-      "bytes": 15350,
-      "sha256": "097db12757626af8e1e96022b403522713e905de9291346c9db7c0800706e54d"
+      "bytes": 16479,
+      "sha256": "66b184a836e25b2fdcf68a046289b3f614cf0f97261a0c608bc057a269a99bac"
     },
     {
       "path": "references/music-evidence-and-onset.md",
@@ -2037,13 +2037,13 @@
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
-      "bytes": 8929,
-      "sha256": "124b4dd7419b844ba66feb41f5311a858aa3db4387fadba21700bdab18d594f0"
+      "bytes": 9367,
+      "sha256": "fe4b4937d804d5537156e21dda15bc6e476b08415c5aec02bcb3780e0c2f4490"
     },
     {
       "path": "skills/python-script-generator/references/workflow-to-api.md",
-      "bytes": 10488,
-      "sha256": "c58ada429d56b8c1bc0dcdd0d7e7c3353c9db58987c930c0e083de67ff82c39c"
+      "bytes": 10608,
+      "sha256": "589dfdf747027e810345103c5c499083a8df71cd9f426acaa9ae9ea08218cc99"
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
@@ -2147,13 +2147,13 @@
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
-      "bytes": 112624,
-      "sha256": "f50a661f1f5976f93940a4da92ffb85d480dd452644700af0d4ea12c204afd06"
+      "bytes": 112646,
+      "sha256": "381f5717949d9e4eefec080ea940cb8fdac00510859dad23e9dde53b3fdda178"
     },
     {
       "path": "templates/drama-default-workflow/工作流-ui.json",
-      "bytes": 97892,
-      "sha256": "e2db2989732848a0fea427e06948d1165c66e9cd24e1fe6b7291886781b8d44c"
+      "bytes": 97872,
+      "sha256": "84e005f06f6b9903dfb39b44f977fedb4c5a0bb45295a2a4339d47219abba291"
     },
     {
       "path": "templates/extra_model_paths.yaml",
@@ -3347,8 +3347,8 @@
     },
     {
       "path": "tools/setup_comfyui.py",
-      "bytes": 33839,
-      "sha256": "8da5735a7a7a4b9132a52b350bdfd105704abf8e57c2182cb96c97056b0702e0"
+      "bytes": 34021,
+      "sha256": "b2f8e5befbd110d10de9b7cbe65d7a87416a79560cc59ed393611b07e09f3178"
     },
     {
       "path": "tools/setup_tela.py",

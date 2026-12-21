@@ -4,6 +4,19 @@
 >
 > 一句话：**AI 导演决定每个 Job 需要什么画面、该用哪条模型路线；脚本只验证这条路线在本机与当前引擎上能不能真的执行。Engine Lock ≠ Model Lock，Model Profile ≠ Workflow。**
 
+## 0. CF 主力模型（2026-12-21 更新）
+
+**ComfyUI 主力/默认模型改为 Singularity V3**（`DataifyResearch/Minimax-h3_Singularity_V3`），按本机显存选权重文件：
+
+| 本机显存档 | CF UNET 文件 | Profile |
+|---|---|---|
+| **≤16GB（含 16GB）** | `Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors`（约 21GB） | `h3-singularity-v3-ref2va-pruned-int8` |
+| **>16GB（24GB+）** | `Minimax-h3_Singularity_ref2va_v3_int8.safetensors`（约 34GB） | `h3-singularity-v3-ref2va-int8` |
+
+- 这是 ComfyUI 路线的主力选择，不改变 Tela 路线的默认权重与选模规则（Tela 仍按 `templates/tela/profiles.json` 与 `resolve-ref2va` 走）。
+- 随包舞蹈/短剧工作流默认写 16GB 档 pruned_int8；若本机显存 >16GB，构建前改用 int8 全量版并同步改工作流 `UNETLoader.unet_name`，不得只改 profile 不改工作流。
+- Singularity V3 为社区融合微调权重，按 MiniMax H3 社区许可协议使用；当前只有上游模型卡与文件登记，未做本机真实出片/视觉验收，硬需求或画质验收仍需按工程实际证据判定。
+
 ---
 
 ## 1. 权责：谁能决定什么
