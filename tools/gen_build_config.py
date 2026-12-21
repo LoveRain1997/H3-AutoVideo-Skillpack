@@ -1381,11 +1381,21 @@ def apply_time_budget(cfg: dict, segments: list[dict], source_fields: dict,
     if not isinstance(trim_enabled, bool):
         raise GenError("postprocess.trim_to_target 必须是布尔值")
     rows = {}
+    # 交付时钟按「累计时间边界」取整：第 i 段的交付帧数 = round(前 i 段累计目标秒数 × fps) − 前 i−1 段累计边界。
+    # 舞蹈母带合成（runner merge_music_master）按 cuts_manifest 相邻切点同样累计取整；交付裁切每段
+    # 只留 trim_frames 帧再喂给母带合成，所以逐段预算必须回收敛到那条累计边界。逐段各自
+    # round(target×fps) 会让分数帧误差随段数累积，个别段预算比母带边界少 1 帧即触发
+    # E_MASTER_FRAME_SHORTAGE（不能静默补帧）。
+    elapsed = 0.0
+    previous_boundary = 0
     for item in segments:
         target = float(item["seconds"])
         gen_frames = tw.frames_from_seconds(target, fps)
         gen_seconds = round(gen_frames / fps, 6)
-        target_frames = max(1, int(round(target * fps)))
+        elapsed += target
+        boundary = int(round(elapsed * fps))
+        target_frames = max(1, boundary - previous_boundary)
+        previous_boundary = boundary
         trim_frames = min(gen_frames, target_frames) if trim_enabled else gen_frames
         delivered = round(trim_frames / fps, 6)
         if trim_enabled and trim_frames < gen_frames:
@@ -1407,7 +1417,8 @@ def apply_time_budget(cfg: dict, segments: list[dict], source_fields: dict,
         "segments": rows,
     }
     source_fields["postprocess"] = (
-        "segment target_seconds + fps 派生；生成帧按引擎网格，交付裁到目标帧（帧级量化，不承诺任意小数秒）")
+        "segment target_seconds + fps 派生；生成帧按引擎网格，交付帧按累计时间边界取整"
+        "（与母带切点同一边界），裁到目标帧（帧级量化，不承诺任意小数秒）")
 
 
 def generate(root: Path, write: bool = False, preflight: bool = False,

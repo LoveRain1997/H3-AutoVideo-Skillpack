@@ -1,10 +1,14 @@
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from runner import run_all as runner
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import gen_build_config as gbc  # noqa: E402
 
 
 def _cfg(ids, gen_frames=10, keep_frames=8, fps=24):
@@ -70,6 +74,44 @@ class DeliveryTrimPlanTests(unittest.TestCase):
             merged = root / "merged.mp4"
             self.assertTrue(runner.make_concat(trimmed, merged, tela=False))
             self.assertEqual(runner.tela_probe_video(merged)[1], 24)
+
+
+class TimeBudgetMasterBoundaryTests(unittest.TestCase):
+    """交付预算按累计时间边界取整，与母带切点（merge_music_master）用同一条边界。
+
+    逐段各自 round(target×fps) 时，8 段累计在第 7 段少 1 帧（2163 vs 2164），
+    交付裁切后母带合成直接报 E_MASTER_FRAME_SHORTAGE。
+    """
+
+    TARGETS = [12.52, 12.526, 12.522, 13.174, 13.173, 12.603, 13.644, 9.438]
+    FPS = 24
+
+    def _postprocess(self, targets=None, fps=None):
+        targets = list(targets if targets is not None else self.TARGETS)
+        fps = fps or self.FPS
+        cfg = {"defaults": {"fps": fps}, "output": {}}
+        segments = [{"id": f"SEG{i:02d}", "seconds": t} for i, t in enumerate(targets, 1)]
+        gbc.apply_time_budget(cfg, segments, {}, [])
+        return cfg["postprocess"], segments
+
+    def test_trim_frames_follow_cumulative_master_boundaries(self):
+        post, segments = self._postprocess()
+        budgets = [post["segments"][s["id"]]["trim_frames"] for s in segments]
+        self.assertEqual(budgets, [300, 301, 301, 316, 316, 302, 328, 226])
+        self.assertEqual(sum(budgets), round(sum(self.TARGETS) * self.FPS))
+
+    def test_delivery_plan_total_equals_master_boundary(self):
+        post, segments = self._postprocess()
+        scenes = [{"id": s["id"]} for s in segments]
+        plan = runner.delivery_trim_plan({"postprocess": post}, scenes)
+        self.assertIsNotNone(plan)
+        elapsed, previous = 0.0, 0
+        for row, target in zip(plan["segments"], self.TARGETS):
+            elapsed += target
+            boundary = round(elapsed * self.FPS)
+            self.assertEqual(row["frames"], boundary - previous)
+            previous = boundary
+        self.assertEqual(plan["frames"], round(sum(self.TARGETS) * self.FPS))
 
 
 if __name__ == "__main__":
