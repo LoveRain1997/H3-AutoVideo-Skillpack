@@ -222,8 +222,10 @@ def _gate_contract_issues(doc, route):
         if entry.get("path"):
             issue["artifact_path"] = entry["path"]
             if issue["code"] == "E_SCHEMA_INVALID" and detail.lstrip().startswith("$"):
-                issue["field_path"] = issue["path"]
-                issue["location"] = {"json_path": issue["path"]}
+                diagnostic = row.get("diagnostic", {})
+                issue.update({k: v for k, v in diagnostic.items() if k != "path"})
+                issue["field_path"] = diagnostic.get("path", issue["path"])
+                issue["location"] = {"json_path": issue["field_path"]}
                 issue["path"] = entry["path"]
         if entry.get("schema"):
             issue["schema_path"] = entry["schema"]
@@ -330,7 +332,54 @@ def result(status, route, stage, issues, advisories, hints, next_action, next_st
     return doc
 
 
-def check_stage(root, stage=None, *, route=None, no_write=True, task_type=None):
+def check_all(root, route):
+    """Read-only diagnostics for the declared delivery, never an execution authorization."""
+    import reading_receipt as reading
+    if not route:
+        return check_stage(root, "design")
+    try:
+        scope = reading.query_scope(reading.delivery_scope(root), require_declared=True)
+    except ValueError as exc:
+        return result("BLOCKED", route, "all", [_gate_issue_of(
+            "E_DELIVERY_SCOPE_CONFLICT", "project.manifest.json", str(exc))], [], [], NEXT_REPAIR, None)
+    stages = ["design"]
+    if scope != "design_only":
+        stages.append("prompts")
+    if scope in ("build", "generate"):
+        if route != "galgame":
+            stages.append("capability")
+        stages.append("build")
+    if scope == "generate":
+        if route != "galgame":
+            stages.append("preflight")
+        stages.append("final")
+    task_type = gate_detect_task_type(root, route) if route != "galgame" else None
+    states, issues, notes = {}, {}, []
+    pair = None
+    for stage in stages:
+        if stage == "capability":
+            failures = _gate_reading_check(root, route, stage, task_type) + capability_gate(root)
+            report = dict(status="BLOCKED" if failures else "PASS", issues=failures, advisories=[])
+        elif stage in ("build", "preflight") and "preflight" in stages:
+            if pair is None:
+                pair = build_and_preflight(root, route, True, task_type)
+            report = next(pair)
+        else:
+            report = check_stage(root, stage, route=route, task_type=task_type, no_write=True)
+        states[stage] = report["status"]
+        notes.extend(report["advisories"])
+        for issue in report["issues"]:
+            key = tuple(issue.get(k) for k in ("code", "path", "field_path", "reason"))
+            affected = issues.setdefault(key, dict(issue, stages=[]))["stages"]
+            if stage not in affected:
+                affected.append(stage)
+    status = next((s for s in ("NOT_RUN", "BLOCKED") if s in states.values()), "PASS")
+    return dict(result(status, route, "all", list(issues.values()), list(dict.fromkeys(notes)),
+                       ["只读诊断，不签发执行授权"], NEXT_REPAIR if status != "PASS" else NEXT_PROCEED, None),
+                stages=states, scope=scope)
+
+
+def check_stage(root, stage=None, *, route=None, no_write=True, task_type=None, reading_issues=None):
     root = Path(root).resolve()
     route = route or gate_detect_route(root)[0]
     if not route:
@@ -345,7 +394,7 @@ def check_stage(root, stage=None, *, route=None, no_write=True, task_type=None):
                           NEXT_DEPS, None)
     stage = stage or gate_detect_stage(root, route)[0]
 
-    return _evaluate_stage(root, route, stage, no_write, task_type)
+    return _evaluate_stage(root, route, stage, no_write, task_type, reading_issues=reading_issues)
 
 
 def build_and_preflight(root, route, no_write, task_type):
@@ -356,7 +405,7 @@ def build_and_preflight(root, route, no_write, task_type):
                                     reading_issues=reading, on_record=records.append)
     build = _evaluate_stage(root, route, "build", no_write, task_type, contract, reading)
     yield build
-    if build["status"] != "PASS":
+    if not no_write and build["status"] != "PASS":
         return
     try:
         for record in records:

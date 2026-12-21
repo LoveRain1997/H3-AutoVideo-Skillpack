@@ -229,6 +229,8 @@ class ReviewCoverageTests(unittest.TestCase):
                                  {row["code"] for row in res.errors})
                 facts = {row["fact_id"]: row["value"] for row in res.facts}
                 self.assertEqual(facts.get("prompt_audit_independence"), "RECORDED_NOT_ATTESTED")
+                self.assertEqual(facts["prompt_review_evidence"], "UNVERIFIED")
+                self.assertIn("E_PROMPT_AUDIT_UNVERIFIED", {e["code"] for e in res.errors})
                 # Using the art-review request hash must not satisfy the prompt-audit gate.
                 art_hash = hashlib.sha256((root / "task/review-request.md").read_bytes()).hexdigest()
                 audit.write_text(audit.read_text(encoding="utf-8").replace(request_hash, art_hash),
@@ -237,6 +239,33 @@ class ReviewCoverageTests(unittest.TestCase):
                 cd._check_prompt_audit(audit, res2, root=root, route="drama")
                 self.assertIn("E_PROMPT_AUDIT_REQUEST_MISMATCH",
                               {row["code"] for row in res2.errors})
+
+    def test_independent_host_binds_request_and_review(self):
+        import review_receipt as rr
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+            from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        except ImportError:
+            self.skipTest("optional host verifier unavailable")
+        signer = Ed25519PrivateKey.generate()
+        key = signer.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+        packet = {"call_id": "test", "basis_sha256": "original", "prompts": {"P": "original"}}
+        reply = dict(g2_status="PASS", g3_status="PASS", g2_coverage=["P"], g2="detail", g3="seam")
+        signature = signer.sign(rr.review_message(packet, reply)).hex()
+        sections = {"G2": '审核批次：{"status":"PASS","basis_sha256":"original","files":{"P":"x"}}\ndetail',
+                    "G3": "seam\n\n" + rr.RECHECK}
+        with patch.object(rr, "_host_review_key", return_value=key):
+            def verify():
+                return rr.verified_audit(json.dumps(packet), sections, "test",
+                                         signature, "PASS", "PASS")
+            self.assertTrue(verify())
+            self.assertFalse(rr.verified_audit(json.dumps(packet), sections, "test", signature,
+                                               "PASS", "PASS", "HOST_SESSION"))
+            sections["G3"] = "edited" + sections["G3"]
+            self.assertFalse(verify())
+            sections["G3"] = sections["G3"][6:]
+            packet["prompts"]["P"] = "replaced"
+            self.assertFalse(verify())
 
     def test_run_prompt_audit_keeps_art_review_files_untouched(self):
         import review_receipt

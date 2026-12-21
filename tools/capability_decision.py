@@ -629,8 +629,8 @@ def discover(root, catalog=None):
             compiled = ej.compile_job(pl, cfg["parameters"], engine, jid, graphs[wf], strict=True)
             job_patch = compiled["parameters"]
             actual_graph = compiled["graph"]
-            if engine == "tela":
-                binding_errors = ej.tela_profile_errors(model, compiled["graph"])
+        if engine == "tela":
+            binding_errors = ej.tela_profile_errors(model, actual_graph)
         audio_ctx = ab.resolve_audio_context(audio_scene, job_vm, actual_graph, engine)
         effective = _graph_options(actual_graph, engine, job_vm, effective["sampling"].get("sampler_id"),
                                    audio_context=audio_ctx)
@@ -638,10 +638,10 @@ def discover(root, catalog=None):
             binding_errors.append(ab.encode_diagnostic(diag))
         if engine == "comfyui" and model:
             binding_errors.extend(_cf_profile_errors(model, actual_graph, job_vm))
-        if engine == "comfyui" and model:
-            observed_model = _cf_observed_models(actual_graph, job_vm)
-            if observed_model is not None:
-                model["observed_model"] = observed_model
+        observed_model = (ej.tela_model(actual_graph) if engine == "tela"
+                          else _cf_observed_models(actual_graph, job_vm))
+        if model and observed_model is not None:
+            model["observed_model"] = observed_model
         if engine == "comfyui":
             binding_errors.extend(cf_prompt_errors(actual_graph))
         execution_conditions = _execution_conditions(actual_graph, engine, job_vm, actual_by_id.get(jid),
@@ -703,7 +703,7 @@ def discover(root, catalog=None):
                      "picture_assets": scene.get("ref_assets") or [],
                      "picture_roles": [{k: e[k] for k in ("asset_id", "file", "file_sha256", "role",
                                          "controls", "forbid", "status", "source_job") if k in e} for e in images],
-                     "workflow": wf, "model": model, "route_mode": route_mode,
+                     "workflow": wf, "model": model, "observed_model": observed_model, "route_mode": route_mode,
                      "effective_parameters": job_patch, "effective_workflow": effective,
                      "runtime_requirements": effective["runtime_requirements"],
                      "execution_conditions": execution_conditions, "continuity_review": seam, "lora_review": lora_review,

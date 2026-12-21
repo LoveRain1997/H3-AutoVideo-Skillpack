@@ -346,20 +346,15 @@ def main():
     T = probe_duration(fp, args.audio)
 
     info = None
-    if args.analysis:
-        with open(args.analysis, "r", encoding="utf-8") as f:
-            info = json.load(f)
     if args.bpm is None or args.first_beat is None:
-        if info is None:
-            try:
-                from analyze_audio import analyze
-                print("未提供 BPM，自动分析中…")
-                info = analyze(args.audio)
-                print(f"  自动 BPM {info['bpm']:.2f}（候选 {info['bpm_candidates']}，半/倍速 {info['tested_half_double']}）")
-            except Exception as ex:
-                print(f"  自动分析失败({ex})，回退 BPM 120/首拍0。建议用 --bpm/--first-beat 指定。")
-    bpm = args.bpm if args.bpm is not None else (info["bpm"] if info else 120.0)
-    fb = args.first_beat if args.first_beat is not None else (info["first_downbeat_sec"] if info else 0.0)
+        try:
+            from analyze_audio import measured_facts
+            info, reused = measured_facts(args.audio, existing=args.analysis)
+            print(("复用实测" if reused else "重新分析") + f" BPM {info['bpm']:.2f}")
+        except (ImportError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as ex:
+            sys.exit(f"自动分析失败({ex})。修复依赖，或明确指定 --bpm 与 --first-beat。")
+    bpm = args.bpm if args.bpm is not None else info["bpm"]
+    fb = args.first_beat if args.first_beat is not None else info["first_downbeat_sec"]
 
     max_seg = args.max_seg if args.max_seg is not None else (
         27.125 if args.engine == "tela" else 15.0)

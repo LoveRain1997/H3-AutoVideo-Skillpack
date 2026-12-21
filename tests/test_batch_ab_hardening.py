@@ -253,6 +253,56 @@ class IncrementalCycleTests(unittest.TestCase):
                 self.assertTrue(res.errors)
                 self.assertNotIn("E_PROMPT_AUDIT_BASIS_UNAVAILABLE", [e["code"] for e in res.errors])
 
+    def test_review_projection_and_effective_tela_model(self):
+        import check_deliverables as cd
+        import effective_job as ej
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            task = root / "task"
+            source = root / "sample.dat"
+            source.write_bytes(b"source")
+            write_json(task / "reference-map.json", {"references": [{"file": "./sample.dat", "role": "A"}]})
+            write_json(task / "creative_context.json", {"execution": {"engine_locked": False}})
+            graph = {"1": {"inputs": {"checkpoint": "nvfp4", "quant": "dit=nvfp4a8"}}}
+            job = {"observed_model": ej.tela_model(graph), "render_strategy": "single_pass"}
+            def snapshot():
+                write_json(task / "capability-discovery.json", {"mode": "dance", "jobs": {"S": job}})
+                return cd.audit_basis(root, "dance")
+            a = snapshot()
+            write_json(task / "segment-plan.json", {"frames": 311})
+            write_json(task / "creative_context.json", {"execution": {"engine_locked": True}})
+            write_json(task / "reference-map.json", {"references": [{"role": "A", "file": "sample.dat"}]})
+            b = snapshot()
+            self.assertEqual(a["basis_sha256"], b["basis_sha256"])
+            self.assertNotEqual(a["basis_components"]["execution_basis"], b["basis_components"]["execution_basis"])
+            write_json(task / "reference-map.json", {"references": [{"file": "sample.dat", "role": "B"}]})
+            c = snapshot()
+            self.assertNotEqual(b["basis_sha256"], c["basis_sha256"])
+            job["render_strategy"] = "windowed_long_video"
+            d = snapshot()
+            self.assertNotEqual(c["basis_components"]["prompt_basis"], d["basis_components"]["prompt_basis"])
+            graph["1"]["inputs"]["checkpoint"] = "int8"
+            self.assertTrue(ej.tela_profile_errors({"model": job["observed_model"]}, graph))
+            job["observed_model"] = ej.tela_model(graph)
+            self.assertNotEqual(d["basis_sha256"], snapshot()["basis_sha256"])
+
+    def test_all_diagnostics_are_read_only_and_scoped(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
+            write_json(root / "task/dance-composition.json", {"segments": "bad"})
+            before = sorted(root.rglob("*"))
+            proc = subprocess.run([sys.executable, "-X", "utf8", "-B", str(REPO / "scripts/h3av.py"),
+                                   "check", "--stage", "all", "--project", td, "--json"], capture_output=True)
+            doc = json.loads(proc.stdout)
+            self.assertEqual(proc.returncode, 1, doc)
+            self.assertEqual(sorted(root.rglob("*")), before)
+            self.assertEqual(set(doc["stages"]), {"design", "prompts"})
+            errors = [i for i in doc["issues"] if i["code"] == "E_SCHEMA_INVALID"]
+            self.assertGreater(len(errors), 1)
+            self.assertTrue(any(i.get("actual_type") == "string" and i.get("expected_type") == "array"
+                                and i.get("field_path") == "$.segments" for i in errors), errors)
+
     def test_atomic_write_if_changed_noop_and_replace(self):
         with tempfile.TemporaryDirectory() as td:
             target = Path(td) / "out.md"
