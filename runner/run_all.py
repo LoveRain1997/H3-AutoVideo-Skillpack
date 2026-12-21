@@ -3472,6 +3472,16 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
         source = Path(doc["meta"]["source"])
         source = source if source.is_absolute() else BASE / source
         cuts = doc["segments"]
+        # Older splitters kept only the basename and per-cut source fingerprints.
+        hashes = {doc["meta"].get("source_sha256")} - {None}
+        for cut in cuts:
+            key = cut.get("mix_cut_key") or cut.get("cut_key")
+            if isinstance(key, list) and key:
+                hashes.add(key[0])
+        if not source.is_file() and Path(doc["meta"]["source"]).name == doc["meta"]["source"] and hashes:
+            source = BASE / "assets" / "audio" / source.name
+        if hashes and (not source.is_file() or hashes != {sha256_file(source)}):
+            raise ValueError("母带缺失或与切片来源摘要不一致，请核对 assets/audio 和 cuts_manifest.json")
         spans = []
         for sc in scenes:
             audio = sc.get("audio_file")

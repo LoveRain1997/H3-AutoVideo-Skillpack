@@ -2608,6 +2608,16 @@ def cmd_check(a) -> int:
                     issues = list(issues) + [_gate_issue_of("E_DELIVERY_STALE", "task/last-run.json",
                         "最近运行尚未合成、文件缺失或摘要不符，请核对运行状态并完成全段合成。")]
                     status = "BLOCKED"
+            if route == "dance" and delivery.get("scope") != "partial":
+                import dance_singing
+                cfg = read_json(root / "project.json") or {}
+                movie = root / (delivery.get("file") or cfg.get("merged_file") or "output/merged.mp4")
+                if movie.is_file() and movie.resolve().is_relative_to(root.resolve()):
+                    try:
+                        dance_singing.check_music_duration(cfg, movie)
+                    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                        issues = list(issues) + [_gate_issue_of("E_MUSIC_DURATION", str(movie), str(exc))]
+                        status = "BLOCKED"
         if stage in ("design", "prompts") and (root / "task/build-config.json").is_file():
             import gen_build_config as gen
             cfg = read_json(root / "task/build-config.json") or {}

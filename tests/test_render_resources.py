@@ -345,7 +345,10 @@ class Resources(unittest.TestCase):
         ff("-f","lavfi","-i","sine=frequency=400:duration=4:sample_rate=48000","song.wav")
         ff("-f","lavfi","-i","testsrc2=s=96x64:r=24:d=1","-c:v","libx264","seg.mp4")
         (self.root/"task").mkdir()
-        cuts = [dict(file=f"{i}.wav", start=i, end=i+1) for i in range(3)]
+        master = self.root/"assets/audio/song.wav"
+        master.parent.mkdir(parents=True)
+        (self.root/"song.wav").rename(master)
+        cuts = [dict(file=f"{i}.wav", start=i, end=i+1, cut_key=[runner.sha256_file(master)]) for i in range(3)]
         with patch.object(runner,"BASE",self.root), patch.object(runner,"LOG_FILE",self.root/"log"):
             for end, indices in [(1,[0,1]),(1,[0,2]),(.81,[0,2])]:
                 cuts[0]["end"] = end

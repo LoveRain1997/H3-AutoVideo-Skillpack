@@ -11,6 +11,19 @@ import review_coverage as rc
 
 
 class SingingTests(unittest.TestCase):
+    def test_music_final_rejects_padded_concat(self):
+        from unittest.mock import patch
+        cfg = {"scenes": [{"audio_file": "track.wav", "seconds": 99.6}]}
+        with patch("subprocess.run") as probe:
+            for video, audio in [(99.58333, 99.6), (102.958, 102.292), (99.58333, 102.292)]:
+                probe.return_value.stdout = json.dumps({"streams": [
+                    {"codec_type": "video", "duration": video}, {"codec_type": "audio", "duration": audio}]})
+                if audio == 99.6:
+                    ds.check_music_duration(cfg, "movie.mp4")
+                else:
+                    with self.assertRaises(ValueError):
+                        ds.check_music_duration(cfg, "movie.mp4")
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

@@ -448,7 +448,7 @@ def main():
                      "lyric_events": ev,
                      "beats": cu.beats_in_segment(a, b)})
 
-    meta = {"source": os.path.basename(args.audio), "srt": os.path.basename(args.srt),
+    meta = {"source": os.path.basename(args.audio), "source_sha256": source_hash, "srt": os.path.basename(args.srt),
             "bpm": bpm, "beat_sec": round(cu.beat, 4), "bar_sec": round(cu.bar, 4),
             "phrase_sec": round(8 * cu.beat, 4), "first_downbeat_sec": fb,
             "min_sec": args.min_seg, "max_sec": max_seg, "target_sec": target,
