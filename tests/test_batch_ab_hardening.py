@@ -18,7 +18,6 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO / "tests"))
 
-import execution_context as ec  # noqa: E402
 import gen_build_config as gbc  # noqa: E402
 import review_coverage as rc  # noqa: E402
 import runtime_paths as rp  # noqa: E402
@@ -178,19 +177,9 @@ class ReviewMigrationTests(unittest.TestCase):
 
 
 class IncrementalCycleTests(unittest.TestCase):
-    def test_execution_context_reuses_reads_and_invalidates_on_edit(self):
-        with tempfile.TemporaryDirectory() as td:
-            path = Path(td) / "a.txt"
-            path.write_bytes(b"one")
-            with ec.activate() as ctx:
-                self.assertEqual(ec.read_bytes(path), b"one")
-                self.assertEqual(ec.read_bytes(path), b"one")
-                self.assertEqual(ctx.files_read, 1)
-                self.assertEqual(ctx.reused_reads, 1)
-                time.sleep(0.01)
-                path.write_bytes(b"two")
-                self.assertEqual(ec.read_bytes(path), b"two")
-                self.assertEqual(ctx.files_read, 2)
+    def test_no_shared_execution_cache(self):
+        tools = Path(__file__).resolve().parents[1] / "tools"
+        self.assertFalse((tools / ("execution" + "_context.py")).exists())
 
     def test_atomic_write_if_changed_noop_and_replace(self):
         with tempfile.TemporaryDirectory() as td:
@@ -203,7 +192,7 @@ class IncrementalCycleTests(unittest.TestCase):
             self.assertTrue(rp.atomic_write_if_changed(target, "changed"))
             self.assertEqual(target.read_text(encoding="utf-8"), "changed")
 
-    def test_compile_reuses_input_reads_within_one_cycle(self):
+    def test_compile_rechecks_inputs_without_rewriting_outputs(self):
         from test_execution_efficiency import scaffold_dance_project
         import artifact_compiler as ac
         with tempfile.TemporaryDirectory() as td:
@@ -222,13 +211,11 @@ class IncrementalCycleTests(unittest.TestCase):
                 return real_compute(r)
 
             with patch.dict(ac.COMPUTERS, {"dance": counted}):
-                with ec.activate() as ctx:
-                    first = ac.compile_target(root, "dance")
-                    second = ac.compile_target(root, "dance")
+                first = ac.compile_target(root, "dance")
+                second = ac.compile_target(root, "dance")
             self.assertEqual(first["status"], "COMPILED", first)
             self.assertEqual(second["status"], "UNCHANGED", second)
-            self.assertEqual(calls["n"], 1, "unchanged inputs must reuse the same-cycle compiled result")
-            self.assertGreater(ctx.reused_reads, 0)
+            self.assertEqual(calls["n"], 2)
 
     def test_galgame_until_final_passes_argparse_end_to_end(self):
         with tempfile.TemporaryDirectory() as td:

@@ -3219,15 +3219,12 @@ def cmd_task(args) -> int:
         if not project.is_dir():
             raise ValueError("project not found")
         import run_metrics
-        import execution_context
         if args.plan:
             return cmd_task_next(args, project)
-        with execution_context.activate() as cycle_ctx, \
-                run_metrics.timed(project, "task_advance", until=args.until) as metric:
+        with run_metrics.timed(project, "task_advance", until=args.until) as metric:
             args._metric = metric
             code = cmd_task_next(args, project)
             metric["exit_code"] = code
-            metric.update(cycle_ctx.stats())
             return code
     if args.task_cmd == "next":
         if not project.is_dir():
