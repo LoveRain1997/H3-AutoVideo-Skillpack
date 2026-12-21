@@ -2161,6 +2161,8 @@ def cmd_check(a) -> int:
         if state in ("PASS", "PRESENT", "NO_CHANGES"):
             return 0
         return 3 if state == "NOT_RUN" else 1
+    if a.stage == "all":
+        return _print_result(gate.check_all(root, route), a.json)
     return _print_result(gate.check_stage(root, a.stage, route=route, no_write=a.no_write), a.json)
 
 
@@ -2791,7 +2793,7 @@ def main() -> int:
     ab.set_defaults(fn=cmd_audit_basis)
     gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式+骨架）")
     _gate_common(gc)
-    gc.add_argument("--stage", choices=GATE_STAGES + ("retire",), default=None,
+    gc.add_argument("--stage", choices=GATE_STAGES + ("retire", "all"), default=None,
                     help="缺省时按产物存在链自动识别；retire 走引擎退役门禁")
     gc.add_argument("--no-write", action="store_true", help="audit only，不写 gate-status.json")
     gc.add_argument("--artifact", help="局部只读校验单个产物（不写 gate-status.json）")

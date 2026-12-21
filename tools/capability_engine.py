@@ -902,7 +902,7 @@ def decision_context_view(result, args):
             selected = {
                 "model": {"models": review["models"], "other_models": review["other_models"],
                           "model_binding_errors": job["model_binding_errors"],
-                          "selected_model": job.get("model")},
+                          "selected_model": job.get("observed_model"), "declared_profile": job.get("model")},
                 "sampling": {"sampling": review["sampling"], "shared_controls": review["shared_controls"],
                              "effective_parameters": job["effective_parameters"]},
                 "conditions": {k: job.get(k) for k in ("workflow", "route_mode", "execution_conditions",

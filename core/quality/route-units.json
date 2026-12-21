@@ -200,8 +200,8 @@
         },
         "segment_plan": {
           "path": "task/segment-plan.json",
-          "type": "ai_authored",
-          "owner": "main_window",
+          "type": "generated",
+          "owner": "script",
           "required_scopes": [
             "prompts",
             "build",

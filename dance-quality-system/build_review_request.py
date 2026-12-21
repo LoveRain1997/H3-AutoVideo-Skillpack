@@ -201,7 +201,7 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
     request = rc.art_request(project, basis, route)
     if _audit_fingerprint(project, basis, all_prompts) != before_snapshot:
         after = cd.audit_basis(project, route)
-        if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "review_job_inputs")):
+        if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "basis_components", "review_job_inputs")):
             raise ValueError("audit inputs changed during packet creation")
     return request, basis
 

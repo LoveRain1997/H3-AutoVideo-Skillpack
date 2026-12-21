@@ -3,7 +3,7 @@
 
 Covers: reading execution card/resume, route-scoped contract identity,
 structured errors, contract describe/scaffold/validate, local checks/time code,
-deterministic compilation, audit shell/coverage sync, audio cache, metrics,
+deterministic compilation, audit shell/coverage sync, audio facts, metrics,
 and optional parallel scheduling.
 """
 from __future__ import annotations
@@ -719,7 +719,7 @@ class CacheMetricsParallelTests(unittest.TestCase):
                     cut("128k")
             self.assertEqual((root / row["file"]).read_bytes(), b"audio")
 
-    def test_audio_cache_reuses_same_facts_and_invalidates_on_params(self):
+    def test_project_analysis_reuses_same_facts_and_invalidates_on_params(self):
         try:
             import numpy  # noqa: F401
             import scipy  # noqa: F401
@@ -739,19 +739,26 @@ class CacheMetricsParallelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             audio = Path(d) / "song.wav"
             audio.write_bytes(b"fake-audio-bytes")
-            cache = Path(d) / "cache"
-            with patch.dict(os.environ, {"H3AV_CACHE_DIR": str(cache)}), \
-                    patch.object(aa, "analyze", side_effect=fake_analyze):
-                info1, hit1 = aa.analyze_cached(str(audio), 50.0, 180.0)
-                info2, hit2 = aa.analyze_cached(str(audio), 50.0, 180.0)
-                info3, hit3 = aa.analyze_cached(str(audio), 60.0, 180.0)
+            artifact = Path(d) / "analysis.json"
+            with patch.object(aa, "analyze", side_effect=fake_analyze):
+                info1, hit1 = aa.measured_facts(str(audio), existing=artifact)
+                write_json(artifact, info1)
+                info2, hit2 = aa.measured_facts(str(audio), existing=artifact)
+                info3, hit3 = aa.measured_facts(str(audio), 60.0, 180.0, existing=artifact)
             self.assertFalse(hit1)
             self.assertTrue(hit2)
             self.assertFalse(hit3)
             self.assertEqual(info1, info2)
             self.assertEqual(calls["n"], 2)
-            self.assertNotEqual(aa.cache_key(str(audio), 50.0, 180.0),
-                                aa.cache_key(str(audio), 60.0, 180.0))
+            self.assertNotEqual(aa.analysis_identity(str(audio), 50.0, 180.0),
+                                aa.analysis_identity(str(audio), 60.0, 180.0))
+
+            with patch.object(aa, "analyze", side_effect=fake_analyze):
+                write_json(artifact, dict(info1, bpm=91))
+                self.assertFalse(aa.measured_facts(str(audio), existing=artifact)[1])
+                write_json(artifact, info1)
+                audio.write_bytes(b"other")
+                self.assertFalse(aa.measured_facts(str(audio), existing=artifact)[1])
 
     def test_metrics_jsonl_record_and_summary(self):
         with tempfile.TemporaryDirectory() as d:

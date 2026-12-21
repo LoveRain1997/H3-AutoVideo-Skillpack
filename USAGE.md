@@ -1,5 +1,12 @@
 # H3 AutoVideo Skillpack 使用教程
 
+## 只读排查和审核依据
+
+`python scripts/h3av.py check --project P --stage all --json` 汇总声明范围内的静态诊断，相同问题列出受影响阶段，不写门禁状态、不启动生成。先用 `project apply` 提交创作字段，按 `task advance` 的停止原因处理。段计划由编译器派生，确认引擎只写工程配置，保留旧创作文件中的引擎声明用于冲突检查。
+
+视频的 `audit-basis` 在 `basis_components` 中给出创作、提示词、执行三种实时指纹。先确认每个 Job 的实际参考槽、模型和窗口安排再送审。执行精度或窗口对提示词的约束改变时复核，路径等价规范化、锁定状态和帧数取整只复验工程。舞蹈及短剧的独立调用证据要求见 [审核协议](core/quality/review-protocol.md)。无可信宿主保留草稿，不能只补回执。
+
+
 ## Windows 桌面工作台 0.3
 
 短剧工程在「提示词 → 整集节奏风格」中预览、保存或撤销整集偏好。需已有 task/drama/drama-plan.json，选择写入 episode_engine.rhythm_preference（也支持直接输入自定义/混合策略文本）。未指定时由总导演结合作品决定，程序不自动选择审美；可在顶层 director_intent 或 episode_engine.style_brief 记录混合要求，例如“正剧表演，短剧推进”。已有剧本与提示词不会自动改写，保存后按新风格复核设计、重新生成 Job 上下文、审核并构建。

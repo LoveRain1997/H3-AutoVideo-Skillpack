@@ -128,6 +128,12 @@ def effective_fingerprint(patch):
                                      separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
+def tela_model(graph):
+    """Read the active model slots after all Job patches, including native templates."""
+    inputs = (graph.get("1") or {}).get("inputs") or {}
+    return {k: inputs[k] for k in ("checkpoint", "quant", "dwd_adapter") if k in inputs}
+
+
 def tela_profile_errors(profile, graph):
     """Registered model identity and DWD basis must survive compilation."""
     if not profile:

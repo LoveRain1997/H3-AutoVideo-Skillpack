@@ -840,5 +840,7 @@ def sync_pending(root, basis, *, create_missing: bool = True):
             "review_rules_changed": rules_changed,
             "request_format_changed": format_changed,
             "mechanical_migrations": mechanical_migrations,
+            "operation": ("BASIS_MIGRATED" if mechanical_migrations and not (design or prompts or changed) else
+                          "INVALIDATED" if design or prompts or changed else "UNCHANGED"),
             "prompts_changed": prompts,
             "migration_decision": pre_migration}

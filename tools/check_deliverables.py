@@ -104,10 +104,44 @@ def review_job_inputs(root, route):
     if doc.get("mode") != route:
         return {}
     keys = ("workflow", "route_mode", "seconds", "picture_budget", "picture_order",
-            "picture_assets", "picture_roles", "audio_file", "effective_parameters", "model_binding_errors")
+            "picture_assets", "picture_roles", "audio_file", "audio_driver_file", "effective_parameters",
+            "observed_model", "model_binding_errors", "render_strategy", "window_plan_request",
+            "continuity_mode", "render_input", "runtime_requirements")
     return {"scope": "static_discovery_only", "engine": doc.get("engine"),
+            "output": doc.get("render_output"), "engine_version": doc.get("engine_version"),
             "jobs": {sid: {k: job[k] for k in keys if k in job}
                      for sid, job in doc.get("jobs", {}).items()}}
+
+
+def _reference_identity(root, value):
+    """Normalize proven asset aliases only. Keep unknown paths and all authority fields."""
+    import asset_resolver
+    if isinstance(value, list):
+        return [_reference_identity(root, row) for row in value]
+    if not isinstance(value, dict):
+        return value
+    result = {}
+    for key, item in value.items():
+        if key in ("file", "path", "source", "audio_file", "audio_driver_file") and isinstance(item, str) and item:
+            resolved = asset_resolver.canonicalize_path(root, item)
+            if resolved.get("exists") and resolved.get("canonical"):
+                item = resolved["canonical"]
+        result[key] = _reference_identity(root, item)
+    return result
+
+
+def _prompt_effects(root, execution):
+    """Only bindings that affect how a prompt is realized, never confirmation or telemetry."""
+    effects = {}
+    for jid, job in execution.get("jobs", {}).items():
+        selected = {k: job[k] for k in ("route_mode", "picture_assets", "picture_roles", "audio_file",
+                    "audio_driver_file", "observed_model", "render_strategy", "continuity_mode",
+                    "window_plan_request") if job.get(k) is not None}
+        if job.get("picture_order"):
+            selected["slots"] = [{"file": p} for p in job["picture_order"]]
+        if selected:
+            effects[jid] = _reference_identity(root, selected)
+    return effects
 
 
 def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
@@ -187,6 +221,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         raise ValueError("unknown semantic audit route")
     entries = load_json(CONTRACT)["routes"][route]["artifact_contract"]
     rows = []
+    execution_sources = {}
     adopted_motion_read_plan = []
     for aid, entry in sorted(entries.items()):
         if entry.get("type") != "ai_authored" or aid in ("prompts", "capability_registry") or (route == "galgame" and aid == "canon_ledger"):
@@ -211,7 +246,12 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 declaration = json.loads(data)
                 # Computed resolver timestamps/locks are not creative changes.
                 declaration.pop("computed", None)
+                execution_sources[aid] = declaration.pop("execution", None)
                 data = canonical(declaration)
+            elif aid == "reference_map":
+                mapping = json.loads(data)
+                execution_sources[aid] = mapping
+                data = canonical(_reference_identity(root, mapping))
             elif f.suffix.lower() == ".json":
                 # JSON formatting/key order is mechanical; semantic changes still alter the hash.
                 try:
@@ -307,8 +347,32 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     if adopted_motion_read_plan:
         payload["adopted_motion_evidence"] = [{k: r[k] for k in ("chain_id", "path", "state", "entry_sha256")
                                                 if k in r} for r in adopted_motion_read_plan]
+    execution = review_job_inputs(root, route)
+    prompt_sha = prompt_set_digest(root, route)
+    effects = _prompt_effects(root, execution)
+    if effects:
+        payload["prompt_effects"] = effects
+    for rel in ("task/build-config.json", "task/segment-plan.json"):
+        source = root / rel
+        if route != "galgame" and source.is_file():
+            if not source.resolve().is_relative_to(root):
+                raise ValueError("execution source outside project: " + rel)
+            try:
+                config = load_json(source)
+                if isinstance(config, dict):
+                    execution_sources[rel] = {k: v for k, v in config.items()
+                                              if k not in ("generated_at", "timestamp", "logs")}
+            except ValueError:
+                execution_sources[rel] = "INVALID"
+    creative = {k: v for k, v in payload.items() if k not in ("review_policy_sha256", "prompt_effects")}
+    creative["inputs"] = [row for row in rows if row["artifact_id"] != "reference_map"]
+    prompt = {"text": prompt_sha, "references": [row for row in rows if row["artifact_id"] == "reference_map"],
+              "effects": effects}
     return {**payload, "basis_sha256": digest_bytes(canonical(payload)),
             "basis_components": {
+                "creative_basis": digest_bytes(canonical(creative)),
+                "prompt_basis": digest_bytes(canonical(prompt)),
+                "execution_basis": digest_bytes(canonical([execution_sources, execution, creative, prompt])),
                 "design_sha256": digest_bytes(canonical({k: v for k, v in payload.items()
                                                          if k != "review_policy_sha256"})),
                 "review_policy_sha256": policy_hash,
@@ -317,9 +381,9 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             },
             "director_intent_sha256": intent_resolution["intent_sha256"],
             "director_intent": intent_resolution,
-            "prompt_sha256": prompt_set_digest(root, route),
+            "prompt_sha256": prompt_sha,
             "review_targets": rc.targets(root, route),
-            "review_job_inputs": review_job_inputs(root, route),
+            "review_job_inputs": execution,
             **({f"{route}_review": review} if review is not None else {}),
             "review_receipt_path": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
             "material_read_plan": material_read_plan,
@@ -440,7 +504,21 @@ def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
         if not jp:
             jp = "$" + "".join(f"[{p}]" if isinstance(p, int) else f".{p}"
                                for p in err.absolute_path)
-        rows.append({"path": jp, "message": err.message})
+        actual = next(name for typ, name in ((type(None), "null"), (bool, "boolean"), (int, "integer"),
+                      (float, "number"), (str, "string"), (list, "array"), (dict, "object"))
+                      if isinstance(err.instance, typ))
+        schema = err.schema if isinstance(err.schema, dict) else {}
+        expected = schema.get("type", err.validator)
+        if err.validator == "required":
+            missing = next((k for k in err.validator_value if k not in err.instance and
+                            err.message == f"{k!r} is a required property"), None)
+            if missing:
+                jp += "." + missing
+                actual = "missing"
+                schema = schema.get("properties", {}).get(missing, {})
+                expected = schema.get("type", "required")
+        rows.append({"path": jp, "message": err.message, "actual_type": actual, "expected_type": expected,
+                     **({"allowed_values": schema["enum"]} if "enum" in schema else {})})
     return "INVALID", rows
 
 
@@ -702,6 +780,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                     res.add(aid, "BLOCKED",
                             f"{err['path']}: {err['message']} [{schema}]",
                             "E_SCHEMA_INVALID", error=True)
+                    res.items[-1]["diagnostic"] = {k: v for k, v in err.items() if k != "message"}
                 continue
             if st == "UNAVAILABLE":
                 res.add(aid, "BLOCKED",
@@ -1028,8 +1107,8 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
         call = field_value("评审调用")
         recorded_req_hash = field_value("评审请求 SHA256")
         if actual_mode in independent_modes:
-            # Script can only check recorded call evidence, never attest reviewer identity.
             if not call or is_placeholder(call) or call.strip().upper() in {"NOT_RUN", "NO_CALL_RECORDED", "UNVERIFIED", "SELF_REVIEW", "N/A"} or not recorded_req_hash or is_placeholder(recorded_req_hash):
+                res.fact("prompt_review_evidence", "NOT_RUN" if not call or call == "NOT_RUN" else "UNVERIFIED")
                 if route in rc.INDEPENDENT_VIDEO_ROUTES:
                     res.add("prompt_audit", "BLOCKED",
                             "缺少评审调用和 task/prompt-review-request.md 的评审请求 SHA256；"
@@ -1040,14 +1119,25 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                             "独立方式缺少评审调用/请求哈希，独立性未验证（NOT_ATTESTED）",
                             "N_PROMPT_AUDIT_INDEPENDENCE_UNVERIFIED")
             else:
-                res.fact("prompt_audit_independence", "RECORDED_NOT_ATTESTED")
+                import review_receipt
+                packet = ccr.safe_read(root, "task/prompt-review-request.md") if root else {}
+                verified = packet.get("ok") and review_receipt.verified_audit(
+                    packet["data"], sections, call, field_value("宿主签名"), verdict("G2"), verdict("G3"), actual_mode)
+                res.fact("prompt_audit_independence", "INDEPENDENT_REVIEW" if verified else "RECORDED_NOT_ATTESTED")
+                res.fact("prompt_review_evidence", "INDEPENDENT_REVIEW" if verified else "UNVERIFIED")
+                if not verified and route in rc.INDEPENDENT_VIDEO_ROUTES:
+                    res.add("prompt_audit", "BLOCKED",
+                            "UNVERIFIED：宿主无法证明当前请求与独立审核返回内容。保留草稿，不能手填调用或更新哈希放行。",
+                            "E_PROMPT_AUDIT_UNVERIFIED", error=True)
         if route in rc.INDEPENDENT_VIDEO_ROUTES and actual_mode not in independent_modes:
+            res.fact("prompt_review_evidence", "SELF_REVIEW")
             res.add("prompt_audit", "BLOCKED",
                     "舞蹈/短剧 G2/G3 须由宿主原生独立子代理或独立会话复核；无法调用时 G2/G3 记 NOT_RUN"
                     "（已审但独立性无法验证记 UNVERIFIED），不得降级 SELF_REVIEW 或写 PASS",
                     "E_PROMPT_AUDIT_INDEPENDENT_REQUIRED", error=True)
         elif route not in rc.INDEPENDENT_VIDEO_ROUTES and actual_mode == "SELF_REVIEW":
             res.fact("prompt_audit_independence", "SELF_REVIEW")
+            res.fact("prompt_review_evidence", "SELF_REVIEW")
             res.add("prompt_audit", "PRESENT",
                     "SELF_REVIEW: semantic review is not verified independent approval",
                     "N_PROMPT_AUDIT_INDEPENDENCE_UNVERIFIED")
@@ -1306,7 +1396,8 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
         key = (item["artifact_id"], item["state"], item["detail"])
         codes = error_codes.get(key, [])
         return {"check_id": item["artifact_id"], "status": item["state"],
-                "detail": item["detail"], **({"code": codes.pop(0)} if codes else {})}
+                "detail": item["detail"], **({"diagnostic": item["diagnostic"]} if "diagnostic" in item else {}),
+                **({"code": codes.pop(0)} if codes else {})}
 
     contract_result = {
         "schema_version": "contract-result/v1",

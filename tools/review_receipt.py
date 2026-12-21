@@ -283,6 +283,65 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
     return doc
 
 
+def _host_review_key():
+    """Machine policy only. Never accept keys from a project, CLI argument or response."""
+    if sys.platform == "win32":
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\H3-AutoVideo",
+                            0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            return winreg.QueryValueEx(key, "ReviewEd25519")[0]
+    return Path("/etc/h3-autovideo/review-ed25519.pub").read_text(encoding="ascii").strip()
+
+
+def review_message(request, response):
+    """Canonical payload for the independent host, never signed by the project."""
+    data = {"domain": "h3av/prompt-review/v1", "request": request,
+            "review_mode": response.get("review_mode", "EXTERNAL_EXPLICIT"),
+            "g2_status": response["g2_status"], "g3_status": response["g3_status"],
+            "g2_coverage": sorted(response["g2_coverage"]),
+            "g2": response["g2"].replace("\r\n", "\n").strip(),
+            "g3": response["g3"].replace("\r\n", "\n").strip()}
+    return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def host_verified(request, response, signature):
+    if not signature or not isinstance(request, dict) or not request.get("call_id"):
+        return False
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError:
+        return False
+    try:
+        key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(_host_review_key()))
+        key.verify(bytes.fromhex(signature), review_message(request, response))
+        return True
+    except (InvalidSignature, ValueError, OSError, TypeError, KeyError, AttributeError):
+        return False
+
+
+RECHECK = "Final Recheck：仅核对调用前后输入快照；未完成的修复须实际复审，不自动批准。"
+
+
+def verified_audit(raw, sections, call, signature, g2, g3, mode="EXTERNAL_EXPLICIT"):
+    """Reconstruct the signed response from the existing receipt, including all prose."""
+    try:
+        request = json.loads(raw)
+        if not isinstance(request, dict) or request.get("call_id") != call:
+            return False
+        line, body = sections["G2"].split("\n", 1)
+        if not line.startswith("审核批次：") or not sections["G3"].endswith("\n\n" + RECHECK):
+            return False
+        batch = json.loads(line.split("：", 1)[1])
+        if batch["status"] != g2 or batch["basis_sha256"] != request["basis_sha256"]:
+            return False
+        response = {"review_mode": mode, "g2_status": g2, "g3_status": g3, "g2_coverage": list(batch["files"]),
+                    "g2": body, "g3": sections["G3"].removesuffix("\n\n" + RECHECK)}
+        return host_verified(request, response, signature)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=False):
     """Explicit pre-generation independent process; never sign a film receipt."""
     import importlib.util
@@ -340,7 +399,7 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
         if errors:
             raise ValueError(errors[0]["reason"])
     after = cd.audit_basis(root, route)
-    if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "review_job_inputs")):
+    if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "basis_components", "review_job_inputs")):
         raise ValueError("review target changed during review; result not applied")
     if (audit_path.read_bytes() if audit_path.is_file() else None) != prior_bytes:
         raise ValueError("creator audit changed during review; result not applied")
@@ -351,17 +410,24 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
             raise ValueError("review output escapes project: " + str(target))
         target.parent.mkdir(parents=True, exist_ok=True)
     request_hash = _sha(request_text.encode("utf-8"))
+    mode = response.get("review_mode", "EXTERNAL_EXPLICIT")
+    if mode not in ("EXTERNAL_EXPLICIT", "HOST_SESSION", "HOST_INDEPENDENT", "HOST_SUBAGENT"):
+        raise ValueError("unknown host review mode")
+    signature = response.get("host_signature")
+    verified = host_verified(request, response, signature)
+    evidence = "INDEPENDENT_REVIEW" if verified else "UNVERIFIED"
     audit = "\n".join([
         "# H3 Prompt Audit — G1/G2/G3 回执",
         "审计对象：当前完整提示词集合",
         "审计对象 SHA256：" + basis["prompt_sha256"],
         "审计依据：当前导演母稿、参考权责与独立审查投喂包",
         "审计依据 SHA256：" + basis["basis_sha256"],
-        "审计方式：EXTERNAL_EXPLICIT",
+        "审计方式：" + mode,
         "G1 结论：" + g1_status, "G2 结论：" + response["g2_status"], "G3 结论：" + response["g3_status"],
-        "评审调用：" + call_id + " (PROCESS_RETURNED; " +
-        ("Codex ephemeral" if command == ["codex"] else "external adapter independence declared, not attested") + ")",
+        "评审调用：" + call_id,
         "评审请求 SHA256：" + request_hash,
+        "调用证据：" + evidence,
+        *(["宿主签名：" + signature] if verified else []),
         "", "## G1 — Design Readiness", g1_body,
         "", "## G2 — Batch Prompt Integrity", coverage_line, response["g2"].strip(),
         "", "## G3 — Whole-Work Consistency", response["g3"].strip(),
@@ -369,9 +435,9 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
     ])
     for target, text in zip(targets, (request_text, audit)):
         target.write_bytes(text.encode("utf-8"))
-    status = "REVIEW_RETURNED" if all(v == "PASS" for v in (
+    status = "REVIEW_RETURNED" if verified and all(v == "PASS" for v in (
         g1_status, response["g2_status"], response["g3_status"])) else "REVIEW_REQUIRED"
-    return {"status": status, "call_id": call_id, "request_sha256": request_hash,
+    return {"status": status, "evidence": evidence, "call_id": call_id, "request_sha256": request_hash,
             "basis_sha256": basis["basis_sha256"], "prompt_sha256": basis["prompt_sha256"],
             "G1": g1_status, "G2": response["g2_status"], "G3": response["g3_status"],
             "files": [p.relative_to(root).as_posix() for p in targets],

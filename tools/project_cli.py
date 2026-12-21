@@ -633,8 +633,9 @@ def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=No
                                  "to": row.get("path"), "backup": row.get("backup")})
 
     # 2) 资产路径大小写与 manifest/reference-map 冲突检查；可证明等价的大小写修正自动落盘。
-    asset_plan = asset_resolver.canonicalize_project_paths(root, apply=False)
+    asset_plan = asset_resolver.canonicalize_project_paths(root, apply=False, include_design=False)
     repairs = asset_plan.get("repairs") or []
+    assets_applied = False
     if apply and repairs and not asset_plan.get("conflicts"):
         txn = "prepare-" + __import__("time").strftime("%Y%m%d-%H%M%S")
         for rel in ("assets/manifest.json",):
@@ -645,14 +646,15 @@ def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=No
                 except OSError:
                     pass
         applied_assets = asset_resolver.canonicalize_project_paths(root, apply=True, include_design=False)
-        repairs = applied_assets.get("repairs") or repairs
+        assets_applied = applied_assets["applied"]
+        repairs = applied_assets.get("repairs") or []
         asset_plan["conflicts"] = applied_assets.get("conflicts") or asset_plan.get("conflicts") or []
     for r in repairs:
         r2 = dict(r)
         r2["kind"] = "asset_path_case"
         r2.setdefault("semantic_changed", False)
         auto_repairs.append(r2)
-    steps.append({"step": "canonicalize_assets", "status": "repaired" if repairs else "clean",
+    steps.append({"step": "canonicalize_assets", "status": "repaired" if assets_applied else "planned" if repairs else "clean",
                   "repairs": len(repairs), "conflicts": asset_plan.get("conflicts") or []})
     for conflict in asset_plan.get("conflicts") or []:
         issues.append({"code": conflict.get("code") or "E_ASSET_SOURCE_CONFLICT",
@@ -2096,11 +2098,6 @@ def refresh_project_engine(root: Path, *, apply: bool = False,
         policy["allow_automatic_fallback"] = False
         new_proj["engine_policy"] = policy
         files.append((proj_path, new_proj))
-        ctx_path = root / "task" / "creative_context.json"
-        ctx = read_json(ctx_path, None)
-        if isinstance(ctx, dict):
-            engine_lock.attach_to_context(ctx, new_cfg["engine_lock"])
-            files.append((ctx_path, ctx))
     # engine-views.json 的 active_engine 必须跟配置一起改，否则 project run
     # 会按旧 active_engine 选 --config，出现「配置说 tela、实际跑 comfyui」。
     index_path = root / engine_views.INDEX_NAME
@@ -2250,11 +2247,6 @@ def confirm_project_engine(root: Path, *, reason: str = "", requested_engine: st
                                      "allow_automatic_fallback": False}
         files.append((proj_path, proj))
 
-    ctx_path = root / "task" / "creative_context.json"
-    ctx = read_json(ctx_path, None)
-    if isinstance(ctx, dict):
-        engine_lock.attach_to_context(ctx, lock)
-        files.append((ctx_path, ctx))
     _write_json_pair(files)
 
     history_path = root / ROUTE_HISTORY_REL
@@ -2936,6 +2928,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     build_checks = None
     for stage in (("design", "prompts", "build", "final") if game else reading.STAGES):
         doc["stage"] = stage
+        checked_sources = None
         # check already verifies reading for design/prompts/build/preflight.
         # Intake and capability do not call check and must verify explicitly.
         if stage == "capability":
@@ -2954,7 +2947,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                                               "only a never-selected project can use --engine to choose for the first time."}])
                 break
         if stage in ("intake", "capability"):
-            issues = cli._gate_reading_check(project, route, stage, task_type)
+            checked_sources = issues = cli._gate_reading_check(project, route, stage, task_type)
             if issues:
                 doc.update(action="READ", issues=issues)
                 break
@@ -2986,7 +2979,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             if build_checks is not None:
                 result = next(build_checks)
             else:
-                result = cli.check_stage(project, stage, route=route, no_write=not write, task_type=task_type)
+                if game:
+                    result = cli.check_stage(project, stage, route=route, no_write=not write, task_type=task_type)
+                else:
+                    checked_sources = cli._gate_reading_check(project, route, stage, task_type)
+                    result = cli.check_stage(project, stage, route=route, no_write=not write,
+                                             task_type=task_type, reading_issues=checked_sources)
             if result["status"] != "PASS":
                 reported = result.get("issues") or [cli._gate_not_run(
                     "E_STAGE_CHECK_NOT_RUN" if result["status"] == "NOT_RUN" else "E_STAGE_BLOCKED",
@@ -3050,7 +3048,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         try:
             # Explicit source requests always return the original pages. A verified
             # receipt suppresses repetition only, never the obligation to read.
-            changes = [] if game else reading.verify_receipt(project, route, stage=stage)
+            changes = checked_sources
+            if changes is None:
+                changes = [] if game else reading.verify_receipt(project, route, task_type, stage=stage)
             if not game and section != "sources" and not changes:
                 doc["stage_context"] = {
                     "status": "RESUME", "source_bytes": 0, "source_pages": [],

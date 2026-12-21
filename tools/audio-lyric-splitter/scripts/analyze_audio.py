@@ -130,16 +130,7 @@ def analyze(audio_path, bpm_low=50.0, bpm_high=180.0):
         "low_energy_sec": low_segs,
     }
 
-# Optional content-addressed cache for measured audio facts.
-# Key = audio content sha256 + parameters + analyzer/library versions.
-# Creative decisions (cut strategy, chosen BPM override) are never cached here.
-ANALYZER_VERSION = "analyze-audio/v1"
-
-
-def _cache_dir():
-    base = os.environ.get("H3AV_CACHE_DIR") or os.path.join(
-        os.path.expanduser("~"), ".h3-autovideo", "cache")
-    return os.path.join(base, "audio-analysis")
+ANALYZER_VERSION = "analyze-audio/v2"
 
 
 def _file_sha256(path):
@@ -151,9 +142,8 @@ def _file_sha256(path):
     return h.hexdigest()
 
 
-def cache_key(audio_path, bpm_low, bpm_high):
-    import hashlib
-    payload = {
+def analysis_identity(audio_path, bpm_low, bpm_high):
+    return {
         "version": ANALYZER_VERSION,
         "script_sha256": _file_sha256(os.path.abspath(__file__)),
         "audio_sha256": _file_sha256(audio_path),
@@ -161,32 +151,34 @@ def cache_key(audio_path, bpm_low, bpm_high):
         "sr": SR,
         "numpy": np.__version__, "scipy": __import__("scipy").__version__,
     }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def analyze_cached(audio_path, bpm_low, bpm_high):
-    """Return (info, cache_hit). Same audio + same params ⇒ identical measured facts."""
-    key = cache_key(audio_path, bpm_low, bpm_high)
-    folder = _cache_dir()
-    cached = os.path.join(folder, key + ".json")
-    if os.path.isfile(cached):
+def _facts_digest(facts):
+    import hashlib
+    encoded = json.dumps(facts, sort_keys=True, allow_nan=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def measured_facts(audio_path, bpm_low=50.0, bpm_high=180.0, *, existing=None):
+    """Only an explicitly selected analysis artifact may supply measured facts."""
+    identity = analysis_identity(audio_path, bpm_low, bpm_high)
+    if existing:
         try:
-            with open(cached, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict) and "bpm" in data and "duration" in data:
-                return data, True
-        except (OSError, ValueError):
+            with open(existing, encoding="utf-8-sig") as stream:
+                facts = json.load(stream)
+            if isinstance(facts, dict) and facts.get("analysis_identity") == identity:
+                digest = facts.pop("facts_sha256", None)
+                if digest == _facts_digest(facts):
+                    facts["source"] = os.path.basename(audio_path)
+                    return dict(facts, facts_sha256=_facts_digest(facts)), True
+        except (OSError, ValueError, TypeError):
             pass
     info = analyze(audio_path, bpm_low, bpm_high)
-    try:
-        os.makedirs(folder, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(suffix=".tmp", dir=folder)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(info, f, ensure_ascii=False)
-        os.replace(tmp, cached)
-    except OSError:
-        pass
-    return info, False
+    if identity["audio_sha256"] != _file_sha256(audio_path):
+        raise ValueError("分析期间音频发生变化，请重新分析")
+    info["source"] = os.path.basename(audio_path)
+    info["analysis_identity"] = identity
+    return dict(info, facts_sha256=_facts_digest(info)), False
 
 
 def main():
@@ -195,22 +187,29 @@ def main():
     ap.add_argument("--out", help="将分析结果写入该 JSON 文件")
     ap.add_argument("--bpm-low", type=float, default=50.0)
     ap.add_argument("--bpm-high", type=float, default=180.0)
-    ap.add_argument("--no-cache", action="store_true", help="忽略缓存，强制重新分析实测事实")
+    ap.add_argument("--no-cache", action="store_true", help="忽略已有分析文件，强制重新分析实测事实")
     args = ap.parse_args()
     if not os.path.exists(args.audio):
         sys.exit(f"找不到音频：{args.audio}")
-    if args.no_cache:
-        info, hit = analyze(args.audio, args.bpm_low, args.bpm_high), False
-    else:
-        info, hit = analyze_cached(args.audio, args.bpm_low, args.bpm_high)
-    print(("[缓存命中: 同音频+同分析参数] " if hit else "") + "实测事实：")
+    if args.out and os.path.realpath(args.out) == os.path.realpath(args.audio):
+        sys.exit("分析输出不能覆盖音频")
+    info, hit = measured_facts(args.audio, args.bpm_low, args.bpm_high,
+                               existing=None if args.no_cache else args.out)
+    print(("[复用同一音频及方法的工程分析] " if hit else "") + "实测事实：")
     print(f"时长 {info['duration']:.3f}s | BPM {info['bpm']:.2f} | beat {info['beat_sec']:.4f}s "
           f"| bar(4拍) {info['bar_sec']:.4f}s | 首拍 {info['first_downbeat_sec']:.3f}s")
     print("自相关候选峰:", info["bpm_candidates"], " 半/倍速试验:", info["tested_half_double"])
     print("疑似低能量(间奏)区间(秒):", info["low_energy_sec"] or "无（满编曲间奏请以SRT空白为准）")
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as f:
-            json.dump(info, f, ensure_ascii=False, indent=2)
+        folder = os.path.dirname(os.path.abspath(args.out))
+        fd, tmp = tempfile.mkstemp(dir=folder)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(info, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, args.out)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
         print("已写入", args.out)
 
 if __name__ == "__main__":

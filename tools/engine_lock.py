@@ -353,21 +353,3 @@ def attach_to_project(project: dict, lock: dict) -> dict:
     project["engine"] = engine
     project["engine_lock"] = dict(lock)
     return project
-
-
-def attach_to_context(context: dict, lock: dict) -> dict:
-    """把锁定记录写进 creative_context.execution（保留其他执行字段）。"""
-    if not isinstance(context, dict):
-        raise ValueError("context 必须是对象")
-    execution = context.get("execution") if isinstance(context.get("execution"), dict) else {}
-    engine = normalize_engine(lock.get("engine"))
-    if execution.get("engine") not in (None, "", "auto", engine):
-        raise ValueError("creative context engine differs from lock; switching is forbidden")
-    execution["engine"] = engine
-    execution["engine_locked"] = bool(lock.get("locked"))
-    execution["engine_selected_by"] = lock.get("selected_by") or ""
-    execution["capability_snapshot_sha256"] = lock.get("capability_snapshot_sha256")
-    execution["workflow_sha256"] = lock.get("workflow_sha256")
-    execution["engine_lock"] = dict(lock, engine=execution["engine"])
-    context["execution"] = execution
-    return context

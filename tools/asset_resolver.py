@@ -428,11 +428,10 @@ def canonicalize_project_paths(root: Path, *, apply: bool = False, include_desig
         changed_files[manifest_path] = manifest
     ref_path = reference_map_path(root)
     ref_doc, _ = _read_json(ref_path) if ref_path else (None, None)
-    if isinstance(ref_doc, dict):
+    if include_design and isinstance(ref_doc, dict):
         fix_rows(ref_doc.get("references") or [], lambda r: ("file", "path"))
         fix_rows(ref_doc.get("assets") or [], lambda r: ("source", "file", "path"))
-        if include_design:
-            changed_files[ref_path] = ref_doc
+        changed_files[ref_path] = ref_doc
     if apply and repairs:
         for path, doc in changed_files.items():
             _atomic_write_json(path, doc)
