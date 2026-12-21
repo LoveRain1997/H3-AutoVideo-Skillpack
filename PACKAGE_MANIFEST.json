@@ -1607,8 +1607,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 199666,
-      "sha256": "f78ee5880cf2e6cf9af902171232126b2738382c33c51f64d8082b5438ca3fc5"
+      "bytes": 158566,
+      "sha256": "c3611247d7b722d1cecc6ee2493acfb3a8dd007fc875524b41060e198f5194a5"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2362,8 +2362,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 22912,
-      "sha256": "368a46d52c890719ea7e3243ad985f0b6cea2c260670fa7192a91f6c32d9d92f"
+      "bytes": 23122,
+      "sha256": "127fd0e61ac31d90dd24f9f575db4b5265656653fc49de456ab4f11f30195720"
     },
     {
       "path": "tests/test_private_library.py",
@@ -2437,8 +2437,8 @@
     },
     {
       "path": "tools/artifact_compiler.py",
-      "bytes": 31775,
-      "sha256": "4ce91e5c2fdc66a3467c007900e5800e5d2a9f28221783d3bca35e6d832c57ab"
+      "bytes": 31034,
+      "sha256": "6536edd9b69987c1a5bb3604ceb0c14caa761f0edb5d2360f414c3e4f6c90a81"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2457,8 +2457,8 @@
     },
     {
       "path": "tools/asset_resolver.py",
-      "bytes": 20058,
-      "sha256": "8c999faf906767fa6af734dea5763b61376c38d3780939a8a56b5c9ae7d7c883"
+      "bytes": 20110,
+      "sha256": "896ae9c35833d1f1c0709347ee6f0df08b8ea99a54d368a0139274ea00ece7c1"
     },
     {
       "path": "tools/asset_usage.py",
@@ -2517,8 +2517,8 @@
     },
     {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 41182,
-      "sha256": "c3ca9b63791908182e6e5bcc94caa82369a7d07f02df071e80934b04687191a6"
+      "bytes": 41343,
+      "sha256": "e0eb6c090abc2d55366100da18164312b88c08d4e972d3b2dd6e73e3417cc233"
     },
     {
       "path": "tools/build_launcher_exe.py",
@@ -2537,13 +2537,13 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 66908,
-      "sha256": "d82e8e9a54790046985609c4fb85b33214bd728557925379ff1ed8b4eba0a516"
+      "bytes": 67170,
+      "sha256": "f81f47ce639825b680a2e2109b0558a6a4d530e925651fff7a40675e13529f0e"
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 72552,
-      "sha256": "e9ecd5d1d1c711e8d374ef79ef28b953b4d3bda8061bee67cdc15064e4cd0f2b"
+      "bytes": 72271,
+      "sha256": "e882ba9740eab5a1c3d5c4df533fa22a5e072a90a6dfae15330528ffd0a22ceb"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2567,8 +2567,8 @@
     },
     {
       "path": "tools/contract_service.py",
-      "bytes": 28094,
-      "sha256": "059bb8c7e13a4522e8562c8d63d234fb005b535a971d355f43b246e382d47316"
+      "bytes": 28202,
+      "sha256": "8313b22e5688b2ee814577741a9d9c056804048dc0257ee7a0154c98c97c5ceb"
     },
     {
       "path": "tools/creative_context_resolver.py",
@@ -2727,8 +2727,8 @@
     },
     {
       "path": "tools/final_format.py",
-      "bytes": 42840,
-      "sha256": "a12f32e358ad456e6a45515a3df7f9ecff98f620042dacd7ba3a82a5200db323"
+      "bytes": 43429,
+      "sha256": "10624df314db83d8c767dfed8afcf7983c4bae412e56030f6666b3c612f13071"
     },
     {
       "path": "tools/galgame_visual_plan.py",
@@ -2737,8 +2737,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 3895,
-      "sha256": "0b8d3cddb8debc940dac7548d8efcec7414a232434f2bc2ed81abff0e9af6e4a"
+      "bytes": 38661,
+      "sha256": "e4e152a7e317746dbbfa12536fc1ac2633a4720ec433517f15c7dc6dd0a28672"
     },
     {
       "path": "tools/gate_status.py",
@@ -3272,13 +3272,13 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 193214,
-      "sha256": "4666b0792445ff9e17e43961887ab50ae95b60e6d20a633bc5dcb9df7aae9b53"
+      "bytes": 189586,
+      "sha256": "286a3c2f0f3117f1a0129c7c94ef9566ff5acbef39a20ebf836b91405d75252f"
     },
     {
       "path": "tools/project_workspace.py",
-      "bytes": 12289,
-      "sha256": "c1ea2abbc5d47e64922b9880dbcdc3251bf252626c7055b42ed9d45ea51614d8"
+      "bytes": 12287,
+      "sha256": "91ab62f4a8e05a90952cbb2b44325787c8730a85f4cfbc255a0289760f87a52b"
     },
     {
       "path": "tools/read_comfy_png.py",
@@ -3427,8 +3427,8 @@
     },
     {
       "path": "tools/verify_task_scaffold.py",
-      "bytes": 9792,
-      "sha256": "8420780de2decff216556d533be5165b3699a3574fa1edffbb2e0854a09ba135"
+      "bytes": 10038,
+      "sha256": "56a01d4d8635767b0ab3ccb6f1c531943e4b2d1fe74787bde6d7be105d6867b9"
     },
     {
       "path": "tools/verify_workflow_inputs.py",

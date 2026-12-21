@@ -305,15 +305,17 @@ class TestGateRepair(unittest.TestCase):
             root = Path(d)
             (root / "task").mkdir()
             (root / "task/creative_decisions.json").write_text("{}", encoding="utf-8")
-            with patch.object(cli, "_gate_run_tool", side_effect=[
-                    (1, "[FAIL] prompts/job01.md (E_TEST_FORMAT): broken\n", ""),
-                    (0, "CREATIVE-DECISIONS OK\n", "")]) as called:
+            import final_format
+            with patch.object(final_format, "collect", side_effect=[
+                    {"errors": [{"check": "prompts/job01.md", "code": "E_TEST_FORMAT", "detail": "broken"}]},
+                    {"errors": []}]) as called:
                 state, issues, _ = cli._gate_format_check(root)
                 self.assertEqual(called.call_count, 2)
+                self.assertIsNone(called.call_args_list[0].kwargs["decisions"])
+                self.assertEqual(called.call_args_list[1].kwargs["decisions"], root / "task/creative_decisions.json")
                 self.assertEqual(state, "BLOCKED")
                 self.assertEqual(issues[0]["code"], "E_TEST_FORMAT")
-            with patch.object(cli, "_gate_run_tool", side_effect=[
-                    (0, "FINAL-FORMAT OK\n", ""), (2, "", "checker crashed")]):
+            with patch.object(final_format, "collect", side_effect=[{"errors": []}, ValueError("checker crashed")]):
                 state, issues, _ = cli._gate_format_check(root)
                 self.assertEqual(state, "NOT_RUN")
                 self.assertEqual(issues[-1]["code"], "E_FORMAT_NOT_RUN")

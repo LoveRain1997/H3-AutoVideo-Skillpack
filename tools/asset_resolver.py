@@ -388,7 +388,7 @@ def _atomic_write_json(path: Path, data) -> None:
     os.replace(tmp, path)
 
 
-def canonicalize_project_paths(root: Path, *, apply: bool = False) -> dict:
+def canonicalize_project_paths(root: Path, *, apply: bool = False, include_design=True) -> dict:
     """Repair only provable case-spelling differences in manifest/reference-map.
 
     Returns {"repairs": [...], "conflicts": [...], "applied": bool}. Never renames
@@ -431,7 +431,8 @@ def canonicalize_project_paths(root: Path, *, apply: bool = False) -> dict:
     if isinstance(ref_doc, dict):
         fix_rows(ref_doc.get("references") or [], lambda r: ("file", "path"))
         fix_rows(ref_doc.get("assets") or [], lambda r: ("source", "file", "path"))
-        changed_files[ref_path] = ref_doc
+        if include_design:
+            changed_files[ref_path] = ref_doc
     if apply and repairs:
         for path, doc in changed_files.items():
             _atomic_write_json(path, doc)

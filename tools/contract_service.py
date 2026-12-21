@@ -50,13 +50,17 @@ def _read_json(path: Path):
 
 
 def detect_route(root: Path) -> str | None:
+    return detect_route_source(root)[0]
+
+
+def detect_route_source(root: Path):
     root = Path(root)
     for rel, key in (("project.manifest.json", "mode"), ("project.json", "mode"),
                      ("task/creative_context.json", "route"), ("task/build-config.json", "mode")):
         doc = _read_json(root / rel)
         if isinstance(doc, dict) and str(doc.get(key) or "") in ROUTES:
-            return str(doc[key])
-    return None
+            return str(doc[key]), f"{rel}.{key}"
+    return None, "未声明"
 
 
 def detect_scope(root: Path, default: str = "prompts") -> str:

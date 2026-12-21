@@ -241,29 +241,17 @@ def _compute_drama(root: Path) -> tuple[str, list[dict], dict]:
                             "repair_class": "requires_author", "validator": "artifact_compiler"}], {}
     outputs: dict = {}
     issues: list[dict] = []
-    import contextlib
-    import io
-    with tempfile.TemporaryDirectory(prefix="h3av-compile-") as tmp:
-        for jid in job_ids:
-            out = Path(tmp) / f"{jid}.json"
-            try:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    code = bdjc.main([str(plan_path), "--job", jid, "--out", str(out)])
-            except SystemExit as exc:
-                code = int(exc.code or 0)
-            except Exception as exc:  # compiler errors become structured issues
-                issues.append({"code": "E_JOB_CONTEXT_FAILED", "path": f"task/generation/contexts/{jid}.json",
-                               "reason": f"{jid}: {exc}", "repair_class": "requires_author",
-                               "validator": "build_drama_job_context"})
-                continue
-            if code != 0 or not out.is_file():
-                issues.append({"code": "E_JOB_CONTEXT_FAILED",
-                               "path": f"task/generation/contexts/{jid}.json",
-                               "reason": f"{jid}: compiler returned {code}",
-                               "repair_class": "requires_author",
-                               "validator": "build_drama_job_context"})
-                continue
-            outputs[f"task/generation/contexts/{jid}.json"] = out.read_bytes()
+    for jid in job_ids:
+        rel = f"task/generation/contexts/{jid}.json"
+        try:
+            if not jid or "/" in jid or "\\" in jid or ":" in jid:
+                raise ValueError("invalid Job ID")
+            context = bdjc.build_context(plan_path, jid)
+            outputs[rel] = _json_bytes(context)
+        except Exception as exc:
+            issues.append({"code": "E_JOB_CONTEXT_FAILED", "path": rel,
+                           "reason": f"{jid}: {exc}", "repair_class": "requires_author",
+                           "validator": "build_drama_job_context"})
     if issues:
         return "BLOCKED", issues, {}
     return "READY", [], outputs

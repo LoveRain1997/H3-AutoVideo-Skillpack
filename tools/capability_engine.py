@@ -1142,15 +1142,15 @@ def _cmd_context(args) -> int:
         return 1
 
 
-def _cmd_sync(args):
+def sync(root, *, catalog=None, generate_config=False):
     """Refresh machine facts only. Never transfer a decision to a changed discovery."""
     import capability_decision as cd
     import gen_build_config as gen
     import jsonschema
-    root = Path(args.project).resolve()
+    root = Path(root).resolve()
     result = {"status": "BLOCKED", "updated": []}
     try:
-        catalog = load_catalog(args.catalog)
+        catalog = load_catalog(catalog or ROOT / "core/abstraction/capability-catalog.json")
         old_inventory = None
         if (root / cd.DISCOVERY).is_file():
             try:
@@ -1174,8 +1174,8 @@ def _cmd_sync(args):
             resolution = cd.resolve_project(root, doc, catalog, inventory)
             for rel, data in ((cd.DISCOVERY, inventory), (cd.RESOLUTION, resolution)):
                 if not (root / rel).exists() or cd.read(root / rel) != data:
-                    import project_cli
-                    project_cli.write_json_atomic(root / rel, data)
+                    import runtime_paths
+                    runtime_paths.atomic_write_if_changed(root / rel, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
                     result["updated"].append(str(rel))
             result.update(discovery_sha256=cd.digest(inventory), summary=resolution["summary"],
                           root_causes=resolution.get("diagnosis") or [])
@@ -1188,13 +1188,18 @@ def _cmd_sync(args):
                 else:
                     result["next"] = "核对请求与变更后候选，重新确认受影响的决策，不可只替换摘要"
                 break
-            if attempt or not args.generate_config:
+            if attempt or not generate_config:
                 result["status"] = "PASS"
                 break
             gen.generate(root, write=True)
             result["updated"].append("task/build-config.json")
     except Exception as exc:
         result["issues"] = [str(exc)]
+    return result
+
+
+def _cmd_sync(args):
+    result = sync(args.project, catalog=args.catalog, generate_config=args.generate_config)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return int(result["status"] != "PASS")
 

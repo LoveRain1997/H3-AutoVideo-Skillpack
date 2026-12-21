@@ -251,62 +251,26 @@ def _approval(root: Path, plan_path: Path) -> str:
     return "stale"
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("plan", help="path to drama-plan.json")
-    parser.add_argument("--job", default=None, help="job_id to compile, e.g. S01")
-    parser.add_argument("--all-jobs", action="store_true",
-                        help="compile every Job in one call into task/generation/contexts/<JOB>.json")
-    parser.add_argument("--project", default=None, help="creative_project.json for extra registration")
-    parser.add_argument("--out", default=None, help="output path (default: stdout; with --all-jobs: "
-                                                    "task/generation/contexts/<JOB>.json)")
-    args = parser.parse_args(argv)
-    if not args.job and not args.all_jobs:
-        parser.error("pass --job <JOB> or --all-jobs")
-    if args.all_jobs and args.out:
-        parser.error("--all-jobs writes one file per Job; do not pass --out")
-
-    if args.all_jobs:
-        plan_path = Path(args.plan).resolve()
-        try:
-            plan = json.loads(plan_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            print(f"ERROR: cannot read plan: {exc}", file=sys.stderr)
-            return 1
-        job_ids = [j.get("job_id") for sc in plan.get("scenes", []) for j in sc.get("jobs", [])]
-        if not job_ids:
-            print("ERROR: plan has no jobs", file=sys.stderr)
-            return 1
-        ctx_dir = plan_path.parent.parent.parent / "task/generation/contexts"
-        extra = ["--project", args.project] if args.project else []
-        results = {jid: main([str(plan_path), "--job", jid, "--out", str(ctx_dir / f"{jid}.json"), *extra])
-                   for jid in job_ids}
-        failed = {j: rc for j, rc in results.items() if rc != 0}
-        print(f"COMPILE-JOBS {'FAIL' if failed else 'OK'}: {len(results) - len(failed)}/{len(results)} "
-              f"contexts -> {ctx_dir}" + (f"; failed: {failed}" if failed else ""))
-        return 1 if failed else 0
-
-    plan_path = Path(args.plan).resolve()
+def build_context(plan_path, job_id, project_file=None, *, note=lambda message: None):
+    plan_path = Path(plan_path).resolve()
     root = plan_path.parent.parent.parent  # <root>/task/drama/plan.json -> <root>
     try:
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"ERROR: cannot read plan: {exc}", file=sys.stderr)
-        return 1
+        raise ValueError(f"cannot read plan: {exc}") from exc
 
     from drama_state import project_handoffs
     plan = project_handoffs(plan)
     scene = job = shot = None
     for sc in plan.get("scenes", []):
         for j in sc.get("jobs", []):
-            if j.get("job_id") == args.job:
+            if j.get("job_id") == job_id:
                 scene, job = sc, j
                 break
         if job:
             break
     if job is None:
-        print(f"ERROR: job {args.job!r} not found in plan", file=sys.stderr)
-        return 1
+        raise ValueError(f"job {job_id!r} not found in plan")
     # v2: a Job may carry several real shots (shot_refs); v1/migrated plans carry shot_id.
     # Keep the director's shot_refs order - it is the playback order inside the Job.
     shot_ids = _job_shot_ids(job)
@@ -319,11 +283,11 @@ def main(argv: list[str] | None = None) -> int:
     dur = float(job.get("duration_seconds") or 0)
     timeline, timeline_source, timeline_conflicts = _job_timeline(scene, job, start, end)
     if timeline_source == "job_local" and _scene_timeline(scene):
-        print(f"NOTE {args.job}: scene_timeline exists but this Job still carries a hand-written "
-              "timeline; the Job copy is used (migrate to scene-only events)", file=sys.stderr)
+        note(f"NOTE {job_id}: scene_timeline exists but this Job still carries a hand-written "
+              "timeline; the Job copy is used (migrate to scene-only events)")
     if timeline_conflicts:
-        print(f"NOTE {args.job}: timeline split detected between scene_timeline and job.timeline: "
-              f"{', '.join(timeline_conflicts[:4])}", file=sys.stderr)
+        note(f"NOTE {job_id}: timeline split detected between scene_timeline and job.timeline: "
+              f"{', '.join(timeline_conflicts[:4])}")
 
     # Visibility is authored, never inferred from speech or persistent world state.
     visibility = job_visibility(shots, timeline, start, end)
@@ -460,21 +424,21 @@ def main(argv: list[str] | None = None) -> int:
     context_doc = _read_json_or_none(root / "task/creative_context.json") or {}
     project_doc = _read_json_or_none(root / "project.json") or {}
     engine = ((context_doc.get("execution") or {}).get("engine") or project_doc.get("engine")
-              or (args.project and (_read_json_or_none(Path(args.project)) or {}).get("engine")))
+              or (project_file and (_read_json_or_none(Path(project_file)) or {}).get("engine")))
     capability = _capability(root, mode, engine)
     approval = _approval(root, plan_path)
-    print(f"NOTE {args.job}: capability {capability['required_capability_id']} "
+    note(f"NOTE {job_id}: capability {capability['required_capability_id']} "
           f"status={capability['status']} provider={engine}; plan approval={approval} "
-          "(facts for the director and the user, not a gate)", file=sys.stderr)
+          "(facts for the director and the user, not a gate)")
     for err in voice_binding_errors:
-        print(f"NOTE {args.job}: {err['code']} {err.get('line_id') or err.get('character_id')}: "
-              f"{err['message']}", file=sys.stderr)
+        note(f"NOTE {job_id}: {err['code']} {err.get('line_id') or err.get('character_id')}: "
+              f"{err['message']}")
     for err in appearance_state_errors:
-        print(f"NOTE {args.job}: {err['code']} {err.get('character_id') or ''} "
-              f"{err.get('asset_id') or ''}: {err['message']}", file=sys.stderr)
+        note(f"NOTE {job_id}: {err['code']} {err.get('character_id') or ''} "
+              f"{err.get('asset_id') or ''}: {err['message']}")
     for warn in appearance_continuity_warnings:
-        print(f"NOTE {args.job}: {warn['code']} {warn['character_id']}: "
-              f"{warn['message']}", file=sys.stderr)
+        note(f"NOTE {job_id}: {warn['code']} {warn['character_id']}: "
+              f"{warn['message']}")
 
     # beats overlapping this job's window on the SCENE clock. Beat time_hint is
     # scene-local, so a job-local [0, dur] comparison silently picks the wrong beat
@@ -638,6 +602,49 @@ def main(argv: list[str] | None = None) -> int:
     if prop_states:
         context["prop_states"] = prop_states
 
+    return context
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("plan", help="path to drama-plan.json")
+    parser.add_argument("--job", default=None, help="job_id to compile, e.g. S01")
+    parser.add_argument("--all-jobs", action="store_true",
+                        help="compile every Job in one call into task/generation/contexts/<JOB>.json")
+    parser.add_argument("--project", default=None, help="creative_project.json for extra registration")
+    parser.add_argument("--out", default=None, help="output path (default: stdout; with --all-jobs: "
+                                                    "task/generation/contexts/<JOB>.json)")
+    args = parser.parse_args(argv)
+    if not args.job and not args.all_jobs:
+        parser.error("pass --job <JOB> or --all-jobs")
+    if args.all_jobs and args.out:
+        parser.error("--all-jobs writes one file per Job; do not pass --out")
+
+    if args.all_jobs:
+        plan_path = Path(args.plan).resolve()
+        try:
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: cannot read plan: {exc}", file=sys.stderr)
+            return 1
+        job_ids = [j.get("job_id") for sc in plan.get("scenes", []) for j in sc.get("jobs", [])]
+        if not job_ids:
+            print("ERROR: plan has no jobs", file=sys.stderr)
+            return 1
+        ctx_dir = plan_path.parent.parent.parent / "task/generation/contexts"
+        extra = ["--project", args.project] if args.project else []
+        results = {jid: main([str(plan_path), "--job", jid, "--out", str(ctx_dir / f"{jid}.json"), *extra])
+                   for jid in job_ids}
+        failed = {j: rc for j, rc in results.items() if rc != 0}
+        print(f"COMPILE-JOBS {'FAIL' if failed else 'OK'}: {len(results) - len(failed)}/{len(results)} "
+              f"contexts -> {ctx_dir}" + (f"; failed: {failed}" if failed else ""))
+        return 1 if failed else 0
+
+    try:
+        context = build_context(args.plan, args.job, args.project, note=lambda msg: print(msg, file=sys.stderr))
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
     payload = json.dumps(context, ensure_ascii=False, indent=2) + "\n"
     if args.out:
         out_path = Path(args.out)

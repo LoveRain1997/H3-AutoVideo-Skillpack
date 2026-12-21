@@ -138,10 +138,10 @@ def cmd_init(a) -> int:
     d = root / name
     if a.mode in ("dance", "drama", "motion_transfer"):
         # One video scaffold implementation; standalone Galgame/image projects remain separate.
-        from project_cli import cmd_project_create
-        return cmd_project_create(argparse.Namespace(template=a.mode, name=a.display_name or name,
-            dir=str(d), projects_home=None, force=False, no_register=False, json=True,
-            scope=a.scope, engine=a.engine, accept_route=False))
+        from project_cli import create_project
+        return create_project(d, template=a.mode, name=a.display_name or name,
+                              scope=a.scope, engine=a.engine,
+                              report=lambda data, lines: print(json.dumps(data, ensure_ascii=False, indent=2)))
     d.mkdir(parents=True)
     for sub in ("inputs/images", "inputs/audio", "inputs/video", "inputs/documents",
                 "reference", "task", "reports", "assets", "segments", "output", "runs"):

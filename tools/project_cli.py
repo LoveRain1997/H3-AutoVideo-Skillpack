@@ -100,14 +100,7 @@ def registry_path() -> Path:
 
 
 def load_sibling(name: str):
-    """加载同目录的 tools/ 模块（不靠 sys.path）。"""
-    if globals().get("cli_host") is not None:
-        return cli_host.load_tool(name)
-    path = Path(__file__).resolve().parent / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"_h3_{name}", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return importlib.import_module(name)
 
 
 def read_json(path: Path, default=None):
@@ -315,15 +308,23 @@ def _route_engine_for_new_project(template: str, engine: str = "auto") -> dict:
                 "ask_user": False, "error": ""}
 
 
-def cmd_project_create(args) -> int:
+def cmd_project_create(args):
+    return create_project(args.dir, template=args.template, name=args.name, base_dir=args.projects_home,
+                          force=args.force, no_register=args.no_register, scope=args.scope,
+                          engine=getattr(args, "engine", "auto"), accept_route=getattr(args, "accept_route", False),
+                          report=lambda data, lines: emit(args, data, lines))
+
+
+def create_project(directory, *, template, name, scope, engine, report, base_dir=None,
+                   force=False, no_register=False, accept_route=False):
     """新建工程骨架：建目录、复制启动三件套与 task/build.py、写最小配置、登记。"""
-    template = str(args.template or "dance")
+    template = str(template or "dance")
     if template not in TEMPLATES:
         print(f"FAIL 未知模板 {template!r}（可选：{' / '.join(TEMPLATES)}）", file=sys.stderr)
         return 2
-    name = (args.name or "").strip()
-    if args.dir:
-        root = Path(args.dir).expanduser()
+    name = (name or "").strip()
+    if directory:
+        root = Path(directory).expanduser()
         if not root.is_absolute():
             root = Path.cwd() / root
         root = root.resolve()
@@ -332,9 +333,9 @@ def cmd_project_create(args) -> int:
         if not name:
             print("FAIL 需要 --name（或在 --dir 里给出目录）", file=sys.stderr)
             return 2
-        base = Path(args.projects_home).expanduser() if args.projects_home else projects_home()
+        base = Path(base_dir).expanduser() if base_dir else projects_home()
         root = (base / name).resolve()
-    if root.exists() and any(root.iterdir()) and not args.force:
+    if root.exists() and any(root.iterdir()) and not force:
         print(f"FAIL 目录非空：{root}\n  换一个目录，或确认后用 --force", file=sys.stderr)
         return 2
 
@@ -353,9 +354,9 @@ def cmd_project_create(args) -> int:
         if not (REPO / src_dir / src_name).is_file():
             print(f"FAIL Skillpack 缺模板文件：{REPO / src_dir / src_name}", file=sys.stderr)
             return 2
-    scope = args.scope
-    requested_engine = str(getattr(args, "engine", "auto") or "auto").lower()
-    accept_route = bool(getattr(args, "accept_route", False))
+    scope = scope
+    requested_engine = str(engine or "auto").lower()
+    accept_route = bool(accept_route)
     # Design/prompts do not require installed runtime or an environment probe.
     if scope in ("design_only", "prompts") and not accept_route:
         explicit = requested_engine in ("comfyui", "tela")
@@ -373,7 +374,7 @@ def cmd_project_create(args) -> int:
         if not route.get("engine"):
             print(f"FAIL 能力路由没有可用引擎，无法锁定：{route.get('error') or '能力门未过'}",
                   file=sys.stderr)
-            emit(args, {"path": str(root), "ok": False, "route": route},
+            report({"path": str(root), "ok": False, "route": route},
                  ["FAIL 能力路由不可用，未创建工程"])
             return 2
         route = dict(route)
@@ -382,7 +383,7 @@ def cmd_project_create(args) -> int:
     if not route.get("engine") and requested_engine in ("comfyui", "tela"):
         print(f"FAIL 无法按显式 {requested_engine} 建工程：{route.get('error') or '能力门未过'}",
               file=sys.stderr)
-        emit(args, {"path": str(root), "ok": False, "route": route},
+        report({"path": str(root), "ok": False, "route": route},
              [f"FAIL 引擎 {requested_engine} 不可用，未创建工程"])
         return 2
 
@@ -524,7 +525,7 @@ def cmd_project_create(args) -> int:
         created.append("H3AutoVideo.bat")
 
     entry = None
-    if not args.no_register:
+    if not no_register:
         entry = register_project(root)
     next_lines = [
         f"已新建工程: {root}",
@@ -534,7 +535,7 @@ def cmd_project_create(args) -> int:
     if scope in ("build", "generate") and engine_lock.lock_status(cfg.get("engine_lock")) not in ("CONFIRMED", "READY"):
         next_lines.append("  [WARN] 正式构建/生成前须确认引擎锁")
     next_lines.append(f'  下一步：python scripts/h3av.py task next "{root}" --json')
-    emit(args, {"project": entry or {"path": str(root), "name": name},
+    report({"project": entry or {"path": str(root), "name": name},
                 "path": str(root), "created": created, "delivery_scope": scope,
                 "engine_lock_status": engine_lock.lock_status(cfg.get("engine_lock"))},
          next_lines)
@@ -570,39 +571,36 @@ def cmd_project_sync_runtime(args) -> int:
     return 0 if ok else 1
 
 
-def _prep_run(cmd: list[str], cwd: Path, timeout: int = 300) -> dict:
-    try:
-        proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=timeout)
-        return {"code": proc.returncode, "stdout": proc.stdout or "", "stderr": proc.stderr or ""}
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {"code": 1, "stdout": "", "stderr": str(exc)}
-
-
-def _prep_json(step: dict):
-    for text in (step.get("stdout") or "", (step.get("stdout") or "") + "\n" + (step.get("stderr") or "")):
-        for line in reversed(text.splitlines()):
-            line = line.strip()
-            if line.startswith("{") and line.endswith("}"):
-                try:
-                    return json.loads(line)
-                except ValueError:
-                    continue
-    return None
-
-
 def cmd_project_prepare(args) -> int:
-    """统一工程准备入口：同步 → 资产规范化 → 能力/回执同步 → Build → Dry Preflight。
-
-    不启动生成，不替代导演决策或独立评审；最终只返回四种工程状态。
-    """
     root = project_path(args.dir)
     if not root.is_dir():
         print(f"FAIL 目录不存在: {root}", file=sys.stderr)
         return 2
+    result = project_prepare(root, plan=args.plan, segments=getattr(args, "segments", None),
+                             from_seg=getattr(args, "from_seg", None), to_seg=getattr(args, "to_seg", None))
+    status = result["status"]
+    steps, auto_repairs, issues = result["steps"], result["auto_repairs"], result["issues"]
+    lines = [f"工程准备状态：{status}"]
+    for s in steps:
+        lines.append(f"  [{s['step']}] {s['status']} (exit={s.get('code')})")
+    for r in auto_repairs:
+        lines.append(f"  AUTO_REPAIRED {r.get('kind')}: {r.get('from')} → {r.get('to')}")
+    for i in issues[:8]:
+        lines.append(f"  - [{i.get('code')}] {i.get('reason')}")
+    emit(args, result, lines)
+    return 0 if status == "READY" else 3
+
+
+def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=None):
+    """Prepare a project without launching an engine or authorizing review."""
+    import capability_engine
+    import check_deliverables
+    import gate
+    import review_coverage
+    root = Path(root).resolve()
     import asset_resolver
     import runtime_sync
-    apply = not getattr(args, "plan", False)
+    apply = not plan
     steps: list[dict] = []
     auto_repairs: list[dict] = []
     issues: list[dict] = []
@@ -611,18 +609,10 @@ def cmd_project_prepare(args) -> int:
               "auto_repairs": auto_repairs, "issues": issues,
               "next_action": "READY"}
 
-    def finish(status: str, next_action: str) -> int:
+    def finish(status: str, next_action: str) -> dict:
         result["status"] = status
         result["next_action"] = next_action
-        lines = [f"工程准备状态：{status}"]
-        for s in steps:
-            lines.append(f"  [{s['step']}] {s['status']} (exit={s.get('code')})")
-        for r in auto_repairs:
-            lines.append(f"  AUTO_REPAIRED {r.get('kind')}: {r.get('from')} → {r.get('to')}")
-        for i in issues[:8]:
-            lines.append(f"  - [{i.get('code')}] {i.get('reason')}")
-        emit(args, result, lines)
-        return 0 if status == "READY" else 3
+        return result
 
     # 1) 一次性检查/同步所有官方运行副本（备份统一落 .h3-autovideo/backups/）。
     if apply:
@@ -645,16 +635,16 @@ def cmd_project_prepare(args) -> int:
     # 2) 资产路径大小写与 manifest/reference-map 冲突检查；可证明等价的大小写修正自动落盘。
     asset_plan = asset_resolver.canonicalize_project_paths(root, apply=False)
     repairs = asset_plan.get("repairs") or []
-    if apply and repairs:
+    if apply and repairs and not asset_plan.get("conflicts"):
         txn = "prepare-" + __import__("time").strftime("%Y%m%d-%H%M%S")
-        for rel in ("assets/manifest.json", "task/reference-map.json", "reference-map.json"):
+        for rel in ("assets/manifest.json",):
             p = root / rel
             if p.is_file():
                 try:
                     runtime_sync.backup_file(root, p, txn)
                 except OSError:
                     pass
-        applied_assets = asset_resolver.canonicalize_project_paths(root, apply=True)
+        applied_assets = asset_resolver.canonicalize_project_paths(root, apply=True, include_design=False)
         repairs = applied_assets.get("repairs") or repairs
         asset_plan["conflicts"] = applied_assets.get("conflicts") or asset_plan.get("conflicts") or []
     for r in repairs:
@@ -676,80 +666,57 @@ def cmd_project_prepare(args) -> int:
     if issues:
         return finish("SYSTEM_BLOCKED", "SYSTEM_BLOCKED")
 
-    py = sys.executable
-    h3av = str(REPO / "scripts" / "h3av.py")
-    cap_tool = str(REPO / "tools" / "capability_engine.py")
+    def record(step, doc):
+        ok = doc["status"] == "PASS"
+        steps.append({"step": step, "status": "ok" if ok else "blocked",
+                      "code": 0 if ok else doc.get("exit_code", 3 if doc["status"] == "NOT_RUN" else 1),
+                      "detail": json.dumps(doc, ensure_ascii=False)[-2000:]})
+        return ok
 
-    # 3) 能力事实增量刷新（只刷新事实，绝不自动签发决策）。
-    cap = _prep_run([py, cap_tool, "sync", "--project", str(root)], root)
-    steps.append({"step": "capability_sync", "status": "ok" if cap["code"] == 0 else "blocked",
-                  "code": cap["code"], "detail": (cap["stdout"] + cap["stderr"])[-1200:]})
-    if cap["code"] != 0:
-        blob = (cap["stdout"] + cap["stderr"]).lower()
-        code = "E_CAPABILITY_DECISION_REQUIRED" if any(k in blob for k in ("decision", "决策", "confirm", "签发")) else "E_CAPABILITY_SYNC_FAILED"
-        issues.append({"code": code, "reason": (cap["stdout"] + cap["stderr"])[-600:].strip(),
-                       "action": "确认需要决策的能力项后重试" if code.endswith("REQUIRED") else "查看 capability sync 输出"})
-        return finish("USER_DECISION_REQUIRED" if code.endswith("REQUIRED") else "SYSTEM_BLOCKED",
-                      "USER_DECISION_REQUIRED" if code.endswith("REQUIRED") else "SYSTEM_BLOCKED")
+    cap = capability_engine.sync(root)
+    if not record("capability_sync", cap):
+        needs_decision = bool(cap.get("next"))
+        status = "USER_DECISION_REQUIRED" if needs_decision else "SYSTEM_BLOCKED"
+        issues.append({"code": "E_CAPABILITY_DECISION_REQUIRED" if needs_decision else "E_CAPABILITY_SYNC_FAILED",
+                       "reason": str(cap.get("issues") or cap.get("root_causes"))[:600],
+                       "action": cap.get("next") or "查看 capability sync 输出"})
+        return finish(status, status)
 
-    # 4) 机械回执迁移（只允许程序比较后迁移；语义变化置 NOT_RUN）。
-    aud = _prep_run([py, h3av, "audit-basis", "--project", str(root), "--sync", "--json"], root)
-    steps.append({"step": "audit_basis_sync", "status": "ok" if aud["code"] == 0 else "blocked",
-                  "code": aud["code"], "detail": (aud["stdout"] + aud["stderr"])[-1200:]})
-    if aud["code"] != 0:
-        issues.append({"code": "E_REVIEW_RECEIPT_SYNC_FAILED",
-                       "reason": (aud["stdout"] + aud["stderr"])[-600:].strip(),
+    try:
+        route = gate.gate_detect_route(root)[0]
+        basis = check_deliverables.audit_basis(root, route)
+        sync = review_coverage.sync_pending(root, basis)
+        record("audit_basis_sync", {"status": "PASS", "sync": sync})
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        record("audit_basis_sync", {"status": "NOT_RUN", "reason": str(exc)})
+        issues.append({"code": "E_REVIEW_RECEIPT_SYNC_FAILED", "reason": str(exc),
                        "action": "修复回执结构后重试；不得由 AI 手动改写审核哈希"})
         return finish("CREATIVE_DECISION_REQUIRED", "CREATIVE_DECISION_REQUIRED")
 
-    # 5) Build（原子编译现有工程；失败按合同/能力分类）。
-    bld = _prep_run([py, h3av, "build", "--project", str(root), "--json"], root, timeout=420)
-    bj = _prep_json(bld)
-    steps.append({"step": "build", "status": "ok" if bld["code"] == 0 else "blocked",
-                  "code": bld["code"], "detail": (bld["stdout"] + bld["stderr"])[-2000:]})
-    if bld["code"] != 0:
-        blob = (bld["stdout"] + bld["stderr"])
-        low = blob.lower()
-        if any(k in blob for k in ("审核", "复审", "G1", "独立评审")) or any(k in low for k in ("not_run", "review")):
-            code, status = "E_CREATIVE_REVIEW_REQUIRED", "CREATIVE_DECISION_REQUIRED"
-        elif any(k in blob for k in ("DICI", "能力决策", "决策", "capability")) or "决策" in low:
-            code, status = "E_CAPABILITY_DECISION_REQUIRED", "USER_DECISION_REQUIRED"
-        else:
-            code, status = "E_BUILD_FAILED", "SYSTEM_BLOCKED"
-        issues.append({"code": code, "reason": blob[-1200:].strip(),
-                       "action": "按 Build 诊断修复"})
-        return finish(status, status)
-
-    # 6) Preflight + Dry Compile（不会启动引擎或提交生成）。
-    seg_args = []
-    if getattr(args, "segments", None):
-        seg_args += ["--segments", str(args.segments)]
-    if getattr(args, "from_seg", None):
-        seg_args += ["--from-seg", str(args.from_seg)]
-    if getattr(args, "to_seg", None):
-        seg_args += ["--to-seg", str(args.to_seg)]
-    pre = _prep_run([py, h3av, "run", "--project", str(root), "--json", "--preflight-only", "--", *seg_args],
-                    root, timeout=420)
-    pj = _prep_json(pre)
-    steps.append({"step": "preflight_dry_compile", "status": "ok" if pre["code"] == 0 else "blocked",
-                  "code": pre["code"], "detail": (pre["stdout"] + pre["stderr"])[-2000:]})
-    if pre["code"] != 0:
-        blob = pre["stdout"] + pre["stderr"]
-        for item in (pj or {}).get("issues") or []:
-            issues.append({"code": item.get("code") or "E_PREFLIGHT_BLOCKED",
-                           "reason": item.get("reason"), "action": item.get("action") or "按预检诊断修复"})
-        if not issues:
-            issues.append({"code": "E_PREFLIGHT_BLOCKED", "reason": blob[-1200:].strip(),
-                           "action": "按 Dry Compile / 预检错误修复"})
-        low = blob.lower()
-        if any(k in blob for k in ("审核", "复审", "G1")):
+    def blocked(doc, fallback):
+        issues.extend(doc.get("issues") or [{"code": fallback, "reason": str(doc.get("hints") or doc["status"]),
+                                             "action": "按诊断修复后重试"}])
+        codes = {i["code"] for i in issues}
+        if any(c.startswith("E_PROMPT_AUDIT_") for c in codes) or any(
+                i.get("artifact_id") in ("prompt_audit", "art_review") for i in issues):
             status = "CREATIVE_DECISION_REQUIRED"
-        elif any(k in blob for k in ("决策", "DICI")) or "decision" in low:
+        elif codes & {"E_CAPABILITY_DECISION_BLOCKED", "E_DELIVERY_SCOPE_BLOCKED", "E_ENGINE_LOCK_REQUIRED"}:
             status = "USER_DECISION_REQUIRED"
         else:
             status = "SYSTEM_BLOCKED"
         return finish(status, status)
-    result["preflight"] = pj
+
+    build = gate.build_project(root, route=route, timeout=420)
+    if not record("build", build):
+        return blocked(build, "E_BUILD_FAILED")
+    extra = []
+    for flag, value in (("--segments", segments), ("--from-seg", from_seg), ("--to-seg", to_seg)):
+        if value:
+            extra.extend([flag, str(value)])
+    pre = gate.run_project(root, route=route, extra=extra, preflight_only=True, timeout=420)
+    if not record("preflight_dry_compile", pre):
+        return blocked(pre, "E_PREFLIGHT_BLOCKED")
+    result["preflight"] = pre
     return finish("READY", "READY")
 
 
@@ -1293,15 +1260,23 @@ def cmd_config_get(args) -> int:
     return 0
 
 
-def cmd_config_set(args, *, prepare=None) -> int:
-    project = project_path(args.dir)
-    path, cfg = load_config(project, args)
-    engine = project_engine(project, cfg, args)
-    pid = args.parameter
-    value = parse_value(args.value)
+def cmd_config_set(args):
+    return set_parameter(args.dir, args.parameter, args.value, layer=args.layer, job_id=args.job,
+                         run_id=args.run, preview=args.preview, force=args.force, options=args,
+                         from_seg=args.from_seg, to_seg=args.to_seg,
+                         report=lambda data, lines: emit(args, data, lines))
+
+
+def set_parameter(directory, parameter, raw_value, *, layer, job_id=None, run_id=None, options=None,
+                  prepare=None, preview=False, force=False, from_seg="", to_seg="", report=None):
+    project = project_path(directory)
+    path, cfg = load_config(project, options)
+    engine = project_engine(project, cfg, options)
+    pid = parameter
+    value = parse_value(raw_value)
     if pid in ("output.aspect_ratio", "output.megapixels"):
         import gen_build_config as gen
-        if args.layer != "project" or args.job or args.run or args.from_seg or args.to_seg:
+        if layer != "project" or job_id or run_id or from_seg or to_seg:
             raise ValueError("output 只能在工程层设置")
         field = pid.split(".")[1]
         out = cfg.setdefault("output", {})
@@ -1321,15 +1296,15 @@ def cmd_config_set(args, *, prepare=None) -> int:
         out[field] = value
         out.setdefault("sources", {})[field] = "user"
         gen.output_contract({**cfg, "engine": engine})
-        if not args.preview:
+        if not preview:
             write_json_atomic(path, cfg)
-        emit(args, dict(parameter_id=pid, before=before, value=value, preview=args.preview,
-                        config=str(path)), [f"{pid}: {before} → {value}", "预览，未写入" if args.preview else "请重新核对导演设计、能力决策并构建"])
+        report(dict(parameter_id=pid, before=before, value=value, preview=preview,
+                        config=str(path)), [f"{pid}: {before} → {value}", "预览，未写入" if preview else "请重新核对导演设计、能力决策并构建"])
         return 0
-    job_graph = project_graph(project, cfg, args.job) if args.job else None
+    job_graph = project_graph(project, cfg, job_id) if job_id else None
     catalog = catalog_for(project, cfg, engine, selected_graph=job_graph)
 
-    if not getattr(args, "force", False):
+    if not force:
         if not known_parameter(catalog, pid):
             if pid == "shot_execution.mode" and engine == "tela":
                 print("FAIL Tela 没有一镜到底能力：shot_execution 只在 ComfyUI 工程可用。",
@@ -1342,7 +1317,7 @@ def cmd_config_set(args, *, prepare=None) -> int:
     entry = next((e for e in catalog.get("parameters", [])
                   if pid in (e["parameter_id"], e.get("ledger_id"))), {})
     pid = entry.get("ledger_id") or pid
-    if entry and not args.force:
+    if entry and not force:
         if entry.get("addressable") is False:
             raise ValueError(f"{pid} 没有可写的账本映射。请查看 params show 的可改项")
         if entry.get("type") == "bool" and not isinstance(value, bool):
@@ -1353,7 +1328,7 @@ def cmd_config_set(args, *, prepare=None) -> int:
             raise ValueError(f"{pid} 需要整数")
         if entry.get("type") in ("int", "float") and type(value) not in (int, float):
             raise ValueError(f"{pid} 需要数值")
-        if entry.get("scope") and args.layer not in entry["scope"]:
+        if entry.get("scope") and layer not in entry["scope"]:
             raise ValueError(f"{pid} 只能在 {entry['scope']} 层修改")
         if entry.get("enum") and value not in entry["enum"]:
             raise ValueError(f"{pid} 可选 {entry['enum']}")
@@ -1362,18 +1337,18 @@ def cmd_config_set(args, *, prepare=None) -> int:
             if (limits.get("min") is not None and value < limits["min"]
                     or limits.get("max") is not None and value > limits["max"]):
                 raise ValueError(f"{pid} 超出范围 {limits}")
-    if args.layer == "job" and args.job:
+    if layer == "job" and job_id:
         ids = project_job_ids(project)
-        if ids and args.job not in ids:
-            raise ValueError(f"段 {args.job} 不在 project.json，可选 {', '.join(ids)}")
+        if ids and job_id not in ids:
+            raise ValueError(f"段 {job_id} 不在 project.json，可选 {', '.join(ids)}")
 
-    original = copy.deepcopy(cfg) if args.preview else None
+    original = copy.deepcopy(cfg) if preview else None
 
     def effective(config, job):
         if control_of(catalog, pid):
             current, source = control_value(config, pid, job=job)
         else:
-            _, resolved, _ = resolve_ledger(project, config, engine, job_id=job, run_id=args.run)
+            _, resolved, _ = resolve_ledger(project, config, engine, job_id=job, run_id=run_id)
             param = resolved["params"].get(pid) or {}
             current, source = param.get("value"), param.get("source")
         return {"value": current, "source": source}
@@ -1382,47 +1357,47 @@ def cmd_config_set(args, *, prepare=None) -> int:
         if prepare:
             prepare(cfg)
             return False
-        if not args.preview:
+        if not preview:
             write_json_atomic(path, cfg)
             return True
         impact = parameter_impact(entry) if entry else ["重新构建"]
         changes = []
-        lines = [f"仅预览 · {pid} · {args.layer} · 修改影响 {'、'.join(impact)}"]
+        lines = [f"仅预览 · {pid} · {layer} · 修改影响 {'、'.join(impact)}"]
         for job in segments or [None]:
             before = effective(original, job)
             after = effective(cfg, job)
             changes.append({"job": job, "before": before, "after": after})
             lines.append(f"  {job or '工程'} {before['value']!r}（{before['source']}）"
                          f" → {after['value']!r}（{after['source']}）")
-        emit(args, {"preview": True, "parameter_id": pid, "value": value, "changes": changes,
-                    "layer": args.layer, "segments": segments, "impact": impact}, lines)
+        report({"preview": True, "parameter_id": pid, "value": value, "changes": changes,
+                    "layer": layer, "segments": segments, "impact": impact}, lines)
         return False
 
     control = control_of(catalog, pid)
     if control is not None:
-        if args.from_seg or args.to_seg:
+        if from_seg or to_seg:
             raise ValueError("工程策略控制项请用 --job 指定单段")
         try:
-            changed = _set_control(cfg, pid, value, engine=engine, layer=args.layer,
-                                   job=args.job, project_dir=project)
+            changed = _set_control(cfg, pid, value, engine=engine, layer=layer,
+                                   job=job_id, project_dir=project)
         except ValueError as ex:
             print(f"FAIL {ex}", file=sys.stderr)
             return 2
-        if not save_or_preview([args.job] if args.job else []):
+        if not save_or_preview([job_id] if job_id else []):
             return 0
-        emit(args, {"project": str(project), "config": str(path), "control": True,
-                    "layer": args.layer, "changed": changed},
-             [f"已写入 {path}（{args.layer} 层·工程策略控制项）"]
+        report({"project": str(project), "config": str(path), "control": True,
+                    "layer": layer, "changed": changed},
+             [f"已写入 {path}（{layer} 层·工程策略控制项）"]
              + [f"  {k} = {v!r}" for k, v in changed.items()])
         return 0
 
-    from_seg = getattr(args, "from_seg", "") or ""
-    to_seg = getattr(args, "to_seg", "") or ""
+    from_seg = from_seg or ""
+    to_seg = to_seg or ""
     if from_seg or to_seg:
-        if args.layer != "job":
+        if layer != "job":
             print("FAIL 批量段范围只能配合 --layer job 使用", file=sys.stderr)
             return 2
-        if args.job:
+        if job_id:
             print("FAIL 批量段范围和 --job 不能同时给", file=sys.stderr)
             return 2
         ids = project_job_ids(project) or []
@@ -1441,7 +1416,7 @@ def cmd_config_set(args, *, prepare=None) -> int:
                 layer_bucket(cfg, "job", engine=engine, job_id=sid)[pid] = value
         if not save_or_preview(selected):
             return 0
-        emit(args, {"project": str(project), "config": str(path), "layer": "job",
+        report({"project": str(project), "config": str(path), "layer": "job",
                     "segments": selected, "changed": changed},
              [f"已写入 {path}（{len(selected)} 个段）"]
              + [f"  段 {sid}：{pid} = {value!r}" for sid in selected])
@@ -1449,17 +1424,17 @@ def cmd_config_set(args, *, prepare=None) -> int:
 
     if pid.startswith("lora."):
         changed = _set_lora(project, cfg, engine, pid, value,
-                            layer=args.layer, job_id=args.job, run_id=args.run)
+                            layer=layer, job_id=job_id, run_id=run_id)
     else:
-        bucket = layer_bucket(cfg, args.layer, engine=engine,
-                              job_id=args.job, run_id=args.run)
+        bucket = layer_bucket(cfg, layer, engine=engine,
+                              job_id=job_id, run_id=run_id)
         bucket[pid] = value
         changed = {pid: value}
-    if not save_or_preview([args.job] if args.job else []):
+    if not save_or_preview([job_id] if job_id else []):
         return 0
-    emit(args, {"project": str(project), "config": str(path),
-                "layer": args.layer, "changed": changed},
-         [f"已写入 {path}（{args.layer} 层）"] + [f"  {k} = {v!r}" for k, v in changed.items()])
+    report({"project": str(project), "config": str(path),
+                "layer": layer, "changed": changed},
+         [f"已写入 {path}（{layer} 层）"] + [f"  {k} = {v!r}" for k, v in changed.items()])
     return 0
 
 
@@ -1645,8 +1620,7 @@ def cmd_project_edit(args):
     if not isinstance(request, dict):
         raise ValueError("需要 JSON 对象")
     if request.get("action") == "list":
-        ns = argparse.Namespace(project=args.dir, job=args.job, run=None, parameter=None)
-        emit(args, {"parameters": cmd_params_show(ns, collect=True)}, [])
+        emit(args, {"parameters": parameter_view(args.dir, job_id=args.job, collect=True)}, [])
         return 0
     action = request.get("action")
     key = request.get("key")
@@ -1737,19 +1711,16 @@ def cmd_project_edit(args):
                 if errors or not parsed.body.strip():
                     raise ValueError("；".join(errors) or "H3 BODY 为空")
         else:
-            ns = argparse.Namespace(project=str(project), dir=str(project), job=args.job, run=None,
-                                    parameter=None, layer="job", force=False, preview=True,
-                                    engine=None, config=None, from_seg="", to_seg="")
-            rows = cmd_params_show(ns, collect=True)
+            rows = parameter_view(project, job_id=args.job, collect=True)
             row = next((r for r in rows if r["key"] == key and r["job_editable"]), None)
             if not row:
                 raise ValueError("此参数不可按段修改")
             options = row.get("enum") or row.get("options") or []
             result.update(value=row["value"], options=options)
             if action != "read":
-                ns.parameter, ns.value = key, draft.strip()
-                value = parse_value(ns.value)
-                if not ns.value or (options and value not in options):
+                raw_value = draft.strip()
+                value = parse_value(raw_value)
+                if not raw_value or (options and value not in options):
                     raise ValueError("请输入目录允许的值")
                 if row["type"] == "string" and not isinstance(value, str):
                     raise ValueError("需要文本值")
@@ -1760,7 +1731,7 @@ def cmd_project_edit(args):
                 if key == "sampler.steps" and value < 1:
                     raise ValueError("步数必须为正")
                 configs = []
-                if cmd_config_set(ns, prepare=configs.append) or not configs:
+                if set_parameter(project, key, raw_value, layer="job", job_id=args.job, preview=True, prepare=configs.append) or not configs:
                     raise ValueError("参数校验失败")
                 text = json.dumps(configs[0], ensure_ascii=False, indent=2, allow_nan=False) + "\n"
         if action in ("preview", "save"):
@@ -1788,10 +1759,16 @@ def cmd_project_edit(args):
     return 0
 
 
-def cmd_params_show(args, *, collect=False):
+def cmd_params_show(args):
+    data, lines = parameter_view(args.project, job_id=args.job, run_id=args.run, parameter=args.parameter, options=args)
+    emit(args, data, lines)
+    return 0
+
+
+def parameter_view(directory, *, job_id=None, run_id=None, parameter=None, options=None, collect=False):
     """Compare editable source settings with the compiled Job and workflow."""
-    project = project_path(args.project)
-    path, cfg = load_config(project, args)
+    project = project_path(directory)
+    path, cfg = load_config(project, options)
     from describe_generation import default_config
     config = default_config(project)
     compiled = read_json(project / config, {}) or {}
@@ -1799,24 +1776,24 @@ def cmd_params_show(args, *, collect=False):
     if engine not in ("comfyui", "tela"):
         raise ValueError("请先确定工程引擎")
     jobs = {sc["id"]: sc for sc in compiled.get("scenes", []) if sc.get("id")}
-    if args.job and args.job not in jobs:
-        raise ValueError(f"工程没有段 {args.job}，可选 {', '.join(jobs)}")
-    scene = jobs.get(args.job, {})
+    if job_id and job_id not in jobs:
+        raise ValueError(f"工程没有段 {job_id}，可选 {', '.join(jobs)}")
+    scene = jobs.get(job_id, {})
     workflow = scene.get("video_workflow") or compiled.get("video_workflow") or cfg.get("video_workflow")
-    graph = project_graph(project, cfg, args.job)
+    graph = project_graph(project, cfg, job_id)
     ledger = load_sibling("parameter_ledger")
     resolved = ledger.resolve(cfg.get("parameters") or {}, engine, graph=graph,
-                              job_id=args.job, run_id=args.run)
-    alternate = bool(args.job) or config != "project.json"
+                              job_id=job_id, run_id=run_id)
+    alternate = bool(job_id) or config != "project.json"
     catalog = catalog_for(project, cfg, engine, selected_graph=graph if alternate else None)
     pc = load_sibling("parameter_catalog")
     pc.overlay_resolved(catalog, resolved)
     rows = []
-    lines = [f"参数中心 · {engine} · {args.job or '工程'} · {workflow or '工作流未编译'}",
+    lines = [f"参数中心 · {engine} · {job_id or '工程'} · {workflow or '工作流未编译'}",
              f"配置 {path} → {config}"]
     for entry in catalog.get("parameters", []):
         pid = entry.get("ledger_id") or entry["parameter_id"]
-        if args.parameter and args.parameter not in (pid, entry["parameter_id"]):
+        if parameter and parameter not in (pid, entry["parameter_id"]):
             continue
         mapping = entry.get("mapping") or {}
         inputs = ledger.node_inputs(graph, mapping.get("node")) or {}
@@ -1837,13 +1814,13 @@ def cmd_params_show(args, *, collect=False):
         rows.append(row)
     for control in catalog.get("project_controls") or []:
         pid = control["control_id"]
-        if args.parameter and pid != args.parameter:
+        if parameter and pid != parameter:
             continue
-        value, source = control_value(cfg, pid, job=args.job)
+        value, source = control_value(cfg, pid, job=job_id)
         rows.append(dict(control, key=pid, value=value, source=source, editable=True,
                          impact=["重新构建"], compiled_available=False))
-    if args.parameter and not rows:
-        raise ValueError(f"目录中没有参数 {args.parameter}")
+    if parameter and not rows:
+        raise ValueError(f"目录中没有参数 {parameter}")
     for row in rows:
         allowed = row.get("enum") or row.get("options") or row.get("range")
         scope = "/".join(row["scope"]) if row["editable"] else "只读"
@@ -1858,14 +1835,14 @@ def cmd_params_show(args, *, collect=False):
         if row["impact"]:
             detail += " · " + "、".join(row["impact"])
         lines.append(detail)
-        if args.parameter:
+        if parameter:
             lines.extend(f"  {note}" for note in (row.get("compatibility") or {}).get("notes", []))
     for lora in catalog.get("loras", []):
-        if not args.parameter and lora.get("enabled"):
+        if not parameter and lora.get("enabled"):
             lines.append(f"LoRA {lora['file']} · 强度 {lora['strength']['value']} · 模式 {lora['mode']['value']}")
     lines.append(f'试改命令 python scripts/h3av.py config set "{project}" 参数名 值 --preview'
-                 + (f" --layer job --job {args.job}" if args.job else ""))
-    if args.run:
+                 + (f" --layer job --job {job_id}" if job_id else ""))
+    if run_id:
         lines.append("run 层仅展示指定运行编号的账本解析，是否实际生效请核对运行记录。")
     if collect:
         for item in catalog.get("loras", []):
@@ -1880,9 +1857,8 @@ def cmd_params_show(args, *, collect=False):
             if engine == "tela" and row["key"] == "sampler.spark" and not row.get("options"):
                 row["options"] = ["on", "off"]
         return rows
-    emit(args, {"engine": engine, "job": args.job, "run": args.run, "config": config,
+    return ({"engine": engine, "job": job_id, "run": run_id, "config": config,
                 "workflow": workflow, "parameters": rows, "loras": catalog.get("loras", [])}, lines)
-    return 0
 
 
 def cmd_params_list(args) -> int:
@@ -2822,11 +2798,7 @@ def _refresh_registered(project, route, through):
 def cmd_task_next(args, project: Path) -> int:
     """Recompute a read-only next action. Never trust a saved stage label."""
     import reading_receipt as reading
-    cli = globals().get("cli_host")
-    if cli is None:
-        spec = importlib.util.spec_from_file_location("_h3av_next", REPO / "scripts/h3av.py")
-        cli = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cli)
+    import gate as cli
     advance = getattr(args, "task_cmd", None) == "advance"
     route, source = cli.gate_detect_route(project)
     command = f'"{sys.executable}" "{REPO / "scripts/h3av.py"}"'
@@ -2958,14 +2930,8 @@ def cmd_task_next(args, project: Path) -> int:
             if missing:
                 doc.update(action="READ", issues=missing)
                 break
-            code, output, err = cli._internal_json(cmd_project_prepare, argparse.Namespace(
-                dir=str(project), plan=False, json=True))
-            try:
-                result = json.loads(output)
-            except ValueError:
-                return _advance_result(args, dict(doc, action="INTERNAL_ERROR", issues=[
-                    {"code": "E_PREPARE_RESPONSE", "reason": err[-600:]}]))
-            if code or result.get("status") != "READY":
+            result = project_prepare(project)
+            if result["status"] != "READY":
                 doc.update(action={"USER_DECISION_REQUIRED": "PREPARE_AUTHORIZATION",
                                    "CREATIVE_DECISION_REQUIRED": "REPAIR"}.get(result.get("status"), "RESOLVE_DEPENDENCIES"),
                            issues=result.get("issues") or [])
@@ -2979,23 +2945,8 @@ def cmd_task_next(args, project: Path) -> int:
                 doc.update(action="RESOLVE_CAPABILITIES", issues=issues)
                 break
         else:
-            try:
-                code, output, err = cli.check_stage_json(project, stage, no_write=not advance)
-            except OSError as exc:
-                code, output, err = 3, "", str(exc)
-            try:
-                result = json.loads(output)
-                if not isinstance(result, dict) or result.get("status") not in ("PASS", "BLOCKED", "NOT_RUN"):
-                    raise ValueError("invalid gate response")
-                if code != {"PASS": 0, "BLOCKED": 1, "NOT_RUN": 3}[result["status"]]:
-                    raise ValueError(f"gate exit/state mismatch: {code}/{result['status']}")
-                if result["status"] == "PASS" and result.get("issues"):
-                    raise ValueError("gate PASS carries blocking issues")
-            except (ValueError, TypeError) as exc:
-                result = {"status": "NOT_RUN", "hints": [err[-1500:]],
-                          "issues": [cli._gate_not_run("E_STAGE_CHECK_NOT_RUN", "scripts/h3av.py",
-                                                     f"{exc}; exit {code}")]}
-            if code or result.get("status") != "PASS":
+            result = cli.check_stage(project, stage, route=route, no_write=not advance)
+            if result["status"] != "PASS":
                 reported = result.get("issues") or [cli._gate_not_run(
                     "E_STAGE_CHECK_NOT_RUN" if result["status"] == "NOT_RUN" else "E_STAGE_BLOCKED",
                     "scripts/h3av.py", f"{stage}: checker returned no issue details")]
