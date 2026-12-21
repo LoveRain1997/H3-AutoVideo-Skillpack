@@ -8,7 +8,6 @@ Rules are reused from the existing checkers (``contract_service`` →
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
 from pathlib import Path
@@ -21,7 +20,12 @@ import contract_service as cs
 
 
 def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    # gate_status._sha_file fingerprints exact bytes, including Windows newlines.
+    import gate_status
+    digest = gate_status._sha_file(path)
+    if digest is None:
+        raise OSError(f"could not fingerprint {path}")
+    return digest
 
 
 def _baseline(root: Path) -> tuple[dict[str, str], str]:
@@ -108,6 +112,7 @@ def check_changed(root: Path, route: str, *, stage: str | None = None,
             rel = f.relative_to(root).as_posix()
             if rel in checked_paths or rel == "task/gate-status.json":
                 continue  # the gate baseline cannot be its own changed artifact
+            checked_paths.add(rel)
             digest = _sha(f)
             recorded = evidence.get(rel)
             is_changed = baseline_kind == "MISSING" or recorded != digest
@@ -115,19 +120,27 @@ def check_changed(root: Path, route: str, *, stage: str | None = None,
                 is_changed = True  # legacy rows have no hashes; verify conservatively
             if not is_changed:
                 continue
-            checked_paths.add(rel)
             changed.append({"artifact_id": aid, "path": rel, "sha256": digest,
                             "baseline": recorded})
             if aid == "prompts" and f.suffix == ".md":
                 tasks.append((rel, (lambda p=f, a=aid: {**cs.validate_prompt_file(root, route, p),
                                                         "artifact_id": a})))
             elif entry.get("schema") and f.suffix == ".json":
-                tasks.append((rel, (lambda a=aid: {**cs.validate_artifact(root, route, a),
+                tasks.append((rel, (lambda a=aid, p=f: {**cs.validate_artifact(root, route, a, path=p),
                                                    "artifact_id": a})))
             elif entry.get("schema") is None and f.suffix == ".json":
                 meta[rel] = {"artifact_id": aid, "path": rel, "state": "PRESENT",
                              "issues": [], "full_gate": False,
                              "note": "no local schema/cross-reference validator for this artifact"}
+    for rel, digest in evidence.items():
+        if not digest or rel in checked_paths or rel == "task/gate-status.json":
+            continue
+        item = (root / rel).resolve()
+        if item.is_relative_to(root) and not item.is_file():
+            changed.append({"path": rel, "sha256": None, "baseline": digest})
+            meta[rel] = {"path": rel, "state": "MISSING", "full_gate": False,
+                         "issues": [{"code": "E_ARTIFACT_MISSING", "path": rel,
+                                     "reason": "previously checked file removed; verify current scope"}]}
     results: list[dict] = []
     if tasks:
         import scheduler
@@ -145,7 +158,7 @@ def check_changed(root: Path, route: str, *, stage: str | None = None,
     results.extend(meta.values())
     issues = [issue for row in results for issue in row.get("issues", [])]
     state = "PASS" if results and not issues else ("BLOCKED" if issues else "NO_CHANGES")
-    if any(row.get("state") == "NOT_RUN" for row in results) and not issues:
+    if any(row.get("state") == "NOT_RUN" for row in results):
         state = "NOT_RUN"
     return {"scope": "changed", "route": route, "stage": stage,
             "baseline": baseline_kind, "declared_scope": scope,

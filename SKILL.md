@@ -24,7 +24,9 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 阶段恢复与执行
 
-- 新视频工程示例 `project create P --template dance --scope prompts`。按目标替换路线与范围。读取 `task next P --json` 首屏的 action 和 section_queries。输出不全时单取 recovery、sources、repair、capabilities 或 review。先按 recovery_context 复核原始要求、素材权责、已确认决定及实际母稿。
+先用 `task next P --json --brief` 取首屏，再按 section_queries 读恢复依据与当前原文。设计可一次交给 `task advance P --until design --file 设计输入.json --json`。按 stop_reason 补足创作、来源或独立审核，不为每份 JSON 新写生成脚本。返修与预检见 [批量设计与阶段推进](USAGE.md#批量设计与阶段推进)。
+
+- 新视频工程示例 `project create P --template dance --scope prompts`。按目标替换路线与范围。输出不全时单取 recovery、sources、repair、capabilities 或 review。先按 recovery_context 复核原始要求、素材权责、已确认决定及实际母稿。
 - 读 stage_context 原文，用 continue_command 续完核心资料；先读适用的 focus_sources，再按需读取 reference_materials。用 `reading page --project P --stage design --path PATH --text --max-lines 60` 按游标续读。`reading open --project P --stage design` 登记来源。指纹、摘要、截断输出均不能证明读懂并应用。
 - 写入前用 `inspect --project P --contracts` 查输入与字段。创作意图由主窗口决定，先用 `capability render-plan --project P` 确认画幅、参考和窗口取舍。用 `compile --project P` 派生工程文件。逐阶段运行 `check --project P --stage STAGE`，按 repair_context 修复来源再复查。BLOCKED 或 NOT_RUN 停在当前阶段。
 - 舞蹈与短剧 G1 由主窗口自审，G2 分批和 G3 全片交独立子代理或独立会话，只审文字艺术性。按 [审核合同](REVIEW_POLICY.md) 执行，缺独立能力记 NOT_RUN，独立性无法验证记 UNVERIFIED，均不放行。其他路线依各自交付合同。

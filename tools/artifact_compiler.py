@@ -372,3 +372,219 @@ def compile_target(root: Path, route: str, target: str | None = None, *, write: 
             "outputs": outputs, "issues": [], "written": True,
             "generated_from": fact, "input_hashes": after,
             "note": "只编译派生工程字段；创作母稿未被修改。重复执行同输入结果一致。"}
+
+# Author inputs are addressed only by contract id. Never accept paths or executable edits.
+_DESIGN_SCHEMAS = {"creative_context": "schemas/creative-context-v2.schema.json",
+                   "music_analysis": "schemas/music-analysis.schema.json",
+                   "reference_map": "schemas/reference-map.schema.json"}
+
+
+def _guarded_fields(doc, prefix=()):
+    """Preserve existing user decisions and reject new formal approvals in edits."""
+    if isinstance(doc, list):
+        for i, item in enumerate(doc):
+            yield from _guarded_fields(item, prefix + (i,))
+    elif isinstance(doc, dict):
+        if doc.get("locked") is True or doc.get("user_locked") is True:
+            yield prefix, doc
+        for key, item in doc.items():
+            if key == "identity_source" and item == "user_confirmed":
+                yield prefix + (key,), item
+            elif key in {"user_requirements", "authorization", "approval", "approved", "user_confirmed",
+                       "permission", "engine_lock", "locked", "locked_fields", "receipt", "review_status",
+                       "user_locked", "participation", "computed", "delivery_scope"}:
+                yield prefix + (key,), item
+            else:
+                yield from _guarded_fields(item, prefix + (key,))
+
+
+def _select_field(doc, selector, field):
+    target = doc
+    if selector:
+        if not isinstance(selector, dict) or len(selector) != 1:
+            raise ValueError("one selector required")
+        key, ident = next(iter(selector.items()))
+        collection = {"shot_id": "shots", "segment_id": "segments", "motion_id": "motions",
+                      "scene_id": "scenes"}.get(key)
+        if not collection or not isinstance(ident, str) or not ident:
+            raise ValueError("unknown or empty selector")
+        def matches(node):
+            if isinstance(node, list):
+                for item in node:
+                    yield from matches(item)
+            if isinstance(node, dict):
+                for name, value in node.items():
+                    if name == collection and isinstance(value, list):
+                        for item in value:
+                            if isinstance(item, dict) and item.get("id", item.get(key)) == ident:
+                                yield item
+                    yield from matches(value)
+        found = list(matches(doc))
+        if len(found) != 1:
+            raise ValueError(f"{key}={ident} matched {len(found)} objects")
+        target = found[0]
+    if not isinstance(field, str) or not field or any(not part.isidentifier() for part in field.split(".")):
+        raise ValueError("field must be a dotted member name")
+    *parts, key = field.split(".")
+    for part in parts:
+        target = target[part]
+    if not isinstance(target, dict) or key not in target:
+        raise ValueError("set requires existing field: " + field)
+    return target, key
+
+
+def _normalize_design(aid, doc):
+    repairs = 0
+    if aid == "dance_composition":
+        for segment in doc.get("segments", []):
+            for motion in segment.get("motions", []):
+                if motion.get("origin") == "original" and "source" not in motion:
+                    motion["source"] = None
+                    repairs += 1
+    if aid in ("art_direction", "drama_plan"):
+        rhythm = (doc.get("director_intent") or {}).get("rhythm") or {}
+        pauses = rhythm.get("intentional_pauses")
+        if isinstance(pauses, list) and pauses and all(isinstance(x, str) for x in pauses):
+            rhythm["intentional_pauses"] = "\n".join(pauses)
+            repairs += 1
+    return repairs
+
+
+def _bind_asset(root, mapping, op):
+    import asset_resolver
+    if set(op) != {"op", "target", "asset_id", "role"}:
+        raise ValueError("bind_asset requires target, asset_id and role")
+    asset, target, role = op["asset_id"], op["target"], op["role"]
+    if not all(isinstance(x, str) and x for x in (asset, target, role)):
+        raise ValueError("invalid binding")
+    rows = [row for row in mapping.get("assets", []) if row.get("asset_id") == asset]
+    segment = mapping.get("per_segment", {}).get(target)
+    if len(rows) != 1 or not isinstance(segment, dict):
+        raise ValueError("binding needs one declared asset and an explicit segment")
+    row = rows[0]
+    if role not in [row.get("role"), *(row.get("roles") or [])]:
+        raise ValueError("binding conflicts with declared role")
+    scope = row.get("effective_scope") or [row.get("scope")]
+    if not isinstance(scope, list) or target not in scope:
+        raise ValueError("bind_asset requires explicit segment authority; resolve scope first")
+    registry = asset_resolver.load_registry(root)
+    registered = registry.resolve_id(asset)
+    if not registered or not registered.get("exists") or registry.issues:
+        raise ValueError("asset registration missing, ambiguous or stale")
+    if asset_resolver.path_key(registered["path"]) != asset_resolver.path_key(row["source"]):
+        raise ValueError("reference source differs from registry")
+    if row["label"] in segment.get("remove", []):
+        raise ValueError("binding would override explicit removal")
+    additions = segment.setdefault("add", [])
+    if row["label"] not in additions:
+        additions.append(row["label"])
+
+
+def apply_design(root, route, request, *, write=False, normalize=False):
+    """Validate one design transaction before replacing any source. No gate or review is signed."""
+    import copy
+    import check_deliverables as cd
+    import contract_service as cs
+    from creative_context_resolver import resolve_context
+    root = Path(root).resolve(strict=True)
+    contract = cs.load_contract()["routes"][route]
+    entries = contract["artifact_contract"]
+    allowed = {key for key in set(contract["design"]) | set(_DESIGN_SCHEMAS)
+               if key in entries and entries[key]["type"] == "ai_authored"
+               and entries[key]["path"].endswith(".json") and (entries[key].get("schema") or key in _DESIGN_SCHEMAS)}
+    if not isinstance(request, dict) or set(request) - {"artifacts", "operations", "expected_sha256"}:
+        raise ValueError("expected artifacts, operations or expected_sha256")
+    docs = copy.deepcopy(request.get("artifacts", {}))
+    ops = request.get("operations", [])
+    expected = request.get("expected_sha256", {})
+    if not isinstance(docs, dict) or not isinstance(ops, list) or not isinstance(expected, dict):
+        raise ValueError("invalid design request")
+    originals, snapshot, outputs, repaired = {}, {}, {}, {}
+    for source in (root / "project.manifest.json", root / "assets/manifest.json"):
+        snapshot[source] = source.read_bytes() if source.exists() else None
+    for aid in sorted(allowed):
+        rel = entries[aid]["path"]
+        path = root / rel
+        if path.resolve() != path or not path.is_relative_to(root):
+            raise ValueError("redirected design source: " + rel)
+        snapshot[path] = path.read_bytes() if path.exists() else None
+        if aid in expected and (not snapshot[path] or _sha_bytes(snapshot[path]) != expected[aid]):
+            raise ValueError("stale design revision: " + aid)
+        if snapshot[path] is not None:
+            originals[aid] = json.loads(snapshot[path].decode("utf-8-sig"))
+            if normalize and aid not in docs and aid in ("dance_composition", "art_direction", "drama_plan", "creative_context"):
+                candidate = copy.deepcopy(originals[aid])
+                if aid == "creative_context" or _normalize_design(aid, copy.deepcopy(candidate)):
+                    docs[aid] = candidate
+    if (set(docs) | set(expected)) - allowed:
+        raise ValueError("undeclared or non-authorable artifact")
+    for op in ops:
+        if isinstance(op, dict) and op.get("op") == "bind_asset" and "reference_map" in allowed:
+            if "reference_map" not in docs:
+                docs["reference_map"] = copy.deepcopy(originals["reference_map"])
+            _bind_asset(root, docs["reference_map"], op)
+            continue
+        if not isinstance(op, dict) or op.get("op") != "set" or set(op) - {"op", "target", "selector", "field", "value"}:
+            raise ValueError("only structured set operations are accepted")
+        aid = op["target"]
+        if aid not in allowed or aid not in docs and aid not in originals:
+            raise ValueError("unknown design target: " + str(aid))
+        if aid not in docs:
+            docs[aid] = copy.deepcopy(originals[aid])
+        parent, key = _select_field(docs[aid], op.get("selector"), op["field"])
+        parent[key] = op["value"]
+    with tempfile.TemporaryDirectory() as td:
+        for aid, doc in docs.items():
+            json.dumps(doc, allow_nan=False)
+            old = originals.get(aid)
+            if not isinstance(doc, dict):
+                raise ValueError("expected object: " + aid)
+            if aid == "creative_context":
+                if doc.get("task", {}).get("route") not in (None, route):
+                    raise ValueError("creative context route conflicts with project")
+                if doc.get("schema_version") != "creative-context/v2":
+                    if old == doc:
+                        continue
+                    raise ValueError("legacy context: use existing project migration")
+                if "computed" in doc and doc["computed"] != (old or {}).get("computed"):
+                    raise ValueError("computed is resolver-owned")
+                if old and "computed" in old:
+                    doc["computed"] = old["computed"]
+            if old is None and any(path[-1:] in (("user_confirmed",), ("identity_source",), ("approval",), ("approved",), ("receipt",))
+                                   and value for path, value in _guarded_fields(doc)):
+                raise ValueError("new approval requires the authorized review path")
+            n = _normalize_design(aid, doc)
+            if old is not None and dict(_guarded_fields(old)) != dict(_guarded_fields(doc)):
+                raise ValueError("locked decision or computed evidence changed: " + aid)
+            if n:
+                repaired[aid] = n
+            entry = entries[aid]
+            path = Path(td) / (aid + ".json")
+            path.write_bytes(_json_bytes(doc))
+            if aid == "creative_context":
+                result = resolve_context(root, path, stage="design", write=False)
+                if not result["ok"] or result["lock"]["state"] != "LOCKED":
+                    raise ValueError("context requires decision: " + str(result["errors"])[:500])
+                doc = result["context"]
+                prior = (old or {}).get("computed", {}).get("lock", {})
+                if prior.get("state") == "LOCKED" and prior.get("input_fingerprint") == result["fingerprint"]:
+                    doc["computed"]["lock"] = prior
+                previous = (old or {}).get("computed", {}).get("source_integrity", [])
+                latest = doc["computed"].get("source_integrity", [])
+                for before, after in zip(previous, latest):
+                    a, b = before.get("verification", {}), after.get("verification", {})
+                    if a.get("checked_at") and {**after, "verification": {**b, "checked_at": a["checked_at"]}} == before:
+                        b["checked_at"] = a["checked_at"]
+                path.write_bytes(_json_bytes(doc))
+            state, errors = cd.schema_check(path, entry.get("schema") or _DESIGN_SCHEMAS[aid])
+            if state != "VALID":
+                raise ValueError(f"{aid}: {state}: {errors[:3]}"[:900])
+            if doc != old:
+                outputs[entry["path"]] = _json_bytes(doc)
+    if any(path.resolve() != path or (path.read_bytes() if path.exists() else None) != data
+           for path, data in snapshot.items()):
+        raise ValueError("design changed during validation")
+    if write and outputs:
+        _atomic_commit(root, outputs)
+    return {"changed": list(outputs), "normalized": repaired, "applied": bool(write and outputs),
+            "recheck_from": "design" if outputs else None}

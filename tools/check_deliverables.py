@@ -29,6 +29,7 @@ gate-status/v3, legacy v1 contexts keep gate-status/v2.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import subprocess
 import argparse
 import hashlib
@@ -380,6 +381,17 @@ def eval_condition(cond: str, ctx: dict) -> bool:
     return ca.evaluate(node, ctx.get("fields") or {}) == ca.TRUE
 
 
+@lru_cache(maxsize=24)
+def _schema_doc(blob):
+    return json.loads(blob)
+
+
+@lru_cache(maxsize=24)
+def _pure_schema_errors(schema_bytes, data):
+    # Only self-contained JSON Schema checks. Never cache reviews, permissions or external refs.
+    return tuple(jsonschema.Draft202012Validator(_schema_doc(schema_bytes)).iter_errors(json.loads(data)))
+
+
 def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
     """Return (state, errors).  Errors carry JSON paths for repair-by-location."""
     if schema_rel is None:
@@ -387,17 +399,20 @@ def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
     if not HAVE_JSONSCHEMA:
         return "UNAVAILABLE", [{"path": "$", "message": "jsonschema not installed"}]
     try:
-        schema = load_json(ROOT / schema_rel)
-        instance = load_json(path)
-    except (OSError, ValueError) as exc:
+        schema_bytes = (ROOT / schema_rel).read_bytes()
+        schema = _schema_doc(schema_bytes)
+        data = path.read_bytes()
+        cached = b'"$ref"' not in schema_bytes and b'"$dynamicRef"' not in schema_bytes and len(data) < 1024 * 1024
+        instance = json.loads(data) if not cached or schema_rel == "schemas/drama-plan-v2.schema.json" else None
+        if cached:
+            failures = _pure_schema_errors(schema_bytes, data)
+        else:
+            resolver = jsonschema.RefResolver(base_uri=(ROOT / "schemas").as_uri() + "/", referrer=schema)
+            validator = jsonschema.Draft202012Validator(schema, resolver=resolver)
+            failures = validator.iter_errors(instance)
+        errors = sorted(failures, key=lambda e: (list(e.absolute_path), list(e.absolute_schema_path)))
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
         return "UNAVAILABLE", [{"path": "$", "message": f"cannot load schema/instance: {exc}"}]
-    try:
-        resolver = jsonschema.RefResolver(base_uri=(ROOT / "schemas").as_uri() + "/", referrer=schema)
-        validator = jsonschema.Draft202012Validator(schema, resolver=resolver)
-    except Exception:
-        validator = jsonschema.Draft202012Validator(schema)
-    errors = sorted(validator.iter_errors(instance),
-                    key=lambda e: (list(e.absolute_path), list(e.absolute_schema_path)))
     if not errors and schema_rel == "schemas/drama-plan-v2.schema.json":
         from drama_timeline import timeline_errors
         conflicts = timeline_errors(instance)
@@ -1291,10 +1306,7 @@ def main(argv=None) -> int:
                 print("CONTRACT_NOT_RUN: generated gate-status/v3 is invalid: "
                       + "; ".join(bad[:3]), file=sys.stderr)
                 return 3
-            target = root / "task" / "gate-status.json"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps(gs, ensure_ascii=False, indent=2) + "\n",
-                              encoding="utf-8")
+            reading_receipt._atomic_write(root / "task/gate-status.json", gs)
         else:
             # Legacy v1 context: keep the v2 record until the project migrates
             # to creative-context/v2.  New projects never take this branch.
@@ -1309,8 +1321,7 @@ def main(argv=None) -> int:
                           "reasons": ["产物合同检查（存在/数量/schema/引用/新鲜度/禁用）；艺术审核与最终交付由人判定"]},
                 "generated_at": now,
             }
-            (root / "task" / "gate-status.json").write_text(
-                json.dumps(gs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            reading_receipt._atomic_write(root / "task/gate-status.json", gs)
 
     if a.json:
         print(json.dumps(contract_result, ensure_ascii=False, indent=2))

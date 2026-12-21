@@ -800,3 +800,14 @@ python scripts/h3av.py audio music-source --project P --id theme --target game
 ```
 
 舞蹈输出真实母带路径与绑定源 SHA 的分析文件（复用现有音乐分析器），交给现有全曲分析和编舞（实测 BPM/拍点，不拿标称 BPM 切段；BPM 估算保留倍速/半速候选）。短剧返回可填入 audio_direction 的配乐对象，按现有声音时间轴混音并核对对白避让与跨场续播（素材不足时拒绝续播而非自动循环），不默认所有短剧都要配乐，也不把音乐情绪自动转成视觉打光/场景/天气。游戏生成节点可用的 WAV 相对路径；节点切换/读档行为之外，还要检查循环接缝的客观 PCM 连续性（首尾振幅不连续不等于无缝循环，听感仍须试听）。动作迁移没有独立 `music-source` 目标：默认保留源视频原声；确需替换音乐时用现有 `audio mux --video ... --replace-audio` 并核对视频流与动作时间轴未变，动作节奏匹配需业务实测。以上操作不自动提交视频任务。短剧按需在音乐对象设置 production_prompt 与可选 production_lyrics，音效保持原生优先。已有母带直接登记交接，不重新生成。外部 ACE 服务由用户掌控，不擅自停止（当前只停本次自启且原本未运行的服务）；本机显存与 Tela 争用时先等待或提示。
+
+## 批量设计与阶段推进
+
+以下命令接在 `python scripts/h3av.py` 之后，P 是工程根目录。已有工程先 inspect。用 `task next P --json --brief` 定位，按返回的分区命令补齐依据。`reading plan --project P --stage design --brief` 仅列核心、焦点来源及版本差异。已知标题可用 `reading page --project P --stage design --path PATH --section 阶段执行卡 --text`，按游标续读。相同指纹只表示内容未变。
+
+- 一次设计用 `{"artifacts":{"storyboard":完整母稿对象,"dance_composition":完整母稿对象}}` 的结构。键是当前路线的合同 ID，用 `inspect --project P --contracts` 查询。舞蹈还可提交 creative_context、reference_map、music_analysis 与 art_direction。允许部分提交。提供创作内容及真实素材事实，省略 computed。
+- 局部变更示例为 `{"operations":[{"op":"set","target":"storyboard","selector":{"shot_id":"SEG01-SH01"},"field":"music_event","value":"重拍落在回身时"}]}`。set 只改已有字段，选择器用唯一的 shot_id、segment_id、motion_id 或 scene_id。按需附 expected_sha256 对象对照原文件字节指纹。bind_asset 使用 target 段号、asset_id、role，仅限已登记、明确授权该段且角色用途相符的图。
+- `project apply P --file changes.json --plan` 预览，去掉 --plan 提交。只接受合同内的设计源，按 Schema 预校验，失败回滚。提交不代表阶段通过。文件名用 `-` 可从标准输入传入，无需在工程保留变更单。
+- `task advance P --until design --file changes.json --json` 合并提交、派生上下文与阶段检查。已有母稿省略 --file。原创动作缺省 source 补 null，停顿字符串列表按原顺序换行合为正文。缺失的创作、引用或授权仍交主窗口。--refresh-sources 只用于已重读且已登记阶段的来源刷新，不替代首次 reading open。--details 展开全部问题。
+- `task advance P --until prompts --json` 受工程交付上限约束，进入提示词阶段前才编译相应派生产物。遇到写词或独立审核需求时停下。generate 工程获准构建后可加 `--until preflight --prepare` 复用工程准备入口。此命令不启动生成。
+- `check --project P --changed --parallel` 对照上次门禁检查局部变化，正式交付仍执行完整门禁。性能摘要见 `metrics --project P`，开发侧静态清单见 `metrics --repo`。

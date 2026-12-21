@@ -6,6 +6,7 @@ Only the current progressive receipt is produced or accepted.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -48,8 +49,14 @@ def _atomic_write(path: Path, doc: dict) -> None:
             pass
 
 
+@lru_cache(maxsize=4)
+def _parsed(source: bytes):
+    """Read-only in-process metadata. The bytes are the cache key, never mtime alone."""
+    return json.loads(source)
+
+
 def load_contract() -> dict:
-    return json.loads((REPO / CONTRACT_REL).read_text(encoding="utf-8"))
+    return json.loads((REPO / CONTRACT_REL).read_bytes())
 
 
 def contract_sha256() -> str:
@@ -58,7 +65,7 @@ def contract_sha256() -> str:
 
 
 def route_director(route: str) -> str:
-    units = json.loads((REPO / "core/quality/route-units.json").read_text(encoding="utf-8"))
+    units = _parsed((REPO / "core/quality/route-units.json").read_bytes())
     return units["routes"][route]["director"]
 
 
@@ -364,7 +371,7 @@ def reading_plan(root, route, stage, scope=None):
     # narrow ambiguous inputs or authorize stage registration.
     scope = ("unknown" if scope is None and scope_info["reasons"]
              else query_scope(scope_info, scope))
-    contract_doc = load_contract()
+    contract_doc = _parsed((REPO / CONTRACT_REL).read_bytes())
     policy = contract_doc.get("progressive", {})
     import knowledge_architecture as ka
     kres = ka.resolve(route, root=root, contract=contract_doc)
@@ -488,7 +495,38 @@ def reading_plan(root, route, stage, scope=None):
     return plan
 
 
+def source_index(plan, root=None):
+    """Only applicable primary and focus sources. No registration or presumed understanding."""
+    stored = {}
+    if root and (Path(root) / RECEIPT_REL).is_file():
+        try:
+            receipt = json.loads((Path(root) / RECEIPT_REL).read_bytes())
+            if receipt.get("route") == plan["route"]:
+                stage = receipt["stages"][plan["stage"]]
+                stored = {r["path"]: r["sha256"] for group in ("files", "detail_sources")
+                          for r in stage.get(group, [])}
+        except (KeyError, ValueError, AttributeError, TypeError):
+            stored = {}
+    rows = []
+    for row in plan["current"] + plan.get("focus_sources", []):
+        path = row["path"]
+        source = (REPO / path).resolve()
+        source.relative_to(REPO.resolve())
+        data, lines = _normalized(source)
+        digest = _sha(data)
+        rows.append({"path": path, "sha256": digest, "lines": lines, "bytes": len(data),
+                     "state": ("UNREGISTERED" if path not in stored else
+                               "UNCHANGED" if stored[path] == digest else "CHANGED")})
+    return {"route": plan["route"], "stage": plan["stage"], "director": plan.get("director"),
+            "sources": rows, "text_provided": False}
+
+
 def _outline(lines):
+    return list(_heading_index(tuple(lines)))
+
+
+@lru_cache(maxsize=16)
+def _heading_index(lines):
     """Map ATX headings to inclusive source ranges, skipping fenced examples."""
     headings, stack = [], []
     fence = None
@@ -512,7 +550,7 @@ def _outline(lines):
             headings.append(entry)
     if lines and (not headings or headings[0][0] > 1):
         headings.insert(0, [1, headings[0][0]-1 if headings else len(lines), "正文开头"])
-    return [f"{start}-{end} {title}\n".encode() for start, end, title in headings]
+    return tuple(f"{start}-{end} {title}\n".encode() for start, end, title in headings)
 
 
 def motion_library_index():
@@ -571,7 +609,7 @@ def adopted_motion_sources(composition, *, include_text=False):
     return result
 
 
-def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, cursor=None, *, outline=False):
+def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, cursor=None, *, outline=False, section=None):
     """Read a bounded UTF-8 slice. Cursors bind the normalized file, range and route."""
     allowed = {item["path"] for key in ("current", "on_demand") for item in plan[key]}
     if path not in allowed:
@@ -584,6 +622,17 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
         raise ValueError("max-bytes must be 1..65536 and max-lines 1..1000")
     identity = _sha(data)
     binding = _sha(json.dumps([plan["route"], plan["stage"], path, identity]).encode())
+    if section:
+        if outline or cursor or start != 1 or end is not None:
+            raise ValueError("section conflicts with outline, cursor or range")
+        matches = []
+        for entry in _outline(lines):
+            span, title = entry.decode("utf8").strip().split(" ", 1)
+            if title == section or title.lstrip("# ") == section:
+                matches.append(tuple(map(int, span.split("-"))))
+        if len(matches) != 1:
+            raise ValueError("section missing or ambiguous; use --outline and an explicit range")
+        start, end = matches[0]
     if outline:
         lines = _outline(lines)
         binding = _sha(("outline:" + binding).encode())
@@ -597,9 +646,23 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
     if not 1 <= start <= end <= len(lines) or not 0 <= offset < len(lines[start-1]):
         raise ValueError("invalid reading range")
     lines[start-1][:offset].decode("utf8")
+    # If a complete preceding section fits, leave the next heading for its own page.
+    # Long opening sections still use byte-exact cursors, including inside one line.
+    cutoff = min(end, start + max_lines - 1)
+    if not outline and not offset and path.endswith(".md"):
+        consumed = 0
+        boundary = None
+        for pos in range(start, cutoff + 1):
+            if pos > start and lines[pos-1].startswith(b"#") and consumed >= max_bytes // 2:
+                boundary = pos - 1
+            consumed += len(lines[pos-1])
+            if consumed > max_bytes:
+                if boundary:
+                    cutoff = boundary
+                break
     page = bytearray()
     line = start
-    while line <= min(end, start + max_lines - 1) and len(page) < max_bytes:
+    while line <= cutoff and len(page) < max_bytes:
         remaining = lines[line-1][offset:]
         chunk = remaining[:max_bytes-len(page)].decode("utf8", errors="ignore").encode("utf8")
         page.extend(chunk)

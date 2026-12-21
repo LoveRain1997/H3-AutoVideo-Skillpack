@@ -101,6 +101,8 @@ def registry_path() -> Path:
 
 def load_sibling(name: str):
     """加载同目录的 tools/ 模块（不靠 sys.path）。"""
+    if globals().get("cli_host") is not None:
+        return cli_host.load_tool(name)
     path = Path(__file__).resolve().parent / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"_h3_{name}", path)
     mod = importlib.util.module_from_spec(spec)
@@ -701,7 +703,7 @@ def cmd_project_prepare(args) -> int:
         return finish("CREATIVE_DECISION_REQUIRED", "CREATIVE_DECISION_REQUIRED")
 
     # 5) Build（原子编译现有工程；失败按合同/能力分类）。
-    bld = _prep_run([py, h3av, "build", str(root), "--json"], root, timeout=420)
+    bld = _prep_run([py, h3av, "build", "--project", str(root), "--json"], root, timeout=420)
     bj = _prep_json(bld)
     steps.append({"step": "build", "status": "ok" if bld["code"] == 0 else "blocked",
                   "code": bld["code"], "detail": (bld["stdout"] + bld["stderr"])[-2000:]})
@@ -2694,6 +2696,9 @@ def _emit_task_next(args, doc, lines):
     }
     if section:
         doc = {k: doc[k] for k in ("route", "stage", "action", "delivery_scope", *section_keys[section]) if k in doc}
+    if getattr(args, "brief", False) and not section:
+        print(json.dumps({"agent_head": head}, ensure_ascii=False, separators=(",", ":")))
+        return
     if getattr(args, "json", False):
         # Keep ordinary JSON compatibility; only the head is compact.
         body = json.dumps(doc, ensure_ascii=False, indent=2)
@@ -2710,12 +2715,113 @@ def _emit_task_next(args, doc, lines):
                 print(line)
 
 
+def _design_transaction(args, project, route):
+    import artifact_compiler
+    data = {}
+    if args.file:
+        data = json.load(sys.stdin) if args.file == "-" else json.loads(Path(args.file).read_text(encoding="utf-8-sig"))
+    return artifact_compiler.apply_design(project, route, data, write=not args.plan, normalize=True)
+
+
+def cmd_project_apply(args):
+    import contract_service
+    project = project_path(args.dir).resolve(strict=True)
+    try:
+        if task_control.active_tasks(project):
+            raise ValueError("active task; inspect task status before editing")
+        route = contract_service.detect_route(project)
+        if route not in contract_service.ROUTES:
+            raise ValueError("unknown route")
+        changes = _design_transaction(args, project, route)
+    except (KeyError, ValueError, TypeError, AttributeError, RuntimeError, OSError) as exc:
+        print(json.dumps({"status": "BLOCKED", "code": "E_DESIGN_TRANSACTION", "reason": str(exc)[:900]},
+                         ensure_ascii=False))
+        return 1
+    print(json.dumps({"status": "PLANNED" if args.plan else "APPLIED", "route": route,
+                      "full_gate": False, **changes}, ensure_ascii=False))
+    return 0
+
+
+def _advance_result(args, doc):
+    action = doc["action"]
+    stage = doc.get("stage")
+    issues = doc.get("issues", [])
+    reason = {"DELIVER": "COMPLETED", "REVIEW_EXECUTION_AUTHORIZATION": "NEEDS_USER_AUTHORIZATION",
+              "DECLARE_SCOPE": "NEEDS_USER_AUTHORIZATION", "INSPECT_RUNNING_TASK": "NEEDS_USER_AUTHORIZATION",
+              "READ": "NEEDS_SOURCE_READING", "RESOLVE_DEPENDENCIES": "NEEDS_DEPENDENCY",
+              "PERFORM_SEMANTIC_REVIEW": "NEEDS_SEMANTIC_REVIEW",
+              "PLAN": "PLANNED", "INTERNAL_ERROR": "INTERNAL_ERROR"}.get(action, "NEEDS_CREATIVE_DECISION")
+    if action == "REPAIR" and stage == "prompts" and any(
+            i.get("artifact_id") == "prompts" or str(i.get("path", "")).startswith("prompts/") for i in issues):
+        reason = "NEEDS_PROMPT_AUTHORING"
+    if action == "REPAIR" and any(i.get("code") == "E_ARTIFACT_MISSING" for i in issues):
+        reason = "NEEDS_PROMPT_AUTHORING" if stage == "prompts" else "NEEDS_CREATIVE_DESIGN"
+    if action in ("CONFIRM_ENGINE", "RESOLVE_ENGINE", "PREPARE_AUTHORIZATION"):
+        reason = "NEEDS_USER_AUTHORIZATION"
+    if action == "REPAIR" and any("STORYBOARD_PREVIEW" in i.get("code", "") for i in issues):
+        reason = "NEEDS_USER_AUTHORIZATION"
+    groups = {}
+    for issue in issues:
+        key = (issue.get("code"), issue.get("artifact_id") or issue.get("path"))
+        if key not in groups:
+            groups[key] = {k: str(issue[k])[:220] for k in ("code", "artifact_id", "path", "reason", "action", "location")
+                           if issue.get(k)}
+            groups[key]["count"] = 0
+        groups[key]["count"] += 1
+    output = {k: doc[k] for k in ("route", "director", "stage", "delivery_scope", "verified", "changes",
+                                    "registered", "derived", "status") if k in doc}
+    output.update(stop_reason=reason, action=action, issue_count=len(issues),
+                  issues=issues if args.details else list(groups.values())[:4])
+    if reason not in ("COMPLETED", "PLANNED"):
+        output["query"] = doc["next_query"]
+    rendered = json.dumps(output, ensure_ascii=False, separators=(",", ":"))
+    if getattr(args, "_metric", None) is not None:
+        args._metric.update(bytes_out=len(rendered.encode("utf-8")), stop_reason=reason,
+                            stage=stage, issue_count=len(issues), route=doc.get("route"))
+        if "check_deliverables" in sys.modules:
+            cache = sys.modules["check_deliverables"]._pure_schema_errors.cache_info()
+            args._metric.update(schema_hits=cache.hits, schema_misses=cache.misses)
+    print(rendered)
+    return 3 if reason == "INTERNAL_ERROR" or doc.get("status") == "NOT_RUN" else (
+        0 if reason in ("COMPLETED", "PLANNED") else 1)
+
+
+def _refresh_registered(project, route, through):
+    import reading_receipt as reading
+    receipt = project / reading.RECEIPT_REL
+    if not receipt.is_file():
+        return []
+    doc = json.loads(receipt.read_text(encoding="utf-8"))
+    task_type = reading.detect_task_type(project, route)
+    if (doc.get("route"), doc.get("task_type"), doc.get("schema_version")) != (route, task_type, reading.SCHEMA):
+        raise ValueError("receipt belongs to a different task; inspect before resetting intake")
+    identity = reading._identity(route, task_type)
+    existing = doc.get("stages", {})
+    updates = {}
+    for stage in reading.STAGES[:reading.STAGES.index(through) + 1]:
+        if stage not in existing:
+            break
+        updates[stage] = reading.stage_record(project, route, stage)
+    changed = [s for s in updates if updates[s] != existing[s]]
+    # Never migrate unrelated or unregistered stages to a changed route contract.
+    if not reading._identity_compatible(doc, identity):
+        existing = {}
+        changed = list(updates)
+    if changed:
+        reading._atomic_write(receipt, {**identity, "generated_at": reading.now(),
+                                        "stages": {**existing, **updates}})
+    return changed
+
+
 def cmd_task_next(args, project: Path) -> int:
     """Recompute a read-only next action. Never trust a saved stage label."""
     import reading_receipt as reading
-    spec = importlib.util.spec_from_file_location("_h3av_next", REPO / "scripts/h3av.py")
-    cli = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cli)
+    cli = globals().get("cli_host")
+    if cli is None:
+        spec = importlib.util.spec_from_file_location("_h3av_next", REPO / "scripts/h3av.py")
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+    advance = getattr(args, "task_cmd", None) == "advance"
     route, source = cli.gate_detect_route(project)
     command = f'"{sys.executable}" "{REPO / "scripts/h3av.py"}"'
     qproject = f'"{project}"'
@@ -2723,6 +2829,8 @@ def cmd_task_next(args, project: Path) -> int:
     if args.scope:
         query += f" --scope {args.scope}"
     doc = {"route": route, "route_source": source, "verified": [], "issues": [], "next_query": query}
+    if advance and route not in reading.load_contract()["routes"]:
+        return _advance_result(args, dict(doc, action="ROUTE"))
     if route not in reading.load_contract()["routes"]:
         doc.update(action="ROUTE", stage="intake", guide="skills/intent-router/SKILL.md")
         lines = ["先确认业务路线，见 skills/intent-router/SKILL.md"]
@@ -2739,6 +2847,8 @@ def cmd_task_next(args, project: Path) -> int:
                    requested_scope=args.scope, scope_declarations=scope_info["declarations"],
                    issues=[{"code": "E_DELIVERY_SCOPE_CONFLICT", "reason": str(exc),
                             "action": "Confirm the requested deliverable with the user and reconcile existing project declarations; scope is not generation authorization."}])
+        if advance:
+            return _advance_result(args, doc)
         lines = [str(exc)]
         _attach_recovery(args, project, doc, lines)
         _emit_task_next(args, doc, lines)
@@ -2757,10 +2867,30 @@ def cmd_task_next(args, project: Path) -> int:
                                     for row in tasks],
                    note="Active or stale task records require inspection before edits, rebuild or duplicate launch. "
                         "This query does not resume, stop, reset or declare completion.")
+        if advance:
+            return _advance_result(args, doc)
         lines = ["已有活动任务记录；先查 task status/logs，不自动重启或清除状态"] + doc["status_commands"]
         _attach_recovery(args, project, doc, lines)
         _emit_task_next(args, doc, lines)
         return 0
+    limit = stop[scope]
+    if advance:
+        doc["director"] = reading.route_director(route)
+        if args.until and reading.STAGES.index(args.until) < reading.STAGES.index(limit):
+            limit = args.until
+        doc["stage"] = "design"
+        if args.prepare and limit != "preflight":
+            return _advance_result(args, dict(doc, action="DECLARE_SCOPE", issues=[
+                {"code": "E_DELIVERY_SCOPE_BLOCKED", "reason": "--prepare requires generate scope and preflight limit"}]))
+        try:
+            doc["changes"] = _design_transaction(args, project, route)
+            if args.plan:
+                return _advance_result(args, dict(doc, action="PLAN"))
+            if args.refresh_sources:
+                doc["registered"] = _refresh_registered(project, route, limit)
+        except (OSError, ValueError, KeyError, AttributeError, TypeError, RuntimeError) as exc:
+            return _advance_result(args, dict(doc, action="REPAIR", issues=[
+                {"code": "E_DESIGN_TRANSACTION", "reason": str(exc)}]))
     if route == "drama":
         doc["storyboard"] = {
             "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
@@ -2798,6 +2928,27 @@ def cmd_task_next(args, project: Path) -> int:
                 break
         if stage == "intake":
             continue
+        if stage == "capability" and advance and args.prepare:
+            # This explicit option uses the existing non-generating preparation path.
+            missing = cli._gate_reading_check(project, route, "preflight")
+            if missing:
+                doc.update(action="READ", issues=missing)
+                break
+            code, output, err = cli._internal_json(cmd_project_prepare, argparse.Namespace(
+                dir=str(project), plan=False, json=True))
+            try:
+                result = json.loads(output)
+            except ValueError:
+                return _advance_result(args, dict(doc, action="INTERNAL_ERROR", issues=[
+                    {"code": "E_PREPARE_RESPONSE", "reason": err[-600:]}]))
+            if code or result.get("status") != "READY":
+                doc.update(action={"USER_DECISION_REQUIRED": "PREPARE_AUTHORIZATION",
+                                   "CREATIVE_DECISION_REQUIRED": "REPAIR"}.get(result.get("status"), "RESOLVE_DEPENDENCIES"),
+                           issues=result.get("issues") or [])
+                break
+            doc.update(stage="preflight", action="REVIEW_EXECUTION_AUTHORIZATION")
+            doc["verified"].extend(["capability", "build", "preflight"])
+            break
         if stage == "capability":
             issues = cli.capability_gate(project)
             if issues:
@@ -2805,9 +2956,7 @@ def cmd_task_next(args, project: Path) -> int:
                 break
         else:
             try:
-                code, output, err = cli._gate_run_tool(
-                    REPO / "scripts/h3av.py", "check", "--project", project,
-                    "--stage", stage, "--json", "--no-write")
+                code, output, err = cli.check_stage_json(project, stage, no_write=not advance)
             except OSError as exc:
                 code, output, err = 3, "", str(exc)
             try:
@@ -2847,16 +2996,28 @@ def cmd_task_next(args, project: Path) -> int:
                     doc.update(action="REBUILD", issues=issues)
                     break
         doc["verified"].append(stage)
-        if stage == stop[scope]:
-            doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if scope == "generate" else "DELIVER"
+        if advance and stage == "design" and limit != "design":
+            import artifact_compiler
+            derived = artifact_compiler.compile_target(project, route)
+            doc["derived"] = derived["status"]
+            if derived["status"] not in ("COMPILED", "UNCHANGED"):
+                doc.update(action="REPAIR", issues=derived.get("issues", []))
+                break
+        if stage == limit:
+            doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if limit == "preflight" else "DELIVER"
             break
 
+    if advance:
+        return _advance_result(args, doc)
     plan = reading.reading_plan(project, route, stage, scope)
     doc["platform"] = plan["platform"]
     doc["director"] = plan.get("director")
     doc["materials"] = plan["current"]
     doc["reference_materials"] = plan["on_demand"]
     doc["focus_sources"] = plan.get("focus_sources", [])
+    if getattr(args, "brief", False) and not args.section:
+        _emit_task_next(args, doc, [])
+        return 0
     if not getattr(args, "metadata_only", False) and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION"):
         try:
             # Explicit source requests always return the original pages. A verified
@@ -3007,6 +3168,17 @@ def cmd_task_next(args, project: Path) -> int:
 
 def cmd_task(args) -> int:
     project = project_path(args.dir)
+    if args.task_cmd == "advance":
+        if not project.is_dir():
+            raise ValueError("project not found")
+        import run_metrics
+        if args.plan:
+            return cmd_task_next(args, project)
+        with run_metrics.timed(project, "task_advance", until=args.until) as metric:
+            args._metric = metric
+            code = cmd_task_next(args, project)
+            metric["exit_code"] = code
+            return code
     if args.task_cmd == "next":
         if not project.is_dir():
             raise ValueError(f"工程目录不存在：{project}")
@@ -3096,6 +3268,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add_json(sub.add_parser("project", help="工程登记与状态"))
     psub = p.add_subparsers(dest="sub", required=True)
+    batch = add_json(psub.add_parser("apply", help="按合同批量校验与提交设计源，绝不签发审核"))
+    batch.add_argument("dir")
+    batch.add_argument("--file", required=True, help="JSON 文件或 - 表示 stdin")
+    batch.add_argument("--plan", action="store_true")
     pe = add_json(psub.add_parser("edit", help="从标准输入读取 JSON，校验、保存或撤销分段源文件修改"))
     pe.add_argument("dir")
     pe.add_argument("--job", required=True)
@@ -3277,11 +3453,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     t = add_json(sub.add_parser("task", help="工程任务生命周期"))
     tsub = t.add_subparsers(dest="task_cmd", required=True)
+    advance = add_json(tsub.add_parser("advance", help="按工程交付上限推进到指定阶段，不启动引擎"))
+    advance.add_argument("dir")
+    advance.add_argument("--until", choices=("design", "prompts", "capability", "build", "preflight"))
+    advance.add_argument("--file", help="可选批量设计输入或 - 表示 stdin")
+    advance.add_argument("--plan", action="store_true", help="仅预览设计变更，不写工程")
+    advance.add_argument("--refresh-sources", action="store_true", help="仅刷新已登记阶段的来源身份，不证明理解或审核")
+    advance.add_argument("--prepare", action="store_true", help="generate 范围内显式执行工程准备与预检，不生成")
+    advance.add_argument("--details", action="store_true")
+    advance.set_defaults(scope=None)
     tn = add_json(tsub.add_parser("next", help="按工程事实查询下一步，不写文件、不启动任务"))
     tn.add_argument("dir")
     tn.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
     tn.add_argument("--section", choices=("recovery", "sources", "repair", "capabilities", "review"),
                     help="只输出指定上下文分区与首屏导航；不代替阅读或授权")
+    tn.add_argument("--brief", action="store_true", help="只输出 agent_head 和分区查询")
     tn.add_argument("--metadata-only", action="store_true", help="只查询阶段状态和导航，不返回核心正文、工程恢复内容（非阅读）")
     ts = add_json(tsub.add_parser("start", help="后台启动构建/生成任务"))
     ts.add_argument("dir")
@@ -3348,7 +3534,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     try:
         if args.cmd == "project":
-            return {"edit": cmd_project_edit, "list": cmd_project_list, "add": cmd_project_add,
+            return {"apply": cmd_project_apply, "edit": cmd_project_edit, "list": cmd_project_list, "add": cmd_project_add,
                     "create": cmd_project_create, "run": cmd_project_run,
                     "sync-runtime": cmd_project_sync_runtime,
                     "prepare": cmd_project_prepare,

@@ -143,6 +143,8 @@ def rel(root: Path, path: Path) -> str:
 
 
 def write_atomic(path: Path, text: str) -> None:
+    if path.is_file() and path.read_bytes() == text.encode("utf-8"):
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
     try:
@@ -1410,8 +1412,16 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
                 result["backup"] = "task/build-config.bak.json"
             write_atomic(cfg_path, new_text)
         trace_path = root / "task" / "build-config.source.json"
-        write_atomic(trace_path, json.dumps(trace, ensure_ascii=False, indent=2) + "\n")
-        result["written"] = [rel(root, cfg_path), rel(root, trace_path)]
+        result["written"] = [rel(root, cfg_path)] if old != new_text else []
+        try:
+            previous_trace = json.loads(trace_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            previous_trace = None
+        if isinstance(previous_trace, dict) and {**trace, "generated_at": previous_trace.get("generated_at")} == previous_trace:
+            result["trace"] = previous_trace
+        else:
+            write_atomic(trace_path, json.dumps(trace, ensure_ascii=False, indent=2) + "\n")
+            result["written"].append(rel(root, trace_path))
         if derived_doc is not None:
             seg_path = root / DEFAULT_FILES["segment_plan"]
             old_seg = seg_path.read_text(encoding="utf-8-sig") if seg_path.is_file() else ""
@@ -1421,7 +1431,7 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
                     write_atomic(root / "task" / "segment-plan.bak.json", old_seg)
                     result["segment_plan_backup"] = "task/segment-plan.bak.json"
                 write_atomic(seg_path, new_seg)
-            result["written"].append(rel(root, seg_path))
+                result["written"].append(rel(root, seg_path))
         if preflight:
             build = root / "task" / "build.py"
             if not build.is_file():
