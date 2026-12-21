@@ -65,7 +65,9 @@ def summary(root) -> dict:
             with source.open(encoding="utf-8", errors="replace") as stream:
                 tail.extend(stream)
     seen = set()
-    out.update(source_bytes=0, repeated_source_bytes=0)
+    out.update(source_bytes=0, repeated_source_bytes=0,
+               context_files_read=0, context_bytes_read=0,
+               context_reused_reads=0, context_memo_hits=0)
     for line in tail:
         try:
             row = json.loads(line)
@@ -96,6 +98,10 @@ def summary(root) -> dict:
         for key in ("schema_hits", "schema_misses"):
             if isinstance(row.get(key), int):
                 bucket[key] = bucket.get(key, 0) + row[key]
+        for key in ("context_files_read", "context_bytes_read",
+                    "context_reused_reads", "context_memo_hits"):
+            if isinstance(row.get(key), int):
+                out[key] += row[key]
         out["local_blocked"] += 1 if row.get("state") == "BLOCKED" else 0
     return out
 

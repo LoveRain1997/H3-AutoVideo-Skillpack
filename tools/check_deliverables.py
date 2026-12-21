@@ -43,6 +43,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import condition_ast as ca
+import execution_context as exec_ctx
 import creative_context_resolver as ccr
 import director_intent as director_intent_helper
 import gate_status
@@ -66,7 +67,7 @@ except ImportError:
 
 
 def sha256_of(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
+    return exec_ctx.digest(p)
 
 
 def prompt_set_digest(root: Path, route: str | None = None) -> str | None:
@@ -86,7 +87,7 @@ def prompt_set_digest(root: Path, route: str | None = None) -> str | None:
     h = hashlib.sha256()
     for p in files:
         rel = p.relative_to(root).as_posix().encode("utf-8")
-        data = p.read_bytes().replace(b"\r\n", b"\n")
+        data = exec_ctx.read_bytes(p).replace(b"\r\n", b"\n")
         h.update(rel + b"\0" + data + b"\0")
     return h.hexdigest()
 
@@ -139,7 +140,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             else:
                 if not path.resolve().is_relative_to(root):
                     raise ValueError(f"music audit basis escapes project: {rel}")
-                data = path.read_bytes().replace(b"\r\n", b"\n")
+                data = exec_ctx.read_bytes(path).replace(b"\r\n", b"\n")
                 rows.append({"artifact_id": "music_plan", "path": rel, "state": "PRESENT",
                              "sha256": digest_bytes(data)})
         try:
@@ -155,7 +156,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 "error": exc.as_dict(),
             }
         policy_hash = digest_bytes(canonical({
-            rel: digest_bytes((ROOT / rel).read_bytes().replace(b"\r\n", b"\n"))
+            rel: digest_bytes(exec_ctx.read_bytes(ROOT / rel).replace(b"\r\n", b"\n"))
             for rel in policy_paths}))
         payload = {"route": "music", "material_state": "NOT_APPLICABLE",
                    "inputs": rows, "director_intent": intent_resolution,
@@ -206,7 +207,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         for f in files:
             if not f.resolve().is_relative_to(root):
                 raise ValueError(f"audit basis escapes project: {f}")
-            data = f.read_bytes().replace(b"\r\n", b"\n")
+            data = exec_ctx.read_bytes(f).replace(b"\r\n", b"\n")
             if aid == "creative_context":
                 declaration = json.loads(data)
                 # Computed resolver timestamps/locks are not creative changes.
@@ -238,7 +239,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             row = {"artifact_id": "galgame_review_input", "path": rel,
                    "state": "PRESENT" if path.is_file() else "ABSENT"}
             if path.is_file():
-                blob = path.read_bytes().replace(b"\r\n", b"\n")
+                blob = exec_ctx.read_bytes(path).replace(b"\r\n", b"\n")
                 if path.suffix.lower() == ".json":
                     try:
                         blob = canonical(json.loads(blob))
@@ -332,7 +333,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
 
 
 def load_json(p: Path):
-    return json.loads(p.read_text(encoding="utf-8"))
+    return json.loads(exec_ctx.read_bytes(p).decode("utf-8"))
 
 
 class Result:

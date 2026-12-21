@@ -14,6 +14,7 @@ It never decides choreography, camera, story or aesthetic content.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -34,7 +35,8 @@ def _sha_bytes(data: bytes) -> str:
 
 
 def _sha_file(path: Path) -> str:
-    return _sha_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+    import execution_context as exec_ctx
+    return exec_ctx.digest(path, normalized=True)
 
 
 def _snapshot(paths: list[Path]) -> dict[str, str]:
@@ -79,8 +81,9 @@ def _validate_dance(root: Path) -> tuple[str, list[dict], list[Path]]:
     if issues:
         return "BLOCKED", issues, inputs
     try:
-        sb = json.loads(inputs[0].read_text(encoding="utf-8"))
-        comp = json.loads(inputs[1].read_text(encoding="utf-8"))
+        import execution_context as exec_ctx
+        sb = json.loads(exec_ctx.read_bytes(inputs[0]).decode("utf-8"))
+        comp = json.loads(exec_ctx.read_bytes(inputs[1]).decode("utf-8"))
     except (OSError, ValueError) as exc:
         return "BLOCKED", [{"code": "E_ARTIFACT_UNREADABLE", "path": "task/storyboard.json",
                             "reason": str(exc), "repair_class": "requires_author",
@@ -339,7 +342,13 @@ def compile_target(root: Path, route: str, target: str | None = None, *, write: 
         return {**base, "status": status, "outputs": [], "issues": issues,
                 "written": False}
     before = _snapshot(inputs)
-    compute_state, compute_issues, raw = COMPUTERS[route](root)
+    import execution_context as exec_ctx
+    cycle = exec_ctx.current()
+    if cycle is not None:
+        compute_state, compute_issues, raw = copy.deepcopy(cycle.memo(
+            ("compile_compute", str(root), route, target), inputs, lambda: COMPUTERS[route](root)))
+    else:
+        compute_state, compute_issues, raw = COMPUTERS[route](root)
     if compute_state != "READY":
         return {**base, "status": compute_state, "outputs": [], "issues": compute_issues,
                 "written": False}

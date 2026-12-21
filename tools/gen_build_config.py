@@ -42,6 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from h3_rules.prompt_contract import parse_prompt  # noqa: E402
 from engine_limits import limits_for  # noqa: E402
+import execution_context as exec_ctx  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = REPO / "schemas" / "build-config.schema.json"
@@ -70,7 +71,7 @@ class GenError(Exception):
 
 def read_json(path: Path, label: str):
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        return json.loads(exec_ctx.read_bytes(path).decode("utf-8-sig"))
     except FileNotFoundError:
         raise GenError(f"{label} 不存在：{path}")
     except ValueError as exc:
@@ -132,7 +133,7 @@ def capability_resolution_trace(root: Path, engine: str,
 
 
 def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return exec_ctx.digest(path)
 
 
 def rel(root: Path, path: Path) -> str:
@@ -1193,6 +1194,97 @@ def apply_sigma_schedule(root: Path, cfg: dict, errors: list[str],
         f"图签名 {ledger['sigma_trace']['graph_signature']}）")
 
 
+_PROJECT_PATH_OVERRIDE_KEYS = {"audio_file", "audio_driver_file", "ref_files", "video_ref", "source_start"}
+
+
+def _read_trace(root: Path) -> dict:
+    trace = root / "task/build-config.source.json"
+    if not trace.is_file():
+        return {}
+    try:
+        doc = json.loads(trace.read_text(encoding="utf-8-sig"))
+        return doc if isinstance(doc, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _stable_project_id(root: Path) -> str | None:
+    try:
+        manifest = json.loads((root / "project.manifest.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(manifest, dict):
+        value = manifest.get("project_id")
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def resolve_config_identity(root: Path, cfg: dict, manifest: dict, trace: dict) -> tuple[str, bool, str | None]:
+    """Return (identity, foreign, reason).
+
+    Stable ``project.manifest.json.project_id`` plus the existing source trace
+    is authoritative.  Names (display name / directory name) are only fallback
+    hints for legacy projects without a stable id or trace.
+    """
+    stable = manifest.get("project_id") if isinstance(manifest, dict) else None
+    stable = stable.strip() if isinstance(stable, str) and stable.strip() else None
+    display = manifest.get("display_name") if isinstance(manifest, dict) else None
+    title = manifest.get("title") if isinstance(manifest, dict) else None
+    identity = str(stable or display or root.name)
+    old_name = cfg.get("name")
+    trace_id = trace.get("project_id") if isinstance(trace, dict) else None
+    trace_id = str(trace_id).strip() if trace_id else None
+    aliases = {x for x in (identity, display, title, root.name) if isinstance(x, str) and x}
+    if stable and trace_id:
+        if trace_id == stable:
+            return identity, False, None
+        return identity, True, f"来源 trace 的 project_id={trace_id!r} 与当前工程 {stable!r} 不一致"
+    if stable:
+        # First generation has no trace yet; a foreign-looking name still marks
+        # a copied config, while matching stable/display/directory names pass.
+        if old_name and old_name not in aliases and old_name != root.name:
+            return identity, True, f"build-config.name={old_name!r} 与当前工程身份 {stable!r} 不一致"
+        return identity, False, None
+    if trace_id:
+        prior_project = trace.get("project")
+        same_path = False
+        if prior_project:
+            try:
+                same_path = Path(prior_project).resolve() == Path(root).resolve()
+            except OSError:
+                same_path = False
+        if same_path or (display and trace_id in {display, root.name}):
+            return identity, False, None
+        return identity, True, f"来源 trace 的 project_id={trace_id!r} 不属于当前工程"
+    if old_name and display and old_name not in aliases and old_name != root.name:
+        return identity, True, f"build-config.name={old_name!r} 不属于当前工程"
+    return identity, False, None
+
+
+def sanitize_foreign_config(cfg: dict, trace: dict) -> None:
+    """Drop inherited runtime/path bindings but keep verified explicit parameters."""
+    if not isinstance(cfg.get("scenes"), dict):
+        return
+    overrides = cfg["scenes"].get("overrides")
+    if not isinstance(overrides, dict):
+        return
+    owned = trace.get("derived_overrides") if isinstance(trace.get("derived_overrides"), dict) else {}
+    kept = {}
+    for sid, slot in overrides.items():
+        if not isinstance(slot, dict):
+            continue
+        drop = set(_PROJECT_PATH_OVERRIDE_KEYS) | set((owned.get(sid) or {}).keys())
+        clean = {key: value for key, value in slot.items() if key not in drop}
+        if clean:
+            kept[sid] = clean
+    if kept:
+        cfg["scenes"]["overrides"] = kept
+    else:
+        cfg["scenes"].pop("overrides", None)
+    cfg.pop("copy", None)
+
+
 def refresh_segment_overrides(root, cfg, segments, source, derived=None):
     """Project the same source ownership in discovery and build, including after recuts."""
     trace = root / "task/build-config.source.json"
@@ -1203,6 +1295,10 @@ def refresh_segment_overrides(root, cfg, segments, source, derived=None):
             same_project = Path(prior_project).resolve() == Path(root).resolve()
         except OSError:
             same_project = False
+        stable = _stable_project_id(root)
+        if not same_project and stable and str(prior.get("project_id") or "") == stable:
+            # Directory renamed/moved: stable identity still proves ownership.
+            same_project = True
         if not same_project:
             # A copied source trace from another project cannot prove ownership here.
             prior = {}
@@ -1341,20 +1437,19 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         manifest = json.loads((root / "project.manifest.json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         manifest = {}
-    manifest_identity = None
-    if isinstance(manifest, dict):
-        manifest_identity = manifest.get("project_id") or manifest.get("display_name")
-    identity = str(manifest_identity or root.name)
+    prior_trace = _read_trace(root)
+    identity, foreign, foreign_reason = resolve_config_identity(
+        root, cfg, manifest if isinstance(manifest, dict) else {}, prior_trace)
     old_name = cfg.get("name")
-    if manifest_identity and old_name and old_name not in {manifest_identity, manifest.get("display_name"), root.name}:
-        # Copied config carries another project's runtime identity. Re-derive
-        # identity and drop segment overrides owned by that foreign project.
-        warnings.append(f"build-config.name={old_name!r} 不属于当前工程；已按工程身份 {identity!r} 重新派生，"
-                        "并忽略旧工程的段级覆盖")
+    if foreign:
+        # Copied config carries another project's runtime identity/path bindings;
+        # keep verified explicit generation parameters, rebind identity and
+        # re-resolve audio/reference/segment-derived paths from this project.
+        warnings.append(f"build-config.name={old_name!r} 不属于当前工程（{foreign_reason}）；"
+                        f"已按工程身份 {identity!r} 重新派生，并重新解析路径与段级派生覆盖")
         cfg["name"] = identity
-        if isinstance(cfg.get("scenes"), dict):
-            cfg["scenes"].pop("overrides", None)
-        source_fields["identity"] = "project.manifest.json（忽略其他工程遗留 name / scenes.overrides）"
+        sanitize_foreign_config(cfg, prior_trace)
+        source_fields["identity"] = "project.manifest.json stable project_id（忽略其他工程遗留 name / 路径覆盖）"
     elif not old_name:
         cfg["name"] = identity
         source_fields["identity"] = "project.manifest.json / 工程目录"

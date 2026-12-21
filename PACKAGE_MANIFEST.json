@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 689,
+  "file_count": 692,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -592,8 +592,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 20417,
-      "sha256": "60354f52216a4103665e3646ddf5f89dba1afb5f2efc79b8ec88bb754327d530"
+      "bytes": 21382,
+      "sha256": "fb2c4e6e3f5147209554b80b0840ae9a479734c0f9db4558ca147c38ff89b691"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -1372,8 +1372,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 361417,
-      "sha256": "21ce9525f577ab62bb7ab0bf257898c1e6befc24e27cc6731ac87e76e84e8261"
+      "bytes": 362358,
+      "sha256": "dab0f6c43958ee4c673b1ef8c2c591334f6d60e7db42a02d25757c3c485b8ec2"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1607,8 +1607,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 200215,
-      "sha256": "d54cae99073fbefa5ac018de0ca9fc65e6fb90aec3914fb2ca01e3e99b1bdf44"
+      "bytes": 199666,
+      "sha256": "f78ee5880cf2e6cf9af902171232126b2738382c33c51f64d8082b5438ca3fc5"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2266,6 +2266,11 @@
       "sha256": "dcb5d0273d0a1a5c59b8aa9da26eea35b5e7dc0eae6f982fa68f5c91139098d5"
     },
     {
+      "path": "tests/test_batch_ab_hardening.py",
+      "bytes": 12359,
+      "sha256": "6d939c9f1c0f6a75b3013e56d4a20de338ccd654775806d0ae3206962740f7a7"
+    },
+    {
       "path": "tests/test_build_template_precheck.py",
       "bytes": 9813,
       "sha256": "d33f9c45f7c99db23819ba1bf942c217c88ce3e90f19967d289818f107ca2e9a"
@@ -2334,6 +2339,11 @@
       "path": "tests/test_knowledge_architecture.py",
       "bytes": 30484,
       "sha256": "af54fc23fe780a4ec50b5feed446359ab313acc3eba43af0a47a689bac830b8b"
+    },
+    {
+      "path": "tests/test_latest_main_audit_fixes.py",
+      "bytes": 8132,
+      "sha256": "58b3977bbb51c3d3066e117f9b0c5e86b3dc1f99ff9623be18470b2c35f13046"
     },
     {
       "path": "tests/test_music_director_registration.py",
@@ -2427,8 +2437,8 @@
     },
     {
       "path": "tools/artifact_compiler.py",
-      "bytes": 31753,
-      "sha256": "2e24d9dd264df966137a15f232b9f05d6421c53d76a024cb2ebf3675ad831a4f"
+      "bytes": 32137,
+      "sha256": "b553c045e1cd0cc05279780f9b7256492196d3377c9449d68e4ca6931e05e099"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2532,8 +2542,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 72551,
-      "sha256": "b72e4fcfacd40f53e9d7789eb00907ec8bdacc9ef54863b8810c17ea3ed00396"
+      "bytes": 72611,
+      "sha256": "b14b2753d903927b29488c01b4f09b54a8355163b384754c7b2a48630e69486e"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -2696,6 +2706,11 @@
       "sha256": "fbb6c65878fbc4809cb7caaf7ecdd12184a7c6b705325232c4d33486e4950f36"
     },
     {
+      "path": "tools/execution_context.py",
+      "bytes": 4860,
+      "sha256": "0986a8acd2587d953142341405a02951bd57ae753688e86a18faad4b9d491895"
+    },
+    {
       "path": "tools/execution_evidence.py",
       "bytes": 6141,
       "sha256": "847840787490a7349b17be2b9802dc1f1ae06633e0088f0fc748ecccd46e3b6f"
@@ -2737,8 +2752,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 78984,
-      "sha256": "fb7d5a021a0d4b1c29d27d97fdaae27fb2094958c2ba7318acf1fdc15172fd21"
+      "bytes": 83224,
+      "sha256": "774d952c954fb0a4ff43aba42b60eb6460cd405b0121b1719848df26672bc772"
     },
     {
       "path": "tools/gen_image.py",
@@ -3262,8 +3277,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 192878,
-      "sha256": "462e5b20bff4576b1bf817f28494363f57d412937d851dcc6c477fbbbd079501"
+      "bytes": 193353,
+      "sha256": "10fdd7921c681e52a007a2aa900b09a5f68ad7c3bf2bf9feba87884a20f45d2b"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3277,8 +3292,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 52333,
-      "sha256": "94ba35df37e3397963ce45b568a612899a33ad7e1c39a88534535ba67b575f3f"
+      "bytes": 52364,
+      "sha256": "4240522b82a4b555785be57aa8bfe2eb3291f1af2d26748cb7a7129bc7861517"
     },
     {
       "path": "tools/resource_runtime.py",
@@ -3287,8 +3302,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 44773,
-      "sha256": "e8c2556b062b289317d377b66e5b3b11cbc15d9d5326a0bcefe2cbbb9ec05ee7"
+      "bytes": 44853,
+      "sha256": "824284c1681a3381b0f4d07cd9695c843d480111997d6e585590663736234efe"
     },
     {
       "path": "tools/review_receipt.py",
@@ -3307,13 +3322,13 @@
     },
     {
       "path": "tools/run_metrics.py",
-      "bytes": 5745,
-      "sha256": "c790e3305973f96fe2f1ad8b7a4a06c4e872531ed70962229953a274b1cd79b4"
+      "bytes": 6077,
+      "sha256": "bdf5fe13c0ff0a6ab4be1049edd0c9051f7f9f30f6ee67ec0bc7d2c887d614b8"
     },
     {
       "path": "tools/runtime_paths.py",
-      "bytes": 10177,
-      "sha256": "418d37c58025be85a900b2cd0cb0881a928d474c006d7b5f246aeda05133f73e"
+      "bytes": 12828,
+      "sha256": "60f7b0682a907ff341dab56b41f307b921891561b4017540e15e20197bbc113d"
     },
     {
       "path": "tools/runtime_sync.py",

@@ -2978,20 +2978,12 @@ def _run_preflight_child(cmd, *, cwd, env, timeout):
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     else:
         kwargs["start_new_session"] = True
+    import runtime_paths
     proc = subprocess.Popen(cmd, **kwargs)
     try:
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        if os.name == "nt":
-            taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
-            subprocess.run([taskkill if os.path.isfile(taskkill) else "taskkill",
-                            "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
-        else:
-            import signal
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
-                proc.kill()
+        runtime_paths.terminate_process_tree(proc)
         try:
             proc.communicate(timeout=15)
         except subprocess.TimeoutExpired:
@@ -3100,12 +3092,7 @@ def cmd_run(a) -> int:
         if "--check" not in check_args:
             check_args = ["--check", *check_args]
         check_cmd = [*env_state["python"], "-I", "-X", "utf8", str(root / "run_all.py"), *check_args]
-        try:
-            timeout = float(os.environ.get("H3AV_PREFLIGHT_TIMEOUT_S", "1800") or 0)
-        except ValueError:
-            timeout = 1800.0
-        if timeout <= 0:
-            timeout = 1800.0
+        timeout = runtime_paths.preflight_timeout()
         try:
             proc_rc, proc_stdout, proc_stderr = _run_preflight_child(
                 check_cmd, cwd=root, env=check_env, timeout=timeout)
