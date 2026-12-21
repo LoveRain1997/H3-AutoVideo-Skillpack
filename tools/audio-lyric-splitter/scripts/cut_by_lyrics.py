@@ -303,9 +303,11 @@ def wav_frames(path):
 def main():
     ap = argparse.ArgumentParser(description="歌词感知音乐分段（切点不进唱词；默认 ComfyUI 10-15s，Tela 10-27.125s）")
     ap.add_argument("--audio", required=True)
+    ap.add_argument("--driver-role", choices=("vocals", "instrumental", "rhythm"),
+                    help="声明驱动轨用途，纯舞可用已对齐伴奏或节奏轨。未声明时不推断内容")
     ap.add_argument("--driver-audio",
                     help="可选：独立驱动音频（如本地 Demucs 人声干声）。给出后同时按同一采样网格切出 "
-                         "PCM WAV 成片音轨 *_mix.wav 与驱动轨 *_vocals.wav，写入 audio_driver_file 等字段")
+                         "PCM WAV 成片音轨 *_mix.wav 与驱动轨 *_角色.wav，写入 audio_driver_file 等字段")
     ap.add_argument("--sample-rate", type=int, default=48000,
                     help="--driver-audio 模式的采样率（默认 48000）")
     ap.add_argument("--srt", required=True)
@@ -330,8 +332,10 @@ def main():
 
     for p, label in ((args.audio, "音频"), (args.srt, "SRT")):
         if not os.path.exists(p): sys.exit(f"找不到{label}：{p}")
+    if args.driver_role and not args.driver_audio:
+        ap.error("--driver-role requires --driver-audio")
     if args.driver_audio and not os.path.exists(args.driver_audio):
-        sys.exit(f"找不到干声驱动音频：{args.driver_audio}")
+        sys.exit(f"找不到独立驱动音频：{args.driver_audio}")
     if args.sample_rate <= 0:
         sys.exit("--sample-rate 必须为正整数")
 
@@ -384,7 +388,13 @@ def main():
     outdir = Path(args.outdir); outdir.mkdir(parents=True, exist_ok=True)
     manifest_path = outdir / "cuts_manifest.json"
     try:
-        previous = {s["file"]: s for s in json.loads(manifest_path.read_text(encoding="utf-8-sig"))["segments"]}
+        cached = json.loads(manifest_path.read_text(encoding="utf-8-sig"))["segments"]
+        previous = {s["file"]: s for s in cached}
+        for row in cached:
+            for name, field, digest in (("file", "mix_cut_key", "audio_sha256"),
+                                        ("audio_driver_file", "driver_cut_key", "audio_driver_sha256")):
+                if row.get(field) and row.get(name) and row.get(digest):
+                    previous[row[name]] = {"cut_key": row[field], "track_sha256": row[digest]}
     except (OSError, ValueError, KeyError, TypeError):
         previous = {}
     source_hash = file_digest(args.audio)
@@ -403,7 +413,8 @@ def main():
             sr = int(args.sample_rate)
             start_sample, end_sample = int(round(a * sr)), int(round(b * sr))
             base = f"seg{r['seg']:02d}_{hms(a)}-{hms(b)}"
-            mix_nm, voc_nm = base + "_mix.wav", base + "_vocals.wav"
+            suffix = args.driver_role or "vocals"
+            mix_nm, voc_nm = base + "_mix.wav", f"{base}_{suffix}.wav"
             r["file"] = mix_nm
             r.update(start_sample=start_sample, end_sample=end_sample,
                      samples=end_sample - start_sample, sample_rate=sr)
@@ -413,6 +424,8 @@ def main():
                 ff, args.driver_audio, voc_nm, start_sample, end_sample, sr, outdir,
                 driver_hash, previous)
             r.update(audio_sha256=mix_sha, audio_driver_file=voc_nm,
+                     mix_cut_key=[source_hash, start_sample, end_sample, sr, "wav-s16-exact/v1"],
+                     driver_cut_key=[driver_hash, start_sample, end_sample, sr, "wav-s16-exact/v1"],
                      audio_driver_sha256=voc_sha,
                      audio_driver_start_sample=start_sample,
                      audio_driver_samples=end_sample - start_sample)
@@ -462,7 +475,7 @@ def main():
                     exact_problems.append(f"seg{row['seg']} 采样数不一致：{mf}/{vf}，期望 {row['samples']}")
         if exact_problems:
             sys.exit("双音轨采样级校验失败：" + "；".join(exact_problems[:8]))
-        meta.update({"driver_source": os.path.basename(args.driver_audio),
+        meta.update({"driver_role": args.driver_role or "unspecified", "driver_source": os.path.basename(args.driver_audio),
                      "driver_sha256": driver_hash, "sample_rate": int(args.sample_rate),
                      "track_format": "pcm_s16le wav sample-exact dual-track"})
     manifest = {"meta": meta, "segments": segs}
@@ -485,7 +498,8 @@ def main():
     if not zip_path and args.title:
         zip_path = str(outdir.parent / f"{args.title}_H3分段_{len(segs)}段_不切歌词.zip")
     if zip_path:
-        files = [manifest_path] + [outdir / row["file"] for row in segs]
+        files = [manifest_path] + [outdir / row[k] for row in segs
+                                   for k in ("file", "audio_driver_file") if row.get(k)]
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
             for p in files: z.write(p, p.name)
         print("已打包", zip_path, f"({len(files)} 个文件)")

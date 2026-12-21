@@ -602,6 +602,45 @@ class AuditAssemblyTests(unittest.TestCase):
 
 
 class CacheMetricsParallelTests(unittest.TestCase):
+    def test_dual_driver_role_and_cut_reuse(self):
+        import shutil
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("requires ffmpeg and ffprobe")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for hz in (400, 800):
+                subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency={hz}:duration=24",
+                                root / f"{hz}.wav"], check=True)
+            write_text(root / "a.srt", "1\n00:00:01,000 --> 00:00:04,000\nfirst\n\n2\n00:00:14,000 --> 00:00:17,000\nsecond\n")
+            for i in range(2):
+                proc = subprocess.run([sys.executable, "-X", "utf8", "-B",
+                    REPO / "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
+                    "--audio", root / "400.wav", "--driver-audio", root / "800.wav",
+                    "--driver-role", "instrumental", "--srt", root / "a.srt", "--bpm", "120",
+                    "--first-beat", "0", "--outdir", root / "task", "--zip", root / "dual.zip"],
+                    capture_output=True, encoding="utf8")
+                self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+                self.assertEqual(proc.stdout.count("已复用"), 2 * i)
+            cuts = json.loads((root / "task/cuts_manifest.json").read_bytes())
+            self.assertEqual(cuts["meta"]["driver_role"], "instrumental")
+            import zipfile
+            with zipfile.ZipFile(root / "dual.zip") as archive:
+                self.assertEqual(set(archive.namelist()), {"cuts_manifest.json"} |
+                    {c[k] for c in cuts["segments"] for k in ("file", "audio_driver_file")})
+            for cut in cuts["segments"]:
+                self.assertNotEqual(cut["audio_sha256"], cut["audio_driver_sha256"])
+                self.assertEqual(cut["samples"], cut["audio_driver_samples"])
+                self.assertTrue(cut["audio_driver_file"].endswith("_instrumental.wav"))
+
+    def test_director_search_is_bounded_and_scoped(self):
+        import knowledge_architecture as ka
+        for query in ("原唱", "快切", "长镜头", "多人对白", "武打", "遮挡"):
+            hit = ka.director_search([query], route="dance", limit=1)["matches"]
+            self.assertEqual(len(hit), 1)
+            self.assertFalse(hit[0]["local_verified"])
+            self.assertIn("片段", hit[0]["text"])
+        self.assertFalse(ka.director_search(["missing-example"])["matches"])
+
     def test_cut_cli_default_window_and_repeat(self):
         import shutil, zipfile, subprocess
         if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):

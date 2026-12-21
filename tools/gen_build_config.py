@@ -476,6 +476,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
         raise GenError("task/cuts_manifest.json segments 数量与 storyboard 不符")
     segments = []
     elapsed = 0.0
+    import dance_singing
     for n, st in enumerate(sb["segments"], 1):
         if not isinstance(st, dict):
             raise GenError(f"storyboard 第 {n} 段不是对象")
@@ -496,6 +497,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
             "id": str(st.get("id") or f"S{n:02d}"),
             "seconds": float(st.get("seconds") or sum(float(s.get("end") or 0) - float(s.get("start") or 0)
                                                        for s in shots)),
+            "shots": len(shots) or 1,
             "choreography_summary": choreo[:400],
             "camera_summary": "；".join(dict.fromkeys(sizes + moves))[:400],
             "handoff_in": str((shots[0].get("start_state") if shots else "") or ""),
@@ -528,8 +530,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
         if cut_segs and not audio_raw:
             raise GenError(f"{sid} cuts_manifest 缺少 audio_file/file")
         if audio_raw:
-            cand = [root / str(audio_raw), root / "task" / str(audio_raw)]
-            found = next((p for p in cand if p.is_file()), None)
+            found = dance_singing.track_path(root, str(audio_raw), cut.get("audio_sha256"))
             if found is None or not found.resolve().is_relative_to(root.resolve()):
                 raise GenError(f"{sid} cuts_manifest 音轨缺失或越界 {audio_raw}")
             if cut.get("audio_sha256") and sha(found) != cut["audio_sha256"]:
@@ -537,8 +538,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
             seg["audio_file"] = found.resolve().relative_to(root.resolve()).as_posix()
         driver_raw = cut.get("audio_driver_file") or st.get("audio_driver_file")
         if driver_raw:
-            cand = [root / str(driver_raw), root / "task" / str(driver_raw)]
-            found = next((p for p in cand if p.is_file()), None)
+            found = dance_singing.track_path(root, str(driver_raw), cut.get("audio_driver_sha256"))
             if found is None or not found.resolve().is_relative_to(root.resolve()):
                 raise GenError(f"{sid} cuts_manifest 干声驱动轨缺失或越界 {driver_raw}")
             if cut.get("audio_driver_sha256") and sha(found) != cut["audio_driver_sha256"]:
@@ -724,7 +724,10 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
                         "seconds": job.get("duration_seconds", job.get("seconds")),
                         "scene_id": scene.get("scene_id") or scene.get("id"),
                         "audio_file": track.get("file") or job.get("audio_file"),
-                        "shots": job.get("shots", 1),
+                        "shots": len(job.get("shot_refs") or []) or job.get("shots", 1),
+                        "shot_id": (job["shot_refs"][0] if len(job.get("shot_refs") or []) == 1
+                                    else job.get("shot_id")),
+                        "continuity_mode": job.get("continuity_mode"),
                         "render_strategy": job.get("render_strategy"),
                     })
             raw = items

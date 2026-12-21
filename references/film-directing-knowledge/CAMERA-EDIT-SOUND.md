@@ -110,3 +110,63 @@
 ---
 
 来源：OmniAiLab AI Director v2.4.0 · `references/CAMERA-LIGHT SKILL.md`、`film-art/04-visual-language.md`、`film-art/07-editing-and-montage.md`、`film-art/08-sound.md`。本文件为 H3 操作化改写，未复制原文。
+
+## 8. 剪辑结构与实现
+
+先选信息顺序。连续叙事保持行动因果；交叉剪辑使两条线互相施压，平行剪辑通过并置形成比较。主观、情绪、隐喻与联想蒙太奇改变观众跟随的头脑。高光混剪、碎片拼接或循环利用重复和差异。再选具体操作，区分下面的维度。
+
+| 维度 | 拍摄或剪辑决定 |
+|---|---|
+| 切点机制 | 直接硬切、突变切、动作中切、动作匹配、视线匹配、运动方向匹配、色彩或构图匹配。说明上一镜留下的线索和下一镜先看哪里。 |
+| 镜头用途 | 建立空间、反应、插入证据、离场切出、主观视点、重建空间。相同用途可以一镜内完成。 |
+| 时间组织 | 跳切省略过程，重复强调关键阶段，交叠延长冲击，变速、定格、倒放改变主观时间。写清被省略或重复的动作与声音。 |
+| 视觉连接 | 前景遮挡、甩镜、形状接力、曝光变化。确定覆盖范围、运动方向和新画面揭示顺序。精确遮罩或合成需另核工具。 |
+| 听觉连接 | J-cut 让下场声音先到，L-cut 让上场余音延留。声桥、主观闷响和突然抽空也能改变视点。音乐连续时主动选拍前预备、拍上兑现或拍后反应，不将每拍都切成镜头。 |
+
+生成内部的切镜按本地 H3 方言写实际 Shot，起镜建立可见状态，续镜用 Job 内时间码。首尾帧只能约束对应端点。指定帧的切换、重排、循环、速度与声音重叠需另核后期能力。现有 edit 限短剧按帧选段、顺序拼接与受支持音轨重映射；多层遮罩、精确变速和独立声桥不能据此宣称已执行。交付用选用区间之和，按帧率和音频采样率核对，不把生成余帧计入剧情。
+
+## 9. 导演试演案例
+
+以下均为原创机制示范，尚未在本机验证。出处只说明机制或语法的证据来源。片段不替代完整 H3 正文。
+
+### 持续观看与舞句位移
+
+完整舞句、长镜头、一镜到底、场面调度、长裙。20 秒舞句可让支撑脚承重，骨盆改变方向，胸廓与肩线接力，手臂最后展开。沿斜线换重心，收步时躯干先缓，裙摆越过身体后回落。低位侧跟稍慢于人物，待她掠过镜头再从侧后方升起，停住让她回望。留足脚下空间，裙摆遮脚时用肩胯高差与地面路径读到重量。若重拍要让观众看到另一人的反应，比较切出去与让他走入前景的收益。
+
+片段：She settles into her left foot and travels diagonally past the camera. Her ribs turn before her arm opens. The moving hem overtakes her as the camera slows to a stop.
+
+### 高冲击舞蹈开场与快切
+
+舞蹈开场、短视频、网红、卡点、节奏蒙太奇、混剪。连续音乐上，先用全身蓄力建立方向，再切到落脚的承重与裙缘的反向惯性，下一次强拍拉开尺度，看见人物已经越过起点。可先疏后密再留住回弹。若细节切掉舞句的发力，保留全身直到重心落稳。原生硬切用明确的新画面，不以一连串速度词暗示剪辑。对帧要求高的重拍交给有余量的素材和后期。
+
+片段：[Shot 1] She drops into a low side step. [Shot 2] At 00:02.250, a low side view catches her heel taking the weight. [Shot 3] At 00:03.000, a wide view reveals the distance she has crossed.
+
+### 多人对白与内部剪辑
+
+反转、对话、反应、停顿、焦点调度、过肩。持续观察时让开门者遮住证物，听者先停手，声源移向门口，人物退开才揭示证物。固定机位也能完成信息转移。改成正反打可延迟公开听者的反应，但会损失同时见证的压力。长场面跨 Job 时记录同一视点、手的位置和声尾，不让演员重复发现。
+
+片段：The camera holds. His sleeve leaves the foreground, revealing the receipt. Focus passes from its torn corner to her waiting eyes.
+
+### 复合摄影与遮挡转场
+
+急推、甩镜、移焦、遮挡穿越、POV、主客观切换。让近物先掠过画面，横移接仰起，先后显出两层距离不同的目标。若切机位，明确遮满的瞬间与新镜同向离开的边缘；若持续运动，要能沿同一空间走通。机位移动改变透视，光学变焦改变视角，靠近主体不证明实现反向变焦。移焦需要两处可分辨的空间锚点。
+
+片段：A close pillar sweeps right across the frame as the camera trucks left, then tilts up to meet the performer on the landing.
+
+### 武打冲击与特效余波
+
+高速武打、搏斗、动作匹配、冲击、特效、残影。建立双方距离，让迎击发生在清楚的连续动作里；可在接触瞬间换侧向机位，保留来向、接触点和受力线。冲击沿地面推开灰尘，袖口后摆，侧光穿过残留尘带，下一镜仍能看见余波。声音可先压低环境再让低频与碎石声先后落下。接触逻辑不清时优先保留双人关系，避免用震动掩盖。
+
+片段：The strike meets the guard. Dust rolls outward from the planted heel and hangs in the side light as the defender yields.
+
+### 画外原唱与纯舞表演
+
+纯舞、伴奏、口型、原唱、舞蹈、情绪独白。画外原唱时用平静合唇、眼神和肩背呼吸传递情绪，避免在正文反复提及不希望发生的发声行为。歌词密集处比较全身路径、侧向关系与确有必要的表情细节。若是画内演唱，反过来保护发声人的可见性和连续唱句。先确认音轨角色，不能把唱句时间当作逐音素控制。
+
+片段：Her lips rest gently together. A quiet breath lifts her shoulders as her gaze leads the next turn.
+
+### 证据边界
+
+- [MiniMax 官方全参考指南](https://github.com/MiniMax-AI/MiniMax-H3/blob/main/.agents/skills/h3-prompt-writing/references/ref-en.txt) 说明分镜时间码、声源及观众配乐的分层。语法支持不承诺切点精度。
+- [社区双人机位对照](https://github.com/swan7-py/MiniMax-H3-Skills-Local/blob/main/h3-camera-motion-lib/references/07-two-person.md) 报告原生切换时刻可能提前。[复合摄影对照](https://github.com/swan7-py/MiniMax-H3-Skills-Local/blob/main/h3-camera-motion-lib/references/04-special-compound.md) 报告移焦依赖明确目标、反向变焦可能退化。条件不同须复测。
+- [社区快剪案例](https://github.com/LIUFelix2004/God-minmax-H3/blob/main/prompts/01-final-bet.md) 记录过密切换可能变成模糊。[视点转换案例](https://github.com/LIUFelix2004/God-minmax-H3/blob/main/prompts/02-hero-vlog.md) 展示从主观到客观的组织。[Atlas Cloud 的 H3 汇编](https://github.com/AtlasCloudAI/awesome-minimax-h3-prompts) 收有硬切 MV 示例。[多模态控制参考](https://github.com/penposs/minimax-h3-video-prompt/blob/main/SKILL.md) 提供素材分工思路。以上是外部文字依据，不推导本机限值或默认镜头数。

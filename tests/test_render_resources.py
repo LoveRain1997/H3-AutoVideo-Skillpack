@@ -173,6 +173,20 @@ class Resources(unittest.TestCase):
         gs.director_routes(jobs, "tela", "cli", 24)
         self.assertIn("windowed_long_video", review["required_comparisons"]["continuity"])
 
+    def test_multi_shot_refs_remain_cuts_in_one_job(self):
+        import generation_strategy as gs
+        doc = {"scenes": [{"jobs": [{"job_id": "J", "duration_seconds": 10,
+                                     "shot_refs": ["X", "Y", "Z"]}]}]}
+        (self.root / "plan.json").write_text(json.dumps(doc))
+        item = build.load_scene_sources({"scenes": {"from": "director_plan", "file": "plan.json"}}, self.root)[0]
+        self.assertEqual(item["shots"], 3)
+        job = {"seconds": 10, "render_input": item, "strategy_review": {"required_comparisons": {}}}
+        gs.director_routes({"J": job}, "tela", "cli", 24)
+        result = job["strategy_review"]["director_route"]
+        self.assertEqual(result["action"], "keep_authored_cuts")
+        self.assertEqual(result["editorial_unit"], "native_sequence")
+        self.assertNotIn("shot_seconds", result)
+
     def test_director_source(self):
         doc = {"scenes":[{"jobs":[{"job_id":"J", "duration_seconds":10,
                 "shot_refs":["X"], "continuity_mode":"scene_opening"}]}]}

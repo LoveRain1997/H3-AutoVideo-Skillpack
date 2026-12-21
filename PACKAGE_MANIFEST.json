@@ -127,8 +127,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 5033,
-      "sha256": "96035d73a41174bf1569d482c7bde6a7076059c6bbe3e82c13973ce825bbb142"
+      "bytes": 5099,
+      "sha256": "db0f8e87d58b8e1e3fbb2e845e84bdd23a3c406e5d73c6ee5b8bcc6fa64bf402"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -437,8 +437,8 @@
     },
     {
       "path": "core/quality/review-protocol.md",
-      "bytes": 9822,
-      "sha256": "eee74fdb63c4c3bcf8430e6e3debdfee8db976dde55f51a4d5d4d17964a22e3e"
+      "bytes": 10163,
+      "sha256": "1742e292b8ad941686c72bf2c950430d80171c0b41f4ac32d01e930e6d9b6d00"
     },
     {
       "path": "core/quality/route-reading-contract.json",
@@ -472,8 +472,8 @@
     },
     {
       "path": "core/quality/whole-work-first.md",
-      "bytes": 17086,
-      "sha256": "dc2888660a8be050a7a2cc2389ceb271b6cf91d3e563e817bf758150eaaba29a"
+      "bytes": 16863,
+      "sha256": "c8d7c9827b8501b5f3339dd3482ae06d05e1fef8d4c074ea63332ee2c2b47f96"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -1052,8 +1052,8 @@
     },
     {
       "path": "references/dual-track-audio.md",
-      "bytes": 4132,
-      "sha256": "c9764e71092f1d3172543a600a7363093ab880fc2b96ad43cfd5401132f15d0c"
+      "bytes": 5356,
+      "sha256": "f39ab738f36499819f2f45ce547884b217e6969c1e53213c52f244f3a568372e"
     },
     {
       "path": "references/engine-capability-contract.md",
@@ -1082,8 +1082,8 @@
     },
     {
       "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
-      "bytes": 6894,
-      "sha256": "d8a665399a20898fbb9150aa4b39e6401db47a500f0c71c671f5abf58d1efc18"
+      "bytes": 13842,
+      "sha256": "7d59d8c7609fc0698e9c314951cc52cf8f17b79fe6228f194288b258e665b029"
     },
     {
       "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
@@ -1107,8 +1107,8 @@
     },
     {
       "path": "references/film-directing-knowledge/DIRECTING.md",
-      "bytes": 11251,
-      "sha256": "fcc010e0b5354c2e8d04eae7effcaccc4ea0c275c5567b3e070ce7b9a291c823"
+      "bytes": 12228,
+      "sha256": "92497e58428b2fa64c2f41a721a5b6740487cda873d9ea6484bdeb8ab331029b"
     },
     {
       "path": "references/film-directing-knowledge/GLOSSARY.md",
@@ -1607,8 +1607,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 195744,
-      "sha256": "b570b5f74b026eacd617f73459e191c7e52d588c2adcdfba0940be55c17edacd"
+      "bytes": 196762,
+      "sha256": "5c2e1af7e26a8993b9026fb0404bf5ac7498048ace2ffe572ff8c4af5fa2f3db"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1697,13 +1697,13 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 8763,
-      "sha256": "a70f1702ef1668f1fc303e8457d9b26f4d30ffd898b857785acaa7e4e8c1d8f3"
+      "bytes": 9078,
+      "sha256": "99440e649d83adfa22cd9212262a1b5faf70ef3b80f504a5faef4bdff74ec003"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
-      "bytes": 6979,
-      "sha256": "1ba8be16cf7860481406286ed1ee6b432ac308640bbe9ab8ea96c70020c3cf24"
+      "bytes": 7470,
+      "sha256": "384371462de20629fb5d18d931517956790b6e36a015aa3ac56a581edd5ab11c"
     },
     {
       "path": "skills/dance-director/references/directing-and-continuity.md",
@@ -1722,8 +1722,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 14349,
-      "sha256": "b178f778e471a9f83ff258169eb803ac009191c8cd1e362eb933f3a89aed78d5"
+      "bytes": 14388,
+      "sha256": "ee1311addde69b4965e09badb26ea8141a9f2baebabfd295642f7a0f11ce1fa3"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -2142,8 +2142,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 248123,
-      "sha256": "b02fa1beded714c624abc42ef219d971a415c12a5fa1a0bec21c671054bb2cfe"
+      "bytes": 248183,
+      "sha256": "08bba963d9e6e1e68ab35c879f2f04b4fb8ca4633a49a87664eaf581ac1f1ffa"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2277,8 +2277,8 @@
     },
     {
       "path": "tests/test_dance_singing.py",
-      "bytes": 6110,
-      "sha256": "2c4b1c52ba8808255c524caa07acdb631065c8186947637edf6db043c1a26da0"
+      "bytes": 7769,
+      "sha256": "4a9f35a7d1a7dab83811f52881609ea3c7df4de6c137bacdbc9eb93cde195ad7"
     },
     {
       "path": "tests/test_delivery_trim.py",
@@ -2327,8 +2327,8 @@
     },
     {
       "path": "tests/test_execution_efficiency.py",
-      "bytes": 42849,
-      "sha256": "1472e120ed9da1b2fb4850c7b48fb5df40a39150874f92b63c4a2e5a9a3c85ba"
+      "bytes": 45359,
+      "sha256": "37b92d1445439fe595fb65e68038a6c30217f3f51908de136df0eb036e824bcd"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2367,8 +2367,8 @@
     },
     {
       "path": "tests/test_render_resources.py",
-      "bytes": 20621,
-      "sha256": "9c0377b83a4e9f21bf99492462ef7d3573d4fad6eb77e168d7415c6cdc593d84"
+      "bytes": 21489,
+      "sha256": "461d39a4cd31a9485a20a4d911f409a975591139b9033cf8b67e2233e6102dd6"
     },
     {
       "path": "tests/test_resource_runtime.py",
@@ -2477,8 +2477,8 @@
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
-      "bytes": 23802,
-      "sha256": "b55d9b8c62d2c0eccb389714f06b025a7c094bf08853bd298e153a644796727d"
+      "bytes": 24905,
+      "sha256": "55cf9bd4c2b7f32d512f83b274ced34508ecae8730008981ba1d4c082a939b76"
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/separate_voice.py",
@@ -2527,8 +2527,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 66775,
-      "sha256": "07acf656cab623f7e70f7c17c74d1976ffb1f599ef44f4900c4cc0d93edc1999"
+      "bytes": 66908,
+      "sha256": "d82e8e9a54790046985609c4fb85b33214bd728557925379ff1ed8b4eba0a516"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2567,8 +2567,8 @@
     },
     {
       "path": "tools/dance_singing.py",
-      "bytes": 16614,
-      "sha256": "67a13ea7b110f68c297f8f47d273d2a4f61612951dac2a61d3c161bdcf06c793"
+      "bytes": 20968,
+      "sha256": "806483b0bb726312379c6fd3250c9eac4b250cc08d7f9f63797e0fabd1bd6881"
     },
     {
       "path": "tools/decision_status.py",
@@ -2737,8 +2737,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 76265,
-      "sha256": "3c373ff864acc4d9b924cd991911698ea1f31b8cacdb1386aa906f335e126433"
+      "bytes": 76502,
+      "sha256": "3f40fc731e423c5d17660049e56a75c23d73822f23b24f448b42fc4748d94c28"
     },
     {
       "path": "tools/gen_image.py",
@@ -2747,8 +2747,8 @@
     },
     {
       "path": "tools/generation_strategy.py",
-      "bytes": 9955,
-      "sha256": "f16ff5f493baa5809ee8ffb8a865a2be16172e72e7fe525d0ac2410b4dc68c80"
+      "bytes": 10296,
+      "sha256": "f3b46ffafc996c0744c5a0abca2496182eb6eaff5357460545f9d155d44a8c22"
     },
     {
       "path": "tools/graph_facts.py",
@@ -3152,8 +3152,8 @@
     },
     {
       "path": "tools/knowledge_architecture.py",
-      "bytes": 39017,
-      "sha256": "1116bfbcac0222dd2687d5d641da4bb0fc4a9dd80303be20905223bb99f04d4b"
+      "bytes": 41186,
+      "sha256": "bde907fc49dc76f800cbd4bf986dfa26e56f1602f99c9000fa03657b7ff40e59"
     },
     {
       "path": "tools/launcher_scripts.py",
@@ -3262,8 +3262,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 189841,
-      "sha256": "1dde35d2ca4a4e9d6423d4b8801bed3e02739a6e10026e0d20e165c6cb253b78"
+      "bytes": 190379,
+      "sha256": "ea94e3ffbb191c90f71c7be95ae7d4cc13535d87c746a9c174f66eac1d69806f"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3277,8 +3277,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 52013,
-      "sha256": "9fdf1a930b918fcdf981d67c5f0e536daeb98920c321517d70acecefc9e0dd43"
+      "bytes": 52299,
+      "sha256": "e1339e4054f941e4fa257acf70a2ad81fde5ee1068e6ea50eade57f22029e481"
     },
     {
       "path": "tools/resource_runtime.py",
@@ -3287,8 +3287,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 43336,
-      "sha256": "ce2a9a0b39c98800900b2e5dc3c9c00461faab98e7b80dea3e6c0b3e82d5dac3"
+      "bytes": 43731,
+      "sha256": "8ed177f4d9d7a6945daa4aa80f5aaeff00e22f906690f7c27a65239f29a583ea"
     },
     {
       "path": "tools/review_receipt.py",

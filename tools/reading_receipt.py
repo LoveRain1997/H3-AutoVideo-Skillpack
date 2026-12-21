@@ -353,7 +353,10 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
                 if route == "drama" else
                 ["观众应感知何种变化？", "哪种身体、表演、摄影或声音机制能实现它？"]
             ),
-            "note": "按实际艺术难题探索与阅读；无需打卡、固定候选或新增门禁。"
+            "compare": "关键段先比较持续观看与切换视点对动作或信息的得失。意图确定后再分配 Job。",
+            "discover": ("knowledge search --director --limit 3 " +
+                         ("舞句 快切 原唱" if route == "dance" else "一镜到底 对白 反转")),
+            "note": "按实际目标探索，不增加创作产物或审美门禁。"
         }
     out["next"] = ("先读 references/KNOWLEDGE_INDEX.md；L2 技法按镜头需要在 knowledge_policy.select 选择，"
                    "L3 风格/案例默认隔离、明确需要才选择；项目镜头用 knowledge_refs 声明本镜所用知识，"

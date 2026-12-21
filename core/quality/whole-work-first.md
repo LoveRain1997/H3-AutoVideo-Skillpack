@@ -1,6 +1,6 @@
 # Full Context Injection + Whole-Unit Creation（完整上下文注入与整体创作）
 
-> 三条边界（2026-12-11 修订）：创作阶段只读知识、自由推演，脚本不参与创意与艺术判断；阶段交付边界（设计/提示词/编译/执行前）必须经唯一公开入口 `python scripts/h3av.py check` 做确定性合同检查——格式 PASS 不等于阶段 PASS；实际执行时 `runner/run_all.py` 才查工作流、文件、模型与硬件。独立评审只给一轮建议，不阻断生成（见仓库根 `REVIEW_POLICY.md`）。
+> 阶段检查用 `python scripts/h3av.py check`。舞蹈和短剧 G1 主窗口自审、G2/G3 独立文字审核是交付条件。用户可取舍的审美建议、强制审核与生成授权按 [审核政策](../../REVIEW_POLICY.md) 分开。
 
 适用四条执行路线（dance / drama / motion_transfer / galgame）。优先级高于各业务内部流程；任何分段写作都不得绕过。
 
@@ -187,8 +187,8 @@ creative_context_manifest:
    - Galgame `task/galgame/story-master.json`（galgame-story-master/v1，分支图内嵌在 `route_graph`，不另立第二份分支表）。
 4. 设计自检（建议）：跑 `dance-quality-system/check_composition.py` 或对应 schema 校验，把报告当事实清单；AI 判断后继续，**不需要 PASS 才写母稿**。
 5. 母稿：在设计基础上一次性写完，属于同一支作品、同一套构思，不另起炉灶。舞蹈路线的母稿与分段提示词由 AI 做**整合写作**（把动作、音乐、人物、环境、摄影融合成连贯表达），不是把 `dance-composition.json` 的条目原文机械拼接；短剧路线的母稿直接读取 `drama-plan.json` 编译，不等待 approved。
-6. 拆分执行任务：以时间与格式适配为主，继承上一段出口、下一段入口；舞蹈分段允许为动作清晰、H3 可执行性和段间衔接做合理的表达与局部适配，整支舞的构思不变。
-7. 双检（互不阻断）：结构/格式（`final_format.py` 报告段数、段号、时长、版本是否一致）+ 独立评审（艺术、机制、连续性、参考保真，只给建议）。
+6. 先确定观众看到的连续表演或切镜，再拆分执行。一个 Job 可以有多次原生切镜，一个艺术 Shot 可以跨窗口或多个 Job。按动作相位、焦点和声音区分续镜与重置，交付时长按实际选用帧和原声时钟核算。
+7. 按 [审核协议](review-protocol.md) 复核。提示词格式、独立性和艺术结论分别核对，所需审核缺失或未验证就停在当前阶段。
 8. 执行；执行失败单独记录，不许拿 `BUILD OK` 反证内容质量。
 
 ## 六、批量完整性（防新旧混版）

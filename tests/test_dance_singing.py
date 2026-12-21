@@ -64,6 +64,36 @@ class SingingTests(unittest.TestCase):
         self.assertTrue(result["warnings"])
         self.assertFalse(result["errors"])
 
+    def test_relocated_track_needs_exact_digest(self):
+        import hashlib
+        base = self.root / "task/audio_cuts"
+        base.mkdir()
+        track = base / "audio.wav"
+        track.write_bytes(b"cut")
+        self.assertIsNone(ds.track_path(self.root, "audio.wav"))
+        digest = hashlib.sha256(b"cut").hexdigest()
+        self.assertEqual(ds.track_path(self.root, "audio.wav", digest), track.resolve())
+        track.write_bytes(b"changed")
+        self.assertIsNone(ds.track_path(self.root, "audio.wav", digest))
+
+    def test_pure_dance_keeps_lyric_exposure_and_driver_dependency(self):
+        self.shots[1].pop("singing_cues")
+        self.board["singing"] = "none"
+        result = ds.project(self.root, self.board)
+        self.assertFalse(result["cues"])
+        self.assertTrue(result["warnings"])
+        self.assertEqual([item["shot"] for item in result["vocal_overlap"]], [1, 2])
+        self.cut["audio_driver_file"] = "instrumental.wav"
+        self.save("task/storyboard.json", self.board)
+        self.save("task/cuts_manifest.json", {"meta": {"driver_role": "instrumental"}, "segments": [self.cut]})
+        second = ds.project(self.root, self.board)
+        self.assertNotEqual(second["source_sha256"], result["source_sha256"])
+        self.assertEqual(second["vocal_overlap"][0]["driver"], "instrumental")
+        self.assertIn("不支持双轨", ds.planning_audio(self.root, "tela")["advice"])
+        self.assertFalse(ds.planning_audio(self.root, "comfyui")["verified_content"])
+        self.save("project.json", {"scenes": [{"id": "SEG01", "audio_file": "song.mp3"}]})
+        self.assertTrue(ds.audio_errors(self.root))
+
     def test_no_singing_and_full_with_legal_cut(self):
         del self.shots[1]["singing_cues"]
         self.board["singing"] = "none"
