@@ -179,9 +179,10 @@
             "type": "string",
             "enum": [
               "user_confirmed",
-              "initial_position"
+              "initial_position",
+              "user_supplied_reference"
             ],
-            "description": "身份依据：用户确认 or 仅按初始位置分配"
+            "description": "用户确认、初始位置或用户提供的参考。提供参考不代表已确认角色身份。"
           }
         }
       }

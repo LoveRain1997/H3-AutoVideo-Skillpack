@@ -65,6 +65,126 @@ def scaffold_dance_project(root: Path):
     return comp, sb
 
 
+class StageTransactionTests(unittest.TestCase):
+    def test_case_repairs_are_narrow(self):
+        motions = [{"origin": "original"}, {"origin": "adapted"}, {"origin": "original", "source": "keep"}]
+        d = {"segments": [{"motions": motions}]}
+        self.assertEqual(ac._normalize_design("dance_composition", d), 1)
+        self.assertIsNone(motions[0]["source"])
+        self.assertNotIn("source", motions[1])
+        self.assertEqual(motions[2]["source"], "keep")
+        rhythm = {"intentional_pauses": ["停顿一", "停顿二"]}
+        self.assertEqual(ac._normalize_design("art_direction", {"director_intent": {"rhythm": rhythm}}), 1)
+        self.assertEqual(rhythm["intentional_pauses"], "停顿一\n停顿二")
+
+    def test_structured_edit_plan_commit_idempotence_and_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            comp, board = scaffold_dance_project(root)
+            path = root / "task/storyboard.json"
+            previous = path.read_bytes()
+            op = {"op": "set", "target": "storyboard", "selector": {"shot_id": "SEG01-SH01"},
+                  "field": "music_event", "value": "拍点落在回身时"}
+            request = {"operations": [op]}
+            self.assertFalse(ac.apply_design(root, "dance", request)["applied"])
+            self.assertEqual(path.read_bytes(), previous)
+            invalid = {"operations": [op, dict(op, field="end", value="bad")]}
+            with self.assertRaises(ValueError):
+                ac.apply_design(root, "dance", invalid, write=True)
+            self.assertEqual(path.read_bytes(), previous)
+            self.assertTrue(ac.apply_design(root, "dance", request, write=True)["applied"])
+            self.assertFalse(ac.apply_design(root, "dance", request, write=True)["applied"])
+            self.assertEqual(json.loads(path.read_bytes())["segments"][0]["shots"][0]["music_event"], op["value"])
+            for target in ("prompt_audit", "gate_status", "../escape", "segment_plan"):
+                with self.assertRaises(ValueError):
+                    ac.apply_design(root, "dance", {"artifacts": {target: {}}}, write=True)
+            with self.assertRaises(ValueError):
+                ac.apply_design(root, "dance", {"expected_sha256": {"storyboard": "old"}}, write=True)
+            with self.assertRaisesRegex(ValueError, "locked"):
+                ac.apply_design(root, "dance", {"artifacts": {"dance_composition": dict(comp, permission={})}}, write=True)
+
+    def test_mid_commit_failure_restores_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a").write_bytes(b"before")
+            original = os.replace
+            def fail_second(src, dest):
+                if Path(dest).name == "b":
+                    raise OSError("injected")
+                original(src, dest)
+            with patch("os.replace", side_effect=fail_second), self.assertRaises(RuntimeError):
+                ac._atomic_commit(root, {"a": b"new", "b": b"other"})
+            self.assertEqual((root / "a").read_bytes(), b"before")
+            self.assertFalse((root / "b").exists())
+
+    def test_bind_only_declared_asset_role_and_segment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_text(root / "reference/ref.png", "fixture")
+            write_json(root / "assets/manifest.json", {"assets": [{"asset_id": "A1", "path": "reference/ref.png"}]})
+            row = {"label": "<Picture 1>", "asset_id": "A1", "role": "identity", "source": "reference/ref.png",
+                   "effective_scope": ["SEG01"]}
+            mapping = {"assets": [row], "per_segment": {"SEG01": {}, "SEG02": {}}}
+            op = {"op": "bind_asset", "target": "SEG01", "asset_id": "A1", "role": "identity"}
+            ac._bind_asset(root, mapping, op)
+            ac._bind_asset(root, mapping, op)
+            self.assertEqual(mapping["per_segment"]["SEG01"]["add"], ["<Picture 1>"])
+            for bad in (dict(op, target="SEG02"), dict(op, role="costume")):
+                with self.assertRaises(ValueError):
+                    ac._bind_asset(root, mapping, bad)
+
+    def test_advance_respects_scope_and_stops_without_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "design_only"})
+            base = [sys.executable, "-B", str(REPO / "scripts/h3av.py"), "task", "advance", str(root)]
+            plan = subprocess.run(base + ["--plan", "--json"], capture_output=True)
+            self.assertEqual(json.loads(plan.stdout)["stop_reason"], "PLANNED")
+            self.assertFalse((root / "task").exists())
+            for options, expected in ((["--until", "prompts", "--refresh-sources"], "NEEDS_SOURCE_READING"),
+                                      (["--prepare"], "NEEDS_USER_AUTHORIZATION")):
+                proc = subprocess.run(base + options, capture_output=True)
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout)["stop_reason"], expected)
+            self.assertFalse((root / "task/reading-receipt.json").exists())
+            self.assertFalse((root / "prompts").exists())
+
+    def test_section_cursor_and_stale_binding(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(rr, "REPO", Path(tmp)):
+            doc = Path(tmp) / "source.md"
+            write_text(doc, "# A\n## B\n正文\n## C\n后文\n")
+            plan = {"current": [{"path": "source.md"}], "on_demand": [], "route": "dance", "stage": "design"}
+            page = rr.reading_page(plan, "source.md", section="B", max_lines=1)
+            more = rr.reading_page(plan, "source.md", cursor=page["next_cursor"])
+            self.assertEqual(page["text"] + more["text"], "## B\n正文\n")
+            write_text(doc, "# A\n## B\n变化\n## C\n后文\n")
+            with self.assertRaises(ValueError):
+                rr.reading_page(plan, "source.md", cursor=page["next_cursor"])
+
+    def test_metrics_append_and_rotation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rm.record(root, "first")
+            with patch.object(Path, "read_text", side_effect=AssertionError("append must not read history")):
+                rm.record(root, "second")
+            with patch.object(rm, "ROTATE_BYTES", 1):
+                rm.record(root, "third")
+            self.assertEqual(rm.summary(root)["events"], {"first": 1, "second": 1, "third": 1})
+
+    def test_incremental_deletion_and_exact_crlf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "task/storyboard.json"
+            path.parent.mkdir()
+            path.write_bytes(b"{}\r\n")
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            write_json(root / "task/gate-status.json", {"schema_version": "gate-status/v3",
+                       "contract": {"evidence": [{"path": "task/storyboard.json", "artifact_sha256": digest}]}})
+            self.assertEqual(lc.check_changed(root, "dance")["state"], "NO_CHANGES")
+            path.unlink()
+            self.assertEqual(lc.check_changed(root, "dance")["state"], "BLOCKED")
+
+
 class ReadingExecutionTests(unittest.TestCase):
     def test_execution_card_is_bounded_and_index_only(self):
         with tempfile.TemporaryDirectory() as d:

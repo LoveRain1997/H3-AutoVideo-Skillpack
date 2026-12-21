@@ -1469,6 +1469,9 @@ def ensure_dirs_ok() -> bool:
 PROJECT_CLI_CMDS = ("project", "config", "models", "params", "assets", "task", "engines")
 
 
+_TOOL_CACHE = {}
+
+
 def load_tool(name: str):
     """加载 skill 仓库里的 tools/ 模块（不靠 sys.path）。"""
     import importlib.util
@@ -1476,24 +1479,27 @@ def load_tool(name: str):
     if not path.is_file():
         print(f"FAIL 找不到 {path}", file=sys.stderr)
         return None
+    import hashlib
+    source = path.read_bytes()
+    fingerprint = hashlib.sha256(source).digest()
+    cached = _TOOL_CACHE.get(path)
+    if cached and cached[0] == fingerprint:
+        return cached[1]
     spec = importlib.util.spec_from_file_location(f"_h3_{name}", path)
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    exec(compile(source, str(path), "exec", dont_inherit=True), mod.__dict__)
+    _TOOL_CACHE[path] = (fingerprint, mod)
     return mod
 
 
 def _metric(root, event: str, **fields) -> None:
     """Best-effort execution metrics; never affects command outcome."""
     try:
-        path = REPO / "tools" / "run_metrics.py"
-        if not path.is_file():
-            return
-        spec = importlib.util.spec_from_file_location("_h3_run_metrics", path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        mod.record(root, event, **fields)
-    except Exception:
-        pass
+        import run_metrics
+        run_metrics.record(root, event, **fields)
+    except (ImportError, OSError, ValueError, TypeError) as exc:
+        if os.environ.get("H3AV_DEBUG"):
+            print(f"metrics: {exc}", file=sys.stderr)
 
 
 def dispatch_project_cli(argv: list[str]) -> int:
@@ -1501,6 +1507,7 @@ def dispatch_project_cli(argv: list[str]) -> int:
     mod = load_tool("project_cli")
     if mod is None:
         return 2
+    mod.cli_host = sys.modules.get(__name__)
     return mod.main(argv)
 
 
@@ -1795,10 +1802,15 @@ def cmd_knowledge_check(a) -> int:
 def cmd_knowledge_search(a) -> int:
     if getattr(a, "library", None):
         try:
-            print(json.dumps(_library_search(a.library, a.terms, a.limit,
-                                             project=getattr(a, "project", None),
-                                             route=getattr(a, "route", None)),
-                             ensure_ascii=False))
+            import time
+            started = time.perf_counter()
+            project = getattr(a, "project", None)
+            result = _library_search(a.library, a.terms, a.limit, project=project, route=getattr(a, "route", None))
+            rendered = json.dumps(result, ensure_ascii=False)
+            if project:
+                _metric(project, "knowledge_search", bytes_out=len(rendered.encode("utf8")),
+                        wall_ms=round((time.perf_counter() - started) * 1000))
+            print(rendered)
         except (OSError, KeyError, ValueError, TypeError) as exc:
             print(f"library search: {exc}", file=sys.stderr)
             return 2
@@ -1873,7 +1885,7 @@ GATE_RUNNER = REPO / "runner" / "run_all.py"
 
 # 各路线的设计权威产物与提示词形态（探测用；权威定义在 route-units/v5）
 GATE_PLAN_CANDIDATES = {
-    "dance": ["task/segment-plan.json"],
+    "dance": ["task/storyboard.json", "task/segment-plan.json"],
     "drama": ["task/drama/drama-plan.json"],
     "motion_transfer": ["master/transfer-plan.json"],
     "galgame": ["task/galgame/story-master.json"],
@@ -1935,8 +1947,31 @@ def _gate_load_json(p: Path):
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+def _internal_json(call, *args):
+    """Only for trusted synchronous validators in this CLI. Preserve wire and exit checks."""
+    import contextlib
+    import io
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = call(*args)
+        except (Exception, SystemExit) as exc:
+            import traceback
+            traceback.print_exc(file=err)
+            return 3, "", err.getvalue()
+    return code, out.getvalue(), err.getvalue()
+
+
+def check_stage_json(project, stage, *, no_write=True):
+    return _internal_json(cmd_check, argparse.Namespace(project=str(project), stage=stage,
+                          no_write=no_write, json=True, route=None))
+
+
 def _gate_run_tool(*args, capture: bool = True, cwd: Path | None = None):
     """capture 时返回 (code, stdout, stderr)——JSON 解析只信 stdout。"""
+    if capture and cwd is None and args and args[0] == REPO / "tools/check_deliverables.py":
+        import check_deliverables
+        return _internal_json(check_deliverables.main, list(map(str, args[1:])))
     cmd = [sys.executable, "-I", "-X", "utf8", *[str(a) for a in args]]
     if capture:
         proc = subprocess.run(cmd, capture_output=True, text=True,
@@ -2004,6 +2039,9 @@ def gate_detect_task_type(root: Path, route: str) -> str:
 def gate_detect_stage(root: Path, route: str) -> tuple[str, str]:
     """按产物存在链推断建议阶段：design → prompts → preflight。"""
     plan = next((spec for spec in GATE_PLAN_CANDIDATES.get(route, []) if (root / spec).is_file()), None)
+    if route == "dance" and plan == "task/storyboard.json" and not all(
+            (root / "task" / f).is_file() for f in ("art-direction.json", "dance-composition.json")):
+        return "design", "整舞设计母稿尚未齐备"
     if plan is None:
         return "design", "设计权威产物尚未产出"
     if route == "galgame":
@@ -2345,7 +2383,8 @@ def cmd_metrics(a) -> int:
     mod = load_tool("run_metrics")
     if mod is None:
         return 3
-    print(json.dumps(mod.summary(root), ensure_ascii=False, indent=2))
+    result = mod.repo_budget(REPO) if getattr(a, "repo", False) else mod.summary(root)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -2749,10 +2788,12 @@ def cmd_reading(a) -> int:
             plan = reading_receipt.standalone_plan(a.skill, route=standalone_route)
             result = plan if a.reading_cmd == "plan" else reading_receipt.reading_page(
                 plan, a.path or plan["current"][0]["path"], a.start, a.end,
-                a.max_bytes, a.max_lines, a.cursor, outline=a.outline)
+                a.max_bytes, a.max_lines, a.cursor, outline=a.outline, section=a.section)
         except (OSError, ValueError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
+        if getattr(a, "brief", False):
+            result = reading_receipt.source_index(plan)
         _emit_reading_page(a, result)
         return 0
     if a.reading_cmd == "page" and not a.path:
@@ -2779,13 +2820,17 @@ def cmd_reading(a) -> int:
             stage = a.stage or gate_detect_stage(root, route)[0]
             plan = mod.reading_plan(root, route, stage, a.scope)
             result = plan if a.reading_cmd == "plan" else mod.reading_page(
-                plan, a.path, a.start, a.end, a.max_bytes, a.max_lines, a.cursor, outline=a.outline)
+                plan, a.path, a.start, a.end, a.max_bytes, a.max_lines, a.cursor, outline=a.outline, section=a.section)
+            if getattr(a, "brief", False):
+                result = mod.source_index(plan, root)
         except (OSError, ValueError, AttributeError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
         _metric(root, "reading_" + a.reading_cmd, route=route, stage=stage,
-                path=getattr(a, "path", None),
-                bytes_out=len(json.dumps(result, ensure_ascii=False)))
+                path=getattr(a, "path", None), source_sha256=result.get("sha256"),
+                start=result.get("start_line"), end=result.get("end_line"), view=result.get("view"),
+                source_bytes=result.get("bytes"), cursor=getattr(a, "cursor", None),
+                bytes_out=len(json.dumps(result, ensure_ascii=False).encode("utf-8")))
         _emit_reading_page(a, result)
         return 0
     task_type = a.task_type or mod.detect_task_type(root, route)
@@ -2861,7 +2906,7 @@ def cmd_reading(a) -> int:
                                 "note": "来源已登记；默认返回精简执行卡与索引，不证明已理解或审核。"})
             _metric(root, "reading_open", route=route, stage=a.stage,
                     mode=payload.get("mode"),
-                    bytes_out=len(json.dumps(payload, ensure_ascii=False)))
+                    bytes_out=len(json.dumps(payload, ensure_ascii=False).encode("utf-8")))
             print(json.dumps(payload, ensure_ascii=False))
             return 0
         except (OSError, ValueError, AttributeError, TypeError) as exc:
@@ -3455,6 +3500,7 @@ def main() -> int:
     gcp.set_defaults(fn=cmd_compile)
     gmt = sub.add_parser("metrics", help="查看工程执行测量摘要（task/metrics.jsonl，不含 token 估算）")
     gmt.add_argument("--project", default=".")
+    gmt.add_argument("--repo", action="store_true", help="开发侧脚本、进程调用和工程产物预算")
     gmt.set_defaults(fn=cmd_metrics)
     gr = sub.add_parser("run", help="通过 preflight 门禁后执行生成（调用 runner/run_all.py）")
     _gate_common(gr)
@@ -3473,6 +3519,8 @@ def main() -> int:
         query.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
         query.add_argument("--skill", choices=reading_receipt.STANDALONE_SKILLS,
                            help="无视频工程时按专业查询（--route music 等价 --skill music-director）")
+        if name == "plan":
+            query.add_argument("--brief", action="store_true", help="仅返回核心与焦点原文索引及来源变化")
         if name == "page":
             query.add_argument("--path", help="合同内原文路径；--skill 单独使用时默认核心入口")
             query.add_argument("--start", type=int, default=1)
@@ -3480,6 +3528,7 @@ def main() -> int:
             query.add_argument("--max-bytes", type=int, default=8192)
             query.add_argument("--max-lines", type=int, default=60)
             query.add_argument("--text", action="store_true", help="首行游标与原文分离；适合有限行数的工具输出")
+            query.add_argument("--section", help="精确 Markdown 章节标题，含下级小节，可按游标续读")
             query.add_argument("--outline", action="store_true", help="分页列出标题及原文起止行")
             query.add_argument("--cursor")
         query.set_defaults(fn=cmd_reading)

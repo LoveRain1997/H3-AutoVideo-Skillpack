@@ -14,6 +14,7 @@ from pathlib import Path
 
 METRICS_REL = "task/metrics.jsonl"
 MAX_ROWS = 4000
+ROTATE_BYTES = 2 * 1024 * 1024
 
 
 def _now() -> str:
@@ -29,15 +30,10 @@ def record(root, event: str, **fields) -> None:
         row = {"ts": _now(), "event": event, "tokens": None}
         row.update(fields)
         path.parent.mkdir(parents=True, exist_ok=True)
-        lines = []
-        if path.is_file():
-            lines = path.read_text(encoding="utf-8").splitlines()
-        lines.append(json.dumps(row, ensure_ascii=False))
-        if len(lines) > MAX_ROWS:
-            lines = lines[-MAX_ROWS:]
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        tmp.replace(path)
+        if path.is_file() and path.stat().st_size >= ROTATE_BYTES:
+            path.replace(path.with_suffix(".jsonl.1"))
+        with path.open("ab") as stream:
+            stream.write((json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
     except OSError:
         pass
 
@@ -61,18 +57,72 @@ class timed:
 def summary(root) -> dict:
     path = Path(root) / METRICS_REL
     out = {"events": {}, "wall_ms": 0, "bytes_read": 0, "cache_hits": 0,
-           "local_blocked": 0, "tokens": None}
-    if not path.is_file():
-        return out
-    for line in path.read_text(encoding="utf-8").splitlines():
+           "local_blocked": 0, "tokens": None, "by_event": {}}
+    from collections import deque
+    tail = deque(maxlen=MAX_ROWS)
+    for source in (path.with_suffix(".jsonl.1"), path):
+        if source.is_file():
+            with source.open(encoding="utf-8", errors="replace") as stream:
+                tail.extend(stream)
+    seen = set()
+    out.update(source_bytes=0, repeated_source_bytes=0)
+    for line in tail:
         try:
             row = json.loads(line)
         except ValueError:
             continue
-        ev = row.get("event") or "unknown"
+        if not isinstance(row, dict):
+            continue
+        ev = str(row.get("event") or "unknown")
         out["events"][ev] = out["events"].get(ev, 0) + 1
-        out["wall_ms"] += int(row.get("wall_ms") or 0)
-        out["bytes_read"] += int(row.get("bytes_out") or 0)
+        if ev == "reading_page" and row.get("view") == "source" and isinstance(row.get("source_bytes"), int):
+            identity = tuple(str(row.get(k)) for k in ("path", "source_sha256", "start", "end", "cursor", "source_bytes"))
+            out["source_bytes"] += row["source_bytes"]
+            if identity in seen:
+                out["repeated_source_bytes"] += row["source_bytes"]
+            seen.add(identity)
+        try:
+            elapsed = int(row.get("wall_ms") or 0)
+            size = int(row.get("bytes_out") or 0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        bucket = out["by_event"].setdefault(ev, {"wall_ms": 0, "bytes_out": 0, "failures": 0})
+        bucket["wall_ms"] += elapsed
+        bucket["bytes_out"] += size
+        bucket["failures"] += int(bool(row.get("exit_code")))
+        out["wall_ms"] += elapsed
+        out["bytes_read"] += size
         out["cache_hits"] += 1 if row.get("cache_hit") else 0
+        for key in ("schema_hits", "schema_misses"):
+            if isinstance(row.get(key), int):
+                bucket[key] = bucket.get(key, 0) + row[key]
         out["local_blocked"] += 1 if row.get("state") == "BLOCKED" else 0
     return out
+
+def repo_budget(repo):
+    """Offline inventory. Counts are maintenance signals, not release quotas."""
+    import ast
+    from collections import Counter
+    repo = Path(repo)
+    contract = json.loads((repo / "core/quality/route-units.json").read_text(encoding="utf8"))
+    artifact_types = {route: dict(Counter(entry["type"] for entry in unit["artifact_contract"].values()))
+                      for route, unit in contract["routes"].items()}
+    modules = []
+    for folder in ("scripts", "tools", "runner", "templates", "dance-quality-system"):
+        for source in sorted((repo / folder).rglob("*.py")):
+            if any(part.startswith(".") or part == "__pycache__" for part in source.relative_to(repo).parts):
+                continue
+            text = source.read_text(encoding="utf-8-sig")
+            tree = ast.parse(text, filename=str(source))
+            nodes = list(ast.walk(tree))
+            modules.append({"path": source.relative_to(repo).as_posix(), "lines": len(text.splitlines()),
+                            "functions": sum(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) for node in nodes),
+                            "process_calls": sum(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                                                 and isinstance(node.func.value, ast.Name)
+                                                 and node.func.value.id == "subprocess" for node in nodes),
+                            "silent_handlers": sum(isinstance(node, ast.ExceptHandler) and len(node.body) == 1
+                                                   and isinstance(node.body[0], ast.Pass) for node in nodes)})
+    return {"artifacts_by_type": artifact_types, "scripts": len(modules),
+            "totals": {k: sum(row[k] for row in modules)
+                       for k in ("lines", "functions", "process_calls", "silent_handlers")},
+            "largest": sorted(modules, key=lambda row: -row["lines"])[:10]}

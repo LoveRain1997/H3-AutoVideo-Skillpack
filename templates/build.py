@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import copy
 import json
 import math
 import os
@@ -221,6 +222,9 @@ def validate_graph(graph: dict, label: str) -> list[str]:
     return errs
 
 
+_MODULES = {}
+
+
 def load_repo_module(repo: Path, name: str):
     """从 skill 仓库加载一个 tools/ 模块（连续性能力合同、参数账本）。
 
@@ -231,13 +235,24 @@ def load_repo_module(repo: Path, name: str):
     path = Path(repo) / "tools" / f"{rel}.py"
     if not path.is_file():
         raise BuildError(f"skill 仓库里找不到 tools/{rel}.py（{path}）")
+    path = path.resolve()
+    source = path.read_bytes()
+    digest = hashlib.sha256(source).digest()
+    prior = _MODULES.get(path)
+    if prior and prior[0] == digest:
+        return prior[1]
     mod_name = "_h3_" + rel.replace("/", "_")
     spec = importlib.util.spec_from_file_location(mod_name, path)
     mod = importlib.util.module_from_spec(spec)
     # dataclasses resolves annotations through sys.modules[cls.__module__];
     # a module executed without registration crashes at @dataclass time.
     sys.modules[mod_name] = mod
-    spec.loader.exec_module(mod)
+    try:
+        exec(compile(source, str(path), "exec", dont_inherit=True), mod.__dict__)
+    except BaseException:
+        sys.modules.pop(mod_name, None)
+        raise
+    _MODULES[path] = (digest, mod)
     return mod
 
 
@@ -291,7 +306,7 @@ def prepare_workflows(cfg: dict, root: Path):
             if isinstance(base, dict) and ("nodes" in base or "links" in base):
                 raise BuildError(f"{label}: 这是界面格式工作流，请在 ComfyUI 用 Export (API) 重导")
             raise BuildError(f"{label}: 不是 API 格式工作流")
-        graph = json.loads(json.dumps(base))
+        graph = copy.deepcopy(base)
 
         for nid in wf.get("remove_nodes") or []:
             if str(nid) not in graph:
@@ -3720,11 +3735,11 @@ def tela_mode_graph(mode: str, top_graph: dict, graphs: dict, cfg: dict, repo: P
     """Materialize one native mode without copying another mode's sampler/LoRA/slots."""
     name = f"tela/workflow_tela_{mode}.api.json"
     if name in graphs:
-        graph = json.loads(json.dumps(graphs[name]))
+        graph = copy.deepcopy(graphs[name])
         if _tela_graph_mode(graph) != mode:
             raise BuildError(f"{name} 与声明的 {mode} 槽位不一致")
     elif _tela_graph_mode(top_graph) == mode:
-        graph = json.loads(json.dumps(top_graph))
+        graph = copy.deepcopy(top_graph)
     else:
         graph = read_json(repo / "templates" / "tela" / TELA_VIDEO_MODES[mode], f"Tela {mode} 模板")
         top_ins = top_graph["1"]["inputs"]
@@ -3978,7 +3993,7 @@ def check_tela_models_before_writing(project: dict, repo: Path, root: Path, writ
     # workflow in place of a pending write, and never modify live files for dry-run.
     with tempfile.TemporaryDirectory(prefix="h3av-tela-probe-") as tmp:
         shadow = Path(tmp)
-        shadow_project = json.loads(json.dumps(project))
+        shadow_project = copy.deepcopy(project)
         names = {}
         def stage(obj, field):
             value = obj.get(field)
