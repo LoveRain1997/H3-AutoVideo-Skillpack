@@ -28,7 +28,7 @@
 真实调用链分两条，别混：
 
 - **构建期**：`templates/build.py`（末尾）→ `tools/final_format.py` → 若存在 `project.json` 与短剧计划 → `tools/h3_rules/drama.py`。**`build.py` 不直接调用 `drama.py`**；`drama.py` 退出码 0 时 `final_format.py` 记 `h3-drama OK`，非零才转成失败。舞蹈 / 运动迁移走 `segNN.md` 时不跑 drama 审计。
-- **手动自查**：AI 一律走 `python scripts/h3av.py check`；`python tools/gate.py <项目根>`（无 `--stage`）仅供人类兼容——它只是 `final_format.py` 的包装（不签发通过、不写状态文件），短剧同样会走到 `drama.py`。
+- **手动自查**：AI 一律走 `python scripts/h3av.py check`；`python tools/gate.py <项目根>`（无 `--stage`）仅供人类兼容。模块内的 check_stage、build_project、run_project 供 CLI 与阶段推进直接调用。无阶段命令只是 `final_format.py` 的包装（不签发通过、不写状态文件），短剧同样会走到 `drama.py`。
 
 注意 `drama.py` 读的是 `project.json` 里的提示词，不是 `prompts/jobNN.md`：改了 Markdown 还没重新构建时，手动审计到的是上一次构建的正文。
 
@@ -75,7 +75,7 @@
 - 名字也要说清楚：`N_HANDOFF_IN/OUT` 只表示“计划里的锚点原文没在正文找到”，不表示“状态没接住”；台词逐字、保留标签等 note 同理，都只是确定性比对结果。语义是否成立由独立评审与出片对比判断。
 - 只有 `E_*` 进门禁；note 数量从来不作为退回重做的理由。
 
-**两种结果**：`FORMAT_OK` = 无格式错误；`FORMAT_ISSUES` = 有 JSON/字段/编号/时间码等格式错误，按位置修。**`gate.py` 本身不写任何状态文件，不产生 PASS/BLOCKED/INCOMPLETE，不检查批准与能力状态。**
+**两种结果**：`FORMAT_OK` = 无格式错误；`FORMAT_ISSUES` = 有 JSON/字段/编号/时间码等格式错误，按位置修。**无阶段命令不写任何状态文件，不产生 PASS/BLOCKED/INCOMPLETE，不检查批准与能力状态。**
 
 **明确不判**：镜头好不好看、光线是否符合美术基调、台词是否在交代环境、动作是否够密、评审分数高低。
 
