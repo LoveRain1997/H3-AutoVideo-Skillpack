@@ -2340,8 +2340,7 @@
                 "target_keyframe",
                 "native_start",
                 "tela_extend",
-                "addguide",
-                "text_only"
+                "addguide"
               ]
             },
             "reason": {

@@ -16,6 +16,8 @@ from pathlib import Path
 
 METHODS = {"reuse_reference", "inherit_state", "inline_recomposition", "derived_keyframe"}
 RUNTIME_TYPES = ("generated_video_frame",)     # frames the Runner captures from a produced unit
+BREAK_TYPES = ("hard_cut",)                     # the design uses no picture of the previous unit
+REAL_CONTINUITY = ("native_frame", "addguide", "extend")   # carries the previous unit itself, not a still of it
 FITS = {"compatible", "mismatch", "unknown", "not_applicable"}
 PLANS = {"dance": "task/storyboard.json", "drama": "task/drama/drama-plan.json"}
 
@@ -140,24 +142,21 @@ def _config_overrides(root):
 
 
 def _runtime_frames(declared):
-    """(source_job, capture mode) of runtime reference frames declared for one unit."""
+    """source_job ids of runtime reference frames declared for one unit."""
     raw = (declared or {}).get("runtime_refs") or []
-    return [(str(spec.get("source_job") or ""), str((spec.get("capture") or {}).get("mode") or "end"))
-            for spec in raw if isinstance(spec, dict)]
+    return [str(spec.get("source_job") or "") for spec in raw if isinstance(spec, dict)]
 
 
 def declared_carriers(job, declared):
     """Previous-output inputs the director declared for one unit, by kind.
 
-    ``runtime_early_frames`` is the predecessor's opening only: it carries space,
-    not the state the predecessor ended on.
+    Window overlap inside a unit is not a carrier: it continues that unit's own
+    windows and says nothing about the seam before it.
     """
-    frames = _runtime_frames(declared)
     kinds = set()
-    if any(mode != "start" for _, mode in frames):
+    frames = _runtime_frames(declared)
+    if frames:
         kinds.add("runtime_refs")
-    elif frames:
-        kinds.add("runtime_early_frames")
     strategies = [job.get("generation_strategy") or {}]
     strategies += [shot.get("generation_strategy") or {} for shot in job.get("shots") or []
                    if isinstance(shot, dict)]
@@ -168,9 +167,9 @@ def declared_carriers(job, declared):
             kinds.add("native_frame")
     if job.get("addguide") or job.get("video_ref"):
         kinds.add("addguide")
-    if job.get("render_strategy") in ("windowed_long_video", "addguide_chain") or job.get("extend_from"):
-        kinds.add("windowed_long_video")
-    return kinds, [source for source, _ in frames]
+    if job.get("extend_from"):
+        kinds.add("extend")
+    return kinds, frames
 
 
 def bound_carriers(scene, resolution):
@@ -184,46 +183,105 @@ def bound_carriers(scene, resolution):
     frames = [e for e in [*(row.get("references") or []), *(row.get("media_refs") or [])]
               if isinstance(e, dict) and e.get("type") in RUNTIME_TYPES and e.get("file") in ordered]
     kinds = set()
-    if any((e.get("capture") or {}).get("mode") != "start" for e in frames):
+    if frames:
         kinds.add("runtime_refs")
-    elif frames:
-        kinds.add("runtime_early_frames")
     if scene.get("first_frame") or scene.get("last_frame"):
         kinds.add("native_frame")
     if any(p.strip().lower() != "none" for p in str(scene.get("pins") or "none").split(",")):
         kinds.add("native_frame")
     if scene.get("addguide") or scene.get("video_ref"):
         kinds.add("addguide")
-    overlap = (scene.get("window_plan") or {}).get("overlap")
-    if scene.get("extend_from") or (isinstance(overlap, (int, float)) and not isinstance(overlap, bool)
-                                    and overlap > 0):
-        kinds.add("windowed_long_video")
+    if scene.get("extend_from"):
+        kinds.add("extend")
     return kinds, [str(e.get("source_job") or "") for e in frames]
 
 
-def carrier_errors(jid, job, entry, previous_id, declared, uncertain=False):
-    """inherit_state asserts the predecessor's state reaches the model.
+def seam_requirement(job, boundary, config):
+    """(level, evidence): what the design says this unit takes from the previous one.
 
-    Text hand-off and config inheritance carry no frame of the previous unit, so
-    they are not carriers. Drama seams are owned by continuity_anchor.
+    Read from the design itself — the boundary decision, a continued shot, the
+    hand-off text — never from entry_preparation.method. A requirement of the
+    work does not disappear when the opening technique changes. ``None`` means
+    the design says nothing about the seam.
     """
-    if entry.get("method") != "inherit_state" or previous_id is None:
-        return []
-    kinds, _ = declared_carriers(job, declared)
-    if kinds - {"runtime_early_frames"} or uncertain:   # a registered temporal keyframe may be the carrier
-        return []
-    if kinds:
-        return [f"{jid}: inherit_state claims the state of {previous_id} but only its opening frames are "
-                "declared; those carry space, not the hand-off state. Use runtime_refs with capture.mode "
-                "end / seconds / timeline_grid, or record a rebuilt entry with boundary_tradeoff"]
-    return [f"{jid}: inherit_state claims the state of {previous_id} but no input from it is declared; "
-            "declare task/reference-map.json per_segment runtime_refs (a soft reference frame is enough), "
-            "a native frame, AddGuide or window overlap, or record a rebuilt entry as reuse_reference / "
-            "inline_recomposition with boundary_tradeoff"]
+    config = config or {}
+    shots = [s for s in job.get("shots") or [] if isinstance(s, dict)]
+    transition = (boundary or {}).get("transition") or {}
+    kind, camera = transition.get("type"), transition.get("camera_relation")
+    # A camera change — any angle, distance or reset — is an editorial decision; it
+    # never exempts carrying the performance state across the seam.
+    if boundary is not None and kind in BREAK_TYPES:
+        return "none", f"boundary transition={kind}, camera_relation={camera}"
+    continued = next((str(s.get("continued_from")) for s in shots if s.get("continued_from")), None)
+    if continued:
+        return "same_shot", f"continued_from={continued}"
+    if kind == "addguide":
+        return "same_shot", "boundary transition=addguide"
+    if config.get("addguide") or config.get("extend_from"):
+        return "same_shot", "addguide / extend_from in the build configuration"
+    if boundary is not None:
+        return "state", f"boundary transition={kind}, camera_relation={camera}"
+    handoff = job.get("handoff_in")
+    handoff = handoff.get("prompt_anchor") if isinstance(handoff, dict) else handoff
+    if str(handoff or "").strip() or any(str(s.get("start_state") or "").strip() for s in shots[:1]):
+        return "state", "hand-off state text"
+    return None, ""
 
 
-def reference_errors(root, carriers_of):
-    """A continuity_reference decision must be matched by a binding of its kind."""
+def seam_requirements(jobs, rows, overrides):
+    """Per unit, in plan order: (previous id, boundary decision, build config, requirement)."""
+    by_target = {str(row.get("to") or "").lower(): row for row in rows if isinstance(row, dict)}
+    out = {}
+    for index, (jid, job) in enumerate(jobs):
+        config = overrides.get(jid.lower()) or {}
+        boundary = by_target.get(jid.lower())
+        out[jid.lower()] = (jobs[index - 1][0] if index else None, boundary, config,
+                            seam_requirement(job, boundary, config))
+    return out
+
+
+def seam_errors(jid, entry, previous_id, requirement, carriers, *, uncertain=False, bound=False):
+    """The seam requirement of the design and the honesty of the entry method.
+
+    ``carriers`` is what is declared (design time) or actually bound (build and
+    run time). Text hand-off and config inheritance carry no frame of the
+    previous unit, so they are never carriers.
+    """
+    level, evidence = requirement
+    method = entry.get("method")
+    kinds, sources = carriers
+    where = "bound" if bound else "declared"
+    if previous_id is None:
+        return []
+    if level == "none":
+        if method == "inherit_state":
+            return [f"{jid}: inherit_state claims the state of {previous_id} but the design breaks this "
+                    f"seam ({evidence}); use reuse_reference / inline_recomposition, or change the design"]
+        return []
+    if level is None:
+        if method == "inherit_state" and not kinds and not uncertain:
+            return [f"{jid}: inherit_state claims the state of {previous_id} but no input from it is "
+                    f"{where}; declare task/reference-map.json per_segment runtime_refs, a native frame, "
+                    "addguide or extend_from, or record a rebuilt entry with boundary_tradeoff"]
+        return []
+    real = kinds & set(REAL_CONTINUITY)
+    if level == "same_shot":
+        if real:
+            return []
+        return [f"{jid}: the design continues the same shot ({evidence}) but no continuity mechanism is "
+                f"{where}; a soft reference frame is not enough — use addguide with video_ref, "
+                "extend_from, or a native first frame / pin"]
+    if real or (uncertain and not bound) or previous_id in sources:
+        return []
+    return [f"{jid}: the design continues the previous unit across this seam ({evidence}) but no input "
+            f"from {previous_id} is {where}; declare task/reference-map.json per_segment[{jid}].runtime_refs "
+            f"with source_job={previous_id} (a soft reference frame is enough), a native frame, addguide or "
+            "extend_from. Changing entry_preparation.method or recording boundary_tradeoff does not remove "
+            "this requirement; only a designed break does (transition.type=hard_cut)"]
+
+
+def _boundaries(root):
+    """Seam decisions from task/creative_decisions.json; no file = none."""
     path = root / "task/creative_decisions.json"
     if not path.is_file():
         return []
@@ -231,6 +289,11 @@ def reference_errors(root, carriers_of):
         rows = read(path).get("boundaries") or []
     except (OSError, ValueError, AttributeError):
         return []
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def reference_errors(rows, carriers_of):
+    """A continuity_reference decision must be matched by a binding of its kind."""
     errors = []
     for row in rows:
         if not isinstance(row, dict):
@@ -241,6 +304,11 @@ def reference_errors(root, carriers_of):
             continue
         kinds, sources = bound
         refs = (row.get("transition") or {}).get("continuity_reference") or []
+        carried = [r for r in refs if r in ("previous_early_frames", "workflow_guide_video")]
+        if (row.get("transition") or {}).get("type") in BREAK_TYPES and carried:
+            errors.append(f"{target}: transition.type=hard_cut uses no picture of the previous unit, but "
+                          f"continuity_reference names {', '.join(carried)}; revise the decision")
+            continue
         if "previous_early_frames" in refs and source not in sources:
             errors.append(f"{target}: continuity_reference=previous_early_frames names {source} but no "
                           f"runtime reference from it is bound; declare per_segment[{target}].runtime_refs "
@@ -262,10 +330,11 @@ def design_errors(root, route, scope):
         _, _, jobs = plan_jobs(root, route)
         mandatory = required(root)
         refmap, temporal = _reference_map(root)
-        overrides = _config_overrides(root)
+        rows = _boundaries(root)
+        requirements = seam_requirements(jobs, rows, _config_overrides(root))
         seen = set()
-        for index, (jid, job) in enumerate(jobs):
-            previous_id = jobs[index - 1][0] if index else None
+        for jid, job in jobs:
+            previous_id = requirements[jid.lower()][0]
             if jid in seen:
                 errors.append(f"{jid}: duplicate generation ID")
             seen.add(jid)
@@ -285,8 +354,10 @@ def design_errors(root, route, scope):
                 errors.append(f"{jid}: mismatched source cannot be reused without adaptation")
             errors.extend(boundary_errors(jid, job, entry, previous_id, mandatory))
             if mandatory and route == "dance":
-                errors.extend(carrier_errors(jid, {**job, **overrides.get(jid.lower(), {})}, entry,
-                                             previous_id, refmap.get(jid.lower()), temporal))
+                _, _, config, requirement = requirements[jid.lower()]
+                errors.extend(seam_errors(jid, entry, previous_id, requirement,
+                                          declared_carriers({**job, **config}, refmap.get(jid.lower())),
+                                          uncertain=temporal))
             mode = job.get("h3_mode") or ((job.get("shots") or [{}])[0].get("generation_strategy") or {}).get("mode")
             if method in ("inline_recomposition", "derived_keyframe") and mode and mode.lower() != "ref2va":
                 errors.append(f"{jid}: {method} requires ordinary Ref2VA reference semantics")
@@ -310,10 +381,13 @@ def design_errors(root, route, scope):
             except (KeyError, TypeError, ValueError, OSError) as exc:
                 errors.append(f"{jid}: {exc}")
         if mandatory:
-            by_id = {jid.lower(): ({**job, **overrides.get(jid.lower(), {})}, refmap.get(jid.lower()))
-                     for jid, job in jobs}
-            errors.extend(reference_errors(root, lambda target: (
-                declared_carriers(*by_id[target.lower()]) if target.lower() in by_id else None)))
+            merged = {jid.lower(): {**job, **requirements[jid.lower()][2]} for jid, job in jobs}
+
+            def declared_of(target):
+                unit = merged.get(target.lower())
+                return declared_carriers(unit, refmap.get(target.lower())) if unit is not None else None
+
+            errors.extend(reference_errors(rows, declared_of))
     except (KeyError, TypeError, ValueError, OSError) as exc:
         errors.append(f"entry preparation could not read authoritative plan: {exc}")
     return errors
@@ -339,7 +413,8 @@ def binding_errors(root, route, project, *, allow_subset=False, resolution=None)
             resolution = read(path) if path.is_file() else {}
         except (OSError, ValueError):
             resolution = {}
-    position = {jid.lower(): i for i, (jid, _) in enumerate(jobs)}
+    rows = _boundaries(root)
+    requirements = seam_requirements(jobs, rows, _config_overrides(root))
     assets = {a["id"]: a.get("file") or f"assets/{a.get('kind', 'asset')}/{a['id']}.png"
               for a in project.get("assets", [])}
     actual = set()
@@ -356,14 +431,10 @@ def binding_errors(root, route, project, *, allow_subset=False, resolution=None)
         if not entry:
             continue
         method = entry["method"]
-        kinds, _ = bound_carriers(sc, resolution)
-        index = position.get(key, 0)
-        if mandatory and route == "dance" and method == "inherit_state" and index and not (kinds - {"runtime_early_frames"}):
-            what = ("only its opening frames reached it; those carry space, not the hand-off state"
-                    if kinds else "no input from it reached the compiled request")
-            errors.append(f"{jid}: inherit_state claims the state of {jobs[index - 1][0]} but {what}; "
-                          "bind a runtime reference frame (capture.mode end / seconds / timeline_grid), a "
-                          "native frame, AddGuide or window overlap, or record a rebuilt entry with boundary_tradeoff")
+        if mandatory and route == "dance":
+            previous_id, _, _, requirement = requirements[key]
+            errors.extend(seam_errors(jid, entry, previous_id, requirement,
+                                      bound_carriers(sc, resolution), bound=True))
         if method not in ("inline_recomposition", "derived_keyframe"):
             continue
         if sc.get("first_frame") or sc.get("last_frame"):
@@ -385,7 +456,7 @@ def binding_errors(root, route, project, *, allow_subset=False, resolution=None)
         errors.append("entry preparation: compiled generation IDs differ from authoritative plan")
     if mandatory:
         compiled = {str(sc["id"]).lower(): sc for sc in project.get("scenes", [])}
-        errors.extend(reference_errors(root, lambda target: (
+        errors.extend(reference_errors(rows, lambda target: (
             bound_carriers(compiled[target.lower()], resolution) if target.lower() in compiled else None)))
     return errors
 

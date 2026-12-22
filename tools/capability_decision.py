@@ -671,7 +671,11 @@ def discover(root, catalog=None):
         count = len(bound_files) + len(scene.get("ref_assets") or [])
         budget = picture_budget(actual_graph, engine, job_vm, count)
         if budget["state"] == "overflow":
-            binding_errors.append(f"{jid}: {count} Pictures exceed workflow capacity {budget['capacity']}")
+            from expand_workflow_image_slots import expansion_advice
+            # Capacity short of the need is met by widening the workflow where the
+            # engine allows it; dropping a continuity input to fit is never the remedy.
+            binding_errors.append(f"{jid}: {count} Pictures exceed workflow capacity {budget['capacity']} — "
+                                  + expansion_advice(actual_graph, engine, count, budget["capacity"]))
         if cfg.get("mode") == "drama" and ref_preview:
             if images and jid in actual_by_id and jid in refdoc.get("_drama_visible",{}):
                 binding_errors.extend(drama_binding.picture_errors(actual_by_id[jid].get("prompt",""),len(images),images))

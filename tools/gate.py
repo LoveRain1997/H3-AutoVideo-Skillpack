@@ -441,6 +441,19 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, read
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
     if route in ("dance", "drama", "motion_transfer"):
+        if stage in ("preflight", "final") and (root / ".run_state.json").is_file():
+            # 上游重跑后，下游在再次运行前不会自己发现已过期；按运行记录核对。
+            from run_dependencies import describe, load_state, stale_units
+            stale = stale_units(load_state(root), root)
+            if stale:
+                names = "、".join(describe(stale))
+                if stage == "final":
+                    issues = list(issues) + [_gate_issue_of("E_DEPENDENCY_STALE", ".run_state.json",
+                        "这些段仍是用旧上游产物生成的，不能与新画面一起交付：" + names
+                        + "。先运行它们或全段运行，再合成。")]
+                    status = "BLOCKED"
+                else:
+                    advisories.append("上游已变化，下列段需要重新生成（纳入运行范围才会更新）：" + names)
         if stage == "final":
             delivery = (read_json(root / "task/last-run.json") or {}).get("delivery") or {}
             if delivery.get("scope") == "partial":

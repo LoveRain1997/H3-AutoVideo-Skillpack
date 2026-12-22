@@ -1,5 +1,17 @@
 # Knowledge Changelog
 
+## 一致性总则：需求独立于首帧方法、失效传播、合法适配（2026-12-22）
+
+- 纠正上一条的规避口：把“是否需要承接”绑在 `entry_preparation.method` 上，AI 改成 reuse_reference 再补一条 boundary_tradeoff 就能通过，模型输入不变。现在段界需求从导演设计本身解析（`tools/entry_preparation.py` 的 `seam_requirement`）：`transition.type=hard_cut` 是设计上的断开；continued_from / addguide / extend_from 是同一镜头延续，需要真实连续机制；其余边界决定都要求至少一个来自紧邻前段的真实输入。`camera_relation` 的任何取值（含 reset）都不免除承接。改方法、补理由都不取消需求，只有改设计才会。
+- 去掉“start 帧不算状态载体”的绝对规则：截图位置不等于参考用途，脚本不看图就不该替导演下结论；取哪一帧由导演按需要继承的状态选择。
+- 纠正：段内窗口重叠（windowed_long_video 的 overlap）不是段界载体，它只延续这一段自己的窗口。段界载体是 runtime_refs、原生首帧/钉帧、AddGuide、extend。
+- hard_cut 不得同时声明 `continuity_reference: previous_early_frames / workflow_guide_video`（自相矛盾）。
+- 失效传播：Runner 把每段生成时所用上游产物的 sha256 写进现有运行记录（`.run_state.json` 的 `deps`），不建新账本。`tools/run_dependencies.py` 据此找出仍按旧上游生成的段（含间接依赖）；运行开始时点名，交付门禁以 `E_DEPENDENCY_STALE` 拦截。
+- 合法适配：`tools/expand_workflow_image_slots.py` 改为可导入（`expand_workflow` / `expansion_advice`）。参考图超出工作流槽位时，能力决策与构建的报错改为先给出合法适配路径（ComfyUI 扩槽、Tela set_inputs 或换模板），并写明不得为迁就槽位删掉承接上一段的输入。
+- 文档收敛：三条原则、段界需求级别、四个概念、计划/绑定/观察三种记录统一放在 `references/generation-continuity-policy.md` §0；`entry-preparation.md` 只保留首帧建立并引用它。
+- 短剧连续性统一：关闭 `same_scene_new_angle` / `reaction_shot` 的 `text_only` 零视觉输入豁免（`tools/drama_state.py` 在设计态与绑定态都拒绝，schema 移除该枚举）；短剧仍可用 `runtime_ref`、`target_keyframe`、`native_start`、`addguide`、`tela_extend`，不强制所有镜头使用上一段截图。Runner 的 `run_dependencies.py` 随工程脚手架和构建复制，独立工程启动不会缺模块。
+- 未做：长视频/AddGuide 策略仍是 candidate 且 `workflow_resolver.py` 无流程调用；派生工作流的自动登记。
+
 ## 连续性声明必须绑定真实输入（2026-12-22）
 
 - 缺口：舞蹈路线的 `entry_preparation.method=inherit_state` 没有任何绑定检查，`creative_decisions.boundaries[].continuity_reference` 没有任何代码消费；短剧有接缝绑定门禁而舞蹈没有。结果是声明“承接上一段状态”、实际每段只带同一张静态图独立生成，门禁全过。

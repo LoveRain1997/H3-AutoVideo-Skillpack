@@ -67,6 +67,16 @@ class TestDramaState(unittest.TestCase):
         scene["pins"] = "0,none"
         self.assertTrue(ds.binding_errors(req, scene, [ref], [], "tela", compiled=True))
 
+    def test_text_only_cannot_carry_a_continuing_drama_seam(self):
+        job = self.scene["jobs"][1]          # same_scene_new_angle in the example
+        self.assertEqual(job["continuity_mode"], "same_scene_new_angle")
+        job["continuity_anchor"] = {"method": "text_only", "reason": "describe the planned state"}
+        messages = " ".join(e["message"] for e in ds.state_errors(self.scene))
+        self.assertIn("E_CONTINUITY_ANCHOR_TEXT_ONLY", messages)
+        req = ds.seam_requirements(self.plan)["S02"]
+        req["anchor"] = {"method": "text_only", "reason": "describe the planned state"}
+        self.assertTrue(ds.binding_errors(req, {}, [], [], "tela"))
+
 
 class TestTimedVisibility(unittest.TestCase):
     def test_visibility_projection_and_empty_interval(self):

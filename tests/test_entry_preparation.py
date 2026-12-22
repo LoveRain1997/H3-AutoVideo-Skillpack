@@ -76,87 +76,93 @@ class EntryPreparationTests(unittest.TestCase):
             {"id": "SEG01", "shots": [{}], "entry_preparation": opening},
             {"id": "SEG02", "shots": [{}], "entry_preparation": entry}]}))
 
-    def test_inherit_state_needs_a_real_input_from_the_predecessor(self):
-        entry = {"method": "inherit_state", "source_fit": "compatible",
-                 "reason": "continue the phrase", "target_state": "right foot support"}
+    def test_seam_requirement_comes_from_the_design_not_the_entry_method(self):
+        opening = {"method": "reuse_reference", "source_fit": "compatible",
+                   "reason": "opening pose", "target_state": "standing"}
+        entry = {"method": "reuse_reference", "source_fit": "compatible",
+                 "reason": "cut to a new angle", "target_state": "weight on the left leg",
+                 "boundary_tradeoff": {"previous_job": "SEG01", "intent": "new_angle",
+                                       "preserve": "world and costume", "change": "shoulder close-up"}}
         static = {"scenes": [{"id": "SEG01", "ref_files": ["person.png"]},
                              {"id": "SEG02", "ref_files": ["person.png"]}]}
-        resolution = {"segments": {"SEG02": {"references": [
-            {"file": "person.png", "picture_label": "<Picture 1>"}]}}}
-        # Declared, but nothing from SEG01 is on its way to the model.
-        self.two_segment_plan(entry)
-        errors = ep.design_errors(self.root, "dance", "design_only")
-        self.assertEqual(len(errors), 1)
-        self.assertIn("SEG02: inherit_state claims the state of SEG01", errors[0])
-        self.assertTrue(ep.binding_errors(self.root, "dance", static, resolution=resolution))
-        # Config inheritance only repeats the static list; it is not a carrier.
-        self.reference_map({"SEG02": {"inherit_from": "SEG01"}})
-        self.assertTrue(ep.design_errors(self.root, "dance", "design_only"))
-        self.assertTrue(ep.binding_errors(self.root, "dance", static, resolution=resolution))
-        # A registered temporal keyframe may be the carrier; only the compiled request settles it.
-        (self.root / "task/reference-map.json").write_text(json.dumps({
-            "references": [{"asset_id": "k1", "keyframe_control": "native_keyframe"}],
-            "per_segment": {"SEG02": {"inherit_from": "SEG01"}}}))
-        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
-        self.assertTrue(ep.binding_errors(self.root, "dance", static, resolution=resolution))
-        static["scenes"][1]["pins"] = "0"
-        self.assertFalse(ep.binding_errors(self.root, "dance", static, resolution=resolution))
-        del static["scenes"][1]["pins"]
-        # A long take declared in the build configuration is carried by its own windows.
-        self.reference_map({"SEG02": {"inherit_from": "SEG01"}})
-        self.config({"SEG02": {"overrides": {"render_strategy": "windowed_long_video"}}})
-        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
-        self.assertTrue(ep.binding_errors(self.root, "dance", static, resolution=resolution))
-        static["scenes"][1]["window_plan"] = {"overlap": 12}
-        self.assertFalse(ep.binding_errors(self.root, "dance", static, resolution=resolution))
-        del static["scenes"][1]["window_plan"]
-        self.config({})
-        # The predecessor's opening carries space, not the state it ended on.
-        early = {"source_job": "SEG01", "capture": {"mode": "start"}}
-        self.reference_map({"SEG02": {"runtime_refs": [early]}})
-        errors = ep.design_errors(self.root, "dance", "design_only")
-        self.assertEqual(len(errors), 1)
-        self.assertIn("only its opening frames are declared", errors[0])
-        # Declared with a hand-off frame, but only the opening frame reached the request.
-        self.reference_map({"SEG02": {"runtime_refs": [early, {"source_job": "SEG01", "capture": {"mode": "end"}}]}})
-        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
-        static["scenes"][1]["ref_files"].append("runtime_refs/SEG02_SEG01_1.png")
-        resolution["segments"]["SEG02"]["references"].append(
-            {"file": "runtime_refs/SEG02_SEG01_1.png", "type": "generated_video_frame",
-             "status": "pending", "source_job": "SEG01", "capture": {"mode": "start"}})
-        self.assertTrue(any("opening frames reached it" in e for e in
-                            ep.binding_errors(self.root, "dance", static, resolution=resolution)))
-        static["scenes"][1]["ref_files"].pop()
-        resolution["segments"]["SEG02"]["references"].pop()
-        self.config({})
-        # Declared, and really in the compiled input order.
         frame = {"file": "runtime_refs/SEG02_SEG01_1.png", "type": "generated_video_frame",
-                 "status": "pending", "source_job": "SEG01", "capture": {"mode": "end"}}
-        self.reference_map({"SEG02": {"inherit_from": "SEG01",
-                                      "runtime_refs": [{"source_job": "SEG01", "capture": {"mode": "end"}}]}})
-        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
+                 "status": "pending", "source_job": "SEG01", "capture": {"mode": "start"}}
+        resolution = {"segments": {"SEG02": {"references": [{"file": "person.png"}]}}}
+        decisions = {"boundaries": [{"from": "SEG01", "to": "SEG02", "addguide": {
+            "decision": "unsupported", "reason": "no guide"}, "transition": {
+            "decision": "not_use", "type": "normal_reference", "reason": "adjacent phrase",
+            "camera_relation": "new_angle", "continuity_reference": ["visual_consistency_ref"]}}]}
+        transition = decisions["boundaries"][0]["transition"]
+        path = self.root / "task/creative_decisions.json"
+
+        def plan(second_entry, shots=None):
+            (self.root / "task/storyboard.json").write_text(json.dumps({"segments": [
+                {"id": "SEG01", "shots": [{}], "entry_preparation": opening},
+                {"id": "SEG02", "shots": shots or [{}], "entry_preparation": second_entry}]}))
+
+        def design():
+            return ep.design_errors(self.root, "dance", "design_only")
+
+        def bound():
+            return ep.binding_errors(self.root, "dance", static, resolution=resolution)
+
+        plan(entry)
+        path.write_text(json.dumps(decisions))
+        # The design continues the dance across the seam. Rebuilt entry, trade-off
+        # recorded, nothing carried: the shortcut the entry method used to allow.
+        errors = design()
+        self.assertEqual(len(errors), 1)
+        self.assertIn("the design continues the previous unit across this seam", errors[0])
+        self.assertIn("Changing entry_preparation.method or recording boundary_tradeoff does not remove", errors[0])
+        self.assertTrue(any("across this seam" in e for e in bound()))
+        # Which frame of SEG01 carries it is the director's choice.
+        self.reference_map({"SEG02": {"runtime_refs": [{"source_job": "SEG01", "capture": {"mode": "start"}}]}})
+        self.assertFalse(design())
+        # Another unit's frame leaves the seam with SEG01 uncarried.
+        self.reference_map({"SEG02": {"runtime_refs": [{"source_job": "SEG09", "capture": {"mode": "end"}}]}})
+        self.assertEqual(len(design()), 1)
+        self.reference_map({"SEG02": {"runtime_refs": [{"source_job": "SEG01", "capture": {"mode": "start"}}]}})
         resolution["segments"]["SEG02"]["references"].append(frame)
-        self.assertTrue(ep.binding_errors(self.root, "dance", static, resolution=resolution))
+        self.assertTrue(any("across this seam" in e for e in bound()))
         static["scenes"][1]["ref_files"].append(frame["file"])
-        self.assertFalse(ep.binding_errors(self.root, "dance", static, resolution=resolution))
-        # The Runner path reads the committed list from disk.
-        (self.root / "reference-resolution.json").write_text(json.dumps(resolution))
-        self.assertFalse(ep.binding_errors(self.root, "dance", static))
-        # A rebuilt entry stated honestly carries no frame and needs only its trade-off.
-        entry["method"] = "reuse_reference"
-        entry["boundary_tradeoff"] = {"previous_job": "SEG01", "intent": "new_angle",
-                                      "preserve": "same world and costume", "change": "wider shot"}
-        self.two_segment_plan(entry)
-        self.reference_map({"SEG02": {"inherit_from": "SEG01"}})
+        self.assertFalse(bound())
+        # A designed break carries nothing, whatever the entry method says.
+        transition.update(type="hard_cut", camera_relation="reset")
+        path.write_text(json.dumps(decisions))
         static["scenes"][1]["ref_files"].remove(frame["file"])
         resolution["segments"]["SEG02"]["references"].remove(frame)
-        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
-        self.assertFalse(ep.binding_errors(self.root, "dance", static))
-        # Projects without the entry contract keep their recorded decisions.
-        entry["method"] = "inherit_state"
-        (self.root / "project.manifest.json").write_text("{}")
-        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
-        self.assertFalse(ep.binding_errors(self.root, "dance", static))
+        self.reference_map({})
+        self.assertFalse(design())
+        self.assertFalse(bound())
+        plan({**entry, "method": "inherit_state"})
+        errors = design()
+        self.assertEqual(len(errors), 1)
+        self.assertIn("the design breaks this seam", errors[0])
+        # The same shot continued across units needs real continuity, not a soft frame.
+        transition.update(type="normal_reference", camera_relation="continue")
+        path.write_text(json.dumps(decisions))
+        plan(entry, shots=[{"continued_from": "SEG01-SH01"}])
+        self.reference_map({"SEG02": {"runtime_refs": [{"source_job": "SEG01", "capture": {"mode": "end"}}]}})
+        errors = design()
+        self.assertEqual(len(errors), 1)
+        self.assertIn("continues the same shot", errors[0])
+        self.config({"SEG02": {"overrides": {"addguide": True, "video_ref": "segments/SEG01.mp4"}}})
+        self.assertFalse(design())
+        # With no design statement at all, inherit_state still has to mean what it says.
+        path.unlink()
+        self.config({})
+        self.reference_map({})
+        plan({**entry, "method": "inherit_state"})
+        errors = design()
+        self.assertEqual(len(errors), 1)
+        self.assertIn("inherit_state claims the state of SEG01 but no input from it is declared", errors[0])
+        # A registered temporal keyframe may be the carrier; only the compiled request settles it.
+        (self.root / "task/reference-map.json").write_text(json.dumps({
+            "references": [{"asset_id": "k1", "keyframe_control": "native_keyframe"}]}))
+        self.assertFalse(design())
+        self.assertTrue(any("inherit_state claims the state of SEG01" in e for e in bound()))
+        static["scenes"][1]["pins"] = "0"
+        self.assertFalse(bound())
 
     def test_declared_continuity_reference_must_be_bound(self):
         entry = {"method": "reuse_reference", "source_fit": "compatible",
@@ -178,8 +184,8 @@ class EntryPreparationTests(unittest.TestCase):
         self.two_segment_plan(entry)
         path.write_text(json.dumps(decisions))
         errors = ep.design_errors(self.root, "dance", "design_only")
-        self.assertEqual(len(errors), 1)
-        self.assertIn("SEG02: continuity_reference=previous_early_frames names SEG01", errors[0])
+        self.assertEqual(len(errors), 2)      # the seam itself, and the reference it names
+        self.assertTrue(any("SEG02: continuity_reference=previous_early_frames names SEG01" in e for e in errors))
         self.assertTrue(ep.binding_errors(self.root, "dance", static, resolution=resolution))
         # Another unit's frames do not satisfy a decision about SEG01.
         self.reference_map({"SEG02": {"runtime_refs": [{"source_job": "SEG01"}]}})
@@ -200,11 +206,18 @@ class EntryPreparationTests(unittest.TestCase):
         static["scenes"][1]["addguide"] = True
         static["scenes"][1]["video_ref"] = "segments/SEG01.mp4"
         self.assertFalse(ep.binding_errors(self.root, "dance", static, resolution=resolution))
-        transition["continuity_reference"] = ["visual_consistency_ref", "none"]
+        transition.update(type="hard_cut", camera_relation="reset",
+                          continuity_reference=["visual_consistency_ref", "none"])
         path.write_text(json.dumps(decisions))
         self.reference_map({})
         self.config({})
         self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
+        # A hard cut that still names the previous unit's pictures contradicts itself.
+        transition["continuity_reference"] = ["visual_consistency_ref", "previous_early_frames"]
+        path.write_text(json.dumps(decisions))
+        errors = ep.design_errors(self.root, "dance", "design_only")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("hard_cut uses no picture of the previous unit", errors[0])
 
     def test_drama_job_not_internal_shot(self):
         p = self.root / "task/drama"
@@ -241,6 +254,11 @@ class EntryPreparationTests(unittest.TestCase):
         self.assertTrue(check())
         continuation["boundary_tradeoff"]["intent"] = "preserve_motion"
         continuation["boundary_tradeoff"]["change"] = "none; reconstruct same handoff"
+        # The same shot across units is not carried by a soft frame alone.
+        errors = check()
+        self.assertEqual(len(errors), 1)
+        self.assertIn("continues the same shot", errors[0])
+        self.config({"SEG02": {"overrides": {"addguide": True, "video_ref": "segments/SEG01.mp4"}}})
         self.assertFalse(check())
         continuation["boundary_tradeoff"]["intent"] = "continue the same motion with reframing"
         self.assertFalse(check())

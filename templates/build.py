@@ -1765,7 +1765,9 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
             slots = tela_image_slots(g)
             if n > slots:
                 errs.append(f"{label} 段 {sc.get('id')}: {n} 张参考图超过 Tela 模板的 {slots} 个"
-                            f"参考图槽——多出的图会被静默丢弃；减少参考图，或用 set_inputs 给模板加槽")
+                            f"参考图槽——多出的图会被引擎静默丢弃。先做合法适配：用 set_inputs 给模板加槽，"
+                            "或换槽数更多的官方模板；槽位仍不够时在导演设计层合并静态参考。"
+                            "不得为迁就槽位删掉承接上一段的输入")
 
     ar_vals = (caps.get("aspect_ratio") or {}).get("values") or []
     if out.get("aspect_ratio") and ar_vals and out["aspect_ratio"] not in ar_vals:
@@ -2597,7 +2599,10 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
 
         if slot_limit and len(slot_entries) > slot_limit:
             errs.append(f"段 {sid}: 最终参考图 {len(slot_entries)} 张，超过当前模板的 {slot_limit} 个参考槽"
-                        "——多出的图会被静默丢弃；减少参考图，或调整 per_segment 继承")
+                        "——多出的图会被引擎静默丢弃。先做合法适配：ComfyUI 用 "
+                        "tools/expand_workflow_image_slots.py 扩槽（节点上限 9）并登记派生工作流，"
+                        "Tela 用 set_inputs 加槽或换槽数更多的模板；仍不够时在导演设计层合并静态参考。"
+                        "不得为迁就槽位删掉承接上一段的输入")
         kf_groups, kf_errs = _keyframe_index(slot_entries, sid)
         errs.extend(kf_errs)
         keyframe_groups[sid] = kf_groups
@@ -3227,6 +3232,12 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     gate_dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(gate_src, gate_dst)
     print(f"  复制启动门禁: {gate_dst.relative_to(root)}")
+    # The copied Runner imports this dependency reader at run start (and the gate
+    # uses it at final); ship it with the task so a moved project stays standalone.
+    dep_src = tools / "run_dependencies.py"
+    dep_dst = root / "tools" / "run_dependencies.py"
+    if dep_src.is_file():
+        shutil.copyfile(dep_src, dep_dst)
     # Ship the Tela probe too: the launcher resolves tools/tela_env.py inside the
     # task dir when the user switches the engine at startup. Without it the probe
     # only exists in the repo, so a task moved to another machine cannot start Tela.
