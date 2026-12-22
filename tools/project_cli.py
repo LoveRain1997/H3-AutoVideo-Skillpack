@@ -2686,8 +2686,9 @@ def _drama_audio_probe(project):
 def _storyboard_probe(project):
     """Extract storyboard packets and preview plan without authorizing image generation.
 
-    Drama always probes; dance follows task/art-direction.json previsualization.policy
-    (none skips, advisory/required probes with the same read-only preview plan).
+    Drama always probes; dance follows task/art-direction.json previsualization.policy.
+    none skips before any receipt check; advisory is optional and never reports
+    ACTION_REQUIRED when no receipt exists; required behaves like drama.
     """
     project = Path(project)
     try:
@@ -2695,15 +2696,21 @@ def _storyboard_probe(project):
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         return {"status": "NOT_RUN", "reason": f"storyboard module unavailable: {exc}"[:240]}
     try:
-        blockers = sp.approved_errors(project)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-        return {"status": "NOT_RUN", "reason": f"approval check failed: {exc}"[:240]}
-    try:
         mode = str(sp.read_json(project / "project.json").get("mode") or "")
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         mode = ""
-    if mode == "dance" and sp.dance_preview_policy(project) == "none":
-        return {"status": "SKIPPED", "reason": "art-direction.previsualization.policy=none"}
+    policy = None
+    if mode == "dance":
+        try:
+            policy = sp.dance_preview_policy(project)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            return {"status": "NOT_RUN", "reason": f"invalid previsualization policy: {exc}"[:240]}
+        if policy == "none":
+            return {"status": "SKIPPED", "reason": "art-direction.previsualization.policy=none"}
+    try:
+        blockers = sp.approved_errors(project)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        return {"status": "NOT_RUN", "reason": f"approval check failed: {exc}"[:240]}
     if not blockers:
         return {"status": "APPROVED"}
     blocker_summary = [{"code": row.get("code"), "reason": str(row.get("reason") or "")[:220]}
@@ -2718,9 +2725,10 @@ def _storyboard_probe(project):
         return {"status": "NOT_RUN", "reason": str(exc)[:240],
                 "approval_blockers": blocker_summary}
     plan = result.get("plan") or {}
+    advisory = mode == "dance" and policy == "advisory"
     summary = {
-        "status": "ACTION_REQUIRED",
-        "action": result.get("action"),
+        "status": "ADVISORY" if advisory else "ACTION_REQUIRED",
+        "action": "OPTIONAL_PREVIEW" if advisory else result.get("action"),
         "draft": result.get("draft"),
         "stills": result.get("stills"),
         "missing": result.get("missing", []),
@@ -2728,6 +2736,8 @@ def _storyboard_probe(project):
         "new_candidates_upper": result.get("new_candidates_upper"),
         "approval_blockers": blocker_summary,
     }
+    if advisory:
+        summary["optional_action"] = result.get("action")
     for key in ("reused", "shot_returns"):
         if result.get(key) is not None:
             summary[key] = result[key]

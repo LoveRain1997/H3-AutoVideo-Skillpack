@@ -160,7 +160,8 @@ _REQUEST_FORMAT_CONTRACT = {
     "serialization": "json-object",
     "fields": ("role", "route", "review_mode", "brief", "prompts", "context_prompts",
                "affected_handoffs", "review_targets", "prompt_sha256", "basis_sha256",
-               "design_sha256", "review_policy_sha256", "target_rules_sha256", "instruction"),
+               "design_sha256", "review_policy_sha256", "target_rules_sha256",
+               "target_dependencies_sha256", "instruction"),
 }
 
 
@@ -498,6 +499,7 @@ def evaluate_evidence(root, route, basis):
                     if request_prompts.get(path) != current_body:
                         raise ValueError("signed prompt body differs from current prompt: " + path)
             role = request.get("role")
+            per_target_deps = None
             if role == REQUEST_ROLE:
                 if request.get("review_mode") not in REVIEW_MODES:
                     raise ValueError("invalid review_mode")
@@ -508,8 +510,14 @@ def evaluate_evidence(root, route, basis):
                 rule_map = request.get("target_rules_sha256")
                 if not isinstance(rule_map, dict) or set(rule_map) != set(request_targets):
                     raise ValueError("target_rules_sha256 does not cover request targets")
-                design_ok = request.get("design_sha256") == design and \
-                    request.get("review_policy_sha256") == policy
+                dep_map = request.get("target_dependencies_sha256")
+                if isinstance(dep_map, dict):
+                    if set(dep_map) != set(request_targets):
+                        raise ValueError("target_dependencies_sha256 does not cover request targets")
+                    per_target_deps = dep_map
+                design_ok = request.get("review_policy_sha256") == policy
+                if per_target_deps is None:
+                    design_ok = design_ok and request.get("design_sha256") == design
             elif role == LEGACY_REQUEST_ROLE:
                 design_ok = request.get("basis_sha256") == basis.get("basis_sha256") and \
                     request.get("prompt_sha256") == basis.get("prompt_sha256")
@@ -521,11 +529,14 @@ def evaluate_evidence(root, route, basis):
             state["errors"].append(issue("EVIDENCE_INVALID", f"独立审核证据结构无效: {call_id}: {exc}"))
             continue
         valid_targets = []
+        current_target_deps = basis.get("target_dependencies") or {}
         if response.get("g2_status") == "PASS" and design_ok:
             for path in sorted(covered, key=_sequence_key):
                 if path not in targets:
                     continue
                 if request["review_targets"].get(path) != targets[path]:
+                    continue
+                if per_target_deps is not None and per_target_deps.get(path) != current_target_deps.get(path):
                     continue
                 if rule_map is not None:
                     rule_digest = target_review_rule_sha256(route, target_focus(basis, route, path))
@@ -691,6 +702,9 @@ def art_request(root, basis, route, *, scope=None):
             "design_sha256": comp.get("design_sha256"),
             "review_policy_sha256": comp.get("review_policy_sha256"),
             "target_rules_sha256": target_rules,
+            "target_dependencies_sha256": {
+                p: (basis.get("target_dependencies") or {}).get(p) for p in required
+            },
             "instruction": _instruction_for(route, mode if mode in REVIEW_MODES else "full")}
 
 
@@ -706,7 +720,9 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
         raise ValueError("invalid prompt review request")
     packet = dict(packet)
     packet.pop("call_id", None)
-    if set(packet) != set(_REQUEST_FORMAT_CONTRACT["fields"]):
+    current_fields = set(_REQUEST_FORMAT_CONTRACT["fields"])
+    legacy_fields = current_fields - {"target_dependencies_sha256"}
+    if set(packet) not in (current_fields, legacy_fields):
         raise ValueError("艺术审核请求字段集合不符合当前请求合同")
     if packet.get("role") != REQUEST_ROLE or packet.get("route") != route:
         raise ValueError("艺术审核请求角色或业务路线不一致")
@@ -715,12 +731,22 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
         raise ValueError("艺术审核请求的 review_mode 无效")
     targets = dict(basis.get("review_targets") or {})
     comp = basis.get("basis_components") or {}
-    if packet.get("basis_sha256") != basis.get("basis_sha256") or \
-            packet.get("prompt_sha256") != basis.get("prompt_sha256"):
+    current_match = (
+        packet.get("basis_sha256") == basis.get("basis_sha256")
+        and packet.get("prompt_sha256") == basis.get("prompt_sha256")
+        and packet.get("design_sha256") == comp.get("design_sha256")
+        and packet.get("review_policy_sha256") == comp.get("review_policy_sha256"))
+    if not current_match:
+        # A still-valid signed historical packet may reference an older overall
+        # digest while every current target remains covered by per-target
+        # dependency fingerprints.  Its signature/evidence was already checked.
+        if evidence is not None:
+            combined = combined_audit_status(root, route, basis, evidence)
+            historical = any(row.get("request") == packet
+                             for row in evidence.get("verified_calls") or [])
+            if historical and combined.get("complete") and not evidence.get("tampered"):
+                return True
         raise ValueError("艺术审核请求绑定的提示词或依据哈希已过期")
-    if packet.get("design_sha256") != comp.get("design_sha256") or \
-            packet.get("review_policy_sha256") != comp.get("review_policy_sha256"):
-        raise ValueError("艺术审核请求的设计依据或审核政策指纹已过期")
     request_targets = packet.get("review_targets")
     prompts = packet.get("prompts")
     context = packet.get("context_prompts")
@@ -774,6 +800,14 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
     for p, digest in tr.items():
         if digest != target_review_rule_sha256(route, target_focus(basis, route, p)):
             raise ValueError("审核规则指纹已过期: " + p)
+    if "target_dependencies_sha256" in packet:
+        td = packet.get("target_dependencies_sha256")
+        if not isinstance(td, dict) or set(td) != set(request_targets):
+            raise ValueError("target_dependencies_sha256 必须覆盖本轮全部复核目标")
+        deps_now = basis.get("target_dependencies") or {}
+        for p, digest in td.items():
+            if digest != deps_now.get(p):
+                raise ValueError("目标设计依赖指纹已过期: " + p)
     if packet.get("brief") != _artistic_brief(basis, route):
         raise ValueError("艺术审核请求 brief 与当前导演意图不一致")
     if packet.get("instruction") != _instruction_for(route, mode):

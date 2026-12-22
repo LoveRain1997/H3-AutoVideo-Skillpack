@@ -261,6 +261,16 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 mapping = json.loads(data)
                 execution_sources[aid] = mapping
                 data = canonical(_reference_identity(root, mapping))
+            elif aid == "art_direction" and f.suffix.lower() == ".json":
+                try:
+                    ad = json.loads(data)
+                    if isinstance(ad, dict):
+                        # Previsualization policy / keyframe upgrade requests are
+                        # production choices, not prompt-art authority.
+                        ad.pop("previsualization", None)
+                    data = canonical(ad)
+                except (ValueError, TypeError):
+                    pass
             elif f.suffix.lower() == ".json":
                 # JSON formatting/key order is mechanical; semantic changes still alter the hash.
                 try:
@@ -348,6 +358,54 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     payload = {"route": route, "material_state": material_state, "inputs": rows,
                "director_intent": intent_resolution,
                "review_policy_sha256": policy_hash}
+
+    def _target_dependencies():
+        """Per-target design dependency fingerprints for scoped review reuse.
+
+        Mechanism changes (delivery_scope, preview policy, request serialization)
+        never enter this fingerprint.  Dance segment-local design lives in the
+        storyboard and dance-composition segments; global intent/style/reference
+        changes still invalidate every target.
+        """
+        target_paths = rc.targets(root, route)
+        if route != "dance":
+            global_digest = digest_bytes(canonical({
+                "route": route, "inputs": rows,
+                "director_intent": intent_resolution.get("intent_sha256"),
+            }))
+            return {path: global_digest for path in target_paths}
+        local_ids = ("storyboard", "dance_composition")
+        global_rows = [row for row in rows
+                       if row.get("artifact_id") not in set(local_ids) | {"segment_plan"}]
+        global_digest = digest_bytes(canonical({
+            "route": route, "inputs": global_rows,
+            "director_intent": intent_resolution.get("intent_sha256"),
+        }))
+        local_maps = {}
+        for aid, rel in (("storyboard", "task/storyboard.json"),
+                         ("dance_composition", "task/dance-composition.json")):
+            path = root / rel
+            doc = {}
+            if path.is_file():
+                try:
+                    doc = json.loads(path.read_text(encoding="utf-8-sig"))
+                except (OSError, ValueError):
+                    doc = {}
+            segments = doc.get("segments") if isinstance(doc, dict) else None
+            local_maps[aid] = {index: segment for index, segment in enumerate(segments or [], 1)
+                               if isinstance(segment, dict)}
+        result = {}
+        for target in target_paths:
+            match = re.fullmatch(r"seg(\d+)\.md", Path(target).name)
+            index = int(match.group(1)) if match else None
+            local = {aid: digest_bytes(canonical(mapping[index])) if index in mapping else None
+                     for aid, mapping in local_maps.items()}
+            result[target] = digest_bytes(canonical({
+                "global": global_digest, "index": index, "local": local,
+            }))
+        return result
+
+    target_dependencies = _target_dependencies()
     import knowledge_architecture as ka
     payload["direction_scope"] = ka.direction_scope(root, route, intent_resolution.get("intent"))
     review = rc.shot_review(root, route) if route in rc.INDEPENDENT_VIDEO_ROUTES else None
@@ -392,6 +450,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "director_intent": intent_resolution,
             "prompt_sha256": prompt_sha,
             "review_targets": rc.targets(root, route),
+            "target_dependencies": target_dependencies,
             "review_job_inputs": execution,
             **({f"{route}_review": review} if review is not None else {}),
             "review_receipt_path": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
@@ -1098,9 +1157,14 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                     "missing 审计依据 SHA256; run audit-basis and review the actual design inputs before recording PASS",
                     "E_PROMPT_AUDIT_BASIS_MISSING", error=True)
         elif recorded_basis.strip().strip("*` ").lower() != basis["basis_sha256"]:
-            res.add("prompt_audit", "STALE",
-                    "审计依据 SHA256 differs from current design/material evidence; review affected G1/G2/G3 again",
-                    "E_PROMPT_AUDIT_BASIS_MISMATCH", error=True)
+            complete_evidence = False
+            if evidence_state and not evidence_state.get("tampered"):
+                complete_evidence = bool(rc.combined_audit_status(
+                    root, route, basis, evidence_state).get("complete"))
+            if not complete_evidence:
+                res.add("prompt_audit", "STALE",
+                        "审计依据 SHA256 differs from current design/material evidence; review affected G1/G2/G3 again",
+                        "E_PROMPT_AUDIT_BASIS_MISMATCH", error=True)
 
     mode = field_value("审计方式")
     independent_modes = {"HOST_SUBAGENT", "HOST_SESSION", "HOST_INDEPENDENT",

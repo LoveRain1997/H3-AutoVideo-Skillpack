@@ -311,6 +311,94 @@ class StoryboardPreviewTests(unittest.TestCase):
                           {i["code"] for i in sp.approved_errors(root)})
 
 
+    def test_dance_storyboard_shot_timeline_is_preview_source_of_truth(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            project["mode"] = "dance"
+            project["scenes"] = project["scenes"][:1]
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+            (root / "task/storyboard.json").write_text(json.dumps({
+                "schema": "storyboard/v1",
+                "segments": [{"id": "S01", "shots": [
+                    {"id": "S01-SH01", "start": 0.0, "end": 1.0, "visual_goal": "enter"},
+                    {"id": "S01-SH02", "start": 1.0, "end": 2.0, "visual_goal": "turn"},
+                    {"id": "S01-SH03", "start": 2.0, "end": 3.0, "visual_goal": "whip pan"},
+                ]}],
+            }, ensure_ascii=False), encoding="utf-8")
+            # project.json prompt only has two [Shot N] blocks; storyboard owns the third shot.
+            expected = sp.expected_items(project, root=root)
+            self.assertEqual([(r["job"], r["shot"]) for r in expected],
+                             [("S01", 1), ("S01", 2), ("S01", 3)])
+            draft = root / "previews/storyboard/draft01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            self.assertEqual([name for name, _ in rows],
+                             ["S01-shot01.json", "S01-shot02.json", "S01-shot03.json"])
+            packet3 = json.loads((draft / "S01-shot03.json").read_text(encoding="utf-8"))
+            self.assertEqual(packet3["shot_source"]["director_shot_id"], "S01-SH03")
+            self.assertIn("whip pan", packet3["shot_source"]["source"])
+            self.assertTrue(packet3["content_fingerprint"].startswith("sha256:"))
+            # Legacy projects without storyboard.json still read [Shot N] from the prompt.
+            (root / "task/storyboard.json").unlink()
+            self.assertEqual(len(sp.expected_items(project, root=root)), 2)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
+    def test_approve_registers_declared_keyframe_shots_as_assets_and_soft_refs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            project["mode"] = "dance"
+            project["scenes"] = project["scenes"][:1]
+            (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+            (root / "task/art-direction.json").write_text(json.dumps({
+                "style_brief": "test style",
+                "previsualization": {"policy": "required", "reason": "keyframe upgrade",
+                                     "keyframe_shots": ["S01-SH02"]},
+            }, ensure_ascii=False), encoding="utf-8")
+            (root / "task/storyboard.json").write_text(json.dumps({"segments": [{
+                "id": "S01", "shots": [{"id": "S01-SH01"}, {"id": "S01-SH02", "shot_id": "SHOT-01-B"}],
+            }]}, ensure_ascii=False), encoding="utf-8")
+            draft = root / "previews/storyboard/draft01"
+            renders = root / "previews/storyboard/render01"
+            out = root / "previews/storyboard/pack01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            self.assertEqual([name for name, _ in rows], ["S01-shot01.json", "S01-shot02.json"])
+            for name, packet in rows:
+                stem = name.replace(".json", "")
+                child = renders / stem
+                child.mkdir(parents=True, exist_ok=True)
+                (child / "source.json").write_text(json.dumps(packet, ensure_ascii=False), encoding="utf-8")
+                image = child / "still.png"
+                write_png(image, 256, 256, (40 + len(stem), 80, 120))
+                (child / "preview-run.json").write_text(json.dumps({
+                    "purpose": "preview_only", "seed": 336, "aspect_ratio": "9:16",
+                    "workflow_sha256": "0" * 64, "image_prompt_sha256": "0" * 64,
+                    "runtime_preview_substitutions": [],
+                    "images": [{"file": "still.png", "sha256": sha(image)}],
+                }), encoding="utf-8")
+            pack_path = sp.pack(root, project, draft, renders, out)
+            target = sp.approve(root, pack_path, "user", "checked keyframe stills and framing")
+            doc = json.loads(target.read_text(encoding="utf-8"))
+            bindings = doc.get("keyframe_bindings") or []
+            self.assertEqual(len(bindings), 1)
+            self.assertEqual(bindings[0]["shot_id"], "S01-SH02")
+            self.assertEqual(bindings[0]["shot"], 2)
+            self.assertEqual(bindings[0]["scope"], "job:S01")
+            asset_id = bindings[0]["asset_id"]
+            manifest = json.loads((root / "assets/manifest.json").read_text(encoding="utf-8"))
+            asset = next(a for a in manifest["assets"] if a["asset_id"] == asset_id)
+            self.assertEqual(asset["kind"], "storyboard_keyframe")
+            refmap = json.loads((root / "task/reference-map.json").read_text(encoding="utf-8"))
+            row = next(a for a in refmap["assets"] if a["asset_id"] == asset_id)
+            self.assertEqual(row["role"], "pose_structure")
+            self.assertEqual(row["effective_scope"], ["job:S01"])
+            self.assertTrue(row["label"].startswith("<Picture "))
+            self.assertEqual(sp.approved_errors(root), [])
+            # Removing the reference binding must block delivery instead of silently passing.
+            refmap["assets"] = [a for a in refmap["assets"] if a.get("asset_id") != asset_id]
+            (root / "task/reference-map.json").write_text(json.dumps(refmap, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("E_STORYBOARD_KEYFRAME_UNBOUND", {i["code"] for i in sp.approved_errors(root)})
+
     def test_render_pending_standin_exact_exit_and_rejects_tamper_missing_escape(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

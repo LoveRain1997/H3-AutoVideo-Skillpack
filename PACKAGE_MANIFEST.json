@@ -97,8 +97,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 6525,
-      "sha256": "30c8cf6ed59acbbb333c3ca8c44fe79200fd074c3fa12d5b79459fdf7b1b4462"
+      "bytes": 6965,
+      "sha256": "17089ef9d3884cdf4c306a7075abab2495e8ed4b4ca4d1fd2f539af96c29bb44"
     },
     {
       "path": "LORA_DECISION.md",
@@ -387,8 +387,8 @@
     },
     {
       "path": "core/quality/director-sovereignty.md",
-      "bytes": 12639,
-      "sha256": "65d76a5b1d591bb36162a7b296dca46e3512f0f6b422080a2890540d68b401e6"
+      "bytes": 12763,
+      "sha256": "c07e00ef4ea9db77cd3e9924533f01c1a908cb6e1b8a0a09a0b1b86e9b717a00"
     },
     {
       "path": "core/quality/director-stand.md",
@@ -422,8 +422,8 @@
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
-      "bytes": 15816,
-      "sha256": "4bde9bb11aac372c5cb963946a5566efc6edb4e58c0e4c6f9a69a73a2f4236a3"
+      "bytes": 15882,
+      "sha256": "3b79a6d67f721a6ddab26fc808643bd5ae8f3654bcd830bc71104768f89bd254"
     },
     {
       "path": "core/quality/mv-directing.md",
@@ -437,8 +437,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 5544,
-      "sha256": "316af9b1e02391e8e4a73d1f076c2b997cebe13bbce3d7195dd62ecc8049766f"
+      "bytes": 5733,
+      "sha256": "87738e325a7ce68928822987b80106adf28794e558ccd8f07849110d437200ef"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -457,8 +457,8 @@
     },
     {
       "path": "core/quality/review-protocol.md",
-      "bytes": 12090,
-      "sha256": "74dd95668e65eb3692071a7ef447e810fafbe582ced54441f85ea1d64e845a91"
+      "bytes": 12334,
+      "sha256": "fb2f86318135157f16f17157cc5d52f0f24d154c450de70a257b6aaac90e8d55"
     },
     {
       "path": "core/quality/route-reading-contract.json",
@@ -1392,8 +1392,8 @@
     },
     {
       "path": "schemas/art-direction-v1.schema.json",
-      "bytes": 7955,
-      "sha256": "0d80225793eb3623c47e39ea82e1715dcf7779cc932b8ae350672581a04ebbf4"
+      "bytes": 8189,
+      "sha256": "6d759ee13f90f97d92be8ed4d406688d51e7ed96a9b87ed73d6dfbcd2ce76f19"
     },
     {
       "path": "schemas/asset-manifest.schema.json",
@@ -1697,8 +1697,8 @@
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
-      "bytes": 9366,
-      "sha256": "9755c7da572b535162f06fb7555bea9efb5f5000d8c715797d242d74332e97eb"
+      "bytes": 9525,
+      "sha256": "985190db1d5af40b29e07f824546cbbf2b59a378929b863176c5642f70cdcaea"
     },
     {
       "path": "skills/dance-director/references/directing-and-continuity.md",
@@ -2272,8 +2272,8 @@
     },
     {
       "path": "tests/test_action_previsualization.py",
-      "bytes": 49764,
-      "sha256": "d28143ec7a149ff675a7a22615c5c201f90db036bee19b1f01c229e8ae901f2c"
+      "bytes": 49841,
+      "sha256": "3e22cdac99361b98c8e4f43a7bbb6e0129d55eab3d2ecaef1a631ef2773a9ae0"
     },
     {
       "path": "tests/test_asset_model_paths_contract.py",
@@ -2407,8 +2407,8 @@
     },
     {
       "path": "tests/test_incremental_review_closure.py",
-      "bytes": 27364,
-      "sha256": "7a9432f99c57a078ac7598be30296c48aa80b4555c6d0fac04817ea282c5182c"
+      "bytes": 33471,
+      "sha256": "96f1d76c1f51fb47ae712bc4fa3b3ca658c2ca82722685dfe0517efecb5802c2"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2537,8 +2537,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 30172,
-      "sha256": "7fb1022acbb96161e845bab29ac45c9c053ebe843eca6db01ab6e102289e7e5a"
+      "bytes": 31931,
+      "sha256": "425d069fc63bd9a431739b45f03343c1a58de0268a7cd77c851a8d4d60b1076a"
     },
     {
       "path": "tests/test_storyboard_continuity_build.py",
@@ -2547,8 +2547,8 @@
     },
     {
       "path": "tests/test_storyboard_continuity_e2e.py",
-      "bytes": 11787,
-      "sha256": "d34008a5c7f7d5023b1e6bb00a71f91e4db22ccb155848651f7ec448e1ab72fb"
+      "bytes": 11867,
+      "sha256": "a246eaef7842ebb99f0a20ad58abcfe05cf74ec6f7c23f4805f16326c8549fb7"
     },
     {
       "path": "tests/test_storyboard_continuity_module.py",
@@ -2557,13 +2557,13 @@
     },
     {
       "path": "tests/test_storyboard_continuity_pipeline.py",
-      "bytes": 42499,
-      "sha256": "3ec2184eb2fac42d13ee4c61a1eefc9b2f6722e7ba12ac73faeed0cbe3a6852a"
+      "bytes": 42640,
+      "sha256": "0ca2d659ffeabeddc0b267c8848c417eb2ddfffeca6922a9c31979102fa26e05"
     },
     {
       "path": "tests/test_storyboard_preview.py",
-      "bytes": 41012,
-      "sha256": "4bee0401688462a306e06cb659afcaec09a90e6f74adb0f50ae74d792d410404"
+      "bytes": 46921,
+      "sha256": "a279a925884ab68b3a7cf2cfbcf48974d3776abbbf79429af2cafa2a6a42d05e"
     },
     {
       "path": "tests/test_tela_optimizations.py",
@@ -2697,8 +2697,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 85005,
-      "sha256": "bff31a0c29e6b8be8cca99c26852f7f90537ec814c03be11d16f41d015ab262d"
+      "bytes": 88199,
+      "sha256": "5ccc770d47c1b90c8d34121473e5d33a514b5c7e58b994cc82ca5719088566c8"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -3407,8 +3407,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 207399,
-      "sha256": "edbddea8da1c89f4783004834a98263d66434f6cd9d28ff229159b1807dbea46"
+      "bytes": 207920,
+      "sha256": "1ec70f8137dcb00c8a1d234ac5641b6d0d94f3c2b880a97200825d306dd41949"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3432,13 +3432,13 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 76850,
-      "sha256": "6928c65cbe2e11adad15db9462d4146faeba6283b2832092ae6201bc64348564"
+      "bytes": 78823,
+      "sha256": "262b2f8ed3d34f969724993da5236e2eae19149e61d0edf5d6a1ca0e7460361d"
     },
     {
       "path": "tools/review_receipt.py",
-      "bytes": 37518,
-      "sha256": "6ee4240052399f29dc2d2a2626889ad41a4693c3f759f1f9cff5893b73cfcb4c"
+      "bytes": 37916,
+      "sha256": "d063e0388d53c732c05b9cc3fc83f1f4454254c5202e2aacb9ce26111c590e88"
     },
     {
       "path": "tools/route_validators.py",
@@ -3507,8 +3507,8 @@
     },
     {
       "path": "tools/storyboard_preview.py",
-      "bytes": 192850,
-      "sha256": "4d374608823ae4f13ab34989947e5602e8b6b0a4e0c06e26d101a8a8e4a8a091"
+      "bytes": 208038,
+      "sha256": "63a317026367370ec362b0ee6e7946f699a2b814a418bac7d050678c5fb458f1"
     },
     {
       "path": "tools/subtitle_delivery.py",
