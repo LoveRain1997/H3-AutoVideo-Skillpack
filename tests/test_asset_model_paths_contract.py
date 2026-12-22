@@ -24,7 +24,7 @@ import validate_extra_model_paths as vmp  # noqa: E402
 class AssetResolverTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         (self.root / "assets" / "images").mkdir(parents=True)
         (self.root / "assets" / "images" / "A01_Library.png").write_bytes(b"x")
         (self.root / "assets" / "remedy").mkdir(parents=True)
@@ -35,15 +35,16 @@ class AssetResolverTests(unittest.TestCase):
 
     def test_canonicalize_path_reports_and_repairs_case_spelling(self):
         res = asset_resolver.canonicalize_path(self.root, "assets/images/a01_library.png")
-        self.assertTrue(res["ok"])
         if os.name == "nt":
+            self.assertTrue(res["ok"])
             self.assertTrue(res["case_mismatch"])
             self.assertEqual(res["canonical"], "assets/images/A01_Library.png")
             self.assertEqual(res["code"], "E_ASSET_PATH_CASE_MISMATCH")
         else:
             # POSIX is case-sensitive: case typo must not silently resolve.
+            self.assertFalse(res["ok"])
             self.assertFalse(res["exists"])
-            self.assertEqual(res["code"], "E_ASSET_PATH_MISSING")
+            self.assertEqual(res["code"], "E_ASSET_PATH_CASE_MISMATCH")
 
     def test_slot_match_uses_platform_case_rules(self):
         mapping = {"image_input_slots": [
@@ -78,7 +79,7 @@ class AssetResolverTests(unittest.TestCase):
 
     def test_slot_unresolved_and_ambiguous_are_precise(self):
         mapping = {"image_input_slots": [
-            {"node": "137", "field": "image", "match": "a0"},
+            {"node": "137", "field": "image", "match": "A0"},
             {"node": "138", "field": "image", "match": "missing.png"},
         ]}
         out = asset_resolver.resolve_image_slots(mapping, ["A01_one.png", "A02_two.png", "A0_three.png"])

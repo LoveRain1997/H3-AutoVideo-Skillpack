@@ -2825,6 +2825,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
           prepare=False, section=None, brief=False, metadata_only=False, text_lines=None):
     import reading_receipt as reading
     import gate as cli
+    project = Path(project).resolve()
     as_json = text_lines is None
 
     def present(doc, lines):

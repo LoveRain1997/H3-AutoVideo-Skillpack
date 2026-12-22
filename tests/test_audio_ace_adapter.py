@@ -43,7 +43,7 @@ Options:
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="ace-plan-")
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.paths = {}
         for key, (_, files) in ap.LAYOUT.items():
             base = self.root / key

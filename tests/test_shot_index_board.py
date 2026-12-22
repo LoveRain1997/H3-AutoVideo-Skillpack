@@ -42,7 +42,7 @@ class ShotIndexBoardTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
     def test_build_board_pages_with_chapter_header_shot_metadata(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             for name, color in (("f01", (10, 20, 30)), ("f02", (40, 50, 60)), ("f03", (70, 80, 90))):
                 write_png(root / "review/frames" / f"{name}.png", 320, 180, color)
             index = {

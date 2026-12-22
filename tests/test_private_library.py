@@ -14,7 +14,7 @@ class PrivateLibraryTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.base = Path(self.tmp.name)
+        self.base = Path(self.tmp.name).resolve()
         self.repo = self.base / "repo"
         self.repo.mkdir()
         self.home = self.base / "user"
