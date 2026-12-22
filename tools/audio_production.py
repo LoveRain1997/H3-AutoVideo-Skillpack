@@ -813,12 +813,20 @@ def mix(root, spec, folder):
             beds.extend(music)
         layer(beds, "sum")
         filters.append(f"[sum]{limiter}[mix]")
-        graph = Path(scratch) / "mix.txt"
-        graph.write_text(";".join(filters), encoding="utf8")
+        graph_text = ";".join(filters)
+        # Keep the filter graph out of a non-ASCII script path on Windows: some
+        # FFmpeg builds cannot open filter_complex_script there. Inline ASCII
+        # graphs avoid that path while large graphs still fall back to a script.
+        input_chars = sum(len(str(item)) + 3 for item in inputs)
+        if input_chars + len(graph_text) < 20000:
+            graph_args = ("-filter_complex", graph_text)
+        else:
+            graph = Path(scratch) / "mix.txt"
+            graph.write_text(graph_text, encoding="utf8")
+            graph_args = ("-filter_complex_script", graph)
         ff(
             *inputs,
-            "-filter_complex_script",
-            graph,
+            *graph_args,
             *maps,
             "-map",
             "[mix]",
