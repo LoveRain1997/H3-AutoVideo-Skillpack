@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "storyboard.schema.json",
   "title": "Dance storyboard (dance quality system, design draft v0.1)",
-  "description": "镜头时间轴（Shot Timeline）：Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。每段的 shots 可以有一个或多个镜头；一个镜头可以跨过生成边界（后一段首镜头用 continued_from 指回前一段末镜头，两边机位设计相同）。每个镜头写全摄影设计与切镜理由——起止时间与音乐事件、动作及执行细节、观看目的与存在理由、景别构图与主体、物理机位与运动路径、入点切镜理由与衔接、结束状态与下一镜交接点。镜头数量与运动次数不是质量指标。",
+  "description": "镜头时间轴（Shot Timeline）：Segment 是音乐/音频切段与整段镜头时间轴，Job 是引擎生成窗口，Shot 是导演镜头，三者没有一一对应关系。每段的 shots 可以有一个或多个镜头；一个镜头可以跨过生成边界（后一段首镜头用 continued_from 指回前一段末镜头，两边机位设计相同）。每个镜头写全摄影设计与切镜理由——起止时间与音乐事件、动作及执行细节、观看目的与存在理由、景别构图与主体、物理机位与运动路径、入点切镜理由与衔接、结束状态与下一镜交接点。镜头数量与运动次数不是质量指标。",
   "type": "object",
   "additionalProperties": false,
   "required": [

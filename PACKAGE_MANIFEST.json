@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 722,
+  "file_count": 724,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/mv-directing.md",
-      "bytes": 11761,
-      "sha256": "0954be8261255f1820bcc70b1cd769cd922d1dc271082e7c22a523103dcd7ac8"
+      "bytes": 12205,
+      "sha256": "30977f74451027105bf5a9aaf293f60445d02e23a04efffcd9ae762994e794c7"
     },
     {
       "path": "core/quality/prompt-repair.md",
@@ -687,8 +687,8 @@
     },
     {
       "path": "dance-quality-system/schemas/storyboard.schema.json",
-      "bytes": 32425,
-      "sha256": "b31f92ae3f5c322e7898a7cf72ba5f651ea390e505b9850f69af20fca1f50190"
+      "bytes": 32484,
+      "sha256": "686d2fc02731019c91e126230a22e12aa52115fa71cdb18b24e05c8f591c2119"
     },
     {
       "path": "dance-quality-system/selfcheck.py",
@@ -1692,13 +1692,13 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 12403,
-      "sha256": "46adc072deecc86ca82b8e0c220ca10e48fd8e3a3d8d8e817e0739cff890e619"
+      "bytes": 12963,
+      "sha256": "a7a8fa27102ac55cd7048d31e33944abd48501b85cd06bf223c5f2f278d7611b"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
-      "bytes": 11321,
-      "sha256": "9a76efa66eedd32d9bee90e10e20b6afb55f1292769f97e5c43659d2d3af4a37"
+      "bytes": 13000,
+      "sha256": "8af1b6af52cba9fa4a61760719eed14ac9228e46c7259e4fbf200af3fba07f01"
     },
     {
       "path": "skills/dance-director/references/directing-and-continuity.md",
@@ -2366,6 +2366,11 @@
       "sha256": "efb1ac90ac3d2093626b08ee26a26a1793086c10ff96e4be8fc5369cfd2a94f7"
     },
     {
+      "path": "tests/test_director_map.py",
+      "bytes": 11281,
+      "sha256": "01615e106d80326073a88f5b2125b980e3a24d0ddfece4b1d0c1d9bdc617340a"
+    },
+    {
       "path": "tests/test_director_style.py",
       "bytes": 11514,
       "sha256": "6c3f46fe55332ed5eb3a188748e6b495b10511d2861e9371a6701fcf585970ec"
@@ -2766,6 +2771,11 @@
       "sha256": "986518c94cc14af222637a99538c53c58d5d5a835639aaf52536b47c6e0ad98d"
     },
     {
+      "path": "tools/director_map.py",
+      "bytes": 35075,
+      "sha256": "dd8dc9bdfc43d1c4e9b757a1c0d7f1420d161b40b5f459823b560194b31e1490"
+    },
+    {
       "path": "tools/doc_drift.py",
       "bytes": 17349,
       "sha256": "278d5c3f4a7149ccb9a3cd153024f7c99b92d7f10789bb1d37179682f7df9c82"
@@ -2877,8 +2887,8 @@
     },
     {
       "path": "tools/film_review.py",
-      "bytes": 45062,
-      "sha256": "2ef7e24e5499ca63c4f45b25c6e43a58df8a4d3c91c4b61e6593010371e45b5c"
+      "bytes": 46868,
+      "sha256": "b2804a992fd1350d9611d8dad456575b12041572c896d584a3f6551340eb982c"
     },
     {
       "path": "tools/final_format.py",
@@ -3417,8 +3427,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 207725,
-      "sha256": "f409b85170c3e59fb2d67f164de08659ea7dd08624f03e20eaf3d4919ca4512b"
+      "bytes": 208981,
+      "sha256": "24065cce85a1ae4be35dcb04fee9ba07a600e8fe787d6592cebe7591d7e37c22"
     },
     {
       "path": "tools/project_workspace.py",

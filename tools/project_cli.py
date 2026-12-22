@@ -3519,6 +3519,25 @@ def cmd_task(args) -> int:
             raise ValueError(f"工程目录不存在：{project}")
         _print_next(args, project)
         return 0
+    if args.task_cmd == "reconcile":
+        if not project.is_dir():
+            raise ValueError(f"工程目录不存在：{project}")
+        import director_map
+        doc = director_map.build_director_map(project)
+        if args.write:
+            director_map.write_map(project, doc)
+        summary = doc.get("summary") or {}
+        lines = [
+            f"导演对账：{doc.get('status')}｜镜头 {summary.get('shots', 0)}｜"
+            f"提示词锚点 {summary.get('shots_with_prompt_anchor', 0)}｜"
+            f"当前视觉分镜 {summary.get('shots_with_current_visual', 0)}｜"
+            f"有效生成输出 {summary.get('shots_with_output', 0)}｜问题 {len(doc.get('issues') or [])}",
+            *[f"  - {i.get('code')}: {i.get('reason')}" for i in (doc.get("issues") or [])[:20]],
+        ]
+        if args.write:
+            lines.append(f"已写入 {director_map.MAP_PATH}")
+        emit(args, doc, lines)
+        return 0 if doc.get("status") == "MAPPED" else 1
     if not (project / "project.json").is_file():
         raise ValueError(f"不是工程目录（缺 project.json）：{project}")
     sub = args.task_cmd
@@ -3798,6 +3817,9 @@ def build_parser() -> argparse.ArgumentParser:
     advance.add_argument("--prepare", action="store_true", help="generate 范围内显式执行工程准备与预检，不生成")
     advance.add_argument("--details", action="store_true")
     advance.set_defaults(scope=None)
+    trc = add_json(tsub.add_parser("reconcile", help="导演镜头→Job/提示词/分镜静帧/生成输出对账（不签发通过）"))
+    trc.add_argument("dir")
+    trc.add_argument("--write", action="store_true", help="写入 task/director-map.json")
     tn = add_json(tsub.add_parser("next", help="按工程事实查询下一步，不写文件、不启动任务"))
     tn.add_argument("dir")
     tn.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
