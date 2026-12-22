@@ -1691,8 +1691,12 @@ def tela_supports_multi_guide(v):
 # 兼容性口径与 tools/compat.py 保持一致（Runner 会被复制进工程，不能反向依赖仓库）；
 # tests/test_compat.py 校验两处常量不漂移。
 TELA_MIN_VERSION = (0, 4, 31)
-TELA_TESTED_VERSION = (0, 5, 4)
+TELA_TESTED_VERSION = (0, 5, 26)
 TELA_FEATURE_FLOORS = (
+    ((0, 5, 26), "serve 按需加载/空闲卸载 --start-free / --idle-unload-seconds、SM120 NVFP4/FP8 内核"),
+    ((0, 5, 24), "Spectral speed --spectral speed / NVENC --video-codec h264_nvenc --video-preset"),
+    ((0, 5, 24), "LiteCa 步缓存 --step-cache liteca（10+ 步确定性 ODE）"),
+    ((0, 5, 23), "Spectral Tracing 粗到细 DCT 采样 --spectral on|speed"),
     ((0, 5, 22), "可选 FP16 视频解码 vae-video-dec=fp16"),
     ((0, 4, 36), "单请求多 guide 槽（guide_mode=slots）"),
     ((0, 5, 0), "tela serve --api-key / TELA_API_KEY"),
@@ -1745,8 +1749,6 @@ def tela_compat(version) -> tuple[list[str], list[str]]:
     if v < TELA_MIN_VERSION:
         block.append(f"Tela {'.'.join(map(str, v))} 低于最低支持 "
                      f"{'.'.join(map(str, TELA_MIN_VERSION))}：/v1/videos 异步任务流可能不可用，先升级")
-    elif v == (0, 5, 22):
-        notes.append("0.5.22 已适配命令行和 FP16 视频解码检查，实际推理兼容性待验证")
     elif v > TELA_TESTED_VERSION:
         notes.append(f"Tela {'.'.join(map(str, v))} 高于验证基线 "
                      f"{'.'.join(map(str, TELA_TESTED_VERSION))}：接口未验证，"
@@ -2118,6 +2120,55 @@ class TelaClient(ComfyClient):
         self._jobs = {}                    # 任务号 → 请求（图片任务是同步接口，没有服务端任务号）
         self._img_seq = 0
         self._version = None               # 服务端版本（首次 health 时取，用于能力判定）
+        self.tela_version = ()             # 供 Tela 0.5.23+ 优化项按版本裁决
+        self.optimizations = {}            # execution-policy.json 的 tela_* 优化开关
+        self.optimization_skips = {}       # job 级跳过说明，避免每次重复刷日志
+        self.window_frames = 0             # server 启动参数/CLI 命令行的 --window-frames；>0 时 spectral 禁用
+
+    def _http_ref(self, spec):
+        """本机参考文件转 data URI：0.5.22+ 的 HTTP 接口默认拒绝服务端本地路径。"""
+        text = str(spec)
+        if text.startswith(("data:", "http://", "https://")):
+            return text
+        path, size = tela_split_ref(text)
+        p = Path(path)
+        if not p.is_file():
+            return text
+        mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+        encoded = base64.b64encode(p.read_bytes()).decode("ascii")
+        return f"data:{mime};base64,{encoded}" + (":" + size if size else "")
+
+    def _optimize_graph(self, graph):
+        """按版本/渲染形态补 Tela 0.5.23+ 优化参数，返回 (graph 副本, 实际补的项)。"""
+        try:
+            import tela_optimizations as topt
+        except Exception:
+            return graph, {}
+        g = copy.deepcopy(graph)
+        nid, node = tela_graph_node(g, "Tela 模板")
+        ins = node.get("inputs") or {}
+        kind = "image" if node["class_type"] == TELA_IMAGE_CLASS else "video"
+        windowed = bool((getattr(self, "expected_windows", 1) or 1) > 1
+                        or int(getattr(self, "window_overlap", 0) or 0) > 0
+                        or str(getattr(self, "window_blend", "") or ""))
+        wf = getattr(self, "window_frames", 0)
+        wf_active = (wf is None
+                     or (isinstance(wf, (int, float)) and not isinstance(wf, bool) and wf > 0)
+                     or (isinstance(wf, str) and wf.strip().lower() not in ("", "0", "off", "none")))
+        if self.transport == "cli" and not windowed:
+            # CLI 单窗/单次任务会在 submit 里省略 --window-frames，可解锁 spectral。
+            wf_active = False
+        applied, _notes = topt.resolve(
+            ins, kind=kind, version=getattr(self, "tela_version", ()),
+            policy=getattr(self, "optimizations", None) or {},
+            windowed=windowed, window_blend=getattr(self, "window_blend", "") or "",
+            window_frames_active=wf_active,
+            extend=bool(getattr(self, "extend_plan", None) or getattr(self, "extend_source", None)))
+        added = {k: v for k, v in applied.items() if not (k in ins and ins.get(k) not in (None, "", 0, False))}
+        if added:
+            node["inputs"] = dict(ins, **added)
+            log("Tela 优化：" + "，".join(f"{k}={v}" for k, v in sorted(added.items())))
+        return g, added
 
     def _auth(self, headers=None):
         """tela 0.5.x 起 `serve --api-key` / `TELA_API_KEY` 会拦下所有 /v1/* 路由：
@@ -2209,7 +2260,9 @@ class TelaClient(ComfyClient):
     # ---- 请求准备 ----
     def _prepare(self, graph):
         self._preprocess = []
+        graph, applied = self._optimize_graph(graph)
         req = tela_build(graph, self._stage_path, self._chain_frame)
+        req["optimizations"] = applied
         tag = hashlib.sha1(json.dumps(req["body"], sort_keys=True, ensure_ascii=False)
                            .encode("utf-8")).hexdigest()[:12] + f"-{len(self._jobs):04d}"
         out = self.workdir / "out" / (tag + (".png" if req["kind"] == "image" else ".mp4"))
@@ -2217,6 +2270,16 @@ class TelaClient(ComfyClient):
         if out.exists():
             out.unlink()                  # Tela 对已存在的 -o 目标会改名避让，绝不复用旧文件
         req["tag"], req["out"] = tag, out
+        if self.transport == "server":
+            body = req["body"]
+            # serve 启动时已经固定权重与量化；0.5.22+ 的 HTTP 接口会把请求里的
+            # quant/model 当成 job 级选项而拒绝，这里不重复下发。
+            body.pop("quant", None)
+            if isinstance(body.get("refs"), list):
+                body["refs"] = [self._http_ref(x) for x in body["refs"]]
+            for key in ("first_frame", "last_frame"):
+                if body.get(key):
+                    body[key] = self._http_ref(body[key])
         return req
 
     @staticmethod
@@ -2739,12 +2802,19 @@ class TelaCliClient(TelaClient):
         prompt_file = self.workdir / "prompts" / (req["tag"] + ".txt")
         prompt_file.parent.mkdir(parents=True, exist_ok=True)
         prompt_file.write_bytes(req["prompt"].encode("utf-8"))   # @file：不受命令行长度与编码影响
-        args = ["render", "--window-frames", str(self.window_frames),
-                "--window-rope", self.window_rope]
-        if self.window_overlap > 0:
-            args += ["--window-overlap", str(self.window_overlap)]
-        if self.window_blend:
-            args += ["--window-blend", self.window_blend]
+        argv_text = " ".join(str(x) for x in (req.get("argv") or []))
+        omit_window = ("--spectral" in argv_text and self.expected_windows <= 1
+                       and self.window_overlap <= 0 and not self.window_blend)
+        if omit_window:
+            # Tela 的 --spectral 不能与 --window-frames 共存；单次生成直接省略窗口参数。
+            args = ["render", "--window-rope", self.window_rope]
+        else:
+            args = ["render", "--window-frames", str(self.window_frames),
+                    "--window-rope", self.window_rope]
+            if self.window_overlap > 0:
+                args += ["--window-overlap", str(self.window_overlap)]
+            if self.window_blend:
+                args += ["--window-blend", self.window_blend]
         args += req["argv"]
         bridge = getattr(self, "extend_plan", None)
         if bridge:
@@ -3064,7 +3134,10 @@ def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
         client = TelaCliClient(tela_bin, workdir,
                                models_dir=policy.get("tela_models"),
                                window_frames=frames, window_rope=rope, **timing)
-        _report_tela_compat(client.version(), "cli")
+        _ver = client.version()
+        _report_tela_compat(_ver, "cli")
+        client.tela_version = tela_version_tuple(_ver)
+        client.optimizations = policy
         return "cli:" + str(tela_bin), client
     # project 允许是 project.json 的 dict，也兼容旧调用直接传 server 字符串。
     if isinstance(project, dict):
@@ -3082,12 +3155,16 @@ def discover_tela(cli_url, project, policy, timeout_s=None, poll_s=None):
         cands += [legacy_server, policy.get("base_url")]
     base = next((str(c).rstrip("/") for c in cands if c), "http://127.0.0.1:8791")
     client = TelaClient(base, workdir, **timing)
+    client.window_frames = tela_window_args(tela_serve_args(policy))[0]   # None=未知，按启用保护
     client.tela_bin = policy.get("tela_bin") or os.environ.get("TELA_BIN") or shutil.which("tela")
     if not client.health():
         fail(f"tela serve 不可达：{base}。请先启动 tela serve（任务目录的一键启动会代劳），"
              f"或把 execution-policy.json 的 tela_transport 设成 cli；安装与权重见 {TELA_GUIDE}")
     log("Tela 通道：server（" + base + "）")
-    _report_tela_compat(client.version(), "server")
+    _ver = client.version()
+    _report_tela_compat(_ver, "server")
+    client.tela_version = tela_version_tuple(_ver)
+    client.optimizations = policy
     return base, client
 
 
@@ -4363,6 +4440,22 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         target = BASE / target
     record = {"deps": dict(deps)} if deps else {}   # 这段用的是哪一版上游产物
     e = state.entry(key, fingerprint)
+    raw = state.data.get(key) or {}
+    if target.is_file() and target.stat().st_size > 512 and raw.get("output_sha256"):
+        if sha256_file(target) != raw["output_sha256"]:
+            quarantine = target.with_name(f"{target.stem}.corrupt{target.suffix}")
+            if quarantine.exists():
+                quarantine = target.with_name(
+                    f"{target.stem}.corrupt-{int(time.time())}{target.suffix}")
+            try:
+                os.replace(str(target), str(quarantine))
+            except OSError as ex:
+                fail(f"{key} 产物校验失败且无法隔离损坏文件：{ex}；{target}")
+            log(f"{key} 已有产物 SHA256 与完成记录不符（截断/损坏），已隔离为 "
+                f"{quarantine.name}，不登记为可复用，重新生成")
+            state.set(key, fingerprint, "failed", pre_submit=True,
+                      error="output integrity check failed: sha256 mismatch")
+            e = state.entry(key, fingerprint)
     # 视频复用必须有当前配置的完成记录；文件存在不能证明是当前配置的产物。
     # 无来源记录的视频先保留并提示显式重跑，不冒充完成；用户提供的资产保持原语义。
     if target.is_file() and target.stat().st_size > 512:

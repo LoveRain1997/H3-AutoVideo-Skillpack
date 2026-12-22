@@ -164,7 +164,8 @@ def serve(comfy: dict, tela: dict) -> int:
     if tela.get("present") and tela.get("doctor_ok"):
         models = os.environ.get("TELA_MODELS") or ""
         args = [tela["bin"], "serve", "--port", "8765", "--listen", "127.0.0.1:8765",
-                "--checkpoint", "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "--quant", "dit=int8,vae-video-dec=int8"]
+                "--checkpoint", "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "--quant", "dit=int8,vae-video-dec=int8",
+                "--allow-local-paths"]
         if models:
             args += ["--models", models]
         procs.append(("video", subprocess.Popen(args)))

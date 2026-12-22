@@ -4550,7 +4550,7 @@ def main() -> int:
 
                 max_frames = max([_needed_frames(sc) for sc in (project.get("scenes") or [])]
                                  or [tw.SINGLE_PASS_MAX_FRAMES])
-                serve_args = f"--window-frames {max_frames} --window-rope global"
+                serve_args = f"--window-frames {max_frames} --window-rope global --allow-local-paths"
             policy = {"tela_base_url": "http://127.0.0.1:8791", "base_url": "",
                       "interactive_fallback": False,
                       # 默认 cli：一图一段一进程，同步返回，不需要预先起 tela serve。
@@ -4567,6 +4567,11 @@ def main() -> int:
                       "tela_vram_detected": bool((tela_view or {}).get("vram_detected")),
                       # 官方超分：默认关闭；开启后由 Runner 在合并完成后调用 Tela --upscaler。
                       "upscale": {"enabled": False, "route": "relayvsr", "scale": 2.0},
+                      # Tela 0.5.23+ 优化默认交给 Runner 按版本/镜头形态裁决；off 可逐项关闭。
+                      "tela_spectral": "auto",
+                      "tela_step_cache": "auto",
+                      "tela_video_codec": "auto",
+                      "tela_video_preset": "p4",
                       "tela_models": ""}
         else:
             policy = {"base_url": "http://127.0.0.1:8188", "auto_discovery": True,
@@ -4578,9 +4583,13 @@ def main() -> int:
                 policy.update({"tela_base_url": "http://127.0.0.1:8791",
                                "tela_transport": "cli",
                                "tela_bin": os.environ.get("TELA_BIN", ""),
-                               "tela_serve_args": "--window-frames 362 --window-rope global",
+                               "tela_serve_args": "--window-frames 362 --window-rope global --allow-local-paths",
                                "tela_vram_budget": (tela_view or {}).get("vram_budget") or "auto",
                                "tela_text_quant": (tela_view or {}).get("tela_text_quant") or "",
+                               "tela_spectral": "auto",
+                               "tela_step_cache": "auto",
+                               "tela_video_codec": "auto",
+                               "tela_video_preset": "p4",
                                "tela_models": tela_view.get("models_dir") or "",
                                "tela_project": TELA_PROJECT_NAME})
         policy.update(cfg.get("execution_policy") or {})

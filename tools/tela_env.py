@@ -1049,6 +1049,10 @@ def check(a: argparse.Namespace) -> int:
                         "tela_transport": "cli",
                         # 窗口帧数由项目构建期按真实段长写入；这里不预置 384。
                         "tela_serve_args": "",
+                        "tela_spectral": "auto",
+                        "tela_step_cache": "auto",
+                        "tela_video_codec": "auto",
+                        "tela_video_preset": "p4",
                         "tela_vram_budget": recommend_vram(profiles, gpu.get("vram_total_mb")).get("vram_budget"),
                         "tela_text_quant": recommend_vram(profiles, gpu.get("vram_total_mb")).get("tela_text_quant")},
     }
@@ -1125,6 +1129,10 @@ GENERIC_PARAMS = frozenset((
     # 显存与调度
     "--vram-budget", "--qkv-chunk", "--preload-codecs", "--cuda-graph", "--act-scales",
     "--hadamard", "--diff-diffusion", "--facefix",
+    # Tela 0.5.23+ 推理/导出优化（性能项，不改变能力位）
+    "--spectral", "--step-cache", "--video-codec", "--video-preset",
+    "--prefix-noise-aug", "--allow-local-paths", "--allow-legacy-render",
+    "--start-free", "--idle-unload-seconds",
     # 分窗：只认 serve 启动参数，不是能力位
     "--window-frames", "--window-overlap", "--window-rope", "--window-blend",
 ))

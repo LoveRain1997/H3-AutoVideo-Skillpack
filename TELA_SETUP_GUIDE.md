@@ -331,6 +331,16 @@ python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：�
 
 **同一时间只应有一个 `tela serve`**：权重常驻显存，再起一个只会端口冲突。启动器起服前已做端口预检：目标端口被占用或落在 Windows 保留段时，自动往上找空闲端口、把新地址写回来源配置（`project.tela_server` / `policy.tela_base_url`）并继续启动；`tela_autostart: false` 时只提示不代拉。
 
+### Tela 0.5.23+ 性能优化（Runner 自动裁决）
+
+`execution-policy.json` 默认写 `tela_spectral: auto`、`tela_step_cache: auto`、`tela_video_codec: auto`、`tela_video_preset: p4`；Runner 提交每个 Job 前按 Tela 版本与镜头形态裁决，显式模板参数优先，不兼容时自动跳过，不会把参数硬塞给旧版或不支持的镜头。任一项可写 `off` 关闭。
+
+- **Spectral Tracing**（0.5.23+，`auto` 用 0.5.24+ 的 `speed`）：只支持单阶段、确定性/已支持的采样器，且 Tela 不允许与 `--window-frames` 同用。`cli` 单窗任务会自动省略 `--window-frames` 后启用；`serve` 启动参数含 `--window-frames` 时自动跳过。不可与 remake / extend / guidance / slg / canvas / mask / facefix / controlnet 等组合。
+- **LiteCa step cache**（0.5.24+，`--step-cache liteca`）：仅 10 步以上的确定性单阶段 ODE（`euler`、`piflow`、`res_multistep`、`dpmpp_2m`）启用；`lcm` 等随机采样器、6 步蒸馏、分窗、extend、DWD、keyframe 自动跳过。与 Spectral 不同时叠加。
+- **NVENC 导出**（0.5.24+）：`tela_video_codec: auto` 交给 Tela 探测 `h264_nvenc`，失败自动回退 `libx264`；`tela_video_preset: p4`。显式模板写了 `video_codec` / `video_preset` 时不覆盖。
+- **prefix noise augment**（0.5.26+）：默认关闭；只有显式把 `tela_prefix_noise_aug` 设为大于 0 且窗口混合为 `pin` 时才下发。
+- 版本基准：本包已用本地从源码编译的 **0.5.26**（ABI v5，RTX 5080/sm_120）跑通 Runner 的 `cli` 单次 Spectral、`serve` LiteCa 25 步与 NVENC 导出；`tools/compat.py` 的 `TELA_TESTED` 同步为 `(0, 5, 26)`。
+
 ## 8. 环境变量
 
 | 变量 | 谁读 | 含义 |
