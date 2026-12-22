@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import time
+import uuid
 
 import audio_production as audio
 import resource_runtime
@@ -75,7 +76,10 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds
                     ):
                         raise ValueError("导演计划已变化，请重新预览")
                     gpu = host.probe()["gpu"]
-                    log = audio.local(root, f"logs/audio-{backend}-{time.time_ns()}.log")
+                    log = audio.local(
+                        root,
+                        f"logs/audio-{backend}-{time.time_ns()}-{uuid.uuid4().hex[:8]}.log",
+                    )
                     log.parent.mkdir(parents=True, exist_ok=True)
                     with resource_runtime.acquire(
                         backend,

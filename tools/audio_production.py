@@ -1568,6 +1568,7 @@ def _retake_command(exe, song, at, seed, out):
 def retake(root, args):
     """Prefix-keep retake of an ACE library song (never an arbitrary mid-interval edit)."""
     import time
+    import uuid
 
     base = locations().get("ace")
     if base is None:
@@ -1648,7 +1649,7 @@ def retake(root, args):
     if task_control.active_tasks(root):
         raise ValueError("工程有运行中或待核实的视频任务，请先检查 task status")
     gpu = host.probe()["gpu"]
-    log = local(root, f"logs/audio-ace-retake-{time.time_ns()}.log")
+    log = local(root, f"logs/audio-ace-retake-{time.time_ns()}-{uuid.uuid4().hex[:8]}.log")
     log.parent.mkdir(parents=True, exist_ok=True)
     job = dict(
         backend="ace",
@@ -1715,6 +1716,7 @@ def song_score(root, args):
     """Export/transcribe an ACE library song's score (a library-side transcription,
     not a transcription of the candidate audio and not the model-written score)."""
     import time
+    import uuid
 
     base = locations().get("ace")
     if base is None:
@@ -1764,7 +1766,7 @@ def song_score(root, args):
     if task_control.active_tasks(root):
         raise ValueError("工程有运行中或待核实的视频任务，请先检查 task status")
     gpu = host.probe()["gpu"]
-    log = local(root, f"logs/audio-ace-score-{time.time_ns()}.log")
+    log = local(root, f"logs/audio-ace-score-{time.time_ns()}-{uuid.uuid4().hex[:8]}.log")
     log.parent.mkdir(parents=True, exist_ok=True)
     job = dict(backend="ace", base=str(base), request={"song": song, "format": fmt},
                key=key, inputs={}, install_fingerprint=digest(["ace-song-score", fmt, song]),

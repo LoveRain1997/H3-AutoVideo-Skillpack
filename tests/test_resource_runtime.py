@@ -321,6 +321,7 @@ class Runtime(unittest.TestCase):
                 patch.object(batch.audio, "cached", side_effect=fake_cached), \
                 patch.object(batch.audio, "launch", fake_launch), \
                 patch.object(batch.task_control, "active_tasks", return_value=False), \
+                patch.object(batch.time, "time_ns", return_value=1), \
                 patch.object(batch.host, "probe", return_value=GPU1):
             entries = batch.execute(root, jobs)
         self.assertEqual(sessions, ["k1"], "two ACE candidates must share one service session")
