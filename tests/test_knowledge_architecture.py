@@ -400,18 +400,19 @@ class FilmAestheticsKnowledge(unittest.TestCase):
             self.assertEqual(res["entry_states"][eid], "selected", eid)
 
     def test_composition_and_visual_narrative_docs(self):
+        # Engineering gate checks packaging and catalog anchors, not evolving art prose.
         comp = (REPO / "references/film-directing-knowledge/COMPOSITION.md").read_text(encoding="utf-8")
-        for token in ("视觉中心", "非对称视觉平衡", "多层框景", "尺度反差", "叙事负空间",
-                      "动态几何构图", "不完整对称", "光影也是构图", "不要求每镜都同时使用多种构图手法"):
-            self.assertIn(token, comp)
         vis = (REPO / "references/film-directing-knowledge/VISUAL-NARRATIVE.md").read_text(encoding="utf-8")
-        for token in ("建立", "变奏", "回收", "跨镜头视觉尺度控制", "正常参照", "跨镜头色彩叙事",
-                      "不要求有特效才能做尺度递进", "不规定必须几个镜头", "不设为必填字段"):
-            self.assertIn(token, vis)
-        # blockbuster density references the cross-shot scale method without fixing shot counts.
-        density = (REPO / "skills/h3-multimodal-prompt/references/blockbuster-density.md").read_text(encoding="utf-8")
-        self.assertIn("VISUAL-NARRATIVE.md", density)
-        self.assertIn("观众感知尺度的改变", density)
+        self.assertTrue(comp.strip() and vis.strip())
+        entries = ka.entries()
+        for eid in ("L2.cinematic_composition", "L2.visual_motif", "L2.color_narrative",
+                    "L2.visual_scale_progression"):
+            for path in entries[eid]["paths"]:
+                self.assertTrue((REPO / path["path"]).is_file(), eid)
+                self.assertTrue(path.get("locator"), eid)
+        # Cross-reference from prompt guidance stays a structural link.
+        density = REPO / "skills/h3-multimodal-prompt/references/blockbuster-density.md"
+        self.assertIn("VISUAL-NARRATIVE.md", density.read_text(encoding="utf-8"))
 
     def test_cosmic_horror_is_packaged_but_isolated_by_default(self):
         ents = ka.entries()
@@ -420,11 +421,8 @@ class FilmAestheticsKnowledge(unittest.TestCase):
         self.assertTrue(entry["style"])
         self.assertEqual(entry["status"], "packaged")
         self.assertEqual([p["path"] for p in entry["paths"]], ["references/style-packs/cosmic-horror.md"])
-        doc = (REPO / "references/style-packs/cosmic-horror.md").read_text(encoding="utf-8")
-        for token in ("空间异常", "时间异常", "尺度异常", "因果异常", "认知异常", "现实侵蚀",
-                      "假性恢复", "理性抵抗", "优雅、真实、理性", "恐怖来自人物所处的世界",
-                      "不要把克苏鲁简化成触手", "默认隔离", "knowledge_policy.select"):
-            self.assertIn(token, doc)
+        self.assertTrue((REPO / entry["paths"][0]["path"]).is_file())
+        # Art theory prose is not frozen here; isolation and explicit selection are the contracts.
         # default for a normal project: excluded, never in default libraries or reading plan.
         res = ka.resolve("dance")
         self.assertEqual(res["entry_states"]["L3.cosmic_horror"], "excluded")

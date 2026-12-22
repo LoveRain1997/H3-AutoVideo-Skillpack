@@ -1,0 +1,360 @@
+"""Execution efficiency tests split by responsibility (stage/reading, compiler/audit, cache/CLI)."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from execution_test_support import *  # noqa: F401,F403
+
+
+class StageTransactionTests(unittest.TestCase):
+    def test_brief_has_working_commands_and_bounded_sections(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for route in ("dance", "drama", "motion_transfer", "galgame"):
+                write_json(root/"project.manifest.json", {"mode": route, "delivery_scope": "design_only"})
+                def query(*args):
+                    return json.loads(subprocess.check_output([
+                        sys.executable, "-B", "-X", "utf8", str(REPO/"scripts/h3av.py"),
+                        "task", "next", str(root), "--json", *args]))
+                short = query("--brief")
+                self.assertEqual(set(short), {"agent_head"})
+                head = short["agent_head"]
+                self.assertTrue(head["required_outputs"])
+                if route == "galgame":
+                    self.assertEqual(head["director"], "galgame-director")
+                    self.assertIn("--skill galgame-director", head["commands"]["reading_plan"])
+                    self.assertNotIn("reading_open", head["commands"])
+                    self.assertNotIn("build_after_fix", head["decision_commands"])
+                else:
+                    self.assertIn("reading open", head["commands"]["reading_open"])
+                self.assertTrue(head["commands"]["recheck"].endswith("--brief"))
+                self.assertEqual(head["recovery_status"], "ON_DEMAND")
+                self.assertIn("reading page", head["read_source"])
+                recovery = query("--section", "recovery")
+                self.assertIn("recovery_context", recovery)
+                self.assertNotIn("stage_context", recovery)
+                self.assertEqual(recovery["action"], head["action"])
+                sources = query("--section", "sources")
+                self.assertIn("stage_context", sources)
+                self.assertNotIn("recovery_context", sources)
+
+    def test_case_repairs_are_narrow(self):
+        motions = [{"origin": "original"}, {"origin": "adapted"}, {"origin": "original", "source": "keep"}]
+        d = {"segments": [{"motions": motions}]}
+        self.assertEqual(ac._normalize_design("dance_composition", d), 1)
+        self.assertIsNone(motions[0]["source"])
+        self.assertNotIn("source", motions[1])
+        self.assertEqual(motions[2]["source"], "keep")
+        rhythm = {"intentional_pauses": ["停顿一", "停顿二"]}
+        self.assertEqual(ac._normalize_design("art_direction", {"director_intent": {"rhythm": rhythm}}), 1)
+        self.assertEqual(rhythm["intentional_pauses"], "停顿一\n停顿二")
+
+    def test_structured_edit_plan_commit_idempotence_and_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            comp, board = scaffold_dance_project(root)
+            path = root / "task/storyboard.json"
+            previous = path.read_bytes()
+            op = {"op": "set", "target": "storyboard", "selector": {"shot_id": "SEG01-SH01"},
+                  "field": "music_event", "value": "拍点落在回身时"}
+            request = {"operations": [op]}
+            self.assertFalse(ac.apply_design(root, "dance", request)["applied"])
+            self.assertEqual(path.read_bytes(), previous)
+            invalid = {"operations": [op, dict(op, field="end", value="bad")]}
+            with self.assertRaises(ValueError):
+                ac.apply_design(root, "dance", invalid, write=True)
+            self.assertEqual(path.read_bytes(), previous)
+            self.assertTrue(ac.apply_design(root, "dance", request, write=True)["applied"])
+            self.assertFalse(ac.apply_design(root, "dance", request, write=True)["applied"])
+            self.assertEqual(json.loads(path.read_bytes())["segments"][0]["shots"][0]["music_event"], op["value"])
+            for target in ("prompt_audit", "gate_status", "../escape", "segment_plan"):
+                with self.assertRaises(ValueError):
+                    ac.apply_design(root, "dance", {"artifacts": {target: {}}}, write=True)
+            with self.assertRaises(ValueError):
+                ac.apply_design(root, "dance", {"expected_sha256": {"storyboard": "old"}}, write=True)
+            with self.assertRaisesRegex(ValueError, "locked"):
+                ac.apply_design(root, "dance", {"artifacts": {"dance_composition": dict(comp, permission={})}}, write=True)
+
+    def test_mid_commit_failure_restores_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a").write_bytes(b"before")
+            original = os.replace
+            def fail_second(src, dest):
+                if Path(dest).name == "b":
+                    raise OSError("injected")
+                original(src, dest)
+            with patch("os.replace", side_effect=fail_second), self.assertRaises(RuntimeError):
+                ac._atomic_commit(root, {"a": b"new", "b": b"other"})
+            self.assertEqual((root / "a").read_bytes(), b"before")
+            self.assertFalse((root / "b").exists())
+
+    def test_bind_only_declared_asset_role_and_segment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_text(root / "reference/ref.png", "fixture")
+            write_json(root / "assets/manifest.json", {"assets": [{"asset_id": "A1", "path": "reference/ref.png"}]})
+            row = {"label": "<Picture 1>", "asset_id": "A1", "role": "identity", "source": "reference/ref.png",
+                   "effective_scope": ["SEG01"]}
+            mapping = {"assets": [row], "per_segment": {"SEG01": {}, "SEG02": {}}}
+            op = {"op": "bind_asset", "target": "SEG01", "asset_id": "A1", "role": "identity"}
+            ac._bind_asset(root, mapping, op)
+            ac._bind_asset(root, mapping, op)
+            self.assertEqual(mapping["per_segment"]["SEG01"]["add"], ["<Picture 1>"])
+            for bad in (dict(op, target="SEG02"), dict(op, role="costume")):
+                with self.assertRaises(ValueError):
+                    ac._bind_asset(root, mapping, bad)
+
+    def test_advance_respects_scope_and_stops_without_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "design_only"})
+            base = [sys.executable, "-B", str(REPO / "scripts/h3av.py"), "task", "advance", str(root)]
+            plan = subprocess.run(base + ["--plan", "--json"], capture_output=True)
+            self.assertEqual(json.loads(plan.stdout)["stop_reason"], "PLANNED")
+            self.assertFalse((root / "task").exists())
+            for options, expected in ((["--until", "prompts", "--refresh-sources"], "NEEDS_SOURCE_READING"),
+                                      (["--prepare"], "NEEDS_USER_AUTHORIZATION")):
+                proc = subprocess.run(base + options, capture_output=True)
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout)["stop_reason"], expected)
+            self.assertFalse((root / "task/reading-receipt.json").exists())
+            self.assertFalse((root / "prompts").exists())
+
+    def test_section_cursor_and_stale_binding(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(rr, "REPO", Path(tmp)):
+            doc = Path(tmp) / "source.md"
+            write_text(doc, "# A\n## B\n正文\n## C\n后文\n")
+            plan = {"current": [{"path": "source.md"}], "on_demand": [], "route": "dance", "stage": "design"}
+            page = rr.reading_page(plan, "source.md", section="B", max_lines=1)
+            more = rr.reading_page(plan, "source.md", cursor=page["next_cursor"])
+            self.assertEqual(page["text"] + more["text"], "## B\n正文\n")
+            write_text(doc, "# A\n## B\n变化\n## C\n后文\n")
+            with self.assertRaises(ValueError):
+                rr.reading_page(plan, "source.md", cursor=page["next_cursor"])
+
+    def test_metrics_append_and_rotation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rm.record(root, "first")
+            with patch.object(Path, "read_text", side_effect=AssertionError("append must not read history")):
+                rm.record(root, "second")
+            with patch.object(rm, "ROTATE_BYTES", 1):
+                rm.record(root, "third")
+            self.assertEqual(rm.summary(root)["events"], {"first": 1, "second": 1, "third": 1})
+
+    def test_incremental_deletion_and_exact_crlf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "task/storyboard.json"
+            path.parent.mkdir()
+            path.write_bytes(b"{}\r\n")
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            write_json(root / "task/gate-status.json", {"schema_version": "gate-status/v3",
+                       "contract": {"evidence": [{"path": "task/storyboard.json", "artifact_sha256": digest}]}})
+            self.assertEqual(lc.check_changed(root, "dance")["state"], "NO_CHANGES")
+            path.unlink()
+            self.assertEqual(lc.check_changed(root, "dance")["state"], "BLOCKED")
+
+class ReadingExecutionTests(unittest.TestCase):
+    def test_execution_card_is_bounded_and_index_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_text(root / "skills/alpha/SKILL.md", "核心执行卡 A\n" * 20)
+            write_text(root / "skills/beta/SKILL.md", "核心执行卡 B\n" * 20)
+            write_text(root / "core/long.md", "长专业规则\n" * 2000)
+            plan = {"route": "dance", "stage": "design",
+                    "current": [{"path": "skills/alpha/SKILL.md", "why": "核心"},
+                                {"path": "core/long.md", "why": "专业规则"},
+                                {"path": "skills/beta/SKILL.md", "why": "核心"}],
+                    "on_demand": []}
+            with patch.object(rr, "REPO", root):
+                card = rr.stage_execution_card(plan, max_bytes=1024)
+            self.assertEqual(card["status"], "EXECUTION_CARD")
+            self.assertLessEqual(card["source_bytes"], 1024)
+            self.assertEqual([p["path"] for p in card["execution_cards"]],
+                             ["skills/alpha/SKILL.md", "skills/beta/SKILL.md"])
+            self.assertEqual(len(card["sources_index"]), 3)
+            self.assertEqual(card["pending_sections"], ["core/long.md"])
+            self.assertIn("core/long.md", [i["path"] for i in card["sources_index"]])
+            self.assertNotIn("长专业规则\n长专业规则", json.dumps(card, ensure_ascii=False))
+
+    def test_route_scoped_identity_tolerates_unrelated_contract_change(self):
+        route_hash = rr.route_contract_sha256("dance")
+        self.assertEqual(route_hash, rr.route_contract_sha256("dance"))
+        self.assertNotEqual(route_hash, rr.route_contract_sha256("drama"))
+        current = rr._identity("dance", "full_music_mv")
+        unrelated = dict(current, contract_sha256="old-global-hash")
+        self.assertTrue(rr._identity_compatible(unrelated, current))
+        affected = dict(current, contract_sha256="old-global-hash",
+                        route_contract_sha256="different-route-slice")
+        self.assertFalse(rr._identity_compatible(affected, current))
+        self.assertFalse(rr._identity_compatible(dict(current, route="drama"), current))
+        self.assertTrue(rr._identity_compatible(
+            dict(current, contract_sha256="x", route_contract_sha256=None), current) is False)
+
+    def test_verify_stages_reports_changes_and_skill_reload_flag(self):
+        intake = {"files": [{"path": "skills/dance-director/SKILL.md", "sha256": "a"},
+                            {"path": "task/creative_context.json", "sha256": "c1"}],
+                  "detail_sources": [], "engine": None}
+        design = {"files": [{"path": "skills/dance-choreography/SKILL.md", "sha256": "b"}],
+                  "detail_sources": [], "engine": None}
+        stored = {"intake": copy.deepcopy(intake), "design": copy.deepcopy(design)}
+
+        def fake_stage_record(root, route, stage, readings=None, _fingerprints=None):
+            if stage == "intake":
+                rec = copy.deepcopy(intake)
+                rec["files"][0]["sha256"] = "a2"  # skill source changed
+                rec["files"][1]["sha256"] = "c2"  # project state changed
+                return rec
+            return copy.deepcopy(design)
+
+        doc = {"stages": stored}
+        with patch.object(rr, "stage_record", side_effect=fake_stage_record), \
+                patch.object(rr, "reading_plan", return_value={"delivery_scope": "prompts"}):
+            issues = rr.verify_stages(Path("."), "dance", doc, "design")
+        self.assertEqual(len(issues), 1)
+        issue = issues[0]
+        self.assertEqual(issue["code"], "E_READING_STAGE_STALE")
+        self.assertEqual(issue["stage"], "intake")
+        self.assertEqual(issue["changes"]["modified"],
+                         ["skills/dance-director/SKILL.md", "task/creative_context.json"])
+        self.assertTrue(issue["changes"]["requires_source_reload"])
+        self.assertIn("skill_source", issue["changes"]["changed_kinds"])
+        self.assertIn("project_state", issue["changes"]["changed_kinds"])
+        self.assertFalse(issue["requires_intake_reset"])
+
+    def test_project_state_only_change_does_not_require_skill_reload(self):
+        rec = {"files": [{"path": "task/creative_context.json", "sha256": "old"}],
+               "detail_sources": [], "engine": None}
+        current = {"files": [{"path": "task/creative_context.json", "sha256": "new"}],
+                   "detail_sources": [], "engine": None}
+        diff = rr._record_diff(rec, current)
+        self.assertEqual(diff["modified"], ["task/creative_context.json"])
+        self.assertFalse(diff["requires_source_reload"])
+
+    def test_verify_receipt_missing_and_status_resume_shape(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
+            issues = rr.verify_receipt(root, "dance")
+            self.assertEqual(issues[0]["code"], "E_READING_RECEIPT_MISSING")
+            status = rr.reading_status(root, "dance", "full_music_mv", "design")
+            self.assertEqual(status["status"], "NO_RECEIPT")
+            resume = rr.reading_resume(root, "dance", "full_music_mv", "design")
+            self.assertEqual(resume["status"], "NO_RECEIPT")
+            self.assertIn("next", resume)
+            self.assertNotIn("stage_context", resume)
+
+class ContractServiceTests(unittest.TestCase):
+    def test_drama_draft_and_all_transaction_errors(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_json(root / "project.manifest.json", {"project_id": "draft", "mode": "drama"})
+            data = cs.scaffold_artifact(root, "drama", "drama_plan", scope="prompts")
+            draft = json.loads(data["content"])
+            self.assertEqual(draft["schema_version"], "drama-director-plan/v2")
+            self.assertEqual(draft["status"], "draft")
+            self.assertIn("locked_rationale", data["row_templates"]["cameraDesign"])
+            scene = draft["scenes"][0]
+            self.assertEqual(scene["scene_timeline"]["actor_events"], [])
+            self.assertIn("state_timeline", scene["blocking"])
+            self.assertFalse((root / data["path"]).exists())
+            with self.assertRaises(ac.DesignValidationError) as exc:
+                ac.apply_design(root, "drama", {"artifacts":{"drama_plan":draft}}, write=True)
+            self.assertGreater(len(exc.exception.issues), 3)
+            self.assertFalse((root / data["path"]).exists())
+            write_json(root / data["path"], draft)
+            result = cs.validate_artifact(root, "drama", "drama_plan", scope="prompts")
+            self.assertTrue(any(i.get("allowed_values") for i in result["issues"]))
+            job = scene["jobs"][0]
+            job.update(scene_time_range=[0, 5], shot_refs=None)
+            scene["shots"][0]["scene_end"] = 5
+            draft["voice_profiles"] = [{"voice_description":"dry measured tone"}]
+            self.assertGreater(ac._normalize_design("drama_plan", draft), 0)
+            self.assertEqual(job["shot_refs"], ["SC01-SH01"])
+            self.assertEqual(job["duration_seconds"], 5)
+            self.assertEqual(ac._normalize_design("drama_plan", draft), 0)
+
+    def test_prompt_local_check_uses_only_current_speakers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            job = {"h3_mode":"Ref2VA","scene_time_range":[0,6],"shot_refs":["SH01"]}
+            scene = {"jobs":[job], "scene_timeline":{"dialogue_events":[{"start":1,"line_id":"L"}]}}
+            plan = {"schema_version":"drama-director-plan/v2","scenes":[scene],
+                    "dialogue_lines":[{"line_id":"L","voice_profile_id":"V"}],
+                    "voice_profiles":[{"voice_id":"V","voice_description":"quiet steady voice"}]}
+            write_json(root / "task/drama/drama-plan.json", plan)
+            target = root / "prompts/job01.md"
+            write_text(target, """## H3 BODY
+summary: test
+detailed_description:
+[Shot 1] Waits.""")
+            codes = {i["code"] for i in cs.validate_prompt_file(root, "drama", target)["issues"]}
+            self.assertTrue({"E_SECTION_MISSING","E_VOICE_DESCRIPTION_MISMATCH"} <= codes, codes)
+            original = target.read_text(encoding="utf8")
+            write_text(target, original + " Quiet steady voice: line")
+            self.assertFalse(any(i["code"] == "E_VOICE_DESCRIPTION_MISMATCH"
+                                 for i in cs.validate_prompt_file(root, "drama", target)["issues"]))
+            write_text(target, original)
+            plan["audio_strategy"] = "dialogue_drive"
+            write_json(root / "task/drama/drama-plan.json", plan)
+            self.assertFalse(any(i["code"] == "E_VOICE_DESCRIPTION_MISMATCH"
+                                 for i in cs.validate_prompt_file(root, "drama", target)["issues"]))
+
+    def test_describe_lists_artifact_contract_and_legal_routine_ids(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            doc = cs.describe_artifact(root, "dance", "dance_composition", scope="prompts")
+            self.assertEqual(doc["authority"], "creative_source")
+            self.assertEqual(doc["requirement"], "REQUIRED")
+            self.assertTrue(doc["template"].endswith("composition.template.json"))
+            self.assertIn("segments", doc["schema"]["properties"])
+            res = doc["available_resources"]
+            self.assertGreater(len(res["routine_ids"]), 0)
+            self.assertTrue(res["original_choreography"]["allowed"])
+            self.assertIn("knowledge search", res["motion_chain_catalog"]["query"])
+            # Cross-route artifact id is rejected, not silently guessed.
+            with self.assertRaises(ValueError):
+                cs.describe_artifact(root, "dance", "not_an_artifact")
+
+    def test_scaffold_fills_only_deterministic_facts(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts",
+                                                         "project_id": "P-7", "title": "测试作品"})
+            doc = cs.scaffold_artifact(root, "dance", "dance_composition")
+            body = json.loads(doc["content"])
+            self.assertEqual(body["work"]["id"], "P-7")
+            self.assertEqual(body["work"]["title"], "测试作品")
+            # No measured audio facts yet → template sample numbers are cleared, not faked.
+            self.assertIsNone(body["work"]["bpm"])
+            self.assertIsNone(body["work"]["duration_seconds"])
+            self.assertIn("work.bpm", doc["missing_facts"])
+            self.assertIn("work.duration_seconds", doc["missing_facts"])
+            self.assertNotIn("work.bpm", doc["deterministic_facts_filled"])
+            write_json(root / "task/music-analysis.json", {"bpm": 123.4, "duration_seconds": 181.5,
+                                                           "file": "assets/song.mp3"})
+            doc2 = cs.scaffold_artifact(root, "dance", "dance_composition")
+            body2 = json.loads(doc2["content"])
+            self.assertEqual(body2["work"]["bpm"], 123.4)
+            self.assertEqual(body2["work"]["duration_seconds"], 181.5)
+            self.assertEqual(body2["work"]["music"]["file"], "assets/song.mp3")
+            self.assertIn("work.bpm", doc2["deterministic_facts_filled"])
+
+    def test_validate_artifact_reports_missing_and_schema_paths(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
+            missing = cs.validate_artifact(root, "dance", "dance_composition")
+            self.assertEqual(missing["state"], "MISSING")
+            self.assertFalse(missing["full_gate"])
+            write_json(root / "task/dance-composition.json", {"schema": "wrong"})
+            bad = cs.validate_artifact(root, "dance", "dance_composition")
+            self.assertEqual(bad["state"], "BLOCKED")
+            self.assertTrue(any(i["code"] == "E_SCHEMA_INVALID" and "json_path" in i.get("location", {})
+                                for i in bad["issues"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
