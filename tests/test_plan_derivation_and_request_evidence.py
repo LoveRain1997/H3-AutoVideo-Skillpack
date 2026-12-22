@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Batch F/G facts: source-plan derivation and request-boundary evidence."""
+"""Source-plan derivation and request-boundary evidence."""
 from __future__ import annotations
 
 import hashlib

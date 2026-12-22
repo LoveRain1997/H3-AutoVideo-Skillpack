@@ -1,4 +1,4 @@
-"""Regression tests for unified dual-track audio facts and receipt migration."""
+"""Unified dual-track audio facts and receipt migration."""
 import copy
 import hashlib
 import json

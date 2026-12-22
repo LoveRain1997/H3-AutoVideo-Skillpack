@@ -1140,7 +1140,7 @@ class AcePlanControl(_AceFixture):
         self.assertEqual(rows[0]["control"], {"tempo": {"target_bpm": 60}})
 
 
-class AceControlBatchB(_AceFixture):
+class AceScoreCoverAndRetake(_AceFixture):
     def caps(self, unsupported=()):
         names = ("plan", "abc", "score", "cover", "score_output", "whole_song",
                  "retake", "song_score")
@@ -1604,7 +1604,7 @@ class AceControlBatchB(_AceFixture):
         self.assertEqual(list((self.root / "audio").iterdir()), [folder.parent])
 
 
-class BatchE(_AceFixture):
+class AcePlanProvenanceAndDeviceControl(_AceFixture):
     def caps(self, unsupported=(), runtime=None, optional_components=None):
         names = ("plan", "abc", "score", "cover", "score_output", "whole_song",
                  "retake", "song_score")

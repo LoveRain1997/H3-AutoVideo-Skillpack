@@ -577,9 +577,77 @@ def manifest_coverage(mf: dict | None = None) -> dict:
             "orphan": sorted(listed - track)}
 
 
+TEST_LAYERS_FILE = REPO / "tests" / "test_layers.json"
+
+
+def _load_test_module(path: Path):
+    """Load one test file by path without requiring tests/ to be a package."""
+    import importlib.util
+    name = f"h3av_test_{path.stem}"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_layer_suite(layer: str):
+    """Load the requested layer using tests/test_layers.json; --all runs full discovery."""
+    import unittest
+
+    loader = unittest.TestLoader()
+    tests_dir = REPO / "tests"
+    for path in (str(REPO), str(REPO / "tools")):
+        if path not in sys.path:
+            sys.path.insert(0, path)
+    if layer in ("all", "offline"):
+        return loader.discover(str(tests_dir))
+    doc = read_json(TEST_LAYERS_FILE) or {}
+    entries = doc.get(layer)
+    if not isinstance(entries, list) or not entries:
+        raise ValueError(f"unknown test layer: {layer}")
+    suite = unittest.TestSuite()
+    for entry in entries:
+        entry = str(entry)
+        if "::" in entry:
+            filename, class_name = entry.split("::", 1)
+            path = tests_dir / filename
+            if not path.is_file():
+                raise FileNotFoundError(f"layer entry not found: {entry}")
+            module = _load_test_module(path)
+            try:
+                cls = getattr(module, class_name)
+            except AttributeError as exc:
+                raise AttributeError(f"layer entry class not found: {entry}") from exc
+            suite.addTests(loader.loadTestsFromTestCase(cls))
+        else:
+            path = tests_dir / entry
+            if not path.is_file():
+                raise FileNotFoundError(f"layer entry not found: {entry}")
+            suite.addTests(loader.discover(str(tests_dir), pattern=entry))
+    return suite
+
+
 def cmd_test(a) -> int:
-    """Small, offline smoke of the current public CLI; not full product acceptance."""
+    """Offline test entry: default smoke, or --unit/--contract/--integration/--offline/--all."""
     import tempfile
+    import unittest
+
+    layer = getattr(a, "layer", None)
+    if layer == "generation":
+        print("NOT_RUN: 真实生成验收不在离线测试入口中；需明确授权后通过项目的 build/run 流程执行。",
+              file=sys.stderr)
+        return 2
+    if layer:
+        try:
+            suite = test_layer_suite(layer)
+        except (OSError, ValueError, AttributeError, ImportError) as exc:
+            print(f"TEST SELECTION FAILED: {exc}", file=sys.stderr)
+            return 2
+        result = unittest.TextTestRunner(verbosity=2).run(suite)
+        return 0 if result.wasSuccessful() else 1
 
     if sync_manifest(check=True):
         print("SMOKE FAILED: package manifest")
@@ -2704,7 +2772,21 @@ def main() -> int:
     man = sub.add_parser("manifest")
     man.add_argument("--check", action="store_true",
                      help="只报告清单与工作树的差异（CI 用）；默认直接对齐并写回")
-    sub.add_parser("test", help="轻量离线 CLI 冒烟；不运行引擎或 AI")
+    tst = sub.add_parser("test", help="离线测试：默认 CLI 冒烟；按层选择 --unit/--contract/--integration/--offline/--all")
+    tgroup = tst.add_mutually_exclusive_group()
+    tgroup.add_argument("--unit", dest="layer", action="store_const", const="unit",
+                        help="快速逻辑/合同单元测试")
+    tgroup.add_argument("--contract", dest="layer", action="store_const", const="contract",
+                        help="Schema、接口、参考与分发合同")
+    tgroup.add_argument("--integration", dest="layer", action="store_const", const="integration",
+                        help="模块协作与离线流程测试")
+    tgroup.add_argument("--offline", dest="layer", action="store_const", const="offline",
+                        help="完整离线 unittest discovery")
+    tgroup.add_argument("--all", dest="layer", action="store_const", const="all",
+                        help="全部非生成测试（与 --offline 相同）")
+    tgroup.add_argument("--generation", dest="layer", action="store_const", const="generation",
+                        help="真实生成验收入口（不在离线测试中执行）")
+    tst.set_defaults(layer=None)
     host = sub.add_parser("host", help="workspace-local host entry status or explicit attach")
     hostsub = host.add_subparsers(dest="host_cmd", required=True)
     for name in ("status", "attach"):
