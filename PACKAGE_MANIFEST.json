@@ -2642,8 +2642,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 93579,
-      "sha256": "b8cae57ff27a206eb9139b62bc2c338b05bdf73588ea9ed3ed9889efa0747145"
+      "bytes": 94071,
+      "sha256": "c862c0a7d376eb2df3da604562eca5909ced22db681673ff28e0e80f0e41b9d3"
     },
     {
       "path": "tools/build_drama_job_context.py",
