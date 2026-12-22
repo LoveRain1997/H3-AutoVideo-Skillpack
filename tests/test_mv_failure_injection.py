@@ -1,0 +1,194 @@
+# -*- coding: utf-8 -*-
+"""MV Director 2.0 M2.3: failure injection, resume, idempotence and cancellation."""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "runner"))
+
+SPEC = importlib.util.spec_from_file_location("_h3_runner_mv_failure", ROOT / "runner/run_all.py")
+RUNNER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(RUNNER)
+
+
+class FakeClient:
+    def __init__(self, *, fail_wait=None, fail_submit=None, fail_download=None):
+        self.fail_wait = fail_wait
+        self.fail_submit = fail_submit
+        self.fail_download = fail_download
+        self.submitted = []
+        self.object_info = None
+        self.last_request = {
+            "engine": "comfyui", "transport": "http", "endpoint": "test",
+            "payload": {"prompt": {}}, "prompt": "test", "inputs_detail": [], "preprocess": [],
+        }
+
+    def submit(self, graph):
+        self.submitted.append(graph)
+        if self.fail_submit:
+            raise self.fail_submit
+        return f"pid-{len(self.submitted)}"
+
+    def wait(self, pid):
+        if self.fail_wait:
+            raise self.fail_wait
+        return {"9": {"videos": [{"filename": "x.mp4"}]}}
+
+    def pick_output(self, outs, node, kinds=("videos",)):
+        return {"filename": "x.mp4"}
+
+    def download(self, info, target, kind="videos"):
+        if self.fail_download:
+            raise self.fail_download
+        Path(target).parent.mkdir(parents=True, exist_ok=True)
+        Path(target).write_bytes(b"valid-video-" + b"x" * 2048)
+
+
+class FailureInjectionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name) / "项目 中文 路径"
+        (self.base / "segments").mkdir(parents=True)
+        self.state_file = self.base / ".run_state.json"
+        self.task_state = self.base / "task" / "task-state.json"
+        self.task_state.parent.mkdir(parents=True)
+        self.task_state.write_text(json.dumps({"state": "running", "segments": {}}), encoding="utf-8")
+        self.env = mock.patch.dict(os.environ, {
+            "H3AV_HOME": str(Path(self.tmp.name) / "home"),
+            "H3AV_RESOURCE_POLICY": "parallel",
+            "H3AV_DISABLE_TELA_PROBE": "1",
+            "H3AV_TASK_STATE": str(self.task_state),
+            "H3AV_CONTROL_FILE": "",
+        })
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.patches = [
+            mock.patch.object(RUNNER, "BASE", self.base),
+            mock.patch.object(RUNNER, "STATE_FILE", self.state_file),
+            mock.patch.object(RUNNER, "LOG_FILE", self.base / "run.log"),
+            mock.patch.object(RUNNER, "cfg_defaults", {
+                "width": 64, "height": 64, "fps": 24, "seed": 1,
+                "aspect_ratio": "16:9", "megapixels": 0.4, "align": "center",
+            }),
+            mock.patch.object(RUNNER, "INTERACTIVE_RUN", False),
+            mock.patch.object(RUNNER, "render", lambda *a, **k: {"9": {"class_type": "SaveVideo"}}),
+        ]
+        import engine_request_evidence as ere
+        self.patches.append(mock.patch.object(ere, "cf_binding_errors", return_value=[]))
+        for p in self.patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def run_scene(self, sid, client, *, fp=None, retry_failed=False, run_id="run1", seconds=2):
+        return RUNNER.run_one(
+            "scene:" + sid,
+            graph={"9": {"class_type": "SaveVideo"}},
+            mapping={"video_output": {"node": "9"}},
+            client=client, state=RUNNER.State(), fingerprint=fp or ("fp-" + sid),
+            target=self.base / "segments" / f"{sid}.mp4", prompt="test-" + sid,
+            seed=1, seconds=seconds, refs=[], kinds=("videos",),
+            node_key="video_output", retry_failed=retry_failed, run_id=run_id,
+        )
+
+    def test_failed_segment_is_not_retried_forever_and_resume_only_runs_it(self):
+        c1 = FakeClient()
+        self.run_scene("S01", c1)
+        self.assertEqual(len(c1.submitted), 1)
+
+        c2 = FakeClient(fail_wait=RuntimeError("CUDA out of memory while allocating latent"))
+        with self.assertRaisesRegex(RuntimeError, "out of memory"):
+            self.run_scene("S02", c2)
+        self.assertEqual(len(c2.submitted), 1)
+        self.assertFalse((self.base / "segments/S02.mp4").exists())
+        state = RUNNER.State()
+        self.assertEqual(state.data["scene:S02"]["status"], "failed")
+        self.assertNotIn("output_sha256", state.data["scene:S02"])
+
+        # Agent rerun without --retry-failed: completed S01 is reused, failed S02 refuses blind retry.
+        c3 = FakeClient()
+        self.run_scene("S01", c3, retry_failed=False)
+        self.assertEqual(len(c3.submitted), 0)
+        with self.assertRaisesRegex(RuntimeError, "确定性错误"):
+            self.run_scene("S02", c3, retry_failed=False)
+        self.assertEqual(len(c3.submitted), 0)
+
+        # Explicit --retry-failed submits only the failed segment; repeat is idempotent.
+        c4 = FakeClient()
+        self.run_scene("S02", c4, retry_failed=True)
+        self.assertEqual(len(c4.submitted), 1)
+        self.assertTrue((self.base / "segments/S02.mp4").is_file())
+        again = FakeClient()
+        self.run_scene("S02", again, retry_failed=False)
+        self.assertEqual(len(again.submitted), 0)
+        task = json.loads(self.task_state.read_text(encoding="utf-8"))
+        self.assertEqual(task["segments"]["S02"]["status"], "COMPLETED")
+
+    def test_cancelled_run_keeps_completed_product_and_registers_no_partial_segment(self):
+        c = FakeClient()
+        self.run_scene("S01", c)
+        s01 = self.base / "segments/S01.mp4"
+        before = hashlib.sha256(s01.read_bytes()).hexdigest()
+        control = self.base / "control.json"
+        control.write_text(json.dumps({"action": "stop"}), encoding="utf-8")
+        with mock.patch.dict(os.environ, {"H3AV_CONTROL_FILE": str(control)}):
+            with self.assertRaises(RUNNER.TaskStopped):
+                RUNNER._wait_for_control()
+        task = json.loads(self.task_state.read_text(encoding="utf-8"))
+        self.assertEqual(task["state"], "stopping")
+        self.assertEqual(hashlib.sha256(s01.read_bytes()).hexdigest(), before)
+        self.assertFalse((self.base / "segments/S02.mp4").exists())
+        self.assertNotIn("S02", task.get("segments", {}))
+
+    def test_truncated_completed_output_is_quarantined_and_not_reused(self):
+        c = FakeClient()
+        self.run_scene("S01", c)
+        target = self.base / "segments/S01.mp4"
+        original_sha = RUNNER.State().data["scene:S01"]["output_sha256"]
+        target.write_bytes(b"x" * 600)  # >512 bytes but truncated/corrupt
+        self.assertNotEqual(hashlib.sha256(target.read_bytes()).hexdigest(), original_sha)
+
+        c2 = FakeClient(fail_download=RuntimeError("decode failed: moov atom not found"))
+        with self.assertRaises(RuntimeError):
+            self.run_scene("S01", c2, retry_failed=True)
+        self.assertEqual(len(c2.submitted), 1, "corrupt product must not be treated as reusable")
+        self.assertFalse(target.exists())
+        corrupt = self.base / "segments/S01.corrupt.mp4"
+        self.assertTrue(corrupt.is_file())
+        self.assertEqual(corrupt.read_bytes(), b"x" * 600)
+        state = RUNNER.State().data["scene:S01"]
+        self.assertEqual(state["status"], "failed")
+        self.assertNotIn("output_sha256", state)
+
+        c3 = FakeClient()
+        self.run_scene("S01", c3, retry_failed=True)
+        self.assertEqual(len(c3.submitted), 1)
+        self.assertTrue(target.is_file())
+        self.assertEqual(len(target.read_bytes()), len(b"valid-video-" + b"x" * 2048))
+
+    def test_single_changed_segment_reruns_only_itself(self):
+        c = FakeClient()
+        self.run_scene("S01", c, fp="fpA")
+        self.run_scene("S02", c, fp="fpB")
+        self.assertEqual(len(c.submitted), 2)
+        c2 = FakeClient()
+        self.run_scene("S01", c2, fp="fpA")
+        self.run_scene("S02", c2, fp="fpB-changed")
+        self.assertEqual(len(c2.submitted), 1)
+        state = RUNNER.State().data
+        self.assertEqual(state["scene:S01"]["fingerprint"], "fpA")
+        self.assertEqual(state["scene:S02"]["fingerprint"], "fpB-changed")
+
+
+if __name__ == "__main__":
+    unittest.main()

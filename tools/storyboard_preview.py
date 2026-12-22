@@ -651,6 +651,10 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
         payload["plan"] = plan_part
     still_part = _still_context(root, project, scene, number, moment)
     if still_part is not None:
+        # Neighbour summaries are writing context in the packet; they are not rendered content.
+        # Dropping them here keeps a neighbour's wording edit from invalidating this still when
+        # this shot's own prompt/reference/intent did not change.
+        still_part = {k: v for k, v in still_part.items() if k not in ("previous_shot", "next_shot")}
         payload["still_context"] = still_part
     block = _shot_block(scene, number)
     if block and block.get("depends_on"):

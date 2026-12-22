@@ -7,6 +7,8 @@ description: Compose a whole dance with music, performers, reference authority a
 
 供舞蹈导演按舞句问题查阅，直接落实到整舞母稿。动作迁移只使用获准调整的维度。
 
+**表演命题与发展**：动作主题、发展、身体动力、空间、情绪、个体差异与风格适配的整片写法见 [core/quality/mv-directing.md](../../core/quality/mv-directing.md) §3；全部写入现有 `dance-composition.json` 的 `motions / sections / segments` 与 `storyboard` 的 `start_state / end_state / handoff_point`，不新建 Performance Timeline。
+
 ## 阶段执行卡
 
 1. 完整理解用户要求、全部人物/服装/场景素材及整首音乐（无音频则用文本节奏，不虚构 BPM/歌词）。根据乐句、真实拍点、表演目的、空间、身体条件与参考权责，设计贯穿整舞的身体语言、动作母题、能量弧线。

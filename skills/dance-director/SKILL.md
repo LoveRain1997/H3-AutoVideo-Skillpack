@@ -9,6 +9,8 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
+整片 MV 的导演工作顺序（音乐事实与解释 → 整片意图 → 能力 → storyboard）、音乐驱动不止鼓点、摄影/剪辑的独立表达、合法性优先与能力未知处理见 [core/quality/mv-directing.md](../../core/quality/mv-directing.md)。本 Skill 负责舞蹈导演的专业实现，不复制该规则正文。
+
 
 **首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。全片第一段常需特别建立摄影空间；后续 Segment 只是生成窗口，默认从上一段落幅、支撑脚、重心、动作方向/动量和拍点接起。匹配动作转场、局部特写或换景可按创意选重构/派生首帧，但先权衡上段 end_state、handoff_point 与本段 start_state、transition_in，记录 boundary_tradeoff；不复位、不重复起势、不把剪辑边界当舞蹈重新开始。段界是否延续由 creative_decisions.boundaries、storyboard 与状态时间轴决定：hard_cut 只是剪辑方式，不是状态断开；只有显式 `continuity_reference: ["none"]` 才免除段界载体。其余延续的段界必须为本段声明真实状态输入——来自较早持有该状态的单元的 `runtime_refs`（不必紧邻前段）、绑定的正式状态资产（`state_key`）或目标状态关键帧，或原生首帧 / AddGuide / extend；构建会核对真实来源与绑定。把 entry_preparation 改成 reuse_reference 不能取消这个需求。continuity_reference 不写没有对应绑定的项。总则见仓库根 `references/generation-continuity-policy.md` §0。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
 

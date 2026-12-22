@@ -46,6 +46,12 @@ BPM is credible only when the onset intervals are reasonably regular, autocorrel
 
 For free-tempo rubato, irregular onset spacing, weak tempo confidence or solo tremolo material: do not output a fake BPM, time signature or metronomic grid. Use strong onsets and lyric-event positions instead.
 
+## 4A. 音乐解释交给导演，不只交鼓点表
+
+除了可测的拍点，音乐分析必须保留可被导演解释的音乐结构：段落与功能、乐句边界与重复/回归、配器与音色变化、动态弧线、长音/切分/留白、高潮与呼吸位置、歌词情绪事件。区分“实测事实”与“音乐解释”；不要把分析压缩成 BPM 和 kick/snare 列表。
+
+导演如何用旋律、切分、长音、留白、乐句重复、配器变化与动态触发表演、摄影和剪辑，见 [mv-directing.md](../../../core/quality/mv-directing.md) §2。分析层不决定镜头，也不要求每个拍点都切镜。
+
 ## 4. Onset/card-point rules
 
 - `audio_probe.py` RMS envelope answers where broad energy rises/falls.
