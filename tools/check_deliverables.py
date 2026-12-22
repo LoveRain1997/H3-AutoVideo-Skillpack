@@ -806,7 +806,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
 
     declared_scope = ctx.get("delivery_scope") or scope
     preview_required = scope == "generate" or (scope == "build" and declared_scope == "generate")
-    if route == "drama" and scope in ("build", "generate") and preview_required and not series_root:
+    if sp.preview_enforced(root, route) and scope in ("build", "generate") and preview_required and not series_root:
         preview_issues = sp.approved_errors(root)
         for issue in preview_issues:
             res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
@@ -1296,7 +1296,7 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
         if not path.resolve().is_relative_to(root):
             return [{"code": "E_PROMPT_AUDIT_PATH", "reason": "audit receipt escapes project"}]
         _check_prompt_audit(path, res, root=root, route=route)
-        if route == "drama":
+        if sp.preview_enforced(root, route):
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if (root / "project.json").is_file():

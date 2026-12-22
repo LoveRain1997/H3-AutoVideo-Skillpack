@@ -20,6 +20,16 @@
 `cuts_manifest.json`、`project.json`、`workflow*.api.json`、`全部提示词合并.md`、`review-request.md`、`task/gate-status.json` 由脚本生成，不手写、不手改。
 清单之外不建文件（`prompt_audit.json`、`art-review-upgrade.json`、`time_contract.json`、`compile_status.json`、`h3-segments.json`、`workflow-analysis.json` 都不写）；每项产物谁在读见 `core/quality/deliverables.md`。全部写完后跑一次 `python scripts/h3av.py check --project <项目根> --stage prompts`：合同层查存在/数量/命名，格式层报 JSON/字段/时间码/标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修完重跑，PASS 才算阶段完成。它不判断作品好坏。
 
+### 镜头静帧预演策略（`task/art-direction.json` 的 `previsualization`）
+
+舞蹈 MV 不默认强制逐镜生图。导演在 `art-direction.json` 顶层按本片需要声明：
+
+- `policy: "none"`：不做分镜静帧，只走文字分镜与常规参考。
+- `policy: "advisory"`：导演可选做静帧预演；已签发 `task/storyboard-preview.json` 时构建会校验它是否与当前工程一致。
+- `policy: "required"`：build/generate 前必须完成真实分镜静帧：`preview` 准备文本包 → 授权后 `--execute` 生图 → `pack` 纯图页 → 用户在拼版上确认 → `approve` 签发回执。`task advance` 在 build/preflight 会自动附带只读 `storyboard.auto` 计划，不启动生图。
+- `reason` 写明为什么本片需要或不需要静帧预演。
+- `keyframe_shots` 可选，填 `task/storyboard.json` 的 `shot.id`，表示经用户确认后要升级为正式 H3 参考的镜头。升级步骤：用 `h3av assets add P --file <已批准静帧> --kind storyboard_keyframe` 登记资产，再按 reference-mapper 写入 `reference-map.json`（用 `camera_composition` 或 `pose_structure` 等软参考权责，`scope`/`effective_scope` 限定到对应 Job，写清 controls 与 forbid），在提示词中用编译出的实际 `<Picture N>` 说明它的权责，然后重新 build。未登记的静帧只作导演审查，不进入模型；静帧软参考不替代身份/服装/场景权威，也不自动成为首帧或时间关键帧。
+
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）
 
 每次提问按固定文案给出：用途、通俗选项、推荐、默认、选择后果；用户答「按推荐」即全部采用推荐值。
@@ -29,7 +39,7 @@
 - **舞种/气质**：宅舞、韩舞、抖舞、古风、爵士现代、角色剧情、视频复刻、自动识别（默认）；气质自动匹配音乐（推荐）。这些是意图标签而非动作库精确分类；风格动作知识未随包交付或不可检索时明确降级为通用编舞，不得假称已用完整动作库。
 - **运镜审美**：导演自动设计（推荐）、稳定清楚、近距离细节、低机位纵深、俯拍、视频复刻、少移动。专业机位参数收进高级设置；一律 NO DEGREE LAW（物理位置/距离/高度/路径），不要求用户输入角度数字。
 - **对口型/歌词**：纯舞蹈不对口型（默认）/ 全程 / 指定歌词段 / 表演说话；歌词来源 SRT（推荐）/ 原文需校对时间轴 / ASR 草稿须人工校对后实切 / 纯音乐 / 无音乐。BPM、首拍、鼓点由音乐分析工具测量，置信度不足标注「未测得」，不向用户索要。
-- **画幅/清晰度/时长**：先问发布用途再推荐画幅；清晰度用「预览/均衡/高清」档（真实候选从工作流读）；舞蹈时长默认整首/全部素材自动切段，切段上限按引擎：ComfyUI 10–15 秒（目标约 12.5 秒），Tela `single_pass` 可用到 27.125 秒，不中断长镜头用 `windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600 秒），用户不手算每段秒数。
+- **画幅/清晰度/时长**：先问发布用途再推荐画幅；有源视频或主参考图时，先按实际源画幅给出推荐并说明目标画幅。**画幅在 storyboard 与提示词写作前锁定**：`project.json` / `build-config.json` 与提示词中的画幅声明必须来自同一已确认值；中途改画幅时重新检查景别与构图设计，不能沿用按旧画幅写的提示词。引擎可选画幅与目标不一致时取最近合法值，构图按目标框重新设计。清晰度用「预览/均衡/高清」档（真实候选从工作流读）；舞蹈时长默认整首/全部素材自动切段，切段上限按引擎：ComfyUI 10–15 秒（目标约 12.5 秒），Tela `single_pass` 可用到 27.125 秒，不中断长镜头用 `windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600 秒），用户不手算每段秒数。
 
 ## 子任务类型（2026-12-02 审核 D-04，写进 project.json.task_type）
 

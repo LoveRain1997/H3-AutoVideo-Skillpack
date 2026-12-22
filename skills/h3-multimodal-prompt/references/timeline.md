@@ -13,6 +13,8 @@ Use the director's chosen material to decide which details belong here; the exam
 
 The segment has one clock. Cuts and camera moves both live on it.
 
+**Before writing the body, build the segment clock table.** Copy the actual local times from the storyboard / action plan and measured beat manifest: `local time → body action → camera response → cut (if any) → handoff state`. Every timed event in the prompt uses a concrete time from that table; placeholder phrases such as `at the counted beat`, `on the next beat`, or `at the peak` never reach the final prompt. If a beat has no measured time, choose an explicit artistic time and state the action at that time—do not leave the timing to the model to infer.
+
 - `[Shot 1]` has no timestamp.
 - Later `[Shot N]` entries begin with a strictly increasing cut timestamp inside the Job duration: `[Shot 2] At 00:03.500, the camera cuts to...`.
 - **Official cut-time format is `MM:SS.mmm`** (`00:03.500`). New prompts use it everywhere. Older `MM:SS.hh` (`00:03.50`) and `N.NNs` (`3.50s`) bodies still parse, but one prompt batch may not mix families. `tools/final_format.py` reports `E_TIMECODE` / `E_SHOT_SYNTAX`; the rule is about the model being able to place the cut, not style.
@@ -20,7 +22,7 @@ The segment has one clock. Cuts and camera moves both live on it.
 - **Local coverage must carry the dance, not replace it.** When a shot cuts to a hand, foot, waist, torso or face, the body states the visible action and its time process — what the wrist/fingers/foot/waist/eyes are actually doing, how it starts, peaks and recovers. Do not write only "the camera cuts to a close-up" or "the camera moves closer" and lose the dance content. A local shot must preserve action direction, speed, support and body state; it cannot let the performer suddenly change position, change hands or restart the movement.
 - Local timestamps use the segment's own clock; global source timestamps stay out of the segment body (the exact `<Audio 1>` source window is declared in §4, not in the action timeline).
 - The action and its camera response share one timeline and, where the design allows, one Shot description.
-- A cut earns its place by adding new visual information (subject, space, state, viewpoint, time); a framing change inside the same setup reads better as camera movement than as a new Shot.
+- A cut earns its place by adding new visual information (subject, space, state, viewpoint, time). Make the change visible in the new Shot's own terms—different scale, angle, subject relationship, foreground, or newly revealed space; identical scale and angle read as a jump, not a new shot. A framing change inside the same setup reads better as camera movement than as a new Shot. Preserve body direction, support foot and screen-side ownership across the cut; do not reset the pose merely to signal a cut.
 - How a segment enters, and whether its boundary needs a camera change, is designed once in §6.1 and not restated per Shot.
 
 高密度动作/特效/机甲/特摄镜头的逐镜写法（全局 Look Block、`Start state` / `Lens chain` / `Camera` / `VFX & impact` / `Hit / damage` / `Environment` / `Handoff` 标签块，仍按本节 `[Shot 1]` 与 `[Shot N] At MM:SS.mmm` 语法）见 [blockbuster-density.md](blockbuster-density.md)。

@@ -2683,8 +2683,12 @@ def _drama_audio_probe(project):
     return result
 
 
-def _drama_storyboard_probe(project):
-    """Extract storyboard packets and preview plan without authorizing image generation."""
+def _storyboard_probe(project):
+    """Extract storyboard packets and preview plan without authorizing image generation.
+
+    Drama always probes; dance follows task/art-direction.json previsualization.policy
+    (none skips, advisory/required probes with the same read-only preview plan).
+    """
     project = Path(project)
     try:
         import storyboard_preview as sp
@@ -2694,6 +2698,12 @@ def _drama_storyboard_probe(project):
         blockers = sp.approved_errors(project)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         return {"status": "NOT_RUN", "reason": f"approval check failed: {exc}"[:240]}
+    try:
+        mode = str(sp.read_json(project / "project.json").get("mode") or "")
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        mode = ""
+    if mode == "dance" and sp.dance_preview_policy(project) == "none":
+        return {"status": "SKIPPED", "reason": "art-direction.previsualization.policy=none"}
     if not blockers:
         return {"status": "APPROVED"}
     blocker_summary = [{"code": row.get("code"), "reason": str(row.get("reason") or "")[:220]}
@@ -2968,6 +2978,9 @@ def _advance_result(doc, details):
     return output
 
 
+# Compatibility alias: earlier callers and tests used the drama-only name.
+_drama_storyboard_probe = _storyboard_probe
+
 def _advance_task_context(project, scope, walk_doc=None):
     """Attach the same bounded next-step context without requiring a second AI query."""
     try:
@@ -3162,10 +3175,11 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         except (OSError, ValueError, KeyError, AttributeError, TypeError, RuntimeError) as exc:
             issue = _design_exception_issue(exc)
             return dict(doc, action="REPAIR", issues=[issue, *getattr(exc, "issues", [])])
-    if route == "drama":
+    if route in ("drama", "dance"):
         doc["storyboard"] = {
             "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
-            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，等待用户确认；未经用户明确授权，AI 不查看图片。generate 的 build/preflight 由 task advance 自动准备静帧文本包与只读预览计划（storyboard.auto），不生成图片。"}
+            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，等待用户确认；未经用户明确授权，AI 不查看图片。短剧 generate 与声明 previsualization.policy=advisory/required 的舞蹈 MV 在 build/preflight 由 task advance 自动准备静帧文本包与只读预览计划（storyboard.auto），不生成图片。"}
+    if route == "drama":
         doc["audio_direction"] = {
             "instruction": "分镜前先排完整场戏。逐角色含设备、画外决定声源和是否必须固定音色，按实际句长安排听者反应与切点。为关键声效选原生或独立来源。task advance 自动校验合同并附带只读方向/时长/制作预览；不得自动生成或换声。",
             "draft": "task/drama/drama-plan.json",
@@ -3287,9 +3301,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if limit == "preflight" else "DELIVER"
             break
 
-    if (route == "drama" and write and not plan and scope == "generate"
+    if (route in ("drama", "dance") and write and not plan and scope == "generate"
             and stage in ("build", "preflight") and (project / "project.json").is_file()):
-        doc["storyboard"]["auto"] = _drama_storyboard_probe(project)
+        doc["storyboard"]["auto"] = _storyboard_probe(project)
     if write or plan:
         return doc
     if game:

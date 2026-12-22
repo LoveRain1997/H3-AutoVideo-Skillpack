@@ -223,6 +223,31 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertFalse((root / "task/storyboard-preview.json").exists())
             self.assertTrue((Path(probe["draft"]) / "S01-shot01.json").is_file())
 
+    def test_dance_storyboard_probe_follows_art_direction_policy(self):
+        import project_cli
+        import storyboard_preview as sp
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "task/reference-map.json", {})
+            project = {"mode": "dance", "output": {"aspect_ratio": "16:9 (Widescreen)"},
+                       "scenes": [{"id": "SEG01", "ref_files": [],
+                                   "prompt": "detailed_description:\n[Shot 1] Dancer turns.\n"}]}
+            write_json(root / "project.json", project)
+            # default dance policy is none: no probe, no preview gate
+            self.assertEqual(sp.dance_preview_policy(root), "none")
+            self.assertFalse(sp.preview_enforced(root, "dance"))
+            self.assertEqual(project_cli._storyboard_probe(root)["status"], "SKIPPED")
+            # required turns on both the automatic probe and the build/generate gate
+            write_json(root / "task/art-direction.json",
+                       {"previsualization": {"policy": "required", "reason": "夸张颜艺需要先审关键帧"}})
+            self.assertTrue(sp.preview_enforced(root, "dance"))
+            probe = project_cli._storyboard_probe(root)
+            self.assertEqual(probe["status"], "ACTION_REQUIRED")
+            self.assertEqual(probe["action"], "WRITE_STILL_PROMPTS")
+            self.assertEqual(probe["missing"], ["SEG01-shot01.txt"])
+            # drama remains unconditional
+            self.assertTrue(sp.preview_enforced(root, "drama"))
+
     def test_advance_task_merges_automatic_probe_results(self):
         import project_cli
         with tempfile.TemporaryDirectory() as tmp:
