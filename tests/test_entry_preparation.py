@@ -358,6 +358,39 @@ class EntryPreparationTests(unittest.TestCase):
             {"file": "state.png", "keyframe_control": "native_keyframe"}]
         self.assertTrue(ep.binding_errors(self.root, "dance", static, resolution=resolution))
 
+    def test_formal_state_asset_carries_state_without_previous_clip(self):
+        entry = {"method": "inherit_state", "source_fit": "compatible",
+                 "reason": "resume the injured state", "target_state": "same injury"}
+        self.two_segment_plan(entry)
+        (self.root / "task/creative_decisions.json").write_text(json.dumps({"boundaries": [
+            {"from": "SEG01", "to": "SEG02", "transition": {
+                "type": "hard_cut", "camera_relation": "reset",
+                "continuity_reference": ["visual_consistency_ref"]}}]}))
+        asset = {"label": "<Picture 1>", "source": "state.png", "asset_id": "AST-1",
+                 "role": "identity_costume", "controls": ["costume"], "preserve": ["wound"],
+                 "forbid": ["healed"], "scope": "SEG02", "state_key": "injured",
+                 "effective_scope": ["job:SEG02"]}
+
+        def write(scope):
+            (self.root / "task/reference-map.json").write_text(json.dumps({
+                "per_segment": {}, "assets": [{**asset, "effective_scope": [scope]}]}))
+
+        write("job:SEG02")
+        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
+        write("job:SEG01")
+        errors = ep.design_errors(self.root, "dance", "design_only")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("SEG02", errors[0])
+        # A formal state asset only counts when the compiled unit really consumes it.
+        write("job:SEG02")
+        static = {"scenes": [{"id": "SEG01", "ref_files": ["person.png"]},
+                             {"id": "SEG02", "ref_files": ["state.png"]}]}
+        resolution = {"segments": {"SEG02": {"references": [
+            {"file": "state.png", "state_key": "injured"}]}}}
+        self.assertFalse(ep.binding_errors(self.root, "dance", static, resolution=resolution))
+        resolution["segments"]["SEG02"]["references"] = [{"file": "state.png"}]
+        self.assertTrue(ep.binding_errors(self.root, "dance", static, resolution=resolution))
+
     def test_drama_job_not_internal_shot(self):
         p = self.root / "task/drama"
         p.mkdir()

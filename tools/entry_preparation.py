@@ -146,9 +146,9 @@ def _scope_matches(entry, target_id, index):
 
 
 def _reference_map(root):
-    """(per_segment by lower-case generation ID, registered temporal keyframe assets)."""
+    """(per_segment, temporal keyframes, formal state assets) from reference-map.json."""
     path = root / "task/reference-map.json"
-    empty = {}, []
+    empty = {}, [], []
     if not path.is_file():
         return empty
     try:
@@ -156,17 +156,25 @@ def _reference_map(root):
         per = doc.get("per_segment") or {}
     except (OSError, ValueError, AttributeError):
         return empty
-    temporal = []
+    temporal, state_assets = [], []
     for section, file_keys in (("assets", ("source", "file")), ("references", ("file",))):
         for entry in doc.get(section) or []:
-            if not _is_temporal_keyframe(entry):
+            if not isinstance(entry, dict):
+                continue
+            roles = entry.get("roles") or entry.get("role") or []
+            roles = [roles] if isinstance(roles, str) else list(roles)
+            if "action_storyboard" in roles:
                 continue
             item = dict(entry)
             file = next((entry.get(k) for k in file_keys if entry.get(k)), None)
             if file:
                 item.setdefault("file", file)
-            temporal.append(item)
-    return {str(sid).lower(): spec for sid, spec in per.items() if isinstance(spec, dict)}, temporal
+            if _is_temporal_keyframe(entry):
+                temporal.append(item)
+            elif str(entry.get("state_key") or "").strip():
+                state_assets.append(item)
+    return ({str(sid).lower(): spec for sid, spec in per.items() if isinstance(spec, dict)},
+            temporal, state_assets)
 
 
 def _config_overrides(root):
@@ -214,10 +222,12 @@ def _video_ref_job(value):
 
 
 def _empty_carriers():
-    return {"runtime_refs": {}, "native_frame": {}, "addguide": {}, "extend": {}, "keyframes": []}
+    return {"runtime_refs": {}, "native_frame": {}, "addguide": {}, "extend": {},
+            "keyframes": [], "state_assets": []}
 
 
-def declared_carriers(job, declared, temporal_keyframes=None, target_id=None, index=None):
+def declared_carriers(job, declared, temporal_keyframes=None, target_id=None, index=None,
+                      state_assets=None):
     """Real previous-output inputs the director declared, grouped by kind and source.
 
     A field name alone is never a carrier: runtime_refs must be required, come from a
@@ -256,6 +266,9 @@ def declared_carriers(job, declared, temporal_keyframes=None, target_id=None, in
             carriers["extend"].setdefault(source, []).append(source)
     carriers["keyframes"] = [e for e in (temporal_keyframes or [])
                              if _is_temporal_keyframe(e) and _scope_matches(e, target_id, index)]
+    carriers["state_assets"] = [e for e in (state_assets or [])
+                                if str(e.get("state_key") or "").strip()
+                                and _scope_matches(e, target_id, index)]
     return carriers
 
 
@@ -311,6 +324,8 @@ def bound_carriers(scene, resolution, temporal_keyframes=None):
                 and (file == scene.get("first_frame") or file == scene.get("last_frame")
                      or file in (scene.get("ref_files") or []) or pinned_zero(file))):
             carriers["keyframes"].append(entry)
+        if file and str(entry.get("state_key") or "").strip() and file in ordered:
+            carriers["state_assets"].append(entry)
     return carriers
 
 
@@ -326,7 +341,8 @@ def _carrier_hit(carriers, kind, allowed, previous_id):
 def _carrier_any(carriers, allowed, previous_id):
     return any(_carrier_hit(carriers, kind, allowed, previous_id)
                for kind in ("runtime_refs", "native_frame", "addguide", "extend")) \
-        or bool((carriers or {}).get("keyframes"))
+        or bool((carriers or {}).get("keyframes")) \
+        or bool((carriers or {}).get("state_assets"))
 
 
 def _all_none_refs(transition):
@@ -429,8 +445,8 @@ def seam_errors(jid, entry, previous_id, requirement, carriers, *, uncertain=Fal
     if level is None:
         if method == "inherit_state" and not _carrier_any(carriers, allowed, previous_id) and not uncertain:
             return [f"{jid}: inherit_state claims state of an earlier unit but no input is {where}; "
-                    "declare runtime_refs with a real source and authority, a bound state keyframe, "
-                    "addguide or extend_from, or record a rebuilt entry with boundary_tradeoff"]
+                    "declare runtime_refs with a real source and authority, a bound formal state asset (state_key) "
+                    "or target state keyframe, addguide or extend_from, or record a rebuilt entry with boundary_tradeoff"]
         return []
     if level == "same_shot":
         if any(_carrier_hit(carriers, kind, allowed, previous_id)
@@ -446,9 +462,9 @@ def seam_errors(jid, entry, previous_id, requirement, carriers, *, uncertain=Fal
     return [f"{jid}: the design continues work state across this seam ({evidence}) but no real state input "
             f"from an earlier unit ({sources}) is {where}; declare task/reference-map.json runtime_refs with "
             "source_job pointing to the unit that actually holds the needed state and authority for the "
-            "dimension, bind a real target state keyframe, or use AddGuide / extend_from. The source need not "
-            "be the immediately previous clip; changing entry_preparation.method or boundary_tradeoff does not "
-            "remove the requirement"]
+            "dimension, bind a formal state asset (state_key) or target state keyframe, or use AddGuide / "
+            "extend_from. The source need not be the immediately previous clip; changing "
+            "entry_preparation.method or boundary_tradeoff does not remove the requirement"]
 
 
 def _boundaries(root):
@@ -504,7 +520,7 @@ def design_errors(root, route, scope):
     try:
         _, _, jobs = plan_jobs(root, route)
         mandatory = required(root)
-        refmap, temporal = _reference_map(root)
+        refmap, temporal, state_assets = _reference_map(root)
         rows = _boundaries(root)
         requirements = seam_requirements(jobs, rows, _config_overrides(root))
         seen = set()
@@ -533,7 +549,8 @@ def design_errors(root, route, scope):
                 _, _, config, requirement = requirements[jid.lower()]
                 errors.extend(seam_errors(jid, entry, previous_id, requirement,
                                           declared_carriers({**job, **config}, refmap.get(jid.lower()), temporal,
-                                                            target_id=jid, index=positions[jid.lower()]),
+                                                            target_id=jid, index=positions[jid.lower()],
+                                                            state_assets=state_assets),
                                           uncertain=False))
             mode = job.get("h3_mode") or ((job.get("shots") or [{}])[0].get("generation_strategy") or {}).get("mode")
             if method in ("inline_recomposition", "derived_keyframe") and mode and mode.lower() != "ref2va":
@@ -564,7 +581,8 @@ def design_errors(root, route, scope):
                 unit = merged.get(target.lower())
                 return declared_carriers(unit, refmap.get(target.lower()), temporal,
                                          target_id=target,
-                                         index=positions.get(target.lower())) if unit is not None else None
+                                         index=positions.get(target.lower()),
+                                         state_assets=state_assets) if unit is not None else None
 
             errors.extend(reference_errors(rows, declared_of))
     except (KeyError, TypeError, ValueError, OSError) as exc:
@@ -593,7 +611,7 @@ def binding_errors(root, route, project, *, allow_subset=False, resolution=None)
         except (OSError, ValueError):
             resolution = {}
     rows = _boundaries(root)
-    _, temporal = _reference_map(root)
+    _, temporal, _ = _reference_map(root)
     requirements = seam_requirements(jobs, rows, _config_overrides(root))
     assets = {a["id"]: a.get("file") or f"assets/{a.get('kind', 'asset')}/{a['id']}.png"
               for a in project.get("assets", [])}
