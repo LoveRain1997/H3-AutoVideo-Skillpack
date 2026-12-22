@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 724,
+  "file_count": 726,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -97,8 +97,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 7150,
-      "sha256": "96121739bacd33d8682c094e023919f4a5a00c8731f2adb737d7c5b1798bb95f"
+      "bytes": 9058,
+      "sha256": "0501f8eb4e30d473e95d4d652c3011109889ef494b3dc51ce0e29494d05b5ef0"
     },
     {
       "path": "LORA_DECISION.md",
@@ -1692,13 +1692,13 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 12963,
-      "sha256": "a7a8fa27102ac55cd7048d31e33944abd48501b85cd06bf223c5f2f278d7611b"
+      "bytes": 13126,
+      "sha256": "ff02b8c04a60db544b38d5dc1a60135eed71f952e9f2bd2869b00a0947db8fd8"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
-      "bytes": 13000,
-      "sha256": "8af1b6af52cba9fa4a61760719eed14ac9228e46c7259e4fbf200af3fba07f01"
+      "bytes": 13344,
+      "sha256": "77721240b630474fd0a87b340ca9daaf82a4f78d7336d4b7010d7e3d1a736fa0"
     },
     {
       "path": "skills/dance-director/references/directing-and-continuity.md",
@@ -2549,6 +2549,11 @@
       "path": "tests/test_stage_and_reading_contract.py",
       "bytes": 31632,
       "sha256": "9ddcda0dd2ddf319d7a612deeba192d23390932dd73e90953175043d795f8056"
+    },
+    {
+      "path": "tests/test_storyboard_canvas.py",
+      "bytes": 8588,
+      "sha256": "db6bd097626b72cfde576981580152ae7aaa6ce622c9897ab332d86b82735cdf"
     },
     {
       "path": "tests/test_storyboard_continuity_build.py",
@@ -3521,14 +3526,19 @@
       "sha256": "bac011e780475f9a11c9af0b5b416e12a50eb8c3b41300df4f490122832456c0"
     },
     {
+      "path": "tools/storyboard_canvas.py",
+      "bytes": 33048,
+      "sha256": "ced1e77382649b9e205d0ad49577123aad5a1c468397242d127421ee989a2d99"
+    },
+    {
       "path": "tools/storyboard_continuity.py",
       "bytes": 19225,
       "sha256": "0efad3db7ed05bc7a480f92acbd4b775a39cd06e3cb6e64da5b7205f9fb21313"
     },
     {
       "path": "tools/storyboard_preview.py",
-      "bytes": 209479,
-      "sha256": "eb2269a8c8ad7db4b88a6356f242d1f062120de870031d5f5464a17d071e832e"
+      "bytes": 211047,
+      "sha256": "8490fab4758be0f1eec1c54d2eb091590c7ee96cbcaecc32a9fc214a44828be3"
     },
     {
       "path": "tools/subtitle_delivery.py",
