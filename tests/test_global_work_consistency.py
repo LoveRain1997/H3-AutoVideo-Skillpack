@@ -114,6 +114,36 @@ class SceneStateTimelineFacts(unittest.TestCase):
         self.assertEqual(handoff["state_id"], "ST2")
         self.assertEqual(handoff["characters"][0]["appearance_state_asset_ids"], ["STATE-injured"])
 
+    def test_off_screen_intermediate_job_does_not_heal_persistent_injury(self):
+        rows = [
+            {"at": 0, "state_id": "ST1",
+             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-healthy"],
+                             "position": "left"},
+                            {"character_id": "C2", "appearance_state_asset_ids": [], "position": "right"}],
+             "props": []},
+            {"at": 3, "state_id": "ST2", "event_refs": ["E_injury"],
+             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-injured"],
+                             "position": "left"},
+                            {"character_id": "C2", "appearance_state_asset_ids": [], "position": "right"}],
+             "props": []},
+        ]
+        jobs = [
+            {"job_id": "S01", "scene_time_range": [0, 4], "handoff_in": {}, "handoff_out": {}},
+            {"job_id": "S02", "scene_time_range": [4, 8], "handoff_in": {}, "handoff_out": {}},
+            {"job_id": "S03", "scene_time_range": [8, 12], "handoff_in": {}, "handoff_out": {}},
+        ]
+        scene = {"blocking": {"state_timeline": rows}, "jobs": jobs}
+        # S02 frames only C2; C1's injury is off-screen there, not healed.
+        self.assertEqual(ds.state_at(scene, 3.5)["state_id"], "ST2")
+        self.assertEqual(ds.state_at(scene, 6.0)["state_id"], "ST2")
+        self.assertEqual(ds.state_at(scene, 10.0)["state_id"], "ST2")
+        self.assertEqual([(w["state_id"], w["start"], w["end"]) for w in ds.job_world_state(scene, 8, 12)],
+                         [("ST2", 0, 4)])
+        handoff = ds.projected_handoff(scene, jobs[2], "handoff_in")
+        self.assertEqual(handoff["state_id"], "ST2")
+        c1 = next(c for c in handoff["characters"] if c["character_id"] == "C1")
+        self.assertEqual(c1["appearance_state_asset_ids"], ["STATE-injured"])
+
 
 class CrossEngineStateContractFacts(unittest.TestCase):
     requirement = {"anchor": {"method": "runtime_ref"}, "source_job": "J01",

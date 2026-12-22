@@ -20,7 +20,7 @@ class AudioBase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="声音-")
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.planpath = self.root / ap.PLAN
         self.planpath.parent.mkdir(parents=True)
         self.jobs = [

@@ -190,8 +190,9 @@ def _sha256_text(text):
 
 
 def local(root, rel):
+    root = Path(root).resolve()
     p = root / rel
-    if not p.resolve().is_relative_to(root) or p.resolve() != p:
+    if p.resolve() != p or not p.is_relative_to(root):
         raise ValueError(f"工程路径越界或重定向 {rel}")
     return p
 
@@ -570,6 +571,7 @@ def schedule(root, plan):
     """Scene events are the only clock. Do not repeat a sentence for each Job."""
     from build_drama_job_context import _job_scene_window
 
+    root = Path(root).resolve()
     lines = {x["line_id"]: x for x in plan.get("dialogue_lines", [])}
     if len(lines) != len(plan.get("dialogue_lines", [])):
         raise ValueError("重复 line_id")
@@ -733,6 +735,7 @@ def pcm_peak(path):
 
 
 def mix(root, spec, folder):
+    root = Path(root).resolve()
     """Mix once, then cut sample-exact Job tracks from the dialogue stem."""
     folder.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(dir=folder) as scratch:
@@ -865,6 +868,7 @@ def mix(root, spec, folder):
 
 
 def compose(root, plan, create=False):
+    root = Path(root).resolve()
     spec = schedule(root, plan)
     folder = local(root, "audio/mixes/" + digest(spec))
     if create and not folder.exists():
@@ -1992,6 +1996,7 @@ def mux(root, folder, doc, video):
 
 def music_source(root, args):
     """Prepare an approved source without changing a video plan or starting generation."""
+    root = Path(root).resolve()
     source, row = audio_file(root, args.id, "music")
     result = dict(
         asset_id=args.id, source=str(source), sha256=row["sha256"], target=args.target

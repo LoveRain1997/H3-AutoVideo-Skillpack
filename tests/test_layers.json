@@ -27,6 +27,7 @@
     "test_model_routing_config_contract.py",
     "test_audio_contract.py",
     "test_entry_preparation.py",
+    "test_cross_route_consistency.py",
     "test_runtime_sync_task_state.py::RuntimeSyncTests",
     "test_runner_review_control.py::ConfigIdentityTests",
     "test_runner_review_control.py::ReviewMigrationTests",

@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 715,
+  "file_count": 716,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -2247,13 +2247,13 @@
     },
     {
       "path": "tests/README.md",
-      "bytes": 4326,
-      "sha256": "7f004134f2273e2dcd42445b27f071ebe216c6398b15d5cae4c64f0f2c10df88"
+      "bytes": 4977,
+      "sha256": "87a92ed0d8a3f45a084ec5139fad9ab4e920edd18fdc9cc653ada7bd0700ca07"
     },
     {
       "path": "tests/audio_test_support.py",
-      "bytes": 5020,
-      "sha256": "ca0aa17c1fe1994dba2f0fef241883f9c5dcd6c1f20d4a13daf15e94e9442a06"
+      "bytes": 5030,
+      "sha256": "38843fa52ff1f4da3b01b1c17c2c3b63fae3cdb9c623bb136f9eb8a2ce85e1a7"
     },
     {
       "path": "tests/cases.json",
@@ -2262,8 +2262,8 @@
     },
     {
       "path": "tests/cases/consistency/README.md",
-      "bytes": 2024,
-      "sha256": "d73ff7db4f468a10b576e79a75d2f0c4f55d2322e12d58ce2364586176a7aa9b"
+      "bytes": 2246,
+      "sha256": "8e2738f11b3616252fa5290726595bd8845c2f78cf9bf6ea033d11bf25be606b"
     },
     {
       "path": "tests/execution_test_support.py",
@@ -2282,13 +2282,13 @@
     },
     {
       "path": "tests/test_asset_model_paths_contract.py",
-      "bytes": 9888,
-      "sha256": "0805097a02a4d9c9ba594ccc6b0e8f824381738306079126d32d0e72bbb46ede"
+      "bytes": 9948,
+      "sha256": "580d8818070afa72fa328346f60acbfdd466cfafbe030427b96765f625887509"
     },
     {
       "path": "tests/test_audio_ace_adapter.py",
-      "bytes": 50336,
-      "sha256": "c4c35579b5465495770f40345c6ee0114f3f134309899423902cf639d81de94f"
+      "bytes": 50346,
+      "sha256": "c1902b3e3ee6fee30e1c6e627085dd8afaefe3209227f8515716bf4da19472a0"
     },
     {
       "path": "tests/test_audio_contract.py",
@@ -2346,6 +2346,11 @@
       "sha256": "d6fad3cb5ee6d32ef0ac1acaba2d4a2693d54fcec34c3a970f036fed73f8d0bc"
     },
     {
+      "path": "tests/test_cross_route_consistency.py",
+      "bytes": 6047,
+      "sha256": "d5a6459ace09b7eeac54a25bbfc05f58c2e9a0d1c83cd28982654d5aeed64a90"
+    },
+    {
       "path": "tests/test_dance_singing.py",
       "bytes": 9239,
       "sha256": "474fe4d93a478a7dafe46b0e9df4a8cc113e340f601957deb1b4f0b26b0cf34a"
@@ -2397,8 +2402,8 @@
     },
     {
       "path": "tests/test_global_work_consistency.py",
-      "bytes": 7799,
-      "sha256": "98b6ef3b3a6819eb9d404ceb1c1580d508e3e389fa84b1d809f1d357d19f451a"
+      "bytes": 9686,
+      "sha256": "55c997688fd3329c771bc06ab9883615586375bf1f89fd00b85c5e8ec012e8a1"
     },
     {
       "path": "tests/test_incremental_review_closure.py",
@@ -2412,8 +2417,8 @@
     },
     {
       "path": "tests/test_layers.json",
-      "bytes": 2722,
-      "sha256": "85386bdaa0df3f285400ba67012520101dc4ff64c60f60b20f1af0c94abf957d"
+      "bytes": 2761,
+      "sha256": "473c4b17ccee396f78baf6f4f05a0ad715798943e19efa56872baefa6d176ced"
     },
     {
       "path": "tests/test_model_routing_config_contract.py",
@@ -2442,8 +2447,8 @@
     },
     {
       "path": "tests/test_private_library.py",
-      "bytes": 3169,
-      "sha256": "70e6025f9865c1d600db0ad89677e0c71f6802c6a0ca9d430cb1a1fc6e3b50ff"
+      "bytes": 3179,
+      "sha256": "6c76114dc4dea2b484de105014b85f6801301a13b9e37adb6428078a0a192156"
     },
     {
       "path": "tests/test_production_flow.py",
@@ -2487,8 +2492,8 @@
     },
     {
       "path": "tests/test_shot_index_board.py",
-      "bytes": 6184,
-      "sha256": "84c42d14b76853ffe236b9c40d4789f4d43855d35364bf3636be84fd739b96c0"
+      "bytes": 6194,
+      "sha256": "e6885efb54da564d54727e9de8dd786167c91690556664bff8e077b9b31e91b5"
     },
     {
       "path": "tests/test_slot_adaptation.py",
@@ -2627,8 +2632,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 93429,
-      "sha256": "3c715175c967c8f3ff011f209fecfd13552558b9250e348b298825bb66d3b935"
+      "bytes": 93579,
+      "sha256": "b8cae57ff27a206eb9139b62bc2c338b05bdf73588ea9ed3ed9889efa0747145"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -3387,8 +3392,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 193219,
-      "sha256": "6811959f9b0e86ca9302e809fb70ff98638314e14710b90a51a2793976049ca2"
+      "bytes": 193257,
+      "sha256": "05b751ec1f5ad8e2c4ac15dfa1c86e7edd6e4b3643022ee853b4c8c8793b5f64"
     },
     {
       "path": "tools/project_workspace.py",
