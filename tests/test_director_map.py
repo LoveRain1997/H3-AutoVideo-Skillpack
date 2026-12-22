@@ -13,6 +13,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 
+import design_binding  # noqa: E402
 import director_map  # noqa: E402
 
 
@@ -28,6 +29,7 @@ def shot(sid, start, end, **extra):
         "visible_action_focus": "身体", "subject": "舞者", "size": "full",
         "visual_goal": "看清动作", "start_state": "站", "end_state": "转",
         "handoff_point": "下一镜接手", "transition_in": "TR-01",
+        "transition_kind": "hard_cut",
         "transition_note": "硬切入下一镜", "camera": {"viewpoint": "中景"},
     }
     row.update(extra)
@@ -76,15 +78,20 @@ def make_project(root: Path, *, continued=False, outputs=True, prompt_override=N
         scene = {"id": jid, "seconds": 2, "prompt": prompt,
                  "file": f"segments/{jid}.mp4", "ref_files": ["refs/a.png"]}
         scenes.append(scene)
+    project = {"mode": "dance", "scenes": scenes}
+    write_json(root / "project.json", project)
+    for scene in scenes:
+        jid = scene["id"]
         out = root / scene["file"]
         out.parent.mkdir(parents=True, exist_ok=True)
         if outputs:
             out.write_bytes(f"video-{jid}".encode("utf-8"))
+            digest, _ = design_binding.job_design_digest(root, project, jid, route="dance")
             state["scene:" + jid] = {
                 "status": "completed", "file": str(out),
                 "output_sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
+                "design_digest": digest,
             }
-    write_json(root / "project.json", {"mode": "dance", "scenes": scenes})
     write_json(root / ".run_state.json", state)
     return root
 
@@ -107,7 +114,10 @@ class DirectorMapTests(unittest.TestCase):
         self.assertTrue(all(r["prompt_anchor"] for r in doc["shots"]))
         self.assertTrue(all(r["generation_output"]["output_ok"] for r in doc["shots"]))
         self.assertEqual(doc["summary"]["shots_with_prompt_anchor"], 2)
-        self.assertEqual(doc["summary"]["shots_with_output"], 2)
+        self.assertEqual(doc["summary"]["jobs_with_valid_output"], 2)
+        self.assertEqual(doc["summary"]["shots_with_output_binding"], 2)
+        self.assertEqual(doc["summary"]["shots_with_visual_evidence"], 0)
+        self.assertEqual(doc["summary"]["shots_verified"], 0)
         self.assertEqual(doc["summary"]["continuity_boundaries"], 1)
         codes = {i["code"] for i in doc["issues"]}
         self.assertIn("E_MAP_PREVIEW_MISSING", codes)

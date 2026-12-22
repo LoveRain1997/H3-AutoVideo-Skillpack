@@ -2696,8 +2696,16 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
     rows = [r for r in (doc.get("shots") or []) if isinstance(r, dict)]
     bindings = []
     changed = False
+    pose_jobs = set()
     for shot_id in shots:
         target = _resolve_keyframe_shot(root, project, shot_id)
+        # H3 soft references have no native per-shot timing. Multiple pose
+        # references in one Job compete and freeze motion between poses, so a
+        # Job gets one pose_structure reference; later selected stills stay
+        # composition-only references.
+        pose_ref = target["job"] not in pose_jobs
+        if pose_ref:
+            pose_jobs.add(target["job"])
         matches = [r for r in rows
                    if str(r.get("job")) == target["job"] and int(r.get("shot")) == target["shot"]]
         if not matches:
@@ -2717,14 +2725,22 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
         if existing is None:
             label = f"<Picture {_next_picture_number(refmap)}>"
             scope_value = f"job:{target['job']}"
+            asset_role = "pose_structure" if pose_ref else "camera_composition"
+            asset_roles = (["pose_structure", "camera_composition"] if pose_ref
+                           else ["camera_composition"])
+            asset_controls = (["pose", "expression", "composition"] if pose_ref
+                              else ["composition"])
+            preserve = ([f"已批准分镜静帧 {shot_id} 的姿态、表情与构图"] if pose_ref
+                        else [f"已批准分镜静帧 {shot_id} 的构图与摄影关系（不提供姿态约束）"])
             refmap["assets"].append({
                 "label": label,
                 "asset_id": asset["asset_id"],
                 "source": asset["path"],
-                "role": "pose_structure",
-                "roles": ["pose_structure", "camera_composition"],
-                "controls": ["pose", "expression", "composition"],
-                "preserve": [f"已批准分镜静帧 {shot_id} 的姿态、表情与构图"],
+                "role": asset_role,
+                "roles": asset_roles,
+                "controls": asset_controls,
+                "reference_mode": "pose_structure" if pose_ref else "composition_only",
+                "preserve": preserve,
                 "forbid": [
                     "覆盖人物身份、服装、场景或道具权威",
                     "充当首帧、尾帧或时间码关键帧",
@@ -2738,9 +2754,12 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
                 "slot": label.strip("<>").lower().replace(" ", "_"),
                 "picture": int(re.search(r"(\d+)", label).group(1)),
                 "file": asset["path"],
-                "role": ["pose_structure"],
+                "role": [asset_role],
                 "scopes": [scope_value],
-                "notes": f"已批准分镜静帧 {shot_id}（{row.get('key')}）的岗位软参考；只绑定 {target['job']}。",
+                "notes": (f"已批准分镜静帧 {shot_id}（{row.get('key')}）"
+                          f"作为 {asset_role} 软参考；只绑定 {target['job']}；"
+                          + ("本 Job 唯一姿态参考。" if pose_ref else
+                             "只作构图参考，不叠加姿态约束；未按时间码绑定。")),
             })
             changed = True
         else:
@@ -2751,6 +2770,8 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
             "image": row.get("image"), "sha256": row.get("sha256"),
             "asset_id": asset["asset_id"], "source": asset["path"], "label": label,
             "scope": f"job:{target['job']}",
+            "reference_mode": "pose_structure" if pose_ref else "composition_only",
+            "pose_reference": pose_ref,
         })
     if changed or not rm_path.is_file():
         rm_path.parent.mkdir(parents=True, exist_ok=True)

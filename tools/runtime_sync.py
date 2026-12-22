@@ -34,6 +34,9 @@ RUNTIME_FILES = {
     "tools/tela_env.py": "tools/tela_env.py",
     "tools/compat.py": "tools/compat.py",
     "tools/tela_upscale.py": "tools/tela_upscale.py",
+    "tools/design_binding.py": "tools/design_binding.py",
+    "tools/dance_jobs.py": "tools/dance_jobs.py",
+    "tools/run_dependencies.py": "tools/run_dependencies.py",
     "tela/profiles.json": "templates/tela/profiles.json",
 }
 

@@ -16,17 +16,18 @@
 
 > **字幕默认关闭**：舞蹈项目不默认烧字幕；没有台词行也不应生成字幕。用户明确要歌词/对白字幕时，才在 `features.subtitles=true` 下提供 `scene.lines`，由 Runner 合并后烧录；不要把歌词 SRT 当作成片字幕自动加上。
 
-你写的只有这些：`task/creative_context.json`、`task/build-config.json`、`task/reference-map.json`、`task/music-analysis.json`（有音频才写）、`task/art-direction.json`（导演构思，全片方向的权威）、`task/dance-composition.json`、`task/storyboard.json`、`task/creative_decisions.json`、`task/knowledge_trace.json`、`task/segment-plan.json`、`task/master-prompt.md`、`prompts/segNN.md`（使用多 Job 时为 `prompts/segNN-jMM.md`）；复用旧段时写 `task/segment-reuse.json`。评审会话写 `task/art-review.md`。
-`cuts_manifest.json`、`project.json`、`workflow*.api.json`、`全部提示词合并.md`、`review-request.md`、`task/gate-status.json`、`task/director-map.json` 由脚本生成，不手写、不手改。
+你写的只有这些：`task/creative_context.json`、`task/build-config.json`、`task/reference-map.json`、`task/music-analysis.json`（有音频才写）、`task/art-direction.json`（导演构思，全片方向的权威）、`task/dance-composition.json`（编舞唯一权威）、`task/storyboard.json`、`task/creative_decisions.json`、`task/segment-plan.json`、`task/master-prompt.md`、`prompts/segNN.md`（使用多 Job 时为 `prompts/segNN-jMM.md`）；复用旧段时写 `task/segment-reuse.json`。评审会话写 `task/art-review.md`。`task/knowledge_trace.json` 只在本次实际使用专业知识时登记，不为完成阅读手续而写。同一导演意图只在其权威文件完整表达一次（编舞在 dance-composition，镜头时间轴在 storyboard，视觉方向在 art-direction），其他产物引用或由脚本派生，不重复扩写。
+`cuts_manifest.json`、`project.json`、`workflow*.api.json`、`全部提示词合并.md`、`review-request.md`、`task/gate-status.json`、`task/director-map.json` 由脚本生成，不手写、不手改。director-map 默认由 `task advance`/`task next` 自动附带，无需手动维护。
 清单之外不建文件（`prompt_audit.json`、`art-review-upgrade.json`、`time_contract.json`、`compile_status.json`、`h3-segments.json`、`workflow-analysis.json` 都不写）；每项产物谁在读见 `core/quality/deliverables.md`。全部写完后跑一次 `python scripts/h3av.py check --project <项目根> --stage prompts`：合同层查存在/数量/命名，格式层报 JSON/字段/时间码/标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修完重跑，PASS 才算阶段完成。它不判断作品好坏。
 
 ### 全片视觉分镜设计（`task/art-direction.json` 的 `previsualization`）
 
 全片视觉分镜是舞蹈 MV 的正式导演阶段，不再是可选生图模式。分镜静帧的职责是让导演先看见并确认每个计划镜头的构图、景别、表演、情绪与剪辑关系；**不要求固定镜头数或每段八镜**，一镜到底就设计 1 个镜头，对白/喜剧/蒙太奇按真实镜头数覆盖。
 
+- **导演自由选择预演表达方式，覆盖真正需要解决的视觉问题**：快速蒙太奇逐镜一张构图；连续舞句用 `action_previsualization` 声明动作关键状态序列（同一 Shot 多个关键状态）；长镜头取起点、重要构图变化与结束状态；双人舞取空间调度与交互状态；情绪表演取表情与身体语言变化；特殊摄影取机位、透视与运动路径。不要为了凑数量给每个镜头机械生成同一种静帧。
 - 覆盖率口径：`task/storyboard.json` 中每个计划 Shot 至少一张 shot-level 静帧；声明 `action_previsualization` 的 Shot 按声明的动作时刻逐帧覆盖（同一镜头可有多个关键视觉状态）。`preview` → 授权后 `--execute` 生图 → `pack` 纯图页 → 用户在拼版上确认 → `approve` 签发 `task/storyboard-preview.json`。查看/筛选时可用 `h3av image --project P canvas` 生成离线无限画布：按镜头平移缩放、比较候选并导出 `storyboard-selection.json`，用 `apply-selection` 更新选定候选或写入局部返修清单，再以 `preview --execute --invalidate KEY` 只重渲指定镜头；画布和返修清单都不替代用户确认。
 - `policy: "required"` 是唯一合法值；`art-direction.json` 缺省或没有 `previsualization` 块时按 required 处理，不再接受 `none`/`advisory` 跳过。`reason` 写明本片视觉分镜的导演关注点（构图/表演/连续性/节奏等）。
-- 分镜设计与 H3 参考策略解耦：`keyframe_shots` 独立填写 `task/storyboard.json` 的 `shot.id`（或 `shot_id`），只决定哪些已批准静帧升级为正式 H3 参考；空数组表示所有静帧仅用于导演视觉审查，不进入模型。用户在拼版上确认并执行 `approve` 时，脚本自动把选定静帧登记为 `storyboard_keyframe` 资产，并以 `pose_structure` 软参考权责写入 `reference-map.json`（`scope`/`effective_scope` 限定对应 Job，写入 controls/preserve/forbid 和 `keyframe_bindings` 回执）；无需手写资产登记。随后在提示词中用编译出的实际 `<Picture N>` 说明它的权责并重新 build。
+- 分镜设计与 H3 参考策略解耦：`keyframe_shots` 独立填写 `task/storyboard.json` 的 `shot.id`（或 `shot_id`），按导演选择的先后顺序列出，只决定哪些已批准静帧升级为正式 H3 参考；空数组表示所有静帧仅用于导演视觉审查，不进入模型。用户在拼版上确认并执行 `approve` 时，脚本自动把选定静帧登记为 `storyboard_keyframe` 资产并写入 `reference-map.json`（`scope`/`effective_scope` 限定对应 Job，写入 controls/preserve/forbid 和 `keyframe_bindings` 回执）：**每个 Job 只有第一张被选静帧作为 `pose_structure` 姿态/表情/构图软参考，同一 Job 后续被选静帧自动降为 `camera_composition` / `reference_mode: composition_only` 只提供构图，不叠加姿态约束**，避免多张姿态分镜在同一 Job 内互相竞争、把动作压成静态姿势过渡。无需手写资产登记。随后在提示词中用编译出的实际 `<Picture N>` 说明它的权责并重新 build。视觉分镜可以很多，送入 H3 的姿态参考由这份有序清单按需选择；没有原生时间码绑定时，不把多张姿态图当成精确动作时间轴控制。
 - 镜头 id 不存在、静帧缺失或绑定被删会在 `approve`/交付检查中以 `E_STORYBOARD_KEYFRAME_UNBOUND` 拦截；其余静帧只作导演审查，不进入模型。静帧软参考不替代身份/服装/场景权威，也不自动成为首帧或时间关键帧。
 - `task advance` 在 build/preflight 会自动附带只读 `storyboard.auto` 计划，不启动生图。build/generate 前缺少批准回执或覆盖不全，交付检查会报 `E_STORYBOARD_PREVIEW_MISSING` / `E_STORYBOARD_PREVIEW_COVERAGE` 等阻断。
 
@@ -34,13 +35,15 @@
 
 - **Segment（`storyboard.segments[]`）** 是音乐段、音频切片与整段 Shot Timeline 的权威单元；默认整段只生成一个 Job，其 id 沿用 `SEGnn`，提示词为 `prompts/segNN.md`，旧工程无需改动。
 - 需要更精细的生成窗口时，在对应 Segment 内写可选 `jobs[]`。每个 Job 用 `id`（按顺序 `SEGnn-JMM`）与 `shots`（按时间轴顺序列出本段 shot id）把镜头连续分区覆盖全段；不规定每段或每 Job 的镜数。每个 Job 自动编译为一个 Scene、独立的 `prompts/segNN-jMM.md` 与按相对时间切好的音频切片，Job 内提示词重新使用 `[Shot 1..N]`；`seconds` 由首尾镜头推导，不再受单段 5–15 秒限制。
+- **舞句完整性优先于 Job 数量**：用 `dance_phrase_id` 标记完整舞句，同一非空 `dance_phrase_id` 的相邻镜头若被分到不同 Job，`dance_jobs` 会以 `DanceJobsError` 拦截。优先一个连续 Job 承载完整舞句，再在 Job 内安排摄影镜头；确需拆分时在舞句收点重新划分 phrase。当前 Job 编译仍以 Segment 为上级边界，跨 Segment 的完整舞句优先让段界落在自然舞句交接处，并通过真实状态输入承接，不假装已支持跨段合并 Job。
 - `jobs[]` 多 Job 段落的 `action_previsualization`、`visual_dependencies`、`entry_preparation` 与 `generation_strategy` 写到具体 Job；`reference-map.per_segment` 的 scope 使用 Job id，或使用全片级素材。分镜静帧仍按 `task/storyboard.json` 的全局 shot id 全量覆盖，Job 划分不改变分镜预演口径。
 
 ### 镜头映射、连续性与旧段复用对账
 
-- `python scripts/h3av.py task reconcile <项目根> --write` 生成 `task/director-map.json`（脚本派生，不手写）：把每个计划 Shot 映射到所属 Segment/Job、Job 内镜号、全局时间码、提示词 `[Shot N]` 锚点、当前有效的视觉分镜静帧与生成输出哈希；同时列出相邻镜的 `end_state` / `handoff_point` / `start_state` / 入点转场，以及 `visual_dependencies` 图与错误。
-- 连续性只核对可机械判定的声明：Job 内镜头时间相邻、跨 Job 的 `continued_from` / `continues_as` 互指且只连接 Job 首尾镜、非首镜具备入点转场或切镜理由，以及视觉依赖图无缺节点/成环。人物与表演状态是否自然衔接仍由导演和评审对照 `director-map.json` 阅读，不由脚本判艺术通过。
-- 复用旧工程已生成的段时，写 `task/segment-reuse.json`：`{"schema":"segment-reuse/v1","reused":[{"job_id":"当前 Job id","source_project":"旧工程目录（相对当前工程或绝对路径）","source_job":"旧工程 Job id"}]}`。`task reconcile` 会比较当前与旧 Job 的设计指纹（提示词、镜头时间轴与分镜字段、参考图/音频/首尾帧哈希，不含项目路径）和旧段产物的完成记录哈希；当前设计已变、旧产物缺失或字节不符、当前段文件不是该旧产物都会报错。声明合法但尚未复制到当前工程时标记 `VALID_NOT_MATERIALIZED`，仅复制同一字节后才标记 `VALID_MATERIALIZED`；旧段复用不能绕过当前提示词与本次视觉审核。
+- `task advance` / `task next` 在 design、prompts、build、preflight、generate 阶段自动附带 `director_map` 阶段探针，并在有源计划时写入 `task/director-map.json`（脚本派生，不手写）；也可单独运行 `python scripts/h3av.py task reconcile <项目根> --write`。它把每个计划 Shot 映射到所属 Segment/Job、Job 内镜号、全局时间码、提示词 `[Shot N]` 锚点、视觉分镜静帧状态（CURRENT/STALE/UNVERIFIED/MISSING）与 Job 输出哈希；同时列出相邻镜的 `end_state` / `handoff_point` / `start_state` / 入点转场，以及 `visual_dependencies` 图与结构化错误（带 job_id/shot_id/key/stage）。
+- 统计口径分层：`jobs_with_valid_output` 只表示 Job 文件完成且哈希匹配；`shots_with_output_binding` 表示镜头绑定到该 Job 输出；`shots_with_visual_evidence` 与 `shots_verified` 只有真实逐镜看片/抽帧验收才可更新，模块不签发视觉通过结论。视觉分镜只有 `content_fingerprint` 存在且与当前设计一致才记 CURRENT，缺失记 UNVERIFIED，不用未知冒充有效。
+- 连续性只核对可机械判定的声明：Job 内镜头时间相邻、跨 Job 的 `continued_from` / `continues_as` 互指且只连接 Job 首尾镜、非首镜具备入点转场或切镜理由、以及视觉依赖图无缺节点/成环。**硬切只认结构化 `transition_kind: hard_cut`**；叠化/遮挡转场/连续运镜/长镜头阶段等单独列出，未声明类型计入 `unclassified`，不从自由文本猜测。人物与表演状态是否自然衔接仍由导演和评审对照 `director-map.json` 阅读，不由脚本判艺术通过。成片对账同理：只把声明硬切与检测切点做容差匹配，其他边界单列，不把结构对账当通过结论。
+- 复用旧工程已生成的段时，写 `task/segment-reuse.json`：`{"schema":"segment-reuse/v1","reused":[{"job_id":"当前 Job id","source_project":"旧工程目录（相对当前工程或绝对路径）","source_job":"旧工程 Job id"}]}`。Job 完成时 Runner 会把当时的设计指纹写入 `.run_state.json` 的 `design_digest`；`director-map` 校验当前设计、旧工程当前设计与生成时指纹三者一致，并核对旧段产物字节。旧完成记录没有 `design_digest`（如旧工程在本次升级前生成）会报 `E_REUSE_SOURCE_UNBOUND`，必须在旧工程按当前设计重新生成后才能复用；旧工程改设计后不能把旧视频洗成新设计产物。声明合法但尚未复制到当前工程时标记 `VALID_NOT_MATERIALIZED`，仅复制同一字节后才标记 `VALID_MATERIALIZED`；旧段复用不能绕过当前提示词与本次视觉审核。
 
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）
 

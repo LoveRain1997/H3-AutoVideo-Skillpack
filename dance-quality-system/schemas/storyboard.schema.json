@@ -17,7 +17,11 @@
       "type": "string"
     },
     "singing": {
-      "enum": ["none", "selected", "full"],
+      "enum": [
+        "none",
+        "selected",
+        "full"
+      ],
       "description": "原唱口型范围。纯舞 none，重点唱句 selected，全唱 full。原唱存在不代表画中人开口。"
     },
     "composition": {
@@ -381,10 +385,18 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["line"],
+            "required": [
+              "line"
+            ],
             "properties": {
-              "line": {"type": "integer", "minimum": 1},
-              "text": {"type": "string", "minLength": 1}
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         },
@@ -698,6 +710,30 @@
               "description": "可选：本镜呼应的全片视觉母题形态（构图/服装/道具/光线中的落点）；不强制每镜填写。"
             }
           }
+        },
+        "transition_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "hard_cut",
+            "soft_dissolve",
+            "occlusion_transition",
+            "continuous_camera",
+            "within_shot_reframe",
+            "long_take_phase",
+            "other",
+            null
+          ],
+          "description": "结构化剪辑类型：只有 hard_cut 算计划硬切；叠化/遮挡转场/连续运镜/镜内构图变化/长镜头内部阶段单独声明，reconcile 不把它们当硬切。缺省为 unclassified，不按自由文本猜测。"
+        },
+        "dance_phrase_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "编舞舞句身份。同一非空 dance_phrase_id 的连续镜头不得被拆到不同生成 Job；先用一个连续 Job 保护完整舞句，再决定内部镜头。"
         }
       }
     },

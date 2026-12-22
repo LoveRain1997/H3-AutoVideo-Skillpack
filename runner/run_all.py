@@ -4427,6 +4427,37 @@ def _capture_request_evidence(client, key, run_id, prompt, refs, first_frame, la
     return ere.write_evidence(BASE, run_id, key, doc)
 
 
+def _scene_design_binding(key):
+    """Record the Job creative-design digest at completion time.
+
+    The digest is computed from the project's current design inputs before the
+    scene is generated.  A later reuse check compares this completion-time
+    binding with the current design, so editing an old project's design after
+    the video was made can no longer launder the old video as the new design.
+    """
+    jid = key.split(":", 1)[1] if ":" in key else key
+    project_path = BASE / "project.json"
+    if not project_path.is_file():
+        return None, f"project.json 不存在：{project_path}"
+    try:
+        project = json.loads(project_path.read_text(encoding="utf-8-sig"))
+        if not isinstance(project, dict):
+            return None, "project.json 必须为对象"
+        tools_dir = BASE / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        repo_tools = Path(__file__).resolve().parents[1] / "tools"
+        if str(repo_tools) not in sys.path:
+            sys.path.insert(0, str(repo_tools))
+        import design_binding
+        route = project.get("mode") or project.get("route")
+        digest, _ = design_binding.job_design_digest(
+            BASE, project, jid, route=route)
+        return digest, None
+    except Exception as exc:  # recorded as an explicit unbound reason; never silent
+        return None, f"{type(exc).__name__}: {exc}"
+
+
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, audio_driver=None,
             audio_source=None, audio_driver_source=None, source_video=None, video_refs=None,
@@ -4643,6 +4674,11 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                     if key.startswith("scene:"):
                         raise RuntimeError(f"{key} 请求证据收尾失败：{ex}") from ex
                     log(f"警告：{key} 请求边界证据收尾失败：{ex}")
+            if key.startswith("scene:"):
+                design_digest, design_error = _scene_design_binding(key)
+                record["design_digest"] = design_digest
+                if design_error:
+                    record["design_binding_error"] = design_error
             state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
                       request_evidence=ev_rel, output_sha256=out_sha,
                       res_sig=res_signature(), run_id=run_id, **record)
