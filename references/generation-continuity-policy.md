@@ -86,6 +86,7 @@
 4. 这张图与人物图、场景图一起，按普通 `<Picture N>` 送进 Ref2VA 或对应多参考模式，并在提示词里写清它只负责身体状态/道具状态，不继承机位、构图、光线。
 5. 不需要继承身体时，才回到“前部空间参考”：从上一段前部取不超过 2 张，说明只负责空间、陈设、光线、颜色关系。
 6. 段间关系用 `handoff_in` / `handoff_out` 与 `edit_relation` 写人物位置、视线、朝向、道具、情绪、声音状态。
+7. 声明必须落到绑定：`continuity_reference: previous_early_frames` 的决定要写成 `to` 段的 `runtime_refs`（`source_job` 为该前段）；`entry_preparation.method=inherit_state` 的段要有本段 `runtime_refs`（`end` / `seconds` / `timeline_grid`）或其他真实载体。只写决定而不声明，check 阻断。词汇与“计划 / 绑定 / 观察”的区分见 `entry-preparation.md` §1.2。
 
 **边界**：普通参考图是软约束。它只是补充信息，不锁定目标段，也不能保证 H3 精确复现支撑脚、手位或重心。需要硬锚定时，改用 FL2VA 首尾帧或原生时间码关键帧；如果引擎没有该能力，必须如实说明“只能软参考”，不能宣称硬控制。
 
@@ -104,6 +105,7 @@
 - 继承只发生在配置层：上游改图 → 下游继承结果跟着变；下游段不依赖上游视频产物，可以任意单独重跑、乱序重跑。
 - 构建期展开成 `reference-resolution.json`（每段最终图片、`<Picture N>` 编号、真实输入槽、`inherited_from`），并把继承来的图写进该段 `ref_files`；Runner 只消费这份清单，不再二次推断。
 - 继承的是图片与权责，不是上一段视频、末帧或 latent；`previous_segment_frame` 角色已从 schema 移除。
+- `inherit_from` / `inherit_chain` 只表示静态参考清单的继承，与段界连续性无关，不会把上一段的任何画面带给下一段。需要承接身体或场景状态时，在本段显式声明 `runtime_refs`；`reference-resolution.json` 里 `inherited_from` 指向上一段，只说明这张静态图是从它的清单继承来的。
 
 ---
 

@@ -937,8 +937,8 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 52853,
-      "sha256": "d8e750767461fa6db69471ce488b7267ea9ae62a30818e6b1827b077189fd0fc"
+      "bytes": 54337,
+      "sha256": "7a053d535ee4e641b73963566f17a488b49d51a2696fcc5f903b5ed9266de657"
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
@@ -1027,8 +1027,8 @@
     },
     {
       "path": "references/creative-decisions.md",
-      "bytes": 13324,
-      "sha256": "6b6492879ab739d68a88ff45505e54602b73566e99ab46c3309f0e0fe0032b81"
+      "bytes": 13955,
+      "sha256": "77a51151f97e43333252401a4870c68f8340494c06d27b1b8ea3bb7e0a98478a"
     },
     {
       "path": "references/creator-interview-protocol.md",
@@ -1062,8 +1062,8 @@
     },
     {
       "path": "references/entry-preparation.md",
-      "bytes": 10738,
-      "sha256": "4d6d4484457a1e50d42f50889120aba28f02dee9d955b8a89b75f126d4db8cf3"
+      "bytes": 13841,
+      "sha256": "517b47ab1de7d02472fe5035faea64825081515810f73734dc752b27c4d88ef5"
     },
     {
       "path": "references/film-directing-knowledge/ACTING.md",
@@ -1147,8 +1147,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 32410,
-      "sha256": "17693856d69299f3282b2d21ec7ba639d5823b1438075a7c349560ba55b5c14b"
+      "bytes": 33185,
+      "sha256": "62567428af82f7bc867126464d53e1403e107afc1739ff758957cc4c1c061b0f"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1232,8 +1232,8 @@
     },
     {
       "path": "references/segment-continuity-and-handoff.md",
-      "bytes": 6779,
-      "sha256": "8efd9b7f4745dfb84348a60825fbadbebf1f6992b0d70b19dd7b25488649d701"
+      "bytes": 7004,
+      "sha256": "aba8128f82e85d2128e0480613fcee402db28493025abfdd2b63183b5f649454"
     },
     {
       "path": "references/song-splitting-and-manifest.md",
@@ -1427,8 +1427,8 @@
     },
     {
       "path": "schemas/creative-decisions.schema.json",
-      "bytes": 11079,
-      "sha256": "50442b0efd7ba8d698f3d87f18e0f52dcb60a7dc4fe05622116de081a6feef9e"
+      "bytes": 11360,
+      "sha256": "0595d0c923a14899b49f2ab5098ce2c7c23b64059706cd7102da4ba0e7c1bed6"
     },
     {
       "path": "schemas/decision-status.schema.json",
@@ -1557,8 +1557,8 @@
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 21808,
-      "sha256": "20d265116050f9516678286956af03742c0172a8b211072f4607eb31b3b2754c"
+      "bytes": 22004,
+      "sha256": "18856e25c4c435d0b8d6448aa538c3205c0e634fa7aa9d739fc783ee96be379f"
     },
     {
       "path": "schemas/reference-resolution.schema.json",
@@ -1697,8 +1697,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 9045,
-      "sha256": "60e38e7aac4d5bb1e686024664ad3e7d5313882f8293d64a9abeff15396facad"
+      "bytes": 9375,
+      "sha256": "8aa16335dfff0fe9c22dc39f51eb39b89fdafc50cdd108a68d431a8713b5054d"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -2142,8 +2142,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 249746,
-      "sha256": "3f0ad1a9c84708dcf0ea8643ecb13a91b8813d81a80153694e1739ae3da4e9fb"
+      "bytes": 249901,
+      "sha256": "c8378b94e714cde48a22dbd52f3092e997a4fde91bf4f27fad6fe4eaccfc9032"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2327,8 +2327,8 @@
     },
     {
       "path": "tests/test_entry_preparation.py",
-      "bytes": 12570,
-      "sha256": "b482b30e5c52a0ae57f63e2cbe2ec9158344bf210520dd1b360bce9f6fb7c887"
+      "bytes": 22762,
+      "sha256": "e9da00a9c44492a8cfa47b45106b620b3c89c4238ba604c98d840cc836805a2d"
     },
     {
       "path": "tests/test_execution_efficiency.py",
@@ -2707,8 +2707,8 @@
     },
     {
       "path": "tools/entry_preparation.py",
-      "bytes": 11385,
-      "sha256": "fbb6c65878fbc4809cb7caaf7ecdd12184a7c6b705325232c4d33486e4950f36"
+      "bytes": 20802,
+      "sha256": "d32a63ea4db7193b6489f5f4ee458e1968a25c4d917a3caad577f382c028c7b3"
     },
     {
       "path": "tools/execution_evidence.py",

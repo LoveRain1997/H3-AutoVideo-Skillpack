@@ -68,7 +68,7 @@ A usable hand-off describes at minimum:
 - remaining body/hair/skirt/sleeve momentum;
 - camera's final physical position and composition if the next segment must match it.
 
-The next segment re-establishes the hand-off state as its opening, then continues the movement. In a normal seam this is done through `handoff_in` + ordinary early-frame references + camera design; it does **not** require repeating the previous segment's final frame or copying its camera. Do not return to a neutral stance, add a fresh introductory pose or restart the phrase unless the musical/directorial plan explicitly calls for it. Only a genuinely uninterrupted shot over the engine's single-window limit uses a real continuity route: ComfyUI uses a wired AddGuide chain; Tela uses `render_strategy=windowed_long_video` inside the same Job.
+The next segment re-establishes the hand-off state as its opening, then continues the movement. In a normal seam this is done through `handoff_in` + ordinary early-frame references (declared as the segment's `runtime_refs`, so they really reach the model) + camera design; it does **not** require repeating the previous segment's final frame or copying its camera. A seam carried by text alone is a rebuilt entry: declare it `reuse_reference` / `inline_recomposition` with `boundary_tradeoff`, not `inherit_state`. Do not return to a neutral stance, add a fresh introductory pose or restart the phrase unless the musical/directorial plan explicitly calls for it. Only a genuinely uninterrupted shot over the engine's single-window limit uses a real continuity route: ComfyUI uses a wired AddGuide chain; Tela uses `render_strategy=windowed_long_video` inside the same Job.
 
 ### Local clocks and music
 

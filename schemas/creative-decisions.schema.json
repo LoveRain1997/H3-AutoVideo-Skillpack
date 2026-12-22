@@ -93,6 +93,7 @@
               },
               "continuity_reference": {
                 "type": "array",
+                "description": "段界靠什么承接。previous_early_frames 必须对应 to 段 runtime_refs（source_job=from），workflow_guide_video 必须接通 addguide；没有对应绑定会被 check 阻断。只靠文字交接时写 visual_consistency_ref 或 none。",
                 "items": {
                   "enum": [
                     "previous_early_frames",

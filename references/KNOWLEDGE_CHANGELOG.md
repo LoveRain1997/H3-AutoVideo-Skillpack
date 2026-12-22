@@ -1,5 +1,12 @@
 # Knowledge Changelog
 
+## 连续性声明必须绑定真实输入（2026-12-22）
+
+- 缺口：舞蹈路线的 `entry_preparation.method=inherit_state` 没有任何绑定检查，`creative_decisions.boundaries[].continuity_reference` 没有任何代码消费；短剧有接缝绑定门禁而舞蹈没有。结果是声明“承接上一段状态”、实际每段只带同一张静态图独立生成，门禁全过。
+- 规则（`tools/entry_preparation.py`）：新项目（`entry_preparation_required=true`）中，舞蹈段声明 `inherit_state` 必须有来自紧邻前段的真实输入。设计阶段查声明（`runtime_refs`、`prev_last_frame`、AddGuide、窗口重叠、build-config overrides），构建后与 Runner 提交前查编译结果的真实输入顺序；只取前段开头帧（`capture.mode=start`）不算状态载体。`continuity_reference` 写了 `previous_early_frames` 必须有 `source_job` 为该前段的 `runtime_refs`，写了 `workflow_guide_video` 必须接通 addguide。不一致报 `E_ENTRY_PREPARATION`。
+- 词汇：`references/entry-preparation.md` §1.2 定义作品一致性 / 表演连续性 / 镜头连续性 / 生成连续性互不推断，以及计划 / 绑定 / 观察三种记录；`inherit_from` / `inherit_chain` 只是静态参考清单的配置继承。
+- 边界：只核对声明与绑定、绑定与请求，不输出“画面一致”；旧项目无强制标记不阻断；短剧仍由 `continuity_anchor` 与 `drama_state.binding_errors` 负责。
+
 ## 执行架构收敛 01–03
 
 删除通用执行缓存。工程、编译与门禁在进程内传递结构化结果。任务查询只读，推进按范围编译，同一次推进的构建与预检共享交付合同，单独检查重新计算。审核摘要取自同一份实时依据。
