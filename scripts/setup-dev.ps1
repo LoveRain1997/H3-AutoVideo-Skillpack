@@ -42,20 +42,25 @@ if (-not $Python) {
 }
 
 $gate = Join-Path $repo 'config\requirements-gate.txt'
+$testReqs = Join-Path $repo 'config\requirements-test.txt'
 if (-not (Test-Path -LiteralPath $gate)) {
     throw "Missing dependency list: $gate"
 }
+$reqFiles = @($gate)
+if (Test-Path -LiteralPath $testReqs) { $reqFiles += $testReqs }
 
 Write-Host "interpreter: $Python"
-Write-Host "installing: $gate"
+Write-Host "installing: $($reqFiles -join ', ')"
 
 & $Python -m pip install --disable-pip-version-check --quiet --upgrade pip
-& $Python -m pip install --disable-pip-version-check --quiet -r $gate
+$pipArgs = @('install', '--disable-pip-version-check', '--quiet')
+foreach ($req in $reqFiles) { $pipArgs += @('-r', $req) }
+& $Python -m pip @pipArgs
 if ($LASTEXITCODE -ne 0) {
     throw "pip install failed with exit code $LASTEXITCODE"
 }
 
-$probe = & $Python -c "import jsonschema; print('jsonschema ' + __import__('importlib.metadata', fromlist=['version']).version('jsonschema'))"
+$probe = & $Python -c "import jsonschema, yaml, PIL, cryptography, numpy, scipy; print('test dependencies ready')"
 if ($LASTEXITCODE -ne 0) {
     throw "Dependency probe failed: $probe"
 }

@@ -13,14 +13,17 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import analyze_workflow
 import artifact_compiler as ac
 import engine_request_evidence as ere
 import entry_preparation as ep
 import expand_workflow_image_slots as expand
 import storyboard_continuity as sc
+from runner import run_all as runner
 from execution_test_support import scaffold_dance_project, write_json
 
 
@@ -113,6 +116,77 @@ class EngineSlotCapacityTests(unittest.TestCase):
         tela_advice = expand.expansion_advice(tela_graph, "tela", 3, 1)
         self.assertIn("template with more image slots", tela_advice)
         self.assertIn("dropping a continuity input to fit is not a fix", tela_advice)
+
+
+class ExpandedWorkflowClosedLoopTests(unittest.TestCase):
+    PROMPT = "reviewed state continuity prompt"
+    REFS = ["reference/identity.png", "reference/pose.png", "reference/damage.png"]
+
+    def _one_slot_h3_graph(self):
+        return {
+            "1": {"class_type": "LoadImage", "inputs": {"image": "person.png"}},
+            "2": {"class_type": "MiniMaxH3ReferenceToVideo",
+                  "inputs": {"ref_images.ref_image_0": ["1", 0], "prompt": ["4", 0]}},
+            "3": {"class_type": "SaveVideo", "inputs": {"video": ["2", 0], "save_output": True}},
+            "4": {"class_type": "CR Prompt Text", "inputs": {"prompt": self.PROMPT}},
+        }
+
+    def test_expansion_rediscovery_and_injection_keep_every_required_input(self):
+        base = self._one_slot_h3_graph()
+        single_mapping = {"video_output": {"node": "3"}, "prompt": {"node": "4", "field": "prompt"},
+                          "image_input": {"node": "1", "field": "image"}}
+        self.assertEqual(ere.picture_budget(base, "comfyui", single_mapping, 3)["state"], "overflow")
+        with self.assertRaises(RuntimeError) as raised:
+            runner.render(base, single_mapping, prompt=self.PROMPT, refs=self.REFS)
+        self.assertIn("只有单参考槽", str(raised.exception))
+
+        expanded, added = expand.expand_workflow(base, 2)
+        self.assertEqual(added, 2)
+        self.assertEqual(expand.wired_slots(expanded)[1], [0, 1, 2])
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            workflow_path = root / "workflow.expanded.api.json"
+            workflow_path.write_text(json.dumps(expanded, ensure_ascii=False, indent=2), encoding="utf-8")
+            report = analyze_workflow.intake(workflow_path, root / "intake")
+            self.assertEqual(report["outputs"]["video"]["node_id"], "3")
+            self.assertTrue(report["inputs"]["image"]["available"])
+            self.assertEqual(len(report["inputs"]["image"]["slots"]), 3)
+            self.assertIn("image_input_slots", " ".join(report["review_required"]))
+
+            discovered = {str(slot["node"]) for slot in report["inputs"]["image"]["slots"]}
+            loader_by_index = [expanded["2"]["inputs"][f"ref_images.ref_image_{i}"][0] for i in range(3)]
+            self.assertEqual(discovered, set(loader_by_index))
+            mapping = {
+                "video_output": report["video_map_draft"]["video_output"],
+                "prompt": report["video_map_draft"]["prompt"],
+                "image_input_slots": [
+                    {"node": loader, "field": "image", "match": Path(ref).name}
+                    for loader, ref in zip(loader_by_index, self.REFS)
+                ],
+            }
+            rendered = runner.render(expanded, mapping, prompt=self.PROMPT, refs=self.REFS)
+            self.assertEqual(rendered["1"]["inputs"]["image"], self.REFS[0])
+            for loader, ref in zip(loader_by_index, self.REFS):
+                self.assertEqual(rendered[loader]["inputs"]["image"], ref)
+            self.assertEqual(ere.cf_binding_errors(rendered, mapping, self.PROMPT, self.REFS), [])
+            self.assertEqual(ere.picture_budget(rendered, "comfyui", mapping, len(self.REFS)),
+                             {"selected": 3, "capacity": 3, "state": "fits"})
+
+    def test_tela_placeholder_slot_shortage_fails_instead_of_dropping_refs(self):
+        one = {"1": {"class_type": "TelaVideo", "inputs": {"ref_image_0": "", "prompt": ""}}}
+        mapping = {"video_output": {"node": "1"}, "prompt": {"node": "1", "field": "prompt"},
+                   "image_input": {"node": "1", "placeholder_field": "ref_image_{i}", "start_index": 0}}
+        with self.assertRaises(RuntimeError) as raised:
+            runner.render(one, mapping, prompt=self.PROMPT, refs=self.REFS)
+        self.assertIn("占位槽只有 1 个", str(raised.exception))
+        self.assertIn("静默丢弃", str(raised.exception))
+
+        three = {"1": {"class_type": "TelaVideo", "inputs": {
+            f"ref_image_{i}": "" for i in range(3)} | {"prompt": ""}}}
+        rendered = runner.render(three, mapping, prompt=self.PROMPT, refs=self.REFS)
+        self.assertEqual([rendered["1"]["inputs"][f"ref_image_{i}"] for i in range(3)], self.REFS)
+        self.assertEqual(ere.picture_budget(rendered, "tela", mapping, len(self.REFS))["state"], "fits")
 
 
 if __name__ == "__main__":
