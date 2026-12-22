@@ -625,6 +625,12 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
     design_now = (basis.get("basis_components") or {}).get("design_sha256")
     design_same = bool(old_design and design_now and old_design == design_now) or bool(
         not old_design and old_basis and old_basis == basis["basis_sha256"])
+    if not design_same and route in rc.INDEPENDENT_VIDEO_ROUTES:
+        # Per-target design evidence may still cover unchanged targets after a
+        # mechanical/local design edit; only a full-scope change resets G1.
+        scope_now = rc.review_scope(root, basis, route)
+        design_same = scope_now.get("status") == "COVERED" or \
+            scope_now.get("review_mode") == "incremental"
     if g1 and g1.group(1).strip() and design_same and old_g1:
         g1_status, g1_body = old_g1, g1.group(1).strip()
     else:

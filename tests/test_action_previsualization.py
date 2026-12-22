@@ -571,9 +571,9 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             compiled = (root / "previews/storyboard/render01/S01-shot02-action-A02/image-prompt.txt").read_text(
                 encoding="utf-8")
             self.assertIn("Reference scope (binding contract, compiler-applied)", compiled)
-            self.assertIn("<image3> is the preceding action-moment still for moment A01; inherit only: pose, equipment",
+            self.assertIn("<image3> is the preceding action-moment still for moment A01; it contributes pose, equipment to this still.",
                           compiled)
-            self.assertIn("Do not copy its framing", compiled)
+            self.assertIn("This shot's own references and director description remain the authority for framing", compiled)
             pack_path = sp.pack(root, project, draft, root / "previews/storyboard/render01",
                                 root / "previews/storyboard/pack01")
             doc = json.loads(pack_path.read_text(encoding="utf-8"))

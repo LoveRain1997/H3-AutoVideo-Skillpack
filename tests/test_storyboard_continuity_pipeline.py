@@ -417,8 +417,8 @@ class PipelineTests(unittest.TestCase):
         prompt = self.backend.prompts["S02-shot01"]
         self.assertTrue(prompt.startswith("Keep <image1> scene and <image2> hero."))
         self.assertIn(AUTHORITY, prompt)
-        self.assertIn("Permanent identity, costume, prop and scene authority come only from the references above, "
-                      "never from an upstream still or a stand-in.", prompt)
+        self.assertIn("Permanent identity, costume, prop and scene authority come from the references above; "
+                      "each upstream still and stand-in contributes its stated scope.", prompt)
         self.assertIn(NEVER_UPSTREAM, prompt)
         # The director's own text is kept beside it for A/B comparison, not sent.
         self.assertEqual((self.renders / "S02-shot01/image-prompt.author.txt").read_text(encoding="utf-8"),
@@ -471,10 +471,11 @@ class PipelineTests(unittest.TestCase):
                 AUTHORITY,
                 "<image1> (world_scene) supplies only: what its role names.",
                 "<image2> (identity_costume; character C1) supplies only: face; costume. Must not supply: pose_takeover.",
-                "<image3> is the selected upstream storyboard still for S01 Shot 1; inherit only: blocking, environment "
-                "from it. Do not copy its framing, camera position, background, lighting, or any aspect not listed.",
-                "Do not inherit from upstream stills: <image3> equipment (the state timeline changed it between the two "
-                "stills).",
+                "<image3> is the selected upstream storyboard still for S01 Shot 1; it contributes blocking, environment "
+                "to this still. This shot's own references and director description remain the authority for framing, "
+                "camera position, background, lighting and all other aspects.",
+                "This still draws the following from its own references and director description: <image3> equipment "
+                "(the state timeline changed it between the two stills).",
                 "World state at this still (Scene clock 6s; state ST-02):",
                 "  C1 — position: frame_left; orientation: facing_right; pose: standing; gaze: forward; motion: still.",
                 "  sword — state: dropped; location: ground.",

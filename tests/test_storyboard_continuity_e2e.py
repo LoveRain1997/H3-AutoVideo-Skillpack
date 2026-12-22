@@ -86,10 +86,11 @@ class ThreeSceneEndToEndTests(unittest.TestCase):
             self.assertEqual(s02["current_state"]["state_id"], "ST-01")
             prompt = self.backend.prompts["S02-shot01"]
             self.assertIn("Upstream still scope (binding contract, compiler-applied): <image4> is the selected upstream "
-                          "storyboard still for S01 Shot 3 moment A04; inherit only: pose, camera from it.", prompt)
-            self.assertIn("Do not inherit from upstream stills: <image4> blocking (state from another Scene is carried by "
-                          "the state timeline and state assets, not by a still); <image4> damage (state from another "
-                          "Scene is carried by the state timeline and state assets, not by a still).", prompt)
+                          "storyboard still for S01 Shot 3 moment A04; it contributes pose, camera to this still.", prompt)
+            self.assertIn("This still draws the following from its own references and director description: "
+                          "<image4> blocking (state from another Scene is carried by the state timeline and state assets, "
+                          "not by a still); <image4> damage (state from another Scene is carried by the state timeline "
+                          "and state assets, not by a still).", prompt)
             # F21: the injury of Scene 01 reaches Scene 02 through this Scene's own state timeline and asset.
             self.assertIn("World state at this still (Scene clock 0.5s; state ST-01):", prompt)
             self.assertIn("C1 — position: frame_right; pose: bandaging; appearance state: <image3>.", prompt)

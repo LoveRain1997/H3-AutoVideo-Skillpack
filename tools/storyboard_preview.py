@@ -615,6 +615,57 @@ def _strip_action_ref_clauses(text):
     return " ".join(kept)
 
 
+def _storyboard_segment(root, project, scene):
+    """Director-authored Shot timeline segment for this Job, if storyboard.json exists."""
+    if root is None:
+        return None
+    sb = _load_optional_json(Path(root) / "task" / "storyboard.json")
+    if not isinstance(sb, dict):
+        return None
+    segments = [s for s in (sb.get("segments") or []) if isinstance(s, dict)]
+    sid = str(scene.get("id"))
+    for idx, seg in enumerate(segments):
+        if str(seg.get("id") or seg.get("segment_id")) == sid:
+            return seg
+        if idx < len(project.get("scenes") or []) and str((project.get("scenes") or [])[idx].get("id")) == sid:
+            return seg
+    return None
+
+
+def _storyboard_shot_numbers(root, project, scene):
+    seg = _storyboard_segment(root, project, scene)
+    if not isinstance(seg, dict):
+        return None
+    shots = [s for s in (seg.get("shots") or []) if isinstance(s, dict)]
+    if not shots:
+        return None
+    numbers = []
+    for pos, shot in enumerate(shots, 1):
+        raw = shot.get("shot_number", shot.get("number", pos))
+        if isinstance(raw, bool):
+            raw = pos
+        try:
+            number = int(raw)
+        except (TypeError, ValueError):
+            number = pos
+        numbers.append(number)
+    return numbers
+
+
+def _director_shot_block(root, project, scene, number):
+    """Compatibility fallback: source shot facts from director storyboard timeline."""
+    seg = _storyboard_segment(root, project, scene)
+    if not isinstance(seg, dict):
+        return None
+    shots = [s for s in (seg.get("shots") or []) if isinstance(s, dict)]
+    pos = int(number) - 1
+    if pos < 0 or pos >= len(shots):
+        return None
+    return {"source": json.dumps(shots[pos], ensure_ascii=False, sort_keys=True),
+            "director_shot_id": shots[pos].get("id") or shots[pos].get("shot_id"),
+            "fallback": "task/storyboard.json"}
+
+
 def content_fingerprint(root, project, scene, number, moment="entry"):
     """Stable director-content fingerprint for one preview still (P0-E).
 
@@ -627,7 +678,10 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
     """
     root = Path(root).resolve()
     fields, shots = shot_blocks(scene["prompt"])
-    if number not in shots:
+    shot = shots.get(number)
+    if shot is None:
+        shot = _director_shot_block(root, project, scene, number)
+    if shot is None:
         raise ValueError(f"{scene['id']}: no Shot {number}")
     refs = ref_paths(root, project, scene)
     payload = {
@@ -640,7 +694,7 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
         "native_frames": {k: (scene.get(k), sha(root / scene[k]))
                           for k in ("first_frame", "last_frame") if scene.get(k)},
         "prompt": {
-            "shot_source": _strip_action_ref_clauses(_normalize_prompt_refs(shots[number]["source"], refs)),
+            "shot_source": _strip_action_ref_clauses(_normalize_prompt_refs(shot["source"], refs)),
             "subject_definitions": _strip_action_ref_clauses(
                 _normalize_prompt_refs(fields.get("subject_definitions", ""), refs)),
             "retention_analysis": _strip_action_ref_clauses(
@@ -669,7 +723,10 @@ def packet(root, project, scene, number, moment="entry"):
     if moment not in ("entry", "hero", "exit") and not _is_action_moment(moment):
         raise ValueError("Unknown preview moment")
     fields, shots = shot_blocks(scene["prompt"])
-    if number not in shots:
+    shot = shots.get(number)
+    if shot is None:
+        shot = _director_shot_block(root, project, scene, number)
+    if shot is None:
         raise ValueError(f"{scene['id']}: no Shot {number}")
     action = action_moment_spec(scene, number, moment) if _is_action_moment(moment) else None
     refmap = root / "task/reference-map.json"
@@ -779,23 +836,28 @@ def packet(root, project, scene, number, moment="entry"):
               "native_frames": native_frames,
               "subject_definitions": fields.get("subject_definitions", ""),
               "retention_analysis": fields.get("retention_analysis", ""),
-              "shot_source": shots[number],
+              "shot_source": shot,
               "instruction": instruction}
     if visual_deps:
         result["visual_dependencies"] = visual_deps
     return result
 
 
-def expected_items(project):
+def expected_items(project, root=None):
     """Every preview still the current project requires, in editorial order.
 
-    Shots that declare action_previsualization are covered by one still per director-declared
+    For dance/MV projects with task/storyboard.json, the director Shot timeline is the
+    enumeration source; legacy projects without it keep the compiled prompt [Shot N]
+    extraction. Shots that declare action_previsualization use one still per declared
     action moment (ordered by Scene clock); all other shots use one shot-level still.
     """
     rows = []
     for scene in project.get("scenes") or []:
-        _, shots = shot_blocks(scene["prompt"])
-        for n in sorted(shots):
+        numbers = _storyboard_shot_numbers(root, project, scene)
+        if numbers is None:
+            _, shots = shot_blocks(scene["prompt"])
+            numbers = sorted(shots)
+        for n in numbers:
             acts = action_moments(scene, n)
             if acts:
                 for m in acts:
@@ -808,8 +870,8 @@ def expected_items(project):
     return rows
 
 
-def expected_shots(project):
-    return [{"job": r["job"], "shot": r["shot"], "key": r["key"]} for r in expected_items(project)]
+def expected_shots(project, root=None):
+    return [{"job": r["job"], "shot": r["shot"], "key": r["key"]} for r in expected_items(project, root=root)]
 
 
 def compile_image_prompt(text, count):
@@ -828,11 +890,10 @@ def compile_image_prompt(text, count):
 
 
 def _dependency_scope_clause(dep_inputs):
-    """Compiler-owned reference authority for upstream action-moment inputs.
+    """Compiler-owned contribution scope for upstream action-moment inputs.
 
-    The director decides the art; the compiler guarantees every rendered prompt states what each
-    dynamic dependency image may and may not contribute, instead of relying on the writer to
-    remember the packet instruction.
+    The director decides the art; the compiler states what each dynamic dependency image
+    contributes and where the rest of the visual authority comes from.
     """
     if not dep_inputs:
         return ""
@@ -843,13 +904,14 @@ def _dependency_scope_clause(dep_inputs):
         mid = dep.get("moment_id")
         if inherit:
             parts.append(
-                f"<image{idx}> is the preceding action-moment still for moment {mid}; inherit only: "
-                f"{', '.join(inherit)} from it. Do not copy its framing, camera position, background, "
-                "lighting, or any aspect not listed.")
+                f"<image{idx}> is the preceding action-moment still for moment {mid}; it contributes "
+                f"{', '.join(inherit)} to this still. This shot's own references and director description "
+                "remain the authority for framing, camera position, background, lighting and all other aspects.")
         else:
             parts.append(
-                f"<image{idx}> is an ordering-only action-moment reference for moment {mid}; do not copy "
-                "its pose, framing, camera position, background, lighting or style.")
+                f"<image{idx}> is an ordering-only action-moment reference for moment {mid}; it contributes "
+                "sequence order to this still. This shot's own references and director description remain "
+                "the authority for pose, framing, camera position, background, lighting and style.")
     return " Reference scope (binding contract, compiler-applied): " + " ".join(parts)
 
 
@@ -868,9 +930,12 @@ def prepare(root, project, out, jobs, shot, moment="entry"):
     rows = []
     for jid in chosen:
         scene = by_id[jid]
-        numbers = list(shot_blocks(scene["prompt"])[1]) if shot == "all" else [int(shot)]
+        known = _storyboard_shot_numbers(root, project, scene)
+        if known is None:
+            known = sorted(shot_blocks(scene["prompt"])[1])
+        numbers = list(known) if shot == "all" else [int(shot)]
         for n in numbers:
-            if n not in shot_blocks(scene["prompt"])[1]:
+            if n not in known:
                 raise ValueError(f"{jid}: no Shot {n}")
             acts = action_moments(scene, n)
             if acts:
@@ -1016,11 +1081,11 @@ def _shot_block(scene, number):
                  if isinstance(b, dict) and int(b.get("shot") or 0) == int(number)), None)
 
 
-def _project_nodes(project):
+def _project_nodes(project, root=None):
     """Every still of the project as a continuity node, in editorial order."""
     by_id = {s["id"]: s for s in project.get("scenes") or []}
     nodes = []
-    for index, row in enumerate(expected_items(project)):
+    for index, row in enumerate(expected_items(project, root=root)):
         action = row["action_moment"]
         nodes.append({"key": row["key"], "job": row["job"], "shot": int(row["shot"]), "moment": row["moment"],
                       "kind": "action" if action is not None else "shot",
@@ -1029,9 +1094,9 @@ def _project_nodes(project):
     return nodes
 
 
-def _project_graph(project):
+def _project_graph(project, root=None):
     """Every still of the project as a continuity node, plus its resolved dependency edges."""
-    nodes = _project_nodes(project)
+    nodes = _project_nodes(project, root=root)
     return nodes, sc.resolve_edges(project.get("scenes") or [], nodes=nodes)
 
 
@@ -1169,7 +1234,7 @@ def _visual_dependencies(root, project, scene, number, moment, action):
     dependency stays byte-identical to drafts prepared before the continuity contract.
     """
     key = _key(scene["id"], number, moment)
-    nodes, edges = _project_graph(project)
+    nodes, edges = _project_graph(project, root)
     mine = [e for e in edges if e["target_key"] == key and e["kind"] == "visual"]
     if not mine:
         return []
@@ -1354,17 +1419,17 @@ def _authority_block(plan, state, state_detail):
         elif item["kind"] == "native_frame":
             lines.append(f"  <image{item['index']}> is the formal native {item['frame']} frame of this shot"
                          f" (keyframe_control {item.get('keyframe_control') or 'n/a'}); it constrains that "
-                         "frame only and does not redefine identity, costume or scene.")
+                         "frame, while identity, costume and scene are defined by the references below.")
         elif item["kind"] == "runtime_standin":
             mode = (item.get("capture") or {}).get("mode") or "end"
             lines.append(f"  <image{item['index']}> is a preview-only stand-in for a runtime frame of Job "
-                         f"{item.get('source_job')} (capture {mode}), never a real video frame; authority: "
-                         f"{', '.join(item.get('authority') or []) or 'only what the director states'}.")
-    lines.append("  Permanent identity, costume, prop and scene authority come only from the references "
-                 "above, never from an upstream still or a stand-in.")
+                         f"{item.get('source_job')} (capture {mode}); its authority: "
+                         f"{', '.join(item.get('authority') or []) or 'the scope the director states'}.")
+    lines.append("  Permanent identity, costume, prop and scene authority come from the references above; "
+                 "each upstream still and stand-in contributes its stated scope.")
     dropped = [(item, d) for item in plan if item["kind"] == "dependency" for d in item.get("dropped") or []]
     if dropped:
-        lines.append("  Do not inherit from upstream stills: " + "; ".join(
+        lines.append("  This still draws the following from its own references and director description: " + "; ".join(
             f"<image{item['index']}> {d['dim']} ({_DROP_WORDS.get(d['reason'], d['reason'])})"
             for item, d in dropped) + ".")
     if isinstance(state, dict) and state.get("resolved"):
@@ -1372,7 +1437,7 @@ def _authority_block(plan, state, state_detail):
         lines.append(f"World state at this still ({clock}; state {state.get('state_id')}):")
         lines.extend(_world_state_lines(state, state_detail, plan)[0])
     lines.append("Camera: framing, camera position and screen-space composition follow the director's still "
-                 "description for this shot, never an upstream still.")
+                 "description for this shot; upstream stills contribute only their stated scope.")
     return "\n" + "\n".join(lines)
 
 
@@ -1388,9 +1453,10 @@ def _visual_scope_clause(dep_inputs):
             where += f" moment {sc.action_moment_id(source['moment'])}"
         inherit = [str(x) for x in (dep.get("inherit") or []) if str(x).strip()]
         text = f"<image{dep.get('input_index')}> is the selected upstream storyboard still for {where}; "
-        text += (f"inherit only: {', '.join(inherit)} from it" if inherit else "it is an ordering-only reference")
-        parts.append(text + ". Do not copy its framing, camera position, background, lighting, or any aspect "
-                     "not listed.")
+        text += (f"it contributes {', '.join(inherit)} to this still" if inherit
+                 else "it contributes ordering only to this still")
+        parts.append(text + ". This shot's own references and director description remain the authority for "
+                     "framing, camera position, background, lighting and all other aspects.")
     return " Upstream still scope (binding contract, compiler-applied): " + " ".join(parts)
 
 
@@ -1424,7 +1490,7 @@ def _prepare_request(root, project, path, prompt_path, *, seed, ratio, count, ba
     dep_inputs, by_key = [], {}
     if current.get("action_dependencies"):
         # Only a still with same-Shot action dependencies needs the node index (to resolve its upstream).
-        by_key = {n["key"]: n for n in _project_nodes(project)}
+        by_key = {n["key"]: n for n in _project_nodes(project, root)}
     for dep in current.get("action_dependencies") or []:
         mid = str(dep.get("moment_id"))
         substitute = ((dependency_images or {}).get(mid)
@@ -1862,7 +1928,7 @@ def _run_queue(root, project, draft, out, base, seed, prompt_dir, image_engine,
         if stem not in requested:
             wanted.append(stem)
 
-    nodes, edges = _project_graph(project)
+    nodes, edges = _project_graph(project, root)
     by_key = {n["key"]: n for n in nodes}
     by_job = {}
     for node in nodes:
@@ -2183,7 +2249,7 @@ def validate_manifest(root, doc, project=None, require_review=False):
             "project.json execution config changed after storyboard preview; re-run pack "
             "(unchanged stills are reused) and approve")
     try:
-        expected_all = expected_items(project)
+        expected_all = expected_items(project, root=root)
     except (ValueError, KeyError, TypeError) as exc:
         add("E_STORYBOARD_PREVIEW_INVALID", f"cannot enumerate expected shots: {exc}")
         expected_all = []
@@ -2366,17 +2432,47 @@ def validate_manifest(root, doc, project=None, require_review=False):
 
 
 def dance_preview_policy(root):
-    """Dance MV keyframe-preview policy declared in task/art-direction.json (default none)."""
+    """Dance MV keyframe-preview policy declared in task/art-direction.json.
+
+    Legacy projects without art-direction.json or without a ``previsualization``
+    block are treated as ``none``. A declared block must be valid: malformed
+    JSON/types, an unknown policy value or contradictory keyframe_shots raise
+    instead of silently degrading to ``none``.
+    """
     path = Path(root) / "task" / "art-direction.json"
-    try:
-        doc = read_json(path)
-    except (OSError, ValueError, TypeError):
+    if not path.is_file():
         return "none"
-    pv = doc.get("previsualization") if isinstance(doc, dict) else None
+    doc = read_json(path)
+    if not isinstance(doc, dict):
+        raise ValueError("art-direction.json must be a JSON object")
+    pv = doc.get("previsualization")
+    if pv is None:
+        return "none"
     if not isinstance(pv, dict):
-        return "none"
-    policy = str(pv.get("policy") or "none")
-    return policy if policy in DANCE_PREVIEW_POLICIES else "none"
+        raise ValueError("art-direction.previsualization must be an object")
+    policy = pv.get("policy")
+    if not isinstance(policy, str) or policy not in DANCE_PREVIEW_POLICIES:
+        raise ValueError(f"invalid art-direction.previsualization.policy: {policy!r}; "
+                         f"expected one of {', '.join(DANCE_PREVIEW_POLICIES)}")
+    shots = pv.get("keyframe_shots", [])
+    if not isinstance(shots, list) or not all(isinstance(x, str) and x.strip() for x in shots):
+        raise ValueError("art-direction.previsualization.keyframe_shots must be a list of non-empty shot ids")
+    if len(set(shots)) != len(shots):
+        raise ValueError("art-direction.previsualization.keyframe_shots contains duplicates")
+    if policy == "none" and shots:
+        raise ValueError("art-direction.previsualization.keyframe_shots must be empty when policy=none")
+    return policy
+
+
+def dance_keyframe_shots(root):
+    """Validated ``previsualization.keyframe_shots`` list (may be empty)."""
+    dance_preview_policy(root)
+    path = Path(root) / "task" / "art-direction.json"
+    if not path.is_file():
+        return []
+    doc = read_json(path)
+    pv = doc.get("previsualization") if isinstance(doc, dict) else None
+    return list((pv or {}).get("keyframe_shots") or []) if isinstance(pv, dict) else []
 
 
 def preview_enforced(root, route):
@@ -2384,6 +2480,9 @@ def preview_enforced(root, route):
 
     Drama keeps its existing mandatory preview. Dance is director-opt-in: policy
     none skips it, advisory validates a receipt only if one exists, required always gates.
+    A declared ``keyframe_shots`` list means approved stills will be upgraded to formal
+    references, so it also requires an approved preview receipt.
+    Invalid dance declarations raise instead of silently becoming none.
     """
     if route == "drama":
         return True
@@ -2391,6 +2490,8 @@ def preview_enforced(root, route):
         return False
     policy = dance_preview_policy(root)
     if policy == "required":
+        return True
+    if dance_keyframe_shots(root):
         return True
     return policy == "advisory" and (Path(root) / APPROVED_PATH).is_file()
 
@@ -2409,7 +2510,211 @@ def approved_errors(root):
         doc = read_json(path)
     except (OSError, ValueError) as exc:
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": f"cannot read storyboard receipt: {exc}"}]
-    return validate_manifest(root, doc, require_review=True)
+    issues = validate_manifest(root, doc, require_review=True)
+    if issues:
+        return issues
+    return keyframe_binding_errors(root)
+
+
+def _storyboard_shot_lookup(root, project):
+    """Map storyboard shot ids / stable keys to (job, numeric shot)."""
+    root = Path(root).resolve()
+    scenes = [s for s in (project.get("scenes") or []) if isinstance(s, dict)]
+    by_id = {str(s.get("id")): s for s in scenes if s.get("id")}
+    lookup = {}
+    sb_path = root / "task" / "storyboard.json"
+    if sb_path.is_file():
+        try:
+            sb = read_json(sb_path)
+        except (OSError, ValueError):
+            sb = {}
+        segments = sb.get("segments") if isinstance(sb, dict) else None
+        for idx, segment in enumerate(segments or []):
+            if not isinstance(segment, dict):
+                continue
+            job = str(segment.get("id") or "")
+            if job not in by_id and idx < len(scenes):
+                job = str(scenes[idx].get("id") or "")
+            if not job:
+                continue
+            shots = [s for s in (segment.get("shots") or []) if isinstance(s, dict)]
+            for pos, shot in enumerate(shots, 1):
+                number = shot.get("shot_number", shot.get("number", pos))
+                if isinstance(number, bool) or not isinstance(number, (int, float, str)):
+                    number = pos
+                try:
+                    num = int(number)
+                except (TypeError, ValueError):
+                    num = pos
+                for ident in (shot.get("id"), shot.get("shot_id"), shot.get("key")):
+                    if isinstance(ident, str) and ident.strip():
+                        lookup[ident.strip()] = {"job": job, "shot": num}
+                for ident in (f"{job}-SH{num:02d}", f"{job}-shot{num:02d}", f"{job}-{num}"):
+                    lookup.setdefault(ident, {"job": job, "shot": num})
+    return lookup, by_id
+
+
+def _resolve_keyframe_shot(root, project, value):
+    lookup, by_id = _storyboard_shot_lookup(root, project)
+    if value in lookup:
+        return dict(lookup[value])
+    match = re.fullmatch(r"(.+?)-(?:SH|shot)?(\d+)", value, flags=re.I)
+    if match and match.group(1) in by_id:
+        return {"job": match.group(1), "shot": int(match.group(2))}
+    raise ValueError(f"keyframe_shots references unknown shot id: {value!r}")
+
+
+def _binding_error(reason):
+    return {"code": "E_STORYBOARD_KEYFRAME_UNBOUND", "reason": reason}
+
+
+def keyframe_binding_errors(root):
+    """Verify declared keyframe_shots were actually registered and bound."""
+    root = Path(root).resolve()
+    shots = dance_keyframe_shots(root)
+    if not shots:
+        return []
+    project_path = root / "project.json"
+    receipt_path = root / APPROVED_PATH
+    if not project_path.is_file() or not receipt_path.is_file():
+        return [_binding_error("keyframe_shots declared but approved storyboard preview is missing")]
+    try:
+        project = read_json(project_path)
+        receipt = read_json(receipt_path)
+        refmap = read_json(root / "task" / "reference-map.json")
+        manifest = read_json(root / "assets" / "manifest.json")
+    except (OSError, ValueError) as exc:
+        return [_binding_error(f"cannot read keyframe binding records: {exc}")]
+    if not isinstance(receipt, dict) or not isinstance(refmap, dict):
+        return [_binding_error("storyboard preview/reference-map is invalid for keyframe binding")]
+    bindings = receipt.get("keyframe_bindings")
+    if not isinstance(bindings, list):
+        return [_binding_error("approved storyboard preview has no keyframe_bindings; re-approve to register keyframe_shots")]
+    by_shot = {str(b.get("shot_id")): b for b in bindings if isinstance(b, dict) and b.get("shot_id")}
+    by_asset = {a.get("asset_id"): a for a in (refmap.get("assets") or []) if isinstance(a, dict) and a.get("asset_id")}
+    manifest_by_id = {a.get("asset_id"): a for a in ((manifest or {}).get("assets") or [])
+                      if isinstance(a, dict) and a.get("asset_id")}
+    errors = []
+    for shot_id in shots:
+        binding = by_shot.get(shot_id)
+        if binding is None:
+            errors.append(_binding_error(f"keyframe shot {shot_id} is not registered by approve"))
+            continue
+        asset_id = binding.get("asset_id")
+        if not asset_id or asset_id not in by_asset or asset_id not in manifest_by_id:
+            errors.append(_binding_error(f"keyframe shot {shot_id} asset {asset_id!r} is not bound in reference-map/assets"))
+            continue
+        row = by_asset[asset_id]
+        if row.get("source") != binding.get("source"):
+            errors.append(_binding_error(f"keyframe shot {shot_id}: reference-map source differs from approved still"))
+        scope = row.get("effective_scope") or [row.get("scope")]
+        if str(binding.get("job")) not in {str(x).removeprefix("job:") for x in scope if x}:
+            errors.append(_binding_error(f"keyframe shot {shot_id}: reference-map scope does not bind job {binding.get('job')}"))
+        file_path = root / str(binding.get("source") or "")
+        if not file_path.is_file() or sha(file_path) != binding.get("sha256"):
+            errors.append(_binding_error(f"keyframe shot {shot_id}: registered asset file/hash is stale or missing"))
+    return errors
+
+
+def _next_picture_number(reference_map):
+    used = []
+    for asset in reference_map.get("assets") or []:
+        if isinstance(asset, dict):
+            m = re.fullmatch(r"<Picture\s+(\d+)>", str(asset.get("label") or ""), flags=re.I)
+            if m:
+                used.append(int(m.group(1)))
+    for ref in reference_map.get("references") or []:
+        if not isinstance(ref, dict):
+            continue
+        if isinstance(ref.get("picture"), int):
+            used.append(ref["picture"])
+        m = re.fullmatch(r"(?:picture_)?(\d+)", str(ref.get("slot") or ""), flags=re.I)
+        if m:
+            used.append(int(m.group(1)))
+    return max(used, default=0) + 1
+
+
+def _bind_approved_keyframes(root, doc, project, pack_rel):
+    """Register approved keyframe_shots as assets and bind soft references per Job."""
+    root = Path(root).resolve()
+    shots = dance_keyframe_shots(root)
+    if not shots:
+        return []
+    import asset_manager
+    rm_path = root / "task" / "reference-map.json"
+    if rm_path.is_file():
+        refmap = read_json(rm_path)
+        if not isinstance(refmap, dict):
+            raise ValueError("task/reference-map.json must be a JSON object")
+    else:
+        refmap = {"references": [], "assets": []}
+    refmap.setdefault("references", [])
+    refmap.setdefault("assets", [])
+    if not isinstance(refmap["references"], list) or not isinstance(refmap["assets"], list):
+        raise ValueError("task/reference-map.json references/assets must be lists")
+    rows = [r for r in (doc.get("shots") or []) if isinstance(r, dict)]
+    bindings = []
+    changed = False
+    for shot_id in shots:
+        target = _resolve_keyframe_shot(root, project, shot_id)
+        matches = [r for r in rows
+                   if str(r.get("job")) == target["job"] and int(r.get("shot")) == target["shot"]]
+        if not matches:
+            raise ValueError(f"keyframe shot {shot_id} has no approved storyboard still")
+        row = next((r for r in matches if not r.get("moment")), matches[0])
+        image_path = _preview_path(root, row.get("image"))
+        if not image_path.is_file() or sha(image_path) != row.get("sha256"):
+            raise ValueError(f"keyframe shot {shot_id} still missing or hash changed: {row.get('image')}")
+        imported = asset_manager.import_file(
+            root, image_path, kind="storyboard_keyframe",
+            source_info={"type": "storyboard_keyframe", "preview_manifest": pack_rel,
+                         "preview_key": row.get("key"), "shot_id": shot_id,
+                         "preview_sha256": row.get("sha256")})
+        asset = imported["asset"]
+        existing = next((a for a in refmap["assets"]
+                         if isinstance(a, dict) and a.get("asset_id") == asset["asset_id"]), None)
+        if existing is None:
+            label = f"<Picture {_next_picture_number(refmap)}>"
+            scope_value = f"job:{target['job']}"
+            refmap["assets"].append({
+                "label": label,
+                "asset_id": asset["asset_id"],
+                "source": asset["path"],
+                "role": "pose_structure",
+                "roles": ["pose_structure", "camera_composition"],
+                "controls": ["pose", "expression", "composition"],
+                "preserve": [f"已批准分镜静帧 {shot_id} 的姿态、表情与构图"],
+                "forbid": [
+                    "覆盖人物身份、服装、场景或道具权威",
+                    "充当首帧、尾帧或时间码关键帧",
+                    "在未声明的 Job 生效",
+                ],
+                "scope": scope_value,
+                "effective_scope": [scope_value],
+            })
+            refmap["references"].append({
+                "id": "ref_kf_" + re.sub(r"[^A-Za-z0-9_-]+", "_", shot_id).strip("_").lower(),
+                "slot": label.strip("<>").lower().replace(" ", "_"),
+                "picture": int(re.search(r"(\d+)", label).group(1)),
+                "file": asset["path"],
+                "role": ["pose_structure"],
+                "scopes": [scope_value],
+                "notes": f"已批准分镜静帧 {shot_id}（{row.get('key')}）的岗位软参考；只绑定 {target['job']}。",
+            })
+            changed = True
+        else:
+            label = str(existing.get("label") or "")
+        bindings.append({
+            "shot_id": shot_id, "job": target["job"], "shot": target["shot"],
+            "preview_key": row.get("key"), "moment": row.get("moment"),
+            "image": row.get("image"), "sha256": row.get("sha256"),
+            "asset_id": asset["asset_id"], "source": asset["path"], "label": label,
+            "scope": f"job:{target['job']}",
+        })
+    if changed or not rm_path.is_file():
+        rm_path.parent.mkdir(parents=True, exist_ok=True)
+        rm_path.write_text(json.dumps(refmap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return bindings
 
 
 def _validate_action_montages(root, doc, expected_all, rows_by_key, add):
@@ -3137,9 +3442,15 @@ def approve(root, pack_path, reviewer, notes, *, ai_image_authorization=None):
     issues = validate_manifest(root, doc, project=project, require_review=True)
     if issues:
         raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+    bindings = _bind_approved_keyframes(root, doc, project, pack_rel)
+    if bindings:
+        doc["keyframe_bindings"] = bindings
     target = root / APPROVED_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    issues = keyframe_binding_errors(root)
+    if issues:
+        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
     return target
 
 

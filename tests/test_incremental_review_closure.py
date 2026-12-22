@@ -387,6 +387,113 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertIn("E_PROMPT_AUDIT_EVIDENCE_TAMPERED", codes)
         self.assertNotEqual(facts.get("prompt_audit_independence"), "INDEPENDENT_REVIEW")
 
+    def test_previsualization_policy_change_reuses_all_evidence(self):
+        make_dance_project(self.root)
+        bootstrap_g1(self.root)
+        first = self.signed_run()
+        self.assertEqual(first["status"], "REVIEW_RETURNED")
+        before = cd.audit_basis(self.root, "dance")
+        write_json(self.root / "task/art-direction.json", {
+            "style_brief": "global style A",
+            "previsualization": {"policy": "required", "keyframe_shots": ["SEG01-SH01"]},
+        })
+        after = cd.audit_basis(self.root, "dance")
+        self.assertEqual(before["basis_sha256"], after["basis_sha256"])
+        self.assertEqual(before["target_dependencies"], after["target_dependencies"])
+        self.assertEqual(rc.review_scope(self.root, after, "dance")["status"], "COVERED")
+        result, codes, facts = self.gate()
+        self.assertEqual(codes, set(), result.errors)
+        self.assertEqual(facts["prompt_audit_independence"], "INDEPENDENT_REVIEW")
+        evidence_files = list((self.root / rr.EVIDENCE_DIR_REL).glob("*.json"))
+        self.assertEqual(len(evidence_files), 1)
+
+    def test_local_storyboard_change_invalidates_only_that_segment(self):
+        make_dance_project(self.root)
+        bootstrap_g1(self.root)
+        self.assertEqual(self.signed_run()["status"], "REVIEW_RETURNED")
+        storyboard_path = self.root / "task/storyboard.json"
+        storyboard = json.loads(storyboard_path.read_text(encoding="utf-8"))
+        storyboard["segments"][2]["shots"][0]["motion_refs"] = ["M03", "MOTIF-LOCAL-EDIT"]
+        write_json(storyboard_path, storyboard)
+        basis = cd.audit_basis(self.root, "dance")
+        evidence = rc.evaluate_evidence(self.root, "dance", basis)
+        self.assertEqual(len(evidence["coverage"]), 28)
+        self.assertNotIn("prompts/seg03.md", evidence["coverage"])
+        scope = rc.review_scope(self.root, basis, "dance")
+        self.assertEqual(scope["review_mode"], "incremental")
+        self.assertEqual(scope["required"], ["prompts/seg03.md"])
+        self.assertEqual(scope["context"], ["prompts/seg02.md", "prompts/seg04.md"])
+        result, codes, _ = self.gate()
+        self.assertIn("E_PROMPT_AUDIT_INCREMENTAL_INCOMPLETE", codes)
+        doc = self.signed_run()
+        self.assertEqual(doc["status"], "REVIEW_RETURNED", doc)
+        self.assertEqual(doc["required_targets"], ["prompts/seg03.md"])
+        result, codes, facts = self.gate()
+        self.assertEqual(codes, set(), result.errors)
+        self.assertEqual(facts["prompt_audit_independence"], "INDEPENDENT_REVIEW")
+
+    def test_reference_character_change_invalidates_global_scope(self):
+        make_dance_project(self.root)
+        write_json(self.root / "task/reference-map.json", {
+            "schema_version": "reference-map/v1",
+            "references": [{"id": "P12", "character_id": "her A", "file": "assets/a.png"}],
+        })
+        bootstrap_g1(self.root)
+        self.assertEqual(self.signed_run()["status"], "REVIEW_RETURNED")
+        write_json(self.root / "task/reference-map.json", {
+            "schema_version": "reference-map/v1",
+            "references": [{"id": "P12", "character_id": "her B", "file": "assets/b.png"}],
+        })
+        basis = cd.audit_basis(self.root, "dance")
+        self.assertFalse(rc.evaluate_evidence(self.root, "dance", basis)["coverage"])
+        scope = rc.review_scope(self.root, basis, "dance")
+        self.assertEqual(scope["review_mode"], "full")
+        self.assertEqual(len(scope["required"]), 29)
+
+    def test_added_segment_reviews_only_new_target_and_context(self):
+        make_dance_project(self.root)
+        bootstrap_g1(self.root)
+        self.assertEqual(self.signed_run()["status"], "REVIEW_RETURNED")
+        # Append a new director shot segment, composition segment and prompt target.
+        (self.root / "prompts/seg30.md").write_text("## H3 BODY\n[Shot 1] body for segment 30\n", encoding="utf-8")
+        for rel, key in (("task/storyboard.json", "shots"), ("task/dance-composition.json", "motions")):
+            doc = json.loads((self.root / rel).read_text(encoding="utf-8"))
+            item = {"id": "SEG30"}
+            item[key] = ([{"id": "SEG30-SH01", "motion_refs": ["M30"]}] if key == "shots"
+                         else [{"id": "M30"}])
+            doc["segments"].append(item)
+            write_json(self.root / rel, doc)
+        plan = json.loads((self.root / "task/segment-plan.json").read_text(encoding="utf-8"))
+        plan["segments"].append({"id": "SEG30"})
+        write_json(self.root / "task/segment-plan.json", plan)
+        basis = cd.audit_basis(self.root, "dance")
+        evidence = rc.evaluate_evidence(self.root, "dance", basis)
+        self.assertEqual(len(evidence["coverage"]), 29)
+        self.assertNotIn("prompts/seg30.md", evidence["coverage"])
+        scope = rc.review_scope(self.root, basis, "dance")
+        self.assertEqual(scope["review_mode"], "incremental")
+        self.assertEqual(scope["required"], ["prompts/seg30.md"])
+        self.assertIn("prompts/seg29.md", scope["context"])
+        self.assertEqual(self.signed_run()["required_targets"], ["prompts/seg30.md"])
+        self.assertEqual(self.gate()[1], set())
+
+    def test_copied_project_reuses_signed_evidence_without_new_call(self):
+        import shutil
+        make_dance_project(self.root)
+        bootstrap_g1(self.root)
+        self.assertEqual(self.signed_run()["status"], "REVIEW_RETURNED")
+        copy_root = Path(self.tmp.name) / "copied-project"
+        shutil.copytree(self.root, copy_root)
+        before = list((copy_root / rr.EVIDENCE_DIR_REL).glob("*.json"))
+        basis = cd.audit_basis(copy_root, "dance")
+        scope = rc.review_scope(copy_root, basis, "dance")
+        self.assertEqual(scope["status"], "COVERED")
+        result = cd.Result()
+        cd._check_prompt_audit(copy_root / "task/prompt-audit.md", result,
+                               root=copy_root, route="dance")
+        self.assertEqual([e["code"] for e in result.errors], [])
+        self.assertEqual(len(list((copy_root / rr.EVIDENCE_DIR_REL).glob("*.json"))), len(before))
+
     def test_incremental_packet_cannot_drop_scope_context_or_widen_scope(self):
         make_dance_project(self.root)
         bootstrap_g1(self.root)

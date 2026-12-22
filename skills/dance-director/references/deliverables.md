@@ -28,7 +28,7 @@
 - `policy: "advisory"`：导演可选做静帧预演；已签发 `task/storyboard-preview.json` 时构建会校验它是否与当前工程一致。
 - `policy: "required"`：build/generate 前必须完成真实分镜静帧：`preview` 准备文本包 → 授权后 `--execute` 生图 → `pack` 纯图页 → 用户在拼版上确认 → `approve` 签发回执。`task advance` 在 build/preflight 会自动附带只读 `storyboard.auto` 计划，不启动生图。
 - `reason` 写明为什么本片需要或不需要静帧预演。
-- `keyframe_shots` 可选，填 `task/storyboard.json` 的 `shot.id`，表示经用户确认后要升级为正式 H3 参考的镜头。升级步骤：用 `h3av assets add P --file <已批准静帧> --kind storyboard_keyframe` 登记资产，再按 reference-mapper 写入 `reference-map.json`（用 `camera_composition` 或 `pose_structure` 等软参考权责，`scope`/`effective_scope` 限定到对应 Job，写清 controls 与 forbid），在提示词中用编译出的实际 `<Picture N>` 说明它的权责，然后重新 build。未登记的静帧只作导演审查，不进入模型；静帧软参考不替代身份/服装/场景权威，也不自动成为首帧或时间关键帧。
+- `keyframe_shots` 可选，填 `task/storyboard.json` 的 `shot.id`（或 `shot_id`），表示经用户确认后要升级为正式 H3 参考的镜头。用户在拼版上确认并执行 `approve` 时，脚本自动把对应静帧登记为 `storyboard_keyframe` 资产，并以 `pose_structure` 软参考权责写入 `reference-map.json`（`scope`/`effective_scope` 限定对应 Job，写入 controls/preserve/forbid 和 `keyframe_bindings` 回执）；无需手写资产登记。随后在提示词中用编译出的实际 `<Picture N>` 说明它的权责并重新 build。镜头 id 不存在、静帧缺失或绑定被删会在 `approve`/交付检查中以 `E_STORYBOARD_KEYFRAME_UNBOUND` 拦截；其余静帧只作导演审查，不进入模型。静帧软参考不替代身份/服装/场景权威，也不自动成为首帧或时间关键帧。
 
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）
 
