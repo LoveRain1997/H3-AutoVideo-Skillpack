@@ -153,8 +153,9 @@ def state_errors(scene):
             fail(where, "E_CONTINUITY_CAMERA: old full-frame pin/guide cannot assert a new camera angle")
         if method == "target_keyframe" and not anchor.get("reference_id"):
             fail(where, "E_CONTINUITY_ANCHOR_ID: target keyframe requires resolved asset ID")
-        if method == "text_only" and mode == "same_shot_continuation" and not anchor.get("user_accepted_risk"):
-            fail(where, "E_CONTINUITY_TRADEOFF: text-only same-shot continuation needs actual user acceptance of drift risk")
+        if method == "text_only":
+            fail(where, "E_CONTINUITY_ANCHOR_TEXT_ONLY: text_only is not a visual carrier for a continuing seam; "
+                        "use runtime_ref (soft state frame), target_keyframe, native_start, addguide or tela_extend")
         if mode == "same_shot_continuation" and prev["shot_refs"][-1] != job["shot_refs"][0]:
             fail(where, "E_CONTINUITY_SHOT: same-shot continuation does not share its boundary Shot")
         if mode in ("same_scene_new_angle", "reaction_shot") and prev["shot_refs"][-1] == job["shot_refs"][0]:
@@ -262,8 +263,9 @@ def binding_errors(requirement, scene, references, frames, engine, *, compiled=F
     changed_camera = requirement["mode"] != "same_shot_continuation"
     if scene.get("extend_from") and method != "tela_extend":
         return ["Extend binding differs from the director's continuity anchor"]
-    if method == "text_only" and (changed_camera or anchor.get("user_accepted_risk")):
-        return []
+    if method == "text_only":
+        return ["text_only describes planned state but carries no previous output into the model; "
+                "bind runtime_ref, target_keyframe, native_start, addguide or tela_extend"]
     if method == "tela_extend":
         valid = not changed_camera and engine == "tela" and scene.get("extend_from") == source
         return [] if valid else ["Extend requires preceding same-shot Tela Job"]

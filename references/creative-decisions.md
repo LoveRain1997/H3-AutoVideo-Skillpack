@@ -36,7 +36,7 @@
 - `hard_cut` / `camera_reset` / `occlusion`：明确换观察方式；`hard_cut` 不用上一段任何画面，`camera_reset` / `occlusion` 仍可用前部普通参考图。
 - `none`：不做转场设计（通常配 `not_use`）。
 
-`camera_relation` 说明机位是否延续。`continuity_reference` 写这个段界靠什么承接；写了就必须有对应绑定，否则 check 阻断：`previous_early_frames` → `to` 段声明 `runtime_refs` 且 `source_job` 为 `from`；`workflow_guide_video` → 本段接通 addguide + video_ref；`visual_consistency_ref` → 只靠静态一致性参考图；`none`。段间只靠文字交接时写 `visual_consistency_ref` 或 `none`，不要写 `previous_early_frames`。
+`camera_relation` 说明机位是否延续。`continuity_reference` 写这个段界靠什么承接；写了就必须有对应绑定，否则 check 阻断：`previous_early_frames` → `to` 段声明 `runtime_refs` 且 `source_job` 为 `from`；`workflow_guide_video` → 本段接通 addguide + video_ref；`visual_consistency_ref` → 只靠静态一致性参考图；`none`。只有 `transition.type=hard_cut` 是设计上的断开，可以不带任何前段输入；其余边界决定都要求本段有来自 `from` 段的 runtime_refs 或其他段界载体——`camera_relation` 取任何值（含 reset）都不免除承接，改 entry_preparation.method 也不会。需求级别见仓库根 `references/generation-continuity-policy.md` §0。
 
 **动作连续不等于摄影机连续。** 上一段右手在胸前、下一段右手也在胸前，可以是身体状态交接；下一段从右手特写开始、沿手臂重新揭示人物，是剪辑设计（写在 `storyboard.json` 的 `cut_reason_in`）。两者可以同时成立：动作接得住，同时换机位重新构图。段内切镜不记在这里。`full_body_handoff` / `local_detail_match` 不再作为新项目的生成路线；如果只是剪辑设计，写进 `storyboard.json`，不要写成“必须尾帧续接”。
 

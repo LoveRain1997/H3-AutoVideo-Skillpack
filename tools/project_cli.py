@@ -79,6 +79,7 @@ STARTUP_FILES = {
     "start_gen.ps1": ("templates", "start_gen.ps1"),
     "一键启动.bat": ("templates", "一键启动.bat"),
     "task/build.py": ("templates", "build.py"),
+    "tools/run_dependencies.py": ("tools", "run_dependencies.py"),
 }
 
 

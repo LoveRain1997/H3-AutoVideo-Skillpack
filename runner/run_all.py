@@ -2847,7 +2847,8 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
     used = [k for k in slots if ins.get(k)]
     if len(used) < n_refs:
         pre.append(f"{label}：本段 {n_refs} 张参考图，模板只接住 {len(used)} 张（共 {len(slots)} 槽）"
-                   f"——多出的图会被静默丢弃；请减少参考图或给模板加槽")
+                   f"——多出的图会被静默丢弃。先做合法适配：用 set_inputs 给模板加槽，或换槽数更多的模板；"
+                   "不得为迁就槽位删掉承接上一段的输入")
     gkeys = tela_slot_keys(ins, "ref_video_")
     guides = [ins[k] for k in gkeys if ins.get(k)]
     guide = guides[0] if guides else None
@@ -4253,12 +4254,13 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             audio_source=None, audio_driver_source=None, source_video=None, video_refs=None,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
             kinds=("images",), node_key="image_output", retry_failed=False, run_id=None,
-            pins=None, keyframe_until=None, addguide=False):
+            pins=None, keyframe_until=None, addguide=False, deps=None):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
     if not target.is_absolute():
         target = BASE / target
+    record = {"deps": dict(deps)} if deps else {}   # 这段用的是哪一版上游产物
     e = state.entry(key, fingerprint)
     # 视频复用必须有当前配置的完成记录；文件存在不能证明是当前配置的产物。
     # 无来源记录的视频先保留并提示显式重跑，不冒充完成；用户提供的资产保持原语义。
@@ -4394,7 +4396,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                 problems = ere.cf_binding_errors(g, mapping, prompt, refs)
                 if problems:
                     fail(f"{key}: " + "；".join(problems))
-            state.set(key, fingerprint, "intent")            # 先持久化提交意图
+            state.set(key, fingerprint, "intent", **record)    # 先持久化提交意图
             if key.startswith("scene:"):
                 _task_segment(key.split(":", 1)[1], status="RUNNING")
             try:
@@ -4418,7 +4420,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                 log(f"警告：{key} 请求边界证据写入失败：{ex}")
                 ev_rel = None
             state.set(key, fingerprint, "submitted", prompt_id=pid,
-                      request_evidence=ev_rel)  # 再写回 id
+                      request_evidence=ev_rel, **record)  # 再写回 id
             if key.startswith("scene:"):
                 _task_segment(key.split(":", 1)[1], status="SUBMITTED", prompt_id=pid)
             log(f"{key} 已提交：{pid}")
@@ -4443,7 +4445,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                     log(f"警告：{key} 请求边界证据收尾失败：{ex}")
             state.set(key, fingerprint, "completed", file=str(target), prompt_id=pid,
                       request_evidence=ev_rel, output_sha256=out_sha,
-                      res_sig=res_signature(), run_id=run_id)
+                      res_sig=res_signature(), run_id=run_id, **record)
             if key.startswith("scene:"):
                 _task_segment(key.split(":", 1)[1], status="COMPLETED",
                               prompt_id=pid, product=str(target))
@@ -5136,7 +5138,7 @@ def check_user_source_confirmation(sc, rr_doc, state, rr_path, rr_digest, plan_s
 
 
 def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
-                         run_id: str) -> list[str]:
+                         run_id: str, deps: dict | None = None) -> list[str]:
     """把构建期预留的运行时参考帧占位项物化成真实图片路径。
 
     只按 reference-resolution.json 的显式声明执行，Runner 不推断该截哪一帧：
@@ -5146,6 +5148,7 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
       - 可选来源缺失也不静默压缩 Picture/pins 槽序；先修订参考计划。
 
     返回本段最终可用的参考图路径列表（占位路径被替换为截图路径）。
+    ``deps`` 若给出，则记下 {源 Job: 源产物 sha256}：这段是用哪一版上游做出来的。
     """
     sid = str(sc.get("id"))
     ref_files = [str(p) for p in (sc.get("ref_files") or [])]
@@ -5245,6 +5248,8 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
             src_hash = sha256_file(product)
         except OSError as e:
             fail(f"运行时参考帧无法读取源产物哈希：{product}：{e}")
+        if deps is not None:
+            deps[src_job] = src_hash
         cap = match.get("capture") or {}
         mode = str(cap.get("mode") or "end")
         if mode not in ("start", "end", "seconds", "timeline_grid"):
@@ -6254,6 +6259,18 @@ def main():
                 fail("CF 实际实例不满足提交图依赖：\n  - " + "\n  - ".join(blockers))
             log("CF 实际实例：已核对提交图节点类型及关键模型/采样 COMBO；不代表出片已验证")
     state = State()
+    # 上游重跑后，下游要等自己再次运行才会发现已过期；先按运行记录把过期段点名。
+    from run_dependencies import describe, stale_units
+    _stale = stale_units(state.data, BASE)
+    if _stale:
+        _selected = {str(sc.get("id")) for sc in scenes}
+        _outside = [row["id"] for row in _stale if row["id"] not in _selected]
+        log("上游产物已变化，下列段仍是按旧上游生成的，需要重新生成：")
+        for _line in describe(_stale):
+            log("  - " + _line)
+        if _outside:
+            log("  其中不在本次运行范围内、本次不会被更新：" + "、".join(_outside)
+                + "；交付前须把它们纳入运行")
     # 运行时参考帧的权威声明：构建期写下的 reference-resolution.json（只读）。
     # 缺失时 resolve_runtime_refs 自然退化为空操作，旧工程行为不变。
     rr_doc = None
@@ -6380,6 +6397,7 @@ def main():
                     monitor.expected = int(tela_plan.get("expected_windows") or 1)
             smap = scene_map(sc)
             bridge = None
+            deps = {}     # {上游段: 产物 sha256}——这段是用哪一版上游做出来的，随运行记录落盘
             if isinstance(client, TelaCliClient):
                 client.extend_plan = None
             if sc.get("extend_from"):
@@ -6388,6 +6406,7 @@ def main():
                     fail("Extend 缺少已核验的紧邻源段")
                 client.extend_source = Path(outputs[-1])
                 client.extend_plan = bridge
+                deps[bridge["source_job"]] = sha256_file(client.extend_source)
                 log(f"{sid} Extend {bridge}")
             ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] \
                 + [BASE / p for p in (sc.get("ref_files") or [])]
@@ -6409,7 +6428,7 @@ def main():
             if rr_doc:
                 # Visual review is never an execution prerequisite. Actual source
                 # availability, extraction, slot binding and fingerprints remain mandatory.
-                _resolved = resolve_runtime_refs(sc, rr_doc, state, run_id)
+                _resolved = resolve_runtime_refs(sc, rr_doc, state, run_id, deps)
                 ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] + [Path(p) if Path(p).is_absolute() else BASE / p for p in _resolved]
             if mode=="drama" and "subject_definitions:" in str(sc.get("prompt") or ""):
                 import drama_binding
@@ -6431,6 +6450,9 @@ def main():
             # motion_transfer：动作参考视频上传到 CF input 目录（与音频同机制）
             vf = BASE / (sc.get("video_ref") or cfg.get("source_video") or "") \
                 if (sc.get("video_ref") or cfg.get("source_video")) else None
+            if sc.get("video_ref") and vf is not None and vf.is_file():
+                # 引导视频指向别的段的产物（segments/<段>.mp4）时，同样记下用的是哪一版。
+                deps.setdefault(Path(str(sc["video_ref"])).stem, sha256_file(vf))
             # Ref2VA 多引导视频：video_refs 是段级数组，按模板槽序逐位注入 <Video N>
             extra_vids = [BASE / str(p) for p in (sc.get("video_refs") or []) if p]
             for p in extra_vids:
@@ -6759,7 +6781,7 @@ def main():
                         pins=sc.get("pins"), keyframe_until=sc.get("keyframe_until"),
                         kinds=kinds, node_key="video_output", addguide=sc.get("addguide", False),
                         retry_failed=args.retry_failed,
-                        run_id=run_id)
+                        run_id=run_id, deps=deps or None)
             except RuntimeError:
                 feedback("oom" if history_key and getattr(client, "render_oom", False) else "error")
                 raise

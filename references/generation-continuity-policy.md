@@ -9,6 +9,49 @@
 
 ---
 
+## 0. 总则：先有作品，再有生成任务
+
+本节是全部路线共用的一致性总则。首帧、关键帧、运行时截图、长镜头都只是执行手段，不反过来定义作品需要怎样保持一致。
+
+三条原则：
+
+1. **需求不会因为实现方法改变而消失。** 一个段界要不要承接上一段，由导演设计决定——`creative_decisions.boundaries[]` 的 transition 与 camera_relation、storyboard 的 continued_from 与 handoff 文字。把 entry_preparation.method 从 inherit_state 换成 reuse_reference、再补一条 boundary_tradeoff，不会取消这个需求。
+2. **能力不足先做合法适配，不默认降低连续性要求。** 参考图超过工作流槽位时先扩槽：ComfyUI 用 `tools/expand_workflow_image_slots.py` 派生并登记，Tela 用 set_inputs 加槽或换槽数更多的模板；仍不够才在导演设计层合并静态参考。不得为迁就槽位删掉承接上一段的输入，也不得把写好的连续性设计改回独立生成。
+3. **上游产物变了，依赖它的下游必须跟着变。** 运行记录 `.run_state.json` 记下每段生成时所用上游产物的哈希。上游重跑后，运行器点名仍按旧上游生成的下游段，交付门禁以 `E_DEPENDENCY_STALE` 拦截，直到它们重新生成。截图文件更新不等于已生成的下游视频更新了。
+
+段界需求按设计本身解析，三种级别：
+
+| 设计怎么说 | 需要什么 | 最少载体 |
+|---|---|---|
+| `transition.type=hard_cut` | 不用上一段任何画面 | 无；身份、服装、世界仍由静态参考承担 |
+| continued_from、`transition.type=addguide`、build 配置里的 addguide / extend_from | 同一镜头延续 | 真实连续机制：AddGuide、extend、原生首帧或钉帧。一张软参考不够 |
+| 其余：普通参考、换机位、换景别、机位重置、带 handoff 文字 | 表演状态跨段界延续 | 至少一个来自紧邻前段的真实输入：runtime_refs 软参考帧，或原生首帧 / 钉帧 / AddGuide / extend |
+
+换机位、换景别、机位重置都是剪辑决定，不等于表演中断，也不免除表演状态的承接。一张前段截图能承载什么由导演判断，取哪一帧（start / end / seconds / timeline_grid）按需要继承的状态选择，并用 runtime_refs 的 authority 说明用途：脚本只核对来源、时间和绑定关系，不看图，不判断截图里实际有什么。段内分窗（windowed_long_video 的 overlap）只延续这一段自己的窗口，不是段界载体。
+
+四个概念各自成立，不能由一个推断另一个：
+
+| 概念 | 含义 | 由什么承担 |
+|---|---|---|
+| 作品一致性 | 身份、服装、世界、画风等持久事实全片不变 | 参考权责（reference-map；静态参考每段重传）与状态时间轴 |
+| 表演连续性 | 段界两侧的姿态、重心、动量、视线、道具与剧情状态接得上 | 导演设计的段界需求 + 真实载体（runtime_refs / 首尾帧 / 钉帧 / AddGuide / extend） |
+| 镜头连续性 | 同一机位同一镜头不间断 | render_strategy（windowed_long_video）、AddGuide、extend |
+| 生成连续性 | 同一任务内 latent 延续 | 引擎能力；是技术手段，不等于前三种成立 |
+
+声明了状态承接不等于必须同镜头；分段独立生成可以做到表演连续，前提是把前段画面真实送进输入。`one_take=false` 不禁止某个局部用长镜头；`single_pass` 只说明该段单窗，不说明段间是否承接。`per_segment.inherit_from` 与 `inherit_chain` 只是静态参考清单的配置继承，不承接任何段界状态。
+
+一致性依赖不一定来自紧邻前段：第四场回到第一场受伤的人物，承接的是第一场的伤势，不是第三场的末帧；舞蹈第六段回到第一段的机位，可能同时需要第一段的空间参考和第五段的身体状态。持久事实由参考权责与状态时间轴跨全片承担，段界载体只负责这一刀两侧接得上。
+
+每个段界分三种记录，不得互相冒充：
+
+- **计划**：导演声明——boundaries、entry_preparation、handoff 文字、target_state。
+- **绑定**：本次请求实际携带的前段输入——reference-resolution.json 里 type=generated_video_frame 的条目，以及首尾帧、pins、video_ref、extend。
+- **观察**：成片里是否真的接上。由用户或获授权的评审看片判断；AI 不看图时保持“未验证”，不得用计划或绑定代替。
+
+脚本只核对计划与绑定是否一致、绑定与请求是否一致、下游是否仍对得上它用过的上游，永远不输出“画面一致”的结论。
+
+---
+
 ## 1. 先做连续性决策，不要先选技术
 
 **首帧准备从属于连续性与全片导演设计。** 舞蹈通常在全片第一段重点设计特别首帧；后续不是重新开拍，而是按实际动作/剪辑承接。短剧同理按 Scene 时钟、世界状态与表演接续。每个 Job 都有起点，但并非每个起点都需要重构或生图。后续若选择非继承策略，在现有 entry_preparation 中记录 `boundary_tradeoff`；允许用时间轴或派生首图修复、匹配、建立新角度，不能把同一镜头重启为另一套动作。详细合同见 [首帧准备](entry-preparation.md)。
@@ -86,7 +129,7 @@
 4. 这张图与人物图、场景图一起，按普通 `<Picture N>` 送进 Ref2VA 或对应多参考模式，并在提示词里写清它只负责身体状态/道具状态，不继承机位、构图、光线。
 5. 不需要继承身体时，才回到“前部空间参考”：从上一段前部取不超过 2 张，说明只负责空间、陈设、光线、颜色关系。
 6. 段间关系用 `handoff_in` / `handoff_out` 与 `edit_relation` 写人物位置、视线、朝向、道具、情绪、声音状态。
-7. 声明必须落到绑定：`continuity_reference: previous_early_frames` 的决定要写成 `to` 段的 `runtime_refs`（`source_job` 为该前段）；`entry_preparation.method=inherit_state` 的段要有本段 `runtime_refs`（`end` / `seconds` / `timeline_grid`）或其他真实载体。只写决定而不声明，check 阻断。词汇与“计划 / 绑定 / 观察”的区分见 `entry-preparation.md` §1.2。
+7. 声明必须落到绑定：`continuity_reference: previous_early_frames` 的决定要写成 `to` 段的 `runtime_refs`（`source_job` 为该前段）；设计上跨段界延续的段要有本段 `runtime_refs` 或其他段界载体。只写决定而不声明，check 阻断。段界需求级别与三条原则见本文 §0。
 
 **边界**：普通参考图是软约束。它只是补充信息，不锁定目标段，也不能保证 H3 精确复现支撑脚、手位或重心。需要硬锚定时，改用 FL2VA 首尾帧或原生时间码关键帧；如果引擎没有该能力，必须如实说明“只能软参考”，不能宣称硬控制。
 
@@ -347,7 +390,7 @@ this segment's camera, framing, lens, light direction or composition.
 - native_start：仅同一镜头、实际 Tela Ref2VA 原生 pins。runtime_refs 额外写 pin_start=true、capture=end、inherit_camera=true、required=true、authority 含 body_pose。DICI 要求 runtime_ref + timed_keyframe；构建器按实际图片槽编译 frame 0，Runner 将 pins 写进实际请求。不能把不同机位旧图钉到新镜头。硬钉帧不是 latent 连续；实际画质仍待验证。
 - target_keyframe：reference_id 为 reference-map 解析资产键（例如实际登记的 Picture label，重复 label 时带解析后后缀）；对应目标 Shot 的 time_position=0、reference_images 或 native_keyframe，不是普通定妆图。实际绑定到相应 ref_files 或 first_frame；DICI 选择对应 soft_reference / timed_keyframe / first_frame。
 - addguide：CF 真正同镜头且实际接线/时长符合原规则，DICI 必需 addguide_chain。
-- text_only：同场新角度、反应镜头可由导演直接选择并写明理由，不必逐段申请风险豁免；同一不中断镜头仅已明确接受软文字约束漂移风险时使用 user_accepted_risk=true。不覆盖用户硬需求，不自动降级，不称精确视觉连续。
+- text_only：仅描述计划中的状态，不能作为任何连续段界的承接载体，也不再给同场新角度或反应镜头开零视觉输入豁免。需要新的观察角度时，改用 runtime_ref 截取上一段有关状态（capture 可按需要取 start / end / seconds / timeline_grid）、目标段 target_keyframe，或真正的连续机制；不强制所有短剧镜头都使用上一段截图，但文字不能冒充实际生成结果的视觉承接。
 
 依赖真实上一段的 runtime_ref / native_start / addguide 不再需要 AI 视觉验收放行。旧 review_source 字段仅兼容，source_review_required=false；源产物、时长、实际绑定和技术合同仍须检查。Python 截图拼图直接给生成模型，不把图读回 AI；已知错误不得刻意传播，未观察的视觉效果如实未验证。DICI discovery 预览引用，构建核对实际槽；reference-resolution.json 被执行回执绑定。静态绑定不是成片通过。仅用户明确要求时，目标 Job 可声明 continuity_anchor.require_user_source_confirmation=true，使用现有 film-review seam 回执的显式用户确认（见 film-review-policy.md）；默认关闭，旧视觉审核字段不能替代。
 
