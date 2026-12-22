@@ -66,8 +66,12 @@ def log(msg: str) -> None:
     try:
         with LOG_FILE.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
-    except Exception:
-        pass
+    except Exception as ex:
+        try:
+            print(f"[log unavailable: {type(ex).__name__}: {ex}] {line}",
+                  file=sys.stderr, flush=True)
+        except Exception:
+            pass
 
 
 def fail(msg: str) -> None:
@@ -144,6 +148,17 @@ def _task_segment(segment_id: str, **fields) -> None:
             pass
 
 
+def _atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8",
+                       newline: str | None = None) -> None:
+    """同目录唯一临时文件 + 原子替换，失败时不留下半截目标文件。"""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(text, encoding=encoding, newline=newline)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def _control_action() -> str:
     raw = os.environ.get("H3AV_CONTROL_FILE")
     if not raw:
@@ -211,15 +226,18 @@ def bootstrap_environment() -> None:
 
 
 # ---- UI→API 通用转换（用户发错工作流格式时自动纠正） ----
-# ---- UI→API 通用转换器（自 h3_shared/workflow_convert.py）----
-
-import json
-from typing import Any
-
+# ---- UI→API 通用转换器（自 h3_shared/work# ---- UI→API 通用转换器（与 tools/workflow-tools/ui_to_api.py 保持一致）----
 SKIP_TYPES = ("MarkdownNote", "Note")
 WIDGET_TYPES = ("INT", "FLOAT", "STRING", "COMBO", "BOOLEAN", "NUMBER")
-OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "SaveAUDIO",
-                  "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG")
+# 产物类（真正落盘）：CLI 的"有没有产物"只认这一组
+PRODUCT_OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "VHS_VideoCombine", "SaveAUDIO",
+                          "SaveWEBM", "SaveAnimatedWEBP", "SaveAnimatedPNG",
+                          "Save Image (LoraManager)", "SaveImageAdvanced")
+# 预览类在 ComfyUI 里也是 output_node；漏掉会让整张图在孤儿剪除阶段被清空
+# （nunchaku 示例只有 PreviewImage）
+PREVIEW_OUTPUT_CLASSES = ("PreviewImage", "PreviewAny", "PreviewAudio",
+                          "ModelPreviewOverrideKJ", "NF_PreviewSelector")
+OUTPUT_CLASSES = PRODUCT_OUTPUT_CLASSES + PREVIEW_OUTPUT_CLASSES
 # UI 专用 widget（按钮/分隔条/预览/前端种子控制），前端 API 导出也不包含它们
 UI_ONLY_WIDGETS = ("divider", "➕", "🎲", "upload", "videopreview",
                    "control_after_generate", "USE_LAST_SEED")
@@ -231,11 +249,37 @@ def _is_ui_only_widget(name: str) -> bool:
     return name.startswith(UI_ONLY_WIDGETS)
 
 
+def _type_ok(declared, value) -> bool:
+    """名字型 widget 值是否与 INPUT_TYPES 声明的类型相符。
+
+    老工作流的 `widgets_values_named` 可能按旧版 widget 顺序写入（例如把
+    `merge_loras` 存成了 LoRA 语法字符串）。类型不符就不能采信，否则会把
+    值搬到错误的输入上。
+    """
+    if value is None:
+        return True
+    t = str(declared or "").upper()
+    if t == "BOOLEAN":
+        return isinstance(value, bool)
+    if t in ("INT", "FLOAT", "NUMBER"):
+        # 前端有些开关型 widget 声明成 INT 却存 bool（LoraManager Save Image 的
+        # webp_method/jpeg_subsampling），值本身没歧义，不能当错位处理。
+        return isinstance(value, (int, float))
+    if t == "STRING":
+        return isinstance(value, str)
+    if t in ("AUTOCOMPLETE_TEXT_LORAS",):
+        return isinstance(value, str)
+    if t == "LORAS":
+        return (isinstance(value, list)
+                or (isinstance(value, dict) and isinstance(value.get("__value__"), list))
+                or isinstance(value, str))
+    return True
+
+
 def _restore_named_widgets(node: dict, inputs: dict) -> list[str]:
     """纯 widget 节点（widget 未转连线、无 inputs 条目）的值不会被上面循环发出，
     服务端会落到类默认值——UNET/CLIP/VAE 文件名、LoRA 清单、prompt 全丢。
-    按前端导出语义补回 widgets_values_named 里缺失的键；已连线/已发出的键不动。
-    与 tools/workflow-tools/ui_to_api.py 保持一致（tests/test_runner_ui_to_api.py 校验）。"""
+    这里按前端导出语义补回 widgets_values_named 里缺失的键；已连线/已发出的键不动。"""
     named = node.get("widgets_values_named")
     if not isinstance(named, dict):
         return []
@@ -347,6 +391,12 @@ def _resolve(scope: _Scope, nid, slot, typ=None, seen=(), subgraphs: dict | None
                 o, osl, _, _, _ = scope.links[inp["link"]]
                 return _resolve(scope, o, osl, typ, seen + (key,), subgraphs)
         return None
+    if node.get("type") == "Reroute":  # 前端接线柱：后端没有这个节点，必须穿透
+        for inp in node.get("inputs", []):
+            if inp.get("link") is not None:
+                o, osl, _, _, t2 = scope.links[inp["link"]]
+                return _resolve(scope, o, osl, t2 or typ, seen + (key,), subgraphs)
+        return None
     return ("ref", scope.prefix + str(nid), slot)
 
 
@@ -384,12 +434,17 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
     for s in all_scopes:
         for nid, node in s.nodes.items():
             if nid in (-10, -20) or node.get("type") in subgraphs \
-                    or node.get("type") in SKIP_TYPES or node.get("mode") == 4:
+                    or node.get("type") in SKIP_TYPES or node.get("type") == "Reroute" \
+                    or node.get("mode") == 4:
                 continue
             fid = s.prefix + str(nid)
             entry = {"class_type": node.get("type"), "inputs": {}}
             wv = node.get("widgets_values") or []
-            wv_dict = isinstance(wv, dict)   # 新版 ComfyUI：widget 按字段名索引（不是顺序）
+            wv_dict = isinstance(wv, dict)   # 新版 ComfyUI：按 widget 名索引
+            # 前端还会存一份按名字索引的 widget 值；LoraManager 的 autocomplete 隐藏
+            # widget 不占 inputs 槽位，纯按位置会整体错位（loras 拿到 text 的字符串）。
+            wv_named = node.get("widgets_values_named")
+            wv_named = wv_named if isinstance(wv_named, dict) else None
             wi = 0
             for i, inp in enumerate(node.get("inputs", [])):
                 fname = inp.get("name")
@@ -403,12 +458,22 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                     else:
                         entry["inputs"][fname] = r[1]
                 elif inp.get("widget") is not None:
-                    v = wv.get(fname) if wv_dict else (wv[wi] if wi < len(wv) else None)
+                    v = None
+                    named_v = wv_named.get(fname) if wv_named is not None else None
+                    if named_v is not None and _type_ok(inp.get("type"), named_v):
+                        v = named_v
+                    else:
+                        v = wv.get(fname) if wv_dict else (wv[wi] if wi < len(wv) else None)
+                        if named_v is not None:
+                            warns.append(
+                                f"{fid}.{fname} 的名字型 widget 值与声明类型 "
+                                f"{inp.get('type')} 不符，已退回按位置取值；"
+                                f"该文件可能与当前插件版本不同步，建议在 ComfyUI 重新 Export (API)")
                     wi += 1
                     if v is not None:
                         entry["inputs"][fname] = v
             for k in _restore_named_widgets(node, entry["inputs"]):
-                warns.append(f"{fid}.{k} 纯 widget 值已按 UI 底料补回：{str(entry['inputs'][k])[:60]}")
+                warns.append(f"{fid}.{k} 纯 widget 值已按 UI 底料补回，请对照 API 导出确认")
             api[fid] = entry
 
     # 孤儿剪除：从输出节点反推可达集
@@ -424,7 +489,7 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
                 stack2.append(v[0])
     for k in sorted(set(api) - reach):
         api.pop(k)
-    # 断链检测：剪除后仍被存活节点引用的 id（典型 GetNode/SetNode）
+    # 断链检测：剪除/省略后仍被存活节点引用的 id（典型 GetNode/SetNode 全局虚拟节点）
     dangling = {}
     for k, node in api.items():
         for field, v in (node.get("inputs") or {}).items():
@@ -433,12 +498,15 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
     for k, refs in sorted(dangling.items()):
         warns.append(f"[BROKEN REF] 节点 {k} 引用了转换后不存在的节点：{', '.join(refs[:8])}；"
                      f"常见于 GetNode/SetNode 全局虚拟节点，转换产物不可用，请让用户重导无虚拟节点的版本")
-    # 虚拟节点残留：ComfyUI 服务端没有 GetNode/SetNode，残留会导致 POST /prompt 400
+    # 虚拟/自定义节点残留：ComfyUI 服务端没有 GetNode/SetNode 这类全局信号节点，
+    # 它们只能在 UI 运行时由扩展解析。转换产物里残留会直接导致 POST /prompt 400。
     VIRTUAL = {"GetNode", "SetNode", "Reroute", "Note", "MarkdownNote"}
     virtual = [k for k, n in api.items() if n.get("class_type") in VIRTUAL]
     if virtual:
         warns.append(f"[VIRTUAL NODE] 转换产物残留 {len(virtual)} 个 UI 专用/虚拟节点："
-                     f"{', '.join(virtual[:8])}（如 GetNode/SetNode）；请让用户在 ComfyUI 里展开虚拟链路后重新导出")
+                     f"{', '.join(virtual[:8])}（如 GetNode/SetNode）；这些节点在 ComfyUI 执行图里不存在，"
+                     f"提交会被拒或断链。请让用户在 ComfyUI 里展开虚拟链路后重新 Export (API)，"
+                     f"不要直接用这份产物")
     warns.extend(_scope_warns)
     # 去重（保序）：嵌套展开/bypass 诊断在同形节点上可能重复
     seen_w, uniq = set(), []
@@ -447,7 +515,6 @@ def ui_to_api(doc: dict) -> tuple[dict, list[str]]:
             seen_w.add(w)
             uniq.append(w)
     return api, uniq
-
 
 def load_json(path):
     p = Path(path)
@@ -579,8 +646,8 @@ def load_workflow(path):
         api, warns = ui_to_api(doc)
         for w in warns:
             log("  [工作流警告] " + w)
-        if not any(v.get("class_type") in OUTPUT_CLASSES for v in api.values()):
-            fail(f"工作流 {path} 转换后没有输出节点——请在 ComfyUI 里补保存节点后重导出")
+        if not any(v.get("class_type") in PRODUCT_OUTPUT_CLASSES for v in api.values()):
+            fail(f"工作流 {path} 转换后没有保存/产物节点——请在 ComfyUI 里补保存节点后重导出")
         return api
     if not isinstance(doc, dict) or not all(
             isinstance(v, dict) and "class_type" in v for v in doc.values()):
@@ -2129,7 +2196,7 @@ class TelaClient(ComfyClient):
         dst = self.workdir / "chain" / (self._file_key(src.resolve()) + ".png")
         if not dst.is_file():
             dst.parent.mkdir(parents=True, exist_ok=True)
-            tmp = dst.with_name(dst.stem + ".tmp.png")
+            tmp = dst.with_name(f".{dst.stem}.{os.getpid()}.tmp.png")
             # 只解码最后一秒；-update 1 让每帧覆盖同一个文件，落盘的就是末帧
             r = subprocess.run([ff, "-v", "error", "-y", "-sseof", "-1", "-i", str(src),
                                 "-update", "1", str(tmp)], capture_output=True, text=True)
@@ -3043,9 +3110,7 @@ class State:
                      f"删除 .run_state.json 再续跑")
 
     def save(self):
-        tmp = STATE_FILE.with_suffix(".tmp")          # 原子替换（T15）
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, STATE_FILE)
+        _atomic_write_text(STATE_FILE, json.dumps(self.data, ensure_ascii=False, indent=1))
 
     def entry(self, key, fp):
         e = self.data.get(key)
@@ -4316,7 +4381,10 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             fail(f"{key} 已有视频但没有生成来源指纹：{target}；"
                  "不能确认与当前配置一致。核对旧任务后，对该段使用 --force-rerun（先备份再生成）。")
         if res_changed(raw):
-            bak = backup_product(target)
+            try:
+                bak = backup_product(target)
+            except OSError as ex:
+                fail(f"{key} 旧产物备份失败：{ex}；保留现场，不覆盖。")
             if not bak:
                 fail(f"{key} 旧产物备份失败：{target}；保留现场，不覆盖。")
             log(f"{key} 的画幅/清晰度已变（{json.dumps(old_res, ensure_ascii=False)} → "
@@ -4324,7 +4392,10 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                 + (f"；旧产物备份为 {bak.name}" if bak else ""))
         elif changed:
             old_run = raw.get("run_id") or f"seg-{str(raw.get('fingerprint'))[:8]}"
-            arch = archive_product(target, old_run)
+            try:
+                arch = archive_product(target, old_run)
+            except OSError as ex:
+                fail(f"{key} 旧产物归档失败：{ex}；保留现场，不覆盖。")
             if not arch:
                 fail(f"{key} 旧产物归档失败：{target}；保留现场，不覆盖。")
             log(f"{key} 的有效配置已变（指纹 {str(raw.get('fingerprint'))[:8]} → "
@@ -4724,7 +4795,7 @@ def probe_input_dir(input_dir):
     d = Path(input_dir)
     if not d.is_dir():
         return False, f"输入目录不存在：{d}"
-    probe = d / ".h3_input_probe.tmp"
+    probe = d / f".h3_input_probe.{os.getpid()}.tmp"
     try:
         probe.write_bytes(b"ok")
         probe.unlink()
@@ -4775,7 +4846,7 @@ def extract_last_frame(src, dst):
         fail("续接需要 ffmpeg 提取上一段的末帧，但 PATH 里没有 ffmpeg")
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst.with_name(dst.stem + ".tmp.png")
+    tmp = dst.with_name(f".{dst.stem}.{os.getpid()}.tmp.png")
     r = subprocess.run([ff, "-v", "error", "-y", "-sseof", "-1", "-i", str(src),
                         "-update", "1", str(tmp)], capture_output=True, text=True)
     if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 512:
@@ -4809,8 +4880,8 @@ def backup_product(target):
     bak = tp.with_name(tp.stem + ".prev" + tp.suffix)
     try:
         os.replace(str(tp), str(bak))
-    except Exception:
-        return None
+    except OSError as ex:
+        raise OSError(f"无法备份 {tp} -> {bak}: {ex}") from ex
     return bak
 
 
@@ -4863,13 +4934,13 @@ def archive_product(target, run_id: str):
     if not tp.is_file():
         return None
     dst = run_dir(run_id) / _rel_to_base(tp)
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    if dst.exists():
-        dst = dst.with_name(dst.stem + f".{int(time.time())}" + dst.suffix)
     try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.exists():
+            dst = dst.with_name(dst.stem + f".{int(time.time())}" + dst.suffix)
         os.replace(str(tp), str(dst))
-    except Exception:
-        return None
+    except OSError as ex:
+        raise OSError(f"无法归档 {tp} -> {dst}: {ex}") from ex
     return dst
 
 
@@ -5303,7 +5374,7 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
         dst = cap_dir / f"{sid}_{src_job}_{mode}_{cache_key}.png"
         if not dst.is_file() or not _probe_ok(dst):
             cap_dir.mkdir(parents=True, exist_ok=True)
-            tmp = dst.with_name(dst.stem + ".tmp.png")
+            tmp = dst.with_name(f".{dst.stem}.{os.getpid()}.tmp.png")
             tmp.unlink(missing_ok=True)
             if mode == "timeline_grid":
                 try:
@@ -5509,10 +5580,8 @@ def write_last_run(cfg: dict, defaults: dict, size, engine: str,
         doc["delivery"] = dict(delivery_scope(cfg, plan["jobs"]), status="pending")
     task = BASE / "task"
     task.mkdir(parents=True, exist_ok=True)
-    tmp = task / "last-run.json.tmp"
-    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2, default=str),
-                   encoding="utf-8")
-    tmp.replace(task / "last-run.json")
+    _atomic_write_text(task / "last-run.json",
+                       json.dumps(doc, ensure_ascii=False, indent=2, default=str))
 
 
 def verify_skill_preflight():
@@ -6926,9 +6995,7 @@ def main():
         if last.get("execution") != json.loads(json.dumps(plan, default=str)):
             fail("执行期间 last-run.json 已变化，拒绝签发交付记录")
         last["delivery"].update(run_id=run_id, status="merged", file=merged_rel, sha256=sha256_file(final_path))
-        tmp = receipt.with_suffix(".tmp")
-        tmp.write_text(json.dumps(last, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(receipt)
+        _atomic_write_text(receipt, json.dumps(last, ensure_ascii=False, indent=2))
     _task_update(state="completed", phase="done")
     log(f"Run 清单：{RUNS_DIRNAME}/{run_id}/run.json")
     if not args.only_assets and len(scenes) != total_scenes:

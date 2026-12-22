@@ -1,11 +1,21 @@
 """Storyboard continuity tests (split by responsibility from the original module).
 
 No engine is started and no image is opened or judged; backend behavior is mocked."""
+import json
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from storyboard_continuity_support import *  # noqa: F401,F403
+from storyboard_continuity_support import (  # noqa: E402
+    build_story,
+    load_build_module,
+    sp,
+    story_assets,
+    story_plan,
+    story_references,
+)
 
 
 class BuildCompileTests(unittest.TestCase):

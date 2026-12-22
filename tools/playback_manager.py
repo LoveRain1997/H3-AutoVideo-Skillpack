@@ -177,7 +177,7 @@ def build_timeline(project: Path, *, write: bool = False) -> dict:
             chains.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
     interleaved = "".join(f"[v{i}][a{i}]" for i in range(n))
     fc = ";".join(chains) + ";" + interleaved + f"concat=n={n}:v=1:a=1[outv][outa]"
-    tmp = next_file.with_name(next_file.stem + ".tmp.mp4")
+    tmp = next_file.with_name(f".{next_file.name}.{os.getpid()}.tmp.mp4")
     cmd = [ff, "-y", "-v", "error", *inputs, "-filter_complex", fc,
            "-map", "[outv]", "-map", "[outa]",
            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",

@@ -47,9 +47,12 @@ def read_json(path: Path, default=None):
 
 def write_json(path: Path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -815,8 +818,8 @@ def resolve_comfy_url(project: Project, cli_url=None, interactive=True):
         policy.update({"base_url": chosen, "auto_discovery": True})
         try:
             write_json(project.root / "execution-policy.json", policy)
-        except Exception:
-            pass
+        except Exception as ex:
+            print(f"WARN 写入 execution-policy.json 失败：{ex}", file=sys.stderr)
     return chosen
 
 

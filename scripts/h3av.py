@@ -60,6 +60,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -2127,9 +2128,17 @@ def cmd_contract(a) -> int:
                     doc["write_error"] = f"{doc['path']} 已存在；使用 --force 覆盖"
                 else:
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = target.with_name(target.name + ".tmp")
-                    tmp.write_text(doc["content"], encoding="utf-8")
-                    tmp.replace(target)
+                    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.",
+                                                    suffix=".tmp", dir=str(target.parent))
+                    try:
+                        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                            fh.write(doc["content"])
+                        os.replace(tmp_name, target)
+                    finally:
+                        try:
+                            os.unlink(tmp_name)
+                        except FileNotFoundError:
+                            pass
                     doc["written"] = True
                     doc["written_path"] = doc["path"]
         elif sub == "validate":
@@ -2176,6 +2185,7 @@ def cmd_audit_basis(a) -> int:
         import check_deliverables
         result = check_deliverables.audit_basis(root, route)
         import review_coverage
+        scope = None
         if route in ("dance", "drama", "motion_transfer", "galgame") and result.get("review_targets"):
             scope = review_coverage.review_scope(root, result, route)
             result["review_scope"] = {k: scope.get(k) for k in
@@ -2186,7 +2196,8 @@ def cmd_audit_basis(a) -> int:
                 result["review_scope"]["tampered"] = len(scope["evidence"].get("tampered") or [])
                 result["review_scope"]["unverified"] = len(scope["evidence"].get("unverified") or [])
         if getattr(a, "sync", False):
-            result["sync"] = review_coverage.sync_pending(root, result)
+            result["sync"] = review_coverage.sync_pending(
+                root, result, evidence=(scope or {}).get("evidence"))
         else:
             result["migration_decision"] = review_coverage.migration_decision(root, result)
         _metric(root, "audit_basis", route=route, synced=bool(getattr(a, "sync", False)),

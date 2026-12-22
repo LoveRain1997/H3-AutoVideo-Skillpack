@@ -6,6 +6,9 @@ import json
 import re
 from pathlib import Path
 
+from h3_rules import prompt_contract
+import runtime_paths
+
 INDEPENDENT_VIDEO_ROUTES = frozenset({"dance", "drama"})
 REQUEST_ROLE = "prompt_art_review/v2"
 LEGACY_REQUEST_ROLE = "prompt_art_review/v1"
@@ -996,6 +999,21 @@ AUDIT_REL = "task/prompt-audit.md"
 AUDIT_TEMPLATE_REL = "templates/prompt-audit.template.md"
 
 
+def _prune_audit_backups(path: Path, keep: int = 3) -> None:
+    """Keep only the newest few content-addressed audit backups."""
+    backups = []
+    for p in path.parent.glob(path.stem + ".*.bak"):
+        try:
+            backups.append((p.stat().st_mtime, p))
+        except OSError:
+            continue
+    for _, old in sorted(backups, key=lambda item: item[0], reverse=True)[keep:]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+
+
 def _atomic_write_preserving(raw: bytes, path: Path, data: str):
     """Backup the old bytes, write via temp file, guard concurrent writes."""
     import tempfile
@@ -1005,6 +1023,7 @@ def _atomic_write_preserving(raw: bytes, path: Path, data: str):
             f.write(raw)
     if backup.read_bytes() != raw:
         raise ValueError("备份内容不一致")
+    _prune_audit_backups(path)
     if b"\r\n" in raw:
         data = data.replace("\n", "\r\n")
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
@@ -1081,10 +1100,7 @@ def init_audit(root, basis: dict) -> dict:
             continue
         out_lines.append(line)
     content = "\n".join(out_lines) + "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    tmp.replace(path)
+    runtime_paths.atomic_write_if_changed(path, content)
     return {"created": True, "path": AUDIT_REL, "batch": batch,
             "note": "初始化仅生成技术外壳（路径、哈希、批次范围）；评审方式/调用证据/结论须实际审核后由 AI 填写。"}
 
@@ -1111,9 +1127,10 @@ def migration_decision(root, basis, *, evidence=None) -> dict:
         return {"status": "REVIEW_REQUIRED", "reasons": ["audit_receipt_malformed"],
                 "mechanical": [], "semantic": ["audit_receipt_malformed"]}
 
+    head_fields = prompt_contract.parse_audit_fields(head)
+
     def head_value(label):
-        m = re.search(rf"(?m)^[ \t-]*{label}[ \t]*[:：][ \t]*(.*)$", head)
-        return m[1].strip() if m else None
+        return head_fields.get(label)
 
     comp = basis.get("basis_components") or {}
     old_design = head_value("设计依据 SHA256")
@@ -1171,7 +1188,7 @@ def migration_decision(root, basis, *, evidence=None) -> dict:
             "mechanical": sorted(set(mechanical)), "semantic": sorted(set(semantic))}
 
 
-def sync_pending(root, basis, *, create_missing: bool = True):
+def sync_pending(root, basis, *, create_missing: bool = True, evidence=None):
     """Refresh canonical audit rows, adjust coverage, never transfer a verdict.
 
     - missing audit file → initialize from template, then register the pending batch
@@ -1183,7 +1200,7 @@ def sync_pending(root, basis, *, create_missing: bool = True):
     path = root / AUDIT_REL
     if basis.get("review_receipt_path") != AUDIT_REL or path.resolve() != path:
         raise ValueError("仅支持工程内视频 prompt-audit.md")
-    pre_migration = migration_decision(root, basis) if path.is_file() else {
+    pre_migration = migration_decision(root, basis, evidence=evidence) if path.is_file() else {
         "status": "REVIEW_REQUIRED", "reasons": ["audit_receipt_missing"],
         "mechanical": [], "semantic": ["audit_receipt_missing"]}
     targets = basis.get("review_targets")
@@ -1235,9 +1252,10 @@ def sync_pending(root, basis, *, create_missing: bool = True):
         head = head[:anchor.end()] + f"\n{label}：{value}" + head[anchor.end():]
         return True
 
+    head_fields = prompt_contract.parse_audit_fields(head)
+
     def head_value(label):
-        m = re.search(rf"(?m)^[ \t-]*{label}[ \t]*[:：][ \t]*(.*)$", head)
-        return m[1].strip() if m else None
+        return head_fields.get(label)
 
     comp = basis.get("basis_components") or {}
     new_design_comp = comp.get("design_sha256")
@@ -1271,7 +1289,7 @@ def sync_pending(root, basis, *, create_missing: bool = True):
     ev = None
     if basis.get("route") in INDEPENDENT_VIDEO_ROUTES and not design:
         try:
-            ev = evaluate_evidence(root, basis["route"], basis)
+            ev = evidence if evidence is not None else evaluate_evidence(root, basis["route"], basis)
             historical_bases = set(ev.get("historical_bases") or ())
             valid_coverage = set(ev.get("coverage") or ())
         except (OSError, ValueError, TypeError, KeyError, AttributeError):

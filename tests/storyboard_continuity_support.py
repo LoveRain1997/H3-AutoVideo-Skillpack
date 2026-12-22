@@ -27,6 +27,14 @@ from test_action_previsualization import load_build_module, sha, write_png  # no
 AUTHORITY = "Reference authority (binding contract, compiler-applied)"
 NEVER_UPSTREAM = "Camera: framing, camera position and screen-space composition follow the director's still "
 
+__all__ = (
+    "AUTHORITY", "FakeBackend", "NEVER_UPSTREAM", "REPO", "build_story",
+    "director_scene", "iea", "issues_codes", "load_build_module", "load_json",
+    "plan_item", "reference", "run_of", "sc", "sha", "shot", "sp", "state",
+    "story_assets", "story_plan", "story_references", "visual_deps",
+    "write_png", "write_project", "write_prompts",
+)
+
 
 def load_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))

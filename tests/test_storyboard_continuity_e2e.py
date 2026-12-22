@@ -1,11 +1,30 @@
 """Storyboard continuity tests (split by responsibility from the original module).
 
 No engine is started and no image is opened or judged; backend behavior is mocked."""
+import importlib.util
 import sys
+import tempfile
+import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from storyboard_continuity_support import *  # noqa: F401,F403
+from storyboard_continuity_support import (  # noqa: E402
+    FakeBackend,
+    NEVER_UPSTREAM,
+    build_story,
+    issues_codes,
+    load_json,
+    plan_item,
+    run_of,
+    sha,
+    sp,
+    story_assets,
+    story_plan,
+    story_references,
+    visual_deps,
+    write_prompts,
+)
 
 
 @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")

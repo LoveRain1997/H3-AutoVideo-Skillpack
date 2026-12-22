@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -71,12 +72,46 @@ def backup_file(project: Path, src: Path, txn: str | None = None,
     return dst
 
 
-def _is_old_template(repo: Path, dst: Path, src: Path) -> bool:
+_RAW_BLOB = re.compile(r"^:\d{6} \d{6} ([0-9a-f]+) ([0-9a-f]+)")
+
+
+def _git(repo: Path, *args: str) -> str:
     try:
-        import verify_task_scaffold as vts
-        return bool(vts.is_untouched_older_template(repo, dst, src))
-    except Exception:
+        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout if r.returncode == 0 else ""
+
+
+def is_untouched_older_template(repo: Path, dst: Path, template: Path) -> bool:
+    """工程里的文件与当前模板不一致时，判断它是不是某个旧版模板的原样副本。
+
+    模板随仓库升级而变，从旧版模板原样复制出来的工程文件因此「与模板不一致」，但没有人手改它。
+    只有 skillpack 是 git 仓库、且该文件与历史上某一版模板是同一个 blob 时才下这个结论；
+    判断不了返回 False，由调用方用不指认手改的措辞。
+    """
+    try:
+        rel = template.relative_to(repo).as_posix()
+    except ValueError:
         return False
+    # --no-abbrev：raw 行默认只给 7 位缩写 blob 号，和 hash-object 的全号比不上
+    log = _git(repo, "log", "--all", "--raw", "--no-abbrev", "--format=%H", "--", rel)
+    seen: set[str] = set()
+    for line in log.splitlines():
+        m = _RAW_BLOB.match(line)
+        if m:
+            seen.update(m.groups())
+    seen.discard("0" * 40)
+    if not seen:
+        return False
+    # --path 让 git 按模板路径的换行规则归一后再算 blob，和仓库里存的一致
+    blob = _git(repo, "hash-object", f"--path={rel}", str(dst)).strip()
+    return bool(blob) and any(blob.startswith(s) for s in seen)
+
+
+def _is_old_template(repo: Path, dst: Path, src: Path) -> bool:
+    return is_untouched_older_template(repo, dst, src)
 
 
 def plan_runtime(project: Path, repo: Path = REPO) -> dict:

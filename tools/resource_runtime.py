@@ -30,6 +30,8 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
+import runtime_paths
+
 POLICIES = ("auto", "wait", "fail_fast", "parallel")
 LEGACY_POLICY_ALIASES = {"automatic": "auto", "fail-fast": "fail_fast", "waiting": "wait"}
 
@@ -572,9 +574,8 @@ def merge_receipt(folder, extra):
     if not isinstance(data, dict):
         return False
     data.update(extra)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    runtime_paths.atomic_write_if_changed(
+        path, json.dumps(data, ensure_ascii=False, indent=2))
     return True
 
 

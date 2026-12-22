@@ -433,7 +433,7 @@ python scripts/h3av.py doctor
 
 ### 0.30.0：渐进式 Agent 架构重构
 
-本版以根 SKILL.md 和 task next 为唯一创作引导，专业原文按阶段/问题读取；实际执行仍按逐 Job DICI 和真实工作流合同。只做设计、提示词不需安装引擎。旧全文阅读回执、旧引擎锁、切换引擎入口和全量 pytest 已退役。
+本版以根 SKILL.md 和 task next 为唯一创作引导，专业原文按阶段/问题读取；实际执行仍按逐 Job DICI 和真实工作流合同。只做设计、提示词不需安装引擎。旧全文阅读回执、旧引擎锁和切换引擎入口已退役；离线测试套件保留，使用 `python scripts/h3av.py test --all` 或 `python -m unittest discover -s tests` 执行。
 
 **升级已有安装：** 先备份工程和用户修改，停止活动任务。Git 用户更新完整仓库，ZIP 用户换完整解压目录。DSH 用户执行 `python scripts/h3av.py install-dsh`（或原 bat/sh）；若报告冲突，核对后把冲突的旧宿主副本移到 skills 目录之外的备份，再运行安装，重启宿主。安装不会覆盖已有修改；源仓库始终是权威。
 
@@ -443,7 +443,7 @@ python scripts/h3av.py doctor
 
 遇到问题请提交 [GitHub Issue](https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/issues)，附上 Skillpack 版本、AI 宿主、操作系统、GPU、引擎版本、出错阶段、复现步骤及必要日志。不要上传 API Key、私人素材或包含敏感信息的完整配置。
 
-开发者只需执行 `python scripts/h3av.py test` 做轻量离线 CLI 冒烟。旧全量 pytest、测试影响映射及专用测试素材已退役。实际工程仍用 `task next`、`check`、能力解析与执行预检验证；独立 AI 行为和真实生成须另外验收。冒烟通过不是最终验收。
+开发者可用 `python scripts/h3av.py test` 做轻量离线 CLI 冒烟；完整离线测试套件使用 `python scripts/h3av.py test --all`（或 `python -m unittest discover -s tests`）。实际工程仍用 `task next`、`check`、能力解析与执行预检验证；独立 AI 行为和真实生成须另外验收。冒烟通过不是最终验收。
 
 ---
 

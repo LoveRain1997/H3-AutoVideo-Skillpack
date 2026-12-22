@@ -362,8 +362,13 @@ def start_task(project: Path, *, task_id: str | None = None,
     try:
         worker = _spawn_worker(project, folder / "task-state.json")
     except Exception as ex:
-        update_state(folder / "task-state.json", state="failed", error=str(ex),
-                     finished_at=now())
+        state = {"state": "failed", "error": str(ex), "finished_at": now()}
+        try:
+            update_state(folder / "task-state.json", **state)
+        except Exception as state_ex:
+            print(f"# task {task_id} failed to persist spawn error: "
+                  f"{type(state_ex).__name__}: {state_ex}; original={type(ex).__name__}: {ex}",
+                  file=sys.stderr, flush=True)
         raise TaskError(f"启动任务 worker 失败：{ex}") from ex
     update_state(folder / "task-state.json", worker_pid=worker)
     return read_state(folder / "task-state.json")
@@ -468,16 +473,22 @@ def _worker(state_file: Path) -> int:
             log.write(f"# task {task_id} {final} exit={rc} at {now()}\n")
         return 0 if final == "completed" else 1
     except Exception as ex:
+        original = f"{type(ex).__name__}: {ex}"
+        fallback_errors = []
         try:
-            update_state(state_file, state="failed", phase="done", error=str(ex),
+            update_state(state_file, state="failed", phase="done", error=original,
                          finished_at=now())
-        except Exception:
-            pass
+        except Exception as state_ex:
+            fallback_errors.append(f"state={type(state_ex).__name__}: {state_ex}")
         try:
             with log_file.open("a", encoding="utf-8", errors="replace") as log:
-                log.write(f"# worker error: {type(ex).__name__}: {ex}\n")
-        except Exception:
-            pass
+                log.write(f"# worker error: {original}\n")
+        except Exception as log_ex:
+            fallback_errors.append(f"log={type(log_ex).__name__}: {log_ex}")
+        if fallback_errors:
+            print(f"# task {task_id} worker failed: {original}; "
+                  f"fallback errors: {'; '.join(fallback_errors)}",
+                  file=sys.stderr, flush=True)
         if proc and proc.poll() is None:
             _kill_tree(int(proc.pid))
         return 1
