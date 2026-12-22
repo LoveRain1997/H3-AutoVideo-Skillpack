@@ -1342,7 +1342,7 @@
             "addguide",
             "hard_cut"
           ],
-          "description": "可选。普通接缝不填或填 normal_reference：用上一段前部最多 2 张普通参考图 + handoff/剪辑设计，不取尾帧。只有同一个不中断镜头且总时长 >15 秒才填 addguide，并要求工作流真实接通 MiniMaxH3AddGuide。hard_cut 不使用上一段任何画面。旧值 tail_frame_chain / keyframe_reconstruction 已废弃，按 references/generation-continuity-policy.md 迁移。"
+          "description": "可选。普通接缝不填或填 normal_reference：用上一段前部最多 2 张普通参考图 + handoff/剪辑设计，不取尾帧。只有同一个不中断镜头且总时长 >15 秒才填 addguide，并要求工作流真实接通 MiniMaxH3AddGuide。hard_cut 只是剪辑方式，不自动免除表演/世界状态承接；是否承接由本计划的状态/时间与 handoff 决定。旧值 tail_frame_chain / keyframe_reconstruction 已废弃，按 references/generation-continuity-policy.md 迁移。"
         },
         "reference_ids": {
           "type": "array",
