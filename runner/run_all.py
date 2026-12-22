@@ -95,6 +95,24 @@ def _task_state_file() -> Path | None:
     return Path(raw) if raw else None
 
 
+def _atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8",
+                       newline: str | None = None) -> None:
+    """同目录进程唯一临时文件 + 原子替换，失败时不留下半截目标文件。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix="." + path.name + ".", suffix=".tmp",
+                                    dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding=encoding, newline=newline) as fh:
+            fh.write(text)
+        os.replace(tmp_name, path)
+    finally:
+        try:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+        except OSError:
+            pass
+
+
 def _task_update(**fields) -> None:
     """只更新 TaskController 给的状态文件；没有 task 环境时是 no-op。"""
     path = _task_state_file()
@@ -106,16 +124,11 @@ def _task_update(**fields) -> None:
         return
     data.update(fields)
     data["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
-                       encoding="utf-8", newline="\n")
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
+        _atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                           encoding="utf-8", newline="\n")
+    except OSError as exc:
+        print(f"[task-state] update failed: {exc}", file=sys.stderr)
 
 
 def _task_segment(segment_id: str, **fields) -> None:
@@ -136,27 +149,11 @@ def _task_segment(segment_id: str, **fields) -> None:
     old["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
     segments[segment_id] = old
     data["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
-                       encoding="utf-8", newline="\n")
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
-
-
-def _atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8",
-                       newline: str | None = None) -> None:
-    """同目录唯一临时文件 + 原子替换，失败时不留下半截目标文件。"""
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        tmp.write_text(text, encoding=encoding, newline=newline)
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
+        _atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                           encoding="utf-8", newline="\n")
+    except OSError as exc:
+        print(f"[task-state] segment update failed: {exc}", file=sys.stderr)
 
 
 def _control_action() -> str:

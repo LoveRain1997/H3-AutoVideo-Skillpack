@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -75,49 +76,109 @@ def backup_file(project: Path, src: Path, txn: str | None = None,
 _RAW_BLOB = re.compile(r"^:\d{6} \d{6} ([0-9a-f]+) ([0-9a-f]+)")
 
 
-def _git(repo: Path, *args: str) -> str:
+def _git_run(repo: Path, *args: str) -> tuple[bool, str, str]:
+    """Return (ok, stdout, error). Never collapse execution failures into empty output."""
     try:
-        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return r.stdout if r.returncode == 0 else ""
+        proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, "", f"{type(exc).__name__}: {exc}"
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip().replace("\n", " ")[:240]
+        return False, "", f"git exited {proc.returncode}: {detail or 'no diagnostic output'}"
+    return True, proc.stdout, ""
 
 
-def is_untouched_older_template(repo: Path, dst: Path, template: Path) -> bool:
+def _load_template_histories(repo: Path, rels: list[str],
+                             cache: dict[str, dict] | None = None) -> dict[str, dict]:
+    """Fetch blob histories for all requested template paths in one git log call."""
+    cache = cache if cache is not None else {}
+    missing = sorted({rel for rel in rels if rel not in cache})
+    if missing:
+        ok, output, error = _git_run(repo, "log", "--all", "--raw", "--no-abbrev", "--format=%H", "--", *missing)
+        if not ok:
+            for rel in missing:
+                cache[rel] = {"ok": False, "blobs": set(), "error": error}
+        else:
+            blobs_by_rel = {rel: set() for rel in missing}
+            for line in output.splitlines():
+                if not _RAW_BLOB.match(line):
+                    continue
+                parts = line.split("\t")
+                if len(parts) < 2:
+                    continue
+                for path in parts[1:]:
+                    if path in blobs_by_rel:
+                        for blob in _RAW_BLOB.match(line).groups():
+                            if blob != "0" * 40:
+                                blobs_by_rel[path].add(blob)
+            for rel in missing:
+                cache[rel] = {"ok": True, "blobs": blobs_by_rel[rel], "error": ""}
+    return {rel: cache[rel] for rel in rels}
+
+
+def template_provenance(repo: Path, dst: Path, template: Path, *,
+                        history_cache: dict[str, dict] | None = None) -> dict:
+    """Classify a project copy against the template's git history.
+
+    status:
+      old_template  unchanged copy of an earlier template revision
+      user_modified template history is readable and the copy differs from it
+      unverifiable  git history/hash failed; reason keeps the concrete diagnostic
+    """
+    try:
+        repo = Path(repo).resolve()
+        rel = Path(template).resolve().relative_to(repo).as_posix()
+    except ValueError:
+        return {"old_template": False, "status": "unverifiable", "reason": "template path is outside repo"}
+    history = _load_template_histories(repo, [rel], history_cache)[rel]
+    if not history["ok"]:
+        return {"old_template": False, "status": "unverifiable", "reason": history["error"]}
+    if not history["blobs"]:
+        return {"old_template": False, "status": "user_modified", "reason": "template has no committed history for this path"}
+    # --path 让 git 按模板路径的换行规则归一后再算 blob，和仓库里存的一致
+    ok, output, error = _git_run(repo, "hash-object", f"--path={rel}", str(dst))
+    blob = output.strip() if ok else ""
+    if not ok or not blob:
+        return {"old_template": False, "status": "unverifiable",
+                "reason": error or "git hash-object returned no blob id"}
+    if any(blob.startswith(seen) for seen in history["blobs"]):
+        return {"old_template": True, "status": "old_template", "reason": ""}
+    return {"old_template": False, "status": "user_modified", "reason": ""}
+
+
+def prefetch_template_histories(repo: Path, templates: list[Path],
+                                cache: dict[str, dict] | None = None) -> dict[str, dict]:
+    rels = []
+    for template in templates:
+        try:
+            rels.append(template.resolve().relative_to(Path(repo).resolve()).as_posix())
+        except ValueError:
+            continue
+    return _load_template_histories(Path(repo).resolve(), rels, cache)
+
+
+def is_untouched_older_template(repo: Path, dst: Path, template: Path, *,
+                                history_cache: dict[str, dict] | None = None) -> bool:
     """工程里的文件与当前模板不一致时，判断它是不是某个旧版模板的原样副本。
 
     模板随仓库升级而变，从旧版模板原样复制出来的工程文件因此「与模板不一致」，但没有人手改它。
     只有 skillpack 是 git 仓库、且该文件与历史上某一版模板是同一个 blob 时才下这个结论；
     判断不了返回 False，由调用方用不指认手改的措辞。
     """
-    try:
-        rel = template.relative_to(repo).as_posix()
-    except ValueError:
-        return False
-    # --no-abbrev：raw 行默认只给 7 位缩写 blob 号，和 hash-object 的全号比不上
-    log = _git(repo, "log", "--all", "--raw", "--no-abbrev", "--format=%H", "--", rel)
-    seen: set[str] = set()
-    for line in log.splitlines():
-        m = _RAW_BLOB.match(line)
-        if m:
-            seen.update(m.groups())
-    seen.discard("0" * 40)
-    if not seen:
-        return False
-    # --path 让 git 按模板路径的换行规则归一后再算 blob，和仓库里存的一致
-    blob = _git(repo, "hash-object", f"--path={rel}", str(dst)).strip()
-    return bool(blob) and any(blob.startswith(s) for s in seen)
+    return bool(template_provenance(repo, dst, template, history_cache=history_cache)["old_template"])
 
 
-def _is_old_template(repo: Path, dst: Path, src: Path) -> bool:
-    return is_untouched_older_template(repo, dst, src)
+def _is_old_template(repo: Path, dst: Path, src: Path, *,
+                     history_cache: dict[str, dict] | None = None) -> bool:
+    return is_untouched_older_template(repo, dst, src, history_cache=history_cache)
 
 
 def plan_runtime(project: Path, repo: Path = REPO) -> dict:
     project = Path(project).resolve()
     repo = Path(repo).resolve()
     rows = []
+    stale_templates = []
     for rel, src_rel in RUNTIME_FILES.items():
         src = repo / src_rel
         if not src.is_file():
@@ -125,18 +186,31 @@ def plan_runtime(project: Path, repo: Path = REPO) -> dict:
         dst = project / rel
         row = {"path": rel, "source": src_rel, "exists": dst.is_file(),
                "up_to_date": False, "status": "missing", "user_modified": False,
-               "old_template": False}
+               "old_template": False, "template_provenance": "not_checked",
+               "provenance_note": ""}
         if dst.is_file():
             same = _sha(dst) == _sha(src)
             row["up_to_date"] = same
             if same:
                 row["status"] = "current"
+                row["template_provenance"] = "current"
             else:
                 row["status"] = "outdated"
-                old = _is_old_template(repo, dst, src)
-                row["old_template"] = old
-                row["user_modified"] = not old
+                row["_template"] = src
+                stale_templates.append(src)
         rows.append(row)
+    history_cache: dict[str, dict] = {}
+    if stale_templates:
+        prefetch_template_histories(repo, stale_templates, history_cache)
+    for row in rows:
+        src = row.pop("_template", None)
+        if src is None:
+            continue
+        provenance = template_provenance(repo, project / row["path"], src, history_cache=history_cache)
+        row["old_template"] = bool(provenance["old_template"])
+        row["user_modified"] = not row["old_template"]
+        row["template_provenance"] = provenance["status"]
+        row["provenance_note"] = provenance["reason"]
     return {"project": str(project), "repo": str(repo), "files": rows,
             "preserved_config": [p for p in PRESERVED_CONFIG if (project / p).exists()]}
 
@@ -169,9 +243,18 @@ def sync_runtime(project: Path, *, repo: Path = REPO, apply: bool = True) -> dic
         if dst.is_file():
             backup = backup_file(project, dst, txn).relative_to(project).as_posix()
         dst.parent.mkdir(parents=True, exist_ok=True)
-        tmp = dst.with_name(f".{dst.name}.{os.getpid()}.tmp")
-        shutil.copyfile(src, tmp)
-        os.replace(tmp, dst)
+        fd, tmp_name = tempfile.mkstemp(prefix="." + dst.name + ".", suffix=".tmp",
+                                        dir=str(dst.parent))
+        os.close(fd)
+        try:
+            shutil.copyfile(src, tmp_name)
+            os.replace(tmp_name, dst)
+        finally:
+            try:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
+            except OSError:
+                pass
         after = _sha(dst)
         verified = after == _sha(src)
         ok = ok and verified
@@ -185,10 +268,20 @@ def sync_runtime(project: Path, *, repo: Path = REPO, apply: bool = True) -> dic
                    verification={"ok": ok, "checked": len(entries)})
     receipt_dir = project / ".h3-autovideo" / "sync-receipts"
     receipt_dir.mkdir(parents=True, exist_ok=True)
-    (receipt_dir / f"{txn}.json").write_text(
-        json.dumps(receipt, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8", newline="\n")
-    receipt["receipt"] = (receipt_dir / f"{txn}.json").relative_to(project).as_posix()
+    receipt_path = receipt_dir / f"{txn}.json"
+    fd, tmp_name = tempfile.mkstemp(prefix="." + receipt_path.name + ".", suffix=".tmp",
+                                    dir=str(receipt_dir))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n")
+        os.replace(tmp_name, receipt_path)
+    finally:
+        try:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+        except OSError:
+            pass
+    receipt["receipt"] = receipt_path.relative_to(project).as_posix()
     return receipt
 
 

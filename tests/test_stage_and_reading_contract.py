@@ -156,6 +156,55 @@ class StageTransactionTests(unittest.TestCase):
             path.unlink()
             self.assertEqual(lc.check_changed(root, "dance")["state"], "BLOCKED")
 
+
+class AdvanceStopReasonAndContextTests(unittest.TestCase):
+    def test_advance_attaches_task_context_without_second_query(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "design_only"})
+            result = project_cli.advance_stage(root)
+            self.assertEqual(result["stop_reason"], "NEEDS_SOURCE_READING")
+            task = result["task"]
+            self.assertTrue(task["objective"])
+            self.assertIn("stage_context", task)
+            self.assertTrue(task["required_outputs"])
+            self.assertIn("commands", task)
+
+    def test_mechanical_design_failure_is_internal_error_not_creative_decision(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "design_only"})
+            with patch.object(project_cli, "_design_transaction", side_effect=OSError("disk full")):
+                result = project_cli.advance_stage(root)
+            self.assertEqual(result["stop_reason"], "INTERNAL_ERROR")
+            self.assertTrue(result["issues"][0]["mechanical"])
+            self.assertIn("task", result)
+
+    def test_unclassified_action_never_defaults_to_creative_decision(self):
+        import project_cli
+        result = project_cli._advance_result({"action": "NEW_UNMAPPED_ACTION", "next_query": "q"}, False)
+        self.assertEqual(result["stop_reason"], "INTERNAL_ERROR")
+        self.assertEqual(result["issues"][0]["code"], "E_ADVANCE_ACTION_UNCLASSIFIED")
+
+    def test_drama_audio_probe_runs_direct_timing_and_produce_preview_read_only(self):
+        import project_cli
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "project.manifest.json", {"mode": "drama", "delivery_scope": "design_only"})
+            plan = root / "task/drama/drama-plan.json"
+            plan.parent.mkdir(parents=True)
+            shutil.copyfile(REPO / "examples/drama/drama-plan.example.json", plan)
+            before = plan.read_bytes()
+            probe = project_cli._drama_audio_probe(root)
+            self.assertEqual(probe["status"], "READ")
+            self.assertEqual(probe["direct"]["strategy"], "native_av")
+            self.assertTrue(probe["timing"]["needs_revision"])
+            self.assertEqual(probe["produce"]["status"], "PREVIEW")
+            self.assertEqual(plan.read_bytes(), before)
+
 class ReadingExecutionTests(unittest.TestCase):
     def test_execution_card_is_bounded_and_index_only(self):
         with tempfile.TemporaryDirectory() as d:

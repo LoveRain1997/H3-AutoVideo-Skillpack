@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 7087,
-      "sha256": "45c538d62b5799cf6e16d1e9c21dbea7972f66f3a05dd8ffce0d79beda0219b8"
+      "bytes": 7651,
+      "sha256": "f559137748e708955589b5f55c710ae1ec8aa11460d0b72d2db8be94e1d6efb6"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
@@ -57,8 +57,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 1259,
-      "sha256": "f96498bab6b8ddbfb591492c0a557499f72118e4466025604ca828b7ce649016"
+      "bytes": 1525,
+      "sha256": "1d954d0f46ccda0220cb8734465b75f8e133925f5dc286463dadcb53f409e74a"
     },
     {
       "path": "CLAUDE.md",
@@ -132,8 +132,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 5095,
-      "sha256": "af90f69bac348443a3f4b0ac56aa268c2a8413548aee0f715b11ef1aaf67d212"
+      "bytes": 5595,
+      "sha256": "258f276ec84527fb0ed0cc9e9d8dc95a02ceae9bb4bcdc77538247af00d0ca35"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -157,8 +157,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 74118,
-      "sha256": "e2bb11e98aff26815d77a5db2f01dea46955fbe1391b9c1b2afbc3a3a8753bbf"
+      "bytes": 74819,
+      "sha256": "6746fc4ed79c70c4bba3a9543ab8df961ae9d9299564239da9d34cb978b23e1c"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1372,8 +1372,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 372098,
-      "sha256": "d4345be8f84c571d1b4a17dfda09d206662979488e76c4f636607b07bfc52190"
+      "bytes": 372191,
+      "sha256": "47bef85d405aa2e9ba43bd119b61af31070af86f1218e1d856ea33cee25efa5b"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2487,8 +2487,8 @@
     },
     {
       "path": "tests/test_runtime_sync_task_state.py",
-      "bytes": 3513,
-      "sha256": "968f16b2808e110d04f7293e57c395ffd619ccefac8fceb1a14d403dfd462126"
+      "bytes": 8473,
+      "sha256": "01743511fc75a94047601e22ec234734130843bb281a31b116f2529098425c0a"
     },
     {
       "path": "tests/test_shot_index_board.py",
@@ -2502,8 +2502,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 21954,
-      "sha256": "156fae4a12e16c0a3e2739a6ca5bf2feb0cba5558fb0dbab0a140c54b41a6aa7"
+      "bytes": 24568,
+      "sha256": "6dcec8b555cdf653b5293100f95af83a64474879e4dc4ce3c139de1baee68b50"
     },
     {
       "path": "tests/test_storyboard_continuity_build.py",
@@ -2572,13 +2572,13 @@
     },
     {
       "path": "tools/asset_manager.py",
-      "bytes": 15884,
-      "sha256": "386fc4ee2707748d46914d6325dbcf84a6e621bd0c707897692e97102b196807"
+      "bytes": 16014,
+      "sha256": "ade27dcdbf73f94b45dfa7459ee7a427a86b6187411ff5583d1c156da6e648ff"
     },
     {
       "path": "tools/asset_resolver.py",
-      "bytes": 20098,
-      "sha256": "3dcc6286672d982f46414a2d9536532bb47b7adff6c1c1105405258578019ca6"
+      "bytes": 20428,
+      "sha256": "2166e1e17b59a1758017e6580a405333db1f4053bc8c653e7ea5f90a1befb3ac"
     },
     {
       "path": "tools/audio-lyric-splitter/SKILL.md",
@@ -3367,8 +3367,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 194954,
-      "sha256": "73a45d66d5d2a3ffb79f702e293ca9f0d6d817864650ab1f235551be3d3d66dc"
+      "bytes": 201508,
+      "sha256": "5db243bfdb1285db54269f1e153dfd74723cb3b8877333c98c5e1a232240edc4"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3392,8 +3392,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 76742,
-      "sha256": "6a9b78ee8186721c9aced4dae09ff805e7feed4fc53bf228512384943f6bd0a6"
+      "bytes": 76850,
+      "sha256": "6928c65cbe2e11adad15db9462d4146faeba6283b2832092ae6201bc64348564"
     },
     {
       "path": "tools/review_receipt.py",
@@ -3427,8 +3427,8 @@
     },
     {
       "path": "tools/runtime_sync.py",
-      "bytes": 8168,
-      "sha256": "a5d20c0f26c349b3308f9cabcb01f8c364fc38d50c12e943710de940f8ac7e35"
+      "bytes": 12838,
+      "sha256": "682b1b8dc3027149e6ceb02eeb0f1310914bf8e8c53cecfbac6eb3b6aad7a509"
     },
     {
       "path": "tools/sanitize_workflow.py",
@@ -3477,8 +3477,8 @@
     },
     {
       "path": "tools/task_control.py",
-      "bytes": 36690,
-      "sha256": "9ed2aa32eac82c5a4d7eeaf220b92d0e06e65a89447a4dd9953706725e823103"
+      "bytes": 36535,
+      "sha256": "b3b5b46ca25d8f879a9cec2f42670960803acc142a7cfb95d68312f35264c071"
     },
     {
       "path": "tools/tela_env.py",
@@ -3527,8 +3527,8 @@
     },
     {
       "path": "tools/verify_task_scaffold.py",
-      "bytes": 8394,
-      "sha256": "a394f68d7a3f9f49fdfe5a367daf5dbcfd4ef3a36fc2f35fa6d53c3d3849cbd4"
+      "bytes": 9019,
+      "sha256": "f6681613e172db260deeb63acbd4620c52ef378577c1672d01498a0915822fff"
     },
     {
       "path": "tools/verify_workflow_inputs.py",
