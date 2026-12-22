@@ -1,11 +1,33 @@
 """Storyboard continuity tests (split by responsibility from the original module).
 
 No engine is started and no image is opened or judged; backend behavior is mocked."""
+import copy
+import json
 import sys
+import tempfile
+import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from storyboard_continuity_support import *  # noqa: F401,F403
+from storyboard_continuity_support import (  # noqa: E402
+    AUTHORITY,
+    FakeBackend,
+    NEVER_UPSTREAM,
+    director_scene,
+    issues_codes,
+    load_json,
+    reference,
+    run_of,
+    sha,
+    shot,
+    sp,
+    state,
+    visual_deps,
+    write_png,
+    write_project,
+    write_prompts,
+)
 
 
 @mock.patch.object(sp, "_confirm_review", new=lambda *args: True)

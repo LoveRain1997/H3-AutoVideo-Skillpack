@@ -17,12 +17,14 @@ import json
 import re
 import shutil
 import subprocess
+import os
 import sys
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
+import runtime_paths  # noqa: E402
 
 SCHEMA = "film-review/v1"
 CUE_RE = re.compile(
@@ -558,9 +560,8 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
         ev_path = out_dir / "visual-evidence" / "manifest.json"
         ev_path.write_text(json.dumps(visual_evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     receipt = out_dir / "film-review.json"
-    tmp_receipt = receipt.with_suffix(".tmp")
-    tmp_receipt.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp_receipt.replace(receipt)
+    runtime_paths.atomic_write_if_changed(
+        receipt, json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     md = [
         "# 成片审查证据",
         "",
@@ -615,7 +616,7 @@ def _seam_frame(video, target, capture):
     else:
         args = (["-ss", str(capture["seconds"])] if mode == "seconds" else []) + [
             "-i", str(video), "-frames:v", "1", "-update", "1"]
-    tmp = target.with_name(target.stem + ".tmp.png")
+    tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp.png")
     tmp.unlink(missing_ok=True)
     result = run([ffmpeg(), "-v", "error", "-y", *args, str(tmp)])
     if result.returncode or not tmp.is_file() or not tmp.stat().st_size:
@@ -734,9 +735,8 @@ def review_seam(root, jid, record=None, reason=None, record_seam=None, confirm_s
             or _sha_file(rr_path) != identity["reference_resolution_sha256"]
             or (target and _sha_file(target) != target_hash)):
         raise ValueError("source, target or design changed during seam review; evidence is stale")
-    tmp = receipt.with_suffix(".tmp")
-    tmp.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(receipt)
+    runtime_paths.atomic_write_if_changed(
+        receipt, json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     return result
 
 

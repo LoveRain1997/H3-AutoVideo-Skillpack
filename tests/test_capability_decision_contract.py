@@ -1,6 +1,6 @@
-"""Offline regression coverage for deterministic engineering control:
-asset resolution, slot binding, YAML compatibility, runtime sync/backups,
-task segment state, and tri-state audit migration.
+"""Offline contract tests for review host-key readiness, registered-reading
+refresh, capability decision templates/infeasible diagnostics, and decision
+sync validation.
 """
 from __future__ import annotations
 

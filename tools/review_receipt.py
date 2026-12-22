@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import creative_context_resolver as ccr
+from h3_rules import prompt_contract
 
 REPO = Path(__file__).resolve().parents[1]
 RECEIPT_REL = "task/reviews/receipt.json"
@@ -611,14 +612,21 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
     old = prior_bytes.decode("utf-8-sig").replace("\r\n", "\n") if prior_bytes else ""
     header = old.split("## G1", 1)[0]
     g1 = re.search(r"(?ms)^## G1\s*[-—–]\s*Design Readiness\s*\n(.*?)(?=^## G[23]\s*[-—–]|\Z)", old)
-    old_design = re.search(r"(?m)^设计依据 SHA256\s*[:：]\s*([0-9a-f]{64})\s*$", header)
-    old_basis = re.search(r"(?m)^审计依据 SHA256\s*[:：]\s*([0-9a-f]{64})\s*$", header)
-    old_g1 = re.search(r"(?m)^G1 结论\s*[:：]\s*(PASS|FIX|BLOCK|REVIEW|NOT_RUN|PARTIAL|UNVERIFIED|WAIVED)\s*$", header)
+    fields = prompt_contract.parse_audit_fields(header)
+    def _hex_field(name):
+        value = fields.get(name)
+        return value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) else None
+    old_design = _hex_field("设计依据 SHA256")
+    old_basis = _hex_field("审计依据 SHA256")
+    old_g1_value = fields.get("G1")
+    old_g1 = old_g1_value if old_g1_value in {
+        "PASS", "FIX", "BLOCK", "REVIEW", "NOT_RUN", "PARTIAL", "UNVERIFIED", "WAIVED"
+    } else None
     design_now = (basis.get("basis_components") or {}).get("design_sha256")
-    design_same = bool(old_design and design_now and old_design.group(1) == design_now) or bool(
-        not old_design and old_basis and old_basis.group(1) == basis["basis_sha256"])
+    design_same = bool(old_design and design_now and old_design == design_now) or bool(
+        not old_design and old_basis and old_basis == basis["basis_sha256"])
     if g1 and g1.group(1).strip() and design_same and old_g1:
-        g1_status, g1_body = old_g1.group(1), g1.group(1).strip()
+        g1_status, g1_body = old_g1, g1.group(1).strip()
     else:
         g1_status, g1_body = "NOT_RUN", "主窗口尚未登记与当前依据一致的 G1；须实际核对设计，不由评审进程代签。"
     call_id = uuid.uuid4().hex

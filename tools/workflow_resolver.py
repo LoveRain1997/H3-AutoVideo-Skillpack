@@ -27,7 +27,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 from workflow_profile import (  # noqa: E402
     PROFILE_DIR, STRATEGY_DIR, PROFILE_SCHEMA, CATALOG, MODELS, RECIPES,
-    _load, _sha, check_profile, check_all, execution_eligibility,
+    _load, _sha, _known_ids, check_profile, check_all, execution_eligibility,
 )
 
 EVIDENCE_ORDER = ("documented", "static_verified", "build_verified",
@@ -58,28 +58,6 @@ def _evidence_meets(profile: dict, stage: str, required: str | None) -> bool:
     if actual == "unknown":
         return False
     return EVIDENCE_ORDER.index(actual) >= EVIDENCE_ORDER.index(required)
-
-
-def _known_ids() -> tuple[set[str], set[str], set[str]]:
-    caps = {c["id"] for cat in _load(CATALOG).get("categories", [])
-            for c in cat.get("capabilities", [])}
-    models: set[str] = set()
-
-    def walk(o):
-        if isinstance(o, dict):
-            v = o.get("id")
-            if isinstance(v, str) and v:
-                models.add(v)
-            for x in o.values():
-                walk(x)
-        elif isinstance(o, list):
-            for x in o:
-                walk(x)
-
-    walk(_load(MODELS))
-    recipes = set(re.findall(r"^### (R-\d+)：", RECIPES.read_text(encoding="utf-8"),
-                             re.MULTILINE))
-    return caps, models, recipes
 
 
 def resolve(request: dict) -> dict:

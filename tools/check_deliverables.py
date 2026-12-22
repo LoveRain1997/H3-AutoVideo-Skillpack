@@ -1035,21 +1035,13 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
         s = value.strip().strip("*` ").strip()
         return bool(s) and s.startswith("<") and s.endswith(">")
 
+    audit_fields = prompt_contract.parse_audit_fields(header)
+
     def field_value(name: str) -> str | None:
-        for line in header.splitlines():
-            s = line.strip().strip("*` ").lstrip("- ").strip()
-            m = re.match(rf"^{name}\s*[:：]\s*(.+?)\s*$", s)
-            if m:
-                return m.group(1).strip()
-        return None
+        return audit_fields.get(name)
 
     def verdict(label: str) -> str | None:
-        for line in header.splitlines():
-            s = line.strip().strip("*` ").lstrip("- ").strip()
-            m = re.match(rf"^{label}\s*(?:结论|Result)?\s*[:：]\s*(.+?)\s*$", s)
-            if m:
-                return m.group(1).strip()
-        return None
+        return audit_fields.get(label)
 
     basis = basis_error = None
     if root is not None and route in ("dance", "drama", "motion_transfer"):

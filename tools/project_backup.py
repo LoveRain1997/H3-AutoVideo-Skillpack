@@ -279,7 +279,10 @@ def backup(project: Path, *, out: str | None = None, include_cache: bool = False
             },
             "running_tasks": running,
         }
-        tmp = target.with_name(target.name + ".tmp")
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp",
+                                        dir=str(target.parent))
+        os.close(fd)
+        tmp = Path(tmp_name)
         if tmp.exists():
             tmp.unlink()
         try:

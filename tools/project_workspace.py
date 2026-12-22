@@ -27,6 +27,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import runtime_paths
+
 MODES = ("dance", "drama", "motion_transfer", "galgame", "image_only")
 STATUSES = ("initialized", "inputs_indexed", "planning", "awaiting_confirmation",
             "prompts_ready", "execution_ready", "running", "completed", "blocked",
@@ -71,8 +73,8 @@ def load_manifest(d: Path) -> dict | None:
 
 def save_manifest(d: Path, m: dict) -> None:
     m["updated_at"] = now()
-    (d / MANIFEST).write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n",
-                              encoding="utf-8")
+    runtime_paths.atomic_write_if_changed(
+        d / MANIFEST, json.dumps(m, ensure_ascii=False, indent=2) + "\n")
 
 
 def classify_legacy(d: Path) -> str:
@@ -92,28 +94,6 @@ def next_name(root: Path, date: str, mode: str, slug: str) -> str:
     while (root / f"{base}_v{version:02d}").exists():
         version += 1
     return f"{base}_v{version:02d}"
-
-
-def write_agent_guide(root: Path, mode: str, repo: Path) -> bool:
-    guide = root / "AGENTS.md"
-    if guide.exists() or mode not in ("dance", "drama", "motion_transfer"):
-        return False
-    guide.write_text(
-        f"# H3 工程 · {mode}\n\n"
-        f"Skillpack 位于 `{repo}`。移动后按 H3_SKILLPACK_ROOT 定位。"
-        "开始前读仓库根 SKILL.md，核对本工程的 project.manifest.json。\n\n"
-        f'在工程根目录用 `python "{repo / "scripts/h3av.py"}" inspect --project .` 查看路线和阶段。'
-        "以下子命令使用同一脚本。以 task next . --json 查询当前步骤及已声明交付范围。\n\n"
-        "1. 用 reading plan 和 reading page 取当前阶段原文，按 next_cursor 补读。用 reading open --project . --stage 阶段 登记来源。"
-        "登记只证明来源身份，不证明理解。\n"
-        "2. 按用户要求写设计和能力请求，核对实际引擎、模型、输入与每个 Job 的能力解析。"
-        "用 check --project . --stage design 核对交付。\n"
-        "3. 按 templates/prompt-audit.template.md 完成独立审核，在 G1/G2/G3 正文写实际审核范围、原文/设计依据及修复；不另填步骤台账。"
-        "用 check --project . --stage prompts 验证。失败按错误码修复，不得代填 PASS。\n"
-        "4. 查看用 inspect，编译用 build，预检用 run --preflight-only，均带 --project .。"
-        "用户授权实际生成后才用 project run .。报告实际配置、未满足项和产物位置。\n",
-        encoding="utf-8")
-    return True
 
 
 def cmd_init(a) -> int:
@@ -167,7 +147,6 @@ def cmd_init(a) -> int:
         "user_confirmations": [],
     }
     save_manifest(d, manifest)
-    write_agent_guide(d, a.mode, Path(__file__).resolve().parents[1])
     print(json.dumps({"project_id": name, "dir": str(d), "mode": a.mode,
                       "status": "initialized"}, ensure_ascii=False))
     return 0

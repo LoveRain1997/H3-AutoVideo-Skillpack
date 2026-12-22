@@ -17,6 +17,7 @@ TOOLS = Path(__file__).resolve().parent
 REPO = TOOLS.parent
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
+from h3_rules import prompt_contract  # noqa: E402
 
 
 def _read(path: Path):
@@ -176,11 +177,11 @@ def _receipts_section(root: Path, route: str):
     audit_path = root / "task/prompt-audit.md"
     if audit_path.is_file():
         text = audit_path.read_text(encoding="utf-8-sig")
+        parsed = prompt_contract.parse_audit_fields(text)
         fields = {}
         for label in ("审计方式", "审计对象 SHA256", "审计依据 SHA256", "G1 结论", "G2 结论", "G3 结论"):
-            m = re.search(rf"(?m)^\s*-?\s*{re.escape(label)}\s*[:：]\s*(.+?)\s*$", text)
-            if m:
-                fields[label] = m.group(1)
+            if label in parsed:
+                fields[label] = parsed[label]
         state = "CURRENT"
         if basis:
             if fields.get("审计对象 SHA256") != basis.get("prompt_sha256"):

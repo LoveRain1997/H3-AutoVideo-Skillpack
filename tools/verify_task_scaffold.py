@@ -14,15 +14,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import shutil
-import subprocess
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from h3_rules.prompt_contract import parse_prompt  # noqa: E402
+import runtime_sync  # noqa: E402
+from runtime_sync import is_untouched_older_template  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -34,44 +33,6 @@ def prompt_marker_ok(path: Path) -> bool:
 
 def sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
-
-
-_RAW_BLOB = re.compile(r"^:\d{6} \d{6} ([0-9a-f]+) ([0-9a-f]+)")
-
-
-def _git(repo: Path, *args: str) -> str:
-    try:
-        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return r.stdout if r.returncode == 0 else ""
-
-
-def is_untouched_older_template(repo: Path, dst: Path, template: Path) -> bool:
-    """工程里的文件与当前模板不一致时，判断它是不是某个旧版模板的原样副本。
-
-    模板随仓库升级而变，从旧版模板原样复制出来的工程文件因此「与模板不一致」，但没有人手改它。
-    只有 skillpack 是 git 仓库、且该文件与历史上某一版模板是同一个 blob 时才下这个结论；
-    判断不了返回 False，由调用方用不指认手改的措辞。
-    """
-    try:
-        rel = template.relative_to(repo).as_posix()
-    except ValueError:
-        return False
-    # --no-abbrev：raw 行默认只给 7 位缩写 blob 号，和 hash-object 的全号比不上
-    log = _git(repo, "log", "--all", "--raw", "--no-abbrev", "--format=%H", "--", rel)
-    seen: set[str] = set()
-    for line in log.splitlines():
-        m = _RAW_BLOB.match(line)
-        if m:
-            seen.update(m.groups())
-    seen.discard("0" * 40)
-    if not seen:
-        return False
-    # --path 让 git 按模板路径的换行规则归一后再算 blob，和仓库里存的一致
-    blob = _git(repo, "hash-object", f"--path={rel}", str(dst)).strip()
-    return bool(blob) and any(blob.startswith(s) for s in seen)
 
 
 def template_mismatch(name: str, dst: Path, template: Path, repo: Path) -> str:
@@ -89,7 +50,6 @@ def check_scaffold(task, repo=REPO, *, fix=False):
     def copy_from(src: Path, dst: Path, what: str) -> None:
         # 覆盖用户任务文件前先留底；所有 Skill 备份统一落 .h3-autovideo/backups/。
         if dst.is_file():
-            import runtime_sync
             backup = runtime_sync.backup_file(task, dst, label=what)
             fixed.append(f"{what} 旧文件已备份 → {backup.relative_to(task).as_posix()}")
         shutil.copyfile(src, dst)

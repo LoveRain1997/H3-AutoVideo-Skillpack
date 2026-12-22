@@ -30,6 +30,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import runtime_paths
+
 SCHEMA_VERSION = "engine-views/v1"
 INDEX_NAME = "engine-views.json"
 ENGINES = ("comfyui", "tela")
@@ -54,11 +56,9 @@ def read_json(path: Path, default=None):
 
 
 def write_json_atomic(path: Path, obj) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n",
-                   encoding="utf-8", newline="\n")
-    os.replace(tmp, path)
+    path = Path(path)
+    runtime_paths.atomic_write_if_changed(
+        path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
 
 
 def _sha256_bytes(data: bytes) -> str:

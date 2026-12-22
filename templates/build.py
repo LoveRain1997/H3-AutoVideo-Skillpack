@@ -3748,8 +3748,8 @@ def _model_plan_template_modes(root: Path, repo: Path) -> dict[str, str]:
     """从 task/model-plan.json 读每个 Job 的模板模式（profile.template_mode）。
 
     这是执行层与 AI 决策层的对齐点：model-plan 已经选了 FL2VA / I2VA / L2VA，
-    构建就不能因为 job.h3_mode 缺失而回落 Ref2VA。读不到或目录不成立时返回空，
-    交给后面的 model-plan 正式校验报错，不在这里吞掉。
+    构建就不能因为 job.h3_mode 缺失而回落 Ref2VA。只有文件不存在时返回空；
+    文件存在但读取、目录或字段解析失败时直接失败，不在这里吞掉。
     """
     path = root / "task" / "model-plan.json"
     if not path.is_file():
@@ -3775,8 +3775,11 @@ def _model_plan_template_modes(root: Path, repo: Path) -> dict[str, str]:
             if mode:
                 out.setdefault("__default__", mode)
         return out
-    except Exception:
-        return {}
+    except BuildError:
+        raise
+    except Exception as exc:
+        raise BuildError(
+            f"读取 task/model-plan.json 的模板模式失败：{type(exc).__name__}: {exc}") from exc
 
 
 def tela_mode_graph(mode: str, top_graph: dict, graphs: dict, cfg: dict, repo: Path) -> dict:

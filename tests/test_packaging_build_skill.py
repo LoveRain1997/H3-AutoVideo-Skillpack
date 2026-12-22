@@ -1,20 +1,31 @@
+# -*- coding: utf-8 -*-
+"""Release packaging tests for packaging/build_skill.py."""
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-import build_skill
 
-class ReleaseTests(unittest.TestCase):
+REPO = Path(__file__).resolve().parents[1]
+PACKAGING = REPO / "packaging"
+sys.path.insert(0, str(PACKAGING))
+import build_skill  # noqa: E402
+sys.path.pop(0)
+
+
+class TestBuildSkillRelease(unittest.TestCase):
     def test_stage_and_reject_incomplete_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             root = base / "repo"
             root.mkdir()
+
             def git(*args):
                 return subprocess.check_output(["git", *args], cwd=root)
+
             git("init", "-q")
             git("config", "user.email", "test@example.invalid")
             git("config", "user.name", "Release Test")
@@ -46,6 +57,7 @@ class ReleaseTests(unittest.TestCase):
                     build_skill.build("HEAD", dict(decisions, exclude={}), base / "bad")
                 with self.assertRaises(ValueError):
                     build_skill.build("HEAD", dict(decisions, commit="wrong"), base / "bad")
+
 
 if __name__ == "__main__":
     unittest.main()

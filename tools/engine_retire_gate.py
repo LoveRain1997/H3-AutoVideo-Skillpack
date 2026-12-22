@@ -38,6 +38,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
+import runtime_paths  # noqa: E402
 
 POLICY_NAME = "engine-policy.json"
 EVID_DIR = Path("task") / "engine-retirement"
@@ -107,10 +108,9 @@ def read_json(path: Path, default=None):
 
 
 def write_json_atomic(path: Path, obj) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    path = Path(path)
+    runtime_paths.atomic_write_if_changed(
+        path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
 
 
 def sha256_file(path: Path) -> str:

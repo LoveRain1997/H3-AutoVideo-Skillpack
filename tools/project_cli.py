@@ -38,13 +38,16 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -114,11 +117,8 @@ def read_json(path: Path, default=None):
 def write_json_atomic(path: Path, obj) -> None:
     """原子写：先写临时文件再替换，中途失败不会留下半截配置。"""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
-    tmp = path.with_name(path.name + ".h3av.tmp")
-    tmp.write_text(text, encoding="utf-8", newline="\n")
-    os.replace(tmp, path)
+    runtime_paths.atomic_write_if_changed(path, text)
 
 
 def now() -> str:
@@ -271,6 +271,7 @@ def _route_engine_for_new_project(template: str, engine: str = "auto") -> dict:
     跑不起来的工程。探测模块不可用时也不假装通过，写明原因。
     """
     requested = str(engine or "auto").strip().lower()
+    default_warning = ""
     if requested == "comfyui":
         return {"schema": "engine-route/v1", "engine": "comfyui",
                 "source": "explicit", "reasons": ["创建时显式指定 comfyui，不探测"],
@@ -288,12 +289,16 @@ def _route_engine_for_new_project(template: str, engine: str = "auto") -> dict:
                         "reasons": ["包默认视频引擎为 ComfyUI（config/project-defaults.json）"],
                         "warnings": [], "gates": {}, "tela_ready": None,
                         "ask_user": False, "error": ""}
-        except Exception:  # noqa: BLE001 — 配置损坏时落回能力路由
-            pass
+        except Exception as exc:  # noqa: BLE001 — 配置损坏时落回能力路由，但留下可见原因
+            default_warning = (
+                f"包默认引擎配置不可读，已按能力路由继续：{type(exc).__name__}: {exc}")
     cfg = {"mode": template, "engine": "auto" if requested not in ("tela",) else "tela"}
     try:
         import engine_capability
-        return engine_capability.route_new_project(cfg, REPO)
+        route = engine_capability.route_new_project(cfg, REPO)
+        if default_warning:
+            route["warnings"] = [*(route.get("warnings") or []), default_warning]
+        return route
     except Exception as exc:  # noqa: BLE001 — 能力模块坏了也要留下可读原因
         reason = f"能力探测不可用（{type(exc).__name__}: {exc}）"
         if requested == "tela":
@@ -314,6 +319,28 @@ def cmd_project_create(args):
                           force=args.force, no_register=args.no_register, scope=args.scope,
                           engine=getattr(args, "engine", "auto"), accept_route=getattr(args, "accept_route", False),
                           report=lambda data, lines: emit(args, data, lines))
+
+
+def write_agent_guide(root: Path, mode: str, repo: Path) -> bool:
+    guide = root / "AGENTS.md"
+    if guide.exists() or mode not in ("dance", "drama", "motion_transfer"):
+        return False
+    guide.write_text(
+        f"# H3 工程 · {mode}\n\n"
+        f"Skillpack 位于 `{repo}`。移动后按 H3_SKILLPACK_ROOT 定位。"
+        "开始前读仓库根 SKILL.md，核对本工程的 project.manifest.json。\n\n"
+        f'在工程根目录用 `python "{repo / "scripts/h3av.py"}" inspect --project .` 查看路线和阶段。'
+        "以下子命令使用同一脚本。以 task next . --json 查询当前步骤及已声明交付范围。\n\n"
+        "1. 用 reading plan 和 reading page 取当前阶段原文，按 next_cursor 补读。用 reading open --project . --stage 阶段 登记来源。"
+        "登记只证明来源身份，不证明理解。\n"
+        "2. 按用户要求写设计和能力请求，核对实际引擎、模型、输入与每个 Job 的能力解析。"
+        "用 check --project . --stage design 核对交付。\n"
+        "3. 按 templates/prompt-audit.template.md 完成独立审核，在 G1/G2/G3 正文写实际审核范围、原文/设计依据及修复；不另填步骤台账。"
+        "用 check --project . --stage prompts 验证。失败按错误码修复，不得代填 PASS。\n"
+        "4. 查看用 inspect，编译用 build，预检用 run --preflight-only，均带 --project .。"
+        "用户授权实际生成后才用 project run .。报告实际配置、未满足项和产物位置。\n",
+        encoding="utf-8")
+    return True
 
 
 def create_project(directory, *, template, name, scope, engine, report, base_dir=None,
@@ -511,7 +538,6 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
         steps += f"- 引擎警告：{w}\n"
     (root / "NEXT_STEPS.md").write_text(steps, encoding="utf-8")
     created.append("NEXT_STEPS.md")
-    from project_workspace import write_agent_guide
     if write_agent_guide(root, template, REPO):
         created.append("AGENTS.md")
     # 工程内 H3AutoVideo.bat（launcher_scripts 占位符注入）默认停用：问题未清零前
@@ -1073,8 +1099,6 @@ def project_job_ids(project_dir: Path) -> list[str] | None:
 
 def _select_job_range(ids: list[str], from_seg: str, to_seg: str) -> list[str]:
     """按段 id 里的数字取闭区间；不写 S 前缀也能用 3 / 7。"""
-    import re
-
     def number(text: str):
         found = re.search(r"\d+", str(text or ""))
         return int(found.group()) if found else None
@@ -1563,7 +1587,6 @@ def parameter_impact(entry):
 
 def edit_source(project, job, key):
     """Only edit a unique, project-local build source."""
-    import re
     config = project / "task/build-config.json"
     if config.resolve() != config:
         raise ValueError("配置路径不能重定向")
@@ -1603,7 +1626,6 @@ def edit_source(project, job, key):
 
 
 def replace_source(path, data, expected):
-    import tempfile
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
         tmp = Path(f.name)
     try:
@@ -1616,8 +1638,6 @@ def replace_source(path, data, expected):
 
 
 def cmd_project_edit(args):
-    import hashlib
-    import math
     from h3_rules.prompt_contract import parse_prompt
     request = json.load(sys.stdin)
     if not isinstance(request, dict):
