@@ -176,7 +176,7 @@ Return:
   E. Final Recheck — after the author applies the repairs, re-evaluate all affected instructions and confirm that the repair did not introduce a new contradiction.
 
 Absolute Restrictions
-  - Do not inspect or evaluate the generated video.
+  - This repair pass operates on the written prompt, storyboard, and design evidence. Do not treat a generated video as a substitute prompt audit; if a separate visual check was requested and is available, use its observed discrepancy only as evidence to trace back to a design or prompt instruction, then repair that instruction at its source instead of appending generic negative wording.
   - Do not claim that a prompt will guarantee perfect generation.
   - Do not invent missing scene geometry.
   - Do not mechanically force characters to remain stationary.

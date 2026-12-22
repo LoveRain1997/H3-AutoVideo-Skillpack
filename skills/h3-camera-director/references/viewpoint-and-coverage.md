@@ -63,6 +63,8 @@ Every shot is designed through these dimensions; each answers a directing questi
 - **全身镜头确保动作主体可读；局部特写抓住真正正在发生的身体事件；特写结束后要有合理的重新建立全身关系的方式。** 不必每个镜头都覆盖所有部位，导演按当前动作与音乐决定。
 - **局部特写不等于 insert。** 如果特写正在展示舞蹈动作（腕部旋转、指尖展开、脚尖点地），它仍然是 `shot_type=dance`，并对应真实的 `motion_refs`；只有饰品、环境、道具的独立展示才使用真正的 `insert`。不能把局部特写写成不需要舞蹈动作的空镜。
 - 镜头切换到局部时，不能丢失动作方向、速度、支撑与身体状态；局部镜头不能让人物突然换位、换手或重新开始动作。
+- **景别由“此刻必须读到的身体部位”决定**：只要脚步、落地、蹲起、跳跃、旋转或地面位移参与叙事，先把该镜设计成能看到头顶到脚底和地面接触线的全身/全景镜头；只有腰胯以上表演成为主信息时才用中近景。构图锚点用正向内容写清（地面接触线、脚底到画面下沿的余量、手在胸前结束），不要用“不要裁掉脚/不要切头”之类的否定句作为唯一保障。
+- **切镜设计成可见变化**：观众要读到这是新镜头，就让后一镜在景别、摄影角度、主体关系、前景或新空间信息上发生明确的正向变化；相同机位相同景别的切换不会被读成切镜，应设计为一个连续镜头或重新选择观看位置。每次切镜都保留动作方向、支撑脚、屏幕左右归属与身体状态，不用重设姿势来提示切镜。
 
 **Three transition systems are not the same thing.** A choreographic transition is how one movement develops into the next phrase (`dance-composition.json`). A shot / editorial transition is how the camera changes what is observed — framing, focus, visual information (this file). A segment handoff is how two independently generated videos keep body state and direction (`creative_decisions.json`). A cut that re-reveals the performer from her right hand, up the arm, to her shoulder and profile is an editorial design; it is not the same claim as "her hand is at the sternum in both segments".
 

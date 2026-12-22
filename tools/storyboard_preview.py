@@ -32,6 +32,7 @@ RATIOS = {"1:1": "1:1 (Square)", "3:2": "3:2 (Photo)", "4:3": "4:3 (Standard)",
           "9:16": "9:16 (Portrait Widescreen)"}
 MIN_PREVIEW_SIDE = 256
 APPROVED_PATH = Path("task") / "storyboard-preview.json"
+DANCE_PREVIEW_POLICIES = ("none", "advisory", "required")
 ACTION_MOMENT_PREFIX = "action:"
 ACTION_REF_ROLE = "action_storyboard"
 MAX_ACTION_PANELS = 9
@@ -2364,13 +2365,44 @@ def validate_manifest(root, doc, project=None, require_review=False):
     return issues
 
 
+def dance_preview_policy(root):
+    """Dance MV keyframe-preview policy declared in task/art-direction.json (default none)."""
+    path = Path(root) / "task" / "art-direction.json"
+    try:
+        doc = read_json(path)
+    except (OSError, ValueError, TypeError):
+        return "none"
+    pv = doc.get("previsualization") if isinstance(doc, dict) else None
+    if not isinstance(pv, dict):
+        return "none"
+    policy = str(pv.get("policy") or "none")
+    return policy if policy in DANCE_PREVIEW_POLICIES else "none"
+
+
+def preview_enforced(root, route):
+    """Whether the storyboard preview receipt is a build/generate gate for this route.
+
+    Drama keeps its existing mandatory preview. Dance is director-opt-in: policy
+    none skips it, advisory validates a receipt only if one exists, required always gates.
+    """
+    if route == "drama":
+        return True
+    if route != "dance":
+        return False
+    policy = dance_preview_policy(root)
+    if policy == "required":
+        return True
+    return policy == "advisory" and (Path(root) / APPROVED_PATH).is_file()
+
+
 def approved_errors(root):
     root = Path(root).resolve()
     path = root / APPROVED_PATH
     if not path.is_file():
         return [{"code": "E_STORYBOARD_PREVIEW_MISSING",
-                 "reason": "drama build/generate requires task/storyboard-preview.json; "
-                           "prepare/render-all/pack the real image storyboard, obtain user confirmation of the local grids, then approve"}]
+                 "reason": "build/generate requires task/storyboard-preview.json (drama always; dance when "
+                           "art-direction.previsualization.policy=required); prepare/render-all/pack the real image "
+                           "storyboard, obtain user confirmation of the local grids, then approve"}]
     if not path.resolve().is_relative_to(root):
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": "storyboard receipt escapes project"}]
     try:
