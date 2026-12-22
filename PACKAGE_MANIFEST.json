@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 716,
+  "file_count": 717,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -29,6 +29,11 @@
       "path": ".cursor/skills/verify-h3av/features/status.md",
       "bytes": 1020,
       "sha256": "456d64fde0af55791cadc6b2b61d5e713a46b342e22211bc26104b4a0c9533e7"
+    },
+    {
+      "path": ".gitattributes",
+      "bytes": 19,
+      "sha256": "84e28e2904f40bf51d57602844f0291faf9f67cd8159ff4c238c6ce1a1213609"
     },
     {
       "path": ".github/workflows/cpu-acceptance.yml",
@@ -2522,8 +2527,8 @@
     },
     {
       "path": "tests/test_storyboard_continuity_pipeline.py",
-      "bytes": 42174,
-      "sha256": "9f75ff75ecf264a2fbaf0b3c2f15937f84d051dbedaec1e4ef6c42fa9473a6bf"
+      "bytes": 42180,
+      "sha256": "374eb5b4471afbd0f963b645cd29eba3bb12f58b9f4a0bcc80d51d158a18c6f1"
     },
     {
       "path": "tests/test_storyboard_preview.py",
