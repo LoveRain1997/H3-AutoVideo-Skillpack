@@ -449,6 +449,40 @@ def motion_policy_errors(root: Path, *, required: bool = True) -> tuple[dict | N
     return policy, [e for e in errors if e]
 
 
+DANCE_GENERATION_MODES = ("ref2va", "i2va", "l2va", "fl2va")
+
+
+def _dance_job_generation_strategy(shots: list[dict], sid: str) -> dict | None:
+    """归一化一个 dance 生成段的 generation_strategy。
+
+    与 templates/build.py::_job_generation_strategy 同一语义：一个 Job 只允许一种
+    生成模式；单镜头保留完整策略，多镜头只保留 mode；混用模式必须由导演先拆段。
+    """
+    declared = []
+    for shot in shots:
+        if not isinstance(shot, dict):
+            continue
+        gs = shot.get("generation_strategy")
+        if not isinstance(gs, dict) or not str(gs.get("mode") or "").strip():
+            continue
+        mode = str(gs["mode"]).strip().lower()
+        if mode not in DANCE_GENERATION_MODES:
+            raise GenError(f"{sid}: 未知生成模式 {gs.get('mode')!r}，只认 {'/'.join(DANCE_GENERATION_MODES)}")
+        declared.append((shot, mode, gs))
+    if not declared:
+        return None
+    modes = list(dict.fromkeys(mode for _, mode, _ in declared))
+    if len(modes) > 1:
+        raise GenError(f"{sid}: 同一生成段混用了多种 generation_strategy.mode {'/'.join(modes)}；"
+                       "请按生成模式拆成不同段/Job，不要在一个 Job 内静默合并")
+    mode = modes[0]
+    if len(shots) == 1 and len(declared) == 1:
+        out = copy.deepcopy(declared[0][2])
+        out["mode"] = mode
+        return out
+    return {"mode": mode}
+
+
 def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict]:
     """Derive task/segment-plan.json from dance source authorities.
 
@@ -547,6 +581,12 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
         ap = st.get("action_previsualization") or comp_seg.get("action_previsualization")
         if isinstance(ap, dict):
             seg["action_previsualization"] = copy.deepcopy(ap)
+        gs = _dance_job_generation_strategy(shots, sid)
+        if gs:
+            seg["generation_strategy"] = gs
+        vd = st.get("visual_dependencies")
+        if isinstance(vd, list) and vd:
+            seg["visual_dependencies"] = copy.deepcopy(vd)
         segments.append(seg)
     sb_sha = sha(storyboard_path)
     comp_sha = sha(comp_path) if comp_path.is_file() else None

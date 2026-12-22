@@ -12,7 +12,9 @@
     "test_audit_migration_decision.py",
     "test_runtime_sync_task_state.py::TaskSegmentStateTests",
     "test_asset_model_paths_contract.py::AssetResolverTests",
-    "test_storyboard_continuity_module.py"
+    "test_storyboard_continuity_module.py",
+    "test_mv_contract_wiring.py",
+    "test_mv_preview_invalidation.py"
   ],
   "contract": [
     "test_runtime_admission.py",
@@ -64,6 +66,10 @@
     "test_storyboard_continuity_build.py",
     "test_storyboard_continuity_pipeline.py",
     "test_storyboard_continuity_e2e.py",
-    "test_storyboard_preview.py"
+    "test_storyboard_preview.py",
+    "test_edit_plan_dance.py",
+    "test_media_time_boundaries.py",
+    "test_mv_failure_injection.py",
+    "test_mv_paths.py"
   ]
 }

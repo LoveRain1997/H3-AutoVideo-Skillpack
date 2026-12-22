@@ -1880,7 +1880,7 @@ def probe(path):
                 "-v",
                 "error",
                 "-show_entries",
-                "stream=codec_type,duration,nb_frames,r_frame_rate,width,height,sample_rate,channels,duration_ts,time_base",
+                "stream=codec_type,duration,nb_frames,r_frame_rate,avg_frame_rate,width,height,sample_rate,channels,duration_ts,time_base",
                 "-of",
                 "json",
                 str(path),

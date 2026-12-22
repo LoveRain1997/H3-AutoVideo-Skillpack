@@ -10,7 +10,7 @@ description: Measure actual audio, align lyrics, analyze phrase and rhythm struc
 1. 有真实音乐才做分析；无音频直接标 unavailable，文本节奏由导演设计，不虚构 BPM/首拍/歌词/Audio 标签。参考视频只取证，默认不切源。
 2. 先完整聆听整曲、读取用户歌词/SRT，再用实际音频测量 BPM、首拍、onset、乐句、能量、高潮、留白、鼓点和歌词事件。区分实测、估计、未测得；歌词时间不可靠时明确标记，不用假对齐替代。
 3. 有歌词需要切片时优先用户校对时间轴；按原文与本地工具对齐，ASR 草稿未经校对不实切。切点首先不切断唱句，再贴近气口、节拍与实际引擎窗口；不机械等长。
-4. 音乐理解、歌词事件与实测节拍交给整舞导演；task/music-analysis.json 记录整体音乐结构，cuts_manifest.json 是脚本产生的时间事实与预切音频映射，不是音乐创作替代品。
+4. 音乐理解、歌词事件与实测节拍交给整舞导演；`task/music-analysis.json` 记录整体音乐结构，`cuts_manifest.json` 是脚本产生的时间事实与预切音频映射，不是音乐创作替代品。分析不只输出 BPM/鼓点表：段落、乐句、配器、动态、留白与重复都要作为导演可解释的音乐事实保留；如何把音乐事件转成表演/摄影/剪辑决定见 [core/quality/mv-directing.md](../../core/quality/mv-directing.md) §2，不在分析层建立“拍点→切镜”映射。
 5. 使用现有 audio-lyric-splitter 工具，保证源/段局部时间、beats/lyric_events、audio_file 和实际时长一致。每段预切音乐作为完整音轨，H3 正文不重复原曲偏移。切段规格以已确定的实际业务 profile 为准。
 6. 不新增独立 BPM 猜测器或强制对口型规则。导演按全曲意图选择实际音乐动作事件，脚本只核对时间、引用及音频事实。
 

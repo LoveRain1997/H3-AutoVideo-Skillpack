@@ -1,4 +1,4 @@
-"""Optional drama EDL. Frame boundaries are half open; originals stay immutable."""
+"""Optional drama/dance EDL. Frame boundaries are half open; originals stay immutable."""
 
 import argparse
 import json
@@ -25,9 +25,10 @@ def compile_plan(root):
     plan = audio.read(audio.local(root, PLAN))
     project = audio.read(audio.local(root, "project.json"))
     require(isinstance(plan, dict) and isinstance(project, dict), "无效计划")
-    require(project.get("mode") == "drama", "edit 仅适用于短剧")
+    route = project.get("mode")
+    require(route in ("drama", "dance"), "edit 仅适用于短剧或舞蹈/MV")
     fps = project["output"]["fps"]
-    require(type(fps) is int and fps > 0, "需要整数 FPS")
+    require(type(fps) is int and fps > 0, "需要整数 FPS（首期仅支持 24/25/30）")
     scenes = {s["id"]: s for s in project["scenes"]}
     require(len(scenes) == len(project["scenes"]) and plan["cuts"], "空剪辑或重复 Job")
     takes = plan.get("takes", {})
@@ -62,7 +63,21 @@ def compile_plan(root):
                 (v,) = [x for x in streams if x["codec_type"] == "video"]
                 from fractions import Fraction
 
-                require(Fraction(v["r_frame_rate"]) == fps, f"{jid} 帧率不一致")
+                raw_rate = str(v.get("r_frame_rate") or "")
+                avg_rate = str(v.get("avg_frame_rate") or "")
+                require(bool(raw_rate), f"{jid} 缺少帧率信息")
+                if avg_rate and avg_rate not in ("0/0", raw_rate):
+                    require(
+                        Fraction(avg_rate) == Fraction(raw_rate),
+                        f"{jid} 是可变帧率（VFR）：r_frame_rate={raw_rate}, avg_frame_rate={avg_rate}；"
+                        "首期只支持整数 24/25/30 常量帧率，请先转码",
+                    )
+                require(
+                    Fraction(raw_rate) == fps,
+                    f"{jid} 帧率不一致：期望 {fps} fps（整数 24/25/30），实际 r_frame_rate={raw_rate}"
+                    + (f"，avg_frame_rate={avg_rate}" if avg_rate else "")
+                    + "；29.97/VFR 请先转码",
+                )
                 dims.add((v["width"], v["height"]))
                 used[jid] = dict(
                     file=source,
@@ -117,37 +132,66 @@ def compile_plan(root):
     drama = audio.local(root, audio.PLAN)
     design = audio.read(drama) if drama.exists() else {}
     spec["design"] = audio.digest(design)
-    mode = plan.get("audio", "native")
-    require(mode in ("native", "scene", "silent"), "未知声音模式")
-    if design.get("audio_strategy") == "dialogue_drive":
-        require(mode == "scene", "对白驱动必须使用 scene")
-    if mode == "native":
-        require(
-            all(x["audio"] for x in used.values()), "原声缺失，若明确静音请指定 silent"
-        )
-    if mode == "scene":
-        folder, mix = audio.compose(root, design)
-        for jid in used:
-            track = mix["tracks"].get(jid)
-            if design.get("audio_strategy") == "dialogue_drive":
-                require(
-                    bool(track) == bool(scenes[jid].get("audio_file")),
-                    "编译对白覆盖不一致",
-                )
-            if track and design.get("audio_strategy") == "dialogue_drive":
-                if jid in takes:
+    default_audio = "master" if route == "dance" else "native"
+    audio_mode = plan.get("audio", default_audio)
+    if route == "dance":
+        require(audio_mode in ("master", "silent"), "dance 剪辑 audio 只能是 master 或 silent")
+        require(not plan.get("cue_frames"), "dance 剪辑不支持 cue_frames")
+        if audio_mode == "master":
+            raw_master = plan.get("master_audio") or project.get("merged_file") or "output/merged.mp4"
+            require(isinstance(raw_master, str) and raw_master.strip(), "master_audio 必须是非空路径")
+            master_path = audio.local(root, raw_master)
+            require(master_path != audio.local(root, OUTPUT), "不能以交付文件为母带输入")
+            require(master_path.is_file(), f"找不到音乐母带：{raw_master}")
+            master_streams = audio.probe(master_path)
+            audio_streams = [x for x in master_streams if x["codec_type"] == "audio"]
+            require(len(audio_streams) == 1, f"音乐母带需要且只能有一条音轨：{raw_master}")
+            try:
+                master_duration = float(audio_streams[0]["duration"])
+            except (KeyError, TypeError, ValueError):
+                master_duration = 0.0
+            require(master_duration > 0, f"无法读取音乐母带时长：{raw_master}")
+            needed = cursor / fps
+            require(
+                master_duration + 0.05 >= needed,
+                f"音乐母带过短：{master_duration:.3f}s < 剪辑需要 {needed:.3f}s",
+            )
+            spec["audio_source"] = dict(
+                file=Path(raw_master).as_posix(),
+                sha256=sha(master_path),
+                duration=round(master_duration, 6),
+            )
+    else:
+        require(audio_mode in ("native", "scene", "silent"), "未知声音模式")
+        if design.get("audio_strategy") == "dialogue_drive":
+            require(audio_mode == "scene", "对白驱动必须使用 scene")
+        if audio_mode == "native":
+            require(
+                all(x["audio"] for x in used.values()), "原声缺失，若明确静音请指定 silent"
+            )
+        if audio_mode == "scene":
+            folder, mix = audio.compose(root, design)
+            for jid in used:
+                track = mix["tracks"].get(jid)
+                if design.get("audio_strategy") == "dialogue_drive":
                     require(
-                        takes[jid].get("drive_sha256") == track["sha256"],
-                        "候选缺少匹配的对白来源",
+                        bool(track) == bool(scenes[jid].get("audio_file")),
+                        "编译对白覆盖不一致",
                     )
-                require(
-                    sha(audio.local(root, scenes[jid]["audio_file"]))
-                    == track["sha256"],
-                    "过期对白切片",
-                )
-        spec["mix"] = remap(mix, cuts, fps, cursor, plan.get("cue_frames", {}))
-    require(mode == "scene" or not plan.get("cue_frames"), "cue_frames 仅适用 scene")
-    spec["audio"] = mode
+                if track and design.get("audio_strategy") == "dialogue_drive":
+                    if jid in takes:
+                        require(
+                            takes[jid].get("drive_sha256") == track["sha256"],
+                            "候选缺少匹配的对白来源",
+                        )
+                    require(
+                        sha(audio.local(root, scenes[jid]["audio_file"]))
+                        == track["sha256"],
+                        "过期对白切片",
+                    )
+            spec["mix"] = remap(mix, cuts, fps, cursor, plan.get("cue_frames", {}))
+        require(audio_mode == "scene" or not plan.get("cue_frames"), "cue_frames 仅适用 scene")
+    spec["audio"] = audio_mode
     spec["master_policy"] = "clean-v1"
     return spec
 
@@ -274,6 +318,15 @@ def render(root, spec):
             audio.mix(root, spec["mix"], tmp / "audio")
             maps += ["-map", f"{len(videos)}:a:0"]
             args += ["-i", tmp / "audio/master.wav"]
+        if spec["audio"] == "master":
+            args += ["-i", root / spec["audio_source"]["file"]]
+            total_samples = round(spec["frames"] * audio.RATE / fps)
+            filters.append(
+                f"[{len(videos)}:a:0]aresample={audio.RATE},aformat=channel_layouts=stereo,"
+                f"apad=whole_len={total_samples},atrim=end_sample={total_samples},"
+                "asetpts=PTS-STARTPTS[master]"
+            )
+            maps += ["-map", "[master]"]
         output = tmp / "edited.mp4"
         audio.ff(
             *args,

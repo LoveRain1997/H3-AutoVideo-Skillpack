@@ -229,6 +229,78 @@
         "action_previsualization": {
           "type": "object",
           "description": "可选：本段动作预演声明（由导演在业务母稿一次性声明）；下游 task/segment-plan.json 自动派生，不要求手写第二份计划。"
+        },
+        "visual_dependencies": {
+          "type": "array",
+          "description": "可选：本段内指定 Shot 的上游静帧依赖。source 使用编译后的 Job/Shot 身份，供分镜预演与跨镜头连续性使用；继承维度只允许 pose/blocking/equipment/damage/environment/camera，永久身份/服装/场景仍需本 Job 参考重传。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "shot",
+              "depends_on"
+            ],
+            "properties": {
+              "shot": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "depends_on": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "inherit"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "job_id",
+                        "shot"
+                      ],
+                      "properties": {
+                        "job_id": {
+                          "type": "string",
+                          "pattern": "^SEG[0-9]{2,}$"
+                        },
+                        "shot": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "moment": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^action:[A-Za-z0-9_-]+$"
+                        }
+                      }
+                    },
+                    "inherit": {
+                      "type": "array",
+                      "minItems": 1,
+                      "uniqueItems": true,
+                      "items": {
+                        "enum": [
+                          "pose",
+                          "blocking",
+                          "equipment",
+                          "damage",
+                          "environment",
+                          "camera"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

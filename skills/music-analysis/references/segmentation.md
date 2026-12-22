@@ -43,6 +43,8 @@ When the actual toolkit/dependencies are not available, report the drum layer as
 
 ## 8. Rhythm-to-choreography mapping
 
+- **先看整段音乐解释，再决定动作与镜头**：旋律、切分、长音、留白、配器变化、乐句重复与动态弧线都可以触发导演响应；下面的拍点对应只是可选择的技法，不是“每拍→一个动作/一次切镜”的映射。完整规则见 [mv-directing.md](../../../core/quality/mv-directing.md) §2。
+
 - Phrase accents: phrase changes, choreography motif return, major pose/line, segment or visual transition.
 - Downbeats: foot landing, hip hit, arm arrival, direction change or main action completion.
 - Onbeats: secondary body or weight-shift actions.
