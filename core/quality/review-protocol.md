@@ -53,11 +53,14 @@
 ```bash
 python scripts/h3av.py review write --project <项目目录> \
   --reviewer <独立评审会话标识> \
-  --artifact prompts/seg01.md --artifact prompts/seg02.md
+  --artifact output/merged.mp4 --artifact review/film-review.json \
+  --verdict PASS --visual-verification verified --blocking-count 0
 ```
 
 - receipt 记录 `task/review-request.md` 与每个被审产物的 SHA256；
-  首轮之后任何一份被审提示词改动，都会让状态回到 PENDING。
+  首轮之后任何一份被审产物改动，都会让状态回到 PENDING。
+- 最终成片回执必须同时记录 `acceptance` 三字段：`verdict`（PASS/FIX/BLOCK/REVIEW）、`visual_verification`（verified/not_run）、`blocking_count`。只登记产物不带这三个字段时，回执状态仍为 REVIEWED，但 `check --stage final` 会报 `E_FINAL_ACCEPTANCE_NOT_RUN`，不会给最终 PASS。
+- 只做技术抽帧、没有实际看片时填 `visual_verification=not_run`；不能把技术抽帧写成 verified。用户明确跳过的记录在 `skip.json`，状态为 `USER_SKIPPED`，不写成通过。
 - 用户明确说“这轮先不审”时，写跳过回执而不是伪造 review：
 
 ```bash

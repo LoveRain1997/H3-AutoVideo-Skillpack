@@ -103,25 +103,19 @@
     },
     "previsualization": {
       "type": "object",
-      "description": "舞蹈 MV 的镜头静帧预演策略。none=不做分镜静帧；advisory=导演可选做预演，若已有批准回执则校验；required=build/generate 前必须完成真实分镜静帧、用户确认并签发 task/storyboard-preview.json。任何级别都不强制每个 MV 逐镜生图。",
+      "description": "全片视觉分镜设计声明。舞蹈/MV 默认必须完成全片视觉分镜静帧，覆盖 storyboard 中每个计划镜头（一个镜头若有多个关键视觉状态，可用 action_previsualization 的动作时刻逐帧覆盖）；不设固定镜头数或每段八镜。build/generate 前通过 task/storyboard-preview.json 与用户确认。keyframe_shots 是独立的 H3 参考图策略：只决定哪些已批准静帧升级为正式 H3 参考，空数组表示仅用于导演视觉审查；分镜是否存在与是否进入模型互不绑定。",
       "required": ["policy", "reason"],
       "additionalProperties": false,
       "properties": {
-        "policy": {"enum": ["none", "advisory", "required"]},
-        "reason": {"type": "string", "minLength": 8, "description": "为什么本片需要或不需要镜头静帧预演"},
+        "policy": {"const": "required", "description": "视觉分镜覆盖是正式导演流程，不再接受 none/advisory 跳过。"},
+        "reason": {"type": "string", "minLength": 8, "description": "说明本片视觉分镜的导演关注点（构图、表演、连续性、节奏等）"},
         "keyframe_shots": {
           "type": "array",
-          "description": "可选：导演选定、经用户确认后升级为正式 H3 参考输入的镜头（task/storyboard.json 的 shot.id）。空数组或省略表示静帧只用于导演视觉审查，不进入模型；非空时必须先在 assets 登记，再写入 reference-map 并重新 build。",
+          "description": "可选且独立：导演选定、经用户确认后升级为正式 H3 参考输入的镜头（task/storyboard.json 的 shot.id）。空数组或省略表示静帧只用于导演视觉审查，不进入模型；非空时须先在 assets 登记，再写入 reference-map 并重新 build。允许在任何情况下声明，不受视觉分镜设计策略绑定。",
           "items": {"type": "string", "minLength": 1},
           "uniqueItems": true
         }
-      },
-      "allOf": [
-        {
-          "if": {"properties": {"policy": {"const": "none"}}, "required": ["policy"]},
-          "then": {"properties": {"keyframe_shots": {"maxItems": 0}}}
-        }
-      ]
+      }
     },
     "motifs": {
       "type": "array",

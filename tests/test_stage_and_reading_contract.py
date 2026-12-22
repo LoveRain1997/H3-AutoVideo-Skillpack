@@ -224,7 +224,6 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertTrue((Path(probe["draft"]) / "S01-shot01.json").is_file())
 
     def test_dance_storyboard_probe_follows_art_direction_policy(self):
-        import json
         import project_cli
         import storyboard_preview as sp
         with tempfile.TemporaryDirectory() as tmp:
@@ -235,23 +234,19 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                                    "prompt": "detailed_description:\n[Shot 1] Dancer turns.\n"}]}
             write_json(root / "project.json", project)
             art = root / "task/art-direction.json"
-            # default dance policy is none: no probe, no preview gate
-            self.assertEqual(sp.dance_preview_policy(root), "none")
-            self.assertFalse(sp.preview_enforced(root, "dance"))
-            self.assertEqual(project_cli._storyboard_probe(root)["status"], "SKIPPED")
-            # advisory: optional, never blocks advance when no receipt exists
-            write_json(art, {"previsualization": {"policy": "advisory", "reason": "导演可选预演"}})
-            advisory = project_cli._storyboard_probe(root)
-            self.assertEqual(advisory["status"], "ADVISORY")
-            self.assertEqual(advisory["action"], "OPTIONAL_PREVIEW")
-            self.assertFalse(sp.preview_enforced(root, "dance"))
-            # required turns on both the automatic probe and the build/generate gate
-            write_json(art, {"previsualization": {"policy": "required", "reason": "夸张颜艺需要先审关键帧"}})
+            # visual storyboard design is the formal default for dance/MV
+            self.assertEqual(sp.dance_preview_policy(root), "required")
             self.assertTrue(sp.preview_enforced(root, "dance"))
             probe = project_cli._storyboard_probe(root)
             self.assertEqual(probe["status"], "ACTION_REQUIRED")
             self.assertEqual(probe["action"], "WRITE_STILL_PROMPTS")
             self.assertEqual(probe["missing"], ["SEG01-shot01.txt"])
+            # explicit declaration stays required; keyframe_shots only selects H3 references
+            write_json(art, {"previsualization": {"policy": "required", "reason": "夸张颜艺需要先审关键帧",
+                                                 "keyframe_shots": ["SEG01-SH01"]}})
+            self.assertEqual(sp.dance_preview_policy(root), "required")
+            self.assertTrue(sp.preview_enforced(root, "dance"))
+            self.assertEqual(sp.dance_keyframe_shots(root), ["SEG01-SH01"])
             # drama remains unconditional
             self.assertTrue(sp.preview_enforced(root, "drama"))
 

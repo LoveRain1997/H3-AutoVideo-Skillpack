@@ -2686,9 +2686,8 @@ def _drama_audio_probe(project):
 def _storyboard_probe(project):
     """Extract storyboard packets and preview plan without authorizing image generation.
 
-    Drama always probes; dance follows task/art-direction.json previsualization.policy.
-    none skips before any receipt check; advisory is optional and never reports
-    ACTION_REQUIRED when no receipt exists; required behaves like drama.
+    Drama and dance both probe the full visual storyboard; dance visual design is no
+    longer optional and keyframe_shots only selects which approved stills enter H3.
     """
     project = Path(project)
     try:
@@ -2705,8 +2704,6 @@ def _storyboard_probe(project):
             policy = sp.dance_preview_policy(project)
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             return {"status": "NOT_RUN", "reason": f"invalid previsualization policy: {exc}"[:240]}
-        if policy == "none":
-            return {"status": "SKIPPED", "reason": "art-direction.previsualization.policy=none"}
     try:
         blockers = sp.approved_errors(project)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
@@ -2725,10 +2722,9 @@ def _storyboard_probe(project):
         return {"status": "NOT_RUN", "reason": str(exc)[:240],
                 "approval_blockers": blocker_summary}
     plan = result.get("plan") or {}
-    advisory = mode == "dance" and policy == "advisory"
     summary = {
-        "status": "ADVISORY" if advisory else "ACTION_REQUIRED",
-        "action": "OPTIONAL_PREVIEW" if advisory else result.get("action"),
+        "status": "ACTION_REQUIRED",
+        "action": result.get("action"),
         "draft": result.get("draft"),
         "stills": result.get("stills"),
         "missing": result.get("missing", []),
@@ -2736,8 +2732,6 @@ def _storyboard_probe(project):
         "new_candidates_upper": result.get("new_candidates_upper"),
         "approval_blockers": blocker_summary,
     }
-    if advisory:
-        summary["optional_action"] = result.get("action")
     for key in ("reused", "shot_returns"):
         if result.get(key) is not None:
             summary[key] = result[key]
@@ -3188,7 +3182,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if route in ("drama", "dance"):
         doc["storyboard"] = {
             "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
-            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，等待用户确认；未经用户明确授权，AI 不查看图片。短剧 generate 与声明 previsualization.policy=advisory/required 的舞蹈 MV 在 build/preflight 由 task advance 自动准备静帧文本包与只读预览计划（storyboard.auto），不生成图片。"}
+            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，等待用户确认；未经用户明确授权，AI 不查看图片。短剧 generate 与舞蹈/MV（全片视觉分镜默认 required）在 build/preflight 由 task advance 自动准备静帧文本包与只读预览计划（storyboard.auto），不生成图片。"}
     if route == "drama":
         doc["audio_direction"] = {
             "instruction": "分镜前先排完整场戏。逐角色含设备、画外决定声源和是否必须固定音色，按实际句长安排听者反应与切点。为关键声效选原生或独立来源。task advance 自动校验合同并附带只读方向/时长/制作预览；不得自动生成或换声。",

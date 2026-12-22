@@ -2723,7 +2723,10 @@ def cmd_review(a) -> int:
             return 0 if doc["status"] == "REVIEW_RETURNED" else 1
         if a.rcmd == "write":
             doc = rr.write_receipt(a.project, reviewer=a.reviewer,
-                                   artifacts=a.artifact, request_rel=a.request)
+                                   artifacts=a.artifact, request_rel=a.request,
+                                   verdict=a.verdict,
+                                   visual_verification=a.visual_verification,
+                                   blocking_count=a.blocking_count)
         else:
             doc = rr.write_skip(a.project, confirmation_id=a.confirmation_id,
                                 reason=a.reason)
@@ -3064,6 +3067,12 @@ def main() -> int:
     rw.add_argument("--artifact", action="append", default=[],
                     help="被审产物相对路径，可重复")
     rw.add_argument("--request", default="task/review-request.md")
+    rw.add_argument("--verdict", choices=("PASS", "FIX", "BLOCK", "REVIEW"),
+                    help="独立导演/评审对当前成片的最终结论（最终验收必须提供，且与另两个字段同时提供）")
+    rw.add_argument("--visual-verification", choices=("verified", "not_run"),
+                    help="视觉验收是否实际执行；仅技术抽帧必须填 not_run（最终验收必须提供）")
+    rw.add_argument("--blocking-count", type=int,
+                    help="当前成片未关闭的 blocking 数量；>0 时最终阶段阻断（最终验收必须提供）")
     rw.set_defaults(fn=cmd_review)
     rs = rvsub.add_parser("skip", help="写 task/reviews/skip.json")
     rs.add_argument("--project", default=".")

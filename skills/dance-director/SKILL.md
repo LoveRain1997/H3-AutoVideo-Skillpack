@@ -12,7 +12,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 整片 MV 的导演工作顺序（音乐事实与解释 → 整片意图 → 能力 → storyboard）、音乐驱动不止鼓点、摄影/剪辑的独立表达、合法性优先与能力未知处理见 [core/quality/mv-directing.md](../../core/quality/mv-directing.md)。本 Skill 负责舞蹈导演的专业实现，不复制该规则正文。
 
 
-**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态；整片是否把镜头落成静帧按 `task/art-direction.json` 的 `previsualization.policy` 决定（none / advisory / required + reason），不默认强制每个 MV 逐镜生图。全片第一段常需特别建立摄影空间；后续 Segment 只是生成窗口，默认从上一段落幅、支撑脚、重心、动作方向/动量和拍点接起。匹配动作转场、局部特写或换景可按创意选重构/派生首帧，但先权衡上段 end_state、handoff_point 与本段 start_state、transition_in，记录 boundary_tradeoff；不复位、不重复起势、不把剪辑边界当舞蹈重新开始。段界是否延续由 creative_decisions.boundaries、storyboard 与状态时间轴决定：hard_cut 只是剪辑方式，不是状态断开；只有显式 `continuity_reference: ["none"]` 才免除段界载体。其余延续的段界必须为本段声明真实状态输入——来自较早持有该状态的单元的 `runtime_refs`（不必紧邻前段）、绑定的正式状态资产（`state_key`）或目标状态关键帧，或原生首帧 / AddGuide / extend；构建会核对真实来源与绑定。把 entry_preparation 改成 reuse_reference 不能取消这个需求。continuity_reference 不写没有对应绑定的项。总则见仓库根 `references/generation-continuity-policy.md` §0。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
+**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态；全片视觉分镜静帧覆盖所有计划镜头/动作时刻（不设固定镜数）；是否升级为 H3 参考由独立的 `previsualization.keyframe_shots` 决定，不与分镜设计绑定。全片第一段常需特别建立摄影空间；后续 Segment 只是生成窗口，默认从上一段落幅、支撑脚、重心、动作方向/动量和拍点接起。匹配动作转场、局部特写或换景可按创意选重构/派生首帧，但先权衡上段 end_state、handoff_point 与本段 start_state、transition_in，记录 boundary_tradeoff；不复位、不重复起势、不把剪辑边界当舞蹈重新开始。段界是否延续由 creative_decisions.boundaries、storyboard 与状态时间轴决定：hard_cut 只是剪辑方式，不是状态断开；只有显式 `continuity_reference: ["none"]` 才免除段界载体。其余延续的段界必须为本段声明真实状态输入——来自较早持有该状态的单元的 `runtime_refs`（不必紧邻前段）、绑定的正式状态资产（`state_key`）或目标状态关键帧，或原生首帧 / AddGuide / extend；构建会核对真实来源与绑定。把 entry_preparation 改成 reuse_reference 不能取消这个需求。continuity_reference 不写没有对应绑定的项。总则见仓库根 `references/generation-continuity-policy.md` §0。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
 
 
 ## 阶段执行卡
@@ -22,9 +22,10 @@ description: Direct a whole dance MV from music, visual references and user inte
    沿乐句试演重心转移、空间路径、末端延迟与回弹。去掉道具想象和摄影后，动作本身还能读出什么？有原唱时在分镜前先落实[唱句与镜头时间](references/deliverables.md#原唱与镜头时间)。按用户意图确定纯舞、重点句或全唱。分镜和写词使用同一份 `audit-basis` 的 `dance_review.singing`，先核对起唱镜和跨镜，再落笔。
 3. 先按 [DIRECTING.md §5A](../../references/film-directing-knowledge/DIRECTING.md) 从人物魅力、乐句/动作动力、观看关系发现艺术机会；浏览完整案例，不仅搜索已想到的动作。关键舞句比较内部调度、切镜重组或混合方案，指出选择保留的发力、被切掉的信息和音乐收益，试演完整代表舞句并回到全片；不能从动作列表或机位模板开始填空。形成整片视觉命题、音乐戏剧结构、动作能量弧线、空间调度、观看目的、剪辑关系；写入 task/art-direction.json。双人/多人舞在同一套空间调度里先定每人的位置、主从/同步/反应关系、换位与各自收尾，不写全体同一句动作；为每人设计可读移动通道与前后景层，初始屏幕左右归属随动作保持，确需换边时设计可见穿越路径。结合 dance-choreography 与 h3-camera-director 同时设计动作和镜头，来回推演，不先编完舞再机械添加运镜。
 4. **先保护完整舞句，再切镜。** 按乐句试演代表身体动机（发力→发展→峰值→回收），再比较持续观看、局部切入或有意打断的效果；不要让每镜站定、走位、回脸、复位挤掉编舞。用 storyboard 的 motion_refs / motion_detail / visible_action_focus 对应真实身体事件；摄影与身体相对运动先推演，跟速只在有观看目的时使用。舞蹈化叙事用身体重心和动力传递情绪，不把移动到道具旁当主舞句。保持身份/服装/世界与安全约束，但不默认直立、小幅或慢速。明确需要特效才用 knowledge search --library dance_vfx 定位独立专项，按音乐/身体触发和可见效果比较方案，不读取武打或特殊风格；无特效不加载。
-5. 以 task/dance-composition.json 为编舞唯一源，task/storyboard.json 记录真实 Shot Timeline；Segment 只是生成窗口，不等同于镜头。保持音乐、表演和摄影共用时间轴。导演根据整片节奏选择局部特写、回脸、镜头停留和动作衔接，不能用固定镜头/动作数量代替审美。
-6. 在现有任务产物中记录实际采用的知识、重要创意决策及参考权责，按上游母稿派生 segment-plan；不得手改脚本生成的切割清单和 project.json。普通段落通过正常参考与真实 handoff 承接；先试演整句可否一镜完成，若决定持续观看再比较单次、窗口与跨任务续接；原生快切按音乐和信息落点安排。首帧/尾帧、软参考及预演图片分开；声明 required 时按 IMAGE_GEN 完成真实静帧预演和用户确认，之后只有 `previsualization.keyframe_shots` 选定的镜头才登记为正式 H3 软参考，其余静帧只作导演审查，不进入模型。
-7. 完成设计后交给 `task advance` 自动检查 design 边界。按 H3 Skill 写每段正文并完成 G1/G2/G3 审核和 prompts 阶段检查；G2/G3 必须交宿主独立审查者，仅审提示词艺术性，按批简评和全片总评，不访问图片；无独立能力仅交未验草案，不得 SELF_REVIEW 放行。独立语义评审不以关键词代替判断。按交付范围结束或进入已有能力决策及构建流程。
+5. 以 task/dance-composition.json 为编舞唯一源，task/storyboard.json 记录真实 Shot Timeline；导演根据整片节奏选择局部特写、回脸、镜头停留和动作衔接，不能用固定镜头/动作数量代替审美。保持音乐、表演和摄影共用时间轴。
+6. **全片视觉分镜设计**：按 `IMAGE_GEN.md` 为 storyboard 中全部计划镜头/声明的动作时刻生成并确认真实静帧（`preview` → 授权后生图 → `pack` → 用户确认 → `approve`），缺镜或未确认时 build/generate 阻断。分镜静帧与 H3 参考策略彻底分开：`previsualization.keyframe_shots` 只挑选哪些已批准静帧升级为正式 H3 软参考，其余静帧只用于导演视觉审查，不进入模型；不得用“不做分镜图”跳过视觉设计。
+7. 在现有任务产物中记录实际采用的知识、重要创意决策及参考权责，按上游母稿派生 segment-plan；不得手改脚本生成的切割清单和 project.json。普通段落通过正常参考与真实 handoff 承接；先试演整句可否一镜完成，若决定持续观看再比较单次、窗口与跨任务续接；原生快切按音乐和信息落点安排。首帧/尾帧、软参考及已完成的分镜静帧分开管理。
+8. 完成设计后交给 `task advance` 自动检查 design 边界。按 H3 Skill 写每段正文并完成 G1/G2/G3 审核和 prompts 阶段检查；G2/G3 必须交宿主独立审查者，仅审提示词艺术性，按批简评和全片总评，不访问图片；无独立能力仅交未验草案，不得 SELF_REVIEW 放行。独立语义评审不以关键词代替判断。按交付范围结束或进入已有能力决策及构建流程。
 
 ## 关键交付
 
@@ -59,4 +60,4 @@ description: Direct a whole dance MV from music, visual references and user inte
 - 时长以导演节拍目标 `target_seconds` 为准；引擎网格生成帧数、交付裁切由 `postprocess` 自动派生，最终审片针对裁切后成片，跨段参考帧取实际保留尾帧；音乐舞蹈审核看节拍/重音/关键落点，不设统一 ±1s 时间容差。
 - 审片先由 `film_review --timeline` 按时间轴抽 1fps 概览、拍点/切点定点与局部 4fps 密帧（单表最多 9 格）；不具备视觉识别时明确标记视觉未执行，不自动判通过。
 
-- 正式生成结束后，依据 task/last-run.json 的实际全片交付文件（含最终裁切、超分/字幕版本）审片，用既有 review write --artifact 登记该成片，再交给 `task advance` 执行 final 边界检查；只有提示词的 receipt 或技术抽帧不能代替成片复核。用户明确 skip 仍按既有协议记录，不声称已审。
+- 正式生成结束后，依据 task/last-run.json 的实际全片交付文件（含最终裁切、超分/字幕版本）审片，用 `review write --artifact <成片> --verdict ... --visual-verification verified|not_run --blocking-count N` 登记成片与 `acceptance`；只有 `verdict=PASS`、`visual_verification=verified`、`blocking_count=0` 才能最终通过。只有提示词的 receipt、未看片的技术抽帧或未关闭 blocking 都不能冒充最终验收。用户明确 skip 仍按既有协议记录为 USER_SKIPPED，不声称已审。

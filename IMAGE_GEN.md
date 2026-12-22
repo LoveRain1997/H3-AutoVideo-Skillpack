@@ -24,7 +24,7 @@ python scripts/h3av.py image asset --prompt-file P/character.txt --asset-role ch
 
 ## 分镜预演
 
-镜头来源按路线区分：舞蹈/MV 工程以导演的 `task/storyboard.json` Shot 时间轴为准（`shot.id` / `shot_id` 与 Job 和镜号一一对应），旧工程没有 storyboard 时才兼容读取 `project.json` 提示词的 `[Shot N]`；短剧以构建的 `project.json` 为准。短剧 generate 必须覆盖全部计划镜头，包括已声明的复杂动作时刻；舞蹈 MV 由 `task/art-direction.json` 的 `previsualization.policy` 决定（none 跳过、advisory 可选、required 时 build/generate 必须覆盖全部镜头并先签发回执，见 `skills/dance-director/references/deliverables.md`）。默认命令准备文本包并输出 JSON，不连接图片服务。
+镜头来源按路线区分：舞蹈/MV 工程以导演的 `task/storyboard.json` Shot 时间轴为准（`shot.id` / `shot_id` 与 Job 和镜号一一对应），旧工程没有 storyboard 时才兼容读取 `project.json` 提示词的 `[Shot N]`；短剧以构建的 `project.json` 为准。短剧 generate 与舞蹈/MV 都必须覆盖全部计划镜头，包括已声明的复杂动作时刻；舞蹈 MV 的视觉分镜设计是正式阶段（`previsualization.policy=required`，缺省即 required，不再接受 none/advisory 跳过），build/generate 前必须完成全部计划镜头/动作时刻并签发 `task/storyboard-preview.json`，见 `skills/dance-director/references/deliverables.md`。分镜静帧是否升级为 H3 参考由独立的 `keyframe_shots` 决定，不影响分镜覆盖要求。默认命令准备文本包并输出 JSON，不连接图片服务。
 
 ```text
 python scripts/h3av.py image --project P preview

@@ -1,30 +1,42 @@
-# 最终交付：三种问题分开，不再有三把锁
+# 最终交付与验收：分维度记录，不以技术 PASS 冒充视觉通过
 
-> 2026-12-09 收敛。旧版“合同通过 + 评审批准 + 用户验收”三把锁已退役：它把格式、创作满意度和执行条件混成了一个门。
+> 旧版“合同通过 + 评审批准 + 用户验收”三把锁与全局 `FINAL_ACCEPTED` 状态机已退役。最终阶段不再新增 G4/G5/G6，而是把已有检查按维度汇总，并在成片回执中显式记录视觉与导演验收结论。
 
-## 交付时只看三件事
+## 六个验收维度
 
-| 检查 | 谁做 | 结论 |
-|---|---|---|
-| **格式 + 产物合同** | 统一入口 `python scripts/h3av.py check`（内部调度 `final_format.py` + `check_deliverables.py`） | `CONTRACT_PASS` / `CONTRACT_BLOCKED`；格式 PASS 不等于阶段 PASS，BLOCKED 按每条 ERROR 的 Path/Reason/Action 修 |
-| **执行条件** | `runner/run_all.py --check` | `EXEC_READY` / `EXEC_BLOCKED`；缺工作流、文件、模型或硬件时如实报告 |
-| **用户是否接受** | 用户 | 采纳评审建议、修改或按现状交付，由用户决定 |
+| 维度 | 谁做 | 证据 | 结论口径 |
+|---|---|---|---|
+| **Engineering** | CLI `check` / Runner | 合同、文件、哈希、引用、请求证据 | `PASS` / `BLOCKED`；技术合同通过不等于作品通过 |
+| **Storyboard** | CLI `storyboard preview` + 用户确认 | `task/storyboard-preview.json` 覆盖全部计划镜头/动作时刻 | `VALID` / `BLOCKED`；分镜是否进入 H3 是独立的 `keyframe_shots` 策略 |
+| **Structure** | CLI `film-review` | `review/film-review.json` 的切点、抽帧与哈希事实 | 只作结构核对证据；自动切点数量与设计不一致时不自动判艺术不合格，可能来自闪白/遮挡/快速运镜误检 |
+| **Visual** | 用户或获授权 AI | `task/reviews/receipt.json.acceptance.visual_verification` | `verified` / `not_run`；技术抽帧默认 `not_run`，不冒充已看片 |
+| **Artistic** | 独立导演/评审 | `task/art-review.md` + `acceptance.verdict` / `blocking_count` | `PASS` 且 `blocking_count=0` 才能最终通过；`FIX`/`BLOCK`/`REVIEW` 或未关闭 blocking 均阻断 |
+| **Final** | CLI `check --stage final` | `contract-result.json.final_acceptance` | `ACCEPTED` / `NOT_RUN` / `BLOCKED` / `USER_SKIPPED` |
+
+## 最终阶段规则
+
+- 最终回执必须包含 `acceptance` 三字段：`verdict`、`visual_verification`、`blocking_count`。缺 `acceptance` → `E_FINAL_ACCEPTANCE_NOT_RUN`；`visual_verification=not_run` → `E_FINAL_VISUAL_NOT_VERIFIED`；`blocking_count>0` → `E_FINAL_BLOCKING_OPEN`；`verdict!=PASS` → `E_FINAL_ARTISTIC_NOT_PASS`。
+- 这些错误表示“尚未验收”或“仍有阻断”，不是把工程合同判成艺术失败。`final_acceptance.state=NOT_RUN` 明确区别于 `ACCEPTED`，不允许再出现“技术 PASS、视觉未验、blocking 未清却最终 PASS”。
+- 用户明确跳过的 `review skip` 记为 `USER_SKIPPED`，只表示用户选择跳过审核，不写成视觉/艺术通过。
+- 只有 Engineering、Storyboard、Structure（如存在）无阻断，且 `acceptance.verdict=PASS`、`visual_verification=verified`、`blocking_count=0` 时，最终阶段才报告 `CONTRACT_PASS` 且 `final_acceptance.state=ACCEPTED`。
+- 旧回执仍可按原格式读取，但缺少 `acceptance` 时最终阶段阻断；补审后用新字段重写回执即可。
 
 ## 明确退役
 
-- `CONTRACT_PASS` / `REVIEW_APPROVED` 不再是交付前置；某份旧工程里仍有这些字段，只当历史记录。
+- `REVIEW_APPROVED` / `REVIEW_WAIVED` 这类全局状态字段不再使用；最终是否通过只看 `check --stage final` 的分维度结果与 `final_acceptance`。
 - 80 分交付线、`quality-bar.json` 的 critical 阻断、`REVIEW_WAIVED` / `FINAL_ACCEPTED` 状态机都不再参与流程。
-- 评审只跑一轮建议；没有“评审通过”这一状态。
+- 评审只跑一轮建议；最终使用 `final_acceptance` 记录是否验收，不再造第二套审核状态机。
 
 ## 成片证据的边界
 
-`film-review.json` 只记录实际视频的技术事实与 `video_sha256`，默认 `visual_verification=not_run`。视频字节改变时旧回执不再适用于当前成片；旧回执缺哈希不能当作当前成片已验证。接缝观察回执另绑定实际源/目标、导演计划和参考清单哈希。技术检查通过、截图绑定成功和用户接受是不同结论。普通生成不需要视觉观察，用户明确提出的确认条件仍须遵守；不得以技术事实代签用户验收。
+`film-review.json` 只记录实际视频的技术事实与 `video_sha256`，默认 `visual_verification=not_run`。视频字节改变时旧回执不再适用于当前成片；旧回执缺哈希不能当作当前成片已验证。接缝观察回执另绑定实际源/目标、导演计划和参考清单哈希。技术检查通过、截图绑定成功、用户/导演接受是不同结论；最终交付必须显式记录验收结论，不能用技术抽帧代替实际观看。
 
 ## 不要混淆
 
-- 格式不合法 ≠ 作品不好：前者修文件，后者由用户判断是否采纳建议。
+- 格式不合法 ≠ 作品不好：前者修文件，后者由用户/导演判断。
 - 执行条件不足 ≠ 导演创作错误：前者补环境或换条件，不改分镜与台词。
-- 创作不满意 ≠ 格式错误：前者回评审建议或重写，不由脚本拦。
+- 视觉未验收 ≠ 画面已失败：前者是 `NOT_RUN`，需要实际看片后再给结论。
+- 技术抽帧 ≠ 视觉验收：`film-review` 的帧和切点只是结构证据，必须由实际观看者确认。
 
 ## 能力回归矩阵
 
