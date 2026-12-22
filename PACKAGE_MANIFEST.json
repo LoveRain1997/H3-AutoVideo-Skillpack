@@ -37,8 +37,8 @@
     },
     {
       "path": ".github/workflows/cpu-acceptance.yml",
-      "bytes": 1671,
-      "sha256": "272c8437ccf7eb732d8cd128ecb6c0e0db30ae7455a9ea72d99b210e6bb9a1f3"
+      "bytes": 2500,
+      "sha256": "7bb250a3c35b3f61628f50e4d3d85d16f61160233cb69c15b042da3df3bbcd48"
     },
     {
       "path": ".gitignore",

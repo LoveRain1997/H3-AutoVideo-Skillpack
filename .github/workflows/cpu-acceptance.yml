@@ -47,6 +47,25 @@ jobs:
       - name: Fast unit contract
         run: python scripts/h3av.py test --unit
       - name: Full offline test suite
-        run: python scripts/h3av.py test --all
+        shell: bash
+        run: |
+          set -o pipefail
+          python scripts/h3av.py test --all 2>&1 | tee full-suite.log
+      - name: Report offline suite failure
+        if: failure()
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          log = Path("full-suite.log")
+          if not log.exists():
+              print("::error::full-suite.log was not created")
+              raise SystemExit(0)
+          lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+          picked = [l for l in lines if l.startswith(("FAIL:", "ERROR:")) or l.startswith(("Ran ", "FAILED")) or "Error" in l or "SKIPPED" in l]
+          for line in picked[-25:]:
+              safe = line.replace("%", "%25").replace("\r", "").replace("\n", "").replace(":", "%3A")
+              print("::error::" + safe)
+          PY
       - name: Offline public CLI smoke
         run: python scripts/h3av.py test
