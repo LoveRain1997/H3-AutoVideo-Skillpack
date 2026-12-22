@@ -48,7 +48,7 @@
 3. 评审建议不是批准；用户不采纳也能继续生成。
 4. 执行阻断只在真正提交时出现，不回头修改导演创作。
 
-细则：[合同协议（历史）](contract-protocol.md) · [评审协议](review-protocol.md) · **[完整上下文注入与整体创作](whole-work-first.md)** · **[参考权威](reference-authority.md)**。
+细则：[合同协议（历史）](contract-protocol.md) · [评审协议](review-protocol.md) · **[完整上下文注入与整体创作](whole-work-first.md)** · **[参考权威](reference-authority.md)** · **[统一连续性架构：导演意图、世界状态与参考权责](consistency-architecture.md)**。
 
 ### 导演主权与三道检查（Rev.1，生成前）
 
