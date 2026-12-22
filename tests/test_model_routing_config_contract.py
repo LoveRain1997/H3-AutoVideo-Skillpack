@@ -1,5 +1,4 @@
-"""Regression tests for systemic Skill fixes (model routes, DICI diagnosis,
-dual-track bindings, schema consistency, scoped exceptions, diagnose)."""
+"""Model routes, DICI diagnosis, dual-track bindings, config schema, scoped exceptions."""
 import hashlib
 import json
 import sys

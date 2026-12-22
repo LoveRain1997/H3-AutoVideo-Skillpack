@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Regressions for Batch A (execution boundary) and Batch B (incremental cycle)."""
+"""Runner execution boundary, config identity, review migration and incremental cycle."""
 from __future__ import annotations
 
 import json

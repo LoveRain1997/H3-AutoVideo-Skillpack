@@ -1,7 +1,7 @@
-"""Batch C offline contracts: Audio Doctor, GPU lease coordination, service lifecycle.
+"""Offline resource/runtime contracts: Audio Doctor, GPU lease coordination, service lifecycle.
 
-C01-C14 coverage. All external state (H3AV_HOME, nvidia-smi, ACE ps) is isolated or
-stubbed; nothing here starts a real model or service.
+All external state (H3AV_HOME, nvidia-smi, ACE ps) is isolated or stubbed;
+nothing here starts a real model or service.
 """
 import contextlib
 import io

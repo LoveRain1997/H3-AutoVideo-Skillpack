@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Offline regressions for the latest-main audit fixes (R01/R02/R03/R05/R06)."""
+"""Entry ownership and canonical review-basis contracts."""
 from __future__ import annotations
 
 import hashlib

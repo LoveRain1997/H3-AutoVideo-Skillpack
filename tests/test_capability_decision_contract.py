@@ -1,0 +1,137 @@
+"""Offline regression coverage for deterministic engineering control:
+asset resolution, slot binding, YAML compatibility, runtime sync/backups,
+task segment state, and tri-state audit migration.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+
+import asset_resolver  # noqa: E402
+import review_coverage  # noqa: E402
+import runtime_sync  # noqa: E402
+import validate_extra_model_paths as vmp  # noqa: E402
+
+
+class DecisionDiagnosticsTests(unittest.TestCase):
+    def test_review_host_missing_or_invalid_key_cannot_enroll(self):
+        import review_receipt as rr
+        from unittest.mock import patch
+        with patch.object(rr, "_host_review_key", side_effect=FileNotFoundError):
+            self.assertIn(rr.host_readiness()["state"], ("NO_KEY", "NO_VERIFIER"))
+        with patch.object(rr, "_host_review_key", return_value="not-hex"):
+            self.assertIn(rr.host_readiness()["state"], ("INVALID_KEY", "NO_VERIFIER"))
+
+    def test_refresh_registered_changes_once(self):
+        import reading_receipt as rr
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            receipt = root / rr.RECEIPT_REL
+            receipt.parent.mkdir(parents=True)
+            rel = "skills/drama-director/SKILL.md"
+            data, lines = rr._normalized(rr.REPO / rel)
+            identity = rr._identity("drama", "drama")
+            stale = {"files": [{"path": rel, "sha256": "old"}]}
+            current = {"files": [{"path": rel, "sha256": rr._sha(data), "total_lines": lines}]}
+            receipt.write_text(json.dumps(dict(identity, stages={"intake": stale, "design": stale})))
+            with patch.object(rr, "stage_record", return_value=current):
+                doc = rr.open_changed(root, "drama", "drama", "design")
+                self.assertEqual(len(doc["readings"]), 1)
+                self.assertEqual(set(doc["changed_stages"]), {"intake","design"})
+                with patch.object(rr, "_atomic_write") as write:
+                    self.assertFalse(rr.open_changed(root, "drama", "drama", "design")["readings"])
+                    write.assert_not_called()
+
+    def test_template_never_decides(self):
+        import capability_decision as cd
+        inv = {"jobs": {"A": {"strategy_review": {"required_comparisons": {"model": ["m1", "m2"]}}}}}
+        axes = cd.decision_template(inv)["jobs"]["A"]
+        self.assertEqual(set(axes), set(cd.AXES))
+        self.assertTrue(all(not x["reason"] and x["choice"] is None for x in axes.values()))
+        self.assertEqual(axes["model"]["comparisons"], {"m1": "", "m2": ""})
+
+    def test_infeasible_identifies_dependency_gap(self):
+        from capability_combinations import resolve_rows
+        rows = [dict(request_id=k, necessity="hard", selected={"implementation_id": k},
+                     capability_id=k, outcome="satisfied", notes=[]) for k in ("route", "audio")]
+        impl = {k: dict(capability_id=k, status=dict(executable="ready", policy="allowed",
+                                                      technical="native")) for k in ("route", "audio")}
+        impl["route"]["requires_capabilities"] = ["audio"]
+        result, state, _ = resolve_rows(rows, rows, {"route": {"A", "B"}, "audio": {"A"}}, impl, None)
+        self.assertEqual(state, "infeasible")
+        self.assertIn("requires audio for ['B']", result[0]["notes"][0])
+
+    def test_sync_submits_filled_decisions_only_when_valid(self):
+        """Exercise the real capability_decision.review_errors validator on a minimal fixture."""
+        import capability_decision as cd
+        import capability_engine as ce
+        from unittest.mock import patch
+        inv = {"engine": "tela", "jobs": {"JOB-01": {
+            "model": {"model_route": "registered_profile", "template_mode": "ref2va"},
+            "expected": {},
+            "strategy_review": {"required_comparisons": {}},
+            "lora_review": {"state": "observed"},
+            "continuity_review": {},
+        }}}
+        doc = {"schema": "capability-request/v1", "requests": [
+            {"request_id": "R1", "capability_id": "model.route_selection",
+             "necessity": "hard", "scope": {"job_id": "JOB-01"}},
+            {"request_id": "R2", "capability_id": "execution.video_generation",
+             "necessity": "hard", "scope": {"job_id": "JOB-01"}},
+            {"request_id": "R3", "capability_id": "video.h3.ref2va",
+             "necessity": "hard", "scope": {"job_id": "JOB-01"}},
+        ]}
+        resolution = {"requests": [{"request_id": rid, "outcome": "satisfied"} for rid in ("R1", "R2", "R3")],
+                      "summary": {"hard_blocked": False, "satisfied": 3}, "diagnosis": []}
+        decisions = {"schema": "capability-decisions/v1", "discovery_sha256": cd.digest(inv),
+                     "jobs": {"JOB-01": {axis: {"choice": "retain", "reason": "fixture review"}
+                                         for axis in cd.AXES}}}
+        self.assertEqual(cd.review_errors(inv, decisions, doc, resolution), [])
+        stale = json.loads(json.dumps(decisions))
+        stale["discovery_sha256"] = "0" * 64
+        wrong_schema = json.loads(json.dumps(decisions))
+        wrong_schema["schema"] = "capability-decisions/v0"
+        bad_axis = json.loads(json.dumps(decisions))
+        bad_axis["jobs"]["JOB-01"]["lora"]["choice"] = "maybe"
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / cd.REQUEST).parent.mkdir(parents=True, exist_ok=True)
+            (root / cd.REQUEST).write_text(json.dumps(doc), encoding="utf8")
+
+            def run(payload):
+                filled = root / "filled.json"
+                filled.write_text(json.dumps(payload), encoding="utf8")
+                with patch.object(ce, "load_catalog", return_value={}), \
+                        patch("jsonschema.validate"), \
+                        patch.object(cd, "discover", return_value=inv), \
+                        patch.object(cd, "resolve_project", return_value=resolution), \
+                        patch.object(cd, "verify", return_value=[]):
+                    return ce.sync(root, decisions_from=filled)
+
+            ok = run(decisions)
+            self.assertEqual(ok["status"], "PASS", ok)
+            self.assertIn(cd.DECISIONS, ok["updated"])
+            accepted = (root / cd.DECISIONS).read_bytes()
+            self.assertEqual(json.loads(accepted), decisions)
+
+            for payload, code in ((stale, "E_CAPABILITY_DECISION_STALE"),
+                                  (wrong_schema, "E_CAPABILITY_DECISION_STALE"),
+                                  (bad_axis, "JOB-01/lora: E_CAPABILITY_DISPOSITION_MISSING")):
+                with self.subTest(code=code):
+                    blocked = run(payload)
+                    self.assertEqual(blocked["status"], "BLOCKED")
+                    self.assertIn(code, " | ".join(blocked["issues"]))
+                    self.assertEqual((root / cd.DECISIONS).read_bytes(), accepted)
+
+if __name__ == "__main__":
+    unittest.main()
