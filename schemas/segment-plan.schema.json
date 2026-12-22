@@ -20,8 +20,12 @@
      },
      "seconds": {
       "type": "number",
-      "minimum": 5,
+      "exclusiveMinimum": 0,
       "maximum": 15
+     },
+     "prompt_file": {
+      "type": "string",
+      "description": "多 Job 段落中本 Job 的独立提示词路径；缺省沿用 scenes.prompt_file 模板。"
      },
      "audio_file": {
       "type": [

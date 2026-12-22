@@ -16,7 +16,7 @@
 
 > **字幕默认关闭**：舞蹈项目不默认烧字幕；没有台词行也不应生成字幕。用户明确要歌词/对白字幕时，才在 `features.subtitles=true` 下提供 `scene.lines`，由 Runner 合并后烧录；不要把歌词 SRT 当作成片字幕自动加上。
 
-你写的只有这些：`task/creative_context.json`、`task/build-config.json`、`task/reference-map.json`、`task/music-analysis.json`（有音频才写）、`task/art-direction.json`（导演构思，全片方向的权威）、`task/dance-composition.json`、`task/storyboard.json`、`task/creative_decisions.json`、`task/knowledge_trace.json`、`task/segment-plan.json`、`task/master-prompt.md`、`prompts/segNN.md`。评审会话写 `task/art-review.md`。
+你写的只有这些：`task/creative_context.json`、`task/build-config.json`、`task/reference-map.json`、`task/music-analysis.json`（有音频才写）、`task/art-direction.json`（导演构思，全片方向的权威）、`task/dance-composition.json`、`task/storyboard.json`、`task/creative_decisions.json`、`task/knowledge_trace.json`、`task/segment-plan.json`、`task/master-prompt.md`、`prompts/segNN.md`（使用多 Job 时为 `prompts/segNN-jMM.md`）。评审会话写 `task/art-review.md`。
 `cuts_manifest.json`、`project.json`、`workflow*.api.json`、`全部提示词合并.md`、`review-request.md`、`task/gate-status.json` 由脚本生成，不手写、不手改。
 清单之外不建文件（`prompt_audit.json`、`art-review-upgrade.json`、`time_contract.json`、`compile_status.json`、`h3-segments.json`、`workflow-analysis.json` 都不写）；每项产物谁在读见 `core/quality/deliverables.md`。全部写完后跑一次 `python scripts/h3av.py check --project <项目根> --stage prompts`：合同层查存在/数量/命名，格式层报 JSON/字段/时间码/标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修完重跑，PASS 才算阶段完成。它不判断作品好坏。
 
@@ -29,6 +29,12 @@
 - 分镜设计与 H3 参考策略解耦：`keyframe_shots` 独立填写 `task/storyboard.json` 的 `shot.id`（或 `shot_id`），只决定哪些已批准静帧升级为正式 H3 参考；空数组表示所有静帧仅用于导演视觉审查，不进入模型。用户在拼版上确认并执行 `approve` 时，脚本自动把选定静帧登记为 `storyboard_keyframe` 资产，并以 `pose_structure` 软参考权责写入 `reference-map.json`（`scope`/`effective_scope` 限定对应 Job，写入 controls/preserve/forbid 和 `keyframe_bindings` 回执）；无需手写资产登记。随后在提示词中用编译出的实际 `<Picture N>` 说明它的权责并重新 build。
 - 镜头 id 不存在、静帧缺失或绑定被删会在 `approve`/交付检查中以 `E_STORYBOARD_KEYFRAME_UNBOUND` 拦截；其余静帧只作导演审查，不进入模型。静帧软参考不替代身份/服装/场景权威，也不自动成为首帧或时间关键帧。
 - `task advance` 在 build/preflight 会自动附带只读 `storyboard.auto` 计划，不启动生图。build/generate 前缺少批准回执或覆盖不全，交付检查会报 `E_STORYBOARD_PREVIEW_MISSING` / `E_STORYBOARD_PREVIEW_COVERAGE` 等阻断。
+
+### Shot / Job / Segment 分层与多 Job 生成窗口
+
+- **Segment（`storyboard.segments[]`）** 是音乐段、音频切片与整段 Shot Timeline 的权威单元；默认整段只生成一个 Job，其 id 沿用 `SEGnn`，提示词为 `prompts/segNN.md`，旧工程无需改动。
+- 需要更精细的生成窗口时，在对应 Segment 内写可选 `jobs[]`。每个 Job 用 `id`（按顺序 `SEGnn-JMM`）与 `shots`（按时间轴顺序列出本段 shot id）把镜头连续分区覆盖全段；不规定每段或每 Job 的镜数。每个 Job 自动编译为一个 Scene、独立的 `prompts/segNN-jMM.md` 与按相对时间切好的音频切片，Job 内提示词重新使用 `[Shot 1..N]`；`seconds` 由首尾镜头推导，不再受单段 5–15 秒限制。
+- `jobs[]` 多 Job 段落的 `action_previsualization`、`visual_dependencies`、`entry_preparation` 与 `generation_strategy` 写到具体 Job；`reference-map.per_segment` 的 scope 使用 Job id，或使用全片级素材。分镜静帧仍按 `task/storyboard.json` 的全局 shot id 全量覆盖，Job 划分不改变分镜预演口径。
 
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）
 

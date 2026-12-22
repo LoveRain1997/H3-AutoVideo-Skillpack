@@ -34,7 +34,35 @@ def plan_jobs(root, route):
     path = root / PLANS[route]
     doc = read(path)
     if route == "dance":
-        return path, doc, [(str(seg["id"]), seg) for seg in doc["segments"]]
+        try:
+            import dance_jobs
+        except ImportError as exc:
+            raise ValueError("dance_jobs module unavailable") from exc
+        rows = []
+        for idx, seg in enumerate(doc.get("segments") or [], 1):
+            if not isinstance(seg, dict):
+                continue
+            try:
+                jobs = dance_jobs.jobs_for_segment(seg, idx)
+            except dance_jobs.DanceJobsError as exc:
+                raise ValueError(str(exc)) from exc
+            for job in jobs:
+                if job.get("legacy_single_job"):
+                    rows.append((str(seg["id"]), seg))
+                    continue
+                row = {k: v for k, v in seg.items() if k not in (
+                    "jobs", "shots", "entry_preparation", "action_previsualization",
+                    "visual_dependencies", "continuity_mode")}
+                row.update({
+                    "id": job["id"], "seconds": job["seconds"], "shots": job["shots"],
+                    "entry_preparation": job.get("entry_preparation"),
+                    "action_previsualization": job.get("action_previsualization"),
+                    "visual_dependencies": job.get("visual_dependencies"),
+                })
+                if job.get("continuity_mode") is not None:
+                    row["continuity_mode"] = job["continuity_mode"]
+                rows.append((job["id"], row))
+        return path, doc, rows
     return path, doc, [(str(job["job_id"]), job)
                        for scene in doc["scenes"] for job in scene["jobs"]]
 

@@ -118,6 +118,13 @@ def _validate_dance(root: Path) -> tuple[str, list[dict], list[Path]]:
                                "reason": f"{seg.get('id')}/{shot.get('id')}: end {end}s 超出段长 {seconds}s",
                                "actual": str(end), "expected": f"<= {seconds}",
                                "repair_class": "requires_author", "validator": "artifact_compiler"})
+    try:
+        import dance_jobs
+        dance_jobs.jobs_for_storyboard(sb)
+    except Exception as exc:
+        issues.append({"code": "E_JOB_PARTITION", "path": "task/storyboard.json",
+                       "reason": str(exc), "repair_class": "requires_author",
+                       "validator": "artifact_compiler"})
     extra = [root / "task/cuts_manifest.json"]
     return ("BLOCKED" if issues else "READY"), issues, inputs + extra
 

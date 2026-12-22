@@ -311,15 +311,29 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
     expected: int | None = None
     duration: float | None = None
     issues: list[Issue] = []
+    singing_index = index
     if route == "dance":
-        seg, issue = _dance_segment(root, index)
-        if issue is not None:
-            issues.append(issue)
-        else:
-            shots = seg.get("shots") if isinstance(seg, dict) else None
+        job = None
+        try:
+            import dance_jobs
+            job = dance_jobs.job_for_prompt(root, path)
+        except Exception:  # malformed storyboard is reported by the segment lookup below
+            job = None
+        if isinstance(job, dict):
+            shots = job.get("shots") if isinstance(job.get("shots"), list) else None
             expected = len(shots) if isinstance(shots, list) else None
-            seconds = seg.get("seconds") if isinstance(seg, dict) else None
+            seconds = job.get("seconds")
             duration = float(seconds) if isinstance(seconds, (int, float)) else None
+            singing_index = int(job.get("segment_index") or index)
+        else:
+            seg, issue = _dance_segment(root, index)
+            if issue is not None:
+                issues.append(issue)
+            else:
+                shots = seg.get("shots") if isinstance(seg, dict) else None
+                expected = len(shots) if isinstance(shots, list) else None
+                seconds = seg.get("seconds") if isinstance(seg, dict) else None
+                duration = float(seconds) if isinstance(seconds, (int, float)) else None
     else:
         if plan is None:
             source = root / "task/drama/drama-plan.json"
@@ -409,7 +423,7 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
         try:
             import dance_singing
             board = json.loads((root / "task/storyboard.json").read_text(encoding="utf-8-sig"))
-            singing = dance_singing.project(root, board, {index: body}, only=index)
+            singing = dance_singing.project(root, board, {singing_index: body}, only=singing_index)
             for message in singing.get("errors", []):
                 issues.append(Issue("E_SINGING_CUE", message, str(path), repair_class="requires_author"))
         except (ValueError, OSError) as exc:
@@ -490,6 +504,34 @@ def validate_design(root: Path, route: str, *, plan: dict | None = None,
     pdir = _prompt_dir(root, pc)
     files = sorted(pdir.glob("*.md")) if pdir.is_dir() else []
     if not files:
+        return issues
+
+    explicit_jobs = []
+    if route == "dance":
+        try:
+            import dance_jobs
+            explicit_jobs = dance_jobs.jobs_for_root(root)
+        except Exception:
+            explicit_jobs = []
+        if explicit_jobs and not any(not j.get("legacy_single_job") for j in explicit_jobs):
+            explicit_jobs = []
+    if explicit_jobs:
+        expected_map = {job["prompt_file"]: job for job in explicit_jobs}
+        for path in files:
+            rel = path.relative_to(root).as_posix()
+            if rel not in expected_map:
+                issues.append(Issue("E_PROMPT_NAME",
+                                    f"{rel} 不属于当前多 Job 分镜的 prompt_file 清单", rel))
+                continue
+            issues.extend(validate_file(path, pc))
+            job = expected_map[rel]
+            issues.extend(validate_prompt_shots(path, int(job.get("job_index") or 1), route, root, plan))
+        missing = [rel for rel in expected_map if not (root / rel).is_file()]
+        for rel in missing:
+            issues.append(Issue("E_COUNT_MISMATCH", f"缺少多 Job 提示词：{rel}", rel))
+        if len(files) != len(expected_map) and not missing:
+            issues.append(Issue("E_COUNT_MISMATCH",
+                                f"{len(files)} 份提示词，契约要求 {len(expected_map)} 份（segment_plan）"))
         return issues
 
     rx = _number_re(pc.filename_pattern)

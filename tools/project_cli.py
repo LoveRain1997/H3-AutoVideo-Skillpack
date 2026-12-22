@@ -1612,8 +1612,12 @@ def edit_source(project, job, key):
     pattern = scenes.get("prompt_file") or "prompts/seg{nn}.md"
     if "{" in re.sub(r"\{(nn|id|index)\}", "", pattern):
         raise ValueError("暂不支持此提示词模板")
-    paths = [project / pattern.format(nn=f"{i:02d}", index=i, id=item["id"])
-             for i, item in enumerate(items, 1)]
+    paths = []
+    for i, item in enumerate(items, 1):
+        item_pattern = str(item.get("prompt_file") or pattern)
+        if "{" in re.sub(r"\{(nn|id|index)\}", "", item_pattern):
+            raise ValueError("暂不支持此提示词模板")
+        paths.append(project / item_pattern.format(nn=f"{i:02d}", index=i, id=item["id"]))
     matches = [p for p, item in zip(paths, items) if item["id"] == job]
     if len(matches) != 1:
         raise ValueError("无法唯一定位分段")
