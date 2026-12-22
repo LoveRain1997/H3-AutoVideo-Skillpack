@@ -15,6 +15,13 @@ import json
 from pathlib import Path
 
 STATE_FILE = ".run_state.json"
+FILE_DEP_PREFIX = "file:"      # static input asset: path relative to project root, or absolute
+
+
+def _dep_path(root, key):
+    raw = key[len(FILE_DEP_PREFIX):]
+    path = Path(raw)
+    return path if path.is_absolute() else root / path
 
 
 def _sha(path):
@@ -28,26 +35,39 @@ def _sha(path):
     return digest.hexdigest()
 
 
-def load_state(root):
+def load_state_checked(root):
+    """Return (state, error). A missing file means no state; a corrupt file is an error,
+    never indistinguishable from an empty state."""
     path = Path(root) / STATE_FILE
+    if not path.is_file():
+        return {}, None
     try:
-        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    except (OSError, ValueError):
-        return {}
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {}, f"{STATE_FILE} 无法读取或解析：{exc}"
+    if not isinstance(value, dict):
+        return {}, f"{STATE_FILE} 不是 JSON 对象"
+    return value, None
 
 
-def stale_units(state, root):
-    """Finished units whose recorded upstream inputs differ from the products now on disk.
+def load_state(root):
+    return load_state_checked(root)[0]
 
-    Each row is ``{"id", "sources", "via"}``: ``sources`` lists the upstream
-    units whose product changed (``from``, the hash ``used``, the hash ``current``);
-    ``via`` lists upstream units that are themselves stale, so this unit goes
-    stale as soon as they are regenerated. Units made before ``deps`` was
-    recorded cannot be judged and are left out.
+
+def stale_units(state, root, known_units=None):
+    """Finished units whose recorded upstream inputs cannot be trusted as current.
+
+    Each row is ``{"id", "sources", "via"}``: ``sources`` lists the upstream units
+    that changed (``from``, hash ``used``, hash ``current``), are no longer completed,
+    or have lost their run record while still belonging to the work
+    (``reason=record_missing``). ``via`` lists upstream units that are themselves
+    stale, so this unit goes stale as soon as they are regenerated. Units made
+    before ``deps`` was recorded cannot be judged and are left out.
     """
     root = Path(root)
-    done = {key.split(":", 1)[1]: entry for key, entry in (state or {}).items()
-            if key.startswith("scene:") and isinstance(entry, dict) and entry.get("status") == "completed"}
+    all_entries = {key.split(":", 1)[1]: entry for key, entry in (state or {}).items()
+                   if key.startswith("scene:") and isinstance(entry, dict)}
+    done = {sid: entry for sid, entry in all_entries.items() if entry.get("status") == "completed"}
     current = {}
     for sid, entry in done.items():
         product = entry.get("file")
@@ -55,6 +75,7 @@ def stale_units(state, root):
         if path is not None and not path.is_absolute():
             path = root / path
         current[sid] = _sha(path) if path is not None else None
+    known = set(known_units) if known_units is not None else None
 
     def deps_of(entry):
         deps = entry.get("deps")
@@ -62,9 +83,24 @@ def stale_units(state, root):
 
     stale = {}
     for sid, entry in done.items():
-        changed = [{"from": src, "used": str(used), "current": current[src]}
-                   for src, used in deps_of(entry).items()
-                   if src in current and current[src] != used]
+        changed = []
+        for src, used in deps_of(entry).items():
+            if src.startswith(FILE_DEP_PREFIX):
+                now = _sha(_dep_path(root, src))
+                if now != used:
+                    changed.append({"from": src[len(FILE_DEP_PREFIX):], "used": str(used),
+                                    "current": now,
+                                    "reason": "asset_missing" if now is None else "asset_changed"})
+                continue
+            if src in current:
+                if current[src] != used:
+                    changed.append({"from": src, "used": str(used), "current": current[src]})
+            elif src in all_entries:
+                changed.append({"from": src, "used": str(used), "current": None,
+                                "reason": "not_completed", "status": all_entries[src].get("status")})
+            elif known is not None and src in known:
+                changed.append({"from": src, "used": str(used), "current": None,
+                                "reason": "record_missing"})
         if changed:
             stale[sid] = {"id": sid, "sources": changed, "via": []}
     grew = True
@@ -85,7 +121,23 @@ def describe(rows):
     lines = []
     for row in rows:
         if row["sources"]:
-            why = "上游 " + "/".join(s["from"] for s in row["sources"]) + " 已变"
+            labels = []
+            for source in row["sources"]:
+                reason = source.get("reason")
+                if reason == "not_completed":
+                    labels.append(f"{source['from']}（未完成/失败）")
+                elif reason == "record_missing":
+                    labels.append(f"{source['from']}（运行记录缺失）")
+                elif reason == "asset_missing":
+                    labels.append(f"{source['from']}（输入文件缺失）")
+                elif reason == "asset_changed":
+                    labels.append(f"{source['from']}（输入文件）")
+                else:
+                    labels.append(str(source["from"]))
+            blocked = any(s.get("reason") in ("not_completed", "record_missing", "asset_missing")
+                          for s in row["sources"])
+            suffix = " 不可验证" if blocked else " 已变"
+            why = "上游 " + "/".join(labels) + suffix
         else:
             why = "经 " + "/".join(row["via"]) + " 间接受影响"
         lines.append(f"{row['id']}（{why}）")

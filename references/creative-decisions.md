@@ -33,10 +33,10 @@
 
 - `normal_reference`（默认）：从上一段**前部**取最多 2 张画面，与人物图、场景图一起作为普通 `<Picture N>`——这些画面要写成 `to` 段的 `runtime_refs`（`capture.mode=start` / `seconds`）才真实进入输入；不取尾帧，不指定首帧/尾帧，不要求精确姿态、支撑、机位或构图连续。段间关系由 `handoff_in/out` 与 `edit_relation` 承担；需要承接上段落幅的身体状态时，另声明 `end` 帧并把 entry_preparation 写成 inherit_state（见 `entry-preparation.md`）。
 - `addguide`（ComfyUI 例外）：只有导演明确设计“同一个不中断镜头”且总时长 >15 秒才使用；拆 Job 后把前一段视频送入真实接通的 `MiniMaxH3AddGuide` 引导链。工作流未接通就写 `unsupported`，不能伪称连续。**Tela 不用 AddGuide**：Tela 没有 `--guides`，同一 Job 内的长镜头走 `windowed_long_video`，见 A2。
-- `hard_cut` / `camera_reset` / `occlusion`：明确换观察方式；`hard_cut` 不用上一段任何画面，`camera_reset` / `occlusion` 仍可用前部普通参考图。
+- `hard_cut` / `camera_reset` / `occlusion`：明确换观察方式。`hard_cut` 是剪辑方式，不自动等于世界或表演状态断开；同动作跨硬切仍按导演设计判断承接。`camera_reset` / `occlusion` 同样不 exemption 状态承接。
 - `none`：不做转场设计（通常配 `not_use`）。
 
-`camera_relation` 说明机位是否延续。`continuity_reference` 写这个段界靠什么承接；写了就必须有对应绑定，否则 check 阻断：`previous_early_frames` → `to` 段声明 `runtime_refs` 且 `source_job` 为 `from`；`workflow_guide_video` → 本段接通 addguide + video_ref；`visual_consistency_ref` → 只靠静态一致性参考图；`none`。只有 `transition.type=hard_cut` 是设计上的断开，可以不带任何前段输入；其余边界决定都要求本段有来自 `from` 段的 runtime_refs 或其他段界载体——`camera_relation` 取任何值（含 reset）都不免除承接，改 entry_preparation.method 也不会。需求级别见仓库根 `references/generation-continuity-policy.md` §0。
+`camera_relation` 说明机位是否延续。`continuity_reference` 写这个段界靠什么承接；写了就必须有对应绑定，否则 check 阻断：`previous_early_frames` → `to` 段声明 `runtime_refs` 且 `source_job` 为 `from`（并写明 authority/required）；`workflow_guide_video` → 本段接通 addguide + video_ref 指向该源段；`visual_consistency_ref` → 只靠静态一致性参考图；`none`。`hard_cut` 不是自动断开；只有导演显式 `continuity_reference: ["none"]`（或明确的跳时/换场叙事）才表示该段界不承接前段画面。其余边界决定都要求本段有来自作品内已生成前序单元的真实状态输入（不必紧邻前段；可以是 runtime_refs、绑定的正式状态关键帧、native frame / AddGuide / extend），`camera_relation` 取任何值（含 reset）都不免除承接，改 entry_preparation.method 也不会。需求级别与载体强度见仓库根 `references/generation-continuity-policy.md` §0。
 
 **动作连续不等于摄影机连续。** 上一段右手在胸前、下一段右手也在胸前，可以是身体状态交接；下一段从右手特写开始、沿手臂重新揭示人物，是剪辑设计（写在 `storyboard.json` 的 `cut_reason_in`）。两者可以同时成立：动作接得住，同时换机位重新构图。段内切镜不记在这里。`full_body_handoff` / `local_detail_match` 不再作为新项目的生成路线；如果只是剪辑设计，写进 `storyboard.json`，不要写成“必须尾帧续接”。
 

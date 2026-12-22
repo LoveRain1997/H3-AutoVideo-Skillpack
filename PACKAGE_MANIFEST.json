@@ -937,8 +937,8 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 57052,
-      "sha256": "f1f4fb33305d87235175e11320a2965095e44b8a6ca77af416568f428159249b"
+      "bytes": 59471,
+      "sha256": "a6fcc6fa9625103c8081345879e2fab128eddd280bca32bdd2d80de8aad7025e"
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
@@ -1027,8 +1027,8 @@
     },
     {
       "path": "references/creative-decisions.md",
-      "bytes": 14221,
-      "sha256": "8bdbd3a48e551bceca0a33b6d1fe5029e94a568b26845f20d46dc8a2ef6229c3"
+      "bytes": 14559,
+      "sha256": "03ea96b4894669f32f55412bb3874f01381c7e82fa4179482b8e76548816d9d7"
     },
     {
       "path": "references/creator-interview-protocol.md",
@@ -1062,8 +1062,8 @@
     },
     {
       "path": "references/entry-preparation.md",
-      "bytes": 13057,
-      "sha256": "66390619b497c21f2c34dcef13a67a054df5c490ab476904ff2e3f4d9fbec8ef"
+      "bytes": 14085,
+      "sha256": "65a7e2ca22fe848ae905688697c0ba2547ea51783f7fe9df7abeb437862af87b"
     },
     {
       "path": "references/film-directing-knowledge/ACTING.md",
@@ -1147,8 +1147,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 37972,
-      "sha256": "797bb5f7d4042a7ad66a61d32f5c0cd6789bca36fd93a5b69b4d2b98076e657a"
+      "bytes": 40107,
+      "sha256": "c7aa4719e4fc7fd28b869c96d2293e38659e63506a96399ee503ffc8ff3ffcea"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1232,8 +1232,8 @@
     },
     {
       "path": "references/segment-continuity-and-handoff.md",
-      "bytes": 7071,
-      "sha256": "a9ffa3c9c5e7abc31644df4fddff4588154162dfb5c1c7fa9ed9ad6d18b30988"
+      "bytes": 7327,
+      "sha256": "7f771be9e81f06399e9d3077494ca84249669950b1eddfe90320ebf38bbd5fbc"
     },
     {
       "path": "references/song-splitting-and-manifest.md",
@@ -1372,8 +1372,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 365719,
-      "sha256": "c61cf09c202477b698101c579c632cf1e927119f1b04070611d0befc03594ed1"
+      "bytes": 366945,
+      "sha256": "bbc454be3b6c249cf36e3d68fedce7ad4aca21346f41ff4fc572e4e7852b592b"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1557,8 +1557,8 @@
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 22140,
-      "sha256": "266dd20bae6639aa39076984d12d638c341a357055bbd5ca25d0f5d1ffd91824"
+      "bytes": 22318,
+      "sha256": "2271808923ff559f4f6b21206b573035e52e4d1fd6d4f30d70acbbe6ded42f07"
     },
     {
       "path": "schemas/reference-resolution.schema.json",
@@ -2327,8 +2327,8 @@
     },
     {
       "path": "tests/test_entry_preparation.py",
-      "bytes": 23179,
-      "sha256": "891a6498446439cbf5aef420098f8e7479141ce14a8f918d35b36b378a2c0030"
+      "bytes": 33001,
+      "sha256": "00471a9e29507ff8decb8fdb326708ded86ef57bdecf23e2cce9d6d0bce54b1a"
     },
     {
       "path": "tests/test_execution_efficiency.py",
@@ -2397,8 +2397,8 @@
     },
     {
       "path": "tests/test_run_dependencies.py",
-      "bytes": 4131,
-      "sha256": "df96975b28a648fc539bc9a8b563ec966296cad5f5bbbd2890feb85a66f4f1af"
+      "bytes": 6790,
+      "sha256": "00abec6d412f97cbdfba07f798ee07ca1b413ea17afc411fe48efe8dd937e1d8"
     },
     {
       "path": "tests/test_runtime_admission.py",
@@ -2717,8 +2717,8 @@
     },
     {
       "path": "tools/entry_preparation.py",
-      "bytes": 24055,
-      "sha256": "f97bb86dddc61337639754ffb27e86895f62fb072d7e7e4bec537559d8e95732"
+      "bytes": 33292,
+      "sha256": "cba6b969c42c7fe945a9209b7c7ec2e696aa216a257d20791a0bf16bac54b03a"
     },
     {
       "path": "tools/execution_evidence.py",
@@ -2752,8 +2752,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 44622,
-      "sha256": "60884148951988f020ca27334845b67f72d75cda7e7230f457e8491bc333136d"
+      "bytes": 45791,
+      "sha256": "5e6e73187e251d73d3aa4e4246fc047fa2bc899bf83d44b3a6bf87cea5a0c3e1"
     },
     {
       "path": "tools/gate_status.py",
@@ -3332,8 +3332,8 @@
     },
     {
       "path": "tools/run_dependencies.py",
-      "bytes": 3467,
-      "sha256": "8f8c6cd1d6af79ea7d017467df40ae0e872a11bd17f84a3010d99d08d301be20"
+      "bytes": 6084,
+      "sha256": "bc602f25b3b43b359f6c7caceb5890b98886f23af025d6dde71f38ee4a2e6540"
     },
     {
       "path": "tools/run_metrics.py",

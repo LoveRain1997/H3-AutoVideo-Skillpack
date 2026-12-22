@@ -1,5 +1,14 @@
 # Knowledge Changelog
 
+## 全局作品一致性纠偏：硬切不是状态断开、跨资产来源与输入依赖（2026-12-22）
+
+- 语义纠正：`transition.type=hard_cut` 只是剪辑方式，不再单独免除表演/世界状态承接；只有导演显式 `continuity_reference: ["none"]`（或明确的跳时/换场）才表示段界不承接，而静态身份/服装事实仍由参考权责承担。`camera_relation` 取任何值（含 reset）都不豁免。
+- 来源不限于紧邻前段：状态级段界的来源可以是作品内任何更早持有该状态的单元（如第四场回到第一场伤势、第六段回到第一段空间），也可由实际绑定的目标状态关键帧承担。禁止继续强化“必须来自上一段”的绑定。
+- 真实来源与控制强度：普通 `first_frame` / `last_frame` / 任意非空 `pins` 不再算段界载体；`runtime_refs` 必须有真实 `source_job`、非 False `required` 和非空 `authority`，`video_ref`/`extend_from` 必须指向实际源段。时间关键帧现在同时从 reference-map 的 `assets` 与 `references` 读取，按 `temporal_role` 与 `effective_scope` 归属目标段，排除 `action_storyboard`，并在编译后的 `references` 或 `frame_conditions` 中确认实际绑定，避免“任意一张全局关键帧”误通过。
+- 失效传播补全：运行记录沿用 `.run_state.json` 的 `deps`，除上游段产物哈希外新增 `file:<工程内路径>` 静态输入哈希（人物/场景/状态图、首尾帧、声音、外部导引视频）。角色重新定妆、状态图或音色换版会让使用它的已完成段及其下游被 `stale_units` 点名并由交付门禁以 `E_DEPENDENCY_STALE` 拦截。`.run_state.json` 损坏在门禁以 `E_DEPENDENCY_STATE_CORRUPT` 阻断，不视为“无依赖”。
+- 文档收敛：`generation-continuity-policy.md`、`entry-preparation.md`、`creative-decisions.md`、`segment-continuity-and-handoff.md` 与 `reference-map.schema.json` 统一为“按作品事实选择权威来源，不强制紧邻前段或固定技术”；硬切与 `reference-authority.md` 的持续状态规则不再冲突。
+- 边界：本轮没有把工作流扩槽从建议升级为构建期自动执行，也没有激活 `cf.addguide_continuation` / `tela.windowed_long_video` 两个 candidate 策略；不启动真实视频生成。测试以合同/单元测试为准，不代表成片视觉一致性已验证。
+
 ## 一致性总则：需求独立于首帧方法、失效传播、合法适配（2026-12-22）
 
 - 纠正上一条的规避口：把“是否需要承接”绑在 `entry_preparation.method` 上，AI 改成 reuse_reference 再补一条 boundary_tradeoff 就能通过，模型输入不变。现在段界需求从导演设计本身解析（`tools/entry_preparation.py` 的 `seam_requirement`）：`transition.type=hard_cut` 是设计上的断开；continued_from / addguide / extend_from 是同一镜头延续，需要真实连续机制；其余边界决定都要求至少一个来自紧邻前段的真实输入。`camera_relation` 的任何取值（含 reset）都不免除承接。改方法、补理由都不取消需求，只有改设计才会。

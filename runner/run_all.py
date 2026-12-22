@@ -466,6 +466,33 @@ def sha256_file(path) -> str:
     return h.hexdigest()
 
 
+def record_input_file_deps(deps: dict, paths) -> None:
+    """写进 .run_state.json 的输入文件依赖：人物/场景/状态图、首尾帧、音频、外部引导视频。
+
+    文件键以 ``file:`` 开头（工程内为相对路径），与上游段产物哈希共用现有 deps 字段。
+    segments/ 下的产物由 scene 依赖记录，不在这里重复；缺失或空路径不记。
+    """
+    base = BASE.resolve()
+    segment_dir = (BASE / "segments").resolve()
+    for raw in paths:
+        if not raw:
+            continue
+        path = Path(raw)
+        if not path.is_absolute():
+            path = BASE / path
+        try:
+            path = path.resolve()
+        except OSError:
+            continue
+        if not path.is_file() or path.parent == segment_dir:
+            continue
+        try:
+            key = "file:" + path.relative_to(base).as_posix()
+        except ValueError:
+            key = "file:" + path.as_posix()
+        deps[key] = sha256_file(path)
+
+
 # 工程目录里往往放一份 run_all.py 拷贝。拷贝一旦过期，能力口径、预检规则、
 # 测试结论全是旧的（本轮就踩到过：旧副本把两条参考悄悄拼成一条）。
 # 仓库源的位置一律运行时推算，绝不写死本机路径（否则工程分发到别的机器后
@@ -6261,7 +6288,8 @@ def main():
     state = State()
     # 上游重跑后，下游要等自己再次运行才会发现已过期；先按运行记录把过期段点名。
     from run_dependencies import describe, stale_units
-    _stale = stale_units(state.data, BASE)
+    _known_units = {str(sc.get("id")) for sc in scenes}
+    _stale = stale_units(state.data, BASE, _known_units)
     if _stale:
         _selected = {str(sc.get("id")) for sc in scenes}
         _outside = [row["id"] for row in _stale if row["id"] not in _selected]
@@ -6408,8 +6436,9 @@ def main():
                 client.extend_plan = bridge
                 deps[bridge["source_job"]] = sha256_file(client.extend_source)
                 log(f"{sid} Extend {bridge}")
-            ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] \
+            static_ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] \
                 + [BASE / p for p in (sc.get("ref_files") or [])]
+            ref_paths = list(static_ref_paths)
             # 首尾帧是 Job 级独立槽，不在 ref_files 里。Tela 的 I2VA/L2VA/FL2VA
             # 模板靠这两个字段；不接线就会「有声明、实际按纯提示词生成」。
             first_img = last_img = None
@@ -6485,6 +6514,7 @@ def main():
                                                        f"视频段 {sid}")
                 if addguide_errs:
                     fail("；".join(addguide_errs))
+            record_input_file_deps(deps, [*static_ref_paths, first_img, last_img, af, adf, vf, *extra_vids])
             refs = [client.upload(p) for p in ref_paths]
             audio_name = None
             if af is not None:

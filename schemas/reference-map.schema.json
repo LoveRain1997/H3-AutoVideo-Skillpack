@@ -447,7 +447,7 @@
     },
     "per_segment": {
       "type": "object",
-      "description": "段级参考继承（纯配置层继承，不产生任何 Job 或视频产物依赖）。默认：未声明的段自动继承上一段的参考清单；显式声明可增删或解除继承。继承的是配置（图片与权责），不是上一段的视频或末帧。inherit_from 不把上一段的任何画面带给下一段。设计上跨段界延续的段（除 transition.type=hard_cut 外的边界决定、continued_from，或 continuity_reference=previous_early_frames）必须在本段显式声明 runtime_refs 或其他段界载体；entry_preparation.method=inherit_state 同样依赖它。",
+      "description": "段级参考继承（纯配置层继承，不产生任何 Job 或视频产物依赖）。默认：未声明的段自动继承上一段的参考清单；显式声明可增删或解除继承。继承的是配置（图片与权责），不是上一段的视频或末帧。inherit_from 不把上一段的任何画面带给下一段。设计上跨段界延续表演或世界状态的段（由导演设计解析；hard_cut 只是剪辑方式，不自动等于状态断开）必须在本段声明真实状态输入（runtime_refs、实际绑定的目标状态关键帧，或 AddGuide/extend/native frame）或直接引用持有该状态的更早单元；只有导演显式 continuity_reference=[\"none\"] 才免除段界载体。entry_preparation.method=inherit_state 同样依赖它。",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
