@@ -103,7 +103,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(context["visual_dependencies"][0]["inherit"], ["pose"])
         self.assertIsNone(context["current_state"])        # no drama plan here: no world-state block is invented
         # A packet is authoring context only; the sidecar is not a packet and never a model input.
-        self.assertEqual([p.name for p in self.draft.iterdir() if p.name.endswith(".context.json")],
+        self.assertEqual(sorted(p.name for p in self.draft.iterdir() if p.name.endswith(".context.json")),
                          ["S02-shot01.context.json", "S03-shot01.context.json"])
 
     def test_t13_reselect_re_evaluates_only_the_nodes_that_use_the_still(self):
