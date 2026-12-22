@@ -20,14 +20,17 @@
 - 全局作品一致性测试围绕事实：状态跨硬切不重置、非相邻状态解析、同镜头真实续接、局部重生成只影响真实依赖、槽位不足不静默降需求；避免绑定 `entry_preparation.method`、Picture 编号、固定段数或具体引擎模板。
 - 引擎测试验证共享接口合同（真实来源、参考权责、能力诚实性、时间映射、产物依赖、失败处理），不重新实现全局一致性政策。
 - 知识文档测试只验存在、索引指向、披露隔离、仓库结构等工程事实；艺术观点、摄影理论和词汇密度不做工程门禁。
-- 工程测试通过不等于成片视觉一致性通过；真实作品对照实验归入独立艺术实验，不冒充自动化验收。
+- 全局作品一致性：`test_global_work_consistency.py` 直接验证身份权威、持续状态（伤势/道具/走位）随世界时间轴覆盖旧静帧、跨场景不继承持续状态、局部返修只影响真实下游，以及同一状态要求/参考权责在 ComfyUI 与 Tela 上语义一致；不依赖 `entry_preparation`，不启动引擎。
+- 共享夹具只构建重复的工程骨架或假后端，不隐藏业务断言，也不替测试决定预期；修改夹具不得改变无关测试的语义。
+- 工程测试通过不等于成片视觉一致性通过；真实作品对照实验归入独立艺术实验（协议见 `tests/cases/consistency/README.md`），不冒充自动化验收。
 
 ## 当前拆分与基线（2026-12-22）
 
 - 音频：`test_audio_voice_music.py`、`test_audio_timeline_mix.py`、`test_audio_episode_runtime.py`、`test_audio_delivery_mux.py`、`test_audio_ace_adapter.py`，共享夹具在 `audio_test_support.py`。
 - 分镜连续性：`test_storyboard_continuity_module.py`（依赖图/指纹单元）、`..._build.py`（编译集成）、`..._pipeline.py`（预览生产流程）、`..._e2e.py`（三场景端到端），共享模拟后端在 `storyboard_continuity_support.py`。
 - 执行效率：`test_stage_and_reading_contract.py`、`test_compiler_and_audit_pipeline.py`、`test_cache_parallel_and_cli.py`，共享最小工程在 `execution_test_support.py`。
-- 本地一次实测：`--unit` 96 项约 5 秒；`--contract` 117 项约 9 秒；`--integration` 406 项约 72 秒；`--all` 519 项约 72 秒（含 16 项按环境跳过）。数字是基线，不是门禁阈值。
+- `tests/test_layers.json` 中每个文件/类只属于一个层，不再整文件重复登记；按类拆分只用于同一文件跨层职责。
+- 本地一次实测：`--unit` 82 项约 5 秒；`--contract` 125 项约 9 秒；`--integration` 319 项约 61 秒；`--all` 526 项约 70 秒（含 16 项按环境跳过）。数字是基线，不是门禁阈值。
 
 ## 新增测试
 

@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 713,
+  "file_count": 715,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -2247,8 +2247,8 @@
     },
     {
       "path": "tests/README.md",
-      "bytes": 3610,
-      "sha256": "db5213b76f4b228672ea09876a217e4a5b5d84a8c273dd7bf92a8134eba8052d"
+      "bytes": 4326,
+      "sha256": "7f004134f2273e2dcd42445b27f071ebe216c6398b15d5cae4c64f0f2c10df88"
     },
     {
       "path": "tests/audio_test_support.py",
@@ -2259,6 +2259,11 @@
       "path": "tests/cases.json",
       "bytes": 21573,
       "sha256": "5e4455e6a149dd7c171c005fa146178e124b59a21dfeb6f6f820cf236c47601a"
+    },
+    {
+      "path": "tests/cases/consistency/README.md",
+      "bytes": 2024,
+      "sha256": "d73ff7db4f468a10b576e79a75d2f0c4f55d2322e12d58ce2364586176a7aa9b"
     },
     {
       "path": "tests/execution_test_support.py",
@@ -2391,6 +2396,11 @@
       "sha256": "70ce1d7d30ea61692c85705db617e200e1f2e394c0387496f95923b59fc9ca1d"
     },
     {
+      "path": "tests/test_global_work_consistency.py",
+      "bytes": 7799,
+      "sha256": "98b6ef3b3a6819eb9d404ceb1c1580d508e3e389fa84b1d809f1d357d19f451a"
+    },
+    {
       "path": "tests/test_incremental_review_closure.py",
       "bytes": 27364,
       "sha256": "7a9432f99c57a078ac7598be30296c48aa80b4555c6d0fac04817ea282c5182c"
@@ -2402,8 +2412,8 @@
     },
     {
       "path": "tests/test_layers.json",
-      "bytes": 3029,
-      "sha256": "6b741899f48390337aac84cf7609d15c322c0da59bb6078d187473efa8dddb18"
+      "bytes": 2722,
+      "sha256": "85386bdaa0df3f285400ba67012520101dc4ff64c60f60b20f1af0c94abf957d"
     },
     {
       "path": "tests/test_model_routing_config_contract.py",
