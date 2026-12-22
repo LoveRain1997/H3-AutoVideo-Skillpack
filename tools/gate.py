@@ -443,17 +443,36 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, read
     if route in ("dance", "drama", "motion_transfer"):
         if stage in ("preflight", "final") and (root / ".run_state.json").is_file():
             # 上游重跑后，下游在再次运行前不会自己发现已过期；按运行记录核对。
-            from run_dependencies import describe, load_state, stale_units
-            stale = stale_units(load_state(root), root)
-            if stale:
-                names = "、".join(describe(stale))
+            from run_dependencies import describe, load_state_checked, stale_units
+            state_doc, state_error = load_state_checked(root)
+            known_units = None
+            try:
+                bc = read_json(root / "task/build-config.json") or {}
+                raw_scenes = bc.get("scenes") or {}
+                if isinstance(raw_scenes, dict):
+                    known_units = {str(k) for k in raw_scenes}
+                elif isinstance(raw_scenes, list):
+                    known_units = {str(s.get("id")) for s in raw_scenes if isinstance(s, dict) and s.get("id")}
+            except (OSError, ValueError, TypeError):
+                known_units = None
+            if state_error:
                 if stage == "final":
-                    issues = list(issues) + [_gate_issue_of("E_DEPENDENCY_STALE", ".run_state.json",
-                        "这些段仍是用旧上游产物生成的，不能与新画面一起交付：" + names
-                        + "。先运行它们或全段运行，再合成。")]
+                    issues = list(issues) + [_gate_issue_of("E_DEPENDENCY_STATE_CORRUPT", ".run_state.json",
+                        state_error + "；不能把损坏的依赖记录当作没有依赖，先修复或重新完整运行再交付。")]
                     status = "BLOCKED"
                 else:
-                    advisories.append("上游已变化，下列段需要重新生成（纳入运行范围才会更新）：" + names)
+                    advisories.append(state_error + "；依赖是否过期无法验证，交付前须修复或完整重跑。")
+            else:
+                stale = stale_units(state_doc, root, known_units)
+                if stale:
+                    names = "、".join(describe(stale))
+                    if stage == "final":
+                        issues = list(issues) + [_gate_issue_of("E_DEPENDENCY_STALE", ".run_state.json",
+                            "这些段仍是用旧上游产物生成的，不能与新画面一起交付：" + names
+                            + "。先运行它们或全段运行，再合成。")]
+                        status = "BLOCKED"
+                    else:
+                        advisories.append("上游已变化，下列段需要重新生成（纳入运行范围才会更新）：" + names)
         if stage == "final":
             delivery = (read_json(root / "task/last-run.json") or {}).get("delivery") or {}
             if delivery.get("scope") == "partial":

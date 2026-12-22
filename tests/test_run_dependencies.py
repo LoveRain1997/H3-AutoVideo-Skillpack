@@ -79,6 +79,55 @@ class RunDependenciesTests(unittest.TestCase):
         self.assertEqual(rd.load_state(self.root), state)
         (self.root / ".run_state.json").write_text("{", encoding="utf-8")
         self.assertEqual(rd.load_state(self.root), {})
+        doc, error = rd.load_state_checked(self.root)
+        self.assertEqual(doc, {})
+        self.assertTrue(error)
+
+    def test_failed_or_missing_upstream_record_is_not_current(self):
+        a = product(self.root, "S01.mp4", b"version one")
+        b = product(self.root, "S02.mp4", b"made from S01")
+        state = {}
+        self.record(state, "S01", a, status="failed")
+        self.record(state, "S02", b, {"S01": "0" * 64})
+        rows = rd.stale_units(state, self.root, {"S01", "S02"})
+        self.assertEqual([r["id"] for r in rows], ["S02"])
+        self.assertEqual(rows[0]["sources"][0]["reason"], "not_completed")
+        self.assertIn("未完成/失败", rd.describe(rows)[0])
+        # A missing upstream record is only judged when it is a known unit of this work.
+        state.pop("scene:S01")
+        self.assertEqual(rd.stale_units(state, self.root), [])
+        rows = rd.stale_units(state, self.root, {"S01", "S02"})
+        self.assertEqual(rows[0]["sources"][0]["reason"], "record_missing")
+        self.assertIn("运行记录缺失", rd.describe(rows)[0])
+
+    def test_changed_static_input_asset_stales_units_using_it(self):
+        import hashlib
+        (self.root / "assets").mkdir()
+        char = self.root / "assets" / "char.png"
+        char.write_bytes(b"v1 face")
+        audio = self.root / "assets" / "voice.wav"
+        audio.write_bytes(b"v1 voice")
+        b = product(self.root, "S02.mp4", b"made from v1 assets")
+        c = product(self.root, "S03.mp4", b"downstream of S02")
+        state = {}
+        self.record(state, "S02", b, {
+            "file:assets/char.png": hashlib.sha256(char.read_bytes()).hexdigest(),
+            "file:assets/voice.wav": hashlib.sha256(audio.read_bytes()).hexdigest()})
+        self.record(state, "S03", c, {"S02": hashlib.sha256(b"made from v1 assets").hexdigest()})
+        self.assertEqual(rd.stale_units(state, self.root), [])
+        char.write_bytes(b"v2 restyled face")
+        rows = rd.stale_units(state, self.root)
+        self.assertEqual([r["id"] for r in rows], ["S02", "S03"])
+        self.assertEqual(rows[0]["sources"][0]["from"], "assets/char.png")
+        self.assertEqual(rows[0]["sources"][0]["reason"], "asset_changed")
+        self.assertIn("输入文件", rd.describe(rows)[0])
+        self.assertIn("已变", rd.describe(rows)[0])
+        self.assertEqual(rows[1]["via"], ["S02"])
+        audio.unlink()
+        rows = rd.stale_units(state, self.root)
+        self.assertEqual(rows[0]["sources"][1]["reason"], "asset_missing")
+        self.assertIn("输入文件缺失", rd.describe(rows)[0])
+        self.assertIn("不可验证", rd.describe(rows)[0])
 
     def test_project_scaffold_ships_dependency_module(self):
         import project_cli

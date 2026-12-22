@@ -26,9 +26,9 @@
 | 舞蹈第一段 / 短剧开场 | 建立观看目的、身体起势和真实摄影空间 | 原图不适配、需要特殊开场时可重构/图生图 |
 | 连续舞蹈、同一镜头拆分 | 继承上段动作相位、支撑脚、重心、方向、动量、视线、服装/道具及摄影机状态 | 为准确重建同一接缝而重构或派生，不能重新开始动作/运镜 |
 | 同场景换机位、匹配动作剪辑、局部特写、短剧反打 | 延续动作/剧情/世界状态，按新角度重新构图；保持交接拍点、视线轴和信息逻辑 | 新角度、遮挡或构图需要新的静态目标，可先设计图像 |
-| 明确硬切、新场、时间跳跃、刻意的舞蹈段落切换 | 判断哪些身份/服装/世界事实仍要保留 | 有意改变姿态、景别、机位或表演状态；变化须符合完整导演设计 |
+| 明确硬切、新场、时间跳跃、刻意的舞蹈段落切换 | 硬切只改变剪辑/机位；先判断哪些身份、服装、世界与表演状态仍要保留 | 只有显式决定不承接（如 continuity_reference=none 或明确的跳时/换场）才改变姿态、景别、机位或表演状态；变化须符合完整导演设计 |
 
-不设“仅第一段可处理”“每段必须重构”“最多生几张”等配额。一个段界是否跨段延续由 `creative_decisions.boundaries[]` 与 storyboard 决定：延续的段界必须有真实载体，通常是一张来自前段的 runtime_refs 帧（Runner 从已产出视频截取，不额外生图、不硬锁、不强制识图）。起点用什么方法建立是另一回事：需要重构或派生时照常选用，并记录下方的 boundary_tradeoff。首帧重构可用于后续任意段，只要相对前段的收益、接续风险和必要性有明确取舍。
+不设“仅第一段可处理”“每段必须重构”“最多生几张”等配额。一个段界是否跨段延续由 `creative_decisions.boundaries[]`、storyboard 与状态时间轴决定：延续的段界必须有真实状态载体，通常是来自某个前序单元的 `runtime_refs` 帧（Runner 从已产出视频截取，不额外生图、不硬锁、不强制识图）、实际绑定的目标状态关键帧，或 AddGuide/extend/native frame；来源不必是紧邻前段，可以是较早持有该状态的单元。只有导演显式 `continuity_reference: ["none"]`（或明确的跳时/换场）才免除段界载体，持久身份/服装事实仍由参考权责承担。起点用什么方法建立是另一回事：需要重构或派生时照常选用，并记录下方的 boundary_tradeoff。首帧重构可用于后续任意段，只要相对前段的收益、接续风险和必要性有明确取舍。
 
 新项目非首个生成起点选择 reuse_reference、inline_recomposition 或 derived_keyframe 时，必须在现有 entry_preparation 中记录：
 
@@ -41,7 +41,7 @@
 
 previous_job 为母稿中实际紧邻的前一生成单位 ID（短剧跨 Scene 也依全片顺序），不另建时间轴。intent 常见建议值（允许原创扩展）：preserve_motion（同一运动/镜头接续）、match_cut（匹配剪辑）、new_angle（新观察角度但继承世界/表演）、intentional_discontinuity（导演明确的状态/时空跳变）。preserve/change 说明保留什么、允许改变什么，可写“无改变”；选择理由仍用已有 reason 记录，比较继承是否足够、新首帧为何值得及如何降低接缝风险。inherit_state 可选填该对象；复杂接缝仍建议明确。
 
-脚本核对三类事实，都不判断画面。① 记录与紧邻 ID：当短剧 continuity_mode=same_shot_continuation 或舞蹈首 Shot 的 continued_from 已声明同镜头时，不允许与已声明同镜头直接冲突的 match_cut / intentional_discontinuity；短剧同场景换角度/反应镜头不允许声明 intentional_discontinuity。② 段界需求与绑定一致（新项目，manifest.entry_preparation_required=true）：舞蹈路线由本模块按同一套总则核对，短剧路线由 `drama_state` 的 `continuity_anchor` 按同一需求原则核对（`text_only` 不再豁免连续段界）。需求从设计本身解析——`transition.type=hard_cut` 是设计上的断开；continued_from、addguide、extend_from 是同一镜头延续，需要真实连续机制；其余边界决定都要求至少一个来自紧邻前段的真实输入。设计阶段查声明，构建后与 Runner 提交前查编译结果的真实输入顺序。需求与 `entry_preparation.method`、`boundary_tradeoff` 无关：改方法、补理由都不会让它消失，只有改设计才会。声明 inherit_state 而设计是断开、或没有任何前段输入，同样报错。`continuity_reference` 写了 previous_early_frames，就必须有 source_job 为该前段的 runtime_refs，写了 workflow_guide_video 就必须接通 addguide；hard_cut 不得同时声明前段画面。不一致时报 E_ENTRY_PREPARATION，并指出缺的是哪一项。级别与最少载体见仓库根 `references/generation-continuity-policy.md` §0。③ 原有连续性校验仍然有效。允许原创连续设计，语义由 AI 核对；导演可选重构或派生来还原同一运动，不禁止技术本身；真正是否保留姿态、动量、机位与剧情状态由 G1/G2/G3 对照母稿判断，不以字段存在或绑定成立证明画面无跳变。旧项目无强制标记继续兼容，不做第②类阻断；已启用首帧合同的项目如有后续非继承决策，需补充权衡。
+脚本核对三类事实，都不判断画面。① 记录与紧邻 ID：当短剧 continuity_mode=same_shot_continuation 或舞蹈首 Shot 的 continued_from 已声明同镜头时，不允许与已声明同镜头直接冲突的 match_cut / intentional_discontinuity；短剧同场景换角度/反应镜头不允许声明 intentional_discontinuity。② 段界需求与绑定一致（新项目，manifest.entry_preparation_required=true）：舞蹈路线由本模块按同一套总则核对，短剧路线由 `drama_state` 的 `continuity_anchor` 按同一需求原则核对（`text_only` 不再豁免连续段界）。需求从设计本身解析，不把转场枚举当状态开关：`transition.type=hard_cut` 只是剪辑方式，仍可能需要承接同一动作/世界状态；continued_from、addguide、extend_from 是同一镜头延续，需要真实连续机制；其余边界决定（含硬切、换机位、换景别、机位重置、handoff）要求在作品内已生成的前序单元中有真实状态输入——不必紧邻前段，可以是较早持有该状态的单元、非相邻关键帧或正式状态关键帧；只有导演显式 `continuity_reference: ["none"]` 才免除段界载体。设计阶段查声明与真实来源，构建后与 Runner 提交前查编译结果的实际绑定顺序；`first_frame`/`last_frame`/`pins` 字段本身不证明来源，首尾帧/pins 必须能追到声明来源，`runtime_refs` 必须有真实 source_job、required 与 authority，`video_ref` 必须指向源段。需求与 `entry_preparation.method`、`boundary_tradeoff` 无关：改方法、补理由都不会让它消失，只有改设计才会。声明 inherit_state 而设计是断开、或没有任何前序状态输入，同样报错。`continuity_reference` 写了 previous_early_frames，就必须有 source_job 为该源段的 runtime_refs，写了 workflow_guide_video 就必须接通指向该源段的 addguide；不一致时报 E_ENTRY_PREPARATION，并指出缺的是哪一项。级别、三原则与载体类型见仓库根 `references/generation-continuity-policy.md` §0。③ 原有连续性校验仍然有效。允许原创连续设计，语义由 AI 核对；导演可选重构或派生来还原同一运动，不禁止技术本身；真正是否保留姿态、动量、机位与剧情状态由 G1/G2/G3 对照母稿判断，不以字段存在或绑定成立证明画面无跳变。旧项目无强制标记继续兼容，不做第②类阻断；已启用首帧合同的项目如有后续非继承决策，需补充权衡。
 
 ## 1.2 与连续性政策的关系
 
