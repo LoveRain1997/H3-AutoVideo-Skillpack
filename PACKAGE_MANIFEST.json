@@ -302,8 +302,8 @@
     },
     {
       "path": "config/requirements-gate.txt",
-      "bytes": 174,
-      "sha256": "b75e4c7231ecbeefbbf6fee85d7d07871fa2f3bfa037a349f8515e408f044c5f"
+      "bytes": 251,
+      "sha256": "bd44de8a4096451862c3200bac3877f403eab4857dcfecc88d1e390a0aaf4070"
     },
     {
       "path": "config/requirements-runner.txt",
