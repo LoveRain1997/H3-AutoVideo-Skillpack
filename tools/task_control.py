@@ -59,11 +59,8 @@ def read_json(path: Path, default=None):
 
 
 def write_json_atomic(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
-                   encoding="utf-8", newline="\n")
-    os.replace(tmp, path)
+    runtime_paths.atomic_write_if_changed(
+        path, json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def _runs_dir(project: Path) -> Path:

@@ -211,7 +211,10 @@ def import_file(project: Path, source: Path, *, kind: str = "",
             dest = dest_dir / f"{dest.stem}-{digest[:8]}{dest.suffix}"
     same_file = dest.exists() and source == dest.resolve()
     if not same_file:
-        tmp = dest_dir / f".{dest.name}.{os.getpid()}.tmp"
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp",
+                                        dir=str(dest_dir))
+        os.close(fd)
+        tmp = Path(tmp_name)
         try:
             shutil.copy2(source, tmp)
             os.replace(tmp, dest)

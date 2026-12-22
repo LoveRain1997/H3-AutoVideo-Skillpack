@@ -21,7 +21,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from h3_rules.prompt_contract import parse_prompt  # noqa: E402
 import runtime_sync  # noqa: E402
-from runtime_sync import is_untouched_older_template  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -35,10 +34,15 @@ def sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def template_mismatch(name: str, dst: Path, template: Path, repo: Path) -> str:
-    if is_untouched_older_template(repo, dst, template):
+def template_mismatch(name: str, dst: Path, template: Path, repo: Path, *,
+                      history_cache: dict[str, dict] | None = None) -> str:
+    provenance = runtime_sync.template_provenance(repo, dst, template, history_cache=history_cache)
+    if provenance["old_template"]:
         return (f"{name} 是旧版模板的原样副本，模板在它复制之后更新过"
                 f"（从 {template.relative_to(repo).as_posix()} 重新原样复制即可）")
+    if provenance["status"] == "unverifiable":
+        return (f"{name} 与模板不一致；无法核对 Git 历史（{provenance['reason']}）。"
+                f"禁止手改；若是从旧版模板复制的，重新原样复制即可")
     return f"{name} 与模板不一致（禁止手改；若是从旧版模板复制的，重新原样复制即可）"
 
 
@@ -61,6 +65,11 @@ def check_scaffold(task, repo=REPO, *, fix=False):
         "start_gen.ps1": repo / "templates" / "start_gen.ps1",
         "一键启动.bat": repo / "templates" / "一键启动.bat",
     }
+    history_cache: dict[str, dict] = {}
+    mismatched = [src for name, src in trio.items()
+                  if (task / name).is_file() and sha(task / name) != sha(src)]
+    if mismatched:
+        runtime_sync.prefetch_template_histories(repo, mismatched, history_cache)
     for name, src in trio.items():
         dst = task / name
         if not dst.is_file():
@@ -68,7 +77,7 @@ def check_scaffold(task, repo=REPO, *, fix=False):
             if fix:
                 copy_from(src, dst, name)
         elif sha(dst) != sha(src):
-            problems.append(template_mismatch(name, dst, src, repo))
+            problems.append(template_mismatch(name, dst, src, repo, history_cache=history_cache))
             if fix:
                 copy_from(src, dst, name)
 

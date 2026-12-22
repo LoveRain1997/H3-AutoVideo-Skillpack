@@ -1023,7 +1023,6 @@ def _atomic_write_preserving(raw: bytes, path: Path, data: str):
             f.write(raw)
     if backup.read_bytes() != raw:
         raise ValueError("备份内容不一致")
-    _prune_audit_backups(path)
     if b"\r\n" in raw:
         data = data.replace("\n", "\r\n")
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
@@ -1033,6 +1032,8 @@ def _atomic_write_preserving(raw: bytes, path: Path, data: str):
         if path.read_bytes() != raw:
             raise ValueError("审计文件已被其他进程修改")
         tmp.replace(path)
+        # 只有新文件已原子落位后才清理旧备份，避免写失败时先丢恢复材料。
+        _prune_audit_backups(path)
     finally:
         tmp.unlink(missing_ok=True)
 
