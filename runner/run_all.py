@@ -762,6 +762,12 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             ph = spec["placeholder_field"]
             start = int(spec.get("start_index") or 0)
             slot_refs = (refs or [])[1:] if reserve_first else (refs or [])
+            available = [ph.replace("{i}", str(start + i)) for i in range(start, start + 16)
+                         if ph.replace("{i}", str(start + i)) in (g[nid].get("inputs") or {})]
+            if len(slot_refs) > len(available):
+                fail(f"{key} 占位槽只有 {len(available)} 个（{ph}），但本次需要注入 "
+                     f"{len(slot_refs)} 个输入——多出的输入会被静默丢弃；"
+                     "请先扩槽（expand_workflow_image_slots）或换槽数足够的模板")
             for i, ref in enumerate(slot_refs):
                 f = ph.replace("{i}", str(start + i))
                 if f in (g[nid].get("inputs") or {}):
@@ -911,6 +917,12 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             if ph and "{i}" in ph:
                 # 多槽逐位注入：refs 逐槽填槽名（槽号从 start_index 起，默认 0），多余槽摘除
                 start = int(im.get("start_index") or 0)
+                available = [ph.replace("{i}", str(start + i)) for i in range(start, start + 16)
+                             if ph.replace("{i}", str(start + i)) in (g[nid].get("inputs") or {})]
+                if len(refs) > len(available):
+                    fail(f"image_input 占位槽只有 {len(available)} 个（{ph}），但本次需要注入 "
+                         f"{len(refs)} 张参考图——多出的参考图会被静默丢弃；"
+                         "请先扩槽（expand_workflow_image_slots）或换槽数足够的模板")
                 for i, ref in enumerate(refs):
                     f = ph.replace("{i}", str(start + i))
                     if f in (g[nid].get("inputs") or {}):

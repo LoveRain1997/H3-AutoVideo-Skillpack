@@ -647,6 +647,14 @@ def cmd_test(a) -> int:
             print(f"TEST SELECTION FAILED: {exc}", file=sys.stderr)
             return 2
         result = unittest.TextTestRunner(verbosity=2).run(suite)
+        if result.skipped and not getattr(a, "allow_skips", False):
+            for test, reason in result.skipped:
+                print(f"SKIPPED: {test} — {reason}", file=sys.stderr)
+            print("TEST ENVIRONMENT INCOMPLETE: skipped tests are not a pass for this layer. "
+                  "Install ffmpeg/ffprobe and `pip install -r config/requirements-gate.txt "
+                  "-r config/requirements-test.txt`; use --allow-skips only for explicitly "
+                  "optional local environments.", file=sys.stderr)
+            return 1
         return 0 if result.wasSuccessful() else 1
 
     if sync_manifest(check=True):
@@ -2786,6 +2794,8 @@ def main() -> int:
                         help="全部非生成测试（与 --offline 相同）")
     tgroup.add_argument("--generation", dest="layer", action="store_const", const="generation",
                         help="真实生成验收入口（不在离线测试中执行）")
+    tst.add_argument("--allow-skips", action="store_true",
+                     help="allow environment-skips for this layer (default: any skip fails the layer)")
     tst.set_defaults(layer=None)
     host = sub.add_parser("host", help="workspace-local host entry status or explicit attach")
     hostsub = host.add_subparsers(dest="host_cmd", required=True)

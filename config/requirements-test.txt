@@ -1,0 +1,6 @@
+# Offline test host dependencies for media/image/review-closure coverage.
+# Runtime gate itself only needs config/requirements-gate.txt.
+Pillow>=10
+cryptography>=41
+numpy>=1.26
+scipy>=1.11

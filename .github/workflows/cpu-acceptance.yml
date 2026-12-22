@@ -27,8 +27,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install host contract dependency
-        run: python -m pip install -r config/requirements-gate.txt Pillow
+      - name: Install host and test Python dependencies
+        run: python -m pip install -r config/requirements-gate.txt -r config/requirements-test.txt
+      - name: Install FFmpeg (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --no-progress -y
+      - name: Verify media tools and required modules
+        run: |
+          ffmpeg -version
+          ffprobe -version
+          python -c "import jsonschema, yaml, PIL, cryptography, numpy, scipy"
       - name: Check runtime sources and ownership
         run: python scripts/h3av.py knowledge check --repo
       - name: Check distribution integrity
