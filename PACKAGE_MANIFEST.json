@@ -2472,8 +2472,8 @@
     },
     {
       "path": "tests/test_resource_runtime.py",
-      "bytes": 28737,
-      "sha256": "22f426a125bf8da86d2ff12ebc45276a5499207fe082893e59b6e50e620525f9"
+      "bytes": 28808,
+      "sha256": "4df03246bf45bc66eaecf6840b41d83068168ef3d6b4fb2f3543fbda0584fe8e"
     },
     {
       "path": "tests/test_review_coverage.py",
@@ -2632,8 +2632,8 @@
     },
     {
       "path": "tools/audio_batch.py",
-      "bytes": 12800,
-      "sha256": "1df1ed7ac78b2a8ded3ecc65519401389d9c60dc4627e3d7aa1f50cb03a8fe70"
+      "bytes": 12906,
+      "sha256": "c28e58a07c29da7d31b4c90b9586970a83b87d26ecd7ec6e277f3c767508ec60"
     },
     {
       "path": "tools/audio_binding.py",
@@ -2642,8 +2642,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 94071,
-      "sha256": "c862c0a7d376eb2df3da604562eca5909ced22db681673ff28e0e80f0e41b9d3"
+      "bytes": 94149,
+      "sha256": "7ef6e5cf58c37344d50470b8d3a68989f3d22c7156ca0d78bdcedc9f9eff13ae"
     },
     {
       "path": "tools/build_drama_job_context.py",
