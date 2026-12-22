@@ -179,6 +179,19 @@ def jobs_for_segment(seg, seg_index):
         raise DanceJobsError(
             f"{seg_id}: jobs[].shots 必须按时间轴顺序恰好分区覆盖全部镜头；"
             f"缺失={missing}，重复={dup}")
+    # Job boundaries must not slice one ongoing dance phrase into separate
+    # continuous generations: time continuity alone cannot protect rotation
+    # direction, support foot, momentum or phrase recovery.
+    for prev_job, next_job in zip(out, out[1:]):
+        prev_last = prev_job["shots"][-1]
+        next_first = next_job["shots"][0]
+        phrase_a = str(prev_last.get("dance_phrase_id") or "").strip()
+        phrase_b = str(next_first.get("dance_phrase_id") or "").strip()
+        if phrase_a and phrase_b and phrase_a == phrase_b:
+            raise DanceJobsError(
+                f"{seg_id}: Job 边界 {prev_job['id']}→{next_job['id']} 切断了同一舞句 "
+                f"dance_phrase_id={phrase_a!r}；先保护完整舞句并优先使用一个连续 Job，"
+                "再根据摄影需要安排内部镜头（确需切分时在舞句收点重新划分 phrase）")
     return out
 
 

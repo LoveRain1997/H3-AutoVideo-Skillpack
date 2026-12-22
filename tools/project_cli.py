@@ -83,6 +83,8 @@ STARTUP_FILES = {
     "一键启动.bat": ("templates", "一键启动.bat"),
     "task/build.py": ("templates", "build.py"),
     "tools/run_dependencies.py": ("tools", "run_dependencies.py"),
+    "tools/design_binding.py": ("tools", "design_binding.py"),
+    "tools/dance_jobs.py": ("tools", "dance_jobs.py"),
 }
 
 
@@ -3312,6 +3314,20 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if (route in ("drama", "dance") and write and not plan and scope == "generate"
             and stage in ("build", "preflight") and (project / "project.json").is_file()):
         doc["storyboard"]["auto"] = _storyboard_probe(project)
+    if (not plan and not game and route in ("dance", "drama")
+            and stage in ("design", "prompts", "build", "preflight", "generate")):
+        has_source = ((project / "task/storyboard.json").is_file()
+                      or (project / "task/drama/drama-plan.json").is_file())
+        if has_source:
+            try:
+                import director_map
+                doc["director_map"] = director_map.stage_probe(
+                    project, route, stage, write=write)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                doc["director_map"] = {
+                    "schema": "director-map-stage-probe/v1", "route": route,
+                    "stage": stage, "map_status": "ERROR",
+                    "error": f"{type(exc).__name__}: {exc}"}
     if write or plan:
         return doc
     if game:
@@ -3528,10 +3544,12 @@ def cmd_task(args) -> int:
             director_map.write_map(project, doc)
         summary = doc.get("summary") or {}
         lines = [
-            f"导演对账：{doc.get('status')}｜镜头 {summary.get('shots', 0)}｜"
+            f"导演对账：{doc.get('status')}｜路线 {doc.get('route')}｜镜头 {summary.get('shots', 0)}｜"
             f"提示词锚点 {summary.get('shots_with_prompt_anchor', 0)}｜"
-            f"当前视觉分镜 {summary.get('shots_with_current_visual', 0)}｜"
-            f"有效生成输出 {summary.get('shots_with_output', 0)}｜问题 {len(doc.get('issues') or [])}",
+            f"批准视觉分镜 {summary.get('shots_with_approved_storyboard', 0)}｜"
+            f"有效 Job 输出 {summary.get('jobs_with_valid_output', 0)}｜"
+            f"绑定生成文件的镜头 {summary.get('shots_with_output_binding', 0)}｜"
+            f"已逐镜验证 {summary.get('shots_verified', 0)}｜问题 {len(doc.get('issues') or [])}",
             *[f"  - {i.get('code')}: {i.get('reason')}" for i in (doc.get("issues") or [])[:20]],
         ]
         if args.write:

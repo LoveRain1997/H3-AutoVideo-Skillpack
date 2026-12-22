@@ -3241,6 +3241,13 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     dep_dst = root / "tools" / "run_dependencies.py"
     if dep_src.is_file():
         shutil.copyfile(dep_src, dep_dst)
+    # Runner records completion-time design digests through this shared module.
+    for binding_name in ("design_binding.py", "dance_jobs.py"):
+        binding_src = tools / binding_name
+        binding_dst = root / "tools" / binding_name
+        if binding_src.is_file():
+            binding_dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(binding_src, binding_dst)
     # Ship the Tela probe too: the launcher resolves tools/tela_env.py inside the
     # task dir when the user switches the engine at startup. Without it the probe
     # only exists in the repo, so a task moved to another machine cannot start Tela.

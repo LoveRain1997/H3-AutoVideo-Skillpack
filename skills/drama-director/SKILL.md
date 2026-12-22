@@ -19,6 +19,12 @@ description: Direct an established story into a complete episode, authoritative 
 
 长镜头与跨镜状态先写世界事实，再决定画面依赖。动作节点与跨镜头 visual_continuity 见 [画面继承与时刻选择](references/episode-workflow.md#画面继承与时刻选择)。
 
+## 统一 Director 2.0 映射与成片对账
+
+短剧与 MV 共用同一套导演执行映射：`task advance` / `task next` 在 design、prompts、build、preflight、generate 阶段自动附带 `director_map` 探针并写入 `task/director-map.json`，把 `drama-plan.json` 的 Scene → 导演 Shot → Job（可多 Job 覆盖同一 Shot）→ `[Shot N]` 提示词锚点 → `project.json` 生成输出 → 已批准视觉分镜静帧连成一张表，同时检查 Scene 提示词覆盖、Job 复用设计指纹与相邻 Job handoff——相邻 Job 的 `handoff_out` 与下一 Job 的 `handoff_in` 结构化字段不一致时报 `E_CONTINUITY_JOB_HANDOFF`。视觉分镜只有静帧 `content_fingerprint` 与当前设计一致才记 CURRENT，提示词/计划修改后记 STALE，缺失记 UNVERIFIED/MISSING，未知不冒充有效。Job 完成时 Runner 把设计指纹写入 `.run_state.json` 的 `design_digest`，旧段复用必须三方一致，旧记录没有生成时绑定会报 `E_REUSE_SOURCE_UNBOUND`。
+
+成片验收继续走统一 `film-review <成片> --project <项目根> --route drama`：技术切点对账只把结构化硬切纳入（短剧按现有剪辑关系声明，未声明只计 unclassified），短剧的剧情完整性、因果连续性、表演自然度、空间连续性、对白完整性、视觉一致性、特效物理、叙事节奏与摄影艺术性作为**统一最终审核里的路线专属评审维度**，不新增平行门禁、不把结构检查当艺术通过结论。知识仍按具体创作问题按需检索，不为了完成阅读手续而阅读。
+
 **知识查询**：按具体戏剧问题用 `knowledge search --library drama` 查场面调度、叙事、声音和摄影方法；用 `--library performance` 查具体微表情/可见表演，用 `--library camera` 查物理机位，需要武打/特效时用 `--library combat` 查 L2 武打动作链、兵器/机甲实体与特效层次（`--project P` 下 excluded 命中会跳过）；L3 风格包默认隔离，只有项目 `knowledge_policy.select` 显式选择后才进入相关知识/镜头上下文。原文读取后再落实到 Scene 时间轴。69 KB 的 drama-plan-v2.schema.json 不需要作为叙事知识全文注入；写字段时查对应结构，完整设计由现有 schema/阶段合同核验。
 
 ## 交付及原有权威

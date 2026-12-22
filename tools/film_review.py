@@ -497,14 +497,18 @@ def dance_checklist(review_doc):
     if not isinstance(review_doc, dict):
         return []
     if review_doc.get("status") == "NOT_RUN":
-        return ["## 舞蹈成片与导演设计对账", f"- 未执行：{review_doc.get('reason')}"]
+        return ["## 成片与导演设计对账", f"- 未执行：{review_doc.get('reason')}"]
+    route = review_doc.get("route") or "dance"
     return [
-        "## 舞蹈成片与导演设计对账（结构证据，不是通过结论）",
-        f"- 计划时长 {review_doc.get('planned_duration_s')}s / 实际 {review_doc.get('actual_duration_s')}s"
-        f"（差 {review_doc.get('duration_delta_s')}s）",
-        f"- 计划硬切 {review_doc.get('planned_cut_count')} 个 / 检测候选 {review_doc.get('detected_cut_count')} 个"
+        "## 成片与导演设计对账（结构证据，不是通过结论）",
+        f"- 路线 {route}｜计划时长 {review_doc.get('planned_duration_s')}s / 实际 "
+        f"{review_doc.get('actual_duration_s')}s（差 {review_doc.get('duration_delta_s')}s）",
+        f"- 声明硬切 {review_doc.get('planned_hard_cut_count', review_doc.get('planned_cut_count'))} 个"
+        f" / 软转场或连续边界 {review_doc.get('planned_soft_transition_count', 0)} 个"
+        f" / 未声明类型 {review_doc.get('unclassified_boundary_count', 0)} 个"
+        f" / 检测候选 {review_doc.get('detected_cut_count')} 个"
         f" / 容差内匹配 {review_doc.get('matched_count')} 个",
-        *[f"- 未匹配计划切点：{c['after']} @ {c['t']}s"
+        *[f"- 未匹配声明硬切：{c['after']} @ {c['t']}s"
           + (f"（最近候选 {c.get('nearest_detected_t')}s，差 {c.get('nearest_delta_s')}s）"
              if c.get("nearest_detected_t") is not None else "")
           for c in review_doc.get("missing_candidates") or []],
@@ -516,7 +520,8 @@ def dance_checklist(review_doc):
 def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
            threshold: float = 0.30, export_visual_evidence: bool = False,
            timeline: dict | None = None, drama_targets=None,
-           dance_project: Path | None = None) -> dict:
+           dance_project: Path | None = None, director_project: Path | None = None,
+           director_route: str | None = None) -> dict:
     video = video.expanduser().resolve()
     if not video.is_file():
         raise SystemExit(f"ERROR: 视频不存在：{video}")
@@ -577,15 +582,21 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
     }
     if drama_targets:
         result["drama_review"] = drama_evidence(drama_targets, cuts, facts["duration_s"])
-    if dance_project is not None:
+    if dance_project is not None or director_project is not None:
+        target_project = director_project if director_project is not None else dance_project
         try:
             import director_map
-            result["dance_review"] = director_map.reconcile_film(
-                Path(dance_project), facts, cuts)
+            mapped = director_map.reconcile_film(
+                Path(target_project), facts, cuts, route=director_route)
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            result["dance_review"] = {
+            mapped = {
                 "schema": "dance-film-reconciliation/v1", "status": "NOT_RUN",
                 "reason": f"导演设计对账不可用：{exc}"}
+        result["director_review"] = mapped
+        if (mapped.get("route") or director_route or "dance") == "dance":
+            result["dance_review"] = mapped
+        else:
+            result["drama_director_review"] = mapped
     if visual_evidence is not None:
         ev_path = out_dir / "visual-evidence" / "manifest.json"
         ev_path.write_text(json.dumps(visual_evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -614,7 +625,7 @@ def review(video: Path, out_dir: Path, *, expect_subtitles: bool = False,
           if (timeline or {}).get("review_focus") else []),
         "",
         *(drama_checklist(result["drama_review"]) if drama_targets else []),
-        *dance_checklist(result.get("dance_review")),
+        *dance_checklist(result.get("director_review") or result.get("dance_review")),
         "## 可选人工核对（视觉未验证，不要求 AI 读图）",
         "",
         *[f"- {x}" for x in result["optional_human_review"]],
@@ -902,7 +913,8 @@ def main(argv: list[str] | None = None) -> int:
     result = review(Path(a.video), Path(a.out), drama_targets=targets,
                     expect_subtitles=a.expect_subtitles, threshold=a.threshold,
                     export_visual_evidence=a.export_visual_evidence, timeline=timeline,
-                    dance_project=Path(a.project) if a.project and route == "dance" else None)
+                    director_project=Path(a.project) if a.project and route in ("dance", "drama") else None,
+                    director_route=route if a.project and route in ("dance", "drama") else None)
     if a.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
