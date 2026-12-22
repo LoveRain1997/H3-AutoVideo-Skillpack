@@ -10,30 +10,36 @@
 
 拆成长短 Job 不是一串独立镜头。每个 Job 是同一部短剧连续叙事里的一个生成单元，状态必须沿 Job 链承接。
 
-### 必填交接字段（`handoff_in` / `handoff_out`）
+### 权威状态时间线（`blocking.state_timeline`）
 
-- `character_state`：角色可见身体姿态、站位、视线、与他人的距离；
-- `camera_state`：机位高度、景别、构图、前景/后景虚实；
-- `movement_direction`：下一 Job 开场的运动方向或静止状态。
+多镜/多 Job 的 Scene 以 `drama-plan.json` 中的 `scenes[].blocking.state_timeline` 为世界状态唯一权威：
 
-### 延伸交接状态（可选；状态语义承接，不要求逐字一致）
+- 每行是 Scene 时钟上变化后的完整持久快照，至少包含 `state_id`、`at`、`characters`、`props`、`event_refs`；未变化时延续最近状态，不复制冗余快照。
+- `characters` 必填 `character_id / position / pose / orientation / support`，可带 `gaze`、`motion`、`appearance_state_asset_ids`、`eye_state`。离画角色仍保留在快照中，不能因不入镜而删除或治愈状态。
+- `props` 必填 `asset_id / state`，可带 `holder`、`location`；道具交接、移动、开合变化进入新快照并引用事件。
+- 状态变化由 `scene_timeline` 事件触发：`actor_events[].state_after` 必须指向事件结束时刻的快照并列入该快照的 `event_refs`；事件前保持旧状态。
+- 只有明确时间/地点跳跃的 Job 起始才写 `discontinuity_reason`；前段出口不采用跳跃后的状态，但持续身份/服装事实仍由静态参考承担。
 
-- `knowledge_state`：角色此时知道什么、误解什么、尚不知道什么；
-- `prop_state`：关键道具的归属、位置、手持还是放置；
-- `emotional_state`：开场/收尾情绪，以及情绪由哪一拍触发。
+### Job 交接如何派生
+
+- Job 的 `handoff_in` / `handoff_out` 由 `tools/drama_state.py` 从 `state_timeline` 投影：`projected_handoff` / `project_handoffs` 生成 `state_id / characters / props`，并写入 `build_drama_job_context.py` 的 Job 上下文与 `world_state_intervals`。
+- 母稿中不要手写第二份与投影冲突的角色/道具状态；如保留 `handoff_in/out`，脚本会核对 `characters`、`props`、`state_id` 与 Scene 时间线一致。
+- `handoff_in/out` 的 `camera`、`world`、`prompt_anchor`、`audio` 仍承载镜头/声音/锚文设计；摄影机交接与音频交接不是世界状态时间线的一部分。
+- 连续性模式与锚点必须显式：同镜头续接、同场景换机位、反应镜头和跳转规则由 `drama_state.state_errors` 校验；`text_only` 不能充当延续载体的视觉输入，换机位不能用 `native_start / addguide / tela_extend` 冒充旧机位继承。
 
 ### 连续性原则
 
-- **拆镜不重置**：后一个 Job 的 `handoff_in` 复现前一个 Job 的 `handoff_out`，不得回到中立站姿、不得重新做入场铺垫。
+- **拆镜不重置**：后一个 Job 的 `handoff_in` 继承前一个 Job 的世界状态，不回到中立站姿、不重新做入场铺垫。
 - **信息不遗忘**：角色刚获得的信息在下一 Job 仍然成立；不得让角色表现出尚未得知的内容，也不得遗忘已知信息。
 - **道具不复位**：已被拿起/移动/交出的道具，下一 Job 必须在对应位置或归属手里。
-- **情绪有承接**：转折后的情绪沿角色状态延续，除非节拍明确写出新的情绪触发。
+- **情绪有承接**：转折后的情绪沿角色状态延续，除非节拍明确写出新的情绪触发；情绪/信息承接由导演设计与评审判断，不伪装成脚本可判定字段。
 - **交接可追溯**：评审「分段连续性」「动作连续性」必须引用具体 Job 或 Shot id；计划里只记结论，不把调度含义写进提示词正文。
 
 ### 与导演计划的对应
 
-- 规划层：`task/drama/drama-plan.json` 记录每个 Job 的 handoff_in / handoff_out；脚本检查锚文存在、结构化状态引用、实际资源及审计回执，不要求相邻锚文逐字相同。
+- 规划层：`task/drama/drama-plan.json` 记录 `state_timeline`、事件与必要的 `handoff_*` 设计字段；脚本检查时间线、事件引用、投影一致、连续性锚点、实际资源及审计回执，不要求相邻锚文逐字相同。
 - 提示词层：AI 根据承接状态编写开场和收尾，允许同义表达；重复必要的人物/场景/持续动作描述完全合法。连续性由 AI 对照母稿与前后段审核，不搜索固定首尾词、锚文原句或用重复率评分。
+- 统一架构与参考权责见 [统一连续性架构](../core/quality/consistency-architecture.md) 与 [参考权威](../core/quality/reference-authority.md)。
 
 ---
 

@@ -56,6 +56,7 @@
 
 ## 6. 与其他合同的关系
 
+- **命名空间区分**：本合同使用「继承（inherit）」指**案例级创作维度的复用**（structure/choreography/camera/...）；`storyboard_continuity`、`visual_dependencies` 与 `drama_state` 中的 `inherit` 指**镜头/静帧级视觉依赖的有限维度**（pose/blocking/equipment/damage/environment/camera）。两者对象、粒度和生效范围不同，不得互相套用或混用同一份授权。
 - **素材职责表**（`skills/reference-mapper/SKILL.md §1.5`）回答"这张图控制什么"；本合同回答"这个案例继承什么"。两者都必须写，不能互相替代。
 - **动作迁移保真规则**（`skills/video-reverse/SKILL.md`）是 `full_recreation` 模式下的专用细则，不覆盖本合同的禁止继承维度。
 - **H3 标签**保持 `<Picture N>` / `<Video N>` / `<Audio N>` / `<Subject N>`，不迁移其他模型的 `@Image N` 写法。

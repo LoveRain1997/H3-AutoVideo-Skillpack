@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 718,
+  "file_count": 719,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -352,8 +352,8 @@
     },
     {
       "path": "core/quality/README.md",
-      "bytes": 7538,
-      "sha256": "474fb204e01baf1db7fa6332ae866f48b62b0837ae9551f123f3050a860093f4"
+      "bytes": 7643,
+      "sha256": "22135c35ca3c4c4b098f4845fd58a601dea00b163088d459be805dbcd673e498"
     },
     {
       "path": "core/quality/condition-field-registry.json",
@@ -364,6 +364,11 @@
       "path": "core/quality/condition-migration.json",
       "bytes": 25815,
       "sha256": "962f670ca671599fdfdbaec382541e01e5716f365913bf215963283bf48cade8"
+    },
+    {
+      "path": "core/quality/consistency-architecture.md",
+      "bytes": 17246,
+      "sha256": "84636ed0363870abb1bd0292cfd9359dc0a93efa7720b1482516ab87b26f8967"
     },
     {
       "path": "core/quality/contract-protocol.md",
@@ -1237,13 +1242,13 @@
     },
     {
       "path": "references/reference-inheritance-contract.md",
-      "bytes": 4138,
-      "sha256": "22a17873a277ed9a4d4ae2f5e2e1fa62732a388c16bf8fdb5831c897328a7e58"
+      "bytes": 4566,
+      "sha256": "3d43b7df937a12bb552c1f945f955baf16664940bd8c87c3525cd7446d275c6d"
     },
     {
       "path": "references/segment-continuity-and-handoff.md",
-      "bytes": 7327,
-      "sha256": "7f771be9e81f06399e9d3077494ca84249669950b1eddfe90320ebf38bbd5fbc"
+      "bytes": 9046,
+      "sha256": "c3163a22147a83b3985a3113a4d8af95ff5aef97836711dc605d5859e33782ee"
     },
     {
       "path": "references/song-splitting-and-manifest.md",
@@ -2357,8 +2362,8 @@
     },
     {
       "path": "tests/test_cross_route_consistency.py",
-      "bytes": 10488,
-      "sha256": "57c46a0d543153090d70942d89419120947fd471dafba11a7466fe7da1b5d5fb"
+      "bytes": 27211,
+      "sha256": "aec78a643d5556456179cefb9ba03ea630a5a515ac8a386a05f38c1c35a1c163"
     },
     {
       "path": "tests/test_dance_singing.py",

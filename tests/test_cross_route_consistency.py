@@ -7,6 +7,7 @@ report a slot-capacity shortage instead of silently dropping required dimensions
 """
 import copy
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,8 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import analyze_workflow
 import artifact_compiler as ac
+import drama_binding as binding
+import drama_state as ds
 import engine_request_evidence as ere
 import entry_preparation as ep
 import expand_workflow_image_slots as expand
@@ -187,6 +190,305 @@ class ExpandedWorkflowClosedLoopTests(unittest.TestCase):
         rendered = runner.render(three, mapping, prompt=self.PROMPT, refs=self.REFS)
         self.assertEqual([rendered["1"]["inputs"][f"ref_image_{i}"] for i in range(3)], self.REFS)
         self.assertEqual(ere.picture_budget(rendered, "tela", mapping, len(self.REFS))["state"], "fits")
+
+
+class CompiledWorldStateEquivalenceTests(unittest.TestCase):
+    """Six complex world-state scenarios through the real Drama compiler.
+
+    These assert compiled state projection and reference binding, not generated
+    pixels. Dance's boundary strings and Tela's slot-capacity limit are separate
+    contracts; this suite does not pretend those are equivalent to Drama's
+    structured state timeline.
+    """
+
+    @staticmethod
+    def _base_plan():
+        return json.loads((ROOT / "examples/drama/drama-plan.example.json").read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _rows(context, side, key="character_id"):
+        return {row[key]: row for row in (context.get(side) or {}).get("characters" if key == "character_id" else "props", [])}
+
+    def _compile(self, plan):
+        self.assertEqual(
+            [], [e for scene in plan["scenes"] for e in ds.state_errors(scene)],
+            "test plan must be valid before checking compiler output")
+        assets = {}
+        for scene in plan["scenes"]:
+            for row in scene["blocking"]["state_timeline"]:
+                for character in row["characters"]:
+                    for asset_id in character.get("appearance_state_asset_ids") or []:
+                        assets.setdefault(asset_id, {
+                            "asset_id": asset_id,
+                            "owner_id": character["character_id"],
+                            "status": "active",
+                            "asset_type": "character_state",
+                            "state_key": asset_id,
+                            "approval": {"status": "approved"},
+                        })
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        plan["asset_registry_ref"] = "asset-registry.json"
+        write_json(root / "asset-registry.json", {"assets": list(assets.values())})
+        write_json(root / "task/drama/drama-plan.json", plan)
+        result = ac.compile_target(root, "drama")
+        self.assertEqual(result["status"], "COMPILED", result.get("issues"))
+        contexts = {}
+        for scene in plan["scenes"]:
+            for job in scene["jobs"]:
+                jid = job["job_id"]
+                contexts[jid] = json.loads(
+                    (root / f"task/generation/contexts/{jid}.json").read_text(encoding="utf-8"))
+        return root, contexts
+
+    @staticmethod
+    def _set_base_appearance(plan):
+        for scene in plan["scenes"]:
+            for row in scene["blocking"]["state_timeline"]:
+                for character in row["characters"]:
+                    suffix = character["character_id"].split("-")[-1]
+                    character["appearance_state_asset_ids"] = [f"AST-{suffix}-BASE"]
+
+    @staticmethod
+    def _duplicate_scene(plan):
+        """Clone SC01 as SC02 with valid, globally unique IDs for cross-scene checks."""
+        base = plan["scenes"][0]
+        scene2 = copy.deepcopy(base)
+        lines = plan["dialogue_lines"]
+        new_lines = []
+        for line in lines:
+            clone = copy.deepcopy(line)
+            clone["line_id"] = "LINE-10" + clone["line_id"][-1]
+            new_lines.append(clone)
+        plan["dialogue_lines"] = lines + new_lines
+
+        def remap(value):
+            if isinstance(value, str):
+                value = re.sub(r"^SC01", "SC02", value)
+                value = re.sub(r"^S0([123])$", lambda m: f"S0{int(m.group(1)) + 3}", value)
+                for prefix in ("ST", "ACT", "PERF", "DIA", "REA", "CAM", "CMP", "SND"):
+                    value = re.sub(
+                        rf"^{prefix}-0([1-9])$",
+                        lambda m, pre=prefix: f"{pre}-1{m.group(1)}",
+                        value,
+                    )
+                if value.startswith("LINE-"):
+                    value = "LINE-10" + value[-1]
+                return value
+            if isinstance(value, list):
+                return [remap(item) for item in value]
+            if isinstance(value, dict):
+                return {remap(k): remap(v) for k, v in value.items()}
+            return value
+
+        scene2 = remap(scene2)
+        plan["scenes"].append(scene2)
+        return scene2
+
+    def test_two_characters_swap_world_positions_without_swapping_identity(self):
+        plan = self._base_plan()
+        self._set_base_appearance(plan)
+        scene = plan["scenes"][0]
+        for row in scene["blocking"]["state_timeline"]:
+            for character in row["characters"]:
+                cid = character["character_id"]
+                at_opening = row["state_id"] == "ST-01"
+                character["position"] = (
+                    ("桌子左侧" if cid == "CHAR-A" else "桌子右侧") if at_opening
+                    else ("桌子右侧" if cid == "CHAR-A" else "桌子左侧")
+                )
+        _, contexts = self._compile(plan)
+        s01_in, s01_out = contexts["S01"]["handoff_in"], contexts["S01"]["handoff_out"]
+        s02_in, s02_out = contexts["S02"]["handoff_in"], contexts["S02"]["handoff_out"]
+        s03_in = contexts["S03"]["handoff_in"]
+        self.assertEqual((s01_in["state_id"], s01_out["state_id"]), ("ST-01", "ST-03"))
+        self.assertEqual(self._rows(contexts["S01"], "handoff_in")["CHAR-A"]["position"], "桌子左侧")
+        self.assertEqual(self._rows(contexts["S01"], "handoff_out")["CHAR-A"]["position"], "桌子右侧")
+        self.assertEqual(self._rows(contexts["S01"], "handoff_out")["CHAR-B"]["position"], "桌子左侧")
+        self.assertEqual(s02_in["state_id"], "ST-03")
+        self.assertEqual(self._rows(contexts["S02"], "handoff_in")["CHAR-B"]["position"], "桌子左侧")
+        self.assertEqual(s02_out["state_id"], "ST-04")
+        self.assertEqual(s03_in["state_id"], "ST-04")
+        for context in contexts.values():
+            for side in ("handoff_in", "handoff_out"):
+                rows = self._rows(context, side)
+                self.assertEqual(rows["CHAR-A"]["appearance_state_asset_ids"], ["AST-A-BASE"])
+                self.assertEqual(rows["CHAR-B"]["appearance_state_asset_ids"], ["AST-B-BASE"])
+            self.assertEqual(context["appearance_state_errors"], [])
+
+    def test_three_characters_enter_and_exit_frame_while_offscreen_state_survives(self):
+        plan = self._base_plan()
+        self._set_base_appearance(plan)
+        scene = plan["scenes"][0]
+        scene["blocking"]["initial_positions"].append({
+            "character_id": "CHAR-C", "zone": "画外左侧", "orientation": "朝向画面内",
+        })
+        for row in scene["blocking"]["state_timeline"]:
+            row["characters"].append({
+                "character_id": "CHAR-C",
+                "position": "画面右侧" if row["state_id"] in ("ST-03", "ST-04") else "画外左侧",
+                "pose": "站姿",
+                "orientation": "朝向桌边",
+                "support": "双脚接地",
+                "appearance_state_asset_ids": ["AST-C-BASE"],
+            })
+        scene["shots"][1]["composition"]["frame_subjects"] = ["CHAR-A", "CHAR-C"]
+        _, contexts = self._compile(plan)
+        s01, s02, s03 = contexts["S01"], contexts["S02"], contexts["S03"]
+        self.assertEqual(set(s01["characters_in_frame"]), {"CHAR-A", "CHAR-B"})
+        self.assertIn("CHAR-C", s01["offscreen_characters"])
+        self.assertEqual(set(s02["characters_in_frame"]), {"CHAR-A", "CHAR-C"})
+        self.assertIn("CHAR-B", s02["offscreen_characters"])
+        self.assertIn("CHAR-C", self._rows(s02, "handoff_in"))
+        self.assertEqual(self._rows(s02, "handoff_in")["CHAR-C"]["position"], "画面右侧")
+        self.assertEqual(self._rows(s03, "handoff_out")["CHAR-C"]["position"], "画外左侧")
+        self.assertEqual(self._rows(s03, "handoff_out")["CHAR-B"]["pose"], "俯身站立，双手打开文件")
+        for context in contexts.values():
+            self.assertEqual(set(self._rows(context, "handoff_in")), {"CHAR-A", "CHAR-B", "CHAR-C"})
+            self.assertEqual(set(self._rows(context, "handoff_out")), {"CHAR-A", "CHAR-B", "CHAR-C"})
+
+    def test_prop_handoff_keeps_one_owner_and_never_duplicates_or_resets(self):
+        plan = self._base_plan()
+        self._set_base_appearance(plan)
+        scene = plan["scenes"][0]
+        for row in scene["blocking"]["state_timeline"]:
+            folder = next(prop for prop in row["props"] if prop["asset_id"] == "AST-FOLDER")
+            sid = row["state_id"]
+            if sid in ("ST-01", "ST-02"):
+                folder.update(holder="CHAR-A", location="CHAR-A右手", state="合上")
+            elif sid in ("ST-03", "ST-04"):
+                folder.update(holder="CHAR-B", location="CHAR-B左手", state="合上")
+            else:
+                folder.update(holder="CHAR-B", location="CHAR-B左手", state="打开")
+        _, contexts = self._compile(plan)
+        s01_in = self._rows(contexts["S01"], "handoff_in", "asset_id")["AST-FOLDER"]
+        s01_out = self._rows(contexts["S01"], "handoff_out", "asset_id")["AST-FOLDER"]
+        s02_in = self._rows(contexts["S02"], "handoff_in", "asset_id")["AST-FOLDER"]
+        s02_out = self._rows(contexts["S02"], "handoff_out", "asset_id")["AST-FOLDER"]
+        s03_out = self._rows(contexts["S03"], "handoff_out", "asset_id")["AST-FOLDER"]
+        self.assertEqual((s01_in["holder"], s01_in["state"]), ("CHAR-A", "合上"))
+        self.assertEqual((s01_out["holder"], s01_out["state"]), ("CHAR-B", "合上"))
+        self.assertEqual(s02_in, s01_out)
+        self.assertEqual(s02_out["holder"], "CHAR-B")
+        self.assertEqual((s03_out["holder"], s03_out["state"]), ("CHAR-B", "打开"))
+        for context in contexts.values():
+            for side in ("handoff_in", "handoff_out"):
+                props = (context.get(side) or {}).get("props", [])
+                self.assertEqual([p["asset_id"] for p in props], ["AST-FOLDER"])
+
+    def test_same_character_across_scenes_keeps_identity_but_takes_new_scene_state(self):
+        plan = self._base_plan()
+        self._set_base_appearance(plan)
+        scene2 = self._duplicate_scene(plan)
+        for row in scene2["blocking"]["state_timeline"]:
+            for character in row["characters"]:
+                if character["character_id"] == "CHAR-A":
+                    character.update(position="新场景窗边", appearance_state_asset_ids=["AST-A-RAIN"])
+                elif character["character_id"] == "CHAR-B":
+                    character.update(position="新场景门外")
+            folder = next(prop for prop in row["props"] if prop["asset_id"] == "AST-FOLDER")
+            folder.update(holder="CHAR-A", location="新场景窗台", state="合上")
+        _, contexts = self._compile(plan)
+        scene1_out = contexts["S03"]["handoff_out"]
+        scene2_in = contexts["S04"]["handoff_in"]
+        self.assertEqual(scene1_out["state_id"], "ST-06")
+        self.assertEqual(scene2_in["state_id"], "ST-11")
+        a_scene1 = self._rows(contexts["S03"], "handoff_out")["CHAR-A"]
+        a_scene2 = self._rows(contexts["S04"], "handoff_in")["CHAR-A"]
+        self.assertEqual(a_scene1["position"], "桌子左侧")
+        self.assertEqual(a_scene1["appearance_state_asset_ids"], ["AST-A-BASE"])
+        self.assertEqual(a_scene2["position"], "新场景窗边")
+        self.assertEqual(a_scene2["appearance_state_asset_ids"], ["AST-A-RAIN"])
+        self.assertEqual(self._rows(contexts["S04"], "handoff_in", "asset_id")["AST-FOLDER"]["holder"], "CHAR-A")
+        self.assertEqual(contexts["S04"]["scene_id"], "SC02")
+        self.assertEqual(contexts["S04"]["appearance_state_errors"], [])
+
+    def test_costume_and_prop_state_survive_multi_shot_angle_and_continuation(self):
+        plan = self._base_plan()
+        self._set_base_appearance(plan)
+        scene = plan["scenes"][0]
+        for row in scene["blocking"]["state_timeline"]:
+            sid = row["state_id"]
+            for character in row["characters"]:
+                if character["character_id"] == "CHAR-A":
+                    character["appearance_state_asset_ids"] = (
+                        ["AST-A-BASE"] if sid in ("ST-01", "ST-02", "ST-03") else ["AST-A-COAT"])
+            folder = next(prop for prop in row["props"] if prop["asset_id"] == "AST-FOLDER")
+            if sid in ("ST-01", "ST-02", "ST-03"):
+                folder.update(holder="CHAR-A", location="CHAR-A右手", state="合上")
+            else:
+                folder.update(holder="CHAR-B", location="CHAR-B左手", state="打开" if sid == "ST-06" else "合上")
+        _, contexts = self._compile(plan)
+        self.assertEqual(contexts["S02"]["continuity_mode"], "same_scene_new_angle")
+        self.assertEqual(contexts["S03"]["continuity_mode"], "same_shot_continuation")
+        self.assertEqual(contexts["S02"]["handoff_in"]["state_id"], "ST-03")
+        self.assertEqual(contexts["S02"]["handoff_out"]["state_id"], "ST-04")
+        self.assertEqual(contexts["S03"]["handoff_in"]["state_id"], "ST-04")
+        self.assertEqual(self._rows(contexts["S02"], "handoff_in")["CHAR-A"]["appearance_state_asset_ids"],
+                         ["AST-A-BASE"])
+        self.assertEqual(self._rows(contexts["S02"], "handoff_out")["CHAR-A"]["appearance_state_asset_ids"],
+                         ["AST-A-COAT"])
+        self.assertEqual(self._rows(contexts["S03"], "handoff_in")["CHAR-A"]["appearance_state_asset_ids"],
+                         ["AST-A-COAT"])
+        self.assertEqual(self._rows(contexts["S02"], "handoff_in", "asset_id")["AST-FOLDER"]["holder"], "CHAR-A")
+        self.assertEqual(self._rows(contexts["S02"], "handoff_out", "asset_id")["AST-FOLDER"]["holder"], "CHAR-B")
+        self.assertEqual(self._rows(contexts["S03"], "handoff_in", "asset_id")["AST-FOLDER"]["holder"], "CHAR-B")
+        self.assertEqual(contexts["S02"]["appearance_state_errors"], [])
+        self.assertEqual(contexts["S03"]["appearance_state_errors"], [])
+
+    def test_previous_video_frame_is_only_declared_state_reference_not_identity_or_background(self):
+        plan = self._base_plan()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "task").mkdir()
+        write_json(root / "task/drama/drama-plan.json", plan)
+        for name in ("1.png", "2.png", "3.png"):
+            (root / name).write_bytes(b"fixture")
+        doc = {
+            "assets": [
+                {"source": "1.png", "label": "<Picture 1>", "character_id": "",
+                 "role": "world_scene", "effective_scope": ["全片"]},
+                {"source": "2.png", "label": "<Picture 2>", "character_id": "CHAR-A",
+                 "role": "identity_costume", "effective_scope": ["全片"]},
+                {"source": "3.png", "label": "<Picture 3>", "character_id": "CHAR-B",
+                 "role": "identity_costume", "effective_scope": ["全片"]},
+            ],
+            "per_segment": {
+                "S02": {"runtime_refs": [{
+                    "source_job": "S01",
+                    "source_type": "generated_video_frame",
+                    "capture": {"mode": "end"},
+                    "authority": ["body_pose"],
+                    "inherit_camera": False,
+                }]},
+            },
+        }
+        write_json(root / "task/reference-map.json", doc)
+        slots, errors = binding.preview(root, plan)
+        self.assertFalse(errors)
+        rows = slots["S02"]
+        runtime = [row for row in rows if row.get("type") == "generated_video_frame"]
+        self.assertEqual(len(runtime), 1)
+        frame = runtime[0]
+        self.assertEqual(frame["source_job"], "S01")
+        self.assertEqual(frame["authority"], ["body_pose"])
+        self.assertFalse(frame.get("inherit_camera"))
+        self.assertEqual(frame["status"], "pending")
+        self.assertNotIn(frame["file"], ("1.png", "2.png", "3.png"))
+        self.assertNotIn(frame.get("role"), ("identity_costume", "world_scene"))
+        self.assertIn("1.png", [row.get("file") for row in rows])
+        self.assertIn("2.png", [row.get("file") for row in rows])
+        self.assertFalse([row for row in slots.get("S03", [])
+                          if row.get("type") == "generated_video_frame"])
+
+        requirement = ds.seam_requirements(plan)["S02"]
+        scene = {"ref_files": [row["file"] for row in rows]}
+        good = dict(frame, required=True, input_slot="10.inputs.image")
+        self.assertEqual(ds.binding_errors(requirement, scene, rows + [good], [], "comfyui", compiled=True), [])
+        bad = dict(good, inherit_camera=True)
+        self.assertTrue(ds.binding_errors(requirement, scene, rows + [bad], [], "comfyui", compiled=True))
 
 
 if __name__ == "__main__":
