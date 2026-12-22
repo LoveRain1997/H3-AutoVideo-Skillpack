@@ -3,11 +3,9 @@
 > 原文按原章节号保留；跨章节引用查 [核心入口的章节表](../SKILL.md)。未加链接的仓库相对路径以 Skillpack 根目录为准。
 
 
-> **阶段门禁四问（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
-> 1. **何时检查**：开写前确认上游设计产物在位 → `python scripts/h3av.py check --project <项目根> --stage design`（缺什么它会点名）；全部提示词写完 → `--stage prompts`。
-> 2. **check 什么**：合同层（上游产物存在/数量/schema/引用/新鲜度）+ 格式层（本文件 E_* 编号/时间码/字段族/标签）。
-> 3. **失败怎么修**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修文件，重跑同一命令；`N_*` 是提示不是修复令；`NOT_RUN` 是依赖缺失，不是 PASS。
-> 4. **通过后**：PASS 才能宣布提示词阶段完成并交给编译/执行；格式层单独 PASS 不算。
+> **阶段推进（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
+> 日常用 `python scripts/h3av.py task advance <项目根> --json`：自动检查上游设计、提示词合同、格式与独立审核状态，并返回 `stop_reason` 与 `task`；只有诊断或补读时才直接 `check --project <项目根> --stage <阶段>`。
+> 检查含合同层（上游产物存在/数量/schema/引用/新鲜度）与格式层（E_* 编号/时间码/字段族/标签）。BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，`N_*` 是提示不是修复令，`NOT_RUN` 是依赖缺失；PASS 才能宣布阶段完成，格式层单独 PASS 不算。
 # Skill: H3 Multimodal Prompt Writing (Dance) and Compilation (Drama)
 
 ## 阶段执行卡
@@ -15,7 +13,7 @@
 逐 Job 对照全片设计、参考职责、时长和实际输入槽位。读取通用语法及当前模式的规则，再按目标回查示例。产出完整提示词，核对时间码、参考绑定与跨段状态，执行 prompts 检查和独立审核。
 
 
-> 四个时点，不要把脚本检查混进创作循环：**设计过程中**不跑脚本干预创作；**设计交付**时过 `python scripts/h3av.py check --project <项目根> --stage design`；**提示词编写**由主窗口创作主体完成，按要求自查，不跑准入脚本；**提示词交付**时过 `--stage prompts` 门禁。格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；实际生成另走 `h3av run` 执行前门禁。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+> 四个时点，不要把脚本检查混进创作循环：**设计过程中**不跑脚本干预创作；**设计交付**交给 `task advance` 自动检查；**提示词编写**由主窗口创作主体完成，按要求自查，不跑准入脚本；**提示词交付**再交给 `task advance` 检查 prompts 合同与格式。格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；实际生成另走 `h3av run` 执行前门禁。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 > **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。**设计交付时**检查设计与本轮范围完整；**提示词编写时**不跑脚本，主窗口按九项内部结构（Shot Contract / Character State / Visibility / Spatial State / Prop State / Costume Authority / Timeline / Reference Binding / Handoff）自查；每批（含单段）写完后交独立审计 AI 跑 G2 对照母稿审计；全部完成后跑 G3 全片一致性。有 BLOCK/FIX 先做最小修复，不进构建。本模块特有：多模态槽位编号、时间轴、人物引用、图片权威、镜头动作一致性——只在本文件 §3/§5 写规则，语义质量交 G2/G3 的 AI，不靠关键词。运行时参考帧槽位由构建期预留、Runner 按声明截图注入（配置格式见 `skills/python-script-generator/references/build-config.md` 的 `runtime_refs` 段）。
 
@@ -30,7 +28,7 @@ For dance: write each segment as one complete H3 prompt from the integrated chor
 
 没有脚本门。开始写之前只需确认三件事在上下文里：本路线 Skill 与知识已读、母稿/设计产物已形成、用户约束与引擎能力已知。缺哪样就去补哪样，**不跑 `gate.py` 换 PASS，也不因 `CONTRACT_PASS` / `CONTEXT-READY` 缺失停笔**。
 
-写之前不跑准入脚本、不等 PASS，但**写完必须过阶段门禁**：`python scripts/h3av.py check --project <项目根> --stage prompts`，它按产物合同查存在/数量/命名，再报段数、段号、时长、版本、字段族、时间码与标签位置。BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成——格式层单独 PASS 不算。母稿与每段应带同一个 `version:`；混版按报告修改，不判定作品失败。
+写之前不跑准入脚本、不等 PASS，但**写完必须交给推进入口检查**：`python scripts/h3av.py task advance <项目根> --json`。它自动按产物合同查存在/数量/命名，再报段数、段号、时长、版本、字段族、时间码与标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成——格式层单独 PASS 不算。母稿与每段应带同一个 `version:`；混版按报告修改，不判定作品失败。
 
 两条路线的写作方式不同：
 

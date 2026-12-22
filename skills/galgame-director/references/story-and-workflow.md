@@ -4,11 +4,9 @@
 
 
 
-> **阶段门禁四问（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
-> 1. **何时检查**：story-master.json 写完 → `python scripts/h3av.py check --project <项目根> --stage design`；galgame.json + prompts/sceneNN.md 写完 → `--stage prompts`。galgame 不使用 build/run。
-> 2. **check 什么**：合同层（产物存在/schema/引用/禁用文件）+ 格式层（JSON/节点 ID/分支图/字段）。
-> 3. **失败怎么修**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修文件，重跑同一命令；`NOT_RUN` 是依赖缺失，不是 PASS。
-> 4. **通过后**：PASS 才能宣布本阶段完成并进入下一阶段；格式层单独 PASS 不算。
+> **阶段推进（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
+> 日常用 `python scripts/h3av.py task advance <项目根> --json`：自动检查 story-master、galgame.json 与 prompts 合同并返回 `stop_reason` 与 `task`；只有诊断或补读时才直接 `check --project <项目根> --stage <阶段>`。galgame 不使用 build/run。
+> 检查含合同层（产物存在/schema/引用/禁用文件）与格式层（JSON/节点 ID/分支图/字段）。BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，`NOT_RUN` 是依赖缺失；PASS 才能宣布阶段完成，格式层单独 PASS 不算。
 # Galgame Director｜小说/剧本 → 可游玩的视觉小说
 
 ## 阶段执行卡
@@ -20,11 +18,11 @@
 
 > **UI 边界（2026-12-12 定案）**：`0.21.0` 移除的是 **H3 桌面工程台 / 启动器控制台**，不是 Galgame 成品。Galgame runtime 的本地 Python 标准库服务 + 浏览器原生 HTML/CSS/JS 仍是本路线唯一允许的交付形态；它不是通用控制台，只服务 `galgame.json` 的游玩、存档与图片生成。不得把这个例外扩展成新的桌面 UI 层。
 
-> 三条边界：创作阶段只读知识、自由改编，脚本不参与创意与艺术判断；设计/提示词阶段交付边界必须经唯一公开入口 `python scripts/h3av.py check` 做确定性检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成（galgame 不使用 build/run）。独立评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界：创作阶段只读知识、自由改编，脚本不参与创意与艺术判断；设计/提示词阶段交付边界由 `task advance` 自动检查，格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成（galgame 不使用 build/run）。独立评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 ## 故事先行（Whole-Work-First，最高优先级）
 
-规范原文：`core/quality/whole-work-first.md`；产出后格式检查：`tools/gate.py`。
+规范原文：`core/quality/whole-work-first.md`；产出后由 `task advance` 自动检查合同与格式，不把脚本检查当创作门槛。
 
 创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前可直接写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`）作为上下文记录，不跑准入校验。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、用户的改编授权、引擎能力；然后按下面「转换流程」做整体构思与联合修订，形成 `task/galgame/story-master.json`（galgame-story-master/v1：人物、地点、场景与节拍、路线图与分支/结局、资产计划；分支图内嵌在 `route_graph`，不另写第二份）。母版写齐即可继续拆 `prompts/sceneNN.md` 与节点资源，**不需要 CONTRACT_PASS，也不需要评审通过**；结构问题按格式报告修正。
 

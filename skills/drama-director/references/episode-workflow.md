@@ -7,7 +7,7 @@
 
 ## 阶段执行卡
 
-先核对完整原剧情、人物资产和改编边界，再读全剧设计与验收规则。把人物意图、台词、反应与摄影调度落入 task/drama/drama-plan.json，按 Job 时间轴复核并执行 design 检查。
+先核对完整原剧情、人物资产和改编边界，再读全剧设计与验收规则。把人物意图、台词、反应与摄影调度落入 task/drama/drama-plan.json，按 Job 时间轴复核后交给 `task advance` 自动检查。
 
 
 > **上游边界**：本 Skill 接收已经成立的故事/剧本。用户只有一句话、人物、世界观或片段时，先走 `skills/story-developer/SKILL.md`；故事开发不写 Scene/Shot/Job、不写 H3 提示词，交棒后再由本 Skill 做整集导演。**本 Skill 不替用户从空白创意写故事，也不把“先列 Job”当成故事开发。** 接收完整剧本时先复述并继承其人物、事件、关键对白、结局与交付级别；导演不重新编剧。若剧本不成立，说明原因并退回 `story-developer` 修，不在导演层静默改人物、事件、对白或结局。
@@ -27,21 +27,15 @@ Shot 的 `composition.frame_subjects` 仅表示默认可见角色，允许空数
 
 按 [短剧创作契约](../../../references/drama-creative-contract.md) 准备原文、人物资产、技法依据与验收标准。新短剧由当前主窗口直接读取完整 Job context，亲自写作并重新对照原始依据审查；按 G1/G2/G3 处理，其中 G1 由主窗口完成，G2/G3 必须交独立子代理或独立会话，无法调用时 G2/G3 记 `NOT_RUN`（已审但独立性无法验证记 `UNVERIFIED`）。tools/drama_session.py 仅用户明确授权外部适配器的可选实验，正常工程不调用。禁止探测其他 AI/CLI、缓存或凭据。G7 在 Scene 台词事件上标注同步关系，G8 关联人物、摄影和构图，固定机位与有触发的复合路径均可。成片审核只用对应真实音视频，缺片记 NOT_RUN。独立评审保留证据，风格建议不扣结构分。
 
-## 1. 工作方式：AI 做创作，写完只跑一次测试
+## 1. 工作方式：AI 做创作，交付交给自动推进
 
-你的时间花在读懂故事、写计划、写母稿、写提示词上。创作全程不跑脚本、不等 PASS；阶段交付边界必须过统一入口门禁。计划写完：
-
-```text
-python scripts/h3av.py check --project . --stage design
-```
-
-提示词全部写完：
+你的时间花在读懂故事、写计划、写母稿、写提示词上。创作全程不跑脚本、不等 PASS；阶段交付边界交给统一入口：
 
 ```text
-python scripts/h3av.py check --project . --stage prompts
+python scripts/h3av.py task advance . --json
 ```
 
-它先按产物合同查存在/数量/命名/引用，再报 JSON、字段族、编号顺序、时间码、标签角色与版本位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。`--stage prompts` 还要求 `task/prompt-audit.md` 的 G1/G2/G3 结论为 PASS；未执行或未解决 BLOCK/FIX 不得通过。
+计划写完后运行一次；提示词全部写完再运行一次。CLI 自动按产物合同查存在/数量/命名/引用，再报 JSON、字段族、编号顺序、时间码、标签角色与版本位置，并返回 `stop_reason` 与可直接处理的 `task`。BLOCKED 按 `task`/`repair_context` 中的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。`prompts` 阶段还要求 `task/prompt-audit.md` 的 G1/G2/G3 结论为 PASS；未执行或未解决 BLOCK/FIX 不得通过。只有独立诊断时才手动运行 `check --project . --stage <阶段>`。
 
 | 你写什么 | 脚本核什么 | 谁来判断内容 |
 |---|---|---|
@@ -53,10 +47,10 @@ python scripts/h3av.py check --project . --stage prompts
 
 - **失败处理**：报告里有格式错误，按文件与字段位置修改；没有创作问题就不必改。不要为了让脚本变绿去改创作判断。
 - **脚本不替你把关计划内容，也不签发批准。** JSON 写错会在编译 Job 上下文时报错；字段缺失、交接是否成立，按 schema 写全并由评审核对。
-- 编译 Job 上下文用 `python tools/build_drama_job_context.py task/drama/drama-plan.json --all-jobs`，每个 Job 生成 `task/generation/contexts/<JOB>.json`。它把能力状态如实写进上下文，不拦截。
+- 编译 Job 上下文由 `task advance` 自动派生到 `task/generation/contexts/<JOB>.json`；需要单独重生成时再用 `python tools/build_drama_job_context.py task/drama/drama-plan.json --all-jobs`。它把能力状态如实写进上下文，不拦截。
 - 艺术自检材料用 `python -I -X utf8 -B dance-quality-system/build_review_request.py --route drama --project <项目目录> --write` 生成一次（§11）。
 - 报告代码速查：`E_DELIVERY_MISSING` → 计划已有、`prompts/jobNN.md` 未写；`E_NAME_SEQUENCE / E_COUNT_MISMATCH / E_DURATION_MISMATCH / E_VERSION_MIXED` → 修编号、时长与版本；`E_FIELD_CONTRACT / E_TIMECODE / E_LABEL_ROLE / E_PLANNING_RESIDUE` → 修格式；`N_*` 与 `NOTE` 是建议，不是失败。
-- **构建后与视频生成前的真实分镜预演（按 scope）**：`delivery_scope=generate` 时，`--stage prompts` PASS 后运行 `h3av build --project P`，按 `IMAGE_GEN.md` 经已注册图片适配层完成全部计划镜头真实预演、纯图宫格与逐镜视觉核对（人物身份服装、场景道具、心理与行动逻辑、站位轴线、机位构图、跨镜连续性），签发 `task/storyboard-preview.json` 后再跑 `h3av check --stage build`、`h3av run`；回执绑定当前 `project.json`，变化即 STALE，缺回执/丢镜/占位/未确认由合同阻断。`design_only`/`prompts` 不强制预演、不启动引擎；预演图不得替代正式参考或视频输入。
+- **构建后与视频生成前的真实分镜预演（按 scope）**：`delivery_scope=generate` 时，`task advance` 在 build/preflight 且已有 `project.json` 时自动准备静帧文本包与只读预览计划（`task.storyboard.auto`），不启动图片生成；按 `IMAGE_GEN.md` 写 still prompts，用户明确授权后才执行真实预演、纯图宫格与逐镜视觉核对，签发 `task/storyboard-preview.json` 后再推进。回执绑定当前 `project.json`，变化即 STALE，缺回执/丢镜/占位/未确认由合同阻断。`design_only`/`prompts` 不强制预演、不启动引擎；预演图不得替代正式参考或视频输入。
 
 ## 2. 创作单位是整集（Whole-Work-First，最高优先级）
 
