@@ -955,6 +955,24 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             edited_delivery = route == "drama" and (root / "task/edit/edit-plan.json").exists()
             for reason in rr.delivery_review_errors(root, review, edited=edited_delivery):
                 res.add("final-review", "BLOCKED", reason, "E_FINAL_REVIEW_MISSING", error=True)
+        if review["state"] == "REVIEWED":
+            for issue in rr.final_acceptance_errors(root, review):
+                res.add("final-acceptance", "BLOCKED", issue["message"], issue["code"], error=True)
+            acceptance = rr.final_acceptance_dimensions(root, review)
+            ctx["final_acceptance"] = acceptance
+            if not acceptance["errors"]:
+                res.add("final-acceptance", "VALID",
+                        "technical/storyboard checks passed and independent artistic/visual acceptance is PASS (0 blocking)",
+                        None)
+        elif review["state"] == "USER_SKIPPED":
+            ctx["final_acceptance"] = rr.final_acceptance_dimensions(root, review)
+            res.add("final-acceptance", "PRESENT",
+                    "用户明确跳过最终审核；记录为 USER_SKIPPED，不冒充视觉/艺术验收通过", None)
+        else:
+            ctx["final_acceptance"] = rr.final_acceptance_dimensions(root, review)
+            res.add("final-acceptance", "BLOCKED",
+                    "最终验收尚未执行：缺有效评审回执，技术 PASS 不能冒充视觉/导演验收",
+                    "E_FINAL_ACCEPTANCE_NOT_RUN", error=True)
         film_path = root / "review" / "film-review.json"
         if film_path.is_file():
             try:
@@ -984,6 +1002,21 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 else:
                     res.add("film-director-intent", "VALID",
                             f"intent_sha256={expected}", None)
+        acceptance = ctx.get("final_acceptance")
+        if isinstance(acceptance, dict):
+            states = {row["artifact_id"]: row["state"] for row in res.items}
+            acceptance["dimensions"] = {
+                "engineering": "BLOCKED" if res.errors else "PASS",
+                "storyboard": states.get("storyboard_preview", "NOT_APPLICABLE"),
+                "structure": ("BLOCKED" if any(k.startswith("film-") and states.get(k) == "BLOCKED"
+                                             for k in states)
+                              else "VALID" if any(k.startswith("film-") for k in states)
+                              else "NOT_RUN"),
+                "visual": acceptance.get("visual", "not_run"),
+                "artistic": acceptance.get("artistic", "NOT_RUN"),
+                "blocking_open": acceptance.get("blocking_open", 0),
+                "final": acceptance.get("state", "NOT_RUN"),
+            }
     return ctx
 
 
@@ -1568,6 +1601,8 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
         "generated_at": now,
         "statement": "Contract and configuration only. No artistic-quality judgement was performed.",
     }
+    if ctx.get("final_acceptance") is not None:
+        contract_result["final_acceptance"] = ctx["final_acceptance"]
 
     def record(stage):
         context_result = ctx.get("context_result")

@@ -32,7 +32,7 @@ RATIOS = {"1:1": "1:1 (Square)", "3:2": "3:2 (Photo)", "4:3": "4:3 (Standard)",
           "9:16": "9:16 (Portrait Widescreen)"}
 MIN_PREVIEW_SIDE = 256
 APPROVED_PATH = Path("task") / "storyboard-preview.json"
-DANCE_PREVIEW_POLICIES = ("none", "advisory", "required")
+DANCE_PREVIEW_POLICIES = ("required",)
 ACTION_MOMENT_PREFIX = "action:"
 ACTION_REF_ROLE = "action_storyboard"
 MAX_ACTION_PANELS = 9
@@ -2432,35 +2432,35 @@ def validate_manifest(root, doc, project=None, require_review=False):
 
 
 def dance_preview_policy(root):
-    """Dance MV keyframe-preview policy declared in task/art-direction.json.
+    """Dance MV visual-storyboard policy declared in task/art-direction.json.
 
-    Legacy projects without art-direction.json or without a ``previsualization``
-    block are treated as ``none``. A declared block must be valid: malformed
-    JSON/types, an unknown policy value or contradictory keyframe_shots raise
-    instead of silently degrading to ``none``.
+    Visual storyboard design covers every planned Shot and is a formal directing
+    stage, not an optional image-generation mode. Projects without
+    art-direction.json or without a ``previsualization`` block therefore use the
+    required default. ``keyframe_shots`` only decides which approved stills are
+    later upgraded into H3 references; it never changes whether the visual
+    storyboard exists. A malformed declaration raises instead of degrading.
     """
     path = Path(root) / "task" / "art-direction.json"
     if not path.is_file():
-        return "none"
+        return "required"
     doc = read_json(path)
     if not isinstance(doc, dict):
         raise ValueError("art-direction.json must be a JSON object")
     pv = doc.get("previsualization")
     if pv is None:
-        return "none"
+        return "required"
     if not isinstance(pv, dict):
         raise ValueError("art-direction.previsualization must be an object")
     policy = pv.get("policy")
     if not isinstance(policy, str) or policy not in DANCE_PREVIEW_POLICIES:
         raise ValueError(f"invalid art-direction.previsualization.policy: {policy!r}; "
-                         f"expected one of {', '.join(DANCE_PREVIEW_POLICIES)}")
+                         f"expected {', '.join(DANCE_PREVIEW_POLICIES)}")
     shots = pv.get("keyframe_shots", [])
     if not isinstance(shots, list) or not all(isinstance(x, str) and x.strip() for x in shots):
         raise ValueError("art-direction.previsualization.keyframe_shots must be a list of non-empty shot ids")
     if len(set(shots)) != len(shots):
         raise ValueError("art-direction.previsualization.keyframe_shots contains duplicates")
-    if policy == "none" and shots:
-        raise ValueError("art-direction.previsualization.keyframe_shots must be empty when policy=none")
     return policy
 
 
@@ -2476,24 +2476,18 @@ def dance_keyframe_shots(root):
 
 
 def preview_enforced(root, route):
-    """Whether the storyboard preview receipt is a build/generate gate for this route.
+    """Whether the visual-storyboard receipt is a build/generate gate for this route.
 
-    Drama keeps its existing mandatory preview. Dance is director-opt-in: policy
-    none skips it, advisory validates a receipt only if one exists, required always gates.
-    A declared ``keyframe_shots`` list means approved stills will be upgraded to formal
-    references, so it also requires an approved preview receipt.
-    Invalid dance declarations raise instead of silently becoming none.
+    Both drama and dance require a visual storyboard covering every planned
+    shot/declared visual state before build or generation. H3 reference usage
+    is a separate decision in ``previsualization.keyframe_shots`` after approval.
     """
     if route == "drama":
         return True
     if route != "dance":
         return False
-    policy = dance_preview_policy(root)
-    if policy == "required":
-        return True
-    if dance_keyframe_shots(root):
-        return True
-    return policy == "advisory" and (Path(root) / APPROVED_PATH).is_file()
+    dance_preview_policy(root)  # validate declarations even when art-direction.json exists
+    return True
 
 
 def approved_errors(root):
@@ -2501,8 +2495,8 @@ def approved_errors(root):
     path = root / APPROVED_PATH
     if not path.is_file():
         return [{"code": "E_STORYBOARD_PREVIEW_MISSING",
-                 "reason": "build/generate requires task/storyboard-preview.json (drama always; dance when "
-                           "art-direction.previsualization.policy=required); prepare/render-all/pack the real image "
+                 "reason": "build/generate requires task/storyboard-preview.json covering every planned Shot "
+                           "(or declared action moment); prepare/render-all/pack the real-image visual "
                            "storyboard, obtain user confirmation of the local grids, then approve"}]
     if not path.resolve().is_relative_to(root):
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": "storyboard receipt escapes project"}]

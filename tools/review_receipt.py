@@ -166,6 +166,67 @@ def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
     }
 
 
+def final_acceptance_errors(root, review):
+    """Final-stage semantic gate over the explicit acceptance block.
+
+    Engineering/storyboard/structure checks live elsewhere; this function only
+    prevents a technical CONTRACT_PASS from standing in for an unperformed
+    visual review or an open blocking finding. A missing block is reported as
+    NOT_RUN, not silently accepted.
+    """
+    root = Path(root).resolve()
+    if review.get("state") != "REVIEWED":
+        return []
+    receipt, error = _read(root, review["basis"]["receipt_path"])
+    if error or not isinstance(receipt, dict):
+        return [{"code": "E_FINAL_ACCEPTANCE_INVALID",
+                 "message": "成片审核回执无法读取，不能计算最终验收"}]
+    acceptance = receipt.get("acceptance")
+    if not isinstance(acceptance, dict):
+        return [{"code": "E_FINAL_ACCEPTANCE_NOT_RUN",
+                 "message": "回执缺 acceptance：视觉验收尚未完成，不能把技术/文本 PASS 当最终验收"}]
+    errors = []
+    if acceptance.get("visual_verification") != "verified":
+        errors.append({"code": "E_FINAL_VISUAL_NOT_VERIFIED",
+                       "message": "最终视觉验收尚未完成（visual_verification=not_run）；技术抽帧或合同 PASS 不等于视觉通过"})
+    verdict = acceptance.get("verdict")
+    if verdict != "PASS":
+        errors.append({"code": "E_FINAL_ARTISTIC_NOT_PASS",
+                       "message": f"独立导演/评审对当前成片的结论为 {verdict!r}，不是 PASS"})
+    blocking = acceptance.get("blocking_count")
+    if isinstance(blocking, bool) or not isinstance(blocking, int) or blocking < 0:
+        errors.append({"code": "E_FINAL_ACCEPTANCE_INVALID",
+                       "message": "acceptance.blocking_count 必须是非负整数"})
+    elif blocking:
+        errors.append({"code": "E_FINAL_BLOCKING_OPEN",
+                       "message": f"仍有 {blocking} 条 blocking 未关闭，不能最终通过"})
+    return errors
+
+
+def final_acceptance_dimensions(root, review):
+    """Human/CLI-readable split; never collapses unverified visual into PASS."""
+    errors = final_acceptance_errors(root, review)
+    codes = {row["code"] for row in errors}
+    if review.get("state") == "USER_SKIPPED":
+        return {"state": "USER_SKIPPED", "visual": "not_run", "artistic": "not_run",
+                "blocking_open": 0, "errors": []}
+    if not isinstance(review.get("basis"), dict) or review.get("state") != "REVIEWED":
+        return {"state": "NOT_RUN", "visual": "not_run", "artistic": "not_run",
+                "blocking_open": 0, "errors": []}
+    receipt, error = _read(root, review["basis"]["receipt_path"])
+    acc = (receipt or {}).get("acceptance") if isinstance(receipt, dict) else None
+    if not isinstance(acc, dict):
+        return {"state": "NOT_RUN", "visual": "not_run", "artistic": "not_run",
+                "blocking_open": 0, "errors": errors}
+    visual = acc.get("visual_verification") if acc.get("visual_verification") in ("verified", "not_run") else "not_run"
+    artistic = acc.get("verdict") if acc.get("verdict") in ("PASS", "FIX", "BLOCK", "REVIEW") else "NOT_RUN"
+    blocking = acc.get("blocking_count") if isinstance(acc.get("blocking_count"), int) and not isinstance(acc.get("blocking_count"), bool) else 0
+    state = "ACCEPTED" if not errors else (
+        "NOT_RUN" if "E_FINAL_VISUAL_NOT_VERIFIED" in codes or "E_FINAL_ACCEPTANCE_NOT_RUN" in codes else "BLOCKED")
+    return {"state": state, "visual": visual, "artistic": artistic,
+            "blocking_open": max(0, blocking), "errors": errors}
+
+
 def delivery_review_errors(root, review, *, edited=False):
     """Check the full run even on explicit review skip. Edited films bind separately."""
     root = Path(root).resolve()
@@ -248,7 +309,9 @@ def read_review_state(root: str | Path) -> dict:
 
 
 def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
-                  request_rel: str = REQUEST_REL, receipt_rel: str = RECEIPT_REL) -> dict:
+                  request_rel: str = REQUEST_REL, receipt_rel: str = RECEIPT_REL,
+                  verdict: str | None = None, visual_verification: str | None = None,
+                  blocking_count: int | None = None) -> dict:
     root = Path(root).resolve()
     request_hash, err = _artifact_hash(root, request_rel)
     if err:
@@ -275,6 +338,21 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
         "reviewed_at": now(),
         "reviewed_artifacts": rows,
     }
+    supplied = [verdict is not None, visual_verification is not None, blocking_count is not None]
+    if any(supplied) and not all(supplied):
+        raise ValueError("acceptance requires verdict, visual_verification and blocking_count together")
+    if all(supplied):
+        if verdict not in ("PASS", "FIX", "BLOCK", "REVIEW"):
+            raise ValueError("verdict must be PASS, FIX, BLOCK or REVIEW")
+        if visual_verification not in ("verified", "not_run"):
+            raise ValueError("visual_verification must be verified or not_run")
+        if isinstance(blocking_count, bool) or not isinstance(blocking_count, int) or blocking_count < 0:
+            raise ValueError("blocking_count must be a non-negative integer")
+        doc["acceptance"] = {
+            "verdict": verdict,
+            "visual_verification": visual_verification,
+            "blocking_count": blocking_count,
+        }
     schema_errors = _schema_errors(doc, REVIEW_SCHEMA_PATH)
     if schema_errors:
         raise ValueError("generated receipt violates schema: " + "; ".join(schema_errors[:4]))

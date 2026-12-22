@@ -63,6 +63,39 @@
           }
         }
       }
+    },
+    "acceptance": {
+      "type": "object",
+      "description": "成片最终验收结论。缺省表示只登记了被审产物，尚未完成最终视觉/导演验收；最终 stage 必须存在且通过。",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "visual_verification",
+        "blocking_count"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "PASS",
+            "FIX",
+            "BLOCK",
+            "REVIEW"
+          ],
+          "description": "独立导演/评审对当前成片的最终结论。"
+        },
+        "visual_verification": {
+          "enum": [
+            "verified",
+            "not_run"
+          ],
+          "description": "视觉验收是否实际执行（用户或获授权 AI 看过成片/抽帧）；技术抽帧不等于视觉验收。"
+        },
+        "blocking_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "当前成片尚未关闭的 blocking 数量；>0 时不得最终通过。"
+        }
+      }
     }
   }
 }

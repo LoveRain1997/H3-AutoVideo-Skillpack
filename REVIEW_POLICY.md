@@ -10,7 +10,7 @@
 | 提示词语义审核 | 主窗口 G1，独立审稿人 G2/G3 | 主窗口核设计与执行依据，独立审核仅判断提示词艺术性与全片艺术一致性，不看图。批次范围与证据见 `core/quality/prompt-self-audit.md` |
 | 作品艺术评审 | 评审 AI | 导演表达、叙事、编舞、摄影、音乐、完成度；按本政策只给一轮建议，不因审美偏好新增隐性生成门禁 |
 
-**短剧真实分镜预演属于产物合同事实，不属于作品艺术评审。** `task/storyboard-preview.json` 缺失、未覆盖当前 `project.json` 全部计划镜头、存在占位图/缺镜/过期/未确认时，按合同阻断 build/preflight/Runner；阻断依据是可验证的产物合同，不是“构图不够漂亮”。预演不合格应修改提示词或重新预演，艺术判断本身不单独阻断。分镜静帧的视觉层级、纵深尺度、光影、动作因果、状态连续性与“能否作为 H3 起点”的导演质量，交用户本人查看并确认，禁止独立提示词审稿人看图，不另设独立评审或新门禁。完整预演配方见 `IMAGE_GEN.md`，执行范围见 `AGENT_ROUTE_GUIDE.md`。`task/prompt-review-request.md`、`task/review-request.md` 等产物所有权见 `deliverables.md`。
+**短剧与舞蹈/MV 的真实视觉分镜属于产物合同事实，不属于作品艺术评审。** 舞蹈/MV 的视觉分镜设计为正式必做阶段（不设固定镜数），`task/storyboard-preview.json` 缺失、未覆盖当前 `project.json` 全部计划镜头/声明的动作时刻、存在占位图/缺镜/过期/未确认时，按合同阻断 build/preflight/Runner；阻断依据是可验证的产物合同，不是“构图不够漂亮”。分镜静帧是否作为 H3 参考由独立的 `keyframe_shots` 决定，不改变覆盖要求。预演不合格应修改提示词或重新预演，艺术判断本身不单独阻断。分镜静帧的视觉层级、纵深尺度、光影、动作因果、状态连续性与“能否作为 H3 起点”的导演质量，交用户本人查看并确认，禁止独立提示词审稿人看图，不另设独立评审或新门禁。完整预演配方见 `IMAGE_GEN.md`，执行范围见 `AGENT_ROUTE_GUIDE.md`。`task/prompt-review-request.md`、`task/review-request.md` 等产物所有权见 `deliverables.md`。
 
 ## 三条边界
 

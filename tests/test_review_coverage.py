@@ -257,6 +257,46 @@ class ReviewCoverageTests(unittest.TestCase):
             film.write_bytes(b"changed")
             self.assertEqual(rr.inspect_review_state(root)["state"], "PENDING")
 
+    def test_final_acceptance_requires_explicit_visual_and_artistic_verdict(self):
+        import review_receipt as rr
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task").mkdir()
+            (root / "task/review-request.md").write_text("review request")
+            (root / "output").mkdir()
+            film = root / "output/final.mp4"
+            film.write_bytes(b"film")
+            # legacy receipt without acceptance is REVIEWED but not finally accepted
+            rr.write_receipt(root, reviewer="test", artifacts=["output/final.mp4"])
+            state = rr.inspect_review_state(root)
+            self.assertEqual(state["state"], "REVIEWED")
+            self.assertIn("E_FINAL_ACCEPTANCE_NOT_RUN",
+                          {x["code"] for x in rr.final_acceptance_errors(root, state)})
+            # technical/contract pass with visual NOT_RUN cannot pass
+            rr.write_receipt(root, reviewer="test", artifacts=["output/final.mp4"],
+                             verdict="PASS", visual_verification="not_run", blocking_count=0)
+            state = rr.inspect_review_state(root)
+            self.assertEqual({x["code"] for x in rr.final_acceptance_errors(root, state)},
+                             {"E_FINAL_VISUAL_NOT_VERIFIED"})
+            self.assertEqual(rr.final_acceptance_dimensions(root, state)["state"], "NOT_RUN")
+            # open blocking also blocks
+            rr.write_receipt(root, reviewer="test", artifacts=["output/final.mp4"],
+                             verdict="PASS", visual_verification="verified", blocking_count=2)
+            state = rr.inspect_review_state(root)
+            self.assertIn("E_FINAL_BLOCKING_OPEN",
+                          {x["code"] for x in rr.final_acceptance_errors(root, state)})
+            # fully explicit acceptance is the only accepted state
+            rr.write_receipt(root, reviewer="test", artifacts=["output/final.mp4"],
+                             verdict="PASS", visual_verification="verified", blocking_count=0)
+            state = rr.inspect_review_state(root)
+            self.assertFalse(rr.final_acceptance_errors(root, state))
+            dims = rr.final_acceptance_dimensions(root, state)
+            self.assertEqual((dims["state"], dims["visual"], dims["artistic"], dims["blocking_open"]),
+                             ("ACCEPTED", "verified", "PASS", 0))
+            with self.assertRaises(ValueError):
+                rr.write_receipt(root, reviewer="test", artifacts=["output/final.mp4"],
+                                 verdict="PASS", visual_verification="verified")
+
     def test_prompt_audit_request_is_separate_from_art_review_request(self):
         import check_deliverables as cd
         with tempfile.TemporaryDirectory() as tmp:

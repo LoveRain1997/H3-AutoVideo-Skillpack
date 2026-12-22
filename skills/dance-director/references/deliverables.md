@@ -20,15 +20,15 @@
 `cuts_manifest.json`、`project.json`、`workflow*.api.json`、`全部提示词合并.md`、`review-request.md`、`task/gate-status.json` 由脚本生成，不手写、不手改。
 清单之外不建文件（`prompt_audit.json`、`art-review-upgrade.json`、`time_contract.json`、`compile_status.json`、`h3-segments.json`、`workflow-analysis.json` 都不写）；每项产物谁在读见 `core/quality/deliverables.md`。全部写完后跑一次 `python scripts/h3av.py check --project <项目根> --stage prompts`：合同层查存在/数量/命名，格式层报 JSON/字段/时间码/标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修完重跑，PASS 才算阶段完成。它不判断作品好坏。
 
-### 镜头静帧预演策略（`task/art-direction.json` 的 `previsualization`）
+### 全片视觉分镜设计（`task/art-direction.json` 的 `previsualization`）
 
-舞蹈 MV 不默认强制逐镜生图。导演在 `art-direction.json` 顶层按本片需要声明：
+全片视觉分镜是舞蹈 MV 的正式导演阶段，不再是可选生图模式。分镜静帧的职责是让导演先看见并确认每个计划镜头的构图、景别、表演、情绪与剪辑关系；**不要求固定镜头数或每段八镜**，一镜到底就设计 1 个镜头，对白/喜剧/蒙太奇按真实镜头数覆盖。
 
-- `policy: "none"`：不做分镜静帧，只走文字分镜与常规参考。
-- `policy: "advisory"`：导演可选做静帧预演；已签发 `task/storyboard-preview.json` 时构建会校验它是否与当前工程一致。
-- `policy: "required"`：build/generate 前必须完成真实分镜静帧：`preview` 准备文本包 → 授权后 `--execute` 生图 → `pack` 纯图页 → 用户在拼版上确认 → `approve` 签发回执。`task advance` 在 build/preflight 会自动附带只读 `storyboard.auto` 计划，不启动生图。
-- `reason` 写明为什么本片需要或不需要静帧预演。
-- `keyframe_shots` 可选，填 `task/storyboard.json` 的 `shot.id`（或 `shot_id`），表示经用户确认后要升级为正式 H3 参考的镜头。用户在拼版上确认并执行 `approve` 时，脚本自动把对应静帧登记为 `storyboard_keyframe` 资产，并以 `pose_structure` 软参考权责写入 `reference-map.json`（`scope`/`effective_scope` 限定对应 Job，写入 controls/preserve/forbid 和 `keyframe_bindings` 回执）；无需手写资产登记。随后在提示词中用编译出的实际 `<Picture N>` 说明它的权责并重新 build。镜头 id 不存在、静帧缺失或绑定被删会在 `approve`/交付检查中以 `E_STORYBOARD_KEYFRAME_UNBOUND` 拦截；其余静帧只作导演审查，不进入模型。静帧软参考不替代身份/服装/场景权威，也不自动成为首帧或时间关键帧。
+- 覆盖率口径：`task/storyboard.json` 中每个计划 Shot 至少一张 shot-level 静帧；声明 `action_previsualization` 的 Shot 按声明的动作时刻逐帧覆盖（同一镜头可有多个关键视觉状态）。`preview` → 授权后 `--execute` 生图 → `pack` 纯图页 → 用户在拼版上确认 → `approve` 签发 `task/storyboard-preview.json`。
+- `policy: "required"` 是唯一合法值；`art-direction.json` 缺省或没有 `previsualization` 块时按 required 处理，不再接受 `none`/`advisory` 跳过。`reason` 写明本片视觉分镜的导演关注点（构图/表演/连续性/节奏等）。
+- 分镜设计与 H3 参考策略解耦：`keyframe_shots` 独立填写 `task/storyboard.json` 的 `shot.id`（或 `shot_id`），只决定哪些已批准静帧升级为正式 H3 参考；空数组表示所有静帧仅用于导演视觉审查，不进入模型。用户在拼版上确认并执行 `approve` 时，脚本自动把选定静帧登记为 `storyboard_keyframe` 资产，并以 `pose_structure` 软参考权责写入 `reference-map.json`（`scope`/`effective_scope` 限定对应 Job，写入 controls/preserve/forbid 和 `keyframe_bindings` 回执）；无需手写资产登记。随后在提示词中用编译出的实际 `<Picture N>` 说明它的权责并重新 build。
+- 镜头 id 不存在、静帧缺失或绑定被删会在 `approve`/交付检查中以 `E_STORYBOARD_KEYFRAME_UNBOUND` 拦截；其余静帧只作导演审查，不进入模型。静帧软参考不替代身份/服装/场景权威，也不自动成为首帧或时间关键帧。
+- `task advance` 在 build/preflight 会自动附带只读 `storyboard.auto` 计划，不启动生图。build/generate 前缺少批准回执或覆盖不全，交付检查会报 `E_STORYBOARD_PREVIEW_MISSING` / `E_STORYBOARD_PREVIEW_COVERAGE` 等阻断。
 
 ## 用户可见选项（先过 USER_INPUT_GUIDE.md，禁止裸问技术参数）
 
