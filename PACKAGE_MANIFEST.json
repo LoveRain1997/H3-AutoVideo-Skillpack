@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 701,
+  "file_count": 713,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -2247,13 +2247,28 @@
     },
     {
       "path": "tests/README.md",
-      "bytes": 2689,
-      "sha256": "458b27c062d53d574681ca1b54df62a59b0bf013a439c9b6cc4d6a89eaa76aad"
+      "bytes": 3610,
+      "sha256": "db5213b76f4b228672ea09876a217e4a5b5d84a8c273dd7bf92a8134eba8052d"
+    },
+    {
+      "path": "tests/audio_test_support.py",
+      "bytes": 5020,
+      "sha256": "ca0aa17c1fe1994dba2f0fef241883f9c5dcd6c1f20d4a13daf15e94e9442a06"
     },
     {
       "path": "tests/cases.json",
       "bytes": 21573,
       "sha256": "5e4455e6a149dd7c171c005fa146178e124b59a21dfeb6f6f820cf236c47601a"
+    },
+    {
+      "path": "tests/execution_test_support.py",
+      "bytes": 2309,
+      "sha256": "b853fe0190fff2cdeac3ef9a0c21c8b7ada830a74a78fe0803fcc83cf9b0b121"
+    },
+    {
+      "path": "tests/storyboard_continuity_support.py",
+      "bytes": 10297,
+      "sha256": "c2ef94778a36d69126390f35a5b4e39de89a04a646f290d15e0f846c10a91b20"
     },
     {
       "path": "tests/test_action_previsualization.py",
@@ -2266,14 +2281,34 @@
       "sha256": "0805097a02a4d9c9ba594ccc6b0e8f824381738306079126d32d0e72bbb46ede"
     },
     {
+      "path": "tests/test_audio_ace_adapter.py",
+      "bytes": 50336,
+      "sha256": "c4c35579b5465495770f40345c6ee0114f3f134309899423902cf639d81de94f"
+    },
+    {
       "path": "tests/test_audio_contract.py",
       "bytes": 14057,
       "sha256": "46f78803bcb0fed1a31b317bfbeac9ccd1dfc31a849e5704daafa9e80ffb22a4"
     },
     {
-      "path": "tests/test_audio_production.py",
-      "bytes": 84984,
-      "sha256": "bf943439a49b9e85ee06d82efa5410990326cc07176a343b1b92afb9919d19f9"
+      "path": "tests/test_audio_delivery_mux.py",
+      "bytes": 1845,
+      "sha256": "aa6bea98c097fe51b3bf117609ee949dcb77154f974ec4f6d7b7527630cb5c42"
+    },
+    {
+      "path": "tests/test_audio_episode_runtime.py",
+      "bytes": 7303,
+      "sha256": "40325ab2a1807a749571b0b56f07b90913e0cf2c1895401abd1841877b90e4f4"
+    },
+    {
+      "path": "tests/test_audio_timeline_mix.py",
+      "bytes": 11110,
+      "sha256": "e928e792592f01c3393ce81ed97fb372259de6e8df79bc3c30556d137d2ac4e2"
+    },
+    {
+      "path": "tests/test_audio_voice_music.py",
+      "bytes": 11777,
+      "sha256": "8b1b76cb232de6a76ab013f262232e22798b88525cf0a722a2143f974dbfb4d5"
     },
     {
       "path": "tests/test_audit_migration_decision.py",
@@ -2286,6 +2321,11 @@
       "sha256": "d33f9c45f7c99db23819ba1bf942c217c88ce3e90f19967d289818f107ca2e9a"
     },
     {
+      "path": "tests/test_cache_parallel_and_cli.py",
+      "bytes": 12032,
+      "sha256": "7f6df1499cd5576ea3da4f21bc3dae8bd16e9b0f054918ae0e3388fbabf370c3"
+    },
+    {
       "path": "tests/test_capability_decision_contract.py",
       "bytes": 7257,
       "sha256": "dbf74fdd8ad2f54250c310e4135508f10f2a36f6ce3346daf2e704e72b7a2ee1"
@@ -2294,6 +2334,11 @@
       "path": "tests/test_combat_vfx_directing.py",
       "bytes": 13436,
       "sha256": "83f71ed9ffa19397226d34555a6b705747f18a6db3e0082483c21cdf56f7aae7"
+    },
+    {
+      "path": "tests/test_compiler_and_audit_pipeline.py",
+      "bytes": 15717,
+      "sha256": "d6fad3cb5ee6d32ef0ac1acaba2d4a2693d54fcec34c3a970f036fed73f8d0bc"
     },
     {
       "path": "tests/test_dance_singing.py",
@@ -2346,24 +2391,19 @@
       "sha256": "70ce1d7d30ea61692c85705db617e200e1f2e394c0387496f95923b59fc9ca1d"
     },
     {
-      "path": "tests/test_execution_efficiency.py",
-      "bytes": 51165,
-      "sha256": "e0f527eb71faaf326adeaa66547e985b092034e3273164ccbdb73cd0a55f1c95"
-    },
-    {
       "path": "tests/test_incremental_review_closure.py",
       "bytes": 27364,
       "sha256": "7a9432f99c57a078ac7598be30296c48aa80b4555c6d0fac04817ea282c5182c"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
-      "bytes": 30484,
-      "sha256": "af54fc23fe780a4ec50b5feed446359ab313acc3eba43af0a47a689bac830b8b"
+      "bytes": 30008,
+      "sha256": "40e58ea837aa5d8a14ad2e9a6d8073d148775d2704f4001da228318f976dfb4e"
     },
     {
       "path": "tests/test_layers.json",
-      "bytes": 2526,
-      "sha256": "dcc72db79b3ffc8195f691283ef294e517cbf0339a8d6dce007bef70d032961f"
+      "bytes": 3029,
+      "sha256": "6b741899f48390337aac84cf7609d15c322c0da59bb6078d187473efa8dddb18"
     },
     {
       "path": "tests/test_model_routing_config_contract.py",
@@ -2422,8 +2462,8 @@
     },
     {
       "path": "tests/test_runner_review_control.py",
-      "bytes": 18864,
-      "sha256": "2165a9c5a23e3573450094a12328a4fef09d11f7ae09c23fcfe74f48bf3d7e96"
+      "bytes": 18858,
+      "sha256": "faade2d3d671ba95d69e966d72b4b764a55b4f2c5a9768a5ce2d9a9cf8cfe80e"
     },
     {
       "path": "tests/test_runtime_admission.py",
@@ -2446,9 +2486,29 @@
       "sha256": "6fbc6806d55ea34fb63b299aaa138f54fe4369059caa85d7972b361c9a7b1bf8"
     },
     {
-      "path": "tests/test_storyboard_continuity.py",
-      "bytes": 81397,
-      "sha256": "69b34421588ee892494925c920062b5329a4536389b382222f619ac5d322e5bf"
+      "path": "tests/test_stage_and_reading_contract.py",
+      "bytes": 21954,
+      "sha256": "156fae4a12e16c0a3e2739a6ca5bf2feb0cba5558fb0dbab0a140c54b41a6aa7"
+    },
+    {
+      "path": "tests/test_storyboard_continuity_build.py",
+      "bytes": 7200,
+      "sha256": "1056198db7382796e9452d27b4214d001dab5126d9e0434e0563a04daf2461be"
+    },
+    {
+      "path": "tests/test_storyboard_continuity_e2e.py",
+      "bytes": 11487,
+      "sha256": "ddf7b10ef791d9a87168c008a10a9ffaff5986182d10e46815621b9193b1e903"
+    },
+    {
+      "path": "tests/test_storyboard_continuity_module.py",
+      "bytes": 11551,
+      "sha256": "e51e57f63f10e9b977bba8d2177b6886aa8b5489bcd1059c12688361fd58d224"
+    },
+    {
+      "path": "tests/test_storyboard_continuity_pipeline.py",
+      "bytes": 42174,
+      "sha256": "9f75ff75ecf264a2fbaf0b3c2f15937f84d051dbedaec1e4ef6c42fa9473a6bf"
     },
     {
       "path": "tests/test_storyboard_preview.py",

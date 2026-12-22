@@ -22,6 +22,13 @@
 - 知识文档测试只验存在、索引指向、披露隔离、仓库结构等工程事实；艺术观点、摄影理论和词汇密度不做工程门禁。
 - 工程测试通过不等于成片视觉一致性通过；真实作品对照实验归入独立艺术实验，不冒充自动化验收。
 
+## 当前拆分与基线（2026-12-22）
+
+- 音频：`test_audio_voice_music.py`、`test_audio_timeline_mix.py`、`test_audio_episode_runtime.py`、`test_audio_delivery_mux.py`、`test_audio_ace_adapter.py`，共享夹具在 `audio_test_support.py`。
+- 分镜连续性：`test_storyboard_continuity_module.py`（依赖图/指纹单元）、`..._build.py`（编译集成）、`..._pipeline.py`（预览生产流程）、`..._e2e.py`（三场景端到端），共享模拟后端在 `storyboard_continuity_support.py`。
+- 执行效率：`test_stage_and_reading_contract.py`、`test_compiler_and_audit_pipeline.py`、`test_cache_parallel_and_cli.py`，共享最小工程在 `execution_test_support.py`。
+- 本地一次实测：`--unit` 96 项约 5 秒；`--contract` 117 项约 9 秒；`--integration` 406 项约 72 秒；`--all` 519 项约 72 秒（含 16 项按环境跳过）。数字是基线，不是门禁阈值。
+
 ## 新增测试
 
 1. 优先放到对应职责的 `test_<能力>.py`，复用 `tests/fixtures` 与最小临时工程，不复制一套复杂测试工程。

@@ -208,7 +208,7 @@ class IncrementalCycleTests(unittest.TestCase):
         for scope, count in (("design_only", 0), ("prompts", 1)):
             with self.subTest(scope=scope), tempfile.TemporaryDirectory() as td:
                 root = Path(td)
-                from test_execution_efficiency import scaffold_dance_project
+                from execution_test_support import scaffold_dance_project
                 scaffold_dance_project(root)
                 write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": scope})
                 compute = Mock(return_value=("BLOCKED", [{"code": "TEST_STOP"}], {}))
@@ -315,7 +315,7 @@ class IncrementalCycleTests(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), "changed")
 
     def test_compile_rechecks_inputs_without_rewriting_outputs(self):
-        from test_execution_efficiency import scaffold_dance_project
+        from execution_test_support import scaffold_dance_project
         import artifact_compiler as ac
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
