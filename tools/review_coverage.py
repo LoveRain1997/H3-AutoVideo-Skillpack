@@ -271,22 +271,27 @@ def _dependency_graph(root, route, targets, ordered):
 
     if route == "dance":
         storyboard = _json_doc(root, "task/storyboard.json") or {}
-        segments = storyboard.get("segments") or []
+        try:
+            import dance_jobs
+            jobs = dance_jobs.jobs_for_storyboard(storyboard) if storyboard else []
+        except Exception:
+            jobs = []
         seg_target = {}
         previous_of = {}
-        for i, segment in enumerate(segments, 1):
+        for i, job in enumerate(jobs, 1):
             target = target_for_index(i)
-            if target is None or not isinstance(segment, dict):
+            if target is None:
                 continue
-            seg_id = str(segment.get("id") or meta[target]["id"])
-            meta[target]["id"] = seg_id
-            seg_target[seg_id] = target
-            previous_of[target] = seg_id
-            prep = segment.get("entry_preparation")
+            job_id = str(job.get("id") or meta[target]["id"])
+            seg_id = str(job.get("segment_id") or job_id)
+            meta[target]["id"] = job_id
+            seg_target.setdefault(seg_id, []).append(target)
+            previous_of[target] = job_id
+            prep = job.get("entry_preparation")
             tradeoff = (prep or {}).get("boundary_tradeoff") if isinstance(prep, dict) else None
             if isinstance(tradeoff, dict) and tradeoff.get("previous_job"):
                 meta[target]["explicit_previous"] = str(tradeoff["previous_job"])
-            for shot in segment.get("shots") or []:
+            for shot in job.get("shots") or []:
                 if not isinstance(shot, dict):
                     continue
                 meta[target]["motion"].update(_as_text_set(shot.get("motion_refs")))
@@ -297,18 +302,17 @@ def _dependency_graph(root, route, targets, ordered):
         for segment in composition.get("segments") or []:
             if not isinstance(segment, dict):
                 continue
-            target = seg_target.get(str(segment.get("id")))
-            if target is None:
-                continue
-            meta[target]["motion"].update(_as_text_set(segment.get("motions") and [
-                m.get("id") for m in segment.get("motions") or [] if isinstance(m, dict)]))
-            meta[target]["subjects"].update(_as_text_set(segment.get("visual_subject")))
-            if segment.get("section_role"):
-                meta[target]["section_role"] = str(segment["section_role"])
-            for shot in segment.get("shots") or []:
-                if isinstance(shot, dict):
-                    meta[target]["motion"].update(_as_text_set(shot.get("motion_refs")))
-                    meta[target]["subjects"].update(_as_text_set(shot.get("subject")))
+            targets = seg_target.get(str(segment.get("id"))) or []
+            for target in targets:
+                meta[target]["motion"].update(_as_text_set(segment.get("motions") and [
+                    m.get("id") for m in segment.get("motions") or [] if isinstance(m, dict)]))
+                meta[target]["subjects"].update(_as_text_set(segment.get("visual_subject")))
+                if segment.get("section_role"):
+                    meta[target]["section_role"] = str(segment["section_role"])
+                for shot in segment.get("shots") or []:
+                    if isinstance(shot, dict):
+                        meta[target]["motion"].update(_as_text_set(shot.get("motion_refs")))
+                        meta[target]["subjects"].update(_as_text_set(shot.get("subject")))
         music = _json_doc(root, "task/music-analysis.json") or {}
         full = music.get("full_analysis") if isinstance(music.get("full_analysis"), dict) else {}
         for section in full.get("section_readings") or []:
@@ -317,8 +321,8 @@ def _dependency_graph(root, route, targets, ordered):
             for item in section.get("manifest_ranges") or []:
                 if not isinstance(item, dict):
                     continue
-                if item.get("segment_id") in seg_target:
-                    meta[seg_target[item["segment_id"]]]["music_section"] = str(section.get("id"))
+                for target in seg_target.get(item.get("segment_id")) or []:
+                    meta[target]["music_section"] = str(section.get("id"))
     elif route == "drama":
         plan = _json_doc(root, "task/drama/drama-plan.json") or {}
         index = 0
@@ -900,29 +904,44 @@ def dance_review(root):
     if not path.resolve().is_relative_to(root):
         raise ValueError("dance storyboard escapes project")
     plan = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
-    shots = [{"job_id": seg.get("id"), "shot_id": shot.get("id"),
-              "prompt": f"prompts/seg{index:02d}.md",
+    import dance_jobs
+    import dance_singing
+    from h3_rules.prompt_contract import parse_prompt
+    try:
+        jobs = dance_jobs.jobs_for_storyboard(plan) if plan else []
+    except dance_jobs.DanceJobsError:
+        jobs = []
+    shots = [{"job_id": job["id"], "shot_id": shot.get("id"),
+              "prompt": job["prompt_file"],
               "motion_refs": shot.get("motion_refs", []),
               "focus": (["phrase" if shot.get("motion_refs") else "insert"]
                         + [key for eid, key in (("L2.dance_vfx", "vfx"), ("L2.high_speed_camera", "speed"))
                            if eid in (shot.get("knowledge_refs") or [])])}
-             for index, seg in enumerate(plan.get("segments", []), 1)
-             for shot in seg.get("shots", [])]
-    import dance_singing
-    from h3_rules.prompt_contract import parse_prompt
+             for job in jobs
+             for shot in job.get("shots", [])]
     bodies = {}
-    for n in range(1, len(plan.get("segments", []))+1):
-        source = root / f"prompts/seg{n:02d}.md"
-        if not source.resolve().is_relative_to(root):
-            raise ValueError("dance prompt escapes project")
-        if source.is_file():
-            bodies[n] = parse_prompt(source.read_text(encoding="utf-8-sig")).body
+    jobs_by_seg = {}
+    for job in jobs:
+        jobs_by_seg.setdefault(job["segment_index"], []).append(job)
+    for n, _seg in enumerate(plan.get("segments", []), 1):
+        parts = []
+        for job in jobs_by_seg.get(n, []):
+            source = root / job["prompt_file"]
+            if not source.resolve().is_relative_to(root):
+                raise ValueError("dance prompt escapes project")
+            if source.is_file():
+                parts.append(parse_prompt(source.read_text(encoding="utf-8-sig")).body)
+        if parts:
+            bodies[n] = "\n".join(parts)
     singing = dance_singing.project(root, plan, bodies)
     affected = {(c["segment"], i) for c in singing.get("cues", []) for i in c["overlaps"] + [c["shot"]]}
-    positions = {(seg["id"], shot["id"]): i for seg in plan.get("segments", [])
-                 for i, shot in enumerate(seg["shots"], 1)}
+    seg_positions = {seg["id"]: {shot["id"]: i for i, shot in enumerate(seg.get("shots", []), 1)}
+                     for seg in plan.get("segments", [])}
+    job_segment = {job["id"]: job["segment_id"] for job in jobs}
     for row in shots:
-        if (row["job_id"], positions[row["job_id"], row["shot_id"]]) in affected:
+        seg_id = job_segment.get(row["job_id"])
+        pos = (seg_positions.get(seg_id) or {}).get(row["shot_id"])
+        if (seg_id, pos) in affected:
             row["focus"].append("singing_cue")
     return _focus({
         **({"singing": singing} if singing else {}),

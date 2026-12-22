@@ -99,6 +99,78 @@ def check_music_duration(cfg, product):
             raise ValueError(f"{kind} 实测 {actual:.3f}s，音乐计划 {expected:.3f}s。按切片边界裁去各段余帧并合成母带，禁止直接拼接。")
 
 
+def _multi_job_audio_errors(root, board, cuts, scenes):
+    """Multi-Job segments consume per-Job audio slices; verify bindings without cut-hash equality."""
+    import dance_jobs
+    errors = []
+    try:
+        jobs = dance_jobs.jobs_for_storyboard(board)
+    except dance_jobs.DanceJobsError as exc:
+        return [str(exc)]
+    by_seg = {}
+    for job in jobs:
+        by_seg.setdefault(job["segment_id"], []).append(job)
+    scene_by_id = {str(s.get("id")): s for s in scenes if isinstance(s, dict)}
+    for n, seg in enumerate(board["segments"]):
+        sid = str(seg.get("id"))
+        cut = cuts[n]
+        audio = cut.get("audio_file") or cut.get("file")
+        manifest_driver = cut.get("audio_driver_file")
+        if audio:
+            source = track_path(root, audio, cut.get("audio_sha256"))
+            if (not source or not source.resolve().is_relative_to(root)
+                    or not source.is_file() or not source.stat().st_size):
+                errors.append(f"{sid} 交付音轨不存在或越界")
+            elif cut.get("audio_sha256") and hashlib.sha256(source.read_bytes()).hexdigest() != cut["audio_sha256"]:
+                errors.append(f"{sid} 实际音轨与审核的切段不同，须核对音源并重新对齐")
+        if manifest_driver:
+            source = track_path(root, manifest_driver, cut.get("audio_driver_sha256"))
+            if (not source or not source.resolve().is_relative_to(root)
+                    or not source.is_file() or not source.stat().st_size):
+                errors.append(f"{sid} 独立驱动轨不存在或越界")
+            elif cut.get("audio_driver_sha256") and hashlib.sha256(source.read_bytes()).hexdigest() != cut["audio_driver_sha256"]:
+                errors.append(f"{sid} 实际独立驱动轨与审核的切段不同")
+        for job in by_seg.get(sid, []):
+            jid = job["id"]
+            scene = scene_by_id.get(jid)
+            if scene is None:
+                errors.append(f"{jid} 缺实际工程场景")
+                continue
+            actual = scene.get("audio_file")
+            needs_audio = bool(audio or manifest_driver or cut.get("lyric_events")
+                               or any(s.get("singing_cues") for s in (seg.get("shots") or [])))
+            if needs_audio:
+                if not actual:
+                    errors.append(f"{jid} 缺交付音轨")
+                else:
+                    target = (root / actual).resolve()
+                    if (not target.is_relative_to(root) or not target.is_file()
+                            or not target.stat().st_size):
+                        errors.append(f"{jid} 交付音轨不存在或越界")
+            actual_driver = scene.get("audio_driver_file")
+            if manifest_driver or actual_driver:
+                if not manifest_driver or not actual_driver:
+                    errors.append(f"{jid} 独立驱动轨缺失：cuts_manifest 与 project 的 audio_driver_file 必须同时声明")
+                else:
+                    target = (root / actual_driver).resolve()
+                    if (not target.is_relative_to(root) or not target.is_file()
+                            or not target.stat().st_size):
+                        errors.append(f"{jid} 独立驱动轨不存在或越界")
+                    elif actual and target == (root / actual).resolve():
+                        errors.append(f"{jid} 独立驱动轨与成片音轨指向同一文件，双音轨未分开")
+    prev_end = None
+    for cut in cuts:
+        if "start_sample" not in cut or "end_sample" not in cut:
+            prev_end = None
+            continue
+        if cut["end_sample"] - cut["start_sample"] != cut.get("samples", cut["end_sample"] - cut["start_sample"]):
+            errors.append(f"段 {cut.get('id', '?')} 起止样本与 samples 不一致")
+        if prev_end is not None and cut["start_sample"] != prev_end:
+            errors.append(f"段 {cut.get('id', '?')} 样本起点 {cut['start_sample']} 与前段终点 {prev_end} 不连续")
+        prev_end = cut["end_sample"]
+    return errors
+
+
 def audio_errors(root):
     """Require the compiled delivery/driver tracks to match the reviewed cut, even after an override."""
     root = Path(root).resolve()
@@ -108,7 +180,16 @@ def audio_errors(root):
     if not cuts and board.get("singing") not in ("selected", "full") and not any(
             item.get("audio_driver_file") for item in scenes):
         return []
-    if len(cuts) != len(scenes) or len(cuts) != len(board.get("segments", [])):
+    if len(cuts) != len(board.get("segments", [])):
+        return ["分镜与实际音频切片段数不一致"]
+    try:
+        import dance_jobs
+        jobs = dance_jobs.jobs_for_storyboard(board)
+    except Exception as exc:
+        return [f"storyboard Job 划分无效：{exc}"]
+    if any(not job.get("legacy_single_job") for job in jobs):
+        return _multi_job_audio_errors(root, board, cuts, scenes)
+    if len(cuts) != len(scenes):
         return ["分镜、实际工程与音频切片段数不一致"]
     errors = []
     for n, seg in enumerate(board["segments"]):

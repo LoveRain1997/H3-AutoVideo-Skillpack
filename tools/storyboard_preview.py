@@ -24,6 +24,7 @@ import sys  # noqa: E402
 sys.path.insert(0, str(REPO / "tools"))
 import image_engine_adapter as iea  # noqa: E402
 import storyboard_continuity as sc  # noqa: E402
+import dance_jobs  # noqa: E402
 FIELDS = re.compile(r"(?im)^\s*(subject_definitions|summary|retention_analysis|detailed_description|integrated_multimodal_description|overall_soundscape|non_diegetic_music)\s*[:：][ \t]*")
 SHOTS = re.compile(r"(?m)^\s*\[Shot\s+(\d+)\][ \t]*([^\n]*)")
 RATIOS = {"1:1": "1:1 (Square)", "3:2": "3:2 (Photo)", "4:3": "4:3 (Standard)",
@@ -406,23 +407,73 @@ def _drama_plan_part(root, scene, number, moment):
                               if _is_action_moment(moment) else None)}
 
 
+def _dance_scene_job(root, project, scene):
+    """(storyboard segment, Job descriptor) for a dance Scene; legacy index fallback kept."""
+    sb = _load_optional_json(Path(root) / "task/storyboard.json")
+    if not isinstance(sb, dict):
+        return None, None
+    seg, job = dance_jobs.segment_for_scene_id(sb, scene.get("id"))
+    if isinstance(seg, dict):
+        return seg, job
+    try:
+        explicit = dance_jobs.has_explicit_jobs(sb)
+    except dance_jobs.DanceJobsError:
+        return None, None
+    if explicit:
+        return None, None
+    scenes = [s for s in (project.get("scenes") or []) if isinstance(s, dict)]
+    sid = str(scene.get("id"))
+    idx = next((i for i, row in enumerate(scenes) if str(row.get("id")) == sid), None)
+    segments = [s for s in (sb.get("segments") or []) if isinstance(s, dict)]
+    if idx is None or idx >= len(segments):
+        return None, None
+    try:
+        jobs = dance_jobs.jobs_for_segment(segments[idx], idx + 1)
+    except dance_jobs.DanceJobsError:
+        return None, None
+    return segments[idx], jobs[0]
+
+
+def _dance_job_view(seg, job):
+    """A legacy segment is returned unchanged; an explicit Job gets its local shot view."""
+    if not isinstance(seg, dict) or job is None:
+        return None
+    if job.get("legacy_single_job"):
+        return seg
+    view = {k: v for k, v in seg.items() if k != "jobs"}
+    view["id"] = job["id"]
+    view["segment_id"] = job["segment_id"]
+    view["seconds"] = job["seconds"]
+    view["shots"] = list(job.get("shots") or [])
+    view["_job_local"] = True
+    for key in ("entry_preparation", "action_previsualization", "visual_dependencies", "continuity_mode"):
+        if job.get(key) is not None:
+            view[key] = job[key]
+        else:
+            view.pop(key, None)
+    return view
+
+
 def _dance_plan_part(root, scene, number, moment):
     sb = _load_optional_json(Path(root) / "task/storyboard.json")
     if not isinstance(sb, dict):
         return None
-    seg = next((s for s in (sb.get("segments") or []) if isinstance(s, dict)
-                and str(s.get("id") or s.get("segment_id")) == str(scene.get("id"))), None)
-    if seg is None:
+    seg, job = dance_jobs.segment_for_scene_id(sb, scene.get("id"))
+    if seg is None or job is None:
         return None
-    shots = [s for s in (seg.get("shots") or []) if isinstance(s, dict)]
+    shots = [s for s in (job.get("shots") or []) if isinstance(s, dict)]
     if not (1 <= int(number) <= len(shots)):
         return None
     order = [str(s.get("shot_id") or s.get("id") or i + 1) for i, s in enumerate(shots)]
-    return {"source": "task/storyboard.json",
-            "segment": {k: v for k, v in seg.items() if k != "shots"},
-            "shot": shots[int(number) - 1], "shot_order": order,
-            "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
-                              if _is_action_moment(moment) else None)}
+    out = {"source": "task/storyboard.json",
+           "segment": {k: v for k, v in seg.items() if k not in ("shots", "jobs")},
+           "shot": shots[int(number) - 1], "shot_order": order,
+           "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
+                             if _is_action_moment(moment) else None)}
+    if not job.get("legacy_single_job"):
+        out["job"] = {"id": job["id"], "segment_id": job["segment_id"],
+                      "index": job["job_index"], "seconds": job["seconds"]}
+    return out
 
 
 def _transfer_plan_part(root, scene, number, moment):
@@ -562,8 +613,8 @@ def _still_context(root, project, scene, number, moment="entry"):
         except (OSError, ValueError):
             sb = None
         if isinstance(sb, dict):
-            seg = next((s for s in (sb.get("segments") or []) if isinstance(s, dict)
-                        and str(s.get("id") or s.get("segment_id")) == str(scene.get("id"))), None)
+            seg, job = _dance_scene_job(root, project, scene)
+            seg = _dance_job_view(seg, job) if seg is not None else None
             if seg is not None:
                 shots = [s for s in (seg.get("shots") or []) if isinstance(s, dict)]
                 idx = int(number) - 1
@@ -581,7 +632,8 @@ def _still_context(root, project, scene, number, moment="entry"):
                         "source": "task/storyboard.json",
                         "shot_id": shot.get("id") or shot.get("shot_id"),
                         "direction": shot_look(director_intent.explicit_intent("dance", art or {}),
-                                               seg.get("id"), shot.get("id") or shot.get("shot_id")),
+                                               seg.get("segment_id") or seg.get("id"),
+                                               shot.get("id") or shot.get("shot_id")),
                         "still_design": shot.get("still_design") if isinstance(shot.get("still_design"), dict) else None,
                         "visual_motif": (art or {}).get("visual_motif"),
                         "motifs": (art or {}).get("motifs") if isinstance((art or {}).get("motifs"), list) else None,
@@ -616,20 +668,11 @@ def _strip_action_ref_clauses(text):
 
 
 def _storyboard_segment(root, project, scene):
-    """Director-authored Shot timeline segment for this Job, if storyboard.json exists."""
+    """Job-local Shot timeline view for this Scene, if storyboard.json exists."""
     if root is None:
         return None
-    sb = _load_optional_json(Path(root) / "task" / "storyboard.json")
-    if not isinstance(sb, dict):
-        return None
-    segments = [s for s in (sb.get("segments") or []) if isinstance(s, dict)]
-    sid = str(scene.get("id"))
-    for idx, seg in enumerate(segments):
-        if str(seg.get("id") or seg.get("segment_id")) == sid:
-            return seg
-        if idx < len(project.get("scenes") or []) and str((project.get("scenes") or [])[idx].get("id")) == sid:
-            return seg
-    return None
+    seg, job = _dance_scene_job(root, project, scene)
+    return _dance_job_view(seg, job) if seg is not None else None
 
 
 def _storyboard_shot_numbers(root, project, scene):
@@ -639,6 +682,8 @@ def _storyboard_shot_numbers(root, project, scene):
     shots = [s for s in (seg.get("shots") or []) if isinstance(s, dict)]
     if not shots:
         return None
+    if seg.get("_job_local"):
+        return list(range(1, len(shots) + 1))
     numbers = []
     for pos, shot in enumerate(shots, 1):
         raw = shot.get("shot_number", shot.get("number", pos))
@@ -2522,24 +2567,26 @@ def _storyboard_shot_lookup(root, project):
             sb = read_json(sb_path)
         except (OSError, ValueError):
             sb = {}
-        segments = sb.get("segments") if isinstance(sb, dict) else None
-        for idx, segment in enumerate(segments or []):
-            if not isinstance(segment, dict):
-                continue
-            job = str(segment.get("id") or "")
+        try:
+            jobs = dance_jobs.jobs_for_storyboard(sb) if isinstance(sb, dict) else []
+        except dance_jobs.DanceJobsError:
+            jobs = []
+        for idx, desc in enumerate(jobs):
+            job = str(desc.get("id") or "")
             if job not in by_id and idx < len(scenes):
                 job = str(scenes[idx].get("id") or "")
             if not job:
                 continue
-            shots = [s for s in (segment.get("shots") or []) if isinstance(s, dict)]
-            for pos, shot in enumerate(shots, 1):
-                number = shot.get("shot_number", shot.get("number", pos))
-                if isinstance(number, bool) or not isinstance(number, (int, float, str)):
-                    number = pos
-                try:
-                    num = int(number)
-                except (TypeError, ValueError):
-                    num = pos
+            for pos, shot in enumerate(desc.get("shots") or [], 1):
+                num = pos
+                if desc.get("legacy_single_job"):
+                    number = shot.get("shot_number", shot.get("number", pos))
+                    if isinstance(number, bool) or not isinstance(number, (int, float, str)):
+                        number = pos
+                    try:
+                        num = int(number)
+                    except (TypeError, ValueError):
+                        num = pos
                 for ident in (shot.get("id"), shot.get("shot_id"), shot.get("key")):
                     if isinstance(ident, str) and ident.strip():
                         lookup[ident.strip()] = {"job": job, "shot": num}

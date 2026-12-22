@@ -230,6 +230,54 @@
           "type": "object",
           "description": "可选：本段动作预演声明（由导演在业务母稿一次性声明）；下游 task/segment-plan.json 自动派生，不要求手写第二份计划。"
         },
+        "jobs": {
+          "type": "array",
+          "minItems": 1,
+          "description": "可选：把本段镜头按时间顺序分区为多个生成 Job；不写时整段为一个 Job（兼容旧工程）。每个 Job 编译成一个 Scene、独立 prompt 与音频切片，Job 内镜头重新编号为 [Shot 1..N]。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "shots"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^SEG[0-9]{2,}-J[0-9]{2,}$"
+              },
+              "shots": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$"
+                }
+              },
+              "prompt_file": {
+                "type": "string",
+                "pattern": "^prompts/seg[0-9]{2,}-j[0-9]{2,}\\.md$"
+              },
+              "seconds": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "continuity_mode": {
+                "type": "string"
+              },
+              "entry_preparation": {
+                "$ref": "#/$defs/storySegment/properties/entry_preparation"
+              },
+              "action_previsualization": {
+                "$ref": "#/$defs/storySegment/properties/action_previsualization"
+              },
+              "visual_dependencies": {
+                "$ref": "#/$defs/storySegment/properties/visual_dependencies"
+              }
+            }
+          }
+        },
         "visual_dependencies": {
           "type": "array",
           "description": "可选：本段内指定 Shot 的上游静帧依赖。source 使用编译后的 Job/Shot 身份，供分镜预演与跨镜头连续性使用；继承维度只允许 pose/blocking/equipment/damage/environment/camera，永久身份/服装/场景仍需本 Job 参考重传。",
@@ -266,7 +314,7 @@
                       "properties": {
                         "job_id": {
                           "type": "string",
-                          "pattern": "^SEG[0-9]{2,}$"
+                          "pattern": "^SEG[0-9]{2,}(-J[0-9]{2,})?$"
                         },
                         "shot": {
                           "type": "integer",

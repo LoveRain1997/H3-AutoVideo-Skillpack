@@ -110,10 +110,10 @@
 |---|---|---|
 | `director_plan` | `task/drama/drama-plan.json` | 每个 Job 的 `job_id`、`duration_seconds`（短剧；旧 v1-v3 计划的 `id`/`seconds` 仍可读取，但构建会因未迁移而失败） |
 | `cuts_manifest` | `task/cuts_manifest.json` | 列表与带 `meta` 的 `{segments: [...]}` 两种历史形态都认；段没有 `id` 时用 `id_format`（缺省 `S{:02d}`），没有 `seconds` 时用 `end - start` |
-| `segment_plan` | `task/segment-plan.json` | `segments[]` 的 `id`、`seconds` |
+| `segment_plan` | `task/segment-plan.json` | `segments[]` 的 `id`、`seconds`；行可以是一个 Segment，也可以是 Segment 内 `jobs[]` 派生出的 Job（带逐行 `prompt_file`） |
 | `list` | 配置里的 `scenes.list` | 显式列表；段上 Runner 认可的字段原样并入 |
 
-提示词文件缺省 `prompts/seg{nn}.md`，`{nn}` 是段在来源里的两位序号；可用 `prompt_file` 改。
+提示词文件缺省 `prompts/seg{nn}.md`，`{nn}` 是段在来源里的两位序号；可用 `prompt_file` 改。`segment_plan` 的某一行带静态 `prompt_file` 时优先使用该行的文件（多 Job 段落为 `prompts/segNN-jMM.md`），没有时回退到全局模板。
 模板只取 `## H3 BODY` 标记之后的英文正文，标记之前的中文设计说明不进提示词。
 
 ### 段上的字段怎么来

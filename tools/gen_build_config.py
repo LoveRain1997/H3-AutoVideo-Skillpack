@@ -33,6 +33,7 @@ import copy
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from h3_rules.prompt_contract import parse_prompt  # noqa: E402
 from engine_limits import limits_for  # noqa: E402
+import dance_jobs  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = REPO / "schemas" / "build-config.schema.json"
@@ -452,13 +454,14 @@ def motion_policy_errors(root: Path, *, required: bool = True) -> tuple[dict | N
 DANCE_GENERATION_MODES = ("ref2va", "i2va", "l2va", "fl2va")
 
 
-def _dance_job_generation_strategy(shots: list[dict], sid: str) -> dict | None:
-    """归一化一个 dance 生成段的 generation_strategy。
+def _dance_job_generation_strategy(shots: list[dict], sid: str, *, declared: dict | None = None) -> dict | None:
+    """归一化一个 dance 生成 Job 的 generation_strategy。
 
     与 templates/build.py::_job_generation_strategy 同一语义：一个 Job 只允许一种
     生成模式；单镜头保留完整策略，多镜头只保留 mode；混用模式必须由导演先拆段。
+    多 Job 段落可在 jobs[] 条目上声明本 Job 的策略；它只作用于该 Job 的镜头。
     """
-    declared = []
+    from_shots = []
     for shot in shots:
         if not isinstance(shot, dict):
             continue
@@ -468,19 +471,66 @@ def _dance_job_generation_strategy(shots: list[dict], sid: str) -> dict | None:
         mode = str(gs["mode"]).strip().lower()
         if mode not in DANCE_GENERATION_MODES:
             raise GenError(f"{sid}: 未知生成模式 {gs.get('mode')!r}，只认 {'/'.join(DANCE_GENERATION_MODES)}")
-        declared.append((shot, mode, gs))
-    if not declared:
-        return None
-    modes = list(dict.fromkeys(mode for _, mode, _ in declared))
+        from_shots.append((shot, mode, gs))
+    modes = list(dict.fromkeys(mode for _, mode, _ in from_shots))
+    job_mode = None
+    if declared is not None:
+        if not isinstance(declared, dict) or not str(declared.get("mode") or "").strip():
+            raise GenError(f"{sid}: jobs[].generation_strategy 必须是带 mode 的对象")
+        job_mode = str(declared["mode"]).strip().lower()
+        if job_mode not in DANCE_GENERATION_MODES:
+            raise GenError(f"{sid}: 未知生成模式 {declared.get('mode')!r}，只认 {'/'.join(DANCE_GENERATION_MODES)}")
+        if modes and any(m != job_mode for m in modes):
+            raise GenError(f"{sid}: jobs[].generation_strategy.mode={job_mode} 与本 Job 镜头的 generation_strategy.mode "
+                           f"{'/'.join(modes)} 冲突；请统一到同一 Job 的生成方式")
     if len(modes) > 1:
         raise GenError(f"{sid}: 同一生成段混用了多种 generation_strategy.mode {'/'.join(modes)}；"
                        "请按生成模式拆成不同段/Job，不要在一个 Job 内静默合并")
-    mode = modes[0]
-    if len(shots) == 1 and len(declared) == 1:
-        out = copy.deepcopy(declared[0][2])
-        out["mode"] = mode
+    if not modes and job_mode is None:
+        return None
+    if declared is not None:
+        if len(shots) == 1:
+            out = copy.deepcopy(declared)
+            out["mode"] = job_mode
+            return out
+        return {"mode": job_mode}
+    if len(shots) == 1 and len(from_shots) == 1:
+        out = copy.deepcopy(from_shots[0][2])
+        out["mode"] = modes[0]
         return out
-    return {"mode": mode}
+    return {"mode": modes[0]}
+
+
+def _slice_job_audio(root: Path, source_rel: str, job: dict, suffix: str, segment_id: str) -> str:
+    """Slice a segment audio track to this Job's relative window with ffmpeg."""
+    root = Path(root).resolve()
+    src = (root / source_rel).resolve()
+    if not src.is_relative_to(root) or not src.is_file():
+        raise GenError(f"{job['id']}: 切分音频的源文件不可用 {source_rel}")
+    ext = src.suffix.lower()
+    if ext not in (".wav", ".mp3", ".m4a", ".flac", ".ogg"):
+        raise GenError(f"{job['id']}: 多 Job 音频切片不支持扩展名 {ext}")
+    out_dir = root / "task" / "audio_cuts"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dst = out_dir / f"{src.stem}-{job['id'].lower()}{suffix}{ext}"
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise GenError(f"{job['id']}: 多 Job 音频切片需要本机 ffmpeg，但未在 PATH 中找到")
+    tmp = out_dir / f"{dst.stem}.tmp{dst.suffix}"
+    codec = {".wav": ["-c:a", "pcm_s16le"], ".mp3": ["-c:a", "libmp3lame", "-q:a", "2"],
+             ".m4a": ["-c:a", "aac", "-b:a", "192k"], ".flac": ["-c:a", "flac"],
+             ".ogg": ["-c:a", "libvorbis", "-q:a", "5"]}[ext]
+    cmd = [ffmpeg, "-y", "-v", "error", "-ss", f"{float(job['start']):.6f}",
+           "-i", str(src), "-t", f"{float(job['seconds']):.6f}", "-vn", *codec, str(tmp)]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise GenError(f"{job['id']}: 音频切片失败：{exc}") from exc
+    if proc.returncode != 0 or not tmp.is_file() or not tmp.stat().st_size:
+        tmp.unlink(missing_ok=True)
+        raise GenError(f"{job['id']}: 音频切片失败：{(proc.stderr or '').strip()[-300:]}")
+    tmp.replace(dst)
+    return dst.resolve().relative_to(root).as_posix()
 
 
 def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict]:
@@ -521,24 +571,23 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
         if not choreo:
             choreo = " / ".join(str(m.get("description") or "").split("/")[0].strip()
                                 for m in motions[:2] if str(m.get("description") or "").strip())
-        sizes = [str(s.get("size") or "") for s in shots if s.get("size")]
-        moves = [str((s.get("camera") or {}).get("movement") or "") for s in shots
-                 if isinstance(s.get("camera"), dict) and s.get("camera", {}).get("movement")]
-        seg = {
-            # 保留 storyboard 的权威段编号（schema 强制 SEGnn）；entry_preparation
-            # 绑定把 compiled project.json.scenes[].id 与 storyboard id 直接比对，
-            # 另起 S01 会把两者打散。
+        def _camera_summary(rows):
+            sizes = [str(s.get("size") or "") for s in rows if s.get("size")]
+            moves = [str((s.get("camera") or {}).get("movement") or "") for s in rows
+                     if isinstance(s.get("camera"), dict) and s.get("camera", {}).get("movement")]
+            return "；".join(dict.fromkeys(sizes + moves))[:400]
+        seg_base = {
             "id": str(st.get("id") or f"S{n:02d}"),
             "seconds": float(st.get("seconds") or sum(float(s.get("end") or 0) - float(s.get("start") or 0)
                                                        for s in shots)),
             "shots": len(shots) or 1,
             "choreography_summary": choreo[:400],
-            "camera_summary": "；".join(dict.fromkeys(sizes + moves))[:400],
+            "camera_summary": _camera_summary(shots),
             "handoff_in": str((shots[0].get("start_state") if shots else "") or ""),
             "handoff_out": str((shots[-1].get("end_state") if shots else "") or ""),
         }
         cut = cut_segs[n - 1] if cut_segs else {}
-        sid, seconds = seg["id"], seg["seconds"]
+        sid, seconds = seg_base["id"], seg_base["seconds"]
         if not isinstance(cut, dict) or any(
                 str(cut[k]) not in (sid, str(n), f"S{n:02d}", f"SEG{n:02d}") or
                 (sid != f"SEG{n:02d}" and str(cut[k]) != sid)
@@ -563,31 +612,76 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
         audio_raw = cut.get("audio_file") or cut.get("file")
         if cut_segs and not audio_raw:
             raise GenError(f"{sid} cuts_manifest 缺少 audio_file/file")
+        audio_rel = None
         if audio_raw:
             found = dance_singing.track_path(root, str(audio_raw), cut.get("audio_sha256"))
             if found is None or not found.resolve().is_relative_to(root.resolve()):
                 raise GenError(f"{sid} cuts_manifest 音轨缺失或越界 {audio_raw}")
             if cut.get("audio_sha256") and sha(found) != cut["audio_sha256"]:
                 raise GenError(f"{sid} cuts_manifest 音轨内容已改变 {audio_raw}")
-            seg["audio_file"] = found.resolve().relative_to(root.resolve()).as_posix()
+            audio_rel = found.resolve().relative_to(root.resolve()).as_posix()
         driver_raw = cut.get("audio_driver_file") or st.get("audio_driver_file")
+        driver_rel = None
         if driver_raw:
             found = dance_singing.track_path(root, str(driver_raw), cut.get("audio_driver_sha256"))
             if found is None or not found.resolve().is_relative_to(root.resolve()):
                 raise GenError(f"{sid} cuts_manifest 独立驱动轨缺失或越界 {driver_raw}")
             if cut.get("audio_driver_sha256") and sha(found) != cut["audio_driver_sha256"]:
                 raise GenError(f"{sid} cuts_manifest 独立驱动轨内容已改变 {driver_raw}")
-            seg["audio_driver_file"] = found.resolve().relative_to(root.resolve()).as_posix()
+            driver_rel = found.resolve().relative_to(root.resolve()).as_posix()
         ap = st.get("action_previsualization") or comp_seg.get("action_previsualization")
-        if isinstance(ap, dict):
-            seg["action_previsualization"] = copy.deepcopy(ap)
-        gs = _dance_job_generation_strategy(shots, sid)
-        if gs:
-            seg["generation_strategy"] = gs
         vd = st.get("visual_dependencies")
-        if isinstance(vd, list) and vd:
-            seg["visual_dependencies"] = copy.deepcopy(vd)
-        segments.append(seg)
+        try:
+            jobs = dance_jobs.jobs_for_segment(st, n)
+        except dance_jobs.DanceJobsError as exc:
+            raise GenError(str(exc)) from exc
+        explicit = not (len(jobs) == 1 and jobs[0]["legacy_single_job"])
+        if explicit:
+            if isinstance(ap, dict):
+                raise GenError(f"{sid}: 多 Job 段落的 action_previsualization 必须写到 jobs[] 条目，使用 Job 内镜号")
+            if isinstance(vd, list) and vd:
+                raise GenError(f"{sid}: 多 Job 段落的 visual_dependencies 必须写到 jobs[] 条目，使用 Job 内镜号")
+        for job in jobs:
+            seg = copy.deepcopy(seg_base)
+            if explicit:
+                jid = job["id"]
+                seg["id"] = jid
+                seg["seconds"] = job["seconds"]
+                seg["shots"] = len(job["shots"])
+                seg["camera_summary"] = _camera_summary(job["shots"])
+                seg["handoff_in"] = str((job["shots"][0].get("start_state") if job["shots"] else "") or "")
+                seg["handoff_out"] = str((job["shots"][-1].get("end_state") if job["shots"] else "") or "")
+                seg["prompt_file"] = job["prompt_file"]
+                if audio_rel:
+                    seg["audio_file"] = (audio_rel if abs(job["start"]) <= dance_jobs.TOL
+                                         and abs(job["seconds"] - seconds) <= dance_jobs.TOL
+                                         else _slice_job_audio(root, audio_rel, job, "", sid))
+                if driver_rel:
+                    seg["audio_driver_file"] = (driver_rel if abs(job["start"]) <= dance_jobs.TOL
+                                                 and abs(job["seconds"] - seconds) <= dance_jobs.TOL
+                                                 else _slice_job_audio(root, driver_rel, job, "-driver", sid))
+                ap_job = job.get("action_previsualization")
+                if isinstance(ap_job, dict):
+                    seg["action_previsualization"] = copy.deepcopy(ap_job)
+                vd_job = job.get("visual_dependencies")
+                if isinstance(vd_job, list) and vd_job:
+                    seg["visual_dependencies"] = copy.deepcopy(vd_job)
+                gs = _dance_job_generation_strategy(job["shots"], jid, declared=job.get("generation_strategy"))
+                if gs:
+                    seg["generation_strategy"] = gs
+            else:
+                if audio_rel:
+                    seg["audio_file"] = audio_rel
+                if driver_rel:
+                    seg["audio_driver_file"] = driver_rel
+                if isinstance(ap, dict):
+                    seg["action_previsualization"] = copy.deepcopy(ap)
+                gs = _dance_job_generation_strategy(job["shots"], seg["id"])
+                if gs:
+                    seg["generation_strategy"] = gs
+                if isinstance(vd, list) and vd:
+                    seg["visual_dependencies"] = copy.deepcopy(vd)
+            segments.append(seg)
     sb_sha = sha(storyboard_path)
     comp_sha = sha(comp_path) if comp_path.is_file() else None
     out = {
@@ -801,8 +895,9 @@ def check_prompts(root: Path, cfg: dict, segments: list[dict]) -> tuple[list[dic
     for idx, item in enumerate(segments, 1):
         variables = {**item, "index": idx, "nn": f"{idx:02d}",
                      "prev_id": segments[idx - 2]["id"] if idx > 1 else ""}
+        item_pattern = str(item.get("prompt_file") or pattern)
         try:
-            text_path = pattern.format(**variables)
+            text_path = item_pattern.format(**variables) if "{" in item_pattern else item_pattern
         except KeyError as exc:
             raise GenError(f"prompt_file 模板缺变量 {exc}（段 {item['id']}）")
         path = root / text_path

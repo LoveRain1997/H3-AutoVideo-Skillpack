@@ -1027,8 +1027,9 @@ def assemble_scenes(cfg: dict, root: Path, *, source_items=None) -> list[dict]:
             # 两种来源都在装配末尾用共享模块做同一份图校验。
             scene["visual_dependencies"] = it["visual_dependencies"]
         try:
+            item_prompt = str(it.get("prompt_file") or prompt_file)
             scene["prompt"] = read_prompt(
-                root / resolve(prompt_file, variables, label, errs), sid, prompt_contract)
+                root / resolve(item_prompt, variables, label, errs), sid, prompt_contract)
         except BuildError as e:
             errs.append(str(e))
             scene["prompt"] = ""
