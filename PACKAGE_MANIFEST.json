@@ -1027,8 +1027,8 @@
     },
     {
       "path": "references/creative-decisions.md",
-      "bytes": 14559,
-      "sha256": "03ea96b4894669f32f55412bb3874f01381c7e82fa4179482b8e76548816d9d7"
+      "bytes": 14604,
+      "sha256": "aa96231842b7132b6c626b5779e463c0b5a3523f93e116d6b4c366208702e2be"
     },
     {
       "path": "references/creator-interview-protocol.md",
@@ -1447,13 +1447,13 @@
     },
     {
       "path": "schemas/drama-director-plan-v1.schema.json",
-      "bytes": 43139,
-      "sha256": "64ba682ecfe403508d14ae79446df425ef83fe242434301788b1a10a88daddd7"
+      "bytes": 43231,
+      "sha256": "5b3acc925f6a32f26fad5d86ca8e311e4d9d0bab6a557f4b0e65534e5367dc25"
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 108813,
-      "sha256": "3c7a1f9dfd169d5d632579598c5b897573a18c923cbe028dbc4fed768405fd19"
+      "bytes": 108965,
+      "sha256": "55c8f7a65f4321fbfa400a46b2f7ddf0a104abc866052aad9fa2b490b353fdb5"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1557,8 +1557,8 @@
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 22318,
-      "sha256": "2271808923ff559f4f6b21206b573035e52e4d1fd6d4f30d70acbbe6ded42f07"
+      "bytes": 22337,
+      "sha256": "86ccf91718f1bbc99044058c24c4ab251cb9ce60342b70c2c1302de7966afef2"
     },
     {
       "path": "schemas/reference-resolution.schema.json",
@@ -1697,8 +1697,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 9459,
-      "sha256": "0802db1d85ba63ff75a6672f8dea74e6ddecf1c1276b9ec0bf5289103be2d282"
+      "bytes": 9749,
+      "sha256": "595ebc71b31fabad5c53ca627100ceb217a05bd9137f19c14e0b001736cb68a7"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
