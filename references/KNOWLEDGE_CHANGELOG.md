@@ -3,7 +3,7 @@
 ## 全局作品一致性纠偏：硬切不是状态断开、跨资产来源与输入依赖（2026-12-22）
 
 - 语义纠正：`transition.type=hard_cut` 只是剪辑方式，不再单独免除表演/世界状态承接；只有导演显式 `continuity_reference: ["none"]`（或明确的跳时/换场）才表示段界不承接，而静态身份/服装事实仍由参考权责承担。`camera_relation` 取任何值（含 reset）都不豁免。
-- 来源不限于紧邻前段：状态级段界的来源可以是作品内任何更早持有该状态的单元（如第四场回到第一场伤势、第六段回到第一段空间），也可由实际绑定的目标状态关键帧承担。禁止继续强化“必须来自上一段”的绑定。
+- 来源不限于紧邻前段：状态级段界的来源可以是作品内任何更早持有该状态的单元（如第四场回到第一场伤势、第六段回到第一段空间），也可由实际绑定的目标状态关键帧或登记了 `state_key` 的正式状态资产承担（后者需真的进入本段实际输入）。禁止继续强化“必须来自上一段”的绑定。
 - 真实来源与控制强度：普通 `first_frame` / `last_frame` / 任意非空 `pins` 不再算段界载体；`runtime_refs` 必须有真实 `source_job`、非 False `required` 和非空 `authority`，`video_ref`/`extend_from` 必须指向实际源段。时间关键帧现在同时从 reference-map 的 `assets` 与 `references` 读取，按 `temporal_role` 与 `effective_scope` 归属目标段，排除 `action_storyboard`，并在编译后的 `references` 或 `frame_conditions` 中确认实际绑定，避免“任意一张全局关键帧”误通过。
 - 失效传播补全：运行记录沿用 `.run_state.json` 的 `deps`，除上游段产物哈希外新增 `file:<工程内路径>` 静态输入哈希（人物/场景/状态图、首尾帧、声音、外部导引视频）。角色重新定妆、状态图或音色换版会让使用它的已完成段及其下游被 `stale_units` 点名并由交付门禁以 `E_DEPENDENCY_STALE` 拦截。`.run_state.json` 损坏在门禁以 `E_DEPENDENCY_STATE_CORRUPT` 阻断，不视为“无依赖”。
 - 文档收敛：`generation-continuity-policy.md`、`entry-preparation.md`、`creative-decisions.md`、`segment-continuity-and-handoff.md` 与 `reference-map.schema.json` 统一为“按作品事实选择权威来源，不强制紧邻前段或固定技术”；硬切与 `reference-authority.md` 的持续状态规则不再冲突。

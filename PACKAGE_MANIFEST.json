@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/reference-authority.md",
-      "bytes": 15861,
-      "sha256": "920b49d74908a7fda0b7592649677d7f8cdc2eaf75645c044615baf3a13ca979"
+      "bytes": 16151,
+      "sha256": "fef0c780e482a551d953b28cef34f4ffe1a0e53b5af13921ae15d0517db92135"
     },
     {
       "path": "core/quality/review-prompt.md",
@@ -937,8 +937,8 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 59471,
-      "sha256": "a6fcc6fa9625103c8081345879e2fab128eddd280bca32bdd2d80de8aad7025e"
+      "bytes": 59562,
+      "sha256": "da96e69ad50b093d62525f95bb1d1b0f4ce10da412f52c9772d5b7a157853365"
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
@@ -1062,8 +1062,8 @@
     },
     {
       "path": "references/entry-preparation.md",
-      "bytes": 14085,
-      "sha256": "65a7e2ca22fe848ae905688697c0ba2547ea51783f7fe9df7abeb437862af87b"
+      "bytes": 14156,
+      "sha256": "fe58a40551bdc9a2ad18260454d7b9c6e8891f874506a98ce4c0df22fe336e40"
     },
     {
       "path": "references/film-directing-knowledge/ACTING.md",
@@ -1147,8 +1147,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 40107,
-      "sha256": "c7aa4719e4fc7fd28b869c96d2293e38659e63506a96399ee503ffc8ff3ffcea"
+      "bytes": 40168,
+      "sha256": "05f5fc572b2c5dabdcf7b961c45e2c864dd093e6273047cbc0ac122d5bec7269"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -2142,8 +2142,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 250769,
-      "sha256": "6986ff8eaf9742d7f142286338f0b134643600cc482d42ddf6d97d9ab1d35c0f"
+      "bytes": 250905,
+      "sha256": "f59334df9ed0e857298dbe8783b63465a8664b2ea6c84e52223b2c8d86b3dea4"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2327,8 +2327,8 @@
     },
     {
       "path": "tests/test_entry_preparation.py",
-      "bytes": 33001,
-      "sha256": "00471a9e29507ff8decb8fdb326708ded86ef57bdecf23e2cce9d6d0bce54b1a"
+      "bytes": 35003,
+      "sha256": "70ce1d7d30ea61692c85705db617e200e1f2e394c0387496f95923b59fc9ca1d"
     },
     {
       "path": "tests/test_execution_efficiency.py",
@@ -2717,8 +2717,8 @@
     },
     {
       "path": "tools/entry_preparation.py",
-      "bytes": 33292,
-      "sha256": "cba6b969c42c7fe945a9209b7c7ec2e696aa216a257d20791a0bf16bac54b03a"
+      "bytes": 34410,
+      "sha256": "ca2a5b60e87c81dd0a3cdf90193616b3f741a7ec265aed9a450ce3b9e8951ff1"
     },
     {
       "path": "tools/execution_evidence.py",

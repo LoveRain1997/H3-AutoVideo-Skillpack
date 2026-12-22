@@ -2966,6 +2966,8 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 "preserve": e.get("preserve") or None,
                 "forbid": e.get("forbid") or None,
                 "character_id": e.get("character_id"),
+                "state_key": e.get("state_key") or None,
+                "authority_dimensions": e.get("authority_dimensions") or None,
                 "picture_label": e["picture_label"],
                 "input_slot": e["input_slot"],
                 "inherited_from": e.get("inherited_from"),
