@@ -22,7 +22,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 4. **先保护完整舞句，再切镜。** 按乐句试演代表身体动机（发力→发展→峰值→回收），再比较持续观看、局部切入或有意打断的效果；不要让每镜站定、走位、回脸、复位挤掉编舞。用 storyboard 的 motion_refs / motion_detail / visible_action_focus 对应真实身体事件；摄影与身体相对运动先推演，跟速只在有观看目的时使用。舞蹈化叙事用身体重心和动力传递情绪，不把移动到道具旁当主舞句。保持身份/服装/世界与安全约束，但不默认直立、小幅或慢速。明确需要特效才用 knowledge search --library dance_vfx 定位独立专项，按音乐/身体触发和可见效果比较方案，不读取武打或特殊风格；无特效不加载。
 5. 以 task/dance-composition.json 为编舞唯一源，task/storyboard.json 记录真实 Shot Timeline；Segment 只是生成窗口，不等同于镜头。保持音乐、表演和摄影共用时间轴。导演根据整片节奏选择局部特写、回脸、镜头停留和动作衔接，不能用固定镜头/动作数量代替审美。
 6. 在现有任务产物中记录实际采用的知识、重要创意决策及参考权责，按上游母稿派生 segment-plan；不得手改脚本生成的切割清单和 project.json。普通段落通过正常参考与真实 handoff 承接；先试演整句可否一镜完成，若决定持续观看再比较单次、窗口与跨任务续接；原生快切按音乐和信息落点安排。首帧/尾帧、软参考及预演图片分开。
-7. 完成设计后走 h3av check --stage design。按 H3 Skill 写每段正文并完成 G1/G2/G3 审核和 prompts 阶段检查；G2/G3 必须交宿主独立审查者，仅审提示词艺术性，按批简评和全片总评，不访问图片；无独立能力仅交未验草案，不得 SELF_REVIEW 放行。独立语义评审不以关键词代替判断。按交付范围结束或进入已有能力决策及构建流程。
+7. 完成设计后交给 `task advance` 自动检查 design 边界。按 H3 Skill 写每段正文并完成 G1/G2/G3 审核和 prompts 阶段检查；G2/G3 必须交宿主独立审查者，仅审提示词艺术性，按批简评和全片总评，不访问图片；无独立能力仅交未验草案，不得 SELF_REVIEW 放行。独立语义评审不以关键词代替判断。按交付范围结束或进入已有能力决策及构建流程。
 
 ## 关键交付
 
@@ -47,7 +47,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 **编舞、镜头和音乐表现由舞蹈导演统筹，不写成 capability request，也不通过 resolve 外包。** 能力请求只承接执行/资产/校验类需求；模型路线由 AI 导演选，请求只要求校验并编译 `model-plan`。
 
-运行 `python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json --strict`。`hard_blocked=true` 时不得进入提示词或编译；`blocked/unknown/needs_confirmation` 必须先补能力、换实现或让用户裁决。舞蹈导演保留编舞、镜头、剪辑和表演的创作主权，不替功能 Skill 决定内部实现。
+`task advance` 在能力阶段会读取 `task/capability-requests.json` 自动刷新能力事实并生成配置（不替 AI 做决定）；单独诊断或重生成时才运行 `python scripts/h3av.py capability resolve --request task/capability-requests.json --out task/capability-resolution.json --strict`。`hard_blocked=true` 时不得进入提示词或编译；`blocked/unknown/needs_confirmation` 必须先补能力、换实现或让用户裁决。舞蹈导演保留编舞、镜头、剪辑和表演的创作主权，不替功能 Skill 决定内部实现。
 
 ## 共享素材 / 时长 / 审核规则
 
@@ -57,4 +57,4 @@ description: Direct a whole dance MV from music, visual references and user inte
 - 时长以导演节拍目标 `target_seconds` 为准；引擎网格生成帧数、交付裁切由 `postprocess` 自动派生，最终审片针对裁切后成片，跨段参考帧取实际保留尾帧；音乐舞蹈审核看节拍/重音/关键落点，不设统一 ±1s 时间容差。
 - 审片先由 `film_review --timeline` 按时间轴抽 1fps 概览、拍点/切点定点与局部 4fps 密帧（单表最多 9 格）；不具备视觉识别时明确标记视觉未执行，不自动判通过。
 
-- 正式生成结束后，依据 task/last-run.json 的实际全片交付文件（含最终裁切、超分/字幕版本）审片，用既有 review write --artifact 登记该成片，再执行 check --stage final；只有提示词的 receipt 或技术抽帧不能代替成片复核。用户明确 skip 仍按既有协议记录，不声称已审。
+- 正式生成结束后，依据 task/last-run.json 的实际全片交付文件（含最终裁切、超分/字幕版本）审片，用既有 review write --artifact 登记该成片，再交给 `task advance` 执行 final 边界检查；只有提示词的 receipt 或技术抽帧不能代替成片复核。用户明确 skip 仍按既有协议记录，不声称已审。

@@ -11,7 +11,7 @@ description: Use the fixed H3 CLI, config generator, build template and Runner. 
 
 1. 使用工程实际引擎锁、Job 模式、导演能力请求/解析、model-plan、逐 Job 决策及统一素材清单/参考映射。不能为执行而擅自修改艺术设计、换引擎、降级模型或忽略授权。上游设计、素材、模型或配置改变后，运行 `h3av capability sync --project P --generate-config`：它自动刷新发现与组合求解、核对已有决策（只让真正受影响的旧凭证失效）并在决策仍有效时重派生配置；只有出现实质冲突才回到逐 Job 决策，不让 AI 手动记忆 discover→resolve→decisions-check 命令串。
 2. CF 读取真实 API 工作流，沿有效输出链分析节点、参数、参考槽及共享控制；通过现有 workflow-adapter 产生必要派生，验证悬空引用、依赖与真实连接。不得凭节点名、旧示例编号猜映射，不在 Runner 运行时偷偷修图。Tela 使用已选模式对应的包内模板和原生参数，不要求用户提供 CF 工作流。
-3. 交付工程事实（段清单、prompt、统一 assets/manifest.json 与参考 `asset_id`、模型计划、能力决策、CF 分析映射）；用 `python scripts/h3av.py config generate P --write` 生成 task/build-config.json 与来源证据。动作迁移的 `task/segment-plan.json` 自动从 `master/transfer-plan.json` 派生并带 `generated_from`/哈希，禁止 AI 手写派生文件绕过门禁；`postprocess` 自动记录 target/generation 帧时长与裁切帧数。禁止手写配置、project.json 或修改 task/build.py / run_all.py；参数修改走现有 CLI。
+3. 交付工程事实（段清单、prompt、统一 assets/manifest.json 与参考 `asset_id`、模型计划、能力决策、CF 分析映射）；`task advance` 在能力决策成立后自动生成 `task/build-config.json` 与来源证据，只有诊断或单独重生成时才运行 `python scripts/h3av.py config generate P --write`。动作迁移的 `task/segment-plan.json` 自动从 `master/transfer-plan.json` 派生并带 `generated_from`/哈希，禁止 AI 手写派生文件绕过门禁；`postprocess` 自动记录 target/generation 帧时长与裁切帧数。禁止手写配置、project.json 或修改 task/build.py / run_all.py；参数修改走现有 CLI。
 4. 使用统一 h3av build/check 编译实际图和逐 Job 参数，核对执行回执、素材哈希、参数/采样/LoRA/模型耦合及锁定引擎，必要时重新生成配置或回到导演决策。不要仅凭有文件或格式 PASS 声称已可运行。短剧预演按 `AGENT_ROUTE_GUIDE.md` 的 scope 边界与 `IMAGE_GEN.md` 的预演合同执行：`delivery_scope=generate` 时，`h3av build` 后经图片能力适配层完成全镜真实预演、纯图宫格、视觉确认并 `approve` 签发 `task/storyboard-preview.json`；缺失/过期/丢镜/占位/未确认由合同阻断；`design_only`/`prompts` 不强制且不启动引擎。Tela 单窗优先：引擎支持且没有导演显式分窗时保持 single_pass；显存估算/历史 OOM 只提示风险并触发重新决策，不自动拆窗；只有超出引擎 single-pass 上限、导演明确分窗或 OOM 证据确认后才走 windowed_long_video。生成窗口不等于导演镜头，执行层分窗不要求导演重写镜头结构。
 5. 实际运行前按当前平台做 readiness/preflight：CF 节点与 COMBO、服务与权重；Tela 本机运行时、模型/Adapter/LoRA、GPU、量化及媒体工具。未知如实保留，不自动下载、安装或转另一引擎。用户授权后用 h3av run / 现有项目启动入口调用唯一 Runner。正常 `h3av run P` 会自动准备项目隔离环境并预检；只想先准备不生成可用 `--prepare-only`，只读预检用 `--preflight-only`（未准备时按其提示先 prepare-only 或直接正式 run，不把“未准备”误判成模型/GPU 不可用）。
 6. Runner 负责逐 Job 提交、输入注入、状态、重试/恢复、合并、目标时长裁切（`postprocess.trim_to_target`，音频视频同一交付时钟）和真实输出；最终交付/审片以裁切后的成片为准。失败不得静默重投或用图片冒充视频。遵循当前参数中心、执行策略与回执，服务生命周期按平台文档，不新写 HTTP、轮询、批处理或 GUI。
@@ -32,9 +32,9 @@ CF：cf-server-bootstrap.md、per-segment-api.md、workflow-to-api.md、referenc
 ## 能力接口（DICI）与脚本边界
 
 - **AI 负责**：`domain plan`、`reference-map`、`task/capability-requests.json`、模型决策（`task/model-plan.json`）、H3 prompts。
-- **脚本负责**：`task/capability-resolution.json`（`h3av capability resolve`）、`build-config.json`（`h3av config generate`）、`project.json`、工作流实际参数与参数快照。
+- **脚本负责**：`task/capability-resolution.json`（`task advance` 能力阶段自动刷新，诊断命令 `h3av capability resolve`）、`build-config.json`（决策成立后由推进自动生成，诊断命令 `h3av config generate`）、`project.json`、工作流实际参数与参数快照。
 - **Runner 负责**：校验、加载、逐 Job 执行、模型切换、合并与运行证据。
 
-`task/capability-resolution.json` 的硬要求必须全部 `satisfied`；`blocked` / `unknown` / `needs_confirmation` 不得进入编译。`config generate` 强制读取该文件：存在请求却没有 resolution、`hard_blocked` 或引擎不一致都直接失败，并把已选实现写入 `build-config.source.json`。脚本不判断怎么拍、怎么跳、人物怎么表演，也不替导演改写能力请求。找不到工作流映射时报告缺失实现，不让导演编造节点号。
+`task advance` 自动执行同等的配置生成与门禁检查。`task/capability-resolution.json` 的硬要求必须全部 `satisfied`；`blocked` / `unknown` / `needs_confirmation` 不得进入编译。`config generate` 强制读取该文件：存在请求却没有 resolution、`hard_blocked` 或引擎不一致都直接失败，并把已选实现写入 `build-config.source.json`。脚本不判断怎么拍、怎么跳、人物怎么表演，也不替导演改写能力请求。找不到工作流映射时报告缺失实现，不让导演编造节点号。
 
 

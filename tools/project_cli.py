@@ -2628,7 +2628,20 @@ def _drama_audio_probe(project):
         plan = ap.read(plan_path)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         return {"status": "NOT_RUN", "reason": f"drama plan unreadable: {exc}"[:240]}
-    result = {"status": "READ", "engine": None, "direct": None, "timing": None, "produce": None}
+    result = {"status": "READ", "engine": None, "contract": None,
+              "direct": None, "timing": None, "produce": None}
+    try:
+        import contract_service as cs
+        validated = cs.validate_artifact(project, "drama", "drama_plan")
+        validated_issues = validated.get("issues") or []
+        result["contract"] = {
+            "state": validated.get("state"),
+            "issue_count": len(validated_issues),
+            "issues": [{k: row.get(k) for k in ("code", "path", "reason") if row.get(k) is not None}
+                       for row in validated_issues[:4]],
+        }
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        result["contract"] = {"state": "NOT_RUN", "reason": str(exc)[:240]}
     try:
         direct = ap.direct(project, plan)
         result["engine"] = direct.get("engine")
@@ -2668,6 +2681,77 @@ def _drama_audio_probe(project):
     except (OSError, ValueError, TypeError, KeyError) as exc:
         result["produce"] = {"status": "NOT_RUN", "reason": str(exc)[:240]}
     return result
+
+
+def _drama_storyboard_probe(project):
+    """Extract storyboard packets and preview plan without authorizing image generation."""
+    project = Path(project)
+    try:
+        import storyboard_preview as sp
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        return {"status": "NOT_RUN", "reason": f"storyboard module unavailable: {exc}"[:240]}
+    try:
+        blockers = sp.approved_errors(project)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        return {"status": "NOT_RUN", "reason": f"approval check failed: {exc}"[:240]}
+    if not blockers:
+        return {"status": "APPROVED"}
+    blocker_summary = [{"code": row.get("code"), "reason": str(row.get("reason") or "")[:220]}
+                       for row in blockers[:3]]
+    project_path = project / "project.json"
+    if not project_path.is_file():
+        return {"status": "NOT_READY", "reason": "missing project.json; build the project before storyboard preview",
+                "approval_blockers": blocker_summary}
+    try:
+        result = sp.preview_stage(project, sp.read_json(project_path), execute=False)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
+        return {"status": "NOT_RUN", "reason": str(exc)[:240],
+                "approval_blockers": blocker_summary}
+    plan = result.get("plan") or {}
+    summary = {
+        "status": "ACTION_REQUIRED",
+        "action": result.get("action"),
+        "draft": result.get("draft"),
+        "stills": result.get("stills"),
+        "missing": result.get("missing", []),
+        "candidate_limit": result.get("candidate_limit"),
+        "new_candidates_upper": result.get("new_candidates_upper"),
+        "approval_blockers": blocker_summary,
+    }
+    for key in ("reused", "shot_returns"):
+        if result.get(key) is not None:
+            summary[key] = result[key]
+    if plan:
+        summary["plan"] = {key: len(plan.get(key) or [])
+                           for key in ("pending", "reuse", "reselect", "rerender")}
+        summary["pending"] = [row.get("key") for row in (plan.get("pending") or [])][:12]
+    return summary
+
+
+def _capability_sync_probe(project):
+    """Refresh capability facts/config after decisions exist; never invent decisions."""
+    project = Path(project)
+    if not (project / "task/capability-requests.json").is_file():
+        return {"status": "NOT_READY", "reason": "missing task/capability-requests.json"}
+    try:
+        import capability_engine as ce
+        synced = ce.sync(project, generate_config=True)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
+        return {"status": "NOT_RUN", "reason": str(exc)[:240]}
+    issues = synced.get("issues") or []
+    summary = {key: synced.get(key) for key in
+               ("status", "updated", "discovery_sha256", "summary", "root_causes", "next")
+               if synced.get(key) is not None}
+    summary["issue_count"] = len(issues)
+    summary_issues = []
+    for row in issues[:4]:
+        if isinstance(row, dict):
+            summary_issues.append({"code": row.get("code"),
+                                   "reason": str(row.get("reason") or row)[:220]})
+        else:
+            summary_issues.append(str(row)[:220])
+    summary["issues"] = summary_issues
+    return summary
 
 
 def _attach_recovery(project, doc, lines, metadata_only, section, brief, as_json):
@@ -2861,7 +2945,10 @@ def _advance_result(doc, details):
         elif any(i.get("code") == "E_ARTIFACT_MISSING" for i in issues):
             reason = "NEEDS_PROMPT_AUTHORING" if stage == "prompts" else "NEEDS_CREATIVE_DESIGN"
         elif any("STORYBOARD_PREVIEW" in i.get("code", "") for i in issues):
-            reason = "NEEDS_USER_AUTHORIZATION"
+            auto = (doc.get("storyboard") or {}).get("auto") or {}
+            reason = ("NEEDS_PROMPT_AUTHORING"
+                      if auto.get("action") == "WRITE_STILL_PROMPTS"
+                      else "NEEDS_USER_AUTHORIZATION")
     groups = {}
     for issue in issues:
         key = (issue.get("code"), issue.get("artifact_id") or issue.get("path"))
@@ -2881,7 +2968,7 @@ def _advance_result(doc, details):
     return output
 
 
-def _advance_task_context(project, scope):
+def _advance_task_context(project, scope, walk_doc=None):
     """Attach the same bounded next-step context without requiring a second AI query."""
     try:
         payload = next_action(project, scope=scope)
@@ -2908,6 +2995,13 @@ def _advance_task_context(project, scope):
                 "performance_audio", "required_outputs"):
         if key in payload and payload[key] not in (None, [], {}):
             task[key] = payload[key]
+    if walk_doc:
+        if walk_doc.get("auto_mechanics"):
+            task["auto_mechanics"] = walk_doc["auto_mechanics"]
+        for key in ("audio_direction", "storyboard"):
+            extra = (walk_doc.get(key) or {}).get("auto")
+            if extra:
+                task[key] = {**(task.get(key) or {}), "auto": extra}
     return task
 
 
@@ -2966,7 +3060,7 @@ def advance_stage(project, until=None, file=None, plan=False, refresh_sources=Fa
                 plan=plan, refresh_sources=refresh_sources, prepare=prepare)
     output = _advance_result(doc, details)
     if output["stop_reason"] not in ("COMPLETED", "PLANNED"):
-        task = _advance_task_context(Path(project), scope)
+        task = _advance_task_context(Path(project), scope, walk_doc=doc)
         task["objective"] = _ADVANCE_OBJECTIVES.get(output["stop_reason"], "按当前动作完成下一步")
         output["task"] = task
     return output
@@ -3071,9 +3165,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if route == "drama":
         doc["storyboard"] = {
             "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
-            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，等待用户确认。未经用户明确授权，AI 不查看图片。"}
+            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，等待用户确认；未经用户明确授权，AI 不查看图片。generate 的 build/preflight 由 task advance 自动准备静帧文本包与只读预览计划（storyboard.auto），不生成图片。"}
         doc["audio_direction"] = {
-            "instruction": "分镜前先排完整场戏。逐角色含设备、画外决定声源和是否必须固定音色，按实际句长安排听者反应与切点。为关键声效选原生或独立来源。不得自动生成或换声。",
+            "instruction": "分镜前先排完整场戏。逐角色含设备、画外决定声源和是否必须固定音色，按实际句长安排听者反应与切点。为关键声效选原生或独立来源。task advance 自动校验合同并附带只读方向/时长/制作预览；不得自动生成或换声。",
             "draft": "task/drama/drama-plan.json",
             "scaffold": f"{command} contract scaffold --project {qproject} --artifact drama_plan",
             "validate": f"{command} contract validate --project {qproject} --artifact drama_plan",
@@ -3138,6 +3232,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["verified"].extend(["capability", "build", "preflight"])
             break
         if stage == "capability":
+            if write and not prepare:
+                doc.setdefault("auto_mechanics", {})["capability_sync"] = _capability_sync_probe(project)
             issues = cli.capability_gate(project)
             if issues:
                 doc.update(action="RESOLVE_CAPABILITIES", issues=issues)
@@ -3191,6 +3287,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if limit == "preflight" else "DELIVER"
             break
 
+    if (route == "drama" and write and not plan and scope == "generate"
+            and stage in ("build", "preflight") and (project / "project.json").is_file()):
+        doc["storyboard"]["auto"] = _drama_storyboard_probe(project)
     if write or plan:
         return doc
     if game:

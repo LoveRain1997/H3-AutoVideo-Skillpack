@@ -200,10 +200,74 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             before = plan.read_bytes()
             probe = project_cli._drama_audio_probe(root)
             self.assertEqual(probe["status"], "READ")
+            self.assertEqual(probe["contract"]["state"], "PASS")
             self.assertEqual(probe["direct"]["strategy"], "native_av")
             self.assertTrue(probe["timing"]["needs_revision"])
             self.assertEqual(probe["produce"]["status"], "PREVIEW")
             self.assertEqual(plan.read_bytes(), before)
+
+    def test_drama_storyboard_probe_prepares_packets_without_generation(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "task/reference-map.json", {})
+            project = {"mode": "drama", "output": {"aspect_ratio": "9:16 (Portrait Widescreen)"},
+                       "scenes": [{"id": "S01", "ref_files": [],
+                                   "prompt": "detailed_description:\n[Shot 1] Hero enters.\n"}]}
+            write_json(root / "project.json", project)
+            probe = project_cli._drama_storyboard_probe(root)
+            self.assertEqual(probe["status"], "ACTION_REQUIRED")
+            self.assertEqual(probe["action"], "WRITE_STILL_PROMPTS")
+            self.assertEqual(probe["stills"], 1)
+            self.assertEqual(probe["missing"], ["S01-shot01.txt"])
+            self.assertFalse((root / "task/storyboard-preview.json").exists())
+            self.assertTrue((Path(probe["draft"]) / "S01-shot01.json").is_file())
+
+    def test_advance_task_merges_automatic_probe_results(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = {"agent_head": {"stage": "build", "action": "REPAIR"},
+                       "storyboard": {"command": "storyboard"}, "stage_context": {"status": "RESUME"}}
+            with patch.object(project_cli, "next_action", return_value=payload):
+                task = project_cli._advance_task_context(
+                    root, "generate",
+                    walk_doc={"auto_mechanics": {"capability_sync": {"status": "PASS"}},
+                              "storyboard": {"command": "storyboard",
+                                             "auto": {"status": "ACTION_REQUIRED", "action": "WRITE_STILL_PROMPTS"}}})
+            self.assertEqual(task["auto_mechanics"]["capability_sync"]["status"], "PASS")
+            self.assertEqual(task["storyboard"]["command"], "storyboard")
+            self.assertEqual(task["storyboard"]["auto"]["action"], "WRITE_STILL_PROMPTS")
+            self.assertEqual(task["stage_context"]["status"], "RESUME")
+
+    def test_storyboard_stop_reason_tracks_next_action(self):
+        import project_cli
+        issues = [{"code": "E_STORYBOARD_PREVIEW_MISSING", "reason": "preview required"}]
+        doc = {"action": "REPAIR", "stage": "build", "issues": issues, "next_query": "task next P"}
+        doc["storyboard"] = {"auto": {"action": "WRITE_STILL_PROMPTS"}}
+        self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
+                         "NEEDS_PROMPT_AUTHORING")
+        doc["storyboard"]["auto"]["action"] = "AWAIT_IMAGE_AUTHORIZATION"
+        self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
+                         "NEEDS_USER_AUTHORIZATION")
+        doc["storyboard"]["auto"] = {"status": "NOT_READY"}
+        self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
+                         "NEEDS_USER_AUTHORIZATION")
+
+    def test_capability_sync_probe_summarizes_and_never_decides(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(project_cli._capability_sync_probe(root)["status"], "NOT_READY")
+            write_json(root / "task/capability-requests.json", {"requests": []})
+            synced = {"status": "PASS", "updated": ["task/capability-discovery.json"],
+                      "issues": [], "summary": {"hard_blocked": False}}
+            with patch("capability_engine.sync", return_value=synced) as call:
+                probe = project_cli._capability_sync_probe(root)
+            self.assertEqual(probe["status"], "PASS")
+            self.assertEqual(probe["updated"], ["task/capability-discovery.json"])
+            self.assertEqual(probe["issue_count"], 0)
+            call.assert_called_once_with(root, generate_config=True)
 
 class ReadingExecutionTests(unittest.TestCase):
     def test_execution_card_is_bounded_and_index_only(self):

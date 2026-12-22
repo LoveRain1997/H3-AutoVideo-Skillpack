@@ -4,11 +4,9 @@
 
 
 
-> **阶段门禁四问（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
-> 1. **何时检查**：设计产物（composition/storyboard/segment-plan）写完 → `python scripts/h3av.py check --project <项目根> --stage design`；全部 `prompts/segNN.md` 写完 → `--stage prompts`；编译后 → `--stage preflight`（或直接 `h3av run`，自带执行前门禁）。
-> 2. **check 什么**：合同层（产物存在/数量/schema/引用/新鲜度/禁用文件）+ 格式层（JSON/字段族/编号/时间码/标签）。
-> 3. **失败怎么修**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修文件，重跑同一命令；`NOT_RUN` 是依赖缺失，不是 PASS。
-> 4. **通过后**：PASS 才能宣布本阶段完成并进入下一阶段；格式层单独 PASS 不算阶段完成。
+> **阶段推进（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
+> 日常用 `python scripts/h3av.py task advance <项目根> --json`：自动提交、派生、检查并返回 `stop_reason` 与 `task`。只有诊断或补读时才直接 `check --project <项目根> --stage <阶段>`。
+> 检查含合同层（产物存在/数量/schema/引用/新鲜度/禁用文件）与格式层（JSON/字段族/编号/时间码/标签）。BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，`NOT_RUN` 是依赖缺失，不是 PASS；PASS 才能宣布阶段完成，格式层单独 PASS 不算。
 # dance-choreography —— 综合编舞（动作库是完整创作知识，不是白名单或预选菜单）
 
 ## 阶段执行卡
@@ -16,7 +14,7 @@
 从整曲乐句、拍点、身体条件和空间出发，按「四个阶段」与「动作来源」协同设计动作和镜头。用「身体机制清单」推敲难点。交回整舞设计，逐段核对承重、朝向和出入状态，声明引用时核对原文。 v2 用 reading page 按需回查技法原文和相邻条目，保留全曲与全部素材。下文全库导入、全文覆盖要求仅适用于 v1。
 
 
-> 三条边界：创作阶段只读知识、自由推演，脚本不参与创意与艺术判断；设计/提示词阶段交付边界必须经唯一公开入口 `python scripts/h3av.py check` 做确定性检查——格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；实际执行另走 `h3av run` 的执行前门禁。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
+> 三条边界：创作阶段只读知识、自由推演，脚本不参与创意与艺术判断；设计/提示词阶段交付边界由 `task advance` 自动检查，格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；实际执行另走 `h3av run` 的执行前门禁。评审只跑一轮建议，不阻断（见仓库根 `REVIEW_POLICY.md`）。
 
 v2 检索示例：`python scripts/h3av.py knowledge search --motion A1 --neighbors 2 --limit 3`。也可使用动作描述。用 related 编号扩展，按 heading_line 和 end_line 回读原文。未命中时调整描述或明确标注原创。
 
