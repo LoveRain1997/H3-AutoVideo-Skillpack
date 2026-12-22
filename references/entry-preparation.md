@@ -11,7 +11,7 @@
 
 四种 method：
 - reuse_reference：原图适配、无需重构，或无图而可直接建立目标；明确依据和局限。已知 mismatch 不得直接复用。
-- inherit_state：连续动作/同一镜头/上一段状态，承接姿态、动量、视线、道具、世界状态。换机位承接世界状态但重新设计构图；普通 runtime_refs 仍是软参考，不自动硬锁或强制识图。
+- inherit_state：连续动作/同一镜头/上一段状态，承接姿态、动量、视线、道具、世界状态。换机位承接世界状态但重新设计构图。它是对模型输入的声明，必须绑定至少一个来自紧邻前段的真实输入：普通 runtime_refs 软参考帧即可（承接落幅用 capture.mode `end` / `seconds` / `timeline_grid`；只取前段开头的 `start` 帧只带空间，不算状态载体），也可用原生首尾帧/钉帧、AddGuide 或窗口重叠。handoff 文字和静态参考图不是载体：起点由文字重建时改写 reuse_reference 或 inline_recomposition 并记录 boundary_tradeoff。runtime_refs 是软参考，不自动硬锁或强制识图；绑定只证明该输入进入了请求，不证明画面无跳变。
 - inline_recomposition：普通 Ref2VA 软参考下，在时间轴开头声明第一张可见画面已经重建机位、距离、透视、姿态，不显示原图到新构图的形变过渡。原生首帧或钉帧不适用。
 - derived_keyframe：多项摄影几何、身体支撑、多人遮挡/接触、道具/镜面、剧情状态耦合，目标角度信息不足或反复重构失败时，比较原图直接参考、时间轴重构及正式图生图。复杂度是导演判断，不设固定分数/关键词/动作数量阈值。当前闭环先支持派生首图+原图普通 Ref2VA；原生首尾帧仍走已有能力路径，不假设可混普通参考。
 
@@ -28,7 +28,7 @@
 | 同场景换机位、匹配动作剪辑、局部特写、短剧反打 | 延续动作/剧情/世界状态，按新角度重新构图；保持交接拍点、视线轴和信息逻辑 | 新角度、遮挡或构图需要新的静态目标，可先设计图像 |
 | 明确硬切、新场、时间跳跃、刻意的舞蹈段落切换 | 判断哪些身份/服装/世界事实仍要保留 | 有意改变姿态、景别、机位或表演状态；变化须符合完整导演设计 |
 
-不设“仅第一段可处理”“每段必须重构”“最多生几张”等配额。普通段落默认先考虑 inherit_state，不要求为此额外制图、强制识图或把运行时截图硬锁。首帧重构仍可用于后续任意段，只要相对前段的收益、接续风险和必要性有明确取舍。
+不设“仅第一段可处理”“每段必须重构”“最多生几张”等配额。普通段落默认先考虑 inherit_state：它需要一张来自前段的运行时参考帧，由 Runner 从已产出视频截取，不额外生图、不硬锁、不强制识图。决定不带入前段画面时不要声明 inherit_state。首帧重构仍可用于后续任意段，只要相对前段的收益、接续风险和必要性有明确取舍。
 
 新项目非首个生成起点选择 reuse_reference、inline_recomposition 或 derived_keyframe 时，必须在现有 entry_preparation 中记录：
 
@@ -41,7 +41,28 @@
 
 previous_job 为母稿中实际紧邻的前一生成单位 ID（短剧跨 Scene 也依全片顺序），不另建时间轴。intent 常见建议值（允许原创扩展）：preserve_motion（同一运动/镜头接续）、match_cut（匹配剪辑）、new_angle（新观察角度但继承世界/表演）、intentional_discontinuity（导演明确的状态/时空跳变）。preserve/change 说明保留什么、允许改变什么，可写“无改变”；选择理由仍用已有 reason 记录，比较继承是否足够、新首帧为何值得及如何降低接缝风险。inherit_state 可选填该对象；复杂接缝仍建议明确。
 
-脚本只查记录、紧邻 ID 和显式连续性事实：当短剧 continuity_mode=same_shot_continuation 或舞蹈首 Shot 的 continued_from 已声明同镜头时，不允许与已声明同镜头直接冲突的 match_cut / intentional_discontinuity；允许原创连续设计，语义由 AI 核对；短剧同场景换角度/反应镜头不允许声明 intentional_discontinuity。原有连续性校验仍然有效。导演可选重构或派生来还原同一运动，不禁止技术本身；真正是否保留姿态、动量、机位与剧情状态由 G1/G2/G3 对照母稿判断，不以字段存在证明画面无跳变。旧项目无强制标记继续兼容；已启用首帧合同的项目如有后续非继承决策，需补充权衡。
+脚本核对三类事实，都不判断画面。① 记录与紧邻 ID：当短剧 continuity_mode=same_shot_continuation 或舞蹈首 Shot 的 continued_from 已声明同镜头时，不允许与已声明同镜头直接冲突的 match_cut / intentional_discontinuity；短剧同场景换角度/反应镜头不允许声明 intentional_discontinuity。② 声明与绑定一致（新项目，manifest.entry_preparation_required=true）：舞蹈段声明 inherit_state 时，设计阶段必须已声明来自前段的输入，构建后与 Runner 提交前它必须出现在编译结果的真实输入顺序里；`creative_decisions.boundaries[].transition.continuity_reference` 写了 previous_early_frames，就必须有 source_job 为该前段的 runtime_refs，写了 workflow_guide_video 就必须接通 addguide。不一致时报 E_ENTRY_PREPARATION，并指出缺的是哪一项。③ 原有连续性校验仍然有效。允许原创连续设计，语义由 AI 核对；导演可选重构或派生来还原同一运动，不禁止技术本身；真正是否保留姿态、动量、机位与剧情状态由 G1/G2/G3 对照母稿判断，不以字段存在或绑定成立证明画面无跳变。旧项目无强制标记继续兼容，不做第②类阻断；已启用首帧合同的项目如有后续非继承决策，需补充权衡。
+
+## 1.2 连续性词汇与三种记录
+
+四个概念各自成立，不能由一个推断另一个：
+
+| 概念 | 含义 | 由什么承担 |
+|---|---|---|
+| 作品一致性 | 身份、服装、世界、画风等持久事实全片不变 | 参考权责（reference-map；静态参考每段重传） |
+| 表演连续性 | 段界两侧的姿态、重心、动量、视线、道具与剧情状态接得上 | entry_preparation + 真实绑定（runtime_refs / 首尾帧 / 钉帧 / AddGuide / 窗口） |
+| 镜头连续性 | 同一机位同一镜头不间断 | render_strategy（windowed_long_video）、AddGuide、extend |
+| 生成连续性 | 同一任务内 latent 延续 | 引擎能力；是技术手段，不等于前三种成立 |
+
+换机位、换景别是剪辑决定，不等于表演中断，也不免除表演状态的承接。声明了状态承接不等于必须同镜头。分段独立生成可以做到表演连续，前提是把前段画面真实送进输入。`one_take=false` 不禁止某个局部用长镜头；`single_pass` 只说明该段单窗，不说明段间是否承接。`per_segment.inherit_from` 与 `inherit_chain` 只是静态参考清单的配置继承，不承接任何段界状态。
+
+每个段界分三种记录，不得互相冒充：
+
+- **计划**：导演声明——entry_preparation、creative_decisions.boundaries、handoff 文字、target_state。
+- **绑定**：本次请求实际携带的前段输入——reference-resolution.json 里 type=generated_video_frame 的条目，以及首尾帧、pins、video_ref、窗口重叠。
+- **观察**：成片里是否真的接上。由用户或获授权的评审看片判断；AI 不看图时保持“未验证”，不得用计划或绑定代替。
+
+脚本只核对计划与绑定是否一致、绑定与请求是否一致，永远不输出“画面一致”的结论。
 
 ## 2. 时间轴内重构
 

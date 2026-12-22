@@ -10,7 +10,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 
-**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。全片第一段常需特别建立摄影空间；后续 Segment 只是生成窗口，默认从上一段落幅、支撑脚、重心、动作方向/动量和拍点接起。匹配动作转场、局部特写或换景可按创意选重构/派生首帧，但先权衡上段 end_state、handoff_point 与本段 start_state、transition_in，记录 boundary_tradeoff；不复位、不重复起势、不把剪辑边界当舞蹈重新开始。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
+**首帧准备必做**：先定义实际第一帧的身体/表演状态、摄影高度与距离、透视、空间关系、视线及连续状态，再进入后续动作。舞蹈 storyboard.segments[].entry_preparation、短剧 scenes[].jobs[].entry_preparation 为生成起点唯一决策；内部 Shot 仍设计自己的开场状态，不重复强制生图。全片第一段常需特别建立摄影空间；后续 Segment 只是生成窗口，默认从上一段落幅、支撑脚、重心、动作方向/动量和拍点接起。匹配动作转场、局部特写或换景可按创意选重构/派生首帧，但先权衡上段 end_state、handoff_point 与本段 start_state、transition_in，记录 boundary_tradeoff；不复位、不重复起势、不把剪辑边界当舞蹈重新开始。声明 inherit_state 的段必须在 task/reference-map.json 为本段声明 runtime_refs（承接落幅用 capture.mode=end 的软参考帧），否则构建阻断；只靠文字重建起点的段改声明 reuse_reference / inline_recomposition 并记录 boundary_tradeoff。continuity_reference 不写没有对应绑定的项。用已有状态、用户描述或实际证据评估原图；未知合法，不强制 AI 识图。四种策略及复杂图生图执行条件见仓库根 `references/entry-preparation.md`。
 
 
 ## 阶段执行卡
