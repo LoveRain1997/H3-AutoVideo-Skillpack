@@ -3546,7 +3546,7 @@ def _release_idle_preview(base):
 
 def preview_stage(root, project, *, execute=False, selections=None, count=None, per_page=9,
                   max_new=None, release_idle=False, workers=1,
-                  seed=336, continuity_board=False, moment="hero"):
+                  seed=336, continuity_board=False, moment="hero", invalidate=None):
     """Prepare all current stills, stop for creative inputs, resume and publish for human review."""
     root = Path(root).resolve()
     if count is not None and not 1 <= count <= 8:
@@ -3596,7 +3596,8 @@ def preview_stage(root, project, *, execute=False, selections=None, count=None, 
     result["candidate_limit"] = len(rows) * (count or 1)
     if missing:
         return dict(result, action="WRITE_STILL_PROMPTS", generated=False)
-    options = dict(resume=True, selections=selections, count=count, seed=seed, workers=workers)
+    options = dict(resume=True, selections=selections, count=count, seed=seed, workers=workers,
+                   invalidate=invalidate or None)
     if execute and max_new is not None:
         _, estimate = run_all(root, project, draft, renders, dry_run=True, **options)
         upper = len(estimate["pending"]) * (count or 1)
@@ -3737,6 +3738,13 @@ def main(argv=None):
     stage.add_argument("--release-idle", action="store_true", help="授权本机预演结束后向空闲 ComfyUI 请求卸载模型")
     stage.add_argument("--per-page", type=int, choices=range(1, MAX_ACTION_PANELS + 1), default=9)
     stage.add_argument("--continuity-board", action="store_true")
+    stage.add_argument("--invalidate", action="append", default=[], metavar="STEM",
+                       help="局部返修：强制重渲指定的预演包，可重复（如 SEG01-shot03）")
+    canvas = sub.add_parser("canvas", help="生成本地无限画布审片与交互选图 HTML（不生成图片、不签发通过）")
+    canvas.add_argument("--out", type=Path, default=None, help="HTML 输出路径；默认 PROJECT/previews/storyboard/review/storyboard-canvas.html")
+    canvas.add_argument("--pack", type=Path, default=None, help="指定 pack.json；默认取最新 board-*/pack.json")
+    apply_sel = sub.add_parser("apply-selection", help="应用画布导出的选择 JSON（更新候选选择、写入局部返修清单）")
+    apply_sel.add_argument("--selection", required=True, type=Path)
     a = p.parse_args(argv)
     root = a.project.resolve()
     if a.command == "preview":
@@ -3747,7 +3755,7 @@ def main(argv=None):
             result = preview_stage(root, project, execute=a.execute, seed=a.seed, moment=a.moment,
                                    max_new=a.max_new, release_idle=a.release_idle, workers=a.workers,
                                    count=a.count, selections=_select_arg(a.select), per_page=a.per_page,
-                                   continuity_board=a.continuity_board)
+                                   continuity_board=a.continuity_board, invalidate=a.invalidate)
         except (ValueError, KeyError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
             print(json.dumps({"action": "REPAIR_PREVIEW", "code": "E_IMAGE_PREVIEW",
                               "project": str(root), "reason": str(exc)}, ensure_ascii=False))
@@ -3759,6 +3767,19 @@ def main(argv=None):
         p.error("This preview recipe supports dance, drama, motion_transfer and galgame")
     preview_root = (root / "previews" / "storyboard").resolve()
     out = a.out_dir.resolve() if a.out_dir else None
+    if a.command in ("canvas", "apply-selection"):
+        try:
+            import storyboard_canvas
+            if a.command == "canvas":
+                result = storyboard_canvas.build_canvas(root, out=a.out, pack=a.pack, project=project)
+            else:
+                result = storyboard_canvas.apply_selection(root, a.selection)
+        except (ValueError, KeyError, OSError, RuntimeError) as exc:
+            print(json.dumps({"schema": "storyboard-canvas/v1", "status": "ERROR",
+                              "reason": str(exc)}, ensure_ascii=False))
+            return 2
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     if a.command in ("grid", "prepare", "render", "render-all", "pack"):
         if out is None:
             p.error("--out-dir is required for this command")
