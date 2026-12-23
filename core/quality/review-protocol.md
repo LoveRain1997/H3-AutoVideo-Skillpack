@@ -20,6 +20,8 @@
 
 **舞蹈和短剧默认由宿主独立审核。** 主窗口执行 G1。宿主调用未参与写词的子代理或独立会话完成 G2/G3。使用 `review audit --project P --native CREATOR_SESSION`，宿主将输出的 request 原样交给独立审稿人，向同一进程的标准输入返回一行 JSON。保留实际 g2_status、g3_status、g2_coverage、g2_targets、g2、g3，宿主附上本轮 call_id、真实 reviewer_session 和 review_mode（HOST_SUBAGENT 或 HOST_SESSION）。`g2_targets` 必须逐一覆盖 `g2_coverage` 中的目标，只有 BLOCKER 或达到阻断标准的 MAJOR 才标 FIX/BLOCK；MINOR/SUGGESTION 留在正文。两会话必须不同。只传文字，禁止主窗口代写返回、编造会话标识或改历史记录。无调用记 NOT_RUN，无法核对来源记 UNVERIFIED，均停在草稿。
 
+**宿主调用 CLI 审稿时的耗时控制**：审稿任务明确禁止调用工具，CLI 调用应同时关闭工具循环并显式设定思考强度，例如 Claude CLI 加 `--tools "" --disable-slash-commands --effort medium`（可用环境变量覆盖 effort）。此前默认调用（未显式设 effort、工具循环开启）把约 70k 字符的请求拖到 12–13 分钟；本机同一请求实测关闭工具后 `--effort medium` 约 116 秒、`--effort low` 约 11 秒，均返回完整 JSON 结论。默认先用 medium 保证三项审阅质量；只有确认未丢失设计层与对齐层问题时才降到 low；复杂工程可升回 high。耗时异常先查工具循环与 effort，不通过删减 `design_slices`、`prompts` 或降低审核维度换速度。
+
 调用层写入 `task/reviews/prompt-review-calls/<call_id>.json` 与 `task/prompt-audit.md`。默认 HOST_RECORDED 表示宿主转交的未签名记录，信任宿主提供的会话身份。SHA256 只校验内容绑定，不能独立证明身份或理解。门禁组合当前目标、规则和设计依据仍有效的批次。机械迁移记 BASIS_MIGRATED。
 
 需强认证时由宿主对整个流程设置 `H3AV_REVIEW_POLICY=signed`，仅接受受信适配器返回的 Ed25519 host_signature，签名输入为 tools/review_receipt.py 的 review_message。历史签名记录始终验签，不能自动降级。仅此路径使用 cryptography 和机器公钥，配置见 USAGE.md。

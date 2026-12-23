@@ -3,6 +3,7 @@
 适用范围：所有需要 ComfyUI HTTP 服务的单文件生成脚本（MV / 舞蹈 / 短剧 / 动作迁移）。
 ComfyUI 默认即 HTTP server，
 `--disable-auto-launch` 只阻止弹浏览器，**不启动任何 GUI**，是真正的纯 server 模式。
+推荐启动参数固定带上 `--high-ram --disable-fast-disk`：让模型常驻内存并关闭高速磁盘缓存，避免每个 prompt 重新 staging 大模型。本机实测冷启首张约 126 秒、热态约 56 秒（旧默认约 145–172 秒/张）；内存不足出现 OOM 时去掉 `--high-ram`，保留 `--disable-fast-disk`。
 
 > **执行引擎是 Tela 时不适用本文**：Tela 没有 ComfyUI 式的目录扫描、venv 选择与交互式服务发现，也不做「在线复用」。对应规则见同目录 `tela-engine.md` 第 7 节与文末「六、Tela 引擎的对应做法」。
 
@@ -19,13 +20,14 @@ ComfyUI 默认即 HTTP server，
 
 **关键行为约束**：
 - 自动拉起失败**不得直接 fail 退出**，必须落到第 3 步提示用户（用户要的是"提示启动"，不是静默失败）。
-- 第 3 步必须给出可执行命令：`python main.py --disable-auto-launch --port 8188`。
+- 第 3 步必须给出可执行命令：`python main.py --disable-auto-launch --port 8188 --high-ram --disable-fast-disk`。
 - 绝不假装成功：health 不通过就是不通过，不返回未验证的地址。
 
 ## 二、纯 server 模式拉起（官方参数）
 
 ```python
-cmd = [python_exe, main_py, "--disable-auto-launch", "--port", str(port)]
+cmd = [python_exe, main_py, "--disable-auto-launch", "--port", str(port),
+       "--high-ram", "--disable-fast-disk"]
 creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
 subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
                  stdin=subprocess.DEVNULL, creationflags=creation, close_fds=True)
