@@ -15,7 +15,7 @@
 | `task/prompt-review-request.md` | 提示词语义审核输入 | 现有生成器 / `review audit` |
 | `task/prompt-audit.md` | 提示词语义审核结果 | 审核 AI |
 | `task/gate-status.json` | 合同检查结果 | 检查脚本 |
-| `task/storyboard-preview.json` | 短剧与舞蹈/MV 的全片视觉分镜合同回执（覆盖全部计划 Shot/动作时刻，与 H3 `keyframe_shots` 策略独立） | `storyboard_preview approve`（用户确认 / 获授权 AI） |
+| `task/storyboard-preview.json` | 短剧与舞蹈/MV 的全片视觉分镜合同回执（覆盖全部计划 Shot/动作时刻，与 H3 `keyframe_shots` 策略独立） | `preview --execute` / `pack` 机器检查通过后自动登记；可选 `approve` 仅记录用户或获授权 AI 的实际看图反馈，不是门禁必要条件 |
 
 机器可读版产物合同：`core/quality/route-units.json`（由 `tools/check_deliverables.py` 执行）。本文件与其冲突时，以 route-units.json 为准。
 

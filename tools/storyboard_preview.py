@@ -2541,8 +2541,8 @@ def validate_manifest(root, doc, project=None, require_review=False):
         current_project_sha = _plan_stamp(root)
         if doc.get("project_sha256") != current_project_sha:
             add("E_STORYBOARD_PREVIEW_STALE",
-                "director plan changed after storyboard preview; re-run pack (unchanged stills are "
-                "reused) and approve")
+                "director plan changed after storyboard preview; re-run preview --execute or pack "
+                "(unchanged stills are reused) to auto-register the current preview")
     else:
         try:
             current_project_sha = sha(root / "project.json")
@@ -2551,8 +2551,8 @@ def validate_manifest(root, doc, project=None, require_review=False):
             current_project_sha = None
         if current_project_sha and doc.get("project_sha256") != current_project_sha:
             add("E_STORYBOARD_PREVIEW_STALE",
-                "project.json execution config changed after storyboard preview; re-run pack "
-                "(unchanged stills are reused) and approve")
+                "project.json execution config changed after storyboard preview; re-run preview "
+                "--execute or pack (unchanged stills are reused) to auto-register the current preview")
     try:
         expected_all = expected_items(project, root=root)
     except (ValueError, KeyError, TypeError) as exc:
@@ -2716,25 +2716,38 @@ def validate_manifest(root, doc, project=None, require_review=False):
                 add("E_VISUAL_DEPENDENCY_STALE", message)
         _validate_action_montages(root, doc, expected_all, rows_by_key, add)
     if require_review:
-        review = doc.get("review")
-        if not isinstance(review, dict):
-            add("E_STORYBOARD_PREVIEW_NOT_APPROVED",
-                "missing review receipt: ask the user to check the local grid pages, then record their confirmation with approve")
+        # Machine registration is the gate. Human/AI visual review is optional and
+        # recorded separately; it is never required for build/generate.
+        validation = doc.get("validation")
+        if not isinstance(validation, dict) or validation.get("status") != "PASS":
+            add("E_STORYBOARD_PREVIEW_NOT_REGISTERED",
+                "missing machine validation receipt: run preview --execute or pack to auto-register "
+                "the checked storyboard")
         else:
-            if review.get("status") != "PASS":
-                add("E_STORYBOARD_PREVIEW_NOT_APPROVED",
-                    f"storyboard review status is {review.get('status')!r}, not PASS")
-            if review.get("reviewer") not in ("user", "ai"):
-                add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "请按当前用户确认或明确授权的 AI 审核重新签发")
-            if review.get("confirmation") != "local_interactive":
-                add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "缺本机交互确认，请核对已有拼版并重新 approve，无需重新生图")
-            authorization = review.get("ai_image_authorization")
-            if review.get("reviewer") == "ai" and not (isinstance(authorization, str) and authorization.strip()):
-                add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "AI 读图缺少用户授权范围")
-            for field in ("reviewer", "notes", "at"):
-                value = review.get(field)
-                if not isinstance(value, str) or not value.strip():
-                    add("E_STORYBOARD_PREVIEW_NOT_APPROVED", f"storyboard review {field} is empty")
+            if validation.get("kind") != "machine_check":
+                add("E_STORYBOARD_PREVIEW_NOT_REGISTERED",
+                    "storyboard validation kind must be machine_check")
+            recorded = validation.get("project_sha256")
+            if not recorded or recorded != doc.get("project_sha256"):
+                add("E_STORYBOARD_PREVIEW_STALE",
+                    "storyboard validation record belongs to another project revision; re-pack")
+        review = doc.get("review")
+        if review is not None:
+            if not isinstance(review, dict):
+                add("E_STORYBOARD_PREVIEW_INVALID", "optional storyboard review record must be an object")
+            else:
+                if review.get("reviewer") not in ("user", "ai"):
+                    add("E_STORYBOARD_PREVIEW_INVALID", "storyboard review reviewer must be user or ai")
+                if not isinstance(review.get("status"), str) or not review.get("status").strip():
+                    add("E_STORYBOARD_PREVIEW_INVALID", "storyboard review status is empty")
+                authorization = review.get("ai_image_authorization")
+                if review.get("reviewer") == "ai" and not (
+                        isinstance(authorization, str) and authorization.strip()):
+                    add("E_STORYBOARD_PREVIEW_INVALID", "AI review record missing ai_image_authorization")
+                for field in ("reviewer", "notes", "at"):
+                    value = review.get(field)
+                    if not isinstance(value, str) or not value.strip():
+                        add("E_STORYBOARD_PREVIEW_INVALID", f"storyboard review {field} is empty")
     return issues
 
 
@@ -2823,8 +2836,8 @@ def approved_errors(root):
     if not path.is_file():
         return [{"code": "E_STORYBOARD_PREVIEW_MISSING",
                  "reason": "build/generate requires task/storyboard-preview.json covering every planned Shot "
-                           "(or declared action moment); prepare/render-all/pack the real-image visual "
-                           "storyboard, obtain user confirmation of the local grids, then approve"}]
+                           "(or declared action moment); run image preview --execute (or pack) to compose "
+                           "pages, pass machine checks and auto-register the receipt"}]
     if not path.resolve().is_relative_to(root):
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": "storyboard receipt escapes project"}]
     try:
@@ -2899,7 +2912,7 @@ def keyframe_binding_errors(root):
         return []
     receipt_path = root / APPROVED_PATH
     if not receipt_path.is_file():
-        return [_binding_error("keyframe_shots declared but approved storyboard preview is missing")]
+        return [_binding_error("keyframe_shots declared but registered storyboard preview is missing")]
     try:
         receipt = read_json(receipt_path)
         refmap = read_json(root / "task" / "reference-map.json")
@@ -2910,7 +2923,7 @@ def keyframe_binding_errors(root):
         return [_binding_error("storyboard preview/reference-map is invalid for keyframe binding")]
     bindings = receipt.get("keyframe_bindings")
     if not isinstance(bindings, list):
-        return [_binding_error("approved storyboard preview has no keyframe_bindings; re-approve to register keyframe_shots")]
+        return [_binding_error("registered storyboard preview has no keyframe_bindings; re-pack to register keyframe_shots")]
     by_shot = {str(b.get("shot_id")): b for b in bindings if isinstance(b, dict) and b.get("shot_id")}
     by_asset = {a.get("asset_id"): a for a in (refmap.get("assets") or []) if isinstance(a, dict) and a.get("asset_id")}
     manifest_by_id = {a.get("asset_id"): a for a in ((manifest or {}).get("assets") or [])
@@ -2919,7 +2932,7 @@ def keyframe_binding_errors(root):
     for shot_id in shots:
         binding = by_shot.get(shot_id)
         if binding is None:
-            errors.append(_binding_error(f"keyframe shot {shot_id} is not registered by approve"))
+            errors.append(_binding_error(f"keyframe shot {shot_id} is not registered by pack"))
             continue
         asset_id = binding.get("asset_id")
         if not asset_id or asset_id not in by_asset or asset_id not in manifest_by_id:
@@ -2927,7 +2940,7 @@ def keyframe_binding_errors(root):
             continue
         row = by_asset[asset_id]
         if row.get("source") != binding.get("source"):
-            errors.append(_binding_error(f"keyframe shot {shot_id}: reference-map source differs from approved still"))
+            errors.append(_binding_error(f"keyframe shot {shot_id}: reference-map source differs from registered still"))
         scope = row.get("effective_scope") or [row.get("scope")]
         if str(binding.get("job")) not in {str(x).removeprefix("job:") for x in scope if x}:
             errors.append(_binding_error(f"keyframe shot {shot_id}: reference-map scope does not bind job {binding.get('job')}"))
@@ -2956,7 +2969,7 @@ def _next_picture_number(reference_map):
 
 
 def _bind_approved_keyframes(root, doc, project, pack_rel):
-    """Register approved keyframe_shots as assets and bind soft references per Job."""
+    """Register machine-checked keyframe_shots as assets and bind soft references per Job."""
     root = Path(root).resolve()
     shots = dance_keyframe_shots(root)
     if not shots:
@@ -2986,7 +2999,7 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
         matches = [r for r in rows
                    if str(r.get("job")) == target["job"] and int(r.get("shot")) == target["shot"]]
         if not matches:
-            raise ValueError(f"keyframe shot {shot_id} has no approved storyboard still")
+            raise ValueError(f"keyframe shot {shot_id} has no registered storyboard still")
         row = next((r for r in matches if not r.get("moment")), matches[0])
         image_path = _preview_path(root, row.get("image"))
         if not image_path.is_file() or sha(image_path) != row.get("sha256"):
@@ -3007,8 +3020,8 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
                            else ["camera_composition"])
             asset_controls = (["pose", "expression", "composition"] if pose_ref
                               else ["composition"])
-            preserve = ([f"已批准分镜静帧 {shot_id} 的姿态、表情与构图"] if pose_ref
-                        else [f"已批准分镜静帧 {shot_id} 的构图与摄影关系（不提供姿态约束）"])
+            preserve = ([f"已登记分镜静帧 {shot_id} 的姿态、表情与构图"] if pose_ref
+                        else [f"已登记分镜静帧 {shot_id} 的构图与摄影关系（不提供姿态约束）"])
             refmap["assets"].append({
                 "label": label,
                 "asset_id": asset["asset_id"],
@@ -3033,7 +3046,7 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
                 "file": asset["path"],
                 "role": [asset_role],
                 "scopes": [scope_value],
-                "notes": (f"已批准分镜静帧 {shot_id}（{row.get('key')}）"
+                "notes": (f"已登记分镜静帧 {shot_id}（{row.get('key')}）"
                           f"作为 {asset_role} 软参考；只绑定 {target['job']}；"
                           + ("本 Job 唯一姿态参考。" if pose_ref else
                              "只作构图参考，不叠加姿态约束；未按时间码绑定。")),
@@ -3561,7 +3574,7 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
         if not saved.get("content_fingerprint"):
             raise ValueError(f"{path.stem}: packet predates the content-fingerprint preview contract; re-prepare")
         # P0-E: 已渲染图绑定导演内容指纹；只重编号/挪绑定位置/重写正文措辞不算内容变化，
-        # 可以复用同一张真实静帧重新 pack（approve 再绑定最终执行配置）。动作、姿态、
+        # 可以复用同一张真实静帧重新 pack（机器检查通过后自动登记，无需人工确认）。动作、姿态、
         # 人物状态、场景、机位或身份参考内容变化才算内容变化，必须重渲该镜。
         try:
             current_fp = content_fingerprint(root, project, scene, saved["shot"], moment)
@@ -3729,69 +3742,104 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
     issues = validate_manifest(root, manifest, project=project)
     if issues:
         raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
-    (out / "pack.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return out / "pack.json"
+    pack_path = out / "pack.json"
+    pack_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Machine checks passed: automatically register the current storyboard asset
+    # and its optional keyframe bindings. Human visual review is never required.
+    register_checked_preview(root, pack_path, project=project)
+    return pack_path
 
 
-def _confirm_review(pack_path, reviewer, notes, authorization):
-    """An explicit local interaction, not cryptographic proof of identity."""
-    prompt = (f"预演目录 {pack_path.parent}\n审核人 {reviewer}\n审核意见 {notes}\n"
-              + (f"AI 读图授权范围 {authorization}\n" if reviewer == "ai" else "")
-              + "确认已完成上述审核，并允许按此版预演继续？")
-    if sys.platform == "win32":
-        import ctypes
-        return ctypes.windll.user32.MessageBoxW(None, prompt, "H3 分镜确认", 0x124) == 6
-    if not sys.stdin or not sys.stdin.isatty():
-        return False
-    try:
-        return input(prompt + " [YES/no] ") == "YES"
-    except (EOFError, OSError):
-        return False
+MACHINE_CHECKS = (
+    "manifest", "coverage", "content_fingerprint", "pages",
+    "dependencies", "runtime_preview", "keyframe_bindings",
+)
+
+
+def _atomic_write_json(path, doc):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def register_checked_preview(root, pack_path, project=None):
+    """Auto-register a machine-checked storyboard pack as task/storyboard-preview.json.
+
+    This is the only automatic writer of the gate receipt. Machine validation is
+    recorded in ``validation``; any existing ``review`` is kept only for the same
+    pack hash, and this function never creates or fabricates human review fields.
+    """
+    root = Path(root).resolve()
+    pack_path = Path(pack_path).resolve()
+    if not pack_path.is_file():
+        raise ValueError(f"pack manifest not found: {pack_path}")
+    if not pack_path.is_relative_to(root):
+        raise ValueError("pack manifest must live inside the project")
+    if project is None:
+        project = load_preview_project(root)
+    doc = read_json(pack_path)
+    issues = validate_manifest(root, doc, project=project)
+    if issues:
+        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+    doc = dict(doc)
+    pack_rel = pack_path.relative_to(root).as_posix()
+    fingerprint = sha(pack_path)
+    bindings = _bind_approved_keyframes(root, doc, project, pack_rel)
+    if bindings:
+        doc["keyframe_bindings"] = bindings
+    doc["source_pack"] = {"file": pack_rel, "sha256": fingerprint}
+    doc["validation"] = {
+        "status": "PASS",
+        "kind": "machine_check",
+        "checked_by": "storyboard_preview",
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "project_sha256": doc.get("project_sha256"),
+        "checks": list(MACHINE_CHECKS),
+    }
+    target = root / APPROVED_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    old = read_json(target) if target.is_file() else {}
+    if (isinstance(old, dict)
+            and (old.get("source_pack") or {}).get("sha256") == fingerprint
+            and isinstance(old.get("review"), dict)):
+        doc["review"] = old["review"]
+    issues = validate_manifest(root, doc, project=project, require_review=True)
+    if issues:
+        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+    _atomic_write_json(target, doc)
+    issues = keyframe_binding_errors(root)
+    if issues:
+        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+    return target
 
 
 def approve(root, pack_path, reviewer, notes, *, ai_image_authorization=None):
+    """Optionally record a user/AI visual review on an already machine-registered preview.
+
+    No dialog, no prompt, and no blocking gate: the receipt is valid from machine checks alone.
+    This only records an explicit reviewer statement; unattended flows never call it.
+    """
     root = Path(root).resolve()
     pack_path = Path(pack_path).resolve()
     if not pack_path.is_file():
         raise ValueError(f"pack manifest not found: {pack_path}")
     if reviewer not in ("user", "ai"):
-        raise ValueError("须由用户确认预演图后使用 --reviewer user；AI 读图需要用户明确授权")
+        raise ValueError("reviewer must be user or ai")
     if reviewer == "ai" and not (ai_image_authorization or "").strip():
         raise ValueError("AI 读图必须提供 --ai-image-authorization 并记录用户明确授权的范围")
     if not notes or not notes.strip():
         raise ValueError("--notes is required (record what you visually checked)")
-    fingerprint = sha(pack_path)
-    doc = read_json(pack_path)
+    target = register_checked_preview(root, pack_path)
     project = load_preview_project(root)
-    issues = validate_manifest(root, doc, project=project)
-    if issues:
-        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
-    doc = dict(doc)
-    try:
-        pack_rel = pack_path.relative_to(root).as_posix()
-    except ValueError:
-        pack_rel = str(pack_path)
-    if not _confirm_review(pack_path, reviewer, notes, ai_image_authorization):
-        raise ValueError("AWAIT_USER_REVIEW：未收到本机交互确认，保留拼版，不签发审核。")
-    if sha(pack_path) != fingerprint or _project_stamp(root, load_preview_project(root)) != _project_stamp(root, project):
-        raise ValueError("预演或工程在确认期间变化，请重新核对")
-    doc["source_pack"] = {"file": pack_rel, "sha256": fingerprint}
-    doc["review"] = {"status": "PASS", "reviewer": reviewer.strip(), "confirmation": "local_interactive",
+    doc = read_json(target)
+    doc["review"] = {"status": "PASS", "reviewer": reviewer.strip(),
                      **({"ai_image_authorization": ai_image_authorization.strip()} if reviewer == "ai" else {}),
                      "notes": notes.strip(),
                      "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     issues = validate_manifest(root, doc, project=project, require_review=True)
     if issues:
         raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
-    bindings = _bind_approved_keyframes(root, doc, project, pack_rel)
-    if bindings:
-        doc["keyframe_bindings"] = bindings
-    target = root / APPROVED_PATH
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    issues = keyframe_binding_errors(root)
-    if issues:
-        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+    _atomic_write_json(target, doc)
     return target
 
 
@@ -3847,7 +3895,11 @@ def _release_idle_preview(base):
 def preview_stage(root, project=None, *, execute=False, selections=None, count=None, per_page=9,
                   max_new=None, release_idle=False, workers=1,
                   seed=336, continuity_board=False, moment="hero", invalidate=None):
-    """Prepare all current stills, stop for creative inputs, resume and publish for human review."""
+    """Prepare all current stills, resume rendering, auto-pack and auto-register machine checks.
+
+    Unattended: no human confirmation is required. The returned receipt is
+    viewable immediately in the canvas and remains valid for generation.
+    """
     root = Path(root).resolve()
     if project is None:
         project = load_preview_project(root)
@@ -3944,12 +3996,14 @@ def preview_stage(root, project=None, *, execute=False, selections=None, count=N
     if target.exists():
         if target.is_symlink() or not manifest.is_file() or validate_manifest(root, read_json(manifest), project=project):
             raise ValueError(f"Invalid existing board: {target}. Use pack with a new directory.")
+        # Auto-recovery: a missing/stale gate receipt is restored from the valid existing pack.
+        register_checked_preview(root, manifest, project=project)
     else:
         pack(root, project, draft, renders, target, per_page=per_page, continuity_board=continuity_board)
     action = ("REPAIR_EXECUTION_INPUTS" if result.get("execution_inputs", {}).get("issues")
-              else "AWAIT_USER_REVIEW")
-    return dict(result, action=action, pack=str(manifest), review=report["review"],
-                generated=bool(report["rerender"]))
+              else "READY")
+    return dict(result, action=action, pack=str(manifest), receipt=str(root / APPROVED_PATH),
+                review=report["review"], generated=bool(report["rerender"]))
 
 
 def main(argv=None):
@@ -4015,7 +4069,7 @@ def main(argv=None):
     batch.add_argument("--experimental-plain-prompt", action="store_true",
                        help="A/B comparison only: omit the compiler-owned reference authority. Such renders "
                             "are flagged in their receipts and cannot be packed or approved")
-    pack_p = sub.add_parser("pack", help="Compose pure-image grid pages and the preview manifest")
+    pack_p = sub.add_parser("pack", help="Compose pure-image pages, validate machine checks and auto-register the preview")
     pack_p.add_argument("--draft", required=True, type=Path)
     pack_p.add_argument("--renders", required=True, type=Path)
     pack_p.add_argument("--per-page", type=int, default=9,
@@ -4023,13 +4077,13 @@ def main(argv=None):
     pack_p.add_argument("--continuity-board", action="store_true",
                         help="Also write one upstream|this-still comparison image per cross-Shot dependency "
                              "(review aid only; not a page, not a model input)")
-    app = sub.add_parser("approve", help="Record human/director visual confirmation of a generated pack")
+    app = sub.add_parser("approve", help="Optionally record a user/AI visual review; no dialog, not required by the gate")
     app.add_argument("--pack", required=True, type=Path)
     app.add_argument("--reviewer", choices=("user", "ai"), required=True)
     app.add_argument("--ai-image-authorization", help="用户明确要求 AI 查看这些预演图片的原话及范围")
     app.add_argument("--notes", required=True, help="What was visually checked in the pure-image grid pages")
-    stage = sub.add_parser("preview", help="准备全部预演包，默认只规划；授权后续跑并拼版")
-    stage.add_argument("--execute", action="store_true", help="仅在已授权本机预演时执行")
+    stage = sub.add_parser("preview", help="准备全部预演包；默认只规划，--execute 自动生图、拼版、机器检查并登记（无需人工确认）")
+    stage.add_argument("--execute", action="store_true", help="按任务授权执行本机预演、自动拼版与自动登记，无需等待额外人工确认")
     stage.add_argument("--seed", type=int, default=336)
     stage.add_argument("--moment", choices=("entry", "hero", "exit"), default="hero")
     stage.add_argument("--select", action="append", default=[], metavar="STEM=N|N")
@@ -4037,7 +4091,7 @@ def main(argv=None):
     stage.add_argument("--workers", type=int, choices=(1, 2), default=1,
                        help="本机并发提交上限；默认 1 串行，仅实测有提速时再用 2（不保证 GPU 并行推理）")
     stage.add_argument("--max-new", type=int, help="限制本次新增预演候选数量，超出上限不提交")
-    stage.add_argument("--release-idle", action="store_true", help="授权本机预演结束后向空闲 ComfyUI 请求卸载模型")
+    stage.add_argument("--release-idle", action="store_true", help="本机预演结束后向空闲 ComfyUI 请求卸载模型")
     stage.add_argument("--per-page", type=int, choices=range(1, MAX_ACTION_PANELS + 1), default=9)
     stage.add_argument("--continuity-board", action="store_true")
     stage.add_argument("--invalidate", action="append", default=[], metavar="STEM",

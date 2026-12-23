@@ -32,6 +32,6 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 - 读 `task.stage_context` 原文，用 `continue_command` 续完核心资料；先读适用的 `focus_sources`，再按需读取 `reference_materials`。用 `reading page --project P --stage design --path PATH --text --max-lines 60` 按游标续读。`reading open --project P --stage design` 登记来源。指纹、摘要、截断输出均不能证明读懂并应用。
 - 写入前确认当前 `task` 所需的合同字段；确需核对字段或单独诊断时用 `inspect --project P --contracts`、`check --project P --stage STAGE`、`compile --project P`。创作意图由主窗口决定，先用 `capability render-plan --project P` 确认画幅、参考和窗口取舍。日常推进仍用 `task advance` 自动检查，按 `task` / `repair_context` 修复来源；BLOCKED 或 NOT_RUN 停在当前阶段。
 - 舞蹈与短剧 G1 由主窗口自审，G2 分批和 G3 全片交独立子代理或独立会话，只审文字艺术性。按 [审核合同](REVIEW_POLICY.md) 执行，缺独立能力记 NOT_RUN，独立性无法验证记 UNVERIFIED，均不放行。其他路线依各自交付合同。
-- 构建与恢复用 `project prepare P --plan` 查看计划。静态执行检查用 `run --project P --preflight-only`。短剧 generate 与舞蹈/MV 先完成[本地分镜与用户确认](IMAGE_GEN.md)（覆盖全部计划镜头/动作时刻；不设固定镜数）。仅在用户授权视频生成后进入 `project run P`。技术通过与艺术验收分别报告。
+- 构建与恢复用 `project prepare P --plan` 查看计划。静态执行检查用 `run --project P --preflight-only`。短剧 generate 与舞蹈/MV 先完成[本地分镜预演并自动登记](IMAGE_GEN.md)（覆盖全部计划镜头/动作时刻；不设固定镜数；不等待人工确认，用户可随时查看）。仅在用户授权视频生成后进入 `project run P`。技术通过与艺术验收分别报告。
 
 安装与维护见 [运行手册](SKILL_OPERATIONS.md)，操作示例见 [使用教程](USAGE.md)。
