@@ -61,7 +61,17 @@ python scripts/h3av.py image asset --prompt-file P/character.txt --asset-role ch
 
 ## 分镜预演
 
-镜头来源按路线区分：舞蹈/MV 以导演的 `task/storyboard.json` Shot 时间轴为准，短剧以 `task/drama/drama-plan.json` 的计划镜头为准；两者都可在没有 `project.json`、最终 H3 提示词或已生成视频时直接由导演计划 + 参考图准备故事板（`source: director_plan` 回执按导演计划与参考图对账，build 出现 `project.json` 后继续有效）。旧工程没有计划文件时才兼容读取 `project.json` 提示词的 `[Shot N]`。短剧 generate 与舞蹈/MV 都必须覆盖全部计划镜头，包括已声明的复杂动作时刻；舞蹈 MV 的视觉分镜设计是正式阶段（`previsualization.policy=required`，缺省即 required，不再接受 none/advisory 跳过），build/generate 前必须完成全部计划镜头/动作时刻并签发 `task/storyboard-preview.json`，见 `skills/dance-director/references/deliverables.md`。分镜静帧是否升级为 H3 参考由独立的 `keyframe_shots` 决定；所有选中静帧默认只作构图参考，姿态参考由 `pose_reference_shots` 显式选择，不影响分镜覆盖要求。默认命令准备文本包并输出 JSON，不连接图片服务。
+### 统一专业分镜线稿
+
+舞蹈/MV 与短剧的导演预演统一输出**黑白专业影视分镜线稿**，不再把照片级 AI 概念图或写实静帧当作默认分镜交付。每格默认 960×540（16:9）；只有原片/项目画幅不是 16:9 时才按已锁定画幅等比例适配，不拉伸。复杂多人或动作细节仍先用清晰线条、人体结构、地面接触线、空间层次和摄影标记表达，不以升到全高清代替设计质量。
+
+- **原创模式**：从已批准的 Shot 设计绘制线稿，忠实表达构图、景别、人物位置、动作状态、空间关系和摄影机运动。线稿是导演方案的可视化，不是写实画面重绘。
+- **翻拍/参考辅助模式**：先保留源视频及真实抽帧，抽帧时间码与 Shot 对应；将选定源帧转换为线稿时只做线条化表达，保持原帧的姿态、比例、透视、人物位置、遮挡和构图，不重新设计或美化。连续运镜和动作轨迹必须看源视频/连续帧分析，不能从一张线稿推断。
+- **源帧与线稿双轨保留**：源帧是事实证据，线稿是审阅呈现。转换失败或线稿改变了身体结构、机位、构图时，保留原帧并标记线稿未通过，不得让错误线稿覆盖源帧。
+- **线稿不自动成为视频首帧**：它默认是导演审核资产。若确实把线稿送入 H3，只能在提示词中明确声明它是 storyboard/shot-planning reference，并说明映射的 Shot 与提供的信息；除非用户明确要求最终视频本身就是线稿风格，否则目标画面仍按项目指定的成片介质生成。
+- **分镜图不等于模型硬控制**：<Picture N> 作为 storyboard reference 只提供镜头顺序、视点、主体位置、构图和明确标记的调度信息；不代表原生首尾帧、精确时间码控制或模型必然逐格复现。翻拍时源视频本身若用于运镜、剪辑节奏或时间结构，应另以 <Video N> 声明其职责；需要真实画面锚点时使用未经线稿化的原始抽帧。
+
+镜头来源按路线区分：舞蹈/MV 以导演的 `task/storyboard.json` Shot 时间轴为准，短剧以 `task/drama/drama-plan.json` 的计划镜头为准；两者都可在没有 `project.json`、最终 H3 提示词或已生成视频时直接由导演计划 + 参考图准备故事板（`source: director_plan` 回执按导演计划与参考图对账，build 出现 `project.json` 后继续有效）。旧工程没有计划文件时才兼容读取 `project.json` 提示词的 `[Shot N]`。短剧 generate 与舞蹈/MV 都必须覆盖全部计划镜头，包括已声明的复杂动作时刻；舞蹈 MV 的视觉分镜设计是正式阶段（`previsualization.policy=required`，缺省即 required，不再接受 none/advisory 跳过），build/generate 前必须完成全部计划镜头/动作时刻并签发 `task/storyboard-preview.json`，见 `skills/dance-director/references/deliverables.md`。分镜静帧是否升级为 H3 参考由独立的 `keyframe_shots` 决定；所有选中线稿默认只作 storyboard/构图规划参考；线稿不得进入 `pose_reference_shots`，不得登记为 `pose_structure` 或原生首尾帧。需要真实姿态锚点时使用原始源帧或单独经确认的真实姿态资产，不用线稿替代。默认命令准备文本包并输出 JSON，不连接图片服务。
 
 ```text
 python scripts/h3av.py image --project P preview
@@ -69,7 +79,7 @@ python scripts/h3av.py image --project P preview --execute
 python scripts/h3av.py image --project P approve --pack PACK --reviewer user --notes "用户实际确认的范围和反馈"
 ```
 
-1. `WRITE_STILL_PROMPTS` 给出 draft 和 missing。按每个 packet、同名 .raw.txt、适用的 .context.json 及导演的 still_design，按“职责和权限”的权责表与转译流程写对应 UTF-8 .txt。保留选定时刻的事实、构图与叙事作用；每张只写一幅静止画面，角色用自然语言，参考用实际顺序的 `<image1>` 等；音轨、时间码、H3 标签及工作流字段留在工程。
+1. `WRITE_STILL_PROMPTS` 给出 draft 和 missing。按每个 packet、同名 .raw.txt、适用的 .context.json 及导演的 still_design，按“职责和权限”的权责表与转译流程写对应 UTF-8 .txt。保留选定时刻的事实、构图与叙事作用；每张只写一幅静止画面的专业分镜线稿描述，角色用自然语言，画格按目标画幅输出、默认 960×540；翻拍帧的姿态/构图以源帧为准。参考用实际顺序的 `<image1>` 等；音轨、时间码、H3 标签及工作流字段留在工程。
 2. 重复第一条查看依赖计划。先核对 shot_returns 中回切的叙事差异，不按相似度删镜。stills 为计划静帧数，new_candidates_upper 为本次新增候选上界，拼版、复用和重新选择不计入生成。可用 --max-new N 限制本次新增数，CHECK_IMAGE_BUDGET 时先核对范围。锁定 Tela 的工程实际预演后自动请求空闲的本机 ComfyUI 卸载，其他路线按需加 --release-idle。短剧 Tela CLI 首次渲染前核对最近输出是否属于本工程拼版。若出现 OOM，仅当未写出产物、空闲服务匹配且卸载后可用显存实测回升，才原参数重试一次。明确获准后才加 `--execute`。沿用同一 `--moment`、种子和候选数。独立静帧默认串行提交（`--workers 1`）；实测有提速时才显式用 `--workers 2`，有视觉依赖链的仍按顺序，提交并发不等于 GPU 推理并行；短剧已有执行回执时预演同时后台核对执行输入，结果见 execution_inputs。默认 hero，运行时替代帧需要准确入口或出口时改用 entry 或 exit。多候选由用户选定后传 `--select STEM=N`。不得擅自授权近似替代。
 3. `AWAIT_USER_REVIEW` 返回 pack 路径。交用户查看该目录下的纯图片页和动作宫格（需要按镜头筛选、比较候选或做局部返修标记时，可先生成本地无限画布，见下节；画布不替代用户确认）。确认后用实际路径替换 PACK，据实记录反馈。两种审核都需用户在本机交互确认，禁止代点。无人值守时停在此处。旧回执缺交互记录时复核原拼版再签发，无需重画。只有用户明确要求主窗口读图并实际核对时才用 `--reviewer ai --ai-image-authorization "原话及范围"`。签发 `task/storyboard-preview.json` 后复查 build。独立提示词审核仍只读文字。
 **看片对账与职责分工**：分镜静帧不是交差或只供通过的凭证。看片时先问四件事：第一眼读到什么、和这一镜的导演功能是否一致；人物动作/表演/关系是否忠实于设计；相邻静帧之间是否有导演想要的状态或视觉推进；摄影位置/景别是否来自导演决策。诊断时按五类归因，不混为一谈：
