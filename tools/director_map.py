@@ -215,6 +215,7 @@ def _preview_snapshot(root, project):
         "expected": [],
         "expected_by_job": {},
         "rows_by_key": {},
+        "plan_only": False,
         "load_error": None,
     }
     try:
@@ -250,6 +251,7 @@ def _preview_snapshot(root, project):
         snapshot["manifest_issues"].append(issue)
         snapshot["approval_blockers"] = [issue]
         return snapshot
+    snapshot["plan_only"] = doc.get("source") == "director_plan"
     validation = sp.validate_manifest(Path(root), doc, project, require_review=True)
     manifest_issues = [i for i in validation
                        if i.get("code") != "E_STORYBOARD_PREVIEW_NOT_APPROVED"]
@@ -289,7 +291,7 @@ def _preview_snapshot(root, project):
     return snapshot
 
 
-def _shot_visual_state(root, project, scene, row, shot_number, moment):
+def _shot_visual_state(root, project, scene, row, shot_number, moment, *, plan_only=False):
     """Classify one required preview still: CURRENT / STALE / UNVERIFIED / MISSING."""
     if row is None:
         return {"state": "MISSING", "current": False, "file_ok": False,
@@ -314,7 +316,8 @@ def _shot_visual_state(root, project, scene, row, shot_number, moment):
     actual_moment = row.get("moment") or moment or "entry"
     try:
         current_fp = sp.content_fingerprint(Path(root), project, scene,
-                                            int(shot_number), actual_moment)
+                                            int(shot_number), actual_moment,
+                                            plan_only=True if plan_only else None)
     except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
         return {"state": "UNVERIFIED", "current": False, "file_ok": True,
                 "fingerprint_ok": None, "image": image, "sha256": row.get("sha256"),
@@ -347,7 +350,8 @@ def _preview_report(root, project, snapshot, job, scene):
         moment = item.get("moment")
         text_moment = moment or "entry"
         base = _shot_visual_state(root, project, scene, rows_by_key.get(key),
-                                  local_shot, text_moment)
+                                  local_shot, text_moment,
+                                  plan_only=bool(snapshot.get("plan_only")))
         if scene is None and base["state"] == "UNVERIFIED":
             base["state"] = "UNVERIFIED"
         row = {

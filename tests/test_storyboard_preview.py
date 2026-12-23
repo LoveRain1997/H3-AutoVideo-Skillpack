@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import shutil
 import struct
 import sys
 import tempfile
@@ -353,7 +354,8 @@ class StoryboardPreviewTests(unittest.TestCase):
             (root / "task/art-direction.json").write_text(json.dumps({
                 "style_brief": "test style",
                 "previsualization": {"policy": "required", "reason": "keyframe upgrade",
-                                     "keyframe_shots": ["S01-SH02"]},
+                                     "keyframe_shots": ["S01-SH02"],
+                                     "pose_reference_shots": ["S01-SH02"]},
             }, ensure_ascii=False), encoding="utf-8")
             (root / "task/storyboard.json").write_text(json.dumps({"segments": [{
                 "id": "S01", "shots": [{"id": "S01-SH01"}, {"id": "S01-SH02", "shot_id": "SHOT-01-B"}],
@@ -750,6 +752,123 @@ class RoutePlanContextAndCandidateTests(unittest.TestCase):
             self.assertNotIn("--count", calls[0])
             self.assertIn("--count", calls[1])
             self.assertEqual(calls[1][calls[1].index("--count") + 1], "4")
+
+
+class PlanFirstStoryboardTests(unittest.TestCase):
+    """Storyboard creation is upstream of project.json, H3 prompts and generated videos."""
+
+    def _fake_render(self, root, renders, packet):
+        stem = packet["job"] + "-shot%02d" % packet["shot"]
+        if packet.get("moment") and packet["moment"].startswith("action:"):
+            stem += "-action-" + packet["moment"].split(":", 1)[1]
+        child = renders / stem
+        child.mkdir(parents=True, exist_ok=True)
+        (child / "source.json").write_text(json.dumps(packet, ensure_ascii=False), encoding="utf-8")
+        image = child / "still.png"
+        write_png(image, 256, 256, (60, 90, 120))
+        (child / "preview-run.json").write_text(json.dumps({
+            "purpose": "preview_only", "seed": 336, "aspect_ratio": "16:9",
+            "workflow_sha256": "0" * 64, "image_prompt_sha256": "0" * 64,
+            "runtime_preview_substitutions": [],
+            "images": [{"file": "still.png", "sha256": sha(image)}],
+        }), encoding="utf-8")
+
+    def _storyboard_root(self, root, *, jobs=False):
+        (root / "task").mkdir(parents=True, exist_ok=True)
+        (root / "assets/img").mkdir(parents=True, exist_ok=True)
+        write_png(root / "assets/img/ref.png", 256, 256, (20, 30, 40))
+        segment = {"id": "SEG01", "seconds": 4, "shots": [
+            {"id": "SEG01-SH01", "start": 0, "end": 2, "visual_goal": "开场"},
+            {"id": "SEG01-SH02", "start": 2, "end": 4, "visual_goal": "收势"}]}
+        if jobs:
+            segment["jobs"] = [
+                {"id": "SEG01-J01", "shots": ["SEG01-SH01"]},
+                {"id": "SEG01-J02", "shots": ["SEG01-SH02"]}]
+        (root / "task/storyboard.json").write_text(
+            json.dumps({"segments": [segment]}, ensure_ascii=False), encoding="utf-8")
+        (root / "task/reference-map.json").write_text(json.dumps({
+            "references": [{"file": "assets/img/ref.png", "role": ["identity"], "scopes": ["job:SEG01"]}],
+            "assets": []}, ensure_ascii=False), encoding="utf-8")
+        (root / "task/art-direction.json").write_text(json.dumps({
+            "previsualization": {"policy": "required", "reason": "plan first visual design"}},
+            ensure_ascii=False), encoding="utf-8")
+
+    def test_plan_only_storyboard_runs_without_project_json_or_prompts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._storyboard_root(root)
+            self.assertFalse((root / "project.json").exists())
+            project = sp.load_preview_project(root)
+            self.assertEqual(project["mode"], "dance")
+            self.assertTrue(project["_preview_plan_only"])
+            self.assertEqual([s["id"] for s in project["scenes"]], ["SEG01"])
+            draft = root / "previews/storyboard/draft01"
+            renders = root / "previews/storyboard/render01"
+            out = root / "previews/storyboard/pack01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            self.assertEqual([name for name, _ in rows], ["SEG01-shot01.json", "SEG01-shot02.json"])
+            for _, packet in rows:
+                self.assertEqual(len(packet["references"]), 1)
+                self.assertTrue(packet["shot_source"]["source"])
+                self.assertEqual(packet["prompt_sha256"], hashlib.sha256(b"").hexdigest())
+                self._fake_render(root, renders, packet)
+            pack_path = sp.pack(root, project, draft, renders, out)
+            doc = json.loads(pack_path.read_text(encoding="utf-8"))
+            self.assertEqual(doc["source"], "director_plan")
+            self.assertEqual(doc["mode"], "dance")
+            with mock.patch.object(sp, "_confirm_review", return_value=True):
+                sp.approve(root, pack_path, "user", "plan only storyboard checked")
+            self.assertEqual(sp.approved_errors(root), [])
+
+    def test_plan_only_receipt_stays_current_when_compiled_project_appears(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._storyboard_root(root, jobs=True)
+            project = sp.load_preview_project(root)
+            draft = root / "previews/storyboard/draft01"
+            renders = root / "previews/storyboard/render01"
+            out = root / "previews/storyboard/pack01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            self.assertEqual([name for name, _ in rows], ["SEG01-J01-shot01.json", "SEG01-J02-shot01.json"])
+            for _, packet in rows:
+                self._fake_render(root, renders, packet)
+            pack_path = sp.pack(root, project, draft, renders, out)
+            with mock.patch.object(sp, "_confirm_review", return_value=True):
+                sp.approve(root, pack_path, "user", "plan only checked")
+            compiled = {"mode": "dance", "output": {"aspect_ratio": "16:9"}, "scenes": [
+                {"id": "SEG01-J01", "ref_files": ["assets/img/ref.png"],
+                 "prompt": "detailed_description:\n[Shot 1] Hero enters.\n"},
+                {"id": "SEG01-J02", "ref_files": ["assets/img/ref.png"],
+                 "prompt": "detailed_description:\n[Shot 1] Hero exits.\n"}]}
+            (root / "project.json").write_text(json.dumps(compiled, ensure_ascii=False), encoding="utf-8")
+            receipt = json.loads((root / "task/storyboard-preview.json").read_text(encoding="utf-8"))
+            self.assertEqual(sp.validate_manifest(root, receipt, project=compiled), [])
+            board = json.loads((root / "task/storyboard.json").read_text(encoding="utf-8"))
+            board["segments"][0]["shots"][1]["visual_goal"] = "改为转身离开"
+            (root / "task/storyboard.json").write_text(json.dumps(board, ensure_ascii=False), encoding="utf-8")
+            codes = [i["code"] for i in sp.validate_manifest(root, receipt, project=compiled)]
+            self.assertIn("E_STORYBOARD_PREVIEW_STALE", codes)
+            self.assertIn("E_STORYBOARD_PREVIEW_CONTENT_STALE", codes)
+
+    def test_drama_plan_only_prepares_from_director_plan(self):
+        repo = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "task/drama").mkdir(parents=True)
+            shutil.copy(repo / "examples/drama/drama-plan.example.json",
+                        root / "task/drama/drama-plan.json")
+            write_png(root / "assets/hero.png", 256, 256, (30, 20, 10))
+            (root / "task/reference-map.json").write_text(json.dumps({
+                "references": [{"file": "assets/hero.png", "role": ["identity"]}],
+                "assets": []}, ensure_ascii=False), encoding="utf-8")
+            project = sp.load_preview_project(root)
+            self.assertEqual(project["mode"], "drama")
+            self.assertEqual([s["id"] for s in project["scenes"]], ["S01", "S02", "S03"])
+            rows = sp.prepare(root, project, root / "previews/storyboard/draft01", None, "all", "hero")
+            self.assertEqual([name for name, _ in rows],
+                             ["S01-shot01.json", "S02-shot01.json", "S03-shot01.json"])
+            self.assertTrue(all(packet["shot_source"]["fallback"] == "task/drama/drama-plan.json"
+                                for _, packet in rows))
 
 
 if __name__ == "__main__":
