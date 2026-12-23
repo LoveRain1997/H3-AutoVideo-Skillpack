@@ -1,13 +1,13 @@
 ---
 name: storyboard-lineart
-description: Produce unified professional cinematic storyboard line art for original and remake projects. Use director shot timelines for original work and verified source-video frames for remakes, with a shared 960x540 review format; line art is a review asset only and never automatically becomes an H3 control input.
+description: Produce unified professional cinematic storyboard line art for original and remake projects. Use director shot timelines for original work and verified source-video frames for remakes, with a shared 960x540 review format; formal line art is also the default per-shot camera/staging soft-reference control for H3 video generation, never an identity or style authority.
 ---
 
 # 统一专业影视分镜线稿
 
 ## 定位
 
-本 Skill 是导演镜头计划的**专业分镜线稿转译与审核层**，不是独立导演、不是视频生成输入层，也不是现有静帧预演（hero still）的替代品。
+本 Skill 是导演镜头计划的**专业分镜线稿转译、审核与镜头控制参考层**，不是独立导演，也不是现有静帧预演（hero still）的替代品。
 
 所有项目使用同一套专业电影分镜线稿规范：
 
@@ -15,7 +15,7 @@ description: Produce unified professional cinematic storyboard line art for orig
 - 翻拍：从原视频抽取真实帧，再转换为统一风格线稿。
 - 两种模式进入同一套只读无限画布审核。
 
-最终原则：**原创画线稿，翻拍抽真实帧再转线稿；任何线稿都不自动进入 H3 的人物、镜头、首帧或视频控制输入。**
+最终原则：**原创画线稿，翻拍抽真实帧再转线稿；两种模式统一审阅。正式线稿默认按 Shot 作为 H3 镜头/构图控制软参考进入视频生成；具体动作、表情、道具与外观仍由提示词和身份/场景/道具参考决定，线稿画风不进入成片。**
 
 正式绘制提示词见 [references/prompt.md](references/prompt.md)。
 
@@ -25,10 +25,22 @@ description: Produce unified professional cinematic storyboard line art for orig
 |---|---|---|
 | `storyboard-plan.json` | 正式导演镜头计划：Shot、时间、动作、机位、剪辑 | 导演计划唯一权威 |
 | `source-frames/` | 翻拍原片真实抽帧，保留原始分辨率 | 翻拍摄影事实证据 |
-| `storyboard-lineart/` | 统一专业分镜线稿 | 审核表达，不替代原始帧 |
+| `storyboard-lineart/` | 统一专业分镜线稿 | 审核表达；按 Shot 作为镜头/站位控制软参考，不替代原始帧或身份权威 |
 | `storyboard-index.json` | 线稿与 Shot、时间码、原始帧的对应关系 | 检索与对账索引 |
 
 原始抽帧必须保留；线稿只是原始抽帧或导演设计的可视化表达，不能替代原始帧，也不能覆盖导演计划。
+
+## H3 镜头控制绑定
+
+正式分镜线稿生成后，视频工程默认把每张线稿按 Shot 绑定到对应 Job 的 `reference-map.json`，角色为 `camera_composition`（`authority_dimensions`: `camera_composition`、`staging_blocking`）：
+
+- 只约束：摄影机位置/高度/距离、镜头透视、景别、人物站位/前后层次、前景遮挡。
+- 不约束且必须 `forbid`：黑白铅笔/墨线画风、纸张底色、分格框、标注文字、运动箭头；人物身份/服装、场景材质、灯光、道具外观；线稿定格的动作瞬间、表情或道具状态必须以提示词与实际权威参考为准。
+- 绑定资产用 `h3av assets add P --file <线稿> --kind storyboard_lineart --id LINEART-<ShotID>` 登记；`source` 与 manifest 路径一致，`effective_scope` 写明对应 Job，不默认继承到下一 Job。
+- 提示词必须逐个 Shot 引用对应线稿 Picture，并写明「只取机位/构图/站位，禁止线稿画风；动作/表情/道具状态以文字和权威参考为准」；线稿与导演设计有偏差时在提示词中显式覆盖。
+- 每张线稿占一个普通 Picture 槽，受工作流参考槽上限约束（Tela 当前 8 槽）。槽位不足时优先保留镜头线稿，在导演设计层合并或移除次要道具图，并用文字外观补足；不得静默丢线稿，也不得为迁就旧槽位方案删掉承接上一段的运行时参考。
+- 线稿仍是独立于 `storyboard-preview.json` / `keyframe_shots` 的资产；不冒充 hero still，不成为首尾帧，不写 `keyframe_*` / `shot_id` / `time_position` 字段。
+- 只有用户或导演明确说明某镜不需要线稿控制时才可按镜豁免，并在工程决策中记录原因。
 
 ## 默认规格
 
@@ -94,7 +106,7 @@ description: Produce unified professional cinematic storyboard line art for orig
 - 不凭空增加道具、人物、动作或镜头。
 - 不把不同时间的动作合并成一个画面，不画同一人物的多个分身。
 - 不把单帧推测当作真实运镜。
-- 不将线稿作为 H3 视频控制参考，不自动登记为 H3 人物、镜头、首帧或软参考。
+- 不将线稿登记为人物身份、服装、场景、道具或画风权威；进入 H3 时只作为镜头/舞台调度软参考，并必须在提示词中禁止继承其线稿画风、标注与箭头。
 - 不混用原创设计和翻拍真实帧。
 - 不使用超分辨率，不输出 2K/4K 分镜线稿。
 
@@ -103,9 +115,9 @@ description: Produce unified professional cinematic storyboard line art for orig
 `IMAGE_GEN.md` 的静帧预演（hero still）用于导演视觉确认和可能的 H3 参考绑定；本 Skill 的专业分镜线稿是独立的审核资产，两者：
 
 - 可以并存、互相参考，但不能互相冒充。
-- 线稿默认不进入 `preview` 的静帧回执、`storyboard-preview.json` 或 H3 参考槽位。
-- 如果将来要把某张线稿升级为 H3 输入，必须走显式、独立的授权和绑定流程，不能默认继承。
+- 线稿按 Shot 独立登记为 `storyboard_lineart` 资产并进入 `reference-map.json` 的 `camera_composition` 软参考槽；不写入 `storyboard-preview.json`，不冒充 hero still 或首尾帧。
+- 人工审核只作反馈，不阻断默认绑定与自动推进；用户提出修改时只返修受影响的线稿与对应镜头绑定。
 
 ## 当前接入状态
 
-本 Skill 目前定义流程、规格、资产合同与正式提示词；CLI、画布、索引生成和与现有预览流程的代码对接尚未实现。当前项目中的 hero still 或既有静帧不能当作本 Skill 的线稿交付。
+本 Skill 已定义流程、规格、资产合同、镜头控制绑定规则与正式提示词；线稿文件生成由当前会话按本规范执行，工程侧用 `h3av assets add --kind storyboard_lineart` 登记资产，并由 `reference-map.json` / `h3av build` 编译到对应 Job 的 Picture 槽。当前项目中的 hero still 或既有静帧不能当作本 Skill 的线稿交付。
