@@ -777,11 +777,18 @@ def _still_context(root, project, scene, number, moment="entry"):
                 if 0 <= idx < len(order):
                     shot = by_id[order[idx]]
                     thesis = plan.get("directorial_thesis") if isinstance(plan.get("directorial_thesis"), dict) else {}
+                    thesis_context = {k: v for k, v in thesis.items() if k != "visual_motif"}
+                    film_context = {}
+                    if thesis_context:
+                        film_context["directorial_thesis"] = thesis_context
+                    if p_scene.get("dramatic_change"):
+                        film_context["scene_dramatic_change"] = p_scene["dramatic_change"]
                     return _compact({
                         "source": "task/drama/drama-plan.json",
                         "shot_id": order[idx],
                         "direction": shot_look(director_intent.explicit_intent("drama", plan),
                                                p_scene.get("scene_id"), order[idx]),
+                        "film_context": film_context or None,
                         "still_design": shot.get("still_design") if isinstance(shot.get("still_design"), dict) else None,
                         "visual_motif": thesis.get("visual_motif"),
                         "scene_art_direction": p_scene.get("art_direction") if isinstance(p_scene.get("art_direction"), dict) else None,
@@ -812,12 +819,24 @@ def _still_context(root, project, scene, number, moment="entry"):
                             art = loaded if isinstance(loaded, dict) else None
                         except (OSError, ValueError):
                             art = None
+                    direction = shot_look(director_intent.explicit_intent("dance", art or {}),
+                                          seg.get("segment_id") or seg.get("id"),
+                                          shot.get("id") or shot.get("shot_id"))
+                    existing_look = direction.get("look") if isinstance(direction, dict) else None
+                    film_fields = ("core_emotion", "remembered_image", "development", "spine",
+                                   "visual_thesis", "audience_experience", "camera_language",
+                                   "performance_grammar", "choreographic_arc", "spatial_design",
+                                   "hero_visuals", "motifs", "fulcrum", "boundary_intent",
+                                   "music_dramaturgy", "editing_grammar")
+                    film_context = {k: (art or {}).get(k) for k in film_fields
+                                    if (art or {}).get(k) not in (None, "", [], {})}
+                    if isinstance(existing_look, dict):
+                        film_context = {k: v for k, v in film_context.items() if k not in existing_look}
                     return _compact({
                         "source": "task/storyboard.json",
                         "shot_id": shot.get("id") or shot.get("shot_id"),
-                        "direction": shot_look(director_intent.explicit_intent("dance", art or {}),
-                                               seg.get("segment_id") or seg.get("id"),
-                                               shot.get("id") or shot.get("shot_id")),
+                        "direction": direction,
+                        "film_context": film_context or None,
                         "still_design": shot.get("still_design") if isinstance(shot.get("still_design"), dict) else None,
                         "visual_motif": (art or {}).get("visual_motif"),
                         "motifs": (art or {}).get("motifs") if isinstance((art or {}).get("motifs"), list) else None,
@@ -976,10 +995,11 @@ def content_fingerprint(root, project, scene, number, moment="entry", *, plan_on
         payload["plan"] = plan_part
     still_part = _still_context(root, project, scene, number, moment)
     if still_part is not None:
-        # Neighbour summaries are writing context in the packet; they are not rendered content.
-        # Dropping them here keeps a neighbour's wording edit from invalidating this still when
-        # this shot's own prompt/reference/intent did not change.
-        still_part = {k: v for k, v in still_part.items() if k not in ("previous_shot", "next_shot")}
+        # Neighbour summaries / whole-work context are writing context in the packet; they do
+        # not rewrite this shot's own rendered content. Dropping them here keeps a neighbour or
+        # global thesis wording edit from invalidating an unchanged shot's still.
+        still_part = {k: v for k, v in still_part.items()
+                      if k not in ("previous_shot", "next_shot", "film_context")}
         payload["still_context"] = still_part
     block = _shot_block(scene, number)
     if block and block.get("depends_on"):
@@ -1021,7 +1041,10 @@ def packet(root, project, scene, number, moment="entry"):
         "still. director_still_context carries the director's structured intent: if still_design is present, "
         "follow its facts/composition/narrative (and optional motif) as authored intent and preserve them "
         "in the prompt; if it is absent, derive the three layers yourself from the plan, neighbouring shots "
-        "and references. Carry the global Look and this shot group's purpose only. Across media, "
+        "and references. film_context carries the whole-work directorial thesis (remembered image, emotional "
+        "progression, hero visuals, or drama thesis); let it guide this frame's visual hierarchy, performance "
+        "quality, motif and audience experience without adding unauthorized facts. Carry the global Look and "
+        "this shot group's purpose only. Across media, "
         "match only authorized geometry, direction or timing, never another identity or style. "
         "Use visual_motif and previous_shot/next_shot only to connect this frame to the "
         "edit and motif; never let them override reference authority or add characters/props/sets the "

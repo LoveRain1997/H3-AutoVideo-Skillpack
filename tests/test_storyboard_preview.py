@@ -859,6 +859,35 @@ class PlanFirstStoryboardTests(unittest.TestCase):
             self.assertIn("E_STORYBOARD_PREVIEW_STALE", codes)
             self.assertIn("E_STORYBOARD_PREVIEW_CONTENT_STALE", codes)
 
+    def test_plan_only_packet_carries_whole_work_film_context(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._storyboard_root(root)
+            art = {"previsualization": {"policy": "required", "reason": "director visual study"},
+                   "visual_thesis": "从被月光困住到主动走向镜头",
+                   "remembered_image": "收势时逆光站定，披帛落成一条斜线",
+                   "hero_visuals": [{"moment": "转身峰值", "why": "披帛与支撑脚形成对角"}],
+                   "audience_experience": "先感到克制，再随转身释放"}
+            (root / "task/art-direction.json").write_text(
+                json.dumps(art, ensure_ascii=False), encoding="utf-8")
+            project = sp.load_preview_project(root)
+            rows1 = sp.prepare(root, project, root / "previews/storyboard/draft01", None, "all", "hero")
+            packet1 = rows1[0][1]
+            ctx1 = packet1["director_still_context"]["film_context"]
+            self.assertEqual(ctx1["visual_thesis"], art["visual_thesis"])
+            self.assertEqual(ctx1["remembered_image"], art["remembered_image"])
+            self.assertEqual(ctx1["hero_visuals"], art["hero_visuals"])
+            fp1 = packet1["content_fingerprint"]
+            art["audience_experience"] = "先感到克制，再随转身主动走向镜头"
+            (root / "task/art-direction.json").write_text(
+                json.dumps(art, ensure_ascii=False), encoding="utf-8")
+            project2 = sp.load_preview_project(root)
+            rows2 = sp.prepare(root, project2, root / "previews/storyboard/draft02", None, "all", "hero")
+            packet2 = rows2[0][1]
+            self.assertEqual(packet2["director_still_context"]["film_context"]["audience_experience"],
+                             art["audience_experience"])
+            self.assertEqual(packet2["content_fingerprint"], fp1)
+
     def test_plan_only_receipt_stays_current_when_compiled_project_appears(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -907,6 +936,8 @@ class PlanFirstStoryboardTests(unittest.TestCase):
             self.assertEqual([name for name, _ in rows],
                              ["S01-shot01.json", "S02-shot01.json", "S03-shot01.json"])
             self.assertTrue(all(packet["shot_source"]["fallback"] == "task/drama/drama-plan.json"
+                                for _, packet in rows))
+            self.assertTrue(all(packet["director_still_context"]["film_context"]["directorial_thesis"]
                                 for _, packet in rows))
 
 

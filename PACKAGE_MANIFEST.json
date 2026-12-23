@@ -97,8 +97,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 9503,
-      "sha256": "5428a7e6a96b662ad7692bd32ebc0d7cf57483fe2240d501629602d9aaf7a5b2"
+      "bytes": 10159,
+      "sha256": "e86897dc7c71021d0568be7c55e0bc4f2a13b51d2a7902e7824190626ca2c755"
     },
     {
       "path": "LORA_DECISION.md",
@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/mv-directing.md",
-      "bytes": 13388,
-      "sha256": "c133983220d04a5769a0944bd7a14b68302d0825dd8a5a047ed06a17177c8d55"
+      "bytes": 15144,
+      "sha256": "a8310ad2168cacba56b5949af3e581369e1d580ff8ffdfac49f0804a222cb9b1"
     },
     {
       "path": "core/quality/prompt-repair.md",
@@ -1692,8 +1692,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 15501,
-      "sha256": "61ed40e56e26ef5f682ed7a9e79d9ae50a48abaff23cb0e6aff58669a5afdaad"
+      "bytes": 16202,
+      "sha256": "f1c1d3c9da4d00691fc32ae93ba504470123897089a8469e0e900122203558c5"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1712,13 +1712,13 @@
     },
     {
       "path": "skills/dance-director/reviews/README.md",
-      "bytes": 1562,
-      "sha256": "13c4cbb3806d06051ebc1581bc12305d5c4c2f39033a18aac8f36f1846df593b"
+      "bytes": 1658,
+      "sha256": "f2c274260da099288d57e9389492251b44612c4a498a39564dd3358cfc411b5b"
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 17173,
-      "sha256": "27e2811529f2198ab1f43047ab60c7f50b90e971dd8ce9419de0c504bdf2fe95"
+      "bytes": 17705,
+      "sha256": "66275cbb6e0681d65bbb04b8b8bc46091973f950b7a6fc145b631bafa91e67af"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -2587,8 +2587,8 @@
     },
     {
       "path": "tests/test_storyboard_preview.py",
-      "bytes": 56924,
-      "sha256": "05ffcb3f103f70dd4a73d4add00b9006c520067dd047787288a846d7a9a281fd"
+      "bytes": 59037,
+      "sha256": "135d7c135b2535b57d457ffba0751a27ba58d468629853bad76697bf3f92c456"
     },
     {
       "path": "tests/test_tela_optimizations.py",
@@ -3552,8 +3552,8 @@
     },
     {
       "path": "tools/storyboard_preview.py",
-      "bytes": 225176,
-      "sha256": "339f69b4b0eab7268241e863a2584395d26e560f5d14138d6bbaf32fa5559b78"
+      "bytes": 226944,
+      "sha256": "10942776db2752768e11e5e2bfca9f69dc680a6b2ce55e51adea8abcac61049e"
     },
     {
       "path": "tools/subtitle_delivery.py",
