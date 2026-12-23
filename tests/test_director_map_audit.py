@@ -147,8 +147,8 @@ class AuditCounterexampleTests(unittest.TestCase):
             unapproved = director_map._preview_report(
                 self.root, {"mode": "dance"},
                 dict(snapshot, approved=False, authoritative=False,
-                     manifest_issues=[{"code": "E_STORYBOARD_PREVIEW_NOT_APPROVED",
-                                       "reason": "not approved"}]),
+                     manifest_issues=[{"code": "E_STORYBOARD_PREVIEW_NOT_REGISTERED",
+                                       "reason": "not registered"}]),
                 job, scene)
             self.assertFalse(unapproved["complete"])
             self.assertTrue(all(r["state"] == "CURRENT" for r in unapproved["still_rows"]))
@@ -325,8 +325,7 @@ class AuditCounterexampleTests(unittest.TestCase):
                 "images": [{"file": "still.png", "sha256": sha(image)}],
             }), encoding="utf-8")
         pack_path = sp.pack(self.root, project, draft, renders, out)
-        with mock.patch.object(sp, "_confirm_review", return_value=True):
-            sp.approve(self.root, pack_path, "user", "checked drama stills")
+        sp.approve(self.root, pack_path, "user", "checked drama stills")
         doc = director_map.build_director_map(self.root, route="drama")
         self.assertEqual(doc["summary"]["issues"], 0)
         self.assertEqual(doc["summary"]["shots_with_approved_storyboard"], 2)

@@ -300,10 +300,10 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                          "NEEDS_PROMPT_AUTHORING")
         doc["storyboard"]["auto"]["action"] = "AWAIT_IMAGE_AUTHORIZATION"
         self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
-                         "NEEDS_USER_AUTHORIZATION")
+                         "NEEDS_DEPENDENCY")
         doc["storyboard"]["auto"] = {"status": "NOT_READY"}
         self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
-                         "NEEDS_USER_AUTHORIZATION")
+                         "NEEDS_DEPENDENCY")
 
     def test_capability_sync_probe_summarizes_and_never_decides(self):
         import project_cli

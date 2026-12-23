@@ -2718,7 +2718,7 @@ def _storyboard_probe(project):
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         return {"status": "NOT_RUN", "reason": f"approval check failed: {exc}"[:240]}
     if not blockers:
-        return {"status": "APPROVED"}
+        return {"status": "REGISTERED"}
     blocker_summary = [{"code": row.get("code"), "reason": str(row.get("reason") or "")[:220]}
                        for row in blockers[:3]]
     try:
@@ -2967,7 +2967,7 @@ def _advance_result(doc, details):
             auto = (doc.get("storyboard") or {}).get("auto") or {}
             reason = ("NEEDS_PROMPT_AUTHORING"
                       if auto.get("action") == "WRITE_STILL_PROMPTS"
-                      else "NEEDS_USER_AUTHORIZATION")
+                      else "NEEDS_DEPENDENCY")
     groups = {}
     for issue in issues:
         key = (issue.get("code"), issue.get("artifact_id") or issue.get("path"))
@@ -3187,7 +3187,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if route in ("drama", "dance"):
         doc["storyboard"] = {
             "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
-            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，等待用户确认；未经用户明确授权，AI 不查看图片。短剧 generate 与舞蹈/MV（全片视觉分镜默认 required）在 build/preflight 由 task advance 自动准备静帧文本包与只读预览计划（storyboard.auto），不生成图片。"}
+            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，用户可随时在只读画布查看并决定是否提出返修，不等待确认；未经用户明确授权，AI 不查看图片。机器检查通过后自动拼版并登记 task/storyboard-preview.json，不设人工确认门禁。短剧 generate 与舞蹈/MV（全片视觉分镜默认 required）在 build/preflight 由 task advance 自动准备静帧文本包与只读预览计划（storyboard.auto），不自动生成图片。"}
     if route == "drama":
         doc["audio_direction"] = {
             "instruction": "分镜前先排完整场戏。逐角色含设备、画外决定声源和是否必须固定音色，按实际句长安排听者反应与切点。为关键声效选原生或独立来源。task advance 自动校验合同并附带只读方向/时长/制作预览；不得自动生成或换声。",

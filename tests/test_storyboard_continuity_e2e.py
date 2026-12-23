@@ -28,9 +28,8 @@ from storyboard_continuity_support import (  # noqa: E402
 
 
 @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
-@mock.patch.object(sp, "_confirm_review", new=lambda *args: True)
 class ThreeSceneEndToEndTests(unittest.TestCase):
-    """T25: three Scenes, 27 stills, mock backend, build -> prepare -> render-all -> pack -> approve -> validate."""
+    """T25: three Scenes, 27 stills, mock backend, build -> prepare -> render-all -> auto-pack/register."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -134,7 +133,11 @@ class ThreeSceneEndToEndTests(unittest.TestCase):
             self.assertEqual([b["still"] for b in doc["continuity_boards"]],
                              ["S01-shot03-action-A01", "S02-shot01", "S02-shot02-action-A02", "S03-shot01"])
             self.assertEqual(sp.validate_manifest(root, doc, project=self.project), [])
-            self.assertEqual(sp.approved_errors(root)[0]["code"], "E_STORYBOARD_PREVIEW_MISSING")     # T24
+            # Machine checks auto-register the gate receipt; no human approval is required.
+            self.assertEqual(sp.approved_errors(root), [])
+            receipt = load_json(self.root / sp.APPROVED_PATH)
+            self.assertEqual(receipt["validation"]["status"], "PASS")
+            self.assertNotIn("review", receipt)
             sp.approve(root, pack_path, "user", "checked 27 stills and the cross-shot pairs")
             self.assertEqual(sp.approved_errors(root), [])
 

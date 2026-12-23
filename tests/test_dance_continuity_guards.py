@@ -122,8 +122,7 @@ class KeyframePoseCapTests(unittest.TestCase):
                 "images": [{"file": "still.png", "sha256": sha(image)}],
             }), encoding="utf-8")
         pack_path = sp.pack(root, project, draft, renders, out)
-        with mock.patch.object(sp, "_confirm_review", return_value=True):
-            target = sp.approve(root, pack_path, "user", "checked both keyframe stills")
+        target = sp.approve(root, pack_path, "user", "checked both keyframe stills")
         doc = json.loads(target.read_text(encoding="utf-8"))
         refmap = json.loads((root / "task/reference-map.json").read_text(encoding="utf-8"))
         return doc.get("keyframe_bindings") or [], {a["asset_id"]: a for a in refmap["assets"]}

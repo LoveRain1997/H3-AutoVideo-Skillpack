@@ -30,7 +30,6 @@ from storyboard_continuity_support import (  # noqa: E402
 )
 
 
-@mock.patch.object(sp, "_confirm_review", new=lambda *args: True)
 class PipelineTests(unittest.TestCase):
     """T12-T24 on small compiled projects; every generation is the mock backend."""
 
@@ -592,7 +591,7 @@ class PipelineTests(unittest.TestCase):
                 mock.patch("sys.stdout"):
             self.assertEqual(sp.main(), 0)
         self.assertEqual(self.backend.calls, ["S01-shot01", "S02-shot01", "S03-shot01", "S04-shot01"])
-        # T24: nothing may enter video generation before the preview is confirmed by a reviewer.
+        # T24: nothing may enter video generation before the machine-checked preview is packed and registered.
         self.assertEqual(sp.approved_errors(self.root)[0]["code"], "E_STORYBOARD_PREVIEW_MISSING")
 
 
