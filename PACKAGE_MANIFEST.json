@@ -97,8 +97,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 11478,
-      "sha256": "91885c48cb53db42b33c2cb05ec40969d7fae26f0bd14b1bb49b6e98a9c4a5e8"
+      "bytes": 11697,
+      "sha256": "7fa79808f54c8db5fd91d9b6fa039d8ab25e700195ca5bc677d311b747bcabd6"
     },
     {
       "path": "LORA_DECISION.md",
@@ -1692,8 +1692,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 16202,
-      "sha256": "f1c1d3c9da4d00691fc32ae93ba504470123897089a8469e0e900122203558c5"
+      "bytes": 16412,
+      "sha256": "bb69885fca785b4ca82f4c2601cfaefeab2f76d4b7a79412b0e2790b64124281"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
