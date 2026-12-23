@@ -161,7 +161,7 @@ class AudioEpisodeRuntimeTests(AudioBase):
                 ),
             )
 
-        plan = dict(scenes=[scene("X"), scene("Y")])
+        plan = dict(scenes=[scene("X"), scene("Y")], audio_strategy="native_av")
         self.assertEqual(list(batch.requests(plan)), [])
         plan["audio_strategy"] = "dialogue_drive"
         self.assertEqual(list(batch.requests(plan)), [])

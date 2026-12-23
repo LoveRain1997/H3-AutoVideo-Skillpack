@@ -830,6 +830,8 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
             raw = read_json(path, f"段来源 {src}")
         if src == "director_plan":
             import audio_production
+            import audio_decision
+            decision = audio_decision.resolve(raw)
             try:
                 drive = audio_production.drive_tracks(root,raw,cfg)
             except (OSError, ValueError, KeyError) as exc:
@@ -854,7 +856,7 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
                     items.append({
                         "id": jid,
                         **({"dialogue_drive":track} if track else {}),
-                        "audio_strategy": raw.get("audio_strategy", "native_av"),
+                        "audio_strategy": decision.get("strategy"),
                         "seconds": job.get("duration_seconds", job.get("seconds")),
                         "scene_id": scene.get("scene_id") or scene.get("id"),
                         "audio_file": track.get("file") or job.get("audio_file"),

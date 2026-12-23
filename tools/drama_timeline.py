@@ -1,7 +1,119 @@
 """Deterministic checks on schema-valid v2 plans, before clipping to Job time."""
 from math import isfinite
 
+import audio_decision
 from build_drama_job_context import TRACKS
+
+
+def dialogue_relation_errors(plan):
+    """Structural checks for the five-dimension dialogue relationship model.
+
+    Speaker/Addressee/Listener/Gaze/Blocking are director decisions.  The
+    checker only rejects unknown references and impossible knowledge/claim
+    combinations; it never infers an addressee or gaze target.
+    """
+    errors = []
+    lines = plan.get("dialogue_lines") or []
+    known = {
+        row.get("character_id")
+        for row in lines
+        if row.get("character_id")
+    }
+    known.update(
+        row.get("character_id")
+        for row in plan.get("voice_profiles") or []
+        if row.get("character_id")
+    )
+    for scene in plan.get("scenes") or []:
+        blocking = scene.get("blocking") or {}
+        for row in blocking.get("initial_positions") or []:
+            if row.get("character_id"):
+                known.add(row["character_id"])
+        for state in blocking.get("state_timeline") or []:
+            for row in state.get("characters") or []:
+                if row.get("character_id"):
+                    known.add(row["character_id"])
+    for line in lines:
+        where = f"dialogue_lines/{line.get('line_id')}"
+        mode = line.get("vocal_mode")
+        addressee = line.get("addressee_character_id")
+        listeners = line.get("listener_character_ids") or []
+        gaze = line.get("gaze_target_character_id")
+        if addressee and addressee not in known:
+            errors.append({"path": where, "message": f"G7 unknown addressee_character_id {addressee}"})
+        if gaze and gaze not in known:
+            errors.append({"path": where, "message": f"G7 unknown gaze_target_character_id {gaze}"})
+        if not isinstance(listeners, list):
+            errors.append({"path": where, "message": "G7 listener_character_ids must be an array"})
+            listeners = []
+        for listener in listeners:
+            if listener not in known:
+                errors.append({"path": where, "message": f"G7 unknown listener_character_id {listener}"})
+        if mode == "voiceover":
+            if addressee:
+                errors.append({"path": where, "message": "G7 voiceover is not spoken to an in-world addressee; addressee_character_id must be null"})
+            if gaze:
+                errors.append({"path": where, "message": "G7 voiceover must not create an in-frame gaze_target_character_id"})
+            if listeners:
+                errors.append({"path": where, "message": "G7 voiceover is not heard by in-world listeners; listener_character_ids must be empty"})
+        if gaze and addressee and gaze != addressee and not str(line.get("gaze_exception_reason") or "").strip():
+            errors.append({"path": where, "message": "G7 gaze_target differs from addressee; provide gaze_exception_reason or align them"})
+    return errors
+
+
+def scene_dialogue_ledger(plan, scene_id=None):
+    """Return per-scene dialogue events with their explicit relationship fields.
+
+    Blocking snapshots are inherited from the latest state_timeline entry at or
+    before the event start; unchanged state is not repeated per Shot.
+    """
+    lines = {row.get("line_id"): row for row in plan.get("dialogue_lines") or []}
+    result = {}
+    for scene in plan.get("scenes") or []:
+        sid = scene.get("scene_id")
+        if scene_id and sid != scene_id:
+            continue
+        blocking = scene.get("blocking") or {}
+        states = sorted(
+            blocking.get("state_timeline") or [],
+            key=lambda row: row.get("at", 0),
+        )
+        events = []
+        for event in (scene.get("scene_timeline") or {}).get("dialogue_events") or []:
+            line = lines.get(event.get("line_id"), {})
+            start = event.get("start", 0)
+            state = None
+            for candidate in states:
+                if candidate.get("at", 0) <= start:
+                    state = candidate
+                else:
+                    break
+            actors = {
+                row.get("character_id"): row
+                for row in ((state or {}).get("characters") or [])
+                if row.get("character_id")
+            }
+            if not actors:
+                actors = {
+                    row.get("character_id"): row
+                    for row in blocking.get("initial_positions") or []
+                    if row.get("character_id")
+                }
+            events.append({
+                "event_id": event.get("event_id"),
+                "line_id": event.get("line_id"),
+                "scene_time": [start, event.get("end")],
+                "speaker": line.get("character_id") or event.get("character_id"),
+                "addressee": line.get("addressee_character_id"),
+                "listeners": list(line.get("listener_character_ids") or []),
+                "gaze_target": line.get("gaze_target_character_id"),
+                "gaze_exception_reason": line.get("gaze_exception_reason"),
+                "vocal_mode": line.get("vocal_mode"),
+                "blocking_state": state.get("state_id") if state else None,
+                "blocking": actors,
+            })
+        result[sid] = events
+    return result
 
 
 def sync_error(line, actions):
@@ -112,10 +224,13 @@ def timeline_errors(plan):
                 if line.get("overlap")=="none" and event["start"] < latest_end-1e-6:
                     fail(where, "G7 overlap=none contradicts overlapping dialogue; declare interruption or adjust clock")
                 latest_end=max(latest_end,event["end"])
-                if plan.get("audio_strategy","native_av")=="native_av" and any(
+                line_route = (audio_decision.resolve(plan).get("line_routes") or {}).get(
+                    event["line_id"], {}
+                )
+                if line_route.get("timing_policy") != "measured_audio" and any(
                     event["start"] < j["scene_time_range"][1]-1e-6 < event["end"]-1e-6
                     for j in scene["jobs"]):
-                    fail(where, "G7 native dialogue crosses Job boundary; move cut, split at natural pause or use dialogue_drive")
+                    fail(where, "G7 dialogue without measured external audio crosses Job boundary; move cut, split at natural pause or use external measured audio")
             conflict = sync_error(event, actions)
             if conflict:
                 fail(where, f"G7 {conflict}")
@@ -196,6 +311,7 @@ def timeline_errors(plan):
             for sref in event.get("sound_refs") or []:
                 if sref not in sound_ids:
                     fail(where, f"unknown vfx sound_ref {sref}")
+    errors.extend(dialogue_relation_errors(plan))
     return errors
 
 
@@ -248,7 +364,10 @@ def drama_review_targets(plan):
                     for field, values in (("jobs", row["jobs"]), ("line_ids", [row["line_id"]]),
                                           ("profiles", [row["voice_profile_id"]])):
                         voice[field].extend(v for v in values if v and v not in voice[field])
-    return dict(audio_strategy=plan.get("audio_strategy", "native_av"),
+    decision = audio_decision.resolve(plan)
+    return dict(audio_strategy=decision.get("strategy"),
+                audio_plan=decision,
+                dialogue_ledger=scene_dialogue_ledger(plan),
                 speaker_counts={actor: sum(x.get("character_id") == actor for x in lines.values())
                                 for actor in dict.fromkeys(x.get("character_id") for x in lines.values())
                                 if actor},

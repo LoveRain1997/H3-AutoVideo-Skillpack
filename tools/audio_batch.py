@@ -10,6 +10,7 @@ import subprocess
 import time
 import uuid
 
+import audio_decision
 import audio_production as audio
 import resource_runtime
 from resource_runtime import ace_session
@@ -136,17 +137,27 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds
 
 
 def requests(plan):
-    strategy = plan.get("audio_strategy", "native_av")
-    if strategy not in ("native_av", "dialogue_drive"):
-        raise ValueError("当前声音策略不支持整集制作")
-    if strategy == "dialogue_drive":
-        for line in plan.get("dialogue_lines", []):
-            yield dict(
-                kind="dialogue",
-                backend="index",
-                line=line["line_id"],
-                asset=line.get("audio_asset_id"),
-            )
+    decision = audio_decision.resolve(plan)
+    if decision["state"] != "READY":
+        # Sound/music layers are independent of dialogue casting.  A plan with
+        # no spoken lines may still preview external SFX/music before the
+        # audio director fills in the (empty) dialogue plan.
+        if not (decision["state"] == "NEEDS_AUDIO_DESIGN" and not plan.get("dialogue_lines")):
+            raise ValueError(decision["next_step"])
+    strategy = decision["strategy"]
+    new_production_plan = (
+        "audio_production_plan" in plan and plan.get("audio_production_plan") is not None
+    )
+    for line in plan.get("dialogue_lines", []):
+        route = (decision.get("line_routes") or {}).get(line["line_id"], {})
+        if route.get("production_route") != "index_tts":
+            continue
+        yield dict(
+            kind="dialogue",
+            backend="index",
+            line=line["line_id"],
+            asset=line.get("audio_asset_id"),
+        )
     previous = {}
     for scene in plan.get("scenes", []):
         following = {}
@@ -176,6 +187,12 @@ def requests(plan):
                     or item.get("source")
                     or str(i)
                 )
+                route = None
+                if new_production_plan:
+                    route_row = audio_decision.layer_route(plan, layer, label, item)
+                    route = route_row.get("production_route") if route_row else None
+                    if route == "h3_native":
+                        continue
                 start = item.get("start", item.get("entry", 0))
                 stop = item.get("end", item.get("exit", duration))
                 span = round(stop - start, 6)
@@ -188,6 +205,24 @@ def requests(plan):
                     backend="ace" if kind == "music" else "moss",
                     asset=aid,
                 )
+                if new_production_plan:
+                    row["route"] = route
+                    if route is None:
+                        row["error"] = (
+                            f"{label}: 未声明非对白事件路线；请在 audio_production_plan."
+                            f"{'music_events' if kind == 'music' else 'sound_events'} "
+                            f"显式选择 production_route"
+                        )
+                    elif route in ("external_asset", "audio_lock") and not aid:
+                        row["error"] = f"{label}: {route} 路线需绑定已审 audio_asset_id"
+                    elif route == "moss_sfx" and kind == "music":
+                        row["error"] = f"{label}: moss_sfx 路线不能用于音乐事件"
+                    elif route == "ace_music" and kind != "music":
+                        row["error"] = f"{label}: ace_music 路线只能用于音乐事件"
+                    elif route == "moss_sfx":
+                        row["backend"] = "moss"
+                    elif route == "ace_music":
+                        row["backend"] = "ace"
                 slot = (layer, label)
                 if not aid and item.get("continue_from_previous"):
                     candidates = previous.pop(slot, [])
@@ -236,6 +271,19 @@ def produce(root, args):
     path = audio.local(root, audio.PLAN)
     fingerprint = audio.assets._sha256_file(path)
     plan = audio.read(path)
+    decision = audio_decision.resolve(plan)
+    if decision["state"] != "READY" and not (
+        decision["state"] == "NEEDS_AUDIO_DESIGN" and not plan.get("dialogue_lines")
+    ):
+        return dict(
+            queue_order=[],
+            min_free_mb=args.min_free_mb,
+            status=decision["state"],
+            blockers=decision["blockers"],
+            items=[],
+            unique_pending=0,
+            batches=[],
+        )
     rows = [
         r for r in requests(plan) if not args.backend or r["backend"] in args.backend
     ]

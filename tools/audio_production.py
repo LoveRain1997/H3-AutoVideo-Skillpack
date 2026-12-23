@@ -17,6 +17,7 @@ from decimal import Decimal
 
 import asset_manager as assets
 import ace_adapter
+import audio_decision
 import resource_runtime
 
 RATE = 48000
@@ -309,10 +310,62 @@ def voice(root, plan, line):
     if len(profiles) != 1 or profiles[0]["character_id"] != line["character_id"]:
         raise ValueError("音色与角色不一致")
     profile = profiles[0]
-    path, row = audio_file(root, profile["reference_audio_id"], "voice_sample")
+    reference = profile.get("reference_audio_id")
+    if not reference:
+        route = (audio_decision.resolve(plan).get("voice_routes") or {}).get(
+            line["character_id"], {}
+        )
+        reference = route.get("reference_audio_id")
+    if not reference:
+        raise ValueError(
+            "音色样本缺失：voice_profiles 与 audio_production_plan.voice_profiles "
+            "均未提供 reference_audio_id"
+        )
+    path, row = audio_file(root, reference, "voice_sample")
     if row["source"]["character_id"] != line["character_id"]:
         raise ValueError("音色授权角色不一致")
     return profile, path, row
+
+
+def delivery_prompt(line):
+    """Translate explicit vocal direction into an IndexTTS natural-language cue.
+
+    The plan's ``delivery`` is authoritative; this mapping only restates the
+    declared values and never invents an emotion or performance not in the plan.
+    """
+    delivery = line.get("delivery") or {}
+    emotion = str(delivery.get("emotion") or "").strip()
+    if not emotion:
+        return None
+    labels = {
+        "intensity": {"low": "克制", "medium": "适中", "high": "强烈"},
+        "pace": {"slow": "偏慢", "measured": "平稳", "fast": "偏快"},
+        "breath": {
+            "controlled": "呼吸平稳",
+            "audible": "呼吸可闻",
+            "labored": "呼吸费力",
+            "held": "屏息克制",
+        },
+        "volume": {
+            "whisper": "耳语",
+            "low": "轻声",
+            "conversational": "日常音量",
+            "raised": "提高音量",
+            "shout": "喊叫",
+        },
+    }
+    details = []
+    for key, table in labels.items():
+        value = delivery.get(key)
+        if value in table:
+            details.append(
+                f"情绪{table[value]}" if key == "intensity" else table[value]
+            )
+    articulation = str(delivery.get("articulation") or "").strip()
+    if articulation:
+        details.append(articulation)
+    text = emotion if not details else f"{emotion}；" + "，".join(details)
+    return text[:512]
 
 
 def index_language(value):
@@ -373,9 +426,8 @@ def checked_dialogue(root, plan, line, aid):
 
 def direct(root, plan):
     """Read a draft before jobs or final timing exist. Never infer artistic intent."""
-    strategy = plan.get("audio_strategy", "native_av")
-    if strategy not in ("native_av", "voice_reference", "dialogue_drive"):
-        raise ValueError("未知 audio_strategy")
+    decision = audio_decision.resolve(plan)
+    strategy = decision["strategy"]
     cfg_path = local(root, "task/build-config.json")
     cfg = read(cfg_path) if cfg_path.is_file() else {}
     from reading_receipt import locked_platform
@@ -398,7 +450,8 @@ def direct(root, plan):
         spoken = [line for line in lines if line.get("voice_profile_id") == vid]
         if any(line["character_id"] != speaker for line in spoken):
             raise ValueError(f"{vid}: 发声角色不一致")
-        selected = profile.get("reference_audio_id")
+        route = decision["voice_routes"].get(speaker) or {}
+        selected = profile.get("reference_audio_id") or route.get("reference_audio_id")
         available = [
             a["asset_id"]
             for a in assets_now
@@ -410,6 +463,9 @@ def direct(root, plan):
             character_id=speaker,
             language=profile.get("language"),
             description=profile.get("voice_description"),
+            production_route=route.get("production_route"),
+            identity_requirement=route.get("identity_requirement"),
+            voice_status=route.get("status"),
             selected=selected,
             registered=available,
             lines=[line["line_id"] for line in spoken],
@@ -435,71 +491,114 @@ def direct(root, plan):
             if engine == "tela" and transport == "cli"
             else "需确认 Tela CLI，禁止自动切换引擎"
         ),
-        "voice_reference": "未验证，禁止以对白驱动代替",
+        "voice_reference": "未验证，禁止以对白驱动代替；能力证据为 SUPPORTED 后才可执行",
+        "mixed": "按角色/逐事件混合路线；未验证能力与跨路线冲突会阻断，不静默降级",
     }
+    new_production_plan = (
+        "audio_production_plan" in plan and plan.get("audio_production_plan") is not None
+    )
     layers = []
     for scene in plan.get("scenes", []):
         direction = scene.get("audio_direction") or {}
         timeline = scene.get("scene_timeline") or {}
-        for kind, backend, items in [
-            ("sfx", "moss", timeline.get("sound_events", [])),
-            ("ambience", "moss", direction.get("ambience_beds", [])),
+        for layer, kind, backend, items in [
+            ("sound_events", "sfx", "moss", timeline.get("sound_events", [])),
+            ("ambience_beds", "ambience", "moss", direction.get("ambience_beds", [])),
+            ("diegetic_music", "music", "ace", direction.get("diegetic_music", [])),
             (
+                "non_diegetic_score",
                 "music",
                 "ace",
-                direction.get("diegetic_music", [])
-                + (
-                    [direction["non_diegetic_score"]]
-                    if direction.get("non_diegetic_score")
-                    else []
-                ),
+                [direction["non_diegetic_score"]]
+                if direction.get("non_diegetic_score")
+                else [],
             ),
         ]:
             for i, item in enumerate(items):
-                layers.append(
-                    dict(
-                        scene_id=scene["scene_id"],
-                        kind=kind,
-                        event=item.get("event_id")
-                        or item.get("bed_id")
-                        or item.get("source")
-                        or i,
-                        selected=item.get("audio_asset_id"),
-                        candidate=backend if item.get("production_prompt") else None,
-                        source="asset"
-                        if item.get("audio_asset_id")
+                label = (
+                    item.get("event_id")
+                    or item.get("bed_id")
+                    or item.get("source")
+                    or i
+                )
+                aid = item.get("audio_asset_id")
+                prompt = item.get("production_prompt")
+                route = None
+                if new_production_plan:
+                    route_row = audio_decision.layer_route(plan, layer, label, item)
+                    route = route_row.get("production_route") if route_row else None
+                    can_generate = route in ("moss_sfx", "ace_music")
+                    source = (
+                        "asset"
+                        if aid
                         else "external"
-                        if item.get("production_prompt")
+                        if can_generate and prompt
+                        else "native"
+                        if route == "h3_native"
+                        else "decision_required"
+                    )
+                    candidate = (
+                        "moss"
+                        if can_generate and prompt and route == "moss_sfx"
+                        else "ace"
+                        if can_generate and prompt and route == "ace_music"
+                        else None
+                    )
+                else:
+                    source = (
+                        "asset"
+                        if aid
+                        else "external"
+                        if prompt
                         else "native"
                         if strategy == "native_av"
-                        else "check_final_mix",
+                        else "decision_required"
+                        if decision["state"] != "READY"
+                        else "check_final_mix"
                     )
+                    candidate = backend if prompt else None
+                row = dict(
+                    scene_id=scene["scene_id"],
+                    kind=kind,
+                    event=label,
+                    selected=aid,
+                    candidate=candidate,
+                    source=source,
                 )
+                if new_production_plan:
+                    row["route"] = route
+                layers.append(row)
     from drama_timeline import drama_review_targets
     shared = drama_review_targets(plan)["cross_job_voices"]
+    next_step = (
+        decision["next_step"]
+        if decision["state"] != "READY"
+        else "复核引擎与策略，不可自动改锁"
+        if strategy == "voice_reference"
+        or (
+            strategy == "dialogue_drive"
+            and (not lines or engine != "tela" or transport != "cli")
+        )
+        else "跨段原生声画未锁音色。需固定声线时先确认 Tela CLI 对白驱动、批准样本与逐句音轨；保留原生则逐角色跨段对听。"
+        if strategy == "native_av" and shared
+        else "原生声画，无需外部配音。试音建议只用于角色设计。"
+        if strategy == "native_av"
+        else "确认并绑定试音样本"
+        if any(x["action"] != "REUSE" for x in requests)
+        else "登记并绑定已审对白，或授权后使用 IndexTTS 制作候选"
+        if any(not x.get("audio_asset_id") for x in lines)
+        else "运行 audio timing 复核台词与动作时间轴"
+    )
     return dict(
         cross_job_voices=shared,
         layers=layers,
-        next_step=(
-            "复核引擎与策略，不可自动改锁"
-            if strategy == "voice_reference"
-            or (
-                strategy == "dialogue_drive"
-                and (not lines or engine != "tela" or transport != "cli")
-            )
-            else "跨段原生声画未锁音色。需固定声线时先确认 Tela CLI 对白驱动、批准样本与逐句音轨；保留原生则逐角色跨段对听。"
-            if strategy == "native_av" and shared
-            else "原生声画，无需外部配音。试音建议只用于角色设计。"
-            if strategy == "native_av"
-            else "确认并绑定试音样本"
-            if any(x["action"] != "REUSE" for x in requests)
-            else "登记并绑定已审对白，或授权后使用 IndexTTS 制作候选"
-            if any(not x.get("audio_asset_id") for x in lines)
-            else "运行 audio timing 复核台词与动作时间轴"
-        ),
+        audio_plan=decision,
+        blockers=decision["blockers"],
+        warnings=decision["warnings"],
+        next_step=next_step,
         engine_reasons=lock.get("reasons", []),
         strategy=strategy,
-        explicit="audio_strategy" in plan,
+        explicit=decision["explicit"],
         engine=engine,
         transport=transport,
         options=routes,
@@ -519,6 +618,7 @@ def decode_audio(source, path):
 
 def timing(root, plan):
     """Measure the same PCM used for mixing, even before Job segmentation."""
+    decision = audio_decision.resolve(plan)
     events = {}
     for scene in plan.get("scenes", []):
         for ev in (scene.get("scene_timeline") or {}).get("dialogue_events", []):
@@ -534,9 +634,23 @@ def timing(root, plan):
         for i, line in enumerate(plan.get("dialogue_lines", [])):
             lid = line["line_id"]
             unique_line(plan, lid)
-            row = dict(line_id=lid, status="NEEDS_RECORDING")
+            route = (decision.get("line_routes") or {}).get(lid, {})
+            timing_policy = route.get("timing_policy")
+            row = dict(
+                line_id=lid,
+                production_route=route.get("production_route"),
+                timing_policy=timing_policy,
+                status="NEEDS_RECORDING",
+            )
             rows.append(row)
             if not line.get("audio_asset_id"):
+                if timing_policy == "performance_driven":
+                    row.update(
+                        status="NATIVE"
+                        if route.get("production_route") == "h3_native"
+                        else "PERFORMANCE_SYNC"
+                    )
+                    row["needs_measured_audio"] = False
                 continue
             source = checked_dialogue(root, plan, line, line["audio_asset_id"])
             count = decode_audio(source, Path(tmp) / f"{i}.wav")
@@ -559,7 +673,9 @@ def timing(root, plan):
     return dict(
         sample_rate=RATE,
         lines=rows,
-        needs_revision=any(r["status"] != "FITS" for r in rows),
+        needs_revision=any(
+            r["status"] not in ("FITS", "NATIVE", "PERFORMANCE_SYNC") for r in rows
+        ),
     )
 
 
@@ -925,13 +1041,28 @@ def compose(root, plan, create=False):
 
 
 def drive_tracks(root, plan, cfg):
-    strategy = plan.get("audio_strategy", "native_av")
+    decision = audio_decision.resolve(plan)
+    if decision["state"] != "READY":
+        raise ValueError(decision["next_step"])
+    strategy = decision["strategy"]
     if strategy == "voice_reference":
         raise ValueError("音色参考未验证，不能用完整音频直驱冒充")
     if strategy == "native_av":
         return {}
+    if strategy == "mixed":
+        native_lines = [
+            line_id
+            for line_id, row in decision["line_routes"].items()
+            if row.get("production_route") == "h3_native"
+        ]
+        if native_lines:
+            raise ValueError(
+                "混合声音路线包含 H3 原生对白（"
+                + "、".join(sorted(native_lines))
+                + "）；当前 compose 只能编译整片外部对白，不能把原生对白混入强制音轨，请按 Scene/Job 拆分路线后再编译"
+            )
     if (
-        strategy != "dialogue_drive"
+        strategy not in ("dialogue_drive", "mixed")
         or cfg.get("engine") != "tela"
         or (cfg.get("execution_policy") or {}).get("tela_transport", "cli") != "cli"
     ):
@@ -970,7 +1101,7 @@ def prepare(root, args, plan=None):
             plan = read(local(root, PLAN))
         line = unique_line(plan, args.line)
         profile, path, row = voice(root, plan, line)
-        emotion = args.prompt or (line.get("delivery") or {}).get("emotion")
+        emotion = args.prompt or delivery_prompt(line)
         request = dict(
             spk_audio_prompt=str(path),
             text=line["text"],
@@ -1920,7 +2051,8 @@ def mux(root, folder, doc, video):
             doc["jobs"]
         ):
             raise ValueError("画面顺序或工程类型与母轨不符")
-        if read(root / PLAN).get("audio_strategy") == "dialogue_drive":
+        resolved_strategy = audio_decision.resolve(read(root / PLAN)).get("strategy")
+        if resolved_strategy in ("dialogue_drive", "mixed"):
             for scene in scenes:
                 jid = scene["id"]
                 expected = doc["tracks"].get(jid)

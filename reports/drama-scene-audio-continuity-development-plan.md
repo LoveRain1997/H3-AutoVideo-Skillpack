@@ -96,7 +96,7 @@ P1 如有实际需求，扩展现有时间映射以区分剧情/生成/采用区
 ## 12. Rev2：独立 TTS 与双引擎音频直驱（最新决策，冲突处以本节为准）
 
 ### 12.1 产品路线
-保留三种项目级声音策略：native_av（H3 原生声画）、voice_reference（H3 预生成音色后参考）、dialogue_drive（独立 TTS 生成对白，H3 音频直驱）。专业配音路线优先开发，不强制旧项目迁移。所有需要发声的角色默认先用 H3 生成并确认音色；同一权威样本供 TTS 克隆和 H3 音色参考，禁止无授权换声。用户选择或导演基于实际能力建议策略；锁定后不静默切换引擎或声音策略。
+不再以单一项目级策略为默认。采用 Voice Identity First：先为每个角色选角、试音、建立唯一 Voice Profile（base/variant，状态机 CANDIDATE→VALIDATED→LOCKED/FROZEN，换声走 MIGRATION 新版本），再在 `audio_production_plan` 中逐角色、逐台词事件独立选择 `index_tts` / `h3_native` / `h3_voice_reference` / `audio_lock`，同一作品可混合。取消无设计依据时静默默认 `native_av`；`h3_voice_reference` 与 `audio_lock` 未实测前标记 `UNVERIFIED` 并阻断。旧计划仍可显式声明 `audio_strategy`，但不再继承默认值。用户选择或导演基于实际能力决定路线；锁定后不静默切换引擎或声音策略。对白同时采用 Speaker / Addressee / Listener / Gaze Target / Blocking 五维关系模型与 Scene 账本对账，防止台词错配、受话人错误与站位互换。
 
 ### 12.2 TTS 选型与研究索引
 | 项目 | 取舍 |

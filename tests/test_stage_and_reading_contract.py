@@ -201,9 +201,11 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             probe = project_cli._drama_audio_probe(root)
             self.assertEqual(probe["status"], "READ")
             self.assertEqual(probe["contract"]["state"], "PASS")
-            self.assertEqual(probe["direct"]["strategy"], "native_av")
+            self.assertIsNone(probe["direct"]["strategy"])
+            self.assertFalse(probe["direct"]["explicit"])
+            self.assertIn("先完成逐角色声音路线", probe["direct"]["next_step"])
             self.assertTrue(probe["timing"]["needs_revision"])
-            self.assertEqual(probe["produce"]["status"], "PREVIEW")
+            self.assertEqual(probe["produce"]["status"], "NEEDS_AUDIO_DESIGN")
             self.assertEqual(plan.read_bytes(), before)
 
     def test_drama_storyboard_probe_prepares_packets_without_generation(self):

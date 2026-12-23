@@ -500,8 +500,20 @@ def main(argv: list[str] | None = None) -> int:
                 count=len(seg.get("ref_assets") or [])+len(seg.get("ref_files") or [])
                 for issue in drama_binding.picture_errors(body,count,[]):
                     aud.error("E_DRAMA_PICTURE",loc,issue)
+        import audio_decision
+        decision = audio_decision.resolve(plan)
+        routes = {
+            row.get("production_route")
+            for row in (decision.get("line_routes") or {}).values()
+            if isinstance(row, dict)
+        }
+        native = bool(
+            plan.get("audio_strategy") == "native_av"
+            or routes & {"h3_native", "h3_voice_reference"}
+            or (not decision.get("explicit") and not routes)
+        )
         audit_voice_prompt(body, expected, voice_by_id, aud, loc,
-                           native=plan.get("audio_strategy", "native_av") == "native_av")
+                           native=native)
         # 1b Ref2VA craft（guide §3/§4.2/§5/§6 的可机检规则）
         audit_ref2va_craft(body, expected, aud, loc)
         stats.append({
