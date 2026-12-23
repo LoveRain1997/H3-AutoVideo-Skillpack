@@ -39,7 +39,7 @@
 
 普通预演静帧与正式条件分离。动作时刻、运行时参考及局部恢复详见 [分镜执行](IMAGE_GEN.md)。图片授权不扩展至视频。分镜机器检查通过即自动登记有效资产与参考绑定；用户可随时打开只读画布查看，自主决定是否对某个镜头提出修改意见，查看与否都不影响任务继续推进；用户提出修改时只返修受影响镜头。
 
-**统一专业分镜线稿边界**：原创与翻拍共用 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 的审核线稿规范；翻拍必须先保留真实抽帧再转线稿，不得用原片截图冒充线稿或让 AI 重画原片。线稿默认 960×540。正式线稿默认按 Shot 用 `h3av assets add --kind storyboard_lineart` 登记并写入 `reference-map.json`（`role: camera_composition`，`effective_scope` 对应 Job），作为 H3 镜头/站位控制软参考：只约束机位、景别、透视、人物站位与前景遮挡，禁止继承线稿画风、纸张、标注与箭头；动作、表情、道具与外观仍以提示词和身份/场景/道具权威为准。线稿不写入静帧预演回执，不冒充 hero still、首尾帧或身份权威；参考槽不足时优先保留镜头线稿并在导演层合并或移除次要图，不得静默丢线稿。
+**三层分镜与线稿主流程**：第一层专业分镜线稿是普通分镜审阅的默认必需产物，原创与翻拍共用 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 规范；翻拍必须先保留真实抽帧再转线稿，不得用原片截图冒充线稿或让 AI 重画原片。线稿默认 960×540，全部计划 Shot 按 `<shot_id>` 用 `h3av assets add --kind storyboard_lineart --id LINEART-<shot_id>` 登记后，运行 `h3av image --project P preview --source lineart --execute` 自动拼版、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，不等待人工确认，也不为普通分镜审阅调用 Qwen 写实静帧；缺稿返回 `REPAIR_LINEART`，不得静默回退旧静帧。第二层真实画面锚点（原始抽帧、身份/场景参考、真实首尾帧、动作时刻与舞蹈 `keyframe_shots`）按需用 `preview --source still --execute`，线稿不冒充 hero still、关键帧或身份权威。第三层 H3 输入自动编译：线稿按 Shot 写入 `reference-map.json`（`role: camera_composition`，`effective_scope` 对应 Job），作为镜头/站位控制软参考，只约束机位、景别、透视、人物站位与前景遮挡，禁止继承线稿画风、纸张、标注与箭头；动作、表情、道具与外观仍以提示词和身份/场景/道具权威为准。参考槽不足时优先保留镜头线稿并在导演层合并或移除次要图，不得静默丢线稿。
 
 ## 工作流与窗口
 

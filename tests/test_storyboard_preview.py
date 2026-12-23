@@ -977,5 +977,70 @@ class PlanFirstStoryboardTests(unittest.TestCase):
                                 for _, packet in rows))
 
 
+class LineartStoryboardTests(unittest.TestCase):
+    """Layer 1: professional storyboard lineart is a formal preview asset, not a Qwen still."""
+
+    def _root(self, root):
+        project = make_project(root)
+        root.joinpath("task/drama").mkdir(parents=True, exist_ok=True)
+        plan = {"scenes": [
+            {"scene_id": "S01", "shots": [{"shot_id": "SC01-SH01"}, {"shot_id": "SC01-SH02"}],
+             "jobs": [{"job_id": "S01", "shot_refs": ["SC01-SH01", "SC01-SH02"]}]},
+            {"scene_id": "S02", "shots": [{"shot_id": "SC01-SH03"}],
+             "jobs": [{"job_id": "S02", "shot_refs": ["SC01-SH03"]}]},
+        ]}
+        (root / "task/drama/drama-plan.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        assets = []
+        for i, sid in enumerate(("SC01-SH01", "SC01-SH02", "SC01-SH03"), 1):
+            rel = f"assets/images/{sid}.png"
+            write_png(root / rel, 960, 540, (20 * i, 30, 40))
+            assets.append({"asset_id": f"LINEART-{sid}", "kind": "storyboard_lineart", "media": "image",
+                           "path": rel, "sha256": sha(root / rel), "mime": "image/png"})
+        (root / "assets/manifest.json").write_text(
+            json.dumps({"schema_version": "asset-manifest/v1", "assets": assets}, ensure_ascii=False), encoding="utf-8")
+        return project
+
+    def test_lineart_is_default_formal_preview_without_image_generation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            with mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("Qwen must not run")):
+                plan = sp.preview_stage(root, project, source="auto")
+                self.assertEqual(plan["action"], "READY_LINEART")
+                self.assertEqual(plan["source"], "storyboard_lineart")
+                done = sp.preview_stage(root, project, execute=True, source="lineart")
+            self.assertEqual(done["action"], "READY")
+            self.assertEqual(done["stills"], 0)
+            self.assertEqual(done["shot_count"], 3)
+            self.assertEqual(len(done["pages"]), 1)
+            self.assertTrue((root / "previews/storyboard/review/storyboard-canvas.html").is_file())
+            self.assertFalse((root / "previews/storyboard/production/renders").exists())
+            receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
+            self.assertEqual(receipt["asset_kind"], "storyboard_lineart")
+            self.assertEqual(receipt["validation"]["status"], "PASS")
+            self.assertEqual(receipt["validation"]["asset_kind"], "storyboard_lineart")
+            self.assertIn("lineart_assets", receipt["validation"]["checks"])
+            self.assertNotIn("review", receipt)
+            self.assertEqual([s["asset_id"] for s in receipt["shots"]],
+                             ["LINEART-SC01-SH01", "LINEART-SC01-SH02", "LINEART-SC01-SH03"])
+            self.assertEqual(sp.approved_errors(root), [])
+            # Auto-recovery restores a deleted receipt from the valid lineart board.
+            (root / sp.APPROVED_PATH).unlink()
+            recovered = sp.preview_stage(root, project, execute=True, source="auto")
+            self.assertEqual(recovered["action"], "READY")
+            self.assertFalse(recovered["generated"])
+            self.assertEqual(sp.approved_errors(root), [])
+            # Missing lineart is an explicit repair action, never a silent Qwen fallback.
+            manifest = json.loads((root / "assets/manifest.json").read_text(encoding="utf-8"))
+            manifest["assets"] = manifest["assets"][:-1]
+            (root / "assets/manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            missing = sp.preview_stage(root, project, execute=True, source="lineart")
+            self.assertEqual(missing["action"], "REPAIR_LINEART")
+            self.assertEqual(missing["missing"][0]["shot_id"], "SC01-SH03")
+            # Wrong shot binding is a machine error, not an approval.
+            receipt["shots"][0]["asset_id"] = "LINEART-SC01-SH02"
+            self.assertIn("E_STORYBOARD_LINEART_BINDING", [i["code"] for i in sp.validate_manifest(root, receipt)])
+
+
 if __name__ == "__main__":
     unittest.main()
