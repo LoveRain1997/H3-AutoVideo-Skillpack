@@ -37,6 +37,13 @@ non_diegetic_music:
 - 不混用字段族；准确使用 `<Picture 1>`、`<Video 1>`、`<Audio 1>`、`<Subject 1>`，只引用实际绑定槽位。Subject 一人一号，定义用冒号或 is / supplies，不用等号。参考权威以实际 reference-map 及解析为准，身份/服装/场景锁定不重描述、不擅自修改。
 - 普通 Picture 是软参考，原生 first_frame/last_frame 按真实 frame_conditions；不要把普通图写成硬首帧。普通段间图像继承与真实连续生成链分开。
 - **专业分镜线稿的 H3 识别**：当输入是黑白 storyboard line art 时，按官方 Full-Reference 语义把实际绑定的 <Picture N> 明确声明为 storyboard/shot-planning reference，并逐一写清映射到哪些 [Shot N]、提供哪些规划信息（panel 顺序、景别、视点、主体位置、屏幕方向、blocking、摄影机运动箭头）。多格按“从左到右、从上到下”解释，编号必须与实际图片顺序一致。明确它不是目标视频的实际首帧/尾帧，不是身份、服装或场景权威，不是精确时间码关键帧；正文仍按 Shot 时间轴描述真实动作过程。除非用户明确要求线稿成片，否则声明目标输出为项目指定的最终介质（例如 live-action cinematic footage），只吸收线稿的导演规划信息，不复刻铅笔线、纸纹、分格边框、白边、箭头、编号、文字注释或整张分镜版式。不要写“模型会逐格复现”。
+  示例措辞（Picture 编号和 Shot 映射必须替换为实际绑定，不得照抄示例编号）：
+
+  ```text
+  <Picture 3> is a black-and-white professional storyboard line-art reference for [Shot 1] and [Shot 2]. Read its panels from left to right and top to bottom. It defines the planned shot order, framing, camera viewpoint, subject placement, screen direction and blocking. Solid arrows indicate subject movement; dashed arrows indicate camera movement.
+  ```
+
+  后续 Shot 正文继续使用正常 H3 时间轴，写清每镜实际动作、状态变化和摄影过程。官方依据：[MiniMax H3 Full-Reference Mode Guide](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md) §2.2 允许 Picture 作为 storyboard/shot-planning reference，并要求说明映射的 Shot 与提供的规划信息；§2.3 将 Video 用于源视频剪辑、运镜、节奏和时间结构。**官方文档没有承诺专门的线稿识别保证**，因此线稿可读性和提示词遵循程度仍需用真实 H3 对照实验验证。
 - **翻拍线稿与源视频分工**：由源视频抽帧转换的线稿只作为对应镜头的规划/构图摘要；源视频本身用 <Video N> 提供经授权的原片时间结构、剪辑节奏和摄影运动证据；需要具体画面锚点时另用原始未线稿化 <Picture N>，并准确声明它是首帧/关键帧/尾帧还是普通参考。不可把线稿化抽帧伪装成原始视频，也不可仅凭单张抽帧声称掌握运镜。
 - 动作分镜参考（`action_storyboard`，按当前参考映射实际编译出的 `<Picture N>` 写，不写死图号）：写明它是有序动作规划参考——面板从左到右、从上到下读作同一动作链的连续时刻；只用于身体力学、战斗间距、兵器/部件轨迹、接触关系与受击/反作用姿态；重复出现的人物是同一主体在不同时刻，不是新角色；不复制宫格布局、分格、静态姿势或重复兵器；单张关键接触图不是另一把武器或另一个角色；每个动作发生时刻由本段正文时间轴决定。它是软参考，不是硬首帧，也不是身份/服装/场景权威；不要把“已传入动作宫格”写成“模型会逐格复现”。
 - 武打、特效与特摄正文：`build_drama_job_context` 会把 Scene 的 `combat_events`/`vfx_events` 按 Job 窗口切片成 Job 本地时间；正文按该派生时间轴写清每一镜的攻防接触点、受力反馈、结果，以及特效的来源、层次、附着对象、遮挡与衰减。兵器/关键实体数量与持有手每镜守恒（参考图或动作宫格不授予额外武器）；机甲/机体写清部件与损伤延续。世界规则按导演已声明的执行（轻功/魔导/机甲惯性/特摄爆炸），不套默认物理。
