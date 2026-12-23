@@ -22,6 +22,8 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 按交付终点查 [路线表](AGENT_ROUTE_GUIDE.md)。模糊输入由 `skills/intent-router/SKILL.md` 分流。视频工程以 `agent_head.director` 指示的导演为主，阅读其完整执行卡。先试演全片，重要段落比较持续观看、场面调度与剪辑的实际得失，再分镜分段。专业参考用于解决具体问题，尊重用户锁定与原始素材权威。
 
+原创与翻拍共用统一专业分镜线稿审核层时查 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)：原创依导演 Shot Timeline 画线稿，翻拍先抽真实视频帧再转线稿，默认 960×540；线稿只用于审核，不自动进入 H3 人物、镜头或首帧控制。
+
 ## 阶段恢复与执行
 
 日常推进统一用 `task advance P [--until STAGE] [--file 设计输入.json] --json`：提交创作输入后，CLI 自动完成设计事务、确定性派生、阶段检查和上下文准备，直到遇到需要创作设计、提示词编写、来源阅读、独立审核、依赖处理或用户授权的节点才停止。停止结果里的 `task` 直接给出当前目标、所需产物、必要来源上下文、问题与下一步命令，先读 `task`，不需要再额外执行一次 `task next`。只读恢复或补读长文时再用 `task next P --json --brief` 与 `section_queries`。按 `stop_reason` 补足创作、来源或独立审核，不为每份 JSON 新写生成脚本。返修与预检见 [批量设计与阶段推进](USAGE.md#批量设计与阶段推进)。

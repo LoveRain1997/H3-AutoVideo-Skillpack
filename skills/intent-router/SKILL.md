@@ -21,6 +21,7 @@ description: Identify the user's intended deliverable and select story developme
 | 小说只改编剧本 | story-developer 交付完整剧本即停，不进入视频工程 |
 | 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → drama-director 统一整集设计，原文事实与选角按需查 novel-to-assets |
 | 参考视频反推、复刻动作、换人或动作迁移 | motion_transfer → video-reverse：全部源视频逐个分析、联合分析、统一迁移方案，再编译全部提示词 |
+| 原创/翻拍的统一专业分镜线稿审核 | storyboard-lineart：原创依导演 Shot Timeline，翻拍先真实抽帧再转线稿；默认 960×540，只读画布审核，不自动进入 H3 控制输入 |
 | 仅定妆/场景/道具图片或图片分析 | image_only → asset-art-director 或只分析，按交付目标停止 |
 | 视觉小说、可点击分支、互动阅读、存档 | galgame → galgame-director / runtime，独立 galgame.json 与 launcher |
 | 多领域交付、明确项目化管理 | creative_os → creative-orchestrator，使用共享 Core |
@@ -33,6 +34,7 @@ description: Identify the user's intended deliverable and select story developme
 - 视频工程按现有项目入口登记 mode 与交付范围 design_only/prompts/build/generate；已有工程先 inspect，不重建或切换引擎。纯设计、提示词、反推报告、图片、Galgame 纯文本不判定视频执行引擎、不探测、不安装。
 - 真正视频执行前确定 ComfyUI 或 Tela，并保持工程引擎锁。按实际引擎、模型与 Job 需求决策，不凭自然语言直接推断某个节点、模板或模型。不因权重缺失自动切引擎。模型路线和 LoRA、采样在锁定引擎内按现有 DICI 处理；试跑和真实验收分开。
 - 分镜预演按 `IMAGE_GEN.md` 与 `AGENT_ROUTE_GUIDE.md` 的 scope 边界执行：`generate` 短剧按预演合同完成真实图片宫格与确认（`task/storyboard-preview.json`），不自动把预演图用于视频输入或首帧；`design_only`/`prompts` 不强制且不启动引擎，用户明确请求图片预览时按授权范围执行；舞蹈/Galgame 按现有需求。用户许可图片预演不等于视频生成授权。用户授权之外的下载、付费、覆盖和生成须明确确认。
+- 统一专业分镜线稿按 `skills/storyboard-lineart/SKILL.md` 处理，与上述 hero still 预演分开：原创从导演镜头计划画，翻拍从真实视频抽帧转线稿；默认 960×540、不超分；线稿不写入 `storyboard-preview.json`，不自动登记为 H3 参考或首帧。
 - 涉及导演设计时先读 `references/KNOWLEDGE_INDEX.md`：按实际路线加载 L1 导演判断，L2 技法按镜头需求选择，L3 风格/案例默认隔离（须项目 `knowledge_policy.select` 显式选择）；不要因为知识存在就默认全读。工作区、私人资料、真实输出与阶段合同使用根 SKILL.md 的流程。
 
 ## 详细原文索引
