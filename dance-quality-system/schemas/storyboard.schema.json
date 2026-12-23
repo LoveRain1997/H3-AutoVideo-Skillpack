@@ -353,6 +353,16 @@
               }
             }
           }
+        },
+        "music_interval": {
+          "$ref": "#/$defs/musicInterval"
+        },
+        "performance_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/performanceEvent"
+          },
+          "description": "可选：本段可观察的身体节奏事件（与 dance-composition 动作链和音乐拍点对齐），不设数量配额。"
         }
       }
     },
@@ -734,6 +744,16 @@
             "null"
           ],
           "description": "编舞舞句身份。同一非空 dance_phrase_id 的连续镜头优先放在一个连续 Job 内；确需跨 Job/跨 Segment 拆分时，后一个 Job 必须声明 continuity_mode / entry_preparation / continued_from 等真实连续性承接，由 entry_preparation 校验实际状态输入；没有声明承接才阻断。"
+        },
+        "music_interval": {
+          "$ref": "#/$defs/musicInterval"
+        },
+        "performance_events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/performanceEvent"
+          },
+          "description": "可选：本镜覆盖的身体节奏事件；与 motion_refs 一致，不用镜头运动替代身体事件。"
         }
       }
     },
@@ -1004,6 +1024,60 @@
           }
         }
       ]
+    },
+    "musicInterval": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "可选：音乐时间轴上的区间与事实摘要（如 start_s/end_s/bpm/beats/section/accents）。事实来自 music-analysis / cuts_manifest，不另建权威时间线；导演可在此声明本段听到的音乐事件。"
+    },
+    "performanceEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "time",
+        "description"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "time": {
+          "type": "number",
+          "minimum": 0,
+          "description": "段内相对时间（秒）。"
+        },
+        "end_time": {
+          "type": "number",
+          "minimum": 0
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "可见的身体事件：哪一拍发生什么身体动作/发力/停顿/反弹/方向切换。"
+        },
+        "body_mechanics": {
+          "type": "string",
+          "description": "可选：支撑、重心、躯干/四肢分工、速度与惯性。"
+        },
+        "energy": {
+          "type": "string",
+          "description": "可选：能量/力度变化（开放描述，不设枚举）。"
+        },
+        "motion_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^M[0-9]{2,}$"
+          },
+          "description": "关联 dance-composition 中的动作编号。"
+        },
+        "reference_event_id": {
+          "type": "string",
+          "description": "可选：参考分析中对应的动作事件 ID；只作证据链接。"
+        }
+      }
     }
   }
 }

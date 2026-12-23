@@ -142,6 +142,79 @@ class DirectorIntentContract(unittest.TestCase):
         for raw in invalid_intents:
             self.assertFalse(validator.is_valid(raw), raw)
 
+    def test_dance_rhythmic_intelligence_inputs(self):
+        base = {
+            "schema": "director-intent/v1",
+            "task_type": "dance",
+            "creative_mode": "reference_assisted",
+            "creative_goal": "40s anime-matched dance MV",
+            "style_brief": {"visual_style": "pink bedroom live-action"},
+            "dance_intent": {
+                "primary_style": "high-energy cute idol",
+                "secondary_styles": ["street stance", "playful character acting"],
+                "artistic_thesis": "playful collisions between cute costume and sharp body accents",
+                "performance_character": "confident, teasing, explosive on accents",
+            },
+            "rhythmic_direction": {
+                "density_development": [
+                    {"section": "intro", "direction": "clear accents with sudden holds"},
+                    "peak section: dense limb hits, body rebounds and direction changes on the beat grid",
+                ],
+                "body_language_priorities": ["hips and shoulders lead", "sharp wrist accents", "asymmetric weight shifts"],
+                "contrast_strategy": "freeze-rebound bursts against short low travelling phrases",
+            },
+            "visual_direction": {
+                "camera_language": "camera movement follows body accents, never substitutes for choreography",
+                "editing_language": "cut on accents and preserve complete dance phrases",
+                "shot_rhythm": {"rule": "cut density follows energy change, not a fixed count"},
+            },
+            "reference_inputs": [{
+                "reference_id": "ref_video_01",
+                "source_type": "reference_video",
+                "authority_scope": ["motion_rhythm", "cut_rhythm"],
+                "applicable_targets": ["SEG01", "SEG04"],
+                "confidence": "high",
+                "adaptation_status": "adopted",
+                "adopted_reason": "detected strong accent sync in peak group dance",
+                "rejected_reason": "",
+            }],
+        }
+        resolved = di.resolve_inline(base)
+        self.assertEqual(resolved["intent"]["creative_mode"], "reference_assisted")
+        self.assertEqual(resolved["intent"]["rhythmic_direction"]["body_language_priorities"][0],
+                         "hips and shoulders lead")
+        self.assertEqual(len(resolved["intent_sha256"]), 64)
+        changed = json.loads(json.dumps(base))
+        changed["rhythmic_direction"]["contrast_strategy"] = "slow continuous motion"
+        self.assertNotEqual(di.resolve_inline(base)["intent_sha256"],
+                            di.resolve_inline(changed)["intent_sha256"])
+
+        invalid_modes = [
+            {**base, "creative_mode": "reference_only"},
+            {**base, "dance_intent": "cute"},
+            {**base, "dance_intent": {"secondary_styles": [""]}},
+            {**base, "rhythmic_direction": {"density_development": 3}},
+            {**base, "visual_direction": {"camera_language": []}},
+            {**base, "reference_inputs": {}},
+            {**base, "reference_inputs": [{"reference_id": "x"}]},
+            {**base, "reference_inputs": [{"reference_id": "x", "source_type": "video",
+                                           "authority_scope": []}]},
+            {**base, "reference_inputs": [{"reference_id": "x", "source_type": "video",
+                                           "applicable_targets": [""]}]},
+        ]
+        for raw in invalid_modes:
+            with self.assertRaises(di.DirectorIntentError, msg=raw):
+                di.validate_embedded_intent(raw)
+        try:
+            import jsonschema
+        except ImportError:
+            return
+        schema = json.loads((ROOT / "schemas/director-intent-v1.schema.json").read_text(encoding="utf-8"))
+        validator = jsonschema.Draft202012Validator(schema)
+        self.assertTrue(validator.is_valid(base))
+        for raw in invalid_modes:
+            self.assertFalse(validator.is_valid(raw), raw)
+
     def test_task_type_route_cross_validation(self):
         raw = {"schema": "director-intent/v1", "task_type": "dance",
                "creative_goal": "g", "style_brief": "s"}

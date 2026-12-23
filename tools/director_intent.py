@@ -94,6 +94,64 @@ def _text(value) -> str:
     return ""
 
 
+def _validate_descriptive_entries(value, at: str) -> None:
+    """Validate the open descriptive shape used by rhythmic/visual direction.
+
+    Accepts a non-empty string, or an array of non-empty strings / non-empty objects.
+    It intentionally does not force fixed action counts or closed style values.
+    """
+    if _nonempty_str(value):
+        return
+    if isinstance(value, dict) and value:
+        return
+    if isinstance(value, list) and value and all(
+            _nonempty_str(item)
+            or (isinstance(item, dict) and bool(item))
+            for item in value):
+        return
+    raise DirectorIntentError(
+        "E_DIRECTOR_INTENT_INVALID",
+        f"{at} 必须是非空字符串、非空对象，或由非空字符串/非空对象组成的非空数组")
+
+
+def _validate_reference_inputs(rows, where: str) -> None:
+    if not isinstance(rows, list):
+        raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                  f"{where}.reference_inputs 必须是数组")
+    for idx, row in enumerate(rows):
+        at = f"{where}.reference_inputs[{idx}]"
+        if not isinstance(row, dict):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID", f"{at} 必须是对象")
+        for key in ("reference_id", "source_type"):
+            if not _nonempty_str(row.get(key)):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{at}.{key} 必须是非空字符串")
+        scope = row.get("authority_scope")
+        if scope is not None:
+            if isinstance(scope, str):
+                if not scope.strip():
+                    raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                              f"{at}.authority_scope 不能为空")
+            elif isinstance(scope, list):
+                if not scope or any(not _nonempty_str(x) for x in scope):
+                    raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                              f"{at}.authority_scope 必须是非空字符串数组")
+            else:
+                raise DirectorIntentError(
+                    "E_DIRECTOR_INTENT_INVALID",
+                    f"{at}.authority_scope 必须是字符串或非空字符串数组")
+        targets = row.get("applicable_targets")
+        if targets is not None and (
+                not isinstance(targets, list) or not targets
+                or any(not _nonempty_str(x) for x in targets)):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{at}.applicable_targets 必须是非空字符串数组")
+        for key in ("confidence", "adaptation_status", "adopted_reason", "rejected_reason"):
+            if key in row and not isinstance(row.get(key), str):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{at}.{key} 必须是字符串")
+
+
 def validate_embedded_intent(raw, where: str = "director_intent") -> dict:
     """Validate the structural contract only; never judge artistic content.
 
@@ -122,6 +180,42 @@ def validate_embedded_intent(raw, where: str = "director_intent") -> dict:
             raise DirectorIntentError(
                 "E_DIRECTOR_INTENT_INVALID",
                 f"{where}.{key} 必须是字符串或非空对象")
+    if "creative_mode" in raw:
+        mode = raw.get("creative_mode")
+        if mode not in ("original", "reference_assisted"):
+            raise DirectorIntentError(
+                "E_DIRECTOR_INTENT_INVALID",
+                f"{where}.creative_mode 必须是 original 或 reference_assisted")
+    if "dance_intent" in raw:
+        dance = raw.get("dance_intent")
+        if not isinstance(dance, dict):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.dance_intent 必须是对象")
+        for key in ("primary_style", "artistic_thesis", "performance_character"):
+            if key in dance and not _nonempty_str(dance.get(key)):
+                raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                          f"{where}.dance_intent.{key} 必须是非空字符串")
+        if "secondary_styles" in dance and (
+                not isinstance(dance.get("secondary_styles"), list)
+                or any(not _nonempty_str(x) for x in dance.get("secondary_styles"))):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.dance_intent.secondary_styles 必须是非空字符串数组")
+    for block, fields in (
+            ("rhythmic_direction",
+             ("density_development", "body_language_priorities", "contrast_strategy")),
+            ("visual_direction",
+             ("camera_language", "editing_language", "shot_rhythm"))):
+        if block not in raw:
+            continue
+        value = raw.get(block)
+        if not isinstance(value, dict):
+            raise DirectorIntentError("E_DIRECTOR_INTENT_INVALID",
+                                      f"{where}.{block} 必须是对象")
+        for key in fields:
+            if key in value:
+                _validate_descriptive_entries(value.get(key), f"{where}.{block}.{key}")
+    if "reference_inputs" in raw:
+        _validate_reference_inputs(raw.get("reference_inputs"), where)
     if "rhythm" in raw:
         rhythm = raw.get("rhythm")
         if not isinstance(rhythm, dict):

@@ -5,6 +5,7 @@
 > `task/build.py` 是模板：从 `templates/build.py` 原样复制到任务目录，禁止手改。
 > `task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成；
 > 默认只检查，`--write` 才落盘，并写 `task/build-config.source.json` 记录字段来源。
+> 正式 `h3av build` 在调用 `task/build.py` 前会自动刷新派生字段（段时长、`postprocess.trim_frames`、音频切片与提示词路径），确保消费当前 storyboard/cuts_manifest 权威快照；不要手改这些派生预算来绕过刷新，刷新失败会以 `E_BUILD_CONFIG_REFRESH` 阻断构建。
 > 生成后运行 `python task/build.py`，得到 `workflow*.api.json`、`project.json`、`execution-policy.json`、
 > `全部提示词合并.md`，以及 `variants` 声明的试片工程文件。
 > Schema（`schemas/build-config.schema.json`）是程序校验合同，不是供 AI 复制的模板。
