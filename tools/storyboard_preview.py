@@ -388,6 +388,14 @@ def _plan_ref_files(root, unit_ids):
     for ref in rm.get("references") or []:
         if not isinstance(ref, dict):
             continue
+        # Approved storyboard keyframes are outputs bound for later H3 video
+        # generation, not inputs to the plan-only still board itself. Ignoring
+        # them here keeps approve() from mutating the packets it just approved.
+        rid = str(ref.get("id") or "")
+        roles = ref.get("role") or []
+        if (rid.startswith("ref_kf_") or "storyboard_keyframe" in roles
+                or "storyboard_keyframe" in (ref.get("roles") or [])):
+            continue
         name = ref.get("file")
         if not isinstance(name, str) or Path(name).suffix.lower() not in (
                 ".png", ".jpg", ".jpeg", ".webp", ".bmp"):
@@ -444,9 +452,9 @@ def plan_preview_project(root):
     else:
         output = {"aspect_ratio": "16:9"}
     project = {"mode": None, "output": output, "scenes": [], "_preview_plan_only": True}
-    res_path = root / "task" / "reference-resolution.json"
-    if res_path.is_file():
-        project["reference_resolution"] = {"file": "task/reference-resolution.json"}
+    # Plan-only packets use task/reference-map.json declaration order. A later
+    # build may derive task/reference-resolution.json for H3; that engineering
+    # derivative must not change an already-approved storyboard's packet refs.
     if sb_path.is_file():
         board = _load_optional_json(sb_path)
         if not isinstance(board, dict):
@@ -521,10 +529,18 @@ def load_preview_project(root):
 
 
 def _plan_stamp(root):
+    """Hash director design inputs for a plan-only storyboard receipt.
+
+    Do not include build/approval derivatives here: reference-resolution.json is
+    produced by build, storyboard_keyframe entries are appended to reference-map
+    by approve, and unrelated build-config settings must not invalidate visual
+    approval. Source reference hashes/scopes are already part of each packet's
+    content fingerprint; reference-map edits that change a packet are caught by
+    the content check instead of invalidating every unrelated shot.
+    """
     root = Path(root).resolve()
     rels = ("task/storyboard.json", "task/dance-composition.json", "task/drama/drama-plan.json",
-            "task/reference-map.json", "task/reference-resolution.json",
-            "task/art-direction.json", "task/build-config.json", "master/transfer-plan.json")
+            "task/art-direction.json", "master/transfer-plan.json")
     payload = {rel: (sha(root / rel) if (root / rel).is_file() else None) for rel in rels}
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 

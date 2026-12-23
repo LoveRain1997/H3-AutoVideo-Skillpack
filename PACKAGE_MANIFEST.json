@@ -2587,8 +2587,8 @@
     },
     {
       "path": "tests/test_storyboard_preview.py",
-      "bytes": 54323,
-      "sha256": "bd80136cd7fa37ad5241cf577007d216e4f3929173b26fe4a724ce84195add8f"
+      "bytes": 56924,
+      "sha256": "05ffcb3f103f70dd4a73d4add00b9006c520067dd047787288a846d7a9a281fd"
     },
     {
       "path": "tests/test_tela_optimizations.py",
@@ -3552,8 +3552,8 @@
     },
     {
       "path": "tools/storyboard_preview.py",
-      "bytes": 224184,
-      "sha256": "0eaec1b0644cce1882fdd80ec6f8e64f36bff217e1a30d6e4d9ad5ee3af3e10e"
+      "bytes": 225176,
+      "sha256": "339f69b4b0eab7268241e863a2584395d26e560f5d14138d6bbaf32fa5559b78"
     },
     {
       "path": "tools/subtitle_delivery.py",
