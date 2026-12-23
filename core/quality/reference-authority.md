@@ -68,7 +68,7 @@
 - 动作宫格不是硬时间控制：多时间点精确钉帧需要另行验证的能力证据；普通动作参考以软参考输入，正文写 `<Picture N>` 的有序动作规划用法，由作者时间轴决定发生时刻。
 - 动作时刻可写可选 `state_ref`（本 Scene `blocking.state_timeline` 的 `state_id`）、`camera_ref`（本 Scene `camera_events[].event_id`）与 `depends_on`（同 Shot 更早/同时刻节点 + 继承维度 `pose/blocking/equipment/damage/environment/camera`）。依赖是静态图生成的 DAG：禁止循环、未来依赖和未知 ID；无依赖可并行，有依赖按拓扑顺序生成，每次仍传永久锚点，上游选定静帧按 `dep_<moment_id>` 作为真实输入传给下游生图并记录上游哈希；编译器把每个上游图的 `inherit only` 权责写入实际生图提示词（未列出的构图/机位/背景/光照不得复制，空 `inherit` 为仅排序依赖），上游候选改选时 `--resume` 只失效并重渲下游节点、旧图留在 `_superseded/`。`inherit` 只列出继承维度，硬切可断开图像依赖但保留世界状态。剧本时间用 Scene 时钟，编译为 Job 本地时间，不与成片 timecode 或源视频时间混用。
 
-### 3.2a 专业分镜线稿（storyboard_lineart）的规划权责
+### 3.1a 专业分镜线稿（storyboard_lineart）的规划权责
 
 专业分镜线稿是导演/用户审阅材料；在 H3 中如被选为 Picture，只能作为明确声明的 storyboard/shot-planning reference，不是实际拍摄帧或硬关键帧。
 
