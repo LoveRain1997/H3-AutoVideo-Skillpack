@@ -84,11 +84,11 @@ IMAGE_GEN 不越权改导演设计，也不用随机重抽或堆提示词掩盖�
 
 4. 普通预演保持 preview_only，不自动进入模型。舞蹈 MV 在 `art-direction.previsualization.keyframe_shots` 选定的镜头，在机器检查通过并自动登记 `task/storyboard-preview.json` 时自动以 `storyboard_keyframe` 登记到资产清单，默认按 `camera_composition` / `composition_only` 软参考权责绑定到对应 Job 的 `reference-map.json`，同时写入回执的 `keyframe_bindings`；只有 `previsualization.pose_reference_shots` 显式选中的镜头才登记为 `pose_structure`，不由排序自动分配姿态参考；未选定的静帧只作导演审查，不进入 H3。若镜头 id 找不到、静帧缺失或绑定被删，自动登记/交付检查会报 `E_STORYBOARD_KEYFRAME_UNBOUND`。导演声明 required_model_input 时，机器检查通过的动作图按 action_storyboard 用途登记，按编译的 Picture 号说明是同一主体的连续动作参考，正文时间轴决定动作。重新构建、复用有效渲染、自动拼版并登记；无需人工确认。动作宫格和静帧软参考都不充当首尾帧。
 
-## 统一专业分镜线稿（审核层）
+## 统一专业分镜线稿（镜头控制软参考）
 
 原创与翻拍的统一专业分镜线稿按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 执行：原创依导演 Shot Timeline 绘制，翻拍从原视频真实抽帧再转线稿，默认 **960×540**，复杂多人/动作细节才单镜升到 1280×720，不超分、不生成 2K/4K。翻拍必须保留 `source-frames/` 原始分辨率抽帧，按切点、动作起峰收、运镜和构图变化选帧；同一 Shot 可多张线稿，但不能把每张抽帧当新 Shot。运镜由连续视频分析，单帧不能确认时标记待分析。
 
-这套线稿与本节 hero still 预演是两种独立资产：线稿用于只读画布审核，**不进入** `storyboard-preview.json`、不自动登记为 H3 人物/镜头/首帧/软参考；当前工程里的静帧或拼版不能冒充线稿。正式提示词见 [references/prompt.md](skills/storyboard-lineart/references/prompt.md)。
+这套线稿与本节 hero still 预演是两种独立资产：正式线稿默认按 Shot 用 `h3av assets add --kind storyboard_lineart` 登记为资产，并写入 `reference-map.json` 的 `camera_composition` 软参考槽（`authority_dimensions: camera_composition / staging_blocking`）；每个 Job 的提示词逐 Shot 声明只取机位、景别、透视、人物站位与前景遮挡，禁止继承黑白线稿画风、纸张、分格、标注与箭头，动作/表情/道具状态以提示词和权威参考为准。线稿**不进入** `storyboard-preview.json`，不冒充 hero still、首尾帧或身份权威；参考槽不足时优先保留镜头线稿并合并或移除次要道具图，不得静默漏绑。当前工程里的静帧或拼版不能冒充线稿。正式提示词见 [references/prompt.md](skills/storyboard-lineart/references/prompt.md)。
 
 ## 无限画布、交互选图与局部返修
 

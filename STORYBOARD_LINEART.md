@@ -1,8 +1,8 @@
 # 统一专业影视分镜线稿规范（需求稿）
 
-> 状态：需求已冻结，尚未接入代码与现有流程。本文只定义统一分镜线稿系统的目标、资产、流程、绘制提示词与默认规格。
+> 状态：需求已冻结；线稿生成按本规范执行，正式线稿按 Shot 绑定为 H3 镜头控制软参考。
 > 适用范围：原创 MV、翻拍 MV、短剧及其他需要专业分镜审核的项目。
-> 核心原则：**原创画线稿，翻拍抽真实帧再转线稿；两种模式统一审阅，但任何线稿都不自动进入 H3 的人物和镜头控制输入。**
+> 核心原则：**原创画线稿，翻拍抽真实帧再转线稿；两种模式统一审阅。正式线稿默认按 Shot 作为 H3 镜头/站位控制软参考进入视频生成，只约束机位、景别、透视、人物站位与前景遮挡；线稿画风、标注与动作瞬间不进入成片，具体执行以提示词和身份/场景/道具参考为准。**
 
 ## 1. 目标
 
@@ -232,7 +232,7 @@ PAN、TILT、DOLLY、TRACK、CRANE、ARC、ZOOM。
 - 不添加原片不存在的人物。
 - 不把不同时间的动作合并成一个画面。
 - 不把单帧推测当作真实运镜。
-- 不将线稿作为 H3 视频控制参考。
+- 线稿进入 H3 时只作镜头/站位软参考，必须在提示词与 reference-map 中禁止继承线稿画风、标注与箭头，不用线稿动作瞬间替代提示词执行。
 - 不把原创构思和翻拍事实混为一谈。
 
 ## 8. 最终目标
@@ -248,15 +248,13 @@ PAN、TILT、DOLLY、TRACK、CRANE、ARC、ZOOM。
 
 ## 8. 审阅边界
 
-- 分镜线稿只用于审核、沟通和镜头设计确认。
-- 线稿不自动进入 H3 的人物参考、镜头参考、首帧或视频控制输入。
-- 若后续需要把某张线稿升级为 H3 输入，必须经过独立、显式的授权和绑定流程，不能默认继承。
-- 只读无限画布按音乐时间轴展示 Shot 与关键帧；审核操作不修改原始抽帧和导演计划。
+- 分镜线稿用于审核、沟通和镜头设计确认，并默认按 Shot 作为 H3 镜头/站位控制软参考进入视频生成。
+- 绑定方式：`h3av assets add P --file <线稿> --kind storyboard_lineart --id LINEART-<ShotID>` 登记，再写入 `reference-map.json`（`role: camera_composition`，`authority_dimensions: camera_composition / staging_blocking`，`effective_scope` 对应 Job）；提示词逐个 Shot 引用线稿 Picture，声明只取机位/景别/透视/站位/前景遮挡，禁止线稿画风、纸张、分格、标注与箭头，动作/表情/道具状态以文字和权威参考为准。
+- 线稿只占普通 Picture 软参考槽，不写关键帧字段，不作首尾帧，不成为人物/服装/场景/道具或画风权威；参考槽不足时优先保留镜头线稿并合并或移除次要道具图，不得静默漏绑。
+- 只读无限画布按音乐时间轴展示 Shot 与关键帧；审核只作反馈，不阻断绑定与自动推进；审核操作不修改原始抽帧和导演计划。
 
 ## 9. 当前实现状态
 
-- 需求与绘制提示词：已记录于本文档。
-- 960×540 默认规格：已确定。
-- 四项资产结构与翻拍抽帧规则：已确定。
-- Skill 接入：已新增共享 `skills/storyboard-lineart/SKILL.md` 与 `skills/storyboard-lineart/references/prompt.md`，并在根 `SKILL.md`、`AGENT_ROUTE_GUIDE.md`、`IMAGE_GEN.md`、`dance-director`、`drama-director`、`video-reverse` 中登记入口和边界。
-- 代码、CLI、索引生成、只读画布和现有预览回执对接：尚未实现；当前仍以人工/外部流程执行为准。
+- 需求、默认规格（960×540）、四项资产结构与绘制提示词：已确定。
+- Skill 接入：共享 `skills/storyboard-lineart/SKILL.md` 与 `references/prompt.md`，并在根 `SKILL.md`、`AGENT_ROUTE_GUIDE.md`、`IMAGE_GEN.md`、`skills/reference-mapper/SKILL.md`、`dance-director`、`drama-director`、`video-reverse`、`intent-router` 中登记入口与镜头控制绑定边界。
+- 工程绑定：线稿文件由当前会话按 `references/prompt.md` 生成；资产用 `h3av assets add --kind storyboard_lineart` 登记，`reference-map.json` 与 `h3av build` 负责槽位编译。尚未提供一键生成线稿或自动改写 reference-map 的专用 CLI，按上述步骤显式绑定。
