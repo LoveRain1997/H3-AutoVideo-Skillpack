@@ -820,6 +820,45 @@ class PlanFirstStoryboardTests(unittest.TestCase):
                 sp.approve(root, pack_path, "user", "plan only storyboard checked")
             self.assertEqual(sp.approved_errors(root), [])
 
+    def test_plan_only_approval_survives_keyframe_binding_and_build_derivatives(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._storyboard_root(root)
+            (root / "task/art-direction.json").write_text(json.dumps({
+                "previsualization": {"policy": "required", "reason": "plan first",
+                                     "keyframe_shots": ["SEG01-SH01"]}},
+                ensure_ascii=False), encoding="utf-8")
+            project = sp.load_preview_project(root)
+            draft = root / "previews/storyboard/draft01"
+            renders = root / "previews/storyboard/render01"
+            out = root / "previews/storyboard/pack01"
+            rows = sp.prepare(root, project, draft, None, "all", "hero")
+            for _, packet in rows:
+                self._fake_render(root, renders, packet)
+            pack_path = sp.pack(root, project, draft, renders, out)
+            with mock.patch.object(sp, "_confirm_review", return_value=True):
+                sp.approve(root, pack_path, "user", "plan only keyframe approval checked")
+            self.assertEqual(sp.keyframe_binding_errors(root), [])
+            receipt = json.loads((root / "task/storyboard-preview.json").read_text(encoding="utf-8"))
+            self.assertEqual(sp.validate_manifest(root, receipt), [])
+            # A later build writes an engineered resolution and unrelated config;
+            # neither may invalidate an approved visual storyboard.
+            (root / "task/build-config.json").write_text(json.dumps({
+                "engine": "tela", "concurrency": 2, "output": {"aspect_ratio": "16:9"}},
+                ensure_ascii=False), encoding="utf-8")
+            (root / "task/reference-resolution.json").write_text(json.dumps({
+                "references": [{"file": "assets/img/ref.png", "slots": ["picture_1"]}]},
+                ensure_ascii=False), encoding="utf-8")
+            self.assertEqual(sp.validate_manifest(root, receipt), [])
+            # Changing the director design still invalidates the receipt.
+            board = json.loads((root / "task/storyboard.json").read_text(encoding="utf-8"))
+            board["segments"][0]["shots"][0]["visual_goal"] = "改为新的起势"
+            (root / "task/storyboard.json").write_text(
+                json.dumps(board, ensure_ascii=False), encoding="utf-8")
+            codes = [i["code"] for i in sp.validate_manifest(root, receipt)]
+            self.assertIn("E_STORYBOARD_PREVIEW_STALE", codes)
+            self.assertIn("E_STORYBOARD_PREVIEW_CONTENT_STALE", codes)
+
     def test_plan_only_receipt_stays_current_when_compiled_project_appears(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
