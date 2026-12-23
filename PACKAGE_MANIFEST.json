@@ -97,8 +97,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 10922,
-      "sha256": "18fa125aeb5c0274d1e78ae442a2201d52f013dba001c45bb4f222775e638370"
+      "bytes": 11280,
+      "sha256": "40d319e6ba8a9f27a52aadd093fbb5209cd63f24ebb615f7c5bd99beb1796a9f"
     },
     {
       "path": "LORA_DECISION.md",
@@ -1717,8 +1717,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 17705,
-      "sha256": "66275cbb6e0681d65bbb04b8b8bc46091973f950b7a6fc145b631bafa91e67af"
+      "bytes": 18054,
+      "sha256": "5cab971650c7f51bc4bab21acdbb9531baca4df073b0902acfa7f2a77e434d17"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
