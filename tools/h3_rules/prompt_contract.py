@@ -351,7 +351,13 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
             scene = next(sc for sc in plan["scenes"] if isinstance(sc, dict) and job in sc.get("jobs", []))
             lines = {v["line_id"]:v for v in plan.get("dialogue_lines", []) if isinstance(v, dict) and v.get("line_id")}
             profiles = {v["voice_id"]:v for v in plan.get("voice_profiles", []) if isinstance(v, dict) and v.get("voice_id")}
-            if lines and profiles and plan.get("audio_strategy", "native_av") == "native_av":
+            import audio_decision
+            decision = audio_decision.resolve(plan)
+            native = decision["state"] != "READY" or decision.get("strategy") == "native_av" or any(
+                row.get("production_route") == "h3_native"
+                for row in (decision.get("line_routes") or {}).values()
+            )
+            if lines and profiles and native:
                 drama.audit_voice_prompt(body, drama.expected_lines(scene, job, lines), profiles,
                                          audit, str(path), native=True)
             issues.extend(Issue(e["code"], e["msg"], str(path)) for e in audit.errors)

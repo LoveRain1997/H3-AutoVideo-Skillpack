@@ -474,8 +474,11 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
             input_hashes[key] = sha256_file(p)
 
     contract = _contract(root, plan)
+    import audio_decision
+    decision = audio_decision.resolve(plan)
+    job_routes = (decision.get("job_routes") or {}).get(job["job_id"]) or {}
     audio_binding = None
-    if plan.get("audio_strategy") == "dialogue_drive":
+    if decision.get("strategy") in ("dialogue_drive", "mixed") and "h3_native" not in (job_routes.get("routes") or []):
         import audio_production
         _, mix = audio_production.compose(root, plan)
         audio_binding = mix["tracks"].get(job["job_id"])
@@ -508,7 +511,9 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
         "dialogue_drive": audio_binding,
         "director_style": style,
         "subtitle_policy": "保留发声标签与台词，不把对白渲染为画面字幕；字幕仅在最终定剪后单独制作。",
-        "audio_strategy": plan.get("audio_strategy","native_av"),
+        "audio_strategy": decision.get("strategy"),
+        "audio_routes": job_routes,
+        "audio_plan_blockers": decision.get("blockers") or [],
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "plan_ref": str(plan_path),
         "plan_id": plan.get("plan_id"),
