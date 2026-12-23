@@ -9,6 +9,8 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 
 1. 先明确参考继承合同：只继承用户授权的动作、时间、镜头、剪辑或声音维度；目标人物、服装、世界由相应参考权责决定。复刻不是默认复制一切。仅反推报告不要求视频引擎。
 2. 每个源视频先做完整分析，ffprobe 取时长、帧率、画幅和音轨；全片网格建立假设，转折、爆发、复杂动作及末尾加密，关键帧回查原分辨率。音频可用时按能量、onset 与画面交叉核对。区分 observed / uncertain / user_requested，不把推测冒充源事实。
+翻拍/动作迁移项目需要统一专业分镜线稿审核时，按共享 [storyboard-lineart](../storyboard-lineart/SKILL.md) 执行：先完成连续源视频分析，按切点、动作起始/峰值/结束、运镜变化、人物位置变化和构图变化选择代表性帧，原分辨率存入 `source-frames/`，再转换为默认 960×540 的统一线稿；同一 Shot 可有多张线稿但不能把每张抽帧当新 Shot。不得直接把源视频截图当最终线稿，不得让 AI 重画原片姿态或机位；无法由单帧确认的运镜标记待分析。线稿属于审核资产，不自动进入 H3 人物、镜头或首帧控制输入。
+
 3. 逐事件记录触发、发起、扩张、重音、回收，保留支撑、身体朝向、道具状态、画外参与者、相机 Roll、运动和剪辑特效的区别。复杂动作或快切不能只用低密度抽帧推断。完整七条铁律与五通道原文见 source-evidence。
 4. N 个视频须全部反推，再联合分析跨片入口/出口、重复变化与动作关系；无连续关系则独立处理。所有源反推完成前不得开始迁移其中一个。仅实质歧义才提问，无歧义不强制复述。
 5. 形成 task/transfer-master.md、master/motion-sequence.json、master/transfer-plan.json 和每个来源的 reverse-engineering/报告。按现有 schema 和实际源时间窗覆盖全部序列；切分只截取时间窗、补明确状态，不发明源片没有的动作或摄影。`master/transfer-plan.json` 是唯一导演权威源：`task/segment-plan.json` 由 `h3av config generate --write` 自动派生段落 ID、目标时长、参考绑定、来源哈希与 `generated_from`；AI 不手写、不并行维护第二份派生计划，上游 design 变化会自动使派生文件失效并重新生成。`scope=prompts` 不强制生成执行计划，`scope=generate` 才进入执行派生。
