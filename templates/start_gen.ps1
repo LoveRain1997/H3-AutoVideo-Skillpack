@@ -1,7 +1,7 @@
 ﻿# One-click launcher: engine server + runner bound to THIS console window.
 # Engine: project-locked ComfyUI or Tela (project.json.engine is the only authority).
 #   --engine is compatibility only and must match project.json.engine; no prompt, no default, no fallback.
-#   ComfyUI -> pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI)
+#   ComfyUI -> pure SERVER mode: main.py --disable-auto-launch --port 8188 --high-ram --disable-fast-disk (no UI)
 #   Tela    -> tela serve on the address the Runner would use (or no server when tela_transport = cli)
 # The launcher hands the locked engine to the Runner; it never re-selects or switches it.
 # The launcher always starts its OWN server (never reuses one found online): server lifetime is bound to this window.
@@ -970,7 +970,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host '模型路径预检失败，未启动 Comf
 Write-Host '模型路径预检通过。'
 
 # Step 2: start server attached to this console (proxy cleaned in step 1 above).
-$cmd = "/c cd /d `"$cfDir`" && `"$cfPy`" main.py --disable-auto-launch --port 8188 " +
+$cmd = "/c cd /d `"$cfDir`" && `"$cfPy`" main.py --disable-auto-launch --port 8188 --high-ram --disable-fast-disk " +
        "--input-directory $inDir --output-directory $outDir $modelArg > `"$cfLog`" 2>&1"
 $serverProc = Start-Process -FilePath 'cmd.exe' -ArgumentList $cmd -NoNewWindow -PassThru
 Write-Host "ComfyUI 进程 pid=$($serverProc.Id)"
