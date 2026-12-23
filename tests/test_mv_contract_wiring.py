@@ -79,6 +79,31 @@ class SchemaTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self.validator.validate(story_doc([bad]))
 
+    def test_optional_rhythm_views_are_valid_and_motion_refs_are_checked(self):
+        seg = {
+            "id": "SEG01",
+            "seconds": 6,
+            "music_interval": {"start": 0, "end": 6, "bpm": 132.35, "beats": [0.0, 0.453]},
+            "performance_events": [{
+                "event_id": "PE01",
+                "time": 1.2,
+                "end_time": 1.6,
+                "description": "重拍前急停后反弹，胯部先动、肩部延迟跟上",
+                "body_mechanics": "前脚掌制动，膝踝回弹带动骨盆",
+                "energy": "high",
+                "motion_refs": ["M01"],
+            }],
+            "shots": [shot("SEG01-SH01", 0, 3, music_interval={"start": 0, "end": 3},
+                            performance_events=[{"event_id": "PE02", "time": 0.5,
+                                                 "description": "手腕反拍切入", "motion_refs": ["M01"]}]),
+                      shot("SEG01-SH02", 3, 6)],
+        }
+        self.validator.validate(story_doc([seg]))
+        bad = copy.deepcopy(seg)
+        bad["performance_events"][0]["motion_refs"] = ["X1"]
+        with self.assertRaises(Exception):
+            self.validator.validate(story_doc([bad]))
+
     def test_old_storyboard_without_new_field_stays_valid(self):
         self.validator.validate(story_doc([{
             "id": "SEG01",

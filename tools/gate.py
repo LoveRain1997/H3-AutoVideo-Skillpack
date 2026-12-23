@@ -666,6 +666,19 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
     if preflight_only:
         return result("PASS", route, "build", [], advisories,
                           ["仅验证编译条件"], NEXT_PROCEED, None)
+    # Build must consume the current authoritative snapshot. Refresh derived build-config fields
+    # (segment timing/postprocess trim budgets/audio cuts/prompt paths) before task/build.py runs,
+    # so a storyboard or cuts_manifest update cannot leave stale trim plans or execution receipts.
+    if route in ("dance", "drama", "motion_transfer") and (root / "task/build-config.json").is_file():
+        import gen_build_config as gen
+        try:
+            gen.generate(root, write=True)
+        except (gen.GenError, OSError, ValueError, KeyError, TypeError) as exc:
+            return result("BLOCKED", route, "build",
+                          [_gate_issue_of("E_BUILD_CONFIG_REFRESH", "task/build-config.json",
+                                          f"无法从当前权威快照刷新构建配置：{exc}")],
+                          advisories, ["BUILD_REFUSED: 构建配置派生失败，拒绝用旧配置编译"],
+                          NEXT_REPAIR, None)
     if notify:
         notify("BUILDING", route, [])
     build_args = forwarded_args(extra)

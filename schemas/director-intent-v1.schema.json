@@ -51,6 +51,139 @@
         }
       ]
     },
+    "creative_mode": {
+      "type": "string",
+      "enum": [
+        "original",
+        "reference_assisted"
+      ],
+      "description": "导演创作模式：original=无参考视频时自主完成编舞与视觉设计；reference_assisted=参考视频只作为可选分析和创作证据，不是导演权威或固定模板。"
+    },
+    "dance_intent": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "舞蹈命题与风格定位（开放描述）；仅舞蹈路线使用。",
+      "properties": {
+        "primary_style": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "secondary_styles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "artistic_thesis": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "performance_character": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "rhythmic_direction": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "节奏编舞指导：动作密度发展、身体语言优先级与快慢/停顿/爆发反差策略；不是固定动作数量配额。",
+      "properties": {
+        "density_development": {
+          "$ref": "#/$defs/descriptive_entries"
+        },
+        "body_language_priorities": {
+          "$ref": "#/$defs/descriptive_entries"
+        },
+        "contrast_strategy": {
+          "$ref": "#/$defs/descriptive_entries"
+        }
+      }
+    },
+    "visual_direction": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "视觉导演方向：摄影、剪辑与镜头节奏的判断依据。",
+      "properties": {
+        "camera_language": {
+          "$ref": "#/$defs/descriptive_entries"
+        },
+        "editing_language": {
+          "$ref": "#/$defs/descriptive_entries"
+        },
+        "shot_rhythm": {
+          "$ref": "#/$defs/descriptive_entries"
+        }
+      }
+    },
+    "reference_inputs": {
+      "type": "array",
+      "description": "可选参考输入及其授权边界。每项参考只影响明确授权的维度；不得自动改人物身份、服装或场景。",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "reference_id",
+          "source_type"
+        ],
+        "properties": {
+          "reference_id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "source_type": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "authority_scope": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                }
+              }
+            ]
+          },
+          "applicable_targets": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "adaptation_status": {
+            "type": "string"
+          },
+          "adopted_reason": {
+            "type": "string"
+          },
+          "rejected_reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "rhythm": {
       "type": "object",
       "additionalProperties": true,
@@ -192,6 +325,41 @@
           "description": "Optional record of who authorized the relationship (e.g. user requirement, top director decision in the master)."
         }
       }
+    }
+  },
+  "$defs": {
+    "descriptive_entries": {
+      "description": "开放描述：非空字符串，或由非空字符串/非空对象组成的数组。",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": true
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": true
+              }
+            ]
+          }
+        }
+      ]
     }
   }
 }
