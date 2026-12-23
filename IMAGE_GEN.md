@@ -43,7 +43,7 @@ IMAGE_GEN 是导演意图到静帧图像的专业转译层（Director-to-Image T
 
 ## 引擎
 
-默认使用本机 ComfyUI + Qwen2.1。视频引擎锁独立。图片适配器依据 DICI 的 `visual.image_generation` 和项目图片引擎解析实现，当前分镜执行只支持本机 Qwen。用户指定 Tela + H3-Image 时，仅按 [Tela 指南](TELA_SETUP_GUIDE.md) 核实可用的独立本机路线，不把模板存在当成分镜后端已接通。引擎不支持时保留待执行状态，不切换或回退。
+默认使用本机 ComfyUI + Qwen2.1；普通分镜审阅默认走第一层专业分镜线稿，不调用 Qwen/ComfyUI 生图，只有按需的真实静帧/动作预演才使用图片引擎。视频引擎锁独立。图片适配器依据 DICI 的 `visual.image_generation` 和项目图片引擎解析实现，当前静帧执行只支持本机 Qwen。用户指定 Tela + H3-Image 时，仅按 [Tela 指南](TELA_SETUP_GUIDE.md) 核实可用的独立本机路线，不把模板存在当成分镜后端已接通。引擎不支持时保留待执行状态，不切换或回退。
 
 ## 输入
 
