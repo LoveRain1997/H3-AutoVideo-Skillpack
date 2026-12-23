@@ -71,7 +71,9 @@ class StoryboardCanvasTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name) / "project"
+        # Windows 临时目录可能落在 8.3 短路径下（如 RUNNER~1），而生产接口返回 resolve() 后的
+        # 规范绝对路径（runneradmin）；统一用规范路径比较，避免同一条路径因写法不同判定不等。
+        self.root = (Path(self.tmp.name) / "project").resolve()
         make_project(self.root)
 
     def test_canvas_html_embeds_cards_candidates_and_relative_images(self):

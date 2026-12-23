@@ -97,8 +97,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 14983,
-      "sha256": "d034a610d9778a81a652286da71b9c703ab799882f7e225d61b581df4f03eb42"
+      "bytes": 16074,
+      "sha256": "e039e7ea5a2a0e5b20fce1fb2d3b68b8eecacf61b69554a7e5661456a1aabd6b"
     },
     {
       "path": "LORA_DECISION.md",
@@ -2562,8 +2562,8 @@
     },
     {
       "path": "tests/test_storyboard_canvas.py",
-      "bytes": 8588,
-      "sha256": "db6bd097626b72cfde576981580152ae7aaa6ce622c9897ab332d86b82735cdf"
+      "bytes": 8849,
+      "sha256": "4247a4b415322d8f1f645ece79bff156f61c91278098521b59fa8b90c591034e"
     },
     {
       "path": "tests/test_storyboard_continuity_build.py",
