@@ -93,7 +93,7 @@ IMAGE_GEN 不越权改导演设计，也不用随机重抽或堆提示词掩盖�
 
 **把导演设计写成可画的静帧**：静帧提示词是对导演设计的视觉转译，不是重新导演。用正向、可见的物理描述替代“不看镜头”“不高于头顶”这类否定句；动作、摄影、情绪、空间与连续性等维度按上方能力按需细化到模型能理解的程度即可（不逐项填满），不再重复扩写导演已经定下的意图。承担叙事或母题功能的道具、服饰与标识写明当前构图中的位置、可见范围与外观依据；参考图中的世界内文字（门牌、招牌）用形状和方位锚定，不逐字重打。发丝、衣袖和裙摆的运动按身体动力、惯性、环境风向与摄影视角描述，不指定机械的屏幕方向。只写当前画面可见或会被带入后续的连续性事实，不逐镜复述无关道具与机位；双人同框写清当前空间关系、左右位置与动作方向，让模型不重新分配角色。鞋袜等会进入画面的外观事实必须清晰，跨镜保持一致。
 
-4. 普通预演保持 preview_only，不自动进入模型。舞蹈 MV 在 `art-direction.previsualization.keyframe_shots` 选定的镜头，经用户确认并执行 `approve` 时自动以 `storyboard_keyframe` 登记到资产清单，默认按 `camera_composition` / `composition_only` 软参考权责绑定到对应 Job 的 `reference-map.json`，同时写入回执的 `keyframe_bindings`；只有 `previsualization.pose_reference_shots` 显式选中的镜头才登记为 `pose_structure`，不由排序自动分配姿态参考；未选定的静帧只作导演审查，不进入 H3。若镜头 id 找不到、静帧缺失或绑定被删，`approve`/交付检查会报 `E_STORYBOARD_KEYFRAME_UNBOUND`。导演声明 required_model_input 时，经用户确认的动作图按 action_storyboard 用途登记，按编译的 Picture 号说明是同一主体的连续动作参考，正文时间轴决定动作。重新构建、复用有效渲染、拼版并确认。动作宫格和静帧软参考都不充当首尾帧。
+4. 普通预演保持 preview_only，不自动进入模型。舞蹈 MV 在 `art-direction.previsualization.keyframe_shots` 选定的线稿，经用户确认并执行 `approve` 时自动以 `storyboard_keyframe` 登记到资产清单，默认按 `camera_composition` / `composition_only` 软参考权责绑定到对应 Job 的 `reference-map.json`，同时写入回执的 `keyframe_bindings`；提示词必须将其明确声明为 storyboard/shot-planning reference，并映射到实际 Shot。**专业分镜线稿不得登记为 `pose_structure`，不得进入 `previsualization.pose_reference_shots`**；需要姿态参考时另选原始源帧或独立确认的真实姿态资产，不能把线稿升级为姿态控制。未选定的线稿只作导演审查，不进入 H3。若镜头 id 找不到、线稿缺失或绑定被删，`approve`/交付检查会报 `E_STORYBOARD_KEYFRAME_UNBOUND`。导演声明 required_model_input 时，经用户确认的动作宫格仍按独立 `action_storyboard` 用途登记，按编译的 Picture 号说明其动作规划职责；动作宫格不是普通分镜线稿。重新构建、复用有效渲染、拼版并确认。线稿、动作宫格和静帧软参考都不充当首尾帧。
 
 ## 无限画布、交互选图与局部返修
 
