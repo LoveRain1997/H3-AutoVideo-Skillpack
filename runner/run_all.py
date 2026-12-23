@@ -29,11 +29,13 @@ ComfyUI 使用用户提供或包内派生的实际 API 图。
 from __future__ import annotations
 
 import argparse
+import array
 import base64
 import copy
 import hashlib
 import json
 import math
+import statistics
 import mimetypes
 import os
 import re
@@ -2601,10 +2603,69 @@ def _trim_video_to_frames(src: Path, out: Path, frames: int, fps: int) -> Path:
     return out
 
 
+def audio_tail_activity(samples, sr: int, cut_seconds: float) -> dict:
+    """Return whether the 300ms before a tail trim still carries speech-like audio.
+
+    Baseline is the median 50ms RMS over the whole clip, so continuous music /
+    room tone does not look like a cut-off line; speech near the cut is much
+    louder than the clip median and above the absolute floor.
+    """
+    if not samples or sr <= 0:
+        return {"available": False, "active": False}
+    hop = max(1, int(sr * 0.05))
+    levels = []
+    for start in range(0, len(samples) - hop + 1, hop):
+        seg = samples[start:start + hop]
+        rms = math.sqrt(sum(float(v) * v for v in seg) / len(seg)) / 32768.0
+        levels.append(20 * math.log10(rms + 1e-9))
+    if not levels:
+        return {"available": False, "active": False}
+    cut_idx = min(len(samples), max(0, int(round(cut_seconds * sr))))
+    tail = samples[max(0, cut_idx - int(sr * 0.30)):cut_idx]
+    if not tail:
+        return {"available": False, "active": False}
+    tail_rms = math.sqrt(sum(float(v) * v for v in tail) / len(tail)) / 32768.0
+    tail_db = 20 * math.log10(tail_rms + 1e-9)
+    baseline_db = statistics.median(levels)
+    active = tail_db > -38.0 and tail_db > baseline_db + 10.0
+    return {
+        "available": True,
+        "active": active,
+        "tail_db": round(tail_db, 2),
+        "baseline_db": round(baseline_db, 2),
+    }
+
+
+def _video_audio_tail_activity(src: Path, cut_seconds: float) -> dict:
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(src), "-vn", "-ac", "1",
+         "-ar", "16000", "-f", "s16le", "-"],
+        capture_output=True,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return {"available": False, "active": False}
+    samples = array.array("h")
+    samples.frombytes(proc.stdout[: len(proc.stdout) // 2 * 2])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return audio_tail_activity(samples, 16000, cut_seconds)
+
+
+def _guard_delivery_audio_cut(src: Path, cut_seconds: float, label: str) -> None:
+    activity = _video_audio_tail_activity(src, cut_seconds)
+    if activity.get("active"):
+        fail(
+            f"交付裁切会切断仍在持续的语音：{label} 裁点 {cut_seconds:.3f}s 前 300ms "
+            f"RMS {activity['tail_db']:.1f}dB（全段中位 {activity['baseline_db']:.1f}dB）。"
+            "请重新分配该段时长、前移/拆分台词，或关闭 trim_to_target；不得静默裁掉尾音。"
+        )
+
+
 def trim_delivery_video(src: Path, plan: dict) -> Path:
     src = Path(src)
     out = src.with_name(f"{src.stem}_trim{src.suffix or '.mp4'}")
     frames, fps = int(plan["frames"]), int(plan["fps"])
+    _guard_delivery_audio_cut(Path(src), frames / fps, "成片")
     _trim_video_to_frames(src, out, frames, fps)
     log(f"交付裁切完成：{src.name} → {out.name}（{frames} 帧 / {frames / fps:g}s @ {fps}fps；生成 {plan['source_frames']} 帧）")
     return out
@@ -2628,6 +2689,9 @@ def trim_delivery_segments(outputs, plan: dict, workdir: Path) -> list[Path]:
             trimmed.append(Path(src))
             continue
         out = workdir / f"{idx:02d}_{row.get('id') or 'seg'}.mp4"
+        _guard_delivery_audio_cut(
+            Path(src), frames / fps, str(row.get("id") or f"段 {idx:02d}")
+        )
         _trim_video_to_frames(Path(src), out, frames, fps)
         log(f"分段交付裁切：{row.get('id') or Path(src).name} → {frames} 帧/{frames / fps:g}s ("
             f"生成 {gen_frames or '?'} 帧)")

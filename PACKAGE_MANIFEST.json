@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 738,
+  "file_count": 740,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -1387,8 +1387,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 379402,
-      "sha256": "b22230b30177fd230e000319cc1133418690b4657eea8ef38d6040d9f91694b4"
+      "bytes": 382112,
+      "sha256": "fb7c7a80bb07da1389d17f82b63130ada3f65fd16457cf175df2a3939ffd6ccf"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2401,6 +2401,11 @@
       "sha256": "95635fc805a9b1c533b4323c5b013abab63ea919c0501413dc15e21663b73bf6"
     },
     {
+      "path": "tests/test_dialogue_audio_audit.py",
+      "bytes": 2359,
+      "sha256": "38234e86c05380934b29cd3e2669f3640d42d1e73496cfeed2fc48e1595af790"
+    },
+    {
       "path": "tests/test_director_intent.py",
       "bytes": 34777,
       "sha256": "6b50b46c53e1f532cdf0fc4f1953f4678d32526e7e262c195dde0f818db5a2fe"
@@ -2824,6 +2829,11 @@
       "path": "tools/diagnose.py",
       "bytes": 21193,
       "sha256": "d3074a0df0a3b1f606b762a5b2934743fb15a4aab954be226c9ba0e2914dc620"
+    },
+    {
+      "path": "tools/dialogue_audio_audit.py",
+      "bytes": 11795,
+      "sha256": "bee3ce58209e2cea889ee181dceee4ffa49217de2d53fe8ccf6b744e391e9134"
     },
     {
       "path": "tools/director_capability_match.py",
