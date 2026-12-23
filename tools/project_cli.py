@@ -2722,7 +2722,7 @@ def _storyboard_probe(project):
     blocker_summary = [{"code": row.get("code"), "reason": str(row.get("reason") or "")[:220]}
                        for row in blockers[:3]]
     try:
-        result = sp.preview_stage(project, preview_project, execute=False)
+        result = sp.preview_stage(project, preview_project, execute=False, source="auto")
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
         return {"status": "NOT_RUN", "reason": str(exc)[:240],
                 "approval_blockers": blocker_summary}
@@ -2730,14 +2730,16 @@ def _storyboard_probe(project):
     summary = {
         "status": "ACTION_REQUIRED",
         "action": result.get("action"),
+        "source": result.get("source", "image_still"),
         "draft": result.get("draft"),
         "stills": result.get("stills"),
+        "shot_count": result.get("shot_count"),
         "missing": result.get("missing", []),
         "candidate_limit": result.get("candidate_limit"),
         "new_candidates_upper": result.get("new_candidates_upper"),
         "approval_blockers": blocker_summary,
     }
-    for key in ("reused", "shot_returns"):
+    for key in ("reused", "shot_returns", "lineart", "pages", "canvas"):
         if result.get(key) is not None:
             summary[key] = result[key]
     if plan:

@@ -39,7 +39,7 @@ description: Produce unified professional cinematic storyboard line art for orig
 - 绑定资产用 `h3av assets add P --file <线稿> --kind storyboard_lineart --id LINEART-<ShotID>` 登记；`source` 与 manifest 路径一致，`effective_scope` 写明对应 Job，不默认继承到下一 Job。
 - 提示词必须逐个 Shot 引用对应线稿 Picture，并写明「只取机位/构图/站位，禁止线稿画风；动作/表情/道具状态以文字和权威参考为准」；线稿与导演设计有偏差时在提示词中显式覆盖。
 - 每张线稿占一个普通 Picture 槽，受工作流参考槽上限约束（Tela 当前 8 槽）。槽位不足时优先保留镜头线稿，在导演设计层合并或移除次要道具图，并用文字外观补足；不得静默丢线稿，也不得为迁就旧槽位方案删掉承接上一段的运行时参考。
-- 线稿仍是独立于 `storyboard-preview.json` / `keyframe_shots` 的资产；不冒充 hero still，不成为首尾帧，不写 `keyframe_*` / `shot_id` / `time_position` 字段。
+- 线稿是分镜预演的正式默认资产：按 Shot 进入 `storyboard-preview.json` 的 `asset_kind: storyboard_lineart` 回执（`shot_id`、`asset_id`、`image`、`sha256`、`content_fingerprint`）；它不是 `storyboard_keyframe`，不成为首尾帧或身份权威，不写 `keyframe_*` / `time_position` 字段。
 - 只有用户或导演明确说明某镜不需要线稿控制时才可按镜豁免，并在工程决策中记录原因。
 
 ## 默认规格
@@ -110,14 +110,13 @@ description: Produce unified professional cinematic storyboard line art for orig
 - 不混用原创设计和翻拍真实帧。
 - 不使用超分辨率，不输出 2K/4K 分镜线稿。
 
-## 与现有静帧预演的关系
+## 与三层分镜产物的关系
 
-`IMAGE_GEN.md` 的静帧预演（hero still）用于导演视觉确认和可能的 H3 参考绑定；本 Skill 的专业分镜线稿是独立的审核资产，两者：
-
-- 可以并存、互相参考，但不能互相冒充。
-- 线稿按 Shot 独立登记为 `storyboard_lineart` 资产并进入 `reference-map.json` 的 `camera_composition` 软参考槽；不写入 `storyboard-preview.json`，不冒充 hero still 或首尾帧。
+- **第一层 专业分镜线稿（默认必需）**：本 Skill 的线稿是普通分镜审阅的正式默认产物；按 Shot 生成/登记后用 `h3av image --project P preview --source lineart --execute` 自动拼版、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，不等待人工确认，也不调用 Qwen/ComfyUI 写实静帧。
+- **第二层 真实画面锚点（按需）**：原视频抽帧、身份/场景参考、真实首尾帧、动作时刻静帧与舞蹈 `keyframe_shots` 才走 `preview --source still --execute`；线稿不冒充 hero still、关键帧或首尾帧。
+- **第三层 H3 视频输入（自动编译）**：线稿按 Shot 进入 `reference-map.json` 的 `camera_composition` 软参考槽，编译到实际 `<Picture N>` 后由提示词逐 Shot 声明用途，最终由 Tela `request_evidence` 核对确实进入输入。
 - 人工审核只作反馈，不阻断默认绑定与自动推进；用户提出修改时只返修受影响的线稿与对应镜头绑定。
 
 ## 当前接入状态
 
-本 Skill 已定义流程、规格、资产合同、镜头控制绑定规则与正式提示词；线稿文件生成由当前会话按本规范执行，工程侧用 `h3av assets add --kind storyboard_lineart` 登记资产，并由 `reference-map.json` / `h3av build` 编译到对应 Job 的 Picture 槽。当前项目中的 hero still 或既有静帧不能当作本 Skill 的线稿交付。
+本 Skill 已定义流程、规格、资产合同、镜头控制绑定规则与正式提示词；线稿文件生成由当前会话按本规范执行，工程侧用 `h3av assets add --kind storyboard_lineart --id LINEART-<ShotID>` 登记资产，`preview --source lineart --execute` 负责正式预演回执，`reference-map.json` / `h3av build` 负责编译到对应 Job 的 Picture 槽。当前项目中的 hero still 或既有静帧不能当作本 Skill 的线稿交付。
