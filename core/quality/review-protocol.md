@@ -7,7 +7,7 @@
 | 检查 | 执行者 | 输入 / 输出 | 负责什么 |
 |---|---|---|---|
 | 合同检查 | Python 脚本（`h3av check` / Runner） | 项目产物 → `task/gate-status.json` | 结构、字段、哈希、引用、产物存在性、时间轴合法性；不做语义与艺术判断 |
-| 提示词语义审核 | G1 主窗口，舞蹈与短剧 G2/G3 独立 | `task/prompt-review-request.md` → `task/prompt-audit.md` + `task/reviews/prompt-review-calls/` | G2 按本轮范围审提示词艺术表达，G3 以全片一致性标准简评本轮影响范围 |
+| 提示词语义审核 | G1 主窗口，舞蹈与短剧 G2/G3 独立 | `task/prompt-review-request.md` → `task/prompt-audit.md` + `task/reviews/prompt-review-calls/` | G2 对照设计切片一次判断设计质量、设计对齐与提示词质量并逐目标给 PASS/FIX/BLOCK；G3 以全片一致性标准简评本轮影响范围 |
 | 作品艺术评审 | 评审 AI | 生成器产出的 `task/review-request.md` → `task/art-review.md`（以及既有 `task/reviews/receipt.json`） | 导演表达、叙事、编舞、摄影、音乐、完成度；按 `REVIEW_POLICY.md` 提供建议，不新增隐性生成门禁 |
 
 文件名由 `dance-quality-system/review_io_contract.py` 与 `deliverables.md` 锁定：`task/review-request.md` 属艺术评审，`task/prompt-review-request.md` 属提示词语义审核，二者不得互相覆盖或代用。Galgame 仍按现有 `task/art-review.md` 的 `## G10 — Semantic Review` 执行；其依据、状态与批次哈希按 `prompt-self-audit.md` 与现有 G10 合同记录。
@@ -18,7 +18,7 @@
 
 独立性的统一口径是**上下文/角色隔离，不是品牌或模型不同**：不承担该提示词写作的宿主原生子代理或独立会话均可；不要求外部模型、不同品牌或第三方 CLI。不要为此搜索、安装、登录外部 AI，或检查其缓存、配置、凭据；外部适配器仅用户明确授权后可用。自审建议不得冒充独立评审回执；用户明确要求独立审核而不可用时如实报告；用户跳过判断也不等于独立通过。
 
-**舞蹈和短剧默认由宿主独立审核。** 主窗口执行 G1。宿主调用未参与写词的子代理或独立会话完成 G2/G3。使用 `review audit --project P --native CREATOR_SESSION`，宿主将输出的 request 原样交给独立审稿人，向同一进程的标准输入返回一行 JSON。保留实际 g2_status、g3_status、g2_coverage、g2、g3，宿主附上本轮 call_id、真实 reviewer_session 和 review_mode（HOST_SUBAGENT 或 HOST_SESSION）。两会话必须不同。只传文字，禁止主窗口代写返回、编造会话标识或改历史记录。无调用记 NOT_RUN，无法核对来源记 UNVERIFIED，均停在草稿。
+**舞蹈和短剧默认由宿主独立审核。** 主窗口执行 G1。宿主调用未参与写词的子代理或独立会话完成 G2/G3。使用 `review audit --project P --native CREATOR_SESSION`，宿主将输出的 request 原样交给独立审稿人，向同一进程的标准输入返回一行 JSON。保留实际 g2_status、g3_status、g2_coverage、g2_targets、g2、g3，宿主附上本轮 call_id、真实 reviewer_session 和 review_mode（HOST_SUBAGENT 或 HOST_SESSION）。`g2_targets` 必须逐一覆盖 `g2_coverage` 中的目标，只有 BLOCKER 或达到阻断标准的 MAJOR 才标 FIX/BLOCK；MINOR/SUGGESTION 留在正文。两会话必须不同。只传文字，禁止主窗口代写返回、编造会话标识或改历史记录。无调用记 NOT_RUN，无法核对来源记 UNVERIFIED，均停在草稿。
 
 调用层写入 `task/reviews/prompt-review-calls/<call_id>.json` 与 `task/prompt-audit.md`。默认 HOST_RECORDED 表示宿主转交的未签名记录，信任宿主提供的会话身份。SHA256 只校验内容绑定，不能独立证明身份或理解。门禁组合当前目标、规则和设计依据仍有效的批次。机械迁移记 BASIS_MIGRATED。
 
@@ -38,7 +38,7 @@
 
 导演台、原作、全片计划和舞蹈切段节拍供主窗口核对。独立提示词审稿按 [投喂范围](prompt-self-audit.md#1-纯文字投喂) 执行。独立作品评议如有单独委托，使用自己的 review-request，不代替提示词审核。
 
-提示词独立审稿人只接收 `prompt_art_review/v2` 的正文、创作意图与范围指纹：首审为 `review_mode: full`（全量提示词），后续为 `incremental`（本轮必审目标 `prompts`、仅作上下文的关联 `context_prompts` 与 `affected_handoffs`）。不要求审稿人看项目文件或补写差异说明。禁止工具调用、项目检索、看图和生图。G1 主窗口核对母稿、素材声明与技术事实。分镜图交用户看，明示授权 AI 读图时也只限主窗口指定范围，不能转交 G2/G3。成片评审另按用户授权执行。
+提示词独立审稿人只接收 `prompt_art_review/v2` 的正文、创作意图、逐目标设计切片与范围指纹：首审为 `review_mode: full`（全量提示词），后续为 `incremental`（本轮必审目标 `prompts`、仅作上下文的关联 `context_prompts` 与 `affected_handoffs`）。`design_slices` 是对现有母稿的确定性只读提取，不是新母稿或 AI 摘要；审稿人据此判断设计本身是否成立、提示词是否忠实且有效地转化，不能因设计已写入就默认正确。不要求审稿人看项目文件或补写差异说明。禁止工具调用、项目检索、看图和生图。G1 主窗口核对母稿、素材声明与技术事实。分镜图交用户看，明示授权 AI 读图时也只限主窗口指定范围，不能转交 G2/G3。成片评审另按用户授权执行。
 
 ## 4. 回执
 
@@ -80,7 +80,7 @@ python scripts/h3av.py review skip --project <项目目录> \
 ## 6. 返修与重审
 
 - 只重审失效范围：请求合同自动给出本轮 `prompts`（未覆盖或已变更目标）与 `context_prompts`（动作母题、角色、音乐结构、相邻及台词连续性等关联上下文）。审稿人仍按全片标准判断，但只对本轮目标给出结论，不重写未变段评语。
-- G1 在全局设计不变、仅局部目标设计依赖变化时保留；G2 只复核失效目标；G3 每次按全片接缝与艺术一致性回应本轮影响范围。交付范围、预演策略/回执、请求格式等机制变化不触发艺术复审。
+- G1 在全局设计不变、仅局部目标设计依赖变化时保留；G2 只复核失效目标，同批 PASS 目标不因另一目标 FIX 而失效；G3 每次按全片接缝与艺术一致性回应本轮影响范围。交付范围、预演策略/回执、请求格式等机制变化不触发艺术复审。
 - 改完仍不成立的，按标准时间轴（段的切点、镜的边界）重新切分再评；切分是修复手段，不是重审单位，也不是逐段过关的理由。
 
 ## 7. 评审不得做的事

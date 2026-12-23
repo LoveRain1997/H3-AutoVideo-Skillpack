@@ -436,6 +436,8 @@ def review_message(request, response):
             "g2_coverage": sorted(response["g2_coverage"]),
             "g2": response["g2"].replace("\r\n", "\n").strip(),
             "g3": response["g3"].replace("\r\n", "\n").strip()}
+    if isinstance(response.get("g2_targets"), dict):
+        data["g2_targets"] = {str(k): str(v) for k, v in response["g2_targets"].items()}
     return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
@@ -629,13 +631,20 @@ def _render_audit_receipt(*, request, basis, response, signature, verified,
         files = {p: req["review_targets"][p] for p in valid if p in (req.get("review_targets") or {})}
         if not files:
             continue
-        row = {"files": files, "status": resp.get("g2_status"),
+        batch_status = ("PASS" if isinstance(resp.get("g2_targets"), dict)
+                        and all(resp["g2_targets"].get(p) == "PASS" for p in valid)
+                        else resp.get("g2_status"))
+        row = {"files": files, "status": batch_status,
                "basis_sha256": req.get("basis_sha256"), "call_id": call.get("call_id"),
                "review_mode": req.get("review_mode")}
         batches.append("审核批次：" + json.dumps(row, ensure_ascii=False) + "\n" + resp.get("g2", "").strip())
     if call_id not in seen_calls:
         files = {p: request["review_targets"][p] for p in response["g2_coverage"]}
-        row = {"files": files, "status": response["g2_status"],
+        batch_status = ("PASS" if isinstance(response.get("g2_targets"), dict)
+                        and all(response["g2_targets"].get(p) == "PASS"
+                                for p in response["g2_coverage"])
+                        else response["g2_status"])
+        row = {"files": files, "status": batch_status,
                "basis_sha256": basis["basis_sha256"], "call_id": call_id,
                "review_mode": request.get("review_mode")}
         batches.append("审核批次：" + json.dumps(row, ensure_ascii=False) + "\n" + response["g2"].strip())
@@ -732,6 +741,13 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
             (response["g2_status"] == "PASS" and set(coverage) != expected_bodies):
         scope_note = "本轮请求目标" if request.get("review_mode") == "incremental" else "当前全部提示词路径"
         raise ValueError("G2 PASS requires actual coverage of all " + scope_note)
+    g2_targets = response.get("g2_targets")
+    if g2_targets is not None:
+        if not isinstance(g2_targets, dict) or set(g2_targets) != set(coverage) or any(
+                value not in ("PASS", "FIX", "BLOCK") for value in g2_targets.values()):
+            raise ValueError("g2_targets must map every covered path to PASS/FIX/BLOCK")
+        if response["g2_status"] == "PASS" and any(value != "PASS" for value in g2_targets.values()):
+            raise ValueError("G2 PASS conflicts with a non-PASS target verdict")
     for key in ("g2", "g3"):
         if not _valid_text(response.get(key)):
             raise ValueError("reviewer did not return evidence: " + key)
@@ -767,6 +783,8 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
                        "g3_status": response["g3_status"],
                        "g2_coverage": list(response["g2_coverage"]),
                        "g2": response["g2"], "g3": response["g3"]}
+    if g2_targets is not None:
+        stored_response["g2_targets"] = dict(g2_targets)
     host_call = None
     if native_creator is not None:
         if "host_signature" in response:

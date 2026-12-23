@@ -1263,10 +1263,14 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                                 continue
                             req = call_row.get("request") or {}
                             req_targets = req.get("review_targets") or {}
+                            resp = call_row.get("response") or {}
+                            batch_status = ("PASS" if isinstance(resp.get("g2_targets"), dict)
+                                            and all(resp["g2_targets"].get(p) == "PASS" for p in valid)
+                                            else resp.get("g2_status"))
                             expected_batches.append({
                                 "call_id": call_row.get("call_id"),
                                 "files": {p: req_targets[p] for p in valid},
-                                "status": call_row["response"].get("g2_status"),
+                                "status": batch_status,
                                 "basis_sha256": req.get("basis_sha256"),
                                 "review_mode": req.get("review_mode"),
                             })
