@@ -24,7 +24,7 @@ python scripts/h3av.py image asset --prompt-file P/character.txt --asset-role ch
 
 ## 分镜预演
 
-镜头来源按路线区分：舞蹈/MV 工程以导演的 `task/storyboard.json` Shot 时间轴为准（`shot.id` / `shot_id` 与 Job 和镜号一一对应），旧工程没有 storyboard 时才兼容读取 `project.json` 提示词的 `[Shot N]`；短剧以构建的 `project.json` 为准。短剧 generate 与舞蹈/MV 都必须覆盖全部计划镜头，包括已声明的复杂动作时刻；舞蹈 MV 的视觉分镜设计是正式阶段（`previsualization.policy=required`，缺省即 required，不再接受 none/advisory 跳过），build/generate 前必须完成全部计划镜头/动作时刻并签发 `task/storyboard-preview.json`，见 `skills/dance-director/references/deliverables.md`。分镜静帧是否升级为 H3 参考由独立的 `keyframe_shots` 决定，不影响分镜覆盖要求。默认命令准备文本包并输出 JSON，不连接图片服务。
+镜头来源按路线区分：舞蹈/MV 以导演的 `task/storyboard.json` Shot 时间轴为准，短剧以 `task/drama/drama-plan.json` 的计划镜头为准；两者都可在没有 `project.json`、最终 H3 提示词或已生成视频时直接由导演计划 + 参考图准备故事板（`source: director_plan` 回执按导演计划与参考图对账，build 出现 `project.json` 后继续有效）。旧工程没有计划文件时才兼容读取 `project.json` 提示词的 `[Shot N]`。短剧 generate 与舞蹈/MV 都必须覆盖全部计划镜头，包括已声明的复杂动作时刻；舞蹈 MV 的视觉分镜设计是正式阶段（`previsualization.policy=required`，缺省即 required，不再接受 none/advisory 跳过），build/generate 前必须完成全部计划镜头/动作时刻并签发 `task/storyboard-preview.json`，见 `skills/dance-director/references/deliverables.md`。分镜静帧是否升级为 H3 参考由独立的 `keyframe_shots` 决定；所有选中静帧默认只作构图参考，姿态参考由 `pose_reference_shots` 显式选择，不影响分镜覆盖要求。默认命令准备文本包并输出 JSON，不连接图片服务。
 
 ```text
 python scripts/h3av.py image --project P preview
@@ -35,7 +35,7 @@ python scripts/h3av.py image --project P approve --pack PACK --reviewer user --n
 1. `WRITE_STILL_PROMPTS` 给出 draft 和 missing。按每个 packet、同名 .raw.txt、适用的 .context.json 及导演的 still_design 写对应 UTF-8 .txt。保留选定时刻的事实、构图与叙事作用。每张只写一幅静止画面，角色用自然语言，参考用实际顺序的 `<image1>` 等；音轨、时间码、H3 标签及工作流字段留在工程。已有决定互相冲突时先修母稿。
 2. 重复第一条查看依赖计划。先核对 shot_returns 中回切的叙事差异，不按相似度删镜。stills 为计划静帧数，new_candidates_upper 为本次新增候选上界，拼版、复用和重新选择不计入生成。可用 --max-new N 限制本次新增数，CHECK_IMAGE_BUDGET 时先核对范围。锁定 Tela 的工程实际预演后自动请求空闲的本机 ComfyUI 卸载，其他路线按需加 --release-idle。短剧 Tela CLI 首次渲染前核对最近输出是否属于本工程拼版。若出现 OOM，仅当未写出产物、空闲服务匹配且卸载后可用显存实测回升，才原参数重试一次。明确获准后才加 `--execute`。沿用同一 `--moment`、种子和候选数。独立静帧默认串行提交（`--workers 1`）；实测有提速时才显式用 `--workers 2`，有视觉依赖链的仍按顺序，提交并发不等于 GPU 推理并行；短剧已有执行回执时预演同时后台核对执行输入，结果见 execution_inputs。默认 hero，运行时替代帧需要准确入口或出口时改用 entry 或 exit。多候选由用户选定后传 `--select STEM=N`。不得擅自授权近似替代。
 3. `AWAIT_USER_REVIEW` 返回 pack 路径。交用户查看该目录下的纯图片页和动作宫格（需要按镜头筛选、比较候选或做局部返修标记时，可先生成本地无限画布，见下节；画布不替代用户确认）。确认后用实际路径替换 PACK，据实记录反馈。两种审核都需用户在本机交互确认，禁止代点。无人值守时停在此处。旧回执缺交互记录时复核原拼版再签发，无需重画。只有用户明确要求主窗口读图并实际核对时才用 `--reviewer ai --ai-image-authorization "原话及范围"`。签发 `task/storyboard-preview.json` 后复查 build。独立提示词审核仍只读文字。
-4. 普通预演保持 preview_only，不自动进入模型。舞蹈 MV 在 `art-direction.previsualization.keyframe_shots` 选定的镜头，经用户确认并执行 `approve` 时自动以 `storyboard_keyframe` 登记到资产清单，并按 `pose_structure` / `camera_composition` 软参考权责绑定到对应 Job 的 `reference-map.json`，同时写入回执的 `keyframe_bindings`；未选定的静帧只作导演审查，不进入 H3。若镜头 id 找不到、静帧缺失或绑定被删，`approve`/交付检查会报 `E_STORYBOARD_KEYFRAME_UNBOUND`。导演声明 required_model_input 时，经用户确认的动作图按 action_storyboard 用途登记，按编译的 Picture 号说明是同一主体的连续动作参考，正文时间轴决定动作。重新构建、复用有效渲染、拼版并确认。动作宫格和静帧软参考都不充当首尾帧。
+4. 普通预演保持 preview_only，不自动进入模型。舞蹈 MV 在 `art-direction.previsualization.keyframe_shots` 选定的镜头，经用户确认并执行 `approve` 时自动以 `storyboard_keyframe` 登记到资产清单，默认按 `camera_composition` / `composition_only` 软参考权责绑定到对应 Job 的 `reference-map.json`，同时写入回执的 `keyframe_bindings`；只有 `previsualization.pose_reference_shots` 显式选中的镜头才登记为 `pose_structure`，不由排序自动分配姿态参考；未选定的静帧只作导演审查，不进入 H3。若镜头 id 找不到、静帧缺失或绑定被删，`approve`/交付检查会报 `E_STORYBOARD_KEYFRAME_UNBOUND`。导演声明 required_model_input 时，经用户确认的动作图按 action_storyboard 用途登记，按编译的 Picture 号说明是同一主体的连续动作参考，正文时间轴决定动作。重新构建、复用有效渲染、拼版并确认。动作宫格和静帧软参考都不充当首尾帧。
 
 ## 无限画布、交互选图与局部返修
 

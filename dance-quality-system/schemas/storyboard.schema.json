@@ -733,7 +733,7 @@
             "string",
             "null"
           ],
-          "description": "编舞舞句身份。同一非空 dance_phrase_id 的连续镜头不得被拆到不同生成 Job；先用一个连续 Job 保护完整舞句，再决定内部镜头。"
+          "description": "编舞舞句身份。同一非空 dance_phrase_id 的连续镜头优先放在一个连续 Job 内；确需跨 Job/跨 Segment 拆分时，后一个 Job 必须声明 continuity_mode / entry_preparation / continued_from 等真实连续性承接，由 entry_preparation 校验实际状态输入；没有声明承接才阻断。"
         }
       }
     },

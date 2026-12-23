@@ -85,6 +85,53 @@ def _legacy_job(seg, seg_index, shots, seconds):
     }
 
 
+def _phrase_continuity_declared(job, first_shot):
+    """Whether the next Job declares a continuity mechanism for a split phrase.
+
+    This only checks the declaration; real state inputs are verified by
+    entry_preparation.seam_errors at build/run time. A hard cut alone does not
+    carry phrase motion across a generation boundary.
+    """
+    if str(first_shot.get("continued_from") or "").strip():
+        return True
+    mode = str(job.get("continuity_mode") or "").strip()
+    if mode in ("same_shot_continuation", "same_scene_new_angle", "reaction_shot"):
+        return True
+    entry = job.get("entry_preparation")
+    method = entry.get("method") if isinstance(entry, dict) else None
+    return isinstance(method, str) and bool(method.strip())
+
+
+def _phrase_seam(prev_job, next_job, *, scope):
+    """Detect a dance phrase split by a Job boundary; return a note when declared.
+
+    Raising is reserved for the necessary execution condition being absent: the
+    next Job declares no continuity mechanism at all. Once declared, the seam is
+    left to entry_preparation's real-input checks rather than blocked here.
+    """
+    prev_last = prev_job["shots"][-1]
+    next_first = next_job["shots"][0]
+    phrase_a = str(prev_last.get("dance_phrase_id") or "").strip()
+    phrase_b = str(next_first.get("dance_phrase_id") or "").strip()
+    if not (phrase_a and phrase_b and phrase_a == phrase_b):
+        return None
+    if _phrase_continuity_declared(next_job, next_first):
+        return {
+            "phrase_id": phrase_a,
+            "from_job": prev_job["id"],
+            "to_job": next_job["id"],
+            "scope": scope,
+            "advisory": ("prefer one continuous Job for the full phrase; split kept because the next Job "
+                         "declares a continuity mechanism; real state input is validated by entry_preparation"),
+        }
+    raise DanceJobsError(
+        f"{scope}: Job 边界 {prev_job['id']}→{next_job['id']} 切断了同一舞句 "
+        f"dance_phrase_id={phrase_a!r}。先考虑用一个连续 Job 承载完整舞句；"
+        f"确需拆分时，在 {next_job['id']} 声明真实连续性承接（continuity_mode / "
+        "entry_preparation / continued_from），由 entry_preparation 校验实际状态输入，"
+        "只有无法提供必要执行条件时才阻断")
+
+
 def jobs_for_segment(seg, seg_index):
     """Return the ordered Job descriptors for one dance storyboard segment."""
     if not isinstance(seg, dict):
@@ -179,19 +226,15 @@ def jobs_for_segment(seg, seg_index):
         raise DanceJobsError(
             f"{seg_id}: jobs[].shots 必须按时间轴顺序恰好分区覆盖全部镜头；"
             f"缺失={missing}，重复={dup}")
-    # Job boundaries must not slice one ongoing dance phrase into separate
-    # continuous generations: time continuity alone cannot protect rotation
-    # direction, support foot, momentum or phrase recovery.
+    # A phrase crossing a Job boundary is a directing decision, not a structural
+    # syntax error. Prefer one continuous Job; when the director keeps the split,
+    # require a declared continuity mechanism so the existing entry_preparation
+    # checks can verify a real state input at build/run time. Never invent state
+    # from the phrase id itself, and never rely on Job ids to detect the seam.
     for prev_job, next_job in zip(out, out[1:]):
-        prev_last = prev_job["shots"][-1]
-        next_first = next_job["shots"][0]
-        phrase_a = str(prev_last.get("dance_phrase_id") or "").strip()
-        phrase_b = str(next_first.get("dance_phrase_id") or "").strip()
-        if phrase_a and phrase_b and phrase_a == phrase_b:
-            raise DanceJobsError(
-                f"{seg_id}: Job 边界 {prev_job['id']}→{next_job['id']} 切断了同一舞句 "
-                f"dance_phrase_id={phrase_a!r}；先保护完整舞句并优先使用一个连续 Job，"
-                "再根据摄影需要安排内部镜头（确需切分时在舞句收点重新划分 phrase）")
+        note = _phrase_seam(prev_job, next_job, scope=seg_id)
+        if note:
+            next_job.setdefault("phrase_split_boundaries", []).append(note)
     return out
 
 
@@ -206,6 +249,10 @@ def jobs_for_storyboard(board):
             if job["id"] in seen:
                 raise DanceJobsError(f"重复的 Job id: {job['id']}")
             seen.add(job["id"])
+            if flat and flat[-1].get("segment_index") != job.get("segment_index"):
+                note = _phrase_seam(flat[-1], job, scope=f"{flat[-1]['segment_id']}→{job['segment_id']}")
+                if note:
+                    job.setdefault("phrase_split_boundaries", []).append(note)
             flat.append(job)
     return flat
 

@@ -2701,9 +2701,12 @@ def _storyboard_probe(project):
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         return {"status": "NOT_RUN", "reason": f"storyboard module unavailable: {exc}"[:240]}
     try:
-        mode = str(sp.read_json(project / "project.json").get("mode") or "")
+        preview_project = sp.load_preview_project(project)
+        mode = str(preview_project.get("mode") or "")
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        mode = ""
+        return {"status": "NOT_READY",
+                "reason": "missing project.json and no readable director plan "
+                          "(task/storyboard.json / task/drama/drama-plan.json) for storyboard preview"}
     policy = None
     if mode == "dance":
         try:
@@ -2718,12 +2721,8 @@ def _storyboard_probe(project):
         return {"status": "APPROVED"}
     blocker_summary = [{"code": row.get("code"), "reason": str(row.get("reason") or "")[:220]}
                        for row in blockers[:3]]
-    project_path = project / "project.json"
-    if not project_path.is_file():
-        return {"status": "NOT_READY", "reason": "missing project.json; build the project before storyboard preview",
-                "approval_blockers": blocker_summary}
     try:
-        result = sp.preview_stage(project, sp.read_json(project_path), execute=False)
+        result = sp.preview_stage(project, preview_project, execute=False)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
         return {"status": "NOT_RUN", "reason": str(exc)[:240],
                 "approval_blockers": blocker_summary}

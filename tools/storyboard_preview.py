@@ -8,6 +8,7 @@ implementation, not a hardcoded requirement.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -367,6 +368,173 @@ def _load_optional_json(path):
         return None
 
 
+def _scene_prompt(scene):
+    return str(scene.get("prompt") or "")
+
+
+def _plan_ref_files(root, unit_ids):
+    """Reference images for a plan-only preview scene, before project.json exists.
+
+    Resolution overrides (when present) still win inside ref_paths(); this is the
+    reference-map fallback in declaration order, filtered by declared scope.
+    """
+    rm = _load_optional_json(Path(root) / "task/reference-map.json")
+    if not isinstance(rm, dict):
+        return []
+    wanted = {str(x) for x in unit_ids if x}
+    assets_by_id = {a.get("asset_id"): a for a in (rm.get("assets") or [])
+                    if isinstance(a, dict) and a.get("asset_id")}
+    files = []
+    for ref in rm.get("references") or []:
+        if not isinstance(ref, dict):
+            continue
+        name = ref.get("file")
+        if not isinstance(name, str) or Path(name).suffix.lower() not in (
+                ".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+            continue
+        if not (Path(root) / name).is_file():
+            continue
+        scopes = ref.get("effective_scope") or ref.get("scopes") or ref.get("scope")
+        if scopes in (None, "", []):
+            asset = assets_by_id.get(ref.get("asset_id")) or {}
+            scopes = asset.get("effective_scope") or asset.get("scope")
+        if scopes not in (None, "", []):
+            bits = list(scopes) if isinstance(scopes, (list, tuple)) else [scopes]
+            units = {str(bit).split(":", 1)[-1].strip() for bit in bits if str(bit).strip()}
+            if not (units & wanted):
+                continue
+        if name not in files:
+            files.append(name)
+    return files
+
+
+def _plan_preview_scene(scene_id, refs, shots, job=None, segment=None, *, extra_moments=None):
+    scene = {"id": str(scene_id), "prompt": "", "_preview_plan_only": True,
+             "ref_files": list(refs or [])}
+    if shots is not None:
+        scene["_preview_shot_numbers"] = list(range(1, int(shots) + 1))
+    for key in ("action_previsualization", "visual_dependencies", "entry_preparation", "continuity_mode"):
+        value = None
+        if isinstance(job, dict) and job.get(key) is not None:
+            value = job.get(key)
+        elif isinstance(segment, dict) and segment.get(key) is not None:
+            value = segment.get(key)
+        if value is not None:
+            scene[key] = copy.deepcopy(value)
+    if extra_moments:
+        scene["action_previsualization"] = {"delivery": {}, "moments": copy.deepcopy(extra_moments)}
+    return scene
+
+
+def plan_preview_project(root):
+    """Build a preview-only project view directly from the director plan.
+
+    Storyboard design is upstream of compiled H3 prompts and final Job scenes:
+    dance reads task/storyboard.json (its jobs[] are a director decision, not a
+    compiled prompt product); drama reads task/drama/drama-plan.json. No video,
+    generated frame, project.json or H3 prompt is required.
+    """
+    root = Path(root).resolve()
+    sb_path = root / "task" / "storyboard.json"
+    drama_path = root / "task" / "drama" / "drama-plan.json"
+    config = _load_optional_json(root / "task" / "build-config.json")
+    output = {}
+    if isinstance(config, dict) and isinstance(config.get("output"), dict):
+        output = {"aspect_ratio": config["output"].get("aspect_ratio") or "16:9"}
+    else:
+        output = {"aspect_ratio": "16:9"}
+    project = {"mode": None, "output": output, "scenes": [], "_preview_plan_only": True}
+    res_path = root / "task" / "reference-resolution.json"
+    if res_path.is_file():
+        project["reference_resolution"] = {"file": "task/reference-resolution.json"}
+    if sb_path.is_file():
+        board = _load_optional_json(sb_path)
+        if not isinstance(board, dict):
+            raise ValueError("task/storyboard.json must be a JSON object")
+        comp = _load_optional_json(root / "task" / "dance-composition.json") or {}
+        comp_segs = {str(s.get("id")): s for s in (comp.get("segments") or []) if isinstance(s, dict)}
+        jobs = dance_jobs.jobs_for_storyboard(board)
+        scenes = []
+        for job in jobs:
+            seg = job.get("segment") or {}
+            scene = _plan_preview_scene(job["id"], [], None, job=job, segment=seg)
+            if job.get("legacy_single_job") and scene.get("action_previsualization") is None:
+                comp_seg = comp_segs.get(str(seg.get("id")) or "") or {}
+                if comp_seg.get("action_previsualization") is not None:
+                    scene["action_previsualization"] = copy.deepcopy(comp_seg["action_previsualization"])
+            scene["seconds"] = job.get("seconds")
+            scene["ref_files"] = _plan_ref_files(root, (job["id"], job.get("segment_id")))
+            scenes.append(scene)
+        project["mode"] = "dance"
+        project["scenes"] = scenes
+        return project
+    if drama_path.is_file():
+        plan = _load_optional_json(drama_path)
+        if not isinstance(plan, dict):
+            raise ValueError("task/drama/drama-plan.json must be a JSON object")
+        scenes = []
+        for p_scene in plan.get("scenes") or []:
+            if not isinstance(p_scene, dict):
+                continue
+            shots_by_id = {s.get("shot_id"): s for s in (p_scene.get("shots") or [])
+                           if isinstance(s, dict) and s.get("shot_id")}
+            for job in p_scene.get("jobs") or []:
+                if not isinstance(job, dict):
+                    continue
+                jid = str(job.get("job_id") or job.get("id") or "").strip()
+                if not jid:
+                    continue
+                order = [s for s in (job.get("shot_refs") or []) if s in shots_by_id]
+                if not order and job.get("shot_id") in shots_by_id:
+                    order = [job.get("shot_id")]
+                moments = []
+                for local_no, sid in enumerate(order, 1):
+                    shot = shots_by_id[sid]
+                    ap = shot.get("action_previsualization") if isinstance(shot, dict) else None
+                    if not isinstance(ap, dict):
+                        continue
+                    for m in ap.get("moments") or []:
+                        if isinstance(m, dict) and m.get("id"):
+                            item = copy.deepcopy(m)
+                            item["shot"] = local_no
+                            moments.append(item)
+                scene = _plan_preview_scene(jid, _plan_ref_files(root, (jid,)), max(1, len(order)), job=job)
+                if moments:
+                    scene["action_previsualization"] = {"delivery": {}, "moments": moments}
+                scenes.append(scene)
+        project["mode"] = "drama"
+        project["scenes"] = scenes
+        return project
+    raise ValueError("missing project.json; write task/storyboard.json (dance) or "
+                     "task/drama/drama-plan.json (drama) before storyboard preview")
+
+
+def load_preview_project(root):
+    """Compiled project.json when it exists, otherwise the director-plan preview view."""
+    path = Path(root) / "project.json"
+    if path.is_file():
+        project = read_json(path)
+        if not isinstance(project, dict):
+            raise ValueError("project.json must be a JSON object")
+        return project
+    return plan_preview_project(root)
+
+
+def _plan_stamp(root):
+    root = Path(root).resolve()
+    rels = ("task/storyboard.json", "task/dance-composition.json", "task/drama/drama-plan.json",
+            "task/reference-map.json", "task/reference-resolution.json",
+            "task/art-direction.json", "task/build-config.json", "master/transfer-plan.json")
+    payload = {rel: (sha(root / rel) if (root / rel).is_file() else None) for rel in rels}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _project_stamp(root, project):
+    if isinstance(project, dict) and project.get("_preview_plan_only"):
+        return _plan_stamp(root)
+    return sha(Path(root) / "project.json")
+
+
 def _drama_plan_part(root, scene, number, moment):
     plan = _load_optional_json(Path(root) / "task/drama/drama-plan.json")
     if not isinstance(plan, dict):
@@ -697,32 +865,72 @@ def _storyboard_shot_numbers(root, project, scene):
     return numbers
 
 
+def _scene_shot_numbers(root, project, scene):
+    """Planned Shot numbers: director storyboard, plan preview view, then prompt fallback."""
+    known = _storyboard_shot_numbers(root, project, scene)
+    if known is not None:
+        return known
+    planned = scene.get("_preview_shot_numbers")
+    if isinstance(planned, list) and planned:
+        try:
+            return [int(n) for n in planned]
+        except (TypeError, ValueError):
+            return None
+    prompt = _scene_prompt(scene)
+    if prompt.strip():
+        return sorted(shot_blocks(prompt)[1])
+    return None
+
+
 def _director_shot_block(root, project, scene, number):
-    """Compatibility fallback: source shot facts from director storyboard timeline."""
+    """Fallback when no compiled H3 prompt exists: read the director plan's own Shot."""
     seg = _storyboard_segment(root, project, scene)
-    if not isinstance(seg, dict):
-        return None
-    shots = [s for s in (seg.get("shots") or []) if isinstance(s, dict)]
-    pos = int(number) - 1
-    if pos < 0 or pos >= len(shots):
-        return None
-    return {"source": json.dumps(shots[pos], ensure_ascii=False, sort_keys=True),
-            "director_shot_id": shots[pos].get("id") or shots[pos].get("shot_id"),
-            "fallback": "task/storyboard.json"}
+    if isinstance(seg, dict):
+        shots = [s for s in (seg.get("shots") or []) if isinstance(s, dict)]
+        pos = int(number) - 1
+        if 0 <= pos < len(shots):
+            return {"source": json.dumps(shots[pos], ensure_ascii=False, sort_keys=True),
+                    "director_shot_id": shots[pos].get("id") or shots[pos].get("shot_id"),
+                    "fallback": "task/storyboard.json"}
+    mode = (project or {}).get("mode")
+    if mode:
+        try:
+            part = _director_content_plan(root, scene, number, "entry", mode)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            part = None
+        if isinstance(part, dict):
+            shot = part.get("shot") if isinstance(part.get("shot"), dict) else None
+            if shot is None:
+                shot = part.get("segment") if isinstance(part.get("segment"), dict) else None
+            if shot is None:
+                shot = part.get("scene") if isinstance(part.get("scene"), dict) else None
+            if isinstance(shot, dict):
+                return {"source": json.dumps(shot, ensure_ascii=False, sort_keys=True),
+                        "director_shot_id": shot.get("id") or shot.get("shot_id"),
+                        "fallback": part.get("source") or "director plan"}
+    return None
 
 
-def content_fingerprint(root, project, scene, number, moment="entry"):
+def content_fingerprint(root, project, scene, number, moment="entry", *, plan_only=None):
     """Stable director-content fingerprint for one preview still (P0-E).
 
     Binds what the still depicts: job/shot/moment, action-moment identity, ratio, the content
     hashes of non-action references, the director-authored plan subtree of the project's route
-    (drama-plan / storyboard.json / transfer-plan.json / story-master.json), and the compiled
-    prompt fields (normalized so <Picture N> renumbering and action_storyboard usage clauses do
-    not count, while real prompt wording changes do). This prevents silently reusing a still
-    after the prompt was edited to depict a different eye state, side, camera, pose or lighting.
+    (drama-plan / storyboard.json / transfer-plan.json / story-master.json), and — for compiled
+    projects only — the compiled prompt fields (normalized so <Picture N> renumbering and
+    action_storyboard usage clauses do not count). When a still is designed before H3 prompts
+    exist (plan_only), its authority is the director plan and reference images, so prompt fields
+    are not part of the fingerprint. This prevents silently reusing a still after its visual
+    design changed without making storyboard creation depend on the final video prompt.
     """
     root = Path(root).resolve()
-    fields, shots = shot_blocks(scene["prompt"])
+    prompt = _scene_prompt(scene)
+    if plan_only is None:
+        plan_only = (not prompt.strip()) or bool(scene.get("_preview_plan_only"))
+    if prompt.strip() and not plan_only:
+        fields, shots = shot_blocks(prompt)
+    else:
+        fields, shots = {}, {}
     shot = shots.get(number)
     if shot is None:
         shot = _director_shot_block(root, project, scene, number)
@@ -730,7 +938,7 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
         raise ValueError(f"{scene['id']}: no Shot {number}")
     refs = ref_paths(root, project, scene)
     payload = {
-        "schema": "storyboard-content/v4",
+        "schema": "storyboard-content/v5-plan-only" if plan_only else "storyboard-content/v4",
         "job": scene["id"], "shot": int(number), "moment": moment,
         "action_moment": (_action_identity(action_moment_spec(scene, number, moment))
                           if _is_action_moment(moment) else None),
@@ -738,14 +946,15 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
         "refs": _stable_refs(refs),
         "native_frames": {k: (scene.get(k), sha(root / scene[k]))
                           for k in ("first_frame", "last_frame") if scene.get(k)},
-        "prompt": {
+    }
+    if not plan_only:
+        payload["prompt"] = {
             "shot_source": _strip_action_ref_clauses(_normalize_prompt_refs(shot["source"], refs)),
             "subject_definitions": _strip_action_ref_clauses(
                 _normalize_prompt_refs(fields.get("subject_definitions", ""), refs)),
             "retention_analysis": _strip_action_ref_clauses(
                 _normalize_prompt_refs(fields.get("retention_analysis", ""), refs)),
-        },
-    }
+        }
     plan_part = _director_content_plan(root, scene, number, moment, project.get("mode"))
     if plan_part is not None:
         payload["plan"] = plan_part
@@ -767,7 +976,11 @@ def content_fingerprint(root, project, scene, number, moment="entry"):
 def packet(root, project, scene, number, moment="entry"):
     if moment not in ("entry", "hero", "exit") and not _is_action_moment(moment):
         raise ValueError("Unknown preview moment")
-    fields, shots = shot_blocks(scene["prompt"])
+    prompt_text = _scene_prompt(scene)
+    if prompt_text.strip():
+        fields, shots = shot_blocks(prompt_text)
+    else:
+        fields, shots = {}, {}
     shot = shots.get(number)
     if shot is None:
         shot = _director_shot_block(root, project, scene, number)
@@ -804,16 +1017,16 @@ def packet(root, project, scene, number, moment="entry"):
             + (f" — {action['note']}" if action.get("note") else "") + ". "
             + three_layers
             + "Write one continuous static image prompt paragraph as a director-designed still (not a video frame "
-            "extraction, not a poster): body mechanics and weight support, grip and weapon direction, contact point "
-            "and spacing between subjects, reaction pose, expression and gaze, framing, static camera "
-            "position/height/direction, VFX source/layer/occlusion/light response if any. The still must work as a "
+            "extraction, not a poster): body mechanics and weight support, hand or prop contact "
+            "when the plan declares it and spacing between subjects, reaction pose, expression and gaze, framing, static camera "
+            "position/height/direction, and any director-declared visual effect source/layer/occlusion/light response. The still must work as a "
             "readable start/state for later H3 motion, not a beautiful endpoint. Use <image1> etc. in original input "
             "order (or <Picture N>, which the compiler converts). Resolve Subject identities in natural language. No "
             "temporal choreography, audio, dialogue, lyrics, camera paths, panel borders, labels or numbering. For a "
-            "fast-motion moment, express direction and momentum through body lean, support, cloth/hair inertia, debris "
+            "fast-motion moment, express direction and momentum through body lean, support, cloth/hair inertia "
             "and foreground/background parallax rather than speed lines; if the moment is a Moving Hero peak, keep the "
             "dynamic composition readable around face, contact point or silhouette and state why the camera frames it "
-            "this way at this instant. Do not invent identity, costume, set, extra weapons or focal length. "
+            "this way at this instant. Do not invent identity, costume, set, weapons, effects or focal length the plan did not declare. "
             + context_note)
     else:
         instruction = (
@@ -874,7 +1087,7 @@ def packet(root, project, scene, number, moment="entry"):
               "director_plan": plan_part,
               "director_still_context": _still_context(root, project, scene, number, moment),
               "content_fingerprint": content_fingerprint(root, project, scene, number, moment),
-              "prompt_sha256": hashlib.sha256(scene["prompt"].encode()).hexdigest(),
+              "prompt_sha256": hashlib.sha256(prompt_text.encode()).hexdigest(),
               "reference_map_sha256": sha(refmap) if refmap.is_file() else None,
               "reference_resolution_sha256": sha(root / resolution_file) if resolution_file else None,
               "ratio": _ratio(project, scene), "references": refs_list,
@@ -898,10 +1111,9 @@ def expected_items(project, root=None):
     """
     rows = []
     for scene in project.get("scenes") or []:
-        numbers = _storyboard_shot_numbers(root, project, scene)
+        numbers = _scene_shot_numbers(root, project, scene)
         if numbers is None:
-            _, shots = shot_blocks(scene["prompt"])
-            numbers = sorted(shots)
+            raise ValueError(f"{scene.get('id')}: no planned shots; provide a director plan or prompt")
         for n in numbers:
             acts = action_moments(scene, n)
             if acts:
@@ -975,9 +1187,9 @@ def prepare(root, project, out, jobs, shot, moment="entry"):
     rows = []
     for jid in chosen:
         scene = by_id[jid]
-        known = _storyboard_shot_numbers(root, project, scene)
+        known = _scene_shot_numbers(root, project, scene)
         if known is None:
-            known = sorted(shot_blocks(scene["prompt"])[1])
+            raise ValueError(f"{jid}: no planned shots; provide a director plan or prompt")
         numbers = list(known) if shot == "all" else [int(shot)]
         for n in numbers:
             if n not in known:
@@ -2272,9 +2484,11 @@ def validate_manifest(root, doc, project=None, require_review=False):
 
     if not isinstance(doc, dict):
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": "manifest is not a JSON object"}]
+    plan_only_manifest = doc.get("source") == "director_plan"
     if project is None:
         try:
-            project = read_json(root / "project.json")
+            project = (plan_preview_project(root) if plan_only_manifest
+                       else load_preview_project(root))
         except (OSError, ValueError) as exc:
             return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": f"cannot read project.json: {exc}"}]
     if doc.get("purpose") != "preview_only":
@@ -2284,15 +2498,22 @@ def validate_manifest(root, doc, project=None, require_review=False):
     # v1 manifests (no content fingerprints) stay readable for facts, but cannot cover action
     # moments or prove director content; v2 separates content staleness from config staleness.
     legacy = str(doc.get("schema_version") or "") != "storyboard-preview/v2"
-    try:
-        current_project_sha = sha(root / "project.json")
-    except OSError as exc:
-        add("E_STORYBOARD_PREVIEW_INVALID", f"cannot hash project.json: {exc}")
-        current_project_sha = None
-    if current_project_sha and doc.get("project_sha256") != current_project_sha:
-        add("E_STORYBOARD_PREVIEW_STALE",
-            "project.json execution config changed after storyboard preview; re-run pack "
-            "(unchanged stills are reused) and approve")
+    if plan_only_manifest:
+        current_project_sha = _plan_stamp(root)
+        if doc.get("project_sha256") != current_project_sha:
+            add("E_STORYBOARD_PREVIEW_STALE",
+                "director plan changed after storyboard preview; re-run pack (unchanged stills are "
+                "reused) and approve")
+    else:
+        try:
+            current_project_sha = sha(root / "project.json")
+        except OSError as exc:
+            add("E_STORYBOARD_PREVIEW_INVALID", f"cannot hash project.json: {exc}")
+            current_project_sha = None
+        if current_project_sha and doc.get("project_sha256") != current_project_sha:
+            add("E_STORYBOARD_PREVIEW_STALE",
+                "project.json execution config changed after storyboard preview; re-run pack "
+                "(unchanged stills are reused) and approve")
     try:
         expected_all = expected_items(project, root=root)
     except (ValueError, KeyError, TypeError) as exc:
@@ -2363,7 +2584,9 @@ def validate_manifest(root, doc, project=None, require_review=False):
             else:
                 moment = item.get("moment") or "entry"
                 try:
-                    current_fp = content_fingerprint(root, project, scene, int(item.get("shot")), moment)
+                    current_fp = content_fingerprint(
+                        root, project, scene, int(item.get("shot")), moment,
+                        plan_only=True if plan_only_manifest else None)
                 except (ValueError, KeyError, TypeError) as exc:
                     add("E_STORYBOARD_PREVIEW_CONTENT_STALE",
                         f"{key}: director content cannot be resolved against current project ({exc}); re-prepare")
@@ -2506,6 +2729,15 @@ def dance_preview_policy(root):
         raise ValueError("art-direction.previsualization.keyframe_shots must be a list of non-empty shot ids")
     if len(set(shots)) != len(shots):
         raise ValueError("art-direction.previsualization.keyframe_shots contains duplicates")
+    pose = pv.get("pose_reference_shots", [])
+    if not isinstance(pose, list) or not all(isinstance(x, str) and x.strip() for x in pose):
+        raise ValueError("art-direction.previsualization.pose_reference_shots must be a list of non-empty shot ids")
+    if len(set(pose)) != len(pose):
+        raise ValueError("art-direction.previsualization.pose_reference_shots contains duplicates")
+    unknown = [x for x in pose if x not in shots]
+    if unknown:
+        raise ValueError("art-direction.previsualization.pose_reference_shots must be a subset of keyframe_shots; "
+                         f"not selected as H3 keyframes: {unknown}")
     return policy
 
 
@@ -2518,6 +2750,17 @@ def dance_keyframe_shots(root):
     doc = read_json(path)
     pv = doc.get("previsualization") if isinstance(doc, dict) else None
     return list((pv or {}).get("keyframe_shots") or []) if isinstance(pv, dict) else []
+
+
+def dance_pose_reference_shots(root):
+    """Director-explicit pose-structure shot ids (subset of keyframe_shots; default empty)."""
+    dance_preview_policy(root)
+    path = Path(root) / "task" / "art-direction.json"
+    if not path.is_file():
+        return []
+    doc = read_json(path)
+    pv = doc.get("previsualization") if isinstance(doc, dict) else None
+    return list((pv or {}).get("pose_reference_shots") or []) if isinstance(pv, dict) else []
 
 
 def preview_enforced(root, route):
@@ -2615,12 +2858,10 @@ def keyframe_binding_errors(root):
     shots = dance_keyframe_shots(root)
     if not shots:
         return []
-    project_path = root / "project.json"
     receipt_path = root / APPROVED_PATH
-    if not project_path.is_file() or not receipt_path.is_file():
+    if not receipt_path.is_file():
         return [_binding_error("keyframe_shots declared but approved storyboard preview is missing")]
     try:
-        project = read_json(project_path)
         receipt = read_json(receipt_path)
         refmap = read_json(root / "task" / "reference-map.json")
         manifest = read_json(root / "assets" / "manifest.json")
@@ -2696,16 +2937,13 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
     rows = [r for r in (doc.get("shots") or []) if isinstance(r, dict)]
     bindings = []
     changed = False
-    pose_jobs = set()
+    pose_shots = set(dance_pose_reference_shots(root))
     for shot_id in shots:
         target = _resolve_keyframe_shot(root, project, shot_id)
-        # H3 soft references have no native per-shot timing. Multiple pose
-        # references in one Job compete and freeze motion between poses, so a
-        # Job gets one pose_structure reference; later selected stills stay
-        # composition-only references.
-        pose_ref = target["job"] not in pose_jobs
-        if pose_ref:
-            pose_jobs.add(target["job"])
+        # Reference authority is a director decision, not list order: every
+        # selected still defaults to composition-only. Only an explicitly
+        # chosen pose_reference_shots entry carries pose_structure.
+        pose_ref = shot_id in pose_shots
         matches = [r for r in rows
                    if str(r.get("job")) == target["job"] and int(r.get("shot")) == target["shot"]]
         if not matches:
@@ -3440,11 +3678,13 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
         "schema_version": "storyboard-preview/v2",
         "purpose": "preview_only",
         "mode": project.get("mode"),
-        "project_sha256": sha(root / "project.json"),
+        "project_sha256": _project_stamp(root, project),
         "shots": shot_rows,
         "pages": pages,
         "action_montages": action_montages,
     }
+    if project.get("_preview_plan_only"):
+        manifest["source"] = "director_plan"
     if continuity_boards:
         manifest["continuity_boards"] = continuity_boards
     issues = validate_manifest(root, manifest, project=project)
@@ -3483,7 +3723,7 @@ def approve(root, pack_path, reviewer, notes, *, ai_image_authorization=None):
         raise ValueError("--notes is required (record what you visually checked)")
     fingerprint = sha(pack_path)
     doc = read_json(pack_path)
-    project = read_json(root / "project.json")
+    project = load_preview_project(root)
     issues = validate_manifest(root, doc, project=project)
     if issues:
         raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
@@ -3494,7 +3734,7 @@ def approve(root, pack_path, reviewer, notes, *, ai_image_authorization=None):
         pack_rel = str(pack_path)
     if not _confirm_review(pack_path, reviewer, notes, ai_image_authorization):
         raise ValueError("AWAIT_USER_REVIEW：未收到本机交互确认，保留拼版，不签发审核。")
-    if sha(pack_path) != fingerprint or read_json(root / "project.json") != project:
+    if sha(pack_path) != fingerprint or _project_stamp(root, load_preview_project(root)) != _project_stamp(root, project):
         raise ValueError("预演或工程在确认期间变化，请重新核对")
     doc["source_pack"] = {"file": pack_rel, "sha256": fingerprint}
     doc["review"] = {"status": "PASS", "reviewer": reviewer.strip(), "confirmation": "local_interactive",
@@ -3565,11 +3805,13 @@ def _release_idle_preview(base):
     return resource_runtime.release_comfyui_idle(base)
 
 
-def preview_stage(root, project, *, execute=False, selections=None, count=None, per_page=9,
+def preview_stage(root, project=None, *, execute=False, selections=None, count=None, per_page=9,
                   max_new=None, release_idle=False, workers=1,
                   seed=336, continuity_board=False, moment="hero", invalidate=None):
     """Prepare all current stills, stop for creative inputs, resume and publish for human review."""
     root = Path(root).resolve()
+    if project is None:
+        project = load_preview_project(root)
     if count is not None and not 1 <= count <= 8:
         raise ValueError("--count must be 1..8")
     if max_new is not None and max_new < 0:
@@ -3654,7 +3896,7 @@ def preview_stage(root, project, *, execute=False, selections=None, count=None, 
         len(report["rerender" if execute else "pending"]) * (count or 1))
     if not execute:
         return dict(result, action="AWAIT_IMAGE_AUTHORIZATION", plan=report, generated=False)
-    signature = [identity, sha(root / "project.json"), per_page, continuity_board, 2048,
+    signature = [identity, _project_stamp(root, project), per_page, continuity_board, 2048,
                  [(sha(im), sha(renders / Path(name).stem / "preview-run.json"))
                   for im, (name, _) in zip(images, rows)]]
     key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()[:20]
@@ -3770,7 +4012,7 @@ def main(argv=None):
     root = a.project.resolve()
     if a.command == "preview":
         try:
-            project = read_json(root / "project.json")
+            project = load_preview_project(root)
             if not isinstance(project, dict) or project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
                 raise ValueError("Unsupported project mode")
             result = preview_stage(root, project, execute=a.execute, seed=a.seed, moment=a.moment,
@@ -3783,7 +4025,7 @@ def main(argv=None):
             return 2
         print(json.dumps(result, ensure_ascii=False))
         return 2 if result["action"] in ("CHECK_IMAGE_BUDGET", "REPAIR_EXECUTION_INPUTS") else 0
-    project = read_json(root / "project.json")
+    project = load_preview_project(root)
     if project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
         p.error("This preview recipe supports dance, drama, motion_transfer and galgame")
     preview_root = (root / "previews" / "storyboard").resolve()
