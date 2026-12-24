@@ -327,6 +327,63 @@ def voice(root, plan, line):
     return profile, path, row
 
 
+def voice_reference_bindings(root, plan, job_id=None):
+    """Resolve identity-only voice references for H3-native performance.
+
+    Only characters whose production route is ``h3_voice_reference`` are
+    returned.  The audio sample constrains vocal identity; it is never a
+    delivery track and its emotional performance is not copied.
+    """
+    decision = audio_decision.resolve(plan)
+    if decision["state"] != "READY":
+        raise ValueError(decision["next_step"])
+    routes = decision.get("voice_routes") or {}
+    active = None
+    if job_id:
+        active = set()
+        for scene in plan.get("scenes") or []:
+            jobs = [j for j in scene.get("jobs") or []
+                    if (j.get("job_id") or j.get("id")) == job_id]
+            if not jobs:
+                continue
+            span = jobs[0].get("scene_time_range") or []
+            if len(span) != 2:
+                continue
+            for event in (scene.get("scene_timeline") or {}).get("dialogue_events") or []:
+                start, end = event.get("start"), event.get("end")
+                if start is None or end is None:
+                    continue
+                if max(span[0], start) < min(span[1], end) and event.get("character_id"):
+                    active.add(event["character_id"])
+    bindings = []
+    root = Path(root)
+    for character_id in sorted(routes):
+        if active is not None and character_id not in active:
+            continue
+        route = routes.get(character_id) or {}
+        if route.get("production_route") != "h3_voice_reference":
+            continue
+        reference_id = route.get("reference_audio_id")
+        if not reference_id:
+            raise ValueError(f"{character_id}: h3_voice_reference 缺少 reference_audio_id")
+        path, row = audio_file(root, reference_id, "voice_sample")
+        if row.get("source", {}).get("character_id") != character_id:
+            raise ValueError(f"{reference_id}: 音色授权角色不一致")
+        try:
+            rel = path.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            rel = path.resolve().as_posix()
+        bindings.append({
+            "character_id": character_id,
+            "voice_id": route.get("voice_id"),
+            "reference_audio_id": reference_id,
+            "file": rel,
+            "sha256": row["sha256"],
+            "usage": "voice_identity_only",
+        })
+    return bindings
+
+
 def delivery_prompt(line):
     """Translate explicit vocal direction into an IndexTTS natural-language cue.
 
@@ -491,7 +548,7 @@ def direct(root, plan):
             if engine == "tela" and transport == "cli"
             else "需确认 Tela CLI，禁止自动切换引擎"
         ),
-        "voice_reference": "未验证，禁止以对白驱动代替；能力证据为 SUPPORTED 后才可执行",
+        "voice_reference": "H3 原生表演 + 音色身份参考；需对应引擎能力证据为 SUPPORTED，参考音频只锁声线，不作对白驱动",
         "mixed": "按角色/逐事件混合路线；未验证能力与跨路线冲突会阻断，不静默降级",
     }
     new_production_plan = (
@@ -1045,22 +1102,30 @@ def drive_tracks(root, plan, cfg):
     if decision["state"] != "READY":
         raise ValueError(decision["next_step"])
     strategy = decision["strategy"]
-    if strategy == "voice_reference":
-        raise ValueError("音色参考未验证，不能用完整音频直驱冒充")
-    if strategy == "native_av":
+    native_routes = {"h3_native", "h3_voice_reference"}
+    if strategy in ("native_av", "voice_reference"):
         return {}
     if strategy == "mixed":
         native_lines = [
             line_id
             for line_id, row in decision["line_routes"].items()
-            if row.get("production_route") == "h3_native"
+            if row.get("production_route") in native_routes
         ]
-        if native_lines:
+        external_lines = [
+            line_id
+            for line_id, row in decision["line_routes"].items()
+            if row.get("production_route") not in native_routes
+        ]
+        if external_lines:
             raise ValueError(
-                "混合声音路线包含 H3 原生对白（"
-                + "、".join(sorted(native_lines))
+                "混合声音路线仍包含外部音轨对白（"
+                + "、".join(sorted(external_lines))
                 + "）；当前 compose 只能编译整片外部对白，不能把原生对白混入强制音轨，请按 Scene/Job 拆分路线后再编译"
             )
+        if native_lines:
+            # All lines are H3-native (with or without identity-only voice
+            # references): no external drive track is generated or injected.
+            return {}
     if (
         strategy not in ("dialogue_drive", "mixed")
         or cfg.get("engine") != "tela"

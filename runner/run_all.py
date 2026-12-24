@@ -770,6 +770,7 @@ def make_combo_lookup(object_info_fn, cache=None):
 
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
            width=None, height=None, fps=24, refs=None, audio=None, audio_driver=None,
+           voice_refs=None,
            source_video=None,
            video_refs=None, chain_image=None, first_frame=None, last_frame=None,
            guide_has_audio=False, combo_lookup=None, pins=None, keyframe_until=None, **output_cfg):
@@ -777,6 +778,7 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
                 "audio_driver": audio_driver,
+                "voice_refs": [str(v) for v in (voice_refs or []) if v],
                 "source_video": source_video, "chain_image": chain_image,
                 "first_frame": first_frame, "last_frame": last_frame,
                 "pins": pins, "keyframe_until": keyframe_until,
@@ -815,7 +817,8 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
     reserve_first = (isinstance(im0, dict) and im0.get("node")
                      and not im0.get("placeholder_field"))
     link_keys = {"guide_link", "audio_link", "guide_audio_link", "chain_input",
-                 "image_input_slots", "video_input_slots", "audio_input_slots"}
+                 "image_input_slots", "video_input_slots", "audio_input_slots",
+                 "voice_reference_link", "voice_reference_slots"}
     for key, spec in (mapping or {}).items():
         if key.endswith("_output") or key.endswith("_input") or key in link_keys:
             continue
@@ -973,6 +976,49 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
             ins[gfield] = [str(slots[0]["node"]), 2]
         else:
             ins.pop(gfield, None)
+    # 音色参考（H3 Native Performance First）：只锁角色声学身份，不是交付音轨。
+    # Tela 走独立 --ref 音频槽 + 显式 --audio generate；ComfyUI 动态建 LoadAudio
+    # 接到 H3 的 ref_audios.ref_audio_{i}，不与成片 mux 的 audio_input 混用。
+    vrefs = [str(x) for x in (voice_refs or []) if x]
+    tela_nodes = [k for k, v in g.items() if (v or {}).get("class_type") in TELA_CLASSES]
+    if vrefs and len(tela_nodes) == 1:
+        g[tela_nodes[0]].setdefault("inputs", {})["voice_reference_files"] = list(vrefs)
+    else:
+        vrl = (mapping or {}).get("voice_reference_link")
+        if vrefs and not (isinstance(vrl, dict) and vrl.get("node")):
+            h3nodes = [k for k, v in g.items()
+                       if (v or {}).get("class_type") == "MiniMaxH3ReferenceToVideo"]
+            if len(h3nodes) == 1:
+                vrl = {"node": h3nodes[0], "field": "ref_audios.ref_audio_{i}"}
+            else:
+                fail("本段配置了音色参考，但视频工作流无法唯一确定 H3 节点"
+                     f"（MiniMaxH3ReferenceToVideo 数量={len(h3nodes)}）；"
+                     "请在 video_map.voice_reference_link 显式指定 node/field")
+        if vrefs and isinstance(vrl, dict) and vrl.get("node"):
+            hid = str(vrl["node"])
+            if hid not in g:
+                fail(f"voice_reference_link 指向节点 {hid}，工作流里没有这个节点")
+            hins = g[hid].setdefault("inputs", {})
+            tpl = str(vrl.get("field") or "ref_audios.ref_audio_{i}")
+            slots = (mapping or {}).get("voice_reference_slots")
+            keep = set()
+            for i, name in enumerate(vrefs):
+                if isinstance(slots, list) and i < len(slots) and isinstance(slots[i], dict) and slots[i].get("node"):
+                    slot = slots[i]
+                    nid, lfield = resolve_node(g, slot, "voice_reference_slots")
+                else:
+                    nid = f"voice_ref_load_{i}"
+                    while nid in g:
+                        nid += "_x"
+                    g[nid] = {"class_type": "LoadAudio", "inputs": {}}
+                    lfield = "audio"
+                g[nid].setdefault("inputs", {})[lfield or "audio"] = name
+                hins[tpl.replace("{i}", str(i))] = [str(nid), 0]
+                keep.add(tpl.replace("{i}", str(i)))
+            prefix = tpl.split("{i}")[0]
+            for key in list(hins.keys()):
+                if key.startswith(prefix) and key not in keep:
+                    hins.pop(key, None)
     has_slots = isinstance((mapping or {}).get("image_input_slots"), list) \
         and bool((mapping or {}).get("image_input_slots"))
     if refs and not has_slots:
@@ -1909,6 +1955,9 @@ def tela_build(graph, stage, chain_frame):
         ins.pop(k, None)
     chain = str(ins.pop("chain_last_frame", "") or "")
     audio_file = str(ins.pop("ref_audio_0", "") or "")
+    voice_refs_raw = ins.pop("voice_reference_files", None) or []
+    if not isinstance(voice_refs_raw, list):
+        voice_refs_raw = [voice_refs_raw]
     prompt = str(ins.pop("prompt", "") or "")
 
     def safe(spec):
@@ -1936,6 +1985,10 @@ def tela_build(graph, stage, chain_frame):
             refs.append(stage(gvid))
             names.append(Path(tela_split_ref(gvid)[0]).name)
     audio_safe = stage(audio_file) if audio_file else None
+    voice_safe = [stage(str(p)) for p in voice_refs_raw if p]
+    if audio_safe and voice_safe:
+        fail("同一段不能同时配置交付音轨 audio_file 与音色参考 voice_references："
+             "音色参考只锁身份，正式对白必须由 H3 原生生成")
     n_pic = len(pictures) + bool(chain)
     labels = []
     for i in range(1, len(refs) + 1):
@@ -1943,8 +1996,12 @@ def tela_build(graph, stage, chain_frame):
             labels.append(f"<Picture {i}>")
         else:
             labels.append(f"<Video {i - n_pic}>")
+    for i, vsafe in enumerate(voice_safe, 1):
+        refs.append(vsafe)
+        labels.append(f"<Audio {i}>")
+        names.append(Path(str(voice_refs_raw[i - 1])).name)
     if audio_safe:
-        labels.append("<Audio 1>")
+        labels.append(f"<Audio {len(voice_safe) + 1}>")
         names.append(Path(audio_file).name)
     inputs = list(zip(labels, names))
     body, argv, audio_mode = {"prompt": prompt}, [], ""
@@ -1987,11 +2044,18 @@ def tela_build(graph, stage, chain_frame):
         else:
             body.setdefault("options", []).extend(f"{key}={tela_opt_str(x)}" for x in values)
         argv += [x for item in values for x in ("--" + key.replace("_", "-"), tela_opt_str(item))]
-    # HTTP 的 audio 键只收模式词：外部音频文件按扩展名放进 refs 才会被当成 <Audio 1>
-    # （CLI 通道不走这里，由 submit 用 --audio <文件> 单独传）
+    # HTTP 的 audio 键只收模式词；独立音频文件（音色参考或外部音轨）放进 refs。
+    # 音色参考必须显式 generate：Tela 单音频且未声明 --audio 时缺省可能按 forced 处理。
+    if voice_safe and not audio_safe:
+        audio_mode = "generate"
+        body["audio"] = "generate"
+        if "--audio" in argv:
+            ai = argv.index("--audio")
+            del argv[ai:ai + 2]
     body["refs"] = refs + ([audio_safe] if audio_safe else [])
     return {"nid": nid, "kind": kind, "prompt": prompt, "body": body, "argv": argv,
-            "refs": refs, "inputs": inputs, "audio_file": audio_safe, "audio_mode": audio_mode}
+            "refs": refs, "inputs": inputs, "audio_file": audio_safe,
+            "voice_refs": voice_safe, "audio_mode": audio_mode}
 
 
 def tela_fp16_decoder(quant, version):
@@ -2331,6 +2395,8 @@ class TelaClient(ComfyClient):
     def _record_request(self, req, *, endpoint, prompt_id, extra_payload=None):
         refs = list(req.get("refs") or [])
         ref_i = 0
+        audio_i = 0
+        voice_list = list(req.get("voice_refs") or [])
         details = []
         preprocess = list(getattr(self, "_preprocess", []))
         for label, name in req.get("inputs") or []:
@@ -2342,7 +2408,15 @@ class TelaClient(ComfyClient):
                 except Exception:
                     submitted = str(raw)
             elif str(label).startswith("<Audio"):
-                submitted = str(req.get("audio_file") or name)
+                if audio_i < len(voice_list):
+                    raw = voice_list[audio_i]
+                    audio_i += 1
+                    try:
+                        submitted = tela_split_ref(raw)[0]
+                    except Exception:
+                        submitted = str(raw)
+                else:
+                    submitted = str(req.get("audio_file") or name)
             else:
                 submitted = str(name)
             source = next((pp.get("source_file") for pp in preprocess
@@ -3028,7 +3102,8 @@ def tela_nvfp4_task_mismatch(ins, ckpt):
 
 def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_audio,
                    has_video, later_ids, defaults, pre, video_ref=None, warn=None,
-                   pins=None, keyframe_until=None, first_frame=None, last_frame=None):
+                   pins=None, keyframe_until=None, first_frame=None, last_frame=None,
+                   has_voice_refs=False):
     """Tela 静态预检：用占位输入把模板渲染一遍，核对 Tela 的硬约束——宽高 32 对齐、
     帧在 17k+5 网格上、参考图不超槽、首尾帧与参考图互斥、音频模式与输入相符、
     预量化权重上的 LoRA 必须 :branch。只收集错误，不发请求。video_ref 是本段真实的
@@ -3047,6 +3122,7 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
                    first_frame="first.png" if first_frame else None,
                    last_frame="last.png" if last_frame else None,
                    audio="audio.mp3" if has_audio else None,
+                   voice_refs=["voice.wav"] if has_voice_refs else None,
                    source_video="ref.mp4" if has_video else None,
                    width=defaults.get("width"), height=defaults.get("height"),
                    fps=defaults.get("fps", 24),
@@ -3122,7 +3198,7 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
     if audio_file and mode == "none":
         pre.append(f"{label}：本段配了 audio_file，但模板 audio=none（Tela 不会出声）；"
                    f"把模板 audio 改成 generate，或去掉该段音频")
-    if mode == "forced" and not guide and not audio_file:
+    if mode == "forced" and not guide and not audio_file and not has_voice_refs:
         pre.append(f"{label}：模板 audio=forced 需要 <Video 1> 的音轨，但本段既无引导视频也无外部音频；"
                    f"改成 generate")
     ckpt = str(ins.get("checkpoint") or "")
@@ -4524,6 +4600,7 @@ def _scene_design_binding(key):
 
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, audio_driver=None,
+            voice_refs=None,
             audio_source=None, audio_driver_source=None, source_video=None, video_refs=None,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
             kinds=("images",), node_key="image_output", retry_failed=False, run_id=None,
@@ -4664,6 +4741,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         else:
             g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                        refs=refs, audio=audio, audio_driver=audio_driver,
+                       voice_refs=voice_refs,
                        source_video=source_video, video_refs=video_refs,
                        chain_image=chain_image, first_frame=first_frame, last_frame=last_frame,
                        guide_has_audio=guide_has_audio, pins=pins, keyframe_until=keyframe_until,
@@ -6082,7 +6160,8 @@ def main():
     # 动态接线类映射（guide_link / audio_link / *_slots / chain_input）的字段可能是
     # Ref2VA 的 autogrow 槽或运行时才建的键，不在这里按静态字段核对。
     link_keys = {"guide_link", "audio_link", "guide_audio_link", "chain_input",
-                 "image_input_slots", "video_input_slots", "audio_input_slots"}
+                 "image_input_slots", "video_input_slots", "audio_input_slots",
+                 "voice_reference_link", "voice_reference_slots"}
     for sc in scenes:
         g, mp = vid_graphs[scene_wf_path(sc)], scene_map(sc)
         for key, spec in mp.items():
@@ -6336,7 +6415,8 @@ def main():
                            later_ids=ids[idx + 1:], defaults=cfg_defaults, pre=pre,
                            video_ref=sc.get("video_ref") or cfg.get("source_video"),
                            pins=sc.get("pins"), keyframe_until=sc.get("keyframe_until"),
-                           first_frame=sc.get("first_frame"), last_frame=sc.get("last_frame"), warn=warns)
+                           first_frame=sc.get("first_frame"), last_frame=sc.get("last_frame"), warn=warns,
+                           has_voice_refs=bool(sc.get("voice_references")))
 
         # ---- Tela 长视频窗口合同静态门禁 ----
         # 段长上限 600 s 只是工程防呆；真正分界是 single_pass ≤651 帧，超出必须
@@ -6738,6 +6818,27 @@ def main():
                     fail(f"{sid}: " + "; ".join(problems))
             af = BASE / sc["audio_file"] if sc.get("audio_file") else None
             adf = BASE / sc["audio_driver_file"] if sc.get("audio_driver_file") else None
+            vref_meta = sc.get("voice_references") or []
+            vref_paths = []
+            for row in vref_meta:
+                if not isinstance(row, dict) or not row.get("file"):
+                    fail(f"视频段 {sid} 的 voice_references 条目缺少 file")
+                vp = Path(str(row["file"]))
+                vp = vp if vp.is_absolute() else BASE / vp
+                if not vp.is_file():
+                    fail(f"视频段 {sid} 的音色参考音频不存在：{row['file']}")
+                vref_paths.append(vp)
+            if vref_paths and af is not None:
+                fail(f"视频段 {sid} 同时配置了交付音轨 audio_file 与音色参考 voice_references；"
+                     "音色参考只锁声纹身份，正式对白必须由 H3 原生生成，不允许外部音轨混入")
+            if vref_paths:
+                import re as _re
+                labels = sorted({int(m.group(1)) for m in
+                                 _re.finditer(r"<Audio\s+(\d+)>", str(sc.get("prompt") or ""))})
+                expected = list(range(1, len(vref_paths) + 1))
+                if labels != expected:
+                    fail(f"视频段 {sid} 配置了 {len(vref_paths)} 条音色参考，"
+                         f"但提示词引用的音频槽为 {labels or '无'}（应为 {expected}）")
             if adf is not None:
                 if engine != "comfyui":
                     fail(f"视频段 {sid} 配置了 audio_driver_file，但当前引擎是 {engine}；"
@@ -6785,7 +6886,7 @@ def main():
                                                        f"视频段 {sid}")
                 if addguide_errs:
                     fail("；".join(addguide_errs))
-            record_input_file_deps(deps, [*static_ref_paths, first_img, last_img, af, adf, vf, *extra_vids])
+            record_input_file_deps(deps, [*static_ref_paths, first_img, last_img, af, adf, *vref_paths, vf, *extra_vids])
             refs = [client.upload(p) for p in ref_paths]
             audio_name = None
             if af is not None:
@@ -6836,6 +6937,26 @@ def main():
                         log(f"  提示：{driver_name} 不在实例的输入列表里（该列表有缓存，"
                             f"不影响本次提交）")
                 log(f"  {sid} 双音轨：成片音轨 {audio_name or '（无）'} / H3 独立驱动 {driver_name}")
+            voice_ref_names = []
+            if vref_paths:
+                if engine == "tela":
+                    voice_ref_names = [str(p) for p in vref_paths]
+                else:
+                    if not input_dir or not input_dir.is_dir():
+                        fail(f"视频段 {sid} 有音色参考，但 execution-policy.json 未配置有效的 "
+                             "comfy_input_dir（CF 的 input 目录），无法注入音色参考")
+                    for vp in vref_paths:
+                        vname = vp.name
+                        if vname in (audio_name, driver_name):
+                            fail(f"视频段 {sid} 的音色参考 {vname} 与现有音频重名，会互相覆盖；"
+                                 "请使用不同文件名")
+                        shutil.copy2(vp, input_dir / vname)
+                        seen = client.input_has_file(vname)
+                        if seen is False:
+                            fail(f"视频段 {sid} 的音色参考 {vname} 已复制进 {input_dir}，"
+                                 "但运行实例的 input 目录里没有它——comfy_input_dir 不是该实例真实读取的 input 目录")
+                        voice_ref_names.append(vname)
+                    log(f"  {sid} 音色参考（仅身份，不作音轨）：{', '.join(voice_ref_names)}")
             video_name = None
             chain_image = None
             guide_has_audio = False
@@ -7015,6 +7136,7 @@ def main():
                       "last_frame": sha256_file(last_img) if last_img else None,
                       "audio": sha256_file(af) if af else None,
                       "audio_driver": sha256_file(adf) if adf else None,
+                      "voice_refs": [sha256_file(p) for p in vref_paths] or None,
                       "video_refs": [sha256_file(p) for p in extra_vids] or None,
                       "video_ref": sha256_file(vf) if vf is not None else None,
                       "params": scene_param_hash(sc),
@@ -7074,6 +7196,7 @@ def main():
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
                         seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
                         audio_driver=driver_name,
+                        voice_refs=voice_ref_names or None,
                         audio_source=str(af) if af is not None else None,
                         audio_driver_source=str(adf) if adf is not None else None,
                         source_video=video_name, video_refs=tela_vids or None,

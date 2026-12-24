@@ -50,7 +50,7 @@ DEFAULT_SOURCE_FILES = {
 }
 # project.json.scenes[] 里 Runner 认可的键；其余键写进去 Runner 也不会读，直接拒绝
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", "ref_files",
-                   "audio_file", "audio_driver_file", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide", "extend_from",
+                   "audio_file", "audio_driver_file", "voice_references", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide", "extend_from",
                    "video_refs", "source_start", "source_range",
                    "generation_strategy", "first_frame", "last_frame", "pins", "keyframe_until",
                    "render_strategy", "window_plan", "action_previsualization", "visual_dependencies",
@@ -1683,6 +1683,11 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
         for key in ("audio_file", "audio_driver_file", "lyrics_file"):
             if sc.get(key):
                 must_exist(sc[key], f"段 {sid}.{key}", allow=produced)
+        for i, row in enumerate(sc.get("voice_references") or [], 1):
+            if not isinstance(row, dict) or not row.get("file"):
+                errs.append(f"{w}: voice_references[{i}] 缺少 file")
+            else:
+                must_exist(row["file"], f"段 {sid}.voice_references[{i}].file", allow=produced)
         ref = sc.get("video_ref")
         if ref and not (root / ref).is_file() and ref not in produced:
             errs.append(f"{w}: video_ref 文件不存在，也不是本工程内其他段的产物：{ref}")

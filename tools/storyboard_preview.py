@@ -40,6 +40,19 @@ ACTION_REF_ROLE = "action_storyboard"
 MAX_ACTION_PANELS = 9
 LINEART_ASSET_KIND = "storyboard_lineart"
 LINEART_SHOT_REF_ROLE = "camera_composition"
+STILL_PREVIEW_BRIEF = REPO / "core/quality/still-preview-director.md"
+
+
+def _still_brief_section(name):
+    """Load one named director-brief section from the shared quality doc."""
+    text = STILL_PREVIEW_BRIEF.read_text(encoding="utf-8")
+    start = f"<!-- section:{name} -->"
+    if start not in text:
+        raise KeyError(f"still-preview-director.md missing section:{name}")
+    body = text.split(start, 1)[1]
+    if "<!-- section:end -->" not in body:
+        raise ValueError(f"still-preview-director.md section:{name} missing end marker")
+    return body.split("<!-- section:end -->", 1)[0].strip()
 
 
 def _is_action_moment(moment):
@@ -1027,61 +1040,16 @@ def packet(root, project, scene, number, moment="entry"):
     action = action_moment_spec(scene, number, moment) if _is_action_moment(moment) else None
     refmap = root / "task/reference-map.json"
     resolution_file = (project.get("reference_resolution") or {}).get("file")
-    three_layers = (
-        "Author the still in three director layers (think in layers; output one continuous natural-language image "
-        "prompt, never layer labels): (1) FACT CONSISTENCY — reference authority, identity, costume, set, props, "
-        "pose/blocking, spatial relations and carried continuity (Carries/New); (2) CAMERA COMPOSITION — visual "
-        "centre, visual hierarchy and reading order (first read, second read, background), foreground/midground/background depth and "
-        "occlusion, sightlines, negative space, geometry (body/cloth/costume lines against set lines), light and "
-        "shadow layers, scale reference and silhouette readability; (3) CINEMATIC NARRATIVE — how this frame "
-        "connects to the previous/next shot and cut, the declared visual motif if any, emotional shift, scale "
-        "progression and climax position. ")
-    context_note = (
-        "director_plan carries this route's director-authored plan facts for this shot when a plan "
-        "file exists (drama-plan scene/shot/job/timeline, dance storyboard segment+shot, transfer-plan "
-        "segment, or galgame story-master scene/location/characters); it is the fact authority for this "
-        "still. director_still_context carries the director's structured intent: if still_design is present, "
-        "follow its facts/composition/narrative (and optional motif) as authored intent and preserve them "
-        "in the prompt; if it is absent, derive the three layers yourself from the plan, neighbouring shots "
-        "and references. film_context carries the whole-work directorial thesis (remembered image, emotional "
-        "progression, hero visuals, or drama thesis); let it guide this frame's visual hierarchy, performance "
-        "quality, motif and audience experience without adding unauthorized facts. Carry the global Look and "
-        "this shot group's purpose only. Across media, "
-        "match only authorized geometry, direction or timing, never another identity or style. "
-        "Use visual_motif and previous_shot/next_shot only to connect this frame to the "
-        "edit and motif; never let them override reference authority or add characters/props/sets the "
-        "project did not authorize. ")
+    layers = _still_brief_section("layers")
+    context_note = _still_brief_section("context")
     if action is not None:
-        instruction = (
-            f"Director: author the still for action moment {action['id']} ({action.get('purpose')}) of "
-            f"Shot {number}: scene_time {action.get('scene_time')}s (job-local {action.get('job_local_time')}s)"
-            + (f" — {action['note']}" if action.get("note") else "") + ". "
-            + three_layers
-            + "Write one continuous static image prompt paragraph as a director-designed still (not a video frame "
-            "extraction, not a poster): body mechanics and weight support, hand or prop contact "
-            "when the plan declares it and spacing between subjects, reaction pose, expression and gaze, framing, static camera "
-            "position/height/direction, and any director-declared visual effect source/layer/occlusion/light response. The still must work as a "
-            "readable start/state for later H3 motion, not a beautiful endpoint. Use <image1> etc. in original input "
-            "order (or <Picture N>, which the compiler converts). Resolve Subject identities in natural language. No "
-            "temporal choreography, audio, dialogue, lyrics, camera paths, panel borders, labels or numbering. For a "
-            "fast-motion moment, express direction and momentum through body lean, support, cloth/hair inertia "
-            "and foreground/background parallax rather than speed lines; if the moment is a Moving Hero peak, keep the "
-            "dynamic composition readable around face, contact point or silhouette and state why the camera frames it "
-            "this way at this instant. Do not invent identity, costume, set, weapons, effects or focal length the plan did not declare. "
-            + context_note)
+        instruction = _still_brief_section("action").format(
+            action_id=action["id"], purpose=action.get("purpose"), shot=number,
+            scene_time=action.get("scene_time"), job_local_time=action.get("job_local_time"),
+            note_clause=(f" — {action['note']}" if action.get("note") else ""),
+            layers=layers, context=context_note)
     else:
-        instruction = (
-            "Director: choose the requested instant within this shot (entry=start, hero=one important pose, "
-            "exit=end). Read the existing storyboard/plan and reference-map. "
-            + three_layers
-            + "Write one continuous static image prompt paragraph as a director-designed still (not a video frame "
-            "extraction, not a poster): visible pose and relative positions, expression, framing, camera "
-            "position/height/direction, and how this still serves the next motion beat. Use <image1> etc. in original "
-            "input order (or <Picture N>, which the compiler converts). Resolve Subject identities in natural "
-            "language. No temporal choreography, audio, dialogue, lyrics, camera paths or internal labels. If "
-            "ambiguous, resolve with the director before rendering. Do not invent identity, costume, set or focal "
-            "length. "
-            + context_note)
+        instruction = _still_brief_section("shot").format(layers=layers, context=context_note)
     refs_list = ref_paths(root, project, scene)
     native_frames = {k: {"file": scene[k], "sha256": sha(root / scene[k]),
                          "input_role": f"native_{k}", "model_input": "appended_reference"}
