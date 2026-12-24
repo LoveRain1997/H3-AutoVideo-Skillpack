@@ -796,7 +796,13 @@ def cmd_project_run(args) -> int:
         plan.append(("preflight", entry + ["run", *common, "--preflight-only",
                                            "--", *(args.run_arg or [])]))
     elif not args.build_only and not dry_run:
-        plan.append(("generate", entry + ["run", *common, "--", *(args.run_arg or [])]))
+        generate_cmd = ["run", *common]
+        if getattr(args, "detach", False):
+            generate_cmd.append("--detach")
+        elif getattr(args, "wait", False):
+            generate_cmd.append("--wait")
+        generate_cmd += ["--", *(args.run_arg or [])]
+        plan.append(("generate", entry + generate_cmd))
 
     print("执行路径 " + " → ".join(label for label, _ in plan)
           + ("（试跑，到此结束）" if dry_run else ""), flush=True)
@@ -3189,10 +3195,13 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if route in ("drama", "dance"):
         doc["storyboard"] = {
             "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
-            "instruction": "G1 主窗口核对设计。分镜只走本地生成，给用户路径，用户可随时在只读画布查看并决定是否提出返修，不等待确认；未经用户明确授权，AI 不查看图片。机器检查通过后自动拼版并登记 task/storyboard-preview.json，不设人工确认门禁。短剧 generate 与舞蹈/MV（全片视觉分镜默认 required）在 build/preflight 由 task advance 自动准备静帧文本包与只读预览计划（storyboard.auto），不自动生成图片。"}
+            "mode": "local_generation",
+            "preview": "read_only_canvas",
+            "await_confirmation": False,
+            "auto_still_packets": True,
+        }
     if route == "drama":
         doc["audio_direction"] = {
-            "instruction": "分镜前先排完整场戏。逐角色含设备、画外决定声源和是否必须固定音色，按实际句长安排听者反应与切点。为关键声效选原生或独立来源。task advance 自动校验合同并附带只读方向/时长/制作预览；不得自动生成或换声。",
             "draft": "task/drama/drama-plan.json",
             "scaffold": f"{command} contract scaffold --project {qproject} --artifact drama_plan",
             "validate": f"{command} contract validate --project {qproject} --artifact drama_plan",
@@ -3211,7 +3220,6 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             except (ValueError, AttributeError, OSError):
                 transport = None
             doc["audio_direction"]["design_choices"] = design_choices(targets, platform["engine"], transport)
-        doc["storyboard"]["design"] = "按信息变化设计视点。回切前比较留在听者、同框或画外延续，先在母稿消除冗余，再按最终镜头预演。"
     task_type = reading.detect_task_type(project, route) if not game else None
     build_checks = None
     for stage in (("design", "prompts", "build", "final") if game else reading.STAGES):
@@ -3287,8 +3295,11 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 if review_issues and not reading_issues and len(review_issues) == len(reported):
                     action = "PERFORM_SEMANTIC_REVIEW"
                 if review_issues:
-                    doc["semantic_review_head"] = {"status": "REVIEW_REQUIRED", "receipt": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
-                        "instruction": ("独立 G2/G3 仅审提示词艺术性。每批简评，只详列问题，禁止访问图片。无独立能力仅保留草稿。" if route in ("dance", "drama") else "实际审查当前设计与提示词；依据 audit-basis 的 review_targets 登记已审批次、真实证据和结论。不能仅补 PASS 或更新哈希。"),
+                    doc["semantic_review_head"] = {
+                        "status": "REVIEW_REQUIRED",
+                        "receipt": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
+                        "review_policy": "art_director_review",
+                        "reviewer_mode": "independent",
                         "issues": [{"code": x.get("code"), "reason": x.get("reason")} for x in review_issues[:6]]}
                 doc.update(action=action,
                            issues=reported, status=result.get("status"),
@@ -3408,25 +3419,34 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         doc["commands"]["audit_basis"] = f'{command} audit-basis --project {qproject}'
         doc["audit_basis_note"] = "当前 AI 实际审核前后核对同一输入快照；设计或提示词改变后重审，不直接刷新哈希。"
         doc["semantic_review"] = {
-            "default": "HOST_INDEPENDENT",
-            "instruction": ("按评审优先级执行 G10，审查剧情节点、状态资产、实际 galgame.json 和提示词；在 art-review.md 登记范围与结论。" if route == "galgame" else
-                            "主窗口亲自完成 G1，按评审优先级执行 G2/G3，读取母稿、当前提示词与审计原文，修复并复核；在 prompt-audit.md 的 G2 记录实际审核批次、证据与结论。"),
-            "rules": ["core/quality/prompt-self-audit.md", "core/quality/director-sovereignty.md"],
-            "host_independent": "优先调用当前宿主已提供的原生独立子代理，其次独立会话；同一模型即可，无须 reviewer-command。"
-                                "G1 仍由主窗口完成；G2/G3 或 G10 交独立审查者读取原始依据与实际产物，返回真实发现和覆盖证据，主窗口修复并安排复核。",
-            "fallback": "仅原生能力不可用或调用失败且无其他已授权独立路径时才 SELF_REVIEW；在现有回执正文记录具体原因，不寻找其他模型或 CLI。",
-            "external_adapter": "仅用户明确选定并授权具体命令时使用可选 review audit；不是正常工作流的依赖。",
-            "note": "不要探测、安装、登录其他 AI，或检查模型缓存、凭据与配置。"
-                    "SELF_REVIEW 可完成生成前语义检查，但不等于独立评审或成片验收。"
-                    "若用户明确要求独立评审而不可用，报告未执行的独立部分，不伪造。"
+            "required": True,
+            "reviewer_mode": "independent",
+            "review_policy": "art_director_review",
+            "review_scope": "story_branches_assets_prompts" if route == "galgame" else "full_creative_chain",
+            "review_artifact": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
+            "review_status": "NOT_RUN",
+            "review_inputs": (["story_master", "canon", "branches", "assets", "prompts"] if route == "galgame"
+                              else ["director_plan", "storyboard", "performance_design",
+                                    "choreography" if route == "dance" else "dialogue_performance",
+                                    "prompts", "references", "handoffs"]),
+            "rules": ["core/quality/art-director-review.md",
+                      "core/quality/prompt-self-audit.md",
+                      "core/quality/director-sovereignty.md"],
+            "supports_incremental": True,
+            "visual_access": False,
+            "host_transport": "host_native_session",
+            "external_cli": "forbidden",
+            "allow_self_review": route in ("galgame", "motion_transfer"),
+            "fallback_status": "NOT_RUN",
+            "blocking_severities": ["BLOCKER", "MAJOR"],
         }
     if route in ("dance", "drama", "motion_transfer") and "semantic_review" in doc:
         doc["semantic_review"].update(
-            instruction="G1 主窗口核母稿与设计。G2 按批只审 H3 正文的艺术性，G3 简评全片艺术一致性。只详列具体问题，不写逐镜证据表。",
-            host_independent="只传 prompt-review-request.md 的文本数据，不传项目目录、图片或原始资料。独立审稿人禁止调用工具、读图与生图。",
-            note="图片仅本机生成，用户自行查看。AI 读图须用户另行明确授权，且不交给提示词审稿人。")
+            review_profile=route,
+            independent_only=True,
+            review_object="full_creative_work")
         if route != "motion_transfer":
-            doc["semantic_review"]["fallback"] = "没有独立审查者时标 NOT_RUN，独立性无法验证标 UNVERIFIED；自审不能放行。"
+            doc["semantic_review"]["allow_self_review"] = False
             import review_receipt
             command_key = "review_host" if review_receipt.review_policy() == "signed" else "review_native"
             entry = "host --signed" if command_key == "review_host" else "audit --project " + qproject + " --native CREATOR_SESSION"
@@ -3508,13 +3528,18 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             if page.get("continue_command"):
                 lines.append("续读：" + page["continue_command"])
     if doc.get("semantic_review"):
-        lines.append(doc["semantic_review"]["instruction"])
-        lines.append(doc["semantic_review"]["note"])
+        review = doc["semantic_review"]
+        lines.append(f"艺术审核：{review.get('review_policy')} · {review.get('reviewer_mode')} · "
+                     f"{review.get('review_status')} · {review.get('review_artifact')}")
+    if doc.get("semantic_review_head"):
+        head = doc["semantic_review_head"]
+        lines.append(f"待审回执：{head.get('receipt')} · {head.get('status')} · {head.get('review_policy')}")
     lines.append("重新查询：" + doc["next_query"])
     if doc.get("storyboard") and not as_json:
         lines.append(doc["storyboard"]["command"])
     if doc.get("audio_direction") and not as_json:
-        lines.extend(doc["audio_direction"][k] for k in ("instruction","direct","produce","timing"))
+        lines.extend(doc["audio_direction"][k] for k in ("scaffold", "validate", "direct", "produce", "timing")
+                     if k in doc["audio_direction"])
     _attach_recovery(project, doc, lines, metadata_only, section, brief, as_json)
     return present(doc, lines)
 
@@ -3683,6 +3708,10 @@ def build_parser() -> argparse.ArgumentParser:
     prun.add_argument("--dry-run", action="store_true", help="只试构建，配合 --generate-only 只做预检，均不调用 Runner")
     prun.add_argument("--build-only", action="store_true", help="只构建")
     prun.add_argument("--generate-only", action="store_true", help="只生成（跳过构建）")
+    prun.add_argument("--detach", action="store_true",
+                      help="生成阶段提交后立即返回，任务在系统级独立进程继续；日志 run.log、pid 写 run.pid（非交互环境默认开启）")
+    prun.add_argument("--wait", "--no-detach", dest="wait", action="store_true",
+                      help="强制前台等待生成完成（交互终端默认；agent/管道默认后台）")
     prun.add_argument("--build-arg", action="append", default=[], help="透传给 task/build.py")
     prun.add_argument("--run-arg", action="append", default=[], help="透传给 run_all.py")
     pr = add_json(psub.add_parser("remove", help="从登记里去掉"))

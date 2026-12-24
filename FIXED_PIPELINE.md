@@ -59,7 +59,7 @@
 
 ## P5 启动（唯一授权点）
 
-启动只有一条路径：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**（ComfyUI 是 `main.py --server`；Tela 是 `tela serve`，或 `tela_transport=cli` 时不拉服务）。用户自己双击它；agent 代跑长任务时执行同一个 bat/ps1 并加 `--detach --silent`（`--detach` 让脚本自行拉起系统级 detached 进程后立即返回，进程不随本轮对话结束被回收，日志写任务根 `run.log`、pid 写 `run.pid`）。不得用工具自带的会话绑定后台任务（如 `run_in_background`）承载跨轮次生成。运行中先用 `run.pid` / 日志 / `/queue` 确认已有进程，禁止重复启动。不另写等价命令、不手工拼 Popen、不单独拉服务。引擎只认 **`project.json` 的 `engine`（唯一运行权威）**；启动器传的 `--engine` 只能与它相同，Runner 发现不一致直接 fail-fast。项目锁定后不得切换引擎；要换引擎必须新建项目、重做能力分析与导演设计。新工程缺 `engine` 时，先由 AI 在 P1 完成能力确认并写死，不由启动器猜测或默认。
+启动只有一条路径：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**（ComfyUI 是 `main.py --server`；Tela 是 `tela serve`，或 `tela_transport=cli` 时不拉服务）。用户自己双击它；agent 代跑长任务直接调用 CLI `h3av project run <项目>` 或 `h3av run --project <项目>`：非交互环境（agent/管道/无 TTY）默认自动用系统级 detached 进程运行并立即返回（显式 `--detach` 可强制，`--wait` 可强制前台），日志写任务根 `run.log`、pid 写 `run.pid`，不依赖工具是否支持后台任务；启动器同样支持 `--detach --silent`。不得用工具自带的会话绑定后台任务（如 `run_in_background`）承载跨轮次生成。运行中先用 `run.pid` / 日志 / `/queue` 确认已有进程，禁止重复启动。不另写等价命令、不手工拼 Popen、不单独拉服务。引擎只认 **`project.json` 的 `engine`（唯一运行权威）**；启动器传的 `--engine` 只能与它相同，Runner 发现不一致直接 fail-fast。项目锁定后不得切换引擎；要换引擎必须新建项目、重做能力分析与导演设计。新工程缺 `engine` 时，先由 AI 在 P1 完成能力确认并写死，不由启动器猜测或默认。
 
 任务目录的这两个脚本在 P1 从 `templates/一键启动.bat` 与 `templates/start_gen.ps1` **原样复制**；模板更新时同步覆盖任务副本。模板负责服务发现、venv 选择、`--extra-model-paths-config`、Tela 可执行文件发现、health 轮询与 Runner 调用，脚本内已有的逻辑不在 P5 重做。
 

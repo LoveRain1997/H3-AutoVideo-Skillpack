@@ -77,13 +77,13 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 25706,
-      "sha256": "1b40cbb2cec20e9bcc94e74ee38f90e7629ca2c6c2f06943fe430aa3cef99340"
+      "bytes": 25970,
+      "sha256": "77c3fc25c1286c346a0e4f785db9ee1154c86f16c5fba55beeda1e2f0192db51"
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 23639,
-      "sha256": "c52718d56d0f59065c965e1df91d3fd1294b8e07f0e5ce54ddfc8c4c17523630"
+      "bytes": 23795,
+      "sha256": "d33f894a9e1726fec9f6def47966328fd78846efcae7f9abedde00bdfcef8ea2"
     },
     {
       "path": "GALGAME_MODE.md",
@@ -112,8 +112,8 @@
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
-      "bytes": 17440,
-      "sha256": "802f0b591ded23ed4b38f602a2e1166d907582ab4b6b22dd57f9e4e1425754b7"
+      "bytes": 17553,
+      "sha256": "d73cf3098847bc45fa7098a9702f4dd40cabe95027780c8cf2eb5813ffe478a9"
     },
     {
       "path": "PROJECT_WORKSPACE.md",
@@ -132,8 +132,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 7787,
-      "sha256": "0f347221bed4a8c55da3d724b41b3b291bb0a24f5d70acb0bd3c628c54da6938"
+      "bytes": 8009,
+      "sha256": "a18cb6a53ed55bd3b5a6238c33e47730ace5b25c006550ad2b626b0932bedd65"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1612,8 +1612,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 170620,
-      "sha256": "d5a0e3ba71af173e3e28d5db7fbc5b4c7dfc01ec2e8d481022d7e04637374d4e"
+      "bytes": 171465,
+      "sha256": "29c858d58e4131ed541d118b3f1a50c97eb1097e1f2f6deb777086985d4d4b3e"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2977,8 +2977,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 46768,
-      "sha256": "7e1383cab4b8b9d7f8d3c68c58f39c5834344d88dbff6f2ab2f6776f69eb3e1f"
+      "bytes": 48864,
+      "sha256": "509db73f244cfb851031e7ca8c774d32545d2479ee34746e7cbec75cfefbe194"
     },
     {
       "path": "tools/gate_status.py",
@@ -3502,8 +3502,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 208924,
-      "sha256": "a318ac83b325ed1adc86dc7143581b1fa984693c73e8ec46f260a82539259b4e"
+      "bytes": 209576,
+      "sha256": "aef454e728bbb69801e697c91d27df3a3dc94e9fef4b0106ba387d8a19a76c28"
     },
     {
       "path": "tools/project_workspace.py",
