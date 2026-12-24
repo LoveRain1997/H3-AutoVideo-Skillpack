@@ -7,7 +7,7 @@
 | 维度 | 谁做 | 证据 | 结论口径 |
 |---|---|---|---|
 | **Engineering** | CLI `check` / Runner | 合同、文件、哈希、引用、请求证据 | `PASS` / `BLOCKED`；技术合同通过不等于作品通过 |
-| **Storyboard** | CLI `storyboard preview --source lineart --execute`（默认专业线稿；真实静帧按需 `--source still`）/ `pack` 机器检查并自动登记（用户随时可查看，不等待确认） | `task/storyboard-preview.json` 覆盖全部计划镜头/动作时刻；线稿回执含 `asset_kind`、逐镜 `shot_id/asset_id/sha256` 与 `lineart_assets/lineart_coverage` 机器检查 | `VALID` / `BLOCKED`；分镜是否进入 H3 是独立的 `keyframe_shots` 策略；人工审核记录与机器检查分开 |
+| **Storyboard** | CLI `storyboard preview --source lineart --execute`（默认专业线稿；真实静帧按需 `--source still`）/ `pack` 机器检查并自动登记（用户随时可查看，不等待确认） | `task/storyboard-preview.json` 覆盖全部计划 Shot 的专业分镜线稿；动作时刻与真实静帧按需，不要求覆盖所有动作时刻；线稿回执含 `asset_kind`、逐镜 `shot_id/asset_id/sha256` 与 `lineart_assets/lineart_coverage` 机器检查 | `VALID` / `BLOCKED`；分镜是否进入 H3 是独立的 `keyframe_shots` 策略；人工审核记录与机器检查分开 |
 | **Structure** | CLI `film-review` | `review/film-review.json` 的切点、抽帧与哈希事实 | 只作结构核对证据；自动切点数量与设计不一致时不自动判艺术不合格，可能来自闪白/遮挡/快速运镜误检 |
 | **Visual** | 用户或获授权 AI | `task/reviews/receipt.json.acceptance.visual_verification` | `verified` / `not_run`；技术抽帧默认 `not_run`，不冒充已看片 |
 | **Artistic** | 独立导演/评审 | `task/art-review.md` + `acceptance.verdict` / `blocking_count` | `PASS` 且 `blocking_count=0` 才能最终通过；`FIX`/`BLOCK`/`REVIEW` 或未关闭 blocking 均阻断 |
@@ -15,6 +15,7 @@
 
 ## 最终阶段规则
 
+- **审核分层**：G1 负责设计准备与意图授权，G2/G3 负责提示词设计与对齐；作品艺术评议是可选层；三者都不等于最终成片验收。只有实际成片通过视觉/艺术验收并写入 `acceptance` 三字段，最终阶段才通过；不能用提示词 PASS、技术抽帧或未关闭的 blocking 冒充。
 - 最终回执必须包含 `acceptance` 三字段：`verdict`、`visual_verification`、`blocking_count`。缺 `acceptance` → `E_FINAL_ACCEPTANCE_NOT_RUN`；`visual_verification=not_run` → `E_FINAL_VISUAL_NOT_VERIFIED`；`blocking_count>0` → `E_FINAL_BLOCKING_OPEN`；`verdict!=PASS` → `E_FINAL_ARTISTIC_NOT_PASS`。
 - 这些错误表示“尚未验收”或“仍有阻断”，不是把工程合同判成艺术失败。`final_acceptance.state=NOT_RUN` 明确区别于 `ACCEPTED`，不允许再出现“技术 PASS、视觉未验、blocking 未清却最终 PASS”。
 - 用户明确跳过的 `review skip` 记为 `USER_SKIPPED`，只表示用户选择跳过审核，不写成视觉/艺术通过。

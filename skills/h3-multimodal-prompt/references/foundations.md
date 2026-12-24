@@ -50,7 +50,7 @@ An H3 prompt is a design document a model has to read, not a form to fill in. It
 
 Design order is identity → world → clock → body → camera → sound; compiling order follows the same sequence, because each later layer has to be readable inside the earlier ones. The document is written once in that order, so nothing is "filled in afterwards".
 
-Two rules hold across all six layers: identity and looks are delegated to anchors and never restated in words; camera and world relations are written as relations, never as measurements (`h3-camera-director` §1).
+Two rules hold across all six layers: identity and looks are delegated to anchors and never restated in words; camera and world relations are written as independently executable physical relations, with focal/angle/distance numbers only as auxiliary anchors consistent with those relations (`h3-camera-director` §1).
 
 A third rule is **no cross-layer redesign**: each layer writes only the change it owns, and must not use style, composition, cloth physics or camera motion to redesign an asset owned by an earlier layer. dance style lives in its own movement-only block and never shares a sentence with the Picture/Subject identity declaration (§6.2); cloth physics describes the depicted garment's motion rather than inventing its structure (§3); `<Picture N>` slots match the assets actually bound and their roles (§3); ENTRY and the first camera interval describe the same framing, and camera movement changes viewpoint rather than replacing the background (§2.3).
 
@@ -58,7 +58,7 @@ A third rule is **no cross-layer redesign**: each layer writes only the change i
 The prompt body is written from these three facts, so check them before the first sentence:
 1. **Private layer**: was it offered in P0? If the user enabled it, were the route's entries loaded (see `PRIVATE_LAYER.md`)?
 2. **LoRA decision**: if LoRA/private rules apply, the user must have explicitly agreed (`user_confirmed=true`); this is a purchase/permission decision, not a quality gate. If missing, **ask the user — do not enable the LoRA**. Trigger words or style rules decided after prompts exist force a full rewrite.
-3. **Consistency registry & anchors**: prompts reach reference images only through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body resolves to a registry slot; identity and looks are delegated to anchors. If no reference images are supplied, generate them first through the image workflow (IMAGE_GEN.md) — this Skill never writes a text-only H3 prompt. Contract: `skills/python-script-generator/references/reference-strategy.md`.
+3. **Consistency registry & anchors**: prompts reach reference images through the task's consistency registry — the art bible (visual bible + character/scene/prop visual entries), the slot registry (characters/scenes/props/address table), and the image batch plan the user confirmed (batch 0 = leads + this episode's scenes; tell the user the recommended scale before generating). Every character/scene/prop in the body resolves to a registry slot; identity and looks are delegated to anchors. When the project intends an anchor-based route and no reference images are supplied, generate them first through the image workflow (IMAGE_GEN.md); a text-only T2VA prompt is also valid when the project/user explicitly chooses that mode. Contract: `skills/python-script-generator/references/reference-strategy.md`.
 These are facts to establish while writing, not a script gate; the real environment check belongs to the execution step.
 
 ## 0.5 导演判断进入六段式（Ref2VA）
@@ -70,7 +70,7 @@ These are facts to establish while writing, not a script gate; the real environm
 | `subject_definitions` | 人物身份、`<Subject N>` 与参考图的绑定、身份权威 | 服装状态变化不新建 Subject；不重述参考图外观 |
 | `summary` | 当前镜头的观看目的、在整场/整支作品里的叙事位置 | 不复述全片故事、不写主题分析 |
 | `retention_analysis` | 每张参考图的权责、世界继承、资产状态、不能继承什么 | 不把 `reference-map.json` 整表搬进正文 |
-| `detailed_description` | 场面调度、表演拍、动作机制、镜头可见性、物理过程、摄影机路径、时间轴 | 不写术语名（Spine/Fulcrum/Triangle）、不写角度数字、不写硬件档位 |
+| `detailed_description` | 场面调度、表演拍、动作机制、镜头可见性、物理过程、摄影机路径、时间轴 | 不写术语名（Spine/Fulcrum/Triangle）、不写孤立角度/焦距/距离数字（作为与物理关系一致的辅助锚点时可保留）、不写硬件档位 |
 | `overall_soundscape` | 环境声、听音视角、声画关系、空间声学、声音桥的进出 | 不写观众配乐、不写抽象 mood |
 | `non_diegetic_music` | 音乐权威、`<Audio 1>` 的使用、当前段音乐关系 | 不写画内音乐、不重复 `overall_soundscape` 的声音事实 |
 

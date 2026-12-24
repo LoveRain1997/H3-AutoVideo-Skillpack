@@ -57,7 +57,7 @@
 
 ## 7. 摄影机设计与成片反馈
 
-**判断依据**：机位、切点、光线与声音的联合设计先读 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md`；多人关系线与越轴判断同目录 `BLOCKING.md`。背景、光比、镜头家族是 P1 声明的一部分，单镜只改真正变化的一维；提示词仍只写可观察结果，不写硬件档位与角度数字。
+**判断依据**：机位、切点、光线与声音的联合设计先读 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md`；多人关系线与越轴判断同目录 `BLOCKING.md`。背景、光比、镜头家族是 P1 声明的一部分，单镜只改真正变化的一维；提示词仍只写可观察结果，不写硬件档位；焦距/角度/距离数字仅可作与可观察物理关系一致的辅助锚点。
 
 - `locked`：必须写 `locked_rationale`——固定机位让观众看到什么、为什么不动更好。**锁机位是满分方案，不是偷懒。**
 - `moving`：必须有 start_position / trigger / path / speed_profile / end_position / final_composition / motivation；`trigger` 引用真实事件或 Beat，**“镜头慢慢推进”本身不是动机**。

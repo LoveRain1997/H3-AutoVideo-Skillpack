@@ -6,11 +6,11 @@
 
 ## 一、发什么
 
-1. **导演台**——`core/quality/director-stand.md` 里共通合理性台及本业务台，原文照贴。台子是固定的，对应四条业务各有各的判断方向。
+1. **审核边界**——`core/quality/director-stand.md` 里共通合理性台及本业务台，原文照贴。它是按项目意图动态加载的方法边界，不是固定题面；题面由 `director_intent`、用户要求与创作重点生成。
 2. **导演意图与风格契约**——`director_intent`（从现有母稿解析，含 declared/source/strategy/style_brief/review_focus/intent_sha256），用于按 L0 事实 / L1 任务类型 / L2 风格适配 / L3 项目专项动态审查。慢/快、静/动、固定/运动、无/有配乐本身不是缺陷；检查其是否符合总导演意图并落到具体声画。`declared=false` 时指出缺失决策，不套默认审美。详见 `core/quality/director-intent.md`。
 3. **导演构思与设计依据**——导演原本的设计，同时也是合理性评审对象：`task/art-direction.json`（导演构思）、`task/dance-composition.json`（编排）、`task/storyboard.json`（镜头时间轴）、`task/reference-map.json`（参考权责）等，按 `dance-quality-system/review_io_contract.py` 的 `ROUTE_INPUTS` 取本业务那一份，原文内嵌。审核者先判断设计本身是否合理，再核对：设计想达到的，提示词做到了没有；提示词里出现的，设计里有没有依据。已有参考权责、状态资产、授权及 DICI/实际绑定证据随包提供（存在时），未提供明确未验证，不将缺少后续执行产物当成设计错误。**只给提示词，审核只能判文字写得好不好，判不了设计有没有落实。**
 4. **提示词**——该业务 `prompts/` 下的全部文件，按序号给齐。这是评审对象。
-5. **切段与节拍**——只有舞蹈加这一项：`task/cuts_manifest.json` 原文（段界、`beats[].local/global`、`accent`、`lyric_events`、`meta` 的 bpm/拍长/总时长）。舞蹈那一问是“与音乐同拍吗”，没有拍点就只能猜。
+5. **切段与节拍**——只有舞蹈加这一项：`task/cuts_manifest.json` 原文（段界、`beats[].local/global`、`accent`、`lyric_events`、`meta` 的 bpm/拍长/总时长）。舞蹈的节奏与音乐对照以此为事实依据，没有拍点就标未验证。
 
 默认参考图片本身不入包（不强制视觉能力）；它管什么由 `reference-map.json` 说明。歌词分析、段计划、生成上下文不入包；事实（引用、时间、拍点数值、结构）由脚本在门禁里验，审核不复核、不重测、不重数。
 
@@ -21,7 +21,7 @@
 | 动作迁移 | 动作迁移导演台 | reverse-engineering 证据、motion-sequence、transfer-plan、reference-map | `prompts/segNN.md` 全部段落 | 无 |
 | 视觉小说 | 视觉小说导演台 | story-master、原文事实账本 | `prompts/sceneNN.md` 全部分支 | 无 |
 
-缺文件就写明“缺”，不许让审核者自己找；题不随项目变，项目只换提示词与设计依据。
+缺文件就写明“缺”，不许让审核者自己找；题面随项目变更，由 `director_intent`、用户要求与创作重点生成。作品艺术评议是可选的独立层，不替代 G1/G2/G3，也不替代最终成片验收。
 
 ## 二、回执
 

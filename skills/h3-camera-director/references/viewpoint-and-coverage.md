@@ -54,39 +54,39 @@ Every shot is designed through these dimensions; each answers a directing questi
 
 | 覆盖 | 看什么 | 使用条件 |
 |---|---|---|
-| A. 全身动作覆盖 | 完整动作链、脚步、重心、空间位移、旋转与舞蹈整体性 | 观众理解舞蹈的基本参照；Hero、连续旋转、跳跃等需要完整身体信息时不得被不合适的特写遮掉 |
-| B. 面部特写 | 眼神、眨眼、垂眸、回望、微笑收回、抬颏 | 必须与当下表演事件关联，不是无事件的美貌镜头 |
-| C. 手部局部特写 | 腕部转动、指尖展开、手掌翻转、拂袖、手臂经过面部 | 抓住真正正在发生的手部动作 |
-| D. 腰胯与躯干特写 | 腰部波浪、肩胯分离、侧腰延展、躯干扭转、曲线控制 | 让观众看见发力与身体关系，不只是构图变化 |
-| E. 腿脚与服装细节 | 脚尖点地、交叉步、重心落地、裙摆甩动、衣袖与头发惯性 | 与动作或音乐重音有真实对应 |
+| A. 全身动作覆盖 | 完整动作链、脚步、重心、空间位移、旋转与舞蹈整体性 | 观众理解舞蹈的常用参照；Hero、连续旋转或跳跃需要完整身体可读，但导演可有意用局部或遮挡切走部分信息，只要观看意图成立 |
+| B. 面部特写 | 眼神、眨眼、垂眸、回望、微笑收回、抬颏 | 通常与当下表演或观看目的关联；有意拍无事件的面部或氛围也可成立，只要服务导演选择 |
+| C. 手部局部特写 | 腕部转动、指尖展开、手掌翻转、拂袖、手臂经过面部 | 可展示正在发生的手部动作，也可用于有明确意图的局部美学或空镜 |
+| D. 腰胯与躯干特写 | 腰部波浪、肩胯分离、侧腰延展、躯干扭转、曲线控制 | 可让观众看见发力与身体关系，也可仅作构图或氛围选择 |
+| E. 腿脚与服装细节 | 脚尖点地、交叉步、重心落地、裙摆甩动、衣袖与头发惯性 | 可与动作或音乐事件对应，也可有意脱拍或作静态观察 |
 
-- **全身镜头确保动作主体可读；局部特写抓住真正正在发生的身体事件；特写结束后要有合理的重新建立全身关系的方式。** 不必每个镜头都覆盖所有部位，导演按当前动作与音乐决定。
-- **局部特写不等于 insert。** 如果特写正在展示舞蹈动作（腕部旋转、指尖展开、脚尖点地），它仍然是 `shot_type=dance`，并对应真实的 `motion_refs`；只有饰品、环境、道具的独立展示才使用真正的 `insert`。不能把局部特写写成不需要舞蹈动作的空镜。
-- 镜头切换到局部时，不能丢失动作方向、速度、支撑与身体状态；局部镜头不能让人物突然换位、换手或重新开始动作。
-- **景别由“此刻必须读到的身体部位”决定**：只要脚步、落地、蹲起、跳跃、旋转或地面位移参与叙事，先把该镜设计成能看到头顶到脚底和地面接触线的全身/全景镜头；只有腰胯以上表演成为主信息时才用中近景。构图锚点用正向内容写清（地面接触线、脚底到画面下沿的余量、手在胸前结束），不要用“不要裁掉脚/不要切头”之类的否定句作为唯一保障。
-- **切镜设计成可见变化**：观众要读到这是新镜头，就让后一镜在景别、摄影角度、主体关系、前景或新空间信息上发生明确的正向变化；相同机位相同景别的切换不会被读成切镜，应设计为一个连续镜头或重新选择观看位置。每次切镜都保留动作方向、支撑脚、屏幕左右归属与身体状态，不用重设姿势来提示切镜。
+- **全身镜头与局部特写都是导演选择**：全身可确保动作主体可读，局部特写可抓住某一刻的身体事件，也可有意切走信息；不必每个镜头都覆盖所有部位，也不要求特写结束后重新建立全身关系。
+- **局部特写可以是舞蹈动作，也可以是 insert。** 如果特写展示舞蹈动作（腕部旋转、指尖展开、脚尖点地），它仍可对应 `shot_type=dance` 和 `motion_refs`；如果是饰品、环境或道具的独立展示，则使用 `insert`。空镜、定格或有意的局部美学镜头也可以成立。
+- 镜头切换到局部时，若导演意图是保持动作连续，就写清动作方向、速度、支撑与身体状态，避免人物突然换位、换手或重新开始；若导演有意跳切、断章或重新开始，也可以成立并写清观看关系。
+- **景别由“此刻必须读到的身体部位”决定**：当脚步、落地、蹲起、跳跃、旋转或地面位移是当前主信息时，通常先设计能看到头顶到脚底和地面接触线的全身/全景镜头；只有腰胯以上表演成为主信息，或导演有意只拍局部时，才用中近景。构图锚点用正向内容写清（地面接触线、脚底到画面下沿的余量、手在胸前结束），不靠否定句保底。
+- **切镜是否需要可见变化由导演决定**：若希望观众读成新镜头，可让后一镜在景别、摄影角度、主体关系、前景或新空间信息上发生明确变化；若要有意同景别重复、匹配切、情绪压迫或保持同一观看关系，也可以成立，或设计为一个连续镜头。切镜后是否保留动作方向、支撑脚、屏幕左右归属，按导演意图写清；不默认用重设姿势提示切镜。
 
 **Three transition systems are not the same thing.** A choreographic transition is how one movement develops into the next phrase (`dance-composition.json`). A shot / editorial transition is how the camera changes what is observed — framing, focus, visual information (this file). A segment handoff is how two independently generated videos keep body state and direction (`creative_decisions.json`). A cut that re-reveals the performer from her right hand, up the arm, to her shoulder and profile is an editorial design; it is not the same claim as "her hand is at the sternum in both segments".
 
 **E-chapter timing is causal, not simultaneous.** Real 1:1 synchronisation means the body and the camera share one time axis with an explicit cause: the camera may prepare early, respond in sync, follow late, or deliberately lock. For an accent at 6.0 s: reframe from 5.0 s, finish the pre-position by 5.7 s, let the movement peak at 6.0 s, then recover together. That is still one synchronised timeline — not a push-in added after the movement ends.
 
-## 1. NO DEGREE LAW — relations, not numbers
+## 1. RELATION FIRST — physical geometry carries; numbers are auxiliary anchors
 
-H3 reads spatial relations, not measurements. Write height, distance and path as relations; write optics as framing.
+H3 reads spatial relations, not stand-alone measurements. Write height, distance and path as relations; write optics as framing. Focal length, angle or distance numbers may appear only as auxiliary style anchors, must accompany an independently executable physical relation, and must stay consistent with it; never let a number replace or contradict the physical relation.
 
-| Dimension | Design language | Not this |
+| Dimension | Design language | Avoid |
 |---|---|---|
 | Support | tripod-locked / handheld / gimbal-follow / slider / dolly | — |
 | Side | in front / behind the shoulder / outside the arc / rear three-quarter / true side | — |
-| Height | floor level / knee height / waist height / chest height / eye line / directly above | "1.5 m above the floor" |
-| Framing | extreme close / close / medium / full body / wide | "2.6 m away" |
-| Optics | wide / normal / long lens | "35 mm" |
-| Path | lateral truck / short arc at her outside / rise with the body / shoulder pass | "moved 3 m" |
-| Trigger | foot lands / arm opens / body sinks / turn begins / phrase peak | — |
+| Height | floor level / knee height / waist height / chest height / eye line / directly above | "1.5 m above the floor" as the only description |
+| Framing | extreme close / close / medium / full body / wide | "2.6 m away" as the only description |
+| Optics | wide / normal / long lens | "35 mm" as the only description |
+| Path | lateral truck / short arc at her outside / rise with the body / shoulder pass | "moved 3 m" as the only description |
+| Trigger | foot lands / arm opens / body sinks / turn begins / phrase event | — |
 | Process | fast follow / slow approach / descending in sync with the body | — |
 | End framing | face close-up / full body / rear three-quarter | — |
 
-The law binds both layers: no degrees, centimetres, metres or millimetres appear in the storyboard camera block or in the compiled H3 prompt. Time codes, beat numbers and phrase positions stay exact — those are the clock, not camera physics.
+A stand-alone degree, centimetre, metre or millimetre value must not replace physical relation. If a director intentionally uses a focal length, angle or distance number as an auxiliary style anchor, keep the physical relation independently executable and consistent with it; explicit and consistent director parameters are not defects merely for being numeric. Time codes, beat numbers and phrase positions stay exact — those are the clock, not camera physics.
 
 A low viewpoint is physically below the subject and looks upward; a top-down view is truly above her with the axis pointing at the floor; a side view occupies the side. Perspective comes from where the camera actually is.
 
@@ -105,7 +105,7 @@ Preserve natural facial proportions and keep her upper body readable as she move
 
 Canonical imagined placements: floor phone looking up (extreme low); action-cam at her feet (foot detail); behind the shoulder (follow); hugging the skirt's outer edge (low close track); directly above (true top-down); passing under a raised arm (low pass).
 
-Both methods keep the device out of frame, keep the face recognisable at extreme angles, and start every movement from a dancer action.
+Both methods keep the device out of frame, keep the face recognisable at extreme angles where the face is meant to be seen, and tie camera movement to an intended trigger (dancer action, music event, spatial reveal, or a deliberate camera-only motivation).
 
 ## 2. Placement baseline
 
@@ -117,7 +117,7 @@ The viewpoint comes from a real camera at a physically plausible position in the
 
 整片 MV 摄影规则见 [mv-directing.md](../../../core/quality/mv-directing.md) §4；写入现有 `storyboard.json` 的 `camera` / `still_design`，不另建摄影表：
 
-- **物理观察位置**：承载、相对人物的方位、高度、距离、朝向，以及人物与环境/前景的空间关系；写关系不写虚构的毫米数或角度值。
+- **物理观察位置**：承载、相对人物的方位、高度、距离、朝向，以及人物与环境/前景的空间关系；物理关系必须能独立执行。焦距/角度/距离数字只能作辅助风格锚点，且须与物理关系一致，不替代或矛盾。
 - **构图与光轴**：谁在画内、遮挡与视线、视觉中心与第二阅读点；机位改变不改世界坐标与持续光源方向。
 - **摄影与表演共同设计**：先定这个乐句让观众以什么距离/关系看，再写机位与运动；固定机位也要有成立的位置与观看目的。
 - **触发**：运动由动作相位、接触、视线、空间揭示或音乐事件启动，落幅服务下一个观看状态；不按时间表自动推进。
@@ -147,7 +147,7 @@ The viewpoint comes from a real camera at a physically plausible position in the
 - **光影预算**：说明主光方向/色温、辅光与轮廓光、暗部是否保留结构；特效只照亮附近装甲/衣料/水汽，不能无依据把整体暗部照亮。场景母图已有光照时不擅自改成另一时间/天气。
 - **特效分层**：写清发源体、介质、遮挡层、接触点、飞散/衰减与照明响应；区分前景过曝粒子、中景主体特效与远景环境光。不要用形容词替代物理来源。
 - **连续性锚点**：每镜写清身份锚点（每次仍传原始权威）、动态锚点（当前姿态/装备状态/战损/接触/世界位置）、上一镜遗留（`Carries`）与新增（`New`）、镜尾交接（`Handoff`）；允许授权的变化，不静默修复战损或换手。
-- **服务动态**：静帧是后续视频动作的有效起点/中间态，不是漂亮终点。动作时刻要写清支点、握持、武器指向、接触点、双方间距与受力趋势；HERO 镜头要有独立视觉记忆点，但不等于动作峰值，也不强制宫格。
-- **高速动作关键状态**：复杂高速动作由导演按控制收益选择必要节点（数量不限；不要求填满九格，单张动作宫格最多九格，超过九个节点由 `pack` 按 Scene 时钟顺序拆成多张 `action-<job>-shotNN-01.png`、`-02.png`…）：起势、突进、接触、冲击反馈、借力脱离、换位落点、重新锁定、移动施法/释放、假性结束等；简单动作不增加额外生图成本。每张静帧同时回答"动作是什么"与"此刻为什么这样拍"——机位/景别/透视与身体动量的关系、画面第一阅读点；高速瞬间用身体前倾、支撑、衣料/头发惯性、碎屑方向和前景/背景视差线索表达运动方向，不靠速度线；Moving Hero 可以使用动态构图的倾斜/前景掠过，但脸、接触点或剪影必须可读，不能变成无焦点的糊片。
+- **服务动态**：静帧是后续视频动作的有效起点/中间态，不是漂亮终点。动作时刻要写清支点、握持、武器指向、接触点、双方间距与受力趋势；若导演定义了 HERO 镜头，应有其服务意图的视觉重点，但不等于动作峰值，也不强制宫格。
+- **高速动作关键状态**：复杂高速动作由导演按控制收益选择必要节点（数量不限；不要求填满九格，单张动作宫格最多九格，超过九个节点由 `pack` 按 Scene 时钟顺序拆成多张 `action-<job>-shotNN-01.png`、`-02.png`…）：例如起势、突进、接触、冲击反馈、借力脱离、换位落点、重新锁定、移动施法/释放、假性结束等；简单动作不增加额外生图成本。每张静帧同时回答"动作是什么"与"此刻为什么这样拍"——机位/景别/透视与身体动量的关系、画面第一阅读点；高速瞬间用身体前倾、支撑、衣料/头发惯性、碎屑方向和前景/背景视差线索表达运动方向，不靠速度线；Moving Hero 可以使用动态构图的倾斜/前景掠过，但脸、接触点或剪影必须可读，不能变成无焦点的糊片。
 - **参考权责与继承**：每张动作静帧仍传原始人物/场景权威；上游动作静帧只继承 `depends_on.inherit` 声明的维度（`pose/blocking/equipment/damage/environment/camera`），不复制其构图、机位、背景、光照或风格。复杂镜头按导演选择单张关键状态图或纯图宫格，作为正式软参考传入 H3，不自动升格为首尾帧；由 H3 时间轴提示词控制动作顺序与摄影切换。
 - **文字与排版**：纯图，无边框、无编号、无字幕、无说明文字；生成后从候选里显式选图（`render` 多候选必须 `--select N`，已有候选可用 `render-all --select STEM=N --resume` 改选，不重跑）。
