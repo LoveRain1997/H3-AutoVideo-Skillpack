@@ -116,6 +116,7 @@ _INCREMENTAL_NOTE = _REVIEW_DATA["scope_notes"]["incremental"]
 _G3_DRAMA = _REVIEW_DATA["g3"]["drama"]
 _G3_OTHER = _REVIEW_DATA["g3"]["other"]
 _G3_RULE = _G3_DRAMA + _G3_OTHER
+_SHOT_REVIEW = _REVIEW_DATA["shot_review"]
 
 
 def _protocol_text() -> str:
@@ -973,11 +974,7 @@ def drama_review(root):
         raise ValueError("drama-plan.json 缺少 Job 对象")
     return _focus({
         "shots": _drama_shots(plan),
-        "L0": "核对时间与时长、素材和槽位、实际输入、运行时参考权责、音轨归属、画幅及实际参数。",
-        "L1": "追溯剧情动机、知情边界、心理外化、动作与对白因果、对手反应。",
-        "L2": "依据导演风格与节奏核对表演、机位、光线及构图如何表达意图。",
-        "L3": "核对项目指定风险、身份与服装连续性、场景方位与门窗家具、道具与跨镜状态。",
-        "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"
+        **_SHOT_REVIEW["drama"],
     }, "drama")
 
 
@@ -1030,11 +1027,7 @@ def dance_review(root):
     return _focus({
         **({"singing": singing} if singing else {}),
         "shots": shots,
-        "L0": "核对时间、拍点、素材绑定、参考权责与镜头可见性。",
-        "L1": "对照原唱时段与画面表演意图。舞句看蓄力、重心传递、支点、峰值和回收；检验剪辑、位移或镜头跟随是否掩盖舞蹈。",
-        "L2": "依据实际风格、音乐乐句和表演意图判断静止、重复、速度、构图及镜头停留；不设舞步或镜头配额。",
-        "L3": "核对项目风险、身份服装场景与衔接；仅在授权特效存在时复核其来源、轨迹、层次、衰减与曝光/遮挡；实际未验证须明示。",
-        "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"
+        **_SHOT_REVIEW["dance"],
     }, "dance")
 
 

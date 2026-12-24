@@ -189,11 +189,7 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
             "unregistered_request_ids": sorted(declared - set(index["capabilities"])),
             "decision_sources": {rel: ("PRESENT_UNVERIFIED" if (root / rel).is_file() else "NOT_RECORDED")
                                  for rel in ("task/capability-discovery.json", "task/capability-decisions.json",
-                                             "task/capability-execution-receipt.json")},
-            "note": "先按作品与素材思考可用技法，跨领域候选按需要取用；不是强制清单。"
-                    "目录等级不是当前 Job 的要求，目录实现与历史验证不是本机可用证明。"
-                    "未登记不代表遗漏，登记不代表选择或通过；实际取舍写现有导演计划与 DICI 请求。"
-                    "已锁引擎不得切换，其他引擎只作对照；执行由 capability context、discover、resolve、decisions-check 等现有合同验证。"}
+                                             "task/capability-execution-receipt.json")}}
 
 
 def validate_catalog(catalog: dict, root: Path | None = None, strict_paths: bool = True) -> list[str]:
