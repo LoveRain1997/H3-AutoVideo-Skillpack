@@ -103,7 +103,8 @@
             "choreography"
           ],
           "owner_skills": [
-            "dance-choreography"
+            "dance-choreography",
+            "dance-director"
           ]
         },
         {
@@ -115,7 +116,10 @@
             "camera_plan"
           ],
           "owner_skills": [
-            "h3-camera-director"
+            "dance-director",
+            "drama-director",
+            "h3-camera-director",
+            "h3-shot-continuity"
           ]
         },
         {
@@ -127,6 +131,7 @@
             "music_analysis"
           ],
           "owner_skills": [
+            "drama-director",
             "music-analysis"
           ]
         },
@@ -182,7 +187,8 @@
             "asset_inventory"
           ],
           "owner_skills": [
-            "asset-art-director"
+            "asset-art-director",
+            "novel-to-assets"
           ]
         },
         {
@@ -743,9 +749,9 @@
       "path": "skills/dance-director/SKILL.md",
       "type": "director",
       "capabilities": [
-        "creative.director_plan_dance",
+        "creative.camera_design",
         "creative.dance_choreography",
-        "creative.camera_design"
+        "creative.director_plan_dance"
       ],
       "input_contract": [
         "story_package",
@@ -770,9 +776,9 @@
       "path": "skills/drama-director/SKILL.md",
       "type": "director",
       "capabilities": [
+        "creative.camera_design",
         "creative.director_plan_drama",
-        "creative.music_analysis",
-        "creative.camera_design"
+        "creative.music_analysis"
       ],
       "input_contract": [
         "story_package",
@@ -943,12 +949,13 @@
       "path": "skills/asset-art-director/SKILL.md",
       "type": "functional",
       "capabilities": [
+        "review.asset_chain",
         "visual.asset_inventory",
         "visual.identity_anchor",
-        "visual.scene_anchor",
-        "visual.prop_anchor",
+        "visual.image_generation",
         "visual.opening_hero_keyframe",
-        "visual.image_generation"
+        "visual.prop_anchor",
+        "visual.scene_anchor"
       ],
       "input_contract": [
         "asset_inventory",
@@ -977,10 +984,13 @@
       "type": "functional",
       "capabilities": [
         "reference.authority_mapping",
+        "review.reference_authority",
         "video.condition.first_frame",
+        "video.condition.last_frame",
+        "video.condition.motion_reference_mitigation",
+        "video.condition.runtime_ref",
         "video.condition.soft_reference",
-        "video.condition.timed_keyframe",
-        "video.condition.runtime_ref"
+        "video.condition.timed_keyframe"
       ],
       "input_contract": [
         "asset_inventory",
@@ -1005,10 +1015,10 @@
       "type": "functional",
       "capabilities": [
         "review.h3_prompt",
-        "video.h3.ref2va",
         "video.h3.fl2va",
         "video.h3.i2va",
         "video.h3.l2va",
+        "video.h3.ref2va",
         "video.h3.t2va"
       ],
       "input_contract": [
@@ -1071,10 +1081,12 @@
       "path": "skills/python-script-generator/SKILL.md",
       "type": "adapter",
       "capabilities": [
-        "model.route_selection",
-        "execution.config_generate",
         "execution.capability_evidence",
+        "execution.config_generate",
+        "model.route_selection",
         "sampling.sigma_schedule",
+        "video.condition.audio_reference",
+        "video.continuity.tela_extend",
         "video.continuity.windowed_long_video"
       ],
       "input_contract": [

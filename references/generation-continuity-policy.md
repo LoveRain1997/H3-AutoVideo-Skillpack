@@ -191,7 +191,7 @@
 - 先看 director.boundary、source_job 与 shot_seconds。同场景相邻的同一镜头才能合并。换机位和反应镜头保留人物状态和新视角，跳时、换场及明确切镜处断开旧机位。多镜 Job 保留剪辑设计。
 - Tela 同镜头已拆段时比较保留锚点分段与合并为一次渲染。合并前复核音频区间、参考条件、台词、授权及重试成本。合并后用新时长重跑 render-plan。CF 长镜头按动作落点拆成每段至多 15 秒，首段起镜，后段对比 AddGuide 与状态锚点。候选不证明接线可用。
 - 按最新 capability context 的 required_comparisons.continuity 原样取候选 ID，在该 Job 的 continuity.comparisons 对每项写理由，包括不采用的选项。理由说明动作、机位或资源取舍。不得用 not_applicable 跳过，变更策略后重新发现并审核。
-- 一窗一块，用 `||` 分隔。repeat_frames 是需要复现的前窗尾部，按同一 Job 时钟保持人物位置、受力、表情和机位路径。advance_frames 是新增帧，仅在 advance_start_s 至 action_end_s 安排新动作。末窗贴尾会扩大重叠，网格补帧不追加剧情或歌词。审核时对照两窗重叠区，防止动作重启、重唱和镜头复位。脚本检查空块、块数和相邻全文重复，语义由导演与独立评审核对。
+- AI 只写一份完整单 Shot 的带时间码正文；构建期由 `tela_window_plan.compile_window_prompts()` 按真实窗口机械编译为一窗一块、以 ` || ` 连接的局部提示词（§12）。repeat_frames 是需要复现的前窗尾部，按同一 Job 时钟保持人物位置、受力、表情和机位路径。advance_frames 是新增帧，仅在 advance_start_s 至 action_end_s 安排新动作。末窗贴尾会扩大重叠，网格补帧不追加剧情或歌词。审核时对照两窗重叠区，防止动作重启、重唱和镜头复位；编译检查空块、缺少新增正文与相邻全文重复，语义由导演与独立评审核对。
 
 ## 5. 情况 C：真正连续镜头与三种执行机制
 
@@ -219,7 +219,7 @@
 2. 提示词用 ` || ` 一窗一块，块数必须等于窗口数；R3 起 AI 只写一份完整单 Shot 的带时间码正文，构建期按实际窗口自动编译出每窗局部提示词（§12），不再要求手写 ` || `。`rope=global` 保留同一连续时间轴，`blend` 用 `warmup:4:5` 或 `pin`。先完成导演的 Shot 时间轴，再按计算窗口适配正文；窗口边界不是剪辑点，不新增 Shot、不重复入场/动作起势，不重置机位或重新设计参考图。窗口重叠区承接原动作状态。分隔符是引擎协议，不是镜头语法；不把 planning 标签当成模型指令。
    `seconds` 是导演目标时长，`window_plan.total_frames` / `duration_seconds` 是网格对齐的生成长度。二者可能不同。关键收势必须落在目标交付时间内，不安排在额外生成余量中。现有 `make_concat` 不按目标时长自动裁去 Tela 的网格余量；音乐/字幕同步需要核对实际输出并按明确剪辑方案处理，不能凭窗口规划 PASS 宣称最终时长已对齐。
 3. 窗口参数由 Runner 逐 Job 追加到 `tela render`；第一阶段只允许 `tela_transport=cli`，server 只支持 single_pass。
-4. 窗口日志 `windows=N` 必须等于 `expected_windows`，否则中止并把产物改名 `*.badwindows.mp4`。这不是跨 Job 的 AV latent 延续；跨 Job 仍要 ComfyUI。
+4. 窗口日志 `windows=N` 必须等于 `expected_windows`，否则中止并把产物改名 `*.badwindows.mp4`。这不是跨 Job 的 AV latent 延续；跨 Job 续接由 Tela Extend 或 ComfyUI AddGuide 处理，不靠窗口化冒充。
 
 **ComfyUI 做法（跨 Job AddGuide）**：
 
@@ -362,7 +362,7 @@ this segment's camera, framing, lens, light direction or composition.
 - [ ] 这一镜换不换机位？换机位就不要用首帧硬锚定去锁构图；用软参考或原生关键帧。
 - [ ] 这个镜头是否必须让观众感觉不到中断？若是，按已锁定引擎真实能力选择：Tela 同一 Job 窗口化、Tela 相邻 Job Extend、或 ComfyUI 相邻 Job AddGuide；单窗时长上限只用于确认执行可行性，不自动决定拆分。
 - [ ] 观众在这里应该“感觉不到中断”，还是应该“感觉到一次剪辑”？若要切镜，就写真正的 Shot 与剪辑设计，不把生成窗口伪装成新镜头。
-- [ ] 如果用 Tela 窗口化，是否由导演明确选择并在同一 Job 内写 `render_strategy=windowed_long_video`，提示词按 `||` 分块且块数等于 `expected_windows`？窗口数由实际帧数与窗口网格计算，不按“约 5 秒”硬切。
+- [ ] 如果用 Tela 窗口化，是否由导演明确选择并在同一 Job 内写 `render_strategy=windowed_long_video`，AI 只写一份完整 Shot 正文，构建期由 `tela_window_plan.compile_window_prompts()` 按实际窗口编译为 ` || ` 块并核对块数（§12）？窗口数由实际帧数与窗口网格计算，不按“约 5 秒”硬切。
 - [ ] 如果用 Tela Extend，是否按相邻 Job 的 `extend_from` / `render_strategy=single_pass` 接入真实前段媒体，并核对重叠区、前段指纹、音频前缀与裁切？Extend 是媒体续接，不是 AV latent 延续。
 - [ ] 如果用 ComfyUI AddGuide，工作流是否真的接通，而不是节点旁路？引导帧是不是上一段尾 22 帧且过了加噪（0.2–0.5）？
 - [ ] 这 22 帧重复段在合并时是否已按段头裁掉？（生成端不裁）

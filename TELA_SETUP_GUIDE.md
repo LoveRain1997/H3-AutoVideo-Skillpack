@@ -16,7 +16,7 @@
   （`templates/tela/`），其余流程（段计划、提示词、参考图权责、构建配置、状态机、续跑、合成）与 ComfyUI 路线完全相同。细节见
   `skills/python-script-generator/references/tela-engine.md`。
 - **Tela 侧有两条生图链路**：视频工程走 `runner/`（图片模板 `templates/tela/image/h3-image-t2i.json` / `h3-image-i2i.json`，节点类型 `TelaImage`），Galgame 走它自己的单文件启动器（`TelaImageClient`，`tela render` cli 通道，引擎由 `galgame.json` 的 `image_generation.engine` 决定）。`tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI —— 它不在 H3-Image 链路上。这两条链路是可用能力，不是默认路线：图片默认仍走 ComfyUI + Qwen2.1，只有用户明确要求同源或指定 Tela 出图时才用它们，口径以仓库根 `IMAGE_GEN.md 引擎` 为准。
-- **两条引擎可以并存**（本包做法）：构建时只要本机装了 Tela，就算你选的是 ComfyUI，也会多产出一份 `project.tela.json` 与对应的 Tela 模板副本；启动器切引擎时用它，ComfyUI 那套原样不动。所以"先按 ComfyUI 建好、回头再试 Tela"不需要重建工程。
+- **引擎锁定一次，不在运行中切换**（本包做法）：引擎在 P1 能力确认后写入 `project.json.engine`，这是唯一运行权威；启动器只传递该引擎，命令行 `--engine` 必须与它相同，否则 Runner fail-fast。若本机也装有 Tela，为已锁定的 ComfyUI 工程登记 `project.tela.json` 视图仅作结构对照/历史迁移观察，不会让启动器自动切引擎；缺二进制、缺权重或 OOM 都原样失败，不自动回退。要换引擎请新建项目并重做能力确认。
 - Tela 引擎本身不会自动下载模型；本包的 `tools/setup_tela.py` 只读列缺，用户确认后 `apply --confirmed` 才下载权重（见 §4、第 9 节）。
 
 ## 1. 先判断：这台机器该用哪套权重
@@ -56,7 +56,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 - `pin` / `pin:carry` 支持全部 sampler；`warmup:4:5` / `average` 只支持 0-history sampler。`rope=global` 保留跨窗口全局时间坐标，同一连续动作默认用它；`local` 只用于每窗独立重置的明确设计。
 - **显存预算只决定用哪套工作流 / 权重档**，永远不作为切窗、缩时长、降分辨率的理由。OOM 让任务明确失败，把原样错误报给用户；换挡顺序 w6a8 → int4（显式 `--profile int4`）→ NVFP4（显式 `--profile nvfp4`），降 MP 要用户确认。
 - **运行期还要验日志**：Runner 读窗口日志的 `windows=N`，必须等于构建期 `expected_windows`。不一致立即中止，并把该段产物改名为 `*.badwindows.mp4`，禁止进入合成；`windowed` 任务日志没有窗口记录 = UNVERIFIED，不静默放行。外接服务请把 `execution-policy.json` 的 `tela_server_log` 指到它的日志。
-- 实测依据（历史数据，当时用旧 INT8 混合主干；现默认官方 INT8/NVFP4）：RTX 5080 16 GB、1.0MP / 736×1344 / 328 帧（13.38 秒）——单窗峰值 14.99 GB、单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗、重叠 12 帧、`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §32）。651 帧尚未在本机实测；过不去就报 OOM，不许偷偷改窗口计划。
+- 实测依据（历史数据，当时用旧 INT8 混合主干；现默认官方 INT8/NVFP4）：RTX 5080 16 GB、1.0MP / 736×1344 / 328 帧（13.38 秒）——单窗峰值 14.99 GB、单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗、重叠 12 帧、`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §28）。651 帧尚未在本机实测；过不去就报 OOM，不许偷偷改窗口计划。
 
 
 文本编码器（Qwen3-VL）默认是 `qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors`（约 24.56GB，Tela int8 格式）。启动器按 `execution-policy.json` 的 `tela_text_encoder`（或环境变量 `TELA_TEXT_ENCODER`）显式传 `--text-encoder`；没有配置时，只有该文件确实在 `text_encoders/` 才用它，否则交回 Tela 的 `text=auto` 并提示“可能与 skill 默认不同”。Tela 的 Qwen3-VL 加载器只支持 `int8` / `int4`，**这份文件必须请求 `text=int8`**；`text=int4` 需要另一份 w4 格式的编码器，目录里没有时不要降级，否则会在加载阶段失败。`text=int8` 约 36GB 权重走 mmap，主机内存不足 48GB 会先撞内存墙；这是真实风险，应显式更换匹配的 int4 编码器，而不是把 int8 文件当 int4 读。显存档位表不再因主机内存自动改 `text_quant`。
@@ -315,7 +315,7 @@ python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：�
 
 `execution-policy.json` 里还有两个只给启动器用的键：`tela_autostart`（写 `false` 表示只连接、不代为拉起——给你自己在别处开着 `tela serve` 时用）与 `tela_serve_args`（追加给 `tela serve` 的参数）。
 
-**checkpoint 不用手写**：构建期已把 `tela_checkpoint` + `tela_quant` 写进工程，启动器会显式传给 `tela serve`；工程没有记录（例如旧 ComfyUI 工程临时切 Tela）时，启动器调 `tools/tela_env.py resolve-ref2va` 自动解析一份兼容权重，解析不到就停并列出 `setup_tela.py plan` 清单，确认后才下载——**绝不回退发行包 preset**。
+**checkpoint 不用手写**：构建期已把 `tela_checkpoint` + `tela_quant` 写进工程，启动器会显式传给 `tela serve`；工程没有记录（例如已登记 Tela 视图的旧迁移工程）时，启动器调 `tools/tela_env.py resolve-ref2va` 自动解析一份兼容权重，解析不到就停并列出 `setup_tela.py plan` 清单，确认后才下载——**绝不回退发行包 preset**。
 
 `tela_serve_args` 仍可写 `--checkpoint` 做显式覆盖，但必须与工程记录一致，否则启动前直接报错。`tela_models` 必须指向整个 models 根目录（不是 `diffusion_models` 子目录）：
 
@@ -394,24 +394,24 @@ Tela 还支持 `TELA_CACHE`、`TELA_VRAM_BUDGET`、`TELA_CRF` 等运行期变量
 - `profiles.json` 的 `runtime_compatibility` 是格式 → 请求量化的唯一映射；`auto_select=false` 的格式 fail closed；
 - **W6A8 特别说明**：`tela doctor` 的 `format` 由文件名规则推出，`w6a8` 不命中任何分支会被标成 `BF16`。这只是标签回落，格式以 `profiles.json` 登记为准；该档只在 8GB 显存档自动选用，12GB+ 不进入候选。
 
-### 双引擎：同一工程同时有 ComfyUI 与 Tela 方案
+### 多引擎视图：结构对照，不是运行中切换
 
-构建时若检测到本机装了 Tela（`TELA_BIN` 或 `PATH` 里的 `tela`），即使是 ComfyUI 工程也会额外产出：
+构建时若检测到本机装了 Tela（`TELA_BIN` 或 `PATH` 里的 `tela`），对已锁定的 ComfyUI 工程只登记 Tela 视图，便于对照与历史迁移：
 
 - `project.tela.json`：完整、自洽的 Tela 视图（engine=tela、Tela 模板映射、`tela_checkpoint` / `tela_quant` / `tela_server`）；
 - `tela/workflow_tela_ref2va.api.json` 与（有资产生图时）`tela/workflow_tela_image.api.json`；
 - 主 `project.json` 只记录指针：`tela_enabled`、`tela_project`、`tela_checkpoint`、`tela_quant`。
 
-启动器切到 Tela 时自动用 `--config project.tela.json`，ComfyUI 路线完全不受影响。本机没装 Tela 时不探测、不产出，也不会让 ComfyUI 构建失败。设 `H3AV_DISABLE_TELA_PROBE=1` 可显式关闭探测。
+**运行时仍只认 `project.json.engine`**：启动器不切换引擎，也不会因为存在 `project.tela.json` 就自动改用 Tela；`--engine` 与 `project.json.engine` 不一致直接 fail-fast。本机没装 Tela 时不探测、不产出，也不会让 ComfyUI 构建失败。设 `H3AV_DISABLE_TELA_PROBE=1` 可显式关闭探测。
 
-**老工程（已经构建好的 ComfyUI 任务）不用重建**：
+**历史迁移工具（不是正常生产链的切换入口）**：
 
 ```bash
-python tools/make_tela_view.py <任务目录>          # 自动选权重，补 project.tela.json + 模板副本
+python tools/make_tela_view.py <任务目录>          # 仅在明确迁移任务中补 project.tela.json + 模板副本
 python tools/make_tela_view.py <任务目录> --force  # 已存在视图时重建
 ```
 
-它只搬结构，不读不写提示词。旧工程的 `video_map` 常常只有 `prompt / seed / seconds / video_output`，参考图靠 LoadImage 遍历序——Tela 不接受这种隐式槽，工具会补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有外部动作视频时，旧迁移工具可能补 `chain_last_frame`，但**新工程不要再用它**：改用 `reference-map.per_segment[sid].runtime_refs` 显式截取上一段 `start/end/seconds` 的一帧，作为普通 `ref_image_N` 参考，或改用 FL2VA 首/尾帧。
+它只搬结构，不读不写提示词。旧工程的 `video_map` 常常只有 `prompt / seed / seconds / video_output`，参考图靠 LoadImage 遍历序——Tela 不接受这种隐式槽，工具会补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有外部动作视频时，旧迁移工具可能补 `chain_last_frame`，但**新工程不要再用它**：改用 `reference-map.per_segment[sid].runtime_refs` 显式截取上一段 `start/end/seconds` 的一帧，作为普通 `ref_image_N` 参考，或改用 FL2VA 首/尾帧。要正式换引擎，按新项目重做 P1 能力确认，不在已锁定工程中切换。
 
 ### Tela 地址与 ComfyUI 地址分离
 

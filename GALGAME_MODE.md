@@ -162,7 +162,7 @@ python galgame_launcher.py --project galgame.json --mock-images --mock-force  # 
 
 **图片一致性约束**（见 `skills/galgame-director/SKILL.md` §5）：身份与空间锚定，艺术表达放开。同一角色所有立绘共享身份锚点（服装发型可作为登记过的变体随剧情变化）；同一场景所有背景共享空间锚点（时间、天气、光线按剧情作为变体变化）；全项目有默认画风，梦境/回忆等可用登记过的画风变体。身份或空间漂移的图不直接交付。
 
-## 10. 模拟图片 UI 测试模式（无需 ComfyUI）
+## 8. 模拟图片 UI 测试模式（无需 ComfyUI）
 
 只想在浏览器里验证 UI（对话框、分支、存档、CG/立绘排版），或还没有真实生图工作流时，用 `--mock-images`：
 
@@ -178,7 +178,7 @@ python galgame_launcher.py --project galgame.json --mock-images
 
 配套自动化测试：`python -m unittest discover -s tests -v`（含模拟图合法性、经 HTTP 提供、mock_mode 标记等用例）。
 
-## 8. 当前刻意不做的功能
+## 9. 当前刻意不做的功能
 
 - Web 支持节点 BGM 和独立音效，不含角色配音自动播放；
 - 不含跳过已读、自动播放、回看历史文本；
@@ -189,7 +189,7 @@ python galgame_launcher.py --project galgame.json --mock-images
 
 这些不是遗漏，而是遵循“先给最基本 Galgame 功能”的范围约束，避免把启动器膨胀成另一个大型导演台。
 
-## 11. 模板项目与 AI 填充约束（2026-12-03 用户定案）
+## 10. 模板项目与 AI 填充约束（2026-12-03 用户定案）
 
 `examples/galgame/galgame.json` 是**模板项目**：所有文本值都是 `【模板占位：…】`，不是可玩成品。
 AI 从用户的小说/剧本填充它生成真正的游戏，约束如下（详见 `skills/galgame-director/SKILL.md §0`）：
@@ -203,7 +203,7 @@ AI 从用户的小说/剧本填充它生成真正的游戏，约束如下（详�
 
 示例目录的 `assets/`、`saves/`、`.galgame_asset_state.json` 都是运行产物，不随包分发（模板自检和测试会临时生成）。
 
-## 9. 验收状态
+## 11. 验收状态
 
 当前包内已进行：Python 语法检查、Python 3.9 语法兼容检查、JSON 解析检查、剧情 next/choice 流程、route flag、存档/读档、HTTP 本地 UI API、分支感知预生成规划、fake Comfy client 的后台队列测试、模拟图片测试、Ren'Py 导出质量门测试。
 
@@ -237,7 +237,7 @@ Ren'Py 事实标准的 `script.rpy` 下载。语法逐条引用 Ren'Py 快速入
 4. `menu:` 块数 == choice 节点数；`return` 数 == 结局节点数；
 5. 没有「没有 jump 指向的孤立 label」。
 
-配套测试：`tests/test_galgame_launcher.py`（结构语法断言、悬空 jump 必须被抓出、HTTP 端点与坏格式 400）。导出脚本在真实 Ren'Py 引擎中的运行验收尚未执行（见 §9 诚实声明）。
+配套测试：`tests/test_galgame_launcher.py`（结构语法断言、悬空 jump 必须被抓出、HTTP 端点与坏格式 400）。导出脚本在真实 Ren'Py 引擎中的运行验收尚未执行（见 §11 诚实声明）。
 
 ## 节点音效
 可在 galgame.json 的节点设置 `sfx_file`，例如 `audio/knock.wav`。仅 Web Launcher，需工程内已有 WAV。进入节点触发一次，读档不重放。点击音独立，未绑定时无外部依赖。未实现循环声床和 Ren’Py 音效导出。

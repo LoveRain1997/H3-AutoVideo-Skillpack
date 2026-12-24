@@ -926,19 +926,17 @@
     "dance": [
       "full_music_mv",
       "music_only",
-      "silent_choreography"
+      "silent_choreography",
+      "image_analysis_only"
     ],
     "drama": [
-      "episode",
-      "scene_study"
+      "episode"
     ],
     "motion_transfer": [
-      "single_source",
-      "multi_source"
+      "full_source_motion_sequence"
     ],
     "galgame": [
-      "story_arc",
-      "single_scene"
+      "story_arc"
     ]
   },
   "knowledge_evidence": {

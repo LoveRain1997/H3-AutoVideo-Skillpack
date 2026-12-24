@@ -19,7 +19,7 @@ https://github.com/LoveRain1997/h3-prompt-journal/blob/3b490b876e1bfac328fb086e6
 
 Role: knowledge source for the composing AI (not a permission list): canonical action-chain catalog, action numbering, genre vocabularies, chain entry/exit, motion-chain mechanics, time-window integrity, choreography-density and rotation-count history (empirical data, non-binding), dance-camera synchronization, action archive format and finished references.
 
-Status in this Draft: version notes, structure, core rules and selected chain examples were inspected. The complete large action file and every report were not fully reproduced inside this archive. Import the original file unchanged as required by `SOURCE_IMPORT_REQUIRED.md`.
+Status: 主动作库已随包完整交付于 `references/source-library/dance-motion-chain-h3-Rev1.14.md`（完整性边界见 §9）；按 Rev.1.14 检索并使用真实条目。D 系案例报告库仍按 §9 的覆盖说明区分，不把部分报告当作全量。
 
 ## 2. Physical camera position library
 
@@ -145,7 +145,7 @@ When a case study conflicts with a newer user rule or the current action library
 
 **Source:** `sfumato-ai/tela` — https://github.com/sfumato-ai/tela
 
-**Pinned revision:** `06425f8` (release v0.4.26, `H3_VERSION 0.4.26`)
+**Pinned revision:** `06425f8` 基线（v0.4.26）；现行兼容范围与实测版本以 `skills/python-script-generator/references/tela-engine.md` 与 `templates/tela/profiles.json` 为准（v0.4.27 真机冒烟、v0.4.31 `resolve-ref2va` 实测，并覆盖 ≥0.4.36 多引导槽语义）
 
 Files read: `README.md` (Getting Started, benchmarks, the "ComfyUI-Tela (Coming Soon)" section), `docs/cli.md` (Model Directory & Weights, the Ref2VA / NVFP4 recipe tables, "Persistent Server · `tela serve`", Core Flags, Environment Variables), `LICENSE`, `comfyui/README.md`, and the server, option-parsing and geometry code under `native/apps/h3/` and `native/src/engine/`.
 
