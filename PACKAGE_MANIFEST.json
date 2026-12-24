@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 748,
+  "file_count": 749,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 7529,
-      "sha256": "f15dad0777640fee0cba9468495bad5faf3bb8781f8fdec1d376fc9a7e92d5b1"
+      "bytes": 8133,
+      "sha256": "10a93d676f36acbf74f7d671b2c8d29ae214703a508b60925f9f1546af2b3693"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
@@ -57,8 +57,8 @@
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 1525,
-      "sha256": "1d954d0f46ccda0220cb8734465b75f8e133925f5dc286463dadcb53f409e74a"
+      "bytes": 1680,
+      "sha256": "d8024aa00dc8aa15a5a8cef31e1412d679f8ccb840ef3b217416e33068def4e3"
     },
     {
       "path": "CLAUDE.md",
@@ -111,6 +111,11 @@
       "sha256": "a6304ff34340a9208db57ad47b6622bc8a566e46f7b57b50383a244f29a40674"
     },
     {
+      "path": "PROJECT_PRINCIPLES.md",
+      "bytes": 10109,
+      "sha256": "19e9989b4cd4b9ab7e14b484cab5f93607d4ab6aa2a4bd33f52ea2c117bbfd20"
+    },
+    {
       "path": "PROJECT_SCAFFOLD.md",
       "bytes": 17421,
       "sha256": "0ae57da4861d486d7ceaa62b0ecb5a7b7863f4f77c0c425050410979a74ed601"
@@ -122,8 +127,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 28968,
-      "sha256": "bce0233a12ebc16e27abef55c50c975f393c01ef4ad23a64d49ee4a008691a34"
+      "bytes": 29191,
+      "sha256": "299767ae374f2e7f4f2f40e29cc5e4c7efa0865285841f2b7169ff22857f06d2"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -132,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 8009,
-      "sha256": "a18cb6a53ed55bd3b5a6238c33e47730ace5b25c006550ad2b626b0932bedd65"
+      "bytes": 8108,
+      "sha256": "8e13f2cfc981644f26c8957dc9da5a60d6de5bd04e8e890f8cc50c2128e7bbba"
     },
     {
       "path": "SKILL_OPERATIONS.md",
