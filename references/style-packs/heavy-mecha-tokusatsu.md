@@ -53,4 +53,4 @@
 
 - 动作链与战损继承：`COMBAT-CHOREOGRAPHY.md`；特效六层与冲击边界：`VFX-DIRECTING.md`；空间与轴线：`BLOCKING.md`、`ASSET-STATES.md`。
 - Scene：`combat_events` + `vfx_events` + `blocking.prop_states` + `state_timeline`；Shot：必要时 `action_previsualization`；世界规则写入 `director_intent.execution_intent`。
-- 正文默认英文，写部件、尺度参照、受力与可见可听结果，不写焦距数字与帧数指令。
+- 正文默认英文，写部件、尺度参照、受力与可见可听结果，不写帧数指令；焦距/角度/距离数字仅可作与物理关系一致的辅助锚点。

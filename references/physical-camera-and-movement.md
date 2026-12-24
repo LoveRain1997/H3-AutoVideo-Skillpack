@@ -12,7 +12,7 @@ A complete viewpoint defines:
 7. movement trigger and path;
 8. end camera position / final framing.
 
-**H3 is insensitive to numbers (2026-12-06 user rule).** Items 2–3 are described with spatially meaningful natural language — close to the floor / knee height / waist height / eye-line / directly above; extreme close / close / medium / full-body wide. Never write "1.5m above the floor", "2.6m away", "moved 3 metres", or degree labels. Only time codes (audio, Segment, `[Shot N]` cuts) remain precise numbers.
+**Physical relations are primary; numbers are auxiliary anchors.** Items 2–3 are described with spatially meaningful natural language — close to the floor / knee height / waist height / eye-line / directly above; extreme close / close / medium / full-body wide. Focal length, angle or distance numbers may appear only as auxiliary style anchors and must remain consistent with an independently executable physical relation; never use a number alone or as a substitute for position, height, distance, path or optical axis. Only time codes (audio, Segment, `[Shot N]` cuts) remain primary precise numbers.
 
 Two viewpoint methods, both valid:
 - **Real-camera placement**: a gimbal / slider / handheld camera physically located in the shared space.
@@ -29,15 +29,15 @@ Use the canonical physical-position source for full prompt blocks; this summary 
 ## Movement discipline laws
 
 - POSITION: know where the camera physically is.
-- NO DEGREE: express real geometry rather than angle labels.
+- RELATION FIRST: express real geometry; if angle/focal/distance numbers are used, pair them with an independently executable physical relation and keep them consistent, never as a standalone measurement.
 - OPTICAL AXIS: name what the lens is actually aimed at.
 - DISTANCE: distance changes only if the camera travels or focal length changes.
 - HEIGHT: height changes only if the camera rises/lowers.
 - SIDE CHANGE: moving from front to side or rear requires a physical path.
-- SUBJECT TRIGGER: movement responds to a dancer action or spatial reveal.
-- DANCE: camera supports readable choreography; do not use walking as filler.
-- POSITION CHANGE: dancer relocation should be purposeful and limited; camera does most reframing where appropriate.
-- HERO LOCK: important movement/line/face payoff can require a stable camera.
+- TRIGGER: movement responds to a dancer action, music event, spatial reveal, or a deliberate camera-only motivation; timing may lead, sync, trail, or deliberately hold.
+- DANCE: camera supports readable choreography; intentional static observation and filler-free movement are both valid.
+- POSITION CHANGE: dancer relocation should be purposeful; camera or subject may carry the reframing as the director chooses.
+- HERO LOCK: a director may choose a stable camera for important movement/line/face payoff, but Hero is optional and not a quota.
 
 ## Five-part camera block
 

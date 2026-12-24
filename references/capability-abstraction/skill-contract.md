@@ -91,7 +91,7 @@ does_not_own:
 
 **能力目录短 summary 只作检索摘要，详细行为以 Owner Skill、接口文件、参数说明和代码为准。** 权威归属不变：Capability ID 与实现登记以 `core/abstraction/capability-catalog.json` 为准；功能语义由 Owner Skill / 对应参数文档解释；参数映射以真实工作流和参数目录为准；执行行为以代码与测试为准。不得在本文件或其他 YAML 中复制整个 Capability Registry。
 
-优先补齐详细定位的高价值功能：`creative.director_plan_dance`（六个工作域、全片先行、导演产物权威）、`creative.dance_choreography`（动作库读取、完整链、溯源与原创边界）、`creative.camera_design`（机位物理化、NO DEGREE LAW、镜头触发）、`creative.music_analysis`（拍点置信度、未知数据）、`execution.workflow_analysis`（UI/API 分析能给什么事实）、`execution.config_generate`（哪些字段不能手写）、`execution.capability_evidence`（证据等级）、`video.condition.*`（首帧/软参考/时间码/运行时参考的区别与引擎依赖）、`model.route_selection`（AI 选、脚本校验编译）、`post.subtitle / post.merge / post.upscale`（执行时机与限制）。
+优先补齐详细定位的高价值功能：`creative.director_plan_dance`（六个工作域、全片先行、导演产物权威）、`creative.dance_choreography`（动作库读取、完整链、溯源与原创边界）、`creative.camera_design`（机位物理化、物理关系优先与数字辅助锚点、镜头触发）、`creative.music_analysis`（拍点置信度、未知数据）、`execution.workflow_analysis`（UI/API 分析能给什么事实）、`execution.config_generate`（哪些字段不能手写）、`execution.capability_evidence`（证据等级）、`video.condition.*`（首帧/软参考/时间码/运行时参考的区别与引擎依赖）、`model.route_selection`（AI 选、脚本校验编译）、`post.subtitle / post.merge / post.upscale`（执行时机与限制）。
 
 ## 高价值功能 → 详细语义的权威定位（不是第二套注册表）
 

@@ -80,7 +80,7 @@ python scripts/h3av.py image --project P preview --source lineart --execute
 
 **第二层：真实画面锚点（按需使用）**
 - 包括原视频原始分辨率抽帧、人物身份参考、场景参考、真正需要的首尾帧与复杂动作时刻静帧；只在导演声明需要时使用，不再作为普通分镜审阅的默认产物。
-- 确需真实静帧/动作预演时显式运行 `preview --source still --execute`，沿用原有静帧文本包、候选、拼版与自动登记流程：`WRITE_STILL_PROMPTS` 给出 draft 和 missing，按每个 packet 与导演的 still_design 写同名 UTF-8 `.txt`，`--execute` 自动生图、拼版、机器检查和登记；`--invalidate KEY` 局部返修，自动流程不等待人工确认，`approve` 仍只是可选的显式看图记录，不是生成或构建门禁。舞蹈 MV 的 `keyframe_shots` / `pose_reference_shots` 只从这种真实静帧中选，绝不用线稿替代关键帧或姿态参考；有 `action_previsualization` 动作时刻时也走这一层，动作时刻不由单张线稿覆盖。
+- 确需真实静帧/动作预演时显式运行 `preview --source still --execute`，沿用原有静帧文本包、候选、拼版与自动登记流程：`WRITE_STILL_PROMPTS` 给出 draft 和 missing，按每个 packet 与导演的 still_design 写同名 UTF-8 `.txt`，`--execute` 自动生图、拼版、机器检查和登记；`--invalidate KEY` 局部返修，自动流程不等待人工确认，`approve` 仍只是可选的显式看图记录，不是生成或构建门禁。舞蹈 MV 的 `keyframe_shots` / `pose_reference_shots` 只从这种真实静帧中选，绝不用线稿替代关键帧或姿态参考；有 `action_previsualization` 动作时刻时也走这一层，动作时刻不由单张线稿覆盖。动作时刻是否预演按 `core/quality/director-intent.md` 三态记录（`required` / `not_required` / `unresolved`），不设固定关键帧数量；`unresolved` 不得进入编译、构建或生成。
 - 静帧流程的候选数、--moment、--workers、--max-new、OOM 重试与局部恢复规则保持不变；默认串行提交，实测有提速时才 `--workers 2`。机器检查失败按错误码局部修复重跑，复用未受影响静帧。
 
 **看片对账与职责分工**：分镜线稿与静帧不是交差或只供通过的凭证。看片时先问四件事：第一眼读到什么、和这一镜的导演功能是否一致；人物动作/表演/关系是否忠实于设计；相邻静帧之间是否有导演想要的状态或视觉推进；摄影位置/景别是否来自导演决策。诊断时按五类归因，不混为一谈：

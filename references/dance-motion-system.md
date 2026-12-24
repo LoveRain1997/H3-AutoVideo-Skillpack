@@ -8,7 +8,7 @@
 
 A reusable motion chain is a complete 2–8 beat choreography unit with a defined entry state and exit state. Relative beat positions are portable across BPM grids; actual seconds must be calculated from the measured song timing when audio exists.
 
-A chain is not “an action name”. It is a physically executable sequence with the full 10-element contract described in `skills/dance-choreography/SKILL.md`.
+A chain is not “an action name”. It is a physically executable sequence; the practical body-mechanics checklist in `skills/dance-choreography/references/movement-and-continuity.md` is a thinking aid, not a mandatory ten-item form.
 
 ## Three simultaneous layers
 
@@ -49,10 +49,10 @@ Repetition, return and variation are decided by the work: a chain, a gesture or 
 
 - 0.3–0.6 s: one crisp accent.
 - 0.6–1.2 s: one short complete chain.
-- 1.2–2.5 s: one compound phrase with a readable start, peak and recovery.
+- 1.2–2.5 s: one compound phrase with a readable progression (peak/recovery only when designed).
 - Longer: multi-phase phrase or Hero action with enough room for preparation, execution, braking and next entry.
 
-These are rough observed design capacities. A short window overloaded with many actions often collapses into repeated arm/shoulder swaying. A spin without an explicit axis, count and braking state may become a partial turn or endless rotation. A list of isolated actions without force transfer is not a dance phrase. A camera that starts after the body peak is late.
+These are rough observed design capacities. A short window overloaded with many actions often collapses into repeated arm/shoulder swaying. A spin without an explicit axis, count and braking state may become a partial turn or endless rotation. A list of isolated actions without force transfer is not a dance phrase. Camera timing is a director choice: the camera may lead, sync with, trail, or deliberately hold through a body action; align it with the intended observation, not a fixed timing rule.
 
 ## Source catalog organization
 

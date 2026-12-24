@@ -232,7 +232,7 @@
         },
         "action_previsualization": {
           "type": "object",
-          "description": "可选：本段动作预演声明（由导演在业务母稿一次性声明）；下游 task/segment-plan.json 自动派生，不要求手写第二份计划。"
+          "description": "可选：本段动作预演声明（由导演在业务母稿一次性声明）。按三态记录：required 写最小充分动作时刻，not_required 不写本字段并留简短理由，unresolved 必须在正式编译前解决且不得进入编译/生成；不设固定关键帧或宫格数量；keyframe_shots 独立决定静帧是否升级为 H3 参考。下游 task/segment-plan.json 自动派生，不要求手写第二份计划。"
         },
         "jobs": {
           "type": "array",

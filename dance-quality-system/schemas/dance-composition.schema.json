@@ -595,7 +595,7 @@
         },
         "action_previsualization": {
           "type": "object",
-          "description": "可选：本段动作预演声明；storyboard 未声明时可作为同一业务源的替代位置，下游自动派生。"
+          "description": "可选：本段动作预演声明；storyboard 未声明时可作为同一业务源的替代位置。按三态记录：required 写最小充分动作时刻，not_required 不写本字段并留简短理由，unresolved 在正式编译前解决且不得进入编译/生成；不设固定关键帧数量。下游自动派生。"
         }
       }
     },

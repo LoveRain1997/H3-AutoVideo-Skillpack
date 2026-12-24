@@ -95,7 +95,7 @@ CHARACTER MAPPING: [源 performer → Subject 映射，转身/交叉/换屏位�
 
 CHOREOGRAPHY — SOURCE TIMING [START–END]: [带时间戳、分 performer 的动作链 + mechanics]
 
-CAMERA / CUTS: [仅写源支持的机位、镜头运动、切镜、变焦、构图；NO DEGREE LAW]
+CAMERA / CUTS: [仅写源支持的机位、镜头运动、切镜、变焦、构图；物理关系优先，数字仅作辅助锚点]
 
 CLEAN FRAME (画面噪声擦除):
 No subtitles, titles, captions, logos, watermarks, UI, progress bars, side buttons, readable or pseudo text anywhere in frame. Any player UI / platform logo / watermark from <Video 1> is visual noise: erase it and repaint the background; never reproduce or preserve it. Output is a clean animation render with no screen-recording look. If any text/watermark/UI is detected, repaint that region with matching background material, leaving no trace.

@@ -82,8 +82,8 @@
     },
     {
       "path": "FIXED_PIPELINE.md",
-      "bytes": 23795,
-      "sha256": "d33f894a9e1726fec9f6def47966328fd78846efcae7f9abedde00bdfcef8ea2"
+      "bytes": 24006,
+      "sha256": "c3cff295e864cd8f387f27cd2b8de9ef4879bc3fbd0abaf7785944e503ae0495"
     },
     {
       "path": "GALGAME_MODE.md",
@@ -97,8 +97,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 17840,
-      "sha256": "6be2f18f57f5269175eec93daf9a34b4682e165ea8c0649a4f4d649a1a5757af"
+      "bytes": 18047,
+      "sha256": "6358c99ce991eeb189df7b7aad448133011b34e7f8eb7083e39268531d3df48b"
     },
     {
       "path": "LORA_DECISION.md",
@@ -167,13 +167,13 @@
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 33734,
-      "sha256": "15ec857f35fb352ab78bdf43e9107682c2a47220c59a6ccd4899d5f0f0f20a11"
+      "bytes": 33782,
+      "sha256": "c5c81ca5edafec7fb7d39d1325a0a8eb16e5921f052e571306c9ab7d6dbf1365"
     },
     {
       "path": "USER_PROMPT_TEMPLATES.md",
-      "bytes": 23463,
-      "sha256": "96b7158df59b41a095a268679e58f0411ae7318d44f3e28dd34bd2920608822e"
+      "bytes": 23555,
+      "sha256": "968c2f6871e971f010d007f75e41615f0a152a4af28c012d8f6ea3a195f0609c"
     },
     {
       "path": "VERSION.json",
@@ -367,13 +367,13 @@
     },
     {
       "path": "core/quality/art-director-review.md",
-      "bytes": 7415,
-      "sha256": "9f6ef973742dc2afdd0c3613acfa32a0d567f71a7f1cb5c76f85d608af178e3a"
+      "bytes": 8186,
+      "sha256": "6a40c5d8e6c4b979bdb67b12c152dcb2f72b3e84d8e3dd2f1300149362436d11"
     },
     {
       "path": "core/quality/art-review-data.json",
-      "bytes": 9803,
-      "sha256": "4370ea971d5edb9426af51c6f25a5bf54c2f288ef2e4e2e8ae20ed85e2d940ee"
+      "bytes": 11019,
+      "sha256": "067b6f4597b0fbec126dc36b8857859c31238162dd3e1fca183f3fb8fe582aaa"
     },
     {
       "path": "core/quality/condition-field-registry.json",
@@ -402,8 +402,8 @@
     },
     {
       "path": "core/quality/director-intent.md",
-      "bytes": 23125,
-      "sha256": "8efc47f1f193f8e1196ca5025579786ef9f617d33debd0fa37978dcfe785d349"
+      "bytes": 23342,
+      "sha256": "bc8e702f6ad0704dfa8fecaa6fd9c89ff75214f5b3d453628788902d879b65e1"
     },
     {
       "path": "core/quality/director-sovereignty.md",
@@ -412,8 +412,8 @@
     },
     {
       "path": "core/quality/director-stand.md",
-      "bytes": 17930,
-      "sha256": "639fe6aa0a829f48a2758d474e3a92fa209cb1cb81caec0558c260bec4d9ee20"
+      "bytes": 12254,
+      "sha256": "03607511477101006ca1f2fc7df3efe274576aa9c5826fd9b4e247afa742fa54"
     },
     {
       "path": "core/quality/engine-retirement.md",
@@ -437,18 +437,18 @@
     },
     {
       "path": "core/quality/final-acceptance.md",
-      "bytes": 6087,
-      "sha256": "cbfd6646650eb43fe234fd8ccc5d7e704799eed43c8c95dc84d38fe03e4ce3cc"
+      "bytes": 6513,
+      "sha256": "9e78558d83144134e7be60ff29d7c5852020d0b76bba513021c1764eb84710b0"
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
-      "bytes": 16117,
-      "sha256": "a7e74e0ad4d606f77522c503e10550b4f0c0f686f2276f2bb3d27d4d836ace63"
+      "bytes": 16197,
+      "sha256": "510998fa41375e51442b8e6a41927424533cb38e94b2ad5bbc0e245eaf776835"
     },
     {
       "path": "core/quality/mv-directing.md",
-      "bytes": 20192,
-      "sha256": "d46048c1de466e2f8c4e25eeb599a8bc8aa0a0f192df14c891a2ed932ea88a41"
+      "bytes": 20056,
+      "sha256": "3b93b9e1d99365be0831d0fed4958cdee24d9ad88dde731a6414f1ef2d53da53"
     },
     {
       "path": "core/quality/prompt-repair.md",
@@ -467,18 +467,18 @@
     },
     {
       "path": "core/quality/reference-authority.md",
-      "bytes": 18933,
-      "sha256": "c4a6dd8b6a690f8b0002bf57a5889d58c3e2e900e496b2dda51fad9f7444eaf3"
+      "bytes": 19218,
+      "sha256": "17f754c39dd1d6e4fabdf2bada3bf984641b57228d7ea0fbb8fd2ddd5476bbc3"
     },
     {
       "path": "core/quality/review-prompt.md",
-      "bytes": 5153,
-      "sha256": "b4569ac3cf3e6517767e32e33177aa908d09dafbf440b78034cbad7131d9f63b"
+      "bytes": 5360,
+      "sha256": "d5d27988fa86697586047424d194f623eddcf85fbd98b651beca490e24be4d2d"
     },
     {
       "path": "core/quality/review-protocol.md",
-      "bytes": 14299,
-      "sha256": "428868d7252bab32420e5ffa7ded5dfaec72bb91b0aed0d299cab664fbbdb332"
+      "bytes": 14473,
+      "sha256": "72e86f9c5925d616daf9c22523561b2dff177ceb0012b6a4a39aefc3c2161095"
     },
     {
       "path": "core/quality/route-reading-contract.json",
@@ -627,8 +627,8 @@
     },
     {
       "path": "dance-quality-system/README.md",
-      "bytes": 12199,
-      "sha256": "ee663561919abf7c3c8ba77ef5ab4b0afb53529d3a5272b8bfab2a356d541c26"
+      "bytes": 12272,
+      "sha256": "5fa9ab56e5b0159fe51675443c1ad54c5a4e657f3a086b4372b23368ed289ff4"
     },
     {
       "path": "dance-quality-system/build_catalogs.py",
@@ -642,8 +642,8 @@
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
-      "bytes": 11003,
-      "sha256": "f18dfade2be2301a2da758d3764c6d1859f7c10548164e92d573611dabf3e8cb"
+      "bytes": 11053,
+      "sha256": "3b4339544179e03f30a9e74f6be271d3b9f04a033521fab450e1eda17f2e0938"
     },
     {
       "path": "dance-quality-system/catalogs/hero-catalog.md",
@@ -707,13 +707,13 @@
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
-      "bytes": 33282,
-      "sha256": "7365a057ecf01996a642f910f9780d060fdba7b5b3e2520eb78eae98dc274ca3"
+      "bytes": 33484,
+      "sha256": "99cc8fda8438cae790b639e083faf6a44ab1f063412809a3c58613afe5c8dee2"
     },
     {
       "path": "dance-quality-system/schemas/storyboard.schema.json",
-      "bytes": 38447,
-      "sha256": "24414d8ae598580a894abe1c281e7cc88bf3eda3cbc598ebbf7289ceb5c225da"
+      "bytes": 38725,
+      "sha256": "fda343104ab0c4467e191101fac78d0ab8bd085751910c8b6dfc0d3fcfc8c047"
     },
     {
       "path": "dance-quality-system/selfcheck.py",
@@ -852,8 +852,8 @@
     },
     {
       "path": "examples/motion-transfer/prompts.template.md",
-      "bytes": 3397,
-      "sha256": "b6ef1ba4dfefa9f8972b55b11462c276c0dfd507cf0d9099af765a250413b62c"
+      "bytes": 3470,
+      "sha256": "3e5ffd802fbcff379e02b1e6ed2b34b12c60341935dcf6b98947abdaaa55d0ac"
     },
     {
       "path": "examples/motion-transfer/source-evidence.template.md",
@@ -1027,8 +1027,8 @@
     },
     {
       "path": "references/capability-abstraction/skill-contract.md",
-      "bytes": 7586,
-      "sha256": "81c043fdb82bce65f311663f7e4790083e59d8c42fd4d1b273e3fde88336b95c"
+      "bytes": 7612,
+      "sha256": "87123b4ef5744c12e8c9dc4c6a752fc4741b83ddbe3d613d509ba7b2385d6770"
     },
     {
       "path": "references/capability-abstraction/status-semantics.md",
@@ -1047,8 +1047,8 @@
     },
     {
       "path": "references/contradiction-audit.md",
-      "bytes": 3381,
-      "sha256": "d7af25fe3d88a34ad5067d81154d59ec7cb8dc8f0dc88838baf5357aba84b737"
+      "bytes": 3646,
+      "sha256": "f9030b1af208b1fce9f41b46bcb7665da2823236b81de3339ee03699bec5a3a8"
     },
     {
       "path": "references/creative-collaboration-modes.md",
@@ -1067,13 +1067,13 @@
     },
     {
       "path": "references/dance-camera-synchronization.md",
-      "bytes": 1853,
-      "sha256": "4e0562a33e88b7bf39df72a901835cacb0925d9f2f83d16903f827bdbf44123d"
+      "bytes": 2405,
+      "sha256": "ef202d4cefb35eba2d58052835619c597825d16dd19fc5f643c4e54946758dd9"
     },
     {
       "path": "references/dance-motion-system.md",
-      "bytes": 5165,
-      "sha256": "ea54668446fcb9638a145cd257ff0b76b88e6bed08a6862b98d0900ff8025913"
+      "bytes": 5395,
+      "sha256": "0d217a1d0ea6cbae5feacbde1818e600cc9c4976dd3bd84595e4ab928aca82b0"
     },
     {
       "path": "references/drama-creative-contract.md",
@@ -1117,8 +1117,8 @@
     },
     {
       "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
-      "bytes": 15052,
-      "sha256": "eaca5433c70616b156c625d54e3d821d977f3b2c701c2d9294b63e07d5a88010"
+      "bytes": 15133,
+      "sha256": "4656729849a4bb2d813098fbbf7a32ccca6750b58412f00f3a68b9070ed2d785"
     },
     {
       "path": "references/film-directing-knowledge/COMPOSITION.md",
@@ -1127,8 +1127,8 @@
     },
     {
       "path": "references/film-directing-knowledge/DANCE-SPACE.md",
-      "bytes": 9005,
-      "sha256": "0fdd590b4b1bf50a63e078e8967a4cfc1d1a9eb38c9342acd0a381c4b95b52a9"
+      "bytes": 9088,
+      "sha256": "374e8e4e976a07facfc99f355f546f85660087cf071fd273559617b350cd1432"
     },
     {
       "path": "references/film-directing-knowledge/DANCE-VFX.md",
@@ -1142,8 +1142,8 @@
     },
     {
       "path": "references/film-directing-knowledge/GLOSSARY.md",
-      "bytes": 9086,
-      "sha256": "fd33f17769c31763c223819ed9ef69760763b6d7dfdd19448b7e51e67313ce9c"
+      "bytes": 9157,
+      "sha256": "dfdb40cf7bb717309eb82f2f5079f9a757dce7633944a00ad15145ed0366c031"
     },
     {
       "path": "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md",
@@ -1252,8 +1252,8 @@
     },
     {
       "path": "references/physical-camera-and-movement.md",
-      "bytes": 4953,
-      "sha256": "0f402ca18d5a826ff57853b6bd81b5341df158316da3ae11ce83822aecba50d5"
+      "bytes": 5488,
+      "sha256": "7db31f02162a3adacb559165c15ede8c88e858be59921c4d922e1714dfc7aebf"
     },
     {
       "path": "references/reference-inheritance-contract.md",
@@ -1282,8 +1282,8 @@
     },
     {
       "path": "references/source-library/action-vfx-reference-patterns.md",
-      "bytes": 7108,
-      "sha256": "6a1de37dee9956941ceaa651be1d31484d23917ce640b43c333a19a489b83fc5"
+      "bytes": 7249,
+      "sha256": "1a22d8d8364e4caab73212651d00ece6b0caf475865bc117ec8a4329b7df2aa8"
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
@@ -1322,13 +1322,13 @@
     },
     {
       "path": "references/style-packs/heavy-mecha-tokusatsu.md",
-      "bytes": 4555,
-      "sha256": "c20ee8f38a3fdebfab38741e600da5e39c7d843305c3cc50b8ed3d13db2bc80e"
+      "bytes": 4614,
+      "sha256": "266aa7eb3b8b51692498f9515e2addc6dcd762f02e50290ad88eac03571e2fd1"
     },
     {
       "path": "references/style-packs/ink-wash-wuxia.md",
-      "bytes": 4274,
-      "sha256": "d6dbfab93132e58257c4cebdd53728a2e7ffe82408b5514e8168701e0821d05e"
+      "bytes": 4468,
+      "sha256": "de8cc24594da7b4c29e1f8fa127ded56c50c9d743ca220b180ae7e61b2b95804"
     },
     {
       "path": "references/style-packs/magitek-fantasy.md",
@@ -1422,8 +1422,8 @@
     },
     {
       "path": "schemas/art-direction-v1.schema.json",
-      "bytes": 9091,
-      "sha256": "bc99630ff3e9a0ca9c3ffa8cb6d3fd807a42efae31ef6b03ce4f1215f1dfb0fe"
+      "bytes": 9202,
+      "sha256": "7ed2d44c84a569cd256a0ab03da744f55b417fd8bf22b8f86cb6b82d75e84d6b"
     },
     {
       "path": "schemas/asset-manifest.schema.json",
@@ -1477,8 +1477,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 118656,
-      "sha256": "69dccb594a31824185d403f18f267e6480b6c5a7dfc9a8d2e9012af60c14e38a"
+      "bytes": 118855,
+      "sha256": "ab75268b7d7a2ddb06365ff41014cab6ca0de28601867aeca6020d8acd48d673"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1707,33 +1707,33 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 6566,
-      "sha256": "d507527153545592c145f57ad2e9820b8f704b5dca152adec73d6ba271541e40"
+      "bytes": 6811,
+      "sha256": "fe2b3df719595db0cd8cc0561af821d7fbd89144a53cfc335b7ccbb21494cbfe"
     },
     {
       "path": "skills/dance-choreography/references/composition-workflow.md",
-      "bytes": 15924,
-      "sha256": "016aa0ed72a4022bf0743940f43eef48a912f6ad99bf11870eb2de8a7ce7cba5"
+      "bytes": 16116,
+      "sha256": "640271275a0aa422e53eee284e8cd3ea756f429bed001e969c78a8059f2717fb"
     },
     {
       "path": "skills/dance-choreography/references/movement-and-continuity.md",
-      "bytes": 15531,
-      "sha256": "2f7196a2d5809fe9262643106895cf63d842b9edbd1ab6b47a0a0b38a1366d21"
+      "bytes": 16184,
+      "sha256": "da3e746a478aac395b572f61ded5c8f6381d47a78e65cac730f4a7ec22770343"
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 20831,
-      "sha256": "938e8bebd9c341485885d7eb5ebe44a191084b5c8db58a22e357014de44bdb36"
+      "bytes": 21274,
+      "sha256": "a69ca23d33337f1013cf74e1f0c3b7eea51fca30bab5c7afd19fa6a4c0602941"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
-      "bytes": 17258,
-      "sha256": "9d68cd3b4ead3fec93433a89bbd7c179ee04acef5e427991dd651b34749f9917"
+      "bytes": 17475,
+      "sha256": "18deef395c468d2262f7360d7745061654a6b0196140e83b292dba2186017211"
     },
     {
       "path": "skills/dance-director/references/directing-and-continuity.md",
-      "bytes": 23594,
-      "sha256": "d6ad924cc08586589857a6c92c31b21f11ae9cba72f4f031d8d6c9e351aa07ac"
+      "bytes": 23720,
+      "sha256": "6cc2afbc95bdf8ef765c544450712616890b0d4c8508302779fdef043fbea24b"
     },
     {
       "path": "skills/dance-director/references/whole-work.md",
@@ -1742,13 +1742,13 @@
     },
     {
       "path": "skills/dance-director/reviews/README.md",
-      "bytes": 1658,
-      "sha256": "f2c274260da099288d57e9389492251b44612c4a498a39564dd3358cfc411b5b"
+      "bytes": 1257,
+      "sha256": "289ba7a76f86e2bbbb3ed81397c97a0f8dbe6f62a090a286d534f777fa982860"
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 20450,
-      "sha256": "97db545efd909651bf8ac6104d060b6d5c6a42f14b05c76886221d8dad28028f"
+      "bytes": 20811,
+      "sha256": "12e308a6bc2119c99e858a87b41451689ac826735d0c7d8c65a35cb284c7374b"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1762,8 +1762,8 @@
     },
     {
       "path": "skills/drama-director/references/dramatic-design.md",
-      "bytes": 20344,
-      "sha256": "f9b91de84cd176562039156d1d16ef61877b5602afff3a6786657a4795a93a22"
+      "bytes": 20412,
+      "sha256": "e2a40c0928a332a2b0c94976fd0d3433973579e7d3d763529023839cb7916e62"
     },
     {
       "path": "skills/drama-director/references/episode-workflow.md",
@@ -1872,43 +1872,43 @@
     },
     {
       "path": "skills/h3-camera-director/references/trajectory-and-review.md",
-      "bytes": 13713,
-      "sha256": "4242b1228d5456b5ec9928847d1f0c50f28dacc6824221958c540dd540a8e531"
+      "bytes": 13742,
+      "sha256": "9e8932956063acbbdcfb193ff5fbb5f721aa166abc527b2a6e8a2a1f76a82af8"
     },
     {
       "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md",
-      "bytes": 18965,
-      "sha256": "ef0280b5371a749eebb128b845c7ccdf7c95f5d964f6047d4d95dbbc88628e32"
+      "bytes": 20158,
+      "sha256": "c363c67fda849043540a8ca28e2a2d83e95d6433d76546ea2111ba06383ec33b"
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 17601,
-      "sha256": "cf5715db995bc4780e9580dd22ae4a8859c8a9c9a6658b47a002c26e592fe7cc"
+      "bytes": 18238,
+      "sha256": "8ad90781a9b898640605817f73e81d6d1bed5a0e2fda764d935c069074292eac"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
-      "bytes": 19413,
-      "sha256": "5938db3ae87fed88206a62859263b5bbeaa77be51ad7dea3b4cb7f956cb6c72c"
+      "bytes": 19987,
+      "sha256": "1516fad5017b816bfe7536b4a413803bd7dcc42e612d32401b24a4b2e7ce20f8"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/dance.md",
-      "bytes": 12091,
-      "sha256": "96430a9851beb7a04187851d7ad4a4511877373837243652b6ad1cbc308cf2db"
+      "bytes": 13040,
+      "sha256": "b7319ad2c7839c21e43f286f3183ffc2c837f34e8198309deeb222b3c20e730f"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/drama.md",
-      "bytes": 21251,
-      "sha256": "81e5527e745f2a5293ac0bb7a9ecccdef1138c2c6bf67b6412e9d517c2a78423"
+      "bytes": 22237,
+      "sha256": "21d2048fe2e9e968936452b6d4f0ef088d0ff2e64c150942c184a35f629f8982"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/foundations.md",
-      "bytes": 10731,
-      "sha256": "7ace862186f241367bfac1b5afba8ab47f9c65ac906349897ca36a9e78d69184"
+      "bytes": 10998,
+      "sha256": "e827a00d23325828126e6dd051b765848716a4eaf104e43d12f1b7e094a38a4a"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
-      "bytes": 15418,
-      "sha256": "893a0e9abd11e87bbb07828c420e7fa7fa349b3b60c2b62f129757affce9e325"
+      "bytes": 15763,
+      "sha256": "70a59de2eeb85ac737a073f62f7a54761a831f7808b4ee14e357116abb65fef3"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
@@ -1917,8 +1917,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/references/timeline.md",
-      "bytes": 4680,
-      "sha256": "19cfb5fd3ce3df5a2e9c170114b7a6befdd13572a0a9ae77ac5c3727c9e880b9"
+      "bytes": 5418,
+      "sha256": "34220a9358999fcba598a745810a80fa751e2c779b2e1af0273c13cdcfd82b16"
     },
     {
       "path": "skills/h3-shot-continuity/SKILL.md",
@@ -2127,13 +2127,13 @@
     },
     {
       "path": "skills/video-reverse/references/motion-fidelity.md",
-      "bytes": 8861,
-      "sha256": "cf601289ed69e4232cf9e93537c2385d83232c8b4e5bdf4441336c5d125d825a"
+      "bytes": 8941,
+      "sha256": "40f0d90323635eb3b391d09db67209dfbef92cb07f0b2037b5b1ee4c52664384"
     },
     {
       "path": "skills/video-reverse/references/segmentation-and-prompts.md",
-      "bytes": 8473,
-      "sha256": "efa8feb57f88bab90d4c044c1e758b591a9f9a8af815e46284d670481adc3cd7"
+      "bytes": 8505,
+      "sha256": "cd49ac4ce34806311cf7edebbb507e07c9a99bc6ba7f3e2b4afedd009300e642"
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
@@ -2152,8 +2152,8 @@
     },
     {
       "path": "skills/video-reverse/reviews/source-fidelity-review.md",
-      "bytes": 1093,
-      "sha256": "da5b20a0f073c1f4396b1283df22a6c1168601da4ce3ce1ba735e383cae890e7"
+      "bytes": 1208,
+      "sha256": "96bb5d48fe46a2f1b14745519b0ac5982134f441886d8a3e297b0ae85c07d114"
     },
     {
       "path": "skills/video-reverse/reviews/transfer-quality-review.md",

@@ -1952,7 +1952,7 @@
         "action_previsualization": {
           "type": "object",
           "additionalProperties": false,
-          "description": "复杂动作镜头的关键状态动作分镜需求（可选）。导演声明后，storyboard preview 必须为该 Shot 的每个 moment 生成真实静态图并合成纯图动作宫格；delivery.required_model_input=true 时，该 Job 最终 build 必须把已批准的动作宫格登记为 action_storyboard 参考并进入实际 Picture 输入槽。普通文戏不写此字段。",
+          "description": "复杂动作镜头的关键状态动作分镜需求（可选）。三态口径：required=true 且 moments 非空；not_required 不写本字段并留简短理由；unresolved 先解决，不得进入编译/生成。导演声明 required 后，storyboard preview 必须为该 Shot 的每个 moment 生成真实静态图并合成纯图动作宫格；delivery.required_model_input=true 时，该 Job 最终 build 必须把已批准的动作宫格登记为 action_storyboard 参考并进入实际 Picture 输入槽。普通文戏不写此字段，不设固定关键帧或宫格数量。",
           "required": [
             "required",
             "reason",
