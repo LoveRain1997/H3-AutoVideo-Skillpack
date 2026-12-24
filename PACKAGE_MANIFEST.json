@@ -112,8 +112,8 @@
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
-      "bytes": 17553,
-      "sha256": "d73cf3098847bc45fa7098a9702f4dd40cabe95027780c8cf2eb5813ffe478a9"
+      "bytes": 17421,
+      "sha256": "0ae57da4861d486d7ceaa62b0ecb5a7b7863f4f77c0c425050410979a74ed601"
     },
     {
       "path": "PROJECT_WORKSPACE.md",
@@ -142,8 +142,8 @@
     },
     {
       "path": "STORYBOARD_LINEART.md",
-      "bytes": 10776,
-      "sha256": "28e0154ffb119417f2eec40f7b45337bf994173ecb3b6e15c14e7de52680f752"
+      "bytes": 10777,
+      "sha256": "6ff233be84be95d483f3d6539eaafe2b9551878315576dce1022ad1a060f5e3c"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -162,13 +162,13 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 76312,
-      "sha256": "d947454ae4bd187da32412947a5b11441979ddcf4c4086b559629a94cba4f9e3"
+      "bytes": 76367,
+      "sha256": "c20c788c2aea8efd400e865a7a6b1b00205f02184c98d0295435221350040ac7"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
       "bytes": 33782,
-      "sha256": "c5c81ca5edafec7fb7d39d1325a0a8eb16e5921f052e571306c9ab7d6dbf1365"
+      "sha256": "b714cfbb9a13f1e89f219b2cd9f22c93d92e64f41eb108dade36488efaec8495"
     },
     {
       "path": "USER_PROMPT_TEMPLATES.md",
@@ -902,18 +902,18 @@
     },
     {
       "path": "packaging/INTEGRATED_PRODUCT_ROADMAP.md",
-      "bytes": 5988,
-      "sha256": "09c7c93ccf933d09e938f68bbcdb2049a93eaee4f24032f65e9fea262df43029"
+      "bytes": 6155,
+      "sha256": "ce294369c101d90b99858240c005761cbf35a0208613f6081a2554f4d13d5b87"
     },
     {
       "path": "packaging/PRODUCT_LAYOUT.md",
-      "bytes": 4659,
-      "sha256": "e77dbbefa0f68309ff8f32004342769345ed5eaf80c99b1e375193e0f63b45a4"
+      "bytes": 4826,
+      "sha256": "a533c240375965a221af923447fa4ff01acd537bd1a6a9727e843696fbd0edfe"
     },
     {
       "path": "packaging/RELEASE_CONTRACT.md",
-      "bytes": 2142,
-      "sha256": "79e81ccd7d95f0f4bbd1d2090ff4d09f9ce55f7498eed4dd6f0e2d2e076f25cb"
+      "bytes": 2309,
+      "sha256": "6d496851d60b7793a70065bc32a741f75fa76bddff72f88ab1b048296ca0370e"
     },
     {
       "path": "packaging/build_skill.py",
@@ -1287,8 +1287,8 @@
     },
     {
       "path": "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md",
-      "bytes": 10198,
-      "sha256": "f5b7dc017f9901657ba08a6a02016085a19c121a769fd358afa21daf65cad4d1"
+      "bytes": 10711,
+      "sha256": "8cfbd70920c137a6232bc04aab1cc10d4c084e02eda1674c93079d3cd5ff2565"
     },
     {
       "path": "references/source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md",
@@ -1367,23 +1367,23 @@
     },
     {
       "path": "reports/progressive-agent-refactor-plan.md",
-      "bytes": 48956,
-      "sha256": "2ec7aa8de6fe22c5d1cf9001fac8748c212917ab28d438967e444d88a1e8d609"
+      "bytes": 49123,
+      "sha256": "1ba489ba60b2f529a4e13218cb3784de6a8debd89606cd376958e817762a4937"
     },
     {
       "path": "reports/qwen21-native-image-migration-plan.md",
-      "bytes": 12494,
-      "sha256": "69bf069a37f489ade23ca815d8cc9df0b9295ec00a949196fe640059952a62b9"
+      "bytes": 12662,
+      "sha256": "b78a5bc36745dbf8250cbb65d42ffa9c60b94444654b74faaa1786988ebf3e44"
     },
     {
       "path": "reports/workflow-profile-execution-strategy-spec.md",
-      "bytes": 13177,
-      "sha256": "33ec2a8deb18f68aa51fed0e9ab63676407c47f59049f3445c46527421a96504"
+      "bytes": 13344,
+      "sha256": "70682ff7bd73101e9acb1c5f7d6d4473bbbe40a6637820209481ca21ea535c46"
     },
     {
       "path": "research-archive/drama-lapian-research/01_拍摄技巧总纲.md",
-      "bytes": 379074,
-      "sha256": "15a755adc93f1885a44b5801ef5b37e33159c9a4eff41c4696428e587813b4f8"
+      "bytes": 379277,
+      "sha256": "95dbf920c573009785c719cdea4f29004b2ecc3c4910164888d63ffbe3455af4"
     },
     {
       "path": "research-archive/drama-lapian-research/README.md",
@@ -1647,8 +1647,8 @@
     },
     {
       "path": "skills/asset-art-director/SKILL.md",
-      "bytes": 9424,
-      "sha256": "d2d93cfa05cef254477db8d357a693a265a4745f3483ed1c082ecb3f4a45925b"
+      "bytes": 9572,
+      "sha256": "0c5ce189b7d68b1a38ec16f5cf43a7dc8487152f561915bc122e771f1d03fde2"
     },
     {
       "path": "skills/asset-art-director/references/character-design-sheet.md",
@@ -3237,8 +3237,8 @@
     },
     {
       "path": "tools/intro-video-vf/brief.md",
-      "bytes": 2313,
-      "sha256": "965ac39561016b7aaabcff857d3d0b74058edf9f9353915f7b19d7e32ac868a0"
+      "bytes": 2480,
+      "sha256": "b2b170e1c7dd87bddb7c7d33e4eabcb10b5d8b38666a89162da9841699f76e8d"
     },
     {
       "path": "tools/intro-video-vf/fx/fx-lib.js",
@@ -3432,8 +3432,8 @@
     },
     {
       "path": "tools/intro-video-vf/qa/review_log.md",
-      "bytes": 1481,
-      "sha256": "c071a3b4d9d4b1b7a5ae8be4ee9a21369a03daf621862c8ddbb652bd01fa15a0"
+      "bytes": 1648,
+      "sha256": "fe1f9b0c689e77baabc2146b41596ed4b97e5fe60ba9aa43cee24b1981e364a8"
     },
     {
       "path": "tools/knowledge_architecture.py",

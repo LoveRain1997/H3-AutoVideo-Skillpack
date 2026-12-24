@@ -84,6 +84,12 @@ python scripts/h3av.py config set "P" sampler.steps 14 --layer job --job S02 --p
 
 ### 1.1 Python
 
+需要 **Python 3.9+**。正式生成通过统一执行入口在任务目录准备 `.venv` 并安装实际所需门禁、Runner 与可选 ASR 依赖，**不会改系统 Python，也不需要管理员权限**。
+
+统一入口检查实际生成解释器；首次正式执行可能创建 `.venv`，依赖已满足则不安装。日志留在 `.pip_gate.log` / `.pip_runner.log` / `.pip_ASR.log`。只读预检不修改环境；显式 `H3AV_PYTHON` 由用户管理。
+
+### 1.1.1 接入外部 ComfyUI 视频工作流
+
 ### 接入外部 ComfyUI 视频工作流
 
 ```powershell
@@ -98,10 +104,6 @@ python tools/setup_comfyui.py plan --preset plugins --workflow "工作流核对/
 5. 先在内存用不同占位值逐个验证映射。再按正常工程流程进行 capability discover、resolve、decisions-check、platform、build 和 run --preflight-only。静态报告不替代任何授权、执行回执或实际成片验收。
 
 已有 ComfyUI 只想补工作流插件时，用 `python tools/setup_comfyui.py plan --preset plugins --workflow "工作流.json"` 预览。可加 `--root` 指定便携版目录。具体操作见 [按工作流检查插件](COMFYUI_SETUP_GUIDE.md#已有-comfyui先查工作流用到的插件)。
-
-需要 **Python 3.9+**。正式生成通过统一执行入口在任务目录准备 `.venv` 并安装实际所需门禁、Runner 与可选 ASR 依赖，**不会改系统 Python，也不需要管理员权限**。
-
-统一入口检查实际生成解释器；首次正式执行可能创建 `.venv`，依赖已满足则不安装。日志留在 `.pip_gate.log` / `.pip_runner.log` / `.pip_ASR.log`。只读预检不修改环境；显式 `H3AV_PYTHON` 由用户管理。
 
 ### 1.2 ComfyUI
 
@@ -237,7 +239,7 @@ my-video/
 
 ---
 
-## 3.5 确认比例与清晰度（必读，来自 9:16 写真舞蹈 MV 实战）
+### 3.5 确认比例与清晰度（必读，来自 9:16 写真舞蹈 MV 实战）
 
 启动前必须先让用户确认**画幅比例**与**清晰度**，不要替用户猜。规则：
 
@@ -578,7 +580,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 
 `design_only` / `prompts` 不允许构建或启动生成；`build` 允许构建（含 dry-run），不允许生成或生成预检；`generate` 允许进入执行预检，仍需实际平台核对与用户授权。前台 project run、后台 task start/rerun、build/run 和直接调用工程内构建器/Runner 均校验当前声明。实际重跑在归档或删除旧产物前检查范围、引擎许可及编译前置条件；独立 reset 仍为显式归档/删除操作。dry-run 重跑只报告计划。预检不代表后续构建或生成必定成功。
 
-## 0.30.0 升级已有工程
+## 升级已有工程（v0.30.0）
 
 1. 检查活动任务，按实际状态停止或完成；备份旧工程、配置、成片及用户修改。升级不自动迁移或删除这些文件。
 2. 更新完整源仓库。DSH 安装按 HOST_ADAPTERS.md 核对冲突并重装，重启后用 skill-source 核对实际来源。

@@ -346,5 +346,5 @@ D. 自定义（告诉我你的要求）
 3. **没有明确要求不得启动脚本**：输出摘要 ≠ 授权执行；只有用户明确说「生成/开始跑/提交」才调用 Runner。
 4. **每轮都要说明当前 API**：工作流 JSON 文件名、工作流名称/用途、模型文件名（UNET / LoRA / CLIP / VAE 至少列 UNET+LoRA），让用户知道实际用哪套能力。Tela 路线说：Tela 模板文件名、checkpoint / 量化 / LoRA 文件名、通道（server / cli）。
 5. **下载前先给清单**：无论 ComfyUI 还是 Tela，安装与权重下载都要先把清单与总大小给用户看，明确同意后才执行；Tela 只有只读探针，没有自动安装。
-5. 用户说「全部停止」时：终止本地 Runner + ComfyUI `/interrupt` + 清空队列，三者都要做。清队列用 `POST /queue` body `{"clear": true}`（不要用 `DELETE /queue`，0.46 返回 405）。
+6. 用户说「全部停止」时：终止本地 Runner + ComfyUI `/interrupt` + 清空队列，三者都要做。清队列用 `POST /queue` body `{"clear": true}`（不要用 `DELETE /queue`，0.46 返回 405）。
 

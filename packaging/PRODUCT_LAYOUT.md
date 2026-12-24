@@ -1,5 +1,7 @@
 # Product layout (proposal, phase 0)
 
+> **归档状态：历史设计/规划记录，不参与现行创作或运行时合同；现行权威以根 `SKILL.md` 与 `core/quality/` 等运行文档为准。**
+
 The existing repository root remains the authoritative Skillpack until migration is verified. Do not duplicate the director, contracts, capability registry or Runner. External agents and a future desktop host use the same core.
 
 ## Target source layout

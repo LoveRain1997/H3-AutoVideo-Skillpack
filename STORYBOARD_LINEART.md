@@ -246,14 +246,14 @@ PAN、TILT、DOLLY、TRACK、CRANE、ARC、ZOOM。
 两者共享同一套专业分镜视觉规范。
 ```
 
-## 8. 审阅边界
+## 9. 审阅边界
 
 - 分镜线稿用于审核、沟通和镜头设计确认，并默认按 Shot 作为 H3 镜头/站位控制软参考进入视频生成。
 - 绑定方式：`h3av assets add P --file <线稿> --kind storyboard_lineart --id LINEART-<ShotID>` 登记，再写入 `reference-map.json`（`role: camera_composition`，`authority_dimensions: camera_composition / staging_blocking`，`effective_scope` 对应 Job）；提示词逐个 Shot 引用线稿 Picture，声明只取机位/景别/透视/站位/前景遮挡，禁止线稿画风、纸张、分格、标注与箭头，动作/表情/道具状态以文字和权威参考为准。
 - 线稿只占普通 Picture 软参考槽，不写关键帧字段，不作首尾帧，不成为人物/服装/场景/道具或画风权威；参考槽不足时优先保留镜头线稿并合并或移除次要道具图，不得静默漏绑。
 - 只读无限画布按音乐时间轴展示 Shot 与关键帧；审核只作反馈，不阻断绑定与自动推进；审核操作不修改原始抽帧和导演计划。
 
-## 9. 当前实现状态
+## 10. 当前实现状态
 
 - 需求、默认规格（960×540）、四项资产结构与绘制提示词：已确定。
 - Skill 接入：共享 `skills/storyboard-lineart/SKILL.md` 与 `references/prompt.md`，并在根 `SKILL.md`、`AGENT_ROUTE_GUIDE.md`、`IMAGE_GEN.md`、`skills/reference-mapper/SKILL.md`、`dance-director`、`drama-director`、`video-reverse`、`intent-router` 中登记入口与镜头控制绑定边界。

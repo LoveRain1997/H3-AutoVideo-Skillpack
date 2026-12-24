@@ -1,5 +1,7 @@
 # Progressive Agent Architecture — 重构计划与进度
 
+> **归档状态：历史设计/规划记录，不参与现行创作或运行时合同；现行权威以根 `SKILL.md` 与 `core/quality/` 等运行文档为准。**
+
 状态：R1–R5 已分批接入，R6 计分器自检通过，f9392b7 提交说明报告全套 CPU 1902 passed / 0 failed / 54 skipped，尚未独立核验该日志；真实宿主对照未执行。2026-12-16。
 分支：refactor/progressive-agent-context。基线 main：2568662c9436bd4aad766374ee661a1e40c185e7。
 本文件是重构进度权威，不是普通创作任务的必读文件。R0–R7 是本次重构编号，不替代原有 P0–P7 创作阶段或 DICI P0–P5。
