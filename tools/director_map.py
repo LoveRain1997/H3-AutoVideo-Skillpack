@@ -17,6 +17,7 @@ from pathlib import Path
 
 import dance_jobs
 import design_binding
+import generation_units as gu
 import storyboard_preview as sp
 
 SCHEMA = "director-map/v1"
@@ -631,15 +632,25 @@ def _continuity(root, project, jobs, shot_rows, *, route="dance"):
     issues = []
     ordered = [row for row in shot_rows if row.get("shot_order") is not None]
     ordered.sort(key=lambda r: r["shot_order"])
-    by_shot_id = {row["shot_id"]: row for row in ordered}
+    by_shot_id = {}
+    by_shot_rows = {}
+    for row in ordered:
+        by_shot_id.setdefault(row["shot_id"], row)
+        by_shot_rows.setdefault(row["shot_id"], []).append(row)
+
+    def _shot_field(sid, field):
+        return next((r.get(field) for r in by_shot_rows.get(sid, [])
+                     if r.get(field) not in (None, "")), None)
     boundaries = []
     for idx, (prev, cur) in enumerate(zip(ordered, ordered[1:]), 1):
+        same_shot_units = prev["shot_id"] == cur["shot_id"]
         continued = bool(cur.get("continued_from"))
         boundary = {
             "index": idx,
             "from": prev["shot_id"],
             "to": cur["shot_id"],
             "same_job": prev["job_id"] == cur["job_id"],
+            "same_shot_units": same_shot_units,
             "continued": continued,
             "from_end_state": prev.get("state", {}).get("end_state"),
             "from_handoff_point": prev.get("state", {}).get("handoff_point"),
@@ -650,17 +661,21 @@ def _continuity(root, project, jobs, shot_rows, *, route="dance"):
             "to_cut_reason_in": cur.get("cut_reason_in"),
         }
         boundaries.append(boundary)
-        if route == "dance" and not continued and cur.get("transition_in") is None \
-                and not cur.get("cut_reason_in"):
+        if route == "dance" and not same_shot_units and not continued \
+                and cur.get("transition_in") is None and not cur.get("cut_reason_in"):
             issues.append({"code": "E_CONTINUITY_TRANSITION", "shot_id": cur["shot_id"],
                            "from": prev["shot_id"], "stage": "design",
                            "reason": f"{cur['shot_id']}: 非首镜既非跨段延续，也没有声明入点转场或切镜理由"})
     if route == "dance":
         for idx, row in enumerate(ordered):
-            prev = ordered[idx - 1] if idx > 0 else None
-            nxt = ordered[idx + 1] if idx + 1 < len(ordered) else None
-            cfrom = row.get("continued_from")
-            cas = row.get("continues_as")
+            first_of_shot = idx == 0 or ordered[idx - 1]["shot_id"] != row["shot_id"]
+            last_of_shot = idx == len(ordered) - 1 or ordered[idx + 1]["shot_id"] != row["shot_id"]
+            prev = next((r for r in reversed(ordered[:idx]) if r["shot_id"] != row["shot_id"]), None)
+            nxt = next((r for r in ordered[idx + 1:] if r["shot_id"] != row["shot_id"]), None)
+            # A cross-shot link lives on the first/last execution slice of a Shot;
+            # internal generation-unit boundaries stay within the same Shot id.
+            cfrom = row.get("continued_from") if first_of_shot else None
+            cas = row.get("continues_as") if last_of_shot else None
             if cfrom:
                 target = by_shot_id.get(cfrom)
                 if not target or not prev or target["shot_id"] != prev["shot_id"]:
@@ -668,7 +683,7 @@ def _continuity(root, project, jobs, shot_rows, *, route="dance"):
                                    "stage": "design",
                                    "reason": f"{row['shot_id']}: continued_from={cfrom} 不是紧邻上一镜"})
                 else:
-                    if target["job_id"] == row["job_id"]:
+                    if prev["job_id"] == row["job_id"]:
                         issues.append({"code": "E_CONTINUITY_LINK", "shot_id": row["shot_id"],
                                        "stage": "design",
                                        "reason": f"{row['shot_id']}: continued_from 应跨生成 Job，而不是同一 Job 内部"})
@@ -676,7 +691,7 @@ def _continuity(root, project, jobs, shot_rows, *, route="dance"):
                         issues.append({"code": "E_CONTINUITY_LINK", "shot_id": row["shot_id"],
                                        "stage": "design",
                                        "reason": f"{row['shot_id']}: continued_from 必须落在 Job 的首镜"})
-                    if target.get("continues_as") != row["shot_id"]:
+                    if _shot_field(cfrom, "continues_as") != row["shot_id"]:
                         issues.append({"code": "E_CONTINUITY_LINK", "shot_id": row["shot_id"],
                                        "stage": "design",
                                        "reason": f"{row['shot_id']}: {cfrom} 的 continues_as 未互指本镜"})
@@ -687,7 +702,7 @@ def _continuity(root, project, jobs, shot_rows, *, route="dance"):
                                    "stage": "design",
                                    "reason": f"{row['shot_id']}: continues_as={cas} 不是紧邻下一镜"})
                 else:
-                    if target["job_id"] == row["job_id"]:
+                    if nxt["job_id"] == row["job_id"]:
                         issues.append({"code": "E_CONTINUITY_LINK", "shot_id": row["shot_id"],
                                        "stage": "design",
                                        "reason": f"{row['shot_id']}: continues_as 应跨生成 Job，而不是同一 Job 内部"})
@@ -695,7 +710,7 @@ def _continuity(root, project, jobs, shot_rows, *, route="dance"):
                         issues.append({"code": "E_CONTINUITY_LINK", "shot_id": row["shot_id"],
                                        "stage": "design",
                                        "reason": f"{row['shot_id']}: continues_as 必须从 Job 的末镜出发"})
-                    if target.get("continued_from") != row["shot_id"]:
+                    if _shot_field(cas, "continued_from") != row["shot_id"]:
                         issues.append({"code": "E_CONTINUITY_LINK", "shot_id": row["shot_id"],
                                        "stage": "design",
                                        "reason": f"{row['shot_id']}: {cas} 的 continued_from 未互指本镜"})
@@ -885,14 +900,29 @@ def _build_dance_map(root, project, *, project_present=True):
         job_rows.append(job_row)
         issues.extend(job_issues)
         local_count = len(job["shots"])
+        windows_by_local = {int(w.get("local_shot") or 0): w
+                            for w in (job.get("shot_windows") or [])
+                            if isinstance(w, dict)}
+        job_units_by_id = {str(u.get("unit_id") or ""): u
+                           for u in (job.get("generation_units") or [])
+                           if isinstance(u, dict)}
         for local, shot in enumerate(job["shots"], 1):
             order += 1
             shot_id = str(shot.get("id") or f"{jid}-SH{local:02d}")
             start, end = shot.get("start"), shot.get("end")
-            local_start = (float(start) - job_start) if _num(start) else None
-            local_end = (float(end) - job_start) if _num(end) else None
-            gstart = segment_start + float(start) if _num(start) else None
-            gend = segment_start + float(end) if _num(end) else None
+            window = windows_by_local.get(local) or {}
+            if window:
+                local_start = window.get("local_start")
+                local_end = window.get("local_end")
+                gstart = segment_start + float(window["global_start"])
+                gend = segment_start + float(window["global_end"])
+            else:
+                local_start = (float(start) - job_start) if _num(start) else None
+                local_end = (float(end) - job_start) if _num(end) else None
+                gstart = segment_start + float(start) if _num(start) else None
+                gend = segment_start + float(end) if _num(end) else None
+            window_units = [job_units_by_id[uid] for uid in (window.get("unit_ids") or [])
+                            if uid in job_units_by_id]
             preview_shot = _shot_visual_for_shot(preview, local, shot_id,
                                                  preview.get("authoritative", False))
             shot_rows.append(_shot_row_common(
@@ -911,7 +941,10 @@ def _build_dance_map(root, project, *, project_present=True):
                 shot.get("cut_reason_in"), shot.get("continued_from"),
                 shot.get("continues_as"),
                 generation_strategy=shot.get("generation_strategy"),
-                transition_kind=shot.get("transition_kind")))
+                transition_kind=shot.get("transition_kind"),
+                extra={"generation_unit_ids": [u.get("unit_id") for u in window_units],
+                       "generation_units": window_units,
+                       "shot_window": window or None}))
     continuity = _continuity(root, project, jobs, shot_rows, route="dance")
     issues.extend(continuity.get("issues") or [])
     reuse = _check_reuse(root, project, jobs, route="dance",
@@ -974,6 +1007,15 @@ def _build_drama_map(root, project, *, project_present=True):
     all_jobs = []
     scene_offsets = {}
     cursor = 0.0
+    try:
+        unit_doc = gu.compile_drama_plan(plan)
+        units_by_shot = {(str(row.get("scene_id")), str(row.get("shot_id"))):
+                         row.get("generation_units") or []
+                         for row in unit_doc.get("shots") or []}
+    except gu.GenerationUnitError as exc:
+        units_by_shot = {}
+        issues.append({"code": "E_MAP_GENERATION_UNITS", "stage": "design",
+                       "reason": str(exc)})
     for scene in plan.get("scenes") or []:
         if not isinstance(scene, dict):
             continue
@@ -1125,7 +1167,10 @@ def _build_drama_map(root, project, *, project_present=True):
                 extra={"job_bindings": shot_bindings,
                        "composition": shot.get("composition"),
                        "camera_design": shot.get("camera_design"),
-                       "edit_relation": shot.get("edit_relation")}))
+                       "edit_relation": shot.get("edit_relation"),
+                       "generation_units": units_by_shot.get((sid, shot_id), []),
+                       "generation_unit_ids": [u.get("unit_id")
+                                               for u in units_by_shot.get((sid, shot_id), [])]}))
         cursor += scene_end
     continuity = _continuity(root, project, all_jobs, shot_rows, route="drama")
     # Drama Job handoff chain is a structured state handoff fact.
@@ -1167,7 +1212,10 @@ def _assemble_map(root, route, project_present, job_rows, shot_rows, continuity,
         "route": route,
         "project_present": project_present,
         "jobs": len(job_rows),
-        "shots": len(shot_rows),
+        "shots": len({r.get("shot_id") for r in shot_rows}),
+        "shot_execution_slices": len(shot_rows),
+        "generation_units": sum(len(r.get("generation_units") or [])
+                                for r in shot_rows),
         "shots_with_prompt_anchor": sum(1 for r in shot_rows if r.get("prompt_anchor")),
         "jobs_with_valid_output": sum(
             1 for j in job_rows if (j.get("output") or {}).get("output_ok")),

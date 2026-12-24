@@ -56,8 +56,8 @@ python scripts/h3av.py task advance . --json
 
 规范原文：`core/quality/whole-work-first.md`。
 
-- **创作单位是整集**，不是某个固定秒数的片段。单次生成上限由已锁定引擎决定：ComfyUI 每 Job 15 秒；Tela `single_pass` 651 帧（约 27.125 秒/24fps），更长走同一 Job 的 `windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600 秒）。某个 Job 超过对应引擎上限就是错，无论用户怎么说。
-- **单次生成做不出超过引擎单窗上限的长镜头。** 用户要 30 秒不剪切：ComfyUI 下切成 2 个 ≤15 秒的 Job，只有导演明确要求“同一不中断镜头”时后段才显式走 `MiniMaxH3AddGuide`；Tela 下 30 秒仍是同一 Job，声明 `render_strategy=windowed_long_video`，由构建期按 `17j+5` 网格分窗，不拆 Job、不用 AddGuide。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。判定见 `references/generation-continuity-policy.md`。把 40 秒写进 ComfyUI Job 的 `duration_seconds`，是这条业务最容易被带偏的地方，必须当场改成引擎允许的执行结构。
+- **创作单位是整集**，不是某个固定秒数的片段。单次生成上限由已锁定引擎决定：ComfyUI 每 Job 15 秒；Tela `single_pass` 651 帧（约 27.125 秒/24fps），更长可由导演选择同一 Job 的 `windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600 秒）或相邻 Job 的 `tela_extend`（媒体桥接）。某个 Job 超过对应引擎上限就是错，无论用户怎么说；但上限只是执行可行性边界，不替导演按秒数机械拆镜头。
+- **同一不中断镜头跨单窗能力时的执行选择**：用户要 30 秒不剪切，先确认导演确实需要观众感觉不到中断。ComfyUI 下拆分相邻 Job，只有满足当前 AddGuide 政策与真实工作流接线时后段才显式走 `MiniMaxH3AddGuide`；Tela 下可继续同一 Job 的 `windowed_long_video`（构建期按 `17j+5` 网格分窗），也可选择相邻 Job 的 `tela_extend`（`extend_from` 读取前段媒体尾部重编码，核对重叠、音频前缀与裁切）。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。约 5 秒只是质量参考，不是拆分规则。判定见 `references/generation-continuity-policy.md`。把 40 秒写进 ComfyUI Job 的 `duration_seconds`，是这条业务最容易被带偏的地方，必须当场改成引擎允许的执行结构；同一 Shot 拆成多个生成单元/Job 时仍保持一个 `shot_id` 与 Scene 时钟。
 - 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
 - 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写成 `task/episode-master.md`（从本集第一帧到最后一帧的连续母稿）。
 - 母稿完成后即可按镜头完整性与 H3 时长切成 `prompts/jobNN.md`；不等待评审批准。切分只能继承：上一段出口状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口；**不许重新编剧、改人物行为、重排镜头**。
@@ -82,11 +82,11 @@ python scripts/h3av.py task advance . --json
   → H3 提示词（读取计划与上下文即可，无批准前置）
 ```
 
-- 三个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成任务（Job）**。一个 Job 可以承载一个或多个真实镜头（`shot_refs`）；时长上限来自已锁定引擎的真实能力（ComfyUI 单 Job 15 秒；Tela `single_pass` 约 27.125 秒，`windowed_long_video` 单 Job 可任意长，当前工程防呆上限 600 秒），不是艺术规则。
+- 四个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成单元（Generation Unit）/ 生成任务（Job）**。一个 Job 可以承载一个或多个真实镜头（`shot_refs`）；同一 Shot 也可以跨多个 Job/窗口映射为多个生成单元（可选 `generation_units` 声明镜头内动作阶段），但 Shot id 与 Scene 时钟不变；时长上限来自已锁定引擎的真实能力（ComfyUI 单 Job 15 秒；Tela `single_pass` 约 27.125 秒，`windowed_long_video` 单 Job 可任意长，当前工程防呆上限 600 秒），不是艺术规则。
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
 - **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
 - **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。
-- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写 `continuity_mode`，说明它必须承接什么——`scene_opening` 没有前序状态；`same_shot_continuation` 要接上姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只承接空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。**视觉上怎么接是另一个决策**：只要不是彻底硬切到新场景/新时间，就必须判断是否用 `runtime_refs` 显式截取上一段有意义的身体状态帧作普通参考，哪怕本段换机位；空间参考与身体状态参考可以同时存在。普通参考是软约束，不冒充首尾帧或原生时间码关键帧。只有超过已锁定引擎的单窗上限且明确要求同一不中断镜头时，才走该引擎的真实续接路径——ComfyUI 拆 Job 并启用 `MiniMaxH3AddGuide`，Tela 在同一 Job 内声明 `windowed_long_video`。完整规则见 `references/generation-continuity-policy.md`。`seam_method` / `tail_frame_chain` / `keyframe_reconstruction` 不再作为新项目的必填字段。
+- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写 `continuity_mode`，说明它必须承接什么——`scene_opening` 没有前序状态；`same_shot_continuation` 要接上姿态、动量、机位、构图、位置与道具；`same_scene_new_angle` 只承接空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。**视觉上怎么接是另一个决策**：只要不是彻底硬切到新场景/新时间，就必须判断是否用 `runtime_refs` 显式截取上一段有意义的身体状态帧作普通参考，哪怕本段换机位；空间参考与身体状态参考可以同时存在。普通参考是软约束，不冒充首尾帧或原生时间码关键帧。只有导演明确要求同一不中断镜头且需要跨单窗/跨 Job 时，才走该引擎的真实续接路径——ComfyUI 核对 AddGuide 真实接线，Tela 在同一 Job 内声明 `windowed_long_video`，或相邻 Job 使用 `tela_extend` 媒体续接。完整规则见 `references/generation-continuity-policy.md`。`seam_method` / `tail_frame_chain` / `keyframe_reconstruction` 不再作为新项目的必填字段。
 - **画幅有各自的摄影语法。** `episode_engine.format` 为 `vertical` 或 `horizontal`：竖屏用上下纵深组织人物、近景与局部保证手机可读；横屏用横向空间、双人同框、过肩与正反打。不设景别配额，不规定切镜频率。
 
 ## 局部返修

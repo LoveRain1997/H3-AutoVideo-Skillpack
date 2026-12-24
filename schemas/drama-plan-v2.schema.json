@@ -1703,6 +1703,42 @@
           "type": "string",
           "pattern": "^SC\\d+-SH\\d+"
         },
+        "generation_units": {
+          "type": "array",
+          "minItems": 1,
+          "description": "可选：导演为本 Shot 声明的动作阶段/生成单元（Shot 内局部秒，0 起连续覆盖整个 Shot）。同一 Shot 可被多个 Job 或窗口映射为不同生成单元，但 Shot id 与 Scene 时钟不变；窗口边界不是新 Shot。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "start",
+              "end"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^SC\\d+-SH\\d+-U\\d+$"
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Shot 内局部起点（秒）。"
+              },
+              "end": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Shot 内局部终点（秒），必须大于 start。"
+              },
+              "action_phase": {
+                "type": "string",
+                "minLength": 1,
+                "description": "可选：这一生成单元承载的可见动作/表演阶段（开放描述，不是固定枚举）。"
+              }
+            }
+          }
+        },
         "audience_purpose": {
           "type": "string",
           "minLength": 1

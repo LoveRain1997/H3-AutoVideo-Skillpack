@@ -271,8 +271,8 @@ def _cf_capabilities(graph: dict, workflow_label: str | None) -> dict:
             True, False,
             f"{cls}#{nid} 的 {k} 输入",
             [_ev(nid, cls, k, mode)],
-            "本包执行合同是单段 ≤15 秒一窗装整段；窗口携带只在**单次长任务内部**有意义，"
-            "不作为跨段连续性手段，也不得当成 native_av_latent_continuation。",
+            "窗口携带只在**单次长任务内部**有意义；本包 CF 路线当前按单 Job 执行，"
+            "窗口节点也不作为跨 Job 连续性手段，更不得当成 native_av_latent_continuation。",
         )
     else:
         window_latent_carry = _cap(
@@ -421,7 +421,8 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
         ["Tela 上游 long-video.md 明确支持单次 render 内的窗口重叠与 latent 携带；"
          "本项目由 tools/tela_window_plan.py 生成 window_plan 并用 tela render 的 per-Job 参数执行"],
         "仅限**同一个 Tela 长视频任务内部**的窗口携带，用来接窗口接缝；"
-        "不是跨 Run / 跨 Job 的 AV latent continuation，也不能拿它冒充"
+        "跨 Job 续接另有 video.continuity.tela_extend（读取前段媒体尾部重编码，是媒体桥接），"
+        "二者都不是跨 Run / 跨 Job 的 AV latent continuation，也不能拿来冒充"
         " native_av_latent_continuation 或上一段末帧参考链。",
         level="interface_only",
     )
@@ -429,9 +430,10 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
     native = _cap(
         False, False,
         "Tela 公开 CLI 没有跨 Run 的 AV latent 导入 / 拼接接口",
-        ["Tela CLI --extend 重新编码媒体尾部，--shots 使用末帧，窗口 carry 仅在同一任务内生效"],
+        ["Tela CLI --extend 重新编码前段媒体尾部（独立能力 video.continuity.tela_extend，属于跨 Job 媒体桥接）；--shots 使用末帧，窗口 carry 仅在同一任务内生效"],
         "跨 Job 携带同步视频与音频 latent 在 Tela 上不可用；"
-        "不得用末帧图片参考链或窗口携带冒充它。",
+        "可用的是 windowed_long_video（同 Job 窗口携带）和 tela_extend（跨 Job 媒体续接），"
+        "但都不得冒充 native_av_latent_continuation。",
         level="absent",
     )
 

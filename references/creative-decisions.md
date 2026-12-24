@@ -44,13 +44,13 @@
 
 段间连续性回答“两段怎么接”；段级长镜头回答“这一段本身要不要在一个 Job 内不中断地生成”。两者不能互相替代。
 
-| 引擎 | 单段上限 | 超过单窗时怎么写 |
+| 引擎 | 单段执行上限 | 同一不中断镜头跨窗口/跨 Job 时怎么写 |
 |---|---|---|
-| ComfyUI | 15 秒 | 拆 Job；确需不中断才走 `addguide` 引导链 |
-| Tela `single_pass` | 27.125 秒（651 帧/24fps） | 不超过 27.125 秒直接单窗；超过则在同一 Job 内写 `render_strategy=windowed_long_video` |
-| Tela `windowed_long_video` | 单 Job 可任意长；当前策略上限 600 秒 | 构建期按 `17j+5` 网格分窗，提示词用 `||` 一窗一块，窗口数必须与 `expected_windows` 一致；只走 `cli` 通道，`rope=global` |
+| ComfyUI | 15 秒 | 拆相邻 Job；确需不中断才走 `addguide_chain`（前段真实视频尾部+加噪进引导链），并核对工作流真实接通 |
+| Tela `single_pass` | 27.125 秒（651 帧/24fps） | 能力范围内可单窗；需要跨 Job 时用 `tela_extend`（`extend_from` + `single_pass`，前段媒体尾部重编码为后段前缀，不是 AV latent 延续） |
+| Tela `windowed_long_video` | 单 Job 可任意长；当前策略上限 600 秒 | 同一 Job 内写 `render_strategy=windowed_long_video`，构建期按 `17j+5` 网格分窗，提示词用 `||` 一窗一块，窗口数必须与 `expected_windows` 一致；只走 `cli` 通道，`rope=global` |
 
-`windowed_long_video` 写在 `task/build-config.json` 的 `scenes[].render_strategy`（以及编译后的 Job），不写进 `creative_decisions.json` 的 `boundaries[]`；它没有“上一段/下一段”的语义。Tela 上“一个 47 秒不中断的舞蹈镜头”是一个段、一个 Job、多个窗口，不是 4 个 12 秒的段，也不是 4 段 AddGuide。
+单窗时长上限只用于确认执行可行性，不按秒数机械决定是否拆镜头；约 5 秒只是质量/资源实验参考，不是固定分段规则。`windowed_long_video` 写在 `task/build-config.json` 的 `scenes[].render_strategy`（以及编译后的 Job），不写进 `creative_decisions.json` 的 `boundaries[]`；它没有“上一段/下一段”的语义。Tela 上“一个 47 秒不中断的舞蹈镜头”可以由导演选择同一 Job 多窗口（不是 4 个 12 秒的段，也不是 4 段 AddGuide），也可以在确需跨 Job 时选择 Extend 并核对媒体续接。
 
 ### B. 参考帧与动作起点（`reference_frames[]`）
 

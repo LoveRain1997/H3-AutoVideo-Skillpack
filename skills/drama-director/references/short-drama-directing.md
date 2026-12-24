@@ -109,7 +109,7 @@
 | 整集时钟 Episode | `task/episode-master.md` | 全片场景顺序、跨场对白、重大声音事件的时间关系 |
 | 场景时钟 Scene（**权威**） | `scene_timeline` 七轨 | 记录本场所有人物、表演、对白、反应、机位、构图与声音事件；唯一事件源 |
 | 镜头时钟 Shot | `shots[].scene_start / scene_end` + `edit_relation` | 每个镜头在场景里的起止、切入切出理由、声音衔接 |
-| 执行时钟 Job | `scene_time_range` + `duration_seconds` | 已锁定引擎的单次生成窗口（CF 4–15 秒；Tela single_pass 4–27 秒，windowed_long_video 单 Job 可任意长（当前防呆上限 600 秒）），只声明窗口，不重写事件 |
+| 执行时钟 Job | `scene_time_range` + `duration_seconds` + Shot 可选 `generation_units` | 已锁定引擎的单次生成/窗口边界（CF 4–15 秒；Tela single_pass 4–27 秒，windowed_long_video 单 Job 可任意长（当前防呆上限 600 秒））；Job 可承载同一 Shot 的一个或多个生成单元，只声明执行窗口，不重写事件、不新建 Shot |
 
 **只写一次事件。** Job 内的秒数由代码换算：`t_Job = t_Scene − t_JobStart`，事件超出窗口被裁掉。导演不再手写第二套 Job 时间轴——那是两次维护、两次出错。旧计划里已有 `job.timeline` 的，编译器仍可读，但会与 `scene_timeline` 对照并标出分歧。
 
@@ -137,21 +137,24 @@
 
 每个 Job 写明自己属于哪一种。它回答的是「必须承接什么」；至于画面上用什么手段接，是另一个独立的导演决定：
 
-### 接缝怎么接：两档，不是三选一
+### 接缝怎么接：普通参考 + 三种执行机制
+
+时长上限只回答“这个方案在已锁定引擎上能不能执行”，**不替导演决定是否切镜头**。先判断接缝两侧是否必须让观众感觉不到中断；是，再按引擎真实能力选执行机制：
 
 | 路线 | 是什么 | 得到什么 | 限制 |
 |---|---|---|---|
 | **普通参考（默认）** | 从上一段视频**前部**取最多 2 张画面，与人物图、场景图一起作为普通 `<Picture N>`；其余靠 `handoff` 与剪辑设计 | 空间、陈设、光线、颜色、人物位置有依据；可以自由换机位、换景别、换观察侧 | 不指定首帧/尾帧，不要求精确姿态与机位连续；不得把上一段 `segments/*.mp4` 自动写成 `chain_last_frame` |
-| **显式 AddGuide（ComfyUI 例外）** | 只有导演明确设计「同一个不中断镜头」且总时长超过 ComfyUI 单窗 15 秒，才拆 Job，并把前一段视频送入 `MiniMaxH3AddGuide` 引导链 | 真正的视频引导，观众感觉不到中断 | 工作流必须存在 AddGuide 且未 bypass、输出接到实际 BasicGuider/采样器；否则报告不支持，不能伪称连续 |
-| **Tela 窗口化（Tela 例外）** | 同一个不中断镜头超过 `single_pass` 651 帧（约 27.125 秒）时，不拆 Job、不用 AddGuide，在同一 Job 内声明 `render_strategy=windowed_long_video` | 同一任务内部窗口携带，单 Job 可任意长（当前防呆上限 600 秒） | 窗口数必须与 `||` 提示词块数、`expected_windows` 一致；只走 cli |
+| **Tela 同 Job 窗口化** | 导演明确要同一不中断镜头，可主动选择在同一 Tela Job 内写 `render_strategy=windowed_long_video`，由构建期按实际帧数与窗口网格分窗 | 单次任务内部通过 `window_latent_carry` 携带重叠窗口状态；单 Job 可长于 `single_pass`（当前工程防呆上限 600 秒） | 只在同一 Job 内生效，不能跨 Job 携带 AV latent；窗口边界不是剪辑点，不新增 Shot；窗口数必须与 `||` 提示词块数、`expected_windows` 一致；只走 cli |
+| **Tela 跨 Job Extend** | 导演要把同一不中断镜头拆到相邻 Tela CLI Job 时，后段以 `extend_from=A` + `render_strategy=single_pass` 接入前段真实媒体（`video.continuity.tela_extend`） | 前段媒体尾部重新编码为后段前缀，锁定重叠区，后段正文推进新动作 | 前段产物必须存在且纳入执行范围核验指纹；处理音频前缀与裁切；不是同步 AV latent 延续，不是 AddGuide；含前缀后超过单窗能力时重新评估分窗/段界 |
+| **ComfyUI AddGuide** | 导演明确要同一不中断镜头且当前构建政策满足 AddGuide 条件时，拆相邻 Job，把前段真实视频尾部送入 `MiniMaxH3AddGuide` 条件链（`video.continuity.addguide_chain`） | 真正的视频条件引导，观众感觉不到中断；当前合同要求同一 `shot_id` 且总时长超过 CF 单窗 15 秒 | 工作流必须存在 AddGuide 且未 bypass、输出接到实际 BasicGuider/采样器；引导是尾 22 帧+加噪而非单张尾帧；没有真实接线就报告不支持，不能伪称连续 |
 
-判断顺序只有三步：
+判断顺序：
 
-1. 这个接缝两侧是不是同一个机位、同一段动作、同一个不中断镜头？不是 → 普通参考。
-2. 是同一镜头，但总时长没有超过已锁定引擎的单窗上限？→ 不需要拆 Job，也不需要 AddGuide / windowed。
-3. 是同一镜头且总时长超过单窗上限？→ ComfyUI：拆 Job，显式 `addguide`，并核对工作流真实接通；Tela：同一 Job 声明 `windowed_long_video`，按窗口网格分块。
+1. 这个接缝两侧是不是同一个机位、同一段动作、同一个不中断镜头？不是 → 普通参考 + 剪辑设计。
+2. 是同一镜头且当前单窗能力可承载？→ 默认 `single_pass`；导演也可基于动作、机位或资源取舍主动选择 Tela 窗口化（不按“约 5 秒”硬切）。
+3. 是同一镜头但需要分 Job 执行？→ Tela 选 `tela_extend`；ComfyUI 选 `addguide_chain` 并核对真实接线与当前政策守卫。若已超过执行能力又无法满足真实条件，报告不可执行并回到导演决定：调整段界或改成真正的多镜头剪辑。
 
-`seam_method`、`tail_frame_chain`、`keyframe_reconstruction` 不再作为新项目的必填字段；旧计划按 `references/generation-continuity-policy.md` 迁移。`reference_ids` 里的上一段画面同样要写明各维度的继承权限。没有真实接通的 AddGuide，就不能在提示词里声称连续续接。
+**约 5 秒（如 124 帧）只是生成质量/资源实验参考，不是固定拆分规则。** `seam_method`、`tail_frame_chain`、`keyframe_reconstruction` 不再作为新项目的必填字段；旧计划按 `references/generation-continuity-policy.md` 迁移。`reference_ids` 里的上一段画面同样要写明各维度的继承权限。没有真实接通的 AddGuide/Extend，就不能在提示词里声称连续续接。
 
 **画面接上不等于声音接上（硬规则）。** 两个独立 Job 是两次生成：上一段的真实音频不会被下一段继承。因此一句台词原则上不跨 Job 拆开；连续对白尽量放在同一次生成里；必须跨 Job 时在自然停顿处切。每个 Job 另写 `handoff_out.audio` / `handoff_in.audio`，记录谁还在说话、环境声床是否延续、音乐处于什么状态、画外声源方向、音量与音色层次，相邻两侧必须逐字一致。方法见 `audio-direction.md` §6。
 
