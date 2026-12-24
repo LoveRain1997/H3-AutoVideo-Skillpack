@@ -625,7 +625,6 @@
             "reverse_reports",
             "motion_sequence",
             "transfer_plan",
-            "transfer_master",
             "prompts"
           ],
           "note": "motion_sequence.mode 的 single_source/multi_continuous/multi_independent 是设计产物内部模式，不是 source_mode。"

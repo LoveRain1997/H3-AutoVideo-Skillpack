@@ -557,7 +557,7 @@
     },
     "motion_transfer": {
       "unit": "full_source_motion_sequence",
-      "master": "task/transfer-master.md",
+      "master": "master/motion-sequence.json",
       "skills": [
         "video-reverse",
         "h3-camera-director",
@@ -655,20 +655,6 @@
             "motion_sequence"
           ]
         },
-        "transfer_master": {
-          "path": "task/transfer-master.md",
-          "type": "ai_authored",
-          "owner": "main_window",
-          "required_scopes": [
-            "prompts",
-            "build",
-            "generate"
-          ],
-          "consumers": [
-            "review",
-            "prompts"
-          ]
-        },
         "prompts": {
           "path": "prompts/seg*.md",
           "type": "ai_authored",
@@ -680,7 +666,6 @@
           ],
           "count_source": "transfer_plan.segments",
           "depends_on": [
-            "transfer_master",
             "transfer_plan"
           ],
           "filename_pattern": "prompts/seg{nn}.md",

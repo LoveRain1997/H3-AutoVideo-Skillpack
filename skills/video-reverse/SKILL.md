@@ -7,13 +7,13 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 
 ## 阶段执行卡
 
-1. 先明确参考继承合同：只继承用户授权的动作、时间、镜头、剪辑或声音维度；目标人物、服装、世界由相应参考权责决定。复刻不是默认复制一切。仅反推报告不要求视频引擎。
+1. 先明确参考继承合同与导演目标：只继承用户授权的动作、时间、镜头、剪辑或声音维度；目标人物、服装、世界由相应参考权责决定，复刻不是默认复制一切。同一 `motion_transfer` 路线要区分「动作迁移」（以源动作保真为中心）与「翻拍」（以目标成片的表演、镜头与剪辑效果为中心：源视频首先作证据，可按镜头选择直接视频引导、目标人物关键帧重绘、线稿构图、提示词重建或混合策略；目标关键帧按引擎真实能力作为普通 Picture/原生首尾帧等，不强制每镜四套资产）。仅反推报告不要求视频引擎。详见 `references/source-evidence.md`「翻拍与动作迁移」。
 2. 每个源视频先做完整分析，ffprobe 取时长、帧率、画幅和音轨；全片网格建立假设，转折、爆发、复杂动作及末尾加密，关键帧回查原分辨率。音频可用时按能量、onset 与画面交叉核对。区分 observed / uncertain / user_requested，不把推测冒充源事实。
 翻拍/动作迁移项目需要统一专业分镜线稿审核时，按共享 [storyboard-lineart](../storyboard-lineart/SKILL.md) 执行：先完成连续源视频分析，按切点、动作起始/峰值/结束、运镜变化、人物位置变化和构图变化选择代表性帧，原分辨率存入 `source-frames/`，再转换为默认 960×540 的统一线稿；同一 Shot 可有多张线稿但不能把每张抽帧当新 Shot。不得直接把源视频截图当最终线稿，不得让 AI 重画原片姿态或机位；无法由单帧确认的运镜标记待分析。线稿可作只读审核，并在视频生成时按 Shot 登记为 `storyboard_lineart` 资产、默认绑定为 H3 `camera_composition` 镜头/站位软参考，只约束机位、构图与站位，禁止线稿画风与标注进入成片；不成为首尾帧或身份权威。
 
 3. 逐事件记录触发、发起、扩张、重音、回收，保留支撑、身体朝向、道具状态、画外参与者、相机 Roll、运动和剪辑特效的区别。复杂动作或快切不能只用低密度抽帧推断。完整七条铁律与五通道原文见 source-evidence。
 4. N 个视频须全部反推，再联合分析跨片入口/出口、重复变化与动作关系；无连续关系则独立处理。所有源反推完成前不得开始迁移其中一个。仅实质歧义才提问，无歧义不强制复述。
-5. 形成 task/transfer-master.md、master/motion-sequence.json、master/transfer-plan.json 和每个来源的 reverse-engineering/报告。按现有 schema 和实际源时间窗覆盖全部序列；切分只截取时间窗、补明确状态，不发明源片没有的动作或摄影。`master/transfer-plan.json` 是唯一导演权威源：`task/segment-plan.json` 由 `h3av config generate --write` 自动派生段落 ID、目标时长、参考绑定、来源哈希与 `generated_from`；AI 不手写、不并行维护第二份派生计划，上游 design 变化会自动使派生文件失效并重新生成。`scope=prompts` 不强制生成执行计划，`scope=generate` 才进入执行派生。
+5. 形成 master/motion-sequence.json、master/transfer-plan.json 和每个来源的 reverse-engineering/报告；不再默认生成 `task/transfer-master.md`，人类可读汇总仅在用户明确要求时从上述结构化权威按需派生，不得反向覆盖权威或充当校验输入。按现有 schema 和实际源时间窗覆盖全部序列；切分只截取时间窗、补明确状态，不发明源片没有的动作或摄影。`master/transfer-plan.json` 是唯一导演权威源：`task/segment-plan.json` 由 `h3av config generate --write` 自动派生段落 ID、目标时长、参考绑定、来源哈希与 `generated_from`；AI 不手写、不并行维护第二份派生计划，上游 design 变化会自动使派生文件失效并重新生成。`scope=prompts` 不强制生成执行计划，`scope=generate` 才进入执行派生。
 6. 多人逐人写动作、观察、加入、支撑与非对称收尾；Subject 不随位置改号。先做设计检查，再依实际 H3 模式写完整 prompts/segNN.md。不得让普通 Picture 冒充硬首帧。
 7. 若用户要执行，基于锁定引擎和实际工作流决定视频引导与窗口，CF 的 VHS_LoadVideo → ref_videos 必须真实可达且启用；Tela 用其原生视频槽。没有可用路径时显式说明重构损失，未经验证不得称无损。按实际能力选择模板，不为提示词分析强制探测设备。
 8. **背景泄漏是动作迁移的独立导演决策**：在 `reference-map.json` 的 `motion_reference_policy`（或 `task/motion-reference-policy.json`）写明 `transfer_motion/transfer_camera` 与 `transfer_identity/transfer_outfit/transfer_background/transfer_lighting` 的布尔权责、`background_risk`（low/medium/high）、`mitigation` 与说明。接近源片背景才可用 `direct_guide`；人物/背景差异大或高风险近景、手部特写时，必须在 `foreground_isolation`、`pose_guidance`、`masked_guide`、`target_background_composite`、`per_shot_regeneration` 中选择，并把实际处理后的引导视频登记为 `mitigation_asset_id`。只靠提示词写“不要继承源背景”不算完成净化；本机缺少对应模型/节点/视频工具时按能力缺失明确报告，不能假装已净化。
