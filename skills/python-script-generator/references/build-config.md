@@ -173,7 +173,7 @@
 
 ### ComfyUI 真正连续长镜头（跨 Job 例外）：显式 `addguide`
 
-Tela 不走 `addguide`：同一任务内可用 `single_pass`，确需不中断且导演选择窗口化时写 `render_strategy=windowed_long_video`，窗口提示词用 `||` 一窗一块；同一镜头确需分 Job 时，Tela 用 `extend_from` + `render_strategy=single_pass` 请求 `video.continuity.tela_extend`（前段媒体尾部重编码为后段前缀，属于跨 Job 媒体桥接）。上面的 ComfyUI AddGuide 与 Tela Extend 都不是跨 Job 同步音画 AV latent 延续；`native_av_latent_continuation` 在本包明确不做。
+Tela 不走 `addguide`：同一任务内可用 `single_pass`，确需不中断且导演选择窗口化时写 `render_strategy=windowed_long_video`，AI 写一份完整单 Shot 的带时间码正文，构建期自动编译成逐窗局部提示词（手工 ` || ` 分块仍兼容）；同一镜头确需分 Job 时，Tela 用 `extend_from` + `render_strategy=single_pass` 请求 `video.continuity.tela_extend`（前段媒体尾部重编码为后段前缀，属于跨 Job 媒体桥接）。上面的 ComfyUI AddGuide 与 Tela Extend 都不是跨 Job 同步音画 AV latent 延续；`native_av_latent_continuation` 在本包明确不做。
 
 只有同一个不中断镜头、总时长 >15 秒，才允许：
 

@@ -216,7 +216,7 @@
 **Tela 做法（同一任务内窗口化）**：
 
 1. 段级写 `render_strategy=windowed_long_video`，由 `tools/tela_window_plan.py` 按 `17j+5` 网格算窗口、overlap、`expected_windows`。
-2. 提示词用 ` || ` 一窗一块，块数必须等于窗口数；`rope=global` 保留同一连续时间轴，`blend` 用 `warmup:4:5` 或 `pin`。先完成导演的 Shot 时间轴，再按计算窗口适配正文；窗口边界不是剪辑点，不新增 Shot、不重复入场/动作起势，不重置机位或重新设计参考图。窗口重叠区承接原动作状态。分隔符是引擎协议，不是镜头语法；不把 planning 标签当成模型指令。
+2. 提示词用 ` || ` 一窗一块，块数必须等于窗口数；R3 起 AI 只写一份完整单 Shot 的带时间码正文，构建期按实际窗口自动编译出每窗局部提示词（§12），不再要求手写 ` || `。`rope=global` 保留同一连续时间轴，`blend` 用 `warmup:4:5` 或 `pin`。先完成导演的 Shot 时间轴，再按计算窗口适配正文；窗口边界不是剪辑点，不新增 Shot、不重复入场/动作起势，不重置机位或重新设计参考图。窗口重叠区承接原动作状态。分隔符是引擎协议，不是镜头语法；不把 planning 标签当成模型指令。
    `seconds` 是导演目标时长，`window_plan.total_frames` / `duration_seconds` 是网格对齐的生成长度。二者可能不同。关键收势必须落在目标交付时间内，不安排在额外生成余量中。现有 `make_concat` 不按目标时长自动裁去 Tela 的网格余量；音乐/字幕同步需要核对实际输出并按明确剪辑方案处理，不能凭窗口规划 PASS 宣称最终时长已对齐。
 3. 窗口参数由 Runner 逐 Job 追加到 `tela render`；第一阶段只允许 `tela_transport=cli`，server 只支持 single_pass。
 4. 窗口日志 `windows=N` 必须等于 `expected_windows`，否则中止并把产物改名 `*.badwindows.mp4`。这不是跨 Job 的 AV latent 延续；跨 Job 仍要 ComfyUI。
@@ -438,4 +438,14 @@ R2 统一编译只做**确定性的执行候选与参数编译**：不改写导�
   - `addguide_chain`：CF 相邻同 Shot Job，必须真实接通 `MiniMaxH3AddGuide` 且同 Shot 总时长 >15 s；自动计算 `source_job` / `video_ref` / `shot_id` / 单 Job 上限；未接通、节点旁路、链首/单 Job 或总时长不足时明确不支持。
 - 选择规则：已声明 `extend_from` / `addguide` / `render_strategy` / `continuity_contract.generation_preference` 时按声明检查，不可用就标为 `declared_unsupported` 并写明原因，不静默替换；未声明时给出推荐 `recommended` 与 `selection`，无法形成真实跨 Job 续接时返回 `unsupported`，不得把独立 `single_pass` 伪装成连续续接。
 - `continuity_contract` 只表达导演高层意图（如 `shot_type=continuous_take`、`visual_continuity=uninterrupted`、`generation_preference`）；`templates/build.py::apply_window_plans` 可据此确定 Tela 高层策略并自动计算 `window_plan`。**AI 不需要也不应手填 Tela 的 `frames` / `overlap` / `blend` / `rope` / `expected_windows` 等底层帧参数**；CF AddGuide / Tela Extend 仍由编译结果给出需要声明的高层绑定字段。
-- R2 不负责 R3 的逐窗提示词正文编译、真实 Runner 分段执行与媒体合并；窗口提示词的 `||` 块数和接缝裁切仍由 R3/构建校验处理。
+- R3 已实现逐窗提示词正文编译：AI 只需写完整 Shot 的带时间码正文，构建期由 `tela_window_plan.compile_window_prompts()` 按真实窗口切出每窗局部提示词；跨 Job 区间可用 `compile_prompt_blocks()`。真实 Runner 执行与媒体合并仍归 R4。
+
+## 12. 提示词区间编译（R3 现行）
+
+R3 只做**机械切分**：完整 Shot 的导演意图、动作阶段、摄影、人物与音画约束仍由 AI 写进同一份 H3 正文；Python 按 R2 实际生成区间取用带时间码的正文段，不改写动作、不替 AI 选艺术表达。
+
+- Tela `windowed_long_video`：AI 在 `prompts/segNN.md` / `prompts/jobNN.md` 写一次完整单 Shot 正文（不得含 `[Shot 2]`），时间码使用标准 `At MM:SS.mmm` / `From MM:SS.mmm to MM:SS.mmm`，覆盖到目标时长结束。正文必须在每个窗口新增时段内都有推进动作（通常按实际窗口尺度写清动作阶段，不能把整段只写成一个长时间段）。
+- 构建期 `templates/build.py::apply_window_plans` 调 `tela_window_plan.compile_window_prompts()`：每个窗口共享 preamble（参考权责、人物/服装、机位设定、`overall_soundscape`、`non_diegetic_music` 等约束），再纳入与窗口重叠的时间码正文段——重叠区复用上一窗尾部动作，advance 区推进新动作；输出以 ` || ` 连接并写入编译后 `project.json` 的 `scenes[].prompt`，编译摘要写入顶层 `prompt_compilation`（schema `tela-window-prompt-compilation/v1`）。
+- 禁止：AI 手填 Tela 帧数/`expected_windows`；整段复制相邻窗口；某个窗口没有新增时间码正文；用脚本语义猜测句子归属。没有时间码、时间码超出 Job 时长、窗口无新增正文或相邻块相同都会明确报错。
+- 手工预编译的 ` || ` prompt 仍兼容（按 `precompiled_prompt_blocks` 记录），但新工程默认由完整 Shot 自动编译；编译后 `check_deliverables` 的 `E_COMPILED_PROMPT_DRIFT` 用确定性重编译核对源文件与 `project.json`，不要求二者字面相同。
+- 跨 Job 续接（Tela Extend / ComfyUI AddGuide）：每个 Job 的提示词仍是本地区间，AI 从完整 Shot 设计出发写清起态承接、推进动作、终态 handoff、摄影轨迹、人物状态与音画约束；有共享完整 Shot 正文时可用 `compile_prompt_blocks()` 按实际 Job 区间机械切分。Extend / AddGuide 的媒体桥接与接缝裁切归 R4，不由提示词编译器替代。
