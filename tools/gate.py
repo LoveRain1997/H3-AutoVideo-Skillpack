@@ -704,8 +704,35 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
     return result("PASS", route, "build", [], advisories, [], NEXT_PROCEED, None)
 
 
+def _spawn_detached_runner(root, cmd, env):
+    """以系统级 detached 进程启动 Runner，返回 pid；日志写工程根 run.log。
+
+    不依赖 agent 工具是否支持后台任务，也不受当前会话轮次结束影响。
+    """
+    root = Path(root).resolve()
+    log = root / "run.log"
+    kwargs = dict(cwd=str(root), env=env, stdin=subprocess.DEVNULL, close_fds=True)
+    if os.name == "nt":
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        kwargs["creationflags"] = flags
+    else:
+        kwargs["start_new_session"] = True
+    handle = open(log, "ab")
+    try:
+        kwargs["stdout"] = handle
+        kwargs["stderr"] = subprocess.STDOUT
+        proc = subprocess.Popen(cmd, **kwargs)
+    finally:
+        handle.close()
+    try:
+        (root / "run.pid").write_text(str(proc.pid), encoding="ascii")
+    except OSError:
+        pass
+    return proc.pid
+
+
 def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_only=False,
-                timeout=None, notify=None, human=False):
+                timeout=None, notify=None, human=False, detach=False):
     root = Path(root).resolve()
     route = route or gate_detect_route(root)[0]
     if not route:
@@ -724,6 +751,8 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
                           [], [f"RUN_REFUSED: {guard['reason']}"], NEXT_REPAIR, None)
     import describe_generation
     runner_args = forwarded_args(extra)
+    detach = bool(detach or "--detach" in runner_args)
+    runner_args = [x for x in runner_args if x != "--detach"]
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--config")
     selected, _ = parser.parse_known_args(runner_args)
@@ -825,6 +854,7 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
                   and (root / "start_gen.ps1").is_file()
                   and not any(str(x) == "--base-url" or str(x).startswith("--base-url=")
                               for x in runner_args))
+    shell = None
     if own_engine:
         # Detached Agent task: the worker owns a private engine process tree inside
         # its own detached session, so AI query timeouts never stop ComfyUI/Tela.
@@ -833,8 +863,24 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
         if shell:
             launch = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
                       "-File", str(root / "start_gen.ps1"), *runner_args]
+            if detach and "--detach" not in launch:
+                launch.append("--detach")
             cmd = launch
-    code = subprocess.run(cmd, cwd=root, env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}).returncode
+    env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}
+    if detach and not readonly:
+        if own_engine and shell:
+            code = subprocess.run(cmd, cwd=root, env=env).returncode
+            if code:
+                return dict(result("BLOCKED", route, "preflight", [], advisories,
+                                   [f"detached 启动器退出码 {code}"], NEXT_REPAIR, None), exit_code=code)
+            return dict(result("PASS", route, "preflight", [], advisories,
+                               summary + [f"已后台启动（启动器 detached）；日志：{root / 'run.log'}"],
+                               NEXT_PROCEED, None), exit_code=0)
+        pid = _spawn_detached_runner(root, cmd, env)
+        return dict(result("PASS", route, "preflight", [], advisories,
+                           summary + [f"已后台启动 pid={pid}；日志：{root / 'run.log'}"],
+                           NEXT_PROCEED, None), exit_code=0)
+    code = subprocess.run(cmd, cwd=root, env=env).returncode
     return dict(result("BLOCKED" if code else "PASS", route, "preflight", [], advisories,
                        [], NEXT_REPAIR if code else NEXT_PROCEED, None), exit_code=code)
 
