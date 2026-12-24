@@ -89,7 +89,7 @@
 |---|---|
 | `task/creative_context.json` | check_deliverables.py 对账（脚本回写可确定的素材路径与哈希）|
 | `task/build-config.json` | `templates/build.py` |
-| `reverse-engineering/` 下每个参考来源一份证据（看到了什么、证据帧、哪些是推测） | 上下文检查、母稿评审 |
+| `reverse-engineering/<source_id>.json` 每个参考来源一份结构化证据（`source-evidence/v1`：看到了什么、证据帧、事实三态、缺口；不写 Markdown 报告） | 评审投喂包、设计核对 |
 | `task/reference-map.json`（目标人物映射，左右身份全片锁定） | 评审投喂包、提示词引用 |
 | `master/motion-sequence.json`（动作序列唯一源） | 迁移校验器、`master/transfer-plan.json` 引用 |
 | `master/transfer-plan.json`（模式与分段计划，`segments` 在这里） | 迁移校验器 |
@@ -103,7 +103,7 @@
 
 ### 不产出
 
-`task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json`、反推中文报告、onset 表单独落盘。这些内容分别归入 `reverse-engineering/`（证据）、`master/motion-sequence.json`（动作）、`master/transfer-plan.json`（分段与段末交接）。
+`task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json`、反推中文报告、`reverse-engineering/*.md`、onset 表单独落盘。这些内容分别归入 `reverse-engineering/<source_id>.json`（结构化证据）、`master/motion-sequence.json`（动作）、`master/transfer-plan.json`（分段与段末交接）。
 
 `task/transfer-master.md` 不再默认生成：动作、迁移决策、分段与参考权责分别由现有结构化权威承载；如用户明确需要人类可读汇总，可按需从这些权威派生只读报告，不作为校验输入或第二权威。
 

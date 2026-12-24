@@ -50,7 +50,7 @@ def _expand(path: Path) -> list[Path]:
     """目录型输入展开成可内嵌的文本文件。
 
     motion_transfer 的取证目录是 reverse-engineering/ 整个目录；不展开就会把目录当文件读，
-    投喂包直接崩。只收文本类文件：证据帧（png/jpg）留在目录里，由 .md 里引用。
+    投喂包直接崩。只收文本类文件：证据帧（png/jpg）留在目录里，由证据 JSON 的 evidence_frame 字段引用。
     """
     if path.is_dir():
         return [p for p in sorted(path.rglob("*")) if p.is_file() and p.suffix.lower() in TEXT_SUFFIXES]

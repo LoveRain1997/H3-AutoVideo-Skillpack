@@ -380,7 +380,7 @@ H3 字段族按实际模式读取，不把 Ref2VA 六段式强行套到所有模
 多人源视频必须逐个 performer 建立身份映射，不能只按屏幕左右位置推断身份。
 
 四、形成统一迁移方案
-- reverse-engineering/：每个源视频一份完整反推报告。
+- reverse-engineering/<source_id>.json：每个源视频一份结构化反推证据（source-evidence/v1，不写 Markdown 报告）。
 - references/：源视频清单、目标人物映射、执行能力。
 - task/reference-map.json
 - master/motion-sequence.json

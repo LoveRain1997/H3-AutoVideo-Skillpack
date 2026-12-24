@@ -605,7 +605,7 @@
             "build",
             "generate"
           ],
-          "completion_rule": "每个源视频一份证据文档",
+          "completion_rule": "每个源视频一份结构化证据 JSON（reverse-engineering/<source_id>.json，schema=source-evidence/v1）；不生成 Markdown 反推报告",
           "count_source": "creative_context.materials.source_videos"
         },
         "reference_map": {
@@ -903,7 +903,8 @@
     "reverse_reports": {
       "path": "reverse-engineering/",
       "validator": null,
-      "schema": null
+      "schema": "schemas/source-evidence-v1.schema.json",
+      "note": "每个源视频一份 reverse-engineering/<source_id>.json；schema 供结构与校对，不新增门禁"
     },
     "motion_sequence": {
       "path": "master/motion-sequence.json",
