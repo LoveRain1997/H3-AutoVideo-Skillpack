@@ -17,7 +17,7 @@
 
 长片可在宿主允许时并行分批。先保存完整请求，再以同一命令去掉 `--write --summary`，用 `--g2-batch 1/4` 至 `4/4` 分别取得各批输入。按实际完成范围登记各批及独立调用证据，所有批次须对应同一完整请求摘要。G3 只做一次全片复核。批数按需要决定。
 
-**审核覆盖合同（现行 `prompt_art_review/v2`）**：不增加审核轮次、文件、评分或关键词门禁。`h3av audit-basis --project P` 自动区分首审（`review_mode: full`，全部目标）与增量（`incremental`，本轮必审 `prompts` + 关联 `context_prompts` + `affected_handoffs`），并给出 `g1_required/g2_required/g3_required`；`h3av review status --project P` 可只读查看当前覆盖与待审目标。G1、G3 必须各有实际判断正文；G2 每批在现有章节登记真实已审文件及当前指纹，支持一批审多段：
+**审核覆盖合同（现行 `prompt_art_review/v2`）**：不增加审核轮次、文件、评分或关键词门禁。`h3av audit-basis --project P` 自动区分首审（`review_mode: full`，全部目标）与增量（`incremental`，本轮必审 `prompts` + 关联 `context_prompts` + `affected_handoffs`），并给出 `g1_required/g2_required/g3_required`；增量中 `g3_required=true` 表示由同一次独立艺术审核按本轮变更范围复核接缝与一致性，不另起第二次全片审核或第二个子代理。`h3av review status --project P` 可只读查看当前覆盖与待审目标。G1、G3 必须各有实际判断正文；G2 每批在现有章节登记真实已审文件及当前指纹，支持一批审多段：
 ```text
 审核批次：{"files":{"prompts/job01.md":"实际SHA256","prompts/job02.md":"实际SHA256"},"basis_sha256":"本次审计依据SHA256","status":"PASS"}
 此处写本批实际审核依据、发现、修复及复核（无问题可写具体通过依据）。
