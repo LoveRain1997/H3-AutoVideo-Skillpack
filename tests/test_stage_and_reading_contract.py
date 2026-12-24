@@ -19,6 +19,7 @@ class StageTransactionTests(unittest.TestCase):
                 short = query("--brief")
                 self.assertEqual(set(short), {"agent_head"})
                 head = short["agent_head"]
+                self.assertNotIn("instruction", head)
                 self.assertTrue(head["required_outputs"])
                 if route == "galgame":
                     self.assertEqual(head["director"], "galgame-director")

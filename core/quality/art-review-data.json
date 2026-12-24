@@ -35,6 +35,22 @@
     "full": "只返回 JSON 对象，字段 g2_status、g3_status（PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED）、g2_coverage（实际已审提示词路径数组）、g2_targets（对象，键与 g2_coverage 完全一致，值为 PASS/FIX/BLOCK；仅 BLOCKER 或达阻断标准的 MAJOR 给 FIX/BLOCK）、g2、g3（简短非空文本）。g2_status 取各目标最严重状态；全部 PASS 才可写 PASS，否则写 FIX 或 BLOCK。艺术判断正文写在 g2/g3 中，使用 ARTISTIC VERDICT / MAJOR PROBLEMS / WEAK MOMENTS / MISSED OPPORTUNITIES / CREATIVE ALTERNATIVES / FINAL DECISION；没有实质问题可直接写无需修改。",
     "batch": "只返回 JSON 对象，字段 g2_status、g2_coverage、g2；不得签发全片 g3 结论。g2_targets 可选但必须逐一覆盖 g2_coverage，仅 BLOCKER 或达阻断标准的 MAJOR 给 FIX/BLOCK。艺术判断正文使用 ARTISTIC VERDICT / MAJOR PROBLEMS / WEAK MOMENTS / MISSED OPPORTUNITIES / CREATIVE ALTERNATIVES / FINAL DECISION；没有实质问题可直接写无需修改。"
   },
+  "shot_review": {
+    "drama": {
+      "L0": "核对时间与时长、素材和槽位、实际输入、运行时参考权责、音轨归属、画幅及实际参数。",
+      "L1": "追溯剧情动机、知情边界、心理外化、动作与对白因果、对手反应。",
+      "L2": "依据导演风格与节奏核对表演、机位、光线及构图如何表达意图。",
+      "L3": "核对项目指定风险、身份与服装连续性、场景方位与门窗家具、道具与跨镜状态。",
+      "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"
+    },
+    "dance": {
+      "L0": "核对时间、拍点、素材绑定、参考权责与镜头可见性。",
+      "L1": "对照原唱时段与画面表演意图。舞句看蓄力、重心传递、支点、峰值和回收；检验剪辑、位移或镜头跟随是否掩盖舞蹈。",
+      "L2": "依据实际风格、音乐乐句和表演意图判断静止、重复、速度、构图及镜头停留；不设舞步或镜头配额。",
+      "L3": "核对项目风险、身份服装场景与衔接；仅在授权特效存在时复核其来源、轨迹、层次、衰减与曝光/遮挡；实际未验证须明示。",
+      "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"
+    }
+  },
   "audit_protocol": {
     "mode": "layered_dynamic",
     "note": "Load only this route's questions and the declared director intent. Do not assume another route's aesthetics or any undeclared default style.",

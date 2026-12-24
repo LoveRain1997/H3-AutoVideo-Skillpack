@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 740,
+  "file_count": 744,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -281,6 +281,11 @@
       "sha256": "5028003ad24b76c9ac50f06072ae1883f4befa6664a06e06a98fa87fc3ae3745"
     },
     {
+      "path": "audit/python-ai-responsibility-audit.md",
+      "bytes": 38384,
+      "sha256": "32a331226281ed00fc35b3d6ac842751d7486b952e47e7271fa8a600251d374a"
+    },
+    {
       "path": "config/execution-policy.json",
       "bytes": 353,
       "sha256": "e44d5684034133a8e6e49ed0ccf5a480147651988d9e61e34c06039af5fc1dd3"
@@ -337,8 +342,8 @@
     },
     {
       "path": "core/abstraction/README.md",
-      "bytes": 27233,
-      "sha256": "110bcc2f88d0d98ee5a761123db5614bbc3ba237675a72afcec5d27ea0daa15d"
+      "bytes": 27707,
+      "sha256": "b9b8f84a6331d834148a85fc65d60c28b4e3477b4c8c2ec85cda4a92d381e20f"
     },
     {
       "path": "core/abstraction/capability-catalog.json",
@@ -359,6 +364,16 @@
       "path": "core/quality/README.md",
       "bytes": 7736,
       "sha256": "572887c602a9e2368f744eb06f4beaba4ed851e97444eb5e0a6042bd50a5cd19"
+    },
+    {
+      "path": "core/quality/art-director-review.md",
+      "bytes": 7415,
+      "sha256": "9f6ef973742dc2afdd0c3613acfa32a0d567f71a7f1cb5c76f85d608af178e3a"
+    },
+    {
+      "path": "core/quality/art-review-data.json",
+      "bytes": 9803,
+      "sha256": "4370ea971d5edb9426af51c6f25a5bf54c2f288ef2e4e2e8ae20ed85e2d940ee"
     },
     {
       "path": "core/quality/condition-field-registry.json",
@@ -484,6 +499,11 @@
       "path": "core/quality/route-validators.json",
       "bytes": 9648,
       "sha256": "5cc1eae823d79c8228dbd2679089f63a3677f5d880b147a07846fb952e465588"
+    },
+    {
+      "path": "core/quality/still-preview-director.md",
+      "bytes": 4690,
+      "sha256": "a296a1dc8221da250fbdf80c94b776d51b1084c307a9a70599c75e2b89e4193a"
     },
     {
       "path": "core/quality/tela-capability-units.md",
@@ -2532,8 +2552,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 23122,
-      "sha256": "127fd0e61ac31d90dd24f9f575db4b5265656653fc49de456ab4f11f30195720"
+      "bytes": 23212,
+      "sha256": "47dffaf57741addbb76f8a330384cbf16a8dfc1106764b933bca31a83e9a8f51"
     },
     {
       "path": "tests/test_private_library.py",
@@ -2597,8 +2617,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 31763,
-      "sha256": "0ed675d622dd1c830b0f676b854bb5fa69dd333bbb6cd678b73eee9d61e2c3d2"
+      "bytes": 31817,
+      "sha256": "6a31a97db613ce575bdf23826a492a79ac26dad87bd1fdc89a70ea464e2fb702"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2762,8 +2782,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 68920,
-      "sha256": "6dd418d527b42e3ad86d089b6f253133553bd3adf0c7869abb742163e3d98303"
+      "bytes": 68379,
+      "sha256": "f1ebc58ae0a63d2a09c9c2543a1a02d1506221343ae75df1790f8946cf5e21e3"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -3502,8 +3522,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 209576,
-      "sha256": "aef454e728bbb69801e697c91d27df3a3dc94e9fef4b0106ba387d8a19a76c28"
+      "bytes": 206268,
+      "sha256": "aa930c30bf8dbea6bb69f491dd85304f3ac13f3b970a20fc427bd5281680f134"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3527,8 +3547,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 81638,
-      "sha256": "5b3da063bc7ad22fa9b6f2bc4e5e06ec3296b0e26c91fe19ec8d6cfbaf88fd74"
+      "bytes": 80324,
+      "sha256": "3d7695d4ca4f02fa7cf3a9905a468269cc4324c12eb669d3af2c0131b1deb14e"
     },
     {
       "path": "tools/review_receipt.py",

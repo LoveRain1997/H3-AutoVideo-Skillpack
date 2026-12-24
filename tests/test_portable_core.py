@@ -278,6 +278,7 @@ class TestDirectorOpportunities(unittest.TestCase):
             root = Path(d)
             result = ce.stage_opportunities(plan, root, repo=REPO)
             self.assertEqual(result["status"], "NAVIGATION_ONLY")
+            self.assertNotIn("note", result)
             rows = {row["id"]: row for group in result["groups"].values() for row in group}
             self.assertIn("creative.camera_design", rows)
             self.assertIn("video.condition.runtime_ref", rows)
@@ -411,6 +412,7 @@ class TestRecoveryContext(unittest.TestCase):
             plan.write_text("{}", encoding="utf-8")
             before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
             packet = pc.recovery_context(root, "drama")
+            self.assertNotIn("note", packet)
             self.assertEqual(packet["sections"]["user_requirements"]["value"], req)
             self.assertEqual(packet["sections"]["historical_confirmations"]["state"], "RECORDED_UNVERIFIED")
             self.assertNotIn("current_stage", packet["sections"]["project_identity"]["value"])
