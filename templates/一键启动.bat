@@ -7,5 +7,5 @@ if not exist "%PS1%" (
 )
 powershell -NoProfile -ExecutionPolicy Bypass -File "%PS1%" %*
 set "runCode=%ERRORLEVEL%"
-if /I not "%~1"=="--preview" if /I not "%~1"=="--silent" pause
+if /I not "%~1"=="--preview" if /I not "%~1"=="--silent" if /I not "%~1"=="--detach" pause
 exit /b %runCode%
