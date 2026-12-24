@@ -1411,8 +1411,11 @@ def review_execution_errors(root: Path, route: str, *, reading_issues=None) -> l
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if (root / "project.json").is_file():
             from h3_rules.prompt_contract import parse_prompt
+            from tela_window_plan import prompt_matches_compiled
             try:
-                scenes = load_json(root / "project.json")["scenes"]
+                project_doc = load_json(root / "project.json")
+                scenes = project_doc["scenes"]
+                fps = int((project_doc.get("output") or {}).get("fps") or 24)
                 prefix = "job" if route == "drama" else "seg"
                 if len(scenes) != len(rc.targets(root, route)):
                     res.add("prompt_audit", "STALE", "实际 Job 数与审核范围不同，重新构建",
@@ -1420,7 +1423,7 @@ def review_execution_errors(root: Path, route: str, *, reading_issues=None) -> l
                 for index, sc in enumerate(scenes, 1):
                     rel = f"prompts/{prefix}{index:02d}.md"
                     body = parse_prompt((root / rel).read_text(encoding="utf-8-sig")).body
-                    if not body or body != sc.get("prompt"):
+                    if not body or not prompt_matches_compiled(body, sc, fps=fps):
                         res.add("prompt_audit", "STALE", f"{rel} 与已编译 {sc.get('id')} 正文不同，重新构建",
                                 "E_COMPILED_PROMPT_DRIFT", error=True)
             except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:

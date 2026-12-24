@@ -219,6 +219,206 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
     return errs
 
 
+# ---------------------------------------------------------------- R3 提示词区间编译
+# 只做机械切分：AI 仍写完整 Shot 的 H3 正文，Python 按真实窗口/区间取用带时间码的正文段，
+# 不改写动作、摄影或人物描述，也不根据词义猜测归属。
+
+PROMPT_COMPILATION_SCHEMA = "tela-window-prompt-compilation/v1"
+_TIME_MARK = re.compile(
+    r"(?i)(?:(?P<label>Start state|Handoff|REFERENCE AUTHORITY)\s*:\s*)?"
+    r"(?:(?P<pre>At|From)\s+)?"
+    r"(?<![\d:])(?P<m1>\d{1,2}):(?P<s1>\d{2})(?:\.(?P<f1>\d{1,3}))?(?![\d:])"
+    r"(?:\s+to\s+(?<![\d:])(?P<m2>\d{1,2}):(?P<s2>\d{2})(?:\.(?P<f2>\d{1,3}))?(?![\d:]))?"
+)
+
+
+def _tc_seconds(minutes: str, seconds: str, fraction: str | None) -> float:
+    frac = str(fraction or "").ljust(3, "0")[:3]
+    return int(minutes) * 60 + int(seconds) + (int(frac) / 1000.0 if frac else 0.0)
+
+
+def _parse_timecoded_prompt(prompt: str, total_seconds: float) -> dict:
+    """Split a full-shot H3 prompt into time-addressed prose units.
+
+    An H3 prompt has global fields (references, look, sound/music) and one
+    timecoded ``detailed_description`` / ``integrated_multimodal_description``.
+    Global fields before and after the description are kept in every block; the
+    preamble inside the description (camera setup, ``[Shot 1]``) is shared too.
+    A timecode starts a prose unit; ``At MM:SS.mmm`` lasts until the next
+    timecode, ``From ... to ...`` uses its declared interval. No text is rewritten.
+    """
+    text = str(prompt or "").replace("\r\n", "\n").replace("\r", "\n")
+    field_names = ("subject_definitions", "summary", "retention_analysis",
+                   "detailed_description", "integrated_multimodal_description",
+                   "overall_soundscape", "non_diegetic_music")
+    field_re = re.compile(r"(?im)^[ \t]*(%s)[ \t]*:" % "|".join(field_names))
+    desc_re = re.compile(r"(?im)^[ \t]*(detailed_description|integrated_multimodal_description)[ \t]*:[ \t]*")
+    prefix, suffix = "", ""
+    desc_match = desc_re.search(text)
+    if desc_match:
+        section_start = desc_match.end()
+        tail = text[section_start:]
+        next_field = field_re.search(tail)
+        if next_field:
+            section_end = section_start + next_field.start()
+            suffix = text[section_end:].strip()
+        else:
+            section_end = len(text)
+        prefix = text[:section_start].rstrip()
+        section = text[section_start:section_end]
+    else:
+        section = text
+    marks = list(_TIME_MARK.finditer(section))
+    if not marks:
+        raise ValueError(
+            "完整 Shot 提示词没有时间码，无法按生成区间编译局部提示词；"
+            "请用标准 H3 时间码（At MM:SS.mmm / From MM:SS.mmm to MM:SS.mmm）写清动作阶段")
+    if re.search(r"\[Shot\s+([2-9]|\d{2,})\b", section, re.I):
+        raise ValueError("windowed_long_video 只编译单一不中断 Shot；多镜头 Job 应使用 single_pass/剪辑拆分")
+    local_preamble = section[:marks[0].start()].strip()
+    first_prefix = ""
+    # A label such as "Start state:" belongs to the first timecoded unit, not repeated globally.
+    label = re.search(r"((?:Start state|Handoff|REFERENCE AUTHORITY)\s*:\s*)$", local_preamble, re.I)
+    if label:
+        first_prefix = label.group(1)
+        local_preamble = local_preamble[:label.start()].rstrip()
+    preamble = "\n".join(part for part in (prefix, local_preamble) if part.strip()).strip()
+    if not re.search(r"\[Shot\s+1\]", preamble, re.I):
+        preamble = ("[Shot 1]\n" + preamble).strip()
+    units = []
+    for index, mark in enumerate(marks):
+        end_pos = marks[index + 1].start() if index + 1 < len(marks) else len(section)
+        unit_text = section[mark.start():end_pos].strip()
+        if index == 0 and first_prefix:
+            unit_text = first_prefix + unit_text
+        start = _tc_seconds(mark.group("m1"), mark.group("s1"), mark.group("f1"))
+        explicit_end = (_tc_seconds(mark.group("m2"), mark.group("s2"), mark.group("f2"))
+                        if mark.group("m2") is not None else None)
+        if explicit_end is not None and explicit_end <= start:
+            raise ValueError(f"提示词时间区间无效：{mark.group(0)!r}")
+        if start >= total_seconds + 0.05:
+            raise ValueError(f"提示词时间码 {start:.3f}s 超出当前生成区间 {total_seconds:.3f}s")
+        units.append({"start": start, "end": explicit_end, "text": unit_text,
+                      "explicit_interval": explicit_end is not None})
+    for i, unit in enumerate(units):
+        if unit["end"] is None:
+            later = next((u["start"] for u in units[i + 1:] if u["start"] > unit["start"]), None)
+            unit["end"] = later if later is not None else max(total_seconds, unit["start"])
+    return {"preamble": preamble, "suffix": suffix, "units": units}
+
+
+def compile_prompt_blocks(prompt: str, windows: list[dict], *, fps: int = 24,
+                          total_seconds: float | None = None) -> dict:
+    """Compile one full-shot timecoded prompt into one valid local prompt per interval.
+
+    ``windows`` items need ``start_frame`` / ``end_frame`` (end exclusive) and may
+    carry ``block``. The compiler selects every timecoded unit intersecting the
+    interval, keeps the shared global preamble/suffix in every block, and joins
+    blocks with Tela's ``||`` protocol. It never invents or rewrites action prose.
+    """
+    if not isinstance(windows, list) or not windows:
+        raise ValueError("没有生成区间，无法编译局部提示词")
+    total_frames = max(int(w.get("end_frame") or 0) for w in windows)
+    total = float(total_seconds if total_seconds is not None else total_frames / float(fps))
+    parsed = _parse_timecoded_prompt(prompt, total)
+    preamble, suffix, units = parsed["preamble"], parsed["suffix"], parsed["units"]
+    blocks, rows, prev_ids = [], [], None
+    for index, win in enumerate(windows, 1):
+        start_frame = int(win.get("start_frame") if win.get("start_frame") is not None else 0)
+        end_frame = int(win.get("end_frame") if win.get("end_frame") is not None else 0)
+        if end_frame <= start_frame:
+            raise ValueError(f"第 {index} 个生成区间无效：[{start_frame}, {end_frame})")
+        win_start, win_end = start_frame / float(fps), end_frame / float(fps)
+        selected = []
+        for uid, unit in enumerate(units):
+            # half-open overlap, plus events exactly at the window start
+            if unit["start"] < win_end - 1e-9 and (
+                    unit["end"] > win_start + 1e-9
+                    or (unit["start"] >= win_start - 1e-9 and unit["start"] < win_end - 1e-9)):
+                selected.append(uid)
+        if not selected:
+            raise ValueError(
+                f"第 {index} 个生成区间 {win_start:.3f}s–{win_end:.3f}s 没有可用的时间码正文段；"
+                "请在完整 Shot 提示词中为该时段写出动作阶段")
+        if prev_ids is not None:
+            prev_end_frame = int(windows[index - 2].get("end_frame") or 0)
+            prev_end = prev_end_frame / float(fps)
+            new_ids = [uid for uid in selected if uid not in prev_ids
+                       and units[uid]["start"] < win_end - 1e-9
+                       and units[uid]["end"] > prev_end - 1e-9]
+            if not new_ids:
+                raise ValueError(
+                    f"第 {index} 个窗口相对上一窗口没有新增时间码正文段（窗口 {win_start:.3f}s–{win_end:.3f}s）；"
+                    "完整 Shot 提示词必须为新增时段写清推进动作，不能整段复制")
+        body = "\n".join(
+            part for part in [preamble] + [units[uid]["text"] for uid in selected] + [suffix]
+            if part.strip()).strip()
+        if "||" in body:
+            raise ValueError("被编译的完整 Shot 提示词不能预先包含 ||；如已手工分块请直接作为预编译 prompt 使用")
+        if blocks and body == blocks[-1]:
+            raise ValueError(f"第 {index} 个窗口提示词与上一窗口完全相同；请为新增时段补充动作")
+        blocks.append(body)
+        rows.append({
+            "block": index,
+            "start_frame": start_frame,
+            "end_frame": end_frame,
+            "start_s": round(win_start, 5),
+            "end_s": round(win_end, 5),
+            "unit_indices": selected,
+            "unit_starts_s": [round(units[uid]["start"], 5) for uid in selected],
+            "chars": len(body),
+        })
+        prev_ids = set(selected)
+    return {
+        "schema": PROMPT_COMPILATION_SCHEMA,
+        "mode": "compiled_from_full_shot",
+        "prompt": " || ".join(blocks),
+        "blocks": rows,
+        "window_count": len(blocks),
+        "preamble_chars": len(preamble),
+        "source_chars": len(str(prompt or "")),
+    }
+
+
+def compile_window_prompts(prompt: str, plan_doc: dict, *, fps: int = 24) -> dict:
+    """Compile a full-shot prompt into Tela window prompt blocks for a validated plan."""
+    p = plan_doc if isinstance(plan_doc, dict) else {}
+    if str(p.get("render_strategy") or "") != "windowed_long_video":
+        raise ValueError("compile_window_prompts 只处理 windowed_long_video 窗口计划")
+    total_frames = int(p.get("total_frames") or 0)
+    if total_frames <= 0:
+        raise ValueError("window_plan 缺有效 total_frames")
+    wins = intervals(p, fps)
+    result = compile_prompt_blocks(prompt, wins, fps=fps,
+                                   total_seconds=total_frames / float(fps))
+    errs = validate_plan(p, prompt=result["prompt"], engine="tela",
+                         transport="cli", strategy="windowed_long_video")
+    if errs:
+        raise ValueError("；".join(errs))
+    for row, win in zip(result["blocks"], wins):
+        row["repeat_frames"] = win.get("repeat_frames")
+        row["advance_frames"] = win.get("advance_frames")
+        row["advance_start_s"] = win.get("advance_start_s")
+    return result
+
+
+def prompt_matches_compiled(source_body: str, scene: dict, *, fps: int = 24) -> bool:
+    """Whether a project scene prompt is the deterministic compilation of source_body."""
+    source = str(source_body or "")
+    compiled = str((scene or {}).get("prompt") or "")
+    if source == compiled:
+        return True
+    if str((scene or {}).get("render_strategy") or "") != "windowed_long_video":
+        return False
+    plan_doc = (scene or {}).get("window_plan")
+    if not isinstance(plan_doc, dict):
+        return False
+    try:
+        return compile_window_prompts(source, plan_doc, fps=fps)["prompt"] == compiled
+    except (TypeError, ValueError):
+        return False
+
+
 def strategy_for(total, declared="", request=None, capacity=SINGLE_PASS_MAX_FRAMES):
     """Select the execution window strategy.
 

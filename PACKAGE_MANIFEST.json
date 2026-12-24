@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 747,
+  "file_count": 748,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -1057,8 +1057,8 @@
     },
     {
       "path": "references/creative-decisions.md",
-      "bytes": 15078,
-      "sha256": "a1082991201904c73d7d86d2ff2086db6c7236ec55ffb7a521066a14981d4855"
+      "bytes": 15196,
+      "sha256": "3d43ce9b2c6d5cf4ad886d7666840e90d9d306e7300c5a67aa6c249939e3cd44"
     },
     {
       "path": "references/creator-interview-protocol.md",
@@ -1177,8 +1177,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 45678,
-      "sha256": "0dadc2781068a58fd60b1008953f01767a83d9f685524d862e11e5e0e4250ed8"
+      "bytes": 48163,
+      "sha256": "9b0ef6e9d5f421e4ffe1495a37d6a967fb7e32870aa826d3a166a91075ae676f"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1732,8 +1732,8 @@
     },
     {
       "path": "skills/dance-director/references/directing-and-continuity.md",
-      "bytes": 23498,
-      "sha256": "059c50049cf664ad25ea069bb680ddcea14b0c477db1b1d6e3a4adc1ca8d17c8"
+      "bytes": 23594,
+      "sha256": "d6ad924cc08586589857a6c92c31b21f11ae9cba72f4f031d8d6c9e351aa07ac"
     },
     {
       "path": "skills/dance-director/references/whole-work.md",
@@ -1777,8 +1777,8 @@
     },
     {
       "path": "skills/drama-director/references/short-drama-directing.md",
-      "bytes": 21880,
-      "sha256": "8edee01016a74a5949afd4f03248a445c0d03e146706ed91d51c99b150bfae5f"
+      "bytes": 22259,
+      "sha256": "5d44e4af9e689abe7b74d33bb84f2cd7486a895b26cae524bc7e444e9ef9e318"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -1882,8 +1882,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 16270,
-      "sha256": "a4a8712fc171d38d452dccf5543395910270e404f6a2ebbe29e17ac276bbf5b2"
+      "bytes": 17601,
+      "sha256": "cf5715db995bc4780e9580dd22ae4a8859c8a9c9a6658b47a002c26e592fe7cc"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
@@ -2012,8 +2012,8 @@
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
-      "bytes": 38986,
-      "sha256": "fc5c284a17df22fb3ce668a490a1309d0bc7a3eb0bc55cd8afc25f13388ba735"
+      "bytes": 39081,
+      "sha256": "6368e380001ee93e81cd8e5160fadc1c3adb089ff4e41b67be468385970f6b35"
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
@@ -2057,8 +2057,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 64372,
-      "sha256": "f8568071f0decf048dc69c61bbe69b2c7a64587c4beee6c7a43030b0d3b7201d"
+      "bytes": 64709,
+      "sha256": "269caabd763dae395620bb7736e92b277f32a6dbf94ff82b8652a6e88542ff9c"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -2177,8 +2177,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 255646,
-      "sha256": "25b166e6065ceb802d2928a747c5e4441b75e485acad129a4f843f4e87a8f3fa"
+      "bytes": 256767,
+      "sha256": "569b9a013072287ee3b82447361f3a105cb82e5fc62bcf01e93669efb58b4e89"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2576,6 +2576,11 @@
       "sha256": "b9e60a973f5acc936a2f8bfdb51e86747c250d74b26448f51a84766b29229f8e"
     },
     {
+      "path": "tests/test_prompt_compiler.py",
+      "bytes": 7108,
+      "sha256": "a3d1ff33efb4c5fe06371ab52e5c2b5886287e92ac6a78b171ccaad949252266"
+    },
+    {
       "path": "tests/test_render_resources.py",
       "bytes": 24586,
       "sha256": "abf21c728476fbc1b0eccb0efbf75c841098dcc029fd50417c35846ab5a27106"
@@ -2797,8 +2802,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 91254,
-      "sha256": "98148beaeb18eb22ea8c975e986506813a7d0b75c2df80d3eb8345a3a206c952"
+      "bytes": 91461,
+      "sha256": "d99c7a5b7a7e37e3df7cee38f09d5b0c34954bd204771eae9b62987ec3702f69"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -3027,8 +3032,8 @@
     },
     {
       "path": "tools/generation_strategy.py",
-      "bytes": 59862,
-      "sha256": "87d7a7cdb56d29cad92227d10672045c26e1d292a9ea936e98ae82b78f9e0a45"
+      "bytes": 59980,
+      "sha256": "c56d4326438070624a4288c89b552e88e871f5145bc91e448401a823170810b6"
     },
     {
       "path": "tools/generation_units.py",
@@ -3687,8 +3692,8 @@
     },
     {
       "path": "tools/tela_window_plan.py",
-      "bytes": 23655,
-      "sha256": "9646ed90dc957fd22513c9d55d7145f923c5f0591a5456e4a67cfac56b9397b9"
+      "bytes": 34348,
+      "sha256": "54994521f35a6a17188eb5bbd22337a88d21df6e6e497388173e022411dd4ff1"
     },
     {
       "path": "tools/timeunits.py",

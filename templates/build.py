@@ -1330,6 +1330,25 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
                         "请把 render_strategy 改成 windowed_long_video 并编译逐窗 prompt blocks")
         sc["render_strategy"] = planned["render_strategy"]
         sc["window_plan"] = planned
+        if planned["render_strategy"] == "windowed_long_video":
+            raw_prompt = str(sc.get("prompt") or "")
+            if "||" not in raw_prompt:
+                try:
+                    compiled = tw.compile_window_prompts(raw_prompt, planned, fps=fps)
+                    sc["prompt"] = compiled["prompt"]
+                    project.setdefault("prompt_compilation", {})[sid] = {
+                        k: v for k, v in compiled.items() if k != "prompt"
+                    }
+                    notes.append(f"段 {sid}: 按 {compiled['window_count']} 个实际窗口编译局部提示词"
+                                 f"（共享 preamble {compiled['preamble_chars']} 字符）")
+                except ValueError as exc:
+                    errs.append(f"段 {sid}: 逐窗提示词编译失败——{exc}")
+            else:
+                project.setdefault("prompt_compilation", {})[sid] = {
+                    "schema": tw.PROMPT_COMPILATION_SCHEMA,
+                    "mode": "precompiled_prompt_blocks",
+                    "window_count": tw.prompt_block_count(raw_prompt),
+                }
         errs.extend(f"段 {sid}: {e}" for e in tw.validate_plan(
             planned, prompt=sc.get("prompt") or "", engine="tela",
             transport=transport, strategy=planned["render_strategy"]))

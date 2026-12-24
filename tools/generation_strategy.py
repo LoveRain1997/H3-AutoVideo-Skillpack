@@ -175,7 +175,7 @@ def director_routes(jobs, engine, transport, fps):
             elif engine == "tela" and (job.get("window_plan_request") or
                     job.get("render_strategy") == "windowed_long_video" or
                     frames_from_seconds(duration, fps) > SINGLE_PASS_MAX_FRAMES):
-                card["action"] = "author_overlapping_windows" if transport == "cli" else "requires_cli"
+                card["action"] = "compile_overlapping_windows" if transport == "cli" else "requires_cli"
                 if transport == "cli":
                     compare = ["windowed_long_video", "anchored_jobs"]
             else:
@@ -441,7 +441,8 @@ def _windowed_candidate(view: dict, engine: str, fps: int, mech: dict,
         requires={"render_strategy": "windowed_long_video"},
         evidence=[f"Tela 同一 Job 内自动计算 {params['expected_windows']} 个窗口；"
                   f"frames={params['frames']}, overlap={params['overlap']}, blend={params.get('blend')}；"
-                  "AI 不需要填写这些底层帧参数"],
+                  "AI 不需要填写这些底层帧参数，只需写一份完整 Shot 的带时间码正文，"
+                  "构建期自动编译逐窗局部提示词"],
     )
 
 
