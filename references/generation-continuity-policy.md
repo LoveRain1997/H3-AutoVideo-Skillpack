@@ -422,3 +422,20 @@ this segment's camera, framing, lens, light direction or composition.
 - Tela CLI 0.5.22 起，本路径限 24 fps 单窗。后段 B 接 A 时填 `{"extend_from":"A","render_strategy":"single_pass"}`，请求 `video.continuity.tela_extend`。短剧的 continuity_anchor.method 选 tela_extend。两段一起纳入执行范围以验证前段指纹。先复现重叠区的姿态和动量，后段正文只推进新动作。不得再绑定硬首尾帧、时间码 pins 或额外引导视频。若含前缀后超过单窗能力，重新评估合并分窗或调整段界。
 - 依据 Tela v0.5.22 的 long-video.md 和 native/src/models/h3/pack.cpp，默认硬桥读取媒体并重新编码。生成音频取源段交付边界前 39 帧和对应音轨。已有分段音频时只用 22 帧画面，附 :no-audio 并延迟分段音频。检查 extend count 日志、网格帧数和音轨，去除重叠与尾部网格余量。裁剪会重编码，兼容流拼接可复制视频，配乐按原母带时间轴合并。时间规格通过仍需审看动作、对白和接缝。
 - ComfyUI 的同镜头续接可用 `python tools/enable_continue_chain.py 原图.json --out 派生.api.json`。路径不唯一时按实际图指定 --group 或 --output。将输出的 video_map patch 合入该段映射，保留提示词、参考和其他必需槽位，选择派生 video_workflow，填 `{"addguide":true,"video_ref":"segments/A.mp4"}`，请求 `video.continuity.addguide_chain`。引导从前段画面进入条件链，音频单独绑定。核对真实平台节点、采样器、保存路径和工作流自带裁剪，不能套用 Tela 的重叠裁剪。
+
+---
+
+## 11. 统一生成意图编译（R2 现行）
+
+R2 统一编译只做**确定性的执行候选与参数编译**：不改写导演镜头、不执行模型、不替导演判断艺术好坏，也不是新的 Continuity Engine。它复用 `tools/tela_window_plan.py` 的窗口/Extend 计划、`tools/continuity_capability.py` 的能力与执行机制事实、R1 `Shot → Generation Unit → Job` 映射，并把结果附着到现有能力决策流程。
+
+- 命令：`python scripts/h3av.py capability compile-plan --project P [--job ID] [--out FILE]`；输出 schema `generation-compilation/v1`。
+- 输入：`task/build-config.json`、导演源（`shot_id`、`continuity_mode`、可选 `continuity_contract`、R1 `generation_units`/`unit_refs`）以及实际工作流图；没有工作流图时不会假装 AddGuide 已接通。
+- 三种执行机制分别计算，不互相顶替：
+  - `single_pass`：单窗直接生成；Tela 按 ≤651 帧自动判断，CF 按 ≤15 s 判断。
+  - `windowed_long_video`：Tela CLI 同一 Job 内自动计算 `frames` / `overlap` / `blend` / `rope` / `expected_windows` 与逐窗区间；不支持时返回原因（如 server、单窗、多镜头 Job）。
+  - `tela_extend`：Tela CLI 相邻同 Shot Job 的媒体桥接，自动计算 `source_start` / `overlap` / `keep` / `render_frames`；没有紧邻同 Shot 上一 Job 或冲突硬锚定/分窗时返回原因。
+  - `addguide_chain`：CF 相邻同 Shot Job，必须真实接通 `MiniMaxH3AddGuide` 且同 Shot 总时长 >15 s；自动计算 `source_job` / `video_ref` / `shot_id` / 单 Job 上限；未接通、节点旁路、链首/单 Job 或总时长不足时明确不支持。
+- 选择规则：已声明 `extend_from` / `addguide` / `render_strategy` / `continuity_contract.generation_preference` 时按声明检查，不可用就标为 `declared_unsupported` 并写明原因，不静默替换；未声明时给出推荐 `recommended` 与 `selection`，无法形成真实跨 Job 续接时返回 `unsupported`，不得把独立 `single_pass` 伪装成连续续接。
+- `continuity_contract` 只表达导演高层意图（如 `shot_type=continuous_take`、`visual_continuity=uninterrupted`、`generation_preference`）；`templates/build.py::apply_window_plans` 可据此确定 Tela 高层策略并自动计算 `window_plan`。**AI 不需要也不应手填 Tela 的 `frames` / `overlap` / `blend` / `rope` / `expected_windows` 等底层帧参数**；CF AddGuide / Tela Extend 仍由编译结果给出需要声明的高层绑定字段。
+- R2 不负责 R3 的逐窗提示词正文编译、真实 Runner 分段执行与媒体合并；窗口提示词的 `||` 块数和接缝裁切仍由 R3/构建校验处理。

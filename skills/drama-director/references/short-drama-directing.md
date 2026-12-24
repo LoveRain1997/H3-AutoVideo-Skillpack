@@ -153,6 +153,7 @@
 1. 这个接缝两侧是不是同一个机位、同一段动作、同一个不中断镜头？不是 → 普通参考 + 剪辑设计。
 2. 是同一镜头且当前单窗能力可承载？→ 默认 `single_pass`；导演也可基于动作、机位或资源取舍主动选择 Tela 窗口化（不按“约 5 秒”硬切）。
 3. 是同一镜头但需要分 Job 执行？→ Tela 选 `tela_extend`；ComfyUI 选 `addguide_chain` 并核对真实接线与当前政策守卫。若已超过执行能力又无法满足真实条件，报告不可执行并回到导演决定：调整段界或改成真正的多镜头剪辑。
+4. 锁定引擎和 Job 后运行 `python scripts/h3av.py capability compile-plan --project P [--job ID]`：统一编译结果会读取同一 Shot 的 `shot_id` / `continuity_mode` / 可选 `continuity_contract` 与真实引擎/工作流能力，给出 single_pass / windowed / Extend / AddGuide 候选、自动计算窗口与桥接参数并明确不支持原因；AI 只需确认高层机制，不手填 Tela 底层帧参数。
 
 **约 5 秒（如 124 帧）只是生成质量/资源实验参考，不是固定拆分规则。** `seam_method`、`tail_frame_chain`、`keyframe_reconstruction` 不再作为新项目的必填字段；旧计划按 `references/generation-continuity-policy.md` 迁移。`reference_ids` 里的上一段画面同样要写明各维度的继承权限。没有真实接通的 AddGuide/Extend，就不能在提示词里声称连续续接。
 

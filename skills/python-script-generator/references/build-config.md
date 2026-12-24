@@ -136,6 +136,8 @@
 `text` 和段内相对 `in` / `out`（不是全片时间），可选 `line_id`、`speaker`、`language`、`face_visible`；
 `director_plan` 来源会从 drama plan 的 `dialogue_events` + `dialogue_lines` 自动裁进当前 Job，没有台词就不写。
 
+可选高层意图 `continuity_contract`（`shot_type` / `visual_continuity` / `generation_preference`）只供统一生成意图编译器与 `apply_window_plans` 读取，不写进 `project.json`，也不由 AI 手填 Tela 底层帧参数。进入构建前先跑 `python scripts/h3av.py capability compile-plan --project P [--job ID]`（schema `generation-compilation/v1`）：编译结果会按真实引擎能力与工作流接线给出 `single_pass` / `windowed_long_video` / `tela_extend` / `addguide_chain` 候选、自动计算窗口/Extend/AddGuide 参数，并明确不支持原因；Tela 的 `frames` / `overlap` / `blend` / `rope` / `expected_windows` 由 `tools/tela_window_plan.py` 自动计算，AI 只需确认高层策略或按候选的 `requires` 补 `extend_from` / `addguide` / `video_ref`。
+
 ### when 规则
 
 一条规则由条件和 `set` 组成，全部条件都满足才命中：

@@ -801,6 +801,19 @@
       "properties": {
         "video_map": {
           "$ref": "#/$defs/videoMapSet"
+        },
+        "continuity_contract": {
+          "type": "object",
+          "description": "导演的同一 Shot 连续性意图：供统一生成意图编译器读取；Python 只据此和真实引擎能力生成候选，不替导演决定艺术好坏，也不由 AI 手填 Tela 底层帧参数。",
+          "properties": {
+            "shot_type": {"type": "string", "description": "如 continuous_take / authored_cut"},
+            "visual_continuity": {"type": "string", "description": "如 uninterrupted / cut / state_anchor"},
+            "camera_continuity": {"type": "string"},
+            "performance_continuity": {"type": "string"},
+            "audio_continuity": {"type": "string"},
+            "generation_preference": {"type": "string"}
+          },
+          "additionalProperties": true
         }
       },
       "propertyNames": {
@@ -826,6 +839,7 @@
           "last_frame",
           "generation_strategy",
           "shot_execution",
+          "continuity_contract",
           "seed",
           "render_strategy",
           "window_plan"

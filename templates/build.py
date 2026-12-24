@@ -61,7 +61,9 @@ SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file", "pins"))      # 只�
 # action_previsualization 则相反：由导演母稿的 Shot 推导出来，写进 project.json 供分镜预演/门禁读，
 # 但不允许在 build-config 里手写（母稿是唯一权威）。
 # visual_dependencies 同理：导演母稿的 visual_continuity 编译成 Job 节点身份后写入，供分镜预演读。
-SCENE_BUILD_ONLY = frozenset(("shot_execution", "action_previsualization", "visual_dependencies"))
+# continuity_contract 只由统一生成意图编译器读取（高层次的“同镜连续/切镜意图”），
+# 不写进 project.json，避免变成 Runner 未消费的伪配置。
+SCENE_BUILD_ONLY = frozenset(("shot_execution", "action_previsualization", "visual_dependencies", "continuity_contract"))
 SCENE_SETTABLE = frozenset(SCENE_KEY_ORDER) - SCENE_FIXED - frozenset(("parameters",)) - SCENE_BUILD_ONLY
 OUTPUT_CLASSES = ("SaveVideo", "SaveImage", "SaveAnimatedWEBP", "SaveAnimatedPNG",
                   "SaveAUDIO", "VHS_VideoCombine")
@@ -1204,12 +1206,37 @@ def resolve_runtime(cfg: dict, scenes: list[dict]) -> dict:
     return out
 
 
+def _scene_continuity_contract(cfg: dict, sid: str) -> dict:
+    """Read high-level director continuity intent without turning it into raw frame params."""
+    sc = cfg.get("scenes") if isinstance(cfg.get("scenes"), dict) else {}
+    blocks = []
+    if isinstance(sc.get("defaults"), dict):
+        blocks.append(sc["defaults"])
+    if sc.get("from") == "list":
+        item = next((x for x in (sc.get("list") or []) if isinstance(x, dict) and str(x.get("id")) == str(sid)), None)
+        if isinstance(item, dict):
+            blocks.append(item)
+    if isinstance(sc.get("derive"), dict):
+        blocks.append(sc["derive"])
+    ov = (sc.get("overrides") or {}).get(sid)
+    if isinstance(ov, dict):
+        blocks.append(ov)
+    contract = None
+    for block in blocks:
+        value = block.get("continuity_contract")
+        if isinstance(value, dict):
+            contract = dict(value)
+    return contract or {}
+
+
 def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
     """按所选引擎给每个 Job 定 render_strategy / window_plan。
 
     - CF：single_pass 或 addguide_chain；单 Job >15 s 由当前工作流证据决定，默认拒绝。
     - Tela：≤651 帧 single_pass；更长或显式要求时 windowed_long_video。
       expected_windows 由 tools/tela_window_plan.py 计算，绝不接受手填值。
+    - continuity_contract.generation_preference 只作为高层意图读取：Python 据此确定
+      high-level strategy / 相邻同 Shot 绑定，并自动计算底层窗口/桥接参数。
     """
     engine = str(project.get("engine") or "").strip().lower()
     repo = find_skillpack_root(cfg)
@@ -1217,8 +1244,33 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
     fps = int((project.get("output") or {}).get("fps") or 24)
     transport = str((cfg.get("execution_policy") or {}).get("tela_transport") or "cli").lower()
     errs: list[str] = []
-    for sc in project.get("scenes") or []:
+    scenes = project.get("scenes") or []
+    for idx, sc in enumerate(scenes):
         sid = sc.get("id", "?")
+        contract = _scene_continuity_contract(cfg, sid)
+        pref = str(contract.get("generation_preference") or "").strip().lower()
+        visual = str(contract.get("visual_continuity") or "").strip().lower()
+        shot_type = str(contract.get("shot_type") or "").strip().lower()
+        contract_continuous = (visual in ("uninterrupted", "continuous")
+                               or shot_type in ("continuous_take", "continuous_shot"))
+        prev = scenes[idx - 1] if idx > 0 else None
+        same_prev = bool(prev and contract_continuous and sc.get("shot_id")
+                         and prev.get("shot_id") == sc.get("shot_id")
+                         and sc.get("shots", 1) == 1 and prev.get("shots", 1) == 1)
+        if pref in ("addguide_chain", "add_guide") and engine == "tela":
+            errs.append(f"段 {sid}: continuity_contract 要求 AddGuide，但 Tela 不支持；"
+                        "同一 Job 长镜头请用 windowed_long_video")
+        if pref in ("windowed_long_video", "tela_extend") and engine == "comfyui":
+            errs.append(f"段 {sid}: continuity_contract 要求 {pref}，ComfyUI 不支持；"
+                        "CF 长镜头请拆同一 Shot 的 ≤15s Job 并接通 AddGuide")
+        if not sc.get("render_strategy") and pref in ("single_pass", "windowed_long_video"):
+            if not (pref == "windowed_long_video" and engine != "tela"):
+                sc["render_strategy"] = pref
+        if pref == "tela_extend" and engine == "tela" and not sc.get("extend_from") and same_prev:
+            sc["extend_from"] = prev.get("id")
+        if pref in ("addguide_chain", "add_guide") and engine == "comfyui" and not sc.get("addguide") and same_prev:
+            sc["addguide"] = True
+            sc.setdefault("video_ref", f"segments/{prev.get('id')}.mp4")
         strategy = str(sc.get("render_strategy") or "").strip().lower()
         sec = float(sc.get("seconds") or 0)
         if "extend_from" in sc:

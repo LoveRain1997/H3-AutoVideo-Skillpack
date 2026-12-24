@@ -59,6 +59,21 @@ FORBIDDEN_SUBSTITUTES = {
     ),
 }
 
+# 执行连续性机制（与上面的五项基础能力分开）：它们描述“同一个 Shot 怎么执行”，
+# 不是跨 Job 同步 AV latent 的替身，也不能互相顶替。
+EXECUTION_MECHANISM_IDS = (
+    "single_pass",
+    "windowed_long_video",
+    "tela_extend",
+    "addguide_chain",
+)
+EXECUTION_MECHANISM_MEANING = {
+    "single_pass": "单个 Generation Window 直接生成",
+    "windowed_long_video": "Tela 同一个 Job 内部携带重叠窗口状态（video.continuity.windowed_long_video）",
+    "tela_extend": "Tela 相邻 Job 之间用媒体尾部重编码桥接（video.continuity.tela_extend）",
+    "addguide_chain": "ComfyUI 相邻 Job 之间用尾 22 帧加噪视频条件链（video.continuity.addguide_chain）",
+}
+
 # ---------------------------------------------------------------- 事实识别用的真实键名 / 类名片段
 # 只允许使用本包工作流 / 模板 / Runner 里真实存在的名字，不允许编造节点 ID。
 
@@ -487,6 +502,112 @@ def compute_capabilities(engine: str, graph: dict | None = None,
         "capabilities": caps,
         "notices": [],
     }
+
+
+def compute_execution_mechanisms(engine: str, graph: dict | None = None,
+                                 template_inputs: dict | None = None,
+                                 workflow_label: str | None = None,
+                                 transport: str = "cli",
+                                 contract: dict | None = None) -> dict:
+    """计算某个引擎/工作流的执行连续性机制（与五项基础能力分开，不混写）。
+
+    这三个机制不能互相顶替，也不等于 native_av_latent_continuation：
+    - windowed_long_video：Tela 同 Job 内窗口化；
+    - tela_extend：Tela 跨 Job 媒体尾部重编码桥接；
+    - addguide_chain：ComfyUI 跨 Job 视频条件链，必须真实接通 MiniMaxH3AddGuide。
+    """
+    engine = (engine or "comfyui").strip().lower()
+    transport = str(transport or "cli").strip().lower() or "cli"
+    caps = ((contract or {}).get("capabilities") or
+            compute_capabilities(engine, graph=graph, template_inputs=template_inputs,
+                                 workflow_label=workflow_label, transport=transport).get("capabilities") or {})
+    if engine == "tela":
+        window = caps.get("window_latent_carry") or {}
+        windowed = _cap(
+            bool(window.get("available")),
+            bool(window.get("available")) and bool(window.get("allowed")) and transport == "cli",
+            "Tela 同 Job 窗口化（tela_window_plan / window_latent_carry）",
+            list(window.get("evidence") or []),
+            window.get("reason") or ("窗口化仅支持 Tela CLI；serve 不保留请求级窗口参数"
+                                     if transport != "cli" else None),
+            "template_slot" if window.get("available") else "absent",
+        )
+        extend = _cap(
+            True, transport == "cli",
+            "Tela 跨 Job 媒体桥接（tela_window_plan.extend_plan / runner 尾部重编码）",
+            [], None if transport == "cli" else "Tela Extend 仅支持 CLI 任务；serve 不保留跨 Job 媒体桥接参数",
+            "interface_only",
+        )
+        mechanisms = {
+            "single_pass": _cap(
+                True, True, "Tela single_pass（tela_window_plan，≤单窗帧数上限）",
+                [], None, "interface_only"),
+            "windowed_long_video": windowed,
+            "tela_extend": extend,
+            "addguide_chain": _cap(
+                False, False, "ComfyUI MiniMaxH3AddGuide",
+                [], "Tela 不支持 MiniMaxH3AddGuide；跨 Job 媒体续接请用 tela_extend",
+                "absent"),
+        }
+    else:
+        addguide = _cf_addguide_mechanism(graph, workflow_label)
+        mechanisms = {
+            "single_pass": _cap(
+                True, True, "ComfyUI 单窗口（≤15 s / Job）", [], None, "interface_only"),
+            "windowed_long_video": _cap(
+                False, False, "Tela windowed_long_video", [],
+                "ComfyUI 不支持同一个 Job 内部携带重叠窗口状态；长镜头需拆 Job 并接同 Shot 链或换引擎",
+                "absent"),
+            "tela_extend": _cap(
+                False, False, "Tela tela_extend", [],
+                "tela_extend 只支持 Tela CLI，不可用于 ComfyUI", "absent"),
+            "addguide_chain": addguide,
+        }
+    return {
+        "schema_version": "execution-continuity-mechanisms/v1",
+        "engine": engine,
+        "transport": transport,
+        "workflow": workflow_label,
+        "mechanisms": mechanisms,
+        "notices": [
+            "windowed_long_video / tela_extend / addguide_chain 是三种不同执行机制，不能互相顶替；",
+            "三者都不等于跨 Job 同步 AV latent continuation（本包不做 native_av_latent_continuation）。",
+        ],
+    }
+
+
+def _cf_addguide_mechanism(graph: dict | None, workflow_label: str | None = None) -> dict:
+    """只承认真实接通到输出、且未被旁路的 MiniMaxH3AddGuide 节点。"""
+    nodes = _nodes_of(graph or {})
+    guides = [n for n in nodes if "MiniMaxH3AddGuide" in str(n.get("class") or "")]
+    if not guides:
+        return _cap(
+            False, False, "ComfyUI MiniMaxH3AddGuide", [],
+            f"{workflow_label or '当前工作流'} 没有 MiniMaxH3AddGuide 节点；"
+            "当前工作流不支持真正的连续镜头引导，不能执行 addguide_chain",
+            "absent")
+    active = [n for n in guides if n.get("mode", 0) == 0]
+    if not active:
+        return _cap(
+            False, False, "ComfyUI MiniMaxH3AddGuide",
+            [f"节点 {n['id']} 被旁路或禁用" for n in guides],
+            "MiniMaxH3AddGuide 节点存在但被旁路，不能执行 addguide_chain",
+            "node_present_unwired")
+    wired = []
+    for node in active:
+        reaches, sink = _reaches_output(graph or {}, str(node["id"]), nodes)
+        if reaches:
+            wired.append((node, sink))
+    if not wired:
+        return _cap(
+            False, False, "ComfyUI MiniMaxH3AddGuide",
+            [f"节点 {n['id']} 未接到输出" for n in active],
+            "MiniMaxH3AddGuide 节点存在但没有接到生成/输出路径，不能执行 addguide_chain",
+            "node_present_unwired")
+    evidence = [f"节点 {n['id']}（{n['class']}）→ 输出 {sink}"
+                for n, sink in wired]
+    return _cap(True, True, "ComfyUI MiniMaxH3AddGuide 视频条件链",
+                evidence, None, "wired_in_graph")
 
 
 def check_request(requested, contract: dict) -> list[dict]:

@@ -1235,6 +1235,28 @@ def _cmd_discover(args) -> int:
         return 1
 
 
+def _cmd_compile_plan(args):
+    """Compile Shot → Generation Unit → Job execution candidates from real capability facts."""
+    import generation_strategy as gs
+    try:
+        root = Path(args.project).expanduser().resolve()
+        result = gs.compile_project(root, job_id=args.job, fps=args.fps)
+        if args.out:
+            out = Path(args.out).expanduser().resolve()
+            write_json(out, result)
+            print(json.dumps({"path": str(out), "schema": result.get("schema"),
+                              "jobs": list(result.get("jobs") or {}),
+                              "unsupported": len(result.get("unsupported") or []),
+                              "summary": result.get("summary")},
+                             ensure_ascii=False, indent=2))
+        else:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except Exception as exc:
+        print(f"BLOCKED generation compilation: {exc}")
+        return 1
+
+
 def _cmd_platform(args) -> int:
     import capability_decision as cd
     import platform_readiness as pr
@@ -1289,6 +1311,13 @@ def main(argv: list[str] | None = None) -> int:
     planning.add_argument("--job")
     planning.add_argument("--write", action="store_true", help="fill missing Tela CLI draft overrides only")
     planning.set_defaults(func=_cmd_render_plan)
+    compile_plan = sub.add_parser(
+        "compile-plan", help="compile Shot -> Generation Unit -> Job execution candidates (no model run)")
+    compile_plan.add_argument("--project", required=True)
+    compile_plan.add_argument("--job")
+    compile_plan.add_argument("--fps", type=int)
+    compile_plan.add_argument("--out", help="optional path for the JSON compilation document")
+    compile_plan.set_defaults(func=_cmd_compile_plan)
     context = sub.add_parser("context", help="read-only project index or per-Job decision context")
     context.add_argument("--project", required=True)
     context.add_argument("--job", help="Actual Job ID; omit for the whole project's compact index")
