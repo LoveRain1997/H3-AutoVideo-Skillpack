@@ -220,22 +220,20 @@ Tela 是 MiniMax-H3 的另一个执行引擎：一个可执行文件加量化权
 
 ## 3. 建立任务目录
 
-推荐每个视频项目一个独立目录。把以下文件放进去：
+新工程由 `python scripts/h3av.py project create <目录> --template <route>` 建立最小骨架，只包含必要配置、提示词与素材登记；不复制公共 Python 脚本副本：
 
 ```
 my-video/
-├── run_all.py                    # 从 runner/ 复制过来
-├── project.json                  # 第 4 节生成
-├── execution-policy.json         # 从 config/ 复制
-├── requirements-runner.txt       # 从 config/ 复制
-├── requirements-asr.txt          # 从 config/ 复制（有歌词分析时）
-├── image.api.json                # 你的生图工作流
-├── video.api.json                # 你的视频工作流
-├── reference.png                 # 参考图/角色图等素材
-└── music.mp3                     # 可选
+├── project.manifest.json         # 项目身份 / 素材登记 / 用户确认
+├── task/build-config.json        # 构建配置（由 config generate 生成/核对）
+├── prompts/                      # 实际 H3 提示词
+├── task/                         # 路线创作 JSON 与配置
+├── reference/ 或 inputs/         # 实际参考素材
+├── project.json / workflow*.api.json / execution-policy.json  # h3av build 产物
+└── segments/ output/ runs/       # h3av run 产物
 ```
 
-> **重要**：`run_all.py` 用 `Path(__file__).resolve().parent` 确定基准目录。所有相对路径（素材、工作流、资产、分段）都相对于**脚本所在目录**解析，不是你敲命令时的当前目录。所以请把脚本复制到任务目录里再运行。
+> **重要**：共享 Runner 是 `runner/run_all.py`，通过 `--project-root <工程>`（或 `H3AV_PROJECT_ROOT`）显式定位工程，所有素材、工作流、日志、状态与输出都写入该工程；不需要也不允许把 `run_all.py` 复制到工程目录。命令统一用 `h3av build --project <工程>` / `h3av run --project <工程>` 或脚本显式传入 `--project-root`。
 
 ---
 
@@ -279,7 +277,7 @@ my-video/
 
 ### 4.1 推荐方式：让 AI 生成
 
-把本包作为 skill 提供给 AI，让它按 `SKILL.md`、`USER_INPUT_GUIDE.md` 和 `EXPECTED_OUTPUT.md` 的规则先生成 `task/model-plan.json` 与 `task/build-config.json`，再由构建模板落成 `project.json`。AI 会：
+把本包作为 skill 提供给 AI，让它按 `SKILL.md`、`USER_INPUT_GUIDE.md` 和 `core/quality/route-units.json` 的规则先生成 `task/model-plan.json` 与 `task/build-config.json`，再由共享 CLI 构建 `project.json`。AI 会：
 
 1. 自动读取你上传的素材和工作流 JSON，不重复问你能自动获取的信息；
 2. 判断意图（dance / drama），写进 `mode`；
@@ -528,7 +526,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 1. 提供小说文本；AI 走 `novel-to-assets`，产出角色/场景/道具资产与剧情节段（只定「演什么」，不出图像分镜）；
 2. `mode` 设为 `drama`；
 3. AI 走 `drama-director`：导演命题 → 故事/观众建模 → 表演/调度/摄影协同设计 → Scene→Shot→Job 编排（Scene 权威七轨时间轴，含声音事件），产出 `task/drama/drama-plan.json`（一个 Job 可承载一个或多个真实镜头；装不下就拆段，不压缩）。**计划写完跑 `python scripts/h3av.py check --project . --stage design`，提示词全部写完跑 `--stage prompts`**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成；创作与评审不设批准前置；
-4. 直接逐 Job 写提示词；独立评审可跑一轮、只给建议，不是写作前置；出图前可先 `python run_all.py --only-assets` 检查角色图和场景图；
+4. 直接逐 Job 写提示词；主导演先做会话内自检。独立审核只在进入实际生成前按要求用结构化证据覆盖当前目标（见 `REVIEW_POLICY.md`）；只交付提示词/局部设计时不自动套用完整生产审核链；
 5. 满意后 `python run_all.py --only-videos` 生成分段。
 
 ### 8.3 小说 + 音乐
@@ -545,7 +543,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 
 | 报错 / 现象 | 原因 | 处理 |
 |---|---|---|
-| `文件不存在：...project.json` | 脚本不在任务目录，或配置路径写错 | 把 `run_all.py` 复制到任务目录；相对路径都按脚本位置解析 |
+| `文件不存在：...project.json` | 未传项目根，或项目尚未构建 | 用 `h3av build --project <工程>` 构建，并用 `--project-root <工程>` 调用共享 Runner |
 | `映射不全：video_map.prompt / video_map.video_output` | 节点映射缺失 | 重新分析工作流，补齐 `node` 和 `field` |
 | `映射字段不存在` 并列出实际字段 | `field` 写错 | 按列出的实际字段名改 |
 | `工作流只有单参考槽（5.image），但本次给了 2 张参考图` | 槽位不够 | 在 ComfyUI 里补 `LoadImage` 槽位后重新 Export (API) |
@@ -569,7 +567,8 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 - [README.md](README.md) — 项目概览与命令速查
 - [TELA_SETUP_GUIDE.md](TELA_SETUP_GUIDE.md) — Tela 引擎：安装、权重与验证引导
 - [skills/python-script-generator/references/tela-engine.md](skills/python-script-generator/references/tela-engine.md) — Tela 路线的模板、映射与通道规则
-- [EXPECTED_OUTPUT.md](EXPECTED_OUTPUT.md) — 强制交付合同
+- [机器产物合同](core/quality/route-units.json) — 实际产物与阶段依赖（唯一机器权威）
+- [项目产物说明](core/quality/deliverables.md) — 产物职责阅读说明
 - [SKILL.md](SKILL.md) — AI 侧规则与意图路由
 - [USER_INPUT_GUIDE.md](USER_INPUT_GUIDE.md) — 用户输入向导
 - [schemas/project.schema.json](schemas/project.schema.json) — 完整配置合同
@@ -586,7 +585,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 2. 更新完整源仓库。DSH 安装按 HOST_ADAPTERS.md 核对冲突并重装，重启后用 skill-source 核对实际来源。
 3. 用 `python scripts/h3av.py task next P --json --brief` 查实际下一步。按分区命令获取 recovery 和 sources，先核对 recovery_context 原样工程要求、素材职责、历史决定及实际母稿位置；required_reads 必须补读，历史记录不等于当前验证或新的授权。用户新增的已确认硬要求更新原有 creative_context.user_requirements，不另建恢复文件。缺少或冲突的 delivery_scope 先按用户目标协调声明。只有从未选择引擎的新工程才可首次选引擎；已有工程保持原选择。
 4. 当前来源需要重登记时执行 `python scripts/h3av.py reading open --project P --stage intake --reset`，再按阶段命令继续。重登记不是语义审核。旧 engine-lock/v1 不支持原位自动转换；无法恢复当前有效锁时另建同引擎工程，复用经过核对的创作材料。不得手填虚假确认、跳过门禁或强行改引擎。
-5. 纯设计/提示词可止于对应交付；实际执行需重新检查受影响的设计与提示词摘要、能力发现/解析/决策、平台及编译回执。旧工程复制的启动脚本、build.py、run_all.py 不可冒充当前版本；有漂移按实际检查指引备份后修复。生成前重新确认实际执行授权。旧输出不因升级自动清除。
+5. 纯设计/提示词可止于对应交付；实际执行需重新检查受影响的设计与提示词摘要、能力发现/解析/决策、平台及编译回执。新架构不复制启动脚本、build.py、run_all.py 到工程；实际执行始终使用 Skillpack 当前共享脚本（显式 `--project-root`），旧工程副本不再作为执行入口。生成前重新确认实际执行授权。旧输出不因升级自动清除。
 
 开发者验证使用 `python scripts/h3av.py test`；不再使用 pytest、旧 --fast/--slow 参数或 test_impact。离线冒烟不等于真实生成或独立审核通过。
 

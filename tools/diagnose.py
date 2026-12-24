@@ -167,32 +167,35 @@ def _config_section(root: Path, build_cfg: dict | None, project: dict | None):
 
 
 def _receipts_section(root: Path, route: str):
-    out = {"prompt_audit": {}, "reading_receipt": {}, "capability_decisions": {}}
+    out = {"prompt_review": {}, "reading_receipt": {}, "capability_decisions": {}}
     basis = None
     try:
         import check_deliverables as cd
+        import review_coverage as rc
         basis = cd.audit_basis(root, route)
+        evidence = rc.evaluate_evidence(root, route, basis)
+        combined = rc.combined_audit_status(root, route, basis, evidence)
+        if evidence.get("tampered"):
+            state = "TAMPERED"
+        elif combined.get("errors"):
+            state = "BLOCKED"
+        elif combined.get("complete"):
+            state = "CURRENT"
+        elif evidence.get("records"):
+            state = "STALE"
+        else:
+            state = "MISSING"
+        out["prompt_review"] = {
+            "state": state,
+            "covered_targets": sorted((combined.get("coverage") or {}).keys()),
+            "missing_targets": combined.get("missing") or [],
+            "assurance": combined.get("assurance") or [],
+            "current_basis_sha256": basis.get("basis_sha256"),
+            "current_prompt_sha256": basis.get("prompt_sha256"),
+            "note": "Structured independent review evidence only; main-window self-check is not machine-signed.",
+        }
     except Exception as exc:
-        out["prompt_audit"] = {"state": "ERROR", "detail": str(exc)}
-    audit_path = root / "task/prompt-audit.md"
-    if audit_path.is_file():
-        text = audit_path.read_text(encoding="utf-8-sig")
-        parsed = prompt_contract.parse_audit_fields(text)
-        fields = {}
-        for label in ("审计方式", "审计对象 SHA256", "审计依据 SHA256", "G1 结论", "G2 结论", "G3 结论"):
-            if label in parsed:
-                fields[label] = parsed[label]
-        state = "CURRENT"
-        if basis:
-            if fields.get("审计对象 SHA256") != basis.get("prompt_sha256"):
-                state = "PROMPT_SHA_STALE"
-            if fields.get("审计依据 SHA256") != basis.get("basis_sha256"):
-                state = "BASIS_SHA_STALE" if state == "CURRENT" else state + "+BASIS_SHA_STALE"
-        out["prompt_audit"] = {"state": state, "fields": fields,
-                               "current_basis_sha256": (basis or {}).get("basis_sha256"),
-                               "current_prompt_sha256": (basis or {}).get("prompt_sha256")}
-    elif basis is not None:
-        out["prompt_audit"] = {"state": "MISSING"}
+        out["prompt_review"] = {"state": "ERROR", "detail": str(exc)}
     rr = _read(root / "task/reading-receipt.json")
     if isinstance(rr, dict):
         try:
@@ -358,12 +361,14 @@ def diagnose(project, stage: str = "build") -> dict:
 
     # 4. Receipts and audit staleness.
     receipts = _receipts_section(root, route)
-    pa = receipts.get("prompt_audit") or {}
+    pa = receipts.get("prompt_review") or {}
     if pa.get("state") not in ("CURRENT", "MISSING"):
-        root_causes.append({"section": "receipts", "code": "PROMPT_AUDIT_STALE", "affected": 1,
-                            "reason": f"prompt-audit state={pa.get('state')}",
-                            "repair_target": "task/prompt-audit.md + task/prompt-review-request.md",
-                            "action": "运行 audit-basis --sync 自动刷新哈希/覆盖范围；重建 review request 后由独立评审重审并记录真实结论，不伪造 PASS。"})
+        root_causes.append({"section": "receipts", "code": "PROMPT_REVIEW_STALE", "affected": 1,
+                            "reason": f"independent prompt review state={pa.get('state')}; "
+                                      f"missing={len(pa.get('missing_targets') or [])}",
+                            "repair_target": "task/reviews/prompt-review-calls/",
+                            "action": "运行 h3av review audit --project P --route R --native SESSION 重新获取独立审核；"
+                                      "提示词或设计变化后只复审真实受影响目标，不伪造 PASS。"})
     if receipts.get("reading_receipt", {}).get("state") == "STALE":
         root_causes.append({"section": "receipts", "code": "READING_RECEIPT_STALE", "affected": 1,
                             "reason": "task/reading-receipt.json contract_sha256 与当前 Skill 合同不一致",

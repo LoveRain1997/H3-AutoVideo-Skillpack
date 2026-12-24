@@ -60,25 +60,6 @@ class Production(unittest.TestCase):
                                                self.root,index,present)
         self.assertIn("asset_path_mismatch:AST-A", errors)
 
-    def test_review_invalidation(self):
-        basis = dict(review_receipt_path="task/prompt-audit.md", prompt_sha256="new",
-                     basis_sha256="same",review_targets={"a":"1","b":"2"})
-        path = self.task/"prompt-audit.md"
-        text = "审计对象 SHA256：old\n审计依据 SHA256：same\nG1 结论：PASS\nG2 结论：PASS\nG3 结论：PASS\n## G1\n## G2\n"
-        for key in ("a","b"):
-            text += "审核批次：" + json.dumps(dict(files={key:"1"},status="PASS",basis_sha256="same"))+"\n"
-        path.write_text(text,encoding="utf8")
-        self.assertEqual(review.sync_pending(self.root,basis)["invalidated_files"],["b"])
-        current = path.read_text(encoding="utf8")
-        self.assertIn("G1 结论：PASS",current)
-        self.assertIn("G3 结论：NOT_RUN",current)
-        self.assertEqual(current.count('"status": "NOT_RUN"'),1)
-        review.sync_pending(self.root,basis)
-        self.assertEqual(current,path.read_text(encoding="utf8"))
-        basis["basis_sha256"]="changed"
-        self.assertTrue(review.sync_pending(self.root,basis)["design_changed"])
-        self.assertNotIn("PASS",path.read_text(encoding="utf8"))
-
     def test_partial(self):
         jobs=[{"id":"A"},{"id":"B"}]
         cfg=dict(scenes=jobs)

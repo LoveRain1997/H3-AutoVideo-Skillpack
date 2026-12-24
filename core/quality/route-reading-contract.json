@@ -81,10 +81,6 @@
           "why": "提示词九项内部结构"
         },
         {
-          "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
-          "why": "完整动作库原文；舞蹈路线禁止用目录或摘要代替"
-        },
-        {
           "path": "dance-quality-system/README.md",
           "why": "舞蹈质量系统入口、目录用途、产物 Schema、catalog/自检/合同检查命令与限制；普通舞蹈任务只读入口，改质量规则时再按任务读取对应 schema/脚本/测试"
         }
@@ -254,7 +250,9 @@
     ],
     "detail_sources": {
       "core/quality/prompt-self-audit.md": [
-        {"path": "core/quality/prompt-repair.md"}
+        {
+          "path": "core/quality/prompt-repair.md"
+        }
       ],
       "skills/h3-multimodal-prompt/SKILL.md": [
         {
@@ -506,14 +504,33 @@
       ]
     },
     "lookup_only": {
-      "skills/music-analysis/SKILL.md": ["design"],
-      "skills/dance-choreography/SKILL.md": ["design"],
-      "skills/h3-camera-director/SKILL.md": ["design"],
-      "skills/reference-mapper/SKILL.md": ["design"],
-      "dance-quality-system/README.md": ["design"],
-      "core/quality/deliverables.md": ["prompts", "build", "preflight"],
-      "REVIEW_POLICY.md": ["build", "preflight"],
-      "IMAGE_GEN.md": ["build"],
+      "skills/music-analysis/SKILL.md": [
+        "design"
+      ],
+      "skills/dance-choreography/SKILL.md": [
+        "design"
+      ],
+      "skills/h3-camera-director/SKILL.md": [
+        "design"
+      ],
+      "skills/reference-mapper/SKILL.md": [
+        "design"
+      ],
+      "dance-quality-system/README.md": [
+        "design"
+      ],
+      "core/quality/deliverables.md": [
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "REVIEW_POLICY.md": [
+        "build",
+        "preflight"
+      ],
+      "IMAGE_GEN.md": [
+        "build"
+      ],
       "USER_INPUT_GUIDE.md": [
         "intake",
         "design"
@@ -659,8 +676,12 @@
         "purpose": "L3 案例层（默认隔离）：武打/特效/特摄参考提示词与巨神高达语料索引；仅在项目 knowledge_policy.select 显式选择后可检索与引用，不进入默认导航"
       },
       "dance_vfx": {
-        "routes": ["dance"],
-        "files": ["references/film-directing-knowledge/DANCE-VFX.md"],
+        "routes": [
+          "dance"
+        ],
+        "files": [
+          "references/film-directing-knowledge/DANCE-VFX.md"
+        ],
         "purpose": "仅在舞蹈明确授权特效时按需检索：非武打特效的因果、形态、生命周期、摄影曝光与风险试演；无特效不读取，不改变人物/场景权威"
       },
       "combat": {
@@ -1335,19 +1356,31 @@
         "layer": "L2",
         "title": "舞蹈特效",
         "capability": "舞蹈特效的触发、消退、曝光与动作可读性",
-        "routes": ["dance"],
+        "routes": [
+          "dance"
+        ],
         "status": "packaged",
         "style": false,
-        "paths": [{"path": "references/film-directing-knowledge/DANCE-VFX.md"}],
-        "load_when": ["项目明确选择舞蹈特效"],
-        "exclude_when": ["未授权特效或明确无特效"],
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/DANCE-VFX.md"
+          }
+        ],
+        "load_when": [
+          "项目明确选择舞蹈特效"
+        ],
+        "exclude_when": [
+          "未授权特效或明确无特效"
+        ],
         "requires": []
       },
       "L2.high_speed_camera": {
         "layer": "L2",
         "title": "高速摄影与目标重新捕捉",
         "evidence": "candidate_mechanism",
-        "counterexample": ["无方向依据地甩镜，遮挡结束后主体复位或镜像换边"],
+        "counterexample": [
+          "无方向依据地甩镜，遮挡结束后主体复位或镜像换边"
+        ],
         "capability": "Tracking Burst、Whip Pan、Impact Cut、Camera Lag、Reacquisition、Speed Contrast 等高速运动摄影选择",
         "routes": [
           "dance",
@@ -1402,7 +1435,9 @@
         "layer": "L2",
         "title": "Moving Hero 动态 Hero 设计",
         "evidence": "candidate_mechanism",
-        "counterexample": ["把所有高潮变成停步摆拍，或为突出背景把运动主体缩成不可读的点"],
+        "counterexample": [
+          "把所有高潮变成停步摆拍，或为突出背景把运动主体缩成不可读的点"
+        ],
         "capability": "运动中完成高潮构图；摄影机不必停，但保留脸、轮廓或动作峰值锚点与运动触发",
         "routes": [
           "dance",
@@ -2010,7 +2045,9 @@
         "case": true,
         "title": "巨神高达提示词语料索引",
         "evidence": "prompt_text_only",
-        "counterexample": ["将案例建筑占比、机械结构、冲击帧数或尾部余量固定到普通镜头"],
+        "counterexample": [
+          "将案例建筑占比、机械结构、冲击帧数或尾部余量固定到普通镜头"
+        ],
         "capability": "63 条 Ref2VA 的机制索引：Look Block、参考清障、尺度/数量锁、逐镜标签块、受击与环境账本",
         "routes": [
           "dance",

@@ -45,7 +45,7 @@
 <!-- section:end -->
 
 <!-- section:packet_receipt -->
-回执正文使用：`ARTISTIC VERDICT`、`MAJOR PROBLEMS`、`WEAK MOMENTS`、`MISSED OPPORTUNITIES`、`CREATIVE ALTERNATIVES`、`FINAL DECISION`。每个阻断问题写位置、问题、艺术损害、观众体验、最小修改和根因层；只有 BLOCKER/MAJOR 阻断。没有实质问题可以直接写“整体成立，无需修改”，不要为了凑数增加建议。
+评审结论直接返回当前会话/结构化响应，不默认写入 Markdown 报告文件。艺术判断正文使用：`ARTISTIC VERDICT`、`MAJOR PROBLEMS`、`WEAK MOMENTS`、`MISSED OPPORTUNITIES`、`CREATIVE ALTERNATIVES`、`FINAL DECISION`。每个阻断问题写位置、问题、艺术损害、观众体验、最小修改和根因层；只有 BLOCKER/MAJOR 阻断。没有实质问题可以直接写“整体成立，无需修改”，不要为了凑数增加建议。
 <!-- section:end -->
 
 <!-- section:packet_self_contained -->
@@ -65,9 +65,5 @@
 <!-- section:end -->
 
 <!-- section:packet_galgame_receipt -->
-G10 正式审核回执要求（仍写 task/art-review.md）：
-审计方式：实际方式 HOST_SUBAGENT / HOST_SESSION / HOST_INDEPENDENT(兼容) / SELF_REVIEW（仅允许降级的路线）
-G10 结论：实际 PASS / FIX / BLOCK / PARTIAL / NOT_RUN / UNVERIFIED
-## G10 — Semantic Review
-逐批写 审核批次：{"files":{"实际路径":"当前 SHA256"},"status":"实际状态","basis_sha256":"本次审计依据 SHA256"}，下一行起写真实判断依据。不要仅复制目标清单；PASS 必须实际审查全部目标。
+Galgame 独立评议直接返回当前会话或结构化审核响应，不写入 task/art-review.md。请给出总体艺术判断、分支/人物/场景一致性问题与最小修改建议；只有 BLOCKER 或达到阻断标准的 MAJOR 阻断受影响目标。主导演自检与机器合同由主窗口另行负责。
 <!-- section:end -->

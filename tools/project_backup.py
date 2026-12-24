@@ -38,7 +38,7 @@ ROOT_FILES = (
     "project.json", "project.tela.json", "engine-views.json",
     "parameter-snapshot.json", "parameter-catalog.json", "model-catalog.json",
     "reference-resolution.json", "reference-map.json", "execution-policy.json",
-    "video-job-spec.json", "workflow-capability.md", "NEXT_STEPS.md",
+    "video-job-spec.json", "workflow-capability.md",
     "run_all.py", "一键启动.bat", "H3AutoVideo.bat",
 )
 WEIGHT_SUFFIXES = (".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".onnx",

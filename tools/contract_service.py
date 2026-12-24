@@ -31,10 +31,6 @@ STAGE_BY_SCOPE = {"design_only": "design", "prompts": "prompts",
 TEMPLATES = {
     ("dance", "dance_composition"): "dance-quality-system/templates/composition.template.json",
     ("dance", "storyboard"): "dance-quality-system/templates/storyboard.template.json",
-    ("dance", "prompt_audit"): "templates/prompt-audit.template.md",
-    ("drama", "prompt_audit"): "templates/prompt-audit.template.md",
-    ("motion_transfer", "prompt_audit"): "templates/prompt-audit.template.md",
-    ("galgame", "art_review"): "templates/prompt-audit.template.md",
 }
 
 
@@ -191,8 +187,8 @@ def _context_fields(root: Path, route: str, scope: str, facts: dict) -> dict:
     return {
         "task": {"route": route, "task_type": task_type, "delivery_scope": scope},
         "sources": {"has_user_reference_material": bool(has_images)},
-        "review": {"ran": (root / "task/prompt-audit.md").is_file()
-                   or (root / "task/art-review.md").is_file()},
+        "review": {"ran": (root / "task/reviews/receipt.json").is_file()
+                   or any((root / "task/reviews/prompt-review-calls").glob("*.json"))},
         "capability": {"claims_verified": bool(claims)},
         "shared_core": {"used": shared},
         "canon": {"registration_required": shared or (root / "task/drama/canon").exists()},

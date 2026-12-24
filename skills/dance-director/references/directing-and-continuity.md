@@ -135,7 +135,7 @@
 | 知识缺口 | 补 catalog / reference / 反例 | `catalogs/` + `references/` |
 | 一次性艺术选择 | 只写项目 decision，不进 skill | 项目 `task/` |
 
-经验上收写在 `art-review.md` 末节「经验上收」：一条写三样——发现的问题、动哪个文件、怎么改；至少有一条真的能改 skill，确实没有就写一句「本轮没有可上收的经验」。**评审负责发现“这一版哪里不对”，经验升级负责让同类错误下一次被机器先拦住。** 不另建 `art-review-upgrade.json`。
+艺术评审与每次实际执行的经验只用于当次修复方向；可迁移经验写入对应 Skill/工程决策，不在项目里维护 `art-review.md` 或 `art-review-upgrade.json` 报告。
 
 **工具自检（只给改 checker / schema / rules / 模板时用）**：改这些工具文件时先跑确定性自检，失败就修工具；它与创作流程无关，不进入合同检查，也不阻止写提示词或艺术审阅：
 
@@ -147,15 +147,14 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py --quick
 python -I -X utf8 -B dance-quality-system/selfcheck.py
 ```
 
-**艺术审阅的用户选择（可跳过，留痕即可）**：用户可以对某个版本说“这轮不用读”，只在明确表达时生效。不写豁免文件、不给 checker 传豁免参数；跳过与不跳过都只是记录，记在项目 `task/art-review.md` 的首行即可。跳过不等于通过，也不得补造任何审核结论。
+**艺术审阅的用户选择**：用户可明确说本轮只看创作、不做独立评审；跳过不等于通过，记录在当前会话即可，不写豁免文件或审核 Markdown。实际生成仍按 `REVIEW_POLICY.md` 判断所需审核范围。
 
-**艺术审核（可选独立层）**：一个人、一次、把全片当一支 MV 读完，没参与导演、编舞和写提示词。投喂包（由 `build_review_request.py` 生成，一份自足）给足：**导演审核边界**（`core/quality/director-stand.md`，按项目意图加载，是判断边界而不是固定题面）+ **导演构思**（`task/art-direction.json`，导演原本想让观众看到什么）+ **镜头时间轴**（`task/storyboard.json`，分镜与剪辑设计）+ **参考权责表**（`task/reference-map.json`）+ **全片提示词**（`prompts/` 全部段落，评审对象）+ **`task/cuts_manifest.json` 原文**（段界、`beats`、`accent`、`lyric_events`，判节奏与音乐对照的事实依据）。审核者要能对照「导演想做什么 → 镜头怎么设计的 → 提示词写成了什么」，只看提示词文字只能判写得好不好，判不了设计有没有落实。回执固定 `task/art-review.md`：首行写“第几轮 / 被审的是哪一版提示词”，主体按项目意图驱动的检查边界逐项写，结尾一张清单（第X段 ／ 引用原句 ／ 哪里不对 ／ 改成什么方向），一次列完，末句一句判断。写提示词的 AI 照单一次改完，不返工、不拆轮次；报告不加哈希、不加分数、不加等级。艺术审核是可选独立层，不替代 G1/G2/G3 或最终成片验收。
+**艺术审核（可选独立层）**：一个人、一次、把全片当一支 MV 读完，未参与导演、编舞和写提示词。用 `build_review_request.py --route dance --project <项目>` 动态输出自足投喂包到 stdout（不写 `task/review-request.md`）：导演审核边界、导演构思、镜头时间轴、导演构思与设计依据、当前提示词全文；评审结论直接返回会话或结构化审核证据，不把结果写进 `task/art-review.md`。
 
 **为什么艺术审核要换人**：合同检查只证明结构、引用、时间自洽，它说不出“这段舞好不好看”。写提示词的人会把自己的选择当标准，也会顺手为过门禁调词；换个没参与的人从头看一遍，才能对“动作是否成立、是否好看”负责。这件事靠流程安排，不靠分数证明。
 
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
-`dance-composition.json`（编排唯一源）、`storyboard.json`（镜头时间轴唯一源）、`art-direction.json`（导演构思唯一源）、`art-review.md`（艺术审核回执）、
-`knowledge_trace.json`（来源证据）。提示词的格式与合同问题看 `python scripts/h3av.py check` 的工具输出（每条 ERROR 带 Path/Reason/Action）；作品是否成立看 `task/art-review.md`，不写 `prompt_audit.json`。
+`dance-composition.json`（编排唯一源）、`storyboard.json`（镜头时间轴唯一源）、`art-direction.json`（导演构思唯一源）、独立审核证据（`task/reviews/prompt-review-calls/`，G1 自检留在会话）、`knowledge_trace.json`（来源证据）。提示词格式与合同看 `python scripts/h3av.py check`（ERROR 自带 Path/Reason/Action）；作品是否成立看主导演自检、独立审核与用户判断，不写 `prompt_audit.json` 或 `art-review.md`。
 
 **创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、普通参考图 / AddGuide 的路线选择、视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；`not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。没有这份记录只说明导演没有留下「想过」的证据，评审可以据此提问；它不影响写提示词。
 其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。

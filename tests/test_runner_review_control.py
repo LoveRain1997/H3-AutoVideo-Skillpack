@@ -157,25 +157,6 @@ class ConfigIdentityTests(unittest.TestCase):
             self.assertEqual(cfg["scenes"]["overrides"]["SEG01"]["audio_file"], "a.wav")
 
 
-class ReviewMigrationTests(unittest.TestCase):
-    def test_mechanical_change_does_not_hide_unclassified_basis_change(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "task").mkdir()
-            audit = root / "task/prompt-audit.md"
-            audit.write_text(
-                "# 提示词审核\n审计依据 SHA256：b1\n审计对象 SHA256：p1\n"
-                "设计依据 SHA256：d1\n审核规则 SHA256：r1\n请求包格式 SHA256：f1\n## G1\n",
-                encoding="utf-8")
-            basis = {"route": "dance", "basis_sha256": "b2", "prompt_sha256": "p1",
-                     "basis_components": {"design_sha256": "d1", "review_rules_sha256": "r1",
-                                          "request_format_sha256": "f2"}}
-            decision = rc.migration_decision(root, basis)
-            self.assertEqual(decision["status"], "REVIEW_REQUIRED")
-            self.assertIn("request_format_changed", decision["mechanical"])
-            self.assertIn("unclassified_basis_change", decision["semantic"])
-
-
 class IncrementalCycleTests(unittest.TestCase):
     def test_no_shared_execution_cache(self):
         tools = Path(__file__).resolve().parents[1] / "tools"
@@ -236,22 +217,6 @@ class IncrementalCycleTests(unittest.TestCase):
                 self.assertEqual(recorded, ["preflight"])
                 self.assertEqual(check.call_count, 1)
                 self.assertEqual(read.call_count, 1)
-
-    def test_audit_uses_one_prompt_digest(self):
-        import check_deliverables as cd
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            path = root / "task/prompt-audit.md"
-            path.parent.mkdir()
-            path.write_text("NOT_RUN", encoding="utf-8")
-            with patch.object(cd, "prompt_set_digest", wraps=cd.prompt_set_digest) as digest, \
-                    patch.object(cd, "audit_basis", wraps=cd.audit_basis) as basis:
-                res = cd.Result()
-                cd._check_prompt_audit(path, res, root=root, route="dance")
-                basis.assert_called_once()
-                digest.assert_called_once()
-                self.assertTrue(res.errors)
-                self.assertNotIn("E_PROMPT_AUDIT_BASIS_UNAVAILABLE", [e["code"] for e in res.errors])
 
     def test_review_projection_and_effective_tela_model(self):
         import check_deliverables as cd

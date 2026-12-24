@@ -13,10 +13,11 @@ artifacts are required for the current delivery scope, who produces them, how
 many there must be, whether derived files are fresh, and which files are
 forbidden. It verifies deterministic facts only - existence, counts, JSON
 schema, references, hashes. Directing quality, semantic consistency and
-provenance prose stay with the AI audit and the independent review.  For
-dance/drama/motion_transfer, `task/prompt-audit.md` is checked structurally:
-G1/G2/G3 headings, audit target/basis, and PASS verdicts; the gate never scores
-the audit or scans art/camera keywords.
+provenance prose stay with the main director's self-check and independent
+review. For dance/drama, build/generate scopes verify that structured independent
+review evidence covers every current review target with matching basis and
+dependency fingerprints; no Markdown audit report is a gate artifact and the
+gate never scores art/camera wording.
 
 States: NOT_APPLICABLE / MISSING / PRESENT / VALID / STALE / BLOCKED.
 Outcome (contract-protocol.md): CONTRACT_PASS (exit 0) / CONTRACT_BLOCKED (1) /
@@ -453,11 +454,10 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "target_dependencies": target_dependencies,
             "review_job_inputs": execution,
             **({f"{route}_review": review} if review is not None else {}),
-            "review_receipt_path": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
             "material_read_plan": material_read_plan,
             "adopted_motion_read_plan": adopted_motion_read_plan,
-            "note": "Freshness snapshot only; matching hashes do not prove G1/G2/G3 were performed. "
-                    "director_intent_sha256 binds the review to the declared top-director intent; "
+            "note": "Freshness snapshot only; matching hashes do not prove review was performed. "
+                    "director_intent_sha256 binds review evidence to the declared top-director intent; "
                     "changing the intent invalidates old review receipts. "
                     "For source fidelity, read the original applicable text in material_read_plan; "
                     "a path/hash or derived design is not the original, and binary evidence is not observed media."}
@@ -700,12 +700,8 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         res.add("review_receipt", "BLOCKED",
                 f"{err.get('code')}: {err.get('message')}",
                 err.get("code") or rr.INVALID_REVIEW, error=True)
-    # A validated receipt is authoritative.  Historical projects without a
-    # receipt keep the old art-review.md fallback; once a receipt exists but is
-    # invalid, the fallback is not allowed to turn it green.
-    has_receipt = (root / rr.RECEIPT_REL).is_file()
-    ctx["review_ran"] = review_block["state"] == "REVIEWED" or (
-        not has_receipt and (root / "task" / "art-review.md").is_file())
+    # Only a validated structured receipt counts; legacy art-review.md is not a fallback.
+    ctx["review_ran"] = review_block["state"] == "REVIEWED"
 
     plan_doc = None
     if route == "drama":
@@ -848,9 +844,6 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 res.add(aid, "MISSING", f"required by scope {scope}: {spec}",
                         "E_ARTIFACT_MISSING", error=True)
             continue
-        if aid == "prompt_audit":
-            _check_prompt_audit(root / spec, res, root=root, route=route,
-                                context_result=context_result, reading_issues=reading_issues)
         schema = entry.get("schema")
         if schema and (root / spec).is_file() and spec.endswith(".json"):
             st, schema_errors = schema_check(root / spec, schema)
@@ -870,9 +863,13 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         else:
             res.add(aid, "PRESENT", spec)
 
-    if route == "galgame" and scope in ("build", "generate") and not series_root:
-        for issue in review_execution_errors(root, route):
-            res.add("art_review", "BLOCKED", issue["reason"], issue["code"], error=True)
+    if not series_root:
+        if route in rc.INDEPENDENT_VIDEO_ROUTES and scope in ("build", "generate"):
+            _check_prompt_audit(root, res, route=route, context_result=context_result,
+                                reading_issues=reading_issues)
+        else:
+            res.add("prompt_audit", "NOT_APPLICABLE",
+                    "当前交付范围/路线不要求完整生产审核链；独立审核证据仅在需要时由复核入口检查")
 
     declared_scope = ctx.get("delivery_scope") or scope
     preview_required = scope == "generate" or (scope == "build" and declared_scope == "generate")
@@ -939,7 +936,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     # task/reviews/receipt.json (or an explicit user skip) is the only proof that
     # someone looked at the picture; prompt/contract PASS cannot stand in for it.
     if final_stage and route != "galgame":
-        # Galgame 的最终审核由 G10（task/art-review.md）承担，不要求视频成片回执。
+        # Galgame 不要求视频成片回执；其艺术自查在会话中完成，不落盘报告门禁。
         if route == "drama" and (root/"task/edit/edit-plan.json").exists():
             import edit_plan
             try:
@@ -1096,307 +1093,78 @@ def _check_galgame_story_master(root: Path, res: Result) -> None:
                 "GALGAME_STORY_MASTER_MISSING", error=True)
 
 
-def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
-                        route: str | None = None, context_result=None, reading_issues=None) -> None:
-    """Structural check for the G1/G2/G3 receipt, not an art judgment.
+def _check_prompt_audit(root: Path, res: Result, *, route: str, context_result=None,
+                        reading_issues=None) -> None:
+    """Validate independent prompt-review coverage from structured evidence.
 
-    The receipt is a markdown file because the audit is prose.  The gate can
-    only verify that the three audit chapters exist, the target/basis are
-    stated, and each verdict is PASS.  It never scores the audit or scans
-    camera words.
-
-    结构和当前提示词集合摘要不能证明审核实际发生。v2 另核对阶段来源，
-    不要求自填 DONE 台账。
-    语义审核范围、问题、修复和证据由实际审核记录承担；自审不等于独立批准。
+    No Markdown audit report is a gate artifact.  The main director's self-check
+    happens in the session; independent review results live in the immutable
+    records under task/reviews/prompt-review-calls/ and are evaluated against
+    the current review targets and dependency fingerprints.  Missing or
+    non-PASS coverage is reported honestly; it is never turned into PASS.
     """
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        res.add("prompt_audit", "BLOCKED", f"cannot read {path.name}: {exc}",
-                "E_PROMPT_AUDIT_UNREADABLE", error=True)
+    if route not in rc.INDEPENDENT_VIDEO_ROUTES:
+        res.add("prompt_audit", "NOT_APPLICABLE",
+                "route policy does not require an independent prompt-review gate")
         return
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    header = text.split("## G2", 1)[0]
-
-    headings = {
-        "G1": r"(?m)^##\s+G1\s*[-—–]\s*Design Readiness\s*$",
-        "G2": r"(?m)^##\s+G2\s*[-—–]\s*Batch Prompt Integrity\s*$",
-        "G3": r"(?m)^##\s+G3\s*[-—–]\s*Whole-Work Consistency\s*$",
-    }
-    sections = rc.sections(text, headings)
-    for label, pattern in headings.items():
-        if not re.search(pattern, text):
-            title = {"G1": "Design Readiness", "G2": "Batch Prompt Integrity",
-                     "G3": "Whole-Work Consistency"}[label]
-            res.add("prompt_audit", "BLOCKED",
-                    f"missing heading for {label}: expected '## {label} — {title}'",
-                    f"E_PROMPT_AUDIT_{label}_MISSING", error=True)
-
-    def is_placeholder(value: str | None) -> bool:
-        if value is None:
-            return False
-        s = value.strip().strip("*` ").strip()
-        return bool(s) and s.startswith("<") and s.endswith(">")
-
-    audit_fields = prompt_contract.parse_audit_fields(header)
-
-    def field_value(name: str) -> str | None:
-        return audit_fields.get(name)
-
-    def verdict(label: str) -> str | None:
-        return audit_fields.get(label)
-
-    basis = basis_error = None
-    if root is not None and route in ("dance", "drama", "motion_transfer"):
-        try:
-            basis = audit_basis(root, route, context_result=context_result)
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            basis_error = str(exc)
-    evidence_state = None
-    if root is not None and route in rc.INDEPENDENT_VIDEO_ROUTES and basis is not None:
-        try:
-            evidence_state = rc.evaluate_evidence(root, route, basis)
-        except (OSError, ValueError, TypeError, KeyError, AttributeError):
-            evidence_state = None
-    historical_bases = evidence_state.get("historical_bases") if evidence_state else None
-    for issue in rc.video_section_errors(sections, root or path.parent.parent, route,
-                                         basis_sha256=field_value("审计依据 SHA256"),
-                                         historical_bases=historical_bases):
-        res.add("prompt_audit", "BLOCKED", issue["reason"], issue["code"], error=True)
-
-    for name in ("审计对象", "审计依据"):
-        value = field_value(name)
-        if is_placeholder(value):
-            res.add("prompt_audit", "BLOCKED",
-                    f"{name} is still a template placeholder; replace it with the actual audit basis",
-                    "E_PROMPT_AUDIT_FIELD_PLACEHOLDER", error=True)
-        elif not value:
-            res.add("prompt_audit", "BLOCKED",
-                    f"missing or empty {name}",
-                    "E_PROMPT_AUDIT_FIELD_MISSING", error=True)
-
-    digest = basis["prompt_sha256"] if basis is not None else prompt_set_digest(path.parent.parent, route)
-    recorded_digest = field_value("审计对象 SHA256")
-    if digest:
-        if is_placeholder(recorded_digest):
-            res.add("prompt_audit", "BLOCKED",
-                    "审计对象 SHA256 还是模板占位符；用 h3av 输出或实际哈希替换",
-                    "E_PROMPT_AUDIT_DIGEST_PLACEHOLDER", error=True)
-        elif not recorded_digest:
-            res.add("prompt_audit", "BLOCKED",
-                    "missing 审计对象 SHA256; the receipt must be bound to the current prompt set",
-                    "E_PROMPT_AUDIT_DIGEST_MISSING", error=True)
-        elif recorded_digest.strip().strip("*` ").lower() != digest:
-            res.add("prompt_audit", "BLOCKED",
-                    "审计对象 SHA256 does not match the current prompts; the audit is stale",
-                    "E_PROMPT_AUDIT_DIGEST_MISMATCH", error=True)
-
-    if basis_error is not None:
-        res.add("prompt_audit", "BLOCKED", f"audit basis unavailable: {basis_error}",
+    try:
+        basis = audit_basis(root, route, context_result=context_result)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        res.add("prompt_audit", "BLOCKED", f"audit basis unavailable: {exc}",
                 "E_PROMPT_AUDIT_BASIS_UNAVAILABLE", error=True)
-    if basis is not None:
-        recorded_basis = field_value("审计依据 SHA256")
-        if not recorded_basis or is_placeholder(recorded_basis):
-            res.add("prompt_audit", "STALE",
-                    "missing 审计依据 SHA256; run audit-basis and review the actual design inputs before recording PASS",
-                    "E_PROMPT_AUDIT_BASIS_MISSING", error=True)
-        elif recorded_basis.strip().strip("*` ").lower() != basis["basis_sha256"]:
-            complete_evidence = False
-            if evidence_state and not evidence_state.get("tampered"):
-                complete_evidence = bool(rc.combined_audit_status(
-                    root, route, basis, evidence_state).get("complete"))
-            if not complete_evidence:
-                res.add("prompt_audit", "STALE",
-                        "审计依据 SHA256 differs from current design/material evidence; review affected G1/G2/G3 again",
-                        "E_PROMPT_AUDIT_BASIS_MISMATCH", error=True)
-
-    mode = field_value("审计方式")
-    independent_modes = {"HOST_SUBAGENT", "HOST_SESSION", "HOST_INDEPENDENT",
-                         "EXTERNAL_EXPLICIT"}
-    modes = independent_modes | {"SELF_REVIEW"}
-    if not mode or mode.strip().strip("*` ") not in modes:
-        res.add("prompt_audit", "BLOCKED", "unrecognized audit mode; record actual review actor",
-                "E_PROMPT_AUDIT_MODE_UNKNOWN", error=True)
-    else:
-        # Legacy receipts never acquire an independent-review claim by absence.
-        actual_mode = mode.strip().strip("*` ") if mode else "LEGACY_UNCLASSIFIED"
-        res.fact("prompt_audit_mode", actual_mode)
-        call = field_value("评审调用")
-        recorded_req_hash = field_value("评审请求 SHA256")
-        if actual_mode in independent_modes:
-            if not call or is_placeholder(call) or call.strip().upper() in {"NOT_RUN", "NO_CALL_RECORDED", "UNVERIFIED", "SELF_REVIEW", "N/A"} or not recorded_req_hash or is_placeholder(recorded_req_hash):
-                res.fact("prompt_review_evidence", "NOT_RUN" if not call or call == "NOT_RUN" else "UNVERIFIED")
-                if route in rc.INDEPENDENT_VIDEO_ROUTES:
-                    res.add("prompt_audit", "BLOCKED",
-                            "缺少评审调用和 task/prompt-review-request.md 的评审请求 SHA256；"
-                            "无法调用独立审查者时 G2/G3 记 NOT_RUN，已审但独立性无法验证记 UNVERIFIED",
-                            "E_PROMPT_AUDIT_REQUEST_REQUIRED", error=True)
-                else:
-                    res.add("prompt_audit", "PRESENT",
-                            "独立方式缺少评审调用/请求哈希，独立性未验证（NOT_ATTESTED）",
-                            "N_PROMPT_AUDIT_INDEPENDENCE_UNVERIFIED")
-            else:
-                import review_receipt
-                packet = ccr.safe_read(root, "task/prompt-review-request.md") if root else {}
-                ledger_used = bool(evidence_state and evidence_state.get("records"))
-                if ledger_used and basis is not None:
-                    combined = rc.combined_audit_status(root, route, basis, evidence_state)
-                    for err in combined.get("errors") or []:
-                        res.add("prompt_audit", "BLOCKED", err["reason"], err["code"], error=True)
-                    if evidence_state.get("tampered"):
-                        res.add("prompt_audit", "BLOCKED",
-                                "独立审核证据被篡改或结构无效，拒绝组合进最终审核",
-                                "E_PROMPT_AUDIT_EVIDENCE_TAMPERED", error=True)
-                    packet_ok = False
-                    try:
-                        packet_doc = json.loads(packet["data"].decode("utf-8-sig")) if packet.get("ok") else {}
-                        packet_ok = packet_doc.get("call_id") == call
-                    except (TypeError, ValueError, UnicodeDecodeError, AttributeError):
-                        packet_ok = False
-                    latest = next((row for row in evidence_state.get("verified_calls") or []
-                                   if row.get("call_id") == call), None)
-                    receipt_ok = False
-                    if packet_ok and latest is not None and not evidence_state.get("tampered"):
-                        g2_header = (verdict("G2") or "").strip("*` ").upper()
-                        g3_header = (verdict("G3") or "").strip("*` ").upper()
-                        g3_expected = (latest["response"].get("g3") or "").strip() + "\n\n" + review_receipt.RECHECK
-                        batches = []
-                        for line in sections.get("G2", "").splitlines():
-                            if line.startswith("审核批次："):
-                                try:
-                                    batches.append(json.loads(line.split("：", 1)[1]))
-                                except (ValueError, IndexError):
-                                    pass
-                        expected_batches = []
-                        for call_row in evidence_state.get("verified_calls") or []:
-                            valid = list(call_row.get("valid_targets") or [])
-                            if not valid:
-                                continue
-                            req = call_row.get("request") or {}
-                            req_targets = req.get("review_targets") or {}
-                            resp = call_row.get("response") or {}
-                            batch_status = ("PASS" if isinstance(resp.get("g2_targets"), dict)
-                                            and all(resp["g2_targets"].get(p) == "PASS" for p in valid)
-                                            else resp.get("g2_status"))
-                            expected_batches.append({
-                                "call_id": call_row.get("call_id"),
-                                "files": {p: req_targets[p] for p in valid},
-                                "status": batch_status,
-                                "basis_sha256": req.get("basis_sha256"),
-                                "review_mode": req.get("review_mode"),
-                            })
-                        if latest is not None and not any(
-                                row.get("call_id") == latest.get("call_id") for row in expected_batches):
-                            req = latest.get("request") or {}
-                            req_targets = req.get("review_targets") or {}
-                            expected_batches.append({
-                                "call_id": latest.get("call_id"),
-                                "files": {p: req_targets[p] for p in
-                                          (latest["response"].get("g2_coverage") or [])},
-                                "status": latest["response"].get("g2_status"),
-                                "basis_sha256": basis.get("basis_sha256"),
-                                "review_mode": req.get("review_mode"),
-                            })
-                        batch_keys = ("call_id", "files", "status", "basis_sha256", "review_mode")
-                        actual_batches = sorted(
-                            (json.dumps({k: row.get(k) for k in batch_keys}, ensure_ascii=False,
-                                        sort_keys=True) for row in batches if isinstance(row, dict)))
-                        wanted_batches = sorted(
-                            json.dumps(row, ensure_ascii=False, sort_keys=True) for row in expected_batches)
-                        prose_ok = actual_batches == wanted_batches
-                        for call_row in evidence_state.get("verified_calls") or []:
-                            if not call_row.get("valid_targets"):
-                                continue
-                            signed_g2 = call_row["response"].get("g2", "").strip()
-                            if not signed_g2 or signed_g2 not in sections.get("G2", ""):
-                                prose_ok = False
-                                break
-                        res.fact("prompt_review_assurance", latest.get("assurance"))
-                        receipt_ok = (
-                            packet_doc == latest["request"]
-                            and latest["response"].get("review_mode") == actual_mode
-                            and latest["response"].get("g2_status") == g2_header
-                            and latest["response"].get("g3_status") == g3_header
-                            and sections.get("G3", "") == g3_expected
-                            and prose_ok)
-                    if not receipt_ok and latest is not None and not evidence_state.get("tampered"):
-                        res.add("prompt_audit", "BLOCKED",
-                                "当前回执未保留最新审核证据的原始评语/批次/结论（疑似篡改或未同步），拒绝放行",
-                                "E_PROMPT_AUDIT_EVIDENCE_TAMPERED", error=True)
-                    verified = bool(receipt_ok and combined.get("complete")
-                                    and not evidence_state.get("tampered"))
-                else:
-                    verified = packet.get("ok") and review_receipt.verified_audit(
-                        packet["data"], sections, call, field_value("宿主签名"), verdict("G2"), verdict("G3"), actual_mode)
-                res.fact("prompt_audit_independence", "INDEPENDENT_REVIEW" if verified else "RECORDED_NOT_ATTESTED")
-                res.fact("prompt_review_evidence", "INDEPENDENT_REVIEW" if verified else "UNVERIFIED")
-                if not verified and route in rc.INDEPENDENT_VIDEO_ROUTES:
-                    res.add("prompt_audit", "BLOCKED",
-                            "UNVERIFIED：宿主无法证明当前请求与独立审核返回内容。保留草稿，不能手填调用或更新哈希放行。",
-                            "E_PROMPT_AUDIT_UNVERIFIED", error=True)
-        if route in rc.INDEPENDENT_VIDEO_ROUTES and actual_mode not in independent_modes:
-            res.fact("prompt_review_evidence", "SELF_REVIEW")
-            res.add("prompt_audit", "BLOCKED",
-                    "舞蹈/短剧 G2/G3 须由宿主原生独立子代理或独立会话复核；无法调用时 G2/G3 记 NOT_RUN"
-                    "（已审但独立性无法验证记 UNVERIFIED），不得降级 SELF_REVIEW 或写 PASS",
-                    "E_PROMPT_AUDIT_INDEPENDENT_REQUIRED", error=True)
-        elif route not in rc.INDEPENDENT_VIDEO_ROUTES and actual_mode == "SELF_REVIEW":
-            res.fact("prompt_audit_independence", "SELF_REVIEW")
-            res.fact("prompt_review_evidence", "SELF_REVIEW")
-            res.add("prompt_audit", "PRESENT",
-                    "SELF_REVIEW: semantic review is not verified independent approval",
-                    "N_PROMPT_AUDIT_INDEPENDENCE_UNVERIFIED")
-
-    allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "NOT_RUN", "PARTIAL",
-               "UNVERIFIED", "WAIVED"}
-    for label in ("G1", "G2", "G3"):
-        raw = verdict(label)
-        if is_placeholder(raw):
-            res.add("prompt_audit", "BLOCKED",
-                    f"{label} verdict is still a template placeholder; choose a real audit status",
-                    f"E_PROMPT_AUDIT_{label}_PLACEHOLDER", error=True)
-            continue
-        value = raw.strip("*` ").upper() if raw else None
-        if value is None:
-            res.add("prompt_audit", "BLOCKED",
-                    f"missing {label} verdict (write '{label} 结论：PASS' or a non-PASS status)",
-                    f"E_PROMPT_AUDIT_{label}_VERDICT_MISSING", error=True)
-        elif value not in allowed:
-            res.add("prompt_audit", "BLOCKED",
-                    f"{label} verdict {value!r} is not a recognized audit status",
-                    f"E_PROMPT_AUDIT_{label}_VERDICT_UNKNOWN", error=True)
-        elif value != "PASS":
-            res.add("prompt_audit", "BLOCKED",
-                    f"{label} verdict is {value}; only PASS may enter final delivery "
-                    "(NOT_RUN/PARTIAL/UNVERIFIED/WAIVED are honest draft states, not PASS)",
-                    f"E_PROMPT_AUDIT_{label}_NOT_PASS", error=True)
-
-    if root is not None and (field_value("评审调用") or field_value("评审请求 SHA256")):
-        recorded_request = field_value("评审请求 SHA256")
-        request = ccr.safe_read(root, "task/prompt-review-request.md")
-        if (not recorded_request or not request.get("ok") or
-                hashlib.sha256(request["data"]).hexdigest() != recorded_request.strip().lower()):
-            res.add("prompt_audit", "STALE",
-                    "prompt review request missing or changed; run `h3av audit-basis --sync` for a "
-                    "verified mechanical request-pointer migration, otherwise rebuild the request and re-review affected scope",
-                    "E_PROMPT_AUDIT_REQUEST_MISMATCH", error=True)
-        elif route in rc.INDEPENDENT_VIDEO_ROUTES and basis is not None:
-            try:
-                rc.verify_packet(request["data"], basis, route, root, evidence=evidence_state)
-            except (ValueError, TypeError, KeyError) as exc:
-                res.add("prompt_audit", "STALE", f"{exc}。重新生成 prompt-review-request.md 并交独立复核",
-                        "E_PROMPT_AUDIT_REQUEST_STALE", error=True)
-
-    if "Final Recheck" not in text:
-        res.add("prompt_audit", "PRESENT",
-                "no Final Recheck section; PASS must still be justified by audit evidence",
-                "N_PROMPT_AUDIT_NO_RECHECK")
-
-    if root is not None and route:
-        if reading_issues is None:
-            reading_issues = reading_receipt.verify_receipt(root, route, stage="prompts")
-        for issue in reading_issues:
-            res.add("prompt_audit", "BLOCKED", issue["reason"], issue["code"], error=True)
+        return
+    try:
+        evidence = rc.evaluate_evidence(root, route, basis)
+        combined = rc.combined_audit_status(root, route, basis, evidence)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        res.add("prompt_audit", "BLOCKED", f"review evidence unavailable: {exc}",
+                "E_PROMPT_AUDIT_EVIDENCE_UNAVAILABLE", error=True)
+        return
+    for err in combined.get("errors") or []:
+        res.add("prompt_audit", "BLOCKED", err.get("reason") or "review evidence error",
+                err.get("code") or "E_PROMPT_AUDIT_EVIDENCE", error=True)
+    if evidence.get("tampered"):
+        res.add("prompt_audit", "BLOCKED",
+                "独立审核证据被篡改或结构无效，拒绝组合进最终审核",
+                "E_PROMPT_AUDIT_EVIDENCE_TAMPERED", error=True)
+    missing = combined.get("missing") or []
+    if missing:
+        blocked = []
+        for call in evidence.get("verified_calls") or []:
+            response = call.get("response") or {}
+            per_target = response.get("g2_targets") or {}
+            if isinstance(per_target, dict):
+                for path, value in per_target.items():
+                    if path in missing and value in ("FIX", "BLOCK"):
+                        blocked.append(f"{path}={value}")
+        if not evidence.get("records"):
+            code = "E_PROMPT_AUDIT_NOT_RUN"
+            detail = "独立审核尚未执行（NOT_RUN）；进入生成前须完成一次独立审核，不得伪造 PASS"
+            res.fact("prompt_review_evidence", "NOT_RUN")
+            res.fact("prompt_audit_independence", "NOT_RUN")
+        else:
+            code = "E_PROMPT_AUDIT_COVERAGE_INCOMPLETE"
+            detail = "独立审核证据未覆盖全部当前目标: " + ", ".join(missing)
+            if blocked:
+                detail += "；存在阻断目标: " + ", ".join(sorted(set(blocked)))
+            evidence_state = "UNVERIFIED" if evidence.get("unverified") and not evidence.get("coverage") else "PARTIAL"
+            res.fact("prompt_review_evidence", evidence_state)
+            res.fact("prompt_audit_independence", "UNVERIFIED" if evidence_state == "UNVERIFIED" else "INCOMPLETE")
+            if evidence_state == "UNVERIFIED":
+                code = "E_PROMPT_AUDIT_UNVERIFIED"
+                detail = "独立审核证据无法验证宿主签名或信任根"
+        res.add("prompt_audit", "BLOCKED", detail, code, error=True)
+        return
+    assurance = sorted({
+        row.get("assurance") for row in evidence.get("verified_calls") or []
+        if row.get("valid_targets") and row.get("assurance")
+    })
+    res.fact("prompt_review_evidence", "INDEPENDENT_REVIEW")
+    res.fact("prompt_review_assurance", ",".join(assurance))
+    res.fact("prompt_audit_independence", "INDEPENDENT_REVIEW")
+    res.add("prompt_audit", "VALID",
+            f"independent review covers {len(combined.get('coverage') or {})}/{len(basis.get('review_targets') or {})} "
+            f"current target(s); assurance={','.join(assurance) or 'UNVERIFIED'}")
 
 
 def review_execution_errors(root: Path, route: str, *, reading_issues=None) -> list[dict]:
@@ -1404,10 +1172,7 @@ def review_execution_errors(root: Path, route: str, *, reading_issues=None) -> l
     root = Path(root).resolve()
     if route in ("dance", "drama", "motion_transfer"):
         res = Result()
-        path = root / "task/prompt-audit.md"
-        if not path.resolve().is_relative_to(root):
-            return [{"code": "E_PROMPT_AUDIT_PATH", "reason": "audit receipt escapes project"}]
-        _check_prompt_audit(path, res, root=root, route=route, reading_issues=reading_issues)
+        _check_prompt_audit(root, res, route=route, reading_issues=reading_issues)
         if sp.preview_enforced(root, route):
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
@@ -1442,16 +1207,8 @@ def review_execution_errors(root: Path, route: str, *, reading_issues=None) -> l
                 res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
         return [{"code": e["code"], "reason": e["detail"]} for e in res.errors]
     if route == "galgame":
-        try:
-            basis = audit_basis(root, route)
-            path = root / "task/art-review.md"
-            if not path.resolve().is_relative_to(root):
-                raise ValueError("G10 receipt escapes project")
-            if not (root / "galgame.json").is_file() or not (root / "task/galgame/story-master.json").is_file():
-                raise ValueError("G10 production review requires actual galgame.json and story-master")
-            return rc.galgame_errors(path.read_text(encoding="utf-8-sig"), basis)
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            return [{"code": "E_PROMPT_AUDIT_G10_UNAVAILABLE", "reason": str(exc)}]
+        # Galgame self-review is a creative responsibility, not a persisted report gate.
+        return []
     return [{"code": "E_PROMPT_AUDIT_ROUTE", "reason": "unknown review route " + str(route)}]
 
 

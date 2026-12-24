@@ -75,21 +75,9 @@ import engine_lock  # noqa: E402  （engine-lock/v2：项目引擎锁定）
 import asset_manager  # noqa: E402  （asset-manifest/v1：工程素材库）
 import project_backup  # noqa: E402  （h3av-project-backup/v1：工程备份）
 import task_control  # noqa: E402  （task-state/v1：工程任务生命周期）
-import launcher_scripts  # noqa: E402  （启动脚本唯一权威：生成 + 自检）
 
 LAYERS = ("project", "target", "job", "run")
 TEMPLATES = ("dance", "drama", "motion_transfer")
-STARTUP_FILES = {
-    "run_all.py": ("runner", "run_all.py"),
-    "start_gen.ps1": ("templates", "start_gen.ps1"),
-    "一键启动.bat": ("templates", "一键启动.bat"),
-    "task/build.py": ("templates", "build.py"),
-    "tools/run_dependencies.py": ("tools", "run_dependencies.py"),
-    "tools/design_binding.py": ("tools", "design_binding.py"),
-    "tools/dance_jobs.py": ("tools", "dance_jobs.py"),
-}
-
-
 def projects_home() -> Path:
     """新建工程的默认父目录（与 Skillpack 安装目录分离，可换盘）。"""
     return Path(os.environ.get("H3AV_PROJECTS_HOME") or (Path.home() / "H3Projects"))
@@ -325,20 +313,6 @@ def cmd_project_create(args):
                           report=lambda data, lines: emit(args, data, lines))
 
 
-def write_agent_guide(root: Path, mode: str, repo: Path) -> bool:
-    guide = root / "AGENTS.md"
-    if guide.exists() or mode not in ("dance", "drama", "motion_transfer"):
-        return False
-    guide.write_text(
-        f"# H3 工程 · {mode}\n\n"
-        f"Skillpack：`{repo}`（移动后按 H3_SKILLPACK_ROOT 定位）。\n\n"
-        f"- 规范入口：`SKILL.md`\n"
-        f"- 工程声明：`project.manifest.json`\n"
-        f'- 当前动作：`python "{repo / "scripts/h3av.py"}" task next . --json`\n',
-        encoding="utf-8")
-    return True
-
-
 def _graph_upstream(graph: dict, start: str) -> set[str]:
     seen: set[str] = set()
     stack = [str(start)]
@@ -532,7 +506,7 @@ def _write_extra_model_paths(root: Path, pkg: dict) -> dict:
 
 def create_project(directory, *, template, name, scope, engine, report, base_dir=None,
                    force=False, no_register=False, accept_route=False):
-    """新建工程骨架：建目录、复制启动三件套与 task/build.py、写最小配置、登记。"""
+    """新建工程骨架：建必需目录、写最小配置与 manifest、登记；共享脚本不复制进工程。"""
     template = str(template or "dance")
     if template not in TEMPLATES:
         print(f"FAIL 未知模板 {template!r}（可选：{' / '.join(TEMPLATES)}）", file=sys.stderr)
@@ -558,16 +532,11 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
         print(f"FAIL 已有工程：{root}；create 只用于新工程", file=sys.stderr)
         return 2
     # --force allows preexisting input files, not overwriting a partial scaffold.
-    reserved = [*STARTUP_FILES, "project.manifest.json", "project.json",
-                "task/build-config.json", "NEXT_STEPS.md", "AGENTS.md"]
+    reserved = ["project.manifest.json", "project.json", "task/build-config.json"]
     for rel in reserved:
         dst = root / rel
         if dst.exists() or dst.is_symlink():
             print(f"FAIL 工程预留文件已存在：{dst}；保留原文件，先核对或换目录", file=sys.stderr)
-            return 2
-    for src_dir, src_name in STARTUP_FILES.values():
-        if not (REPO / src_dir / src_name).is_file():
-            print(f"FAIL Skillpack 缺模板文件：{REPO / src_dir / src_name}", file=sys.stderr)
             return 2
     scope = scope
     requested_engine = str(engine or "auto").lower()
@@ -603,20 +572,9 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
         return 2
 
     created: list[str] = []
-    for d in ("task", "prompts", "reference", "segments", "output", "runs",
-              "assets", "assets/images", "assets/videos", "assets/audio",
-              "assets/masks", "assets/documents"):
+    for d in ("task", "prompts"):
         (root / d).mkdir(parents=True, exist_ok=True)
         created.append(d + "/")
-    for rel, (src_dir, src_name) in STARTUP_FILES.items():
-        src = REPO / src_dir / src_name
-        if not src.is_file():
-            print(f"FAIL Skillpack 缺模板文件：{src}", file=sys.stderr)
-            return 2
-        dst = root / rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dst)
-        created.append(rel)
 
     prompt_file = "prompts/job{nn}.md" if template == "drama" else "prompts/seg{nn}.md"
     scenes = ({"from": "director_plan", "file": "task/drama/drama-plan.json",
@@ -625,7 +583,7 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
               {"from": "segment_plan", "file": "task/segment-plan.json",
                "prompt_file": prompt_file})
     # 新工程默认引擎 = Capability-aware Tela-first：能力门全过写 tela，否则写 comfyui，
-    # 两者都不可用则不擅自决定（留空，NEXT_STEPS 要求用户拍板）。判定结果连同理由
+    # 两者都不可用则不擅自决定（留空，由下一步检查要求用户拍板）。判定结果连同理由
     # 一起写进配置，后续构建与 Runner 都读同一个已经写死的值。
     cfg = {
         "schema": "build-config/v1",
@@ -727,31 +685,6 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
         })
         created.append("project.manifest.json")
 
-    steps = (
-        f"# {name}\n\n"
-        f"路线：{template}；交付范围：{scope}；引擎：{cfg.get('engine') or '未选择（创作范围无需运行）'}。\n\n"
-        f"规范入口：仓库根 `SKILL.md`\n\n"
-        f"当前动作：`python \"{REPO / 'scripts/h3av.py'}\" task next . --json`\n"
-    )
-    for r in route.get("reasons") or []:
-        steps += f"- 引擎理由：{r}\n"
-    for w in route.get("warnings") or []:
-        steps += f"- 引擎警告：{w}\n"
-    (root / "NEXT_STEPS.md").write_text(steps, encoding="utf-8")
-    created.append("NEXT_STEPS.md")
-    if write_agent_guide(root, template, REPO):
-        created.append("AGENTS.md")
-    # 工程内 H3AutoVideo.bat（launcher_scripts 占位符注入）默认停用：问题未清零前
-    # 不进主流程，设 H3AV_LAUNCHER_BATS=1 才生成。开启时先自检模板契约，
-    # 坏模板直接 FAIL 不产出坏 bat。一键启动.bat 由模板复制，不受此开关影响。
-    if launcher_scripts.launcher_bats_enabled():
-        check = launcher_scripts.selfcheck()
-        if not check["ok"]:
-            print("FAIL 启动脚本模板自检未过：" + "；".join(check["issues"]), file=sys.stderr)
-            return 2
-        launcher_scripts.ensure_project_bat(root)
-        created.append("H3AutoVideo.bat")
-
     entry = None
     if not no_register:
         entry = register_project(root)
@@ -773,35 +706,6 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
         payload["comfy_setup"] = comfy_setup
     report(payload, next_lines)
     return 0
-
-
-def cmd_project_sync_runtime(args) -> int:
-    """一次盘点并同步全部官方运行副本（模板、Runner、启动脚本、随附工具）。"""
-    root = project_path(args.dir)
-    if not root.is_dir():
-        print(f"FAIL 目录不存在: {root}", file=sys.stderr)
-        return 2
-    import runtime_sync
-    if getattr(args, "check", False):
-        plan = runtime_sync.plan_runtime(root, REPO)
-        stale = [r["path"] for r in plan["files"] if r["status"] != "current"]
-        lines = [f"同步计划：{len(stale)} 个副本需更新" if stale else "运行副本均为最新"]
-        for r in plan["files"]:
-            if r["status"] != "current":
-                tag = "用户改动" if r["user_modified"] else ("旧版模板" if r["old_template"] else r["status"])
-                lines.append(f"  - {r['path']}（{tag}）")
-        emit(args, {"ok": True, "planned": plan}, lines)
-        return 0
-    receipt = runtime_sync.sync_runtime(root, repo=REPO, apply=True)
-    ok = receipt.get("status") in ("synced", "up_to_date")
-    lines = [f"运行副本同步：{receipt.get('status')}（事务 {receipt.get('transaction_id')}）"]
-    for row in receipt.get("files") or []:
-        lines.append(f"  - {row['path']} ← {row['source']}"
-                     + (f"｜旧文件备份 {row['backup']}" if row.get("backup") else ""))
-        if row.get("user_modified"):
-            lines.append(f"    注意：{row['path']} 曾被用户修改，已备份后同步官方版本")
-    emit(args, {"ok": ok, "receipt": receipt}, lines)
-    return 0 if ok else 1
 
 
 def cmd_project_prepare(args) -> int:
@@ -846,24 +750,6 @@ def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=No
         result["status"] = status
         result["next_action"] = next_action
         return result
-
-    # 1) 一次性检查/同步所有官方运行副本（备份统一落 .h3-autovideo/backups/）。
-    if apply:
-        rs = runtime_sync.sync_runtime(root, repo=REPO, apply=True)
-    else:
-        plan_rs = runtime_sync.plan_runtime(root, REPO)
-        rs = {"status": "planned", "planned": [r["path"] for r in plan_rs["files"] if r["status"] != "current"],
-              "verification": {"ok": True}, "files": []}
-    steps.append({"step": "sync_runtime", "status": rs.get("status"), "code": 0 if rs.get("verification", {}).get("ok") else 1,
-                  "detail": rs})
-    if rs.get("verification", {}).get("ok") is False:
-        issues.append({"code": "E_RUNTIME_SYNC_FAILED", "reason": "官方运行副本同步校验失败",
-                       "action": "检查 .h3-autovideo/sync-receipts/ 并重试 project sync-runtime"})
-        return finish("SYSTEM_BLOCKED", "SYSTEM_BLOCKED")
-    for row in rs.get("files") or []:
-        if row.get("path"):
-            auto_repairs.append({"kind": "runtime_template_sync", "from": row.get("before_sha256"),
-                                 "to": row.get("path"), "backup": row.get("backup")})
 
     # 2) 资产路径大小写与 manifest/reference-map 冲突检查；可证明等价的大小写修正自动落盘。
     asset_plan = asset_resolver.canonicalize_project_paths(root, apply=False, include_design=False)
@@ -920,12 +806,14 @@ def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=No
     try:
         route = gate.gate_detect_route(root)[0]
         basis = check_deliverables.audit_basis(root, route)
-        sync = review_coverage.sync_pending(root, basis)
-        record("audit_basis_sync", {"status": "PASS", "sync": sync})
+        evidence = review_coverage.evaluate_evidence(root, route, basis)
+        combined = review_coverage.combined_audit_status(root, route, basis, evidence)
+        record("prompt_review_probe", {"status": "PASS", "complete": bool(combined.get("complete")),
+                                       "missing": combined.get("missing") or []})
     except (ValueError, KeyError, TypeError, OSError) as exc:
-        record("audit_basis_sync", {"status": "NOT_RUN", "reason": str(exc)})
-        issues.append({"code": "E_REVIEW_RECEIPT_SYNC_FAILED", "reason": str(exc),
-                       "action": "修复回执结构后重试；不得由 AI 手动改写审核哈希"})
+        record("prompt_review_probe", {"status": "NOT_RUN", "reason": str(exc)})
+        issues.append({"code": "E_REVIEW_EVIDENCE_UNREADABLE", "reason": str(exc),
+                       "action": "检查 task/reviews/ 下结构化审核证据；不得由 AI 手动伪造审核记录"})
         return finish("CREATIVE_DECISION_REQUIRED", "CREATIVE_DECISION_REQUIRED")
 
     def blocked(doc, fallback):
@@ -3499,8 +3387,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 if review_issues:
                     doc["semantic_review_head"] = {
                         "status": "REVIEW_REQUIRED",
-                        "receipt": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
-                        "review_policy": "art_director_review",
+                        "evidence_dir": "task/reviews/prompt-review-calls/",
+                        "review_policy": "independent_review",
                         "reviewer_mode": "independent",
                         "issues": [{"code": x.get("code"), "reason": x.get("reason")} for x in review_issues[:6]]}
                 doc.update(action=action,
@@ -3624,8 +3512,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             "reviewer_mode": "independent",
             "review_policy": "art_director_review",
             "review_scope": "story_branches_assets_prompts" if route == "galgame" else "full_creative_chain",
-            "review_artifact": "task/art-review.md" if route == "galgame" else "task/prompt-audit.md",
+            "review_evidence_dir": "task/reviews/prompt-review-calls/",
             "review_status": "NOT_RUN",
+            "requires_markdown_report": False,
             "review_inputs": (["story_master", "canon", "branches", "assets", "prompts"] if route == "galgame"
                               else ["director_plan", "storyboard", "performance_design",
                                     "choreography" if route == "dance" else "dialogue_performance",
@@ -3648,15 +3537,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             review_object="full_creative_work")
         if route != "motion_transfer":
             doc["semantic_review"]["allow_self_review"] = False
-            import review_receipt
-            command_key = "review_host" if review_receipt.review_policy() == "signed" else "review_native"
-            entry = "host --signed" if command_key == "review_host" else "audit --project " + qproject + " --native CREATOR_SESSION"
-            doc["commands"][command_key] = f"{command} review {entry}"
-            if doc.get("semantic_review_head"):
-                doc["semantic_review_head"]["command"] = doc["commands"][command_key]
-        doc["commands"]["prompt_review_request"] = (
-            f'"{sys.executable}" "{REPO / "dance-quality-system/build_review_request.py"}" '
-            f'--project {qproject} --route {route} --prompt-audit --write --summary')
+        import review_receipt
+        command_key = "review_host" if review_receipt.review_policy() == "signed" else "review_native"
+        entry = "host --signed" if command_key == "review_host" else "audit --project " + qproject + " --native CREATOR_SESSION"
+        doc["commands"][command_key] = f"{command} review {entry}"
+        if doc.get("semantic_review_head"):
+            doc["semantic_review_head"]["command"] = doc["commands"][command_key]
     if route in ("dance", "drama", "motion_transfer") and stage in ("design", "prompts"):
         doc["commands"]["picture_budget"] = (
             f'{command} capability context --project {qproject} --job "<JOB>" --section conditions')
@@ -3682,10 +3568,10 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         doc["repair_context"] = _repair_navigation(doc, plan, command, qproject)
     doc["required_outputs"] = {
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
-        "prompts": [cli.GATE_PROMPT_PATTERN[route], "task/story-master.md" if game else "task/prompt-audit.md"],
+        "prompts": [cli.GATE_PROMPT_PATTERN[route]],
         "capability": ["task/capability-decisions.json"],
-        "build": ["galgame.json", "task/art-review.md"] if game else ["project.json", "task/capability-execution-receipt.json"],
-        "preflight": ["run_all.py"], "final": ["galgame.json", "task/art-review.md"],
+        "build": ["galgame.json", "task/galgame/story-master.json"] if game else ["project.json", "task/capability-execution-receipt.json"],
+        "preflight": ["project.json"], "final": ["galgame.json", "task/galgame/story-master.json"] if game else ["project.json"],
     }[stage]
     if route == "drama" and (project / "task/edit/edit-plan.json").is_file():
         doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
@@ -3890,9 +3776,6 @@ def build_parser() -> argparse.ArgumentParser:
     pcr.add_argument("--projects-home", help="默认父目录（缺省 $H3AV_PROJECTS_HOME 或 ~/H3Projects）")
     pcr.add_argument("--force", action="store_true", help="允许已有素材的非空目录；不覆盖预留工程文件")
     pcr.add_argument("--no-register", action="store_true", help="只建目录不登记")
-    psync = add_json(psub.add_parser("sync-runtime", help="一次性盘点/同步官方运行副本（事务备份+回执）"))
-    psync.add_argument("dir")
-    psync.add_argument("--check", action="store_true", help="只列出过期副本，不写入")
     for _name, _help in (("prepare", "统一工程准备：同步→资产→能力/回执→Build→Dry Preflight（不生成）"),
                          ("reconcile", "prepare 的别名：统一工程恢复入口（不生成）")):
         pprep = add_json(psub.add_parser(_name, help=_help))
@@ -3910,8 +3793,8 @@ def build_parser() -> argparse.ArgumentParser:
                       help="生成阶段提交后立即返回，任务在系统级独立进程继续；日志 run.log、pid 写 run.pid（非交互环境默认开启）")
     prun.add_argument("--wait", "--no-detach", dest="wait", action="store_true",
                       help="强制前台等待生成完成（交互终端默认；agent/管道默认后台）")
-    prun.add_argument("--build-arg", action="append", default=[], help="透传给 task/build.py")
-    prun.add_argument("--run-arg", action="append", default=[], help="透传给 run_all.py")
+    prun.add_argument("--build-arg", action="append", default=[], help="透传给共享 templates/build.py")
+    prun.add_argument("--run-arg", action="append", default=[], help="透传给共享 runner/run_all.py")
     pr = add_json(psub.add_parser("remove", help="从登记里去掉"))
     pr.add_argument("dir")
     ps = add_json(psub.add_parser("show", help="工程状态"))
@@ -3971,7 +3854,7 @@ def build_parser() -> argparse.ArgumentParser:
     cg = add_json(csub.add_parser("generate", help="从工程事实生成 task/build-config.json（禁止复制示例）"))
     cg.add_argument("dir", help="工程目录")
     cg.add_argument("--write", action="store_true", help="写入配置与 build-config.source.json；默认只检查")
-    cg.add_argument("--preflight", action="store_true", help="写入后运行 task/build.py --dry-run")
+    cg.add_argument("--preflight", action="store_true", help="写入后运行共享 templates/build.py --dry-run")
     cg.add_argument("--reset-workflows", action="store_true",
                     help="危险：丢弃现有 workflows[].set_inputs / 额外 workflow，按模板重建")
     cs = add_json(csub.add_parser("show", help="四层配置 + 生效参数"))
@@ -4140,7 +4023,6 @@ def main(argv=None) -> int:
         if args.cmd == "project":
             return {"apply": cmd_project_apply, "edit": cmd_project_edit, "list": cmd_project_list, "add": cmd_project_add,
                     "create": cmd_project_create, "run": cmd_project_run,
-                    "sync-runtime": cmd_project_sync_runtime,
                     "prepare": cmd_project_prepare,
                     "reconcile": cmd_project_prepare,
                     "remove": cmd_project_remove, "show": cmd_project_show,

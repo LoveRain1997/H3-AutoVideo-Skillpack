@@ -987,8 +987,16 @@ def cmd_test(a) -> int:
                             dict(avg_frame_rate="15/1"), dict(start_time="0.01"), dict(nb_frames="23")):
                 if compatible([[video], [dict(video, **changed)]], 24):
                     raise RuntimeError(f"Tela: unsafe direct merge accepted {changed}")
-            sample = REPO / "tools/intro-video-vf/out/final.mp4"
-            if shutil.which("ffmpeg") and shutil.which("ffprobe") and sample.is_file():
+            sample = scratch / "smoke-fixture.mp4"
+            if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+                subprocess.run([
+                    "ffmpeg", "-y", "-v", "error",
+                    "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=24",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                    "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-shortest", str(sample),
+                ], check=True)
+
                 def packets(path):
                     return subprocess.check_output([
                         "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_packets",
@@ -1007,7 +1015,7 @@ def cmd_test(a) -> int:
                     raise RuntimeError("Tela: video packets or timing changed during merge")
                 print("OK Tela MP4 video packet hashes and timing")
             else:
-                print("SKIP Tela MP4 integration (requires ffmpeg, ffprobe and repository sample)")
+                print("SKIP Tela MP4 integration (requires ffmpeg and ffprobe)")
             call("capability", "list", "--json", as_json=True)
             detail = call("capability", "list", "--id", "sampling.sigma_schedule", as_json=True)
             rows = detail.get("results") or []
@@ -1142,7 +1150,6 @@ def cmd_test(a) -> int:
             (review_project / "task/creative_context.json").write_text("{}", encoding="utf-8")
             (review_project / "task/drama/drama-plan.json").write_text(
                 '{"scenes":[{"jobs":[{"job_id":"S01"},{"job_id":"S02"}]}]}', encoding="utf-8")
-            (review_project / "task/episode-master.md").write_text("Two shots, one scene.", encoding="utf-8")
             (review_project / "prompts/job01.md").write_text("## H3 BODY\n[Shot 1] First shot", encoding="utf-8")
             call("review", "audit", "--project", review_project, "--route", "drama",
                  "--reviewer-command", "unused", expected=2)
@@ -1179,10 +1186,13 @@ def cmd_test(a) -> int:
                 return json.loads(out)
 
             observed = native_reply(native_args, 1)
-            if (observed["G1"] != "NOT_RUN" or observed["G2"] != "FIX"
+            if (observed.get("G1") is not None or observed.get("G2") != "FIX"
+                    or observed.get("G3") != "PASS"
                     or observed["status"] != "REVIEW_REQUIRED"
-                    or (review_project / "task/reviews/receipt.json").exists()):
-                raise RuntimeError("review transport fabricated approval or film receipt")
+                    or (review_project / "task/reviews/receipt.json").exists()
+                    or (review_project / "task/prompt-audit.md").exists()
+                    or (review_project / "task/prompt-review-request.md").exists()):
+                raise RuntimeError("review transport fabricated approval, report or film receipt")
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"SMOKE FAILED: {exc}", file=sys.stderr)
         return 1
@@ -2212,14 +2222,7 @@ def cmd_audit_basis(a) -> int:
             if scope.get("evidence"):
                 result["review_scope"]["tampered"] = len(scope["evidence"].get("tampered") or [])
                 result["review_scope"]["unverified"] = len(scope["evidence"].get("unverified") or [])
-        if getattr(a, "sync", False):
-            result["sync"] = review_coverage.sync_pending(
-                root, result, evidence=(scope or {}).get("evidence"))
-        else:
-            result["migration_decision"] = review_coverage.migration_decision(root, result)
-        _metric(root, "audit_basis", route=route, synced=bool(getattr(a, "sync", False)),
-                initialized=bool((result.get("sync") or {}).get("initialized")),
-                invalidated=len((result.get("sync") or {}).get("invalidated_files") or []))
+        _metric(root, "audit_basis", route=route, coverage=len((scope or {}).get("coverage") or {}))
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(json.dumps({"status": "NOT_RUN", "reason": str(exc)}, ensure_ascii=False))
         return 3
@@ -2722,8 +2725,6 @@ def cmd_review(a) -> int:
                    "g2_required": bool(scope.get("g2_required")),
                    "g3_required": bool(scope.get("g3_required")),
                    "covered_targets": sorted((scope.get("coverage") or {}).keys()),
-                   "migration_decision": rc.migration_decision(
-                       root, basis, evidence=scope.get("evidence") or None),
                    **({"missing_targets": combined["missing"],
                        "evidence_complete": combined["complete"],
                        "tampered_evidence": len(combined["tampered"]),
@@ -2982,9 +2983,8 @@ def main() -> int:
     ctv.add_argument("--file")
     ctv.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
     ctv.set_defaults(fn=cmd_contract)
-    ab = sub.add_parser("audit-basis", help="只读输出当前审计对象和依据哈希及来源，不签发 PASS")
+    ab = sub.add_parser("audit-basis", help="只读输出当前审计对象、依据哈希与独立审核覆盖，不签发 PASS")
     _gate_common(ab, routes=(*GATE_ROUTES, "music"))
-    ab.add_argument("--sync", action="store_true", help="更新已有批次的事实摘要，变更部分标为 NOT_RUN")
     ab.set_defaults(fn=cmd_audit_basis)
     gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式+骨架）")
     _gate_common(gc)
@@ -3094,7 +3094,7 @@ def main() -> int:
     rw.add_argument("--reviewer", required=True)
     rw.add_argument("--artifact", action="append", default=[],
                     help="被审产物相对路径，可重复")
-    rw.add_argument("--request", default="task/review-request.md")
+    rw.add_argument("--request", default=None, help="可选：被审请求路径；动态审核默认不落盘请求")
     rw.add_argument("--verdict", choices=("PASS", "FIX", "BLOCK", "REVIEW"),
                     help="独立导演/评审对当前成片的最终结论（最终验收必须提供，且与另两个字段同时提供）")
     rw.add_argument("--visual-verification", choices=("verified", "not_run"),

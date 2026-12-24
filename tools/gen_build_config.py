@@ -1735,10 +1735,11 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
                 write_atomic(seg_path, new_seg)
                 result["written"].append(rel(root, seg_path))
         if preflight:
-            build = root / "task" / "build.py"
+            build = Path(__file__).resolve().parents[1] / "templates" / "build.py"
             if not build.is_file():
-                raise GenError("--preflight 需要 task/build.py；请先 project create")
-            proc = subprocess.run([sys.executable, "-X", "utf8", "-B", str(build), "--dry-run"],
+                raise GenError("--preflight 需要 Skillpack 共享构建器 templates/build.py")
+            proc = subprocess.run([sys.executable, "-X", "utf8", "-B", str(build),
+                                   "--project-root", str(root), "--dry-run"],
                                   cwd=str(root), capture_output=True, text=True,
                                   encoding="utf-8", errors="replace")
             result["preflight"] = {"code": proc.returncode,
@@ -1753,7 +1754,7 @@ def main(argv=None) -> int:
     ap.add_argument("project", help="任务目录")
     ap.add_argument("--write", action="store_true", help="写入配置与 build-config.source.json；默认只检查")
     ap.add_argument("--check", action="store_true", help="显式检查模式（默认行为，保留兼容）")
-    ap.add_argument("--preflight", action="store_true", help="写入后运行 task/build.py --dry-run")
+    ap.add_argument("--preflight", action="store_true", help="写入后运行共享 templates/build.py --dry-run")
     ap.add_argument("--reset-workflows", action="store_true",
                     help="危险：丢弃现有 workflows[].set_inputs / 额外 workflow，按模板重建")
     ap.add_argument("--json", action="store_true", help="输出 JSON 结果")

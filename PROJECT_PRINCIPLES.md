@@ -101,13 +101,21 @@ H3-AutoVideo-Skillpack 是面向 AI 的专业视频创作能力库与自动化�
 
 ## 9. 文档职责边界
 
-| 文档 | 职责 |
+| 文档 | 唯一职责 |
 |---|---|
 | `PROJECT_PRINCIPLES.md` | 项目目标、设计哲学与开发最高原则（本文件） |
-| `AGENTS.md` | AI 开发/仓库操作入口，指向最高原则和必要规范 |
-| `SKILL.md` | 面向实际视频创作的运行入口；创作 AI 不需要读开发规范 |
-| `REVIEW_POLICY.md` / `core/quality/review-protocol.md` | 审核职责、阻断条件与放行原则 |
-| `core/quality/deliverables.md` | 项目产物合同 |
-| 各专业 Skill / references | 专业知识、创作方法与能力接口 |
+| `AGENTS.md` | 开发 AI 入口 |
+| `SKILL.md` | 创作 AI 入口 |
+| `REVIEW_POLICY.md` | 审核政策与阻断原则 |
+| `core/quality/review-protocol.md` | 审核执行协议 |
+| `core/quality/route-units.json` | 机器产物合同（唯一机器权威） |
+| `core/quality/deliverables.md` | 产物合同的人类阅读说明，不建立额外产物要求 |
+| `core/quality/route-reading-contract.json` | 知识加载合同 |
+| `PROJECT_SCAFFOLD.md` | 新项目目录结构 |
+| `PROJECT_WORKSPACE.md` | 项目创建、执行、完成与清理 |
+| `IMAGE_GEN.md` | 生图与视觉预演能力 |
+| 各专业 Skill / references | 专业创作知识和决策方法 |
+
+规范优先级分三层：项目纲领决定开发方向；业务规范决定创作与执行合同；实际源码实现控制执行事实。源码与规范冲突时修复冲突本身，不长期保留“以另一个文件为准”的兜底。
 
 开发 AI 与创作 AI 的上下文必须分离：维护仓库时遵循本文件；使用 Skillpack 创作时只读 `SKILL.md` 与任务命中的专业资料，避免把开发规范变成创作 Token 成本。

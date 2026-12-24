@@ -38,7 +38,6 @@
         "storyboard",
         "creative_decisions",
         "knowledge_trace",
-        "master_prompt",
         "segment_plan",
         "prompts",
         "project",
@@ -600,7 +599,6 @@
           "required_artifacts": [
             "creative_context",
             "drama_plan",
-            "episode_master",
             "prompts"
           ],
           "note": "adaptation_fidelity 是改编授权尺度，不是 source_mode。"
@@ -648,7 +646,6 @@
           "required_artifacts": [
             "creative_context",
             "story_master",
-            "story_master_md",
             "prompts"
           ],
           "note": "source.adaptation_policy 与 adaptation_rights 是改编策略/权限，不是 source_mode。"

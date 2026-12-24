@@ -286,7 +286,7 @@ flowchart TD
 | `runs/` | 适用的历史运行与归档产物 |
 | `run.log` | 执行日志，方便排查故障 |
 
-短剧保留无字幕母版，字幕按需独立交付；舞蹈与动作迁移默认关闭。字幕不是对烧录在参考视频中的字幕或水印进行搬运。完整产物以 [交付合同](EXPECTED_OUTPUT.md) 与 [工程结构规范](PROJECT_SCAFFOLD.md) 为准。
+短剧保留无字幕母版，字幕按需独立交付；舞蹈与动作迁移默认关闭。字幕不是对烧录在参考视频中的字幕或水印进行搬运。完整产物以 [机器产物合同](core/quality/route-units.json) 与 [产物说明](core/quality/deliverables.md) 为准，新项目目录结构以 [工程结构规范](PROJECT_SCAFFOLD.md) 为准。
 
 ## 常用命令
 
@@ -390,7 +390,7 @@ H3 仍是生成式模型，提示词和参考素材不能保证逐帧完全一�
 | 开发者 | [项目设计纲领](PROJECT_PRINCIPLES.md) | 项目目标、AI/脚本职责边界与开发最高原则（开发前必读） |
 | 开发者 | [能力抽象](core/abstraction/README.md) | 导演能力需求与执行实现的接口 |
 | 开发者 | [质量系统](core/quality/README.md) / [评审政策](REVIEW_POLICY.md) | 合同、审计和检查边界 |
-| 开发者 | [工程生命周期](PROJECT_WORKSPACE.md) / [交付合同](EXPECTED_OUTPUT.md) | 目录、产物及工程行为 |
+| 开发者 | [工程生命周期](PROJECT_WORKSPACE.md) / [机器产物合同](core/quality/route-units.json) | 项目创建、执行与产物合同 |
 | 开发者 | [术语表](TERMINOLOGY.md) / [示例工程](examples/) | 术语和配置参考（示例不等同于真实可用工作流） |
 
 > 部分配套文档可能包含历史流程。涉及引擎选择、工作流映射、执行入口或能力状态时，以当前代码、根 `SKILL.md` 和对应权威规则为准，不使用旧示例覆盖当前工程事实。

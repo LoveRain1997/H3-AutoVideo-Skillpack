@@ -43,7 +43,7 @@
 |---|---|---|---|
 | 编排方案 | `schemas/dance-composition.schema.json` | 导演 AI | AI 综合编舞后的真实结果：一支完整的舞；每个动作的身体描述与来源方式（沿用库 / 改编 / 原创）；Hero；静止段；可选的分节说明 |
 | 分镜计划 | `schemas/storyboard.schema.json` | 导演 AI | 每段的镜头表：起止与音乐事件、`motion_refs` 与执行细节、构图编号、机位五段块、转场编号与衔接、起止状态与交接点 |
-| 艺术审核 | 无 schema，纯文本 `task/art-review.md` | 审核者（独立会话） | 整部作品五问作答 + 一张待改清单；不评分、不编号 |
+| 艺术审核 | 无 schema，评审结论返回会话或结构化证据 | 审核者（独立会话） | 整部作品五问作答 + 一张待改清单；不评分、不编号；不默认落盘 `task/art-review.md` |
 
 模板在 `templates/`，一套填好的单段示例在 `examples/`。
 
@@ -63,7 +63,7 @@
 
 ```
 第一层  合同检查    脚本    CONTRACT_PASS / BLOCKED / NOT_RUN
-第二层  艺术审核    人      task/art-review.md（五问 + 一张待改清单）
+第二层  艺术审核    独立评审    结构化证据 / 会话返回（不默认写 task/art-review.md）
 ```
 
 - **合同过不代表作品成立**；艺术审核说不行，就是不行。

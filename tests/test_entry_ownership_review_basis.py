@@ -130,31 +130,5 @@ class ReviewBasisCanonicalTests(unittest.TestCase):
             target.write_text('{"a": 2, "b": [2, 3]}', encoding="utf-8")
             self.assertNotEqual(rc.targets(root, "galgame"), before)
 
-    def test_missing_components_and_unclassified_basis_change_require_review(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "task").mkdir()
-            basis = {"route": "dance", "basis_sha256": "b1", "prompt_sha256": "p1",
-                     "basis_components": {"design_sha256": "d1", "review_rules_sha256": "r1",
-                                          "request_format_sha256": "f1"}}
-            audit = root / "task/prompt-audit.md"
-            audit.write_text(
-                "# 提示词审核\n审计依据 SHA256：b1\n审计对象 SHA256：p1\n"
-                "设计依据 SHA256：d1\n审核规则 SHA256：r1\n请求包格式 SHA256：f1\n## G1\n",
-                encoding="utf-8")
-            self.assertEqual(rc.migration_decision(root, basis)["status"], "UNCHANGED")
-            audit.write_text(
-                "# 提示词审核\n审计依据 SHA256：b1\n审计对象 SHA256：p1\n"
-                "审核规则 SHA256：r1\n请求包格式 SHA256：f1\n## G1\n", encoding="utf-8")
-            self.assertEqual(rc.migration_decision(root, basis)["status"], "REVIEW_REQUIRED")
-            audit.write_text(
-                "# 提示词审核\n审计依据 SHA256：b1\n审计对象 SHA256：p1\n"
-                "设计依据 SHA256：d1\n审核规则 SHA256：r1\n请求包格式 SHA256：f1\n## G1\n",
-                encoding="utf-8")
-            changed = json.loads(json.dumps(basis))
-            changed["basis_sha256"] = "b2"
-            self.assertEqual(rc.migration_decision(root, changed)["status"], "REVIEW_REQUIRED")
-
-
 if __name__ == "__main__":
     unittest.main()

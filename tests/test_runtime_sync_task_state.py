@@ -103,23 +103,6 @@ class RuntimeSyncTests(unittest.TestCase):
 
 
 class AtomicWriteRegressionTests(unittest.TestCase):
-    def test_audit_backup_prune_runs_only_after_successful_replace(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "prompt-audit.md"
-            raw = b"old audit\n"
-            path.write_bytes(raw)
-            backups = []
-            for index in range(5):
-                backup = Path(tmp) / f"prompt-audit.{index}.bak"
-                backup.write_text(f"backup {index}", encoding="utf-8")
-                os.utime(backup, (1000 + index, 1000 + index))
-                backups.append(backup)
-            with mock.patch.object(Path, "replace", side_effect=OSError("disk locked")):
-                with self.assertRaises(OSError):
-                    review_coverage._atomic_write_preserving(raw, path, "new audit\n")
-            self.assertEqual(path.read_bytes(), raw)
-            self.assertTrue(all(backup.is_file() for backup in backups))
-
     def test_runner_atomic_state_write_uses_unique_temp_and_reports_failure(self):
         spec = importlib.util.spec_from_file_location("_h3_runner_atomic", ROOT / "runner" / "run_all.py")
         runner = importlib.util.module_from_spec(spec)

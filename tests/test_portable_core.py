@@ -346,18 +346,15 @@ class TestAuditBasis(unittest.TestCase):
             self.assertNotEqual(second["basis_sha256"], third["basis_sha256"])
             (root / "project.json").write_text("{}", encoding="utf-8")
             self.assertEqual(third["basis_sha256"], cd.audit_basis(root, "drama")["basis_sha256"])
-            audit = root / "task/prompt-audit.md"
-            audit.write_text("\n".join([
-                "审计对象：job01", "审计依据：plan",
-                "审计对象 SHA256：" + first["prompt_sha256"],
-                "审计依据 SHA256：" + first["basis_sha256"],
-                "G1 结论：PASS", "G2 结论：PASS", "G3 结论：PASS",
-                "## G1 — Design Readiness", "## G2 — Batch Prompt Integrity",
-                "## G3 — Whole-Work Consistency", "Final Recheck"]), encoding="utf-8")
+            # A hand-written Markdown report is not independent review evidence.
+            (root / "task/prompt-audit.md").write_text("G2 结论：PASS\nG3 结论：PASS\n", encoding="utf-8")
             with patch.object(cd.reading_receipt, "verify_receipt", return_value=[]):
                 res = cd.Result()
-                cd._check_prompt_audit(audit, res, root=root, route="drama")
-                self.assertIn("E_PROMPT_AUDIT_BASIS_MISMATCH", [row["code"] for row in res.errors])
+                cd._check_prompt_audit(root, res, route="drama")
+                self.assertTrue(res.errors)
+                self.assertNotEqual(
+                    {row["fact_id"]: row["value"] for row in res.facts}.get("prompt_audit_independence"),
+                    "INDEPENDENT_REVIEW")
 
 
 class TestHostEntry(unittest.TestCase):

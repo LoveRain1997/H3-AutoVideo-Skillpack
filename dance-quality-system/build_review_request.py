@@ -3,11 +3,12 @@
 """区分作品评议与提示词独立艺术审核。作品评议使用本业务设计依据。
 提示词审核只发送 prompt_art_review/v2 文字、最小复审范围及依赖指纹，主窗口保留工程核查。
 
-    python build_review_request.py --route dance --project P --prompt-audit --write
-    python build_review_request.py --route dance --project "..." --write
+    python build_review_request.py --route dance --project P --prompt-audit
+    python build_review_request.py --route dance --project "..."
 
---write 落盘艺术评审投喂到 task/review-request.md；加 --prompt-audit 则生成 G1/G2/G3 语义审核请求
-JSON 到 task/prompt-review-request.md，不复用艺术评审文件。
+审核请求只输出到 stdout，由调用方动态交给独立审稿人；不默认写入项目的 Markdown
+请求文件或审核报告。--prompt-audit 输出结构化独立审核请求 JSON；否则输出自足的艺术评议
+文字包供会话内独立评审使用。
 """
 from __future__ import annotations
 
@@ -27,7 +28,6 @@ import director_intent  # noqa: E402
 import runtime_paths as rp  # noqa: E402
 
 STAND_DOC = REPO / "core" / "quality" / contract.DIRECTOR_STAND
-REQUEST_OUTPUT = contract.REVIEW_REQUEST
 
 
 def director_stand_block(route: str) -> str:
@@ -206,12 +206,8 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
 
 
 def round_number(project: Path) -> int:
-    report = project / contract.REVIEW_OUTPUT
-    if not report.exists():
-        return 1
-    first = report.read_text(encoding="utf-8").splitlines()[:1]
-    hit = re.search(r"第\s*(\d+)\s*轮", first[0]) if first else None
-    return int(hit.group(1)) + 1 if hit else 2
+    """审核轮次由本次会话决定，不依赖持久化报告文件。"""
+    return 1
 
 
 def compose(project: Path, route: str) -> str:
@@ -221,7 +217,6 @@ def compose(project: Path, route: str) -> str:
     文件就多一轮，19 段散读就是 19 轮，慢的是这个。
     """
     numerals = ["一", "二", "三", "四", "五", "六"]
-    out = project / contract.REVIEW_OUTPUT
     rows, problems = attachments(project, route)
     # 评审对象（提示词）与设计依据（导演构思、镜头时间轴、参考权责…）分开成节：
     # 审核者要能对照「导演想做什么 → 镜头怎么设计 → 提示词写成了什么」。
@@ -294,38 +289,24 @@ def compose(project: Path, route: str) -> str:
         lines.append(contract.protocol_section("packet_prompts_facts"))
     lines += [
         "",
-        f"## {numerals[idx]}、回执（固定名字，只写这一个文件）",
+        f"## {numerals[idx]}、评审结论返回方式",
         "",
-        f"{out}",
-        "",
-        contract.protocol_section("packet_receipt"),
+        "评审结论直接返回当前会话：先给总体艺术判断，再按目标列出问题与建议；"
+        "只有 BLOCKER 或达到阻断标准的 MAJOR 需要标出并说明最小修改方向。"
+        "不默认生成或修改项目内 Markdown 报告文件。",
         "",
     ]
-    if route == "galgame":
-        sys.path.insert(0, str(REPO / "tools"))
-        import check_deliverables as cd
-        snapshot = cd.audit_basis(project, route)
-        lines += ["", contract.protocol_section("packet_galgame_receipt"),
-                  "审计依据 SHA256：" + snapshot["basis_sha256"],
-                  "当前待审目标（非审核回执）：" + json.dumps(snapshot["review_targets"], ensure_ascii=False)]
     return "\n".join(lines)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="导演台 + 提示词 + 固定回执，拼成一份投喂包")
+    parser = argparse.ArgumentParser(description="动态组装审核请求；不默认写项目文件")
     parser.add_argument("--route", required=True, choices=sorted(contract.ROUTE_INPUTS))
     parser.add_argument("--project", required=True, type=Path)
-    parser.add_argument("--write", action="store_true",
-                        help=f"另存为项目的 {REQUEST_OUTPUT}（--prompt-audit 时为 {contract.PROMPT_REVIEW_REQUEST}）")
     parser.add_argument("--prompt-audit", action="store_true",
-                        help="生成 G1/G2/G3 语义审核请求 JSON（task/prompt-review-request.md），不生成艺术评审投喂包")
-    parser.add_argument("--summary", action="store_true", help="保存完整审核请求后仅输出路径、摘要和范围")
-    parser.add_argument("--g2-batch", help="只输出已保存全片请求中第 I/N 批文本，不改请求与回执")
+                        help="输出结构化独立审核请求 JSON 到 stdout，不写入 task/prompt-review-request.md")
+    parser.add_argument("--g2-batch", help="对本次动态组装的请求输出第 I/N 批文本")
     args = parser.parse_args()
-    if args.g2_batch and (args.write or not args.prompt_audit):
-        parser.error("--g2-batch requires --prompt-audit without --write")
-    if args.summary and not (args.write and args.prompt_audit):
-        parser.error("--summary requires --prompt-audit --write")
 
     project = args.project.resolve()
     if not project.is_dir():
@@ -333,12 +314,9 @@ def main() -> int:
         return 2
     if args.prompt_audit:
         request, basis = compose_audit(project, args.route)
-        text = json.dumps(request, ensure_ascii=False)
         if args.g2_batch:
             import hashlib
-            target = project / contract.PROMPT_REVIEW_REQUEST
-            if not target.is_file() or target.read_bytes() != text.encode("utf-8"):
-                parser.error("请先用 --prompt-audit --write --summary 保存当前完整请求")
+            text = json.dumps(request, ensure_ascii=False)
             match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", args.g2_batch)
             names = list(request["prompts"])
             if not match or not 1 <= int(match[1]) <= int(match[2]) <= len(names):
@@ -352,47 +330,16 @@ def main() -> int:
             request.update(role="prompt_art_batch/v2", batch=args.g2_batch,
                            parent_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
                            instruction=rc.batch_instruction(args.route))
-            print(json.dumps(request, ensure_ascii=False))
-            return 0
-        if args.write:
-            target = project / contract.PROMPT_REVIEW_REQUEST
-            if target.is_symlink() or not target.resolve().is_relative_to(project.resolve()):
-                raise ValueError("review request path escapes project")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            rp.atomic_write_if_changed(target, text.encode("utf-8"))
-        if args.summary:
-            import hashlib
-            review = basis.get(args.route + "_review", {})
-            singing = review.get("singing") or {}
-            print(json.dumps({"request": str(target.resolve()), "route": args.route,
-                              "request_sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
-                              "review_mode": request.get("review_mode"),
-                              "prompts": len(request["prompts"]),
-                              "total_prompts": len(basis["review_targets"]),
-                              "context_prompts": len(request.get("context_prompts") or {}),
-                              "affected_handoffs": len(request.get("affected_handoffs") or []),
-                              "targets": list(request["review_targets"]),
-                              "context": list(request.get("context_prompts") or {}),
-                              "shots": len(review.get("shots", [])),
-                              "singing_cues": len(singing.get("cues", [])),
-                              "singing_shots": sum("singing_cue" in s.get("focus", []) for s in review.get("shots", [])),
-                              "instruction": "独立审查者读取完整请求。此摘要仅供调度，不可代替原文或审核。"},
-                             ensure_ascii=False))
-            return 0
-        print(text)
+        print(json.dumps(request, ensure_ascii=False))
         return 0
     text = compose(project, args.route)
-    missing = [line for line in text.splitlines() if line.startswith("- [缺]")]
-    if args.write:
-        target = project / REQUEST_OUTPUT
-        target.parent.mkdir(parents=True, exist_ok=True)
-        rp.atomic_write_if_changed(target, text)
     print(text)
     rows, problems = attachments(project, args.route)
-    for p in problems:
-        print(f"定位失败：{p}", file=sys.stderr)
-    print(f"（提示词 {len(rows)} 项，缺 {len(missing)} 项）", file=sys.stderr)
-    return 0 if not missing and not problems else 1
+    for problem in problems:
+        print(f"定位失败：{problem}", file=sys.stderr)
+    missing_count = sum(1 for line in text.splitlines() if line.startswith("- [缺]"))
+    print(f"（提示词 {len(rows)} 项，缺 {missing_count} 项；请求仅在 stdout 输出）", file=sys.stderr)
+    return 0 if not missing_count and not problems else 1
 
 
 if __name__ == "__main__":

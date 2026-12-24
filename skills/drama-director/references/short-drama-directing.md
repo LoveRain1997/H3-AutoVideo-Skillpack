@@ -106,7 +106,7 @@
 
 | 层级 | 存在哪里 | 作用 |
 |---|---|---|
-| 整集时钟 Episode | `task/episode-master.md` | 全片场景顺序、跨场对白、重大声音事件的时间关系 |
+| 整集时钟 Episode | `task/drama/drama-plan.json` | 全片场景顺序、跨场对白、重大声音事件的时间关系 |
 | 场景时钟 Scene（**权威**） | `scene_timeline` 七轨 | 记录本场所有人物、表演、对白、反应、机位、构图与声音事件；唯一事件源 |
 | 镜头时钟 Shot | `shots[].scene_start / scene_end` + `edit_relation` | 每个镜头在场景里的起止、切入切出理由、声音衔接 |
 | 执行时钟 Job | `scene_time_range` + `duration_seconds` + Shot 可选 `generation_units` | 已锁定引擎的单次生成/窗口边界（CF 4–15 秒；Tela single_pass 4–27 秒，windowed_long_video 单 Job 可任意长（当前防呆上限 600 秒））；Job 可承载同一 Shot 的一个或多个生成单元，只声明执行窗口，不重写事件、不新建 Shot |

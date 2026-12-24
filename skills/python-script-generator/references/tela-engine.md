@@ -12,7 +12,7 @@
 ## 1. 定位
 
 - Tela 路线下 AI **不分析用户的工作流**，改用包内的 Tela 模板（`templates/tela/`）。除这一点外，整条流水线与 ComfyUI 路线相同：
-  段计划、提示词、参考图权责、`task/build-config.json`、`task/build.py`、Runner 的状态机 / 续跑 / 合成、一键启动，全部原样复用。
+  段计划、提示词、参考图权责、`task/build-config.json` 与共享构建器 `templates/build.py`、共享 Runner `runner/run_all.py` 的状态机 / 续跑 / 合成、启动入口复用同一执行链（不复制脚本进工程）。
 - 执行入口仍然只有 `runner/run_all.py`（单文件、标准库）。Tela 的调用逻辑在它内部的 `TelaClient`（HTTP）与 `TelaCliClient`（命令行）两个类里，方法面与 `ComfyClient` 相同，所以提交、轮询、落盘、状态机这些环节不知道引擎是谁。
 - 一句话：**同一份段计划与提示词，换引擎只改 `engine`、模板、映射三处。**
 
@@ -118,7 +118,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 
 **双引擎产物**：`engine=comfyui` 的工程若在构建时探测到 Tela，会额外写出 `project.tela.json` + `tela/workflow_tela_{ref2va,image}.api.json`，并在主 `project.json` 里只留 `tela_enabled` / `tela_project` / `tela_checkpoint` / `tela_quant` 四个指针；`execution-policy.json` 同时补 `tela_base_url`、`tela_transport`、`tela_bin`、`tela_models`、`tela_project`。探测受 `H3AV_DISABLE_TELA_PROBE=1` 抑制，没装 Tela 时不吭声、不影响 ComfyUI 构建。
 
-**把既有工程迁到 Tela（不重建）**：`python tools/make_tela_view.py <任务目录>`。它只做结构搬运——读 `project.json` 的映射与段结构，生成 `project.tela.json` 与模板副本，**不读、不写、不打印任何提示词**，也不碰 `全部提示词合并.md`。权重不给 `--checkpoint/--quant` 时调 `resolve-ref2va` 自动选；已存在的视图要重建得加 `--force`。
+**把既有工程迁到 Tela（不重建）**：`python tools/make_tela_view.py <任务目录>`。它只做结构搬运——读 `project.json` 的映射与段结构，生成 `project.tela.json` 与模板副本，**不读、不写、不打印任何提示词**，也不生成合并提示词文件。权重不给 `--checkpoint/--quant` 时调 `resolve-ref2va` 自动选；已存在的视图要重建得加 `--force`。
 
 迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，**不再自动映射到 `chain_last_frame`**——那会被构建拦下并要求迁移。需要上一段身体状态时，用 `runtime_refs` 显式截帧作普通参考；单一任务长镜头用 `windowed_long_video`，跨 Job 确需同一不中断镜头时用 Tela Extend（前段媒体尾部重编码）或另选 ComfyUI AddGuide；二者都是媒体桥接，不是跨 Job 音画 latent 延续。
 

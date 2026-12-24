@@ -59,7 +59,7 @@
 | **G1 写作前** | 主窗口创作主体 | 设计完整性、时间轴覆盖全片、人物/表演/镜头/空间状态已设计、本轮范围含完整规格；按整片规格直接继续逐批写，不设样板审批轮次 | 不完整就开写、靠缩小每段细节塞进上下文、把写作交给子代理 |
 | **G2 每批语义审计** | 独立审查者（舞蹈/短剧必需；动作迁移/Galgame 按 `review-protocol.md` 条件回退） | 每批（含单段）对照母稿切片：导演意图/微表情/动作过程/人物位置/镜头变化有无丢失，机位可见性、时间轴、槽位矛盾 | 不重新设计、不审生成后的视频；无法调用记 `NOT_RUN`/`UNVERIFIED`，不得降级冒充独立通过 |
 | **G3 全片一致性** | 独立审查者（同上） | 全部批次完成后：跨批身份/服装/空间/道具/时间轴/镜头交接、整体一致性 | 不用关键词假装语义检查、不改导演意图、不只查单批合规 |
-| **G1/G2/G3 回执** | G1 主窗口；G2/G3 实际审查者（独立子代理/会话，或按 `review-protocol.md` 记录的 SELF_REVIEW） | 写入 `task/prompt-audit.md`：审计对象、审计依据、G1 结论、G2 结论、G3 结论；`BLOCK/FIX` 修复后重跑 | 不写进 `task/art-review.md`；不用格式 PASS 冒充质量 PASS；`NOT_RUN/PARTIAL/WAIVED` 不写成 PASS |
+| **独立审核证据** | G1 主导演会话内自检；G2/G3 宿主原生独立子代理/会话（或按 `review-protocol.md` 记录的明确外部实验） | G1 留在会话；独立审核结果写入既有 `task/reviews/prompt-review-calls/`，按当前目标/依赖计算覆盖；`BLOCKER/MAJOR` 修复后只复审受影响范围 | 不要求或生成 `task/prompt-audit.md` / `task/art-review.md`；不用格式 PASS 冒充质量 PASS；`NOT_RUN/PARTIAL/UNVERIFIED` 不得写 PASS |
 
 职责边界（唯一权威，各 Skill 不复制）：**Python** 管提示词完整性、时间字段、`<Picture N>` 编号与槽位、Job 依赖、静态文件存在、动态参考帧提取、结构化状态表有无缺字段；**AI** 管同一时刻两个位置、OTS 与可见人物、摄影机与动作冲突、服装与参考冲突、身体动力学、道具瞬移、整体镜头叙事。**脚本只查格式，不能用 JSON PASS 冒充质量 PASS。** 审计分级与输出格式见 `prompt-self-audit.md`。
 

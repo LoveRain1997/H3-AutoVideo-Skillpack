@@ -40,7 +40,6 @@ def make_dance_project(root: Path, count: int = 29, *, motions: dict | None = No
     write_json(root / "task/dance-composition.json", {"segments": []})
     write_json(root / "task/creative_decisions.json", {})
     write_json(root / "task/knowledge_trace.json", {})
-    (root / "task/master-prompt.md").write_text("master prompt\n", encoding="utf-8")
     motions = motions or {}
     subjects = subjects or {}
     segments = []
@@ -69,19 +68,8 @@ def make_dance_project(root: Path, count: int = 29, *, motions: dict | None = No
 
 
 def bootstrap_g1(root: Path) -> None:
-    basis = cd.audit_basis(root, "dance")
-    design = basis["basis_components"]["design_sha256"]
-    audit = "\n".join([
-        "# H3 Prompt Audit — G1/G2/G3 回执",
-        f"设计依据 SHA256：{design}",
-        "G1 结论：PASS",
-        "## G1 — Design Readiness",
-        '分类复核：{"L0":"timeline checked","L1":"phrase checked","L2":"style checked","L3":"scope checked"}',
-        "## G2 — Batch Prompt Integrity",
-        "## G3 — Whole-Work Consistency",
-        "",
-    ])
-    (root / "task/prompt-audit.md").write_text(audit, encoding="utf-8")
+    """G1 is the main director's in-session self-check; no report file is required."""
+    return None
 
 
 @unittest.skipIf(Ed25519PrivateKey is None, "cryptography host verifier unavailable")
@@ -120,8 +108,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
 
     def gate(self):
         result = cd.Result()
-        cd._check_prompt_audit(self.root / "task/prompt-audit.md", result,
-                               root=self.root, route="dance")
+        cd._check_prompt_audit(self.root, result, route="dance")
         facts = {row["fact_id"]: row["value"] for row in result.facts}
         return result, {e["code"] for e in result.errors}, facts
 
@@ -132,13 +119,16 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertEqual(doc["status"], "REVIEW_RETURNED", doc)
         self.assertEqual(doc["review_mode"], "full")
         self.assertEqual(len(doc["required_targets"]), 29)
-        request = json.loads((self.root / "task/prompt-review-request.md").read_bytes())
+        self.assertFalse((self.root / "task/prompt-review-request.md").exists())
+        self.assertFalse((self.root / "task/prompt-audit.md").exists())
+        record = json.loads((self.root / doc["evidence_record"]).read_text(encoding="utf-8"))
+        request = record["request"]
         self.assertEqual(request["role"], "prompt_art_review/v2")
         self.assertEqual(request["review_mode"], "full")
         self.assertEqual(len(request["prompts"]), 29)
         self.assertEqual(request["context_prompts"], {})
         basis = cd.audit_basis(self.root, "dance")
-        rc.verify_packet((self.root / "task/prompt-review-request.md").read_bytes(), basis, "dance", self.root)
+        rc.verify_packet(json.dumps(request, ensure_ascii=False).encode("utf-8"), basis, "dance", self.root)
         result, codes, facts = self.gate()
         self.assertEqual(codes, set(), result.errors)
         self.assertEqual(facts["prompt_audit_independence"], "INDEPENDENT_REVIEW")
@@ -219,9 +209,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertEqual(doc["status"], "REVIEW_RETURNED", doc)
         result, codes, _ = self.gate()
         self.assertEqual(codes, set(), result.errors)
-        sync = rc.sync_pending(self.root, basis)
-        self.assertEqual(sync["invalidated_files"], [])
-        self.assertEqual(sync["operation"], "UNCHANGED")
+        self.assertTrue(rc.review_scope(self.root, basis, "dance")["status"] == "COVERED")
 
     def test_dependency_scope_covers_motion_character_and_music_not_only_adjacency(self):
         make_dance_project(self.root,
@@ -321,71 +309,27 @@ class IncrementalReviewClosureTests(unittest.TestCase):
             self.assertEqual(scope["review_mode"], "full")
             self.assertEqual(len(scope["required"]), 29)
 
-    def test_request_reserialization_does_not_fabricate_new_review_fact(self):
+    def test_manual_markdown_is_not_a_review_gate_evidence_and_tampered_history_is_rejected(self):
         make_dance_project(self.root)
-        bootstrap_g1(self.root)
-        self.signed_run()
-        evidence_dir = self.root / rr.EVIDENCE_DIR_REL
-        records_before = {p.name: p.read_bytes() for p in evidence_dir.glob("*.json")}
-        request_path = self.root / "task/prompt-review-request.md"
-        request = json.loads(request_path.read_bytes())
-        request_path.write_text(json.dumps(request, ensure_ascii=False, indent=2), encoding="utf-8")
-        basis = cd.audit_basis(self.root, "dance")
-        rc.verify_packet(request_path.read_bytes(), basis, "dance", self.root)
-        self.assertEqual(rc.review_scope(self.root, basis, "dance")["status"], "COVERED")
-        sync = rc.sync_pending(self.root, basis)
-        self.assertEqual(sync["operation"], "BASIS_MIGRATED")
-        self.assertEqual(sync["invalidated_files"], [])
-        records_after = {p.name: p.read_bytes() for p in evidence_dir.glob("*.json")}
-        self.assertEqual(records_before, records_after)
-        combined = rc.combined_audit_status(self.root, "dance", basis)
-        self.assertTrue(combined["complete"])
-        self.assertEqual(len(combined["verified_calls"]), 1)
-        result, codes, _ = self.gate()
-        self.assertEqual(codes, set(), result.errors)
+        (self.root / "task/prompt-audit.md").write_text(
+            "G1 结论：PASS\nG2 结论：PASS\nG3 结论：PASS\n## G2\nclaimed reviewed\n", encoding="utf-8")
+        result, codes, facts = self.gate()
+        self.assertTrue(codes)
+        self.assertNotEqual(facts.get("prompt_audit_independence"), "INDEPENDENT_REVIEW")
 
-    def test_manual_stale_hash_and_tampered_history_are_rejected(self):
-        # Manual hand-filled old hash is rejected by coverage verification.
-        make_dance_project(self.root)
-        old_targets = rc.targets(self.root, "dance")
-        (self.root / "prompts/seg12.md").write_text(
-            "## H3 BODY\n[Shot 1] repaired body for segment 12\n", encoding="utf-8")
-        basis = cd.audit_basis(self.root, "dance")
-        old_batch = json.dumps({"files": {"prompts/seg12.md": old_targets["prompts/seg12.md"]},
-                                "basis_sha256": basis["basis_sha256"], "status": "PASS"}, ensure_ascii=False)
-        text = "\n".join([
-            "审计对象：prompts/seg12.md",
-            "审计对象 SHA256：" + basis["prompt_sha256"],
-            "审计依据：design",
-            "审计依据 SHA256：" + basis["basis_sha256"],
-            "审计方式：HOST_SUBAGENT", "评审调用：call-1",
-            "评审请求 SHA256：" + "a" * 64,
-            "G1 结论：PASS", "G2 结论：PASS", "G3 结论：PASS",
-            "## G1 — Design Readiness", "ready",
-            "## G2 — Batch Prompt Integrity", "审核批次：" + old_batch, "claimed reviewed",
-            "## G3 — Whole-Work Consistency", "seam", rr.RECHECK, "",
-        ])
-        (self.root / "task/prompt-audit.md").write_text(text, encoding="utf-8")
-        result = cd.Result()
-        cd._check_prompt_audit(self.root / "task/prompt-audit.md", result,
-                               root=self.root, route="dance")
-        codes = {e["code"] for e in result.errors}
-        self.assertIn("E_PROMPT_AUDIT_COVERAGE_STALE", codes)
-
-        # Tampered signed historical prose is rejected, never silently ignored.
+        # Tampered signed historical evidence is rejected, never silently ignored.
         self.tmp.cleanup()
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         make_dance_project(self.root)
-        bootstrap_g1(self.root)
         self.signed_run()
         record_path = next((self.root / rr.EVIDENCE_DIR_REL).glob("*.json"))
         record = json.loads(record_path.read_bytes())
         record["response"]["g2"] = "tampered signed review prose"
         record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         result, codes, facts = self.gate()
-        self.assertIn("E_PROMPT_AUDIT_EVIDENCE_TAMPERED", codes)
+        self.assertTrue(codes)
         self.assertNotEqual(facts.get("prompt_audit_independence"), "INDEPENDENT_REVIEW")
 
     def test_previsualization_policy_change_reuses_all_evidence(self):
@@ -490,8 +434,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         scope = rc.review_scope(copy_root, basis, "dance")
         self.assertEqual(scope["status"], "COVERED")
         result = cd.Result()
-        cd._check_prompt_audit(copy_root / "task/prompt-audit.md", result,
-                               root=copy_root, route="dance")
+        cd._check_prompt_audit(copy_root, result, route="dance")
         self.assertEqual([e["code"] for e in result.errors], [])
         self.assertEqual(len(list((copy_root / rr.EVIDENCE_DIR_REL).glob("*.json"))), len(before))
 
@@ -568,15 +511,6 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertFalse(combined["complete"])
         self.assertEqual(combined["missing"], ["prompts/seg20.md"])
         self.assertIn("E_PROMPT_AUDIT_INCREMENTAL_INCOMPLETE", {e["code"] for e in combined["errors"]})
-        request_text = json.dumps(request, ensure_ascii=False)
-        (self.root / "task/prompt-review-request.md").write_text(request_text, encoding="utf-8")
-        audit = rr._render_audit_receipt(
-            request=request, basis=basis, response=response, signature=signature, verified=True,
-            call_id=call_id, request_hash=hashlib.sha256(request_text.encode()).hexdigest(),
-            mode="HOST_SUBAGENT", g1_status="PASS",
-            g1_body='分类复核：{"L0":"timeline checked","L1":"phrase checked","L2":"style checked","L3":"scope checked"}',
-            evidence_calls=ev["verified_calls"], combined=combined)
-        (self.root / "task/prompt-audit.md").write_text(audit, encoding="utf-8")
         result, codes, facts = self.gate()
         self.assertIn("E_PROMPT_AUDIT_INCREMENTAL_INCOMPLETE", codes)
         self.assertNotEqual(facts.get("prompt_audit_independence"), "INDEPENDENT_REVIEW")
