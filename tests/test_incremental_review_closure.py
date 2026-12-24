@@ -102,7 +102,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         # covers the shared module object used by _check_prompt_audit.
 
     def signed_run(self, *, mutate=None, sign=True, invoke_error=None):
-        def fake(command, request, timeout):
+        def fake(request, creator, timeout):
             if invoke_error:
                 raise invoke_error
             targets = sorted(request["prompts"].keys(), key=rc._sequence_key)
@@ -115,8 +115,8 @@ class IncrementalReviewClosureTests(unittest.TestCase):
             if sign:
                 response["host_signature"] = self.signer.sign(rr.review_message(request, response)).hex()
             return response
-        with patch("drama_session.invoke", side_effect=fake):
-            return rr.run_prompt_audit(self.root, "dance", ["fake-reviewer"])
+        with patch("review_receipt.native_exchange", side_effect=fake):
+            return rr.run_prompt_audit(self.root, "dance", native_creator="creator-session")
 
     def gate(self):
         result = cd.Result()
@@ -313,7 +313,8 @@ class IncrementalReviewClosureTests(unittest.TestCase):
             scope = rc.review_scope(self.root, basis, "dance")
             self.assertEqual(scope["review_mode"], "incremental")
             self.assertEqual(scope["required"], ["prompts/seg12.md"])
-        with patch.object(rc, "_INSTRUCTION_HEAD", rc._INSTRUCTION_HEAD + " (global rule)"):
+        original_protocol = rc._protocol_text()
+        with patch.object(rc, "_protocol_text", return_value=original_protocol + " (global rule)"):
             evidence = rc.evaluate_evidence(self.root, "dance", basis)
             self.assertFalse(evidence["coverage"])
             scope = rc.review_scope(self.root, basis, "dance")

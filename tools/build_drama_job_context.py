@@ -477,8 +477,15 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
     import audio_decision
     decision = audio_decision.resolve(plan)
     job_routes = (decision.get("job_routes") or {}).get(job["job_id"]) or {}
+    voice_references = []
+    if any((row or {}).get("production_route") == "h3_voice_reference"
+           for row in (decision.get("voice_routes") or {}).values()):
+        import audio_production
+        voice_references = audio_production.voice_reference_bindings(root, plan, job["job_id"])
     audio_binding = None
-    if decision.get("strategy") in ("dialogue_drive", "mixed") and "h3_native" not in (job_routes.get("routes") or []):
+    if decision.get("strategy") in ("dialogue_drive", "mixed") and not any(
+            r in ("h3_native", "h3_voice_reference") for r in (job_routes.get("routes") or [])
+    ):
         import audio_production
         _, mix = audio_production.compose(root, plan)
         audio_binding = mix["tracks"].get(job["job_id"])
@@ -509,6 +516,7 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
         "director_review": "Check source text and knowledge boundaries. For each revelation trace stimulus, observable response, what remains private, and what the camera can see. Review changes of axis, occlusion, prop state and light in world space.",
         "schema_version": "drama-job-context/v1",
         "dialogue_drive": audio_binding,
+        "voice_references": voice_references,
         "director_style": style,
         "subtitle_policy": "保留发声标签与台词，不把对白渲染为画面字幕；字幕仅在最终定剪后单独制作。",
         "audio_strategy": decision.get("strategy"),

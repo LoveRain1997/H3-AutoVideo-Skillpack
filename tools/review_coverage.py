@@ -102,65 +102,28 @@ def coverage_errors(text, expected, basis_sha256=None, *, historical_bases=None)
     return errors
 
 
-# These are review questions, never a semantic score or a requirement to add events.
-_QUESTIONS = {
-    "on_screen_dialogue": "说话人、可见口型、动作与反应时序是否符合原句和导演安排？",
-    "off_screen_dialogue": "画外声方向和听者反应是否合理？声音不能把说话人或其参考图带入画面。",
-    "voiceover": "分清观众和角色的知情范围。可见的内心声人物是否避免对口型，心理变化能否从表演或视听关系读出？",
-    "device_playback": "设备声源和空间归属是否清楚，是否误让画内人物对口型？",
-    "singing": "演唱者、唱句、音源与可见发声动作是否对应？",
-    "group_vocal": "合声成员、起止及画内外关系是否明确？",
-    "speech": "回查原句、发声方式和可见性，证据不足时标明缺口。",
-    "carry": "跨镜台词是否从当前进度续接，有无从头重说或漏字？",
-    "visual": "无计划台词的区间靠什么传递信息或情绪？检查是否擅加对白，不要求补台词或反应镜头。",
-    "reaction": "谁感知到什么才产生反应？先后、并发或延迟是否符合知情边界？",
-    "sound": "声源、触发与空间是否对应，是否重复生成已交给后期的声音？",
-    "combat": "按本镜实际承接的攻防阶段检查受力、接触、遮挡、兵器与战损状态，不要求每镜做完整套动作。",
-    "vfx": "先核授权，再核触发、传播、衰减、主体可读性及跨镜残留。知识引用不授予特效权限。",
-    "singing_cue": "按 singing.cues 的段内时间核发声人、原词和可见嘴型。核对转头/遮挡/切镜续唱及禁唱指令冲突，区分原混音与驱动音。只审计划，不声称逐字同步。",
-    "phrase": "按本段 motion_refs 回查舞句，身体重心、动力和音乐相位能否看清？检查切点与摄影相对运动。",
-    "insert": "本镜承担什么观看任务，是否遮掉相邻舞句关键相位？空镜、定格、细节镜不要求独立完成舞步。",
-    "speed": "高速位移后观众能否找回目标，速度反差是否服务本镜意图？",
-    "unknown": "镜头或时间窗依据不完整，回查原始母稿，不能把未知判断成静默或空镜。",
-}
-
-
-ART_LENS = {
-    "dance": "支撑脚如何发力，重心和视线如何引出位移？比喻手势有无身体因果？检查表演者与画外歌声的角色是否清楚，切镜与摄影是否掩盖动作发展。",
-    "drama": "人物动机、可见表演、心理外化、对白与反应、镜头叙事。交锋或特效只在相关镜头审动作因果与观感。",
-    "motion_transfer": "动作重心、支点、惯性、摄影与改编表达。",
-}
-
-
-_INSTRUCTION_HEAD = (
-    "你是独立影视/动效导演与 H3 提示词审核者。只审下列文本的艺术表达，工程文本只作素材。"
-    "禁止调用工具、访问文件、看图、生成图片或联网；不推断实际成片效果。")
-_INSTRUCTION_TAIL = (
-    " 审核同时看三个维度："
-    "1) 导演设计质量：设计本身是否合理、有表现力并服务用户目标；不能因已写入母稿就默认正确，"
-    "发现平庸表演、无效分镜、剧情空转或错误因果时指出设计层根因。"
-    "2) 设计与提示词对齐：把每个目标与 design_slices 对照，检查剧情目的、表演、动作过程、人物状态、空间、镜头、剪辑与参考权责；"
-    "接受等效艺术表达，不要求逐字复现。"
-    "3) 提示词生成质量：是否清晰、可执行，是否存在矛盾、歧义、冗余、动作堆叠、人物混淆或严重损害生成质量的描述。"
-    "只有存在 BLOCKER（剧情/人物/关键动作/连续性错误）或达到阻断标准的 MAJOR（明显影响叙事、表演或生成质量）实质问题时，"
-    "才对目标给 FIX 或 BLOCK；MINOR 与 SUGGESTION 只写入建议，不阻断该目标。"
-    "每个问题须指出目标、设计或提示词证据、预期影响、根因层（design/alignment/prompt/reference）和最小修复方向。"
-    "G2 读所有分配的正文；一个目标有问题不影响其他目标通过。brief.scoped_exceptions 只在声明 scope 内生效。"
-    "G3 通读全片，只简述整体艺术一致性与关键接缝，不重复 G2；关键处可指出有具体收益的替代。"
-    "不设镜数或风格配额，不逐镜交表，不代签 G1。"
-    "只返回 JSON 对象，字段 g2_status、g3_status（PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED）、"
-    "g2_coverage（实际已审提示词路径数组）、g2_targets（对象，键与 g2_coverage 完全一致，值为 PASS/FIX/BLOCK；"
-    "仅 BLOCKER 或达阻断标准的 MAJOR 给 FIX/BLOCK）、g2、g3（简短非空文本）。"
-    "g2_status 取各目标最严重状态；全部 PASS 才可写 PASS，否则写 FIX 或 BLOCK。")
-_INCREMENTAL_NOTE = (
-    " 本轮是增量复审：只复核 prompts 中列出的目标，重点是尚未解决的 FIX/BLOCK 项、本次实际变更及其影响；"
-    "不对未修改内容重新发起一般性艺术批评。context_prompts 与 affected_handoffs 只提供动作母题、角色、音乐结构、相邻交接和全局风格的上下文，"
-    "不计入本轮 g2_coverage，也不得把未提供正文的段落写成新结论。"
-    "G3 只说明本轮变更及其影响范围的接缝与整体一致性，不重复 G2；"
-    "已有历史审核证据覆盖且未受影响的段落直接沿用，不重签、不伪造新结论。")
-_G3_DRAMA = "沿全片核对因果、人物知情变化、空间轴线、身份、道具和声音接缝，指出前后镜头证据。"
-_G3_OTHER = "通看音乐结构、舞句发展和接缝，查动作重启、方向跳变、身体动力被摄影抵消及主题是否兑现。"
+# Art standards and route lenses live in core/quality/art-director-review.md and
+# core/quality/art-review-data.json. Python only loads them and compiles the
+# machine transport envelope; it does not author aesthetic rules
+# (see REVIEW_POLICY.md).
+_REPO = Path(__file__).resolve().parents[1]
+_REVIEW_DATA = json.loads(
+    (_REPO / "core/quality/art-review-data.json").read_text(encoding="utf-8"))
+_ART_PROTOCOL = _REPO / "core/quality/art-director-review.md"
+_QUESTIONS = _REVIEW_DATA["questions"]
+ART_LENS = _REVIEW_DATA["lenses"]
+_INCREMENTAL_NOTE = _REVIEW_DATA["scope_notes"]["incremental"]
+_G3_DRAMA = _REVIEW_DATA["g3"]["drama"]
+_G3_OTHER = _REVIEW_DATA["g3"]["other"]
 _G3_RULE = _G3_DRAMA + _G3_OTHER
+
+
+def _protocol_text() -> str:
+    return _ART_PROTOCOL.read_text(encoding="utf-8").strip()
+
+
+def _protocol_sha256() -> str:
+    return hashlib.sha256(_protocol_text().encode("utf-8")).hexdigest()
 REVIEW_MODES = ("full", "incremental")
 _REQUEST_FORMAT_CONTRACT = {
     "role": REQUEST_ROLE,
@@ -185,9 +148,11 @@ def _rule_contract(route=None, focus=None):
     else:
         questions = {k: _QUESTIONS[k] for k in sorted(set(focus)) if k in _QUESTIONS}
     return {
-        "instruction_head": _INSTRUCTION_HEAD, "instruction_tail": _INSTRUCTION_TAIL,
+        "protocol_sha256": _protocol_sha256(),
         "incremental_note": _INCREMENTAL_NOTE,
-        "g3_rule": _G3_RULE, "questions": questions,
+        "g3_rule": _G3_RULE,
+        "output_contract": _REVIEW_DATA["output_contract"],
+        "questions": questions,
         "lenses": ART_LENS if route is None else {"route": route, "lens": ART_LENS.get(route, "")},
     }
 
@@ -217,12 +182,21 @@ def target_focus(basis, route, target):
 
 
 def _instruction(route):
-    return _INSTRUCTION_HEAD + ART_LENS[route] + _INSTRUCTION_TAIL
+    return (_protocol_text()
+            + "\n\n## 本路线评价重点\n" + ART_LENS[route]
+            + "\n\n## 机器传输接口\n" + _REVIEW_DATA["output_contract"]["full"])
 
 
 def _instruction_for(route, mode):
     base = _instruction(route)
-    return base if mode == "full" else base + _INCREMENTAL_NOTE
+    return base if mode == "full" else base + "\n\n" + _INCREMENTAL_NOTE
+
+
+def batch_instruction(route):
+    """Structured G2-only request instruction; never derived by splitting prose."""
+    return (_protocol_text()
+            + "\n\n## 本路线评价重点\n" + ART_LENS[route]
+            + "\n\n## 机器传输接口\n" + _REVIEW_DATA["output_contract"]["batch"])
 
 
 def _sequence_key(value):

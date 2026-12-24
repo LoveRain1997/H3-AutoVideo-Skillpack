@@ -2,34 +2,37 @@
 
 > 适用：`drama-director` 的整集、场景与 Job 设计阶段。本文件是方法层，写进 `drama-plan.json` 的结构以 `schemas/drama-plan-v2.schema.json` 为准。
 >
-> **Voice Identity First（声音身份优先）**：声音选角发生在正式剧本、分镜与视频生产之前。先分析角色年龄感、性格、身份、语言与表演特点，再确定声线（pitch/timbre/accent/cadence）、试音验证、建立唯一 Voice Profile 并冻结，之后所有 Scene/Shot/Job 继承同一角色声音身份。声音描述不等于声音锚定：`voice_description` 是文字特征，`voice_sample` 是真实参考音频，`voice_profile` 是角色声音身份，`voice_realization` 是实际生成结果。
+> **H3 Native Performance First（H3 原生表演优先）**：H3 是正式对白与角色声音表演的唯一默认生成者。音色参考只锁定角色声学身份（年龄感、音区、音色、共鸣、口音、咬字），不决定情绪、语气、停顿、呼吸或语速；这些由 AI 导演按剧情逐句设计，由 H3 在原生生成中完成表演。IndexTTS 退出默认正式对白生产，只保留试音、旁白备选或无 H3 条件的显式离线降级；不得用 IndexTTS 输出冒充 H3 音色参考。
+>
+> **Voice Identity First（声音身份优先）**：声音选角发生在正式剧本、分镜与视频生产之前。先确定角色声学身份，再进行试音验证、建立唯一 Voice Profile 并冻结，之后所有 Scene/Shot/Job 继承同一角色声音身份。`voice_description` 是声学特征文字，`voice_sample` 是真实参考音频，`voice_profile` 是角色声音身份，`voice_realization` 是实际 H3 表演结果。
 >
 > **六条不可退让原则**
-> 1. **不默认 `native_av`**：没有声音设计就不能把默认值当成导演决定；未声明时 `audio direct` / `produce` / build 返回 `NEEDS_AUDIO_DESIGN` 或阻断。
-> 2. **不默认 TTS**：不需要固定音色的即时表演不必强行外部合成。
+> 1. **H3 主导正式对白**：正式短剧对白的唯一默认生成者是 H3；音色参考不是外部音轨，不驱动对白时长或口型。
+> 2. **声音身份与表演分开**：Voice Profile 只锁声学身份，不写 always calm / gentle / cheerful；情绪与演绎写在逐句表演指导，不写进固定声线。
 > 3. **角色声音独立于 Job**：一个角色只有一个稳定基础 Voice Profile，跨 Job 复用，不在每段重新发明。
-> 4. **声音事件独立决策**：同一作品/同一 Scene 允许多种音频生产路线混合，不再让整部作品只有一个全局 `audio_strategy`。
-> 5. **真实时长决定表演**：外部对白先测量真实音频时长，再安排口型、停顿、听者反应与切点；不能先随意切 Job 再强迫对白适应。
-> 6. **能力证据优先于模型想象**：没有实测证据的能力必须标记 `UNVERIFIED`，不能写成 `SUPPORTED`，也不能静默降级。
+> 4. **声音事件独立决策**：同一作品/同一 Scene 允许多种音频生产路线混合；`sound_events` / `music_events` 独立决定 H3 原生、MOSS、ACE 或外部资产。
+> 5. **表演驱动时间**：H3 原生表演使用 `performance_driven` 排期，给语音起止留安全区；不能拿提示词时间戳当硬切点。外部锁定音轨才使用 `measured_audio`。
+> 6. **能力证据优先且分引擎**：Tela 与 ComfyUI 必须分别实测音色参考能力；没有对应引擎实测证据时标 `UNVERIFIED`，不能写成 `SUPPORTED`，也不能静默降级或假设一条路线支持就等于另一条支持。
 >
 > **声音导演总决策树**
 > ```
 > 读取剧本、角色、Scene、Shot 与声音事件
 >   ├─ 无对白/无声场需求 → audio_production_plan.mode = "none"（AUDIO_NONE）
 >   └─ 有声音 → 分类：角色对白 / 旁白独白 / 歌唱 / 呼吸笑声哭泣 / 环境 / 动作音效 / 配乐
->        └─ 每个声音事件独立判断：
->             ├─ 是否要求固定角色声音？ strict → 先定 Voice Profile；flexible → 可按表演自由处理
->             ├─ 是否要求逐字准确？ 是 → 独立 TTS 或已验证音频锁定；否 → 可考虑 H3 原生
->             ├─ 是否跨 Job 一致？ 是 → 统一 Voice Profile / 全片对白时间轴
->             └─ 检查实际引擎能力：SUPPORTED → 执行；UNVERIFIED → 最小化实测；不支持 → 替代路线
->        └─ 统一时间轴、混音、口型、跨 Job 连续性检查与交付
+>        └─ 正式角色对白默认：
+>             ├─ 固定角色声音身份？ strict → Voice Profile + 已验证的 h3_voice_reference
+>             ├─ 逐句表演（情绪/潜台词/停顿/呼吸/身体反应）→ 导演写 performance_direction，H3 原生执行
+>             ├─ 逐字台词 → `<d>[Language] 真实台词</d>`；时间轴留安全区，不假设提示词时间即硬点
+>             └─ 检查当前引擎（Tela / ComfyUI）能力：对应能力 SUPPORTED → 执行；UNVERIFIED → 最小化实测
+>        ├─ 旁白/试音/无 H3 条件离线语音 → 显式选择 index_tts 或其他已声明路线；不作默认
+>        └─ 统一场景时间轴、混音、音效/配乐、跨 Job 连续性与交付
 > ```
 >
-> **Tela 音频能力不是只有 `native_av`**。官方支持 `--audio generate`（H3 原生对白/环境/音效/音乐）、`--audio none`（后期独立混音）、`--audio forced`（锁定输入音频）、`--audio voice.wav`（音频输入）、`--ref voice.wav`（音色参考）、多路独立音频参考及指定对白时间范围锁定。**音色参考不等于逐字逐时间锁定**：`--ref` 只提供声音身份参考；逐字对白由独立 TTS 或验证过的音频锁定路线负责。Skill 当前把 `h3_voice_reference`、`audio_lock` 默认记为 `UNVERIFIED`，只有在 `audio_production_plan.capabilities` 写入真实最小化实测证据后才允许执行。
+> **Tela 与 ComfyUI 都必须有音色参考执行链**。Tela 使用独立 `--ref voice.wav` + 显式 `--audio generate`（仅 `--audio voice.wav` 是输入/时间窗锁定语义，不是音色参考）；ComfyUI 使用独立 `LoadAudio` 接到 H3 `ref_audios.ref_audio_N`，不得与最终 mux 的交付音轨混用。两边的参考音频只约束声音身份，不复制原台词、原节奏或原情绪表演。
 >
-> **试音与复用**。按发声角色的 `voice_id` 复用已确认样本。缺样本时先设计单人试音（符合人物、自然语速、干净背景、无音乐和其他人声，建议 5–10 秒）。记录模型、种子、模板、参数及原始片段来源；试听清晰度、自然度、角色匹配和串音后才登记绑定。表演变化只写 `delivery`，不自动换声。
+> **试音与复用**。按发声角色的 `voice_id` 复用已确认样本。缺样本时先设计单人试音（符合人物、自然语速、干净背景、无音乐和其他人声，建议 5–10 秒）。记录模型、种子、模板、参数及原始片段来源；试听清晰度、自然度、角色匹配和串音后才登记绑定。情绪和表演变化只写 `performance_direction`，不换声。音色参考必须来自用户确认的干净语音或 H3 原生试音，不得使用 IndexTTS 输出冒充。
 >
-> **对白反馈**。外部台词经确认绑定后，在 Job 定稿前运行 `audio timing --project P`。按 `measured_end` 安排发声结束、换气、听者反应与镜头切点。允许并发和跨镜。超时可调整事件及关联动作或重录，留白可用于静默和反应。复测后再 compose。脚本不替导演改时长、剪词或变速。
+> **对白反馈**。外部台词经确认绑定后，在 Job 定稿前运行 `audio timing --project P`；它只适用于 `measured_audio` 路线。H3 原生对白走 `performance_driven`，导演按表演节拍排时间并保留起止安全区，真实出声晚于或早于提示词时间时不当作硬切依据。脚本不替导演改时长、剪词或变速。
 >
 > **跨场混音**。先确定听音视角和声音进出点。同场跨 Job 的事件只排一次。雨声、音乐或动作尾音需要越过场界时，上一场排到场尾，下场同层同一资产从零秒标 `continue_from_previous`。声桥可先于画面进入或后于切镜退出，不重复触发。按需设 `fade_in_seconds`、`fade_out_seconds`。画外配乐默认随外部对白避让，画内音乐默认保持，用 `duck_under_dialogue` 调整。终混后核对短素材警告、对白清晰度、余音、接缝和峰值，详见 USAGE.md「短剧自动混音与跨场续播」。
 >
@@ -47,13 +50,12 @@
       {
         "character_id": "CHAR-001",
         "voice_id": "VOICE-001",
-        "production_route": "index_tts",
+        "production_route": "h3_voice_reference",
         "identity_requirement": "strict",
         "status": "VOICE_FROZEN",
-        "provider": "IndexTTS",
-        "model_version": "verified-version",
-        "reference_audio_id": "VOICE-SAMPLE-001",
-        "delivery_capabilities": ["calm", "angry", "whisper", "crying"]
+        "provider": "H3",
+        "model_version": "verified-engine-version",
+        "reference_audio_id": "VOICE-SAMPLE-001"
       },
       {
         "character_id": "CHAR-002",
@@ -67,8 +69,8 @@
       {
         "line_id": "LINE-001",
         "character_id": "CHAR-001",
-        "production_route": "index_tts",
-        "timing_policy": "measured_audio",
+        "production_route": "h3_voice_reference",
+        "timing_policy": "performance_driven",
         "continuity_scope": "scene"
       },
       {
@@ -82,31 +84,38 @@
     "sound_events": [],
     "music_events": [],
     "capabilities": {
-      "h3_voice_reference": {"status": "UNVERIFIED", "evidence": ""},
+      "h3_voice_reference": {
+        "status": "SUPPORTED",
+        "evidence": "per-engine experiment path / sample / observed timbre identity and native performance"
+      },
       "audio_lock": {"status": "UNVERIFIED", "evidence": ""}
     }
   }
 }
 ```
 
-- `production_route`：`index_tts`（独立 TTS + 后期混音，固定角色声音/逐字/跨 Job 优先）、`h3_native`（H3 原生现场声，适合呼吸/笑声/即时身体声音与不要求严格声纹的临时角色）、`h3_voice_reference`（H3 音色参考，必须实测跨 Job 稳定后才可用）、`audio_lock`（锁定指定音频与时间范围，必须实测）。
-- `identity_requirement`：`strict` 表示固定声纹是交付条件；`flexible` 允许自然表演。`strict` 选 `h3_native` 必须提供 `native_voice_evidence`（跨 Job 同声实测），否则阻断。
-- `timing_policy`：外部音轨路线（`index_tts` / `audio_lock`）用 `measured_audio`；H3 原生表演用 `performance_driven`。
+- `production_route`：`h3_voice_reference`（默认正式角色对白：H3 原生表演 + 独立音色身份参考，需对应引擎实测证据）、`h3_native`（H3 原生，无音色参考；适合呼吸/笑声/即时反应或不要求严格声纹的角色）、`index_tts`（显式离线/旁白/试音降级，不作默认正式对白）、`audio_lock`（锁定指定音频与时间范围，必须实测）。
+- `identity_requirement`：`strict` 表示固定声纹是交付条件，正式角色对白应使用已验证的 `h3_voice_reference`；`flexible` 允许 H3 原生自由处理。`strict` 选 `h3_native` 必须提供跨 Job `native_voice_evidence`，否则阻断。
+- `timing_policy`：H3 原生路线（`h3_native` / `h3_voice_reference`）必须用 `performance_driven`；外部音轨路线（`index_tts` / `audio_lock`）用 `measured_audio`。
 - `continuity_scope`：`job` / `scene` / `whole_work`；一句台词跨多个 Job 时不得使用 `job`。
 - `mode: "none"`：整部作品没有声音需求时显式声明；存在对白或声音事件时冲突。
-- 能力证据集中在 `capabilities`：`SUPPORTED` 必须有真实 `evidence`；没有证据或未实测一律 `UNVERIFIED`。
+- 能力证据集中在 `capabilities`：`SUPPORTED` 必须有真实 `evidence`；证据要区分引擎（Tela / ComfyUI），没有对应引擎实测一律 `UNVERIFIED`。
+- 音色参考绑定来源是 `voice_profiles[].reference_audio_id` 或 `audio_production_plan.voice_profiles[].reference_audio_id` 对应的已登记 `voice_sample` 资产；同一 Job 内不得与 `audio_file` 外部交付音轨混用。
 
 ## 0.1 声音能力的执行层边界
 
-| 能力 | H3 原生 | Tela 音色参考 | IndexTTS |
+| 能力 | H3 原生（无参考） | H3 + 音色参考（Tela / ComfyUI） | IndexTTS |
 |---|---|---|---|
-| 自然对白 | 支持 | 需实测 | 支持 |
-| 固定角色声音 | 不保证（需跨 Job 证据） | 需实测 | 需参考音频验证 |
-| 逐字台词 | 提示词约束 | 需实测（音色参考不等于锁定） | 可控制文本 |
-| 跨 Job 声音一致 | 不保证 | 需实测 | 通过统一 Profile 管理 |
-| 精确时间轴 | 不保证 | 需实测 | 通过后期编排与实测时长 |
-| 呼吸/笑声/即时反应 | 适合原生表演 | 需实测 | 不宜默认替代 |
-| 音色参考 | 有相应机制 | 需验证实际调用 | 有参考音频路线 |
+| 自然对白 | 支持 | 支持；需对应引擎实测证据 | 可合成，但表演能力受限 |
+| 固定角色声音 | 不保证（需跨 Job 证据） | 身份参考锁定声学特征；需实测 | 需参考音频验证 |
+| 情绪与潜台词表演 | H3 自主表演 | H3 逐句执行表演指导 | 由 TTS 情绪能力限制，不作默认 |
+| 逐字台词 | 提示词约束 | 提示词约束 `<d>`；参考音频不复制原台词 | 可控制文本 |
+| 跨 Job 声音一致 | 不保证 | 依赖音色参考 + 固定身份描述；需实测 | 通过统一 Profile 管理 |
+| 精确时间轴 | 不保证，留安全区 | 不保证，留安全区 | 实测时长后编排 |
+| 呼吸/笑声/即时反应 | 适合原生表演 | 适合；由当前表演指导触发 | 不宜默认替代 |
+| 定位 | 无固定声纹的即时声音 | **默认正式角色对白** | 试音 / 旁白备选 / 显式离线降级 |
+
+**正式对白唯一默认路线**：`h3_voice_reference`（需要对应引擎能力证据）或 `h3_native`（不需要固定声纹时）。IndexTTS 不再进入默认短剧正式对白队列；只有用户显式选择离线语音、旁白或试音用途时才使用，且不得把其输出标为 H3 表演或冒充音色参考。
 
 **Voice Profile 状态机**：`VOICE_CANDIDATE`（试音比较）→ `VOICE_VALIDATED`（跨句/情绪/模型一致性通过）→ `LOCKED` / `VOICE_FROZEN`（正式生产不可静默修改）→ `VOICE_MIGRATION`（明确批准换声：新建版本、对比、找出所有受影响对白、统一重生成、复查跨 Job 连续性，不覆盖旧 Profile）。`character_id` 与 `voice_id` 永久绑定；情绪改变基础音色不改变；每句 TTS 记录实际声音身份与模型版本。用户提供的真人声音参考必须确认授权。
 
@@ -135,11 +144,11 @@
 | `voice_id` | `VOICE-001` | 跨 Job 的声线身份 |
 | `character_id` | `CHAR-A` | 绑定人物 |
 | `language` | `Chinese` / `English` | 与 `<d>[Language]` 一致 |
-| `voice_description` | 年龄感、音区、音色、语速、口音，一句英文 | H3 据此稳定音色 |
+| `voice_description` | 年龄感、音区、音色、共鸣、口音、咬字，一句英文；**不写情绪、音量、语速或常驻性格** | 只锁角色声学身份，给 H3 留出表演空间 |
 | `pitch` / `timbre` / `accent` | 低/中低/中/中高/高；清亮、沙哑、气声；普通话、带口音 | 防止同一角色每段换声 |
-| `speaking_rate` | slow / measured / fast / variable | 与对白时间预算互相校验 |
-| `delivery_range` | restrained、angry、whispering、shouting… | 本集允许的演绎范围 |
-| `reference_audio_id` | 用户确认过的音色参考，或 null | 有参考才引用，不凭空声称克隆 |
+| `speaking_rate` | 仅记录自然声学基线，不作为表演指令；逐句节奏写 `performance_direction` | 避免把角色固定成单一 TTS 预设 |
+| `delivery_range` | 仅记录该角色可能出现的演绎范围，不写成每句必选状态 | 不限制 H3 当前表演 |
+| `reference_audio_id` | 用户确认过的干净语音样本或 H3 原生试音，或 null | 身份参考；不得用 IndexTTS 输出冒充 |
 
 **`VOICE-*` 与 `(S1)` 不是一回事。** `VOICE-*` 是跨 Job 的角色声线；`(S1)` 是某一条 H3 提示词内部“第几个真正发声的声音”，按该 Job 内实际发声顺序编号，不跨 Job 保持。交付说明里写清这条约定，避免读者误以为同一角色必须永远是 S1。
 
@@ -153,9 +162,9 @@
 
 ### 1.2 固定声线描述逐字复用
 
-跨段同一角色包括设备播报、画外和独白。原生声画只继承描述，不能承诺音色一致。若固定声音是交付条件，在分镜定稿前用 `audio direct` 核对引擎与对白路线。确认支持且获授权后才用 `index_tts` 或已验证的音色参考路线，绑定同一批准来源的逐句对白，复查实际分段音轨与最终混音。条件不足时说明缺口，不改引擎、不把原生试片当作已锁声音。
+跨段同一角色包括设备播报、画外和独白。原生声画只继承描述，不能单独承诺音色一致；固定声音是交付条件时，使用已验证的 `h3_voice_reference`（独立音色参考 + 固定声学描述），由 H3 完成实际表演。`audio direct` 核对当前引擎能力与路线；Tela 与 ComfyUI 的证据分开记录。IndexTTS 不再默认承担正式对白，只有用户明确选择旁白、试音或无 H3 条件离线降级时才使用。条件不足时说明缺口，不改引擎、不把原生试片当作已锁声音。
 
-成片按角色跨段对听，逐句比较说话人、清晰度、起止和画外归属，另听首句前空白、指定提示音与禁用配乐。保留带提示和无提示转写的区别。容器、响度、基频、文本哈希均不能单独证明角色身份。
+成片按角色跨段对听，逐句比较说话人身份、清晰度、起止和画外归属，另听首句前空白、指定提示音与禁用配乐。保留带提示和无提示转写的区别。容器、响度、基频、文本哈希均不能单独证明角色身份或表演质量。
 
 `voice_description` 只写稳定识别特征，推荐结构：
 
@@ -169,28 +178,44 @@
 ```text
 An adult woman with a medium-low register, warm chest resonance,
 a naturally soft and slightly husky timbre, clear Mandarin articulation,
-a measured natural cadence, and a subtle northern Mandarin accent.
+and a subtle northern Mandarin accent.
 ```
 
 - 这段文字在每一个需要她发声的独立 Job 中**逐字相同**；不要为了英语更顺口改同义句。
-- 固定描述不写“always quiet and gentle”这类情绪/音量；情绪写在 `delivery`。
+- 固定描述不写 always quiet and gentle / calm / cheerful 这类情绪、音量或语速；当前情绪、停顿、呼吸、力度与潜台词写在逐句 `performance_direction`，由 H3 执行。
 - 同一 Job 首次发声给稳定识别短语 + `(Sx)`，后续 Shot 继续同一个 `(Sx)`，不再重新发明声线形容词。
 - 每个 Job 是独立生成，不能假设模型记得上一个 Job 的声线；每个 Job 首次发声处都要重新给出固定描述。
-- 没有真实参考音频时，只能说“用固定文字提高一致性”，不能声称已经克隆/锁定真实声纹。
+- 没有真实参考音频时，只能说“用固定文字提高一致性”，不能声称已经克隆/锁定真实声纹。音色参考标签 `<Audio N>` 只在当前引擎工作流确实注入音频槽时使用。
 
-### 1.3 `<Audio N>`：音色参考不是整段音频复制
+### 1.3 `<Audio N>`：音色身份参考，不是交付音轨，也不规定表演
 
-下述规则仅适用于已验证的音色参考槽。Tela 支持 `--ref voice.wav` 的音色参考，但当前 Skill 自动构建默认将 `h3_voice_reference` 标记为 `UNVERIFIED`；只有在 `audio_production_plan.capabilities.h3_voice_reference` 写入真实最小化实测证据后才允许执行。IndexTTS 的试音样本供合成台词使用；除非经过能力验证并有明确路线，不能把样本填进 Tela 强制音频，也不要给对白驱动虚构参考编号。
+**H3 Native Performance First 的三层提示词**
 
-H3 Ref2VA 可以用 `<Audio N>` 参考说话人的 voice timbre 与 delivery，但它必须绑定目标 speaker，关系写 `reference`：
+1. **固定声音身份（跨 Job 复用）**：写角色年龄感、音区、音色、共鸣、口音与咬字；可声明与 `<Audio N>` 是同一可识别声线。不要写 always calm/gentle/cheerful/soft-spoken。
+2. **当前表演指导（逐句动态创作）**：由导演结合剧情、潜台词、人物关系、前文和当前镜头写：情绪及转变、语气、力度、停顿、换气、语速变化、哭腔/笑声/愤怒/惊讶、面部与呼吸反应。不要写固定模板句。
+3. **H3 实际对白**：`<d>[Language] 真实台词</d>` 内只放语言声明和台词；情绪与表演指导放在 `<d>` 外，不把整句台词变成机械语音指令。
 
-1. 只有用户提供、已确认、且当前工作流真实支持音频槽位时，才创建 `<Audio N>`。
-2. `subject_definitions` 说明该 Audio 是哪个 `<Subject N>` / `(Sx)` 的音色参考。
-3. `retention_analysis` 写 `reference`：只参考音色/演绎，不复制参考音频中的原台词与声音信号。
-4. 角色发声仍使用同一个 `(Sx)`；音频定义里不另起新编号。
-5. 参考音频的原台词不得自动进入新剧本；要复用原台词必须用户明确要求。
-6. 模板/工作流没有音频输入时，不得只在文字里写 `<Audio N>` 假装已注入。
-7. 如果 `<Audio N>` 是音乐/声床/完整音轨，不能把它误用为人物 voice reference；整段音频复用才是 `fully_copy`。
+示例：
+
+```text
+The woman (S1) speaks in the same recognizable vocal identity as <Audio 1>.
+Her voice starts with restrained irritation, then becomes sharper and
+quieter as she realizes the other person is avoiding the question.
+She pauses briefly before the last sentence and lands on "再说一遍"
+with controlled anger.
+
+<d>[Chinese] 你刚才说什么？再说一遍。</d>
+```
+
+**音色参考的语义与执行边界**
+
+- `<Audio N>` 作用是 **Voice Identity**：只参考角色声学身份与可识别音色。**不复制**参考音频中的原台词、原有节奏、完整情绪表演或音量包络。
+- 如果导演明确需要某种特定演绎参考，另建 `Performance Reference` 并单独批准；默认不把情绪参考绑定为永久声线，避免把角色固定成某一种表演状态。
+- Tela 路线：必须用独立 `--ref voice.wav`，并显式 `--audio generate`；仅 `--audio voice.wav` 是输入音频/时间窗锁定语义，不是音色参考。音色参考不得与外部交付音轨 `audio_file` 同时配置。
+- ComfyUI 路线：使用独立 `LoadAudio` 节点接入 H3 的 `ref_audios.ref_audio_N`，不得接到最终 mux 的交付音轨；映射使用 `voice_reference_link`，格式与音色身份关系必须与 Tela 对等。
+- **分引擎验证**：`h3_voice_reference` 的 `SUPPORTED` 证据必须说明是 Tela 还是 ComfyUI、测试工程、参考音频、台词与结果；不能因为一条路线支持就假设另一条支持。
+- 没有真实音频槽或没有对应引擎证据时，不得只在文字里写 `<Audio N>` 假装已注入；也不得把 `<Audio N>` 写成 `fully_copy`（整段音频复用才用 `fully_copy`）。
+- 角色发声仍使用同一个 `(Sx)`；音频定义里不另起新编号。参考音频的原台词不得自动进入新剧本。
 
 ### 1.4 文学人物声音与声学声线分开
 
@@ -220,7 +245,7 @@ H3 Ref2VA 可以用 `<Audio N>` 参考说话人的 voice timbre 与 delivery，�
 - 这是**声线身份索引**，不是第二套 Character/Canon；人物欲望、关系、弧光仍以故事/系列上下文为准。
 - 0.14.0 **不为 `voice_families` 新增 JSON Schema 或构建器读取逻辑**：它是系列上下文文件里的可选项目级索引，由导演/评审手工核对。缺它不阻断构建，也不能被当成“已校验”。若将来要升级为硬合同，另立 schema 与测试，不让构建器悄悄读一个未声明的文件。
 - 每集 `voice_profiles` 从族里的 base 派生；若本集需要年龄/伪装/设备变体，写 `variant_of` + `scope`，不改 base。
-- 系列上下文只提供稳定身份，不替本集决定每条台词的 `delivery`；本集情绪仍由导演设计。
+- 系列上下文只提供稳定身份，不替本集决定每条台词的 `performance_direction`；本集情绪仍由导演设计。
 - 没有系列上下文时，单集内仍必须遵守“一角色一语言一 base”；不能因为项目只有一集就允许两个基础声线。
 
 ## 2. 对白的六种发声方式
@@ -242,7 +267,7 @@ H3 Ref2VA 可以用 `<Audio N>` 参考说话人的 voice timbre 与 delivery，�
 
 先由导演判断观众需要知道什么、剧中谁知道什么。原著心理活动不自动转为现场对白；只有明确的改编决策才能改变其表达方式及信息释放对象。无声心理戏不建台词事件；有声内心独白与叙事旁白均使用现有 `voiceover`，无需新增 vocal_mode。
 
-- **私人内心独白**：声音属于思考者，通常复用该角色的基础 Voice Profile；音色不因进入内心而另造，情绪与节奏走 delivery。只有观众听见，当前场景其他人物没有收到这句话，不能因此知悉秘密、回答独白或抢口型。对手仍可观察思考者真实可见的行为。
+- **私人内心独白**：声音属于思考者，通常复用该角色的基础 Voice Profile；音色不因进入内心而另造，情绪与节奏走 `performance_direction`。只有观众听见，当前场景其他人物没有收到这句话，不能因此知悉秘密、回答独白或抢口型。对手仍可观察思考者真实可见的行为。
 - **回忆性自述、第三人称叙述**：同属 voiceover，但叙述者由母稿明定，使用真实声明的 speaker/voice_profile；不凭画面出现的人推定声音归属，不为画外叙述者虚构 Subject 或画内声源。叙述时间与当前画面时间可不同。回忆场景里真实发生的对白仍按当时的画内/画外声处理。
 - **自言自语、低语、梦话等真实发声**：按实际画内或画外对白设计，不以低音量或无人回应冒充 voiceover。若剧情确有读心等特殊听觉机制，必须在母稿明定谁能感知及如何反应，不得由模型自行增加。
 - **可见表演与声音共钟、不同轨**：沿用 Scene 的 dialogue_events（line_id、character_id、start/end）与 performance_events、reaction_events、sound_events、camera_events。台词唯一正文在 dialogue_lines.text，声效/声床不重复生成这句台词；自然鼻息、吞咽、凝视、手部与呼吸变化由表演轨设计。私人独白期间思考者在画面内时嘴唇自然闭合，无与文字同步的唇舌/下颌发音；其他人物也不得无依据地承担这句口型。不能把“闭嘴”扩张成全身冻结或禁止正常生理动作。真实对白与独白先后出现时，只在相应时间窗分别约束口型，不能全段无条件闭嘴。
@@ -250,18 +275,21 @@ H3 Ref2VA 可以用 `<Audio N>` 参考说话人的 voice timbre 与 delivery，�
 
 H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/sound-and-language.md`。闭嘴等为模型可执行描述，非已验证的硬口型开关；实际效果由 film-review 核查。G2/G3 比较母稿与提示词的声音归属、听觉权责及时间窗，不用固定词表代替判断。
 
-### 2.2 演绎（delivery）
+### 2.2 表演指导（performance_direction）
 
-每条台词另写 `delivery`：`emotion` / `intensity`（low/medium/high）/ `pace`（slow/measured/fast）/ `breath`（controlled/audible/labored/held），需要时加 `volume`（whisper/low/conversational/raised/shout）与 `articulation`。
+每条台词必须由导演写当前表演意图，首选 `performance_direction`：包含情绪及转变、潜台词、人物关系、语气/力度/音量、停顿/换气/语速变化，以及可由面部、眼神、呼吸和身体反应支持的外在表现。它是 H3 当前表演的创作权威，不能从固定声线或旧模板自动推导。
+
+旧字段 `delivery`（`emotion` / `intensity` / `pace` / `breath` / `volume` / `articulation`）可继续作为结构化摘要保留；当使用 `index_tts` 显式降级路线时才映射到 TTS 的 `emo_text`，**不得让 `delivery` 反向限制 H3 的表演**。H3 路线的提示词必须把当前表演写成自然、连续、可执行的表演指导，再附 `<d>` 台词。
 
 同一句“我知道你一直在骗我”，四种导法必须是四条不同设计：
 
-| 设计 | vocal_mode | delivery | 画面 |
-|---|---|---|---|
-| 正面压低声线 | on_screen_dialogue | restrained anger / low / slow / controlled | 近景，嘴部同步 |
-| 背对镜头说 | on_screen_dialogue | 同上，但脸只给侧后方 | 肩部与侧脸可读，口型不完全可见也要写清 |
-| 她不说，由内心旁白说 | voiceover | 疲惫 / low / slow / held | 她闭嘴 |
-| 电话里传来她的录音 | device_playback | 电话滤波 / low / measured | 本人不在场或不发声 |
+| 设计 | performance_direction | 画面 |
+|---|---|---|
+| 正面压低声线 | 先克制平静，随后压低嗓音承认自己早已知道；停顿半拍，尾音收住，不爆发 | 近景，嘴部同步，眼神稳定 |
+| 难以置信地追问 | 气息变浅、语速突然加快，尾音上扬，眉头收紧；说完后仍盯着对方 | 近景，呼吸与表情可见 |
+| 强忍愤怒地逼问 | 开头压低、字字咬紧，逐渐加强力度但控制音量；最后一句前吸气、短停 | 近景或双人，肩颈和下颌用力 |
+| 失望而悲伤地低问 | 声音发虚、轻微颤抖，中途换气不稳；停顿后更轻地收回 | 近景，目光偏移后回到对方 |
+| 她不说，由内心旁白说 | `vocal_mode=voiceover`；表演克制、低音量、带迟疑 | 她闭嘴，不产生口型 |
 
 ### 2.3 人物—对白—视线—空间五维关系
 
@@ -362,7 +390,7 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 
 1. 先读剧本做戏剧关系审读：标出每一处发声，以及每句的 Speaker / Addressee / Listener / Gaze Target / Blocking；谁知情、谁不知情、谁应有反应。
 2. 做声音选角（Voice Casting）：为每个发声角色建立唯一 `voice_profiles`（base/variant），确认身份状态、试音样本、provider/model 版本与试音验证；完成 `audio_production_plan.voice_profiles` 逐角色路线。
-3. 逐条补 `vocal_mode`、`delivery` 与五维对白关系；把“说什么”“对谁说”“怎么看”“怎么站位”和“怎么说”分开。
+3. 逐条补 `vocal_mode`、`performance_direction` 与五维对白关系；把“说什么”“对谁说”“怎么看”“怎么站位”和“怎么说”分开。
 4. 在 `scene_timeline` 上排对白与声音事件，标触发源；同步排表演、听者反应与 Blocking 状态变化；为每个声音事件写 `audio_production_plan.dialogue_events` / `sound_events` / `music_events` 的路线与时间策略。
 5. 定 `audio_direction`：声床、画内音乐、配乐、空间、层次、静默策略；环境/音效/音乐独立决定制作路线。
 6. 分 Job 时检查：一句台词不得被切在不自然位置；跨 Job 台词 `continuity_scope` 不能是 `job`；声音事件落在窗口内；音频交接写成同一份状态；Blocking 与知情状态跨 Job 继承。
@@ -380,13 +408,15 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 | 对白、音乐、环境声三层混在一起 | 台词被盖住 | 对白在主描述最前；声景与配乐分字段 |
 | 跨 Job 假设声音自动延续 | 剪辑后音乐换调、环境声重置 | 写 `audio_handoff`，必要时用音频参考 |
 | 同一角色每个 Job 重写一份“差不多”的英文声线 | 声线漂移，听起来不是同一个人 | 固定 `voice_description` 逐字复用，`description_hash` 校验 |
-| 把 `<Audio N>` 当整段音频复制 | 参考音频原台词被带进新剧本 | 音色参考写 `reference`；整段复用才写 `fully_copy` |
-| 把音色参考当成逐字锁定 | 台词内容/时间不受控 | 固定台词用独立 TTS 或实测验证的音频锁定 |
+| 把 `<Audio N>` 当整段音频复制 | 参考音频原台词/节奏被带进新剧本 | 音色参考只写 `reference` 与声学身份；整段复用才写 `fully_copy` |
+| 把音色参考当成交付音轨或时间锁定 | H3 变成给现成音频配口型，情绪不自然 | 独立音频参考槽 + `--audio generate` / CF `ref_audios`，不接 mux |
+| 在固定声线里写 always calm / gentle | 角色被锁成单一 TTS 预设，情绪无法变化 | 固定声线只写声学身份；情绪写逐句 `performance_direction` |
+| 认为 Tela 支持就假设 ComfyUI 支持 | 工作流没有音频槽或映射，生成结果静默丢参考 | 两个引擎分别实测并在 `capabilities.evidence` 记明 |
 | 给同一角色建两个基础 Profile | 模型/执行层不知道用哪个声线 | 一个 base；语言/年龄/伪装用有 scope 的 variant |
 | 整段静音却没有设计 | 观众读到的是空白 | 要么写明静默的戏剧作用，要么给出真实声床 |
 
 ## 整集制作
-整集制作先完成 `audio_production_plan`，再运行 `audio produce --project P` 预览。对白定时前先选 `--backend index`，定镜后复核每个事件的 production_prompt、时长和续播范围，再按需选 `moss`、`ace`。仅获授权后追加 `--execute`。失败时保留已完成候选，修复来源后重跑。试听确认并绑定后才能进入终混。详见 USAGE.md「整集声音调度」。
+整集制作先完成 `audio_production_plan`，确认逐角色/逐事件路线；正式对白默认走 `h3_voice_reference`（需对应引擎实测）或 `h3_native`，不再默认把正式对白送入 IndexTTS。只有显式选择旁白、试音或无 H3 条件离线降级时，才运行 `audio produce --backend index` 预览；定镜后复核每个事件的 production_prompt、时长和续播范围，再按需选 `moss`、`ace`。仅获授权后追加 `--execute`。失败时保留已完成候选，修复来源后重跑；试听确认并绑定后才能进入终混。详见 USAGE.md「整集声音调度」。
 
 普通敲门、脚步、夜间底噪无需外部制作时可写声音设计，但必须显式选择 `h3_native`；仅需独立替换、精确对点或跨场连续时才写 `external`/`moss_sfx`/`ace_music` 路线与 `production_prompt`。选独立对白不等于委托模型制作其他声音。整轨替换前检查 `check_final_mix` 项，未绑定声音会丢失。
 

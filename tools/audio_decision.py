@@ -13,7 +13,9 @@ TTS, H3 or Tela.
 from __future__ import annotations
 
 ROUTES = ("h3_native", "index_tts", "h3_voice_reference", "audio_lock")
-EXTERNAL_ROUTES = ("index_tts", "h3_voice_reference", "audio_lock")
+# Voice reference is H3-native performance with an identity-only audio ref;
+# it is not an external delivery track and must not inherit measured_audio timing.
+EXTERNAL_ROUTES = ("index_tts", "audio_lock")
 LAYER_ROUTES = ("h3_native", "external_asset", "moss_sfx", "ace_music", "audio_lock")
 IDENTITY_REQUIREMENTS = ("strict", "flexible")
 TIMING_POLICIES = ("measured_audio", "performance_driven")
@@ -27,8 +29,9 @@ VOICE_STATUSES = (
 )
 
 # H3 native audio is available, but it does not promise a locked voice
-# identity.  Tela voice-reference and audio-lock routes stay UNVERIFIED until
+# identity.  H3 voice-reference and audio-lock routes stay UNVERIFIED until
 # real capability evidence is recorded; declarations never promote themselves.
+# Evidence is engine-specific: Tela and ComfyUI must each be proven before use.
 DEFAULT_CAPABILITIES = {
     "h3_native": {
         "status": "SUPPORTED",
@@ -148,8 +151,6 @@ def _resolve_legacy(plan, strategy, caps, blockers, warnings):
         blockers.append(
             f"E_AUDIO_CAPABILITY_UNVERIFIED: {route} 未验证，不能作为正式对白路线"
         )
-    if route == "h3_voice_reference":
-        blockers.append("E_AUDIO_VOICE_REFERENCE_UNVERIFIED: 音色参考尚未实测，禁止冒充音频直驱")
     return voice_routes, line_routes
 
 
@@ -283,7 +284,7 @@ def _resolve_new(plan, raw, caps, blockers, warnings):
         if route == "h3_native":
             if identity == "strict" and not _strings(entry.get("native_voice_evidence")):
                 blockers.append(
-                    f"E_AUDIO_STRICT_NATIVE_UNPROVEN: {char} 要求 strict 固定声线，h3_native 必须先提供跨 Job 实测证据或改用 index_tts / 已验证音色参考"
+                    f"E_AUDIO_STRICT_NATIVE_UNPROVEN: {char} 要求 strict 固定声线，h3_native 无身份参考，须改用已验证的 h3_voice_reference 或提供跨 Job 实测证据"
                 )
         elif route == "h3_voice_reference":
             if not (entry.get("reference_audio_id") or (profiles[0].get("reference_audio_id") if profiles else None)):
@@ -366,7 +367,7 @@ def _resolve_new(plan, raw, caps, blockers, warnings):
             blockers.append(f"E_AUDIO_TIMING_POLICY_MISSING: {line_id} 必须声明 timing_policy=measured_audio|performance_driven")
         elif route in ("index_tts", "audio_lock") and timing != "measured_audio":
             blockers.append(f"E_AUDIO_TIMING_CONFLICT: {line_id} 为外部音轨路线，必须用 measured_audio 安排表演")
-        elif route == "h3_native" and timing != "performance_driven":
+        elif route in ("h3_native", "h3_voice_reference") and timing != "performance_driven":
             blockers.append(f"E_AUDIO_TIMING_CONFLICT: {line_id} 为 H3 原生表演，必须用 performance_driven")
         scope = entry.get("continuity_scope")
         if scope not in CONTINUITY_SCOPES:

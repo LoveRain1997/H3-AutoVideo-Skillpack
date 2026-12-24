@@ -384,12 +384,11 @@ def design_choices(targets, engine, transport):
         "speakers": actors,
         "cross_job": shared, "audio_strategy": targets["audio_strategy"],
         "voice_options": [
-            "先比较同一表演连续生成与分段原生。原生只能统一声线描述，分段需跨段对听。",
-            ("若音色必须稳定，先确认 dialogue_drive 的逐句批准音轨和实测时长，再定镜头起止。"
-             if drive else "当前锁未确认支持对白驱动，若必须固定音色，先解决声音来源与引擎兼容性。")
+            "同一表演连续生成：原生声音只统一声线描述，不锁定音色。",
+            ("对白驱动 dialogue_drive：当前引擎/传输声明支持；需绑定逐句批准音轨并核对实测时长。"
+             if drive else "对白驱动：当前引擎/传输未声明支持。")
         ] if actors else [],
         "return_groups": [row["shot_ids"] for row in targets["shot_returns"]],
-        "coverage_choice": "先排听者反应、同框调度和画外续句。只有新增信息或有意重复才安排回切，定稿后再按镜预演。",
         "cue_sources": [row["event_id"] for row in targets["sound_events"] if row["sync"] != "ambient_only"],
     }
 
@@ -398,13 +397,13 @@ def review_notes(targets, job_id=None):
     notes = []
     actors = [v["character_id"] for v in targets["cross_job_voices"] if not job_id or job_id in v["jobs"]]
     if actors:
-        advice = ("原生声画的文字声线设定不能锁音色。要求固定声线时先确认已审对白驱动与引擎兼容性"
-                  if targets["audio_strategy"] == "native_av" else "逐段核对批准的声音来源与实际音轨绑定")
-        notes.append("跨段角色 " + "、".join(actors) + "：" + advice + "，成片按角色跨段对听。")
+        state = ("audio_strategy=native_av" if targets["audio_strategy"] == "native_av"
+                 else f"audio_strategy={targets['audio_strategy']}")
+        notes.append("跨段角色 " + "、".join(actors) + "：" + state + "；存在跨段声音绑定，需核对实际音轨。")
     for group in targets["shot_returns"]:
         if not job_id or job_id in group["jobs"]:
             notes.append("同主体、景别与机位模式 " + " / ".join(group["shot_ids"])
-                         + "：核对回切的表演、空间或信息递进，允许有意复现。")
+                         + "：存在回切组，需核对实际镜头。")
     return notes
 
 

@@ -377,6 +377,18 @@
           "delivery": {
             "$ref": "#/definitions/vocalDelivery"
           },
+          "performance_direction": {
+            "description": "Director-authored per-line performance for H3 native acting: emotion and emotional shift, subtext, relationship, emphasis, pauses, breathing, pace/tempo changes, facial/body reactions. H3 executes this; voice_profiles only lock acoustic identity. May be a natural-language string or structured object.",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
           "overlap": {
             "enum": [
               "none",

@@ -477,8 +477,7 @@ def _drama_skeleton(schema, root, facts):
                 collect(child, f"{path}[{i}]")
     collect(doc, "$")
     return doc, missing, {"row_templates": rows, "allowed_values": choices,
-            "guidance": "仅一个可扩展起点，按剧情增删镜头、Job 和事件。锁机位写 start_position、locked_rationale；"
-                        "动作快照引用 blocking.state_timeline；交接由快照投影，保留空对象。空值待创作，不能直接验收。"}
+            "guidance": "起始骨架；字段语义以对应 Skill 与 Schema 为准，空值待创作，不能直接验收。"}
 
 
 def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
