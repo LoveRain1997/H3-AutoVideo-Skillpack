@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """任务骨架校验（PROJECT_SCAFFOLD §2/§4 的脚本化约束）。
 
-对进入执行路线的任务目录逐项核对：启动三件套在位且与模板逐字节一致、
-Runner 与 skill 原件一致、build 产物齐、提示词带分隔标记且与段对齐、
-模型路径任务内自带、无任务根私造脚本。--fix 把可复制项从 skill 仓库补齐；
-其余违规人工处理。
+对进入执行路线的任务目录逐项核对：build 产物齐、提示词带分隔标记且与段对齐、
+模型路径任务内自带、无任务根私造脚本。共享构建器与 Runner 由 Skillpack 直接执行，
+工程内不再保存副本。
 
 Usage:
   python tools/verify_task_scaffold.py <task_dir> [--fix] [--skillpack-root DIR]
@@ -51,39 +50,11 @@ def check_scaffold(task, repo=REPO, *, fix=False):
     problems: list[str] = []
     fixed: list[str] = []
 
-    def copy_from(src: Path, dst: Path, what: str) -> None:
-        # 覆盖用户任务文件前先留底；所有 Skill 备份统一落 .h3-autovideo/backups/。
-        if dst.is_file():
-            backup = runtime_sync.backup_file(task, dst, label=what)
-            fixed.append(f"{what} 旧文件已备份 → {backup.relative_to(task).as_posix()}")
-        shutil.copyfile(src, dst)
-        fixed.append(f"{what} ← 模板补齐/覆写")
-
-    # ---- 启动三件套 + Runner：在位且与原件逐字节一致（--fix 可补） ----
-    trio = {
-        "run_all.py": repo / "runner" / "run_all.py",
-        "start_gen.ps1": repo / "templates" / "start_gen.ps1",
-        "一键启动.bat": repo / "templates" / "一键启动.bat",
-    }
+    # 共享构建器与 Runner 由 Skillpack 直接执行，工程不要求也不保存这些副本。
     history_cache: dict[str, dict] = {}
-    mismatched = [src for name, src in trio.items()
-                  if (task / name).is_file() and sha(task / name) != sha(src)]
-    if mismatched:
-        runtime_sync.prefetch_template_histories(repo, mismatched, history_cache)
-    for name, src in trio.items():
-        dst = task / name
-        if not dst.is_file():
-            problems.append(f"缺失 {name}（PROJECT_SCAFFOLD §2）")
-            if fix:
-                copy_from(src, dst, name)
-        elif sha(dst) != sha(src):
-            problems.append(template_mismatch(name, dst, src, repo, history_cache=history_cache))
-            if fix:
-                copy_from(src, dst, name)
 
     # ---- build 产物与配置 ----
     require = lambda cond, msg: None if cond else problems.append(msg)  # noqa: E731
-    require((task / "task" / "build.py").is_file(), "缺失 task/build.py（模板原样复制）")
     require((task / "task" / "build-config.json").is_file(), "缺失 task/build-config.json")
     require((task / "project.json").is_file(), "缺失 project.json（build.py 产物）")
     require((task / "execution-policy.json").is_file(), "缺失 execution-policy.json")
@@ -105,7 +76,6 @@ def check_scaffold(task, repo=REPO, *, fix=False):
         # Tela 不读 ComfyUI 的模型搜索路径（权重目录由 execution-policy.json 的 tela_models / TELA_MODELS 决定）
         require((task / "extra_model_paths.yaml").is_file(),
                 "缺失 extra_model_paths.yaml（模型搜索路径必须任务内自带，§4）")
-    require((task / "全部提示词合并.md").is_file(), "缺失 全部提示词合并.md（build 产物）")
     for d in ("prompts", "task", "segments", "reference"):
         require((task / d).is_dir(), f"缺失目录 {d}/")
 
@@ -153,7 +123,7 @@ def check_scaffold(task, repo=REPO, *, fix=False):
             fixed.append("补 workflow.api.json 别名")
 
     # ---- 任务根卫生：禁止私造脚本与备份弃稿 ----
-    strays = [p.name for p in task.glob("*.py") if p.name != "run_all.py"]
+    strays = [p.name for p in task.glob("*.py")]
     require(not strays, f"任务根出现私造脚本：{strays}（PROJECT_SCAFFOLD §3 禁止）")
     junk = [p.name for p in task.glob("*.bak")] + [p.name for p in task.glob("pre-redesign*")]
     if (task / ".scaffold_backup").exists():

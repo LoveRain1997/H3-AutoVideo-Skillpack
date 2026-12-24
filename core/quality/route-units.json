@@ -27,7 +27,6 @@
   "routes": {
     "dance": {
       "unit": "whole_music_work",
-      "master": "task/master-prompt.md",
       "skills": [
         "dance-director",
         "dance-choreography",
@@ -179,25 +178,6 @@
             "source_validator"
           ]
         },
-        "master_prompt": {
-          "path": "task/master-prompt.md",
-          "type": "ai_authored",
-          "owner": "main_window",
-          "required_scopes": [
-            "prompts",
-            "build",
-            "generate"
-          ],
-          "consumers": [
-            "review",
-            "prompts"
-          ],
-          "depends_on": [
-            "dance_composition",
-            "storyboard",
-            "art_direction"
-          ]
-        },
         "segment_plan": {
           "path": "task/segment-plan.json",
           "type": "generated",
@@ -239,7 +219,6 @@
           "count_source": "segment_plan",
           "completion_rule": "one_file_per_segment, exact_sequence, correct_h3_field_family",
           "depends_on": [
-            "master_prompt",
             "segment_plan"
           ],
           "filename_pattern": "prompts/seg{nn}.md",
@@ -256,33 +235,6 @@
             "generate"
           ],
           "producer": "build"
-        },
-        "art_review": {
-          "path": "task/art-review.md",
-          "type": "review_output",
-          "owner": "reviewer",
-          "required_when": "评审已执行",
-          "required_scopes": [
-            "build",
-            "generate"
-          ],
-          "note": "（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）"
-        },
-        "prompt_audit": {
-          "path": "task/prompt-audit.md",
-          "type": "review_output",
-          "owner": "auditor",
-          "required_scopes": [
-            "prompts",
-            "build",
-            "generate"
-          ],
-          "consumers": [
-            "check_deliverables",
-            "build"
-          ],
-          "completion_rule": "G1 + G2 + G3 sections present; audit target and basis stated; G1/G2/G3 verdicts PASS; no unresolved BLOCK/FIX; NOT_RUN/PARTIAL/UNVERIFIED/WAIVED never written as PASS",
-          "note": "G1/G2/G3 提示词一致性审计；与 task/art-review.md 分开，不得合并"
         },
         "gate_status": {
           "path": "task/gate-status.json",
@@ -304,13 +256,24 @@
         "workflow-analysis.json",
         "prompt_audit.json",
         "art-review-upgrade.json",
-        "自评/进度/分析/总结类 Markdown"
+        "自评/进度/分析/总结类 Markdown",
+        "task/prompt-audit.md",
+        "task/art-review.md",
+        "task/review-request.md",
+        "task/prompt-review-request.md",
+        "task/master-prompt.md",
+        "task/episode-master.md",
+        "task/story-master.md",
+        "task/transfer-master.md",
+        "task/user_constraints.md",
+        "task/NEXT_STEPS.md",
+        "AGENTS.md",
+        "全部提示词合并.md"
       ],
       "director": "dance-director"
     },
     "drama": {
       "unit": "episode",
-      "master": "task/episode-master.md",
       "skills": [
         "drama-director",
         "h3-camera-director",
@@ -365,25 +328,6 @@
           ],
           "schema": "schemas/drama-plan-v2.schema.json",
           "completion_rule": "schema 校验通过（E_* 为 0）"
-        },
-        "episode_master": {
-          "path": "task/episode-master.md",
-          "type": "ai_authored",
-          "owner": "main_window",
-          "required_scopes": [
-            "design_only",
-            "prompts",
-            "build",
-            "generate"
-          ],
-          "consumers": [
-            "review",
-            "prompts"
-          ],
-          "depends_on": [
-            "drama_plan"
-          ],
-          "note": "叙事与观众体验母稿；不建第二份 Shot 时间轴，镜头/动作/对白不得与 drama-plan 矛盾"
         },
         "reference_map": {
           "path": "task/reference-map.json",
@@ -471,7 +415,6 @@
           "count_source": "drama_plan.jobs",
           "completion_rule": "one_file_per_job, exact_sequence job01..jobNN, correct_h3_field_family",
           "depends_on": [
-            "episode_master",
             "job_contexts"
           ],
           "filename_pattern": "prompts/job{nn}.md",
@@ -488,33 +431,6 @@
             "generate"
           ],
           "producer": "build"
-        },
-        "art_review": {
-          "path": "task/art-review.md",
-          "type": "review_output",
-          "owner": "reviewer",
-          "required_when": "评审已执行",
-          "note": "艺术评审只给建议、不阻断；G2/G3 不写在这里，另见 task/prompt-audit.md（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）",
-          "required_scopes": [
-            "build",
-            "generate"
-          ]
-        },
-        "prompt_audit": {
-          "path": "task/prompt-audit.md",
-          "type": "review_output",
-          "owner": "auditor",
-          "required_scopes": [
-            "prompts",
-            "build",
-            "generate"
-          ],
-          "consumers": [
-            "check_deliverables",
-            "build"
-          ],
-          "completion_rule": "G1 + G2 + G3 sections present; audit target and basis stated; G1/G2/G3 verdicts PASS; no unresolved BLOCK/FIX; NOT_RUN/PARTIAL/UNVERIFIED/WAIVED never written as PASS",
-          "note": "G1/G2/G3 提示词一致性审计；与 task/art-review.md 分开，不得合并"
         },
         "gate_status": {
           "path": "task/gate-status.json",
@@ -536,7 +452,19 @@
         "episode-status.md",
         "series-progress.md",
         "prompt_audit.json",
-        "自评/进度/分析/总结类 Markdown"
+        "自评/进度/分析/总结类 Markdown",
+        "task/prompt-audit.md",
+        "task/art-review.md",
+        "task/review-request.md",
+        "task/prompt-review-request.md",
+        "task/master-prompt.md",
+        "task/episode-master.md",
+        "task/story-master.md",
+        "task/transfer-master.md",
+        "task/user_constraints.md",
+        "task/NEXT_STEPS.md",
+        "AGENTS.md",
+        "全部提示词合并.md"
       ],
       "series": {
         "unit": "series",
@@ -557,7 +485,6 @@
     },
     "motion_transfer": {
       "unit": "full_source_motion_sequence",
-      "master": "master/motion-sequence.json",
       "skills": [
         "video-reverse",
         "h3-camera-director",
@@ -683,33 +610,6 @@
           ],
           "producer": "build"
         },
-        "art_review": {
-          "path": "task/art-review.md",
-          "type": "review_output",
-          "owner": "reviewer",
-          "required_when": "评审已执行",
-          "required_scopes": [
-            "build",
-            "generate"
-          ],
-          "note": "（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）"
-        },
-        "prompt_audit": {
-          "path": "task/prompt-audit.md",
-          "type": "review_output",
-          "owner": "auditor",
-          "required_scopes": [
-            "prompts",
-            "build",
-            "generate"
-          ],
-          "consumers": [
-            "check_deliverables",
-            "build"
-          ],
-          "completion_rule": "G1 + G2 + G3 sections present; audit target and basis stated; G1/G2/G3 verdicts PASS; no unresolved BLOCK/FIX; NOT_RUN/PARTIAL/UNVERIFIED/WAIVED never written as PASS",
-          "note": "G1/G2/G3 提示词一致性审计；与 task/art-review.md 分开，不得合并"
-        },
         "gate_status": {
           "path": "task/gate-status.json",
           "type": "generated",
@@ -727,13 +627,25 @@
         "choreography_breakdown.json",
         "segment_plan.json",
         "反推中文报告",
-        "onset 单独落盘"
+        "onset 单独落盘",
+        "task/prompt-audit.md",
+        "task/art-review.md",
+        "task/review-request.md",
+        "task/prompt-review-request.md",
+        "task/master-prompt.md",
+        "task/episode-master.md",
+        "task/story-master.md",
+        "task/transfer-master.md",
+        "task/user_constraints.md",
+        "task/NEXT_STEPS.md",
+        "AGENTS.md",
+        "全部提示词合并.md",
+        "reverse-engineering/*.md"
       ],
       "director": "video-reverse"
     },
     "galgame": {
       "unit": "story_arc",
-      "master": "task/story-master.md",
       "skills": [
         "galgame-director",
         "galgame-runtime",
@@ -744,7 +656,6 @@
         "story_master"
       ],
       "delivery": "prompts/scene*.md",
-      "note": "design=story_master 指 task/galgame/story-master.json（设计合同，分支图内嵌 route_graph，机器校验）；master=task/story-master.md 是由它编译的母稿，两者不是同一份东西",
       "materials": {
         "always": [
           "story",
@@ -781,7 +692,6 @@
             "generate"
           ],
           "consumers": [
-            "story_master_md",
             "galgame_json"
           ],
           "schema": "schemas/galgame-story-master-v1.schema.json"
@@ -792,20 +702,6 @@
           "owner": "main_window",
           "required_when": "story_master 存在",
           "completion_rule": "entries 非空；路径相对项目根、无绝对路径与 .. 越界"
-        },
-        "story_master_md": {
-          "path": "task/story-master.md",
-          "type": "generated",
-          "owner": "script",
-          "required_scopes": [
-            "prompts",
-            "build",
-            "generate"
-          ],
-          "depends_on": [
-            "story_master"
-          ],
-          "note": "JSON 的可读投影，AI 不重写"
         },
         "galgame_json": {
           "path": "galgame.json",
@@ -843,17 +739,6 @@
           "required_when": "交付范围 visual_complete",
           "note": "text_playable 交付允许图片 PENDING/占位"
         },
-        "art_review": {
-          "path": "task/art-review.md",
-          "type": "review_output",
-          "owner": "reviewer",
-          "required_when": "评审已执行",
-          "required_scopes": [
-            "build",
-            "generate"
-          ],
-          "note": "（build/generate 范围才强制存在，prompts 阶段允许评审尚未完成）"
-        },
         "gate_status": {
           "path": "task/gate-status.json",
           "type": "generated",
@@ -872,9 +757,22 @@
         "route_graph.md",
         "route_graph.json",
         "visual_asset_plan.md",
-        "task/knowledge_trace.json"
+        "task/knowledge_trace.json",
+        "task/prompt-audit.md",
+        "task/art-review.md",
+        "task/review-request.md",
+        "task/prompt-review-request.md",
+        "task/master-prompt.md",
+        "task/episode-master.md",
+        "task/story-master.md",
+        "task/transfer-master.md",
+        "task/user_constraints.md",
+        "task/NEXT_STEPS.md",
+        "AGENTS.md",
+        "全部提示词合并.md"
       ],
-      "director": "galgame-director"
+      "director": "galgame-director",
+      "note": "design=story_master 指 task/galgame/story-master.json（角色/剧情/分支/场景权威，机器校验）；不再生成 task/story-master.md 复述投影。"
     }
   },
   "plan_contracts": {

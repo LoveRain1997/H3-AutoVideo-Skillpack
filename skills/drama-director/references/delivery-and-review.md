@@ -34,7 +34,7 @@
 
 > **交接可执行**：每个 Job 的 `handoff_in` / `handoff_out` 必须带英文 `prompt_anchor`，相邻 Job 的 `out` 与下一个 `in` 必须是同一句；正文开头与 `SEGMENT ENDING` 逐字复述它。
 
-> **艺术自检（格式检查通过之后、提交之前）**：投喂包里有——本业务导演台（`core/quality/director-stand.md` 的 `## 短剧导演台`）、导演计划与整集母稿（设计依据，用来核对设计有没有被真正执行）、全部 `prompts/jobNN.md`（评审对象）；用 §1 的生成器落成 `task/review-request.md`，单份自足、原文内嵌，**不带** Context、哈希、参考图。交给另一个 AI 会话（不是写提示词的人），一次读完全片、一次把待改点列全，回执固定 `task/art-review.md`、首行为第几轮：只做艺术判断——不评分、不编号、不建字段、不写条数；一行一条「哪一镜／原句／哪里不对／改成什么方向」；末句明写能不能往下走。写提示词的一方按回执修改，是否采纳、能否进入生成由用户确认。**格式全绿不等于艺术通过。**
+> **艺术自检（格式检查通过之后、提交之前）**：用 `build_review_request.py --route drama --project <项目>` 动态输出自足投喂包到 stdout（不写 `task/review-request.md`）：本业务导演台、导演计划/设计依据与全部 `prompts/jobNN.md`。交给未参与写作的独立审核者一次读完全片并返回结论，结果写回当前会话或 `task/reviews/prompt-review-calls/` 结构化证据，不默认落盘 `task/prompt-audit.md` 或 `task/art-review.md`。
 
 短剧输出无字幕母版。字幕只在用户明确要求时按 USAGE.md 的独立字幕流程处理。
 
@@ -48,7 +48,7 @@
 | 用户确认 | `task/approval.json` | `sha256` 与当前计划一致 |
 | 能力登记 | `task/common/capability-registry.json`（capability-registry/v1） | 如实登记：`verified` 的记录带真实证据 |
 | Job 上下文 | `task/generation/contexts/<JOB>.json` | `python tools/build_drama_job_context.py <计划> --all-jobs`，每个 Job 一份 |
-| 整集母稿 | `task/episode-master.md` | 先于任何分段提示词存在 |
+| 整集导演设计 | `task/drama/drama-plan.json`（含完整剧情、台词、表演、分镜与时间轴） | 先于任何分段提示词形成；不另写 episode-master.md |
 | H3 提示词 | `prompts/jobNN.md`，由 h3-multimodal-prompt 按上下文产出 | 格式检查通过，用户确认可以进入生成 |
 
 **清单之外不建文件**：逐镜分镜 Markdown、镜头表、人物小传、情节分析、自评与进度记录都不写——镜头设计只存在于 `drama-plan.json` 和 `prompts/jobNN.md`，取舍理由只有重大项才追加 `task/common/decisions.jsonl`。每个产物谁在读见 `core/quality/deliverables.md`。

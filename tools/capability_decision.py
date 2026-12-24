@@ -1394,22 +1394,13 @@ def _static_inputs(project, root, resolution=None):
     return sorted(paths - outputs)
 
 
-EXECUTION_COPIES = {"task/build.py": "templates/build.py", "run_all.py": "runner/run_all.py"}
-
-
 def _execution_copy_paths(root):
-    """Managed execution uses the actual project-local scripts, not just package hashes.
+    """共享构建器与 Runner 直接由 Skillpack 提供，不在工程内保留可漂移副本。
 
-    Compare normalized line endings for equivalent Windows/Unix checkouts, but
-    the receipt still binds the exact on-disk bytes. No automatic overwrite.
+    两者的字节哈希已包含在 ``_policy_hash`` 中；回执通过 policy 指纹绑定实际执行的
+    共享脚本版本，不再要求或读取工程本地副本。
     """
-    for local, source in EXECUTION_COPIES.items():
-        path, reference = root / local, REPO / source
-        if not path.is_file() or not reference.is_file():
-            raise ValueError(f"E_CAPABILITY_EXECUTION_COPY_MISSING: {local}; sync current Skillpack script")
-        if path.read_bytes().replace(b"\r\n", b"\n") != reference.read_bytes().replace(b"\r\n", b"\n"):
-            raise ValueError(f"E_CAPABILITY_EXECUTION_COPY_STALE: {local}; sync current Skillpack script")
-    return list(EXECUTION_COPIES)
+    return []
 
 
 def make_receipt(root, writes, graphs, copies=()):

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""H3 任务构建模板（从 skill 的 templates/build.py 原样复制到 task/build.py，禁止手改）。
+"""H3 共享任务构建器（由 Skillpack 统一维护，直接对显式工程根运行，禁止复制进工程）。
 
 架构边界
 - 本脚本只做「把 AI 已经定好的配置落盘 + 静态校验」，不做任何创作决策。
 - 输入：task/build-config.json（AI 写）以及它引用的文件
         （提示词、导演计划 / 切段清单 / 分段计划、API 工作流、参考图、音频切片）。
-- 输出：workflow*.api.json、project.json、execution-policy.json、全部提示词合并.md，
+- 输出：workflow*.api.json、project.json、execution-policy.json，
         以及 variants 声明的试片工程文件（project_<name>.json）。
 - 不负责：工作流拓扑编辑（加节点、补连线由 AI 直接编辑 API 文件后落盘）、修改提示词、
           启动服务、提交生成、复制或修改 run_all.py。
@@ -22,7 +22,7 @@
   不猜测、不兜底。所有检查先在内存里跑完，全部通过后才写文件。
 
 用法
-    python task/build.py [--config task/build-config.json] [--dry-run]
+    python templates/build.py --project-root <工程根> [--config task/build-config.json] [--dry-run]
 """
 from __future__ import annotations
 
@@ -4255,7 +4255,9 @@ def engine_permit_gate(root: Path, engine: str) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="H3 任务构建模板：把 build-config.json 落成工程文件并校验")
+    ap = argparse.ArgumentParser(description="H3 共享任务构建器：把 build-config.json 落成工程文件并校验")
+    ap.add_argument("--project-root", default=os.environ.get("H3AV_PROJECT_ROOT") or ".",
+                    help="目标工程根目录（默认环境变量 H3AV_PROJECT_ROOT 或当前目录）")
     ap.add_argument("--config", default="task/build-config.json")
     ap.add_argument("--dry-run", action="store_true", help="只校验和打印计划，不写任何文件")
     args = ap.parse_args()
@@ -4263,7 +4265,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    root = Path(__file__).resolve().parent.parent
+    root = Path(args.project_root).expanduser().resolve()
     try:
         cfg = read_json(root / args.config, "--config")
         if not isinstance(cfg, dict) or cfg.get("schema") != SCHEMA_ID:
@@ -4721,8 +4723,6 @@ def main() -> int:
         if policy.get("tela_transport") == "cli" and not policy.get("tela_bin"):
             policy["tela_bin"] = os.environ.get("TELA_BIN", "")
         writes[root / "execution-policy.json"] = dumps(policy)
-        writes[root / cfg.get("prompts_merged_file", "全部提示词合并.md")] = "\n\n---\n\n".join(
-            f"## {s['id']} · {s['seconds']:g}s\n\n{s['prompt']}" for s in scenes)
 
         if decision_gate is not None:
             issues = decision_gate.check_compiled(root, project, graphs, writes)

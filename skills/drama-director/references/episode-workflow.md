@@ -35,14 +35,14 @@ Shot 的 `composition.frame_subjects` 仅表示默认可见角色，允许空数
 python scripts/h3av.py task advance . --json
 ```
 
-计划写完后运行一次；提示词全部写完再运行一次。CLI 自动按产物合同查存在/数量/命名/引用，再报 JSON、字段族、编号顺序、时间码、标签角色与版本位置，并返回 `stop_reason` 与可直接处理的 `task`。BLOCKED 按 `task`/`repair_context` 中的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。`prompts` 阶段还要求 `task/prompt-audit.md` 的 G1/G2/G3 结论为 PASS；未执行或未解决 BLOCK/FIX 不得通过。只有独立诊断时才手动运行 `check --project . --stage <阶段>`。
+计划写完后运行一次；提示词全部写完再运行一次。CLI 自动按产物合同查存在/数量/命名/引用，再报 JSON、字段族、编号顺序、时间码、标签角色与版本位置，并返回 `stop_reason` 与可直接处理的 `task`。BLOCKED 按 `task`/`repair_context` 中的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。`prompts` 阶段只检查提示词格式与产物合同，主导演在会话内完成 G1 自检；独立审核在进入编译/实际生成前按当前目标覆盖检查，不要求落盘 `task/prompt-audit.md`。只有独立诊断时才手动运行 `check --project . --stage <阶段>`。
 
 | 你写什么 | 脚本核什么 | 谁来判断内容 |
 |---|---|---|
 | `task/creative_context.json`（`route: drama`、`unit: episode NN`、已读 Skill 列表、物料、`execution.engine`） | 不核 | 你自己开工前对照本 Skill |
 | 整集 `task/drama/drama-plan.json` | JSON 是否合法、字段族与 Schema 结构、编号引用是否指向真实 Shot、时间码与 `continuity_mode` 字段是否成形；**不检查合同/Canon 文件是否存在，不读能力状态** | 计划是否符合 schema、编号引用、时间轴、交接是否衔接，由你按 schema 写全，评审核对 |
 | 独立评审一轮，用户在 `task/approval.json` 确认计划（可选） | 不核 | 评审只提建议；用户确认是偏好记录，不是写作前置 |
-| `task/episode-master.md` 与 `prompts/jobNN.md` | 格式：编号顺序与数量、时长与版本、字段族、时间码、标签角色、图片引擎字段；entry/outgoing 两句只报 note | 剧作、表演、镜头与剪辑归评审 |
+| `task/drama/drama-plan.json` 与 `prompts/jobNN.md` | 格式：编号顺序与数量、时长与版本、字段族、时间码、标签角色、图片引擎字段；entry/outgoing 两句只报 note | 剧作、表演、镜头与剪辑归评审 |
 | `project.json` 与工作流 | 不核；环境自检属于执行流程，由 `runner/run_all.py --check` 在提交前自动执行 | — |
 
 - **失败处理**：报告里有格式错误，按文件与字段位置修改；没有创作问题就不必改。不要为了让脚本变绿去改创作判断。
@@ -59,7 +59,7 @@ python scripts/h3av.py task advance . --json
 - **创作单位是整集**，不是某个固定秒数的片段。单次生成上限由已锁定引擎决定：ComfyUI 每 Job 15 秒；Tela `single_pass` 651 帧（约 27.125 秒/24fps），更长可由导演选择同一 Job 的 `windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600 秒）或相邻 Job 的 `tela_extend`（媒体桥接）。某个 Job 超过对应引擎上限就是错，无论用户怎么说；但上限只是执行可行性边界，不替导演按秒数机械拆镜头。
 - **同一不中断镜头跨单窗能力时的执行选择**：用户要 30 秒不剪切，先确认导演确实需要观众感觉不到中断。ComfyUI 下拆分相邻 Job，只有满足当前 AddGuide 政策与真实工作流接线时后段才显式走 `MiniMaxH3AddGuide`；Tela 下可继续同一 Job 的 `windowed_long_video`（构建期按 `17j+5` 网格分窗），也可选择相邻 Job 的 `tela_extend`（`extend_from` 读取前段媒体尾部重编码，核对重叠、音频前缀与裁切）。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。约 5 秒只是质量参考，不是拆分规则。判定见 `references/generation-continuity-policy.md`。把 40 秒写进 ComfyUI Job 的 `duration_seconds`，是这条业务最容易被带偏的地方，必须当场改成引擎允许的执行结构；同一 Shot 拆成多个生成单元/Job 时仍保持一个 `shot_id` 与 Scene 时钟。
 - 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
-- 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写成 `task/episode-master.md`（从本集第一帧到最后一帧的连续母稿）。
+- 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写入 `task/drama/drama-plan.json`（结构化导演计划，承载从本集第一帧到最后一帧的连续剧情、台词、表演与分镜）；不另写 `task/episode-master.md`。
 - 母稿完成后即可按镜头完整性与 H3 时长切成 `prompts/jobNN.md`；不等待评审批准。切分只能继承：上一段出口状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口；**不许重新编剧、改人物行为、重排镜头**。
 - 上一段实际生成帧可以作为下一段普通参考，但必须**逐项判断继承什么**：空间/陈设/光线是一类，人物身体状态（坐姿、手位、支撑、朝向、道具）是另一类。需要身体状态时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 的帧，作普通 `<Picture N>` 软参考，并标注“上一段生成帧”，不得当作新的人物或场景主参考。每一张图写明它只提供什么，不继承机位、构图与精确姿态；不得把自动末帧链当成硬关键帧。
 - 引擎装不下母稿设计时（例如工作流只吃图参考），在母稿阶段就改写并写明损失，不在切分时谎称无损。

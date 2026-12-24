@@ -1,6 +1,6 @@
 # 视觉小说导演 — visual-assets-and-delivery
 
-G10 防跳过：现有 task/art-review.md 首部写 `审计依据 SHA256：...`、`审计方式：SELF_REVIEW`（按实际）、`G10 结论：PASS`（按实际）；`## G10 — Semantic Review` 内用 `审核批次：{"files":{"实际路径":"当前SHA256"},"basis_sha256":"本次审计依据SHA256","status":"PASS"}` 加真实审核正文登记全部当前目标，见 h3av audit-basis --project P --route galgame。实际 galgame.json 和剧情母稿也在覆盖范围；正式出图前检查，已有锚点准备和模拟/离线预览不要求成片 G10。项目复制版 launcher 真实出图需可定位当前 Skillpack（H3_SKILLPACK_ROOT）；缺失不静默放行。
+G10 自检（会话内）：主导演在成稿后、提交前按共通台与视觉小说台做会话内艺术与合理性自查；不要求写入 `task/art-review.md` 或任何报告 Markdown。独立评议仅在用户明确要求或项目需要时用 `python scripts/h3av.py review audit --project P --route galgame --native CREATOR_SESSION` 或 `build_review_request.py --route galgame --project P` 动态进行，结果留在会话或结构化证据中。
 
 
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
@@ -73,11 +73,10 @@ G10 防跳过：现有 task/art-review.md 首部写 `审计依据 SHA256：...`�
 
 你写的只有这些：
 - `task/galgame/story-master.json`（galgame-story-master/v1；这是唯一设计源——角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份）
-- `task/story-master.md`（上面 JSON 的直译母稿，只写场景顺序与分支，不新增设定；两者不是同一份东西）
 - 原文事实账本一份（`canon/v1`，`entries` 不得为空——空账本合规但什么都没证明。用共享 Core 的项目放 `task/common/canon.json`，也可以放项目内其他路径，由 `story-master.json` 的 `source.canon_ledger` 指向。路径必须相对项目根，不许绝对路径、不许 `..` 越界；结构校验器与评审投喂包都只按这个引用定位，指向的文件不存在就报错，不回退默认位置。若 `task/creative_project.json` 也登记了 `authorities.canon`，两处必须指同一份文件。**Ren'Py 导入只搬结构、不代写账本：导入后建议把真实原文事实写进账本，报告才不会提醒**）
 - `galgame.json`
 - `prompts/sceneNN.md`
-- 评审会话写 `task/art-review.md`
+- 独立评议（可选）结果直接返回当前会话 / 结构化审核响应；不写 `task/art-review.md`
 - 若启用 CF：`workflows/image.api.json`、`workflows/image_map.json`
 - `assets/` 目标目录（未生成的图片如实标记 pending）
 
@@ -98,5 +97,5 @@ G10 防跳过：现有 task/art-review.md 首部写 `审计依据 SHA256：...`�
 - G7 / G11 格式检查：Galgame JSON 结构、launcher `--check` 的路径与引用、故事母版 `story-master.json` 的 schema、ID 命名唯一性、引用字段、路线图结构、场景资产字段、flag 字段。**不逐个调用脚本**：故事母版与 `prompts/sceneNN.md` 写完后跑 `python scripts/h3av.py check --project . --stage prompts`，按每条 ERROR 的 Path/Reason/Action 修正；**格式 PASS 不等于阶段 PASS，PASS 才算阶段完成**。生成前另跑 launcher `--check --check-filled`，报告占位残留/缺 speaker/缺 prompt，按位置修。
 - G8 CF 图片工作流（如启用）映射真实且输出为图片节点；
 - G9 导出质量门（2026-12-03）：导出 Ren'Py `script.rpy`（UI「导出 .rpy」按钮 / `GET /api/export`）必须通过 `renpy_export_selfcheck()`——label start 唯一、jump 无悬空、image 全部有 define、menu/return 数量与节点结构一致、无孤立 label；不通过返回 422 并列明问题，绝不交付半残脚本。
-- G10 艺术与合理性自检（成稿后、提交前）：使用 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录> --write` 生成现有 `task/review-request.md`，包含共通合理性台、视觉小说台、story-master、原文事实账本、资产清单、全部分支提示词及已有实际节点绑定。优先且必须使用可用的宿主原生独立子代理或独立会话；不可用或调用失败且无其他已授权独立路径时，按 `core/quality/review-protocol.md` 记录具体原因后自审并如实登记 `SELF_REVIEW`（不得冒充独立）；同一轮在 `task/art-review.md` 记录艺术表现、方案合理性、参考权威、有效状态及分支因果、实际证据与修复范围。不增加评分或审查轮次；未观察图片不得宣称视觉通过。结构格式（G7/G11）无错不等于方案合理。
+- G10 艺术与合理性自检（成稿后、提交前）：用 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录>` 动态输出投喂包到 stdout（不写 `task/review-request.md`），内容包含共通合理性台、视觉小说台、story-master、原文事实账本、资产清单、全部分支提示词及已有实际节点绑定；优先使用宿主原生独立子代理/独立会话，结果直接返回当前会话，不生成 `task/art-review.md`。
 

@@ -7,8 +7,8 @@
     "route_units_schema": "route-units/v5"
   },
   "counts": {
-    "artifact_condition_occurrences": 17,
-    "unique_artifact_conditions": 11,
+    "artifact_condition_occurrences": 13,
+    "unique_artifact_conditions": 10,
     "material_condition_occurrences": 3
   },
   "field_registry": "condition-field-registry.json",
@@ -149,42 +149,6 @@
       "disposition": "AST_MIGRATED",
       "test_ids": [
         "test_condition_dance_cuts_manifest_required_when"
-      ]
-    },
-    {
-      "legacy_id": "LC-005",
-      "legacy_file": "core/quality/route-units.json",
-      "legacy_json_pointer": "/routes/dance/artifact_contract/art_review/required_when",
-      "legacy_field": "required_when",
-      "legacy_literal": "评审已执行",
-      "route": "dance",
-      "artifact": "art_review",
-      "target_ast": {
-        "field": "review.ran",
-        "op": "eq",
-        "value": true
-      },
-      "field_refs": [
-        "review.ran"
-      ],
-      "expected_truth_vectors": {
-        "true": {
-          "review.ran": true
-        },
-        "false": {
-          "review.ran": false
-        },
-        "unresolved": {
-          "review.ran": "UNREADABLE"
-        }
-      },
-      "scope_mapping": [
-        "build",
-        "generate"
-      ],
-      "disposition": "AST_MIGRATED",
-      "test_ids": [
-        "test_condition_dance_art_review_required_when"
       ]
     },
     {
@@ -432,78 +396,6 @@
       ]
     },
     {
-      "legacy_id": "LC-013",
-      "legacy_file": "core/quality/route-units.json",
-      "legacy_json_pointer": "/routes/drama/artifact_contract/art_review/required_when",
-      "legacy_field": "required_when",
-      "legacy_literal": "评审已执行",
-      "route": "drama",
-      "artifact": "art_review",
-      "target_ast": {
-        "field": "review.ran",
-        "op": "eq",
-        "value": true
-      },
-      "field_refs": [
-        "review.ran"
-      ],
-      "expected_truth_vectors": {
-        "true": {
-          "review.ran": true
-        },
-        "false": {
-          "review.ran": false
-        },
-        "unresolved": {
-          "review.ran": "UNREADABLE"
-        }
-      },
-      "scope_mapping": [
-        "build",
-        "generate"
-      ],
-      "disposition": "AST_MIGRATED",
-      "test_ids": [
-        "test_condition_drama_art_review_required_when"
-      ]
-    },
-    {
-      "legacy_id": "LC-014",
-      "legacy_file": "core/quality/route-units.json",
-      "legacy_json_pointer": "/routes/motion_transfer/artifact_contract/art_review/required_when",
-      "legacy_field": "required_when",
-      "legacy_literal": "评审已执行",
-      "route": "motion_transfer",
-      "artifact": "art_review",
-      "target_ast": {
-        "field": "review.ran",
-        "op": "eq",
-        "value": true
-      },
-      "field_refs": [
-        "review.ran"
-      ],
-      "expected_truth_vectors": {
-        "true": {
-          "review.ran": true
-        },
-        "false": {
-          "review.ran": false
-        },
-        "unresolved": {
-          "review.ran": "UNREADABLE"
-        }
-      },
-      "scope_mapping": [
-        "build",
-        "generate"
-      ],
-      "disposition": "AST_MIGRATED",
-      "test_ids": [
-        "test_condition_motion_transfer_art_review_required_when"
-      ]
-    },
-    {
       "legacy_id": "LC-015",
       "legacy_file": "core/quality/route-units.json",
       "legacy_json_pointer": "/routes/galgame/artifact_contract/canon_ledger/required_when",
@@ -567,42 +459,6 @@
       "disposition": "AST_MIGRATED",
       "test_ids": [
         "test_condition_galgame_assets_required_when"
-      ]
-    },
-    {
-      "legacy_id": "LC-017",
-      "legacy_file": "core/quality/route-units.json",
-      "legacy_json_pointer": "/routes/galgame/artifact_contract/art_review/required_when",
-      "legacy_field": "required_when",
-      "legacy_literal": "评审已执行",
-      "route": "galgame",
-      "artifact": "art_review",
-      "target_ast": {
-        "field": "review.ran",
-        "op": "eq",
-        "value": true
-      },
-      "field_refs": [
-        "review.ran"
-      ],
-      "expected_truth_vectors": {
-        "true": {
-          "review.ran": true
-        },
-        "false": {
-          "review.ran": false
-        },
-        "unresolved": {
-          "review.ran": "UNREADABLE"
-        }
-      },
-      "scope_mapping": [
-        "build",
-        "generate"
-      ],
-      "disposition": "AST_MIGRATED",
-      "test_ids": [
-        "test_condition_galgame_art_review_required_when"
       ]
     }
   ],

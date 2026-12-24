@@ -9,7 +9,7 @@ manifest 读写、输入登记（SHA-256，只读快照）、用户确认记录�
   python tools/project_workspace.py init --mode dance --slug duo_mv --root <projects_root>
       [--display-name "..."]           # 新建（同名自动递增 vNN）
   python tools/project_workspace.py identify <dir>
-      # 识别：读 manifest / 旧项目骨架分类，不改文件
+      # 只读识别当前 manifest 项目；不识别旧项目骨架、不迁移旧工程
   python tools/project_workspace.py register <dir> --input <file> --role music
       [--copy]                          # 登记 SHA-256；--copy 快照进 inputs/
   python tools/project_workspace.py status <dir> --status planning
@@ -77,17 +77,6 @@ def save_manifest(d: Path, m: dict) -> None:
         d / MANIFEST, json.dumps(m, ensure_ascii=False, indent=2) + "\n")
 
 
-def classify_legacy(d: Path) -> str:
-    """旧项目骨架分类（W1-4）。"""
-    if (d / "galgame.json").is_file():
-        return "legacy_galgame"
-    if (d / "project.json").is_file() and (d / "run_all.py").is_file():
-        return "legacy_video_project"
-    if (d / "prompts").is_dir():
-        return "legacy_prompt_only"
-    return "unrecognized"
-
-
 def next_name(root: Path, date: str, mode: str, slug: str) -> str:
     base = f"{date}_{mode}_{slug}"
     version = 1
@@ -123,11 +112,8 @@ def cmd_init(a) -> int:
                               scope=a.scope, engine=a.engine,
                               report=lambda data, lines: print(json.dumps(data, ensure_ascii=False, indent=2)))
     d.mkdir(parents=True)
-    for sub in ("inputs/images", "inputs/audio", "inputs/video", "inputs/documents",
-                "reference", "task", "reports", "assets", "segments", "output", "runs"):
+    for sub in ("task", "prompts"):
         (d / sub).mkdir(parents=True, exist_ok=True)
-    if a.mode == "galgame":
-        (d / "saves").mkdir(exist_ok=True)
     manifest = {
         "manifest_version": 1,
         "entry_preparation_required": a.mode in ("dance", "drama"),
@@ -177,9 +163,8 @@ def cmd_identify(a) -> int:
                           "source_inputs": len(m.get("source_inputs", []))},
                          ensure_ascii=False))
         return 0
-    kind = classify_legacy(d)
-    print(json.dumps({"kind": kind, "manifest": False,
-                      "note": "旧项目或无法确定；未做任何修改，需用户决定导入或新建"},
+    print(json.dumps({"kind": "unrecognized", "manifest": False,
+                      "note": "当前架构只识别带 project.manifest.json 的工程；未做任何修改，请用户确认新建或按当前合同重新组织创作数据"},
                      ensure_ascii=False))
     return 0
 
@@ -269,7 +254,7 @@ def main() -> int:
     p.add_argument("--engine", choices=("auto", "comfyui", "tela"), default="auto")
     p.set_defaults(fn=cmd_init)
 
-    p = sub.add_parser("identify", help="识别目录（manifest/旧骨架/无法确定）")
+    p = sub.add_parser("identify", help="识别目录（仅当前 manifest 项目）")
     p.add_argument("dir")
     p.set_defaults(fn=cmd_identify)
 

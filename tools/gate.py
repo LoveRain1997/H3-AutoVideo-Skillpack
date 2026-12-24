@@ -158,7 +158,7 @@ def gate_detect_stage(root: Path, route: str) -> tuple[str, str]:
     prompts = sorted((root / "prompts").glob(Path(pat).name)) if (root / "prompts").is_dir() else []
     if not prompts:
         return "prompts", f"plan 在位（{plan}）但无提示词文件"
-    if not (root / "project.json").is_file() or not (root / "run_all.py").is_file():
+    if not (root / "project.json").is_file():
         return "prompts", "提示词在位，工程未编译（下一步是 h3av build）"
     return "preflight", "工程已编译，进入执行前检查"
 
@@ -291,9 +291,9 @@ def _gate_format_check(root):
 
 def _gate_scaffold_check(root: Path):
     """工程骨架层（verify_task_scaffold.py）。只在工程已编译后适用。"""
-    if not (root / "task" / "build.py").is_file() and not (root / "run_all.py").is_file():
+    if not (root / "project.json").is_file():
         return "BLOCKED", [_gate_issue_of("E_SCAFFOLD", "task-scaffold",
-                "preflight requires compiled launchers: task/build.py and run_all.py")], []
+                "preflight requires compiled project.json")], []
     try:
         import verify_task_scaffold
         result = verify_task_scaffold.check_scaffold(root, REPO)
@@ -682,11 +682,11 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
         return result(status if status != "PASS" else "BLOCKED", route, "build",
                           issues, advisories,
                           ["BUILD_REFUSED: prompts 阶段门禁未通过，拒绝编译"], NEXT_REPAIR, None)
-    build_py = root / "task" / "build.py"
+    build_py = REPO / "templates" / "build.py"
     if not build_py.is_file():
         return result("BLOCKED", route, "build",
-                          [_gate_issue_of("E_ARTIFACT_MISSING", "task/build.py",
-                                          "task/build.py 不存在（由模板 templates/build.py 落成工程，不由 AI 现写）")],
+                          [_gate_issue_of("E_ARTIFACT_MISSING", "templates/build.py",
+                                          "Skillpack 共享构建器 templates/build.py 缺失")],
                           advisories, [], NEXT_REPAIR, None)
     if preflight_only:
         return result("PASS", route, "build", [], advisories,
@@ -707,8 +707,9 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
     if notify:
         notify("BUILDING", route, [])
     build_args = forwarded_args(extra)
-    cmd = [sys.executable, "-I", "-X", "utf8", str(build_py), *build_args]
-    env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}
+    cmd = [sys.executable, "-I", "-X", "utf8", str(build_py),
+           "--project-root", str(root), *build_args]
+    env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO), "H3AV_PROJECT_ROOT": str(root)}
     try:
         if timeout is None:
             code = subprocess.run(cmd, cwd=root, env=env).returncode
@@ -719,7 +720,7 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
     except (OSError, subprocess.TimeoutExpired) as exc:
         code, detail = 1, str(exc)
     if code:
-        issue = _gate_issue_of("E_BUILD_FAILED", "task/build.py", detail or f"exit {code}")
+        issue = _gate_issue_of("E_BUILD_FAILED", "templates/build.py", detail or f"exit {code}")
         return dict(result("BLOCKED", route, "build", [issue], advisories, [], NEXT_REPAIR, None), exit_code=code)
     if code == 0 and route in ("dance", "drama", "motion_transfer") and "--dry-run" not in build_args:
         issues = capability_gate(root, runtime=True)
@@ -813,11 +814,12 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
         return result(state, route, "preflight", issues, advisories,
                           extra + (["RUN_REFUSED: 执行前门禁未通过"] if human else []),
                           NEXT_REPAIR, None)
-    if not (root / "run_all.py").is_file():
+    shared_runner = REPO / "runner" / "run_all.py"
+    if not shared_runner.is_file():
         return result("BLOCKED", route, "preflight",
-                          [_gate_issue_of("E_PROJECT_RUNNER_MISSING", "run_all.py",
-                                          "工程根缺少 run_all.py；Skillpack 的 runner/run_all.py 以脚本所在目录为 BASE，不能替代工程内 Runner")],
-                          [], ["RUN_REFUSED: 先运行 h3av build 生成工程内 run_all.py"], NEXT_REPAIR, None)
+                          [_gate_issue_of("E_PROJECT_RUNNER_MISSING", "runner/run_all.py",
+                                          "Skillpack 共享 Runner runner/run_all.py 缺失")],
+                          [], ["RUN_REFUSED: 恢复 runner/run_all.py 后重试"], NEXT_REPAIR, None)
     try:
         _, _, plan = describe_generation.resolve_launch(root, config, runner_args)
     except ValueError as exc:
@@ -844,13 +846,15 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
         # （含模型路径、参考槽位绑定、双音轨与 Dry Compile），但不启动服务、不提交任务。
         # 显式内部标记声明入口所有权：Runner 仍执行自身运行时合同与 Dry Compile，
         # 但不再反向回调 h3av 公共 CLI。
-        check_env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO), "H3AV_DRY_COMPILE": "1"}
+        check_env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO), "H3AV_PROJECT_ROOT": str(root),
+                     "H3AV_DRY_COMPILE": "1"}
         check_args = list(runner_args)
         if "--_h3av-preflighted" not in check_args:
             check_args = ["--_h3av-preflighted", *check_args]
         if "--check" not in check_args:
             check_args = ["--check", *check_args]
-        check_cmd = [*env_state["python"], "-I", "-X", "utf8", str(root / "run_all.py"), *check_args]
+        check_cmd = [*env_state["python"], "-I", "-X", "utf8", str(shared_runner),
+                     "--project-root", str(root), *check_args]
         timeout = min(timeout, runtime_paths.preflight_timeout()) if timeout else runtime_paths.preflight_timeout()
         try:
             proc_rc, proc_stdout, proc_stderr = _run_preflight_child(
@@ -874,9 +878,10 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
                           NEXT_PROCEED, None)
     if notify:
         notify("RUNNING", route, summary)
-    cmd = [*env_state["python"], "-I", "-X", "utf8", str(root / "run_all.py"), *runner_args]
+    cmd = [*env_state["python"], "-I", "-X", "utf8", str(shared_runner),
+           "--project-root", str(root), *runner_args]
     own_engine = (os.environ.get("H3AV_TASK_OWN_ENGINE") == "1"
-                  and (root / "start_gen.ps1").is_file()
+                  and (REPO / "templates" / "start_gen.ps1").is_file()
                   and not any(str(x) == "--base-url" or str(x).startswith("--base-url=")
                               for x in runner_args))
     shell = None
@@ -887,11 +892,12 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
         shell = shutil.which("powershell") or shutil.which("pwsh")
         if shell:
             launch = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                      "-File", str(root / "start_gen.ps1"), *runner_args]
+                      "-File", str(REPO / "templates" / "start_gen.ps1"),
+                      "--project-root", str(root), *runner_args]
             if detach and "--detach" not in launch:
                 launch.append("--detach")
             cmd = launch
-    env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}
+    env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO), "H3AV_PROJECT_ROOT": str(root)}
     if detach and not readonly:
         if own_engine and shell:
             code = subprocess.run(cmd, cwd=root, env=env).returncode

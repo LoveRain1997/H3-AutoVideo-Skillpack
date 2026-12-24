@@ -121,7 +121,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | 根 `SKILL.md` → 命中路线核心及适用原文 | 各路线小节 |
 | 真正出片（要跑生成任务） | 根 `SKILL.md` 与 `task next`；按需查 `FIXED_PIPELINE.md` P4–P7 | 实际阶段合同及执行授权 |
 | 人类入口与运行参数（一键启动菜单、`run_all.py` 旗标、段间休息、官方超分） | 本文件「人类入口：一键启动 + CLI」节 + `USAGE.md` | CLI 是唯一执行入口 |
-| 交付物格式、目录结构、文件命名 | `EXPECTED_OUTPUT.md` + `PROJECT_SCAFFOLD.md` | 交付合同 / 命名规范 |
+| 交付物合同、目录结构、文件命名 | `core/quality/route-units.json` + `core/quality/deliverables.md` + `PROJECT_SCAFFOLD.md` | 机器产物合同 / 阅读说明 / 工程结构 |
 | 知识引用与溯源（读取策略、三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + 根 `SKILL.md` 的阶段阅读 | 协议 / 铁律 |
 | 环境缺失（没装 ComfyUI、缺插件、缺模型、缺 Tela） | `COMFYUI_SETUP_GUIDE.md` / `TELA_SETUP_GUIDE.md` | 安装引导 |
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
@@ -148,7 +148,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 规则 | `skills/workflow-adapter`、`skills/python-script-generator/references/workflow-to-api.md` | `skills/python-script-generator/references/tela-engine.md` |
 | 安装引导 | `COMFYUI_SETUP_GUIDE.md` | `TELA_SETUP_GUIDE.md` |
 
-怎么选：用户显式指定优先（含“用我自带的工作流”）；没说时按本机四道能力门（全过选 Tela，否则 ComfyUI）；两种都不可用就停下说明限制。判定表在 `skills/intent-router/SKILL.md`。`python tools/project_cli.py project create` 把选中的引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）和 `NEXT_STEPS.md`；段计划、提示词、参考图权责、Runner、一键启动在两种引擎下相同。
+怎么选：用户显式指定优先（含“用我自带的工作流”）；没说时按本机四道能力门（全过选 Tela，否则 ComfyUI）；两种都不可用就停下说明限制。判定表在 `skills/intent-router/SKILL.md`。`python tools/project_cli.py project create` 把选中的引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）；不生成 `NEXT_STEPS.md`，后续步骤由 `h3av task next` 给出。段计划、提示词与参考图权责在两种引擎下相同，构建与 Runner 由 Skillpack 共享脚本直接执行。
 
 纯设计可暂不选引擎；进入执行前确认并写入 `engine_lock`，已有选择此后不按本机安装情况重新选择。路由规则（四道能力门、显式 Tela 不可用即失败且不静默换引擎、不做自动回退、旧工程缺 `engine` 的处理、Tela 迁移判级）由 `tools/engine_capability.py` 执行；人读版见 `README.md`，Agent 判定表见 `skills/intent-router/SKILL.md`。
 
@@ -183,9 +183,9 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 - `runner/run_all.py`：单文件 Runner，同时服务 ComfyUI 与 Tela 两条通道。
 - `skills/cf-workflow-analyzer` / `skills/workflow-adapter`：分析用户导出的 API 工作流（界面格式先纠正），沿连线验证输入/输出/参数，写映射；确认不了就留空报错，不编造。
-- `EXPECTED_OUTPUT.md`：**强制交付合同**（职责边界/流程/输出分级/幂等诚实边界/环境自举/目录结构）——不是可选建议。
+- 产物合同以 `core/quality/route-units.json` 为机器权威，`core/quality/deliverables.md` 仅作职责说明；不再保留平行的 `EXPECTED_OUTPUT.md` 交付合同。
 - `TERMINOLOGY.md`：文案用词的唯一权威（IR、编译、合同、静态检查、门禁、回执、来源凭证、准入、能力解析等）；新写或改写的文档先对照它。
-- `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前的 A 组结构自检与 B 组评审清单；非阻断，不是 G1/G2/G3，不能替代 `task/prompt-audit.md` 的独立一致性审计；缺动作库诚实降级。
+- `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前的 A 组结构自检与 B 组评审清单；非阻断，不能替代独立审核；缺动作库诚实降级。
 - `skills/video-reverse/SKILL.md`：动作迁移反推强制协议；参考视频复刻或换人必须先反推再写提示词，禁止凭空创作动作。
 - `skills/drama-director/SKILL.md`：短剧导演规划层（AI 原生导演）；计划写完后直接读用，**不需要结构门或 approved**；一个 Job 可承载一个或多个真实镜头，装不下就拆段，不压缩。
 - `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、合同与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
@@ -193,7 +193,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 ## 硬边界
 
-- **脚本是 AI 生成的产物模板，不是通用工具**（详见 `EXPECTED_OUTPUT.md` 职责边界节）：AI 读用户发来的工作流并把 API 图作为产物存进任务目录，构建配置 `task/build-config.json` 引用它；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改，也禁止自造构建脚本。**禁止**在脚本里做运行时选工作流、`--workflow` 参数、上传提醒、内嵌 UI→API 转换——这些都是 AI 生成时该做掉的。执行期由用户决定的是跑哪份工程文件（`--config`）、是否静默（`--silent`，仅 agent 代跑）与运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）；Runner 不弹交互询问这些选项。
+- **公共脚本只在 Skillpack 维护**：构建和运行由 `h3av build` / `h3av run` 调用 Skillpack 内的公共构建与 Runner 模块；项目目录不复制构建脚本或 Runner 副本。AI 读取用户工作流并把 API 图作为项目产物存进项目目录，`task/build-config.json` 引用它。
 - **一段一 API**：`scenes[].video_workflow` / `scenes[].video_map` 可覆盖顶层默认，允许单图段/双图段/参考视频段/不同 LoRA 开关段各用各的工作流；换 API 必须重写该段映射，指纹按段计算。分析 API 时必须输出 bool 开关意图与 LoRA 分类（加速类默认保留，特效类询问是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
 - **任务资料不进仓库，skill 只吸收写作经验**：临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，一律放会话工作区；仓库内只放有测试、有文档接入、已登记 `PACKAGE_MANIFEST.json` 的正式文件；提交前逐项核对 `git status`，按显式路径添加。
 - **Tela 长视频**：15 秒不是 Tela 的导演上限。`windowed_long_video` 的窗口计划由构建期计算，AI 不手填；提示词用 ` || ` 一窗一块，块数等于窗口数。显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §28–30。

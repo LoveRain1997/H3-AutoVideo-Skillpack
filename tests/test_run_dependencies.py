@@ -129,11 +129,11 @@ class RunDependenciesTests(unittest.TestCase):
         self.assertIn("输入文件缺失", rd.describe(rows)[0])
         self.assertIn("不可验证", rd.describe(rows)[0])
 
-    def test_project_scaffold_ships_dependency_module(self):
+    def test_project_scaffold_uses_shared_runtime_modules(self):
         import project_cli
-        self.assertEqual(project_cli.STARTUP_FILES.get("tools/run_dependencies.py"),
-                         ("tools", "run_dependencies.py"))
-        self.assertTrue((Path(project_cli.REPO) / "tools" / "run_dependencies.py").is_file())
+        self.assertFalse(hasattr(project_cli, "STARTUP_FILES"))
+        for rel in ("tools/run_dependencies.py", "templates/build.py", "runner/run_all.py"):
+            self.assertTrue((Path(project_cli.REPO) / rel).is_file(), rel)
 
 
 if __name__ == "__main__":

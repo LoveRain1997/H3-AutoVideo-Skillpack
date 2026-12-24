@@ -221,7 +221,19 @@
         "task/compile_status.json",
         "task/workflow-analysis.json",
         "task/prompt_audit.json",
-        "task/art-review-upgrade.json"
+        "task/art-review-upgrade.json",
+        "task/prompt-audit.md",
+        "task/art-review.md",
+        "task/review-request.md",
+        "task/prompt-review-request.md",
+        "task/master-prompt.md",
+        "task/episode-master.md",
+        "task/story-master.md",
+        "task/transfer-master.md",
+        "task/user_constraints.md",
+        "task/NEXT_STEPS.md",
+        "AGENTS.md",
+        "全部提示词合并.md"
       ]
     },
     {
@@ -261,7 +273,19 @@
         "task/episode-status.md",
         "task/series-progress.md",
         "task/prompt_audit.json",
-        "task/choreography.json"
+        "task/choreography.json",
+        "task/prompt-audit.md",
+        "task/art-review.md",
+        "task/review-request.md",
+        "task/prompt-review-request.md",
+        "task/master-prompt.md",
+        "task/episode-master.md",
+        "task/story-master.md",
+        "task/transfer-master.md",
+        "task/user_constraints.md",
+        "task/NEXT_STEPS.md",
+        "AGENTS.md",
+        "全部提示词合并.md"
       ]
     },
     {
@@ -300,7 +324,20 @@
       "forbidden_paths": [
         "task/video_forensics.json",
         "task/choreography_breakdown.json",
-        "task/segment_plan.json"
+        "task/segment_plan.json",
+        "task/prompt-audit.md",
+        "task/art-review.md",
+        "task/review-request.md",
+        "task/prompt-review-request.md",
+        "task/master-prompt.md",
+        "task/episode-master.md",
+        "task/story-master.md",
+        "task/transfer-master.md",
+        "task/user_constraints.md",
+        "task/NEXT_STEPS.md",
+        "AGENTS.md",
+        "全部提示词合并.md",
+        "reverse-engineering/*.md"
       ]
     },
     {
@@ -342,7 +379,19 @@
         "task/route_graph.md",
         "task/route_graph.json",
         "task/visual_asset_plan.md",
-        "task/knowledge_trace.json"
+        "task/knowledge_trace.json",
+        "task/prompt-audit.md",
+        "task/art-review.md",
+        "task/review-request.md",
+        "task/prompt-review-request.md",
+        "task/master-prompt.md",
+        "task/episode-master.md",
+        "task/story-master.md",
+        "task/transfer-master.md",
+        "task/user_constraints.md",
+        "task/NEXT_STEPS.md",
+        "AGENTS.md",
+        "全部提示词合并.md"
       ]
     },
     {

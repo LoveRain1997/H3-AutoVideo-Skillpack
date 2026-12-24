@@ -26,7 +26,6 @@ from h3_rules import prompt_contract
 REPO = Path(__file__).resolve().parents[1]
 RECEIPT_REL = "task/reviews/receipt.json"
 SKIP_REL = "task/reviews/skip.json"
-REQUEST_REL = "task/review-request.md"
 REVIEW_SCHEMA = "review-receipt/v1"
 SKIP_SCHEMA = "review-skip/v1"
 REVIEW_SCHEMA_PATH = REPO / "schemas" / "review-receipt.schema.json"
@@ -115,12 +114,16 @@ def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
     schema_errors = _schema_errors(doc, REVIEW_SCHEMA_PATH)
     if schema_errors:
         return _pending([_error(INVALID_REVIEW, "; ".join(schema_errors[:4]))])
-    request_rel = doc.get("review_request") or REQUEST_REL
-    request_hash, err = _artifact_hash(root, request_rel)
-    if err:
-        return _pending([_error(INVALID_REVIEW, f"review request unreadable: {err}")])
-    if request_hash != doc.get("review_request_sha256"):
-        return _pending([_error(INVALID_REVIEW, "review request hash no longer matches")])
+    request_rel = doc.get("review_request")
+    request_hash = doc.get("review_request_sha256")
+    if bool(request_rel) != bool(request_hash):
+        return _pending([_error(INVALID_REVIEW, "review request path/hash must be provided together")])
+    if request_rel:
+        request_hash, err = _artifact_hash(root, request_rel)
+        if err:
+            return _pending([_error(INVALID_REVIEW, f"review request unreadable: {err}")])
+        if request_hash != doc.get("review_request_sha256"):
+            return _pending([_error(INVALID_REVIEW, "review request hash no longer matches")])
     reviewer = doc.get("reviewer")
     reviewed_at = doc.get("reviewed_at")
     if not _valid_text(reviewer) or not _valid_text(reviewed_at):
@@ -152,18 +155,16 @@ def inspect_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict:
     receipt_hash, err = _artifact_hash(root, receipt_rel)
     if err:
         return _pending([_error(INVALID_REVIEW, f"receipt unreadable: {err}")])
-    return {
-        "state": "REVIEWED",
-        "basis": {
+    basis = {
             "receipt_path": receipt_rel,
             "receipt_sha256": receipt_hash,
-            "review_request_sha256": request_hash,
             "reviewer": reviewer,
             "reviewed_at": reviewed_at,
             "reviewed_artifacts": reviewed,
-        },
-        "errors": [],
-    }
+        }
+    if request_hash:
+        basis["review_request_sha256"] = request_hash
+    return {"state": "REVIEWED", "basis": basis, "errors": []}
 
 
 def final_acceptance_errors(root, review):
@@ -309,13 +310,15 @@ def read_review_state(root: str | Path) -> dict:
 
 
 def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
-                  request_rel: str = REQUEST_REL, receipt_rel: str = RECEIPT_REL,
+                  request_rel: str | None = None, receipt_rel: str = RECEIPT_REL,
                   verdict: str | None = None, visual_verification: str | None = None,
                   blocking_count: int | None = None) -> dict:
     root = Path(root).resolve()
-    request_hash, err = _artifact_hash(root, request_rel)
-    if err:
-        raise ValueError(f"review request unreadable: {err}")
+    request_hash = None
+    if request_rel:
+        request_hash, err = _artifact_hash(root, request_rel)
+        if err:
+            raise ValueError(f"review request unreadable: {err}")
     if not artifacts:
         raise ValueError("at least one reviewed artifact is required")
     rows = []
@@ -332,12 +335,13 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
                      "artifact_sha256": actual})
     doc = {
         "schema": REVIEW_SCHEMA,
-        "review_request": request_rel,
-        "review_request_sha256": request_hash,
         "reviewer": reviewer,
         "reviewed_at": now(),
         "reviewed_artifacts": rows,
     }
+    if request_rel:
+        doc["review_request"] = request_rel
+        doc["review_request_sha256"] = request_hash
     supplied = [verdict is not None, visual_verification is not None, blocking_count is not None]
     if any(supplied) and not all(supplied):
         raise ValueError("acceptance requires verdict, visual_verification and blocking_count together")
@@ -587,97 +591,15 @@ def write_evidence_record(root, request: dict, response: dict, signature: str | 
     return target.relative_to(root).as_posix()
 
 
-RECHECK = "Final Recheck：仅核对调用前后输入快照；未完成的修复须实际复审，不自动批准。"
-
-
-def verified_audit(raw, sections, call, signature, g2, g3, mode="EXTERNAL_EXPLICIT"):
-    """Reconstruct the signed response from the existing receipt, including all prose."""
-    try:
-        request = json.loads(raw)
-        if not isinstance(request, dict) or request.get("call_id") != call:
-            return False
-        line, body = sections["G2"].split("\n", 1)
-        if not line.startswith("审核批次：") or not sections["G3"].endswith("\n\n" + RECHECK):
-            return False
-        batch = json.loads(line.split("：", 1)[1])
-        if batch["status"] != g2 or batch["basis_sha256"] != request["basis_sha256"]:
-            return False
-        response = {"review_mode": mode, "g2_status": g2, "g3_status": g3, "g2_coverage": list(batch["files"]),
-                    "g2": body, "g3": sections["G3"].removesuffix("\n\n" + RECHECK)}
-        return host_verified(request, response, signature)
-    except (KeyError, TypeError, ValueError, AttributeError):
-        return False
-
-
-def _render_audit_receipt(*, request, basis, response, signature, verified,
-                          call_id, request_hash, mode, g1_status, g1_body,
-                          evidence_calls, combined) -> str:
-    import review_coverage as rc
-    current_assurance = next((row.get("assurance") for row in (combined or {}).get("verified_calls") or []
-                              if row.get("call_id") == call_id), None)
-    batches = []
-    seen_calls = set()
-    # Keep every still-valid historical batch as its original fact.
-    ordered_calls = sorted(evidence_calls, key=lambda row: (
-        min((rc._sequence_key(p) for p in row.get("valid_targets") or ["~"]), default=(10 ** 9, "~")),
-        str(row.get("call_id"))))
-    for call in ordered_calls:
-        valid = list(call.get("valid_targets") or [])
-        if not valid:
-            continue
-        seen_calls.add(call.get("call_id"))
-        req = call.get("request") or {}
-        resp = call.get("response") or {}
-        files = {p: req["review_targets"][p] for p in valid if p in (req.get("review_targets") or {})}
-        if not files:
-            continue
-        batch_status = ("PASS" if isinstance(resp.get("g2_targets"), dict)
-                        and all(resp["g2_targets"].get(p) == "PASS" for p in valid)
-                        else resp.get("g2_status"))
-        row = {"files": files, "status": batch_status,
-               "basis_sha256": req.get("basis_sha256"), "call_id": call.get("call_id"),
-               "review_mode": req.get("review_mode")}
-        batches.append("审核批次：" + json.dumps(row, ensure_ascii=False) + "\n" + resp.get("g2", "").strip())
-    if call_id not in seen_calls:
-        files = {p: request["review_targets"][p] for p in response["g2_coverage"]}
-        batch_status = ("PASS" if isinstance(response.get("g2_targets"), dict)
-                        and all(response["g2_targets"].get(p) == "PASS"
-                                for p in response["g2_coverage"])
-                        else response["g2_status"])
-        row = {"files": files, "status": batch_status,
-               "basis_sha256": basis["basis_sha256"], "call_id": call_id,
-               "review_mode": request.get("review_mode")}
-        batches.append("审核批次：" + json.dumps(row, ensure_ascii=False) + "\n" + response["g2"].strip())
-    g2_body = "\n\n".join(batches)
-    comp = basis.get("basis_components") or {}
-    lines = [
-        "# H3 Prompt Audit — G1/G2/G3 回执",
-        "审计对象：当前完整提示词集合",
-        "审计对象 SHA256：" + basis["prompt_sha256"],
-        "审计依据：当前导演母稿、参考权责与独立审查投喂包",
-        "审计依据 SHA256：" + basis["basis_sha256"],
-        "设计依据 SHA256：" + str(comp.get("design_sha256", "NOT_RECORDED")),
-        "审核规则 SHA256：" + str(comp.get("review_rules_sha256", "NOT_RECORDED")),
-        "请求包格式 SHA256：" + str(comp.get("request_format_sha256", "NOT_RECORDED")),
-        "审计方式：" + mode,
-        "评审调用：" + call_id,
-        "评审请求 SHA256：" + request_hash,
-        "调用证据：" + ("INDEPENDENT_REVIEW" if verified else "UNVERIFIED"),
-        "审核证据等级：" + (current_assurance or "UNVERIFIED"),
-        *(["宿主签名：" + signature] if verified and signature else []),
-        *(["独立性依据：宿主会话记录（未签名）：内容哈希只防误改，不是身份认证；需要签名认证时设 H3AV_REVIEW_POLICY=signed"]
-          if verified and not signature else []),
-        "G1 结论：" + g1_status, "G2 结论：" + response["g2_status"], "G3 结论：" + response["g3_status"],
-        "", "## G1 — Design Readiness", g1_body,
-        "", "## G2 — Batch Prompt Integrity", g2_body,
-        "", "## G3 — Whole-Work Consistency", response["g3"].strip(),
-        "", RECHECK, "",
-    ]
-    return "\n".join(lines)
-
-
 def run_prompt_audit(root, route, *, timeout=600, include_source_text=False, native_creator=None):
-    """Independent art review only through the host-native subagent/session relay."""
+    """Independent creative review through the host-native subagent/session relay.
+
+    The request is assembled dynamically from current design and prompts.  The
+    result is stored as immutable structured evidence under
+    task/reviews/prompt-review-calls/; no request Markdown or audit report is
+    written to the project.  Main-window self-check (G1 semantics) is not a
+    machine-provable artifact; this call never signs or fabricates it.
+    """
     import importlib.util
     import uuid
     import check_deliverables as cd
@@ -690,37 +612,6 @@ def run_prompt_audit(root, route, *, timeout=600, include_source_text=False, nat
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
     request, basis = builder.compose_audit(root, route, include_source_text=include_source_text)
-    audit_path = root / "task/prompt-audit.md"
-    prior = ccr.safe_read(root, "task/prompt-audit.md") if audit_path.exists() else None
-    if prior is not None and not prior.get("ok"):
-        raise ValueError("existing prompt audit unreadable")
-    prior_bytes = prior["data"] if prior else None
-    old = prior_bytes.decode("utf-8-sig").replace("\r\n", "\n") if prior_bytes else ""
-    header = old.split("## G1", 1)[0]
-    g1 = re.search(r"(?ms)^## G1\s*[-—–]\s*Design Readiness\s*\n(.*?)(?=^## G[23]\s*[-—–]|\Z)", old)
-    fields = prompt_contract.parse_audit_fields(header)
-    def _hex_field(name):
-        value = fields.get(name)
-        return value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) else None
-    old_design = _hex_field("设计依据 SHA256")
-    old_basis = _hex_field("审计依据 SHA256")
-    old_g1_value = fields.get("G1")
-    old_g1 = old_g1_value if old_g1_value in {
-        "PASS", "FIX", "BLOCK", "REVIEW", "NOT_RUN", "PARTIAL", "UNVERIFIED", "WAIVED"
-    } else None
-    design_now = (basis.get("basis_components") or {}).get("design_sha256")
-    design_same = bool(old_design and design_now and old_design == design_now) or bool(
-        not old_design and old_basis and old_basis == basis["basis_sha256"])
-    if not design_same and route in rc.INDEPENDENT_VIDEO_ROUTES:
-        # Per-target design evidence may still cover unchanged targets after a
-        # mechanical/local design edit; only a full-scope change resets G1.
-        scope_now = rc.review_scope(root, basis, route)
-        design_same = scope_now.get("status") == "COVERED" or \
-            scope_now.get("review_mode") == "incremental"
-    if g1 and g1.group(1).strip() and design_same and old_g1:
-        g1_status, g1_body = old_g1, g1.group(1).strip()
-    else:
-        g1_status, g1_body = "NOT_RUN", "主窗口尚未登记与当前依据一致的 G1；须实际核对设计，不由评审进程代签。"
     call_id = uuid.uuid4().hex
     request["call_id"] = call_id
     request_text = json.dumps(request, ensure_ascii=False)
@@ -728,12 +619,10 @@ def run_prompt_audit(root, route, *, timeout=600, include_source_text=False, nat
     allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "PARTIAL", "UNVERIFIED"}
     if not isinstance(response, dict) or any(response.get(k) not in allowed for k in ("g2_status", "g3_status")):
         raise ValueError("reviewer did not return recognized G2/G3 verdicts")
-    # A request listing targets does not prove the reviewer reviewed them.
     coverage = response.get("g2_coverage")
     if not isinstance(coverage, list) or not all(isinstance(path, str) for path in coverage) or len(set(coverage)) != len(coverage):
         raise ValueError("reviewer must explicitly return unique g2_coverage paths")
     expected_bodies = set((request.get("prompts") or {}).keys())
-    expected_targets = request.get("review_targets") or {}
     if not coverage or any(path not in expected_bodies for path in coverage) or \
             (response["g2_status"] == "PASS" and set(coverage) != expected_bodies):
         scope_note = "本轮请求目标" if request.get("review_mode") == "incremental" else "当前全部提示词路径"
@@ -748,29 +637,9 @@ def run_prompt_audit(root, route, *, timeout=600, include_source_text=False, nat
     for key in ("g2", "g3"):
         if not _valid_text(response.get(key)):
             raise ValueError("reviewer did not return evidence: " + key)
-        if re.search(r"(?m)^## G[123]\s*[-—–]", response[key]):
-            raise ValueError("conflicting top-level audit sections")
-    coverage_line = "审核批次：" + json.dumps({"files": {p: expected_targets[p] for p in coverage},
-                                             "status": response["g2_status"], "basis_sha256": basis["basis_sha256"],
-                                             "call_id": call_id, "review_mode": request.get("review_mode")},
-                                            ensure_ascii=False)
-    if request.get("review_mode") == "full" and route in ("dance", "drama") and \
-            g1_status == response["g2_status"] == response["g3_status"] == "PASS":
-        errors = rc.shot_errors({"G1": g1_body, "G2": coverage_line + "\n" + response["g2"],
-                                   "G3": response["g3"]}, basis[f"{route}_review"], route)
-        if errors:
-            raise ValueError(errors[0]["reason"])
     after = cd.audit_basis(root, route)
     if any(after[k] != basis[k] for k in ("basis_sha256", "prompt_sha256", "basis_components", "review_job_inputs")):
         raise ValueError("review target changed during review; result not applied")
-    if (audit_path.read_bytes() if audit_path.is_file() else None) != prior_bytes:
-        raise ValueError("creator audit changed during review; result not applied")
-    prompt_request_rel = builder.contract.PROMPT_REVIEW_REQUEST
-    targets = [root / prompt_request_rel, audit_path]
-    for target in targets:
-        if not target.resolve().is_relative_to(root) or target.is_symlink():
-            raise ValueError("review output escapes project: " + str(target))
-        target.parent.mkdir(parents=True, exist_ok=True)
     request_hash = _sha(request_text.encode("utf-8"))
     mode = response.get("review_mode", "EXTERNAL_EXPLICIT")
     if mode not in ("EXTERNAL_EXPLICIT", "HOST_SESSION", "HOST_INDEPENDENT", "HOST_SUBAGENT"):
@@ -789,15 +658,8 @@ def run_prompt_audit(root, route, *, timeout=600, include_source_text=False, nat
     combined = rc.combined_audit_status(root, route, basis, ev_state)
     assurance = next((c["assurance"] for c in ev_state["verified_calls"] if c["call_id"] == call_id), "UNVERIFIED")
     verified = assurance in ("VERIFIED", "HOST_RECORDED")
-    audit = _render_audit_receipt(
-        request=request, basis=basis, response=stored_response, signature=signature,
-        verified=verified, call_id=call_id, request_hash=request_hash, mode=mode,
-        g1_status=g1_status, g1_body=g1_body,
-        evidence_calls=ev_state.get("verified_calls") or [], combined=combined)
-    for target, text in zip(targets, (request_text, audit)):
-        target.write_bytes(text.encode("utf-8"))
-    all_pass = all(v == "PASS" for v in (g1_status, stored_response["g2_status"], stored_response["g3_status"]))
-    status = "REVIEW_RETURNED" if verified and all_pass and combined.get("complete") else "REVIEW_REQUIRED"
+    passed = response["g2_status"] == "PASS" and response["g3_status"] == "PASS"
+    status = "REVIEW_RETURNED" if verified and passed and combined.get("complete") else "REVIEW_REQUIRED"
     return {"status": status, "assurance": assurance, "evidence": "INDEPENDENT_REVIEW" if verified else "UNVERIFIED",
             "call_id": call_id, "request_sha256": request_hash,
             "basis_sha256": basis["basis_sha256"], "prompt_sha256": basis["prompt_sha256"],
@@ -807,10 +669,10 @@ def run_prompt_audit(root, route, *, timeout=600, include_source_text=False, nat
             "affected_handoffs": request.get("affected_handoffs") or [],
             "missing_targets": combined.get("missing") or [],
             "evidence_record": evidence_rel,
-            "G1": g1_status, "G2": stored_response["g2_status"], "G3": stored_response["g3_status"],
-            "files": [p.relative_to(root).as_posix() for p in targets],
-            "note": "Actual process returned text review; no final film receipt or generation authorization. "
-                    "Run the existing contract checks separately."}
+            "G2": stored_response["g2_status"], "G3": stored_response["g3_status"],
+            "files": [evidence_rel],
+            "note": "Independent review returned to this session; request and report are not persisted as Markdown. "
+                    "Main-window self-check is not machine-signed; no final film receipt or generation authorization is issued."}
 
 
 def write_skip(root: str | Path, *, confirmation_id: str, reason: str,
@@ -840,7 +702,7 @@ def main(argv=None) -> int:
     wr.add_argument("--project", default=".")
     wr.add_argument("--reviewer", required=True)
     wr.add_argument("--artifact", action="append", default=[])
-    wr.add_argument("--request", default=REQUEST_REL)
+    wr.add_argument("--request", default=None)
     sk = sub.add_parser("skip", help="write task/reviews/skip.json")
     sk.add_argument("--project", default=".")
     sk.add_argument("--confirmation-id", required=True)

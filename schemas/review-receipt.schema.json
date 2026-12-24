@@ -2,13 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://h3-autovideo.local/schemas/review-receipt/v1",
   "title": "review-receipt/v1",
-  "description": "A signed-by-hash local review receipt. The gate re-hashes the request and every reviewed artifact.",
+  "description": "A local review receipt. Reviewed artifacts are hashed and re-checked; a persisted review request is optional because requests are assembled dynamically.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema",
-    "review_request",
-    "review_request_sha256",
     "reviewer",
     "reviewed_at",
     "reviewed_artifacts"

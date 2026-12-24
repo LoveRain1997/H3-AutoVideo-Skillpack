@@ -382,7 +382,8 @@ def reading_plan(root, route, stage, scope=None):
     ents = policy.get("knowledge_entries", {})
     platforms = policy.get("platforms", {})
     stages = {key: set(policy.get("stages", {}).get(key, [])) for key in STAGES}
-    assigned = set().union(*stages.values(), platforms.values())
+    on_demand = set(policy.get("on_demand", []))
+    assigned = set().union(*stages.values(), platforms.values(), on_demand)
     stages["design"] = {item["path"] for item in files if item["path"] not in assigned}
     stages["design"].update(("core/quality/whole-work-first.md", "skills/reference-mapper/SKILL.md",
                              "USER_INPUT_GUIDE.md", "LORA_DECISION.md",
@@ -441,6 +442,8 @@ def reading_plan(root, route, stage, scope=None):
     for rel in sorted(set().union(*stages.values())):
         if rel not in by_path:
             by_path[rel] = "阶段参考"
+    for rel in policy.get("on_demand", []):
+        by_path.setdefault(rel, "按需专业知识：按当前创作问题检索或阅读，不作为阶段必读")
     director = route_director(route)
     plan = {"route": route, "director": director, "stage": stage, "delivery_scope": scope, "platform": platform,
             "declared_scope": scope_info["scope"], "scope_reasons": scope_info["reasons"],

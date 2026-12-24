@@ -10,7 +10,7 @@
 | **Storyboard** | CLI `storyboard preview --source lineart --execute`（默认专业线稿；真实静帧按需 `--source still`）/ `pack` 机器检查并自动登记（用户随时可查看，不等待确认） | `task/storyboard-preview.json` 覆盖全部计划 Shot 的专业分镜线稿；动作时刻与真实静帧按需，不要求覆盖所有动作时刻；线稿回执含 `asset_kind`、逐镜 `shot_id/asset_id/sha256` 与 `lineart_assets/lineart_coverage` 机器检查 | `VALID` / `BLOCKED`；分镜是否进入 H3 是独立的 `keyframe_shots` 策略；人工审核记录与机器检查分开 |
 | **Structure** | CLI `film-review` | `review/film-review.json` 的切点、抽帧与哈希事实 | 只作结构核对证据；自动切点数量与设计不一致时不自动判艺术不合格，可能来自闪白/遮挡/快速运镜误检 |
 | **Visual** | 用户或获授权 AI | `task/reviews/receipt.json.acceptance.visual_verification` | `verified` / `not_run`；技术抽帧默认 `not_run`，不冒充已看片 |
-| **Artistic** | 独立导演/评审 | `task/art-review.md` + `acceptance.verdict` / `blocking_count` | `PASS` 且 `blocking_count=0` 才能最终通过；`FIX`/`BLOCK`/`REVIEW` 或未关闭 blocking 均阻断 |
+| **Artistic** | 独立导演/评审 | `task/reviews/receipt.json` 的 `acceptance.verdict` / `blocking_count`（提示词阶段证据见 `task/reviews/prompt-review-calls/`） | `PASS` 且 `blocking_count=0` 才能最终通过；`FIX`/`BLOCK`/`REVIEW` 或未关闭 blocking 均阻断 |
 | **Final** | CLI `check --stage final` | `contract-result.json.final_acceptance` | `ACCEPTED` / `NOT_RUN` / `BLOCKED` / `USER_SKIPPED` |
 
 ## 最终阶段规则

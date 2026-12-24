@@ -14,7 +14,7 @@
 
 - **合同门禁**由 `check_composition.py contract|check` 执行，三态：`CONTRACT_PASS` / `CONTRACT_BLOCKED` / `CONTRACT_NOT_RUN`。**NOT_RUN 不是 PASS。**
 - **只有两级问题**：`ERROR`（确定性矛盾，阻断）与 `INFO`（事实，交评审判断）。**没有 WARN 层。**
-- **艺术审核**写出 `task/art-review.md`：五问作答 + 一张待改清单，不评分。合同结论只作为它的事实依据。
+- **艺术审核**结论返回当前会话或结构化证据：五问作答 + 一张待改清单，不评分，不默认写 `task/art-review.md`；合同结论只作为它的事实依据。
 - **最终验收**：合同 `CONTRACT_PASS` + 艺术审核无“不能往下走”的结论 + 用户确认。合同过不等于作品过。
 
 ### 1.1 脚本不判的事（v2 / v2.1 删除的越权规则）

@@ -53,7 +53,17 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+def _early_project_root(argv):
+    for i, item in enumerate(argv):
+        if item == "--project-root" and i + 1 < len(argv):
+            return argv[i + 1]
+        if item.startswith("--project-root="):
+            return item.split("=", 1)[1]
+    return None
+
+
+BASE = Path(os.environ.get("H3AV_PROJECT_ROOT") or _early_project_root(sys.argv)
+            or Path(__file__).resolve().parent).expanduser().resolve()
 STATE_FILE = BASE / ".run_state.json"
 # Generation-time director intent provenance, stamped into .run_state.json so
 # film review can distinguish "intent used at generation" from "current master".
@@ -5932,6 +5942,8 @@ def runner_parser():
     ap.add_argument("--retry-failed", action="store_true",
                     help="显式允许重投上次 failed 的段（--silent/--no-interactive 代跑时必需；"
                          "交互运行本身就是用户重跑意图，无需此旗标）")
+    ap.add_argument("--project-root", default=os.environ.get("H3AV_PROJECT_ROOT") or str(BASE),
+                    help="目标工程根目录（共享 Runner 直接读取显式工程根）")
     ap.add_argument("--config", default="project.json")
     # 运行层参数（段范围 / 休息 / 关机 / 画幅 / 清晰度）：启动参数 > project.json 的 runtime > 包默认
     ap.add_argument("--from-seg", metavar="ID",

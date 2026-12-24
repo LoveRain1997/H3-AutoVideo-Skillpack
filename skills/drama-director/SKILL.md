@@ -31,7 +31,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 ## 交付及原有权威
 
-权威链：用户合同 → 原始故事/Canon → task/drama/drama-plan.json → 逐 Job 编译上下文 → prompts/jobNN.md。重大决策与素材依据沿用现有文件。至少保留 task/episode-master.md、适用参考映射、能力登记及审核证据；精确清单见原文 §12 与现有 schema。旧导演计划仅迁移，不继承旧批准。纯设计/提示词不强制生成；实际构建和生成仍按 DICI、引擎锁及明确授权。
+权威链：用户合同 → 原始故事/Canon → task/drama/drama-plan.json → 逐 Job 编译上下文 → prompts/jobNN.md。重大决策、完整剧情、台词、表演与分镜全部写入 task/drama/drama-plan.json；不另建 task/episode-master.md。适用参考映射、能力登记及真实审核证据按现有合同保留；精确清单见原文 §12 与现有 schema。不沿用旧项目批准或旧计划格式。纯设计/提示词不强制生成执行配置；实际构建和生成仍按 DICI、引擎锁及明确授权。
 
 ## 详细原文索引
 

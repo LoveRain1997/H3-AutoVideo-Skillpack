@@ -377,7 +377,7 @@ old decisions, disable gates, or overwrite project work. Managed CF builds no
 longer create an unreviewed automatic Tela view; legacy unmanaged export
 behavior is unchanged. The engine is locked, not an optimization fallback.
 
-See [P5 acceptance checklist](../../reports/p5-capability-acceptance.md).
+P5 acceptance evidence is retained in Git history; no standalone reports/ current authority remains.
 CPU fixture tests and the CI matrix are not GPU/visual validation. CI must
 report failures and skips; no release/final acceptance based on a test
 configuration file or a queued run.

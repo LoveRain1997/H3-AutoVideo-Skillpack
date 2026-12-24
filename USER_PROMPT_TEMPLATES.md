@@ -154,7 +154,7 @@
 
 一、完整上下文
 - 完整读取 dance-director、dance-choreography、music-analysis、h3-camera-director、reference-mapper、h3-multimodal-prompt 的当前原文。
-- 完整读取动作库当前有效版本的全部相关章节与条目，不以目录、摘要或少量示例代替全文。
+- 按当前具体动作、身体机制与编舞问题检索动作库适用条目并回读原文，不要求整库全量读取，也不以目录或摘要代替所采用的原文。
 - 读取摄影机位、人物表情、微表演和连续性知识。
 - 实际查看全部参考图片、完整聆听音乐；有歌词时分析歌词与音乐时间关系。
 - 用户约束、参考权责和真实执行能力都进入本次上下文。
@@ -187,9 +187,6 @@
 - task/storyboard.json
 - task/creative_decisions.json
 - task/knowledge_trace.json（声明用库条目时）
-
-完整舞蹈母稿：
-- task/master-prompt.md
 
 不要把 Shot Timeline 和 H3 Segment Timeline 混为一谈。
 Shot 是导演镜头单位，Segment 是生成单位；一个 Segment 可以包含多个 Shot，一个 Shot 也可以跨生成边界。
@@ -275,8 +272,7 @@ python scripts/h3av.py check --stage prompts
 Job 时间轴是从 Scene 时间轴派生的局部视图，不得重新发明事件时间。
 
 完整短剧设计产物：
-- task/drama/drama-plan.json（drama-director-plan/v2）
-- task/episode-master.md
+- task/drama/drama-plan.json（drama-director-plan/v2；承载完整剧情、台词、表演与分镜）
 
 四、生成 Job
 完整导演计划成立后，按实际镜头与生成限制编译 Job。
@@ -453,7 +449,6 @@ H3 字段族按实际模式读取，不把 Ref2VA 六段式强行套到所有模
 - task/galgame/story-master.json（galgame-story-master/v1）
 - Canon Ledger 由 story-master.json 的 source.canon_ledger 指向。
 - route_graph 内嵌于 story-master.json，不另建第二份路线权威。
-- task/story-master.md 只是 JSON 的直译母稿，不新增设定。
 
 四、视觉资产
 建立角色、地点、场景、CG 与资源计划。

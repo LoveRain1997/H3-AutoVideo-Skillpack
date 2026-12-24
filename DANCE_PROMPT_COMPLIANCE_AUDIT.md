@@ -2,13 +2,13 @@
 
 > 定位：格式与结构自检清单，检查「storyboard → H3 提示词」这一步有没有把设计带进正文。**脚本只核对可枚举的格式事实；是否好看、是否忠实由独立评审判断。**
 > 结构门禁：dance 模式（含 drama+music_sync）必须先有 `task/storyboard.json` 才能写提示词；`prompts/segNN.md` 的 `[Shot N]` 数量必须等于该段 storyboard 的 `shots` 数量，`[Shot 1]` 不带时间码，后续镜头 `At MM:SS.mmm` 严格递增。缺 storyboard、镜头数不符或写「本段无内部切镜」而 storyboard 有多个镜头，`h3av check --stage prompts` 直接 BLOCKED。**这不评价创作好坏，只防止 Segment 被误当成 Shot。**
-> **本清单不是 G1/G2/G3。** G1（写作前设计就绪）、G2（每批独立审计）与 G3（全片一致性）是强制交付项，回执写入 `task/prompt-audit.md`；本清单只做 structure/format 自检，不能替代独立 AI 审计，也不能因为“A/B 清单都打勾”就声称 G1/G2/G3 已完成。
+> **本清单不是独立审核。** G1 是主导演会话内自检；G2（目标质量与设计对齐）与 G3（全片/跨段一致性）由宿主原生独立审核完成，证据保存在 `task/reviews/prompt-review-calls/`，不落盘为报告 Markdown。本清单只做 structure/format 自检，不能替代独立审核，也不能因为“A/B 清单都打勾”就声称独立审核已完成。
 
 ## 知识前提
 
 | 资料 | 用途 | 缺失时 |
 |---|---|---|
-| `references/source-library/dance-motion-chain-h3-Rev1.14.md` | 动作知识来源：完整原文作为整支舞的创作上下文在场（不得以目录、摘要、关键词结果或少数章节替代），AI 在全库知识上理解机制、组合、改编与原创 | 不要求每段都有库编号，编号覆盖率不是质量指标；只有声明采用的条目必须能检索到、编号行号引句真实，禁止假称引用。库缺失时按通用编舞或原创处理并如实标注 |
+| `references/source-library/dance-motion-chain-h3-Rev1.14.md` | 按需动作知识来源：完整原文保留在 Skillpack，按当前动作类型、身体机制与编舞问题通过 knowledge search / reading page 检索适用条目；不要求作为默认全库上下文，也不以目录或摘要冒充原文 | 不要求每段都有库编号，编号覆盖率不是质量指标；只有声明采用的条目必须能检索到、编号行号引句真实，禁止假称引用。库缺失时按通用编舞或原创处理并如实标注 |
 | 摄影机知识库（E 章运镜 / I 章机位物理化） | 机位高度、光轴、距离、释放拍起脚 | 同上，不编造“已按摄影机库设计” |
 | `task/storyboard.json` | 提示词的上游参照：镜号、`motion_refs`、`visible_action_focus`、机位 | **缺 storyboard 不得写提示词**：`h3av check --stage prompts` 报 `E_SHOT_DESIGN_MISSING`。Segment 是生成窗口，不是镜头；没有 Shot Timeline 就没有镜头数量与切点可核对 |
 | `task/dance-composition.json` | 动作身体机制与音乐对位 | 与 storyboard 冲突时先修上游，不在提示词里和稀泥 |
@@ -49,13 +49,13 @@
 
 提示词 PASS 只证明文本合同成立，不证明画面成立。出片后必须跑 `python scripts/h3av.py check --project <项目根> --stage final`：没有 `task/reviews/receipt.json`（或用户明确 `task/reviews/skip.json`）时，最终交付一律 `E_FINAL_REVIEW_MISSING`，不得用 prompt-audit 的 PASS 代替审片。
 
-任一项不合 → 按报告修正该提示词即可，**不影响继续写下一段或提交本清单的自检结果**；结构没错不等于作品成立，作品是否成立看 `task/art-review.md` 的建议与用户决定。G1/G2/G3 仍按 `core/quality/prompt-self-audit.md` 执行，未 PASS 不得标 FINAL。
+任一项不合 → 按报告修正该提示词即可，**不影响继续写下一段或提交本清单的自检结果**；结构没错不等于作品成立，作品是否成立看主导演自检与独立审核结论并由用户决定。独立审核按 `REVIEW_POLICY.md` 与 `core/quality/review-protocol.md` 执行，未完成不得冒充 PASS。
 
 ## 与 Skill 创作链的接入点
 
 - `skills/dance-director/SKILL.md`：产出逐段提示词后可跑本清单自查；报告只提位置，不阻止写入 `scenes[].prompt`。
 - `skills/h3-multimodal-prompt/SKILL.md`：按 storyboard 的机位与时间码组装正文，不必为通过检查而改创作。
-- 根 `SKILL.md`：本文件是写完后可选的结构自检环节，不是创作前置门；G1/G2/G3 仍按 `core/quality/prompt-self-audit.md` 强制完成并写入 `task/prompt-audit.md`。
+- 根 `SKILL.md`：本文件是写完后可选的结构自检环节，不是创作前置门；主导演自检与独立审核按 `REVIEW_POLICY.md` 执行，不生成 `task/prompt-audit.md` 报告文件。
 
 ## 降级诚实规则
 

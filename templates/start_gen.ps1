@@ -25,7 +25,7 @@ if ([Console]::IsOutputRedirected) {
   try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 }
 
-$root   = Split-Path -Parent $MyInvocation.MyCommand.Path
+$root   = if ($env:H3AV_PROJECT_ROOT) { (Resolve-Path -LiteralPath $env:H3AV_PROJECT_ROOT).Path } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 Set-Location $root
 $h3ControlPython = $env:H3AV_PYTHON
 if (-not $h3ControlPython) { $h3ControlPython = (Get-Command python -ErrorAction SilentlyContinue).Source }

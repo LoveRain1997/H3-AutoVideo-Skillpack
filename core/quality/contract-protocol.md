@@ -62,7 +62,7 @@
 }
 ```
 
-手写状态文件会撒谎（旧项目就出现过挂着已删规则名的手写 blocker）。状态必须能从产物重算；艺术审核的结论不在这个文件里，它在 `task/art-review.md`。
+手写状态文件会撒谎（旧项目就出现过挂着已删规则名的手写 blocker）。状态必须能从产物重算；提示词语义审核结论在 `task/reviews/prompt-review-calls/` 的结构化证据中，成片艺术验收结论在 `task/reviews/receipt.json` 的 `acceptance` 中，都不写进本状态文件，也不默认落盘为 Markdown 报告。
 ## 5. 路线接入检查单
 
 - [ ] 产物有 schema，且 schema 与合同脚本一致
