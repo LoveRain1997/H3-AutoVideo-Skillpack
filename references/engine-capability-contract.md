@@ -4,8 +4,9 @@
 > `schemas/continuity-capability.schema.json` 与 `schemas/parameter-ledger.schema.json`，
 > 计算脚本是 `tools/continuity_capability.py` 与 `tools/parameter_ledger.py`。
 
-一句话：**连续性不是「上一段接下一段」这种模糊说法，而是五个互相独立的引擎能力；
-参数不是散落在脚本里的字面量，而是一本四层覆盖、每条都落在真实工作流上的账本。**
+一句话：**连续性不是「上一段接下一段」这种模糊说法。它先分五个互相独立的引擎状态能力，
+再分三种执行连续性机制（同 Job 窗口化、Tela Extend、ComfyUI AddGuide）；参数不是散落在
+脚本里的字面量，而是一本四层覆盖、每条都落在真实工作流上的账本。**
 
 ---
 
@@ -78,6 +79,30 @@
 | `audio_continuation` | 可用 | 可用 |
 
 Tela Ref2VA 的两点钉帧已在 2026-12-12 真实运行（`--pins 0,32`，首末帧分别命中两张参考图）；证据和边界见 `references/continuity-evidence.md`。`pins` 只负责把参考图钉在真实输出帧，不负责中段身体状态、换人时机或长镜头窗口携带。
+
+### 1.4 三种执行连续性机制（与上表五项能力分开）
+
+`schemas/build-config.schema.json`、`core/abstraction/capability-catalog.json` 与
+`tools/capability_engine.py` 还登记三种**执行机制能力标识**。它们是引擎执行适配器，不是
+新的 latent 能力：
+
+| 能力标识 | 真实技术性质 | 作用域 / 条件 |
+|---|---|---|
+| `video.continuity.windowed_long_video` | 同一 Tela Job / 单次长任务内部按窗口网格生成，窗口间通过 `window_latent_carry` 携带重叠状态 | 仅 Tela CLI；窗口边界不是剪辑点，不新增 Shot；窗口数由 `tools/tela_window_plan.py` 按实际帧数计算 |
+| `video.continuity.tela_extend` | Tela CLI 0.5.22+ 的跨 Job **媒体续接**：读取前段真实交付媒体，把尾部重新编码为后段前缀，处理重叠与音频前缀，后段正文推进新动作 | 仅相邻 Tela CLI Job；后段 `extend_from=A` + `render_strategy=single_pass`；需前段产物 fingerprint 与真实接线；不是跨 Job 同步 AV latent 延续 |
+| `video.continuity.addguide_chain` | ComfyUI 跨 Job **视频条件引导**：前段真实视频尾部 22 帧 + `ImageAddNoise` 进入 `MiniMaxH3AddGuide`，走实际 BasicGuider/采样器 | 仅 ComfyUI 且工作流真实接通；同一不中断镜头共享 `shot_id`，当前构建期政策守卫要求总时长 >15s；不是单张尾帧，也不是 AV latent 延续 |
+
+三条都必须保留为不同 Adapter，不得互相顶替或合并成一个 `continuity` 布尔值：
+
+- `windowed_long_video` 只在**同一个 Tela Job 内**工作；它不能把上一 Job 的 latent/音频带进下一 Job。
+- `tela_extend` 与 `addguide_chain` 是**跨 Job 媒体桥接**：前者由 Tela CLI 原生 `--extend`
+  重新编码媒体，后者把前段视频送入 ComfyUI 条件链；二者都不等于上表的
+  `native_av_latent_continuation`。音频仍需各自绑定并按实际交付边界核对。
+- 单窗时长上限只说明执行可行性，**不是按秒数机械拆镜头的艺术规则**。导演先决定镜头是否
+  必须不中断，再选同一 Job 窗口化、跨 Job Extend/AddGuide，或用真正的 Shot/剪辑切点表达。
+- `tools/continuity_capability.py` 继续负责上表五项能力的探测与真实接线证据；上述三种执行
+  机制由能力目录、构建配置与 `capability_engine` / `capability_decision` 校验，不把
+  `window_latent_carry` 的可用性误报成跨 Job 连续性。
 
 **DICI 的接缝**：`tools/capability_engine.py` 解析 `video.condition.*` / `video.h3.i2va|l2va|fl2va` 时读取本表的 `available/allowed` 事实（工程 `project.json.continuity_capabilities`；引擎缺失时回退 `task/build-config.json.engine`）。同一张硬首帧请求，ComfyUI 默认工作流返回 `engine_capability_unavailable:image_keyframe` → `blocked`，Tela 返回可用；没有引擎事实或连续性事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`），不做引擎中立的乐观判断。DICI 不重算接线。
 

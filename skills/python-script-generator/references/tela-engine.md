@@ -105,7 +105,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 | `audio_input` | `{"node": "1", "field": "ref_audio_0", "source": "audio"}` | 外部交付音频 → 强制音轨语义（仅显式 `dialogue_drive` / `audio_lock`；不能当音色参考） |
 | `voice_references`（场景字段，非 `video_map`） | Runner 自动把 `voice_references[].file` 写入 `voice_reference_files`；提示词里对应 `<Audio 1..N>` | **默认正式对白音色身份参考**：`--ref voice.wav` + 显式 `--audio generate`；只锁声线，不复制台词/情绪；与 `audio_file` 互斥 |
 | `video_input`（动作引导 / 普通参考视频） | `{"node": "1", "field": "ref_video_0", "source": "source_video"}` | 引导视频 → `ref_video_0`（提示词里是 `<Video 1>`）；普通连续性不要用它接上一段产物 |
-| `video_input`（旧版续接） | `chain_last_frame` **已废弃** | 自动末帧链只用于旧工程迁移；新工程用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作普通 `<Picture N>` 软参考，单一任务长镜头用 `windowed_long_video`，跨 Job 音画延续才用 ComfyUI AddGuide |
+| `video_input`（旧版续接） | `chain_last_frame` **已废弃** | 自动末帧链只用于旧工程迁移；新工程用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作普通 `<Picture N>` 软参考，单一任务长镜头用 `windowed_long_video`，跨 Job 确需同一不中断镜头时用 Tela Extend（前段媒体尾部重编码）或另选 ComfyUI AddGuide；二者都是媒体桥接，不是跨 Job 音画 latent 延续 |
 | `video_output` | `{"node": "1"}` | 产物挂在这个节点下 |
 
 **`output`**：`align` 写 `32`（Tela 的宽高必须是 32 的倍数；ComfyUI 模板是 16）。`fps` 固定 24。
@@ -120,7 +120,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 
 **把既有工程迁到 Tela（不重建）**：`python tools/make_tela_view.py <任务目录>`。它只做结构搬运——读 `project.json` 的映射与段结构，生成 `project.tela.json` 与模板副本，**不读、不写、不打印任何提示词**，也不碰 `全部提示词合并.md`。权重不给 `--checkpoint/--quant` 时调 `resolve-ref2va` 自动选；已存在的视图要重建得加 `--force`。
 
-迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，**不再自动映射到 `chain_last_frame`**——那会被构建拦下并要求迁移。需要上一段身体状态时，用 `runtime_refs` 显式截帧作普通参考；单一任务长镜头用 `windowed_long_video`，跨 Job 音画延续才用 ComfyUI AddGuide。
+迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，**不再自动映射到 `chain_last_frame`**——那会被构建拦下并要求迁移。需要上一段身体状态时，用 `runtime_refs` 显式截帧作普通参考；单一任务长镜头用 `windowed_long_video`，跨 Job 确需同一不中断镜头时用 Tela Extend（前段媒体尾部重编码）或另选 ComfyUI AddGuide；二者都是媒体桥接，不是跨 Job 音画 latent 延续。
 
 **引擎策略 `engine_policy`**：`build.py` 每次构建都写进 `project.json`，五个键——`preference`（`tela` / `comfyui`）、`fallback`（固定 `none`）、`allow_automatic_fallback`（固定 `false`）、`allow_hybrid_pipeline`、`preserve_legacy_engine`。引擎在建工程、导演设计之前确认并写 `engine_lock`；`project.json.engine` 是唯一运行权威，构建与 Runner 都不接受 `auto`，也不按本机安装重新选择。`project create --engine auto` 只在创建时过一次四道能力门（runtime / hardware / weights / templates），落盘仍是具体引擎；显式 `tela` 在创建时同样要过门，不可用直接失败，只有 `H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。已有工程 `build-config.json` 没写 engine 时只保留 `project.json.engine`（`existing_project`）；两边都没有就构建失败。启动器只传 `project.json.engine`；命令行 `--engine` 必须与它相同，否则 fail-fast。运行中缺二进制、缺权重、OOM 一律原样失败，**不允许自动回退或按段混引擎**。`project engine refresh` 对已锁定工程只报告，不回写；`switch` 对已锁定工程拒绝。要换引擎只能新建项目。`allow_hybrid_pipeline` 只表示同一工程内可以登记多引擎视图做对照，不表示运行中可以切换。
 
@@ -132,7 +132,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 
 Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺序为准：
 
-> **新工程约束（先读）**：`chain_last_frame` 是历史兼容槽，已废弃；新工程**不得**用自动末帧链做图片续接。段间需要继承身体状态时，按 `references/generation-continuity-policy.md` 用 `runtime_refs` 显式截 `start` / `end` / `seconds`，作为本段普通 `<Picture N>` 软参考；它不保证支撑脚 / 手位精确复现。单一任务内的不中断长镜头用 `render_strategy=windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），跨 Job 同步音画延续才用 ComfyUI `MiniMaxH3AddGuide`。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。下文第 2 条和约束里的 `chain_last_frame` 只描述旧工程兼容行为，不构成新工程的设计依据。
+> **新工程约束（先读）**：`chain_last_frame` 是历史兼容槽，已废弃；新工程**不得**用自动末帧链做图片续接。段间需要继承身体状态时，按 `references/generation-continuity-policy.md` 用 `runtime_refs` 显式截 `start` / `end` / `seconds`，作为本段普通 `<Picture N>` 软参考；它不保证支撑脚 / 手位精确复现。单一任务内的不中断长镜头用 `render_strategy=windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），跨 Job 确需同一不中断镜头时可选择 Tela Extend（前段媒体尾部重编码），或另选 ComfyUI `MiniMaxH3AddGuide` 视频条件链；两者都不是跨 Job 同步 AV latent 延续。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。下文第 2 条和约束里的 `chain_last_frame` 只描述旧工程兼容行为，不构成新工程的设计依据。
 
 1. **`<Picture 1..k>`**：本段的参考图（`ref_files` / `ref_assets`），按 `ref_image_0`、`ref_image_1`… 的槽序。
 2. **`<Picture k+1>`**（历史兼容，已废弃；新工程禁用）：旧工程自动取上一段视频的**末帧**。新工程要继承上一段结束状态，必须用 `runtime_refs` 显式截帧，作为普通参考图参与 `<Picture 1..k>` 排序，不走这个自动槽。
@@ -157,7 +157,7 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 
 | 路线 | 模板 | 输入 | 与 ComfyUI 版示例的差别 |
 |---|---|---|---|
-| 舞蹈 | `tela-video-ref2va.json`（多参考）或 `tela-video-fl2va.json`（明确起止姿态） | 角色参考图 + 每段音频（`copy task/*.mp3 → segments/audio`） | **不提供 AddGuide**；自动末帧链已废弃。段间身体状态用 `runtime_refs` 显式截帧作普通参考；单一任务长镜头用 `windowed_long_video`，跨 Job 音画延续才用 ComfyUI AddGuide |
+| 舞蹈 | `tela-video-ref2va.json`（多参考）或 `tela-video-fl2va.json`（明确起止姿态） | 角色参考图 + 每段音频（`copy task/*.mp3 → segments/audio`） | **不提供 AddGuide**；自动末帧链已废弃。段间身体状态用 `runtime_refs` 显式截帧作普通参考；单一任务长镜头用 `windowed_long_video`，跨 Job 确需同一不中断镜头时用 Tela Extend（前段媒体尾部重编码）或另选 ComfyUI AddGuide；二者都是媒体桥接，不是跨 Job 音画 latent 延续 |
 | 短剧 | `tela-video-ref2va.json`（多参考）或 `tela-video-fl2va.json`（严格首尾帧） / `i2va` / `l2va`（单帧起点或终点） | 参考图多槽，或 `first_frame` / `last_frame` | 对白与口型由模型生成的音轨承担（`audio: generate`）；首尾帧需求不能套 Ref2VA；要走资产生图请用 ComfyUI 出图后再切回 Tela 出视频 |
 | 动作迁移 | `tela-video-ref2va.json` + 一份 `set_inputs` 把 `audio` 改成 `forced` 的副本 | 角色图 → `<Picture N>`，引导视频 → `<Video 1>` | ① 引导视频必须**恰好 24 fps**；② `audio=forced` 用的是引导视频自己的音轨，所以引导视频要带音轨，没有就把模板 `audio` 改回 `generate`；③ Tela 没有起点偏移——引导视频比本段长时只按它**开头**的帧做动作，所以每段的 `video_ref` 要是按 `source_range` **提前剪好**的那一段（`reference/motion_S01.mp4` 这种），`source_start` / `source_range` 只留作台账 |
 

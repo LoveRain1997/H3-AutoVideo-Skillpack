@@ -4,11 +4,16 @@
 A musical Segment keeps one authoritative Shot Timeline and one audio cut.
 Most segments compile to one engine Job (legacy, id = SEGnn). When a director
 needs finer generation windows, the segment may declare ``jobs[]``: an ordered,
-contiguous partition of its shots. Each Job becomes one generated Scene with
-its own local ``[Shot 1..N]`` prompt and an audio slice of the segment cut.
+contiguous coverage of its shots. A Shot may additionally declare
+``generation_units`` (shot-local, contiguous action phases); a Job may select a
+subset of those units with ``unit_refs`` so one Shot can map to several
+execution units while keeping its single Shot id and the Segment clock.
+Older ``jobs[].shots`` without ``unit_refs`` keep their whole-shot partition.
 
-Legacy storyboards without ``jobs[]`` return one Job whose id is the segment id,
-so existing projects and prompt files stay unchanged.
+Each Job becomes one generated Scene with its own local ``[Shot 1..N]`` prompt
+and an audio slice of the segment cut. Legacy storyboards without ``jobs[]``
+return one Job whose id is the segment id, so existing projects and prompt
+files stay unchanged.
 """
 from __future__ import annotations
 
@@ -16,6 +21,8 @@ import copy
 import json
 import re
 from pathlib import Path
+
+import generation_units as gu
 
 JOB_ID_RE = re.compile(r"^SEG\d{2,}-J\d{2,}$")
 TOL = 0.011
@@ -61,9 +68,121 @@ def _check_timeline(shots, seg_id, seconds):
             f"{seg_id}: 多 Job 段落要求 shots 连续覆盖全段 {seconds}s，实际结束于 {prev_end}s")
 
 
+def _segment_units(shots, *, tolerate_invalid=False, fallback_seconds=0.0):
+    """Build ordered Shot-local generation units in Segment-clock coordinates."""
+    ordered, by_shot = [], {}
+    for shot in shots:
+        sid = str(shot.get("id") or "").strip() or "?"
+        start, end = shot.get("start"), shot.get("end")
+        if not _num(start) or not _num(end) or float(end) <= float(start):
+            if not tolerate_invalid:
+                raise DanceJobsError(f"{sid}: start/end 必须为有限正时长")
+            start_f, end_f = 0.0, max(float(fallback_seconds), 0.0)
+            units = [{
+                "id": f"{sid}-U01", "unit_index": 1, "start": 0.0, "end": end_f,
+                "duration": round(end_f, 6), "action_phase": None, "implicit": True,
+                "derived_from": "legacy_fixture",
+            }]
+        else:
+            start_f, end_f = float(start), float(end)
+            try:
+                units = gu.normalized_shot_units(shot, sid, end_f - start_f)
+            except gu.GenerationUnitError as exc:
+                raise DanceJobsError(str(exc)) from exc
+        rows = []
+        for unit in units:
+            row = dict(unit)
+            row.update({
+                "unit_id": unit["id"],
+                "shot_id": sid,
+                "segment_start": round(start_f + unit["start"], 6),
+                "segment_end": round(start_f + unit["end"], 6),
+                "shot_start": round(start_f, 6),
+                "shot_end": round(end_f, 6),
+            })
+            rows.append(row)
+            ordered.append(row)
+        by_shot[sid] = rows
+    return ordered, by_shot
+
+
+def _job_view(jid, seg_id, seg_index, job_index, prompt_file, raw, unit_list,
+              by_id, start, end, seconds_job, *, legacy=False, segment=None):
+    """Compile one Job descriptor with unit/shot-window mapping kept explicit."""
+    unique_ids = []
+    for unit in unit_list:
+        if unit["shot_id"] not in unique_ids:
+            unique_ids.append(unit["shot_id"])
+    job_shots = [copy.deepcopy(by_id[sid]) for sid in unique_ids] if by_id else []
+    windows, units_out = [], []
+    current_id, current_group = None, []
+    for unit in unit_list:
+        if unit["shot_id"] != current_id:
+            if current_group:
+                windows.append(current_group)
+            current_id, current_group = unit["shot_id"], []
+        current_group.append(unit)
+    if current_group:
+        windows.append(current_group)
+    shot_windows = []
+    for local_shot, group in enumerate(windows, 1):
+        sid = group[0]["shot_id"]
+        wstart = min(u["segment_start"] for u in group)
+        wend = max(u["segment_end"] for u in group)
+        shot_windows.append({
+            "shot_id": sid,
+            "local_shot": local_shot,
+            "job_start": round(start, 6),
+            "job_end": round(end, 6),
+            "shot_start": round(group[0]["shot_start"], 6),
+            "shot_end": round(group[0]["shot_end"], 6),
+            "local_start": round(wstart - start, 6),
+            "local_end": round(wend - start, 6),
+            "global_start": round(wstart, 6),
+            "global_end": round(wend, 6),
+            "unit_ids": [u["unit_id"] for u in group],
+            "partial_shot": bool(wstart > group[0]["shot_start"] + TOL
+                                 or wend < group[0]["shot_end"] - TOL),
+        })
+    for unit in unit_list:
+        row = {k: v for k, v in unit.items() if k not in ("jobs",)}
+        row["job_local_start"] = round(unit["segment_start"] - start, 6)
+        row["job_local_end"] = round(unit["segment_end"] - start, 6)
+        units_out.append(row)
+    descriptor = {
+        "id": jid,
+        "segment_id": seg_id,
+        "segment_index": seg_index,
+        "job_index": job_index,
+        "legacy_single_job": legacy,
+        "prompt_file": prompt_file,
+        "shots": job_shots,
+        "shot_ids": unique_ids,
+        "unit_ids": [u["unit_id"] for u in unit_list],
+        "generation_units": units_out,
+        "shot_windows": shot_windows,
+        "start": round(start, 6),
+        "end": round(end, 6),
+        "seconds": round(seconds_job, 6),
+        "raw": raw,
+        "continuity_mode": (raw.get("continuity_mode") if isinstance(raw, dict) else None),
+        "entry_preparation": (raw.get("entry_preparation") if isinstance(raw, dict) else None),
+        "action_previsualization": (raw.get("action_previsualization") if isinstance(raw, dict) else None),
+        "visual_dependencies": (raw.get("visual_dependencies") if isinstance(raw, dict) else None),
+        "generation_strategy": (raw.get("generation_strategy") if isinstance(raw, dict) else None),
+        "segment": segment,
+    }
+    if legacy:
+        descriptor["continuity_mode"] = str(segment.get("continuity_mode") or "") or None
+        descriptor["entry_preparation"] = segment.get("entry_preparation")
+        descriptor["action_previsualization"] = segment.get("action_previsualization")
+        descriptor["visual_dependencies"] = segment.get("visual_dependencies")
+    return descriptor
+
+
 def _legacy_job(seg, seg_index, shots, seconds):
     seg_id = str(seg.get("id") or f"SEG{seg_index:02d}")
-    return {
+    descriptor = {
         "id": seg_id,
         "segment_id": seg_id,
         "segment_index": seg_index,
@@ -72,6 +191,9 @@ def _legacy_job(seg, seg_index, shots, seconds):
         "prompt_file": f"prompts/seg{seg_index:02d}.md",
         "shots": shots,
         "shot_ids": _shot_ids(shots, strict=False),
+        "unit_ids": [],
+        "generation_units": [],
+        "shot_windows": [],
         "start": 0.0,
         "end": float(seconds),
         "seconds": float(seconds),
@@ -83,6 +205,29 @@ def _legacy_job(seg, seg_index, shots, seconds):
         "generation_strategy": None,
         "segment": seg,
     }
+    # Incomplete legacy fixtures may omit shot ids/times; keep them readable and
+    # only attach unit windows when the Shot timeline is actually usable.
+    usable = bool(shots) and all(
+        isinstance(s, dict) and str(s.get("id") or "").strip()
+        and _num(s.get("start")) and _num(s.get("end")) and float(s["end"]) > float(s["start"])
+        for s in shots)
+    if usable and len({str(s.get("id")).strip() for s in shots}) == len(shots):
+        try:
+            ordered_units, _ = _segment_units(shots)
+            by_id = {str(s.get("id")).strip(): s for s in shots}
+            view = _job_view(
+                seg_id, seg_id, seg_index, 1, f"prompts/seg{seg_index:02d}.md", None,
+                ordered_units, by_id, 0.0, float(seconds), float(seconds),
+                legacy=True, segment=seg)
+            descriptor.update({
+                "shot_ids": view["shot_ids"],
+                "unit_ids": view["unit_ids"],
+                "generation_units": view["generation_units"],
+                "shot_windows": view["shot_windows"],
+            })
+        except DanceJobsError:
+            pass
+    return descriptor
 
 
 def _phrase_continuity_declared(job, first_shot):
@@ -111,6 +256,19 @@ def _phrase_seam(prev_job, next_job, *, scope):
     """
     prev_last = prev_job["shots"][-1]
     next_first = next_job["shots"][0]
+    if str(prev_last.get("id") or "") == str(next_first.get("id") or ""):
+        # Same Shot across a Job boundary: this is an execution-unit split, not
+        # a new editorial Shot. R1 only records the mapping; the concrete
+        # continuation adapter is selected and validated by the build layer.
+        return {
+            "kind": "same_shot_generation_units",
+            "shot_id": str(next_first.get("id")),
+            "from_job": prev_job["id"],
+            "to_job": next_job["id"],
+            "scope": scope,
+            "advisory": ("same Shot split into multiple execution units; keep one Shot id and "
+                         "resolve continuity through the build/entry-preparation layer"),
+        }
     phrase_a = str(prev_last.get("dance_phrase_id") or "").strip()
     phrase_b = str(next_first.get("dance_phrase_id") or "").strip()
     if not (phrase_a and phrase_b and phrase_a == phrase_b):
@@ -162,7 +320,10 @@ def jobs_for_segment(seg, seg_index):
     _check_timeline(shots, seg_id, seconds)
     order = _shot_ids(shots)
     by_id = {str(s.get("id")).strip(): s for s in shots}
-    seen = []
+    ordered_units, units_by_shot = _segment_units(shots)
+    all_unit_ids = [u["unit_id"] for u in ordered_units]
+    unit_pos = {uid: index for index, uid in enumerate(all_unit_ids)}
+    covered = []
     out = []
     for jidx, raw in enumerate(raw_jobs, 1):
         if not isinstance(raw, dict):
@@ -180,52 +341,68 @@ def jobs_for_segment(seg, seg_index):
             raise DanceJobsError(f"{jid}: job.shots 必须是非空 shot id 数组")
         if not all(isinstance(x, str) and x.strip() for x in raw_shots):
             raise DanceJobsError(f"{jid}: job.shots 只能填写 storyboard shot id")
-        local = []
+        local_shots = []
         for sid in (x.strip() for x in raw_shots):
             if sid not in by_id:
                 raise DanceJobsError(f"{jid}: job.shots 引用了不存在的镜头 {sid}")
-            local.append(sid)
-        seen.extend(local)
+            local_shots.append(sid)
+        raw_unit_refs = raw.get("unit_refs")
+        if raw_unit_refs is not None:
+            if not isinstance(raw_unit_refs, list) or not raw_unit_refs:
+                raise DanceJobsError(f"{jid}: unit_refs 必须是非空生成单元 id 数组")
+            if not all(isinstance(x, str) and x.strip() for x in raw_unit_refs):
+                raise DanceJobsError(f"{jid}: unit_refs 只能填写 generation_units 的 unit id")
+            refs = [x.strip() for x in raw_unit_refs]
+            if len(set(refs)) != len(refs):
+                raise DanceJobsError(f"{jid}: unit_refs 不能重复")
+            for uid in refs:
+                if uid not in unit_pos:
+                    raise DanceJobsError(f"{jid}: unit_refs 引用了不存在的生成单元 {uid}")
+            indices = [unit_pos[uid] for uid in refs]
+            if indices != list(range(indices[0], indices[0] + len(indices))):
+                raise DanceJobsError(f"{jid}: unit_refs 必须按时间轴顺序连续引用生成单元")
+            unit_list = [ordered_units[i] for i in indices]
+            derived = []
+            for unit in unit_list:
+                if unit["shot_id"] not in derived:
+                    derived.append(unit["shot_id"])
+            if local_shots != derived:
+                raise DanceJobsError(
+                    f"{jid}: job.shots={local_shots} 与 unit_refs 覆盖的镜头顺序 {derived} 不一致")
+        else:
+            unit_list = []
+            for sid in local_shots:
+                unit_list.extend(units_by_shot[sid])
+        covered.extend(u["unit_id"] for u in unit_list)
+        if not unit_list:
+            raise DanceJobsError(f"{jid}: Job 没有覆盖任何生成单元")
+        start = min(u["segment_start"] for u in unit_list)
+        end = max(u["segment_end"] for u in unit_list)
+        seconds_job = end - start
         prompt_file = str(raw.get("prompt_file") or f"prompts/seg{seg_index:02d}-j{jidx:02d}.md")
         want_prompt = f"prompts/seg{seg_index:02d}-j{jidx:02d}.md"
         if prompt_file != want_prompt:
             raise DanceJobsError(f"{jid}: prompt_file 由段号与 Job 序号决定，应为 {want_prompt}")
-        first, last = by_id[local[0]], by_id[local[-1]]
-        start, end = float(first.get("start")), float(last.get("end"))
-        seconds_job = end - start
         if "seconds" in raw and (not _num(raw["seconds"])
                                  or abs(float(raw["seconds"]) - seconds_job) > TOL):
             raise DanceJobsError(f"{jid}: seconds={raw.get('seconds')} 与镜头时间轴 {seconds_job:.3f}s 不符")
         if "continuity_mode" in raw and raw["continuity_mode"] is not None \
                 and not isinstance(raw["continuity_mode"], str):
             raise DanceJobsError(f"{jid}: continuity_mode 必须是字符串")
-        job_shots = [copy.deepcopy(by_id[x]) for x in local]
-        out.append({
-            "id": jid,
-            "segment_id": seg_id,
-            "segment_index": seg_index,
-            "job_index": jidx,
-            "legacy_single_job": False,
-            "prompt_file": prompt_file,
-            "shots": job_shots,
-            "shot_ids": local,
-            "start": start,
-            "end": end,
-            "seconds": seconds_job,
-            "raw": raw,
-            "continuity_mode": raw.get("continuity_mode"),
-            "entry_preparation": raw.get("entry_preparation"),
-            "action_previsualization": raw.get("action_previsualization"),
-            "visual_dependencies": raw.get("visual_dependencies"),
-            "generation_strategy": raw.get("generation_strategy"),
-            "segment": seg,
-        })
-    if seen != order:
-        missing = [x for x in order if x not in seen]
-        dup = sorted({x for x in seen if seen.count(x) > 1})
+        out.append(_job_view(
+            jid, seg_id, seg_index, jidx, prompt_file, raw, unit_list, by_id,
+            start, end, seconds_job, segment=seg))
+    if covered != all_unit_ids:
+        covered_set = set(covered)
+        missing_shots = []
+        for sid in order:
+            missing_units = [u["unit_id"] for u in units_by_shot[sid] if u["unit_id"] not in covered_set]
+            if missing_units:
+                missing_shots.append(sid)
+        dup = sorted({uid for uid in covered if covered.count(uid) > 1})
         raise DanceJobsError(
-            f"{seg_id}: jobs[].shots 必须按时间轴顺序恰好分区覆盖全部镜头；"
-            f"缺失={missing}，重复={dup}")
+            f"{seg_id}: jobs[].shots/unit_refs 必须按时间轴顺序恰好分区覆盖全部镜头与生成单元；"
+            f"缺失镜头={missing_shots}，重复单元={dup}")
     # A phrase crossing a Job boundary is a directing decision, not a structural
     # syntax error. Prefer one continuous Job; when the director keeps the split,
     # require a declared continuity mechanism so the existing entry_preparation
@@ -234,7 +411,9 @@ def jobs_for_segment(seg, seg_index):
     for prev_job, next_job in zip(out, out[1:]):
         note = _phrase_seam(prev_job, next_job, scope=seg_id)
         if note:
-            next_job.setdefault("phrase_split_boundaries", []).append(note)
+            key = ("generation_unit_boundaries" if note.get("kind") == "same_shot_generation_units"
+                   else "phrase_split_boundaries")
+            next_job.setdefault(key, []).append(note)
     return out
 
 
@@ -252,7 +431,10 @@ def jobs_for_storyboard(board):
             if flat and flat[-1].get("segment_index") != job.get("segment_index"):
                 note = _phrase_seam(flat[-1], job, scope=f"{flat[-1]['segment_id']}→{job['segment_id']}")
                 if note:
-                    job.setdefault("phrase_split_boundaries", []).append(note)
+                    key = ("generation_unit_boundaries"
+                           if note.get("kind") == "same_shot_generation_units"
+                           else "phrase_split_boundaries")
+                    job.setdefault(key, []).append(note)
             flat.append(job)
     return flat
 

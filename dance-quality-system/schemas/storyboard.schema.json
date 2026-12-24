@@ -257,6 +257,18 @@
                 "items": {
                   "type": "string",
                   "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$"
+                },
+                "description": "本 Job 覆盖的镜头 id（按时间顺序，Job 内唯一）。拆分同一 Shot 时，多个 Job 可分别引用同一 shot id，并用 unit_refs 指明各自承载的生成单元。"
+              },
+              "unit_refs": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "可选：本 Job 承载的 generation_units id，必须按时间顺序连续引用。省略时本 Job 承载 shots 列出的整镜（含其全部生成单元）。",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}-U[0-9]{2,}$"
                 }
               },
               "prompt_file": {
@@ -525,6 +537,42 @@
           "type": "string",
           "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
           "description": "按时间顺序编号：SEG01-SH01、SEG01-SH02 …"
+        },
+        "generation_units": {
+          "type": "array",
+          "minItems": 1,
+          "description": "可选：导演为本 Shot 声明的动作阶段/生成单元（Shot 内局部秒，0 起连续覆盖整个 Shot）。同一 Shot 可映射多个执行单元，但身份仍是这一个 Shot；不把窗口边界写成新剪辑镜头。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "start",
+              "end"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}-U[0-9]{2,}$"
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Shot 内局部起点（秒）。"
+              },
+              "end": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Shot 内局部终点（秒），必须大于 start。"
+              },
+              "action_phase": {
+                "type": "string",
+                "minLength": 1,
+                "description": "可选：这一生成单元承载的可见动作阶段/表演焦点（开放描述，不是固定枚举）。"
+              }
+            }
+          }
         },
         "start": {
           "type": "number",

@@ -2,6 +2,7 @@
 from math import isfinite
 
 import audio_decision
+import generation_units as gu
 from build_drama_job_context import TRACKS
 
 
@@ -312,7 +313,13 @@ def timeline_errors(plan):
                 if sref not in sound_ids:
                     fail(where, f"unknown vfx sound_ref {sref}")
     errors.extend(dialogue_relation_errors(plan))
+    errors.extend(gu.drama_generation_unit_errors(plan))
     return errors
+
+
+def compile_generation_units(plan, jobs=None):
+    """Map the Scene/Shot clock to Generation Units without rewriting Shots."""
+    return gu.compile_drama_plan(plan, jobs=jobs)
 
 
 def drama_review_targets(plan):
