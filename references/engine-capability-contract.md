@@ -100,9 +100,8 @@ Tela Ref2VA 的两点钉帧已在 2026-12-12 真实运行（`--pins 0,32`，首�
   `native_av_latent_continuation`。音频仍需各自绑定并按实际交付边界核对。
 - 单窗时长上限只说明执行可行性，**不是按秒数机械拆镜头的艺术规则**。导演先决定镜头是否
   必须不中断，再选同一 Job 窗口化、跨 Job Extend/AddGuide，或用真正的 Shot/剪辑切点表达。
-- `tools/continuity_capability.py` 继续负责上表五项能力的探测与真实接线证据；上述三种执行
-  机制由能力目录、构建配置与 `capability_engine` / `capability_decision` 校验，不把
-  `window_latent_carry` 的可用性误报成跨 Job 连续性。
+- `tools/continuity_capability.py` 继续负责上表五项能力的探测与真实接线证据，并用 `compute_execution_mechanisms()` 单独输出 `single_pass` / `windowed_long_video` / `tela_extend` / `addguide_chain` 四种执行机制事实（含真实 `MiniMaxH3AddGuide` 接线证据与 Tela CLI 限制），不把 `window_latent_carry` 的可用性误报成跨 Job 连续性。
+- `tools/generation_strategy.py::compile_generation_intents()` 读取导演连续性意图与上述真实能力事实，生成 `generation-compilation/v1` 候选：`single_pass`、`windowed_long_video`、`tela_extend`、`addguide_chain`；自动计算窗口/Extend/AddGuide 参数，不可用时写明原因。可通过 `python scripts/h3av.py capability compile-plan --project P` 查看，AI 不需要手填 Tela 底层帧参数。
 
 **DICI 的接缝**：`tools/capability_engine.py` 解析 `video.condition.*` / `video.h3.i2va|l2va|fl2va` 时读取本表的 `available/allowed` 事实（工程 `project.json.continuity_capabilities`；引擎缺失时回退 `task/build-config.json.engine`）。同一张硬首帧请求，ComfyUI 默认工作流返回 `engine_capability_unavailable:image_keyframe` → `blocked`，Tela 返回可用；没有引擎事实或连续性事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`），不做引擎中立的乐观判断。DICI 不重算接线。
 

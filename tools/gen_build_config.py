@@ -649,6 +649,13 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
                 seg["id"] = jid
                 seg["seconds"] = job["seconds"]
                 seg["shots"] = len(job["shots"])
+                # R1/R2: 同一 Shot 拆成多个 Job 时共享 shot_id；下游 Build/编译据此识别
+                # Extend / AddGuide 是同一不中断镜头内部续接，而不是新剪辑镜头。
+                if len(job["shots"]) == 1 and isinstance(job["shots"][0], dict) and job["shots"][0].get("id"):
+                    seg["shot_id"] = str(job["shots"][0]["id"]).strip()
+                mode = job.get("continuity_mode") or st.get("continuity_mode")
+                if mode:
+                    seg["continuity_mode"] = str(mode).strip()
                 seg["camera_summary"] = _camera_summary(job["shots"])
                 seg["handoff_in"] = str((job["shots"][0].get("start_state") if job["shots"] else "") or "")
                 seg["handoff_out"] = str((job["shots"][-1].get("end_state") if job["shots"] else "") or "")

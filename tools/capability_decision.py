@@ -91,7 +91,7 @@ def _scene_values(cfg, item, idx, items, build):
     values = {"video_workflow": cfg.get("video_workflow")}
     errors = []
     for block in blocks:
-        for key in ("video_workflow", "video_map", "ref_files", "ref_assets", "audio_file", "audio_driver_file", "video_ref", "video_refs", "addguide", "extend_from", "shot_id", "shots", "generation_strategy", "render_strategy", "window_plan"):
+        for key in ("video_workflow", "video_map", "ref_files", "ref_assets", "audio_file", "audio_driver_file", "video_ref", "video_refs", "addguide", "extend_from", "shot_id", "shots", "generation_strategy", "render_strategy", "window_plan", "continuity_contract"):
             if key in block:
                 values[key] = build.resolve(block[key], variables, jid, errors)
     if errors or not isinstance(values["video_workflow"], str) or not values["video_workflow"]:
@@ -729,14 +729,54 @@ def discover(root, catalog=None):
                      "window_plan_request": values.get("window_plan", item.get("window_plan"))}
     if not jobs or set(jobs) != set(segment_by_id):
         raise ValueError("job inventory differs from the authoritative segment plan")
-    from generation_strategy import compare_job, director_routes
+    from generation_strategy import compare_job, director_routes, compile_generation_intents
     for job in jobs.values():
         job["strategy_review"] = compare_job(job, candidate_models, cfg["mode"])
-    director_routes(jobs, engine, (cfg.get("execution_policy") or {}).get("tela_transport", "cli"),
-                    int(render_output.get("fps") or 24))
+    transport = (cfg.get("execution_policy") or {}).get("tela_transport", "cli")
+    fps = int(render_output.get("fps") or 24)
+    director_routes(jobs, engine, transport, fps)
+    # 统一生成意图编译：读取导演连续性意图 + 真实工作流/引擎能力，生成
+    # single_pass / windowed / extend / addguide 候选；不执行模型，不改写配置。
+    try:
+        compile_scenes = []
+        compile_graphs = {}
+        for idx, item in enumerate(items, 1):
+            jid = item["id"]
+            actual = actual_by_id.get(jid) or {}
+            merged = {**item, **(scene_values[idx - 1] or {}), **actual}
+            merged["id"] = jid
+            merged["seconds"] = actual.get("seconds", item.get("seconds"))
+            compile_scenes.append(merged)
+            wf = jobs[jid].get("workflow")
+            if wf in graphs:
+                compile_graphs[jid] = graphs[wf]
+        if cfg.get("mode") == "dance" and (root / "task/storyboard.json").is_file():
+            import generation_units as gu
+            import dance_jobs as dj
+            board = read(root / "task/storyboard.json")
+            shot_map = gu.compile_dance_board(board, dj.jobs_for_storyboard(board))
+        elif cfg.get("mode") == "drama" and (root / "task/drama/drama-plan.json").is_file():
+            import drama_timeline as dt
+            shot_map = dt.compile_generation_units(read(root / "task/drama/drama-plan.json"))
+        else:
+            shot_map = None
+        compile_contracts = {
+            jid: {"schema_version": "continuity-capability/v1", "engine": engine,
+                  "workflow": job.get("workflow"),
+                  "capabilities": (job.get("effective_workflow") or {}).get("continuity") or {}}
+            for jid, job in jobs.items()
+        }
+        compiled = compile_generation_intents(
+            compile_scenes, engine=engine, transport=transport, fps=fps, mode=cfg["mode"],
+            contract=compile_contracts, graphs=compile_graphs, shot_map=shot_map)
+        for jid in jobs:
+            jobs[jid]["generation_compilation"] = compiled["jobs"].get(jid)
+    except Exception as exc:  # discovery must not pretend a compile succeeded
+        for jid in jobs:
+            jobs[jid]["generation_compilation_error"] = f"{type(exc).__name__}: {exc}"
     return {"schema": "capability-discovery/v1", "engine": engine, "mode": cfg["mode"],
             "output_contract": format_contract, "render_output": render_output, "has_source_video": bool(cfg.get("source_video")),
-            "transport": (cfg.get("execution_policy") or {}).get("tela_transport", "cli"),
+            "transport": transport,
             "engine_version": (cfg.get("engine_lock") or {}).get("engine_version"),
             "source": source, "catalog_sha256": digest(catalog), "model_catalog_sha256": digest(model_cat),
             "strategy_knowledge_sha256": file_hash(REPO / "references/generation-strategy-guide.md"),
