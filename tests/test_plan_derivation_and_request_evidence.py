@@ -119,7 +119,7 @@ class PlanDerivationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             ap = {
-                "required": True, "reason": "旋转急停需要接触时刻参考",
+                "status": "required", "reason": "旋转急停需要接触时刻参考",
                 "moments": [{"id": "A01", "shot": 1, "scene_time": 1.2, "purpose": "finish"}],
                 "delivery": {"control": "storyboard_panels", "required_model_input": True},
             }
@@ -174,7 +174,7 @@ class PlanDerivationTests(unittest.TestCase):
     def test_transfer_plan_carries_director_action_previsualization(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            ap = {"required": True, "reason": "动作峰值",
+            ap = {"status": "required", "reason": "动作峰值",
                   "moments": [{"id": "A01", "shot": 1, "scene_time": 2.0, "purpose": "dash"}],
                   "delivery": {"control": "reference_images", "required_model_input": True}}
             write_json(root / "master/transfer-plan.json", {

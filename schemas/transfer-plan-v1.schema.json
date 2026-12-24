@@ -268,7 +268,164 @@
           },
           "action_previsualization": {
             "type": "object",
-            "description": "可选：本段动作预演声明，由动作静帧/宫格预演与 H3 参考绑定使用；下游 task/segment-plan.json 自动派生，不要求手写第二份计划。"
+            "additionalProperties": false,
+            "description": "可选：本段动作预演三态决策，由动作静帧/宫格预演与 H3 参考绑定使用；下游 task/segment-plan.json 自动派生。status=required 写 moments+delivery；not_required 只写 reason；unresolved 阻断正式编译/生成。",
+            "required": [
+              "status",
+              "reason"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "required",
+                  "not_required",
+                  "unresolved"
+                ]
+              },
+              "required": {
+                "type": "boolean",
+                "description": "旧工程兼容镜像（已弃用）；若提供必须与 status 一致。"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "moments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "scene_time",
+                    "purpose"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,24}$"
+                    },
+                    "shot": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "scene_time": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "purpose": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "delivery": {
+                "type": "object",
+                "required": [
+                  "control",
+                  "required_model_input"
+                ],
+                "properties": {
+                  "control": {
+                    "enum": [
+                      "storyboard_panels",
+                      "reference_images"
+                    ]
+                  },
+                  "required_model_input": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "required"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "moments",
+                    "delivery"
+                  ],
+                  "properties": {
+                    "moments": {
+                      "minItems": 1
+                    },
+                    "required": {
+                      "const": true
+                    },
+                    "delivery": {
+                      "properties": {
+                        "required_model_input": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "not_required"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "required": {
+                      "const": false
+                    },
+                    "moments": {
+                      "maxItems": 0
+                    }
+                  },
+                  "not": {
+                    "required": [
+                      "delivery"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "unresolved"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "required": {
+                      "const": false
+                    },
+                    "moments": {
+                      "maxItems": 0
+                    }
+                  },
+                  "not": {
+                    "required": [
+                      "delivery"
+                    ]
+                  }
+                }
+              }
+            ]
           }
         }
       }

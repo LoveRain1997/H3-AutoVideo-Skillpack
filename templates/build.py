@@ -159,6 +159,11 @@ def find_skillpack_root(cfg: dict) -> Path:
         dirs.append(Path(cfg["skillpack_root"]))
     if os.environ.get("H3_SKILLPACK_ROOT"):
         dirs.append(Path(os.environ["H3_SKILLPACK_ROOT"]))
+    # Repository-local checkout (templates/build.py lives one level below the repo root).
+    # CI and fresh clones have no ~/.dsh marker and no env var, so this is the only root they can find.
+    local_root = Path(__file__).resolve().parent.parent
+    if (local_root / "tools" / "final_format.py").is_file():
+        dirs.append(local_root)
     home = Path.home()
     skill_roots = [home / ".dsh" / "skills"]
     for env in ("DSH_SKILLS_DIR", "DSH_SKILL_ROOT", "DSH_HOME"):
@@ -522,6 +527,7 @@ ACTION_PREVIS_PURPOSES = ("preparation", "windup", "dash", "weapon_contact", "co
                           "impact_reaction", "recoil", "recovery", "disengage", "reposition",
                           "reacquire", "cast_release", "false_finish", "finish", "other")
 ACTION_DELIVERY_CONTROLS = ("storyboard_panels", "reference_images")
+ACTION_PREVIS_STATUSES = ("required", "not_required", "unresolved")
 ACTION_MOMENT_INHERIT = ("pose", "blocking", "equipment", "damage", "environment", "camera")
 
 
@@ -530,8 +536,10 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
     """Job 覆盖镜头的 action_previsualization → project.json 段级字段。
 
     导演在 drama-plan 的 Shot 上声明复杂动作的关键状态；构建期只做算术与结构核对
-    （moment id 唯一、scene_time 落在 Scene 时钟的本 Job 区间与镜头区间内、
-    required=true 时必须有 moments / delivery / required_model_input=true）。
+    （moment id 唯一、scene_time 落在 Scene 时钟的本 Job 区间与镜头区间内；
+    status=required 时必须有 moments / delivery / required_model_input=true，
+    status=not_required 必须有 reason 且不得带 moments/delivery，
+    status=unresolved 阻断正式编译）。
     不按关键词判断动作复杂度，也不固定张数——动作节点数量由导演决定；
     节点超过九格时由 storyboard_preview 的 pack 按 Scene 时钟顺序拆成多张动作宫格。
     depends_on 项二选一：{moment_id, inherit} 是同 Shot 的动作依赖，原样归一化；
@@ -553,17 +561,48 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
             continue
         if not isinstance(ap, dict):
             raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization 必须是对象")
-        is_req = ap.get("required") is True
+        status = ap.get("status")
+        if status is None:
+            # Legacy input authored before the explicit tri-state field: normalize once here.
+            legacy = ap.get("required")
+            if legacy is True:
+                status = "required"
+            elif legacy is False:
+                status = "not_required"
+        if status not in ACTION_PREVIS_STATUSES:
+            raise BuildError(
+                f"Job {job_id}: 镜头 {sid} 的 action_previsualization 缺少有效 status，"
+                f"只能是 {' / '.join(ACTION_PREVIS_STATUSES)}（实际 {status!r}）")
+        reason = str(ap.get("reason") or "").strip()
+        if not reason:
+            raise BuildError(
+                f"Job {job_id}: 镜头 {sid} 的 action_previsualization 必须写 reason"
+                f"（status={status}）")
+        if status == "unresolved":
+            raise BuildError(
+                f"Job {job_id}: 镜头 {sid} 的 action_previsualization.status=unresolved，"
+                "正式编译前必须先决定 required 或 not_required")
         moments = ap.get("moments")
         if moments is None:
             moments = []
         if not isinstance(moments, list):
             raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.moments 必须是数组")
-        if is_req and not moments:
-            raise BuildError(f"Job {job_id}: 镜头 {sid} 声明 required 动作预演但没有任何 moments")
         d = ap.get("delivery")
         if d is not None and not isinstance(d, dict):
             raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.delivery 必须是对象")
+        if status == "not_required":
+            if moments:
+                raise BuildError(
+                    f"Job {job_id}: 镜头 {sid} 的 action_previsualization.status=not_required "
+                    "不得声明 moments")
+            if d is not None:
+                raise BuildError(
+                    f"Job {job_id}: 镜头 {sid} 的 action_previsualization.status=not_required "
+                    "不得声明 delivery")
+            continue
+        if not moments:
+            raise BuildError(
+                f"Job {job_id}: 镜头 {sid} 的 action_previsualization.status=required 但没有任何 moments")
         if d is not None:
             control = str(d.get("control") or "")
             if control not in ACTION_DELIVERY_CONTROLS:
@@ -571,17 +610,15 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
                                  + " / ".join(ACTION_DELIVERY_CONTROLS))
             if not isinstance(d.get("required_model_input"), bool):
                 raise BuildError(f"Job {job_id}: 镜头 {sid} 的 delivery.required_model_input 必须是布尔值")
-            if is_req and d.get("required_model_input") is not True:
-                raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.required=true 时 "
-                                 "delivery.required_model_input 必须为 true（复杂动作必须进入实际模型输入）")
-        if is_req:
-            reason = str(ap.get("reason") or "").strip()
-            if not reason:
-                raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.required=true 时必须写 reason")
-            if d is None:
-                raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization.required=true 时必须写 delivery")
-            reasons.append(reason)
-            required = True
+            if d.get("required_model_input") is not True:
+                raise BuildError(
+                    f"Job {job_id}: 镜头 {sid} 的 action_previsualization.status=required 时 "
+                    "delivery.required_model_input 必须为 true（复杂动作必须进入实际模型输入）")
+        if d is None:
+            raise BuildError(
+                f"Job {job_id}: 镜头 {sid} 的 action_previsualization.status=required 时必须写 delivery")
+        reasons.append(reason)
+        required = True
         moment_delivery = ({"control": str(d.get("control")),
                             "required_model_input": bool(d.get("required_model_input"))}
                            if d is not None else None)
@@ -692,7 +729,8 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
         return None
     rows.sort(key=lambda r: (r["shot"], r["scene_time"], r["id"]))
     control = "storyboard_panels" if "storyboard_panels" in controls or not controls else controls[0]
-    return {"required": required,
+    return {"status": "required",
+            "required": required,
             "reason": "; ".join(dict.fromkeys(reasons)),
             "delivery": {"control": control, "required_model_input": needs_input},
             "moments": rows}
