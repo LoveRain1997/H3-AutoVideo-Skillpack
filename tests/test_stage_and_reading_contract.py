@@ -523,5 +523,44 @@ detailed_description:
                                 for i in bad["issues"]))
 
 
+class ProjectCreateComfyTests(unittest.TestCase):
+    def test_comfyui_create_derives_executable_workflow_and_video_map(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "20261224_dance_probe_v01"
+            captured = {}
+            code = project_cli.create_project(
+                str(root), template="dance", name="探针", scope="design_only",
+                engine="comfyui", report=lambda payload, lines: captured.update(payload=payload),
+                no_register=True)
+            self.assertEqual(code, 0)
+            cfg = json.loads((root / "task/build-config.json").read_text(encoding="utf-8"))
+            self.assertEqual(cfg["engine"], "comfyui")
+            self.assertEqual(cfg["video_workflow"], "workflow.api.json")
+            self.assertEqual(cfg["workflows"][0]["file"], "workflow.api.json")
+            vm = cfg["video_map"]
+            graph = json.loads((root / "workflow.api.json").read_text(encoding="utf-8"))
+            for key in ("prompt", "image_input", "audio_input", "seed", "seconds",
+                        "aspect_ratio", "megapixels", "video_output"):
+                self.assertIn(key, vm)
+            for key in ("prompt", "image_input", "audio_input"):
+                node = str(vm[key]["node"])
+                self.assertIn(node, graph)
+                self.assertIn(vm[key]["field"], graph[node]["inputs"])
+            out_id = str(vm["video_output"]["node"])
+            self.assertEqual(graph[out_id]["class_type"], "SaveVideo")
+            create_id = graph[out_id]["inputs"]["video"][0]
+            audio_id = str(vm["audio_input"]["node"])
+            self.assertEqual(graph[create_id]["class_type"], "CreateVideo")
+            self.assertEqual(graph[create_id]["inputs"]["audio"], [audio_id, 0])
+            self.assertEqual(graph[audio_id]["class_type"], "LoadAudio")
+            cond = next(n for n in graph.values() if n.get("class_type") == "MiniMaxH3ReferenceToVideo")
+            self.assertEqual(cond["inputs"]["ref_audios.ref_audio_0"], [audio_id, 0])
+            prompt = str(vm["prompt"]["node"])
+            self.assertEqual(graph[prompt]["inputs"][vm["prompt"]["field"]], "")
+            self.assertTrue((root / "extra_model_paths.yaml").is_file())
+            self.assertIn("extra_model_paths", captured["payload"]["comfy_setup"])
+
+
 if __name__ == "__main__":
     unittest.main()

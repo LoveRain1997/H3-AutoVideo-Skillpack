@@ -533,7 +533,8 @@ def _slice_job_audio(root: Path, source_rel: str, job: dict, suffix: str, segmen
     return dst.resolve().relative_to(root).as_posix()
 
 
-def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict]:
+def derive_dance_segments(root: Path, storyboard_path: Path,
+                          cuts_path: Path | None = None) -> tuple[dict, dict]:
     """Derive task/segment-plan.json from dance source authorities.
 
     task/storyboard.json is the Shot Timeline and task/dance-composition.json is the sole
@@ -548,7 +549,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
     comp = read_json(comp_path, "dance-composition") if comp_path.is_file() else {}
     comp_segs = comp.get("segments") if isinstance(comp, dict) and isinstance(comp.get("segments"), list) else []
     comp_by_id = {str(s.get("id")): s for s in comp_segs if isinstance(s, dict) and s.get("id")}
-    cuts_path = root / "task/cuts_manifest.json"
+    cuts_path = Path(cuts_path) if cuts_path is not None else root / "task/cuts_manifest.json"
     cuts = read_json(cuts_path, "cuts_manifest") if cuts_path.is_file() else {}
     cut_segs = cuts.get("segments") if isinstance(cuts, dict) and isinstance(cuts.get("segments"), list) else []
     ids = [s.get("id") if isinstance(s, dict) else None for s in sb["segments"]]

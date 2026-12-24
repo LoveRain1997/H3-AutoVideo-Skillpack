@@ -474,10 +474,21 @@ def main():
                      "driver_sha256": driver_hash, "sample_rate": int(args.sample_rate),
                      "track_format": "pcm_s16le wav sample-exact dual-track"})
     manifest = {"meta": meta, "segments": segs}
+    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2)
     with tempfile.TemporaryDirectory(dir=outdir) as scratch:
         staged = Path(scratch) / manifest_path.name
-        staged.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        staged.write_text(manifest_text, encoding="utf-8")
         staged.replace(manifest_path)
+    # H3 工程按 task/audio_cuts 输出切片时，同一份 manifest 登记到正式门禁读取的
+    # task/cuts_manifest.json；通用 --outdir 保持只写 outdir/cuts_manifest.json。
+    canonical = None
+    if outdir.name == "audio_cuts" and outdir.parent.name == "task":
+        canonical = outdir.parent / "cuts_manifest.json"
+        with tempfile.TemporaryDirectory(dir=canonical.parent) as scratch:
+            staged = Path(scratch) / canonical.name
+            staged.write_text(manifest_text, encoding="utf-8")
+            staged.replace(canonical)
+        print(f"已登记 {canonical}")
 
     rep = verify(fp, outdir, rows, lyrics, T, args.min_seg, max_seg)
     print("\n=== ffprobe 独立校验 ===")
