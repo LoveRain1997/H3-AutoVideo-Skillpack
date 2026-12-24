@@ -620,6 +620,8 @@ def count_source_len(root: Path, spec: str) -> int | None:
     return None
 
 
+# 唯一权威：core/quality/route-units.json::task_types + route-units-v5-task-type-matrix.json
+# （condition-field-registry.json 的 task.task_type enum 同源）。
 KNOWN_TASK_TYPES = {
     "full_music_mv", "music_only", "silent_choreography", "image_analysis_only",
     "episode", "full_source_motion_sequence", "story_arc",

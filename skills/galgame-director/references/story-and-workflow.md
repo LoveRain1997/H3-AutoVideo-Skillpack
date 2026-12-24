@@ -44,7 +44,7 @@
 
 ## 必须先读
 
-1. 根目录 `AGENT_START_HERE.md`。
+1. 根目录 `SKILL.md`（`AGENT_START_HERE.md` 仅作兼容跳转）。
 2. `references/agent-knowledge-use-protocol.md` 与 `core/quality/README.md`（质量权限边界与九态协议）。
 3. 本 Skill。
 4. 若来源是小说或剧本，同时参考 `skills/novel-to-assets/SKILL.md`，复用其 Canon Ledger、角色/场景/道具事实账本，不要另造互相矛盾的原文事实。

@@ -4,7 +4,7 @@
 
 - `project create <dir>`：按模板生成骨架（`project.json`、启动器、任务目录）
 - `--template dance|drama|motion_transfer`：选业务线模板
-- `--engine auto|comfyui|tela`：`auto` 按本机能力探测一次；显式 `tela` 仍要过四道能力门
+- `--engine auto|comfyui|tela`：`auto` 只在创建时按本机能力探测一次并落盘为具体引擎；显式 `tela` 仍要过四道能力门；创建后写入 `engine_lock`，运行时不切换、不自动回退
 - `--no-register`：只落盘，不写全局登记（验证时必须带，否则污染用户的工程列表）
 
 ## How to get to it (user POV)

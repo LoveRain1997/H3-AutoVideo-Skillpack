@@ -14,7 +14,7 @@
 ### 2. `在设置字符串格式时出错：输入字符串的格式不正确`
 - **现象**：等待服务就绪时 PS 抛 FormatError，脚本中断。
 - **根因**：`{0,3:s}` 不是 PowerShell 5.1 的合法格式符（TimeSpan 格式化写法）。
-- **对策**：用 `{0,3}s` + 整数秒；所有 ps1 写入后必须做 `[PSParser]::Tokenize` 语法校验（本包模板已校验通过）。**语法校验通过不等于能跑**：2026-12-06 给 Tela 分支补真跑验证时抓到一个语法完全合法、实际每次都起不来服务的缺陷（见下文第 14 条），此后改动 `templates/start_gen.ps1` 必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
+- **对策**：用 `{0,3}s` + 整数秒；所有 ps1 写入后必须做 `[PSParser]::Tokenize` 语法校验（本包模板已校验通过）。**语法校验通过不等于能跑**：2026-12-06 给 Tela 分支补真跑验证时抓到一个语法完全合法、实际每次都起不来服务的缺陷（见下文第 10 条），此后改动 `templates/start_gen.ps1` 必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
 
 ### 3. `SERVER FAILED` + `UnicodeEncodeError: 'gbk' codec can't encode character '\U0001f4ca'`
 - **现象**：服务起了又崩，日志里 GBK 编码错误。
@@ -43,7 +43,7 @@
 
 ## 二、模型加载类
 
-### 6. `POST /prompt` HTTP 400：`value_not_in_list`（所有模型列表为空）
+### 8. `POST /prompt` HTTP 400：`value_not_in_list`（所有模型列表为空）
 - **现象**：UNET/CLIP/VAE 全部报 `not in []` 或 `not in ['pixel_space']`，Runner 立即中止。
 - **根因**：某台机器的全局 `extra_model_paths.yaml` 指向一个旧的 ComfyUI 工作台目录（后来该目录被清空），模型实际装在用户文档目录下。之前能跑是因为旧目录当时有模型——全局配置一旦失效，所有任务跟着哑火。
 - **对策**：任务内自带 `extra_model_paths.yaml`（模板提供，按本机实际目录改 `base_path`），启动加 `--extra-model-paths-config <任务内yaml>`，**禁止依赖全局配置**。启动前硬门禁（占位符/语法/base_path/12类映射）与服务后 `/object_info` 核对的完整流程见 `PROJECT_SCAFFOLD.md §4`；门禁失败时不创建服务进程。
@@ -51,7 +51,7 @@
 
 ## 三、Runner 状态机类
 
-### 7. `ERROR scene:S01 上次在记录 prompt_id 前中断——进入 unknown，禁止重复提交`
+### 9. `ERROR scene:S01 上次在记录 prompt_id 前中断——进入 unknown，禁止重复提交`
 - **现象**：失败重跑卡在状态机，拒绝提交；清了视频还是卡。
 - **根因**：`.run_state.json` 被多次中断污染——S01 卡 `intent`（HTTP 400 那次留下）、S02/S03 标 completed 但产物早被删、S04 卡 `submitted`。
 - **设计性修复（已进 runner/run_all.py）**：① submit 放进 try，失败写 `failed + pre_submit=True`，不再留死 `intent`；② `pre_submit` 的 failed 段下次自动重试，不需要 `--retry-failed`；③ 历史遗留 `intent`（无 prompt_id）自动重试。**根因消除，不再靠"记住删状态文件"**。
@@ -117,160 +117,160 @@
 
 规则全文见 `skills/python-script-generator/references/tela-engine.md`，安装与权重见 `TELA_SETUP_GUIDE.md`。下面是按现象查的速查表。
 
-### 14. 启动器 `SERVER FAILED`，`tela-server.log` 里是端口被占用
+### 10. 启动器 `SERVER FAILED`，`tela-server.log` 里是端口被占用
 - **现象**：双击 `一键启动.bat`，打印 `tela serve 进程 pid=…` 后立刻「服务启动失败」。
 - **根因**：启动器拉服务的那条命令是 `cmd /c "…tela.bat" serve … > "日志" 2>&1`——以引号开头且引号多于两个时，`cmd /c` 按老规则剥掉首尾两个引号，重定向目标变成未闭合的文件名，报「文件名、目录名或卷标语法不正确」。ComfyUI 分支以 `cd /d` 开头所以从没踩到。语法解析查不出这类问题。
 - **对策**：模板改用 `/s /c "…"`（整条命令外再包一对引号）。这是代码缺陷已修；若你手上的任务目录是旧模板复制来的，用 `python tools/verify_task_scaffold.py <任务目录> --fix` 覆盖成新模板。另一种同名现象是真的端口被占：别的 `tela serve` 还开着（同一时间只应有一个）。**新模板已在起服前查端口：被占用（或落在 Windows 保留段，bind 会 WSA 10013）时自动往上找一个空闲端口、写回来源配置并继续启动**，不再需要手改；只有 `tela_autostart: false`（只连外部服务，不代拉）或邻近 40 个端口都不可用时才停下，并打印占用 PID 与进程名。
 
-### 15. 启动器 `tela not found`
+### 11. 启动器 `tela not found`
 - **根因**：`execution-policy.json.tela_bin`、环境变量 `TELA_BIN`、`PATH` 三处都找不到 `tela`。
 - **对策**：按 `TELA_SETUP_GUIDE.md` 安装；把 `tela.exe` 的完整路径写进 `tela_bin`（由 `tools/tela_env.py check` 的输出给出），不改编译脚本。
 
-### 16. Runner：`tela serve 不可达：http://127.0.0.1:8791`
+### 12. Runner：`tela serve 不可达：http://127.0.0.1:8791`
 - **根因**：直接运行 `python run_all.py` 而服务没起；或设了 `tela_autostart: false` 但没有在线的服务。Tela 路线不做交互询问、不自动探测，连不上直接报错。
 - **对策**：用 `一键启动.bat` 启动（它会代为拉起）；或自己先起 `tela serve`；不想跑常驻服务就把 `tela_transport` 设成 `cli`。
 
-### 17. Runner：`tela serve 没有安装模板需要的权重：[…]`
+### 13. Runner：`tela serve 没有安装模板需要的权重：[…]`
 - **对策**：`python tools/tela_env.py check --project <任务目录>/project.json` 出缺失清单与下载命令，经用户确认后下载，再 `check` 一次。模型目录不在 `~/.tela/models` 时把 `tela_models` 写进 `execution-policy.json`。
 
-### 18. Runner：`模板被改成了只支持 Blackwell 的量化，只能在 sm_120 / sm_121`
+### 14. Runner：`模板被改成了只支持 Blackwell 的量化，只能在 sm_120 / sm_121`
 - **根因**：模板的 `quant` 被写成只支持 Blackwell 的档位（例如 `dit=nvfp4a8`），本机显卡不是 RTX 50 系。
 - **对策**：非 Blackwell 机器别用 NVFP4——把模板改回 INT8 融合主干（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或显式 `--profile int4`（INT4 是两份按模式拆的权重，解析器不会自动回落），重跑 `task/build.py`。默认按架构选：RTX 50 系 16GB 档用 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA），50 系 24GB+、40 系用 INT8 融合主干；AMD 不能跑 Tela，走 ComfyUI；`fl2va-nvfp4` 与两份 INT4 都不在自动选模范围，ComfyUI 打包的 b25-49 NVFP4 已被禁用。
 
-### 19. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
+### 15. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
 - **对策**：`seconds` 映射必须带 `"transform": "seconds_to_frames_17k5"`；`output.align` 写 `32`（照抄 Tela 示例配置就不会漏）。
 
-### 20. 构建失败：`引导视频是 30 fps，Tela 要求 24 fps`
+### 16. 构建失败：`引导视频是 30 fps，Tela 要求 24 fps`
 - **根因**：Tela 硬约束：引导视频必须恰好 24 fps，且没有起点偏移（比本段长时只按开头的帧做动作）。
 - **对策**：先按每段的 `source_range` 剪出引导片段并转成 24 fps（`ffmpeg -i src.mp4 -r 24 -ss <start> -t <dur> reference/motion_S01.mp4`），每段的 `video_ref` 指向剪好的那一段。模板 `audio=forced` 时它还必须带音轨。
 
-### 21. 提示词里的 `<Picture N>` 与实际输入对不上
+### 17. 提示词里的 `<Picture N>` 与实际输入对不上
 - **现象**：段首人物形象被上一段截帧带偏，或提示词指向的图不是想引用的那张。
 - **根因（旧版）**：Tela 的续接段多一张图——上一段末帧排在角色参考图之后，是最后一张 `<Picture N>`。
 - **新规则**：不自动挂末帧。需要动作状态继承时，在 `reference-map.per_segment[sid].runtime_refs` 显式声明 `source_job` + `capture.mode=start/end/seconds`，构建期把它展开成一张普通 `<Picture N>`；提示词逐张声明“只提供身体状态/道具状态，不继承机位、景别、构图”。不需要身体状态时，只取空间/场景参考图，数量按参考槽预算，不机械凑 2 张。工程里还有 `chain_last_frame` 的，构建会报 `LEGACY_CONTINUITY_FIELD`，按 `references/generation-continuity-policy.md` 迁移；不要用调整 `<Picture N>` 编号的方式继续维持旧续接。
 - **同一任务内的连续长镜头**：Tela 用 `render_strategy=windowed_long_video`，按 `||` 分窗并保留 `rope=global`；跨 Job 同步音画延续才改用 ComfyUI `addguide: true` + `video_input` 的 VHS_LoadVideo 链，构建/预检会核对 AddGuide 是否真实接通。
 
-### 22. Runner：`ERROR tela 队列里找不到 vid_…（tela serve 重启过或任务已被清理）`
+### 18. Runner：`ERROR tela 队列里找不到 vid_…（tela serve 重启过或任务已被清理）`
 - **对策**：不用处理，直接重跑——产物从未落盘，状态机会自动重新提交，不会重复出片。
 
-### 23. Runner：`等待 tela 超时（…）；它正在 tela 上执行、无法取消`
+### 19. Runner：`等待 tela 超时（…）；它正在 tela 上执行、无法取消`
 - **对策**：不用重新提交：等它结束后重跑同一条命令，启动时会查服务端并直接取回结果。想放弃就得停掉 `tela serve`（关启动窗口），之后该段按「任务已不在」自动重投。
 
-### 24. 非 ASCII 路径报错 / `找不到纯 ASCII 的 Tela 工作目录`
+### 20. 非 ASCII 路径报错 / `找不到纯 ASCII 的 Tela 工作目录`
 - **根因**：Tela 在 Windows 上是窄字符入口；任务目录与系统临时目录都含中文时连 8.3 短路径也拿不到。
 - **对策**：在 `execution-policy.json` 里把 `tela_workdir` 设成一个纯 ASCII 路径。参考图、音频的中文文件名不用改，Runner 会暂存。
 
-### 25. 启动器：`tela: checkpoint '…' not found`
+### 21. 启动器：`tela: checkpoint '…' not found`
 - **根因**：`tela serve` 没拿到显式 `--checkpoint`，落到了发行包 `presets/default.txt` 里那份本机没有的社区权重。旧模板只在 `engine=tela` 构建时写 `tela_checkpoint`，ComfyUI 工程在菜单里临时切 Tela 时就没有记录。
 - **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。新启动器按「`tela_serve_args` 显式 > 工程记录 > `resolve-ref2va` 自动选 > 停止」解析，不再空手起服；若仍报此错，说明解析也没找到合格候选，控制台会列出每份权重的拒绝原因（缺能力 / 格式未验证 / 架构不符）。别把别的权重改名冒充。
 
-### 26. 启动器：`量化与权重格式不一致`
+### 22. 启动器：`量化与权重格式不一致`
 - **根因**：checkpoint 是 INT8 / INT4，`quant` 还是别的档位（如 `dit=w4a8` 或旧的 `dit=nvfp4a8`），或反过来。Tela 按权重格式解码，两者必须成对。
 - **对策**：按 `templates/tela/profiles.json` 的 `runtime_compatibility` 改成同一套：默认 INT8 → `dit=int8,vae-video-dec=int8`、INT4 → `dit=w4a8,vae-video-dec=int8`、W6A8 → 同样请求 `dit=int8`。改模板的 `set_inputs` 后重跑 `task/build.py`，让 `tela_quant` 一起更新。
 
-### 27. 启动器：预检输出中文乱码，把 READY 当成「预检无法运行」
+### 23. 启动器：预检输出中文乱码，把 READY 当成「预检无法运行」
 - **现象**：探针明明给出 `"ok": true, "state": "READY"`，启动器却把整段 JSON 打出来当失败，中文是乱码，引号像被吞掉（典型如 `"state_guidance": "鐜灏辩华…`）。
 - **根因**：中文 Windows 的控制台代码页是 cp936，`tela_env.py --json` 曾用 `ensure_ascii=False` 输出 UTF-8 中文；PowerShell 按 cp936 解码后字节错位，连 JSON 的闭合引号一起吞掉，`ConvertFrom-Json` 解析失败，于是走「无法运行」分支。
 - **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。探针的 `--json` 现在固定 `ensure_ascii=True`（中文以 `\uXXXX` 传输，任何单字节编码解码都不坏），启动器调用时另把 `PYTHONIOENCODING` / `[Console]::OutputEncoding` 钉在 UTF-8；即使输出仍被损坏，只要 `ok=true`、`state=READY` 且 `issues` / `missing` 为空，就按兜底放行并明确标注。`issues` 非空时绝不放行。
 
-### 28. 启动器：换端口后起服失败，只有一句 `The process cannot access the file …`
+### 24. 启动器：换端口后起服失败，只有一句 `The process cannot access the file …`
 - **根因**：已有 `tela serve` 还开着（例如上一次的启动窗口没关），它独占持有任务目录的 `tela-server.log`。启动器发现端口被占、自动换端口后仍往同一个日志文件重定向，于是被文件锁拦下，报的是 PowerShell 的英文错误。
 - **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。日志现在按端口命名（`tela-server.log` = 8791，其余 `tela-server-<port>.log`）；万一目标日志仍被锁，会自动改写成 `tela-server-<port>-<HHmmss>.log` 并在控制台说明。
 
-### 29. 启动器打印「已有 tela serve 在跑，直接复用」
+### 25. 启动器打印「已有 tela serve 在跑，直接复用」
 - **这不是错误**：该端口的 `/health` 有响应，说明已有一个可用的 Tela 服务（你自己开的、或上一轮窗口还在）。权重常驻显存，16GB 卡上不允许起第二个实例（会 OOM），所以启动器直接连它、不再拉新进程。
 - **注意**：复用的是那个进程已装载的 checkpoint / 量化。若它与你本次要跑的不是同一套，先关掉它再启动；想一直用外部服务就把 `tela_autostart` 设成 `false`。
 
-### 30. Tela 的「舞蹈」到底能跑到哪一步
+### 26. Tela 的「舞蹈」到底能跑到哪一步
 - **支持**：音乐驱动型舞蹈 MV（参考图 + 提示词 + 每段音频）；普通段间连续性先判断继承什么，需要身体状态时用 `runtime_refs` 显式截帧，不自动取末帧。
 - **支持但需显式声明**：动作迁移 / 编舞复刻。模板有 `ref_video_0`，把段级（或顶层 `source_video`）映射到 `ref_video_0` 即可；引导视频必须**恰好 24 fps**、且不超过本段时长。视图生成只认字段语义（`ref_video*` → `ref_video_0`），不会再把 `segments/*.mp4` 自动解释成 `chain_last_frame`。
 - **支持但走窗口化**：Tela 侧没有 `MiniMaxH3AddGuide`，单一任务内超过 **651 帧（约 27.125 秒）** 的真正连续长镜头改用 `windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），不是换机位、不是切段；15 秒不是 Tela 的切窗阈值。跨 Job 的同步音画 latent 延续仍不支持，需要时改 ComfyUI 的 AddGuide/续接分支。
 
-### 31. 成片比音频长/短 0.2–0.5 秒（提示词写的秒数 / 音频长度 / H3 出片长度不一致）
+### 27. 成片比音频长/短 0.2–0.5 秒（提示词写的秒数 / 音频长度 / H3 出片长度不一致）
 - **现象**：提示词写 13.38 秒、音频切片 13.38 秒，Tela 出片 328 帧 = 13.6667 秒；或反过来短一点。用户看到三个秒数不一样。
 - **根因**：H3 的帧数只能落在 **17k+5** 网格（5 / 22 / 39 / 56 … 328），24 fps 下每格 0.0417 秒；`seconds` 经 `seconds_to_frames_17k5` 取整后必然与原秒数有差。这是引擎运行时行为，不是提示词写错、不是音频切错、不是构建失败。
 - **对策**：**什么都不做**——不裁剪视频到音频长度、不拉伸音频、不为对齐改秒数或帧数、不加“视频时长 = 音频时长”校验脚本。音频原样复制，视频按引擎输出帧数交付；说明里也不要写成“已知问题/限制”。口径见 `skills/python-script-generator/references/tela-engine.md` §9.4.1（用户 2026-12-08 定：合理差异，已接受）。
 
-### 32. 段内高度来回跳：9 秒后又回跪、末尾一帧站一帧跪
+### 28. 段内高度来回跳：9 秒后又回跪、末尾一帧站一帧跪
 - **现象**：13 秒的段里，入场跪→高跪→站立之后又在 12.9 秒跪回去，13.5 秒再站，像跳帧；或本该 2.76 秒才抬髋，2 秒就起来了。
 - **根因（旧版行为）**：`tela serve` 单次过不去时把整段切成 6 个 90 帧窗口（`W=27 S=15 O=12 blend=pin`），每个窗口都重读**同一份整段提示词**，且 `rope=local` 让窗口内部时间从 0 起算——晚窗口把“Open on the exact kneeling arrangement”当成自己的开场，于是回读开头姿态；窗口内 3.75 秒又要演完全段文字，动作被压快。文字约束（“只有两次垂直位移”）是自然语言，模型没有跨窗口计数器，压不住重读。
 - **对策（现行窗口合同）**：`TELA_LONG_VIDEO_POLICY` —— 不再永久禁止分窗。≤651 帧走 `single_pass`；更长走 `windowed_long_video`，窗口数由 `tools/tela_window_plan.py` 计算，提示词用 ` || ` 一窗一块，`rope=global` 保留连续时间轴，`blend=warmup:4:5`（0-history sampler）或 `pin`。Runner 读日志 `windows=N`，必须等于构建期 `expected_windows`；不一致立即中止并把产物改名 `*.badwindows.mp4`，禁止进合成。16 GB 实测：1.0MP / 736×1344 / 328 帧单窗峰值 14.99 GB、5 分 03 秒，比 6 窗更快且段内高度连续（2026-12-09）；651 帧与 30/60 秒窗口接缝仍需真实样片验证，不能凭离线测试宣称通过。
 
-### 33. 单窗爆显存（CUDA out of memory / 17.1 GiB > 预算）
+### 29. 单窗爆显存（CUDA out of memory / 17.1 GiB > 预算）
 - **现象**：日志出现 `out of memory`、`allocation failed`、或 `single-pass needs ~X GiB > Y GiB VRAM budget`；任务失败。
 - **口径**：这是**真实失败**，不是提示词或参数写错。**不许**用切窗、缩时长、降分辨率去“绕过”——单窗是硬合同，预算只决定用哪套工作流 / 权重档。
 - **对策**：Runner 会打印【显存不足 · 真实失败】和处理顺序：① 换更省的权重档（50 系先回 INT8 融合主干的 `--profile int8`，再 w6a8 / 显式 `--profile int4`；NVFP4 按模式拆的专用权重只在明确单模式时用）；② 经用户确认后才降 MP；③ 换卡 / 释放显存后 `--retry-failed` 重跑。查峰值用直播日志里的 `peak` 行，不要用 `cards` 估算。
 
-### 34. 日志里没有窗口记录，凭什么说是单窗
+### 30. 日志里没有窗口记录，凭什么说是单窗
 - **现象**：`tela serve` 日志没有 `windows=` 行，无法直接数窗口。
 - **口径**：v0.4.31 单次采样不打印窗口规划行，Runner 以“本次新增日志无分窗记录”判单窗；一旦出现 `context_window` 却读不到窗口数、或找不到 serve 日志，就判**未验证并失败**，不静默放行。外接服务（`tela_autostart=false`）必须把 `execution-policy.json` 的 `tela_server_log` 指到它的日志，否则不给过。
 
-### 35. 显式启用了模式专用 NVFP4，首尾帧段不动 / 报 checkpoint 不支持
+### 31. 显式启用了模式专用 NVFP4，首尾帧段不动 / 报 checkpoint 不支持
 - **现象**：手动 `--profile nvfp4`（或把模板 checkpoint 改成 `minimax-h3-ref2va-nvfp4.safetensors`）后，first_frame / last_frame 段跑出空镜或直接失败。
 - **根因**：那份是按模式拆开的专用权重——`ref2va-nvfp4` 只覆盖 Ref2VA，`fl2va-nvfp4` 只覆盖 FL2VA，不能互换，也都不覆盖 T2VA/L2VA；一个 `tela serve` 只装载一份 checkpoint。
 - **对策**：首尾帧段改用 FL2VA 专用 `minimax-h3-fl2va-nvfp4`（显式指定）或回落 INT8 融合主干 `…-int8` + `dit=int8`；要用同一份权重覆盖首尾帧与多参考，只能用 INT8 融合主干。ComfyUI 打包的 b25-49 NVFP4 融合权重 Tela 加载不了，不能拿来顶。确实要按模式拆工程时，按段换 checkpoint。Runner 只在日志里“提醒（不阻断）”，不会因这一条停任务；同一工程同时装两份模式专用 NVFP4 仍会拦（一个 serve 只装一份权重）。
 
 ## 图片引擎与环境约束
 
-### 35. `ModuleNotFoundError: No module named 'torch'`
+### 32. `ModuleNotFoundError: No module named 'torch'`
 - **现象**：用 ComfyUI 根目录下的 `standalone-env\python.exe` 起 `main.py`，直接报缺 torch。
 - **根因**：`standalone-env` 与真正的运行环境 `.venv` 不是同一个；torch 只装在 `.venv` 里。
 - **对策**：用 `python tools/media_env.py doctor` 拿到 `venv_python` 再起服；“缺 torch”会被列为 `reason`，不用再靠猜。
 
-### 36. `tela serve` 起来后 `/system_stats` 返回 404
+### 33. `tela serve` 起来后 `/system_stats` 返回 404
 - **现象**：按 ComfyUI 的习惯探活，一直 404，误判服务没起。
 - **根因**：tela serve 是 OpenAI 风格 API（`/health`、`/v1/models`、`/v1/images/generations`、`/v1/images/edits`），不是 ComfyUI API。
-- **对策**：用 `tools/media_env.py doctor` 的 `api_8765` 判断；探活用 `/health`。
+- **对策**：用 `tools/media_env.py doctor` 的 `api_8791` 判断；探活用 `/health`。
 
-### 37. 检查脚本说“权重全在场”，生成却找不到模型
+### 34. 检查脚本说“权重全在场”，生成却找不到模型
 - **现象**：`extra_model_paths.yaml` 里写的目录已不存在，检查仍报全部在场。
 - **根因**：指向不存在目录会被静默吞掉，文件存在性不代表运行时可见。
 - **对策**：以运行实例的 `object_info`（或 `doctor` 的模型清单）为准，不以目录里“看起来有文件”为准。
 
-### 38. 图片与视频用了不同引擎，成片质感回不去
+### 35. 图片与视频用了不同引擎，成片质感回不去
 - **现象**：图是一个模型出的、视频是另一个引擎跑的，动起来风格突变。
 - **根因**：出图与出视频是两条独立路线——图片默认 ComfyUI + Qwen2.1，视频可锁 Tela；不同源时质感可能对不上。这是默认行为，不是配置错误。
 - **对策**：图引擎路线以 `IMAGE_GEN.md 引擎` 为唯一权威——默认 Qwen2.1，只有用户明确要求「图与视频同源」时才改走 Tela + H3-Image，并在计划里声明，禁止静默混用。是否同源由用户决定，不因视频走 Tela 而自动跟随；产物侧由 `tools/final_format.py` 的 `image-engine` 步骤核对 `reference-registry.json` 每条记录的 `engine.name` 与 `sha256` 是否齐全（缺字段记 `N_IMAGE_ENGINE` 提示，不阻断），它不替你判断质感是否一致。
 
 ## 九、参数账本与连续性合同（2026-12-10 改造）
 
-### 39. 改了模型 / LoRA / 采样参数，产物还是旧的（或提示要手动删视频）
+### 36. 改了模型 / LoRA / 采样参数，产物还是旧的（或提示要手动删视频）
 - **现象**：在配置里换了 checkpoint / LoRA / CFG，重跑时旧视频还在，Runner 直接跳过。
 - **根因**：Runner 过去只把「配置指纹变了」当提示，仍按已有产物跳过；配置系统本身也只有 `build-config.json` 这一个输入，没有可复核的参数账本。
 - **对策（已改）**：段指纹变了就按新配置重新生成，旧产物**归档**到它自己那个 Run 的目录（`runs/<引擎>-<配置指纹>/`），不删除也不覆盖——不再需要手动删旧视频。参数写进 `build-config.json` 的 `parameters` 块（四层覆盖；模型与 LoRA 是对象），构建期算出「本次实际生效参数」并写 `parameter-snapshot.json`；映射对不上真实节点 / 字段直接构建失败。合同见 `references/engine-capability-contract.md`，自检命令：
   `python tools/parameter_ledger.py --config task/build-config.json --engine tela --job S09`
 
-### 40. 说要「原生续接 / latent 续接」，实际只做了末帧接图
+### 37. 说要「原生续接 / latent 续接」，实际只做了末帧接图
 - **现象**：工程要求跨段携带上一段的视频与音频 latent，实际只把上一段末帧当图片参考送进下一段。
 - **根因**：末帧图片参考、关键帧锚定、单次任务内窗口携带、原生 AV latent 续接被混成同一件事。
 - **对策（已改）**：五种连续性是互相独立的引擎能力（`image_keyframe` / `frame_reference_chain` / `window_latent_carry` / `native_av_latent_continuation` / `audio_continuation`）；能力事实只从真实工作流节点与真实模板槽位算出，没有证据就是不可用。`frame_reference_chain` 只允许 `runtime_refs` 显式截帧；自动末帧链仍禁用。工程声明了拿不到的能力 → 构建失败并点名「哪些弱能力不能顶替」，不静默降级。自检命令：
   `python tools/continuity_capability.py --project <工程目录>`
 ## 十、参数目录与工程配置 CLI（2026-12-11 改造）
 
-### 41. 改了 `parameters`，模板预置的 LoRA 没了
+### 38. 改了 `parameters`，模板预置的 LoRA 没了
 - **现象**：给工程加了 `parameters` 段（哪怕只改一个采样参数），再构建后模板里预置的 LoRA 消失，`lcm` 采样直接报「必须配 LoRA」。
 - **根因**：旧账本只从「各层写过的 LoRA 列表」合并，没写就等于空列表，于是把引擎默认（模板 `lora` 槽）里的预置 LoRA 一起清了。
 - **对策（已改）**：预置 LoRA 现在是基础集合——没有任何层写 `loras` 就原样保留；某一层写了 `loras` 列表则该层替换下面的集合（同 stem 的字段仍按层合并）；显式 `loras: []` 才清空；`enabled: false` 只停用那一个。合并规则见 `references/parameter-catalog.md` §五。
 
-### 42. 界面里把 LoRA 强度改了，引擎那边强度没变
+### 39. 界面里把 LoRA 强度改了，引擎那边强度没变
 - **现象**：`config set lora.<stem>.strength 0.75` 写进去了，`parameter-snapshot.json` 里也是 0.75，但引擎槽 `lora` 里的强度还是旧值。
 - **根因**：层里平铺写的 `lora.<stem>.<字段>` 只更新了参数条目，引擎真正吃的 `lora` 槽是合并出来的 LoRA 对象，两边没打通。
 - **对策（已改）**：平铺覆盖现在会落到合并后的 LoRA 对象上，引擎槽与快照一致。命令行改 LoRA 走 `loras` 列表（`file` / `strength` / `mode`），效果相同。
 
-### 43. 构建失败：`参数 model.checkpoint 的值 'xxx.safetensors' 不在本机已装清单里`
+### 40. 构建失败：`参数 model.checkpoint 的值 'xxx.safetensors' 不在本机已装清单里`
 - **现象**：构建期直接失败，点名的值在磁盘上确实存在。
 - **根因**：目录里的「已装清单」来自本机模型目录的**实际扫描**；目录没扫到（ComfyUI 装在别处、`extra_model_paths.yaml` 没写对、权重在别的机器上）时，目录是空的或不全。
 - **对策**：核对 `model-catalog.json` 里的 `roots` / `type_paths` 与真实安装位置；ComfyUI 侧按 ComfyUI 原生格式写 `extra_model_paths.yaml`（每个模型类型各写一个路径，相对 `base_path`），或在命令行走 `--models-root` / 设 `COMFYUI_MODELS_DIR`。自检命令：
   `python scripts/h3av.py models list --engine comfyui --project <工程目录>`
 
-### 44. `config set` 说「参数 xxx 不在参数目录里」
+### 41. `config set` 说「参数 xxx 不在参数目录里」
 - **现象**：想改一个参数被拒（退出码 2），但配置里明明写过这个参数。
 - **根因**：目录只登记**真实存在**的参数（Tela = 模板真实槽位，CF = 真实工作流节点）；目录里没有的参数在界面上不会出现，写进去也不生效，所以默认拒绝。
 - **对策**：先看目录里到底有什么（`python scripts/h3av.py params list --project <工程目录>`）；确认要用就加 `--force` 强写，或在 `parameters.definitions` 里补上真实节点号与字段（构建期会核对节点与字段确实存在，对不上直接失败）。
 
 ## 十一、跨段续接画质（2026-12-15 补充）
 
-### 45. 接缝处「重复一小段 + 发亮发油」，或续接段起步就换姿
+### 42. 接缝处「重复一小段 + 发亮发油」，或续接段起步就换姿
 - **现象**：AddGuide 接力的成片，段与段之间能看出约 0.5–1 秒的重复动作，画面比周围偏亮偏滑；或新段第一帧人物姿势与上一段末帧对不上。
 - **根因**：引导帧给法不对。只喂 1 张尾帧 = 软贴图，管不住动作；只喂 5 帧 = 批次被 `17k+5` 网格压到最小档，模型在接缝处会重新起姿；完全不喂视频只靠尾帧图 = 根本不是连续引导。另外「纯帧复制」的高光过渡过于干净，视觉上就是油腻。
 - **对策（已改）**：引导链走 **尾 22 帧 + 加噪**——`VHS_LoadVideo`（`frame_load_cap=0` 整段解码、`skip_first_frames=0`、`format=None`）→ `GetImageRangeFromBatch`（`start_index=-1`、`num_frames=22`）→ `ImageAddNoise`（`seed=567`、`strength=0.5`，0.2–0.5 调）→ `MiniMaxH3AddGuide.image`，`frame_idx=0`。这 22 帧是复刻段，**合并时按段头裁掉**再拼；生成端不裁（会破坏音频与帧数对齐）。规范见 `references/generation-continuity-policy.md` §5、§7.3，配方见 `skills/python-script-generator/references/workflow-recipes.md` R-005。

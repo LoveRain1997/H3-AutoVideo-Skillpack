@@ -52,7 +52,7 @@
     },
     "server": {
       "type": "string",
-      "description": "可选；服务发现优先级 CLI>env>project.server>execution-policy>本机探测>交互（Tela：--base-url>TELA_BASE_URL>project.server>execution-policy.base_url>127.0.0.1:8765）"
+      "description": "可选；服务发现优先级 CLI>env>project.server>execution-policy>本机探测>交互（Tela：--base-url>TELA_BASE_URL>project.tela_server>execution-policy.tela_base_url>127.0.0.1:8791（project.server / policy.base_url 仅作原生旧 Tela 迁移 fallback））"
     },
     "timeout_s": {
       "type": "number"

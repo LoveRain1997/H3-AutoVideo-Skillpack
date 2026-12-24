@@ -62,7 +62,7 @@ If there is no supplied music reference:
 - Do not claim that choreography hits a song beat.
 - Only author a background-music description if the user asks for generated/selected music; do not assume “no file” means “must be silent” or “must invent a song”.
 
-## 7. 分段工具集成（audio-lyric-splitter，本包 tools/ 内置）
+## 10. 分段工具集成（audio-lyric-splitter，本包 tools/ 内置）
 
 歌词可有可无——按可用输入选路径：
 

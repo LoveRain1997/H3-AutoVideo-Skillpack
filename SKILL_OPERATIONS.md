@@ -196,7 +196,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 - **脚本是 AI 生成的产物模板，不是通用工具**（详见 `EXPECTED_OUTPUT.md` 职责边界节）：AI 读用户发来的工作流并把 API 图作为产物存进任务目录，构建配置 `task/build-config.json` 引用它；`task/build.py` 是从 `templates/build.py` 原样复制的模板，禁止手改，也禁止自造构建脚本。**禁止**在脚本里做运行时选工作流、`--workflow` 参数、上传提醒、内嵌 UI→API 转换——这些都是 AI 生成时该做掉的。执行期由用户决定的是跑哪份工程文件（`--config`）、是否静默（`--silent`，仅 agent 代跑）与运行层参数（段范围 / 段间休息 / 完成后关机 / 画幅 / 清晰度）；Runner 不弹交互询问这些选项。
 - **一段一 API**：`scenes[].video_workflow` / `scenes[].video_map` 可覆盖顶层默认，允许单图段/双图段/参考视频段/不同 LoRA 开关段各用各的工作流；换 API 必须重写该段映射，指纹按段计算。分析 API 时必须输出 bool 开关意图与 LoRA 分类（加速类默认保留，特效类询问是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
 - **任务资料不进仓库，skill 只吸收写作经验**：临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，一律放会话工作区；仓库内只放有测试、有文档接入、已登记 `PACKAGE_MANIFEST.json` 的正式文件；提交前逐项核对 `git status`，按显式路径添加。
-- **Tela 长视频**：15 秒不是 Tela 的导演上限。`windowed_long_video` 的窗口计划由构建期计算，AI 不手填；提示词用 ` || ` 一窗一块，块数等于窗口数。显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §32–34。
+- **Tela 长视频**：15 秒不是 Tela 的导演上限。`windowed_long_video` 的窗口计划由构建期计算，AI 不手填；提示词用 ` || ` 一窗一块，块数等于窗口数。显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §28–30。
 
 ## 用户确认门（强制）
 

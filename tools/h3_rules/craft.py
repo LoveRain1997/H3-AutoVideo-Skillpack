@@ -2,7 +2,8 @@
 """Mechanical craft audit for built H3 dance prompt batches.
 
 Usage:
-  python tools/audit_h3_prompt_craft.py <project-root> [--prompts prompts] [--json]
+  Invoked by tools/final_format.py as h3-craft; standalone:
+  python tools/h3_rules/craft.py <project-root> [--prompts prompts] [--json]
 
 Role (spec: AI does AI work, scripts do script work):
   Scripts decide ONLY fixed facts: timecode format, label uniqueness,

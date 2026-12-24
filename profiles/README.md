@@ -23,8 +23,9 @@
 ```bash
 python tools/workflow_profile.py list
 python tools/workflow_profile.py check --strict
-python -m pytest tests/test_workflow_profile.py tests/test_workflow_resolver.py -q
 ```
+
+> 仓库暂无对应的 pytest 文件；以 `workflow_profile.py check --strict` 与 `workflow_resolver.py validate-derived` 的只读输出为准。
 
 **Resolver（只读、确定性选择）**：
 ```bash

@@ -45,7 +45,7 @@ Commands (phase 3 — 项目阶段门禁，2026-12-11 统一入口收束):
 Rule: read-only by default. `tela setup ensure --yes` is the only download path inside this
 CLI (官方 Ref2VA 底模); engine-level installers `tools/setup_comfyui.py apply --confirmed`
 and `tools/setup_tela.py apply --confirmed` are separate scripts that require an explicit user
-confirmation flag. `upscale --execute` is the only engine-execution path in this CLI. No
+confirmation flag. Engine execution in this CLI is limited to `run` (via Runner) and `upscale --execute`. No
 background installs, no overwriting user files, never writes personal data into the skillpack repo.
 """
 from __future__ import annotations
