@@ -3,7 +3,7 @@
 > 一个参考来源一份，路径固定为 `reverse-engineering/<来源>.md`。
 > 这里只放「从这条视频里看到了什么、凭什么这么判断」；动作与分段不在此处定义——
 > 动作归 `master/motion-sequence.json`，分段与模式归 `master/transfer-plan.json`，
-> 身份映射归 `task/reference-map.json`，自检结论归 `task/transfer-master.md`。
+> 身份映射归 `task/reference-map.json`，自检结论归结构化回执与评审记录（不默认生成汇总母稿）。
 >
 > 填表纪律：每条事实标 `observed / uncertain / user_requested`；单通道证据标「推测」；
 > 无法确认的进缺口表，不进 H3 提示词。存在实质歧义时先问清；没有歧义可直接编译提示词。
