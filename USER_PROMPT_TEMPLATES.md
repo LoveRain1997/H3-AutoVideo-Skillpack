@@ -385,7 +385,6 @@ H3 字段族按实际模式读取，不把 Ref2VA 六段式强行套到所有模
 - task/reference-map.json
 - master/motion-sequence.json
 - master/transfer-plan.json
-- task/transfer-master.md
 
 五、派生提示词
 完整迁移方案完成后，再按实际生成能力和时长限制生成：

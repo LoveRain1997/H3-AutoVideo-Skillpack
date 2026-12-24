@@ -172,8 +172,8 @@
     },
     {
       "path": "USER_PROMPT_TEMPLATES.md",
-      "bytes": 23555,
-      "sha256": "968c2f6871e971f010d007f75e41615f0a152a4af28c012d8f6ea3a195f0609c"
+      "bytes": 23529,
+      "sha256": "51c074f6479de82c03df01c6017e0a465b1577bb1bdbbd8c68f5a7ad306f703d"
     },
     {
       "path": "VERSION.json",
@@ -397,8 +397,8 @@
     },
     {
       "path": "core/quality/deliverables.md",
-      "bytes": 10936,
-      "sha256": "837fac7909cd610ddc22cdbd762f8c693dc2931019e4f1625f44564619cbea84"
+      "bytes": 11111,
+      "sha256": "676273ccb1fbb94905ffb5eb3be62d75b3bc1c5c4662882962ebae0f5a64fe0c"
     },
     {
       "path": "core/quality/director-intent.md",
@@ -467,8 +467,8 @@
     },
     {
       "path": "core/quality/reference-authority.md",
-      "bytes": 19371,
-      "sha256": "20e321c6c49e90260b151c270431b7b23628b4159d81af24068ed6e3c3aa24e8"
+      "bytes": 20537,
+      "sha256": "1564a9a3f667d1f377974d3a015b50ab4c59c67e98393507dea0b542a256d4df"
     },
     {
       "path": "core/quality/review-prompt.md",
@@ -487,13 +487,13 @@
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
-      "bytes": 21692,
-      "sha256": "a732e6c347e9df67246db57698015a8add61432dee7240658c4ca7f4135972b4"
+      "bytes": 21661,
+      "sha256": "26fa5bc53c2247b111aaa61c886e9a6065d26d5f603b2ef2850f1cbf1513b6a4"
     },
     {
       "path": "core/quality/route-units.json",
-      "bytes": 30615,
-      "sha256": "d5129e70ca51a03023790bc41ec75863708097e82d40b60990b71d267e24b75a"
+      "bytes": 30244,
+      "sha256": "3ca14c1fa2e52ead703c7ec98bb0f6eedd2ec2edc972711778576e69ad2001d8"
     },
     {
       "path": "core/quality/route-validators.json",
@@ -842,8 +842,8 @@
     },
     {
       "path": "examples/motion-transfer/README.md",
-      "bytes": 3515,
-      "sha256": "673452686026dcd59b3202e65a8f703d196d5e93e0747bcae7ef4b029c64bf71"
+      "bytes": 3522,
+      "sha256": "4c2948da47b1839848b08ee1595a58460e901cd24558c60631cf0dc814578281"
     },
     {
       "path": "examples/motion-transfer/project.template.json",
@@ -857,8 +857,8 @@
     },
     {
       "path": "examples/motion-transfer/source-evidence.template.md",
-      "bytes": 2311,
-      "sha256": "ece526d04ed4686a49e2479ff2eba514b71354e92c8e59c71e94bc97f4c56395"
+      "bytes": 2348,
+      "sha256": "baee00a27f08ca038faa78dc6a5fc6adb4faf21d965852f37228806b6b360828"
     },
     {
       "path": "examples/motion-transfer/start.bat",
@@ -1882,8 +1882,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 18238,
-      "sha256": "8ad90781a9b898640605817f73e81d6d1bed5a0e2fda764d935c069074292eac"
+      "bytes": 18859,
+      "sha256": "f322d0fadc343c3acd6f46929078396b4ebfecba9362d05a0ddc78dfa840aa55"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
@@ -1902,13 +1902,13 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/references/foundations.md",
-      "bytes": 10998,
-      "sha256": "e827a00d23325828126e6dd051b765848716a4eaf104e43d12f1b7e094a38a4a"
+      "bytes": 11293,
+      "sha256": "a8ce0ea222d85cd9289a10f532aae281bd12c0a1eac1dc7f79fd97da1b3f516e"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
-      "bytes": 15763,
-      "sha256": "70a59de2eeb85ac737a073f62f7a54761a831f7808b4ee14e357116abb65fef3"
+      "bytes": 16210,
+      "sha256": "2fcf263bfe07fd281d34f0a2a8b50a1fd58293370cb3cf7bb44f0638d6bb17bf"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
@@ -2122,23 +2122,23 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 6260,
-      "sha256": "2d4baadeca9706822496663320b8eaed18cb1dabbc6638201d8287ce1c61ae04"
+      "bytes": 6920,
+      "sha256": "bb27ea1da34dab4ad0260ee790f97f8c785b2ce3d7a0ebbf53b84d2379bf5d8f"
     },
     {
       "path": "skills/video-reverse/references/motion-fidelity.md",
-      "bytes": 8941,
-      "sha256": "40f0d90323635eb3b391d09db67209dfbef92cb07f0b2037b5b1ee4c52664384"
+      "bytes": 9276,
+      "sha256": "ebd31ea3f43bc008e78e2cd3df0010dc5075c17cdf57e4740ba94748c8ff5421"
     },
     {
       "path": "skills/video-reverse/references/segmentation-and-prompts.md",
-      "bytes": 8505,
-      "sha256": "cd49ac4ce34806311cf7edebbb507e07c9a99bc6ba7f3e2b4afedd009300e642"
+      "bytes": 9553,
+      "sha256": "6219f84903467f94410d26063a520dbd412207348ca04c472b0cd8b7e99da358"
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
-      "bytes": 12335,
-      "sha256": "d6d1a856f33966b5c5a55b9bf67abb2679623dd2a18cff1ad64d68a8e878d08d"
+      "bytes": 14933,
+      "sha256": "c831ab3540d5c563673f05c3573509b5e2c446ead2440c1de0b7d1864999f612"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",

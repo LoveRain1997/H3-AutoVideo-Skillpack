@@ -93,7 +93,6 @@
 | `task/reference-map.json`（目标人物映射，左右身份全片锁定） | 评审投喂包、提示词引用 |
 | `master/motion-sequence.json`（动作序列唯一源） | 迁移校验器、`master/transfer-plan.json` 引用 |
 | `master/transfer-plan.json`（模式与分段计划，`segments` 在这里） | 迁移校验器 |
-| `task/transfer-master.md`（统一迁移母稿） | 母稿校验、批次校验 |
 | `prompts/segNN.md` | 批次校验、H3 审计、runner |
 | `task/prompt-audit.md`（G1/G2/G3 审核回执；`task/art-review.md` 是艺术评审，两者不能合并） | `check_deliverables.py`、build |
 | `task/art-review.md`（评审会话写） | 导演按回执修改 |
@@ -105,6 +104,8 @@
 ### 不产出
 
 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json`、反推中文报告、onset 表单独落盘。这些内容分别归入 `reverse-engineering/`（证据）、`master/motion-sequence.json`（动作）、`master/transfer-plan.json`（分段与段末交接）。
+
+`task/transfer-master.md` 不再默认生成：动作、迁移决策、分段与参考权责分别由现有结构化权威承载；如用户明确需要人类可读汇总，可按需从这些权威派生只读报告，不作为校验输入或第二权威。
 
 ---
 
