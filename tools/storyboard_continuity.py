@@ -88,7 +88,26 @@ def shot_numbers(scene, explicit=None):
 def shot_moments(scene, shot):
     """Compiled action-moment rows of one Shot, by Scene clock then id."""
     ap = scene.get("action_previsualization")
-    rows = (ap.get("moments") if isinstance(ap, dict) else None) or []
+    if not isinstance(ap, dict):
+        return []
+    status = ap.get("status")
+    if status is None:
+        legacy = ap.get("required")
+        if legacy is True:
+            status = "required"
+        elif legacy is False:
+            return []
+        elif ap.get("moments"):
+            raise ValueError(f"{scene.get('id')}: action_previsualization missing status")
+        else:
+            return []
+    if status == "not_required":
+        return []
+    if status == "unresolved":
+        raise ValueError(f"{scene.get('id')}: action_previsualization status is unresolved")
+    if status != "required":
+        raise ValueError(f"{scene.get('id')}: invalid action_previsualization status {status!r}")
+    rows = ap.get("moments") or []
     out = []
     for row in rows:
         if not isinstance(row, dict) or not row.get("id"):

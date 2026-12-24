@@ -168,6 +168,21 @@ def state_errors(scene):
         ap = shot.get("action_previsualization")
         if not isinstance(ap, dict):
             continue
+        status = ap.get("status")
+        if status is None:
+            legacy = ap.get("required")
+            status = "required" if legacy is True else "not_required" if legacy is False else None
+        where = f"{sid}/{shot.get('shot_id')}"
+        if status == "not_required":
+            continue
+        if status == "unresolved":
+            fail(where, "E_ACTION_PREVIS_UNRESOLVED: action_previsualization.status=unresolved; "
+                        "resolve the decision before compile/generate")
+            continue
+        if status != "required":
+            fail(where, f"E_ACTION_PREVIS_STATUS: action_previsualization.status must be "
+                        f"required / not_required / unresolved, got {status!r}")
+            continue
         moments = [m for m in (ap.get("moments") or []) if isinstance(m, dict) and m.get("id")]
         by_id = {str(m["id"]): m for m in moments}
         edges = {}

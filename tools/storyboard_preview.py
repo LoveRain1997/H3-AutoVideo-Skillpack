@@ -35,6 +35,7 @@ RATIOS = {"1:1": "1:1 (Square)", "3:2": "3:2 (Photo)", "4:3": "4:3 (Standard)",
 MIN_PREVIEW_SIDE = 256
 APPROVED_PATH = Path("task") / "storyboard-preview.json"
 DANCE_PREVIEW_POLICIES = ("required",)
+ACTION_PREVIS_STATUSES = ("required", "not_required", "unresolved")
 ACTION_MOMENT_PREFIX = "action:"
 ACTION_REF_ROLE = "action_storyboard"
 MAX_ACTION_PANELS = 9
@@ -57,6 +58,54 @@ def _still_brief_section(name):
 
 def _is_action_moment(moment):
     return isinstance(moment, str) and moment.startswith(ACTION_MOMENT_PREFIX)
+
+
+def action_previs_status(ap, where="action_previsualization", *, allow_legacy=True,
+                         block_unresolved=True):
+    """Validate the director's action-previsualization decision state.
+
+    Facts only: required/not_required/unresolved plus a non-empty reason. Legacy
+    boolean ``required`` is accepted only when ``status`` is absent, and is
+    normalized to the same three-state semantics. No keyword or complexity
+    judgement happens here.
+    """
+    if not isinstance(ap, dict):
+        return None
+    status = ap.get("status")
+    if status is None and allow_legacy:
+        legacy = ap.get("required")
+        if legacy is True:
+            status = "required"
+        elif legacy is False:
+            status = "not_required"
+    if status not in ACTION_PREVIS_STATUSES:
+        raise ValueError(
+            f"{where}: action_previsualization.status must be one of "
+            + " / ".join(ACTION_PREVIS_STATUSES) + f"; got {status!r}")
+    reason = str(ap.get("reason") or "").strip()
+    if not reason:
+        raise ValueError(f"{where}: action_previsualization.reason is required "
+                         f"for status={status}")
+    if status == "unresolved":
+        if block_unresolved:
+            raise ValueError(
+                f"{where}: action_previsualization.status=unresolved; resolve the "
+                "decision before storyboard preview/compile/generate")
+        return status
+    if status == "not_required":
+        if ap.get("moments"):
+            raise ValueError(
+                f"{where}: action_previsualization.status=not_required must not "
+                "declare moments")
+        if ap.get("delivery"):
+            raise ValueError(
+                f"{where}: action_previsualization.status=not_required must not "
+                "declare delivery")
+        return status
+    if not ap.get("moments"):
+        raise ValueError(
+            f"{where}: action_previsualization.status=required requires moments")
+    return status
 
 
 def _action_identity(moment):
@@ -111,6 +160,9 @@ def action_moments(scene, shot=None):
     """
     ap = scene.get("action_previsualization")
     if not isinstance(ap, dict):
+        return []
+    status = action_previs_status(ap, f"{scene.get('id')}: action_previsualization")
+    if status != "required":
         return []
     delivery = ap.get("delivery") if isinstance(ap.get("delivery"), dict) else {}
     out = []
@@ -431,6 +483,17 @@ def _plan_ref_files(root, unit_ids):
     return files
 
 
+def _preview_required_action_previs(ap, where):
+    """Keep only a validated required decision; not_required drops, unresolved raises."""
+    status = action_previs_status(ap, where)
+    if status != "required":
+        return None
+    out = copy.deepcopy(ap)
+    out["status"] = "required"
+    out["required"] = True
+    return out
+
+
 def _plan_preview_scene(scene_id, refs, shots, job=None, segment=None, *, extra_moments=None):
     scene = {"id": str(scene_id), "prompt": "", "_preview_plan_only": True,
              "ref_files": list(refs or [])}
@@ -442,10 +505,15 @@ def _plan_preview_scene(scene_id, refs, shots, job=None, segment=None, *, extra_
             value = job.get(key)
         elif isinstance(segment, dict) and segment.get(key) is not None:
             value = segment.get(key)
+        if key == "action_previsualization" and value is not None:
+            value = _preview_required_action_previs(value, f"scene {scene_id}: action_previsualization")
         if value is not None:
-            scene[key] = copy.deepcopy(value)
+            scene[key] = value if key == "action_previsualization" else copy.deepcopy(value)
     if extra_moments:
-        scene["action_previsualization"] = {"delivery": {}, "moments": copy.deepcopy(extra_moments)}
+        scene["action_previsualization"] = {
+            "status": "required", "required": True,
+            "reason": "director_declared_action_moments",
+            "delivery": {}, "moments": copy.deepcopy(extra_moments)}
     return scene
 
 
@@ -484,7 +552,11 @@ def plan_preview_project(root):
             if job.get("legacy_single_job") and scene.get("action_previsualization") is None:
                 comp_seg = comp_segs.get(str(seg.get("id")) or "") or {}
                 if comp_seg.get("action_previsualization") is not None:
-                    scene["action_previsualization"] = copy.deepcopy(comp_seg["action_previsualization"])
+                    normalized = _preview_required_action_previs(
+                        comp_seg["action_previsualization"],
+                        f"scene {job['id']} (composition): action_previsualization")
+                    if normalized is not None:
+                        scene["action_previsualization"] = normalized
             scene["seconds"] = job.get("seconds")
             scene["ref_files"] = _plan_ref_files(root, (job["id"], job.get("segment_id")))
             scenes.append(scene)
@@ -511,11 +583,18 @@ def plan_preview_project(root):
                 if not order and job.get("shot_id") in shots_by_id:
                     order = [job.get("shot_id")]
                 moments = []
+                reasons = []
                 for local_no, sid in enumerate(order, 1):
                     shot = shots_by_id[sid]
                     ap = shot.get("action_previsualization") if isinstance(shot, dict) else None
                     if not isinstance(ap, dict):
                         continue
+                    where = (f"drama {p_scene.get('scene_id')}/{sid}: "
+                             "action_previsualization")
+                    status = action_previs_status(ap, where)
+                    if status != "required":
+                        continue
+                    reasons.append(str(ap.get("reason") or "").strip())
                     for m in ap.get("moments") or []:
                         if isinstance(m, dict) and m.get("id"):
                             item = copy.deepcopy(m)
@@ -523,7 +602,10 @@ def plan_preview_project(root):
                             moments.append(item)
                 scene = _plan_preview_scene(jid, _plan_ref_files(root, (jid,)), max(1, len(order)), job=job)
                 if moments:
-                    scene["action_previsualization"] = {"delivery": {}, "moments": moments}
+                    scene["action_previsualization"] = {
+                        "status": "required", "required": True,
+                        "reason": "; ".join(dict.fromkeys(reasons)) or "director_declared_action_moments",
+                        "delivery": {}, "moments": moments}
                 scenes.append(scene)
         project["mode"] = "drama"
         project["scenes"] = scenes
@@ -3338,6 +3420,10 @@ def _needs_action_input(scene):
     ap = scene.get("action_previsualization")
     if not isinstance(ap, dict):
         return False
+    status = action_previs_status(ap, f"{scene.get('id')}: action_previsualization",
+                                  block_unresolved=False)
+    if status != "required":
+        return False
     delivery = ap.get("delivery") if isinstance(ap.get("delivery"), dict) else {}
     for m in ap.get("moments") or []:
         if not isinstance(m, dict):
@@ -3352,6 +3438,10 @@ def _required_action_moments(scene):
     """Required action moments as {shot: {moment_id: declared_control}} from action_previsualization."""
     ap = scene.get("action_previsualization")
     if not isinstance(ap, dict):
+        return {}
+    status = action_previs_status(ap, f"{scene.get('id')}: action_previsualization",
+                                  block_unresolved=False)
+    if status != "required":
         return {}
     delivery = ap.get("delivery") if isinstance(ap.get("delivery"), dict) else {}
     out = {}

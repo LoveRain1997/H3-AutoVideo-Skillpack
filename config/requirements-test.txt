@@ -4,3 +4,5 @@ Pillow>=10
 cryptography>=41
 numpy>=1.26
 scipy>=1.11
+# Dialogue audio audit uses pinyin to accept homophone transcripts at line end.
+pypinyin>=0.50

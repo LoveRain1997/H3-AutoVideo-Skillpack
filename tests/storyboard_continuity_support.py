@@ -69,7 +69,7 @@ def shot(sid, start, end, moments=None, continuity=None):
            "scene_start": start, "scene_end": end}
     if moments:
         row["action_previsualization"] = {
-            "required": True, "reason": "complex_weapon_combat", "moments": moments,
+            "status": "required", "reason": "complex_weapon_combat", "moments": moments,
             "delivery": {"control": "storyboard_panels", "required_model_input": True}}
     if continuity:
         row["visual_continuity"] = continuity

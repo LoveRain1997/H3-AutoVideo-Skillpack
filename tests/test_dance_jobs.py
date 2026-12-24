@@ -77,7 +77,7 @@ class DanceJobPartitionTests(unittest.TestCase):
 
     def test_segment_level_action_previsualization_must_move_to_job(self):
         doc = board(JOBS)
-        doc["segments"][0]["action_previsualization"] = {"required": True}
+        doc["segments"][0]["action_previsualization"] = {"status": "required", "reason": "test"}
         with self.assertRaisesRegex(dance_jobs.DanceJobsError, "下沉到具体 jobs"):
             dance_jobs.jobs_for_storyboard(doc)
 

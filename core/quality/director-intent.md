@@ -182,6 +182,6 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 
 - **三层分离**：专业知识是横向能力（按当前问题检索），业务路线是纵向任务所有者（dance / drama / motion_transfer / galgame），引擎能力是执行事实；三者不可混用。武打、特效、特摄、机甲只是专业导演路线，不另建平行 Runner、母稿或状态计划。
 - **业务适配**：Dance/MV 沿用唯一源链，MV 是 Dance 的复合导演意图（允许叙事、亮相、情绪段、道具与特效），歌词/音乐只驱动节奏与表演，不自动改场景昼夜或生成魔法；Drama 复杂动作事件关联既有 blocking/camera/sound 轨，场景母图与镜头构图分离；Motion Transfer 的源视频按源时间抽帧、保留源→目标时间映射，优先复用真实抽帧，不把抽帧宫格冒充精确姿态控制；Galgame 状态按事件/分支作用域登记，不把未选分支状态带进当前分支，静态立绘不强制动作分镜。
-- **Hero 与动作风险独立**：Hero 是叙事/表演记忆点，不等于高难动作，也不等于预演采样模式 `hero`；视觉重要性、动作风险、参考控制需求分别判断。动作时刻是否必须预演复用现有 `action_previsualization` 的三态：`required`（最小充分参考 + 交付控制）、`not_required`（不写 `action_previsualization`，留简短理由）、`unresolved`（尚未决定，必须在正式编译前解决）。不设固定关键帧或宫格数量；`unresolved` 不得进入提示词编译或视频生成；`keyframe_shots` 独立决定哪些静帧升级为 H3 参考。
+- **Hero 与动作风险独立**：Hero 是叙事/表演记忆点，不等于高难动作，也不等于预演采样模式 `hero`；视觉重要性、动作风险、参考控制需求分别判断。动作时刻是否必须预演复用现有 `action_previsualization` 的显式三态：`status: "required"`（写 `reason`、最小充分 `moments[]` 与 `delivery`）、`status: "not_required"`（写 `reason`，不得带 `moments`/`delivery`）、`status: "unresolved"`（尚未决定，阻断正式编译/生成；必须先改成 required 或 not_required）。不写该字段表示导演未声明动作预演，不等同于 `not_required`。不设固定关键帧或宫格数量；`keyframe_shots` 独立决定哪些静帧升级为 H3 参考。
 - **动作预演计划**：`action_previsualization.moments[]` 可含 `state_ref`（Scene 状态快照）、`camera_ref`（Scene 相机事件）与 `depends_on[{moment_id, inherit[]}]`。依赖拒绝循环/未来依赖/未知 ID；`inherit` 只列动态维度（pose / blocking / equipment / damage / environment / camera），永久身份锚点每次单独传入。景别与镜头运动由现有摄影导演负责；脚本只验结构、时间与引用，不按关键词判复杂度。
 - **失效传播按依赖**：上游选图或某节点状态变化只使依赖它的后继及相关 Job 失效，不要求整片重生成；已批准动作参考仍是软参考，不承诺模型逐格复现，精确帧级顿帧/冲击帧只在成片后编辑。

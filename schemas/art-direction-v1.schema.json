@@ -4,27 +4,29 @@
   "title": "Art Direction (Visual Directing Treatment for the whole dance work)",
   "description": "The director's conception of the whole MV, written before movement and camera design. It defines direction for the whole work; dance-composition.json holds the body, storyboard.json holds the shot timeline. Factual constraints (identity, audio slices, workflow capabilities) live in their own registries. Existing fields stay valid; the optional fields below make this a full directing treatment and are expected on new work.",
   "type": "object",
-  "required": ["schema", "unit", "core_emotion", "remembered_image", "development", "high_points", "breathing_points", "camera_language", "boundary_intent"],
+  "required": ["schema", "unit", "core_emotion", "remembered_image", "camera_language", "boundary_intent"],
   "properties": {
     "schema": {"const": "art-direction/v1"},
     "director_intent": {"$ref": "director-intent-v1.schema.json"},
     "unit": {"type": "string", "description": "whole music work identifier"},
     "core_emotion": {"type": "string", "minLength": 10, "description": "what this song/work is emotionally about"},
     "remembered_image": {"type": "string", "minLength": 10, "description": "the visual image the audience should remember"},
-    "development": {"type": "string", "minLength": 10, "description": "how the work moves from restraint to release"},
+    "development": {"type": "string", "minLength": 10, "description": "作品如何展开或保持：可采用发展弧线，也可选择静止、重复、回环或反高潮；不是每部作品都必须从克制走向释放"},
     "high_points": {
-      "type": "array", "minItems": 1,
+      "type": "array",
+      "description": "可选：导演选择让观众记住的强调/高点。纯舞、慢板、静止、反高潮或回环作品可以省略或为空，不强制每段或每片有峰值。",
       "items": {
         "type": "object",
         "required": ["segment", "reason"],
         "properties": {
           "segment": {"type": "string"},
-          "reason": {"type": "string", "minLength": 8, "description": "why this position earns a high point"}
+          "reason": {"type": "string", "minLength": 8, "description": "why this position earns emphasis (if any)"}
         }
       }
     },
     "breathing_points": {
-      "type": "array", "minItems": 1,
+      "type": "array",
+      "description": "可选：有艺术意义的留白、呼吸或静止位置；不强制存在，也不要求每段都有。",
       "items": {
         "type": "object",
         "required": ["segment", "purpose"],
@@ -80,7 +82,7 @@
     "visual_motif": {"type": "string", "minLength": 10, "description": "哪些人物动作、构图或视觉元素贯穿全片"},
     "music_dramaturgy": {"type": "string", "minLength": 10, "description": "音乐段落与视觉发展的对应；音乐时间点是证据，不是逐拍切镜的要求"},
     "spatial_design": {"type": "string", "minLength": 10, "description": "人物位置、空间层次、人物与环境及摄影机的关系"},
-    "choreographic_arc": {"type": "string", "minLength": 10, "description": "身体动作如何从开场发展到高潮及收束"},
+    "choreographic_arc": {"type": "string", "minLength": 10, "description": "身体动作如何展开、保持与回归；可采用发展弧线，也可静止、重复、回环或反高潮，不强制高潮与收束"},
     "cinematic_grammar": {"type": "string", "minLength": 10, "description": "全片的景别、视角、焦点、焦距特性、前景与构图语言"},
     "editing_grammar": {"type": "string", "minLength": 10, "description": "镜头变化的逻辑、切点理由、视觉呼吸、遮挡揭示与段间连续"},
     "hero_visuals": {
@@ -107,7 +109,7 @@
       "required": ["policy", "reason"],
       "additionalProperties": false,
       "properties": {
-        "policy": {"const": "required", "description": "视觉分镜覆盖是正式导演流程，不再接受 none/advisory 跳过。"},
+        "policy": {"const": "required", "description": "全片视觉分镜（线稿覆盖全部计划 Shot）策略，是正式导演流程，不接受 none/advisory 跳过。它与动作预演三态 action_previsualization.status 独立：全片线稿覆盖不等于每个镜头都必须做动作预演。"},
         "reason": {"type": "string", "minLength": 8, "description": "说明本片视觉分镜的导演关注点（构图、表演、连续性、节奏等）"},
         "keyframe_shots": {
           "type": "array",

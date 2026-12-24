@@ -1952,21 +1952,28 @@
         "action_previsualization": {
           "type": "object",
           "additionalProperties": false,
-          "description": "复杂动作镜头的关键状态动作分镜需求（可选）。三态口径：required=true 且 moments 非空；not_required 不写本字段并留简短理由；unresolved 先解决，不得进入编译/生成。导演声明 required 后，storyboard preview 必须为该 Shot 的每个 moment 生成真实静态图并合成纯图动作宫格；delivery.required_model_input=true 时，该 Job 最终 build 必须把已批准的动作宫格登记为 action_storyboard 参考并进入实际 Picture 输入槽。普通文戏不写此字段，不设固定关键帧或宫格数量。",
+          "description": "复杂动作镜头的关键状态动作分镜决策（可选）。显式三态：status=required 时 moments 非空并写 delivery（required_model_input=true）；status=not_required 时只写 reason，不写 moments/delivery；status=unresolved 表示尚未决定，阻断正式编译/生成。缺失字段表示导演未声明该字段（普通镜头），不混同为 not_required。导演声明 required 后，storyboard preview 必须为该 Shot 的每个 moment 生成真实静态图并合成纯图动作宫格；delivery.required_model_input=true 时，该 Job 最终 build 必须把已批准的动作宫格登记为 action_storyboard 参考并进入实际 Picture 输入槽。普通文戏不写此字段，不设固定关键帧或宫格数量。",
           "required": [
-            "required",
-            "reason",
-            "moments"
+            "status",
+            "reason"
           ],
           "properties": {
+            "status": {
+              "enum": [
+                "required",
+                "not_required",
+                "unresolved"
+              ],
+              "description": "导演对动作预演的三态决策：required=需要最小充分动作预演；not_required=明确判断不需要（必须写 reason，不得带 moments/delivery）；unresolved=尚未决定，必须在正式编译前解决，不得进入编译/生成。"
+            },
             "required": {
               "type": "boolean",
-              "description": "true = 本 Shot 属于复杂动作（兵器交锋/群战/机甲近身战/变身合体/大规模魔法/复杂爆炸等），必须完成动作关键状态预演。"
+              "description": "仅旧工程兼容镜像字段（已弃用）；新数据只写 status。若提供，必须与 status 一致。"
             },
             "reason": {
               "type": "string",
               "minLength": 1,
-              "description": "导演给出的理由/动作类型（如 complex_weapon_combat / mecha_melee / transformation / mass_magic）；脚本只检查非空，不按关键词判断复杂度。"
+              "description": "导演给出的决策理由/动作类型（如 complex_weapon_combat / mecha_melee / transformation / 静态构图无需动作预演）；脚本只检查非空，不按关键词判断复杂度。"
             },
             "moments": {
               "type": "array",
@@ -2090,17 +2097,24 @@
           "allOf": [
             {
               "if": {
+                "required": [
+                  "status"
+                ],
                 "properties": {
-                  "required": {
-                    "const": true
+                  "status": {
+                    "const": "required"
                   }
                 }
               },
               "then": {
                 "required": [
+                  "moments",
                   "delivery"
                 ],
                 "properties": {
+                  "required": {
+                    "const": true
+                  },
                   "moments": {
                     "minItems": 1
                   },
@@ -2111,6 +2125,60 @@
                       }
                     }
                   }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "const": "not_required"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "required": {
+                    "const": false
+                  },
+                  "moments": {
+                    "maxItems": 0
+                  }
+                },
+                "not": {
+                  "required": [
+                    "delivery"
+                  ]
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "const": "unresolved"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "required": {
+                    "const": false
+                  },
+                  "moments": {
+                    "maxItems": 0
+                  }
+                },
+                "not": {
+                  "required": [
+                    "delivery"
+                  ]
                 }
               }
             }

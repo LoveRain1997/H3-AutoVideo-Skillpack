@@ -44,7 +44,7 @@ def sha(path):
 
 def action_plan(moments):
     return {
-        "required": True,
+        "status": "required",
         "reason": "complex_weapon_combat",
         "moments": moments,
         "delivery": {"control": "storyboard_panels", "required_model_input": True},
@@ -75,7 +75,7 @@ def make_project(root, with_plan=True):
             "id": "S01",
             "ref_files": ["assets/set.png", "assets/hero.png"],
             "action_previsualization": {
-                "required": True, "reason": "complex_weapon_combat",
+                "status": "required", "reason": "complex_weapon_combat",
                 "delivery": {"control": "storyboard_panels", "required_model_input": True},
                 "moments": [
                     {"id": "A01", "shot": 2, "scene_time": 0.5, "job_local_time": 0.5,
@@ -137,6 +137,7 @@ class BuildActionPrevisualizationTests(unittest.TestCase):
                                     ])}}
         jb = {"shot_refs": ["SH1", "SH2"]}
         ap = self.b._job_action_previsualization(jb, shots, "J01", 2.0, 4.0)
+        self.assertEqual(ap["status"], "required")
         self.assertTrue(ap["required"])
         self.assertEqual([m["id"] for m in ap["moments"]], ["A01", "A02"])
         self.assertEqual(ap["moments"][0]["shot"], 2)
@@ -193,6 +194,33 @@ class BuildActionPrevisualizationTests(unittest.TestCase):
         ap = self.b._job_action_previsualization({"shot_refs": ["SH1"]}, shots, "J01", 0.0, 5.0)
         self.assertEqual(len(ap["moments"]), 12)
         self.assertEqual([m["id"] for m in ap["moments"]], [f"A{i:02d}" for i in range(12)])
+
+    def test_job_action_previsualization_explicit_tri_state(self):
+        jb = {"shot_refs": ["SH1"]}
+        not_required = {"SH1": {"action_previsualization": {
+            "status": "not_required", "reason": "静态构图无需动作预演"}}}
+        self.assertIsNone(self.b._job_action_previsualization(jb, not_required, "J01", 0.0, 5.0))
+
+        unresolved = {"SH1": {"action_previsualization": {
+            "status": "unresolved", "reason": "待导演决定是否预演"}}}
+        with self.assertRaisesRegex(self.b.BuildError, "unresolved"):
+            self.b._job_action_previsualization(jb, unresolved, "J01", 0.0, 5.0)
+
+        missing_reason = {"SH1": {"action_previsualization": {"status": "not_required"}}}
+        with self.assertRaisesRegex(self.b.BuildError, "reason"):
+            self.b._job_action_previsualization(jb, missing_reason, "J01", 0.0, 5.0)
+
+        bad_false = {"SH1": {"action_previsualization": {
+            "required": False, "reason": "旧布尔值", "moments": BASE_MOMENTS}}}
+        with self.assertRaisesRegex(self.b.BuildError, "not_required"):
+            self.b._job_action_previsualization(jb, bad_false, "J01", 0.0, 5.0)
+
+        bad_required = {"SH1": {"action_previsualization": {
+            "status": "required", "reason": "complex_weapon_combat",
+            "moments": BASE_MOMENTS,
+            "delivery": {"control": "storyboard_panels", "required_model_input": False}}}}
+        with self.assertRaisesRegex(self.b.BuildError, "required_model_input"):
+            self.b._job_action_previsualization(jb, bad_required, "J01", 0.0, 5.0)
 
     def test_identity_slot_order_and_director_scope(self):
         import drama_binding
@@ -256,28 +284,46 @@ class BuildActionPrevisualizationTests(unittest.TestCase):
 
 class ActionMomentDagTests(unittest.TestCase):
     def test_action_moments_topological_order_and_rejections(self):
-        scene = {"id": "S01", "action_previsualization": {"moments": [
+        def ap(moments):
+            return {"status": "required", "reason": "complex_weapon_combat", "moments": moments}
+
+        scene = {"id": "S01", "action_previsualization": ap([
             {"id": "B", "shot": 1, "scene_time": 1.0, "purpose": "impact_reaction",
              "depends_on": [{"moment_id": "A", "inherit": ["pose"]}]},
             {"id": "A", "shot": 1, "scene_time": 1.0, "purpose": "preparation"},
-        ]}}
+        ])}
         rows = sp.action_moments(scene, 1)
         self.assertEqual([r["id"] for r in rows], ["A", "B"])
         self.assertEqual(rows[1]["depends_on"], [{"moment_id": "A", "inherit": ["pose"]}])
-        cycle = {"id": "S01", "action_previsualization": {"moments": [
+        cycle = {"id": "S01", "action_previsualization": ap([
             {"id": "A", "shot": 1, "scene_time": 1.0, "purpose": "preparation",
              "depends_on": [{"moment_id": "B"}]},
             {"id": "B", "shot": 1, "scene_time": 1.0, "purpose": "impact_reaction",
              "depends_on": [{"moment_id": "A"}]},
-        ]}}
+        ])}
         with self.assertRaisesRegex(ValueError, "cycle"):
             sp.action_moments(cycle, 1)
-        unknown = {"id": "S01", "action_previsualization": {"moments": [
+        unknown = {"id": "S01", "action_previsualization": ap([
             {"id": "A", "shot": 1, "scene_time": 1.0, "purpose": "preparation",
              "depends_on": [{"moment_id": "Z"}]},
-        ]}}
+        ])}
         with self.assertRaisesRegex(ValueError, "unknown moment"):
             sp.action_moments(unknown, 1)
+
+    def test_action_previsualization_tri_state_controls_moments(self):
+        moments = [{"id": "A", "shot": 1, "scene_time": 1.0, "purpose": "preparation"}]
+        not_required = {"id": "S01", "action_previsualization": {
+            "status": "not_required", "reason": "static_framing_no_action_previsualization"}}
+        self.assertEqual(sp.action_moments(not_required, 1), [])
+        unresolved = {"id": "S01", "action_previsualization": {
+            "status": "unresolved", "reason": "director_not_decided_yet"}}
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            sp.action_moments(unresolved, 1)
+        # A boolean false plus moments is not a valid way to suppress previsualization.
+        bad_not_required = {"id": "S01", "action_previsualization": {
+            "status": "not_required", "reason": "static", "moments": moments}}
+        with self.assertRaisesRegex(ValueError, "not_required"):
+            sp.action_moments(bad_not_required, 1)
 
     def test_strip_action_ref_keeps_same_line_visual_semantics(self):
         # R06: only the structured <ActionRef:...> token is filtered, never the whole line.
@@ -447,7 +493,7 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             # S02 may not borrow S01's approved montage even though its hash is in the receipt.
             s02 = {"id": "S02", "ref_files": ["assets/set.png", "assets/hero.png", plate_rel],
                    "action_previsualization": {
-                       "required": True, "reason": "complex_contact",
+                       "status": "required", "reason": "complex_contact",
                        "delivery": {"control": "storyboard_panels", "required_model_input": True},
                        "moments": [{"id": "B01", "shot": 1, "scene_time": 0.4, "job_local_time": 0.4,
                                     "purpose": "weapon_contact",
@@ -716,6 +762,9 @@ class SchemaTests(unittest.TestCase):
         shot_props = plan_schema["definitions"]["shot"]["properties"]
         self.assertIn("action_previsualization", shot_props)
         ap = shot_props["action_previsualization"]
+        self.assertEqual(set(ap["required"]), {"status", "reason"})
+        self.assertEqual(set(ap["properties"]["status"]["enum"]),
+                         {"required", "not_required", "unresolved"})
         self.assertIn("moments", ap["properties"])
         # 动作节点不限数量；九格只是单张动作宫格的面板上限（pack 超九格拆多张）。
         self.assertNotIn("maxItems", ap["properties"]["moments"])
@@ -755,6 +804,8 @@ class SchemaTests(unittest.TestCase):
                         <= set(load_build_module().ACTION_PREVIS_PURPOSES))
         seg = json.loads((REPO / "schemas/segment-plan.schema.json").read_text(encoding="utf-8"))
         seg_ap = seg["properties"]["segments"]["items"]["properties"]["action_previsualization"]
+        self.assertEqual(set(seg_ap["required"]), {"status", "reason"})
+        self.assertIn("moments", seg_ap["properties"])
         self.assertNotIn("maxItems", seg_ap["properties"]["moments"])
         self.assertIn("九格", seg_ap["properties"]["moments"]["description"])
         self.assertIn("depends_on", seg_ap["properties"]["moments"]["items"]["properties"])

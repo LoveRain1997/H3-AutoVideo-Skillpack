@@ -53,19 +53,27 @@
      },
      "action_previsualization": {
       "type": "object",
-      "description": "可选：跨业务共享动作预演合同（dance / motion_transfer 等 Scene 级）。导演声明 required/moments[]（id、shot、scene_time、purpose，可选 state_ref/camera_ref/depends_on[{moment_id, inherit[]}]）与 delivery{control,required_model_input}；构建期按同一规则校验并写入 project.json。普通镜头不写此字段。",
+      "description": "可选：跨业务共享动作预演合同（dance / motion_transfer 等 Scene 级）。显式三态：status=required 时 moments 非空并写 delivery（required_model_input=true）；status=not_required 时只写 reason，不写 moments/delivery；status=unresolved 表示尚未决定，阻断正式编译/生成。缺失字段表示导演未声明，不等同于 not_required。普通镜头不写此字段。",
       "required": [
-       "required",
-       "reason",
-       "moments",
-       "delivery"
+       "status",
+       "reason"
       ],
       "properties": {
+       "status": {
+        "enum": [
+         "required",
+         "not_required",
+         "unresolved"
+        ],
+        "description": "导演对动作预演的三态决策；unresolved 必须在正式编译前解决。"
+       },
        "required": {
-        "type": "boolean"
+        "type": "boolean",
+        "description": "仅旧工程兼容镜像字段（已弃用）；若提供必须与 status 一致。"
        },
        "reason": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1
        },
        "moments": {
         "type": "array",
@@ -149,7 +157,96 @@
          }
         }
        }
-      }
+      },
+      "allOf": [
+       {
+        "if": {
+         "required": [
+          "status"
+         ],
+         "properties": {
+          "status": {
+           "const": "required"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "moments",
+          "delivery"
+         ],
+         "properties": {
+          "required": {
+           "const": true
+          },
+          "moments": {
+           "minItems": 1
+          },
+          "delivery": {
+           "properties": {
+            "required_model_input": {
+             "const": true
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "status"
+         ],
+         "properties": {
+          "status": {
+           "const": "not_required"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "required": {
+           "const": false
+          },
+          "moments": {
+           "maxItems": 0
+          }
+         },
+         "not": {
+          "required": [
+           "delivery"
+          ]
+         }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "status"
+         ],
+         "properties": {
+          "status": {
+           "const": "unresolved"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "required": {
+           "const": false
+          },
+          "moments": {
+           "maxItems": 0
+          }
+         },
+         "not": {
+          "required": [
+           "delivery"
+          ]
+         }
+        }
+       }
+      ]
      }
     }
    }

@@ -554,7 +554,7 @@ class PipelineTests(unittest.TestCase):
         project = self.chain()
         project["scenes"][0]["prompt"] = "detailed_description:\n[Shot 1] Hero waits.\n[Shot 2] Hero strikes.\n"
         project["scenes"][0]["action_previsualization"] = {
-            "required": True, "reason": "complex_weapon_combat",
+            "status": "required", "reason": "complex_weapon_combat",
             "delivery": {"control": "storyboard_panels", "required_model_input": True},
             "moments": [{"id": "A01", "shot": 2, "scene_time": 0.5, "purpose": "preparation"}]}
         write_project(self.root, project)

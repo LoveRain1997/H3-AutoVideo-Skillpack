@@ -98,7 +98,7 @@ class ContinuityModuleTests(unittest.TestCase):
         self.assertTrue(errors[0].startswith("E_VISUAL_DEPENDENCY_CYCLE: 视觉依赖成环"))
 
     def test_t09_t10_future_action_moment_blocked_but_flashback_allowed(self):
-        future = [{"id": "S01", "prompt": "detailed_description:\n[Shot 1] a\n", "action_previsualization": {"moments": [
+        future = [{"id": "S01", "prompt": "detailed_description:\n[Shot 1] a\n", "action_previsualization": {"status": "required", "reason": "complex_weapon_combat", "moments": [
             {"id": "A01", "shot": 1, "scene_time": 1.0, "depends_on": [{"moment_id": "A02", "inherit": ["pose"]}]},
             {"id": "A02", "shot": 1, "scene_time": 2.0}]}}]
         with self.assertRaises(sc.ContinuityDependencyError) as caught:
