@@ -71,6 +71,29 @@ class CacheMetricsParallelTests(unittest.TestCase):
                 self.assertNotIn("seg-old.mp3", z.namelist())
             self.assertTrue((out / "seg-old.mp3").is_file())
 
+    def test_cut_in_task_audio_cuts_registers_canonical_manifest(self):
+        import shutil
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("requires ffmpeg and ffprobe")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "task" / "audio_cuts"
+            (root / "a.srt").write_text("1\n00:00:01,000 --> 00:00:04,000\nfirst\n\n"
+                                        "2\n00:00:14,000 --> 00:00:17,000\nsecond\n", encoding="utf-8")
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=400:duration=24",
+                            root / "audio.wav"], check=True)
+            proc = subprocess.run([sys.executable, "-X", "utf8", "-B",
+                                   REPO / "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
+                                   "--audio", root / "audio.wav", "--srt", root / "a.srt",
+                                   "--bpm", "120", "--first-beat", "0", "--outdir", out],
+                                  capture_output=True, encoding="utf8")
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            local = out / "cuts_manifest.json"
+            canonical = root / "task" / "cuts_manifest.json"
+            self.assertTrue(local.is_file())
+            self.assertTrue(canonical.is_file())
+            self.assertEqual(canonical.read_bytes(), local.read_bytes())
+
     def test_cut_reuses_verified_bytes_and_keeps_previous_on_failure(self):
         import importlib.util
         from unittest.mock import patch

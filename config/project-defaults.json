@@ -12,7 +12,7 @@
  "default_seed": 336,
  "cf_video": {
   "workflow": "workflow.api.json",
-  "video_map_note": "每个工程按实际节点与参考文件显式生成 video_map（prompt/seed/seconds/audio/参考槽/输出节点）；包内 UI 基线见 templates/dance-default-workflow。",
+  "video_map_note": "project create --engine comfyui 会从包内 UI 基线派生工程内 workflow.api.json、video_map 与 extra_model_paths.yaml；后续多参考槽或定制工作流按实际节点与参考文件扩展。例：prompt/seed/seconds/audio/参考槽/输出节点。",
   "output": {
    "aspect_ratio": "9:16 (Portrait Widescreen)",
    "megapixels": 1.0,

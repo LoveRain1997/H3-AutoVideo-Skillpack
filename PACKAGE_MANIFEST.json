@@ -283,7 +283,7 @@
     {
       "path": "audit/python-ai-responsibility-audit.md",
       "bytes": 38384,
-      "sha256": "32a331226281ed00fc35b3d6ac842751d7486b952e47e7271fa8a600251d374a"
+      "sha256": "5b30f5b25d0738a10a66e4aed46f60553479307d0655f9bf95a7fa7be80930e3"
     },
     {
       "path": "config/execution-policy.json",
@@ -302,8 +302,8 @@
     },
     {
       "path": "config/project-defaults.json",
-      "bytes": 3823,
-      "sha256": "dd9390b43b6d65a0a0938c3b11dce6cb253fb8cdffa0c1c9cfd7a1cfe13f7ee9"
+      "bytes": 3908,
+      "sha256": "84d2ffd18fb57b51404d8b5d3704867fea309bbddb8695729216bb30e406529d"
     },
     {
       "path": "config/requirements-asr.txt",
@@ -952,8 +952,8 @@
     },
     {
       "path": "profiles/workflows/cf.h3.ref2va.standard.json",
-      "bytes": 3413,
-      "sha256": "4b4c1ba8fb6b813cb9412ff882145379deaad2420c855a46c57eaaae551ace4c"
+      "bytes": 3492,
+      "sha256": "73cca0adf73dfdf53c87387d624c87a8e61d728853ad333648459a37862b5294"
     },
     {
       "path": "profiles/workflows/tela.h3.ref2va.json",
@@ -2372,8 +2372,8 @@
     },
     {
       "path": "tests/test_cache_parallel_and_cli.py",
-      "bytes": 12032,
-      "sha256": "7f6df1499cd5576ea3da4f21bc3dae8bd16e9b0f054918ae0e3388fbabf370c3"
+      "bytes": 13512,
+      "sha256": "be23690ba28f4b299f27a7f41a004007d9c02d1daf25c46ca4cad6070b4f69e3"
     },
     {
       "path": "tests/test_capability_decision_contract.py",
@@ -2387,8 +2387,8 @@
     },
     {
       "path": "tests/test_compiler_and_audit_pipeline.py",
-      "bytes": 15717,
-      "sha256": "d6fad3cb5ee6d32ef0ac1acaba2d4a2693d54fcec34c3a970f036fed73f8d0bc"
+      "bytes": 16813,
+      "sha256": "522a5b8d2d6fb257cf89b2a26d03cb736fb5cfbfdaa2c50a20f07d6f233be4e3"
     },
     {
       "path": "tests/test_cross_route_consistency.py",
@@ -2617,8 +2617,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 31817,
-      "sha256": "6a31a97db613ce575bdf23826a492a79ac26dad87bd1fdc89a70ea464e2fb702"
+      "bytes": 34183,
+      "sha256": "821a67e067d40f994518bdf6a6627fffc2d9660e032eb5af1308bfb11f0b598f"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2682,8 +2682,8 @@
     },
     {
       "path": "tools/artifact_compiler.py",
-      "bytes": 33540,
-      "sha256": "e483d1ead56146cf043fda606e2a2933416ec8eda5ee6f77b0dc508788243b0e"
+      "bytes": 34202,
+      "sha256": "2efa654fdecb0646a5c79cacdae780c63140daec1720b6104967653f4a902acc"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2707,8 +2707,8 @@
     },
     {
       "path": "tools/audio-lyric-splitter/SKILL.md",
-      "bytes": 7790,
-      "sha256": "e2a88912f32eb0d47f1c2deb6aa5599f508eba4cfeee67c096e7a31ec4f614ae"
+      "bytes": 7935,
+      "sha256": "f5776e8101bba50b93cd2ad41948de095aa44068a0030ec47fd7370437f23bba"
     },
     {
       "path": "tools/audio-lyric-splitter/references/troubleshooting.md",
@@ -2727,8 +2727,8 @@
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
-      "bytes": 24739,
-      "sha256": "9c5464c4193c4bf6ccdb468b5673b45dde86866bad9ce9c1918708e465fa037c"
+      "bytes": 25381,
+      "sha256": "ae3009e7ce2263ae2c07e756e6d98cb7ec78f8f2fb6c15322dbc953a5aa0336b"
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/separate_voice.py",
@@ -3007,8 +3007,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 91687,
-      "sha256": "7ad3334a276e9c5fbf835ed2dcda4de9991545e9d8003acac14d821129290bc7"
+      "bytes": 91790,
+      "sha256": "040455bd3e2208535c7226503752eb8fed02c8a0b85b136d7afcdc727286b96f"
     },
     {
       "path": "tools/gen_image.py",
@@ -3522,8 +3522,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 206268,
-      "sha256": "aa930c30bf8dbea6bb69f491dd85304f3ac13f3b970a20fc427bd5281680f134"
+      "bytes": 217003,
+      "sha256": "25a84aea58d198a2741dd2bbe07e1681214fbb3026b0bebf2f0d202e27fe3479"
     },
     {
       "path": "tools/project_workspace.py",

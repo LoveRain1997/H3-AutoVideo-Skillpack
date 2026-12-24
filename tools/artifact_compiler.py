@@ -125,7 +125,11 @@ def _validate_dance(root: Path) -> tuple[str, list[dict], list[Path]]:
         issues.append({"code": "E_JOB_PARTITION", "path": "task/storyboard.json",
                        "reason": str(exc), "repair_class": "requires_author",
                        "validator": "artifact_compiler"})
-    extra = [root / "task/cuts_manifest.json"]
+    extra = []
+    for p in (root / "task/cuts_manifest.json", root / "task/audio_cuts/cuts_manifest.json"):
+        if p.is_file():
+            extra.append(p)
+            break
     return ("BLOCKED" if issues else "READY"), issues, inputs + extra
 
 
@@ -209,10 +213,23 @@ def _validate_galgame(root: Path) -> tuple[str, list[dict], list[Path]]:
     return ("BLOCKED" if issues else "READY"), issues, inputs
 
 
+def _cuts_source(root: Path) -> Path | None:
+    for p in (root / "task/cuts_manifest.json", root / "task/audio_cuts/cuts_manifest.json"):
+        if p.is_file():
+            return p
+    return None
+
+
 def _compute_dance(root: Path) -> tuple[str, list[dict], dict]:
     import gen_build_config as gbc
-    doc, fact = gbc.derive_dance_segments(root, root / "task/storyboard.json")
-    return "READY", [], {"task/segment-plan.json": _json_bytes(doc), "_fact": fact}
+    cuts_src = _cuts_source(root)
+    doc, fact = gbc.derive_dance_segments(root, root / "task/storyboard.json", cuts_path=cuts_src)
+    outputs = {"task/segment-plan.json": _json_bytes(doc)}
+    canonical = root / "task/cuts_manifest.json"
+    if cuts_src is not None and cuts_src.resolve() != canonical.resolve():
+        outputs["task/cuts_manifest.json"] = _json_bytes(
+            json.loads(cuts_src.read_text(encoding="utf-8-sig")))
+    return "READY", [], {**outputs, "_fact": fact}
 
 
 def _compute_transfer(root: Path) -> tuple[str, list[dict], dict]:

@@ -337,6 +337,197 @@ def write_agent_guide(root: Path, mode: str, repo: Path) -> bool:
     return True
 
 
+def _graph_upstream(graph: dict, start: str) -> set[str]:
+    seen: set[str] = set()
+    stack = [str(start)]
+    while stack:
+        nid = stack.pop()
+        if nid in seen or nid not in graph:
+            continue
+        seen.add(nid)
+        for value in (graph[nid].get("inputs") or {}).values():
+            if isinstance(value, list) and len(value) == 2 and isinstance(value[0], str) \
+                    and value[0] in graph:
+                stack.append(value[0])
+    return seen
+
+
+def _alloc_node_ids(graph: dict, preferred: tuple[str, ...]) -> list[str]:
+    used = {str(k) for k in graph}
+    out: list[str] = []
+    for wanted in preferred:
+        if wanted not in used:
+            used.add(wanted)
+            out.append(wanted)
+            continue
+        n = max([int(k) for k in used if str(k).isdigit()] + [0]) + 1
+        while str(n) in used:
+            n += 1
+        used.add(str(n))
+        out.append(str(n))
+    return out
+
+
+def _default_comfy_workflow(template: str, pkg: dict) -> tuple[dict, dict]:
+    """从包内 UI 基线派生可执行 API 图：SaveVideo 落盘 + LoadAudio 同时接交付音轨与 H3 参考。"""
+    tpl_dir = "dance" if template == "motion_transfer" else template
+    ui_path = REPO / "templates" / f"{tpl_dir}-default-workflow" / "工作流-ui.json"
+    if not ui_path.is_file():
+        raise ValueError(f"缺少默认工作流模板：{ui_path}")
+    spec = importlib.util.spec_from_file_location(
+        "h3av_ui_to_api", REPO / "tools" / "workflow-tools" / "ui_to_api.py")
+    if spec is None or spec.loader is None:
+        raise ValueError("ui_to_api.py 不可用")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ui = read_json(ui_path, None)
+    if not isinstance(ui, dict):
+        raise ValueError(f"无法读取默认工作流模板：{ui_path}")
+    graph, _warnings = mod.ui_to_api(ui)
+    graph = {str(k): copy.deepcopy(v) for k, v in graph.items() if isinstance(v, dict)}
+    outputs = [k for k, v in graph.items()
+               if v.get("class_type") in ("VHS_VideoCombine", "SaveVideo")
+               and (v.get("inputs") or {}).get("save_output", True) is not False]
+    if len(outputs) != 1:
+        raise ValueError(f"默认工作流应有唯一落盘节点，实际 {outputs}")
+    old_out = outputs[0]
+    old_inputs = graph[old_out].get("inputs") or {}
+    if graph[old_out].get("class_type") == "VHS_VideoCombine":
+        images_src = old_inputs.get("images")
+    else:
+        video_link = old_inputs.get("video")
+        if not (isinstance(video_link, list) and video_link and video_link[0] in graph):
+            raise ValueError("默认工作流 SaveVideo 缺少 CreateVideo 输入")
+        images_src = (graph[video_link[0]].get("inputs") or {}).get("images")
+    if not (isinstance(images_src, list) and images_src and images_src[0] in graph):
+        raise ValueError("默认工作流缺少可接到落盘输出的图像节点")
+    reachable = _graph_upstream(graph, str(images_src[0]))
+    conditions = [k for k in reachable
+                  if graph[k].get("class_type") in ("MiniMaxH3ReferenceToVideo", "MiniMaxH3ImageToVideo")]
+    if len(conditions) != 1:
+        raise ValueError(f"默认工作流应有一个 H3 条件节点，实际 {conditions}")
+    cond_id = conditions[0]
+    cond_inputs = graph[cond_id].setdefault("inputs", {})
+    prompt_link = cond_inputs.get("prompt")
+    if not (isinstance(prompt_link, list) and prompt_link and str(prompt_link[0]) in graph):
+        raise ValueError("默认工作流缺少显式提示词节点")
+    prompt_node = str(prompt_link[0])
+    prompt_field = next((f for f in ("value", "text", "prompt")
+                         if f in (graph[prompt_node].get("inputs") or {})), None)
+    if not prompt_field:
+        raise ValueError("默认工作流提示词节点没有可映射字段")
+    images = [k for k in reachable if graph[k].get("class_type") == "LoadImage"]
+    if len(images) != 1:
+        raise ValueError(f"默认工作流应有一个基线 LoadImage，实际 {images}")
+    image_id = images[0]
+    noise = [k for k in reachable if graph[k].get("class_type") == "RandomNoise"]
+    noise_id = noise[0] if noise else None
+    resolutions = [k for k in reachable if graph[k].get("class_type") == "ResolutionSelector"]
+    res_id = resolutions[0] if resolutions else None
+    seconds_id = None
+    length_link = cond_inputs.get("length")
+    if isinstance(length_link, list) and length_link and str(length_link[0]) in graph:
+        for value in (graph[str(length_link[0])].get("inputs") or {}).values():
+            if isinstance(value, list) and value and str(value[0]) in graph \
+                    and graph[str(value[0])].get("class_type") == "PrimitiveFloat":
+                seconds_id = str(value[0])
+                break
+    if seconds_id is None:
+        floats = [k for k in _graph_upstream(graph, cond_id)
+                  if graph[k].get("class_type") == "PrimitiveFloat"]
+        seconds_id = floats[0] if floats else None
+    save_id, create_id, audio_id = _alloc_node_ids(graph, ("92", "130", "155"))
+    fps = int(pkg.get("fps") or 24)
+    graph[create_id] = {"class_type": "CreateVideo", "inputs": {
+        "images": [str(images_src[0]), images_src[1]], "audio": [audio_id, 0], "fps": fps,
+        "bit_depth": 8, "color_space": "sRGB", "chroma_subsampling": "auto", "codec": "none"}}
+    graph[save_id] = {"class_type": "SaveVideo", "inputs": {
+        "video": [create_id, 0], "filename_prefix": "video/MiniMax_H3",
+        "format": "auto", "codec": "auto", "format.codec": "auto"}}
+    graph[audio_id] = {"class_type": "LoadAudio", "inputs": {"audio": ""}}
+    cond_inputs["ref_audios.ref_audio_0"] = [audio_id, 0]
+    graph[prompt_node].setdefault("inputs", {})[prompt_field] = ""
+    graph[image_id].setdefault("inputs", {})["image"] = ""
+    if noise_id:
+        graph[noise_id].setdefault("inputs", {})["noise_seed"] = int(pkg.get("default_seed") or 336)
+    if seconds_id:
+        target = (pkg.get("segment_seconds") or {}).get("target") or 12.5
+        graph[seconds_id].setdefault("inputs", {})["value"] = float(target)
+    output_defaults = pkg.get("output") if isinstance(pkg.get("output"), dict) else {}
+    if res_id:
+        res_inputs = graph[res_id].setdefault("inputs", {})
+        if output_defaults.get("aspect_ratio"):
+            res_inputs["aspect_ratio"] = output_defaults["aspect_ratio"]
+        if output_defaults.get("megapixels") is not None:
+            res_inputs["megapixels"] = output_defaults["megapixels"]
+    keep = _graph_upstream(graph, save_id)
+    graph = {k: graph[k] for k in sorted(
+        (k for k in graph if k in keep),
+        key=lambda k: (0, int(k)) if str(k).isdigit() else (1, str(k)))}
+    video_map: dict = {
+        "prompt": {"node": prompt_node, "field": prompt_field},
+        "image_input": {"node": image_id, "field": "image"},
+        "audio_input": {"node": audio_id, "field": "audio"},
+        "video_output": {"node": save_id},
+    }
+    if noise_id:
+        video_map["seed"] = {"node": noise_id, "field": "noise_seed"}
+    if seconds_id:
+        video_map["seconds"] = {"node": seconds_id, "field": "value"}
+    if res_id:
+        video_map["aspect_ratio"] = {"node": res_id, "field": "aspect_ratio"}
+        video_map["megapixels"] = {"node": res_id, "field": "megapixels"}
+    return graph, video_map
+
+
+def _comfy_models_root(pkg: dict) -> tuple[Path | None, bool]:
+    """选本机装了默认 H3 主模型的那个 models 目录，避免把空目录写进 extra_model_paths.yaml。"""
+    required = next((str(m.get("file") or "")
+                     for m in (pkg.get("cf_video") or {}).get("models") or []
+                     if isinstance(m, dict) and m.get("role") == "unet"), "")
+    candidates: list[Path] = []
+    for key in ("COMFYUI_MODELS_DIR", "COMFYUI_MODELS", "H3_CF_MODELS"):
+        if os.environ.get(key):
+            candidates.append(Path(os.environ[key]).expanduser())
+    fallback = None
+
+    def check(cand: Path):
+        nonlocal fallback
+        models = cand if cand.name.lower() == "models" else cand / "models"
+        if not models.is_dir():
+            return None
+        if fallback is None:
+            fallback = models
+        if required and any((models / sub / required).is_file()
+                            for sub in ("diffusion_models", "unet")):
+            return models, True
+        return None
+    for cand in candidates:
+        hit = check(cand)
+        if hit:
+            return hit
+    try:
+        import engine_scan
+        for raw in engine_scan._comfy_candidates():
+            hit = check(Path(raw))
+            if hit:
+                return hit
+    except Exception:
+        pass
+    return fallback, False
+
+
+def _write_extra_model_paths(root: Path, pkg: dict) -> dict:
+    src = REPO / "templates" / "extra_model_paths.yaml"
+    text = src.read_text(encoding="utf-8")
+    models, matched = _comfy_models_root(pkg)
+    if models is not None:
+        text = re.sub(r"(?m)^  base_path:.*$", f"  base_path: {models.as_posix()}", text, count=1)
+    (root / "extra_model_paths.yaml").write_text(text, encoding="utf-8")
+    return {"path": "extra_model_paths.yaml", "models_root": str(models) if models else None,
+            "default_model_found": matched, "placeholder": not matched}
+
+
 def create_project(directory, *, template, name, scope, engine, report, base_dir=None,
                    force=False, no_register=False, accept_route=False):
     """新建工程骨架：建目录、复制启动三件套与 task/build.py、写最小配置、登记。"""
@@ -459,6 +650,23 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
     cfg["engine_route"] = {k: route.get(k) for k in
                            ("schema", "engine", "source", "reasons", "warnings",
                             "gates", "tela_ready", "ask_user")}
+    comfy_setup = None
+    if cfg.get("engine") == "comfyui":
+        try:
+            graph, video_map = _default_comfy_workflow(template, pkg)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            print(f"FAIL 无法生成 ComfyUI 默认工作流：{exc}", file=sys.stderr)
+            return 2
+        write_json_atomic(root / "workflow.api.json", graph)
+        created.append("workflow.api.json")
+        cfg["workflows"] = [{"file": "workflow.api.json",
+                             "expect_output": video_map["video_output"]["node"]}]
+        cfg["video_workflow"] = "workflow.api.json"
+        cfg["video_map"] = video_map
+        model_paths = _write_extra_model_paths(root, pkg)
+        created.append("extra_model_paths.yaml")
+        comfy_setup = {"workflow": "workflow.api.json", "video_map": video_map,
+                       "extra_model_paths": model_paths}
     write_json_atomic(root / "task" / "build-config.json", cfg)
     created.append("task/build-config.json")
 
@@ -475,7 +683,9 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
             "engine": cfg.get("engine"),
             "engine_policy": {"preference": cfg.get("engine")} if cfg.get("engine") else {},
             "engine_route": cfg.get("engine_route") or {},
-            "workflows": [],
+            "workflows": copy.deepcopy(cfg.get("workflows") or []),
+            "video_workflow": cfg.get("video_workflow"),
+            "video_map": copy.deepcopy(cfg.get("video_map") or {}),
             "scenes": [],
             "output": cfg.get("output") or {},
         }
@@ -550,11 +760,16 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
     ]
     if scope in ("build", "generate") and engine_lock.lock_status(cfg.get("engine_lock")) not in ("CONFIRMED", "READY"):
         next_lines.append("  [WARN] 正式构建/生成前须确认引擎锁")
+    if comfy_setup and comfy_setup["extra_model_paths"].get("placeholder"):
+        next_lines.append("  [WARN] 未找到装有默认 H3 模型的 ComfyUI models 目录；"
+                          "extra_model_paths.yaml 仍是占位路径，预检会阻断")
     next_lines.append(f'  下一步：python scripts/h3av.py task next "{root}" --json')
-    report({"project": entry or {"path": str(root), "name": name},
-                "path": str(root), "created": created, "delivery_scope": scope,
-                "engine_lock_status": engine_lock.lock_status(cfg.get("engine_lock"))},
-         next_lines)
+    payload = {"project": entry or {"path": str(root), "name": name},
+               "path": str(root), "created": created, "delivery_scope": scope,
+               "engine_lock_status": engine_lock.lock_status(cfg.get("engine_lock"))}
+    if comfy_setup:
+        payload["comfy_setup"] = comfy_setup
+    report(payload, next_lines)
     return 0
 
 
