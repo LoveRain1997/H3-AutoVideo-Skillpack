@@ -1,5 +1,7 @@
 # Brief — H3-AutoVideo-Skillpack 介绍片（video-forge 版）
 
+> **归档状态：历史设计/规划记录，不参与现行创作或运行时合同；现行权威以根 `SKILL.md` 与 `core/quality/` 等运行文档为准。**
+
 - 画幅：1920×1080 · fps 30 · 总长 46.77s（= 最后一句旁白结束 45.87s + 0.9s 收尾）
 - 方案：**C 大字报**（明亮纸面、黑白大字 + 红蓝点缀；用户三选一拍板）
 - 片尾地址（用户指定）：https://github.com/LoveRain1997/H3-AutoVideo-Skillpack

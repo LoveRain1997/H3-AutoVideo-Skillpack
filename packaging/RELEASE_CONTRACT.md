@@ -1,5 +1,7 @@
 # Skill release contract
 
+> **归档状态：历史设计/规划记录，不参与现行创作或运行时合同；现行权威以根 `SKILL.md` 与 `core/quality/` 等运行文档为准。**
+
 Status: proposed, not release-approved.
 
 Keep the source repository root as a standard Skill, including SKILL.md and existing DSH installation entrypoints. Do not duplicate the runtime source.

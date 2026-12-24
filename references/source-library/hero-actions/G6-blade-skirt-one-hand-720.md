@@ -29,7 +29,7 @@
 
 ## 2. 环境与灯光
 
-- 图1锁环境时，整段省略环境定义，并在负面约束写 `no background redraw`。
+- 图1锁环境时，整段省略环境定义，并用正向锁定写环境保持 `<Picture 1>` 不变（`background stays exactly as <Picture 1>`）。若所用后端有负向字段，可另记 `no background redraw`；H3 Ref2VA/T2VA 主链路没有 `negative_prompt`，不要把负向词塞进 H3 BODY。
 - 例外：图1只锁人物、环境自定义时才写环境，且不命名颜色，只用材质/光影/明暗词（`heavy drapes`、`polished dark wooden reflective floor`、`lantern bokeh`、`firelight`），并预留足够地面半径给旋转。
 - 刀片裙摆要“透、利、分层”，靠逆光/轮廓光打穿薄纱：
   - 主光给方向（`warm-toned key, upper-left 45°`），去掉色相词只留色温倾向；
@@ -85,7 +85,10 @@
 
 穿模根因：写“leg pierces through disc（腿刺穿圆盘）”+“skirt collapses inward 同时起身”，模型就让人从塌下来的布里顶出来。改成“环形只占外圈 + 先收腿、裙在腰周垂、脚落裙外、身体最后起”即可。
 
-## 8. 负面约束
+## 8. 避错约束（按后端转写）
+
+> 下列条目是旧动作参考 / SD 类可负向提示后端保留的负面约束写法。H3 主链路没有 `negative_prompt` 字段；用于 H3 时逐条改写成正向可观察状态或动作/构图锁定，不要把本节的「禁止/绝不」原句直接塞进 H3 BODY。
+
 
 - 正文不命名颜色（颜色由 `<Picture 1>` 携带）。
 - 全片只一次地面旋，不额外随机加转。

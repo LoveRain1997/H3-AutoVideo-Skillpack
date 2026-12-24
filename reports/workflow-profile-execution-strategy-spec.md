@@ -1,5 +1,7 @@
 # Workflow Profile / Execution Strategy 精确升级规格 v3（规格，不是实施）
 
+> **归档状态：历史设计/规划记录，不参与现行创作或运行时合同；现行权威以根 `SKILL.md` 与 `core/quality/` 等运行文档为准。**
+
 **性质：** 架构规格文档。本轮按第三轮评审补 P0 合同闭合，不改执行代码。
 **基线：** 原始审计 `a310f7e`；sigma 修复 `3dad807` / `0d7ff25`；Profile 静态实施 `eb44096`。下一轮实施跟随已修复版本。
 **核心不变量（不放宽）**：换工作流 ≠ 换模型能力；换模型 ≠ 换执行策略；换执行策略 ≠ 换工作流图。Model Profile ≠ Workflow；Engine Lock ≠ Model Lock；Strategy ≠ Profile。
