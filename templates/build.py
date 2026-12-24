@@ -3363,8 +3363,8 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
             binding_dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(binding_src, binding_dst)
     # Ship the Tela probe too: the launcher resolves tools/tela_env.py inside the
-    # task dir when the user switches the engine at startup. Without it the probe
-    # only exists in the repo, so a task moved to another machine cannot start Tela.
+    # task dir for the locked Tela engine. Without it the probe only exists in the
+    # repo, so a task moved to another machine cannot start its locked Tela engine.
     probe_src = tools / "tela_env.py"
     probe_dst = root / "tools" / "tela_env.py"
     if probe_src.is_file():
@@ -3695,7 +3695,7 @@ def tela_capabilities() -> dict:
 def video_job_spec(project: dict, tela_view: dict | None) -> dict:
     """引擎中立的任务规格：只写「要什么」，不写「哪个节点」。
 
-    Runner 的 project.json 带节点号、字段名这类引擎私有信息；这份 spec 是给换引擎、
+    Runner 的 project.json 带节点号、字段名这类引擎私有信息；这份 spec 是给引擎对照/迁移、
     换实现、外部排队系统看的。**不含提示词正文**，只留字符数，避免规格文件外泄内容。
     """
     out = project.get("output") or {}
@@ -4015,7 +4015,8 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
     """在 ComfyUI 工程里补一份完整自洽的 Tela 视图。
 
     主 project.json 保持 ComfyUI 语义不变，只记录指针与 checkpoint/quant；
-    切引擎时用 --config project.tela.json 跑 Tela。两份都出自同一次 build，
+    该 Tela 视图仅供结构对照/历史迁移观察，运行时仍以 project.json.engine 为准，
+    不会因为存在视图就自动切换。两份都出自同一次 build，
     因此 serve 的 --checkpoint/--quant 与 Runner 请求不会指向两套东西。
 
     overrides 是 build-config 里 workflows[].set_inputs 的单节点覆盖（形如
@@ -4701,7 +4702,7 @@ def main() -> int:
                       "comfy_input_dir": "", "comfy_output_dir": "",
                       "upscale": {"enabled": False, "route": "relayvsr", "scale": 2.0}}
             if tela_view:
-                # Tela 地址与 ComfyUI base_url 分开：切引擎不能继承 8188。
+                # Tela 地址与 ComfyUI base_url 分开：Tela 视图不能继承 8188。
                 policy.update({"tela_base_url": "http://127.0.0.1:8791",
                                "tela_transport": "cli",
                                "tela_bin": os.environ.get("TELA_BIN", ""),

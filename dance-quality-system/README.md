@@ -14,9 +14,9 @@
 
 | 层 | 目录 | 条数 | 内容 | 编号类型 |
 |---|---|---|---|---|
-| 01 MOTION | `catalogs/motion-catalog.md` | 113 | A 宅舞 / B 抖舞 / C 古风 / D 多人 / N 跨舞种原创复合动作；数量由 `build_catalogs.py` 从源库动态解析 | 全部**原编号** |
+| 01 MOTION | `catalogs/motion-catalog.md` | 115 | A 宅舞 / B 抖舞 / C 古风 / D 多人 / N 跨舞种原创复合动作；数量由 `build_catalogs.py` 从源库动态解析（以 `--check` 为准） | 全部**原编号** |
 | 01K MOTION（K 章） | `catalogs/motion-catalog.k.md` | 324 | K 章反推扩展链（K1–K324），按 K000–K099 / K100–K199 / K200–K299 / K300–K399 分节 | 全部**原编号** |
-| 02 HERO | `catalogs/hero-catalog.md` | 31 | G0–G5、HERO-01…08（原编号）；各舞种 Hero 清单、Hero Lock 写法、Hero 候选链（别名） | 原编号 + 别名 |
+| 02 HERO | `catalogs/hero-catalog.md` | 33 | G0–G5、HERO-01…08（原编号）；各舞种 Hero 清单、Hero Lock 写法、Hero 候选链（别名） | 原编号 + 别名 |
 | 03 CAMERA | `catalogs/camera-catalog.md` | 73 | I.0–I.25 视角物理定义、E1–E10 运镜章（原编号）；E 章逐条纪律与动作→运镜映射 `CAM-Ex-nn`（别名） | 原编号 + 别名 |
 | 04 SHOT | `catalogs/shot-catalog.md` | 19 | 景别与构图（库里没有独立景别编号，全部是别名，每条指向支撑它的原文） | 别名 |
 | 05 TRANSITION | `catalogs/transition-catalog.md` | 23 | 切点与转场（取自 E3 / E6 / E1 / E4 / E7 / E9 / E10 与拼舞模板） | 别名 |

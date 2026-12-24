@@ -35,7 +35,7 @@
 ## 评审纪律
 
 1. 每条 finding 必须带 `refs`（可解析到真实编号）、`evidence`（在哪看到什么）、`reasoning`（为什么影响作品）、`recommendation`（最小修复）。
-2. `critical` 标出最该先改的条目，不阻断交付——评审只有这一轮，是否采纳、能否进入生成由用户确认；同一缺陷只在一个维度记一次；低确信度观察写 `observation`，不扣分。
+2. 处置按 `REVIEW_POLICY.md` 与 `core/quality/review-protocol.md`：只有 `BLOCKER` 或达到阻断标准的 `MAJOR` 阻断交付，`MINOR/SUGGESTION` 只提建议；同一缺陷只记录一次；低确信度观察写 `observation`。
 3. 没有评分就写 `UNSCORED`，不得用"看起来还行"冒充通过；用户的放弃说明走 `review-report/v2` 的 `waiver`。
 4. 你说的是"这一版作品如何"，不是"方案写得全不全"。
 

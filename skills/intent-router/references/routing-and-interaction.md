@@ -115,7 +115,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 - drama 的资产必须落三类：`character` / `scene` / `prop`；每类独立自包含 prompt。
 - dance 的歌词可有可无：无歌词不编造，无音乐不编造 BPM。
 - **motion_transfer 的反推先完整做完，再判断是否需要用户确认**：源视频动作/时间/不对称结尾理解错会全片错，所以先完成 N 份反推 + 联合分析；**只有存在会实质改变迁移结果的歧义（如身份、动作归属、结尾处理无法从素材判定）时，才向用户确认**，不做固定 150–300 字复述仪式。没有歧义时直接编译迁移提示词。
-- motion_transfer 的段长由 P1 已锁定的引擎决定：CF 当前工作流每段 ≤15s；Tela single_pass ≤651 帧（约 27.1s），更长走 `windowed_long_video`，窗口提示词按窗口数分块。段内时钟从 00:00；参考视频注入按最终工程引擎和实际工作流：Tela 用 `ref_video_N` 原生槽；CF 走 `VHS_LoadVideo → ref_videos` 帧序列，默认工作流该节点 bypass，必须在派生副本启用并验证接线，未验证前不得宣称 guide 迁移可用；只有证据确认不可用时才降级为关键帧 + 文字重构。
+- motion_transfer 的段长由 P1 已锁定的引擎决定：CF 当前工作流每段 ≤15s；Tela single_pass ≤651 帧（约 27.1s），更长走 `windowed_long_video`；AI 只写完整 Shot 正文，构建期按实际窗口编译提示词块（§12）。段内时钟从 00:00；参考视频注入按最终工程引擎和实际工作流：Tela 用 `ref_video_N` 原生槽；CF 走 `VHS_LoadVideo → ref_videos` 帧序列，默认工作流该节点 bypass，必须在派生副本启用并验证接线，未验证前不得宣称 guide 迁移可用；只有证据确认不可用时才降级为关键帧 + 文字重构。
 - 判断结果必须显式落 `project.json.mode`（Runner 另有素材特征兜底推断，但不能代替 AI 判断）；**galgame 例外：用独立 `galgame.json`，不伪造 project.json**；**creative_os 例外：用共享 Core 的 `creative_project.json`，不伪造 project.json**。
 - `creative_os` 与单领域 mode 不互斥：Core 项目里的每个领域任务仍按上表进入对应领域导演；`creative_os` 只接管项目层（合同/路由/审批/状态），不接管领域创作。
 - galgame 是「读故事 + 点选分支 + 存档」的体验，不是短剧换 UI：不出视频分镜、不执行 H3 视频工作流、不要求用户接触节点 ID；无小说原文不编造剧情，无 ComfyUI 工作流仍要能纯文本运行。

@@ -189,7 +189,7 @@ def _index(lines: list[str]) -> tuple[list[tuple[int, int, str]], dict[str, tupl
     """Headings and their bodies, built once per library text.
 
     Rebuilding this per catalog row used to cost a full regex sweep of the whole
-    library per id (680 ids × 5.5k lines). Build it once and look it up instead.
+    library per id (all catalog ids × ~5.8k lines). Build it once and look it up instead.
     """
     key = id(lines)
     hit = _INDEX.get(key)

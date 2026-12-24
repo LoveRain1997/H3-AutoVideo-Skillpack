@@ -4761,13 +4761,13 @@ non_diegetic_music: N/A
 - 入态:开立直立双臂垂 → 出态:双拳回胸、膝弹待下一循环
 - 分解:拍1 双拳收至胸前(拳心向内)、双膝外开微屈下沉半拍;拍2 胯左右交替顶出+踮脚小跳、双拳随跳上下小幅捶动,发梢滞后半拍——全片唯一动作,前后两套服装下完全同构(变装不中断动作)
 - H3:`bouncing in place with both fists pulled to the chest, popping the hips side to side on every beat with tiny heel hops, the same move repeating unchanged through two outfit changes`
-- 来源:《鸣潮变装》00:01.3-02.7s、03.1-05.0s、05.1-06.5s、07.2-08.7s(四段同构)
+- 来源:《鸣潮变装》00:01.3-00:02.7s、00:03.1-00:05.0s、00:05.1-00:06.5s、00:07.2-00:08.7s(四段同构)
 
 ### K324 展臂踮脚变装蓄势链(1拍|变装转场·遮挡起手)
 - 入态:跳跃落定直立 → 出态:双臂体侧平展、踮脚绷直——变装窗口开启
 - 分解:拍1 双臂自体侧向两侧平展、掌心朝前,同时踮脚立起半拍(遮挡物=展臂+踮脚重心上提吸引视线);变装瞬换藏于展臂完成帧
 - H3:`spreading both arms wide and rising onto tiptoes for one beat as the outfit snaps to the next look inside the gesture`
-- 来源:《鸣潮变装》00:02.7-03.083s、06.5-07.2s(两次变装同构)
+- 来源:《鸣潮变装》00:02.7-00:03.1s、00:06.5-00:07.2s(两次变装同构)
 
 ---
 
@@ -5503,7 +5503,7 @@ non_diegetic_music: fully_copy <Audio 1>; the palette is a guide, not permission
 | 报告 | 片 | 内容 |
 |---|---|---|
 | `_REPORT_TEMPLATE_v2.md` | — | 报告库模板 v2（11 章槽位） |
-| `D001_鸣潮变装.md` | v107 | 鸣潮变装 9.1s：两段式单帧变装机制实锤+环境光调色+T2VA 复刻词；链 K323-324（待入 K 章） |
+| `D001_鸣潮变装.md` | v107 | 鸣潮变装 9.1s：两段式单帧变装机制实锤+环境光调色+T2VA 复刻词；链 K323-324 |
 | `EXTRA_11月1日_单人MV_18段设计.md` | — | 《11月1日》单人 MV 18 段全能参考设计全文（BPM178/18 段/音频切片配套） |
 | `reports/D002_李珠珢.md` | v108 李珠珢 直拍 12s | K325-330 |
 | `reports/D003_不变的爱.md` | v109 不变的爱 15s AI | K331-337 |

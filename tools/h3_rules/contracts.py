@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deep contract checks for H3 dance prompt batches (2026-12-08 review).
 
-Companion to tools/audit_h3_prompt_craft.py. This module verifies facts that
+Companion to tools/h3_rules/craft.py. This module verifies facts that
 are decidable from text and upstream artifacts:
 
   R1 Chain Reference contract: library/version/chain_id/chain_name/source +
@@ -20,7 +20,8 @@ asset binding is audited by tools/asset_audit.py against the manifest, not by
 counting Picture slots in prose.
 
 Usage:
-  python tools/audit_h3_contracts.py <project-root> [--prompts-dir prompts] \
+  Invoked by tools/final_format.py as h3-contracts; standalone:
+  python tools/h3_rules/contracts.py <project-root> [--prompts-dir prompts] \
       [--merged-file "全部提示词合并.md"] [--json]
 Exit code 1 only for E_* (decidable); W_* go to the independent reviewer.
 """

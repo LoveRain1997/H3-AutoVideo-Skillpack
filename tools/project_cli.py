@@ -14,8 +14,10 @@
     project add <dir>           登记一个工程（读它的 project.json）
     project remove <dir>        从登记里去掉（不删工程文件）
     project show <dir>          工程状态：引擎 / 段 / 产物 / 参数快照
-    project engine list/validate/derive/switch  工程级引擎视图与切换
-    project engine refresh [--yes]              重检能力门；确认后才更新引擎配置与证据
+    project engine list/validate/derive          工程级引擎视图与校验
+    project engine refresh [--yes]               重检能力门；确认后才更新引擎配置与证据
+    project engine confirm                       确认原引擎；未选择的新工程可首次明确锁定，不可切换
+    注：已撤销 switch 子命令；已锁定工程不可中途切换引擎，要换请新建项目
     project backup/restore/inspect  工程完整备份、还原与清单检查
     assets add/list/remove      工程素材库（本地文件 / URL）
     task start/list/status/pause/resume/stop  工程任务生命周期

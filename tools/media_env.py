@@ -122,8 +122,8 @@ def find_tela(explicit: str | None) -> dict:
     except Exception as exc:  # noqa: BLE001
         info["doctor_ok"] = False
         info["reason"] = f"doctor 失败：{exc}"
-    info["api_8765"] = port_open("127.0.0.1", 8765)
-    info["service_cmd"] = f'{exe} serve --models "%TELA_MODELS%" --checkpoint minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors --quant "dit=int8,vae-video-dec=int8" --port 8765 --listen 127.0.0.1:8765'
+    info["api_8791"] = port_open("127.0.0.1", 8791)
+    info["service_cmd"] = f'{exe} serve --models "%TELA_MODELS%" --checkpoint minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors --quant "dit=int8,vae-video-dec=int8" --port 8791 --listen 127.0.0.1:8791'
     return info
 
 
@@ -164,7 +164,7 @@ def serve(comfy: dict, tela: dict) -> int:
         procs.append(("image", subprocess.Popen(args, cwd=cwd)))
     if tela.get("present") and tela.get("doctor_ok"):
         models = os.environ.get("TELA_MODELS") or ""
-        args = [tela["bin"], "serve", "--port", "8765", "--listen", "127.0.0.1:8765",
+        args = [tela["bin"], "serve", "--port", "8791", "--listen", "127.0.0.1:8791",
                 "--checkpoint", "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "--quant", "dit=int8,vae-video-dec=int8",
                 "--allow-local-paths"]
         if models:
@@ -178,7 +178,7 @@ def serve(comfy: dict, tela: dict) -> int:
             print(f"[serve] {name} 引擎已启动，等待就绪…")
         for _ in range(90):
             ok_i = port_open("127.0.0.1", 8188)
-            ok_v = port_open("127.0.0.1", 8765)
+            ok_v = port_open("127.0.0.1", 8791)
             if ok_i or ok_v:
                 print(f"[serve] 就绪：图={'up' if ok_i else 'down'} 视={'up' if ok_v else 'down'}")
                 break
@@ -260,7 +260,7 @@ def main() -> int:
                          "blocked_by": [] if models.get("image_tela_ok")
                          else ["H3-Image 权重缺失（minimax_h3_image_pruned_bf16）"]},
             "video": {"engine": "tela+h3-ref2va", "ready": video_ready,
-                      "service_up": bool(tela.get("api_8765")), "detail": tela,
+                      "service_up": bool(tela.get("api_8791")), "detail": tela,
                       "blocked_by": [] if video_ready else ["engine 或 权重缺失"]},
         },
         "models": models,
@@ -290,7 +290,7 @@ def main() -> int:
                 if comfy.get(k):
                     print(f"  - {k}: {comfy[k]}")
         print(f"视频引擎 tela+h3-ref2va  : {'READY' if video_ready else 'BLOCKED'}"
-              f"（服务{'在跑' if tela.get('api_8765') else '未起'}）")
+              f"（服务{'在跑' if tela.get('api_8791') else '未起'}）")
         if not video_ready:
             for k in ("reason",):
                 if tela.get(k):

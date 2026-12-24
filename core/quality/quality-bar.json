@@ -16,7 +16,7 @@
       "delivery_threshold": null,
       "rubric_version": null,
       "rubric_path": "skills/drama-director/reviews/",
-      "blocker_policy": "评审只跑一轮、只提改进建议，critical 表示最该先改，不阻断交付；是否采纳、能否进入生成由用户确认（task/approval.json）。评审给出的分数只作记录，不作门槛",
+      "blocker_policy": "按 REVIEW_POLICY.md 与 core/quality/review-protocol.md：独立艺术总监评审只有 BLOCKER 或达到阻断标准的 MAJOR 阻断，MINOR/OPPORTUNITY 只提建议；其他单轮建议不另设审批门",
       "review_schema": "review-report/v2"
     },
     "action_transfer": {
@@ -24,7 +24,7 @@
       "delivery_threshold": null,
       "rubric_version": null,
       "rubric_path": "skills/video-reverse/reviews/",
-      "blocker_policy": "评审只跑一轮、只提改进建议，critical 表示最该先改，不阻断交付；源动作忠实度由评审判断",
+      "blocker_policy": "按 REVIEW_POLICY.md 与 core/quality/review-protocol.md：独立艺术总监评审只有 BLOCKER 或达到阻断标准的 MAJOR 阻断，MINOR/OPPORTUNITY 只提建议；源动作忠实度由评审判断",
       "review_schema": "review-report/v2"
     },
     "galgame": {
@@ -32,7 +32,7 @@
       "delivery_threshold": null,
       "rubric_version": null,
       "rubric_path": "skills/galgame-director/reviews/",
-      "blocker_policy": "评审只跑一轮、只提改进建议，critical 不阻断交付；分支合理性与人物一致性由评审判断",
+      "blocker_policy": "按 REVIEW_POLICY.md 与 core/quality/review-protocol.md：独立艺术总监评审只有 BLOCKER 或达到阻断标准的 MAJOR 阻断，MINOR/OPPORTUNITY 只提建议；分支合理性与人物一致性由评审判断",
       "review_schema": "review-report/v2"
     }
   }
