@@ -102,7 +102,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         # covers the shared module object used by _check_prompt_audit.
 
     def signed_run(self, *, mutate=None, sign=True, invoke_error=None):
-        def fake(command, request, timeout):
+        def fake(request, creator, timeout):
             if invoke_error:
                 raise invoke_error
             targets = sorted(request["prompts"].keys(), key=rc._sequence_key)
@@ -115,8 +115,8 @@ class IncrementalReviewClosureTests(unittest.TestCase):
             if sign:
                 response["host_signature"] = self.signer.sign(rr.review_message(request, response)).hex()
             return response
-        with patch("drama_session.invoke", side_effect=fake):
-            return rr.run_prompt_audit(self.root, "dance", ["fake-reviewer"])
+        with patch("review_receipt.native_exchange", side_effect=fake):
+            return rr.run_prompt_audit(self.root, "dance", native_creator="creator-session")
 
     def gate(self):
         result = cd.Result()
@@ -313,7 +313,8 @@ class IncrementalReviewClosureTests(unittest.TestCase):
             scope = rc.review_scope(self.root, basis, "dance")
             self.assertEqual(scope["review_mode"], "incremental")
             self.assertEqual(scope["required"], ["prompts/seg12.md"])
-        with patch.object(rc, "_INSTRUCTION_HEAD", rc._INSTRUCTION_HEAD + " (global rule)"):
+        original_protocol = rc._protocol_text()
+        with patch.object(rc, "_protocol_text", return_value=original_protocol + " (global rule)"):
             evidence = rc.evaluate_evidence(self.root, "dance", basis)
             self.assertFalse(evidence["coverage"])
             scope = rc.review_scope(self.root, basis, "dance")
@@ -579,6 +580,61 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         result, codes, facts = self.gate()
         self.assertIn("E_PROMPT_AUDIT_INCREMENTAL_INCOMPLETE", codes)
         self.assertNotEqual(facts.get("prompt_audit_independence"), "INDEPENDENT_REVIEW")
+
+    def test_one_fix_target_preserves_passing_targets_and_narrows_next_review(self):
+        make_dance_project(self.root)
+        bootstrap_g1(self.root)
+        failed = "prompts/seg07.md"
+
+        def partial(request, response):
+            targets = sorted(request["prompts"], key=rc._sequence_key)
+            response["g2_targets"] = {p: ("FIX" if p == failed else "PASS") for p in targets}
+            response["g2_status"] = "FIX"
+
+        first = self.signed_run(mutate=partial)
+        self.assertEqual(first["status"], "REVIEW_REQUIRED")
+        basis = cd.audit_basis(self.root, "dance")
+        ev = rc.evaluate_evidence(self.root, "dance", basis)
+        self.assertEqual(len(ev["coverage"]), 28)
+        self.assertNotIn(failed, ev["coverage"])
+        scope = rc.review_scope(self.root, basis, "dance", evidence=ev)
+        self.assertEqual(scope["review_mode"], "incremental")
+        self.assertIn(failed, scope["required"])
+        self.assertNotIn("prompts/seg01.md", scope["required"])
+
+        second = self.signed_run()
+        self.assertEqual(second["required_targets"], [failed])
+        self.assertEqual(second["review_mode"], "incremental")
+        basis = cd.audit_basis(self.root, "dance")
+        combined = rc.combined_audit_status(self.root, "dance", basis)
+        self.assertTrue(combined["complete"], combined)
+        result, codes, facts = self.gate()
+        self.assertEqual(codes, set(), result.errors)
+        self.assertEqual(facts["prompt_audit_independence"], "INDEPENDENT_REVIEW")
+
+    def test_design_slices_are_bound_to_the_request(self):
+        make_dance_project(self.root)
+        bootstrap_g1(self.root)
+        basis = cd.audit_basis(self.root, "dance")
+        request = rc.art_request(self.root, basis, "dance")
+        self.assertEqual(set(request["design_slices"]), set(request["prompts"]))
+        slice_doc = request["design_slices"]["prompts/seg01.md"]
+        self.assertEqual(slice_doc["storyboard_segment"]["id"], "SEG01")
+        self.assertEqual(slice_doc["dance_composition_segment"]["id"], "SEG01")
+        forged = json.loads(json.dumps(request))
+        forged["design_slices"]["prompts/seg01.md"]["storyboard_segment"]["shots"][0]["motion_refs"] = ["M999"]
+        with self.assertRaisesRegex(ValueError, "设计切片"):
+            rc.verify_packet(json.dumps(forged), basis, "dance", self.root)
+
+    def test_g2_targets_must_cover_every_claimed_target(self):
+        make_dance_project(self.root, count=2)
+        bootstrap_g1(self.root)
+
+        def malformed(request, response):
+            response["g2_targets"] = {"prompts/seg01.md": "PASS"}
+
+        with self.assertRaisesRegex(ValueError, "g2_targets"):
+            self.signed_run(mutate=malformed)
 
 
 if __name__ == "__main__":

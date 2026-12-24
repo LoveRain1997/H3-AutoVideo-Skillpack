@@ -50,7 +50,7 @@ python scripts/h3av.py task advance . --json
 - 编译 Job 上下文由 `task advance` 自动派生到 `task/generation/contexts/<JOB>.json`；需要单独重生成时再用 `python tools/build_drama_job_context.py task/drama/drama-plan.json --all-jobs`。它把能力状态如实写进上下文，不拦截。
 - 艺术自检材料用 `python -I -X utf8 -B dance-quality-system/build_review_request.py --route drama --project <项目目录> --write` 生成一次（§11）。
 - 报告代码速查：`E_DELIVERY_MISSING` → 计划已有、`prompts/jobNN.md` 未写；`E_NAME_SEQUENCE / E_COUNT_MISMATCH / E_DURATION_MISMATCH / E_VERSION_MIXED` → 修编号、时长与版本；`E_FIELD_CONTRACT / E_TIMECODE / E_LABEL_ROLE / E_PLANNING_RESIDUE` → 修格式；`N_*` 与 `NOTE` 是建议，不是失败。
-- **构建后与视频生成前的真实分镜预演（按 scope）**：`delivery_scope=generate` 时，`task advance` 在 build/preflight 且已有 `project.json` 时自动准备静帧文本包与只读预览计划（`task.storyboard.auto`），不启动图片生成；按 `IMAGE_GEN.md` 写 still prompts，用户明确授权后才执行真实预演、纯图宫格与逐镜视觉核对，签发 `task/storyboard-preview.json` 后再推进。回执绑定当前 `project.json`，变化即 STALE，缺回执/丢镜/占位/未确认由合同阻断。`design_only`/`prompts` 不强制预演、不启动引擎；预演图不得替代正式参考或视频输入。
+- **构建后与视频生成前的三层分镜产物（按 scope）**：第一层是默认必需的专业分镜线稿，全部计划 Shot 按 `<shot_id>` 登记为 `storyboard_lineart` 后用 `h3av image --project P preview --source lineart --execute` 自动拼版、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，不等待人工确认，不调用 Qwen 写实静帧；第二层真实画面锚点（原始抽帧、身份/场景参考、真实首尾帧、动作时刻）按需用 `preview --source still --execute`；第三层 H3 输入由 `reference-map.json` 与编译提示词自动把线稿映射到实际 `<Picture N>`，逐 Shot 声明只取机位/构图/站位。`delivery_scope=generate` 时 `task advance` 在 build/preflight 可自动准备预览计划（`task.storyboard.auto`），不会启动图片生成；按 `IMAGE_GEN.md` 完成线稿或真实静帧后直接自动推进，用户可随时在看画布查看并决定是否提出局部返修。缺回执/丢镜/占位/机器检查未通过由合同阻断。`design_only`/`prompts` 不强制预演、不启动引擎；预演图不得替代正式参考或视频输入。
 
 ## 2. 创作单位是整集（Whole-Work-First，最高优先级）
 

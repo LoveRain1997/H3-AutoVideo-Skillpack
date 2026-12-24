@@ -1135,8 +1135,7 @@ def cmd_test(a) -> int:
                 pass
             else:
                 raise RuntimeError("external review accepted stale original source")
-            # Exercise the real independent-review subprocess transport with a
-            # deterministic test adapter, not a model or artistic acceptance.
+            # Exercise only the host-native review relay; external AI CLI transports are gone.
             review_project = scratch / "review-transport"
             (review_project / "task/drama").mkdir(parents=True)
             (review_project / "prompts").mkdir()
@@ -1145,23 +1144,41 @@ def cmd_test(a) -> int:
                 '{"scenes":[{"jobs":[{"job_id":"S01"},{"job_id":"S02"}]}]}', encoding="utf-8")
             (review_project / "task/episode-master.md").write_text("Two shots, one scene.", encoding="utf-8")
             (review_project / "prompts/job01.md").write_text("## H3 BODY\n[Shot 1] First shot", encoding="utf-8")
-            adapter = scratch / "review_adapter.py"
-            adapter.write_text(
-                "import json,sys\n"
-                "r=json.load(sys.stdin)\n"
-                "assert len(r['prompts']) == 2 and 'design_sources' not in r and r['role']=='prompt_art_review/v2'\n"
-                "assert r['review_mode'] == 'full' and r['context_prompts'] == {}\n"
-                "assert 'call_id' in r and 'g1_status' not in r\n"
-                "print(json.dumps(dict(g2_status='FIX',g3_status='PASS',"
-                "g2_coverage=['prompts/job01.md'],g2='job01: test evidence',g3='test seam evidence',art_review='test advice')))\n",
-                encoding="utf-8")
-            args = ("review", "audit", "--project", review_project, "--route", "drama",
-                    "--reviewer-command", sys.executable, adapter)
-            missing = call(*args, expected=3, as_json=True)
+            call("review", "audit", "--project", review_project, "--route", "drama",
+                 "--reviewer-command", "unused", expected=2)
+            native_args = ("review", "audit", "--project", review_project, "--route", "drama",
+                           "--native", "creator-session-1")
+            missing = call(*native_args, expected=3, as_json=True)
             if missing["status"] != "NOT_RUN" or (review_project / "task/prompt-audit.md").exists():
                 raise RuntimeError("partial prompt set entered independent whole-work review")
             (review_project / "prompts/job02.md").write_text("## H3 BODY\n[Shot 1] Second shot", encoding="utf-8")
-            observed = call(*args, expected=1, as_json=True)
+
+            def native_reply(args, status):
+                proc = subprocess.Popen(
+                    [sys.executable, str(REPO / "scripts/h3av.py"), *map(str, args)],
+                    cwd=REPO, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+                first = json.loads(proc.stdout.readline())
+                if first.get("status") != "AWAIT_HOST_REVIEW":
+                    proc.kill()
+                    raise RuntimeError("native review transport did not await host: " + str(first)[:300])
+                request = first["request"]
+                if (request.get("role") != "prompt_art_review/v2"
+                        or len(request.get("prompts") or {}) != 2
+                        or request.get("review_mode") != "full"):
+                    proc.kill()
+                    raise RuntimeError("native review request packet malformed")
+                reply = {"call_id": request["call_id"], "review_mode": "HOST_SUBAGENT",
+                         "reviewer_session": "reviewer-session-1",
+                         "g2_status": "FIX", "g3_status": "PASS",
+                         "g2_coverage": ["prompts/job01.md"], "g2": "job01: test evidence",
+                         "g3": "test seam evidence"}
+                out, err = proc.communicate(json.dumps(reply, ensure_ascii=False) + "\n", timeout=60)
+                if proc.returncode != status:
+                    raise RuntimeError(f"native review expected {status}, got {proc.returncode}: {out[-1000:]} {err[-1000:]}")
+                return json.loads(out)
+
+            observed = native_reply(native_args, 1)
             if (observed["G1"] != "NOT_RUN" or observed["G2"] != "FIX"
                     or observed["status"] != "REVIEW_REQUIRED"
                     or (review_project / "task/reviews/receipt.json").exists()):
@@ -2281,6 +2298,15 @@ def _execute(a, operation):
             print("\n".join(summary), flush=True)
 
     options = {"prepare_only": getattr(a, "prepare_only", False), "human": not a.json} if operation is gate.run_project else {}
+    if operation is gate.run_project:
+        if getattr(a, "detach", False):
+            detach = True
+        elif getattr(a, "wait", False):
+            detach = False
+        else:
+            # 非交互（agent / 管道 / 无 TTY）自动后台提交，避免工具超时或轮次结束把长任务杀掉。
+            detach = not (sys.stdin.isatty() and sys.stdout.isatty())
+        options["detach"] = bool(detach)
     doc = operation(root, route=a.route, extra=a.extra, notify=notify,
                     preflight_only=getattr(a, "preflight_only", False), **options)
     if "exit_code" in doc:
@@ -2712,7 +2738,7 @@ def cmd_review(a) -> int:
             root = Path(a.project).resolve()
             route = a.route or gate_detect_route(root)[0]
             try:
-                doc = rr.run_prompt_audit(root, route, a.reviewer_command, timeout=a.timeout,
+                doc = rr.run_prompt_audit(root, route, timeout=a.timeout,
                                           include_source_text=a.include_source_text, native_creator=a.native)
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
                 state = "UNVERIFIED" if str(exc).startswith("UNVERIFIED:") else "NOT_RUN"
@@ -2989,6 +3015,10 @@ def main() -> int:
     prep = gr.add_mutually_exclusive_group()
     prep.add_argument("--preflight-only", action="store_true", help="只读验证执行条件，不安装依赖、不启动 Runner")
     prep.add_argument("--prepare-only", action="store_true", help="通过合同后准备项目生成环境，不启动 Runner（启动器使用）")
+    gr.add_argument("--detach", action="store_true",
+                    help="通过门禁后以系统级独立进程后台运行，立即返回；日志写任务根 run.log，pid 写 run.pid（非交互环境默认开启）")
+    gr.add_argument("--wait", "--no-detach", dest="wait", action="store_true",
+                    help="强制前台等待生成完成（交互终端默认；agent/管道默认 --detach）")
     gr.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 run_all.py 的参数（如 --silent）")
     gr.set_defaults(fn=cmd_run)
     rd = sub.add_parser("reading", help="必读 Skill/知识库的机器回执（open 读取登记，verify 只核对）")
@@ -3050,16 +3080,14 @@ def main() -> int:
     rh.add_argument("--install-public-key", help="管理员提供的宿主 Ed25519 原始公钥十六进制文件")
     rh.add_argument("--fingerprint", help="经独立渠道确认的公钥原始字节 SHA256")
     rh.set_defaults(fn=cmd_review)
-    ra = rvsub.add_parser("audit", help="调用明确选定的独立评审进程，审当前完整视频提示词；不签发成片回执")
+    ra = rvsub.add_parser("audit", help="经宿主原生独立子代理/会话审当前完整视频提示词；不签发成片回执")
     ra.add_argument("--project", default=".")
     ra.add_argument("--route", choices=("dance", "drama", "motion_transfer"))
     ra.add_argument("--timeout", type=int, default=600)
     ra.add_argument("--include-source-text", action="store_true",
                     help="旧参数，提示词艺术审核拒绝附加原始资料")
-    transport = ra.add_mutually_exclusive_group(required=True)
-    transport.add_argument("--native", metavar="CREATOR_SESSION", help="输出纯文字请求，等待宿主从独立会话转回单行 JSON")
-    transport.add_argument("--reviewer-command", nargs=argparse.REMAINDER,
-                    help="仅用户已明确授权的外部评审适配器命令（放最后）；普通任务不需要此命令")
+    ra.add_argument("--native", metavar="CREATOR_SESSION", required=True,
+                    help="输出纯文字请求，由宿主从原生独立子代理/会话转回单行 JSON")
     ra.set_defaults(fn=cmd_review)
     rw = rvsub.add_parser("write", help="写 task/reviews/receipt.json")
     rw.add_argument("--project", default=".")

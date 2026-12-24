@@ -102,7 +102,8 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 | `seconds` | `{"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"}` | `frames`。必须带这个 transform：Tela 的视频帧数是 17k+5 网格 |
 | `width` / `height` | `{"node": "1", "field": "width"}` / `height` | `width` / `height`，由 `output` 的画幅、清晰度与 `align` 算出 |
 | `image_input` | `{"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"}` | `ref_image_0`、`ref_image_1`… 多槽逐位注入 |
-| `audio_input` | `{"node": "1", "field": "ref_audio_0", "source": "audio"}` | 外部音频 → `ref_audio_0`（提示词里是 `<Audio 1>`） |
+| `audio_input` | `{"node": "1", "field": "ref_audio_0", "source": "audio"}` | 外部交付音频 → 强制音轨语义（仅显式 `dialogue_drive` / `audio_lock`；不能当音色参考） |
+| `voice_references`（场景字段，非 `video_map`） | Runner 自动把 `voice_references[].file` 写入 `voice_reference_files`；提示词里对应 `<Audio 1..N>` | **默认正式对白音色身份参考**：`--ref voice.wav` + 显式 `--audio generate`；只锁声线，不复制台词/情绪；与 `audio_file` 互斥 |
 | `video_input`（动作引导 / 普通参考视频） | `{"node": "1", "field": "ref_video_0", "source": "source_video"}` | 引导视频 → `ref_video_0`（提示词里是 `<Video 1>`）；普通连续性不要用它接上一段产物 |
 | `video_input`（旧版续接） | `chain_last_frame` **已废弃** | 自动末帧链只用于旧工程迁移；新工程用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作普通 `<Picture N>` 软参考，单一任务长镜头用 `windowed_long_video`，跨 Job 音画延续才用 ComfyUI AddGuide |
 | `video_output` | `{"node": "1"}` | 产物挂在这个节点下 |
@@ -136,7 +137,10 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 1. **`<Picture 1..k>`**：本段的参考图（`ref_files` / `ref_assets`），按 `ref_image_0`、`ref_image_1`… 的槽序。
 2. **`<Picture k+1>`**（历史兼容，已废弃；新工程禁用）：旧工程自动取上一段视频的**末帧**。新工程要继承上一段结束状态，必须用 `runtime_refs` 显式截帧，作为普通参考图参与 `<Picture 1..k>` 排序，不走这个自动槽。
 3. **`<Video 1..K>`**（仅动作引导段）：引导视频（`video_ref` / `source_video` / `video_refs` → `ref_video_0..K`）。**默认只送 1 条**：`guide_mode` 缺省 `single`，配了多条 `video_refs` 直接报错（选一条或拆段）。要拼必须在段上显式 `guide_mode: "concat"`，且合计 ≤12 s 才拼成 `guides/<段号>_guide.mp4`（统一画布、24fps），提示词里的 `<Video 2..N>` 归一到 `<Video 1>`——多条 guide 各自进 conditioning + VAE，实测很容易爆显存。只有显式写 `guide_mode: "slots"` 才分槽直送（0.4.36+，模板 `ref_video_0..3` 共 4 槽）；超过槽数或显存不够时直接报错，不靠拼接掩盖。
-4. **`<Audio 1>`**（可选）：独立音频（`audio_file` → `ref_audio_0`）。**多 guide + `audio=forced` 必须给独立音频**（0.5.4 实测报 `forced audio with multiple guide videos requires an explicit standalone audio file`）；单 guide + `forced` 则用引导视频自带音轨。
+4. **`<Audio 1..N>`**（可选，且必须区分两种语义）：
+   - **音色参考**（`voice_references[]` → Runner 注入 `voice_reference_files`）：按顺序成为 `<Audio 1..N>`，用 `--ref voice.wav` 且**显式 `--audio generate`**；仅锁角色声学身份，不复制原台词/情绪，不得与 `audio_file` 同段并用。Tela 单音频且未显式 `--audio generate` 时会走 forced 语义，因此 Runner 会强制写入 generate。
+   - **交付音轨**（`audio_file` → `ref_audio_0`）：强制/预切音轨语义，提示词里也可写 `<Audio 1>`，但这是 `fully_copy` 的整轨，不是音色参考；多 guide + `audio=forced` 必须给独立交付音频。
+   - 每段只能选一种：音色参考由 H3 原生生成对白；外部交付音轨不由 H3 表演。
 
 每次提交前 `run.log` 会写一行 `Tela 输入：<Picture 1>=a.png，<Picture 2>=b.png，<Audio 1>=s02.mp3`。**提示词里的图槽编号与它对不上是最常见的错误**，提交前以这一行为准核对。旧工程可能额外打印“S01.mp4 末帧（仅旧工程）”；新工程的显式 `runtime_refs` 截帧按普通条目打印来源段与时间点。
 
@@ -145,7 +149,7 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 - 新工程一段的 `video_input` 只能指向 `ref_video_0`；`chain_last_frame` 已从新模板移除，只在旧工程迁移时按兼容规则读取，不能再写进新配置。段上有 `video_ref` 而模板没接住、或反过来，都报错。显式 `runtime_refs` 截帧走 `image_input`，不占 `video_input`。
 - 自动续接段只能接在**排在它前面**的段上（旧工程兼容规则）；显式 `runtime_refs` 同样要求 `source_job` 已生成。
 - 自动续接段用不了 `pins`：Tela 要求每张参考图一个帧号，末帧也算一张参考图（旧工程兼容规则）；显式截帧按普通参考图处理。
-- 每段走 Model Profile 选定的模板槽：Ref2VA 用 `ref_image_*`，FL2VA / I2VA / L2VA 用 `first_frame` / `last_frame`；提示词的 `<Picture N>` 只能引用模板实际接住的槽，图片直接送入，引导视频走 `ref_video_*`，预切音频走 `ref_audio_0`。
+- 每段走 Model Profile 选定的模板槽：Ref2VA 用 `ref_image_*`，FL2VA / I2VA / L2VA 用 `first_frame` / `last_frame`；提示词的 `<Picture N>` 只能引用模板实际接住的槽，图片直接送入，引导视频走 `ref_video_*`，交付音轨走 `ref_audio_0`（`fully_copy`），音色参考走 `voice_references`（独立 `--ref` + `--audio generate`，只锁身份）。
 
 `tools/final_format.py` 按 `project.json` 的 `engine` 切换规则：Tela 的旧续接段算图槽时多算一张末帧（新工程禁用，仅兼容旧产物）；`<Video 1>` 只允许出现在 Tela 的动作引导段；动作引导段的 `video_ref` 不占"续接段比例"的预算。ComfyUI 任务的校验规则一字未改。
 
@@ -168,11 +172,11 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 | `steps` 与显式 `knots` 同时声明 | 仅下发 `options` 中的 `knots=…` | 仅下发 `--knots`，防止后到的 `--steps` 清空曲线 |
 | `window_frames` / `window_overlap` / `window_rope` / `window_blend` | **HTTP 请求级不许出现**：serve 只认启动参数，请求里传了会被静默忽略；windowed 只走 cli | **cli 合法**：Runner 按段级 `window_plan` 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope`；`windowed` 在 server 通道直接拒绝 |
 | 其余标量键（`shift`、`knots`、`spark`…）与任何列表值 | `options` 数组里的 `键=值` | 同上，列表逐项重复 |
-| `audio` | `audio`：**只收模式词** `forced` / `generate` / `none` | `--audio <模式词或音频文件>` |
+| `audio` | `audio`：**只收模式词** `forced` / `generate` / `none` | `--audio <模式词>`（另有 `--audio <音频文件>` 时表示输入/时间窗锁定，**不是**音色参考） |
 | `lora`（列表） | `options` 里的 `lora=<spec>`，逐条 | `--lora <spec>`，逐条 |
 | `quant`（`a=b,c=d`） | `quant` 字符串原样 | `--quant a --quant c`，逐项 |
 | `checkpoint` | `model`（视频与图片接口都靠它选权重；**不传就会用 `tela serve` 自己的缺省权重**，不是模板声明的那份） | `--checkpoint` |
-| `ref_image_N`、`ref_video_0`、`ref_audio_0` | `refs` 数组（路径字符串，可带 `:宽x高` / `:Xmp` 后缀），顺序见 §4；**音频文件也必须放进 `refs`** | `--ref <路径>` 逐个；音频文件走 `--audio <文件>` |
+| `ref_image_N`、`ref_video_0` | `refs` 数组（路径字符串，可带 `:宽x高` / `:Xmp` 后缀），顺序见 §4；`voice_references` 也追加进 `refs` 并排在图片/视频之后 | `--ref <路径>` 逐个（含音色参考音频）；交付音轨 `audio_file` 走 `--audio <文件>`，`voice_references` 不可走 `--audio <文件>` |
 
 两份视频模板均默认 `spark on`。Tela 0.5.22 支持显式 `--spark off`，详见 [上游参数说明](https://github.com/sfumato-ai/tela/blob/v0.5.22/docs/cli.md#L1125)。Tela 不认的参考输入扩展名（图片 `png jpg jpeg webp bmp`、视频 `mp4 mov mkv webm avi`、音频 `wav mp3 flac ogg m4a` 之外）在提交前就会被拦下。
 

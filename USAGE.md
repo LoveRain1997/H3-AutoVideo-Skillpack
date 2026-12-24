@@ -622,7 +622,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 
 ## 短剧声音
 
-默认沿用 native_av。需要外部对白时，在 task/drama/drama-plan.json 顶层设置 audio_strategy 为 dialogue_drive，使用 Tela CLI。现阶段不支持把角色样本直接交给视频引擎克隆。以下 P 代表工程目录，ID 替换成实际计划值。
+不再默认沿用 `native_av`。在 `task/drama/drama-plan.json` 顶层写 `audio_production_plan`：先为每个发声角色建立唯一 Voice Profile 与 `production_route`（`index_tts` / `h3_native` / `h3_voice_reference` / `audio_lock`），再为每个台词事件声明 `production_route`、`timing_policy`、`continuity_scope`；同一作品允许多种路线混合。未声明声音设计时 `audio direct` / `audio produce` / build 返回 `NEEDS_AUDIO_DESIGN` 或阻断，不再静默落入原生。旧计划仍可显式写 `audio_strategy`（`native_av` / `dialogue_drive` / `voice_reference`），但不再有默认值。`h3_voice_reference` 与 `audio_lock` 默认 `UNVERIFIED`，须在 `audio_production_plan.capabilities` 写入真实最小化实测证据后才执行；音色参考不等于逐字音频锁定。Tela 支持 `--audio generate/none/forced/voice.wav`、`--ref voice.wav` 与多路音频参考；Skill 只自动执行已验证路线。以下 P 代表工程目录，ID 替换成实际计划值。
 
 ### 分镜定稿前
 
@@ -677,7 +677,7 @@ python scripts/h3av.py audio compose --project P
 
 ### 整集声音调度
 
-先用 `python scripts/h3av.py audio produce --project P` 预览。读取导演计划和已审资产，不生成。native_av 默认由 H3 生成现场声。dialogue_drive 只自动排入未绑定的台词。两种策略均仅为明确写入 production_prompt 的非对白事件制作外部候选。替换整轨前需补齐要保留的现场声，未绑定事件不会自动进入终混。缺少角色试音时先登记并绑定。计划尚未定镜时可先只做对白。
+先用 `python scripts/h3av.py audio produce --project P` 预览。读取导演计划、`audio_production_plan` 与已审资产，不生成。只有逐事件路线为 `index_tts` 且未绑定的台词才自动排入；`h3_native` 台词不进入外部对白队列。非对白事件仅在明确写入 `production_prompt` 且声明外部路线时制作候选；环境/音效/配乐独立决定路线，不与对白绑定单一全局策略。替换整轨前需补齐要保留的现场声，未绑定事件不会自动进入终混。缺少角色试音时先登记并绑定。计划尚未定镜时可先只做对白。`audio_plan` 含 `NEEDS_AUDIO_DESIGN` / `BLOCKED` 时先修复决策，不生成、不静默降级。
 
 - `--backend index` 只处理对白，`--backend moss --backend ace` 只处理音效、环境和音乐。省略则按 IndexTTS、MOSS、ACE 顺序串行。前两者每批各加载一次，ACE 逐条调用。每批等待前一进程退出。可用 `--min-free-mb 12000` 设置启动前可用显存下限，数值仅为示例。默认只记录显存，不保证不会 OOM。
 - 非对白事件用 production_prompt 明确委托外部制作，production_seed 默认 0。续播使用相邻同层同标识，从上一场末尾延续至本场。MOSS 超过 30 秒、ACE 超过 600 秒需另行安排，不自动截短。
@@ -703,7 +703,7 @@ python scripts/h3av.py audio compose --project P
 零基帧号，含入点不含出点。cuts 顺序就是成片顺序。允许同一素材取多次，每次独立 cut_id。unused 逐项说明没有采用的 Job。字幕仅保留创作数据，按所指素材帧号映射，默认不渲染也不封装。一个字幕不得跨出该剪辑片段。
 
 - native 同步裁切片段原声，检查实际口型和字尾。silent 明确去掉原声。
-- dialogue_drive 必须选 scene，先 audio compose。按导演事件和选段重新混音。跨 Job 连续区间先合并再判断是否截断台词。整段删除会一起移除对应声音，重放会重复对应声音。
+- 外部对白/混合外部路线必须选 scene，先 audio compose。按导演事件和选段重新混音。跨 Job 连续区间先合并再判断是否截断台词。整段删除会一起移除对应声音，重放会重复对应声音。当前 compose 不能把同一 Job 的 `h3_native` 对白混入强制音轨，遇到混合会明确阻断，按 Scene/Job 拆分后再编译。
 - 声桥或重放例外可指定顶层 `"cue_frames":{"SC01/D01":[24],"SC01/SND-02":[]}`，键取 mix.json 的 scene/event。数组为成片起始帧，整条事件按指定位置播放，空数组明确移除。核对说话人的口型、音乐接缝、字幕和画外声。原生音轨不支持按角色独立重排。
 
 ```powershell
@@ -813,7 +813,7 @@ python scripts/h3av.py audio music-source --project P --id theme --target game
 - 短剧先在 `task next P --brief --json` 的 audio_direction 和 storyboard 中安排整场声源、听者反应及视点，再切 Job。参考登记用 references 的 id、file、role、scopes 对应 Job.reference_ids。无机器范围时，唯一匹配的文件与角色按导演选择派生；歧义用 assets[].effective_scope 明确 Job 列表，不从描述猜测。
 - 已登记阶段遇到来源变更，用 `reading open --project P --stage prompts --changed` 一次取回截至提示词阶段的变化正文。首次登记、任务身份改变或合同不兼容按原入口处理。
 - 默认 `review host` 显示 NATIVE，无需注册表、公钥、管理员或验签库。宿主通过 `review audit --project P --native CREATOR_SESSION` 转交独立审核，输入输出协议见 core/quality/review-protocol.md。native 证据等级记为 HOST_RECORDED（宿主转交记录，未签名）：内容哈希只防误改，不是创作者/评审会话的身份认证；回执、`review status` 与设计/提示词门禁提示都会标注该等级。需要身份认证时用下面的签名模式。
-- 可选签名模式由宿主全程设置 `H3AV_REVIEW_POLICY=signed`，用 `review host --signed` 诊断。缺少机器信任根时，仅由管理员从真实独立审核宿主取得 32 字节 Ed25519 公钥的十六进制文本，并经独立渠道核对原始公钥 SHA256。管理员在提升权限的终端执行 `python scripts/h3av.py review host --install-public-key FILE --fingerprint SHA256`。不可使用工程或创作者自产密钥。READY 只表示验签配置有效。使用获授权的独立适配器执行 `review audit --project P --reviewer-command ADAPTER`，宿主按 tools/review_receipt.py 的 review_message 返回 host_signature。无可信签名按未验证处理。
+- 可选签名模式由宿主全程设置 `H3AV_REVIEW_POLICY=signed`，用 `review host --signed` 诊断。缺少机器信任根时，仅由管理员从真实独立审核宿主取得 32 字节 Ed25519 公钥的十六进制文本，并经独立渠道核对原始公钥 SHA256。管理员在提升权限的终端执行 `python scripts/h3av.py review host --install-public-key FILE --fingerprint SHA256`。不可使用工程或创作者自产密钥。READY 只表示验签配置有效。正常审核使用宿主原生独立子代理/会话执行 `review audit --project P --native CREATOR_SESSION`；宿主按 tools/review_receipt.py 的 review_message 返回 host_signature 时验签，无可信签名按未验证处理。不启动外部 AI CLI。
 
 以下命令接在 `python scripts/h3av.py` 之后，P 是工程根目录。已有工程先 inspect。日常推进用 `task advance P [--until STAGE] [--file changes.json] --json`，CLI 会继续执行确定性步骤并返回 `stop_reason` 与可直接使用的 `task` 上下文；只有只读恢复或补读长文时才用 `task next P --json --brief` 并按返回的分区命令补齐依据。`reading plan --project P --stage design --brief` 仅列核心、焦点来源及版本差异。已知标题可用 `reading page --project P --stage design --path PATH --section 阶段执行卡 --text`，按游标续读。相同指纹只表示内容未变。
 

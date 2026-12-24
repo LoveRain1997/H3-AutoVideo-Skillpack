@@ -802,6 +802,25 @@
             ],
             "description": "可选的独立驱动音频（如 Demucs 人声干声）：经 video_map.audio_driver_input 注入 H3 音频条件；成片音轨仍由 audio_file 经 CreateVideo.audio 封装。"
           },
+          "voice_references": {
+            "type": "array",
+            "description": "H3 原生表演的音色身份参考（只锁声学身份，不复制台词/情绪），由 audio_production.voice_reference_bindings 生成。",
+            "items": {
+              "type": "object",
+              "required": [
+                "character_id",
+                "file"
+              ],
+              "properties": {
+                "character_id": {"type": "string"},
+                "voice_id": {"type": "string"},
+                "reference_audio_id": {"type": "string"},
+                "file": {"type": "string"},
+                "sha256": {"type": "string"},
+                "usage": {"type": "string"}
+              }
+            }
+          },
           "video_ref": {
             "type": [
               "string",

@@ -7,22 +7,24 @@
 | 检查 | 执行者 | 输入 / 输出 | 负责什么 |
 |---|---|---|---|
 | 合同检查 | Python 脚本（`h3av check` / Runner） | 项目产物 → `task/gate-status.json` | 结构、字段、哈希、引用、产物存在性、时间轴合法性；不做语义与艺术判断 |
-| 提示词语义审核 | G1 主窗口，舞蹈与短剧 G2/G3 独立 | `task/prompt-review-request.md` → `task/prompt-audit.md` + `task/reviews/prompt-review-calls/` | G2 按本轮范围审提示词艺术表达，G3 以全片一致性标准简评本轮影响范围 |
+| 提示词语义审核 | G1 主窗口，舞蹈与短剧 G2/G3 独立 | `task/prompt-review-request.md` → `task/prompt-audit.md` + `task/reviews/prompt-review-calls/` | G2 对照设计切片一次判断设计质量、设计对齐与提示词质量并逐目标给 PASS/FIX/BLOCK；G3 以全片一致性标准简评本轮影响范围 |
 | 作品艺术评审 | 评审 AI | 生成器产出的 `task/review-request.md` → `task/art-review.md`（以及既有 `task/reviews/receipt.json`） | 导演表达、叙事、编舞、摄影、音乐、完成度；按 `REVIEW_POLICY.md` 提供建议，不新增隐性生成门禁 |
 
 文件名由 `dance-quality-system/review_io_contract.py` 与 `deliverables.md` 锁定：`task/review-request.md` 属艺术评审，`task/prompt-review-request.md` 属提示词语义审核，二者不得互相覆盖或代用。Galgame 仍按现有 `task/art-review.md` 的 `## G10 — Semantic Review` 执行；其依据、状态与批次哈希按 `prompt-self-audit.md` 与现有 G10 合同记录。
 
 ## 1. 独立性
 
-当前 AI 必须执行实际语义审查与必要艺术复核。宿主已有原生独立子代理时必须优先调用，其次原生独立会话；直接使用宿主能力，无须 reviewer-command。**舞蹈/短剧主窗口亲审 G1，G2/G3 必须由独立审查者复核；无法调用时 G2/G3 记 `NOT_RUN`，已审但独立性无法验证记 `UNVERIFIED`，不得降级 `SELF_REVIEW` 或写 `PASS`。** 仅动作迁移/Galgame在不可用或调用失败且无其他已授权独立路径时由当前 AI 自审并明示 `SELF_REVIEW`，在回执正文记录具体降级原因。
+当前 AI 必须执行实际语义审查与必要艺术复核。宿主已有原生独立子代理时必须优先调用，其次原生独立会话；正常流程只使用宿主原生能力，不启动外部 AI CLI，也不通过适配器命令调用外部模型。**舞蹈/短剧主窗口亲审 G1，G2/G3 必须由独立审查者复核；无法调用时 G2/G3 记 `NOT_RUN`，已审但独立性无法验证记 `UNVERIFIED`，不得降级 `SELF_REVIEW` 或写 `PASS`。** 仅动作迁移/Galgame在不可用或调用失败且无其他已授权独立路径时由当前 AI 自审并明示 `SELF_REVIEW`，在回执正文记录具体降级原因。
 
-独立性的统一口径是**上下文/角色隔离，不是品牌或模型不同**：不承担该提示词写作的宿主原生子代理或独立会话均可；不要求外部模型、不同品牌或第三方 CLI。不要为此搜索、安装、登录外部 AI，或检查其缓存、配置、凭据；外部适配器仅用户明确授权后可用。自审建议不得冒充独立评审回执；用户明确要求独立审核而不可用时如实报告；用户跳过判断也不等于独立通过。
+独立性的统一口径是**上下文/角色隔离，不是品牌或模型不同**：不承担该提示词写作的宿主原生子代理或独立会话均可；不要求外部模型、不同品牌或第三方 CLI。不要为此搜索、安装、登录外部 AI，或检查其缓存、配置、凭据；正常生产流程没有外部审稿适配器入口。自审建议不得冒充独立评审回执；用户明确要求独立审核而不可用时如实报告；用户跳过判断也不等于独立通过。
 
-**舞蹈和短剧默认由宿主独立审核。** 主窗口执行 G1。宿主调用未参与写词的子代理或独立会话完成 G2/G3。使用 `review audit --project P --native CREATOR_SESSION`，宿主将输出的 request 原样交给独立审稿人，向同一进程的标准输入返回一行 JSON。保留实际 g2_status、g3_status、g2_coverage、g2、g3，宿主附上本轮 call_id、真实 reviewer_session 和 review_mode（HOST_SUBAGENT 或 HOST_SESSION）。两会话必须不同。只传文字，禁止主窗口代写返回、编造会话标识或改历史记录。无调用记 NOT_RUN，无法核对来源记 UNVERIFIED，均停在草稿。
+**舞蹈和短剧默认由宿主独立审核。** 主窗口执行 G1。宿主调用未参与写词的子代理或独立会话完成 G2/G3。使用 `review audit --project P --native CREATOR_SESSION`，宿主将输出的 request 原样交给独立审稿人，向同一进程的标准输入返回一行 JSON。保留实际 g2_status、g3_status、g2_coverage、g2_targets、g2、g3，宿主附上本轮 call_id、真实 reviewer_session 和 review_mode（HOST_SUBAGENT 或 HOST_SESSION）。`g2_targets` 必须逐一覆盖 `g2_coverage` 中的目标，只有 BLOCKER 或达到阻断标准的 MAJOR 才标 FIX/BLOCK；MINOR/SUGGESTION 留在正文。两会话必须不同。只传文字，禁止主窗口代写返回、编造会话标识或改历史记录。无调用记 NOT_RUN，无法核对来源记 UNVERIFIED，均停在草稿。
+
+**47 分钟慢审的根因与修复**：旧版默认外部 CLI 审稿未关闭工具循环、未显式设定思考强度，把约 70k 字符的请求拖到 12–13 分钟；本机同一请求关闭工具后 `--effort medium` 约 116 秒、`--effort low` 约 11 秒。但根因不是提示词不够短，而是生产链路允许启动任意外部 CLI。现已从正常 `review audit` 删除外部命令入口，只保留宿主原生 `--native CREATOR_SESSION`，由宿主把请求交给独立子代理/会话并回传一行 JSON；不再使用外部 AI CLI，因此不存在外部 CLI 工具循环或 effort 参数。审核耗时异常应先查宿主子代理是否遵守“不调用工具、不看图”，而不是删减 `design_slices` 或 `prompts`。
 
 调用层写入 `task/reviews/prompt-review-calls/<call_id>.json` 与 `task/prompt-audit.md`。默认 HOST_RECORDED 表示宿主转交的未签名记录，信任宿主提供的会话身份。SHA256 只校验内容绑定，不能独立证明身份或理解。门禁组合当前目标、规则和设计依据仍有效的批次。机械迁移记 BASIS_MIGRATED。
 
-需强认证时由宿主对整个流程设置 `H3AV_REVIEW_POLICY=signed`，仅接受受信适配器返回的 Ed25519 host_signature，签名输入为 tools/review_receipt.py 的 review_message。历史签名记录始终验签，不能自动降级。仅此路径使用 cryptography 和机器公钥，配置见 USAGE.md。
+需强认证时由宿主对整个流程设置 `H3AV_REVIEW_POLICY=signed`，仅接受宿主返回的 Ed25519 host_signature，签名输入为 tools/review_receipt.py 的 review_message。历史签名记录始终验签，不能自动降级。仅此路径使用 cryptography 和机器公钥，配置见 USAGE.md。
 
 **回执迁移分三类，禁止手改 SHA256 让旧结论重新通过。** 请求包序列化/格式变化（`request_format_sha256` 或经 `audit-basis --sync` 验证的请求指针字节变化）可由程序自动迁移，不改变审核状态；设计/素材/提示词内容变化按目标内容与逐目标设计依赖指纹判断失效范围：本地分镜/编舞/局部动作变化只使对应目标回到 `NOT_RUN`，全局意图、整体风格或角色/场景权威变化使全量目标回到 `NOT_RUN`；审核规则、审核问题或镜头透镜变化（`review_rules_sha256`）必须按规则影响范围重审。交付范围/执行口径变化（例如并行任务数、生成清晰度等不改变画面内容的参数）只更新执行依据，不触发艺术复审；**画幅比例、关键素材身份、景别/构图或提示词内容变化属于创作内容变化**，即使文件结构和审核状态码未变，也必须让受影响批次回到 `NOT_RUN` 并重审，不得沿用旧 PASS。旧回执没有分项哈希时按保守语义变化处理，只做失效、不迁移结论；机械迁移程序永不生成或转移 PASS 结论，独立审核身份与结论仍只能由实际审核产生。
 
@@ -38,7 +40,7 @@
 
 导演台、原作、全片计划和舞蹈切段节拍供主窗口核对。独立提示词审稿按 [投喂范围](prompt-self-audit.md#1-纯文字投喂) 执行。独立作品评议如有单独委托，使用自己的 review-request，不代替提示词审核。
 
-提示词独立审稿人只接收 `prompt_art_review/v2` 的正文、创作意图与范围指纹：首审为 `review_mode: full`（全量提示词），后续为 `incremental`（本轮必审目标 `prompts`、仅作上下文的关联 `context_prompts` 与 `affected_handoffs`）。不要求审稿人看项目文件或补写差异说明。禁止工具调用、项目检索、看图和生图。G1 主窗口核对母稿、素材声明与技术事实。分镜图交用户看，明示授权 AI 读图时也只限主窗口指定范围，不能转交 G2/G3。成片评审另按用户授权执行。
+提示词独立审稿人只接收 `prompt_art_review/v2` 的正文、创作意图、逐目标设计切片与范围指纹：首审为 `review_mode: full`（全量提示词），后续为 `incremental`（本轮必审目标 `prompts`、仅作上下文的关联 `context_prompts` 与 `affected_handoffs`）。`design_slices` 是对现有母稿的确定性只读提取，不是新母稿或 AI 摘要；审稿人据此判断设计本身是否成立、提示词是否忠实且有效地转化，不能因设计已写入就默认正确。不要求审稿人看项目文件或补写差异说明。禁止工具调用、项目检索、看图和生图。G1 主窗口核对母稿、素材声明与技术事实。分镜图交用户看，明示授权 AI 读图时也只限主窗口指定范围，不能转交 G2/G3。成片评审另按用户授权执行。
 
 ## 4. 回执
 
@@ -80,7 +82,7 @@ python scripts/h3av.py review skip --project <项目目录> \
 ## 6. 返修与重审
 
 - 只重审失效范围：请求合同自动给出本轮 `prompts`（未覆盖或已变更目标）与 `context_prompts`（动作母题、角色、音乐结构、相邻及台词连续性等关联上下文）。审稿人仍按全片标准判断，但只对本轮目标给出结论，不重写未变段评语。
-- G1 在全局设计不变、仅局部目标设计依赖变化时保留；G2 只复核失效目标；G3 每次按全片接缝与艺术一致性回应本轮影响范围。交付范围、预演策略/回执、请求格式等机制变化不触发艺术复审。
+- G1 在全局设计不变、仅局部目标设计依赖变化时保留；G2 只复核失效目标，同批 PASS 目标不因另一目标 FIX 而失效；G3 每次按全片接缝与艺术一致性回应本轮影响范围。交付范围、预演策略/回执、请求格式等机制变化不触发艺术复审。
 - 改完仍不成立的，按标准时间轴（段的切点、镜的边界）重新切分再评；切分是修复手段，不是重审单位，也不是逐段过关的理由。
 
 ## 7. 评审不得做的事

@@ -102,63 +102,34 @@ def coverage_errors(text, expected, basis_sha256=None, *, historical_bases=None)
     return errors
 
 
-# These are review questions, never a semantic score or a requirement to add events.
-_QUESTIONS = {
-    "on_screen_dialogue": "说话人、可见口型、动作与反应时序是否符合原句和导演安排？",
-    "off_screen_dialogue": "画外声方向和听者反应是否合理？声音不能把说话人或其参考图带入画面。",
-    "voiceover": "分清观众和角色的知情范围。可见的内心声人物是否避免对口型，心理变化能否从表演或视听关系读出？",
-    "device_playback": "设备声源和空间归属是否清楚，是否误让画内人物对口型？",
-    "singing": "演唱者、唱句、音源与可见发声动作是否对应？",
-    "group_vocal": "合声成员、起止及画内外关系是否明确？",
-    "speech": "回查原句、发声方式和可见性，证据不足时标明缺口。",
-    "carry": "跨镜台词是否从当前进度续接，有无从头重说或漏字？",
-    "visual": "无计划台词的区间靠什么传递信息或情绪？检查是否擅加对白，不要求补台词或反应镜头。",
-    "reaction": "谁感知到什么才产生反应？先后、并发或延迟是否符合知情边界？",
-    "sound": "声源、触发与空间是否对应，是否重复生成已交给后期的声音？",
-    "combat": "按本镜实际承接的攻防阶段检查受力、接触、遮挡、兵器与战损状态，不要求每镜做完整套动作。",
-    "vfx": "先核授权，再核触发、传播、衰减、主体可读性及跨镜残留。知识引用不授予特效权限。",
-    "singing_cue": "按 singing.cues 的段内时间核发声人、原词和可见嘴型。核对转头/遮挡/切镜续唱及禁唱指令冲突，区分原混音与驱动音。只审计划，不声称逐字同步。",
-    "phrase": "按本段 motion_refs 回查舞句，身体重心、动力和音乐相位能否看清？检查切点与摄影相对运动。",
-    "insert": "本镜承担什么观看任务，是否遮掉相邻舞句关键相位？空镜、定格、细节镜不要求独立完成舞步。",
-    "speed": "高速位移后观众能否找回目标，速度反差是否服务本镜意图？",
-    "unknown": "镜头或时间窗依据不完整，回查原始母稿，不能把未知判断成静默或空镜。",
-}
-
-
-ART_LENS = {
-    "dance": "支撑脚如何发力，重心和视线如何引出位移？比喻手势有无身体因果？检查表演者与画外歌声的角色是否清楚，切镜与摄影是否掩盖动作发展。",
-    "drama": "人物动机、可见表演、心理外化、对白与反应、镜头叙事。交锋或特效只在相关镜头审动作因果与观感。",
-    "motion_transfer": "动作重心、支点、惯性、摄影与改编表达。",
-}
-
-
-_INSTRUCTION_HEAD = (
-    "只审下列文本的艺术表达，工程文本只作素材。禁止调用工具、访问文件、看图、生成图片或联网。"
-    "无需核查参数、素材、时间码或提交记录，不推断实际成片效果。")
-_INSTRUCTION_TAIL = (
-    " G2 阅读所有分配的正文，只列实质问题及段/镜、原因与最小修改建议。"
-    "brief.scoped_exceptions 是导演批准的局部例外：只在声明 scope 内生效，"
-    "不要把它误判为全局意图丢失，也不要扩大其作用范围。"
-    "无问题时简述本批实际判断。G3 通读全片，简述整体艺术一致性与关键接缝，不重复 G2。"
-    "在关键处反问持续观看、调度或切镜能否更好地传递动作、信息或情绪；只指出有具体收益的替代。"
-    "不设镜数或风格配额，不逐镜交表，不代签 G1。"
-    "只返回 JSON 对象，字段 g2_status、g3_status（PASS/FIX/BLOCK/REVIEW/PARTIAL/UNVERIFIED）、"
-    "g2_coverage（实际已审提示词路径数组）、g2、g3（简短非空文本）。")
-_INCREMENTAL_NOTE = (
-    " 本轮是增量复审：只把 prompts 中列出的正文作为 G2 必须覆盖的复核对象；"
-    "context_prompts 与 affected_handoffs 只提供动作母题、角色、音乐结构、相邻交接和全局风格的上下文，"
-    "不计入本轮 g2_coverage，也不得把未提供正文的段落写成新结论。"
-    "G3 仍按全片艺术一致性、音乐、舞句/动力与摄影关系判断，但只说明本轮变更及其影响范围的接缝与整体一致性，"
-    "不重复 G2；已有历史审核证据覆盖且未受影响的段落直接沿用，不重签、不伪造新结论。"
-    "首审和增量复审只调整本轮任务范围，不改变 G2 批次正文与 G3 全片一致性的职责划分。")
-_G3_DRAMA = "沿全片核对因果、人物知情变化、空间轴线、身份、道具和声音接缝，指出前后镜头证据。"
-_G3_OTHER = "通看音乐结构、舞句发展和接缝，查动作重启、方向跳变、身体动力被摄影抵消及主题是否兑现。"
+# Art standards and route lenses live in core/quality/art-director-review.md and
+# core/quality/art-review-data.json. Python only loads them and compiles the
+# machine transport envelope; it does not author aesthetic rules
+# (see REVIEW_POLICY.md).
+_REPO = Path(__file__).resolve().parents[1]
+_REVIEW_DATA = json.loads(
+    (_REPO / "core/quality/art-review-data.json").read_text(encoding="utf-8"))
+_ART_PROTOCOL = _REPO / "core/quality/art-director-review.md"
+_QUESTIONS = _REVIEW_DATA["questions"]
+ART_LENS = _REVIEW_DATA["lenses"]
+_INCREMENTAL_NOTE = _REVIEW_DATA["scope_notes"]["incremental"]
+_G3_DRAMA = _REVIEW_DATA["g3"]["drama"]
+_G3_OTHER = _REVIEW_DATA["g3"]["other"]
 _G3_RULE = _G3_DRAMA + _G3_OTHER
+_SHOT_REVIEW = _REVIEW_DATA["shot_review"]
+
+
+def _protocol_text() -> str:
+    return _ART_PROTOCOL.read_text(encoding="utf-8").strip()
+
+
+def _protocol_sha256() -> str:
+    return hashlib.sha256(_protocol_text().encode("utf-8")).hexdigest()
 REVIEW_MODES = ("full", "incremental")
 _REQUEST_FORMAT_CONTRACT = {
     "role": REQUEST_ROLE,
     "serialization": "json-object",
-    "fields": ("role", "route", "review_mode", "brief", "prompts", "context_prompts",
+    "fields": ("role", "route", "review_mode", "brief", "design_slices", "prompts", "context_prompts",
                "affected_handoffs", "review_targets", "prompt_sha256", "basis_sha256",
                "design_sha256", "review_policy_sha256", "target_rules_sha256",
                "target_dependencies_sha256", "instruction"),
@@ -178,9 +149,11 @@ def _rule_contract(route=None, focus=None):
     else:
         questions = {k: _QUESTIONS[k] for k in sorted(set(focus)) if k in _QUESTIONS}
     return {
-        "instruction_head": _INSTRUCTION_HEAD, "instruction_tail": _INSTRUCTION_TAIL,
+        "protocol_sha256": _protocol_sha256(),
         "incremental_note": _INCREMENTAL_NOTE,
-        "g3_rule": _G3_RULE, "questions": questions,
+        "g3_rule": _G3_RULE,
+        "output_contract": _REVIEW_DATA["output_contract"],
+        "questions": questions,
         "lenses": ART_LENS if route is None else {"route": route, "lens": ART_LENS.get(route, "")},
     }
 
@@ -210,12 +183,21 @@ def target_focus(basis, route, target):
 
 
 def _instruction(route):
-    return _INSTRUCTION_HEAD + ART_LENS[route] + _INSTRUCTION_TAIL
+    return (_protocol_text()
+            + "\n\n## 本路线评价重点\n" + ART_LENS[route]
+            + "\n\n## 机器传输接口\n" + _REVIEW_DATA["output_contract"]["full"])
 
 
 def _instruction_for(route, mode):
     base = _instruction(route)
-    return base if mode == "full" else base + _INCREMENTAL_NOTE
+    return base if mode == "full" else base + "\n\n" + _INCREMENTAL_NOTE
+
+
+def batch_instruction(route):
+    """Structured G2-only request instruction; never derived by splitting prose."""
+    return (_protocol_text()
+            + "\n\n## 本路线评价重点\n" + ART_LENS[route]
+            + "\n\n## 机器传输接口\n" + _REVIEW_DATA["output_contract"]["batch"])
 
 
 def _sequence_key(value):
@@ -495,6 +477,15 @@ def evaluate_evidence(root, route, basis):
             covered = set(response["g2_coverage"])
             if not covered <= set(request_prompts):
                 raise ValueError("coverage includes paths not present in the signed request")
+            per_target_status = None
+            if "g2_targets" in response:
+                per_target_status = response.get("g2_targets")
+                if not isinstance(per_target_status, dict) or set(per_target_status) != covered or any(
+                        value not in ("PASS", "FIX", "BLOCK") for value in per_target_status.values()):
+                    raise ValueError("g2_targets must map every covered path to PASS/FIX/BLOCK")
+                if response.get("g2_status") == "PASS" and any(
+                        value != "PASS" for value in per_target_status.values()):
+                    raise ValueError("G2 PASS conflicts with a non-PASS target verdict")
             if response.get("g2_status") == "PASS" and covered != set(request_prompts):
                 raise ValueError("G2 PASS does not cover the signed request targets")
             for path in covered:
@@ -534,8 +525,12 @@ def evaluate_evidence(root, route, basis):
             continue
         valid_targets = []
         current_target_deps = basis.get("target_dependencies") or {}
-        if response.get("g2_status") == "PASS" and design_ok:
+        if design_ok:
             for path in sorted(covered, key=_sequence_key):
+                passed = (per_target_status.get(path) == "PASS" if per_target_status is not None
+                          else response.get("g2_status") == "PASS")
+                if not passed:
+                    continue
                 if path not in targets:
                     continue
                 if request["review_targets"].get(path) != targets[path]:
@@ -636,6 +631,17 @@ def review_scope(root, basis, route, *, evidence=None):
             "g1_required": False, "g2_required": True, "g3_required": True}
 
 
+def _artistic_text(value):
+    if isinstance(value, dict):
+        return {k: _artistic_text(v) for k, v in value.items()
+                if k not in ("file", "path", "url", "assets", "references", "shot_groups")}
+    if isinstance(value, list):
+        return [_artistic_text(v) for v in value]
+    if isinstance(value, str) and re.search(r"(?i)(?:data:image/|https?://|\.(?:png|jpe?g|webp|gif|bmp)\b)", value):
+        return "[素材路径省略]"
+    return value
+
+
 def _artistic_brief(basis, route):
     intent = (basis.get("director_intent") or {}).get("intent") or {}
     brief = {k: intent[k] for k in ("creative_goal", "style_brief", "rhythm",
@@ -645,17 +651,89 @@ def _artistic_brief(basis, route):
         policy = ((basis.get("dance_review") or {}).get("singing") or {}).get("policy")
         if policy in ("none", "selected", "full"):
             brief["singing"] = policy
+    return _artistic_text(brief)
 
-    def artistic_text(value):
-        if isinstance(value, dict):
-            return {k: artistic_text(v) for k, v in value.items()
-                    if k not in ("file", "path", "url", "assets", "references", "shot_groups")}
-        if isinstance(value, list):
-            return [artistic_text(v) for v in value]
-        if isinstance(value, str) and re.search(r"(?i)(?:data:image/|https?://|\.(?:png|jpe?g|webp|gif|bmp)\b)", value):
-            return "[素材路径省略]"
-        return value
-    return artistic_text(brief)
+
+def _design_slices(root, route, targets, required):
+    """Deterministically extract per-target director design slices from existing masters.
+
+    The reviewer cannot judge design quality or alignment from a design hash.  These
+    slices are read-only projections of the authoritative plan/storyboard already
+    bound into audit-basis; no new design file or AI-written summary is created.
+    """
+    root = Path(root).resolve()
+    ordered = sorted(targets, key=_sequence_key)
+    wanted = set(required)
+    result = {}
+    if route == "drama":
+        plan = _json_doc(root, "task/drama/drama-plan.json") or {}
+        index = 0
+        for scene in plan.get("scenes") or []:
+            if not isinstance(scene, dict):
+                continue
+            beats = {str(b.get("beat_id")): b for b in scene.get("beats") or []
+                     if isinstance(b, dict) and b.get("beat_id")}
+            shots = {str(s.get("shot_id")): s for s in scene.get("shots") or []
+                     if isinstance(s, dict) and s.get("shot_id")}
+            for job in scene.get("jobs") or []:
+                if not isinstance(job, dict):
+                    continue
+                target = ordered[index] if index < len(ordered) else None
+                index += 1
+                if target not in wanted:
+                    continue
+                slice_doc = {
+                    "target": target,
+                    "job_id": job.get("job_id"),
+                    "scene_id": scene.get("scene_id"),
+                    "scene_time_range": job.get("scene_time_range"),
+                    "duration_seconds": job.get("duration_seconds"),
+                    "h3_mode": job.get("h3_mode"),
+                    "render_strategy": job.get("render_strategy"),
+                    "continuity_mode": job.get("continuity_mode"),
+                    "dramatic_change": scene.get("dramatic_change"),
+                    "audience_state": scene.get("audience_state"),
+                    "starting_state": scene.get("starting_state"),
+                    "ending_state": scene.get("ending_state"),
+                    "art_direction": scene.get("art_direction"),
+                    "beats": [beats[str(ref)] for ref in job.get("beat_refs") or []
+                              if str(ref) in beats],
+                    "shots": [shots[str(ref)] for ref in job.get("shot_refs") or []
+                              if str(ref) in shots],
+                    "handoff_in": job.get("handoff_in"),
+                    "handoff_out": job.get("handoff_out"),
+                    "entry_preparation": job.get("entry_preparation"),
+                    "reference_ids": job.get("reference_ids"),
+                }
+                result[target] = {k: _artistic_text(v) for k, v in slice_doc.items()
+                                  if v not in (None, "", [], {})}
+    elif route == "dance":
+        storyboard = _json_doc(root, "task/storyboard.json") or {}
+        composition = _json_doc(root, "task/dance-composition.json") or {}
+        story_segments = [s for s in storyboard.get("segments") or [] if isinstance(s, dict)]
+        comp_segments = [s for s in composition.get("segments") or [] if isinstance(s, dict)]
+        for target in ordered:
+            if target not in wanted:
+                continue
+            idx = _sequence_key(target)[0]
+            slice_doc = {}
+            if 1 <= idx <= len(story_segments):
+                slice_doc["storyboard_segment"] = story_segments[idx - 1]
+            if 1 <= idx <= len(comp_segments):
+                slice_doc["dance_composition_segment"] = comp_segments[idx - 1]
+            result[target] = _artistic_text(slice_doc)
+    else:
+        for rel, key in (("task/storyboard.json", "storyboard_segment"),
+                         ("task/segment-plan.json", "segment_plan_entry")):
+            doc = _json_doc(root, rel) or {}
+            segments = [s for s in doc.get("segments") or [] if isinstance(s, dict)]
+            for target in ordered:
+                if target not in wanted:
+                    continue
+                idx = _sequence_key(target)[0]
+                if 1 <= idx <= len(segments):
+                    result.setdefault(target, {})[key] = _artistic_text(segments[idx - 1])
+    return {target: result.get(target, {}) for target in ordered if target in wanted}
 
 
 def _prompt_bodies(root, target_map):
@@ -693,12 +771,14 @@ def art_request(root, basis, route, *, scope=None):
         context = list(scope["context"])
     prompts = _prompt_bodies(root, {p: targets[p] for p in required if p.endswith(".md")})
     context_prompts = _prompt_bodies(root, {p: targets[p] for p in context if p.endswith(".md")})
+    design_slices = _design_slices(root, route, targets, required)
     comp = basis.get("basis_components") or {}
     target_rules = {p: target_review_rule_sha256(route, target_focus(basis, route, p))
                     for p in required}
     handoffs = list(scope.get("affected_handoffs") or []) if mode == "incremental" else []
     return {"role": REQUEST_ROLE, "route": route, "review_mode": mode,
             "brief": _artistic_brief(basis, route),
+            "design_slices": design_slices,
             "prompts": prompts, "context_prompts": context_prompts,
             "affected_handoffs": handoffs,
             "review_targets": {p: targets[p] for p in required},
@@ -725,7 +805,7 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
     packet = dict(packet)
     packet.pop("call_id", None)
     current_fields = set(_REQUEST_FORMAT_CONTRACT["fields"])
-    legacy_fields = current_fields - {"target_dependencies_sha256"}
+    legacy_fields = current_fields - {"target_dependencies_sha256", "design_slices"}
     if set(packet) not in (current_fields, legacy_fields):
         raise ValueError("艺术审核请求字段集合不符合当前请求合同")
     if packet.get("role") != REQUEST_ROLE or packet.get("route") != route:
@@ -814,6 +894,11 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
                 raise ValueError("目标设计依赖指纹已过期: " + p)
     if packet.get("brief") != _artistic_brief(basis, route):
         raise ValueError("艺术审核请求 brief 与当前导演意图不一致")
+    design_slices = packet.get("design_slices")
+    if not isinstance(design_slices, dict) or set(design_slices) != set(request_targets):
+        raise ValueError("design_slices 必须与 review_targets 一一对应")
+    if design_slices != _design_slices(root, route, targets, list(request_targets)):
+        raise ValueError("艺术审核请求的设计切片与当前母稿不一致")
     if packet.get("instruction") != _instruction_for(route, mode):
         raise ValueError("艺术审核请求 instruction 与当前审核模式不一致")
     return True
@@ -889,11 +974,7 @@ def drama_review(root):
         raise ValueError("drama-plan.json 缺少 Job 对象")
     return _focus({
         "shots": _drama_shots(plan),
-        "L0": "核对时间与时长、素材和槽位、实际输入、运行时参考权责、音轨归属、画幅及实际参数。",
-        "L1": "追溯剧情动机、知情边界、心理外化、动作与对白因果、对手反应。",
-        "L2": "依据导演风格与节奏核对表演、机位、光线及构图如何表达意图。",
-        "L3": "核对项目指定风险、身份与服装连续性、场景方位与门窗家具、道具与跨镜状态。",
-        "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"
+        **_SHOT_REVIEW["drama"],
     }, "drama")
 
 
@@ -946,11 +1027,7 @@ def dance_review(root):
     return _focus({
         **({"singing": singing} if singing else {}),
         "shots": shots,
-        "L0": "核对时间、拍点、素材绑定、参考权责与镜头可见性。",
-        "L1": "对照原唱时段与画面表演意图。舞句看蓄力、重心传递、支点、峰值和回收；检验剪辑、位移或镜头跟随是否掩盖舞蹈。",
-        "L2": "依据实际风格、音乐乐句和表演意图判断静止、重复、速度、构图及镜头停留；不设舞步或镜头配额。",
-        "L3": "核对项目风险、身份服装场景与衔接；仅在授权特效存在时复核其来源、轨迹、层次、衰减与曝光/遮挡；实际未验证须明示。",
-        "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"
+        **_SHOT_REVIEW["dance"],
     }, "dance")
 
 

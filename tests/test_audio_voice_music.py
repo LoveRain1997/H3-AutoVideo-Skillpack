@@ -157,6 +157,11 @@ class AudioVoiceMusicTests(AudioBase):
             dict(self.plan["dialogue_lines"][0], line_id="L2")
         )
         data = ap.direct(self.root, self.plan)
+        self.assertIsNone(data["strategy"])
+        self.assertEqual(data["audio_plan"]["state"], "NEEDS_AUDIO_DESIGN")
+        self.assertFalse(data["explicit"])
+        self.plan["audio_strategy"] = "native_av"
+        data = ap.direct(self.root, self.plan)
         self.assertEqual(data["strategy"], "native_av")
         self.assertEqual(len(data["voices"]), 1)
         self.assertEqual(data["voices"][0]["action"], "PLAN_H3_AUDITION")

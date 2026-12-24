@@ -244,6 +244,18 @@
           "owner_skills": [
             "asset-art-director"
           ]
+        },
+        {
+          "id": "visual.storyboard_lineart",
+          "label": "专业分镜线稿",
+          "summary": "按导演镜头时间轴或已核验原片帧生成统一专业分镜线稿，并作为镜头/站位软参考登记。",
+          "default_necessity": "preferred",
+          "produces": [
+            "storyboard_lineart_assets"
+          ],
+          "owner_skills": [
+            "storyboard-lineart"
+          ]
         }
       ]
     },
@@ -1145,6 +1157,26 @@
         "h3_prompt_design",
         "model_selection",
         "h3_video_runner"
+      ]
+    },
+    {
+      "id": "storyboard-lineart",
+      "path": "skills/storyboard-lineart/SKILL.md",
+      "type": "functional",
+      "capabilities": [
+        "visual.storyboard_lineart"
+      ],
+      "input_contract": [
+        "director_shot_timeline",
+        "source_video_frames"
+      ],
+      "output_contract": [
+        "storyboard_lineart_assets"
+      ],
+      "does_not_own": [
+        "identity_authority",
+        "style_authority",
+        "video_generation"
       ]
     }
   ],
@@ -2368,6 +2400,27 @@
         "execution.video_generation"
       ],
       "notes": "Scoped effective Job evidence required; no runtime/visual guarantee."
+    },
+    {
+      "id": "impl.storyboard_lineart.skill",
+      "capability_id": "visual.storyboard_lineart",
+      "kind": "skill",
+      "provider": "storyboard-lineart",
+      "path": "skills/storyboard-lineart/SKILL.md",
+      "consumes": [
+        "director_shot_timeline",
+        "source_video_frames"
+      ],
+      "produces": [
+        "storyboard_lineart_assets"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      }
     }
   ]
 }

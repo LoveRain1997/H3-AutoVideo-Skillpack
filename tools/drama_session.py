@@ -1,4 +1,10 @@
-"""Run one drama Job through independent model processes. See references/drama-creative-contract.md."""
+"""Optional experimental adapter: run one drama Job through an explicit external model process.
+
+This is not part of the normal production review or generation chain. Production review uses
+the host-native independent art director session; this adapter only runs when explicitly invoked
+by an operator for an experiment. ``include_prompt_skill`` defaults to False so Skill text is not
+duplicated into context when the host has already loaded it.
+"""
 import argparse
 import base64
 import hashlib
@@ -27,7 +33,7 @@ def prompt_instruction_context():
     return "\n\n".join((ROOT / path).read_text(encoding="utf8") for path in paths)
 
 
-def prepare(plan, job_id, contract):
+def prepare(plan, job_id, contract, *, include_prompt_skill=False):
     status, errors = schema_check(plan, "schemas/drama-plan-v2.schema.json")
     if status != "VALID":
         raise ValueError(errors)
@@ -62,8 +68,9 @@ def prepare(plan, job_id, contract):
         if event["event_id"] in refs
     ]
     context.update(creative_contract=evidence, review_dimensions=DIMENSIONS,
-                   criteria=(ROOT / "references/drama-creative-contract.md").read_text(encoding="utf8"),
-                   prompt_skill=prompt_instruction_context())
+                   criteria=(ROOT / "references/drama-creative-contract.md").read_text(encoding="utf8"))
+    if include_prompt_skill:
+        context["prompt_skill"] = prompt_instruction_context()
     return context
 
 

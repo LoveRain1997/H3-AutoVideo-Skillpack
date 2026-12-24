@@ -199,7 +199,11 @@ class AudioTimelineMixTests(AudioBase):
             ap.compose(self.root, self.plan)
 
     def test_guard(self):
-        self.assertEqual(ap.drive_tracks(self.root, {}, {}), {})
+        with self.assertRaisesRegex(ValueError, "声音路线|audio_production_plan"):
+            ap.drive_tracks(self.root, {}, {})
+        self.assertEqual(
+            ap.drive_tracks(self.root, {"audio_strategy": "native_av"}, {}), {}
+        )
         with self.assertRaises(ValueError):
             ap.drive_tracks(self.root, self.plan, dict(engine="comfyui"))
         self.plan["dialogue_lines"][0]["text"] = "updated"

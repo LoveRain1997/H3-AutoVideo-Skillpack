@@ -396,7 +396,7 @@ def host_readiness():
     except (TypeError, ValueError):
         return {"state": "INVALID_KEY", "next": "请管理员修复机器级审核公钥"}
     return {"state": "READY", "fingerprint": hashlib.sha256(raw).hexdigest(),
-            "next": "使用已授权的独立审核宿主，review audit --project P --reviewer-command ADAPTER；仅有效签名计入独立证据"}
+            "next": "由宿主提供原生独立子代理/会话，运行 review audit --project P --native CREATOR_SESSION；仅有效宿主证据计入独立审核"}
 
 
 def install_host_public_key(path, fingerprint):
@@ -436,6 +436,8 @@ def review_message(request, response):
             "g2_coverage": sorted(response["g2_coverage"]),
             "g2": response["g2"].replace("\r\n", "\n").strip(),
             "g3": response["g3"].replace("\r\n", "\n").strip()}
+    if isinstance(response.get("g2_targets"), dict):
+        data["g2_targets"] = {str(k): str(v) for k, v in response["g2_targets"].items()}
     return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
@@ -534,8 +536,8 @@ def evidence_state(record):
 
 def native_exchange(request, creator, timeout):
     """The host dispatches this text packet and relays one isolated session result."""
-    if not _session_id(creator) or creator == "CREATOR_SESSION" or review_policy() != "native":
-        raise ValueError("需要真实创作会话 ID 和 native 审核模式")
+    if not _session_id(creator) or creator == "CREATOR_SESSION":
+        raise ValueError("需要真实创作会话 ID")
     print(json.dumps({"status": "AWAIT_HOST_REVIEW", "request": request,
                       "return": "由宿主原样转交独立评审 JSON，附 call_id、review_mode、reviewer_session"},
                      ensure_ascii=False), flush=True)
@@ -572,7 +574,7 @@ def write_evidence_record(root, request: dict, response: dict, signature: str | 
         raise ValueError("evidence record already exists; old signed evidence is immutable")
     doc = {"schema": "prompt-review-call/v1", "call_id": call_id, "recorded_at": now(),
            "request": request, "response": response, "host_signature": signature}
-    if host_call is not None:
+    if host_call is not None and not signature:
         doc.update(schema="prompt-review-call/native-v1", host_call=host_call)
         doc["content_sha256"] = _native_digest(doc)
         if evidence_state(doc) != "HOST_RECORDED":
@@ -629,13 +631,20 @@ def _render_audit_receipt(*, request, basis, response, signature, verified,
         files = {p: req["review_targets"][p] for p in valid if p in (req.get("review_targets") or {})}
         if not files:
             continue
-        row = {"files": files, "status": resp.get("g2_status"),
+        batch_status = ("PASS" if isinstance(resp.get("g2_targets"), dict)
+                        and all(resp["g2_targets"].get(p) == "PASS" for p in valid)
+                        else resp.get("g2_status"))
+        row = {"files": files, "status": batch_status,
                "basis_sha256": req.get("basis_sha256"), "call_id": call.get("call_id"),
                "review_mode": req.get("review_mode")}
         batches.append("审核批次：" + json.dumps(row, ensure_ascii=False) + "\n" + resp.get("g2", "").strip())
     if call_id not in seen_calls:
         files = {p: request["review_targets"][p] for p in response["g2_coverage"]}
-        row = {"files": files, "status": response["g2_status"],
+        batch_status = ("PASS" if isinstance(response.get("g2_targets"), dict)
+                        and all(response["g2_targets"].get(p) == "PASS"
+                                for p in response["g2_coverage"])
+                        else response["g2_status"])
+        row = {"files": files, "status": batch_status,
                "basis_sha256": basis["basis_sha256"], "call_id": call_id,
                "review_mode": request.get("review_mode")}
         batches.append("审核批次：" + json.dumps(row, ensure_ascii=False) + "\n" + response["g2"].strip())
@@ -667,16 +676,15 @@ def _render_audit_receipt(*, request, basis, response, signature, verified,
     return "\n".join(lines)
 
 
-def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=False, native_creator=None):
-    """Explicit pre-generation independent process; never sign a film receipt."""
+def run_prompt_audit(root, route, *, timeout=600, include_source_text=False, native_creator=None):
+    """Independent art review only through the host-native subagent/session relay."""
     import importlib.util
     import uuid
     import check_deliverables as cd
-    import drama_session
     import review_coverage as rc
     root = Path(root).resolve()
-    if bool(command) == (native_creator is not None) or not 1 <= timeout <= 3600:
-        raise ValueError("select one review transport and timeout 1..3600")
+    if native_creator is None or not 1 <= timeout <= 3600:
+        raise ValueError("review audit requires --native CREATOR_SESSION and timeout 1..3600")
     spec = importlib.util.spec_from_file_location(
         "_h3_review_packet", REPO / "dance-quality-system/build_review_request.py")
     builder = importlib.util.module_from_spec(spec)
@@ -715,10 +723,8 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
         g1_status, g1_body = "NOT_RUN", "主窗口尚未登记与当前依据一致的 G1；须实际核对设计，不由评审进程代签。"
     call_id = uuid.uuid4().hex
     request["call_id"] = call_id
-    # Match the exact UTF-8 transport serialization in drama_session.invoke.
     request_text = json.dumps(request, ensure_ascii=False)
-    response = (native_exchange(request, native_creator, timeout) if native_creator is not None
-                else drama_session.invoke(command, request, timeout=timeout))
+    response = native_exchange(request, native_creator, timeout)
     allowed = {"PASS", "FIX", "BLOCK", "REVIEW", "PARTIAL", "UNVERIFIED"}
     if not isinstance(response, dict) or any(response.get(k) not in allowed for k in ("g2_status", "g3_status")):
         raise ValueError("reviewer did not return recognized G2/G3 verdicts")
@@ -732,6 +738,13 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
             (response["g2_status"] == "PASS" and set(coverage) != expected_bodies):
         scope_note = "本轮请求目标" if request.get("review_mode") == "incremental" else "当前全部提示词路径"
         raise ValueError("G2 PASS requires actual coverage of all " + scope_note)
+    g2_targets = response.get("g2_targets")
+    if g2_targets is not None:
+        if not isinstance(g2_targets, dict) or set(g2_targets) != set(coverage) or any(
+                value not in ("PASS", "FIX", "BLOCK") for value in g2_targets.values()):
+            raise ValueError("g2_targets must map every covered path to PASS/FIX/BLOCK")
+        if response["g2_status"] == "PASS" and any(value != "PASS" for value in g2_targets.values()):
+            raise ValueError("G2 PASS conflicts with a non-PASS target verdict")
     for key in ("g2", "g3"):
         if not _valid_text(response.get(key)):
             raise ValueError("reviewer did not return evidence: " + key)
@@ -767,12 +780,10 @@ def run_prompt_audit(root, route, command, *, timeout=600, include_source_text=F
                        "g3_status": response["g3_status"],
                        "g2_coverage": list(response["g2_coverage"]),
                        "g2": response["g2"], "g3": response["g3"]}
-    host_call = None
-    if native_creator is not None:
-        if "host_signature" in response:
-            raise ValueError("签名结果须由受信适配器直接返回，不能改作未签名会话")
-        host_call = {"creator_session": native_creator, "reviewer_session": response.get("reviewer_session"),
-                     "call_id": response.get("call_id")}
+    if g2_targets is not None:
+        stored_response["g2_targets"] = dict(g2_targets)
+    host_call = {"creator_session": native_creator, "reviewer_session": response.get("reviewer_session"),
+                 "call_id": response.get("call_id")}
     evidence_rel = write_evidence_record(root, request, stored_response, signature, host_call=host_call)
     ev_state = rc.evaluate_evidence(root, route, basis)
     combined = rc.combined_audit_status(root, route, basis, ev_state)

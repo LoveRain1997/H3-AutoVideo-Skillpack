@@ -129,6 +129,25 @@ class CompilerTests(unittest.TestCase):
             self.assertTrue(blocked["issues"])
             self.assertEqual(out.read_bytes(), snapshot)
 
+    def test_dance_compile_registers_audio_cuts_manifest_at_canonical_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            scaffold_dance_project(root)
+            (root / "task/audio_cuts").mkdir(parents=True)
+            (root / "task/audio_cuts/seg01.mp3").write_bytes(b"a1")
+            (root / "task/audio_cuts/seg02.mp3").write_bytes(b"a2")
+            fallback = {"meta": {"source": "song.mp3"}, "segments": [
+                {"audio_file": "task/audio_cuts/seg01.mp3"},
+                {"file": "task/audio_cuts/seg02.mp3"}]}
+            write_json(root / "task/audio_cuts/cuts_manifest.json", fallback)
+            first = ac.compile_target(root, "dance")
+            self.assertEqual(first["status"], "COMPILED", first)
+            canonical = root / "task/cuts_manifest.json"
+            self.assertTrue(canonical.is_file())
+            self.assertEqual(json.loads(canonical.read_text(encoding="utf-8")), fallback)
+            second = ac.compile_target(root, "dance")
+            self.assertEqual(second["status"], "UNCHANGED", second)
+
     def test_compile_detects_input_change_during_compute(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

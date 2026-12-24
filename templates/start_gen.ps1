@@ -1,7 +1,7 @@
 ﻿# One-click launcher: engine server + runner bound to THIS console window.
 # Engine: project-locked ComfyUI or Tela (project.json.engine is the only authority).
 #   --engine is compatibility only and must match project.json.engine; no prompt, no default, no fallback.
-#   ComfyUI -> pure SERVER mode: main.py --disable-auto-launch --port 8188 (no UI)
+#   ComfyUI -> pure SERVER mode: main.py --disable-auto-launch --port 8188 --high-ram --disable-fast-disk (no UI)
 #   Tela    -> tela serve on the address the Runner would use (or no server when tela_transport = cli)
 # The launcher hands the locked engine to the Runner; it never re-selects or switches it.
 # The launcher always starts its OWN server (never reuses one found online): server lifetime is bound to this window.
@@ -62,6 +62,7 @@ Write-Host "输入目录：$inDir"
 $cfgFile = 'project.json'
 $cliEngine = ''
 $silent = $false
+$detach = $false
 $verbose = $false
 for ($i = 0; $i -lt $args.Count; $i++) {
   if ($args[$i] -eq '--config' -and $i + 1 -lt $args.Count) { $cfgFile = $args[$i + 1] }
@@ -69,7 +70,27 @@ for ($i = 0; $i -lt $args.Count; $i++) {
   if ($args[$i] -eq '--engine' -and $i + 1 -lt $args.Count) { $cliEngine = $args[$i + 1] }
   if ($args[$i] -like '--engine=*') { $cliEngine = $args[$i].Substring(9) }
   if ($args[$i] -eq '--silent' -or $args[$i] -eq '--no-interactive') { $silent = $true }
+  if ($args[$i] -eq '--detach') { $detach = $true }
   if ($args[$i] -eq '--verbose' -or $args[$i] -eq '-v') { $verbose = $true }
+}
+# Agent 代跑跨轮次长任务：--detach 让启动器自己拉起系统级 detached 进程并立即返回。
+# 进程不挂在本轮工具会话上，工具轮次结束/超时都不会回收；日志写入任务根 run.log。
+# 用户双击入口不带 --detach，仍保持“服务与 Runner 绑定当前窗口”。
+if ($detach) {
+  $log = Join-Path $root 'run.log'
+  $child = @()
+  for ($i = 0; $i -lt $args.Count; $i++) {
+    if ($args[$i] -eq '--detach') { continue }
+    $a = [string]$args[$i]
+    if ($a -match '[\s"]') { $a = '"' + ($a -replace '"', '\"') + '"' }
+    $child += $a
+  }
+  if (-not ($child -contains '--silent') -and -not ($child -contains '--no-interactive')) { $child += '--silent' }
+  $cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" ' + ($child -join ' ') + ' > "' + $log + '" 2>&1'
+  $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $cmd -WindowStyle Hidden -PassThru
+  try { Set-Content -LiteralPath (Join-Path $root 'run.pid') -Value ([string]$proc.Id) -Encoding ASCII } catch { }
+  Write-Host ("已后台启动 pid={0}；日志：{1}" -f $proc.Id, $log)
+  exit 0
 }
 $proj = $null
 $menuArgs = @()
@@ -970,7 +991,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host '模型路径预检失败，未启动 Comf
 Write-Host '模型路径预检通过。'
 
 # Step 2: start server attached to this console (proxy cleaned in step 1 above).
-$cmd = "/c cd /d `"$cfDir`" && `"$cfPy`" main.py --disable-auto-launch --port 8188 " +
+$cmd = "/c cd /d `"$cfDir`" && `"$cfPy`" main.py --disable-auto-launch --port 8188 --high-ram --disable-fast-disk " +
        "--input-directory $inDir --output-directory $outDir $modelArg > `"$cfLog`" 2>&1"
 $serverProc = Start-Process -FilePath 'cmd.exe' -ArgumentList $cmd -NoNewWindow -PassThru
 Write-Host "ComfyUI 进程 pid=$($serverProc.Id)"

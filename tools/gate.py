@@ -322,6 +322,20 @@ def _gate_reading_check(root: Path, route: str, stage: str, task_type=None) -> l
     return mod.verify_receipt(root, route, task_type, stage=stage)
 
 
+_READING_STAGE_ORDER = ("intake", "design", "prompts", "capability", "build", "preflight")
+
+
+def _reading_issues_through(issues: list[dict], stage: str) -> list[dict]:
+    """Slice one cumulative verify_receipt result for an earlier stage.
+
+    Non-stage errors (missing/unparseable receipt) apply to every stage.
+    """
+    limit = _READING_STAGE_ORDER.index(stage) if stage in _READING_STAGE_ORDER else len(_READING_STAGE_ORDER)
+    return [issue for issue in issues
+            if issue.get("stage") not in _READING_STAGE_ORDER
+            or _READING_STAGE_ORDER.index(issue["stage"]) <= limit]
+
+
 def result(status, route, stage, issues, advisories, hints, next_action, next_stage):
     doc = dict(status=status, route=route, stage=stage, issues=issues, advisories=advisories,
                next_action=next_action)
@@ -355,17 +369,25 @@ def check_all(root, route):
         stages.append("final")
     task_type = gate_detect_task_type(root, route) if route != "galgame" else None
     states, issues, notes = {}, {}, []
+    reading_target = {"design_only": "design", "prompts": "prompts",
+                      "build": "build"}.get(scope, "preflight")
+    # 一次累计核对供本命令内各阶段切片复用，避免 design/prompts/capability/build/preflight 各算一遍哈希。
+    reading_all = _gate_reading_check(root, route, reading_target, task_type)
     pair = None
     for stage in stages:
         if stage == "capability":
-            failures = _gate_reading_check(root, route, stage, task_type) + capability_gate(root)
+            failures = _reading_issues_through(reading_all, "capability") + capability_gate(root)
             report = dict(status="BLOCKED" if failures else "PASS", issues=failures, advisories=[])
         elif stage in ("build", "preflight") and "preflight" in stages:
             if pair is None:
-                pair = build_and_preflight(root, route, True, task_type)
+                pair = build_and_preflight(root, route, True, task_type, reading_all=reading_all)
             report = next(pair)
         else:
-            report = check_stage(root, stage, route=route, task_type=task_type, no_write=True)
+            reading_issues = None
+            if stage in ("design", "prompts"):
+                reading_issues = _reading_issues_through(reading_all, stage)
+            report = check_stage(root, stage, route=route, task_type=task_type,
+                                 no_write=True, reading_issues=reading_issues)
         states[stage] = report["status"]
         notes.extend(report["advisories"])
         for issue in report["issues"]:
@@ -397,10 +419,13 @@ def check_stage(root, stage=None, *, route=None, no_write=True, task_type=None, 
     return _evaluate_stage(root, route, stage, no_write, task_type, reading_issues=reading_issues)
 
 
-def build_and_preflight(root, route, no_write, task_type):
+def build_and_preflight(root, route, no_write, task_type, *, reading_all=None):
     """Consume in order without intervening edits. Only the build contract is shared."""
     records = []
-    reading = _gate_reading_check(root, route, "build", task_type)
+    # 一次累计核对同时派生 build 视图，避免同一流程重复校验和哈希。
+    if reading_all is None:
+        reading_all = _gate_reading_check(root, route, "preflight", task_type)
+    reading = _reading_issues_through(reading_all, "build")
     contract = _gate_contract_check(root, route, "build", no_write, task_type=task_type,
                                     reading_issues=reading, on_record=records.append)
     build = _evaluate_stage(root, route, "build", no_write, task_type, contract, reading)
@@ -413,7 +438,7 @@ def build_and_preflight(root, route, no_write, task_type):
     except Exception as exc:
         contract = ("NOT_RUN", [_gate_not_run("E_CONTRACT_NOT_RUN", "tools/check_deliverables.py",
                                               str(exc))], [], {"detail": str(exc)})
-    yield _evaluate_stage(root, route, "preflight", no_write, task_type, contract)
+    yield _evaluate_stage(root, route, "preflight", no_write, task_type, contract, reading_all)
 
 
 def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, reading_issues=None):
@@ -704,8 +729,35 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
     return result("PASS", route, "build", [], advisories, [], NEXT_PROCEED, None)
 
 
+def _spawn_detached_runner(root, cmd, env):
+    """以系统级 detached 进程启动 Runner，返回 pid；日志写工程根 run.log。
+
+    不依赖 agent 工具是否支持后台任务，也不受当前会话轮次结束影响。
+    """
+    root = Path(root).resolve()
+    log = root / "run.log"
+    kwargs = dict(cwd=str(root), env=env, stdin=subprocess.DEVNULL, close_fds=True)
+    if os.name == "nt":
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        kwargs["creationflags"] = flags
+    else:
+        kwargs["start_new_session"] = True
+    handle = open(log, "ab")
+    try:
+        kwargs["stdout"] = handle
+        kwargs["stderr"] = subprocess.STDOUT
+        proc = subprocess.Popen(cmd, **kwargs)
+    finally:
+        handle.close()
+    try:
+        (root / "run.pid").write_text(str(proc.pid), encoding="ascii")
+    except OSError:
+        pass
+    return proc.pid
+
+
 def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_only=False,
-                timeout=None, notify=None, human=False):
+                timeout=None, notify=None, human=False, detach=False):
     root = Path(root).resolve()
     route = route or gate_detect_route(root)[0]
     if not route:
@@ -724,6 +776,8 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
                           [], [f"RUN_REFUSED: {guard['reason']}"], NEXT_REPAIR, None)
     import describe_generation
     runner_args = forwarded_args(extra)
+    detach = bool(detach or "--detach" in runner_args)
+    runner_args = [x for x in runner_args if x != "--detach"]
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--config")
     selected, _ = parser.parse_known_args(runner_args)
@@ -825,6 +879,7 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
                   and (root / "start_gen.ps1").is_file()
                   and not any(str(x) == "--base-url" or str(x).startswith("--base-url=")
                               for x in runner_args))
+    shell = None
     if own_engine:
         # Detached Agent task: the worker owns a private engine process tree inside
         # its own detached session, so AI query timeouts never stop ComfyUI/Tela.
@@ -833,8 +888,24 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
         if shell:
             launch = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
                       "-File", str(root / "start_gen.ps1"), *runner_args]
+            if detach and "--detach" not in launch:
+                launch.append("--detach")
             cmd = launch
-    code = subprocess.run(cmd, cwd=root, env={**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}).returncode
+    env = {**os.environ, "H3_SKILLPACK_ROOT": str(REPO)}
+    if detach and not readonly:
+        if own_engine and shell:
+            code = subprocess.run(cmd, cwd=root, env=env).returncode
+            if code:
+                return dict(result("BLOCKED", route, "preflight", [], advisories,
+                                   [f"detached 启动器退出码 {code}"], NEXT_REPAIR, None), exit_code=code)
+            return dict(result("PASS", route, "preflight", [], advisories,
+                               summary + [f"已后台启动（启动器 detached）；日志：{root / 'run.log'}"],
+                               NEXT_PROCEED, None), exit_code=0)
+        pid = _spawn_detached_runner(root, cmd, env)
+        return dict(result("PASS", route, "preflight", [], advisories,
+                           summary + [f"已后台启动 pid={pid}；日志：{root / 'run.log'}"],
+                           NEXT_PROCEED, None), exit_code=0)
+    code = subprocess.run(cmd, cwd=root, env=env).returncode
     return dict(result("BLOCKED" if code else "PASS", route, "preflight", [], advisories,
                        [], NEXT_REPAIR if code else NEXT_PROCEED, None), exit_code=code)
 
