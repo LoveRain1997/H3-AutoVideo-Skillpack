@@ -3437,7 +3437,13 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                                               "only a never-selected project can use --engine to choose for the first time."}])
                 break
         if stage in ("intake", "capability"):
-            checked_sources = issues = cli._gate_reading_check(project, route, stage, task_type)
+            # --prepare 直接核对到 preflight；同一轮一次累计校验切片复用，避免 capability/preflight 重复哈希。
+            prepare_reading = (cli._gate_reading_check(project, route, "preflight", task_type)
+                               if stage == "capability" and write and prepare else None)
+            checked_sources = issues = (
+                cli._reading_issues_through(prepare_reading, stage)
+                if prepare_reading is not None
+                else cli._gate_reading_check(project, route, stage, task_type))
             if issues:
                 doc.update(action="READ", issues=issues)
                 break
@@ -3445,7 +3451,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             continue
         if stage == "capability" and write and prepare:
             # This explicit option uses the existing non-generating preparation path.
-            missing = cli._gate_reading_check(project, route, "preflight", task_type)
+            missing = prepare_reading
             if missing:
                 doc.update(action="READ", issues=missing)
                 break

@@ -79,7 +79,8 @@
 ## E. 验证
 
 - 定向回归：审核/增量评审/分镜预演/动作预演/导演意图/模型路由，116 项通过后修正 `dialogue_drive` 文案适配。
-- 全量回归（`D:/Users/Administrator/miniconda3/python.exe -m pytest -q`）：**685 passed, 1 skipped, 34 warnings**。
+- 全量回归（`D:/Users/Administrator/miniconda3/python.exe -m pytest -q`）：**688 passed, 1 skipped, 38 warnings, 27 subtests passed**。
+- 提速修复：`gate.build_and_preflight`、`gate.check_all` 与 `project_cli` 的 capability→preflight 准备路径改为单次累计 reading 校验并按阶段切片复用，避免同一命令重复读取/哈希；不引入缓存、不降低门禁。
 - 历史失败项处理：
   - `test_homophone_at_line_end_still_passes`：代码无问题；sandbox Python 缺 `pypinyin` 导致回退逐字比较。改用带 `pypinyin` 的 miniconda 环境后通过。
   - `knowledge check --repo`：新 `skills/storyboard-lineart/SKILL.md` 未登记；补 catalog capability/skill/implementation 后通过。
@@ -205,7 +206,7 @@
 | tools/compat.py | 否 | 否 | 否 | 否 | 否 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/condition_ast.py | 否 | 否 | 否 | 否 | 否 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/continuity_capability.py | 否 | 否 | 否 | 否 | 否 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
-| tools/contract_service.py | 否（骨架路由元数据） | 否 | 否 | 否 | 是（见正文说明） | 见导入关系 | 是 | 已按 P0/P1 收敛或限制为实验入口 |
+| tools/contract_service.py | 否（骨架路由元数据） | 否 | 否 | 否 | 否（结构说明） | 见导入关系 | 是 | 已按 P0/P1 收敛或限制为实验入口 |
 | tools/creative_context_resolver.py | 否 | 否 | 否 | 否 | 是（见正文说明） | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/dance_jobs.py | 否 | 否 | 否 | 否 | 是（见正文说明） | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/dance_reference_analysis.py | 否 | 否 | 否 | 否 | 是（见正文说明） | 见导入关系 | 否 | 保留（非正常生产链） |
@@ -220,9 +221,9 @@
 | tools/doc_drift.py | 否 | 否 | 否 | 是 | 否 | 无 | 否 | 保留（非正常生产链） |
 | tools/drama_binding.py | 否 | 否 | 否 | 否 | 提及 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/drama_board.py | 否 | 否 | 否（仅工程工具/引擎） | 否 | 提及 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
-| tools/drama_session.py | 否（仅可选实验） | 否 | 是（仅可选实验） | 是 | 是（见正文说明） | 见导入关系 | 是 | 已按 P0/P1 收敛或限制为实验入口 |
+| tools/drama_session.py | 否（仅可选实验） | 否 | 是（仅可选实验） | 是 | 是（见正文说明） | 见导入关系 | 否 | 已按 P0/P1 收敛或限制为实验入口 |
 | tools/drama_state.py | 否 | 否 | 否 | 否 | 提及 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
-| tools/drama_timeline.py | 否（已事实化） | 否 | 否 | 否 | 是（见正文说明） | 见导入关系 | 是 | 已按 P0/P1 收敛或限制为实验入口 |
+| tools/drama_timeline.py | 否（已事实化） | 否 | 否 | 否 | 否（事实化） | 见导入关系 | 是 | 已按 P0/P1 收敛或限制为实验入口 |
 | tools/edit_plan.py | 否 | 否 | 否（仅工程工具/引擎） | 否 | 是（见正文说明） | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/effective_job.py | 否 | 否 | 否 | 否 | 否 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/enable_continue_chain.py | 否 | 否 | 否 | 否 | 否 | 无 | 否 | 保留（非正常生产链） |
@@ -284,7 +285,7 @@
 | tools/read_comfy_png.py | 否 | 否 | 否 | 否 | 否 | 无 | 否 | 保留（非正常生产链） |
 | tools/reading_receipt.py | 否 | 否 | 否 | 是 | 是（见正文说明） | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/resource_runtime.py | 否 | 否 | 否 | 否 | 否 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
-| tools/review_coverage.py | 否 | 是（从 art-director-review.md 编译） | 否 | 否 | 是（见正文说明） | 见导入关系 | 是 | 已按 P0/P1 收敛或限制为实验入口 |
+| tools/review_coverage.py | 否 | 是（从 art-director-review.md 与 art-review-data.json 编译） | 否 | 否 | 否（读取统一 JSON） | 见导入关系 | 是 | 已按 P0/P1 收敛或限制为实验入口 |
 | tools/review_receipt.py | 否 | 否（证据/传输，不写审美标准） | 否（正常链仅宿主原生会话） | 否 | 是（见正文说明） | 见导入关系 | 是 | 已完成外部 CLI 移除/证据分流 |
 | tools/route_validators.py | 否 | 否 | 否 | 否 | 否 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/run_behavior_cases.py | 否 | 否 | 否 | 否 | 否 | 无 | 否 | 保留（非正常生产链） |
@@ -300,7 +301,7 @@
 | tools/sigma_schedule.py | 否 | 否 | 否 | 否 | 提及 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/storyboard_canvas.py | 否 | 否 | 否 | 否 | 是（见正文说明） | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/storyboard_continuity.py | 否 | 否 | 否 | 否 | 是（见正文说明） | 见导入关系 | 是 | 保留（事实编译/执行接口） |
-| tools/storyboard_preview.py | 否 | 是（从 still-preview-director.md 编译） | 否 | 否 | 是（见正文说明） | 见导入关系 | 是 | 已按 P0/P1 收敛或限制为实验入口 |
+| tools/storyboard_preview.py | 否 | 是（从 still-preview-director.md 编译） | 否 | 否 | 否（读取统一规范） | 见导入关系 | 是 | 已按 P0/P1 收敛或限制为实验入口 |
 | tools/subtitle_delivery.py | 否 | 否 | 否（仅工程工具/引擎） | 否 | 提及 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/task_control.py | 否 | 否 | 否 | 否 | 否 | 见导入关系 | 是 | 保留（事实编译/执行接口） |
 | tools/tela_env.py | 否 | 否 | 否 | 否 | 是（见正文说明） | 见导入关系 | 是 | 保留（事实编译/执行接口） |

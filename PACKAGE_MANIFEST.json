@@ -282,8 +282,8 @@
     },
     {
       "path": "audit/python-ai-responsibility-audit.md",
-      "bytes": 38384,
-      "sha256": "5b30f5b25d0738a10a66e4aed46f60553479307d0655f9bf95a7fa7be80930e3"
+      "bytes": 38682,
+      "sha256": "4a79b8224f80c7c8def1408e4f1076c249b67c166250ebf9086a89da2a10497d"
     },
     {
       "path": "config/execution-policy.json",
@@ -457,8 +457,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 7484,
-      "sha256": "fc0014b273d95bf60e39bea1d0167a1a84107af5830e8b7f56b78d076d056ee5"
+      "bytes": 7651,
+      "sha256": "c12eb882577f84ec4f7b94dfef4e2e2149b8389b491d1a0e7f09b2237fecfdf0"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -2588,7 +2588,7 @@
     {
       "path": "tests/test_runner_review_control.py",
       "bytes": 18858,
-      "sha256": "faade2d3d671ba95d69e966d72b4b764a55b4f2c5a9768a5ce2d9a9cf8cfe80e"
+      "sha256": "2e84e24ab5ce9a3b64a502d363122b6a4b580d7d78a899c7996cbe3c18d7d362"
     },
     {
       "path": "tests/test_runner_ui_to_api.py",
@@ -2997,8 +2997,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 48864,
-      "sha256": "509db73f244cfb851031e7ca8c774d32545d2479ee34746e7cbec75cfefbe194"
+      "bytes": 50287,
+      "sha256": "034f7dd13eef3da4e8a8b98111126c1f84cb5f5420e15c706c302bc6f88131b3"
     },
     {
       "path": "tools/gate_status.py",
@@ -3522,8 +3522,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 217003,
-      "sha256": "25a84aea58d198a2741dd2bbe07e1681214fbb3026b0bebf2f0d202e27fe3479"
+      "bytes": 217416,
+      "sha256": "e79b3c3a37044e10cac344b2fb6f3b275879835441fb08101557b15bf553385c"
     },
     {
       "path": "tools/project_workspace.py",
