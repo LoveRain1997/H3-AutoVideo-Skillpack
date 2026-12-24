@@ -3416,6 +3416,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["audio_direction"]["design_choices"] = design_choices(targets, platform["engine"], transport)
     task_type = reading.detect_task_type(project, route) if not game else None
     build_checks = None
+    # 一次累计核对覆盖本次推进目标；阶段间按切片复用，避免 design→prompts→… 每步重复读取/哈希。
+    reading_all = cli._gate_reading_check(project, route, limit, task_type) if not game else []
     for stage in (("design", "prompts", "build", "final") if game else reading.STAGES):
         doc["stage"] = stage
         checked_sources = None
@@ -3437,23 +3439,18 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                                               "only a never-selected project can use --engine to choose for the first time."}])
                 break
         if stage in ("intake", "capability"):
-            # --prepare 直接核对到 preflight；同一轮一次累计校验切片复用，避免 capability/preflight 重复哈希。
-            prepare_reading = (cli._gate_reading_check(project, route, "preflight", task_type)
-                               if stage == "capability" and write and prepare else None)
             checked_sources = issues = (
-                cli._reading_issues_through(prepare_reading, stage)
-                if prepare_reading is not None
-                else cli._gate_reading_check(project, route, stage, task_type))
+                cli._reading_issues_through(reading_all, stage) if not game else [])
             if issues:
                 doc.update(action="READ", issues=issues)
                 break
         if stage == "intake":
             continue
         if stage == "capability" and write and prepare:
-            # This explicit option uses the existing non-generating preparation path.
-            missing = prepare_reading
-            if missing:
-                doc.update(action="READ", issues=missing)
+            # This explicit option uses the existing non-generating preparation path;
+            # reading_all already covers preflight for prepare (enforced above).
+            if reading_all:
+                doc.update(action="READ", issues=reading_all)
                 break
             result = project_prepare(project)
             if result["status"] != "READY":
@@ -3473,14 +3470,17 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 break
         else:
             if stage == "build" and not game and limit == "preflight":
-                build_checks = cli.build_and_preflight(project, route, not write, task_type)
+                build_checks = cli.build_and_preflight(project, route, not write, task_type,
+                                                       reading_all=reading_all)
             if build_checks is not None:
                 result = next(build_checks)
+                if not game:
+                    checked_sources = cli._reading_issues_through(reading_all, stage)
             else:
                 if game:
                     result = cli.check_stage(project, stage, route=route, no_write=not write, task_type=task_type)
                 else:
-                    checked_sources = cli._gate_reading_check(project, route, stage, task_type)
+                    checked_sources = cli._reading_issues_through(reading_all, stage)
                     result = cli.check_stage(project, stage, route=route, no_write=not write,
                                              task_type=task_type, reading_issues=checked_sources)
             if result["status"] != "PASS":

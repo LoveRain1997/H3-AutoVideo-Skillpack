@@ -282,8 +282,8 @@
     },
     {
       "path": "audit/python-ai-responsibility-audit.md",
-      "bytes": 38682,
-      "sha256": "4a79b8224f80c7c8def1408e4f1076c249b67c166250ebf9086a89da2a10497d"
+      "bytes": 38783,
+      "sha256": "76a7a27c57b2e145d4e68ec5ab55977ec55ceb03e26dfe7adcd989c6c00d1a2e"
     },
     {
       "path": "config/execution-policy.json",
@@ -1407,8 +1407,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 389357,
-      "sha256": "d4e7c553478d410ea1cdfc4f8149f4bc8f185ba72e79b1a0589856452bee398a"
+      "bytes": 389498,
+      "sha256": "ad893a07c562c1d6c0d83babdc84b19a5b68b5e26ac2410ef5c6efe6d75274bb"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2787,8 +2787,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 91199,
-      "sha256": "db3bc44ac90a075adf446862180331df4943437ccc8ed28cba67c3d0e9a5ab49"
+      "bytes": 91254,
+      "sha256": "98148beaeb18eb22ea8c975e986506813a7d0b75c2df80d3eb8345a3a206c952"
     },
     {
       "path": "tools/comfy_image_task.py",
@@ -3522,8 +3522,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 217416,
-      "sha256": "e79b3c3a37044e10cac344b2fb6f3b275879835441fb08101557b15bf553385c"
+      "bytes": 217453,
+      "sha256": "ebf1a78d091f6b7a6e2f2ee7d4a873602c5d74a6d3a6aedf7b00de4ebb78e3b9"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3537,8 +3537,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 54404,
-      "sha256": "aebca660351dc6bb1bbb9c861e58211c205e7faf260e2daa9fe497c6e70b4c0b"
+      "bytes": 54797,
+      "sha256": "cd5d08426677eecaea118d333b7d0878346c40731d904e0db2ebe7d6a4de7225"
     },
     {
       "path": "tools/resource_runtime.py",

@@ -1397,7 +1397,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
             res.add("prompt_audit", "BLOCKED", issue["reason"], issue["code"], error=True)
 
 
-def review_execution_errors(root: Path, route: str) -> list[dict]:
+def review_execution_errors(root: Path, route: str, *, reading_issues=None) -> list[dict]:
     """Read-only shared review gate at actual execution boundaries."""
     root = Path(root).resolve()
     if route in ("dance", "drama", "motion_transfer"):
@@ -1405,7 +1405,7 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
         path = root / "task/prompt-audit.md"
         if not path.resolve().is_relative_to(root):
             return [{"code": "E_PROMPT_AUDIT_PATH", "reason": "audit receipt escapes project"}]
-        _check_prompt_audit(path, res, root=root, route=route)
+        _check_prompt_audit(path, res, root=root, route=route, reading_issues=reading_issues)
         if sp.preview_enforced(root, route):
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
