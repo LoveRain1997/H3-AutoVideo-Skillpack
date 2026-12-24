@@ -80,7 +80,7 @@
 
 - 定向回归：审核/增量评审/分镜预演/动作预演/导演意图/模型路由，116 项通过后修正 `dialogue_drive` 文案适配。
 - 全量回归（`D:/Users/Administrator/miniconda3/python.exe -m pytest -q`）：**688 passed, 1 skipped, 38 warnings, 27 subtests passed**。
-- 提速修复：`gate.build_and_preflight`、`gate.check_all` 与 `project_cli` 的 capability→preflight 准备路径改为单次累计 reading 校验并按阶段切片复用，避免同一命令重复读取/哈希；不引入缓存、不降低门禁。
+- 提速修复：`gate.build_and_preflight`、`gate.check_all`、`project_cli` 的 `task advance/next` 整个阶段循环与 capability→preflight 准备路径改为单次累计 reading 校验并按阶段切片复用；Runner preflight 复用已校验的 reading 结果给 prompt audit，避免重复 `verify_receipt`。不引入缓存、不降低门禁。
 - 历史失败项处理：
   - `test_homophone_at_line_end_still_passes`：代码无问题；sandbox Python 缺 `pypinyin` 导致回退逐字比较。改用带 `pypinyin` 的 miniconda 环境后通过。
   - `knowledge check --repo`：新 `skills/storyboard-lineart/SKILL.md` 未登记；补 catalog capability/skill/implementation 后通过。

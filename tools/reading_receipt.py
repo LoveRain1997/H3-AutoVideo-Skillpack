@@ -866,6 +866,16 @@ def _record_diff(stored, current) -> dict:
             "requires_intake_reset": False}
 
 
+def issues_through_stage(issues, stage):
+    """Slice one cumulative verify_receipt result for an earlier stage.
+
+    Non-stage issues (missing/unparseable receipt) apply to every stage.
+    """
+    limit = STAGES.index(stage) if stage in STAGES else len(STAGES)
+    return [issue for issue in issues
+            if issue.get("stage") not in STAGES or STAGES.index(issue["stage"]) <= limit]
+
+
 def verify_stages(root, route, doc, stage):
     if stage is None:
         scope = reading_plan(root, route, "intake")["delivery_scope"]
