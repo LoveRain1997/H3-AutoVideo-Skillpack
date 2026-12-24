@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | 舞蹈 | 舞蹈导演台 | art-direction、dance-composition、storyboard、reference-map、music-analysis | `prompts/segNN.md` 全部段落 | `task/cuts_manifest.json` |
 | 短剧 | 短剧导演台 | drama-plan（含 Shot）、episode-master、已有 reference-map/registry/canon 与用户要求 | `prompts/jobNN.md` 全部 job | 无 |
-| 动作迁移 | 动作迁移导演台 | reverse-engineering 证据、motion-sequence、transfer-plan、reference-map | `prompts/segNN.md` 全部段落 | 无 |
+| 动作迁移 | 动作迁移导演台 | reverse-engineering 证据 JSON、motion-sequence、transfer-plan、reference-map | `prompts/segNN.md` 全部段落 | 无 |
 | 视觉小说 | 视觉小说导演台 | story-master、原文事实账本 | `prompts/sceneNN.md` 全部分支 | 无 |
 
 缺文件就写明“缺”，不许让审核者自己找；题面随项目变更，由 `director_intent`、用户要求与创作重点生成。作品艺术评议是可选的独立层，不替代 G1/G2/G3，也不替代最终成片验收。

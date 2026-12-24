@@ -19,7 +19,7 @@
 
 | 文件 | 内容 |
 |---|---|
-| `reverse-engineering/<来源>.md` | 每个参考来源一份：建档、因果链、机位证据、事实三态、缺口表；模板见 `source-evidence.template.md` |
+| `reverse-engineering/<source_id>.json` | 每个参考来源一份结构化证据：建档、因果链、机位、剪辑特效、事实三态、缺口表、推测（source-evidence/v1）；模板见 `source-evidence.template.json` |
 | `task/reference-map.json` | 目标人物映射：左/右 performer → 参考图角色，全片锁定 |
 | `master/motion-sequence.json` | 动作序列唯一源（动作与时间关系） |
 | `master/transfer-plan.json` | 分段计划：统一 Ref2VA，每段源时间范围、开场/结尾状态 |
@@ -27,7 +27,7 @@
 | `project.template.json` | motion_transfer 配置：源视频、参考图、ref_videos 槽映射 |
 | `start.bat` | 启动入口（沿用老样式：前台进度窗口、`%*` 透传、python/py 双探测、pause）。AI 静默调用 `start.bat --silent` |
 
-不另写 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json`、`task/transfer-master.md`：内容分别归 `reverse-engineering/`、`master/motion-sequence.json`、`master/transfer-plan.json`；自检结论进结构化回执与评审记录，需要人类可读汇总时再按需派生。
+不另写 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json`、`task/transfer-master.md`、`reverse-engineering/*.md`：内容分别以 `reverse-engineering/<source_id>.json`、`master/motion-sequence.json`、`master/transfer-plan.json` 为唯一权威；自检结论进结构化回执与评审记录，需要人类可读汇总时再按需派生。
 
 ## 工作流关键槽位（干净导出后核对）
 
