@@ -20,8 +20,8 @@
      （对照 onset/取证通道的动作相位）；
    - 硬约束：每段不超过已锁定引擎的单窗上限。ComfyUI ≤15 秒；Tela `single_pass` ≤651 帧（约 27.125 秒），更长时按 `windowed_long_video` 的 `17j+5` 窗口网格切，不按 15 秒硬切；从段起点向后取**最后一个**落在安全区内的候选点；
    - 降级诚实标注：候选点不足时等分硬切，交付物必须记录 `method=fixed-cap(无场景点，降级硬切)`。
-2. **分段切片**：按切点物理切片（`ffmpeg -ss <start> -to <end> -i`），每段切片成为该段的
-   `<Video 1>`（动作参考）；登记每段的源时间窗口与 SHA-256。
+2. **分段切片**：按切点物理切片（`ffmpeg -ss <start> -to <end> -i`），每段切片可作为该段的
+   `<Video 1>`（动作参考）；登记每段的源时间窗口与 SHA-256。翻拍任务不默认全程强绑切片：源切片可作该段 `<Video 1>`，也可仅作回查证据，由导演按镜头风险选择直接引导、目标人物关键帧重绘、线稿/提示词独立重建或混合；独立生成的镜头仍需覆盖同一源时间窗与段间交接（见 `source-evidence.md`「翻拍与动作迁移」）。
 3. **分段反推**：整片一次五通道取证 + 事实三态；**逐段细化**动作因果链与末态/初态；
    段内时钟从 00:00 重算，引用源时间窗口必须与切点对应。
 4. **逐段定制提示词**：每段独立 Ref2VA 结构块；`<Video 1>` = 该段源切片；段间 hand-off
@@ -37,8 +37,8 @@
 动作迁移（换角色/多人）走 **Ref2VA**，用六段字段族（h3-multimodal-prompt §2）：
 ```text
 subject_definitions:
-<Subject 1>: [从 <Picture 1> 来的精确身份与外观]
-<Subject 2>: [从 <Picture 2> 来的精确身份与外观；单人任务删掉本行]
+<Subject 1>: [由 <Picture 1> 锚定的身份与外观；必要时只补图中可见的短正向锚点，不重设计]
+<Subject 2>: [由 <Picture 2> 锚定的身份与外观；单人任务删掉本行]
 summary: [这段迁移要完成什么，一句话]
 retention_analysis:
 <Picture 1> — fully_preserved: [身份/服装/脸]
@@ -48,7 +48,7 @@ detailed_description:
 [Shot 1]
 REFERENCE AUTHORITY: [每个 Picture/Video/Audio 控什么]
 CHARACTER MAPPING: [左右/姓名映射，身份永不交换]
-APPEARANCE AND ENVIRONMENT LOCK: [从图锁什么、不从视频继承什么]
+APPEARANCE AND ENVIRONMENT LOCK: [从图锁什么、不从视频继承什么；高风险镜头可补目标图可见的正向身份锚点]
 CHOREOGRAPHY — SOURCE TIMING [START–END]: [带时间戳、分 performer 的动作链+mechanics+duet 关系]
 CAMERA: [只写源支持的]
 SEGMENT ENDING / TRANSITION: [具体结束状态与 handoff]
@@ -59,10 +59,11 @@ non_diegetic_music: [...]
 - 时间码严格递增（Ref2VA 两位小数）；**多段生成时每段从 00:00 重新计时**。
 - 三层声音：动作同期声内嵌动作句；环境/特效进 overall_soundscape；音乐只进 non_diegetic_music；无 BGM 写 explicit silence，禁止脑补。
 - 不发明 `negative_prompt` 等非官方字段；K/D 编号只进中文拆解，不进 H3 正文。
+- 单图身份参考与源视频内容相近时可简洁声明权责；当 `<Video 1>` 含不同人物或出现特写/鱼眼/剪影/黑底等高竞争镜头时，允许在 `subject_definitions` 或对应 Shot/段尾写基于目标图已可见特征的短正向身份锚点，并按需局部强化高风险镜头；不强制每段重述，也不靠无限堆词解决持续漂移——先改参考或镜头策略。
 
 ## 6B. 动作迁移 H3 结构块（把 §4B 三要点落到官方字段）
 
-在 §6 模板基础上，动作迁移任务把 REFERENCE AUTHORITY 与外观锁写成下面这样（环境来源二选一，删掉不用的那条）：
+在 §6 模板基础上，动作迁移任务把 REFERENCE AUTHORITY 与外观锁写成下面这样（环境来源二选一，删掉不用的那条）。外观默认简洁绑定；存在强竞争或高风险镜头时，按目标参考图已可见特征补短正向身份锚点，不把下面的示例扩成固定模板：
 
 ```text
 subject_definitions:
