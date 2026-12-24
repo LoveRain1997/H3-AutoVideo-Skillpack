@@ -253,8 +253,7 @@ def _preview_snapshot(root, project):
         return snapshot
     snapshot["plan_only"] = doc.get("source") == "director_plan"
     validation = sp.validate_manifest(Path(root), doc, project, require_review=True)
-    manifest_issues = [i for i in validation
-                       if i.get("code") != "E_STORYBOARD_PREVIEW_NOT_APPROVED"]
+    manifest_issues = list(validation)
     snapshot["manifest_issues"].extend({
         "code": i.get("code") or "E_MAP_PREVIEW", "stage": "build",
         "source": "storyboard_preview.validate_manifest",

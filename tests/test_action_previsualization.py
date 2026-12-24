@@ -286,7 +286,6 @@ class ActionMomentDagTests(unittest.TestCase):
         self.assertNotIn("ActionRef", kept)
 
 
-@mock.patch.object(sp, "_confirm_review", new=lambda *args: True)
 class ActionPreviewPipelineTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
     def test_multi_moment_preview_pack_and_binding(self):
@@ -398,7 +397,10 @@ class ActionPreviewPipelineTests(unittest.TestCase):
             self.assertEqual([m["id"] for m in first["moments"]], [f"A{i:02d}" for i in range(1, 10)])
             self.assertEqual([m["id"] for m in second["moments"]], ["A10", "A11", "A12"])
             self.assertTrue((root / first["file"]).is_file() and (root / second["file"]).is_file())
-            self.assertEqual(sp.approved_errors(root)[0]["code"], "E_STORYBOARD_PREVIEW_MISSING")
+            self.assertEqual(sp.approved_errors(root), [])
+            receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
+            self.assertEqual(receipt["validation"]["status"], "PASS")
+            self.assertNotIn("review", receipt)
             sp.approve(root, pack_path, "user", "checked 12 action moments across two montage pages")
             self.assertEqual(sp.approved_errors(root), [])
             # Dropping one page breaks the joined coverage check.

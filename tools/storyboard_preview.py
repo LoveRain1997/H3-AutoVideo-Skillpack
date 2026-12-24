@@ -38,6 +38,21 @@ DANCE_PREVIEW_POLICIES = ("required",)
 ACTION_MOMENT_PREFIX = "action:"
 ACTION_REF_ROLE = "action_storyboard"
 MAX_ACTION_PANELS = 9
+LINEART_ASSET_KIND = "storyboard_lineart"
+LINEART_SHOT_REF_ROLE = "camera_composition"
+STILL_PREVIEW_BRIEF = REPO / "core/quality/still-preview-director.md"
+
+
+def _still_brief_section(name):
+    """Load one named director-brief section from the shared quality doc."""
+    text = STILL_PREVIEW_BRIEF.read_text(encoding="utf-8")
+    start = f"<!-- section:{name} -->"
+    if start not in text:
+        raise KeyError(f"still-preview-director.md missing section:{name}")
+    body = text.split(start, 1)[1]
+    if "<!-- section:end -->" not in body:
+        raise ValueError(f"still-preview-director.md section:{name} missing end marker")
+    return body.split("<!-- section:end -->", 1)[0].strip()
 
 
 def _is_action_moment(moment):
@@ -1025,61 +1040,16 @@ def packet(root, project, scene, number, moment="entry"):
     action = action_moment_spec(scene, number, moment) if _is_action_moment(moment) else None
     refmap = root / "task/reference-map.json"
     resolution_file = (project.get("reference_resolution") or {}).get("file")
-    three_layers = (
-        "Author the still in three director layers (think in layers; output one continuous natural-language image "
-        "prompt, never layer labels): (1) FACT CONSISTENCY — reference authority, identity, costume, set, props, "
-        "pose/blocking, spatial relations and carried continuity (Carries/New); (2) CAMERA COMPOSITION — visual "
-        "centre, visual hierarchy and reading order (first read, second read, background), foreground/midground/background depth and "
-        "occlusion, sightlines, negative space, geometry (body/cloth/costume lines against set lines), light and "
-        "shadow layers, scale reference and silhouette readability; (3) CINEMATIC NARRATIVE — how this frame "
-        "connects to the previous/next shot and cut, the declared visual motif if any, emotional shift, scale "
-        "progression and climax position. ")
-    context_note = (
-        "director_plan carries this route's director-authored plan facts for this shot when a plan "
-        "file exists (drama-plan scene/shot/job/timeline, dance storyboard segment+shot, transfer-plan "
-        "segment, or galgame story-master scene/location/characters); it is the fact authority for this "
-        "still. director_still_context carries the director's structured intent: if still_design is present, "
-        "follow its facts/composition/narrative (and optional motif) as authored intent and preserve them "
-        "in the prompt; if it is absent, derive the three layers yourself from the plan, neighbouring shots "
-        "and references. film_context carries the whole-work directorial thesis (remembered image, emotional "
-        "progression, hero visuals, or drama thesis); let it guide this frame's visual hierarchy, performance "
-        "quality, motif and audience experience without adding unauthorized facts. Carry the global Look and "
-        "this shot group's purpose only. Across media, "
-        "match only authorized geometry, direction or timing, never another identity or style. "
-        "Use visual_motif and previous_shot/next_shot only to connect this frame to the "
-        "edit and motif; never let them override reference authority or add characters/props/sets the "
-        "project did not authorize. ")
+    layers = _still_brief_section("layers")
+    context_note = _still_brief_section("context")
     if action is not None:
-        instruction = (
-            f"Director: author the still for action moment {action['id']} ({action.get('purpose')}) of "
-            f"Shot {number}: scene_time {action.get('scene_time')}s (job-local {action.get('job_local_time')}s)"
-            + (f" — {action['note']}" if action.get("note") else "") + ". "
-            + three_layers
-            + "Write one continuous static image prompt paragraph as a director-designed still (not a video frame "
-            "extraction, not a poster): body mechanics and weight support, hand or prop contact "
-            "when the plan declares it and spacing between subjects, reaction pose, expression and gaze, framing, static camera "
-            "position/height/direction, and any director-declared visual effect source/layer/occlusion/light response. The still must work as a "
-            "readable start/state for later H3 motion, not a beautiful endpoint. Use <image1> etc. in original input "
-            "order (or <Picture N>, which the compiler converts). Resolve Subject identities in natural language. No "
-            "temporal choreography, audio, dialogue, lyrics, camera paths, panel borders, labels or numbering. For a "
-            "fast-motion moment, express direction and momentum through body lean, support, cloth/hair inertia "
-            "and foreground/background parallax rather than speed lines; if the moment is a Moving Hero peak, keep the "
-            "dynamic composition readable around face, contact point or silhouette and state why the camera frames it "
-            "this way at this instant. Do not invent identity, costume, set, weapons, effects or focal length the plan did not declare. "
-            + context_note)
+        instruction = _still_brief_section("action").format(
+            action_id=action["id"], purpose=action.get("purpose"), shot=number,
+            scene_time=action.get("scene_time"), job_local_time=action.get("job_local_time"),
+            note_clause=(f" — {action['note']}" if action.get("note") else ""),
+            layers=layers, context=context_note)
     else:
-        instruction = (
-            "Director: choose the requested instant within this shot (entry=start, hero=one important pose, "
-            "exit=end). Read the existing storyboard/plan and reference-map. "
-            + three_layers
-            + "Write one continuous static image prompt paragraph as a director-designed still (not a video frame "
-            "extraction, not a poster): visible pose and relative positions, expression, framing, camera "
-            "position/height/direction, and how this still serves the next motion beat. Use <image1> etc. in original "
-            "input order (or <Picture N>, which the compiler converts). Resolve Subject identities in natural "
-            "language. No temporal choreography, audio, dialogue, lyrics, camera paths or internal labels. If "
-            "ambiguous, resolve with the director before rendering. Do not invent identity, costume, set or focal "
-            "length. "
-            + context_note)
+        instruction = _still_brief_section("shot").format(layers=layers, context=context_note)
     refs_list = ref_paths(root, project, scene)
     native_frames = {k: {"file": scene[k], "sha256": sha(root / scene[k]),
                          "input_role": f"native_{k}", "model_input": "appended_reference"}
@@ -1168,6 +1138,125 @@ def expected_items(project, root=None):
 
 def expected_shots(project, root=None):
     return [{"job": r["job"], "shot": r["shot"], "key": r["key"]} for r in expected_items(project, root=root)]
+
+
+def _lineart_asset_map(root):
+    """Registered storyboard_lineart assets keyed by asset_id (from assets/manifest.json)."""
+    path = Path(root) / "assets" / "manifest.json"
+    if not path.is_file():
+        return {}
+    try:
+        doc = read_json(path)
+    except (OSError, ValueError):
+        return {}
+    rows = doc.get("assets") if isinstance(doc, dict) else doc
+    if not isinstance(rows, list):
+        return {}
+    return {str(a.get("asset_id")): a for a in rows
+            if isinstance(a, dict) and a.get("kind") == LINEART_ASSET_KIND and a.get("asset_id")}
+
+
+def _planned_lineart_shot_id(root, project, scene, number):
+    """Director shot id for a planned shot; legacy prompts fall back to <Job>-SH<NN>."""
+    try:
+        block = _director_shot_block(root, project, scene, number)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        block = None
+    sid = block.get("director_shot_id") if isinstance(block, dict) else None
+    if sid:
+        return str(sid)
+    return f"{scene.get('id')}-SH{int(number):02d}"
+
+
+def _lineart_asset_path(root, value):
+    """A lineart asset may live under assets/ or previews/storyboard/; reject anything else."""
+    if not isinstance(value, str) or not value:
+        raise ValueError("empty lineart file path")
+    path = (Path(root) / value).resolve()
+    allowed = ((Path(root) / "assets").resolve(), (Path(root) / "previews" / "storyboard").resolve())
+    if not any(path.is_relative_to(base) for base in allowed):
+        raise ValueError("lineart image must live under assets/ or previews/storyboard")
+    if not path.is_file():
+        raise ValueError(f"lineart image missing: {value}")
+    return path
+
+
+def _lineart_candidate(assets, shot_id):
+    exact = assets.get(f"LINEART-{shot_id}")
+    if exact:
+        return exact
+    matches = [a for a in assets.values()
+               if Path(str(a.get("path") or "")).stem == shot_id
+               or str(a.get("asset_id") or "").endswith(f"LINEART-{shot_id}")]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _lineart_plan_rows(root, project):
+    """Every planned Shot mapped to its registered LINEART-<shot_id> asset, in editorial order."""
+    root = Path(root).resolve()
+    assets = _lineart_asset_map(root)
+    rows, missing = [], []
+    for item in expected_items(project, root=root):
+        if item.get("action_moment") is not None:
+            missing.append({"key": item["key"], "reason": "action moments need real action stills; "
+                                                         "storyboard lineart covers shot-level framing only"})
+            continue
+        scene = next((s for s in project.get("scenes") or [] if s.get("id") == item["job"]), None)
+        if scene is None:
+            missing.append({"key": item["key"], "reason": f"unknown Job {item['job']}"})
+            continue
+        shot_id = _planned_lineart_shot_id(root, project, scene, item["shot"])
+        asset = _lineart_candidate(assets, shot_id)
+        if not asset:
+            missing.append({"key": item["key"], "shot_id": shot_id,
+                            "reason": f"missing registered storyboard_lineart asset LINEART-{shot_id}"})
+            continue
+        try:
+            image = _lineart_asset_path(root, asset.get("path"))
+            digest = sha(image)
+            w, h = image_size(image)
+        except (OSError, ValueError) as exc:
+            missing.append({"key": item["key"], "shot_id": shot_id, "reason": str(exc)})
+            continue
+        if asset.get("sha256") != digest:
+            missing.append({"key": item["key"], "shot_id": shot_id,
+                            "reason": f"asset manifest hash differs from lineart file: {asset.get('path')}"})
+            continue
+        if min(w, h) < MIN_PREVIEW_SIDE:
+            missing.append({"key": item["key"], "shot_id": shot_id,
+                            "reason": f"lineart image too small ({w}x{h})"})
+            continue
+        # Lineart follows the director plan, not H3 prompt wording: plan_only=True keeps the
+        # source of truth on shot design, so text-only prompt edits do not invalidate lineart.
+        fp = content_fingerprint(root, project, scene, int(item["shot"]), "entry", plan_only=True)
+        rows.append({
+            "job": item["job"], "shot": int(item["shot"]), "moment": "entry",
+            "asset_kind": LINEART_ASSET_KIND, "asset_id": asset["asset_id"], "shot_id": shot_id,
+            "image": str(Path(asset["path"]).as_posix()), "sha256": digest,
+            "content_fingerprint": fp,
+            "width": w, "height": h,
+        })
+    return rows, missing
+
+
+def lineart_available(root, project):
+    """Auto-select lineart when registered lineart assets exist for the current plan."""
+    try:
+        expected = expected_items(project, root=Path(root))
+    except (ValueError, KeyError, TypeError):
+        return False
+    if not expected or any(r.get("action_moment") is not None for r in expected):
+        return False
+    assets = _lineart_asset_map(Path(root))
+    if not assets:
+        return False
+    for item in expected:
+        scene = next((s for s in project.get("scenes") or [] if s.get("id") == item["job"]), None)
+        if scene is None:
+            continue
+        if _lineart_candidate(assets, _planned_lineart_shot_id(Path(root), project, scene, item["shot"])):
+            return True
+    return False
 
 
 def compile_image_prompt(text, count):
@@ -2524,10 +2613,17 @@ def validate_manifest(root, doc, project=None, require_review=False):
     if not isinstance(doc, dict):
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": "manifest is not a JSON object"}]
     plan_only_manifest = doc.get("source") == "director_plan"
+    lineart_manifest = doc.get("asset_kind") == LINEART_ASSET_KIND
+    if lineart_manifest and doc.get("source") != "director_plan":
+        issues.append({"code": "E_STORYBOARD_LINEART_INVALID",
+                       "reason": "storyboard_lineart manifest must declare source=director_plan"})
     if project is None:
         try:
-            project = (plan_preview_project(root) if plan_only_manifest
-                       else load_preview_project(root))
+            if lineart_manifest and (root / "project.json").is_file():
+                project = load_preview_project(root)
+            else:
+                project = (plan_preview_project(root) if plan_only_manifest
+                           else load_preview_project(root))
         except (OSError, ValueError) as exc:
             return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": f"cannot read project.json: {exc}"}]
     if doc.get("purpose") != "preview_only":
@@ -2541,8 +2637,8 @@ def validate_manifest(root, doc, project=None, require_review=False):
         current_project_sha = _plan_stamp(root)
         if doc.get("project_sha256") != current_project_sha:
             add("E_STORYBOARD_PREVIEW_STALE",
-                "director plan changed after storyboard preview; re-run pack (unchanged stills are "
-                "reused) and approve")
+                "director plan changed after storyboard preview; re-run preview --execute or pack "
+                "(unchanged stills are reused) to auto-register the current preview")
     else:
         try:
             current_project_sha = sha(root / "project.json")
@@ -2551,8 +2647,8 @@ def validate_manifest(root, doc, project=None, require_review=False):
             current_project_sha = None
         if current_project_sha and doc.get("project_sha256") != current_project_sha:
             add("E_STORYBOARD_PREVIEW_STALE",
-                "project.json execution config changed after storyboard preview; re-run pack "
-                "(unchanged stills are reused) and approve")
+                "project.json execution config changed after storyboard preview; re-run preview "
+                "--execute or pack (unchanged stills are reused) to auto-register the current preview")
     try:
         expected_all = expected_items(project, root=root)
     except (ValueError, KeyError, TypeError) as exc:
@@ -2573,6 +2669,7 @@ def validate_manifest(root, doc, project=None, require_review=False):
         shots = []
     found = []
     rows_by_key = {}
+    lineart_assets = _lineart_asset_map(root) if lineart_manifest else {}
     for item in shots:
         if not isinstance(item, dict):
             add("E_STORYBOARD_PREVIEW_INVALID", "shot entry is not an object")
@@ -2586,8 +2683,21 @@ def validate_manifest(root, doc, project=None, require_review=False):
             add("E_STORYBOARD_PREVIEW_COVERAGE", f"duplicate shot {key}")
         found.append(key)
         rows_by_key[key] = item
+        if lineart_manifest:
+            asset_id = item.get("asset_id")
+            asset = lineart_assets.get(str(asset_id)) if asset_id else None
+            if asset is None:
+                add("E_STORYBOARD_LINEART_ASSET",
+                    f"{key}: lineart asset {asset_id!r} is not registered as kind={LINEART_ASSET_KIND}")
+            else:
+                if item.get("asset_kind") != LINEART_ASSET_KIND:
+                    add("E_STORYBOARD_LINEART_ASSET", f"{key}: row asset_kind must be {LINEART_ASSET_KIND}")
+                if asset.get("path") != item.get("image") or asset.get("sha256") != item.get("sha256"):
+                    add("E_STORYBOARD_LINEART_ASSET",
+                        f"{key}: lineart row path/hash differs from assets/manifest.json ({asset_id})")
         try:
-            image = _preview_path(root, item.get("image"))
+            image = (_lineart_asset_path(root, item.get("image")) if lineart_manifest
+                     else _preview_path(root, item.get("image")))
         except (ValueError, OSError) as exc:
             add("E_STORYBOARD_PREVIEW_IMAGE", f"{key}: {exc}")
             continue
@@ -2602,7 +2712,15 @@ def validate_manifest(root, doc, project=None, require_review=False):
                 add("E_STORYBOARD_PREVIEW_IMAGE", f"{key}: image too small ({w}x{h}); placeholder is not a still")
         except (OSError, ValueError) as exc:
             add("E_STORYBOARD_PREVIEW_IMAGE", f"{key}: {exc}")
+        if lineart_manifest:
+            if item.get("asset_kind") != LINEART_ASSET_KIND:
+                add("E_STORYBOARD_LINEART_ASSET", f"{key}: not a storyboard_lineart row")
+            if item.get("moment") not in (None, "entry", "hero", "exit"):
+                add("E_STORYBOARD_LINEART_ASSET", f"{key}: lineart covers shot-level framing only")
         for sub in item.get("runtime_preview_substitutions") or []:
+            if lineart_manifest:
+                add("E_STORYBOARD_LINEART_INVALID", f"{key}: lineart preview cannot carry runtime stand-ins")
+                break
             if not isinstance(sub, dict):
                 add("E_STORYBOARD_PREVIEW_IMAGE", f"{key}: invalid runtime preview substitution")
                 continue
@@ -2621,11 +2739,20 @@ def validate_manifest(root, doc, project=None, require_review=False):
             if scene is None:
                 add("E_STORYBOARD_PREVIEW_COVERAGE", f"{key}: unknown Job {item.get('job')!r}")
             else:
+                shot_no = int(item.get("shot"))
+                if lineart_manifest:
+                    want_shot_id = _planned_lineart_shot_id(root, project, scene, shot_no)
+                    if str(item.get("shot_id") or "") != want_shot_id:
+                        add("E_STORYBOARD_LINEART_BINDING",
+                            f"{key}: lineart shot_id {item.get('shot_id')!r} != planned {want_shot_id!r}")
+                    if str(item.get("asset_id") or "") != f"LINEART-{want_shot_id}":
+                        add("E_STORYBOARD_LINEART_BINDING",
+                            f"{key}: lineart asset must be LINEART-{want_shot_id}, got {item.get('asset_id')!r}")
                 moment = item.get("moment") or "entry"
                 try:
                     current_fp = content_fingerprint(
-                        root, project, scene, int(item.get("shot")), moment,
-                        plan_only=True if plan_only_manifest else None)
+                        root, project, scene, shot_no, moment,
+                        plan_only=True if (lineart_manifest or plan_only_manifest) else None)
                 except (ValueError, KeyError, TypeError) as exc:
                     add("E_STORYBOARD_PREVIEW_CONTENT_STALE",
                         f"{key}: director content cannot be resolved against current project ({exc}); re-prepare")
@@ -2716,25 +2843,47 @@ def validate_manifest(root, doc, project=None, require_review=False):
                 add("E_VISUAL_DEPENDENCY_STALE", message)
         _validate_action_montages(root, doc, expected_all, rows_by_key, add)
     if require_review:
-        review = doc.get("review")
-        if not isinstance(review, dict):
-            add("E_STORYBOARD_PREVIEW_NOT_APPROVED",
-                "missing review receipt: ask the user to check the local grid pages, then record their confirmation with approve")
+        # Machine registration is the gate. Human/AI visual review is optional and
+        # recorded separately; it is never required for build/generate.
+        validation = doc.get("validation")
+        if not isinstance(validation, dict) or validation.get("status") != "PASS":
+            add("E_STORYBOARD_PREVIEW_NOT_REGISTERED",
+                "missing machine validation receipt: run preview --execute or pack to auto-register "
+                "the checked storyboard")
         else:
-            if review.get("status") != "PASS":
-                add("E_STORYBOARD_PREVIEW_NOT_APPROVED",
-                    f"storyboard review status is {review.get('status')!r}, not PASS")
-            if review.get("reviewer") not in ("user", "ai"):
-                add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "请按当前用户确认或明确授权的 AI 审核重新签发")
-            if review.get("confirmation") != "local_interactive":
-                add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "缺本机交互确认，请核对已有拼版并重新 approve，无需重新生图")
-            authorization = review.get("ai_image_authorization")
-            if review.get("reviewer") == "ai" and not (isinstance(authorization, str) and authorization.strip()):
-                add("E_STORYBOARD_PREVIEW_NOT_APPROVED", "AI 读图缺少用户授权范围")
-            for field in ("reviewer", "notes", "at"):
-                value = review.get(field)
-                if not isinstance(value, str) or not value.strip():
-                    add("E_STORYBOARD_PREVIEW_NOT_APPROVED", f"storyboard review {field} is empty")
+            if validation.get("kind") != "machine_check":
+                add("E_STORYBOARD_PREVIEW_NOT_REGISTERED",
+                    "storyboard validation kind must be machine_check")
+            recorded = validation.get("project_sha256")
+            if not recorded or recorded != doc.get("project_sha256"):
+                add("E_STORYBOARD_PREVIEW_STALE",
+                    "storyboard validation record belongs to another project revision; re-pack")
+            if lineart_manifest:
+                if validation.get("asset_kind") != LINEART_ASSET_KIND:
+                    add("E_STORYBOARD_PREVIEW_NOT_REGISTERED",
+                        "lineart validation must record asset_kind=storyboard_lineart; re-run lineart preview")
+                checks = validation.get("checks") if isinstance(validation.get("checks"), list) else []
+                for required in ("lineart_assets", "lineart_coverage"):
+                    if required not in checks:
+                        add("E_STORYBOARD_PREVIEW_NOT_REGISTERED",
+                            f"lineart validation is missing machine check {required}; re-run lineart preview")
+        review = doc.get("review")
+        if review is not None:
+            if not isinstance(review, dict):
+                add("E_STORYBOARD_PREVIEW_INVALID", "optional storyboard review record must be an object")
+            else:
+                if review.get("reviewer") not in ("user", "ai"):
+                    add("E_STORYBOARD_PREVIEW_INVALID", "storyboard review reviewer must be user or ai")
+                if not isinstance(review.get("status"), str) or not review.get("status").strip():
+                    add("E_STORYBOARD_PREVIEW_INVALID", "storyboard review status is empty")
+                authorization = review.get("ai_image_authorization")
+                if review.get("reviewer") == "ai" and not (
+                        isinstance(authorization, str) and authorization.strip()):
+                    add("E_STORYBOARD_PREVIEW_INVALID", "AI review record missing ai_image_authorization")
+                for field in ("reviewer", "notes", "at"):
+                    value = review.get(field)
+                    if not isinstance(value, str) or not value.strip():
+                        add("E_STORYBOARD_PREVIEW_INVALID", f"storyboard review {field} is empty")
     return issues
 
 
@@ -2823,8 +2972,8 @@ def approved_errors(root):
     if not path.is_file():
         return [{"code": "E_STORYBOARD_PREVIEW_MISSING",
                  "reason": "build/generate requires task/storyboard-preview.json covering every planned Shot "
-                           "(or declared action moment); prepare/render-all/pack the real-image visual "
-                           "storyboard, obtain user confirmation of the local grids, then approve"}]
+                           "(or declared action moment); run image preview --execute (or pack) to compose "
+                           "pages, pass machine checks and auto-register the receipt"}]
     if not path.resolve().is_relative_to(root):
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": "storyboard receipt escapes project"}]
     try:
@@ -2899,7 +3048,7 @@ def keyframe_binding_errors(root):
         return []
     receipt_path = root / APPROVED_PATH
     if not receipt_path.is_file():
-        return [_binding_error("keyframe_shots declared but approved storyboard preview is missing")]
+        return [_binding_error("keyframe_shots declared but registered storyboard preview is missing")]
     try:
         receipt = read_json(receipt_path)
         refmap = read_json(root / "task" / "reference-map.json")
@@ -2910,7 +3059,7 @@ def keyframe_binding_errors(root):
         return [_binding_error("storyboard preview/reference-map is invalid for keyframe binding")]
     bindings = receipt.get("keyframe_bindings")
     if not isinstance(bindings, list):
-        return [_binding_error("approved storyboard preview has no keyframe_bindings; re-approve to register keyframe_shots")]
+        return [_binding_error("registered storyboard preview has no keyframe_bindings; re-pack to register keyframe_shots")]
     by_shot = {str(b.get("shot_id")): b for b in bindings if isinstance(b, dict) and b.get("shot_id")}
     by_asset = {a.get("asset_id"): a for a in (refmap.get("assets") or []) if isinstance(a, dict) and a.get("asset_id")}
     manifest_by_id = {a.get("asset_id"): a for a in ((manifest or {}).get("assets") or [])
@@ -2919,7 +3068,7 @@ def keyframe_binding_errors(root):
     for shot_id in shots:
         binding = by_shot.get(shot_id)
         if binding is None:
-            errors.append(_binding_error(f"keyframe shot {shot_id} is not registered by approve"))
+            errors.append(_binding_error(f"keyframe shot {shot_id} is not registered by pack"))
             continue
         asset_id = binding.get("asset_id")
         if not asset_id or asset_id not in by_asset or asset_id not in manifest_by_id:
@@ -2927,7 +3076,7 @@ def keyframe_binding_errors(root):
             continue
         row = by_asset[asset_id]
         if row.get("source") != binding.get("source"):
-            errors.append(_binding_error(f"keyframe shot {shot_id}: reference-map source differs from approved still"))
+            errors.append(_binding_error(f"keyframe shot {shot_id}: reference-map source differs from registered still"))
         scope = row.get("effective_scope") or [row.get("scope")]
         if str(binding.get("job")) not in {str(x).removeprefix("job:") for x in scope if x}:
             errors.append(_binding_error(f"keyframe shot {shot_id}: reference-map scope does not bind job {binding.get('job')}"))
@@ -2956,7 +3105,7 @@ def _next_picture_number(reference_map):
 
 
 def _bind_approved_keyframes(root, doc, project, pack_rel):
-    """Register approved keyframe_shots as assets and bind soft references per Job."""
+    """Register machine-checked keyframe_shots as assets and bind soft references per Job."""
     root = Path(root).resolve()
     shots = dance_keyframe_shots(root)
     if not shots:
@@ -2986,7 +3135,7 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
         matches = [r for r in rows
                    if str(r.get("job")) == target["job"] and int(r.get("shot")) == target["shot"]]
         if not matches:
-            raise ValueError(f"keyframe shot {shot_id} has no approved storyboard still")
+            raise ValueError(f"keyframe shot {shot_id} has no registered storyboard still")
         row = next((r for r in matches if not r.get("moment")), matches[0])
         image_path = _preview_path(root, row.get("image"))
         if not image_path.is_file() or sha(image_path) != row.get("sha256"):
@@ -3007,8 +3156,8 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
                            else ["camera_composition"])
             asset_controls = (["pose", "expression", "composition"] if pose_ref
                               else ["composition"])
-            preserve = ([f"已批准分镜静帧 {shot_id} 的姿态、表情与构图"] if pose_ref
-                        else [f"已批准分镜静帧 {shot_id} 的构图与摄影关系（不提供姿态约束）"])
+            preserve = ([f"已登记分镜静帧 {shot_id} 的姿态、表情与构图"] if pose_ref
+                        else [f"已登记分镜静帧 {shot_id} 的构图与摄影关系（不提供姿态约束）"])
             refmap["assets"].append({
                 "label": label,
                 "asset_id": asset["asset_id"],
@@ -3033,7 +3182,7 @@ def _bind_approved_keyframes(root, doc, project, pack_rel):
                 "file": asset["path"],
                 "role": [asset_role],
                 "scopes": [scope_value],
-                "notes": (f"已批准分镜静帧 {shot_id}（{row.get('key')}）"
+                "notes": (f"已登记分镜静帧 {shot_id}（{row.get('key')}）"
                           f"作为 {asset_role} 软参考；只绑定 {target['job']}；"
                           + ("本 Job 唯一姿态参考。" if pose_ref else
                              "只作构图参考，不叠加姿态约束；未按时间码绑定。")),
@@ -3561,7 +3710,7 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
         if not saved.get("content_fingerprint"):
             raise ValueError(f"{path.stem}: packet predates the content-fingerprint preview contract; re-prepare")
         # P0-E: 已渲染图绑定导演内容指纹；只重编号/挪绑定位置/重写正文措辞不算内容变化，
-        # 可以复用同一张真实静帧重新 pack（approve 再绑定最终执行配置）。动作、姿态、
+        # 可以复用同一张真实静帧重新 pack（机器检查通过后自动登记，无需人工确认）。动作、姿态、
         # 人物状态、场景、机位或身份参考内容变化才算内容变化，必须重渲该镜。
         try:
             current_fp = content_fingerprint(root, project, scene, saved["shot"], moment)
@@ -3729,69 +3878,108 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
     issues = validate_manifest(root, manifest, project=project)
     if issues:
         raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
-    (out / "pack.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return out / "pack.json"
+    pack_path = out / "pack.json"
+    pack_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Machine checks passed: automatically register the current storyboard asset
+    # and its optional keyframe bindings. Human visual review is never required.
+    register_checked_preview(root, pack_path, project=project)
+    return pack_path
 
 
-def _confirm_review(pack_path, reviewer, notes, authorization):
-    """An explicit local interaction, not cryptographic proof of identity."""
-    prompt = (f"预演目录 {pack_path.parent}\n审核人 {reviewer}\n审核意见 {notes}\n"
-              + (f"AI 读图授权范围 {authorization}\n" if reviewer == "ai" else "")
-              + "确认已完成上述审核，并允许按此版预演继续？")
-    if sys.platform == "win32":
-        import ctypes
-        return ctypes.windll.user32.MessageBoxW(None, prompt, "H3 分镜确认", 0x124) == 6
-    if not sys.stdin or not sys.stdin.isatty():
-        return False
-    try:
-        return input(prompt + " [YES/no] ") == "YES"
-    except (EOFError, OSError):
-        return False
+MACHINE_CHECKS = (
+    "manifest", "coverage", "content_fingerprint", "pages",
+    "dependencies", "runtime_preview", "keyframe_bindings",
+)
+LINEART_MACHINE_CHECKS = MACHINE_CHECKS + ("lineart_assets", "lineart_coverage")
+
+
+def _atomic_write_json(path, doc):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def register_checked_preview(root, pack_path, project=None):
+    """Auto-register a machine-checked storyboard pack as task/storyboard-preview.json.
+
+    This is the only automatic writer of the gate receipt. Machine validation is
+    recorded in ``validation``; any existing ``review`` is kept only for the same
+    pack hash, and this function never creates or fabricates human review fields.
+    """
+    root = Path(root).resolve()
+    pack_path = Path(pack_path).resolve()
+    if not pack_path.is_file():
+        raise ValueError(f"pack manifest not found: {pack_path}")
+    if not pack_path.is_relative_to(root):
+        raise ValueError("pack manifest must live inside the project")
+    if project is None:
+        project = load_preview_project(root)
+    doc = read_json(pack_path)
+    issues = validate_manifest(root, doc, project=project)
+    if issues:
+        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+    doc = dict(doc)
+    pack_rel = pack_path.relative_to(root).as_posix()
+    fingerprint = sha(pack_path)
+    lineart_mode = doc.get("asset_kind") == LINEART_ASSET_KIND
+    # Lineart is framing/staging control only, never a storyboard_keyframe or identity authority.
+    bindings = [] if lineart_mode else _bind_approved_keyframes(root, doc, project, pack_rel)
+    if bindings:
+        doc["keyframe_bindings"] = bindings
+    doc["source_pack"] = {"file": pack_rel, "sha256": fingerprint}
+    doc["validation"] = {
+        "status": "PASS",
+        "kind": "machine_check",
+        "checked_by": "storyboard_preview",
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "project_sha256": doc.get("project_sha256"),
+        "asset_kind": LINEART_ASSET_KIND if lineart_mode else "image_still",
+        "checks": list(LINEART_MACHINE_CHECKS if lineart_mode else MACHINE_CHECKS),
+    }
+    target = root / APPROVED_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    old = read_json(target) if target.is_file() else {}
+    if (isinstance(old, dict)
+            and (old.get("source_pack") or {}).get("sha256") == fingerprint
+            and isinstance(old.get("review"), dict)):
+        doc["review"] = old["review"]
+    issues = validate_manifest(root, doc, project=project, require_review=True)
+    if issues:
+        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+    _atomic_write_json(target, doc)
+    issues = keyframe_binding_errors(root)
+    if issues:
+        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+    return target
 
 
 def approve(root, pack_path, reviewer, notes, *, ai_image_authorization=None):
+    """Optionally record a user/AI visual review on an already machine-registered preview.
+
+    No dialog, no prompt, and no blocking gate: the receipt is valid from machine checks alone.
+    This only records an explicit reviewer statement; unattended flows never call it.
+    """
     root = Path(root).resolve()
     pack_path = Path(pack_path).resolve()
     if not pack_path.is_file():
         raise ValueError(f"pack manifest not found: {pack_path}")
     if reviewer not in ("user", "ai"):
-        raise ValueError("须由用户确认预演图后使用 --reviewer user；AI 读图需要用户明确授权")
+        raise ValueError("reviewer must be user or ai")
     if reviewer == "ai" and not (ai_image_authorization or "").strip():
         raise ValueError("AI 读图必须提供 --ai-image-authorization 并记录用户明确授权的范围")
     if not notes or not notes.strip():
         raise ValueError("--notes is required (record what you visually checked)")
-    fingerprint = sha(pack_path)
-    doc = read_json(pack_path)
+    target = register_checked_preview(root, pack_path)
     project = load_preview_project(root)
-    issues = validate_manifest(root, doc, project=project)
-    if issues:
-        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
-    doc = dict(doc)
-    try:
-        pack_rel = pack_path.relative_to(root).as_posix()
-    except ValueError:
-        pack_rel = str(pack_path)
-    if not _confirm_review(pack_path, reviewer, notes, ai_image_authorization):
-        raise ValueError("AWAIT_USER_REVIEW：未收到本机交互确认，保留拼版，不签发审核。")
-    if sha(pack_path) != fingerprint or _project_stamp(root, load_preview_project(root)) != _project_stamp(root, project):
-        raise ValueError("预演或工程在确认期间变化，请重新核对")
-    doc["source_pack"] = {"file": pack_rel, "sha256": fingerprint}
-    doc["review"] = {"status": "PASS", "reviewer": reviewer.strip(), "confirmation": "local_interactive",
+    doc = read_json(target)
+    doc["review"] = {"status": "PASS", "reviewer": reviewer.strip(),
                      **({"ai_image_authorization": ai_image_authorization.strip()} if reviewer == "ai" else {}),
                      "notes": notes.strip(),
                      "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     issues = validate_manifest(root, doc, project=project, require_review=True)
     if issues:
         raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
-    bindings = _bind_approved_keyframes(root, doc, project, pack_rel)
-    if bindings:
-        doc["keyframe_bindings"] = bindings
-    target = root / APPROVED_PATH
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    issues = keyframe_binding_errors(root)
-    if issues:
-        raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+    _atomic_write_json(target, doc)
     return target
 
 
@@ -3844,13 +4032,116 @@ def _release_idle_preview(base):
     return resource_runtime.release_comfyui_idle(base)
 
 
-def preview_stage(root, project=None, *, execute=False, selections=None, count=None, per_page=9,
-                  max_new=None, release_idle=False, workers=1,
-                  seed=336, continuity_board=False, moment="hero", invalidate=None):
-    """Prepare all current stills, stop for creative inputs, resume and publish for human review."""
+def lineart_stage(root, project=None, *, execute=False, per_page=9):
+    """Compose registered professional storyboard lineart into the formal preview receipt.
+
+    This is layer 1 of the three-layer storyboard system: every planned Shot uses its
+    registered ``storyboard_lineart`` asset as a camera/staging diagram. No Qwen/ComfyUI
+    still is generated for plain storyboard review. ``execute`` only composes pages and
+    auto-registers machine checks; it never waits for a human click.
+    """
     root = Path(root).resolve()
     if project is None:
         project = load_preview_project(root)
+    if not 1 <= int(per_page) <= MAX_ACTION_PANELS:
+        raise ValueError(f"--per-page must be 1..{MAX_ACTION_PANELS}")
+    rows, missing = _lineart_plan_rows(root, project)
+    summary = {
+        "source": LINEART_ASSET_KIND,
+        "shot_count": len(rows) + len(missing),
+        "stills": 0,
+        "lineart": [{"key": _key(r["job"], r["shot"], r["moment"]), "shot_id": r["shot_id"],
+                     "asset_id": r["asset_id"], "file": r["image"], "sha256": r["sha256"],
+                     "width": r.get("width"), "height": r.get("height")} for r in rows],
+    }
+    if missing:
+        return dict(summary, action="REPAIR_LINEART", generated=False, missing=missing,
+                    note="Generate or register the missing storyboard_lineart assets "
+                         "(LINEART-<shot_id>) before building the lineart storyboard.")
+    if not execute:
+        return dict(summary, action="READY_LINEART", generated=False,
+                    note="Lineart coverage is complete; run preview --source lineart --execute "
+                         "to compose pages, register the receipt and build the canvas.")
+    signature = ["storyboard_lineart", int(per_page), _plan_stamp(root),
+                 [(r["job"], r["shot"], r["asset_id"], r["sha256"], r["content_fingerprint"]) for r in rows]]
+    identity = hashlib.sha256(json.dumps(signature, sort_keys=True).encode("utf-8")).hexdigest()[:20]
+    home = root / "previews" / "storyboard" / "lineart"
+    target = home / ("board-" + identity)
+    manifest_path = target / "pack.json"
+    generated = False
+    if target.exists():
+        if target.is_symlink() or not manifest_path.is_file() or validate_manifest(
+                root, read_json(manifest_path), project=project):
+            raise ValueError(f"Invalid existing lineart board: {target}. Remove it or use a new project revision.")
+        # Auto-recovery: restore a missing/stale gate receipt from the valid board.
+        register_checked_preview(root, manifest_path, project=project)
+    else:
+        home.mkdir(parents=True, exist_ok=True)
+        target.mkdir(parents=True, exist_ok=False)
+        pages = []
+        for start in range(0, len(rows), int(per_page)):
+            chunk = rows[start:start + int(per_page)]
+            page_file = target / f"lineart-board-{start // int(per_page) + 1:02d}.png"
+            _paste_grid([root / r["image"] for r in chunk], page_file, min(3, len(chunk)), max_side=2048)
+            pages.append({
+                "file": page_file.relative_to(root).as_posix(),
+                "sha256": sha(page_file),
+                "shots": [_key(r["job"], r["shot"], r["moment"]) for r in chunk],
+            })
+        manifest = {
+            "schema_version": "storyboard-preview/v2",
+            "purpose": "preview_only",
+            "source": "director_plan",
+            "asset_kind": LINEART_ASSET_KIND,
+            "mode": project.get("mode"),
+            "project_sha256": _plan_stamp(root),
+            "shots": rows,
+            "pages": pages,
+            "action_montages": [],
+        }
+        issues = validate_manifest(root, manifest, project=project)
+        if issues:
+            raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        register_checked_preview(root, manifest_path, project=project)
+        generated = True
+    canvas = root / "previews" / "storyboard" / "review" / "storyboard-canvas.html"
+    canvas_result = None
+    try:
+        import storyboard_canvas
+        canvas_result = storyboard_canvas.build_canvas(root, out=canvas, pack=manifest_path, project=project)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        canvas_result = {"status": "NOT_RUN", "reason": str(exc)[:240]}
+    board = read_json(manifest_path)
+    return dict(summary, action="READY", generated=generated, pack=str(manifest_path),
+                receipt=str(root / APPROVED_PATH), board=str(target),
+                pages=[p["file"] for p in board.get("pages") or []],
+                canvas=str(canvas), canvas_status=(canvas_result or {}).get("status"))
+
+
+def preview_stage(root, project=None, *, execute=False, selections=None, count=None, per_page=9,
+                  max_new=None, release_idle=False, workers=1,
+                  seed=336, continuity_board=False, moment="hero", invalidate=None,
+                  source="still"):
+    """Prepare all current stills, resume rendering, auto-pack and auto-register machine checks.
+
+    ``source``: "still" keeps the on-demand real still/keyframe preview flow; "lineart"
+    composes registered professional storyboard lineart into the formal preview receipt
+    without generating any Qwen/ComfyUI still; "auto" selects lineart when registered
+    lineart assets exist for the current plan, otherwise falls back to still.
+    Unattended: no human confirmation is required. The returned receipt is
+    viewable immediately in the canvas and remains valid for generation.
+    """
+    root = Path(root).resolve()
+    if project is None:
+        project = load_preview_project(root)
+    source = source or "still"
+    if source not in ("auto", "lineart", "still"):
+        raise ValueError("--source must be auto, lineart or still")
+    if source == "auto":
+        source = "lineart" if lineart_available(root, project) else "still"
+    if source == "lineart":
+        return lineart_stage(root, project, execute=execute, per_page=per_page)
     if count is not None and not 1 <= count <= 8:
         raise ValueError("--count must be 1..8")
     if max_new is not None and max_new < 0:
@@ -3944,12 +4235,14 @@ def preview_stage(root, project=None, *, execute=False, selections=None, count=N
     if target.exists():
         if target.is_symlink() or not manifest.is_file() or validate_manifest(root, read_json(manifest), project=project):
             raise ValueError(f"Invalid existing board: {target}. Use pack with a new directory.")
+        # Auto-recovery: a missing/stale gate receipt is restored from the valid existing pack.
+        register_checked_preview(root, manifest, project=project)
     else:
         pack(root, project, draft, renders, target, per_page=per_page, continuity_board=continuity_board)
     action = ("REPAIR_EXECUTION_INPUTS" if result.get("execution_inputs", {}).get("issues")
-              else "AWAIT_USER_REVIEW")
-    return dict(result, action=action, pack=str(manifest), review=report["review"],
-                generated=bool(report["rerender"]))
+              else "READY")
+    return dict(result, action=action, pack=str(manifest), receipt=str(root / APPROVED_PATH),
+                review=report["review"], generated=bool(report["rerender"]))
 
 
 def main(argv=None):
@@ -4015,7 +4308,7 @@ def main(argv=None):
     batch.add_argument("--experimental-plain-prompt", action="store_true",
                        help="A/B comparison only: omit the compiler-owned reference authority. Such renders "
                             "are flagged in their receipts and cannot be packed or approved")
-    pack_p = sub.add_parser("pack", help="Compose pure-image grid pages and the preview manifest")
+    pack_p = sub.add_parser("pack", help="Compose pure-image pages, validate machine checks and auto-register the preview")
     pack_p.add_argument("--draft", required=True, type=Path)
     pack_p.add_argument("--renders", required=True, type=Path)
     pack_p.add_argument("--per-page", type=int, default=9,
@@ -4023,13 +4316,15 @@ def main(argv=None):
     pack_p.add_argument("--continuity-board", action="store_true",
                         help="Also write one upstream|this-still comparison image per cross-Shot dependency "
                              "(review aid only; not a page, not a model input)")
-    app = sub.add_parser("approve", help="Record human/director visual confirmation of a generated pack")
+    app = sub.add_parser("approve", help="Optionally record a user/AI visual review; no dialog, not required by the gate")
     app.add_argument("--pack", required=True, type=Path)
     app.add_argument("--reviewer", choices=("user", "ai"), required=True)
     app.add_argument("--ai-image-authorization", help="用户明确要求 AI 查看这些预演图片的原话及范围")
     app.add_argument("--notes", required=True, help="What was visually checked in the pure-image grid pages")
-    stage = sub.add_parser("preview", help="准备全部预演包，默认只规划；授权后续跑并拼版")
-    stage.add_argument("--execute", action="store_true", help="仅在已授权本机预演时执行")
+    stage = sub.add_parser("preview", help="准备全部预演包；默认自动优先专业分镜线稿，--execute 自动拼版、机器检查并登记（无需人工确认）")
+    stage.add_argument("--execute", action="store_true", help="按任务授权执行本机预演、自动拼版与自动登记，无需等待额外人工确认")
+    stage.add_argument("--source", choices=("auto", "lineart", "still"), default="auto",
+                       help="auto: 有已登记专业分镜线稿时走线稿主流程，否则回退真实静帧；lineart: 只用线稿，缺稿返回 REPAIR_LINEART；still: 按需真实静帧/动作预演")
     stage.add_argument("--seed", type=int, default=336)
     stage.add_argument("--moment", choices=("entry", "hero", "exit"), default="hero")
     stage.add_argument("--select", action="append", default=[], metavar="STEM=N|N")
@@ -4037,7 +4332,7 @@ def main(argv=None):
     stage.add_argument("--workers", type=int, choices=(1, 2), default=1,
                        help="本机并发提交上限；默认 1 串行，仅实测有提速时再用 2（不保证 GPU 并行推理）")
     stage.add_argument("--max-new", type=int, help="限制本次新增预演候选数量，超出上限不提交")
-    stage.add_argument("--release-idle", action="store_true", help="授权本机预演结束后向空闲 ComfyUI 请求卸载模型")
+    stage.add_argument("--release-idle", action="store_true", help="本机预演结束后向空闲 ComfyUI 请求卸载模型")
     stage.add_argument("--per-page", type=int, choices=range(1, MAX_ACTION_PANELS + 1), default=9)
     stage.add_argument("--continuity-board", action="store_true")
     stage.add_argument("--invalidate", action="append", default=[], metavar="STEM",
@@ -4057,13 +4352,15 @@ def main(argv=None):
             result = preview_stage(root, project, execute=a.execute, seed=a.seed, moment=a.moment,
                                    max_new=a.max_new, release_idle=a.release_idle, workers=a.workers,
                                    count=a.count, selections=_select_arg(a.select), per_page=a.per_page,
-                                   continuity_board=a.continuity_board, invalidate=a.invalidate)
+                                   continuity_board=a.continuity_board, invalidate=a.invalidate,
+                                   source=a.source)
         except (ValueError, KeyError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
             print(json.dumps({"action": "REPAIR_PREVIEW", "code": "E_IMAGE_PREVIEW",
                               "project": str(root), "reason": str(exc)}, ensure_ascii=False))
             return 2
         print(json.dumps(result, ensure_ascii=False))
-        return 2 if result["action"] in ("CHECK_IMAGE_BUDGET", "REPAIR_EXECUTION_INPUTS") else 0
+        return 2 if result["action"] in ("CHECK_IMAGE_BUDGET", "REPAIR_EXECUTION_INPUTS",
+                                         "REPAIR_LINEART") else 0
     project = load_preview_project(root)
     if project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
         p.error("This preview recipe supports dance, drama, motion_transfer and galgame")

@@ -70,7 +70,7 @@ def make_project(root):
 
 
 class LocalImagePolicyTests(unittest.TestCase):
-    def test_preview_stage_stops_resumes_reuses_and_waits_for_user(self):
+    def test_preview_stage_auto_packs_registers_and_recovers_without_user(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             project = make_project(root)
@@ -94,17 +94,51 @@ class LocalImagePolicyTests(unittest.TestCase):
                 self.assertEqual(limited["action"], "CHECK_IMAGE_BUDGET")
                 self.assertFalse(calls)
                 done = sp.preview_stage(root, project, execute=True, max_new=2)
-                self.assertEqual(done["action"], "AWAIT_USER_REVIEW")
+                self.assertEqual(done["action"], "READY")
                 self.assertEqual(done["new_candidates"], 2)
                 self.assertEqual(sp.preview_stage(root, project)["new_candidates_upper"], 0)
                 self.assertEqual(done["pack"], sp.preview_stage(root, project, execute=True)["pack"])
                 self.assertNotEqual(done["pack"], sp.preview_stage(root, project, execute=True, per_page=1)["pack"])
                 self.assertEqual(len(calls), 2)
-                self.assertFalse((root / sp.APPROVED_PATH).exists())
+                receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
+                self.assertEqual(receipt["validation"]["status"], "PASS")
+                self.assertEqual(receipt["validation"]["kind"], "machine_check")
+                self.assertNotIn("review", receipt)
+                self.assertEqual(sp.approved_errors(root), [])
+                # Auto-recovery: deleting the gate receipt is repaired from the valid existing pack,
+                # without any new image generation and without fabricating a review record.
+                (root / sp.APPROVED_PATH).unlink()
+                recovered = sp.preview_stage(root, project, execute=True, per_page=1)
+                self.assertEqual(recovered["action"], "READY")
+                self.assertEqual(len(calls), 2)
+                receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
+                self.assertEqual(receipt["validation"]["status"], "PASS")
+                self.assertNotIn("review", receipt)
+                self.assertEqual(sp.approved_errors(root), [])
+                receipt_path = root / sp.APPROVED_PATH
+                original_receipt = receipt_path.read_text(encoding="utf-8")
+                for bad_validation, code in (
+                    ({"status": "PASS", "project_sha256": receipt["project_sha256"]},
+                     "E_STORYBOARD_PREVIEW_NOT_REGISTERED"),
+                    ({"status": "PASS", "kind": "machine_check"}, "E_STORYBOARD_PREVIEW_STALE"),
+                ):
+                    bad = json.loads(original_receipt)
+                    bad["validation"] = bad_validation
+                    receipt_path.write_text(json.dumps(bad), encoding="utf-8")
+                    self.assertIn(code, [i["code"] for i in sp.approved_errors(root)])
+                receipt_path.write_text(original_receipt, encoding="utf-8")
                 project["scenes"][0]["prompt"] = project["scenes"][0]["prompt"].replace("turns", "waves")
                 changed = sp.preview_stage(root, project)
                 self.assertIn("S01-shot02.txt", changed["missing"])
                 self.assertEqual(len(calls), 2)
+
+    def test_no_forced_dialog_or_waiting_gate_in_storyboard_preview(self):
+        import inspect
+        source = inspect.getsource(sp)
+        self.assertFalse(hasattr(sp, "_confirm_review"))
+        self.assertNotIn("MessageBox", source)
+        self.assertNotIn("AWAIT_USER_REVIEW", source)
+        self.assertNotIn("ctypes.windll", source)
 
     def test_independent_stills_overlap_with_static_execution_check(self):
         import threading
@@ -219,7 +253,6 @@ class LocalImagePolicyTests(unittest.TestCase):
                 t.join()
 
 
-@mock.patch.object(sp, "_confirm_review", new=lambda *args: True)
 class StoryboardPreviewTests(unittest.TestCase):
     def test_prepare_keeps_pending_runtime_slot_explicit(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -234,7 +267,7 @@ class StoryboardPreviewTests(unittest.TestCase):
             self.assertEqual(s02["references"][1]["source_job"], "S01")
             self.assertIsNone(s02["references"][1]["file"])
 
-    def test_validate_rejects_placeholder_image_and_missing_review(self):
+    def test_validate_rejects_placeholder_image_and_missing_registration(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             project = make_project(root)
@@ -256,7 +289,7 @@ class StoryboardPreviewTests(unittest.TestCase):
             codes = {i["code"] for i in issues}
             self.assertIn("E_STORYBOARD_PREVIEW_IMAGE", codes)
             self.assertIn("E_STORYBOARD_PREVIEW_COVERAGE", codes)
-            self.assertIn("E_STORYBOARD_PREVIEW_NOT_APPROVED", codes)
+            self.assertIn("E_STORYBOARD_PREVIEW_NOT_REGISTERED", codes)
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
     def test_pack_and_approve_bind_current_project(self):
@@ -295,17 +328,23 @@ class StoryboardPreviewTests(unittest.TestCase):
             self.assertEqual(len(doc["pages"]), 1)
             self.assertEqual(sorted(p.name for p in out.iterdir()),
                              ["pack.json", "storyboard-01.png"])
-            self.assertEqual(sp.approved_errors(root)[0]["code"], "E_STORYBOARD_PREVIEW_MISSING")
+            # Machine checks auto-register the gate receipt without human confirmation.
+            self.assertEqual(sp.approved_errors(root), [])
+            receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
+            self.assertEqual(receipt["validation"]["status"], "PASS")
+            self.assertEqual(receipt["validation"]["kind"], "machine_check")
+            self.assertNotIn("review", receipt)
+            self.assertEqual(receipt["source_pack"]["sha256"], sha(pack_path))
             with self.assertRaisesRegex(ValueError, "ai-image-authorization"):
                 sp.approve(root, pack_path, "ai", "review")
-            with mock.patch.object(sp, "_confirm_review", return_value=False):
-                with self.assertRaisesRegex(ValueError, "AWAIT_USER_REVIEW"):
-                    sp.approve(root, pack_path, "user", "checked")
-                self.assertFalse((root / sp.APPROVED_PATH).exists())
+            # Optional review recording never prompts and never changes the machine gate.
             target = sp.approve(root, pack_path, "user", "checked faces, costumes, props, framing across all shots")
             # Windows TEMP may use an 8.3 alias. approve() resolves the project root.
             self.assertEqual(target, root.resolve() / "task/storyboard-preview.json")
             self.assertEqual(sp.approved_errors(root), [])
+            receipt = json.loads(target.read_text(encoding="utf-8"))
+            self.assertEqual(receipt["review"]["reviewer"], "user")
+            self.assertNotIn("confirmation", receipt["review"])
             (root / "project.json").write_text((root / "project.json").read_text(encoding="utf-8") + "\n",
                                                encoding="utf-8")
             self.assertIn("E_STORYBOARD_PREVIEW_STALE",
@@ -816,8 +855,7 @@ class PlanFirstStoryboardTests(unittest.TestCase):
             doc = json.loads(pack_path.read_text(encoding="utf-8"))
             self.assertEqual(doc["source"], "director_plan")
             self.assertEqual(doc["mode"], "dance")
-            with mock.patch.object(sp, "_confirm_review", return_value=True):
-                sp.approve(root, pack_path, "user", "plan only storyboard checked")
+            sp.approve(root, pack_path, "user", "plan only storyboard checked")
             self.assertEqual(sp.approved_errors(root), [])
 
     def test_plan_only_approval_survives_keyframe_binding_and_build_derivatives(self):
@@ -836,8 +874,7 @@ class PlanFirstStoryboardTests(unittest.TestCase):
             for _, packet in rows:
                 self._fake_render(root, renders, packet)
             pack_path = sp.pack(root, project, draft, renders, out)
-            with mock.patch.object(sp, "_confirm_review", return_value=True):
-                sp.approve(root, pack_path, "user", "plan only keyframe approval checked")
+            sp.approve(root, pack_path, "user", "plan only keyframe approval checked")
             self.assertEqual(sp.keyframe_binding_errors(root), [])
             receipt = json.loads((root / "task/storyboard-preview.json").read_text(encoding="utf-8"))
             self.assertEqual(sp.validate_manifest(root, receipt), [])
@@ -901,8 +938,7 @@ class PlanFirstStoryboardTests(unittest.TestCase):
             for _, packet in rows:
                 self._fake_render(root, renders, packet)
             pack_path = sp.pack(root, project, draft, renders, out)
-            with mock.patch.object(sp, "_confirm_review", return_value=True):
-                sp.approve(root, pack_path, "user", "plan only checked")
+            sp.approve(root, pack_path, "user", "plan only checked")
             compiled = {"mode": "dance", "output": {"aspect_ratio": "16:9"}, "scenes": [
                 {"id": "SEG01-J01", "ref_files": ["assets/img/ref.png"],
                  "prompt": "detailed_description:\n[Shot 1] Hero enters.\n"},
@@ -939,6 +975,71 @@ class PlanFirstStoryboardTests(unittest.TestCase):
                                 for _, packet in rows))
             self.assertTrue(all(packet["director_still_context"]["film_context"]["directorial_thesis"]
                                 for _, packet in rows))
+
+
+class LineartStoryboardTests(unittest.TestCase):
+    """Layer 1: professional storyboard lineart is a formal preview asset, not a Qwen still."""
+
+    def _root(self, root):
+        project = make_project(root)
+        root.joinpath("task/drama").mkdir(parents=True, exist_ok=True)
+        plan = {"scenes": [
+            {"scene_id": "S01", "shots": [{"shot_id": "SC01-SH01"}, {"shot_id": "SC01-SH02"}],
+             "jobs": [{"job_id": "S01", "shot_refs": ["SC01-SH01", "SC01-SH02"]}]},
+            {"scene_id": "S02", "shots": [{"shot_id": "SC01-SH03"}],
+             "jobs": [{"job_id": "S02", "shot_refs": ["SC01-SH03"]}]},
+        ]}
+        (root / "task/drama/drama-plan.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        assets = []
+        for i, sid in enumerate(("SC01-SH01", "SC01-SH02", "SC01-SH03"), 1):
+            rel = f"assets/images/{sid}.png"
+            write_png(root / rel, 960, 540, (20 * i, 30, 40))
+            assets.append({"asset_id": f"LINEART-{sid}", "kind": "storyboard_lineart", "media": "image",
+                           "path": rel, "sha256": sha(root / rel), "mime": "image/png"})
+        (root / "assets/manifest.json").write_text(
+            json.dumps({"schema_version": "asset-manifest/v1", "assets": assets}, ensure_ascii=False), encoding="utf-8")
+        return project
+
+    def test_lineart_is_default_formal_preview_without_image_generation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            with mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("Qwen must not run")):
+                plan = sp.preview_stage(root, project, source="auto")
+                self.assertEqual(plan["action"], "READY_LINEART")
+                self.assertEqual(plan["source"], "storyboard_lineart")
+                done = sp.preview_stage(root, project, execute=True, source="lineart")
+            self.assertEqual(done["action"], "READY")
+            self.assertEqual(done["stills"], 0)
+            self.assertEqual(done["shot_count"], 3)
+            self.assertEqual(len(done["pages"]), 1)
+            self.assertTrue((root / "previews/storyboard/review/storyboard-canvas.html").is_file())
+            self.assertFalse((root / "previews/storyboard/production/renders").exists())
+            receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
+            self.assertEqual(receipt["asset_kind"], "storyboard_lineart")
+            self.assertEqual(receipt["validation"]["status"], "PASS")
+            self.assertEqual(receipt["validation"]["asset_kind"], "storyboard_lineart")
+            self.assertIn("lineart_assets", receipt["validation"]["checks"])
+            self.assertNotIn("review", receipt)
+            self.assertEqual([s["asset_id"] for s in receipt["shots"]],
+                             ["LINEART-SC01-SH01", "LINEART-SC01-SH02", "LINEART-SC01-SH03"])
+            self.assertEqual(sp.approved_errors(root), [])
+            # Auto-recovery restores a deleted receipt from the valid lineart board.
+            (root / sp.APPROVED_PATH).unlink()
+            recovered = sp.preview_stage(root, project, execute=True, source="auto")
+            self.assertEqual(recovered["action"], "READY")
+            self.assertFalse(recovered["generated"])
+            self.assertEqual(sp.approved_errors(root), [])
+            # Missing lineart is an explicit repair action, never a silent Qwen fallback.
+            manifest = json.loads((root / "assets/manifest.json").read_text(encoding="utf-8"))
+            manifest["assets"] = manifest["assets"][:-1]
+            (root / "assets/manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            missing = sp.preview_stage(root, project, execute=True, source="lineart")
+            self.assertEqual(missing["action"], "REPAIR_LINEART")
+            self.assertEqual(missing["missing"][0]["shot_id"], "SC01-SH03")
+            # Wrong shot binding is a machine error, not an approval.
+            receipt["shots"][0]["asset_id"] = "LINEART-SC01-SH02"
+            self.assertIn("E_STORYBOARD_LINEART_BINDING", [i["code"] for i in sp.validate_manifest(root, receipt)])
 
 
 if __name__ == "__main__":

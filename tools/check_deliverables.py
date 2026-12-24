@@ -546,14 +546,23 @@ def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
         return "UNAVAILABLE", [{"path": "$", "message": "jsonschema not installed"}]
     try:
         schema_bytes = (ROOT / schema_rel).read_bytes()
-        schema = _schema_doc(schema_bytes)
+        schema = dict(_schema_doc(schema_bytes))
+        schema.pop("$id", None)
         data = path.read_bytes()
         cached = b'"$ref"' not in schema_bytes and b'"$dynamicRef"' not in schema_bytes and len(data) < 1024 * 1024
         instance = json.loads(data) if not cached or schema_rel == "schemas/drama-plan-v2.schema.json" else None
         if cached:
             failures = _pure_schema_errors(schema_bytes, data)
         else:
-            resolver = jsonschema.RefResolver(base_uri=(ROOT / "schemas").as_uri() + "/", referrer=schema)
+            store = {}
+            for schema_file in (ROOT / "schemas").glob("*.json"):
+                try:
+                    schema_doc = dict(_schema_doc(schema_file.read_bytes()))
+                except ValueError:
+                    continue
+                schema_doc.pop("$id", None)
+                store[schema_file.resolve().as_uri()] = schema_doc
+            resolver = jsonschema.RefResolver(base_uri=(ROOT / "schemas").as_uri() + "/", referrer=schema, store=store)
             validator = jsonschema.Draft202012Validator(schema, resolver=resolver)
             failures = validator.iter_errors(instance)
         errors = sorted(failures, key=lambda e: (list(e.absolute_path), list(e.absolute_schema_path)))
@@ -870,7 +879,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         for issue in preview_issues:
             res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if not preview_issues:
-            res.add("storyboard_preview", "VALID", "approved real-image storyboard preview matches current project.json")
+            res.add("storyboard_preview", "VALID", "machine-checked real-image storyboard preview is registered for current project.json")
     # Action previsualization is a shared contract across routes: validate whenever the
     # project declares required action input, independent of the route's preview policy.
     if scope in ("build", "generate") and not series_root and (root / "project.json").is_file():
@@ -1263,10 +1272,14 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
                                 continue
                             req = call_row.get("request") or {}
                             req_targets = req.get("review_targets") or {}
+                            resp = call_row.get("response") or {}
+                            batch_status = ("PASS" if isinstance(resp.get("g2_targets"), dict)
+                                            and all(resp["g2_targets"].get(p) == "PASS" for p in valid)
+                                            else resp.get("g2_status"))
                             expected_batches.append({
                                 "call_id": call_row.get("call_id"),
                                 "files": {p: req_targets[p] for p in valid},
-                                "status": call_row["response"].get("g2_status"),
+                                "status": batch_status,
                                 "basis_sha256": req.get("basis_sha256"),
                                 "review_mode": req.get("review_mode"),
                             })
@@ -1384,7 +1397,7 @@ def _check_prompt_audit(path: Path, res: Result, root: Path | None = None,
             res.add("prompt_audit", "BLOCKED", issue["reason"], issue["code"], error=True)
 
 
-def review_execution_errors(root: Path, route: str) -> list[dict]:
+def review_execution_errors(root: Path, route: str, *, reading_issues=None) -> list[dict]:
     """Read-only shared review gate at actual execution boundaries."""
     root = Path(root).resolve()
     if route in ("dance", "drama", "motion_transfer"):
@@ -1392,7 +1405,7 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
         path = root / "task/prompt-audit.md"
         if not path.resolve().is_relative_to(root):
             return [{"code": "E_PROMPT_AUDIT_PATH", "reason": "audit receipt escapes project"}]
-        _check_prompt_audit(path, res, root=root, route=route)
+        _check_prompt_audit(path, res, root=root, route=route, reading_issues=reading_issues)
         if sp.preview_enforced(root, route):
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)

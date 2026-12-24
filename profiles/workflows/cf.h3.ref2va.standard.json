@@ -3,7 +3,7 @@
   "id": "cf.h3.ref2va.standard",
   "revision": "1.0.0",
   "lifecycle": "candidate",
-  "_note": "草案：源工作流真实存在；可执行 API 图按工程派生、仓库内无随包副本，故 executable 暂缺。R-005 只作为派生变换被允许；未应用 R-005 的基础图不具备 AddGuide 能力，cf.addguide_continuation 走 requirements.workflow_profile + requirements.recipes 派生路径，不列入 execution_strategies。",
+  "_note": "草案：源工作流真实存在；可执行 API 图由 project create --engine comfyui 从包内 UI 基线派生到工程内 workflow.api.json（仓库内无随包副本），故 executable 暂缺。R-005 只作为派生变换被允许；未应用 R-005 的基础图不具备 AddGuide 能力，cf.addguide_continuation 走 requirements.workflow_profile + requirements.recipes 派生路径，不列入 execution_strategies。",
   "engine": {
     "id": "comfyui",
     "compatibility_ref": "references/engine-capability-contract.md"

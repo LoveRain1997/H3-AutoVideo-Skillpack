@@ -13,6 +13,10 @@ DICI 是领域导演、功能 Skill、Resolver 与执行脚本之间的**统一�
 
 实际视频决策使用 `python scripts/h3av.py capability context --project P` 得到 Job 索引，再加 `--job JOB_ID` 读取单段。首屏 `agent_head` 提供当前发现哈希、必须比较的真实候选及分区查询命令。工具输出截断时分别查 `--section model`、`sampling`、`conditions`、`requests`；这些是同一完整发现与解析的只读视图，不是新增审批或决策文件。每段用同一 discovery_sha256 比较模型、采样及条件的真实组合，再写现有八轴决策并 `capability decisions-check`。不要把 expected 值当推荐或把目录候选当真机证明。
 
+### 能力导航语义
+
+先按作品与素材思考可用技法，跨领域候选按需要取用；不是强制清单。目录等级不是当前 Job 的要求，目录实现与历史验证不是本机可用证明。未登记不代表遗漏，登记不代表选择或通过；实际取舍写现有导演计划与 DICI 请求。已锁引擎不得切换，其他引擎只作对照；执行由 capability context、discover、resolve、decisions-check 等现有合同验证。
+
 ## 它不是什么
 
 - 不是第二套 `core/`。共享项目状态、用户合同、Canon、资产和决策记录仍由 `core/` 管理。

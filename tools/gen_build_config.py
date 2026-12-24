@@ -533,7 +533,8 @@ def _slice_job_audio(root: Path, source_rel: str, job: dict, suffix: str, segmen
     return dst.resolve().relative_to(root).as_posix()
 
 
-def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict]:
+def derive_dance_segments(root: Path, storyboard_path: Path,
+                          cuts_path: Path | None = None) -> tuple[dict, dict]:
     """Derive task/segment-plan.json from dance source authorities.
 
     task/storyboard.json is the Shot Timeline and task/dance-composition.json is the sole
@@ -548,7 +549,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path) -> tuple[dict, dict
     comp = read_json(comp_path, "dance-composition") if comp_path.is_file() else {}
     comp_segs = comp.get("segments") if isinstance(comp, dict) and isinstance(comp.get("segments"), list) else []
     comp_by_id = {str(s.get("id")): s for s in comp_segs if isinstance(s, dict) and s.get("id")}
-    cuts_path = root / "task/cuts_manifest.json"
+    cuts_path = Path(cuts_path) if cuts_path is not None else root / "task/cuts_manifest.json"
     cuts = read_json(cuts_path, "cuts_manifest") if cuts_path.is_file() else {}
     cut_segs = cuts.get("segments") if isinstance(cuts, dict) and isinstance(cuts.get("segments"), list) else []
     ids = [s.get("id") if isinstance(s, dict) else None for s in sb["segments"]]
@@ -830,6 +831,8 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
             raw = read_json(path, f"段来源 {src}")
         if src == "director_plan":
             import audio_production
+            import audio_decision
+            decision = audio_decision.resolve(raw)
             try:
                 drive = audio_production.drive_tracks(root,raw,cfg)
             except (OSError, ValueError, KeyError) as exc:
@@ -854,10 +857,11 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
                     items.append({
                         "id": jid,
                         **({"dialogue_drive":track} if track else {}),
-                        "audio_strategy": raw.get("audio_strategy", "native_av"),
+                        "audio_strategy": decision.get("strategy"),
                         "seconds": job.get("duration_seconds", job.get("seconds")),
                         "scene_id": scene.get("scene_id") or scene.get("id"),
                         "audio_file": track.get("file") or job.get("audio_file"),
+                        "voice_references": audio_production.voice_reference_bindings(root, raw, jid),
                         "shots": len(job.get("shot_refs") or []) or job.get("shots", 1),
                         "shot_id": (job["shot_refs"][0] if len(job.get("shot_refs") or []) == 1
                                     else job.get("shot_id")),
@@ -1328,7 +1332,7 @@ def apply_sigma_schedule(root: Path, cfg: dict, errors: list[str],
         f"图签名 {ledger['sigma_trace']['graph_signature']}）")
 
 
-_PROJECT_PATH_OVERRIDE_KEYS = {"audio_file", "audio_driver_file", "ref_files", "video_ref", "source_start"}
+_PROJECT_PATH_OVERRIDE_KEYS = {"audio_file", "audio_driver_file", "voice_references", "ref_files", "video_ref", "source_start"}
 
 
 def _read_trace(root: Path) -> dict:
@@ -1465,7 +1469,7 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str, *,
         owned[sid] = {"audio_file": old}
     for sid, fields in owned.items():
         slot = dict(overrides.get(sid) or {})
-        for key in ("audio_file", "audio_driver_file", "ref_files", "video_ref", "source_start"):
+        for key in ("audio_file", "audio_driver_file", "voice_references", "ref_files", "video_ref", "source_start"):
             if key in fields and key in slot and slot[key] == fields[key]:
                 del slot[key]
         if slot:
@@ -1484,6 +1488,8 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str, *,
             patch["audio_driver_file"] = str(item["audio_driver_file"]).replace("\\", "/")
         if item.get("video_ref"):
             patch["video_ref"] = str(item["video_ref"]).replace("\\", "/")
+        if item.get("voice_references"):
+            patch["voice_references"] = copy.deepcopy(item["voice_references"])
         if item.get("source_start") is not None:
             patch["source_start"] = item["source_start"]
         if not patch:

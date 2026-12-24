@@ -57,7 +57,7 @@ class ReviewCoverageTests(unittest.TestCase):
                         g2_coverage=list(packet["prompts"]), g2="Turn follows the beat.",
                         g3="The single shot sustains the visual motif."))
                 with patch("sys.stdout", stream), patch("sys.stdin.readline", side_effect=reply):
-                    return rr.run_prompt_audit(root, "dance", None, native_creator="writer")
+                    return rr.run_prompt_audit(root, "dance", native_creator="writer")
 
             with self.assertRaisesRegex(ValueError, "UNVERIFIED"):
                 relay("writer")
@@ -381,11 +381,14 @@ class ReviewCoverageTests(unittest.TestCase):
             (root / "prompts/job01.md").write_text("## H3 BODY\n[Shot 1] hold", encoding="utf-8")
             (root / "task/review-request.md").write_text("ART REVIEW INPUT", encoding="utf-8")
             (root / "task/art-review.md").write_text("ART REVIEW RESULT", encoding="utf-8")
-            response = {"g2_status": "PASS", "g3_status": "PASS",
+            response = {"g2_status": "FIX", "g3_status": "PASS",
                         "g2_coverage": ["prompts/job01.md"],
                         "g2": "actual comparison", "g3": "actual seam check"}
-            with patch("drama_session.invoke", return_value=response):
-                result = review_receipt.run_prompt_audit(root, "drama", ["fake-reviewer"])
+            def reply(request, creator, timeout):
+                return {"review_mode": "HOST_SUBAGENT", "reviewer_session": "reviewer-session",
+                        "call_id": request["call_id"], **response}
+            with patch("review_receipt.native_exchange", side_effect=reply):
+                result = review_receipt.run_prompt_audit(root, "drama", native_creator="writer")
             self.assertEqual(result["status"], "REVIEW_REQUIRED")  # G1 stays creator-owned NOT_RUN
             request_path = root / "task/prompt-review-request.md"
             self.assertTrue(request_path.is_file())
@@ -409,7 +412,7 @@ class ReviewCoverageTests(unittest.TestCase):
                               "--project", str(root), "--route", "drama", "--prompt-audit", "--g2-batch", "1/1"]))
             self.assertEqual(part["parent_sha256"], summary["request_sha256"])
             self.assertEqual(part["prompts"], {"prompts/job01.md": "[Shot 1] hold"})
-            self.assertIn("G2 结论：PASS", (root / "task/prompt-audit.md").read_text(encoding="utf-8"))
+            self.assertIn("G2 结论：FIX", (root / "task/prompt-audit.md").read_text(encoding="utf-8"))
             self.assertEqual((root / "task/review-request.md").read_text(encoding="utf-8"), "ART REVIEW INPUT")
             self.assertEqual((root / "task/art-review.md").read_text(encoding="utf-8"), "ART REVIEW RESULT")
 
@@ -442,6 +445,24 @@ class ReviewCoverageTests(unittest.TestCase):
 
     def test_headings_without_evidence(self):
         self.assertTrue(rc.video_section_errors({"G1": "", "G2": "", "G3": ""}, Path("."), "drama"))
+
+    def test_external_cli_transport_removed_from_normal_review(self):
+        import inspect
+        import subprocess
+        import review_receipt
+        source = inspect.getsource(review_receipt.run_prompt_audit)
+        self.assertNotIn("drama_session", source)
+        cli = Path(__file__).resolve().parents[1] / "scripts/h3av.py"
+        proc = subprocess.run(
+            [sys.executable, str(cli), "review", "audit", "--project", ".",
+             "--native", "creator-session", "--reviewer-command", "external-cli"],
+            cwd=cli.parent.parent, capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("unrecognized arguments", proc.stderr + proc.stdout)
+        help_text = subprocess.check_output(
+            [sys.executable, str(cli), "review", "audit", "--help"],
+            cwd=cli.parent.parent, text=True, timeout=60)
+        self.assertNotIn("--reviewer-command", help_text)
 
 
 if __name__ == "__main__":

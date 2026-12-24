@@ -1,0 +1,122 @@
+---
+name: storyboard-lineart
+description: Produce unified professional cinematic storyboard line art for original and remake projects. Use director shot timelines for original work and verified source-video frames for remakes, with a shared 960x540 review format; formal line art is also the default per-shot camera/staging soft-reference control for H3 video generation, never an identity or style authority.
+---
+
+# 统一专业影视分镜线稿
+
+## 定位
+
+本 Skill 是导演镜头计划的**专业分镜线稿转译、审核与镜头控制参考层**，不是独立导演，也不是现有静帧预演（hero still）的替代品。
+
+所有项目使用同一套专业电影分镜线稿规范：
+
+- 原创：根据导演 Shot Timeline 绘制线稿。
+- 翻拍：从原视频抽取真实帧，再转换为统一风格线稿。
+- 两种模式进入同一套只读无限画布审核。
+
+最终原则：**原创画线稿，翻拍抽真实帧再转线稿；两种模式统一审阅。正式线稿默认按 Shot 作为 H3 镜头/构图控制软参考进入视频生成；具体动作、表情、道具与外观仍由提示词和身份/场景/道具参考决定，线稿画风不进入成片。**
+
+正式绘制提示词见 [references/prompt.md](references/prompt.md)。
+
+## 四项独立资产
+
+| 资产 | 用途 | 权威 |
+|---|---|---|
+| `storyboard-plan.json` | 正式导演镜头计划：Shot、时间、动作、机位、剪辑 | 导演计划唯一权威 |
+| `source-frames/` | 翻拍原片真实抽帧，保留原始分辨率 | 翻拍摄影事实证据 |
+| `storyboard-lineart/` | 统一专业分镜线稿 | 审核表达；按 Shot 作为镜头/站位控制软参考，不替代原始帧或身份权威 |
+| `storyboard-index.json` | 线稿与 Shot、时间码、原始帧的对应关系 | 检索与对账索引 |
+
+原始抽帧必须保留；线稿只是原始抽帧或导演设计的可视化表达，不能替代原始帧，也不能覆盖导演计划。
+
+## H3 镜头控制绑定
+
+正式分镜线稿生成后，视频工程默认把每张线稿按 Shot 绑定到对应 Job 的 `reference-map.json`，角色为 `camera_composition`（`authority_dimensions`: `camera_composition`、`staging_blocking`）：
+
+- 只约束：摄影机位置/高度/距离、镜头透视、景别、人物站位/前后层次、前景遮挡。
+- 不约束且必须 `forbid`：黑白铅笔/墨线画风、纸张底色、分格框、标注文字、运动箭头；人物身份/服装、场景材质、灯光、道具外观；线稿定格的动作瞬间、表情或道具状态必须以提示词与实际权威参考为准。
+- 绑定资产用 `h3av assets add P --file <线稿> --kind storyboard_lineart --id LINEART-<ShotID>` 登记；`source` 与 manifest 路径一致，`effective_scope` 写明对应 Job，不默认继承到下一 Job。
+- 提示词必须逐个 Shot 引用对应线稿 Picture，并写明「只取机位/构图/站位，禁止线稿画风；动作/表情/道具状态以文字和权威参考为准」；线稿与导演设计有偏差时在提示词中显式覆盖。
+- 每张线稿占一个普通 Picture 槽，受工作流参考槽上限约束（Tela 当前 8 槽）。槽位不足时优先保留镜头线稿，在导演设计层合并或移除次要道具图，并用文字外观补足；不得静默丢线稿，也不得为迁就旧槽位方案删掉承接上一段的运行时参考。
+- 线稿是分镜预演的正式默认资产：按 Shot 进入 `storyboard-preview.json` 的 `asset_kind: storyboard_lineart` 回执（`shot_id`、`asset_id`、`image`、`sha256`、`content_fingerprint`）；它不是 `storyboard_keyframe`，不成为首尾帧或身份权威，不写 `keyframe_*` / `time_position` 字段。
+- 只有用户或导演明确说明某镜不需要线稿控制时才可按镜豁免，并在工程决策中记录原因。
+
+## 默认规格
+
+正式分镜线稿默认 **960×540（16:9）**，不按全高清制作。
+
+| 用途 | 分辨率 |
+|---|---|
+| 快速草图 | 640×360 |
+| 正式分镜审核（默认） | 960×540 |
+| 复杂多人、动作细节 | 1280×720 |
+| 翻拍原始抽帧 | 保留原始视频分辨率 |
+| 最终视频 | 沿用原项目输出规格 |
+
+- 默认 960×540；复杂多人或动作细节才单镜升档到 1280×720。
+- 不进行超分辨率，不生成 2K、4K 分镜。
+- 多格分镜按单格尺寸控制，不把整张拼版无限放大。
+- 翻拍抽帧先保留原始分辨率，转换后的线稿统一输出 960×540。
+- 线条清晰，人物轮廓和关节不能糊；背景只保留必要空间轮廓，不画复杂材质。
+
+## 工作流程
+
+1. **读取导演 Shot Timeline**：以导演母稿中的 Shot ID、时间码、动作、机位、景别、构图和剪辑为准，不新增计划外的镜头、人物、动作或道具。
+2. **显式识别输入模式**：`ORIGINAL` 或 `REMAKE`，不得把原创构思和翻拍事实混为一谈。
+3. **原创模式**：按导演已批准的设计和参考资产调用 [references/prompt.md](references/prompt.md) 绘制；不得自行重设计姿势、机位或场景。
+4. **翻拍模式**：
+   - 先完整分析连续视频，不以固定秒数抽帧了事。
+   - 自动识别镜头切换点、动作起始、动作峰值、动作结束、摄影机运动变化、人物位置变化、构图变化。
+   - 选择有代表性的原始帧，保留原始分辨率存入 `source-frames/`。
+   - 将选中帧转换为 960×540 统一线稿；同一 Shot 可有多张线稿，但每张抽帧不自动成为新 Shot。
+   - 运镜必须结合连续视频分析；单帧无法确认的运镜或动作轨迹标记待分析，不得猜测。
+   - 不得直接把原片截图当最终分镜图，也不得让 AI 重新想象原片人物和动作。
+5. **统一标注**：每格保留 Shot ID、时间码、景别、摄影机位置、运镜方向、动作说明和镜头持续时间；翻拍额外标记源视频时间码，原创标记导演计划时间码。标注简短，不遮挡主体。
+6. **生成索引**：在 `storyboard-index.json` 记录每张线稿对应的 Shot、时间码、源帧和处理状态，保证可追溯、可重生成、可局部返修。
+7. **只读审核**：在只读无限画布按音乐/剧情时间轴展示全部 Shot 和关键帧；审核只查看与反馈，不改原始帧和导演计划。
+
+## 翻拍摄影事实保留要求
+
+| 项目 | 要求 |
+|---|---|
+| 人物位置 | 保留原始位置 |
+| 人物姿态 | 保留实际姿态 |
+| 人物比例 | 保留画面中的原始比例 |
+| 摄影机位 | 保留原始透视和角度 |
+| 景别 | 保留原始景别 |
+| 构图 | 保留原始构图 |
+| 运镜 | 根据连续原视频分析并标注 |
+| 背景 | 只绘制实际可见的空间关系 |
+| 动作轨迹 | 根据连续抽帧分析 |
+| 时间码 | 保留原视频准确时间 |
+
+## 运镜标记
+
+使用专业摄影符号：`PAN`、`TILT`、`DOLLY`、`TRACK`、`CRANE`、`ARC`、`ZOOM`。
+
+- 翻拍模式必须由连续视频判定运镜，不能仅凭一张截图猜测。
+- 原创模式标记导演计划中的运镜设计。
+- 单帧无法确认的运动保持待分析，不写成确定事实。
+
+## 禁止事项
+
+- 不生成照片级图片、角色概念图或彩色概念艺术。
+- 不改变原片人物姿势、构图或摄影机位。
+- 不凭空增加道具、人物、动作或镜头。
+- 不把不同时间的动作合并成一个画面，不画同一人物的多个分身。
+- 不把单帧推测当作真实运镜。
+- 不将线稿登记为人物身份、服装、场景、道具或画风权威；进入 H3 时只作为镜头/舞台调度软参考，并必须在提示词中禁止继承其线稿画风、标注与箭头。
+- 不混用原创设计和翻拍真实帧。
+- 不使用超分辨率，不输出 2K/4K 分镜线稿。
+
+## 与三层分镜产物的关系
+
+- **第一层 专业分镜线稿（默认必需）**：本 Skill 的线稿是普通分镜审阅的正式默认产物；按 Shot 生成/登记后用 `h3av image --project P preview --source lineart --execute` 自动拼版、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，不等待人工确认，也不调用 Qwen/ComfyUI 写实静帧。
+- **第二层 真实画面锚点（按需）**：原视频抽帧、身份/场景参考、真实首尾帧、动作时刻静帧与舞蹈 `keyframe_shots` 才走 `preview --source still --execute`；线稿不冒充 hero still、关键帧或首尾帧。
+- **第三层 H3 视频输入（自动编译）**：线稿按 Shot 进入 `reference-map.json` 的 `camera_composition` 软参考槽，编译到实际 `<Picture N>` 后由提示词逐 Shot 声明用途，最终由 Tela `request_evidence` 核对确实进入输入。
+- 人工审核只作反馈，不阻断默认绑定与自动推进；用户提出修改时只返修受影响的线稿与对应镜头绑定。
+
+## 当前接入状态
+
+本 Skill 已定义流程、规格、资产合同、镜头控制绑定规则与正式提示词；线稿文件生成由当前会话按本规范执行，工程侧用 `h3av assets add --kind storyboard_lineart --id LINEART-<ShotID>` 登记资产，`preview --source lineart --execute` 负责正式预演回执，`reference-map.json` / `h3av build` 负责编译到对应 Job 的 Picture 槽。当前项目中的 hero still 或既有静帧不能当作本 Skill 的线稿交付。

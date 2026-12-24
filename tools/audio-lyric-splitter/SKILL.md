@@ -72,7 +72,7 @@ python scripts/cut_by_lyrics.py --audio "song.mp3" --srt "song.srt" --outdir out
 python scripts/cut_by_lyrics.py --audio "song.mp3" --srt "song.srt" --outdir out --title "歌名"
 ```
 
-去掉 `--plan` 即实切；给 `--title` 额外生成 `<title>_H3分段_N段_不切歌词.zip`。切完自动用 ffprobe 独立自检（实测段长、求和、逐句完整、无切词），不通过以退出码 1 报错。
+去掉 `--plan` 即实切；给 `--title` 额外生成 `<title>_H3分段_N段_不切歌词.zip`。切完自动用 ffprobe 独立自检（实测段长、求和、逐句完整、无切词），不通过以退出码 1 报错。工程内用 `--outdir task/audio_cuts` 时，同一份 manifest 同时登记到 `task/cuts_manifest.json`（H3 正式门禁读取的位置）。
 
 ## 脚本
 

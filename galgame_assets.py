@@ -186,7 +186,7 @@ def resolve_client(project, base_url=None, tela_bin=None):
     if client is None:
         if G.image_engine_of(project) == "tela":
             fail("图片引擎是 tela，但没有可用的 tela 客户端")
-        fail(f"ComfyUI 服务不可达：{desc}。请先启动（python main.py --disable-auto-launch --port 8188），"
+        fail(f"ComfyUI 服务不可达：{desc}。请先启动（python main.py --disable-auto-launch --port 8188 --high-ram --disable-fast-disk），"
              "或在 galgame.json 的 image_generation.base_url 里指定地址")
     if not client.health():
         fail(f"图片引擎不可达：{desc}")

@@ -134,17 +134,13 @@ def material_review_inputs(project, basis, design_sources, *, include_source_tex
 
 
 def audit_protocol(route: str) -> dict:
-    """Route-scoped review lens; do not inject unrelated routes or the full audit manual."""
+    """Load route-scoped review lens data; art standards come from the protocol file."""
+    data = json.loads((REPO / "core/quality/art-review-data.json").read_text(encoding="utf-8"))
+    protocol = data["audit_protocol"]
     return {
-        "mode": "layered_dynamic",
-        "note": "Load only this route's questions and the declared director intent. "
-                "Do not assume another route's aesthetics or any undeclared default style.",
-        "layers": {
-            "L0": "Common facts: timeline legality, reference authority, identity/costume/scene continuity, audio binding, capability/parameter consistency.",
-            "L1": f"Task family lens for route={route}: director_stand + route_questions only.",
-            "L2": "Adaptation to declared style_brief, rhythm, execution_intent and creative_priorities.",
-            "L3": "Project-specific review_focus and current project risks.",
-        },
+        "mode": protocol["mode"],
+        "note": protocol["note"],
+        "layers": {k: v.replace("{route}", route) for k, v in protocol["layers"].items()},
         "route_questions": contract.questions(route),
     }
 
@@ -236,7 +232,7 @@ def compose(project: Path, route: str) -> str:
     lines = [
         f"# 艺术与合理性审核投喂包 · {route} · 第 {round_number(project)} 轮",
         "",
-        "这份文件自足：导演台、导演意图与风格契约、导演构思与设计依据、全部提示词、回执要求都在这里。读完这一份就能作答，不需要再打开任何别的文件，也不许引用别的文件。",
+        contract.protocol_section("packet_self_contained"),
         "",
         f"## {numerals[0]}、共通合理性及本业务导演台（原文，不改）",
         "",
@@ -251,10 +247,7 @@ def compose(project: Path, route: str) -> str:
         json.dumps(intent, ensure_ascii=False, indent=2),
         "```",
         "",
-        "先读本契约，再按当前任务类型与已声明风格动态加载检查重点：L0 通用事实；L1 任务类型质量；"
-        "L2 与所选风格、节奏、摄影/表演/声音意图的适配；L3 本项目 review_focus。"
-        "慢或快、静或动、固定或运动、无配乐或有配乐本身都不是缺陷；检查它们是否服务于本契约并有具体声画落点，"
-        "并指出意图丢失、意图异化或意图空转。若 declared=false，指出缺失的总导演决策，不得强加任何默认审美。",
+        contract.protocol_section("packet_intro"),
         "",
         "### 本业务按需加载的审核问题（不含其他路线）",
         "",
@@ -280,7 +273,7 @@ def compose(project: Path, route: str) -> str:
 
     if evidence:
         lines += [f"## {numerals[idx]}、导演构思与设计依据（原文，不改）", "",
-                  "这些是导演设计及已存在的证据，也是合理性评审对象。先质疑设计是否合理，再核对提示词落实。未提供的能力、执行产物或实际媒体不得冒充已验证；设计阶段尚待生成的依赖不等于执行完成。", ""]
+                  contract.protocol_section("packet_evidence_note"), ""]
         idx += 1
         for label, path in evidence:
             body = path.read_text(encoding="utf-8").replace("\r\n", "\n").strip("\n")
@@ -296,30 +289,24 @@ def compose(project: Path, route: str) -> str:
         body = path.read_text(encoding="utf-8").replace("\r\n", "\n").strip("\n")
         lines += [f"### {path.stem}", "", body, ""]
     if contract.inline_json(route):
-        lines.append("事实（引用、时间、结构）由门禁脚本验；拍点与段界以上面的 cuts_manifest 为准，审核不复核、不重测、不重数。")
+        lines.append(contract.protocol_section("packet_prompts_facts_inline"))
     else:
-        lines.append("事实（引用、时间、拍点数值、结构）由门禁脚本验，审核不复核、不重测、不重数。")
+        lines.append(contract.protocol_section("packet_prompts_facts"))
     lines += [
         "",
         f"## {numerals[idx]}、回执（固定名字，只写这一个文件）",
         "",
         f"{out}",
         "",
-        "首行写“第几轮 / 被审的是哪一版提示词”；主体覆盖共通合理性和本业务适用问题，点到具体段号、节点或资产；区分艺术建议与实际矛盾、修复层和未验证证据；",
-        "结尾一张清单「第X段 ／ 引用原句 ／ 哪里不对 ／ 改成什么方向」，一次列完；末句一句判断。",
-        "不评分、不编号、不写字段、不改提示词、不查字段与哈希。",
+        contract.protocol_section("packet_receipt"),
         "",
     ]
     if route == "galgame":
         sys.path.insert(0, str(REPO / "tools"))
         import check_deliverables as cd
         snapshot = cd.audit_basis(project, route)
-        lines += ["", "G10 正式审核回执要求（仍写 task/art-review.md）：",
+        lines += ["", contract.protocol_section("packet_galgame_receipt"),
                   "审计依据 SHA256：" + snapshot["basis_sha256"],
-                  "审计方式：实际方式 HOST_SUBAGENT / HOST_SESSION / HOST_INDEPENDENT(兼容) / EXTERNAL_EXPLICIT / SELF_REVIEW",
-                  "G10 结论：实际 PASS / FIX / BLOCK / PARTIAL / NOT_RUN / UNVERIFIED",
-                  "## G10 — Semantic Review",
-                  '逐批写 审核批次：{"files":{"实际路径":"当前 SHA256"},"status":"实际状态","basis_sha256":"本次审计依据 SHA256"}，下一行起写真实判断依据。不要仅复制目标清单；PASS 必须实际审查全部目标。',
                   "当前待审目标（非审核回执）：" + json.dumps(snapshot["review_targets"], ensure_ascii=False)]
     return "\n".join(lines)
 
@@ -360,10 +347,11 @@ def main() -> int:
             chosen = names[(i-1)*len(names)//n:i*len(names)//n]
             for key in ("prompts", "review_targets"):
                 request[key] = {name: request[key][name] for name in chosen}
+            sys.path.insert(0, str(REPO / "tools"))
+            import review_coverage as rc
             request.update(role="prompt_art_batch/v2", batch=args.g2_batch,
                            parent_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
-                           instruction=request["instruction"].split("G3 通读")[0] +
-                           "仅返回 g2_status、g2_coverage、g2。不得签发全片结论。")
+                           instruction=rc.batch_instruction(args.route))
             print(json.dumps(request, ensure_ascii=False))
             return 0
         if args.write:

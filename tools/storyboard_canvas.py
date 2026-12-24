@@ -40,12 +40,12 @@ def _badge(map_row, approved, packed, has_image):
     if not has_image:
         return {"code": "missing", "label": "未生成"}
     if map_row is not None and map_row.get("visual", {}).get("complete") and approved and packed:
-        return {"code": "approved", "label": "已确认"}
+        return {"code": "approved", "label": "检查通过"}
     if map_row is not None and not map_row.get("visual", {}).get("complete"):
         return {"code": "stale", "label": "需复核/已过期"}
     if approved and packed:
-        return {"code": "approved", "label": "已确认"}
-    return {"code": "pending", "label": "待确认"}
+        return {"code": "approved", "label": "检查通过"}
+    return {"code": "pending", "label": "待检查"}
 
 
 def build_canvas_data(root, project=None, pack=None, html_dir=None):
@@ -542,7 +542,7 @@ document.getElementById('zoom-in').addEventListener('click', () => { view.k = Ma
 document.getElementById('zoom-out').addEventListener('click', () => { view.k = Math.max(0.12, view.k / 1.2); applyView(); });
 document.getElementById('fit').addEventListener('click', fit);
 document.getElementById('export').addEventListener('click', exportSelection);
-document.getElementById('stat').textContent = `${DATA.summary.cards} 张卡 · ${DATA.summary.with_image} 张有图 · ${DATA.summary.with_candidates} 张有候选 · ${DATA.approved ? '预演已确认' : '预演未确认'}`;
+document.getElementById('stat').textContent = `${DATA.summary.cards} 张卡 · ${DATA.summary.with_image} 张有图 · ${DATA.summary.with_candidates} 张有候选 · ${DATA.approved ? '预演检查通过' : '预演未登记'}`;
 layout();
 fit();
 </script>

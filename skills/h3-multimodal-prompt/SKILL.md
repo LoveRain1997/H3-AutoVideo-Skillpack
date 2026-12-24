@@ -11,7 +11,7 @@ description: Write or compile H3 prompts from the complete dance, drama or motio
 2. 用 `reading plan --project P --stage prompts` 获得本阶段材料。**正文写作前取下表通用原文及本路线适用原文**；用 `reading page --project P --stage prompts --path PATH --outline` 定位小节，按 --start/--end 与 --cursor 续读。不要把执行卡或目录当完整专业规范。实际取材范围与引用按现有知识协议登记，不另立台账。
 3. 主窗口逐 Job 亲自整合写作，禁止子代理 fan-out 代写。舞蹈来自完整编舞、storyboard、音乐及参考；短剧忠实编译 drama-plan/v2 的 Job，运行 `tools/build_drama_job_context.py` 取得完整该 Job 上下文；动作迁移结合全部源视频的反推设计。创作时不以脚本 PASS 作为写作许可。
 4. 输出当前模式的完整 H3 正文，保留实际版本、时长、参考和段间状态。**ENTRY/HERO/EXIT 等内部选帧、分镜预演、计划 ID 与评审信息不是 H3 官方字段**，不作为新增 H3 结构输出。分镜预演另走 IMAGE_GEN.md，草稿不自动升级首帧。
-5. 写前 G1、每批独立 G2、全片 G3 按 `core/quality/prompt-self-audit.md`、`h3-prompt-integrity.md`、`director-sovereignty.md`；修复 BLOCK/FIX 后复核。完成后交给 `task advance` 自动检查 prompts 边界；格式通过不等于阶段通过或视觉验收，NOT_RUN 不算 PASS。独立艺术评审不靠关键词。
+5. 写前 G1、每批独立 G2、全片 G3 按 `core/quality/art-director-review.md`、`core/quality/prompt-self-audit.md`、`h3-prompt-integrity.md`、`director-sovereignty.md`；独立 AI 艺术总监评审完整创作链及提示词是否兑现导演意图，不检查机器合同字段、不启动外部 AI CLI；修复 BLOCK/FIX 后复核。完成后交给 `task advance` 自动检查 prompts 边界；格式通过不等于阶段通过或视觉验收，NOT_RUN 不算 PASS。独立艺术评审不靠关键词。
 
 ## 核心 H3 语法
 
@@ -46,6 +46,7 @@ non_diegetic_music:
   后续 Shot 正文继续使用正常 H3 时间轴，写清每镜实际动作、状态变化和摄影过程。官方依据：[MiniMax H3 Full-Reference Mode Guide](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md) §2.2 允许 Picture 作为 storyboard/shot-planning reference，并要求说明映射的 Shot 与提供的规划信息；§2.3 将 Video 用于源视频剪辑、运镜、节奏和时间结构。**官方文档没有承诺专门的线稿识别保证**，因此线稿可读性和提示词遵循程度仍需用真实 H3 对照实验验证。
 - **翻拍线稿与源视频分工**：由源视频抽帧转换的线稿只作为对应镜头的规划/构图摘要；源视频本身用 <Video N> 提供经授权的原片时间结构、剪辑节奏和摄影运动证据；需要具体画面锚点时另用原始未线稿化 <Picture N>，并准确声明它是首帧/关键帧/尾帧还是普通参考。不可把线稿化抽帧伪装成原始视频，也不可仅凭单张抽帧声称掌握运镜。
 - 动作分镜参考（`action_storyboard`，按当前参考映射实际编译出的 `<Picture N>` 写，不写死图号）：写明它是有序动作规划参考——面板从左到右、从上到下读作同一动作链的连续时刻；只用于身体力学、战斗间距、兵器/部件轨迹、接触关系与受击/反作用姿态；重复出现的人物是同一主体在不同时刻，不是新角色；不复制宫格布局、分格、静态姿势或重复兵器；单张关键接触图不是另一把武器或另一个角色；每个动作发生时刻由本段正文时间轴决定。它是软参考，不是硬首帧，也不是身份/服装/场景权威；不要把“已传入动作宫格”写成“模型会逐格复现”。
+- 专业分镜线稿（`storyboard_lineart`，按当前参考映射实际编译出的 `<Picture N>` 写，不写死图号）：它是该 Shot 的 `camera_composition` 镜头/站位控制软参考；`subject_definitions` 与 `retention_analysis` 写清它是该 Shot 的 CAMERA AND STAGING DIAGRAM，只保留摄影机位置/高度/距离、镜头透视、景别、人物站位/层次与前景遮挡；明确丢弃黑白铅笔/墨线画风、纸张、分格、文字标注与运动箭头，不继承线稿的人物外观、服装、场景材质、灯光或道具外观。每个 `[Shot N]` 在正确 `At MM:SS.mmm` 后引用对应线稿 Picture 并声明“for this shot only”，线稿定格的动作、表情、道具状态与文字/权威参考不同时以文字和权威参考为准。线稿按 `shot_id` 映射到实际 Picture 号，不得把同一张线稿错配给别的 Shot，也不得把线稿写成关键帧、首尾帧、身份或画风权威。
 - 武打、特效与特摄正文：`build_drama_job_context` 会把 Scene 的 `combat_events`/`vfx_events` 按 Job 窗口切片成 Job 本地时间；正文按该派生时间轴写清每一镜的攻防接触点、受力反馈、结果，以及特效的来源、层次、附着对象、遮挡与衰减。兵器/关键实体数量与持有手每镜守恒（参考图或动作宫格不授予额外武器）；机甲/机体写清部件与损伤延续。世界规则按导演已声明的执行（轻功/魔导/机甲惯性/特摄爆炸），不套默认物理。
 - 有演唱任务时按[原唱与镜头时间](../dance-director/references/deliverables.md#原唱与镜头时间)读取 `dance_review.singing.cues`。将所选原词写进起唱镜的 `<d>[语言]原词</d>`，在镜头正文说明段内发声区间和可见表演。镜头切点和歌词起点分别处理，勿改 H3 首镜与后续时间码语法。切镜后延续同一句，不重唱；不把全局禁唱约束写到选唱区间。
 - 写词前用 `audit-basis` 的 direction_scope 定位原镜头及获准章节，按 [视觉叙事 §8](../../references/film-directing-knowledge/VISUAL-NARRATIVE.md#8-从全片视觉决定到镜头组) 承接镜头组。核对发现结果中每个 Job 的 picture_budget，缺少工作流实证时标记未知。素材池、预演候选和正式输入分开，槽位不足先回导演调整，不静默删图或填满空槽。

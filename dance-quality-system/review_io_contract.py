@@ -9,6 +9,10 @@ from pathlib import Path
 
 import json
 
+REPO = Path(__file__).resolve().parents[1]
+PROTOCOL_PATH = REPO / "core/quality/art-director-review.md"
+ART_DATA_PATH = REPO / "core/quality/art-review-data.json"
+
 # ---- 三种角色，三件事分开 -------------------------------------------------
 ROLES = {
     "director": "写：编舞、分镜、提示词；按清单改。不给自己的作品下结论。",
@@ -83,41 +87,9 @@ DIRECTOR_STAND_TITLES = {
 }
 
 
-# ---- 每条业务固定的题（题不随项目变，项目只换附件） ----------------------
-REVIEW_QUESTIONS = {
-    "dance": [
-        "导演命题成立吗——观众能感受到完整的视觉主题吗，开场、中段、高潮、收束之间有真实变化吗",
-        "动作发展成立吗——完整舞句的发力、支撑、峰值和回收是否真实展开，还是走位、反复复位替代编舞？",
-        "镜头语言成立吗——景别、视角、构图、焦点有清晰安排吗，每个镜头都答得出为什么此刻要看这个吗",
-        "镜头组合成立吗——切点保留音乐动作相位吗，摄影相对运动是否压平舞动？有意静止和快切仍合法",
-        "仅授权特效：来源、形态、轨迹、衰减和曝光/遮挡是否明确？高风险测试是否真的执行，未验证是否如实记录？",
-        "空间与转场成立吗——人物、摄影机、前景背景的关系有意义吗，段内揭示与段间身体状态、画面方向接得住吗",
-        "与音乐同拍吗——峰值、停顿、收放落在拍点与乐句上吗，视觉变化回应音乐结构而不是机械逐拍切割吗",
-        "节奏导演成立吗——动作密度、身体部位分工、突然停顿/反弹、反拍和方向切换是否把音乐重音变成可读的身体事件，而不是匀速连续、堆形容词或用镜头运动冒充动作？",
-        "参考采信合规吗——有参考视频时，是否只采纳 director_intent.reference_inputs 授权的维度，把参考当证据而非模板，且没有自动改变人物/服装/场景权威？",
-        "有记忆点吗——看完这支 MV，观众能记住几个真正有力量的画面吗",
-    ],
-    "drama": [
-        "意图读得出来吗——观众要知道的那件事，画面给了吗",
-        "关系与权力写出来了吗——站位、视线、距离说清谁强谁弱吗",
-        "节奏对吗——每个 beat 都有可见落点吗",
-        "表演可信吗——反应、沉默与发声时机是否符合人物知情和行动动机",
-        "美术一致吗——光、色、质地在一片里不漂吗",
-    ],
-    "motion_transfer": [
-        "机制保真吗——受力、支点、发力顺序来自参考吗",
-        "身份稳吗——脸、发型、体型在运动里漂吗",
-        "时空一致吗——速度、惯性、接触点对得上吗",
-        "改编可见吗——改动有据、说得清吗",
-        "不是描摹吗——是新身体做出这件事吗",
-    ],
-    "galgame": [
-        "分支有意义吗——不同选择通向不同处境吗",
-        "角色声音一致吗——跨分支是同一个人吗",
-        "节奏可读吗——文本量、停顿服务于阅读吗",
-        "图文分工吗——画面给在场的、文字给不在此处的吗",
-    ],
-}
+# ---- 每条业务固定的题（数据源：core/quality/art-review-data.json） --------
+_REVIEW_DATA = json.loads(ART_DATA_PATH.read_text(encoding="utf-8"))
+REVIEW_QUESTIONS = _REVIEW_DATA["route_questions"]
 
 # ---- 已退出的产物：文档里出现即违约 -------------------------------------
 BANNED_ARTIFACTS = (
@@ -201,6 +173,17 @@ def inline_json(route: str) -> tuple[str, ...]:
 def questions(route: str) -> list[str]:
     if route not in REVIEW_QUESTIONS:
         raise KeyError(f"未知业务路线：{route}")
-    return [*REVIEW_QUESTIONS[route],
-            "合理性与一致性——是否符合用户授权、原始参考权威、剧情状态及段落/分支因果？",
-            "方案与可执行性——首帧、状态图、模型和真实参考能力选择是否适当；哪些证据未验证？"]
+    return [*REVIEW_QUESTIONS[route], *_REVIEW_DATA["common_questions"]]
+
+
+def protocol_section(name: str) -> str:
+    """Read a named section from the single art-review protocol source."""
+    text = PROTOCOL_PATH.read_text(encoding="utf-8")
+    start_marker = f"<!-- section:{name} -->"
+    end_marker = "<!-- section:end -->"
+    if start_marker not in text:
+        raise KeyError(f"art-director-review.md 缺少 section:{name}")
+    body = text.split(start_marker, 1)[1]
+    if end_marker not in body:
+        raise ValueError(f"art-director-review.md section:{name} 缺少结束标记")
+    return body.split(end_marker, 1)[0].strip()

@@ -217,7 +217,7 @@ class IncrementalCycleTests(unittest.TestCase):
                     doc = project_cli.advance_stage(root)
                 self.assertEqual(compute.call_count, count, doc)
 
-    def test_adjacent_scopes_share_contract_only_within_walk(self):
+    def test_adjacent_scopes_share_contract_and_reading_once(self):
         import gate
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -235,7 +235,7 @@ class IncrementalCycleTests(unittest.TestCase):
                 self.assertEqual([r["stage"] for r in results], ["build", "preflight"])
                 self.assertEqual(recorded, ["preflight"])
                 self.assertEqual(check.call_count, 1)
-                self.assertEqual(read.call_count, 2)
+                self.assertEqual(read.call_count, 1)
 
     def test_audit_uses_one_prompt_digest(self):
         import check_deliverables as cd
