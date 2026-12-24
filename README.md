@@ -387,6 +387,7 @@ H3 仍是生成式模型，提示词和参考素材不能保证逐帧完全一�
 | 用户 | [Galgame 指南](GALGAME_MODE.md) / [图片能力](IMAGE_GEN.md) | 独立视觉小说与图片资产 |
 | AI Agent | [SKILL.md](SKILL.md) | 唯一启动入口；AGENT_START_HERE.md 仅兼容跳转 |
 | AI Agent | [SKILL.md](SKILL.md) / [skills/](skills/) | 总入口能力说明及专业 Skill |
+| 开发者 | [项目设计纲领](PROJECT_PRINCIPLES.md) | 项目目标、AI/脚本职责边界与开发最高原则（开发前必读） |
 | 开发者 | [能力抽象](core/abstraction/README.md) | 导演能力需求与执行实现的接口 |
 | 开发者 | [质量系统](core/quality/README.md) / [评审政策](REVIEW_POLICY.md) | 合同、审计和检查边界 |
 | 开发者 | [工程生命周期](PROJECT_WORKSPACE.md) / [交付合同](EXPECTED_OUTPUT.md) | 目录、产物及工程行为 |
@@ -406,6 +407,7 @@ H3 仍是生成式模型，提示词和参考素材不能保证逐帧完全一�
 ```text
 H3-AutoVideo-Skillpack/
 ├── AGENT_START_HERE.md    # AI 任务入口
+├── PROJECT_PRINCIPLES.md  # 项目设计纲领（开发 AI 第一入口）
 ├── SKILL.md               # 根 Skill
 ├── skills/                # 专业导演与功能 Skill
 ├── references/            # 知识库、规则及参考资料

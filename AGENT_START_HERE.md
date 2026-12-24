@@ -10,3 +10,5 @@
 私人库初始化、经验检索和保存授权见 [私人资料层](PRIVATE_LAYER.md)。
 
 业务选择与交付范围见 [路线表](AGENT_ROUTE_GUIDE.md)。实际运行分支与可改参数见 [使用教程](USAGE.md)。
+
+维护仓库代码、文档或 Skill 时，先读 [AGENTS.md](AGENTS.md) 与 [项目设计纲领](PROJECT_PRINCIPLES.md)（纯创作不需要加载）。
