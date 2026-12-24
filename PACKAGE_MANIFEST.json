@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 748,
+  "file_count": 749,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -77,8 +77,8 @@
     },
     {
       "path": "EXPECTED_OUTPUT.md",
-      "bytes": 25970,
-      "sha256": "77c3fc25c1286c346a0e4f785db9ee1154c86f16c5fba55beeda1e2f0192db51"
+      "bytes": 26069,
+      "sha256": "9c3ba5bb73625706b476dab386c98b1735da962931178d99d8d3568a2d6a5a6b"
     },
     {
       "path": "FIXED_PIPELINE.md",
@@ -117,8 +117,8 @@
     },
     {
       "path": "PROJECT_WORKSPACE.md",
-      "bytes": 6856,
-      "sha256": "4ee322f058004f897cc800885ca11285e20b332029ba9ac94d00d68749e679fd"
+      "bytes": 6862,
+      "sha256": "348db43e975e44dbd9facd77f7207b04c33a028d39fc8df74373bd0cea3e157e"
     },
     {
       "path": "README.md",
@@ -172,8 +172,8 @@
     },
     {
       "path": "USER_PROMPT_TEMPLATES.md",
-      "bytes": 23529,
-      "sha256": "51c074f6479de82c03df01c6017e0a465b1577bb1bdbbd8c68f5a7ad306f703d"
+      "bytes": 23597,
+      "sha256": "d91ea0ee07e2cbdae509f364a29882e15b0269ff75c2489e76119dfcc8eb3d6e"
     },
     {
       "path": "VERSION.json",
@@ -397,8 +397,8 @@
     },
     {
       "path": "core/quality/deliverables.md",
-      "bytes": 11111,
-      "sha256": "676273ccb1fbb94905ffb5eb3be62d75b3bc1c5c4662882962ebae0f5a64fe0c"
+      "bytes": 11241,
+      "sha256": "2885fa008e46dbf128603625345e04127cfb20c3849fc8827a1056148a7f9cd5"
     },
     {
       "path": "core/quality/director-intent.md",
@@ -472,8 +472,8 @@
     },
     {
       "path": "core/quality/review-prompt.md",
-      "bytes": 5360,
-      "sha256": "d5d27988fa86697586047424d194f623eddcf85fbd98b651beca490e24be4d2d"
+      "bytes": 5365,
+      "sha256": "dc4250a5026f3ac5864e34d00a64a2369eddc9a1d8377bb34c257143f645334d"
     },
     {
       "path": "core/quality/review-protocol.md",
@@ -492,8 +492,8 @@
     },
     {
       "path": "core/quality/route-units.json",
-      "bytes": 30244,
-      "sha256": "3ca14c1fa2e52ead703c7ec98bb0f6eedd2ec2edc972711778576e69ad2001d8"
+      "bytes": 30514,
+      "sha256": "e009d7ac41c4e39f576342b2e0844d607e74a355236d0406105640ae69edfb56"
     },
     {
       "path": "core/quality/route-validators.json",
@@ -517,8 +517,8 @@
     },
     {
       "path": "core/quality/whole-work-first.md",
-      "bytes": 16863,
-      "sha256": "c8d7c9827b8501b5f3339dd3482ae06d05e1fef8d4c074ea63332ee2c2b47f96"
+      "bytes": 16871,
+      "sha256": "42255ce279a38d83194d62c62a950c3ea3c7fa3eacbd42c179ac9905abff72a3"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -637,8 +637,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 19693,
-      "sha256": "98ee85a6a9a07e5e797cee03c1d3258c9a6664a4ae6318693e74304d368e6a1c"
+      "bytes": 19722,
+      "sha256": "e448d502127489855cd28338597335642f3e00c9f9e8b834033e8e8f33c1d198"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -842,8 +842,8 @@
     },
     {
       "path": "examples/motion-transfer/README.md",
-      "bytes": 3522,
-      "sha256": "4c2948da47b1839848b08ee1595a58460e901cd24558c60631cf0dc814578281"
+      "bytes": 3647,
+      "sha256": "176ecd18f0ec57792680ec302472b78367a6f6b310f96f319f82f4145a7eff5e"
     },
     {
       "path": "examples/motion-transfer/project.template.json",
@@ -856,9 +856,9 @@
       "sha256": "3e5ffd802fbcff379e02b1e6ed2b34b12c60341935dcf6b98947abdaaa55d0ac"
     },
     {
-      "path": "examples/motion-transfer/source-evidence.template.md",
-      "bytes": 2348,
-      "sha256": "baee00a27f08ca038faa78dc6a5fc6adb4faf21d965852f37228806b6b360828"
+      "path": "examples/motion-transfer/source-evidence.template.json",
+      "bytes": 1654,
+      "sha256": "0ffc357fef02faca84424cae3d52c77bb31913bd75c6d3ae1a616c764ad807ea"
     },
     {
       "path": "examples/motion-transfer/start.bat",
@@ -1542,8 +1542,8 @@
     },
     {
       "path": "schemas/motion-sequence-v1.schema.json",
-      "bytes": 5696,
-      "sha256": "ba73ae382734c85e3e1726e81c2e37353521a14483d2121b759cace02e03cd58"
+      "bytes": 5741,
+      "sha256": "bef28f82033e49ca322a59387fe59b9af797fb735d044a37c836e382debb6268"
     },
     {
       "path": "schemas/music-analysis.schema.json",
@@ -1609,6 +1609,11 @@
       "path": "schemas/segment-plan.schema.json",
       "bytes": 5671,
       "sha256": "835ae7323ce1a0900b9b802ccae0923e21af992ea762d6eb559bc14b473ceacd"
+    },
+    {
+      "path": "schemas/source-evidence-v1.schema.json",
+      "bytes": 7045,
+      "sha256": "93d2d546288dc437dc31d14bee775b96962f7d3892b499d93f602bb19aec3f93"
     },
     {
       "path": "schemas/task-control.schema.json",
@@ -2122,8 +2127,8 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 6920,
-      "sha256": "bb27ea1da34dab4ad0260ee790f97f8c785b2ce3d7a0ebbf53b84d2379bf5d8f"
+      "bytes": 7079,
+      "sha256": "a3eff35f6d3b19f278d5495f8c3336ec72ec648868dac4c6dc7d48323e83b085"
     },
     {
       "path": "skills/video-reverse/references/motion-fidelity.md",
@@ -2132,13 +2137,13 @@
     },
     {
       "path": "skills/video-reverse/references/segmentation-and-prompts.md",
-      "bytes": 9553,
-      "sha256": "6219f84903467f94410d26063a520dbd412207348ca04c472b0cd8b7e99da358"
+      "bytes": 9662,
+      "sha256": "48a7015881ab39f9b29d3e70b150518ed99d8ad7d947045b658ed7f1b53f6ffb"
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
-      "bytes": 14933,
-      "sha256": "c831ab3540d5c563673f05c3573509b5e2c446ead2440c1de0b7d1864999f612"
+      "bytes": 15222,
+      "sha256": "50d4842cbe488c5974c775d8b006b9b08e041e5797b816f34c544fcf84b2cff9"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",

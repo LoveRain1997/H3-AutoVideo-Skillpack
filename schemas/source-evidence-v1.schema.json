@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "source-evidence-v1.schema.json",
+  "title": "Source evidence: structured reverse-engineering facts for one source video",
+  "description": "motion_transfer 的逐视频反推证据（reverse-engineering/<source_id>.json）。只记录从源视频看到什么、凭什么判断；动作序列与迁移决策分别归 master/motion-sequence.json 与 master/transfer-plan.json。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source_id", "archive", "events", "camera", "editing_effects", "facts", "gaps", "speculation"],
+  "properties": {
+    "schema_version": {"const": "source-evidence/v1"},
+    "source_id": {"type": "string", "pattern": "^V[0-9]{2,}$", "description": "对应 motion-sequence.sources[].id"},
+    "archive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "duration_seconds", "fps", "width", "height", "audio_present", "capability_status", "film_type"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1, "description": "项目内相对路径"},
+        "duration_seconds": {"type": "number", "exclusiveMinimum": 0},
+        "fps": {"type": "number", "exclusiveMinimum": 0},
+        "width": {"type": "integer", "exclusiveMinimum": 0},
+        "height": {"type": "integer", "exclusiveMinimum": 0},
+        "audio_present": {"type": "boolean"},
+        "audio_relevant": {"type": "boolean"},
+        "capability_status": {"enum": ["COMPLETE", "PARTIAL", "BLOCKED"]},
+        "scope": {"type": "string"},
+        "film_type": {"enum": ["A_long_take", "B_editorial_snapshot", "C_multi_shot_fast_cut", "unknown"]},
+        "notes": {"type": "string"}
+      }
+    },
+    "ambiguities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["visible_event", "interpretation", "retain", "replace", "questions"],
+        "properties": {
+          "visible_event": {"type": "string", "minLength": 1},
+          "interpretation": {"type": "string", "minLength": 1},
+          "retain": {"type": "array", "items": {"type": "string"}},
+          "replace": {"type": "array", "items": {"type": "string"}},
+          "questions": {"type": "array", "items": {"type": "string"}},
+          "user_answer": {"type": "string"}
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "按源时间排列的因果事件链；只记录反推证据，不替代 motion-sequence.timeline。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "source_start", "source_end", "performers", "causal_chain", "formation_or_facing", "fact_state"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^E[0-9]{2,}$"},
+          "source_start": {"type": "number", "minimum": 0},
+          "source_end": {"type": "number", "exclusiveMinimum": 0},
+          "performers": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+          "causal_chain": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["trigger", "initiation", "expansion", "accent", "recovery"],
+            "properties": {
+              "trigger": {"type": "string", "minLength": 1},
+              "initiation": {"type": "string", "minLength": 1},
+              "expansion": {"type": "string", "minLength": 1},
+              "accent": {"type": "string", "minLength": 1},
+              "recovery": {"type": "string", "minLength": 1}
+            }
+          },
+          "formation_or_facing": {"type": "string", "minLength": 1},
+          "fact_state": {"enum": ["observed", "uncertain", "user_requested"]},
+          "evidence_channels": {"type": "array", "items": {"enum": ["frame", "clip", "audio"]}},
+          "evidence_frames": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "notes": {"type": "string"}
+        }
+      }
+    },
+    "camera": {
+      "type": "array",
+      "description": "参考里怎么拍；目标片机位在 transfer-plan/提示词里决定。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["time", "shot_size", "height_distance", "movement", "motivation"],
+        "properties": {
+          "time": {"type": "number", "minimum": 0},
+          "shot_size": {"type": "string", "minLength": 1},
+          "height_distance": {"type": "string", "minLength": 1},
+          "movement": {"type": "string", "minLength": 1},
+          "motivation": {"type": "string", "minLength": 1},
+          "evidence_frame": {"type": "string"},
+          "fact_state": {"enum": ["observed", "uncertain", "user_requested"]}
+        }
+      }
+    },
+    "editing_effects": {
+      "type": "array",
+      "description": "后期剪辑/特效层；定格、白闪、漫画、RGB、变速，不写成现场动作。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["in", "type", "duration", "overlay", "return_to_live", "onset"],
+        "properties": {
+          "in": {"type": "number", "minimum": 0},
+          "type": {"enum": ["freeze", "white_flash", "comic", "rgb_glitch", "speed_ramp", "other"]},
+          "duration": {"type": "number", "minimum": 0},
+          "overlay": {"type": "string"},
+          "return_to_live": {"type": "string"},
+          "onset": {"type": "number", "minimum": 0},
+          "fact_state": {"enum": ["observed", "uncertain", "user_requested"]}
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fact", "state", "channels", "enters_prompt"],
+        "properties": {
+          "fact": {"type": "string", "minLength": 1},
+          "state": {"enum": ["observed", "uncertain", "user_requested"]},
+          "channels": {"type": "array", "items": {"enum": ["frame", "clip", "audio", "metadata"]}},
+          "enters_prompt": {"type": "boolean"},
+          "note": {"type": "string"}
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["gap", "impact", "decision_needed"],
+        "properties": {
+          "gap": {"type": "string", "minLength": 1},
+          "impact": {"type": "string", "minLength": 1},
+          "decision_needed": {"type": "boolean"},
+          "resolution": {"type": "string"}
+        }
+      }
+    },
+    "speculation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "basis", "candidate_explanations"],
+        "properties": {
+          "claim": {"type": "string", "minLength": 1},
+          "basis": {"type": "string", "minLength": 1},
+          "candidate_explanations": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}
