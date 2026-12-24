@@ -24,7 +24,7 @@
           "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
           "duration_seconds": {"type": "number", "exclusiveMinimum": 0},
           "fps": {"type": "number", "exclusiveMinimum": 0},
-          "reverse_report": {"type": "string", "minLength": 6, "description": "reverse-engineering/ 下的逐视频反推报告；该文件是源动作事实的唯一权威"},
+          "reverse_report": {"type": "string", "minLength": 6, "description": "reverse-engineering/<source_id>.json 下的逐视频反推证据 JSON（source-evidence/v1）；该文件是源动作事实的唯一权威"},
           "status": {"enum": ["COMPLETE", "PARTIAL", "BLOCKED"]},
           "notes": {"type": "string"}
         }

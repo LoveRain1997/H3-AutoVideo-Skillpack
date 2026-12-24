@@ -108,11 +108,9 @@ overall_soundscape: [环境声/脚步/衣料/呼吸；标明哪些来自 <Audio 
 non_diegetic_music: [配乐或 explicit silence]
 ```
 
-## 7. 交付三件套
+## 7. 交付物
 
-1. 中文反推报告（片型/场景/人物/因果动作链/机位分镜表/剪辑特效/节奏/声音/事实三态+缺口表/推测）。
-2. 每段独立完整英文 H3 prompt（代码块）。
-3. 换角色任务附「替换对照表」；分段表（引擎 / 段长 / 窗口计划 / 源时间范围）。
-
-默认直接打印英文块；只有明确要求落盘才存 `<video-stem>_h3_prompt.md`。
+1. 结构化反推证据 `reverse-engineering/<source_id>.json`（`source-evidence/v1`）与设计 JSON；不再默认写中文反推报告或迁移母稿。
+2. 每段独立完整英文 H3 提示词落盘 `prompts/segNN.md`（工程执行按产物合同与 runner 读取）；纯分析/咨询可在回复直接打印英文块，不另建 `<video-stem>_h3_prompt.md`。
+3. 换角色任务可在回复附「替换对照表」；分段表由 `master/transfer-plan.json` 的 `segments` 承载，不另立平行文件。
 

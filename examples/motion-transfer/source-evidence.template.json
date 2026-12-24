@@ -1,0 +1,60 @@
+{
+  "schema_version": "source-evidence/v1",
+  "source_id": "V01",
+  "archive": {
+    "file": "assets/videos/source_v01.mp4",
+    "duration_seconds": 15.0,
+    "fps": 30.0,
+    "width": 1080,
+    "height": 1920,
+    "audio_present": true,
+    "audio_relevant": true,
+    "capability_status": "COMPLETE",
+    "scope": "design_only",
+    "film_type": "C_multi_shot_fast_cut",
+    "notes": "ffprobe + 目视建档；实际值替换本模板。"
+  },
+  "ambiguities": [],
+  "events": [
+    {
+      "id": "E01",
+      "source_start": 0.0,
+      "source_end": 1.8,
+      "performers": ["performer_1"],
+      "causal_chain": {
+        "trigger": "音乐重拍",
+        "initiation": "右脚先落地",
+        "expansion": "重心转髋，手臂随拍甩出",
+        "accent": "1.2s 手臂抬到最高点",
+        "recovery": "1.8s 收回到支撑腿"
+      },
+      "formation_or_facing": "单人，面向镜头",
+      "fact_state": "observed",
+      "evidence_channels": ["frame", "clip", "audio"],
+      "evidence_frames": ["source-frames/v01_0012.jpg"],
+      "notes": "只记录源证据，不在此定义目标迁移动作。"
+    }
+  ],
+  "camera": [
+    {
+      "time": 0.0,
+      "shot_size": "medium_full",
+      "height_distance": "eye_level, 3m",
+      "movement": "static",
+      "motivation": "贴合首段动作起势",
+      "evidence_frame": "source-frames/v01_0000.jpg",
+      "fact_state": "observed"
+    }
+  ],
+  "editing_effects": [],
+  "facts": [
+    {
+      "fact": "首段为连续全身动作",
+      "state": "observed",
+      "channels": ["frame", "clip"],
+      "enters_prompt": true
+    }
+  ],
+  "gaps": [],
+  "speculation": []
+}
