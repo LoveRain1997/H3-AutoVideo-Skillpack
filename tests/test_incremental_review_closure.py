@@ -759,6 +759,30 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertEqual(scope["review_mode"], "incremental")
         self.assertEqual(scope["required"], ["prompts/job03.md"])
 
+    def test_drama_review_slice_carries_authoritative_local_design(self):
+        make_drama_project(self.root)
+        basis = cd.audit_basis(self.root, "drama")
+        request = rc.art_request(self.root, basis, "drama")
+        first = request["design_slices"]["prompts/job01.md"]
+        third = request["design_slices"]["prompts/job03.md"]
+        self.assertIn("scene_timeline", first["scene"])
+        self.assertIn("blocking", first["scene"])
+        self.assertIn("audio_direction", first["scene"])
+        self.assertNotIn("jobs", first["scene"])
+        self.assertEqual([row["line_id"] for row in first["dialogue_lines"]],
+                         ["LINE-001"])
+        self.assertEqual([row["voice_id"] for row in first["voice_profiles"]],
+                         ["VOICE-A"])
+        self.assertEqual([row["line_id"] for row in third["dialogue_lines"]],
+                         ["LINE-002"])
+        self.assertEqual([row["voice_id"] for row in third["voice_profiles"]],
+                         ["VOICE-B"])
+        self.assertTrue(rc.verify_packet(json.dumps(request), basis, "drama", self.root))
+        forged = json.loads(json.dumps(request))
+        forged["design_slices"]["prompts/job01.md"]["scene"]["scene_timeline"]["dialogue_events"][0]["end"] = 5
+        with self.assertRaisesRegex(ValueError, "设计切片"):
+            rc.verify_packet(json.dumps(forged), basis, "drama", self.root)
+
 
 if __name__ == "__main__":
     unittest.main()

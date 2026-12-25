@@ -359,6 +359,10 @@ def check_all(root, route):
                       "build": "build"}.get(scope, "preflight")
     # 一次累计核对供本命令内各阶段切片复用，避免 design/prompts/capability/build/preflight 各算一遍哈希。
     reading_all = _gate_reading_check(root, route, reading_target, task_type)
+    format_result = (_gate_format_check(root)
+                     if route != "galgame" and any(
+                         stage in ("prompts", "build", "preflight", "final") for stage in stages)
+                     else None)
     pair = None
     for stage in stages:
         if stage == "capability":
@@ -366,14 +370,16 @@ def check_all(root, route):
             report = dict(status="BLOCKED" if failures else "PASS", issues=failures, advisories=[])
         elif stage in ("build", "preflight") and "preflight" in stages:
             if pair is None:
-                pair = build_and_preflight(root, route, True, task_type, reading_all=reading_all)
+                pair = build_and_preflight(root, route, True, task_type, reading_all=reading_all,
+                                           format_result=format_result)
             report = next(pair)
         else:
             reading_issues = None
             if stage in ("design", "prompts"):
                 reading_issues = _reading_issues_through(reading_all, stage)
             report = check_stage(root, stage, route=route, task_type=task_type,
-                                 no_write=True, reading_issues=reading_issues)
+                                 no_write=True, reading_issues=reading_issues,
+                                 format_result=format_result)
         states[stage] = report["status"]
         notes.extend(report["advisories"])
         for issue in report["issues"]:
@@ -387,7 +393,8 @@ def check_all(root, route):
                 stages=states, scope=scope)
 
 
-def check_stage(root, stage=None, *, route=None, no_write=True, task_type=None, reading_issues=None):
+def check_stage(root, stage=None, *, route=None, no_write=True, task_type=None,
+                reading_issues=None, format_result=None):
     root = Path(root).resolve()
     route = route or gate_detect_route(root)[0]
     if not route:
@@ -402,19 +409,23 @@ def check_stage(root, stage=None, *, route=None, no_write=True, task_type=None, 
                           NEXT_DEPS, None)
     stage = stage or gate_detect_stage(root, route)[0]
 
-    return _evaluate_stage(root, route, stage, no_write, task_type, reading_issues=reading_issues)
+    return _evaluate_stage(root, route, stage, no_write, task_type, reading_issues=reading_issues,
+                           format_result=format_result)
 
 
-def build_and_preflight(root, route, no_write, task_type, *, reading_all=None):
+def build_and_preflight(root, route, no_write, task_type, *, reading_all=None, format_result=None):
     """Consume in order without intervening edits. Only the build contract is shared."""
     records = []
     # 一次累计核对同时派生 build 视图，避免同一流程重复校验和哈希。
     if reading_all is None:
         reading_all = _gate_reading_check(root, route, "preflight", task_type)
+    if format_result is None and route != "galgame":
+        format_result = _gate_format_check(root)
     reading = _reading_issues_through(reading_all, "build")
     contract = _gate_contract_check(root, route, "build", no_write, task_type=task_type,
                                     reading_issues=reading, on_record=records.append)
-    build = _evaluate_stage(root, route, "build", no_write, task_type, contract, reading)
+    build = _evaluate_stage(root, route, "build", no_write, task_type, contract, reading,
+                            format_result=format_result)
     yield build
     if not no_write and build["status"] != "PASS":
         return
@@ -424,10 +435,12 @@ def build_and_preflight(root, route, no_write, task_type, *, reading_all=None):
     except Exception as exc:
         contract = ("NOT_RUN", [_gate_not_run("E_CONTRACT_NOT_RUN", "tools/check_deliverables.py",
                                               str(exc))], [], {"detail": str(exc)})
-    yield _evaluate_stage(root, route, "preflight", no_write, task_type, contract, reading_all)
+    yield _evaluate_stage(root, route, "preflight", no_write, task_type, contract, reading_all,
+                          format_result=format_result)
 
 
-def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, reading_issues=None):
+def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, reading_issues=None,
+                    format_result=None):
     if reading_issues is None and stage in ("design", "prompts", "build", "preflight"):
         reading_issues = _gate_reading_check(root, route, stage, task_type)
     status, issues, advisories, extra = contract or _gate_contract_check(
@@ -529,7 +542,7 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, read
             f"缺门禁依赖 {', '.join(deps['missing'])}，合同层无法运行：{deps['install']}")]
 
     if route != "galgame" and stage in ("prompts", "build", "preflight", "final"):
-        fs, fi, flines = _gate_format_check(root)
+        fs, fi, flines = format_result if format_result is not None else _gate_format_check(root)
         issues += fi
         extra_lines += flines
         if fs == "NOT_RUN":

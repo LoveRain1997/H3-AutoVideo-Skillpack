@@ -179,12 +179,29 @@ class IncrementalCycleTests(unittest.TestCase):
 
             with patch.object(gate, "_gate_contract_check", side_effect=evaluate) as check, \
                     patch.object(gate, "_gate_reading_check", return_value=[]) as read, \
-                    patch.object(gate, "_gate_format_check", return_value=("PASS", [], [])):
+                    patch.object(gate, "_gate_format_check", return_value=("PASS", [], [])) as fmt:
                 results = list(gate.build_and_preflight(root, "dance", False, "full_music_mv"))
                 self.assertEqual([r["stage"] for r in results], ["build", "preflight"])
                 self.assertEqual(recorded, ["preflight"])
                 self.assertEqual(check.call_count, 1)
                 self.assertEqual(read.call_count, 1)
+                self.assertEqual(fmt.call_count, 1)
+
+    def test_check_all_runs_format_check_once_across_stages(self):
+        import gate
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "project.manifest.json",
+                       {"mode": "dance", "delivery_scope": "build"})
+            with patch.object(gate, "_gate_reading_check", return_value=[]), \
+                    patch.object(gate, "_gate_contract_check",
+                                 return_value=("PASS", [], [], {})), \
+                    patch.object(gate, "capability_gate", return_value=[]), \
+                    patch.object(gate, "_gate_format_check",
+                                 return_value=("PASS", [], [])) as fmt:
+                report = gate.check_all(root, "dance")
+            self.assertEqual(report["status"], "PASS", report)
+            self.assertEqual(fmt.call_count, 1)
 
     def test_review_projection_and_effective_tela_model(self):
         import check_deliverables as cd

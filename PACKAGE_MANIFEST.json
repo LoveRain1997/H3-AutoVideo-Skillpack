@@ -2392,8 +2392,8 @@
     },
     {
       "path": "tests/test_incremental_review_closure.py",
-      "bytes": 45161,
-      "sha256": "37f864251c8da11a5cfaaaa95956a0c62a21e4d9c34e2a899449d192efe5b4ba"
+      "bytes": 46579,
+      "sha256": "4215f51bc09cfb1d06b0b8a8ed7c1ec76b49adfa42701dd0816a539a12b33e35"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2492,8 +2492,8 @@
     },
     {
       "path": "tests/test_runner_review_control.py",
-      "bytes": 14909,
-      "sha256": "e9520b24af7461d487d5b6d564e8300722cd2c53261c830e30a5eeccbc27b714"
+      "bytes": 15848,
+      "sha256": "ffd1c775e0f5409598d7cee91286c5298c38761938544ecec7ea8c27c6dec623"
     },
     {
       "path": "tests/test_runner_ui_to_api.py",
@@ -2697,8 +2697,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 79142,
-      "sha256": "bcf233a2dbea22ffef8f97fa159b768a1c0540a20eb5ac46708dc1b3f6a1b970"
+      "bytes": 77347,
+      "sha256": "7722bc30116313b912cf303bd153b9b57b3eda0edf6d485554b0ff310e7a279b"
     },
     {
       "path": "tools/compat.py",
@@ -2907,8 +2907,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 49151,
-      "sha256": "76862faf463a03eb28e1cf98a87798bff53756fcaa8981650e13ced15dc1c398"
+      "bytes": 49927,
+      "sha256": "5f332baf8b57070222dd45a30dd425dc600ad625dbe40ce0ff10ff1d9c62b965"
     },
     {
       "path": "tools/gate_status.py",
@@ -3117,8 +3117,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 50037,
-      "sha256": "d607cd8dff6cf65b7e01d11567f182c186a9ff7d5dd16a7c277936323eaf5bd6"
+      "bytes": 50042,
+      "sha256": "829f375e0dff41aff3a447b1645ca917e1c76285175ad7c0d8d0599c8c3d06a8"
     },
     {
       "path": "tools/review_receipt.py",
