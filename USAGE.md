@@ -36,7 +36,7 @@
 | 查某段的生效值 | `python scripts/h3av.py config show P --job S01` | 显示分层配置 |
 | 试构建 | `python scripts/h3av.py project run P --dry-run` | 到构建试跑为止 |
 | 只构建 | `python scripts/h3av.py project run P --build-only` | 写入编译产物 |
-| 执行前核对 | `python scripts/h3av.py run --project P --preflight-only` | 验证能力、阅读、交付、格式和骨架，止于 Runner 启动前 |
+| 执行前核对 | `python scripts/h3av.py run --project P --preflight-only` | 验证能力、阅读、交付和格式，止于 Runner 启动前 |
 | 运行已编译工程 | `python scripts/h3av.py project run P --generate-only` | 实际执行 |
 | 构建后运行 | `python scripts/h3av.py project run P` | 实际执行 |
 
@@ -484,7 +484,7 @@ python scripts/h3av.py config set E:/work/proj sampler.cfg 0.9 --layer job --job
 python scripts/h3av.py config show E:/work/proj --job S09
 ```
 
-改完重新构建即可生效（`task/build.py`），构建期会拿参数目录反查一遍：参数不存在只警告，值不在已装模型清单里直接构建失败。每条命令都支持 `--json`，方便脚本或界面直接读。完整说明见 [references/parameter-catalog.md](references/parameter-catalog.md)。
+改完重新构建即可生效（`python scripts/h3av.py build --project <工程>`），构建期会拿参数目录反查一遍：参数不存在只警告，值不在已装模型清单里直接构建失败。每条命令都支持 `--json`，方便脚本或界面直接读。完整说明见 [references/parameter-catalog.md](references/parameter-catalog.md)。
 
 ---
 
@@ -599,7 +599,6 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 | E_ASSET_REF_NOT_FOUND | `assets add P --file 图片路径 --id AST-A`，工程有 task/build-config.json 即可登记。用 assets list 核对去重后实际 ID、路径，统一 task/reference-map.json 和 task/capability-requests.json 的 asset_id。 |
 | E_CAPABILITY_DISCOVERY_STALE | 首次可用 `capability context --project P --decision-template` 获取所有 Job、决策轴和待比较项的空白结构，命令不写文件、不替代判断。`capability sync --project P --decisions-from <填好的模板.json>` 一步校验并写入决策，摘要须与本次发现一致，核对不过则拒绝写入。`capability sync --project P` 重算发现和解析，保留原决策。若不再匹配，重新比较受影响的 Job，在 task/capability-decisions.json 记录真实选择和 discovery_sha256。决策有效后可加 --generate-config 生成配置并复验。 |
 | E_PROMPT_AUDIT_BASIS_MISMATCH | `audit-basis --project P --sync` 按已有批次刷新摘要并备份。变化批次和受影响的总体结论转 NOT_RUN，按原文复审。新增或删除文件需要先人工调整批次范围。 |
-| E_CAPABILITY_EXECUTION_COPY_STALE | 比对工程 task/build.py、run_all.py 和仓库 templates/build.py、runner/run_all.py，备份并保留工程改动后同步，重新构建执行回执。 |
 
 参考图最小结构示例。label 与槽位对应，路径、内容职责和实际素材必须匹配。
 
@@ -719,7 +718,7 @@ check 读取素材和计划，不渲染。render 仅在授权后执行，重编�
 
 ## 独立字幕交付
 
-短剧生成、剪辑、调色和超分默认只产出干净母版。旧 features.subtitles=true 不再触发短剧字幕。已有项目应通过原工程同步流程更新 task/build.py 和 run_all.py，旧副本不会自行改变。旧版内嵌字幕剪辑需从原始素材重做干净剪辑并 verify。旧烧录文件只能从未烧录素材重做。模型偶发画字须看片确认。
+短剧生成、剪辑、调色和超分默认只产出干净母版。旧 features.subtitles=true 不再触发短剧字幕。共享构建器与 Runner 由 Skillpack 统一维护，工程内不再保留脚本副本。旧版内嵌字幕剪辑需从原始素材重做干净剪辑并 verify。旧烧录文件只能从未烧录素材重做。模型偶发画字须看片确认。
 
 1. 定剪、变速和最终画幅确定后再校时。以实际发声确认字头字尾，用剧本核对专名、断句和标点。逐镜检查换行、阅读速度、脸部和平台界面遮挡。先确认字体授权、字形覆盖、描边和安全区。带样式交付优先审定 ASS，按输出画布设置 PlayResX/Y，避免后续裁切。
 2. 在单独的交付目录复制母版为 film.mp4，再任选下列操作。不要把同名外挂放在干净母版旁，播放器可能自动加载。输出文件禁止覆盖。输入支持 UTF-8 SRT/ASS，旧中文编码可指定 --encoding gb18030。

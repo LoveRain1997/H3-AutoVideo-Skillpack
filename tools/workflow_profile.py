@@ -48,8 +48,6 @@ def known_strategy_ids() -> set[str]:
 PENDING = re.compile(r"^PENDING")
 
 
-class ProfileError(ValueError):
-    pass
 
 
 def _load(path: Path) -> dict:

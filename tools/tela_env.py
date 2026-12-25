@@ -300,10 +300,6 @@ def quant_formats(profiles: dict, quant: str | None) -> set[str]:
     return out
 
 
-def quant_format(profiles: dict, quant: str | None) -> str | None:
-    """请求量化串 → 它所属的格式（查不到返回 None；多义时按登记顺序取第一个）。"""
-    fmts = quant_formats(profiles, quant)
-    return sorted(fmts)[0] if fmts else None
 
 
 def resolve_ref2va(a: argparse.Namespace) -> int:

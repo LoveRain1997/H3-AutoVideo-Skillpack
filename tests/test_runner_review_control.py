@@ -29,37 +29,6 @@ def write_json(path: Path, doc):
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-class RunnerBoundaryTests(unittest.TestCase):
-    def test_internal_marker_only_skips_recursive_preflight_for_check(self):
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            project = tmp / "proj"
-            project.mkdir()
-            write_json(project / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
-            shutil.copyfile(REPO / "runner/run_all.py", project / "run_all.py")
-            fake = tmp / "skillpack"
-            (fake / "runner").mkdir(parents=True)
-            (fake / "scripts").mkdir(parents=True)
-            shutil.copyfile(REPO / "runner/run_all.py", fake / "runner/run_all.py")
-            marker = tmp / "h3av-called.txt"
-            (fake / "scripts/h3av.py").write_text(
-                "import pathlib, sys\n"
-                f"pathlib.Path(r'{marker}').write_text('called', encoding='utf-8')\n"
-                "sys.exit(1)\n", encoding="utf-8")
-            env = {**os.environ, "H3_SKILLPACK_ROOT": str(fake), "H3AV_PREFLIGHT_TIMEOUT_S": "30"}
-            base = [sys.executable, "-X", "utf8", str(project / "run_all.py")]
-            internal = subprocess.run(base + ["--_h3av-preflighted", "--check"], cwd=project, env=env,
-                                      capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                      timeout=60)
-            self.assertNotEqual(internal.returncode, 0)
-            self.assertFalse(marker.exists(), "CLI-owned internal --check must not call h3av back")
-            public = subprocess.run(base + ["--_h3av-preflighted"], cwd=project, env=env,
-                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                    timeout=60)
-            self.assertNotEqual(public.returncode, 0)
-            self.assertTrue(marker.exists(), "marker without --check must still pass through preflight")
-
-
 class ProcessTreeTests(unittest.TestCase):
     def test_timeout_falls_back_on_invalid_or_nonpositive_values(self):
         for raw in ("bad", "0", "-5", "nan", "inf", ""):
@@ -210,8 +179,7 @@ class IncrementalCycleTests(unittest.TestCase):
 
             with patch.object(gate, "_gate_contract_check", side_effect=evaluate) as check, \
                     patch.object(gate, "_gate_reading_check", return_value=[]) as read, \
-                    patch.object(gate, "_gate_format_check", return_value=("PASS", [], [])), \
-                    patch.object(gate, "_gate_scaffold_check", return_value=("PASS", [], [])):
+                    patch.object(gate, "_gate_format_check", return_value=("PASS", [], [])):
                 results = list(gate.build_and_preflight(root, "dance", False, "full_music_mv"))
                 self.assertEqual([r["stage"] for r in results], ["build", "preflight"])
                 self.assertEqual(recorded, ["preflight"])

@@ -74,9 +74,6 @@ def _graph_kind(graph: dict) -> str:
     return "api"
 
 
-def _ui_mode_map(graph: dict) -> dict:
-    return {str(n.get("id")): int(n.get("mode") or 0)
-            for n in (graph.get("nodes") or []) if isinstance(n, dict)}
 
 
 def _api_node_map(graph: dict) -> dict:

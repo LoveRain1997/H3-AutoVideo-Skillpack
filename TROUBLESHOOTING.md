@@ -59,7 +59,7 @@
 
 ## 四、提示词与素材类（已从"记忆自检"升级为"构建期硬校验"）
 
-以下违规模式已写进 `tools/final_format.py`，并在 `task/build.py` 末尾自动调用——**违规即构建失败**，不再靠人记住逐项检查：
+以下违规模式已写进 `tools/final_format.py`，并在共享 `templates/build.py` 末尾自动调用——**违规即构建失败**，不再靠人记住逐项检查：
 
 - `LEFT performer` / `Identity never swaps` → LEFT/RIGHT 身份锁（转身后互换）
 - `Face close-up only` → 与全身主镜头冲突
@@ -102,7 +102,7 @@
 
 ## 六、构建脚本类
 
-### 每个 AI 现写的 `task/build.py` 都要靠读 Runner 源码才能写对（2026-12-05 定案）
+### 共享构建器与 Runner 的边界（不再向工程复制）
 - **现象**：构建脚本每个任务重写一遍；`assets` 非空会触发生图、单槽映射写法、秒与帧的换算、能力清单取值这些合同全靠读 `run_all.py` 才确认；仓库里没有样例，它的职责在六处文档里说法不一；一次手写的五万字符计划漏了花括号，直到 13 段提示词全写完跑构建才发现。
 - **根因**：构建脚本和启动脚本早先一样，处在「AI 每次现写」的位置。
 - **对策**：共享构建器为 `templates/build.py`（不复制进工程，禁止手改；`h3av build --project <工程>` 调用），`task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成；合同见 `skills/python-script-generator/references/build-config.md`，Schema 只作校验合同，测试夹具在 `tests/fixtures/build-config/`（禁止复制为工程配置）。模板把 Runner 预检提前到构建期，末尾调用校验器。实测：一个 13 段短剧与一个 11 段舞蹈（首段加续接）任务的 `project.json` 均已用「模板加配置」逐键复现。
@@ -120,7 +120,7 @@
 ### 10. 启动器 `SERVER FAILED`，`tela-server.log` 里是端口被占用
 - **现象**：双击 `一键启动.bat`，打印 `tela serve 进程 pid=…` 后立刻「服务启动失败」。
 - **根因**：启动器拉服务的那条命令是 `cmd /c "…tela.bat" serve … > "日志" 2>&1`——以引号开头且引号多于两个时，`cmd /c` 按老规则剥掉首尾两个引号，重定向目标变成未闭合的文件名，报「文件名、目录名或卷标语法不正确」。ComfyUI 分支以 `cd /d` 开头所以从没踩到。语法解析查不出这类问题。
-- **对策**：模板改用 `/s /c "…"`（整条命令外再包一对引号）。这是代码缺陷已修；若你手上的任务目录是旧模板复制来的，用 `python tools/verify_task_scaffold.py <任务目录> --fix` 覆盖成新模板。另一种同名现象是真的端口被占：别的 `tela serve` 还开着（同一时间只应有一个）。**新模板已在起服前查端口：被占用（或落在 Windows 保留段，bind 会 WSA 10013）时自动往上找一个空闲端口、写回来源配置并继续启动**，不再需要手改；只有 `tela_autostart: false`（只连外部服务，不代拉）或邻近 40 个端口都不可用时才停下，并打印占用 PID 与进程名。
+- **对策**：模板改用 `/s /c "…"`（整条命令外再包一对引号）。这是代码缺陷已修；若你手上的任务目录是旧模板复制来的，改用当前共享 `templates/start_gen.ps1` 重新生成，不再向工程复制脚本。另一种同名现象是真的端口被占：别的 `tela serve` 还开着（同一时间只应有一个）。**新模板已在起服前查端口：被占用（或落在 Windows 保留段，bind 会 WSA 10013）时自动往上找一个空闲端口、写回来源配置并继续启动**，不再需要手改；只有 `tela_autostart: false`（只连外部服务，不代拉）或邻近 40 个端口都不可用时才停下，并打印占用 PID 与进程名。
 
 ### 11. 启动器 `tela not found`
 - **根因**：`execution-policy.json.tela_bin`、环境变量 `TELA_BIN`、`PATH` 三处都找不到 `tela`。
@@ -135,7 +135,7 @@
 
 ### 14. Runner：`模板被改成了只支持 Blackwell 的量化，只能在 sm_120 / sm_121`
 - **根因**：模板的 `quant` 被写成只支持 Blackwell 的档位（例如 `dit=nvfp4a8`），本机显卡不是 RTX 50 系。
-- **对策**：非 Blackwell 机器别用 NVFP4——把模板改回 INT8 融合主干（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或显式 `--profile int4`（INT4 是两份按模式拆的权重，解析器不会自动回落），重跑 `task/build.py`。默认按架构选：RTX 50 系 16GB 档用 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA），50 系 24GB+、40 系用 INT8 融合主干；AMD 不能跑 Tela，走 ComfyUI；`fl2va-nvfp4` 与两份 INT4 都不在自动选模范围，ComfyUI 打包的 b25-49 NVFP4 已被禁用。
+- **对策**：非 Blackwell 机器别用 NVFP4——把模板改回 INT8 融合主干（`checkpoint` = `minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors`、`quant` = `dit=int8,vae-video-dec=int8`），或显式 `--profile int4`（INT4 是两份按模式拆的权重，解析器不会自动回落），重跑 `python scripts/h3av.py build --project <工程>`。默认按架构选：RTX 50 系 16GB 档用 Tela 原生 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA），50 系 24GB+、40 系用 INT8 融合主干；AMD 不能跑 Tela，走 ComfyUI；`fl2va-nvfp4` 与两份 INT4 都不在自动选模范围，ComfyUI 打包的 b25-49 NVFP4 已被禁用。
 
 ### 15. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
 - **对策**：`seconds` 映射必须带 `"transform": "seconds_to_frames_17k5"`；`output.align` 写 `32`（照抄 Tela 示例配置就不会漏）。
@@ -162,20 +162,20 @@
 
 ### 21. 启动器：`tela: checkpoint '…' not found`
 - **根因**：`tela serve` 没拿到显式 `--checkpoint`，落到了发行包 `presets/default.txt` 里那份本机没有的社区权重。旧模板只在 `engine=tela` 构建时写 `tela_checkpoint`，ComfyUI 工程在菜单里临时切 Tela 时就没有记录。
-- **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。新启动器按「`tela_serve_args` 显式 > 工程记录 > `resolve-ref2va` 自动选 > 停止」解析，不再空手起服；若仍报此错，说明解析也没找到合格候选，控制台会列出每份权重的拒绝原因（缺能力 / 格式未验证 / 架构不符）。别把别的权重改名冒充。
+- **对策**：更新到新模板（先确认使用当前共享 `templates/start_gen.ps1`）。新启动器按「`tela_serve_args` 显式 > 工程记录 > `resolve-ref2va` 自动选 > 停止」解析，不再空手起服；若仍报此错，说明解析也没找到合格候选，控制台会列出每份权重的拒绝原因（缺能力 / 格式未验证 / 架构不符）。别把别的权重改名冒充。
 
 ### 22. 启动器：`量化与权重格式不一致`
 - **根因**：checkpoint 是 INT8 / INT4，`quant` 还是别的档位（如 `dit=w4a8` 或旧的 `dit=nvfp4a8`），或反过来。Tela 按权重格式解码，两者必须成对。
-- **对策**：按 `templates/tela/profiles.json` 的 `runtime_compatibility` 改成同一套：默认 INT8 → `dit=int8,vae-video-dec=int8`、INT4 → `dit=w4a8,vae-video-dec=int8`、W6A8 → 同样请求 `dit=int8`。改模板的 `set_inputs` 后重跑 `task/build.py`，让 `tela_quant` 一起更新。
+- **对策**：按 `templates/tela/profiles.json` 的 `runtime_compatibility` 改成同一套：默认 INT8 → `dit=int8,vae-video-dec=int8`、INT4 → `dit=w4a8,vae-video-dec=int8`、W6A8 → 同样请求 `dit=int8`。改模板的 `set_inputs` 后重跑 `python scripts/h3av.py build --project <工程>`，让 `tela_quant` 一起更新。
 
 ### 23. 启动器：预检输出中文乱码，把 READY 当成「预检无法运行」
 - **现象**：探针明明给出 `"ok": true, "state": "READY"`，启动器却把整段 JSON 打出来当失败，中文是乱码，引号像被吞掉（典型如 `"state_guidance": "鐜灏辩华…`）。
 - **根因**：中文 Windows 的控制台代码页是 cp936，`tela_env.py --json` 曾用 `ensure_ascii=False` 输出 UTF-8 中文；PowerShell 按 cp936 解码后字节错位，连 JSON 的闭合引号一起吞掉，`ConvertFrom-Json` 解析失败，于是走「无法运行」分支。
-- **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。探针的 `--json` 现在固定 `ensure_ascii=True`（中文以 `\uXXXX` 传输，任何单字节编码解码都不坏），启动器调用时另把 `PYTHONIOENCODING` / `[Console]::OutputEncoding` 钉在 UTF-8；即使输出仍被损坏，只要 `ok=true`、`state=READY` 且 `issues` / `missing` 为空，就按兜底放行并明确标注。`issues` 非空时绝不放行。
+- **对策**：更新到新模板（先确认使用当前共享 `templates/start_gen.ps1`）。探针的 `--json` 现在固定 `ensure_ascii=True`（中文以 `\uXXXX` 传输，任何单字节编码解码都不坏），启动器调用时另把 `PYTHONIOENCODING` / `[Console]::OutputEncoding` 钉在 UTF-8；即使输出仍被损坏，只要 `ok=true`、`state=READY` 且 `issues` / `missing` 为空，就按兜底放行并明确标注。`issues` 非空时绝不放行。
 
 ### 24. 启动器：换端口后起服失败，只有一句 `The process cannot access the file …`
 - **根因**：已有 `tela serve` 还开着（例如上一次的启动窗口没关），它独占持有任务目录的 `tela-server.log`。启动器发现端口被占、自动换端口后仍往同一个日志文件重定向，于是被文件锁拦下，报的是 PowerShell 的英文错误。
-- **对策**：更新到新模板（`python tools/verify_task_scaffold.py <任务目录> --fix`）。日志现在按端口命名（`tela-server.log` = 8791，其余 `tela-server-<port>.log`）；万一目标日志仍被锁，会自动改写成 `tela-server-<port>-<HHmmss>.log` 并在控制台说明。
+- **对策**：更新到新模板（先确认使用当前共享 `templates/start_gen.ps1`）。日志现在按端口命名（`tela-server.log` = 8791，其余 `tela-server-<port>.log`）；万一目标日志仍被锁，会自动改写成 `tela-server-<port>-<HHmmss>.log` 并在控制台说明。
 
 ### 25. 启动器打印「已有 tela serve 在跑，直接复用」
 - **这不是错误**：该端口的 `/health` 有响应，说明已有一个可用的 Tela 服务（你自己开的、或上一轮窗口还在）。权重常驻显存，16GB 卡上不允许起第二个实例（会 OOM），所以启动器直接连它、不再拉新进程。

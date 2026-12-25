@@ -11,7 +11,7 @@
 | **门禁**（gate） | 阶段交付边界上的阻断点，只有三个：`design` / `prompts` / `final`。门禁 = 静态检查 + 回执，不是单个脚本。 | 把任意检查都叫「门禁」；用 prose 代替回执 | `task/gate-status.json`、`h3av build/run` 前置检查 |
 | **回执**（receipt） | 机器可读、可被脚本复核的证据文件或结构化记录：`gate-status.json`、`reading-receipt.json`、`reviews/receipt.json`、`reviews/prompt-review-calls/*.json`。 | 用正文里的「已读过 / 已审过」当证据；默认再写一份报告 Markdown | `core/quality/*` 与对应 schema |
 | **来源凭证**（provenance） | 从产物回溯到输入、版本、步骤的可复算链：SHA256、digest、manifest、参数快照。 | 把日志当凭证；手写哈希 | `audit-basis` / 独立审核请求的 digest、`PACKAGE_MANIFEST.json`、`parameter-snapshot.json` |
-| **幂等**（idempotent） | 同一操作重复执行，结果与执行一次相同；重跑不产生第二份真相。 | 「再跑一次会覆盖，所以算幂等」这类口头承诺 | `h3av init`、`inject_audio_drive.py`、`task/build.py` |
+| **幂等**（idempotent） | 同一操作重复执行，结果与执行一次相同；重跑不产生第二份真相。 | 「再跑一次会覆盖，所以算幂等」这类口头承诺 | `h3av init`、`inject_audio_drive.py`、共享 `templates/build.py` |
 | **可复现**（reproducible） | 相同输入、环境、指令能重建相同的计划与提示词字节；不承诺扩散采样逐像素一致。 | 承诺「同 prompt 同视频」；用记忆代替锁定版本 | `PACKAGE_MANIFEST.json`、`VERSION.json`、`parameter-snapshot.json` |
 | **能力请求 / 能力解析**（capability request / resolution） | 导演只声明要什么能力、硬/偏好/可选、输入与产物；解析器对已登记实现返回 `satisfied / degraded / blocked / unknown / needs_confirmation`。 | 导演文件里写节点名、模板名、模型参数；把 `unknown` 当 `satisfied` | `task/capability-requests.json` → `capability-resolution.json`（DICI） |
 | **准入**（admission） | 执行前对「这次能不能起生成」的拦截：引擎门、硬件门、权重门、模板门、入口守卫。它发生在产物落盘之后、任务提交之前。 | 把准入说成「静态检查」；只在 CLI 外壳上拦、允许工程内脚本绕过 | `runner/run_all.py --check`、`engine_retire_gate.enforce()` |

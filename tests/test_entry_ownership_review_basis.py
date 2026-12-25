@@ -29,36 +29,6 @@ def _load_runner():
 
 
 class EntryOwnershipTests(unittest.TestCase):
-    def test_internal_flag_skips_reverse_cli_but_public_runner_still_preflights(self):
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            project = tmp / "proj"
-            project.mkdir()
-            (project / "project.manifest.json").write_text(
-                json.dumps({"mode": "dance", "delivery_scope": "prompts"}), encoding="utf-8")
-            shutil.copyfile(REPO / "runner/run_all.py", project / "run_all.py")
-            fake = tmp / "skillpack"
-            (fake / "runner").mkdir(parents=True)
-            (fake / "scripts").mkdir(parents=True)
-            shutil.copyfile(REPO / "runner/run_all.py", fake / "runner/run_all.py")
-            marker = tmp / "h3av-called.txt"
-            (fake / "scripts/h3av.py").write_text(
-                "import pathlib, sys\n"
-                f"pathlib.Path(r'{marker}').write_text('called', encoding='utf-8')\n"
-                "sys.exit(1)\n", encoding="utf-8")
-            env = {**os.environ, "H3_SKILLPACK_ROOT": str(fake), "H3AV_PREFLIGHT_TIMEOUT_S": "30"}
-            base = [sys.executable, "-X", "utf8", str(project / "run_all.py")]
-            internal = subprocess.run(base + ["--_h3av-preflighted", "--check"], cwd=project, env=env,
-                                      capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                      timeout=60)
-            self.assertNotEqual(internal.returncode, 0)
-            self.assertFalse(marker.exists(), "CLI-owned internal Runner must not call h3av back")
-            public = subprocess.run(base + ["--check"], cwd=project, env=env,
-                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                    timeout=60)
-            self.assertNotEqual(public.returncode, 0)
-            self.assertTrue(marker.exists(), "direct Runner launch must still pass through control preflight")
-
     def test_preflight_child_timeout_cleans_up(self):
         with self.assertRaises(subprocess.TimeoutExpired):
             h3av._run_preflight_child(

@@ -52,9 +52,6 @@ def _matches(pattern: str, name: str) -> bool:
     return name == pattern or name.startswith(pattern + ".")
 
 
-def tensor_names(path: str | Path) -> list[str]:
-    header, _ = read_header(path)
-    return sorted(_tensors(header))
 
 
 def prune(source: str | Path, derived: str | Path, remove_targets: list[str], *,

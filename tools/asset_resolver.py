@@ -157,12 +157,6 @@ def canonicalize_path(root: Path, raw: str, *, must_exist: bool = True) -> dict:
     return base
 
 
-def canonical_ref_path(root: Path, raw: str) -> str:
-    """Best-effort canonical spelling for a project path; keeps input if unresolved."""
-    res = canonicalize_path(root, raw, must_exist=False)
-    if res["exists"] and res.get("canonical"):
-        return str(res["canonical"])
-    return str(raw or "").replace("\\", "/")
 
 
 def _read_json(path: Path):

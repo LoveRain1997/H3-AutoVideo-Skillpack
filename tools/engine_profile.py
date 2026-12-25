@@ -95,26 +95,3 @@ def apply(project: dict, *, require_image: bool = False) -> dict:
     project["engine"] = resolved["engines"]["video_engine"]
     project["image_engine"] = resolved["engines"]["image_source_engine"]
     return project
-
-
-def validate_model_template(project: dict) -> list[str]:
-    """模板标识必须与视频后端一致；返回错误列表。"""
-    try:
-        resolved = normalize(project)["engines"]
-    except EngineProfileError as exc:
-        return [str(exc)]
-    template = str(resolved["model_template"])
-    engine = resolved["video_engine"]
-    errors: list[str] = []
-    if engine == "tela" and not (template.startswith("tela-video-")
-                                 or template.startswith("tela:")):
-        errors.append(
-            f"E_MODEL_TEMPLATE_MISMATCH: tela 工程的 model_template={template!r}，"
-            "应为 tela-video-<ref2va|fl2va|i2va|l2va> 或 tela:<模板标识>"
-        )
-    if engine == "comfyui" and template != "unknown" and not template.startswith("comfyui:"):
-        errors.append(
-            f"E_MODEL_TEMPLATE_MISMATCH: comfyui 工程的 model_template={template!r}，"
-            "应为 comfyui:<workflow 文件名> 或 unknown"
-        )
-    return errors

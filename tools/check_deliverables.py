@@ -8,7 +8,7 @@ It executes core/quality/route-units.json (route-units/v5) with conditions
 resolved through condition-migration.json and the three-valued
 condition_ast.py.  New projects with task/creative_context.json
 (creative-context/v2) additionally run creative_context_resolver.py and persist
-gate-status/v3; legacy projects keep gate-status/v2 until migrated.  Which
+gate-status/v3.  Which
 artifacts are required for the current delivery scope, who produces them, how
 many there must be, whether derived files are fresh, and which files are
 forbidden. It verifies deterministic facts only - existence, counts, JSON
@@ -25,8 +25,7 @@ CONTRACT_NOT_RUN (3, dependencies missing - never a pass). Usage errors exit 2.
 
 I/O contract: with --json, stdout carries ONLY the contract-result/v1 JSON
 (what h3av.py parses); per-artifact diagnostics go to stderr in every mode.
-The single persisted machine record is task/gate-status.json; v2 contexts write
-gate-status/v3, legacy v1 contexts keep gate-status/v2.
+The single persisted machine record is task/gate-status.json (gate-status/v3).
 """
 from __future__ import annotations
 
@@ -487,14 +486,8 @@ class Result:
         self.facts.append({"fact_id": fact_id, "value": value})
 
 
-def glob_count(d: Path, pattern: str) -> list[Path]:
-    if "*" not in pattern:
-        return [d] if d.exists() else []
-    return sorted(d.parent.glob(d.name)) if d.name.endswith("*") else []
 
 
-def artifact_path(root: Path, spec: str) -> Path:
-    return root / spec
 
 
 def resolve_requirements(contract: dict, route: str, scope: str, ctx: dict) -> list[dict]:
@@ -515,16 +508,6 @@ def resolve_requirements(contract: dict, route: str, scope: str, ctx: dict) -> l
     return out
 
 
-def eval_condition(cond: str, ctx: dict) -> bool:
-    """Legacy boolean wrapper.  Unknown/invalid conditions return False.
-
-    Production code must use resolve_requirements(), which preserves
-    UNRESOLVED.  This wrapper exists only for older imports.
-    """
-    node = ca.LEGACY_TO_AST.get(str(cond).strip())
-    if node is None:
-        return False
-    return ca.evaluate(node, ctx.get("fields") or {}) == ca.TRUE
 
 
 @lru_cache(maxsize=24)
@@ -1347,6 +1330,19 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
     ctx = check_route(root, contract, route, scope, task_type, res,
                       final_stage=(stage == "final"), reading_issues=reading_issues)
 
+    if route in ("dance", "drama", "motion_transfer"):
+        strays = sorted(p.name for p in root.glob("*.py"))
+        junk = sorted([p.name for p in root.glob("*.bak")]
+                      + [p.name for p in root.glob("pre-redesign*")])
+        if (root / ".scaffold_backup").exists():
+            junk.append(".scaffold_backup")
+        if strays:
+            res.add("task-root-hygiene", "BLOCKED",
+                    f"任务根禁止私造脚本：{strays}", "E_TASK_ROOT_SCRIPT", error=True)
+        if junk:
+            res.add("task-root-hygiene", "BLOCKED",
+                    f"任务根禁止备份/弃稿文件：{junk}", "E_TASK_ROOT_JUNK", error=True)
+
     state = "CONTRACT_BLOCKED" if res.errors else "CONTRACT_PASS"
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -1390,10 +1386,7 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
             bad = gate_status.validate(gs)
             if bad:
                 raise ValueError("generated gate-status/v3 is invalid: " + "; ".join(bad[:3]))
-            reading_receipt._atomic_write(root / "task/gate-status.json", gs)
         else:
-            # Legacy v1 context: keep the v2 record until the project migrates
-            # to creative-context/v2.  New projects never take this branch.
             gs = {
                 "schema_version": "gate-status/v2",
                 "route": route, "scope": scope,
@@ -1405,7 +1398,7 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
                           "reasons": ["产物合同检查（存在/数量/schema/引用/新鲜度/禁用）；艺术审核与最终交付由人判定"]},
                 "generated_at": now,
             }
-            reading_receipt._atomic_write(root / "task/gate-status.json", gs)
+        reading_receipt._atomic_write(root / "task/gate-status.json", gs)
 
     if not no_write:
         record(stage)

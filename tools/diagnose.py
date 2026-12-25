@@ -29,15 +29,6 @@ def _read(path: Path):
         return None
 
 
-def _file_sha(path: Path):
-    if not path.is_file():
-        return None
-    import hashlib
-    h = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _canonical_map(value):
@@ -90,10 +81,6 @@ def _workflow_graph(root: Path, project: dict | None, build_cfg: dict | None):
     return None, None
 
 
-def _upstream_set(graph: dict, node_id: str):
-    from capability_decision import _upstream
-    seen, unknown = _upstream(graph, str(node_id))
-    return set(seen) | {str(node_id)}, unknown
 
 
 def _audio_wiring_errors(graph: dict, video_map: dict, label: str) -> list[str]:

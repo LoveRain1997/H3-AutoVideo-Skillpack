@@ -736,7 +736,7 @@ def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=No
     import review_coverage
     root = Path(root).resolve()
     import asset_resolver
-    import runtime_sync
+    import project_backup
     apply = not plan
     steps: list[dict] = []
     auto_repairs: list[dict] = []
@@ -761,7 +761,7 @@ def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=No
             p = root / rel
             if p.is_file():
                 try:
-                    runtime_sync.backup_file(root, p, txn)
+                    project_backup.backup_file(root, p, txn)
                 except OSError:
                     pass
         applied_assets = asset_resolver.canonicalize_project_paths(root, apply=True, include_design=False)
@@ -2656,16 +2656,9 @@ def recovery_context(project: Path, route, *, max_bytes=RECOVERY_VALUE_BYTES):
     # Empty/missing requirements do not prove the user had no requirements.
     section("user_requirements", cc_rel, "/user_requirements", cc_state,
             cc.get("user_requirements"), array=True)
-    task = cc.get("task")
-    if cc and cc.get("schema_version") != "creative-context/v2":
-        task = {key: cc[key] for key in ("route", "task_type", "unit", "source_mode", "delivery_scope")
-                if key in cc}
-    section("task_declaration", cc_rel, "/task" if cc.get("schema_version") == "creative-context/v2"
-            else "legacy top-level task fields", cc_state, task)
+    section("task_declaration", cc_rel, "/task", cc_state, cc.get("task"))
     section("participation", cc_rel, "/participation", cc_state, cc.get("participation"))
-    section("source_declarations", cc_rel, "/sources" if cc.get("schema_version") == "creative-context/v2"
-            else "/materials", cc_state, cc.get("sources") if cc.get("schema_version") == "creative-context/v2"
-            else cc.get("materials"))
+    section("source_declarations", cc_rel, "/sources", cc_state, cc.get("sources"))
     identity = {key: mf[key] for key in ("project_id", "display_name", "mode", "delivery_scope",
                                        "parent_project_id") if key in mf}
     section("project_identity", mf_rel, "identity fields", mf_state, identity)

@@ -218,20 +218,6 @@ def _tok_cost(a, b):
         return 0.3
     return 1.0
 
-def match_seq(R, H, start=0, look=12, thresh=0.6):
-    """把参考发音序列 R 在假设流 H 上顺序匹配（贪心），返回每个 R 位置的 H 下标或 None。"""
-    res = [None] * len(R)
-    hp = start
-    for i, r in enumerate(R):
-        best, bestd = None, thresh + 1e-6
-        for j in range(hp, min(hp + look, len(H))):
-            c = _tok_cost(r, H[j][0])
-            if c < bestd:
-                bestd, best = c, j
-        if best is not None and bestd <= thresh:
-            res[i] = best
-            hp = best + 1
-    return res
 
 def dtw_map(R, H, ins=1.0, dele=1.0, good=0.5):
     """全局 DTW：把参考发音 R 对齐到假设流 H（H 项为 (token,time)）。

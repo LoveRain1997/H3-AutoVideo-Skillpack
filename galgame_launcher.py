@@ -8,9 +8,9 @@ Run from a generated Galgame project:
 The UI is served locally by Python's standard library. ComfyUI performs image generation;
 this script only submits API workflow JSON, polls /history, and downloads image outputs.
 
-出图协议契约见 tools/comfy_image_task.py：本文件因为要单文件复制进生成工程，
-自带一份实现，但必须满足那份契约（tests/test_image_task_contract.py 锁住）。
-将来接 Tela 图片链时，实现同一组方法即可替换，调用方不用动。
+本文件要单文件复制进生成工程，因此自带图片任务客户端实现；
+客户端统一提供 health / submit / wait / upload_image / download 五个方法，
+以后接 Tela 图片链时实现同一组方法即可替换，调用方不用动。
 """
 from __future__ import annotations
 
@@ -563,7 +563,7 @@ def tela_slot_order(keys, prefix):
 
 
 class TelaImageClient:
-    """图片任务客户端的 Tela 实现，契约同 tools/comfy_image_task.py 的 ImageTaskClient。
+    """图片任务客户端的 Tela 实现（health / submit / wait / upload_image / download）。
 
     submit 是同步的：tela render 跑完才返回 job id，wait 立刻拿到产物。这不是取巧——
     cli 通道没有引擎侧队列，分两次查只会让「进程已退出但状态没记」的窗口更大。
@@ -717,7 +717,7 @@ class TelaImageClient:
 
 
 def image_engine_of(project: Project) -> str:
-    """本工程出图走哪个引擎。与 tools/comfy_image_task.py 同口径：没声明按 ComfyUI。"""
+    """本工程出图走哪个引擎。没声明按 ComfyUI。"""
     ig = project.image_generation or {}
     declared = str(ig.get("engine") or ig.get("image_engine") or
                    (read_json(project.root / "project.json", {}) or {}).get("image_engine") or "").strip().lower()
@@ -1038,21 +1038,6 @@ def order_by_master(project: Project, aids):
     return out
 
 
-def resolve_variant_refs(project: Project, aid: str):
-    """Return ref file paths for a variant: master's image first, then declared refs.
-    If the master file does not exist yet, returns None (caller must schedule master first)."""
-    a = project.assets[aid]
-    master = canonical_of(project, aid)
-    refs = []
-    if master and master in project.assets:
-        mf = project.asset_path(master)
-        if not mf.is_file():
-            return None
-        refs.append(str(mf.relative_to(project.root)))
-    for ref in a.get("refs") or []:
-        if ref not in refs:
-            refs.append(ref)
-    return refs
 
 
 class PrefetchManager:

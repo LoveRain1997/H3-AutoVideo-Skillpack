@@ -20,10 +20,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 import time
+import uuid
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,7 +41,6 @@ ROOT_FILES = (
     "parameter-snapshot.json", "parameter-catalog.json", "model-catalog.json",
     "reference-resolution.json", "reference-map.json", "execution-policy.json",
     "video-job-spec.json", "workflow-capability.md",
-    "run_all.py", "一键启动.bat", "H3AutoVideo.bat",
 )
 WEIGHT_SUFFIXES = (".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".onnx",
                    ".bin", ".sft")
@@ -71,6 +72,28 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def backup_root(project: Path, txn: str | None = None) -> Path:
+    name = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(project).resolve().name).strip("_") or "project"
+    root = Path(project).resolve() / ".h3-autovideo" / "backups" / name
+    return root / txn if txn else root
+
+
+def backup_file(project: Path, src: Path, txn: str | None = None,
+                label: str | None = None) -> Path:
+    """Copy one existing project file into the standardized backup directory."""
+    project = Path(project).resolve()
+    src = Path(src)
+    txn = txn or time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    try:
+        rel = src.resolve().relative_to(project)
+    except ValueError:
+        rel = Path(label or src.name)
+    dst = backup_root(project, txn) / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+    return dst
 
 
 def _repo_root() -> Path:
