@@ -11,7 +11,7 @@ description: Write or compile H3 prompts from the complete dance, drama or motio
 2. 用 `reading plan --project P --stage prompts` 获得本阶段材料。**正文写作前取下表通用原文及本路线适用原文**；用 `reading page --project P --stage prompts --path PATH --outline` 定位小节，按 --start/--end 与 --cursor 续读。不要把执行卡或目录当完整专业规范。实际取材范围与引用按现有知识协议登记，不另立台账。
 3. 主窗口逐 Job 亲自整合写作，禁止子代理 fan-out 代写。舞蹈来自完整编舞、storyboard、音乐及参考；短剧忠实编译 drama-plan/v2 的 Job，运行 `tools/build_drama_job_context.py` 取得完整该 Job 上下文；参考视频任务先按 `video-reverse` 判「动作迁移 vs 翻拍」：动作迁移结合全部源视频的反推设计和 §6B 固定模板，翻拍按逐镜创作规范把反推证据转译成详细动作、表情、机位与剪辑提示词。创作时不以脚本 PASS 作为写作许可。
 4. 输出当前模式的完整 H3 正文，保留实际版本、时长、参考和段间状态。**ENTRY/HERO/EXIT 等内部选帧、分镜预演、计划 ID 与评审信息不是 H3 官方字段**，不作为新增 H3 结构输出。分镜预演另走 IMAGE_GEN.md，草稿不自动升级首帧。
-5. 写前 G1、每批独立 G2、全片 G3 按 `core/quality/art-director-review.md`、`core/quality/prompt-self-audit.md`、`h3-prompt-integrity.md`、`director-sovereignty.md`；需要作品艺术评议时，可另启独立 AI 艺术总监评审完整创作链是否兑现导演意图（可选层，不替代 G2/G3 或最终成片验收），不检查机器合同字段、不启动外部 AI CLI；修复 BLOCK/FIX 后复核。完成后交给 `task advance` 自动检查 prompts 边界；格式通过不等于阶段通过或视觉验收，NOT_RUN 不算 PASS。独立艺术评审不靠关键词。
+5. 写前 G1、每批独立 G2、全片 G3 按 `core/quality/art-director-review.md`、`core/quality/prompt-self-audit.md`、`h3-prompt-integrity.md`、`director-sovereignty.md`；需要作品艺术评议时，可另启独立 AI 艺术总监评审完整创作链是否兑现导演意图（可选层，不替代 G2/G3 或最终成片验收），不检查机器合同字段、不启动外部 AI CLI；修复 BLOCK/FIX 后复核。完成后交给 `task advance`：CLI 会在 prompts 边界从导演母稿确定性编译机械内容（Subject/Picture 声明、声线原文、逐字 `<d>` 台词、Shot 编号与时间码），AI 专注自然语言表演、摄影与声音正文；格式通过不等于阶段通过或视觉验收，NOT_RUN 不算 PASS。独立艺术评审不靠关键词。
 
 ## 核心 H3 语法
 

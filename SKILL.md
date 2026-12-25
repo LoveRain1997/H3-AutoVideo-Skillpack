@@ -22,14 +22,14 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 按交付终点查 [路线表](AGENT_ROUTE_GUIDE.md)。模糊输入由 `skills/intent-router/SKILL.md` 分流。视频工程以 `agent_head.director` 指示的导演为主，阅读其完整执行卡。先试演全片，重要段落比较持续观看、场面调度与剪辑的实际得失，再分镜分段。专业参考用于解决具体问题，尊重用户锁定与原始素材权威。
 
-原创与翻拍共用统一专业分镜线稿时查 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)：原创依导演 Shot Timeline 画线稿，翻拍先抽真实视频帧再转线稿，默认 960×540；普通分镜审阅默认以线稿为正式产物，全部计划 Shot 按 `<shot_id>` 登记为 `storyboard_lineart` 后运行 `h3av image --project P preview --source lineart --execute` 自动拼版、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，不等待人工确认、不调用 Qwen 写实静帧。真实静帧/动作时刻/关键帧按需走 `preview --source still --execute`；正式线稿同时按 Shot 绑定到 H3 `camera_composition` 镜头/站位软参考，只约束机位/构图/站位，不成为身份/画风权威，也不作为首尾帧。
+原创与翻拍共用统一专业分镜线稿，原创依导演 Shot Timeline、翻拍先抽真实视频帧，具体规格、登记、预演与参考绑定见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)；普通分镜审阅默认以线稿为正式产物，真实静帧/动作时刻/关键帧按需使用。
 
 ## 阶段恢复与执行
 
 日常推进统一用 `task advance P [--until STAGE] [--file 设计输入.json] --json`：提交创作输入后，CLI 自动完成设计事务、确定性派生、阶段检查和上下文准备，直到遇到需要创作设计、提示词编写、来源阅读、独立审核、依赖处理或用户授权的节点才停止。停止结果里的 `task` 直接给出当前目标、所需产物、必要来源上下文、问题与下一步命令，先读 `task`，不需要再额外执行一次 `task next`。只读恢复或补读长文时再用 `task next P --json --brief` 与 `section_queries`。按 `stop_reason` 补足创作、来源或独立审核，不为每份 JSON 新写生成脚本。返修与预检见 [批量设计与阶段推进](USAGE.md#批量设计与阶段推进)。
 
 - 新视频工程示例 `project create P --template dance --scope prompts`。按目标替换路线与范围。短剧的音频合同校验、方向、时长与制作预览已由推进流程自动附带在 `audio_direction.auto`；`generate` 短剧与舞蹈/MV（全片视觉分镜默认 required）在 build/preflight 且已有 `project.json` 时会自动准备分镜静帧文本包与只读预览计划（`storyboard.auto`，不启动图片生成）。决策成立后能力发现刷新、配置生成也由推进自动完成；只在需要绑定、生成候选、单独诊断或处理缺口时调用底层命令。
-- 读 `task.stage_context` 原文，用 `continue_command` 续完核心资料；先读适用的 `focus_sources`，再按需读取 `reference_materials`。用 `reading page --project P --stage design --path PATH --text --max-lines 60` 按游标续读。`reading open --project P --stage design` 登记来源。指纹、摘要、截断输出均不能证明读懂并应用。
+- 读 `task.stage_context` 原文，用 `continue_command` 续完核心资料；先读适用的 `focus_sources`，再按需读取 `reference_materials`。知识读取、续读与来源登记统一按 [知识使用协议](references/agent-knowledge-use-protocol.md) 执行；已由推进流程交付的原文只需登记来源，不重复输出，指纹、摘要或截断输出均不能证明读懂并应用。
 - 写入前确认当前 `task` 所需的合同字段；确需核对字段或单独诊断时用 `inspect --project P --contracts`、`check --project P --stage STAGE`、`compile --project P`。创作意图由主窗口决定，先用 `capability render-plan --project P` 确认画幅、参考和窗口取舍。日常推进仍用 `task advance` 自动检查，按 `task` / `repair_context` 修复来源；BLOCKED 或 NOT_RUN 停在当前阶段。
 - 舞蹈与短剧 G1 由主窗口核对设计与事实；G2 分批和 G3 全片交宿主原生独立子代理或独立会话，由独立 AI 艺术总监评审完整创作链（创意、剧本/编舞、人物、表演、导演、分镜、动作、剪辑、声音、H3 提示词），不只审最后一段提示词，不检查 JSON/哈希/Schema/CLI 等机器合同字段。按 [审核合同](REVIEW_POLICY.md) 与 [艺术总监评审标准](core/quality/art-director-review.md) 执行；缺独立能力记 NOT_RUN，独立性无法验证记 UNVERIFIED，均不放行；正常生产链禁止启动外部 AI CLI。其他路线依各自交付合同。
 - 构建与恢复用 `project prepare P --plan` 查看计划。静态执行检查用 `run --project P --preflight-only`。短剧 generate 与舞蹈/MV 先完成[本地分镜预演并自动登记](IMAGE_GEN.md)（覆盖全部计划镜头/动作时刻；不设固定镜数；不等待人工确认，用户可随时查看）。仅在用户授权视频生成后进入 `project run P`。技术通过与艺术验收分别报告。

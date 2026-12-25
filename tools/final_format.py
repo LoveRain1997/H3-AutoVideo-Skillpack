@@ -413,9 +413,17 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
             r.fail("drama-binding",issue,"E_DRAMA_BINDING")
         if not binding_errors:
             r.ok("drama-binding","current authored Job bodies match declared local references and line ownership")
-    if job_mode and (root / "project.json").is_file() and plan and plan.is_file():
+    project_scenes = []
+    if job_mode and (root / "project.json").is_file():
+        try:
+            project_scenes = json.loads((root / "project.json").read_text(encoding="utf-8")).get("scenes") or []
+        except (OSError, ValueError, AttributeError):
+            project_scenes = []
+    if job_mode and project_scenes and plan and plan.is_file():
         run_rule("h3-drama", ROOT / "tools" / "h3_rules" / "drama.py",
                  ["--root", str(root), "--plan", str(plan)], r)
+    elif job_mode and not project_scenes:
+        r.skip("h3-drama", "project.json has no assembled scenes yet (pre-build prompt validation)")
     else:
         r.skip("h3-drama", "not a drama jobNN delivery (drama audit not applicable)")
 

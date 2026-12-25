@@ -198,8 +198,12 @@ def required_kinds(route: str, task_type: str | None) -> list[str]:
     if not task_type:
         return []
     spec = (route_doc.get("task_types") or {}).get(task_type) or {}
-    mats = spec.get("required_materials") or spec.get("materials") or []
-    if not mats:
+    if "required_materials" in spec:
+        mats = spec.get("required_materials") or []
+    elif "materials" in spec:
+        mats = spec.get("materials") or []
+    else:
+        mats = []
         for cond in spec.get("conditional_materials") or []:
             mats.extend(cond.get("requires_materials") or [])
     return _material_kinds(mats)
@@ -291,7 +295,6 @@ def _legacy_context(root: Path, raw: dict, stage: str | None) -> dict:
                      "galgame": "story_arc"}.get(raw.get("route"), "UNRESOLVED"),
             "task_type": task_type or "UNRESOLVED",
             "source_mode": raw.get("source_mode"),
-            "delivery_scope": stage or raw.get("delivery_scope") or "design_only",
         },
         "participation": raw.get("participation") or {
             "audio": {"participation": "UNRESOLVED"},
@@ -310,7 +313,6 @@ def _canonical_fingerprint(context: dict) -> str:
         "unit": task.get("unit"),
         "task_type": task.get("task_type"),
         "source_mode": task.get("source_mode"),
-        "delivery_scope": task.get("delivery_scope"),
         "participation": context.get("participation"),
         "sources": [
             {"source_id": s.get("source_id"),

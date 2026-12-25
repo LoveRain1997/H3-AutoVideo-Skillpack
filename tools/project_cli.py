@@ -422,6 +422,17 @@ def _default_comfy_workflow(template: str, pkg: dict) -> tuple[dict, dict]:
         "format": "auto", "codec": "auto", "format.codec": "auto"}}
     graph[audio_id] = {"class_type": "LoadAudio", "inputs": {"audio": ""}}
     cond_inputs["ref_audios.ref_audio_0"] = [audio_id, 0]
+    # H3 Ref2VA 的 ref_videos 是 autogrow 可选输入：UI 底稿里 VHS_LoadVideo#154
+    # 处于 bypass，导出成 API 时整条链会被裁掉。动作迁移/翻拍必吃参考视频，
+    # 这里按模板显式补回 ref_videos.ref_video_0 + VHS_LoadVideo，避免运行期才报缺槽。
+    motion_video_id = None
+    if template == "motion_transfer":
+        motion_video_id = _alloc_node_ids(graph, ("154",))[0]
+        graph[motion_video_id] = {"class_type": "VHS_LoadVideo", "inputs": {
+            "video": "", "force_rate": fps, "custom_width": 448, "custom_height": 800,
+            "frame_load_cap": 0, "skip_first_frames": 0, "select_every_nth": 1,
+            "format": "None"}}
+        cond_inputs["ref_videos.ref_video_0"] = [motion_video_id, 0]
     graph[prompt_node].setdefault("inputs", {})[prompt_field] = ""
     graph[image_id].setdefault("inputs", {})["image"] = ""
     if noise_id:
@@ -446,6 +457,8 @@ def _default_comfy_workflow(template: str, pkg: dict) -> tuple[dict, dict]:
         "audio_input": {"node": audio_id, "field": "audio"},
         "video_output": {"node": save_id},
     }
+    if motion_video_id:
+        video_map["video_input"] = {"node": motion_video_id, "field": "video"}
     if noise_id:
         video_map["seed"] = {"node": noise_id, "field": "noise_seed"}
     if seconds_id:
@@ -3301,6 +3314,15 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     build_checks = None
     # 一次累计核对覆盖本次推进目标；阶段间按切片复用，避免 design→prompts→… 每步重复读取/哈希。
     reading_all = cli._gate_reading_check(project, route, limit, task_type) if not game else []
+    if write and route == "drama" and not game:
+        try:
+            import drama_binding
+            compiled = drama_binding.compile_project_prompts(project)
+            if compiled.get("changed"):
+                doc.setdefault("auto_mechanics", {})["prompt_compilation"] = compiled
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            doc.setdefault("auto_mechanics", {})["prompt_compilation"] = {
+                "status": "ERROR", "error": f"{type(exc).__name__}: {exc}"}
     for stage in (("design", "prompts", "build", "final") if game else reading.STAGES):
         doc["stage"] = stage
         checked_sources = None
@@ -3469,9 +3491,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                                     "note": f"阶段原文未成功取得：{exc}；不得当成已读"}
             doc["issues"].append({"code": "E_STAGE_CONTEXT_UNAVAILABLE", "reason": str(exc),
                                   "action": "修复源文件或使用 reading plan/page 后重新查询"})
+    context_state = (doc.get("stage_context") or {}).get("status")
+    open_registration = (f'{command} reading open --project {qproject} --stage {stage}'
+                         + ("" if context_state in (None, "RESUME") else " --metadata-only"))
     doc["commands"] = {
         "reading_plan": f'{command} reading plan --project {qproject} --stage {stage}',
-        "reading_open": f'{command} reading open --project {qproject} --stage {stage}',
+        "reading_open": open_registration,
         "read_source": f'{command} reading page --project {qproject} --stage {stage} --path "<PATH>" --text --max-lines 60',
         "recheck": doc["next_query"],
     }

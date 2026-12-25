@@ -64,7 +64,7 @@ def summary(root) -> dict:
         if source.is_file():
             with source.open(encoding="utf-8", errors="replace") as stream:
                 tail.extend(stream)
-    seen = set()
+    intervals = {}
     out.update(source_bytes=0, repeated_source_bytes=0)
     for line in tail:
         try:
@@ -75,12 +75,25 @@ def summary(root) -> dict:
             continue
         ev = str(row.get("event") or "unknown")
         out["events"][ev] = out["events"].get(ev, 0) + 1
-        if ev == "reading_page" and row.get("view") == "source" and isinstance(row.get("source_bytes"), int):
-            identity = tuple(str(row.get(k)) for k in ("path", "source_sha256", "start", "end", "cursor", "source_bytes"))
-            out["source_bytes"] += row["source_bytes"]
-            if identity in seen:
-                out["repeated_source_bytes"] += row["source_bytes"]
-            seen.add(identity)
+        rows = []
+        if isinstance(row.get("source_intervals"), list):
+            rows.extend(row["source_intervals"])
+        elif ev == "reading_page" and row.get("view") == "source":
+            rows.append(row)
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            path = item.get("path")
+            digest = item.get("source_sha256") or item.get("sha256")
+            start = item.get("byte_start")
+            end = item.get("byte_end")
+            if not isinstance(path, str) or not isinstance(digest, str):
+                continue
+            if not isinstance(start, int) or not isinstance(end, int) or end <= start:
+                continue
+            size = end - start
+            intervals.setdefault((path, digest), []).append((start, end))
+            out["source_bytes"] += size
         try:
             elapsed = int(row.get("wall_ms") or 0)
             size = int(row.get("bytes_out") or 0)
@@ -97,6 +110,17 @@ def summary(root) -> dict:
             if isinstance(row.get(key), int):
                 bucket[key] = bucket.get(key, 0) + row[key]
         out["local_blocked"] += 1 if row.get("state") == "BLOCKED" else 0
+    covered = 0
+    for spans in intervals.values():
+        cursor = None
+        for start, end in sorted(spans):
+            if cursor is None or start > cursor:
+                covered += end - start
+                cursor = end
+            elif end > cursor:
+                covered += end - cursor
+                cursor = end
+    out["repeated_source_bytes"] = out["source_bytes"] - covered
     return out
 
 def repo_budget(repo):

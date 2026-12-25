@@ -564,3 +564,36 @@ class ProjectCreateComfyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReadingMetricIntervalTests(unittest.TestCase):
+    def test_overlapping_source_intervals_count_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rm.record(root, "reading_page", view="source", path="skills/a/SKILL.md",
+                      source_sha256="abc", byte_start=0, byte_end=100, source_bytes=100)
+            rm.record(root, "reading_open", mode="context", source_intervals=[
+                {"path": "skills/a/SKILL.md", "source_sha256": "abc",
+                 "byte_start": 50, "byte_end": 150, "bytes": 100}])
+            rm.record(root, "reading_page", view="source", path="skills/a/SKILL.md",
+                      source_sha256="abc", byte_start=0, byte_end=100, source_bytes=100)
+            summary = rm.summary(root)
+            self.assertEqual(summary["source_bytes"], 300)
+            self.assertEqual(summary["repeated_source_bytes"], 150)
+
+    def test_reading_page_byte_offsets_follow_cursor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "skills/a/SKILL.md"
+            source.parent.mkdir(parents=True)
+            source.write_text("第一段内容\n第二段内容\n第三段内容\n", encoding="utf-8")
+            plan = {"route": "dance", "stage": "design",
+                    "current": [{"path": "skills/a/SKILL.md", "why": "核心"}], "on_demand": []}
+            with patch.object(rr, "REPO", root):
+                first = rr.reading_page(plan, "skills/a/SKILL.md", max_bytes=16)
+                second = rr.reading_page(plan, "skills/a/SKILL.md", max_bytes=16,
+                                         cursor=first["next_cursor"])
+            self.assertEqual(first["byte_start"], 0)
+            self.assertEqual(first["byte_end"], first["bytes"])
+            self.assertEqual(second["byte_start"], first["byte_end"])
+            self.assertEqual(second["byte_end"] - second["byte_start"], second["bytes"])

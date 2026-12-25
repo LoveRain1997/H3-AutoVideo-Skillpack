@@ -23,7 +23,7 @@
 ### Job 交接如何派生
 
 - Job 的 `handoff_in` / `handoff_out` 由 `tools/drama_state.py` 从 `state_timeline` 投影：`projected_handoff` / `project_handoffs` 生成 `state_id / characters / props`，并写入 `build_drama_job_context.py` 的 Job 上下文与 `world_state_intervals`。
-- 母稿中不要手写第二份与投影冲突的角色/道具状态；如保留 `handoff_in/out`，脚本会核对 `characters`、`props`、`state_id` 与 Scene 时间线一致。
+- 母稿的 `handoff_in/out` 不手写 `characters`、`props`、`state_id`；这些字段只由 `drama_state.py` 从 Scene 时间线投影生成，导演只填写 `prompt_anchor`、`appearance_transition`、`camera`、`world`、`audio` 等艺术字段。
 - `handoff_in/out` 的 `camera`、`world`、`prompt_anchor`、`audio` 仍承载镜头/声音/锚文设计；摄影机交接与音频交接不是世界状态时间线的一部分。
 - 连续性模式与锚点必须显式：同镜头续接、同场景换机位、反应镜头和跳转规则由 `drama_state.state_errors` 校验；`text_only` 不能充当延续载体的视觉输入，换机位不能用 `native_start / addguide / tela_extend` 冒充旧机位继承。
 

@@ -19,13 +19,9 @@
 
 小说事实、资产提取、用户指定图库选角按需查 novel-to-assets。已有素材按 [参考权责](core/quality/reference-authority.md) 继承。只有缺少必要视觉资产或需要新状态才进入美术设计。摄影、表演、编舞、特效和剪辑随镜头问题调用，在业务母稿解决，避免串行重写。
 
-## 视频阶段
+## 视频阶段与交付边界
 
-1. 接收用户原话、素材用途、协作方式与交付上限。记录确定事实和待确认假设。跨段状态遵循 [整体优先](core/quality/whole-work-first.md)。知识查询见 [索引](references/KNOWLEDGE_INDEX.md)，选定技法读完整适用原文并落实到镜头。
-2. 设计整片后声明执行意图。按实际素材决定普通参考、精确首尾帧或连续性方案。首帧判断见 [入口准备](references/entry-preparation.md)，摄影问题查 h3-camera-director。分配图号、路径、容量和依赖以编译结果为准。
-3. 按 [H3 表达](skills/h3-multimodal-prompt/SKILL.md) 写各 Job，逐段核对人物、动作、时钟、声源和交接。审核按 [独立审核协议](core/quality/review-protocol.md) 和 [交付合同](core/quality/deliverables.md)。`audit-basis --project P --route R --sync` 只同步技术依据，变更后重审受影响范围。
-4. 工程准备走 `project prepare P --plan`，授权构建后用 `project prepare P`，恢复可用 `project reconcile P`。按返回的阻断定位具体输入。沿用锁定引擎、已授权 LoRA、逐 Job 参数和真实运行回执。能力以解析、实际工作流和执行证据为准。
-5. 交付核查用 `check --project P --stage final`。区分计划、编译、真实执行、机器检查、可选人工视觉反馈与成片验收；人工反馈不查看或不及时回复不得成为自动推进的等待条件。局部重跑后重新核对全片合成范围。
+创作与恢复统一按 [SKILL.md](SKILL.md#阶段恢复与执行) 的 `task advance` 主入口推进，路线内艺术判断与产物由各业务 Skill 负责。审核按 [审核政策](REVIEW_POLICY.md) 与 [艺术评审标准](core/quality/art-director-review.md)；工程准备、恢复与检查沿用 `project prepare` / `reconcile` / `run --preflight-only` / `check --stage final`，操作细节见 [使用教程](USAGE.md#批量设计与阶段推进)。阶段报告区分计划、编译、真实执行、机器检查与成片验收。
 
 ### 执行范围与图片预演边界
 
@@ -39,10 +35,8 @@
 
 普通预演静帧与正式条件分离。动作时刻、运行时参考及局部恢复详见 [分镜执行](IMAGE_GEN.md)。图片授权不扩展至视频。分镜机器检查通过即自动登记有效资产与参考绑定；用户可随时打开只读画布查看，自主决定是否对某个镜头提出修改意见，查看与否都不影响任务继续推进；用户提出修改时只返修受影响镜头。
 
-**三层分镜与线稿主流程**：第一层专业分镜线稿是普通分镜审阅的默认必需产物，原创与翻拍共用 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 规范；翻拍必须先保留真实抽帧再转线稿，不得用原片截图冒充线稿或让 AI 重画原片。线稿默认 960×540，全部计划 Shot 按 `<shot_id>` 用 `h3av assets add --kind storyboard_lineart --id LINEART-<shot_id>` 登记后，运行 `h3av image --project P preview --source lineart --execute` 自动拼版、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，不等待人工确认，也不为普通分镜审阅调用 Qwen 写实静帧；缺稿返回 `REPAIR_LINEART`，不得静默回退旧静帧。第二层真实画面锚点（原始抽帧、身份/场景参考、真实首尾帧、动作时刻与舞蹈 `keyframe_shots`）按需用 `preview --source still --execute`，线稿不冒充 hero still、关键帧或身份权威。第三层 H3 输入自动编译：线稿按 Shot 写入 `reference-map.json`（`role: camera_composition`，`effective_scope` 对应 Job），作为镜头/站位控制软参考，只约束机位、景别、透视、人物站位与前景遮挡，禁止继承线稿画风、纸张、标注与箭头；动作、表情、道具与外观仍以提示词和身份/场景/道具权威为准。参考槽不足时优先保留镜头线稿并在导演层合并或移除次要图，不得静默丢线稿。
+**分镜三层边界**：专业分镜线稿是普通分镜审阅的默认必需产物，规格、生成、登记、预演与 `camera_composition` 参考绑定统一见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)；真实画面锚点（抽帧、身份/场景参考、首尾帧、动作时刻与关键帧）按需使用，不得以线稿冒充身份权威或首尾帧；H3 输入槽位以参考映射与构建结果为准。
 
-## 工作流与窗口
+## 工作流与窗口选择
 
-用户提供外部 ComfyUI 视频工作流时，用 `workflow 源文件 --intake 新目录` 按 [统一接入步骤](USAGE.md#接入外部-comfyui-视频工作流) 解析。只分析时止于报告。视频提示词以审核后的原文为准，不接入 T8 或其他提示词优化插件。不得把候选图或插件目录当作运行证明。
-
-确定镜头意图和草案工作流后、写视频提示词前，运行 `python scripts/h3av.py capability render-plan --project P`。先读 output_contract 核对所选模板可用画幅、有效尺寸或像素预算。未确认先查工作流，冲突先处理再写词。核对参考图原构图、目标裁切边界和情绪可读性，见 [写词前决策](references/generation-strategy-guide.md#写词前决策)。再读 director 的镜头边界与 compare_continuity，再决定保留分段或合并同镜头。同镜头拆段时核对 [Extend 与 AddGuide](references/generation-continuity-policy.md#跨-job-执行)，依据 extend_candidate 或实际接线选择，不能把两者当作跨任务 latent 传递。审核时按最新 required_comparisons.continuity 在 continuity.comparisons 逐项写取舍。Tela CLI 新草案用同命令加 `--write` 填充未指定的单镜头策略，按返回的 prompt_windows 逐窗编写动作和机位，共享区 repeat_frames 保持同一动作阶段，仅在 advance_start_s 到 action_end_s 推进表演。已有决定、硬切、多镜头、设备未知或缺少执行证据时先核对逐 Job 的 render_advice。CF 用 capability platform 的实际设备和接线证据。详见 [主机与窗口规划](references/generation-continuity-policy.md#主机与窗口规划)。
+外部 ComfyUI 工作流接入按 [使用教程](USAGE.md#接入外部-comfyui-视频工作流)。写词前运行 `capability render-plan --project P` 核对 `output_contract`，再依据导演镜头边界决定保留分段、合并同镜头或跨 Job 延续；窗口、Extend/AddGuide 与真实设备接线证据见 [generation-continuity-policy.md](references/generation-continuity-policy.md)，不得以草案或插件目录充当运行证明。详见 [写词前决策](references/generation-strategy-guide.md#写词前决策)。

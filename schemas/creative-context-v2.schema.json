@@ -22,8 +22,7 @@
         "route",
         "unit",
         "task_type",
-        "source_mode",
-        "delivery_scope"
+        "source_mode"
       ],
       "properties": {
         "route": {
@@ -51,15 +50,6 @@
             {
               "type": "null"
             }
-          ]
-        },
-        "delivery_scope": {
-          "enum": [
-            "analysis_only",
-            "design_only",
-            "prompts",
-            "build",
-            "generate"
           ]
         }
       }
@@ -1529,9 +1519,6 @@
                   "task_type": {
                     "const": "image_analysis_only"
                   },
-                  "delivery_scope": {
-                    "const": "analysis_only"
-                  },
                   "unit": {
                     "const": "image_analysis_request"
                   }
@@ -1607,9 +1594,6 @@
             "properties": {
               "task_type": {
                 "const": "image_analysis_only"
-              },
-              "delivery_scope": {
-                "const": "analysis_only"
               },
               "unit": {
                 "const": "image_analysis_request"
@@ -1782,45 +1766,6 @@
             }
           }
         ]
-      }
-    },
-    {
-      "if": {
-        "required": [
-          "task"
-        ],
-        "properties": {
-          "task": {
-            "required": [
-              "delivery_scope"
-            ],
-            "properties": {
-              "delivery_scope": {
-                "const": "analysis_only"
-              }
-            }
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "task": {
-            "properties": {
-              "route": {
-                "const": "dance"
-              },
-              "task_type": {
-                "const": "image_analysis_only"
-              },
-              "source_mode": {
-                "const": "analyze_image_only"
-              },
-              "unit": {
-                "const": "image_analysis_request"
-              }
-            }
-          }
-        }
       }
     }
   ]

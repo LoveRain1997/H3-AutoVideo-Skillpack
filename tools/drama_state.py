@@ -119,15 +119,8 @@ def state_errors(scene):
             missing = cast - {c["character_id"] for c in row["characters"]}
             if missing:
                 fail(f"{sid}/{row['state_id']}", f"E_SCENE_STATE_CAST: missing declared Scene actors {sorted(missing)}; keep off-screen state")
-        for job in jobs:
-            for side in ("handoff_in", "handoff_out"):
-                declared = job.get(side) or {}
-                derived = projected_handoff(scene, job, side)
-                for key, identity in (("characters", "character_id"), ("props", "asset_id")):
-                    if key in declared and key in derived and _indexed(declared[key], identity) != _indexed(derived[key], identity):
-                        fail(f"{sid}/{job['job_id']}/{side}", f"E_SCENE_STATE_PROJECTION: {key} differs from Scene state; omit duplicate or match it")
-                if declared.get("state_id") and declared["state_id"] != derived.get("state_id"):
-                    fail(f"{sid}/{job['job_id']}/{side}", "E_SCENE_STATE_PROJECTION: state_id does not match boundary")
+        # Handoff state fields are derived by project_handoffs(); the plan schema
+        # rejects hand-authored state_id/characters/props, so no duplicate check is needed.
     for i, job in enumerate(jobs):
         where = f"{sid}/{job['job_id']}"
         mode = job["continuity_mode"]

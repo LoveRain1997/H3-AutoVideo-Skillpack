@@ -247,15 +247,6 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 # Computed resolver timestamps/locks are not creative changes.
                 declaration.pop("computed", None)
                 execution_sources[aid] = {"execution": declaration.pop("execution", None)}
-                # delivery_scope is an execution-plane selector, not director intent:
-                # prompts -> generate (or back) must not invalidate artistic review.
-                declaration_task = declaration.get("task")
-                if isinstance(declaration_task, dict) and "delivery_scope" in declaration_task:
-                    declaration_task = dict(declaration_task)
-                    execution_sources[aid]["delivery_scope"] = declaration_task.pop("delivery_scope", None)
-                    declaration["task"] = declaration_task
-                elif "delivery_scope" in declaration:
-                    execution_sources[aid]["delivery_scope"] = declaration.pop("delivery_scope", None)
                 data = canonical(declaration)
             elif aid == "reference_map":
                 mapping = json.loads(data)
@@ -414,6 +405,17 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     if adopted_motion_read_plan:
         payload["adopted_motion_evidence"] = [{k: r[k] for k in ("chain_id", "path", "state", "entry_sha256")
                                                 if k in r} for r in adopted_motion_read_plan]
+    manifest_path = root / "project.manifest.json"
+    if manifest_path.is_file():
+        try:
+            manifest_doc = load_json(manifest_path)
+            if isinstance(manifest_doc, dict) and "delivery_scope" in manifest_doc:
+                # delivery_scope is an execution-plane selector, not director intent:
+                # prompts -> generate (or back) must not invalidate artistic review.
+                execution_sources["project.manifest.json"] = {
+                    "delivery_scope": manifest_doc["delivery_scope"]}
+        except ValueError:
+            execution_sources["project.manifest.json"] = "INVALID"
     execution = review_job_inputs(root, route)
     prompt_sha = prompt_set_digest(root, route)
     effects = _prompt_effects(root, execution)
@@ -614,7 +616,7 @@ KNOWN_TASK_TYPES = {
 def check_route(root: Path, contract: dict, route: str, scope: str,
                 task_type: str | None, res: Result,
                 final_stage: bool = False, reading_issues=None) -> dict:
-    ctx: dict = {"task_type": task_type}
+    ctx: dict = {"task_type": task_type, "delivery_scope": scope}
     cc = root / "task" / "creative_context.json"
     cc_doc = None
     context_result = None
@@ -641,7 +643,6 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 ctx["task_route"] = v2task.get("route")
                 ctx["task_unit"] = v2task.get("unit")
                 ctx["source_mode"] = v2task.get("source_mode")
-                ctx["delivery_scope"] = v2task.get("delivery_scope")
                 ctx["participation"] = (context_result.get("context") or {}).get("participation") or {}
                 ctx["has_images"] = any(
                     s.get("kind") == "image" for s in context_result.get("sources", []))
@@ -663,7 +664,6 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 ctx["task_route"] = cc_doc.get("route")
                 ctx["task_unit"] = cc_doc.get("unit")
                 ctx["source_mode"] = cc_doc.get("source_mode")
-                ctx["delivery_scope"] = cc_doc.get("delivery_scope") or scope
                 ctx["participation"] = cc_doc.get("participation") or {}
     ctx["has_shared_core"] = (root / "task" / "common" / "reference-registry.json").is_file()
     ctx["has_images"] = ctx.get("has_images") or ctx["has_shared_core"]
