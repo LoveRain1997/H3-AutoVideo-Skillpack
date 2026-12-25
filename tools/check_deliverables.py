@@ -353,12 +353,80 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     def _target_dependencies():
         """Per-target design dependency fingerprints for scoped review reuse.
 
-        Mechanism changes (delivery_scope, preview policy, request serialization)
-        never enter this fingerprint.  Dance segment-local design lives in the
-        storyboard and dance-composition segments; global intent/style/reference
+        Mechanism changes (delivery_scope, preview policy, request serialization,
+        plan timestamps/version) never enter this fingerprint.  Dance segment-local
+        design lives in the storyboard and dance-composition segments; drama
+        scene/job-local design lives in the drama-plan scene slice with its job,
+        referenced dialogue lines and voice profiles.  Global intent/style/reference
         changes still invalidate every target.
         """
         target_paths = rc.targets(root, route)
+        if route == "drama":
+            ordered = sorted(target_paths, key=rc._sequence_key)
+            plan_path = root / "task/drama/drama-plan.json"
+            try:
+                plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                plan = None
+            pairs = []
+            if isinstance(plan, dict):
+                for scene in plan.get("scenes") or []:
+                    if not isinstance(scene, dict):
+                        continue
+                    for job in scene.get("jobs") or []:
+                        if isinstance(job, dict):
+                            pairs.append((scene, job))
+            if isinstance(plan, dict) and len(pairs) == len(ordered):
+                lines = {str(row["line_id"]): row for row in plan.get("dialogue_lines") or []
+                         if isinstance(row, dict) and row.get("line_id")}
+                profiles = {str(row["voice_id"]): row for row in plan.get("voice_profiles") or []
+                            if isinstance(row, dict) and row.get("voice_id")}
+                metadata = {"plan_id", "project_id", "plan_version", "status",
+                            "created_at", "updated_at", "input_hashes", "review_refs"}
+                global_rows = [row for row in rows if row.get("artifact_id") != "drama_plan"]
+                global_plan = {key: value for key, value in plan.items()
+                               if key not in {"scenes", "dialogue_lines", "voice_profiles"} | metadata}
+                global_digest = digest_bytes(canonical({
+                    "route": route,
+                    "inputs": global_rows,
+                    "plan": global_plan,
+                    "director_intent": intent_resolution.get("intent_sha256"),
+                }))
+
+                def strings(value):
+                    if isinstance(value, dict):
+                        for item in value.values():
+                            yield from strings(item)
+                    elif isinstance(value, list):
+                        for item in value:
+                            yield from strings(item)
+                    elif isinstance(value, str):
+                        yield value
+
+                result = {}
+                for target, (scene, job) in zip(ordered, pairs):
+                    tokens = set(strings(scene)) | set(strings(job))
+                    scene_lines = [lines[lid] for lid in sorted(lines) if lid in tokens]
+                    profile_ids = {str(row["voice_profile_id"]) for row in scene_lines
+                                   if row.get("voice_profile_id")}
+                    profile_ids.update(token for token in tokens if token in profiles)
+                    local = {
+                        "scene": {key: value for key, value in scene.items() if key != "jobs"},
+                        "job": job,
+                        "dialogue_lines": scene_lines,
+                        "voice_profiles": [profiles[pid] for pid in sorted(profile_ids) if pid in profiles],
+                    }
+                    result[target] = digest_bytes(canonical({
+                        "global": global_digest,
+                        "target": target,
+                        "local": local,
+                    }))
+                return result
+            global_digest = digest_bytes(canonical({
+                "route": route, "inputs": rows,
+                "director_intent": intent_resolution.get("intent_sha256"),
+            }))
+            return {path: global_digest for path in target_paths}
         if route != "dance":
             global_digest = digest_bytes(canonical({
                 "route": route, "inputs": rows,

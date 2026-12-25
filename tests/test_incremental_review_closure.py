@@ -68,6 +68,114 @@ def make_dance_project(root: Path, count: int = 29, *, motions: dict | None = No
                                  for sec, ranges in sorted(sections.items())]}})
 
 
+def make_drama_project(root: Path) -> None:
+    """Three jobs across two scenes; job-local, scene-local and global plan edits."""
+    (root / "task/drama").mkdir(parents=True, exist_ok=True)
+    (root / "prompts").mkdir(parents=True, exist_ok=True)
+    write_json(root / "project.manifest.json",
+               {"mode": "drama", "delivery_scope": "prompts"})
+    write_json(root / "task/creative_context.json", {"route": "drama"})
+    plan = {
+        "schema_version": "drama-director-plan/v2",
+        "plan_id": "drama-plan-a",
+        "project_id": "drama-project-a",
+        "plan_version": 1,
+        "status": "draft",
+        "created_at": "2026-12-25T00:00:00+00:00",
+        "updated_at": "2026-12-25T00:00:00+00:00",
+        "directorial_thesis": {"dramatic_focus": "the folder nobody admits opening"},
+        "story_model": {"central_conflict": "who opened the folder"},
+        "episode_engine": {"format": "short"},
+        "dialogue_lines": [
+            {"line_id": "LINE-001", "character_id": "CHAR-A", "text": "Open it.",
+             "voice_profile_id": "VOICE-A", "vocal_mode": "on_screen_dialogue"},
+            {"line_id": "LINE-002", "character_id": "CHAR-B", "text": "Not here.",
+             "voice_profile_id": "VOICE-B", "vocal_mode": "on_screen_dialogue"},
+        ],
+        "voice_profiles": [
+            {"voice_id": "VOICE-A", "voice_description": "low steady voice"},
+            {"voice_id": "VOICE-B", "voice_description": "light guarded voice"},
+        ],
+        "scenes": [
+            {
+                "scene_id": "SC01",
+                "location_asset_id": "LOC01",
+                "dramatic_change": "A presses B about the folder",
+                "starting_state": {"A": "waiting", "B": "guarded"},
+                "ending_state": {"A": "unsatisfied", "B": "withdrawn"},
+                "audience_state": {"A": "in the dark"},
+                "beats": [{"beat_id": "B01", "summary": "A asks"}],
+                "blocking": {"A": "at table", "B": "by the door"},
+                "shots": [
+                    {"shot_id": "SC01-SH01", "scene_start": 0, "scene_end": 6},
+                    {"shot_id": "SC01-SH02", "scene_start": 6, "scene_end": 12},
+                ],
+                "jobs": [
+                    {"job_id": "S01", "duration_seconds": 6, "h3_mode": "Ref2VA",
+                     "shot_refs": ["SC01-SH01"], "scene_time_range": [0, 6],
+                     "continuity_mode": "scene_opening", "seam_method": "hard_cut",
+                     "handoff_in": {"prompt_anchor": "A waits by the window"},
+                     "handoff_out": {"prompt_anchor": "A waits for an answer"},
+                     "acceptance": ["keep A seated"]},
+                    {"job_id": "S02", "duration_seconds": 6, "h3_mode": "Ref2VA",
+                     "shot_refs": ["SC01-SH02"], "scene_time_range": [6, 12],
+                     "continuity_mode": "continuous", "seam_method": "hard_cut",
+                     "handoff_in": {"prompt_anchor": "A waits for an answer"},
+                     "handoff_out": {"prompt_anchor": "B looks away"},
+                     "acceptance": ["keep B guarded"]},
+                ],
+                "art_direction": {"mood": "quiet tension"},
+                "scene_timeline": {
+                    "actor_events": [],
+                    "performance_events": [],
+                    "dialogue_events": [{"event_id": "D01", "line_id": "LINE-001",
+                                         "start": 1, "end": 3}],
+                    "reaction_events": [],
+                    "camera_events": [],
+                    "composition_events": [],
+                    "sound_events": [],
+                },
+                "audio_direction": {"room_tone": "kitchen hum"},
+            },
+            {
+                "scene_id": "SC02",
+                "location_asset_id": "LOC02",
+                "dramatic_change": "B refuses to continue",
+                "starting_state": {"A": "unsatisfied", "B": "withdrawn"},
+                "ending_state": {"A": "resolved to act", "B": "gone"},
+                "audience_state": {"A": "knows the stake"},
+                "beats": [{"beat_id": "B02", "summary": "B leaves"}],
+                "blocking": {"A": "at table", "B": "at the stairs"},
+                "shots": [{"shot_id": "SC02-SH01", "scene_start": 0, "scene_end": 6}],
+                "jobs": [
+                    {"job_id": "S03", "duration_seconds": 6, "h3_mode": "Ref2VA",
+                     "shot_refs": ["SC02-SH01"], "scene_time_range": [0, 6],
+                     "continuity_mode": "scene_opening", "seam_method": "hard_cut",
+                     "handoff_in": {"prompt_anchor": "B at the stairs"},
+                     "handoff_out": {"prompt_anchor": "A alone at the table"},
+                     "acceptance": ["keep the silence"]}
+                ],
+                "art_direction": {"mood": "cold aftermath"},
+                "scene_timeline": {
+                    "actor_events": [],
+                    "performance_events": [],
+                    "dialogue_events": [{"event_id": "D02", "line_id": "LINE-002",
+                                         "start": 1, "end": 3}],
+                    "reaction_events": [],
+                    "camera_events": [],
+                    "composition_events": [],
+                    "sound_events": [],
+                },
+                "audio_direction": {"room_tone": "stairwell echo"},
+            },
+        ],
+    }
+    write_json(root / "task/drama/drama-plan.json", plan)
+    for index in range(1, 4):
+        (root / f"prompts/job{index:02d}.md").write_text(
+            f"## H3 BODY\n[Shot 1] body for drama job {index}\n", encoding="utf-8")
+
+
 def bootstrap_g1(root: Path) -> None:
     """G1 is the main director's in-session self-check; no report file is required."""
     return None
@@ -90,7 +198,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         # build_review_request imports check_deliverables itself; the patch above
         # covers the shared module object used by _check_prompt_audit.
 
-    def signed_run(self, *, mutate=None, sign=True, invoke_error=None):
+    def signed_run(self, *, route="dance", mutate=None, sign=True, invoke_error=None):
         def fake(request, creator, timeout):
             if invoke_error:
                 raise invoke_error
@@ -106,11 +214,11 @@ class IncrementalReviewClosureTests(unittest.TestCase):
                 response["host_signature"] = self.signer.sign(rr.review_message(request, response)).hex()
             return response
         with patch("review_receipt.native_exchange", side_effect=fake):
-            return rr.run_prompt_audit(self.root, "dance", native_creator="creator-session")
+            return rr.run_prompt_audit(self.root, route, native_creator="creator-session")
 
-    def gate(self):
+    def gate(self, *, route="dance"):
         result = cd.Result()
-        cd._check_prompt_audit(self.root, result, route="dance")
+        cd._check_prompt_audit(self.root, result, route=route)
         facts = {row["fact_id"]: row["value"] for row in result.facts}
         return result, {e["code"] for e in result.errors}, facts
 
@@ -571,6 +679,85 @@ class IncrementalReviewClosureTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "g2_targets"):
             self.signed_run(mutate=malformed)
+
+    def test_drama_job_edit_invalidates_only_that_target(self):
+        make_drama_project(self.root)
+        first = self.signed_run(route="drama")
+        self.assertEqual(first["status"], "REVIEW_RETURNED", first)
+        self.assertEqual(first["review_mode"], "full")
+        self.assertEqual(first["required_targets"],
+                         ["prompts/job01.md", "prompts/job02.md", "prompts/job03.md"])
+        result, codes, facts = self.gate(route="drama")
+        self.assertEqual(codes, set(), result.errors)
+        plan_path = self.root / "task/drama/drama-plan.json"
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        plan["scenes"][0]["jobs"][1]["handoff_out"]["prompt_anchor"] = "B lifts the folder"
+        write_json(plan_path, plan)
+        basis = cd.audit_basis(self.root, "drama")
+        evidence = rc.evaluate_evidence(self.root, "drama", basis)
+        self.assertEqual(set(evidence["coverage"]),
+                         {"prompts/job01.md", "prompts/job03.md"})
+        scope = rc.review_scope(self.root, basis, "drama")
+        self.assertEqual(scope["review_mode"], "incremental")
+        self.assertEqual(scope["required"], ["prompts/job02.md"])
+        self.assertEqual(set(scope["context"]), {"prompts/job01.md", "prompts/job03.md"})
+        # Plan timestamps/version are mechanism metadata, not a design change.
+        plan["updated_at"] = "2026-12-25T01:00:00+00:00"
+        plan["plan_version"] = 2
+        write_json(plan_path, plan)
+        basis = cd.audit_basis(self.root, "drama")
+        self.assertEqual(set(rc.evaluate_evidence(self.root, "drama", basis)["coverage"]),
+                         {"prompts/job01.md", "prompts/job03.md"})
+        second = self.signed_run(route="drama")
+        self.assertEqual(second["review_mode"], "incremental")
+        self.assertEqual(second["required_targets"], ["prompts/job02.md"])
+        result, codes, facts = self.gate(route="drama")
+        self.assertEqual(codes, set(), result.errors)
+        self.assertEqual(facts["prompt_audit_independence"], "INDEPENDENT_REVIEW")
+
+    def test_drama_scene_and_global_plan_edits_match_real_dependency_scope(self):
+        make_drama_project(self.root)
+        self.assertEqual(self.signed_run(route="drama")["status"], "REVIEW_RETURNED")
+        plan_path = self.root / "task/drama/drama-plan.json"
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        plan["scenes"][0]["blocking"]["A"] = "standing at table"
+        write_json(plan_path, plan)
+        basis = cd.audit_basis(self.root, "drama")
+        self.assertEqual(set(rc.evaluate_evidence(self.root, "drama", basis)["coverage"]),
+                         {"prompts/job03.md"})
+        scope = rc.review_scope(self.root, basis, "drama")
+        self.assertEqual(scope["review_mode"], "incremental")
+        self.assertEqual(scope["required"], ["prompts/job01.md", "prompts/job02.md"])
+        plan["directorial_thesis"]["dramatic_focus"] = "changed global thesis"
+        write_json(plan_path, plan)
+        basis = cd.audit_basis(self.root, "drama")
+        self.assertEqual(rc.evaluate_evidence(self.root, "drama", basis)["coverage"], {})
+        scope = rc.review_scope(self.root, basis, "drama")
+        self.assertEqual(scope["review_mode"], "full")
+        self.assertEqual(scope["required"],
+                         ["prompts/job01.md", "prompts/job02.md", "prompts/job03.md"])
+
+    def test_drama_referenced_dialogue_and_voice_edits_scope_to_their_scene(self):
+        make_drama_project(self.root)
+        self.assertEqual(self.signed_run(route="drama")["status"], "REVIEW_RETURNED")
+        plan_path = self.root / "task/drama/drama-plan.json"
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        plan["dialogue_lines"][0]["text"] = "Open it now."
+        write_json(plan_path, plan)
+        basis = cd.audit_basis(self.root, "drama")
+        self.assertEqual(set(rc.evaluate_evidence(self.root, "drama", basis)["coverage"]),
+                         {"prompts/job03.md"})
+        scope = rc.review_scope(self.root, basis, "drama")
+        self.assertEqual(scope["required"], ["prompts/job01.md", "prompts/job02.md"])
+        self.assertEqual(self.signed_run(route="drama")["status"], "REVIEW_RETURNED")
+        plan["voice_profiles"][1]["voice_description"] = "bright defensive voice"
+        write_json(plan_path, plan)
+        basis = cd.audit_basis(self.root, "drama")
+        self.assertEqual(set(rc.evaluate_evidence(self.root, "drama", basis)["coverage"]),
+                         {"prompts/job01.md", "prompts/job02.md"})
+        scope = rc.review_scope(self.root, basis, "drama")
+        self.assertEqual(scope["review_mode"], "incremental")
+        self.assertEqual(scope["required"], ["prompts/job03.md"])
 
 
 if __name__ == "__main__":
