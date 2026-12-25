@@ -85,7 +85,7 @@
         "eq",
         "in"
       ],
-      "source": "creative_context.task.delivery_scope",
+      "source": "project.manifest.delivery_scope",
       "missing": "UNRESOLVED",
       "nullable": false
     },

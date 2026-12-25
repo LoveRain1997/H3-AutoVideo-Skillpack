@@ -305,6 +305,28 @@ def prepare_workflows(cfg: dict, root: Path):
                     notes.append(f"{label}: 节点 {nid} 新建了输入键 {field}")
                 node["inputs"][field] = value
 
+        # 动作迁移/翻拍（mode=motion_transfer）必吃参考视频；H3 ref_videos 是 autogrow，
+        # 旧导出的 API 或默认图可能整族缺槽。构建期按确定性规则补回，不再拖到运行期报错。
+        if cfg.get("mode") == "motion_transfer" and not is_tela_template(graph):
+            h3_id = next((k for k, v in graph.items()
+                          if isinstance(v, dict) and v.get("class_type") == "MiniMaxH3ReferenceToVideo"), None)
+            if h3_id:
+                h3_ins = graph[h3_id].setdefault("inputs", {})
+                existing = h3_ins.get("ref_videos.ref_video_0")
+                if not (isinstance(existing, list) and existing and str(existing[0]) in graph):
+                    vid = str(max([int(k) for k in graph if str(k).isdigit()] + [0]) + 1)
+                    graph[vid] = {"class_type": "VHS_LoadVideo", "inputs": {
+                        "video": "", "force_rate": 24, "custom_width": 448,
+                        "custom_height": 800, "frame_load_cap": 0,
+                        "skip_first_frames": 0, "select_every_nth": 1, "format": "None"}}
+                    h3_ins["ref_videos.ref_video_0"] = [vid, 0]
+                    existing = [vid, 0]
+                    notes.append(f"{label}: mode=motion_transfer 自动补 ref_videos.ref_video_0 ← VHS_LoadVideo#{vid}")
+                vm = cfg.get("video_map")
+                if isinstance(vm, dict) and not vm.get("video_input"):
+                    vm["video_input"] = {"node": str(existing[0]), "field": "video"}
+                    notes.append(f"{label}: video_map 自动补 video_input → 节点 {existing[0]}")
+
         errs = validate_graph(graph, label)
         if "expect_output" in wf:
             out = str(wf["expect_output"])

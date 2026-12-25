@@ -635,14 +635,22 @@ def run_prompt_audit(root, route, *, timeout=600, include_source_text=False, nat
     if mode not in ("EXTERNAL_EXPLICIT", "HOST_SESSION", "HOST_INDEPENDENT", "HOST_SUBAGENT"):
         raise ValueError("unknown host review mode")
     signature = response.get("host_signature")
+    returned_call_id = response.get("call_id")
+    if returned_call_id is not None and returned_call_id != call_id:
+        raise ValueError("reviewer call_id does not match the dispatched request")
+    reviewer_session = response.get("reviewer_session")
+    if not signature:
+        if (not _session_id(reviewer_session)
+                or str(reviewer_session).casefold() == str(native_creator).casefold()):
+            raise ValueError("native review requires an independent reviewer_session")
     stored_response = {"review_mode": mode, "g2_status": response["g2_status"],
                        "g3_status": response["g3_status"],
                        "g2_coverage": list(response["g2_coverage"]),
                        "g2": response["g2"], "g3": response["g3"]}
     if g2_targets is not None:
         stored_response["g2_targets"] = dict(g2_targets)
-    host_call = {"creator_session": native_creator, "reviewer_session": response.get("reviewer_session"),
-                 "call_id": response.get("call_id")}
+    host_call = {"creator_session": native_creator, "reviewer_session": reviewer_session,
+                 "call_id": call_id}
     evidence_rel = write_evidence_record(root, request, stored_response, signature, host_call=host_call)
     ev_state = rc.evaluate_evidence(root, route, basis)
     combined = rc.combined_audit_status(root, route, basis, ev_state)

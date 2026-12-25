@@ -162,25 +162,23 @@ SCOPE_ORDER = ("design_only", "prompts", "build", "generate")
 
 
 def delivery_scope(root):
-    """Read project declarations; ambiguity cannot authorize a wider query."""
+    """Read the single authoritative delivery_scope from project.manifest.json."""
     declarations, reasons = {}, []
-    for rel in ("project.manifest.json", "task/creative_context.json"):
-        path = root / rel
-        if not path.is_file():
-            continue
+    rel = "project.manifest.json"
+    path = root / rel
+    if path.is_file():
         try:
             doc = json.loads(path.read_text(encoding="utf-8-sig"))
             if not isinstance(doc, dict):
                 raise ValueError("expected object")
-            task = doc.get("task")
-            for key, obj in (("delivery_scope", doc), ("task.delivery_scope", task)):
-                if not isinstance(obj, dict) or "delivery_scope" not in obj:
-                    continue
-                value = obj["delivery_scope"]
+            if "delivery_scope" not in doc:
+                reasons.append(f"{rel}: missing delivery_scope")
+            else:
+                value = doc["delivery_scope"]
                 if value not in SCOPE_ORDER:
-                    reasons.append(f"{rel}:{key}: invalid delivery_scope")
+                    reasons.append(f"{rel}:delivery_scope: invalid delivery_scope")
                 else:
-                    declarations[f"{rel}:{key}"] = value
+                    declarations[f"{rel}:delivery_scope"] = value
         except (OSError, ValueError):
             reasons.append(f"{rel}: unreadable scope declaration")
     values = set(declarations.values())
@@ -653,6 +651,7 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
     if not 1 <= start <= end <= len(lines) or not 0 <= offset < len(lines[start-1]):
         raise ValueError("invalid reading range")
     lines[start-1][:offset].decode("utf8")
+    byte_start = sum(len(part) for part in lines[:start-1]) + offset
     # If a complete preceding section fits, leave the next heading for its own page.
     # Long opening sections still use byte-exact cursors, including inside one line.
     cutoff = min(end, start + max_lines - 1)
@@ -684,6 +683,8 @@ def reading_page(plan, path, start=1, end=None, max_bytes=8192, max_lines=100, c
     return {"path": path, "sha256": identity, "view": "outline" if outline else "source",
             "total_lines": len(lines), "start_line": start,
             "end_line": line if offset else line-1, "range_end": end, "bytes": len(page),
+            "byte_start": None if outline else byte_start,
+            "byte_end": None if outline else byte_start + len(page),
             "text": page.decode("utf8"), "next_cursor": next_cursor, "range_complete": not next_cursor,
             "remaining_lines": max(0, end-line+1)}
 

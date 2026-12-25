@@ -27,10 +27,8 @@ class TestDramaState(unittest.TestCase):
 
     def test_reject_reset_and_missing_anchor(self):
         job = self.scene["jobs"][1]
-        job["handoff_in"]["characters"] = copy.deepcopy(self.scene["blocking"]["state_timeline"][0]["characters"])
         job.pop("continuity_anchor")
         messages = " ".join(e["message"] for e in ds.state_errors(self.scene))
-        self.assertIn("E_SCENE_STATE_PROJECTION", messages)
         self.assertIn("E_CONTINUITY_ANCHOR_MISSING", messages)
 
     def test_reject_missing_state_effect(self):

@@ -61,6 +61,14 @@
 - 验证：API 里 `AddGuide.image` 的可达上游必须依次经过 `ImageAddNoise → GetImageRangeFromBatch → VHS_LoadVideo`，三段节点都在且未 bypass；`BasicGuider.conditioning` 接 `AddGuide`。构建与 Runner 都硬校验这条（`addguide_wiring_errors()`），不足 22 帧/没加噪/VHS 被截帧直接失败
 - 首次实证：2026-12-15，CF 舞蹈 13 段接力（对照官方 `H3-官方长视频` 工作流的 22 帧 + 加噪写法）
 
+### R-006：Ref2VA 补参考视频/音频槽（autogrow 缺槽）
+- 触发签名：API 图含 `MiniMaxH3ReferenceToVideo`，项目声明了 `video_ref`/`video_refs` 或参考音频，但节点的 inputs 里没有 `ref_videos.ref_video_0` / `ref_audios.ref_audio_0`（常见于复用别处导出的仅参考图 API 图）
+- 前置：无额外依赖；视频加载需装有 VideoHelperSuite（`VHS_LoadVideo`）
+- 自动路径：`project create --engine comfyui` 的 `motion_transfer` 默认图已自带 `VHS_LoadVideo → ref_videos.ref_video_0` 与 `video_map.video_input`；已有工程在构建期 `prepare_workflows` 发现 `mode=motion_transfer` 缺槽时会自动补 `ref_videos.ref_video_0` 并补 `video_map.video_input`（notes 会写明）
+- 手动/已有非默认图：`python tools/expand_workflow_ref_slots.py <api.json> --videos 1 --audios 1 --out <refs.api.json>`；按需增槽（节点上限各 3），缺哪个补哪个：视频槽挂 `VHS_LoadVideo`（`force_rate=24`、`format=None`、`frame_load_cap=0`），音频槽挂 `LoadAudio`。已有槽原样保留
+- 验证：节点 inputs 含目标 `ref_videos.ref_video_0` / `ref_audios.ref_audio_0` 且指向新建的加载节点；重复运行显示 `all requested reference slots already wired`；送模型前参考视频必须先切成约 5–7 秒短段（翻拍/动作迁移同规则，见 `h3-remake-segment-video-before-cf-ref2va`）
+- 首次实证：2026-12-25，蓝天三支翻拍（源 API 仅接 `ref_image_0`，补出 `ref_videos.ref_video_0` + `ref_audios.ref_audio_0` 后跑通 7 段）
+
 ## 结构证据（非配方）：Sigma 调度路径拓扑
 
 > 本节记录**工作流原件取证事实**，不是经过出片验证的配方，也不表示导演可以切换高/低动态策略。配方必须满足上面的回写规则（测试通过），这里只登记结构证据与耦合风险。

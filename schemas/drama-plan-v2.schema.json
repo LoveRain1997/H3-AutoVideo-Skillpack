@@ -2295,8 +2295,6 @@
         "duration_seconds",
         "h3_mode",
         "scene_time_range",
-        "handoff_in",
-        "handoff_out",
         "continuity_mode",
         "acceptance"
       ],
@@ -2989,84 +2987,6 @@
             }
           }
         },
-        "characters": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "character_id",
-              "position"
-            ],
-            "properties": {
-              "character_id": {
-                "type": "string"
-              },
-              "position": {
-                "type": "string"
-              },
-              "orientation": {
-                "type": "string"
-              },
-              "pose": {
-                "type": "string"
-              },
-              "gaze": {
-                "type": "string",
-                "description": "Actual visual gaze target when applicable. Omit or leave empty for closed eyes; head orientation is separate."
-              },
-              "motion": {
-                "type": "string"
-              },
-              "appearance_state_asset_ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^AST-"
-                },
-                "description": "Current effective visual-state assets for this character (costume, hair/makeup, condition, age stage, disguise). A new costume is a state, not a new Subject."
-              },
-              "support": {
-                "type": "string",
-                "minLength": 1,
-                "description": "真实接触及承重关系，世界坐标，不是景别"
-              },
-              "eye_state": {
-                "enum": [
-                  "open",
-                  "partly_open",
-                  "closed"
-                ],
-                "description": "Optional authored persistent eyelid state when narratively relevant. Never inferred from posture, speech, consciousness or pixels."
-              }
-            }
-          }
-        },
-        "props": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "asset_id",
-              "state"
-            ],
-            "properties": {
-              "asset_id": {
-                "type": "string"
-              },
-              "holder": {
-                "type": "string"
-              },
-              "location": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string"
-              }
-            }
-          }
-        },
         "camera": {
           "type": "object",
           "additionalProperties": false,
@@ -3099,13 +3019,9 @@
         },
         "audio": {
           "$ref": "#/definitions/audioHandoff"
-        },
-        "state_id": {
-          "type": "string",
-          "minLength": 1,
-          "description": "可选 Scene 持续状态引用；编译器核对并派生，不由 Job 重定义"
         }
-      }
+      },
+      "description": "可选的艺术交接说明。characters/props/state_id 由 blocking.state_timeline 经 drama_state.project_handoffs() 派生，不得在母稿中手填；这里只写 prompt_anchor、appearance_transition、camera、world、audio 等艺术决策。"
     },
     "voiceProfile": {
       "type": "object",

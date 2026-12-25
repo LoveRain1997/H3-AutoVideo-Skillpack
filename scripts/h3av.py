@@ -2414,7 +2414,9 @@ def cmd_reading(a) -> int:
         _metric(root, "reading_" + a.reading_cmd, route=route, stage=stage,
                 path=getattr(a, "path", None), source_sha256=result.get("sha256"),
                 start=result.get("start_line"), end=result.get("end_line"), view=result.get("view"),
-                source_bytes=result.get("bytes"), cursor=getattr(a, "cursor", None),
+                source_bytes=result.get("bytes"),
+                byte_start=result.get("byte_start"), byte_end=result.get("byte_end"),
+                cursor=getattr(a, "cursor", None),
                 bytes_out=len(json.dumps(result, ensure_ascii=False).encode("utf-8")))
         _emit_reading_page(a, result)
         return 0
@@ -2489,8 +2491,22 @@ def cmd_reading(a) -> int:
                             f'--cursor "{page["next_cursor"]}" --text --max-lines 60')
                 payload.update({"mode": "execution_card", "execution_card": card,
                                 "note": "来源已登记；默认返回精简执行卡与索引，不证明已理解或审核。"})
+            delivered_pages = []
+            if context is not None:
+                delivered_pages = context.get("source_pages") or []
+            elif payload.get("mode") == "execution_card":
+                delivered_pages = (payload.get("execution_card") or {}).get("execution_cards") or []
+            source_intervals = [
+                {"path": page.get("path"), "source_sha256": page.get("sha256"),
+                 "byte_start": page.get("byte_start"), "byte_end": page.get("byte_end"),
+                 "bytes": page.get("bytes")}
+                for page in delivered_pages
+                if page.get("view") == "source" and isinstance(page.get("byte_start"), int)
+                and isinstance(page.get("byte_end"), int)
+            ]
             _metric(root, "reading_open", route=route, stage=a.stage,
-                    mode=payload.get("mode"),
+                    mode=payload.get("mode"), source_intervals=source_intervals,
+                    source_bytes=sum(row["bytes"] for row in source_intervals),
                     bytes_out=len(json.dumps(payload, ensure_ascii=False).encode("utf-8")))
             print(json.dumps(payload, ensure_ascii=False))
             return 0

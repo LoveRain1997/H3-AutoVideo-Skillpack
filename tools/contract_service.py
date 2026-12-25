@@ -61,13 +61,11 @@ def detect_route_source(root: Path):
 
 def detect_scope(root: Path, default: str = "prompts") -> str:
     root = Path(root)
-    for rel in ("project.manifest.json", "task/creative_context.json"):
-        doc = _read_json(root / rel)
-        if isinstance(doc, dict):
-            value = doc.get("delivery_scope") or (doc.get("task") or {}).get("delivery_scope") \
-                if isinstance(doc.get("task"), dict) else doc.get("delivery_scope")
-            if value in ("design_only", "prompts", "build", "generate"):
-                return value
+    doc = _read_json(root / "project.manifest.json")
+    if isinstance(doc, dict):
+        value = doc.get("delivery_scope")
+        if value in ("design_only", "prompts", "build", "generate"):
+            return value
     return default
 
 
@@ -93,8 +91,6 @@ def project_facts(root: Path, route: str) -> dict:
         task = cc.get("task") if isinstance(cc.get("task"), dict) else {}
         if task.get("task_type") and "task_type" not in facts:
             facts["task_type"] = task["task_type"]
-        if task.get("delivery_scope") and "delivery_scope" not in facts:
-            facts["delivery_scope"] = task["delivery_scope"]
         for req in cc.get("user_requirements") or []:
             if isinstance(req, dict) and req.get("statement"):
                 facts.setdefault("user_requirements", []).append(req["statement"])

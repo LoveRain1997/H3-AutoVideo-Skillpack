@@ -192,6 +192,13 @@ def suggestions(r: dict) -> list[str]:
     imgs = [x for x in r.get("input_slots", []) if x["kind"] == "image" and x.get("mode") != 4]
     if len(imgs) <= 1:
         s.append(f"only {len(imgs)} active image slot -> expand_workflow_image_slots.py --add N if multi-image needed")
+    for key, groups in (r.get("grow_slots") or {}).items():
+        if "MiniMaxH3ReferenceToVideo" not in key:
+            continue
+        if not (groups or {}).get("ref_videos.ref_video_"):
+            s.append("no ref_videos slot wired (autogrow) -> expand_workflow_ref_slots.py --videos N if a video reference is needed")
+        if not (groups or {}).get("ref_audios.ref_audio_"):
+            s.append("no ref_audios slot wired (autogrow) -> expand_workflow_ref_slots.py --audios N if an audio reference is needed")
     for l in r.get("loras", []):
         if str(l.get("class", "")).startswith("effect"):
             s.append(f"effect LoRA {l.get('file')} -> ask user whether to disable")

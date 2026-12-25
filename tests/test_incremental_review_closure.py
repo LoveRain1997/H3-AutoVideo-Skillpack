@@ -34,8 +34,9 @@ def make_dance_project(root: Path, count: int = 29, *, motions: dict | None = No
                        delivery_scope: str = "prompts") -> None:
     (root / "task").mkdir(parents=True, exist_ok=True)
     (root / "prompts").mkdir(parents=True, exist_ok=True)
-    write_json(root / "task/creative_context.json",
-               {"route": "dance", "delivery_scope": delivery_scope})
+    write_json(root / "project.manifest.json",
+               {"mode": "dance", "delivery_scope": delivery_scope})
+    write_json(root / "task/creative_context.json", {"route": "dance"})
     write_json(root / "task/art-direction.json", {"style_brief": "global style A"})
     write_json(root / "task/dance-composition.json", {"segments": []})
     write_json(root / "task/creative_decisions.json", {})
@@ -240,8 +241,8 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         bootstrap_g1(self.root)
         self.signed_run()
         before = cd.audit_basis(self.root, "dance")
-        write_json(self.root / "task/creative_context.json",
-                   {"route": "dance", "delivery_scope": "generate"})
+        write_json(self.root / "project.manifest.json",
+                   {"mode": "dance", "delivery_scope": "generate"})
         after = cd.audit_basis(self.root, "dance")
         self.assertEqual(before["basis_sha256"], after["basis_sha256"])
         self.assertEqual(before["basis_components"]["design_sha256"],
@@ -573,3 +574,31 @@ class IncrementalReviewClosureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NativeReviewIdentityTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        make_dance_project(self.root)
+
+    def run_native(self, reviewer_session):
+        def fake(request, creator, timeout):
+            targets = sorted(request["prompts"].keys(), key=rc._sequence_key)
+            return {"review_mode": "HOST_SUBAGENT", "g2_status": "PASS", "g3_status": "PASS",
+                    "g2_coverage": targets,
+                    "g2": "G2 evidence", "g3": "G3 evidence",
+                    "reviewer_session": reviewer_session}
+        with patch("review_receipt.native_exchange", side_effect=fake):
+            return rr.run_prompt_audit(self.root, "dance", native_creator="creator-session")
+
+    def test_native_review_uses_request_call_id(self):
+        doc = self.run_native("reviewer-session")
+        record = json.loads((self.root / doc["evidence_record"]).read_text(encoding="utf-8"))
+        self.assertEqual(record["host_call"]["call_id"], record["request"]["call_id"])
+        self.assertEqual(doc["status"], "REVIEW_RETURNED")
+
+    def test_native_review_rejects_creator_identity(self):
+        with self.assertRaises(ValueError):
+            self.run_native("creator-session")

@@ -589,7 +589,8 @@
           "source_modes": [
             null
           ],
-          "materials": [
+          "required_materials": [],
+          "optional_materials": [
             "script",
             "characters",
             "locations",
@@ -601,7 +602,7 @@
             "drama_plan",
             "prompts"
           ],
-          "note": "adaptation_fidelity 是改编授权尺度，不是 source_mode。"
+          "note": "原创短剧不强制用户提供任何素材；script/characters/locations/images/user_constraints 均为可选来源。adaptation_fidelity 是改编授权尺度，不是 source_mode。"
         }
       }
     },
