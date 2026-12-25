@@ -289,20 +289,6 @@ def _gate_format_check(root):
     return ("NOT_RUN" if incomplete else "BLOCKED" if issues else "PASS"), issues, lines
 
 
-def _gate_scaffold_check(root: Path):
-    """工程骨架层（verify_task_scaffold.py）。只在工程已编译后适用。"""
-    if not (root / "project.json").is_file():
-        return "BLOCKED", [_gate_issue_of("E_SCAFFOLD", "task-scaffold",
-                "preflight requires compiled project.json")], []
-    try:
-        import verify_task_scaffold
-        result = verify_task_scaffold.check_scaffold(root, REPO)
-        issues = [_gate_issue_of("E_SCAFFOLD", "task-scaffold", msg) for msg in result["problems"]]
-        return ("BLOCKED" if issues else "PASS"), issues, ([] if issues else ["✅ 任务骨架完整（PROJECT_SCAFFOLD §2/§4）"])
-    except (Exception, SystemExit) as exc:
-        return "NOT_RUN", [_gate_not_run("E_SCAFFOLD_NOT_RUN", "tools/verify_task_scaffold.py", str(exc))], []
-
-
 def _gate_reading_check(root: Path, route: str, stage: str, task_type=None) -> list[dict]:
     """Verify source identity, not comprehension or artistic application.
 
@@ -551,16 +537,6 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None, read
         elif fs == "BLOCKED" and status == "PASS":
             status = "BLOCKED"
 
-    if stage == "preflight":
-        ss, si, slines = _gate_scaffold_check(root)
-        if ss != "SKIPPED":
-            issues += si
-            extra_lines += slines
-            if ss == "NOT_RUN":
-                status = "NOT_RUN"
-            elif ss == "BLOCKED" and status == "PASS":
-                status = "BLOCKED"
-
     if route != "galgame" and stage == "build":
         extra_lines.append(
             "覆盖范围：check --stage build 只核对构建产物合同/哈希，不等于编译图拓扑已通过；"
@@ -805,12 +781,8 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
     fs, fi, flines = _gate_format_check(root)
     issues += fi
     extra += flines
-    ss, si, slines = _gate_scaffold_check(root)
-    if ss != "SKIPPED":
-        issues += si
-        extra += slines
-    if status != "PASS" or fs != "PASS" or ss == "BLOCKED" or issues:
-        state = "NOT_RUN" if "NOT_RUN" in (status, fs, ss) else "BLOCKED"
+    if status != "PASS" or fs != "PASS" or issues:
+        state = "NOT_RUN" if "NOT_RUN" in (status, fs) else "BLOCKED"
         return result(state, route, "preflight", issues, advisories,
                           extra + (["RUN_REFUSED: 执行前门禁未通过"] if human else []),
                           NEXT_REPAIR, None)

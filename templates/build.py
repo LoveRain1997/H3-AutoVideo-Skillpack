@@ -152,36 +152,12 @@ def fail_list(title: str, errs: list) -> None:
 
 # ---------------------------------------------------------------- skill 仓库定位
 
-def find_skillpack_root(cfg: dict) -> Path:
-    """校验器在 skill 仓库里。顺序：配置 > 环境变量 > DSH skill 目录的标记文件。"""
-    dirs: list[Path] = []
-    if cfg.get("skillpack_root"):
-        dirs.append(Path(cfg["skillpack_root"]))
-    if os.environ.get("H3_SKILLPACK_ROOT"):
-        dirs.append(Path(os.environ["H3_SKILLPACK_ROOT"]))
-    # Repository-local checkout (templates/build.py lives one level below the repo root).
-    # CI and fresh clones have no ~/.dsh marker and no env var, so this is the only root they can find.
-    local_root = Path(__file__).resolve().parent.parent
-    if (local_root / "tools" / "final_format.py").is_file():
-        dirs.append(local_root)
-    home = Path.home()
-    skill_roots = [home / ".dsh" / "skills"]
-    for env in ("DSH_SKILLS_DIR", "DSH_SKILL_ROOT", "DSH_HOME"):
-        if os.environ.get(env):
-            skill_roots.append(Path(os.environ[env]) / "skills")
-    for sr in skill_roots:
-        mark = sr / "h3-autovideo-skillpack" / "SKILLPACK_ROOT"
-        if mark.is_file():
-            p = Path(mark.read_text(encoding="utf-8").strip())
-            if p.is_dir():
-                dirs.append(p)
-    for d in dirs:
-        if (d / "tools" / "final_format.py").is_file():
-            return d
-    raise BuildError(
-        "找不到 skill 仓库（需要其中的 tools/final_format.py，它是唯一的产出格式校验入口）。"
-        "请在 build-config.json 里写 skillpack_root，或设置环境变量 H3_SKILLPACK_ROOT，"
-        "指向含 runner/ 与 tools/ 的仓库根目录")
+def find_skillpack_root(cfg: dict | None = None) -> Path:
+    """Build is shared from the Skillpack; resolve validators from this script's repo."""
+    root = Path(__file__).resolve().parent.parent
+    if not (root / "tools" / "final_format.py").is_file():
+        raise BuildError("找不到 Skillpack 校验器 tools/final_format.py；请从 Skillpack 的 templates/build.py 运行")
+    return root
 
 
 def engine_max_segment_seconds(cfg: dict, engine: str) -> int:
@@ -562,13 +538,6 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
         if not isinstance(ap, dict):
             raise BuildError(f"Job {job_id}: 镜头 {sid} 的 action_previsualization 必须是对象")
         status = ap.get("status")
-        if status is None:
-            # Legacy input authored before the explicit tri-state field: normalize once here.
-            legacy = ap.get("required")
-            if legacy is True:
-                status = "required"
-            elif legacy is False:
-                status = "not_required"
         if status not in ACTION_PREVIS_STATUSES:
             raise BuildError(
                 f"Job {job_id}: 镜头 {sid} 的 action_previsualization 缺少有效 status，"
@@ -3340,52 +3309,9 @@ def check_workflow_inputs(cfg: dict, root: Path, scenes: list[dict]) -> None:
 def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     """构建末尾必须过校验器；找不到校验器或缺文件都算构建失败，不跳过。"""
     tools = repo / "tools"
-    # Ship the model-path gate with the task so a standalone task directory can
-    # run it (start_gen.ps1 invokes it with the ComfyUI Python before main.py).
     gate_src = tools / "validate_extra_model_paths.py"
-    gate_dst = root / "tools" / "validate_extra_model_paths.py"
     if not gate_src.is_file():
         raise BuildError(f"缺失启动门禁工具: {gate_src}")
-    gate_dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(gate_src, gate_dst)
-    print(f"  复制启动门禁: {gate_dst.relative_to(root)}")
-    # The copied Runner imports this dependency reader at run start (and the gate
-    # uses it at final); ship it with the task so a moved project stays standalone.
-    dep_src = tools / "run_dependencies.py"
-    dep_dst = root / "tools" / "run_dependencies.py"
-    if dep_src.is_file():
-        shutil.copyfile(dep_src, dep_dst)
-    # Runner records completion-time design digests through this shared module.
-    for binding_name in ("design_binding.py", "dance_jobs.py"):
-        binding_src = tools / binding_name
-        binding_dst = root / "tools" / binding_name
-        if binding_src.is_file():
-            binding_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(binding_src, binding_dst)
-    # Ship the Tela probe too: the launcher resolves tools/tela_env.py inside the
-    # task dir for the locked Tela engine. Without it the probe only exists in the
-    # repo, so a task moved to another machine cannot start its locked Tela engine.
-    probe_src = tools / "tela_env.py"
-    probe_dst = root / "tools" / "tela_env.py"
-    if probe_src.is_file():
-        shutil.copyfile(probe_src, probe_dst)
-        print(f"  复制 Tela 探针: {probe_dst.relative_to(root)}")
-        # 兼容性矩阵跟探针一起走：任务移到别的机器仍能提示版本支持范围。
-        compat_src = tools / "compat.py"
-        if compat_src.is_file():
-            shutil.copyfile(compat_src, root / "tools" / "compat.py")
-        # profiles.json 是探针的数据源：任务内放一份，任务脱离仓库仍能解析权重。
-        prof_src = repo / "templates" / "tela" / "profiles.json"
-        prof_dst = root / "tela" / "profiles.json"
-        if prof_src.is_file():
-            prof_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(prof_src, prof_dst)
-            print(f"  复制 Tela 权重清单: {prof_dst.relative_to(root)}")
-        # 官方超分执行层跟着任务走：合并后调用 Tela --upscaler，不依赖仓库在不在。
-        up_src = tools / "tela_upscale.py"
-        if up_src.is_file():
-            shutil.copyfile(up_src, root / "tools" / "tela_upscale.py")
-            print(f"  复制 Tela 官方超分: tools/tela_upscale.py")
     cmds = []
     # 构建后只保留一道格式检查：final_format.py。语义质量归 AI 评审，不在这里猜。
     fmt = tools / "final_format.py"
@@ -3405,7 +3331,7 @@ def run_validators(cfg: dict, repo: Path, root: Path) -> None:
     model_cfg = root / "extra_model_paths.yaml"
     if model_cfg.is_file():
         cmds.append(("validate_extra_model_paths.py --lint-only",
-                     [sys.executable, str(gate_dst), str(model_cfg), "--lint-only"]))
+                     [sys.executable, str(gate_src), str(model_cfg), "--lint-only"]))
     if cfg.get("mode") == "drama":
         plan = root / ((cfg.get("scenes") or {}).get("file") or DEFAULT_SOURCE_FILES["director_plan"])
         if not plan.is_file():
@@ -4222,30 +4148,12 @@ def check_tela_models_before_writing(project: dict, repo: Path, root: Path, writ
                 "不生成一份看似完整但无法运行的任务。")
 
 def engine_permit_gate(root: Path, engine: str) -> None:
-    """构建层也要认引擎策略：直接执行 task/build.py 不能绕开退役。
-
-    缺失 engine-policy.json = 历史工程，放行；声明了策略但门禁不可用 = 拒绝。
-    engine 为空时由守卫按工程现有配置判定（auto 尚未解析的情况）。
-    """
+    """构建层也要认引擎策略：直接执行共享 build.py 不能绕开退役检查。"""
     if not (root / "engine-policy.json").is_file():
         return
-    gate = None
-    for cand_root in (os.environ.get("H3_SKILLPACK_ROOT"),):
-        if not cand_root:
-            continue
-        p = Path(cand_root).expanduser() / "tools" / "engine_retire_gate.py"
-        if p.is_file():
-            gate = p
-            break
-    if gate is None:
-        for base in (root, root.parent):
-            p = base / "tools" / "engine_retire_gate.py"
-            if p.is_file():
-                gate = p
-                break
-    if gate is None:
-        raise BuildError("工程声明了 engine-policy.json，但找不到 tools/engine_retire_gate.py；"
-                         "请设置 H3_SKILLPACK_ROOT 后重试")
+    gate = Path(__file__).resolve().parent.parent / "tools" / "engine_retire_gate.py"
+    if not gate.is_file():
+        raise BuildError("工程声明了 engine-policy.json，但找不到 tools/engine_retire_gate.py")
     spec = importlib.util.spec_from_file_location("_h3av_engine_retire_gate", gate)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

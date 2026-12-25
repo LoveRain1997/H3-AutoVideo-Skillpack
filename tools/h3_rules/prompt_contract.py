@@ -71,44 +71,8 @@ def positive_picture_refs(text: str) -> list[int]:
     return out
 
 
-def canonical_label(value) -> str:
-    """Normalize Picture/Subject/Audio/Video labels without touching prose."""
-    s = str(value or "").strip().replace("＜", "<").replace("＞", ">")
-    s = re.sub(r"\s+", " ", s)
-    m = re.fullmatch(r"<?\s*(picture|subject|audio|video)\s+(\d+)\s*>?", s, re.I)
-    if m:
-        return f"<{m.group(1).title()} {int(m.group(2))}>"
-    return s
 
 
-def parse_audit_fields(text: str) -> dict[str, str]:
-    """Parse prompt-audit header key/value lines once for all callers.
-
-    Accepts the historical markdown variants: leading bullets, bold/backtick
-    wrapping around labels, and ``G1 结论`` / ``G1 Result`` / ``G1`` verdict
-    spellings.  Values are returned verbatim (outer whitespace removed) so
-    callers keep their own strict formatting/verdict checks.
-    """
-    fields: dict[str, str] = {}
-    normalized = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
-    for raw in normalized.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        line = re.sub(r"^[ \t]*[-*][ \t]+", "", line)
-        line = line.strip().strip("*` ").lstrip("- ").strip()
-        m = re.match(r"^(.+?)\s*[:：]\s*(.*?)\s*$", line)
-        if not m:
-            continue
-        label = re.sub(r"\s+", " ", m.group(1)).strip().strip("*`_ ").strip()
-        value = m.group(2).strip()
-        if not label:
-            continue
-        fields.setdefault(label, value)
-        base = re.sub(r"\s+(?:结论|Result)$", "", label, flags=re.I).strip()
-        if base and base != label:
-            fields.setdefault(base, value)
-    return fields
 
 
 @dataclass

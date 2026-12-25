@@ -493,7 +493,3 @@ def resolve(plan):
             else "运行 audio timing / produce 按声明路线继续。"
         ),
     }
-
-
-def route_for_line(decision, line_id):
-    return (decision.get("line_routes") or {}).get(line_id, {}).get("production_route")

@@ -21,8 +21,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 
 IMAGE_STACK = ("qwen_image_2.1_turbo_int8_convrot",)
 # P1：H3-Image 独立链。图片不再只有 ComfyUI + qwen2.1 一条路，
@@ -63,12 +61,6 @@ def port_open(host: str, port: int, timeout: float | None = None) -> bool:
         return s.connect_ex((host, port)) == 0
 
 
-def http_json(url: str, timeout: float = 3.0):
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:
-            return json.loads(r.read().decode("utf-8", "replace"))
-    except Exception as exc:  # noqa: BLE001
-        return {"__error__": str(exc)}
 
 
 def find_comfy(explicit: str | None) -> dict:

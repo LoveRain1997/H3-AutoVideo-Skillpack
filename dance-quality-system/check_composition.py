@@ -400,22 +400,6 @@ class Checked:
         self.phrase = 0.0
         self.offset = 0.0
 
-    def ref_kind(self, ref) -> str | None:
-        if not isinstance(ref, str):
-            return None
-        if ref == "work":
-            return "work"
-        if ref in self.motions:
-            return "motion"
-        if ref in self.segments:
-            return "segment"
-        if ref in self.sections:
-            return "section"
-        if ref in self.routines:
-            return "routine"
-        if any(shot["id"] == ref for shots in self.shots.values() for shot in shots):
-            return "shot"
-        return None
 
 
 def check_tempo_contract(seg: dict, sid: str, seconds: float, work: dict,

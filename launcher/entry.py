@@ -9,7 +9,7 @@
     H3AutoVideo --version           # 版本与仓库地址
 
 人类交互入口是工程根/工程内的 `一键启动.bat`（交互式 CLI 菜单）。
-本入口与 `H3AutoVideo.bat` 只负责把参数透传给 `scripts/h3av.py`。
+本入口只负责把参数透传给 `scripts/h3av.py`。
 
 打包成 exe（可选，需要本机有 PyInstaller）：
 

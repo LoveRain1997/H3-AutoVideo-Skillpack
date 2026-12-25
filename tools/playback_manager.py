@@ -59,15 +59,8 @@ def _mpv() -> str | None:
     return shutil.which("mpv")
 
 
-def _json_out(doc: dict) -> None:
-    print(json.dumps(doc, ensure_ascii=False))
 
 
-def _fail(doc: dict, msg: str, rc: int = 1) -> int:
-    doc["ok"] = False
-    doc["error"] = msg
-    _json_out(doc)
-    return rc
 
 
 # ---- 时间线：把已完成段拼成一条连续预览文件 ----

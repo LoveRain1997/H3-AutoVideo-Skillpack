@@ -45,8 +45,6 @@ SYNTAX_RE = re.compile(
     r"<lora:([^:>]+):([^:>]+)(?::([-\d.]+))?(?::(LBW=[^>]+))?>", re.IGNORECASE)
 
 
-class PayloadError(Exception):
-    pass
 
 
 class Payload:
@@ -140,13 +138,6 @@ def item_active(item: dict) -> bool:
     return item.get("active") is True
 
 
-def read_items(node: dict) -> list[dict]:
-    """返回"真正会被加载"的条目（跳过 _isDummy 占位行）。"""
-    payload = find_payload(node)
-    if not payload:
-        return []
-    return [x for x in payload.items
-            if isinstance(x, dict) and not x.get("_isDummy")]
 
 
 def new_item(template: dict | None, name: str, model_strength: float,

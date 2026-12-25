@@ -38,7 +38,7 @@ python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 
 仅创作时 `--scope design_only/prompts` 不探测引擎；`--engine auto` 可暂不选择。执行工程使用 `--scope build/generate`，按用户明确选择或授权的能力路由锁定引擎。未选引擎的新创作工程经用户确认，可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定；已有明确选择只允许确认原引擎，refresh 不得重新选择。执行使用 engine-lock/v2；旧锁不能自动迁移或在 Runner 临时放行。实际能力和锁以当前 CLI 输出为准，静态配置或锁确认不等于生成授权。旧工程升级详见 USAGE.md。
 
-工程内的 `H3AutoVideo.bat` 默认**不再生成**（`H3AV_LAUNCHER_BATS=1` 才生成；机制问题未清零前不进主流程）。生成时的约定是：无参数 = 构建 + 生成，带参数原样转 CLI；`H3_SKILLPACK_ROOT` 下有 `H3AutoVideo.exe` 时优先调 exe。`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 当前控制 Python / PATH（工程 .venv 只用于生成层）），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / `task/build.py` / `run_all.py`。
+`tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 当前控制 Python / PATH（工程 .venv 只用于生成层）），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / 共享 `templates/build.py` / `runner/run_all.py`。
 
 两个策略开关对应 CLI 的同一套接口（不需要 `--force`）：`reference_assist.enabled`（工程级）、`shot_execution.mode`（工程默认 + Job 级，**只在 ComfyUI 工程可用**）。参考解析产物用 `python scripts/h3av.py project resolution <工程>` 读取，CLI 只显示、不重新解析。
 

@@ -29,8 +29,6 @@ LOCK_STATUSES = (
 )
 RUNNABLE_STATUSES = ("READY", "CONFIRMED")
 RENDER_STRATEGIES = ("single_pass", "windowed_long_video", "multi_shot", "addguide_chain")
-TELA_FRAME_GRID = 17
-TELA_FRAME_BASE = 5
 TELA_MIN_WINDOW_FRAMES = 39
 TELA_SINGLE_PASS_FRAMES = 651
 TELA_SINGLE_PASS_SECONDS = 27.1
@@ -136,13 +134,8 @@ def capability_snapshot(engine: str, *, engine_version: str = "",
     }
 
 
-def frame_grid_ok(frames: int) -> bool:
-    return isinstance(frames, int) and not isinstance(frames, bool) \
-        and frames >= TELA_MIN_WINDOW_FRAMES and frames % TELA_FRAME_GRID == TELA_FRAME_BASE
 
 
-def pass_version() -> str:
-    return POLICY_VERSION
 
 
 def _v2_authority(selected_by: str) -> tuple[str, str, bool]:
@@ -333,14 +326,6 @@ def inspect_sources(*, project: str | Path | None = None,
             "declarations": declarations, "reasons": errors}
 
 
-def validate_sources(*, project: str | Path | None = None,
-                     build_config: str | Path | None = None,
-                     creative_context: str | Path | None = None,
-                     require_locked: bool = False) -> list[str]:
-    """Compatibility name for current callers; use the single declaration reader."""
-    return inspect_sources(project=project, build_config=build_config,
-                           creative_context=creative_context,
-                           require_locked=require_locked)["reasons"]
 
 
 def attach_to_project(project: dict, lock: dict) -> dict:

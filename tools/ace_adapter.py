@@ -113,9 +113,6 @@ def _models_dir(base):
     return base / "models"
 
 
-def _file_fingerprint(path):
-    data = path.read_bytes()
-    return len(data), hashlib.sha256(data).hexdigest()
 
 
 def inspect_optional_components(base):

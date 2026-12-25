@@ -25,20 +25,28 @@ if ([Console]::IsOutputRedirected) {
   try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 }
 
-$root   = if ($env:H3AV_PROJECT_ROOT) { (Resolve-Path -LiteralPath $env:H3AV_PROJECT_ROOT).Path } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+$repo = Split-Path -Parent $PSScriptRoot
+$env:H3_SKILLPACK_ROOT = $repo
+$projectRootArg = $null
+for ($i = 0; $i -lt $args.Count; $i++) {
+  $argItem = [string]$args[$i]
+  if ($argItem -eq '--project-root' -and ($i + 1) -lt $args.Count) {
+    $projectRootArg = [string]$args[$i + 1]
+  } elseif ($argItem -like '--project-root=*') {
+    $projectRootArg = $argItem.Substring('--project-root='.Length)
+  }
+}
+$root = if ($env:H3AV_PROJECT_ROOT) {
+  (Resolve-Path -LiteralPath $env:H3AV_PROJECT_ROOT).Path
+} elseif ($projectRootArg) {
+  (Resolve-Path -LiteralPath $projectRootArg).Path
+} else {
+  (Get-Location).Path
+}
 Set-Location $root
 $h3ControlPython = $env:H3AV_PYTHON
 if (-not $h3ControlPython) { $h3ControlPython = (Get-Command python -ErrorAction SilentlyContinue).Source }
 if (-not $h3ControlPython) { Write-Host '未找到控制层 Python。请设置 H3AV_PYTHON。'; exit 3 }
-if (-not $env:H3_SKILLPACK_ROOT) {
-  $marker = Join-Path $env:USERPROFILE '.dsh\skills\h3-autovideo-skillpack\SKILLPACK_ROOT'
-  if (Test-Path -LiteralPath $marker) {
-    $candidate = (Get-Content -Raw -Encoding UTF8 -LiteralPath $marker).Trim()
-    if ($candidate -and (Test-Path -LiteralPath (Join-Path $candidate 'scripts\h3av.py'))) {
-      $env:H3_SKILLPACK_ROOT = $candidate
-    }
-  }
-}
 $base   = 'http://127.0.0.1:8188'
 $cfLog  = Join-Path $root 'cf-server.log'
 # input/output from execution-policy.json (build.py product), env override allowed
@@ -224,10 +232,7 @@ if ($lockBy -eq 'explicit' -and $routeSource -and $routeSource -notin @('explici
 
 # Show the selected view before any service lookup, even for --silent.
 $preview = (Test-Flag $args '--preview') -or (Test-Flag $args '--dry-run')
-$describeTool = Join-Path $root 'tools\describe_generation.py'
-if ($env:H3_SKILLPACK_ROOT) {
-  $describeTool = Join-Path $env:H3_SKILLPACK_ROOT 'tools\describe_generation.py'
-}
+$describeTool = Join-Path $repo 'tools\describe_generation.py'
 Write-Host "工程配置：$cfgFile ｜ 分支：$engine"
 if (Test-Path $describeTool) {
   $previewOptions = @($args | Where-Object { $_ -notin @('--preview','--dry-run','--verbose','-v') })
@@ -394,11 +399,7 @@ if (Test-Path $describeTool) {
 }
 if ((Test-Path 'project.manifest.json') -or (Test-Path 'task/reading-receipt.json') -or
     (Test-Path 'task/capability-requests.json')) {
-  if (-not $env:H3_SKILLPACK_ROOT) {
-    Write-Host '缺少 Skillpack 路径。请设置 H3_SKILLPACK_ROOT 或使用 h3av run。'
-    exit 2
-  }
-  $skillEntry = Join-Path $env:H3_SKILLPACK_ROOT 'scripts\h3av.py'
+  $skillEntry = Join-Path $repo 'scripts\h3av.py'
   & $h3ControlPython $skillEntry run --project $root --prepare-only '--' @runOptions
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
@@ -457,11 +458,7 @@ if ($engine -eq 'tela') {
       Write-Host "note: 未找到默认文本编码器 $defaultTextEncoder，本次交给 Tela 的 text=auto 选择（可能与 skill 默认不同）。"
     }
   }
-  $probe = Join-Path $root 'tools\tela_env.py'
-  if (-not (Test-Path $probe)) { $probe = Join-Path (Split-Path $root -Parent) 'tools\tela_env.py' }
-  if (-not (Test-Path $probe) -and $env:H3_SKILLPACK_ROOT) {
-    $probe = Join-Path $env:H3_SKILLPACK_ROOT 'tools\tela_env.py'
-  }
+  $probe = Join-Path $repo 'tools\tela_env.py'
 
   # ---- 有效 checkpoint / quant：显式值必须与工程记录一致 ----
   $serveArgs = ''
@@ -873,7 +870,7 @@ if ($engine -eq 'tela') {
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
-    & $h3ControlPython run_all.py --_h3av-preflighted --base-url $telaBase @runOptions --engine $engine
+    & $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root --base-url $telaBase @runOptions --engine $engine
   } else {
     Write-Host 'tela 通道：cli（不起服务进程）'
     if ((Test-Path $probe) -and $effCkpt) {
@@ -887,7 +884,7 @@ if ($engine -eq 'tela') {
         exit 1
       }
     }
-    & $h3ControlPython run_all.py --_h3av-preflighted @runOptions --engine $engine
+    & $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root @runOptions --engine $engine
   }
   $rc = $LASTEXITCODE
   Write-Host "Runner 退出码=$rc"
@@ -971,14 +968,10 @@ $modelArg = if (Test-Path $modelCfg) { "--extra-model-paths-config `"$modelCfg`"
 # launch ComfyUI (it owns PyYAML). Missing validator / missing PyYAML / bad
 # syntax / bad paths all abort before any server process is created.
 # Tela branch never reaches here - it does not use ComfyUI model paths.
-$gate = Join-Path $root 'tools\validate_extra_model_paths.py'
-if (-not (Test-Path $gate) -and $env:H3_SKILLPACK_ROOT) {
-  $repoGate = Join-Path $env:H3_SKILLPACK_ROOT 'tools\validate_extra_model_paths.py'
-  if (Test-Path $repoGate) { $gate = $repoGate }
-}
+$gate = Join-Path $repo 'tools\validate_extra_model_paths.py'
 if (-not (Test-Path $gate)) {
   Write-Host "模型路径门禁缺失：$gate"
-  Write-Host '  未构建的新工程可先运行 python scripts/h3av.py build <工程>，或把 Skillpack 的 tools/validate_extra_model_paths.py 复制到工程 tools/。'
+  Write-Host '  Skillpack 安装不完整，请恢复 tools/validate_extra_model_paths.py。'
   exit 1
 }
 if (-not (Test-Path $modelCfg)) {
@@ -1023,7 +1016,7 @@ if ($engine -eq 'tela') {
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
-& $h3ControlPython run_all.py --_h3av-preflighted --base-url $base @runOptions --engine $engine
+& $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root --base-url $base @runOptions --engine $engine
 $rc = $LASTEXITCODE
 Write-Host "Runner 退出码=$rc"
 

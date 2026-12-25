@@ -1218,8 +1218,6 @@ def expected_items(project, root=None):
     return rows
 
 
-def expected_shots(project, root=None):
-    return [{"job": r["job"], "shot": r["shot"], "key": r["key"]} for r in expected_items(project, root=root)]
 
 
 def _lineart_asset_map(root):
@@ -4110,10 +4108,6 @@ def _select_arg(values):
     return out or None
 
 
-def release_project_preview(root):
-    """Delegate to the shared runtime: reclaim the local worker only for this approved board."""
-    import resource_runtime
-    return resource_runtime.release_approved_preview(root)
 
 
 def _release_idle_preview(base):

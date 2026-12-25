@@ -291,16 +291,8 @@ def inspect_review_state(root: str | Path) -> dict:
     return _pending(errors)
 
 
-def read_review(root: str | Path, receipt_rel: str = RECEIPT_REL) -> dict | None:
-    state = inspect_review(root, receipt_rel)
-    return {"state": state["state"], "basis": state["basis"]} \
-        if state["state"] == "REVIEWED" else None
 
 
-def read_skip(root: str | Path, skip_rel: str = SKIP_REL) -> dict | None:
-    state = inspect_skip(root, skip_rel)
-    return {"state": state["state"], "basis": state["basis"]} \
-        if state["state"] == "USER_SKIPPED" else None
 
 
 def read_review_state(root: str | Path) -> dict:
@@ -474,8 +466,6 @@ def host_verify_state(request, response, signature):
         return "INVALID"
 
 
-def host_verified(request, response, signature):
-    return host_verify_state(request, response, signature) == "VERIFIED"
 
 
 EVIDENCE_DIR_REL = "task/reviews/prompt-review-calls"

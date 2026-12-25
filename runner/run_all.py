@@ -64,6 +64,7 @@ def _early_project_root(argv):
 
 BASE = Path(os.environ.get("H3AV_PROJECT_ROOT") or _early_project_root(sys.argv)
             or Path(__file__).resolve().parent).expanduser().resolve()
+SKILLPACK_ROOT = Path(__file__).resolve().parents[1]
 STATE_FILE = BASE / ".run_state.json"
 # Generation-time director intent provenance, stamped into .run_state.json so
 # film review can distinguish "intent used at generation" from "current master".
@@ -123,6 +124,10 @@ def _atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8",
                 os.unlink(tmp_name)
         except OSError:
             pass
+
+
+def _write_json_atomic(path: Path, data, *, indent: int = 2, default=None) -> None:
+    _atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=indent, default=default) + "\n")
 
 
 def _task_update(**fields) -> None:
@@ -210,10 +215,7 @@ def _wait_for_control() -> None:
 
 # ---- Generation environment: resolve centrally, never install in Runner ----
 def bootstrap_environment() -> None:
-    source = _runner_source()
-    if source is None:
-        fail("缺少 Skillpack，不能解析生成环境。")
-    root = source.parents[1]
+    root = SKILLPACK_ROOT
     sys.path.insert(0, str(root / "tools"))
     import runtime_paths
     state = runtime_paths.execution_environment(BASE, root=root, prepare=False)
@@ -569,83 +571,16 @@ def record_input_file_deps(deps: dict, paths) -> None:
         deps[key] = sha256_file(path)
 
 
-# 工程目录里往往放一份 run_all.py 拷贝。拷贝一旦过期，能力口径、预检规则、
-# 测试结论全是旧的（本轮就踩到过：旧副本把两条参考悄悄拼成一条）。
-# 仓库源的位置一律运行时推算，绝不写死本机路径（否则工程分发到别的机器后
-# 漂移检测永久失效，且把安装者路径泄露进每个工程）：
-#   1. H3_RUNNER_SOURCE 显式指定（最高优先）
-#   2. H3_SKILLPACK_ROOT/runner/run_all.py（launcher 与一键启动都设了这个变量）
-#   3. BASE/runner/run_all.py（某些布局把仓库根当工程根）
-# 都找不到就返回 None，check_runner_drift 跳过——不报错、不假装检查过。
-def _runner_source() -> Path | None:
-    explicit = os.environ.get("H3_RUNNER_SOURCE")
-    if explicit:
-        p = Path(explicit).expanduser()
-        return p if p.is_file() else None
-    root = os.environ.get("H3_SKILLPACK_ROOT")
-    if root:
-        p = Path(root).expanduser() / "runner" / "run_all.py"
-        if p.is_file():
-            return p
-    try:
-        hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
-    except (OSError, ValueError):
-        hint = None
-    if hint:
-        p = Path(hint).expanduser() / "runner" / "run_all.py"
-        if p.is_file():
-            return p
-    p = BASE / "runner" / "run_all.py"
-    return p if p.is_file() else None
-
-
 def _asset_resolver_mod():
     """Load the shared asset resolver from the Skillpack (same authority as Build)."""
+    tools_dir = str(SKILLPACK_ROOT / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
     try:
         import asset_resolver
         return asset_resolver
     except ImportError:
-        pass
-    roots = []
-    if os.environ.get("H3_SKILLPACK_ROOT"):
-        roots.append(Path(os.environ["H3_SKILLPACK_ROOT"]).expanduser())
-    try:
-        hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
-        if hint:
-            roots.append(Path(hint).expanduser())
-    except (OSError, ValueError):
-        pass
-    roots.append(Path(__file__).resolve().parents[1])
-    for root in roots:
-        if (root / "tools" / "asset_resolver.py").is_file():
-            sys.path.insert(0, str(root / "tools"))
-            try:
-                import asset_resolver
-                return asset_resolver
-            except ImportError:
-                continue
-    return None
-
-
-def check_runner_drift():
-    """本工程的 run_all.py 与仓库源不一致时大声提醒；找不到源（别的机器）就跳过。"""
-    me = Path(__file__).resolve()
-    try:
-        src = _runner_source()
-    except Exception:
-        return
-    if src is None or src.resolve() == me:
-        return
-    try:
-        same = sha256_file(me) == sha256_file(src)
-    except Exception:
-        return
-    if not same:
-        log("WARN 本工程的 run_all.py 与仓库 Runner 不一致（旧副本）——"
-            "能力口径/预检规则可能是旧的，结论不可信。")
-        log(f"      本工程：{me}")
-        log(f"      仓库源：{src}")
-        log(f"      同步：copy \"{src}\" \"{me}\"")
+        return None
 
 
 def load_workflow(path):
@@ -690,12 +625,11 @@ def frames_from_seconds(seconds, fps, transform="seconds_to_frames_17k5"):
 # CF 参考视频上限：单条不能超过 12 秒（超过就吃显存且模型只吃有效窗口）。
 # Tela 的 long guide 不套这个上限：窗口化路线由 prepare_guide(max_seconds=None) 处理。
 CF_MAX_GUIDE_SECONDS = 12.0
-MAX_GUIDE_SECONDS = CF_MAX_GUIDE_SECONDS      # 兼容旧调用点；新代码按引擎分流
 TELA_GUIDE_POLICY = "long_video"
 
 
 def max_guide_frames(fps=24):
-    total = int(round(MAX_GUIDE_SECONDS * float(fps)))
+    total = int(round(CF_MAX_GUIDE_SECONDS * float(fps)))
     return max(5, ((total - 5) // 17) * 17 + 5)
 
 
@@ -1505,7 +1439,7 @@ def discover_base_url(cli_url, interactive=True, project_server=None):
             fail("输入的地址连通性测试失败：" + chosen)
     policy.update({"base_url": chosen, "auto_discovery": True, "interactive_fallback": True})
     try:
-        POLICY_FILE.write_text(json.dumps(policy, ensure_ascii=False, indent=1), encoding="utf-8")
+        _write_json_atomic(POLICY_FILE, policy, indent=1)
     except Exception as e:
         log(f"（地址保存失败，不影响本次执行）：{e}")
     return chosen, ComfyClient(chosen)
@@ -1914,9 +1848,9 @@ def cf_check_guide(label, path, seconds, pre):
         dur = n / 24.0
         if dur < 2:
             pre.append(f"{label}：引导视频 {n} 帧（约 {dur:.1f}s）太短——H3 参考视频至少要 2 s：{path}")
-        elif dur > MAX_GUIDE_SECONDS:
-            pre.append(f"{label}：引导视频 {n} 帧（约 {dur:.1f}s）超过单条 {MAX_GUIDE_SECONDS:g}s 上限——"
-                       f"先剪到 ≤{MAX_GUIDE_SECONDS:g}s 再用（Runner 不自动截断）：{path}")
+        elif dur > CF_MAX_GUIDE_SECONDS:
+            pre.append(f"{label}：引导视频 {n} 帧（约 {dur:.1f}s）超过单条 {CF_MAX_GUIDE_SECONDS:g}s 上限——"
+                       f"先剪到 ≤{CF_MAX_GUIDE_SECONDS:g}s 再用（Runner 不自动截断）：{path}")
         if n < 5:
             pre.append(f"{label}：引导视频只有 {n} 帧，H3 参考视频至少要 5 帧（约 0.2 s）")
 
@@ -2745,14 +2679,6 @@ def _guard_delivery_audio_cut(src: Path, cut_seconds: float, label: str) -> None
         )
 
 
-def trim_delivery_video(src: Path, plan: dict) -> Path:
-    src = Path(src)
-    out = src.with_name(f"{src.stem}_trim{src.suffix or '.mp4'}")
-    frames, fps = int(plan["frames"]), int(plan["fps"])
-    _guard_delivery_audio_cut(Path(src), frames / fps, "成片")
-    _trim_video_to_frames(src, out, frames, fps)
-    log(f"交付裁切完成：{src.name} → {out.name}（{frames} 帧 / {frames / fps:g}s @ {fps}fps；生成 {plan['source_frames']} 帧）")
-    return out
 
 
 def trim_delivery_segments(outputs, plan: dict, workdir: Path) -> list[Path]:
@@ -3468,11 +3394,6 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
             pass
 
 
-def merge_guide_videos(paths, out, *, fps=24, width=None, height=None, drop_audio=False):
-    """兼容旧名：多段参考拼一条。等价于 `prepare_guide(..., frames=None)`。"""
-    return prepare_guide(paths, out, fps=fps, width=width, height=height, drop_audio=drop_audio)
-
-
 def tela_guide_binding_count(mode, count, capacity, version):
     """Resolve real guide topology. Never downgrade requested slots to concat."""
     if count < 1:
@@ -3513,24 +3434,9 @@ def subtitle_enabled(cfg: dict) -> bool:
 
 def _probe_video_meta(path) -> dict:
     """→ {duration, width, height}；读不到的项为 None。"""
-    fp = shutil.which("ffprobe")
-    if not fp:
-        return {"duration": None, "width": None, "height": None}
-    r = subprocess.run(
-        [fp, "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "stream=width,height:format=duration",
-         "-of", "json", str(path)], capture_output=True, text=True)
-    out = {"duration": None, "width": None, "height": None}
-    try:
-        doc = json.loads(r.stdout or "{}")
-        st = (doc.get("streams") or [{}])[0]
-        out["width"] = int(st["width"]) if st.get("width") else None
-        out["height"] = int(st["height"]) if st.get("height") else None
-        dur = (doc.get("format") or {}).get("duration")
-        out["duration"] = float(dur) if dur is not None else None
-    except (ValueError, TypeError, IndexError, AttributeError, KeyError):
-        pass
-    return out
+    streams, duration = _merge_streams(path)
+    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    return {"duration": duration, "width": video.get("width"), "height": video.get("height")}
 
 
 def _fmt_srt_time(seconds: float) -> str:
@@ -4593,12 +4499,6 @@ def _scene_design_binding(key):
         project = json.loads(project_path.read_text(encoding="utf-8-sig"))
         if not isinstance(project, dict):
             return None, "project.json 必须为对象"
-        tools_dir = BASE / "tools"
-        if str(tools_dir) not in sys.path:
-            sys.path.insert(0, str(tools_dir))
-        repo_tools = Path(__file__).resolve().parents[1] / "tools"
-        if str(repo_tools) not in sys.path:
-            sys.path.insert(0, str(repo_tools))
         import design_binding
         route = project.get("mode") or project.get("route")
         digest, _ = design_binding.job_design_digest(
@@ -5117,20 +5017,6 @@ def dep_segment_id(ref):
     return m.group(1) if m else None
 
 
-def extract_last_frame(src, dst):
-    """取视频末帧落成 PNG（CF 的 AddGuide 需要一个 IMAGE 文件，不是视频）。"""
-    ff = shutil.which("ffmpeg")
-    if not ff:
-        fail("续接需要 ffmpeg 提取上一段的末帧，但 PATH 里没有 ffmpeg")
-    dst = Path(dst)
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst.with_name(f".{dst.stem}.{os.getpid()}.tmp.png")
-    r = subprocess.run([ff, "-v", "error", "-y", "-sseof", "-1", "-i", str(src),
-                        "-update", "1", str(tmp)], capture_output=True, text=True)
-    if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size < 512:
-        fail(f"提取续接末帧失败：{src}：{(r.stderr or '')[-600:]}")
-    os.replace(tmp, dst)
-    return dst.name
 
 
 def res_signature():
@@ -5326,7 +5212,7 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
         if (BASE / "parameter-snapshot.json").is_file() else None,
     }
     path = d / "run.json"
-    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_json_atomic(path, manifest)
     return path
 
 
@@ -5719,21 +5605,10 @@ def _engine_permit_gate(engine: str, project: Path, *, skillpack_root: Path | No
     if not (project / "engine-policy.json").is_file():
         return
     import importlib.util as _ilu
-    roots = [skillpack_root] if skillpack_root is not None else []
-    env_root = os.environ.get("H3_SKILLPACK_ROOT")
-    if env_root:
-        roots.append(Path(env_root).expanduser())
-    roots += [BASE, BASE.parent, Path(__file__).resolve().parent,
-              Path(__file__).resolve().parents[0]]
-    gate_file = None
-    for r in roots:
-        cand = r / "tools" / "engine_retire_gate.py"
-        if cand.is_file():
-            gate_file = cand
-            break
-    if gate_file is None:
-        fail("工程声明了 engine-policy.json，但本机找不到 tools/engine_retire_gate.py，"
-             "无法确认执行许可；请设置 H3_SKILLPACK_ROOT 指向 Skillpack 根目录")
+    gate_file = (skillpack_root or SKILLPACK_ROOT) / "tools" / "engine_retire_gate.py"
+    if not gate_file.is_file():
+        fail("工程声明了 engine-policy.json，但找不到 tools/engine_retire_gate.py，"
+             "无法确认执行许可")
     spec = _ilu.spec_from_file_location("_h3av_engine_retire_gate", gate_file)
     mod = _ilu.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -5765,12 +5640,10 @@ def validate_engine_lock(cfg: dict, requested: str = "") -> tuple[str, list[str]
 
 
 def _load_tela_upscale():
-    """官方超分模块：仓库运行时在 ../tools，任务运行时在 ./tools。"""
-    for cand in (BASE / "tools", BASE.parent / "tools"):
-        if (cand / "tela_upscale.py").is_file():
-            if str(cand) not in sys.path:
-                sys.path.insert(0, str(cand))
-            break
+    """官方超分模块与 Runner 同属 Skillpack tools。"""
+    tools_dir = str(SKILLPACK_ROOT / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
     try:
         import tela_upscale  # type: ignore
     except Exception as exc:  # noqa: BLE001
@@ -5858,21 +5731,14 @@ def write_last_run(cfg: dict, defaults: dict, size, engine: str,
         doc["delivery"] = dict(delivery_scope(cfg, plan["jobs"]), status="pending")
     task = BASE / "task"
     task.mkdir(parents=True, exist_ok=True)
-    _atomic_write_text(task / "last-run.json",
-                       json.dumps(doc, ensure_ascii=False, indent=2, default=str))
+    _write_json_atomic(task / "last-run.json", doc, default=str)
 
 
 def verify_skill_preflight():
     managed = ("project.manifest.json", "task/reading-receipt.json", "task/capability-requests.json")
     if not any((BASE / name).is_file() for name in managed):
         return
-    marker = Path.home() / ".dsh/skills/h3-autovideo-skillpack/SKILLPACK_ROOT"
-    if not os.environ.get("H3_SKILLPACK_ROOT") and marker.is_file():
-        os.environ["H3_SKILLPACK_ROOT"] = marker.read_text(encoding="utf-8").strip()
-    source = _runner_source()
-    if source is None:
-        fail("缺少 Skillpack，无法复核工程。请设置 H3_SKILLPACK_ROOT 或使用 h3av run。")
-    root = source.parents[1]
+    root = SKILLPACK_ROOT
     os.environ["H3_SKILLPACK_ROOT"] = str(root)
     tools_dir = str(root / "tools")
     if tools_dir not in sys.path:
@@ -6027,7 +5893,6 @@ def resolve_execution_plan(cfg, policy, args):
 def main():
     global cfg_defaults
     _task_update(phase="preflight")
-    check_runner_drift()
     args = runner_parser().parse_args()
     cfg = load_json(args.config)
     # execution-policy 是运行期事实（Tela 通道、窗口参数、ComfyUI 输入目录），
@@ -6055,13 +5920,10 @@ def main():
     # All current video runs need scope, stage sources and actual execution evidence,
     # including direct invocation of the project-local Runner.
     try:
-        root_hint = os.environ.get("H3_SKILLPACK_ROOT")
-        if not root_hint:
-            root_hint = json.loads((BASE / "task/build-config.json").read_text(encoding="utf-8-sig")).get("skillpack_root")
-        if not root_hint:
-            raise ValueError("set H3_SKILLPACK_ROOT to the current Skillpack root")
-        repo = Path(root_hint).expanduser().resolve()
-        sys.path.insert(0, str(repo / "tools"))
+        repo = SKILLPACK_ROOT
+        tools_dir = str(repo / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
         _engine_permit_gate(engine, BASE, skillpack_root=repo)
         import reading_receipt as reading
         import capability_decision as cd
@@ -6352,8 +6214,8 @@ def main():
                         or cfg.get("guide_mode") or "single")
             if gmode not in ("concat", "slots"):
                 pre.append(f"视频段 {sc['id']}：配了 {len(vids)} 条参考视频，但单条参考只允许 1 条"
-                           f"（≤{MAX_GUIDE_SECONDS:g} s）——只留 1 条、拆成多段，或显式设 "
-                           f"guide_mode=\"concat\"（合计 ≤{MAX_GUIDE_SECONDS:g} s）")
+                           f"（≤{CF_MAX_GUIDE_SECONDS:g} s）——只留 1 条、拆成多段，或显式设 "
+                           f"guide_mode=\"concat\"（合计 ≤{CF_MAX_GUIDE_SECONDS:g} s）")
     if engine != "tela":
         # CF 侧引导视频：媒体约束 + 工作流到底接了几条 ref_videos 槽（autogrow 不连线就不存在）
         for sc in scenes:
@@ -7111,14 +6973,14 @@ def main():
                              f"按当前约束只允许 1 条；只留 1 条，或把段拆成多个单 guide 段")
                     if gmode != "concat":
                         fail(f"视频段 {sid}：配了 {len(extra_vids)} 条参考视频，但单条参考只允许 1 条"
-                             f"（≤{MAX_GUIDE_SECONDS:g} s）。二选一：只留 1 条；或拆成多段各配 1 条。"
+                             f"（≤{CF_MAX_GUIDE_SECONDS:g} s）。二选一：只留 1 条；或拆成多段各配 1 条。"
                              f"要把同一动作的连续片段拼成 1 条时，显式设 guide_mode=\"concat\""
-                             f"（合计 ≤{MAX_GUIDE_SECONDS:g} s）")
+                             f"（合计 ≤{CF_MAX_GUIDE_SECONDS:g} s）")
                     total = guide_total_seconds(extra_vids)
-                    if total is None or total > MAX_GUIDE_SECONDS:
+                    if total is None or total > CF_MAX_GUIDE_SECONDS:
                         fail(f"视频段 {sid}：guide_mode=concat 但 {len(extra_vids)} 段参考合计"
                              f"{'读不到时长' if total is None else f'{total:.1f}s'}，"
-                             f"超过单条 {MAX_GUIDE_SECONDS:g} s 上限——先剪短或拆段")
+                             f"超过单条 {CF_MAX_GUIDE_SECONDS:g} s 上限——先剪短或拆段")
                 tela_vids = []
                 gframes = guide_frames(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
                 # CF 侧也先归一（24fps / 本段画布 / 帧数），始终只占 1 个 ref_video 槽。

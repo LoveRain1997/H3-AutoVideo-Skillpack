@@ -824,15 +824,6 @@ def check_layers_enabled() -> bool:
     return os.environ.get("H3_SIGMA_SKIP_LAYERS") != "1"
 
 
-def _control_field(graph: dict, chain: dict) -> str:
-    """API 图上控制节点的布尔字段名（内联 switch / 布尔节点标量 / value）。"""
-    switch_inline = (graph.get(chain["switch_id"], {}).get("inputs") or {}).get("switch")
-    if isinstance(switch_inline, bool):
-        return "switch"
-    ctrl = chain["control_id"]
-    inputs = graph.get(ctrl, {}).get("inputs") or {}
-    return next((k for k, v in inputs.items()
-                 if isinstance(v, bool) and not k.startswith("^")), "value")
 
 
 def verify_propagation(cfg: dict, expected: dict) -> list[str]:

@@ -58,8 +58,6 @@ def seconds_to_ms(seconds) -> int:
     return int(ms.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def ms_to_seconds(ms) -> Decimal:
-    return Decimal(int(ms)) / Decimal(1000)
 
 
 def frame_to_ms(frame, fps) -> int:

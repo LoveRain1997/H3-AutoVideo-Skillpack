@@ -33,13 +33,7 @@ class ShotParse:
     shots: list[Shot] = field(default_factory=list)
     errors: list[dict] = field(default_factory=list)
 
-    @property
-    def first_has_timestamp(self) -> bool:
-        return bool(self.shots and self.shots[0].timestamp_ms is not None)
 
-    @property
-    def later_all_timed(self) -> bool:
-        return all(s.timestamp_ms is not None for s in self.shots[1:])
 
 
 @dataclass
@@ -141,57 +135,3 @@ def parse_subjects(body: str) -> SubjectParse:
     out.undefined_refs = sorted(n for n in out.references if n not in out.definitions)
     out.orphan_defs = sorted(n for n in out.definitions if n not in out.references)
     return out
-
-
-def validate_field_family(body: str, family: str) -> list[dict]:
-    issues: list[dict] = []
-    if family == "ref2va":
-        required = ("subject_definitions", "summary", "retention_analysis",
-                    "detailed_description", "overall_soundscape", "non_diegetic_music")
-        for name in required:
-            if not re.search(rf"^\s*{re.escape(name)}\s*[:：]", body, re.MULTILINE | re.IGNORECASE):
-                issues.append({"code": "E_FIELD_FAMILY_MISSING",
-                               "message": f"ref2va 缺字段段 {name}"})
-    elif family == "three_field":
-        for name in ("subject_definitions", "summary", "detailed_description"):
-            if not re.search(rf"^\s*{re.escape(name)}\s*[:：]", body, re.MULTILINE | re.IGNORECASE):
-                issues.append({"code": "E_FIELD_FAMILY_MISSING",
-                               "message": f"three_field 缺字段段 {name}"})
-    elif family not in ("image_prompt", ""):
-        issues.append({"code": "E_FIELD_FAMILY_UNKNOWN",
-                       "message": f"未知字段族 {family!r}"})
-    return issues
-
-
-def validate_shot_refs(shot_refs, shots: ShotParse) -> list[dict]:
-    issues: list[dict] = []
-    if shot_refs is None:
-        return issues
-    if not isinstance(shot_refs, (list, tuple)):
-        return [{"code": "E_SHOT_REFS_TYPE", "message": "shot_refs 必须是数组"}]
-    if len(shot_refs) != len(shots.shots):
-        issues.append({"code": "E_SHOT_REFS_COUNT",
-                       "message": f"shot_refs={len(shot_refs)} 与 [Shot N]={len(shots.shots)} 不一致"})
-    return issues
-
-
-def validate_voice_bindings(contexts: list[dict]) -> list[dict]:
-    """同一角色在不同 Job 的声线哈希必须一致。"""
-    seen: dict[str, str] = {}
-    issues: list[dict] = []
-    for ctx in contexts or []:
-        if not isinstance(ctx, dict):
-            continue
-        hashes = ctx.get("voice_profile_hashes")
-        if not isinstance(hashes, dict):
-            continue
-        for character_id, digest in hashes.items():
-            if character_id in seen and seen[character_id] != digest:
-                issues.append({
-                    "code": "E_VOICE_HASH_DRIFT",
-                    "message": f"角色 {character_id} 的声线哈希在 Job 间不一致："
-                               f"{seen[character_id]} != {digest}",
-                })
-            else:
-                seen[character_id] = digest
-    return issues

@@ -17,7 +17,6 @@ if str(ROOT / "tools") not in sys.path:
 
 import asset_resolver  # noqa: E402
 import review_coverage  # noqa: E402
-import runtime_sync  # noqa: E402
 import validate_extra_model_paths as vmp  # noqa: E402
 
 

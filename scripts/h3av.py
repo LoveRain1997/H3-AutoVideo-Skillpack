@@ -31,16 +31,15 @@ Commands (phase 2 — 工程与配置管理，规格 P1):
 
 Commands (phase 3 — 项目阶段门禁，2026-12-11 统一入口收束):
   inspect              读取项目、业务路线、当前阶段、产物状态（只读）
-  check                执行当前阶段全部门禁：产物合同 + H3 格式 + 工程骨架
-  build                prompts 门禁通过后调用 task/build.py 编译工程
+  check                执行当前阶段门禁：产物合同 + H3 格式
+  build                prompts 门禁通过后调用共享 templates/build.py 编译工程
   run                  preflight 门禁通过后调用 runner/run_all.py 实际执行
   review write/skip    正式审片回执 / 用户跳过回执
   capability           DICI 能力目录、能力请求校验/解析与盘点（list/check/resolve/audit）
 
   AI / Skill 的阶段交付只走这四条命令：BLOCKED 时每条 ERROR 自带
   Path/Reason/Action，修文件 → 重跑同一命令 → PASS 才算阶段完成。内部
-  检查模块（gate.py / final_format.py / verify_task_scaffold.py /
-  check_deliverables.py）由这里调度，不直接对 AI 暴露。
+  检查模块（gate.py / final_format.py / check_deliverables.py）由这里调度，不直接对 AI 暴露。
 
 Rule: read-only by default. `tela setup ensure --yes` is the only download path inside this
 CLI (官方 Ref2VA 底模); engine-level installers `tools/setup_comfyui.py apply --confirmed`
@@ -2427,12 +2426,12 @@ def cmd_reading(a) -> int:
                     raise ValueError("--changed cannot reset a receipt")
                 print(json.dumps(mod.open_changed(root, route, task_type, a.stage), ensure_ascii=False))
                 return 0
-            readings = [] if a.content else None
+            readings = None
             context = None
             explicit_context = bool(getattr(a, "context", False))
             metadata_only = bool(getattr(a, "metadata_only", False))
             plan = mod.reading_plan(root, route, a.stage)
-            if explicit_context and not metadata_only and not a.content:
+            if explicit_context and not metadata_only:
                 context = mod.stage_context(plan)
             receipt_path = root / mod.RECEIPT_REL
             already = False
@@ -2462,8 +2461,8 @@ def cmd_reading(a) -> int:
                 context["note"] += " 本次另已登记来源版本，仍不证明理解或审核。"
                 payload["stage_context"] = context
                 payload["mode"] = "context"
-            elif metadata_only or a.content:
-                payload["mode"] = "metadata_only" if metadata_only else "content"
+            elif metadata_only:
+                payload["mode"] = "metadata_only"
             elif already and not a.reset:
                 # Recovery path for a stage already registered: never repeat the full packet.
                 stored = previous["stages"].get(a.stage)
@@ -2739,8 +2738,7 @@ def cmd_review(a) -> int:
             root = Path(a.project).resolve()
             route = a.route or gate_detect_route(root)[0]
             try:
-                doc = rr.run_prompt_audit(root, route, timeout=a.timeout,
-                                          include_source_text=a.include_source_text, native_creator=a.native)
+                doc = rr.run_prompt_audit(root, route, timeout=a.timeout, native_creator=a.native)
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
                 state = "UNVERIFIED" if str(exc).startswith("UNVERIFIED:") else "NOT_RUN"
                 print(json.dumps({"status": state, "reason": str(exc),
@@ -2986,7 +2984,7 @@ def main() -> int:
     ab = sub.add_parser("audit-basis", help="只读输出当前审计对象、依据哈希与独立审核覆盖，不签发 PASS")
     _gate_common(ab, routes=(*GATE_ROUTES, "music"))
     ab.set_defaults(fn=cmd_audit_basis)
-    gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式+骨架）")
+    gc = sub.add_parser("check", help="执行当前阶段全部适用的确定性门禁（合同+格式）")
     _gate_common(gc)
     gc.add_argument("--stage", choices=GATE_STAGES + ("retire", "all"), default=None,
                     help="缺省时按产物存在链自动识别；retire 走引擎退役门禁")
@@ -2996,10 +2994,10 @@ def main() -> int:
     gc.add_argument("--changed", action="store_true", help="仅校验相对上次门禁基线发生变化的产物")
     gc.add_argument("--parallel", action="store_true", help="可选：并行执行互相独立的局部文件检查")
     gc.set_defaults(fn=cmd_check)
-    gb = sub.add_parser("build", help="通过 prompts 门禁后编译工程（调用 task/build.py）")
+    gb = sub.add_parser("build", help="通过 prompts 门禁后编译工程（调用共享 templates/build.py）")
     _gate_common(gb)
     gb.add_argument("--preflight-only", action="store_true", help="只验证编译条件")
-    gb.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 task/build.py 的参数")
+    gb.add_argument("extra", nargs=argparse.REMAINDER, help="透传给共享 templates/build.py 的参数")
     gb.set_defaults(fn=cmd_build)
     gcp = sub.add_parser("compile", help="确定性编译派生产物（segment-plan / drama contexts / galgame visual plan）")
     _gate_common(gcp)
@@ -3017,7 +3015,7 @@ def main() -> int:
     prep.add_argument("--prepare-only", action="store_true", help="通过合同后准备项目生成环境，不启动 Runner（启动器使用）")
     gr.add_argument("--detach", action="store_true",
                     help="通过门禁后以系统级独立进程后台运行，立即返回；日志写任务根 run.log，pid 写 run.pid（非交互环境默认开启）")
-    gr.add_argument("--wait", "--no-detach", dest="wait", action="store_true",
+    gr.add_argument("--wait", dest="wait", action="store_true",
                     help="强制前台等待生成完成（交互终端默认；agent/管道默认 --detach）")
     gr.add_argument("extra", nargs=argparse.REMAINDER, help="透传给 run_all.py 的参数（如 --silent）")
     gr.set_defaults(fn=cmd_run)
@@ -3052,7 +3050,6 @@ def main() -> int:
     rdo_context = rdo.add_mutually_exclusive_group()
     rdo_context.add_argument("--changed", action="store_true", help="累计刷新已登记阶段，仅返回变化原文并去重")
     rdo_context.add_argument("--context", action="store_true", help="显式输出限预算阶段正文包（32 KiB 原文）")
-    rdo_context.add_argument("--content", action="store_true", help="兼容：输出全部当前核心正文，不限默认上下文包预算")
     rdo_context.add_argument("--metadata-only", action="store_true", help="仅登记来源身份，不输出正文；非阅读")
     rdo.add_argument("--stage", choices=reading_receipt.STAGES, required=True)
     rdo.add_argument("--reset", action="store_true", help="仅 intake：重登记当前来源合同，不改创作产物")
@@ -3084,8 +3081,6 @@ def main() -> int:
     ra.add_argument("--project", default=".")
     ra.add_argument("--route", choices=("dance", "drama", "motion_transfer"))
     ra.add_argument("--timeout", type=int, default=600)
-    ra.add_argument("--include-source-text", action="store_true",
-                    help="旧参数，提示词艺术审核拒绝附加原始资料")
     ra.add_argument("--native", metavar="CREATOR_SESSION", required=True,
                     help="输出纯文字请求，由宿主从原生独立子代理/会话转回单行 JSON")
     ra.set_defaults(fn=cmd_review)

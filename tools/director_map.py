@@ -809,8 +809,6 @@ def _shot_visual_for_shot(preview, local_shot, shot_id, authoritative):
     }
 
 
-def _dance_preview_for_job(root, project, snapshot, job, scene):
-    return _preview_report(root, project, snapshot, job, scene)
 
 
 def _build_dance_map(root, project, *, project_present=True):

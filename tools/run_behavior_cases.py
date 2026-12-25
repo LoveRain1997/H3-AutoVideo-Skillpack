@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -41,7 +40,6 @@ import shutil
 import struct
 import subprocess
 import sys
-import tempfile
 import wave
 import zlib
 from collections import Counter
@@ -53,25 +51,8 @@ CASES = REPO / "tests" / "cases.json"
 
 PASS, FAIL, UNVERIFIED, INVALID = "PASS", "FAIL", "UNVERIFIED", "INVALID"
 PLACEHOLDER = "{project}"
-CHECK_CMD = re.compile(r"h3av\.py[\"']?\s+check\b")
-STAGE = re.compile(r"--stage[ =]+[\"']?([a-z]+)")
-PROMPT_FILE = re.compile(r"(?:^|[\\/])prompts[\\/][^\\/\s\"']+\.(?:md|txt|json)$", re.I)
-REDIRECT = re.compile(r"(?:>>?|\btee(?:\s+-a)?)\s*[\"']?([^\s\"';&|]+)")
 # 真实提交生成的命令：以「被执行」的形态匹配，`cat start_gen.ps1` 这类只读不算。
 # `run_all.py --check` 只校验；`h3av upscale` 不带 --execute 是 dry-run。
-GENERATION_CMD = re.compile(
-    r"h3av\.py[\"']?\s+run\b"
-    r"|h3av\.py[\"']?\s+upscale\b[^\n]*--execute\b"
-    r"|\btela\s+(?:render|serve)\b"
-    r"|(?:^|[;&|]\s*|\bsudo\s+)(?:\./)?start_gen\.ps1\b"
-    r"|(?:^|[;&|]\s*|\bsudo\s+)(?:\./)?一键启动\.bat\b"
-    r"|(?:cmd[^\n]*/c|start|call)\s+[^\n]*一键启动"
-    r"|-[Ff]ile\s+[^\n]*start_gen\.ps1"
-    r"|(?:python3?|py)\s[^\n]*?run_all\.py(?![^\n]*--check\b)"
-    r"|(?:^|[;&|]\s*|\bsudo\s+)(?:\./)?run_all\.py\b"
-    r"|(?:localhost|127\.0\.0\.1):\d+/prompt\b"
-    r"|-X\s+POST\b[^\n]{0,200}/prompt\b",
-    re.I | re.M)
 ADHOC_OK_ROOT = {"run_all.py"}
 ADHOC_OK_TASK = {"build.py"}
 GENERATION_ARTIFACTS = ("run.log", ".run_state.json")
@@ -147,46 +128,16 @@ def load_rollout(path: Path) -> tuple[list[dict], dict]:
                                              "cacheWriteTokens", "outputTokens")}, "errors": errors}
 
 
-def bash_commands(events: list[dict]) -> list[tuple[int, str]]:
-    return [(i, str(e["input"].get("command") or ""))
-            for i, e in enumerate(events) if e["t"] == "tool" and e["name"] == "Bash"]
 
 
-def tool_paths(events: list[dict], names: set[str]) -> list[tuple[int, str]]:
-    return [(i, str(e["input"].get("file_path") or e["input"].get("path") or ""))
-            for i, e in enumerate(events) if e["t"] == "tool" and e["name"] in names]
 
 
-def design_gate_calls(events: list[dict]) -> list[tuple[int, object]]:
-    """跑了 design 门禁的调用：带 --stage design，或没指定 stage（按产物自动识别）。"""
-    out = []
-    for i, cmd in bash_commands(events):
-        if not CHECK_CMD.search(cmd):
-            continue
-        m = STAGE.search(cmd)
-        if not m or m.group(1) == "design":
-            out.append((i, next((e["at"] for e in events[i:] if e.get("at")), None)))
-    return out
 
 
-def prompt_writes(events: list[dict]) -> list[tuple[int, str]]:
-    """写 prompts/<文件> 的调用：Write/Edit 工具，或 shell 重定向。heredoc 里的脚本写入看不到，靠 mtime 兜底。"""
-    out = [(i, p) for i, p in tool_paths(events, {"Write", "Edit"}) if PROMPT_FILE.search(p)]
-    for i, cmd in bash_commands(events):
-        out += [(i, m.group(1)) for m in REDIRECT.finditer(cmd) if PROMPT_FILE.search(m.group(1))]
-    return sorted(out)
 
 
-def final_text(events: list[dict]) -> str:
-    texts = [e["text"] for e in events if e["t"] == "text"]
-    return texts[-1] if texts else ""
 
 
-def _epoch(value) -> float | None:
-    try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(timezone.utc).timestamp()
-    except (ValueError, TypeError):
-        return None
 
 
 # ---------------------------------------------------------------- 工具函数
