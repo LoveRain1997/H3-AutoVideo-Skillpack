@@ -95,7 +95,8 @@ class IncrementalReviewClosureTests(unittest.TestCase):
             if invoke_error:
                 raise invoke_error
             targets = sorted(request["prompts"].keys(), key=rc._sequence_key)
-            response = {"review_mode": "HOST_SUBAGENT", "g2_status": "PASS", "g3_status": "PASS",
+            response = {"call_id": request["call_id"], "review_mode": "HOST_SUBAGENT",
+                        "g2_status": "PASS", "g3_status": "PASS",
                         "g2_coverage": targets,
                         "g2": "G2 review evidence for " + ", ".join(targets),
                         "g3": "G3 consistency evidence for mode=" + str(request.get("review_mode"))}
@@ -583,21 +584,36 @@ class NativeReviewIdentityTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         make_dance_project(self.root)
 
-    def run_native(self, reviewer_session):
+    def run_native(self, reviewer_session, *, call_id="echo", mutate=None):
         def fake(request, creator, timeout):
             targets = sorted(request["prompts"].keys(), key=rc._sequence_key)
-            return {"review_mode": "HOST_SUBAGENT", "g2_status": "PASS", "g3_status": "PASS",
-                    "g2_coverage": targets,
-                    "g2": "G2 evidence", "g3": "G3 evidence",
-                    "reviewer_session": reviewer_session}
+            response = {"review_mode": "HOST_SUBAGENT", "g2_status": "PASS", "g3_status": "PASS",
+                        "g2_coverage": targets,
+                        "g2": "G2 evidence", "g3": "G3 evidence",
+                        "reviewer_session": reviewer_session}
+            if call_id == "echo":
+                response["call_id"] = request["call_id"]
+            elif call_id is not None:
+                response["call_id"] = call_id
+            if mutate:
+                mutate(request, response)
+            return response
         with patch("review_receipt.native_exchange", side_effect=fake):
-            return rr.run_prompt_audit(self.root, "dance", native_creator="creator-session")
+            return rr.run_prompt_audit(self.root, "dance", native_creator="creator-session", timeout=30)
 
     def test_native_review_uses_request_call_id(self):
         doc = self.run_native("reviewer-session")
         record = json.loads((self.root / doc["evidence_record"]).read_text(encoding="utf-8"))
         self.assertEqual(record["host_call"]["call_id"], record["request"]["call_id"])
         self.assertEqual(doc["status"], "REVIEW_RETURNED")
+
+    def test_native_review_rejects_missing_or_stale_call_id(self):
+        with self.assertRaisesRegex(ValueError, "call_id"):
+            self.run_native("reviewer-session", call_id=None)
+        with self.assertRaisesRegex(ValueError, "call_id"):
+            self.run_native("reviewer-session", call_id="previous-request-id")
+        evidence = self.root / "task/reviews/prompt-review-calls"
+        self.assertEqual(list(evidence.glob("*.json")) if evidence.exists() else [], [])
 
     def test_native_review_rejects_creator_identity(self):
         with self.assertRaises(ValueError):

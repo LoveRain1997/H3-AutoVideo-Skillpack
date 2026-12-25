@@ -183,7 +183,7 @@ non_diegetic_music: N/A"""
         out = binding.compile_prompt_body(body, scene=scene, job=job, rows=rows,
                                           lines_map=lines, profiles=profiles)
         self.assertIn("[Shot 1] She waits.", out)
-        self.assertIn("[Shot 2]\nAt 00:05.000, He turns.", out)
+        self.assertIn("[Shot 2] At 00:05.000, He turns.", out)
         self.assertNotIn("At 00:00.000", out)
         self.assertIn("<Picture 1>", out)
         self.assertIn("<d>[Chinese] 等一下。</d>", out)
@@ -232,6 +232,166 @@ non_diegetic_music: N/A"""
         again = binding.compile_prompt_body(out, scene=scene, job=job, rows=rows,
                                             lines_map=lines, profiles=profiles)
         self.assertEqual(again, out)
+
+    def test_multishot_multiline_output_matches_shared_syntax_parser(self):
+        from h3_rules import drama, syntax
+        scene = {
+            "scene_timeline": {"dialogue_events": []},
+            "shots": [
+                {"shot_id": "SH1", "scene_start": 0, "scene_end": 3.2},
+                {"shot_id": "SH2", "scene_start": 3.2, "scene_end": 5.6},
+                {"shot_id": "SH3", "scene_start": 5.6, "scene_end": 10},
+            ],
+        }
+        job = {"job_id": "S01", "h3_mode": "Ref2VA", "scene_time_range": [0, 10],
+               "duration_seconds": 10, "shot_refs": ["SH1", "SH2", "SH3"]}
+        scene["jobs"] = [job]
+        body = """subject_definitions:
+<Subject 1> — face
+summary: test
+retention_analysis: keep identity
+detailed_description:
+[Shot 1] At 00:00.000, She waits in the doorway.
+[Shot 2] At 00:03.900, He turns toward the desk.
+He keeps one hand on the folder.
+[Shot 3] She looks up.
+The lamp flickers once.
+overall_soundscape: room tone.
+non_diegetic_music: N/A"""
+        out = binding.compile_prompt_body(body, scene=scene, job=job,
+                                          rows=[], lines_map={}, profiles={})
+        self.assertIn("[Shot 1] She waits in the doorway.", out)
+        self.assertIn("[Shot 2] At 00:03.200, He turns toward the desk.", out)
+        self.assertIn("He keeps one hand on the folder.", out)
+        self.assertIn("[Shot 3] At 00:05.600, She looks up.", out)
+        self.assertIn("The lamp flickers once.", out)
+        self.assertEqual(out.count("At 00:03.200"), 1)
+        self.assertNotIn("00:03.900", out)
+        parsed = syntax.parse_shots(syntax.shot_field_text(out))
+        self.assertEqual(parsed.errors, [])
+        self.assertEqual([s.number for s in parsed.shots], [1, 2, 3])
+        self.assertEqual([s.timestamp_ms for s in parsed.shots], [None, 3200, 5600])
+        audit = drama.Audit()
+        drama.audit_shot_syntax(out, job, 10, audit, "job01.md")
+        self.assertEqual(audit.errors, [])
+        again = binding.compile_prompt_body(out, scene=scene, job=job,
+                                            rows=[], lines_map={}, profiles={})
+        self.assertEqual(again, out)
+
+    def test_missing_or_non_increasing_design_time_is_rejected(self):
+        base = {
+            "scene_timeline": {"dialogue_events": []},
+            "jobs": [],
+        }
+        job = {"job_id": "S01", "h3_mode": "Ref2VA", "scene_time_range": [0, 10],
+               "duration_seconds": 10, "shot_refs": ["SH1", "SH2"]}
+        body = """subject_definitions:
+<Subject 1> — face
+summary: test
+retention_analysis: keep identity
+detailed_description:
+[Shot 1] She waits.
+[Shot 2] He turns.
+overall_soundscape: room tone.
+non_diegetic_music: N/A"""
+        missing = dict(base, shots=[
+            {"shot_id": "SH1", "scene_start": 0, "scene_end": 5},
+            {"shot_id": "SH2", "scene_end": 10},
+        ])
+        missing["jobs"] = [job]
+        with self.assertRaisesRegex(ValueError, "no numeric scene_start"):
+            binding.compile_prompt_body(body, scene=missing, job=job)
+        non_increasing = dict(base, shots=[
+            {"shot_id": "SH1", "scene_start": 0, "scene_end": 5},
+            {"shot_id": "SH2", "scene_start": 0, "scene_end": 10},
+        ])
+        non_increasing["jobs"] = [job]
+        with self.assertRaisesRegex(ValueError, "strictly positive and increasing"):
+            binding.compile_prompt_body(body, scene=non_increasing, job=job)
+
+    def test_three_job_project_compilation_passes_syntax_and_is_stable(self):
+        from h3_rules import syntax
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = {
+                "schema_version": "drama-director-plan/v2",
+                "scenes": [{
+                    "scene_id": "SC1",
+                    "shots": [
+                        {"shot_id": "SH1", "scene_start": 0, "scene_end": 4},
+                        {"shot_id": "SH2", "scene_start": 4, "scene_end": 12},
+                        {"shot_id": "SH3", "scene_start": 12, "scene_end": 18},
+                        {"shot_id": "SH4", "scene_start": 18, "scene_end": 24},
+                    ],
+                    "jobs": [
+                        {"job_id": "S01", "h3_mode": "Ref2VA", "scene_time_range": [0, 12],
+                         "duration_seconds": 12, "shot_refs": ["SH1", "SH2"]},
+                        {"job_id": "S02", "h3_mode": "Ref2VA", "scene_time_range": [12, 18],
+                         "duration_seconds": 6, "shot_refs": ["SH3"]},
+                        {"job_id": "S03", "h3_mode": "Ref2VA", "scene_time_range": [18, 24],
+                         "duration_seconds": 6, "shot_refs": ["SH4"]},
+                    ],
+                }],
+            }
+            (root / "task/drama").mkdir(parents=True)
+            (root / "task/drama/drama-plan.json").write_text(
+                json.dumps(plan), encoding="utf-8")
+            (root / "prompts").mkdir()
+            bodies = {
+                "job01.md": """subject_definitions:
+<Subject 1> — face
+summary: job 01
+retention_analysis: keep identity
+detailed_description:
+[Shot 1] She waits.
+[Shot 2] At 00:09.000, He turns.
+He keeps the folder closed.
+overall_soundscape: room tone.
+non_diegetic_music: N/A
+""",
+                "job02.md": """subject_definitions:
+<Subject 1> — face
+summary: job 02
+retention_analysis: keep identity
+detailed_description:
+[Shot 1] At 00:00.000, She listens.
+overall_soundscape: room tone.
+non_diegetic_music: N/A
+""",
+                "job03.md": """subject_definitions:
+<Subject 1> — face
+summary: job 03
+retention_analysis: keep identity
+detailed_description:
+[Shot 1] She looks away.
+overall_soundscape: room tone.
+non_diegetic_music: N/A
+""",
+            }
+            for name, body in bodies.items():
+                (root / "prompts" / name).write_text("## H3 BODY\n" + body, encoding="utf-8")
+            result = binding.compile_project_prompts(root)
+            self.assertEqual(result["jobs"], 3)
+            self.assertEqual(result["changed"], ["S01", "S02"])
+            expected = {
+                "job01.md": ([1, 2], [None, 4000], ["She waits.", "He keeps the folder closed."]),
+                "job02.md": ([1], [None], ["She listens."]),
+                "job03.md": ([1], [None], ["She looks away."]),
+            }
+            for name, (numbers, times, prose) in expected.items():
+                text = (root / "prompts" / name).read_text(encoding="utf-8")
+                body = text.split("## H3 BODY", 1)[1].strip("\n")
+                parsed = syntax.parse_shots(syntax.shot_field_text(body))
+                self.assertEqual(parsed.errors, [], name)
+                self.assertEqual([s.number for s in parsed.shots], numbers, name)
+                self.assertEqual([s.timestamp_ms for s in parsed.shots], times, name)
+                for line in prose:
+                    self.assertIn(line, body, name)
+                if name == "job01.md":
+                    self.assertIn("[Shot 2] At 00:04.000, He turns.", body)
+                    self.assertNotIn("00:09.000", body)
+            second = binding.compile_project_prompts(root)
+            self.assertEqual(second["changed"], [])
 
     def test_compile_project_prompts_preserves_body_marker(self):
         with tempfile.TemporaryDirectory() as tmp:

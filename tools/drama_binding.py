@@ -280,6 +280,13 @@ def _strip_timestamp(text):
     return _TS_PREFIX.sub("", str(text or "")).strip()
 
 
+def _leading_ts_ms(text):
+    match = re.match(r"^[ \t]*At[ \t]+(\d{1,2}):(\d{2})\.(\d{3})\b", str(text or ""))
+    if not match:
+        return None
+    return (int(match.group(1)) * 60 + int(match.group(2))) * 1000 + int(match.group(3))
+
+
 def _compile_shots(body, scene, job):
     detail = _section(body, "detailed_description")
     if detail is None:
@@ -294,49 +301,51 @@ def _compile_shots(body, scene, job):
     if len(headers) != len(shots):
         return body
     start, _end = _job_window(scene, job)
-    cuts = []
-    for n, shot in enumerate(shots):
-        if n == 0:
-            cuts.append(None)
-            continue
+    jid = str(job.get("job_id") or "?")
+    cuts = [(None, None)]
+    previous_ms = 0
+    for n, shot in enumerate(shots[1:], 1):
         scene_start = shot.get("scene_start")
-        if not isinstance(scene_start, (int, float)):
-            return body
+        if not isinstance(scene_start, (int, float)) or isinstance(scene_start, bool):
+            sid = shot.get("shot_id") or f"#{n + 1}"
+            raise ValueError(f"{jid}: shot {sid} has no numeric scene_start; cannot compile shot timecode")
         cut = float(scene_start) - start
-        if cut <= 0:
-            return body
-        cuts.append(_h3_time(cut))
+        cut_ms = int(round(cut * 1000))
+        if cut_ms <= previous_ms:
+            sid = shot.get("shot_id") or f"#{n + 1}"
+            raise ValueError(f"{jid}: shot {sid} cut {cut:.3f}s must be strictly positive and increasing")
+        cuts.append((_h3_time(cut), cut_ms))
+        previous_ms = cut_ms
     out = []
     last = 0
     for n, index in enumerate(headers):
         out.extend(lines[last:index])
         match = re.match(r"^([ \t]*)\[Shot[ \t]+\d+\][ \t]*(.*)$", lines[index])
         lead, rest = match.groups()
-        raw_rest = rest.strip()
-        rest = _strip_timestamp(raw_rest)
+        rest = _strip_timestamp(rest.strip())
         next_header = headers[n + 1] if n + 1 < len(headers) else len(lines)
         follow = lines[index + 1] if index + 1 < next_header else ""
         if n == 0:
             out.append(f"{lead}[Shot 1]" + (f" {rest}" if rest else ""))
             next_index = index + 1
-        elif rest:
-            out.append(f"{lead}[Shot {n + 1}]")
-            out.append(f"At {cuts[n]}, {rest}")
-            next_index = index + 1
-            if follow and _TS_PREFIX.match(follow) and not _TS_PREFIX.match(raw_rest):
+            # A legacy first-shot timestamp on its own line is redundant only when
+            # it is the zero cut and not a timed dialogue/event entry.
+            if (not rest and follow and _leading_ts_ms(follow) == 0
+                    and not re.search(r"<d>|\(S\d+\)", follow)):
                 cleaned = _strip_timestamp(follow)
                 if cleaned:
-                    out.append(cleaned)
+                    out[-1] += f" {cleaned}"
                 next_index = index + 2
-        elif follow and _TS_PREFIX.match(follow):
-            cleaned = _strip_timestamp(follow)
-            out.append(f"{lead}[Shot {n + 1}]")
-            out.append(f"At {cuts[n]}," + (f" {cleaned}" if cleaned else ""))
-            next_index = index + 2
         else:
-            out.append(f"{lead}[Shot {n + 1}]")
-            out.append(f"At {cuts[n]},")
+            cut, cut_ms = cuts[n]
+            desc = rest
             next_index = index + 1
+            # Absorb a separate timestamp line only when it is this shot's own
+            # declared cut. Later timed dialogue events must keep their timecode.
+            if (not desc and follow and _leading_ts_ms(follow) == cut_ms):
+                desc = _strip_timestamp(follow)
+                next_index = index + 2
+            out.append(f"{lead}[Shot {n + 1}] At {cut}," + (f" {desc}" if desc else ""))
         last = next_index
     out.extend(lines[last:])
     return _replace_section(body, "detailed_description", "\n".join(out))

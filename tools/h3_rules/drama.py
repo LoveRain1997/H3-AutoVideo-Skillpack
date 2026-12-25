@@ -34,7 +34,8 @@ if str(_TOOLS_DIR) not in sys.path:
 
 ART_KEYS = ("lighting", "color", "depth", "texture", "mood")
 SHOT = re.compile(r"(?m)^[ \t]*\[Shot\s+(\d+)\]")
-SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
+# Same-line contract: the timestamp belongs to the [Shot N] line, never a following line.
+SHOT_AT = re.compile(r"^[ \t,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
 SECTION_MARK = re.compile(r"(?m)^\s*(subject_definitions|summary|retention_analysis|"
                           r"detailed_description|overall_soundscape|non_diegetic_music|"
                           r"integrated_multimodal_description):")
