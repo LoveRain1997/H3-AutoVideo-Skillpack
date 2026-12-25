@@ -2392,8 +2392,8 @@
     },
     {
       "path": "tests/test_incremental_review_closure.py",
-      "bytes": 34655,
-      "sha256": "8387b65763fe819b3a8b9f3b2c98562eba286bc19dbb7e7582f411919b5bc774"
+      "bytes": 45161,
+      "sha256": "37f864251c8da11a5cfaaaa95956a0c62a21e4d9c34e2a899449d192efe5b4ba"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2697,8 +2697,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 75400,
-      "sha256": "1f02ba285416f2c30e13adc8d75e2fde55194f8b0a89d7bd8b78341ab31154b9"
+      "bytes": 79142,
+      "sha256": "bcf233a2dbea22ffef8f97fa159b768a1c0540a20eb5ac46708dc1b3f6a1b970"
     },
     {
       "path": "tools/compat.py",
