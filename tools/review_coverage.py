@@ -594,6 +594,50 @@ def _artistic_brief(basis, route):
     return _artistic_text(brief)
 
 
+def drama_local_design(plan):
+    """Ordered per-Job authoritative local design slices for drama.
+
+    One projection shared by target dependency fingerprints and review requests:
+    the Scene (without its sibling jobs), the Job itself, and only the dialogue
+    lines and voice profiles referenced by that Scene/Job.  Unreferenced lines or
+    sibling scenes never enter this slice.
+    """
+    lines = {str(row["line_id"]): row for row in plan.get("dialogue_lines") or []
+             if isinstance(row, dict) and row.get("line_id")}
+    profiles = {str(row["voice_id"]): row for row in plan.get("voice_profiles") or []
+                if isinstance(row, dict) and row.get("voice_id")}
+
+    def strings(value):
+        if isinstance(value, dict):
+            for item in value.values():
+                yield from strings(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from strings(item)
+        elif isinstance(value, str):
+            yield value
+
+    rows = []
+    for scene in plan.get("scenes") or []:
+        if not isinstance(scene, dict):
+            continue
+        for job in scene.get("jobs") or []:
+            if not isinstance(job, dict):
+                continue
+            tokens = set(strings(scene)) | set(strings(job))
+            scene_lines = [lines[lid] for lid in sorted(lines) if lid in tokens]
+            profile_ids = {str(row["voice_profile_id"]) for row in scene_lines
+                           if row.get("voice_profile_id")}
+            profile_ids.update(token for token in tokens if token in profiles)
+            rows.append({
+                "scene": {key: value for key, value in scene.items() if key != "jobs"},
+                "job": job,
+                "dialogue_lines": scene_lines,
+                "voice_profiles": [profiles[pid] for pid in sorted(profile_ids) if pid in profiles],
+            })
+    return rows
+
+
 def _design_slices(root, route, targets, required):
     """Deterministically extract per-target director design slices from existing masters.
 
@@ -607,46 +651,12 @@ def _design_slices(root, route, targets, required):
     result = {}
     if route == "drama":
         plan = _json_doc(root, "task/drama/drama-plan.json") or {}
-        index = 0
-        for scene in plan.get("scenes") or []:
-            if not isinstance(scene, dict):
+        locals_ = drama_local_design(plan) if isinstance(plan, dict) else []
+        for target, local in zip(ordered, locals_):
+            if target not in wanted:
                 continue
-            beats = {str(b.get("beat_id")): b for b in scene.get("beats") or []
-                     if isinstance(b, dict) and b.get("beat_id")}
-            shots = {str(s.get("shot_id")): s for s in scene.get("shots") or []
-                     if isinstance(s, dict) and s.get("shot_id")}
-            for job in scene.get("jobs") or []:
-                if not isinstance(job, dict):
-                    continue
-                target = ordered[index] if index < len(ordered) else None
-                index += 1
-                if target not in wanted:
-                    continue
-                slice_doc = {
-                    "target": target,
-                    "job_id": job.get("job_id"),
-                    "scene_id": scene.get("scene_id"),
-                    "scene_time_range": job.get("scene_time_range"),
-                    "duration_seconds": job.get("duration_seconds"),
-                    "h3_mode": job.get("h3_mode"),
-                    "render_strategy": job.get("render_strategy"),
-                    "continuity_mode": job.get("continuity_mode"),
-                    "dramatic_change": scene.get("dramatic_change"),
-                    "audience_state": scene.get("audience_state"),
-                    "starting_state": scene.get("starting_state"),
-                    "ending_state": scene.get("ending_state"),
-                    "art_direction": scene.get("art_direction"),
-                    "beats": [beats[str(ref)] for ref in job.get("beat_refs") or []
-                              if str(ref) in beats],
-                    "shots": [shots[str(ref)] for ref in job.get("shot_refs") or []
-                              if str(ref) in shots],
-                    "handoff_in": job.get("handoff_in"),
-                    "handoff_out": job.get("handoff_out"),
-                    "entry_preparation": job.get("entry_preparation"),
-                    "reference_ids": job.get("reference_ids"),
-                }
-                result[target] = {k: _artistic_text(v) for k, v in slice_doc.items()
-                                  if v not in (None, "", [], {})}
+            result[target] = {k: _artistic_text(v) for k, v in local.items()
+                              if v not in (None, "", [], {})}
     elif route == "dance":
         storyboard = _json_doc(root, "task/storyboard.json") or {}
         composition = _json_doc(root, "task/dance-composition.json") or {}
