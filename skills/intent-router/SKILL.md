@@ -20,7 +20,7 @@ description: Identify the user's intended deliverable and select story developme
 | 舞蹈、已有音乐或歌词驱动编舞、卡点或无音乐的正向编舞 | dance → dance-director 依据全曲与素材统一编舞和摄影 |
 | 小说只改编剧本 | story-developer 交付完整剧本即停，不进入视频工程 |
 | 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → drama-director 统一整集设计，原文事实与选角按需查 novel-to-assets |
-| 参考视频反推、复刻动作、换人或动作迁移 | motion_transfer → video-reverse：全部源视频逐个分析、联合分析、统一迁移方案，再编译全部提示词 |
+| 参考视频反推、动作迁移、换人替换，或翻拍/重制 | motion_transfer → video-reverse：先判「动作迁移 vs 翻拍」——原动作/分镜/剪辑不改、只换人换景走 §6B 固定动作迁移模板；要改动作/表情/分镜/剪辑走逐镜翻拍提示词规范。全部源视频逐个分析、联合分析后再编译提示词 |
 | 原创/翻拍的统一专业分镜线稿 | storyboard-lineart：原创依导演 Shot Timeline，翻拍先真实抽帧再转线稿；默认 960×540，只读画布审核；正式线稿默认按 Shot 绑定为 H3 `camera_composition` 镜头/站位软参考 |
 | 仅定妆/场景/道具图片或图片分析 | image_only → asset-art-director 或只分析，按交付目标停止 |
 | 视觉小说、可点击分支、互动阅读、存档 | galgame → galgame-director / runtime，独立 galgame.json 与 launcher |

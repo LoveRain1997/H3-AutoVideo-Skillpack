@@ -5,7 +5,9 @@
 ## 5. 分段规则（按已锁定引擎的上限）
 
 - 段长按 `project.json.engine` 写：CF 当前打包工作流每段 **≤15 秒**；Tela `single_pass` **≤651 帧（约 27.1 秒）**，更长自动走 `windowed_long_video` 并在段级带 `window_plan`。超长按乐句/动作变化/气口切，不为方便等分；不强制固定段数。
-- 每段**自包含**：重复参考层级、角色定义、外观/环境锁、相机规则；写明开场身体状态与朝向、第一个动作如何起、本段完整动作序列、结尾状态/hand-off。禁止只写「continues from previous」。
+- 每段**自包含**：重复参考层级、角色定义、外观/环境锁、相机规则；禁止只写「continues from previous」。
+  - **动作迁移**：写明本段沿用 `<Video 1>` 的源时间窗、角色映射、环境来源与结尾 hand-off；普通迁移不强制复述完整动作序列或逐拍时间轴。仅复杂多人映射、特殊动作纠偏、段间承接或实际失败返修时展开 `CHOREOGRAPHY — SOURCE TIMING`。
+  - **翻拍**：按 `h3-multimodal-prompt` 逐镜创作规范写清每镜时间码、目标动作、表情、机位、切镜与修改；逐镜详细程度是翻拍的控制核心，不压缩为「沿用源视频」。
 - 段间 continuity：记录 N 段末状态与 N+1 段初状态，用局部动作锚点（抬手/转肩/踏脚/袖摆）桥接。动作迁移（有 `<Video 1>`）的桥接只使用源片已有的机位与切镜；原创编舞分段生成的入段模式与转场运镜见 `h3-multimodal-prompt` §6.1（单一权威，此处不重复）。
 - 末段复现源片真实结尾，包括不对称差异，不替换成通用同步 pose。
 
@@ -21,11 +23,10 @@
    - 硬约束：每段不超过已锁定引擎的单窗上限。ComfyUI ≤15 秒；Tela `single_pass` ≤651 帧（约 27.125 秒），更长时按 `windowed_long_video` 的 `17j+5` 窗口网格切，不按 15 秒硬切；从段起点向后取**最后一个**落在安全区内的候选点；
    - 降级诚实标注：候选点不足时等分硬切，交付物必须记录 `method=fixed-cap(无场景点，降级硬切)`。
 2. **分段切片**：按切点物理切片（`ffmpeg -ss <start> -to <end> -i`），每段切片可作为该段的
-   `<Video 1>`（动作参考）；登记每段的源时间窗口与 SHA-256。翻拍任务不默认全程强绑切片：源切片可作该段 `<Video 1>`，也可仅作回查证据，由导演按镜头风险选择直接引导、目标人物关键帧重绘、线稿/提示词独立重建或混合；独立生成的镜头仍需覆盖同一源时间窗与段间交接（见 `source-evidence.md`「翻拍与动作迁移」）。
+   `<Video 1>`（动作参考）；登记每段的源时间窗口与 SHA-256。若项目目标是翻拍（要改动作、表情、分镜或剪辑），转到 `h3-multimodal-prompt` 逐镜创作规范，不按本 5A 动作迁移流程；源切片只作回查证据或个别镜头参考，不默认全程绑定 `<Video 1>`，独立生成的镜头仍需覆盖同一源时间窗与段间交接（见 `source-evidence.md`「翻拍与动作迁移」）。
 3. **分段反推**：整片一次五通道取证 + 事实三态；**逐段细化**动作因果链与末态/初态；
    段内时钟从 00:00 重算，引用源时间窗口必须与切点对应。
-4. **逐段定制提示词**：每段独立 Ref2VA 结构块；`<Video 1>` = 该段源切片；段间 hand-off
-   按 §5 continuity 规则记录（局部动作锚点桥接，只用源片已有机位与切镜）。
+4. **逐段生成提示词**：动作迁移沿用 §6B 已调试结构块与 §4B 权责措辞；`<Video 1>` = 该段源切片；普通迁移不要求重写完整动作时间轴，仅按 §5 的触发条件展开 `CHOREOGRAPHY`；段间 hand-off 按 §5 continuity 规则记录（局部动作锚点桥接，只用源片已有机位与切镜）。若目标是翻拍（改动作、分镜或剪辑），不沿用此动作迁移模板，改走 `h3-multimodal-prompt` 逐镜规范。
 5. **批量迁移映射**：build-config 场景从切割清单生成；每段 `video_input` 映射到工作流的
    ref_video 加载节点（如 `VHS_LoadVideo`），`video_ref` = 该段源切片路径；Runner 逐段
    提交构成视频流批量迁移。
@@ -34,7 +35,9 @@
 
 ## 6. H3 提示词结构（官方字段）
 
-动作迁移（换角色/多人）走 **Ref2VA**，用六段字段族（h3-multimodal-prompt §2）：
+本节与 §6B 是**严格动作迁移**（原动作/镜头/剪辑不改，只换人物、背景或风格）的 H3 结构；翻拍使用 `h3-multimodal-prompt` 逐镜创作规范，不套 §6B 的“100% 复现、禁止增删”语义。
+
+动作迁移（换角色/多人、保留原动作）走 **Ref2VA**，用六段字段族（h3-multimodal-prompt §2）：
 ```text
 subject_definitions:
 <Subject 1>: [由 <Picture 1> 锚定的身份与外观；必要时只补图中可见的短正向锚点，不重设计]
@@ -49,7 +52,7 @@ detailed_description:
 REFERENCE AUTHORITY: [每个 Picture/Video/Audio 控什么]
 CHARACTER MAPPING: [左右/姓名映射，身份永不交换]
 APPEARANCE AND ENVIRONMENT LOCK: [从图锁什么、不从视频继承什么；高风险镜头可补目标图可见的正向身份锚点]
-CHOREOGRAPHY — SOURCE TIMING [START–END]: [带时间戳、分 performer 的动作链+mechanics+duet 关系]
+CHOREOGRAPHY — SOURCE TIMING [START–END]: [按需：普通迁移写沿用 <Video 1> 对应时间窗的动作/节奏；仅复杂多人、动作纠偏、段间承接或返修时展开逐拍动作链+mechanics]
 CAMERA: [只写源支持的]
 SEGMENT ENDING / TRANSITION: [具体结束状态与 handoff]
 overall_soundscape: [...]
@@ -61,7 +64,9 @@ non_diegetic_music: [...]
 - 不发明 `negative_prompt` 等非官方字段；K/D 编号只进中文拆解，不进 H3 正文。
 - 单图身份参考与源视频内容相近时可简洁声明权责；当 `<Video 1>` 含不同人物或出现特写/鱼眼/剪影/黑底等高竞争镜头时，允许在 `subject_definitions` 或对应 Shot/段尾写基于目标图已可见特征的短正向身份锚点，并按需局部强化高风险镜头；不强制每段重述，也不靠无限堆词解决持续漂移——先改参考或镜头策略。
 
-## 6B. 动作迁移 H3 结构块（把 §4B 三要点落到官方字段）
+## 6B. 严格动作迁移 H3 结构块（把 §4B 三要点落到官方字段）
+
+适用范围：只用于**严格动作迁移**（原动作/镜头/剪辑不改，只换人物、背景或风格）。保留以下已调试模板与权责措辞；翻拍（要改动作、表情、分镜或剪辑）不套用 §6B，使用 `h3-multimodal-prompt` 逐镜创作规范。`CHOREOGRAPHY — SOURCE TIMING` 普通迁移按需简写/引用源时间窗，仅在复杂多人映射、特殊动作纠偏、段间承接或失败返修时展开逐拍链；其余字段保持模板原意。
 
 在 §6 模板基础上，动作迁移任务把 REFERENCE AUTHORITY 与外观锁写成下面这样（环境来源二选一，删掉不用的那条）。外观默认简洁绑定；存在强竞争或高风险镜头时，按目标参考图已可见特征补短正向身份锚点，不把下面的示例扩成固定模板：
 
@@ -94,7 +99,7 @@ STYLE: [画面风格，如 2D Unity-style render，单独声明]
 
 CHARACTER MAPPING: [源 performer → Subject 映射，转身/交叉/换屏位身份不交换]
 
-CHOREOGRAPHY — SOURCE TIMING [START–END]: [带时间戳、分 performer 的动作链 + mechanics]
+CHOREOGRAPHY — SOURCE TIMING [START–END]: [按需：普通迁移写沿用 <Video 1> 对应时间窗与节奏；仅复杂多人、动作纠偏、段间承接或返修时展开带时间戳、分 performer 的动作链 + mechanics]
 
 CAMERA / CUTS: [仅写源支持的机位、镜头运动、切镜、变焦、构图；物理关系优先，数字仅作辅助锚点]
 
