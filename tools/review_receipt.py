@@ -533,7 +533,9 @@ def native_exchange(request, creator, timeout):
     if not _session_id(creator) or creator == "CREATOR_SESSION":
         raise ValueError("需要真实创作会话 ID")
     print(json.dumps({"status": "AWAIT_HOST_REVIEW", "request": request,
-                      "return": "由宿主原样转交独立评审 JSON，附 call_id、review_mode、reviewer_session"},
+                      "return": "由宿主把本 request 原样交给独立子代理/会话，并在同一标准输入回传单行结果 JSON；"
+                                "结果必须原样带回本请求的 call_id、review_mode、reviewer_session。"
+                                "超时或失败即结束本请求，不把旧响应交给新请求。"},
                      ensure_ascii=False), flush=True)
     import queue
     import threading
@@ -636,8 +638,9 @@ def run_prompt_audit(root, route, *, timeout=600, include_source_text=False, nat
         raise ValueError("unknown host review mode")
     signature = response.get("host_signature")
     returned_call_id = response.get("call_id")
-    if returned_call_id is not None and returned_call_id != call_id:
-        raise ValueError("reviewer call_id does not match the dispatched request")
+    if not isinstance(returned_call_id, str) or returned_call_id != call_id:
+        raise ValueError("reviewer call_id is missing or does not match the dispatched request; "
+                         "stale host replies are not accepted")
     reviewer_session = response.get("reviewer_session")
     if not signature:
         if (not _session_id(reviewer_session)
