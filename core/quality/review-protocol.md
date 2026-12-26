@@ -60,7 +60,7 @@ G2/G3 可以在一次独立审核中同时返回；第一次是完整范围审�
 
 - 舞蹈/短剧进入 `build`/`generate` 时，必须有完整当前覆盖；`prompts`/`design_only` 只做技术与创作职责检查，不因未完成完整生产审核链被阻断。
 - `motion_transfer` 与 `galgame` 保留主导演自检与按需独立审核能力；不默认要求 `task/art-review.md` 或 `task/prompt-audit.md` 作为机器门禁。
-- 最终成片交付遵循 `task/reviews/receipt.json` 的 `acceptance`（或用户明确 `skip.json`）；提示词审核证据不等于成片验收。
+- 最终成片交付遵循 `task/reviews/receipt.json` 的 `acceptance`（短剧须通过，其他路线可由用户明确 `skip.json` 跳过）；提示词审核证据不等于成片验收。
 
 ## 5. 审核入口与命令
 

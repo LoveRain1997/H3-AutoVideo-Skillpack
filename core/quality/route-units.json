@@ -474,12 +474,12 @@
           "owner": "main_window",
           "required_when": "项目声明 series",
           "consumers": [
-            "每集 drama_plan.series_context_ref"
+            "全剧 drama_plan 与独立评审"
           ],
-          "note": "全系列唯一权威；子集用 series_context_ref 引用 path+sha256，圣经改动后受影响集 STALE"
+          "note": "全系列共享，内容变更由审核依据自动识别"
         },
-        "layout": "系列根 project.manifest.json 声明 episode_range 与 episodes[]；每集可以是子项目（parent_project_id 关联）或同一工程内按 manifest 的 episodes[].paths 显式登记的平行目录——检查器按登记路径逐集校验，不猜测",
-        "completion_rule": "系列完成 = 登记范围内每一集的 prompts 数量与该集计划 jobs 数量一致且全部 VALID；不允许单集 VALID 冒充全剧完成"
+        "layout": "一个工程共享资产和 drama-plan，manifest.series 声明 episode_count 和可选 episode_range，scenes[].episode_id 决定集界",
+        "completion_rule": "登记集号连续、集间状态可核对、全量任务通过对应阶段检查。视频交付需总片及全部分集绑定当前成片验收"
       },
       "director": "drama-director"
     },

@@ -137,6 +137,34 @@ def sync_error(line, actions):
         return f"{mode} conflicts with {ref} timing or missing sync_reason"
 
 
+def episode_jobs(plan):
+    """Ordered episode boundaries in the same clock as the compiled Job list."""
+    scenes = plan.get("scenes", [])
+    if not any("episode_id" in sc for sc in scenes):
+        return {}
+    import re
+    groups = {}
+    previous = None
+    for scene in scenes:
+        eid = scene.get("episode_id")
+        if not isinstance(eid, str) or not re.fullmatch(r"EP[0-9]{2,}", eid):
+            raise ValueError("多集母稿每场必须声明 episode_id，例如 EP01")
+        if not scene.get("jobs"):
+            raise ValueError(f"{eid} 缺少生成任务")
+        if previous and previous["episode_id"] != eid:
+            if eid in groups:
+                raise ValueError(f"{eid} 场次必须连续")
+            before = previous["ending_state"].get("continuity")
+            after = scene["starting_state"].get("continuity")
+            if not isinstance(before, dict) or not before or not isinstance(after, dict) or not after:
+                raise ValueError(f"{eid} 跨集缺 ending_state / starting_state 的 continuity")
+            if before != after and not str(scene["starting_state"].get("discontinuity_reason") or "").strip():
+                raise ValueError(f"{eid} 跨集状态冲突，请核对人物知情、造型、站位和道具或说明跳时原因")
+        groups.setdefault(eid, []).extend(j["job_id"] for j in scene["jobs"])
+        previous = scene
+    return groups
+
+
 def timeline_errors(plan):
     errors = []
 
@@ -190,6 +218,8 @@ def timeline_errors(plan):
                     fail(where, f"unknown beat {beat}")
             covered.update(job["shot_refs"])
             overlap = [sh["shot_id"] for sh in scene["shots"] if sh.get("scene_start") is not None and sh.get("scene_end") is not None and sh["scene_start"] < end - 1e-6 and sh["scene_end"] > start + 1e-6]
+            if len(overlap) > 1:
+                fail(where, "一个短剧 Job 只能覆盖一个 Shot，请在切镜处拆分 Job 并重新绑定交接参考")
             if overlap != job["shot_refs"]:
                 fail(where, "G8 shot_refs differ from actual Scene-clock overlap/order")
             for track in ("camera_events", "composition_events"):
@@ -410,7 +440,7 @@ def review_notes(targets, job_id=None):
     for group in targets["shot_returns"]:
         if not job_id or job_id in group["jobs"]:
             notes.append("同主体、景别与机位模式 " + " / ".join(group["shot_ids"])
-                         + "：存在回切组，需核对实际镜头。")
+                         + "：回切时核对前后视线、站位和动作落点；相同构图可保留，说明本次观众能读到的变化或重复意图。")
     return notes
 
 

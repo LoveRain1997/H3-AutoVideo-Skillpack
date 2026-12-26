@@ -157,7 +157,7 @@
 - 同一 `character_id` + 同一 `language` 只能有一个 `voice_kind=base`；出现两个基础 Profile 是错误，不是“两个都可以试试”。
 - 一个角色说中文和英文，可以各有一份 base，但应共享同一个 `voice_family_id`，保留可识别的声音特征。
 - 年龄跳跃、伪装、变声、电话/面具处理，用 `voice_kind=variant` + `variant_of` + `scope`；不能覆盖基础 Profile。
-- 多集项目从 `series_context_ref` 指向的系列权威读取同一 Voice Family；每集只引用/快照，不自由重写一份“相似但不同”的英文描述。
+- 多集项目从共享系列圣经读取同一 Voice Family；每集只引用/快照，不自由重写一份“相似但不同”的英文描述。
 - `profile_version` 记录有意变更；`description_hash` 由工程编译自动填充（`tools/voice_profile_hash.py` 仅作独立检查），不让 AI 手算或单独生成。
 
 ### 1.2 固定声线描述逐字复用
@@ -227,7 +227,7 @@ with controlled anger.
 
 ### 1.5 系列声线族：扩展系列上下文，不另建人物系统
 
-`series_context_ref` 指向的现有系列上下文文件可以增加一段可选的声线族索引，供多集项目共享：
+共享的 `task/common/series-bible.json`可以增加一段可选的声线族索引，供多集项目共享：
 
 ```json
 {
@@ -244,7 +244,7 @@ with controlled anger.
 
 - 这是**声线身份索引**，不是第二套 Character/Canon；人物欲望、关系、弧光仍以故事/系列上下文为准。
 - 0.14.0 **不为 `voice_families` 新增 JSON Schema 或构建器读取逻辑**：它是系列上下文文件里的可选项目级索引，由导演/评审手工核对。缺它不阻断构建，也不能被当成“已校验”。若将来要升级为硬合同，另立 schema 与测试，不让构建器悄悄读一个未声明的文件。
-- 每集 `voice_profiles` 从族里的 base 派生；若本集需要年龄/伪装/设备变体，写 `variant_of` + `scope`，不改 base。
+- 全剧 `voice_profiles` 从族里的 base 派生；若本集需要年龄/伪装/设备变体，写 `variant_of` + `scope`，不改 base。
 - 系列上下文只提供稳定身份，不替本集决定每条台词的 `performance_direction`；本集情绪仍由导演设计。
 - 没有系列上下文时，单集内仍必须遵守“一角色一语言一 base”；不能因为项目只有一集就允许两个基础声线。
 

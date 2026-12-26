@@ -1528,6 +1528,8 @@ def apply_time_budget(cfg: dict, segments: list[dict], source_fields: dict,
     trim_enabled = existing.get("trim_to_target", True)
     if not isinstance(trim_enabled, bool):
         raise GenError("postprocess.trim_to_target 必须是布尔值")
+    if cfg.get("mode") == "drama" and not trim_enabled:
+        raise GenError("短剧交付按导演目标帧裁切，请调整母稿台词或时长并重新构建，不能关闭裁切")
     rows = {}
     # 交付时钟按「累计时间边界」取整：第 i 段的交付帧数 = round(前 i 段累计目标秒数 × fps) − 前 i−1 段累计边界。
     # 舞蹈母带合成（runner merge_music_master）按 cuts_manifest 相邻切点同样累计取整；交付裁切每段

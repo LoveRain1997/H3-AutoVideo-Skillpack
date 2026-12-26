@@ -290,7 +290,9 @@ def build_visual_evidence(video: Path, out_dir: Path, facts: dict,
     fps = float((facts.get("video") or {}).get("fps") or 24)
     duration = float(facts.get("duration_s") or 0)
     total = max(1, int((facts.get("video") or {}).get("frames") or round(duration * fps)))
-    source_frames = [i for i in range(0, total, max(1, int(round(fps))))][:200]
+    source_frames = list(range(0, total, max(1, int(round(fps)))))
+    if (timeline or {}).get("route") != "drama":
+        source_frames = source_frames[:200]
     overview = []
     for chunk_at in range(0, len(source_frames), 9):
         chunk = source_frames[chunk_at:chunk_at + 9]
@@ -910,6 +912,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.project and route == "drama":
         from drama_timeline import project_review_targets
         targets = project_review_targets(Path(a.project))
+        timeline = dict(timeline or {}, route="drama")
     result = review(Path(a.video), Path(a.out), drama_targets=targets,
                     expect_subtitles=a.expect_subtitles, threshold=a.threshold,
                     export_visual_evidence=a.export_visual_evidence, timeline=timeline,

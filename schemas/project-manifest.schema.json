@@ -145,7 +145,7 @@
       "default": "generate"
     },
     "series": {
-      "description": "系列项目登记：根项目声明集数范围与每集位置；子项目用 parent_project_id 关联",
+      "description": "短剧在单一工程声明集数与交付范围，按 drama-plan 的 Scene 集号输出",
       "type": "object",
       "additionalProperties": false,
       "required": [

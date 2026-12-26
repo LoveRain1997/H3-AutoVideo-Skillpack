@@ -233,15 +233,35 @@ def delivery_review_errors(root, review, *, edited=False):
     actual, error = _artifact_hash(root, rel)
     if error or actual != delivery.get("sha256"):
         return ["当前成片缺失或交付摘要已过期"]
+    groups = {}
+    plan_path = root / "task/drama/drama-plan.json"
+    if plan_path.is_file():
+        from drama_timeline import episode_jobs
+        try:
+            groups = episode_jobs(json.loads(plan_path.read_text(encoding="utf-8-sig")))
+        except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+            return [f"分集母稿无法核对：{exc}"]
+    episodes = delivery.get("episodes", [])
+    if not isinstance(episodes, list) or len(episodes) != len(groups):
+        return ["当前运行分集交付不完整"]
+    if edited and groups:
+        return ["分集交付需要按剪辑后时间轴重新核定集界，不能交付剪辑前分集"]
     if edited or review.get("state") != "REVIEWED":
         return []
     receipt, error = _read(root, review["basis"]["receipt_path"])
     if error or not isinstance(receipt, dict):
         return ["成片审核回执无法读取"]
-    if not any(row.get("path") == rel and row.get("artifact_sha256") == actual
-               for row in receipt.get("reviewed_artifacts", [])):
-        return ["当前最终成片未列入实际评审回执；复核后用 review write --artifact " + rel]
-    return []
+    reviewed = {row["path"]: row["artifact_sha256"] for row in receipt.get("reviewed_artifacts", [])}
+    errors = []
+    if reviewed.get(rel) != actual:
+        errors.append("当前最终成片未列入实际评审回执；复核后用 review write --artifact " + rel)
+    for (eid, jobs), row in zip(groups.items(), episodes):
+        path = f"output/{eid}.mp4"
+        if (not isinstance(row, dict) or row.get("episode_id") != eid or row.get("jobs") != jobs
+                or row.get("file") != path or not row.get("sha256")
+                or row["sha256"] != _artifact_hash(root, path)[0] or reviewed.get(path) != row["sha256"]):
+            errors.append(f"{eid} 分集文件、任务或审片回执不匹配，请复核 {path}")
+    return errors
 
 
 def inspect_skip(root: str | Path, skip_rel: str = SKIP_REL) -> dict:

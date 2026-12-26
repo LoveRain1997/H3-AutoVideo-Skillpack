@@ -286,7 +286,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(probe["produce"]["status"], "NEEDS_AUDIO_DESIGN")
             self.assertEqual(plan.read_bytes(), before)
 
-    def test_drama_storyboard_probe_prepares_packets_without_generation(self):
+    def test_drama_storyboard_probe_requests_drawings_without_generation(self):
         import project_cli
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -297,11 +297,11 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             write_json(root / "project.json", project)
             probe = project_cli._drama_storyboard_probe(root)
             self.assertEqual(probe["status"], "ACTION_REQUIRED")
-            self.assertEqual(probe["action"], "WRITE_STILL_PROMPTS")
-            self.assertEqual(probe["stills"], 1)
-            self.assertEqual(probe["missing"], ["S01-shot01.txt"])
+            self.assertEqual(probe["action"], "REPAIR_LINEART")
+            self.assertEqual(probe["stills"], 0)
+            self.assertEqual(probe["missing"][0]["shot_id"], "S01-SH01")
             self.assertFalse((root / "task/storyboard-preview.json").exists())
-            self.assertTrue((Path(probe["draft"]) / "S01-shot01.json").is_file())
+            self.assertFalse((root / "previews").exists())
 
     def test_dance_storyboard_probe_follows_art_direction_policy(self):
         import project_cli
@@ -319,14 +319,15 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertTrue(sp.preview_enforced(root, "dance"))
             probe = project_cli._storyboard_probe(root)
             self.assertEqual(probe["status"], "ACTION_REQUIRED")
-            self.assertEqual(probe["action"], "WRITE_STILL_PROMPTS")
-            self.assertEqual(probe["missing"], ["SEG01-shot01.txt"])
+            self.assertEqual(probe["action"], "REPAIR_LINEART")
+            self.assertEqual(probe["missing"][0]["shot_id"], "SEG01-SH01")
             # explicit declaration stays required; keyframe_shots only selects H3 references
             write_json(art, {"previsualization": {"policy": "required", "reason": "夸张颜艺需要先审关键帧",
                                                  "keyframe_shots": ["SEG01-SH01"]}})
             self.assertEqual(sp.dance_preview_policy(root), "required")
             self.assertTrue(sp.preview_enforced(root, "dance"))
             self.assertEqual(sp.dance_keyframe_shots(root), ["SEG01-SH01"])
+            self.assertEqual(project_cli._storyboard_probe(root)["action"], "REQUIRE_STILL")
             # drama remains unconditional
             self.assertTrue(sp.preview_enforced(root, "drama"))
 
@@ -378,6 +379,9 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         doc["storyboard"] = {"auto": {"action": "WRITE_STILL_PROMPTS"}}
         self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
                          "NEEDS_PROMPT_AUTHORING")
+        doc["storyboard"]["auto"]["action"] = "REPAIR_LINEART"
+        self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
+                         "NEEDS_CREATIVE_DESIGN")
         doc["storyboard"]["auto"]["action"] = "AWAIT_IMAGE_AUTHORIZATION"
         self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
                          "NEEDS_DEPENDENCY")

@@ -83,22 +83,22 @@ class LocalImagePolicyTests(unittest.TestCase):
                 write_png(Path(out_dir) / "still.png", 256, 256, (30, 40 + len(calls), 90))
 
             with mock.patch.object(sp.iea, "render_preview", side_effect=backend):
-                result = sp.preview_stage(root, project, execute=True)
+                result = sp.preview_stage(root, project, source="still", execute=True)
                 self.assertEqual(result["action"], "WRITE_STILL_PROMPTS")
                 self.assertEqual(len(result["missing"]), 2)
                 for name in result["missing"]:
                     (Path(result["draft"]) / name).write_text("Keep <image1> scene and <image2> hero.", encoding="utf8")
-                self.assertEqual(sp.preview_stage(root, project)["action"], "AWAIT_IMAGE_AUTHORIZATION")
+                self.assertEqual(sp.preview_stage(root, project, source="still")["action"], "AWAIT_IMAGE_AUTHORIZATION")
                 self.assertFalse(calls)
-                limited = sp.preview_stage(root, project, execute=True, max_new=1)
+                limited = sp.preview_stage(root, project, source="still", execute=True, max_new=1)
                 self.assertEqual(limited["action"], "CHECK_IMAGE_BUDGET")
                 self.assertFalse(calls)
-                done = sp.preview_stage(root, project, execute=True, max_new=2)
+                done = sp.preview_stage(root, project, source="still", execute=True, max_new=2)
                 self.assertEqual(done["action"], "READY")
                 self.assertEqual(done["new_candidates"], 2)
-                self.assertEqual(sp.preview_stage(root, project)["new_candidates_upper"], 0)
-                self.assertEqual(done["pack"], sp.preview_stage(root, project, execute=True)["pack"])
-                self.assertNotEqual(done["pack"], sp.preview_stage(root, project, execute=True, per_page=1)["pack"])
+                self.assertEqual(sp.preview_stage(root, project, source="still")["new_candidates_upper"], 0)
+                self.assertEqual(done["pack"], sp.preview_stage(root, project, source="still", execute=True)["pack"])
+                self.assertNotEqual(done["pack"], sp.preview_stage(root, project, source="still", execute=True, per_page=1)["pack"])
                 self.assertEqual(len(calls), 2)
                 receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
                 self.assertEqual(receipt["validation"]["status"], "PASS")
@@ -108,7 +108,7 @@ class LocalImagePolicyTests(unittest.TestCase):
                 # Auto-recovery: deleting the gate receipt is repaired from the valid existing pack,
                 # without any new image generation and without fabricating a review record.
                 (root / sp.APPROVED_PATH).unlink()
-                recovered = sp.preview_stage(root, project, execute=True, per_page=1)
+                recovered = sp.preview_stage(root, project, source="still", execute=True, per_page=1)
                 self.assertEqual(recovered["action"], "READY")
                 self.assertEqual(len(calls), 2)
                 receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
@@ -128,7 +128,7 @@ class LocalImagePolicyTests(unittest.TestCase):
                     self.assertIn(code, [i["code"] for i in sp.approved_errors(root)])
                 receipt_path.write_text(original_receipt, encoding="utf-8")
                 project["scenes"][0]["prompt"] = project["scenes"][0]["prompt"].replace("turns", "waves")
-                changed = sp.preview_stage(root, project)
+                changed = sp.preview_stage(root, project, source="still")
                 self.assertIn("S01-shot02.txt", changed["missing"])
                 self.assertEqual(len(calls), 2)
 
@@ -148,7 +148,7 @@ class LocalImagePolicyTests(unittest.TestCase):
             project["scenes"].pop()
             (root / "project.json").write_text(json.dumps(project), encoding="utf-8")
             (root / "task/capability-execution-receipt.json").write_text("{}")
-            draft = sp.preview_stage(root, project)
+            draft = sp.preview_stage(root, project, source="still")
             for name in draft["missing"]:
                 (Path(draft["draft"]) / name).write_text("Keep <image1> scene and <image2> hero.")
             barrier = threading.Barrier(3, timeout=5)
@@ -161,7 +161,7 @@ class LocalImagePolicyTests(unittest.TestCase):
             with mock.patch.object(sp.iea, "render_preview", side_effect=backend), \
                     mock.patch("gate.capability_gate", side_effect=inspect):
                 # Explicitly opt into two submissions: this test proves overlap with the static check.
-                result = sp.preview_stage(root, project, execute=True, workers=2)
+                result = sp.preview_stage(root, project, source="still", execute=True, workers=2)
             self.assertEqual(result["new_candidates"], 2)
             self.assertEqual(result["execution_inputs"]["status"], "PASS")
             self.assertFalse(result["execution_inputs"]["full_preflight"])
@@ -521,7 +521,7 @@ class StoryboardPreviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             project = make_project(root)
-            first = sp.preview_stage(root, project)
+            first = sp.preview_stage(root, project, source="still")
             self.assertEqual(first["action"], "WRITE_STILL_PROMPTS")
             self.assertEqual(first["moment_plan"]["S01-shot01"], ["hero"])
             self.assertEqual(first["moment_plan"]["S01-shot02"], ["exit"])
@@ -541,7 +541,7 @@ class StoryboardPreviewTests(unittest.TestCase):
                 write_png(Path(out_dir) / "still.png", 256, 256, (30, 50, 90))
 
             with mock.patch.object(sp.iea, "render_preview", side_effect=fake_backend):
-                done = sp.preview_stage(root, project, execute=True)
+                done = sp.preview_stage(root, project, source="still", execute=True)
             self.assertEqual(done["action"], "READY")
             self.assertEqual(len(calls), 3)
             run = json.loads((root / "previews/storyboard/production/renders/S02-shot01/"
@@ -1062,6 +1062,126 @@ class LineartStoryboardTests(unittest.TestCase):
         (root / "assets/manifest.json").write_text(
             json.dumps({"schema_version": "asset-manifest/v1", "assets": assets}, ensure_ascii=False), encoding="utf-8")
         return project
+
+    def test_zero_drawings_uses_plan_even_if_prompt_omits_shots(self):
+        import project_cli
+        import subprocess
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            project["scenes"][0]["prompt"] = "detailed_description:\n[Shot 1] Only one.\n"
+            (root / "project.json").write_text(json.dumps(project), encoding="utf-8")
+            (root / "assets/manifest.json").unlink()
+            with mock.patch.object(sp, "prepare", side_effect=AssertionError("unexpected still draft")), \
+                    mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("unexpected render")):
+                for options in ({}, {"source": "auto", "execute": True}, {"source": "lineart"}):
+                    result = sp.preview_stage(root, **options)
+                    self.assertEqual(result["action"], "REPAIR_LINEART")
+                    self.assertEqual(result["stills"], 0)
+                    self.assertEqual([r["shot_id"] for r in result["missing"]],
+                                     ["SC01-SH01", "SC01-SH02", "SC01-SH03"])
+                self.assertEqual(project_cli._storyboard_probe(root)["source"], "storyboard_lineart")
+            proc = subprocess.run([sys.executable, str(REPO / "scripts/h3av.py"), "image",
+                                   "--project", str(root), "preview", "--execute"],
+                                  capture_output=True, encoding="utf-8")
+            self.assertEqual(proc.returncode, 2, proc.stderr + proc.stdout)
+            self.assertEqual(json.loads(proc.stdout)["action"], "REPAIR_LINEART")
+            # project create writes a shell before any actual Jobs have been built.
+            (root / "project.json").write_text('{"mode":"drama","scenes":[]}', encoding="utf-8")
+            self.assertEqual(project_cli._storyboard_probe(root)["missing"], result["missing"])
+            (root / "project.json").unlink()
+            self.assertEqual(project_cli._storyboard_probe(root)["action"], "REPAIR_LINEART")
+            self.assertFalse((root / "previews").exists())
+            self.assertFalse((root / sp.APPROVED_PATH).exists())
+
+    def test_canvas_reopens_drawings_and_routes_feedback_to_exact_shot(self):
+        import storyboard_canvas as canvas
+        import project_cli
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            done = sp.preview_stage(root, project, execute=True)
+            # Old still runs must never populate the lineart canvas.
+            old = root / "previews/storyboard/production/board-old/pack.json"
+            old.parent.mkdir(parents=True)
+            old.write_text("{}", encoding="utf-8")
+            board = canvas.build_canvas_data(root)
+            self.assertEqual(board["pack"], done["pack"])
+            self.assertTrue(board["lineart"])
+            self.assertTrue(board["approved"])
+            self.assertTrue(all(c["display"] and not c["candidates"] for c in board["cards"]))
+            key = board["cards"][1]["key"]
+            selection = root / "selection.json"
+            selection.write_text(json.dumps({"schema": canvas.SELECTION_SCHEMA, "pack": board["pack"],
+                "items": [{"key": key, "decision": "rework", "note": "检查越轴"}]}), encoding="utf-8")
+            self.assertEqual(canvas.apply_selection(root, selection)["rework"], [key])
+            self.assertEqual(sp.approved_errors(root)[0]["code"], "E_STORYBOARD_LINEART_REWORK")
+            probe = project_cli._storyboard_probe(root)
+            self.assertEqual(probe["action"], "REPAIR_LINEART")
+            self.assertEqual([(r["shot_id"], r["note"]) for r in probe["missing"]],
+                             [("SC01-SH02", "检查越轴")])
+            self.assertEqual(sp.preview_stage(root, execute=True)["action"], "REPAIR_LINEART")
+            manifest = root / "assets/manifest.json"
+            doc = sp.read_json(manifest)
+            changed = doc["assets"][1]
+            write_png(root / changed["path"], 960, 540, (10, 20, 30))
+            changed["sha256"] = sha(root / changed["path"])
+            manifest.write_text(json.dumps(doc), encoding="utf-8")
+            self.assertEqual(sp.preview_stage(root, execute=True)["action"], "READY")
+            self.assertFalse(sp.approved_errors(root))
+            with self.assertRaises(ValueError):
+                canvas.apply_selection(root, selection)
+
+    def test_interrupted_board_resumes_and_canvas_failure_is_visible(self):
+        import storyboard_canvas
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._root(root)
+            with mock.patch.object(sp, "_paste_grid", side_effect=OSError("interrupted")):
+                with self.assertRaises(OSError):
+                    sp.preview_stage(root, execute=True)
+            self.assertFalse((root / sp.APPROVED_PATH).exists())
+            with mock.patch.object(storyboard_canvas, "build_canvas", side_effect=OSError("canvas error")):
+                result = sp.preview_stage(root, execute=True)
+            self.assertEqual(result["action"], "REPAIR_CANVAS")
+            self.assertIn("canvas error", result["reason"])
+            resumed = sp.preview_stage(root, execute=True)
+            self.assertEqual(resumed["action"], "READY")
+            self.assertFalse(resumed["generated"])
+
+    def test_board_registration_and_picture_authority_are_separate(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            resolution = root / "reference-resolution.json"
+            doc = sp.read_json(resolution)
+            for row in sp._lineart_plan_rows(root, project)[0]:
+                refs = doc["segments"][row["job"]]["references"]
+                refs.append({"asset_id": row["asset_id"], "file": row["image"],
+                             "file_sha256": row["sha256"], "role": "camera_composition",
+                             "picture_label": f"<Picture {len(refs) + 1}>"})
+            resolution.write_text(json.dumps(doc), encoding="utf-8")
+            done = sp.preview_stage(root, execute=True)
+            self.assertEqual(done["picture_bindings"]["status"], "COMPILED")
+            probe = project_cli._storyboard_probe(root)
+            self.assertEqual(probe["status"], "REGISTERED")
+            self.assertEqual(probe["picture_bindings"]["shots"][0]["picture"], "<Picture 3>")
+            doc["segments"]["S01"]["references"][-1]["keyframe_control"] = {"type": "start"}
+            resolution.write_text(json.dumps(doc), encoding="utf-8")
+            self.assertEqual(sp.preview_stage(root)["picture_bindings"]["status"], "CHECK_REFERENCE_MAP")
+
+    def test_auto_does_not_start_declared_action_stills(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            project["scenes"][0]["action_previsualization"] = {
+                "status": "required", "reason": "contact", "moments": [{"id": "m1", "shot": 1}]}
+            with mock.patch.object(sp, "prepare", side_effect=AssertionError("unexpected still draft")):
+                result = sp.preview_stage(root, project, execute=True)
+            self.assertEqual(result["action"], "REQUIRE_STILL")
+            self.assertEqual(result["action_moments"], ["m1"])
+            self.assertFalse((root / sp.APPROVED_PATH).exists())
 
     def test_lineart_is_default_formal_preview_without_image_generation(self):
         with tempfile.TemporaryDirectory() as temp:

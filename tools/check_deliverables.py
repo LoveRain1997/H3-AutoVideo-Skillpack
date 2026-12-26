@@ -220,6 +220,8 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     if route not in ("dance", "drama", "motion_transfer", "galgame"):
         raise ValueError("unknown semantic audit route")
     entries = load_json(CONTRACT)["routes"][route]["artifact_contract"]
+    if route == "drama" and (root / "task/common/series-bible.json").is_file():
+        entries = dict(entries, series_bible={"type": "ai_authored", "path": "task/common/series-bible.json"})
     rows = []
     execution_sources = {}
     adopted_motion_read_plan = []
@@ -753,11 +755,6 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             pass
     series = manifest.get("series") or {}
     ctx["has_series"] = bool(series)
-    # A series root is a container, not an episode: it declares episodes under its own
-    # directories and never carries task/drama/drama-plan.json itself. Auditing it against
-    # the single-episode artifact list guarantees a false CONTRACT_BLOCKED, which is the
-    # same class of mistake as letting a series pass on a single episode's evidence.
-    series_root = bool(series.get("episodes"))
     ctx["galgame_delivery"] = "visual_complete" if scope in ("build", "generate") else "text_playable"
 
     canon_required = (root / "task" / "common" / "reference-registry.json").is_file() or \
@@ -790,10 +787,6 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
 
     # 1. artifact presence / schema
     for aid, entry, req in resolve_requirements(contract, route, scope, ctx):
-        if series_root:
-            res.add(aid, "NOT_APPLICABLE",
-                    "series root: episode products live under series.episodes[*].path")
-            continue
         if entry.get("producer") == "check_deliverables":
             # The checker's own output: it exists by the end of this very run,
             # so requiring it beforehand would deadlock the first audit.
@@ -888,25 +881,23 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         else:
             res.add(aid, "PRESENT", spec)
 
-    if not series_root:
-        if route in rc.INDEPENDENT_VIDEO_ROUTES and scope in ("build", "generate"):
-            _check_prompt_audit(root, res, route=route, context_result=context_result,
-                                reading_issues=reading_issues)
-        else:
-            res.add("prompt_audit", "NOT_APPLICABLE",
-                    "当前交付范围/路线不要求完整生产审核链；独立审核证据仅在需要时由复核入口检查")
-
+    if route in rc.INDEPENDENT_VIDEO_ROUTES and scope in ("build", "generate"):
+        _check_prompt_audit(root, res, route=route, context_result=context_result,
+                            reading_issues=reading_issues)
+    else:
+        res.add("prompt_audit", "NOT_APPLICABLE",
+                "当前交付范围/路线不要求完整生产审核链；独立审核证据仅在需要时由复核入口检查")
     declared_scope = ctx.get("delivery_scope") or scope
     preview_required = scope == "generate" or (scope == "build" and declared_scope == "generate")
-    if sp.preview_enforced(root, route) and scope in ("build", "generate") and preview_required and not series_root:
+    if sp.preview_enforced(root, route) and scope in ("build", "generate") and preview_required:
         preview_issues = sp.approved_errors(root)
         for issue in preview_issues:
             res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if not preview_issues:
-            res.add("storyboard_preview", "VALID", "machine-checked real-image storyboard preview is registered for current project.json")
+            res.add("storyboard_preview", "VALID", "storyboard preview registered; machine checks cover assets and binding, not visual quality")
     # Action previsualization is a shared contract across routes: validate whenever the
     # project declares required action input, independent of the route's preview policy.
-    if scope in ("build", "generate") and not series_root and (root / "project.json").is_file():
+    if scope in ("build", "generate") and (root / "project.json").is_file():
         action_issues = sp.action_binding_errors(root)
         for issue in action_issues:
             res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
@@ -917,7 +908,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     # 2. count checks
     arts = contract["routes"][route].get("artifact_contract", {})
     prompts_entry = arts.get("prompts")
-    if prompts_entry and scope in ("prompts", "build", "generate") and not series_root:
+    if prompts_entry and scope in ("prompts", "build", "generate"):
         pdir = root / Path(prompts_entry["path"]).parent
         pat = Path(prompts_entry["path"]).name  # e.g. job*.md
         files = sorted(pdir.glob(pat)) if pdir.is_dir() else []
@@ -944,7 +935,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     # so a missing `## H3 BODY` passed design and failed Build.  The same
     # validator now runs in every scope; count stays owned by the block above
     # outside design to avoid double-reporting the same fact.
-    if prompts_entry and not series_root:
+    if prompts_entry:
         for issue in prompt_contract.validate_design(
                 root, route, plan=plan_doc):
             if scope != "design_only" and issue.code == "E_COUNT_MISMATCH":
@@ -955,7 +946,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
 
     # 3-6. route validators: selection comes from core/quality/route-validators.json
     _run_registered_validators(root, res, route, scope, ctx.get("task_type"),
-                               plan_doc, manifest, series, series_root)
+                               plan_doc, series)
 
     # Drama sound route decisions + voice sample facts belong to the design contract,
     # shared by task next/advance, compiler prechecks and build/preflight.
@@ -977,6 +968,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     # someone looked at the picture; prompt/contract PASS cannot stand in for it.
     if final_stage and route != "galgame":
         # Galgame 不要求视频成片回执；其艺术自查在会话中完成，不落盘报告门禁。
+        edited_hash = None
         if route == "drama" and (root/"task/edit/edit-plan.json").exists():
             import edit_plan
             try:
@@ -984,19 +976,20 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 if review_block["state"]=="REVIEWED" and not any(
                     item["artifact_sha256"]==edited["sha256"] for item in review_block["basis"]["reviewed_artifacts"]):
                     raise ValueError("请复核 output/edited.mp4 并将其纳入成片审核回执")
+                edited_hash = edited["sha256"]
                 res.add("edited-film","VALID",edit_plan.OUTPUT,None)
             except (OSError,ValueError,KeyError,TypeError,IndexError,ArithmeticError,AttributeError,subprocess.SubprocessError) as exc:
                 res.add("edited-film","BLOCKED",str(exc),"E_EDIT_STALE",error=True)
         review = rr.inspect_review_state(root)
-        if review["state"] not in ("REVIEWED", "USER_SKIPPED"):
+        if review["state"] != "REVIEWED" and (route == "drama" or review["state"] != "USER_SKIPPED"):
             res.add("final-review", "BLOCKED",
-                    "最终交付缺 task/reviews/receipt.json（或用户明确 skip.json）："
+                    "最终交付缺有效 task/reviews/receipt.json（短剧必须完成视觉验收）："
                     "文本 PASS 不是画面质量证明",
                     "E_FINAL_REVIEW_MISSING", error=True)
         else:
             res.add("final-review", "PRESENT",
                     f"review state={review['state']}", None)
-        if route in ("dance", "drama", "motion_transfer") and not series_root:
+        if route in ("dance", "drama", "motion_transfer"):
             import engine_request_evidence as ere
             for reason in ere.verify_run_evidence(root, final=True)["issues"]:
                 res.add("request-evidence", "BLOCKED", reason, "E_REQUEST_EVIDENCE", error=True)
@@ -1012,7 +1005,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 res.add("final-acceptance", "VALID",
                         "technical/storyboard checks passed and independent artistic/visual acceptance is PASS (0 blocking)",
                         None)
-        elif review["state"] == "USER_SKIPPED":
+        elif route != "drama" and review["state"] == "USER_SKIPPED":
             ctx["final_acceptance"] = rr.final_acceptance_dimensions(root, review)
             res.add("final-acceptance", "PRESENT",
                     "用户明确跳过最终审核；记录为 USER_SKIPPED，不冒充视觉/艺术验收通过", None)
@@ -1022,15 +1015,31 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                     "最终验收尚未执行：缺有效评审回执，技术 PASS 不能冒充视觉/导演验收",
                     "E_FINAL_ACCEPTANCE_NOT_RUN", error=True)
         film_path = root / "review" / "film-review.json"
+        if route == "drama" and not film_path.is_file():
+            res.add("film-review", "BLOCKED", "请对当前短剧执行 film-review --project 并实际审片",
+                    "E_FINAL_FILM_MISSING", error=True)
         if film_path.is_file():
             try:
                 film_doc = load_json(film_path)
                 current_intent = director_intent_helper.resolve_for_project(root, route)
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
                 res.add("film-director-intent", "BLOCKED",
                         f"成片审片证据或当前导演意图无法核对：{exc}",
                         "E_FILM_DIRECTOR_INTENT_INVALID", error=True)
             else:
+                if route == "drama":
+                    from film_review import SCHEMA as film_schema
+                    try:
+                        delivery_hash = (edited_hash if edited_delivery else
+                                         load_json(root / "task/last-run.json")["delivery"]["sha256"])
+                        if (film_doc.get("schema") != film_schema or film_doc.get("errors")
+                                or not delivery_hash or film_doc.get("video_sha256") != delivery_hash
+                                or not (film_doc.get("visual_evidence") or {}).get("overview_1fps")):
+                            raise ValueError("需重新对当前成片抽帧并核对技术错误")
+                    except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+                        res.add("film-review", "BLOCKED", str(exc), "E_FINAL_FILM_STALE", error=True)
+                    else:
+                        res.add("film-review", "VALID", "当前成片已抽帧，艺术验收另行核对")
                 film_intent = film_doc.get("director_intent") if isinstance(film_doc, dict) else None
                 binding = (film_doc or {}).get("director_intent_binding") or {} \
                     if isinstance(film_doc, dict) else {}
@@ -1069,12 +1078,11 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
 
 
 def _run_registered_validators(root: Path, res: Result, route: str, scope: str,
-                               task_type: str | None, plan_doc, manifest: dict,
-                               series: dict, series_root: bool) -> None:
+                               task_type: str | None, plan_doc, series: dict) -> None:
     stage = {"design_only": "design", "prompts": "prompts", "build": "build",
              "generate": "build"}.get(scope, scope)
     ids = {v.get("validator_id") for v in rv.select(route, stage, scope, task_type)}
-    if f"{route}.entry-preparation" in ids and not series_root and task_type != "image_analysis_only":
+    if f"{route}.entry-preparation" in ids and task_type != "image_analysis_only":
         from entry_preparation import design_errors
         for issue in design_errors(root, route, scope):
             res.add("entry_preparation", "BLOCKED", issue, "E_ENTRY_PREPARATION", error=True)
@@ -1084,8 +1092,8 @@ def _run_registered_validators(root: Path, res: Result, route: str, scope: str,
         _check_prompt_naming(root, res)
     if "drama.job-context-freshness" in ids and plan_doc is not None:
         _check_job_context_freshness(root, res)
-    if "drama.series-completion" in ids and series:
-        _check_series_completion(root, res, manifest, series, series_root)
+    if "drama.series-completion" in ids and isinstance(plan_doc, dict):
+        _check_series_completion(root, res, plan_doc, series)
     if "galgame.story-master-context" in ids:
         _check_galgame_story_master(root, res)
     for spec in _forbidden_files(route, scope, task_type):
@@ -1292,38 +1300,27 @@ def _check_job_context_freshness(root: Path, res: Result) -> None:
         res.add("job_contexts", "VALID", f"{fresh} context(s) bound to current plan hash")
 
 
-def _check_series_completion(root: Path, res: Result, manifest: dict,
-                             series: dict, series_root: bool) -> None:
-    count = series.get("episode_count")
-    rng = series.get("episode_range") or ([1, count] if count else None)
-    eps = series.get("episodes") or []
-    declared = {e.get("episode_id"): e for e in eps if isinstance(e, dict)}
-    res.fact("series_episodes_declared", len(declared))
-    if series_root and not declared:
-        res.add("series", "BLOCKED",
-                "series declares no episodes; an empty container is not a delivery",
-                "E_SERIES_EMPTY", error=True)
-    if manifest.get("status") == "completed" and rng:
-        want = {f"EP{i:02d}" for i in range(rng[0], rng[1] + 1)}
-        missing = sorted(want - set(declared))
-        if missing:
-            res.add("series", "BLOCKED",
-                    f"manifest marked completed but episodes not delivered: {missing}",
-                    "E_SERIES_INCOMPLETE", error=True)
-    for eid, e in sorted(declared.items()):
-        if e.get("status") not in ("prompts_ready", "completed"):
-            continue
-        ep_root = root / e["path"] if e.get("path") else root
-        ok_plan = (ep_root / "task" / "drama" / "drama-plan.json").is_file() or \
-                  (ep_root / "task" / "drama" / f"drama-plan-{eid.lower()}.json").is_file()
-        ok_prompts = any((ep_root / "prompts").glob("job*.md")) if (ep_root / "prompts").is_dir() else \
-            any(p.is_dir() and any(p.glob("job*.md")) for p in ep_root.glob("prompts*"))
-        if not ok_plan or not ok_prompts:
-            res.add(f"series:{eid}", "BLOCKED",
-                    f"declared {e.get('status')} but plan={ok_plan} prompts={ok_prompts} under {e.get('path') or '.'}",
-                    "E_SERIES_EPISODE", error=True)
-        else:
-            res.add(f"series:{eid}", "VALID", "plan + prompts present")
+def _check_series_completion(root, res, plan, series):
+    from drama_timeline import episode_jobs
+    try:
+        groups = episode_jobs(plan)
+        if not groups and not series:
+            return
+        count = series.get("episode_count")
+        if type(count) is not int or count < 1:
+            raise ValueError("多集项目需在 project.manifest.json 声明 series.episode_count")
+        first, last = series.get("episode_range", [1, count])
+        if not 1 <= first <= last <= count or len(groups) != last - first + 1 or any(
+                eid != f"EP{i:02d}" for i, eid in enumerate(groups, first)):
+            raise ValueError("请在同一 drama-plan 中按登记范围连续编排各集 Scene")
+        if series.get("episodes") and [x["episode_id"] for x in series["episodes"]] != list(groups):
+            raise ValueError("登记集号与母稿不一致")
+        bible = load_json(root / "task/common/series-bible.json")
+        if not isinstance(bible, dict) or not bible:
+            raise ValueError("缺少共享系列圣经")
+        res.fact("series_episodes_declared", len(groups))
+    except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
+        res.add("series", "BLOCKED", str(exc), "E_SERIES_INCOMPLETE", error=True)
 
 
 def _iter_leaves(doc: dict, key: str):

@@ -29,4 +29,4 @@
 
 ## 与最终成片验收的区别
 
-G1/G2/G3 针对创作设计与提示词；它们不等于对实际成片的视觉验收。成片后的切点、身份、连续性、声音、字幕与完成度由 `h3av film-review` 抽帧/联系表/字幕带加实际观看确认，最终结论写入 `task/reviews/receipt.json` 的 `acceptance` 或用户明确 `skip.json`。详见 `REVIEW_POLICY.md`。
+G1/G2/G3 针对创作设计与提示词；它们不等于对实际成片的视觉验收。成片后的切点、身份、连续性、声音、字幕与完成度由 `h3av film-review` 抽帧/联系表/字幕带加实际观看确认，最终结论写入 `task/reviews/receipt.json` 的 `acceptance`。短剧须通过，其他路线可由用户明确 `skip.json` 跳过。详见 `REVIEW_POLICY.md`。

@@ -219,8 +219,20 @@ def _preview_snapshot(root, project):
         "plan_only": False,
         "load_error": None,
     }
+    doc = None
+    if receipt_path.is_file():
+        try:
+            doc = json.loads(receipt_path.read_text(encoding="utf-8-sig"))
+            if not isinstance(doc, dict):
+                raise ValueError("回执必须为对象")
+        except (OSError, ValueError) as exc:
+            snapshot["approval_blockers"] = [{"code": "E_MAP_PREVIEW_INVALID", "stage": "build",
+                                              "reason": f"task/storyboard-preview.json 不可读：{exc}"}]
+    else:
+        snapshot["approval_blockers"] = [{"code": "E_MAP_PREVIEW_MISSING", "stage": "build",
+                                          "reason": "缺少 task/storyboard-preview.json 视觉分镜预演回执"}]
     try:
-        expected = sp.expected_items(project, root=root) if isinstance(project, dict) else []
+        expected = sp.preview_items(root, project, doc) if isinstance(project, dict) else []
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         expected = []
         snapshot["load_error"] = f"expected_items 失败：{exc}"
@@ -232,25 +244,8 @@ def _preview_snapshot(root, project):
     for item in expected:
         by_job.setdefault(str(item.get("job")), []).append(item)
     snapshot["expected_by_job"] = by_job
-    if not receipt_path.is_file():
-        snapshot["approval_blockers"] = [{
-            "code": "E_MAP_PREVIEW_MISSING", "stage": "build",
-            "reason": "缺少 task/storyboard-preview.json 视觉分镜预演回执"}]
-        snapshot["manifest_issues"].append(snapshot["approval_blockers"][0])
-        return snapshot
-    try:
-        doc = json.loads(receipt_path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError) as exc:
-        issue = {"code": "E_MAP_PREVIEW_INVALID", "stage": "build",
-                 "reason": f"task/storyboard-preview.json 不可读：{exc}"}
-        snapshot["manifest_issues"].append(issue)
-        snapshot["approval_blockers"] = [issue]
-        return snapshot
-    if not isinstance(doc, dict):
-        issue = {"code": "E_MAP_PREVIEW_INVALID", "stage": "build",
-                 "reason": "task/storyboard-preview.json 必须为对象"}
-        snapshot["manifest_issues"].append(issue)
-        snapshot["approval_blockers"] = [issue]
+    if snapshot["approval_blockers"]:
+        snapshot["manifest_issues"].extend(snapshot["approval_blockers"])
         return snapshot
     snapshot["plan_only"] = doc.get("source") == "director_plan"
     validation = sp.validate_manifest(Path(root), doc, project, require_review=True)
@@ -1115,19 +1110,8 @@ def _build_drama_map(root, project, *, project_present=True):
             output = primary_job_row.get("output") or {
                 "status": "unbound", "file": None, "exists": False,
                 "sha256": None, "recorded_sha256": None, "output_ok": False}
-            # Shot id may differ from Job shot_id; use the Scene's Shot definition.
-            preview = (job_rows_by_id.get(primary_job) or {}).get("visual_storyboard") or {}
-            if primary_job and project_present:
-                preview_full = _preview_report(
-                    root, project, snapshot,
-                    {"id": primary_job, "shots": [{"id": x} for x in
-                        ((next((j for j in scene_jobs
-                                if str(j.get("job_id")) == primary_job), {})
-                          .get("shot_refs") or [shot_id]))]},
-                    scenes.get(primary_job))
-            else:
-                preview_full = {"approved": False, "authoritative": False,
-                                "still_rows": [], "incomplete_shots": [shot_id]}
+            # The Job already resolved its full preview once, including all local Shots.
+            preview_full = primary_job_row.get("visual_storyboard") or {}
             local_shot = shot_bindings[0]["local_shot"] if shot_bindings else 1
             preview_shot = _shot_visual_for_shot(
                 preview_full, local_shot, shot_id,
