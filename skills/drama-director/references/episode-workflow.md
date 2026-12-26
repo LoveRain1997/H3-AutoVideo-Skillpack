@@ -7,7 +7,17 @@
 
 ## 分集交付
 
-建项传 `--episodes N` 自动写入 project.manifest.json 的 series.episode_count，可用 episode_range 指定全剧内的连续范围。task/common/series-bible.json 统一人物关系、服装版本、场景布局与道具来源。全剧共享一个 task/drama/drama-plan.json，各 Scene 写 episode_id（EP01、EP02…），Scene 和 Job 编号全剧唯一。相邻集用上集末场 ending_state.continuity 与下集首场 starting_state.continuity 对账，按角色记录知情、位置、姿态、手部、视线、衣饰、伤情和道具归属。确有跳时或状态变化，在后者所属 starting_state 写 discontinuity_reason。镜内动态沿用 blocking.state_timeline。
+建项传 `--episodes N` 自动写入 project.manifest.json 的 series.episode_count，可用 episode_range 指定全剧内的连续范围。task/common/series-bible.json 统一人物关系、服装版本、场景布局与道具来源。全剧共享一个 task/drama/drama-plan.json，各 Scene 写 episode_id（EP01、EP02…），Scene 和 Job 编号全剧唯一。相邻集用上集末场 ending_state.continuity 与下集首场 starting_state.continuity 对账，只记录人物知情、承诺等未在世界状态中结构化的剧情事实。确有跳时或状态变化，在后者所属 starting_state 写 discontinuity_reason。镜内动态沿用 blocking.state_timeline。
+
+### 跨场状态
+
+全剧共用母稿。多场作品每场从 0 秒的完整 `blocking.state_timeline` 快照开始，场内只在事实变化和必要动作边界写下一条。由程序按 ID 对照上次出场，空镜、插叙和换集都不清空主线。离场时可不列无关人物和道具，再出场须接上上次状态。人物仍携带的道具即使暂被遮挡也保留。闪回用稳定的 Scene `continuity_track`（如 `past_2019`），该线首场明确当时状态，回主线省略此字段。普通切镜、换地点、过夜仍在同一条线上。
+
+- 人物始终沿用 `character_id`。在人物快照的 `appearance_details` 用稳定键记录会延续的事实，如 `{"costume":"黑衣破袖","left_arm":"前臂外侧割伤","blood":"袖口半干","bandage":"未包扎"}`。伤侧按人物自身左右。包扎改变外观，不能默认伤口已愈。发饰、妆发、年龄、污渍等按剧情加键。场内位置、姿势和目光仍用原字段。
+- 道具沿用同一个 `asset_id`。分开写 `owner`（所有者）、`holder`（当前持有者 ID）、`hand`（left/right/both）、`location`、`state`。放下时去掉持有者和手，写清落点。交给别人不等于转让所有权，碎裂、消耗、遗失、修复均保留结果。
+- 场内变化关联真实 `event_refs` 和动作的 `state_after`。跨场、跳时或离场后改变时，在生效快照的 `change_reasons` 逐项写原因，如 `{"CHAR-A.bandage":"医馆包扎","AST-SWORD.holder":"交给乙","AST-SWORD.hand":"乙右手接剑"}`。版本增删也逐项说明，如 `"CHAR-A.AST-BLACK":"脱下破衣"`。整场跳时说明不覆盖这些差异。收到 E_CONTINUITY_CHANGE 时先核对报错中的上次快照，误写就恢复原值。
+- 需要模型看到的正式版本用人物 `appearance_state_asset_ids`、道具 `visual_state_asset_id`，身份图与受伤版、完好与断裂版分开登记。按生效区间限定 reference-map 的作用域，直接绑定版本图，或在实际关键帧的 `state_asset_ids` 列出它确实呈现的版本。按 Job 上下文 `world_state_intervals` 与实际 Picture 编号写动作和变化时刻，遮挡期间不要把隐藏物体写成可见。槽位不足时用真实合成关键帧或分开生成。动作宫格和上一镜截图不能替代正式版本。
+- 变更上游后沿同一实体复核到下一次明确变化，重做受影响的预演和片段。看片对照变化前、变化瞬间、再出场首帧与动作完成帧，检查左右手、伤侧、血迹、破损、持有者及是否生成第二件道具。版本和槽位正确只证明输入，实际画面以回放为准。
 
 分镜预演对照首、中、尾的站位、手部、视线与道具，缺关键瞬间时补预演。调整母稿后重新执行 task advance，核对变化的能力决策并重新提交，禁止手改摘要、派生配置或关闭尾音保护。全量生成按保留帧边界导出 output/EP01.mp4 等分集，局部运行只出预览。
 

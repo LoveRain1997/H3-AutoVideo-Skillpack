@@ -25,6 +25,28 @@ class ContinuityModuleTests(unittest.TestCase):
     def setUpClass(cls):
         cls.build = load_build_module()
 
+    def test_injury_and_hand_change_invalidate_still_and_reach_prompt(self):
+        row = {
+            "characters": [{"character_id": "A", "appearance_details": {"left_arm": "bandaged"}}],
+            "props": [{"asset_id": "sword", "holder": "A", "hand": "left", "owner": "B",
+                       "state": "broken", "visual_state_asset_id": "AST-BROKEN"}]}
+        old = copy.deepcopy(row)
+        old["characters"][0]["appearance_details"]["left_arm"] = "bleeding"
+        old["props"][0]["hand"] = "right"
+        effective, dropped, checked = sc.filter_inherit(
+            ["damage", "equipment", "camera"], node_kind="action", node_is_entry=True,
+            same_scene=True, node_state=row, source_state=old)
+        self.assertTrue(checked)
+        self.assertEqual(effective, ["camera"])
+        self.assertEqual(len(dropped), 2)
+        lines, missing = sp._world_state_lines(row, "compact", [])
+        self.assertEqual(missing, ["AST-BROKEN"])
+        lines, missing = sp._world_state_lines(row, "compact", [
+            {"kind": "reference", "asset_id": "AST-BROKEN", "index": 2}])
+        self.assertEqual(missing, [])
+        for token in ("left_arm: bandaged", "hand: left", "owner: B", "<image2>"):
+            self.assertIn(token, " ".join(lines))
+
     def test_inherit_dimensions_and_node_keys_are_shared_contracts(self):
         # One six-dimension list serves the action DAG and cross-Shot dependencies alike.
         self.assertEqual(tuple(sc.INHERIT_DIMS), tuple(self.build.ACTION_MOMENT_INHERIT))

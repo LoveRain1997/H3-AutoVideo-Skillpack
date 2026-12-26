@@ -142,6 +142,10 @@ def episode_jobs(plan):
     scenes = plan.get("scenes", [])
     if not any("episode_id" in sc for sc in scenes):
         return {}
+    from drama_state import continuity_errors
+    conflicts = continuity_errors(plan)
+    if conflicts:
+        raise ValueError("; ".join(e["path"] + ": " + e["message"] for e in conflicts))
     import re
     groups = {}
     previous = None
@@ -166,7 +170,8 @@ def episode_jobs(plan):
 
 
 def timeline_errors(plan):
-    errors = []
+    from drama_state import continuity_errors
+    errors = continuity_errors(plan)
 
     def fail(where, message):
         errors.append({"path": where, "message": message})
