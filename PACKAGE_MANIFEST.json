@@ -402,8 +402,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 3438,
-      "sha256": "f0a66567f786635ce5cd7922020c81c98d0bc4def4ab4eaa995f1817564b701e"
+      "bytes": 3881,
+      "sha256": "81fa6980abd18dca7755e29e4a38189061b44886a34a48fc74544df3f4d3aede"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -917,8 +917,8 @@
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 17531,
-      "sha256": "0ed2da9c1cea3e516a73a1089a2e24227a9eebf937015a5797d600212dffd1a6"
+      "bytes": 19297,
+      "sha256": "7c3c6e0eccf09b8a000316c4ecbedb54b7c6193e5d35a3fe8014dfd91a5aa234"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 23229,
-      "sha256": "d3d9d517aea2a82309e6835a4573e223d2a15328568d30c8938eae66c825d066"
+      "bytes": 25274,
+      "sha256": "3b880a4ed4f989d79c3613efef345faeb878325481e04dcc134eba016fe1f7ab"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1687,8 +1687,8 @@
     },
     {
       "path": "skills/drama-director/references/short-drama-directing.md",
-      "bytes": 24373,
-      "sha256": "79fdcc7c8e9531c71496d211efcce7dda530bd1c448d019db692e2dc24c08c1a"
+      "bytes": 27060,
+      "sha256": "d2bf3d8bf38c290fbf2bb3b7cc94719f292d5cdaa25d34a05023a036f9c99ffb"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
