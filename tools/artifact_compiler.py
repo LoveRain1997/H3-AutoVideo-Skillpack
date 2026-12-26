@@ -470,6 +470,11 @@ def _normalize_design(aid, doc):
                     repairs += 1
     if aid == "drama_plan" and doc.get("schema_version") == "drama-director-plan/v2":
         from h3_rules.drama import voice_description_hash
+        if doc.get("inherit_persistent_state") is True:
+            from drama_state import expand_state_draft
+            del doc["inherit_persistent_state"]
+            expand_state_draft(doc)
+            repairs += 1
         def fill(row, name, value):
             nonlocal repairs
             if row.get(name) is None:
