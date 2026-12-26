@@ -231,6 +231,16 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             merged.write_bytes(b"stale")
             self.assertIsNone(project_cli._video_generation_completion(root, "drama"))
 
+    def test_missing_design_at_delivery_requires_repair_not_film_review(self):
+        import project_cli
+        blocked = {"status": "BLOCKED", "issues": [
+            {"code": "E_ARTIFACT_MISSING", "artifact_id": "drama_plan"}]}
+        with patch("gate.check_stage", return_value=blocked):
+            out = project_cli._finalize_video_delivery(
+                Path("."), "drama", {}, no_write=True, task_type=None)
+        self.assertEqual(out["action"], "REPAIR")
+        self.assertNotIn("semantic_review_head", out)
+
     def test_final_delivery_requires_final_gate_pass_not_generation_only(self):
         import project_cli
         completion = {"status": "GENERATION_COMPLETE", "scope": "full", "run_id": "r1",

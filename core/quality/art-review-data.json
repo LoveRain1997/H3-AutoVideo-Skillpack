@@ -37,25 +37,25 @@
   },
   "shot_review": {
     "drama": {
-      "L0": "核对时间与时长、素材和槽位、实际输入、运行时参考权责、音轨归属、画幅及实际参数。",
+      "L0": "以已提供的时长、实际输入、参考权责、音轨归属和画幅为依据，不复查机器字段。",
       "L1": "追溯剧情动机、知情边界、心理外化、动作与对白因果、对手反应。",
       "L2": "依据导演风格与节奏核对表演、机位、光线及构图如何表达意图。",
       "L3": "核对项目指定风险、身份与服装连续性、场景方位与门窗家具、道具与跨镜状态。",
-      "instructions": "G1 主窗口按 L0–L3 记录设计依据。G2 按批反馈艺术问题，G3 简述全片艺术一致性。禁止独立审稿人访问图片。"
+      "instructions": "按需独立文字评审。一次返回 G2 与 G3。G2 对照目标镜头的剧情动机、表演和提示词，指出具体偏差。G3 只说明受影响的交接和整体一致性。禁止独立审稿人访问图片。"
     },
     "dance": {
-      "L0": "核对时间、拍点、素材绑定、参考权责与镜头可见性；事实与合规由 G1/脚本核对，G2 不重复。",
+      "L0": "以已提供的时间、拍点和参考权责判断镜头能否呈现舞句，不复查机器字段。",
       "L1": "按导演声明的舞句、动作与表演意图检查身体机制是否可读；不预设蓄力、重心传递、峰值或回收，允许静止、重复、慢板和无峰值。只检查剪辑、位移或跟拍是否掩盖了导演想要的身体事件。",
       "L2": "依据实际风格、音乐乐句和表演意图判断静止、重复、速度、构图及镜头停留；不设舞步、镜头配额或固定变化要求。",
-      "L3": "只核对项目声明的风险、连续性意图与授权特效的艺术结果；身份服装场景绑定、参考授权与字段事实由 G1/脚本负责；实际未验证须明示。",
-      "instructions": "G1 主窗口按 L0–L3 记录设计依据并核对机器事实；G2 按批反馈艺术与设计对齐问题，G3 简述全片接缝与整体一致性；不重复检查字段/引用/时间/参考合规。禁止独立审稿人访问图片。"
+      "L3": "只核对项目声明的风险、连续性意图与授权特效的艺术结果；不重复检查绑定字段。身份、服装与场景的实际连续性留待看片验证。",
+      "instructions": "按需独立文字评审。一次返回 G2 与 G3。G2 对照舞句、重音与镜头设计定位提示词偏差。G3 只说明受影响的接缝和整体一致性。不重复技术检查。禁止独立审稿人访问图片。"
     }
   },
   "audit_protocol": {
     "mode": "layered_dynamic",
     "note": "Load only this route's questions and the declared director intent. Do not assume another route's aesthetics or any undeclared default style.",
     "layers": {
-      "L0": "Common facts: timeline legality, reference authority, identity/costume/scene continuity, audio binding, capability/parameter consistency. Verified by G1/scripts; art review does not repeat them.",
+      "L0": "Use the supplied timeline, reference roles, audio bindings and capability constraints. Do not repeat technical checks or claim visual continuity without inspecting the rendered result.",
       "L1": "Task family lens for route={route}: use the route's review boundaries and project-intent questions as lenses, not a fixed checklist.",
       "L2": "Adaptation to declared style_brief, rhythm, execution_intent and creative_priorities; slow/static/repetitive/anti-climactic choices can be valid.",
       "L3": "Project-specific review_focus and current project risks; only judge artistic choices and design-to-expression alignment."

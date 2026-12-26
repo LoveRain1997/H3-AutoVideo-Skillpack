@@ -2553,13 +2553,7 @@ def _repair_navigation(doc, plan, command, qproject):
         sources = []
         if issue.get("schema_path"):
             sources.append(issue["schema_path"])
-        if code.startswith("E_PROMPT_AUDIT_"):
-            sources.extend(["core/quality/prompt-self-audit.md", "core/quality/director-sovereignty.md"])
-            repair = "运行 audit-basis 定位当前母稿和素材依据，对照实际提示词及独立审核记录；未审不得填 PASS，旧哈希不得只刷新。"
-        elif code.startswith("E_READING_"):
-            sources.append("core/quality/route-reading-contract.json")
-            repair = "按实际来源版本登记并读取；回执不是独立审核。"
-        elif code.startswith("E_CAPABILITY_"):
+        if code.startswith("E_CAPABILITY_"):
             sources.extend(["references/generation-strategy-guide.md", "core/abstraction/capability-catalog.json"])
             repair = "核对实际 Job 请求、候选及绑定；修复后重新 discover/resolve/decisions-check，不只改哈希。"
         elif code.startswith(("E_SHOT_", "E_DIALOGUE_", "E_CONTINUITY_")):
@@ -3125,14 +3119,11 @@ def _finalize_video_delivery(project, route, completion, *, no_write, task_type)
         "E_STAGE_CHECK_NOT_RUN" if final_result["status"] == "NOT_RUN"
         else "E_FINAL_ACCEPTANCE_BLOCKED",
         "scripts/h3av.py", "final: checker returned no issue details")]
-    review_prefixes = ("E_FINAL_", "E_FILM_DIRECTOR_INTENT_",
-                       "E_PROMPT_AUDIT_", "E_PROMPT_REVIEW_",
-                       "E_ART_REVIEW_", "E_ARTIFACT_MISSING")
+    review_prefixes = ("E_FINAL_", "E_FILM_DIRECTOR_INTENT_")
     review_related = [
         issue for issue in reported
         if str(issue.get("code", "")).startswith(review_prefixes)
-        or issue.get("artifact_id") in ("prompt_audit", "art_review",
-                                        "final-review", "final-acceptance",
+        or issue.get("artifact_id") in ("review_receipt", "final-review", "final-acceptance",
                                         "film-review", "film-director-intent")
     ]
     out = {"stage": "final", "status": final_result.get("status"),

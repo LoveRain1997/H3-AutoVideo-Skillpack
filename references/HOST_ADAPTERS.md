@@ -10,7 +10,9 @@
 
 ## 原生项目入口（P4）
 
-在完整源仓库工作时，Codex/Cursor 使用 AGENTS.md，Claude Code 使用 CLAUDE.md 导入 AGENTS.md，Gemini CLI 使用 GEMINI.md 导入 AGENTS.md。入口只负责启动、恢复和权限边界；根 SKILL.md、task next 和实际合同才是创作及执行权威。没有复制导演知识，没有全局常驻长文。宿主原生指令属于上下文，不是硬性执行门禁。当前宿主 AI 自身就是执行者；不要因为 Skill 中出现某宿主名字而寻找、安装、启动或登录其他 AI/CLI，不访问其配置、凭据或缓存。G1 由主窗口完成；舞蹈/短剧 G2/G3 必须调用可用的宿主原生独立子代理或独立会话，无法调用时 G2/G3 记 `NOT_RUN`，已审但独立性无法验证记 `UNVERIFIED`；仅动作迁移/Galgame在不可用或调用失败且无其他已授权独立路径时才自审并记录原因；外部适配器仅明确授权时调用。独立性是上下文/角色隔离，宿主原生子代理或独立会话均可，不要求外部模型或不同品牌；脚本只能核对调用字段与请求哈希，不能认证审查者身份。统一口径见 `core/quality/review-protocol.md`。
+在完整源仓库工作时，Codex/Cursor 使用 AGENTS.md，Claude Code 使用 CLAUDE.md 导入 AGENTS.md，Gemini CLI 使用 GEMINI.md 导入 AGENTS.md。入口只负责启动、恢复和权限边界；根 SKILL.md、task advance 和实际合同才是创作及执行权威。没有复制导演知识，没有全局常驻长文。宿主原生指令属于上下文，不是硬性执行门禁。当前宿主 AI 自身就是执行者；不要因为 Skill 中出现某宿主名字而寻找、安装、启动或登录其他 AI/CLI，不访问其配置、凭据或缓存。
+
+视频创作默认不启动独立文字审核。用户要求时按[审核政策](../REVIEW_POLICY.md)与[执行协议](../core/quality/review-protocol.md)调用宿主原生独立会话。外部适配器仅在明确授权时使用。未执行或无法验证的审核不得记为通过。最终交付仍按成片验收要求执行。
 
 外部工作区（用户工程目录或其已授权上级）可显式建立一份轻量导航桥：
 

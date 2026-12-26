@@ -160,15 +160,6 @@ GATE_REPAIR_CLASS = {
     "E_FRESHNESS": "deterministic_recompile",
     "E_PROMPT_NAMING": "deterministic_rename",
     "E_PROMPT_SEQUENCE": "deterministic_rename",
-    "E_READING_STAGE_STALE": "deterministic_register",
-    "E_READING_STAGE_MISSING": "deterministic_register",
-    "E_READING_RECEIPT_MISSING": "deterministic_register",
-    "E_READING_RECEIPT_STALE": "deterministic_register",
-    "E_READING_RECEIPT_TASK_TYPE": "deterministic_reset",
-    "E_READING_RECEIPT_ROUTE": "deterministic_reset",
-    "E_PROMPT_AUDIT_COVERAGE_STALE": "requires_review",
-    "E_PROMPT_AUDIT_BATCH_BASIS_STALE": "requires_review",
-    "E_PROMPT_AUDIT_BASIS_MISMATCH": "requires_review",
 }
 
 
