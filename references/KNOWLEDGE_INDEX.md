@@ -3,6 +3,20 @@
 > 这是知识导航入口，不是正文。索引只给**能力描述、适用条件、排除条件、依赖与文件入口**；AI 先读索引，再按当前导演问题/镜头需要读取对应原文。
 > 机器可读的同一份注册表在 `core/quality/route-reading-contract.json` 的 `progressive.knowledge_architecture` 与 `progressive.knowledge_entries`；本文件与注册表必须一致（`python scripts/h3av.py knowledge check --repo` 会做事实核对）。
 
+## 0. 分析问题入口（先问问题，再读原文）
+
+索引不是知识，命中也不代表已经读过。按当前分析问题找到入口后，仍按阅读协议读取适用的完整原文；不要把“查过索引”当成“已经理解”。
+
+| 分析问题 | 先看哪里 | 产出到哪 |
+|---|---|---|
+| 这场戏为什么存在，转折和观众认知怎么变 | `skills/drama-director/references/short-drama-directing.md` 五步分析、`references/film-directing-knowledge/DIRECTING.md` | `director_intent`、Scene 功能与节拍 |
+| 人物关系怎么用空间表达 | `references/film-directing-knowledge/BLOCKING.md` 空间基线、多人关系与三角形、遮挡 | `blocking`、调度取舍 |
+| 多人对话怎么站、怎么切、谁挡谁 | `references/film-directing-knowledge/BLOCKING.md` 多人关系与三角形、`skills/h3-camera-director/SKILL.md` | `blocking`、`camera_design`、`edit_relation` |
+| 打斗为什么像站桩发光，动作怎么受力 | `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` 完整攻防链、Hit & Run、反模式 | `combat_events`、Shot、`action_previsualization` |
+| 对白为什么没有戏，表演怎么落到身体 | `references/film-directing-knowledge/ACTING.md` 目标/障碍/策略、可见行为、表演残留 | `dialogue`、`performance_events` |
+| 这个镜头为什么应该存在，空间允许怎么拍 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 摄影动机、切点、导演试演，`skills/drama-director/references/short-drama-directing.md` 镜头层 | Shot、`edit_relation`、`camera_design` |
+| 这段戏在当前引擎和时长下能不能做 | `TELA_SETUP_GUIDE.md`、现有能力与连续性规则 | 能力请求、动作预演、未决项 |
+
 ## 使用范围
 
 路线决定交付物。镜头可同时描述内容、媒介、风格、摄影、动作、特效、叙事功能及连续性，按依赖与失败代价决定深化程度。Hero 表示观看功能，Hit & Run 可用于动作、摄影或剪辑。技法与案例分开选，使用前者不授权后者的画风或实体。
