@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 655,
+  "file_count": 656,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 5409,
-      "sha256": "1f8ed2805a7c325a36f296e8ca36f594426665ad01ef826f113faec6e5509c77"
+      "bytes": 5496,
+      "sha256": "cc547c70585e02672e58aa0931cd6bf976d1fb8e1afba316e80189936c236997"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 51082,
-      "sha256": "83420ab8e66e0c27c4f9f6caa7bebb162bde58a9a6d0ea2a11619478ccdcec80"
+      "bytes": 51282,
+      "sha256": "b98edeec7ca13141a2838e3e97bdc2fd195c11385853f9e6b97e56feffcca270"
     },
     {
       "path": "TERMINOLOGY.md",
@@ -167,8 +167,8 @@
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 34381,
-      "sha256": "50d8f778e02170df71feef25a663342670d33c5ae14e536308dadcab0db49ed9"
+      "bytes": 34908,
+      "sha256": "15edd20b5f000d8a8a982f71d396fb77fde9d70cffe9fd46508c5fdd2a16148d"
     },
     {
       "path": "USER_PROMPT_TEMPLATES.md",
@@ -312,8 +312,8 @@
     },
     {
       "path": "core/quality/art-director-review.md",
-      "bytes": 8436,
-      "sha256": "35ea0f0f62518419f8256c2f8c2a75166cc4db9c52a2635f3618a9faf4e9c185"
+      "bytes": 8855,
+      "sha256": "6e9c4bad3fd36522d62931c7a3c3cd7e1ffa5a43c1a00c406812682d79121ab7"
     },
     {
       "path": "core/quality/art-review-data.json",
@@ -387,8 +387,8 @@
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
-      "bytes": 16197,
-      "sha256": "510998fa41375e51442b8e6a41927424533cb38e94b2ad5bbc0e245eaf776835"
+      "bytes": 16452,
+      "sha256": "785e2a176433e982e53428993beb5f4fd4821d7ab3df0e7233fa52238ffe88ac"
     },
     {
       "path": "core/quality/mv-directing.md",
@@ -402,8 +402,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 3094,
-      "sha256": "c062bc05f13fd11e7f0ffa55b64e68985d6d9516b7e7ef120b829973b41e2cec"
+      "bytes": 3438,
+      "sha256": "f0a66567f786635ce5cd7922020c81c98d0bc4def4ab4eaa995f1817564b701e"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -972,8 +972,8 @@
     },
     {
       "path": "references/capability-abstraction/skill-contract.md",
-      "bytes": 7262,
-      "sha256": "7f96a288a4b99f5b1308cf6419b81af1c7aaf05b4dc08305bdee792427e67108"
+      "bytes": 7838,
+      "sha256": "8dbf4f3517cfb41f7d49c6ce8f90cb68a1e91623f77640e1c6789e66bcb53233"
     },
     {
       "path": "references/capability-abstraction/status-semantics.md",
@@ -1912,8 +1912,8 @@
     },
     {
       "path": "skills/novel-to-assets/references/character-library-casting.md",
-      "bytes": 9666,
-      "sha256": "ea9049e19a4f3d2429bafdc02ea7428fd43e83208add66f71a71ab57a0c2c5a1"
+      "bytes": 10103,
+      "sha256": "ba2a6f362869275023d69c46b27434d1a5fdd82a71bacb7ab457e17c0df963bc"
     },
     {
       "path": "skills/python-script-generator/SKILL.md",
@@ -1982,13 +1982,13 @@
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
-      "bytes": 11276,
-      "sha256": "c1aa32f8ff573a7e126a4ef6fa9b7870775460dda36807c86ea4a43d58835542"
+      "bytes": 11376,
+      "sha256": "105cf8e1da1936550199e6ee2c4c9d3718bff9b7058ffc3139ab16bf20a87d6b"
     },
     {
       "path": "skills/reference-mapper/references/authority-and-asset-states.md",
-      "bytes": 19289,
-      "sha256": "66c45f991f867c2e28af06ea7e5ff8dd05dec6104a76e00dc8c86fb4cfcea2c5"
+      "bytes": 19701,
+      "sha256": "459ea8e4c7ee8375b50357681781d2fb65bcea9c6dee4fa2089d816caf484c38"
     },
     {
       "path": "skills/reference-mapper/references/binding-and-delivery.md",
@@ -2339,6 +2339,11 @@
       "path": "tests/test_director_style.py",
       "bytes": 11514,
       "sha256": "6c3f46fe55332ed5eb3a188748e6b495b10511d2861e9371a6701fcf585970ec"
+    },
+    {
+      "path": "tests/test_doc_drift.py",
+      "bytes": 1906,
+      "sha256": "af7b9e21260cf7f1279d07d4bb4b4b1b36763f3cecee2bd37aa9220d2608ef80"
     },
     {
       "path": "tests/test_drama_binding.py",
@@ -2777,8 +2782,8 @@
     },
     {
       "path": "tools/doc_drift.py",
-      "bytes": 17997,
-      "sha256": "14606da39025574e16bef4c0b80fe2a2a5e90501f34aa9ff61d21dca50c50d77"
+      "bytes": 17511,
+      "sha256": "7b92bc09258d614dda2493be77e9f946334ee945e0e44f79ef2b2ba58a831af3"
     },
     {
       "path": "tools/drama_binding.py",

@@ -1,6 +1,6 @@
 # 主导演自检与独立审核配合说明
 
-本文件解释主 AI 自检（G1 语义）以及它和独立审核（G2/G3 语义）的衔接。艺术标准唯一来源是 [art-director-review.md](art-director-review.md) 与 [art-review-data.json](art-review-data.json)；请求组装、覆盖判断与阻断边界以 [review-protocol.md](review-protocol.md) 和 [REVIEW_POLICY.md](../../REVIEW_POLICY.md) 为准。
+本文件解释主 AI 自检（G1 语义）以及它和独立审核（G2/G3 语义）的衔接。艺术标准唯一来源是 [art-director-review.md](art-director-review.md) 与 [art-review-data.json](art-review-data.json)；请求组装、覆盖判断与阻断边界以 [review-protocol.md](review-protocol.md) 和 [REVIEW_POLICY.md](../../REVIEW_POLICY.md) 为准。**独立审核包必须直接带入规范原文或宿主从原文提取的章节，不得以主导演或调用方自产的摘要清单替代。**
 
 ## G1：主导演自检（会话内）
 
@@ -10,7 +10,7 @@
 - 当前路线的结构化导演设计权威与 `design_slices`；
 - 实际提示词正文、参考引用、跨段承接和引擎能力。
 
-检查是否出现事实错配、遗漏关键设计、动作/表演不可执行、声画错位或授权冲突。发现的问题直接回到所属创作层修复；不把 G1 写成 `task/prompt-audit.md` 或伪造签名。G1 不替代独立审核，也不以“我检查过”作为机器通过证据。
+检查是否出现事实错配、遗漏关键设计、动作/表演不可执行、声画错位、授权冲突，或跨段整句逐字复用相同句子块/模板段（固定技术标签与必须原样复用的回归引用除外）；逐段确认场景、动作、镜头描述是按本段实际内容重写的。发现的问题直接回到所属创作层修复；不把 G1 写成 `task/prompt-audit.md` 或伪造签名。G1 不替代独立审核，也不以“我检查过”作为机器通过证据。
 
 ## G2 / G3：独立审核（同一独立审核者一次完成）
 

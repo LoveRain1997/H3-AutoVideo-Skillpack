@@ -99,7 +99,7 @@ charNN/
 1. 从选定卡提取身份锚点（脸型、年龄感、发型、服饰结构与配色、材质）与需要改设的项；深读卡面字段（年龄/身高/原型/性格/配色/材质）可直接进资产记录。
 2. **默认直接登记设定卡**为角色身份参考（`role: character_sheet`；权威只含身份、服装、体型比例、配色；参考加载用，左特写+三视图一次带全身份锚点）。H3 提示词的全局 Look Block 必须写清障句——灰棚、分格、FRONT/SIDE/BACK 标签、标题条与信息条不继承（写法见 `skills/asset-art-director/references/character-design-sheet.md`）。
 3. **只有需要单一干净视角时**（Galgame 立绘、表情差分、派生首帧底稿）才以选定卡作参考图生图改出**干净单图**：单角色、无文字、无排版条、无边框、无分镜格；保持身份和服装一致；改动用「图1」指代卡面（`--image` 选角卡、`--asset-role character`）。若卡面与小说设定有冲突，先按用户确认的改设项调整再出。
-4. 目检人脸完整性、服饰与画风；确认无误后登记为正式资产：回填 `task/reference-map.json`、`project.json.assets[]`（`file` / `sha256`）与 `ref_files` / `ref_assets`。
+4. **目检人脸完整性、服饰与画风**后再登记：眼睛、鼻口与脸部轮廓必须完整成形，五官可辨，无白脸/空白未渲染、无多脸融合或重影、无被裁断或遮挡到无法确认身份的情况。出现白脸、残缺脸或五官错乱时，不得登记为 `character_sheet` 身份参考；保留为选角记录/分镜板/构图参考，并在映射里明确「不继承该图人物身份与面部特征」，另选或重做干净角色图后再登记正式身份。确认无误后回填 `task/reference-map.json`、`project.json.assets[]`（`file` / `sha256`）与 `ref_files` / `ref_assets`。
 5. 图库原卡仍留在图库；登记进工程的是副本（`charNN/selected/` 或工程 `reference/`），不移动原图。
 
 ## 5. 验收清单
