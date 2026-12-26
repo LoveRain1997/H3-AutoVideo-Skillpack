@@ -157,8 +157,8 @@
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 39678,
-      "sha256": "083ca0bc56eb3efec7301491699ff339f6f79b6358e1878b03b4cd08a0035596"
+      "bytes": 39687,
+      "sha256": "e95337fb06b1c3380bc9f292a2a7e1a669149a53acb3f03d48067514e261a743"
     },
     {
       "path": "USAGE.md",
@@ -1967,8 +1967,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 63336,
-      "sha256": "a712e121840fa1c3b9d1c572266631f83decab9876e4a15fb453ba5443b29a2a"
+      "bytes": 63215,
+      "sha256": "bcb6ffe3931f12da8e93ec96d99ee4b3d172b55ba44caba33eb22c5ceffd7811"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",

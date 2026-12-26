@@ -70,7 +70,7 @@
 - H3 BODY 正文 CJK（`<d>...</d>` 歌词标签豁免）→ 正文必须纯英文
 - `<Picture N>` 引用超出 `ref_files` 槽数 → 图槽错位
 - 缺 `<Audio 1>` 绑定 → 无音频权威
-- `DRAMA-PLAN-MISSING` / `DRAMA-MULTI-SHOT`（仅 `mode=drama`）→ 没有 `task/drama/drama-plan.json` 就写最终提示词，或一个 Job 里塞了不存在的 `[Shot 2+]`（`tools/final_format.py` 另报时间窗、引用完整性、运镜触发、handoff 位置；**这些现在都是 N_* 提醒，不阻断**；`DRAMA-PLAN-LEGACY` = 检测到旧 v1-v3 计划，先跑 `tools/migrate_legacy_plans.py`）
+- `DRAMA-PLAN-MISSING` / `DRAMA-MULTI-SHOT`（仅 `mode=drama`）→ 没有 `task/drama/drama-plan.json` 就写最终提示词，或一个 Job 里塞了不存在的 `[Shot 2+]`（`tools/final_format.py` 另报时间窗、引用完整性、运镜触发、handoff 位置；**这些现在都是 N_* 提醒，不阻断**；`DRAMA-PLAN-LEGACY` = 检测到旧 v1-v3 计划，按现行 `drama-director-plan/v2` 契约重建）
 
 仍需在创作阶段做对（校验器查不出的语义项）：异步加入点写成动作事件而非备注、跨段拥抱/收势给足时间窗、剪影只留轮廓+头饰+图1定义特征且服装全消。详见 `skills/video-reverse/SKILL.md §4C` 与 `DANCE_PROMPT_COMPLIANCE_AUDIT.md`。
 
