@@ -746,9 +746,7 @@ def cmd_project_prepare(args) -> int:
 def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=None):
     """Prepare a project without launching an engine or authorizing review."""
     import capability_engine
-    import check_deliverables
     import gate
-    import review_coverage
     root = Path(root).resolve()
     import asset_resolver
     import project_backup
@@ -818,27 +816,13 @@ def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=No
                        "action": cap.get("next") or "查看 capability sync 输出"})
         return finish(status, status)
 
-    try:
-        route = gate.gate_detect_route(root)[0]
-        basis = check_deliverables.audit_basis(root, route)
-        evidence = review_coverage.evaluate_evidence(root, route, basis)
-        combined = review_coverage.combined_audit_status(root, route, basis, evidence)
-        record("prompt_review_probe", {"status": "PASS", "complete": bool(combined.get("complete")),
-                                       "missing": combined.get("missing") or []})
-    except (ValueError, KeyError, TypeError, OSError) as exc:
-        record("prompt_review_probe", {"status": "NOT_RUN", "reason": str(exc)})
-        issues.append({"code": "E_REVIEW_EVIDENCE_UNREADABLE", "reason": str(exc),
-                       "action": "检查 task/reviews/ 下结构化审核证据；不得由 AI 手动伪造审核记录"})
-        return finish("CREATIVE_DECISION_REQUIRED", "CREATIVE_DECISION_REQUIRED")
+    route = gate.gate_detect_route(root)[0]
 
     def blocked(doc, fallback):
         issues.extend(doc.get("issues") or [{"code": fallback, "reason": str(doc.get("hints") or doc["status"]),
                                              "action": "按诊断修复后重试"}])
         codes = {i["code"] for i in issues}
-        if any(c.startswith("E_PROMPT_AUDIT_") for c in codes) or any(
-                i.get("artifact_id") in ("prompt_audit", "art_review") for i in issues):
-            status = "CREATIVE_DECISION_REQUIRED"
-        elif codes & {"E_CAPABILITY_DECISION_BLOCKED", "E_DELIVERY_SCOPE_BLOCKED", "E_ENGINE_LOCK_REQUIRED"}:
+        if codes & {"E_CAPABILITY_DECISION_BLOCKED", "E_DELIVERY_SCOPE_BLOCKED", "E_ENGINE_LOCK_REQUIRED"}:
             status = "USER_DECISION_REQUIRED"
         else:
             status = "SYSTEM_BLOCKED"
@@ -2935,7 +2919,7 @@ def _next_payload(doc, section, brief):
         "incomplete_sources": context.get("incomplete_sources", []),
         "creative_exploration": ((doc.get("knowledge_navigation") or {}).get("creative_exploration")
                                  if doc.get("stage") == "design" else None),
-        "commands": {k: commands[k] for k in ("reading_open", "reading_plan", "knowledge_browse", "check", "recheck")
+        "commands": {k: commands[k] for k in ("reading_plan", "knowledge_browse", "check", "recheck")
                      if k in commands},
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),
@@ -3162,7 +3146,7 @@ def _finalize_video_delivery(project, route, completion, *, no_write, task_type)
         out["semantic_review_head"] = {
             "status": "REVIEW_REQUIRED",
             "evidence_dir": "task/reviews/",
-            "review_policy": "independent_review",
+            "review_policy": "film_acceptance",
             "reviewer_mode": "independent",
             "issues": [{"code": x.get("code"), "reason": x.get("reason")}
                        for x in reported[:6]]}
@@ -3177,7 +3161,7 @@ _BASE_ADVANCE_STOP_REASONS = {
     "DECLARE_SCOPE": "NEEDS_USER_AUTHORIZATION", "INSPECT_RUNNING_TASK": "NEEDS_USER_AUTHORIZATION",
     "CONFIRM_ENGINE": "NEEDS_USER_AUTHORIZATION", "RESOLVE_ENGINE": "NEEDS_USER_AUTHORIZATION",
     "PREPARE_AUTHORIZATION": "NEEDS_USER_AUTHORIZATION",
-    "READ": "NEEDS_SOURCE_READING", "RESOLVE_DEPENDENCIES": "NEEDS_DEPENDENCY",
+    "RESOLVE_DEPENDENCIES": "NEEDS_DEPENDENCY",
     "RESOLVE_CAPABILITIES": "NEEDS_CREATIVE_DECISION", "REBUILD": "NEEDS_DEPENDENCY",
     "PERFORM_SEMANTIC_REVIEW": "NEEDS_SEMANTIC_REVIEW",
     "ROUTE": "NEEDS_CREATIVE_DECISION", "REPAIR": "NEEDS_CREATIVE_DECISION",
@@ -3188,8 +3172,7 @@ _ADVANCE_OBJECTIVES = {
     "NEEDS_CREATIVE_DESIGN": "完成当前阶段的创作设计，并提交到业务母稿",
     "NEEDS_PROMPT_AUTHORING": "编写或修复当前阶段提示词，并提交到业务母稿",
     "NEEDS_CREATIVE_DECISION": "处理当前创作上下文中的决策，并提交需要的设计输入",
-    "NEEDS_SOURCE_READING": "读取并登记当前阶段必读来源",
-    "NEEDS_SEMANTIC_REVIEW": "执行独立语义审核并记录真实结论",
+    "NEEDS_SEMANTIC_REVIEW": "核验成片与交付证据",
     "NEEDS_USER_AUTHORIZATION": "向用户取得明确授权或确认",
     "NEEDS_DEPENDENCY": "解决依赖、能力或构建阻断后再推进",
     "INTERNAL_ERROR": "修复工程内部错误后重试",
@@ -3245,45 +3228,27 @@ def _advance_result(doc, details):
 # Compatibility alias: earlier callers and tests used the drama-only name.
 _drama_storyboard_probe = _storyboard_probe
 
-def _advance_task_context(project, scope, walk_doc=None):
-    """Attach the same bounded next-step context without requiring a second AI query."""
-    try:
-        payload = next_action(project, scope=scope)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
-        return {"status": "UNAVAILABLE", "reason": str(exc)[:240]}
-    head = payload.get("agent_head") or {}
-    task = {
-        "stage": head.get("stage", payload.get("stage")),
-        "action": head.get("action", payload.get("action")),
-        "required_outputs": head.get("required_outputs", []),
-        "current_sources": head.get("current_sources", []),
-        "focus_sources": head.get("focus_sources", []),
-        "source_status": head.get("source_status"),
-        "recovery_status": head.get("recovery_status"),
-        "issues": head.get("issues", []),
-        "commands": head.get("commands", {}),
-        "read_source": head.get("read_source"),
-        "action_detail": head.get("action_detail", {}),
-        "semantic_review": head.get("semantic_review"),
-        "decision_context": head.get("decision_context"),
-    }
-    for key in ("stage_context", "materials", "focus_sources", "commands", "semantic_review",
-                "decision_context", "repair_context", "audio_direction", "storyboard",
-                "performance_audio", "drama_direction", "required_outputs"):
-        if key in payload and payload[key] not in (None, [], {}):
-            task[key] = payload[key]
-    opportunities = payload.get("director_opportunities") or {}
-    if head.get("route") == "drama" and opportunities.get("groups"):
-        task["director_opportunities"] = {
-            group: [{"id": row["id"], "label": row["label"]} for row in rows]
-            for group, rows in opportunities["groups"].items() if rows}
-    if walk_doc:
-        if walk_doc.get("auto_mechanics"):
-            task["auto_mechanics"] = walk_doc["auto_mechanics"]
-        for key in ("audio_direction", "storyboard"):
-            extra = (walk_doc.get(key) or {}).get("auto")
-            if extra:
-                task[key] = {**(task.get(key) or {}), "auto": extra}
+def _advance_task_context(doc, details=False):
+    """Project the completed walk without running stage checks twice."""
+    keys = ("stage", "action", "required_outputs", "commands", "decision_context",
+            "auto_mechanics", "storyboard", "audio_direction", "performance_audio",
+            "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations")
+    task = {k: doc[k] for k in keys if doc.get(k)}
+    for key, source in (("current_sources", "materials"), ("focus_sources", "focus_sources")):
+        task[key] = [item["path"] for item in doc.get(source, [])]
+    if doc.get("materials"):
+        task["commands"]["sources"] = doc["next_query"] + " --section sources"
+    if details:
+        for key in ("repair_context", "director_opportunities", "drama_direction", "stage_context"):
+            if key in doc:
+                task[key] = doc[key]
+    elif "drama_direction" in doc:
+        guidance = doc["drama_direction"]
+        task["drama_direction"] = {
+            "decisions": guidance.get("decisions", []),
+            "chapters": {eid: [c["path"], c["locator"]] for eid, c in guidance.get("chapters", {}).items()},
+            "query": doc["next_query"] + " --section capabilities",
+            **{k: guidance[k] for k in ("status", "reason") if k in guidance}}
     return task
 
 
@@ -3339,17 +3304,17 @@ def next_action(project, scope=None, *, section=None, brief=False, metadata_only
 def advance_stage(project, until=None, file=None, plan=False, refresh_sources=False, prepare=False,
                   *, scope=None, details=False):
     doc = _walk(Path(project), write=not plan, requested_scope=scope, until=until, file=file,
-                plan=plan, refresh_sources=refresh_sources, prepare=prepare)
+                plan=plan, refresh_sources=refresh_sources, prepare=prepare, details=details)
     output = _advance_result(doc, details)
     if output["stop_reason"] not in ("COMPLETED", "PLANNED"):
-        task = _advance_task_context(Path(project), scope, walk_doc=doc)
+        task = _advance_task_context(doc, details)
         task["objective"] = _ADVANCE_OBJECTIVES.get(output["stop_reason"], "按当前动作完成下一步")
         output["task"] = task
     return output
 
 
 def _walk(project, *, write, requested_scope, until=None, file=None, plan=False, refresh_sources=False,
-          prepare=False, section=None, brief=False, metadata_only=False, text_lines=None):
+          prepare=False, section=None, brief=False, metadata_only=False, text_lines=None, details=False):
     import reading_receipt as reading
     import gate as cli
     project = Path(project).resolve()
@@ -3393,7 +3358,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         return present(doc, lines)
     stop = {"design_only": "design", "prompts": "prompts", "build": "build", "generate": "preflight"}
     doc["delivery_scope"] = scope
-    doc["reading_mode"] = "staged"
+    doc["reading_mode"] = "on_demand"
     doc["next_query"] = f'{command} task next {qproject} --scope {scope} --json'
     active = task_control.active_tasks(project)
     if active:
@@ -3461,21 +3426,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             "produce": f"{command} audio produce --project {qproject}",
             "timing": f"{command} audio timing --project {qproject}",
         }
-        doc["audio_direction"]["auto"] = _drama_audio_probe(project)
-        from drama_timeline import design_choices, project_review_targets
-        targets = project_review_targets(project)
-        if targets:
-            platform = reading.locked_platform(project)
-            try:
-                cfg = read_json(project / "task/build-config.json", {}) or {}
-                transport = (cfg.get("execution_policy") or {}).get("tela_transport", "cli")
-            except (ValueError, AttributeError, OSError):
-                transport = None
-            doc["audio_direction"]["design_choices"] = design_choices(targets, platform["engine"], transport)
     task_type = reading.detect_task_type(project, route) if not game else None
     build_checks = None
-    # 一次累计核对覆盖本次推进目标；阶段间按切片复用，避免 design→prompts→… 每步重复读取/哈希。
-    reading_all = cli._gate_reading_check(project, route, limit, task_type) if not game else []
     if write and route == "drama" and not game:
         try:
             import drama_binding
@@ -3487,9 +3439,6 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 "status": "ERROR", "error": f"{type(exc).__name__}: {exc}"}
     for stage in (("design", "prompts", "build", "final") if game else reading.STAGES):
         doc["stage"] = stage
-        checked_sources = None
-        # check already verifies reading for design/prompts/build/preflight.
-        # Intake and capability do not call check and must verify explicitly.
         if stage == "capability":
             platform = reading.locked_platform(project)
             if platform["engine"] == "unknown":
@@ -3505,20 +3454,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                                     "action": "Resolve original engine declarations. Confirm the same selected engine; "
                                               "only a never-selected project can use --engine to choose for the first time."}])
                 break
-        if stage in ("intake", "capability"):
-            checked_sources = issues = (
-                cli._reading_issues_through(reading_all, stage) if not game else [])
-            if issues:
-                doc.update(action="READ", issues=issues)
-                break
         if stage == "intake":
+            if limit == stage:
+                doc.update(action="DELIVER")
+                break
             continue
         if stage == "capability" and write and prepare:
-            # This explicit option uses the existing non-generating preparation path;
-            # reading_all already covers preflight for prepare (enforced above).
-            if reading_all:
-                doc.update(action="READ", issues=reading_all)
-                break
             result = project_prepare(project)
             if result["status"] != "READY":
                 doc.update(action={"USER_DECISION_REQUIRED": "PREPARE_AUTHORIZATION",
@@ -3537,37 +3478,16 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 break
         else:
             if stage == "build" and not game and limit == "preflight":
-                build_checks = cli.build_and_preflight(project, route, not write, task_type,
-                                                       reading_all=reading_all)
+                build_checks = cli.build_and_preflight(project, route, not write, task_type)
             if build_checks is not None:
                 result = next(build_checks)
-                if not game:
-                    checked_sources = cli._reading_issues_through(reading_all, stage)
             else:
-                if game:
-                    result = cli.check_stage(project, stage, route=route, no_write=not write, task_type=task_type)
-                else:
-                    checked_sources = cli._reading_issues_through(reading_all, stage)
-                    result = cli.check_stage(project, stage, route=route, no_write=not write,
-                                             task_type=task_type, reading_issues=checked_sources)
+                result = cli.check_stage(project, stage, route=route, no_write=not write, task_type=task_type)
             if result["status"] != "PASS":
                 reported = result.get("issues") or [cli._gate_not_run(
                     "E_STAGE_CHECK_NOT_RUN" if result["status"] == "NOT_RUN" else "E_STAGE_BLOCKED",
                     "scripts/h3av.py", f"{stage}: checker returned no issue details")]
-                reading_issues = [issue for issue in reported
-                                  if str(issue.get("code", "")).startswith("E_READING_")]
-                action = ("RESOLVE_DEPENDENCIES" if result.get("status") == "NOT_RUN"
-                          else "READ" if reading_issues else "REPAIR")
-                review_issues = [issue for issue in reported if str(issue.get("code", "")).startswith("E_PROMPT_AUDIT_") or (issue.get("artifact_id") in ("prompt_audit", "art_review") and issue.get("code") == "E_ARTIFACT_MISSING")]
-                if review_issues and not reading_issues and len(review_issues) == len(reported):
-                    action = "PERFORM_SEMANTIC_REVIEW"
-                if review_issues:
-                    doc["semantic_review_head"] = {
-                        "status": "REVIEW_REQUIRED",
-                        "evidence_dir": "task/reviews/prompt-review-calls/",
-                        "review_policy": "independent_review",
-                        "reviewer_mode": "independent",
-                        "issues": [{"code": x.get("code"), "reason": x.get("reason")} for x in review_issues[:6]]}
+                action = "RESOLVE_DEPENDENCIES" if result.get("status") == "NOT_RUN" else "REPAIR"
                 doc.update(action=action,
                            issues=reported, status=result.get("status"),
                            hints=result.get("hints", []), advisories=result.get("advisories", []))
@@ -3605,6 +3525,21 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if limit == "preflight" else "DELIVER"
             break
 
+    # Do not revalidate a broken plan or expand audio queues before its repair.
+    broken_plan = any(i.get("artifact_id") == "drama_plan" and i.get("code") in
+                      ("E_SCHEMA_INVALID", "E_ARTIFACT_MISSING") for i in doc["issues"])
+    if route == "drama" and (not write or details or not broken_plan):
+        doc["audio_direction"]["auto"] = _drama_audio_probe(project)
+        from drama_timeline import design_choices, project_review_targets
+        targets = project_review_targets(project)
+        if targets:
+            platform = reading.locked_platform(project)
+            try:
+                cfg = read_json(project / "task/build-config.json", {}) or {}
+                transport = (cfg.get("execution_policy") or {}).get("tela_transport", "cli")
+            except (ValueError, AttributeError, OSError):
+                transport = None
+            doc["audio_direction"]["design_choices"] = design_choices(targets, platform["engine"], transport)
     if (route in ("drama", "dance") and write and not plan and scope == "generate"
             and stage in ("design", "prompts", "build", "preflight", "generate")
             and ((project / "project.json").is_file() or
@@ -3624,8 +3559,14 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                     "schema": "director-map-stage-probe/v1", "route": route,
                     "stage": stage, "map_status": "ERROR",
                     "error": f"{type(exc).__name__}: {exc}"}
-    if write or plan:
+    if plan or (write and doc["action"] == "DELIVER"):
         return doc
+    if not game and doc["stage"] == "final" and doc.get("generation"):
+        doc["commands"] = {"film_review": f'{command} film-review "{project / doc["generation"]["file"]}" --project {qproject} --route {route} --out "{project / "review"}"'}
+        doc["required_outputs"] = ["task/reviews/receipt.json"]
+        if write:
+            return doc
+    stage = doc["stage"]
     if doc.get("action") == "DELIVER" and doc.get("delivery"):
         delivery = doc["delivery"]
         lines.append(f"生成与合成已完成：{delivery.get('file')}（sha256 {str(delivery.get('sha256'))[:12]}…，"
@@ -3636,7 +3577,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         plan = reading.standalone_plan(skill, route=route)
         plan.update(stage=stage, platform={"engine": "not_applicable"})
     else:
-        plan = reading.reading_plan(project, route, stage, scope)
+        plan = reading.reading_plan(project, route, "preflight" if stage == "final" else stage, scope)
     doc["platform"] = plan["platform"]
     doc["director"] = plan.get("director")
     doc["materials"] = plan["current"]
@@ -3650,53 +3591,29 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["performance_audio"] = {"status": "NOT_RUN", "reason": str(exc)[:200]}
     brief = brief and not section
     include_full = not brief and not section
-    if (not metadata_only and (include_full or section == "sources")
-            and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION")):
+    if not metadata_only and (section == "sources" or (write and details)):
         try:
-            # Explicit source requests always return the original pages. A verified
-            # receipt suppresses repetition only, never the obligation to read.
-            changes = checked_sources
-            if changes is None:
-                changes = [] if game else reading.verify_receipt(project, route, task_type, stage=stage)
-            if not game and section != "sources" and not changes:
-                doc["stage_context"] = {
-                    "status": "RESUME", "source_bytes": 0, "source_pages": [],
-                    "incomplete_sources": [], "stage": stage, "route": route,
-                    "note": "来源指纹未变。",
-                    "sources_command": query + " --section sources"}
-            else:
-                doc["stage_context"] = reading.stage_context(plan)
-                if changes:
-                    doc["stage_context"]["source_changes"] = [
-                        {"stage": item.get("stage"), "code": item["code"], "changes": item.get("changes", {})}
-                        for item in changes]
+            doc["stage_context"] = reading.stage_context(plan)
         except (OSError, ValueError, TypeError) as exc:
             doc["stage_context"] = {"status": "NOT_RUN", "source_pages": [],
                                     "note": f"阶段原文未成功取得：{exc}；不得当成已读"}
             doc["issues"].append({"code": "E_STAGE_CONTEXT_UNAVAILABLE", "reason": str(exc),
                                   "action": "修复源文件或使用 reading plan/page 后重新查询"})
-    context_state = (doc.get("stage_context") or {}).get("status")
-    open_registration = (f'{command} reading open --project {qproject} --stage {stage}'
-                         + ("" if context_state in (None, "RESUME") else " --metadata-only"))
+    source_stage = plan["stage"]
     doc["commands"] = {
-        "reading_plan": f'{command} reading plan --project {qproject} --stage {stage}',
-        "reading_open": open_registration,
-        "read_source": f'{command} reading page --project {qproject} --stage {stage} --path "<PATH>" --text --max-lines 60',
+        **doc.get("commands", {}),
+        "reading_plan": f'{command} reading plan --project {qproject} --stage {source_stage}',
+        "read_source": f'{command} reading page --project {qproject} --stage {source_stage} --path "<PATH>" --text --max-lines 60',
         "recheck": doc["next_query"],
     }
-    if not game and any(i.get("code") == "E_READING_STAGE_STALE" for i in doc.get("issues", [])):
-        problems = [i for i in doc["issues"] if i.get("code", "").startswith("E_READING_")]
-        if all(i["code"] == "E_READING_STAGE_STALE" for i in problems):
-            doc["commands"]["reading_open"] += " --changed"
     if game:
-        doc["commands"].pop("reading_open")
         doc["commands"].update(reading_plan=f"{command} reading plan --skill {skill}",
                                read_source=f'{command} reading page --skill {skill} --path "<PATH>" --text --max-lines 60')
     for page in doc.get("stage_context", {}).get("source_pages", []):
         if page.get("next_cursor"):
             page["continue_command"] = (doc["commands"]["read_source"].replace("<PATH>", page["path"])
                                         + f' --cursor "{page["next_cursor"]}"')
-    if (route == "drama" and stage in ("intake", "design", "prompts") and not write
+    if (route == "drama" and stage in ("intake", "design", "prompts")
             and not metadata_only and (include_full or section == "capabilities")):
         import knowledge_architecture as ka
         try:
@@ -3706,7 +3623,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if plan.get("knowledge_navigation"):
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
-    if ((include_full or section == "capabilities") and stage in ("design", "prompts", "capability")
+    if ((include_full or section == "capabilities") and (not write or details) and stage in ("design", "prompts", "capability")
             and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION")
             and not metadata_only):
         try:
@@ -3714,10 +3631,10 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["director_opportunities"] = ce.stage_opportunities(plan, project, repo=REPO)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             doc["director_opportunities"] = {"status": "NOT_RUN", "note": str(exc)}
-    if stage in ("prompts", "capability", "build", "preflight", "final"):
+    if section == "review" and stage in ("prompts", "capability", "build", "preflight"):
         doc["commands"]["audit_basis"] = f'{command} audit-basis --project {qproject}'
         doc["semantic_review"] = {
-            "required": True,
+            "required": False,
             "reviewer_mode": "independent",
             "review_policy": "art_director_review",
             "review_scope": "story_branches_assets_prompts" if route == "galgame" else "full_creative_chain",
@@ -3750,8 +3667,6 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         command_key = "review_host" if review_receipt.review_policy() == "signed" else "review_native"
         entry = "host --signed" if command_key == "review_host" else "audit --project " + qproject + " --native CREATOR_SESSION"
         doc["commands"][command_key] = f"{command} review {entry}"
-        if doc.get("semantic_review_head"):
-            doc["semantic_review_head"]["command"] = doc["commands"][command_key]
     if route in ("dance", "drama", "motion_transfer") and stage in ("design", "prompts"):
         doc["commands"]["picture_budget"] = (
             f'{command} capability context --project {qproject} --job "<JOB>" --section conditions')
@@ -3773,17 +3688,19 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             "prerequisites": ["authoritative Job plan", "locked engine", "draft task/build-config.json",
                               "task/capability-requests.json"],
         }
-    if doc["issues"] and (include_full or section == "repair"):
+    if doc["issues"] and (not write or details) and (include_full or section == "repair"):
         doc["repair_context"] = _repair_navigation(doc, plan, command, qproject)
     doc["required_outputs"] = {
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
         "prompts": [cli.GATE_PROMPT_PATTERN[route]],
         "capability": ["task/capability-decisions.json"],
         "build": ["galgame.json", "task/galgame/story-master.json"] if game else ["project.json", "task/capability-execution-receipt.json"],
-        "preflight": ["project.json"], "final": ["galgame.json", "task/galgame/story-master.json"] if game else ["project.json"],
+        "preflight": ["project.json"], "final": ["galgame.json", "task/galgame/story-master.json"] if game else ["task/reviews/receipt.json"],
     }[stage]
     if route == "drama" and (project / "task/edit/edit-plan.json").is_file():
         doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
+    if write:
+        return doc
     if brief or section:
         if section == "recovery":
             _attach_recovery(project, doc, [], metadata_only, section, brief, as_json)

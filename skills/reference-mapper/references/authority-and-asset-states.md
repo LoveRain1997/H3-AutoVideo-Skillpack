@@ -7,7 +7,7 @@
 
 > 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](../../../REVIEW_POLICY.md)。
 
-> **导演主权 + 提示词 Integrity Rev.1**：主窗口写作必须继承导演设计的参考权责，不得压缩或替换，禁止交子代理代写（主权制度 `core/quality/director-sovereignty.md`）。权责维度总表见 `core/quality/h3-prompt-integrity.md` §3.4/§3.5，运行时参考帧声明见 §运行时参考帧（本文件下面的权威维度表与 §1.5 是本模块权威，不复制正文）。本模块特有检查：静态图与动态参考帧的维度权威不能互斥、服装文字与 Costume Reference 冲突、位置冲突、同一维度多槽争权。普通运行时参考帧（generated_video_frame）只补充信息，不覆盖导演计划、不锁定下一段。优先使用时间轴 timeline_grid 的1–9个源 Job 本地秒数，合成一个普通图片槽，不要求 AI 识图，声明时写清 `authority`、来源 Job 与 `capture.mode`，构建期预留槽位、运行期截图注入。语义冲突由 G2/G3 独立 AI 审计（`core/quality/prompt-self-audit.md`），脚本只查编号、槽位与依赖。
+> **导演主权 + 提示词 Integrity Rev.1**：主窗口写作必须继承导演设计的参考权责，不得压缩或替换，禁止交子代理代写（主权制度 `core/quality/director-sovereignty.md`）。权责维度总表见 `core/quality/h3-prompt-integrity.md` §3.4/§3.5，运行时参考帧声明见 §运行时参考帧（本文件下面的权威维度表与 §1.5 是本模块权威，不复制正文）。本模块特有检查：静态图与动态参考帧的维度权威不能互斥、服装文字与 Costume Reference 冲突、位置冲突、同一维度多槽争权。普通运行时参考帧（generated_video_frame）只补充信息，不覆盖导演计划、不锁定下一段。优先使用时间轴 timeline_grid 的1–9个源 Job 本地秒数，合成一个普通图片槽，不要求 AI 识图，声明时写清 `authority`、来源 Job 与 `capture.mode`，构建期预留槽位、运行期截图注入。语义取舍由导演对照实际镜头决定。
 
 用户上传的每张图片必须先确定「它能证明什么、不能证明什么」，再写进 `task/reference-map.json`（构建读取的具体文件/槽位映射）。共享 Core 启用时，同一权责还要写进 `task/common/reference-registry.json` 的逐维声明；registry 是权责裁决层，map 是执行落点层，map 不得把 registry 的 `authoritative` 维度降级、换图或扩大范围。禁止把所有图片默认当成同一种参考。
 

@@ -1,6 +1,6 @@
 # 剧情结构与节奏（`narrative_structure`，20）
 
-> 边界：本文件只评整体叙事与艺术表达。导演主权与主窗口写作见 `core/quality/director-sovereignty.md`（设计唯一权威，提示词主窗口亲自写、禁止子代理代写）。段内几何自洽（人物位置/可见性/道具瞬移/服装权威冲突）由 H3 Prompt Integrity Rev.1 的 G2/G3 独立审计负责，规范 `core/quality/h3-prompt-integrity.md`、指令 `core/quality/prompt-self-audit.md`，生成前完成，不并进本艺术评审、不打分。
+> 按需评议时使用本页。技术检查与成片验收按[审核政策](../../../REVIEW_POLICY.md)执行。
 
 ## 要回答的问题
 

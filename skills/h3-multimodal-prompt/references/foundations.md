@@ -4,18 +4,18 @@
 
 
 > **阶段推进（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
-> 日常用 `python scripts/h3av.py task advance <项目根> --json`：自动检查上游设计、提示词合同、格式与独立审核状态，并返回 `stop_reason` 与 `task`；只有诊断或补读时才直接 `check --project <项目根> --stage <阶段>`。
+> 日常用 `python scripts/h3av.py task advance <项目根> --json` 推进。
 > 检查含合同层（上游产物存在/数量/schema/引用/新鲜度）与格式层（E_* 编号/时间码/字段族/标签）。BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，`N_*` 是提示不是修复令，`NOT_RUN` 是依赖缺失；PASS 才能宣布阶段完成，格式层单独 PASS 不算。
 # Skill: H3 Multimodal Prompt Writing (Dance) and Compilation (Drama)
 
 ## 阶段执行卡
 
-逐 Job 对照全片设计、参考职责、时长和实际输入槽位。读取通用语法及当前模式的规则，再按目标回查示例。产出完整提示词，核对时间码、参考绑定与跨段状态，执行 prompts 检查和独立审核。
+逐 Job 对照设计、参考职责、时长和实际输入槽位。按需查阅当前模式的规则与示例。
 
 
 > 四个时点，不要把脚本检查混进创作循环：**设计过程中**不跑脚本干预创作；**设计交付**交给 `task advance` 自动检查；**提示词编写**由主窗口创作主体完成，按要求自查，不跑准入脚本；**提示词交付**再交给 `task advance` 检查 prompts 合同与格式。格式 PASS 不等于阶段 PASS，没通过不得宣布阶段完成；实际生成另走 `h3av run` 执行前门禁。评审按仓库根 `REVIEW_POLICY.md` 与 `core/quality/review-protocol.md`：独立艺术总监评审只有 `BLOCKER`/达阻断标准的 `MAJOR` 阻断，其余为建议。
 
-> **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，按整片规格直接逐批写（不设样板审批轮次））、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。**设计交付时**检查设计与本轮范围完整；**提示词编写时**不跑脚本，主窗口按九项内部结构（Shot Contract / Character State / Visibility / Spatial State / Prop State / Costume Authority / Timeline / Reference Binding / Handoff）自查；每批（含单段）写完后交独立审计 AI 跑 G2 对照母稿审计；全部完成后跑 G3 全片一致性。有 BLOCK/FIX 先做最小修复，不进构建。本模块特有：多模态槽位编号、时间轴、人物引用、图片权威、镜头动作一致性——只在本文件 §3/§5 写规则，语义质量交 G2/G3 的 AI，不靠关键词。运行时参考帧槽位由构建期预留、Runner 按声明截图注入（配置格式见 `skills/python-script-generator/references/build-config.md` 的 `runtime_refs` 段）。
+> 写作问题见[落笔提示](../../../core/quality/prompt-self-audit.md)。独立文字评审按需调用。
 
 ## 短剧 Job 生成与独立审核
 

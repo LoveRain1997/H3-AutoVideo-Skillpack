@@ -154,47 +154,8 @@ def _config_section(root: Path, build_cfg: dict | None, project: dict | None):
 
 
 def _receipts_section(root: Path, route: str):
-    out = {"prompt_review": {}, "reading_receipt": {}, "capability_decisions": {}}
-    basis = None
-    try:
-        import check_deliverables as cd
-        import review_coverage as rc
-        basis = cd.audit_basis(root, route)
-        evidence = rc.evaluate_evidence(root, route, basis)
-        combined = rc.combined_audit_status(root, route, basis, evidence)
-        if evidence.get("tampered"):
-            state = "TAMPERED"
-        elif combined.get("errors"):
-            state = "BLOCKED"
-        elif combined.get("complete"):
-            state = "CURRENT"
-        elif evidence.get("records"):
-            state = "STALE"
-        else:
-            state = "MISSING"
-        out["prompt_review"] = {
-            "state": state,
-            "covered_targets": sorted((combined.get("coverage") or {}).keys()),
-            "missing_targets": combined.get("missing") or [],
-            "assurance": combined.get("assurance") or [],
-            "current_basis_sha256": basis.get("basis_sha256"),
-            "current_prompt_sha256": basis.get("prompt_sha256"),
-            "note": "Structured independent review evidence only; main-window self-check is not machine-signed.",
-        }
-    except Exception as exc:
-        out["prompt_review"] = {"state": "ERROR", "detail": str(exc)}
-    rr = _read(root / "task/reading-receipt.json")
-    if isinstance(rr, dict):
-        try:
-            import reading_receipt as rrm
-            current = rrm.contract_sha256()
-            state = "CURRENT" if rr.get("contract_sha256") == current else "STALE"
-            out["reading_receipt"] = {"state": state, "recorded": rr.get("contract_sha256"),
-                                      "current": current}
-        except Exception as exc:
-            out["reading_receipt"] = {"state": "ERROR", "detail": str(exc)}
-    else:
-        out["reading_receipt"] = {"state": "MISSING"}
+    out = {"prompt_review": {"state": "ON_DEMAND", "command": "review status"},
+           "reading_receipt": {"state": "ON_DEMAND", "command": "reading verify"}}
     try:
         import capability_decision as cd
         issues = cd.verify(root)
@@ -348,19 +309,6 @@ def diagnose(project, stage: str = "build") -> dict:
 
     # 4. Receipts and audit staleness.
     receipts = _receipts_section(root, route)
-    pa = receipts.get("prompt_review") or {}
-    if pa.get("state") not in ("CURRENT", "MISSING"):
-        root_causes.append({"section": "receipts", "code": "PROMPT_REVIEW_STALE", "affected": 1,
-                            "reason": f"independent prompt review state={pa.get('state')}; "
-                                      f"missing={len(pa.get('missing_targets') or [])}",
-                            "repair_target": "task/reviews/prompt-review-calls/",
-                            "action": "运行 h3av review audit --project P --route R --native SESSION 重新获取独立审核；"
-                                      "提示词或设计变化后只复审真实受影响目标，不伪造 PASS。"})
-    if receipts.get("reading_receipt", {}).get("state") == "STALE":
-        root_causes.append({"section": "receipts", "code": "READING_RECEIPT_STALE", "affected": 1,
-                            "reason": "task/reading-receipt.json contract_sha256 与当前 Skill 合同不一致",
-                            "repair_target": "task/reading-receipt.json",
-                            "action": "运行 reading open --project P --stage intake --reset，再按阶段重新登记。"})
     cap_receipt = receipts.get("capability_decisions") or {}
     if cap_receipt.get("state") == "BLOCKED":
         # The live capability diagnosis above is the root-cause source; keep the
@@ -373,17 +321,12 @@ def diagnose(project, stage: str = "build") -> dict:
 
     # Deterministic repair commands (no execution here).
     cmds = []
-    if any(r["code"] == "READING_RECEIPT_STALE" for r in root_causes):
-        cmds.append(f'python scripts/h3av.py reading open --project "{root}" --stage intake --reset')
     if any(r["section"] == "model" for r in root_causes):
         cmds.append(f'python scripts/h3av.py model-plan check --project "{root}"')
     if any(r["section"] == "capability" for r in root_causes):
         cmds.append(f'python scripts/h3av.py capability sync --project "{root}" --generate-config')
     if any(r["section"] == "config" for r in root_causes):
         cmds.append(f'python scripts/h3av.py config generate "{root}" --write')
-    if any(r["code"] == "PROMPT_AUDIT_STALE" for r in root_causes):
-        cmds.append(f'python scripts/h3av.py audit-basis --project "{root}" --route {route} --sync')
-        cmds.append(f'python dance-quality-system/build_review_request.py --route {route} --project "{root}" --prompt-audit --write')
     repair_actions = list(dict.fromkeys(cmds))
 
     return {

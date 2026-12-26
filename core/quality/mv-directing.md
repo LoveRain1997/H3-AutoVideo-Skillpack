@@ -73,7 +73,7 @@
 - **触发时刻**：由动作相位、视线、接触、音乐事件或空间揭示触发，而不是固定时间填充；同一镜头内后一个摄影行为要有新的触发。
 - **剪辑关系**：镜头长度、切换点与镜头组合是导演决定；剪辑应增加信息、改变观看关系或制造节奏，不把切镜当作补救生成窗口的手段。
 
-设计写入现有 `storyboard.json` 的 `camera` / `still_design` 等现有字段及 `art-direction.json` 的镜头/剪辑语法；机位自洽检查继续服从 `h3-camera-director` 的 G2/G3 规则。
+设计写入现有 `storyboard.json` 的 `camera` / `still_design` 等现有字段及 `art-direction.json` 的镜头/剪辑语法；机位自洽问题按 `h3-camera-director` 的摄影方法处理。
 
 ## 4A. 生成友好设计：把稳定条件写进方案，不留给补救
 

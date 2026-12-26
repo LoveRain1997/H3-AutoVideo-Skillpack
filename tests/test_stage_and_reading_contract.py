@@ -27,7 +27,7 @@ class StageTransactionTests(unittest.TestCase):
                     self.assertNotIn("reading_open", head["commands"])
                     self.assertNotIn("build_after_fix", head["decision_commands"])
                 else:
-                    self.assertIn("reading open", head["commands"]["reading_open"])
+                    self.assertNotIn("reading_open", head["commands"])
                 self.assertTrue(head["commands"]["recheck"].endswith("--brief"))
                 self.assertEqual(head["recovery_status"], "ON_DEMAND")
                 self.assertIn("reading page", head["read_source"])
@@ -114,7 +114,7 @@ class StageTransactionTests(unittest.TestCase):
             plan = subprocess.run(base + ["--plan", "--json"], capture_output=True)
             self.assertEqual(json.loads(plan.stdout)["stop_reason"], "PLANNED")
             self.assertFalse((root / "task").exists())
-            for options, expected in ((["--until", "prompts", "--refresh-sources"], "NEEDS_SOURCE_READING"),
+            for options, expected in ((["--until", "prompts", "--refresh-sources"], "NEEDS_CREATIVE_DESIGN"),
                                       (["--prepare"], "NEEDS_USER_AUTHORIZATION")):
                 proc = subprocess.run(base + options, capture_output=True)
                 self.assertEqual(proc.returncode, 1, proc.stderr)
@@ -165,10 +165,12 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             root = Path(tmp)
             write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "design_only"})
             result = project_cli.advance_stage(root)
-            self.assertEqual(result["stop_reason"], "NEEDS_SOURCE_READING")
+            self.assertEqual(result["stop_reason"], "NEEDS_CREATIVE_DESIGN")
             task = result["task"]
             self.assertTrue(task["objective"])
-            self.assertIn("stage_context", task)
+            self.assertNotIn("stage_context", task)
+            self.assertIn("--section sources", task["commands"]["sources"])
+            self.assertFalse((root / "task/reading-receipt.json").exists())
             self.assertTrue(task["required_outputs"])
             self.assertIn("commands", task)
 
@@ -357,20 +359,14 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
 
     def test_advance_task_merges_automatic_probe_results(self):
         import project_cli
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            payload = {"agent_head": {"stage": "build", "action": "REPAIR"},
-                       "storyboard": {"command": "storyboard"}, "stage_context": {"status": "RESUME"}}
-            with patch.object(project_cli, "next_action", return_value=payload):
-                task = project_cli._advance_task_context(
-                    root, "generate",
-                    walk_doc={"auto_mechanics": {"capability_sync": {"status": "PASS"}},
-                              "storyboard": {"command": "storyboard",
-                                             "auto": {"status": "ACTION_REQUIRED", "action": "WRITE_STILL_PROMPTS"}}})
-            self.assertEqual(task["auto_mechanics"]["capability_sync"]["status"], "PASS")
-            self.assertEqual(task["storyboard"]["command"], "storyboard")
-            self.assertEqual(task["storyboard"]["auto"]["action"], "WRITE_STILL_PROMPTS")
-            self.assertEqual(task["stage_context"]["status"], "RESUME")
+        doc = {"auto_mechanics": {"capability_sync": {"status": "PASS"}},
+               "storyboard": {"command": "storyboard", "auto": {"action": "WRITE_STILL_PROMPTS"}},
+               "stage_context": {"status": "AVAILABLE"}}
+        task = project_cli._advance_task_context(doc)
+        self.assertEqual(task["auto_mechanics"]["capability_sync"]["status"], "PASS")
+        self.assertEqual(task["storyboard"]["auto"]["action"], "WRITE_STILL_PROMPTS")
+        self.assertNotIn("stage_context", task)
+        self.assertIn("stage_context", project_cli._advance_task_context(doc, details=True))
 
     def test_storyboard_stop_reason_tracks_next_action(self):
         import project_cli

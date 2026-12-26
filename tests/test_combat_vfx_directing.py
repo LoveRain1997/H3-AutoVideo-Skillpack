@@ -210,7 +210,7 @@ class JobContextTests(unittest.TestCase):
             path = root / "task/drama/drama-plan.json"
             path.write_text(json.dumps(plan), encoding="utf-8")
             original = path.read_bytes()
-            task = project_cli._advance_task_context(root, "generate")
+            task = project_cli.next_action(root, "generate", section="capabilities")
             guidance = task["drama_direction"]
             self.assertIn("完整攻防链", guidance["chapters"]["L2.combat_melee"]["text"])
             self.assertNotIn("L2.vfx_directing", guidance["chapters"])

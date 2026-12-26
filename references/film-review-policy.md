@@ -56,7 +56,7 @@ python tools/shot_index_board.py --project P --index P/task/shot-index.json --ou
 
 - 本工具不做 OCR。烧录字幕用 `subtitle-band.jpg` 可选人工目视；需要逐字校对时另走 OCR 流程。
 - 本工具不判断「演得好不好」；它只保证审查有真实证据。
-- 旧 G1/G2/G3 继续管设计、提示词完整性、段间文本矛盾；成片审查必须另跑本工具。
+- 生成前的文字意见按需获取。成片审查使用实际片段，按时间定位节奏、表演、摄影与声音问题。
 
 ## 运行时参考与实际接缝
 

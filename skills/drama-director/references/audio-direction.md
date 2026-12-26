@@ -273,7 +273,7 @@ with controlled anger.
 - **可见表演与声音共钟、不同轨**：沿用 Scene 的 dialogue_events（line_id、character_id、start/end）与 performance_events、reaction_events、sound_events、camera_events。台词唯一正文在 dialogue_lines.text，声效/声床不重复生成这句台词；自然鼻息、吞咽、凝视、手部与呼吸变化由表演轨设计。私人独白期间思考者在画面内时嘴唇自然闭合，无与文字同步的唇舌/下颌发音；其他人物也不得无依据地承担这句口型。不能把“闭嘴”扩张成全身冻结或禁止正常生理动作。真实对白与独白先后出现时，只在相应时间窗分别约束口型，不能全段无条件闭嘴。
 - **摄影与连续性**：选择让观众获得新信息的构图，可见表情、手部动作、对手观察或有依据的画外覆盖均可；不强制推进或正脸。独白停止后保留实际表演残留、身体支撑及空间位置；切镜不重置知情状态。使用既有 handoff 与声音交接，独立 Job 在自然句界安排，跨 Shot 依现行 H3 语法，不声称跨 Job 声音自动延续。时长依据可读语速、停顿和表演所需时间，不按词数或固定秒数填充。
 
-H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/sound-and-language.md`。闭嘴等为模型可执行描述，非已验证的硬口型开关；实际效果由 film-review 核查。G2/G3 比较母稿与提示词的声音归属、听觉权责及时间窗，不用固定词表代替判断。
+H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/sound-and-language.md`。闭嘴等为模型可执行描述，非已验证的硬口型开关；实际效果由 film-review 核查。导演 比较母稿与提示词的声音归属、听觉权责及时间窗，不用固定词表代替判断。
 
 ### 2.2 表演指导（performance_direction）
 

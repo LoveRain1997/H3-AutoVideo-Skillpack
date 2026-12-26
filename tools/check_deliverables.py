@@ -659,7 +659,7 @@ KNOWN_TASK_TYPES = {
 
 def check_route(root: Path, contract: dict, route: str, scope: str,
                 task_type: str | None, res: Result,
-                final_stage: bool = False, reading_issues=None) -> dict:
+                final_stage: bool = False) -> dict:
     ctx: dict = {"task_type": task_type, "delivery_scope": scope}
     cc = root / "task" / "creative_context.json"
     cc_doc = None
@@ -881,12 +881,6 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         else:
             res.add(aid, "PRESENT", spec)
 
-    if route in rc.INDEPENDENT_VIDEO_ROUTES and scope in ("build", "generate"):
-        _check_prompt_audit(root, res, route=route, context_result=context_result,
-                            reading_issues=reading_issues)
-    else:
-        res.add("prompt_audit", "NOT_APPLICABLE",
-                "当前交付范围/路线不要求完整生产审核链；独立审核证据仅在需要时由复核入口检查")
     declared_scope = ctx.get("delivery_scope") or scope
     preview_required = scope == "generate" or (scope == "build" and declared_scope == "generate")
     if sp.preview_enforced(root, route) and scope in ("build", "generate") and preview_required:
@@ -1141,8 +1135,7 @@ def _check_galgame_story_master(root: Path, res: Result) -> None:
                 "GALGAME_STORY_MASTER_MISSING", error=True)
 
 
-def _check_prompt_audit(root: Path, res: Result, *, route: str, context_result=None,
-                        reading_issues=None) -> None:
+def _check_prompt_audit(root: Path, res: Result, *, route: str, context_result=None) -> None:
     """Validate independent prompt-review coverage from structured evidence.
 
     No Markdown audit report is a gate artifact.  The main director's self-check
@@ -1187,7 +1180,7 @@ def _check_prompt_audit(root: Path, res: Result, *, route: str, context_result=N
                         blocked.append(f"{path}={value}")
         if not evidence.get("records"):
             code = "E_PROMPT_AUDIT_NOT_RUN"
-            detail = "独立审核尚未执行（NOT_RUN）；进入生成前须完成一次独立审核，不得伪造 PASS"
+            detail = "独立审核尚未执行（NOT_RUN），不能报告独立审核通过"
             res.fact("prompt_review_evidence", "NOT_RUN")
             res.fact("prompt_audit_independence", "NOT_RUN")
         else:
@@ -1215,12 +1208,11 @@ def _check_prompt_audit(root: Path, res: Result, *, route: str, context_result=N
             f"current target(s); assurance={','.join(assurance) or 'UNVERIFIED'}")
 
 
-def review_execution_errors(root: Path, route: str, *, reading_issues=None) -> list[dict]:
+def review_execution_errors(root: Path, route: str) -> list[dict]:
     """Read-only shared review gate at actual execution boundaries."""
     root = Path(root).resolve()
     if route in ("dance", "drama", "motion_transfer"):
         res = Result()
-        _check_prompt_audit(root, res, route=route, reading_issues=reading_issues)
         if sp.preview_enforced(root, route):
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
@@ -1233,7 +1225,7 @@ def review_execution_errors(root: Path, route: str, *, reading_issues=None) -> l
                 fps = int((project_doc.get("output") or {}).get("fps") or 24)
                 prefix = "job" if route == "drama" else "seg"
                 if len(scenes) != len(rc.targets(root, route)):
-                    res.add("prompt_audit", "STALE", "实际 Job 数与审核范围不同，重新构建",
+                    res.add("prompt_audit", "STALE", "实际 Job 数与提示词文件数不同，重新构建",
                             "E_COMPILED_PROMPT_DRIFT", error=True)
                 for index, sc in enumerate(scenes, 1):
                     rel = f"prompts/{prefix}{index:02d}.md"
@@ -1358,7 +1350,7 @@ def _forbidden_files(route: str, scope: str | None = None,
 
 
 def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_write=True,
-             reading_issues=None, on_record=None):
+             on_record=None):
     root = Path(root).resolve()
     contract = load_json(CONTRACT)
     if contract.get("schema") not in ("route-units/v5", "route-units/v4"):
@@ -1382,7 +1374,7 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
 
     res = Result()
     ctx = check_route(root, contract, route, scope, task_type, res,
-                      final_stage=(stage == "final"), reading_issues=reading_issues)
+                      final_stage=(stage == "final"))
 
     if route in ("dance", "drama", "motion_transfer"):
         strays = sorted(p.name for p in root.glob("*.py"))

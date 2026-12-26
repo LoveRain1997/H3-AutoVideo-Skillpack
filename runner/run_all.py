@@ -5854,14 +5854,9 @@ def main():
         if platform["engine"] != engine:
             raise ValueError("current project engine lock is unconfirmed or inconsistent: " +
                              "; ".join(platform["reasons"]))
-        reading_rows = reading.verify_receipt(BASE, route, stage="preflight")
-        issues = [f"{row['code']}: {row['reason']} ({row['action']})" for row in reading_rows]
-        issues.extend(cd.verify_receipt(BASE, args.config))
-        # Re-read semantic review at execution, not just build-time PASS.
+        issues = list(cd.verify_receipt(BASE, args.config))
         import check_deliverables as review_gate
-        prompt_reading = reading.issues_through_stage(reading_rows, "prompts")
-        issues.extend(f"{row['code']}: {row['reason']}" for row in review_gate.review_execution_errors(
-            BASE, route, reading_issues=prompt_reading))
+        issues.extend(f"{row['code']}: {row['reason']}" for row in review_gate.review_execution_errors(BASE, route))
         import entry_preparation as ep
         issues.extend(ep.binding_errors(BASE, route, cfg, allow_subset=True))
     except Exception as exc:

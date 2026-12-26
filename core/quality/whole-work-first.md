@@ -1,6 +1,6 @@
 # Full Context Injection + Whole-Unit Creation（完整上下文注入与整体创作）
 
-> 阶段检查用 `python scripts/h3av.py check`。舞蹈和短剧 G1 主窗口自审、G2/G3 独立文字审核是交付条件。用户可取舍的审美建议、强制审核与生成授权按 [审核政策](../../REVIEW_POLICY.md) 分开。
+> 阶段检查由 `task advance` 执行。艺术判断与验收见[审核政策](../../REVIEW_POLICY.md)。
 
 适用四条执行路线（dance / drama / motion_transfer / galgame）。优先级高于各业务内部流程；任何分段写作都不得绕过。
 
