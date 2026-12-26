@@ -2292,8 +2292,8 @@
     },
     {
       "path": "tests/test_cross_route_consistency.py",
-      "bytes": 27211,
-      "sha256": "aec78a643d5556456179cefb9ba03ea630a5a515ac8a386a05f38c1c35a1c163"
+      "bytes": 28389,
+      "sha256": "ae45e890e476b41023e70e3fb4c6c7aea3479dd3e9ccfeac81046be4e46df656"
     },
     {
       "path": "tests/test_dance_continuity_guards.py",
