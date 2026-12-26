@@ -592,7 +592,18 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
         "input_hashes": input_hashes,
     }
     scope["guidance"] = ka.drama_guidance(
-        root, scene=scene, shots=shots, combat_events=combat_events, vfx_events=vfx_events)
+        root, scene=scene, shots=shots, combat_events=combat_events, vfx_events=vfx_events,
+        window=(start, end))
+    # Earlier causes explain residual effects. Keep them outside the local action clock.
+    triggers = {ev["trigger_ref"] for ev in combat_events + vfx_events if ev.get("trigger_ref")}
+    if triggers:
+        history = [{key: ev[key] for key in ("event_id", "actor", "outcome", "state_after",
+                                            "source", "attached_to", "behavior") if key in ev}
+                   for track in ("combat_events", "vfx_events")
+                   for ev in scene.get(track) or []
+                   if ev.get("event_id") in triggers and ev["end"] <= start]
+        if history:
+            scope["prior_causes"] = history
     # Compare the outgoing and incoming frames, without moving a neighbour's
     # dialogue or actions onto the current Job clock.
     scope["axis_definition"] = (scene.get("blocking") or {}).get("axis_definition")

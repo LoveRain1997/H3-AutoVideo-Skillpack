@@ -239,6 +239,46 @@ class JobContextTests(unittest.TestCase):
             scene["shots"][0]["knowledge_refs"] = ["L2.combat_melee"]
             self.assertIn("combat", rc._drama_shots(plan)[0]["focus"])
 
+    def test_preview_cues_are_scoped_questions_even_when_policy_and_events_are_missing(self):
+        import review_coverage as rc
+        import knowledge_architecture as ka
+        plan, scene = fixture()
+        cut = sum(j["duration_seconds"] for j in scene["jobs"][:2])
+        scene["shots"][1]["action_previsualization"] = {"status": "required", "moments": [
+            {"id": "a", "scene_time": cut - 1, "purpose": "weapon_contact"},
+            {"id": "b", "scene_time": cut, "purpose": "cast_release"},
+            {"id": "c", "scene_time": cut + 1, "purpose": "contact"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "task/drama/drama-plan.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            cues = [d for d in ka.drama_guidance(root)["decisions"]
+                    if d.get("reason") == "preview_without_event"]
+            self.assertEqual([d["moment_id"] for d in cues], ["a", "b"])
+        review = rc._drama_shots(plan)
+        for n, focus, other, cue in [(2, "combat", "vfx", "a"), (3, "vfx", "combat", "b")]:
+            guidance = compile_context(plan, f"S0{n}")["direction_scope"]["guidance"]
+            self.assertEqual([d["moment_id"] for d in guidance["decisions"]], [cue])
+            self.assertFalse(any(k.startswith("L2.") for k in guidance["chapters"]))
+            self.assertIn(focus, review[n-1]["focus"])
+            self.assertNotIn(other, review[n-1]["focus"])
+
+    def test_prior_cause_is_context_only_and_invalid_chains_are_detected(self):
+        plan, scene = fixture()
+        fx = scene["vfx_events"][0]
+        fx.update(start=12.1, end=12.8)
+        ctx = compile_context(plan, "S02")
+        self.assertNotIn("combat_events", ctx)
+        prior, = ctx["direction_scope"]["prior_causes"]
+        self.assertEqual(prior["state_after"], scene["combat_events"][0]["state_after"])
+        self.assertNotIn("phases", prior)
+        self.assertNotIn("prior_causes", compile_context(plan, "S03")["direction_scope"])
+        scene["combat_events"][0]["trigger_ref"] = fx["event_id"]
+        self.assertIn("starts after dependent", messages(plan))
+        fx.update(start=0.5)
+        self.assertIn("cyclic combat/vfx", messages(plan))
+
     def test_plain_dialogue_does_not_select_techniques_by_words(self):
         plan = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         plan["scenes"][0]["shots"][0]["audience_purpose"] = "他误以为门外在打斗，实际是隔壁电视的特效声"

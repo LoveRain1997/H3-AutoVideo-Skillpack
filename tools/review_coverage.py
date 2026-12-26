@@ -930,6 +930,7 @@ def _focus(review, route):
 
 
 def _drama_shots(plan):
+    from knowledge_architecture import preview_tracks
     from build_drama_job_context import _job_scene_window, _job_timeline, _slice_events
     lines = {line["line_id"]: line for line in plan.get("dialogue_lines", [])}
     rows = []
@@ -955,7 +956,10 @@ def _drama_shots(plan):
                                                      ("L2.vfx_directing", "vfx"),
                                                      ("L2.high_speed_camera", "speed"))
                             if eid in knowledge]
-                row["focus"] = ["unknown", *declared]
+                if clock == "declared":
+                    declared.extend(track.removesuffix("_events")
+                                    for track, _ in preview_tracks(shot, (start, end)))
+                row["focus"] = list(dict.fromkeys(["unknown", *declared]))
                 if (clock != "declared" or conflicts or not (scene.get("scene_timeline") or job.get("timeline"))
                         or any(type(shot.get(k)) not in (int, float) for k in ("scene_start", "scene_end"))):
                     continue

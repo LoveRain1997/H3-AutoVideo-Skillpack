@@ -513,7 +513,25 @@ def chapter_source(file, *, include_text=False):
             **({"text": body} if include_text else {})}
 
 
-def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_events=None,
+def preview_tracks(shot, window=None):
+    """Explicit storyboard evidence only. A cue is a question, never a policy selection."""
+    tracks = {"weapon_contact": "combat_events", "cast_release": "vfx_events"}
+    preview = shot.get("action_previsualization") or {}
+    if not isinstance(preview, dict):
+        return
+    for moment in preview.get("moments") or []:
+        if not isinstance(moment, dict):
+            continue
+        track = tracks.get(moment.get("purpose"))
+        time = moment.get("scene_time")
+        if not track or type(time) not in (int, float):
+            continue
+        if window and not window[0] <= time < window[1]:
+            continue
+        yield track, moment
+
+
+def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_events=None, window=None,
                    contract=None):
     """Deliver actual short chapters. Task view covers the design, Job view only its slice."""
     contract = _contract(contract)
@@ -528,13 +546,27 @@ def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_even
         # Events here have already been clipped to this Job by the compiler.
         scenes = [dict(scene, shots=shots, combat_events=combat_events, vfx_events=vfx_events)]
     active, refs, decisions = set(), set(), []
-    tracks = [rule["track"] for rule in rules.values() if rule.get("track")]
+    tracks = {rule["track"]: eid for eid, rule in rules.items() if rule.get("track")}
     for current in scenes:
         active.update(t for t in tracks if current.get(t))
         for shot in current.get("shots") or []:
             if not isinstance(shot, dict):
                 continue
             refs.update(_string_list(shot.get("knowledge_refs")))
+            for track, moment in preview_tracks(shot, window):
+                if track not in tracks:
+                    continue
+                time = moment["scene_time"]
+                a, b = ("start", "end") if scene is None else ("scene_start", "scene_end")
+                if any(isinstance(ev, dict) and type(ev.get(a)) in (int, float)
+                       and type(ev.get(b)) in (int, float) and ev[a] <= time < ev[b]
+                       for ev in current.get(track) or []):
+                    continue
+                eid = tracks[track]
+                decisions.append({"scene_id": current.get("scene_id"), "shot_id": shot.get("shot_id"),
+                                  "track": track, "id": eid, "state": states.get(eid),
+                                  "moment_id": moment.get("id"), "scene_time": time,
+                                  "reason": "preview_without_event"})
             for track in tracks:
                 events = current.get(track) or []
                 if scene is None:
@@ -691,8 +723,7 @@ def _event_selection_issues(root, route: str, res: dict, contract=None) -> list[
         if not isinstance(scene, dict):
             continue
         sid = scene.get("scene_id") or scene.get("id") or f"scene-{index + 1}"
-        for field in ("combat_events", "vfx_events"):
-            eid = by_track.get(field)
+        for field, eid in by_track.items():
             if not eid or not scene.get(field):
                 continue
             key = (sid, field, eid)
