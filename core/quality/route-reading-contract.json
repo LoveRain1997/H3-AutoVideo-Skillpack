@@ -701,6 +701,20 @@
         ],
         "purpose": "仅在舞蹈明确授权特效时按需检索：非武打特效的因果、形态、生命周期、摄影曝光与风险试演；无特效不读取，不改变人物/场景权威"
       },
+      "post_vfx": {
+        "layer": "L2",
+        "default_navigation": false,
+        "selection": "conditional",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer"
+        ],
+        "files": [
+          "references/film-directing-knowledge/POST-PRODUCTION-VFX.md"
+        ],
+        "purpose": "L2 条件技法：剪辑节奏、参考视频后期继承、负片/半色调/故障/图形棚等可见风格、短切片收益与代价及成片后期边界；语义上需要高密度快剪、千禧/Y2K、VHS/印刷/故障图形或参考片后期语言时按需检索，不要求用户先背术语；不设每拍必切或固定镜头数"
+      },
       "combat": {
         "layer": "L2",
         "default_navigation": false,
@@ -1673,6 +1687,34 @@
         "exclude_when": [
           "用户明确不要特效",
           "普通日常写实场景"
+        ],
+        "requires": []
+      },
+      "L2.post_production_vfx": {
+        "layer": "L2",
+        "title": "特效后期剪辑与图形风格",
+        "capability": "剪辑节奏、参考视频后期继承、负片/半色调/故障/VHS/印刷/图形色场等可见风格、短切片收益与代价、检索别名及成片后期边界",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/POST-PRODUCTION-VFX.md"
+          }
+        ],
+        "load_when": [
+          "用户明确或语义上需要快切/闪切/蒙太奇/高密度卡点剪辑、负片/半色调/故障/VHS/印刷网点/图形色场/千禧Y2K/Hyperpop等后期或图形语言（不要求用户说出术语）",
+          "参考视频源自带快速剪辑、闪切、负片/半色调/故障、图形背景切换等后期语言，需要说明继承或改写",
+          "导演判断短切片、拍点切或成片后期能明显提升卡点精度、动作可读性、失败隔离或后期编辑自由，需要比较收益与代价"
+        ],
+        "exclude_when": [
+          "用户明确不要特效或后期图形风格",
+          "普通写实文戏、日常舞蹈且无后期语言需求",
+          "只有“高级感/电影感/氛围感”等泛化词，没有可见后期或剪辑需求"
         ],
         "requires": []
       },

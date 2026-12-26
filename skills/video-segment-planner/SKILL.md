@@ -8,13 +8,13 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 ## 输入
 
 - `cuts_manifest.json`（有音乐：audio-lyric-splitter 产出的段边界+节奏点+字位）
-- 无音乐：动作容量推段。ComfyUI 按当前工作流能力（约 10–15s/段）；Tela `single_pass` 可用到 27.125s（651 帧/24fps）。同一不中断镜头需要更多时长时，按导演意图与真实能力选择同一 Job 的 `render_strategy=windowed_long_video`（单 Job 可任意长，当前工程防呆上限 600s）或相邻 Job 的 `tela_extend`（媒体尾部续接）；单窗上限不是机械拆分规则，约 5 秒只是质量参考，动作链必须做得完。
+- 无音乐：按动作链自然边界设计段落；**导演/规划层不设固定秒数上下限**（1 秒、3 秒、30 秒、60 秒或更长均可按创作需要），不按引擎秒数机械截断。执行层按锁定引擎自动选单窗、窗口化或跨 Job 拼接：ComfyUI 单窗 15 秒，更长走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela `single_pass` 651 帧（27.125s/24fps），更长自动进入同一 Job 的 `windowed_long_video`（工程防呆上限 600s）或 `tela_extend`。单窗上限只是执行能力，不是艺术拆分规则；约 5 秒只是质量参考，动作链必须做得完。
 - `dance-composition.json`（唯一权威编舞源；`choreography.json` 是只读导出，不再作为输入）/ `reference-map.json`
 
 ## 段边界规则
 
 1. 有音乐：段边界 = manifest 的合法切点（不切词、落气口贴节拍）；段长即音频实长。
-2. 无音乐：按动作链容量切（一个完整动作链 ≈ 8–12s），边界落在动作 recovery 点。
+2. 无音乐：按动作链自然边界切（约 8–12s 只是常见节奏参考，不是秒数上限，短至 1 秒或长至 30/60 秒均可按内容成立），边界优先落在动作 recovery 点；超出单窗的部分交给执行层窗口化/拼接。
 3. 每段 `seconds` 必须与提示词声明秒数、音频实长三者一致（误差 <0.2s）。
 
 ## 每段必填

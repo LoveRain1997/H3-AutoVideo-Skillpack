@@ -15,6 +15,7 @@ sys.path.insert(0, str(REPO / "tools"))
 import engine_request_evidence as ere  # noqa: E402
 import galgame_visual_plan as gvp  # noqa: E402
 import gen_build_config as gbc  # noqa: E402
+import tela_window_plan as tw  # noqa: E402
 
 
 def write_json(path: Path, doc):
@@ -189,6 +190,48 @@ class PlanDerivationTests(unittest.TestCase):
             doc, fact = gbc.derive_transfer_segments(root, root / "master/transfer-plan.json")
             self.assertEqual(doc["segments"][0]["action_previsualization"], ap)
             self.assertTrue(fact["generated"])
+
+    def test_transfer_plan_duration_has_no_fixed_design_range(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_json(root / "master/transfer-plan.json", {
+                "schema_version": "transfer-plan/v1", "unit": "u1", "sequence": "seq",
+                "engine": {"name": "h3", "video_slot": "ref_video_0"},
+                "output": {"aspect": "9:16", "fps": 24},
+                "segments": [
+                    {"id": "S01", "source": "V01", "start": 0, "end": 1,
+                     "prompt_file": "prompts/seg01.md", "sequence_ids": ["MS01"],
+                     "entry_state": "A", "exit_state": "B"},
+                    {"id": "S02", "source": "V01", "start": 1, "end": 31,
+                     "prompt_file": "prompts/seg02.md", "sequence_ids": ["MS02"],
+                     "entry_state": "B", "exit_state": "C"},
+                    {"id": "S03", "source": "V01", "start": 31, "end": 91,
+                     "prompt_file": "prompts/seg03.md", "sequence_ids": ["MS03"],
+                     "entry_state": "C", "exit_state": "D"},
+                ],
+            })
+            doc, fact = gbc.derive_transfer_segments(root, root / "master/transfer-plan.json")
+            self.assertEqual([s["seconds"] for s in doc["segments"]], [1.0, 30.0, 60.0])
+            self.assertTrue(fact["generated"])
+
+    def test_validate_config_auto_windows_tela_without_director_duration_cap(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cfg = {"schema": "build-config/v1", "mode": "dance", "engine": "tela",
+                   "video_workflow": "wf", "video_map": {}, "workflows": [],
+                   "scenes": {"from": "list", "list": [], "overrides": {}}}
+            segments = [{"id": "A", "seconds": 30}, {"id": "B", "seconds": 60},
+                        {"id": "C", "seconds": 1}]
+            errors = []
+            gbc.validate_config(root, cfg, segments, errors)
+            self.assertEqual(errors, [])
+            self.assertEqual(cfg["scenes"]["overrides"]["A"]["render_strategy"],
+                             "windowed_long_video")
+            self.assertEqual(cfg["scenes"]["overrides"]["B"]["render_strategy"],
+                             "windowed_long_video")
+            self.assertNotIn("C", cfg["scenes"]["overrides"])
+            # 1s is a valid design duration; grid padding is an execution detail.
+            self.assertTrue(tw.plan(seconds=1, fps=24)["total_frames"] > 24)
 
     def test_galgame_visual_plan_derives_state_and_branch_continuity(self):
         with tempfile.TemporaryDirectory() as temp:

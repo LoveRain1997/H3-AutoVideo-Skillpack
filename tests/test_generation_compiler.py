@@ -277,6 +277,31 @@ class CompilerProjectTests(unittest.TestCase):
         self.assertNotIn("window_plan", cfg["scenes"]["list"][0])
         self.assertNotIn("render_strategy", cfg["scenes"]["list"][0])
 
+    def test_build_auto_windows_tela_1s_30s_60s_without_manual_params(self):
+        cfg = {"engine": "tela", "mode": "dance",
+               "scenes": {"from": "list", "list": [
+                   {"id": "ONE", "seconds": 1, "shots": 1},
+                   {"id": "HALF", "seconds": 30, "shots": 1},
+                   {"id": "LONG", "seconds": 60, "shots": 1},
+               ]}}
+        scenes = []
+        for sid, sec in (("ONE", 1), ("HALF", 30), ("LONG", 60)):
+            expected = tw.plan(seconds=sec, fps=24)
+            prompt = " || ".join([f"body {i}" for i in range(expected["expected_windows"])])
+            scenes.append({"id": sid, "seconds": sec, "shots": 1, "prompt": prompt})
+        project = {"engine": "tela", "output": {"fps": 24}, "scenes": scenes}
+        notes = []
+        build.apply_window_plans(cfg, project, notes)
+        one, half, long = project["scenes"]
+        self.assertEqual(one["render_strategy"], "single_pass")
+        self.assertEqual(half["render_strategy"], "windowed_long_video")
+        self.assertEqual(long["render_strategy"], "windowed_long_video")
+        self.assertEqual(half["window_plan"]["expected_windows"],
+                         tw.plan(seconds=30, fps=24, render_strategy="windowed_long_video")["expected_windows"])
+        self.assertEqual(long["window_plan"]["expected_windows"],
+                         tw.plan(seconds=60, fps=24, render_strategy="windowed_long_video")["expected_windows"])
+        self.assertFalse(any("错误" in n or "失败" in n for n in notes))
+
 
 if __name__ == "__main__":
     unittest.main()
