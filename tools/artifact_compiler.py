@@ -185,6 +185,23 @@ def _validate_drama(root: Path) -> tuple[str, list[dict], list[Path]]:
                "repair_class": "requires_author", "validator": "schema_check"} for e in errs]
     if issues:
         return "BLOCKED", issues, [path]
+    plan = json.loads(path.read_text(encoding="utf-8-sig"))
+    if plan.get("audio_production_plan") is not None or plan.get("audio_strategy"):
+        import audio_decision
+        try:
+            blockers = audio_decision.resolve(plan).get("blockers") or []
+        except Exception as exc:  # noqa: BLE001
+            blockers = [f"E_AUDIO_PLAN_INVALID: {exc}"]
+        # A plan with no audio section at all stays optional here; once a route is
+        # declared, its availability/sample failures must surface at design gate,
+        # not after prompts/build.
+        blockers = [b for b in blockers if not str(b).startswith("E_AUDIO_DESIGN_MISSING")]
+        if blockers:
+            problems = [{"code": str(b).split(":", 1)[0],
+                         "path": "task/drama/drama-plan.json",
+                         "reason": str(b), "repair_class": "requires_author",
+                         "validator": "audio_decision"} for b in blockers]
+            return "BLOCKED", problems, [path]
     return "READY", [], [path, root / "task/creative_context.json",
                          root / "task/common/reference-registry.json"]
 
