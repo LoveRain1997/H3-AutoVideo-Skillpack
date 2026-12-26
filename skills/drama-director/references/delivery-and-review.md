@@ -32,7 +32,7 @@
 
 > **画面美术**：每一镜的画面基调（光向、软硬、光比、色温、色彩、景深、质感）按 `references/visual-art-direction.md` 的六个美术通道定；Scene 先定基调，Job 只承接、不另起一套。**每个 Scene 的 `art_direction` 五键（lighting/color/depth/texture/mood）必填**。
 
-> **交接可执行**：每个 Job 的 `handoff_in` / `handoff_out` 必须带英文 `prompt_anchor`，相邻 Job 的 `out` 与下一个 `in` 必须是同一句；正文开头与 `SEGMENT ENDING` 逐字复述它。
+> **交接可执行**：每个 Job 的 `handoff_in` / `handoff_out` 必须带英文 `prompt_anchor`，相邻 Job 的 `out` 与下一个 `in` 必须是同一句；正文开头与 `SEGMENT ENDING` 逐字复述它。`prompt_anchor` 只写非五官的可见状态（视线方向、头部朝向、呼吸与停顿、手部/肩背/重心/道具位置），不写眉眼唇颌、肤色、五官或面部描写（正文会逐字复述，脸部只引用参考图）。
 
 > **艺术自检（格式检查通过之后、提交之前）**：用 `build_review_request.py --route drama --project <项目>` 动态输出自足投喂包到 stdout（不写 `task/review-request.md`）：本业务导演台、导演计划/设计依据与全部 `prompts/jobNN.md`。交给未参与写作的独立审核者一次读完全片并返回结论，结果写回当前会话或 `task/reviews/prompt-review-calls/` 结构化证据，不默认落盘 `task/prompt-audit.md` 或 `task/art-review.md`。
 

@@ -50,7 +50,7 @@ An H3 prompt is a design document a model has to read, not a form to fill in. It
 
 Design order is identity → world → clock → body → camera → sound; compiling order follows the same sequence, because each later layer has to be readable inside the earlier ones. The document is written once in that order, so nothing is "filled in afterwards".
 
-Two rules hold across all six layers: identity and looks are delegated to anchors and not mechanically restated; when a competing video reference or high-risk shot needs it, a short positive anchor of features already visible in the authoritative target reference may direct the model to use that anchor correctly (§3). Camera and world relations are written as independently executable physical relations, with focal/angle/distance numbers only as auxiliary anchors consistent with those relations (`h3-camera-director` §1).
+Two rules hold across all six layers: identity and looks are delegated to anchors and not mechanically restated; when a competing video reference or high-risk shot needs it, a short positive anchor of non-facial features already visible in the authoritative target reference (hairstyle/hair color, hair ornaments/earrings, costume structure and palette, accessories, build/silhouette, props/VFX) may direct the model to use that anchor correctly (§3). The face itself is never described in words — no facial features, face shape/bone structure, skin tone or texture, brows/eyes/lashes/nose/lips/cheekbones/jawline, and no expression or light effect placed on those parts; reference it only, e.g. `the face shown in <Picture 1>`. Camera and world relations are written as independently executable physical relations, with focal/angle/distance numbers only as auxiliary anchors consistent with those relations (`h3-camera-director` §1).
 
 A third rule is **no cross-layer redesign**: each layer writes only the change it owns, and must not use style, composition, cloth physics or camera motion to redesign an asset owned by an earlier layer. dance style lives in its own movement-only block and never shares a sentence with the Picture/Subject identity declaration (§6.2); cloth physics describes the depicted garment's motion rather than inventing its structure (§3); `<Picture N>` slots match the assets actually bound and their roles (§3); ENTRY and the first camera interval describe the same framing, and camera movement changes viewpoint rather than replacing the background (§2.3).
 
@@ -67,7 +67,7 @@ These are facts to establish while writing, not a script gate; the real environm
 
 | H3 字段 | 吸收什么 | 不吸收什么 |
 |---|---|---|
-| `subject_definitions` | 人物身份、`<Subject N>` 与参考图的绑定、身份权威 | 服装状态变化不新建 Subject；默认不重述参考图外观，仅在高风险/竞争参考需要时补目标图已可见的短正向锚点 |
+| `subject_definitions` | 人物身份、`<Subject N>` 与参考图的绑定、身份权威 | 服装状态变化不新建 Subject；默认不重述参考图外观；脸部只引用目标参考图、零文字描写（不写五官/脸型/肤色/眉眼唇颧颌，不把表情光效落到面部），仅在高风险/竞争参考需要时补目标图已可见的非五官特征（发型发色/发饰服装/配饰/体型轮廓/道具）短正向锚点 |
 | `summary` | 当前镜头的观看目的、在整场/整支作品里的叙事位置 | 不复述全片故事、不写主题分析 |
 | `retention_analysis` | 每张参考图的权责、世界继承、资产状态、不能继承什么 | 不把 `reference-map.json` 整表搬进正文 |
 | `detailed_description` | 场面调度、表演拍、动作机制、镜头可见性、物理过程、摄影机路径、时间轴 | 不写术语名（Spine/Fulcrum/Triangle）、不写孤立角度/焦距/距离数字（作为与物理关系一致的辅助锚点时可保留）、不写硬件档位 |

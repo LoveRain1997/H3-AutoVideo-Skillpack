@@ -3,11 +3,11 @@
 > 原文按原章节号保留；跨章节引用查 [核心入口的章节表](../SKILL.md)。未加链接的仓库相对路径以 Skillpack 根目录为准。
 ## 5. Shot and time syntax
 
-**Performance detail must survive compilation.** When the director has chosen a micro-expression or emotional beat (from `references/human-performance-expression-library.md` or the director plan), the H3 body writes the visible facial/bodily process relevant to that beat in `detailed_description` — for example brow, eyelid, gaze, breath, lip line, jaw or muscle tension changing over the segment clock as the chosen performance requires. Never collapse a designed beat into an abstract label (`sad`, `happy`, `emotional`). Face and mouth may carry different emotions at the same time; keep that difference visible. Body mechanics and camera still share the same clock.
+**Performance detail must survive compilation — through body, gaze and timing, never through the face.** When the director has chosen an emotional beat (from `references/human-performance-expression-library.md` or the director plan), the H3 body compiles it in `detailed_description` as an executable process on the segment clock: gaze direction and where it moves, head turn/tilt, breath, pause, tempo change, hands, shoulders and weight shift, a step closer or back. **Never describe the face in words** — no eyebrows, eyelids, lashes, pupils, lips, jaw, cheekbones, skin tone or facial muscle changes, and no expression or light effect placed on those parts; the face shown in the identity Picture carries identity and facial performance. Never collapse a designed beat into an abstract label (`sad`, `happy`, `emotional`).
 
 A label-only line such as `The woman looks sad and smiles gently` is not a compiled performance. It becomes, for example:
 
-`Her smile gradually fades as her outer eyebrows lower and her gaze drifts away. Her lower eyelids become slightly red and swollen, while moisture gathers across her eyes without falling. She gently draws her lips inward and takes a restrained breath before raising her eyes again. A faint smile returns to her lips, although the sadness remains visible in her gaze.`
+`She holds his gaze for a beat, then looks aside; her shoulders lower slightly and she takes a restrained breath. Her hands smooth the hem of her sleeve, then she lifts her eyes back to him. The movement stays slow and quiet through the rest of the shot.`
 
 Use the director's chosen material to decide which details belong here; the example shows the level of specificity, not a fixed phrase to reuse. Reference-image authority is unchanged: never re-describe the person's face, identity or costume to manufacture an expression.
 
