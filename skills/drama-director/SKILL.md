@@ -50,7 +50,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 **从原作选技法（导演责任）**　收到故事、进入设计前，导演必须按 Scene/Shot 对原文和用户创作意图作一次语义判断：这里是否真的发生实质性对抗、近身搏斗、兵器接触、连续闪避或追击，或存在会改变人物动作/关系/状态的特效因果？判断的是动作在戏里的作用，不是出现了哪个词或哪件道具。舞台挥剑表演、舞蹈道具、口述回忆、比喻性“打斗”不自动算武打；真实交锋即使没有出现“武打”二字也要识别。需要了解模块或入口时用 `knowledge browse --route drama` / `task.drama_direction` 查询，不要求导演先背模块 ID。判断结果写入现有 `creative_context.knowledge_policy.select`，再落实到 `drama-plan.json` 相关 Scene/Shot 的 `knowledge_refs` 与事件，不新建第二套判断文件。知识选择与内容生成分开：选中知识只表示应读取并按它判断，不强制把每场戏写成完整攻防链或特效表。**有实质交锋却未选 `L2.combat_melee`、或 `combat_events` 已写但 `select` 未包含它，视为漏关联，不得进入提示词或生成；`vfx_events` 与 `L2.vfx_directing` 同规。**
 
-- **武打**：确有实质攻防时选 `L2.combat_melee`，只在相关 Scene 写 `combat_events`；按实际交锋写阶段与后果，不凑阶段数。复杂动作镜头逐镜决定 `action_previsualization`，普通对白、行走和纯舞蹈不写。
+- **武打**：确有实质攻防时选 `L2.combat_melee`，只在相关 Scene 写 `combat_events`；按实际交锋写阶段与后果，不凑阶段数。复杂动作镜头逐镜决定 `action_previsualization`，普通对白、行走和纯舞蹈不写。分镜时同步设计节奏密度：一个镜头/Job 只承担一个主要动作任务，多组攻防拆开；打戏开场直接进入动作，命中瞬间留可见停顿，切点落在发力或命中处；不要把多组完整对招挤进同一生成窗口，方法见 `COMBAT-CHOREOGRAPHY.md` §2.2。
 - **特效**：确有触发、传播、衰减或残留因果时选 `L2.vfx_directing`，只在相关 Scene 写 `vfx_events`；装饰性光效或氛围词不自动升格为特效事件。
 - **多人调度、构图、摄影、视觉母题**：按实际 Scene/Shot 需要选择对应 L2 技法，只给相关镜头写 `knowledge_refs`，不因一场有戏就给全片广播。
 - 选择了技法却没有任何对应事件时，用 `selected_without_events` 回查原作和选用范围：确认需要就补设计，确认不需要就取消选择，不留空引用。普通文戏、日常舞蹈和有意留白保持普通导演流程；排除项优先，不自动解除。先用 `task.drama_direction` 所附原文试演场面；按默认方案拍不清的关键转折，比较调度与观看位置并在原 Shot 交代取舍。遇到 `undeclared` / `unresolved` 明确是否需要动作预演。
