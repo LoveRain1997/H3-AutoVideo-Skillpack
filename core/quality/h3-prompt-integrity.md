@@ -49,7 +49,7 @@ H3 把提示词当成一份**可执行的多主体时空描述**：同一时刻�
 | Reference Binding | `<Picture N>`、`<Audio N>`、`<Subject N>` 的真实职责 |
 | Handoff | 下一段必须继承的状态 |
 
-内部九项不等于正文九段。维持既有格式规则：完整 `<Picture N>` 标签不简写；`<Audio N>` / `<Subject N>` 编号正确；Ref2VA 字段族按 `subject_definitions`、`summary`、`retention_analysis`、`detailed_description`、`overall_soundscape`、`non_diegetic_music` 检查，不得再要求旧字段族；非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）按 `integrated_multimodal_description` + `overall_soundscape` + `non_diegetic_music` 三字段检查，不写 `subject_definitions` / `retention_analysis`。运镜以物理位置、路径、速度和主体关系为主；焦距/角度/距离数字仅可作与物理关系一致的辅助锚点，不替代物理关系；不凭空新增道具、背景和人物；保持原图权威背景时不重绘或搬迁场景；动作不为填满时间轴而机械增加；每段生成时长按引擎合同判定：ComfyUI 单段不超过 15 秒；Tela `single_pass` 不超过 27.125 秒（651 帧/24fps）。超过单窗能力且导演确需同一不中断镜头时，Tela 可选择同一 Job 内 `render_strategy=windowed_long_video`（构建期按实际帧数分窗，单 Job 当前上限 600 秒）或跨 Job `tela_extend`（媒体尾部续接）；ComfyUI 可走 `addguide_chain`。这些是执行可行性选择，不是按最大时长机械拆镜头的艺术规则；约 5 秒只是质量参考。不得再用 ComfyUI 的 15 秒口径截断 Tela 的导演设计。
+内部九项不等于正文九段。维持既有格式规则：完整 `<Picture N>` 标签不简写；`<Audio N>` / `<Subject N>` 编号正确；Ref2VA 字段族按 `subject_definitions`、`summary`、`retention_analysis`、`detailed_description`、`overall_soundscape`、`non_diegetic_music` 检查，不得再要求旧字段族；非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）按 `integrated_multimodal_description` + `overall_soundscape` + `non_diegetic_music` 三字段检查，不写 `subject_definitions` / `retention_analysis`。运镜以物理位置、路径、速度和主体关系为主；焦距/角度/距离数字仅可作与物理关系一致的辅助锚点，不替代物理关系；不凭空新增道具、背景和人物；保持原图权威背景时不重绘或搬迁场景；动作不为填满时间轴而机械增加。**导演设计层不设固定秒数上限**（1 秒/30 秒/60 秒均可）；构建/执行层按引擎真实能力自动选结构：ComfyUI 单窗 15 秒，超过时走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela `single_pass` 27.125 秒（651 帧/24fps），超过时构建自动进入同一 Job 的 `windowed_long_video`（构建期按实际帧数分窗并编译逐窗提示词，单 Job 工程防呆上限 600 秒）或跨 Job `tela_extend`；无需导演手填窗口参数，也不得用 ComfyUI 的 15 秒口径截断 Tela 的导演设计。这些秒数是执行能力，不是按最大时长机械拆镜头的艺术规则；约 5 秒只是质量参考。
 
 > 导演知识层（`references/film-directing-knowledge/`）只提供判断，不改变这九项结构。Spine、Fulcrum、Triangle、Visual Sentence 等术语名不进入正文；正文只写当前镜头可见、可听的事实。
 
@@ -88,6 +88,8 @@ OTS 与正脸细节并非天然冲突——OTS 主体背向镜头、另一人物
 | 场景和背景 | Scene Reference |
 | 姿态、手的位置、道具持有状态 | Runtime Frame Reference（启用时） |
 | 当前动作和变化 | 当前段导演提示词 |
+
+**脸部零文字描写（视频提示词硬规则）**：脸部只引用承担身份的参考图（如 `the face shown in <Picture N>`），任何镜头都不写五官、脸型/骨相、肤色/肤质、眉眼睫/鼻/唇/颧骨/下颌线等面部特征，也不把表情、妆效或光效落到这些面部部位；表情与表演用视线方向、头部朝向、呼吸与停顿、手部/身体动作、重心与节奏表达。人物锚定只用非五官特征（发型发色、发饰耳饰、服装结构与配色、配饰、体型轮廓、道具/特效）。文字对脸的任何描写都会让模型按文字重绘脸、覆盖参考图身份权威。
 
 灰色衬衫参考图 + 正文黑色外套是冲突；已授权剧情换装是允许的，但必须先准备实际换装后状态参考图（无现成图时用原图图生图），记录其生效时间；如换装过程入镜，准备变化前后状态并设计实际过渡。新机位或新光线描述不等于自动换装。详见 `core/quality/reference-authority.md`。
 

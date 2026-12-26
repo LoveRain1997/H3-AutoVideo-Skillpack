@@ -24,7 +24,7 @@
 | 字段 | 写什么 | 不写什么 |
 |---|---|---|
 | 全局 Look Block（六段前一段，或 `detailed_description` 开头段） | 介质与光学（画幅/胶片/颗粒/滤镜/宽容度）、色彩与曝光基准、皮肤/材质规则、画幅卫生、`AUDIO LOCK`、配乐声明 | 不每镜重复同一段；不写与场景光源矛盾的调色；不写"像某片一样"当事实 |
-| `subject_definitions` | 每个 `<Subject N>` 指认对应 `<Picture N>`，写清当前**状态与缺失维度**：体量、损伤部位、手持/挂载数量、能量/装备状态；关键识别锚点用 `strictly matching <Picture N>` | 不重写参考图已经给出的脸/发型/服装结构去覆盖图像权威；不新增第二个 Subject 表示同一人物 |
+| `subject_definitions` | 每个 `<Subject N>` 指认对应 `<Picture N>`，写清当前**状态与缺失维度**：体量、损伤部位、手持/挂载数量、能量/装备状态；关键识别锚点用 `strictly matching <Picture N>` | 不重写参考图已经给出的脸/发型/服装结构去覆盖图像权威；脸部零文字描写，只引用参考图；不新增第二个 Subject 表示同一人物 |
 | `summary` | Job 内按时间码分行的镜头计划：每镜一句核心动作+机位运动+关键结果 | 不写第二套与 `detailed_description` 冲突的切点时间 |
 | `retention_analysis` | 参考权责关系（`fully_preserved` / `partially_preserved` 等）、必须继承的世界与状态、返修时点名要修哪一镜改成什么 | 不写抽象评分；不违反 `reference-map` 的真实绑定 |
 | `detailed_description` | 全局锁定段（尺度/同高/轴线/数量/环境锚点）+ 时间起算说明 + 逐镜标签块或单段式镜头 | 不写术语名、硬件档位；不写无法兑现的精确帧级硬指令 |
@@ -90,7 +90,7 @@ Start state: At 00:03.200, <state inherited from the previous Handoff>; ...
 10. **环境写 `Carries ... New ...`**：继承的屋顶、街道、灯光、天气、烟雾与残骸每镜延续；本镜新增的破坏、火焰、积水写清楚。
 11. **声音只写物理声场**：`overall_soundscape` 1–2 句，写发声体、材质、远近、尾音；台词只在时间轴写一次，不在声景重复；配乐按导演声明，不默认 `ZERO background music`。
 12. **负向约束按需且有限**：针对已知风险写 `NEVER/STRICTLY/ZERO`（例如不继承多视图排版、不出现黑边、不出现无意的白闪/黑转场帧、不出现 2D 速度线与白风带、不新增人物或武器）；不堆砌否定句，不与正向描述冲突。
-13. **精确帧级效果不写成硬保证**：`impact frame` / `hit-stop` / `step-frame` / `speed ramp` 可作为导演层节奏词；正文写可观察的物理观感（接触瞬间的短暂凝滞、镜头被冲击震动、随后回速），精确帧数留给成片审核后的编辑路线，不默认与模型生成叠加。
+13. **精确帧级效果不写成硬保证（参考视频例外须明确）**：无参考视频的 T2VA/I2VA，`impact frame` / `hit-stop` / `step-frame` / `speed ramp` 可作为导演层节奏词，正文写可观察的物理观感（接触瞬间的短暂凝滞、镜头被冲击震动、随后回速），精确帧数留给成片审核后的编辑路线，不默认与模型生成叠加；有 `<Video N>` 的 Ref2VA 翻拍/动作迁移可按源时间明确写继承源视频的闪切/负片/半色调/故障等后期语言，但仍是参考引导而非逐帧保证（见 `POST-PRODUCTION-VFX.md`）。
 14. **`retention_analysis` 保留/修复要具体**：保留哪些参考维度与镜头机制、点名哪一镜要改、改成什么可见变化；不写抽象评分或空泛要求。
 
 非 Ref2VA（T2VA/I2VA/FL2VA/L2VA）：把 Look Block 写进 `integrated_multimodal_description:` 开头，镜头用 `[Shot 1]` 与 `[Shot 2] At MM:SS.mmm, ...`；不新增 `subject_definitions` / `retention_analysis`；参考职责用一句话说明。
@@ -125,6 +125,7 @@ Start state: At 00:03.200, <state inherited from the previous Handoff>; ...
 - [ ] 全局 Look Block 只写了一次吗？介质/色彩/画幅卫生/声音锁是否与服务风格一致？
 - [ ] 参考图清障写了吗（多视图/灰底/排版不继承；场景锚点不渲染空镜）？
 - [ ] 每个 `<Subject N>` 是否绑定正确 `<Picture N>`，只补状态与缺失维度而不覆盖图像权威？
+- [ ] 人物身份是否脸部零文字描写（只引用目标参考图，不写五官/脸型/肤色/眉眼唇颌或把表情光效落到面部），表演是否用视线/头部/呼吸/停顿/身体动作表达？
 - [ ] 每镜是否有起始状态、镜内时间点、摄影机位置与运动、接触/受力/反馈、受击或损伤、环境继承与新增、结束交接？
 - [ ] 兵器/实体数量、尺度参照、同框对齐关系写清了吗？
 - [ ] 所有时间点是否与 Job 局部时间一致，是否存在两套切点？

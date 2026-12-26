@@ -19,13 +19,13 @@
 |---|---|---|
 | L0 核心执行 | 路由、参考图权责、连续性、交付合同、审核机制（路线合同 `current` 与核心 Skill） | `required` |
 | L1 业务导演 | 舞蹈/MV、短剧、动作迁移、Galgame、音乐及共享导演判断 | `required`（仅当前路线兼容） |
-| L2 专业技法 | 高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、电影构图、视觉母题、跨镜视觉尺度控制、色彩叙事、前后景/负空间 | `available`（默认只可检索） |
+| L2 专业技法 | 高速摄影、复杂编舞、武打攻防、特效导演、后期剪辑与图形风格（快切/闪切/负片/半色调/故障/VHS/印刷/图形色场）、Hero 构图、情绪蒙太奇、微表情、多人调度、电影构图、视觉母题、跨镜视觉尺度控制、色彩叙事、前后景/负空间 | `available`（默认只可检索） |
 | L3 特殊风格与案例 | 水墨武侠、重型机甲特摄、魔导奇幻、克苏鲁与超现实、维多利亚（预留）、Hit & Run 案例、参考提示词案例 | `excluded`（默认隔离） |
 
 四态：`required`（当前路线必读范围，阶段强绑定仍以阅读计划 `current` 为准）、`selected`（导演显式选择加载）、`available`（默认只可检索）、`excluded`（明确排除，不得主动加载或检索命中）。
 
 - **项目级选择/排除**：`task/creative_context.json` 的可选 `knowledge_policy`（`select` / `exclude` / `exclude_layers` / `note`）。普通日常舞蹈且用户明确不要特效/幻想时，应把克苏鲁、机甲、武打、魔法特效等写入排除（或 `exclude_layers: ["L3"]`），而不是让 AI 读完再自行判断不用。
-- **导演语义选择责任**：知识可用不等于自动进上下文。进入设计前，主导演必须按 Scene/Shot 从原文和用户意图判断专业知识是否适用（例如是否真的发生实质攻防或特效因果，而不仅是出现词语、兵器或舞台表演），再通过 `knowledge browse --route R` 或 `task.drama_direction` 查模块入口并写入现有 `knowledge_policy.select` / `knowledge_refs`。不要求导演或用户先背模块 ID；不由 Python 按关键词判定，不新增第二套判断 JSON。选择知识只表示应读取和判断，不强制生成完整事件表；文戏、武戏和日常戏共存时只让相关 Scene/Shot 加载对应知识。
+- **导演语义选择责任**：知识可用不等于自动进上下文。进入设计前，主导演必须按 Scene/Shot 从原文和用户意图判断专业知识是否适用（例如是否真的发生实质攻防或特效因果，是否出现高密度快剪、蒙太奇、负片/半色调、故障/VHS/印刷/图形棚等可见后期语言，而不仅是出现词语、兵器或舞台表演），再通过 `knowledge browse --route R` 或 `task.drama_direction` 查模块入口并写入现有 `knowledge_policy.select` / `knowledge_refs`。不要求导演或用户先背模块 ID 或说出术语；不由 Python 按关键词判定，不新增第二套判断 JSON。选择知识只表示应读取和判断，不强制生成完整事件表；文戏、武戏和日常戏共存时只让相关 Scene/Shot 加载对应知识。
 - **短剧事件**：按阅读合同 `progressive.drama_direction`，已写入攻防或特效事件就按需交付相应非风格章节。设计看完整技法段，Job 只在时间相交时收到自检段，显式排除优先。摘录不修改授权、阅读登记或艺术结论。
 - **镜头级隔离**：项目允许某种风格，不代表每个镜头都使用。镜头 `knowledge_refs`（舞蹈 `task/storyboard.json` `segments[].shots[]`；短剧 `task/drama/drama-plan.json` `scenes[].shots[]`；动作迁移 `master/transfer-plan.json` `segments[]`；Galgame `task/galgame/story-master.json` `scenes[]`）必须是项目 `select` 的子集。导演阶段可了解全片风格，单镜头生成只接收本镜声明的 L2/L3 模块；未声明的风格不注入。同一镜头还可写可选 `still_design`（`facts` / `composition` / `narrative` / 可选 `motif`）作为分镜静帧的三层画面意图，由导演撰写并原样传入 `storyboard_preview` packet 的 `director_still_context`；它是导演设计，不是强制字段、审美评分或脚本判断项。
 - **优先级覆盖**：① 用户明确要求与禁止项 ＞ ② 参考图视觉权责与项目锁定 ＞ ③ 当前场景及镜头导演意图 ＞ ④ 已选定特殊风格知识 ＞ ⑤ 已选定通用专业技法 ＞ ⑥ 历史案例与经验建议。低优先级知识不得覆盖高优先级创作授权（歌词/脚本里的气氛词不能诱导背景黑化、添加未授权特效，与视觉权限污染同类）。
@@ -46,7 +46,7 @@
 
 **范围判定**：当前创作单元的全部用户物料用 `FULL_UNIT`；Skill 取执行卡及适用原文章节；仅明确执行全库导入或版本审计时用 `FULL_CORPUS`；日常创作按问题 `TARGETED`；案例和探索性比较才允许 `SAMPLED`；与任务无关的资料是 `NOT_APPLICABLE`。不得用“按需读取”把必需物料降成片段，也不得用“完整”把全部业务资料都塞进上下文。
 
-**专业知识发现与定位**：先读 `references/KNOWLEDGE_INDEX.md`，再用 `reading plan` / `task next` 的 knowledge_navigation（无需关键词也可用 `knowledge browse --route R [--project P]`）了解现有专业技法与索引；按当前路线默认加载 L1，按镜头需求在项目 `knowledge_policy.select` 与镜头 `knowledge_refs` 中选择 L2/L3。L3 风格/案例默认隔离；`exclude` / `exclude_layers` 明确的条目不得加载（`knowledge search --project` 也会跳过）。根据创作意图、素材、运动机制、空间、光线、剪辑、表演与连续性发现新的可能性，而非只沿用户的风格词筛选。案例可以关联多个维度，族别和维度仅供导航，不是过滤器、审美评分或必选清单。已明确问题时可用 `knowledge search --library all [--project P]` 或指定现有库（camera/performance/drama/dance/continuity/music/combat 等）、`knowledge search --motion` 精确定位。未命中可浏览标题、换词、查其他来源或原创；脚本不代替导演选材。搜索命中和知识地图均不是阅读证明，采用时用 reading page 读完整适用原文，必要时扩展到 section_end_line，按现有追溯字段记录实际应用。独立评审根据完整作品判断有效性。不强制全文预读、不加知识数量门槛。非视频任务可直接打开对应路径。
+**专业知识发现与定位**：先读 `references/KNOWLEDGE_INDEX.md`，再用 `reading plan` / `task next` 的 knowledge_navigation（无需关键词也可用 `knowledge browse --route R [--project P]`）了解现有专业技法与索引；按当前路线默认加载 L1，按镜头需求在项目 `knowledge_policy.select` 与镜头 `knowledge_refs` 中选择 L2/L3。L3 风格/案例默认隔离；`exclude` / `exclude_layers` 明确的条目不得加载（`knowledge search --project` 也会跳过）。根据创作意图、素材、运动机制、空间、光线、剪辑、表演与连续性发现新的可能性，而非只沿用户的风格词筛选。案例可以关联多个维度，族别和维度仅供导航，不是过滤器、审美评分或必选清单。已明确问题时可用 `knowledge search --library all [--project P]` 或指定现有库（camera/performance/drama/dance/continuity/music/combat/post_vfx 等）、`knowledge search --motion` 精确定位。检索是**词面子串匹配**，不是向量/语义搜索：多词按空白拆分（如 `"快切 闪切"` 会分别匹配），别把整句问法当成唯一关键词；常见口语名可先查对应原文的检索别名表（例如 `POST-PRODUCTION-VFX.md` §10 的快剪/老电视/赛博/千禧/印刷等），0 命中时先 `knowledge browse --route R` 看 L2 入口或换中英词，不把 0 命中当成库里没有；`knowledge search --director` 只搜 L1 导演案例，不覆盖 post_vfx。脚本不代替导演选材。搜索命中和知识地图均不是阅读证明，采用时用 reading page 读完整适用原文，必要时扩展到 section_end_line，按现有追溯字段记录实际应用。独立评审根据完整作品判断有效性。不强制全文预读、不加知识数量门槛。非视频任务可直接打开对应路径。
 
 共享反推案例保留历史提示词和证据限制，不是现行语法标准。使用 `references/source-library/video-reverse-t2va-13.md` 时，先区分原片已证实事实、历史反推推断和当前导演改编；按当前参考权责替换身份、服装、环境和声音，时间窗与 Shot 结构由现行模式及实际能力决定。不得把儿童日常表演移植到成人化/性感设计，不从案例引入未经授权的外貌、素材或声轨。
 
@@ -78,7 +78,7 @@
 
 **阶段模式按整支舞的动作、风格和衔接需求查找原文，保留条目、出处与应用位置；目录或摘要只用于定位。** 不得以目录、摘要或关键词搜索结果替代实际采用的完整适用原文；不要求预读全库。
 
-**表演素材库按需调用**：任务涉及人物情绪表演、面部特写、微表情、角色魅力或舞者神态时，导演按 performance 库定位 `references/human-performance-expression-library.md` 的完整适用条目（必要时全文），按动机与情境挑选，不无条件套用全部内容——性感舞蹈不必调用悲伤情绪链，开心角色不套委屈隐忍，离别场景可取情绪递进与强忍委屈，愤怒冲突可选爆发型或克制型。素材进入现有自由文本字段（编舞的 `motions[].description` / `visual_event`，短剧的 `performance_events.visible_behavior` 等），不新增字段、不另立填表流程。
+**表演素材库按需调用**：任务涉及人物情绪表演、面部特写、微表情、角色魅力或舞者神态时，导演按 performance 库定位 `references/human-performance-expression-library.md` 的完整适用条目（必要时全文），按动机与情境挑选，不无条件套用全部内容——性感舞蹈不必调用悲伤情绪链，开心角色不套委屈隐忍，离别场景可取情绪递进与强忍委屈，愤怒冲突可选爆发型或克制型。素材进入现有自由文本字段（编舞的 `motions[].description` / `visual_event`，短剧的 `performance_events.visible_behavior` 等），不新增字段、不另立填表流程。素材库的面部/微表情词汇只用于表演构思与关键帧生图；编译 H3 视频提示词时改写为视线方向、头部朝向、呼吸与停顿、手部/身体动作等非五官的可执行过程，不写五官/脸型/肤色/面部描写。
 
 本文件规定通用读取（§0）、证据要求（§1）与记录字段（§3），不重复各业务创作流程。
 

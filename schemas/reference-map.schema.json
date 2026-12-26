@@ -155,10 +155,11 @@
           },
           "identity_anchors": {
             "type": "object",
-            "description": "面部/发型发色/服装/体型身高 等独立身份特征，不可合并成共同描述",
+            "description": "发型发色/服装/体型身高 等独立身份特征，不可合并成共同描述；只作人工核对与设计记录，写入 H3 视频提示词时脸部零文字描写、只引用参考图，锚定只用非五官特征",
             "properties": {
               "face": {
-                "type": "string"
+                "type": "string",
+                "description": "仅作人工核对/设定板生图参考，不得写入 H3 视频提示词作为脸部描写；视频提示词只引用 the face shown in <Picture N>"
               },
               "hair": {
                 "type": "string"

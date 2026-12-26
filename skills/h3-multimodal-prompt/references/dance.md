@@ -48,7 +48,7 @@ Read the segment as a design, section by section:
 
   ```text
   reference_authority:
-  <Picture 1> — the sole visual reference for <Subject 1> and the complete scene. It defines the subject's identity, facial features, hairstyle, body proportions, clothing, accessories, and the original environment.
+  <Picture 1> — the sole visual reference for <Subject 1> and the complete scene. It defines the subject's identity (including the face shown in the picture), hairstyle, body proportions, clothing, accessories, and the original environment. Never describe facial features or expression in words; reference the face as shown in <Picture 1>.
 
   subject_definitions:
   <Subject 1>
