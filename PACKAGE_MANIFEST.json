@@ -932,8 +932,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 18713,
-      "sha256": "83a18b0845751ded720425ff2f4325e8df06985633865cf20b11d76e81226262"
+      "bytes": 19411,
+      "sha256": "13e9e3ff6ba1944310b42f39faa33195974aea299875364934ea2936b0cf536d"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 21681,
-      "sha256": "7f980848b1afb92f558a1568ba89239e9fa2e43f765128ba8db29ca7cb0c5c97"
+      "bytes": 23229,
+      "sha256": "d3d9d517aea2a82309e6835a4573e223d2a15328568d30c8938eae66c825d066"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1672,8 +1672,8 @@
     },
     {
       "path": "skills/drama-director/references/dramatic-design.md",
-      "bytes": 20471,
-      "sha256": "6efa48f2abff4d52a8e6fc37aed19a5ee90bcf4bc2383a3532d386534c5c3066"
+      "bytes": 21318,
+      "sha256": "747c7dc63a4d50643d929da118539190eee024868dedf3769cef74d1f228ab5a"
     },
     {
       "path": "skills/drama-director/references/episode-workflow.md",
@@ -1687,8 +1687,8 @@
     },
     {
       "path": "skills/drama-director/references/short-drama-directing.md",
-      "bytes": 23551,
-      "sha256": "135a8a49763c361d5875a46bcfe59ea869d0fee0d31d9b40c9233b09041e7803"
+      "bytes": 24373,
+      "sha256": "79fdcc7c8e9531c71496d211efcce7dda530bd1c448d019db692e2dc24c08c1a"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
