@@ -13,6 +13,7 @@
 | 人物关系怎么用空间表达 | `references/film-directing-knowledge/BLOCKING.md` 空间基线、多人关系与三角形、遮挡 | `blocking`、调度取舍 |
 | 多人对话怎么站、怎么切、谁挡谁 | `references/film-directing-knowledge/BLOCKING.md` 多人关系与三角形、`skills/h3-camera-director/SKILL.md` | `blocking`、`camera_design`、`edit_relation` |
 | 打斗为什么像站桩发光，动作怎么受力 | `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` 完整攻防链、Hit & Run、反模式 | `combat_events`、Shot、`action_previsualization` |
+| 打戏运镜为什么像普通跟拍，没有专业武打感 | `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` §2.2.7 武打运镜，`skills/h3-camera-director/references/trajectory-and-review.md` §10–11 | `camera_design`、`camera_events`、Shot 镜头正文 |
 | 对白为什么没有戏，表演怎么落到身体 | `references/film-directing-knowledge/ACTING.md` 目标/障碍/策略、可见行为、表演残留 | `dialogue`、`performance_events` |
 | 这个镜头为什么应该存在，空间允许怎么拍 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 摄影动机、切点、导演试演，`skills/drama-director/references/short-drama-directing.md` 镜头层 | Shot、`edit_relation`、`camera_design` |
 | 这段戏在当前引擎和时长下能不能做 | `TELA_SETUP_GUIDE.md`、现有能力与连续性规则 | 能力请求、动作预演、未决项 |
