@@ -100,15 +100,15 @@ does_not_own:
 | Capability ID | 详细语义的权威文件（读全文） | 实现/验证证据 |
 |---|---|---|
 | `creative.director_plan_dance` | `skills/dance-director/SKILL.md`（六工作域、全片先行、导演产物权威） | `core/quality/director-sovereignty.md`、`deliverables.md`、测试 `tests/test_dance_*.py` |
-| `creative.dance_choreography` | `skills/dance-choreography/SKILL.md` + `references/source-library/dance-motion-chain-h3-Rev1.14.md` 原文 + `dance-quality-system/README.md` | `dance-quality-system/build_catalogs.py --check`、`check_composition.py`、`tests/test_dance_shot_contract.py` |
+| `creative.dance_choreography` | `skills/dance-choreography/SKILL.md` + `references/source-library/dance-motion-chain-h3-Rev1.14.md` 原文 + `dance-quality-system/README.md` | `dance-quality-system/build_catalogs.py --check`、`check_composition.py` |
 | `creative.camera_design` | `skills/h3-camera-director/SKILL.md` + `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` + `references/physical-camera-and-movement.md` | `core/quality/director-sovereignty.md`、`h3-prompt-integrity.md` |
-| `creative.music_analysis` | `skills/music-analysis/SKILL.md`（拍点、置信度、未知数据处理） | `tests/test_drama_timeline_audio.py`、分析脚本随业务 Skill 提供，不在本仓库 `tools/` |
+| `creative.music_analysis` | `skills/music-analysis/SKILL.md`（拍点、置信度、未知数据处理） | 分析脚本随业务 Skill 提供，不在本仓库 `tools/` |
 | `execution.workflow_analysis` | `skills/cf-workflow-analyzer/SKILL.md` + `skills/workflow-adapter/SKILL.md` + `skills/python-script-generator/references/workflow-recipes.md` | `tools/analyze_workflow.py`、`tools/workflow-tools/ui_to_api.py` |
-| `execution.config_generate` | `skills/python-script-generator/references/build-config.md` + `tools/gen_build_config.py` 文档字符串 | `tests/test_gen_build_config.py`、`schemas/build-config.schema.json` |
-| `execution.capability_evidence` | `core/abstraction/README.md` + `references/capability-abstraction/status-semantics.md` | `tools/capability_engine.py`、`tools/engine_capability_snapshot.py`、`tests/test_capability_engine.py` |
-| `video.condition.*` | `skills/reference-mapper/SKILL.md` + `references/generation-continuity-policy.md` + `references/film-directing-knowledge/ASSET-STATES.md` + `OPENING-HERO-KEYFRAME.md` | `core/schemas/capability-request.schema.json`、`tests/test_anchor_chain.py`、`tests/test_continuity_capability.py`、`tests/test_continuity_policy.py` |
-| `model.route_selection` | `references/model-selection-policy.md` + `skills/python-script-generator/SKILL.md`（AI 选、脚本校验编译） | `tools/model_plan.py`、`templates/tela/profiles.json`、`tests/test_model_plan.py` |
-| `post.subtitle / post.merge / post.upscale` | `skills/python-script-generator/references/build-config.md`（output/subtitles、merged_file）+ `README.md` 发布交付节 | `runner/run_all.py`、`tests/test_runner_subtitles.py`、`tests/test_tela_upscale.py`、`tools/tela_upscale.py` |
+| `execution.config_generate` | `skills/python-script-generator/references/build-config.md` + `tools/gen_build_config.py` 文档字符串 | `schemas/build-config.schema.json` |
+| `execution.capability_evidence` | `core/abstraction/README.md` + `references/capability-abstraction/status-semantics.md` | `tools/capability_engine.py`、`tools/engine_capability_snapshot.py` |
+| `video.condition.*` | `skills/reference-mapper/SKILL.md` + `references/generation-continuity-policy.md` + `references/film-directing-knowledge/ASSET-STATES.md` + `OPENING-HERO-KEYFRAME.md` | `core/schemas/capability-request.schema.json` |
+| `model.route_selection` | `references/model-selection-policy.md` + `skills/python-script-generator/SKILL.md`（AI 选、脚本校验编译） | `tools/model_plan.py`、`templates/tela/profiles.json` |
+| `post.subtitle / post.merge / post.upscale` | `skills/python-script-generator/references/build-config.md`（output/subtitles、merged_file）+ `README.md` 发布交付节 | `runner/run_all.py`、`tools/tela_upscale.py` |
 
 维护规则：功能语义变更改 Owner Skill / 对应 reference；能力状态或 ID 变更改 `capability-catalog.json`；本表只在文件迁移时更新路径，不承载规则本身。
 

@@ -14,7 +14,7 @@
 ### 2. `在设置字符串格式时出错：输入字符串的格式不正确`
 - **现象**：等待服务就绪时 PS 抛 FormatError，脚本中断。
 - **根因**：`{0,3:s}` 不是 PowerShell 5.1 的合法格式符（TimeSpan 格式化写法）。
-- **对策**：用 `{0,3}s` + 整数秒；所有 ps1 写入后必须做 `[PSParser]::Tokenize` 语法校验（本包模板已校验通过）。**语法校验通过不等于能跑**：2026-12-06 给 Tela 分支补真跑验证时抓到一个语法完全合法、实际每次都起不来服务的缺陷（见下文第 10 条），此后改动 `templates/start_gen.ps1` 必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
+- **对策**：用 `{0,3}s` + 整数秒；所有 ps1 写入后必须做 `[PSParser]::Tokenize` 语法校验（本包模板已校验通过）。**语法校验通过不等于能跑**：2026-12-06 给 Tela 分支补真跑验证时抓到一个语法完全合法、实际每次都起不来服务的缺陷（见下文第 10 条），此后改动 `templates/start_gen.ps1` 必须真跑验证服务能够就绪。
 
 ### 3. `SERVER FAILED` + `UnicodeEncodeError: 'gbk' codec can't encode character '\U0001f4ca'`
 - **现象**：服务起了又崩，日志里 GBK 编码错误。
@@ -34,7 +34,7 @@
 ### 6. 双击启动时被要求选引擎 / 启动后提示引擎不一致
 - **现象**：启动窗口仍停在 `引擎：[1] ComfyUI   [2] Tela`；或 Runner 报 `--engine` 与 `project.json.engine` 不一致后退出。
 - **根因**：旧版启动器会问一次引擎；新合同已取消这次提问。`project.json.engine` 是唯一运行权威，`engine_lock` 在创建时写入，项目生命周期内不得切换。
-- **对策**：启动器只用 `project.json.engine`；不要再用 `--engine` 换引擎。旧任务副本里的 `start_gen.ps1` 从 `templates/start_gen.ps1` 覆盖。报不一致时删掉命令行里的 `--engine`，或把它改成与 `project.json.engine` 相同。真要换引擎，新建项目并重做能力确认与导演设计。改动后必须跑 `python -m unittest discover -s tests -p "test_launcher_tela.py"`。
+- **对策**：启动器只用 `project.json.engine`；不要再用 `--engine` 换引擎。旧任务副本里的 `start_gen.ps1` 从 `templates/start_gen.ps1` 覆盖。报不一致时删掉命令行里的 `--engine`，或把它改成与 `project.json.engine` 相同。真要换引擎，新建项目并重做能力确认与导演设计。
 
 ### 7. 在任务目录里 `python run_all.py` 直接崩（退出码 3221225477）
 - **现象**：刚打印「切换到项目 .venv 解释器」整个进程就没了，没有任何报错文本。
@@ -105,7 +105,7 @@
 ### 共享构建器与 Runner 的边界（不再向工程复制）
 - **现象**：构建脚本每个任务重写一遍；`assets` 非空会触发生图、单槽映射写法、秒与帧的换算、能力清单取值这些合同全靠读 `run_all.py` 才确认；仓库里没有样例，它的职责在六处文档里说法不一；一次手写的五万字符计划漏了花括号，直到 13 段提示词全写完跑构建才发现。
 - **根因**：构建脚本和启动脚本早先一样，处在「AI 每次现写」的位置。
-- **对策**：共享构建器为 `templates/build.py`（不复制进工程，禁止手改；`h3av build --project <工程>` 调用），`task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成；合同见 `skills/python-script-generator/references/build-config.md`，Schema 只作校验合同，测试夹具在 `tests/fixtures/build-config/`（禁止复制为工程配置）。模板把 Runner 预检提前到构建期，末尾调用校验器。实测：一个 13 段短剧与一个 11 段舞蹈（首段加续接）任务的 `project.json` 均已用「模板加配置」逐键复现。
+- **对策**：共享构建器为 `templates/build.py`（不复制进工程，禁止手改；`h3av build --project <工程>` 调用），`task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成；合同见 `skills/python-script-generator/references/build-config.md`，Schema 只作校验合同。模板把 Runner 预检提前到构建期，末尾调用校验器。实测：一个 13 段短剧与一个 11 段舞蹈（首段加续接）任务的 `project.json` 均已用「模板加配置」逐键复现。
 - **规则取值要核对，不要凭措辞推测**：舞蹈示例配置最初把变装后的服装属性写成 `revealing`（设计稿里的词），真实值是 `reveal`，规则一条都不命中，构建报「引用了三张图却一张都没分配」。表达「除某值之外」用 `not_equals`。
 
 ### 只想跑某一段试片，却不知道怎么做

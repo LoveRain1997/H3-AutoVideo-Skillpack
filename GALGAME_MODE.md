@@ -237,7 +237,7 @@ Ren'Py 事实标准的 `script.rpy` 下载。语法逐条引用 Ren'Py 快速入
 4. `menu:` 块数 == choice 节点数；`return` 数 == 结局节点数；
 5. 没有「没有 jump 指向的孤立 label」。
 
-配套测试：`tests/test_galgame_launcher.py`（结构语法断言、悬空 jump 必须被抓出、HTTP 端点与坏格式 400）。导出脚本在真实 Ren'Py 引擎中的运行验收尚未执行（见 §11 诚实声明）。
+导出脚本在真实 Ren'Py 引擎中的运行验收尚未执行（见 §11 诚实声明）。
 
 ## 节点音效
 可在 galgame.json 的节点设置 `sfx_file`，例如 `audio/knock.wav`。仅 Web Launcher，需工程内已有 WAV。进入节点触发一次，读档不重放。点击音独立，未绑定时无外部依赖。未实现循环声床和 Ren’Py 音效导出。

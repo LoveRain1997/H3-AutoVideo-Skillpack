@@ -56,7 +56,7 @@
 | `build-config` 与 DICI 的接缝 | `h3av config generate` 已读取 `capability-resolution.json`：`hard_blocked` 或引擎不一致直接失败，已选实现写入 `build-config.source.json` | 生成器仍从工程事实编译，不重算能力选择 |
 | 引擎差异未进抽象层 | `video.condition.*` 解析时读 `engine_lock` 与 `continuity_capabilities`；CF 缺 `image_keyframe` 会 `blocked`，无引擎事实或无连续性事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`） | 复用 `engine-capability-contract` 的事实，不另立引擎能力账本 |
 | 效果兑现只有技术审查 | `review.final_film` 存在，但只查切点、联系表、字幕行宽/CPS 等技术事实；没有“观众效果是否达到”的语义验收能力 | 语义验收归导演/用户与真实看片，仍属 P3；不新增一个空壳能力冒充已兑现 |
-| 跨业务真实验证只有开场示例 | 业务发现矩阵已覆盖 story / dance / drama / motion_transfer / galgame / image_only / creative_os / opening_hero 的能力解析，但舞蹈/短剧/Galgame 尚未各跑一条真实生成请求 | 发现链路已锁进 `tests/test_capability_business_discovery.py`；真实生成仍属 P3 验证项 |
+| 跨业务真实验证只有开场示例 | 业务发现矩阵已覆盖 story / dance / drama / motion_transfer / galgame / image_only / creative_os / opening_hero 的能力解析，但舞蹈/短剧/Galgame 尚未各跑一条真实生成请求 | 真实生成仍属 P3 验证项 |
 
 ## 5. 接口归属规则
 

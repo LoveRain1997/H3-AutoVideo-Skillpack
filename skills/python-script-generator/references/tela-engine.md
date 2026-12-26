@@ -368,11 +368,6 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 
 | 项目 | 状态 |
 |---|---|
-| 请求构造（两种通道、参考顺序、空槽剔除、量化串、LoRA、checkpoint→model）、假 `tela serve` 与假 `tela` 命令行下的端到端（提交、轮询、进度、续跑不重复提交、失败与 `--retry-failed`、任务丢失重投、超时取回与取消、静态图）、静态预检、三份示例经构建模板落盘 | 自动化测试覆盖：`tests/test_runner_tela.py`、`tests/test_build_template.py`、`tests/tela_support.py` |
-| 启动器 Tela 分支（真跑 PowerShell：地址优先级、参数引号、透传、退出码、收进程、cli 通道、`tela_autostart`、服务秒退、找不到 tela、引擎选择与中文 JSON 读取） | `tests/test_launcher_tela.py`（仅 Windows） |
-| 启动链硬约束（2026-12-07 新增）：ComfyUI 工程切 Tela 必须显式带 checkpoint+quant；8188 不被继承；`tela_serve_args` 与工程 checkpoint 冲突即停；无合格候选不起服；端口占用先报占用者 | `tests/test_launcher_tela.py` |
-| 环境探针 `tools/tela_env.py`（含 `resolve-ref2va`：12GB+ 官方 INT8/NVFP4 对齐、8GB 档 W6A8 兼容、本地 hybrid 不再冒充官方默认、NVFP4 / INT4 不自动选（只装专用权重即失败）、image-only 排除、失败 JSON 结构；目录按类型精确核对） | `tests/test_tela_env.py` |
-| 构建期 `tela_checkpoint` + `tela_quant` 落盘、多 quant 冲突、门禁优先用本次 policy 的 `tela_models`、双引擎视图 | `tests/test_build_template.py`；双引擎产物结构另经独立脚本核对 |
 | 模板里的采样配方 | 取自 Tela 官方文档，**已经真机渲染验证**（2026-12-06，RTX 5080 16GB · tela v0.4.27）：当时的 NVFP4 ref2va 模板缺省配方直跑通过（该缺省已于 2026-12-08 改为 INT8 混合主干） |
 | 真机冒烟（静态图、单图视频、带音频、续接、中文路径暂存、当时 `nvfp4` 与 `nvfp4a8` 对比） | **静态图 / 单图视频 / 带音频 / 续接已通过**（0.29MP / 39 帧：三段 416×736 @24fps 全含 aac 音轨、续接末帧进 `<Picture 2>`、TelaImage 出 0.96MP PNG；实测 nvfp4 装载 2.9 s、50/50 层驻留 11.4 GB、文本编码器 mmap 流式、每段 ~19 s）。**中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测**。另见 `TELA_SETUP_GUIDE.md` §10 两条实机新坑：serve 缺省 checkpoint 指向社区权重需 `--checkpoint` 覆盖；原缺省端口 8765 会落在 Hyper-V 保留端口段（WSA 10013），现缺省改为 8791，且启动器遇占用/保留段会自动换端口 |
 | 动作迁移（多段参考 → `prepare_guide` 归一 → 单 guide 出片） | **已通过**（2026-12-08，0.4.31 + RTX 5080 16GB + `dit=nvfp4a8 / vae-video-dec=int8 / text=int4`，当时配置；现默认 `dit=int8`）：两段各 3 s 带音轨参考 → `S01_guide.mp4` 672×1184 / 73 帧 / 音轨完整 → 出片 672×1184 / 3.04 s / 带音轨（DiT 59 s）。`--quant` 必须拆成多个参数，逗号串会被 Tela 拒 |

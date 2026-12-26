@@ -37,7 +37,7 @@ description: Analyze a user-supplied ComfyUI API-format workflow and produce the
 | 启动器与直接 Runner 调用均复用 `h3av run` 的环境准备；`runtime_paths.py` 唯一解析生成环境 | `--check` / `--preflight-only` 不创建环境或安装依赖；旧自举标记不再生效 |
 | `run_all.py --check` 不连服务、不提交，只做预检并在终端打印输出配置摘要，不写管理文档 | 由构建器生成 project.json 后走 `h3av run --project P --preflight-only`；Runner 的内部检查不代替阶段合同 |
 | `run_all.py --config <file>` 指定工程文件（缺省 project.json）；状态文件 `.run_state.json` 仍是任务目录级共用 | 只跑某几段可直接给 `--segments S01,S05`（或 `--from-seg` / `--to-seg`），也可另存一份只含这些段的工程文件；构建配置的 `variants` 会生成它 |
-| 分辨率节点 `ResolutionSelector` 的实测取值：1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 八个比例，清晰度 0.1 到 16.0 MP | 取值已写进 `tests/fixtures/build-config/build-config.dance.example.json`（测试夹具，不是模板）；模板会检查 `output` 里的取值落在 `capabilities` 声明的范围内。**声明了画幅 / 清晰度就必须把 `aspect_ratio` / `megapixels` 映射到该节点**，否则构建期报「没接到分辨率节点」 |
+| 分辨率节点 `ResolutionSelector` 的实测取值：1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9 八个比例，清晰度 0.1 到 16.0 MP | 候选值从本次工作流的 `object_info` 读取（见 `USAGE.md`）；模板会检查 `output` 里的取值落在 `capabilities` 声明的范围内。**声明了画幅 / 清晰度就必须把 `aspect_ratio` / `megapixels` 映射到该节点**，否则构建期报「没接到分辨率节点」 |
 
 以上合同已固化在 `templates/build.py`：写 `task/build-config.json` 时不必重新推导，配置写错会在构建期被拦下（合同见 `skills/python-script-generator/references/build-config.md`）。
 
