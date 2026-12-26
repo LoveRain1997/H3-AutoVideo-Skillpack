@@ -57,7 +57,7 @@
 **证据链（复用现有文件，不新建台账）**：
 
 - 声明：来源写 `task/creative_context.json` 的 `sources[]`，只用现有 `source_id / kind / path / content_class / declared_coverage / read_ranges / role / notes`；不新增 `knowledge_sources[]`。
-- 阶段模式（reading-receipt/v2）用 `reading plan --project P --stage design` 获取范围，`reading page --project P --stage design --path 文件路径` 获取原文，后续页使用返回的 `--cursor`。每阶段先用 `task advance` / `task next` 的 `stage_context` 直接取得核心原文包；PARTIAL 时按 `continue_command` 续读。`reading open --project P --stage 阶段` 默认返回同样的有界原文并固定来源版本，`--content` 显式输出全部核心正文；当 `task advance` 已经交付同一来源原文和续读游标时，后续只做来源登记（返回的命令带 `--metadata-only`，不重复正文）。`--metadata-only` 只登记，不替代未取得原文的阅读。相同来源 SHA256 的正文无需重复读取。阶段依次为 intake、design、prompts、capability、build、preflight，按交付目标停止。用 `reading verify --project P --stage 阶段` 核对累计来源。来源合同身份变更时用 `reading open --project P --stage intake --reset` 重新登记来源，不修改创作产物。
+- 用 task advance 的来源路径定位适用资料。按需用 reading plan、reading page 或 task next P --section sources --json 取得原文。阅读登记仅供追踪来源版本，不影响推进或运行。
 - 可核对事实：项目有 v2 上下文并走 `h3av check` 时，`tools/creative_context_resolver.py` 读取真实文件，把 `source_sha256 / byte_length / total_lines / verified_coverage` 写入 `computed.source_integrity`；`gate_status` 输出这些事实。
 - 采用库条目：舞蹈路线按 §3 写 `task/knowledge_trace.json`；动作迁移、短剧按各自 Skill 的现有追溯字段，不另建平行表。
 - 边界：`declared_coverage` 仍只用 `full / partial / none / unknown`；`verified_coverage` 是脚本核对结果。两者都只证明范围与文件事实，不证明 AI 已理解或创作正确。
@@ -107,7 +107,7 @@
 
 ## 3.1 Guidance / Pressure 的读取矩阵（不新增读取枚举）
 
-两种 Grilling 模式共用本协议已有的 `FULL_UNIT / FULL_CORPUS / TARGETED / SAMPLED / NOT_APPLICABLE` 与 `h3av reading open` 回执，不另建读取级别或第二套回执。
+两种 Grilling 模式共用已有阅读级别，无需登记回执。
 
 | 任务模式 | 目标 Skill | 相关知识 | 执行实现 |
 |---|---|---|---|

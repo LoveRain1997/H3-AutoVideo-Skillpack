@@ -69,5 +69,5 @@ Read the segment as a design, section by section:
 - **Audio use**: when the segment has an `audio_file`, `<Audio 1>` is that complete pre-cut file, bound to `ref_audio_0`, used in full with no re-cut. When no `audio_file` is supplied, no `<Audio 1>` tag is emitted.
 - **Vocal performance**: ordinary dance keeps mouth and voice out of the performance; `(S1)` and `<d>[Language]...` appear only for a requested vocal performance with verified lyric timing.
 - **Lyrics as structure**: lyrics supply emotion and phrase structure; objects, scenery and props come from the reference authority.
-- **Review boundary**: G1 is the main director's in-session self-check before/while writing prompts; G2 (per-target quality/alignment) and G3 (whole-work continuity) are performed by one host-native independent reviewer and stored as structured evidence under `task/reviews/prompt-review-calls/`. Do not persist `task/prompt-audit.md` or `task/art-review.md` reports; optional art comments return to the session directly.
+- **Review boundary**: Independent text review is optional. Judge timing and motion from the rendered clip.
 

@@ -59,4 +59,4 @@
 
 - 只要提示词、编舞设计或反推证据的任务也遵守相同文件名与权威结构；进入执行路线时通过同一工程合同补齐构建配置，不改名、不迁移。
 - 独立交付物（用户明确要求的剧本/文学稿/分析报告）可以按需生成，但不是机器合同或校验依据。
-- 核对命令：`h3av check --project <project>`、`h3av task next <project>`、`h3av reading verify --project <project>`。
+- 推进用 `h3av task advance <project> --json`，单独诊断用 `h3av check --project <project>`。

@@ -26,12 +26,12 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 阶段恢复与执行
 
-日常推进统一用 `task advance P [--until STAGE] [--file 设计输入.json] --json`：提交创作输入后，CLI 自动完成设计事务、确定性派生、阶段检查和上下文准备，直到遇到需要创作设计、提示词编写、来源阅读、独立审核、依赖处理或用户授权的节点才停止。停止结果里的 `task` 直接给出当前目标、所需产物、必要来源上下文、问题与下一步命令，先读 `task`，不需要再额外执行一次 `task next`。只读恢复或补读长文时再用 `task next P --json --brief` 与 `section_queries`。按 `stop_reason` 补足创作、来源或独立审核，不为每份 JSON 新写生成脚本。返修与预检见 [批量设计与阶段推进](USAGE.md#批量设计与阶段推进)。
+日常用 `task advance P [--until STAGE] [--file 设计输入.json] --json`。CLI 提交、派生并检查到需要创作、依赖或授权的位置。直接处理返回的 `task` 和问题，不再例行调用 next。详见[阶段推进](USAGE.md#批量设计与阶段推进)。
 
 - 新视频工程示例 `project create P --template dance --scope prompts`。按目标替换路线与范围。连续短剧只建一次，例如 `project create P --template drama --episodes 5 --scope generate`。按 [短剧导演](skills/drama-director/SKILL.md) 共用母稿和参考资产，按镜头分配 Job，按集导出。短剧的音频合同校验、方向、时长与制作预览已由推进流程自动附带在 `audio_direction.auto`；`generate` 短剧与舞蹈/MV 在已有导演计划时自动列出缺稿镜头、画布返修或明确的真实静帧需求（`storyboard.auto`，不启动图片生成）。决策成立后能力发现刷新、配置生成也由推进自动完成；只在需要绑定、生成候选、单独诊断或处理缺口时调用底层命令。
-- 读 `task.stage_context` 原文，用 `continue_command` 续完核心资料；先读适用的 `focus_sources`，再按需读取 `reference_materials`。知识读取、续读与来源登记统一按 [知识使用协议](references/agent-knowledge-use-protocol.md) 执行；已由推进流程交付的原文只需登记来源，不重复输出，指纹、摘要或截断输出均不能证明读懂并应用。
+- 按 `current_sources`、`focus_sources` 定位适用原文。需要正文用 `task.commands.sources`、`reading page` 或 `advance --details`。已读且未变的内容不重复取用，无需登记。见[知识使用协议](references/agent-knowledge-use-protocol.md)。
 - 写入前确认当前 `task` 所需的合同字段；确需核对字段或单独诊断时用 `inspect --project P --contracts`、`check --project P --stage STAGE`、`compile --project P`。创作意图由主窗口决定，先用 `capability render-plan --project P` 确认画幅、参考和窗口取舍。日常推进仍用 `task advance` 自动检查，按 `task` / `repair_context` 修复来源；BLOCKED 或 NOT_RUN 停在当前阶段。
-- 舞蹈与短剧 G1 由主窗口核对设计与事实；G2 分批和 G3 全片交宿主原生独立子代理或独立会话，由独立 AI 艺术总监评审完整创作链（创意、剧本/编舞、人物、表演、导演、分镜、动作、剪辑、声音、H3 提示词），不只审最后一段提示词，不检查 JSON/哈希/Schema/CLI 等机器合同字段。按 [审核合同](REVIEW_POLICY.md) 与 [艺术总监评审标准](core/quality/art-director-review.md) 执行；缺独立能力记 NOT_RUN，独立性无法验证记 UNVERIFIED，均不放行；正常生产链禁止启动外部 AI CLI。其他路线依各自交付合同。
+- 写作中按[落笔提示](core/quality/prompt-self-audit.md)解决设计与正文冲突。默认不启动独立评审，不写自检报告。用户要求时按[审核政策](REVIEW_POLICY.md)执行。
 - 构建与恢复用 `project prepare P --plan` 查看计划。静态执行检查用 `run --project P --preflight-only`。短剧 generate 与舞蹈/MV 先完成[本地分镜预演并自动登记](IMAGE_GEN.md)（覆盖全部计划镜头/动作时刻；不设固定镜数；不等待人工确认，用户可随时查看）。仅在用户授权视频生成后进入 `project run P`。短剧在运行后继续 `task advance P --json`。按 [成片验收](REVIEW_POLICY.md) 查看实际视频、听对白、核对全部分集并提交回执。只有最终返回 DELIVER 才能交付。生成成功、拼版登记或提示词 PASS 都不能代替成片验收。
 
 安装与维护见 [运行手册](SKILL_OPERATIONS.md)，操作示例见 [使用教程](USAGE.md)。

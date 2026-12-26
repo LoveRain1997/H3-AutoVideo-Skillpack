@@ -1034,8 +1034,8 @@ def cmd_test(a) -> int:
                 front, _ = json.JSONDecoder().raw_decode(truncated, truncated.index(":", pos) + 2)
                 if key != "agent_head" or front != result.get("agent_head") or not front.get("read_source"):
                     raise RuntimeError("head-limited tool output lost actionable navigation")
-                if result.get("action") != "READ" or result.get("stage") != "intake":
-                    raise RuntimeError(f"{route}: fresh project did not request intake: {result}")
+                if result.get("action") == "READ" or result.get("stage") != "design" or "stage_context" in result:
+                    raise RuntimeError(f"{route}: fresh project must reach design without registration")
                 recovery = result.get("recovery_context") or {}
                 identity = recovery.get("sections", {}).get("project_identity", {}).get("value", {})
                 if (identity.get("mode") != route or recovery.get("value_bytes", 16385) > 16384
@@ -1049,7 +1049,7 @@ def cmd_test(a) -> int:
                 section = call("task", "next", project, "--json", "--section", "recovery", as_json=True)
                 if not section.get("recovery_context") or "stage_context" in section:
                     raise RuntimeError("task next recovery section mixed unrelated bulk sources")
-                context = result.get("stage_context") or {}
+                context = call("task", "next", project, "--section", "sources", "--json", as_json=True)["stage_context"]
                 if not context.get("source_pages") or context.get("source_bytes", 0) > 32768:
                     raise RuntimeError(f"{route}: task next did not expose bounded source context")
                 opened = call("reading", "open", "--project", project, "--stage", "intake", as_json=True)
@@ -1433,8 +1433,8 @@ def host_entry_text(repo: Path) -> str:
         "Read its AGENTS.md and SKILL.md; never substitute a cached copy. "
         "Use scripts/h3av.py from that exact root with the workspace/project path "
         "as a separate argument. Existing projects: inspect first; for creative work "
-        "or recovery use task next PROJECT --json and read stage_context, continue_command "
-        "and repair_context. For new projects follow the root Skill intake. "
+        "or recovery use task advance PROJECT --json. Consult sources on demand "
+        "via task next PROJECT --section sources --json. Follow the root Skill for intake. "
         "Read only the relevant stage and specialist details. Do not bypass "
         "checks, invent review evidence, or launch generation without user authorization. "
         "If the source is inaccessible, report it and request access; do not invent "

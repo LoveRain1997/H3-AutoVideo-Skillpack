@@ -29,7 +29,7 @@ class BuildSnapshotRefreshContract(unittest.TestCase):
             with patch.object(gate, "_execution_scope_issues", return_value=[]), \
                  patch.object(gate, "engine_policy_guard", return_value={"allowed": True}), \
                  patch.object(gate, "capability_gate", side_effect=lambda *a, **k: []), \
-                 patch.object(gate, "_gate_reading_check", return_value=[]), \
+                 patch("reading_receipt.verify_receipt", side_effect=AssertionError("optional receipt")), \
                  patch.object(gate, "_gate_contract_check", return_value=("PASS", [], [], None)), \
                  patch.object(gate.subprocess, "run", side_effect=fake_run), \
                  patch("gen_build_config.generate", side_effect=fake_generate):

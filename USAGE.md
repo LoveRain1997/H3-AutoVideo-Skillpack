@@ -515,7 +515,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 1. 准备一张角色参考图和一段音乐；
 2. `mode` 设为 `dance`（或省略让 Runner 从 `audio_file` 推断）；
 3. 让 AI 走 `music-analysis` → `dance-director` → `h3-camera-director` → `video-segment-planner`，产出带 beats / 字位的段计划；
-4. 新工程从 intake 开始，使用 `task next . --json --brief` 定位下一步，按 section_queries 获取 recovery 和 sources；按返回的 continue_command 续读未完成核心资料，reading plan/page 按需读取专业原文。`reading open --project . --stage 阶段` 默认提供有界正文并登记来源；--content 可显式请求全核心正文，--metadata-only 只登记。`reading verify` 核对累计来源。来源合同变更时从 intake --reset 重登记。登记不证明理解，实际应用由导演产物和独立审核核对；
+4. 新工程用 `task advance . --json` 进入设计。需要原文时用 `task next . --section sources --json` 或 `reading page`。
 5. 在 `video_map` 里把 `audio_input` 映射到工作流的 `LoadAudio.audio`；
 6. 配好 `comfy_input_dir`，运行 `python run_all.py`。
 
@@ -526,7 +526,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 1. 提供小说文本；AI 走 `novel-to-assets`，产出角色/场景/道具资产与剧情节段（只定「演什么」，不出图像分镜）；
 2. `mode` 设为 `drama`；
 3. AI 走 `drama-director`：导演命题 → 故事/观众建模 → 表演/调度/摄影协同设计 → Scene→Shot→Job 编排（Scene 权威七轨时间轴，含声音事件），产出 `task/drama/drama-plan.json`（一个 Job 可承载一个或多个真实镜头；装不下就拆段，不压缩）。**计划写完跑 `python scripts/h3av.py check --project . --stage design`，提示词全部写完跑 `--stage prompts`**：BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成；创作与评审不设批准前置；
-4. 直接逐 Job 写提示词；主导演先做会话内自检。独立审核只在进入实际生成前按要求用结构化证据覆盖当前目标（见 `REVIEW_POLICY.md`）；只交付提示词/局部设计时不自动套用完整生产审核链；
+4. 逐 Job 落笔，独立文字评审按[审核政策](REVIEW_POLICY.md)按需调用。
 5. 满意后 `python run_all.py --only-videos` 生成分段。
 
 ### 8.3 小说 + 音乐
@@ -584,7 +584,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 1. 检查活动任务，按实际状态停止或完成；备份旧工程、配置、成片及用户修改。升级不自动迁移或删除这些文件。
 2. 更新完整源仓库。DSH 安装按 HOST_ADAPTERS.md 核对冲突并重装，重启后用 skill-source 核对实际来源。
 3. 用 `python scripts/h3av.py task next P --json --brief` 查实际下一步。按分区命令获取 recovery 和 sources，先核对 recovery_context 原样工程要求、素材职责、历史决定及实际母稿位置；required_reads 必须补读，历史记录不等于当前验证或新的授权。用户新增的已确认硬要求更新原有 creative_context.user_requirements，不另建恢复文件。缺少或冲突的 delivery_scope 先按用户目标协调声明。只有从未选择引擎的新工程才可首次选引擎；已有工程保持原选择。
-4. 当前来源需要重登记时执行 `python scripts/h3av.py reading open --project P --stage intake --reset`，再按阶段命令继续。重登记不是语义审核。旧 engine-lock/v1 不支持原位自动转换；无法恢复当前有效锁时另建同引擎工程，复用经过核对的创作材料。不得手填虚假确认、跳过门禁或强行改引擎。
+4. 旧 engine-lock/v1 不支持原位自动转换；无法恢复当前有效锁时另建同引擎工程，复用经过核对的创作材料。不得手填虚假确认、跳过门禁或强行改引擎。
 5. 纯设计/提示词可止于对应交付；实际执行需重新检查受影响的设计与提示词摘要、能力发现/解析/决策、平台及编译回执。新架构不复制启动脚本、build.py、run_all.py 到工程；实际执行始终使用 Skillpack 当前共享脚本（显式 `--project-root`），旧工程副本不再作为执行入口。生成前重新确认实际执行授权。旧输出不因升级自动清除。
 
 开发者验证使用 `python scripts/h3av.py test`；不再使用 pytest、旧 --fast/--slow 参数或 test_impact。离线冒烟不等于真实生成或独立审核通过。
@@ -811,8 +811,8 @@ python scripts/h3av.py audio music-source --project P --id theme --target game
 ## 批量设计与阶段推进
 
 - 短剧先在 `task next P --brief --json` 的 audio_direction 和 storyboard 中安排整场声源、听者反应及视点，再切 Job。参考登记用 references 的 id、file、role、scopes 对应 Job.reference_ids。无机器范围时，唯一匹配的文件与角色按导演选择派生；歧义用 assets[].effective_scope 明确 Job 列表，不从描述猜测。
-- 已登记阶段遇到来源变更，用 `reading open --project P --stage prompts --changed` 一次取回截至提示词阶段的变化正文。首次登记、任务身份改变或合同不兼容按原入口处理。
-- 默认 `review host` 显示 NATIVE，无需注册表、公钥、管理员或验签库。宿主通过 `review audit --project P --native CREATOR_SESSION` 转交独立审核，输入输出协议见 core/quality/review-protocol.md。native 证据等级记为 HOST_RECORDED（宿主转交记录，未签名）：内容哈希只防误改，不是创作者/评审会话的身份认证；回执、`review status` 与设计/提示词门禁提示都会标注该等级。需要身份认证时用下面的签名模式。
+- reading open / verify 仅供追踪来源版本，无需补登记。知识选择、用户素材和引用仍按当前设计核验。
+- 需要独立意见时使用 `review audit --project P --native CREATOR_SESSION`。用 `review status --project P` 查看范围。HOST_RECORDED 仅说明宿主转交过记录。
 - 可选签名模式由宿主全程设置 `H3AV_REVIEW_POLICY=signed`，用 `review host --signed` 诊断。缺少机器信任根时，仅由管理员从真实独立审核宿主取得 32 字节 Ed25519 公钥的十六进制文本，并经独立渠道核对原始公钥 SHA256。管理员在提升权限的终端执行 `python scripts/h3av.py review host --install-public-key FILE --fingerprint SHA256`。不可使用工程或创作者自产密钥。READY 只表示验签配置有效。正常审核使用宿主原生独立子代理/会话执行 `review audit --project P --native CREATOR_SESSION`；宿主按 tools/review_receipt.py 的 review_message 返回 host_signature 时验签，无可信签名按未验证处理。不启动外部 AI CLI。
 
 以下命令接在 `python scripts/h3av.py` 之后，P 是工程根目录。已有工程先 inspect。日常推进用 `task advance P [--until STAGE] [--file changes.json] --json`，CLI 会继续执行确定性步骤并返回 `stop_reason` 与可直接使用的 `task` 上下文；只有只读恢复或补读长文时才用 `task next P --json --brief` 并按返回的分区命令补齐依据。`reading plan --project P --stage design --brief` 仅列核心、焦点来源及版本差异。已知标题可用 `reading page --project P --stage design --path PATH --section 阶段执行卡 --text`，按游标续读。相同指纹只表示内容未变。
@@ -820,6 +820,6 @@ python scripts/h3av.py audio music-source --project P --id theme --target game
 - 一次设计用 `{"artifacts":{"storyboard":完整母稿对象,"dance_composition":完整母稿对象}}` 的结构。键是当前路线的合同 ID，用 `inspect --project P --contracts` 查询。舞蹈还可提交 creative_context、reference_map、music_analysis 与 art_direction。允许部分提交。提供创作内容及真实素材事实，省略 computed。
 - 局部变更示例为 `{"operations":[{"op":"set","target":"storyboard","selector":{"shot_id":"SEG01-SH01"},"field":"music_event","value":"重拍落在回身时"}]}`。set 只改已有字段，选择器用唯一的 shot_id、segment_id、motion_id 或 scene_id。按需附 expected_sha256 对象对照原文件字节指纹。bind_asset 使用 target 段号、asset_id、role，仅限已登记、明确授权该段且角色用途相符的图。
 - `project apply P --file changes.json --plan` 预览，去掉 --plan 提交。只接受合同内的设计源，按 Schema 预校验，失败回滚。提交不代表阶段通过。文件名用 `-` 可从标准输入传入，无需在工程保留变更单。
-- `task advance P --until design --file changes.json --json` 合并提交、派生上下文与阶段检查。已有母稿省略 --file。原创动作缺省 source 补 null，停顿字符串列表按原顺序换行合为正文。缺失的创作、引用或授权仍交主窗口。停止结果里的 `task` 已包含当前阶段目标、必要来源上下文、所需产物、问题与下一步命令，不需要再调用 `task next` 查询；只有补读长文时才用 task next 的 section queries。机械错误归入 INTERNAL_ERROR，缺失依赖归入 NEEDS_DEPENDENCY，不再默认当成创作决策。短剧计划存在时，`audio_direction.auto` 自动附带只读的合同校验、direct、timing 与 produce 预览结果；能力阶段会在已有请求时自动刷新能力事实并在决策成立后生成配置；`generate` 短剧与舞蹈/MV 从导演计划开始由 `storyboard.auto` 返回缺稿镜头与下一步（不生图）。普通分镜见 [专业线稿流程](IMAGE_GEN.md)，只有真实关键帧或动作时刻等明确需求才指定 `--source still`。真正生成音频、图片或执行预览仍需用户授权后执行。--refresh-sources 只用于已重读且已登记阶段的来源刷新，不替代首次 reading open。--details 展开全部问题。
-- `task advance P --until prompts --json` 受工程交付上限约束，进入提示词阶段前才编译相应派生产物。遇到写词或独立审核需求时停下。generate 工程获准构建后可加 `--until preflight --prepare` 复用工程准备入口。此命令不启动生成。
+- `task advance P --until design --file changes.json --json` 合并提交、派生与检查，已有母稿可省略 --file。停止时直接处理 task 中的下一步。默认给出来源路径，--details 展开问题和阶段原文。音频、预演与能力决策保留自动探测。
+- `task advance P --until prompts --json` 受工程交付上限约束，进入提示词阶段前才编译相应派生产物。遇到写词需求时停下。generate 工程获准构建后可加 `--until preflight --prepare` 复用工程准备入口。此命令不启动生成。
 - `check --project P --changed --parallel` 对照上次门禁检查局部变化，正式交付仍执行完整门禁。性能摘要见 `metrics --project P`，开发侧静态清单见 `metrics --repo`。

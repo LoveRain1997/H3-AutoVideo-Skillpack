@@ -68,7 +68,7 @@
 | P3 空间调度 | 场景基线、关系线、位置、支撑、遮挡、路径 | 舞者空间变化、支撑、搭档关系、镜头协同 | `BLOCKING.md`（短剧）/ `DANCE-SPACE.md`（舞蹈） |
 | P4 分镜与表演 | 观看目的、表演拍、可见信息、焦点、剪辑理由；可选开场英雄特写与 `still_design` 三层画面意图；武打/特效/特摄场次写攻防链与特效事件 | 舞句、动作路径、镜头揭示、段间交接；可选开场英雄特写与 `still_design` | `ACTING.md` + `CAMERA-EDIT-SOUND.md` + `COMPOSITION.md` + `VISUAL-NARRATIVE.md` + `OPENING-HERO-KEYFRAME.md` + 按需 `COMBAT-CHOREOGRAPHY.md` / `VFX-DIRECTING.md` |
 | P5 提示词 | 编译进 Ref2VA 六段式 | 编译进现有舞蹈提示词字段 | 各卡片的 H3 落点 |
-| G1/G2/G3 | 设计完整性、逐批一致性、全片一致性 | 同上 | 仍用现有 `core/quality/*`，本层不新增审核器 |
+| 落笔取舍 | 设计与正文对齐 | [落笔提示](../../core/quality/prompt-self-audit.md) | 独立评审按需调用 |
 
 **调用纪律**：先判断，再落 Schema，最后写提示词。不要在写提示词时临时翻术语，把“概念”直接塞进正文；正文只写当前镜头真正需要看到和听到的东西。
 

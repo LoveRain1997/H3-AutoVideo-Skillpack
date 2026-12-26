@@ -15,7 +15,7 @@
 
 ## 最终阶段规则
 
-- **审核分层**：G1 负责设计准备与意图授权，G2/G3 负责提示词设计与对齐；作品艺术评议是可选层；三者都不等于最终成片验收。只有实际成片通过视觉/艺术验收并写入 `acceptance` 三字段，最终阶段才通过；不能用提示词 PASS、技术抽帧或未关闭的 blocking 冒充。
+- 按[审核政策](../../REVIEW_POLICY.md)验收实际成片。独立文字意见、提示词通过或技术抽帧都不能代替验收。
 - 最终回执必须包含 `acceptance` 三字段：`verdict`、`visual_verification`、`blocking_count`。缺 `acceptance` → `E_FINAL_ACCEPTANCE_NOT_RUN`；`visual_verification=not_run` → `E_FINAL_VISUAL_NOT_VERIFIED`；`blocking_count>0` → `E_FINAL_BLOCKING_OPEN`；`verdict!=PASS` → `E_FINAL_ARTISTIC_NOT_PASS`。
 - 这些错误表示“尚未验收”或“仍有阻断”，不是把工程合同判成艺术失败。`final_acceptance.state=NOT_RUN` 明确区别于 `ACCEPTED`，不允许再出现“技术 PASS、视觉未验、blocking 未清却最终 PASS”。
 - 用户明确跳过的 `review skip` 记为 `USER_SKIPPED`，只表示用户选择跳过审核，不写成视觉/艺术通过。

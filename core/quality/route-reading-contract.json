@@ -74,7 +74,7 @@
         },
         {
           "path": "core/quality/prompt-self-audit.md",
-          "why": "G1/G2/G3 审计制度"
+          "why": "写作时定位设计与提示词冲突"
         },
         {
           "path": "core/quality/h3-prompt-integrity.md",
@@ -138,7 +138,7 @@
         },
         {
           "path": "core/quality/prompt-self-audit.md",
-          "why": "G1/G2/G3 审计制度"
+          "why": "写作时定位设计与提示词冲突"
         },
         {
           "path": "core/quality/h3-prompt-integrity.md",
@@ -194,7 +194,7 @@
         },
         {
           "path": "core/quality/prompt-self-audit.md",
-          "why": "G1/G2/G3 审计制度"
+          "why": "写作时定位设计与提示词冲突"
         }
       ]
     }
@@ -518,6 +518,9 @@
       ]
     },
     "lookup_only": {
+      "core/quality/director-sovereignty.md": ["design"],
+      "core/quality/h3-prompt-integrity.md": ["prompts"],
+      "core/quality/review-protocol.md": ["prompts"],
       "skills/music-analysis/SKILL.md": [
         "design"
       ],
@@ -539,7 +542,7 @@
         "preflight"
       ],
       "REVIEW_POLICY.md": [
-        "build",
+        "prompts", "build",
         "preflight"
       ],
       "IMAGE_GEN.md": [

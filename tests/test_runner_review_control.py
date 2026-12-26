@@ -162,12 +162,12 @@ class IncrementalCycleTests(unittest.TestCase):
                 scaffold_dance_project(root)
                 write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": scope})
                 compute = Mock(return_value=("BLOCKED", [{"code": "TEST_STOP"}], {}))
-                with patch.dict(ac.COMPUTERS, {"dance": compute}), patch("gate._gate_reading_check", return_value=[]), \
+                with patch.dict(ac.COMPUTERS, {"dance": compute}), patch("reading_receipt.verify_receipt", side_effect=AssertionError("optional receipt")), \
                         patch("gate.check_stage", return_value={"status": "PASS"}):
                     doc = project_cli.advance_stage(root)
                 self.assertEqual(compute.call_count, count, doc)
 
-    def test_adjacent_scopes_share_contract_and_reading_once(self):
+    def test_adjacent_scopes_share_contract_without_receipt(self):
         import gate
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -178,13 +178,13 @@ class IncrementalCycleTests(unittest.TestCase):
                 return "PASS", [], [], {}
 
             with patch.object(gate, "_gate_contract_check", side_effect=evaluate) as check, \
-                    patch.object(gate, "_gate_reading_check", return_value=[]) as read, \
+                    patch("reading_receipt.verify_receipt", side_effect=AssertionError("optional receipt")) as read, \
                     patch.object(gate, "_gate_format_check", return_value=("PASS", [], [])) as fmt:
                 results = list(gate.build_and_preflight(root, "dance", False, "full_music_mv"))
                 self.assertEqual([r["stage"] for r in results], ["build", "preflight"])
                 self.assertEqual(recorded, ["preflight"])
                 self.assertEqual(check.call_count, 1)
-                self.assertEqual(read.call_count, 1)
+                read.assert_not_called()
                 self.assertEqual(fmt.call_count, 1)
 
     def test_check_all_runs_format_check_once_across_stages(self):
@@ -193,7 +193,7 @@ class IncrementalCycleTests(unittest.TestCase):
             root = Path(td)
             write_json(root / "project.manifest.json",
                        {"mode": "dance", "delivery_scope": "build"})
-            with patch.object(gate, "_gate_reading_check", return_value=[]), \
+            with patch("reading_receipt.verify_receipt", side_effect=AssertionError("optional receipt")), \
                     patch.object(gate, "_gate_contract_check",
                                  return_value=("PASS", [], [], {})), \
                     patch.object(gate, "capability_gate", return_value=[]), \
@@ -202,6 +202,23 @@ class IncrementalCycleTests(unittest.TestCase):
                 report = gate.check_all(root, "dance")
             self.assertEqual(report["status"], "PASS", report)
             self.assertEqual(fmt.call_count, 1)
+
+    def test_optional_text_receipts_do_not_mask_execution_drift(self):
+        import check_deliverables as cd
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/reading-receipt.json", {"contract_sha256": "stale"})
+            write_json(root / "project.json", {"scenes": [{"id": "S01"}]})
+            with patch.object(cd, "audit_basis", side_effect=AssertionError("unexpected text review")):
+                for route in ("dance", "drama", "motion_transfer"):
+                    for stage in ("build", "preflight"):
+                        report = cd.evaluate(root, route=route, stage=stage)
+                        self.assertEqual(report["state"], "CONTRACT_BLOCKED")
+                        self.assertFalse(any(row.get("artifact_id") == "prompt_audit"
+                                             for row in report["checks"]))
+                    codes = {i["code"] for i in cd.review_execution_errors(root, route)}
+                    self.assertIn("E_COMPILED_PROMPT_DRIFT", codes)
+                    self.assertFalse(any(c.startswith("E_PROMPT_AUDIT") for c in codes))
 
     def test_review_projection_and_effective_tela_model(self):
         import check_deliverables as cd

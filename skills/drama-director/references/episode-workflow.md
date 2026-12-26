@@ -24,16 +24,16 @@
 
 > **核心原则：先理解再设计——导演命题 → 故事与观众模型 → 表演/摄影/剪辑协同设计 → 模拟与独立评审 → 编译执行。**
 
-> **导演主权 + 提示词 Integrity Rev.1（生成前）**：主权制度 `core/quality/director-sovereignty.md`（提示词主窗口亲自写完、禁止 fan-out 子代理代写；导演设计唯一权威，样板合格才继续逐批写）、提示词规范 `core/quality/h3-prompt-integrity.md`、审计指令 `core/quality/prompt-self-audit.md`。G1 设计与本轮范围不完整就不开写；每批 Job 写完跑 G2 对照母稿审计（人物站位/视线/OTS/对白对象/道具状态/空间反应 + 九项内部结构），全部完成后跑 G3 全片一致性；BLOCK/FIX 先做最小修复再构建。短剧 G2/G3 必须交独立子代理或独立会话复核，无法调用时 G2/G3 记 `NOT_RUN`（已审但独立性无法验证记 `UNVERIFIED`）。生成后按短剧创作契约审核实际音视频。本模块只给业务特有检查点，语义质量由实际审查的 AI 判断，脚本不按关键词判。
+落笔时核对站位、视线、对白对象、持物手与空间反应。独立文字评议按需调用，见[审核政策](../../../REVIEW_POLICY.md)。
 > 拉片知识、决策卡、固定片型、100 分评分卡**不是活动流程**：它们退为可按问题读取的研究证据（§9），不决定镜头怎么拍。
 
 ## 镜头可见性
 
 Shot 的 `composition.frame_subjects` 仅表示默认可见角色，允许空数组（环境、道具镜头）。同一 Shot 内人物入画、出画或遮挡时，可在现有 `scene_timeline.composition_events` 的对应时间区间写 `frame_subjects` 覆盖默认值；空数组表示该区间无可见人物，省略则继承 Shot。不要从对白、动作事件、世界状态或截图推断出镜。Job context 自动切分 `visibility_intervals`，导演按时间写入 H3 Shot 正文，身份与声音定义不要求角色出镜。没有视觉识别依赖，不新增时间轴。
 
-## 短剧 Job 生成与独立审核
+## 短剧 Job 生成
 
-按 [短剧创作契约](../../../references/drama-creative-contract.md) 准备原文、人物资产、技法依据与验收标准。新短剧由当前主窗口直接读取完整 Job context，亲自写作并重新对照原始依据审查；按 G1/G2/G3 处理，其中 G1 由主窗口完成，G2/G3 必须交独立子代理或独立会话，无法调用时 G2/G3 记 `NOT_RUN`（已审但独立性无法验证记 `UNVERIFIED`）。tools/drama_session.py 仅用户明确授权外部适配器的可选实验，正常工程不调用。禁止探测其他 AI/CLI、缓存或凭据。G7 在 Scene 台词事件上标注同步关系，G8 关联人物、摄影和构图，固定机位与有触发的复合路径均可。成片审核只用对应真实音视频，缺片记 NOT_RUN。独立评审保留证据，风格建议不扣结构分。
+按[短剧创作契约](../../../references/drama-creative-contract.md)将整集设计落实到每个 Job。
 
 ## 1. 工作方式：AI 做创作，交付交给自动推进
 
@@ -43,7 +43,7 @@ Shot 的 `composition.frame_subjects` 仅表示默认可见角色，允许空数
 python scripts/h3av.py task advance . --json
 ```
 
-计划写完后运行一次；提示词全部写完再运行一次。CLI 自动按产物合同查存在/数量/命名/引用，再报 JSON、字段族、编号顺序、时间码、标签角色与版本位置，并返回 `stop_reason` 与可直接处理的 `task`。BLOCKED 按 `task`/`repair_context` 中的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`INCOMPLETE` 只是提示计划已有、`prompts/jobNN.md` 还没写，**不是审批失败**，也不阻止继续写。`prompts` 阶段只检查提示词格式与产物合同，主导演在会话内完成 G1 自检；独立审核在进入编译/实际生成前按当前目标覆盖检查，不要求落盘 `task/prompt-audit.md`。只有独立诊断时才手动运行 `check --project . --stage <阶段>`。
+设计提交与正文完成后用 `task advance` 继续推进。单项诊断用 `check --project . --stage <阶段>`。
 
 | 你写什么 | 脚本核什么 | 谁来判断内容 |
 |---|---|---|
@@ -74,7 +74,7 @@ python scripts/h3av.py task advance . --json
 
 ## 3. 评审分工
 
-脚本只查产出格式（见 §1）。剧情、人物、分镜叙事、连续性归 AI 语义评审（优先使用可用的宿主原生独立子代理或独立会话；不可用或调用失败且无其他已授权独立路径才自审并记录原因；`reviewer_type=self_review` 不满足独立性），维度与证据要求见 `reviews/`（`drama-review` / `character-review` / `storyboard-review` / `continuity-review`）。评审只跑一轮，只提改进建议：`REVISE` 和 critical 都不阻断流程，是否采纳由用户决定。评审产物用 `review-report/v2`；没有评分就是 `UNSCORED`，不是失败，也不是通过——它只是没有分数。**这里说的是艺术评审；G1/G2/G3 提示词一致性审计不在此列，仍按 §14/导演主权文档执行，BLOCK/FIX 未解决不得构建，也不能用艺术评审替代 G1/G2/G3。**
+写作按[落笔提示](../../../core/quality/prompt-self-audit.md)处理具体矛盾。按需独立评议与最终验收见[审核政策](../../../REVIEW_POLICY.md)。
 
 机检与评审的分界是**能不能只从格式判定**：文件名、数量、时长、字段族、时间码、编号顺序由脚本阻断；台词是否逐字、声音字段句数、交接锚点、风格词、脸部是否可读、旁白是否真的闭口、画外空间是否可信、美术是否落地、表演与剪辑是否成立，全部只记 note，结论归独立评审。不要为了覆盖率继续加正则门禁——关键词命中不能证明一个镜头成立，关键词缺失也不能证明它不成立。
 

@@ -7,7 +7,7 @@
 
 > 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](../../../REVIEW_POLICY.md)。
 
-> **导演主权 + 提示词 Integrity Rev.1**：主窗口写作必须完整落实导演设计的机位设计、不得压缩或替换，禁止交子代理代写（主权制度 `core/quality/director-sovereignty.md`）。机位可见性与空间自洽的权威规范见 `core/quality/h3-prompt-integrity.md` §3.1–3.3（本文件是摄影设计权威，不复制规范正文）。本模块特有检查：每个 Shot 的机位物理位置、前景/背景主体、可见身体部位与构图是否相容；Camera Track 与 Character Track 分开——锁定机位可观察移动人物，角色移动不算机位移动；OTS 与正脸不是词面冲突，要靠实际主体身份判断。语义几何自洽由 G2/G3 独立 AI 审计（`core/quality/prompt-self-audit.md`），脚本不按关键词判可见性。
+> **导演主权 + 提示词 Integrity Rev.1**：主窗口写作必须完整落实导演设计的机位设计、不得压缩或替换，禁止交子代理代写（主权制度 `core/quality/director-sovereignty.md`）。机位可见性与空间自洽的权威规范见 `core/quality/h3-prompt-integrity.md` §3.1–3.3（本文件是摄影设计权威，不复制规范正文）。本模块特有检查：每个 Shot 的机位物理位置、前景/背景主体、可见身体部位与构图是否相容；Camera Track 与 Character Track 分开——锁定机位可观察移动人物，角色移动不算机位移动；OTS 与正脸不是词面冲突，要靠实际主体身份判断。语义取舍由导演对照实际镜头决定。
 
 ## 0. What this skill produces, and how it is organised
 

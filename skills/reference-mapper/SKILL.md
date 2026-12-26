@@ -24,7 +24,7 @@ description: Inspect actual reference assets and assign explicit identity, world
    **分镜预演的图片输入容量与权责**：预演静帧由图片后端一次接收全部图片输入——本 Job 的普通参考、原生首尾帧、运行时承接图（占原参考槽位）、上游静帧——每张各占一个输入位，总数上限由 `image_engine_adapter.describe_reference_capabilities` 给出（当前 Qwen 路线为 `tools/gen_image.py` 的 16）。预演脚本在启动引擎前核对总数，超限报 `E_VISUAL_REFERENCE_CAPACITY` 并列出各类占用，不自动丢任何参考；超限时由导演按本镜风险决定减哪条依赖或参考，再回到映射调整，不靠截断或偷偷换引擎。上游静帧与承接图只是预演期的辅助输入：编译器把每张输入的权责（取自 `reference-resolution.json` 里已声明的 role / controls / forbid）写进实际生图提示词，它们不登记进 `reference-map.json`，不成为身份、服装或场景权威；跨 Job 借静帧辅助生图也不同于跨 Job 借宫格满足 `required_model_input`。
 6. 执行绑定由脚本派生：动作迁移的 `master/transfer-plan.json` 派生每段 `source_start/end`、`video_ref` 与 `segment-plan.json`；manifest 与实际 policy 决定是否改用已登记的净化/姿态/遮罩引导视频。AI 不重复手填 `source_video`、场景级 `video_ref` 或派生计划。
 7. `motion_transfer` 必须在 `reference-map.json` 根字段（或 `task/motion-reference-policy.json`）声明 `motion_reference_policy`：六个 transfer_* 布尔权责、`background_risk`、`mitigation`、`mitigation_note`；高风险缓解必须给出实际处理并登记的 `mitigation_asset_id`，否则按能力缺失报告，不能只靠提示词声称不会继承源背景。
-8. 逐 Job 核对实际槽序及作用范围，发现同维度争权、素材缺失、类型与能力不匹配或授权不清先交导演/用户裁决。脚本在 design/capability 阶段检查未注册 asset_id、ID 不一致、路径/哈希失效与参考权责是否传入执行配置；语义冲突进入 G2/G3 审核。不得靠关键词判断外观与空间自洽。
+8. 逐 Job 核对实际槽序及作用范围，发现同维度争权、素材缺失、类型与能力不匹配或授权不清先交导演/用户裁决。脚本在 design/capability 阶段检查未注册 asset_id、ID 不一致、路径/哈希失效与参考权责是否传入执行配置；语义冲突在落笔时解决。不得靠关键词判断外观与空间自洽。
 
 ## 角色选择
 

@@ -133,8 +133,8 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 参数有哪些 / 装了哪些模型 / 怎么改工程配置 | `references/parameter-catalog.md` | 动态参数描述 + 模型清单 + `h3av.py` 的 project / config / models / params 命令 |
 | 短剧导演规划（Scene → Shot → Job） | `skills/drama-director/SKILL.md` | 导演规划层 |
 | 参考视频反推 / 动作迁移 | `skills/video-reverse/SKILL.md` | 反推协议 |
-| 舞蹈提示词定稿前自检 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | A 组结构自检 + B 组评审项；不替代 G1/G2/G3 |
-| 提示词审核证据（当前提示词集摘要、真实覆盖、修复与未审范围） | `core/quality/prompt-self-audit.md` §4.1 | G1/G2/G3 正文及实际产物合同；不要求步骤台账 |
+| 舞蹈问题定位 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | 按节拍、动作与视点排查 |
+| 按需独立文字审核 | `core/quality/review-protocol.md` | 当前覆盖与增量复审 |
 | Galgame | `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md` | 模式说明 |
 | 图片生成（补图 / 正式关键帧 / 分镜预演） | `IMAGE_GEN.md` | 能力说明；短剧生成前真实图片宫格预演为强制流程 |
 | 知识库版本变更 | `references/KNOWLEDGE_CHANGELOG.md` | 变更记录 |
@@ -185,7 +185,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 - `skills/cf-workflow-analyzer` / `skills/workflow-adapter`：分析用户导出的 API 工作流（界面格式先纠正），沿连线验证输入/输出/参数，写映射；确认不了就留空报错，不编造。
 - 产物合同以 `core/quality/route-units.json` 为机器权威，`core/quality/deliverables.md` 仅作职责说明；不再保留平行的 `EXPECTED_OUTPUT.md` 交付合同。
 - `TERMINOLOGY.md`：文案用词的唯一权威（IR、编译、合同、静态检查、门禁、回执、来源凭证、准入、能力解析等）；新写或改写的文档先对照它。
-- `DANCE_PROMPT_COMPLIANCE_AUDIT.md`：舞蹈提示词定稿前的 A 组结构自检与 B 组评审清单；非阻断，不能替代独立审核；缺动作库诚实降级。
+- `DANCE_PROMPT_COMPLIANCE_AUDIT.md` 供舞蹈镜头返修时查阅。
 - `skills/video-reverse/SKILL.md`：动作迁移反推强制协议；参考视频复刻或换人必须先反推再写提示词，禁止凭空创作动作。
 - `skills/drama-director/SKILL.md`：短剧导演规划层（AI 原生导演）；计划写完后直接读用，**不需要结构门或 approved**；一个 Job 可承载一个或多个真实镜头，装不下就拆段，不压缩。
 - `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、合同与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。

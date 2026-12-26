@@ -2,7 +2,7 @@
 
 **开发仓库前必须先遵守 [PROJECT_PRINCIPLES.md](PROJECT_PRINCIPLES.md)（项目设计纲领）**：任何开发、修复、重构、文档整理和功能扩展都先按其中的 AI/脚本职责边界、最小产物原则与“开发前自检”执行；本文件只维护仓库开发与入库规范，不重复创作流程。
 
-**入口职责**　创作路线、阶段推进、知识阅读、图片权限和审核合同分别以 [SKILL.md](SKILL.md)、[知识使用协议](references/agent-knowledge-use-protocol.md)、[IMAGE_GEN.md](IMAGE_GEN.md)、[审核政策](REVIEW_POLICY.md) 与 [路线表](AGENT_ROUTE_GUIDE.md) 为准。操作命令沿用 `inspect --project P`、`task advance P --json`、`run --project P --preflight-only`、`project run P`；已由 `task advance` 交付原文与续读游标时，后续 `reading open` 只做来源登记（使用返回的 `--metadata-only`），主动查阅尚未取得的原文才用 `reading page`。开发和维护仓库按下方规范执行。
+**入口职责**　创作路线、阶段推进、知识阅读、图片权限和审核合同分别以 [SKILL.md](SKILL.md)、[知识使用协议](references/agent-knowledge-use-protocol.md)、[IMAGE_GEN.md](IMAGE_GEN.md)、[审核政策](REVIEW_POLICY.md) 与 [路线表](AGENT_ROUTE_GUIDE.md) 为准。操作命令沿用 `inspect --project P`、`task advance P --json`、`run --project P --preflight-only`、`project run P`。阶段资料按需读取，正常推进无需登记阅读回执。
 
 ## 开发与入库标准
 
