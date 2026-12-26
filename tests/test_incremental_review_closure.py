@@ -766,6 +766,13 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         first = request["design_slices"]["prompts/job01.md"]
         third = request["design_slices"]["prompts/job03.md"]
         shared = request["shared_design"]
+        focus = shared["review_focus"]
+        self.assertTrue(focus["questions"])
+        self.assertIn("prompts/job01.md", {row["prompt"] for row in focus["shots"]})
+        forged_focus = json.loads(json.dumps(request))
+        forged_focus["shared_design"]["review_focus"]["questions"] = {}
+        with self.assertRaises(ValueError):
+            rc.verify_packet(json.dumps(forged_focus), basis, "drama", self.root)
         scene = shared["scenes"][first["scene_id"]]
         self.assertIn("scene_timeline", scene)
         self.assertIn("blocking", scene)

@@ -317,8 +317,8 @@
     },
     {
       "path": "core/quality/art-review-data.json",
-      "bytes": 11019,
-      "sha256": "067b6f4597b0fbec126dc36b8857859c31238162dd3e1fca183f3fb8fe582aaa"
+      "bytes": 11602,
+      "sha256": "820acdef778d670ec1ba406dfa11806f33f31bfd7d92687dd41421e59f28c971"
     },
     {
       "path": "core/quality/condition-field-registry.json",
@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 73664,
-      "sha256": "d90287668a92be0601379d209625b6525cadb66acee4b5da2a4a0f4af8996b00"
+      "bytes": 74868,
+      "sha256": "d23f5789e92955b46d36faf861ece25d1a11c70bc1090583aa67cc193e0214ae"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -932,8 +932,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 18468,
-      "sha256": "1930665d83a92c1ce1eddebe0aa51c0bc74d5fd9daf8d184aa27bc59d614acd8"
+      "bytes": 18713,
+      "sha256": "83a18b0845751ded720425ff2f4325e8df06985633865cf20b11d76e81226262"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 21065,
-      "sha256": "3db242ab2f21aabd311032a33c2cdec4c40e6660db2ab972215894309946193c"
+      "bytes": 21681,
+      "sha256": "7f980848b1afb92f558a1568ba89239e9fa2e43f765128ba8db29ca7cb0c5c97"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1687,8 +1687,8 @@
     },
     {
       "path": "skills/drama-director/references/short-drama-directing.md",
-      "bytes": 22281,
-      "sha256": "b64fdca136d7e5ba8e242c943293649970e82bebf2cb794a3decc5aaa3b7469c"
+      "bytes": 23551,
+      "sha256": "135a8a49763c361d5875a46bcfe59ea869d0fee0d31d9b40c9233b09041e7803"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -1792,8 +1792,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 20197,
-      "sha256": "52b7690e358e41c213475ee3d378078b21395d16ea643f7556e72ecf43dda0f7"
+      "bytes": 20536,
+      "sha256": "3e7feb10e5d536dcca636557556cfbf84ffe473db31aea6155c1e79a1924468e"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
@@ -2277,8 +2277,8 @@
     },
     {
       "path": "tests/test_combat_vfx_directing.py",
-      "bytes": 13436,
-      "sha256": "83f71ed9ffa19397226d34555a6b705747f18a6db3e0082483c21cdf56f7aae7"
+      "bytes": 18106,
+      "sha256": "aec176d6a3943d06e4240a33502de1daf075b53bf5687db96d75a3a7575b7d4a"
     },
     {
       "path": "tests/test_compiler_and_audit_pipeline.py",
@@ -2392,8 +2392,8 @@
     },
     {
       "path": "tests/test_incremental_review_closure.py",
-      "bytes": 46775,
-      "sha256": "cec2d18a453033eb2bfa8add253b7f6f31d2f12c36748ab2d09dfd47262c2035"
+      "bytes": 47196,
+      "sha256": "5da8cb146183625d854079977fecb09fd803128da684cefd32d2441e6b6fe0e1"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2672,8 +2672,8 @@
     },
     {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 41779,
-      "sha256": "b685b7d136abee19e4e74f725f3b558d7271d97e18f956d23f1802f2fd8e1cb8"
+      "bytes": 42923,
+      "sha256": "da01b32ac708063e3f0e685359016434056d1abfa34539105c5576be63caa1ef"
     },
     {
       "path": "tools/build_launcher_exe.py",
@@ -2992,8 +2992,8 @@
     },
     {
       "path": "tools/knowledge_architecture.py",
-      "bytes": 41186,
-      "sha256": "bde907fc49dc76f800cbd4bf986dfa26e56f1602f99c9000fa03657b7ff40e59"
+      "bytes": 45805,
+      "sha256": "5fb32ce892a8adb56b0b3071e164c19f0f20efce5c3a6ac47c07283d5c0c758e"
     },
     {
       "path": "tools/local_check.py",
@@ -3092,8 +3092,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 222116,
-      "sha256": "251796b12d56b88ad34d711463733842345fff3b647de832a7a9ee9f9acc4072"
+      "bytes": 222928,
+      "sha256": "ec4e8f4de495ee527200bbf6923f77a2c624db1849310ce292e5872d78ead3ec"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3117,8 +3117,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 52755,
-      "sha256": "188876df28916441b24e9151efe58bc13bc2b362b82a76abdfe1e7f5b42ce7ad"
+      "bytes": 53604,
+      "sha256": "47cca4f3badbc6f02c6dca3cc4cccee8af516e6978c7be7fa649777b65941511"
     },
     {
       "path": "tools/review_receipt.py",

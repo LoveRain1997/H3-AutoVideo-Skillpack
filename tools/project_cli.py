@@ -2955,7 +2955,7 @@ def _next_payload(doc, section, brief):
         "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
         "repair": ("issues", "repair_context", "hints", "advisories", "guide",
                    "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
-        "capabilities": ("audio_direction", "performance_audio", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
+        "capabilities": ("audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
         "review": ("storyboard", "semantic_review", "commands"),
     }
     if section:
@@ -3269,9 +3269,14 @@ def _advance_task_context(project, scope, walk_doc=None):
     }
     for key in ("stage_context", "materials", "focus_sources", "commands", "semantic_review",
                 "decision_context", "repair_context", "audio_direction", "storyboard",
-                "performance_audio", "required_outputs"):
+                "performance_audio", "drama_direction", "required_outputs"):
         if key in payload and payload[key] not in (None, [], {}):
             task[key] = payload[key]
+    opportunities = payload.get("director_opportunities") or {}
+    if head.get("route") == "drama" and opportunities.get("groups"):
+        task["director_opportunities"] = {
+            group: [{"id": row["id"], "label": row["label"]} for row in rows]
+            for group, rows in opportunities["groups"].items() if rows}
     if walk_doc:
         if walk_doc.get("auto_mechanics"):
             task["auto_mechanics"] = walk_doc["auto_mechanics"]
@@ -3691,6 +3696,13 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         if page.get("next_cursor"):
             page["continue_command"] = (doc["commands"]["read_source"].replace("<PATH>", page["path"])
                                         + f' --cursor "{page["next_cursor"]}"')
+    if (route == "drama" and stage in ("intake", "design", "prompts") and not write
+            and not metadata_only and (include_full or section == "capabilities")):
+        import knowledge_architecture as ka
+        try:
+            doc["drama_direction"] = ka.drama_guidance(project)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            doc["drama_direction"] = {"status": "NOT_READY", "reason": str(exc)[:240]}
     if plan.get("knowledge_navigation"):
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"

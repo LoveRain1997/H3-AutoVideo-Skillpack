@@ -673,11 +673,21 @@ def _drama_shared_context(plan, targets, included):
     })
 
 
-def _shared_design(root, route, targets, included):
+def _shared_design(root, route, targets, included, basis):
     if route != "drama":
         return {}
     plan = _json_doc(Path(root).resolve(), "task/drama/drama-plan.json") or {}
-    return _drama_shared_context(plan, targets, included) if isinstance(plan, dict) else {}
+    shared = _drama_shared_context(plan, targets, included) if isinstance(plan, dict) else {}
+    # Send the actual scoped questions already used by the target rule hash.
+    wanted = set(included)
+    focus = [{k: shot[k] for k in ("prompt", "shot_id", "focus", "line_ids") if k in shot}
+             for shot in (basis.get("drama_review") or {}).get("shots", [])
+             if shot.get("prompt") in wanted]
+    if focus:
+        ids = {key for shot in focus for key in shot.get("focus", [])}
+        shared["review_focus"] = _artistic_text({
+            "shots": focus, "questions": {k: v for k, v in _QUESTIONS.items() if k in ids}})
+    return shared
 
 
 def _design_slices(root, route, targets, required):
@@ -774,7 +784,7 @@ def art_request(root, basis, route, *, scope=None):
     prompts = _prompt_bodies(root, {p: targets[p] for p in required if p.endswith(".md")})
     context_prompts = _prompt_bodies(root, {p: targets[p] for p in context if p.endswith(".md")})
     design_slices = _design_slices(root, route, targets, required)
-    shared_design = _shared_design(root, route, targets, list(required) + list(context))
+    shared_design = _shared_design(root, route, targets, list(required) + list(context), basis)
     comp = basis.get("basis_components") or {}
     target_rules = {p: target_review_rule_sha256(route, target_focus(basis, route, p))
                     for p in required}
@@ -904,7 +914,7 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
     if design_slices != _design_slices(root, route, targets, list(request_targets)):
         raise ValueError("艺术审核请求的设计切片与当前母稿不一致")
     shared_expected = _shared_design(root, route, targets,
-                                     list(request_targets) + list(context))
+                                     list(request_targets) + list(context), basis)
     if packet.get("shared_design") != shared_expected:
         raise ValueError("艺术审核请求的共享设计上下文与当前母稿不一致")
     if packet.get("instruction") != _instruction_for(route, mode):
@@ -940,7 +950,12 @@ def _drama_shots(plan):
                 shot = shots.get(ref, {})
                 row = {"job_id": job["job_id"], "shot_id": ref, "prompt": f"prompts/job{index:02d}.md"}
                 rows.append(row)
-                row["focus"] = ["unknown"]
+                knowledge = shot.get("knowledge_refs") or []
+                declared = [focus for eid, focus in (("L2.combat_melee", "combat"),
+                                                     ("L2.vfx_directing", "vfx"),
+                                                     ("L2.high_speed_camera", "speed"))
+                            if eid in knowledge]
+                row["focus"] = ["unknown", *declared]
                 if (clock != "declared" or conflicts or not (scene.get("scene_timeline") or job.get("timeline"))
                         or any(type(shot.get(k)) not in (int, float) for k in ("scene_start", "scene_end"))):
                     continue
@@ -959,9 +974,7 @@ def _drama_shots(plan):
                 if not speech:
                     focus.append("visual")
                 focus.extend(k for k, events in tracks.items() if _slice_events(events, lo, hi))
-                if "L2.high_speed_camera" in (shot.get("knowledge_refs") or []):
-                    focus.append("speed")
-                row["focus"] = list(dict.fromkeys(focus))
+                row["focus"] = list(dict.fromkeys(focus + declared))
                 if speech:
                     row["line_ids"] = [e.get("line_id") for e in speech]
     return rows

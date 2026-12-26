@@ -591,8 +591,25 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
         "acceptance": job.get("acceptance", []),
         "input_hashes": input_hashes,
     }
-    # Optional action/VFX declarations appear only when the Scene uses them, so
-    # ordinary dialogue plans keep the same context shape as before.
+    scope["guidance"] = ka.drama_guidance(
+        root, scene=scene, shots=shots, combat_events=combat_events, vfx_events=vfx_events)
+    # Compare the outgoing and incoming frames, without moving a neighbour's
+    # dialogue or actions onto the current Job clock.
+    scope["axis_definition"] = (scene.get("blocking") or {}).get("axis_definition")
+    ordered = scene.get("shots") or []
+    indices = [i for i, sh in enumerate(ordered) if sh.get("shot_id") in shot_ids]
+    if indices:
+        neighbours = {}
+        for side, index, boundary in (("previous", indices[0] - 1, start), ("next", indices[-1] + 1, end)):
+            current = ordered[indices[0] if side == "previous" else indices[-1]]
+            cut = current.get("scene_start" if side == "previous" else "scene_end")
+            if isinstance(cut, (float, int)) and abs(cut - boundary) > 1e-6:
+                neighbours[side] = {"shot_id": current["shot_id"], "same_shot": True}
+            elif 0 <= index < len(ordered):
+                other = ordered[index]
+                neighbours[side] = {k: other[k] for k in ("shot_id", "audience_purpose", "pov",
+                                      "composition", "camera_design", "cut_in_reason", "cut_out_reason") if k in other}
+        scope["adjacent_frames"] = neighbours
     if combat_events:
         context["combat_events"] = combat_events
     if vfx_events:

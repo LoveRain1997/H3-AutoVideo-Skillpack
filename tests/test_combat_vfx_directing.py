@@ -173,6 +173,81 @@ class TimelineFactTests(unittest.TestCase):
 
 
 class JobContextTests(unittest.TestCase):
+    def test_drama_guidance_tracks_real_events_and_cut_boundaries(self):
+        plan, scene = fixture()
+        first, second, third = [compile_context(plan, job)["direction_scope"]
+                                for job in ("S01", "S02", "S03")]
+        self.assertEqual(first["axis_definition"], scene["blocking"].get("axis_definition"))
+        self.assertEqual(first["adjacent_frames"]["next"]["shot_id"], "SC01-SH02")
+        self.assertIn("camera_design", second["adjacent_frames"]["previous"])
+        self.assertTrue(second["adjacent_frames"]["next"]["same_shot"])
+        self.assertTrue(third["adjacent_frames"]["previous"]["same_shot"])
+        for eid in ("L2.combat_melee", "L2.vfx_directing"):
+            chapter = first["guidance"]["chapters"][eid]
+            self.assertIn("写前自检", chapter["text"])
+            self.assertNotIn(eid, second["guidance"]["chapters"])
+        self.assertEqual(first["guidance"]["decisions"][0]["events"], ["CBT-01", "CBT-02"])
+        self.assertEqual(first["guidance"]["decisions"][0]["action_previsualization"], "undeclared")
+        self.assertFalse(second["guidance"]["decisions"])
+
+    def test_guidance_before_plan_and_exclusion_do_not_write_or_claim_reading(self):
+        import knowledge_architecture as ka
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task/drama").mkdir(parents=True)
+            (root / "project.json").write_text('{"mode":"drama","scenes":[]}', encoding="utf-8")
+            (root / "project.manifest.json").write_text('{"mode":"drama","delivery_scope":"generate"}')
+            ctx = root / "task/creative_context.json"
+            ctx.write_text(json.dumps({"knowledge_policy": {
+                "select": ["L2.combat_melee", "L2.cinematic_composition"],
+                "exclude": ["L2.vfx_directing"]}}), encoding="utf-8")
+            guidance = ka.drama_guidance(root)
+            self.assertIn("L2.cinematic_composition", guidance["chapters"])
+            self.assertIn("场面试演", guidance["chapters"]["L1.drama_directing"]["text"])
+            self.assertEqual(guidance["decisions"][0]["reason"], "selected_without_events")
+            plan, _ = fixture()
+            path = root / "task/drama/drama-plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            original = path.read_bytes()
+            task = project_cli._advance_task_context(root, "generate")
+            guidance = task["drama_direction"]
+            self.assertIn("完整攻防链", guidance["chapters"]["L2.combat_melee"]["text"])
+            self.assertNotIn("L2.vfx_directing", guidance["chapters"])
+            self.assertNotIn("L3.", json.dumps(guidance))
+            self.assertTrue(any(d.get("reason") == "excluded" for d in guidance["decisions"]))
+            self.assertEqual(path.read_bytes(), original)
+            self.assertFalse((root / "task/reading-receipt.json").exists())
+
+    def test_reviewer_gets_actual_combat_questions_only_for_affected_prompts(self):
+        import review_coverage as rc
+        plan, scene = fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "task/drama/drama-plan.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            review = rc.drama_review(root)
+            basis = {"drama_review": review}
+            targets = {row["prompt"]: "fixture" for row in review["shots"]}
+            first = rc._shared_design(root, "drama", targets, ["prompts/job01.md"], basis)
+            later = rc._shared_design(root, "drama", targets, ["prompts/job02.md"], basis)
+            for key in ("combat", "vfx"):
+                self.assertIn(key, first["review_focus"]["questions"])
+                self.assertNotIn(key, later["review_focus"]["questions"])
+            scene["combat_events"].clear()
+            scene["shots"][0]["knowledge_refs"] = ["L2.combat_melee"]
+            self.assertIn("combat", rc._drama_shots(plan)[0]["focus"])
+
+    def test_plain_dialogue_does_not_select_techniques_by_words(self):
+        plan = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        plan["scenes"][0]["shots"][0]["audience_purpose"] = "他误以为门外在打斗，实际是隔壁电视的特效声"
+        chapters = compile_context(plan, "S01")["direction_scope"]["guidance"]["chapters"]
+        self.assertIn("L1.performance_directing", chapters)
+        self.assertIn("L1.space_blocking", chapters)
+        self.assertIn("L1.camera_directing", chapters)
+        self.assertFalse(any(k.startswith("L2.") for k in chapters))
+
     def test_ordinary_plan_context_shape_unchanged(self):
         plan = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         ctx = compile_context(plan, "S01")

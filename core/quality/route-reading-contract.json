@@ -1075,7 +1075,7 @@
       "states": {
         "required": "当前路线/阶段的必读范围（L0 核心合同与核心 Skill + 当前路线 L1 导演知识）；阶段回执 current 决定强绑定范围。",
         "selected": "导演按任务与镜头意图选择加载的 L2/L3 模块；项目级写在 task/creative_context.json 的 knowledge_policy.select，镜头级写在镜头 knowledge_refs（必须是项目已选子集）。",
-        "available": "可按问题检索但不进入当前上下文，不是推荐全读；未选择的 L2 默认处于此态。",
+        "available": "未选择的 L2 默认只可检索。短剧已声明的 combat_events / vfx_events 按 drama_direction 触发相应非风格技法摘录，限设计和相交 Job，排除优先。摘录不代表采用或全文阅读。",
         "excluded": "明确排除，不得主动加载或检索命中；来源为项目 knowledge_policy.exclude / exclude_layers、路由不兼容或 L3 默认隔离。"
       },
       "precedence": [
@@ -1099,6 +1099,17 @@
       ],
       "index_rule": "索引只给能力描述、适用条件、排除条件与文件入口，不展开正文；先读索引，再按镜头需要读对应原文。",
       "honesty_boundary": "脚本只约束 Skill 构建的上下文、阅读计划、检索结果与结构化镜头引用；不能证明外部 AI 从未自行读取其他文件，也不判断画面是否真的克苏鲁或是否好看。"
+    },
+    "drama_direction": {
+      "L1.drama_directing": {"file": "short-drama-directing.md", "locator": "## 场面试演与取舍"},
+      "L1.performance_directing": {"file": "ACTING.md", "locator": "## 1. 核心命题"},
+      "L1.space_blocking": {"file": "BLOCKING.md", "locator": "## 1. 五条原则"},
+      "L1.camera_directing": {"file": "CAMERA-EDIT-SOUND.md", "locator": "## 1. 摄影：只改有动机的维度"},
+      "L2.combat_melee": {"file": "COMBAT-CHOREOGRAPHY.md", "design": "## 2. 完整攻防链（六阶段）", "locator": "## 8. 写前自检", "track": "combat_events"},
+      "L2.vfx_directing": {"file": "VFX-DIRECTING.md", "design": "## 1. 第一条规则：特效必须有因果", "locator": "## 8. 写前自检", "track": "vfx_events"},
+      "L2.visual_motif": {"file": "VISUAL-NARRATIVE.md", "locator": "## 2. 母题与单镜/跨镜的分工"},
+      "L2.cinematic_composition": {"file": "COMPOSITION.md", "locator": "## 1. 先定视觉中心，再定平衡"},
+      "L2.multi_actor_blocking": {"file": "BLOCKING.md", "locator": "## 4. 遮挡与画面层"}
     },
     "knowledge_entries": {
       "L1.directing_judgment": {
