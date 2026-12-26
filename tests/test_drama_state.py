@@ -16,6 +16,57 @@ class TestDramaState(unittest.TestCase):
         self.plan = json.loads((ROOT / "examples/drama/drama-plan.example.json").read_text(encoding="utf-8"))
         self.scene = self.plan["scenes"][0]
 
+    def test_sparse_director_draft_materializes_before_validation(self):
+        import tempfile
+        from artifact_compiler import apply_design
+        self.plan["inherit_persistent_state"] = True
+        rows = self.scene["blocking"]["state_timeline"]
+        a = rows[0]["characters"][0]
+        a.update(appearance_details={"left_arm": "cut", "costume": "black"},
+                 appearance_state_asset_ids=["AST-BLACK", "AST-CUT"])
+        rows[1]["characters"][0].update(appearance_details={"costume": "white"},
+                                        appearance_state_asset_ids={"remove": ["AST-BLACK"], "add": ["AST-WHITE"]})
+        rows[0]["props"][0].update(owner="CHAR-A", hand="right", state="broken")
+        rows[1]["props"] = [{"asset_id": "AST-FOLDER", "holder": "CHAR-A", "hand": "left"}]
+        for row in rows[2:]:
+            row.pop("props")
+        request = {"artifacts": {"drama_plan": self.plan}}
+        with tempfile.TemporaryDirectory() as d:
+            target = Path(d) / "task/drama/drama-plan.json"
+            apply_design(d, "drama", request, write=False)
+            self.assertFalse(target.exists())
+            apply_design(d, "drama", request, write=True)
+            self.assertEqual(apply_design(d, "drama", request, write=True)["changed"], [])
+            actual = json.loads(target.read_text(encoding="utf-8"))
+            self.assertNotIn("inherit_persistent_state", actual)
+            end = actual["scenes"][0]["blocking"]["state_timeline"][-1]
+            self.assertEqual(end["characters"][0]["appearance_details"], {"left_arm": "cut", "costume": "white"})
+            self.assertEqual(end["characters"][0]["appearance_state_asset_ids"], ["AST-CUT", "AST-WHITE"])
+            self.assertEqual(end["props"], [{"asset_id": "AST-FOLDER", "holder": "CHAR-A", "owner": "CHAR-A",
+                                             "state": "broken", "hand": "left"}])
+            self.assertNotIn("props", rows[-1])
+
+    def test_sparse_reentry_respects_story_track_and_deliberate_release(self):
+        def scene(track, person, props):
+            return {"continuity_track": track, "blocking": {"state_timeline": [
+                {"characters": [dict(character_id="A", **person)], "props": props}]}}
+        plan = {"scenes": [
+            scene("main", {"appearance_details": {"left_arm": "cut"}, "pose": "standing"},
+                  [{"asset_id": "P", "holder": "A", "hand": "right", "state": "broken"}]),
+            scene("past", {}, []), scene("main", {"pose": "seated"}, []),
+            scene("main", {"appearance_details": {"left_arm": None}},
+                  [{"asset_id": "P", "holder": None, "location": "desk"}]),
+            scene("main", {}, [])]}
+        ds.expand_state_draft(plan)
+        _, past, now, release, later = [s["blocking"]["state_timeline"][0] for s in plan["scenes"]]
+        self.assertEqual(past, {"characters": [{"character_id": "A"}], "props": []})
+        self.assertEqual(now["characters"][0]["pose"], "seated")
+        self.assertEqual(now["characters"][0]["appearance_details"]["left_arm"], "cut")
+        self.assertEqual(now["props"][0]["hand"], "right")
+        self.assertEqual(release["props"], [{"asset_id": "P", "state": "broken", "location": "desk"}])
+        self.assertFalse(later["props"])
+        self.assertFalse(later["characters"][0].get("appearance_details"))
+
     def test_cross_episode_physical_reset_cannot_hide_behind_matching_summary(self):
         from drama_timeline import episode_jobs
         self.scene.update(episode_id="EP01", ending_state={"continuity": {"knows": True}})

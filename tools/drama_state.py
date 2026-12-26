@@ -51,6 +51,62 @@ def _indexed(rows, key):
     return {row[key]: row for row in rows}
 
 
+def expand_state_draft(plan):
+    """Materialize explicitly sparse director input once, before schema validation."""
+    tracks = {}
+    for scene in plan.get("scenes", []):
+        looks, items, carried = tracks.setdefault(scene.get("continuity_track", "main"), ({}, {}, {}))
+        present = set()
+        for row in (scene.get("blocking") or {}).get("state_timeline", []):
+            props = row.setdefault("props", [])
+            listed = {p["asset_id"] for p in props}
+            for person in row["characters"]:
+                cid = person["character_id"]
+                prior = looks.get(cid, {})
+                # Never copy pose, gaze, position, framing or an old camera.
+                details = dict(prior.get("appearance_details", {}))
+                if not isinstance(person.get("appearance_details", {}), dict):
+                    raise ValueError(f"{cid}: expected appearance_details object")
+                details.update(person.get("appearance_details", {}))
+                if details:
+                    person["appearance_details"] = {k: v for k, v in details.items() if v is not None}
+                versions = "appearance_state_asset_ids"
+                ids = person.get(versions)
+                if isinstance(ids, dict):
+                    if set(ids) - {"add", "remove"} or not all(isinstance(v, list) for v in ids.values()):
+                        raise ValueError(f"{cid}: expected add/remove asset lists")
+                    remove = set(ids.get("remove", []))
+                    before = prior.get(versions, [])
+                    if remove - set(before):
+                        raise ValueError(f"{cid}: cannot remove inactive versions {sorted(remove - set(before))}")
+                    person[versions] = [a for a in before if a not in remove] + ids.get("add", [])
+                elif versions not in person and versions in prior:
+                    person[versions] = list(prior[versions])
+                looks[cid] = person
+                present.update(carried.get(cid, ()))
+            props.extend({"asset_id": aid} for aid in sorted(present - listed))
+            present.update(listed)
+            for i, patch in enumerate(props):
+                aid = patch["asset_id"]
+                prior = items.get(aid, {})
+                old = prior.get("holder")
+                item = {**prior, **patch}
+                if old != item.get("holder"):
+                    # A new holder does not inherit the previous person's hand or contact point.
+                    for k in ("hand", "location"):
+                        if k not in patch:
+                            item.pop(k, None)
+                elif prior.get("hand") != item.get("hand") and "location" not in patch:
+                    item.pop("location", None)
+                if old:
+                    carried[old].discard(aid)
+                if item.get("holder"):
+                    carried.setdefault(item["holder"], set()).add(aid)
+                props[i] = items[aid] = {k: v for k, v in item.items()
+                                         if v is not None or k not in ("holder", "owner", "hand", "location",
+                                                                       "visual_state_asset_id")}
+
+
 def continuity_errors(plan):
     """Track each entity independently, including off-screen gaps and cutaways."""
     errors = []

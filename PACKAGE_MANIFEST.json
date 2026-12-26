@@ -1662,8 +1662,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 29318,
-      "sha256": "f84d08dae363668feccbeb20d5c66dcf6eed8e8908cfb4779793250916cf3e32"
+      "bytes": 29824,
+      "sha256": "fd67bb2b1e06f26302d3555f7b71f4a52b36a331a943e3fe81f905a3c3ddb864"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1682,8 +1682,8 @@
     },
     {
       "path": "skills/drama-director/references/episode-workflow.md",
-      "bytes": 24162,
-      "sha256": "cc06c4f921509294f2aae2559d496dce14cb25130fc83330a3411d8030baef33"
+      "bytes": 25843,
+      "sha256": "1f656d4ac58ab8943d9e7a1e38703dc3ca49011611c42ca2cf85ae0f3b9b413e"
     },
     {
       "path": "skills/drama-director/references/public-source-index.md",
@@ -2362,8 +2362,8 @@
     },
     {
       "path": "tests/test_drama_state.py",
-      "bytes": 13794,
-      "sha256": "9d82d29bdf91d8bfc12669e20c9809c7a3fcdb0b7420ce30da9ce72ae60393f8"
+      "bytes": 17157,
+      "sha256": "8d53dc0abf7ae6a80f33a5b12b0547e4dc89212f770656d23625132c8e196395"
     },
     {
       "path": "tests/test_edit_plan.py",
@@ -2602,8 +2602,8 @@
     },
     {
       "path": "tools/artifact_compiler.py",
-      "bytes": 35177,
-      "sha256": "13ecebb492bdff6a78940717ceff497911e1058c11afcf5d0027bc1906d939f0"
+      "bytes": 35397,
+      "sha256": "645f24729aacad32dfa9ee8f501e6f7038fd596884306e81bc71f13c655e31a7"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2807,8 +2807,8 @@
     },
     {
       "path": "tools/drama_state.py",
-      "bytes": 28652,
-      "sha256": "30fdae337b1566635da3c9decd9e7b9cd9d5ee61cbc0f06140709335f1727961"
+      "bytes": 31892,
+      "sha256": "f60404f6b235123dd84e062efdf8e50a74f78185287d32bf7a5888c6d06804be"
     },
     {
       "path": "tools/drama_timeline.py",
