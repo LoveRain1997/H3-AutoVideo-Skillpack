@@ -75,13 +75,13 @@
 
 ## 8. 武打、特效与特摄（可选）
 
-有实质对抗或特效表现的 Scene 才写，普通对白戏不写。判断方法读 `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md`（六阶段攻防链、八类动作、兵器/机甲实体与战损）与 `VFX-DIRECTING.md`（六层特效、因果、世界规则、冲击帧边界），风格参照 `references/style-packs/` 三套风格包；术语与实例检索可用 `knowledge search --library combat "动作或特效机制"`。
+有实质对抗或特效表现的 Scene 才写，普通对白戏不写。**适用性由导演按 Scene/Shot 作语义判断，不由脚本按关键词触发**：看动作是否真的改变人物状态、力量关系或后续行动，是否形成攻击—回应—接触结果，或是否存在触发—传播—衰减的特效因果。舞台挥剑表演、舞蹈道具、口述回忆、比喻性打斗不算武打；没有明说“武打”的真实交锋仍应选择。用 `knowledge browse --route drama` / `task.drama_direction` 查模块入口，选中的模块写入现有 `knowledge_policy.select`，相关镜头再写 `knowledge_refs`；模块选择只授权读取和判断，不代表必须生成完整事件表，只写本场真实发生的部分。判断方法读 `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md`（六阶段攻防链、八类动作、兵器/机甲实体与战损）与 `VFX-DIRECTING.md`（六层特效、因果、世界规则、冲击帧边界），风格参照 `references/style-packs/` 三套风格包；术语与实例检索可用 `knowledge search --library combat "动作或特效机制"`。
 
 - **动作链**：`scenes[].combat_events`（`CBT-*`，Scene 时钟）写清 `actor`、`targets`、`action`、可选 `phases`（`stimulus`/`preparation`/`drive`/`contact`/`impact`/`recovery`）、`support`、`weapon_refs`、`contact`、`outcome`、`state_after`、`follow_up_ref`；`trigger_ref` 指向真实刺激事件/Beat/前序动作。
 - **特效**：`scenes[].vfx_events`（`VFX-*`）写 `trigger_ref`（真实因果）、`layer`（L1 前景–L6 大环境）、`source`、`behavior`、`attached_to`、`occludes_action`、`sound_refs`；同一动作的阶段有不同特效行为；世界规则（轻功/魔导/机甲惯性/特摄爆炸）写入 `director_intent.execution_intent`，不在每镜临时换规则。
 - **实体登记**：兵器/关键实体在 `blocking.prop_states` 写唯一 `asset_id`、`holder`、`grip`、`state` 与 `droppable`/`transferable`/`holsterable`/`breakable`/`vfx_attached`；机甲部件损伤与战损用 `asset-registry` 状态版本（`variant_of`/`state_key`/`effective_scope`）与 `blocking.state_timeline` 继承，不新建机甲资产库；每镜正文的兵器数量与持有手守恒。
 - **冲击与声音**：精确 2–3 帧顿帧/剪影反相冲击帧/变速只在成片审核后走编辑路线，不默认与模型生成叠加；`sound_events` 用 `trigger_ref` 指向 `CBT-*`/`VFX-*`（见 `audio-direction.md` §3.1），对白清晰优先，音频路线按项目实际能力选择。
-- **脚本只验事实**：`drama_timeline.py` 只查事件时间是否落在 Scene 时钟内、阶段是否重叠/越界、引用 ID 是否存在、`weapon_refs` 是否已在 `blocking.prop_states` 登记；不判断动作好不好看，也不按关键词强制任何场次写这些字段。
+- **脚本只验事实**：`drama_timeline.py` 只查事件时间是否落在 Scene 时钟内、阶段是否重叠/越界、引用 ID 是否存在、`weapon_refs` 是否已在 `blocking.prop_states` 登记；不判断动作好不好看，也不按关键词强制任何场次写这些字段。是否需要武打/特效知识由导演在 `creative_context.knowledge_policy` 和 `drama-plan.json` 的现有声明中负责，不另建第二套判断产物。
 
 ## 原著进入视频的改编取舍
 

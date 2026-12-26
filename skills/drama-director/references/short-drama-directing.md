@@ -10,7 +10,9 @@
 
 例如一人把证据推过桌面，对手认出了签名却不接。留双人侧景能看清推、停、缩手的因果，代价是签名难读。贴着对手肩后等纸滑出遮挡，观众和他同时认出签名，却晚看到对面试探的眼神。若戏眼是他装作没认出，可把焦点留在指尖压出的纸褶，先让观众听到他平静的回答。下一镜要接住纸的位置和视线。换焦、移动、切镜或保持不动，都从这次信息变化决定。
 
-先判断原文是否要求交锋或特效。交锋用 L2.combat_melee 追踪攻击、回应、接触结果与再起势，特效用 L2.vfx_directing 交代触发、可见影响与残留。按实际意图在 knowledge_policy.select 选择，落实到相关 Shot 的 knowledge_refs 和 Scene 事件。复杂动作逐镜决定 action_previsualization，未决就保留 unresolved。不能仅因案例出现兵器或光效就加戏。
+导演先按 Scene/Shot 判断原文是否发生实质性交锋、近身对抗、连续攻防，或存在改变动作与关系的特效因果；判断动作在本场戏里的作用，不按词语、道具或题材标签触发。舞台挥剑舞蹈、排练、口述战况、比喻和装饰性光效不进入武打/特效流程；没有“武打”字样的真实交手也要识别。需要模块入口时查 `knowledge browse --route drama` 或 `task.drama_direction`，不要求先背知识 ID。将适用选择写入现有 `knowledge_policy.select`，再落实到相关 Shot 的 `knowledge_refs` 和 Scene 事件；文戏、武戏、日常戏可以同剧并存，只给实际相关的 Scene/Shot 加载对应知识，不整片广播。
+
+知识选择不等于必须铺满内容：交锋用 `L2.combat_melee` 追踪攻击、回应、接触结果与再起势，特效用 `L2.vfx_directing` 交代触发、可见影响与残留；只在确有必要时写 `combat_events` / `vfx_events`，不凑六阶段。复杂动作逐镜决定 `action_previsualization`，未决就保留 `unresolved`。选了技法却没有对应事件时，按 `selected_without_events` 回查原作，补齐设计或取消选择；不能仅因案例出现兵器或光效就加戏。
 
 ## 节奏与兑现
 
