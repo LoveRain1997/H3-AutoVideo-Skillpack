@@ -5,6 +5,8 @@ description: Write or compile H3 prompts from the complete dance, drama or motio
 
 # H3 多模态提示词
 
+短剧逐 Job 先读上下文的 `direction_scope`。用 axis_definition 和 adjacent_frames 对齐前后镜，same_shot 接续进行中的动作。guidance 只用于导演判断，按当前局部时窗把表演、机位和特效因果写成可见结果，不抄技法原文、不把邻镜动作提前演出。设计冲突退回母稿。
+
 ## 阶段执行卡
 
 1. 已完成整片导演设计才进入本阶段；先核对母稿、当前 Job、参考权责、实际 H3 模式及时间轴。设计交付交给 `task advance` 自动检查 design 边界；独立诊断才用 `check`。缺失设计回上游，不在编译时另造情节、动作或机位。

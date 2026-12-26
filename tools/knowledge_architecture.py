@@ -288,7 +288,7 @@ def resolve(route: str | None = None, root=None, contract=None, policy: dict | N
         "issues": issues,
         "honesty_boundary": arch.get("honesty_boundary", ""),
         "state_note": "required 表示当前路线默认导演知识范围（阶段强绑定仍以阅读计划 current 为准）；"
-                      "selected 才表示本次显式选择加载；available 可检索但不进入上下文；"
+                      "selected 才表示本次显式选择加载；available 默认可检索，短剧事件摘录按 drama_direction；"
                       "excluded 不得主动加载（含 L3 默认隔离）。",
     }
 
@@ -487,7 +487,7 @@ def director_search(terms, *, route=None, root=None, limit=3):
             "execution": "按 capability render-plan 核对实际引擎和 Job；示例不授权执行。"}
 
 
-def chapter_source(file):
+def chapter_source(file, *, include_text=False):
     """Whole Markdown section, including nested headings. Use reading page for continuation."""
     import hashlib
     path = (REPO / file["path"]).resolve()
@@ -507,8 +507,84 @@ def chapter_source(file):
             if heading and len(heading) <= depth and not heading.strip("#"):
                 end = i
                 break
-    digest = hashlib.sha256("".join(lines[start:end]).encode("utf-8")).hexdigest()
-    return {**file, "start_line": start+1, "end_line": end, "sha256": digest}
+    body = "".join(lines[start:end])
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    return {**file, "start_line": start+1, "end_line": end, "sha256": digest,
+            **({"text": body} if include_text else {})}
+
+
+def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_events=None,
+                   contract=None):
+    """Deliver actual short chapters. Task view covers the design, Job view only its slice."""
+    contract = _contract(contract)
+    rules = progressive(contract).get("drama_direction", {})
+    registry = entries(contract)
+    states = resolve("drama", root=root, contract=contract)["entry_states"]
+    if scene is None:
+        path = Path(root) / SHOT_SOURCES["drama"][0]
+        plan = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+        scenes = [s for s in plan.get("scenes") or [] if isinstance(s, dict)]
+    else:
+        # Events here have already been clipped to this Job by the compiler.
+        scenes = [dict(scene, shots=shots, combat_events=combat_events, vfx_events=vfx_events)]
+    active, refs, decisions = set(), set(), []
+    tracks = [rule["track"] for rule in rules.values() if rule.get("track")]
+    for current in scenes:
+        active.update(t for t in tracks if current.get(t))
+        for shot in current.get("shots") or []:
+            if not isinstance(shot, dict):
+                continue
+            refs.update(_string_list(shot.get("knowledge_refs")))
+            for track in tracks:
+                events = current.get(track) or []
+                if scene is None:
+                    lo, hi = shot.get("scene_start"), shot.get("scene_end")
+                    if not all(type(n) in (float, int) for n in (lo, hi)):
+                        continue
+                    events = [ev for ev in events if isinstance(ev, dict)
+                              and type(ev.get("start")) in (float, int) and type(ev.get("end")) in (float, int)
+                              and ev["start"] < hi and ev["end"] > lo]
+                if events:
+                    preview = shot.get("action_previsualization") or {}
+                    decisions.append({"scene_id": current.get("scene_id"), "shot_id": shot.get("shot_id"),
+                                      "track": track, "events": [e.get("event_id") for e in events],
+                                      "action_previsualization": preview.get("status", "undeclared")})
+    result = {"chapters": {}, "decisions": decisions}
+    for eid, rule in rules.items():
+        state = states.get(eid)
+        track = rule.get("track")
+        triggered = track in active
+        if state not in ("selected", "required", "available"):
+            if triggered:
+                result["decisions"].append({"track": track, "id": eid, "reason": state})
+            continue
+        if state == "selected" and track and scene is None and not triggered:
+            result["decisions"].append({"track": track, "id": eid, "reason": "selected_without_events"})
+        if state != "required" and not triggered and not (
+                state == "selected" and (scene is None or eid in refs)):
+            continue
+        if scene is not None and eid == "L1.drama_directing":
+            continue  # design alternatives belong upstream, never rewrite a chosen camera in a Job
+        chapter = _drama_chapter(registry, eid, rule, design=scene is None)
+        if not chapter.get("text"):
+            result["decisions"].append({"id": eid, "reason": "source_unavailable"})
+            continue
+        chapter["basis"] = track if triggered else state
+        result["chapters"][eid] = chapter
+    return result
+
+
+def _drama_chapter(registry, eid, rule, *, design=False):
+    entry = registry.get(eid, {})
+    if entry.get("style") or entry.get("case") or entry.get("status") != "packaged":
+        return {}
+    if entry.get("layer") not in ("L1", "L2") or "drama" not in entry.get("routes", []):
+        return {}
+    paths = [p for p in entry_paths(entry) if Path(p).name == rule.get("file")]
+    locator = rule.get("design") if design and rule.get("design") else rule.get("locator")
+    if len(paths) != 1 or not isinstance(locator, str) or not locator.startswith("## "):
+        return {}
+    return chapter_source({"path": paths[0], "locator": locator}, include_text=True)
 
 
 def shot_look(intent, container_id, shot_id):
@@ -570,6 +646,11 @@ def check_repo(contract=None) -> list[dict]:
     ents = prog.get("knowledge_entries") or {}
     issues: list[dict] = []
 
+    for eid, rule in prog.get("drama_direction", {}).items():
+        if not all(_drama_chapter(ents, eid, rule, design=design).get("text")
+                   for design in ([False, True] if rule.get("design") else [False])):
+            issues.append(_issue("E_KNOWLEDGE_ARCHITECTURE_INVALID", CONTRACT_REL,
+                                 f"drama_direction.{eid} 需唯一、可读的章节"))
     for layer in ("L0", "L1", "L2", "L3"):
         if layer not in (arch.get("layers") or {}):
             issues.append(_issue("E_KNOWLEDGE_ARCHITECTURE_INVALID", CONTRACT_REL,
