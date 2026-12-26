@@ -361,6 +361,11 @@ class CompiledWorldStateEquivalenceTests(unittest.TestCase):
                 folder.update(holder="CHAR-B", location="CHAR-B左手", state="合上")
             else:
                 folder.update(holder="CHAR-B", location="CHAR-B左手", state="打开")
+        self.assertIn("AST-FOLDER.holder", str(ds.continuity_errors(plan)))
+        scene["blocking"]["state_timeline"][2]["change_reasons"] = {
+            "AST-FOLDER.holder": "甲把文件夹交给乙",
+            "AST-FOLDER.location": "乙伸左手接住文件夹",
+        }
         _, contexts = self._compile(plan)
         s01_in = self._rows(contexts["S01"], "handoff_in", "asset_id")["AST-FOLDER"]
         s01_out = self._rows(contexts["S01"], "handoff_out", "asset_id")["AST-FOLDER"]
@@ -389,6 +394,14 @@ class CompiledWorldStateEquivalenceTests(unittest.TestCase):
                     character.update(position="新场景门外")
             folder = next(prop for prop in row["props"] if prop["asset_id"] == "AST-FOLDER")
             folder.update(holder="CHAR-A", location="新场景窗台", state="合上")
+        self.assertIn("CHAR-A.AST-A-RAIN", str(ds.continuity_errors(plan)))
+        scene2["blocking"]["state_timeline"][0]["change_reasons"] = {
+            "CHAR-A.AST-A-BASE": "出门前脱下室内外套",
+            "CHAR-A.AST-A-RAIN": "下雨后换上雨衣",
+            "AST-FOLDER.holder": "乙把文件夹交还甲",
+            "AST-FOLDER.location": "甲将文件夹带到新场景窗台",
+            "AST-FOLDER.state": "乙交还前合上文件夹",
+        }
         _, contexts = self._compile(plan)
         scene1_out = contexts["S03"]["handoff_out"]
         scene2_in = contexts["S04"]["handoff_in"]
@@ -419,6 +432,13 @@ class CompiledWorldStateEquivalenceTests(unittest.TestCase):
                 folder.update(holder="CHAR-A", location="CHAR-A右手", state="合上")
             else:
                 folder.update(holder="CHAR-B", location="CHAR-B左手", state="打开" if sid == "ST-06" else "合上")
+        self.assertIn("CHAR-A.AST-A-COAT", str(ds.continuity_errors(plan)))
+        scene["blocking"]["state_timeline"][3]["change_reasons"] = {
+            "CHAR-A.AST-A-BASE": "甲收起室内装束",
+            "CHAR-A.AST-A-COAT": "甲准备离开，穿上外套",
+            "AST-FOLDER.holder": "甲腾手穿衣，把文件夹交给乙",
+            "AST-FOLDER.location": "乙左手接住文件夹",
+        }
         _, contexts = self._compile(plan)
         self.assertEqual(contexts["S02"]["continuity_mode"], "same_scene_new_angle")
         self.assertEqual(contexts["S03"]["continuity_mode"], "same_shot_continuation")
