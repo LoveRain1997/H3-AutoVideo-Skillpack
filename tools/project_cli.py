@@ -3032,21 +3032,16 @@ def _project_file_sha256(path, root):
         return None
 
 
-def _video_config_sha256(root, cfg):
-    digest = hashlib.sha256()
-    digest.update(json.dumps(cfg, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
-    snapshot = root / "parameter-snapshot.json"
-    if snapshot.is_file():
-        digest.update(snapshot.read_bytes())
-    return digest.hexdigest()
-
-
 def _video_generation_completion(project, route):
-    """True completion of a video project, grounded in run evidence, not file names.
+    """Detect generation/synthesis completion from run state and delivery evidence.
 
-    Requires every planned Job completed with matching output hash, no stale
-    upstream dependency, a full merged delivery matching its recorded hash, and
-    run manifests whose config fingerprint still matches the current project.
+    This only proves the current planned segments and full merged output exist
+    and still match their recorded hashes.  It is not final acceptance: final
+    review, request evidence and deliverable contracts are evaluated by the
+    final gate before task advance may report COMPLETED.  Per-job reuse is kept
+    valid by relying on the runner's existing job fingerprints/state and the
+    current full-run delivery record instead of requiring every historical job
+    manifest to share one whole-project config hash.
     """
     if route not in ("dance", "drama", "motion_transfer"):
         return None
@@ -3064,7 +3059,6 @@ def _video_generation_completion(project, route):
               if isinstance(scene, dict) and scene.get("id")]
     if not scenes:
         return None
-    current_sha = _video_config_sha256(project, cfg)
     from run_dependencies import load_state_checked, stale_units
     state, state_error = load_state_checked(project)
     if state_error:
@@ -3079,13 +3073,7 @@ def _video_generation_completion(project, route):
         verified = _project_file_sha256(entry.get("file"), project)
         if verified is None or verified[0] != entry.get("output_sha256"):
             return None
-        run_id = entry.get("run_id")
-        manifest_file = project / "runs" / str(run_id or "") / "run.json"
-        try:
-            manifest = json.loads(manifest_file.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
-            return None
-        if manifest.get("config_sha256") != current_sha:
+        if not (project / "runs" / str(entry.get("run_id") or "") / "run.json").is_file():
             return None
     if stale_units(state, project, set(scenes)):
         return None
@@ -3110,12 +3098,56 @@ def _video_generation_completion(project, route):
                              .read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return None
-    if manifest.get("config_sha256") != current_sha:
+    if manifest.get("run_id") != run_id:
         return None
-    return {"status": "COMPLETED", "scope": "full", "run_id": run_id,
+    return {"status": "GENERATION_COMPLETE", "scope": "full", "run_id": run_id,
             "file": Path(str(delivery["file"])).as_posix(),
-            "sha256": verified[0], "config_sha256": current_sha,
+            "sha256": verified[0],
+            "config_sha256": manifest.get("config_sha256"),
             "segments": scenes}
+
+
+def _finalize_video_delivery(project, route, completion, *, no_write, task_type):
+    """Evaluate the existing final gate; generation completion alone never yields COMPLETED."""
+    import gate as cli
+    final_result = cli.check_stage(project, "final", route=route,
+                                   no_write=no_write, task_type=task_type)
+    if final_result["status"] == "PASS":
+        return {"stage": "final", "action": "DELIVER",
+                "delivery": dict(completion, status="COMPLETED"),
+                "verified_add": "final"}
+    reported = final_result.get("issues") or [cli._gate_not_run(
+        "E_STAGE_CHECK_NOT_RUN" if final_result["status"] == "NOT_RUN"
+        else "E_FINAL_ACCEPTANCE_BLOCKED",
+        "scripts/h3av.py", "final: checker returned no issue details")]
+    review_prefixes = ("E_FINAL_", "E_FILM_DIRECTOR_INTENT_",
+                       "E_PROMPT_AUDIT_", "E_PROMPT_REVIEW_",
+                       "E_ART_REVIEW_", "E_ARTIFACT_MISSING")
+    review_related = [
+        issue for issue in reported
+        if str(issue.get("code", "")).startswith(review_prefixes)
+        or issue.get("artifact_id") in ("prompt_audit", "art_review",
+                                        "final-review", "final-acceptance",
+                                        "film-review", "film-director-intent")
+    ]
+    out = {"stage": "final", "status": final_result.get("status"),
+           "issues": reported, "hints": final_result.get("hints", []),
+           "advisories": final_result.get("advisories", []),
+           "generation": completion}
+    if final_result["status"] == "NOT_RUN":
+        out["action"] = "RESOLVE_DEPENDENCIES"
+    elif reported and len(review_related) == len(reported):
+        out["action"] = "PERFORM_SEMANTIC_REVIEW"
+        out["semantic_review_head"] = {
+            "status": "REVIEW_REQUIRED",
+            "evidence_dir": "task/reviews/",
+            "review_policy": "independent_review",
+            "reviewer_mode": "independent",
+            "issues": [{"code": x.get("code"), "reason": x.get("reason")}
+                       for x in reported[:6]]}
+    else:
+        out["action"] = "REPAIR"
+    return out
 
 
 _BASE_ADVANCE_STOP_REASONS = {
@@ -3530,13 +3562,18 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             if stage == "preflight" and not game and scope == "generate":
                 completion = _video_generation_completion(project, route)
             if completion:
-                doc["stage"] = "final"
-                doc["action"] = "DELIVER"
-                doc["delivery"] = completion
-                if "final" not in doc["verified"]:
-                    doc["verified"].append("final")
-            else:
-                doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if limit == "preflight" else "DELIVER"
+                # Generation and full-film merge are complete, but delivery is
+                # only accepted by the existing final gate (visual review,
+                # acceptance, request evidence and deliverable consistency).
+                transition = _finalize_video_delivery(
+                    project, route, completion,
+                    no_write=not write, task_type=task_type)
+                verified_add = transition.pop("verified_add", None)
+                doc.update(transition)
+                if verified_add and verified_add not in doc["verified"]:
+                    doc["verified"].append(verified_add)
+                break
+            doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if limit == "preflight" else "DELIVER"
             break
 
     if (route in ("drama", "dance") and write and not plan and scope == "generate"

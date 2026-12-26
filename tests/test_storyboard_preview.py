@@ -523,9 +523,9 @@ class StoryboardPreviewTests(unittest.TestCase):
             project = make_project(root)
             first = sp.preview_stage(root, project)
             self.assertEqual(first["action"], "WRITE_STILL_PROMPTS")
-            self.assertEqual(first["moment_plan"]["S01-shot01"], "hero")
-            self.assertEqual(first["moment_plan"]["S01-shot02"], "exit")
-            self.assertEqual(first["moment_plan"]["S02-shot01"], "hero")
+            self.assertEqual(first["moment_plan"]["S01-shot01"], ["hero"])
+            self.assertEqual(first["moment_plan"]["S01-shot02"], ["exit"])
+            self.assertEqual(first["moment_plan"]["S02-shot01"], ["hero"])
             draft = Path(first["draft"])
             self.assertEqual(json.loads((draft / "S01-shot02.json").read_text(
                 encoding="utf-8"))["moment"], "exit")
@@ -577,8 +577,8 @@ class StoryboardPreviewTests(unittest.TestCase):
             self.assertEqual(refs[0]["status"], "preview_pending")
             self.assertEqual(refs[0]["source_job"], "S01")
             plan = sp.preview_moment_plan(root, project)
-            self.assertEqual(plan, {"S01-shot01": "exit", "S02-shot01": "exit",
-                                    "S03-shot01": "hero"})
+            self.assertEqual(plan, {"S01-shot01": ["exit"], "S02-shot01": ["exit"],
+                                    "S03-shot01": ["hero"]})
 
     def test_render_candidate_selection_and_native_frame_input(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -1103,6 +1103,85 @@ class LineartStoryboardTests(unittest.TestCase):
             # Wrong shot binding is a machine error, not an approval.
             receipt["shots"][0]["asset_id"] = "LINEART-SC01-SH02"
             self.assertIn("E_STORYBOARD_LINEART_BINDING", [i["code"] for i in sp.validate_manifest(root, receipt)])
+
+
+class MultiMomentPlanTests(unittest.TestCase):
+    def _project(self, root, refs):
+        project = make_project(root)
+        project["scenes"] = [{
+            "id": "S01", "ref_files": ["assets/set.png"],
+            "prompt": "detailed_description:\n[Shot 1] Hero enters.\n"}, {
+            "id": "S02", "ref_files": ["assets/set.png"],
+            "prompt": "detailed_description:\n[Shot 1] Hero sits.\n"}]
+        (root / "project.json").write_text(json.dumps(project), encoding="utf-8")
+        resolution = {"segments": {
+            "S01": {"references": [{"file": "assets/set.png"}]},
+            "S02": {"references": [{"file": "assets/set.png"}] + refs}}}
+        (root / "reference-resolution.json").write_text(json.dumps(resolution), encoding="utf-8")
+        return project
+
+    def _ref(self, name, mode):
+        return {"file": f"runtime_refs/{name}.png", "status": "pending",
+                "source_job": "S01", "capture": {"mode": mode}}
+
+    def test_one_shot_can_plan_both_entry_and_exit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._project(root, [
+                self._ref("entry", "start"), self._ref("exit", "end")])
+            plan = sp.preview_moment_plan(root, project)
+            self.assertEqual(plan["S01-shot01"], ["entry", "exit"])
+            self.assertEqual(plan["S02-shot01"], ["hero"])
+            out = root / "task/preview-drafts"
+            sp.prepare(root, project, out, None, "all", moment_by_key=plan)
+            rows = {p.stem: json.loads(p.read_text(encoding="utf-8"))
+                    for p in out.glob("*.json")}
+            self.assertEqual(rows["S01-shot01"]["moment"], "entry")
+            self.assertEqual(rows["S01-shot01-exit"]["moment"], "exit")
+            self.assertEqual(rows["S02-shot01"]["moment"], "hero")
+
+    def test_seconds_capture_is_never_treated_as_exact_exit(self):
+        for mode in ("seconds", "mid"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                ref = self._ref("mid", mode)
+                if mode == "seconds":
+                    ref["capture"]["time"] = 1.5
+                project = self._project(root, [ref])
+                plan = sp.preview_moment_plan(root, project)
+                self.assertEqual(plan["S01-shot01"], ["hero"])
+                out = root / "task/preview-drafts"
+                sp.prepare(root, project, out, None, "all", moment_by_key=plan)
+                docs = {p.stem: json.loads(p.read_text(encoding="utf-8"))
+                        for p in out.glob("*.json")}
+                by_job = {}
+                for node in sp._project_nodes(project, root=root):
+                    by_job.setdefault(node["job"], []).append(node)
+                moment_of = lambda key: docs[key]["moment"]
+                with self.assertRaisesRegex(ValueError, "mid-segment"):
+                    sp._standin_requirements(project, "S02-shot01", docs["S02-shot01"],
+                                             by_job, moment_of)
+                project["storyboard_preview"] = {"allow_approximate_runtime_standin": True}
+                reqs = sp._standin_requirements(project, "S02-shot01", docs["S02-shot01"],
+                                                by_job, moment_of)
+                self.assertTrue(reqs)
+                self.assertTrue(all(not r["exact"] for r in reqs))
+
+    def test_runtime_ref_beyond_sixteen_static_slots_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            refs = [f"assets/r{i}.png" for i in range(16)]
+            for name in refs:
+                write_png(root / name, 8, 8, (1, 2, 3))
+            scene = {"id": "S02", "ref_files": refs,
+                     "runtime_refs": [{"source_job": "S01", "capture": {"mode": "end"}}],
+                     "prompt": "detailed_description:\n[Shot 1] x.\n"}
+            project["scenes"] = [scene]
+            project["reference_resolution"] = {"file": "empty-resolution.json"}
+            (root / "empty-resolution.json").write_text(json.dumps({"segments": {}}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "16"):
+                sp.ref_paths(root, project, scene)
 
 
 if __name__ == "__main__":

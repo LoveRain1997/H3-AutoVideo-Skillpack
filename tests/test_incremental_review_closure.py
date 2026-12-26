@@ -765,22 +765,25 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         request = rc.art_request(self.root, basis, "drama")
         first = request["design_slices"]["prompts/job01.md"]
         third = request["design_slices"]["prompts/job03.md"]
-        self.assertIn("scene_timeline", first["scene"])
-        self.assertIn("blocking", first["scene"])
-        self.assertIn("audio_direction", first["scene"])
-        self.assertNotIn("jobs", first["scene"])
-        self.assertEqual([row["line_id"] for row in first["dialogue_lines"]],
-                         ["LINE-001"])
-        self.assertEqual([row["voice_id"] for row in first["voice_profiles"]],
-                         ["VOICE-A"])
-        self.assertEqual([row["line_id"] for row in third["dialogue_lines"]],
-                         ["LINE-002"])
-        self.assertEqual([row["voice_id"] for row in third["voice_profiles"]],
-                         ["VOICE-B"])
+        shared = request["shared_design"]
+        scene = shared["scenes"][first["scene_id"]]
+        self.assertIn("scene_timeline", scene)
+        self.assertIn("blocking", scene)
+        self.assertIn("audio_direction", scene)
+        self.assertNotIn("jobs", scene)
+        self.assertIn("job_id", first["job"])
+        self.assertEqual(first["dialogue_line_ids"], ["LINE-001"])
+        self.assertEqual(first["voice_profile_ids"], ["VOICE-A"])
+        self.assertEqual(third["dialogue_line_ids"], ["LINE-002"])
+        self.assertEqual(third["voice_profile_ids"], ["VOICE-B"])
+        self.assertNotIn("scene", first)
+        self.assertNotIn("dialogue_lines", first)
+        self.assertEqual(json.dumps(request["design_slices"], ensure_ascii=False).count("scene_timeline"), 0)
+        self.assertIn("VOICE-A", [p["voice_id"] for p in shared["voice_profiles"]])
         self.assertTrue(rc.verify_packet(json.dumps(request), basis, "drama", self.root))
         forged = json.loads(json.dumps(request))
-        forged["design_slices"]["prompts/job01.md"]["scene"]["scene_timeline"]["dialogue_events"][0]["end"] = 5
-        with self.assertRaisesRegex(ValueError, "设计切片"):
+        forged["shared_design"]["scenes"][first["scene_id"]]["scene_timeline"]["dialogue_events"][0]["end"] = 5
+        with self.assertRaisesRegex(ValueError, "共享设计上下文"):
             rc.verify_packet(json.dumps(forged), basis, "drama", self.root)
 
 
