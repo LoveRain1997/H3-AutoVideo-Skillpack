@@ -119,7 +119,7 @@ Drama 的状态更新必须由事件引用支撑：变化前保持旧状态，�
 
 **已落地**
 - 意图契约与来源绑定：`core/quality/director-intent.md`、`schemas/director-intent-v1.schema.json`、`audit-basis`、Runner `.run_state.json`。
-- 参考权责：`core/quality/reference-authority.md`、`references/reference-inheritance-contract.md`、`tools/reference-mapper` 相关链路、`templates/build.py` 的参考解析。
+- 参考权责：`core/quality/reference-authority.md`、`references/reference-inheritance-contract.md`、`skills/reference-mapper/SKILL.md` 相关链路、`templates/build.py` 的参考解析。
 - Drama 世界状态：`tools/drama_state.py`、`tools/build_drama_job_context.py`、`schemas/drama-plan-v2.schema.json` 的 `blocking.state_timeline`。
 - 静帧视觉依赖 DAG：`tools/storyboard_continuity.py`（`resolve_edges` / `filter_inherit` / `downstream`）。
 - 跨引擎能力判断：`tools/continuity_capability.py`、`tools/capability_engine.py`、`tools/capability_decision.py`；ComfyUI 扩槽闭环在 `tools/expand_workflow_image_slots.py` + `tools/analyze_workflow.py`。

@@ -121,11 +121,19 @@ def _allowed(kind: str, facts: dict) -> set[float]:
     return {facts["comfyui"]}
 
 
+def _value_belongs_to(kind: str, value: float, unit: str, facts: dict) -> bool:
+    if unit == "帧":
+        return kind in ("single_pass", "windowed") and value == facts["frames"]
+    return value in _allowed(kind, facts)
+
+
 def limit_drift_in_line(line: str, facts: dict) -> list[str]:
     """一行 prose 里与 engine_limits 不一致的时长上限；空列表表示一致或未提及。
 
     归属规则：一个“上限 N 秒”属于它前面最近的引擎关键词（windowed / single_pass /
-    ComfyUI）；前面没有关键词就不判。
+    ComfyUI）；同一分句出现多个引擎词时，先按数值命中缩小候选（如“可长于
+    single_pass（windowed 防呆上限 600 秒）”归 windowed），再取最近的命中词；
+    前面没有关键词就不判。
     """
     out: list[str] = []
     for clause in _CLAUSE.split(line):
@@ -143,7 +151,10 @@ def limit_drift_in_line(line: str, facts: dict) -> list[str]:
             earlier = [k for p, k in keys if p < pos]
             if not earlier:
                 continue
-            kind = earlier[-1]
+            kinds = list(dict.fromkeys(earlier))
+            matched = [k for k in kinds if _value_belongs_to(k, value, unit, facts)]
+            pool = matched or kinds
+            kind = max(pool, key=lambda k: max(p for p, kk in keys if kk == k and p < pos))
             if unit == "帧":
                 if kind in ("single_pass", "windowed") and value != facts["frames"]:
                     out.append(f"文档写 Tela {_KIND_LABEL[kind]} {value:g} 帧，"

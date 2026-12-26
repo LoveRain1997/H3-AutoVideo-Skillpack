@@ -47,13 +47,13 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 5234,
-      "sha256": "35ac70b98691c9ffd61538e0cb63f6ef483a2d0db4cbfbf71bca92c9ddc8b14a"
+      "bytes": 5391,
+      "sha256": "c06c5fac51e5f40794c4987b87fa00ce5beb5c728c71a70ba49edd25ec47af0d"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
       "bytes": 5912,
-      "sha256": "a7d801dcd7d9728e7ccd6011f705cfd76616294eefb2581fabd027c66cbd97a4"
+      "sha256": "2e9b89f380a8cfbd9cb5f45b3c98dc476da6d90f94dfdf97f0adaab791575993"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -82,8 +82,8 @@
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 15172,
-      "sha256": "4a33a8c941b65aa6f2896d07f141a8436b820bf3b852d078bf47e7df3c2f4e7e"
+      "bytes": 15038,
+      "sha256": "29bc93c2a8f7b89aff376fb1d507cf7d8191b45367521959d65e82553e0bf375"
     },
     {
       "path": "GEMINI.md",
@@ -142,13 +142,13 @@
     },
     {
       "path": "SKILL_OPERATIONS.md",
-      "bytes": 25776,
-      "sha256": "432d1d18a7e2b6fdfa142d677548054e8822af1d13824dd74674cae924c07523"
+      "bytes": 24737,
+      "sha256": "af34d1f7b7a88d4211a9472b4d5b29a612b13f8143bba6d5f06f0ec9c49b5ec3"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 51403,
-      "sha256": "a8568096d616d01fda9239b4bd41a47e185de9c854b19f0f151cce36823e172a"
+      "bytes": 51082,
+      "sha256": "83420ab8e66e0c27c4f9f6caa7bebb162bde58a9a6d0ea2a11619478ccdcec80"
     },
     {
       "path": "TERMINOLOGY.md",
@@ -157,8 +157,8 @@
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 39886,
-      "sha256": "155b2a4053f213e1497d4c5d47b48cc25bb2a0ee5951021c45e030fe55aaea2a"
+      "bytes": 39678,
+      "sha256": "083ca0bc56eb3efec7301491699ff339f6f79b6358e1878b03b4cd08a0035596"
     },
     {
       "path": "USAGE.md",
@@ -167,8 +167,8 @@
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 33782,
-      "sha256": "b714cfbb9a13f1e89f219b2cd9f22c93d92e64f41eb108dade36488efaec8495"
+      "bytes": 34381,
+      "sha256": "50d8f778e02170df71feef25a663342670d33c5ae14e536308dadcab0db49ed9"
     },
     {
       "path": "USER_PROMPT_TEMPLATES.md",
@@ -332,8 +332,8 @@
     },
     {
       "path": "core/quality/consistency-architecture.md",
-      "bytes": 17406,
-      "sha256": "0bce00d682dd3de4b9634cc71e1eb7f3e618f70a613c03efb7d335a86d2b46e6"
+      "bytes": 17416,
+      "sha256": "6c1e37a25a851897c26898159db04f56b8106e8a843118fdb294422753efc455"
     },
     {
       "path": "core/quality/contract-protocol.md",
@@ -952,8 +952,8 @@
     },
     {
       "path": "references/capability-abstraction/capability-audit.md",
-      "bytes": 6708,
-      "sha256": "33503a7a02ae857cff73a15a211febe0607be69fff1f67c3508fdf9d01ccbe4f"
+      "bytes": 6638,
+      "sha256": "0dd2700a05ac32572a127a25601a1a2c30a5e7184ccf1d8f016409f34fcb52f9"
     },
     {
       "path": "references/capability-abstraction/capability-taxonomy.md",
@@ -972,8 +972,8 @@
     },
     {
       "path": "references/capability-abstraction/skill-contract.md",
-      "bytes": 7612,
-      "sha256": "87123b4ef5744c12e8c9dc4c6a752fc4741b83ddbe3d613d509ba7b2385d6770"
+      "bytes": 7262,
+      "sha256": "7f96a288a4b99f5b1308cf6419b81af1c7aaf05b4dc08305bdee792427e67108"
     },
     {
       "path": "references/capability-abstraction/status-semantics.md",
@@ -1677,8 +1677,8 @@
     },
     {
       "path": "skills/drama-director/references/episode-workflow.md",
-      "bytes": 22541,
-      "sha256": "8074e6b280ae1c5285fdb6062a84cffe7081fae0e8b75570b33e6979f9a10834"
+      "bytes": 22520,
+      "sha256": "b09aecacf08e0ea71e306330e5c320c3fa6c2bd0213b44e2a3b5db51977a5bf9"
     },
     {
       "path": "skills/drama-director/references/public-source-index.md",
@@ -1687,8 +1687,8 @@
     },
     {
       "path": "skills/drama-director/references/short-drama-directing.md",
-      "bytes": 22263,
-      "sha256": "3551340bc549fb0d552b9579f40df01ae5fb465b4f530878472f54dc9e963d2a"
+      "bytes": 22285,
+      "sha256": "0374637f8c0a063f53ee5c3d5c81791103363d7aa57a5a7a87c163414c610caa"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -1807,8 +1807,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/references/drama.md",
-      "bytes": 22289,
-      "sha256": "9710fdecff024482540079a60147f96deeebc6abb53e266108acb895c9df5e7e"
+      "bytes": 22082,
+      "sha256": "9eacf9ade5b93a2b4c7ef50817568797e5a84adea10fa354703dc343e5966116"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/foundations.md",
@@ -1922,8 +1922,8 @@
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
-      "bytes": 39198,
-      "sha256": "a0d975040271432252ba0c22168426ca26347b3fc1bbaf04d1eeec9b428f231d"
+      "bytes": 38469,
+      "sha256": "e0eb8adb5f40859b3f6de68dc225c945e5374cb35b3d34b0a0f23764bb275a7a"
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
@@ -1967,8 +1967,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 64873,
-      "sha256": "3a86b0009596fdded53b3da540adbc7745dedb2f3463f777e6a3d21ecbbde361"
+      "bytes": 63336,
+      "sha256": "a712e121840fa1c3b9d1c572266631f83decab9876e4a15fb453ba5443b29a2a"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -2077,8 +2077,8 @@
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
-      "bytes": 8682,
-      "sha256": "a15bec529e42f18531e4cd61e37da79364e9992cb3fbc9351b022a720a149fdc"
+      "bytes": 8643,
+      "sha256": "7783f63eabff62ede0b8c139a1891ccffa94e32c137db2187751e2766fc132b8"
     },
     {
       "path": "templates/build.py",
@@ -2777,8 +2777,8 @@
     },
     {
       "path": "tools/doc_drift.py",
-      "bytes": 17349,
-      "sha256": "278d5c3f4a7149ccb9a3cd153024f7c99b92d7f10789bb1d37179682f7df9c82"
+      "bytes": 17997,
+      "sha256": "14606da39025574e16bef4c0b80fe2a2a5e90501f34aa9ff61d21dca50c50d77"
     },
     {
       "path": "tools/drama_binding.py",

@@ -144,7 +144,7 @@
 | 路线 | 是什么 | 得到什么 | 限制 |
 |---|---|---|---|
 | **普通参考（默认）** | 从上一段视频**前部**取最多 2 张画面，与人物图、场景图一起作为普通 `<Picture N>`；其余靠 `handoff` 与剪辑设计 | 空间、陈设、光线、颜色、人物位置有依据；可以自由换机位、换景别、换观察侧 | 不指定首帧/尾帧，不要求精确姿态与机位连续；不得把上一段 `segments/*.mp4` 自动写成 `chain_last_frame` |
-| **Tela 同 Job 窗口化** | 导演明确要同一不中断镜头，可主动选择在同一 Tela Job 内写 `render_strategy=windowed_long_video`，由构建期按实际帧数与窗口网格分窗 | 单次任务内部通过 `window_latent_carry` 携带重叠窗口状态；单 Job 可长于 `single_pass`（当前工程防呆上限 600 秒） | 只在同一 Job 内生效，不能跨 Job 携带 AV latent；窗口边界不是剪辑点，不新增 Shot；窗口数必须与 `||` 提示词块数、`expected_windows` 一致；只走 cli |
+| **Tela 同 Job 窗口化** | 导演明确要同一不中断镜头，可主动选择在同一 Tela Job 内写 `render_strategy=windowed_long_video`，由构建期按实际帧数与窗口网格分窗 | 单次任务内部通过 `window_latent_carry` 携带重叠窗口状态；单 Job 可长于 `single_pass`（`windowed_long_video` 当前工程防呆上限 600 秒） | 只在同一 Job 内生效，不能跨 Job 携带 AV latent；窗口边界不是剪辑点，不新增 Shot；窗口数必须与 `||` 提示词块数、`expected_windows` 一致；只走 cli |
 | **Tela 跨 Job Extend** | 导演要把同一不中断镜头拆到相邻 Tela CLI Job 时，后段以 `extend_from=A` + `render_strategy=single_pass` 接入前段真实媒体（`video.continuity.tela_extend`） | 前段媒体尾部重新编码为后段前缀，锁定重叠区，后段正文推进新动作 | 前段产物必须存在且纳入执行范围核验指纹；处理音频前缀与裁切；不是同步 AV latent 延续，不是 AddGuide；含前缀后超过单窗能力时重新评估分窗/段界 |
 | **ComfyUI AddGuide** | 导演明确要同一不中断镜头且当前构建政策满足 AddGuide 条件时，拆相邻 Job，把前段真实视频尾部送入 `MiniMaxH3AddGuide` 条件链（`video.continuity.addguide_chain`） | 真正的视频条件引导，观众感觉不到中断；当前合同要求同一 `shot_id` 且总时长超过 CF 单窗 15 秒 | 工作流必须存在 AddGuide 且未 bypass、输出接到实际 BasicGuider/采样器；引导是尾 22 帧+加噪而非单张尾帧；没有真实接线就报告不支持，不能伪称连续 |
 

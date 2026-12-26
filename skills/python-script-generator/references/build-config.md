@@ -12,8 +12,7 @@
 > 生成器会把 `segment-plan` 的逐段 `ref_files` / `audio_file` 写成 `scenes.overrides`：`build.py`
 > 不会自动合并非 `list` 来源的段字段，不写这一层，参考图和音轨会在构建后静默丢失。
 > Tela 的 `workflows` / `video_map` / `capabilities` 由生成器从包内能力定义与模板生成；
-> ComfyUI 的节点映射必须来自真实工作流分析并显式写入。测试夹具在 `tests/fixtures/build-config/`，
-> 只用于回归，不进入正常创作流程，也不得作为起手配置复制。
+> ComfyUI 的节点映射必须来自真实工作流分析并显式写入。
 
 ## 自动派生与时长分离（现行）
 
@@ -371,8 +370,6 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
   中断留下的半截文件或尺寸不符的旧缓存会被丢弃重裁，不会被当成有效结果。
 - `reference-resolution.json` 每条参考记 `source`（原图）、`crop`（区域）、`file`（副本）、
   `source_sha256` / `file_sha256`，可追溯到底用的是哪块。
-- 真实 Pillow 已验证像素落点：`tests/test_reference_crop_real.py` 用四象限色块图裁指定区域，
-  断言输出尺寸与像素颜色（本机无 Pillow 时该组自动跳过）。
 
 ## reference-map 的 per_segment：段级参考继承
 
@@ -482,8 +479,6 @@ DSH skill 目录下 `h3-autovideo-skillpack/SKILLPACK_ROOT` 标记文件。都�
   音频注入、按服装属性选参考图、续接段引用上一段产物），两者的 `project.json` 都已用「模板加配置」逐键复现。
 - 动作迁移模式的配置形态来自 `examples/motion-transfer/project.template.json`，有测试覆盖装配逻辑，未经完整实跑。
 - 需要走资产生图的配置（`assets` 非空）只有测试覆盖，未经完整实跑。
-- Tela 引擎：`tests/fixtures/build-config/build-config.tela-*.example.json` 是测试夹具（不是工程模板），经「模板加配置」落盘、Tela 静态预检、`skillpack://` 引用都有测试覆盖
-  （`tests/test_build_template.py`、`tests/test_runner_tela.py`、`tests/test_launcher_tela.py`）；**未经真机实跑**，模板里的采样配方取自 Tela 官方文档。
 
 
 ### 多视频参考与正文标签
