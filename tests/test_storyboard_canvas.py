@@ -162,7 +162,7 @@ class StoryboardCanvasTests(unittest.TestCase):
     def test_cli_preview_accepts_invalidate_and_plans_without_engine(self):
         proc = subprocess.run(
             [sys.executable, str(REPO / "scripts/h3av.py"), "image",
-             "--project", str(self.root), "preview", "--invalidate", "SEG01-J01-shot01"],
+             "--project", str(self.root), "preview", "--source", "still", "--invalidate", "SEG01-J01-shot01"],
             capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
         result = json.loads(proc.stdout)

@@ -68,19 +68,19 @@ python scripts/h3av.py image asset --prompt-file P/character.txt --asset-role ch
 - 原创按导演 Shot 设计绘制；翻拍从原视频真实抽帧再转线稿，保留 `source-frames/` 原始分辨率抽帧。默认 **960×540**，复杂多人/动作细节才单镜升到 1280×720，不超分、不生成 2K/4K；多格按单格尺寸控制。规范见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)。
 - **源帧与线稿双轨保留**：源帧是事实证据，线稿是审阅呈现。转换失败或线稿改变了身体结构、机位、构图时，保留原帧并标记线稿未通过，不得让错误线稿覆盖源帧。连续运镜和动作轨迹必须看源视频/连续帧分析，不能从一张线稿推断。
 - 每张线稿按 `<shot_id>` 用 `h3av assets add P --file <线稿> --kind storyboard_lineart --id LINEART-<shot_id>` 登记，覆盖全部计划 Shot。缺稿必须补齐，不得用 Qwen 写实静帧、原视频截图或占位图冒充。
-- `preview --source lineart --execute` 只校验已登记线稿、自动拼纯图总览、自动机器检查、自动登记 `task/storyboard-preview.json` 并生成只读画布，**不调用 Qwen/ComfyUI 生图**。`--source auto`（CLI 默认）发现已登记线稿即走线稿主流程；缺稿返回 `REPAIR_LINEART` 和缺失 `shot_id` 列表，绝不静默回退旧静帧流程。
+- `preview --source lineart --execute` 只校验已登记线稿、自动拼纯图总览、自动机器检查、自动登记 `task/storyboard-preview.json` 并生成只读画布，**不调用 Qwen/ComfyUI 生图**。`--source auto`（CLI 默认）和内部默认调用都走线稿主流程；缺稿返回 `REPAIR_LINEART` 和缺失 `shot_id` 列表，绝不静默回退旧静帧流程。
 
 ```text
 python scripts/h3av.py image --project P preview --source lineart --execute
 ```
 
-- 线稿回执是正式预演产物：`asset_kind: storyboard_lineart`、`source: director_plan`；`shots[]` 逐镜记录 `job/shot/shot_id/asset_id/image/sha256/content_fingerprint`，`pages[]` 是在线编辑顺序总览；`validation` 由机器检查签发，`checks` 必含 `lineart_assets`、`lineart_coverage`。回执字段不带 `review`，不伪造人工审核。内容指纹绑定导演计划而非提示词措辞：只改 H3 文字不会使线稿过期，计划/参考内容变化会使对应镜头过期并需重画；修改分镜线稿或导演设计后用同一命令重新拼版并自动登记，缺回执自动恢复，不等待人工点击确认。用户可随时打开 `previews/storyboard/review/storyboard-canvas.html` 查看、检查某镜或提出修改意见；不查看也不阻塞任务继续推进。
+- 线稿回执是正式预演产物：`asset_kind: storyboard_lineart`、`source: director_plan`；`shots[]` 逐镜记录 `job/shot/shot_id/asset_id/image/sha256/content_fingerprint`，`pages[]` 是在线编辑顺序总览；`validation` 由机器检查签发，`checks` 必含 `lineart_assets`、`lineart_coverage`。回执字段不带 `review`，不伪造人工审核。内容指纹绑定导演计划而非提示词措辞：只改 H3 文字不会使线稿过期，计划/参考内容变化会使对应镜头过期并需重画；修改分镜线稿或导演设计后用同一命令重新拼版并自动登记，缺回执自动恢复，不等待人工点击确认。线稿画布导出的返修用 `apply-selection` 导入，按镜头与原图指纹返回导演；改稿后更新相应资产并重新拼版。旧工程已登记的有效写实预演保留原来源，不称作线稿。用户可随时打开 `previews/storyboard/review/storyboard-canvas.html` 查看、检查某镜或提出修改意见；不查看也不阻塞任务继续推进。
 - 线稿只作镜头控制（机位、景别、透视、人物站位/层次、前景遮挡），不覆盖身份、服装、场景材质、灯光、道具外观，不当作首尾帧或身份权威。参考槽不足时优先保留镜头线稿并合并或移除次要道具图，不得静默漏绑。正式提示词见 [references/prompt.md](skills/storyboard-lineart/references/prompt.md)。
 - **线稿不是 H3 硬控制**：线稿不自动成为视频首帧或姿态控制，不得登记为 `pose_structure` 或进入 `pose_reference_shots`。`<Picture N>` 作为 storyboard/shot-planning reference 只提供镜头顺序、视点、主体位置、构图和明确标记的调度信息，不代表原生首尾帧、精确时间码控制或模型必然逐格复现。翻拍时源视频本身若用于运镜、剪辑节奏或时间结构，应另以 `<Video N>` 声明其职责；需要真实画面锚点时使用未经线稿化的原始抽帧。除非用户明确要求最终视频本身就是线稿风格，否则目标画面仍按项目指定的成片介质生成。
 
 **第二层：真实画面锚点（按需使用）**
 - 包括原视频原始分辨率抽帧、人物身份参考、场景参考、真正需要的首尾帧与复杂动作时刻静帧；只在导演声明需要时使用，不再作为普通分镜审阅的默认产物。
-- 确需真实静帧/动作预演时显式运行 `preview --source still --execute`，沿用原有静帧文本包、候选、拼版与自动登记流程：`WRITE_STILL_PROMPTS` 给出 draft 和 missing，按每个 packet 与导演的 still_design 写同名 UTF-8 `.txt`，`--execute` 自动生图、拼版、机器检查和登记；`--invalidate KEY` 局部返修，自动流程不等待人工确认，`approve` 仍只是可选的显式看图记录，不是生成或构建门禁。舞蹈 MV 的 `keyframe_shots` / `pose_reference_shots` 只从这种真实静帧中选，绝不用线稿替代关键帧或姿态参考；有 `action_previsualization` 动作时刻时也走这一层，动作时刻不由单张线稿覆盖。动作时刻是否预演按 `action_previsualization.status` 显式三态记录（`required` / `not_required` / `unresolved`，后两者也必须有 `reason`），不设固定关键帧数量；`unresolved` 不得进入编译、构建或生成。
+- 确需真实静帧/动作预演时显式运行 `preview --source still --execute`，沿用原有静帧文本包、候选、拼版与自动登记流程：`WRITE_STILL_PROMPTS` 给出 draft 和 missing，按每个 packet 与导演的 still_design 写同名 UTF-8 `.txt`，`--execute` 自动生图、拼版、机器检查和登记；`--invalidate KEY` 局部返修，自动流程不等待人工确认，`approve` 仍只是可选的显式看图记录，不是生成或构建门禁。舞蹈 MV 的 `keyframe_shots` / `pose_reference_shots` 只从这种真实静帧中选，绝不用线稿替代关键帧或姿态参考；有 `action_previsualization` 动作时刻时也走这一层，动作时刻不由单张线稿覆盖。明确声明动作时刻或关键帧时，默认调用返回 `REQUIRE_STILL` 和对应 ID，由已授权的真实静帧流程承接。动作时刻是否预演按 `action_previsualization.status` 显式三态记录（`required` / `not_required` / `unresolved`，后两者也必须有 `reason`），不设固定关键帧数量；`unresolved` 不得进入编译、构建或生成。
 - 静帧流程的候选数、--moment、--workers、--max-new、OOM 重试与局部恢复规则保持不变；默认串行提交，实测有提速时才 `--workers 2`。机器检查失败按错误码局部修复重跑，复用未受影响静帧。
 
 **看片对账与职责分工**：分镜线稿与静帧不是交差或只供通过的凭证。看片时先问四件事：第一眼读到什么、和这一镜的导演功能是否一致；人物动作/表演/关系是否忠实于设计；相邻静帧之间是否有导演想要的状态或视觉推进；摄影位置/景别是否来自导演决策。诊断时按五类归因，不混为一谈：
@@ -105,12 +105,12 @@ IMAGE_GEN 不越权改导演设计，也不用随机重抽或堆提示词掩盖�
 ```text
 python scripts/h3av.py image --project P canvas
 python scripts/h3av.py image --project P apply-selection --selection SELECTION.json
-python scripts/h3av.py image --project P preview --execute --invalidate SEG01-shot03
+python scripts/h3av.py image --project P preview --source still --execute --invalidate SEG01-shot03
 ```
 
 - `canvas` 默认写到 `P/previews/storyboard/review/storyboard-canvas.html`，可用 `--out`、`--pack` 指定。HTML 中的图片路径相对该 HTML 所在地解析，移动 HTML 后重新生成。
 - `apply-selection` 只接受导出文件中 `decision=select|rework|keep` 的条目：`select` 校验候选文件名、渲染回执与图片哈希后更新对应 `preview-run.json` 的 `selected_candidate`；`rework` 把镜头键与备注写入 `P/previews/storyboard/review/rework.json`；`keep` 跳过。候选被删除、路径越界或哈希不符会报错，不修改回执。
-- 选完候选后重新运行 `preview --execute` 以拼版新板；标记返修的镜头按返回的 `rerender_hint` 将键传给 `preview --execute --invalidate KEY`（可重复）局部重渲、自动拼版并重新登记。局部返修不重置其他有效静帧，机器检查通过后自动更新回执，不等待人工确认；用户随时可查看新拼版，未提出修改时继续使用当前有效设计。`rework.json` 只是待返修记录，不参与机器检查或最终验收。
+- 选完候选后重新运行 `preview --source still --execute` 以拼版新板；标记返修的镜头按返回的 `rerender_hint` 将键传给 `preview --source still --execute --invalidate KEY`（可重复）局部重渲、自动拼版并重新登记。局部返修不重置其他有效静帧，机器检查通过后自动更新回执，不等待人工确认；用户随时可查看新拼版，未提出修改时继续使用当前有效设计。`rework.json` 只是待返修记录，不参与机器检查或最终验收。
 
 ## 局部恢复
 

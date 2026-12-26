@@ -131,7 +131,7 @@
       ],
       "input_refs": [
         "project.manifest.series",
-        "series.episodes"
+        "drama_plan.scenes", "task/common/series-bible.json"
       ],
       "emits": [
         "DRAMA_SERIES_EMPTY",

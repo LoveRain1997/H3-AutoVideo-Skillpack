@@ -23,10 +23,10 @@ description: Produce unified professional cinematic storyboard line art for orig
 
 | 资产 | 用途 | 权威 |
 |---|---|---|
-| `storyboard-plan.json` | 正式导演镜头计划：Shot、时间、动作、机位、剪辑 | 导演计划唯一权威 |
+| 短剧 `task/drama/drama-plan.json`、舞蹈/MV `task/storyboard.json` | 正式导演镜头计划：Shot、时间、动作、机位、剪辑 | 导演计划唯一权威 |
 | `source-frames/` | 翻拍原片真实抽帧，保留原始分辨率 | 翻拍摄影事实证据 |
 | `storyboard-lineart/` | 统一专业分镜线稿 | 审核表达；按 Shot 作为镜头/站位控制软参考，不替代原始帧或身份权威 |
-| `storyboard-index.json` | 线稿与 Shot、时间码、原始帧的对应关系 | 检索与对账索引 |
+| `task/storyboard-preview.json` | 已登记的线稿与 Shot 绑定，按 Shot 回查母稿时间码和翻拍依据 | 检索与对账索引 |
 
 原始抽帧必须保留；线稿只是原始抽帧或导演设计的可视化表达，不能替代原始帧，也不能覆盖导演计划。
 
@@ -64,7 +64,7 @@ description: Produce unified professional cinematic storyboard line art for orig
 
 1. **读取导演 Shot Timeline**：以导演母稿中的 Shot ID、时间码、动作、机位、景别、构图和剪辑为准，不新增计划外的镜头、人物、动作或道具。
 2. **显式识别输入模式**：`ORIGINAL` 或 `REMAKE`，不得把原创构思和翻拍事实混为一谈。
-3. **原创模式**：按导演已批准的设计和参考资产调用 [references/prompt.md](references/prompt.md) 绘制；不得自行重设计姿势、机位或场景。
+3. **原创模式**：遵守 [本地绘图与读图权限](../../IMAGE_GEN.md)，按导演设计和参考资产使用 [绘制提示词](references/prompt.md) 绘制；不得自行重设计姿势、机位或场景。
 4. **翻拍模式**：
    - 先完整分析连续视频，不以固定秒数抽帧了事。
    - 自动识别镜头切换点、动作起始、动作峰值、动作结束、摄影机运动变化、人物位置变化、构图变化。
@@ -73,7 +73,7 @@ description: Produce unified professional cinematic storyboard line art for orig
    - 运镜必须结合连续视频分析；单帧无法确认的运镜或动作轨迹标记待分析，不得猜测。
    - 不得直接把原片截图当最终分镜图，也不得让 AI 重新想象原片人物和动作。
 5. **统一标注**：每格保留 Shot ID、时间码、景别、摄影机位置、运镜方向、动作说明和镜头持续时间；翻拍额外标记源视频时间码，原创标记导演计划时间码。标注简短，不遮挡主体。
-6. **生成索引**：在 `storyboard-index.json` 记录每张线稿对应的 Shot、时间码、源帧和处理状态，保证可追溯、可重生成、可局部返修。
+6. **登记**：用 `LINEART-<shot_id>` 登记各镜正式线稿，拼版后从现有回执的 shots 查询绑定。翻拍源帧及时间码留在原有素材与导演计划中。
 7. **只读审核**：在只读无限画布按音乐/剧情时间轴展示全部 Shot 和关键帧；审核只查看与反馈，不改原始帧和导演计划。
 
 ## 翻拍摄影事实保留要求
@@ -114,7 +114,7 @@ description: Produce unified professional cinematic storyboard line art for orig
 
 - **第一层 专业分镜线稿（默认必需）**：本 Skill 的线稿是普通分镜审阅的正式默认产物；按 Shot 生成/登记后用 `h3av image --project P preview --source lineart --execute` 自动拼版、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，不等待人工确认，也不调用 Qwen/ComfyUI 写实静帧。
 - **第二层 真实画面锚点（按需）**：原视频抽帧、身份/场景参考、真实首尾帧、动作时刻静帧与舞蹈 `keyframe_shots` 才走 `preview --source still --execute`；线稿不冒充 hero still、关键帧或首尾帧。
-- **第三层 H3 视频输入（自动编译）**：线稿按 Shot 进入 `reference-map.json` 的 `camera_composition` 软参考槽，编译到实际 `<Picture N>` 后由提示词逐 Shot 声明用途，最终由 Tela `request_evidence` 核对确实进入输入。
+- **第三层 H3 视频输入（自动编译）**：导演按 Shot 将线稿声明到 `reference-map.json` 的 `camera_composition` 软参考槽，编译到实际 `<Picture N>` 后由提示词逐 Shot 声明用途，用 `storyboard.auto.picture_bindings` 对照编译槽位。编译记录不能证明已送入模型，实际请求另核对引擎执行证据。
 - 人工审核只作反馈，不阻断默认绑定与自动推进；用户提出修改时只返修受影响的线稿与对应镜头绑定。
 
 ## 当前接入状态

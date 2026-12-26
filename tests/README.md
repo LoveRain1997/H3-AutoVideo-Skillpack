@@ -44,6 +44,6 @@
 
 ## 新增测试
 
-1. 优先放到对应职责的 `test_<能力>.py`，复用 `tests/fixtures` 与最小临时工程，不复制一套复杂测试工程。
+1. 优先放到对应职责的 `test_<能力>.py`，复用 已有测试夹具 与最小临时工程，不复制一套复杂测试工程。
 2. 需要按类分层时在 `tests/test_layers.json` 增加 `test_xxx.py::ClassName`；整文件粒度直接写文件名。
 3. 不需要修改 CI 配置：CI 运行 `python scripts/h3av.py test --all`，并保留 manifest、知识仓库与快速单元检查。

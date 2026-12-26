@@ -16,6 +16,23 @@ class TestDramaState(unittest.TestCase):
         self.plan = json.loads((ROOT / "examples/drama/drama-plan.example.json").read_text(encoding="utf-8"))
         self.scene = self.plan["scenes"][0]
 
+    def test_cross_episode_continuity(self):
+        from drama_timeline import episode_jobs
+        a = {"episode_id": "EP01", "jobs": [{"job_id": "J01"}],
+             "ending_state": {"continuity": {"knows": False}}}
+        b = {"episode_id": "EP02", "jobs": [{"job_id": "J02"}],
+             "starting_state": {"continuity": {"knows": True}}}
+        with self.assertRaisesRegex(ValueError, "跨集状态冲突"):
+            episode_jobs({"scenes": [a, b]})
+        b["starting_state"]["continuity"]["knows"] = False
+        self.assertEqual(episode_jobs({"scenes": [a, b]}), {"EP01": ["J01"], "EP02": ["J02"]})
+
+    def test_multi_shot_job_is_rejected(self):
+        first, second, *_ = self.scene["jobs"]
+        first["scene_time_range"][1] = second["scene_time_range"][1]
+        first["shot_refs"] += second["shot_refs"]
+        self.assertTrue(any("拆分 Job" in err["message"] for err in timeline_errors(self.plan)))
+
     def test_example_state_and_clock(self):
         self.assertEqual(timeline_errors(self.plan), [])
         first, second = self.scene["jobs"][:2]

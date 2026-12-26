@@ -306,6 +306,7 @@ def _route_engine_for_new_project(template: str, engine: str = "auto") -> dict:
 def cmd_project_create(args):
     return create_project(args.dir, template=args.template, name=args.name, base_dir=args.projects_home,
                           force=args.force, no_register=args.no_register, scope=args.scope,
+                          episodes=getattr(args, "episodes", None),
                           engine=getattr(args, "engine", "auto"), accept_route=getattr(args, "accept_route", False),
                           report=lambda data, lines: emit(args, data, lines))
 
@@ -515,9 +516,12 @@ def _write_extra_model_paths(root: Path, pkg: dict) -> dict:
 
 
 def create_project(directory, *, template, name, scope, engine, report, base_dir=None,
-                   force=False, no_register=False, accept_route=False):
+                   force=False, no_register=False, accept_route=False, episodes=None):
     """新建工程骨架：建必需目录、写最小配置与 manifest、登记；共享脚本不复制进工程。"""
     template = str(template or "dance")
+    if episodes is not None and (template != "drama" or type(episodes) is not int or episodes < 1):
+        print("FAIL --episodes 仅用于短剧，集数须为正整数", file=sys.stderr)
+        return 2
     if template not in TEMPLATES:
         print(f"FAIL 未知模板 {template!r}（可选：{' / '.join(TEMPLATES)}）", file=sys.stderr)
         return 2
@@ -677,6 +681,7 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
             project_id = f"{datetime.now().strftime('%Y%m%d')}_{template}_{slug}_v01"
         write_json_atomic(manifest_path, {
             "manifest_version": 1,
+            **({"series": {"episode_count": episodes}} if episodes else {}),
             "entry_preparation_required": template in ("dance", "drama"),
             "delivery_scope": scope,
             "project_id": project_id,
@@ -918,8 +923,14 @@ def cmd_project_run(args) -> int:
             emit(args, {"path": str(root), "ok": False, "steps": results},
                  [f"FAIL {label} 退出码 {proc.returncode}（工程 {root}）"])
             return proc.returncode
-    emit(args, {"path": str(root), "ok": True, "steps": results},
-         [f"OK 工程跑完：{root}"])
+    report = {"path": str(root), "ok": True, "steps": results}
+    if any(step == "generate" for step, _ in plan):
+        report.update(delivery_verified=False, next_action="task advance",
+                      next_command=["task", "advance", str(root), "--json"])
+        message = f"生成命令已返回，尚未确认交付。请执行 task advance 核对运行与成片审核：{root}"
+    else:
+        message = f"OK 构建或预检结束：{root}"
+    emit(args, report, [message])
     return 0
 
 
@@ -2786,11 +2797,7 @@ def _drama_audio_probe(project):
 
 
 def _storyboard_probe(project):
-    """Extract storyboard packets and preview plan without authorizing image generation.
-
-    Drama and dance both probe the full visual storyboard; dance visual design is no
-    longer optional and keyframe_shots only selects which approved stills enter H3.
-    """
+    """Read the actual preview source and missing director shots without rendering."""
     project = Path(project)
     try:
         import storyboard_preview as sp
@@ -2814,7 +2821,13 @@ def _storyboard_probe(project):
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         return {"status": "NOT_RUN", "reason": f"approval check failed: {exc}"[:240]}
     if not blockers:
-        return {"status": "REGISTERED"}
+        receipt = sp.read_json(project / sp.APPROVED_PATH)
+        source = receipt.get("asset_kind") or (receipt.get("validation") or {}).get("asset_kind")
+        summary = {"status": "REGISTERED", "source": source or "legacy",
+                   "shot_count": len(receipt.get("shots") or [])}
+        if source == sp.LINEART_ASSET_KIND:
+            summary["picture_bindings"] = sp.lineart_bindings(project, preview_project, receipt["shots"])
+        return summary
     blocker_summary = [{"code": row.get("code"), "reason": str(row.get("reason") or "")[:220]}
                        for row in blockers[:3]]
     try:
@@ -2826,7 +2839,7 @@ def _storyboard_probe(project):
     summary = {
         "status": "ACTION_REQUIRED",
         "action": result.get("action"),
-        "source": result.get("source", "image_still"),
+        "source": result["source"],
         "draft": result.get("draft"),
         "stills": result.get("stills"),
         "shot_count": result.get("shot_count"),
@@ -2835,7 +2848,15 @@ def _storyboard_probe(project):
         "new_candidates_upper": result.get("new_candidates_upper"),
         "approval_blockers": blocker_summary,
     }
-    for key in ("reused", "shot_returns", "lineart", "pages", "canvas"):
+    if result["action"] in ("REPAIR_LINEART", "READY_LINEART"):
+        summary["guide"] = "skills/storyboard-lineart/SKILL.md"
+        summary["next"] = ('按导演计划核对前后镜视线、轴线、站位、遮挡和动作承接，补画缺镜并登记 '
+                           'assets add P --file <线稿> --kind storyboard_lineart --id LINEART-<shot_id>'
+                           if result["action"] == "REPAIR_LINEART" else
+                           'image --project P preview --source lineart --execute')
+    elif result["action"] == "REQUIRE_STILL":
+        summary["next"] = "image --project P preview --source still"
+    for key in ("reused", "shot_returns", "picture_bindings", "pages", "canvas", "action_moments", "keyframe_shots"):
         if result.get(key) is not None:
             summary[key] = result[key]
     if plan:
@@ -3187,6 +3208,9 @@ def _advance_result(doc, details):
     if action == "REPAIR":
         if any(i.get("mechanical") for i in issues):
             reason = "INTERNAL_ERROR"
+        elif (((doc.get("storyboard") or {}).get("auto") or {}).get("action") == "REPAIR_LINEART"
+              and any(str(i.get("code", "")).startswith("E_STORYBOARD_") for i in issues)):
+            reason = "NEEDS_CREATIVE_DESIGN"
         elif issues and all(str(i.get("repair_class") or "") == "requires_dependency" for i in issues):
             reason = "NEEDS_DEPENDENCY"
         elif stage == "prompts" and any(
@@ -3417,11 +3441,11 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             return dict(doc, action="REPAIR", issues=[issue, *getattr(exc, "issues", [])])
     if route in ("drama", "dance"):
         doc["storyboard"] = {
-            "command": f'{command} storyboard --project {qproject} --out "{project / "review/board"}"',
-            "mode": "local_generation",
+            "command": f'{command} image --project {qproject} preview --source auto',
+            "mode": "director_plan",
             "preview": "read_only_canvas",
             "await_confirmation": False,
-            "auto_still_packets": True,
+            "default_source": "storyboard_lineart",
         }
     if route == "drama":
         doc["audio_direction"] = {
@@ -3577,7 +3601,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             break
 
     if (route in ("drama", "dance") and write and not plan and scope == "generate"
-            and stage in ("build", "preflight") and (project / "project.json").is_file()):
+            and stage in ("design", "prompts", "build", "preflight", "generate")
+            and ((project / "project.json").is_file() or
+                 (project / ("task/storyboard.json" if route == "dance" else "task/drama/drama-plan.json")).is_file())):
         doc["storyboard"]["auto"] = _storyboard_probe(project)
     if (not plan and not game and route in ("dance", "drama")
             and stage in ("design", "prompts", "build", "preflight", "generate")):
@@ -3936,6 +3962,7 @@ def build_parser() -> argparse.ArgumentParser:
     pcr.add_argument("dir", nargs="?", help="目标目录（省略则用默认父目录 + --name）")
     pcr.add_argument("--name", help="工程名（默认取目录名）")
     pcr.add_argument("--template", default="dance", choices=TEMPLATES, help="工程模板")
+    pcr.add_argument("--episodes", type=int, help="多集短剧总集数，共用一份母稿和资产")
     pcr.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"),
                      default="prompts", help="交付范围；默认提示词，不授予生成权限")
     pcr.add_argument("--engine", default="auto", choices=("auto", "comfyui", "tela"),

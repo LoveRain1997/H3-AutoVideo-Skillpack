@@ -559,7 +559,7 @@ def _plan_runtime_refs(root, job_id):
     return out
 
 
-def plan_preview_project(root):
+def plan_preview_project(root, *, mode=None):
     """Build a preview-only project view directly from the director plan.
 
     Storyboard design is upstream of compiled H3 prompts and final Job scenes:
@@ -580,7 +580,7 @@ def plan_preview_project(root):
     # Plan-only packets use task/reference-map.json declaration order. A later
     # build may derive task/reference-resolution.json for H3; that engineering
     # derivative must not change an already-approved storyboard's packet refs.
-    if sb_path.is_file():
+    if mode != "drama" and sb_path.is_file():
         board = _load_optional_json(sb_path)
         if not isinstance(board, dict):
             raise ValueError("task/storyboard.json must be a JSON object")
@@ -608,7 +608,7 @@ def plan_preview_project(root):
         project["mode"] = "dance"
         project["scenes"] = scenes
         return project
-    if drama_path.is_file():
+    if mode != "dance" and drama_path.is_file():
         plan = _load_optional_json(drama_path)
         if not isinstance(plan, dict):
             raise ValueError("task/drama/drama-plan.json must be a JSON object")
@@ -663,12 +663,16 @@ def plan_preview_project(root):
 
 
 def load_preview_project(root):
-    """Compiled project.json when it exists, otherwise the director-plan preview view."""
+    """A newly scaffolded project.json has no compiled Jobs. Read its route's plan."""
     path = Path(root) / "project.json"
     if path.is_file():
         project = read_json(path)
         if not isinstance(project, dict):
             raise ValueError("project.json must be a JSON object")
+        mode = project.get("mode")
+        plan = {"dance": "task/storyboard.json", "drama": "task/drama/drama-plan.json"}.get(mode)
+        if not project.get("scenes") and plan and (Path(root) / plan).is_file():
+            return plan_preview_project(root, mode=mode)
         return project
     return plan_preview_project(root)
 
@@ -1017,7 +1021,7 @@ def _strip_action_ref_clauses(text):
 
 def _storyboard_segment(root, project, scene):
     """Job-local Shot timeline view for this Scene, if storyboard.json exists."""
-    if root is None:
+    if root is None or project.get("mode") == "drama":
         return None
     seg, job = _dance_scene_job(root, project, scene)
     return _dance_job_view(seg, job) if seg is not None else None
@@ -1045,8 +1049,14 @@ def _storyboard_shot_numbers(root, project, scene):
     return numbers
 
 
-def _scene_shot_numbers(root, project, scene):
+def _scene_shot_numbers(root, project, scene, *, framing=False):
     """Planned Shot numbers: director storyboard, plan preview view, then prompt fallback."""
+    # A framing board covers the whole director plan. Explicit real-still
+    # packets address the actual compiled prompt blocks (including split Jobs).
+    if framing and root is not None and project.get("mode") == "drama":
+        part = _drama_plan_part(root, scene, 1, "entry")
+        if part:
+            return list(range(1, len(part["shot_order"]) + 1))
     known = _storyboard_shot_numbers(root, project, scene)
     if known is not None:
         return known
@@ -1114,6 +1124,11 @@ def content_fingerprint(root, project, scene, number, moment="entry", *, plan_on
     shot = shots.get(number)
     if shot is None:
         shot = _director_shot_block(root, project, scene, number)
+    if shot is None and plan_only and prompt.strip():
+        # Legacy projects without a director timeline have only the authored prompt.
+        fields, shots = shot_blocks(prompt)
+        shot = shots.get(number)
+        plan_only = False
     if shot is None:
         raise ValueError(f"{scene['id']}: no Shot {number}")
     refs = ref_paths(root, project, scene)
@@ -1241,11 +1256,11 @@ def packet(root, project, scene, number, moment="entry", *, preview_key=None):
     return result
 
 
-def _base_items(project, root):
+def _base_items(project, root, *, framing=False):
     """Action moments plus one shot-level placeholder per plain Shot (no moment choice yet)."""
     rows = []
     for scene in project.get("scenes") or []:
-        numbers = _scene_shot_numbers(root, project, scene)
+        numbers = _scene_shot_numbers(root, project, scene, framing=framing)
         if numbers is None:
             raise ValueError(f"{scene.get('id')}: no planned shots; provide a director plan or prompt")
         for n in numbers:
@@ -1362,7 +1377,7 @@ def expected_items(project, root=None, moment_plan=None, default_moment=None, si
     Shot-level row shape.
     """
     rows = []
-    base_rows = _base_items(project, root)
+    base_rows = _base_items(project, root, framing=single_moment)
     auto_plan = None
     if not single_moment and root is not None and moment_plan is None:
         auto_plan = _auto_moment_plan(Path(root).resolve(), project, default_moment or "hero")
@@ -1383,6 +1398,13 @@ def expected_items(project, root=None, moment_plan=None, default_moment=None, si
             rows.append({"job": row["job"], "shot": row["shot"], "moment": moment,
                          "key": key, "base_key": base, "action_moment": None})
     return rows
+
+
+def preview_items(root, project, manifest):
+    """Lineart covers framing once per Shot, even if runtime refs need two moments."""
+    lineart = isinstance(manifest, dict) and manifest.get("asset_kind") == LINEART_ASSET_KIND
+    return expected_items(project, root=root, single_moment=lineart,
+                          default_moment="entry" if lineart else None)
 
 
 def _lineart_asset_map(root):
@@ -1426,20 +1448,50 @@ def _lineart_asset_path(root, value):
     return path
 
 
-def _lineart_candidate(assets, shot_id):
-    exact = assets.get(f"LINEART-{shot_id}")
-    if exact:
-        return exact
-    matches = [a for a in assets.values()
-               if Path(str(a.get("path") or "")).stem == shot_id
-               or str(a.get("asset_id") or "").endswith(f"LINEART-{shot_id}")]
-    return matches[0] if len(matches) == 1 else None
+def lineart_bindings(root, project, rows):
+    """Expose compiled Picture authority separately from preview coverage. No inference."""
+    rel = (project.get("reference_resolution") or {}).get("file")
+    if not rel:
+        return {"status": "NOT_COMPILED", "next": "按 Job 在 task/reference-map.json 声明 camera_composition 软参考"}
+    path = (Path(root) / rel).resolve()
+    if not path.is_relative_to(Path(root).resolve()) or not path.is_file():
+        return {"status": "UNAVAILABLE", "file": rel}
+    resolution = _load_optional_json(path)
+    if not isinstance(resolution, dict) or not isinstance(resolution.get("segments"), dict):
+        return {"status": "UNAVAILABLE", "file": rel}
+    segments = resolution["segments"]
+    bindings = []
+    for row in rows:
+        refs = (segments.get(row["job"]) or {}).get("references") or []
+        matches = [ref for ref in refs if ref.get("file") == row["image"] and
+                   ref.get("asset_id") in (None, "", row["asset_id"])]
+        ref = matches[0] if len(matches) == 1 else {}
+        roles = {ref.get("role"), *(ref.get("roles") or [])}
+        bound = (LINEART_SHOT_REF_ROLE in roles and bool(ref.get("picture_label"))
+                 and ref.get("file_sha256") in (None, row["sha256"])
+                 and not ref.get("keyframe_control") and "pose_structure" not in roles)
+        bindings.append({"job": row["job"], "shot_id": row["shot_id"],
+                         "picture": ref.get("picture_label"), "role": ref.get("role"),
+                         "status": "COMPILED" if bound else "CHECK_REFERENCE_MAP"})
+    return {"status": "CHECK_REFERENCE_MAP" if any(b["status"] != "COMPILED" for b in bindings)
+            else "COMPILED", "shots": bindings}
+
+
+def _lineart_rework(root):
+    """Only an explicit canvas request for this exact drawing returns it to design."""
+    path = Path(root) / "previews/storyboard/review/rework.json"
+    if not path.is_file():
+        return {}
+    doc = read_json(path)
+    return {(r["shot_id"], r["sha256"]): r.get("note") or "请按画布意见返修"
+            for r in doc.get("items", []) if r.get("shot_id") and r.get("sha256")}
 
 
 def _lineart_plan_rows(root, project):
     """Every planned Shot mapped to its registered LINEART-<shot_id> asset, in editorial order."""
     root = Path(root).resolve()
     assets = _lineart_asset_map(root)
+    rework = _lineart_rework(root)
     rows, missing = [], []
     for item in expected_items(project, root=root, single_moment=True, default_moment="entry"):
         if item.get("action_moment") is not None:
@@ -1451,7 +1503,7 @@ def _lineart_plan_rows(root, project):
             missing.append({"key": item["key"], "reason": f"unknown Job {item['job']}"})
             continue
         shot_id = _planned_lineart_shot_id(root, project, scene, item["shot"])
-        asset = _lineart_candidate(assets, shot_id)
+        asset = assets.get(f"LINEART-{shot_id}")
         if not asset:
             missing.append({"key": item["key"], "shot_id": shot_id,
                             "reason": f"missing registered storyboard_lineart asset LINEART-{shot_id}"})
@@ -1462,6 +1514,10 @@ def _lineart_plan_rows(root, project):
             w, h = image_size(image)
         except (OSError, ValueError) as exc:
             missing.append({"key": item["key"], "shot_id": shot_id, "reason": str(exc)})
+            continue
+        if (shot_id, digest) in rework:
+            missing.append({"key": item["key"], "shot_id": shot_id, "reason": "canvas_rework",
+                            "note": rework[shot_id, digest]})
             continue
         if asset.get("sha256") != digest:
             missing.append({"key": item["key"], "shot_id": shot_id,
@@ -1482,26 +1538,6 @@ def _lineart_plan_rows(root, project):
             "width": w, "height": h,
         })
     return rows, missing
-
-
-def lineart_available(root, project):
-    """Auto-select lineart when registered lineart assets exist for the current plan."""
-    try:
-        expected = expected_items(project, root=Path(root), single_moment=True, default_moment="entry")
-    except (ValueError, KeyError, TypeError):
-        return False
-    if not expected or any(r.get("action_moment") is not None for r in expected):
-        return False
-    assets = _lineart_asset_map(Path(root))
-    if not assets:
-        return False
-    for item in expected:
-        scene = next((s for s in project.get("scenes") or [] if s.get("id") == item["job"]), None)
-        if scene is None:
-            continue
-        if _lineart_candidate(assets, _planned_lineart_shot_id(Path(root), project, scene, item["shot"])):
-            return True
-    return False
 
 
 def compile_image_prompt(text, count):
@@ -2928,7 +2964,7 @@ def validate_manifest(root, doc, project=None, require_review=False):
                 "project.json execution config changed after storyboard preview; re-run preview "
                 "--execute or pack (unchanged stills are reused) to auto-register the current preview")
     try:
-        expected_all = expected_items(project, root=root)
+        expected_all = preview_items(root, project, doc)
     except (ValueError, KeyError, TypeError) as exc:
         add("E_STORYBOARD_PREVIEW_INVALID", f"cannot enumerate expected shots: {exc}")
         expected_all = []
@@ -2953,13 +2989,15 @@ def validate_manifest(root, doc, project=None, require_review=False):
     found = []
     rows_by_key = {}
     lineart_assets = _lineart_asset_map(root) if lineart_manifest else {}
+    rework = _lineart_rework(root) if lineart_manifest else {}
     for item in shots:
         if not isinstance(item, dict):
             add("E_STORYBOARD_PREVIEW_INVALID", "shot entry is not an object")
             continue
         try:
-            key = item.get("key") or _planned_key(root, project, item.get("job"), item.get("shot"),
-                                                   item.get("moment"))
+            key = (_key(item.get("job"), item.get("shot")) if lineart_manifest else
+                   item.get("key") or _planned_key(root, project, item.get("job"), item.get("shot"),
+                                                   item.get("moment")))
         except (ValueError, TypeError) as exc:
             add("E_STORYBOARD_PREVIEW_INVALID", f"invalid shot key: {exc}")
             continue
@@ -2968,6 +3006,8 @@ def validate_manifest(root, doc, project=None, require_review=False):
         found.append(key)
         rows_by_key[key] = item
         if lineart_manifest:
+            if (str(item.get("shot_id")), str(item.get("sha256"))) in rework:
+                add("E_STORYBOARD_LINEART_REWORK", f"{key}: 画布已提出返修，回到导演计划核对并更新线稿")
             asset_id = item.get("asset_id")
             asset = lineart_assets.get(str(asset_id)) if asset_id else None
             if asset is None:
@@ -3255,9 +3295,9 @@ def approved_errors(root):
     path = root / APPROVED_PATH
     if not path.is_file():
         return [{"code": "E_STORYBOARD_PREVIEW_MISSING",
-                 "reason": "build/generate requires task/storyboard-preview.json covering every planned Shot "
-                           "(or declared action moment); run image preview --execute (or pack) to compose "
-                           "pages, pass machine checks and auto-register the receipt"}]
+                 "reason": "缺 task/storyboard-preview.json。image --project P preview --source auto "
+                           "列出缺稿镜头；普通分镜登记专业线稿后加 --execute 拼版。"
+                           "显式动作时刻/真实关键帧另走 --source still。"}]
     if not path.resolve().is_relative_to(root):
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": "storyboard receipt escapes project"}]
     try:
@@ -4336,6 +4376,8 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
     if not 1 <= int(per_page) <= MAX_ACTION_PANELS:
         raise ValueError(f"--per-page must be 1..{MAX_ACTION_PANELS}")
     rows, missing = _lineart_plan_rows(root, project)
+    if not rows and not missing:
+        raise ValueError("No planned storyboard shots; complete the director plan first")
     summary = {
         "source": LINEART_ASSET_KIND,
         "shot_count": len(rows) + len(missing),
@@ -4344,6 +4386,13 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
                      "asset_id": r["asset_id"], "file": r["image"], "sha256": r["sha256"],
                      "width": r.get("width"), "height": r.get("height")} for r in rows],
     }
+    if rows:
+        summary["picture_bindings"] = lineart_bindings(root, project, rows)
+    if project.get("mode") == "drama":
+        from drama_timeline import project_review_targets
+        targets = project_review_targets(root)
+        if targets:
+            summary["shot_returns"] = targets["shot_returns"]
     if missing:
         return dict(summary, action="REPAIR_LINEART", generated=False, missing=missing,
                     note="Generate or register the missing storyboard_lineart assets "
@@ -4359,15 +4408,21 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
     target = home / ("board-" + identity)
     manifest_path = target / "pack.json"
     generated = False
-    if target.exists():
-        if target.is_symlink() or not manifest_path.is_file() or validate_manifest(
+    if not target.resolve().is_relative_to(root) or target.is_symlink():
+        raise ValueError("Lineart output outside project or symlinked board")
+    if target.exists() and manifest_path.exists():
+        if not manifest_path.is_file() or validate_manifest(
                 root, read_json(manifest_path), project=project):
             raise ValueError(f"Invalid existing lineart board: {target}. Remove it or use a new project revision.")
         # Auto-recovery: restore a missing/stale gate receipt from the valid board.
         register_checked_preview(root, manifest_path, project=project)
     else:
         home.mkdir(parents=True, exist_ok=True)
-        target.mkdir(parents=True, exist_ok=False)
+        # An interrupted compose has no pack.json. Only resume our own generated pages.
+        target.mkdir(parents=True, exist_ok=True)
+        if any(p.is_symlink() or not p.is_file() or not re.fullmatch(r"lineart-board-\d+\.png", p.name)
+               for p in target.iterdir()):
+            raise ValueError(f"Unexpected files in incomplete lineart board: {target}")
         pages = []
         for start in range(0, len(rows), int(per_page)):
             chunk = rows[start:start + int(per_page)]
@@ -4392,7 +4447,7 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
         issues = validate_manifest(root, manifest, project=project)
         if issues:
             raise ValueError("; ".join(f"{i['code']}: {i['reason']}" for i in issues[:6]))
-        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        _atomic_write_json(manifest_path, manifest)
         register_checked_preview(root, manifest_path, project=project)
         generated = True
     canvas = root / "previews" / "storyboard" / "review" / "storyboard-canvas.html"
@@ -4403,6 +4458,9 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         canvas_result = {"status": "NOT_RUN", "reason": str(exc)[:240]}
     board = read_json(manifest_path)
+    if canvas_result.get("status") != "READY":
+        return dict(summary, action="REPAIR_CANVAS", generated=generated, pack=str(manifest_path),
+                    receipt=str(root / APPROVED_PATH), reason=canvas_result.get("reason"))
     return dict(summary, action="READY", generated=generated, pack=str(manifest_path),
                 receipt=str(root / APPROVED_PATH), board=str(target),
                 pages=[p["file"] for p in board.get("pages") or []],
@@ -4412,27 +4470,33 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
 def preview_stage(root, project=None, *, execute=False, selections=None, count=None, per_page=9,
                   max_new=None, release_idle=False, workers=1,
                   seed=336, continuity_board=False, moment=None, invalidate=None,
-                  source="still"):
+                  source="auto"):
     """Prepare all current stills, resume rendering, auto-pack and auto-register machine checks.
 
     ``moment``: None/"auto" plans each still's moment from declared runtime_refs
     dependencies (default hero; source Job entry/exit where a later Job consumes it).
     ``source``: "still" keeps the on-demand real still/keyframe preview flow; "lineart"
     composes registered professional storyboard lineart into the formal preview receipt
-    without generating any Qwen/ComfyUI still; "auto" selects lineart when registered
-    lineart assets exist for the current plan, otherwise falls back to still.
+    without generating any Qwen/ComfyUI still. "auto" requests missing drawings;
+    action moments and keyframes require an explicit still request.
     Unattended: no human confirmation is required. The returned receipt is
     viewable immediately in the canvas and remains valid for generation.
     """
     root = Path(root).resolve()
     if project is None:
         project = load_preview_project(root)
-    source = source or "still"
+    source = source or "auto"
     if source not in ("auto", "lineart", "still"):
         raise ValueError("--source must be auto, lineart or still")
-    if source == "auto":
-        source = "lineart" if lineart_available(root, project) else "still"
-    if source == "lineart":
+    if source != "still":
+        # Never infer permission to render from missing assets or a stale preview.
+        keyframes = dance_keyframe_shots(root) if project.get("mode") == "dance" else []
+        moments = [m["id"] for scene in project.get("scenes") or [] for m in action_moments(scene)]
+        if keyframes or moments:
+            return {"action": "REQUIRE_STILL", "source": "image_still", "generated": False,
+                    "stills": 0, "action_moments": moments, "keyframe_shots": keyframes,
+                    "note": "Declared action moments/keyframes need preview --source still; "
+                            "lineart cannot replace them. No images requested."}
         return lineart_stage(root, project, execute=execute, per_page=per_page)
     if count is not None and not 1 <= count <= 8:
         raise ValueError("--count must be 1..8")
@@ -4475,7 +4539,7 @@ def preview_stage(root, project=None, *, execute=False, selections=None, count=N
             raise ValueError(f"Generated draft changed: {draft}. Restore original packets before resuming.")
     prompts = [(draft / name).with_suffix(".txt") for name, _ in rows]
     missing = [f.name for f in prompts if not f.is_file() or not f.read_text(encoding="utf-8-sig").strip()]
-    result = {"draft": str(draft), "stills": len(rows), "missing": missing}
+    result = {"source": "image_still", "draft": str(draft), "stills": len(rows), "missing": missing}
     if moment_plan is not None:
         result["moment_plan"] = moment_plan
     if project.get("mode") == "drama":
@@ -4621,7 +4685,7 @@ def main(argv=None):
     stage = sub.add_parser("preview", help="准备全部预演包；默认自动优先专业分镜线稿，--execute 自动拼版、机器检查并登记（无需人工确认）")
     stage.add_argument("--execute", action="store_true", help="按任务授权执行本机预演、自动拼版与自动登记，无需等待额外人工确认")
     stage.add_argument("--source", choices=("auto", "lineart", "still"), default="auto",
-                       help="auto: 有已登记专业分镜线稿时走线稿主流程，否则回退真实静帧；lineart: 只用线稿，缺稿返回 REPAIR_LINEART；still: 按需真实静帧/动作预演")
+                       help="auto/lineart: 普通分镜只用专业线稿，缺稿返回 REPAIR_LINEART；still: 显式请求真实静帧/动作预演")
     stage.add_argument("--seed", type=int, default=336)
     stage.add_argument("--moment", choices=("auto", "entry", "hero", "exit"), default="auto",
                        help="auto (default): derive per-still moments from runtime_refs dependencies; "
@@ -4659,7 +4723,7 @@ def main(argv=None):
             return 2
         print(json.dumps(result, ensure_ascii=False))
         return 2 if result["action"] in ("CHECK_IMAGE_BUDGET", "REPAIR_EXECUTION_INPUTS",
-                                         "REPAIR_LINEART") else 0
+                                         "REPAIR_LINEART", "REQUIRE_STILL", "REPAIR_CANVAS") else 0
     project = load_preview_project(root)
     if project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
         p.error("This preview recipe supports dance, drama, motion_transfer and galgame")

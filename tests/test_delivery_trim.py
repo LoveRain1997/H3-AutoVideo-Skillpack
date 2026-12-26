@@ -1,3 +1,5 @@
+import json
+from unittest.mock import patch
 import shutil
 import subprocess
 import sys
@@ -29,6 +31,43 @@ def _cfg(ids, gen_frames=10, keep_frames=8, fps=24):
 
 
 class DeliveryTrimPlanTests(unittest.TestCase):
+    def test_drama_rejects_trim_bypass(self):
+        with self.assertRaises(gbc.GenError):
+            gbc.apply_time_budget({"mode": "drama", "postprocess": {"trim_to_target": False}},
+                                  [{"id": "J01", "seconds": 20}], {}, [])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires ffmpeg")
+    def test_episode_frames_and_review_binding(self):
+        import review_receipt as rr
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runner, "BASE", Path(tmp).resolve()):
+            root = runner.BASE
+            master = root / "merged.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=24:d=40",
+                            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=40",
+                            "-c:v", "libx264", "-c:a", "aac", str(master)], check=True)
+            groups = {"EP01": ["J01", "J02", "J03"], "EP02": ["J04", "J05", "J06"]}
+            scenes = [{"id": jid, "seconds": sec} for jobs in groups.values()
+                      for jid, sec in zip(jobs, [6, 7, 7])]
+            cfg = {"mode": "drama", "scenes": scenes}
+            gbc.apply_time_budget(cfg, scenes, {}, [])
+            rows = runner.export_episodes(master, groups, cfg)
+            self.assertEqual([x["start_frame"] for x in rows], [0, 480])
+            for row in rows:
+                self.assertEqual(runner.tela_probe_video(root / row["file"]), (24, 480, True))
+            (root / "task/drama").mkdir(parents=True)
+            plan = {"scenes": [{"episode_id": eid, "jobs": [{"job_id": j} for j in jobs],
+                                "starting_state": {"continuity": {"prop": "cup"}},
+                                "ending_state": {"continuity": {"prop": "cup"}}} for eid, jobs in groups.items()]}
+            (root / "task/drama/drama-plan.json").write_text(json.dumps(plan))
+            delivery = {"scope": "full", "status": "merged", "file": master.name,
+                        "sha256": runner.sha256_file(master), "episodes": rows}
+            (root / "task/last-run.json").write_text(json.dumps({"delivery": delivery}))
+            def check(files):
+                rr.write_receipt(root, reviewer="fixture", artifacts=files)
+                return rr.delivery_review_errors(root, rr.inspect_review_state(root))
+            self.assertEqual(len(check([master.name])), 2)
+            self.assertEqual(check([master.name] + [row["file"] for row in rows]), [])
+
     def test_plan_keeps_per_segment_frames(self):
         scenes = [{"id": "S01"}, {"id": "S02"}, {"id": "S03"}]
         plan = runner.delivery_trim_plan(_cfg(["S01", "S02", "S03"]), scenes)

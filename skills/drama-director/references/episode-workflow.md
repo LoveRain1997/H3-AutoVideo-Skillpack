@@ -5,6 +5,14 @@
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
 
+## 分集交付
+
+建项传 `--episodes N` 自动写入 project.manifest.json 的 series.episode_count，可用 episode_range 指定全剧内的连续范围。task/common/series-bible.json 统一人物关系、服装版本、场景布局与道具来源。全剧共享一个 task/drama/drama-plan.json，各 Scene 写 episode_id（EP01、EP02…），Scene 和 Job 编号全剧唯一。相邻集用上集末场 ending_state.continuity 与下集首场 starting_state.continuity 对账，按角色记录知情、位置、姿态、手部、视线、衣饰、伤情和道具归属。确有跳时或状态变化，在后者所属 starting_state 写 discontinuity_reason。镜内动态沿用 blocking.state_timeline。
+
+分镜预演对照首、中、尾的站位、手部、视线与道具，缺关键瞬间时补预演。调整母稿后重新执行 task advance，核对变化的能力决策并重新提交，禁止手改摘要、派生配置或关闭尾音保护。全量生成按保留帧边界导出 output/EP01.mp4 等分集，局部运行只出预览。
+
+在工程根执行 h3av film-review output/merged.mp4 --project . --route drama --export-visual-evidence，使用实际交付文件名。独立评审逐镜查看 1fps 联系表，回放切点、台词尾音和跨集开场，对照设计检查身份、轴线和动作。受影响的 Job 修正后重新合成。确认总片和每集均通过才用 review write 逐项传 --artifact，登记真实验收结论。最后执行 task advance，只有最终检查通过才交付。
+
 ## 阶段执行卡
 
 先核对完整原剧情、人物资产和改编边界，再读全剧设计与验收规则。把人物意图、台词、反应与摄影调度落入 task/drama/drama-plan.json，按 Job 时间轴复核后交给 `task advance` 自动检查。
@@ -82,7 +90,7 @@ python scripts/h3av.py task advance . --json
   → H3 提示词（读取计划与上下文即可，无批准前置）
 ```
 
-- 四个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成单元（Generation Unit）/ 生成任务（Job）**。一个 Job 可以承载一个或多个真实镜头（`shot_refs`）；同一 Shot 也可以跨多个 Job/窗口映射为多个生成单元（可选 `generation_units` 声明镜头内动作阶段），但 Shot id 与 Scene 时钟不变；时长上限来自已锁定引擎的真实能力（ComfyUI 单 Job 15 秒；Tela `single_pass` 约 27.125 秒，`windowed_long_video` 单 Job 可任意长，当前工程防呆上限 600 秒），不是艺术规则。
+- 四个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成单元（Generation Unit）/ 生成任务（Job）**。一个短剧 Job 只承载一个真实镜头（`shot_refs`）；同一 Shot 也可以跨多个 Job/窗口映射为多个生成单元（可选 `generation_units` 声明镜头内动作阶段），但 Shot id 与 Scene 时钟不变；时长上限来自已锁定引擎的真实能力（ComfyUI 单 Job 15 秒；Tela `single_pass` 约 27.125 秒，`windowed_long_video` 单 Job 可任意长，当前工程防呆上限 600 秒），不是艺术规则。
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
 - **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
 - **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。

@@ -2601,12 +2601,41 @@ def delivery_trim_plan(cfg, scenes):
             "source_frames": gen_total, "segments": parts}
 
 
-def _trim_video_to_frames(src: Path, out: Path, frames: int, fps: int) -> Path:
+def export_episodes(master, groups, cfg):
+    """Split the final master after subtitles/upscaling, on the retained frame clock."""
+    ids = [jid for jobs in groups.values() for jid in jobs]
+    if ids != [sc["id"] for sc in cfg["scenes"]]:
+        fail("分集顺序与实际生成任务不一致")
+    fps, total, _ = tela_probe_video(master)
+    budgets = cfg["postprocess"]["segments"]
+    lengths = {}
+    for eid, jobs in groups.items():
+        if any(budgets[j]["generation_fps"] != fps for j in jobs):
+            fail("分集帧率与交付预算不符")
+        lengths[eid] = sum(budgets[j]["trim_frames"] for j in jobs)
+    if sum(lengths.values()) != total:
+        fail("分集交付帧数与全片不符")
+    rows = []
+    start = 0
+    for eid, frames in lengths.items():
+        rel = f"output/{eid}.mp4"
+        out = BASE / rel
+        if out.resolve() != BASE.resolve() / rel or out.resolve() == master.resolve():
+            fail("分集路径重定向或与全片冲突")
+        _trim_video_to_frames(master, out, frames, fps, start=start)
+        rows.append({"episode_id": eid, "file": rel, "sha256": sha256_file(out),
+                     "start_frame": start, "frames": frames, "fps": fps, "jobs": groups[eid]})
+        start += frames
+    return rows
+
+
+def _trim_video_to_frames(src: Path, out: Path, frames: int, fps: int, *, start=0) -> Path:
     src = Path(src)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     seconds = frames / fps
-    args = ["ffmpeg", "-v", "error", "-y", "-i", str(src),
+    seek = ["-ss", f"{start / fps:.9f}"] if start else []
+    args = ["ffmpeg", "-v", "error", "-y", *seek, "-i", str(src),
             "-map", "0:v:0", "-map", "0:a:0?",
             "-frames:v", str(frames), "-t", f"{seconds:.6f}",
             "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
@@ -2675,7 +2704,7 @@ def _guard_delivery_audio_cut(src: Path, cut_seconds: float, label: str) -> None
         fail(
             f"交付裁切会切断仍在持续的语音：{label} 裁点 {cut_seconds:.3f}s 前 300ms "
             f"RMS {activity['tail_db']:.1f}dB（全段中位 {activity['baseline_db']:.1f}dB）。"
-            "请重新分配该段时长、前移/拆分台词，或关闭 trim_to_target；不得静默裁掉尾音。"
+            "请重新分配该段时长、前移/拆分台词，重新构建并复核有效尾帧；不得静默裁掉尾音。"
         )
 
 
@@ -6404,6 +6433,12 @@ def main():
     rr_digest = None
     _rr_path = None
     plan_snapshot = confirmation_plan_snapshot(mode)
+    groups = {}
+    if mode == "drama" and plan_snapshot[1]:
+        from drama_timeline import episode_jobs
+        groups = episode_jobs(load_json(plan_snapshot[0]))
+        if (cfg.get("postprocess") or {}).get("trim_to_target") is not True:
+            fail("短剧缺目标帧裁切预算，请从母稿重新构建")
     _rr = (cfg.get("reference_resolution") or {}).get("file")
     if _rr:
         _rr_path = Path(_rr) if Path(_rr).is_absolute() else BASE / _rr
@@ -7055,6 +7090,9 @@ def main():
         last = load_json(receipt)
         if last.get("execution") != json.loads(json.dumps(plan, default=str)):
             fail("执行期间 last-run.json 已变化，拒绝签发交付记录")
+        if groups and last["delivery"]["scope"] == "full":
+            check_execution_snapshot(*plan_snapshot[:2])
+            last["delivery"]["episodes"] = export_episodes(final_path, groups, cfg)
         last["delivery"].update(run_id=run_id, status="merged", file=merged_rel, sha256=sha256_file(final_path))
         _atomic_write_text(receipt, json.dumps(last, ensure_ascii=False, indent=2))
     _task_update(state="completed", phase="done")
@@ -7063,7 +7101,7 @@ def main():
         log(f"局部运行结束，不能交付全片。预览：{merged_rel or '未合并'}。"
             "请清除段范围，按全段运行以复核指纹、复用有效段并重新合成。")
     else:
-        log("全部完成。")
+        log("生成结束。成片仍需 film-review 和 task advance 最终验收。")
     # R4：完成后关机——默认关；只在全部目标段成功 + 合并产物就绪后触发
     if runtime["shutdown"]["enabled"]:
         if not merged_ready:

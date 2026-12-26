@@ -27,6 +27,14 @@ def _rel(path, base):
 
 
 def _latest_pack(root):
+    receipt = sp._load_optional_json(root / sp.APPROVED_PATH)
+    if isinstance(receipt, dict):
+        source = receipt.get("source_pack") or {}
+        path = (root / source.get("file", "")).resolve()
+        if path.is_relative_to(root) and path.is_file() and sp.sha(path) == source.get("sha256"):
+            return path
+        if receipt.get("asset_kind") == sp.LINEART_ASSET_KIND:
+            return root / sp.APPROVED_PATH
     home = root / "previews/storyboard/production"
     packs = sorted(home.glob("board-*/pack.json"), key=lambda p: p.stat().st_mtime)
     return packs[-1] if packs else None
@@ -51,34 +59,40 @@ def _badge(map_row, approved, packed, has_image):
 def build_canvas_data(root, project=None, pack=None, html_dir=None):
     root = Path(root).resolve()
     asset_base = Path(html_dir).resolve() if html_dir else (root / "previews/storyboard/review")
-    project = project if isinstance(project, dict) else sp.read_json(root / "project.json")
+    project = project if isinstance(project, dict) else sp.load_preview_project(root)
     if not isinstance(project, dict):
         raise ValueError("project.json 不可读")
-    expected = sp.expected_items(project, root=root)
-    if not expected:
-        raise ValueError("project.json 没有可预演镜头")
     try:
         import director_map
         mapped = director_map.build_director_map(root, project)
     except (OSError, ValueError, TypeError, KeyError):
         mapped = {"jobs": [], "shots": [], "issues": []}
-    map_shots = {_map_key(r["job_id"], r["local_shot"]): r for r in mapped.get("shots") or []}
+    map_shots = {_map_key(b["job_id"], b["local_shot"]): r
+                 for r in mapped.get("shots") or [] for b in r.get("job_bindings") or [r]
+                 if b.get("job_id") and b.get("local_shot")}
     map_jobs = {str(j["job_id"]): j for j in mapped.get("jobs") or []}
     pack_path = Path(pack).resolve() if pack else _latest_pack(root)
     pack_doc = sp.read_json(pack_path) if pack_path and pack_path.is_file() else None
     if not isinstance(pack_doc, dict):
         pack_doc = None
         pack_path = None
+    lineart = (pack_doc or {}).get("asset_kind") == sp.LINEART_ASSET_KIND
+    expected = sp.preview_items(root, project, pack_doc)
+    if not expected:
+        raise ValueError("没有可预演镜头")
     pack_rows = {}
     for row in (pack_doc or {}).get("shots") or []:
         try:
-            key = sp._key(row["job"], int(row["shot"]), row.get("moment"))
+            key = row.get("key") or sp._key(row["job"], int(row["shot"]), row.get("moment"))
         except (KeyError, TypeError, ValueError):
             continue
         pack_rows[key] = row
     try:
         blockers = sp.approved_errors(root)
-        approved = not blockers
+        receipt = sp._load_optional_json(root / sp.APPROVED_PATH) or {}
+        approved = not blockers and bool(pack_path) and (
+            pack_path == root / sp.APPROVED_PATH or
+            sp.sha(pack_path) == (receipt.get("source_pack") or {}).get("sha256"))
     except (OSError, ValueError, TypeError, KeyError):
         blockers = []
         approved = False
@@ -94,7 +108,7 @@ def build_canvas_data(root, project=None, pack=None, html_dir=None):
         base_key = _map_key(job, shot)
         map_row = map_shots.get(base_key)
         child = renders / key
-        run = sp.read_json(child / "preview-run.json") if child.is_dir() else None
+        run = sp._load_optional_json(child / "preview-run.json") if not lineart else None
         images = run.get("images") if isinstance(run, dict) else []
         selected = (run or {}).get("selected_candidate") if isinstance(run, dict) else None
         selected_name = selected.get("file") if isinstance(selected, dict) else None
@@ -141,7 +155,9 @@ def build_canvas_data(root, project=None, pack=None, html_dir=None):
             "job": job,
             "shot": shot,
             "moment": moment,
-            "shot_id": info.get("shot_id") or base_key,
+            "shot_id": info.get("shot_id") or (packed_row or {}).get("shot_id") or base_key,
+            "camera": info.get("camera_design"),
+            "composition": info.get("composition"),
             "label": ("动作 " + str(moment) if sp._is_action_moment(moment) else
                       f"镜 {shot:02d}"),
             "time": ({"start": info.get("global_start"), "end": info.get("global_end")}
@@ -183,6 +199,7 @@ def build_canvas_data(root, project=None, pack=None, html_dir=None):
     return {
         "schema": "storyboard-canvas/v1",
         "project": str(root),
+        "lineart": lineart,
         "pack": str(pack_path) if pack_path else None,
         "approved": approved,
         "approval_blockers": [f"{i.get('code')}: {i.get('reason')}" for i in blockers[:8]]
@@ -309,6 +326,7 @@ let view = {x: 36, y: 36, k: 0.9};
 let bounds = {w: 1200, h: 800};
 
 function esc(v) {
+  if (v && typeof v === 'object') v = JSON.stringify(v);
   return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 }
 
@@ -436,6 +454,8 @@ function renderInspector() {
       <div class="k">时间</div><div class="v">${esc(time)}</div>
       <div class="k">提示词</div><div class="v">${esc(c.prompt_file || '—')}${c.prompt_anchor === false ? '（缺锚点）' : ''}</div>
       <div class="k">生成策略</div><div class="v">${esc(c.generation_strategy || '—')}</div>
+      <div class="k">摄影机</div><div class="v">${esc(c.camera || '—')}</div>
+      <div class="k">构图/调度</div><div class="v">${esc(c.composition || '—')}</div>
       <div class="k">主体/空间</div><div class="v">${esc(c.subject || '—')}</div>
       <div class="k">起始状态</div><div class="v">${esc(c.start_state || '—')}</div>
       <div class="k">结束状态</div><div class="v">${esc(c.end_state || '—')}</div>
@@ -444,13 +464,13 @@ function renderInspector() {
       <div class="k">状态</div><div class="v">${esc(c.badge.label)}${c.keyframe_selected ? ' · H3 软参考' : ''}${c.continued_from ? ' · 承接 ' + esc(c.continued_from) : ''}</div>
     </div></div>
     ${issues ? `<div class="section"><h3>脚本对账问题</h3><ul class="issues">${issues}</ul></div>` : ''}
-    <div class="section"><h3>候选静帧（${(c.candidates || []).length}）</h3>
-      ${cands ? `<div class="cands">${cands}</div>` : '<div class="hint">没有可用候选；先运行 storyboard-preview preview --execute 生成。</div>'}
+    <div class="section" ${DATA.lineart ? "hidden" : ""}><h3>候选静帧（${(c.candidates || []).length}）</h3>
+      ${cands ? `<div class="cands">${cands}</div>` : '<div class="hint">没有可用候选；先运行 storyboard-preview preview --source still --execute 生成。</div>'}
     </div>
     <div class="section"><h3>局部返修意见</h3>
       <textarea id="rework-note" placeholder="写下这一镜要改什么（构图/表演/连续性/参考图…）">${esc(st.note)}</textarea>
       <div class="actions">
-        <button id="btn-select">采用当前候选</button>
+        <button id="btn-select" ${DATA.lineart ? "hidden" : ""}>采用当前候选</button>
         <button id="btn-rework" class="danger">标记局部返修</button>
         <button id="btn-reset">恢复未改</button>
       </div>
@@ -589,6 +609,12 @@ def apply_selection(root, selection_file):
     if not isinstance(doc, dict) or doc.get("schema") != SELECTION_SCHEMA \
             or not isinstance(doc.get("items"), list):
         raise ValueError(f"selection schema 必须为 {SELECTION_SCHEMA} 且包含 items 数组")
+    receipt = sp._load_optional_json(root / sp.APPROVED_PATH) or {}
+    lineart = receipt.get("asset_kind") == sp.LINEART_ASSET_KIND
+    if lineart:
+        if not doc.get("pack") or Path(doc["pack"]).resolve() != _latest_pack(root):
+            raise ValueError("线稿拼版已变更，请重新打开当前画布")
+        drawings = {sp._key(r["job"], r["shot"]): r for r in receipt["shots"]}
     renders = root / "previews/storyboard/production/renders"
     selected, rework, skipped = [], [], []
     for idx, item in enumerate(doc["items"], 1):
@@ -600,6 +626,13 @@ def apply_selection(root, selection_file):
         decision = item.get("decision")
         if decision == "keep":
             skipped.append({"key": key, "reason": "keep"})
+            continue
+        if lineart:
+            if decision != "rework" or key not in drawings:
+                raise ValueError(f"{key}: 线稿只支持对当前镜头提出返修")
+            row = drawings[key]
+            rework.append({"key": key, "shot_id": row["shot_id"], "sha256": row["sha256"],
+                           "note": str(item.get("note") or "").strip()})
             continue
         child = renders / key
         run_path = child / "preview-run.json"
@@ -644,8 +677,17 @@ def apply_selection(root, selection_file):
     review_dir.mkdir(parents=True, exist_ok=True)
     rework_file = review_dir / "rework.json"
     rework_doc = {"schema": REWORK_SCHEMA, "items": rework,
-                  "note": "由 storyboard_canvas 选择文件写入；用 h3av image --project <项目根> preview --execute --invalidate KEY 局部重渲，不替代用户确认。"}
-    rework_file.write_text(json.dumps(rework_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                  "note": "用 preview --source still --execute --invalidate KEY 局部重渲。"}
+    if lineart:
+        pending = sp._lineart_rework(root)
+        current = {(r["shot_id"], r["sha256"]) for r in drawings.values()}
+        updated = {(r["shot_id"], r["sha256"]) for r in rework}
+        for (sid, digest), note in pending.items():
+            if (sid, digest) in current - updated:
+                rework.append({"shot_id": sid, "sha256": digest, "note": note,
+                               "key": next(k for k, v in drawings.items() if v["shot_id"] == sid)})
+        rework_doc["note"] = "按 shot_id 返回导演母稿检查调度，更新对应线稿资产后重新拼版。"
+    sp._atomic_write_json(rework_file, rework_doc)
     result = {
         "schema": "storyboard-selection-apply/v1",
         "status": "APPLIED",
@@ -654,9 +696,11 @@ def apply_selection(root, selection_file):
         "skipped": skipped,
         "rework_file": str(rework_file),
     }
-    if rework:
-        result["rerender_hint"] = ("python scripts/h3av.py image --project <项目根> preview --execute "
+    if rework and lineart:
+        result["rerender_hint"] = rework_doc["note"]
+    elif rework:
+        result["rerender_hint"] = ("python scripts/h3av.py image --project <项目根> preview --source still --execute "
                                    + " ".join(f"--invalidate {x['key']}" for x in rework))
     if selected:
-        result["repack_hint"] = "preview-run.json 已更新；重新运行 h3av image --project <项目根> preview --execute 以重新拼版并复核确认。"
+        result["repack_hint"] = "preview-run.json 已更新；重新运行 h3av image --project <项目根> preview --source still --execute 以重新拼版并复核确认。"
     return result
