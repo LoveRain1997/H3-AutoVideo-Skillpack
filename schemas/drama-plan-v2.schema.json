@@ -11,7 +11,6 @@
     "project_id",
     "plan_version",
     "status",
-    "source_refs",
     "contract_ref",
     "canon_ref",
     "reference_registry_ref",
@@ -52,6 +51,8 @@
     },
     "source_refs": {
       "type": "array",
+      "default": [],
+      "description": "Optional provenance pointers to source material (SRC-*); empty when the episode starts from an original brief.",
       "items": {
         "type": "string",
         "pattern": "^SRC-"

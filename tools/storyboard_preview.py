@@ -369,6 +369,18 @@ def ref_paths(root, project, scene):
             raise ValueError(f"{scene['id']}: image slot {i} missing or not an image: {name}")
         refs.append({"slot": i, "file": str(name), "sha256": sha(path),
                      "role": roles[i - 1] if i - 1 < len(roles) else None})
+    for raw in scene.get("runtime_refs") or []:
+        if not isinstance(raw, dict) or len(refs) >= 16:
+            continue
+        refs.append({"slot": len(refs) + 1, "status": "preview_pending",
+                     "role": raw.get("role") or "runtime_frame",
+                     "source_job": raw.get("source_job"),
+                     "file": None, "sha256": None,
+                     "capture": raw.get("capture") or {"mode": "end"},
+                     "authority": list(raw.get("authority") or []),
+                     "inherit_camera": bool(raw.get("inherit_camera", False)),
+                     "picture_label": raw.get("picture_label"),
+                     "required": bool(raw.get("required", True))})
     return refs
 
 
@@ -517,6 +529,31 @@ def _plan_preview_scene(scene_id, refs, shots, job=None, segment=None, *, extra_
     return scene
 
 
+def _plan_runtime_refs(root, job_id):
+    """Planned runtime reference slots from task/reference-map.json (before build).
+
+    Storyboard preview runs before compiled prompts exist, so it must see the
+    director's already-declared runtime dependencies without waiting for
+    reference-resolution.json. Slot order is resolved later against static refs.
+    """
+    rm = _load_optional_json(Path(root) / "task/reference-map.json")
+    if not isinstance(rm, dict):
+        return []
+    declared = ((rm.get("per_segment") or {}).get(str(job_id)) or {})
+    out = []
+    for raw in declared.get("runtime_refs") or []:
+        if not isinstance(raw, dict) or not raw.get("source_job"):
+            continue
+        out.append({"status": "preview_pending", "role": "runtime_frame",
+                    "source_job": raw.get("source_job"),
+                    "capture": raw.get("capture") or {"mode": "end"},
+                    "authority": list(raw.get("authority") or []),
+                    "inherit_camera": bool(raw.get("inherit_camera", False)),
+                    "picture_label": raw.get("picture_label"),
+                    "required": bool(raw.get("required", True))})
+    return out
+
+
 def plan_preview_project(root):
     """Build a preview-only project view directly from the director plan.
 
@@ -559,6 +596,9 @@ def plan_preview_project(root):
                         scene["action_previsualization"] = normalized
             scene["seconds"] = job.get("seconds")
             scene["ref_files"] = _plan_ref_files(root, (job["id"], job.get("segment_id")))
+            runtime_refs = _plan_runtime_refs(root, job["id"])
+            if runtime_refs:
+                scene["runtime_refs"] = runtime_refs
             scenes.append(scene)
         project["mode"] = "dance"
         project["scenes"] = scenes
@@ -601,6 +641,9 @@ def plan_preview_project(root):
                             item["shot"] = local_no
                             moments.append(item)
                 scene = _plan_preview_scene(jid, _plan_ref_files(root, (jid,)), max(1, len(order)), job=job)
+                runtime_refs = _plan_runtime_refs(root, jid)
+                if runtime_refs:
+                    scene["runtime_refs"] = runtime_refs
                 if moments:
                     scene["action_previsualization"] = {
                         "status": "required", "required": True,
@@ -1220,6 +1263,56 @@ def expected_items(project, root=None):
 
 
 
+def preview_moment_plan(root, project, default_moment="hero"):
+    """Choose each planned still's moment before any prompt packet is authored.
+
+    A Job's last (or first) planned still becomes an exit (or entry) still when a
+    later Job declares a runtime_refs dependency on it. This is a deterministic
+    read of the declared route, not an artistic choice: it keeps one packet per
+    planned still instead of forcing hero+exit rewrites after the fact.
+    """
+    root = Path(root).resolve()
+    rows = expected_items(project, root=root)
+    by_job = {}
+    plan = {}
+    for row in rows:
+        by_job.setdefault(row["job"], []).append(row)
+        if row.get("action_moment") is None:
+            plan[row["key"]] = default_moment
+    needs = []
+    resolution_file = (project.get("reference_resolution") or {}).get("file")
+    if resolution_file and (root / resolution_file).is_file():
+        doc = read_json(root / resolution_file)
+        for target, segment in ((doc.get("segments") or {}) if isinstance(doc, dict) else {}).items():
+            for ref in (segment or {}).get("references") or []:
+                if not isinstance(ref, dict) or ref.get("status") != "pending" or not ref.get("source_job"):
+                    continue
+                mode = (ref.get("capture") or {}).get("mode") or "end"
+                needs.append((target, ref.get("source_job"), mode))
+    else:
+        rm = _load_optional_json(root / "task/reference-map.json") or {}
+        for target, segment in (rm.get("per_segment") or {}).items():
+            if not isinstance(segment, dict):
+                continue
+            for ref in segment.get("runtime_refs") or []:
+                if not isinstance(ref, dict) or not ref.get("source_job"):
+                    continue
+                mode = (ref.get("capture") or {}).get("mode") or "end"
+                needs.append((target, ref.get("source_job"), mode))
+    for target, source, mode in dict.fromkeys(needs):
+        if mode not in ("start", "end"):
+            continue
+        if source not in by_job:
+            raise ValueError(f"{target}: runtime dependency refers to missing source Job {source}")
+        plain = [row for row in by_job[source] if row.get("action_moment") is None]
+        if not plain:
+            raise ValueError(f"{target}: runtime dependency needs a shot-level still from {source}, "
+                             "but only action moments are planned")
+        chosen = plain[0] if mode == "start" else plain[-1]
+        plan[chosen["key"]] = "entry" if mode == "start" else "exit"
+    return plan
+
+
 def _lineart_asset_map(root):
     """Registered storyboard_lineart assets keyed by asset_id (from assets/manifest.json)."""
     path = Path(root) / "assets" / "manifest.json"
@@ -1386,7 +1479,7 @@ def safe_id(value):
     return value
 
 
-def prepare(root, project, out, jobs, shot, moment="entry"):
+def prepare(root, project, out, jobs, shot, moment="entry", *, moment_by_key=None):
     scenes = project.get("scenes") or []
     by_id = {s["id"]: s for s in scenes}
     chosen = jobs or list(by_id)
@@ -1410,7 +1503,9 @@ def prepare(root, project, out, jobs, shot, moment="entry"):
                     rows.append((f"{_key(jid, n, node_moment)}.json",
                                  packet(root, project, scene, n, node_moment)))
             else:
-                rows.append((f"{_key(jid, n)}.json", packet(root, project, scene, n, moment)))
+                key = _key(jid, n)
+                node_moment = (moment_by_key or {}).get(key, moment)
+                rows.append((f"{key}.json", packet(root, project, scene, n, node_moment)))
     if any(Path(name).name != name or "/" in name or "\\" in name for name, _ in rows):
         raise ValueError("Unsafe storyboard packet name")
     out.mkdir(parents=True, exist_ok=False)
@@ -4205,10 +4300,12 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
 
 def preview_stage(root, project=None, *, execute=False, selections=None, count=None, per_page=9,
                   max_new=None, release_idle=False, workers=1,
-                  seed=336, continuity_board=False, moment="hero", invalidate=None,
+                  seed=336, continuity_board=False, moment=None, invalidate=None,
                   source="still"):
     """Prepare all current stills, resume rendering, auto-pack and auto-register machine checks.
 
+    ``moment``: None/"auto" plans each still's moment from declared runtime_refs
+    dependencies (default hero; source Job entry/exit where a later Job consumes it).
     ``source``: "still" keeps the on-demand real still/keyframe preview flow; "lineart"
     composes registered professional storyboard lineart into the formal preview receipt
     without generating any Qwen/ComfyUI still; "auto" selects lineart when registered
@@ -4230,6 +4327,9 @@ def preview_stage(root, project=None, *, execute=False, selections=None, count=N
         raise ValueError("--count must be 1..8")
     if max_new is not None and max_new < 0:
         raise ValueError("--max-new must be non-negative")
+    auto_moment = moment in (None, "auto")
+    default_moment = "hero" if auto_moment else moment
+    moment_plan = preview_moment_plan(root, project, default_moment) if auto_moment else None
     home = root / "previews/storyboard/production"
     renders = home / "renders"
     if not renders.resolve().is_relative_to(root):
@@ -4237,7 +4337,7 @@ def preview_stage(root, project=None, *, execute=False, selections=None, count=N
     home.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=home) as tmp:
         fresh = Path(tmp) / "draft"
-        rows = prepare(root, project, fresh, None, "all", moment)
+        rows = prepare(root, project, fresh, None, "all", default_moment, moment_by_key=moment_plan)
         identity = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()[:20]
         draft = home / ("draft-" + identity)
         if not draft.exists():
@@ -4265,6 +4365,8 @@ def preview_stage(root, project=None, *, execute=False, selections=None, count=N
     prompts = [(draft / name).with_suffix(".txt") for name, _ in rows]
     missing = [f.name for f in prompts if not f.is_file() or not f.read_text(encoding="utf-8-sig").strip()]
     result = {"draft": str(draft), "stills": len(rows), "missing": missing}
+    if moment_plan is not None:
+        result["moment_plan"] = moment_plan
     if project.get("mode") == "drama":
         from drama_timeline import project_review_targets
         targets = project_review_targets(root)
@@ -4410,7 +4512,9 @@ def main(argv=None):
     stage.add_argument("--source", choices=("auto", "lineart", "still"), default="auto",
                        help="auto: 有已登记专业分镜线稿时走线稿主流程，否则回退真实静帧；lineart: 只用线稿，缺稿返回 REPAIR_LINEART；still: 按需真实静帧/动作预演")
     stage.add_argument("--seed", type=int, default=336)
-    stage.add_argument("--moment", choices=("entry", "hero", "exit"), default="hero")
+    stage.add_argument("--moment", choices=("auto", "entry", "hero", "exit"), default="auto",
+                       help="auto (default): derive per-still moments from runtime_refs dependencies; "
+                            "entry/hero/exit: force one moment for every still")
     stage.add_argument("--select", action="append", default=[], metavar="STEM=N|N")
     stage.add_argument("--count", type=int)
     stage.add_argument("--workers", type=int, choices=(1, 2), default=1,

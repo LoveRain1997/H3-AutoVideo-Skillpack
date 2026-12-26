@@ -17,7 +17,6 @@ Run 历史、分段与成片。模型权重、虚拟环境、引擎安装目录�
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -27,8 +26,13 @@ import tempfile
 import time
 import uuid
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+from runtime_paths import read_json, sha256_file as _sha256_file, utc_now as now
 
 FORMAT = "h3av-project-backup/v1"
 MANIFEST_NAME = "backup-manifest.json"
@@ -53,25 +57,6 @@ RUNNING_STATES = {"queued", "running", "pause_requested",
 
 class BackupError(ValueError):
     pass
-
-
-def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-def read_json(path: Path, default=None):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def backup_root(project: Path, txn: str | None = None) -> Path:

@@ -517,6 +517,69 @@ class StoryboardPreviewTests(unittest.TestCase):
                 self.assertTrue(sub["approximate"])
                 self.assertEqual(sub["upstream_moment"], "hero")
 
+    def test_preview_stage_auto_plans_runtime_exit_before_prompt_authoring(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = make_project(root)
+            first = sp.preview_stage(root, project)
+            self.assertEqual(first["action"], "WRITE_STILL_PROMPTS")
+            self.assertEqual(first["moment_plan"]["S01-shot01"], "hero")
+            self.assertEqual(first["moment_plan"]["S01-shot02"], "exit")
+            self.assertEqual(first["moment_plan"]["S02-shot01"], "hero")
+            draft = Path(first["draft"])
+            self.assertEqual(json.loads((draft / "S01-shot02.json").read_text(
+                encoding="utf-8"))["moment"], "exit")
+            s02 = json.loads((draft / "S02-shot01.json").read_text(encoding="utf-8"))
+            self.assertEqual(s02["references"][-1]["status"], "preview_pending")
+            for name in first["missing"]:
+                (draft / name).write_text(
+                    "Keep <image1> and <image2> from the references.", encoding="utf-8")
+            calls = []
+
+            def fake_backend(spec, *, out_dir, **kwargs):
+                calls.append(1)
+                write_png(Path(out_dir) / "still.png", 256, 256, (30, 50, 90))
+
+            with mock.patch.object(sp.iea, "render_preview", side_effect=fake_backend):
+                done = sp.preview_stage(root, project, execute=True)
+            self.assertEqual(done["action"], "READY")
+            self.assertEqual(len(calls), 3)
+            run = json.loads((root / "previews/storyboard/production/renders/S02-shot01/"
+                              "preview-run.json").read_text(encoding="utf-8"))
+            sub = run["runtime_preview_substitutions"][0]
+            self.assertFalse(sub["approximate"])
+            self.assertEqual(sub["upstream_moment"], "exit")
+
+    def test_plan_preview_project_reads_runtime_refs_before_build(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plan_file = root / "task/drama/drama-plan.json"
+            plan_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO / "examples/drama/drama-plan.example.json", plan_file)
+            (root / "task/reference-map.json").write_text(json.dumps({
+                "references": [], "assets": [],
+                "per_segment": {
+                    "S02": {"inherit_from": None, "runtime_refs": [{
+                        "source_job": "S01", "capture": {"mode": "end"},
+                        "authority": ["body_pose"], "inherit_camera": False,
+                        "required": True, "picture_label": "<Picture 1>"}]},
+                    "S03": {"inherit_from": None, "runtime_refs": [{
+                        "source_job": "S02", "capture": {"mode": "end"},
+                        "authority": ["body_pose"], "inherit_camera": False,
+                        "required": True, "picture_label": "<Picture 1>"}]},
+                },
+            }, ensure_ascii=False), encoding="utf-8")
+            project = sp.plan_preview_project(root)
+            scenes = {s["id"]: s for s in project["scenes"]}
+            self.assertEqual(scenes["S01"].get("runtime_refs") or [], [])
+            self.assertEqual(scenes["S02"]["runtime_refs"][0]["source_job"], "S01")
+            refs = sp.ref_paths(root, project, scenes["S02"])
+            self.assertEqual(refs[0]["status"], "preview_pending")
+            self.assertEqual(refs[0]["source_job"], "S01")
+            plan = sp.preview_moment_plan(root, project)
+            self.assertEqual(plan, {"S01-shot01": "exit", "S02-shot01": "exit",
+                                    "S03-shot01": "hero"})
+
     def test_render_candidate_selection_and_native_frame_input(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

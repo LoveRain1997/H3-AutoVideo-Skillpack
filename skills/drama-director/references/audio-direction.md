@@ -158,7 +158,7 @@
 - 一个角色说中文和英文，可以各有一份 base，但应共享同一个 `voice_family_id`，保留可识别的声音特征。
 - 年龄跳跃、伪装、变声、电话/面具处理，用 `voice_kind=variant` + `variant_of` + `scope`；不能覆盖基础 Profile。
 - 多集项目从 `series_context_ref` 指向的系列权威读取同一 Voice Family；每集只引用/快照，不自由重写一份“相似但不同”的英文描述。
-- `profile_version` 记录有意变更；`description_hash` 由 `tools/voice_profile_hash.py` 生成，不让 AI 手算。
+- `profile_version` 记录有意变更；`description_hash` 由工程编译自动填充（`tools/voice_profile_hash.py` 仅作独立检查），不让 AI 手算或单独生成。
 
 ### 1.2 固定声线描述逐字复用
 

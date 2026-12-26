@@ -43,10 +43,13 @@ import sys
 import wave
 import zlib
 from collections import Counter
-from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+if str(REPO / "tools") not in sys.path:
+    sys.path.insert(0, str(REPO / "tools"))
+from runtime_paths import local_now as now  # noqa: E402
+
 CASES = REPO / "tests" / "cases.json"
 
 PASS, FAIL, UNVERIFIED, INVALID = "PASS", "FAIL", "UNVERIFIED", "INVALID"
@@ -81,10 +84,6 @@ def load_cases(extra: Path | str | None = None) -> dict:
         data["categories"].update(overlay.get("categories") or {})
         data["cases"] += overlay.get("cases") or []
     return data
-
-
-def now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 # ---------------------------------------------------------------- 会话日志

@@ -9,14 +9,14 @@ This module does not judge directing quality and never starts a model.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import stat
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
+
+from runtime_paths import local_now as now, sha256_bytes as _sha
 
 try:
     import jsonschema
@@ -46,10 +46,6 @@ MATERIAL_KINDS = {
 }
 
 
-def now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-
-
 def _atomic_write(path: Path, doc: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".ctx-", suffix=".json", dir=str(path.parent))
@@ -63,10 +59,6 @@ def _atomic_write(path: Path, doc: dict) -> None:
             os.unlink(tmp)
         except FileNotFoundError:
             pass
-
-
-def _sha(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def _is_junction(p: Path) -> bool:

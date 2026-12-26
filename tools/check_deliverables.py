@@ -588,34 +588,41 @@ def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
         errors = sorted(failures, key=lambda e: (list(e.absolute_path), list(e.absolute_schema_path)))
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         return "UNAVAILABLE", [{"path": "$", "message": f"cannot load schema/instance: {exc}"}]
-    if not errors and schema_rel == "schemas/drama-plan-v2.schema.json":
-        from drama_timeline import timeline_errors
-        conflicts = timeline_errors(instance)
-        if conflicts:
-            return "INVALID", conflicts
-    if not errors:
+    timeline_conflicts = []
+    if schema_rel == "schemas/drama-plan-v2.schema.json" and isinstance(instance, dict):
+        try:
+            from drama_timeline import timeline_errors
+            timeline_conflicts = timeline_errors(instance)
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+            # A structurally broken plan can fail timeline traversal; schema
+            # errors still carry the actionable locations.
+            timeline_conflicts = []
+    if not errors and not timeline_conflicts:
         return "VALID", []
     rows = []
-    for err in errors:
-        jp = getattr(err, "json_path", None)
-        if not jp:
-            jp = "$" + "".join(f"[{p}]" if isinstance(p, int) else f".{p}"
-                               for p in err.absolute_path)
-        actual = next(name for typ, name in ((type(None), "null"), (bool, "boolean"), (int, "integer"),
-                      (float, "number"), (str, "string"), (list, "array"), (dict, "object"))
-                      if isinstance(err.instance, typ))
-        schema = err.schema if isinstance(err.schema, dict) else {}
-        expected = schema.get("type", err.validator)
-        if err.validator == "required":
-            missing = next((k for k in err.validator_value if k not in err.instance and
-                            err.message == f"{k!r} is a required property"), None)
-            if missing:
-                jp += "." + missing
-                actual = "missing"
-                schema = schema.get("properties", {}).get(missing, {})
-                expected = schema.get("type", "required")
-        rows.append({"path": jp, "message": err.message, "actual_type": actual, "expected_type": expected,
-                     **({"allowed_values": schema["enum"]} if "enum" in schema else {})})
+    if errors:
+        for err in errors:
+            jp = getattr(err, "json_path", None)
+            if not jp:
+                jp = "$" + "".join(f"[{p}]" if isinstance(p, int) else f".{p}"
+                                   for p in err.absolute_path)
+            actual = next(name for typ, name in ((type(None), "null"), (bool, "boolean"), (int, "integer"),
+                          (float, "number"), (str, "string"), (list, "array"), (dict, "object"))
+                          if isinstance(err.instance, typ))
+            schema = err.schema if isinstance(err.schema, dict) else {}
+            expected = schema.get("type", err.validator)
+            if err.validator == "required":
+                missing = next((k for k in err.validator_value if k not in err.instance and
+                                err.message == f"{k!r} is a required property"), None)
+                if missing:
+                    jp += "." + missing
+                    actual = "missing"
+                    schema = schema.get("properties", {}).get(missing, {})
+                    expected = schema.get("type", "required")
+            rows.append({"path": jp, "message": err.message, "actual_type": actual,
+                         "expected_type": expected,
+                         **({"allowed_values": schema["enum"]} if "enum" in schema else {})})
+    rows.extend(timeline_conflicts)
     return "INVALID", rows
 
 

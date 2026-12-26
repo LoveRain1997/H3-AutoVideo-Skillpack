@@ -27,10 +27,9 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
-import runtime_paths
+from runtime_paths import read_json, sha256_bytes as _sha256_bytes, sha256_file as _sha256_file, utc_now as now, write_json_atomic
 
 SCHEMA_VERSION = "engine-views/v1"
 INDEX_NAME = "engine-views.json"
@@ -42,35 +41,6 @@ SOURCE_ROOTS = ("task", "prompts", "reference", "assets")
 
 class EngineViewError(ValueError):
     """视图缺失、过期或校验失败。"""
-
-
-def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-def read_json(path: Path, default=None):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
-
-
-def write_json_atomic(path: Path, obj) -> None:
-    path = Path(path)
-    runtime_paths.atomic_write_if_changed(
-        path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
-
-
-def _sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _file_digest(path: Path) -> dict:

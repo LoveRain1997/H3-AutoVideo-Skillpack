@@ -972,14 +972,73 @@ def resolve_project(root, doc, catalog, inventory=None):
             "summary": summary, "diagnosis": diagnosis, "warnings": list(dict.fromkeys(warnings))}
 
 
+def _derived_axis(job, axis):
+    """Prefill only facts already proved by discovery; creative axes stay blank."""
+    expected = job.get("expected") or {}
+    if axis in expected and expected.get(axis) is not None:
+        return expected[axis], (
+            f"discovery expected.{axis}={expected[axis]} 已由锁定引擎、工作流或原生采样确定；"
+            "无创作变更时保留，有变更时改写并说明。"
+        )
+    if axis == "references" and "ref_files" in job:
+        refs = job.get("ref_files") or []
+        if refs:
+            return "use", f"job 已声明 {len(refs)} 个参考文件；沿用这些参考输入。"
+        return "not_applicable", "job 未声明参考文件（ref_files=[]）；无静态参考需要处理。"
+    if axis == "audio" and ("audio_file" in job or "audio_strategy" in job):
+        audio_file = job.get("audio_file")
+        if audio_file:
+            return "use", f"job 已声明外部音频 {audio_file}；保留并绑定该音频输入。"
+        strategy = job.get("audio_strategy") or "未声明"
+        return "not_applicable", (
+            f"job 无外部 audio_file（audio_strategy={strategy}）；不绑定外部音频，"
+            "声音按现有路线生成或留空。"
+        )
+    if axis == "lora" and isinstance(job.get("lora_review"), dict):
+        lora = job["lora_review"]
+        if lora.get("state") == "observed":
+            active = lora.get("active") or []
+            if active:
+                names = ", ".join(str(a.get("file") if isinstance(a, dict) else a) for a in active)
+                return "use", f"工作流已实际加载 LoRA：{names}；保持与锁定模板一致的 LoRA 路径。"
+            return "not_applicable", "工作流未加载 LoRA；无需额外 LoRA 决策。"
+    if axis == "continuity" and "continuity_mode" in job:
+        seam = job.get("continuity_review") or {}
+        comparisons = (job.get("strategy_review") or {}).get("required_comparisons") or {}
+        active_condition = any(
+            isinstance(v, dict) and v.get("available") is True
+            for v in (job.get("execution_conditions") or {}).values()
+        )
+        if not seam and not comparisons.get("continuity") and not active_condition:
+            return "not_applicable", (
+                f"continuity_mode={job.get('continuity_mode')} 且 discovery 无跨 Job 承接"
+                "或窗口条件；无需额外连续能力。"
+            )
+        if seam and not seam.get("problems") and not comparisons.get("continuity") and not active_condition:
+            requirement = seam.get("requirement") or {}
+            anchor = (requirement.get("anchor") or {}).get("method") or "declared"
+            source = requirement.get("source_job")
+            return "use", (
+                f"discovery 已证明 {source or '上游'} 的 {anchor} 跨段承接；"
+                "沿用导演声明的状态参考，无需额外连续能力。"
+            )
+    return None, ""
+
+
 def decision_template(inventory):
-    """Only machine-owned structure. Blank choices and reasoning cannot pass review."""
+    """Prefill discovery-proved axes; leave creative choices blank for AI review."""
     jobs = {}
+    multi_job = len(inventory["jobs"]) > 1
     for jid, job in inventory["jobs"].items():
         required = (job.get("strategy_review") or {}).get("required_comparisons") or {}
         axes = jobs[jid] = {}
         for axis in AXES:
-            axes[axis] = {"choice": None, "reason": ""}
+            choice, reason = _derived_axis(job, axis)
+            if axis == "postprocess" and choice is None and multi_job:
+                choice = "use"
+                reason = (f"工程含 {len(inventory['jobs'])} 个生成 Job，按既有 Runner 合同合并为最终成片"
+                          "（post.merge）；无额外字幕/转场需求时沿用默认交付后处理。")
+            axes[axis] = {"choice": choice, "reason": reason}
             if required.get(axis):
                 axes[axis]["comparisons"] = dict.fromkeys(required[axis], "")
     return {"schema": "capability-decisions/v1", "discovery_sha256": digest(inventory), "jobs": jobs}

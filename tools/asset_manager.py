@@ -21,7 +21,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import ipaddress
 import json
 import mimetypes
@@ -34,10 +33,9 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
 from pathlib import Path
 
-import runtime_paths
+from runtime_paths import read_json, sha256_file as _sha256_file, utc_now as now, write_json_atomic
 
 SCHEMA_VERSION = "asset-manifest/v1"
 MANIFEST = "assets/manifest.json"
@@ -72,31 +70,6 @@ USER_AGENT = "H3AutoVideo-AssetManager/1.0"
 
 class AssetError(ValueError):
     pass
-
-
-def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-def read_json(path: Path, default=None):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
-
-
-def write_json_atomic(path: Path, obj) -> None:
-    path = Path(path)
-    runtime_paths.atomic_write_if_changed(
-        path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _safe_name(name: str) -> str:

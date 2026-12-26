@@ -6,26 +6,21 @@ observed, not an artistic verdict.  It never starts an engine or a model.
 """
 from __future__ import annotations
 
-import hashlib
 import json
-from datetime import datetime, timezone
 from pathlib import Path
 
-import review_receipt
 import execution_evidence
+import review_receipt
+from runtime_paths import local_now as now, sha256_file
 
 REPO = Path(__file__).resolve().parents[1]
 SCHEMA = REPO / "schemas" / "gate-status-v3.schema.json"
 
 
-def now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-
-
 def _sha_file(path: Path) -> str | None:
     try:
         if path.is_file():
-            return hashlib.sha256(path.read_bytes()).hexdigest()
+            return sha256_file(path)
     except OSError:
         return None
     return None

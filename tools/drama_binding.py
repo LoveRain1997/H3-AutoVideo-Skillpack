@@ -9,6 +9,7 @@ import sys
 TOOLS = Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
+from h3_rules.drama import _job_window
 from h3_rules.prompt_contract import positive_picture_refs
 
 PLAN = "task/drama/drama-plan.json"
@@ -256,19 +257,6 @@ def _replace_section(body, name, content):
         suffix = body[end:]
         return prefix + "\n" + content.strip("\n") + ("\n" if suffix else "") + suffix
     return body
-
-
-def _job_window(scene, job):
-    rng = job.get("scene_time_range")
-    if (isinstance(rng, list) and len(rng) == 2
-            and all(isinstance(v, (int, float)) for v in rng) and rng[0] < rng[1]):
-        return float(rng[0]), float(rng[1])
-    offset = 0.0
-    for other in scene.get("jobs", []):
-        if other is job:
-            break
-        offset += float(other.get("duration_seconds") or 0)
-    return offset, offset + float(job.get("duration_seconds") or 0)
 
 
 def _h3_time(seconds):

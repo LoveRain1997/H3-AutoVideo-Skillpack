@@ -13,11 +13,11 @@ runs.  A run manifest that does not carry the task's run_id is not evidence.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+
+from runtime_paths import read_json, sha256_file
 
 RUNS = "runs"
 CAPABILITY_REL = "task/compiled-execution-context.json"
@@ -26,15 +26,12 @@ DEFAULT_RUNNER = "runner/run_all.py"
 
 
 def _load(path: Path):
-    try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return None
+    return read_json(path, encoding="utf-8-sig")
 
 
 def _sha(path: Path) -> str | None:
     try:
-        return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        return sha256_file(path) if path.is_file() else None
     except OSError:
         return None
 

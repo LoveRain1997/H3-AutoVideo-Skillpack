@@ -1322,7 +1322,7 @@ def main(argv: list[str] | None = None) -> int:
     context.add_argument("--project", required=True)
     context.add_argument("--job", help="Actual Job ID; omit for the whole project's compact index")
     context.add_argument("--platform-report")
-    context.add_argument("--decision-template", action="store_true", help="输出全工程空白决策骨架，不写入或批准")
+    context.add_argument("--decision-template", action="store_true", help="输出决策模板：预填发现已证明的事实，创意轴留空，不写入或批准")
     context.add_argument("--section", choices=("model", "sampling", "conditions", "requests"),
                          help="read one Job decision domain; uses the same full discovery and resolution")
     context.set_defaults(func=_cmd_context)
