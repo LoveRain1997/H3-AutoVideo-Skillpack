@@ -1387,8 +1387,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 118985,
-      "sha256": "993e5805d359d048f51dbbeab1cba1cd9a44f1e7106b6b82bf11f3e8d0362094"
+      "bytes": 120628,
+      "sha256": "bccebc23b652aabf89f9e4a1a35c116248faafc5d7c0d42a85db1e0fa5c040a7"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1662,8 +1662,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 29224,
-      "sha256": "4f96e8d7fdd2d34abbf02ddddcccf8295b1323f6d61d1ddc13116acfe739ff7d"
+      "bytes": 29318,
+      "sha256": "f84d08dae363668feccbeb20d5c66dcf6eed8e8908cfb4779793250916cf3e32"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1682,8 +1682,8 @@
     },
     {
       "path": "skills/drama-director/references/episode-workflow.md",
-      "bytes": 21509,
-      "sha256": "42a06167b01b83f9f13bd6623767721352138710f81634a621b2daa8c01b22ef"
+      "bytes": 24162,
+      "sha256": "cc06c4f921509294f2aae2559d496dce14cb25130fc83330a3411d8030baef33"
     },
     {
       "path": "skills/drama-director/references/public-source-index.md",
@@ -2362,8 +2362,8 @@
     },
     {
       "path": "tests/test_drama_state.py",
-      "bytes": 7538,
-      "sha256": "820faacccb01fffb162b762203d1b375e86d66491151b079c16f58ee4d79dac0"
+      "bytes": 13794,
+      "sha256": "9d82d29bdf91d8bfc12669e20c9809c7a3fcdb0b7420ce30da9ce72ae60393f8"
     },
     {
       "path": "tests/test_edit_plan.py",
@@ -2552,8 +2552,8 @@
     },
     {
       "path": "tests/test_storyboard_continuity_module.py",
-      "bytes": 11726,
-      "sha256": "8cd8e1979d0f14aa2fae3e8b58e221fe42f42a05ed1489d04ca66d1d4a8e8305"
+      "bytes": 12999,
+      "sha256": "5a2d94f61c1bc5585980e73dc58e5b679bd9cb62d6b099086631873357b49ba1"
     },
     {
       "path": "tests/test_storyboard_continuity_pipeline.py",
@@ -2807,13 +2807,13 @@
     },
     {
       "path": "tools/drama_state.py",
-      "bytes": 19705,
-      "sha256": "b38c33e6baeba75676686dd2526dd505e31438e9baf5c7b97927307ccc415542"
+      "bytes": 28652,
+      "sha256": "30fdae337b1566635da3c9decd9e7b9cd9d5ee61cbc0f06140709335f1727961"
     },
     {
       "path": "tools/drama_timeline.py",
-      "bytes": 25414,
-      "sha256": "6226c933c4939189c1b6f77041aee48564ccdf922b3801ea18712ae72873e9c7"
+      "bytes": 25673,
+      "sha256": "de3ed39f00df5dc88110cb026bdc054e6863e9333e7d0e413fcd05ea3751b761"
     },
     {
       "path": "tools/edit_plan.py",
@@ -2882,8 +2882,8 @@
     },
     {
       "path": "tools/entry_preparation.py",
-      "bytes": 35759,
-      "sha256": "62d9bd6091b4aae7c41f4e80ef9ec69899124d6655b66af300717e86854a44d6"
+      "bytes": 35917,
+      "sha256": "6b7faa15bdfaf28e30e21adf9a0871ca1f76384bcab23877a682b1626e08c6bb"
     },
     {
       "path": "tools/execution_evidence.py",
@@ -3197,13 +3197,13 @@
     },
     {
       "path": "tools/storyboard_continuity.py",
-      "bytes": 19901,
-      "sha256": "44a76d7c8d869ca1fbd6dbd1f716dbb63c0f1866db67f3f3a221d7ee35cefc24"
+      "bytes": 20008,
+      "sha256": "9dc3d6355444abeb9220ea84f3a7144962b25350525cc6c3d8f838f5c9611fe6"
     },
     {
       "path": "tools/storyboard_preview.py",
-      "bytes": 260491,
-      "sha256": "0630934ef9381a19c85769e4722a6787e44144bd92c8df86566b19063312b7ca"
+      "bytes": 260906,
+      "sha256": "32ecb4d20a3965a839bc8576803cb82d87ab875becac44d04ebbe69bb6e6d69c"
     },
     {
       "path": "tools/subtitle_delivery.py",

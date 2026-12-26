@@ -2072,6 +2072,7 @@ def _world_state_lines(state, detail, plan):
               else ("position", "orientation", "pose", "support", "gaze", "motion", "eye_state"))
     for character in state.get("characters") or []:
         facts = [f"{field}: {character[field]}" for field in fields if character.get(field)]
+        facts.extend(f"{k}: {v}" for k, v in character.get("appearance_details", {}).items())
         ids = character.get("appearance_state_asset_ids") or []
         shown = [f"<image{bound[a]}>" for a in ids if a in bound]
         unbound.extend(a for a in ids if a not in bound)
@@ -2083,6 +2084,14 @@ def _world_state_lines(state, detail, plan):
         text = f"  {prop.get('asset_id') or 'prop'} — state: {prop.get('state') or 'as declared'}"
         if prop.get("holder"):
             text += f"; holder: {prop['holder']}"
+        for key in ("hand", "owner"):
+            if prop.get(key):
+                text += f"; {key}: {prop[key]}"
+        version = prop.get("visual_state_asset_id")
+        if version in bound:
+            text += f"; current version: <image{bound[version]}>"
+        elif version:
+            unbound.append(version)
         if detail == "full" and prop.get("location"):
             text += f"; location: {prop['location']}"
         lines.append(text + ".")

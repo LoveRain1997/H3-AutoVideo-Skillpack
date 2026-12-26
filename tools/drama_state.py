@@ -51,6 +51,81 @@ def _indexed(rows, key):
     return {row[key]: row for row in rows}
 
 
+def continuity_errors(plan):
+    """Track each entity independently, including off-screen gaps and cutaways."""
+    errors = []
+    tracks = {}
+    scenes = plan.get("scenes", [])
+    for scene in scenes:
+        sid = scene.get("scene_id")
+        if not sid:  # episode grouping can also consume a job-only index
+            continue
+        history, carried = tracks.setdefault(scene.get("continuity_track", "main"), ({}, {}))
+        previous = None
+        blocking = scene.get("blocking") or {}
+        rows = blocking.get("state_timeline") or []
+        if not rows and len(scenes) > 1:
+            errors.append({"path": sid, "message": "E_SCENE_STATE_MISSING: multi-scene plan needs opening state"})
+        cast = {c["character_id"] for c in blocking.get("initial_positions", [])}
+        cast.update(cid for shot in scene.get("shots", [])
+                    for cid in shot.get("composition", {}).get("frame_subjects", []))
+        timeline = scene.get("scene_timeline") or {}
+        effects = {e["event_id"]: e.get("state_after") for e in timeline.get("actor_events", [])}
+        cast.update(cid for e in timeline.get("composition_events", []) for cid in e.get("frame_subjects", []))
+        for row in rows:
+            where = f"{sid}/{row['state_id']}"
+            effect = any(effects.get(ref) == row["state_id"] for ref in row.get("event_refs", []))
+            reasons = row.get("change_reasons", {})
+            unused = set(reasons)
+
+            def fail(message):
+                errors.append({"path": where, "message": message})
+
+            chars = _indexed(row["characters"], "character_id")
+            props = _indexed(row["props"], "asset_id")
+            for cid in cast - chars.keys():
+                if ("characters", cid) in history:
+                    fail(f"E_CONTINUITY_CAST: missing returning character {cid}")
+            for cid in chars:
+                for aid in carried.get(cid, set()) - props.keys():
+                    origin = history["props", aid][1]
+                    fail(f"E_CONTINUITY_PROP: {aid} held by {cid} at {origin} missing")
+            for kind, members in (("characters", chars), ("props", props)):
+                for entity, obj in members.items():
+                    if kind == "characters":
+                        facts = dict(obj.get("appearance_details", {}))
+                        facts.update({aid: True for aid in obj.get("appearance_state_asset_ids", [])})
+                    else:
+                        facts = {k: v for k, v in obj.items() if k != "asset_id"}
+                        if facts.get("hand") and not facts.get("holder"):
+                            fail(f"E_CONTINUITY_PROP: {entity} has hand without holder")
+                    key = kind, entity
+                    if key in history:
+                        prior, origin = history[key]
+                        for field in sorted(prior.keys() | facts.keys()):
+                            if prior.get(field) == facts.get(field):
+                                continue
+                            token = f"{entity}.{field}"
+                            unused.discard(token)
+                            # An event applies only inside this scene, never across a cut or a gap.
+                            if origin == previous and not row.get("discontinuity_reason") and effect:
+                                continue
+                            if not reasons.get(token, "").strip():
+                                fail(f"E_CONTINUITY_CHANGE: {token} {prior.get(field)!r} ({origin}) -> "
+                                     f"{facts.get(field)!r}; restore state or supply change_reasons")
+                    if kind == "props":
+                        old_holder = history.get(key, ({}, None))[0].get("holder")
+                        if old_holder:
+                            carried[old_holder].discard(entity)
+                        if facts.get("holder"):
+                            carried.setdefault(facts["holder"], set()).add(entity)
+                    history[key] = facts, where
+            for token in sorted(unused):
+                fail(f"E_CONTINUITY_REASON: {token} does not match a change")
+            previous = where
+    return errors
+
+
 def state_errors(scene):
     errors = []
     sid = scene["scene_id"]
@@ -355,3 +430,88 @@ def seam_evidence(requirement, scene, references, frames, engine, *, compiled=Fa
             "problems": binding_errors(requirement, scene, references, frames, engine, compiled=compiled),
             "state": "compiled_binding" if compiled else "preview_binding",
             "visual_verification": "not_run"}
+
+
+def visual_versions(row, visible=None):
+    versions = {}
+    for c in row["characters"]:
+        if visible is None or c["character_id"] in visible:
+            versions.update(dict.fromkeys(c.get("appearance_state_asset_ids", []), c["character_id"]))
+    for prop in row["props"]:
+        if prop.get("visual_state_asset_id"):
+            versions[prop["visual_state_asset_id"]] = prop["asset_id"]
+    return versions
+
+
+def visual_binding_errors(plan, project, resolution):
+    """Match declared versions against compiled Picture and native opening slots."""
+    errors = [e["path"] + ": " + e["message"] for e in continuity_errors(plan)]
+    scenes = plan.get("scenes", [])
+    known = {aid for sc in scenes for row in (sc.get("blocking") or {}).get("state_timeline", [])
+             for aid in visual_versions(row)}
+    if not known and not any(
+            e.get("state_asset_ids") for seg in resolution.get("segments", {}).values()
+            for e in seg.get("references", []) + seg.get("frame_conditions", [])):
+        return errors
+    from build_drama_job_context import _job_shots, _job_timeline, job_visibility
+    compiled = {sc["id"].lower(): sc for sc in project.get("scenes", [])}
+    for scene in scenes:
+        for job in scene["jobs"]:
+            target = compiled.get(job["job_id"].lower())
+            if not target:
+                continue  # partial render
+            jid = target["id"]
+            start, end = job["scene_time_range"]
+            shots = _job_shots(scene, job["shot_refs"])
+            timeline, _, _ = _job_timeline(scene, job, start, end)
+            visibility = job_visibility(shots, timeline, start, end)
+            expected = {}
+            people = {c["character_id"] for row in (scene.get("blocking") or {}).get("state_timeline", [])
+                      for c in row["characters"]}
+            for interval in job_world_state(scene, start, end):
+                for view in visibility or [dict(start=0, end=end-start, frame_subjects=None)]:
+                    if interval["start"] < view["end"] and interval["end"] > view["start"]:
+                        expected.update(visual_versions(interval, view["frame_subjects"]))
+            resolved = resolution.get("segments", {}).get(jid, {})
+            ordered = list(target.get("ref_assets", [])) + list(target.get("ref_files", []))
+            bound = set()
+            for entry in resolved.get("references", []) + resolved.get("frame_conditions", []):
+                aid = entry.get("asset_id")
+                claims = set(entry.get("state_asset_ids") or [])
+                if aid in known:
+                    claims.add(aid)
+                if not claims:
+                    continue
+                file = entry.get("file")
+                slot = entry.get("input_slot")
+                roles = set(entry.get("roles") or []) | {entry.get("role")}
+                valid = (file and slot and entry.get("status") != "pending"
+                         and "action_storyboard" not in roles and entry.get("type") != "generated_video_frame")
+                if slot == "first_frame":
+                    valid = valid and file == target.get("first_frame")
+                else:
+                    valid = valid and file in ordered
+                    if valid:
+                        index = ordered.index(file)
+                        valid = entry.get("picture_label") == f"<Picture {index + 1}>"
+                        if resolution.get("engine") == "tela":
+                            valid = valid and slot == f"ref_image_{index}"
+                if not valid:
+                    errors.append(f"{jid}: E_STATE_SLOT {aid} missing or misordered input {file}")
+                    continue
+                active = expected
+                pos = 0 if slot == "first_frame" else entry.get("time_position")
+                if pos is not None:
+                    state = state_at(scene, start + (end-start)*pos, outgoing=pos == 1)
+                    active = visual_versions(state) if state else {}
+                stale = claims - active.keys()
+                if stale:
+                    errors.append(f"{jid}: E_STATE_STALE {aid} conflicts with current state {sorted(stale)}")
+                for version in claims & active.keys():
+                    if (active[version] in people and entry.get("character_id")
+                            and entry["character_id"] != active[version]):
+                        errors.append(f"{jid}: E_STATE_OWNER {version} requires {active[version]}")
+                bound.update(claims)
+            for aid in sorted(expected.keys() - bound):
+                errors.append(f"{jid}: E_STATE_UNBOUND {expected[aid]} needs {aid} in actual inputs")
+    return errors

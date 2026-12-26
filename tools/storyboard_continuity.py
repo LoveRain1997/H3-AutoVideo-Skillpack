@@ -376,11 +376,12 @@ def _signature(state, key, fields):
 
 
 def _props_signature(state):
-    return _signature(state, "props", ("asset_id", "holder", "location", "state"))
+    return _signature(state, "props", ("asset_id", "owner", "holder", "hand", "location", "state", "visual_state_asset_id"))
 
 
 def _appearance_signature(state):
-    return sorted(json.dumps([row.get("character_id"), sorted(row.get("appearance_state_asset_ids") or [])],
+    return sorted(json.dumps([row.get("character_id"), sorted(row.get("appearance_state_asset_ids") or []),
+                              row.get("appearance_details", {})],
                              ensure_ascii=False, sort_keys=True)
                   for row in (state.get("characters") or []) if isinstance(row, dict))
 

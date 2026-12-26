@@ -627,17 +627,20 @@ def binding_errors(root, route, project, *, allow_subset=False, resolution=None)
     errors = design_errors(root, route, "build")
     if errors:
         return errors
-    _, _, jobs = plan_jobs(root, route)
+    _, plan, jobs = plan_jobs(root, route)
     decisions = {jid.lower(): job.get("entry_preparation") for jid, job in jobs}
     mandatory = required(root)
-    if not mandatory and not any(decisions.values()):
-        return []
     if resolution is None:      # Runner reads the list the build committed
         path = root / "reference-resolution.json"
         try:
             resolution = read(path) if path.is_file() else {}
         except (OSError, ValueError):
             resolution = {}
+    if route == "drama":
+        from drama_state import visual_binding_errors
+        errors.extend(visual_binding_errors(plan, project, resolution))
+    if not mandatory and not any(decisions.values()):
+        return errors
     rows = _boundaries(root)
     _, temporal, _ = _reference_map(root)
     requirements = seam_requirements(jobs, rows, _config_overrides(root))
