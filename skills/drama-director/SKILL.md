@@ -13,6 +13,8 @@ description: Direct an established story into a complete episode, authoritative 
 
 每场开工前，把现有资料临时收拢为一份 **Scene Analysis Packet**（只供本场判断，不另存为权威文件）：本场涉及的人物、道具与空间事实，人物和道具的入态与未决假设，适用的 L2 原文片段，本场要回答的分析问题。只取本场需要的原文，不把整集或全库灌入上下文；需要读取原文时按[知识使用协议](../../references/agent-knowledge-use-protocol.md)执行。
 
+**技能/知识关联逐项核对，不准跳过。** 分析包必须列出本场适用与不适用的创作模块（导演、摄影、表演、空间/多人调度、武打、特效、构图、资产、分镜线稿等）及选择或排除理由；有实质交锋必须选择 `L2.combat_melee`、读取 `COMBAT-CHOREOGRAPHY.md` 原文，有实质特效因果必须选择 `L2.vfx_directing`、读取 `VFX-DIRECTING.md` 原文。禁止先写 Scene/Shot、提示词或先跑 Tela 小样，再回头补关联；0.4MP 试片、单工程小样与正式工程走同一分析和关联顺序，区别只在交付范围。
+
 按五步顺序推进，前一步没立住不跳到下一镜：
 
 1. **事实与约束**：分清已确认与推测。人物关系、目标、持有物、时空、用户硬约束与未决项先列清。
@@ -46,7 +48,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 成片验收继续走统一 `film-review <成片> --project <项目根> --route drama`：技术切点对账只把结构化硬切纳入（短剧按现有剪辑关系声明，未声明只计 unclassified），短剧的剧情完整性、因果连续性、表演自然度、空间连续性、对白完整性、视觉一致性、特效物理、叙事节奏与摄影艺术性作为**统一最终审核里的路线专属评审维度**，不新增平行门禁、不把结构检查当艺术通过结论。知识仍按具体创作问题按需检索，不为了完成阅读手续而阅读。
 
-**从原作选技法（导演责任）**　收到故事、进入设计前，导演必须按 Scene/Shot 对原文和用户创作意图作一次语义判断：这里是否真的发生实质性对抗、近身搏斗、兵器接触、连续闪避或追击，或存在会改变人物动作/关系/状态的特效因果？判断的是动作在戏里的作用，不是出现了哪个词或哪件道具。舞台挥剑表演、舞蹈道具、口述回忆、比喻性“打斗”不自动算武打；真实交锋即使没有出现“武打”二字也要识别。需要了解模块或入口时用 `knowledge browse --route drama` / `task.drama_direction` 查询，不要求导演先背模块 ID。判断结果写入现有 `creative_context.knowledge_policy.select`，再落实到 `drama-plan.json` 相关 Scene/Shot 的 `knowledge_refs` 与事件，不新建第二套判断文件。知识选择与内容生成分开：选中知识只表示应读取并按它判断，不强制把每场戏写成完整攻防链或特效表。
+**从原作选技法（导演责任）**　收到故事、进入设计前，导演必须按 Scene/Shot 对原文和用户创作意图作一次语义判断：这里是否真的发生实质性对抗、近身搏斗、兵器接触、连续闪避或追击，或存在会改变人物动作/关系/状态的特效因果？判断的是动作在戏里的作用，不是出现了哪个词或哪件道具。舞台挥剑表演、舞蹈道具、口述回忆、比喻性“打斗”不自动算武打；真实交锋即使没有出现“武打”二字也要识别。需要了解模块或入口时用 `knowledge browse --route drama` / `task.drama_direction` 查询，不要求导演先背模块 ID。判断结果写入现有 `creative_context.knowledge_policy.select`，再落实到 `drama-plan.json` 相关 Scene/Shot 的 `knowledge_refs` 与事件，不新建第二套判断文件。知识选择与内容生成分开：选中知识只表示应读取并按它判断，不强制把每场戏写成完整攻防链或特效表。**有实质交锋却未选 `L2.combat_melee`、或 `combat_events` 已写但 `select` 未包含它，视为漏关联，不得进入提示词或生成；`vfx_events` 与 `L2.vfx_directing` 同规。**
 
 - **武打**：确有实质攻防时选 `L2.combat_melee`，只在相关 Scene 写 `combat_events`；按实际交锋写阶段与后果，不凑阶段数。复杂动作镜头逐镜决定 `action_previsualization`，普通对白、行走和纯舞蹈不写。
 - **特效**：确有触发、传播、衰减或残留因果时选 `L2.vfx_directing`，只在相关 Scene 写 `vfx_events`；装饰性光效或氛围词不自动升格为特效事件。
