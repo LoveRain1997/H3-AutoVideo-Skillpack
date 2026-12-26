@@ -15,18 +15,11 @@ Exit codes: 0 = ok / written, 1 = missing or mismatched hash, 2 = bad input.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from pathlib import Path
 
-
-def normalise(text: str) -> str:
-    return " ".join(str(text or "").split())
-
-
-def description_hash(text: str) -> str:
-    return hashlib.sha256(normalise(text).encode("utf-8")).hexdigest()
+from h3_rules.drama import voice_description_hash as description_hash
 
 
 def profile_hashes(plan: dict) -> list[dict]:

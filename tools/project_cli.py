@@ -50,7 +50,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 def _repo_root() -> Path:
@@ -70,6 +70,7 @@ REPO = _repo_root()
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runtime_paths  # noqa: E402  （tools/runtime_paths.py：冻结运行时协议）
+from runtime_paths import utc_now as now  # noqa: E402
 import engine_views  # noqa: E402  （engine-views/v1：工程级引擎视图）
 import engine_lock  # noqa: E402  （engine-lock/v2：项目引擎锁定）
 import asset_manager  # noqa: E402  （asset-manifest/v1：工程素材库）
@@ -111,10 +112,6 @@ def write_json_atomic(path: Path, obj) -> None:
     path = Path(path)
     text = json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
     runtime_paths.atomic_write_if_changed(path, text)
-
-
-def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def parse_value(raw: str):
@@ -672,7 +669,7 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
     # 与用户确认记录；新工程从 initialized 起步，由后续阶段推进 status。
     manifest_path = root / "project.manifest.json"
     if not manifest_path.is_file():
-        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        stamp = now()
         project_id = root.name
         if not re.fullmatch(r"[0-9]{8}_(dance|drama|motion_transfer|galgame|image_only)_[a-z0-9_]+_v[0-9]{2}",
                             project_id):
@@ -2924,6 +2921,7 @@ def _next_payload(doc, section, brief):
         "action_detail": {k: doc[k] for k in ("guide", "status_commands", "note") if k in doc},
         **({"storyboard": doc["storyboard"]} if "storyboard" in doc else {}),
         **({"audio_direction": doc["audio_direction"]} if "audio_direction" in doc else {}),
+        **({"delivery": doc["delivery"]} if "delivery" in doc else {}),
         "semantic_review": doc.get("semantic_review_head"),
         "decision_context": doc.get("decision_context"),
         "decision_commands": {k: commands[k] for k in ("confirm_existing", "first_selection_examples",
@@ -3017,6 +3015,109 @@ def cmd_project_apply(args):
     return 0
 
 
+def _project_file_sha256(path, root):
+    path = Path(path)
+    if not path.is_absolute():
+        path = root / path
+    try:
+        resolved = path.resolve()
+        if not resolved.is_file() or not resolved.is_relative_to(root.resolve()):
+            return None
+        digest = hashlib.sha256()
+        with resolved.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+        return digest.hexdigest(), resolved
+    except OSError:
+        return None
+
+
+def _video_config_sha256(root, cfg):
+    digest = hashlib.sha256()
+    digest.update(json.dumps(cfg, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
+    snapshot = root / "parameter-snapshot.json"
+    if snapshot.is_file():
+        digest.update(snapshot.read_bytes())
+    return digest.hexdigest()
+
+
+def _video_generation_completion(project, route):
+    """True completion of a video project, grounded in run evidence, not file names.
+
+    Requires every planned Job completed with matching output hash, no stale
+    upstream dependency, a full merged delivery matching its recorded hash, and
+    run manifests whose config fingerprint still matches the current project.
+    """
+    if route not in ("dance", "drama", "motion_transfer"):
+        return None
+    project = Path(project).resolve()
+    project_file = project / "project.json"
+    last_file = project / "task/last-run.json"
+    if not project_file.is_file() or not last_file.is_file():
+        return None
+    try:
+        cfg = json.loads(project_file.read_text(encoding="utf-8-sig"))
+        last = json.loads(last_file.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    scenes = [str(scene.get("id")) for scene in (cfg.get("scenes") or [])
+              if isinstance(scene, dict) and scene.get("id")]
+    if not scenes:
+        return None
+    current_sha = _video_config_sha256(project, cfg)
+    from run_dependencies import load_state_checked, stale_units
+    state, state_error = load_state_checked(project)
+    if state_error:
+        return None
+    completed = {key.split(":", 1)[1]: entry for key, entry in state.items()
+                 if key.startswith("scene:") and isinstance(entry, dict)
+                 and entry.get("status") == "completed"}
+    if set(completed) != set(scenes):
+        return None
+    for sid in scenes:
+        entry = completed[sid]
+        verified = _project_file_sha256(entry.get("file"), project)
+        if verified is None or verified[0] != entry.get("output_sha256"):
+            return None
+        run_id = entry.get("run_id")
+        manifest_file = project / "runs" / str(run_id or "") / "run.json"
+        try:
+            manifest = json.loads(manifest_file.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return None
+        if manifest.get("config_sha256") != current_sha:
+            return None
+    if stale_units(state, project, set(scenes)):
+        return None
+    delivery = last.get("delivery") if isinstance(last, dict) else None
+    if not isinstance(delivery, dict) or delivery.get("scope") != "full":
+        return None
+    if delivery.get("status") != "merged" or delivery.get("missing"):
+        return None
+    if list(delivery.get("selected") or []) != scenes:
+        return None
+    if int(delivery.get("expected_count") or 0) != len(scenes):
+        return None
+    merged_file = cfg.get("merged_file") or "output/merged.mp4"
+    if Path(str(delivery.get("file") or "")).as_posix() != Path(str(merged_file)).as_posix():
+        return None
+    verified = _project_file_sha256(delivery.get("file"), project)
+    if verified is None or verified[1].stat().st_size <= 0 or verified[0] != delivery.get("sha256"):
+        return None
+    run_id = delivery.get("run_id")
+    try:
+        manifest = json.loads((project / "runs" / str(run_id or "") / "run.json")
+                             .read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    if manifest.get("config_sha256") != current_sha:
+        return None
+    return {"status": "COMPLETED", "scope": "full", "run_id": run_id,
+            "file": Path(str(delivery["file"])).as_posix(),
+            "sha256": verified[0], "config_sha256": current_sha,
+            "segments": scenes}
+
+
 _BASE_ADVANCE_STOP_REASONS = {
     "DELIVER": "COMPLETED", "PLAN": "PLANNED",
     "REVIEW_EXECUTION_AUTHORIZATION": "NEEDS_USER_AUTHORIZATION",
@@ -3075,7 +3176,7 @@ def _advance_result(doc, details):
             groups[key]["count"] = 0
         groups[key]["count"] += 1
     output = {k: doc[k] for k in ("route", "director", "stage", "delivery_scope", "verified", "changes",
-                                    "registered", "derived", "status") if k in doc}
+                                    "registered", "derived", "status", "delivery") if k in doc}
     output.update(stop_reason=reason, action=action, issue_count=len(issues),
                   issues=issues if details or any(i.get("code") in ("E_DESIGN_TRANSACTION", "E_ADVANCE_ACTION_UNCLASSIFIED")
                                                   for i in issues)
@@ -3425,7 +3526,17 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 doc.update(action="REPAIR", issues=derived.get("issues", []))
                 break
         if stage == limit:
-            doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if limit == "preflight" else "DELIVER"
+            completion = None
+            if stage == "preflight" and not game and scope == "generate":
+                completion = _video_generation_completion(project, route)
+            if completion:
+                doc["stage"] = "final"
+                doc["action"] = "DELIVER"
+                doc["delivery"] = completion
+                if "final" not in doc["verified"]:
+                    doc["verified"].append("final")
+            else:
+                doc["action"] = "REVIEW_EXECUTION_AUTHORIZATION" if limit == "preflight" else "DELIVER"
             break
 
     if (route in ("drama", "dance") and write and not plan and scope == "generate"
@@ -3447,6 +3558,11 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                     "error": f"{type(exc).__name__}: {exc}"}
     if write or plan:
         return doc
+    if doc.get("action") == "DELIVER" and doc.get("delivery"):
+        delivery = doc["delivery"]
+        lines.append(f"生成与合成已完成：{delivery.get('file')}（sha256 {str(delivery.get('sha256'))[:12]}…，"
+                     f"{len(delivery.get('segments') or [])} 段）")
+        return present(doc, lines)
     if game:
         skill = reading.route_director(route)
         plan = reading.standalone_plan(skill, route=route)

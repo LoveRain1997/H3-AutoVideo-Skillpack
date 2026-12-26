@@ -25,13 +25,14 @@ import sys
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 import runtime_paths  # noqa: E402
+from runtime_paths import read_json, utc_now as now, write_json_atomic  # noqa: E402
 
 STATE_SCHEMA = "task-state/v1"
 CONTROL_SCHEMA = "task-control/v1"
@@ -45,22 +46,6 @@ POLL_S = 0.5
 
 class TaskError(ValueError):
     pass
-
-
-def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-def read_json(path: Path, default=None):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
-
-
-def write_json_atomic(path: Path, data: dict) -> None:
-    runtime_paths.atomic_write_if_changed(
-        path, json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def _runs_dir(project: Path) -> Path:

@@ -12,22 +12,20 @@ branch continuity facts so Galgame visual state can be reviewed alongside Dance/
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
+
+from runtime_paths import read_json, sha256_file
 
 SCHEMA = "galgame-visual-plan/v1"
 
 
 def _load(path: Path):
-    try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return None
+    return read_json(path, encoding="utf-8-sig")
 
 
 def _sha(path: Path):
-    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+    return sha256_file(path) if path.is_file() else None
 
 
 def derive_galgame_visual_plan(root) -> tuple[dict, list[str]]:

@@ -189,6 +189,49 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         self.assertEqual(result["stop_reason"], "INTERNAL_ERROR")
         self.assertEqual(result["issues"][0]["code"], "E_ADVANCE_ACTION_UNCLASSIFIED")
 
+    def test_video_completion_requires_run_evidence_not_only_merged_file(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = {"mode": "drama", "merged_file": "output/merged.mp4",
+                   "scenes": [{"id": "S01"}, {"id": "S02"}]}
+            write_json(root / "project.json", cfg)
+            segments = root / "segments"
+            segments.mkdir()
+            (segments / "S01.mp4").write_bytes(b"one")
+            (segments / "S02.mp4").write_bytes(b"two")
+            merged = root / "output/merged.mp4"
+            merged.parent.mkdir()
+            merged.write_bytes(b"merged")
+
+            def digest(path):
+                return hashlib.sha256(path.read_bytes()).hexdigest()
+
+            config_sha = project_cli._video_config_sha256(root, cfg)
+            write_json(root / "runs/r1/run.json", {"run_id": "r1", "config_sha256": config_sha})
+            write_json(root / ".run_state.json", {
+                "scene:S01": {"status": "completed", "file": "segments/S01.mp4",
+                              "output_sha256": digest(segments / "S01.mp4"), "run_id": "r1"},
+                "scene:S02": {"status": "completed", "file": "segments/S02.mp4",
+                              "output_sha256": digest(segments / "S02.mp4"), "run_id": "r1",
+                              "deps": {"S01": digest(segments / "S01.mp4")}},
+            })
+            write_json(root / "task/last-run.json", {"delivery": {
+                "scope": "full", "status": "merged", "missing": [], "selected": ["S01", "S02"],
+                "expected_count": 2, "file": "output/merged.mp4",
+                "sha256": digest(merged), "run_id": "r1"}})
+            done = project_cli._video_generation_completion(root, "drama")
+            self.assertEqual(done["status"], "COMPLETED")
+            self.assertEqual(done["segments"], ["S01", "S02"])
+            # A present merged.mp4 with changed bytes is not completion.
+            merged.write_bytes(b"stale")
+            self.assertIsNone(project_cli._video_generation_completion(root, "drama"))
+            merged.write_bytes(b"merged")
+            # Project config changes after the run must invalidate blocked/old evidence.
+            cfg["scenes"][0]["seconds"] = 10
+            write_json(root / "project.json", cfg)
+            self.assertIsNone(project_cli._video_generation_completion(root, "drama"))
+
     def test_drama_audio_probe_runs_direct_timing_and_produce_preview_read_only(self):
         import project_cli
         import shutil
@@ -423,6 +466,9 @@ class ContractServiceTests(unittest.TestCase):
             self.assertEqual(draft["schema_version"], "drama-director-plan/v2")
             self.assertEqual(draft["status"], "draft")
             self.assertIn("locked_rationale", data["row_templates"]["cameraDesign"])
+            self.assertIn("sync_mode", data["row_templates"]["dialogueEvent"])
+            self.assertIn("sync_requirement", data["row_templates"]["soundEvent"])
+            self.assertIn("vocal_mode", data["row_templates"]["dialogueLine"])
             scene = draft["scenes"][0]
             self.assertEqual(scene["scene_timeline"]["actor_events"], [])
             self.assertIn("state_timeline", scene["blocking"])
@@ -437,8 +483,13 @@ class ContractServiceTests(unittest.TestCase):
             job = scene["jobs"][0]
             job.update(scene_time_range=[0, 5], shot_refs=None)
             scene["shots"][0]["scene_end"] = 5
+            draft.pop("source_refs", None)
+            draft["dialogue_lines"].append({"line_id": "LINE-01", "character_id": "C",
+                                             "text": "x", "device": None})
             draft["voice_profiles"] = [{"voice_description":"dry measured tone"}]
             self.assertGreater(ac._normalize_design("drama_plan", draft), 0)
+            self.assertEqual(draft["source_refs"], [])
+            self.assertNotIn("device", draft["dialogue_lines"][0])
             self.assertEqual(job["shot_refs"], ["SC01-SH01"])
             self.assertEqual(job["duration_seconds"], 5)
             self.assertEqual(ac._normalize_design("drama_plan", draft), 0)

@@ -163,7 +163,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 `engine-policy.json` 缺失时怎么解读、已 `retired` 的工程还能不能起某个引擎，见 `core/quality/engine-retirement.md`。
 
-引导视频槽位、硬件门禁、窗口参数的两条通道、ComfyUI 参考视频槽位等引擎事实以 `skills/python-script-generator/references/tela-engine.md` 为准，参数吸收库见同目录 `reference-workflows.md`；判断“引擎到底能不能做到”先读 `references/engine-capability-contract.md`，换引擎前看工程的 `workflow-capability.md`。
+引导视频槽位、硬件门禁、窗口参数的两条通道、ComfyUI 参考视频槽位等引擎事实以 `skills/python-script-generator/references/tela-engine.md` 为准，参数吸收库见同目录 `reference-workflows.md`；判断“引擎到底能不能做到”先读 `references/engine-capability-contract.md`，换引擎前用 `h3av capability context --project P` 核对工程实际情况（不再依赖 `workflow-capability.md`）。
 
 ## 升级与能力回归（换版本 / 改模板 / 改 Runner 后必做）
 
@@ -189,7 +189,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 - `skills/video-reverse/SKILL.md`：动作迁移反推强制协议；参考视频复刻或换人必须先反推再写提示词，禁止凭空创作动作。
 - `skills/drama-director/SKILL.md`：短剧导演规划层（AI 原生导演）；计划写完后直接读用，**不需要结构门或 approved**；一个 Job 可承载一个或多个真实镜头，装不下就拆段，不压缩。
 - `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、合同与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
-- `--check` 输出 `workflow-capability.md`（比例/清晰度/帧率/参考图槽位/音频/时长/字幕/对白的可调-固定-不明状态）与输出配置摘要，供用户核对。
+- `--check` 在终端打印输出配置摘要（比例/清晰度/最终宽高/帧率），不写管理文档；完整能力事实走 `h3av capability context --project P`，供用户核对。
 
 ## 硬边界
 

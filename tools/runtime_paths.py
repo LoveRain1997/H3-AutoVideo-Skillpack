@@ -14,12 +14,15 @@
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT_MARKERS = ("scripts/h3av.py", "tools/final_format.py")
@@ -307,3 +310,35 @@ def atomic_write_if_changed(path: Path | str, data: bytes | str, *, encoding: st
         except OSError:
             pass
     return True
+
+
+def read_json(path: Path | str, default=None, *, encoding: str = "utf-8"):
+    try:
+        return json.loads(Path(path).read_text(encoding=encoding))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json_atomic(path: Path | str, obj) -> None:
+    atomic_write_if_changed(
+        Path(path), json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def local_now() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path | str) -> str:
+    h = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()

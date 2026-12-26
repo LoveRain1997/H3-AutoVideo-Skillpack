@@ -412,3 +412,17 @@ non_diegetic_music: N/A
             self.assertTrue(text.startswith("## H3 BODY\nsubject_definitions:"))
             self.assertIn("<d>[Chinese] 你从哪里拿到的？</d>", text)
             self.assertEqual(binding.compile_project_prompts(root)["changed"], [])
+
+    def test_schema_check_reports_schema_and_timeline_conflicts_together(self):
+        import check_deliverables as cd
+        plan = json.loads((ROOT / "examples/drama/drama-plan.example.json").read_bytes())
+        plan["unexpected_top_level_field"] = True
+        plan["scenes"][0]["jobs"][0]["scene_time_range"] = [0, 9]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "drama-plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            state, errors = cd.schema_check(path, "schemas/drama-plan-v2.schema.json")
+        self.assertEqual(state, "INVALID")
+        messages = " | ".join(e["message"] for e in errors)
+        self.assertIn("Additional properties", messages)
+        self.assertIn("scene_time_range gap", messages)

@@ -466,6 +466,17 @@ def _normalize_design(aid, doc):
             if row.get(name) is None:
                 row[name] = value
                 repairs += 1
+        if doc.get("source_refs") is None:
+            doc["source_refs"] = []
+            repairs += 1
+        for line in doc.get("dialogue_lines") or []:
+            if not isinstance(line, dict):
+                continue
+            # Optional absent values are omitted; explicit null only causes schema noise.
+            for key in list(line):
+                if key not in ("line_id", "character_id", "text") and line[key] is None:
+                    del line[key]
+                    repairs += 1
         for profile in doc.get("voice_profiles") or []:
             if isinstance(profile, dict) and isinstance(profile.get("voice_description"), str):
                 fill(profile, "description_hash", voice_description_hash(profile["voice_description"]))

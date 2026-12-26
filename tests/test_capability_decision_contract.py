@@ -50,13 +50,65 @@ class DecisionDiagnosticsTests(unittest.TestCase):
                     self.assertFalse(rr.open_changed(root, "drama", "drama", "design")["readings"])
                     write.assert_not_called()
 
-    def test_template_never_decides(self):
+    def test_template_without_discovery_facts_is_blank(self):
         import capability_decision as cd
         inv = {"jobs": {"A": {"strategy_review": {"required_comparisons": {"model": ["m1", "m2"]}}}}}
         axes = cd.decision_template(inv)["jobs"]["A"]
         self.assertEqual(set(axes), set(cd.AXES))
         self.assertTrue(all(not x["reason"] and x["choice"] is None for x in axes.values()))
         self.assertEqual(axes["model"]["comparisons"], {"m1": "", "m2": ""})
+
+    def test_template_prefills_discovery_facts_but_not_creative_axes(self):
+        import capability_decision as cd
+        inv = {"jobs": {"A": {
+            "expected": {"workflow": "wf", "model": "workflow_native", "sampling": "native"},
+            "strategy_review": {"required_comparisons": {"model": ["m1"]}},
+            "lora_review": {"state": "observed", "active": [{"file": "pika.safetensors"}]},
+            "ref_files": [],
+            "audio_file": None,
+            "audio_strategy": "native_av",
+            "continuity_mode": "scene_opening",
+            "continuity_review": None,
+            "execution_conditions": {},
+        }}}
+        axes = cd.decision_template(inv)["jobs"]["A"]
+        self.assertEqual(axes["workflow"]["choice"], "wf")
+        self.assertEqual(axes["model"]["choice"], "workflow_native")
+        self.assertEqual(axes["sampling"]["choice"], "native")
+        self.assertEqual(axes["references"]["choice"], "not_applicable")
+        self.assertEqual(axes["audio"]["choice"], "not_applicable")
+        self.assertEqual(axes["lora"]["choice"], "use")
+        self.assertEqual(axes["continuity"]["choice"], "not_applicable")
+        self.assertIsNone(axes["postprocess"]["choice"])
+        self.assertTrue(all(axes[a]["reason"] for a in (
+            "workflow", "model", "sampling", "references", "audio", "lora", "continuity")))
+        self.assertEqual(axes["model"]["comparisons"], {"m1": ""})
+
+    def test_template_leaves_required_continuity_blank(self):
+        import capability_decision as cd
+        inv = {"jobs": {"A": {
+            "continuity_mode": "same_scene_new_angle",
+            "continuity_review": {"problems": ["runtime_ref missing"]},
+            "strategy_review": {"required_comparisons": {}},
+            "execution_conditions": {},
+        }}}
+        axes = cd.decision_template(inv)["jobs"]["A"]
+        self.assertIsNone(axes["continuity"]["choice"])
+        self.assertEqual(axes["continuity"]["reason"], "")
+
+    def test_template_prefills_proven_runtime_ref_seam_and_multi_job_merge(self):
+        import capability_decision as cd
+        seam = {"problems": [],
+                "requirement": {"source_job": "S01", "anchor": {"method": "runtime_ref"}}}
+        job = {"continuity_mode": "same_scene_new_angle", "continuity_review": seam,
+               "strategy_review": {"required_comparisons": {}}, "execution_conditions": {}}
+        inv = {"jobs": {"S01": dict(job, continuity_review=None), "S02": job}}
+        axes = cd.decision_template(inv)["jobs"]
+        self.assertEqual(axes["S02"]["continuity"]["choice"], "use")
+        self.assertIn("runtime_ref", axes["S02"]["continuity"]["reason"])
+        for jid in ("S01", "S02"):
+            self.assertEqual(axes[jid]["postprocess"]["choice"], "use")
+            self.assertIn("合并", axes[jid]["postprocess"]["reason"])
 
     def test_infeasible_identifies_dependency_gap(self):
         from capability_combinations import resolve_rows

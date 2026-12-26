@@ -17,10 +17,10 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 import creative_context_resolver as ccr
+from runtime_paths import local_now as now, sha256_bytes as _sha
 from h3_rules import prompt_contract
 
 REPO = Path(__file__).resolve().parents[1]
@@ -32,14 +32,6 @@ REVIEW_SCHEMA_PATH = REPO / "schemas" / "review-receipt.schema.json"
 SKIP_SCHEMA_PATH = REPO / "schemas" / "review-skip.schema.json"
 INVALID_REVIEW = "E_REVIEW_RECEIPT_INVALID"
 INVALID_SKIP = "E_REVIEW_SKIP_INVALID"
-
-
-def now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-
-
-def _sha(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def _read(root: Path, rel: str) -> tuple[dict | None, str | None]:

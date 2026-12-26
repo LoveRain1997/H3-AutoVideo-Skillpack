@@ -142,7 +142,7 @@ curl http://127.0.0.1:8188/system_stats
 # 2. 工作流校验（不提交任务）
 python run_all.py --check --config project.json
 ```
-`--check` 会生成 `workflow-capability.md`，列出画幅/清晰度/槽位/音频的可调与固定状态。全绿就可以把素材放进任务目录，按 README 的一句话流程出片了。
+`--check` 会在终端打印输出配置摘要（画幅/清晰度/最终宽高/帧率），不写管理文档；完整能力事实用 `h3av capability context --project P` 查看。全绿就可以把素材放进任务目录，按 README 的一句话流程出片了。
 
 ## 常见问题
 

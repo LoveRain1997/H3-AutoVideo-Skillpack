@@ -454,9 +454,11 @@ def _drama_skeleton(schema, root, facts):
     states[0].update(at=0, state_id="SC01-ST01")
     scene["shots"][0].update(shot_id="SC01-SH01", scene_start=0)
     scene["jobs"][0].update(job_id="JOB-01", scene_time_range=[0, None], shot_refs=["SC01-SH01"])
-    for name in ("cameraDesign", "cameraEvent", "actorEvent"):
+    for name in ("cameraDesign", "cameraEvent", "actorEvent", "dialogueEvent", "soundEvent"):
         props = schema["definitions"][name]["properties"]
         rows[name] = {k: shape(v, name + "." + k) for k, v in props.items()}
+    line = schema["properties"]["dialogue_lines"]["items"]
+    rows["dialogueLine"] = {k: shape(v, "dialogueLine." + k) for k, v in line["properties"].items()}
     missing = []
     def collect(value, path):
         if value is None:

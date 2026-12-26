@@ -7,27 +7,19 @@ Only the current progressive receipt is produced or accepted.
 from __future__ import annotations
 
 from functools import lru_cache
-import hashlib
 import json
 import os
 import re
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
+
+from runtime_paths import local_now as now, sha256_bytes as _sha
 
 
 REPO = Path(__file__).resolve().parents[1]
 CONTRACT_REL = "core/quality/route-reading-contract.json"
 RECEIPT_REL = Path("task") / "reading-receipt.json"
 SCHEMA = "reading-receipt/v2"
-
-
-def now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-
-
-def _sha(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def _normalized(path: Path) -> tuple[bytes, int]:

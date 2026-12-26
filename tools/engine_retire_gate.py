@@ -33,12 +33,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
-import runtime_paths  # noqa: E402
+from runtime_paths import local_now as now, read_json, sha256_file, write_json_atomic  # noqa: E402
 
 POLICY_NAME = "engine-policy.json"
 EVID_DIR = Path("task") / "engine-retirement"
@@ -92,33 +91,8 @@ class GateError(RuntimeError):
     pass
 
 
-def now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-
-
 def log(msg: str) -> None:
     print(f"[retire] {msg}", file=sys.stderr, flush=True)
-
-
-def read_json(path: Path, default=None):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
-
-
-def write_json_atomic(path: Path, obj) -> None:
-    path = Path(path)
-    runtime_paths.atomic_write_if_changed(
-        path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
-
-
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _is_gate_metadata(rel: str) -> bool:

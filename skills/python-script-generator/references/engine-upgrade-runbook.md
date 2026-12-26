@@ -77,7 +77,7 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 - `execution-policy.json`：`tela_bin` 指向新目录（旧目录保留，回滚只改这一行）。
 - `project.tela.json`：`capabilities.guide_videos` 与模板槽数一致（本包模板 `ref_video_0..3` → 4）。
 - 工程里的 `run_all.py` 是拷贝，改完 Runner 要同步一份，否则能力清单文案与行为还是旧的。
-- 重新跑 `--check` 生成 `workflow-capability.md`；**两个引擎的视图会互相覆盖同一个文件名，最后跑哪个就是哪个**，交付前确认是目标引擎的视图。
+- 重新跑 `--check` 核对终端打印的输出配置摘要（不写 `workflow-capability.md`）；完整能力事实走 `h3av capability context --project P`。
 
 ## 6. 经验（都是踩过的）
 

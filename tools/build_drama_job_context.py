@@ -32,15 +32,17 @@ Exit codes: 0 = compiled, 1 = job not found or plan unreadable, 2 = usage.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from datetime import datetime
 from pathlib import Path
 
+from runtime_paths import sha256_file as _sha256_file
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import director_intent
+from h3_rules.drama import voice_description_hash as _description_hash
 
 
 UNDECIDED_LABEL = "未指定（由总导演决定）"
@@ -86,7 +88,7 @@ def director_style(plan):
 
 def sha256_file(path: Path) -> str | None:
     try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
+        return _sha256_file(path)
     except OSError:
         return None
 
@@ -103,14 +105,6 @@ def _read_json_or_none(path: Path) -> dict | None:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-
-
-def _norm_description(text) -> str:
-    return " ".join(str(text or "").split())
-
-
-def _description_hash(text) -> str:
-    return hashlib.sha256(_norm_description(text).encode("utf-8")).hexdigest()
 
 
 def _asset_map(root: Path, plan: dict) -> tuple[dict[str, dict], str | None]:

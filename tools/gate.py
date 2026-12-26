@@ -30,7 +30,6 @@ from pathlib import Path
 STAGES = ("design", "prompts", "build", "preflight", "auto")
 
 
-import hashlib
 import importlib
 import re
 
@@ -38,6 +37,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO / "tools") not in sys.path:
     sys.path.insert(0, str(REPO / "tools"))
 from contract_service import detect_route_source as gate_detect_route
+from runtime_paths import read_json, sha256_file as sha256
 from reading_receipt import detect_task_type as gate_detect_task_type
 
 
@@ -64,20 +64,6 @@ def gate_deps_state() -> dict:
         "requirements": str(GATE_REQUIREMENTS),
         "install": f"python -m pip install -r {GATE_REQUIREMENTS}",
     }
-
-def read_json(path: Path, default=None):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
-
-def sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
 
 GATE_ROUTES = ("dance", "drama", "motion_transfer", "galgame")
 GATE_STAGES = ("design", "prompts", "build", "preflight", "final")
