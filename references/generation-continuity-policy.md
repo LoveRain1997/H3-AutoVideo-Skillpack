@@ -395,7 +395,7 @@ this segment's camera, framing, lens, light direction or composition.
 
 ## 短剧持续状态与执行对账（现行补充）
 
-多镜或多 Job Scene 的 `blocking.state_timeline` 是持续世界状态唯一源：每点有 state_id、at、characters（世界位置、pose、orientation、support；按需 gaze/motion/appearance）、props、event_refs。初始点 at=0；之后只有状态变化或跨动作边界才新增。每个 actor_event 声明 state_after（持久变化引用动作结束的状态，未改变写 null）；可选 state_before。编译器派生 handoff 身体与道具状态，原 Job 只需写不同维度的 camera/audio/world/prompt_anchor；重复身体字段如果出现必须等于派生值。画面裁切不删除世界中的演员。显式 time_jump/location_change 在切点给 discontinuity_reason；出态仍取跳跃前状态。脚本不推断自然语言动作是否真实坐起，独立审核核对快照与表演。
+多镜或多 Job Scene 的 `blocking.state_timeline` 是持续世界状态唯一源：每点有 state_id、at、characters（世界位置、pose、orientation、support；按需 gaze/motion/appearance）、props、event_refs。初始点 at=0；之后只有状态变化或跨动作边界才新增。每个 actor_event 声明 state_after（持久变化引用动作结束的状态，未改变写 null）；可选 state_before。编译器派生 handoff 身体与道具状态，原 Job 只需写不同维度的 camera/audio/world/prompt_anchor；重复身体字段如果出现必须等于派生值。画面裁切不删除世界中的演员。显式 time_jump/location_change 在切点给 discontinuity_reason；出态仍取跳跃前状态。导演落笔时对照快照核对表演，出片后回看动作前后，确认人物是否真的坐起、支撑是否连续。
 
 同一 Scene 的相邻连续 Job 必须有 `continuity_anchor: {method, reason}`。在锁定引擎内比较减少 Job、软状态参考、目标机位预演帧及原生条件；选择以下真实路线：
 

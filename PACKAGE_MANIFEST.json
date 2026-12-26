@@ -317,8 +317,8 @@
     },
     {
       "path": "core/quality/art-review-data.json",
-      "bytes": 11782,
-      "sha256": "30cc4e3819bcd8749312a40667d5e30b61d7bf5c509eb69c5a3bbc0738d91f14"
+      "bytes": 11793,
+      "sha256": "b33ff05f28b8e82d0daba383673a9034bfce3cc98ae0a067ad302c5e037ca714"
     },
     {
       "path": "core/quality/condition-field-registry.json",
@@ -387,8 +387,8 @@
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
-      "bytes": 14773,
-      "sha256": "484a2d3065f5e01d83e3af6949cbf8ea9bd76ce74ee3ae88018a4f2aec2ac762"
+      "bytes": 14772,
+      "sha256": "5cd1134b53368eec44198862c21a2b0a20740122c92234a31f8392d8fceeed98"
     },
     {
       "path": "core/quality/mv-directing.md",
@@ -907,8 +907,8 @@
     },
     {
       "path": "references/HOST_ADAPTERS.md",
-      "bytes": 6970,
-      "sha256": "71a8a767aa73e331b4d9f5f922563c6cc0f7e501ac5a77b3941fa9e1b3311deb"
+      "bytes": 6703,
+      "sha256": "ee9021b4296d547e9b739eff316bb431f8067692ffad02bc30260813155855bf"
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
@@ -1122,8 +1122,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 48500,
-      "sha256": "0f7e0ecac64a6a31f7afd7045158a54fde7dbab95f3b21323d07c41c9045edd8"
+      "bytes": 48536,
+      "sha256": "b42d728ba05f4cf6beebf70df98859f605297fd9309d1d19a38e78e7738f9601"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -2527,8 +2527,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 42267,
-      "sha256": "d91d10d9aefa90d6a5ebc1c3fe772909756aa6eb07641ce199e09c90a1012529"
+      "bytes": 42793,
+      "sha256": "cf94189bc10f3dd002761cda965db7cf4f72f2985bc9d165146eec73b60d3ff4"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2912,8 +2912,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 45355,
-      "sha256": "82a884629a7beebf88e3eef5615cf4fd1bc52db5ac56e78580b24a5b6baf7227"
+      "bytes": 44844,
+      "sha256": "a6c9ce14df2e79c4567599ac288cc1c91c6c2f0d1a20efd4dabae3cf46e235b8"
     },
     {
       "path": "tools/gate_status.py",
@@ -3097,8 +3097,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 217491,
-      "sha256": "43bde97928aad1cbec278e9992bfda17ad0241b5d47d38990f66fec7f05c5463"
+      "bytes": 216781,
+      "sha256": "1908e32789ce25fd2a76d2e0ab61b5e351f61c05da0656951249689f44377fec"
     },
     {
       "path": "tools/project_workspace.py",
