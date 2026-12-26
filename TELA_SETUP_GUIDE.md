@@ -461,7 +461,7 @@ Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、
 
 | 项目 | 状态 |
 |---|---|
-| Runner 的 Tela 通道（HTTP 与 CLI 两种）、构建模板、校验器、启动器分支 | 代码路径已实现；当前回归范围以 `AGENTS.md` 的入库命令为准 |
+| Runner 的 Tela 通道（HTTP 与 CLI 两种）、构建模板、校验器、启动器分支 | 代码路径已实现；当前自动化覆盖见 `tests/test_build_template_precheck.py`、`tests/test_tela_optimizations.py`、`tests/test_render_resources.py`、`tests/test_production_flow.py`、`tests/test_runtime_admission.py`；完整回归按 `AGENTS.md` 入库命令执行 |
 | 启动链修复（2026-12-07）：checkpoint 解析链、失败暴露日志首行、`tela_base_url` 与 ComfyUI `base_url` 分离、端口预检、preflight 接入、`profiles.json` 能力目录、目录按类型核对、双引擎视图 | `resolve-ref2va` 在 RTX 5080 · tela v0.4.31 上实测选中 NVFP4 并拒绝 W6A8 / image-only；真机冒烟见下表 |
 | 服务就绪 | 检查 `/health` 和权重装载状态。LoRA 由请求体传入，服务启动日志里的 `LoRAs none` 不代表 Job 未使用 LoRA。就绪不证明实际出片。 |
 | 模板里的采样配方（checkpoint / 量化 / LoRA / 步数） | 取自 Tela 官方文档的配方，**已经真机渲染验证**（见下） |
