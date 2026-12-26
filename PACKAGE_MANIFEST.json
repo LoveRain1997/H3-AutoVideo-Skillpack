@@ -2522,8 +2522,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 39164,
-      "sha256": "8e9c4458859265831417b151b0d379fb0ed847a264838cf755b145aa58711a82"
+      "bytes": 40139,
+      "sha256": "40d12d485526be4ac522ffd181a89ca79e33ad30f442d555c4cda652f655aa59"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2592,8 +2592,8 @@
     },
     {
       "path": "tools/artifact_compiler.py",
-      "bytes": 34708,
-      "sha256": "789996fb2739f0875a0b5bdb627a7503b898420ae25c25e3e2a7d13a99e017fa"
+      "bytes": 35708,
+      "sha256": "5be58b53cc73f5d509d8863739a5f8533d1efc8ff4ffc4f9c3181f18fdea6165"
     },
     {
       "path": "tools/asset_audit.py",

@@ -648,3 +648,22 @@ class ReadingMetricIntervalTests(unittest.TestCase):
             self.assertEqual(first["byte_end"], first["bytes"])
             self.assertEqual(second["byte_start"], first["byte_end"])
             self.assertEqual(second["byte_end"] - second["byte_start"], second["bytes"])
+
+
+class DramaDesignAudioGateTests(unittest.TestCase):
+    def test_declared_audio_route_blockers_surface_at_design_gate(self):
+        import artifact_compiler as ac
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = json.loads((REPO / "examples/drama/drama-plan.example.json").read_text(
+                encoding="utf-8"))
+            plan["audio_strategy"] = "native_av"
+            plan["audio_production_plan"] = {"voice_profiles": [], "dialogue_events": []}
+            path = root / "task/drama/drama-plan.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+            state, issues, _ = ac._validate_drama(root)
+            self.assertEqual(state, "BLOCKED")
+            self.assertTrue(issues)
+            self.assertEqual(issues[0]["validator"], "audio_decision")
+            self.assertTrue(issues[0]["reason"].startswith("E_AUDIO"))
