@@ -41,6 +41,7 @@ def _make_project(policy=None, files: dict | None = None) -> Path:
 class KnowledgeArchitectureRepo(unittest.TestCase):
     def test_registry_and_indexes_are_complete(self):
         self.assertEqual(ka.check_repo(), [])
+        self.assertEqual(ka.unlinked_skills(), [])
         contract = _contract()
         ents = ka.entries(contract)
         self.assertEqual(len(ents), 38)
@@ -174,6 +175,19 @@ class KnowledgeStates(unittest.TestCase):
         (root / "task/creative_context.json").write_text("{broken", encoding="utf-8")
         res = ka.resolve("dance", root=root)
         self.assertIn("E_KNOWLEDGE_POLICY_UNREADABLE", {i["code"] for i in res["issues"]})
+
+    def test_combat_and_vfx_events_require_selected_knowledge(self):
+        files = {"task/drama/drama-plan.json": {"scenes": [{
+            "scene_id": "SC1",
+            "combat_events": [{"event_id": "CBT-1"}],
+            "vfx_events": [{"event_id": "VFX-1"}],
+        }]}}
+        missing = _make_project(None, files)
+        codes = [i["code"] for i in ka.check_project(missing, "drama")]
+        self.assertEqual(codes.count("E_KNOWLEDGE_EVENTS_NOT_SELECTED"), 2)
+        linked = _make_project({"select": ["L2.combat_melee", "L2.vfx_directing"]}, files)
+        codes = [i["code"] for i in ka.check_project(linked, "drama")]
+        self.assertNotIn("E_KNOWLEDGE_EVENTS_NOT_SELECTED", codes)
 
     def test_dependency_resolved_when_parent_selected(self):
         root = _make_project({"select": ["L2.vfx_directing", "L3.magitek_fantasy"]})

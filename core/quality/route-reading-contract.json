@@ -211,6 +211,7 @@
       "prompts": [
         "skills/h3-multimodal-prompt/SKILL.md",
         "skills/reference-mapper/SKILL.md",
+        "skills/storyboard-lineart/SKILL.md",
         "core/quality/prompt-self-audit.md",
         "core/quality/h3-prompt-integrity.md",
         "core/quality/review-protocol.md",
@@ -246,12 +247,25 @@
       "comfyui": "skills/python-script-generator/references/cf-server-bootstrap.md"
     },
     "on_demand": [
-      "references/source-library/dance-motion-chain-h3-Rev1.14.md"
+      "references/source-library/dance-motion-chain-h3-Rev1.14.md",
+      "skills/asset-art-director/SKILL.md",
+      "skills/asset-art-director/references/character-design-sheet.md",
+      "skills/h3-shot-continuity/SKILL.md",
+      "skills/video-segment-planner/SKILL.md",
+      "skills/cf-workflow-analyzer/SKILL.md",
+      "skills/workflow-adapter/SKILL.md",
+      "skills/story-developer/SKILL.md",
+      "skills/creative-orchestrator/SKILL.md"
     ],
     "detail_sources": {
       "core/quality/prompt-self-audit.md": [
         {
           "path": "core/quality/prompt-repair.md"
+        }
+      ],
+      "skills/storyboard-lineart/SKILL.md": [
+        {
+          "path": "skills/storyboard-lineart/references/prompt.md"
         }
       ],
       "skills/h3-multimodal-prompt/SKILL.md": [

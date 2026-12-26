@@ -402,8 +402,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 3881,
-      "sha256": "81fa6980abd18dca7755e29e4a38189061b44886a34a48fc74544df3f4d3aede"
+      "bytes": 4196,
+      "sha256": "c7dd783b284c72c82a483e4ecaab5165a08a0c8bb28df70a98bd158ed2505992"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 74868,
-      "sha256": "d23f5789e92955b46d36faf861ece25d1a11c70bc1090583aa67cc193e0214ae"
+      "bytes": 75439,
+      "sha256": "d8840db67d756de608fc350fbf694861ef96a9c890eb194600cd472696e17fa1"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 25274,
-      "sha256": "3b880a4ed4f989d79c3613efef345faeb878325481e04dcc134eba016fe1f7ab"
+      "bytes": 26086,
+      "sha256": "5785924d1b39d97209650f6e5797929a1b0fcc4cb4eb129825c0e891d2b05547"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1687,8 +1687,8 @@
     },
     {
       "path": "skills/drama-director/references/short-drama-directing.md",
-      "bytes": 27060,
-      "sha256": "d2bf3d8bf38c290fbf2bb3b7cc94719f292d5cdaa25d34a05023a036f9c99ffb"
+      "bytes": 27582,
+      "sha256": "004782f1945c3c201092aea3c5902762d7f02010fc82e6c6337e1c9cf983e8b3"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
@@ -2402,8 +2402,8 @@
     },
     {
       "path": "tests/test_knowledge_architecture.py",
-      "bytes": 30008,
-      "sha256": "40e58ea837aa5d8a14ad2e9a6d8073d148775d2704f4001da228318f976dfb4e"
+      "bytes": 30761,
+      "sha256": "8784be2c9495c49a3602f30b29d8c1c3d2cc8b9522aab8d676f568d204024da3"
     },
     {
       "path": "tests/test_layers.json",
@@ -2997,8 +2997,8 @@
     },
     {
       "path": "tools/knowledge_architecture.py",
-      "bytes": 45805,
-      "sha256": "5fb32ce892a8adb56b0b3071e164c19f0f20efce5c3a6ac47c07283d5c0c758e"
+      "bytes": 49584,
+      "sha256": "6333cfe99a026cd8af05c2b3ffb9dee5eb315dbe0d36ed3959b27e1c955bc4b3"
     },
     {
       "path": "tools/local_check.py",

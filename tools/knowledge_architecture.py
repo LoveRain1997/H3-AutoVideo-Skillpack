@@ -626,11 +626,92 @@ def direction_scope(root, route, intent, *, scene_id=None, shot_ids=None):
             "issues": ctx["issues"]}
 
 
+def linked_skill_names(contract=None, repo=REPO) -> set[str]:
+    """Skill cards that have at least one route/stage/on-demand entry."""
+    doc = _contract(contract)
+    names: set[str] = set()
+
+    def scan(value):
+        if isinstance(value, str):
+            match = re.fullmatch(r"skills/([^/]+)/SKILL\.md", value.strip())
+            if match:
+                names.add(match.group(1))
+        elif isinstance(value, dict):
+            for item in value.values():
+                scan(item)
+        elif isinstance(value, list):
+            for item in value:
+                scan(item)
+
+    scan(doc)
+    for spec in (progressive(doc).get("standalone_routes") or {}).values():
+        if isinstance(spec, dict) and isinstance(spec.get("skill"), str):
+            names.add(spec["skill"])
+    units_path = Path(repo) / "core/quality/route-units.json"
+    if units_path.is_file():
+        try:
+            units = json.loads(units_path.read_text(encoding="utf-8-sig"))
+            for unit in (units.get("routes") or {}).values():
+                for name in (unit.get("skills") or []) if isinstance(unit, dict) else []:
+                    if isinstance(name, str):
+                        names.add(name)
+        except (OSError, ValueError):
+            pass
+    return names
+
+
+def unlinked_skills(contract=None, repo=REPO) -> list[str]:
+    linked = linked_skill_names(contract, repo)
+    skills_dir = Path(repo) / "skills"
+    present = sorted(p.parent.name for p in skills_dir.glob("*/SKILL.md"))
+    return [name for name in present if name not in linked]
+
+
+def _event_selection_issues(root, route: str, res: dict, contract=None) -> list[dict]:
+    """Declared drama action events must be linked to their selected knowledge module."""
+    if route != "drama":
+        return []
+    rel = "task/drama/drama-plan.json"
+    path = Path(root) / rel
+    if not path.is_file():
+        return []
+    try:
+        plan = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return []
+    scenes = plan.get("scenes") if isinstance(plan, dict) else None
+    if not isinstance(scenes, list):
+        return []
+    rules = progressive(contract).get("drama_direction") or {}
+    by_track = {rule.get("track"): eid for eid, rule in rules.items()
+                if isinstance(rule, dict) and rule.get("track")}
+    selected = set((res.get("states") or {}).get("selected") or [])
+    out, seen = [], set()
+    for index, scene in enumerate(scenes):
+        if not isinstance(scene, dict):
+            continue
+        sid = scene.get("scene_id") or scene.get("id") or f"scene-{index + 1}"
+        for field in ("combat_events", "vfx_events"):
+            eid = by_track.get(field)
+            if not eid or not scene.get(field):
+                continue
+            key = (sid, field, eid)
+            if key in seen or eid in selected:
+                continue
+            seen.add(key)
+            out.append(_issue(
+                "E_KNOWLEDGE_EVENTS_NOT_SELECTED", rel,
+                f"场景 {sid} 声明了 {field}，但 knowledge_policy.select 未包含 {eid}；动作/特效事件与知识关联不一致，不能跳过。",
+                f"在 task/creative_context.json 的 knowledge_policy.select 加入 {eid}，读取对应原文后再写事件与镜头。"))
+    return out
+
+
 def check_project(root, route: str, contract=None) -> list[dict]:
     res = resolve(route, root=root, contract=contract)
     ctx = shot_context(root, route, contract=contract, res=res)
     out, seen = [], set()
-    for issue in list(res.get("issues") or []) + list(ctx.get("issues") or []):
+    for issue in (list(res.get("issues") or []) + list(ctx.get("issues") or [])
+                  + _event_selection_issues(root, route, res, contract)):
         key = (issue.get("code"), issue.get("path"), issue.get("reason"))
         if key not in seen:
             seen.add(key)
@@ -768,6 +849,10 @@ def check_repo(contract=None) -> list[dict]:
         issues.append(_issue("E_STYLE_DEFAULT_NAVIGATION", rel,
                              f"L3 风格/案例知识被放入默认导航：{rel}",
                              "从默认导航库移除，改为显式选择后检索。"))
+    for name in unlinked_skills(doc):
+        issues.append(_issue("E_SKILL_UNLINKED", f"skills/{name}/SKILL.md",
+                             f"Skill 未关联任何路线/阶段/按需入口：skills/{name}/SKILL.md",
+                             "在 route-reading-contract 或 route-units 中登记该 Skill 的路线/阶段/按需入口；不允许孤立或跳过。"))
 
     # L3/style files must never appear in route-required reading surfaces.
     named_required = set()
