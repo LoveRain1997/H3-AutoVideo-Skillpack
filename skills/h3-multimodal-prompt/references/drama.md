@@ -74,6 +74,10 @@ Failures become `review-report/v2` findings (dimension + severity + evidence loc
 - **A voice from behind a subjective camera**: `the man whose eyes the camera is (S1) says, off-screen, <d>...</d>`. The speaker gets no `<Subject N>` unless a reference asset defines him.
 - **Ambiguous constraints are settled by asking the user, not by default.** When a user constraint can be read more than one way (`the man does not appear`: may his hands enter a first-person frame?), write the reading you used into the plan and list it as an explicit question in the delivery summary.
 
+## 跨镜动作与余波
+
+先读本 Job 的局部事件和入态。若有 `direction_scope.prior_causes`，它只解释已经结束的触发源。例如上镜剑刃相碰，本镜只有火星落上衣袖，写火星落向哪里、袖口和人怎样反应。把已完成的碰剑再写成动作会让模型重演。对仍在持续的事件按 `enters_mid_event` 从当前相位接入。特效亮度、遮挡和声音都要给本镜真正要看清的变化留空间。
+
 ## 发声与反应
 外部对白按 audio timing 的实际起止安排，原生对白先给换气余地并回看真实起音，不统一加延迟。近景可从听到、视线停住、呼吸改变到决定是否回应，允许压缩、重叠与静默。身份不足时可选已授权面部参考，核对槽位与实际出片。漫剧在开场明确媒介，切镜时仅补可能漂移的画法。
 

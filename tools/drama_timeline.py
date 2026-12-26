@@ -299,7 +299,24 @@ def timeline_errors(plan):
         vfx_index = index(vfx, "event_id", f"{sid}/vfx_events")
         for eid in sorted((set(combat_index) | set(vfx_index)) & set(events)):
             fail(f"{sid}/{eid}", "event_id collides with scene_timeline event")
-        known_causes = set(events) | set(combat_index) | set(vfx_index) | set(beats)
+        effects = {**combat_index, **vfx_index}
+        known_causes = set(events) | set(effects) | set(beats)
+        # Causal links are distinct from forward-looking follow_up_ref.
+        visited = set()
+        for eid, event in effects.items():
+            ref = event.get("trigger_ref")
+            cause = effects.get(ref) or events.get(ref)
+            if cause and cause["start"] > event["start"]:
+                fail(f"{sid}/{eid}", f"trigger_ref {ref} starts after dependent event")
+            chain, node = set(), eid
+            while node in effects and node not in visited:
+                chain.add(node)
+                node = effects[node].get("trigger_ref")
+                if node in chain:
+                    if len(chain) > 1 and effects[node].get("trigger_ref") != node:
+                        fail(f"{sid}/{node}", "cyclic combat/vfx trigger_ref")
+                    break
+            visited.update(chain)
         prop_ids = {p.get("asset_id") for p in (scene.get("blocking") or {}).get("prop_states", [])}
         camera_ids = {c["event_id"] for c in tracks["camera_events"]}
         sound_ids = {s["event_id"] for s in tracks["sound_events"]}

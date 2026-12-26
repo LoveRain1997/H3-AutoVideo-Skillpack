@@ -53,6 +53,7 @@ description: Direct an established story into a complete episode, authoritative 
 - **武打**：确有实质攻防时选 `L2.combat_melee`，只在相关 Scene 写 `combat_events`；按实际交锋写阶段与后果，不凑阶段数。复杂动作镜头逐镜决定 `action_previsualization`，普通对白、行走和纯舞蹈不写。分镜时同步设计节奏密度：一个镜头/Job 只承担一个主要动作任务，多组攻防拆开；打戏开场直接进入动作，命中瞬间留可见停顿，切点落在发力或命中处；不要把多组完整对招挤进同一生成窗口，并让连续镜头在密度、写法与快慢节奏上有变化，避免每镜套成同一张表。运镜同步按 `COMBAT-CHOREOGRAPHY.md` §2.2.7 设计：镜头由起手/接触/错身/追击触发，速度跟招式同拍（预摆—急跟或甩移—命中短顿/震动/滞后—回稳或再捕捉），用低机位、过肩、前景遮挡与局部受力形成武打纵深，不把镜头写成每镜平视双人、匀速慢推或左右平摇。方法见 `COMBAT-CHOREOGRAPHY.md` §2.2。
 - **特效**：确有触发、传播、衰减或残留因果时选 `L2.vfx_directing`，只在相关 Scene 写 `vfx_events`；装饰性光效或氛围词不自动升格为特效事件。
 - **多人调度、构图、摄影、视觉母题**：按实际 Scene/Shot 需要选择对应 L2 技法，只给相关镜头写 `knowledge_refs`，不因一场有戏就给全片广播。
+- 在 `drama_direction.decisions` 或 Job 的 `direction_scope.guidance.decisions` 看到 `preview_without_event`，按镜号与 Scene 时间回看预演。兵器接触或施法节点未被对应事件覆盖，先辨别是时刻错位、原作确有动作遗漏，还是单纯展示。按事实修正母稿，排除项保持排除，普通展示不补虚构事件。提示不代表自动选择或已读。
 - 选择了技法却没有任何对应事件时，用 `selected_without_events` 回查原作和选用范围：确认需要就补设计，确认不需要就取消选择，不留空引用。普通文戏、日常舞蹈和有意留白保持普通导演流程；排除项优先，不自动解除。先用 `task.drama_direction` 所附原文试演场面；按默认方案拍不清的关键转折，比较调度与观看位置并在原 Shot 交代取舍。遇到 `undeclared` / `unresolved` 明确是否需要动作预演。
 
 **知识查询**：按具体戏剧问题用 `knowledge search --library drama` 查场面调度、叙事、声音和摄影方法；用 `--library performance` 查具体微表情/可见表演，用 `--library camera` 查物理机位，需要武打/特效时用 `--library combat` 查 L2 武打动作链、兵器/机甲实体与特效层次（`--project P` 下 excluded 命中会跳过）；L3 风格包默认隔离，只有项目 `knowledge_policy.select` 显式选择后才进入相关知识/镜头上下文。原文读取后再落实到 Scene 时间轴。69 KB 的 drama-plan-v2.schema.json 不需要作为叙事知识全文注入；写字段时查对应结构，完整设计由现有 schema/阶段合同核验。

@@ -317,8 +317,8 @@
     },
     {
       "path": "core/quality/art-review-data.json",
-      "bytes": 11602,
-      "sha256": "820acdef778d670ec1ba406dfa11806f33f31bfd7d92687dd41421e59f28c971"
+      "bytes": 11782,
+      "sha256": "30cc4e3819bcd8749312a40667d5e30b61d7bf5c509eb69c5a3bbc0738d91f14"
     },
     {
       "path": "core/quality/condition-field-registry.json",
@@ -402,8 +402,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 4722,
-      "sha256": "aa233cee73fc204f65fe79a2db55d454f87609850e82e79c85aac6f450a1529e"
+      "bytes": 5096,
+      "sha256": "5d0bec914dcf710964ed02c1447dabe7adc3c40a3b6a9a33f11ef436134e7c14"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -917,8 +917,8 @@
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 19297,
-      "sha256": "7c3c6e0eccf09b8a000316c4ecbedb54b7c6193e5d35a3fe8014dfd91a5aa234"
+      "bytes": 19578,
+      "sha256": "29729053d7e6f80fc84c4c144bfdb6685d1fbf626ed6fa29012a6dbeb9798402"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -1062,8 +1062,8 @@
     },
     {
       "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
-      "bytes": 27594,
-      "sha256": "5d21cc7cae12c56d22b566f7d2561208e7b544e73d73281aed982a48bfee397e"
+      "bytes": 31520,
+      "sha256": "00dec9aa1f71d7b48d681738fa85aa8269bdde75c1806bd7137f43439de4f7f3"
     },
     {
       "path": "references/film-directing-knowledge/COMPOSITION.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 26488,
-      "sha256": "170563f730d6c70b410e03fd49e50c50e80065dca963fdb4882afc8b03014abb"
+      "bytes": 27242,
+      "sha256": "f0ed269315df5573dd3b4796d19fa64dd373a508c9668c8d76f310e687024c30"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1687,13 +1687,13 @@
     },
     {
       "path": "skills/drama-director/references/short-drama-directing.md",
-      "bytes": 27582,
-      "sha256": "004782f1945c3c201092aea3c5902762d7f02010fc82e6c6337e1c9cf983e8b3"
+      "bytes": 28880,
+      "sha256": "ed2deae3a7902eb5764f1190d8d30567e00a6b51d089059eae4067add70044fd"
     },
     {
       "path": "skills/drama-director/references/visual-art-direction.md",
-      "bytes": 5518,
-      "sha256": "786ce42b20bfebccd89cff661de8b33523d4b67d6a3ee3606a0d1b05894cef0c"
+      "bytes": 6039,
+      "sha256": "80a14712ef846b70fcb920f83da54291dd1ab2ca25c63d95107ab6560455c33b"
     },
     {
       "path": "skills/drama-director/reviews/README.md",
@@ -1707,8 +1707,8 @@
     },
     {
       "path": "skills/drama-director/reviews/continuity-review.md",
-      "bytes": 2678,
-      "sha256": "2bf1d86edd67f789b9f6f550799e917e39824e937a529836cc199c9b88e18c3d"
+      "bytes": 3154,
+      "sha256": "d79a12ed55869668ed42b90bed3a14d30be4864a1ffbb451f9b94b3e459839ab"
     },
     {
       "path": "skills/drama-director/reviews/drama-review.md",
@@ -1782,8 +1782,8 @@
     },
     {
       "path": "skills/h3-camera-director/references/trajectory-and-review.md",
-      "bytes": 13742,
-      "sha256": "9e8932956063acbbdcfb193ff5fbb5f721aa166abc527b2a6e8a2a1f76a82af8"
+      "bytes": 14423,
+      "sha256": "84055b59d05dc5319b80ea00907b69e7e06a59f9e98d95bbb93f0e63c5a0a22e"
     },
     {
       "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md",
@@ -1797,8 +1797,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
-      "bytes": 22662,
-      "sha256": "72fdf3cf6cee26180df9f91b57fdfb78ebb227c831da389fe9593385a29c09cf"
+      "bytes": 23177,
+      "sha256": "68f2f15b6bd0fa50cd576cfebc9555b23a6d485b08cf95dd40ece3bc0e6ed257"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/dance.md",
@@ -1807,8 +1807,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/references/drama.md",
-      "bytes": 22082,
-      "sha256": "9eacf9ade5b93a2b4c7ef50817568797e5a84adea10fa354703dc343e5966116"
+      "bytes": 22550,
+      "sha256": "c7577020142dcc09d6c5b0481fb3c894b1e7fce4893cd706e0414916139ff64d"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/foundations.md",
@@ -2277,8 +2277,8 @@
     },
     {
       "path": "tests/test_combat_vfx_directing.py",
-      "bytes": 18106,
-      "sha256": "aec176d6a3943d06e4240a33502de1daf075b53bf5687db96d75a3a7575b7d4a"
+      "bytes": 20417,
+      "sha256": "a4146af1abef15f1c5891055f4df955094a45aa0a2adb12872df667a819b617e"
     },
     {
       "path": "tests/test_compiler_and_audit_pipeline.py",
@@ -2677,8 +2677,8 @@
     },
     {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 42923,
-      "sha256": "da01b32ac708063e3f0e685359016434056d1abfa34539105c5576be63caa1ef"
+      "bytes": 43599,
+      "sha256": "7da993125e66b768d23045e20aecd16611f46c6792309ff5736b742a0209d950"
     },
     {
       "path": "tools/build_launcher_exe.py",
@@ -2807,8 +2807,8 @@
     },
     {
       "path": "tools/drama_timeline.py",
-      "bytes": 24563,
-      "sha256": "a0e71158da73903eef6759ae16e36115bf305062cdd707eb433329b94cb749de"
+      "bytes": 25414,
+      "sha256": "6226c933c4939189c1b6f77041aee48564ccdf922b3801ea18712ae72873e9c7"
     },
     {
       "path": "tools/edit_plan.py",
@@ -2997,8 +2997,8 @@
     },
     {
       "path": "tools/knowledge_architecture.py",
-      "bytes": 49584,
-      "sha256": "6333cfe99a026cd8af05c2b3ffb9dee5eb315dbe0d36ed3959b27e1c955bc4b3"
+      "bytes": 51164,
+      "sha256": "f2c903499835bc30eb9fa00d523357d534e20f7a012475c24ee8f83c46318b08"
     },
     {
       "path": "tools/local_check.py",
@@ -3122,8 +3122,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 53604,
-      "sha256": "47cca4f3badbc6f02c6dca3cc4cccee8af516e6978c7be7fa649777b65941511"
+      "bytes": 53873,
+      "sha256": "93d8e9fa5e5ef7eebe68b854cccf6437b1f5fc78017147ddadfe83689e9b04be"
     },
     {
       "path": "tools/review_receipt.py",
