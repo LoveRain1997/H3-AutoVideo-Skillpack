@@ -35,6 +35,7 @@
 | L2 | `OPENING-HERO-KEYFRAME.md` | 导演式英雄特写开场的判断、两条创作路径、双角色接线与审查 | `L2.hero_composition`：仅启用开场英雄特写或 Hero 构图时；不做封面图生成，不新增资产系统 |
 | L2 | `COMBAT-CHOREOGRAPHY.md` | 六阶段攻防链、Hit & Run 连续攻防循环、八类动作、兵器/机甲实体与战损 | `L2.combat_melee`：仅武打/群战/近身对抗；普通对话、日常舞蹈排除 |
 | L2 | `VFX-DIRECTING.md` | 六层特效、因果、世界规则、遮挡可读性、冲击帧边界、移动施法/多阶段蓄放 | `L2.vfx_directing` 及专业分支 `L2.mobile_casting` / `L2.multi_stage_energy` / `L2.visual_scale_escalation`：仅明确存在特效/施法/能量时；用户明确不要特效即排除 |
+| L2 | `POST-PRODUCTION-VFX.md` | 剪辑节奏、参考视频后期继承、负片/半色调/故障/VHS/印刷/图形色场等可见风格、短切片收益与代价、检索别名与成片后期边界 | `L2.post_production_vfx`：明确或语义需要快切/闪切/图形化后期风格、千禧Y2K/VHS/印刷等，或需说明源视频后期继承/改写时；普通写实文戏、日常舞蹈、只有泛化“高级感”时排除 |
 
 **不默认加载**：L3 风格包（`../style-packs/ink-wash-wuxia.md`、`heavy-mecha-tokusatsu.md`、`magitek-fantasy.md`、`cosmic-horror.md` 及预留的 victorian）与案例库（`../source-library/action-vfx-reference-patterns.md`、`jushen-gaoda-case-index.md` 等）默认隔离，须项目 `knowledge_policy.select` 显式选择，且只在声明该知识的镜头 `knowledge_refs` 中进入上下文。
 

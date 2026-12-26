@@ -32,6 +32,7 @@ import argparse
 import copy
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -760,8 +761,8 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
                 or not isinstance(end, (int, float)) or isinstance(end, bool) or end <= start:
             raise GenError(f"transfer-plan 段 {item.get('id')} 的 start/end 无效")
         seconds = round(float(end) - float(start), 3)
-        if seconds > 15.000001 or seconds < 5.0:
-            raise GenError(f"transfer-plan 段 {item.get('id')} 的 {seconds:g}s 不在 5–15s 执行段范围")
+        if not math.isfinite(seconds) or seconds <= 0:
+            raise GenError(f"transfer-plan 段 {item.get('id')} 的时长必须为有限正数，实际 {seconds:g}s")
         seg = {
             "id": item["id"],
             "seconds": seconds,
@@ -1266,11 +1267,26 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
         strategy = override.get("render_strategy") or item.get("render_strategy")
         if not strategy and limits.engine == "tela" and (override.get("window_plan") or item.get("window_plan")):
             strategy = "windowed_long_video"
+        # 导演层不按秒数设创作上限；Tela 超过 single_pass 时由构建/执行层自动进入
+        # windowed_long_video（同一 Job、构建期生成窗口计划与逐窗提示词），AI 不需手填。
+        if not strategy and limits.engine == "tela" and sec > limits.single_pass_seconds + 0.000001:
+            if sec <= limits.max_segment_seconds + 0.000001:
+                strategy = "windowed_long_video"
+                scenes_cfg = cfg.setdefault("scenes", {})
+                overrides_cfg = scenes_cfg.setdefault("overrides", {})
+                slot = dict(overrides_cfg.get(item["id"]) or {})
+                slot["render_strategy"] = strategy
+                overrides_cfg[item["id"]] = slot
+            else:
+                errors.append(f"段 {item['id']} 的 {sec:g}s 超过 Tela windowed_long_video "
+                              f"工程防呆上限 {limits.max_segment_seconds:g}s")
+                continue
         limit = limits.limit_for(strategy)
         if sec > limit + 0.000001:
             if limits.engine == "tela" and str(strategy or "") != "windowed_long_video":
-                errors.append(f"段 {item['id']} 的 {sec:g}s 超过 Tela single_pass "
-                              f"{limits.single_pass_seconds:g}s；必须声明 render_strategy=windowed_long_video")
+                errors.append(f"段 {item['id']} 显式声明 single_pass 但 {sec:g}s 超过 Tela "
+                              f"single_pass {limits.single_pass_seconds:g}s；删除该声明让构建自动窗口化，"
+                              f"或改用 windowed_long_video")
             else:
                 errors.append(f"段 {item['id']} 的 {sec:g}s 超过 {limits.engine} "
                               f"{strategy or 'single_pass'} 上限 {limit:g}s")

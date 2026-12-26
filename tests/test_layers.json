@@ -13,7 +13,13 @@
     "test_asset_model_paths_contract.py::AssetResolverTests",
     "test_storyboard_continuity_module.py",
     "test_mv_contract_wiring.py",
-    "test_mv_preview_invalidation.py"
+    "test_mv_preview_invalidation.py",
+    "test_audio_decision_and_dialogue_relations.py",
+    "test_dance_continuity_guards.py",
+    "test_dialogue_audio_audit.py",
+    "test_generation_units.py",
+    "test_runtime_sync_task_state.py::AtomicWriteRegressionTests",
+    "test_workflow_ref_slots_auto.py"
   ],
   "contract": [
     "test_runtime_admission.py",
@@ -28,7 +34,18 @@
     "test_runner_review_control.py::ConfigIdentityTests",
     "test_entry_ownership_review_basis.py::EntryOwnershipTests",
     "test_entry_ownership_review_basis.py::ReviewBasisCanonicalTests",
-    "test_knowledge_architecture.py"
+    "test_knowledge_architecture.py",
+    "test_build_snapshot_refresh.py",
+    "test_dance_jobs.py",
+    "test_dance_reference_analysis.py",
+    "test_director_map.py",
+    "test_director_map_audit.py",
+    "test_doc_drift.py",
+    "test_generation_compiler.py",
+    "test_packaging_build_skill.py",
+    "test_prompt_compiler.py",
+    "test_runner_ui_to_api.py",
+    "test_tela_optimizations.py"
   ],
   "integration": [
     "test_action_previsualization.py",
@@ -65,6 +82,7 @@
     "test_edit_plan_dance.py",
     "test_media_time_boundaries.py",
     "test_mv_failure_injection.py",
-    "test_mv_paths.py"
+    "test_mv_paths.py",
+    "test_storyboard_canvas.py"
   ]
 }

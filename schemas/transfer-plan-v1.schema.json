@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "transfer-plan-v1.schema.json",
   "title": "Motion transfer plan: the execution split of one motion sequence",
-  "description": "动作迁移的执行层：把 motion-sequence 的完整时间线切成 ≤15 秒的执行段，逐段给源时间窗、入口/出口状态、提示词文件与引擎能力声明。它只做时间窗截取与状态补全，不新增源片没有的动作。",
+  "description": "动作迁移的执行层：把 motion-sequence 的完整时间线按导演设计切成执行段（导演层不设固定秒数上下限，1 秒、30 秒、60 秒或更长均可；执行层按锁定引擎自动单窗/窗口化/拼接），逐段给源时间窗、入口/出口状态、提示词文件与引擎能力声明。它只做时间窗截取与状态补全，不新增源片没有的动作。",
   "type": "object",
   "additionalProperties": false,
   "required": [

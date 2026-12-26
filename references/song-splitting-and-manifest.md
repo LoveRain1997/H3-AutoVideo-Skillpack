@@ -14,7 +14,7 @@ Only cut audio when the task requires separate audio slices for independently ge
 
 ## Legal cuts
 
-- Default segment target ~12.5 s, normal range 10–15 s; the H3 workflow's maximum is normally 15 s.
+- Default audio packaging target ~12.5 s, normal default range 10–15 s only when no creative segmentation is supplied; this is an audio-analysis packaging default, not a cap on director design. A director may design 1 s, 30 s, 60 s or longer units; execution auto-windows/stitches per locked engine (ComfyUI single window 15 s; Tela single_pass 651 frames ≈27.125 s, longer uses windowed_long_video).
 - First run `--plan` and review the complete boundary proposal; do not cut immediately.
 - A cut cannot lie inside a lyric sentence open interval. Exact sentence boundaries are allowed.
 - Prefer a real breath or phrase gap. In a gap ≥0.15 s, leave approximately 0.06 s guard from phrase edges to protect word onset/tail.

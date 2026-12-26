@@ -48,13 +48,29 @@ class PathSafetyTests(unittest.TestCase):
                 audio.local(self.root, bad_path)
         outside = Path(self.tmp.name) / "outside_dir"
         outside.mkdir()
+        link_name = "link-out"
+        link = self.root / link_name
         try:
-            link = self.root / "link-out"
             os.symlink(outside, link, target_is_directory=True)
         except (OSError, NotImplementedError):
-            self.skipTest("symlink creation not permitted")
+            if os.name != "nt":
+                self.skipTest("symlink creation not permitted")
+            # Windows without symlink privilege can still prove redirect rejection
+            # with a directory junction, which os.symlink cannot create.
+            link_name = "junction-out"
+            link = self.root / link_name
+            made = subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(link), str(outside)],
+                capture_output=True, text=True,
+            )
+            if made.returncode != 0:
+                self.skipTest("symlink/junction creation not permitted")
+            self.addCleanup(
+                lambda: subprocess.run(["cmd", "/c", "rmdir", str(link)],
+                                       capture_output=True)
+            )
         with self.assertRaises(ValueError):
-            audio.local(self.root, "link-out/evil.mp4")
+            audio.local(self.root, f"{link_name}/evil.mp4")
 
     def test_long_nested_path_is_resolved(self):
         parts = [f"长目录 {i:02d} segment" for i in range(15)] + ["文件 名称.wav"]

@@ -44,7 +44,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
         self.assertEqual(ka.unlinked_skills(), [])
         contract = _contract()
         ents = ka.entries(contract)
-        self.assertEqual(len(ents), 38)
+        self.assertEqual(len(ents), 39)
         layers = {}
         for eid, entry in ents.items():
             layers.setdefault(entry["layer"], []).append(eid)
@@ -55,7 +55,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
             if entry.get("style"):
                 self.assertEqual(entry["layer"], "L3", eid)
         self.assertEqual(len(layers["L1"]), 9)
-        self.assertEqual(len(layers["L2"]), 19)
+        self.assertEqual(len(layers["L2"]), 20)
         self.assertEqual(len(layers["L3"]), 10)
         arch = ka.architecture(contract)
         self.assertEqual(sorted(arch["layers"]), ["L0", "L1", "L2", "L3"])
@@ -515,6 +515,19 @@ class KnowledgeCli(unittest.TestCase):
         doc = json.loads(proc.stdout)
         self.assertEqual(doc["status"], "BLOCKED")
         self.assertIn("E_SHOT_KNOWLEDGE_UNAUTHORIZED", {i["code"] for i in doc["issues"]})
+
+    def test_post_vfx_is_browsable_and_whitespace_terms_are_split(self):
+        browse = self._run("browse", "--route", "drama")
+        self.assertEqual(browse.returncode, 0, browse.stdout + browse.stderr)
+        rows = json.loads(browse.stdout)["conditional_techniques"]
+        entry = next((row for row in rows if row["id"] == "L2.post_production_vfx"), None)
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry["state"], "available")
+        search = self._run("search", "--library", "post_vfx", "快切 闪切")
+        self.assertEqual(search.returncode, 0, search.stdout + search.stderr)
+        doc = json.loads(search.stdout)
+        self.assertGreater(doc["total"], 0)
+        self.assertEqual(doc["query_tokens"], ["快切", "闪切"])
 
     def test_browse_with_project_reports_states(self):
         root = _make_project({"exclude": ["L3.ink_wash_wuxia", "L2.combat_melee"]})

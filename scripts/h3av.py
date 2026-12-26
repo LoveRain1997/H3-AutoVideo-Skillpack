@@ -1722,7 +1722,12 @@ def _library_search(library, terms, limit, project=None, route=None):
         raise ValueError("unknown built-in library; choose all or " + ", ".join(sorted(libraries)))
     if not 1 <= limit <= 50:
         raise ValueError("library limit must be 1..50")
-    queries = list(dict.fromkeys(term.strip().casefold() for term in terms if term.strip()))
+    queries = list(dict.fromkeys(
+        token.casefold()
+        for term in terms
+        for token in str(term).split()
+        if token.strip()
+    ))
     if not queries:
         raise ValueError("supply at least one nonempty search term")
     policy = contract.get("progressive", {})
@@ -1788,6 +1793,7 @@ def _library_search(library, terms, limit, project=None, route=None):
                 "section_end_line": end, "matched_terms": matched, "excerpt": excerpt[:240]}))
     hits.sort(key=lambda x: (-x[0][0], -x[0][1], x[1], x[2]))
     out = {"library": library, "method": "lexical_section_locator",
+           "query_tokens": queries,
            "routes": definition.get("routes", []), "layer": definition.get("layer", ""),
            "policy": kres["policy"], "total": len(hits),
            "results": [row[3] for row in hits[:limit]],
@@ -1796,7 +1802,7 @@ def _library_search(library, terms, limit, project=None, route=None):
                    "For a non-video task read the same source path directly. "
                    "A hit or excerpt is not proof of reading or applying the source. "
                    "L2/L3 knowledge used in shots must be authorized in knowledge_policy.select and declared in the shot knowledge_refs."
-                   if hits else "No lexical match (or the only matches are excluded by the project knowledge policy); try body action, camera relation, emotion, or Chinese/English synonyms."}
+                   if hits else "No lexical match (or the only matches are excluded by the project knowledge policy); this is literal substring matching, not semantic search: try shorter Chinese/English aliases (each separated by whitespace) or knowledge browse --route R to inspect the L2 entry before concluding the technique is absent."}
     if skipped:
         out["excluded_skipped"] = sorted(set(skipped))
         out["excluded_note"] = ("excluded 状态的知识不返回正文命中：被项目 knowledge_policy 排除或 L3 默认隔离。"

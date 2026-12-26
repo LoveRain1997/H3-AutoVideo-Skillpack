@@ -1,5 +1,14 @@
 # Knowledge Changelog
 
+## 导演时长去限制与特效后期术语库（2026-12-27）
+
+- **导演层不再设固定秒数**：所有路线以内容、音乐、动作和剪辑需要设计 1 秒、3 秒、15 秒、30 秒、60 秒或更长单元；`tools/gen_build_config.py` 移除 transfer-plan 的 5–15 秒检查，并在 Tela 超过 `single_pass` 651 帧时自动把未声明显式策略的段切到 `windowed_long_video`（构建期自动算窗口与逐窗提示词，短片按 17j+5 网格生成后裁到目标帧）。ComfyUI 仍按真实能力使用单窗 / 同 Shot AddGuide 链 / 多 Job 拼接，不伪造跨窗自动续接。
+- **新增 L2 `L2.post_production_vfx`**：`references/film-directing-knowledge/POST-PRODUCTION-VFX.md` 收录剪辑节奏、摄影-生成交互、负片/半色调/故障/图形色场等术语；每条按参考继承 / 生成观察 / 成片后期三种执行路径区分，不设每拍必切、固定镜头数或固定后期配额。注册到 `knowledge_libraries.post_vfx`、`knowledge_entries`、知识总索引与导演按需入口；普通写实文戏/日常舞蹈排除，默认不加载。
+- **精确帧级规则纠偏**：有 `<Video N>` 的 Ref2VA 翻拍/动作迁移可按源时间声明继承源视频的剪辑与后期图形；无参考 T2VA/I2VA 仍只写可观察观感，精确 1–3 帧闪切/反相冲击帧/变速曲线留给成片后期；同一效果不默认模型+后期双叠。
+- **短切片规则**：硬切/闪切/蒙太奇/背景图形状态变化处可按需拆 1–4 秒短切片（3 秒可行）；连续舞句/同一 Shot 不随意拆新镜头，需拆执行单元时保留同一 `shot_id` 与连续性承接。1–3 帧后期插入的闪切不需逐帧 H3 Shot/线稿；若作为 H3 镜头则进入 Shot Timeline 并覆盖分镜线稿。
+- **短切片收益对导演显性化**：`POST-PRODUCTION-VFX.md` §7.1–7.3 与 dance/drama 导演文档统一说明短切片收益（单一任务可读性、密度兑现、卡点/接触精度、失败隔离与低成本返修、并行/续跑、后期编辑自由、长程漂移隔离、声音/口型对拍、VFX 分层）及代价（连续表演/舞句不宜硬拆、Tela 1 秒仍按最小 39 帧网格后裁剪、边界成本与并行依赖），明确按戏选择而非配额。
+- **技法选择识别补强**：`L2.post_production_vfx` 的 `load_when` 扩展到语义/参考视频线索（高密度快剪、千禧Y2K/Hyperpop、VHS/印刷/故障/图形棚、短切片收益判断）而不依赖关键词门禁；知识协议 L2 表与检索说明补入 `post_vfx`；新增 `POST-PRODUCTION-VFX.md` §10 口语/英文检索别名，`knowledge search --library` 改为按空白拆词并提示词面检索边界，0 命中先 browse；修正 `drama-plan-v2`、`transfer-plan-v1` 与 audio splitting 文档残留的固定秒数描述。
+
 ## 全局作品一致性纠偏：硬切不是状态断开、跨资产来源与输入依赖（2026-12-22）
 
 - 语义纠正：`transition.type=hard_cut` 只是剪辑方式，不再单独免除表演/世界状态承接；只有导演显式 `continuity_reference: ["none"]`（或明确的跳时/换场）才表示段界不承接，而静态身份/服装事实仍由参考权责承担。`camera_relation` 取任何值（含 reset）都不豁免。

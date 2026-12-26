@@ -25,7 +25,7 @@ Treat these fields according to the producer's schema; do not silently rename or
 
 When actual audio slicing is requested:
 
-- Default target is approximately 12.5 seconds, with normal segments in the 10–15 second range; adjust the lower bound for difficult songs when necessary. Do not exceed the applicable H3 single-segment maximum (normally 15 seconds for this workflow).
+- Default audio packaging target is approximately 12.5 seconds, with normal default segments in the 10–15 second range when no creative segmentation is supplied; adjust the lower bound for difficult songs when necessary. This is an analysis/cutting default, **not a cap on director design**: a director may design 1-second, 30-second, 60-second or longer units as long as cut points obey lyric/beat rules and the audio slice matches the chosen unit; execution layers automatically handle windowing/stitching.
 - Use a planning/dry-run pass before cutting. Inspect each proposed cut and verify zero lyric cuts.
 - Legal cut points cannot fall inside a lyric sentence's open interval. An exact sentence boundary may be legal.
 - In a wide breath gap (gap at least 0.15 s), leave a small guard from both phrase edges (default ~0.06 s) to avoid clipping consonants or tails.
@@ -79,6 +79,5 @@ If there is no supplied music reference:
 local_end,…}]` 字位）。该 manifest 直接喂 python-script-generator（segments 与
 `{id, audio_file, seconds}` 对齐（Runner 合同字段是 seconds，不是 duration），beats/lyric_events 进 H3 提示词的卡点与字位描述）。
 
-切割规格（H3 业务默认）：每段目标 12.5s（10–15s，`--min/--max/--target` 按业务 profile 传入），**绝不切断唱句**、切点落气口并贴近节拍——
-节拍对齐永远让位于"不切词"。ASR 草稿未人工校对禁止实切。
+切割规格（H3 业务默认打包）：未指定创作分段时每段目标 12.5s（10–15s，`--min/--max/--target` 按业务 profile 传入）；**这只是音频分析打包默认，不是导演设计秒数上限**——导演按内容/音乐设计 1 秒、30 秒、60 秒或更长单元时，切点仍**绝不切断唱句**、落气口并贴近节拍，执行层用窗口化/拼接承接。节拍对齐永远让位于"不切词"。ASR 草稿未人工校对禁止实切。
 
