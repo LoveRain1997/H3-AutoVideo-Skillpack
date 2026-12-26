@@ -1,26 +1,90 @@
-H3-AutoVideo-Skillpack — Proprietary License
-Copyright (c) 2026 LoveRain1997 and applicable copyright holders. All rights reserved.
+H3-AutoVideo-Skillpack
+Free Use and No-Paid-Redistribution License, Version 1.0
 
-1. Reservation of rights. Except as expressly authorized in a separate written agreement by the applicable copyright holder, no license is granted to use, reproduce, modify, adapt, translate, distribute, publish, sublicense, sell, rent, transfer, or otherwise exploit this software or its documentation, prompts, workflows, templates, and other original materials, in whole or in part.
+Copyright (c) 2026 LoveRain1997 and applicable copyright holders.
 
-2. Redistribution prohibited. Unauthorized redistribution of original or modified versions, whether free or paid, including mirrors, repackaging, bundled distributions, and public or private sharing with third parties, is prohibited.
+1. Scope and free-use grant
 
-3. Commercial protection. Commercial use, paid services, hosted services, resale, integration into commercial products, and commercial exploitation of the protected materials require prior express written authorization from the applicable copyright holder.
+To the extent the applicable copyright holders have authority to license
+the original code, skills, documentation, prompts, workflows, templates
+and other materials in this project ("Licensed Materials"), permission
+is granted free of charge, worldwide, to use, copy, study, modify, adapt,
+integrate and redistribute them, in original or modified form, subject
+only to the conditions below. This includes personal, educational,
+research, organizational and commercial activities.
 
-4. Exceptions. Nothing in this notice restricts rights that cannot lawfully be restricted, rights expressly granted under applicable GitHub Terms of Service, or rights previously validly granted. Third-party components remain subject to their respective licenses; this notice does not supersede those licenses.
+2. Preserve notices
 
-4A. Special exception for third-party and open-source materials.
+When redistributing any Licensed Materials or modified versions, retain
+the applicable copyright notices and this license, and clearly indicate
+material modifications. Do not misrepresent a modified distribution as
+an official release or imply endorsement by the original authors.
 
-(a) Third-party skills, code, documentation, prompts, templates, excerpts, adaptations and other incorporated or referenced materials remain governed by their applicable upstream licenses, including mandatory terms applicable to derivative or combined works.
+3. No unauthorized paid redistribution or paid access
 
-(b) Rights granted by applicable upstream licenses, including use, modification, redistribution and commercial use, are not restricted by this proprietary license. In case of conflict, the upstream license controls to the extent of its legal scope.
+Without prior written permission from the applicable copyright holder,
+you may not sell, resell, rent, license for a fee, or otherwise require
+payment or other mandatory consideration for copies of, downloads of,
+or access to the Licensed Materials or versions derived from them.
+This includes paid repackaging, mandatory paid memberships or paywalls
+for obtaining or accessing the Skillpack, and paid bundles or hosted
+offerings in which access to the Skillpack itself is a paid feature.
+Renaming or modifying the Licensed Materials does not remove this
+condition.
 
-(c) Some third-party origins, copyright notices or licenses may not yet be fully identified. Missing attribution does not transfer ownership, extinguish upstream rights, establish public-domain status or grant permission where no valid license has been established. All applicable attribution, notice, source-disclosure and copyleft obligations remain in force.
+This restriction does not prohibit free mirrors, forks, redistribution,
+modification, or use within a business. It also does not prohibit
+voluntary donations unrelated to preferential access, or separately
+charging for genuine independent services, such as installation,
+consulting, training, computing resources or creative work, provided
+that payment is not a disguised charge for the Licensed Materials
+themselves and recipients are not required to pay to obtain the
+Licensed Materials.
 
-(d) Rights holders may report missing notices or licensing conflicts to the repository owner, who intends to investigate and, as appropriate, restore notices, comply with applicable terms, obtain permission, replace or remove affected material. This exception does not waive third-party rights or remedies or cure existing noncompliance.
+4. Outputs and commercial creative work
 
-(e) Proprietary restrictions remain applicable to independently owned original material and original contributions only to the extent they may lawfully be separately restricted. This exception does not grant a general license to redistribute or commercially exploit the repository as a whole.
+This license does not restrict the sale, licensing, publication,
+monetization or commercial use of videos, images, stories, games,
+prompts newly created for a project, or other independent creative
+outputs produced using the Skillpack, to the extent those outputs do
+not redistribute the Licensed Materials themselves. Users remain
+responsible for any underlying rights, model terms, input assets and
+third-party materials applicable to their outputs.
 
-5. No warranty. To the maximum extent permitted by law, the materials are provided AS IS, without warranties, and copyright holders disclaim liability arising from their use.
+5. Third-party and open-source materials
 
-6. Permissions. Contact the repository owner at https://github.com/LoveRain1997 for written licensing permission.
+Third-party skills, code, documentation, prompts, templates, excerpts,
+adaptations and other incorporated or referenced materials remain
+governed by their applicable upstream licenses, including mandatory
+terms applicable to derivative or combined works. Any rights granted
+by those licenses, including commercial use and paid redistribution
+where permitted, remain intact. In a conflict, the upstream license
+controls within its legal scope.
+
+Some third-party origins, notices or licenses may not yet be fully
+identified. Missing attribution does not transfer ownership, establish
+public-domain status, create permission, or waive attribution,
+notice, source-disclosure or copyleft obligations. Rights holders may
+contact the repository owner to request correction of missing notices
+or licensing conflicts. Where appropriate, the owner intends to restore
+notices, comply with applicable terms, obtain permission, replace or
+remove affected material.
+
+The restrictions in this license apply only to materials that the
+applicable copyright holders may lawfully license under these terms.
+Nothing here restricts rights granted under a separate valid license,
+rights previously validly granted, or rights that cannot lawfully be
+restricted.
+
+6. Warranty and liability
+
+THE LICENSED MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED. TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE
+COPYRIGHT HOLDERS SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGE OR OTHER
+LIABILITY ARISING FROM OR IN CONNECTION WITH THE MATERIALS OR THEIR USE.
+
+7. Separate permission
+
+For permission to charge for redistribution of or access to the
+Licensed Materials, contact the applicable copyright holder. The
+repository owner can be reached at https://github.com/LoveRain1997.
