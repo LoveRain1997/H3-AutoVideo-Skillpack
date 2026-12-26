@@ -402,8 +402,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 4196,
-      "sha256": "c7dd783b284c72c82a483e4ecaab5165a08a0c8bb28df70a98bd158ed2505992"
+      "bytes": 4529,
+      "sha256": "da75b5398edb0bd10dacb4cd694d6f2379d43c6819811936581173d2798419ef"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -1062,8 +1062,8 @@
     },
     {
       "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
-      "bytes": 15133,
-      "sha256": "4656729849a4bb2d813098fbbf7a32ccca6750b58412f00f3a68b9070ed2d785"
+      "bytes": 22991,
+      "sha256": "6f3a7c1ca6fe939ea8a93aa91aaefdd8e72de4d719336ca86a728cc92663362f"
     },
     {
       "path": "references/film-directing-knowledge/COMPOSITION.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 26086,
-      "sha256": "5785924d1b39d97209650f6e5797929a1b0fcc4cb4eb129825c0e891d2b05547"
+      "bytes": 26389,
+      "sha256": "ebe90ab4d704896d76f14a4979b1e15e627a465dde1670a88488938b6f0f3a7e"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1792,13 +1792,13 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 20536,
-      "sha256": "3e7feb10e5d536dcca636557556cfbf84ffe473db31aea6155c1e79a1924468e"
+      "bytes": 20927,
+      "sha256": "1ba10ff73fa9a0d0152534deb7c235e662ab324dc2a116995b011ff0f46b5de2"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
-      "bytes": 19987,
-      "sha256": "1516fad5017b816bfe7536b4a413803bd7dcc42e612d32401b24a4b2e7ce20f8"
+      "bytes": 21250,
+      "sha256": "faf1c8e3a5ec5862feaf387623398258ff52ca8f9f1e18602ac3665a49c77664"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/dance.md",
