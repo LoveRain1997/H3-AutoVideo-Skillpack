@@ -945,5 +945,6 @@
       ],
       "reference_audio_id": null
     }
-  ]
+  ],
+  "audio_strategy": "native_av"
 }

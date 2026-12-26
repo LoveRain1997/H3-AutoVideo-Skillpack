@@ -207,11 +207,13 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             def digest(path):
                 return hashlib.sha256(path.read_bytes()).hexdigest()
 
-            config_sha = project_cli._video_config_sha256(root, cfg)
-            write_json(root / "runs/r1/run.json", {"run_id": "r1", "config_sha256": config_sha})
+            write_json(root / "runs/r1/run.json", {"run_id": "r1", "config_sha256": "old-full-run"})
+            # An untouched Job may legitimately reuse a run from an older full config.
+            write_json(root / "runs/r0/run.json", {"run_id": "r0", "config_sha256": "older-config"})
             write_json(root / ".run_state.json", {
                 "scene:S01": {"status": "completed", "file": "segments/S01.mp4",
-                              "output_sha256": digest(segments / "S01.mp4"), "run_id": "r1"},
+                              "output_sha256": digest(segments / "S01.mp4"), "run_id": "r0",
+                              "deps": {}},
                 "scene:S02": {"status": "completed", "file": "segments/S02.mp4",
                               "output_sha256": digest(segments / "S02.mp4"), "run_id": "r1",
                               "deps": {"S01": digest(segments / "S01.mp4")}},
@@ -221,16 +223,45 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 "expected_count": 2, "file": "output/merged.mp4",
                 "sha256": digest(merged), "run_id": "r1"}})
             done = project_cli._video_generation_completion(root, "drama")
-            self.assertEqual(done["status"], "COMPLETED")
+            self.assertEqual(done["status"], "GENERATION_COMPLETE")
             self.assertEqual(done["segments"], ["S01", "S02"])
             # A present merged.mp4 with changed bytes is not completion.
             merged.write_bytes(b"stale")
             self.assertIsNone(project_cli._video_generation_completion(root, "drama"))
-            merged.write_bytes(b"merged")
-            # Project config changes after the run must invalidate blocked/old evidence.
-            cfg["scenes"][0]["seconds"] = 10
-            write_json(root / "project.json", cfg)
-            self.assertIsNone(project_cli._video_generation_completion(root, "drama"))
+
+    def test_final_delivery_requires_final_gate_pass_not_generation_only(self):
+        import project_cli
+        completion = {"status": "GENERATION_COMPLETE", "scope": "full", "run_id": "r1",
+                      "file": "output/merged.mp4", "sha256": "abc", "segments": ["S01"]}
+        blocked = {"status": "BLOCKED", "issues": [
+            {"code": "E_FINAL_REVIEW_MISSING", "artifact_id": "final-review",
+             "reason": "最终交付缺 task/reviews/receipt.json"}]}
+        with patch("gate.check_stage", return_value=blocked):
+            out = project_cli._finalize_video_delivery(
+                Path("."), "drama", completion, no_write=True, task_type=None)
+        self.assertEqual(out["action"], "PERFORM_SEMANTIC_REVIEW")
+        self.assertNotIn("delivery", out)
+        self.assertEqual(out["generation"]["status"], "GENERATION_COMPLETE")
+        with patch("gate.check_stage", return_value={"status": "PASS", "issues": []}):
+            out = project_cli._finalize_video_delivery(
+                Path("."), "drama", completion, no_write=True, task_type=None)
+        self.assertEqual(out["action"], "DELIVER")
+        self.assertEqual(out["delivery"]["status"], "COMPLETED")
+        self.assertEqual(out["verified_add"], "final")
+
+    def test_unified_audio_design_contract_blocks_missing_route_and_bad_sample(self):
+        import audio_decision
+        plan = json.loads((REPO / "examples/drama/drama-plan.example.json").read_text(encoding="utf-8"))
+        plan.pop("audio_strategy", None)
+        issues = audio_decision.design_contract_issues(Path("."), plan)
+        self.assertTrue(any(i.startswith("E_AUDIO_DESIGN_MISSING") for i in issues))
+        plan["audio_strategy"] = "voice_reference"
+        for profile in plan.get("voice_profiles") or []:
+            profile["reference_audio_id"] = "missing-sample"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            issues = audio_decision.design_contract_issues(root, plan)
+        self.assertTrue(any(i.startswith("E_AUDIO_VOICE_SAMPLE_INVALID") for i in issues), issues)
 
     def test_drama_audio_probe_runs_direct_timing_and_produce_preview_read_only(self):
         import project_cli
@@ -241,6 +272,9 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             plan = root / "task/drama/drama-plan.json"
             plan.parent.mkdir(parents=True)
             shutil.copyfile(REPO / "examples/drama/drama-plan.example.json", plan)
+            doc = json.loads(plan.read_text(encoding="utf-8"))
+            doc.pop("audio_strategy", None)
+            plan.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
             before = plan.read_bytes()
             probe = project_cli._drama_audio_probe(root)
             self.assertEqual(probe["status"], "READ")

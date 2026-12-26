@@ -493,3 +493,43 @@ def resolve(plan):
             else "运行 audio timing / produce 按声明路线继续。"
         ),
     }
+
+
+def design_contract_issues(root, plan):
+    """Unified design-time audio decision + voice sample facts (shared by gate and compiler)."""
+    from pathlib import Path
+    if not isinstance(plan, dict):
+        return ["E_AUDIO_PLAN_INVALID: drama plan is not a JSON object"]
+    try:
+        decision = resolve(plan)
+    except Exception as exc:  # noqa: BLE001
+        return [f"E_AUDIO_PLAN_INVALID: {exc}"]
+    issues = [str(x) for x in (decision.get("blockers") or [])]
+    routes = decision.get("voice_routes") or {}
+    try:
+        import audio_production
+    except Exception as exc:  # noqa: BLE001
+        return issues + ([f"E_AUDIO_VALIDATION_UNAVAILABLE: {exc}"] if routes else [])
+    root = Path(root)
+    if any(isinstance(v, dict) and v.get("production_route") == "h3_voice_reference"
+           for v in routes.values()):
+        try:
+            audio_production.voice_reference_bindings(root, plan)
+        except Exception as exc:  # noqa: BLE001
+            issues.append(f"E_AUDIO_VOICE_SAMPLE_INVALID: {exc}")
+    checked = set()
+    for line in plan.get("dialogue_lines") or []:
+        if not isinstance(line, dict):
+            continue
+        char = line.get("character_id")
+        route = routes.get(char) if isinstance(routes.get(char), dict) else {}
+        if char in checked:
+            continue
+        if not (route.get("production_route") == "index_tts" or route.get("reference_audio_id")):
+            continue
+        checked.add(char)
+        try:
+            audio_production.voice(root, plan, line)
+        except Exception as exc:  # noqa: BLE001
+            issues.append(f"E_AUDIO_VOICE_SAMPLE_INVALID: {char}: {exc}")
+    return issues

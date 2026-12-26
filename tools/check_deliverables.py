@@ -957,6 +957,21 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     _run_registered_validators(root, res, route, scope, ctx.get("task_type"),
                                plan_doc, manifest, series, series_root)
 
+    # Drama sound route decisions + voice sample facts belong to the design contract,
+    # shared by task next/advance, compiler prechecks and build/preflight.
+    if route == "drama" and isinstance(plan_doc, dict) and not any(
+            e.get("artifact_id") == "drama_plan" and e.get("code") == "E_SCHEMA_INVALID"
+            for e in res.errors):
+        import audio_decision
+        blockers = audio_decision.design_contract_issues(root, plan_doc)
+        if blockers:
+            for blocker in blockers:
+                res.add("audio_design", "BLOCKED", blocker,
+                        str(blocker).split(":", 1)[0], error=True)
+        else:
+            res.add("audio_design", "VALID",
+                    "declared audio routes and bound voice sample files verified", None)
+
     # 3-7. final delivery: a rendered project is not delivered on text PASS alone.
     # task/reviews/receipt.json (or an explicit user skip) is the only proof that
     # someone looked at the picture; prompt/contract PASS cannot stand in for it.

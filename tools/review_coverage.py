@@ -69,9 +69,9 @@ REVIEW_MODES = ("full", "incremental")
 _REQUEST_FORMAT_CONTRACT = {
     "role": REQUEST_ROLE,
     "serialization": "json-object",
-    "fields": ("role", "route", "review_mode", "brief", "design_slices", "prompts", "context_prompts",
-               "affected_handoffs", "review_targets", "prompt_sha256", "basis_sha256",
-               "design_sha256", "review_policy_sha256", "target_rules_sha256",
+    "fields": ("role", "route", "review_mode", "brief", "shared_design", "design_slices", "prompts",
+               "context_prompts", "affected_handoffs", "review_targets", "prompt_sha256",
+               "basis_sha256", "design_sha256", "review_policy_sha256", "target_rules_sha256",
                "target_dependencies_sha256", "instruction"),
 }
 
@@ -638,12 +638,54 @@ def drama_local_design(plan):
     return rows
 
 
-def _design_slices(root, route, targets, required):
-    """Deterministically extract per-target director design slices from existing masters.
+def _drama_local_map(plan, targets):
+    ordered = sorted(targets, key=_sequence_key)
+    locals_ = drama_local_design(plan) if isinstance(plan, dict) else []
+    return {target: local for target, local in zip(ordered, locals_)}
 
-    The reviewer cannot judge design quality or alignment from a design hash.  These
-    slices are read-only projections of the authoritative plan/storyboard already
-    bound into audit-basis; no new design file or AI-written summary is created.
+
+def _drama_shared_context(plan, targets, included):
+    """Shared Scene/dialogue/voice/global design sent once per request, never per Job."""
+    local_map = _drama_local_map(plan, targets)
+    included = set(included)
+    scenes, lines, profiles = {}, {}, {}
+    for target in sorted(targets, key=_sequence_key):
+        if target not in included:
+            continue
+        local = local_map.get(target) or {}
+        scene = local.get("scene") or {}
+        if scene:
+            sid = str(scene.get("scene_id") or scene.get("id") or len(scenes) + 1)
+            scenes[sid] = scene
+        for line in local.get("dialogue_lines") or []:
+            if line.get("line_id"):
+                lines[str(line["line_id"])] = line
+        for prof in local.get("voice_profiles") or []:
+            if prof.get("voice_id"):
+                profiles[str(prof["voice_id"])] = prof
+    plan_shared = {k: v for k, v in (plan or {}).items()
+                   if k not in ("scenes", "dialogue_lines", "voice_profiles")}
+    return _artistic_text({
+        "plan": plan_shared,
+        "scenes": scenes,
+        "dialogue_lines": [lines[k] for k in sorted(lines)],
+        "voice_profiles": [profiles[k] for k in sorted(profiles)],
+    })
+
+
+def _shared_design(root, route, targets, included):
+    if route != "drama":
+        return {}
+    plan = _json_doc(Path(root).resolve(), "task/drama/drama-plan.json") or {}
+    return _drama_shared_context(plan, targets, included) if isinstance(plan, dict) else {}
+
+
+def _design_slices(root, route, targets, required):
+    """Deterministically extract per-target local director design slices from existing masters.
+
+    Drama shared Scene/dialogue/voice/global context is packaged once in
+    ``shared_design``; each target slice keeps only its own Job design and
+    referenced IDs, avoiding repeated Scene payloads across Jobs.
     """
     root = Path(root).resolve()
     ordered = sorted(targets, key=_sequence_key)
@@ -651,11 +693,21 @@ def _design_slices(root, route, targets, required):
     result = {}
     if route == "drama":
         plan = _json_doc(root, "task/drama/drama-plan.json") or {}
-        locals_ = drama_local_design(plan) if isinstance(plan, dict) else []
-        for target, local in zip(ordered, locals_):
+        local_map = _drama_local_map(plan, targets) if isinstance(plan, dict) else {}
+        for target in ordered:
             if target not in wanted:
                 continue
-            result[target] = {k: _artistic_text(v) for k, v in local.items()
+            local = local_map.get(target) or {}
+            scene = local.get("scene") or {}
+            slice_doc = {
+                "scene_id": scene.get("scene_id") or scene.get("id"),
+                "job": local.get("job") or {},
+                "dialogue_line_ids": [str(row["line_id"]) for row in local.get("dialogue_lines") or []
+                                      if row.get("line_id")],
+                "voice_profile_ids": [str(row["voice_id"]) for row in local.get("voice_profiles") or []
+                                      if row.get("voice_id")],
+            }
+            result[target] = {k: _artistic_text(v) for k, v in slice_doc.items()
                               if v not in (None, "", [], {})}
     elif route == "dance":
         storyboard = _json_doc(root, "task/storyboard.json") or {}
@@ -722,12 +774,14 @@ def art_request(root, basis, route, *, scope=None):
     prompts = _prompt_bodies(root, {p: targets[p] for p in required if p.endswith(".md")})
     context_prompts = _prompt_bodies(root, {p: targets[p] for p in context if p.endswith(".md")})
     design_slices = _design_slices(root, route, targets, required)
+    shared_design = _shared_design(root, route, targets, list(required) + list(context))
     comp = basis.get("basis_components") or {}
     target_rules = {p: target_review_rule_sha256(route, target_focus(basis, route, p))
                     for p in required}
     handoffs = list(scope.get("affected_handoffs") or []) if mode == "incremental" else []
     return {"role": REQUEST_ROLE, "route": route, "review_mode": mode,
             "brief": _artistic_brief(basis, route),
+            "shared_design": shared_design,
             "design_slices": design_slices,
             "prompts": prompts, "context_prompts": context_prompts,
             "affected_handoffs": handoffs,
@@ -849,6 +903,10 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
         raise ValueError("design_slices 必须与 review_targets 一一对应")
     if design_slices != _design_slices(root, route, targets, list(request_targets)):
         raise ValueError("艺术审核请求的设计切片与当前母稿不一致")
+    shared_expected = _shared_design(root, route, targets,
+                                     list(request_targets) + list(context))
+    if packet.get("shared_design") != shared_expected:
+        raise ValueError("艺术审核请求的共享设计上下文与当前母稿不一致")
     if packet.get("instruction") != _instruction_for(route, mode):
         raise ValueError("艺术审核请求 instruction 与当前审核模式不一致")
     return True

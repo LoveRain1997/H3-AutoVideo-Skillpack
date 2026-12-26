@@ -321,6 +321,7 @@ def ref_paths(root, project, scene):
         resolution = root / resolution_file
         entries = ((read_json(resolution).get("segments") or {}).get(scene["id"]) or {}).get("references") or []
         paths = list(scene.get("ref_files") or [])
+        roles = []
         if entries:
             refs = []
             for i, entry in enumerate(entries, 1):
@@ -370,8 +371,12 @@ def ref_paths(root, project, scene):
         refs.append({"slot": i, "file": str(name), "sha256": sha(path),
                      "role": roles[i - 1] if i - 1 < len(roles) else None})
     for raw in scene.get("runtime_refs") or []:
-        if not isinstance(raw, dict) or len(refs) >= 16:
+        if not isinstance(raw, dict):
             continue
+        if len(refs) >= 16:
+            raise ValueError(
+                f"{scene['id']}: preview image backend supports at most 16 reference slots; "
+                "runtime reference cannot be appended without silently dropping a slot")
         refs.append({"slot": len(refs) + 1, "status": "preview_pending",
                      "role": raw.get("role") or "runtime_frame",
                      "source_job": raw.get("source_job"),
@@ -1149,9 +1154,10 @@ def content_fingerprint(root, project, scene, number, moment="entry", *, plan_on
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
-def packet(root, project, scene, number, moment="entry"):
+def packet(root, project, scene, number, moment="entry", *, preview_key=None):
     if moment not in ("entry", "hero", "exit") and not _is_action_moment(moment):
         raise ValueError("Unknown preview moment")
+    node_key = preview_key or _planned_key(root, project, scene["id"], number, moment)
     prompt_text = _scene_prompt(scene)
     if prompt_text.strip():
         fields, shots = shot_blocks(prompt_text)
@@ -1200,12 +1206,12 @@ def packet(root, project, scene, number, moment="entry"):
     # Cross-Shot dependencies are resolved and narrowed here, once, so the author writes <imageN> against
     # the inputs this still really gets. Only stills that declare them gain the key: every other packet
     # stays byte-identical to a draft prepared before the continuity contract.
-    node = {"key": _key(scene["id"], number, moment), "job": scene["id"], "kind": "action" if action is not None
+    node = {"key": node_key, "job": scene["id"], "kind": "action" if action is not None
             else "shot", "_scene": scene, "shot": int(number),
             "moment": moment if action is not None else None}
     visual_deps = []
     if any(dep["kind"] == "visual" for dep in sc.declared_dependencies(node)):
-        visual_deps = _visual_dependencies(root, project, scene, number, moment, action)
+        visual_deps = _visual_dependencies(root, project, scene, number, moment, action, key=node_key)
         passed = [dep for dep in visual_deps if dep["passed"]]
         for rank, dep in enumerate(passed, 1):
             dep["input_index"] = len(refs_list) + len(native_frames) + len(action_deps) + rank
@@ -1235,14 +1241,8 @@ def packet(root, project, scene, number, moment="entry"):
     return result
 
 
-def expected_items(project, root=None):
-    """Every preview still the current project requires, in editorial order.
-
-    For dance/MV projects with task/storyboard.json, the director Shot timeline is the
-    enumeration source; legacy projects without it keep the compiled prompt [Shot N]
-    extraction. Shots that declare action_previsualization use one still per declared
-    action moment (ordered by Scene clock); all other shots use one shot-level still.
-    """
+def _base_items(project, root):
+    """Action moments plus one shot-level placeholder per plain Shot (no moment choice yet)."""
     rows = []
     for scene in project.get("scenes") or []:
         numbers = _scene_shot_numbers(root, project, scene)
@@ -1254,31 +1254,17 @@ def expected_items(project, root=None):
                 for m in acts:
                     moment = ACTION_MOMENT_PREFIX + m["id"]
                     rows.append({"job": scene["id"], "shot": n, "moment": moment,
-                                 "key": _key(scene["id"], n, moment), "action_moment": m})
+                                 "key": _key(scene["id"], n, moment), "base_key": _key(scene["id"], n),
+                                 "action_moment": m})
             else:
+                base = _key(scene["id"], n)
                 rows.append({"job": scene["id"], "shot": n, "moment": None,
-                             "key": _key(scene["id"], n), "action_moment": None})
+                             "key": base, "base_key": base, "action_moment": None})
     return rows
 
 
-
-
-def preview_moment_plan(root, project, default_moment="hero"):
-    """Choose each planned still's moment before any prompt packet is authored.
-
-    A Job's last (or first) planned still becomes an exit (or entry) still when a
-    later Job declares a runtime_refs dependency on it. This is a deterministic
-    read of the declared route, not an artistic choice: it keeps one packet per
-    planned still instead of forcing hero+exit rewrites after the fact.
-    """
+def _runtime_needs(root, project):
     root = Path(root).resolve()
-    rows = expected_items(project, root=root)
-    by_job = {}
-    plan = {}
-    for row in rows:
-        by_job.setdefault(row["job"], []).append(row)
-        if row.get("action_moment") is None:
-            plan[row["key"]] = default_moment
     needs = []
     resolution_file = (project.get("reference_resolution") or {}).get("file")
     if resolution_file and (root / resolution_file).is_file():
@@ -1299,18 +1285,104 @@ def preview_moment_plan(root, project, default_moment="hero"):
                     continue
                 mode = (ref.get("capture") or {}).get("mode") or "end"
                 needs.append((target, ref.get("source_job"), mode))
-    for target, source, mode in dict.fromkeys(needs):
+    return list(dict.fromkeys(needs))
+
+
+def _auto_moment_plan(root, project, default_moment="hero"):
+    """Minimum still moments per plain Shot, derived only from declared runtime dependencies.
+
+    One Shot may legitimately need both its entry and exit stills in the same project:
+    a single key stores the primary moment, extra moments get a ``-<moment>`` suffix.
+    Mid-segment captures (e.g. capture.mode=seconds) are never mislabeled as entry/exit.
+    """
+    rows = _base_items(project, root)
+    known_jobs = {row["job"] for row in rows}
+    plain_by_job, plan = {}, {}
+    for row in rows:
+        if row.get("action_moment") is not None:
+            continue
+        plain_by_job.setdefault(row["job"], []).append(row)
+        plan[row["base_key"]] = [default_moment]
+    for target, source, mode in _runtime_needs(root, project):
         if mode not in ("start", "end"):
             continue
-        if source not in by_job:
+        if source not in known_jobs:
             raise ValueError(f"{target}: runtime dependency refers to missing source Job {source}")
-        plain = [row for row in by_job[source] if row.get("action_moment") is None]
+        plain = plain_by_job.get(source) or []
         if not plain:
             raise ValueError(f"{target}: runtime dependency needs a shot-level still from {source}, "
                              "but only action moments are planned")
         chosen = plain[0] if mode == "start" else plain[-1]
-        plan[chosen["key"]] = "entry" if mode == "start" else "exit"
+        moment = "entry" if mode == "start" else "exit"
+        cur = plan[chosen["base_key"]]
+        if cur == [default_moment] and default_moment == "hero":
+            cur = [moment]
+        elif moment not in cur:
+            cur = cur + [moment]
+        order = {"entry": 0, "exit": 1, "hero": 2}
+        plan[chosen["base_key"]] = sorted(cur, key=lambda m: order.get(m, 9))
     return plan
+
+
+def preview_moment_plan(root, project, default_moment="hero"):
+    """Choose each planned still's moment(s) before any prompt packet is authored.
+
+    Reads only the director's declared runtime dependencies. Shots with no such
+    handoff keep one hero still; a Job's first/last plain Shot gets entry/exit
+    when later Jobs consume it, including both moments when both are needed.
+    """
+    return _auto_moment_plan(Path(root).resolve(), project, default_moment)
+
+
+def _planned_key(root, project, job, shot, moment, moment_plan=None):
+    """Manifest/packet key for one moment; primary keeps the legacy base key."""
+    if _is_action_moment(moment):
+        return _key(job, shot, moment)
+    base = _key(job, shot)
+    if moment_plan is None:
+        if root is None:
+            return base
+        try:
+            moment_plan = _auto_moment_plan(Path(root).resolve(), project, "hero")
+        except (OSError, ValueError, KeyError, TypeError):
+            moment_plan = {}
+    moments = moment_plan.get(base) or []
+    if len(moments) <= 1:
+        return base
+    return base if moment is None or moment == moments[0] else f"{base}-{moment}"
+
+
+def expected_items(project, root=None, moment_plan=None, default_moment=None, single_moment=False):
+    """Every preview still the current project requires, in editorial order.
+
+    With project files available (``root``), plain Shots use the declared runtime
+    dependency plan: hero by default, entry/exit where consumed, two moments for
+    the same Shot when both are required.  ``single_moment`` is for framing-only
+    consumers such as lineart; callers without ``root`` keep the legacy single
+    Shot-level row shape.
+    """
+    rows = []
+    base_rows = _base_items(project, root)
+    auto_plan = None
+    if not single_moment and root is not None and moment_plan is None:
+        auto_plan = _auto_moment_plan(Path(root).resolve(), project, default_moment or "hero")
+    for row in base_rows:
+        if row.get("action_moment") is not None:
+            rows.append(row)
+            continue
+        base = row["base_key"]
+        if single_moment:
+            moments = [default_moment or "hero"]
+        elif root is None:
+            moments = [None]
+        else:
+            plan = auto_plan if moment_plan is None else moment_plan
+            moments = list((plan or {}).get(base) or [default_moment or "hero"])
+        for moment in moments:
+            key = base if moment is None or moment == moments[0] else f"{base}-{moment}"
+            rows.append({"job": row["job"], "shot": row["shot"], "moment": moment,
+                         "key": key, "base_key": base, "action_moment": None})
+    return rows
 
 
 def _lineart_asset_map(root):
@@ -1369,7 +1441,7 @@ def _lineart_plan_rows(root, project):
     root = Path(root).resolve()
     assets = _lineart_asset_map(root)
     rows, missing = [], []
-    for item in expected_items(project, root=root):
+    for item in expected_items(project, root=root, single_moment=True, default_moment="entry"):
         if item.get("action_moment") is not None:
             missing.append({"key": item["key"], "reason": "action moments need real action stills; "
                                                          "storyboard lineart covers shot-level framing only"})
@@ -1415,7 +1487,7 @@ def _lineart_plan_rows(root, project):
 def lineart_available(root, project):
     """Auto-select lineart when registered lineart assets exist for the current plan."""
     try:
-        expected = expected_items(project, root=Path(root))
+        expected = expected_items(project, root=Path(root), single_moment=True, default_moment="entry")
     except (ValueError, KeyError, TypeError):
         return False
     if not expected or any(r.get("action_moment") is not None for r in expected):
@@ -1503,9 +1575,18 @@ def prepare(root, project, out, jobs, shot, moment="entry", *, moment_by_key=Non
                     rows.append((f"{_key(jid, n, node_moment)}.json",
                                  packet(root, project, scene, n, node_moment)))
             else:
-                key = _key(jid, n)
-                node_moment = (moment_by_key or {}).get(key, moment)
-                rows.append((f"{key}.json", packet(root, project, scene, n, node_moment)))
+                base = _key(jid, n)
+                if moment_by_key is None:
+                    node_key = _planned_key(root, project, jid, n, moment)
+                    rows.append((f"{node_key}.json",
+                                 packet(root, project, scene, n, moment, preview_key=node_key)))
+                    continue
+                val = moment_by_key.get(base, moment)
+                moments = list(val) if isinstance(val, (list, tuple)) else [val]
+                for idx, node_moment in enumerate(moments):
+                    key = base if idx == 0 else f"{base}-{node_moment}"
+                    rows.append((f"{key}.json",
+                                 packet(root, project, scene, n, node_moment, preview_key=key)))
     if any(Path(name).name != name or "/" in name or "\\" in name for name, _ in rows):
         raise ValueError("Unsafe storyboard packet name")
     out.mkdir(parents=True, exist_ok=False)
@@ -1569,16 +1650,21 @@ def _runtime_standin_info(root, project, ref, substitute):
     if row is None or row.get("sha256") != actual:
         raise ValueError("runtime preview stand-in hash does not match its upstream preview receipt")
     mode = (ref.get("capture") or {}).get("mode") or "end"
-    expected_moment = "entry" if mode == "start" else "exit"
+    exact_required = mode in ("start", "end")
+    expected_moment = ("entry" if mode == "start" else "exit") if exact_required else None
     upstream_moment = str(upstream.get("moment") or "entry")
-    exact = upstream_moment == expected_moment
+    exact = bool(exact_required and upstream_moment == expected_moment)
     if not exact:
         allow = bool((((project.get("storyboard_preview") or {}).get("allow_approximate_runtime_standin")) is True))
         if not allow:
+            if exact_required:
+                problem = (f"runtime slot <Picture {ref['slot']}> capture={mode} needs a {expected_moment} "
+                           f"preview from {source_job}, but the stand-in is a {upstream_moment} still")
+            else:
+                problem = (f"runtime slot <Picture {ref['slot']}> capture={mode} is a mid-segment instant; "
+                           f"the {upstream_moment} still cannot be an exact stand-in")
             raise ValueError(
-                f"runtime slot <Picture {ref['slot']}> capture={mode} needs a {expected_moment} preview "
-                f"from {source_job}, but the stand-in is a {upstream_moment} still; a hero/action preview "
-                "is not a start/end frame. Render an entry/exit still or set "
+                problem + "; render a matching real capture stage or set "
                 "storyboard_preview.allow_approximate_runtime_standin=true for an explicit approximate stand-in")
     try:
         rel = src.relative_to(root).as_posix()
@@ -1647,7 +1733,8 @@ def _project_nodes(project, root=None):
     nodes = []
     for index, row in enumerate(expected_items(project, root=root)):
         action = row["action_moment"]
-        nodes.append({"key": row["key"], "job": row["job"], "shot": int(row["shot"]), "moment": row["moment"],
+        nodes.append({"key": row["key"], "job": row["job"], "shot": int(row["shot"]),
+                      "moment": row["moment"] if action is not None else None,
                       "kind": "action" if action is not None else "shot",
                       "scene_time": (action or {}).get("scene_time"),
                       "_scene": by_id[row["job"]], "order": index})
@@ -1787,13 +1874,13 @@ def _narrowed_inherit(root, project, scene, number, moment, action, source_node,
         source_state=_upstream_states(root, project, source_node["_scene"], source_node))
 
 
-def _visual_dependencies(root, project, scene, number, moment, action):
+def _visual_dependencies(root, project, scene, number, moment, action, *, key=None):
     """Cross-Shot dependencies of one still, narrowed to what this node may truly inherit.
 
     Only stills that declare them get this packet key, so every packet without a cross-Shot
     dependency stays byte-identical to drafts prepared before the continuity contract.
     """
-    key = _key(scene["id"], number, moment)
+    key = key or _planned_key(root, project, scene["id"], number, moment)
     nodes, edges = _project_graph(project, root)
     mine = [e for e in edges if e["target_key"] == key and e["kind"] == "visual"]
     if not mine:
@@ -2032,10 +2119,10 @@ def _prepare_request(root, project, path, prompt_path, *, seed, ratio, count, ba
     saved = read_json(path)
     scene = next(s for s in project["scenes"] if s["id"] == saved["job"])
     number, moment = saved["shot"], saved.get("moment", "entry")
-    current = packet(root, project, scene, number, moment)
+    label = saved.get("key") or _planned_key(root, project, scene["id"], number, moment)
+    current = packet(root, project, scene, number, moment, preview_key=label)
     if current != saved:
         raise ValueError("Preview source changed; rebuild/prepare and re-review")
-    label = _key(scene["id"], number, moment)
     native, native_inputs = [], []
     for kind, meta in (current.get("native_frames") or {}).items():
         p = Path(root) / str(meta.get("file") or "")
@@ -2307,7 +2394,9 @@ def _packet_sort_key(item, order, by_id):
         except (ValueError, TypeError):
             ids = []
         mid = str(mom)[len(ACTION_MOMENT_PREFIX):]
-        rank = 1 + (ids.index(mid) if mid in ids else 10**6)
+        rank = 10 + (ids.index(mid) if mid in ids else 10**6)
+    else:
+        rank = {"entry": 0, "hero": 1, "exit": 2}.get(mom, 3)
     return (order.get(doc["job"], 10**9), int(doc["shot"]), rank)
 
 
@@ -2385,15 +2474,22 @@ def _standin_requirements(project, key, doc, by_job, moment_of):
             continue
         job = ref.get("source_job")
         mode = (ref.get("capture") or {}).get("mode") or "end"
-        expected = "entry" if mode == "start" else "exit"
+        exact_required = mode in ("start", "end")
+        expected = ("entry" if mode == "start" else "exit") if exact_required else mode
         members = [n for n in by_job.get(job) or [] if moment_of(n["key"])]
-        exact = [n for n in members if moment_of(n["key"]) == expected]
+        exact = [n for n in members
+                 if exact_required and moment_of(n["key"]) == expected]
         candidates = exact or (members if approx_ok else [])
         if not candidates:
+            if exact_required:
+                detail = (f"capture={mode} needs a {expected} preview from {job}, "
+                          f"but that Job has no {expected} still")
+            else:
+                detail = (f"capture={mode} is a mid-segment instant for {job}; "
+                          "entry/exit stills cannot be exact stand-ins for it")
             raise ValueError(
-                f"{key}: runtime slot <Picture {ref['slot']}> capture={mode} needs a {expected} preview from "
-                f"{job}, but that Job has no {expected} still"
-                + ("" if approx_ok else "; render an entry/exit still or set "
+                f"{key}: runtime slot <Picture {ref['slot']}> {detail}"
+                + ("" if approx_ok else "; plan a real capture moment or set "
                    "storyboard_preview.allow_approximate_runtime_standin=true for an explicit approximate stand-in"))
         chosen = candidates[0] if mode == "start" else candidates[-1]
         rows.append({"slot": ref["slot"], "source_job": job, "mode": mode, "expected": expected,
@@ -2466,13 +2562,17 @@ def _run_queue(root, project, draft, out, base, seed, prompt_dir, image_engine,
         scene = by_id.get(doc["job"])
         if scene is None:
             raise ValueError(f"{path.name}: unknown Job {doc['job']}")
-        key = _key(doc["job"], doc["shot"], doc.get("moment") or "entry")
+        key = doc.get("key") or _planned_key(root, project, doc["job"], doc["shot"],
+                                             doc.get("moment") or "entry")
         if key in draft_index:
             raise ValueError(f"Duplicate packet for {key} in --draft")
-        if packet(root, project, scene, doc["shot"], doc.get("moment", "entry")) != doc:
+        if packet(root, project, scene, doc["shot"], doc.get("moment", "entry"),
+                  preview_key=key) != doc:
             raise ValueError(f"{path.stem}: preview source is stale against the current project; re-run prepare")
         draft_index[key] = (path, doc)
-    draft_order = [_key(doc["job"], doc["shot"], doc.get("moment") or "entry") for _, doc in packets]
+    draft_order = [doc.get("key") or _planned_key(root, project, doc["job"], doc["shot"],
+                                                  doc.get("moment") or "entry")
+                   for _, doc in packets]
 
     wanted = [k for k in draft_order if not jobs or draft_index[k][1]["job"] in jobs]
     unknown = sorted(set(jobs or []) - {doc["job"] for _, doc in packets})
@@ -2513,9 +2613,12 @@ def _run_queue(root, project, draft, out, base, seed, prompt_dir, image_engine,
             if found is not None and isinstance(found["source"], dict) and isinstance(found["run"], dict):
                 src = found["source"]
                 scene = by_id.get(src.get("job"))
-                if scene is not None and _key(src["job"], src["shot"], src.get("moment") or "entry") == key:
+                src_key = src.get("key") or (_planned_key(root, project, src.get("job"), src.get("shot"),
+                                                          src.get("moment") or "entry") if scene else None)
+                if scene is not None and src_key == key:
                     try:
-                        same = packet(root, project, scene, src["shot"], src.get("moment", "entry")) == src
+                        same = packet(root, project, scene, src["shot"], src.get("moment", "entry"),
+                                      preview_key=key) == src
                     except (ValueError, KeyError, TypeError):
                         same = False
                     if same:
@@ -2831,11 +2934,16 @@ def validate_manifest(root, doc, project=None, require_review=False):
         expected_all = []
     scenes_by_id = {s["id"]: s for s in project.get("scenes") or []}
     if legacy:
-        expected_keys = [_key(r["job"], r["shot"]) for r in expected_all if r["action_moment"] is None]
+        plain_expected = [r for r in expected_all if r["action_moment"] is None]
+        expected_keys = list(dict.fromkeys(r.get("base_key") or r["key"] for r in plain_expected))
         if any(r["action_moment"] is not None for r in expected_all):
             add("E_STORYBOARD_PREVIEW_COVERAGE",
                 "action previsualization is declared; legacy storyboard-preview/v1 cannot cover action moments — "
                 "re-prepare/render-all/pack")
+        if len(expected_keys) != len(plain_expected):
+            add("E_STORYBOARD_PREVIEW_COVERAGE",
+                "declared runtime dependencies need multiple still moments for one Shot; "
+                "legacy storyboard-preview/v1 cannot cover them — re-prepare/render-all/pack")
     else:
         expected_keys = [r["key"] for r in expected_all]
     shots = doc.get("shots")
@@ -2850,7 +2958,8 @@ def validate_manifest(root, doc, project=None, require_review=False):
             add("E_STORYBOARD_PREVIEW_INVALID", "shot entry is not an object")
             continue
         try:
-            key = _key(item.get("job"), item.get("shot"), item.get("moment"))
+            key = item.get("key") or _planned_key(root, project, item.get("job"), item.get("shot"),
+                                                   item.get("moment"))
         except (ValueError, TypeError) as exc:
             add("E_STORYBOARD_PREVIEW_INVALID", f"invalid shot key: {exc}")
             continue
@@ -3946,8 +4055,12 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
         for message in _render_integrity_issues(root, draft, path.stem, run):
             raise ValueError(message)
         action = action_moment_spec(scene, saved["shot"], moment) if _is_action_moment(moment) else None
+        key = saved.get("key") or _planned_key(root, project, saved["job"], saved["shot"], moment)
+        expected_key = _planned_key(root, project, saved["job"], saved["shot"], moment)
+        if key != expected_key:
+            raise ValueError(f"{path.stem}: preview key {key} no longer matches planned key {expected_key}; re-prepare")
         row = {
-            "job": saved["job"], "shot": saved["shot"], "moment": moment,
+            "key": key, "job": saved["job"], "shot": saved["shot"], "moment": moment,
             "action_moment": _action_identity(action) if action else None,
             "content_fingerprint": saved["content_fingerprint"],
             "image": image.relative_to(root).as_posix(), "sha256": sha(image),
@@ -3962,7 +4075,6 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
                  "inherit": list(d.get("inherit") or []),
                  "inherit_declared": list(d.get("inherit_declared") or d.get("inherit") or [])}
                 for d in saved["visual_dependencies"] if isinstance(d, dict)]
-        key = _key(saved["job"], saved["shot"], moment)
         if key in index:
             raise ValueError(f"{path.stem}: duplicate still {key}")
         index[key] = row
@@ -3970,7 +4082,7 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
         shot_rows.append(row)
     # ---- phase 2: verify every dependency against the complete index
     for row in shot_rows:
-        key = _key(row["job"], row["shot"], row["moment"])
+        key = row["key"]
         for message in _action_dependency_issues(root, key, row, index):
             raise ValueError(message)
         for message in _visual_dependency_issues(root, key, row, index):
@@ -3988,8 +4100,7 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
         pages.append({
             "file": page_file.relative_to(root).as_posix(),
             "sha256": sha(page_file),
-            "shots": [_key(shot_rows[pi + j]["job"], shot_rows[pi + j]["shot"], shot_rows[pi + j]["moment"])
-                      for j in range(len(chunk))],
+            "shots": [shot_rows[pi + j]["key"] for j in range(len(chunk))],
         })
     # Job 专用动作宫格：同 Shot 的动作时刻静帧按 Scene 时钟顺序合成纯图板
     # （无文字、无边框、无编号，每张最多九格）。它才是后续登记为 action_storyboard 的正式参考图。
@@ -4033,7 +4144,7 @@ def pack(root, project, draft, renders, out, per_page=9, continuity_board=False)
     continuity_boards = []
     if continuity_board:
         for row in shot_rows:
-            key = _key(row["job"], row["shot"], row["moment"])
+            key = row["key"]
             sources = [str(d.get("source_key")) for d in row.get("visual_dependencies") or []
                        if d.get("passed", True) and str(d.get("source_key")) in index]
             if not sources:
