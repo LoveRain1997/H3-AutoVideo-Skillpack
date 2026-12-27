@@ -685,16 +685,14 @@
             "action_ref": "PERF-01",
             "start": 2,
             "end": 4.8,
-            "line_id": "LINE-001",
-            "character_id": "CHAR-A"
+            "line_id": "LINE-001"
           },
           {
             "event_id": "DIA-02",
             "sync_mode": "speech_only",
             "start": 19,
             "end": 23,
-            "line_id": "LINE-002",
-            "character_id": "CHAR-B"
+            "line_id": "LINE-002"
           }
         ],
         "reaction_events": [

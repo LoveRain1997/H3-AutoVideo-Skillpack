@@ -661,11 +661,17 @@ def _drama_shared_context(plan, targets, included):
         for prof in local.get("voice_profiles") or []:
             if prof.get("voice_id"):
                 profiles[str(prof["voice_id"])] = prof
+    from drama_timeline import speech_window
+    timing = {ev["line_id"]: speech_window(lines[ev["line_id"]], ev)
+              for sc in scenes.values()
+              for ev in (sc.get("scene_timeline") or {}).get("dialogue_events", [])
+              if ev.get("line_id") in lines}
     plan_shared = {k: v for k, v in (plan or {}).items()
                    if k not in ("scenes", "dialogue_lines", "voice_profiles")}
     return _artistic_text({
         "plan": plan_shared,
         "scenes": scenes,
+        "speech_windows": timing,
         "dialogue_lines": [lines[k] for k in sorted(lines)],
         "voice_profiles": [profiles[k] for k in sorted(profiles)],
     })
@@ -971,16 +977,67 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
     return True
 
 
+def shot_questions(shots):
+    selected = {k for shot in shots for k in shot["focus"]}
+    return {k: v for k, v in _QUESTIONS.items() if k in selected}
+
+
 def _focus(review, route):
-    selected = {k for shot in review["shots"] for k in shot["focus"]}
-    review["questions"] = {k: v for k, v in _QUESTIONS.items() if k in selected}
+    review["questions"] = shot_questions(review["shots"])
     review["G3"] = _G3_DRAMA if route == "drama" else _G3_OTHER
     return review
 
 
-def _drama_shots(plan):
+def drama_job_focus(scene, job, shots, lines, start, end, clock, timeline, conflicts):
+    """One timed set of shot concerns for writing and independent review."""
     from knowledge_architecture import preview_tracks
-    from build_drama_job_context import _job_scene_window, _job_timeline, _slice_events
+    from build_drama_job_context import _slice_events
+    rows = []
+    entering = {e.get("line_id") for e in timeline["dialogue_events"] if e.get("enters_mid_event")}
+    tracks = {"reaction": timeline["reaction_events"], "sound": timeline["sound_events"],
+              "combat": _slice_events(scene.get("combat_events"), start, end),
+              "vfx": _slice_events(scene.get("vfx_events"), start, end)}
+    for ref in job.get("shot_refs") or [job.get("shot_id")]:
+        if not ref:
+            continue
+        shot = shots.get(ref, {})
+        row = {"shot_id": ref}
+        rows.append(row)
+        knowledge = shot.get("knowledge_refs") or []
+        declared = [focus for eid, focus in (("L2.combat_melee", "combat"),
+                                             ("L2.vfx_directing", "vfx"),
+                                             ("L2.high_speed_camera", "speed"))
+                    if eid in knowledge]
+        if clock == "declared":
+            declared.extend(track.removesuffix("_events")
+                            for track, _ in preview_tracks(shot, (start, end)))
+        row["focus"] = list(dict.fromkeys(["unknown", *declared]))
+        if (clock != "declared" or conflicts or not (scene.get("scene_timeline") or job.get("timeline"))
+                or any(type(shot.get(k)) not in (int, float) for k in ("scene_start", "scene_end"))):
+            continue
+        lo = max(0, shot["scene_start"] - start)
+        hi = min(end - start, shot["scene_end"] - start)
+        if hi <= lo:
+            continue
+        focus = []
+        speech = _slice_events(timeline["dialogue_events"], lo, hi)
+        for event in speech:
+            mode = lines.get(event.get("line_id"), {}).get("vocal_mode")
+            focus.append(mode if mode in {"on_screen_dialogue", "off_screen_dialogue", "voiceover",
+                                         "device_playback", "singing", "group_vocal"} else "speech")
+            if event.get("enters_mid_event") or event.get("line_id") in entering:
+                focus.append("carry")
+        if not speech:
+            focus.append("visual")
+        focus.extend(k for k, events in tracks.items() if _slice_events(events, lo, hi))
+        row["focus"] = list(dict.fromkeys(focus + declared))
+        if speech:
+            row["line_ids"] = [e.get("line_id") for e in speech]
+    return rows
+
+
+def _drama_shots(plan):
+    from build_drama_job_context import _job_scene_window, _job_timeline
     lines = {line["line_id"]: line for line in plan.get("dialogue_lines", [])}
     rows = []
     index = 0
@@ -990,46 +1047,8 @@ def _drama_shots(plan):
             index += 1
             start, end, clock = _job_scene_window(scene, job)
             timeline, _, conflicts = _job_timeline(scene, job, start, end)
-            entering = {e.get("line_id") for e in timeline["dialogue_events"] if e.get("enters_mid_event")}
-            tracks = {"reaction": timeline["reaction_events"], "sound": timeline["sound_events"],
-                      "combat": _slice_events(scene.get("combat_events"), start, end),
-                      "vfx": _slice_events(scene.get("vfx_events"), start, end)}
-            for ref in job.get("shot_refs") or [job.get("shot_id")]:
-                if not ref:
-                    continue
-                shot = shots.get(ref, {})
-                row = {"job_id": job["job_id"], "shot_id": ref, "prompt": f"prompts/job{index:02d}.md"}
-                rows.append(row)
-                knowledge = shot.get("knowledge_refs") or []
-                declared = [focus for eid, focus in (("L2.combat_melee", "combat"),
-                                                     ("L2.vfx_directing", "vfx"),
-                                                     ("L2.high_speed_camera", "speed"))
-                            if eid in knowledge]
-                if clock == "declared":
-                    declared.extend(track.removesuffix("_events")
-                                    for track, _ in preview_tracks(shot, (start, end)))
-                row["focus"] = list(dict.fromkeys(["unknown", *declared]))
-                if (clock != "declared" or conflicts or not (scene.get("scene_timeline") or job.get("timeline"))
-                        or any(type(shot.get(k)) not in (int, float) for k in ("scene_start", "scene_end"))):
-                    continue
-                lo = max(0, shot["scene_start"] - start)
-                hi = min(end - start, shot["scene_end"] - start)
-                if hi <= lo:
-                    continue
-                focus = []
-                speech = _slice_events(timeline["dialogue_events"], lo, hi)
-                for event in speech:
-                    mode = lines.get(event.get("line_id"), {}).get("vocal_mode")
-                    focus.append(mode if mode in {"on_screen_dialogue", "off_screen_dialogue", "voiceover",
-                                                 "device_playback", "singing", "group_vocal"} else "speech")
-                    if event.get("enters_mid_event") or event.get("line_id") in entering:
-                        focus.append("carry")
-                if not speech:
-                    focus.append("visual")
-                focus.extend(k for k, events in tracks.items() if _slice_events(events, lo, hi))
-                row["focus"] = list(dict.fromkeys(focus + declared))
-                if speech:
-                    row["line_ids"] = [e.get("line_id") for e in speech]
+            for row in drama_job_focus(scene, job, shots, lines, start, end, clock, timeline, conflicts):
+                rows.append(dict(row, job_id=job["job_id"], prompt=f"prompts/job{index:02d}.md"))
     return rows
 
 

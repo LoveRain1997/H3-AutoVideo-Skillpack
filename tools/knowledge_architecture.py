@@ -567,15 +567,16 @@ def preview_tracks(shot, window=None):
         yield track, moment
 
 
-def _shot_events(scene, track, shot):
+def _shot_events(scene, track, shot, *, clipped=False):
     """Scene clock, half-open. The timeline validator checks exact Job coverage."""
     lo, hi = shot.get("scene_start"), shot.get("scene_end")
     if not all(type(n) in (float, int) for n in (lo, hi)) or hi <= lo:
         return []
+    a, b = ("scene_start", "scene_end") if clipped else ("start", "end")
     return [ev for ev in scene.get(track) or []
             if isinstance(ev, dict) and ev.get("event_id")
-            and type(ev.get("start")) in (float, int) and type(ev.get("end")) in (float, int)
-            and max(ev["start"], lo) < min(ev["end"], hi)]
+            and type(ev.get(a)) in (float, int) and type(ev.get(b)) in (float, int)
+            and max(ev[a], lo) < min(ev[b], hi)]
 
 
 def _event_requirements(demands, track, event):
@@ -589,12 +590,13 @@ def _event_requirements(demands, track, event):
 
 
 def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_events=None, window=None,
-                   contract=None):
+                   contract=None, resolved=None):
     """Deliver actual short chapters. Task view covers the design, Job view only its slice."""
     contract = _contract(contract)
     rules = progressive(contract).get("drama_direction", {})
     registry = entries(contract)
-    resolved = resolve("drama", root=root, contract=contract)
+    if resolved is None:
+        resolved = resolve("drama", root=root, contract=contract)
     states = resolved["entry_states"]
     if scene is None:
         path = Path(root) / SHOT_SOURCES["drama"][0]
@@ -627,7 +629,7 @@ def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_even
                                   "moment_id": moment.get("id"), "scene_time": time,
                                   "reason": "preview_without_event"})
             for track in tracks:
-                events = _shot_events(current, track, shot) if scene is None else current.get(track)
+                events = _shot_events(current, track, shot, clipped=scene is not None)
                 if events:
                     active.add(track)
                     for event in events:
@@ -815,9 +817,9 @@ def shot_look(intent, container_id, shot_id):
                        and isinstance(group.get("shots"), list) and shot_id in group["shots"]}}
 
 
-def direction_scope(root, route, intent, *, scene_id=None, shot_ids=None):
+def direction_scope(root, route, intent, *, scene_id=None, shot_ids=None, context=None):
     """Project existing source locations and authorized knowledge, never a second clock."""
-    ctx = shot_context(root, route)
+    ctx = context if context is not None else shot_context(root, route)
     rows, modules, groups = [], {}, {}
     for shot in ctx["shots"]:
         sid, cid = shot["shot_id"], shot["container_id"]

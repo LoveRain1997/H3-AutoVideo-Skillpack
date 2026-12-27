@@ -205,13 +205,37 @@ def picture_errors(body, count, rows):
     return errors
 
 
-def dialogue_errors(scene, job, lines, body):
+def speaker_slots(events, lines):
+    """Voice order in this Job, including a line already sounding at the cut."""
+    slots = {}
+    # Clipped events can share local t=0 with a new line. Use the original
+    # clock and the same tie-break in both prompt and context compilation.
+    for ev in sorted(events, key=lambda e: (e.get("scene_start", e.get("start", 0)),
+                                            str(e.get("event_id", "")))):
+        cid = (lines.get(ev.get("line_id")) or {}).get("character_id") or ev.get("character_id")
+        if cid:
+            slots.setdefault(cid, len(slots) + 1)
+    return slots
+
+
+def _job_dialogue(scene, job):
+    start, end = _job_window(scene, job)
+    events = (scene.get("scene_timeline") or {}).get("dialogue_events") or []
+    return [ev for ev in events if isinstance(ev.get("start"), (int, float))
+            and (start <= ev["start"] < end or ev["start"] < start < (ev.get("end") or 0))]
+
+
+def dialogue_errors(scene, job, lines, body, rows=()):
     from h3_rules.drama import D_BLOCK, expected_lines, norm_speech
 
+    errors = []
+    residue = sorted(set(re.findall(r"\{(?:V|L)\}", body)))
+    if residue:
+        errors.append(f"E_DRAMA_PLACEHOLDER 未展开 {residue}，请用本 Job 的台词与声线原文。")
     if not scene.get("scene_timeline") or not isinstance(
         scene["scene_timeline"].get("dialogue_events"), list
     ):
-        return []
+        return errors
     expected = expected_lines(scene, job, lines)
 
     def lexical(text):
@@ -222,11 +246,63 @@ def dialogue_errors(scene, job, lines, body):
     )
     got = Counter(norm_speech(t) for _, t in D_BLOCK.findall(body) if lexical(t))
     if got != want:
-        return [
+        errors.append(
             f"E_DRAMA_SPEECH expected line IDs {list(expected)}, missing {dict(want - got)}, extra {dict(got - want)}"
-        ]
-    return []
+        )
+    # Only bind an explicit single-speaker tag attached directly to a dialogue
+    # block. Natural prose, collective voices and ambiguous cues stay with review.
+    slots = speaker_slots(_job_dialogue(scene, job), lines)
+    available = Counter((norm_speech(line["text"]), slots.get(line.get("character_id")))
+                        for line in expected.values() if lexical(line["text"]))
+    owners = {}
+    for row in rows:
+        if row.get("subject_binding") and row.get("character_id"):
+            owners.setdefault(row["subject_binding"], set()).add(row["character_id"])
+    by_slot = {slot: cid for cid, slot in slots.items()}
+    for block in D_BLOCK.finditer(body):
+        text = norm_speech(block[2])
+        if text not in want:
+            continue
+        tag = re.search(r"(?:(<Subject \d+>)[ \t]+)?\(S(\d+)\)\s*(?:speaks\s*)?[:：]?\s*$",
+                        body[max(0, block.start()-64):block.start()])
+        if not tag:
+            continue
+        subject, slot = tag[1], int(tag[2])
+        if subject in owners and slot in by_slot and by_slot[slot] not in owners[subject]:
+            errors.append(f"E_DRAMA_SPEAKER {subject} 绑定 {sorted(owners[subject])}，"
+                          f"与 (S{slot}) 的角色 {by_slot[slot]} 不符")
+        key = (text, slot)
+        if not available[key] and (text, None) not in available:
+            ids = [lid for lid, line in expected.items() if norm_speech(line["text"]) == text]
+            errors.append(f"E_DRAMA_SPEAKER (S{slot}) 与 {ids} 的 speaker_bindings 不符")
+        else:
+            available[key] -= 1
+    return errors
 
+
+def build_dialogue_errors(plan, scenes, entries_by_seg=None):
+    """Validate the actual compiled body against its Job, even without pictures."""
+    from drama_timeline import dialogue_binding_errors
+    from h3_rules.syntax import parse_subjects
+    if plan.get("schema_version") != "drama-director-plan/v2":
+        return []
+    errors = [f"{row['path']}: {row['message']}" for row in dialogue_binding_errors(plan)]
+    lines = {row["line_id"]: row for row in plan.get("dialogue_lines", [])}
+    jobs = {job["job_id"]: (scene, job) for scene in plan["scenes"] for job in scene["jobs"]}
+    for compiled in scenes:
+        jid = compiled["id"]
+        if jid not in jobs:
+            errors.append(f"{jid}: task/drama/drama-plan.json 缺少对应 Job")
+            continue
+        scene, job = jobs[jid]
+        body = compiled.get("prompt") or ""
+        rows = (entries_by_seg or {}).get(jid) or []
+        errors.extend(f"{jid}: {issue}" for issue in dialogue_errors(scene, job, lines, body, rows))
+        subjects = parse_subjects(body)
+        if subjects.undefined_refs or subjects.duplicates:
+            errors.append(f"{jid}: E_LABEL_ROLE undefined Subject {subjects.undefined_refs}, "
+                          f"duplicate {subjects.duplicates}")
+    return errors
 
 
 _SECTION_NAMES = ("subject_definitions", "summary", "retention_analysis",
@@ -406,27 +482,26 @@ def _compile_dialogue_and_voice(body, scene, job, rows, lines_map, profiles):
     expected = expected_lines(scene, job, lines_map)
     if not expected:
         return body
-    start, end = _job_window(scene, job)
-    events = [ev for ev in ((scene.get("scene_timeline") or {}).get("dialogue_events") or [])
-              if isinstance(ev, dict) and isinstance(ev.get("start"), (int, float))
-              and start <= float(ev["start"]) < end]
-    order, slots = [], {}
-    for ev in events:
-        line = lines_map.get(ev.get("line_id")) or {}
-        cid = line.get("character_id") or ev.get("character_id")
-        if cid and cid not in slots:
-            order.append(cid)
-            slots[cid] = len(order)
+    start, _ = _job_window(scene, job)
+    events = _job_dialogue(scene, job)
+    slots = speaker_slots(events, lines_map)
     subjects = {}
     for row in rows or []:
         cid = row.get("character_id")
         if cid and row.get("subject_binding") and cid not in subjects:
             subjects[cid] = row["subject_binding"]
-    additions = []
+    from build_drama_job_context import _job_shot_ids, _job_shots
+    shots = _job_shots(scene, _job_shot_ids(job))
+    headers = list(re.finditer(r"(?m)^[ \t]*\[Shot[ \t]+\d+\]", target_text))
+    additions = {}
     speaker_roster = []
     voice_additions = []
     voiced_descriptions = set()
-    for line_id, line in expected.items():
+    haystack = " ".join(body.split()).casefold()
+    present = Counter(norm_speech(text) for _, text in D_BLOCK.findall(body))
+    event_by_line = {e.get("line_id"): e for e in events}
+    for line_id in sorted(expected, key=lambda lid: event_by_line.get(lid, {}).get("start", 0)):
+        line = expected[line_id]
         text = str(line.get("text") or "")
         if not text or re.fullmatch(r"[（\[【][^）\]】]*[）\]】]", text.strip()):
             continue
@@ -435,21 +510,28 @@ def _compile_dialogue_and_voice(body, scene, job, rows, lines_map, profiles):
         speaker = f"(S{slot})"
         subject = subjects.get(cid)
         who = f"{subject} {speaker}" if subject else speaker
-        present = any(norm_speech(block_text) == norm_speech(text)
-                      for _, block_text in D_BLOCK.findall(body + "\n" + "\n".join(additions)))
-        if not present:
+        if present[norm_speech(text)]:
+            present[norm_speech(text)] -= 1
+        else:
             profile = profiles.get(line.get("voice_profile_id")) or {}
             language = line.get("language") or profile.get("language") or "Chinese"
-            event = next((ev for ev in events if ev.get("line_id") == line_id), None)
+            event = event_by_line.get(line_id)
             sentence = f"{who} speaks: <d>[{language}] {text}</d>"
             if event is not None:
                 sentence = f"At {_h3_time(float(event['start']) - start)}, {sentence}"
-            additions.append(sentence)
+            offset = len(target_text)
+            if len(shots) > 1 and target == "detailed_description":
+                matches = [n for n, shot in enumerate(shots) if event is not None
+                           and shot.get("scene_start", start) <= event["start"] < shot.get("scene_end", start)]
+                if len(headers) != len(shots) or len(matches) != 1:
+                    raise ValueError(f"{job.get('job_id')}/{line_id}: 无法唯一定位台词所属 Shot，核对分镜时间和正文镜号。")
+                if matches[0] + 1 < len(headers):
+                    offset = headers[matches[0]+1].start()
+            additions.setdefault(offset, []).append(sentence)
         profile = profiles.get(line.get("voice_profile_id")) or {}
         description = profile.get("voice_description")
         if isinstance(description, str) and description.strip():
             wording = " ".join(description.split()).rstrip(".。").casefold()
-            haystack = " ".join((body + "\n" + "\n".join(additions)).split()).casefold()
             if wording and not re.search(r"(?<!\w)" + re.escape(wording) + r"(?!\w)", haystack):
                 if description not in voiced_descriptions:
                     voiced_descriptions.add(description)
@@ -457,7 +539,10 @@ def _compile_dialogue_and_voice(body, scene, job, rows, lines_map, profiles):
         if not any(item[0] == who for item in speaker_roster):
             speaker_roster.append((who,))
     if additions:
-        target_text = target_text.rstrip() + "\n" + "\n".join(additions)
+        for offset in sorted(additions, reverse=True):
+            suffix = target_text[offset:]
+            target_text = (target_text[:offset].rstrip() + "\n" + "\n".join(additions[offset])
+                           + ("\n" + suffix if suffix else ""))
         body = _replace_section(body, target, target_text)
     if voice_additions:
         section = "subject_definitions" if _section(body, "subject_definitions") is not None else target
@@ -488,16 +573,23 @@ def compile_project_prompts(root):
     plan_path = root / PLAN
     if not plan_path.is_file():
         return {"jobs": 0, "changed": []}
-    try:
-        plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return {"jobs": 0, "changed": []}
+    plan = read_plan(root)
     if plan.get("schema_version") != "drama-director-plan/v2":
         return {"jobs": 0, "changed": []}
-    try:
-        slots, _errors = preview(root, plan)
-    except (ValueError, OSError):
-        slots = {}
+    from drama_timeline import dialogue_binding_errors
+    conflicts = dialogue_binding_errors(plan)
+    if conflicts:
+        raise ValueError("; ".join(f"{item['path']}: {item['message']}" for item in conflicts))
+    from artifact_compiler import _atomic_commit
+    outputs, result = prompt_changes(root, plan, preview(root, plan))
+    _atomic_commit(root, outputs)
+    return result
+
+
+def prompt_changes(root, plan, pictures):
+    """Stage deterministic changes only. A later error cannot leave a half-written batch."""
+    slots, issues = pictures
+    outputs = {}
     lines_map = {line["line_id"]: line for line in plan.get("dialogue_lines", [])
                  if isinstance(line, dict) and line.get("line_id")}
     profiles = {profile["voice_id"]: profile for profile in plan.get("voice_profiles", [])
@@ -510,10 +602,11 @@ def compile_project_prompts(root):
             path = root / f"prompts/job{total:02d}.md"
             if not jid or not path.is_file():
                 continue
-            try:
-                text = path.read_text(encoding="utf-8-sig")
-            except OSError:
-                continue
+            if issues:
+                raise ValueError("参考绑定未完成：" + "; ".join(map(str, issues)))
+            if not path.resolve().is_relative_to(root) or path.is_symlink():
+                raise ValueError(f"{jid}: 非工程提示词文件 {path}")
+            text = path.read_text(encoding="utf-8-sig")
             marker = re.search(r"(?m)^## H3 BODY[ \t]*$", text)
             if not marker or len(re.findall(r"(?m)^## H3 BODY[ \t]*$", text)) != 1:
                 continue
@@ -521,11 +614,15 @@ def compile_project_prompts(root):
             compiled = compile_prompt_body(body, scene=scene, job=job,
                                            rows=slots.get(jid) or [],
                                            lines_map=lines_map, profiles=profiles)
+            errors = dialogue_errors(scene, job, lines_map, compiled, slots.get(jid) or [])
+            if errors:
+                raise ValueError(f"{jid} ({path.name}): " + "; ".join(errors))
             if compiled != body:
-                path.write_text(text[:marker.end()].rstrip("\n") + "\n" + compiled.strip("\n") + "\n",
-                                encoding="utf-8")
+                content = text[:marker.end()].rstrip("\n") + "\n" + compiled.strip("\n") + "\n"
+                outputs[path.relative_to(root).as_posix()] = content.encode("utf-8")
                 changed.append(jid)
-    return {"jobs": total, "changed": changed}
+    return outputs, {"jobs": total, "changed": changed}
+
 
 def prompt_errors(root, plan, bodies):
     slots, errors = preview(root, plan)
@@ -533,7 +630,7 @@ def prompt_errors(root, plan, bodies):
     jobs = [(s, j) for s in plan["scenes"] for j in s["jobs"]]
     for (scene, job), body in zip(jobs, bodies):
         jid = job["job_id"]
-        issues = dialogue_errors(scene, job, lines, body)
+        issues = dialogue_errors(scene, job, lines, body, slots.get(jid) or [])
         if job.get("h3_mode") == "Ref2VA" and jid in slots:
             rows = slots[jid]
             issues += picture_errors(body, len(rows), rows)

@@ -34,7 +34,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime
 from pathlib import Path
 
 from runtime_paths import sha256_file as _sha256_file
@@ -245,26 +244,77 @@ def _approval(root: Path, plan_path: Path) -> str:
     return "stale"
 
 
-def build_context(plan_path, job_id, project_file=None, *, note=lambda message: None):
+def prepare_contexts(plan_path, project_file=None, *, only_job=None):
+    """One read-only projection for a single compiler invocation. Never reused after writes."""
+    import audio_decision
+    import drama_binding
+    import knowledge_architecture as ka
+    from drama_timeline import drama_review_targets
     plan_path = Path(plan_path).resolve()
     root = plan_path.parent.parent.parent  # <root>/task/drama/plan.json -> <root>
     try:
-        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"cannot read plan: {exc}") from exc
 
     from drama_state import project_handoffs
     plan = project_handoffs(plan)
-    scene = job = shot = None
-    for sc in plan.get("scenes", []):
-        for j in sc.get("jobs", []):
-            if j.get("job_id") == job_id:
-                scene, job = sc, j
-                break
-        if job:
-            break
-    if job is None:
-        raise ValueError(f"job {job_id!r} not found in plan")
+    jobs = {}
+    for scene in plan.get("scenes", []):
+        for job in scene.get("jobs", []):
+            jid = job.get("job_id")
+            if not isinstance(jid, str) or not jid or any(c in jid for c in "/\\:"):
+                raise ValueError(f"invalid Job ID {jid!r}")
+            if jid in jobs:
+                raise ValueError(f"duplicate Job ID {jid}")
+            jobs[jid] = (scene, job)
+    if only_job is not None and only_job not in jobs:
+        raise ValueError(f"job {only_job!r} not found in plan")
+    if not jobs:
+        raise ValueError("plan has no jobs")
+    context_doc = _read_json_or_none(root / "task/creative_context.json") or {}
+    project_doc = _read_json_or_none(root / "project.json") or {}
+    engine = ((context_doc.get("execution") or {}).get("engine") or project_doc.get("engine")
+              or (project_file and (_read_json_or_none(Path(project_file)) or {}).get("engine")))
+    input_hashes = {}
+    for key, rel in (("plan", str(plan_path)), ("contract", plan.get("contract_ref")),
+                     ("canon", plan.get("canon_ref")),
+                     ("reference_registry", plan.get("reference_registry_ref")),
+                     ("asset_registry", plan.get("asset_registry_ref"))):
+        p = Path(rel) if key == "plan" else resolve(root, rel)
+        if p and p.is_file():
+            input_hashes[key] = sha256_file(p)
+
+    contract = _contract(root, plan)
+    decision = audio_decision.resolve(plan)
+    selected = [only_job] if only_job is not None else jobs
+    tracks = {}
+    native = {"h3_native", "h3_voice_reference"}
+    routes = decision.get("job_routes") or {}
+    if decision.get("strategy") in ("dialogue_drive", "mixed") and any(
+            native.isdisjoint(routes.get(jid, {}).get("routes") or []) for jid in selected):
+        import audio_production
+        _, mix = audio_production.compose(root, plan)
+        tracks = mix["tracks"]
+    knowledge = ka.resolve("drama", root=root)
+    return dict(plan=plan, path=plan_path, root=root, jobs=jobs, engine=engine, contract=contract,
+                decision=decision, tracks=tracks, input_hashes=input_hashes,
+                lines={row["line_id"]: row for row in plan.get("dialogue_lines", [])},
+                approval=_approval(root, plan_path), assets=_asset_map(root, plan),
+                pictures=drama_binding.preview(root, plan), style=director_style(plan),
+                knowledge=knowledge, directions=ka.shot_context(root, "drama", res=knowledge),
+                targets=drama_review_targets(plan, decision=decision))
+
+
+def build_context(plan_path, job_id, project_file=None, *, note=lambda message: None):
+    return project_job(prepare_contexts(plan_path, project_file, only_job=job_id), job_id, note=note)
+
+
+def project_job(batch, job_id, *, note=lambda message: None):
+    import audio_decision
+    plan, root = batch["plan"], batch["root"]
+    scene, job = batch["jobs"][job_id]
+    contract, engine, decision = batch["contract"], batch["engine"], batch["decision"]
     # v2: a Job may carry several real shots (shot_refs); v1/migrated plans carry shot_id.
     # Keep the director's shot_refs order - it is the playback order inside the Job.
     shot_ids = _job_shot_ids(job)
@@ -276,9 +326,9 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
     start, end, window_source = _job_scene_window(scene, job)
     dur = float(job.get("duration_seconds") or 0)
     timeline, timeline_source, timeline_conflicts = _job_timeline(scene, job, start, end)
-    if timeline_source == "job_local" and _scene_timeline(scene):
-        note(f"NOTE {job_id}: scene_timeline exists but this Job still carries a hand-written "
-              "timeline; the Job copy is used (migrate to scene-only events)")
+    if timeline_source == "scene" and plan.get("schema_version") == "drama-director-plan/v2":
+        for event in timeline["dialogue_events"]:
+            event["character_id"] = audio_decision.dialogue_line(batch["lines"], event)["character_id"]
     if timeline_conflicts:
         note(f"NOTE {job_id}: timeline split detected between scene_timeline and job.timeline: "
               f"{', '.join(timeline_conflicts[:4])}")
@@ -310,6 +360,7 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
     # canonical dialogue lines used by this job; text stays in one place only.
     # A line that began before this Job's window is NOT re-sent in full: two
     # independent H3 generations would both speak the same sentence.
+    import drama_binding
     dialogue_events = timeline.get("dialogue_events", [])
     entering_ids = {e.get("line_id") for e in dialogue_events if e.get("enters_mid_event")}
     line_ids = {e.get("line_id") for e in dialogue_events if e.get("line_id")} - entering_ids
@@ -377,7 +428,7 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
 
     # Per-Job speaker slots: same character keeps one (Sx) across every Shot
     # in this Job; the numbering may restart in the next independent Job.
-    speaker_order: list[str] = []
+    speaker_order = drama_binding.speaker_slots(dialogue_events, {line["line_id"]: line for line in all_lines})
     speaker_line_ids: dict[str, list[str]] = {}
     for ev in dialogue_events:
         lid = ev.get("line_id")
@@ -385,11 +436,8 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
         cid = ln.get("character_id") if ln else ev.get("character_id")
         if not cid:
             continue
-        if cid not in speaker_order:
-            speaker_order.append(cid)
-            speaker_line_ids[cid] = []
         if lid:
-            speaker_line_ids[cid].append(lid)
+            speaker_line_ids.setdefault(cid, []).append(lid)
     speaker_bindings = [
         {"speaker_slot": f"S{i + 1}", "character_id": cid,
          "voice_id": next((x.get("voice_profile_id") for x in all_lines
@@ -399,7 +447,7 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
     ]
 
     # visual-state assets actually declared for this Job's entry/exit
-    assets_by_id, asset_registry_error = _asset_map(root, plan)
+    assets_by_id, asset_registry_error = batch["assets"]
     appearance_state, appearance_state_errors = _appearance_state(job, assets_by_id)
     if asset_registry_error and any(
             (c.get("appearance_state_asset_ids") or [])
@@ -415,12 +463,8 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
     # Status and duration limit are facts copied from the registry; nothing here decides
     # whether the Job may be generated.
     mode = job.get("h3_mode")
-    context_doc = _read_json_or_none(root / "task/creative_context.json") or {}
-    project_doc = _read_json_or_none(root / "project.json") or {}
-    engine = ((context_doc.get("execution") or {}).get("engine") or project_doc.get("engine")
-              or (project_file and (_read_json_or_none(Path(project_file)) or {}).get("engine")))
     capability = _capability(root, mode, engine)
-    approval = _approval(root, plan_path)
+    approval = batch["approval"]
     note(f"NOTE {job_id}: capability {capability['required_capability_id']} "
           f"status={capability['status']} provider={engine}; plan approval={approval} "
           "(facts for the director and the user, not a gate)")
@@ -458,39 +502,20 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
         if src and src not in asset_refs:
             asset_refs.append(src)
 
-    input_hashes = {}
-    for key, rel in (("plan", str(plan_path)), ("contract", plan.get("contract_ref")),
-                     ("canon", plan.get("canon_ref")),
-                     ("reference_registry", plan.get("reference_registry_ref")),
-                     ("asset_registry", plan.get("asset_registry_ref"))):
-        p = Path(rel) if key == "plan" else resolve(root, rel)
-        if p and p.is_file():
-            input_hashes[key] = sha256_file(p)
-
-    contract = _contract(root, plan)
-    import audio_decision
-    decision = audio_decision.resolve(plan)
     job_routes = (decision.get("job_routes") or {}).get(job["job_id"]) or {}
     voice_references = []
     if any((row or {}).get("production_route") == "h3_voice_reference"
            for row in (decision.get("voice_routes") or {}).values()):
         import audio_production
-        voice_references = audio_production.voice_reference_bindings(root, plan, job["job_id"])
-    audio_binding = None
-    if decision.get("strategy") in ("dialogue_drive", "mixed") and not any(
-            r in ("h3_native", "h3_voice_reference") for r in (job_routes.get("routes") or [])
-    ):
-        import audio_production
-        _, mix = audio_production.compose(root, plan)
-        audio_binding = mix["tracks"].get(job["job_id"])
-    import drama_binding
-    projected, binding_issues = drama_binding.preview(root,plan)
+        voice_references = audio_production.voice_reference_bindings(root, plan, job_id, decision=decision)
+    audio_binding = batch["tracks"].get(job_id)
+    projected, binding_issues = batch["pictures"]
     combat_events = _slice_combat_events(scene.get("combat_events"), start, end)
     vfx_events = _slice_events(scene.get("vfx_events"), start, end)
     import knowledge_architecture as ka
-    style = director_style(plan)
+    style = dict(batch["style"])
     scope = ka.direction_scope(root, "drama", style.get("director_intent"),
-                               scene_id=scene.get("scene_id"), shot_ids=shot_ids)
+                               scene_id=scene.get("scene_id"), shot_ids=shot_ids, context=batch["directions"])
     if isinstance(style["style_brief"], dict) and "shot_groups" in style["style_brief"]:
         brief = {k: v for k, v in style["style_brief"].items() if k != "shot_groups"}
         for key in ("label", "direction"):
@@ -516,8 +541,7 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
         "audio_strategy": decision.get("strategy"),
         "audio_routes": job_routes,
         "audio_plan_blockers": decision.get("blockers") or [],
-        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "plan_ref": str(plan_path),
+        "plan_ref": str(batch["path"]),
         "plan_id": plan.get("plan_id"),
         "plan_status": plan.get("status"),
         "plan_version": plan.get("plan_version"),
@@ -589,11 +613,22 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
         "handoff_in": job.get("handoff_in", {}),
         "handoff_out": job.get("handoff_out", {}),
         "acceptance": job.get("acceptance", []),
-        "input_hashes": input_hashes,
+        "input_hashes": batch["input_hashes"],
     }
+    if plan.get("schema_version") == "drama-director-plan/v2":
+        from review_coverage import drama_job_focus, shot_questions
+        focus = drama_job_focus(scene, job, {s["shot_id"]: s for s in shots}, batch["lines"],
+                                start, end, window_source, timeline, timeline_conflicts)
+        scope["questions"] = shot_questions(focus)
+        by_shot = {row["shot_id"]: row for row in focus}
+        for row in context["shot_visibility"]:
+            row.update(by_shot.get(row["shot_id"], {}))
+        context["speech_windows"] = {
+            row["line_id"]: row["speech_window"] for row in batch["targets"]["dialogue"]
+            if row["line_id"] in line_ids or row["line_id"] in entering_ids}
     scope["guidance"] = ka.drama_guidance(
         root, scene=scene, shots=shots, combat_events=combat_events, vfx_events=vfx_events,
-        window=(start, end))
+        window=(start, end), resolved=batch["knowledge"])
     # Earlier causes explain residual effects. Keep them outside the local action clock.
     triggers = {ev["trigger_ref"] for ev in combat_events + vfx_events if ev.get("trigger_ref")}
     if triggers:
@@ -632,8 +667,8 @@ def build_context(plan_path, job_id, project_file=None, *, note=lambda message: 
     if prop_states:
         context["prop_states"] = prop_states
 
-    from drama_timeline import drama_review_targets, review_notes
-    guidance = review_notes(drama_review_targets(plan), job_id)
+    from drama_timeline import review_notes
+    guidance = review_notes(batch["targets"], job_id)
     if guidance:
         context["continuity_review"] = guidance
     return context
@@ -655,24 +690,22 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--all-jobs writes one file per Job; do not pass --out")
 
     if args.all_jobs:
-        plan_path = Path(args.plan).resolve()
+        import artifact_compiler as compiler
+        path = Path(args.plan).resolve()
+        root = path.parent.parent.parent
+        status, issues, outputs = compiler._compute_drama(root, plan_path=path, project_file=args.project,
+                                                        note=lambda msg: print(msg, file=sys.stderr))
+        if status != "READY":
+            for issue in issues:
+                print(f"ERROR: {issue['reason']}", file=sys.stderr)
+            return 1
         try:
-            plan = json.loads(plan_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            print(f"ERROR: cannot read plan: {exc}", file=sys.stderr)
+            compiler._atomic_commit(root, outputs)
+        except (RuntimeError, OSError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
             return 1
-        job_ids = [j.get("job_id") for sc in plan.get("scenes", []) for j in sc.get("jobs", [])]
-        if not job_ids:
-            print("ERROR: plan has no jobs", file=sys.stderr)
-            return 1
-        ctx_dir = plan_path.parent.parent.parent / "task/generation/contexts"
-        extra = ["--project", args.project] if args.project else []
-        results = {jid: main([str(plan_path), "--job", jid, "--out", str(ctx_dir / f"{jid}.json"), *extra])
-                   for jid in job_ids}
-        failed = {j: rc for j, rc in results.items() if rc != 0}
-        print(f"COMPILE-JOBS {'FAIL' if failed else 'OK'}: {len(results) - len(failed)}/{len(results)} "
-              f"contexts -> {ctx_dir}" + (f"; failed: {failed}" if failed else ""))
-        return 1 if failed else 0
+        print(f"COMPILE-JOBS OK: {len(outputs)}/{len(outputs)} contexts -> {root / 'task/generation/contexts'}")
+        return 0
 
     try:
         context = build_context(args.plan, args.job, args.project, note=lambda msg: print(msg, file=sys.stderr))

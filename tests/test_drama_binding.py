@@ -151,6 +151,216 @@ class Binding(unittest.TestCase):
         )
 
 
+class DialogueContract(unittest.TestCase):
+    def setUp(self):
+        self.line = dict(line_id="L1", character_id="A", text="一二三四五六", vocal_mode="on_screen_dialogue")
+        self.event = dict(event_id="D1", line_id="L1", start=0, end=1, character_id="A")
+        self.job = dict(job_id="J1", continuity_mode="scene_opening", h3_mode="Ref2VA", scene_time_range=[0, 4],
+                        duration_seconds=4, shot_refs=["SH1", "SH2"])
+        self.scene = dict(scene_id="SC1", jobs=[self.job], shots=[
+            dict(shot_id="SH1", scene_start=0, scene_end=2, composition=dict(frame_subjects=["A"])),
+            dict(shot_id="SH2", scene_start=2, scene_end=4, composition=dict(frame_subjects=["B"])),
+        ], scene_timeline=dict(dialogue_events=[self.event], camera_events=[]))
+        self.plan = dict(schema_version="drama-director-plan/v2", scenes=[self.scene],
+                         dialogue_lines=[self.line])
+
+    def test_direct_build_and_compile_reject_event_swap_without_pictures(self):
+        self.event["character_id"] = "B"
+        self.scene["shots"] = self.scene["shots"][:1]
+        self.scene["shots"][0]["scene_end"] = 4
+        self.job["shot_refs"] = ["SH1"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / binding.PLAN
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(self.plan), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "G7 dialogue mismatch"):
+                binding.compile_project_prompts(root)
+            with self.assertRaisesRegex(build.BuildError, "G7 dialogue mismatch"):
+                build.apply_reference_resolution({"mode": "drama"}, {"scenes": [{"id": "J1"}]},
+                                                 root, "tela", {}, {})
+            self.assertFalse((root / "reference-resolution.json").exists())
+
+    def test_visibility_uses_event_interval_and_allows_cutaways(self):
+        override = dict(start=0, end=1, frame_subjects=["B"])
+        self.scene["scene_timeline"]["composition_events"] = [override]
+        self.assertIn("on_screen_dialogue", str(drama_timeline.dialogue_binding_errors(self.plan)))
+        for mode in ("off_screen_dialogue", "device_playback", "voiceover"):
+            self.line["vocal_mode"] = mode
+            self.assertFalse(drama_timeline.dialogue_binding_errors(self.plan))
+        self.line["vocal_mode"] = "on_screen_dialogue"
+        override["start"] = 0.5
+        self.assertFalse(drama_timeline.dialogue_binding_errors(self.plan))
+
+    def test_pace_advisory_uses_line_not_job_duration(self):
+        targets = drama_timeline.drama_review_targets(self.plan)
+        self.assertIn("6.0 字/秒", str(drama_timeline.review_notes(targets, "J1")))
+        self.assertFalse(drama_timeline.review_notes(targets, "other"))
+        import review_coverage
+        shared = review_coverage._drama_shared_context(self.plan, ["job01"], ["job01"])
+        self.assertEqual(shared["speech_windows"]["L1"]["han_per_second"], 6)
+        self.assertEqual(review_coverage._drama_shared_context(self.plan, ["job01"], [])["speech_windows"], {})
+        self.assertFalse(drama_timeline.dialogue_binding_errors(self.plan))
+
+    def test_formal_speaker_and_unresolved_markers(self):
+        row = dict(id="J1", prompt="(S1) speaks: <d>[Chinese] 一二三四五六</d>")
+        self.assertFalse(binding.build_dialogue_errors(self.plan, [row]))
+        row["prompt"] = row["prompt"].replace("S1", "S2") + "\n{V} {L} <Subject 3>"
+        errors = str(binding.build_dialogue_errors(self.plan, [row]))
+        for code in ("E_DRAMA_SPEAKER", "E_DRAMA_PLACEHOLDER", "E_LABEL_ROLE"):
+            self.assertIn(code, errors)
+        self.line["voice_profile_id"] = "V1"
+        self.plan["voice_profiles"] = [dict(voice_id="V1", character_id="B")]
+        self.assertIn("V1 belongs to B", str(drama_timeline.dialogue_binding_errors(self.plan)))
+
+    def test_explicit_subject_owner_and_clipped_speaker_order(self):
+        rows = [{"subject_binding": "<Subject 2>", "character_id": "B"}]
+        body = "<Subject 2> (S1) speaks: <d>[Chinese] 一二三四五六</d>"
+        issues = binding.dialogue_errors(self.scene, self.job, {"L1": self.line}, body, rows)
+        self.assertIn("E_DRAMA_SPEAKER", str(issues))
+        rows[0]["character_id"] = "A"
+        self.assertFalse(binding.dialogue_errors(self.scene, self.job, {"L1": self.line}, body, rows))
+        clipped = [dict(character_id="B", start=0, scene_start=2),
+                   dict(character_id="A", start=0, scene_start=1)]
+        self.assertEqual(binding.speaker_slots(clipped, {}), {"A": 1, "B": 2})
+
+    def test_repeated_words_are_not_collapsed_or_attached_to_last_shot(self):
+        self.scene["scene_timeline"]["dialogue_events"].append(
+            dict(event_id="D2", line_id="L2", start=2, end=3, character_id="B"))
+        lines = {"L1": self.line, "L2": dict(self.line, line_id="L2", character_id="B")}
+        body = "detailed_description:\n[Shot 1] A turns.\n[Shot 2] B replies."
+        kwargs = dict(scene=self.scene, job=self.job, lines_map=lines)
+        out = binding.compile_prompt_body(body, **kwargs)
+        first, second = out.split("[Shot 2]")
+        self.assertIn("(S1) speaks: <d>", first)
+        self.assertIn("(S2) speaks: <d>", second)
+        self.assertEqual(out, binding.compile_prompt_body(out, **kwargs))
+        self.assertFalse(binding.dialogue_errors(self.scene, self.job, lines, out))
+        self.event["end"] = 2.2
+        self.job.update(scene_time_range=[2, 4], duration_seconds=2, shot_refs=["SH2"])
+        carry = binding.compile_prompt_body("detailed_description:\n[Shot 1] B replies.", **kwargs)
+        self.assertIn("(S2) speaks: <d>", carry)
+        self.assertEqual(carry.count("<d>"), 1)
+
+
+class DramaCompilationFlow(unittest.TestCase):
+    def setUp(self):
+        import artifact_compiler
+        self.compiler = artifact_compiler
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.source = self.root / binding.PLAN
+        self.source.parent.mkdir(parents=True)
+        self.source.write_bytes((ROOT / "examples/drama/drama-plan.example.json").read_bytes())
+        self.prompts = self.root / "prompts"
+        self.prompts.mkdir()
+        self.draft = ("## H3 BODY\nsubject_definitions:\nsummary: a question\n"
+                      "retention_analysis: same room\ndetailed_description:\n"
+                      "[Shot 1] She waits.\noverall_soundscape: quiet\nnon_diegetic_music: N/A\n")
+        self.first = self.prompts / "job01.md"
+        self.first.write_text(self.draft, encoding="utf8")
+
+    def compile(self, write=True):
+        return self.compiler.compile_target(self.root, "drama", include_prompts=True, write=write)
+
+    def test_one_authority_through_context_prompt_review_audio_and_runner(self):
+        import audio_production
+        import build_drama_job_context as jobs
+        import review_coverage as review
+        op = {"op": "set", "target": "drama_plan", "selector": {"line_id": "LINE-001"},
+              "field": "text", "value": "你从哪儿拿到这份文件的？"}
+        self.compiler.apply_design(self.root, "drama", {"operations": [op]}, write=True)
+        source = self.source.read_bytes()
+        plan = json.loads(source)
+        scene = plan["scenes"][0]
+        event = scene["scene_timeline"]["dialogue_events"][0]
+        self.assertNotIn("character_id", event)
+        self.assertNotIn("text", event)
+        self.assertEqual(self.compile(False)["status"], "DRY_RUN")
+        self.assertFalse((self.root / "task/generation").exists())
+        with patch.object(binding, "preview", wraps=binding.preview) as refs, \
+                patch.object(drama_timeline, "drama_review_targets", wraps=drama_timeline.drama_review_targets) as targets:
+            result = self.compile()
+            self.assertEqual(result["status"], "COMPILED", result["issues"])
+            self.assertEqual(refs.call_count, 1)
+            self.assertEqual(targets.call_count, 1)
+        self.assertEqual(self.source.read_bytes(), source)
+        self.assertIn(op["value"], self.first.read_text(encoding="utf8"))
+        self.assertEqual(self.compile()["status"], "UNCHANGED")
+        rows = review.drama_review(self.root)["shots"]
+        for jid in ("S01", "S02", "S03"):
+            ctx = json.loads((self.root / f"task/generation/contexts/{jid}.json").read_bytes())
+            self.assertEqual(ctx, jobs.build_context(self.source, jid))
+            self.assertEqual(ctx["shot_visibility"][0]["focus"],
+                             next(row["focus"] for row in rows if row["job_id"] == jid))
+            if jid == "S01":
+                self.assertEqual(ctx["timeline"]["dialogue_events"][0]["character_id"], "CHAR-A")
+                self.assertIn("LINE-001", ctx["speech_windows"])
+                self.assertNotIn("LINE-002", ctx["speech_windows"])
+                self.assertEqual(ctx["speaker_bindings"][0]["voice_id"], "VOICE-001")
+                self.assertTrue(ctx["direction_scope"]["questions"])
+        timing = audio_production.timing(self.root, plan)
+        self.assertEqual([r["line_id"] for r in timing["lines"]], ["LINE-001", "LINE-002"])
+        line = build._job_dialogue_lines(plan, scene, 0, 12)[0]
+        self.assertEqual((line["speaker"], line["text"]), ("CHAR-A", op["value"]))
+
+    def test_late_failure_and_recovery_leave_no_partial_prompt_or_context(self):
+        last = self.prompts / "job03.md"
+        last.write_text(self.draft + "{V}\n", encoding="utf8")
+        before = self.first.read_bytes()
+        blocked = self.compile()
+        self.assertEqual(blocked["status"], "BLOCKED")
+        self.assertIn("E_DRAMA_PLACEHOLDER", str(blocked["issues"]))
+        self.assertEqual(self.first.read_bytes(), before)
+        self.assertFalse((self.root / "task/generation").exists())
+        last.write_text(self.draft, encoding="utf8")
+        self.assertEqual(self.compile()["status"], "COMPILED")
+        self.assertEqual(self.compile()["status"], "UNCHANGED")
+
+    def test_write_interruption_rolls_back_prompts_and_contexts(self):
+        last = self.prompts / "job03.md"
+        last.write_bytes(self.first.read_bytes())
+        original = self.first.read_bytes()
+        replace = self.compiler.os.replace
+
+        def interrupted(source, target):
+            if target == last:
+                raise OSError("simulated write interruption")
+            return replace(source, target)
+
+        with patch.object(self.compiler.os, "replace", side_effect=interrupted):
+            result = self.compile()
+        self.assertEqual(result["status"], "FAILED")
+        self.assertIn("rolled back", str(result["issues"]))
+        self.assertEqual(self.first.read_bytes(), original)
+        self.assertEqual(last.read_bytes(), original)
+        self.assertFalse(list(self.root.rglob(".compile-*")))
+        self.assertFalse(list(self.root.glob("task/generation/contexts/*.json")))
+        self.assertEqual(self.compile()["status"], "COMPILED")
+
+    def test_concurrent_prompt_edit_is_preserved(self):
+        project = self.compiler.COMPUTERS["drama"]
+        def edit_during_compile(root, **kwargs):
+            result = project(root, **kwargs)
+            self.first.write_text("导演的新稿", encoding="utf8")
+            return result
+        with patch.dict(self.compiler.COMPUTERS, {"drama": edit_during_compile}):
+            self.assertEqual(self.compile()["status"], "CONFLICT")
+        self.assertEqual(self.first.read_text(encoding="utf8"), "导演的新稿")
+        self.assertFalse((self.root / "task/generation").exists())
+
+    def test_shot_questions_do_not_leak_combat_to_other_shots(self):
+        import knowledge_architecture as ka
+        from build_drama_job_context import _slice_combat_events
+        shots = [{"shot_id": "SH1", "scene_start": 10, "scene_end": 12},
+                 {"shot_id": "SH2", "scene_start": 12, "scene_end": 15}]
+        events = _slice_combat_events([dict(event_id="CBT", start=12, end=14)], 10, 15)
+        result = ka.drama_guidance(self.root, scene={"scene_id": "A"}, shots=shots,
+                                   combat_events=events, vfx_events=[], window=(10, 15))
+        self.assertEqual([d["shot_id"] for d in result["decisions"] if d.get("events")], ["SH2"])
+
+
 class PromptCompiler(unittest.TestCase):
     def test_compiles_deterministic_prompt_facts_idempotently(self):
         from h3_rules import drama, syntax

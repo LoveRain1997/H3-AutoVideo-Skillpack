@@ -6,6 +6,75 @@ import generation_units as gu
 from build_drama_job_context import TRACKS
 
 
+def speech_window(line, event):
+    """Scene clock, not Job length. Han character density is not measured speech."""
+    text = line.get("text") or ""
+    start, end = event.get("start"), event.get("end")
+    if not all(isinstance(t, (int, float)) and isfinite(t) for t in (start, end)) or end <= start:
+        return {}
+    count = sum("\u3400" <= c <= "\u9fff" for c in text)
+    result = {"seconds": round(end - start, 6)}
+    if count:
+        result.update(han_chars=count, han_per_second=round(count / (end - start), 2))
+    return result
+
+
+def dialogue_binding_errors(plan):
+    """Shared G7 invariants for design, prompt compilation and direct builds."""
+    from build_drama_job_context import job_visibility
+    lines = {line["line_id"]: line for line in plan.get("dialogue_lines", [])}
+    profiles = {v["voice_id"]: v for v in plan.get("voice_profiles", [])}
+    errors, seen = [], set()
+    for scene in plan.get("scenes", []):
+        tracks = scene.get("scene_timeline") or {}
+        shots = scene.get("shots") or []
+        if not tracks.get("dialogue_events"):
+            continue
+        windows = []
+        if shots and all("frame_subjects" in (s.get("composition") or {})
+                         and "scene_start" in s and "scene_end" in s for s in shots):
+            try:
+                windows = job_visibility(sorted(shots, key=lambda s: s["scene_start"]),
+                                         tracks, 0, max(s["scene_end"] for s in shots))
+            except ValueError as exc:
+                errors.append({"path": scene.get("scene_id"), "message": str(exc)})
+        for ev in tracks.get("dialogue_events") or []:
+            lid = ev.get("line_id")
+            where = f"{scene.get('scene_id')}/{ev.get('event_id')}"
+            try:
+                line = audio_decision.dialogue_line(lines, ev)
+            except ValueError as exc:
+                errors.append({"path": where, "message": str(exc)})
+                continue
+            if lid in seen:
+                errors.append({"path": where, "message": f"G7 duplicate line_id {lid}; give repeated utterances distinct line IDs"})
+            seen.add(lid)
+            cid = line.get("character_id")
+            voice = profiles.get(line.get("voice_profile_id"))
+            if voice and voice.get("character_id") and voice["character_id"] != cid:
+                errors.append({"path": where, "message": f"G7 {lid}: {voice['voice_id']} belongs to "
+                               f"{voice['character_id']}, not {cid}"})
+            if not cid or line.get("vocal_mode") != "on_screen_dialogue" or not windows:
+                continue
+            start, end = ev.get("start"), ev.get("end")
+            if not all(isinstance(t, (int, float)) and isfinite(t) for t in (start, end)) or end <= start:
+                continue
+            # Only contradict a declared visible performance if the entire interval
+            # is known and excludes the speaker. Cutaways and unknown spans are legal.
+            cursor = start
+            for row in windows:
+                if row["end"] <= cursor:
+                    continue
+                if row["start"] > cursor + 1e-6 or cid in row["frame_subjects"]:
+                    break
+                cursor = row["end"]
+                if cursor >= end - 1e-6:
+                    errors.append({"path": where, "message": f"G7 {lid}: on_screen_dialogue {cid} "
+                                   f"在 {start}–{end}s 全程不在画内。核对 vocal_mode、分镜和构图事件 frame_subjects。"})
+                    break
+    return errors
+
+
 def dialogue_relation_errors(plan):
     """Structural checks for the five-dimension dialogue relationship model.
 
@@ -188,7 +257,8 @@ def timeline_errors(plan):
     lines = index(plan["dialogue_lines"], "line_id", "dialogue_lines")
     scenes = index(plan["scenes"], "scene_id", "scenes")
     index((j for s in scenes.values() for j in s["jobs"]), "job_id", "jobs")
-    seen_lines = set()
+    errors.extend(dialogue_binding_errors(plan))
+    line_routes = audio_decision.resolve(plan).get("line_routes") or {}
     for sid, scene in scenes.items():
         from drama_state import state_errors
         errors.extend(state_errors(scene))
@@ -250,19 +320,11 @@ def timeline_errors(plan):
         for event in sorted(tracks["dialogue_events"], key=lambda e:e["start"]):
             where = f"{sid}/{event['event_id']}"
             line = lines.get(event["line_id"])
-            if not line or any(event.get(k, line.get(k)) != line.get(k)
-                               for k in ("character_id", "text")):
-                fail(where, f"G7 dialogue mismatch {event['line_id']}")
             if line:
-                if event["line_id"] in seen_lines:
-                    fail(where, "G7 duplicate line_id; give repeated utterances distinct line IDs")
-                seen_lines.add(event["line_id"])
                 if line.get("overlap")=="none" and event["start"] < latest_end-1e-6:
                     fail(where, "G7 overlap=none contradicts overlapping dialogue; declare interruption or adjust clock")
                 latest_end=max(latest_end,event["end"])
-                line_route = (audio_decision.resolve(plan).get("line_routes") or {}).get(
-                    event["line_id"], {}
-                )
+                line_route = line_routes.get(event["line_id"], {})
                 if line_route.get("timing_policy") != "measured_audio" and any(
                     event["start"] < j["scene_time_range"][1]-1e-6 < event["end"]-1e-6
                     for j in scene["jobs"]):
@@ -374,7 +436,7 @@ def compile_generation_units(plan, jobs=None):
     return gu.compile_drama_plan(plan, jobs=jobs)
 
 
-def drama_review_targets(plan):
+def drama_review_targets(plan, *, decision=None):
     """Project explicit scene facts only. No media inference or acceptance decisions."""
     lines = {x["line_id"]: x for x in plan.get("dialogue_lines", []) if x.get("line_id")}
     voices, dialogue, cues, returns, shots = {}, [], [], [], []
@@ -416,14 +478,16 @@ def drama_review_targets(plan):
                     continue
                 line = lines.get(event.get("line_id"), {})
                 actor = line.get("character_id") or event.get("character_id")
-                row.update(character_id=actor, line_id=event.get("line_id"), text=line.get("text"),
+                row.update(speech_window=speech_window(line, event),
+                           character_id=actor, line_id=event.get("line_id"), text=line.get("text"),
                            mode=line.get("vocal_mode"), voice_profile_id=line.get("voice_profile_id"))
                 if actor:
                     voice = voices.setdefault(actor, dict(character_id=actor, jobs=[], line_ids=[], profiles=[]))
                     for field, values in (("jobs", row["jobs"]), ("line_ids", [row["line_id"]]),
                                           ("profiles", [row["voice_profile_id"]])):
                         voice[field].extend(v for v in values if v and v not in voice[field])
-    decision = audio_decision.resolve(plan)
+    if decision is None:
+        decision = audio_decision.resolve(plan)
     return dict(audio_strategy=decision.get("strategy"),
                 audio_plan=decision,
                 dialogue_ledger=scene_dialogue_ledger(plan),
@@ -454,6 +518,14 @@ def design_choices(targets, engine, transport):
 
 def review_notes(targets, job_id=None):
     notes = []
+    for row in targets.get("dialogue", []):
+        if job_id and job_id not in row["jobs"]:
+            continue
+        clock = row.get("speech_window") or {}
+        if clock.get("han_per_second", 0) > 5:
+            notes.append(f"{row['line_id']} 计划 {clock['han_chars']} 汉字 / {clock['seconds']} 秒"
+                         f"（{clock['han_per_second']} 字/秒）。结合情绪、停连和实测发声时长复核，"
+                         "不能据字数自动改词或判失败。")
     actors = [v["character_id"] for v in targets["cross_job_voices"] if not job_id or job_id in v["jobs"]]
     if actors:
         state = ("audio_strategy=native_av" if targets["audio_strategy"] == "native_av"

@@ -3135,13 +3135,17 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
     doc = load_reference_map(root)
     seam_module = None
     seam_requirements = {}
+    drama_plan = None
     if cfg.get("mode") == "drama":
         seam_module = load_skill_module(cfg, "drama_state")
         binding = load_skill_module(cfg, "drama_binding")
-        if doc is not None:
-            doc = binding.scoped(doc, binding.read_plan(root))
         try:
-            seam_requirements = seam_module.load_requirements(root)
+            if not (root / binding.PLAN).is_file():
+                raise ValueError("E_DRAMA_PLAN_MISSING: 缺少 task/drama/drama-plan.json")
+            drama_plan = binding.read_plan(root)
+            seam_requirements = seam_module.requirements_from_plan(drama_plan)
+            if doc is not None:
+                doc = binding.scoped(doc, drama_plan)
         except (ValueError, KeyError, OSError, TypeError) as exc:
             raise BuildError(f"短剧持续状态/接缝设计未就绪：{exc}") from exc
     if seam_requirements and doc is None:
@@ -3247,6 +3251,9 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                 notes.append(f"段 {sid}: 复杂动作分镜参考尚未绑定（{len(need)} 个动作节点要求 "
                              "action_storyboard 进入模型输入）；先完成分镜预演，把动作宫格登记为 "
                              "action_storyboard 参考后做最终 build（check/run 前会阻断缺失）")
+
+    if drama_plan is not None:
+        fail_list("短剧对白与实际 Job 不一致", binding.build_dialogue_errors(drama_plan, scenes, entries_by_seg))
 
     for sc in scenes:
         sid = str(sc.get("id"))

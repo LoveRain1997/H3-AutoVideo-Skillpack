@@ -194,8 +194,15 @@ def _validate_drama(root: Path) -> tuple[str, list[dict], list[Path]]:
                      "reason": str(b), "repair_class": "requires_author",
                      "validator": "audio_decision"} for b in blockers]
         return "BLOCKED", problems, [path]
-    return "READY", [], [path, root / "task/creative_context.json",
-                         root / "task/common/reference-registry.json"]
+    inputs = [path, root / "task/creative_context.json", root / "task/common/reference-registry.json",
+              root / "task/reference-map.json", root / "task/build-config.json",
+              root / "task/common/capability-registry.json", root / "project.json", root / "task/approval.json"]
+    for key in ("contract_ref", "canon_ref", "reference_registry_ref", "asset_registry_ref"):
+        if plan.get(key):
+            source = (root / plan[key]).resolve()
+            if source.is_relative_to(root) and source not in inputs:
+                inputs.append(source)
+    return "READY", [], inputs
 
 
 def _validate_galgame(root: Path) -> tuple[str, list[dict], list[Path]]:
@@ -257,34 +264,36 @@ def _compute_galgame(root: Path) -> tuple[str, list[dict], dict]:
     return "READY", [], {"task/galgame/visual-plan.json": _json_bytes(doc)}
 
 
-def _compute_drama(root: Path) -> tuple[str, list[dict], dict]:
+def _compute_drama(root: Path, *, plan_path=None, project_file=None,
+                   include_prompts=False, note=lambda message: None) -> tuple[str, list[dict], dict]:
     import build_drama_job_context as bdjc
-    plan_path = root / "task/drama/drama-plan.json"
+    plan_path = plan_path or root / "task/drama/drama-plan.json"
     try:
-        plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        return "BLOCKED", [{"code": "E_ARTIFACT_UNREADABLE", "path": "task/drama/drama-plan.json",
-                            "reason": str(exc), "repair_class": "requires_author",
-                            "validator": "artifact_compiler"}], {}
-    job_ids = [str(j.get("job_id")) for sc in plan.get("scenes") or []
-               for j in sc.get("jobs") or [] if isinstance(j, dict) and j.get("job_id")]
-    if not job_ids:
-        return "BLOCKED", [{"code": "E_NO_JOBS", "path": "task/drama/drama-plan.json",
-                            "reason": "drama-plan has no jobs",
-                            "repair_class": "requires_author", "validator": "artifact_compiler"}], {}
+        batch = bdjc.prepare_contexts(plan_path, project_file)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        return "BLOCKED", [{"code": "E_NO_JOBS" if str(exc) == "plan has no jobs" else "E_JOB_CONTEXT_FAILED",
+                            "path": "task/drama/drama-plan.json", "reason": str(exc),
+                            "repair_class": "requires_author", "validator": "build_drama_job_context"}], {}
     outputs: dict = {}
     issues: list[dict] = []
-    for jid in job_ids:
+    for jid in batch["jobs"]:
         rel = f"task/generation/contexts/{jid}.json"
         try:
-            if not jid or "/" in jid or "\\" in jid or ":" in jid:
-                raise ValueError("invalid Job ID")
-            context = bdjc.build_context(plan_path, jid)
+            context = bdjc.project_job(batch, jid, note=note)
             outputs[rel] = _json_bytes(context)
         except Exception as exc:
             issues.append({"code": "E_JOB_CONTEXT_FAILED", "path": rel,
                            "reason": f"{jid}: {exc}", "repair_class": "requires_author",
                            "validator": "build_drama_job_context"})
+    if include_prompts and not issues and batch["plan"].get("schema_version") == "drama-director-plan/v2":
+        import drama_binding
+        try:
+            changes, summary = drama_binding.prompt_changes(root, batch["plan"], batch["pictures"])
+            outputs.update(changes)
+            outputs["_fact"] = summary
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            issues.append({"code": "E_PROMPT_COMPILE", "path": "prompts", "reason": str(exc),
+                           "repair_class": "requires_author", "validator": "drama_binding"})
     if issues:
         return "BLOCKED", issues, {}
     return "READY", [], outputs
@@ -309,9 +318,9 @@ def _atomic_commit(root: Path, outputs: dict[str, bytes]) -> tuple[list[dict], s
                 staged.append((target, target, previous))
                 continue
             fd, tmp_name = tempfile.mkstemp(prefix=".compile-", suffix=".tmp", dir=str(target.parent))
+            staged.append((Path(tmp_name), target, previous))
             with os.fdopen(fd, "wb") as fh:
                 fh.write(data)
-            staged.append((Path(tmp_name), target, previous))
         replaced: list[tuple[Path, bytes | None]] = []
         result = []
         try:
@@ -325,14 +334,17 @@ def _atomic_commit(root: Path, outputs: dict[str, bytes]) -> tuple[list[dict], s
                 result.append({"path": target.relative_to(root).as_posix(), "changed": True,
                                "sha256": _sha_bytes(outputs[target.relative_to(root).as_posix()])})
         except OSError as exc:
+            failures = []
             for target, previous in reversed(replaced):
                 try:
                     if previous is None:
                         target.unlink(missing_ok=True)
                     else:
                         target.write_bytes(previous)
-                except OSError:
-                    pass
+                except OSError as restore_error:
+                    failures.append(f"{target}: {restore_error}")
+            if failures:
+                raise RuntimeError(f"commit failed: {exc}; incomplete rollback: {failures}") from exc
             raise RuntimeError(f"commit failed and rolled back: {exc}") from exc
         return result, None
     finally:
@@ -344,7 +356,8 @@ def _atomic_commit(root: Path, outputs: dict[str, bytes]) -> tuple[list[dict], s
                     pass
 
 
-def compile_target(root: Path, route: str, target: str | None = None, *, write: bool = True) -> dict:
+def compile_target(root: Path, route: str, target: str | None = None, *, write: bool = True,
+                   include_prompts: bool = False) -> dict:
     """Snapshot → validate → compute → re-check inputs → atomic commit."""
     root = Path(root).resolve()
     if route not in VALIDATORS:
@@ -359,13 +372,20 @@ def compile_target(root: Path, route: str, target: str | None = None, *, write: 
     if status != "READY":
         return {**base, "status": status, "outputs": [], "issues": issues,
                 "written": False}
-    before = _snapshot(inputs)
-    compute_state, compute_issues, raw = COMPUTERS[route](root)
+    def snapshot():
+        paths = inputs
+        if include_prompts and route == "drama":
+            paths = [*inputs, *(root / "prompts").glob("job*.md")]
+        return _snapshot(paths)
+
+    before = snapshot()
+    options = {"include_prompts": True} if route == "drama" and include_prompts else {}
+    compute_state, compute_issues, raw = COMPUTERS[route](root, **options)
     if compute_state != "READY":
         return {**base, "status": compute_state, "outputs": [], "issues": compute_issues,
                 "written": False}
     fact = raw.pop("_fact", None)
-    after = _snapshot(inputs)
+    after = snapshot()
     if before != after:
         return {**base, "status": "CONFLICT", "outputs": [], "written": False,
                 "issues": [{"code": "E_INPUT_CHANGED_DURING_COMPILE",
@@ -392,7 +412,8 @@ def compile_target(root: Path, route: str, target: str | None = None, *, write: 
     return {**base, "status": "COMPILED" if changed else "UNCHANGED",
             "outputs": outputs, "issues": [], "written": True,
             "generated_from": fact, "input_hashes": after,
-            "note": "只编译派生工程字段；创作母稿未被修改。重复执行同输入结果一致。"}
+            "note": ("已按设计编译 Job 上下文与提示词工程字段。" if include_prompts and route == "drama"
+                     else "只编译派生工程字段；创作母稿未被修改。重复执行同输入结果一致。")}
 
 # Author inputs are addressed only by contract id. Never accept paths or executable edits.
 _DESIGN_SCHEMAS = {"creative_context": "schemas/creative-context-v2.schema.json",
@@ -426,7 +447,7 @@ def _select_field(doc, selector, field):
             raise ValueError("one selector required")
         key, ident = next(iter(selector.items()))
         collection = {"shot_id": "shots", "segment_id": "segments", "motion_id": "motions",
-                      "scene_id": "scenes"}.get(key)
+                      "scene_id": "scenes", "line_id": "dialogue_lines"}.get(key)
         if not collection or not isinstance(ident, str) or not ident:
             raise ValueError("unknown or empty selector")
         def matches(node):

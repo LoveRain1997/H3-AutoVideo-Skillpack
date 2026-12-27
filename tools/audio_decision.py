@@ -79,6 +79,19 @@ def capabilities(plan):
     return result
 
 
+def dialogue_line(lines, event):
+    """Resolve a Scene cue without ever silently replacing a conflicting legacy echo."""
+    lid = event.get("line_id")
+    line = lines.get(lid)
+    if not line:
+        raise ValueError(f"G7 dialogue mismatch {lid}: dialogue_lines 缺少对应原句")
+    for key in ("character_id", "text"):
+        if key in event and event[key] != line.get(key):
+            raise ValueError(f"G7 dialogue mismatch {lid}: event.{key}={event[key]!r}, "
+                             f"dialogue_lines.{key}={line.get(key)!r}。核对 line_id 后去除重复字段。")
+    return line
+
+
 def _speaking_chars(plan):
     return {
         line.get("character_id")

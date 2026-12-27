@@ -2809,8 +2809,7 @@
         "event_id",
         "start",
         "end",
-        "line_id",
-        "character_id"
+        "line_id"
       ],
       "properties": {
         "event_id": {
@@ -2829,6 +2828,7 @@
           "pattern": "^LINE-"
         },
         "character_id": {
+          "description": "Optional legacy echo. The speaker is resolved through dialogue_lines[line_id].",
           "type": "string"
         },
         "sync_mode": {

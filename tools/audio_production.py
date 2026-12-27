@@ -327,20 +327,22 @@ def voice(root, plan, line):
     return profile, path, row
 
 
-def voice_reference_bindings(root, plan, job_id=None):
+def voice_reference_bindings(root, plan, job_id=None, *, decision=None):
     """Resolve identity-only voice references for H3-native performance.
 
     Only characters whose production route is ``h3_voice_reference`` are
     returned.  The audio sample constrains vocal identity; it is never a
     delivery track and its emotional performance is not copied.
     """
-    decision = audio_decision.resolve(plan)
+    if decision is None:
+        decision = audio_decision.resolve(plan)
     if decision["state"] != "READY":
         raise ValueError(decision["next_step"])
     routes = decision.get("voice_routes") or {}
     active = None
     if job_id:
         active = set()
+        lines = {line["line_id"]: line for line in plan.get("dialogue_lines", [])}
         for scene in plan.get("scenes") or []:
             jobs = [j for j in scene.get("jobs") or []
                     if (j.get("job_id") or j.get("id")) == job_id]
@@ -353,8 +355,8 @@ def voice_reference_bindings(root, plan, job_id=None):
                 start, end = event.get("start"), event.get("end")
                 if start is None or end is None:
                     continue
-                if max(span[0], start) < min(span[1], end) and event.get("character_id"):
-                    active.add(event["character_id"])
+                if max(span[0], start) < min(span[1], end):
+                    active.add(audio_decision.dialogue_line(lines, event)["character_id"])
     bindings = []
     root = Path(root)
     for character_id in sorted(routes):
@@ -677,20 +679,20 @@ def timing(root, plan):
     """Measure the same PCM used for mixing, even before Job segmentation."""
     decision = audio_decision.resolve(plan)
     events = {}
+    lines = {line["line_id"]: line for line in plan.get("dialogue_lines", [])}
+    if len(lines) != len(plan.get("dialogue_lines", [])):
+        raise ValueError("重复 line_id")
     for scene in plan.get("scenes", []):
         for ev in (scene.get("scene_timeline") or {}).get("dialogue_events", []):
             lid = ev["line_id"]
-            if (
-                lid in events
-                or unique_line(plan, lid)["character_id"] != ev["character_id"]
-            ):
-                raise ValueError(f"{lid}: 重复事件或发声人不一致")
+            audio_decision.dialogue_line(lines, ev)
+            if lid in events:
+                raise ValueError(f"{lid}: 重复事件")
             events[lid] = (scene["scene_id"], ev)
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
         for i, line in enumerate(plan.get("dialogue_lines", [])):
             lid = line["line_id"]
-            unique_line(plan, lid)
             route = (decision.get("line_routes") or {}).get(lid, {})
             timing_policy = route.get("timing_policy")
             row = dict(
@@ -832,9 +834,9 @@ def schedule(root, plan):
             )
 
         for ev in timeline.get("dialogue_events", []):
-            line = lines[ev["line_id"]]
-            if line["line_id"] in seen or ev["character_id"] != line["character_id"]:
-                raise ValueError("对白重复或说话人错误")
+            line = audio_decision.dialogue_line(lines, ev)
+            if line["line_id"] in seen:
+                raise ValueError(f"对白重复 {line['line_id']}")
             seen.add(line["line_id"])
             profile, _, row = voice(root, plan, line)
             add(

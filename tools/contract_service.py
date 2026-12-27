@@ -457,6 +457,8 @@ def _drama_skeleton(schema, root, facts):
     for name in ("cameraDesign", "cameraEvent", "actorEvent", "dialogueEvent", "soundEvent"):
         props = schema["definitions"][name]["properties"]
         rows[name] = {k: shape(v, name + "." + k) for k, v in props.items()}
+    for echo in ("character_id", "text"):
+        rows["dialogueEvent"].pop(echo, None)
     line = schema["properties"]["dialogue_lines"]["items"]
     rows["dialogueLine"] = {k: shape(v, "dialogueLine." + k) for k, v in line["properties"].items()}
     missing = []
@@ -471,7 +473,7 @@ def _drama_skeleton(schema, root, facts):
                 collect(child, f"{path}[{i}]")
     collect(doc, "$")
     return doc, missing, {"row_templates": rows, "allowed_values": choices,
-            "guidance": "起始骨架；字段语义以对应 Skill 与 Schema 为准，空值待创作，不能直接验收。"}
+            "guidance": "台词正文、角色和声线只写在 dialogue_lines，发声事件用 line_id 安排时间与动作。空值待创作，不能直接验收。"}
 
 
 def scaffold_artifact(root: Path, route: str, artifact_id: str, *,

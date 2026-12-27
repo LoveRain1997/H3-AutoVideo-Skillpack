@@ -637,6 +637,9 @@ class ContractServiceTests(unittest.TestCase):
             self.assertEqual(draft["status"], "draft")
             self.assertIn("locked_rationale", data["row_templates"]["cameraDesign"])
             self.assertIn("sync_mode", data["row_templates"]["dialogueEvent"])
+            self.assertIn("line_id", data["row_templates"]["dialogueEvent"])
+            self.assertNotIn("character_id", data["row_templates"]["dialogueEvent"])
+            self.assertNotIn("text", data["row_templates"]["dialogueEvent"])
             self.assertIn("sync_requirement", data["row_templates"]["soundEvent"])
             self.assertIn("vocal_mode", data["row_templates"]["dialogueLine"])
             scene = draft["scenes"][0]

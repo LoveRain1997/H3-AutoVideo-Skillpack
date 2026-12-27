@@ -345,16 +345,9 @@ def quoted(text: str) -> list[str]:
 
 def _job_window(scene: dict, job: dict) -> tuple[float, float]:
     """Job's [start, end) on the Scene clock; mirrors the compiler's fallback."""
-    rng = job.get("scene_time_range")
-    if (isinstance(rng, list) and len(rng) == 2
-            and all(isinstance(v, (int, float)) for v in rng) and rng[0] < rng[1]):
-        return float(rng[0]), float(rng[1])
-    offset = 0.0
-    for other in scene.get("jobs", []):
-        if other is job:
-            break
-        offset += float(other.get("duration_seconds") or 0)
-    return offset, offset + float(job.get("duration_seconds") or 0)
+    from build_drama_job_context import _job_scene_window
+    start, end, _ = _job_scene_window(scene, job)
+    return start, end
 
 
 def expected_lines(scene: dict, job: dict, lines: dict) -> dict:

@@ -387,7 +387,10 @@ def load_requirements(root):
     path = Path(root) / "task/drama/drama-plan.json"
     if not path.is_file():
         raise ValueError("E_DRAMA_PLAN_MISSING: cannot establish continuity requirements")
-    plan = json.loads(path.read_text(encoding="utf-8"))
+    return requirements_from_plan(json.loads(path.read_text(encoding="utf-8-sig")))
+
+
+def requirements_from_plan(plan):
     errors = [e for sc in plan["scenes"] for e in state_errors(sc)]
     if errors:
         raise ValueError("; ".join(e["path"] + ": " + e["message"] for e in errors))

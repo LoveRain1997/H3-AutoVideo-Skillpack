@@ -3504,15 +3504,6 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         }
     task_type = reading.detect_task_type(project, route) if not game else None
     build_checks = None
-    if write and route == "drama" and not game:
-        try:
-            import drama_binding
-            compiled = drama_binding.compile_project_prompts(project)
-            if compiled.get("changed"):
-                doc.setdefault("auto_mechanics", {})["prompt_compilation"] = compiled
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            doc.setdefault("auto_mechanics", {})["prompt_compilation"] = {
-                "status": "ERROR", "error": f"{type(exc).__name__}: {exc}"}
     for stage in (("design", "prompts", "build", "final") if game else reading.STAGES):
         doc["stage"] = stage
         if stage == "capability":
@@ -3577,9 +3568,13 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         if write and stage == "design" and limit != "design" and (
                 not game or (project / "galgame.json").is_file()):
             import artifact_compiler
-            derived = artifact_compiler.compile_target(project, route)
+            derived = artifact_compiler.compile_target(project, route, include_prompts=route == "drama")
+            if route == "drama" and (derived.get("generated_from") or {}).get("changed"):
+                doc.setdefault("auto_mechanics", {})["prompt_compilation"] = derived["generated_from"]
             doc["derived"] = derived["status"]
             if derived["status"] not in ("COMPILED", "UNCHANGED"):
+                if any(i.get("code") == "E_PROMPT_COMPILE" for i in derived.get("issues", [])):
+                    doc["stage"] = stage = "prompts"
                 doc.update(action="REPAIR", issues=derived.get("issues", []))
                 break
         if stage == limit:

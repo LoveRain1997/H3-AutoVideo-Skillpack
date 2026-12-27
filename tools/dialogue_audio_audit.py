@@ -169,7 +169,7 @@ def _plan_lines(plan: dict) -> list[dict]:
             line = lines.get(ev.get("line_id")) or {}
             out.append({
                 "line_id": ev.get("line_id"),
-                "character_id": ev.get("character_id") or line.get("character_id"),
+                "character_id": line.get("character_id") or ev.get("character_id"),
                 "text": line.get("text") or ev.get("text") or "",
                 "start": float(ev.get("start", 0.0)),
                 "end": float(ev.get("end", 0.0)),
