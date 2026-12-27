@@ -208,6 +208,28 @@ class SourceTimelineTests(unittest.TestCase):
         self.assertTrue(st.compile_project(self.root, write=True)["ok"])
         self.assertEqual(st.lock_issues(self.root), [])
 
+    def test_motion_phrases_split_body_displacement_camera_and_project_to_jobs(self):
+        shot = self.spec["sources"][0]["shots"][0]
+        shot["motion_phrases"] = [
+            {"phrase_id": "V01-P01", "kind": "body_motion", "start": 0.0, "end": 6.5},
+            {"phrase_id": "V01-P02", "kind": "spatial_displacement", "start": 2.0, "end": 10.0},
+            {"phrase_id": "V01-P03", "kind": "camera_motion", "start": 0.0, "end": 20.167},
+        ]
+        self.assertEqual(st.spec_issues(self.spec), [])
+        spec = dict(self.spec, sources=self.spec["sources"][:1])
+        segs = [_seg("SEG01", "V01", 0.0, 6.5, "chain"), _seg("SEG02", "V01", 6.5, 15.5, "chain"),
+                _seg("SEG03", "V01", 15.5, 20.167, "chain")]
+        plan = st.compile_execution_plan(spec, self.transfer(segs))
+        p1 = {(p["phrase_id"], p["kind"]): p for p in plan["jobs"][0]["motion_phrases"]}
+        self.assertEqual(p1[("V01-P01", "body_motion")]["local_start"], 0.0)
+        self.assertEqual(p1[("V01-P01", "body_motion")]["local_end"], 6.5)
+        self.assertEqual(p1[("V01-P03", "camera_motion")]["local_end"], 6.5)
+        p2 = {p["phrase_id"]: p for p in plan["jobs"][1]["motion_phrases"]}
+        self.assertEqual(p2["V01-P03"]["local_start"], 0.0)
+        self.assertEqual(p2["V01-P03"]["local_end"], 9.0)
+        shot["motion_phrases"][2]["end"] = 21.0
+        self.assertIn("E_MOTION_PHRASE_INVALID", [i["code"] for i in st.spec_issues(self.spec)])
+
     def test_acceptance_levels_do_not_collapse_into_technical_pass(self):
         self.spec["sources"] = self.spec["sources"][:1]
         self.write()

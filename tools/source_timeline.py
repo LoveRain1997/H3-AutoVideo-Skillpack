@@ -153,6 +153,7 @@ def spec_issues(spec) -> list[dict]:
             issues.append(_issue("E_SHOT_SPEC_SHOTS", f"{sid} shots 必须为非空数组"))
             continue
         seen_shots: set[str] = set()
+        seen_phrases: set[str] = set()
         cursor = 0.0
         for hi, shot in enumerate(shots, 1):
             hwhere = f"{sid}.shots[{hi}]"
@@ -178,6 +179,32 @@ def spec_issues(spec) -> list[dict]:
                 issues.append(_issue("E_SHOT_BEYOND_SOURCE", f"{hwhere} end={end} 超出源时长 {duration}"))
             if shot.get("kind") not in ("continuous_take", "normal", "micro_cut"):
                 issues.append(_issue("E_SHOT_KIND_INVALID", f"{hwhere} kind 无效"))
+            phrases = shot.get("motion_phrases")
+            if phrases is not None:
+                if not isinstance(phrases, list):
+                    issues.append(_issue("E_MOTION_PHRASE_INVALID", f"{hwhere} motion_phrases 必须是数组"))
+                else:
+                    for pi, phrase in enumerate(phrases, 1):
+                        pwhere = f"{hwhere}.motion_phrases[{pi}]"
+                        if not isinstance(phrase, dict):
+                            issues.append(_issue("E_MOTION_PHRASE_INVALID", f"{pwhere} 必须是对象"))
+                            continue
+                        pid = phrase.get("phrase_id")
+                        if not isinstance(pid, str) or not pid.strip():
+                            issues.append(_issue("E_MOTION_PHRASE_INVALID", f"{pwhere} 缺少 phrase_id"))
+                        elif pid in seen_phrases:
+                            issues.append(_issue("E_MOTION_PHRASE_INVALID", f"{pwhere} 重复 phrase_id {pid}"))
+                        else:
+                            seen_phrases.add(pid)
+                        if phrase.get("kind") not in ("body_motion", "spatial_displacement", "camera_motion"):
+                            issues.append(_issue("E_MOTION_PHRASE_INVALID",
+                                                 f"{pwhere} kind 必须为 body_motion / spatial_displacement / camera_motion"))
+                        ps, pe = phrase.get("start"), phrase.get("end")
+                        if not _num(ps) or not _num(pe) or float(pe) <= float(ps):
+                            issues.append(_issue("E_MOTION_PHRASE_INVALID", f"{pwhere} start/end 无效"))
+                        elif (float(ps) < float(start) - TOL or float(pe) > float(end) + TOL):
+                            issues.append(_issue("E_MOTION_PHRASE_INVALID",
+                                                 f"{pwhere} 时间窗 {ps}–{pe} 超出所在镜头 {start}–{end}"))
             cursor = float(end)
         if not issues and abs(cursor - float(duration)) > TOL:
             issues.append(_issue("E_SHOT_COVERAGE", f"{sid} 镜头表止于 {cursor:g}s，未覆盖完整源时长 {duration:g}s"))
@@ -443,6 +470,24 @@ def compile_execution_plan(spec: dict, transfer: dict, root: Path | None = None)
                 "local_end": _r(le - start),
                 "coverage": "full" if full else "window",
             })
+        row["motion_phrases"] = []
+        for shot in overlaps:
+            for phrase in shot.get("motion_phrases") or []:
+                if not isinstance(phrase, dict):
+                    continue
+                ps, pe = float(phrase["start"]), float(phrase["end"])
+                ls, le = max(start, ps), min(end, pe)
+                if le - ls <= TOL:
+                    continue
+                row["motion_phrases"].append({
+                    "phrase_id": phrase.get("phrase_id"),
+                    "kind": phrase.get("kind"),
+                    "source_shot": shot.get("shot_id"),
+                    "source_start": _r(ps),
+                    "source_end": _r(pe),
+                    "local_start": _r(ls - start),
+                    "local_end": _r(le - start),
+                })
         jobs.append(row)
         timeline_cursor += sec
 

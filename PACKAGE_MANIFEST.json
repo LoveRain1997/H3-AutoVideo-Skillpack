@@ -1527,8 +1527,8 @@
     },
     {
       "path": "schemas/shot-spec-v1.schema.json",
-      "bytes": 3534,
-      "sha256": "31e4f4a4f3aede3370c79860693644588e4b99bc739ed68255c9db01044a57e8"
+      "bytes": 4615,
+      "sha256": "5a28c09b0f76a1e8f7a94d94341570c9bc3f581aae4b2bd42d4bd126dd37e135"
     },
     {
       "path": "schemas/source-evidence-v1.schema.json",
@@ -2067,8 +2067,8 @@
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
-      "bytes": 18367,
-      "sha256": "ff30ec79027e84a32929c19394ea836a5c4cbc6ff60684c3ec77806acef10a3d"
+      "bytes": 18684,
+      "sha256": "7c56b9605794f98edf780211fe2caec454fc1ca5149075455d5aa57fbadee55c"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",
@@ -2552,8 +2552,8 @@
     },
     {
       "path": "tests/test_source_timeline.py",
-      "bytes": 13030,
-      "sha256": "603ebf5909a9a1e8048cd04853572426e81a17a8fe867132cfe3acd283f14642"
+      "bytes": 14495,
+      "sha256": "a2d24e74492bccd073260b50255c23e73b59a2a81afcfaf683567ae8fa82dae5"
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
@@ -3217,8 +3217,8 @@
     },
     {
       "path": "tools/source_timeline.py",
-      "bytes": 39118,
-      "sha256": "8a9ef266e201dbf44040d133e426d58757a93be52f8e00e41141650c166dc494"
+      "bytes": 41904,
+      "sha256": "6a8ca5f6ac175730985398af9659a1eec7dc5b730f83ed5adb5739966a389d60"
     },
     {
       "path": "tools/storyboard_canvas.py",

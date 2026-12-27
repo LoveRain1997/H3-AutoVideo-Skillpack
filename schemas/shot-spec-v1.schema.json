@@ -61,7 +61,24 @@
                   "description": "continuous_take 表示同一源长镜的一部分，禁止伪造硬切；micro_cut 表示低于引擎可靠最短时长的相邻微镜，可与相邻微镜组成一个执行快切组。"
                 },
                 "evidence": {"type": "string"},
-                "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                "motion_phrases": {
+                  "type": "array",
+                  "description": "可选的动作层：动作迁移/翻拍统一把源动作拆成人物运动、空间位移、摄影机运动三类独立短语；只记录源片事实，不绑定执行策略。时间使用源片绝对秒，必须落在本镜头范围内。",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["phrase_id", "kind", "start", "end"],
+                    "properties": {
+                      "phrase_id": {"type": "string", "minLength": 1},
+                      "kind": {"enum": ["body_motion", "spatial_displacement", "camera_motion"]},
+                      "start": {"type": "number", "minimum": 0},
+                      "end": {"type": "number", "exclusiveMinimum": 0},
+                      "description": {"type": "string"},
+                      "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+                    }
+                  }
+                }
               }
             }
           }
