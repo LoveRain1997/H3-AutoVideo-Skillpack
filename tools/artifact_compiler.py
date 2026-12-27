@@ -171,9 +171,7 @@ def _validate_transfer(root: Path) -> tuple[str, list[dict], list[Path]]:
         import source_timeline
         spec_issues = source_timeline.validate_project(root, doc)
         issues.extend(spec_issues)
-        if not spec_issues:
-            issues.extend(source_timeline.lock_issues(root, transfer=doc))
-        inputs.extend([spec_path, root / source_timeline.PLAN_REL, root / source_timeline.LOCK_REL])
+        inputs.extend([spec_path, root / "task/execution-plan.json", root / "task/source-plan-lock.json"])
     return ("BLOCKED" if issues else "READY"), issues, inputs
 
 
@@ -259,7 +257,20 @@ def _compute_dance(root: Path) -> tuple[str, list[dict], dict]:
 def _compute_transfer(root: Path) -> tuple[str, list[dict], dict]:
     import gen_build_config as gbc
     doc, fact = gbc.derive_transfer_segments(root, root / "master/transfer-plan.json")
-    return "READY", [], {"task/segment-plan.json": _json_bytes(doc), "_fact": fact}
+    outputs = {"task/segment-plan.json": _json_bytes(doc), "_fact": fact}
+    if (root / "task/shot-spec.json").is_file():
+        import source_timeline
+        report = source_timeline.compile_project(root, write=False)
+        if not report.get("ok"):
+            issues = [{"code": str(i.get("code") or "E_SOURCE_TIMELINE"),
+                       "path": str(i.get("path") or "task/shot-spec.json"),
+                       "reason": str(i.get("reason") or ""),
+                       "repair_class": "requires_author", "validator": "source_timeline"}
+                      for i in report.get("issues") or []]
+            return "BLOCKED", issues, {}
+        outputs["task/execution-plan.json"] = _json_bytes(report["plan"])
+        outputs["task/source-plan-lock.json"] = _json_bytes(report["lock"])
+    return "READY", [], outputs
 
 
 def _compute_galgame(root: Path) -> tuple[str, list[dict], dict]:

@@ -231,6 +231,22 @@ class SourceTimelineTests(unittest.TestCase):
         self.assertEqual(report["levels"]["visual_verification"]["state"], "not_run")
         self.assertEqual(report["overall"], "IN_PROGRESS")
 
+    def test_artifact_compiler_emits_execution_plan_and_lock(self):
+        self.spec["sources"] = self.spec["sources"][:1]
+        self.write()
+        (self.root / "prompts").mkdir()
+        (self.root / "prompts/seg01.md").write_text("prompt", encoding="utf-8")
+        seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
+        seg["prompt_file"] = "prompts/seg01.md"
+        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg])), encoding="utf-8")
+        import artifact_compiler as ac
+        state, issues, outputs = ac._compute_transfer(self.root)
+        self.assertEqual(state, "READY", issues)
+        self.assertIn("task/execution-plan.json", outputs)
+        self.assertIn("task/source-plan-lock.json", outputs)
+        self.assertIn("_fact", outputs)
+        self.assertEqual(len(json.loads(outputs["task/execution-plan.json"])["jobs"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
