@@ -105,7 +105,8 @@
   {"label": "镜头构图参考", "role": "camera_composition"},
   {"label": "画风参考", "role": "style"},
   {"label": "道具参考", "role": "prop"},
-  {"label": "上一段结尾帧", "role": "previous_segment_frame"}
+  {"label": "开场正式关键帧", "role": "opening_hero_keyframe"},
+  {"label": "动作分镜参考", "role": "action_storyboard"}
  ],
  "dance_styles": ["宅舞/日系", "韩舞/女团", "抖舞/短视频节奏舞", "古风/国风", "爵士/现代", "角色剧情动作舞", "参考视频复刻", "自动识别推荐（默认）"],
  "dance_temperament": ["优雅流畅", "活泼俏皮", "强节奏爆发", "性感时尚但动作自然", "力量/战斗感", "轻盈飘逸", "自动匹配音乐（推荐）"],

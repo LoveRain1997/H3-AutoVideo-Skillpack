@@ -223,14 +223,16 @@
             "description": "H3 标签：<Picture N>/<Video N>/<Audio N>/<Subject N>"
           },
           "role": {
-            "type": "string"
+            "enum": ["identity_costume", "world_master", "environment", "pose_structure", "camera_composition", "style", "prop", "opening_hero_keyframe", "action_storyboard"],
+            "description": "资产职责枚举，与 references[].role 同一集合；不自行创造枚举值。身份/服装图必须写 identity_costume——构建期的画内可见性过滤（allowed）只认此职责族，写成其它拼写会让场外角色图绕过过滤进入每个 Job。"
           },
           "roles": {
             "type": "array",
+            "minItems": 1,
             "items": {
-              "type": "string"
+              "enum": ["identity_costume", "world_master", "environment", "pose_structure", "camera_composition", "style", "prop", "opening_hero_keyframe", "action_storyboard"]
             },
-            "description": "Multiple roles on one asset; role remains for legacy single-role maps."
+            "description": "Multiple roles on one asset; role remains for legacy single-role maps. Same enum as role."
           },
           "source": {
             "type": "string"

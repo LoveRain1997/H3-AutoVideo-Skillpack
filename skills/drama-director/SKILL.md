@@ -5,7 +5,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 # 短剧导演
 
-本片导演负责从已确定文本到 Scene、Shot、Job 的一次综合设计。需要小说事实或选角时查 novel-to-assets，需要新角色或空间状态时查 asset-art-director。原图沿用 [参考权责](../../core/quality/reference-authority.md)，每个 Job 起始可见状态按 [首帧准备](../../references/entry-preparation.md) 设计。
+本片导演负责从已确定文本到 Scene、Shot、Job 的一次综合设计。需要小说事实或选角时查 novel-to-assets，需要新角色或空间状态时查 asset-art-director。原图沿用 [参考权责](../../core/quality/reference-authority.md)，每个 Job 起始可见状态按 [首帧准备](../../references/entry-preparation.md) 设计。角色画内出场、场景/道具引用与外观/道具状态直接写进现有 `drama-plan.json` 字段（`frame_subjects`、`location_asset_id`、`prop_states`、`state_timeline`、`appearance_state_asset_ids` / `visual_state_asset_id`）；`task advance` 在 design 通过后先机械推导资产缺口，缺失时返回 `PRODUCE_ASSETS`，按 `asset_production` 补齐并登记后再进入提示词编写和构建。
 
 ## 导演讲戏与分析顺序
 
@@ -91,7 +91,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 ## 共享素材 / 时长 / 审核规则
 
-- 角色、场景、开场关键帧等素材统一登记 `assets/manifest.json`（`h3av assets add`），`reference-map.json` 用 `asset_id` 声明身份/服装/世界权责；上游设计或素材变化后运行 `h3av capability sync --project P --generate-config` 自动刷新并使受影响凭证失效，不让 AI 手动记忆 discover→resolve→decisions-check 命令串。
+- 角色、场景、开场关键帧等素材统一登记 `assets/manifest.json`（`h3av assets add` 或缺口流程的 `h3av assets fulfill`），`reference-map.json` 用 `asset_id` 声明身份/服装/世界权责；Job 级 `reference_ids` 不必手写，由导演设计与资产关系自动派生。上游设计或素材变化后运行 `h3av capability sync --project P --generate-config` 自动刷新并使受影响凭证失效，不让 AI 手动记忆 discover→resolve→decisions-check 命令串。
 - 生成时长与交付时长分离：`target_seconds` 是导演目标，引擎网格生成帧数与 `postprocess.trim_to_target` 裁切帧由脚本派生，最终审片针对裁切后成片；跨段参考帧取实际保留尾帧，固定帧率帧级量化误差如实记录。
 - 对白短剧审核重点是台词、口型、说话人状态与叙事连续性，不设全任务统一 ±1s 时间差阈值；脚本只算实际时间差，`film_review --timeline` 抽 1fps 概览/台词口型定点/局部 4fps 密帧（单表最多 9 格），无视觉识别时明确标记视觉未执行，不自动判通过。
 

@@ -18,6 +18,8 @@ description: L1 asset director for character/scene/prop key art and opening hero
 
 ## 1. 自动盘点（先做，不先画）
 
+短剧工程先用 `h3av assets needs <P>` 只读投影导演计划推导的资产需求与缺口：角色身份来自实际画内出场（`frame_subjects` / 合成事件），场景取 `location_asset_id`，道具取 `prop_states` 与 handoff，角色/道具状态取 `appearance_state_asset_ids` / `visual_state_asset_id`，导演额外需要的多人构图、关键帧或场景补图写在同一 `task/common/asset-registry.json` 的 `requests[]`，不另建需求台账。已有资产（manifest / registry / reference-map）按 owner、state_key、active、approved、文件存在与 scope 机械匹配；覆盖则复用，缺口才进入生产。需要新角色或空间状态时查本 Skill；独立资产任务仍按以下盘点表记录创作判断。
+
 读 `story/00-package.md`、`task/drama/drama-plan.json`（或舞蹈 brief / 分镜）、`task/reference-map.json`、`project.json.assets[]`，输出一张资产盘点表：
 
 | 字段 | 要求 |
@@ -65,7 +67,9 @@ description: L1 asset director for character/scene/prop key art and opening hero
 
 ## 生成与登记
 
-执行见 [本地图片](../../IMAGE_GEN.md)。候选视觉效果交用户查看。用户选择后用 `assets add` 登记，声明用途、授权维度、范围及消费者。按 [参考映射](../reference-mapper/SKILL.md) 交给工程编译；通过 `tools/asset_audit.py --root P --strict` 检查登记与实际段绑定。发现冲突先修源映射，保持编译产物可重建。
+短剧缺口必须在提示词编写与视频构建之前补齐：`task advance` 在 design 边界发现缺口会停在 `PRODUCE_ASSETS`（`NEEDS_ASSET_PRODUCTION`），返回 `asset_production.requirements[]`，每条带 `prompt_file`、`produce_command`、`fulfill_command`。流程是：导演按画面设计写生图提示词 → `h3av assets produce <P> --requirement <ID> --prompt-file <FILE> --authorized`（未取得用户明确同意时只允许 `--dry-run`）→ 选定候选 → `h3av assets fulfill <P> --requirement <ID> --file <选定图> --approve`。`fulfill` 只做机械登记：复制并哈希入 `assets/manifest.json`，更新资产登记的 owner/state/approval/scope，在 `task/reference-map.json` 追加参考与资产条目、自动分配下一个 `<Picture N>` 标签并派生 `effective_scope` 与默认 controls/preserve/forbid 文本；角色身份资产按 `character_id` 跨集复用，不重复生成。未获确认或状态不符的图可用 `--approve` 之外先登记为 draft，但 `task advance` 会继续报缺口；外观不符先拒绝生成图而非硬绑。
+
+执行见 [本地图片](../../IMAGE_GEN.md)。候选视觉效果交用户查看。用户选择后用 `assets add` 登记（短剧缺口走上面的 `assets fulfill` 自动绑定），声明用途、授权维度、范围及消费者。按 [参考映射](../reference-mapper/SKILL.md) 交给工程编译；通过 `tools/asset_audit.py --root P --strict` 检查登记与实际段绑定。发现冲突先修源映射，保持编译产物可重建。
 
 **复杂动作的动作参考**：动作时刻静帧与 Job 专用动作宫格由 `tools/storyboard_preview.py` 的 `prepare`/`render-all`/`pack` 产出（`pack.json` 的 `action_montages[]`，纯图无文字无边框无编号、每张最多九格；超过九个节点按 Scene 时钟顺序拆多张，`part`/`parts` 记页序），无需另画一套。分镜批准后按 `IMAGE_GEN.md`用 `h3av assets add P --file <动作宫格> --kind action_storyboard` 登记（多张分页时逐张登记、各占一个动作参考槽），并在 `task/reference-map.json` 写 `role: action_storyboard`、`keyframe_control: storyboard_panels`（单张关键接触姿态图用 `reference_images`）、Job 级 `scope`/`effective_scope`、`controls`/`forbid`；它不是 `opening_hero_keyframe`、不写 `native_keyframe`，不覆盖身份/服装/场景权威（见 `core/quality/reference-authority.md`）。
 

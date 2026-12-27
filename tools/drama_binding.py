@@ -67,7 +67,22 @@ def scoped(doc, plan):
             if scene.get("scene_id"):
                 refs.append("scene:" + scene["scene_id"])
             scopes[job["job_id"]] = refs
-            selected[job["job_id"]] = job.get("reference_ids") or []
+            selected[job["job_id"]] = list(job.get("reference_ids") or [])
+    # Job reference_ids is derived mechanically from director design and asset
+    # relationships; legacy hand-written ids remain as an additional declaration.
+    try:
+        from asset_requirements import derive_job_reference_ids
+        derived = derive_job_reference_ids(plan, doc)
+    except Exception:
+        derived = {}
+    for jid, ids in derived.items():
+        if jid not in selected:
+            continue
+        merged = list(selected[jid])
+        for rid in ids:
+            if rid not in merged:
+                merged.append(rid)
+        selected[jid] = merged
     # Legacy prose is not a selector. Join by unique source and role, never by
     # stripping REF-/CHAR- prefixes or guessing IDs from natural language.
     def link(row, field):

@@ -98,7 +98,7 @@
 ## 4. 现有系统落地
 
 - 舞蹈：现有 dance-composition/storyboard、reference-map 及 creative_decisions 记录授权状态和逐段参考权责。
-- 短剧：已有 asset-registry（canonical_asset_id、variant_of、state_key、effective_scope、immutable/mutable_dimensions 等）、Scene state_timeline、handoff 的 appearance_state_asset_ids / appearance_transition 与 reference-map 记录状态与实际绑定。
+- 短剧：已有 asset-registry（canonical_asset_id、variant_of、state_key、effective_scope、immutable/mutable_dimensions 等）、Scene state_timeline、handoff 的 appearance_state_asset_ids / appearance_transition 与 reference-map 记录状态与实际绑定。资产需求由 drama-plan 的画内出场角色、`location_asset_id`、道具 `prop_states` 与 handoff/state_timeline 的 `appearance_state_asset_ids`、`visual_state_asset_id` 及同一资产登记的 `requests[]` 自动推导；`task advance` 在 design 后、提示词编写与构建前以 `PRODUCE_ASSETS` 暴露缺口，`assets fulfill` 将选定图机械登记并绑定参考权责与槽位，已有角色身份资产按 `character_id` 跨集复用。未登记的声明状态报缺口，不拿同名或排除法顶位。
 - Galgame：已有 story-master 的角色/场景 bible、visual_asset_plan，galgame.json 的 canonical_asset_id、variant_of、state_key、refs、节点资产 ID 和 galgame_assets.py/launcher。不得新建视频 project.json 或另一套母版数据库。
 - 设计/提示词交付可以保留待生成资产，不能声称图片已完成。执行前使用现有资产、引用、授权、哈希和实际能力合同核对文件及绑定。生成图片存在不证明它视觉正确；没有视觉能力时明确未验证，依既有授权/人工确认政策处理，不强制宿主 AI 识图。
 - G1/G2/G3 及艺术评审对照实际权威和时间/节点状态，识别真正竞争的视觉描述与未经授权的修改；针对高风险镜头、基于目标参考图可见的**非五官特征**（发型发色、发饰、服装、配饰、体型轮廓、道具/特效）的短正向身份锚点不按违规处理；任何对脸部/五官的文字描写不在豁免内，一律按违规处理。脚本只查结构化事实、文件、来源、作用范围与绑定；不查颜色、服装、发型关键词，不注入固定提示词，不把创作自由移交给脚本。

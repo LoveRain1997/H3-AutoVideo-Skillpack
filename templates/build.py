@@ -2179,6 +2179,16 @@ def _map_assets(doc: dict) -> dict:
     return out
 
 
+def _label_sort_key(label: str) -> tuple:
+    """<Picture 12> 排在 <Picture 2> 之后；<Picture 2>#3 排在 <Picture 2> 之后。
+    非 Picture 标签按原文排，保持稳定。"""
+    m = re.fullmatch(r"<(\w+)\s+(\d+)((?:#\d+)?)>", str(label or "").strip(), re.I)
+    if not m:
+        return (1, 0, 0, str(label))
+    dup = int(m.group(3)[1:]) if m.group(3) else 0
+    return (0, int(m.group(2)), dup, m.group(1).lower())
+
+
 def _canonical_label(value) -> str:
     """Canonical spelling for Picture/Subject/Audio/Video labels.
 
@@ -2657,7 +2667,12 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
 
         def allowed(entry):
             cid = entry.get("character_id")
-            return not (sid in visible and cid and entry.get("role") == "identity_costume"
+            # 身份职责族：role 或 roles[] 任一以 identity 开头即视为身份权威。
+            # 只认 identity_costume 会让自造拼写（如 "identity"）或多职责数组
+            # （identity 不在首位）绕过画内可见性过滤，把场外角色图级联进每个 Job。
+            declared = [str(entry.get("role") or "")] + [str(r) for r in (entry.get("roles") or [])]
+            is_identity = any(r.startswith("identity") for r in declared)
+            return not (sid in visible and cid and is_identity
                         and not entry.get("keyframe_control") and cid not in visible[sid])
         def in_scope(asset):
             scope = asset.get("effective_scope") or asset.get("scope")
@@ -2675,7 +2690,10 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
         have_ids = {e["asset_id"] for e in base}
         have_files = {e["file"] for e in base}
         baseline = []
-        for lab, a in labels.items():
+        # 按标签编号遍历而非 assets 声明序：Picture 编号必须只取决于标签本身，
+        # 否则同一份 reference-map 打乱 assets 数组顺序会让每个 Job 的 <Picture N>
+        # 重排，构建不可复现。绑定（图↔角色）本就与顺序无关，这里让编号也无关。
+        for lab, a in sorted(labels.items(), key=lambda kv: _label_sort_key(kv[0])):
             # 音轨也登记在 assets 里（<Audio 1>），但它不是图片参考：
             # 注进来会被当成 <Picture N> 去校验图片存在性，报「参考图不存在 xxx.mp3」。
             # 音频走 video_map.audio_input 那条独立通道。

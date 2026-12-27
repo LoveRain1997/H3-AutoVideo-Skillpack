@@ -57,6 +57,8 @@ IMAGE_GEN 是导演意图到静帧图像的专业转译层（Director-to-Image T
 python scripts/h3av.py image asset --prompt-file P/character.txt --asset-role character_sheet --image P/source.png --out-dir P/candidates --count 4 --seed 100
 ```
 
+短剧资产缺口按 `assets needs` → `assets produce` → `assets fulfill` 走：`python scripts/h3av.py assets needs P` 推导缺失资产与状态；按 `asset_production` 返回的 `prompt_file` 写好提示词后，执行 `python scripts/h3av.py assets produce P --requirement <ID> --prompt-file <FILE> --authorized`（未授权只可 `--dry-run`）；选定候选后 `python scripts/h3av.py assets fulfill P --requirement <ID> --file <选定图> --approve` 自动登记 manifest、资产登记与参考权责并分配 `<Picture N>`，无需重复生成已有角色身份资产。
+
 给用户候选路径和用途，等待选定。按 `assets add --help` 登记选定文件，按 [参考映射](skills/reference-mapper/SKILL.md) 声明消费范围，编译后查实际绑定。正式关键帧必须经过对应能力路径。
 
 ## 三层分镜产物（专业线稿默认主流程）

@@ -2536,8 +2536,123 @@ def cmd_project_inspect(args) -> int:
 
 def cmd_assets(args) -> int:
     project = project_path(args.dir)
-    if not ((project / "project.json").is_file() or (project / "task/build-config.json").is_file()):
+    if not any((project / rel).is_file() for rel in (
+            "project.json", "task/build-config.json",
+            "task/drama/drama-plan.json", "task/common/asset-registry.json")):
         raise ValueError(f"不是工程目录（缺 project.json）：{project}")
+    if args.sub == "needs":
+        import asset_requirements
+        plan = asset_requirements.load_plan(project, args.plan)
+        doc = asset_requirements.summary(project, plan)
+        summary = doc.get("summary") or {}
+        lines = [
+            f"资产需求 {doc['status']}｜需求 {summary.get('required', 0)}"
+            f"｜已覆盖 {summary.get('covered', 0)}｜缺口 {summary.get('gaps', 0)}"
+            f"（生成 {summary.get('needs_generation', 0)} / 复核 {summary.get('needs_review', 0)}）"
+        ]
+        for req in doc.get("requirements") or []:
+            if req.get("status") == "covered":
+                lines.append(f"  OK  {req['requirement_id']} -> {', '.join(req.get('matched_asset_ids') or [])}")
+            else:
+                detail = req.get("gap") or "gap"
+                if req.get("gap_detail"):
+                    detail += " [" + ", ".join(req["gap_detail"][:4]) + "]"
+                lines.append(f"  GAP {req['requirement_id']} ({req['kind']} -> {req.get('asset_id')}) "
+                             f"[{req.get('action')}] {detail}")
+                if req.get("prompt_file"):
+                    lines.append(f"      提示词：{req['prompt_file']}")
+        emit(args, doc, lines)
+        return 0
+    if args.sub == "fulfill":
+        import asset_requirements
+        plan = asset_requirements.load_plan(project, args.plan) if args.plan else None
+        dims = [x.strip() for x in (args.dimensions or "").split(",") if x.strip()]
+        jobs = [x.strip() for x in (args.jobs or "").split(",") if x.strip()]
+        result = asset_requirements.fulfill(
+            project, args.requirement, args.file,
+            asset_id=args.asset_id or None, role=args.role or None,
+            dimensions=dims or None, controls=args.control or None,
+            preserve=args.preserve or None, forbid=args.forbid or None,
+            approve=args.approve, jobs=jobs or None, plan=plan)
+        asset = result["asset"]
+        ref = result["reference_map"]
+        lines = [f"OK {asset['asset_id']} -> {asset['path']} ({asset['asset_type']}, {asset['approval'].get('status')})",
+                 f"  参考图槽位 {ref['label']} · {ref['role']} · scope={ref['effective_scope']}"]
+        if not args.approve:
+            lines.append("  当前为 draft 未获批：提示词/构建预检前需完成视觉确认并重跑 fulfill --approve。")
+        emit(args, result, lines)
+        return 0
+    if args.sub == "produce":
+        import asset_requirements
+        plan = asset_requirements.load_plan(project, args.plan)
+        doc = asset_requirements.summary(project, plan)
+        req = next((r for r in doc.get("requirements") or []
+                    if r.get("requirement_id") == args.requirement or
+                    (r.get("asset_id") == args.requirement and r.get("kind") in ("character_state", "prop_state"))),
+                   None)
+        if req is None:
+            raise ValueError(f"unknown asset requirement: {args.requirement!r}")
+        prompt_rel = args.prompt_file or req.get("prompt_file")
+        if not prompt_rel:
+            raise ValueError(f"requirement {args.requirement} has no prompt file; pass --prompt-file")
+        prompt_path = Path(prompt_rel).expanduser()
+        if not prompt_path.is_absolute():
+            prompt_path = project / prompt_path
+        if not prompt_path.is_file() or not prompt_path.read_text(encoding="utf-8-sig").strip():
+            raise ValueError(f"生图提示词不存在或为空：{prompt_path}（先按资产设计写好提示词）")
+        refs = []
+        for image in list(args.image or []) + list(req.get("reference_images") or []):
+            p = Path(image).expanduser()
+            if not p.is_absolute():
+                p = project / p
+            if not p.is_file():
+                raise ValueError(f"参考图不存在：{image}")
+            rel = str(p.resolve())
+            if rel not in refs:
+                refs.append(rel)
+        if len(refs) > 16:
+            raise ValueError("参考图最多 16 张")
+        if not args.authorized and not args.dry_run:
+            raise ValueError("生成图像前需取得用户明确同意；确认后加 --authorized，或先用 --dry-run 查看命令")
+        out_dir = args.out_dir or f"assets/candidates/{asset_requirements.prompt_slug(req['requirement_id'])}"
+        argv = ["--prompt-file", str(prompt_path), "--out-dir", out_dir,
+                "--asset-role", args.asset_role or req.get("asset_role") or "character_sheet",
+                "--count", str(args.count)]
+        if args.seed is not None:
+            argv += ["--seed", str(args.seed)]
+        if args.base:
+            argv += ["--base", args.base]
+        if args.timeout is not None:
+            argv += ["--timeout", str(args.timeout)]
+        if args.canvas_empty:
+            argv.append("--canvas-empty")
+        if args.aspect_ratio:
+            argv += ["--aspect-ratio", args.aspect_ratio]
+        if args.workflow_out:
+            argv += ["--workflow-out", args.workflow_out]
+        for image in refs:
+            argv += ["--image", image]
+        payload = {
+            "schema_version": "drama-asset-production-command/v1",
+            "status": "DRY_RUN" if args.dry_run else "GENERATING",
+            "requirement": req,
+            "argv": argv,
+            "authorized": bool(args.authorized),
+            "dry_run": bool(args.dry_run),
+            "next": (f'"{sys.executable}" "{REPO / "scripts/h3av.py"}" assets fulfill "{project}" '
+                     f'--requirement "{req["requirement_id"]}" --file "<PRODUCED_IMAGE>" --approve'),
+        }
+        if args.dry_run:
+            emit(args, payload, ["DRY_RUN 未生成：" + json.dumps(argv, ensure_ascii=False),
+                                 "确认用户授权后加 --authorized 执行；选定图后用 assets fulfill 登记绑定。"])
+            return 0
+        import gen_image
+        rc = gen_image.main(argv)
+        payload.update(status="GENERATED" if rc == 0 else "FAILED", returncode=rc,
+                       candidates_dir=str(Path(out_dir) if Path(out_dir).is_absolute() else project / out_dir))
+        emit(args, payload, [f"生成结束（rc={rc}）：{payload['candidates_dir']}",
+                             f"选定后用：{payload['next']}"])
+        return rc
     if args.sub == "add":
         if args.file:
             result = asset_manager.import_file(
@@ -2945,6 +3060,7 @@ def _next_payload(doc, section, brief):
         "read_source": commands.get("read_source"),
         "action_detail": {k: doc[k] for k in ("guide", "status_commands", "note") if k in doc},
         **({"storyboard": doc["storyboard"]} if "storyboard" in doc else {}),
+        **({"asset_production": doc["asset_production"]} if "asset_production" in doc else {}),
         **({"audio_direction": doc["audio_direction"]} if "audio_direction" in doc else {}),
         **({"delivery": doc["delivery"]} if "delivery" in doc else {}),
         "semantic_review": doc.get("semantic_review_head"),
@@ -2957,9 +3073,9 @@ def _next_payload(doc, section, brief):
     section_keys = {
         "recovery": ("recovery_context",),
         "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
-        "repair": ("issues", "repair_context", "hints", "advisories", "guide",
+        "repair": ("issues", "repair_context", "asset_production", "hints", "advisories", "guide",
                    "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
-        "capabilities": ("director_decisions", "audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
+        "capabilities": ("director_decisions", "asset_production", "audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
         "review": ("storyboard", "semantic_review", "commands"),
     }
     if section:
@@ -3178,6 +3294,7 @@ _BASE_ADVANCE_STOP_REASONS = {
     "DECLARE_SCOPE": "NEEDS_USER_AUTHORIZATION", "INSPECT_RUNNING_TASK": "NEEDS_USER_AUTHORIZATION",
     "CONFIRM_ENGINE": "NEEDS_USER_AUTHORIZATION", "RESOLVE_ENGINE": "NEEDS_USER_AUTHORIZATION",
     "PREPARE_AUTHORIZATION": "NEEDS_USER_AUTHORIZATION",
+    "PRODUCE_ASSETS": "NEEDS_ASSET_PRODUCTION",
     "RESOLVE_DEPENDENCIES": "NEEDS_DEPENDENCY",
     "RESOLVE_CAPABILITIES": "NEEDS_CREATIVE_DECISION", "REBUILD": "NEEDS_DEPENDENCY",
     "PERFORM_SEMANTIC_REVIEW": "NEEDS_SEMANTIC_REVIEW",
@@ -3191,9 +3308,68 @@ _ADVANCE_OBJECTIVES = {
     "NEEDS_CREATIVE_DECISION": "处理当前创作上下文中的决策，并提交需要的设计输入",
     "NEEDS_SEMANTIC_REVIEW": "核验成片与交付证据",
     "NEEDS_USER_AUTHORIZATION": "向用户取得明确授权或确认",
+    "NEEDS_ASSET_PRODUCTION": "按 asset_production 缺口生成并登记绑定缺失视觉资产，再重新推进",
     "NEEDS_DEPENDENCY": "解决依赖、能力或构建阻断后再推进",
     "INTERNAL_ERROR": "修复工程内部错误后重试",
 }
+
+
+def _asset_production_probe(project, *, plan_doc=None):
+    """Project derived drama asset requirements into an action payload.
+
+    Returns None when there is no drama plan or no gaps. When gaps exist the
+    payload carries one production/fulfill command per requirement so the
+    director can write the prompt, produce the asset, then register it before
+    prompt authoring or build.
+    """
+    import asset_requirements
+    project = Path(project).resolve()
+    try:
+        plan_doc = plan_doc if plan_doc is not None else asset_requirements.load_plan(project)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    try:
+        doc = asset_requirements.summary(project, plan_doc)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return {"status": "ERROR", "error": f"{type(exc).__name__}: {exc}"[:300]}
+    if doc.get("status") != "NEEDS_PRODUCTION":
+        return None
+    command = f'"{sys.executable}" "{REPO / "scripts/h3av.py"}"'
+    qproject = f'"{project}"'
+    gaps = []
+    for gap in doc.get("gaps") or []:
+        row = {k: gap.get(k) for k in (
+            "requirement_id", "kind", "owner_id", "asset_id", "state_key", "why",
+            "jobs", "scenes", "shots", "reference_role", "asset_kind", "asset_role",
+            "authority_dimensions", "reference_images", "gap", "gap_detail", "action",
+            "prompt_file",
+        ) if gap.get(k) not in (None, "", [])}
+        req_id = gap["requirement_id"]
+        if gap.get("prompt_file"):
+            row["produce_command"] = (
+                f'{command} assets produce {qproject} --requirement "{req_id}" '
+                f'--prompt-file "{gap["prompt_file"]}" --authorized'
+            )
+            row["fulfill_command"] = (
+                f'{command} assets fulfill {qproject} --requirement "{req_id}" '
+                f'--file "<GENERATED_IMAGE>" --approve'
+            )
+        gaps.append(row)
+    return {
+        "schema_version": doc.get("schema_version"),
+        "status": "NEEDS_PRODUCTION",
+        "summary": doc.get("summary"),
+        "requirements": gaps,
+        "registry": doc.get("registry"),
+        "reference_map": doc.get("reference_map"),
+        "commands": {
+            "needs": f"{command} assets needs {qproject}",
+            "fulfill": f"{command} assets fulfill {qproject} --requirement \"<REQUIREMENT>\" --file \"<IMAGE>\" --approve",
+        },
+        "note": ("资产生产决策发生在提示词编写与视频构建之前：按 requirements 写好生图提示词并生成/选定资产，"
+                 "再用 assets fulfill 登记并绑定到参考图权责；已有角色身份资产跨集复用，不重复生成。"
+                 "reference_ids 由设计自动派生，无需手工维护。"),
+    }
 
 
 def _advance_result(doc, details):
@@ -3232,7 +3408,7 @@ def _advance_result(doc, details):
             groups[key]["count"] = 0
         groups[key]["count"] += 1
     output = {k: doc[k] for k in ("route", "director", "stage", "delivery_scope", "verified", "changes",
-                                    "registered", "derived", "status", "delivery") if k in doc}
+                                    "registered", "derived", "status", "delivery", "asset_production") if k in doc}
     output.update(stop_reason=reason, action=action, issue_count=len(issues),
                   issues=issues if details or any(i.get("code") in ("E_DESIGN_TRANSACTION", "E_ADVANCE_ACTION_UNCLASSIFIED")
                                                   for i in issues)
@@ -3282,7 +3458,8 @@ def _advance_task_context(doc, details=False):
     """Project the completed walk without running stage checks twice."""
     keys = ("stage", "action", "required_outputs", "commands", "decision_context",
             "auto_mechanics", "storyboard", "audio_direction", "performance_audio",
-            "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations")
+            "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations",
+            "asset_production")
     task = {k: doc[k] for k in keys if doc.get(k)}
     focus = doc.get("director_decisions") or _director_decision_focus(doc)
     if focus:
@@ -3565,6 +3742,13 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                     doc.update(action="REBUILD", issues=issues)
                     break
         doc["verified"].append(stage)
+        if route == "drama" and stage == "design" and limit != "design":
+            probe = _asset_production_probe(project, plan_doc=read_json(project / "task/drama/drama-plan.json", None))
+            if probe and probe.get("status") == "NEEDS_PRODUCTION":
+                doc["stage"] = "design"
+                doc["asset_production"] = probe
+                doc.update(action="PRODUCE_ASSETS", issues=[])
+                break
         if write and stage == "design" and limit != "design" and (
                 not game or (project / "galgame.json").is_file()):
             import artifact_compiler
@@ -4151,6 +4335,39 @@ def build_parser() -> argparse.ArgumentParser:
     ar.add_argument("dir")
     ar.add_argument("--id", dest="asset_id", required=True)
     ar.add_argument("--delete-file", action="store_true")
+    an = add_json(asub.add_parser("needs", help="从短剧导演设计推导视觉资产需求与缺口（只读）"))
+    an.add_argument("dir")
+    an.add_argument("--plan", help="drama plan 路径（默认 task/drama/drama-plan.json）")
+    af = add_json(asub.add_parser("fulfill", help="登记选定资产并自动绑定参考图权责与槽位"))
+    af.add_argument("dir")
+    af.add_argument("--requirement", required=True)
+    af.add_argument("--file", required=True)
+    af.add_argument("--asset-id", default="")
+    af.add_argument("--role", default="")
+    af.add_argument("--dimensions", default="", help="逗号分隔的权威维度")
+    af.add_argument("--control", action="append", help="controls 文本，可重复")
+    af.add_argument("--preserve", action="append", help="preserve 文本，可重复")
+    af.add_argument("--forbid", action="append", help="forbid 文本，可重复")
+    af.add_argument("--jobs", default="", help="逗号分隔 Job id；默认采用需求推导的出场 Job")
+    af.add_argument("--approve", action="store_true", help="标记 approval=approved；未确认外观时不要加")
+    af.add_argument("--plan", help="drama plan 路径")
+    apr = add_json(asub.add_parser("produce", help="按需求调用现有生图链生成缺失资产候选"))
+    apr.add_argument("dir")
+    apr.add_argument("--requirement", required=True)
+    apr.add_argument("--prompt-file", help="生图提示词文件；默认 assets/prompts/<slug>.txt")
+    apr.add_argument("--image", action="append", help="额外参考图，可重复；默认附需求派生的母版参考图")
+    apr.add_argument("--out-dir", default="")
+    apr.add_argument("--asset-role", default="")
+    apr.add_argument("--count", type=int, default=1)
+    apr.add_argument("--seed", type=int)
+    apr.add_argument("--base")
+    apr.add_argument("--timeout", type=int)
+    apr.add_argument("--canvas-empty", action="store_true")
+    apr.add_argument("--aspect-ratio")
+    apr.add_argument("--workflow-out")
+    apr.add_argument("--authorized", action="store_true", help="已取得用户明确同意生成图像")
+    apr.add_argument("--dry-run", action="store_true", help="只打印将执行的命令，不生成")
+    apr.add_argument("--plan", help="drama plan 路径")
 
     t = add_json(sub.add_parser("task", help="工程任务生命周期"))
     tsub = t.add_subparsers(dest="task_cmd", required=True)
