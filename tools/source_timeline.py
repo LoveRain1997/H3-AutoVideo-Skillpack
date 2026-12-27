@@ -650,6 +650,78 @@ def lock_issues(root: Path, spec: dict | None = None, transfer: dict | None = No
     return issues
 
 
+def acceptance_report(root: Path) -> dict:
+    """Four-level acceptance projection: source, technical, visual, artistic.
+
+    Never collapses technical contract PASS into visual/artistic acceptance.
+    """
+    root = Path(root)
+    spec, spec_errs = load_shot_spec(root)
+    if spec is None:
+        source = {"state": "NOT_APPLICABLE",
+                  "issues": [{"code": "E_SHOT_SPEC_MISSING", "reason": f"未找到 {SPEC_REL}"}]}
+    else:
+        issues = list(spec_errs)
+        if not issues:
+            tp = root / TRANSFER_REL
+            try:
+                transfer = _load_json(tp) if tp.is_file() else None
+            except (OSError, ValueError) as exc:
+                transfer = None
+                issues.append({"code": "E_TRANSFER_UNREADABLE", "reason": str(exc)})
+            if transfer is not None:
+                issues.extend(transfer_issues(spec, transfer))
+                if not issues:
+                    issues.extend(lock_issues(root, spec, transfer))
+        source = {"state": "PASS" if not issues else "BLOCKED", "issues": issues}
+
+    gate_path = root / "task/gate-status.json"
+    if gate_path.is_file():
+        try:
+            gate = _load_json(gate_path)
+            contract = gate.get("contract") if isinstance(gate, dict) else None
+            technical = {
+                "state": str((contract or {}).get("state") or "NOT_RUN"),
+                "stage": (contract or {}).get("stage"),
+                "basis": "task/gate-status.json",
+            }
+        except (OSError, ValueError) as exc:
+            technical = {"state": "BLOCKED", "basis": "task/gate-status.json", "error": str(exc)}
+    else:
+        technical = {"state": "NOT_RUN", "basis": "task/gate-status.json 缺失"}
+
+    try:
+        import review_receipt
+        review = review_receipt.read_review_state(root)
+        dims = review_receipt.final_acceptance_dimensions(root, review)
+        visual = {"state": dims.get("visual", "not_run"),
+                  "review_state": review.get("state")}
+        artistic = {"state": dims.get("artistic", "NOT_RUN"),
+                    "blocking_open": dims.get("blocking_open", 0),
+                    "acceptance_state": dims.get("state", "NOT_RUN")}
+    except Exception as exc:  # pragma: no cover - optional receipt module missing
+        visual = {"state": "NOT_RUN", "error": str(exc)}
+        artistic = {"state": "NOT_RUN", "error": str(exc)}
+
+    levels = {
+        "source_timeline": source,
+        "technical_build": technical,
+        "visual_verification": visual,
+        "artistic_acceptance": artistic,
+    }
+    all_passed = (source["state"] in ("PASS", "NOT_APPLICABLE")
+                  and technical["state"] == "PASS"
+                  and visual["state"] == "verified"
+                  and artistic["state"] == "PASS")
+    any_blocked = source["state"] == "BLOCKED" or technical["state"] == "BLOCKED" or artistic["state"] == "BLOCK"
+    return {
+        "schema_version": "acceptance-status/v1",
+        "project": str(root),
+        "levels": levels,
+        "overall": "ACCEPTED" if all_passed else ("BLOCKED" if any_blocked else "IN_PROGRESS"),
+    }
+
+
 def load_shot_spec(root: Path) -> tuple[dict | None, list[dict]]:
     path = Path(root) / SPEC_REL
     if not path.is_file():
@@ -709,12 +781,15 @@ def coverage_report(spec: dict, transfer: dict) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="校验源镜头时间轴与执行分段（shot-spec/v1）")
-    ap.add_argument("action", choices=["check", "coverage", "compile"])
+    ap.add_argument("action", choices=["check", "coverage", "compile", "status"])
     ap.add_argument("--project", type=Path, required=True)
     ap.add_argument("--write", action="store_true", help="compile 时写入 task/execution-plan.json 与 source-plan-lock.json")
     args = ap.parse_args(argv)
     try:
         root = args.project.resolve()
+        if args.action == "status":
+            print(json.dumps(acceptance_report(root), ensure_ascii=False, indent=2))
+            return 0
         if args.action == "compile":
             report = compile_project(root, write=args.write)
             if report.get("ok") and args.write:

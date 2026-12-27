@@ -208,6 +208,29 @@ class SourceTimelineTests(unittest.TestCase):
         self.assertTrue(st.compile_project(self.root, write=True)["ok"])
         self.assertEqual(st.lock_issues(self.root), [])
 
+    def test_acceptance_levels_do_not_collapse_into_technical_pass(self):
+        self.spec["sources"] = self.spec["sources"][:1]
+        self.write()
+        (self.root / "prompts").mkdir()
+        (self.root / "prompts/seg01.md").write_text("prompt", encoding="utf-8")
+        seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
+        seg["prompt_file"] = "prompts/seg01.md"
+        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg])), encoding="utf-8")
+        self.assertTrue(st.compile_project(self.root, write=True)["ok"])
+        report = st.acceptance_report(self.root)
+        self.assertEqual(report["levels"]["source_timeline"]["state"], "PASS")
+        self.assertEqual(report["levels"]["technical_build"]["state"], "NOT_RUN")
+        self.assertEqual(report["levels"]["visual_verification"]["state"], "not_run")
+        self.assertNotEqual(report["overall"], "ACCEPTED")
+        (self.root / "task/gate-status.json").write_text(json.dumps({
+            "schema_version": "gate-status/v3",
+            "contract": {"state": "PASS", "stage": "preflight"},
+        }), encoding="utf-8")
+        report = st.acceptance_report(self.root)
+        self.assertEqual(report["levels"]["technical_build"]["state"], "PASS")
+        self.assertEqual(report["levels"]["visual_verification"]["state"], "not_run")
+        self.assertEqual(report["overall"], "IN_PROGRESS")
+
 
 if __name__ == "__main__":
     unittest.main()
