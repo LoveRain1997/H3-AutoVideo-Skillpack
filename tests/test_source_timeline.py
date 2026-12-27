@@ -327,6 +327,28 @@ class SourceTimelineTests(unittest.TestCase):
         self.assertEqual(report["levels"]["visual_verification"]["state"], "not_run")
         self.assertEqual(report["overall"], "IN_PROGRESS")
 
+    def test_delivery_merge_check_matches_edl_frames_and_order(self):
+        spec = dict(self.spec, sources=self.spec["sources"][:1])
+        seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
+        plan = st.compile_execution_plan(spec, self.transfer([seg]))
+        end_frame = plan["edl"][-1]["timeline_end_frame"]
+        end_seconds = plan["edl"][-1]["timeline_end"]
+        fps = plan["output_fps"]
+        self.assertEqual(st.delivery_merge_issues(
+            plan, ["SEG01"], fps=fps, frames=end_frame, seconds=end_seconds), [])
+        codes = [i["code"] for i in st.delivery_merge_issues(
+            plan, ["SEG01"], fps=fps, frames=end_frame + 2, seconds=end_seconds)]
+        self.assertIn("E_EDL_MERGE_FRAMES", codes)
+        codes = [i["code"] for i in st.delivery_merge_issues(
+            plan, ["SEG01"], fps=fps + 6, frames=end_frame, seconds=end_seconds)]
+        self.assertIn("E_EDL_MERGE_FPS", codes)
+        codes = [i["code"] for i in st.delivery_merge_issues(
+            plan, ["SEG02"], fps=fps, frames=end_frame, seconds=end_seconds)]
+        self.assertIn("E_EDL_MERGE_ORDER", codes)
+        self.assertEqual(st.delivery_merge_issues(
+            plan, ["SEG01"], fps=fps, frames=end_frame + 2,
+            seconds=end_seconds, full_scope=False), [])
+
     def test_artifact_compiler_emits_execution_plan_and_lock(self):
         self.spec["sources"] = self.spec["sources"][:1]
         self.write()

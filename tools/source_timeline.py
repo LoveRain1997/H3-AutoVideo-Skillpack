@@ -730,6 +730,41 @@ def edl_issues(plan: dict) -> list[dict]:
     return issues
 
 
+def delivery_merge_issues(plan: dict, scene_ids: list[str], *, fps: float | None,
+                          frames: int | None, seconds: float | None,
+                          full_scope: bool = True) -> list[dict]:
+    """Verify merged media actually matches the source EDL placement (frame-level)."""
+    base = edl_issues(plan)
+    if base or not full_scope:
+        return base
+    issues = []
+    edl = plan.get("edl") or []
+    expected_ids = [row.get("job_id") for row in edl]
+    got_ids = [str(x) for x in (scene_ids or [])]
+    if got_ids != expected_ids:
+        issues.append(_issue("E_EDL_MERGE_ORDER",
+                             f"合并段顺序 {got_ids} 与 EDL {expected_ids} 不一致", path=PLAN_REL))
+        return issues
+    expected_frames = int(edl[-1].get("timeline_end_frame"))
+    expected_seconds = float(edl[-1].get("timeline_end"))
+    plan_fps = float(plan.get("output_fps") or 24)
+    if frames is None or fps is None:
+        issues.append(_issue("E_EDL_MERGE_UNPROBED", "无法读取合并成片的帧数/帧率，不能核对 EDL", path=PLAN_REL))
+        return issues
+    if abs(float(fps) - plan_fps) > 0.01:
+        issues.append(_issue("E_EDL_MERGE_FPS",
+                             f"合并成片 {fps:g}fps 与执行计划 {plan_fps:g}fps 不一致", path=PLAN_REL))
+    if abs(int(frames) - expected_frames) > 1:
+        issues.append(_issue("E_EDL_MERGE_FRAMES",
+                             f"合并成片 {frames} 帧与 EDL 结束帧 {expected_frames} 不一致", path=PLAN_REL))
+    got_seconds = seconds if seconds is not None else (float(frames) / float(fps) if fps else None)
+    if got_seconds is None or abs(float(got_seconds) - expected_seconds) > 1.5 / plan_fps:
+        issues.append(_issue("E_EDL_MERGE_DURATION",
+                             f"合并成片时长 {got_seconds!r}s 与 EDL 结束时间 {expected_seconds}s 不一致",
+                             path=PLAN_REL))
+    return issues
+
+
 def build_lock(root: Path, spec: dict, transfer: dict, plan: dict) -> dict:
     """Stable hash lock binding source spec, transfer plan, prompts and plan."""
     inputs = {}

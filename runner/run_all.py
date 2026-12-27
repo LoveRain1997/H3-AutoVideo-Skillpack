@@ -7075,6 +7075,21 @@ def main():
         finally:
             if trim_tmp:
                 trim_tmp.cleanup()
+        if merged_ready:
+            _plan_path = BASE / "task/execution-plan.json"
+            if _plan_path.is_file():
+                import source_timeline as _stl
+                _mfps, _mframes, _ = tela_probe_video(merged_path)
+                _edl_issues = _stl.delivery_merge_issues(
+                    load_json(_plan_path), [sc.get("id") for sc in scenes],
+                    fps=_mfps, frames=_mframes,
+                    seconds=(_mframes / _mfps if _mframes and _mfps else None),
+                    full_scope=(len(scenes) == total_scenes))
+                if _edl_issues:
+                    fail("成片与执行计划 EDL 不一致：" + "；".join(
+                        f"{i['code']}: {i['reason']}" for i in _edl_issues))
+                if len(scenes) == total_scenes:
+                    log(f"EDL 成片核对通过：{_mframes} 帧 / {_mfps:g}fps")
         if merged_ready and trim_plan:
             rate, got_frames, _ = tela_probe_video(merged_path)
             if rate != int(trim_plan["fps"]) or got_frames != int(trim_plan["frames"]):
