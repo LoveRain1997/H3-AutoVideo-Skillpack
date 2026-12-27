@@ -1759,6 +1759,21 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
                     result["segment_plan_backup"] = "task/segment-plan.bak.json"
                 write_atomic(seg_path, new_seg)
                 result["written"].append(rel(root, seg_path))
+        if (root / "task/shot-spec.json").is_file():
+            try:
+                import source_timeline
+                compiled = source_timeline.compile_project(root, write=True)
+            except Exception as exc:
+                raise GenError(f"源计划编译失败: {exc}") from exc
+            if not compiled.get("ok"):
+                first = (compiled.get("issues") or [{}])[0]
+                raise GenError(f"源计划编译失败 [{first.get('code')}]: {first.get('reason')}")
+            result["execution_plan"] = {"written": compiled.get("written", []),
+                                        "total_duration": compiled["plan"].get("total_duration"),
+                                        "job_count": len(compiled["plan"].get("jobs") or [])}
+            for item in compiled.get("written", []):
+                if item not in result["written"]:
+                    result["written"].append(item)
         if preflight:
             build = Path(__file__).resolve().parents[1] / "templates" / "build.py"
             if not build.is_file():

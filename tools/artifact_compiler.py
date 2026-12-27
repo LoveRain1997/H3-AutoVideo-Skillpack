@@ -171,7 +171,9 @@ def _validate_transfer(root: Path) -> tuple[str, list[dict], list[Path]]:
         import source_timeline
         spec_issues = source_timeline.validate_project(root, doc)
         issues.extend(spec_issues)
-        inputs.append(spec_path)
+        if not spec_issues:
+            issues.extend(source_timeline.lock_issues(root, transfer=doc))
+        inputs.extend([spec_path, root / source_timeline.PLAN_REL, root / source_timeline.LOCK_REL])
     return ("BLOCKED" if issues else "READY"), issues, inputs
 
 

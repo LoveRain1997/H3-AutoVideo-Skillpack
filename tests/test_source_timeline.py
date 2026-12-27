@@ -142,6 +142,59 @@ class SourceTimelineTests(unittest.TestCase):
         codes = [i["code"] for i in st.transfer_issues(self.spec, self.transfer(segs))]
         self.assertNotIn("E_UNAUTHORIZED_SHORTEN", codes)
 
+    def test_permission_matrix_rejects_overreach(self):
+        self.spec["authority_policy"]["cuts"] = "may_replan"
+        codes = [i["code"] for i in st.spec_issues(self.spec)]
+        self.assertIn("E_MODE_POLICY_CONFLICT", codes)
+        self.spec["authority_policy"]["cuts"] = "preserve"
+        self.spec["mode"] = "motion_transfer"
+        self.spec["authority_policy"]["camera"] = "may_redesign"
+        self.spec["authority_policy"]["action"] = "core_preserve"
+        self.assertEqual(st.spec_issues(self.spec), [])
+
+    def test_compile_execution_plan_continuous_windows_and_continuation(self):
+        spec = dict(self.spec, sources=self.spec["sources"][:1])
+        segs = [_seg("SEG01", "V01", 0.0, 6.5, "chain"), _seg("SEG02", "V01", 6.5, 15.5, "chain"),
+                _seg("SEG03", "V01", 15.5, 20.167, "chain")]
+        plan = st.compile_execution_plan(spec, self.transfer(segs))
+        self.assertEqual([j["generation_unit"] for j in plan["jobs"]],
+                         ["continuous_window", "continuous_window", "continuous_window"])
+        self.assertTrue(all(f["coverage"] == "window" for j in plan["jobs"] for f in j["source_shots"]))
+        self.assertEqual(plan["jobs"][0]["next_bridge"], "chain")
+        self.assertAlmostEqual(plan["total_duration"], 20.167, places=3)
+        self.assertEqual(len(plan["edl"]), 3)
+        self.assertTrue(plan["shots"][0]["complete"])
+
+    def test_compile_execution_plan_groups_adjacent_micro_cuts(self):
+        spec = self.spec
+        spec["sources"][1]["shots"][2]["end"] = 7.8
+        spec["sources"][1]["shots"][3]["start"] = 7.8
+        segs = [_seg("SEG01", "V01", 0.0, 20.167, "chain"),
+                _seg("SEG02", "V02", 0.0, 5.083), _seg("SEG03", "V02", 5.083, 7.617),
+                _seg("SEG04", "V02", 7.617, 8.4)]
+        plan = st.compile_execution_plan(spec, self.transfer(segs))
+        group = [j for j in plan["jobs"] if j["job_id"] == "SEG04"][0]
+        self.assertEqual(group["generation_unit"], "grouped_micro_cut")
+        self.assertEqual([s["shot_id"] for s in group["source_shots"]], ["V02-SH03", "V02-SH04"])
+
+    def test_lock_detects_stale_prompt_and_plan(self):
+        self.spec["sources"] = self.spec["sources"][:1]
+        self.write()
+        (self.root / "prompts").mkdir()
+        (self.root / "prompts/seg01.md").write_text("v1", encoding="utf-8")
+        seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
+        seg["prompt_file"] = "prompts/seg01.md"
+        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg])), encoding="utf-8")
+        report = st.compile_project(self.root, write=True)
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(st.lock_issues(self.root), [])
+        (self.root / "prompts/seg01.md").write_text("v2", encoding="utf-8")
+        codes = [i["code"] for i in st.lock_issues(self.root)]
+        self.assertIn("E_SOURCE_PLAN_STALE", codes)
+        # recompiling refreshes the lock
+        self.assertTrue(st.compile_project(self.root, write=True)["ok"])
+        self.assertEqual(st.lock_issues(self.root), [])
+
 
 if __name__ == "__main__":
     unittest.main()

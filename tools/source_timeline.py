@@ -23,7 +23,30 @@ from pathlib import Path
 
 SCHEMA_VERSION = "shot-spec/v1"
 SPEC_REL = "task/shot-spec.json"
+TRANSFER_REL = "master/transfer-plan.json"
+PLAN_REL = "task/execution-plan.json"
+LOCK_REL = "task/source-plan-lock.json"
 TOL = 0.012
+
+_MODE_RULES = {
+    "faithful_remake": {
+        "timeline": ("preserve", "source_with_authorized_changes"),
+        "cuts": ("preserve",),
+        "camera": ("preserve",),
+        "action": ("preserve",),
+        "allow_add_cuts": False,
+        "allow_drop_actions": False,
+    },
+    "motion_transfer": {
+        "timeline": ("preserve", "source_with_authorized_changes"),
+        "cuts": ("preserve",),
+        "camera": ("preserve", "may_redesign"),
+        "action": ("preserve", "core_preserve"),
+        "allow_add_cuts": False,
+        "allow_drop_actions": False,
+    },
+    "creative_adaptation": {},
+}
 
 
 def _sha256(path: Path) -> str:
@@ -47,6 +70,27 @@ def _issue(code: str, reason: str, *, path: str = SPEC_REL, **extra) -> dict:
 
 def _load_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def permission_issues(spec) -> list[dict]:
+    """Mode -> policy permission matrix (faithful/motion/creative cannot overreach)."""
+    if not isinstance(spec, dict):
+        return []
+    mode = spec.get("mode")
+    rules = _MODE_RULES.get(mode)
+    policy = spec.get("authority_policy")
+    if not rules or not isinstance(policy, dict):
+        return []
+    issues = []
+    for key, allowed in rules.items():
+        if key.startswith("allow_"):
+            if policy.get(key) is True:
+                issues.append(_issue("E_MODE_POLICY_CONFLICT",
+                                     f"mode={mode} 不允许 authority_policy.{key}=true"))
+        elif policy.get(key) not in allowed:
+            issues.append(_issue("E_MODE_POLICY_CONFLICT",
+                                 f"mode={mode} 不允许 authority_policy.{key}={policy.get(key)!r}（允许：{', '.join(allowed)}）"))
+    return issues
 
 
 def spec_issues(spec) -> list[dict]:
@@ -74,6 +118,7 @@ def spec_issues(spec) -> list[dict]:
     for key in ("allow_shorten", "allow_add_cuts", "allow_drop_actions"):
         if not isinstance(policy.get(key), bool):
             issues.append(_issue("E_AUTHORITY_POLICY_INVALID", f"authority_policy.{key} 必须为 boolean"))
+    issues.extend(permission_issues(spec))
 
     sources = spec.get("sources")
     if not isinstance(sources, list) or not sources:
@@ -290,6 +335,272 @@ def transfer_issues(spec: dict, transfer: dict) -> list[dict]:
     return issues
 
 
+def _r(value: float) -> float:
+    return round(float(value), 6)
+
+
+def _json_sha(doc) -> str:
+    data = json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=False) + "\n"
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def _file_sha_norm(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def compile_execution_plan(spec: dict, transfer: dict) -> dict:
+    """Compile deterministic Generation Job + EDL placements from source shots.
+
+    Source shots remain the authoritative identity; jobs are derived execution
+    windows.  No creative decision is made here.
+    """
+    sources = {}
+    for src in spec.get("sources") or []:
+        shots = sorted(src.get("shots") or [], key=lambda s: float(s["start"]))
+        sources[src["source_id"]] = {"src": src, "shots": shots}
+
+    raw_segs = [s for s in (transfer.get("segments") or []) if isinstance(s, dict)]
+    jobs = []
+    timeline_cursor = 0.0
+    for idx, seg in enumerate(raw_segs, 1):
+        sid = seg.get("source")
+        start, end = float(seg["start"]), float(seg["end"])
+        src = sources.get(sid)
+        overlaps = _overlaps(src["shots"], start, end) if src else []
+        sec = _r(end - start)
+        row = {
+            "job_id": str(seg.get("id")),
+            "job_index": idx,
+            "source": sid,
+            "source_start": _r(start),
+            "source_end": _r(end),
+            "duration": sec,
+            "timeline_start": _r(timeline_cursor),
+            "timeline_end": _r(timeline_cursor + sec),
+            "prompt_file": seg.get("prompt_file"),
+            "generation_strategy": seg.get("generation_strategy"),
+        }
+        if len(overlaps) > 1 and all(s.get("kind") == "micro_cut" for s in overlaps):
+            row["generation_unit"] = "grouped_micro_cut"
+        elif overlaps and overlaps[0].get("kind") == "continuous_take":
+            s0, s1 = float(overlaps[0]["start"]), float(overlaps[0]["end"])
+            row["generation_unit"] = ("single_shot"
+                                      if abs(start - s0) <= TOL and abs(end - s1) <= TOL
+                                      else "continuous_window")
+        else:
+            row["generation_unit"] = "single_shot"
+        row["source_shots"] = []
+        for shot in overlaps:
+            s0, s1 = float(shot["start"]), float(shot["end"])
+            ls = max(start, s0)
+            le = min(end, s1)
+            full = abs(ls - s0) <= TOL and abs(le - s1) <= TOL
+            row["source_shots"].append({
+                "shot_id": shot.get("shot_id"),
+                "kind": shot.get("kind"),
+                "source_start": _r(s0),
+                "source_end": _r(s1),
+                "local_start": _r(ls - start),
+                "local_end": _r(le - start),
+                "coverage": "full" if full else "window",
+            })
+        jobs.append(row)
+        timeline_cursor += sec
+
+    # continuation links between adjacent jobs that touch inside the same source
+    for prev, nxt in zip(jobs, jobs[1:]):
+        if prev["source"] != nxt["source"]:
+            continue
+        if abs(prev["source_end"] - nxt["source_start"]) > TOL:
+            continue
+        gs = nxt.get("generation_strategy") or {}
+        bridge = gs.get("motion_bridge") if isinstance(gs, dict) else None
+        prev["next_job"] = nxt["job_id"]
+        nxt["previous_job"] = prev["job_id"]
+        prev["next_bridge"] = bridge
+
+    # source shot -> timeline fragments
+    shots_out = []
+    for sid, item in sources.items():
+        for shot in item["shots"]:
+            s0, s1 = float(shot["start"]), float(shot["end"])
+            fragments = []
+            for job in jobs:
+                if job["source"] != sid:
+                    continue
+                for fs in job["source_shots"]:
+                    if fs["shot_id"] == shot.get("shot_id") and fs["coverage"] == "full":
+                        fragments.append({
+                            "job_id": job["job_id"],
+                            "source_start": _r(s0),
+                            "source_end": _r(s1),
+                            "timeline_start": _r(job["timeline_start"] + fs["local_start"]),
+                            "timeline_end": _r(job["timeline_start"] + fs["local_end"]),
+                            "grouped_with": [x["shot_id"] for x in job["source_shots"] if x["shot_id"] != fs["shot_id"]],
+                        })
+            # partial fragments for continuous windows / split shots
+            if not fragments:
+                for job in jobs:
+                    if job["source"] != sid:
+                        continue
+                    for fs in job["source_shots"]:
+                        if fs["shot_id"] == shot.get("shot_id"):
+                            fragments.append({
+                                "job_id": job["job_id"],
+                                "source_start": _r(s0 + fs["local_start"]),
+                                "source_end": _r(s0 + fs["local_end"]),
+                                "timeline_start": _r(job["timeline_start"] + fs["local_start"]),
+                                "timeline_end": _r(job["timeline_start"] + fs["local_end"]),
+                                "grouped_with": [],
+                            })
+            shots_out.append({
+                "shot_id": shot.get("shot_id"),
+                "source": sid,
+                "kind": shot.get("kind"),
+                "source_start": _r(s0),
+                "source_end": _r(s1),
+                "fragments": fragments,
+                "complete": bool(fragments) and abs(sum(f["source_end"] - f["source_start"] for f in fragments) - (s1 - s0)) <= TOL * max(1, len(fragments)),
+            })
+
+    edl = [{
+        "order": job["job_index"],
+        "job_id": job["job_id"],
+        "timeline_start": job["timeline_start"],
+        "timeline_end": job["timeline_end"],
+        "duration": job["duration"],
+        "source": job["source"],
+        "source_start": job["source_start"],
+        "source_end": job["source_end"],
+        "generation_unit": job["generation_unit"],
+        "source_shots": [x["shot_id"] for x in job["source_shots"]],
+    } for job in jobs]
+
+    return {
+        "schema_version": "execution-plan/v1",
+        "source_spec": SPEC_REL,
+        "transfer_plan": TRANSFER_REL,
+        "mode": spec.get("mode"),
+        "authority_policy": spec.get("authority_policy"),
+        "sources": [{"source_id": sid, "file": item["src"].get("file"),
+                     "sha256": item["src"].get("sha256"), "duration": item["src"].get("duration"),
+                     "fps": item["src"].get("fps")} for sid, item in sources.items()],
+        "shots": shots_out,
+        "jobs": jobs,
+        "edl": edl,
+        "total_duration": _r(timeline_cursor),
+    }
+
+
+def build_lock(root: Path, spec: dict, transfer: dict, plan: dict) -> dict:
+    """Stable hash lock binding source spec, transfer plan, prompts and plan."""
+    inputs = {}
+    for rel in (SPEC_REL, TRANSFER_REL):
+        path = Path(root) / rel
+        if path.is_file():
+            inputs[rel] = _file_sha_norm(path)
+    for seg in transfer.get("segments") or []:
+        pf = seg.get("prompt_file") if isinstance(seg, dict) else None
+        if isinstance(pf, str) and pf:
+            path = Path(root) / pf
+            if path.is_file() and pf not in inputs:
+                inputs[pf] = _file_sha_norm(path)
+    return {
+        "schema_version": "source-plan-lock/v1",
+        "inputs": inputs,
+        "execution_plan_sha256": _json_sha(plan),
+        "shot_spec_sha256": inputs.get(SPEC_REL),
+        "transfer_plan_sha256": inputs.get(TRANSFER_REL),
+    }
+
+
+def compile_project(root: Path, transfer: dict | None = None, *, write: bool = False) -> dict:
+    """Validate and optionally write task/execution-plan.json + source-plan-lock.json."""
+    root = Path(root)
+    spec, issues = load_shot_spec(root)
+    if spec is None:
+        return {"ok": False, "issues": [{"code": "E_SHOT_SPEC_MISSING", "reason": f"未找到 {SPEC_REL}"}], "written": []}
+    if issues:
+        return {"ok": False, "issues": issues, "written": []}
+    if transfer is None:
+        tp = root / TRANSFER_REL
+        if not tp.is_file():
+            return {"ok": False, "issues": [{"code": "E_TRANSFER_MISSING", "path": TRANSFER_REL, "reason": "未找到 transfer-plan.json"}], "written": []}
+        transfer = _load_json(tp)
+    issues = transfer_issues(spec, transfer)
+    if issues:
+        return {"ok": False, "issues": issues, "written": []}
+    plan = compile_execution_plan(spec, transfer)
+    lock = build_lock(root, spec, transfer, plan)
+    written = []
+    result = {"ok": True, "issues": [], "written": written,
+              "plan": plan, "lock": lock}
+    if write:
+        for rel, doc in ((PLAN_REL, plan), (LOCK_REL, lock)):
+            path = root / rel
+            new_text = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+            old_text = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
+            if old_text != new_text:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(new_text, encoding="utf-8")
+                written.append(rel)
+    return result
+
+
+def lock_issues(root: Path, spec: dict | None = None, transfer: dict | None = None) -> list[dict]:
+    """Detect stale or missing execution plan lock when a shot-spec project has one."""
+    root = Path(root)
+    lock_path = root / LOCK_REL
+    if spec is None:
+        spec, spec_errs = load_shot_spec(root)
+        if spec is None or spec_errs:
+            return []
+    if transfer is None:
+        tp = root / TRANSFER_REL
+        if tp.is_file():
+            try:
+                transfer = _load_json(tp)
+            except (OSError, ValueError):
+                return []
+    if transfer is None or transfer_issues(spec, transfer):
+        return []
+    if not lock_path.is_file():
+        return [_issue("E_SOURCE_PLAN_LOCK_MISSING",
+                       "缺少 task/source-plan-lock.json；运行 python tools/source_timeline.py compile --project <工程> --write",
+                       path=LOCK_REL)]
+    try:
+        lock = _load_json(lock_path)
+    except (OSError, ValueError) as exc:
+        return [_issue("E_SOURCE_PLAN_LOCK_UNREADABLE", f"无法读取 {LOCK_REL}: {exc}", path=LOCK_REL)]
+    plan = compile_execution_plan(spec, transfer)
+    expected = build_lock(root, spec, transfer, plan)
+    issues = []
+    if lock.get("execution_plan_sha256") != expected["execution_plan_sha256"]:
+        issues.append(_issue("E_EXECUTION_PLAN_STALE",
+                             "task/execution-plan.json 与当前 shot-spec/transfer-plan 不一致（旧编排已失效）",
+                             path=PLAN_REL))
+    if lock.get("inputs") != expected["inputs"]:
+        changed = sorted(set(expected["inputs"]) ^ set(lock.get("inputs") or {})
+                         | {k for k in expected["inputs"]
+                            if k in (lock.get("inputs") or {}) and expected["inputs"][k] != (lock.get("inputs") or {})[k]})
+        issues.append(_issue("E_SOURCE_PLAN_STALE",
+                             f"源计划锁定输入已变化，旧产物与旧提示词不得复用：{', '.join(changed[:8])}",
+                             path=LOCK_REL, changed=changed))
+    plan_path = root / PLAN_REL
+    if plan_path.is_file():
+        try:
+            on_disk = _load_json(plan_path)
+        except (OSError, ValueError):
+            on_disk = None
+        if on_disk != plan:
+            issues.append(_issue("E_EXECUTION_PLAN_STALE",
+                                 "task/execution-plan.json 内容与当前源镜头表/transfer-plan 不一致，请重新 compile",
+                                 path=PLAN_REL))
+    else:
+        issues.append(_issue("E_EXECUTION_PLAN_MISSING", "缺少 task/execution-plan.json，请运行 compile", path=PLAN_REL))
+    return issues
+
+
 def load_shot_spec(root: Path) -> tuple[dict | None, list[dict]]:
     path = Path(root) / SPEC_REL
     if not path.is_file():
@@ -349,24 +660,36 @@ def coverage_report(spec: dict, transfer: dict) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="校验源镜头时间轴与执行分段（shot-spec/v1）")
-    ap.add_argument("action", choices=["check", "coverage"])
+    ap.add_argument("action", choices=["check", "coverage", "compile"])
     ap.add_argument("--project", type=Path, required=True)
+    ap.add_argument("--write", action="store_true", help="compile 时写入 task/execution-plan.json 与 source-plan-lock.json")
     args = ap.parse_args(argv)
     try:
         root = args.project.resolve()
+        if args.action == "compile":
+            report = compile_project(root, write=args.write)
+            if report.get("ok") and args.write:
+                report["written"] = report.get("written", [])
+            print(json.dumps({k: v for k, v in report.items() if k not in ("plan", "lock")} |
+                             ({"total_duration": report["plan"].get("total_duration"),
+                               "job_count": len(report["plan"].get("jobs") or [])} if report.get("ok") else {}),
+                             ensure_ascii=False, indent=2))
+            return 0 if report.get("ok") else 2
         spec, issues = load_shot_spec(root)
         if spec is None:
             print(json.dumps({"ok": False, "issues": [{"code": "E_SHOT_SPEC_MISSING",
                                                         "reason": f"未找到 {SPEC_REL}"}]}, ensure_ascii=False, indent=2))
             return 1
         if not issues:
-            tp = root / "master/transfer-plan.json"
+            tp = root / TRANSFER_REL
             transfer = _load_json(tp) if tp.is_file() else None
             if transfer is not None:
                 issues = transfer_issues(spec, transfer)
             if args.action == "coverage" and transfer is not None:
                 print(json.dumps(coverage_report(spec, transfer), ensure_ascii=False, indent=2))
                 return 0 if not issues else 2
+            if not issues and (root / LOCK_REL).is_file():
+                issues = lock_issues(root, spec, transfer)
         print(json.dumps({"ok": not issues, "issues": issues}, ensure_ascii=False, indent=2))
         return 0 if not issues else 2
     except (OSError, ValueError, KeyError, TypeError) as exc:
