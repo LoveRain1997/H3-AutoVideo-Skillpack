@@ -249,6 +249,30 @@ class SourceTimelineTests(unittest.TestCase):
         self.assertIn("E_CONTINUATION_INCOMPATIBLE",
                       [i["code"] for i in st.transfer_issues(spec, tela)])
 
+    def test_transfer_derivation_maps_continuation_into_scene_contract(self):
+        spec = dict(self.spec, sources=self.spec["sources"][:1])
+        self.write(spec)
+        seg1 = _seg("SEG01", "V01", 0.0, 6.5, "chain",
+                    continuation={"mechanism": "addguide_chain", "handoff_frames": 22})
+        seg2 = _seg("SEG02", "V01", 6.5, 15.5, "chain",
+                    continuation={"mechanism": "addguide_chain", "handoff_frames": 22})
+        seg3 = _seg("SEG03", "V01", 15.5, 20.167, "chain")
+        segs = [seg1, seg2, seg3]
+        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer(segs)), encoding="utf-8")
+        import gen_build_config as gbc
+        doc, _fact = gbc.derive_transfer_segments(self.root, self.root / "master/transfer-plan.json")
+        rows = {r["id"]: r for r in doc["segments"]}
+        self.assertEqual(rows["SEG01"]["shot_id"], "V01-SH01")
+        self.assertEqual(rows["SEG02"]["shot_id"], "V01-SH01")
+        self.assertNotIn("generation_preference", rows["SEG01"]["continuity_contract"])
+        self.assertEqual(rows["SEG02"]["continuity_contract"]["generation_preference"], "addguide_chain")
+        self.assertEqual(rows["SEG02"]["continuity_contract"]["handoff_frames"], 22)
+        cfg = {"scenes": {}}
+        gbc.apply_segment_overrides(cfg, doc["segments"], "segment_plan", derived={})
+        self.assertEqual(cfg["scenes"]["overrides"]["SEG02"]["shot_id"], "V01-SH01")
+        self.assertEqual(cfg["scenes"]["overrides"]["SEG02"]["continuity_contract"]["generation_preference"],
+                         "addguide_chain")
+
     def test_motion_phrases_split_body_displacement_camera_and_project_to_jobs(self):
         shot = self.spec["sources"][0]["shots"][0]
         shot["motion_phrases"] = [

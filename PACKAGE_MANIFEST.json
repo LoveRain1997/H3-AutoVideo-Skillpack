@@ -1497,8 +1497,8 @@
     },
     {
       "path": "schemas/reference-map.schema.json",
-      "bytes": 22653,
-      "sha256": "d9dbf6e013b11b94a40d932cd616283f84d9ac1bd8515f8435b6de235d456c38"
+      "bytes": 23292,
+      "sha256": "2114ecbbbbb93cf4119c35d853c8e82eda01bf420c32f0018b3199724b21775f"
     },
     {
       "path": "schemas/reference-resolution.schema.json",
@@ -2067,8 +2067,8 @@
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
-      "bytes": 19201,
-      "sha256": "b3fb21ee2445378ddd41abbea784937bd2c8d2d5d6e180f6c9b9ec7469f38dd8"
+      "bytes": 19559,
+      "sha256": "2c0c3ee7d76c6fce90fe8b9dcf3a0747a365a01849bc7b83d4c8ea684e398fd0"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",
@@ -2102,8 +2102,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 260206,
-      "sha256": "33bf319b2facbff839828855695a2fa14d4f8b5bc0e50ec0fc4779d507bdc0e1"
+      "bytes": 261460,
+      "sha256": "9c25d7299b13a48be7cc8dccb7670944ca05cce18fe06f9d693875e29f2c12b1"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2552,8 +2552,8 @@
     },
     {
       "path": "tests/test_source_timeline.py",
-      "bytes": 17034,
-      "sha256": "09534802d546cec06ea878bfa4aa50a6f938e3b6d312c24bf9525387e3aba771"
+      "bytes": 18647,
+      "sha256": "4d1524073e59f60b4fe3d81a7327e59531b3885d509529489b99429feaeba80b"
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
@@ -2952,8 +2952,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 95038,
-      "sha256": "b79a510fa099f340a116193551c766374a474900e591d04cd88162f8c0fab68f"
+      "bytes": 97015,
+      "sha256": "83d7fbab6b6e2d865f7ed21da2552b5fc6bd551ae4ed6a518fb10de93c1bd563"
     },
     {
       "path": "tools/gen_image.py",

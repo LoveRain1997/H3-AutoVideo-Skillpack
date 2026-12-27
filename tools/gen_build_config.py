@@ -725,6 +725,7 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
     raw_segments = doc.get("segments")
     if not isinstance(raw_segments, list) or not raw_segments:
         raise GenError("master/transfer-plan.json 缺少 segments")
+    shot_spec = None
     if (root / "task/shot-spec.json").is_file():
         import source_timeline
         spec_issues = source_timeline.validate_project(root, doc)
@@ -732,6 +733,7 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
             first = spec_issues[0]
             raise GenError(f"shot-spec 校验失败 [{first.get('code')}]: {first.get('reason')}"
                            + (f"（共 {len(spec_issues)} 项）" if len(spec_issues) > 1 else ""))
+        shot_spec, _ = source_timeline.load_shot_spec(root)
     policy, _, _ = motion_policy_payload(root)
     manifest, _ = _load_manifest(root)
     guide_path = None
@@ -784,6 +786,29 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
         for key in ("continuity_anchor", "claim", "status", "generation_strategy", "action_previsualization"):
             if key in item:
                 seg[key] = copy.deepcopy(item[key])
+        if shot_spec is not None:
+            import source_timeline
+            src = next((s for s in shot_spec.get("sources") or []
+                        if isinstance(s, dict) and s.get("source_id") == item.get("source")), None)
+            overlaps = source_timeline._overlaps(src.get("shots") or [], float(start), float(end)) if src else []
+            if len(overlaps) == 1:
+                seg["shot_id"] = overlaps[0].get("shot_id")
+            prev_item = raw_segments[i - 2] if i >= 2 and isinstance(raw_segments[i - 2], dict) else None
+            is_continuous = bool(overlaps) and overlaps[0].get("kind") == "continuous_take"
+            prev_cont = None
+            if (prev_item and prev_item.get("source") == item.get("source")
+                    and abs(float(prev_item.get("end", 0)) - float(start)) <= source_timeline.TOL):
+                prev_gs = prev_item.get("generation_strategy") or {}
+                prev_cont = prev_gs.get("continuation") if isinstance(prev_gs, dict) else None
+            if is_continuous:
+                contract = {"visual_continuity": "uninterrupted", "shot_type": "continuous_take"}
+                if isinstance(prev_cont, dict):
+                    mech = str(prev_cont.get("mechanism") or "")
+                    if mech in ("addguide_chain", "windowed_long_video"):
+                        contract["generation_preference"] = mech
+                    if mech == "addguide_chain" and prev_cont.get("handoff_frames"):
+                        contract["handoff_frames"] = prev_cont.get("handoff_frames")
+                seg["continuity_contract"] = contract
         if source_video:
             seg["video_ref"] = source_video
         segments.append(seg)
@@ -1499,7 +1524,8 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str, *,
         owned[sid] = {"audio_file": old}
     for sid, fields in owned.items():
         slot = dict(overrides.get(sid) or {})
-        for key in ("audio_file", "audio_driver_file", "voice_references", "ref_files", "video_ref", "source_start"):
+        for key in ("audio_file", "audio_driver_file", "voice_references", "ref_files", "video_ref", "source_start",
+                    "shot_id", "continuity_contract"):
             if key in fields and key in slot and slot[key] == fields[key]:
                 del slot[key]
         if slot:
@@ -1522,6 +1548,10 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str, *,
             patch["voice_references"] = copy.deepcopy(item["voice_references"])
         if item.get("source_start") is not None:
             patch["source_start"] = item["source_start"]
+        if item.get("shot_id"):
+            patch["shot_id"] = item["shot_id"]
+        if isinstance(item.get("continuity_contract"), dict):
+            patch["continuity_contract"] = copy.deepcopy(item["continuity_contract"])
         if not patch:
             continue
         slot = dict(overrides.get(sid) or {})
