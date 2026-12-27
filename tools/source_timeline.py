@@ -375,6 +375,29 @@ def _file_sha_norm(path: Path) -> str:
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
+def prompt_file_issues(root: Path, transfer: dict) -> list[dict]:
+    """Every execution segment must bind an existing, non-empty prompt file."""
+    issues = []
+    root = Path(root)
+    for seg in transfer.get("segments") or []:
+        if not isinstance(seg, dict):
+            continue
+        seg_id = seg.get("id")
+        pf = seg.get("prompt_file")
+        if not isinstance(pf, str) or not pf.strip():
+            issues.append(_issue("E_JOB_PROMPT_MISSING", f"{seg_id}: 缺少 prompt_file 绑定",
+                                 path=TRANSFER_REL, segment=seg_id))
+            continue
+        path = root / pf
+        if not path.is_file():
+            issues.append(_issue("E_JOB_PROMPT_MISSING", f"{seg_id}: 找不到提示词文件 {pf}",
+                                 path=pf, segment=seg_id))
+        elif not path.read_text(encoding="utf-8-sig", errors="replace").strip():
+            issues.append(_issue("E_JOB_PROMPT_EMPTY", f"{seg_id}: 提示词文件为空 {pf}",
+                                 path=pf, segment=seg_id))
+    return issues
+
+
 def _derive_materials(root: Path | None, job_id: str) -> list[dict]:
     """Derive per-Job reference materials from task/reference-map.json."""
     if root is None:
@@ -443,6 +466,9 @@ def compile_execution_plan(spec: dict, transfer: dict, root: Path | None = None)
             "timeline_start": _r(timeline_cursor),
             "timeline_end": _r(timeline_cursor + sec),
             "prompt_file": seg.get("prompt_file"),
+            "prompt_sha256": (_file_sha_norm(Path(root) / seg["prompt_file"])
+                              if root is not None and isinstance(seg.get("prompt_file"), str)
+                              and (Path(root) / seg["prompt_file"]).is_file() else None),
             "generation_strategy": seg.get("generation_strategy"),
             "materials": _derive_materials(root, str(seg.get("id"))),
         }
@@ -622,6 +648,8 @@ def compile_project(root: Path, transfer: dict | None = None, *, write: bool = F
             return {"ok": False, "issues": [{"code": "E_TRANSFER_MISSING", "path": TRANSFER_REL, "reason": "未找到 transfer-plan.json"}], "written": []}
         transfer = _load_json(tp)
     issues = transfer_issues(spec, transfer)
+    if not issues:
+        issues = prompt_file_issues(root, transfer)
     if issues:
         return {"ok": False, "issues": issues, "written": []}
     plan = compile_execution_plan(spec, transfer, root=root)

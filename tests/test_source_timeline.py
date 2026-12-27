@@ -208,6 +208,24 @@ class SourceTimelineTests(unittest.TestCase):
         self.assertTrue(st.compile_project(self.root, write=True)["ok"])
         self.assertEqual(st.lock_issues(self.root), [])
 
+    def test_compile_requires_bound_nonempty_prompt_and_records_hash(self):
+        self.spec["sources"] = self.spec["sources"][:1]
+        self.write()
+        seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
+        seg["prompt_file"] = "prompts/seg01.md"
+        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg])), encoding="utf-8")
+        report = st.compile_project(self.root, write=False)
+        self.assertFalse(report["ok"])
+        self.assertIn("E_JOB_PROMPT_MISSING", [i["code"] for i in report["issues"]])
+        (self.root / "prompts").mkdir()
+        (self.root / "prompts/seg01.md").write_text("  \n", encoding="utf-8")
+        report = st.compile_project(self.root, write=False)
+        self.assertIn("E_JOB_PROMPT_EMPTY", [i["code"] for i in report["issues"]])
+        (self.root / "prompts/seg01.md").write_text("## H3 BODY\nshot content\n", encoding="utf-8")
+        report = st.compile_project(self.root, write=False)
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(len(report["plan"]["jobs"][0]["prompt_sha256"]), 64)
+
     def test_motion_phrases_split_body_displacement_camera_and_project_to_jobs(self):
         shot = self.spec["sources"][0]["shots"][0]
         shot["motion_phrases"] = [
