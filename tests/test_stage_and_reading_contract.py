@@ -21,6 +21,7 @@ class StageTransactionTests(unittest.TestCase):
                 head = short["agent_head"]
                 self.assertNotIn("instruction", head)
                 self.assertTrue(head["required_outputs"])
+                self.assertEqual("dance_job" in head["commands"], route == "dance")
                 if route == "galgame":
                     self.assertEqual(head["director"], "galgame-director")
                     self.assertIn("--skill galgame-director", head["commands"]["reading_plan"])
@@ -168,11 +169,56 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(result["stop_reason"], "NEEDS_CREATIVE_DESIGN")
             task = result["task"]
             self.assertTrue(task["objective"])
+            import review_coverage
+            self.assertEqual(task["creative_exploration"]["questions"],
+                             list(review_coverage.dance_questions().values()))
+            self.assertIn("knowledge context", task["commands"]["dance_job"])
+            chapters = task["creative_exploration"]["practice"]
+            self.assertEqual(len(chapters), 2)
+            for chapter in chapters:
+                self.assertTrue(chapter["text"].startswith(chapter["locator"]))
             self.assertNotIn("stage_context", task)
             self.assertIn("--section sources", task["commands"]["sources"])
             self.assertFalse((root / "task/reading-receipt.json").exists())
             self.assertTrue(task["required_outputs"])
             self.assertIn("commands", task)
+
+    def test_dance_job_command_uses_inherited_slots_without_loading_unbound_lineart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root/"project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
+            segments = [{"id": f"SEG0{i}", "shots": [{"id": f"S{i}", "motion_refs": ["M"]}]}
+                        for i in range(1, 4)]
+            write_json(root/"task/storyboard.json", {"segments": segments})
+            write_json(root/"task/dance-composition.json", {"segments": [
+                {"id": s["id"], "motions": [{"id": "M"}]} for s in segments]})
+            write_json(root/"assets/manifest.json", {"assets": [
+                {"kind": "storyboard_lineart", "asset_id": "REF"}]})
+            (root/"assets/sketch.png").write_bytes(b"fixture without image content")
+            write_json(root/"task/reference-map.json", {
+                "assets": [{"asset_id": "REF", "label": "REF", "role": "camera_composition",
+                            "source": "assets/sketch.png", "scope": "SEG01"}],
+                "per_segment": {"SEG01": {"inherit_from": None, "add": ["REF"]},
+                                "SEG03": {"inherit_from": None}}})
+            def snapshot():
+                return {p: p.stat().st_mtime_ns for p in root.rglob("*") if p.is_file()}
+            before = snapshot()
+            cmd = [sys.executable, "-B", "-X", "utf8", str(REPO/"scripts/h3av.py"),
+                   "knowledge", "context", "--project", str(root), "--job"]
+            inherited = json.loads(subprocess.check_output([*cmd, "SEG02"]))
+            slots = inherited["job"]["design"]["reference_preview"]
+            self.assertEqual(slots[0]["asset_id"], "REF")
+            self.assertNotIn("source", slots[0])
+            import review_coverage
+            review = review_coverage._design_slices(root, "dance", ["prompts/seg02.md"], ["prompts/seg02.md"])
+            self.assertEqual(review["prompts/seg02.md"]["reference_preview"], slots)
+            self.assertIn("body-pose reference", inherited["lineart"]["text"])
+            self.assertNotIn("lineart", json.loads(subprocess.check_output([*cmd, "SEG03"])))
+            for args in (["UNKNOWN"], ["SEG01", "--route", "drama"], ["SEG01", "--shot", "S1"]):
+                result = subprocess.run(cmd + args, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn(b"Traceback", result.stderr)
+            self.assertEqual(snapshot(), before)
 
     def test_mechanical_design_failure_is_internal_error_not_creative_decision(self):
         import project_cli

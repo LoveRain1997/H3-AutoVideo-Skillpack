@@ -2912,8 +2912,9 @@ def _next_payload(doc, section, brief):
         "focus_sources": [x["path"] for x in doc.get("focus_sources", [])],
         "incomplete_sources": context.get("incomplete_sources", []),
         "creative_exploration": ((doc.get("knowledge_navigation") or {}).get("creative_exploration")
-                                 if doc.get("stage") == "design" else None),
-        "commands": {k: commands[k] for k in ("reading_plan", "knowledge_browse", "check", "recheck")
+                                 if doc.get("stage") in ("design", "prompts") else None),
+        "commands": {k: commands[k] for k in ("reading_plan", "knowledge_browse", "dance_job", "drama_job",
+                                             "segment_context", "scene_context", "capabilities", "check", "recheck")
                      if k in commands},
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),
@@ -3225,6 +3226,16 @@ def _advance_task_context(doc, details=False):
             "auto_mechanics", "storyboard", "audio_direction", "performance_audio",
             "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations")
     task = {k: doc[k] for k in keys if doc.get(k)}
+    if (doc.get("knowledge_navigation") or {}).get("creative_exploration"):
+        import knowledge_architecture as ka
+        creative = dict(doc["knowledge_navigation"]["creative_exploration"])
+        if doc.get("stage") != "design":
+            creative.pop("practice", None)
+        if creative.get("practice"):
+            creative["practice"] = [ka.chapter_source(source, include_text=True)
+                                    for source in creative["practice"]]
+        if creative:
+            task["creative_exploration"] = creative
     for key, source in (("current_sources", "materials"), ("focus_sources", "focus_sources")):
         task[key] = [item["path"] for item in doc.get(source, [])]
     if doc.get("materials"):
@@ -3235,11 +3246,21 @@ def _advance_task_context(doc, details=False):
                 task[key] = doc[key]
     elif "drama_direction" in doc:
         guidance = doc["drama_direction"]
+        # Keep specialised chapters scoped to the declared action requirements.
+        requested = {r["id"] for r in guidance.get("action_requirements", [])}
+        if doc.get("stage") == "prompts":
+            requested.clear()  # Job contexts carry the local checklist
         task["drama_direction"] = {
             "decisions": guidance.get("decisions", []),
             "chapters": {eid: [c["path"], c["locator"]] for eid, c in guidance.get("chapters", {}).items()},
             "query": doc["next_query"] + " --section capabilities",
-            **{k: guidance[k] for k in ("status", "reason") if k in guidance}}
+            **({"practice": {eid: c["text"] for eid, c in guidance.get("chapters", {}).items()
+                             if eid.startswith("L1.") and eid != "L1.drama_directing"}}
+               if doc.get("stage") == "design" else {}),
+            **({"excerpts": {eid: c["text"] for eid, c in guidance.get("chapters", {}).items()
+                             if eid in requested}} if requested else {}),
+            **{k: guidance[k] for k in ("status", "reason", "intake", "requirement_kinds",
+                                       "action_requirements") if k in guidance}}
     return task
 
 
@@ -3567,6 +3588,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         skill = reading.route_director(route)
         plan = reading.standalone_plan(skill, route=route)
         plan.update(stage=stage, platform={"engine": "not_applicable"})
+        if stage in ("design", "prompts"):
+            plan["knowledge_navigation"] = reading.knowledge_browse(route, stage, root=project)
     else:
         plan = reading.reading_plan(project, route, "preflight" if stage == "final" else stage, scope)
     doc["platform"] = plan["platform"]
@@ -3612,8 +3635,22 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             doc["drama_direction"] = {"status": "NOT_READY", "reason": str(exc)[:240]}
     if plan.get("knowledge_navigation"):
+        if not metadata_only:
+            doc["commands"]["capabilities"] = doc["next_query"] + " --section capabilities"
+            context = f'{command} knowledge context --project {qproject}'
+            if route == "drama":
+                doc["commands"]["drama_job"] = context + ' --job "<JOB>"'
+            elif route == "motion_transfer":
+                doc["commands"]["segment_context"] = context + ' --shot "<SEGMENT_ID>"'
+            elif route == "galgame":
+                doc["commands"]["scene_context"] = context + ' --shot "<SCENE_ID>"'
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
+        if route == "dance" and not metadata_only and "creative_exploration" in plan["knowledge_navigation"]:
+            job_ids = (doc.get("director_map") or {}).get("job_ids")
+            if job_ids:
+                doc["knowledge_navigation"]["creative_exploration"]["job_ids"] = job_ids
+            doc["commands"]["dance_job"] = f'{command} knowledge context --project {qproject} --job "<JOB>"'
     if ((include_full or section == "capabilities") and (not write or details) and stage in ("design", "prompts", "capability")
             and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION")
             and not metadata_only):

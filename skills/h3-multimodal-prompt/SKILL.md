@@ -5,6 +5,8 @@ description: Write or compile H3 prompts from the complete dance, drama or motio
 
 # H3 多模态提示词
 
+舞蹈逐 Job 先取 `knowledge context --project P --job <JOB>`。对照 `job.design` 的身体动力、镜头和参考槽，按 `performance_audio` 区分原唱与出镜演唱。拆段看 `shot_windows` 的局部时间，延续同一动作；有 `lineart` 时用其原文。未解决的权责冲突回母稿。
+
 短剧逐 Job 先读上下文的 `direction_scope`。用 axis_definition 和 adjacent_frames 对齐前后镜，same_shot 接续进行中的动作。guidance 只用于导演判断，按当前局部时窗把表演、机位和特效因果写成可见结果，不抄技法原文、不把邻镜动作提前演出。设计冲突退回母稿。
 
 ## 阶段执行卡
@@ -38,18 +40,17 @@ non_diegetic_music:
 
 - 不混用字段族；准确使用 `<Picture 1>`、`<Video 1>`、`<Audio 1>`、`<Subject 1>`，只引用实际绑定槽位。Subject 一人一号，定义用冒号或 is / supplies，不用等号。参考权威以实际 reference-map 及解析为准，身份/服装/场景默认简洁绑定、不擅自修改。**脸部零文字描写**：无论有无竞争参考、无论景别，脸只写作引用目标参考图（如 `the face shown in <Picture 1>`），不写五官、脸型/骨相、肤色/肤质、眉眼睫/鼻/唇/颧骨/下颌线，也不把表情或光效落到这些面部部位；表情与表演用视线方向、头部朝向、呼吸与停顿、手部/身体动作、重心与节奏表达。人物锚定只用非五官特征（发型发色、发饰耳饰、服装结构与配色、配饰、体型轮廓、道具/特效）：存在 `<Video N>` 等竞争参考、或特写/鱼眼/剪影/黑底等高风险镜头出现身份竞争时，可对这些非五官特征写简短正向锚点引导模型，不编造图中不可见特征、不把源外观负面词当主要控制、不扩成每段固定模板；若持续串身份，先删除任何脸部描写并核对锚点，再调整参考或镜头策略，而不是无限堆字。
 - 普通 Picture 是软参考，原生 first_frame/last_frame 按真实 frame_conditions；不要把普通图写成硬首帧。普通段间图像继承与真实连续生成链分开。
-- **专业分镜线稿的 H3 识别**：当输入是黑白 storyboard line art 时，按官方 Full-Reference 语义把实际绑定的 <Picture N> 明确声明为 storyboard/shot-planning reference，并逐一写清映射到哪些 [Shot N]、提供哪些规划信息（panel 顺序、景别、视点、主体位置、屏幕方向、blocking、摄影机运动箭头）。多格按“从左到右、从上到下”解释，编号必须与实际图片顺序一致。明确它不是目标视频的实际首帧/尾帧，不是身份、服装或场景权威，不是精确时间码关键帧；正文仍按 Shot 时间轴描述真实动作过程。除非用户明确要求线稿成片，否则声明目标输出为项目指定的最终介质（例如 live-action cinematic footage），只吸收线稿的导演规划信息，不复刻铅笔线、纸纹、分格边框、白边、箭头、编号、文字注释或整张分镜版式。不要写“模型会逐格复现”。
-  示例措辞（Picture 编号和 Shot 映射必须替换为实际绑定，不得照抄示例编号）：
-
-  ```text
-  <Picture 3> is a black-and-white professional storyboard line-art reference for [Shot 1] and [Shot 2]. Read its panels from left to right and top to bottom. It defines the planned shot order, framing, camera viewpoint, subject placement, screen direction and blocking. Solid arrows indicate subject movement; dashed arrows indicate camera movement.
-  ```
-
-  后续 Shot 正文继续使用正常 H3 时间轴，写清每镜实际动作、状态变化和摄影过程。官方依据：[MiniMax H3 Full-Reference Mode Guide](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md) §2.2 允许 Picture 作为 storyboard/shot-planning reference，并要求说明映射的 Shot 与提供的规划信息；§2.3 将 Video 用于源视频剪辑、运镜、节奏和时间结构。**官方文档没有承诺专门的线稿识别保证**，因此线稿可读性和提示词遵循程度仍需用真实 H3 对照实验验证。
+- **专业分镜线稿的 H3 识别（固定写法，不得自由改写）**：当输入是黑白 storyboard line art 时，固定把它声明为 **`storyboard and body-pose reference only`（分镜与静态身体姿势参考）**，不得只写 `CAMERA AND STAGING DIAGRAM`、`planning-only`、`camera_composition reference` 或其它自拟简称。完整固定模板以 `skills/storyboard-lineart/SKILL.md`「H3 线稿提示词固定写法」为准，每 Job 必须写齐第 1–4 块，冲突时加第 5 块：
+  1. `subject_definitions` 固定英文原句（只替换 Picture 号）：`<Picture N> is a black-and-white storyboard and body-pose reference only: use it ONLY for framing, camera position, subject placement, blocking and body pose. <Picture N> is not an authority for identity, face, hair, costume, fabric, colors, footwear, scene, materials or lighting.`
+  2. 映射句：`It maps to [Shot 1] only.`；多格/多镜用 `Read its panels from left to right and top to bottom; it maps to [Shot 1] and [Shot 2].` 编号必须与实际图片顺序一致。
+  3. `retention_analysis` 固定块：`The storyboard and body-pose reference is a soft reference for framing, viewpoint, subject placement, blocking and body pose only, never for identity, costume, footwear, props or scene. Do not inherit its black-and-white pencil or ink drawing style, paper texture, panel borders, arrows, numbers, annotations, hair, face, body identity, costume, scene materials or lighting.`
+  4. 每个 `[Shot N]` 的时间锚点后、动作句前固定写：`<Picture N> is the storyboard and pose reference for this shot only, for framing and body pose only, never for shoes or costume.`
+  5. 若线稿与身份/服装/鞋履/道具/场景权威冲突，在 `subject_definitions` 写固定覆盖句：`[Dimension] comes exclusively from <Picture X>: [正向权威描述]. Ignore the [线稿中的错误画法] drawn in <Picture N>; never render [错误替代项].` 并在每个受影响的 `[Shot N]` 动作句后重复一次正向权威细节，不能只写一次泛泛的“以图X为准”。
+  - 正文仍按 Shot 时间轴描述真实动作过程，线稿的静态姿势不等于动作时间、速度、表情或道具状态；除非用户明确要求线稿成片，否则声明目标输出为项目指定的最终介质（例如 live-action cinematic footage），不复刻铅笔线、纸纹、分格边框、白边、箭头、编号、文字注释或整张分镜版式。不要写“模型会逐格复现”。官方依据：[MiniMax H3 Full-Reference Mode Guide](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md) §2.2 允许 Picture 作为 storyboard/shot-planning reference，并要求说明映射的 Shot 与提供的规划信息；§2.3 将 Video 用于源视频剪辑、运镜、节奏和时间结构。**官方文档没有承诺专门的线稿识别保证**，因此线稿可读性和提示词遵循程度仍需用真实 H3 对照实验验证。
 - **翻拍与动作迁移的提示词分工**：翻拍要改动作、表演、分镜、摄影或剪辑时，按本节逐镜创作规范写目标作品——每镜 `At MM:SS.mmm` 下写清动作、表演（不写五官/面部描写）、机位、切镜与修改意图，不写「100% 复现原动作、禁止增删」；`<Video N>` 只在该镜实际绑定视频参考时出现，选择提示词重建或关键帧重绘的镜头不默认绑定源视频。动作迁移（原动作、镜头、剪辑不改，只换人物、背景或风格）改用 `video-reverse` 的 §6B 固定模板，不要求逐镜重写动作时间轴。
-- **翻拍线稿与源视频分工**：由源视频抽帧转换的线稿只作为对应镜头的规划/构图摘要；只有该镜实际绑定并选择直接视频参考时，源视频才用 `<Video N>` 提供经授权的时间结构、剪辑节奏和摄影运动；需要具体画面锚点时另用原始未线稿化 `<Picture N>`，并准确声明它是首帧/关键帧/尾帧还是普通参考。需要重建目标身份下的实际画面时，可用目标人物重绘关键帧；它与线稿分工不同，按引擎真实能力作为普通 Picture/原生首尾帧等输入，不是自动硬首帧或身份权威，也不强求每镜生成。不可把线稿化抽帧伪装成原始视频，也不可仅凭单张抽帧声称掌握运镜。
+- **翻拍线稿与源视频分工**：由源视频抽帧转换的线稿只作为对应镜头的分镜构图与静态身体姿势摘要；只有该镜实际绑定并选择直接视频参考时，源视频才用 `<Video N>` 提供经授权的时间结构、剪辑节奏和摄影运动；需要具体画面锚点时另用原始未线稿化 `<Picture N>`，并准确声明它是首帧/关键帧/尾帧还是普通参考。需要重建目标身份下的实际画面时，可用目标人物重绘关键帧；它与线稿分工不同，按引擎真实能力作为普通 Picture/原生首尾帧等输入，不是自动硬首帧或身份权威，也不强求每镜生成。不可把线稿化抽帧伪装成原始视频，也不可仅凭单张抽帧声称掌握运镜。
 - 动作分镜参考（`action_storyboard`，按当前参考映射实际编译出的 `<Picture N>` 写，不写死图号）：写明它是有序动作规划参考——面板从左到右、从上到下读作同一动作链的连续时刻；只用于身体力学、战斗间距、兵器/部件轨迹、接触关系与受击/反作用姿态；重复出现的人物是同一主体在不同时刻，不是新角色；不复制宫格布局、分格、静态姿势或重复兵器；单张关键接触图不是另一把武器或另一个角色；每个动作发生时刻由本段正文时间轴决定。它是软参考，不是硬首帧，也不是身份/服装/场景权威；不要把“已传入动作宫格”写成“模型会逐格复现”。
-- 专业分镜线稿（`storyboard_lineart`，按当前参考映射实际编译出的 `<Picture N>` 写，不写死图号）：它是该 Shot 的 `camera_composition` 镜头/站位控制软参考；`subject_definitions` 与 `retention_analysis` 写清它是该 Shot 的 CAMERA AND STAGING DIAGRAM，只保留摄影机位置/高度/距离、镜头透视、景别、人物站位/层次与前景遮挡；明确丢弃黑白铅笔/墨线画风、纸张、分格、文字标注与运动箭头，不继承线稿的人物外观、服装、场景材质、灯光或道具外观。每个 `[Shot N]` 在正确 `At MM:SS.mmm` 后引用对应线稿 Picture 并声明“for this shot only”，线稿定格的动作、表情、道具状态与文字/权威参考不同时以文字和权威参考为准。线稿按 `shot_id` 映射到实际 Picture 号，不得把同一张线稿错配给别的 Shot，也不得把线稿写成关键帧、首尾帧、身份或画风权威。
+- 专业分镜线稿（`storyboard_lineart`，按当前参考映射实际编译出的 `<Picture N>` 写，不写死图号）：在 `reference-map.json` 里仍登记为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]` 的普通 Picture 软参考；不得登记为 `pose_structure`、不得进入 `pose_reference_shots` 或首尾帧。提示词层必须严格按上一条固定模板声明为 `storyboard and body-pose reference only`，完整写清只取构图/机位/站位/单帧姿势，身份/脸部/发型/服装/鞋履/道具/场景/材质/灯光归其它权威；线稿画错鞋服等内容时按固定覆盖句逐镜显式压权，不得把错误画法留成可选风格。线稿按 `shot_id` 映射到实际 Picture 号，不得把同一张线稿错配给别的 Shot。
 - 武打、特效与特摄正文：`build_drama_job_context` 会把 Scene 的 `combat_events`/`vfx_events` 按 Job 窗口切片成 Job 本地时间；正文按该派生时间轴写清每一镜的攻防接触点、受力反馈、结果，以及特效的来源、层次、附着对象、遮挡与衰减。兵器/关键实体数量与持有手每镜守恒（参考图或动作宫格不授予额外武器）；机甲/机体写清部件与损伤延续。世界规则按导演已声明的执行（轻功/魔导/机甲惯性/特摄爆炸），不套默认物理。武打正文按导演分好的单镜主任务写速度反差与命中停顿：开场已在动作中，接触瞬间写可观察的短暂凝滞与受力，再卸力或借力进入下一拍；不要用 smoothly、calmly、缓缓、慢慢等词抹平爆发，不在动作正文复述服化道，不把多组完整攻防挤成一镜等速过程。丰富度来自每拍写清入态、发力、可见结果和出态，并按镜头任务轮换镜头光学、身体力学、兵器/特效物理、环境、前中后景、表演或声音等纹理细节；普通武打以自然段落和变化句长为主，不把每镜套成同一张槽位表，连续镜头要有快慢简厚变化（见 `COMBAT-CHOREOGRAPHY.md` §2.2）。
 - 有演唱任务时按[原唱与镜头时间](../dance-director/references/deliverables.md#原唱与镜头时间)读取 `dance_review.singing.cues`。将所选原词写进起唱镜的 `<d>[语言]原词</d>`，在镜头正文说明段内发声区间和可见表演。镜头切点和歌词起点分别处理，勿改 H3 首镜与后续时间码语法。切镜后延续同一句，不重唱；不把全局禁唱约束写到选唱区间。
 - 写词前用 `audit-basis` 的 direction_scope 定位原镜头及获准章节，按 [视觉叙事 §8](../../references/film-directing-knowledge/VISUAL-NARRATIVE.md#8-从全片视觉决定到镜头组) 承接镜头组。核对发现结果中每个 Job 的 picture_budget，缺少工作流实证时标记未知。素材池、预演候选和正式输入分开，槽位不足先回导演调整，不静默删图或填满空槽。

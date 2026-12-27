@@ -1839,7 +1839,8 @@ def cmd_knowledge_context(a) -> int:
         print("knowledge context: route unknown; declare project route or pass --route", file=sys.stderr)
         return 2
     try:
-        doc = ka.shot_context(root, route, getattr(a, "shot", None))
+        doc = (ka.dance_job_context(root, route, a.job) if getattr(a, "job", None) is not None
+               else ka.shot_context(root, route, getattr(a, "shot", None)))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"knowledge context: {exc}", file=sys.stderr)
         return 2
@@ -2896,7 +2897,9 @@ def main() -> int:
     kctx = ksub.add_parser("context", help="按项目 knowledge_policy 与镜头 knowledge_refs 输出镜头级知识注入（只读）")
     kctx.add_argument("--project", required=True)
     kctx.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), default=None)
-    kctx.add_argument("--shot", default=None, help="只查看指定镜头 ID")
+    target = kctx.add_mutually_exclusive_group()
+    target.add_argument("--shot", default=None, help="只查看指定镜头 ID")
+    target.add_argument("--job", help="舞蹈 Job ID，查看对应舞句、分镜、参考权责和审核问题")
     kchk = ksub.add_parser("check", help="知识分层/排除/授权事实检查（仓库索引或项目）")
     kchk.add_argument("--project", default=None)
     kchk.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), default=None)

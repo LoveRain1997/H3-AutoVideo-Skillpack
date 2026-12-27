@@ -31,6 +31,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 - 新视频工程示例 `project create P --template dance --scope prompts`。按目标替换路线与范围。连续短剧只建一次，例如 `project create P --template drama --episodes 5 --scope generate`。按 [短剧导演](skills/drama-director/SKILL.md) 共用母稿和参考资产，按镜头分配 Job，按集导出。短剧的音频合同校验、方向、时长与制作预览已由推进流程自动附带在 `audio_direction.auto`；`generate` 短剧与舞蹈/MV 在已有导演计划时自动列出缺稿镜头、画布返修或明确的真实静帧需求（`storyboard.auto`，不启动图片生成）。决策成立后能力发现刷新、配置生成也由推进自动完成；只在需要绑定、生成候选、单独诊断或处理缺口时调用底层命令。
 - 按 `current_sources`、`focus_sources` 定位适用原文。需要正文用 `task.commands.sources`、`reading page` 或 `advance --details`。已读且未变的内容不重复取用，无需登记。见[知识使用协议](references/agent-knowledge-use-protocol.md)。
 - 写入前确认当前 `task` 所需的合同字段；确需核对字段或单独诊断时用 `inspect --project P --contracts`、`check --project P --stage STAGE`、`compile --project P`。创作意图由主窗口决定，先用 `capability render-plan --project P` 确认画幅、参考和窗口取舍。日常推进仍用 `task advance` 自动检查，按 `task` / `repair_context` 修复来源；BLOCKED 或 NOT_RUN 停在当前阶段。
+- 舞蹈 MV 设计先用 `task.creative_exploration` 里的舞句与摄影原文试演。进入写词后按 `task.commands.dance_job` 取当前 Job，沿相邻出入态落实到镜头。
 - 写作中按[落笔提示](core/quality/prompt-self-audit.md)解决设计与正文冲突。默认不启动独立评审，不写自检报告。用户要求时按[审核政策](REVIEW_POLICY.md)执行。
 - 构建与恢复用 `project prepare P --plan` 查看计划。静态执行检查用 `run --project P --preflight-only`。短剧 generate 与舞蹈/MV 先完成[本地分镜预演并自动登记](IMAGE_GEN.md)（覆盖全部计划镜头/动作时刻；不设固定镜数；不等待人工确认，用户可随时查看）。仅在用户授权视频生成后进入 `project run P`。短剧在运行后继续 `task advance P --json`。按 [成片验收](REVIEW_POLICY.md) 查看实际视频、听对白、核对全部分集并提交回执。只有最终返回 DELIVER 才能交付。生成成功、拼版登记或提示词 PASS 都不能代替成片验收。
 

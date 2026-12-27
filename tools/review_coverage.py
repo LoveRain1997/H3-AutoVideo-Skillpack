@@ -141,8 +141,8 @@ def batch_instruction(route):
 
 
 def _sequence_key(value):
-    match = re.search(r"(\d+)\.md$", str(value))
-    return (int(match[1]) if match else 10 ** 9, str(value))
+    match = re.search(r"(\d+)(?:-j(\d+))?\.md$", str(value))
+    return (int(match[1]) if match else 10 ** 9, int(match[2] or 0) if match else 0, str(value))
 
 
 def _json_doc(root, rel):
@@ -199,16 +199,14 @@ def _dependency_graph(root, route, targets, ordered):
         except Exception:
             jobs = []
         seg_target = {}
-        previous_of = {}
-        for i, job in enumerate(jobs, 1):
-            target = target_for_index(i)
-            if target is None:
+        for job in jobs:
+            target = job["prompt_file"]
+            if target not in meta:
                 continue
             job_id = str(job.get("id") or meta[target]["id"])
             seg_id = str(job.get("segment_id") or job_id)
             meta[target]["id"] = job_id
             seg_target.setdefault(seg_id, []).append(target)
-            previous_of[target] = job_id
             prep = job.get("entry_preparation")
             tradeoff = (prep or {}).get("boundary_tradeoff") if isinstance(prep, dict) else None
             if isinstance(tradeoff, dict) and tradeoff.get("previous_job"):
@@ -221,20 +219,19 @@ def _dependency_graph(root, route, targets, ordered):
                 meta[target]["subjects"].update(_as_text_set(shot.get("characters")))
                 meta[target]["subjects"].update(_as_text_set(shot.get("character_ids")))
         composition = _json_doc(root, "task/dance-composition.json") or {}
-        for segment in composition.get("segments") or []:
-            if not isinstance(segment, dict):
+        for target, design in dance_jobs.design_by_prompt(jobs, composition).items():
+            if target not in meta:
                 continue
-            targets = seg_target.get(str(segment.get("id"))) or []
-            for target in targets:
-                meta[target]["motion"].update(_as_text_set(segment.get("motions") and [
-                    m.get("id") for m in segment.get("motions") or [] if isinstance(m, dict)]))
-                meta[target]["subjects"].update(_as_text_set(segment.get("visual_subject")))
-                if segment.get("section_role"):
-                    meta[target]["section_role"] = str(segment["section_role"])
-                for shot in segment.get("shots") or []:
-                    if isinstance(shot, dict):
-                        meta[target]["motion"].update(_as_text_set(shot.get("motion_refs")))
-                        meta[target]["subjects"].update(_as_text_set(shot.get("subject")))
+            segment = design.get("dance_composition_segment") or {}
+            meta[target]["motion"].update(_as_text_set([
+                m.get("id") for m in segment.get("motions") or [] if isinstance(m, dict)]))
+            meta[target]["subjects"].update(_as_text_set(segment.get("visual_subject")))
+            if segment.get("section_role"):
+                meta[target]["section_role"] = str(segment["section_role"])
+            for shot in segment.get("shots") or []:
+                if isinstance(shot, dict):
+                    meta[target]["motion"].update(_as_text_set(shot.get("motion_refs")))
+                    meta[target]["subjects"].update(_as_text_set(shot.get("subject")))
         music = _json_doc(root, "task/music-analysis.json") or {}
         full = music.get("full_analysis") if isinstance(music.get("full_analysis"), dict) else {}
         for section in full.get("section_readings") or []:
@@ -673,15 +670,56 @@ def _drama_shared_context(plan, targets, included):
     })
 
 
-def _shared_design(root, route, targets, included, basis):
-    if route != "drama":
+def dance_reference_preview(root, jobs):
+    """Text-only authority by canonical prompt, with build's actual slot ordering."""
+    if not (root / "task/reference-map.json").exists():
+        return {}, []
+    import capability_decision
+    import reading_receipt
+    refs = _json_doc(root, "task/reference-map.json")
+    if not isinstance(refs, dict):
+        raise ValueError("无法读取 task/reference-map.json")
+    engine = reading_receipt.locked_platform(root).get("engine")
+    build = capability_decision._build_module()
+    preview, errors = build.resolve_reference_plan(refs, jobs, engine, {}, root, preview=True)
+    fields = ("picture_label", "asset_id", "role", "controls", "preserve", "forbid",
+              "authority_dimensions", "shot_id", "subject_binding", "temporal_role")
+    return {job["prompt_file"]: [
+        {k: row[k] for k in fields if row.get(k)}
+        for row in preview["slots"].get(job["id"], [])] for job in jobs}, errors
+
+
+def dance_local_design(root, *, with_references=False):
+    import dance_jobs
+    storyboard = _json_doc(root, "task/storyboard.json")
+    composition = _json_doc(root, "task/dance-composition.json")
+    if not isinstance(storyboard, dict) or not isinstance(composition, dict):
         return {}
-    plan = _json_doc(Path(root).resolve(), "task/drama/drama-plan.json") or {}
-    shared = _drama_shared_context(plan, targets, included) if isinstance(plan, dict) else {}
+    try:
+        jobs = dance_jobs.jobs_for_storyboard(storyboard)
+    except dance_jobs.DanceJobsError:
+        return {}
+    designs = dance_jobs.design_by_prompt(jobs, composition)
+    if with_references:
+        slots, errors = dance_reference_preview(root, jobs)
+        for target, rows in slots.items():
+            designs[target]["reference_preview"] = rows
+            if errors:
+                designs[target]["reference_status"] = "UNRESOLVED"
+    return designs
+
+
+def _shared_design(root, route, targets, included, basis):
+    if route not in ("drama", "dance"):
+        return {}
+    shared = {}
+    if route == "drama":
+        plan = _json_doc(Path(root).resolve(), "task/drama/drama-plan.json") or {}
+        shared = _drama_shared_context(plan, targets, included) if isinstance(plan, dict) else {}
     # Send the actual scoped questions already used by the target rule hash.
     wanted = set(included)
-    focus = [{k: shot[k] for k in ("prompt", "shot_id", "focus", "line_ids") if k in shot}
-             for shot in (basis.get("drama_review") or {}).get("shots", [])
+    focus = [{k: shot[k] for k in ("prompt", "shot_id", "focus", "line_ids", "motion_refs") if k in shot}
+             for shot in (basis.get(f"{route}_review") or {}).get("shots", [])
              if shot.get("prompt") in wanted]
     if focus:
         ids = {key for shot in focus for key in shot.get("focus", [])}
@@ -720,20 +758,8 @@ def _design_slices(root, route, targets, required):
             result[target] = {k: _artistic_text(v) for k, v in slice_doc.items()
                               if v not in (None, "", [], {})}
     elif route == "dance":
-        storyboard = _json_doc(root, "task/storyboard.json") or {}
-        composition = _json_doc(root, "task/dance-composition.json") or {}
-        story_segments = [s for s in storyboard.get("segments") or [] if isinstance(s, dict)]
-        comp_segments = [s for s in composition.get("segments") or [] if isinstance(s, dict)]
-        for target in ordered:
-            if target not in wanted:
-                continue
-            idx = _sequence_key(target)[0]
-            slice_doc = {}
-            if 1 <= idx <= len(story_segments):
-                slice_doc["storyboard_segment"] = story_segments[idx - 1]
-            if 1 <= idx <= len(comp_segments):
-                slice_doc["dance_composition_segment"] = comp_segments[idx - 1]
-            result[target] = _artistic_text(slice_doc)
+        local_map = dance_local_design(root, with_references=True)
+        result = {target: _artistic_text(local_map.get(target, {})) for target in wanted}
     else:
         for rel, key in (("task/storyboard.json", "storyboard_segment"),
                          ("task/segment-plan.json", "segment_plan_entry")):
@@ -1003,6 +1029,20 @@ def drama_review(root):
     }, "drama")
 
 
+def dance_focus(shot):
+    keys = ["phrase", "dance_frame"] if shot.get("motion_refs") else ["insert"]
+    return keys + [key for eid, key in (("L2.dance_vfx", "vfx"), ("L2.high_speed_camera", "speed"))
+                   if eid in (shot.get("knowledge_refs") or [])]
+
+
+def dance_questions(shots=None, *, singing=False):
+    keys = ({"phrase", "dance_frame"} if shots is None
+            else {key for shot in shots for key in dance_focus(shot)})
+    if singing:
+        keys.add("singing_cue")
+    return {k: v for k, v in _QUESTIONS.items() if k in keys}
+
+
 def dance_review(root):
     """Actual timeline IDs, not reusable catalogue shot_id labels."""
     root = Path(root).resolve()
@@ -1020,9 +1060,7 @@ def dance_review(root):
     shots = [{"job_id": job["id"], "shot_id": shot.get("id"),
               "prompt": job["prompt_file"],
               "motion_refs": shot.get("motion_refs", []),
-              "focus": (["phrase" if shot.get("motion_refs") else "insert"]
-                        + [key for eid, key in (("L2.dance_vfx", "vfx"), ("L2.high_speed_camera", "speed"))
-                           if eid in (shot.get("knowledge_refs") or [])])}
+              "focus": dance_focus(shot)}
              for job in jobs
              for shot in job.get("shots", [])]
     bodies = {}

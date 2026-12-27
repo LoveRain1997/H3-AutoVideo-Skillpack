@@ -143,6 +143,11 @@ def load_policy(root, contract=None) -> dict:
             "creative_context 顶层不是对象",
             "修复 task/creative_context.json 顶层对象后重跑。"))
         return out
+    # Intake owns explicit user constraints. Keep them separate from the
+    # director's optional selections and never infer either from prose.
+    requirements = doc.get("user_requirements")
+    if isinstance(requirements, list):
+        out["requirements"] = [r for r in requirements if isinstance(r, dict)]
     policy = doc.get("knowledge_policy")
     if policy is None:
         return out
@@ -214,8 +219,35 @@ def resolve(route: str | None = None, root=None, contract=None, policy: dict | N
             exclude_ids.extend(sorted(eid for eid, e in ents.items() if e.get("layer") == layer))
     exclude_ids = list(dict.fromkeys(exclude_ids))
 
+    demands = []
+    if route == "drama":
+        for eid, rule in prog.get("drama_direction", {}).items():
+            kind = rule.get("requirement")
+            if not kind or not rule.get("track") or eid not in ents:
+                continue
+            for req in policies.get("requirements", []):
+                if req.get("kind") != kind:
+                    continue
+                demands.append({"id": eid, "track": rule["track"], "kind": kind,
+                                "requirement_id": req.get("requirement_id"),
+                                "statement": req.get("statement"), "evidence_excerpt": req.get("evidence_excerpt")})
+                if eid not in select_ids:
+                    select_ids.append(eid)
+
+    ids = [d["requirement_id"] for d in demands]
+    if any(not isinstance(i, str) or not i.strip() for i in ids) or len(ids) != len(set(map(str, ids))):
+        issues.append(_issue("E_DRAMA_REQUIREMENT_ID", POLICY_REL,
+                             "上镜要求需要非空且唯一的 requirement_id。",
+                             "核对 user_requirements 和对应事件的 requirement_refs。"))
+
     conflicts = sorted(set(select_ids) & set(exclude_ids))
     for eid in conflicts:
+        if any(d["id"] == eid for d in demands):
+            issues.append(_issue(
+                "E_KNOWLEDGE_POLICY_CONFLICT", POLICY_REL,
+                f"用户要求对应的 {eid} 被 knowledge_policy.exclude/exclude_layers 排除，未加载。",
+                "核对原始要求与排除范围，冲突未澄清前不得擅自解除排除或删除需求。"))
+            continue
         issues.append(_issue(
             "E_KNOWLEDGE_POLICY_CONFLICT", POLICY_REL,
             f"{eid} 同时在 knowledge_policy.select 与排除集合中；按优先级排除生效",
@@ -283,6 +315,7 @@ def resolve(route: str | None = None, root=None, contract=None, policy: dict | N
         "precedence_rule": arch.get("precedence_rule", ""),
         "indexes": arch.get("indexes", []),
         "policy": {k: policies.get(k) for k in ("present", "select", "exclude", "exclude_layers", "note", "source")},
+        **({"action_requirements": demands} if demands else {}),
         "entry_states": states_map,
         "states": buckets,
         "issues": issues,
@@ -335,10 +368,13 @@ def _shot_records(root, route):
 
 
 def shot_context(root, route: str, shot_id: str | None = None, *, contract=None,
-                 res: dict | None = None) -> dict:
+                 res: dict | None = None, job=None) -> dict:
     """Per-shot knowledge injection from structured shot ``knowledge_refs`` only."""
     res = res or resolve(route, root=root, contract=contract)
     rel, read_issue, rows = _shot_records(root, route)
+    if job is not None:
+        rows = [r for r in rows if r["container_id"] == job["segment_id"]
+                and r["shot_id"] in job["shot_ids"]]
     issues: list[dict] = []
     if read_issue:
         issues.append(_issue("E_SHOT_PLAN_UNREADABLE", rel, read_issue,
@@ -531,13 +567,35 @@ def preview_tracks(shot, window=None):
         yield track, moment
 
 
+def _shot_events(scene, track, shot):
+    """Scene clock, half-open. The timeline validator checks exact Job coverage."""
+    lo, hi = shot.get("scene_start"), shot.get("scene_end")
+    if not all(type(n) in (float, int) for n in (lo, hi)) or hi <= lo:
+        return []
+    return [ev for ev in scene.get(track) or []
+            if isinstance(ev, dict) and ev.get("event_id")
+            and type(ev.get("start")) in (float, int) and type(ev.get("end")) in (float, int)
+            and max(ev["start"], lo) < min(ev["end"], hi)]
+
+
+def _event_requirements(demands, track, event):
+    """An explicit link belongs to its event. Infer only an unambiguous single demand."""
+    ids = {d["requirement_id"] for d in demands if d["track"] == track
+           and isinstance(d.get("requirement_id"), str)}
+    if "requirement_refs" not in event:
+        return (ids if len(ids) == 1 else set()), set()
+    refs = set(_string_list(event["requirement_refs"]))
+    return ids & refs, refs - ids
+
+
 def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_events=None, window=None,
                    contract=None):
     """Deliver actual short chapters. Task view covers the design, Job view only its slice."""
     contract = _contract(contract)
     rules = progressive(contract).get("drama_direction", {})
     registry = entries(contract)
-    states = resolve("drama", root=root, contract=contract)["entry_states"]
+    resolved = resolve("drama", root=root, contract=contract)
+    states = resolved["entry_states"]
     if scene is None:
         path = Path(root) / SHOT_SOURCES["drama"][0]
         plan = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
@@ -546,9 +604,10 @@ def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_even
         # Events here have already been clipped to this Job by the compiler.
         scenes = [dict(scene, shots=shots, combat_events=combat_events, vfx_events=vfx_events)]
     active, refs, decisions = set(), set(), []
+    demands = resolved.get("action_requirements", [])
+    covered = set()
     tracks = {rule["track"]: eid for eid, rule in rules.items() if rule.get("track")}
     for current in scenes:
-        active.update(t for t in tracks if current.get(t))
         for shot in current.get("shots") or []:
             if not isinstance(shot, dict):
                 continue
@@ -568,20 +627,31 @@ def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_even
                                   "moment_id": moment.get("id"), "scene_time": time,
                                   "reason": "preview_without_event"})
             for track in tracks:
-                events = current.get(track) or []
-                if scene is None:
-                    lo, hi = shot.get("scene_start"), shot.get("scene_end")
-                    if not all(type(n) in (float, int) for n in (lo, hi)):
-                        continue
-                    events = [ev for ev in events if isinstance(ev, dict)
-                              and type(ev.get("start")) in (float, int) and type(ev.get("end")) in (float, int)
-                              and ev["start"] < hi and ev["end"] > lo]
+                events = _shot_events(current, track, shot) if scene is None else current.get(track)
                 if events:
+                    active.add(track)
+                    for event in events:
+                        covered.update(_event_requirements(demands, track, event)[0])
                     preview = shot.get("action_previsualization") or {}
                     decisions.append({"scene_id": current.get("scene_id"), "shot_id": shot.get("shot_id"),
                                       "track": track, "events": [e.get("event_id") for e in events],
                                       "action_previsualization": preview.get("status", "undeclared")})
     result = {"chapters": {}, "decisions": decisions}
+    if scene is None:
+        result["intake"] = ("先对照用户原话与原作，区分画面交锋、因果特效和仅口述/表演。"
+                            "用户明确要求上镜时在 user_requirements 按意图归类，保留原句。"
+                            "导演自行设计的交锋或特效用 knowledge_policy.select。")
+        result["requirement_kinds"] = {rule["track"]: rule["requirement"]
+                                       for rule in rules.values() if rule.get("requirement")}
+    relevant = [d for d in demands if scene is None or d["requirement_id"] in covered]
+    if relevant:
+        result["action_requirements"] = relevant
+        if scene is None:
+            for demand in demands:
+                if demand["requirement_id"] not in covered:
+                    decisions.append({"reason": "required_event_missing", "track": demand["track"],
+                                      "id": demand["id"], "requirement_id": demand["requirement_id"],
+                                      "action": "按场景编排动作与后果，多项同类要求用事件 requirement_refs 区分，按需决定动作预演。"})
     for eid, rule in rules.items():
         state = states.get(eid)
         track = rule.get("track")
@@ -590,7 +660,8 @@ def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_even
             if triggered:
                 result["decisions"].append({"track": track, "id": eid, "reason": state})
             continue
-        if state == "selected" and track and scene is None and not triggered:
+        if (state == "selected" and track and scene is None and not triggered
+                and not any(d["id"] == eid for d in demands)):
             result["decisions"].append({"track": track, "id": eid, "reason": "selected_without_events"})
         if state != "required" and not triggered and not (
                 state == "selected" and (scene is None or eid in refs)):
@@ -617,6 +688,78 @@ def _drama_chapter(registry, eid, rule, *, design=False):
     if len(paths) != 1 or not isinstance(locator, str) or not locator.startswith("## "):
         return {}
     return chapter_source({"path": paths[0], "locator": locator}, include_text=True)
+
+
+def dance_job_context(root, route, job_id):
+    """Read-only writing context. Project the same Job as the artist review."""
+    import dance_jobs
+    import director_intent
+    import dance_singing
+    import review_coverage as rc
+    if route != "dance":
+        raise ValueError("--job 适用于 dance；其他路线请用 --shot")
+    root = Path(root).resolve()
+    board = rc._json_doc(root, "task/storyboard.json")
+    if not isinstance(board, dict):
+        raise ValueError("无法读取 task/storyboard.json")
+    jobs = dance_jobs.jobs_for_storyboard(board)
+    index = next((i for i, j in enumerate(jobs) if j["id"] == job_id), None)
+    if index is None:
+        raise ValueError(f"Job not found: {job_id}")
+    job = jobs[index]
+    doc = shot_context(root, route, job=job)
+    composition = rc._json_doc(root, "task/dance-composition.json") or {}
+    design = dance_jobs.design_by_prompt([job], composition)[job["prompt_file"]]
+    if "dance_composition_segment" not in design:
+        doc["issues"].append(_issue("E_DANCE_COMPOSITION", "task/dance-composition.json",
+                                    f"未找到 {job['segment_id']} 的编舞", "核对段 ID 和编舞母稿。"))
+    intent = director_intent.resolve_for_project(root, route).get("intent") or {}
+    audio = dance_singing.project(root, board, only=job["segment_index"])
+    cues = [cue for cue in audio.get("cues", [])
+            if cue["local"][0] < job["end"] and cue["local"][1] > job["start"]]
+    questions = rc.dance_questions(job["shots"], singing=bool(cues))
+    doc["performance_audio"] = {
+        "policy": audio.get("policy"), "segment_cues": cues,
+        "warnings": audio.get("warnings", []), "errors": audio.get("errors", []),
+        "vocal_overlap": [row for row in audio.get("vocal_overlap", [])
+                          if job["segment"]["shots"][row["shot"]-1]["id"] in job["shot_ids"]]}
+    for error in audio.get("errors", []):
+        doc["issues"].append(_issue("E_DANCE_SINGING", "task/storyboard.json", error,
+                                    "核对唱句时钟与分镜。"))
+    groups = {}
+    for sid in job["shot_ids"]:
+        groups.update(shot_look(intent, job["segment_id"], sid).get("groups", {}))
+    neighbors = {}
+    for key, i, pos in (("previous", index-1, -1), ("next", index+1, 0)):
+        if 0 <= i < len(jobs) and jobs[i]["shots"]:
+            edge = jobs[i]["shots"][pos]
+            neighbors[key] = {"job_id": jobs[i]["id"], **{k: edge[k] for k in (
+                "id", "motion_refs", "visible_action_focus", "start_state", "end_state") if k in edge}}
+    doc["job"] = rc._artistic_text({
+        **{k: job[k] for k in ("id", "prompt_file", "segment_id", "start", "end", "seconds")},
+        "director_intent": intent, "look_groups": groups, "design": design, "neighbors": neighbors,
+        "questions": questions,
+    })
+    slots_by_prompt, errors = rc.dance_reference_preview(root, jobs)
+    if job["prompt_file"] in slots_by_prompt:
+        local = doc["job"]["design"]
+        if errors:
+            local["reference_status"] = "UNRESOLVED"
+        for error in errors:
+            doc["issues"].append(_issue("E_REFERENCE_PLAN", "task/reference-map.json", error,
+                                        "核对引用范围和继承关系。"))
+        slots = slots_by_prompt[job["prompt_file"]]
+        local["reference_preview"] = rc._artistic_text(slots)
+        doc["reference_note"] = "按母稿预览继承和权责，工作流容量与实际输入以 build 和执行记录为准。"
+        assets = rc._json_doc(root, "assets/manifest.json") or {}
+        drawings = {a.get("asset_id") for a in assets.get("assets", [])
+                    if isinstance(a, dict) and a.get("kind") == "storyboard_lineart" and a.get("asset_id")}
+        if any(slot.get("asset_id") in drawings for slot in slots):
+            doc["lineart"] = chapter_source({"path": "skills/storyboard-lineart/SKILL.md",
+                                             "locator": "## H3 线稿提示词固定写法"}, include_text=True)
+            if not doc["lineart"].get("text"):
+                raise ValueError("无法定位线稿提示词来源，请核对 Skill 安装版本")
+    return doc
 
 
 def shot_look(intent, container_id, shot_id):
@@ -719,6 +862,8 @@ def _event_selection_issues(root, route: str, res: dict, contract=None) -> list[
                 if isinstance(rule, dict) and rule.get("track")}
     selected = set((res.get("states") or {}).get("selected") or [])
     out, seen = [], set()
+    demands = res.get("action_requirements", [])
+    covered = set()
     for index, scene in enumerate(scenes):
         if not isinstance(scene, dict):
             continue
@@ -726,6 +871,17 @@ def _event_selection_issues(root, route: str, res: dict, contract=None) -> list[
         for field, eid in by_track.items():
             if not eid or not scene.get(field):
                 continue
+            for shot in scene.get("shots") or []:
+                if not isinstance(shot, dict):
+                    continue
+                for event in _shot_events(scene, field, shot):
+                    matched, unknown = _event_requirements(demands, field, event)
+                    covered.update(matched)
+                    if unknown:
+                        out.append(_issue(
+                            "E_DRAMA_EVENT_REQUIREMENT_REF", rel,
+                            f"{sid}/{event['event_id']} 引用未知或不同类型的要求 {sorted(unknown)}。",
+                            f"对照 {POLICY_REL} 修正 {field} 的 requirement_refs。"))
             key = (sid, field, eid)
             if key in seen or eid in selected:
                 continue
@@ -734,6 +890,13 @@ def _event_selection_issues(root, route: str, res: dict, contract=None) -> list[
                 "E_KNOWLEDGE_EVENTS_NOT_SELECTED", rel,
                 f"场景 {sid} 声明了 {field}，但 knowledge_policy.select 未包含 {eid}；动作/特效事件与知识关联不一致，不能跳过。",
                 f"在 task/creative_context.json 的 knowledge_policy.select 加入 {eid}，读取对应原文后再写事件与镜头。"))
+    for demand in demands:
+        field = demand["track"]
+        if demand["requirement_id"] not in covered:
+            out.append(_issue(
+                "E_DRAMA_REQUIRED_EVENT_MISSING", rel,
+                f"用户要求 {demand['requirement_id']} ({demand['kind']}) 缺少与镜头时间相交的 scenes[].{field}。",
+                f"对照 {POLICY_REL} 的原句与 {demand['id']}，在对应场景编排 {field}，多项同类要求用事件 requirement_refs 区分。"))
     return out
 
 

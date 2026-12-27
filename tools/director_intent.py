@@ -308,7 +308,11 @@ def _route_for_task_type(task_type) -> str | None:
             return route
         if any(value.startswith(route + sep) for sep in ROUTE_SEPARATORS):
             return route
-    return None
+    # A project may use its canonical business task type instead of a route prefix.
+    from contract_service import load_contract
+    owners = [owner for owner, types in load_contract()["task_types"].items()
+              if owner in ROUTE_MASTERS and value in types]
+    return owners[0] if len(owners) == 1 else None
 
 
 def validate_route_match(intent: dict, route: str, where: str = "director_intent") -> None:
@@ -319,7 +323,7 @@ def validate_route_match(intent: dict, route: str, where: str = "director_intent
         raise DirectorIntentError(
             "E_DIRECTOR_INTENT_ROUTE_MISMATCH",
             f"{where}.task_type={task_type!r} 不属于业务路线 {route!r}；"
-            f"应为 {route}，或以 {route}/、{route}:、{route}-、{route}. 开头的子类型")
+            f"应为 {route}、其 route-units.task_types 登记类型，或以 {route}/、{route}:、{route}-、{route}. 开头的子类型")
 
 
 def _normalize_explicit(raw: dict | None, route: str | None = None) -> dict | None:

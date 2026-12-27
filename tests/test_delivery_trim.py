@@ -114,6 +114,18 @@ class DeliveryTrimPlanTests(unittest.TestCase):
             self.assertTrue(runner.make_concat(trimmed, merged, tela=False))
             self.assertEqual(runner.tela_probe_video(merged)[1], 24)
 
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires ffmpeg")
+    def test_trim_preserves_fractional_frame_boundary_for_master(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "source.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=24:d=12.958",
+                            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=12.32",
+                            "-c:v", "libx264", "-c:a", "aac", str(src)], check=True)
+            clip = runner._trim_video_to_frames(src, Path(td) / "trim.mp4", 296, 24)
+            streams, _ = runner._merge_streams(clip)
+            video = next(s for s in streams if s["codec_type"] == "video")
+            self.assertAlmostEqual(float(video["duration"]), 296 / 24, delta=1e-5)
+
 
 class TimeBudgetMasterBoundaryTests(unittest.TestCase):
     """交付预算按累计时间边界取整，与母带切点（merge_music_master）用同一条边界。

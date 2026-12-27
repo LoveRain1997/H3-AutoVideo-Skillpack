@@ -439,6 +439,40 @@ def jobs_for_storyboard(board):
     return flat
 
 
+def local_design(job, composition_segment):
+    """One authored slice shared by the writer, the reviewer and review invalidation."""
+    segment = job["segment"]
+    if not job["legacy_single_job"]:
+        segment = {**segment, "shots": job["shots"], "jobs": [job["raw"]]}
+        # A continuous shot may straddle multiple Jobs. Keep its original clock
+        # and supply the actual local range rather than renumbering the shot.
+        segment["shot_windows"] = job["shot_windows"]
+        if composition_segment and isinstance(composition_segment.get("motions"), list):
+            refs = {ref for shot in job["shots"] for ref in shot.get("motion_refs") or []
+                    if isinstance(ref, str)}
+            motions = [m for m in composition_segment["motions"]
+                       if isinstance(m, dict) and m.get("id") in refs]
+            if refs and refs <= {m.get("id") for m in motions}:
+                composition_segment = {**composition_segment, "motions": motions}
+    result = {"storyboard_segment": segment}
+    if composition_segment:
+        result["dance_composition_segment"] = composition_segment
+    return result
+
+
+def design_by_prompt(jobs, composition):
+    """Bind by real prompt file and segment ID, including segNN-jMM.md."""
+    segments = (composition or {}).get("segments") or []
+    by_id = {s["id"]: s for s in segments if isinstance(s, dict) and s.get("id")}
+    result = {}
+    for job in jobs:
+        segment = by_id.get(job["segment_id"])
+        if not by_id and job["segment_index"] <= len(segments):
+            segment = segments[job["segment_index"] - 1]
+        result[job["prompt_file"]] = local_design(job, segment)
+    return result
+
+
 def has_explicit_jobs(board):
     return isinstance(board, dict) and any(
         isinstance(seg, dict) and bool(seg.get("jobs"))

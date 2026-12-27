@@ -1302,6 +1302,8 @@ def stage_probe(root, route=None, stage=None, *, write=False):
         "map_status": doc.get("status"),
         "map_path": MAP_PATH if write and doc.get("status") != "NOT_RUN" else None,
         "summary": doc.get("summary") or {},
+        **({"job_ids": [j["job_id"] for j in doc.get("jobs", []) if j.get("job_id")]}
+           if doc.get("route") == "dance" and stage == "prompts" else {}),
         "stage_issues": focused,
         "issues": issues,
     }

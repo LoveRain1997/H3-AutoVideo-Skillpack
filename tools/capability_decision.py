@@ -1057,12 +1057,20 @@ def review_errors(inventory, decisions, doc, resolved):
     unsatisfied_requests = []
     unsatisfied_caps = set()
     coverage = {jid: set() for jid in jobs}
+    continuity_requested = {r["capability_id"] for r in doc["requests"]}
     for req in doc["requests"]:
         row = selected[req["request_id"]]
-        if row["outcome"] == "satisfied" and req["necessity"] == "hard":
-            for jid in targets(req, doc, jobs):
+        scope = targets(req, doc, jobs)
+        if row["outcome"] == "satisfied":
+            for jid in scope:
                 coverage[jid].add(req["capability_id"])
-        elif req["necessity"] == "hard" or row["outcome"] == "needs_confirmation":
+        # Continuity facts are project-level: a requested continuity capability
+        # covers every Job even where the intersection says this Job has no
+        # individual binding (the chain head never extends from a predecessor).
+        if req["capability_id"] in continuity_requested and req["capability_id"].startswith("video.continuity."):
+            for jid in scope:
+                coverage[jid].add(req["capability_id"])
+        if req["necessity"] == "hard" and row["outcome"] != "satisfied" or row["outcome"] == "needs_confirmation":
             unsatisfied_requests.append(req)
             unsatisfied_caps.add(req["capability_id"])
         elif req["necessity"] == "preferred" and row["outcome"] != "satisfied":

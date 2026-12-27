@@ -409,27 +409,14 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "route": route, "inputs": global_rows,
             "director_intent": intent_resolution.get("intent_sha256"),
         }))
-        local_maps = {}
-        for aid, rel in (("storyboard", "task/storyboard.json"),
-                         ("dance_composition", "task/dance-composition.json")):
-            path = root / rel
-            doc = {}
-            if path.is_file():
-                try:
-                    doc = json.loads(path.read_text(encoding="utf-8-sig"))
-                except (OSError, ValueError):
-                    doc = {}
-            segments = doc.get("segments") if isinstance(doc, dict) else None
-            local_maps[aid] = {index: segment for index, segment in enumerate(segments or [], 1)
-                               if isinstance(segment, dict)}
+        local_map = rc.dance_local_design(root)
         result = {}
         for target in target_paths:
-            match = re.fullmatch(r"seg(\d+)\.md", Path(target).name)
-            index = int(match.group(1)) if match else None
-            local = {aid: digest_bytes(canonical(mapping[index])) if index in mapping else None
-                     for aid, mapping in local_maps.items()}
+            design = local_map.get(target)
+            # Missing or malformed bindings must not make an old approval reusable.
+            local = design if design and "dance_composition_segment" in design else rows
             result[target] = digest_bytes(canonical({
-                "global": global_digest, "index": index, "local": local,
+                "global": global_digest, "target": target, "local": local,
             }))
         return result
 
@@ -641,12 +628,9 @@ def count_source_len(root: Path, spec: str) -> int | None:
         v = doc.get(key)
         if isinstance(v, list):
             return len(v)
-    if isinstance(doc.get("asset_plan"), dict):
-        for key in ("assets", "items", "scenes"):
-            v = doc["asset_plan"].get(key)
-            if isinstance(v, list):
-                return len(v)
-    return None
+    from h3_rules.prompt_contract import asset_plan_rows
+    rows = asset_plan_rows(doc)
+    return len(rows) if rows is not None else None
 
 
 # 唯一权威：core/quality/route-units.json::task_types + route-units-v5-task-type-matrix.json

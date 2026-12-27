@@ -215,6 +215,15 @@ class DirectorIntentContract(unittest.TestCase):
         for raw in invalid_modes:
             self.assertFalse(validator.is_valid(raw), raw)
 
+    def test_project_task_types_use_the_registered_route(self):
+        from contract_service import load_contract
+        for route, types in load_contract()["task_types"].items():
+            for name in types:
+                with self.subTest(name=name):
+                    self.assertEqual(di._route_for_task_type(name), route)
+                    with self.assertRaises(di.DirectorIntentError):
+                        di.validate_route_match({"task_type": name}, "music")
+
     def test_task_type_route_cross_validation(self):
         raw = {"schema": "director-intent/v1", "task_type": "dance",
                "creative_goal": "g", "style_brief": "s"}

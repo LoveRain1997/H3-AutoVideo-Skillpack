@@ -71,6 +71,13 @@ TELA_OUTPUT_CLASSES = ("TelaVideo", "TelaImage")   # Tela 单节点参数模板�
 ENGINES = ("comfyui", "tela")
 SKILLPACK_URL = "skillpack://"                    # workflows[].source 引用包内文件的写法
 PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::([A-Za-z_][A-Za-z0-9_]*))?\}")
+
+
+def _nn_name(idx: int) -> str:
+    """{nn} expansion: zero-padded 2 for 1..99; 100+ widens naturally to 3."""
+    return f"{idx:02d}"
+
+
 PIC_REF = re.compile(r"<Picture\s*(\d+)>", re.I)
 _NEGATION_TAIL = re.compile(
     r"(?:不要|不得|禁止|避免|不引用|不使用|不能|"
@@ -1023,7 +1030,7 @@ def assemble_scenes(cfg: dict, root: Path, *, source_items=None) -> list[dict]:
         if declared:
             shot_numbers[sid] = declared
         label = f"段 {sid}"
-        variables = {**it, "id": sid, "index": idx, "nn": f"{idx:02d}",
+        variables = {**it, "id": sid, "index": idx, "nn": _nn_name(idx),
                      "prev_id": items[idx - 2].get("id", "") if idx > 1 else ""}
         if not isinstance(it.get("seconds"), (int, float)) or isinstance(it.get("seconds"), bool):
             errs.append(f"{label}: seconds 不是数字（{it.get('seconds')!r}）")

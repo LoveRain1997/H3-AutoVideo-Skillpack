@@ -75,8 +75,8 @@ python scripts/h3av.py image --project P preview --source lineart --execute
 ```
 
 - 线稿回执是正式预演产物：`asset_kind: storyboard_lineart`、`source: director_plan`；`shots[]` 逐镜记录 `job/shot/shot_id/asset_id/image/sha256/content_fingerprint`，`pages[]` 是在线编辑顺序总览；`validation` 由机器检查签发，`checks` 必含 `lineart_assets`、`lineart_coverage`。回执字段不带 `review`，不伪造人工审核。内容指纹绑定导演计划而非提示词措辞：只改 H3 文字不会使线稿过期，计划/参考内容变化会使对应镜头过期并需重画；修改分镜线稿或导演设计后用同一命令重新拼版并自动登记，缺回执自动恢复，不等待人工点击确认。线稿画布导出的返修用 `apply-selection` 导入，按镜头与原图指纹返回导演；改稿后更新相应资产并重新拼版。旧工程已登记的有效写实预演保留原来源，不称作线稿。用户可随时打开 `previews/storyboard/review/storyboard-canvas.html` 查看、检查某镜或提出修改意见；不查看也不阻塞任务继续推进。
-- 线稿只作镜头控制（机位、景别、透视、人物站位/层次、前景遮挡），不覆盖身份、服装、场景材质、灯光、道具外观，不当作首尾帧或身份权威。参考槽不足时优先保留镜头线稿并合并或移除次要道具图，不得静默漏绑。正式提示词见 [references/prompt.md](skills/storyboard-lineart/references/prompt.md)。
-- **线稿不是 H3 硬控制**：线稿不自动成为视频首帧或姿态控制，不得登记为 `pose_structure` 或进入 `pose_reference_shots`。`<Picture N>` 作为 storyboard/shot-planning reference 只提供镜头顺序、视点、主体位置、构图和明确标记的调度信息，不代表原生首尾帧、精确时间码控制或模型必然逐格复现。翻拍时源视频本身若用于运镜、剪辑节奏或时间结构，应另以 `<Video N>` 声明其职责；需要真实画面锚点时使用未经线稿化的原始抽帧。除非用户明确要求最终视频本身就是线稿风格，否则目标画面仍按项目指定的成片介质生成。
+- 线稿只作分镜与静态身体姿势软参考（机位、景别、透视、人物站位/层次、前景遮挡、该镜单帧身体姿势），不覆盖身份/脸部/发型/服装/鞋履、场景材质、灯光、道具外观，不当作首尾帧或身份权威。参考槽不足时优先保留镜头线稿并合并或移除次要道具图，不得静默漏绑。正式提示词见 [references/prompt.md](skills/storyboard-lineart/references/prompt.md)。
+- **线稿不是 H3 硬控制**：线稿不自动成为视频首帧或硬姿态控制，不得登记为 `pose_structure`、进入 `pose_reference_shots` 或占用原生 pins。H3 提示词必须按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)「H3 线稿提示词固定写法」固定声明为 `storyboard and body-pose reference only`，映射到具体 Shot，说明只提供分镜构图、调度与单帧身体姿势；线稿与鞋服/身份/场景权威冲突时按固定覆盖句逐镜压权。不代表原生首尾帧、精确时间码控制或模型必然逐格复现。翻拍时源视频本身若用于运镜、剪辑节奏或时间结构，应另以 `<Video N>` 声明其职责；需要真实画面锚点时使用未经线稿化的原始抽帧。除非用户明确要求最终视频本身就是线稿风格，否则目标画面仍按项目指定的成片介质生成。
 
 **第二层：真实画面锚点（按需使用）**
 - 包括原视频原始分辨率抽帧、人物身份参考、场景参考、真正需要的首尾帧与复杂动作时刻静帧；只在导演声明需要时使用，不再作为普通分镜审阅的默认产物。
@@ -95,7 +95,7 @@ IMAGE_GEN 不越权改导演设计，也不用随机重抽或堆提示词掩盖�
 **把导演设计写成可画的静帧**：静帧提示词是对导演设计的视觉转译，不是重新导演。用正向、可见的物理描述替代“不看镜头”“不高于头顶”这类否定句；动作、摄影、情绪、空间与连续性等维度按上方能力按需细化到模型能理解的程度即可（不逐项填满），不再重复扩写导演已经定下的意图。承担叙事或母题功能的道具、服饰与标识写明当前构图中的位置、可见范围与外观依据；参考图中的世界内文字（门牌、招牌）用形状和方位锚定，不逐字重打。发丝、衣袖和裙摆的运动按身体动力、惯性、环境风向与摄影视角描述，不指定机械的屏幕方向。只写当前画面可见或会被带入后续的连续性事实，不逐镜复述无关道具与机位；双人同框写清当前空间关系、左右位置与动作方向，让模型不重新分配角色。鞋袜等会进入画面的外观事实必须清晰，跨镜保持一致。
 
 **第三层：H3 视频输入（自动编译）**
-- 正式线稿在 `task/reference-map.json` 中按 Shot 绑定为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]` 的软参考，限定到对应 Job；编译进实际 `<Picture N>` 槽位后，在 `prompts/job*.md` 的 `subject_definitions`、`retention_analysis` 与每个 `[Shot N]` 写明实际 Picture 号及用途：只取该镜机位/景别/透视/站位/遮挡，禁止继承黑白线稿画风、铅笔/墨线、纸张、分格、标注与箭头；动作/表情/道具状态与线稿不同时以提示词和权威参考为准。映射规则见 [h3-multimodal-prompt](skills/h3-multimodal-prompt/SKILL.md) 与 [reference-mapper](skills/reference-mapper/SKILL.md)。
+- 正式线稿在 `task/reference-map.json` 中按 Shot 绑定为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]` 的软参考，限定到对应 Job；编译进实际 `<Picture N>` 槽位后，在 `prompts/job*.md` 的 `subject_definitions`、`retention_analysis` 与每个 `[Shot N]` 按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)「H3 线稿提示词固定写法」写明 `storyboard and body-pose reference only` 及实际 Picture 号：只取该镜分镜构图、机位、景别、透视、站位、遮挡与单帧身体姿势，禁止继承黑白线稿画风、铅笔/墨线、纸张、分格、标注与箭头；鞋履/服装/身份等与权威参考冲突时逐镜写覆盖句。映射规则见 [h3-multimodal-prompt](skills/h3-multimodal-prompt/SKILL.md) 与 [reference-mapper](skills/reference-mapper/SKILL.md)。
 - 原视频按职责绑定为 Video reference，真实关键帧单独绑定，二者不冒充线稿；最终 H3 请求的 Picture 顺序与用途必须能从 `reference-map.json` 和编译结果对上。Tela 生成的 `request_evidence` 必须能核对线稿图片确已进入本次输入，不能只看目录里存在线稿。
 
 ## 无限画布、交互选图与局部返修

@@ -2640,6 +2640,8 @@ def _trim_video_to_frames(src: Path, out: Path, frames: int, fps: int, *, start=
             "-frames:v", str(frames), "-t", f"{seconds:.6f}",
             "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
             "-r", str(fps), "-c:a", "aac", "-ar", "48000", "-ac", "2",
+            # Keep MP4 edit-list boundaries exact for both video frames and audio samples.
+            "-movie_timescale", str(math.lcm(48000, int(fps))),
             "-movflags", "+faststart", str(out)]
     proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0 or not out.is_file() or out.stat().st_size < 1024:

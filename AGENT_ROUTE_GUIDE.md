@@ -14,7 +14,7 @@
 | 独立音乐、作词、作曲、配乐或视频前置音乐 | music-director。独立音乐用 `reading plan --skill music-director`，无需建视频工程。配套音乐沿用作品节奏与用途，确认音乐版本后再绑定。 |
 | 短剧对白、音效、环境声 | 按[声音导演](skills/drama-director/references/audio-direction.md)和[操作入口](USAGE.md#短剧声音)沿用同一场景时钟，核对角色音色、音源、对白与母带。 |
 | 单独图片或预演 | 独立角色、场景、道具或状态设计查 asset-art-director，已有明确单图意图直接走 [执行入口](IMAGE_GEN.md)。仅授权分析时只交分析。 |
-| 统一专业分镜线稿 | 原创与翻拍共用 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)：原创依导演镜头计划绘制，翻拍以真实视频抽帧转线稿，默认 960×540；正式线稿默认按 Shot 登记为 H3 `camera_composition` 镜头/站位软参考。 |
+| 统一专业分镜线稿 | 原创与翻拍共用 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)：原创依导演镜头计划绘制，翻拍以真实视频抽帧转线稿，默认 960×540；正式线稿默认按 Shot 登记为 H3 `camera_composition` 资产角色，但提示词固定写作 `storyboard and body-pose reference only` 分镜与静态姿势软参考。 |
 | 多业务关联 | creative-orchestrator 组织上下游交付，各作品仍由所属导演决定。 |
 
 小说事实、资产提取、用户指定图库选角按需查 novel-to-assets。已有素材按 [参考权责](core/quality/reference-authority.md) 继承。只有缺少必要视觉资产或需要新状态才进入美术设计。摄影、表演、编舞、特效和剪辑随镜头问题调用，在业务母稿解决，避免串行重写。
@@ -35,7 +35,7 @@
 
 普通预演静帧与正式条件分离。动作时刻、运行时参考及局部恢复详见 [分镜执行](IMAGE_GEN.md)。图片授权不扩展至视频。分镜机器检查通过即自动登记有效资产与参考绑定；用户可随时打开只读画布查看，自主决定是否对某个镜头提出修改意见，查看与否都不影响任务继续推进；用户提出修改时只返修受影响镜头。
 
-**分镜三层边界**：专业分镜线稿是普通分镜审阅的默认必需产物，规格、生成、登记、预演与 `camera_composition` 参考绑定统一见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)；真实画面锚点（抽帧、身份/场景参考、首尾帧、动作时刻与关键帧）按需使用，不得以线稿冒充身份权威或首尾帧；H3 输入槽位以参考映射与构建结果为准。
+**分镜三层边界**：专业分镜线稿是普通分镜审阅的默认必需产物，规格、生成、登记、预演、`camera_composition` 参考绑定及 H3 的 `storyboard and body-pose reference only` 固定提示词写法统一见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)；真实画面锚点（抽帧、身份/场景参考、首尾帧、动作时刻与关键帧）按需使用，不得以线稿冒充身份权威或首尾帧；H3 输入槽位以参考映射与构建结果为准。
 
 ## 工作流与窗口选择
 

@@ -254,7 +254,7 @@
         {
           "id": "visual.storyboard_lineart",
           "label": "专业分镜线稿",
-          "summary": "按导演镜头时间轴或已核验原片帧生成统一专业分镜线稿，并作为镜头/站位软参考登记。",
+          "summary": "按导演镜头时间轴或已核验原片帧生成统一专业分镜线稿，并作为分镜与静态身体姿势软参考登记。",
           "default_necessity": "preferred",
           "produces": [
             "storyboard_lineart_assets"

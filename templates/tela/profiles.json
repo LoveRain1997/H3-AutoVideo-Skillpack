@@ -276,6 +276,26 @@
       "download": null,
       "auto_select": false,
       "note": "纯静态图主干，不得进入要求 video=true 的 Ref2VA 视频解析；图片任务仍需核对 image workflow 的量化"
+    },
+    "Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors": {
+      "dir": "diffusion_models",
+      "file": "Cobijada_H3_Hybrid_Uncensored_pruned_hybrid_int8_convrot_pruned.safetensors",
+      "format": "INT8",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "capabilities": {
+        "image": false,
+        "video": true,
+        "audio": true
+      },
+      "covers": [
+        "Ref2VA",
+        "FL2VA"
+      ],
+      "requires_cc": null,
+      "source": "local",
+      "download": null,
+      "auto_select": false,
+      "note": "社区融合主干（tela 路线锁定权重）；显式 custom_model 选用，不参与 resolve-ref2va 自动选型"
     }
   },
   "vram_guidance": {

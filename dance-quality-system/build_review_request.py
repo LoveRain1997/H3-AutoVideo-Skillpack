@@ -174,7 +174,14 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
         raise ValueError("no current prompt set")
     prefix = "job" if route == "drama" else "seg"
     all_prompts = sorted((project / "prompts").glob("job*.md")) + sorted((project / "prompts").glob("seg*.md"))
-    if not all_prompts or any(not re.fullmatch(prefix + r"\d+\.md", p.name) for p in all_prompts):
+    dance_names = None
+    if route == "dance":
+        import dance_jobs
+        jobs = dance_jobs.jobs_for_root(project)
+        if any(not j["legacy_single_job"] for j in jobs):
+            dance_names = {Path(j["prompt_file"]).name for j in jobs}
+    if not all_prompts or (dance_names is None and any(
+            not re.fullmatch(prefix + r"\d+\.md", p.name) for p in all_prompts)):
         raise ValueError("wrong route or malformed prompt filenames")
     entries = cd.load_json(cd.CONTRACT)["routes"][route]["artifact_contract"]
     missing = [row["path"] for row in basis["inputs"]
@@ -185,10 +192,12 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
     # Reuse the declared generation-unit count (not the number of Shots).
     from h3_rules import prompt_contract
     pc = prompt_contract.load_route_contract(route)
-    expected = prompt_contract._expected_count(project, pc, None) if pc else None
+    expected = (len(dance_names) if dance_names is not None else
+                prompt_contract._expected_count(project, pc, None) if pc else None)
     if expected is None or expected <= 0 or len(all_prompts) != expected:
         raise ValueError(f"whole-work review needs all {expected} declared prompts; found {len(all_prompts)}")
-    if {p.name for p in all_prompts} != {f"{prefix}{n:02d}.md" for n in range(1, expected + 1)}:
+    expected_names = dance_names or {f"{prefix}{n:02d}.md" for n in range(1, expected + 1)}
+    if {p.name for p in all_prompts} != expected_names:
         raise ValueError("prompt filenames do not cover the declared generation sequence")
     import review_coverage as rc
     if include_source_text:
@@ -323,10 +332,17 @@ def main() -> int:
                 parser.error("请用 I/N，满足 1 <= I <= N <= 提示词数")
             i, n = map(int, match.groups())
             chosen = names[(i-1)*len(names)//n:i*len(names)//n]
-            for key in ("prompts", "review_targets"):
-                request[key] = {name: request[key][name] for name in chosen}
-            sys.path.insert(0, str(REPO / "tools"))
             import review_coverage as rc
+            bodies = {**request["context_prompts"], **request["prompts"]}
+            for key in ("prompts", "review_targets", "design_slices", "target_rules_sha256",
+                        "target_dependencies_sha256"):
+                request[key] = {name: request[key][name] for name in chosen}
+            handoffs = [row for row in request["affected_handoffs"] if row["target"] in chosen]
+            context = {row["context"] for row in handoffs} - set(chosen)
+            request["affected_handoffs"] = handoffs
+            request["context_prompts"] = {k: v for k, v in bodies.items() if k in context}
+            request["shared_design"] = rc._shared_design(
+                project, args.route, basis["review_targets"], chosen + list(request["context_prompts"]), basis)
             request.update(role="prompt_art_batch/v2", batch=args.g2_batch,
                            parent_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
                            instruction=rc.batch_instruction(args.route))

@@ -656,6 +656,56 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertEqual(codes, set(), result.errors)
         self.assertEqual(facts["prompt_audit_independence"], "INDEPENDENT_REVIEW")
 
+    def test_split_dance_jobs_share_exact_design_and_scoped_review(self):
+        import knowledge_architecture as ka
+        make_dance_project(self.root, count=3, motions={2: ["M2a", "M2b"]})
+        path = self.root / "task/storyboard.json"
+        board = json.loads(path.read_text(encoding="utf8"))
+        segment = board["segments"][1]
+        segment.update(seconds=4, shots=[], jobs=[])
+        names = ["prompts/seg02-j01.md", "prompts/seg02-j02.md"]
+        for i, name in enumerate(names):
+            sid = f"SEG02-SH0{i+1}"
+            segment["shots"].append({"id": sid, "motion_refs": [["M2a"], ["M2b"]][i],
+                                     "start": i*2, "end": i*2+2})
+            segment["jobs"].append({"id": f"SEG02-J0{i+1}", "shots": [sid]})
+            (self.root / name).write_text(f"## H3 BODY\n[Shot 1] {sid}\n", encoding="utf8")
+        write_json(path, board)
+        (self.root / "prompts/seg02.md").unlink()
+        bootstrap_g1(self.root)
+        basis = cd.audit_basis(self.root, "dance")
+        import build_review_request as builder
+        packet, _ = builder.compose_audit(self.root, "dance")
+        self.assertEqual(list(packet["review_targets"]), ["prompts/seg01.md", *names, "prompts/seg03.md"])
+        import subprocess
+        batch = json.loads(subprocess.check_output([
+            sys.executable, "-X", "utf8", "-B", builder.__file__, "--route", "dance",
+            "--project", str(self.root), "--prompt-audit", "--g2-batch", "2/2"]))
+        for key in ("prompts", "design_slices", "target_rules_sha256", "target_dependencies_sha256"):
+            self.assertEqual(list(batch[key]), [names[1], "prompts/seg03.md"])
+        self.assertEqual({s["prompt"] for s in batch["shared_design"]["review_focus"]["shots"]},
+                         set(batch["prompts"]))
+        doc = ka.dance_job_context(self.root, "dance", "SEG02-J02")
+        self.assertEqual([s["shot_id"] for s in doc["shots"]], ["SEG02-SH02"])
+        self.assertEqual(doc["job"]["neighbors"]["previous"]["id"], "SEG02-SH01")
+        local = packet["design_slices"][names[1]]
+        self.assertEqual(local, doc["job"]["design"])
+        self.assertEqual(local["dance_composition_segment"]["motions"], [{"id": "M2b"}])
+        self.assertEqual(local["storyboard_segment"]["shots"], [segment["shots"][1]])
+        focus = packet["shared_design"]["review_focus"]
+        self.assertEqual(focus["questions"], doc["job"]["questions"])
+        self.assertIn("dance_frame", focus["questions"])
+        self.assertTrue(rc.verify_packet(json.dumps(packet), basis, "dance", self.root))
+        focus["questions"].clear()
+        with self.assertRaisesRegex(ValueError, "共享设计"):
+            rc.verify_packet(json.dumps(packet), basis, "dance", self.root)
+        path = self.root / "task/dance-composition.json"
+        composition = json.loads(path.read_text(encoding="utf8"))
+        composition["segments"][1]["motions"][1]["description"] = "recover on the heel"
+        write_json(path, composition)
+        updated = cd.audit_basis(self.root, "dance")["target_dependencies"]
+        self.assertEqual([k for k, v in basis["target_dependencies"].items() if updated[k] != v], [names[1]])
+
     def test_design_slices_are_bound_to_the_request(self):
         make_dance_project(self.root)
         bootstrap_g1(self.root)

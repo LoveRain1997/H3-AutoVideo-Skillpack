@@ -18,7 +18,7 @@ description: Use the fixed H3 CLI, config generator, build template and Runner. 
 
 ## 必要技术参考
 
-CF：cf-server-bootstrap.md、per-segment-api.md、workflow-to-api.md、reference-strategy.md 按实际需要。Tela：tela-engine.md。两者共用 build-config.md、现有 model-selection-policy / generation-strategy-guide 及 generation-continuity-policy。独立超分（`h3av upscale` / Runner `--upscale` / `post.upscale`）：权重取法与排障见仓库 `TELA_SETUP_GUIDE.md` §4「可选：独立超分权重」与 §10，显存/内存/分段口径见 tela-engine.md。详细原文里的历史备选模板和旧 Runner 参数优先级不是允许已锁工程切引擎的授权；现行项目锁与 DICI 合同为权威。
+CF：cf-server-bootstrap.md、per-segment-api.md、workflow-to-api.md、reference-strategy.md、face-identity-refine.md（小脸身份漂移备用修脸，UNVERIFIED，非默认）按实际需要。Tela：tela-engine.md。两者共用 build-config.md、现有 model-selection-policy / generation-strategy-guide 及 generation-continuity-policy。独立超分（`h3av upscale` / Runner `--upscale` / `post.upscale`）：权重取法与排障见仓库 `TELA_SETUP_GUIDE.md` §4「可选：独立超分权重」与 §10，显存/内存/分段口径见 tela-engine.md。详细原文里的历史备选模板和旧 Runner 参数优先级不是允许已锁工程切引擎的授权；现行项目锁与 DICI 合同为权威。
 
 ## 详细原文索引
 
@@ -26,6 +26,7 @@ CF：cf-server-bootstrap.md、per-segment-api.md、workflow-to-api.md、referenc
 |---|---|
 | [references/execution-contract.md](references/execution-contract.md) | 唯一 Runner、工程事实、引擎服务、配置生成工作流 |
 | [references/runner-and-build.md](references/runner-and-build.md) | 输入映射、连续性、参数、状态恢复、构建模板 |
+| [references/face-identity-refine.md](references/face-identity-refine.md) | CF 已生成片段的小脸/脸部漂移返修备用路线（comfyui-h3-facerefine；UNVERIFIED，不自动触发） |
 
 按[阶段阅读](../../SKILL.md#阶段恢复与执行)查阅适用原文。
 

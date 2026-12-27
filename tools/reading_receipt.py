@@ -333,12 +333,22 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
                          "purpose": "跨族身体机制、完整动作链和摄影范本；按音乐和身体任务组合、变奏",
                          "navigation": "reading page --outline；knowledge search --motion ID/动作机制"}
     # Creative discovery is optional navigation, never a receipt or judgement.
+    if route in ("motion_transfer", "galgame"):
+        path, locator = {
+            "motion_transfer": ("skills/video-reverse/references/source-evidence.md",
+                                "### 翻拍与动作迁移：先做二选一"),
+            "galgame": ("skills/galgame-director/references/canon-and-routes.md",
+                        "### 3. 路线图与节点设计"),
+        }[route]
+        out["creative_exploration"] = {"practice": [{"path": path, "locator": locator}]}
     if route in (None, "dance", "drama"):
+        if route == "dance":
+            from review_coverage import dance_questions
         out["creative_exploration"] = {
             "method": "references/film-directing-knowledge/DIRECTING.md",
             "locator": "## 5A. 艺术构思：从效果倒推、试演、再取舍（dance / drama）",
             "questions": (
-                ["音乐或身体动力变化如何被看见？", "如何用支撑、路径、母题变奏及摄影关系表现人物特点？"]
+                list(dance_questions().values())
                 if route == "dance" else
                 ["哪个行为或声音让观众改变对人物的理解？", "看说话者还是倾听者，提前知道还是延迟揭示？"]
                 if route == "drama" else
@@ -487,6 +497,14 @@ def reading_plan(root, route, stage, scope=None):
         "state_note": kres["state_note"],
         "honesty_boundary": kres["honesty_boundary"],
     }
+    if stage == "design" and route == "dance" and creative:
+        available = {row["path"] for row in plan["on_demand"]} - excluded_paths
+        creative["practice"] = [
+            {"path": path, "locator": locator}
+            for path, locator in (
+                ("skills/dance-choreography/references/movement-and-continuity.md", "## 舞蹈主体性与连续舞句"),
+                ("skills/h3-camera-director/references/viewpoint-and-coverage.md", "## MV 摄影：观看关系写在 `camera` 字段"),
+            ) if path in available]
     if stage in ("design", "prompts") and not (scope == "design_only" and stage == "prompts"):
         plan["knowledge_navigation"] = navigation
     return plan

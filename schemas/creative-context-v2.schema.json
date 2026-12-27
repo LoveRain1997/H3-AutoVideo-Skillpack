@@ -671,6 +671,8 @@
             "require_source_reconstruction",
             "require_no_audio",
             "require_lyrics_semantics",
+            "require_onscreen_combat",
+            "require_causal_vfx",
             "other"
           ]
         },

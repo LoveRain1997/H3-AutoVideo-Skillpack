@@ -87,7 +87,8 @@ def collect_prompts(root: Path, given: Path) -> tuple[Path, list[Path], str]:
             continue
         seen.add(str(d))
         for pat in ("seg*.md", "job*.md"):
-            files = sorted(d.glob(pat))
+            files = sorted(d.glob(pat), key=lambda p: (int(re.sub(r"[^0-9]", "", p.stem))
+                                                       if re.sub(r"[^0-9]", "", p.stem) else 0))
             if files:
                 return d, files, pat
     return given, [], ""
@@ -200,9 +201,11 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     # 1 naming & count
     names = [f.stem for f in files]
     prefix = "job" if job_mode else "seg"
-    width = len(re.sub(r"[^0-9]", "", names[0])) if names else 3
-    if names != [f"{prefix}{i:0{width}d}" for i in range(1, len(files) + 1)]:
-        r.fail("file-set", f"naming not {prefix}001..{prefix}NNN sequential: {names[:6]}…", "E_NAME_SEQUENCE")
+    # {nn} expansion: zero-padded 2, 100+ widens to 3. Accept any sequential
+    # numeric naming (job01..job99, job100..) not a fixed global width.
+    nums = [int(re.sub(r"[^0-9]", "", n)) if re.sub(r"[^0-9]", "", n) else 0 for n in names]
+    if nums != list(range(1, len(files) + 1)):
+        r.fail("file-set", f"naming not {prefix}01..{prefix}NNN sequential: {names[:6]}…", "E_NAME_SEQUENCE")
     elif jobs and len(files) != len(jobs):
         r.fail("file-set", f"{len(files)} prompts vs {len(jobs)} jobs", "E_COUNT_MISMATCH")
     else:

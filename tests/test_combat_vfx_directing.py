@@ -77,6 +77,82 @@ def compile_context(plan, job_id):
         return json.loads(out.read_text(encoding="utf-8"))
 
 
+class IntakeActionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.path = self.root / "task/drama/drama-plan.json"
+        self.path.parent.mkdir(parents=True)
+        (self.root / "project.manifest.json").write_text('{"mode":"drama","delivery_scope":"generate"}')
+        (self.root / "project.json").write_text('{"mode":"drama","scenes":[]}')
+        self.context = self.root / "task/creative_context.json"
+
+    def intake(self, *kinds, policy=None):
+        import jsonschema
+        schema = json.loads((REPO / "schemas/creative-context-v2.schema.json").read_text(encoding="utf-8"))
+        reqs = []
+        for i, kind in enumerate(kinds):
+            text = {"require_onscreen_combat": "她侧身卸掉对手的刀，反制。",
+                    "require_causal_vfx": "屏障将追兵弹回。",
+                    "other": "口述过去的打斗，不拍交锋。"}[kind]
+            req = {"kind": kind, "requirement_id": f"R{i}", "statement": text, "evidence_excerpt": text}
+            jsonschema.validate(req, schema["$defs"]["userRequirement"])
+            reqs.append(req)
+        context = {"task": {"route": "drama"}, "user_requirements": reqs}
+        if policy is not None:
+            context["knowledge_policy"] = policy
+        self.context.write_text(json.dumps(context), encoding="utf-8")
+
+    def test_advance_delivers_requested_chapter_before_plan_without_select(self):
+        import project_cli
+        self.intake("require_onscreen_combat")
+        original = self.context.read_bytes()
+        for _ in range(2):
+            result = project_cli.advance_stage(self.root)
+            guidance = result["task"]["drama_direction"]
+            self.assertEqual(result["stage"], "design")
+            self.assertEqual(list(guidance["excerpts"]), ["L2.combat_melee"])
+            self.assertIn("完整攻防链", guidance["excerpts"]["L2.combat_melee"])
+            self.assertEqual(guidance["decisions"][0]["reason"], "required_event_missing")
+            self.assertIn("卸掉", guidance["action_requirements"][0]["evidence_excerpt"])
+            self.assertEqual(original, self.context.read_bytes())
+            self.assertFalse(self.path.exists())
+
+    def test_missing_and_off_clock_events_fail_then_only_affected_job_gets_requirements(self):
+        import knowledge_architecture as ka
+        self.intake("require_onscreen_combat", "require_causal_vfx")
+        plan, scene = fixture()
+        events = scene.pop("combat_events")
+        for invalid in [[], [{}], [dict(events[0], start=24, end=25)]]:
+            scene["combat_events"] = invalid
+            self.path.write_text(json.dumps(plan), encoding="utf-8")
+            issues = ka.check_project(self.root, "drama")
+            self.assertEqual([i["code"] for i in issues], ["E_DRAMA_REQUIRED_EVENT_MISSING"])
+            self.assertIn("R0", issues[0]["reason"])
+            self.assertIn("combat_events", issues[0]["reason"])
+        scene["combat_events"] = events
+        scene["shots"][0]["knowledge_refs"] = ["L2.combat_melee"]
+        self.path.write_text(json.dumps(plan), encoding="utf-8")
+        self.assertEqual(ka.check_project(self.root, "drama"), [])
+        for job, expected in [("S01", ["R0", "R1"]), ("S02", [])]:
+            out = self.root / "context.json"
+            self.assertEqual(compiler.main([str(self.path), "--job", job, "--out", str(out)]), 0)
+            guidance = json.loads(out.read_text(encoding="utf-8"))["direction_scope"]["guidance"]
+            self.assertEqual([r["requirement_id"] for r in guidance.get("action_requirements", [])], expected)
+
+    def test_no_keyword_trigger_no_cross_route_leak_and_exclusion_wins(self):
+        import knowledge_architecture as ka
+        self.intake("other")
+        self.assertNotIn("L2.combat_melee", ka.drama_guidance(self.root)["chapters"])
+        self.intake("require_onscreen_combat")
+        self.assertNotIn("L2.combat_melee", ka.resolve("dance", self.root)["states"]["selected"])
+        self.intake("require_onscreen_combat", policy={"exclude_layers": ["L2"]})
+        self.assertNotIn("L2.combat_melee", ka.drama_guidance(self.root)["chapters"])
+        self.assertEqual([i["code"] for i in ka.check_project(self.root, "drama")],
+                         ["E_KNOWLEDGE_POLICY_CONFLICT"])
+
+
 class SchemaTests(unittest.TestCase):
     def test_schema_accepts_optional_combat_vfx_and_weapon_fields(self):
         import jsonschema

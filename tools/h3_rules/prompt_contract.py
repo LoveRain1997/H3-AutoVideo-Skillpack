@@ -407,6 +407,15 @@ def _number_re(pattern: str) -> re.Pattern:
     return re.compile(r"^" + escaped + r"$")
 
 
+def asset_plan_rows(doc):
+    """The v1 story master stores an array. Earlier imports used named lists."""
+    plan = doc.get("asset_plan")
+    if isinstance(plan, dict):
+        plan = next((plan[k] for k in ("assets", "items", "scenes")
+                     if isinstance(plan.get(k), list)), None)
+    return plan if isinstance(plan, list) else None
+
+
 def _expected_count(root: Path, contract: PromptContract, plan: dict | None) -> int | None:
     src = contract.count_source or ""
     try:
@@ -423,7 +432,8 @@ def _expected_count(root: Path, contract: PromptContract, plan: dict | None) -> 
         if src == "story_master.asset_plan":
             doc = json.loads((root / "task" / "galgame" / "story-master.json")
                              .read_text(encoding="utf-8"))
-            return len((doc.get("asset_plan") or {}).get("assets") or [])
+            rows = asset_plan_rows(doc)
+            return len(rows) if rows is not None else None
     except (OSError, ValueError, TypeError):
         return None
     return None

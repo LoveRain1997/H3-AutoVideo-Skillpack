@@ -41,7 +41,7 @@
 | 状态 | 含义 | 怎么写 |
 |---|---|---|
 | `required` | 当前路线默认必读范围（L0 + 当前路线 L1）；阶段强绑定仍以阅读计划 `current` 为准 | 路线合同决定；不需要手写 |
-| `selected` | 导演按任务/镜头意图显式选择加载 | 项目级：`task/creative_context.json` → `knowledge_policy.select`；镜头级：镜头 `knowledge_refs`（必须是项目 `select` 的子集） |
+| `selected` | 项目已选 | 来自 `knowledge_policy.select` 或[短剧明确需求](agent-knowledge-use-protocol.md)；镜头 `knowledge_refs` 只引用项目有效选择 |
 | `available` | 可检索但不进入当前上下文；不是推荐全读 | 不写任何字段；用 `knowledge search` 按问题定位 |
 | `excluded` | 明确排除，不得主动加载或检索命中 | `knowledge_policy.exclude` / `exclude_layers`；或路由不兼容；L3 未选择时默认即为此态 |
 

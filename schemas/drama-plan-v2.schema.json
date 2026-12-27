@@ -869,6 +869,13 @@
         }
       }
     },
+    "actionRequirementRefs": {
+      "description": "同类上镜要求有多项时，在落实要求的事件引用 user_requirements 的 requirement_id。仅一项时可省略。",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
     "combatEvent": {
       "type": "object",
       "additionalProperties": false,
@@ -886,6 +893,7 @@
           "type": "string",
           "pattern": "^CBT-"
         },
+        "requirement_refs": {"$ref": "#/definitions/actionRequirementRefs"},
         "start": {
           "type": "number",
           "minimum": 0
@@ -1017,6 +1025,7 @@
           "type": "string",
           "pattern": "^VFX-"
         },
+        "requirement_refs": {"$ref": "#/definitions/actionRequirementRefs"},
         "start": {
           "type": "number",
           "minimum": 0

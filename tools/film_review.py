@@ -516,6 +516,9 @@ def dance_checklist(review_doc):
           for c in review_doc.get("missing_candidates") or []],
         *[f"- 额外检测候选：{u['t']}s" for u in review_doc.get("unplanned_candidates") or []],
         f"- {review_doc.get('note')}",
+        *(["- 实看舞句的准备、重音、回收与段尾接续，区分换重和镜头平移。回看远景转侧脸、"
+           "遮挡和脚部落地，核对身份、人数与服饰连续；只抽开头的短测未覆盖其余时刻。"]
+          if route == "dance" else []),
     ]
 
 
