@@ -183,6 +183,28 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertTrue(task["required_outputs"])
             self.assertIn("commands", task)
 
+    def test_default_advance_exposes_route_practice_and_writing_commands(self):
+        import project_cli
+        for route, key in (("drama", "drama_job"), ("motion_transfer", "segment_context"),
+                           ("galgame", "scene_context")):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                write_json(root/"project.manifest.json", {"mode": route, "delivery_scope": "prompts"})
+                result = project_cli.advance_stage(root)
+                self.assertEqual(result["stop_reason"], "NEEDS_CREATIVE_DESIGN", result.get("issues"))
+                task = result["task"]
+                self.assertIn("knowledge context", task["commands"][key])
+                self.assertIn("--section capabilities", task["commands"]["capabilities"])
+                self.assertNotIn("dance_job", task["commands"])
+                if route == "drama":
+                    self.assertEqual(set(task["drama_direction"]["practice"]),
+                                     {"L1.performance_directing", "L1.space_blocking", "L1.camera_directing"})
+                else:
+                    section = task["creative_exploration"]["practice"][0]
+                    self.assertTrue(section["text"].startswith(section["locator"]))
+                menu = project_cli.next_action(root, section="capabilities")
+                self.assertIn("music", [x["name"] for x in menu["knowledge_navigation"]["cross_route_libraries"]])
+
     def test_dance_job_command_uses_inherited_slots_without_loading_unbound_lineart(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

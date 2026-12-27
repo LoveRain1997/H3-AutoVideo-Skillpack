@@ -140,6 +140,9 @@ class IntakeActionTests(unittest.TestCase):
             self.assertEqual(compiler.main([str(self.path), "--job", job, "--out", str(out)]), 0)
             guidance = json.loads(out.read_text(encoding="utf-8"))["direction_scope"]["guidance"]
             self.assertEqual([r["requirement_id"] for r in guidance.get("action_requirements", [])], expected)
+            direct = ka.writing_context(self.root, "drama", job_id=job)
+            self.assertEqual(direct["direction_scope"]["guidance"], guidance)
+            self.assertEqual(direct["job_id"], job)
 
     def test_no_keyword_trigger_no_cross_route_leak_and_exclusion_wins(self):
         import knowledge_architecture as ka

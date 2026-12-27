@@ -11,6 +11,8 @@ description: Direct an established story into a complete episode, authoritative 
 
 进入 Scene/Shot 设计前，先在现有材料内完成分析，再把结论写回既有字段；不另建“导演分析报告”、第二套 JSON 或机器评分门禁。分析深度按场次功能分配：关键场与转折点做深，普通过场从简。
 
+先用 `task.drama_direction.practice` 试演表演、站位和摄影，结合场面取舍原文。写词前读已编译的对应 Job 上下文；缺失或母稿有变时用 `task.commands.drama_job` 只读投影当前母稿，逐镜核对台词归属、私有信息、画面可见性和出入态。
+
 **先定人物和道具的变化，再分镜。** 通读全剧，沿故事时间找出会改变后续表演的事实。初次出场定基准，关键事件定变化发生的时刻、影响和持续到哪里，再决定观众何时看到。先选好所需服装、伤妆和道具版本及首个可见镜头，再安排站位、用手、视线、机位和切点。分集、切场与离画本身不改变世界状态。按[跨场状态](references/episode-workflow.md#跨场状态)用 `inherit_persistent_state` 草稿提交初态与变化，未变部分交给编译器。只写进现有母稿，不另交状态表。
 
 每场开工前，把现有资料临时收拢为一份 **Scene Analysis Packet**（只供本场判断，不另存为权威文件）：本场涉及的人物、道具与空间事实，人物和道具的入态与未决假设，适用的 L2 原文片段，本场要回答的分析问题。只取本场需要的原文，不把整集或全库灌入上下文；需要读取原文时按[知识使用协议](../../references/agent-knowledge-use-protocol.md)执行。

@@ -352,6 +352,9 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                "director_intent": intent_resolution,
                "review_policy_sha256": policy_hash}
 
+    # Story and compiled game JSON bind the design basis, never the prompt bodies.
+    prompt_targets = {k: v for k, v in rc.targets(root, route).items() if k.endswith(".md")}
+
     def _target_dependencies():
         """Per-target design dependency fingerprints for scoped review reuse.
 
@@ -362,7 +365,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         referenced dialogue lines and voice profiles.  Global intent/style/reference
         changes still invalidate every target.
         """
-        target_paths = rc.targets(root, route)
+        target_paths = prompt_targets
         if route == "drama":
             ordered = sorted(target_paths, key=rc._sequence_key)
             plan_path = root / "task/drama/drama-plan.json"
@@ -475,7 +478,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "director_intent_sha256": intent_resolution["intent_sha256"],
             "director_intent": intent_resolution,
             "prompt_sha256": prompt_sha,
-            "review_targets": rc.targets(root, route),
+            "review_targets": prompt_targets,
             "target_dependencies": target_dependencies,
             "review_job_inputs": execution,
             **({f"{route}_review": review} if review is not None else {}),
@@ -628,8 +631,7 @@ def count_source_len(root: Path, spec: str) -> int | None:
         v = doc.get(key)
         if isinstance(v, list):
             return len(v)
-    from h3_rules.prompt_contract import asset_plan_rows
-    rows = asset_plan_rows(doc)
+    rows = prompt_contract.asset_plan_rows(doc)
     return len(rows) if rows is not None else None
 
 
@@ -894,6 +896,9 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         expected = None
         if src == "drama_plan.jobs" and plan_doc is not None:
             expected = sum(len(sc.get("jobs", [])) for sc in plan_doc.get("scenes", []))
+        elif src in ("transfer_plan.segments", "story_master.asset_plan"):
+            pc = prompt_contract.load_route_contract(route, contract=contract)
+            expected = prompt_contract._expected_count(root, pc, None)
         elif src and not src.startswith("drama_plan"):
             expected = count_source_len(root, src)
         if expected is not None:

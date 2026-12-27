@@ -3669,28 +3669,27 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             "review_evidence_dir": "task/reviews/prompt-review-calls/",
             "review_status": "NOT_RUN",
             "requires_markdown_report": False,
-            "review_inputs": (["story_master", "canon", "branches", "assets", "prompts"] if route == "galgame"
+            "review_inputs": (["story_master", "route_graph", "asset_plan", "prompts"] if route == "galgame"
+                              else ["transfer_plan", "motion_sequence", "handoffs", "prompts"] if route == "motion_transfer"
                               else ["director_plan", "storyboard", "performance_design",
                                     "choreography" if route == "dance" else "dialogue_performance",
                                     "prompts", "references", "handoffs"]),
             "rules": ["core/quality/art-director-review.md",
                       "core/quality/prompt-self-audit.md",
                       "core/quality/director-sovereignty.md"],
-            "supports_incremental": True,
+            "supports_incremental": route in ("dance", "drama"),
             "visual_access": False,
             "host_transport": "host_native_session",
             "external_cli": "forbidden",
-            "allow_self_review": route in ("galgame", "motion_transfer"),
+            "allow_self_review": False,
             "fallback_status": "NOT_RUN",
             "blocking_severities": ["BLOCKER", "MAJOR"],
         }
-    if route in ("dance", "drama", "motion_transfer") and "semantic_review" in doc:
+    if "semantic_review" in doc:
         doc["semantic_review"].update(
             review_profile=route,
             independent_only=True,
             review_object="full_creative_work")
-        if route != "motion_transfer":
-            doc["semantic_review"]["allow_self_review"] = False
         import review_receipt
         command_key = "review_host" if review_receipt.review_policy() == "signed" else "review_native"
         entry = "host --signed" if command_key == "review_host" else "audit --project " + qproject + " --native CREATOR_SESSION"

@@ -1839,8 +1839,8 @@ def cmd_knowledge_context(a) -> int:
         print("knowledge context: route unknown; declare project route or pass --route", file=sys.stderr)
         return 2
     try:
-        doc = (ka.dance_job_context(root, route, a.job) if getattr(a, "job", None) is not None
-               else ka.shot_context(root, route, getattr(a, "shot", None)))
+        doc = ka.writing_context(root, route, job_id=getattr(a, "job", None),
+                                 shot_id=getattr(a, "shot", None))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"knowledge context: {exc}", file=sys.stderr)
         return 2
@@ -2898,8 +2898,8 @@ def main() -> int:
     kctx.add_argument("--project", required=True)
     kctx.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), default=None)
     target = kctx.add_mutually_exclusive_group()
-    target.add_argument("--shot", default=None, help="只查看指定镜头 ID")
-    target.add_argument("--job", help="舞蹈 Job ID，查看对应舞句、分镜、参考权责和审核问题")
+    target.add_argument("--shot", default=None, help="镜头 ID，动作迁移用段 ID，Galgame 用场景 ID")
+    target.add_argument("--job", help="舞蹈或短剧 Job ID，按母稿查看本 Job 的实际创作上下文")
     kchk = ksub.add_parser("check", help="知识分层/排除/授权事实检查（仓库索引或项目）")
     kchk.add_argument("--project", default=None)
     kchk.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), default=None)
@@ -3102,9 +3102,9 @@ def main() -> int:
     rh.add_argument("--install-public-key", help="管理员提供的宿主 Ed25519 原始公钥十六进制文件")
     rh.add_argument("--fingerprint", help="经独立渠道确认的公钥原始字节 SHA256")
     rh.set_defaults(fn=cmd_review)
-    ra = rvsub.add_parser("audit", help="经宿主原生独立子代理/会话审当前完整视频提示词；不签发成片回执")
+    ra = rvsub.add_parser("audit", help="经宿主原生独立子代理/会话审当前路线的提示词与相关母稿；不签发成片回执")
     ra.add_argument("--project", default=".")
-    ra.add_argument("--route", choices=("dance", "drama", "motion_transfer"))
+    ra.add_argument("--route", choices=GATE_ROUTES)
     ra.add_argument("--timeout", type=int, default=600)
     ra.add_argument("--native", metavar="CREATOR_SESSION", required=True,
                     help="输出纯文字请求，由宿主从原生独立子代理/会话转回单行 JSON")

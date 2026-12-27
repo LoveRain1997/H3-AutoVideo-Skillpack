@@ -7,6 +7,8 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 
 ## 阶段执行卡
 
+先按 `task.creative_exploration.practice` 分清复刻与翻拍。写词用 `task.commands.segment_context`，按段 ID 对照源动作、摄影和接缝。未解析的动作 ID 回查两份母稿，不能自行补写成取证事实。
+
 1. 先明确参考继承合同与导演目标：只继承用户授权的动作、时间、镜头、剪辑或声音维度；目标人物、服装、世界由相应参考权责决定。同一 `motion_transfer` 路线要先二选一：
    - **动作迁移**：原视频的动作、镜头、剪辑不改，只替换人物、背景、风格或参考权责。用 `references/motion-fidelity.md` §4B 与 `references/segmentation-and-prompts.md` §6B 的已调试模板；提示词不承担逐镜编舞，普通迁移不重复写完整动作时间轴或逐镜动作复述。
    - **翻拍**：要改动作、表情、分镜、摄影或剪辑，重做一版成片。用 `skills/h3-multimodal-prompt/SKILL.md` 的逐镜创作规范写详细提示词，逐镜写清时间码、动作、表情、机位、切点与修改意图；源视频只作证据或按需作个别镜头的参考，不默认全程绑定 `<Video N>`，也不继承动作迁移的“100% 复现、禁止增删”语义。

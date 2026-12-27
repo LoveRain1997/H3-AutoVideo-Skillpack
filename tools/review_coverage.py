@@ -51,7 +51,8 @@ _REVIEW_DATA = json.loads(
     (_REPO / "core/quality/art-review-data.json").read_text(encoding="utf-8"))
 _ART_PROTOCOL = _REPO / "core/quality/art-director-review.md"
 _QUESTIONS = _REVIEW_DATA["questions"]
-ART_LENS = _REVIEW_DATA["lenses"]
+ART_LENS = {**_REVIEW_DATA["lenses"],
+            "galgame": "\n".join(_REVIEW_DATA["route_questions"]["galgame"])}
 _INCREMENTAL_NOTE = _REVIEW_DATA["scope_notes"]["incremental"]
 _G3_DRAMA = _REVIEW_DATA["g3"]["drama"]
 _G3_OTHER = _REVIEW_DATA["g3"]["other"]
@@ -710,6 +711,10 @@ def dance_local_design(root, *, with_references=False):
 
 
 def _shared_design(root, route, targets, included, basis):
+    if route == "galgame":
+        master = _json_doc(root, "task/galgame/story-master.json") or {}
+        return _artistic_text({k: master[k] for k in ("constraints", "characters", "locations",
+                                                      "scenes", "route_graph", "asset_plan") if k in master})
     if route not in ("drama", "dance"):
         return {}
     shared = {}
@@ -726,6 +731,29 @@ def _shared_design(root, route, targets, included, basis):
         shared["review_focus"] = _artistic_text({
             "shots": focus, "questions": {k: v for k, v in _QUESTIONS.items() if k in ids}})
     return shared
+
+
+def transfer_design(root):
+    """Use the authored motion sequence and the transfer plan, never a dance segment plan."""
+    plan = _json_doc(root, "master/transfer-plan.json") or {}
+    sequence = _json_doc(root, "master/motion-sequence.json") or {}
+    timeline = {row["id"]: row for row in sequence.get("timeline", [])
+                if isinstance(row, dict) and row.get("id")}
+    result = {}
+    for i, segment in enumerate(plan.get("segments", []), 1):
+        name = str(segment.get("prompt_file") or f"prompts/seg{i:02d}.md").replace("\\", "/")
+        if name in result:
+            raise ValueError(f"master/transfer-plan.json: 重复的 prompt_file {name}")
+        ids = segment.get("sequence_ids") or []
+        result[name] = _artistic_text({
+            "segment": segment,
+            "mode": sequence.get("mode"), "authority": sequence.get("authority"),
+            "timeline": [timeline[key] for key in ids if key in timeline],
+            "unresolved_sequence_ids": [key for key in ids if key not in timeline],
+            "handoffs": [edge for edge in sequence.get("handoffs", [])
+                         if edge.get("from") in ids or edge.get("to") in ids],
+        })
+    return result
 
 
 def _design_slices(root, route, targets, required):
@@ -757,24 +785,19 @@ def _design_slices(root, route, targets, required):
             }
             result[target] = {k: _artistic_text(v) for k, v in slice_doc.items()
                               if v not in (None, "", [], {})}
+    elif route == "motion_transfer":
+        local_map = transfer_design(root)
+        for target in wanted:
+            if target not in local_map:
+                raise ValueError(f"master/transfer-plan.json: 未绑定 {target}，请核对 prompt_file")
+            result[target] = local_map[target]
     elif route == "dance":
         local_map = dance_local_design(root, with_references=True)
         result = {target: _artistic_text(local_map.get(target, {})) for target in wanted}
-    else:
-        for rel, key in (("task/storyboard.json", "storyboard_segment"),
-                         ("task/segment-plan.json", "segment_plan_entry")):
-            doc = _json_doc(root, rel) or {}
-            segments = [s for s in doc.get("segments") or [] if isinstance(s, dict)]
-            for target in ordered:
-                if target not in wanted:
-                    continue
-                idx = _sequence_key(target)[0]
-                if 1 <= idx <= len(segments):
-                    result.setdefault(target, {})[key] = _artistic_text(segments[idx - 1])
     return {target: result.get(target, {}) for target in ordered if target in wanted}
 
 
-def _prompt_bodies(root, target_map):
+def _prompt_bodies(root, target_map, route=None):
     from h3_rules.prompt_contract import parse_prompt
     root = Path(root).resolve()
     prompts = {}
@@ -786,9 +809,9 @@ def _prompt_bodies(root, target_map):
         if hashlib.sha256(raw).hexdigest() != digest:
             raise ValueError("prompt changed during review: " + name)
         text = raw.decode("utf-8-sig")
-        parsed = parse_prompt(text)
+        parsed = parse_prompt(text, marker=None) if route == "galgame" else parse_prompt(text)
         if not parsed.body:
-            raise ValueError(f"{name} 缺少 H3 正文，先完成提示词合同检查")
+            raise ValueError(f"{name} 缺少提示词正文，先完成提示词合同检查")
         prompts[name] = parsed.body
     return prompts
 
@@ -807,8 +830,8 @@ def art_request(root, basis, route, *, scope=None):
     else:
         required = list(scope["required"])
         context = list(scope["context"])
-    prompts = _prompt_bodies(root, {p: targets[p] for p in required if p.endswith(".md")})
-    context_prompts = _prompt_bodies(root, {p: targets[p] for p in context if p.endswith(".md")})
+    prompts = _prompt_bodies(root, {p: targets[p] for p in required if p.endswith(".md")}, route)
+    context_prompts = _prompt_bodies(root, {p: targets[p] for p in context if p.endswith(".md")}, route)
     design_slices = _design_slices(root, route, targets, required)
     shared_design = _shared_design(root, route, targets, list(required) + list(context), basis)
     comp = basis.get("basis_components") or {}
@@ -886,7 +909,7 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
             raise ValueError("艺术审核请求目标哈希已过期: " + p)
     body_sources = {**prompts, **context}
     for p, body in body_sources.items():
-        expected = _prompt_bodies(root, {p: targets[p]})[p]
+        expected = _prompt_bodies(root, {p: targets[p]}, route)[p]
         if body != expected:
             raise ValueError("艺术审核请求正文与当前提示词不一致: " + p)
     if mode == "full":

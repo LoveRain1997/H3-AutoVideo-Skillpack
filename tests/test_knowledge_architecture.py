@@ -39,6 +39,14 @@ def _make_project(policy=None, files: dict | None = None) -> Path:
 
 
 class KnowledgeArchitectureRepo(unittest.TestCase):
+    def test_standalone_cards_expose_all_their_specialist_reference_pages(self):
+        for skill in rr.STANDALONE_SKILLS:
+            plan = rr.standalone_plan(skill)
+            listed = {entry["path"] for entry in plan["on_demand"]}
+            for source in (REPO/"skills"/skill/"references").glob("*.md"):
+                self.assertIn(source.relative_to(REPO).as_posix(), listed, skill)
+
+
     def test_registry_and_indexes_are_complete(self):
         self.assertEqual(ka.check_repo(), [])
         self.assertEqual(ka.unlinked_skills(), [])

@@ -12,6 +12,8 @@ description: Adapt a complete story into a playable visual novel with authoritat
 
 ## 阶段执行卡
 
+按 `task.creative_exploration.practice` 推演选择的后果。写图像提示词前用 `task.commands.scene_context` 按场景 ID 查看人物、地点、分支节点和资产，以资产 ID 对照母稿，不能用场景编号猜资产。
+
 1. 接收完整小说、剧本或互动故事方案；只有种子先走 story-developer。以整个章节/剧情弧为单位，完整理解人物、关系、事件和世界，保留原文事实与改编授权，不把玩家选择当无后果菜单。
 2. 建立唯一 Canon 事实账本（已有共享 Core 时复用），在 task/galgame/story-master.json 组织 source_canon、adaptation_policy、character_bible、world_scene_bible、route_graph、node_script、visual_asset_plan、image_prompts；这些是同一次反复推演的设计内容，不是相互割裂的审批步骤。导入已有 Ren'Py 先走现有转换入口，不能冒充已完成 Canon。
 3. 用玩家目标、选择后果、路线因果、角色状态、节奏和结局反推节点。修改任意分支时同步检查其他受影响设定、伏笔、资产和结局。冻结后只按母稿拆节点，不偷偷改变剧情。

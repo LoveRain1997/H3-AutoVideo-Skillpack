@@ -68,6 +68,62 @@ def make_dance_project(root: Path, count: int = 29, *, motions: dict | None = No
                                  for sec, ranges in sorted(sections.items())]}})
 
 
+class RouteWritingReviewTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "prompts").mkdir()
+        write_json(self.root / "task/creative_context.json", {"delivery_scope": "prompts"})
+
+    def packet(self, route):
+        import build_review_request
+        write_json(self.root / "project.manifest.json", {"mode": route})
+        packet, basis = build_review_request.compose_audit(self.root, route)
+        self.assertTrue(rc.verify_packet(json.dumps(packet), basis, route, self.root))
+        return packet
+
+    def test_transfer_audit_uses_real_sequence_and_target(self):
+        import knowledge_architecture as ka
+        name = "prompts/seg01.md"
+        (self.root / name).write_text("## H3 BODY\n[Shot 1] weight shift", encoding="utf8")
+        write_json(self.root / "master/transfer-plan.json", {"segments": [
+            {"id": "SEG01", "sequence_ids": ["MS02"], "prompt_file": name}]})
+        write_json(self.root / "master/motion-sequence.json", {"timeline": [
+            {"id": "MS01", "action": "unrelated"}, {"id": "MS02", "action": "shift"}]})
+        write_json(self.root / "task/reference-map.json", {})
+        write_json(self.root / "reverse-engineering/evidence.json", {"source": "V01"})
+        design = ka.writing_context(self.root, "motion_transfer", shot_id="SEG01")["design"]
+        self.assertEqual(design["timeline"], [{"id": "MS02", "action": "shift"}])
+        self.assertEqual(self.packet("motion_transfer")["design_slices"][name], design)
+        write_json(self.root / "master/motion-sequence.json", {"timeline": []})
+        ctx = ka.writing_context(self.root, "motion_transfer", shot_id="SEG01")
+        self.assertIn("E_SEQUENCE_REF", [i["code"] for i in ctx["issues"]])
+
+    def test_galgame_image_prompts_count_assets_and_keep_branch_context(self):
+        import knowledge_architecture as ka
+        from h3_rules import prompt_contract as pc
+        path = self.root / "task/galgame/story-master.json"
+        master = {"scenes": [{"id": "SC01", "assets": ["A002"]}, {"id": "SC02", "assets": ["A001"]}],
+                  "route_graph": {"nodes": [{"id": "N1", "scene": "SC01"}, {"id": "N2", "scene": "SC02"}]},
+                  "asset_plan": [{"id": "A001"}, {"id": "A002"}]}
+        write_json(path, master)
+        write_json(self.root / "galgame.json", {"nodes": []})
+        (self.root / "prompts/scene01.md").write_text("rain over rooftops", encoding="utf8")
+        self.assertIn("E_COUNT_MISMATCH", [i.code for i in pc.validate_design(self.root, "galgame")])
+        (self.root / "prompts/scene02.md").write_text("an empty chair", encoding="utf8")
+        self.assertEqual(pc.validate_design(self.root, "galgame"), [])
+        design = ka.writing_context(self.root, "galgame", shot_id="SC01")["design"]
+        self.assertEqual(design["asset_plan"], [{"id": "A002"}])
+        self.assertEqual(design["nodes"], [{"id": "N1", "scene": "SC01"}])
+        packet = self.packet("galgame")
+        self.assertEqual(packet["prompts"]["prompts/scene02.md"], "an empty chair")
+        self.assertEqual(set(packet["review_targets"]), set(packet["prompts"]))
+        self.assertEqual(packet["shared_design"]["route_graph"], master["route_graph"])
+        write_json(path, {"asset_plan": {"assets": master["asset_plan"]}})
+        self.assertEqual(pc.validate_design(self.root, "galgame"), [])
+
+
 def make_drama_project(root: Path) -> None:
     """Three jobs across two scenes; job-local, scene-local and global plan edits."""
     (root / "task/drama").mkdir(parents=True, exist_ok=True)

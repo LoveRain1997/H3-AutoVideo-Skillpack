@@ -258,6 +258,12 @@
       "skills/creative-orchestrator/SKILL.md"
     ],
     "detail_sources": {
+      "skills/asset-art-director/SKILL.md": [
+        {
+          "path": "skills/asset-art-director/references/character-design-sheet.md",
+          "focus_why": "角色设定板的构图、身份锚点、视图和一致性"
+        }
+      ],
       "core/quality/prompt-self-audit.md": [
         {
           "path": "core/quality/prompt-repair.md"

@@ -172,8 +172,8 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
     basis = cd.audit_basis(project, route)
     if not basis["prompt_sha256"]:
         raise ValueError("no current prompt set")
-    prefix = "job" if route == "drama" else "seg"
-    all_prompts = sorted((project / "prompts").glob("job*.md")) + sorted((project / "prompts").glob("seg*.md"))
+    prefix = {"drama": "job", "galgame": "scene"}.get(route, "seg")
+    all_prompts = sorted(project / name for name in basis["review_targets"])
     dance_names = None
     if route == "dance":
         import dance_jobs

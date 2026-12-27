@@ -690,6 +690,47 @@ def _drama_chapter(registry, eid, rule, *, design=False):
     return chapter_source({"path": paths[0], "locator": locator}, include_text=True)
 
 
+def writing_context(root, route, *, job_id=None, shot_id=None):
+    """Delegate writing views to the route's existing design and preview sources."""
+    import review_coverage as rc
+    root = Path(root).resolve()
+    if job_id is not None:
+        if route == "dance":
+            return dance_job_context(root, route, job_id)
+        if route != "drama":
+            raise ValueError("--job 适用于 dance / drama；其他路线请用 --shot")
+        from build_drama_job_context import build_context
+        plan = root / SHOT_SOURCES["drama"][0]
+        if not plan.resolve().is_relative_to(root):
+            raise ValueError("plan path escapes project")
+        return build_context(plan, job_id, root / "project.json")
+    doc = shot_context(root, route, shot_id)
+    if shot_id is None:
+        return doc
+    if route == "motion_transfer":
+        matches = [row for row in rc.transfer_design(root).values()
+                   if row["segment"].get("id") == shot_id]
+        if len(matches) != 1:
+            raise ValueError(f"master/transfer-plan.json: 无法唯一定位 {shot_id}")
+        local = doc["design"] = matches[0]
+        if local["unresolved_sequence_ids"]:
+            doc["issues"].append(_issue("E_SEQUENCE_REF", "master/motion-sequence.json",
+                f"未找到动作 {local['unresolved_sequence_ids']}", "核对 timeline[].id 与本段 sequence_ids。"))
+    elif route == "galgame":
+        from h3_rules.prompt_contract import asset_plan_rows
+        from storyboard_preview import _galgame_plan_part
+        master = rc._json_doc(root, SHOT_SOURCES[route][0]) or {}
+        local = _galgame_plan_part(root, {"id": shot_id}, 1, "entry")
+        if not local:
+            raise ValueError(f"story-master.json: 无法定位 {shot_id}")
+        ids = local["scene"].get("assets") or []
+        local["asset_plan"] = [row for row in asset_plan_rows(master) or [] if row.get("id") in ids]
+        local["nodes"] = [row for row in (master.get("route_graph") or {}).get("nodes", [])
+                          if row.get("scene") == shot_id]
+        doc["design"] = rc._artistic_text(local)
+    return doc
+
+
 def dance_job_context(root, route, job_id):
     """Read-only writing context. Project the same Job as the artist review."""
     import dance_jobs
