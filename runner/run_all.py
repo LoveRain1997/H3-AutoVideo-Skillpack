@@ -4444,7 +4444,14 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     target = Path(target)
     if not target.is_absolute():
         target = BASE / target
+    plan_sha = None
+    if key.startswith("scene:") and (BASE / "task/shot-spec.json").is_file():
+        lock_file = BASE / "task/source-plan-lock.json"
+        if lock_file.is_file():
+            plan_sha = sha256_file(lock_file)
     record = {"deps": dict(deps)} if deps else {}   # 这段用的是哪一版上游产物
+    if plan_sha:
+        record["source_plan_lock_sha256"] = plan_sha
     e = state.entry(key, fingerprint)
     raw = state.data.get(key) or {}
     if target.is_file() and target.stat().st_size > 512 and raw.get("output_sha256"):
@@ -4497,6 +4504,16 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             log(f"{key} 的有效配置已变（指纹 {str(raw.get('fingerprint'))[:8]} → "
                 f"{str(fingerprint)[:8]}），按新配置重新生成这一段"
                 + f"；旧产物已归档到 {RUNS_DIRNAME}/{old_run}/")
+        elif plan_sha and raw.get("source_plan_lock_sha256") != plan_sha:
+            old_run = raw.get("run_id") or "legacy-before-source-plan-lock"
+            try:
+                arch = archive_product(target, old_run)
+            except OSError as ex:
+                fail(f"{key} 旧产物归档失败：{ex}；保留现场，不覆盖。")
+            if not arch:
+                fail(f"{key} 旧产物归档失败：{target}；保留现场，不覆盖。")
+            log(f"{key} 缺少当前源计划锁绑定（旧产物生成于 shot-spec 源计划之前或锁已更新），"
+                f"不登记为有效产物；旧产物已归档到 {RUNS_DIRNAME}/{old_run}/，按当前源计划重新生成")
         elif key.startswith("scene:") and raw.get("status") != "completed":
             log(f"{key} 有文件但状态为 {raw.get('status')!r}；走现有任务恢复/失败处理，不直接认定完成")
         else:
