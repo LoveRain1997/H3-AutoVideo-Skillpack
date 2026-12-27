@@ -170,6 +170,19 @@
                   "dissolve"
                 ]
               },
+              "continuation": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "同一连续长镜跨 Job 拆窗时，本段向下一段交接的具体技术机制；motion_bridge=chain 时必须声明且与引擎能力匹配。",
+                "required": ["mechanism"],
+                "properties": {
+                  "mechanism": {
+                    "enum": ["addguide_chain", "windowed_long_video", "tail_frame_chain", "prompt_state_chain"]
+                  },
+                  "handoff_frames": {"type": "integer", "minimum": 1},
+                  "notes": {"type": "string"}
+                }
+              },
               "rationale": {
                 "type": "object",
                 "additionalProperties": false,

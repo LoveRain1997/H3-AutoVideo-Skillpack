@@ -238,6 +238,62 @@ def _overlaps(shots: list[dict], start: float, end: float) -> list[dict]:
     return out
 
 
+_ENGINE_CONTINUATIONS = {
+    "cf": {"addguide_chain", "tail_frame_chain", "prompt_state_chain"},
+    "tela": {"windowed_long_video", "tail_frame_chain", "prompt_state_chain"},
+}
+
+
+def continuation_issues(spec: dict, transfer: dict) -> list[dict]:
+    """Continuous takes split across Jobs need an explicit engine-compatible handoff."""
+    issues = []
+    engine = str(((transfer.get("engine") or {}).get("name") if isinstance(transfer.get("engine"), dict) else "") or "").lower()
+    supported = _ENGINE_CONTINUATIONS.get(engine, set())
+    sources = {s["source_id"]: s for s in spec.get("sources") or []
+               if isinstance(s, dict) and s.get("source_id")}
+    by_source: dict[str, list[tuple[float, float, dict]]] = {sid: [] for sid in sources}
+    for seg in transfer.get("segments") or []:
+        if not isinstance(seg, dict) or seg.get("source") not in sources:
+            continue
+        try:
+            s0, s1 = float(seg["start"]), float(seg["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if s1 > s0:
+            by_source[seg["source"]].append((s0, s1, seg))
+    for sid, rows in by_source.items():
+        rows.sort(key=lambda r: (r[0], r[1]))
+        shots = sorted(sources[sid].get("shots") or [], key=lambda s: float(s["start"]))
+        for (ps, pe, _pseg), (ns, ne, _nseg) in zip(rows, rows[1:]):
+            if abs(pe - ns) > TOL:
+                continue
+            shared = [s for s in _overlaps(shots, pe - TOL, ns + TOL)
+                      if abs(float(s["start"]) - pe) > TOL and abs(float(s["end"]) - ns) > TOL]
+            if not shared or shared[0].get("kind") != "continuous_take":
+                continue
+            shot_id = shared[0].get("shot_id")
+            gs = _pseg.get("generation_strategy") if isinstance(_pseg.get("generation_strategy"), dict) else {}
+            if gs.get("motion_bridge") != "chain":
+                continue
+            cont = gs.get("continuation")
+            prev_id = _pseg.get("id")
+            if not isinstance(cont, dict) or not cont.get("mechanism"):
+                issues.append(_issue("E_CONTINUATION_NOT_DECLARED",
+                                     f"{prev_id}: 连续长镜 {shot_id} 声明 motion_bridge=chain，但未声明 generation_strategy.continuation.mechanism",
+                                     segment=prev_id, shot=shot_id))
+                continue
+            mech = cont.get("mechanism")
+            if supported and mech not in supported:
+                issues.append(_issue("E_CONTINUATION_INCOMPATIBLE",
+                                     f"{prev_id}: 引擎 {engine} 不支持 continuation.mechanism={mech!r}（可用：{', '.join(sorted(supported))}）",
+                                     segment=prev_id, shot=shot_id, mechanism=mech))
+            if mech == "addguide_chain" and cont.get("handoff_frames") != 22:
+                issues.append(_issue("E_CONTINUATION_HANDOFF_FRAMES",
+                                     f"{prev_id}: addguide_chain 的 handoff_frames 必须为 22（源尾 22 帧复刻并在合并时裁头）",
+                                     segment=prev_id, shot=shot_id))
+    return issues
+
+
 def transfer_issues(spec: dict, transfer: dict) -> list[dict]:
     """Validate a transfer-plan execution split against the source shot spec."""
     issues: list[dict] = []
@@ -359,6 +415,7 @@ def transfer_issues(spec: dict, transfer: dict) -> list[dict]:
                         issues.append(_issue("E_CONTINUOUS_TAKE_FAKE_CUT",
                                              f"{prev['seg'].get('id')}→{nxt['seg'].get('id')}: 它们属于同一连续长镜 {shared[0].get('shot_id')}，但执行段声明 motion_bridge={bridge!r}；不得伪造硬切",
                                              shot=shared[0].get("shot_id"), bridge=bridge))
+    issues.extend(continuation_issues(spec, transfer))
     return issues
 
 
@@ -470,6 +527,8 @@ def compile_execution_plan(spec: dict, transfer: dict, root: Path | None = None)
                               if root is not None and isinstance(seg.get("prompt_file"), str)
                               and (Path(root) / seg["prompt_file"]).is_file() else None),
             "generation_strategy": seg.get("generation_strategy"),
+            "continuation": (seg.get("generation_strategy") or {}).get("continuation")
+                            if isinstance(seg.get("generation_strategy"), dict) else None,
             "materials": _derive_materials(root, str(seg.get("id"))),
         }
         if len(overlaps) > 1 and all(s.get("kind") == "micro_cut" for s in overlaps):

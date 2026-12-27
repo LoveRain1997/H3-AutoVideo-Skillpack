@@ -28,14 +28,17 @@ def _policy(**over):
     return base
 
 
-def _seg(sid, source, start, end, bridge="cut"):
+def _seg(sid, source, start, end, bridge="cut", continuation=None):
+    gs = {"mode": "ref2va", "motion_bridge": bridge,
+          "rationale": {"visual_problem": "p", "why_this_mode": "m",
+                        "why_keyframes": "k", "why_not_others": "n"}}
+    if bridge == "chain":
+        gs["continuation"] = continuation if continuation is not None else {"mechanism": "tail_frame_chain"}
     return {
         "id": sid, "source": source, "start": start, "end": end,
         "prompt_file": f"prompts/{sid.lower()}.md", "sequence_ids": ["MS01"],
         "entry_state": "entry", "exit_state": "exit",
-        "generation_strategy": {"mode": "ref2va", "motion_bridge": bridge,
-                                "rationale": {"visual_problem": "p", "why_this_mode": "m",
-                                              "why_keyframes": "k", "why_not_others": "n"}},
+        "generation_strategy": gs,
     }
 
 
@@ -225,6 +228,26 @@ class SourceTimelineTests(unittest.TestCase):
         report = st.compile_project(self.root, write=False)
         self.assertTrue(report["ok"], report)
         self.assertEqual(len(report["plan"]["jobs"][0]["prompt_sha256"]), 64)
+
+    def test_continuation_mechanism_declared_and_engine_compatible(self):
+        spec = dict(self.spec, sources=self.spec["sources"][:1])
+        segs = [_seg("SEG01", "V01", 0.0, 6.5, "chain", continuation={}),
+                _seg("SEG02", "V01", 6.5, 15.5, "chain"), _seg("SEG03", "V01", 15.5, 20.167, "chain")]
+        codes = [i["code"] for i in st.transfer_issues(spec, self.transfer(segs))]
+        self.assertIn("E_CONTINUATION_NOT_DECLARED", codes)
+        segs[0] = _seg("SEG01", "V01", 0.0, 6.5, "chain",
+                       continuation={"mechanism": "addguide_chain", "handoff_frames": 22})
+        codes = [i["code"] for i in st.transfer_issues(spec, self.transfer(segs))]
+        self.assertNotIn("E_CONTINUATION_NOT_DECLARED", codes)
+        self.assertNotIn("E_CONTINUATION_HANDOFF_FRAMES", codes)
+        segs[0] = _seg("SEG01", "V01", 0.0, 6.5, "chain",
+                       continuation={"mechanism": "addguide_chain", "handoff_frames": 5})
+        self.assertIn("E_CONTINUATION_HANDOFF_FRAMES",
+                      [i["code"] for i in st.transfer_issues(spec, self.transfer(segs))])
+        tela = self.transfer(segs)
+        tela["engine"]["name"] = "tela"
+        self.assertIn("E_CONTINUATION_INCOMPATIBLE",
+                      [i["code"] for i in st.transfer_issues(spec, tela)])
 
     def test_motion_phrases_split_body_displacement_camera_and_project_to_jobs(self):
         shot = self.spec["sources"][0]["shots"][0]
