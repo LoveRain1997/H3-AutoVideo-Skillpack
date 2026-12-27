@@ -65,6 +65,7 @@ non_diegetic_music:
 - **写可见内容，不把避错留给负面词**：景别和构图按当下必须读到的身体部位正向设计——脚步/跳跃写全身与地面接触线，腰胯动作写清画面下沿切到哪里；多人调度写清每人的通道、前后景和屏幕左右归属；切镜时写清导演选择的新可见信息、匹配/重复关系或有意保持的观看关系；有意静止、留白、长镜头或反高潮也写清其成立的观看状态。画幅声明以已锁定的输出画幅为准，不沿用旧版或模板默认画幅。
 - 音频只依据本段实际 audio_file。预切完整音乐用 fully_copy，不再切割、循环或写原曲偏移；无音频槽不虚构 Audio 标签。台词按计划的 speaker / vocal_mode 与逐字 <d> 语法，区分画内对白、旁白、设备声音、环境声与观众配乐。
 - 正文默认英文，台词原文与语言标签按实际要求，详细例外见声音和短剧原文。禁止把规划术语、内部选帧类型或质量评价当成官方 H3 字段。
+- **生成即写事实，不写空话与模板腔**：从初稿第一句起，提示词正文只用可见/可听事实、物理位置关系与结果承重；评价性空形容、意义拔高、尾随 -ing 总结、同义轮换与口号收尾不进初稿（复改时按规范清理），同一人物/武器/道具全段用同一称呼；不拿 seamless、breathtaking、ethereal、testament、symphony of 等空词凑密度。生成写法与英文模式、空词表、改写示例见[去 AI 味写作规范](../../references/writing-anti-ai-slop.md) §2、§4、§7；逐字 `<d>` 台词、参考权责、时间码与脸部规则不动。
 
 ## 详细原文索引（按实际任务读取）
 
@@ -78,6 +79,7 @@ non_diegetic_music:
 | 9–10：短剧 Job、审核、说话人 | [references/drama.md](references/drama.md) | 短剧；动作迁移涉及短剧/台词时 |
 | 高密度电影级镜头写法 | [references/blockbuster-density.md](references/blockbuster-density.md) | 特摄/机甲/灾难/史诗动作场，或需要把尺度、受力、接触、光学、环境、声音写到巨神高达语料级别时；参照 `references/source-library/jushen-gaoda-case-index.md` |
 | 特效后期剪辑/图形风格术语 | [POST-PRODUCTION-VFX.md](../../references/film-directing-knowledge/POST-PRODUCTION-VFX.md) | 明确需要，或意图/参考视频语义上呈现高密度快剪/闪切/蒙太奇、负片/半色调/故障/VHS/印刷/图形色场/千禧Y2K等后期图形语言，或需说明参考视频后期继承与成片后期边界时；普通写实镜头不读。词面 0 命中先 browse；常见别名见文件 §10 |
+| 去 AI 味写作（中文文案 + 英文提示词） | [writing-anti-ai-slop.md](../../references/writing-anti-ai-slop.md) | 写提示词正文、台词/旁白、歌词、交付说明或评审意见前读 §2 生成写法；复改与纯检测式审阅读 §1、§3–§4、§6–§7 |
 
 当前阅读计划把适用原文列为 on_demand，按需读取正文；导演必须读取实际使用的条款，不能以核心卡或来源登记代替实际应用。
 

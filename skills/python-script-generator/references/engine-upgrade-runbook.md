@@ -60,7 +60,7 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 
 1. **工作流有没有接线**：`MiniMaxH3ReferenceToVideo` 的 `ref_videos.ref_video_0..2` 必须由 `VHS_LoadVideo` 之类的加载节点喂 IMAGE 帧序列；只写文件名不行。`ref_videos` 是 autogrow，接线才会出现在 `inputs` 里。
 2. **加载参数对齐**：`force_rate=24`、`custom_width/height`= 本段画布、`frame_load_cap`= 本段帧数（17k+5）、`skip_first_frames`= 段起点、`select_every_nth`= 降帧步长。Runner 的 `video_input_slots` 支持 `rate_field / width_field / height_field / cap_field` 自动写这五项，不必手改每个工作流。
-3. **空槽必须摘链**：`ref_videos` 一旦接线，节点就会被执行；`video=""` 会直接报 `input could not be loaded with cv`。`guide_link: {node, field: "ref_videos.ref_video_{i}"}` 让 Runner 只接本段真有的 guide，没素材的槽自动 `pop`。
+3. **空槽必须摘链**：`ref_videos` 一旦接线，节点就会被执行；`video=""` 会直接报 `input could not be loaded with cv`。`guide_link: {node, field: "ref_videos.ref_video_{i}"}` 让 Runner 只接本段真有的 guide，没素材的槽自动 `pop`。构建期 `prepare_workflows` 只在工程/段声明了 `source_video` / `video_ref` / `video_refs` / `guide_video` 时才自动补参考视频槽；仅有 `source_start/end` 的纯参考图翻拍不会补空槽。预检遇到空 `VHS_LoadVideo → ref_videos` 接线且没有可注入视频源时直接报 `E_EMPTY_VIDEO_SLOT`。
 4. **两张图不能按顺序灌**：段的 `ref_files` 顺序会变，多图用 `image_input_slots: [{node, field, match}]`，`match` 写**完整文件名**（`C01_anchor.png`）——子串匹配会把 `SC01_anchor.png` 错认成 `C01_anchor.png`。
 5. **续接要分工作流**：CF 的续接是 `VHS_LoadVideo → GetImageRangeFromBatch(-1,N) → ImageAddNoise → MiniMaxH3AddGuide.image`，再让 `BasicGuider.conditioning ← AddGuide`。带 AddGuide 的 `workflow_cont.api.json` 必须单独存在，段级 `video_workflow` 指过去，`video_map` 里写 `video_input`（喂 VHS）+ `chain_input`（喂 AddGuide 的 LoadImage，若模板用图片而不是视频帧）。
 6. **音频槽**：guide 自带音轨 → 连到 `ref_video_audios.ref_video_audio_0`（VHS 的 AUDIO 输出，索引 2）；独立音频 → `LoadAudio` → `ref_audios.ref_audio_0`。两条都按「本段真有音频才接线」处理（`audio_input_slots` + `audio_link` + `guide_audio_link`），空 `LoadAudio` / 空音轨一接就报错。注意 `TrimAudioDuration` 的 `start_index` 不能大于音频时长——0.9 秒的测试段会被 1 秒起点直接判错，属于参数问题不是接线问题。
@@ -99,6 +99,7 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 16. **`chain_input` 已废弃，`video_input` 分两种语义**：普通动作迁移用 `video_input` 把整段视频给 VHS/Ref2VA；段间真正连续长镜头必须显式 `addguide: true` + `video_input` 把前一段视频送进 AddGuide 链。不要再写 `chain_input`（上一段末帧图片），Runner 会拒绝并提示迁移。
 17. **工程里的 `run_all.py` 是副本**：与仓库源不一致时启动会打 WARN（源路径可用 `H3_RUNNER_SOURCE` 覆盖）。旧副本会让预检规则、能力口径全是旧的——本轮就出现过「旧副本把两条参考悄悄拼成一条、测试误判通过」。改完 Runner 必须重新同步各工程副本。
 18. **矩阵工具带反例才算过**：`tools/engine_smoke_matrix.py --run` 除主矩阵外还跑 N1（多条参考默认被拦）、N2（参考 >12 s 被拦）；反例的判定是「非 0 退出 + 命中预期报错」，主矩阵全绿不代表规则还在。
+19. **`mode=motion_transfer` ≠ 必须绑源视频**：纯参考图翻拍只把源视频当离线证据，`source_start/source_end` 只是时间映射，不是视频绑定。构建器曾只看 `mode` 就自动补空 `VHS_LoadVideo#211`，导致空槽、能力发现图和执行回执被幽灵节点污染；现在只在声明外部视频时补槽，预检用 `E_EMPTY_VIDEO_SLOT` 阻断空槽接线。任何手改 workflow / 参考图 / 配置后，用 `h3av capability sync --project P --generate-config` 刷新发现和回执再预检，不手改 `project.json`、`capability-execution-receipt.json` 或补哈希绕过过期。
 
 ## 7. 双引擎能力对齐表（判断「是否对齐」用这张表）
 

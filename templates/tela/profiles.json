@@ -171,6 +171,62 @@
       "path_in_repo": null,
       "approx_gb": null,
       "note": "Ref2VA 6 步 lcm 的蒸馏 LoRA；INT8/BF16 用 :fold（官方默认），INT4/NVFP4 用 :branch。仓库内路径以仓库页面为准"
+    },
+    "anal_missionary": {
+      "file": "h3AnalsexMissionary_v1.safetensors",
+      "repo": null,
+      "path_in_repo": null,
+      "approx_gb": null,
+      "note": "后入+传教士组合姿势动作 LoRA；作者建议配 Male Anatomy 联用（未下载则单独用，解剖可能弱）"
+    },
+    "cunnilingus": {
+      "file": "H3_cunnilingus_v3.safetensors",
+      "repo": null,
+      "path_in_repo": null,
+      "approx_gb": null,
+      "note": "舔阴双人动作；触发词用整句 s1/s2 方位描述，双脸始终可见（脸同框场景专用）"
+    },
+    "masturbate_orgasm": {
+      "file": "H3_masturbate_orgasm_v1.4.safetensors",
+      "repo": null,
+      "path_in_repo": null,
+      "approx_gb": null,
+      "note": "高潮三段式（张腿自慰→节律收缩→松弛喘息）；触发词整句"
+    },
+    "mis_insert_pov": {
+      "file": "H3_Mis_Insrt_v07.safetensors",
+      "repo": null,
+      "path_in_repo": null,
+      "approx_gb": null,
+      "note": "POV 传教士插入；相机不动，动作交给 LoRA"
+    },
+    "ass_jiggle": {
+      "file": "ass_jiggle_H3_i2v_v1.0.safetensors",
+      "repo": null,
+      "path_in_repo": null,
+      "approx_gb": null,
+      "note": "后入/女上位/臀晃物理效果；str 0.8-1.0，挂在 [Shot 1] 段"
+    },
+    "edge_tease": {
+      "file": "Edge0T_H3_AV_v1-000096.safetensors",
+      "repo": null,
+      "path_in_repo": null,
+      "approx_gb": null,
+      "note": "慢节奏口交/手交挑逗（命令升级慢热段专用）"
+    },
+    "mystic_v5_ref2va": {
+      "file": "MysticXXX_MMH3-V5-ref2va.safetensors",
+      "repo": null,
+      "path_in_repo": null,
+      "approx_gb": null,
+      "note": "NSFW 概念基底（无特殊 LoRA 的纯成人叙事段用；特殊 LoRA 段禁叠）"
+    },
+    "trib_les": {
+      "file": "Trib-e41657fb.safetensors",
+      "repo": null,
+      "path_in_repo": null,
+      "approx_gb": null,
+      "note": "女女研磨多角度（3P/女女场景）"
     }
   },
   "runtime_compatibility": {

@@ -197,6 +197,30 @@ class BuildPrecheckIntegrationTests(unittest.TestCase):
             else:
                 os.environ["H3_SKILLPACK_ROOT"] = old_env
 
+    def test_t13_empty_wired_vhs_slot_blocked_without_video_source(self):
+        graph = _graph(extra_node={"211": {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}}})
+        graph["30"]["inputs"]["ref_videos.ref_video_0"] = ["211", 0]
+        project = _project(top_extra={"video_input": {"node": "211", "field": "video"}})
+        errs = BUILD.precheck(project, {"workflow.api.json": graph}, self.root, "project", cfg=CFG)
+        self.assertTrue(any("E_EMPTY_VIDEO_SLOT" in e for e in errs), errs)
+
+    def test_t14_wired_vhs_slot_allowed_with_declared_video_source(self):
+        graph = _graph(extra_node={"211": {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}}})
+        graph["30"]["inputs"]["ref_videos.ref_video_0"] = ["211", 0]
+        (self.root / "guide.mp4").write_bytes(b"guide")
+        project = _project(top_extra={"video_input": {"node": "211", "field": "video"}})
+        project["source_video"] = "guide.mp4"
+        errs = BUILD.precheck(project, {"workflow.api.json": graph}, self.root, "project", cfg=CFG)
+        self.assertFalse(any("E_EMPTY_VIDEO_SLOT" in e for e in errs), errs)
+
+    def test_t15_wired_vhs_slot_blocked_when_video_input_not_mapped(self):
+        graph = _graph(extra_node={"211": {"class_type": "VHS_LoadVideo", "inputs": {"video": ""}}})
+        graph["30"]["inputs"]["ref_videos.ref_video_0"] = ["211", 0]
+        project = _project()
+        project["source_video"] = "guide.mp4"
+        errs = BUILD.precheck(project, {"workflow.api.json": graph}, self.root, "project", cfg=CFG)
+        self.assertTrue(any("E_EMPTY_VIDEO_SLOT" in e for e in errs), errs)
+
 
 if __name__ == "__main__":
     unittest.main()

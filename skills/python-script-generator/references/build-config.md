@@ -88,6 +88,7 @@
 - `extra_project_keys`：其余需要原样并入顶层的键（如动作迁移的 `reference_authority`、`identity_mapping`）；与模板已生成的键冲突即失败。
 - `engine`：`comfyui` / `tela`，**必填、必须具体**。读取优先级：本文件 `engine` → 已有工程 `project.json.engine`（`source=existing_project`，不重新路由）；两边都没有即构建失败。`auto` 只允许出现在 `project create` 的创建参数里，表示创建时过一次能力门并落成具体引擎；构建时保持 `auto` 或缺 engine 都是硬失败。显式 `tela` 在创建/构建时仍要过四道能力门（runtime / hardware / weights / templates），不可用直接失败，不静默改 ComfyUI；只有 `H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。构建成功后写入/继承 `engine_lock`，并在存在 `task/creative_context.json` 时同步 `execution.engine / engine_locked / engine_lock`，三处引擎必须一致。`project engine refresh` 对已锁定工程只报告，不回写引擎；要换引擎只能新建项目。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8791）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
 - `capabilities` 的取值只能来自工作流事实。模板会检查 `output` 里的画幅、清晰度、帧率是否落在 `capabilities` 声明的范围里。Tela 视图的 `subtitles: supported` 是包级后处理能力（Runner 合并后烧录），不是 `TelaVideo` 节点原生字幕。
+- **源视频绑定边界**：`source_video` 只用于真的要把源视频送进 `ref_videos` / guide 的工程；纯参考图翻拍只把源视频当离线证据时，不写顶层 `source_video`、段上不写 `video_ref` / `video_refs` / `guide_video`（`source_start` / `source_end` 只是时间映射，不等于绑定视频）。这种工程即便 `mode=motion_transfer`，ComfyUI 工作流也不要保留接在 `ref_videos` 上的空 `VHS_LoadVideo`：构建不会自动补槽，预检会报 `E_EMPTY_VIDEO_SLOT`。需要真实参考视频时，声明后构建会自动补 `ref_videos.ref_video_0` 与 `video_map.video_input`（或手工用 `expand_workflow_ref_slots.py` 补齐）。
 
 ## workflows[]
 

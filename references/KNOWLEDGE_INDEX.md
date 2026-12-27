@@ -17,6 +17,7 @@
 | 对白为什么没有戏，表演怎么落到身体 | `references/film-directing-knowledge/ACTING.md` 目标/障碍/策略、可见行为、表演残留 | `dialogue`、`performance_events` |
 | 这个镜头为什么应该存在，空间允许怎么拍 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 摄影动机、切点、导演试演，`skills/drama-director/references/short-drama-directing.md` 镜头层 | Shot、`edit_relation`、`camera_design` |
 | 快切、闪切、负片、半色调、故障、VHS/印刷、千禧Y2K或图形化后期风格怎么写，短切片有什么收益/代价，哪些交给参考或后期 | `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` 三层执行路径、术语表、短切片收益与代价（§7）、检索别名（§10） | 剪辑/图形设计、需读知识引用、成片后期清单 |
+| 文案、台词、旁白、歌词、提示词正文或评审写得空、飘、像 AI 腔 | `references/writing-anti-ai-slop.md` §2 生成时默认写法（落笔即用），§3–§5 中文 A–F 模式与英文提示词空词、按文案类型落点，§6–§7 自检与改法 | 直接从初稿写成的文案/提示词/台词/评审，或复改、检测式审阅的模式清单与改法 |
 | 这段戏在当前引擎和时长下能不能做 | `TELA_SETUP_GUIDE.md`、现有能力与连续性规则 | 能力请求、动作预演、未决项 |
 
 ## 使用范围
@@ -31,7 +32,7 @@
 |---|---|---|---|
 | L0 | 核心执行层 | 路由、参考图权责、连续性、交付合同、审核机制（路线阅读合同的 `current` 来源与核心 Skill） | `required` |
 | L1 | 业务导演层 | 舞蹈/MV、短剧、动作迁移、Galgame、音乐及共享导演判断 | `required`（只限当前路线兼容模块） |
-| L2 | 专业技法层 | 高速摄影、复杂编舞、武打攻防、特效导演、特效后期剪辑与图形风格、Hero 构图、情绪蒙太奇、微表情、多人调度、电影构图、视觉母题、跨镜视觉尺度与色彩叙事、前后景/负空间 | `available`（可检索，不进上下文） |
+| L2 | 专业技法层 | 高速摄影、复杂编舞、武打攻防、特效导演、特效后期剪辑与图形风格、Hero 构图、情绪蒙太奇、微表情、多人调度、电影构图、视觉母题、跨镜视觉尺度与色彩叙事、前后景/负空间、去 AI 味写作 | `available`（可检索，不进上下文） |
 | L3 | 特殊风格与案例层 | 水墨武侠、重型机甲特摄、魔导奇幻、克苏鲁与超现实、维多利亚（预留）、Hit & Run 原始案例、各类参考提示词案例 | `excluded`（默认隔离） |
 
 **共享能力不等于共享风格，知识可用不等于默认读取。** 通用技法即使来自某个特殊案例，也只把技法本身放进 L2；案例的角色、场景、法阵、怪物、数值与美术元素留在 L3。
@@ -115,6 +116,7 @@
 | `L2.hero_composition` | Hero 构图与开场英雄关键帧 | 开场英雄特写、Hero 构图 | 未启用 Hero 构图 | — | `film-directing-knowledge/OPENING-HERO-KEYFRAME.md` |
 | `L2.multi_actor_blocking` | 多人关系线、三角形调度、遮挡层次 | 多人对话、群戏、主次调度 | 单人镜头 | — | `BLOCKING.md` §2.3、§4 |
 | `L2.visual_motif` | 视觉母题与母题变奏：建立→变奏→回收、业务迁移、母题缺席 | 需要全片视觉母题、母题变奏或回收设计 | 不强制填写/不设固定数量；不强制每镜使用视觉母题 | — | `film-directing-knowledge/VISUAL-NARRATIVE.md` §1 |
+| `L2.anti_ai_slop` | 去 AI 味写作：§2 生成时默认写法（先列事实再成句、默认不生成的模式）、复改/审阅用中文 A–F 模式、英文提示词空词与句式模式、按文案类型落点与落笔后自检 | 写任何文案前定生成默认写法（初稿即写事实与具体表达）；复改或检测式审阅 AI 腔 | 无文字产出；逐字原文/锁定台词不动；不靠 AI 检测器评分或判断作者身份 | — | `references/writing-anti-ai-slop.md` |
 
 > 构图（`COMPOSITION.md`）、视觉母题/尺度/色彩叙事（`VISUAL-NARRATIVE.md`）为 L2 通用技法，按镜头需求选择；克苏鲁与超现实（`style-packs/cosmic-horror.md`）为 L3 风格包，默认隔离、须项目显式选择。
 

@@ -275,9 +275,55 @@ def segment_parameter_scope(segments_total: int, segments_with_overrides: int) -
     }
 
 
+def _scene_declares_external_video(sc: dict) -> bool:
+    """段是否真的绑定外部参考视频（AddGuide 的上一段产物不算 ref_videos 参考视频）。"""
+    refs = sc.get("video_refs")
+    if isinstance(refs, list) and any(str(x).strip() for x in refs):
+        return True
+    if isinstance(refs, str) and refs.strip():
+        return True
+    if str(sc.get("guide_video") or "").strip():
+        return True
+    ref = str(sc.get("video_ref") or "").strip().replace("\\", "/")
+    if not ref:
+        return False
+    if sc.get("addguide") and ref.startswith("segments/"):
+        return False
+    return True
+
+
+def _declares_external_video(cfg: dict, root: Path) -> bool:
+    """工程是否真的声明了外部参考视频；仅有 source_start/end 的离线翻拍不算。"""
+    if str(cfg.get("source_video") or "").strip():
+        return True
+    for key in ("video_ref", "video_refs", "guide_video"):
+        val = cfg.get(key)
+        if isinstance(val, list) and any(str(x).strip() for x in val):
+            return True
+        if isinstance(val, str) and val.strip():
+            return True
+    sc_cfg = cfg.get("scenes")
+    if not isinstance(sc_cfg, dict):
+        return False
+    items = []
+    if sc_cfg.get("from") == "list":
+        items.extend(sc_cfg.get("list") or [])
+    else:
+        try:
+            items.extend(load_scene_sources(cfg, root) or [])
+        except BuildError:
+            pass
+    items.extend((sc_cfg.get("overrides") or {}).values())
+    for item in items:
+        if isinstance(item, dict) and _scene_declares_external_video(item):
+            return True
+    return False
+
+
 def prepare_workflows(cfg: dict, root: Path):
     """返回 (graphs, writes, notes)。graphs: {文件名: 处理后的图}；writes: {Path: 文本}。"""
     graphs, writes, notes = {}, {}, []
+    needs_external_video = _declares_external_video(cfg, root)
     for i, wf in enumerate(cfg.get("workflows") or []):
         label = f"workflows[{i}]"
         if not wf.get("file"):
@@ -312,9 +358,12 @@ def prepare_workflows(cfg: dict, root: Path):
                     notes.append(f"{label}: 节点 {nid} 新建了输入键 {field}")
                 node["inputs"][field] = value
 
-        # 动作迁移/翻拍（mode=motion_transfer）必吃参考视频；H3 ref_videos 是 autogrow，
-        # 旧导出的 API 或默认图可能整族缺槽。构建期按确定性规则补回，不再拖到运行期报错。
-        if cfg.get("mode") == "motion_transfer" and not is_tela_template(graph):
+        # 动作迁移/翻拍（mode=motion_transfer）只有在工程/段真的声明了外部参考视频
+        # （source_video、video_ref、video_refs、guide_video）时才需要 ref_videos 槽。
+        # 纯参考图翻拍（源视频只作离线证据，不绑定 video_ref/source_video）不补空 VHS：
+        # 空槽既会在提交时解码失败，也会污染 capability discovery 与执行回执。
+        if (cfg.get("mode") == "motion_transfer" and not is_tela_template(graph)
+                and needs_external_video):
             h3_id = next((k for k, v in graph.items()
                           if isinstance(v, dict) and v.get("class_type") == "MiniMaxH3ReferenceToVideo"), None)
             if h3_id:
@@ -328,7 +377,7 @@ def prepare_workflows(cfg: dict, root: Path):
                         "skip_first_frames": 0, "select_every_nth": 1, "format": "None"}}
                     h3_ins["ref_videos.ref_video_0"] = [vid, 0]
                     existing = [vid, 0]
-                    notes.append(f"{label}: mode=motion_transfer 自动补 ref_videos.ref_video_0 ← VHS_LoadVideo#{vid}")
+                    notes.append(f"{label}: mode=motion_transfer 已声明参考视频，自动补 ref_videos.ref_video_0 ← VHS_LoadVideo#{vid}")
                 vm = cfg.get("video_map")
                 if isinstance(vm, dict) and not vm.get("video_input"):
                     vm["video_input"] = {"node": str(existing[0]), "field": "video"}
@@ -1661,6 +1710,44 @@ def addguide_wiring_errors(graph: dict | None, label: str) -> list[str]:
     return errs
 
 
+def _empty_video_slot_errors(graph: dict | None, video_map: dict | None,
+                             has_external_video: bool, where: str) -> list[str]:
+    """H3 ref_videos 若接的是空 VHS_LoadVideo，且没有可注入的视频源，运行必然解码失败。"""
+    if not isinstance(graph, dict):
+        return []
+    errs: list[str] = []
+    vm = video_map if isinstance(video_map, dict) else {}
+    vi = vm.get("video_input")
+    vi_node = str(vi.get("node")) if isinstance(vi, dict) and vi.get("node") is not None else ""
+    vi_field = str(vi.get("field") or "") if isinstance(vi, dict) else ""
+    for nid, node in graph.items():
+        if "MiniMaxH3ReferenceToVideo" not in str((node or {}).get("class_type") or ""):
+            continue
+        for key, value in ((node or {}).get("inputs") or {}).items():
+            if not str(key).startswith("ref_videos.ref_video_"):
+                continue
+            link = _link_node(value)
+            if not link:
+                continue
+            src = graph.get(link) or {}
+            if "VHS_LoadVideo" not in str((src or {}).get("class_type") or ""):
+                continue
+            if str(((src or {}).get("inputs") or {}).get("video") or "").strip():
+                continue
+            mapped = (vi_node == link and vi_field == "video")
+            if mapped and has_external_video:
+                continue
+            why = ("本段/工程没有声明 video_ref、video_refs、guide_video 或 source_video"
+                   if not has_external_video else
+                   "video_map.video_input 没有指向这个加载节点")
+            errs.append(
+                f"{where}: [E_EMPTY_VIDEO_SLOT] 工作流把空 VHS_LoadVideo#{link} 接到了 "
+                f"MiniMaxH3ReferenceToVideo 的 {key}，但{why}；空槽提交时会报 "
+                "input could not be loaded with cv。请删除空 VHS 节点及其 ref_videos 输入，"
+                "或声明真实源视频并把 video_map.video_input 指向该节点")
+    return errs
+
+
 def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None, *, cfg: dict) -> list[str]:
     """Runner 提交前预检的同款规则，提前到构建期；另加 Runner 会静默放过的情况。
 
@@ -1829,6 +1916,13 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
             except Exception as exc:
                 errs.append(f"{w}: 段级生效参数无法应用到工作流：{exc}")
         mp_eff = audio_mod.merge_video_map(vm, sc.get("video_map"))
+        has_external_video = (
+            bool(str(project.get("source_video") or "").strip())
+            or _scene_declares_external_video(sc)
+        )
+        if effective_scene_graph is not None:
+            errs.extend(_empty_video_slot_errors(
+                effective_scene_graph, mp_eff, has_external_video, w))
         if scene_graph is not None:
             a_ctx = audio_mod.resolve_audio_context(sc, mp_eff, effective_scene_graph, engine)
             audio_diags.extend(a_ctx.diagnostics("build_config", sid))

@@ -771,6 +771,22 @@
           "references/source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md"
         ],
         "purpose": "L3 案例层（默认隔离）：Hero 动作/开场迭代案例与复盘；须项目显式选择"
+      },
+      "writing": {
+        "layer": "L2",
+        "default_navigation": false,
+        "selection": "explicit",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame",
+          "music"
+        ],
+        "files": [
+          "references/writing-anti-ai-slop.md"
+        ],
+        "purpose": "L2 条件写作规范（默认导航不加载）：生成时默认写法、中文 A–F 模式、英文提示词空词与句式模式、按文案类型的落点与保留边界；用于文案、台词、旁白、歌词、提示词正文、交付说明与评审意见的落笔生成、复改与检测式审阅"
       }
     },
     "knowledge_sources_shared": [
@@ -1937,6 +1953,35 @@
         ],
         "exclude_when": [
           "明确不需要跨镜尺度设计或仅单镜独立任务"
+        ],
+        "requires": []
+      },
+      "L2.anti_ai_slop": {
+        "layer": "L2",
+        "title": "去 AI 味写作规范",
+        "capability": "生成时默认写法（先列事实再成句、主语+实义动词+结果、一个实体一个名字、先动作后台词、画面与歌词先物象后句子、默认不生成的模式）与复改/审阅用中文 A–F 模式、英文提示词空词与句式模式、按文案类型落点与落笔后自检；不编造事实，不替代评审",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame",
+          "music"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/writing-anti-ai-slop.md"
+          }
+        ],
+        "load_when": [
+          "写 H3 提示词正文、短剧台词/旁白/动作行、小说、Galgame 节点文本、歌词、交付说明等任何文案前，需要按生成时默认写法从初稿起写事实与具体表达，避免先写空话、拔高、同义轮换或模板腔再删",
+          "复改或检测式审阅文案是否像 AI 腔、空话套话、意义拔高、金句收尾"
+        ],
+        "exclude_when": [
+          "无文字产出的纯生成/镜头设计任务",
+          "用户要求保留逐字原文、锁定台词或只改结构时不重写文字",
+          "试图靠 AI 检测器评分或判断作者身份"
         ],
         "requires": []
       },

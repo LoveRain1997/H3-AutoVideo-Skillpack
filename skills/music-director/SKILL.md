@@ -81,7 +81,7 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
 ## 工作方式（渐进式）
 
 1. **读需求与素材**：受众、用途、语言、人称、时长、已有歌词/旋律/参考音频、上游导演意图。只问会改变结果的问题（尽量 1–2 个）；无人值守时自决并记录假设、取舍与未验证项。
-2. **先做导演判断，再下笔**：先明确这首歌/这段配乐要让人听到什么、靠什么机制实现（节奏、动机、配器、演唱、留白），再写词/写结构/写提示词；不要从曲风标签或模板填空开始。结合作曲与编曲来回推演，不先定死曲式再硬塞。
+2. **先做导演判断，再下笔**：先明确这首歌/这段配乐要让人听到什么、靠什么机制实现（节奏、动机、配器、演唱、留白），再写词/写结构/写提示词；不要从曲风标签或模板填空开始。写词时先列具体物象、时间、动作与口吻再成句，空词、口号与伪深刻收尾不写进初稿（见 `references/songwriting.md` §2 与[去 AI 味写作规范](../../references/writing-anti-ai-slop.md) §2）。结合作曲与编曲来回推演，不先定死曲式再硬塞。
 3. **按需读原文**：用 `knowledge browse --route music` 看导航，用 `knowledge search --library music "术语"` 定位章节，再用 `reading page --skill music-director --path PATH` 读实际原文；`reading plan --skill music-director`（或 `--route music`）列出核心卡、六篇知识文档、自检卡与 ACE 适配卡（无需视频工程）。只读与当前问题相关的原文，命中摘要不等于读过或采用。
 4. **产出可执行表达**：歌词带段落标签；设计写清意图、结构、编曲事件、演唱要点与可选参数；提示词只写模型实际能接收的控制（见适配卡证据等级）。
 5. **需要生成时走适配层**：先给生成方案与预览（`python scripts/h3av.py audio render --project P --backend ace ...` 默认预览），得到用户授权后追加 `--execute`。预览只读：不申请 GPU 租约、不启动服务。执行时由公共运行时协调 GPU 与服务归属（策略 auto/wait/fail_fast/parallel，可经 `--gpu-policy` 或 `H3AV_RESOURCE_POLICY` 设置；资源不足只等待或明确报错，不自动降质量、不杀外部进程）；就绪状态用 `python scripts/h3av.py audio doctor` 查看（多维只读，`--deep` 额外读 CLI 帮助；不启动模型/服务）。候选文件、请求与结果回执保留（含 resource/service 证据）；更换 seed 不覆盖旧候选。服务状态与外部服务由用户掌控，不擅自停止或卸载其他任务。已安装 ACE 的原生控制能力用 `python scripts/h3av.py audio ace-capabilities` 查询（只读 CLI 帮助、`ps --json` 与模型目录，不启动模型）；SheetSage2 字段的单一权威、投影关系与 Cover 放行/拒绝边界统一见 `references/ace-music.md` §F01（`optional_components.sheet_sage2` 管磁盘事实，`runtime.sheetsage2_available` 管运行服务可用性，`cover.dependencies` 等为派生摘要；`INSTALLED_UNVERIFIED` 不等于可用也不提前拒绝，缺失只阻塞 Cover，未经用户授权不下载/安装 gated 模型）；结构化音乐控制见下节。

@@ -446,6 +446,29 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         self.assertNotIn("stage_context", task)
         self.assertIn("stage_context", project_cli._advance_task_context(doc, details=True))
 
+    def test_advance_task_surfaces_stage_scoped_director_decisions(self):
+        import project_cli
+        doc = {"route": "drama", "stage": "design", "action": "REPAIR"}
+        focus = project_cli._advance_task_context(doc)["director_decisions"]
+        self.assertEqual(focus["states"], ["DECIDED", "NOT_APPLICABLE", "UNRESOLVED"])
+        design_ids = [item["id"] for item in focus["items"]]
+        self.assertIn("G01", design_ids)
+        self.assertIn("D01", design_ids)
+        self.assertIn("S01", design_ids)
+        self.assertNotIn("E01", design_ids)
+        prompt_focus = project_cli._advance_task_context(
+            {"route": "drama", "stage": "prompts"})["director_decisions"]
+        prompt_ids = [item["id"] for item in prompt_focus["items"]]
+        self.assertIn("E01", prompt_ids)
+        self.assertIn("E06", prompt_ids)
+        self.assertNotIn("D01", prompt_ids)
+        build_focus = project_cli._advance_task_context(
+            {"route": "motion_transfer", "stage": "build"})["director_decisions"]
+        self.assertIn("M02", [item["id"] for item in build_focus["items"]])
+        # route-less docs (e.g. unit-level projections) stay unchanged
+        self.assertNotIn("director_decisions", project_cli._advance_task_context(
+            {"stage": "design"}))
+
     def test_storyboard_stop_reason_tracks_next_action(self):
         import project_cli
         issues = [{"code": "E_STORYBOARD_PREVIEW_MISSING", "reason": "preview required"}]
