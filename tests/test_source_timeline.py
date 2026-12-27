@@ -182,11 +182,24 @@ class SourceTimelineTests(unittest.TestCase):
         self.write()
         (self.root / "prompts").mkdir()
         (self.root / "prompts/seg01.md").write_text("v1", encoding="utf-8")
+        (self.root / "assets").mkdir()
+        (self.root / "assets/ref01.png").write_bytes(b"ref-v1")
+        (self.root / "task/reference-map.json").write_text(json.dumps({
+            "references": [{"id": "REF01", "slot": "<Picture 1>", "picture": 1,
+                            "file": "assets/ref01.png", "role": ["identity_costume"],
+                            "scopes": ["SEG01"]}],
+        }), encoding="utf-8")
         seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
         seg["prompt_file"] = "prompts/seg01.md"
         (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg])), encoding="utf-8")
         report = st.compile_project(self.root, write=True)
         self.assertTrue(report["ok"], report)
+        self.assertEqual(report["plan"]["jobs"][0]["materials"][0]["ref_id"], "REF01")
+        self.assertEqual(st.lock_issues(self.root), [])
+        (self.root / "assets/ref01.png").write_bytes(b"ref-v2")
+        codes = [i["code"] for i in st.lock_issues(self.root)]
+        self.assertIn("E_SOURCE_PLAN_STALE", codes)
+        self.assertTrue(st.compile_project(self.root, write=True)["ok"])
         self.assertEqual(st.lock_issues(self.root), [])
         (self.root / "prompts/seg01.md").write_text("v2", encoding="utf-8")
         codes = [i["code"] for i in st.lock_issues(self.root)]

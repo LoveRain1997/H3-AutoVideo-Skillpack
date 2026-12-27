@@ -348,7 +348,45 @@ def _file_sha_norm(path: Path) -> str:
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
-def compile_execution_plan(spec: dict, transfer: dict) -> dict:
+def _derive_materials(root: Path | None, job_id: str) -> list[dict]:
+    """Derive per-Job reference materials from task/reference-map.json."""
+    if root is None:
+        return []
+    rm_path = Path(root) / "task/reference-map.json"
+    if not rm_path.is_file():
+        return []
+    try:
+        rm = _load_json(rm_path)
+    except (OSError, ValueError):
+        return []
+    refs = rm.get("references") if isinstance(rm, dict) else None
+    if not isinstance(refs, list):
+        return []
+    out = []
+    for ref in refs:
+        if not isinstance(ref, dict):
+            continue
+        scopes = ref.get("scopes")
+        if isinstance(scopes, list) and scopes and job_id not in scopes and "*" not in scopes:
+            continue
+        file_rel = ref.get("file")
+        digest = None
+        if isinstance(file_rel, str) and file_rel:
+            fp = Path(root) / file_rel
+            if fp.is_file():
+                digest = _sha256(fp)
+        out.append({
+            "ref_id": ref.get("id"),
+            "slot": ref.get("slot"),
+            "picture": ref.get("picture"),
+            "file": file_rel,
+            "sha256": digest,
+            "roles": ref.get("role") or ref.get("roles") or [],
+        })
+    return out
+
+
+def compile_execution_plan(spec: dict, transfer: dict, root: Path | None = None) -> dict:
     """Compile deterministic Generation Job + EDL placements from source shots.
 
     Source shots remain the authoritative identity; jobs are derived execution
@@ -379,6 +417,7 @@ def compile_execution_plan(spec: dict, transfer: dict) -> dict:
             "timeline_end": _r(timeline_cursor + sec),
             "prompt_file": seg.get("prompt_file"),
             "generation_strategy": seg.get("generation_strategy"),
+            "materials": _derive_materials(root, str(seg.get("id"))),
         }
         if len(overlaps) > 1 and all(s.get("kind") == "micro_cut" for s in overlaps):
             row["generation_unit"] = "grouped_micro_cut"
@@ -413,7 +452,7 @@ def compile_execution_plan(spec: dict, transfer: dict) -> dict:
             continue
         if abs(prev["source_end"] - nxt["source_start"]) > TOL:
             continue
-        gs = nxt.get("generation_strategy") or {}
+        gs = prev.get("generation_strategy") or {}
         bridge = gs.get("motion_bridge") if isinstance(gs, dict) else None
         prev["next_job"] = nxt["job_id"]
         nxt["previous_job"] = prev["job_id"]
@@ -499,12 +538,22 @@ def build_lock(root: Path, spec: dict, transfer: dict, plan: dict) -> dict:
         path = Path(root) / rel
         if path.is_file():
             inputs[rel] = _file_sha_norm(path)
+    ref_map = Path(root) / "task/reference-map.json"
+    if ref_map.is_file():
+        inputs["task/reference-map.json"] = _file_sha_norm(ref_map)
     for seg in transfer.get("segments") or []:
         pf = seg.get("prompt_file") if isinstance(seg, dict) else None
         if isinstance(pf, str) and pf:
             path = Path(root) / pf
             if path.is_file() and pf not in inputs:
                 inputs[pf] = _file_sha_norm(path)
+    for job in plan.get("jobs") or []:
+        for mat in job.get("materials") or []:
+            file_rel = mat.get("file")
+            if isinstance(file_rel, str) and file_rel and file_rel not in inputs:
+                path = Path(root) / file_rel
+                if path.is_file():
+                    inputs[file_rel] = _file_sha_norm(path)
     return {
         "schema_version": "source-plan-lock/v1",
         "inputs": inputs,
@@ -530,7 +579,7 @@ def compile_project(root: Path, transfer: dict | None = None, *, write: bool = F
     issues = transfer_issues(spec, transfer)
     if issues:
         return {"ok": False, "issues": issues, "written": []}
-    plan = compile_execution_plan(spec, transfer)
+    plan = compile_execution_plan(spec, transfer, root=root)
     lock = build_lock(root, spec, transfer, plan)
     written = []
     result = {"ok": True, "issues": [], "written": written,
@@ -572,7 +621,7 @@ def lock_issues(root: Path, spec: dict | None = None, transfer: dict | None = No
         lock = _load_json(lock_path)
     except (OSError, ValueError) as exc:
         return [_issue("E_SOURCE_PLAN_LOCK_UNREADABLE", f"无法读取 {LOCK_REL}: {exc}", path=LOCK_REL)]
-    plan = compile_execution_plan(spec, transfer)
+    plan = compile_execution_plan(spec, transfer, root=root)
     expected = build_lock(root, spec, transfer, plan)
     issues = []
     if lock.get("execution_plan_sha256") != expected["execution_plan_sha256"]:
