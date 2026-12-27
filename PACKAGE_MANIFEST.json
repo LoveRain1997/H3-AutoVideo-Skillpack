@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 660,
+  "file_count": 663,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -1526,6 +1526,11 @@
       "sha256": "835ae7323ce1a0900b9b802ccae0923e21af992ea762d6eb559bc14b473ceacd"
     },
     {
+      "path": "schemas/shot-spec-v1.schema.json",
+      "bytes": 3534,
+      "sha256": "31e4f4a4f3aede3370c79860693644588e4b99bc739ed68255c9db01044a57e8"
+    },
+    {
       "path": "schemas/source-evidence-v1.schema.json",
       "bytes": 7045,
       "sha256": "93d2d546288dc437dc31d14bee775b96962f7d3892b499d93f602bb19aec3f93"
@@ -2062,8 +2067,8 @@
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
-      "bytes": 16237,
-      "sha256": "920be5f6b6932430c5f43496629e8216d0bf726d80d1f7a7046fc01d6e31a30b"
+      "bytes": 17171,
+      "sha256": "832d8cd2b253a883ed180cf8ebc9d8aa063a2e314c79281692039f8dc45b9cc9"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",
@@ -2546,6 +2551,11 @@
       "sha256": "6fbc6806d55ea34fb63b299aaa138f54fe4369059caa85d7972b361c9a7b1bf8"
     },
     {
+      "path": "tests/test_source_timeline.py",
+      "bytes": 6820,
+      "sha256": "3b04dea8b7175227d4b59729acd560ff7d45919f66d873f0021658ed41406435"
+    },
+    {
       "path": "tests/test_stage_and_reading_contract.py",
       "bytes": 51186,
       "sha256": "ae9de2f045d5274a78b3d5a43b27105c461ff9c912db639a4e9fa9e9ad8fef65"
@@ -2617,8 +2627,8 @@
     },
     {
       "path": "tools/artifact_compiler.py",
-      "bytes": 36806,
-      "sha256": "0bfd64d8ae8fea3bfcdef01daa69bd1f8511bac4f9e762b3c046a3fb8a47e860"
+      "bytes": 37055,
+      "sha256": "50f9f248836915b2faa32d9c6e839e7c812fed9ddeceb267a3594867abfce803"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2942,8 +2952,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 93712,
-      "sha256": "dd42e00f28ea312c1540022c3d8fecf55945e1f5a7f7b3e79bd7cb65379ce66d"
+      "bytes": 94115,
+      "sha256": "468d8ea4b38edadbc19606c7f6716278a16f77077cab5b1faa875e78474bc251"
     },
     {
       "path": "tools/gen_image.py",
@@ -3204,6 +3214,11 @@
       "path": "tools/sigma_schedule.py",
       "bytes": 45623,
       "sha256": "eb6a10f083c3f47494c8bc02d33f7d98a0614c41a723c640b72a740e23b1fc18"
+    },
+    {
+      "path": "tools/source_timeline.py",
+      "bytes": 19472,
+      "sha256": "9430fe8c47ea32b5bd69c575a40ac43aeae5fdbc84e25d761ad000e4676155d8"
     },
     {
       "path": "tools/storyboard_canvas.py",

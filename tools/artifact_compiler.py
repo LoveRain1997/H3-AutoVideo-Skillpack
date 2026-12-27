@@ -165,8 +165,14 @@ def _validate_transfer(root: Path) -> tuple[str, list[dict], list[Path]]:
                            "reason": f"duplicate segment id {sid}", "actual": sid,
                            "repair_class": "requires_author", "validator": "artifact_compiler"})
         seen.add(sid)
-    return ("BLOCKED" if issues else "READY"), issues, [
-        path, root / "task/creative_context.json", root / "task/reference-map.json"]
+    inputs = [path, root / "task/creative_context.json", root / "task/reference-map.json"]
+    spec_path = root / "task/shot-spec.json"
+    if spec_path.is_file():
+        import source_timeline
+        spec_issues = source_timeline.validate_project(root, doc)
+        issues.extend(spec_issues)
+        inputs.append(spec_path)
+    return ("BLOCKED" if issues else "READY"), issues, inputs
 
 
 def _validate_drama(root: Path) -> tuple[str, list[dict], list[Path]]:

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "shot-spec-v1.schema.json",
+  "title": "Source shot timeline: one authoritative source-driven timeline for editing and execution",
+  "description": "源视频的镜头时间轴与创作权限声明。它只记录源片事实和用户授权边界，不决定引擎如何执行；执行分段由 transfer-plan / 编译层派生，并必须保持这里声明的源片连续性与切点。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "mode", "authority_policy", "sources"],
+  "properties": {
+    "schema_version": {"const": "shot-spec/v1"},
+    "mode": {
+      "enum": ["faithful_remake", "motion_transfer", "creative_adaptation"],
+      "description": "faithful_remake 默认完整保留源时间轴、切点与动作；motion_transfer 默认保留动作与时间轴但允许重新设计摄影机；creative_adaptation 允许授权改编。"
+    },
+    "authority_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timeline", "cuts", "camera", "action", "allow_shorten", "allow_add_cuts", "allow_drop_actions"],
+      "properties": {
+        "timeline": {"enum": ["preserve", "source_with_authorized_changes", "creative"]},
+        "cuts": {"enum": ["preserve", "may_replan", "creative"]},
+        "camera": {"enum": ["preserve", "may_redesign", "creative"]},
+        "action": {"enum": ["preserve", "core_preserve", "creative"]},
+        "allow_shorten": {"type": "boolean"},
+        "allow_add_cuts": {"type": "boolean"},
+        "allow_drop_actions": {"type": "boolean"},
+        "authorized_changes": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "用户明确授权的改编项；没有写入这里的改动不得由 AI 擅自执行。"
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source_id", "file", "sha256", "duration", "fps", "shots"],
+        "properties": {
+          "source_id": {"type": "string", "pattern": "^V[0-9]{2,}$"},
+          "file": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "duration": {"type": "number", "exclusiveMinimum": 0},
+          "fps": {"type": "number", "exclusiveMinimum": 0},
+          "audio_duration": {"type": "number", "exclusiveMinimum": 0},
+          "shots": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["shot_id", "start", "end", "kind"],
+              "properties": {
+                "shot_id": {"type": "string", "pattern": "^V[0-9]{2,}-SH[0-9]{2,}$"},
+                "start": {"type": "number", "minimum": 0},
+                "end": {"type": "number", "exclusiveMinimum": 0},
+                "kind": {
+                  "enum": ["continuous_take", "normal", "micro_cut"],
+                  "description": "continuous_take 表示同一源长镜的一部分，禁止伪造硬切；micro_cut 表示低于引擎可靠最短时长的相邻微镜，可与相邻微镜组成一个执行快切组。"
+                },
+                "evidence": {"type": "string"},
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

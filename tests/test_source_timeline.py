@@ -1,0 +1,147 @@
+# -*- coding: utf-8 -*-
+"""Source shot timeline integrity regressions (Asuka V01/V02 failure modes)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import source_timeline as st  # noqa: E402
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _policy(**over):
+    base = {
+        "timeline": "preserve", "cuts": "preserve", "camera": "preserve",
+        "action": "preserve", "allow_shorten": False, "allow_add_cuts": False,
+        "allow_drop_actions": False, "authorized_changes": [],
+    }
+    base.update(over)
+    return base
+
+
+def _seg(sid, source, start, end, bridge="cut"):
+    return {
+        "id": sid, "source": source, "start": start, "end": end,
+        "prompt_file": f"prompts/{sid.lower()}.md", "sequence_ids": ["MS01"],
+        "entry_state": "entry", "exit_state": "exit",
+        "generation_strategy": {"mode": "ref2va", "motion_bridge": bridge,
+                                "rationale": {"visual_problem": "p", "why_this_mode": "m",
+                                              "why_keyframes": "k", "why_not_others": "n"}},
+    }
+
+
+class SourceTimelineTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / "task").mkdir(parents=True)
+        (self.root / "master").mkdir(parents=True)
+        v01 = self.root / "v01.mp4"
+        v02 = self.root / "v02.mp4"
+        v01.write_bytes(b"V01-source")
+        v02.write_bytes(b"V02-source")
+        self.spec = {
+            "schema_version": "shot-spec/v1",
+            "mode": "faithful_remake",
+            "authority_policy": _policy(),
+            "sources": [
+                {"source_id": "V01", "file": "v01.mp4", "sha256": _sha(v01.read_bytes()),
+                 "duration": 20.167, "fps": 60,
+                 "shots": [{"shot_id": "V01-SH01", "start": 0.0, "end": 20.167,
+                            "kind": "continuous_take"}]},
+                {"source_id": "V02", "file": "v02.mp4", "sha256": _sha(v02.read_bytes()),
+                 "duration": 8.4, "fps": 60,
+                 "shots": [
+                     {"shot_id": "V02-SH01", "start": 0.0, "end": 5.083, "kind": "normal"},
+                     {"shot_id": "V02-SH02", "start": 5.083, "end": 7.617, "kind": "normal"},
+                     {"shot_id": "V02-SH03", "start": 7.617, "end": 8.0, "kind": "micro_cut"},
+                     {"shot_id": "V02-SH04", "start": 8.0, "end": 8.4, "kind": "micro_cut"},
+                 ]},
+            ],
+        }
+
+    def write(self, spec=None):
+        (self.root / st.SPEC_REL).write_text(json.dumps(spec or self.spec, ensure_ascii=False), encoding="utf-8")
+
+    def transfer(self, segs):
+        return {"schema_version": "transfer-plan/v1", "unit": "test", "sequence": "master/motion-sequence.json",
+                "engine": {"name": "cf", "video_slot": False}, "output": {"aspect": "9:16", "fps": 24},
+                "segments": segs}
+
+    def test_continuous_take_split_windows_pass_only_with_continuation_bridge(self):
+        spec = dict(self.spec, sources=self.spec["sources"][:1])
+        segs = [_seg("SEG01", "V01", 0.0, 6.5, "chain"), _seg("SEG02", "V01", 6.5, 15.5, "chain"),
+                _seg("SEG03", "V01", 15.5, 20.167, "chain")]
+        self.assertEqual(st.transfer_issues(spec, self.transfer(segs)), [])
+
+    def test_continuous_take_fake_cut_rejected(self):
+        segs = [_seg("SEG01", "V01", 0.0, 6.5, "cut"), _seg("SEG02", "V01", 6.5, 15.5, "chain"),
+                _seg("SEG03", "V01", 15.5, 20.167, "chain")]
+        codes = [i["code"] for i in st.transfer_issues(self.spec, self.transfer(segs))]
+        self.assertIn("E_CONTINUOUS_TAKE_FAKE_CUT", codes)
+
+    def test_v01_shortened_to_10s_rejected(self):
+        segs = [_seg("SEG01", "V01", 0.0, 10.0, "chain"),
+                _seg("SEG02", "V02", 0.0, 5.083), _seg("SEG03", "V02", 5.083, 7.617),
+                _seg("SEG04", "V02", 7.617, 8.4)]
+        codes = [i["code"] for i in st.transfer_issues(self.spec, self.transfer(segs))]
+        self.assertIn("E_SOURCE_COVERAGE", codes)
+
+    def test_v02_multiple_normal_shots_in_one_8s_segment_rejected(self):
+        segs = [_seg("SEG01", "V01", 0.0, 20.167, "chain"),
+                _seg("SEG02", "V02", 0.0, 8.4)]
+        codes = [i["code"] for i in st.transfer_issues(self.spec, self.transfer(segs))]
+        self.assertIn("E_MULTI_SHOT_SEGMENT", codes)
+
+    def test_normal_shot_split_rejected(self):
+        segs = [_seg("SEG01", "V01", 0.0, 20.167, "chain"),
+                _seg("SEG02", "V02", 0.0, 2.5), _seg("SEG03", "V02", 2.5, 5.083),
+                _seg("SEG04", "V02", 5.083, 7.617), _seg("SEG05", "V02", 7.617, 8.0)]
+        codes = [i["code"] for i in st.transfer_issues(self.spec, self.transfer(segs))]
+        self.assertIn("E_NORMAL_SHOT_SPLIT", codes)
+
+    def test_micro_cut_group_allowed_when_exact(self):
+        # merge the two micro cuts at the tail into one execution segment
+        spec = self.spec
+        spec["sources"][1]["shots"][2]["end"] = 7.8
+        spec["sources"][1]["shots"][3]["start"] = 7.8
+        segs = [_seg("SEG01", "V01", 0.0, 20.167, "chain"),
+                _seg("SEG02", "V02", 0.0, 5.083), _seg("SEG03", "V02", 5.083, 7.617),
+                _seg("SEG04", "V02", 7.617, 8.4)]
+        self.assertEqual(st.transfer_issues(spec, self.transfer(segs)), [])
+
+    def test_gap_rejected(self):
+        spec = self.spec
+        segs = [_seg("SEG01", "V01", 0.0, 6.5, "chain"), _seg("SEG02", "V01", 7.0, 20.167, "chain")]
+        codes = [i["code"] for i in st.transfer_issues(spec, self.transfer(segs))]
+        self.assertIn("E_SOURCE_GAP", codes)
+
+    def test_source_file_changed_rejected(self):
+        self.write()
+        (self.root / "v01.mp4").write_bytes(b"changed-after-analysis")
+        codes = [i["code"] for i in st.validate_project(self.root, self.transfer([]))]
+        self.assertIn("E_SOURCE_FILE_CHANGED", codes)
+
+    def test_authorized_shorten_requires_authorized_changes(self):
+        self.spec["sources"] = self.spec["sources"][:1]
+        self.spec["authority_policy"]["allow_shorten"] = True
+        segs = [_seg("SEG01", "V01", 0.0, 10.0, "chain")]
+        codes = [i["code"] for i in st.transfer_issues(self.spec, self.transfer(segs))]
+        self.assertIn("E_UNAUTHORIZED_SHORTEN", codes)
+        self.spec["authority_policy"]["authorized_changes"] = ["V01: user approved 10s cut"]
+        codes = [i["code"] for i in st.transfer_issues(self.spec, self.transfer(segs))]
+        self.assertNotIn("E_UNAUTHORIZED_SHORTEN", codes)
+
+
+if __name__ == "__main__":
+    unittest.main()

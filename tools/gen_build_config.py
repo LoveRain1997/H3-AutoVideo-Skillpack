@@ -725,6 +725,13 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
     raw_segments = doc.get("segments")
     if not isinstance(raw_segments, list) or not raw_segments:
         raise GenError("master/transfer-plan.json 缺少 segments")
+    if (root / "task/shot-spec.json").is_file():
+        import source_timeline
+        spec_issues = source_timeline.validate_project(root, doc)
+        if spec_issues:
+            first = spec_issues[0]
+            raise GenError(f"shot-spec 校验失败 [{first.get('code')}]: {first.get('reason')}"
+                           + (f"（共 {len(spec_issues)} 项）" if len(spec_issues) > 1 else ""))
     policy, _, _ = motion_policy_payload(root)
     manifest, _ = _load_manifest(root)
     guide_path = None
