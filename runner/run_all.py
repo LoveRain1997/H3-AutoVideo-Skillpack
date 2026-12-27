@@ -5883,6 +5883,14 @@ def main():
         issues.extend(f"{row['code']}: {row['reason']}" for row in review_gate.review_execution_errors(BASE, route))
         import entry_preparation as ep
         issues.extend(ep.binding_errors(BASE, route, cfg, allow_subset=True))
+        if (BASE / "task/shot-spec.json").is_file():
+            # Source-driven projects must never reuse old segments against a stale
+            # source plan / prompt / material lock.  Compile must refresh the lock first.
+            import source_timeline as stl
+            spec_issues = stl.validate_project(BASE)
+            issues.extend(f"{row['code']}: {row['reason']}" for row in spec_issues)
+            if not spec_issues:
+                issues.extend(f"{row['code']}: {row['reason']}" for row in stl.lock_issues(BASE))
     except Exception as exc:
         issues = [f"execution contract unavailable: {exc}"]
     if issues:
