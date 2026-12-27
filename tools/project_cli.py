@@ -1096,6 +1096,31 @@ def catalog_for(project: Path, cfg: dict, engine: str, *, selected_graph=None) -
     if (selected_graph is None and isinstance(doc, dict) and doc.get("parameters")
             and doc.get("engine", engine) == engine):
         cat = doc
+        # 模型清单只作推荐：磁盘上新增的自定义模型不能因旧目录缓存而被判未安装。
+        try:
+            pc = load_sibling("parameter_catalog")
+            mc = load_sibling("model_catalog")
+            models = mc.build_catalog(engines=(engine,), project_dir=project)
+            graph = project_graph(project, cfg)
+            template_inputs = {}
+            if engine == "tela" and graph:
+                node = next(iter(graph.values()))
+                template_inputs = node.get("inputs") or {}
+            fresh = pc.build_parameter_catalog(
+                models, engine=engine, template_inputs=template_inputs,
+                graph=graph if engine != "tela" else None,
+                definitions=(cfg.get("parameters") or {}).get("definitions"))
+            fresh_options = {e.get("parameter_id"): e.get("options")
+                             for e in fresh.get("parameters") or []
+                             if e.get("parameter_id") is not None and e.get("options") is not None}
+            for e in cat.get("parameters") or []:
+                pid = e.get("parameter_id")
+                if pid in fresh_options:
+                    e["options"] = fresh_options[pid]
+            if isinstance(fresh.get("model"), dict):
+                cat["model"] = fresh["model"]
+        except Exception:
+            pass  # 刷新失败不破坏旧目录：参数校验仍会按已有目录与真实路径判断
     else:
         pc = load_sibling("parameter_catalog")
         mc = load_sibling("model_catalog")

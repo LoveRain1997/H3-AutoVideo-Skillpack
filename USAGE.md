@@ -435,7 +435,7 @@ python run_all.py --base-url http://127.0.0.1:8188
 # CI / 无人值守：发现服务失败就报错，不等待输入
 python run_all.py --no-interactive
 
-# 修复问题后重试上次失败的段
+# 修复问题后重试上次失败的段（一键启动.bat 每次启动已自动恢复，无需手动加此参数）
 python run_all.py --retry-failed
 
 # 用别的项目配置
@@ -484,7 +484,7 @@ python scripts/h3av.py config set E:/work/proj sampler.cfg 0.9 --layer job --job
 python scripts/h3av.py config show E:/work/proj --job S09
 ```
 
-改完重新构建即可生效（`python scripts/h3av.py build --project <工程>`），构建期会拿参数目录反查一遍：参数不存在只警告，值不在已装模型清单里直接构建失败。每条命令都支持 `--json`，方便脚本或界面直接读。完整说明见 [references/parameter-catalog.md](references/parameter-catalog.md)。
+改完重新构建即可生效（`python scripts/h3av.py build --project <工程>`），构建期会拿参数目录反查一遍：参数不存在只警告；模型值不在推荐/已装清单里且找不到本机文件才构建失败，自定义模型只要把文件放到模型目录或给出存在的本机路径就能直接使用。每条命令都支持 `--json`，方便脚本或界面直接读。完整说明见 [references/parameter-catalog.md](references/parameter-catalog.md)。
 
 ---
 
@@ -497,7 +497,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 | `completed` | 目标文件存在且 >512 字节才跳过；否则重新提交 |
 | `submitted` | 有 `prompt_id` 就查 `/history` 续等，不重复提交 |
 | `intent` | 提交意图已落盘但没拿到 `prompt_id` → **禁止重投**，报错要求人工确认 |
-| `failed` | 交互重跑自动重试（用户启动即重跑意图）；`--silent`/`--no-interactive` 代跑需 `--retry-failed` |
+| `failed` | 交互重跑与**一键启动脚本**（每次启动自动注入 `--retry-failed`）自动重试；只有直接调用 Runner 的静默代跑才需手动带 `--retry-failed` |
 | `unknown` | 提交结果不确定 → 报错要求人工确认 |
 
 处理方式：

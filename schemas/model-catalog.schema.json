@@ -59,7 +59,14 @@
         "auto_select": {"type": "boolean"},
         "requires_cc": {"type": ["string", "boolean", "null"]},
         "installed": {"type": "boolean"},
-        "origin": {"type": ["string", "null"], "description": "登记来源（profiles.<profile>.<key> 或 local_inventory）"},
+        "registered": {
+          "type": "boolean",
+          "description": "是否登记在权重清单（profiles.json）中；未登记只表示不在推荐/自动选模候选，不阻止用户显式选用本机已有文件"
+        },
+        "origin": {
+          "type": ["string", "null"],
+          "description": "登记来源（profiles.<profile>.<key>、local_inventory 或 local_scan）"
+        },
         "note": {"type": ["string", "null"]}
       }
     },

@@ -392,6 +392,10 @@ if (-not $silent) {
 }
 
 $runOptions = @($menuArgs) + @($args | Where-Object { $_ -notin @('--verbose','-v') })
+# 一键启动每次都自动恢复：给 Runner 注入 --retry-failed（不依赖用户记住恢复参数）。
+# 已完成且有效的段仍按断点续跑跳过；失败 / 中断的段在本次启动后自动重试。
+$runnerOptions = @($runOptions)
+if ($runnerOptions -notcontains '--retry-failed') { $runnerOptions += '--retry-failed' }
 if (Test-Path $describeTool) {
   Write-Host '本次执行方案（含菜单与命令行覆盖）'
   & $h3ControlPython $describeTool $root --config $cfgFile --summary '--' @runOptions
@@ -870,7 +874,7 @@ if ($engine -eq 'tela') {
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
-    & $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root --base-url $telaBase @runOptions --engine $engine
+    & $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root --base-url $telaBase @runnerOptions --engine $engine
   } else {
     Write-Host 'tela 通道：cli（不起服务进程）'
     if ((Test-Path $probe) -and $effCkpt) {
@@ -884,7 +888,7 @@ if ($engine -eq 'tela') {
         exit 1
       }
     }
-    & $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root @runOptions --engine $engine
+    & $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root @runnerOptions --engine $engine
   }
   $rc = $LASTEXITCODE
   Write-Host "Runner 退出码=$rc"
@@ -1016,7 +1020,7 @@ if ($engine -eq 'tela') {
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.
-& $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root --base-url $base @runOptions --engine $engine
+& $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root --base-url $base @runnerOptions --engine $engine
 $rc = $LASTEXITCODE
 Write-Host "Runner 退出码=$rc"
 

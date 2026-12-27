@@ -176,7 +176,8 @@ python scripts/h3av.py params check --project E:/work/proj # 账本 × 目录 �
 | 情况 | 结果 |
 |---|---|
 | 参数不在目录里 | 警告（`PARAM_NOT_IN_CATALOG`）：目录来自真实模板 / 工作流，未登记的参数不会在界面上出现 |
-| 值不在本机已装清单里 | **构建失败**（`PARAM_VALUE_NOT_INSTALLED`）：换一个已装的值或先装权重 |
+| 值不在推荐/已装模型清单里，但显式指定且本机文件真实存在 | 放行（警告 `PARAM_VALUE_LOCAL_PATH_UNREGISTERED`）：模型列表只作推荐，用户自己的模型可直接选用 |
+| 值不在推荐/已装模型清单里，且本机找不到对应文件 | **构建失败**（`PARAM_VALUE_NOT_INSTALLED`）：换一个已装的值、把自定义模型放入模型目录，或给出存在的本机路径 |
 | 值不在已核对枚举里 | **构建失败**（`PARAM_VALUE_NOT_ALLOWED`） |
 
 值能按 **id** 或按 **引擎映射**（节点号 + 字段）匹配上就算认识，所以账本里用

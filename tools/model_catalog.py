@@ -260,8 +260,10 @@ def tela_models(models_dir: str | None = None, tela_bin: str | None = None) -> d
     for sub, names in files.items():
         out["installed"].setdefault(sub, sorted(names))
 
-    # 主干权重：登记的每一条 + 装没装
+    # 主干权重：登记的每一条（标装没装）+ 本机实际扫到但未登记的（用户自定义模型）
+    registered_ckpts = set()
     for name, entry in sorted(inventory.items()):
+        registered_ckpts.add(name)
         fmt = env.normalize_format(entry.get("format"))
         out["checkpoints"].append({
             "file": name,
@@ -271,8 +273,24 @@ def tela_models(models_dir: str | None = None, tela_bin: str | None = None) -> d
             "auto_select": bool(entry.get("auto_select", True)),
             "requires_cc": entry.get("requires_cc"),
             "installed": name in files.get("diffusion_models", set()),
+            "registered": True,
             "origin": entry.get("_origin"),
             "note": entry.get("note") or entry.get("covers"),
+        })
+    for name in sorted(files.get("diffusion_models", set())):
+        if name in registered_ckpts or not _is_weight(name):
+            continue
+        out["checkpoints"].append({
+            "file": name,
+            "format": None,
+            "quant": None,
+            "capabilities": {},
+            "auto_select": False,
+            "requires_cc": None,
+            "installed": True,
+            "registered": False,
+            "origin": "local_scan",
+            "note": "本机已装、权重清单未登记：列表只作推荐，用户显式指定时可选用；不参与自动选模",
         })
 
     # LoRA：登记的 + 装了但没登记的（后者标出来，别让界面只显示一半）
@@ -436,7 +454,8 @@ def summarize(cat: dict) -> str:
                             if data.get("doctor_error") else ""))
             for ck in data.get("checkpoints") or []:
                 mark = "已装" if ck.get("installed") else "未装"
-                lines.append(f"    主干 {ck['file']}｜{ck.get('format')}｜{mark}"
+                reg = "已登记" if ck.get("registered", True) else "未登记（本地自定义）"
+                lines.append(f"    主干 {ck['file']}｜{ck.get('format')}｜{mark}｜{reg}"
                              f"｜auto_select={ck.get('auto_select')}")
             for lo in data.get("loras") or []:
                 mark = "已装" if lo.get("installed") else "未装"

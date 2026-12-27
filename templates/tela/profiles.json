@@ -986,7 +986,7 @@
     "priority_note": "16GB 档（RTX 50 系）自动选 Tela 原生 minimax-h3-ref2va-nvfp4，覆盖 Ref2VA / I2V / 单图；其余显存档与 40 系用官方 INT8 minimax_h3_ref2va_pruned_int8_convrot，8GB 档官方没有 Ref2VA 才用 W6A8；12GB+ 本地 hybrid 不再自动选。AMD 没有 Tela 官方 kernel，不在此列。ComfyUI 打包的 minimax_h3_hybrid_*_nvfp4 不支持 Tela（CUTLASS 128x4 swizzled scale），不再自动选用；FL2VA 专用 NVFP4 仍需显式 --profile nvfp4。",
     "notes": [
       "只从 tela doctor --json 的 models.checkpoints[] 取候选，文件名必须与条目完整文件名精确相等，不做模糊匹配",
-      "候选必须在本文件（profiles.profiles 或 local_inventory）有登记条目，未登记一律拒绝",
+      "候选必须在本文件（profiles.profiles 或 local_inventory）有登记条目才进入自动推荐；未登记只表示不参与自动选模，用户显式指定且本机文件存在时仍可直接使用",
       "doctor 报告的 format 与条目声明的 format 不一致时，以条目声明为准并走 runtime_compatibility；声明格式不可自动选用则拒绝",
       "requires_cc 必须命中当前 GPU 的 compute capability",
       "先按 format_by_vram_tier 给当前显存档的首选格式排序，再按 priority 中格式的位置；同格式内按条目名前缀稳定排序",

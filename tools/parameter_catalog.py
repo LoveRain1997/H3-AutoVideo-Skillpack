@@ -392,7 +392,8 @@ def build_parameter_catalog(models: dict, *, engine: str = "tela",
     model_section = {
         "checkpoints": [{
             "file": c.get("file"), "quant": c.get("quant"), "format": c.get("format"),
-            "installed": bool(c.get("installed")), "registered": True,
+            "installed": bool(c.get("installed")),
+            "registered": bool(c.get("registered", True)),
             "capabilities": c.get("capabilities") or {},
             "auto_select": bool(c.get("auto_select", True)),
         } for c in ckpts],
@@ -568,8 +569,24 @@ def _match_catalog_entry(pid, entry, catalog) -> tuple[dict | None, str]:
     return None, ""
 
 
+def _existing_local_weight_path(value: str) -> bool:
+    """显式写出的本机权重路径存在时，按用户自定义模型放行（模型列表只作推荐）。"""
+    text = str(value or "").strip()
+    if not text or any(ch in text for ch in "\r\n\0"):
+        return False
+    if not (Path(text).is_absolute() or "/" in text or "\\" in text):
+        return False
+    try:
+        return Path(text).expanduser().is_file()
+    except OSError:
+        return False
+
+
 def validate_against_catalog(params: dict, catalog: dict) -> list[dict]:
-    """拿账本里的参数去目录里核对：未知参数 → 警告；值越界 / 未安装 → 错误。"""
+    """拿账本里的参数去目录里核对：未知参数 → 警告；值越界 / 未安装 → 错误。
+
+    模型清单只作推荐：显式指定的本机权重路径只要文件真实存在就放行，不因未登记报错。
+    """
     entries = {e["parameter_id"]: e for e in (catalog.get("parameters") or [])}
     lora_objs = {lora_stem(l["file"]): l for l in (catalog.get("loras") or [])}
     issues: list[dict] = []
@@ -617,11 +634,20 @@ def validate_against_catalog(params: dict, catalog: dict) -> list[dict]:
         options = cat.get("options") or []
         enum = cat.get("enum") or []
         if options and isinstance(value, str) and value not in options:
-            issues.append({
-                "code": "PARAM_VALUE_NOT_INSTALLED", "level": "error", "parameter": pid,
-                "message": f"参数 {pid} 的值 {value!r} 不在本机已装清单里"
-                           f"（已装：{'、'.join(options[:6])}）；换一个已装的值或先装权重。",
-            })
+            if _existing_local_weight_path(value):
+                issues.append({
+                    "code": "PARAM_VALUE_LOCAL_PATH_UNREGISTERED", "level": "warning",
+                    "parameter": pid,
+                    "message": f"参数 {pid} 使用本机自定义权重路径 {value!r}（不在推荐模型清单里）；"
+                               f"文件存在，按用户指定放行。",
+                })
+            else:
+                issues.append({
+                    "code": "PARAM_VALUE_NOT_INSTALLED", "level": "error", "parameter": pid,
+                    "message": f"参数 {pid} 的值 {value!r} 不在本机已装清单里"
+                               f"（推荐模型：{'、'.join(options[:6])}）；"
+                               f"换一个已装的值、把自定义模型放入模型目录，或给出存在的本机路径。",
+                })
         if enum and value not in enum:
             issues.append({
                 "code": "PARAM_VALUE_NOT_ALLOWED", "level": "error", "parameter": pid,

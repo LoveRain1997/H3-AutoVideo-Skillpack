@@ -307,7 +307,7 @@ python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：�
 | 怎么跑 | Runner 向常驻的 `tela serve` 发 HTTP 请求 | 每段起一个 `tela render` 子进程 |
 | 权重与编码器缓存 | 常驻（官方：`tela serve` 让 DiT、编解码器与 Qwen3-VL 前缀缓存保持热态） | 每段重新加载 |
 | 谁来启动服务 | 任务目录的 `一键启动.bat`：拉起自己的 `tela serve`，等 `/health` 就绪后跑 Runner，结束时收掉自己拉起的进程。与 ComfyUI 分支同一纪律：**不做在线复用**，服务生命周期绑定启动窗口（关窗 / Ctrl+C 即全停） | 不需要服务进程 |
-| 中断后 | 服务端还在跑的任务可以直接续等取回，不重复提交 | 交互重跑自动重试该段（agent 代跑加 `--retry-failed`） |
+| 中断后 | 服务端还在跑的任务可以直接续等取回，不重复提交 | 交互重跑自动重试该段；一键启动脚本每次都会自动带 `--retry-failed`（直接调 Runner 的静默代跑才需手动加） |
 | 适合 | 多段任务（推荐） | 单段试片、不便常驻服务的机器 |
 
 用户双击的入口不变：**任务根目录的 `一键启动.bat` → `start_gen.ps1` → 引擎服务 + Runner**。引擎不再在启动时询问：`project.json.engine` 是唯一运行权威，启动器只传递它；命令行 `--engine` 必须与它相同，否则 Runner fail-fast。`--silent` 只跳过运行菜单，不改变引擎选择。
@@ -390,7 +390,7 @@ Tela 还支持 `TELA_CACHE`、`TELA_VRAM_BUDGET`、`TELA_CRF` 等运行期变量
 
 “文件在磁盘上”“`tela doctor` 认出它”“本包确认它与当前运行时兼容”是三件事。只有第三件才允许自动选用：
 
-- 未在 `profiles.json`（含 `local_inventory`）登记的权重，一律不自动选；
+- 未在 `profiles.json`（含 `local_inventory`）登记的权重，不进入自动推荐 / 自动选模候选；**模型清单只作推荐，不是白名单**——用户显式指定自己的模型（`custom_model` / 工程 `tela_checkpoint`）时，只要文件实际存在就可用，不因未登记报错；`model-catalog` 会把这类文件标成 `registered=false`；
 - `profiles.json` 的 `runtime_compatibility` 是格式 → 请求量化的唯一映射；`auto_select=false` 的格式 fail closed；
 - **W6A8 特别说明**：`tela doctor` 的 `format` 由文件名规则推出，`w6a8` 不命中任何分支会被标成 `BF16`。这只是标签回落，格式以 `profiles.json` 登记为准；该档只在 8GB 显存档自动选用，12GB+ 不进入候选。
 

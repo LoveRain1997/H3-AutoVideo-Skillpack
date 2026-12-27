@@ -2062,6 +2062,17 @@ def tela_check_quant_pair(ckpts, quant, label="模板"):
                  f"checkpoint 与 quant 必须成对统一，不能只改一个")
 
 
+def tela_local_weight_file(name):
+    """显式写出的本机权重路径存在时直接认（模型清单只作推荐，不做白名单）。"""
+    s = str(name or "").strip()
+    if not s or not (Path(s).is_absolute() or "/" in s or "\\" in s):
+        return False
+    try:
+        return Path(s).expanduser().is_file()
+    except OSError:
+        return False
+
+
 def tela_quant_pairs(graphs):
     """每个模板自己的 (checkpoint, quant) 对。
 
@@ -2419,7 +2430,8 @@ class TelaClient(ComfyClient):
         job = self._jobs.get(jid)
         if job is None:                  # 续跑：上个进程提交的视频任务，这里只缺落盘位置
             if self._sid(jid).startswith("img-"):
-                fail(f"tela 图片任务 {jid} 的结果没有落盘——重跑脚本会自动重试该段（agent 代跑加 --retry-failed）")
+                fail(f"tela 图片任务 {jid} 的结果没有落盘——重跑脚本会自动重试该段"
+                     f"（一键启动脚本已自动带 --retry-failed；直接调 Runner 静默代跑时手动加）")
             job = self._jobs[jid] = {"nid": str(jid).split("~", 1)[0], "kind": "video",
                                      "out": self.workdir / "out" / (self._sid(jid) + ".mp4")}
         if job["kind"] == "image":
@@ -2464,7 +2476,8 @@ class TelaClient(ComfyClient):
         """等待超时后试着删掉服务端任务，只报告事实：还在排队的删得掉，进行中的 tela 拒绝删除。"""
         try:
             self._delete(sid)
-            return "；它当时还在排队，已从 tela 队列删除——重跑脚本会自动重试该段（agent 代跑加 --retry-failed）"
+            return ("；它当时还在排队，已从 tela 队列删除——重跑脚本会自动重试该段"
+                    "（一键启动脚本已自动带 --retry-failed；直接调 Runner 静默代跑时手动加）")
         except urllib.error.HTTPError as e:
             if e.code == 409:
                 return ("；它正在 tela 上执行、无法取消——等它结束后重跑脚本会直接取回结果，"
@@ -2510,7 +2523,9 @@ class TelaClient(ComfyClient):
             if decoder:
                 log(f"请核对服务端 vae/{decoder}，/v1/models 无法证明解码权重在场")
         installed = self.models()
-        missing = [c for c in ckpts if stem(c) not in {stem(x) for x in installed}]
+        missing = [c for c in ckpts
+                   if not tela_local_weight_file(c)
+                   and stem(c) not in {stem(x) for x in installed}]
         if missing:
             fail(f"tela serve 没有安装模板需要的权重：{missing}；已安装：{installed or '（无）'}。"
                  f"下载见 {TELA_GUIDE}（下载前先征得用户确认）")
@@ -2765,7 +2780,8 @@ def _bridge_args(req, args, plan, source):
 
 class TelaCliClient(TelaClient):
     """tela render 通道：每个任务一个子进程，不需要常驻服务。渲染失败不算传输失败——
-    同样落 failed 状态：交互运行重跑即自动重投，agent 代跑需 --retry-failed，与 ComfyUI 通道的纪律一致。"""
+    同样落 failed 状态：交互运行 / 一键启动脚本（自动注入 --retry-failed）会重投，
+    直接调 Runner 的静默代跑才需显式开关，与 ComfyUI 通道的纪律一致。"""
     transport = "cli"
 
     def __init__(self, tela_bin, workdir, timeout_s=None, poll_s=2.0, models_dir=None,
@@ -2990,7 +3006,7 @@ class TelaCliClient(TelaClient):
         job = self._jobs.get(jid)
         if job is None:
             fail(f"tela 渲染子进程已结束但结果没有落盘（{jid}）——上次进程在取回结果前中断；"
-                 f"重跑脚本会自动重试该段（agent 代跑加 --retry-failed）")
+                 f"一键启动脚本会自动重试该段（直接调 Runner 静默代跑时手动加 --retry-failed）")
         if job.get("error"):
             fail(job["error"])
         return self._outputs(job)
@@ -3033,10 +3049,13 @@ class TelaCliClient(TelaClient):
                 sub = r / d
                 if sub.is_dir():
                     have[d].update(p.name for p in sub.iterdir() if p.is_file())
-        missing = [(n, "diffusion_models") for n in ckpts if n not in have["diffusion_models"]] + \
-                  [(n, "loras") for n in loras if n not in have["loras"]] + \
+        missing = [(n, "diffusion_models") for n in ckpts
+                   if not tela_local_weight_file(n) and n not in have["diffusion_models"]] + \
+                  [(n, "loras") for n in loras
+                   if not tela_local_weight_file(n) and n not in have["loras"]] + \
                   [(n, "（模型目录 / DWD Adapter）") for n in adapters
-                   if not any((r / n).is_file() or (r / "loras" / n).is_file() for r in roots)]
+                   if not tela_local_weight_file(n)
+                   and not any((r / n).is_file() or (r / "loras" / n).is_file() for r in roots)]
         decoder = tela_fp16_decoder(quant, rep.get("version"))
         if decoder and decoder not in have["vae"]:
             missing.append((decoder, "vae"))
@@ -4320,8 +4339,8 @@ def resolve_features(cfg, mode):
 LAST_RUN_SKIPPED = False
 
 # 交互运行（用户亲手敲 run_all.py / 双击一键启动.bat）本身就是重跑意图：
-# failed 段自动允许重试。--silent / --no-interactive（agent 代跑）才是需要
-# 显式 --retry-failed 的场景。main() 按实际运行模式覆写此值。
+# failed 段自动允许重试。一键启动脚本（含 --silent / --detach）会固定注入
+# --retry-failed，用户不需要追加恢复参数；只有直接调 Runner 且静默代跑时才需显式开关。
 INTERACTIVE_RUN = True
 
 
@@ -4516,7 +4535,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 传输层断连（本地等待进程被清理/网络抖动）不是确定性失败：
         # CF 侧若有该 prompt_id 的 history 则拒绝盲投；若无则允许自动重新提交。
         # 确定性失败（服务端已判失败，任务必然不在跑）：交互运行即用户重跑意图，
-        # 自动重试；agent 代跑（--silent/--no-interactive）需显式 --retry-failed。
+        # 自动重试；一键启动脚本（含 --silent/--detach）会固定注入 --retry-failed，
+# 只有直接调 Runner 的静默代跑才需显式开关。
         err = str(e.get("error", ""))
         transport = any(x in err for x in ("10054", "Connection", "connection", "remote host",
                                            "远程主机", "timed out", "timeout", "Timeout"))
@@ -4531,7 +4551,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             log(f"{key} 上次为确定性错误（{err[:80]}）；交互运行视为用户重跑意图，自动重试")
         else:
             fail(f"{key} 上次是确定性错误（{err[:160]}）——"
-                 f"agent 代跑须确认修复后加 --retry-failed 重跑该段")
+                 f"一键启动脚本会自动带 --retry-failed 重试；"
+                 f"若直接调用 Runner 静默代跑，确认修复后补 --retry-failed 重跑该段")
     if e and e["status"] == "intent":
         # 历史遗留的 intent（无 prompt_id = 提交未成功返回）：自愈重试，
         # 不再让用户手删 .run_state.json。新代码已保证 submit 失败写 failed，
@@ -5710,8 +5731,8 @@ def runner_parser():
     ap.add_argument("--silent", action="store_true",
                     help="静默模式（等价 --no-interactive）：服务发现失败不询问；供 AI 直接启动")
     ap.add_argument("--retry-failed", action="store_true",
-                    help="显式允许重投上次 failed 的段（--silent/--no-interactive 代跑时必需；"
-                         "交互运行本身就是用户重跑意图，无需此旗标）")
+                    help="显式允许重投上次 failed 的段（一键启动脚本每次都会自动注入；"
+                         "直接调用 Runner 的静默代跑才需手动指定）")
     ap.add_argument("--project-root", default=os.environ.get("H3AV_PROJECT_ROOT") or str(BASE),
                     help="目标工程根目录（共享 Runner 直接读取显式工程根）")
     ap.add_argument("--config", default="project.json")

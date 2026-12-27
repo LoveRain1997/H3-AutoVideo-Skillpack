@@ -361,7 +361,8 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
         doc_fmt = normalize_format(doc_fmt_raw)
         entry = inv.get(name)
         if not entry:
-            reject(name, "未登记：profiles.json 没有这份文件的能力/格式声明（不能仅凭 doctor 列出就选用）")
+            reject(name, "未登记：profiles.json 没有这份文件的能力/格式声明，不能作为自动推荐/自动选模候选；"
+                         "用户显式指定且本机文件存在时仍可直接使用")
             continue
         declared = normalize_format(entry.get("format")) if entry.get("format") else ""
         fmt = declared or doc_fmt
@@ -999,8 +1000,16 @@ def check(a: argparse.Namespace) -> int:
 
     def want(item: dict, why: str):
         where_dir = item.get("dir") or "diffusion_models"
-        if item["file"] in have.get(where_dir, set()):
+        name = str(item.get("file") or "").strip()
+        if name in have.get(where_dir, set()):
             return
+        # 用户显式指定、且本机真实存在的权重路径：不要求先登记进推荐清单。
+        if name and (Path(name).is_absolute() or "/" in name or "\\" in name):
+            try:
+                if Path(name).expanduser().is_file():
+                    return
+            except OSError:
+                pass
         cmd, where = download_hint(item, models_dir or "<模型目录>")
         missing.append({"file": item["file"], "dir": where_dir, "why": why,
                         "approx_gb": item.get("approx_gb"), "command": cmd, "where": where})

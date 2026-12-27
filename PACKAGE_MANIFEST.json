@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 658,
+  "file_count": 659,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 51282,
-      "sha256": "b98edeec7ca13141a2838e3e97bdc2fd195c11385853f9e6b97e56feffcca270"
+      "bytes": 51640,
+      "sha256": "fd2b042501ce0cdaa0b2e6921834e7999569467a7c517f6af58bd8a8a2dc8dfe"
     },
     {
       "path": "TERMINOLOGY.md",
@@ -157,13 +157,13 @@
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 39687,
-      "sha256": "e95337fb06b1c3380bc9f292a2a7e1a669149a53acb3f03d48067514e261a743"
+      "bytes": 40028,
+      "sha256": "e249a72c2a5529b3266dd00ef6aac2b94c7c7c09b80f166b7f390c0e2140799e"
     },
     {
       "path": "USAGE.md",
-      "bytes": 74627,
-      "sha256": "c0cb37cb700e48f095068f1fff5af6d802dde476bebe8086358a5d21448c4939"
+      "bytes": 74887,
+      "sha256": "95524987d544400356e4216bffd6e7c39aa6d01a49a3a2716431f683f154934f"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1147,8 +1147,8 @@
     },
     {
       "path": "references/model-selection-policy.md",
-      "bytes": 16479,
-      "sha256": "66b184a836e25b2fdcf68a046289b3f614cf0f97261a0c608bc057a269a99bac"
+      "bytes": 16777,
+      "sha256": "5251e9da41ae4d5820c4f80c13a37831abc24f28773121aa7e4ee474067028eb"
     },
     {
       "path": "references/music-evidence-and-onset.md",
@@ -1197,8 +1197,8 @@
     },
     {
       "path": "references/parameter-catalog.md",
-      "bytes": 10469,
-      "sha256": "26b17e2ff6fbf346fe7fd7a8a4461890ca7ae0a786d112ee489b6da68d612df9"
+      "bytes": 10778,
+      "sha256": "548ed6c24edcb20f152406f869c7bcc8ec36b4e8fd668e25597fa114450ae03f"
     },
     {
       "path": "references/physical-camera-and-movement.md",
@@ -1317,8 +1317,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 376825,
-      "sha256": "2dc96aa971258f2adda64b858f4e13d81a6a5dfc5a114a9455671cc532b11717"
+      "bytes": 377897,
+      "sha256": "dd6009a8fe833d72dd6dba82cf277bac96453dd9080ab6851925ab10114a3175"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1437,8 +1437,8 @@
     },
     {
       "path": "schemas/model-catalog.schema.json",
-      "bytes": 4086,
-      "sha256": "44cbbe5eb16c63ef3d152db2727c0a89fcf41242046a959a82ba4d9eb9ca4d33"
+      "bytes": 4370,
+      "sha256": "de4c6cb66347e953f5eba25c44701f51decb74ecb21b9c203563cd28cc49c732"
     },
     {
       "path": "schemas/model-plan.schema.json",
@@ -1977,8 +1977,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 63215,
-      "sha256": "bcb6ffe3931f12da8e93ec96d99ee4b3d172b55ba44caba33eb22c5ceffd7811"
+      "bytes": 63829,
+      "sha256": "b9deac417cc5128ae145538789fdf434370f7993588fc8f8634fda46e289180d"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -2142,8 +2142,8 @@
     },
     {
       "path": "templates/start_gen.ps1",
-      "bytes": 51666,
-      "sha256": "667fd8bb42cc7b18eace8fdfe62092222908de9b6551f3478a8b2d499c302165"
+      "bytes": 52017,
+      "sha256": "ad1267ced0d3148345671ffc1393fe64b10ebdc5318cf31e4ecf5481ae1fd65d"
     },
     {
       "path": "templates/tela/image/h3-image-i2i.json",
@@ -2157,8 +2157,8 @@
     },
     {
       "path": "templates/tela/profiles.json",
-      "bytes": 55066,
-      "sha256": "e509a8b8070f8afdb7d499d6fe3a1db01336f8f5124d9abaf068d23f40121922"
+      "bytes": 55168,
+      "sha256": "11db784c5e1adfcbce32526d73cab9e1e40c256fbf80c0639a6f4d3788296e17"
     },
     {
       "path": "templates/tela/tela-image.json",
@@ -2299,6 +2299,11 @@
       "path": "tests/test_cross_route_consistency.py",
       "bytes": 28389,
       "sha256": "ae45e890e476b41023e70e3fb4c6c7aea3479dd3e9ccfeac81046be4e46df656"
+    },
+    {
+      "path": "tests/test_custom_model_and_launcher_recovery.py",
+      "bytes": 5841,
+      "sha256": "b912a2c8a5a6ff70fdeb5ca3a1a3079d16ea21456142ab720834ea9ac665eb57"
     },
     {
       "path": "tests/test_dance_continuity_guards.py",
@@ -3057,8 +3062,8 @@
     },
     {
       "path": "tools/model_catalog.py",
-      "bytes": 19522,
-      "sha256": "9aceab34e14b77a26ce0ad709beff4f611c1018312f4c25c23f38a1693948db5"
+      "bytes": 20405,
+      "sha256": "5fc0a7c7ee3aa8ff2ae1cfade87bdf9a02725a63d4e9f612e61dd97c94db7a5c"
     },
     {
       "path": "tools/model_plan.py",
@@ -3072,8 +3077,8 @@
     },
     {
       "path": "tools/parameter_catalog.py",
-      "bytes": 31343,
-      "sha256": "bbd8ae3f4ffa79c835b5117fd73773947b5da2421eec55f5b38e84f97d6c82cd"
+      "bytes": 32554,
+      "sha256": "ba3011e6660582ebf82f4f02ec715f9547d1a9adc789a660d7fa95c451a4cdac"
     },
     {
       "path": "tools/parameter_ledger.py",
@@ -3107,8 +3112,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 219291,
-      "sha256": "afa2423759b58aea2de03e36130ee0197aa6848cfbb38c317bc61bc4a5571c8e"
+      "bytes": 220745,
+      "sha256": "24d9ea69b2bbeabaec237d14272ced30f036e1e9c80c122bdc591693b5ab960a"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3222,8 +3227,8 @@
     },
     {
       "path": "tools/tela_env.py",
-      "bytes": 71387,
-      "sha256": "b6095163f3f69f70cfce87c0d9ed368e1d313ff6dfd52efa47ce76086cda9ea5"
+      "bytes": 71859,
+      "sha256": "e3e7ddd9ec8d242a9a1dbb9b5ff3aeb927f93b75839af1f6195b24c8dbd410bd"
     },
     {
       "path": "tools/tela_migrate.py",

@@ -259,8 +259,8 @@
 
 ### 40. 构建失败：`参数 model.checkpoint 的值 'xxx.safetensors' 不在本机已装清单里`
 - **现象**：构建期直接失败，点名的值在磁盘上确实存在。
-- **根因**：目录里的「已装清单」来自本机模型目录的**实际扫描**；目录没扫到（ComfyUI 装在别处、`extra_model_paths.yaml` 没写对、权重在别的机器上）时，目录是空的或不全。
-- **对策**：核对 `model-catalog.json` 里的 `roots` / `type_paths` 与真实安装位置；ComfyUI 侧按 ComfyUI 原生格式写 `extra_model_paths.yaml`（每个模型类型各写一个路径，相对 `base_path`），或在命令行走 `--models-root` / 设 `COMFYUI_MODELS_DIR`。自检命令：
+- **根因（已修）**：Tela 侧旧版只把 `profiles.json` / `local_inventory` 里登记的权重列进可选模型，磁盘上真实存在但没登记的自定义模型会被当成未安装；模型清单本来只作推荐，不是白名单。
+- **对策**：现在 Tela 清单会扫描本机 `diffusion_models/`，未登记但实际存在的文件标为 `registered=false`，用户显式指定即可直接选用，不需要先填 `local_inventory`。若文件仍没被扫到，核对 `model-catalog.json` 的 `roots` / `TELA_MODELS` / `tela doctor` 是否指向真实模型目录；把权重放进正确模型目录，或在配置里给出存在的本机绝对路径即可。ComfyUI 侧仍按真实工作流/模型目录核对：需要时写 `extra_model_paths.yaml`（每个模型类型各写一个路径）、`--models-root` 或 `COMFYUI_MODELS_DIR`。自检命令：
   `python scripts/h3av.py models list --engine comfyui --project <工程目录>`
 
 ### 41. `config set` 说「参数 xxx 不在参数目录里」
