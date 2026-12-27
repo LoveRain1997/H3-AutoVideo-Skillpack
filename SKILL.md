@@ -29,7 +29,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 日常用 `task advance P [--until STAGE] [--file 设计输入.json] --json`。CLI 提交、派生并检查到需要创作、依赖或授权的位置。直接处理返回的 `task` 和问题，不再例行调用 next。详见[阶段推进](USAGE.md#批量设计与阶段推进)。
 
 - 新视频工程示例 `project create P --template dance --scope prompts`。按目标替换路线与范围。连续短剧只建一次，例如 `project create P --template drama --episodes 5 --scope generate`。按 [短剧导演](skills/drama-director/SKILL.md) 共用母稿和参考资产，按镜头分配 Job，按集导出。短剧的音频合同校验、方向、时长与制作预览已由推进流程自动附带在 `audio_direction.auto`；`generate` 短剧与舞蹈/MV 在已有导演计划时自动列出缺稿镜头、画布返修或明确的真实静帧需求（`storyboard.auto`，不启动图片生成）。决策成立后能力发现刷新、配置生成也由推进自动完成；只在需要绑定、生成候选、单独诊断或处理缺口时调用底层命令。
-- 每进入设计、写词、能力或构建阶段，先看 `task.director_decisions`：逐项主动判断后把决定写回现有母稿或工程字段（DECIDED 留依据；确实不适用为 NOT_APPLICABLE；未决为 UNRESOLVED，高风险未决不进入下一阶段）。它只是阶段思考提示，不另存报告、不填问卷；规则见[导演决策完整性](core/quality/director-sovereignty.md#02-导演决策完整性最小协议)。
+- 先读当前阶段的 `task.director_decisions`，按[导演决策完整性](core/quality/director-sovereignty.md#02-导演决策完整性最小协议)处理。首次直接进入设计时，先对照原始需求定交付边界、素材权责与技术条件，再分场、分镜。恢复时只重做受改动影响的选择。
 - 按 `current_sources`、`focus_sources` 定位适用原文。需要正文用 `task.commands.sources`、`reading page` 或 `advance --details`。已读且未变的内容不重复取用，无需登记。见[知识使用协议](references/agent-knowledge-use-protocol.md)。
 - 写入前确认当前 `task` 所需的合同字段；确需核对字段或单独诊断时用 `inspect --project P --contracts`、`check --project P --stage STAGE`、`compile --project P`。创作意图由主窗口决定，先用 `capability render-plan --project P` 确认画幅、参考和窗口取舍。日常推进仍用 `task advance` 自动检查，按 `task` / `repair_context` 修复来源；BLOCKED 或 NOT_RUN 停在当前阶段。
 - 舞蹈 MV 设计先用 `task.creative_exploration` 里的舞句与摄影原文试演。进入写词后按 `task.commands.dance_job` 取当前 Job，沿相邻出入态落实到镜头。

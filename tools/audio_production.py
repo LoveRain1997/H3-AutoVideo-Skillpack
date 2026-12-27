@@ -2170,6 +2170,7 @@ def mux(root, folder, doc, video):
             "[out]",
             "-map",
             f"{len(scenes)}:a:0",
+            "-r", str(fps),  # concat may omit the final frame duration on FFmpeg 7
             "-c:v",
             "libx264",
             "-crf",

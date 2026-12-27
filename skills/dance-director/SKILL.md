@@ -9,7 +9,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 先按 `task advance` 的 `creative_exploration` 试演关键乐句。拿掉运镜看身体，再恢复镜头看重音能否读到。若行进只剩赶路、定点只剩摆手，回编舞母稿推演支撑、动力与回收，再决定保留、变奏或换视点。
 
-**决策焦点**：每阶段先读 `task.director_decisions`，按[导演决策完整性](../../core/quality/director-sovereignty.md#02-导演决策完整性最小协议)分清 DECIDED / NOT_APPLICABLE / UNRESOLVED。设计阶段主动决定：整片能量与段落功能（G01/D01）、关键动作与拍点（C01）、镜头运动与剪辑服务哪一拍（S01）、身份/服装/鞋履/场景参考权责（M01/M02）、音乐结构与歌词/伴奏取舍（A01）。能力与构建阶段显式决定模型路线、LoRA 用不用、参考槽权责、关键帧/动作参考是否必要、音频路线与生成窗口。决定写进现有 `art-direction.json`、`dance-composition.json`、`storyboard.json`、`reference-map.json` 或构建配置，不另存报告。
+**编舞前**　先决定原曲、演唱、素材权责及视觉预演范围。按音乐证据区分身体动作落点、摄影变化和剪辑切点。可保留重复、停顿或长镜头。先按乐句设计镜头时长，再分配生成窗口，跨段保留重心、支撑脚、衣摆和运镜方向。
 
 写每个 Job 前按 `commands.dance_job` 取本段动作、前后接点、参考权责及适用问题。把决定落实到具体 Shot。独舞用视线落点和镜头距离表达互动；转侧脸时比较面部受光和背景分离，避免将背景色无意扩展到脸。线稿绑定时读返回的原文章节。设计冲突先修母稿，逐段创作，不批量替换。
 

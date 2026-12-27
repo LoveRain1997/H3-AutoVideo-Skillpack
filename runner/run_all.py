@@ -4023,6 +4023,7 @@ def make_concat(outputs, merged, target_fps=None, *, tela=False):
         f"concat=n={len(outputs)}:v=1:a=1[v][a]"
     r = subprocess.run([ff, "-y", *inputs, *silent, "-filter_complex", fc,
                         "-map", "[v]", "-map", "[a]",
+                        "-r", str(fps), "-fps_mode", "cfr",
                         "-c:v", "libx264", "-preset", "medium", "-crf", crf,
                         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
                         "-movflags", "+faststart", str(merged)],

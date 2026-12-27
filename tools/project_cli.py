@@ -2959,7 +2959,7 @@ def _next_payload(doc, section, brief):
         "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
         "repair": ("issues", "repair_context", "hints", "advisories", "guide",
                    "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
-        "capabilities": ("audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
+        "capabilities": ("director_decisions", "audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
         "review": ("storyboard", "semantic_review", "commands"),
     }
     if section:
@@ -3245,127 +3245,37 @@ def _advance_result(doc, details):
 # Compatibility alias: earlier callers and tests used the drama-only name.
 _drama_storyboard_probe = _storyboard_probe
 
-DIRECTOR_DECISION_STATES = ("DECIDED", "NOT_APPLICABLE", "UNRESOLVED")
-
-# Stage-scoped prompts for the director's own thinking.  They are questions, not
-# a checklist to persist: answers live in the existing master plan / build
-# config; the CLI only surfaces the questions that are easy to skip.
-_DECISION_FOCUS = {
-    "shared": {
-        "intake": [
-            ("G01", "project", "这次交付到哪里、给谁看、观众应获得什么？", "creative_context"),
-            ("G02", "project", "哪些是用户硬约束，哪些交给导演决定？", "creative_context.constraints / creative_freedom"),
-            ("G03", "project", "哪条路线与交付形态最合适，为什么不是别的路线？", "project.json / route"),
-        ],
-        "design": [
-            ("G01", "work", "本片/本阶段的导演命题、艺术方向与节奏策略是什么？", "director_intent / style_brief"),
-            ("G04", "work", "观众先知道什么、何时知道、最后拿走什么？", "director_intent / scene.audience_state"),
-            ("G05", "work", "作品结构如何分场/分段/分 Job，为什么这些边界？", "scenes / shots / jobs"),
-        ],
-        "prompts": [
-            ("E01", "job", "本 Job 的每个 Shot 是否按母稿覆盖完整，没有越过母稿的切镜？", "prompt ≤ Shot ≤ Job 覆盖"),
-            ("E02", "job", "母稿里的表演、视线、道具状态与声音事件是否编译到对应时间码，而不是只写氛围？", "prompt / timeline"),
-            ("E03", "job", "参考图、身份、鞋服与场景权责是否与 reference-map 一致？", "prompt / reference-map"),
-            ("E04", "job", "跨 Job 的出入态与台词接缝是否按母稿处理，不重说不重演？", "handoff_in / handoff_out"),
-            ("E05", "job", "正文里有没有母稿未写却自行加出的动作、道具、声音或关系变化？", "先回母稿决策再编译"),
-            ("E06", "job", "正文是否只含当前 Job 的有效信息，没有复制整份母稿或无关镜头？", "prompt 长度与边界"),
-        ],
-        "capability": [
-            ("M01", "job", "当前 Job 的模型/工作流路线是什么，为什么它适配本次生成？", "task/capability-requests.json"),
-            ("M02", "job", "LoRA 或其他附加权重是否必要；用或不用都要有明确理由。", "model-plan / build-config"),
-            ("M03", "job", "参考图槽位、主权威与辅助参考如何分配，是否过多或权责冲突？", "reference-map / build-config"),
-            ("M04", "job", "首尾帧、动作参考、分镜线稿或动作宫格是否必要，不用的依据是什么？", "reference-map / keyframe_shots"),
-            ("A01", "job", "声音路线、发声身份、口型同步与跨 Job 续接是否已经决定？", "audio_production_plan / voice_profiles"),
-            ("E07", "job", "哪些能力或素材未决会阻断生成，需要先补证或向用户确认？", "capability-decisions / issues"),
-        ],
-        "build": [
-            ("M01", "job", "模型/引擎工作流路线是否与导演设计的镜头复杂度匹配？", "build-config / workflow"),
-            ("M02", "job", "是否启用 LoRA、附加权重或引擎专有节点；启用/禁用理由是什么？", "build-config"),
-            ("M03", "job", "参考图槽位是否够用且权责清楚，空槽不会被误注入？", "workflow inputs / reference-map"),
-            ("M04", "job", "首尾帧、动作参考或分镜参考是否需要接入，是否尊重母稿的连续性方式？", "continuity_anchor / keyframe_shots"),
-            ("M05", "job", "画幅、清晰度、显存与参考图分辨率是否满足要求且不牺牲身份细节？", "build-config / model-plan"),
-            ("A01", "job", "音频/口型绑定与参考声音槽位是否已决定，不会静默落入不合适的路线？", "audio_production_plan / build-config"),
-            ("E01", "job", "生成窗口、时长与母稿切点是否一致，是否需要窗口化/拼接/裁切？", "execution-policy / target_seconds"),
-        ],
-        "preflight": [
-            ("E06", "generation", "预检未决项、缺失素材或未授权项是否已处理，不会带病进入生成？", "run --preflight-only / issues"),
-            ("G05", "generation", "引擎、显存、时长与输出路径是否可行，是否遵守用户授权边界？", "execution-policy / run config"),
-            ("A01", "generation", "实际输入的视频/音频/参考槽位是否与母稿一致，没有空槽或占位素材？", "preflight inputs"),
-        ],
-        "final": [
-            ("G04", "work", "成片是否兑现导演命题、观众认知与节奏策略，而不只是文件齐全？", "film-review / final report"),
-            ("E06", "work", "逐集/逐段验收是否看实际视频、听对白并核对连续性？", "film-review receipt"),
-            ("M06", "work", "已知风险、未验证项与用户必须知道的选择是否如实记录？", "delivery notes / receipt"),
-        ],
-    },
-    "drama": {
-        "design": [
-            ("D01", "scene", "这场戏为什么存在：谁想得到什么、阻力是什么、场末改变了什么？", "scene.dramatic_change / beats"),
-            ("D02", "scene", "人物此刻在办什么事、如何试探/掩饰/进攻，潜台词落到什么可见行为？", "performance_events / shots"),
-            ("D03", "scene", "本场的信息差、认知变化与揭示顺序是什么，观众何时知道？", "scene.audience_state / beats"),
-            ("S01", "scene", "重要支点比较≥2种处理（同框调度/焦点转手/切换视点/声音先行），选了哪种、牺牲了什么？", "blocking / camera_design / cut_in_reason"),
-            ("S02", "shot", "每个 Shot 给观众什么新信息，为什么在这里切出/切入？", "shot.audience_purpose / cut_out_reason"),
-            ("C01", "scene", "人物位置、朝向、视线、道具与伤势/服装状态在关键时点如何改变并交接？", "blocking.state_timeline / handoff_in / handoff_out"),
-            ("A01", "scene", "每句台词谁说给谁听、谁在场、看谁；声音路线与口型同步方式是什么？", "dialogue_lines / audio_production_plan"),
-            ("M01", "scene", "哪些参考、首尾帧、动作预演或模型路线必要，哪些显式不用？", "reference-map / action_previsualization / model-plan"),
-        ],
-    },
-    "dance": {
-        "design": [
-            ("G01", "work", "本支舞蹈/MV 的能量曲线、段落功能与镜头气质是什么？", "director_intent / art-direction"),
-            ("D01", "segment", "每段的舞蹈风格、动作任务与情绪推进是什么，为什么不只是重复上一段？", "art-direction / segment plan"),
-            ("C01", "segment", "关键动作、转体、接触与造型定格是否按实测音乐证据落在拍点？", "music analysis / timing plan"),
-            ("S01", "segment", "镜头运动和剪辑点服务哪一拍、哪一次动作峰值，固定机位或长镜头是否更合适？", "shot / camera plan"),
-            ("M01", "segment", "人物身份、服装、鞋履与场景变化是否重新确认了参考权责？", "reference-map / manifest"),
-            ("M02", "segment", "哪些关键帧、剧情段或预演必要，哪些可以留到成片剪辑？", "keyframe_shots / previsualization"),
-            ("A01", "work", "音乐结构、歌词段落与人声/伴奏取舍是否已经决定？", "music plan / audio plan"),
-        ],
-    },
-    "motion_transfer": {
-        "design": [
-            ("G01", "work", "源视频的哪些事实、节奏与动作必须继承，哪些不再继承？", "transfer-plan / source evidence"),
-            ("D01", "segment", "翻拍取舍是什么：动作迁移程度、镜头保留、服装背景重绘各到哪？", "transfer-plan / motion-sequence"),
-            ("C01", "segment", "关键动作接触点、转体与节拍切点如何分段，哪里必须保真？", "motion-sequence / segment plan"),
-            ("M01", "segment", "目标人物身份、脸部、鞋履与服装的参考权责如何锁定？", "reference-map / manifest"),
-            ("M02", "segment", "参考图是否只承担被授权的维度，避免把源片里的脸或服装带入成片？", "reference-map / prompt"),
-            ("S01", "segment", "哪些镜头保留源构图/运镜，哪些必须重设计，为什么？", "transfer-plan / shot plan"),
-            ("E01", "work", "源片时长、切点与生成窗口如何对应，是否需要变速/裁切/拼接？", "segment plan / execution policy"),
-        ],
-    },
-    "galgame": {
-        "design": [
-            ("G01", "work", "作品的交互目标、分支结构与玩家选择后果是什么？", "story-master / galgame"),
-            ("D01", "scene", "每个分支节点为何存在，选择改变了什么信息或关系？", "story-master"),
-            ("C01", "scene", "立绘、场景、UI 与角色状态如何随分支变化？", "assets / scene state"),
-            ("S01", "scene", "镜头/构图如何服务文字阅读与玩家视点，什么时候留白？", "scene layout"),
-            ("A01", "scene", "对白、音效与音乐如何配合分支节奏？", "audio plan"),
-            ("M01", "scene", "哪些资产与声音可复用，哪些需要新建？", "asset plan"),
-        ],
-    },
-}
-
-
-def _director_decision_focus(route, stage):
-    shared = list(_DECISION_FOCUS["shared"].get(stage) or [])
-    route_rows = list((_DECISION_FOCUS.get(route) or {}).get(stage) or [])
-    if not shared and not route_rows:
+def _director_decision_focus(doc, contract=None):
+    """Project existing route policy and selected sources without reading their bodies."""
+    import knowledge_architecture as ka
+    route, stage = doc.get("route"), doc.get("stage")
+    if not route or not stage:
         return None
-    seen = {row[0] for row in route_rows}
-    rows = [row for row in shared if row[0] not in seen] + route_rows
-    return {
-        "route": route,
-        "stage": stage,
-        "states": list(DIRECTOR_DECISION_STATES),
-        "instruction": (
-            "只作当前阶段的思考提示，不另存报告、不填问卷。逐项主动判断："
-            "DECIDED 写回现有母稿/工程字段并留一句依据；确实不适用写 NOT_APPLICABLE；"
-            "未决写 UNRESOLVED；会阻断生成的高风险未决项不得带进下一阶段。"
-        ),
-        "items": [
-            {"id": item_id, "scope": scope, "question": question, "write_to": write_to}
-            for item_id, scope, question, write_to in rows
-        ],
+    policy = ka.progressive(contract)
+    registry = policy["director_decisions"]
+    rows = {} if route == "galgame" else dict(registry["video"].get(stage, {}))
+    rows.update(registry.get(route, {}).get(stage, {}))
+    if not rows:
+        return None
+    focus = {
+        "route": route, "stage": stage,
+        "states": ["DECIDED", "NOT_APPLICABLE", "UNRESOLVED"],
+        "instruction": "先按作用域判断。决定写回现有字段，重大取舍留依据。不适用项无需记录。影响执行的未决项先解决。",
+        "items": [{"id": key, "scope": scope, "question": question, "write_to": target}
+                  for key, (scope, question, target) in rows.items()],
     }
+    if stage == "design":
+        nav = doc.get("knowledge_navigation") or {}
+        blocked = {path for eid in nav.get("excluded", [])
+                   for path in ka.entry_paths(policy["knowledge_entries"].get(eid, {}))}
+        sources = {}
+        for entry in nav.get("selected", []):
+            paths = [f["path"] for f in entry["files"] if f["path"] not in blocked]
+            if paths and entry["id"] not in nav.get("excluded", []):
+                sources[entry["id"]] = paths
+        if sources:
+            focus["selected_sources"] = sources
+    return focus
 
 
 def _advance_task_context(doc, details=False):
@@ -3374,10 +3284,9 @@ def _advance_task_context(doc, details=False):
             "auto_mechanics", "storyboard", "audio_direction", "performance_audio",
             "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations")
     task = {k: doc[k] for k in keys if doc.get(k)}
-    if doc.get("route") and doc.get("stage"):
-        focus = _director_decision_focus(doc["route"], doc["stage"])
-        if focus:
-            task["director_decisions"] = focus
+    focus = doc.get("director_decisions") or _director_decision_focus(doc)
+    if focus:
+        task["director_decisions"] = focus
     if (doc.get("knowledge_navigation") or {}).get("creative_exploration"):
         import knowledge_architecture as ka
         creative = dict(doc["knowledge_navigation"]["creative_exploration"])
@@ -3400,6 +3309,8 @@ def _advance_task_context(doc, details=False):
         guidance = doc["drama_direction"]
         # Keep specialised chapters scoped to the declared action requirements.
         requested = {r["id"] for r in guidance.get("action_requirements", [])}
+        requested.update(eid for eid, chapter in guidance.get("chapters", {}).items()
+                         if eid.startswith("L2.") and chapter.get("basis") in ("combat_events", "vfx_events"))
         if doc.get("stage") == "prompts":
             requested.clear()  # Job contexts carry the local checklist
         task["drama_direction"] = {
@@ -3497,7 +3408,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         query += f" --scope {requested_scope}"
     doc = {"route": route, "route_source": source, "verified": [], "issues": [], "next_query": query}
     game = route == "galgame"
-    video_routes = reading.load_contract()["routes"]
+    contract = reading.load_contract()
+    video_routes = contract["routes"]
     if (write or plan) and route not in video_routes and not game:
         return dict(doc, action="ROUTE")
     if route not in video_routes and not game:
@@ -3878,6 +3790,10 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     }[stage]
     if route == "drama" and (project / "task/edit/edit-plan.json").is_file():
         doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
+    if not metadata_only and (write or (not brief and section in (None, "capabilities"))):
+        focus = _director_decision_focus(doc, contract)
+        if focus:
+            doc["director_decisions"] = focus
     if write:
         return doc
     if brief or section:

@@ -469,6 +469,41 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         self.assertNotIn("director_decisions", project_cli._advance_task_context(
             {"stage": "design"}))
 
+    def test_director_focus_resumes_with_selected_sources_only(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root/"project.manifest.json", {"mode": "drama", "delivery_scope": "prompts"})
+            write_json(root/"task/creative_context.json", {"knowledge_policy": {
+                "select": ["L2.micro_expression"], "exclude": ["L2.combat_melee"]}})
+            original = (root/"task/creative_context.json").read_bytes()
+            focus = project_cli.advance_stage(root)["task"]["director_decisions"]
+            self.assertEqual(focus, project_cli.next_action(root, section="capabilities")["director_decisions"])
+            self.assertEqual(original, (root/"task/creative_context.json").read_bytes())
+            self.assertIn("L2.micro_expression", focus["selected_sources"])
+            self.assertNotIn("L2.combat_melee", focus["selected_sources"])
+            ids = [q["id"] for q in focus["items"]]
+            self.assertLess(ids.index("G06"), ids.index("C02"))
+            self.assertLess(ids.index("C02"), ids.index("S03"))
+            self.assertLess(ids.index("S03"), ids.index("S04"))
+            self.assertNotIn("director_decisions", project_cli.next_action(root, section="sources"))
+
+    def test_decision_registry_is_route_scoped_and_prompt_local(self):
+        import project_cli
+        for route in ("dance", "drama", "motion_transfer", "galgame"):
+            for stage in ("design", "prompts", "build", "final"):
+                doc = {"route": route, "stage": stage, "knowledge_navigation": {
+                    "selected": [{"id": "L2.micro_expression", "files": [{"path": "source.md"}]}]}}
+                focus = project_cli._advance_task_context(doc)["director_decisions"]
+                self.assertTrue(focus["items"])
+                if route == "galgame":
+                    self.assertNotIn("LoRA", str(focus))
+                    self.assertNotIn("Job", str(focus))
+                if stage != "design":
+                    self.assertNotIn("selected_sources", focus)
+                if stage == "design" and route == "motion_transfer":
+                    self.assertIn("M03", [q["id"] for q in focus["items"]])
+
     def test_storyboard_stop_reason_tracks_next_action(self):
         import project_cli
         issues = [{"code": "E_STORYBOARD_PREVIEW_MISSING", "reason": "preview required"}]

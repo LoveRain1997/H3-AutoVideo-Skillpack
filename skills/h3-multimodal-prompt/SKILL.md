@@ -7,13 +7,13 @@ description: Write or compile H3 prompts from the complete dance, drama or motio
 
 舞蹈逐 Job 先取 `knowledge context --project P --job <JOB>`。对照 `job.design` 的身体动力、镜头和参考槽，按 `performance_audio` 区分原唱与出镜演唱。拆段看 `shot_windows` 的局部时间，延续同一动作；有 `lineart` 时用其原文。未解决的权责冲突回母稿。
 
-短剧逐 Job 先读上下文的 `direction_scope`。用 axis_definition 和 adjacent_frames 对齐前后镜，same_shot 接续进行中的动作。guidance 只用于导演判断，按当前局部时窗把表演、机位和特效因果写成可见结果，不抄技法原文、不把邻镜动作提前演出。设计冲突退回母稿。
+短剧逐 Job 先读上下文的 `direction_scope`。按 `world_state_intervals` 与 `visibility_intervals` 的局部时间交集，只写当时可见的服装、伤势、持物和动作限制。离画仍保留世界状态，揭示前不泄露。内心变化落在可观察的动作或已设计的声音上。用 axis_definition 和 adjacent_frames 对齐前后镜，same_shot 接续进行中的动作。guidance 只用于导演判断，按当前局部时窗把表演、机位和特效因果写成可见结果，不抄技法原文、不把邻镜动作提前演出。设计冲突退回母稿。
 
 ## 阶段执行卡
 
 1. 已完成整片导演设计才进入本阶段；先核对母稿、当前 Job、参考权责、实际 H3 模式及时间轴。设计交付交给 `task advance` 自动检查 design 边界；独立诊断才用 `check`。缺失设计回上游，不在编译时另造情节、动作或机位。
 2. 用 `reading plan --project P --stage prompts` 获得本阶段材料。**正文写作前取下表通用原文及本路线适用原文**；用 `reading page --project P --stage prompts --path PATH --outline` 定位小节，按 --start/--end 与 --cursor 续读。不要把执行卡或目录当完整专业规范。实际取材范围与引用按现有知识协议登记，不另立台账。
-3. 主窗口逐 Job 亲自整合写作，禁止子代理 fan-out 代写。舞蹈来自完整编舞、storyboard、音乐及参考；短剧忠实编译 drama-plan/v2 的 Job，运行 `tools/build_drama_job_context.py` 取得完整该 Job 上下文；参考视频任务先按 `video-reverse` 判「动作迁移 vs 翻拍」：动作迁移结合全部源视频的反推设计和 §6B 固定模板，翻拍按逐镜创作规范把反推证据转译成详细动作、表演过程（视线/头部/呼吸/停顿/身体动作）、机位与剪辑提示词。创作时不以脚本 PASS 作为写作许可。
+3. 主窗口逐 Job 亲自整合写作，禁止子代理 fan-out 代写。舞蹈来自完整编舞、storyboard、音乐及参考；短剧忠实编译 drama-plan/v2 的 Job，用 `task.commands.drama_job` 取得当前 Job 上下文；参考视频任务先按 `video-reverse` 判「动作迁移 vs 翻拍」：动作迁移结合全部源视频的反推设计和 §6B 固定模板，翻拍按逐镜创作规范把反推证据转译成详细动作、表演过程（视线/头部/呼吸/停顿/身体动作）、机位与剪辑提示词。创作时不以脚本 PASS 作为写作许可。
 4. 输出当前模式的完整 H3 正文，保留实际版本、时长、参考和段间状态。**ENTRY/HERO/EXIT 等内部选帧、分镜预演、计划 ID 与评审信息不是 H3 官方字段**，不作为新增 H3 结构输出。分镜预演另走 IMAGE_GEN.md，草稿不自动升级首帧。
 5. 按[落笔提示](../../core/quality/prompt-self-audit.md)核对实际矛盾。完成后交给 `task advance`：CLI 会在 prompts 边界从导演母稿确定性编译机械内容（Subject/Picture 声明、声线原文、逐字 `<d>` 台词、Shot 编号与时间码），AI 专注自然语言表演、摄影与声音正文；格式通过不等于阶段通过或视觉验收，NOT_RUN 不算 PASS。独立艺术评审不靠关键词。
 

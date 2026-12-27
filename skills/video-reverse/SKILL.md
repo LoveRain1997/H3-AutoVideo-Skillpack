@@ -9,7 +9,7 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 
 先按 `task.creative_exploration.practice` 分清复刻与翻拍。写词用 `task.commands.segment_context`，按段 ID 对照源动作、摄影和接缝。未解析的动作 ID 回查两份母稿，不能自行补写成取证事实。
 
-**决策焦点**：每阶段先读 `task.director_decisions`，按[导演决策完整性](../../core/quality/director-sovereignty.md#02-导演决策完整性最小协议)分清 DECIDED / NOT_APPLICABLE / UNRESOLVED。设计阶段必须主动决定：哪些源事实继承、哪些不继承（G01/D01）；动作迁移还是翻拍及保真程度（D01/C01）；关键动作与切点（C01）；目标人物脸部/鞋履/服装参考权责（M01/M02）；保留源构图运镜还是重设计（S01）；源时长与生成窗口对应（E01）；背景泄漏与净化策略（M03）。能力与构建阶段显式回答模型路线、LoRA、参考槽、视频引导、声音与窗口；决定写回 `transfer-plan.json`、`motion-sequence.json`、`reference-map.json` 或构建配置，不另存报告。
+**分段前**　先确定动作迁移或逐镜翻拍，区分源片动作、节奏、构图和目标身份、服装、场景的权责。检查源脸和背景冲突，按接触、转身、遮挡与切点划分可独立生成的区间。保留或重绘的决定写回原有母稿与参考映射。
 
 1. 先明确参考继承合同与导演目标：只继承用户授权的动作、时间、镜头、剪辑或声音维度；目标人物、服装、世界由相应参考权责决定。同一 `motion_transfer` 路线要先二选一：
    - **动作迁移**：原视频的动作、镜头、剪辑不改，只替换人物、背景、风格或参考权责。用 `references/motion-fidelity.md` §4B 与 `references/segmentation-and-prompts.md` §6B 的已调试模板；提示词不承担逐镜编舞，普通迁移不重复写完整动作时间轴或逐镜动作复述。
