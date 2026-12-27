@@ -179,6 +179,15 @@ class SourceTimelineTests(unittest.TestCase):
         group = [j for j in plan["jobs"] if j["job_id"] == "SEG04"][0]
         self.assertEqual(group["generation_unit"], "grouped_micro_cut")
         self.assertEqual([s["shot_id"] for s in group["source_shots"]], ["V02-SH03", "V02-SH04"])
+        self.assertEqual(st.edl_issues(plan), [])
+        row = [r for r in plan["edl"] if r["job_id"] == "SEG04"][0]
+        self.assertEqual(len(row["internal_cuts"]), 1)
+        self.assertAlmostEqual(row["internal_cuts"][0]["local_time"], 0.183, places=3)
+        self.assertEqual(row["internal_cuts"][0]["shot_id_before"], "V02-SH03")
+        self.assertEqual(row["internal_cuts"][0]["shot_id_after"], "V02-SH04")
+        broken = json.loads(json.dumps(plan))
+        broken["edl"][1]["timeline_start_frame"] += 1
+        self.assertIn("E_EDL_GAP_OVERLAP", [i["code"] for i in st.edl_issues(broken)])
 
     def test_lock_detects_stale_prompt_and_plan(self):
         self.spec["sources"] = self.spec["sources"][:1]

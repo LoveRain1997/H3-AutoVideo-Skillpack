@@ -505,23 +505,32 @@ def compile_execution_plan(spec: dict, transfer: dict, root: Path | None = None)
         sources[src["source_id"]] = {"src": src, "shots": shots}
 
     raw_segs = [s for s in (transfer.get("segments") or []) if isinstance(s, dict)]
+    out_fps = float((transfer.get("output") or {}).get("fps") or 24)
     jobs = []
     timeline_cursor = 0.0
     for idx, seg in enumerate(raw_segs, 1):
         sid = seg.get("source")
         start, end = float(seg["start"]), float(seg["end"])
         src = sources.get(sid)
+        src_fps = float(src["src"].get("fps") or out_fps) if src and src["src"].get("fps") else out_fps
         overlaps = _overlaps(src["shots"], start, end) if src else []
         sec = _r(end - start)
+        t0_frame = int(round(timeline_cursor * out_fps))
+        t1_frame = int(round((timeline_cursor + sec) * out_fps))
         row = {
             "job_id": str(seg.get("id")),
             "job_index": idx,
             "source": sid,
             "source_start": _r(start),
             "source_end": _r(end),
+            "source_start_frame": int(round(start * src_fps)),
+            "source_end_frame": int(round(end * src_fps)),
             "duration": sec,
             "timeline_start": _r(timeline_cursor),
             "timeline_end": _r(timeline_cursor + sec),
+            "timeline_start_frame": t0_frame,
+            "timeline_end_frame": t1_frame,
+            "frame_count": max(0, t1_frame - t0_frame),
             "prompt_file": seg.get("prompt_file"),
             "prompt_sha256": (_file_sha_norm(Path(root) / seg["prompt_file"])
                               if root is not None and isinstance(seg.get("prompt_file"), str)
@@ -555,6 +564,19 @@ def compile_execution_plan(spec: dict, transfer: dict, root: Path | None = None)
                 "local_end": _r(le - start),
                 "coverage": "full" if full else "window",
             })
+        row["internal_cuts"] = []
+        if len(overlaps) > 1:
+            ordered = sorted(overlaps, key=lambda s: float(s["start"]))
+            for before, after in zip(ordered, ordered[1:]):
+                cut_time = float(before["end"])
+                local = max(0.0, cut_time - start)
+                row["internal_cuts"].append({
+                    "shot_id_before": before.get("shot_id"),
+                    "shot_id_after": after.get("shot_id"),
+                    "source_time": _r(cut_time),
+                    "local_time": _r(local),
+                    "local_frame": int(round(local * out_fps)),
+                })
         row["motion_phrases"] = []
         for shot in overlaps:
             for phrase in shot.get("motion_phrases") or []:
@@ -637,12 +659,18 @@ def compile_execution_plan(spec: dict, transfer: dict, root: Path | None = None)
         "job_id": job["job_id"],
         "timeline_start": job["timeline_start"],
         "timeline_end": job["timeline_end"],
+        "timeline_start_frame": job["timeline_start_frame"],
+        "timeline_end_frame": job["timeline_end_frame"],
+        "frame_count": job["frame_count"],
         "duration": job["duration"],
         "source": job["source"],
         "source_start": job["source_start"],
         "source_end": job["source_end"],
+        "source_start_frame": job["source_start_frame"],
+        "source_end_frame": job["source_end_frame"],
         "generation_unit": job["generation_unit"],
         "source_shots": [x["shot_id"] for x in job["source_shots"]],
+        "internal_cuts": job.get("internal_cuts") or [],
     } for job in jobs]
 
     return {
@@ -657,8 +685,49 @@ def compile_execution_plan(spec: dict, transfer: dict, root: Path | None = None)
         "shots": shots_out,
         "jobs": jobs,
         "edl": edl,
+        "output_fps": out_fps,
         "total_duration": _r(timeline_cursor),
     }
+
+
+def edl_issues(plan: dict) -> list[dict]:
+    """Validate EDL frame placement is dense, ordered and matches total duration."""
+    issues = []
+    edl = plan.get("edl")
+    if not isinstance(edl, list) or not edl:
+        return [_issue("E_EDL_INVALID", "execution-plan 缺少 edl", path=PLAN_REL)]
+    fps = float(plan.get("output_fps") or 24)
+    prev_end = 0
+    for i, row in enumerate(edl, 1):
+        if not isinstance(row, dict):
+            issues.append(_issue("E_EDL_INVALID", f"edl[{i}] 必须是对象", path=PLAN_REL))
+            continue
+        if row.get("order") != i:
+            issues.append(_issue("E_EDL_ORDER", f"edl[{i}] order={row.get('order')!r}，应为 {i}", path=PLAN_REL))
+        s, e = row.get("timeline_start_frame"), row.get("timeline_end_frame")
+        if not isinstance(s, int) or not isinstance(e, int) or e <= s:
+            issues.append(_issue("E_EDL_INVALID", f"edl[{i}] 帧边界无效：{s!r}–{e!r}", path=PLAN_REL))
+            continue
+        if s != prev_end:
+            issues.append(_issue("E_EDL_GAP_OVERLAP",
+                                 f"edl[{i}] {row.get('job_id')} 起始帧 {s} 与上一行结束帧 {prev_end} 不衔接",
+                                 path=PLAN_REL))
+        if row.get("frame_count") != e - s:
+            issues.append(_issue("E_EDL_FRAME_COUNT",
+                                 f"edl[{i}] {row.get('job_id')} frame_count={row.get('frame_count')} 与 {e - s} 不一致",
+                                 path=PLAN_REL))
+        for cut in row.get("internal_cuts") or []:
+            lf = cut.get("local_frame")
+            if not isinstance(lf, int) or lf <= 0 or lf >= (e - s):
+                issues.append(_issue("E_EDL_INTERNAL_CUT",
+                                     f"edl[{i}] {row.get('job_id')} 内部切点 local_frame={lf!r} 不在 (0, {e - s}) 内",
+                                     path=PLAN_REL))
+        prev_end = e
+    expected = int(round(float(plan.get("total_duration") or 0) * fps))
+    if prev_end != expected:
+        issues.append(_issue("E_EDL_TOTAL_FRAMES",
+                             f"edl 结束帧 {prev_end} 与总时长帧数 {expected} 不一致", path=PLAN_REL))
+    return issues
 
 
 def build_lock(root: Path, spec: dict, transfer: dict, plan: dict) -> dict:
@@ -712,6 +781,9 @@ def compile_project(root: Path, transfer: dict | None = None, *, write: bool = F
     if issues:
         return {"ok": False, "issues": issues, "written": []}
     plan = compile_execution_plan(spec, transfer, root=root)
+    plan_errs = edl_issues(plan)
+    if plan_errs:
+        return {"ok": False, "issues": plan_errs, "written": []}
     lock = build_lock(root, spec, transfer, plan)
     written = []
     result = {"ok": True, "issues": [], "written": written,
