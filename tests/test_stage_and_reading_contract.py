@@ -388,11 +388,25 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                        "scenes": [{"id": "S01", "ref_files": [],
                                    "prompt": "detailed_description:\n[Shot 1] Hero enters.\n"}]}
             write_json(root / "project.json", project)
+            # No director-selected keyframes: text direction is complete without images.
+            probe = project_cli._drama_storyboard_probe(root)
+            self.assertEqual(probe["status"], "NOT_REQUIRED")
+            self.assertFalse((root / "task/storyboard-preview.json").exists())
+            self.assertFalse((root / "previews").exists())
+            # Only an explicit lineart_keyframes entry can request whitebox lineart.
+            write_json(root / "task/drama/drama-plan.json", {
+                "scenes": [{"scene_id": "S01", "shots": [{"shot_id": "S01-SH01"}],
+                            "jobs": [{"job_id": "S01", "shot_refs": ["S01-SH01"]}]}],
+                "lineart_keyframes": [{"id": "WB01", "shot_id": "S01-SH01",
+                                       "time_position": 0.5, "purpose": "blocking study",
+                                       "subject": "neutral hero proxy", "scene": "doorway"}],
+            })
             probe = project_cli._drama_storyboard_probe(root)
             self.assertEqual(probe["status"], "ACTION_REQUIRED")
             self.assertEqual(probe["action"], "REPAIR_LINEART")
             self.assertEqual(probe["stills"], 0)
             self.assertEqual(probe["missing"][0]["shot_id"], "S01-SH01")
+            self.assertEqual(probe["missing"][0]["keyframe_id"], "WB01")
             self.assertFalse((root / "task/storyboard-preview.json").exists())
             self.assertFalse((root / "previews").exists())
 
@@ -407,22 +421,28 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                                    "prompt": "detailed_description:\n[Shot 1] Dancer turns.\n"}]}
             write_json(root / "project.json", project)
             art = root / "task/art-direction.json"
-            # visual storyboard design is the formal default for dance/MV
-            self.assertEqual(sp.dance_preview_policy(root), "required")
-            self.assertTrue(sp.preview_enforced(root, "dance"))
-            probe = project_cli._storyboard_probe(root)
-            self.assertEqual(probe["status"], "ACTION_REQUIRED")
-            self.assertEqual(probe["action"], "REPAIR_LINEART")
-            self.assertEqual(probe["missing"][0]["shot_id"], "SEG01-SH01")
-            # explicit declaration stays required; keyframe_shots only selects H3 references
-            write_json(art, {"previsualization": {"policy": "required", "reason": "夸张颜艺需要先审关键帧",
+            # Images are off by default; dance text direction needs no lineart.
+            self.assertEqual(sp.dance_preview_policy(root), "none")
+            self.assertFalse(sp.preview_enforced(root, "dance"))
+            self.assertEqual(project_cli._storyboard_probe(root)["status"], "NOT_REQUIRED")
+            # keyframe_only stays gated only when a real keyframe is explicitly declared;
+            # keyframe_shots selects H3 still references, not automatic all-shot lineart.
+            write_json(art, {"previsualization": {"policy": "keyframe_only", "reason": "夸张颜艺需要先审关键帧",
                                                  "keyframe_shots": ["SEG01-SH01"]}})
-            self.assertEqual(sp.dance_preview_policy(root), "required")
+            self.assertEqual(sp.dance_preview_policy(root), "keyframe_only")
             self.assertTrue(sp.preview_enforced(root, "dance"))
             self.assertEqual(sp.dance_keyframe_shots(root), ["SEG01-SH01"])
             self.assertEqual(project_cli._storyboard_probe(root)["action"], "REQUIRE_STILL")
-            # drama remains unconditional
-            self.assertTrue(sp.preview_enforced(root, "drama"))
+            # Explicit lineart_keyframes is the only lineart entry point.
+            write_json(root / "task/storyboard.json", {
+                "segments": [{"id": "SEG01", "shots": [{"id": "SEG01-SH01"}]}],
+                "lineart_keyframes": [{"id": "WB01", "shot_id": "SEG01-SH01",
+                                       "time_position": 0.5, "purpose": "blocking study",
+                                       "subject": "neutral dancer proxy", "scene": "hall"}],
+            })
+            self.assertEqual(project_cli._storyboard_probe(root)["action"], "REPAIR_LINEART")
+            # Drama without explicit selection is not gated either.
+            self.assertFalse(sp.preview_enforced(root, "drama"))
 
     def test_dance_preview_policy_rejects_invalid_declarations(self):
         import project_cli
@@ -435,7 +455,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 {"previsualization": {"policy": "sometimes", "reason": "bad value"}},
                 {"previsualization": "required"},
                 {"previsualization": {"policy": "none", "reason": "off", "keyframe_shots": ["SEG01-SH01"]}},
-                {"previsualization": {"policy": "required", "reason": "dup",
+                {"previsualization": {"policy": "keyframe_only", "reason": "dup",
                                       "keyframe_shots": ["SEG01-SH01", "SEG01-SH01"]}},
             ]
             for doc in bad_docs:

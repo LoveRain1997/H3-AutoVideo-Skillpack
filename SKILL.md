@@ -22,7 +22,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 按交付终点查 [路线表](AGENT_ROUTE_GUIDE.md)。模糊输入由 `skills/intent-router/SKILL.md` 分流。视频工程以 `agent_head.director` 指示的导演为主，阅读其完整执行卡。先试演全片，重要段落比较持续观看、场面调度与剪辑的实际得失，再分镜分段。专业参考用于解决具体问题，尊重用户锁定与原始素材权威。
 
-原创与翻拍共用统一专业分镜线稿，原创依导演 Shot Timeline、翻拍先抽真实视频帧，具体规格、登记、预演与参考绑定见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)；普通分镜审阅默认以线稿为正式产物，真实静帧/动作时刻/关键帧按需使用。
+图片生成默认关闭；只有导演在现有导演计划根级 `lineart_keyframes` 中显式选中的关键帧，才允许生成影视空间与动作白盒线稿（中性人体代理，不画服装/发型/鞋履/时装稿），详见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 与 [IMAGE_GEN.md](IMAGE_GEN.md)。普通镜头不生成线稿、不产生缺稿错误；线稿只在被显式绑定到 `reference-map.json` 时作为分镜与静态身体姿势软参考进入 H3，不默认绑定、不占每个 Shot 的 Picture 槽。真实静帧/动作时刻/关键帧按需使用，禁止云端生图与回退。
 
 ## 阶段恢复与执行
 

@@ -842,7 +842,7 @@ def dance_job_context(root, route, job_id):
                     if isinstance(a, dict) and a.get("kind") == "storyboard_lineart" and a.get("asset_id")}
         if any(slot.get("asset_id") in drawings for slot in slots):
             doc["lineart"] = chapter_source({"path": "skills/storyboard-lineart/SKILL.md",
-                                             "locator": "## H3 线稿提示词固定写法"}, include_text=True)
+                                             "locator": "## H3 输入：显式选择才绑定"}, include_text=True)
             if not doc["lineart"].get("text"):
                 raise ValueError("无法定位线稿提示词来源，请核对 Skill 安装版本")
     return doc

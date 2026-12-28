@@ -105,15 +105,14 @@
     },
     "previsualization": {
       "type": "object",
-      "description": "全片视觉分镜设计声明。普通分镜审阅默认使用全片专业分镜线稿覆盖 storyboard 中全部计划 Shot；动作时刻、真实静帧与动作预演按需（由 action_previsualization 三态 required / not_required / unresolved 记录，不设固定关键帧数量，unresolved 不得进入编译/生成）。机器检查通过后自动登记 task/storyboard-preview.json，不等待用户确认。keyframe_shots 是独立的 H3 参考图策略：只决定哪些已登记静帧升级为正式 H3 参考，空数组表示仅用于导演视觉审查；线稿与真实静帧是否进入模型与分镜是否存在互不绑定。",
-      "required": ["policy", "reason"],
+      "description": "可选：显式视觉预演声明；图片生成默认关闭。没有明确视觉控制目的就不生成图片。线稿只由导演在 task/storyboard.json 根级 lineart_keyframes 中逐条选定的关键帧触发，不再默认覆盖每个 Shot；真实静帧 keyframe_shots 是独立的显式 H3 参考策略；动作时刻按 action_previsualization 三态记录。没有选中关键帧时仅用文字导演设计推进，不产生图片。",
       "additionalProperties": false,
       "properties": {
-        "policy": {"const": "required", "description": "全片视觉分镜（线稿覆盖全部计划 Shot）策略，是正式导演流程，不接受 none/advisory 跳过。它与动作预演三态 action_previsualization.status 独立：全片线稿覆盖不等于每个镜头都必须做动作预演。"},
-        "reason": {"type": "string", "minLength": 8, "description": "说明本片视觉分镜的导演关注点（构图、表演、连续性、节奏等）"},
+        "policy": {"enum": ["keyframe_only", "none"], "description": "keyframe_only：仅对显式选中的关键帧按需产出；none 或省略：不请求视觉预演。全片分镜线稿覆盖每个计划 Shot 的旧策略已取消。"},
+        "reason": {"type": "string", "minLength": 8, "description": "说明哪些关键视觉控制问题需要图片，或为什么文字已经足够"},
         "keyframe_shots": {
           "type": "array",
-          "description": "可选且独立：导演选定、在机器检查通过/自动登记后升级为正式 H3 参考输入的镜头（task/storyboard.json 的 shot.id）。空数组或省略表示静帧只用于导演视觉审查，不进入模型；非空时须先在 assets 登记，再写入 reference-map 并重新 build。允许在任何情况下声明，不受视觉分镜设计策略绑定。默认全部按 camera_composition / composition_only 仅提供构图，不自动加姿态约束。",
+          "description": "可选且独立：导演选定、在机器检查通过/自动登记后升级为正式 H3 参考的真实静帧镜头（task/storyboard.json 的 shot.id）。空数组或省略表示没有真实静帧进入模型；非空时须先走 preview --source still 显式生成并登记，再写入 reference-map 并重新 build。",
           "items": {"type": "string", "minLength": 1},
           "uniqueItems": true
         },

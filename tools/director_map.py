@@ -211,6 +211,8 @@ def _preview_snapshot(root, project):
         "path": "task/storyboard-preview.json",
         "present": receipt_path.is_file(),
         "approved": False,
+        "enforced": True,
+        "selection_mode": "full_plan",
         "manifest_issues": [],
         "approval_blockers": [],
         "expected": [],
@@ -229,10 +231,29 @@ def _preview_snapshot(root, project):
             snapshot["approval_blockers"] = [{"code": "E_MAP_PREVIEW_INVALID", "stage": "build",
                                               "reason": f"task/storyboard-preview.json 不可读：{exc}"}]
     else:
+        route = str((project or {}).get("mode") or "")
+        try:
+            enforced = sp.preview_enforced(root, route)
+        except (OSError, ValueError, TypeError):
+            enforced = True
+        if not enforced:
+            snapshot["enforced"] = False
+            snapshot["approved"] = True
+            return snapshot
         snapshot["approval_blockers"] = [{"code": "E_MAP_PREVIEW_MISSING", "stage": "build",
-                                          "reason": "缺少 task/storyboard-preview.json 视觉分镜预演回执"}]
+                                          "reason": "缺少 lineart_keyframes / keyframe_shots / 动作预演所需的 task/storyboard-preview.json 回执"}]
     try:
-        expected = sp.preview_items(root, project, doc) if isinstance(project, dict) else []
+        if isinstance(doc, dict) and doc.get("asset_kind") == sp.LINEART_ASSET_KIND:
+            snapshot["selection_mode"] = "keyframe_only"
+        elif doc is None:
+            try:
+                if sp.lineart_keyframe_specs(root, project):
+                    snapshot["selection_mode"] = "keyframe_only"
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                pass
+        expected = (sp.lineart_preview_items(root, project)
+                    if snapshot["selection_mode"] == "keyframe_only"
+                    else sp.preview_items(root, project, doc)) if isinstance(project, dict) else []
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         expected = []
         snapshot["load_error"] = f"expected_items 失败：{exc}"
@@ -328,6 +349,13 @@ def _shot_visual_state(root, project, scene, row, shot_number, moment, *, plan_o
 
 def _preview_report(root, project, snapshot, job, scene):
     """Per-Job rows from the preloaded visual-storyboard snapshot."""
+    if not snapshot.get("enforced", True):
+        return {
+            "present": False, "approved": True, "authoritative": True,
+            "coverage_mode": "text_only", "still_rows": [], "required_keys": [],
+            "missing_still_shots": [], "missing_keys": [], "unverified_keys": [],
+            "stale_keys": [], "incomplete_shots": [], "complete": True, "issues": [],
+        }
     jid = str(job["id"])
     required = snapshot["expected_by_job"].get(jid) or []
     authoritative = bool(snapshot["approved"] and not snapshot["manifest_issues"])
@@ -376,13 +404,17 @@ def _preview_report(root, project, snapshot, job, scene):
     for local_shot, rows in by_shot.items():
         if not all(r["state"] == "CURRENT" for r in rows):
             incomplete_shots.add(job["shots"][local_shot - 1].get("id"))
-    # Shots with zero expected items are incomplete by definition.
-    for local_shot, shot in enumerate(job["shots"], 1):
-        if local_shot not in by_shot:
-            incomplete_shots.add(shot.get("id") or f"{jid}-SH{local_shot:02d}")
-            missing_shots.add(shot.get("id") or f"{jid}-SH{local_shot:02d}")
+    # Shots with zero expected items are incomplete by definition in the legacy full-plan
+    # still flow. In keyframe_only mode only director-selected lineart keyframes are required:
+    # ordinary shots without selection are complete text direction and must not be flagged.
+    keyframe_only = snapshot.get("selection_mode") == "keyframe_only"
+    if not keyframe_only:
+        for local_shot, shot in enumerate(job["shots"], 1):
+            if local_shot not in by_shot:
+                incomplete_shots.add(shot.get("id") or f"{jid}-SH{local_shot:02d}")
+                missing_shots.add(shot.get("id") or f"{jid}-SH{local_shot:02d}")
     job_issues = []
-    if not required:
+    if not required and not keyframe_only:
         job_issues.append({"code": "E_MAP_VISUAL_MISSING", "job_id": jid,
                            "stage": "build",
                            "reason": f"{jid}: 视觉分镜没有枚举到任何必填静帧"})
@@ -413,7 +445,8 @@ def _preview_report(root, project, snapshot, job, scene):
         "stale_keys": stale_keys,
         "incomplete_shots": [s for s in (r.get("id") for r in job["shots"])
                              if s and s in incomplete_shots],
-        "complete": bool(required) and authoritative
+        "complete": (authoritative and all(r["state"] == "CURRENT" for r in still_rows))
+                    if keyframe_only else (bool(required) and authoritative)
                     and all(r["state"] == "CURRENT" for r in still_rows),
         "issues": job_issues,
     }

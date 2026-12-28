@@ -7,7 +7,7 @@
 | 维度 | 谁做 | 证据 | 结论口径 |
 |---|---|---|---|
 | **Engineering** | CLI `check` / Runner | 合同、文件、哈希、引用、请求证据 | `PASS` / `BLOCKED`；技术合同通过不等于作品通过 |
-| **Storyboard** | CLI `storyboard preview --source lineart --execute`（默认专业线稿；真实静帧按需 `--source still`）/ `pack` 机器检查并自动登记（用户随时可查看，不等待确认） | `task/storyboard-preview.json` 覆盖全部计划 Shot 的专业分镜线稿；动作时刻与真实静帧按需，不要求覆盖所有动作时刻；线稿回执含 `asset_kind`、逐镜 `shot_id/asset_id/sha256` 与 `lineart_assets/lineart_coverage` 机器检查 | `VALID` / `BLOCKED`；分镜是否进入 H3 是独立的 `keyframe_shots` 策略；人工审核记录与机器检查分开 |
+| **Storyboard** | 默认不要求图片；仅在显式 `lineart_keyframes` / `keyframe_shots` / `action_previsualization.required` 时运行 `storyboard preview --source lineart|still --execute` 或 `pack` 并自动登记（用户可随时看，不等待确认） | 无显式需求时无 `task/storyboard-preview.json` 也合格；有需求时回执只覆盖显式选中的白盒关键帧或真实静帧，含 `keyframe_id/shot_id/asset_id/sha256/time_position` 与 `lineart_assets/lineart_keyframes` 机器检查；未绑定线稿不进入 H3 | `VALID` / `BLOCKED` / `NOT_REQUIRED`；线稿是否进入 H3 是独立显式 `reference-map.json` 绑定；人工审核记录与机器检查分开 |
 | **Structure** | CLI `film-review` | `review/film-review.json` 的切点、抽帧与哈希事实 | 只作结构核对证据；自动切点数量与设计不一致时不自动判艺术不合格，可能来自闪白/遮挡/快速运镜误检 |
 | **Visual** | 用户或获授权 AI | `task/reviews/receipt.json.acceptance.visual_verification` | `verified` / `not_run`；技术抽帧默认 `not_run`，不冒充已看片 |
 | **Artistic** | 独立导演/评审 | `task/reviews/receipt.json` 的 `acceptance.verdict` / `blocking_count`（提示词阶段证据见 `task/reviews/prompt-review-calls/`） | `PASS` 且 `blocking_count=0` 才能最终通过；`FIX`/`BLOCK`/`REVIEW` 或未关闭 blocking 均阻断 |

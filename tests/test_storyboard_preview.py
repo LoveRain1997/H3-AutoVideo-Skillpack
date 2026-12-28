@@ -392,7 +392,7 @@ class StoryboardPreviewTests(unittest.TestCase):
             (root / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
             (root / "task/art-direction.json").write_text(json.dumps({
                 "style_brief": "test style",
-                "previsualization": {"policy": "required", "reason": "keyframe upgrade",
+                "previsualization": {"policy": "keyframe_only", "reason": "keyframe upgrade",
                                      "keyframe_shots": ["S01-SH02"],
                                      "pose_reference_shots": ["S01-SH02"]},
             }, ensure_ascii=False), encoding="utf-8")
@@ -892,7 +892,7 @@ class PlanFirstStoryboardTests(unittest.TestCase):
             "references": [{"file": "assets/img/ref.png", "role": ["identity"], "scopes": ["job:SEG01"]}],
             "assets": []}, ensure_ascii=False), encoding="utf-8")
         (root / "task/art-direction.json").write_text(json.dumps({
-            "previsualization": {"policy": "required", "reason": "plan first visual design"}},
+            "previsualization": {"policy": "keyframe_only", "reason": "plan first visual design"}},
             ensure_ascii=False), encoding="utf-8")
 
     def test_plan_only_storyboard_runs_without_project_json_or_prompts(self):
@@ -926,7 +926,7 @@ class PlanFirstStoryboardTests(unittest.TestCase):
             root = Path(temp)
             self._storyboard_root(root)
             (root / "task/art-direction.json").write_text(json.dumps({
-                "previsualization": {"policy": "required", "reason": "plan first",
+                "previsualization": {"policy": "keyframe_only", "reason": "plan first",
                                      "keyframe_shots": ["SEG01-SH01"]}},
                 ensure_ascii=False), encoding="utf-8")
             project = sp.load_preview_project(root)
@@ -963,7 +963,7 @@ class PlanFirstStoryboardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self._storyboard_root(root)
-            art = {"previsualization": {"policy": "required", "reason": "director visual study"},
+            art = {"previsualization": {"policy": "keyframe_only", "reason": "director visual study"},
                    "visual_thesis": "从被月光困住到主动走向镜头",
                    "remembered_image": "收势时逆光站定，披帛落成一条斜线",
                    "hero_visuals": [{"moment": "转身峰值", "why": "披帛与支撑脚形成对角"}],
@@ -1043,7 +1043,7 @@ class PlanFirstStoryboardTests(unittest.TestCase):
 class LineartStoryboardTests(unittest.TestCase):
     """Layer 1: professional storyboard lineart is a formal preview asset, not a Qwen still."""
 
-    def _root(self, root):
+    def _root(self, root, *, selected=True):
         project = make_project(root)
         root.joinpath("task/drama").mkdir(parents=True, exist_ok=True)
         plan = {"scenes": [
@@ -1052,16 +1052,46 @@ class LineartStoryboardTests(unittest.TestCase):
             {"scene_id": "S02", "shots": [{"shot_id": "SC01-SH03"}],
              "jobs": [{"job_id": "S02", "shot_refs": ["SC01-SH03"]}]},
         ]}
+        if selected:
+            plan["lineart_keyframes"] = [
+                {"id": "KF01", "shot_id": "SC01-SH01", "time_position": 0.4,
+                 "purpose": "space and blocking study", "subject": "neutral hero proxy",
+                 "scene": "corridor depth and doorway"},
+                {"id": "KF02", "shot_id": "SC01-SH02", "time_position": 1.8,
+                 "purpose": "contact pose study", "subject": "two neutral proxies",
+                 "scene": "corridor medium shot"},
+                {"id": "KF03", "shot_id": "SC01-SH03", "time_position": 0.2,
+                 "purpose": "exit blocking study", "subject": "neutral hero proxy",
+                 "scene": "doorway frame"},
+            ]
         (root / "task/drama/drama-plan.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
         assets = []
-        for i, sid in enumerate(("SC01-SH01", "SC01-SH02", "SC01-SH03"), 1):
+        for i, (sid, kid) in enumerate(zip(("SC01-SH01", "SC01-SH02", "SC01-SH03"),
+                                           ("KF01", "KF02", "KF03")), 1):
             rel = f"assets/images/{sid}.png"
             write_png(root / rel, 960, 540, (20 * i, 30, 40))
-            assets.append({"asset_id": f"LINEART-{sid}", "kind": "storyboard_lineart", "media": "image",
+            assets.append({"asset_id": f"LINEART-{kid}", "kind": "storyboard_lineart", "media": "image",
                            "path": rel, "sha256": sha(root / rel), "mime": "image/png"})
         (root / "assets/manifest.json").write_text(
             json.dumps({"schema_version": "asset-manifest/v1", "assets": assets}, ensure_ascii=False), encoding="utf-8")
         return project
+
+    def test_no_selected_lineart_keyframes_means_no_images(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root, selected=False)
+            with mock.patch.object(sp, "prepare", side_effect=AssertionError("unexpected still draft")), \
+                    mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("unexpected render")):
+                auto = sp.preview_stage(root, project, execute=True, source="auto")
+                self.assertEqual(auto["action"], "NO_IMAGES_REQUIRED")
+                self.assertEqual(auto["stills"], 0)
+                explicit = sp.preview_stage(root, project, execute=True, source="lineart")
+                self.assertEqual(explicit["action"], "NO_LINEART_SELECTED")
+                self.assertEqual(explicit["keyframe_count"], 0)
+                self.assertFalse((root / "previews").exists())
+                self.assertFalse((root / sp.APPROVED_PATH).exists())
+            self.assertEqual(project_cli._storyboard_probe(root)["status"], "NOT_REQUIRED")
 
     def test_zero_drawings_uses_plan_even_if_prompt_omits_shots(self):
         import project_cli
@@ -1182,7 +1212,7 @@ class LineartStoryboardTests(unittest.TestCase):
     def test_auto_does_not_start_declared_action_stills(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            project = self._root(root)
+            project = self._root(root, selected=False)
             project["scenes"][0]["action_previsualization"] = {
                 "status": "required", "reason": "contact", "moments": [{"id": "m1", "shot": 1}]}
             with mock.patch.object(sp, "prepare", side_effect=AssertionError("unexpected still draft")):
@@ -1213,7 +1243,8 @@ class LineartStoryboardTests(unittest.TestCase):
             self.assertIn("lineart_assets", receipt["validation"]["checks"])
             self.assertNotIn("review", receipt)
             self.assertEqual([s["asset_id"] for s in receipt["shots"]],
-                             ["LINEART-SC01-SH01", "LINEART-SC01-SH02", "LINEART-SC01-SH03"])
+                             ["LINEART-KF01", "LINEART-KF02", "LINEART-KF03"])
+            self.assertEqual([s["keyframe_id"] for s in receipt["shots"]], ["KF01", "KF02", "KF03"])
             self.assertEqual(sp.approved_errors(root), [])
             # Auto-recovery restores a deleted receipt from the valid lineart board.
             (root / sp.APPROVED_PATH).unlink()

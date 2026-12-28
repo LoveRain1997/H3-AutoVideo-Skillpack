@@ -1,160 +1,113 @@
 ---
 name: storyboard-lineart
-description: Produce unified professional cinematic storyboard line art for original and remake projects. Use director shot timelines for original work and verified source-video frames for remakes, with a shared 960x540 review format; formal line art is also the default per-shot storyboard and body-pose soft-reference control for H3 video generation, never an identity, costume, footwear or style authority.
+description: Produce on-demand cinematic whitebox storyboard keyframes (neutral anatomical proxies) only when the director explicitly selects a lineart_keyframes entry. Never draw every Shot by default, never generate costume/fashion plates, and never let lineart auto-enter H3 without an explicit reference-map binding; lineart is a framing, staging and body-pose soft reference only, never an identity, costume, footwear or style authority.
 ---
 
-# 统一专业影视分镜线稿
+# 影视空间与动作白盒关键帧
 
 ## 定位
 
-本 Skill 是导演镜头计划的**专业分镜线稿转译、审核与镜头控制参考层**，不是独立导演，也不是现有静帧预演（hero still）的替代品。
+本 Skill 是**按需**服务的白盒关键帧转译层，不是每个 Shot 的作业，也不是角色设计、服装设计或普通分镜流水线。
 
-所有项目使用同一套专业电影分镜线稿规范：
+**默认不生成任何线稿。** 普通镜头、连续长镜头、普通舞蹈动作、纯文字已能表达的表演、已经有权威角色/场景参考的镜头，都直接交给导演文字设计与 H3 提示词完成，不生成图片。
 
-- 原创：根据导演 Shot Timeline 绘制线稿。
-- 翻拍：从原视频抽取真实帧，再转换为统一风格线稿。
-- 两种模式进入同一套只读无限画布审核。
+只有同时满足以下条件才允许生成线稿：
 
-最终原则：**原创画线稿，翻拍抽真实帧再转线稿；两种模式统一审阅。正式线稿在 H3 中固定作为“分镜与静态身体姿势参考”（storyboard and body-pose reference only）进入视频生成；它只提供构图、机位、调度与单帧身体姿势，不提供身份、服装、鞋履、场景、材质、灯光或道具权威，线稿画风不进入成片。**
+1. 导演在导演计划的 `lineart_keyframes` 中显式登记了一个关键帧；
+2. 该条目写明具体 `id`、`shot_id`、`time_position`、`purpose`、`subject`、`scene`；
+3. 它能回答“这张图解决哪一个具体的视觉控制问题，为什么文字不足以表达”；
+4. 没有可复用的现成图片资产；
+5. 使用已获授权、已配置的本地图片引擎（例如本机 ComfyUI + Qwen2.1，或用户确认可用的本机 Tela 路线）。
 
-正式绘制提示词见 [references/prompt.md](references/prompt.md)。
+不满足就不生成。不允许为了“证明做过视觉规划”、补数量或让工程看起来完整而生成图片。
 
-## 四项独立资产
+**线稿的位置是影视空间与动作白盒（whitebox），不是服装设计稿、角色立绘、时装展示或装饰性插画。**
 
-| 资产 | 用途 | 权威 |
-|---|---|---|
-| 短剧 `task/drama/drama-plan.json`、舞蹈/MV `task/storyboard.json` | 正式导演镜头计划：Shot、时间、动作、机位、剪辑 | 导演计划唯一权威 |
-| `source-frames/` | 翻拍原片真实抽帧，保留原始分辨率 | 翻拍摄影事实证据 |
-| `storyboard-lineart/` | 统一专业分镜线稿 | 审核表达；在 H3 中固定作为分镜与静态身体姿势软参考，不替代原始帧或身份/服装/鞋履权威 |
-| `task/storyboard-preview.json` | 已登记的线稿与 Shot 绑定，按 Shot 回查母稿时间码和翻拍依据 | 检索与对账索引 |
+正式绘制提示词见 [references/prompt.md](references/prompt.md)。图片生成总则、权限与引擎规则见 [IMAGE_GEN.md](../../IMAGE_GEN.md)。
 
-原始抽帧必须保留；线稿只是原始抽帧或导演设计的可视化表达，不能替代原始帧，也不能覆盖导演计划。
+## 唯一触发入口：`lineart_keyframes`
 
-## H3 镜头控制绑定
+线稿选择写在现有导演计划根级字段，不新增平行系统：
 
-正式分镜线稿生成后，视频工程默认把每张线稿按 Shot 绑定到对应 Job 的 `reference-map.json`，角色为 `camera_composition`（`authority_dimensions`: `camera_composition`、`staging_blocking`）：
+- 舞蹈/MV：`task/storyboard.json` → `lineart_keyframes`
+- 短剧：`task/drama/drama-plan.json` → `lineart_keyframes`
+- 动作迁移/Galgame 等路线使用同一根级字段与其计划文件。
 
-- 只约束：摄影机位置/高度/距离、镜头透视、景别、人物站位/前后层次、前景遮挡、该镜单帧身体姿势/重心。
-- 不约束且必须 `forbid`：黑白铅笔/墨线画风、纸张底色、分格框、标注文字、运动箭头；人物身份/脸部、发型、服装、鞋履、场景材质、灯光、道具外观；线稿的静态姿势不等于动作时间、速度、表情或道具状态，动作过程以提示词时间轴与导演设计为准。
-- 绑定资产用 `h3av assets add P --file <线稿> --kind storyboard_lineart --id LINEART-<ShotID>` 登记；`source` 与 manifest 路径一致，`effective_scope` 写明对应 Job，不默认继承到下一 Job。
-- `reference-map.json` 继续登记 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`；这是资产登记分类，不代表提示词只能说 camera/staging。提示词层必须使用下节固定的 `storyboard and body-pose reference only` 写法。线稿仍不得登记为 `pose_structure`、不得进入 `pose_reference_shots`，也不占用首尾帧或原生 pins；它不是硬姿态控制。
-- 提示词必须逐个 Shot 引用对应线稿 Picture，并按下一节固定英文模板写清“分镜与静态身体姿势参考”的权限和冲突覆盖；不得只写泛泛的“参考线稿构图”或自拟简称。
-- 每张线稿占一个普通 Picture 槽，受工作流参考槽上限约束（Tela 当前 8 槽）。槽位不足时优先保留镜头线稿，在导演设计层合并或移除次要道具图，并用文字外观补足；不得静默丢线稿，也不得为迁就旧槽位方案删掉承接上一段的运行时参考。
-- 线稿是分镜预演的正式默认资产：按 Shot 进入 `storyboard-preview.json` 的 `asset_kind: storyboard_lineart` 回执（`shot_id`、`asset_id`、`image`、`sha256`、`content_fingerprint`）；它不是 `storyboard_keyframe`，不成为首尾帧或身份权威，不写 `keyframe_*` / `time_position` 字段。
-- 只有用户或导演明确说明某镜不需要线稿控制时才可按镜豁免，并在工程决策中记录原因。
+条目格式：
 
-## H3 线稿提示词固定写法
+```json
+{
+  "id": "LK07A",
+  "shot_id": "SEG07-SH01",
+  "time_position": "00:07.500",
+  "purpose": "锁住双人交叠手臂与三角站位的唯一清晰画面，避免模型自主生成时遮挡错位",
+  "subject": "美琴在左、黑子在右，双人全身",
+  "scene": "暖金圣诞大厅满幅，仅留一线地面"
+}
+```
 
-线稿进入 H3 提示词时，固定称为 **`storyboard and body-pose reference only`（分镜与静态身体姿势参考）**；禁止只写 `CAMERA AND STAGING DIAGRAM`、`planning-only`、`camera_composition reference` 或其它自拟简称来替代完整权限声明。每次使用线稿的 Job 必须写齐第 1–4 块；发生线稿与权威参考冲突时还必须写第 5 块。只替换 `<Picture N>`、`<Picture X>`、`[Shot N]` 与实际冲突维度，不得删减权限边界：
+- `id` 只允许 `[A-Za-z0-9_-]{1,48}`；资产 id 固定为 `LINEART-<id>`，同一镜头可以有多个真正不同的关键帧。
+- `shot_id` 必须是计划里的真实镜头 id；`time_position` 用秒或时间码；不得脱离镜头写“通用服装展示”。
+- 没有 `lineart_keyframes`、空数组或字段省略 = 不需要线稿，运行 `preview --source auto` 返回 `NO_IMAGES_REQUIRED`，不报缺稿。
+- 需要线稿但条目缺字段、重复 id、引用不存在的镜头，直接视为设计错误，先修导演计划；不要私自生成。
 
-1. `subject_definitions` 固定块（保留英文原句）：
+## 白盒视觉规范
 
-   ```text
-   <Picture N> is a black-and-white storyboard and body-pose reference only: use it ONLY for framing, camera position, subject placement, blocking and body pose. <Picture N> is not an authority for identity, face, hair, costume, fabric, colors, footwear, scene, materials or lighting.
-   ```
+### 必须保留
 
-2. 映射句：
-   - 单图单镜：`It maps to [Shot 1] only.`
-   - 多格/多镜：`Read its panels from left to right and top to bottom; it maps to [Shot 1] and [Shot 2].`
+- 人体基本比例与关节结构（中性、简化解剖代理，不画人物美术）。
+- 人物之间的空间关系、左右站位、前后层次。
+- 身体朝向、重心、支撑脚与动作接触／遮挡关系。
+- 摄影机位置、高度、距离、景别、镜头透视。
+- 前景、中景、背景的空间层次与必要场景几何轮廓。
+- 与该关键帧控制目的直接相关的动作、道具位置关系和视线方向。
 
-3. `retention_analysis` 固定块：
+### 必须排除
 
-   ```text
-   The storyboard and body-pose reference is a soft reference for framing, viewpoint, subject placement, blocking and body pose only, never for identity, costume, footwear, props or scene. Do not inherit its black-and-white pencil or ink drawing style, paper texture, panel borders, arrows, numbers, annotations, hair, face, body identity, costume, scene materials or lighting.
-   ```
+- 服装款式、裙摆、袖口、褶皱、布料纹理与服装变体。
+- 鞋履设计、发型设计、面部美术、角色立绘、角色服装概念图。
+- 装饰性插画、时装展示、成片级材质、灯光与色彩渲染。
+- 没有镜头 id、时间点或设计目的的任意多格与“看起来更完整”的附加画格。
 
-4. 每个 `[Shot N]` 的固定引用句，必须紧跟在该 Shot 的时间锚点与首个动作句之前：
+人物一律用中性人体代理；画面服务于空间、构图与动作控制，而不是把预算花在画衣服上。白盒不降低导演设计精度，而是剥离无关美术信息，让视觉控制信息突出。
 
-   ```text
-   <Picture N> is the storyboard and pose reference for this shot only, for framing and body pose only, never for shoes or costume.
-   ```
+## 规格
 
-5. 线稿与权威参考冲突时的固定覆盖句（以鞋履为例，其它维度按同样句式替换）：
-
-   ```text
-   Footwear comes exclusively from <Picture X>: [从权威参考逐项写清正向外观]. Ignore the [线稿中的错误画法] drawn in <Picture N>; never render [错误替代项].
-   ```
-
-   该覆盖句放入 `subject_definitions` 后，必须在每个受影响的 `[Shot N]` 动作句后重复一次正向权威细节（如 `[权威鞋型] stays exactly as in <Picture X> through the whole shot.`），不能只写一次泛泛的“以图1为准”。不得把线稿中的错误鞋履、服装、身体细节或道具继续当作可选风格保留。
-
-- 线稿画错服装、鞋履或身体细节时，先用上述提示词覆盖做短测验证，再决定是否返修线稿；不要先重画线稿。项目无其它约定时，短测采用保持原参考槽与 seed 的 0.8MP、前 5 秒；有效后再逐段由 AI 亲自改写并推广，不用脚本批量替换提示词。
-- 一句话检查：读者能否从 `subject_definitions`、`retention_analysis` 和每个 `[Shot N]` 三处都看出——线稿只给分镜构图和身体姿势，身份/鞋服/场景归其它权威，且冲突项已被逐镜覆盖。
-
-## 默认规格
-
-正式分镜线稿默认 **960×540（16:9）**，不按全高清制作。
-
-| 用途 | 分辨率 |
-|---|---|
-| 快速草图 | 640×360 |
-| 正式分镜审核（默认） | 960×540 |
-| 复杂多人、动作细节 | 1280×720 |
-| 翻拍原始抽帧 | 保留原始视频分辨率 |
-| 最终视频 | 沿用原项目输出规格 |
-
-- 默认 960×540；复杂多人或动作细节才单镜升档到 1280×720。
-- 不进行超分辨率，不生成 2K、4K 分镜。
-- 多格分镜按单格尺寸控制，不把整张拼版无限放大。
-- 翻拍抽帧先保留原始分辨率，转换后的线稿统一输出 960×540。
-- 线条清晰，人物轮廓和关节不能糊；背景只保留必要空间轮廓，不画复杂材质。
+- 默认 960×540（16:9），按项目画幅等比例适配；复杂多人或精确接触关键帧才单帧升到 1280×720。
+- 不超分，不输出 2K/4K 线稿。
+- 一张图只解决一个明确关键帧问题；确有必要的连续动作状态才用多格，并明确每格时间点与用途。
+- 翻拍模式保留原始分辨率源帧与时间码，只把**被选中的关键帧**转换成白盒线稿；未选中的源帧不自动转线稿。
 
 ## 工作流程
 
-1. **读取导演 Shot Timeline**：以导演母稿中的 Shot ID、时间码、动作、机位、景别、构图和剪辑为准，不新增计划外的镜头、人物、动作或道具。
-2. **显式识别输入模式**：`ORIGINAL` 或 `REMAKE`，不得把原创构思和翻拍事实混为一谈。
-3. **原创模式**：遵守 [本地绘图与读图权限](../../IMAGE_GEN.md)，按导演设计和参考资产使用 [绘制提示词](references/prompt.md) 绘制；不得自行重设计姿势、机位或场景。
-4. **翻拍模式**：
-   - 先完整分析连续视频，不以固定秒数抽帧了事。
-   - 自动识别镜头切换点、动作起始、动作峰值、动作结束、摄影机运动变化、人物位置变化、构图变化。
-   - 选择有代表性的原始帧，保留原始分辨率存入 `source-frames/`。
-   - 将选中帧转换为 960×540 统一线稿；同一 Shot 可有多张线稿，但每张抽帧不自动成为新 Shot。
-   - 运镜必须结合连续视频分析；单帧无法确认的运镜或动作轨迹标记待分析，不得猜测。
-   - 不得直接把原片截图当最终分镜图，也不得让 AI 重新想象原片人物和动作。
-5. **统一标注**：每格保留 Shot ID、时间码、景别、摄影机位置、运镜方向、动作说明和镜头持续时间；翻拍额外标记源视频时间码，原创标记导演计划时间码。标注简短，不遮挡主体。
-6. **登记**：用 `LINEART-<shot_id>` 登记各镜正式线稿，拼版后从现有回执的 shots 查询绑定。翻拍源帧及时间码留在原有素材与导演计划中。
-7. **只读审核**：在只读无限画布按音乐/剧情时间轴展示全部 Shot 和关键帧；审核只查看与反馈，不改原始帧和导演计划。
+1. 导演先完成全片音乐/剧情/表演/摄影/剪辑与 Shot Timeline 设计。
+2. 导演只挑出真正需要视觉锚点的时刻，把条目写进 `lineart_keyframes`；普通镜头不写条目。
+3. 按条目读取对应 Shot、时间点、人物、场景与设计目的，使用 [references/prompt.md](references/prompt.md) 与已获授权的本地引擎生成白盒关键帧；禁止调用宿主云端生图、远程生图 API、子代理绕过或本地不可用时的云端回退。
+4. 资产用 `h3av assets add P --file <白盒图> --kind storyboard_lineart --id LINEART-<id>` 登记；不得用 `LINEART-<shot_id>` 替代关键帧 id，除非该关键帧 id 恰好等于 shot_id。
+5. `h3av image --project P preview --source lineart --execute` 只校验已选关键帧、自动拼纯图总览、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布；不调用任何生图模型。
+6. 缺失的已选关键帧返回 `REPAIR_LINEART`，只补选中条目；普通未选镜头永远不算缺稿。
+7. 看片只作为反馈，不构成“必须人工点确认”；发现设计问题先改导演计划并只重做受影响关键帧。无意义图片直接删除，不用补图掩盖设计空洞。
 
-## 翻拍摄影事实保留要求
+## H3 输入：显式选择才绑定
 
-| 项目 | 要求 |
-|---|---|
-| 人物位置 | 保留原始位置 |
-| 人物姿态 | 保留实际姿态 |
-| 人物比例 | 保留画面中的原始比例 |
-| 摄影机位 | 保留原始透视和角度 |
-| 景别 | 保留原始景别 |
-| 构图 | 保留原始构图 |
-| 运镜 | 根据连续原视频分析并标注 |
-| 背景 | 只绘制实际可见的空间关系 |
-| 动作轨迹 | 根据连续抽帧分析 |
-| 时间码 | 保留原视频准确时间 |
-
-## 运镜标记
-
-使用专业摄影符号：`PAN`、`TILT`、`DOLLY`、`TRACK`、`CRANE`、`ARC`、`ZOOM`。
-
-- 翻拍模式必须由连续视频判定运镜，不能仅凭一张截图猜测。
-- 原创模式标记导演计划中的运镜设计。
-- 单帧无法确认的运动保持待分析，不写成确定事实。
+- 只有导演明确需要、且已登记的白盒关键帧才允许写入 `task/reference-map.json`，角色为 `camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`，限定到对应 Job；禁止自动把线稿绑定到所有 Shot，禁止为每个 Shot 预留 Picture 槽。
+- 只在 `lineart_keyframes` 中被选中且被显式写入 `reference-map` 的关键帧进入 H3；未绑定的线稿只用于审阅，不进入模型。
+- 线稿只提供空间、构图、机位、调度和单帧身体姿势，不覆盖人物身份/脸部/发型、服装/鞋履、场景材质、灯光、道具外观或成片画风，也不作首尾帧、`pose_structure` 或 `pose_reference_shots`。
+- 固定声明沿用 **`storyboard and body-pose reference only`**；提示词逐个受影响 Shot 引用实际 `<Picture N>`，并声明只取分镜构图、调度与单帧姿势，禁止继承黑白线稿画风/纸张/分格/标注/箭头；鞋服/身份与权威参考冲突时逐镜写正向覆盖句。
+- 参考槽不足时优先保留真正被绑定的关键帧图，在导演设计层合并或移除次要道具图并用文字补足；不得静默漏绑或因线稿占满槽位删掉身份/场景权威图。
 
 ## 禁止事项
 
-- 不生成照片级图片、角色概念图或彩色概念艺术。
-- 不改变原片人物姿势、构图或摄影机位。
-- 不凭空增加道具、人物、动作或镜头。
-- 不把不同时间的动作合并成一个画面，不画同一人物的多个分身。
-- 不把单帧推测当作真实运镜。
-- 不将线稿登记为人物身份、服装、鞋履、场景、道具或画风权威；进入 H3 时固定作为分镜与静态身体姿势软参考，必须按「H3 线稿提示词固定写法」声明权限、禁止继承线稿画风/标注/箭头并逐镜覆盖冲突项。
-- 不混用原创设计和翻拍真实帧。
-- 不使用超分辨率，不输出 2K/4K 分镜线稿。
-
-## 与三层分镜产物的关系
-
-- **第一层 专业分镜线稿（默认必需）**：本 Skill 的线稿是普通分镜审阅的正式默认产物；按 Shot 生成/登记后用 `h3av image --project P preview --source lineart --execute` 自动拼版、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，不等待人工确认，也不调用 Qwen/ComfyUI 写实静帧。
-- **第二层 真实画面锚点（按需）**：原视频抽帧、身份/场景参考、真实首尾帧、动作时刻静帧与舞蹈 `keyframe_shots` 才走 `preview --source still --execute`；线稿不冒充 hero still、关键帧或首尾帧。
-- **第三层 H3 视频输入（自动编译）**：导演按 Shot 将线稿声明到 `reference-map.json` 的 `camera_composition` 软参考槽，编译到实际 `<Picture N>` 后由提示词按「H3 线稿提示词固定写法」逐 Shot 声明为 `storyboard and body-pose reference only`，用 `storyboard.auto.picture_bindings` 对照编译槽位。编译记录不能证明已送入模型，实际请求另核对引擎执行证据。
-- 人工审核只作反馈，不阻断默认绑定与自动推进；用户提出修改时只返修受影响的线稿与对应镜头绑定。
+- 不默认覆盖全部计划 Shot，不因为某镜存在 Shot ID 就生成线稿。
+- 不画服装设计稿、裙装变体、角色立绘、时装展示或“服装概念图”。
+- 不为凑图片数量、证明视觉规划或让预演目录完整而生成图片。
+- 不调用宿主云端生图能力、远程图片生成 API、子代理绕过本地限制；不在本地引擎不可用时自动切换线上模型。
+- 不把不同时间的动作合并成一个画面，不画同一人物多个分身，不用单张线稿冒充动作时间轴。
+- 不将线稿登记为身份、服装、鞋履、场景、道具或画风权威。
+- 不混用原创设计与翻拍真实帧；不超分、不输出 2K/4K。
 
 ## 当前接入状态
 
-本 Skill 已定义流程、规格、资产合同、镜头控制绑定规则与正式提示词；线稿文件生成由当前会话按本规范执行，工程侧用 `h3av assets add --kind storyboard_lineart --id LINEART-<ShotID>` 登记资产，`preview --source lineart --execute` 负责正式预演回执，`reference-map.json` / `h3av build` 负责编译到对应 Job 的 Picture 槽。当前项目中的 hero still 或既有静帧不能当作本 Skill 的线稿交付。
+- `tools/storyboard_preview.py` 以 `lineart_keyframes` 为唯一线稿入口；默认 `--source auto` 在没有任何显式关键帧时返回 `NO_IMAGES_REQUIRED` / `NO_LINEART_SELECTED`，不要求图片、不调用生图。
+- 线稿回执为 `asset_kind: storyboard_lineart`、`source: director_plan`，逐条记录 `keyframe_id/shot_id/asset_id/image/sha256/time_position/content_fingerprint`；机器检查项为 `lineart_assets`、`lineart_keyframes`。
+- 线稿文件生成由当前会话在**显式选择且已获授权**后按本规范执行；工程侧只登记、校验、拼版和显式绑定。

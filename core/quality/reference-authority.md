@@ -69,15 +69,16 @@
 - 动作宫格不是硬时间控制：多时间点精确钉帧需要另行验证的能力证据；普通动作参考以软参考输入，正文写 `<Picture N>` 的有序动作规划用法，由作者时间轴决定发生时刻。
 - 动作时刻可写可选 `state_ref`（本 Scene `blocking.state_timeline` 的 `state_id`）、`camera_ref`（本 Scene `camera_events[].event_id`）与 `depends_on`（同 Shot 更早/同时刻节点 + 继承维度 `pose/blocking/equipment/damage/environment/camera`）。依赖是静态图生成的 DAG：禁止循环、未来依赖和未知 ID；无依赖可并行，有依赖按拓扑顺序生成，每次仍传永久锚点，上游选定静帧按 `dep_<moment_id>` 作为真实输入传给下游生图并记录上游哈希；编译器把每个上游图的 `inherit only` 权责写入实际生图提示词（未列出的构图/机位/背景/光照不得复制，空 `inherit` 为仅排序依赖），上游候选改选时 `--resume` 只失效并重渲下游节点、旧图留在 `_superseded/`。`inherit` 只列出继承维度，硬切可断开图像依赖但保留世界状态。剧本时间用 Scene 时钟，编译为 Job 本地时间，不与成片 timecode 或源视频时间混用。
 
-### 3.1a 专业分镜线稿（storyboard_lineart）的分镜与静态姿势权责
+### 3.1a 白盒线稿关键帧（storyboard_lineart）的有限权责
 
-专业分镜线稿是导演/用户审阅材料；在 H3 中如被选为 Picture，只能在提示词中固定声明为 **`storyboard and body-pose reference only`（分镜与静态身体姿势参考）**，不是实际拍摄帧、硬关键帧或硬姿态控制。
+白盒线稿是**仅由导演显式 `lineart_keyframes` 触发的按需审阅材料**，不是每镜默认资产。只有被显式写入 `reference-map.json` 的关键帧才进入 H3；提示词固定声明为 **`storyboard and body-pose reference only`（分镜与静态身体姿势参考）**，不是实际拍摄帧、硬关键帧或硬姿态控制。
 
-- 线稿提供：映射 Shot 的顺序、景别、视点、主体画面位置、屏幕方向、blocking、该镜单帧身体姿势/重心，以及明确区分的人物运动/摄影机运动标记。
-- 线稿不提供：人物身份/脸部细节、发型、服装材质与颜色、鞋履、道具外观、场景纹理/光照事实、精确动作时间码、真实连续运动、动作速度与表情过程、首帧/尾帧控制。上述维度分别由角色/服装/场景/道具权威、源视频/原始抽帧和 Job 时间轴提供。
-- H3 提示词必须按 `skills/storyboard-lineart/SKILL.md`「H3 线稿提示词固定写法」逐项声明该 `<Picture N>` 对应哪些 `[Shot N]`、按画格顺序读取，固定使用 `storyboard and body-pose reference only` 英文块，并要求生成目标介质而非复刻线稿纸面、铅笔线、分格、边框、箭头、编号或注释；不得只写自拟简称。线稿与身份/服装/鞋履/道具/场景权威冲突时，必须写固定覆盖句并在每个受影响 Shot 重复正向权威细节。不得宣称模型会逐格精确复现。
-- 翻拍时，线稿由原始抽帧转换而来，原始抽帧不可丢弃；源视频 <Video N> 负责提供经授权的剪辑/运镜/时间结构，单张原始 <Picture N> 只有在确实作为具体画面锚点时才按首帧/关键帧/尾帧语义声明。线稿不能替代源视频或原始抽帧。
-- `reference-map.json` 中仍登记为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`；提示词中的 `body-pose reference` 是软参考用途说明，不改变资产登记角色。线稿不得登记为 `pose_structure`，不得进入 `pose_reference_shots`、占用 first_frame / last_frame 或原生 pins。需要真实姿态控制或精确中间时刻控制时，必须使用源帧、单独确认的真实姿态资产或具备对应引擎能力证据的方案。
+- 生成范围：只画 `lineart_keyframes` 中逐条选定的关键帧，每条必须有 `id`/`shot_id`/`time_position`/`purpose`/`subject`/`scene`；普通 Shot 不生成、不报缺稿、不要求覆盖率。
+- 白盒形式：人物为中性简化解剖代理，只提供空间构图、机位、景别、视点、主体站位/屏幕方向、blocking、关节姿势/重心、遮挡与必要场景几何；排除服装款式、裙摆/袖口/褶皱、鞋履设计、发型、面部美术、角色立绘、服装概念图、时装展示与成片灯光材质。
+- 不提供：人物身份/脸部细节、发型、服装材质与颜色、鞋履、道具外观、场景纹理/光照事实、精确动作时间码、真实连续运动、动作速度与表情过程、首帧/尾帧控制。上述维度分别由角色/服装/场景/道具权威、源视频/原始抽帧和 Job 时间轴提供。
+- H3 提示词必须按 `skills/storyboard-lineart/SKILL.md`「H3 输入：显式选择才绑定」逐项声明该 `<Picture N>` 对应哪些 `[Shot N]`，固定使用 `storyboard and body-pose reference only` 英文块，并要求生成目标介质而非复刻线稿纸面、铅笔线、分格、边框、箭头、编号或注释；不得只写自拟简称。线稿与身份/服装/鞋履/道具/场景权威冲突时，必须写固定覆盖句并在每个受影响 Shot 重复正向权威细节。不得宣称模型会逐格精确复现。
+- 翻拍时只转换被选中的关键帧，原始抽帧不可丢弃；源视频 `<Video N>` 负责提供经授权的剪辑/运镜/时间结构，单张原始 `<Picture N>` 只有在确实作为具体画面锚点时才按首帧/关键帧/尾帧语义声明。白盒关键帧不能替代源视频或原始抽帧。
+- `reference-map.json` 中登记为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`；提示词中的 `body-pose reference` 是软参考用途说明，不改变资产登记角色。不得登记为 `pose_structure`，不得进入 `pose_reference_shots`、占用 first_frame / last_frame 或原生 pins；未显式绑定的线稿只用于审阅。需要真实姿态控制或精确中间时刻控制时，必须使用源帧、单独确认的真实姿态资产或具备对应引擎能力证据的方案。
 
 ### 3.1b 目标人物重绘关键帧（remake keyframe）与线稿分工
 

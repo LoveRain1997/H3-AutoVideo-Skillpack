@@ -2941,6 +2941,9 @@ def _storyboard_probe(project):
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             return {"status": "NOT_RUN", "reason": f"invalid previsualization policy: {exc}"[:240]}
     try:
+        if not sp.preview_enforced(project, mode):
+            return {"status": "NOT_REQUIRED", "policy": policy,
+                    "reason": "本片未声明 lineart_keyframes、真实关键帧或必需动作预演；纯文字导演设计与提示词已足够，不生成图片"}
         blockers = sp.approved_errors(project)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         return {"status": "NOT_RUN", "reason": f"approval check failed: {exc}"[:240]}
@@ -2974,12 +2977,15 @@ def _storyboard_probe(project):
     }
     if result["action"] in ("REPAIR_LINEART", "READY_LINEART"):
         summary["guide"] = "skills/storyboard-lineart/SKILL.md"
-        summary["next"] = ('按导演计划核对前后镜视线、轴线、站位、遮挡和动作承接，补画缺镜并登记 '
-                           'assets add P --file <线稿> --kind storyboard_lineart --id LINEART-<shot_id>'
+        summary["next"] = ('只补登记已显式选中的白盒关键帧：assets add P --file <线稿> '
+                           '--kind storyboard_lineart --id LINEART-<keyframe_id>'
                            if result["action"] == "REPAIR_LINEART" else
                            'image --project P preview --source lineart --execute')
     elif result["action"] == "REQUIRE_STILL":
         summary["next"] = "image --project P preview --source still"
+    elif result["action"] in ("NO_IMAGES_REQUIRED", "NO_LINEART_SELECTED"):
+        summary["guide"] = "IMAGE_GEN.md"
+        summary["next"] = "不生成图片；直接按导演设计与 H3 文字提示词推进"
     for key in ("reused", "shot_returns", "picture_bindings", "pages", "canvas", "action_moments", "keyframe_shots"):
         if result.get(key) is not None:
             summary[key] = result[key]
@@ -3683,7 +3689,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             "mode": "director_plan",
             "preview": "read_only_canvas",
             "await_confirmation": False,
-            "default_source": "storyboard_lineart",
+            "default_source": "none_or_explicit_keyframes",
         }
     if route == "drama":
         doc["audio_direction"] = {

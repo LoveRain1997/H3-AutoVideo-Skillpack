@@ -96,7 +96,7 @@ class KeyframePoseCapTests(unittest.TestCase):
                                             encoding="utf-8")
         (root / "task/art-direction.json").write_text(json.dumps({
             "style_brief": "test style",
-            "previsualization": dict({"policy": "required", "reason": "two keyframes",
+            "previsualization": dict({"policy": "keyframe_only", "reason": "two keyframes",
                                       "keyframe_shots": ["S01-SH01", "S01-SH02"]}, **previsualization)},
             ensure_ascii=False), encoding="utf-8")
         (root / "task/storyboard.json").write_text(json.dumps({"segments": [{
@@ -156,7 +156,7 @@ class KeyframePoseCapTests(unittest.TestCase):
             root = Path(temp)
             (root / "task").mkdir(parents=True, exist_ok=True)
             (root / "task/art-direction.json").write_text(json.dumps({
-                "previsualization": {"policy": "required", "reason": "policy subset",
+                "previsualization": {"policy": "keyframe_only", "reason": "policy subset",
                                      "keyframe_shots": ["S01-SH01"],
                                      "pose_reference_shots": ["S01-SH02"]}}, ensure_ascii=False),
                 encoding="utf-8")

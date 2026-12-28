@@ -614,7 +614,7 @@ def apply_selection(root, selection_file):
     if lineart:
         if not doc.get("pack") or Path(doc["pack"]).resolve() != _latest_pack(root):
             raise ValueError("线稿拼版已变更，请重新打开当前画布")
-        drawings = {sp._key(r["job"], r["shot"]): r for r in receipt["shots"]}
+        drawings = {r.get("key") or sp._key(r["job"], r["shot"]): r for r in receipt["shots"]}
     renders = root / "previews/storyboard/production/renders"
     selected, rework, skipped = [], [], []
     for idx, item in enumerate(doc["items"], 1):

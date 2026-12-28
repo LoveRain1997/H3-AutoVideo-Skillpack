@@ -28,6 +28,13 @@
       "type": "string",
       "description": "对应的编排方案文件名（仅作标注；编号引用由 check_composition.py 核对）。"
     },
+    "lineart_keyframes": {
+      "type": "array",
+      "description": "显式选中的白盒线稿关键帧；只有这里列出的条目才允许生成和登记 storyboard_lineart。普通 Shot 不需要也不会自动生成线稿；没有关键帧需求时保持空数组或省略。",
+      "items": {
+        "$ref": "#/$defs/lineartKeyframe"
+      }
+    },
     "segments": {
       "type": "array",
       "minItems": 1,
@@ -37,6 +44,26 @@
     }
   },
   "$defs": {
+    "lineartKeyframe": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "一个由导演明确选定的白盒关键帧：必须绑定镜头、时间、主体、场景与控制目的；资产 id 固定为 LINEART-<id>。",
+      "required": ["id", "shot_id", "time_position", "purpose", "subject", "scene"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$"},
+        "shot_id": {"type": "string", "minLength": 1, "description": "对应 storyboard segments[].shots[].id"},
+        "time_position": {
+          "description": "该关键帧在镜头/段内的明确时间点：秒数（非负 number）或时间码字符串（如 00:07.500）",
+          "oneOf": [
+            {"type": "number", "minimum": 0},
+            {"type": "string", "minLength": 1}
+          ]
+        },
+        "purpose": {"type": "string", "minLength": 1, "description": "这张图解决的唯一视觉控制问题；没有明确目的就不生成"},
+        "subject": {"type": "string", "minLength": 1},
+        "scene": {"type": "string", "minLength": 1}
+      }
+    },
     "actionPrevisualization": {
       "type": "object",
       "additionalProperties": false,

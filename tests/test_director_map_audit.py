@@ -202,6 +202,15 @@ class AuditCounterexampleTests(unittest.TestCase):
     def test_visual_issue_carries_structured_job_shot_key(self):
         make_two_job_project(self.root)
         mapped = director_map.build_director_map(self.root)
+        # Text-only direction: no image obligation and no missing-visual issue.
+        self.assertFalse([i for i in mapped["issues"] if i["code"] == "E_MAP_VISUAL_MISSING"])
+        board_path = self.root / "task/storyboard.json"
+        board = json.loads(board_path.read_text(encoding="utf-8"))
+        board["lineart_keyframes"] = [{
+            "id": "WB01", "shot_id": "SEG01-SH01", "time_position": 0.5,
+            "purpose": "blocking study", "subject": "neutral dancer proxy", "scene": "stage"}]
+        write_json(board_path, board)
+        mapped = director_map.build_director_map(self.root)
         visual = [i for i in mapped["issues"] if i["code"] == "E_MAP_VISUAL_MISSING"]
         self.assertTrue(visual)
         self.assertTrue(all({"job_id", "shot_id", "key"} <= set(i) for i in visual))

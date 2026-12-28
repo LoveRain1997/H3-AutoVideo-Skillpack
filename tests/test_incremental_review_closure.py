@@ -524,7 +524,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         before = cd.audit_basis(self.root, "dance")
         write_json(self.root / "task/art-direction.json", {
             "style_brief": "global style A",
-            "previsualization": {"policy": "required", "keyframe_shots": ["SEG01-SH01"]},
+            "previsualization": {"policy": "keyframe_only", "keyframe_shots": ["SEG01-SH01"]},
         })
         after = cd.audit_basis(self.root, "dance")
         self.assertEqual(before["basis_sha256"], after["basis_sha256"])

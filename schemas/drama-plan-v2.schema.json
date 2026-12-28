@@ -308,6 +308,28 @@
         "$ref": "#/definitions/scene"
       }
     },
+    "lineart_keyframes": {
+      "type": "array",
+      "description": "显式选中的白盒线稿关键帧；只有这里列出的条目才允许生成和登记 storyboard_lineart。普通镜头不需要也不会自动生成线稿；空数组或省略表示不需要线稿。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "shot_id", "time_position", "purpose", "subject", "scene"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$"},
+          "shot_id": {"type": "string", "minLength": 1},
+          "time_position": {
+            "oneOf": [
+              {"type": "number", "minimum": 0},
+              {"type": "string", "minLength": 1}
+            ]
+          },
+          "purpose": {"type": "string", "minLength": 1},
+          "subject": {"type": "string", "minLength": 1},
+          "scene": {"type": "string", "minLength": 1}
+        }
+      }
+    },
     "dialogue_lines": {
       "type": "array",
       "description": "Single authority for spoken text. Dialogue events must cite line_id instead of re-writing text.",

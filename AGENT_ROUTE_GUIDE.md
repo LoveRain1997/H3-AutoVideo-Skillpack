@@ -14,7 +14,7 @@
 | 独立音乐、作词、作曲、配乐或视频前置音乐 | music-director。独立音乐用 `reading plan --skill music-director`，无需建视频工程。配套音乐沿用作品节奏与用途，确认音乐版本后再绑定。 |
 | 短剧对白、音效、环境声 | 按[声音导演](skills/drama-director/references/audio-direction.md)和[操作入口](USAGE.md#短剧声音)沿用同一场景时钟，核对角色音色、音源、对白与母带。 |
 | 单独图片或预演 | 独立角色、场景、道具或状态设计查 asset-art-director，已有明确单图意图直接走 [执行入口](IMAGE_GEN.md)。仅授权分析时只交分析。 |
-| 统一专业分镜线稿 | 原创与翻拍共用 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)：原创依导演镜头计划绘制，翻拍以真实视频抽帧转线稿，默认 960×540；正式线稿默认按 Shot 登记为 H3 `camera_composition` 资产角色，但提示词固定写作 `storyboard and body-pose reference only` 分镜与静态姿势软参考。 |
+| 按需白盒关键帧 | 默认不生图；仅对导演在 `lineart_keyframes` 中显式选中的关键帧，按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 生成影视空间与动作白盒图（中性人体代理，不画服装/发型/鞋履/时装稿），默认 960×540。只有显式写入 `reference-map.json` 的关键帧才作 `camera_composition` 分镜与静态姿势软参考并固定写 `storyboard and body-pose reference only`；普通 Shot 不生成线稿、不自动绑定。 |
 | 多业务关联 | creative-orchestrator 组织上下游交付，各作品仍由所属导演决定。 |
 
 小说事实、资产提取、用户指定图库选角按需查 novel-to-assets。已有素材按 [参考权责](core/quality/reference-authority.md) 继承。只有缺少必要视觉资产或需要新状态才进入美术设计。摄影、表演、编舞、特效和剪辑随镜头问题调用，在业务母稿解决，避免串行重写。
@@ -29,13 +29,13 @@
 |---|---|---|
 | `design_only` / `prompts` | 不强制 | 不启动引擎；用户明确请求图片预览时按授权范围执行图片流程，需已有当前 `project.json`，不得把图片授权升格为视频生成授权 |
 | `build` | 仅交付 build 时不强制；工程声明 `delivery_scope=generate` 时，短剧与舞蹈/MV 在 build 合同阶段即检查预演回执 | 构建脚本不自动启动引擎 |
-| `generate` 短剧与舞蹈/MV | 构建后、视频生成前由 AI 自动按 `IMAGE_GEN.md` 完成全部计划镜头/动作时刻的真实视觉分镜、纯图拼版、机器检查与 `task/storyboard-preview.json` 自动登记（不设固定镜数；无强制弹窗、无 `AWAIT_USER_REVIEW`、无人工确认等待门禁） | 经图片能力注册/适配层调用已选图片引擎 |
+| `generate` 短剧与舞蹈/MV | 构建后不改写导演文字设计；仅在导演显式声明 `lineart_keyframes`、`keyframe_shots` 或 `action_previsualization.required` 时，按 `IMAGE_GEN.md` 用已授权本地引擎生成对应白盒/真实图片、拼版、机器检查并登记 `task/storyboard-preview.json`（不设固定镜数、无人工确认门禁）；没有任何显式关键帧时不生成图片、不要求回执 | 经本地图片能力注册/适配层调用已选图片引擎；禁止云端/远程/子代理绕过 |
 | Galgame | 依场景、立绘需求按需执行 | 仅按用户授权执行 |
 | 动作迁移 | 依当前交付与首帧设计 | 仅按用户授权执行 |
 
 普通预演静帧与正式条件分离。动作时刻、运行时参考及局部恢复详见 [分镜执行](IMAGE_GEN.md)。图片授权不扩展至视频。分镜机器检查通过即自动登记有效资产与参考绑定；用户可随时打开只读画布查看，自主决定是否对某个镜头提出修改意见，查看与否都不影响任务继续推进；用户提出修改时只返修受影响镜头。
 
-**分镜三层边界**：专业分镜线稿是普通分镜审阅的默认必需产物，规格、生成、登记、预演、`camera_composition` 参考绑定及 H3 的 `storyboard and body-pose reference only` 固定提示词写法统一见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)；真实画面锚点（抽帧、身份/场景参考、首尾帧、动作时刻与关键帧）按需使用，不得以线稿冒充身份权威或首尾帧；H3 输入槽位以参考映射与构建结果为准。
+**分镜按需边界**：图片默认关闭。普通镜头由文字导演设计与 H3 提示词完成，不生成线稿或静帧；线稿只由导演显式 `lineart_keyframes` 触发并按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 生成白盒关键帧；真实静帧、关键帧与动作预演仅由显式 still/action 声明触发。`preview --source auto` 默认不要求回执，未声明关键帧时返回 `NO_IMAGES_REQUIRED`；有显式需求时回执只覆盖选中关键帧，机器检查含 `lineart_assets`/`lineart_keyframes`。线稿不自动进入 H3，只有显式绑定到 `reference-map.json` 才按 `storyboard and body-pose reference only` 使用；身份/服装/鞋服/场景权威永不归线稿。
 
 ## 工作流与窗口选择
 

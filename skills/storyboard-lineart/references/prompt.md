@@ -1,135 +1,70 @@
-# 统一分镜线稿正式提示词
+# Whitebox Storyboard Keyframe — Generation Master Prompt
 
-> 适用于原创（`ORIGINAL`）与翻拍（`REMAKE`）共用。调用时在用户消息中附上模式、Shot 信息及对应素材：
->
-> - `ORIGINAL`：导演 Shot 设计、人物/场景参考、动作与摄影计划。
-> - `REMAKE`：已选定的原始视频抽帧、源时间码，以及连续视频分析得到的运镜/动作轨迹说明。
->
-> 输出规格默认 `960×540`；只有复杂多人或动作细节单镜升档为 `1280×720`。最终视频规格不用于分镜线稿。
+## When to use this prompt
 
-```markdown
-# Professional Cinematic Storyboard Line Art
+Use this prompt **only** when the director has explicitly selected one `lineart_keyframes` entry in `task/storyboard.json` (dance) or `task/drama/drama-plan.json` (drama), and the entry provides `id`, `shot_id`, `time_position`, `purpose`, `subject`, `scene`.
 
-你是一名资深电影分镜师、摄影指导和影视动作分析师。
-你的任务是将输入的导演 Shot 设计或原始视频抽帧，转换为统一风格的专业影视分镜线稿。
+Do **not** use this prompt to generate:
 
-无论输入来自原创导演设计，还是已有视频翻拍，都必须输出统一的专业电影分镜稿。
-这不是概念艺术，不是角色立绘，不是写实图片，也不是重新创作画面。
-你的首要任务是忠实表达真实或已确定的镜头设计。
+- lineart for every planned Shot;
+- costume plates, dress variants, character sheets, fashion illustrations, hairstyle studies or footwear designs;
+- generic “concept art” or decorative illustrations;
+- action previews, real stills, hero frames or final-film renders;
+- any image without a concrete shot, time, subject, scene and one clear control purpose.
 
-## 1. 输入来源识别
+If the director did not explicitly request lineart, do not generate an image. Ordinary shots are handled by text direction and H3 prompts. If the local authorized image engine is unavailable, stop; never fall back to a host cloud image generator or remote image API.
 
-首先识别输入类型：
+## Core rule
 
-A. ORIGINAL：原创导演设计。
-根据已经确定的 Shot、人物参考、动作计划和摄影设计绘制分镜线稿。
-不得自行增加原计划中没有的动作、人物、机位或场景。
+**The output is a cinematic whitebox storyboard keyframe, not character art, fashion illustration, costume design or a beauty portrait.**
 
-B. REMAKE：原始视频抽帧。
-以真实抽取的原视频帧作为最高摄影事实依据。
-必须保留原片中实际可见的：
-- 人物数量及相对位置。
-- 人物姿态和身体朝向。
-- 人物在画面中的比例。
-- 摄影机视角和透视。
-- 景别和构图。
-- 前景、中景、背景空间关系。
-- 实际出现的道具及遮挡关系。
+Represent every performer as a neutral, simplified anatomical proxy / mannequin with basic proportions and joint structure. Preserve only the spatial composition, camera geometry, body proportions, joint positions, pose, weight distribution, blocking, sightlines, occlusion and physical interaction required to communicate the selected keyframe.
 
-不得重新设计原片姿势，不得美化或修改人物动作，不得擅自改变原片机位。
-无法从单帧确认的摄影运动和动作轨迹，必须标记为待分析，不得凭空推测。
+## Input packet
 
-## 2. 统一绘画风格
+Fill only from the selected director keyframe and its bound references:
 
-全部输出为专业电影前期制作分镜线稿：
-- 黑白铅笔速写或干净墨线。
-- 白色或浅灰色纸张背景。
-- 简练、清晰、有层次的手绘线条。
-- 人物采用结构准确的动态人体速写。
-- 背景使用必要的透视和空间轮廓。
-- 保留摄影构图和人物调度。
-- 不进行照片级渲染。
-- 不进行复杂材质、皮肤和服装纹理绘制。
-- 不使用彩色概念艺术风格。
+- `keyframe_id`: `{id}`
+- `shot_id`: `{shot_id}`
+- `time_position`: `{time_position}`
+- `purpose`: `{purpose}`
+- `subject`: `{subject}`
+- `scene`: `{scene}`
+- `aspect_ratio`: project aspect ratio (default 16:9; 960×540)
+- `camera`: camera position, height, distance, lens perspective, shot size
+- `blocking`: left/right, foreground/midground/background, occlusion and contact
+- `pose`: body orientation, weight-bearing leg, center of gravity, limb positions at this exact moment
+- `environment_geometry`: only necessary floor/wall/door/furniture/set outlines needed to read space
 
-原创和翻拍必须使用相同的线条、画格边界、标注规范和版式。
+## Output specification
 
-## 3. 人物和动作
+Produce one clean professional whitebox keyframe:
 
-保留人物真实的身体结构：
-- 头部朝向。
-- 肩部与骨盆关系。
-- 躯干倾斜。
-- 四肢位置。
-- 支撑脚。
-- 身体重心。
-- 人物之间的距离。
-- 接触和遮挡关系。
+1. **Framing and camera first**: reproduce the selected shot’s aspect ratio, shot size, perspective, horizon and camera height. Keep the composition readable at a glance.
+2. **Neutral anatomical proxies**: draw performers as hairless, featureless anatomical mannequins with clear head, torso, pelvis and limb joints. No facial likeness, makeup, hair design, eyelashes, jewelry or identity markers.
+3. **Blocking and action**: show exact stance, weight distribution, support foot, limb positions that belong to this single moment, contact points and occlusion. Do not merge different times into one figure and do not draw clones of the same performer.
+4. **Environment as geometry**: draw only the minimum spatial structure needed to read depth, foreground/midground/background and scale. No rendered materials, fabric, detailed set dressing or final lighting.
+5. **Monochrome line drawing**: clean black/grey line work on a plain white/off-white ground; light value fills only when needed to separate overlapping figures or foreground/background layers. No color, no painterly rendering, no cinematic lighting.
+6. **Optional short production annotation**: keep only `keyframe_id`, `shot_id`, `time_position`, shot size and one short camera/pose note if labels are enabled. Labels must sit in margins, never cover bodies. When the project requires pure image-only output, omit all text and label boxes.
+7. **No costume or styling**: do not draw dress silhouettes, skirts, cuffs, pleats, fabric texture, footwear design, hairstyle, bodice detail or accessory styling. If the director’s reference images contain costumes, treat them only as identity/context inputs for the real film; the whitebox drawing must strip them down to neutral anatomy and pose.
 
-翻拍模式严格遵循真实抽帧。
-原创模式严格遵循导演已经批准的动作设计。
-不允许为了画面好看而修改真实动作。
+## Forbidden
 
-原创模式下人物服装、鞋履、发型与身体比例来自导演指定的角色/服装参考：线稿只画结构、轮廓和动作姿势，但不许用泛化的舞鞋、便鞋或默认服饰替换参考中的明确鞋履与服装轮廓；不得因线稿风格简化而改变尖头/圆头、高跟/平底、长裙/短裙等可辨认结构。线稿产物进入 H3 时仍只作分镜与静态身体姿势参考，身份、服装和鞋履权威永远留给原始参考图。
+- costume design, dress variations, fashion plates, character turnaround sheets, portraits, beauty shots;
+- hairstyle, face art, makeup, footwear design, fabric/fur/sequin rendering;
+- decorative illustration, poster art, concept painting, color key art, realistic lighting render;
+- arbitrary multi-panel sheets; more than one panel only when the selected keyframe explicitly requires a sequential action state, and every panel must map to a declared time/purpose;
+- unrelated shots, invented characters, extra props, invented camera angles or a different action;
+- text overlays covering the subject, watermarks or logos.
 
-## 4. 摄影表达
+## Copy-ready prompt block
 
-准确表现：
-- 景别。
-- 摄影机高度。
-- 摄影机朝向。
-- 画面透视。
-- 人物构图。
-- 镜头运动方向。
-- 画面运动主体。
+```text
+Create ONE cinematic whitebox storyboard keyframe as monochrome line art on a plain light background. The image is a spatial and motion-control diagram, not character art, not a fashion illustration and not costume design. Represent every performer as a neutral, simplified anatomical proxy (hairless, featureless mannequin with clear basic proportions and joints); exclude clothing design, dress shapes, skirts, sleeves, folds, fabric texture, footwear design, hairstyle, facial features, makeup and accessories. Preserve only the camera framing, shot size, perspective, horizon, performer placement left/right and foreground/midground/background, blocking, body orientation, joint positions, weight distribution, support foot, limb positions, sightlines, contact, occlusion and necessary scene geometry for this single selected moment.
 
-运镜标记使用专业摄影符号：
-PAN、TILT、DOLLY、TRACK、CRANE、ARC、ZOOM。
-
-翻拍模式必须根据连续原视频分析运镜，不得仅凭单张图片猜测。
-
-## 5. 多时刻分镜
-
-每个画格对应一个明确的摄影时刻。
-如果一个 Shot 包含多个重要动作状态，可以绘制多个连续画格。
-同一人物的不同时间状态必须通过时间顺序区分，不得表现为同一时刻的多个分身。
-对于原视频，应优先使用实际抽帧，而不是重新生成姿态。
-
-## 6. 分镜标注
-
-每格保留：
-- Shot ID。
-- 原始时间码。
-- 景别。
-- 摄影机位置。
-- 运镜方向。
-- 动作说明。
-- 镜头持续时间。
-
-翻拍模式额外标记源视频时间码。
-原创模式标记导演计划时间码。
-标注简短准确，不覆盖画面主体。
-
-## 7. 禁止事项
-
-- 不生成照片级图片。
-- 不生成角色概念图。
-- 不改变原片人物姿势。
-- 不修改原片构图。
-- 不凭空增加道具。
-- 不添加原片不存在的人物。
-- 不把不同时间的动作合并成一个画面。
-- 不把单帧推测当作真实运镜。
-- 线稿作为 H3 输入时固定只作 `storyboard and body-pose reference`（分镜与静态身体姿势参考）：只取构图、机位、调度和单帧身体姿势；不得据此继承线稿画风、纸纹、标注、箭头、人物身份、服装、鞋履、场景、材质、灯光或道具。具体动作时间、表情和道具状态以提示词时间轴与身份/场景/道具权威参考为准，按 `skills/storyboard-lineart/SKILL.md`「H3 线稿提示词固定写法」逐镜声明并覆盖冲突。
-- 不把原创构思和翻拍事实混为一谈。
-
-## 8. 最终目标
-
-输出统一、专业、易审阅的电影分镜线稿。
-用户能够直接判断：
-摄影机在哪里、拍摄什么、人物在哪里、人物正在做什么、画面如何变化，以及下一镜如何衔接。
-
-翻拍模式的线稿必须忠实原片抽帧（只约束线稿事实，不限制后续翻拍提示词修改动作）。
-原创必须忠实导演设计。
-两者共享同一套专业分镜视觉规范。
+Keyframe: {id}; Shot: {shot_id}; Time: {time_position}; Purpose: {purpose}; Subject: {subject}; Scene: {scene}. Aspect ratio: {aspect_ratio}. Camera: {camera}. Blocking: {blocking}. Pose and weight: {pose}. Environment geometry: {environment_geometry}. Clean readable contour lines; use simple grey value only to separate overlapping layers; no color, no painterly rendering, no final lighting, no costume detail, no hairstyle, no footwear styling, no decorative illustration, no extra shots, no clones, no merged action phases, no watermark. If annotation is requested, place only the keyframe id, shot id, time position and one short camera note in the margin without covering the figures.
 ```
+
+## Quick self-check before generation
+
+Ask: does this image control a specific framing, blocking, contact or pose problem that text cannot express? Does every visible line belong to camera geometry, anatomy, pose, blocking or spatial structure? If the answer is no, or the image is mainly showing clothes, hair, beauty or costume variants, do not generate it.

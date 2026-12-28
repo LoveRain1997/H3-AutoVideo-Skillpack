@@ -34,7 +34,7 @@ RATIOS = {"1:1": "1:1 (Square)", "3:2": "3:2 (Photo)", "4:3": "4:3 (Standard)",
           "9:16": "9:16 (Portrait Widescreen)"}
 MIN_PREVIEW_SIDE = 256
 APPROVED_PATH = Path("task") / "storyboard-preview.json"
-DANCE_PREVIEW_POLICIES = ("required",)
+DANCE_PREVIEW_POLICIES = ("keyframe_only", "none")
 ACTION_PREVIS_STATUSES = ("required", "not_required", "unresolved")
 ACTION_MOMENT_PREFIX = "action:"
 ACTION_REF_ROLE = "action_storyboard"
@@ -1400,11 +1400,114 @@ def expected_items(project, root=None, moment_plan=None, default_moment=None, si
     return rows
 
 
+def _director_plan_path(root, project=None):
+    """The director plan that owns explicit lineart keyframe selection."""
+    root = Path(root)
+    mode = (project or {}).get("mode") if isinstance(project, dict) else None
+    if mode == "drama" or (mode is None and (root / "task" / "drama" / "drama-plan.json").is_file()):
+        candidates = [root / "task" / "drama" / "drama-plan.json",
+                      root / "task" / "drama-plan.json"]
+    else:
+        candidates = [root / "task" / "storyboard.json"]
+    for path in candidates:
+        if path.is_file():
+            return path
+    return candidates[0]
+
+
+def lineart_keyframe_specs(root, project=None):
+    """Explicit director-selected keyframes that alone may request lineart.
+
+    Text-only shots and shots without a selected keyframe never imply an image.
+    Each entry must bind a concrete shot, time, subject, scene and design purpose.
+    """
+    path = _director_plan_path(root, project)
+    if not path.is_file():
+        return []
+    doc = read_json(path)
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path}: director plan must be a JSON object")
+    raw = doc.get("lineart_keyframes")
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError("lineart_keyframes must be an array")
+    specs, seen = [], set()
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise ValueError(f"lineart_keyframes[{index}] must be an object")
+        missing = [key for key in ("id", "shot_id", "time_position", "purpose", "subject", "scene")
+                   if key not in item or item.get(key) in (None, "")]
+        if missing:
+            raise ValueError(f"lineart_keyframes[{index}] missing required fields: {', '.join(missing)}")
+        kid = str(item.get("id") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", kid):
+            raise ValueError(f"lineart_keyframes[{index}].id must match [A-Za-z0-9_-]{{1,48}}")
+        if kid in seen:
+            raise ValueError(f"duplicate lineart keyframe id: {kid}")
+        seen.add(kid)
+        for field in ("shot_id", "purpose", "subject", "scene"):
+            if not isinstance(item.get(field), str) or not item[field].strip():
+                raise ValueError(f"lineart_keyframes[{index}].{field} must be a non-empty string")
+        pos = item.get("time_position")
+        if isinstance(pos, bool) or not isinstance(pos, (int, float, str)):
+            raise ValueError(f"lineart_keyframes[{index}].time_position must be seconds or a timecode string")
+        if isinstance(pos, (int, float)) and pos < 0:
+            raise ValueError(f"lineart_keyframes[{index}].time_position must be non-negative")
+        if isinstance(pos, str) and not pos.strip():
+            raise ValueError(f"lineart_keyframes[{index}].time_position must not be empty")
+        specs.append({
+            "id": kid,
+            "shot_id": item["shot_id"].strip(),
+            "time_position": pos,
+            "purpose": item["purpose"].strip(),
+            "subject": item["subject"].strip(),
+            "scene": item["scene"].strip(),
+        })
+    return specs
+
+
+def _planned_lineart_shot_index(root, project):
+    """Map planned director shot ids to their single-moment preview item."""
+    index = {}
+    for item in expected_items(project, root=root, single_moment=True, default_moment="entry"):
+        if item.get("action_moment") is not None:
+            continue
+        scene = next((s for s in project.get("scenes") or [] if s.get("id") == item["job"]), None)
+        if scene is None:
+            continue
+        shot_id = _planned_lineart_shot_id(root, project, scene, item["shot"])
+        index.setdefault(shot_id, item)
+    return index
+
+
+def lineart_preview_items(root, project):
+    """Expected lineart rows are explicitly selected keyframes, never all shots."""
+    planned = _planned_lineart_shot_index(root, project)
+    rows = []
+    for spec in lineart_keyframe_specs(root, project):
+        item = planned.get(spec["shot_id"])
+        if item is None:
+            rows.append({"job": None, "shot": None, "moment": "entry",
+                         "key": f"unknown-lineart-{safe_id(spec['id'])}",
+                         "base_key": f"unknown-lineart-{safe_id(spec['id'])}",
+                         "action_moment": None, "keyframe_id": spec["id"],
+                         "shot_id": spec["shot_id"]})
+            continue
+        base = _key(item["job"], item["shot"])
+        rows.append({"job": item["job"], "shot": int(item["shot"]), "moment": "entry",
+                     "key": f"{base}-lk-{safe_id(spec['id'])}", "base_key": base,
+                     "action_moment": None, "keyframe_id": spec["id"],
+                     "shot_id": spec["shot_id"]})
+    return rows
+
+
 def preview_items(root, project, manifest):
-    """Lineart covers framing once per Shot, even if runtime refs need two moments."""
+    """Still preview covers planned stills; lineart covers only selected keyframes."""
     lineart = isinstance(manifest, dict) and manifest.get("asset_kind") == LINEART_ASSET_KIND
-    return expected_items(project, root=root, single_moment=lineart,
-                          default_moment="entry" if lineart else None)
+    if lineart:
+        return lineart_preview_items(root, project)
+    return expected_items(project, root=root)
 
 
 def _lineart_asset_map(root):
@@ -1492,51 +1595,62 @@ def _lineart_rework(root):
 
 
 def _lineart_plan_rows(root, project):
-    """Every planned Shot mapped to its registered LINEART-<shot_id> asset, in editorial order."""
+    """Explicit lineart keyframes mapped to registered LINEART-<keyframe_id> assets."""
     root = Path(root).resolve()
+    specs = lineart_keyframe_specs(root, project)
     assets = _lineart_asset_map(root)
     rework = _lineart_rework(root)
+    planned = _planned_lineart_shot_index(root, project)
     rows, missing = [], []
-    for item in expected_items(project, root=root, single_moment=True, default_moment="entry"):
-        if item.get("action_moment") is not None:
-            missing.append({"key": item["key"], "reason": "action moments need real action stills; "
-                                                         "storyboard lineart covers shot-level framing only"})
+    for spec in specs:
+        kid = spec["id"]
+        asset_id = f"LINEART-{kid}"
+        item = planned.get(spec["shot_id"])
+        if item is None:
+            missing.append({"key": f"lineart-{kid}", "keyframe_id": kid, "shot_id": spec["shot_id"],
+                            "reason": f"lineart keyframe {kid} references unknown planned shot "
+                                      f"{spec['shot_id']}"})
             continue
         scene = next((s for s in project.get("scenes") or [] if s.get("id") == item["job"]), None)
         if scene is None:
-            missing.append({"key": item["key"], "reason": f"unknown Job {item['job']}"})
+            missing.append({"key": f"lineart-{kid}", "keyframe_id": kid, "shot_id": spec["shot_id"],
+                            "reason": f"unknown Job {item['job']}"})
             continue
-        shot_id = _planned_lineart_shot_id(root, project, scene, item["shot"])
-        asset = assets.get(f"LINEART-{shot_id}")
+        asset = assets.get(asset_id)
         if not asset:
-            missing.append({"key": item["key"], "shot_id": shot_id,
-                            "reason": f"missing registered storyboard_lineart asset LINEART-{shot_id}"})
+            missing.append({"key": f"lineart-{kid}", "keyframe_id": kid, "shot_id": spec["shot_id"],
+                            "reason": f"missing registered storyboard_lineart asset {asset_id}"})
             continue
         try:
             image = _lineart_asset_path(root, asset.get("path"))
             digest = sha(image)
             w, h = image_size(image)
         except (OSError, ValueError) as exc:
-            missing.append({"key": item["key"], "shot_id": shot_id, "reason": str(exc)})
+            missing.append({"key": f"lineart-{kid}", "keyframe_id": kid, "shot_id": spec["shot_id"],
+                            "reason": str(exc)})
             continue
-        if (shot_id, digest) in rework:
-            missing.append({"key": item["key"], "shot_id": shot_id, "reason": "canvas_rework",
-                            "note": rework[shot_id, digest]})
+        if (spec["shot_id"], digest) in rework:
+            missing.append({"key": f"lineart-{kid}", "keyframe_id": kid, "shot_id": spec["shot_id"],
+                            "reason": "canvas_rework", "note": rework[spec["shot_id"], digest]})
             continue
         if asset.get("sha256") != digest:
-            missing.append({"key": item["key"], "shot_id": shot_id,
+            missing.append({"key": f"lineart-{kid}", "keyframe_id": kid, "shot_id": spec["shot_id"],
                             "reason": f"asset manifest hash differs from lineart file: {asset.get('path')}"})
             continue
         if min(w, h) < MIN_PREVIEW_SIDE:
-            missing.append({"key": item["key"], "shot_id": shot_id,
+            missing.append({"key": f"lineart-{kid}", "keyframe_id": kid, "shot_id": spec["shot_id"],
                             "reason": f"lineart image too small ({w}x{h})"})
             continue
         # Lineart follows the director plan, not H3 prompt wording: plan_only=True keeps the
         # source of truth on shot design, so text-only prompt edits do not invalidate lineart.
         fp = content_fingerprint(root, project, scene, int(item["shot"]), "entry", plan_only=True)
+        base = _key(item["job"], item["shot"])
         rows.append({
             "job": item["job"], "shot": int(item["shot"]), "moment": "entry",
-            "asset_kind": LINEART_ASSET_KIND, "asset_id": asset["asset_id"], "shot_id": shot_id,
+            "key": f"{base}-lk-{safe_id(kid)}", "base_key": base, "action_moment": None,
+            "asset_kind": LINEART_ASSET_KIND, "asset_id": asset_id, "keyframe_id": kid,
+            "shot_id": spec["shot_id"], "time_position": spec["time_position"],
+            "purpose": spec["purpose"], "subject": spec["subject"], "keyframe_scene": spec["scene"],
             "image": str(Path(asset["path"]).as_posix()), "sha256": digest,
             "content_fingerprint": fp,
             "width": w, "height": h,
@@ -3008,7 +3122,8 @@ def validate_manifest(root, doc, project=None, require_review=False):
             add("E_STORYBOARD_PREVIEW_INVALID", "shot entry is not an object")
             continue
         try:
-            key = (_key(item.get("job"), item.get("shot")) if lineart_manifest else
+            key = (item.get("key") or _key(item.get("job"), item.get("shot"), item.get("moment"))
+                   if lineart_manifest else
                    item.get("key") or _planned_key(root, project, item.get("job"), item.get("shot"),
                                                    item.get("moment")))
         except (ValueError, TypeError) as exc:
@@ -3082,9 +3197,18 @@ def validate_manifest(root, doc, project=None, require_review=False):
                     if str(item.get("shot_id") or "") != want_shot_id:
                         add("E_STORYBOARD_LINEART_BINDING",
                             f"{key}: lineart shot_id {item.get('shot_id')!r} != planned {want_shot_id!r}")
-                    if str(item.get("asset_id") or "") != f"LINEART-{want_shot_id}":
+                    keyframe_id = str(item.get("keyframe_id") or "")
+                    if not keyframe_id:
                         add("E_STORYBOARD_LINEART_BINDING",
-                            f"{key}: lineart asset must be LINEART-{want_shot_id}, got {item.get('asset_id')!r}")
+                            f"{key}: lineart row must declare the selected keyframe_id")
+                    elif str(item.get("asset_id") or "") != f"LINEART-{keyframe_id}":
+                        add("E_STORYBOARD_LINEART_BINDING",
+                            f"{key}: lineart asset must be LINEART-{keyframe_id}, got {item.get('asset_id')!r}")
+                    exp = next((r for r in expected_all if r.get("key") == key), {})
+                    if exp and (str(item.get("keyframe_id") or "") != str(exp.get("keyframe_id") or "")
+                                or str(item.get("shot_id") or "") != str(exp.get("shot_id") or "")):
+                        add("E_STORYBOARD_LINEART_BINDING",
+                            f"{key}: lineart row does not match a declared lineart_keyframes entry")
                 moment = item.get("moment") or "entry"
                 try:
                     current_fp = content_fingerprint(
@@ -3200,7 +3324,7 @@ def validate_manifest(root, doc, project=None, require_review=False):
                     add("E_STORYBOARD_PREVIEW_NOT_REGISTERED",
                         "lineart validation must record asset_kind=storyboard_lineart; re-run lineart preview")
                 checks = validation.get("checks") if isinstance(validation.get("checks"), list) else []
-                for required in ("lineart_assets", "lineart_coverage"):
+                for required in ("lineart_assets", "lineart_keyframes"):
                     if required not in checks:
                         add("E_STORYBOARD_PREVIEW_NOT_REGISTERED",
                             f"lineart validation is missing machine check {required}; re-run lineart preview")
@@ -3225,27 +3349,25 @@ def validate_manifest(root, doc, project=None, require_review=False):
 
 
 def dance_preview_policy(root):
-    """Dance MV visual-storyboard policy declared in task/art-direction.json.
+    """Dance MV visual previsualization policy declared in task/art-direction.json.
 
-    Visual storyboard design covers every planned Shot and is a formal directing
-    stage, not an optional image-generation mode. Projects without
-    art-direction.json or without a ``previsualization`` block therefore use the
-    required default. ``keyframe_shots`` only decides which approved stills are
-    later upgraded into H3 references; it never changes whether the visual
-    storyboard exists. A malformed declaration raises instead of degrading.
+    Images are off by default. ``keyframe_only`` is the only image-bearing policy;
+    it still requires explicit ``lineart_keyframes`` (whitebox) or an explicit still
+    keyframe/action declaration before anything is requested. Missing block means
+    no previsualization request.
     """
     path = Path(root) / "task" / "art-direction.json"
     if not path.is_file():
-        return "required"
+        return "none"
     doc = read_json(path)
     if not isinstance(doc, dict):
         raise ValueError("art-direction.json must be a JSON object")
     pv = doc.get("previsualization")
     if pv is None:
-        return "required"
+        return "none"
     if not isinstance(pv, dict):
         raise ValueError("art-direction.previsualization must be an object")
-    policy = pv.get("policy")
+    policy = pv.get("policy", "none")
     if not isinstance(policy, str) or policy not in DANCE_PREVIEW_POLICIES:
         raise ValueError(f"invalid art-direction.previsualization.policy: {policy!r}; "
                          f"expected {', '.join(DANCE_PREVIEW_POLICIES)}")
@@ -3259,6 +3381,9 @@ def dance_preview_policy(root):
         raise ValueError("art-direction.previsualization.pose_reference_shots must be a list of non-empty shot ids")
     if len(set(pose)) != len(pose):
         raise ValueError("art-direction.previsualization.pose_reference_shots contains duplicates")
+    if policy == "none" and (shots or pose):
+        raise ValueError("art-direction.previsualization.policy 'none' cannot declare keyframe_shots "
+                         "or pose_reference_shots")
     unknown = [x for x in pose if x not in shots]
     if unknown:
         raise ValueError("art-direction.previsualization.pose_reference_shots must be a subset of keyframe_shots; "
@@ -3288,19 +3413,44 @@ def dance_pose_reference_shots(root):
     return list((pv or {}).get("pose_reference_shots") or []) if isinstance(pv, dict) else []
 
 
-def preview_enforced(root, route):
-    """Whether the visual-storyboard receipt is a build/generate gate for this route.
+def _has_required_action_previs(node):
+    if isinstance(node, dict):
+        ap = node.get("action_previsualization")
+        if isinstance(ap, dict) and ap.get("status") == "required" and ap.get("moments"):
+            return True
+        return any(_has_required_action_previs(v) for v in node.values())
+    if isinstance(node, list):
+        return any(_has_required_action_previs(v) for v in node)
+    return False
 
-    Both drama and dance require a visual storyboard covering every planned
-    shot/declared visual state before build or generation. H3 reference usage
-    is a separate decision in ``previsualization.keyframe_shots`` after approval.
+
+def preview_enforced(root, route):
+    """Whether a preview receipt is gated: only explicit visual keyframe/action needs.
+
+    Text-only direction is complete without images. A project is gated only when
+    the director explicitly selected ``lineart_keyframes``, still ``keyframe_shots``
+    or required ``action_previsualization`` moments.
     """
-    if route == "drama":
-        return True
-    if route != "dance":
+    root = Path(root)
+    if route not in ("drama", "dance"):
         return False
-    dance_preview_policy(root)  # validate declarations even when art-direction.json exists
-    return True
+    if route == "dance":
+        dance_preview_policy(root)
+        keyframes = dance_keyframe_shots(root)
+    else:
+        keyframes = []
+    specs = lineart_keyframe_specs(root, {"mode": route})
+    if specs or keyframes:
+        return True
+    plan_path = _director_plan_path(root, {"mode": route})
+    if plan_path.is_file():
+        try:
+            doc = read_json(plan_path)
+        except (OSError, ValueError):
+            return False
+        if _has_required_action_previs(doc):
+            return True
+    return False
 
 
 def approved_errors(root):
@@ -3308,9 +3458,9 @@ def approved_errors(root):
     path = root / APPROVED_PATH
     if not path.is_file():
         return [{"code": "E_STORYBOARD_PREVIEW_MISSING",
-                 "reason": "缺 task/storyboard-preview.json。image --project P preview --source auto "
-                           "列出缺稿镜头；普通分镜登记专业线稿后加 --execute 拼版。"
-                           "显式动作时刻/真实关键帧另走 --source still。"}]
+                 "reason": "声明的 lineart_keyframes / keyframe_shots / 动作预演需要 task/storyboard-preview.json；"
+                           "先按显式关键帧登记资产再运行 image --project P preview --source auto。"
+                           "没有显式关键帧时不要求任何图片。"}]
     if not path.resolve().is_relative_to(root):
         return [{"code": "E_STORYBOARD_PREVIEW_INVALID", "reason": "storyboard receipt escapes project"}]
     try:
@@ -4237,7 +4387,7 @@ MACHINE_CHECKS = (
     "manifest", "coverage", "content_fingerprint", "pages",
     "dependencies", "runtime_preview", "keyframe_bindings",
 )
-LINEART_MACHINE_CHECKS = MACHINE_CHECKS + ("lineart_assets", "lineart_coverage")
+LINEART_MACHINE_CHECKS = MACHINE_CHECKS + ("lineart_assets", "lineart_keyframes")
 
 
 def _atomic_write_json(path, doc):
@@ -4376,12 +4526,11 @@ def _release_idle_preview(base):
 
 
 def lineart_stage(root, project=None, *, execute=False, per_page=9):
-    """Compose registered professional storyboard lineart into the formal preview receipt.
+    """Compose a small set of explicitly selected whitebox lineart keyframes.
 
-    This is layer 1 of the three-layer storyboard system: every planned Shot uses its
-    registered ``storyboard_lineart`` asset as a camera/staging diagram. No Qwen/ComfyUI
-    still is generated for plain storyboard review. ``execute`` only composes pages and
-    auto-registers machine checks; it never waits for a human click.
+    No image is required by default. Only director-selected ``lineart_keyframes``
+    entries can request lineart; ordinary shots are handled by text direction and
+    H3. ``execute`` only composes pages and auto-registers machine checks.
     """
     root = Path(root).resolve()
     if project is None:
@@ -4390,12 +4539,19 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
         raise ValueError(f"--per-page must be 1..{MAX_ACTION_PANELS}")
     rows, missing = _lineart_plan_rows(root, project)
     if not rows and not missing:
-        raise ValueError("No planned storyboard shots; complete the director plan first")
+        return {
+            "source": "none", "shot_count": 0, "keyframe_count": 0, "stills": 0,
+            "generated": False, "action": "NO_LINEART_SELECTED",
+            "note": "No lineart keyframes were explicitly selected. The text director plan is "
+                    "authoritative; do not generate images to prove visual planning.",
+        }
     summary = {
         "source": LINEART_ASSET_KIND,
         "shot_count": len(rows) + len(missing),
+        "keyframe_count": len(rows) + len(missing),
         "stills": 0,
-        "lineart": [{"key": _key(r["job"], r["shot"], r["moment"]), "shot_id": r["shot_id"],
+        "lineart": [{"key": r.get("key") or _key(r["job"], r["shot"], r["moment"]),
+                     "keyframe_id": r.get("keyframe_id"), "shot_id": r["shot_id"],
                      "asset_id": r["asset_id"], "file": r["image"], "sha256": r["sha256"],
                      "width": r.get("width"), "height": r.get("height")} for r in rows],
     }
@@ -4408,14 +4564,15 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
             summary["shot_returns"] = targets["shot_returns"]
     if missing:
         return dict(summary, action="REPAIR_LINEART", generated=False, missing=missing,
-                    note="Generate or register the missing storyboard_lineart assets "
-                         "(LINEART-<shot_id>) before building the lineart storyboard.")
+                    note="Register the missing selected whitebox lineart keyframes "
+                         "(LINEART-<keyframe_id>) before composing the keyframe board.")
     if not execute:
         return dict(summary, action="READY_LINEART", generated=False,
-                    note="Lineart coverage is complete; run preview --source lineart --execute "
+                    note="Selected lineart keyframes are ready; run preview --source lineart --execute "
                          "to compose pages, register the receipt and build the canvas.")
     signature = ["storyboard_lineart", int(per_page), _plan_stamp(root),
-                 [(r["job"], r["shot"], r["asset_id"], r["sha256"], r["content_fingerprint"]) for r in rows]]
+                 [(r["key"], r["job"], r["shot"], r["asset_id"], r["sha256"],
+                   r["content_fingerprint"]) for r in rows]]
     identity = hashlib.sha256(json.dumps(signature, sort_keys=True).encode("utf-8")).hexdigest()[:20]
     home = root / "previews" / "storyboard" / "lineart"
     target = home / ("board-" + identity)
@@ -4444,7 +4601,7 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
             pages.append({
                 "file": page_file.relative_to(root).as_posix(),
                 "sha256": sha(page_file),
-                "shots": [_key(r["job"], r["shot"], r["moment"]) for r in chunk],
+                "shots": [r.get("key") or _key(r["job"], r["shot"], r["moment"]) for r in chunk],
             })
         manifest = {
             "schema_version": "storyboard-preview/v2",
@@ -4489,11 +4646,10 @@ def preview_stage(root, project=None, *, execute=False, selections=None, count=N
     ``moment``: None/"auto" plans each still's moment from declared runtime_refs
     dependencies (default hero; source Job entry/exit where a later Job consumes it).
     ``source``: "still" keeps the on-demand real still/keyframe preview flow; "lineart"
-    composes registered professional storyboard lineart into the formal preview receipt
-    without generating any Qwen/ComfyUI still. "auto" requests missing drawings;
-    action moments and keyframes require an explicit still request.
-    Unattended: no human confirmation is required. The returned receipt is
-    viewable immediately in the canvas and remains valid for generation.
+    composes only director-selected whitebox lineart keyframes and never generates
+    images. "auto" defaults to no image work: selected lineart keyframes are composed
+    when all are registered; explicit still/action declarations return REQUIRE_STILL;
+    otherwise returns NO_IMAGES_REQUIRED. No human confirmation is required.
     """
     root = Path(root).resolve()
     if project is None:
@@ -4501,16 +4657,34 @@ def preview_stage(root, project=None, *, execute=False, selections=None, count=N
     source = source or "auto"
     if source not in ("auto", "lineart", "still"):
         raise ValueError("--source must be auto, lineart or still")
-    if source != "still":
-        # Never infer permission to render from missing assets or a stale preview.
+    if source == "lineart":
+        return lineart_stage(root, project, execute=execute, per_page=per_page)
+    if source == "auto":
+        # Explicit lineart keyframes are the only lineart entry point.
+        if lineart_keyframe_specs(root, project):
+            return lineart_stage(root, project, execute=execute, per_page=per_page)
+        # Explicit still keyframes or action moments require the authorized real still flow.
         keyframes = dance_keyframe_shots(root) if project.get("mode") == "dance" else []
         moments = [m["id"] for scene in project.get("scenes") or [] for m in action_moments(scene)]
         if keyframes or moments:
             return {"action": "REQUIRE_STILL", "source": "image_still", "generated": False,
                     "stills": 0, "action_moments": moments, "keyframe_shots": keyframes,
                     "note": "Declared action moments/keyframes need preview --source still; "
-                            "lineart cannot replace them. No images requested."}
-        return lineart_stage(root, project, execute=execute, per_page=per_page)
+                            "no image is generated automatically."}
+        return {"action": "NO_IMAGES_REQUIRED", "source": "none", "generated": False,
+                "stills": 0, "shot_count": 0,
+                "note": "No explicit lineart keyframes, still keyframes or action moments declared. "
+                        "Text director plan is authoritative; do not generate images."}
+    if source == "still":
+        return _preview_stage_still(
+            root, project, execute=execute, selections=selections, count=count, per_page=per_page,
+            max_new=max_new, release_idle=release_idle, workers=workers, seed=seed,
+            continuity_board=continuity_board, moment=moment, invalidate=invalidate)
+
+
+def _preview_stage_still(root, project, *, execute=False, selections=None, count=None, per_page=9,
+                         max_new=None, release_idle=False, workers=1,
+                         seed=336, continuity_board=False, moment=None, invalidate=None):
     if count is not None and not 1 <= count <= 8:
         raise ValueError("--count must be 1..8")
     if max_new is not None and max_new < 0:
@@ -4698,7 +4872,7 @@ def main(argv=None):
     stage = sub.add_parser("preview", help="准备全部预演包；默认自动优先专业分镜线稿，--execute 自动拼版、机器检查并登记（无需人工确认）")
     stage.add_argument("--execute", action="store_true", help="按任务授权执行本机预演、自动拼版与自动登记，无需等待额外人工确认")
     stage.add_argument("--source", choices=("auto", "lineart", "still"), default="auto",
-                       help="auto/lineart: 普通分镜只用专业线稿，缺稿返回 REPAIR_LINEART；still: 显式请求真实静帧/动作预演")
+                       help="auto: 默认不生图（只处理显式选中的关键帧）；lineart: 仅显式 lineart_keyframes；still: 显式请求真实静帧/动作预演")
     stage.add_argument("--seed", type=int, default=336)
     stage.add_argument("--moment", choices=("auto", "entry", "hero", "exit"), default="auto",
                        help="auto (default): derive per-still moments from runtime_refs dependencies; "
