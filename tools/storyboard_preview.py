@@ -11,6 +11,7 @@ import argparse
 import copy
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -1400,6 +1401,122 @@ def expected_items(project, root=None, moment_plan=None, default_moment=None, si
     return rows
 
 
+_LINEART_TIMECODE = re.compile(r"^(?:(\d{1,2}):)?(\d{1,2}):(\d{2}(?:\.\d{1,3})?)$")
+_LINEART_TIME_TOL = 1e-6
+
+
+def _lineart_shot_span(start, end):
+    """Positive finite duration for a start/end pair, else None."""
+    if isinstance(start, bool) or isinstance(end, bool):
+        return None
+    try:
+        a, b = float(start), float(end)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(a) and math.isfinite(b)) or b <= a:
+        return None
+    return round(b - a, 6)
+
+
+def _lineart_shot_ranges(doc):
+    """Shot id -> shot-local duration in seconds, derived from the director plan.
+
+    Dance storyboards carry segment-clock ``start``/``end`` on each Shot; its
+    shot-local range is 0..(end-start). Drama Shots carry ``duration_estimate``;
+    a single-shot Job's ``scene_time_range`` is a fallback. No guessed timing.
+    """
+    ranges = {}
+    if isinstance(doc.get("segments"), list):
+        for seg in doc.get("segments") or []:
+            if not isinstance(seg, dict):
+                continue
+            for shot in seg.get("shots") or []:
+                if not isinstance(shot, dict):
+                    continue
+                sid = str(shot.get("id") or shot.get("shot_id") or "").strip()
+                span = _lineart_shot_span(shot.get("start"), shot.get("end"))
+                if sid and span:
+                    ranges[sid] = span
+    if not ranges and isinstance(doc.get("scenes"), list):
+        single_job_spans = {}
+        for scene in doc.get("scenes") or []:
+            if not isinstance(scene, dict):
+                continue
+            for job in scene.get("jobs") or []:
+                if not isinstance(job, dict):
+                    continue
+                refs = job.get("shot_refs") or ([job.get("shot_id")] if job.get("shot_id") else [])
+                refs = [str(x).strip() for x in refs if isinstance(x, str) and x.strip()]
+                tr = job.get("scene_time_range")
+                span = None
+                if isinstance(tr, (list, tuple)) and len(tr) == 2:
+                    span = _lineart_shot_span(tr[0], tr[1])
+                elif isinstance(tr, dict):
+                    span = _lineart_shot_span(tr.get("start"), tr.get("end"))
+                if span and len(refs) == 1:
+                    single_job_spans.setdefault(refs[0], span)
+            for shot in scene.get("shots") or []:
+                if not isinstance(shot, dict):
+                    continue
+                sid = str(shot.get("shot_id") or shot.get("id") or "").strip()
+                if not sid:
+                    continue
+                span = _lineart_shot_span(shot.get("start"), shot.get("end"))
+                if not span and isinstance(shot.get("duration_estimate"), dict):
+                    de = shot["duration_estimate"]
+                    for key in ("target", "max", "min"):
+                        value = de.get(key)
+                        if isinstance(value, (int, float)) and not isinstance(value, bool):
+                            try:
+                                value_f = float(value)
+                            except (TypeError, ValueError):
+                                continue
+                            if math.isfinite(value_f) and value_f > 0:
+                                span = round(value_f, 6)
+                                break
+                if not span:
+                    span = single_job_spans.get(sid)
+                if span:
+                    ranges[sid] = span
+    return ranges
+
+
+def _lineart_time_seconds(value, where):
+    """Normalize a selected keyframe time_position to shot-local seconds.
+
+    Accepted forms: non-negative finite number (seconds from Shot start) or
+    timecode ``MM:SS[.mmm]`` / ``HH:MM:SS[.mmm]``. This is an image annotation
+    time, not an H3 exact temporal control claim.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"{where}.time_position must be seconds or a timecode string")
+    if isinstance(value, (int, float)):
+        seconds = float(value)
+        if not math.isfinite(seconds) or seconds < 0:
+            raise ValueError(f"{where}.time_position must be a finite non-negative number")
+        return round(seconds, 6)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{where}.time_position must be seconds or a timecode string")
+    text = value.strip()
+    match = _LINEART_TIMECODE.fullmatch(text)
+    if not match:
+        raise ValueError(f"{where}.time_position timecode must be MM:SS.mmm or HH:MM:SS.mmm, got {text!r}")
+    hours, minutes, sec_text = match.groups()
+    sec = float(sec_text)
+    if sec >= 60 or (hours is not None and int(minutes) >= 60):
+        raise ValueError(f"{where}.time_position has out-of-range minutes/seconds: {text!r}")
+    seconds = (int(hours) * 3600 if hours is not None else 0) + int(minutes) * 60 + sec
+    return round(seconds, 6)
+
+
+def _lineart_time_phase(seconds, duration):
+    if seconds <= _LINEART_TIME_TOL:
+        return "entry"
+    if duration - seconds <= _LINEART_TIME_TOL:
+        return "exit"
+    return "mid"
+
+
 def _director_plan_path(root, project=None):
     """The director plan that owns explicit lineart keyframe selection."""
     root = Path(root)
@@ -1432,6 +1549,7 @@ def lineart_keyframe_specs(root, project=None):
         return []
     if not isinstance(raw, list):
         raise ValueError("lineart_keyframes must be an array")
+    ranges = _lineart_shot_ranges(doc)
     specs, seen = [], set()
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
@@ -1449,17 +1567,26 @@ def lineart_keyframe_specs(root, project=None):
         for field in ("shot_id", "purpose", "subject", "scene"):
             if not isinstance(item.get(field), str) or not item[field].strip():
                 raise ValueError(f"lineart_keyframes[{index}].{field} must be a non-empty string")
-        pos = item.get("time_position")
-        if isinstance(pos, bool) or not isinstance(pos, (int, float, str)):
-            raise ValueError(f"lineart_keyframes[{index}].time_position must be seconds or a timecode string")
-        if isinstance(pos, (int, float)) and pos < 0:
-            raise ValueError(f"lineart_keyframes[{index}].time_position must be non-negative")
-        if isinstance(pos, str) and not pos.strip():
-            raise ValueError(f"lineart_keyframes[{index}].time_position must not be empty")
+        if len(item["purpose"].strip()) < 4:
+            raise ValueError(f"lineart_keyframes[{index}].purpose must state the concrete visual control "
+                             "problem this keyframe solves")
+        shot_id = item["shot_id"].strip()
+        seconds = _lineart_time_seconds(item.get("time_position"), f"lineart_keyframes[{index}]")
+        duration = ranges.get(shot_id)
+        if duration is None:
+            raise ValueError(f"lineart_keyframes[{index}].time_position cannot be validated: "
+                             f"shot {shot_id!r} has no timed range in the director plan")
+        if seconds > duration + _LINEART_TIME_TOL:
+            raise ValueError(f"lineart_keyframes[{index}].time_position={seconds:g}s is outside "
+                             f"shot {shot_id!r} range 0..{duration:g}s")
         specs.append({
             "id": kid,
-            "shot_id": item["shot_id"].strip(),
-            "time_position": pos,
+            "shot_id": shot_id,
+            "time_position": item["time_position"],
+            "time_position_seconds": seconds,
+            "time_position_label": f"{seconds:.3f}",
+            "moment": _lineart_time_phase(seconds, duration),
+            "shot_duration": duration,
             "purpose": item["purpose"].strip(),
             "subject": item["subject"].strip(),
             "scene": item["scene"].strip(),
@@ -1492,13 +1619,17 @@ def lineart_preview_items(root, project):
                          "key": f"unknown-lineart-{safe_id(spec['id'])}",
                          "base_key": f"unknown-lineart-{safe_id(spec['id'])}",
                          "action_moment": None, "keyframe_id": spec["id"],
-                         "shot_id": spec["shot_id"]})
+                         "shot_id": spec["shot_id"], "time_position": spec["time_position"],
+                         "time_position_seconds": spec["time_position_seconds"],
+                         "shot_duration": spec["shot_duration"]})
             continue
         base = _key(item["job"], item["shot"])
-        rows.append({"job": item["job"], "shot": int(item["shot"]), "moment": "entry",
+        rows.append({"job": item["job"], "shot": int(item["shot"]), "moment": spec["moment"],
                      "key": f"{base}-lk-{safe_id(spec['id'])}", "base_key": base,
                      "action_moment": None, "keyframe_id": spec["id"],
-                     "shot_id": spec["shot_id"]})
+                     "shot_id": spec["shot_id"], "time_position": spec["time_position"],
+                     "time_position_seconds": spec["time_position_seconds"],
+                     "shot_duration": spec["shot_duration"]})
     return rows
 
 
@@ -1643,13 +1774,18 @@ def _lineart_plan_rows(root, project):
             continue
         # Lineart follows the director plan, not H3 prompt wording: plan_only=True keeps the
         # source of truth on shot design, so text-only prompt edits do not invalidate lineart.
-        fp = content_fingerprint(root, project, scene, int(item["shot"]), "entry", plan_only=True)
+        # Bind the exact selected keyframe id/time too, so moving a keyframe within the same
+        # Shot invalidates the old drawing instead of silently reusing it.
+        fp_moment = f"keyframe:{kid}@{spec['time_position_seconds']:.3f}"
+        fp = content_fingerprint(root, project, scene, int(item["shot"]), fp_moment, plan_only=True)
         base = _key(item["job"], item["shot"])
         rows.append({
-            "job": item["job"], "shot": int(item["shot"]), "moment": "entry",
+            "job": item["job"], "shot": int(item["shot"]), "moment": spec["moment"],
             "key": f"{base}-lk-{safe_id(kid)}", "base_key": base, "action_moment": None,
             "asset_kind": LINEART_ASSET_KIND, "asset_id": asset_id, "keyframe_id": kid,
             "shot_id": spec["shot_id"], "time_position": spec["time_position"],
+            "time_position_seconds": spec["time_position_seconds"],
+            "shot_duration": spec["shot_duration"],
             "purpose": spec["purpose"], "subject": spec["subject"], "keyframe_scene": spec["scene"],
             "image": str(Path(asset["path"]).as_posix()), "sha256": digest,
             "content_fingerprint": fp,
@@ -3167,8 +3303,8 @@ def validate_manifest(root, doc, project=None, require_review=False):
         if lineart_manifest:
             if item.get("asset_kind") != LINEART_ASSET_KIND:
                 add("E_STORYBOARD_LINEART_ASSET", f"{key}: not a storyboard_lineart row")
-            if item.get("moment") not in (None, "entry", "hero", "exit"):
-                add("E_STORYBOARD_LINEART_ASSET", f"{key}: lineart covers shot-level framing only")
+            if item.get("moment") not in (None, "entry", "mid", "exit"):
+                add("E_STORYBOARD_LINEART_ASSET", f"{key}: lineart moment must be entry/mid/exit")
         for sub in item.get("runtime_preview_substitutions") or []:
             if lineart_manifest:
                 add("E_STORYBOARD_LINEART_INVALID", f"{key}: lineart preview cannot carry runtime stand-ins")
@@ -3205,11 +3341,30 @@ def validate_manifest(root, doc, project=None, require_review=False):
                         add("E_STORYBOARD_LINEART_BINDING",
                             f"{key}: lineart asset must be LINEART-{keyframe_id}, got {item.get('asset_id')!r}")
                     exp = next((r for r in expected_all if r.get("key") == key), {})
-                    if exp and (str(item.get("keyframe_id") or "") != str(exp.get("keyframe_id") or "")
-                                or str(item.get("shot_id") or "") != str(exp.get("shot_id") or "")):
-                        add("E_STORYBOARD_LINEART_BINDING",
-                            f"{key}: lineart row does not match a declared lineart_keyframes entry")
+                    if exp:
+                        bad = (str(item.get("keyframe_id") or "") != str(exp.get("keyframe_id") or "")
+                               or str(item.get("shot_id") or "") != str(exp.get("shot_id") or ""))
+                        try:
+                            item_t = float(item.get("time_position_seconds"))
+                            exp_t = float(exp.get("time_position_seconds"))
+                            if abs(item_t - exp_t) > _LINEART_TIME_TOL:
+                                bad = True
+                        except (TypeError, ValueError):
+                            bad = True
+                        if str(item.get("moment") or "") != str(exp.get("moment") or ""):
+                            bad = True
+                        if bad:
+                            add("E_STORYBOARD_LINEART_BINDING",
+                                f"{key}: lineart row does not match the declared lineart_keyframes entry "
+                                "(keyframe_id/shot_id/time_position/moment)")
                 moment = item.get("moment") or "entry"
+                if lineart_manifest:
+                    try:
+                        t = float(item.get("time_position_seconds"))
+                    except (TypeError, ValueError):
+                        t = None
+                    moment = (f"keyframe:{item.get('keyframe_id') or ''}@{t:.3f}"
+                              if t is not None else moment)
                 try:
                     current_fp = content_fingerprint(
                         root, project, scene, shot_no, moment,
@@ -4552,6 +4707,9 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
         "stills": 0,
         "lineart": [{"key": r.get("key") or _key(r["job"], r["shot"], r["moment"]),
                      "keyframe_id": r.get("keyframe_id"), "shot_id": r["shot_id"],
+                     "time_position": r.get("time_position"),
+                     "time_position_seconds": r.get("time_position_seconds"),
+                     "shot_duration": r.get("shot_duration"), "moment": r.get("moment"),
                      "asset_id": r["asset_id"], "file": r["image"], "sha256": r["sha256"],
                      "width": r.get("width"), "height": r.get("height")} for r in rows],
     }
@@ -4635,6 +4793,139 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
                 receipt=str(root / APPROVED_PATH), board=str(target),
                 pages=[p["file"] for p in board.get("pages") or []],
                 canvas=str(canvas), canvas_status=(canvas_result or {}).get("status"))
+
+
+def lineart_render(root, project=None, *, prompt_dir, authorized=False, engine=None,
+                   base=None, seed=336):
+    """Draw missing explicitly selected whitebox keyframes via the local engine only.
+
+    This is the only built-in executor for producing the declared lineart assets.
+    It refuses to call any engine without explicit ``authorized=True`` or when the
+    registered local backend is unavailable; it never falls back to cloud/remote
+    image generation. The director/AI writes one prompt file per selected keyframe
+    using skills/storyboard-lineart/references/prompt.md.
+    """
+    root = Path(root).resolve()
+    if project is None:
+        project = load_preview_project(root)
+    specs = lineart_keyframe_specs(root, project)
+    if not specs:
+        return {"action": "NO_LINEART_SELECTED", "generated": False, "count": 0,
+                "note": "No lineart_keyframes were explicitly selected; nothing to draw."}
+    rows, missing = _lineart_plan_rows(root, project)
+    missing_by_id = {str(m.get("keyframe_id")): m for m in missing}
+    selected_missing = []
+    blocked = []
+    for spec in specs:
+        miss = missing_by_id.get(spec["id"])
+        if miss is None:
+            continue  # already registered and current
+        reason = str(miss.get("reason") or "")
+        if reason.startswith("missing registered storyboard_lineart asset"):
+            selected_missing.append(spec)
+        else:
+            blocked.append({"keyframe_id": spec["id"], "shot_id": spec["shot_id"], "reason": reason})
+    if blocked:
+        return {"action": "REPAIR_LINEART", "generated": False, "missing": blocked,
+                "note": "Selected lineart asset exists but is stale/invalid/rework; resolve it before drawing."}
+    if not selected_missing:
+        return {"action": "READY_LINEART", "generated": False, "count": 0,
+                "note": "All selected lineart keyframes are already registered; no engine call made."}
+    pdir = Path(prompt_dir).expanduser()
+    if not pdir.is_absolute():
+        pdir = root / pdir
+    pdir = pdir.resolve()
+    selected_ids = [s["id"] for s in selected_missing]
+    prompt_files = {}
+    missing_prompts = []
+    for spec in selected_missing:
+        path = pdir / f"{spec['id']}.txt"
+        if not path.is_file() or not path.read_text(encoding="utf-8-sig").strip():
+            missing_prompts.append(path.name)
+        else:
+            prompt_files[spec["id"]] = path
+    if missing_prompts:
+        return {"action": "WRITE_LINEART_PROMPTS", "generated": False,
+                "prompt_dir": str(pdir), "selected_ids": selected_ids,
+                "missing_prompts": missing_prompts,
+                "note": "Write one whitebox prompt file per selected keyframe, then rerun with --authorized."}
+    if authorized is not True:
+        return {"action": "AWAIT_IMAGE_AUTHORIZATION", "generated": False,
+                "prompt_dir": str(pdir), "selected_ids": selected_ids,
+                "note": "Explicit user authorization is required (--authorized); stopped before any engine call."}
+    try:
+        backend = iea.require_authorized_local_image(project, authorized=True, requested=engine)
+    except (ValueError, OSError) as exc:
+        return {"action": "BLOCKED_LOCAL_IMAGE", "generated": False, "code": "E_IMAGE_LOCAL_ONLY",
+                "selected_ids": selected_ids, "reason": str(exc)[:300],
+                "note": "No registered ready local image engine; stopped. No cloud/remote fallback."}
+    ratio = str((project.get("output") or {}).get("aspect_ratio") or "16:9").split(" ", 1)[0]
+    if ratio not in RATIOS:
+        return {"action": "BLOCKED_LOCAL_IMAGE", "generated": False, "code": "E_LINEART_ASPECT",
+                "selected_ids": selected_ids, "reason": f"unsupported aspect ratio {ratio!r}"}
+    try:
+        import asset_manager
+    except ImportError as exc:
+        return {"action": "BLOCKED_LOCAL_IMAGE", "generated": False, "code": "E_ASSET_MANAGER",
+                "selected_ids": selected_ids, "reason": str(exc)[:200]}
+    home = root / "previews" / "storyboard" / "lineart-render"
+    if home.resolve().parent != (root / "previews" / "storyboard").resolve() and not home.resolve().is_relative_to(root):
+        return {"action": "BLOCKED_LOCAL_IMAGE", "generated": False, "code": "E_LINEART_PATH",
+                "reason": "lineart render directory escapes project"}
+    home.mkdir(parents=True, exist_ok=True)
+    if home.is_symlink():
+        return {"action": "BLOCKED_LOCAL_IMAGE", "generated": False, "code": "E_LINEART_PATH",
+                "reason": "lineart render directory is a symlink"}
+    generated, failed = [], None
+    for spec in selected_missing:
+        kid = spec["id"]
+        with tempfile.TemporaryDirectory(prefix=f"h3-lineart-{safe_id(kid)}-", dir=home) as tmp:
+            stage = Path(tmp)
+            prompt_file = prompt_files[kid]
+            try:
+                iea.render_preview(backend, prompt_file=prompt_file, out_dir=stage, references=[],
+                                   seed=int(seed), aspect_ratio=RATIOS[ratio],
+                                   workflow_out=stage / "image-workflow.api.json", base=base)
+                images = []
+                for p in sorted(stage.iterdir()):
+                    if p.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp") or not p.is_file():
+                        continue
+                    try:
+                        if p.stat().st_size <= 0 or min(image_size(p)) < MIN_PREVIEW_SIDE:
+                            continue
+                    except (OSError, ValueError):
+                        continue
+                    images.append(p)
+                if not images:
+                    raise ValueError(f"local engine produced no usable image for {kid}")
+                source = images[0]
+                imported = asset_manager.import_file(
+                    root, source, kind=LINEART_ASSET_KIND, asset_id=f"LINEART-{kid}",
+                    source_info={"type": "local_whitebox_lineart", "keyframe_id": kid,
+                                 "shot_id": spec["shot_id"],
+                                 "time_position": spec["time_position"],
+                                 "time_position_seconds": spec["time_position_seconds"],
+                                 "prompt_file": str(prompt_file),
+                                 "engine": backend.get("implementation_id")})
+                asset = imported["asset"]
+                if asset.get("asset_id") != f"LINEART-{kid}":
+                    raise ValueError(f"duplicate image content already registered as {asset.get('asset_id')!r}; "
+                                     f"cannot register it as LINEART-{kid}")
+                generated.append({"keyframe_id": kid, "shot_id": spec["shot_id"],
+                                  "asset_id": asset["asset_id"], "path": asset["path"],
+                                  "sha256": asset["sha256"],
+                                  "time_position": spec["time_position"],
+                                  "time_position_seconds": spec["time_position_seconds"]})
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                failed = {"keyframe_id": kid, "reason": str(exc)[:300]}
+                break
+    if failed:
+        return {"action": "REPAIR_LINEART", "generated": bool(generated), "generated_items": generated,
+                "failed": failed, "engine": backend.get("implementation_id"),
+                "note": "Local lineart render stopped on failure; no cloud/remote fallback."}
+    return {"action": "READY_LINEART", "generated": True, "generated_items": generated,
+            "engine": backend.get("implementation_id"), "prompt_dir": str(pdir),
+            "next": "image --project P preview --source lineart --execute"}
 
 
 def preview_stage(root, project=None, *, execute=False, selections=None, count=None, per_page=9,
@@ -4869,7 +5160,14 @@ def main(argv=None):
     app.add_argument("--reviewer", choices=("user", "ai"), required=True)
     app.add_argument("--ai-image-authorization", help="用户明确要求 AI 查看这些预演图片的原话及范围")
     app.add_argument("--notes", required=True, help="What was visually checked in the pure-image grid pages")
-    stage = sub.add_parser("preview", help="准备全部预演包；默认自动优先专业分镜线稿，--execute 自动拼版、机器检查并登记（无需人工确认）")
+    stage = sub.add_parser("preview", help="按显式关键帧/动作声明准备预演；无显式需求不生成图片；--execute 自动拼版、机器检查并登记（无需人工确认）")
+    lr = sub.add_parser("lineart-render", help="仅用已授权本地引擎绘制显式选中的缺失白盒关键帧；无授权或本地不可用直接停止")
+    lr.add_argument("--prompt-dir", default="previews/storyboard/lineart-prompts",
+                    help="Directory containing <keyframe_id>.txt whitebox prompts for selected lineart_keyframes")
+    lr.add_argument("--authorized", action="store_true", help="用户已明确授权本次本地生图；缺少则停止且不调用引擎")
+    lr.add_argument("--image-engine", default=None, help="Registered local image backend (defaults to project declaration, then qwen)")
+    lr.add_argument("--base", default=None, help="Optional local backend service endpoint; remote URLs are rejected")
+    lr.add_argument("--seed", type=int, default=336)
     stage.add_argument("--execute", action="store_true", help="按任务授权执行本机预演、自动拼版与自动登记，无需等待额外人工确认")
     stage.add_argument("--source", choices=("auto", "lineart", "still"), default="auto",
                        help="auto: 默认不生图（只处理显式选中的关键帧）；lineart: 仅显式 lineart_keyframes；still: 显式请求真实静帧/动作预演")
@@ -4911,6 +5209,17 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False))
         return 2 if result["action"] in ("CHECK_IMAGE_BUDGET", "REPAIR_EXECUTION_INPUTS",
                                          "REPAIR_LINEART", "REQUIRE_STILL", "REPAIR_CANVAS") else 0
+    if a.command == "lineart-render":
+        try:
+            result = lineart_render(root, prompt_dir=a.prompt_dir, authorized=a.authorized,
+                                    engine=a.image_engine, base=a.base, seed=a.seed)
+        except (ValueError, KeyError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+            print(json.dumps({"action": "REPAIR_LINEART", "code": "E_IMAGE_LINEART",
+                              "project": str(root), "reason": str(exc)}, ensure_ascii=False))
+            return 2
+        print(json.dumps(result, ensure_ascii=False))
+        return 2 if result.get("action") in ("WRITE_LINEART_PROMPTS", "AWAIT_IMAGE_AUTHORIZATION",
+                                             "BLOCKED_LOCAL_IMAGE", "REPAIR_LINEART") else 0
     project = load_preview_project(root)
     if project.get("mode") not in ("dance", "drama", "motion_transfer", "galgame"):
         p.error("This preview recipe supports dance, drama, motion_transfer and galgame")

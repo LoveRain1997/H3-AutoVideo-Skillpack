@@ -120,7 +120,10 @@ class DirectorMapTests(unittest.TestCase):
         self.assertEqual(doc["summary"]["shots_verified"], 0)
         self.assertEqual(doc["summary"]["continuity_boundaries"], 1)
         codes = {i["code"] for i in doc["issues"]}
-        self.assertIn("E_MAP_PREVIEW_MISSING", codes)
+        # No explicit lineart_keyframes/keyframe_shots/action previsualization:
+        # plain text-directed shots neither require images nor report missing previews.
+        self.assertNotIn("E_MAP_PREVIEW_MISSING", codes)
+        self.assertNotIn("E_MAP_VISUAL_MISSING", codes)
         self.assertNotIn("E_CONTINUITY_LINK", codes)
 
     def test_task_reconcile_cli_writes_map(self):

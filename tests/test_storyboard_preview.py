@@ -1047,9 +1047,12 @@ class LineartStoryboardTests(unittest.TestCase):
         project = make_project(root)
         root.joinpath("task/drama").mkdir(parents=True, exist_ok=True)
         plan = {"scenes": [
-            {"scene_id": "S01", "shots": [{"shot_id": "SC01-SH01"}, {"shot_id": "SC01-SH02"}],
+            {"scene_id": "S01", "shots": [
+                {"shot_id": "SC01-SH01", "duration_estimate": {"target": 3.0}},
+                {"shot_id": "SC01-SH02", "duration_estimate": {"target": 3.0}}],
              "jobs": [{"job_id": "S01", "shot_refs": ["SC01-SH01", "SC01-SH02"]}]},
-            {"scene_id": "S02", "shots": [{"shot_id": "SC01-SH03"}],
+            {"scene_id": "S02", "shots": [
+                {"shot_id": "SC01-SH03", "duration_estimate": {"target": 3.0}}],
              "jobs": [{"job_id": "S02", "shot_refs": ["SC01-SH03"]}]},
         ]}
         if selected:
@@ -1262,6 +1265,99 @@ class LineartStoryboardTests(unittest.TestCase):
             # Wrong shot binding is a machine error, not an approval.
             receipt["shots"][0]["asset_id"] = "LINEART-SC01-SH02"
             self.assertIn("E_STORYBOARD_LINEART_BINDING", [i["code"] for i in sp.validate_manifest(root, receipt)])
+
+    def test_keyframe_time_position_is_shot_local_and_preserves_phase(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            plan_path = root / "task/drama/drama-plan.json"
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["lineart_keyframes"][0]["time_position"] = 0      # entry
+            plan["lineart_keyframes"][1]["time_position"] = "00:01.800"  # mid timecode
+            plan["lineart_keyframes"][2]["time_position"] = 3.0    # exit
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            specs = sp.lineart_keyframe_specs(root, project)
+            self.assertEqual([s["moment"] for s in specs], ["entry", "mid", "exit"])
+            self.assertEqual([s["time_position_seconds"] for s in specs], [0.0, 1.8, 3.0])
+            self.assertEqual([s["shot_duration"] for s in specs], [3.0, 3.0, 3.0])
+            with mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("no image model")):
+                done = sp.preview_stage(root, project, execute=True, source="lineart")
+            self.assertEqual(done["action"], "READY")
+            receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
+            self.assertEqual([s["moment"] for s in receipt["shots"]], ["entry", "mid", "exit"])
+            self.assertEqual([s["time_position_seconds"] for s in receipt["shots"]], [0.0, 1.8, 3.0])
+            self.assertEqual(sp.approved_errors(root), [])
+
+            plan["lineart_keyframes"][1]["time_position"] = 3.5
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "outside shot"):
+                sp.lineart_keyframe_specs(root, project)
+            plan["lineart_keyframes"][1]["time_position"] = 1.8
+            plan["lineart_keyframes"][0]["purpose"] = "好"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "concrete visual control"):
+                sp.lineart_keyframe_specs(root, project)
+
+            # A moved keyframe time is rejected against the old receipt and invalidates it.
+            plan["lineart_keyframes"][0]["purpose"] = "space and blocking study"
+            plan["lineart_keyframes"][0]["time_position"] = 0.5
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            codes = [i["code"] for i in sp.validate_manifest(root, receipt)]
+            self.assertIn("E_STORYBOARD_LINEART_BINDING", codes)
+            self.assertIn("E_STORYBOARD_PREVIEW_STALE", codes)
+
+    def test_lineart_render_requires_authorization_and_local_backend(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            manifest = json.loads((root / "assets/manifest.json").read_text(encoding="utf-8"))
+            manifest["assets"] = []
+            (root / "assets/manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("must not render")):
+                first = sp.lineart_render(root, project, prompt_dir="previews/storyboard/lineart-prompts")
+                self.assertEqual(first["action"], "WRITE_LINEART_PROMPTS")
+                self.assertEqual(sorted(first["missing_prompts"]),
+                                 ["KF01.txt", "KF02.txt", "KF03.txt"])
+                prompts = root / "previews/storyboard/lineart-prompts"
+                prompts.mkdir(parents=True)
+                for kid in ("KF01", "KF02", "KF03"):
+                    (prompts / f"{kid}.txt").write_text("whitebox prompt", encoding="utf-8")
+                denied = sp.lineart_render(root, project, prompt_dir="previews/storyboard/lineart-prompts")
+                self.assertEqual(denied["action"], "AWAIT_IMAGE_AUTHORIZATION")
+                self.assertFalse(denied["generated"])
+                with mock.patch.object(sp.iea, "resolve_backend", side_effect=ValueError("no local backend")):
+                    blocked = sp.lineart_render(root, project,
+                                                prompt_dir="previews/storyboard/lineart-prompts",
+                                                authorized=True)
+                self.assertEqual(blocked["action"], "BLOCKED_LOCAL_IMAGE")
+                self.assertEqual(blocked["code"], "E_IMAGE_LOCAL_ONLY")
+                self.assertFalse(blocked["generated"])
+            with self.assertRaisesRegex(ValueError, "E_IMAGE_AUTHORIZATION_REQUIRED"):
+                sp.iea.require_authorized_local_image(project, authorized=False)
+            with mock.patch.object(sp.iea, "resolve_backend", return_value={"implementation_id": "mock_local"}), \
+                    mock.patch.object(sp.iea, "require_authorized_local_image",
+                                      return_value={"implementation_id": "mock_local"}) as gate, \
+                    mock.patch.object(sp.iea, "render_preview") as render:
+                def fake_render(backend, *, out_dir, **kwargs):
+                    fake_render.calls += 1
+                    write_png(Path(out_dir) / "whitebox.png", 960, 540,
+                              (10 * fake_render.calls, 20, 30))
+                    return {"ok": True}
+                fake_render.calls = 0
+                render.side_effect = fake_render
+                done = sp.lineart_render(root, project,
+                                         prompt_dir="previews/storyboard/lineart-prompts",
+                                         authorized=True)
+            self.assertEqual(done["action"], "READY_LINEART")
+            self.assertTrue(done["generated"])
+            self.assertEqual(gate.call_count, 1)
+            self.assertEqual(render.call_count, 3)
+            self.assertEqual(sorted(i["asset_id"] for i in done["generated_items"]),
+                             ["LINEART-KF01", "LINEART-KF02", "LINEART-KF03"])
+            with mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("preview must not render")):
+                receipt = sp.preview_stage(root, project, execute=True, source="lineart")
+            self.assertEqual(receipt["action"], "READY")
+            self.assertEqual(sp.approved_errors(root), [])
 
 
 class MultiMomentPlanTests(unittest.TestCase):

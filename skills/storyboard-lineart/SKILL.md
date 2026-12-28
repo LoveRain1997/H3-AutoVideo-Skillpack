@@ -47,9 +47,9 @@ description: Produce on-demand cinematic whitebox storyboard keyframes (neutral 
 ```
 
 - `id` 只允许 `[A-Za-z0-9_-]{1,48}`；资产 id 固定为 `LINEART-<id>`，同一镜头可以有多个真正不同的关键帧。
-- `shot_id` 必须是计划里的真实镜头 id；`time_position` 用秒或时间码；不得脱离镜头写“通用服装展示”。
+- `shot_id` 必须是计划里的真实镜头 id；`time_position` 用所属 Shot 本地时间轴的秒数（0..Shot 时长）或时间码 `MM:SS[.mmm]` / `HH:MM:SS[.mmm]`，必须落在该 Shot 的有效范围内。它只作图片时间标注（`entry` / `mid` / `exit`），不承诺 H3 会在该时刻精确复现姿势或动作；不得脱离镜头写“通用服装展示”。`purpose` 必须是可验证的单一具体视觉控制问题（例如“锁住双人交叠手臂与三角站位，避免模型遮挡错位”），不能写“更好看/参考一下”这类空泛目的。
 - 没有 `lineart_keyframes`、空数组或字段省略 = 不需要线稿，运行 `preview --source auto` 返回 `NO_IMAGES_REQUIRED`，不报缺稿。
-- 需要线稿但条目缺字段、重复 id、引用不存在的镜头，直接视为设计错误，先修导演计划；不要私自生成。
+- 需要线稿但条目缺字段、重复 id、引用不存在的镜头、`time_position` 超出该 Shot 范围或 `purpose` 空泛，直接视为设计错误，先修导演计划；不要私自生成。
 
 ## 白盒视觉规范
 
@@ -82,10 +82,10 @@ description: Produce on-demand cinematic whitebox storyboard keyframes (neutral 
 
 1. 导演先完成全片音乐/剧情/表演/摄影/剪辑与 Shot Timeline 设计。
 2. 导演只挑出真正需要视觉锚点的时刻，把条目写进 `lineart_keyframes`；普通镜头不写条目。
-3. 按条目读取对应 Shot、时间点、人物、场景与设计目的，使用 [references/prompt.md](references/prompt.md) 与已获授权的本地引擎生成白盒关键帧；禁止调用宿主云端生图、远程生图 API、子代理绕过或本地不可用时的云端回退。
-4. 资产用 `h3av assets add P --file <白盒图> --kind storyboard_lineart --id LINEART-<id>` 登记；不得用 `LINEART-<shot_id>` 替代关键帧 id，除非该关键帧 id 恰好等于 shot_id。
+3. 按条目读取对应 Shot、时间点、人物、场景与设计目的，按 [references/prompt.md](references/prompt.md) 为每个选中条目写一份提示词到 `previews/storyboard/lineart-prompts/<keyframe_id>.txt`。
+4. 只有用户明确授权时，才运行 `h3av image --project P lineart-render --prompt-dir previews/storyboard/lineart-prompts --authorized`。它先强制解析并校验本地引擎；未授权返回 `AWAIT_IMAGE_AUTHORIZATION`，本地引擎不可用返回 `BLOCKED_LOCAL_IMAGE`，两种情况都直接停止且不调用任何图片模型。禁止调用宿主云端生图、远程生图 API、子代理绕过或本地不可用时的云端回退。执行成功后资产自动按关键帧 id 登记为 `LINEART-<id>`，无需手写 `assets add`（手写也必须保持同一 id 规则）。
 5. `h3av image --project P preview --source lineart --execute` 只校验已选关键帧、自动拼纯图总览、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布；不调用任何生图模型。
-6. 缺失的已选关键帧返回 `REPAIR_LINEART`，只补选中条目；普通未选镜头永远不算缺稿。
+6. 缺失的已选关键帧返回 `REPAIR_LINEART`，只补选中条目；普通未选镜头永远不算缺稿。回执保留真实 `time_position_seconds` 与 `entry/mid/exit` 时间标注，移动关键帧时间会令旧图失效并要求重做。
 7. 看片只作为反馈，不构成“必须人工点确认”；发现设计问题先改导演计划并只重做受影响关键帧。无意义图片直接删除，不用补图掩盖设计空洞。
 
 ## H3 输入：显式选择才绑定
@@ -108,6 +108,5 @@ description: Produce on-demand cinematic whitebox storyboard keyframes (neutral 
 
 ## 当前接入状态
 
-- `tools/storyboard_preview.py` 以 `lineart_keyframes` 为唯一线稿入口；默认 `--source auto` 在没有任何显式关键帧时返回 `NO_IMAGES_REQUIRED` / `NO_LINEART_SELECTED`，不要求图片、不调用生图。
-- 线稿回执为 `asset_kind: storyboard_lineart`、`source: director_plan`，逐条记录 `keyframe_id/shot_id/asset_id/image/sha256/time_position/content_fingerprint`；机器检查项为 `lineart_assets`、`lineart_keyframes`。
-- 线稿文件生成由当前会话在**显式选择且已获授权**后按本规范执行；工程侧只登记、校验、拼版和显式绑定。
+- `tools/storyboard_preview.py` 以 `lineart_keyframes` 为唯一线稿入口；默认 `--source auto` 在没有任何显式关键帧时返回 `NO_IMAGES_REQUIRED` / `NO_LINEART_SELECTED`，不要求图片、不调用生图。`lineart_render` 是内置的唯一线稿绘制执行入口，通过 `image_engine_adapter.require_authorized_local_image()` 把显式授权与本地引擎校验绑定在同一执行层；无授权或本地引擎不可用时在启动子进程前停止，不存在云端/远程回退。
+- 线稿回执为 `asset_kind: storyboard_lineart`、`source: director_plan`，逐条记录 `keyframe_id/shot_id/asset_id/image/sha256/time_position/time_position_seconds/shot_duration/moment/content_fingerprint`；机器检查项为 `lineart_assets`、`lineart_keyframes`，并核对关键帧 id、镜头、时间与 `entry/mid/exit` 标注。

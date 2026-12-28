@@ -110,6 +110,24 @@ def resolve_backend(project: dict | None = None, requested: str | None = None) -
             "provider": impl.get("provider"), "path": str(path), "adapter": adapter}
 
 
+def require_authorized_local_image(project: dict | None = None, *, authorized: bool,
+                                   requested: str | None = None) -> dict:
+    """Execution-layer gate: explicit authorization plus a verified local backend.
+
+    Every image-generation entry that is not already covered by an explicit
+    per-invocation CLI flag must call this first. There is no remote/cloud
+    fallback: missing authorization or an unavailable/unverified local engine
+    raises before any subprocess is started.
+    """
+    if authorized is not True:
+        raise ValueError("E_IMAGE_AUTHORIZATION_REQUIRED: local image generation requires "
+                         "explicit user authorization (--authorized); stopped before any engine call")
+    try:
+        return resolve_backend(project, requested)
+    except ValueError as exc:
+        raise ValueError(f"E_IMAGE_LOCAL_ONLY: {exc}") from exc
+
+
 def describe_reference_capabilities(spec: dict) -> dict:
     """Image inputs the resolved implementation accepts.
 

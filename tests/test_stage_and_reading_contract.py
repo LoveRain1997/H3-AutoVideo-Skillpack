@@ -395,7 +395,8 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertFalse((root / "previews").exists())
             # Only an explicit lineart_keyframes entry can request whitebox lineart.
             write_json(root / "task/drama/drama-plan.json", {
-                "scenes": [{"scene_id": "S01", "shots": [{"shot_id": "S01-SH01"}],
+                "scenes": [{"scene_id": "S01", "shots": [{"shot_id": "S01-SH01",
+                                                          "duration_estimate": {"target": 3.0}}],
                             "jobs": [{"job_id": "S01", "shot_refs": ["S01-SH01"]}]}],
                 "lineart_keyframes": [{"id": "WB01", "shot_id": "S01-SH01",
                                        "time_position": 0.5, "purpose": "blocking study",
@@ -435,7 +436,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(project_cli._storyboard_probe(root)["action"], "REQUIRE_STILL")
             # Explicit lineart_keyframes is the only lineart entry point.
             write_json(root / "task/storyboard.json", {
-                "segments": [{"id": "SEG01", "shots": [{"id": "SEG01-SH01"}]}],
+                "segments": [{"id": "SEG01", "shots": [{"id": "SEG01-SH01", "start": 0, "end": 4.0}]}],
                 "lineart_keyframes": [{"id": "WB01", "shot_id": "SEG01-SH01",
                                        "time_position": 0.5, "purpose": "blocking study",
                                        "subject": "neutral dancer proxy", "scene": "hall"}],

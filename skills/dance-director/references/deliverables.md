@@ -21,7 +21,7 @@
 
 ### 全片视觉分镜设计（`task/art-direction.json` 的 `previsualization`）
 
-全片视觉分镜是舞蹈 MV 的正式导演阶段，不再是可选生图模式。分镜静帧的职责是让导演先看见并确认每个计划镜头的构图、景别、表演、情绪与剪辑关系；**不要求固定镜头数或每段八镜**，一镜到底就设计 1 个镜头，对白/喜剧/蒙太奇按真实镜头数覆盖。
+导演视觉设计是舞蹈 MV 的正式必需阶段；图片预演不是必需阶段，默认关闭，不存在全 Shot 图片覆盖率。导演通过文字为每个计划镜头完成构图、景别、表演、情绪与剪辑关系设计；**不要求固定镜头数或每段八镜**，一镜到底就设计 1 个镜头，对白/喜剧/蒙太奇按真实镜头数覆盖。只有导演在 `task/storyboard.json` 根级 `lineart_keyframes` 中显式选中的白盒关键帧才生成线稿，普通 Shot 只需文字设计。
 
 - **导演自由选择预演表达方式，覆盖真正需要解决的视觉问题**：快速蒙太奇逐镜一张构图；连续舞句可在导演判断需要动作参考时用 `action_previsualization`（`status: "required"`）声明动作关键状态序列（同一 Shot 多个关键状态）；长镜头取起点、重要构图变化与结束状态；双人舞取空间调度与交互状态；情绪表演取表情与身体语言变化；特殊摄影取机位、透视与运动路径。不要为了凑数量给每个镜头机械生成同一种静帧。
 - 视觉预演按需口径：默认不要求线稿、静帧或 `task/storyboard-preview.json`。只有 `task/storyboard.json` 根级 `lineart_keyframes` 显式选中的白盒关键帧（资产 `LINEART-<keyframe_id>`；`preview --source lineart --execute` 只校验/拼版选中条目，机器检查含 `lineart_assets`/`lineart_keyframes`）或显式真实关键帧/动作预演才需要图片；普通 Shot 不缺稿、不按覆盖率考核。图片生成默认关闭，只走已授权本地引擎，禁止云端/远程/子代理绕过与自动回退。动作预演仍按 `action_previsualization` 三态（`required` 写 `reason`/`moments[]`/`delivery`；`not_required` 只写 `reason`；`unresolved` 阻断）；`keyframe_shots`/姿态参考走 `preview --source still --execute`。`preview`、`pack`、`approve` 不构成必须人工参与的串行流程，也没有强制弹窗或 `AWAIT_USER_REVIEW` 阻断。查看/筛选用 `h3av image --project P canvas`，局部返修按对应 source 的 `--invalidate KEY` 只重做受影响条目；画布只负责反馈，不替代机器检查，不查看时任务继续推进。
@@ -35,7 +35,7 @@
 - **Segment（`storyboard.segments[]`）** 是音乐段、音频切片与整段 Shot Timeline 的权威单元；默认整段只生成一个 Job，其 id 沿用 `SEGnn`，提示词为 `prompts/segNN.md`，旧工程无需改动。
 - 需要更精细的生成窗口时，在对应 Segment 内写可选 `jobs[]`。每个 Job 用 `id`（按顺序 `SEGnn-JMM`）与 `shots`（按时间轴顺序列出本段 shot id）把镜头连续分区覆盖全段；不规定每段或每 Job 的镜数。每个 Job 自动编译为一个 Scene、独立的 `prompts/segNN-jMM.md` 与按相对时间切好的音频切片，Job 内提示词重新使用 `[Shot 1..N]`；`seconds` 由首尾镜头推导。**设计层不设固定秒数上限或下限**：1 秒、3 秒、30 秒、60 秒或更长都可按内容/音乐/剪辑设计；Tela 超单窗由构建自动进入 `windowed_long_video`（构建期生成窗口计划与逐窗提示词），跨 Job / ComfyUI 超单窗走已接通的 Extend / AddGuide / 多 Job 拼接，AI 不手填底层窗口参数。
 - **舞句完整性优先于 Job 数量**：用 `dance_phrase_id` 标记完整舞句，优先一个连续 Job 承载整句，再在 Job 内安排摄影镜头。确需跨 Job 或跨 Segment 拆分同一舞句时，后一个 Job 必须声明真实连续性承接（`continuity_mode` / `entry_preparation` / `continued_from`），由 `entry_preparation` 校验实际状态输入；没有任何承接声明、必要执行条件不成立时 `dance_jobs` 才以 `DanceJobsError` 阻断。当前 Job 编译仍以 Segment 为上级边界，跨 Segment 的完整舞句优先让段界落在自然舞句交接处，并通过真实状态输入承接，不假装已支持跨段合并 Job。
-- `jobs[]` 多 Job 段落的 `action_previsualization`、`visual_dependencies`、`entry_preparation` 与 `generation_strategy` 写到具体 Job；`reference-map.per_segment` 的 scope 使用 Job id，或使用全片级素材。分镜静帧仍按 `task/storyboard.json` 的全局 shot id 全量覆盖，Job 划分不改变分镜预演口径。
+- `jobs[]` 多 Job 段落的 `action_previsualization`、`visual_dependencies`、`entry_preparation` 与 `generation_strategy` 写到具体 Job；`reference-map.per_segment` 的 scope 使用 Job id，或使用全片级素材。Job 划分不改变分镜预演口径：没有显式 `lineart_keyframes` / 真实关键帧 / 动作预演就不生成图片；需要图片时只按显式选中的关键帧及其所属 Shot 建项，不存在按全局 shot id 全量覆盖的要求。
 
 ### 镜头映射、连续性与旧段复用对账
 
