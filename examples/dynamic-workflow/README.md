@@ -23,4 +23,4 @@
 
 UI 版有 VHS_VideoCombine，但 API 导出把它丢了。处理方式：**在 ComfyUI 里补
 CreateVideo+SaveVideo 后重新 Export (API)，再重新分析**——不写 graph_patches
-期待 Runner 在执行时偷偷补图；`workflow-analysis.json` 中的补丁字段已移除。
+期待 Runner 在执行时偷偷补图。

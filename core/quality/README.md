@@ -60,7 +60,7 @@
 
 | 阶段 | 做什么 | 不做什么 |
 |---|---|---|
-| **创作** | 完整读 Skill 与知识、构思、设计、写母稿与提示词 | 不跑准入脚本，不等 `CONTEXT-READY` / `CONTRACT_PASS` |
+| **创作** | 完整读 Skill 与知识、构思、设计、写母稿与提示词 | 不跑准入脚本 |
 | **阶段门禁** | 统一入口 `python scripts/h3av.py check`（--stage design / prompts / preflight / final），BLOCKED 按每条 ERROR 的 Path/Reason/Action 修；`final` 要求审片 receipt（或用户明确 skip） | 合同层不判艺术；格式 PASS 不等于阶段 PASS；文本 PASS 不等于画面 PASS |
 | **执行** | 提交前 `runner/run_all.py --check` 查工作流、输入槽、文件、模型与硬件 | 不重写导演创作，不评价作品好坏 |
 

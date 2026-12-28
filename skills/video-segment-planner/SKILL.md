@@ -9,7 +9,7 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 
 - `cuts_manifest.json`（有音乐：audio-lyric-splitter 产出的段边界+节奏点+字位）
 - 无音乐：按动作链自然边界设计段落；**导演/规划层不设固定秒数上下限**（1 秒、3 秒、30 秒、60 秒或更长均可按创作需要），不按引擎秒数机械截断。执行层按锁定引擎自动选单窗、窗口化或跨 Job 拼接：ComfyUI 单窗 15 秒，更长走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela `single_pass` 651 帧（27.125s/24fps），更长自动进入同一 Job 的 `windowed_long_video`（工程防呆上限 600s）或 `tela_extend`。单窗上限只是执行能力，不是艺术拆分规则；约 5 秒只是质量参考，动作链必须做得完。
-- `dance-composition.json`（唯一权威编舞源；`choreography.json` 是只读导出，不再作为输入）/ `reference-map.json`
+- `dance-composition.json`（唯一权威编舞源）/ `reference-map.json`
 
 ## 段边界规则
 

@@ -255,8 +255,7 @@ def _cf_capabilities(graph: dict, workflow_label: str | None) -> dict:
             "不能拿普通参考图槽当关键帧锚定。",
         )
 
-    # 2) frame_reference_chain：显式 runtime_refs 截取上一段的一帧作为普通图片参考是允许的；
-    #    被禁用是「自动末帧链」（chain_last_frame / tail_frame_chain），不是显式截帧本身。
+    # 2) frame_reference_chain：显式 runtime_refs 截取上一段的一帧作为普通图片参考。
     ref = _hits(lambda k: bool(IMAGE_REF_PATTERN.search(k)))
     if ref:
         nid, cls, k, mode = ref[0]
@@ -265,8 +264,7 @@ def _cf_capabilities(graph: dict, workflow_label: str | None) -> dict:
             f"{cls}#{nid} 的 {k} 图片槽",
             [_ev(nid, cls, k, mode)],
             "只允许在 reference-map 里用 runtime_refs 显式声明 source_job / capture "
-            "（start、end 或 seconds）后截帧，并作为普通图片参考；"
-            "自动 chain_last_frame / tail_frame_chain 仍禁用。"
+            "（start、end 或 seconds）后截帧，并作为普通图片参考。"
             f"（{POLICY_DOC} §3）",
         )
     else:
@@ -408,17 +406,8 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
             "Tela ref_image_0 普通图片槽（runtime_refs 显式截帧）",
             [f"{ev_label}: 模板输入含 ref_image_0..N 普通参考槽"],
             "只允许 runtime_refs 显式截帧后作为普通图片参考；"
-            "不携带 latent，不保证姿态精确复现；自动末帧链仍禁用。"
+            "不携带 latent，不保证姿态精确复现。"
             f"（{POLICY_DOC} §3）",
-            level="template_slot",
-        )
-    elif "chain_last_frame" in ins:
-        frame_reference_chain = _cap(
-            True, False,
-            "Tela chain_last_frame 槽（旧自动末帧）",
-            [f"{ev_label}: 模板输入含 chain_last_frame"],
-            "chain_last_frame 是旧自动末帧链，已废弃；"
-            "新工程改用 runtime_refs 显式截帧 + ref_image_N 普通参考。",
             level="template_slot",
         )
     else:

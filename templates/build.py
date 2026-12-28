@@ -1893,7 +1893,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
             errs.append(f"{w}: video_ref 指向上一段产物（{ref}），但本段没有写 addguide: true。"
                         "普通连续性不接上一段视频：需要身体状态时用 reference-map.per_segment.runtime_refs "
                         "显式截 start/end/seconds 作普通参考图；"
-                        "只有 >15 秒同一不中断镜头才允许显式 AddGuide。旧 chain_last_frame / 尾帧续接字段需要迁移。")
+                        "只有 >15 秒同一不中断镜头才允许显式 AddGuide。未声明的旧续接字段需要迁移。")
         if sc.get("addguide") and not ref:
             errs.append(f"{w}: 写了 addguide: true 但没有 video_ref（要接哪一段的视频？）")
         if sc.get("addguide") and engine == "tela":
@@ -1942,7 +1942,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
         n_pics = len(files) + len(refs)
         vi = mp_eff.get("video_input")
         if isinstance(vi, dict) and vi.get("field") == "chain_last_frame":
-            errs.append(f"{w}: video_map.video_input 还是 chain_last_frame（自动末帧图片），该字段已废弃；"
+            errs.append(f"{w}: video_map.video_input 不能指向自动末帧图片槽；"
                         "需要身体状态时用 reference-map.per_segment.runtime_refs 显式截帧作普通参考，"
                         "真正连续长镜头请显式 addguide + 视频引导。")
         used = positive_picture_refs(sc.get("prompt") or "")
@@ -3576,7 +3576,7 @@ def _tela_needs_audio(project: dict) -> bool:
 
 
 def _tela_needs_video_input(project: dict) -> bool:
-    """工程是否要用引导视频（模板只有 ref_video_0..N；chain_last_frame 已废弃）。"""
+    """工程是否要用引导视频（模板只有 ref_video_0..N）。"""
     if project.get("source_video"):
         return True
     for sc in project.get("scenes") or []:
@@ -3691,7 +3691,7 @@ def tela_video_map_for(project: dict, source_map: dict | None = None,
             vi.update({"field": "ref_video_0", "placeholder_field": "ref_video_{i}",
                        "source": (explicit or {}).get("source") or "video_refs"})
         elif "chain_last_frame" in asked:
-            raise BuildError("Tela 的 chain_last_frame（自动上一段末帧图片）已废弃：需要上一段身体状态时，"
+            raise BuildError("Tela 的自动末帧图片槽不可用：需要上一段身体状态时，"
                              "在 reference-map.per_segment.runtime_refs 显式截 start/end/seconds，"
                              "作普通参考图；单一任务长镜头用 render_strategy=windowed_long_video，"
                              "跨 Job 同步音画延续才用 ComfyUI 的 MiniMaxH3AddGuide。"

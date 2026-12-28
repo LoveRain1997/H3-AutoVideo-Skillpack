@@ -125,7 +125,7 @@
      "required": true
    }
    ```
-   `capture.mode` 支持 `start` / `end` / `seconds` / `timeline_grid`。`end` 是“显式截取上一段最后一帧作为普通参考”，不是旧的自动末帧链。
+   `capture.mode` 支持 `start` / `end` / `seconds` / `timeline_grid`。`end` 表示显式截取上一段最后一帧作为普通参考。
 4. 这张图与人物图、场景图一起，按普通 `<Picture N>` 送进 Ref2VA 或对应多参考模式，并在提示词里写清它只负责身体状态/道具状态，不继承机位、构图、光线。
 5. 不需要继承身体时，才回到“前部空间参考”：从上一段前部取不超过 2 张，说明只负责空间、陈设、光线、颜色关系。
 6. 段间关系用 `handoff_in` / `handoff_out` 与 `edit_relation` 写人物位置、视线、朝向、道具、情绪、声音状态。
@@ -135,7 +135,7 @@
 
 禁止：
 
-- 把上一段最后一帧自动写成 `chain_last_frame` / `tail_frame_chain`；
+- 把上一段画面带入本段时未经显式声明，或写成未声明的自动接入方式；
 - 用“从上一段最后一帧开始”这类文字代替真实参考图；
 - 因为“都是同一支舞”就自动认定必须视频续接；动作链连续不等于摄影机连续；
 - 换了机位就让人物重新起势，或只继承场景不继承身体状态。
@@ -147,7 +147,7 @@
 - 写在 `task/reference-map.json` 的 `per_segment`：`inherit_from`（段 id 或 `null` 解除继承）、`add`、`remove`。没有声明的段默认自动继承上一段的清单。
 - 继承只发生在配置层：上游改图 → 下游继承结果跟着变；下游段不依赖上游视频产物，可以任意单独重跑、乱序重跑。
 - 构建期展开成 `reference-resolution.json`（每段最终图片、`<Picture N>` 编号、真实输入槽、`inherited_from`），并把继承来的图写进该段 `ref_files`；Runner 只消费这份清单，不再二次推断。
-- 继承的是图片与权责，不是上一段视频、末帧或 latent；`previous_segment_frame` 角色已从 schema 移除。
+- 继承的是图片与权责，不是上一段视频、末帧或 latent。
 - `inherit_from` / `inherit_chain` 只表示静态参考清单的继承，与段界连续性无关，不会把上一段的任何画面带给下一段。需要承接身体或场景状态时，在本段显式声明 `runtime_refs`；`reference-resolution.json` 里 `inherited_from` 指向上一段，只说明这张静态图是从它的清单继承来的。
 
 ---
@@ -250,7 +250,7 @@
 
 - 只在文档里写 AddGuide，实际工作流节点仍 bypass；
 - 只因为节点存在就宣称支持；
-- 用 `chain_last_frame` 图片输入冒充“视频引导”；
+- 用单张图片输入冒充“视频引导”；
 - 在 AddGuide 段再挂同一张尾帧图片；
 - 只喂 1 张或 5 帧尾帧就当“尾 22 帧连续”；
 - 把 22 帧重复段留在成片里，或以“生成端裁帧”替代剪辑裁头；
@@ -259,28 +259,14 @@
 
 ---
 
-## 6. 旧字段处理
+## 6. 连续性字段只写当前合同
 
-新舞蹈 / 短剧项目不再要求、也不默认生成以下字段：
+新舞蹈 / 短剧项目只使用本文已定义的连续性机制：普通参考图（含显式 `runtime_refs`）、FL2VA 首尾帧、原生时间码关键帧、`addguide`、`windowed_long_video`、`tela_extend`。
 
-```text
-tail_frame_chain
-chain_last_frame
-keyframe_reconstruction
-previous_tail_frame
-previous_near_tail_frame
-motion_start_anchor
-seam_method
-```
-
-处理原则：
-
-- **不自动转换**：看到 `segments/*.mp4` 或旧 `chain_last_frame`，不得自动当成尾帧参考。
-- **报告迁移**：构建或预检发现旧字段，给出 `LEGACY_CONTINUITY_FIELD` 提示，要求改成普通参考图、显式 `runtime_refs` 或显式 `addguide`。
-- **保留引擎能力**：FL2VA / L2VA / Tela 首尾帧槽的技术说明可以留在引擎参考里，供明确使用这些模式的独立工作流查询；`chain_last_frame` 只作为旧模板的历史说明，新 Tela 模板已移除该槽，不能当作现行能力。两者都不能作为舞蹈/短剧导演的默认连续性方案。
-- **旧项目迁移**：旧计划先迁移字段，再进入构建；迁移不等于自动续接，迁移后仍按本政策重新判断。
-
-`seam_method` 是旧字段：新工程不写、不默认生成。Schema 若仍接受它，只能用于旧工程迁移，不能出现在新导演设计里。
+- **不自动带入**：未显式声明的上一段视频或帧，不会被自动当作本段参考。
+- **报告迁移**：构建或预检发现未声明的连续性字段，给出 `LEGACY_CONTINUITY_FIELD` 提示，要求改成普通参考图、显式 `runtime_refs` 或显式 `addguide`。
+- **保留引擎能力**：FL2VA / L2VA / Tela 首尾帧槽的技术说明留在引擎参考里，供明确使用这些模式的独立工作流查询；它们不能作为舞蹈/短剧导演的默认连续性方案。
+- **旧项目迁移**：先按当前字段改写，再进入构建；改写不等于自动续接，改写后仍按本政策重新判断。
 
 ---
 
@@ -345,7 +331,7 @@ this segment's camera, framing, lens, light direction or composition.
 
 - `addguide: true` 只写在需要连续长镜头的后段；
 - `video_ref` 指向前一段的真实产物；
-- `video_map.video_input` 指向 `VHS_LoadVideo`（不是 `chain_last_frame` 图片槽）；
+- `video_map.video_input` 指向 `VHS_LoadVideo` 的视频输入；
 - 引导帧必须是那一整段视频的**尾 22 帧**（`GetImageRangeFromBatch` 取 `[-1, 22]`）再过 `ImageAddNoise`（0.2–0.5）；单张尾帧或 5 帧都不算；
 - 这 22 帧是重复段，合并时按段头裁掉；生成端不裁；
 - 构建/预检会核对 AddGuide 是否真实接通（含上述取帧与加噪节点）。
@@ -385,7 +371,7 @@ this segment's camera, framing, lens, light direction or composition.
 | 20 秒同一个不中断镜头（Tela） | 同一 Job 允许 single_pass 或明确选择 windowed_long_video；也可导演选择相邻 Job 路由并显式启用 Tela Extend，由构建层校验真实前段媒体 |
 | 47 秒同一个不中断舞蹈镜头（Tela） | 同一 Job、同一段；`windowed_long_video`，窗口数按实际帧数、窗口长度和重叠计算；不按计算窗口拆影视段落。约 5 秒仅是质量参考，不是拆分规则 |
 | AddGuide 节点不存在或未连接 | 明确报告当前工作流不支持，不能伪称连续引导 |
-| 普通任务带有旧 `chain_last_frame` | 不自动转成尾帧参考，报告旧字段需要迁移 |
+| 普通任务带有未声明的连续性字段 | 不自动转成参考图，报告该字段需要迁移 |
 
 ---
 
@@ -405,7 +391,7 @@ this segment's camera, framing, lens, light direction or composition.
 - addguide：CF 真正同镜头且实际接线/时长符合原规则，DICI 必需 addguide_chain。
 - text_only：仅描述计划中的状态，不能作为任何连续段界的承接载体，也不再给同场新角度或反应镜头开零视觉输入豁免。需要新的观察角度时，改用 runtime_ref 截取上一段有关状态（capture 可按需要取 start / end / seconds / timeline_grid）、目标段 target_keyframe，或真正的连续机制；不强制所有短剧镜头都使用上一段截图，但文字不能冒充实际生成结果的视觉承接。
 
-依赖真实上一段的 runtime_ref / native_start / addguide 不再需要 AI 视觉验收放行。旧 review_source 字段仅兼容，source_review_required=false；源产物、时长、实际绑定和技术合同仍须检查。Python 截图拼图直接给生成模型，不把图读回 AI；已知错误不得刻意传播，未观察的视觉效果如实未验证。DICI discovery 预览引用，构建核对实际槽；reference-resolution.json 被执行回执绑定。静态绑定不是成片通过。仅用户明确要求时，目标 Job 可声明 continuity_anchor.require_user_source_confirmation=true，使用现有 film-review seam 回执的显式用户确认（见 film-review-policy.md）；默认关闭，旧视觉审核字段不能替代。
+依赖真实上一段的 runtime_ref / native_start / addguide 不触发 AI 视觉验收放行；`source_review_required=false`。源产物、时长、实际绑定和技术合同仍须检查。Python 截图拼图直接给生成模型，不把图读回 AI；已知错误不得刻意传播，未观察的视觉效果如实未验证。DICI discovery 预览引用，构建核对实际槽；reference-resolution.json 被执行回执绑定。静态绑定不是成片通过。仅用户明确要求时，目标 Job 可声明 continuity_anchor.require_user_source_confirmation=true，使用现有 film-review seam 回执的显式用户确认（见 film-review-policy.md）；默认关闭。
 
 示例（S02 换新机位；不自动使用固定 Picture 编号）：
 

@@ -86,12 +86,11 @@
 
 - **判定权**：某个接缝走普通参考还是 AddGuide，只有 `references/generation-continuity-policy.md` 一套判定；本文件只负责执行与命名，不设第二套。
 - **普通连续性（默认）**：从上一段视频**前部**取最多 2 张画面（建议 10% / 30% 处，禁止取最后一帧），与人物图、场景图一起作为普通 `<Picture N>`。它们只提供空间、陈设、光线、颜色、人物位置；不提供机位、景别、构图、姿态、支撑、动量。提示词必须逐张声明弃权。
-- **实现方式**：`ffmpeg -ss <early_time> -frames:v 1` 落盘到 `reference/continuity/{上一段}_early01.png` / `_early02.png`，构建配置把它们放进 `ref_files`。不需要 `chain_last_frame`，不需要 `keyframes/*_last.png`。
+- **实现方式**：`ffmpeg -ss <early_time> -frames:v 1` 落盘到 `reference/continuity/{上一段}_early01.png` / `_early02.png`，构建配置把它们放进 `ref_files`。
 - **AddGuide（例外）**：只有同一个不中断镜头、总时长 >15 秒才使用。`video_ref` 指上一段 `segments/{JOB_ID}.mp4`，`project.json` 写 `addguide: true`，`video_map.video_input` 指向 AddGuide 链上的视频加载节点；构建/预检必须确认 AddGuide 未 bypass，且输出 `CONDITIONING` 接到实际 `BasicGuider` / 采样器。没接通就报 `unsupported`，不能伪称连续。
 - **互斥**：AddGuide 段不再挂同一张尾帧图；普通参考段不声明首帧/尾帧。硬切（跨场/时间跳/大越轴）不用上一段任何画面。
-- **不要抽帧续接**：人物/服装/场景跨段一致靠**参考图继承**——同一组图在每段重做全参考，`reference-map.json` 的 `per_segment` 默认自动继承上一段，构建期展开为 `reference-resolution.json`。继承是配置继承，不读上一段视频、不产生产物依赖；`previous_segment_frame` 角色已从 schema 移除。抽前部帧只用于「需要上一段真实布景/光位」的普通参考，不是续接手段。
+- **不要抽帧续接**：人物/服装/场景跨段一致靠**参考图继承**——同一组图在每段重做全参考，`reference-map.json` 的 `per_segment` 默认自动继承上一段，构建期展开为 `reference-resolution.json`。继承是配置继承，不读上一段视频、不产生产物依赖；抽前部帧只用于「需要上一段真实布景/光位」的普通参考，不是续接手段。
 - **防误读三重保险**：模式权威（所有段走 Ref2VA）+ retention 逐类弃权（丢弃 camera/framing/pose/support/composition，只留 space/set/light/colour/blocking）+ 正文首句否认边界帧身份。
-- **旧字段**：`tail_frame_chain` / `chain_last_frame` / `keyframe_reconstruction` / `previous_tail_frame` / `previous_near_tail_frame` / `motion_start_anchor` 不再进入新工程；旧工程迁移按 policy 执行。
 
 ### 命名合同（先于一切提示词固定）
 
@@ -103,7 +102,7 @@ refs/chars/{CHAR_ID}_anchor.png          # 角色锚定图（长篇 drama 注册
 refs/scenes/{SCENE_ID}{_variant}_anchor.png
 ```
 
-> **适用边界（2026-12-06 冲突矩阵 C-7）**：本节 `refs/` 路径约定仅适用于长篇 drama 的角色注册表/关键帧工作流（五层体系）；常规任务的参考图一律放 `reference/` 用原文件名，见 `PROJECT_SCAFFOLD.md` §3——两套体系不得在同一任务混用。`keyframes/*_last.png` 是旧版关键帧工作流的产物，不再是舞蹈/短剧默认路径。
+> **适用边界（2026-12-06 冲突矩阵 C-7）**：本节 `refs/` 路径约定仅适用于长篇 drama 的角色注册表/关键帧工作流（五层体系）；常规任务的参考图一律放 `reference/` 用原文件名，见 `PROJECT_SCAFFOLD.md` §3——两套体系不得在同一任务混用。
 
 ### 变体导出的开关纪律（`workflow-to-api.md` §5 对称规则）
 

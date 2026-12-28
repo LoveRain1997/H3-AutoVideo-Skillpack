@@ -18,9 +18,9 @@
 - 检索结果只是证据候选，不得自动决定镜头类型或运镜；采用时在 `technique_refs` 或 Decision 里留痕，原文不进 H3 正文。
 - `DR-*` 规则编号、技法名、研究解释**永远不出现在 H3 提示词正文**。
 
-## 10. 旧体系（migration-only，不是活动流程）
+## 10. 唯一导演计划
 
-`director-plan` v1/v2/v3、D0–D6、`task/director_plan.json`、`knowledge_decisions`、旧100分评分卡及决策卡均已退役。新任务只生成当前导演计划，按 §1 完成设计与独立审核，不创建旧字段、不迁移旧批准。
+新任务只生成当前导演计划，按 §1 完成设计与独立审核；不创建平行计划文件或第二套批准状态。
 
 ## 11. 写 H3 提示词：成稿规则（测试脚本核的就是这些）
 
@@ -43,7 +43,7 @@
 | 产物 | 路径 | 完成条件 |
 |---|---|---|
 | 创作上下文 | `task/creative_context.json` | 开工前自查：已读 Skill、物料、`execution.engine` 写全 |
-| 导演计划 | `task/drama/drama-plan.json`（v2） | 按 schema 写全（含 `scene_timeline` 七轨、`voice_profiles`、每场 `audio_direction`、每个 Shot 的 `edit_relation`、每个 Job 的 `shot_refs` / `continuity_mode` / `handoff.audio`；不再要求 `seam_method`） |
+| 导演计划 | `task/drama/drama-plan.json`（v2） | 按 schema 写全（含 `scene_timeline` 七轨、`voice_profiles`、每场 `audio_direction`、每个 Shot 的 `edit_relation`、每个 Job 的 `shot_refs` / `continuity_mode` / `handoff.audio`） |
 | 评审报告 | `task/reviews/`（review-report/v2） | 独立评审一轮，意见已记录 |
 | 用户确认 | `task/approval.json` | `sha256` 与当前计划一致 |
 | 能力登记 | `task/common/capability-registry.json`（capability-registry/v1） | 如实登记：`verified` 的记录带真实证据 |

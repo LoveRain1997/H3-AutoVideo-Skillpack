@@ -169,7 +169,7 @@ G1 复看分析链：本场为什么存在、观众认知如何变化、调度�
 
 **不要为短而短**：连续表演、完整舞句、一口气动作链、长镜头情绪积累如果中间没有真实剪辑点，保持一个连续单元往往更好；切开会产生接缝、进出态和连续性核对成本。Tela 的 1 秒仍按最小 `17j+5` 网格（约 39 帧）生成后裁剪，单位成本不线性下降；短切片的收益主要是控制力、返修隔离、并行与后期自由。若只是同一 Shot 内想细化控制，用 `generation_units` / 窗口化/Extend/AddGuide，不新建 Shot。完整收益与代价见 `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` §7.1–7.3。
 
-**只写一次事件。** Job 内的秒数由代码换算：`t_Job = t_Scene − t_JobStart`，事件超出窗口被裁掉。导演不再手写第二套 Job 时间轴——那是两次维护、两次出错。旧计划里已有 `job.timeline` 的，编译器仍可读，但会与 `scene_timeline` 对照并标出分歧。
+**只写一次事件。** Job 内的秒数由代码换算：`t_Job = t_Scene − t_JobStart`，事件超出窗口被裁掉。导演只维护 `scene_timeline` 一套时间轴；`job.timeline` 作为编译器按 Job 窗口裁切换算的局部视图，与 `scene_timeline` 对照并标出分歧。
 
 时间轴分析在写 Shot 与 Job 之前完成，六步：
 
@@ -201,7 +201,7 @@ G1 复看分析链：本场为什么存在、观众认知如何变化、调度�
 
 | 路线 | 是什么 | 得到什么 | 限制 |
 |---|---|---|---|
-| **普通参考（默认）** | 从上一段视频**前部**取最多 2 张画面，与人物图、场景图一起作为普通 `<Picture N>`；其余靠 `handoff` 与剪辑设计 | 空间、陈设、光线、颜色、人物位置有依据；可以自由换机位、换景别、换观察侧 | 不指定首帧/尾帧，不要求精确姿态与机位连续；不得把上一段 `segments/*.mp4` 自动写成 `chain_last_frame` |
+| **普通参考（默认）** | 从上一段视频**前部**取最多 2 张画面，与人物图、场景图一起作为普通 `<Picture N>`；其余靠 `handoff` 与剪辑设计 | 空间、陈设、光线、颜色、人物位置有依据；可以自由换机位、换景别、换观察侧 | 不指定首帧/尾帧，不要求精确姿态与机位连续 |
 | **Tela 同 Job 窗口化** | 导演明确要同一不中断镜头，可主动选择在同一 Tela Job 内写 `render_strategy=windowed_long_video`，由构建期按实际帧数与窗口网格分窗 | 单次任务内部通过 `window_latent_carry` 携带重叠窗口状态；单 Job 可长于 `single_pass`（`windowed_long_video` 当前工程防呆上限 600 秒） | 只在同一 Job 内生效，不能跨 Job 携带 AV latent；窗口边界不是剪辑点，不新增 Shot；窗口数必须与 `||` 提示词块数、`expected_windows` 一致；只走 cli |
 | **Tela 跨 Job Extend** | 导演要把同一不中断镜头拆到相邻 Tela CLI Job 时，后段以 `extend_from=A` + `render_strategy=single_pass` 接入前段真实媒体（`video.continuity.tela_extend`） | 前段媒体尾部重新编码为后段前缀，锁定重叠区，后段正文推进新动作 | 前段产物必须存在且纳入执行范围核验指纹；处理音频前缀与裁切；不是同步 AV latent 延续，不是 AddGuide；含前缀后超过单窗能力时重新评估分窗/段界 |
 | **ComfyUI AddGuide** | 导演明确要同一不中断镜头且当前构建政策满足 AddGuide 条件时，拆相邻 Job，把前段真实视频尾部送入 `MiniMaxH3AddGuide` 条件链（`video.continuity.addguide_chain`） | 真正的视频条件引导，观众感觉不到中断；当前合同要求同一 `shot_id` 且总时长超过 CF 单窗 15 秒 | 工作流必须存在 AddGuide 且未 bypass、输出接到实际 BasicGuider/采样器；引导是尾 22 帧+加噪而非单张尾帧；没有真实接线就报告不支持，不能伪称连续 |
@@ -214,7 +214,7 @@ G1 复看分析链：本场为什么存在、观众认知如何变化、调度�
 4. 锁定引擎和 Job 后运行 `python scripts/h3av.py capability compile-plan --project P [--job ID]`：统一编译结果会读取同一 Shot 的 `shot_id` / `continuity_mode` / 可选 `continuity_contract` 与真实引擎/工作流能力，给出 single_pass / windowed / Extend / AddGuide 候选、自动计算窗口与桥接参数并明确不支持原因；AI 只需确认高层机制，不手填 Tela 底层帧参数。
 5. 写提示词时：Tela `windowed_long_video` 只写一份完整单 Shot 的带时间码正文（`At/From ... to ...` 覆盖到目标结束并写清窗口尺度动作），构建期自动编译为每窗局部提示词，不手写 ` || ` 或帧数；Extend/AddGuide 每个 Job 写本地提示词并从完整 Shot 设计承接起态、动作、handoff、摄影与音画约束。
 
-**约 5 秒（如 124 帧）只是生成质量/资源实验参考，不是固定拆分规则。** `seam_method`、`tail_frame_chain`、`keyframe_reconstruction` 不再作为新项目的必填字段；旧计划按 `references/generation-continuity-policy.md` 迁移。`reference_ids` 里的上一段画面同样要写明各维度的继承权限。没有真实接通的 AddGuide/Extend，就不能在提示词里声称连续续接。
+**约 5 秒（如 124 帧）只是生成质量/资源实验参考，不是固定拆分规则。** `reference_ids` 里的上一段画面同样要写明各维度的继承权限。没有真实接通的 AddGuide/Extend，就不能在提示词里声称连续续接。
 
 **画面接上不等于声音接上（硬规则）。** 两个独立 Job 是两次生成：上一段的真实音频不会被下一段继承。因此一句台词原则上不跨 Job 拆开；连续对白尽量放在同一次生成里；必须跨 Job 时在自然停顿处切。每个 Job 另写 `handoff_out.audio` / `handoff_in.audio`，记录谁还在说话、环境声床是否延续、音乐处于什么状态、画外声源方向、音量与音色层次，相邻两侧必须逐字一致。方法见 `audio-direction.md` §6。
 

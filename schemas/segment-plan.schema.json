@@ -67,10 +67,6 @@
         ],
         "description": "导演对动作预演的三态决策；unresolved 必须在正式编译前解决。"
        },
-       "required": {
-        "type": "boolean",
-        "description": "仅旧工程兼容镜像字段（已弃用）；若提供必须与 status 一致。"
-       },
        "reason": {
         "type": "string",
         "minLength": 1

@@ -782,7 +782,7 @@
         "全部提示词合并.md"
       ],
       "director": "galgame-director",
-      "note": "design=story_master 指 task/galgame/story-master.json（角色/剧情/分支/场景权威，机器校验）；不再生成 task/story-master.md 复述投影。"
+      "note": "design=story_master 指 task/galgame/story-master.json（角色/剧情/分支/场景权威，机器校验）。"
     }
   },
   "plan_contracts": {

@@ -18,7 +18,7 @@
 
 按舞句检查支撑、动作轨迹、音乐重音和可见性。独立文字评议按需调用，见[审核政策](../../../REVIEW_POLICY.md)。
 
-规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。**创作阶段不设门**：先把完整素材与知识装进上下文（v1 要求六个 Skill 全文、**动作库完整原文全部章节**（A/B/C/D 基础链、K 反推扩展链、E/I 摄影机位、J 成品范例，不以目录或摘要替代）、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力），然后自由构思、推演、写完整支作品。**脚本不参与创作，但阶段边界必须过门**：设计产物写完、全部提示词写完分别交给 `python scripts/h3av.py task advance <项目根> --json`——它自动按产物合同查存在/数量/命名，再按 H3 规则报 JSON/字段/段号/时间码/标签位置，并返回 `task`；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`CONTRACT_PASS`、段批 `INCOMPLETE` 等旧状态不再是写作许可证；`task/creative_context.json` 只是你自己的上下文记录。
+规范原文：`core/quality/whole-work-first.md`（四条业务线共用）。**创作阶段不设门**：先把完整素材与知识装进上下文（v1 要求六个 Skill 全文、**动作库完整原文全部章节**（A/B/C/D 基础链、K 反推扩展链、E/I 摄影机位、J 成品范例，不以目录或摘要替代）、图片实看、音频实听、歌词与歌词分析、用户约束、引擎能力），然后自由构思、推演、写完整支作品。**脚本不参与创作，但阶段边界必须过门**：设计产物写完、全部提示词写完分别交给 `python scripts/h3av.py task advance <项目根> --json`——它自动按产物合同查存在/数量/命名，再按 H3 规则报 JSON/字段/段号/时间码/标签位置，并返回 `task`；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成（格式层单独 PASS 不算）。`task/creative_context.json` 只是你自己的上下文记录，阶段结果以 `task advance` 返回的当前状态为准。
 
 来源只用来防"冒充"：文件名、README 标题、上一轮摘要不算图片事实；但**用户明确要求优先**，说要放开创作（换景、加道具、加天体、改光、加特效）就按用户意图执行，不许拿参考图卡创作，也不把 `no <某物>` 这类否定清单写进提示词。详见 `core/quality/reference-authority.md`。
 

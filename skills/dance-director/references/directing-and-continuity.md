@@ -158,7 +158,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 
 **创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、普通参考图 / AddGuide 的路线选择、视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；`not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。没有这份记录只说明导演没有留下「想过」的证据，评审可以据此提问；它不影响写提示词。
 其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
-下游 `segment-plan.json` 必须由 `dance-composition.json` 适配生成，不得让 AI 手工维护第二套编舞真相；`choreography.json` 已退役，不得再写、不得再读——只允许它不存在。
+下游 `segment-plan.json` 必须由 `dance-composition.json` 适配生成，不得让 AI 手工维护第二套编舞真相。
 
 **切段与节拍的唯一依据是 `task/cuts_manifest.json`（audio-lyric-splitter 的产物），舞蹈提示词逐段从它生成。** 格式与真实样例一致：`meta` 写 `bpm / beat_sec / bar_sec / phrase_sec / first_downbeat_sec / min_sec / max_sec / target_sec / total_duration / segment_count / accent_legend`，`segments[]` 每段带 `id / seg / start / end / length / file / lyrics / lyric_events / beats[]`（`beats[].local` 是段内相对秒，`global` 是原曲秒，`k` 是拍序号，`accent` 取 `phrase / downbeat / onbeat / offbeat`）。写 `prompts/segNN.md` 时只从这份文件取事实：段时长取 `length`、拍点取 `beats[].local`、唱句与字位取 `lyric_events`；`segment-plan.json` 是它的下游适配（补 handoff、机位摘要、prompt_file），不得另造时间轴，也不另写 `time_contract.json`——总时长只看 `cuts_manifest.json` 的 `meta.total_duration`。
 动作链的合同是「身体机制写清楚」，以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一权威；十要素是思考清单，不是必填十栏，合同不查配额；

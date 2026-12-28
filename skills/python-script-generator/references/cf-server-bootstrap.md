@@ -98,7 +98,7 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 |---|---|---|
 | 怎么找到可执行文件 | 扫描本机含 `main.py` 的目录（本文第三节） | 不扫描：`execution-policy.json.tela_bin` > `TELA_BIN` > `PATH`；找不到就报错并指向 `TELA_SETUP_GUIDE.md` |
 | 没装时怎么引导 | `COMFYUI_SETUP_GUIDE.md` + `tools/setup_comfyui.py`（确认后可自动安装） | `TELA_SETUP_GUIDE.md` + 只读探针 `tools/tela_env.py check`（出清单，用户确认后手动下载，不自动安装） |
-| 服务怎么起 | 任务目录的 `start_gen.ps1` 拉起 `main.py --server` | 同一个 `start_gen.ps1` 的 Tela 分支拉起 `tela serve --listen <host:port>`；或 `tela_transport=cli` 不起服务 |
+| 服务怎么起 | 任务目录的 `start_gen.ps1` 以纯 server 模式拉起 `main.py --disable-auto-launch --port <port> --disable-fast-disk` | 同一个 `start_gen.ps1` 的 Tela 分支拉起 `tela serve --listen <host:port>`；或 `tela_transport=cli` 不起服务 |
 | 在线服务 | 逐个探测 `/system_stats`，多个命中要求 `--base-url` | 不探测：按固定优先级取一个地址；连不上直接报错 |
 | 地址 | `--base-url` > `COMFYUI_BASE_URL` > `project.server` > 策略 > 8188 探测 > 交互 | `--base-url` > `TELA_BASE_URL` > `project.server` > 策略 > `127.0.0.1:8791` |
 | 没起来时 | 落到第 3 步提示手动启动 | 启动器打印 `SERVER FAILED` 并指向 `tela-server.log`；Runner 直接报错 |
@@ -106,6 +106,6 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 | 日志 | `cf-server.log` | `tela-server.log` |
 | 停止 | `/interrupt` + `/queue {"clear":true}` | 删除排队任务（`DELETE /v1/videos/{id}`，进行中的删不掉）+ 关启动窗口 |
 
-**引擎选谁（启动器问一次，默认 ComfyUI）**：启动器按 `--engine`（命令行）> `project.json` 的 `engine` > 交互问一次的顺序定引擎；问句固定为 `引擎：[1] ComfyUI   [2] Tela`，**回车 = 默认**（`project.json` 声明了 `engine` 就用它，没声明就是 ComfyUI）。`--silent` / `--no-interactive` 不问，直接用 `project.json` 的 `engine`（缺省 ComfyUI）。选定的引擎以 `--engine <engine>` 交给 Runner——**启动器是引擎的唯一决定方**，Runner 不再自己从 `project.json` 猜；工程声明与实际选择不一致时启动器先打一行「警告」。读 `project.json` / `execution-policy.json` 必须带 `-Encoding UTF8`（PS 5.1 按 ANSI 读会把含中文的 JSON 读坏，`engine` 会被静默忽略）。
+**引擎选谁**：`project.json.engine` 是唯一运行权威（建工程时锁定并写 `engine_lock`）。启动器不询问、不切换、不静默回退；只读 `project.json.engine`，并按该引擎启动对应服务。读 `project.json` / `execution-policy.json` 必须带 `-Encoding UTF8`（PS 5.1 按 ANSI 读会把含中文的 JSON 读坏，`engine` 会被静默忽略）。
 
 要手动给用户一条启动命令时，Tela 的等价写法是：`tela serve --listen 127.0.0.1:8791 --models <模型目录>`（`--models` 在模型目录不是 `~/.tela/models` 时才需要），并在 `execution-policy.json` 里设 `tela_autostart: false`。

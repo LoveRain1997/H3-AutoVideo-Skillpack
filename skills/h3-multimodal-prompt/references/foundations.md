@@ -26,7 +26,7 @@ For dance: write each segment as one complete H3 prompt from the integrated chor
 
 ## 0. 写作前置：素材在场，不是门
 
-没有脚本门。开始写之前只需确认三件事在上下文里：本路线 Skill 与知识已读、母稿/设计产物已形成、用户约束与引擎能力已知。缺哪样就去补哪样，**不跑 `gate.py` 换 PASS，也不因 `CONTRACT_PASS` / `CONTEXT-READY` 缺失停笔**。
+没有脚本门。开始写之前只需确认三件事在上下文里：本路线 Skill 与知识已读、母稿/设计产物已形成、用户约束与引擎能力已知。缺哪样就去补哪样，**不跑 `gate.py` 换 PASS**。
 
 写之前不跑准入脚本、不等 PASS，但**写完必须交给推进入口检查**：`python scripts/h3av.py task advance <项目根> --json`。它自动按产物合同查存在/数量/命名，再报段数、段号、时长、版本、字段族、时间码与标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成——格式层单独 PASS 不算。母稿与每段应带同一个 `version:`；混版按报告修改，不判定作品失败。
 

@@ -137,7 +137,7 @@
         },
         "video_input": {
           "$ref": "#/$defs/map",
-          "description": "视频注入映射；ComfyUI AddGuide 通常 field=video、source=source_video 指向 VHS_LoadVideo；Tela 通常 field=ref_video_0。Tela 的 chain_last_frame 已废弃，新工程禁止使用；普通连续性请用前段前部最多 2 张普通参考图，单一任务长镜头用 render_strategy=windowed_long_video，跨 Job 同步音画延续才用 ComfyUI AddGuide"
+          "description": "视频注入映射；ComfyUI AddGuide 通常 field=video、source=source_video 指向 VHS_LoadVideo；Tela 通常 field=ref_video_0。普通连续性请用前段前部最多 2 张普通参考图，单一任务长镜头用 render_strategy=windowed_long_video，跨 Job 同步音画延续才用 ComfyUI AddGuide"
         },
         "image_input_slots": {
           "type": "array",
@@ -156,10 +156,6 @@
         "guide_link": {
           "$ref": "#/$defs/map",
           "description": "把有素材的 guide 槽接到 Ref2VA 的 ref_videos：{node, field: \"ref_videos.ref_video_{i}\"}；没素材的槽会被摘链（空 VHS 会解码失败）"
-        },
-        "chain_input": {
-          "$ref": "#/$defs/map",
-          "description": "【已废弃】旧版把上一段末帧图片写进 AddGuide 的 LoadImage；Runner 不再自动抽末帧，新工程请用 addguide + video_input 把前一段视频送进 VHS_LoadVideo 链。旧字段按 generation-continuity-policy.md 迁移。"
         },
         "audio_input_slots": {
           "type": "array",

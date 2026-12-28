@@ -24,7 +24,7 @@
 
 规范原文：`core/quality/whole-work-first.md`；产出后由 `task advance` 自动检查合同与格式，不把脚本检查当创作门槛。
 
-创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前可直接写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`）作为上下文记录，不跑准入校验。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、用户的改编授权、引擎能力；然后按下面「转换流程」做整体构思与联合修订，形成 `task/galgame/story-master.json`（galgame-story-master/v1：人物、地点、场景与节拍、路线图与分支/结局、资产计划；分支图内嵌在 `route_graph`，不另写第二份）。母版写齐即可继续拆 `prompts/sceneNN.md` 与节点资源，**不需要 CONTRACT_PASS，也不需要评审通过**；结构问题按格式报告修正。
+创作单位是**完整剧情单元（章/弧）**，不是单个场景或单张 CG。开工前可直接写 `task/creative_context.json`（`route: galgame`、`unit: chapter NN`）作为上下文记录，不跑准入校验。一次性注入：导演/叙事/人物/美术/连续性各 Skill 原文、小说或剧本全文、全部角色与场景资产、分支设计意图、用户的改编授权、引擎能力；然后按下面「转换流程」做整体构思与联合修订，形成 `task/galgame/story-master.json`（galgame-story-master/v1：人物、地点、场景与节拍、路线图与分支/结局、资产计划；分支图内嵌在 `route_graph`，不另写第二份）。母版写齐即可继续拆 `prompts/sceneNN.md` 与节点资源，结构问题按格式报告修正。
 
 ## 评审分工（先读 `reviews/README.md`）
 

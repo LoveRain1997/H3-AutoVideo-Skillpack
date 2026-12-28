@@ -94,7 +94,7 @@ def find_comfy(explicit: str | None) -> dict:
     except Exception as exc:  # noqa: BLE001
         info["reason"] = f"torch 探测失败：{exc}"
     info["api_8188"] = port_open("127.0.0.1", 8188)
-    info["service_cmd"] = f'"{venv_py}" main.py --listen 127.0.0.1 --port 8188 --high-ram --disable-fast-disk --extra-model-paths-config extra_model_paths.yaml'
+    info["service_cmd"] = f'"{venv_py}" main.py --listen 127.0.0.1 --port 8188 --disable-fast-disk --extra-model-paths-config extra_model_paths.yaml'
     return info
 
 
@@ -151,7 +151,7 @@ def serve(comfy: dict, tela: dict) -> int:
     if comfy.get("present") and comfy.get("venv_python") and comfy.get("torch"):
         cwd = comfy["root"]
         args = [comfy["venv_python"], "main.py", "--listen", "127.0.0.1", "--port", "8188",
-                "--high-ram", "--disable-fast-disk",
+                "--disable-fast-disk",
                 "--extra-model-paths-config", "extra_model_paths.yaml"]
         procs.append(("image", subprocess.Popen(args, cwd=cwd)))
     if tela.get("present") and tela.get("doctor_ok"):

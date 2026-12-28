@@ -411,7 +411,7 @@ python tools/make_tela_view.py <任务目录>          # 仅在明确迁移任�
 python tools/make_tela_view.py <任务目录> --force  # 已存在视图时重建
 ```
 
-它只搬结构，不读不写提示词。旧工程的 `video_map` 常常只有 `prompt / seed / seconds / video_output`，参考图靠 LoadImage 遍历序——Tela 不接受这种隐式槽，工具会补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有外部动作视频时，旧迁移工具可能补 `chain_last_frame`，但**新工程不要再用它**：改用 `reference-map.per_segment[sid].runtime_refs` 显式截取上一段 `start/end/seconds` 的一帧，作为普通 `ref_image_N` 参考，或改用 FL2VA 首/尾帧。要正式换引擎，按新项目重做 P1 能力确认，不在已锁定工程中切换。
+它只搬结构，不读不写提示词。旧工程的 `video_map` 常常只有 `prompt / seed / seconds / video_output`，参考图靠 LoadImage 遍历序——Tela 不接受这种隐式槽，工具会补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有外部动作视频时，需要改写为 `reference-map.per_segment[sid].runtime_refs` 显式截取上一段 `start/end/seconds` 的一帧，作为普通 `ref_image_N` 参考，或改用 FL2VA 首/尾帧。要正式换引擎，按新项目重做 P1 能力确认，不在已锁定工程中切换。
 
 ### Tela 地址与 ComfyUI 地址分离
 

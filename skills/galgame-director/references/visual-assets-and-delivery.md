@@ -80,7 +80,7 @@ G10 自检（会话内）：主导演在成稿后、提交前按共通台与视�
 - 若启用 CF：`workflows/image.api.json`、`workflows/image_map.json`
 - `assets/` 目标目录（未生成的图片如实标记 pending）
 
-**不再另写**：`character_bible.md`、`world_scene_bible.md`、`route_graph.md` / `route_graph.json`、`visual_asset_plan.md`、`task/knowledge_trace.json`（galgame 的知识证据就是 `story-master.json`）。这些内容各有唯一的家，复制一份只会让两份打架。
+**唯一故事母稿**：`task/galgame/story-master.json` 承载角色、世界/场景、路线图与视觉资产计划（galgame 的知识证据也在 `story-master.json`）；任务里只保留这一份权威，不另写平行 Markdown 账本或路线图 JSON。
 - 根目录 `galgame_launcher.py`
 
 必须先验证 JSON 和所有节点/分支/资产引用，再交付。未经实际启动测试，不要声称 UI 已在用户电脑运行。

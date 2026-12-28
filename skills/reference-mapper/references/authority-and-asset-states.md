@@ -49,8 +49,6 @@ Preserve the depicted room and its spatial arrangement.
 | 开场英雄特写 | `opening_hero_keyframe` | 身份/服装/风格，或开场姿态/表情/构图（按行拆分） | 不把特写裁切和姿势传给后续 Job |
 | 上一段前部画面（最多 2 张） | `previous_segment_early_frame` | 普通空间/陈设/光线/颜色/人物位置视觉参考 | 不覆盖本段主参考；不提供精确姿态、机位或构图权威 |
 
-> **`previous_segment_frame`（上一段末帧）已从 schema 移除**，不要再用：末帧续接已废弃。
-
 > 素材职责表回答「这张图控制什么」；「参考某个案例继承什么」另见
 > `references/reference-inheritance-contract.md`，两者必须同时写。
 

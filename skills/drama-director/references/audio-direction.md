@@ -40,7 +40,7 @@
 
 ## 0. 声音导演计划（audio_production_plan）
 
-在 `task/drama/drama-plan.json` 顶层声明 `audio_production_plan`，把导演决策变成可核验的生产路线；不再只写一个全局 `audio_strategy`。
+在 `task/drama/drama-plan.json` 顶层声明 `audio_production_plan`，把导演决策变成可核验的生产路线；全局 `audio_strategy` 仅保留为兼容性输入，没有默认值。
 
 ```json
 {
@@ -343,7 +343,7 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 | 战斗结束余声（`recovery`） | `environment_event` / `prop_foley` | 余烬、滴水、尘土落定、兵器入鞘 |
 
 - **对白优先**：`audio_direction.mix_hierarchy` 默认对白清晰优先，战斗音效与配乐不得随意盖过正在说的话；若导演要让爆炸/打击打断台词，写成明确的时间点决定。
-- **音频路线按事件能力选**：H3 原生（`audio_production_plan` 中逐事件 `h3_native`，对白与拟音同出）与外部拟音/音效分轨（`moss_sfx` / `external_asset` / `audio_lock` 等已声明且验证的路线）都是合法路径；不强制统一音频引擎，也不假设前一 Job 自动继承声音。`audio_strategy` 仅保留为旧计划显式接口，不再提供静默默认值。
+- **音频路线按事件能力选**：H3 原生（`audio_production_plan` 中逐事件 `h3_native`，对白与拟音同出）与外部拟音/音效分轨（`moss_sfx` / `external_asset` / `audio_lock` 等已声明且验证的路线）都是合法路径；不强制统一音频引擎，也不假设前一 Job 自动继承声音。`audio_strategy` 仅保留为兼容性输入，没有默认值。
 - **克制形容词**：写发声体、远近、持续时间与物理结果，不用 `deafening` / `blistering` / `explosive` 等夸张词代替。
 
 ## 4. 场景声景（audio_direction）

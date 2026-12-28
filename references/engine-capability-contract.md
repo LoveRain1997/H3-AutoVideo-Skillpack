@@ -52,8 +52,7 @@
   模板里**真实存在**的输入槽（Runner 认这个键 ≠ 模板有这个槽）。**没有证据就是不可用**，
   不许拿近似节点名冒充。
 - `allowed`：本 Skill 的执行合同**允许**用。典型例子：`frame_reference_chain` 引擎层面
-  能做，但只有 `runtime_refs` 显式声明 `source_job` / `capture` 时才允许；自动
-  `chain_last_frame` / `tail_frame_chain` 不在合同内。`native_av_latent_continuation`
+  能做，但只有 `runtime_refs` 显式声明 `source_job` / `capture` 时才允许；程序不自动抽取末帧作参考。`native_av_latent_continuation`
   在本包是 `allowed=false`：即使某个用户工作流真的接通了 Continuation 节点，能力探测
   也只能报 `available=true / allowed=false`，不能自动派生或宣称可用（见 `generation-continuity-policy.md`）。
 

@@ -195,11 +195,11 @@ creative_context_manifest:
 
 母稿与每份执行产物都带同一个 `version:`；段数、段号、时长必须与切片/镜头表一致；任一缺失或漏写，`tools/final_format.py` 报出位置，由 AI 修正后继续，**不判定整批作品失败**。
 
-## 七、三个阶段，不再有创作前置门
+## 七、三个阶段，创作前置只做合同检查
 
 1. **创作**：完整注入 → 证据分析 → 设计 → 母稿 → 拆分。全程不跑脚本、不等 PASS；设计好坏由导演判断。
 2. **阶段门禁**：设计产物写完跑 `python scripts/h3av.py check --stage design`，全部产物写完跑 `--stage prompts`；合同层查存在/数量/命名，格式层查 JSON、字段族、段号、时间码、标签、命名与版本一致性；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，PASS 才算阶段完成，不评价内容。
 3. **执行**：真正提交生成前由 `runner/run_all.py --check` 检查工作流、输入槽、文件、模型与硬件；缺条件就反馈，不回头修改导演创作。
 
-`CONTRACT_PASS`、`DESIGN-CONTRACT-PASS`、`CONTEXT-READY`、`REVIEW_APPROVED` 不再是流水线门槛；如果某份旧工程仍生成这些状态，只当历史记录，不影响继续创作。
+流水线门槛以 `check` 的当前分维度结果为准；历史记录文件不参与放行。
 

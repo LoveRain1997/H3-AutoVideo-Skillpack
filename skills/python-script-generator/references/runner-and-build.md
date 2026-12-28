@@ -10,11 +10,9 @@
   不按 `ref_files` 顺序）；多 guide 用 `video_input_slots: [{node, field, rate_field, width_field,
   height_field, cap_field}]` 逐槽写 CF 的 `VHS_LoadVideo`，并配 `guide_link: {node, field:
   "ref_videos.ref_video_{i}"}` 只接有素材的槽（空槽不摘链会 `video=""` 解码失败）。
-  CF 的普通连续性不再用 `chain_input` 把上一段末帧自动写进 AddGuide。需要上一段身体状态时，
-  用 `runtime_refs` 显式截 `start` / `end` / `seconds`，作为本段普通 `<Picture N>` 软参考；
-  自动 `chain_last_frame` / `tail_frame_chain` 禁用。普通参考是软约束，不保证支撑脚/手位精确复现。
+  普通连续性的身体状态继承用 `runtime_refs` 显式截 `start` / `end` / `seconds`，作为本段普通 `<Picture N>` 软参考；普通参考是软约束，不保证支撑脚/手位精确复现。
   ComfyUI 只有 >15 秒同一不中断镜头才显式 `addguide: true`，并把前段视频送进 `video_input` 的 VHS_LoadVideo 链；
-  Tela 不支持 AddGuide，自动 `chain_last_frame` 已废弃；Tela 同一不中断镜头超过 `single_pass` 27.125 秒时，可按导演选择同一 Job 的 `windowed_long_video`（单任务内窗口携带）或相邻 Job 的 `tela_extend`（前段媒体尾部重编码）；都不等于跨 Job 同步 AV latent 延续。参考视频默认只送 1 条（多条直接报错；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼）；
+  Tela 不支持 AddGuide，同一不中断镜头超过 `single_pass` 27.125 秒时，可按导演选择同一 Job 的 `windowed_long_video`（单任务内窗口携带）或相邻 Job 的 `tela_extend`（前段媒体尾部重编码）；都不等于跨 Job 同步 AV latent 延续。参考视频默认只送 1 条（多条直接报错；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼）；
   `guide_mode: "slots"` 才分槽，且多条 guide 会吃爆显存。音频用 `audio_input_slots` +
   `audio_link`（`LoadAudio` → `ref_audios`）与 `guide_audio_link`（VHS 音轨 →
   `ref_video_audios`），都按本段有没有音频动态接/摘。
@@ -42,7 +40,7 @@
 ## 构建模板（2026-12-05 定案）
 
 - 构建器为 Skillpack 共享 `templates/build.py`（不复制进工程，禁止手改），由 `h3av build --project <工程>` 或 `python templates/build.py --project-root <工程>` 执行；Runner 为共享 `runner/run_all.py --project-root <工程>`。AI 写 `task/model-plan.json` 与工程事实（段清单、提示词、reference-map、音频、工作流分析），`task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 生成，禁止手写。字段、段来源、规则与占位符见 `references/build-config.md`。
-- 构建把 Runner 的提交前预检提前到构建期（映射、参考图槽、文件存在性、时长、能力取值），并补上 Runner 会静默放过的情况（不存在的参考图槽）；全部通过才写文件，末尾调用 `tools/final_format.py` 做输出格式检查（不再调用不存在的 `tools/gate.py check`）。
+- 构建把 Runner 的提交前预检提前到构建期（映射、参考图槽、文件存在性、时长、能力取值），并补上 Runner 会静默放过的情况（不存在的参考图槽）；全部通过才写文件，末尾调用 `tools/final_format.py` 做输出格式检查。
 - 加节点、补连线一类的工作流定制不进构建：由 AI 直接编辑 API 文件后落盘，配置里只声明 `file` 与 `expect_output`；构建只做复制、`remove_nodes`、`set_inputs`。
 - 只跑某几段用 `variants` 另存工程文件，运行 `python run_all.py --config <file>`；启动入口会把参数透传给 Runner。
 - `workflows[].source` 支持 `skillpack://<仓库相对路径>`（如 `skillpack://templates/tela/tela-video-ref2va.json`），直接引用包内模板，配置里因此不带任何机器路径；解析不到就构建失败。Tela 路线统一用 `skillpack://` 引用，但模板要按 `generation_strategy.mode` / `job.h3_mode` 选 `ref2va` / `i2va` / `l2va` / `fl2va`，不能一律写 `ref2va`。

@@ -38,7 +38,7 @@
 
 `camera_relation` 说明机位是否延续。`continuity_reference` 写这个段界靠什么承接；写了就必须有对应绑定，否则 check 阻断：`previous_early_frames` → `to` 段声明 `runtime_refs` 且 `source_job` 为 `from`（并写明 authority/required）；`workflow_guide_video` → 本段接通 addguide + video_ref 指向该源段；`visual_consistency_ref` → 只靠静态一致性参考图；`none`。`hard_cut` 不是自动断开；只有导演显式 `continuity_reference: ["none"]`（或明确的跳时/换场叙事）才表示该段界不承接前段画面。其余边界决定都要求本段有真实状态输入：来自作品内前序单元的 runtime_refs（不必紧邻）、绑定且实际进入本段输入的正式状态资产（`state_key`）或目标状态关键帧，或 native frame / AddGuide / extend；`camera_relation` 取任何值（含 reset）都不免除承接，改 entry_preparation.method 也不会。需求级别与载体强度见仓库根 `references/generation-continuity-policy.md` §0。
 
-**动作连续不等于摄影机连续。** 上一段右手在胸前、下一段右手也在胸前，可以是身体状态交接；下一段从右手特写开始、沿手臂重新揭示人物，是剪辑设计（写在 `storyboard.json` 的 `cut_reason_in`）。两者可以同时成立：动作接得住，同时换机位重新构图。段内切镜不记在这里。`full_body_handoff` / `local_detail_match` 不再作为新项目的生成路线；如果只是剪辑设计，写进 `storyboard.json`，不要写成“必须尾帧续接”。
+**动作连续不等于摄影机连续。** 上一段右手在胸前、下一段右手也在胸前，可以是身体状态交接；下一段从右手特写开始、沿手臂重新揭示人物，是剪辑设计（写在 `storyboard.json` 的 `cut_reason_in`）。两者可以同时成立：动作接得住，同时换机位重新构图。段内切镜不记在这里。需要剪辑设计时写进 `storyboard.json`，不要写成“必须尾帧续接”。
 
 ### A2. 段级长镜头（`render_strategy`，不是段间路线）
 
@@ -68,7 +68,6 @@
 
 > 普通连续性最多取上一段前部 2 张，**不取尾帧**；不要写成“完整身体续接”或“精确姿态承接”。
 > `addguide` 段不要再挂同一张尾帧图（引导视频已带）；AddGuide 没接通就不能声称连续续接，按独立生成设计，用镜头语言完成转场。
-> `tail_frame_chain` / `chain_last_frame` / `keyframe_reconstruction` / `previous_tail_frame` / `previous_near_tail_frame` / `motion_start_anchor` / `seam_method` 是旧字段，按 `generation-continuity-policy.md` 迁移，不进入新项目。
 
 ### C. 视觉效果（`visual_effects[]`）
 
@@ -164,7 +163,7 @@ python tools/final_format.py --decisions task/creative_decisions.json --project 
 
 所以 **Tela 0.5.4 上写 `{"feature": "addguide", "available": true}` 会被拦下**——那个基线只有 `--refmod`（概念参考），没有 `--guides`。AddGuide 走的是 ComfyUI 的 MiniMaxH3AddGuide 节点，不是 Tela 能力位。
 
-还有若干条逐条规则（历史实现）：结果值非法、`use` 无参考/无能力依据、`normal_reference` 没有对应前部参考帧记录、LoRA `use` 未经确认；旧字段 `full_body_handoff` / `local_detail_match` / `motion_start_anchor` / `previous_tail_frame` / `seam_method` 会报 `LEGACY-CONTINUITY`，要求迁移。
+还有若干条逐条规则（历史实现）：结果值非法、`use` 无参考/无能力依据、`normal_reference` 没有对应前部参考帧记录、LoRA `use` 未经确认；未声明的旧连续性写法会报 `LEGACY-CONTINUITY`，要求迁移。
 
 ## 5. 在流程里的位置
 

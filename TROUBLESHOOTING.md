@@ -33,8 +33,8 @@
 
 ### 6. 双击启动时被要求选引擎 / 启动后提示引擎不一致
 - **现象**：启动窗口仍停在 `引擎：[1] ComfyUI   [2] Tela`；或 Runner 报 `--engine` 与 `project.json.engine` 不一致后退出。
-- **根因**：旧版启动器会问一次引擎；新合同已取消这次提问。`project.json.engine` 是唯一运行权威，`engine_lock` 在创建时写入，项目生命周期内不得切换。
-- **对策**：启动器只用 `project.json.engine`；不要再用 `--engine` 换引擎。旧任务副本里的 `start_gen.ps1` 从 `templates/start_gen.ps1` 覆盖。报不一致时删掉命令行里的 `--engine`，或把它改成与 `project.json.engine` 相同。真要换引擎，新建项目并重做能力确认与导演设计。
+- **根因**：`project.json.engine` 是唯一运行权威，`engine_lock` 在创建时写入，项目生命周期内不得切换。
+- **对策**：启动器只用 `project.json.engine`；旧任务副本里的 `start_gen.ps1` 从 `templates/start_gen.ps1` 覆盖。真要换引擎，新建项目并重做能力确认与导演设计。
 
 ### 7. 在任务目录里 `python run_all.py` 直接崩（退出码 3221225477）
 - **现象**：刚打印「切换到项目 .venv 解释器」整个进程就没了，没有任何报错文本。
@@ -146,8 +146,8 @@
 
 ### 17. 提示词里的 `<Picture N>` 与实际输入对不上
 - **现象**：段首人物形象被上一段截帧带偏，或提示词指向的图不是想引用的那张。
-- **根因（旧版）**：Tela 的续接段多一张图——上一段末帧排在角色参考图之后，是最后一张 `<Picture N>`。
-- **新规则**：不自动挂末帧。需要动作状态继承时，在 `reference-map.per_segment[sid].runtime_refs` 显式声明 `source_job` + `capture.mode=start/end/seconds`，构建期把它展开成一张普通 `<Picture N>`；提示词逐张声明“只提供身体状态/道具状态，不继承机位、景别、构图”。不需要身体状态时，只取空间/场景参考图，数量按参考槽预算，不机械凑 2 张。工程里还有 `chain_last_frame` 的，构建会报 `LEGACY_CONTINUITY_FIELD`，按 `references/generation-continuity-policy.md` 迁移；不要用调整 `<Picture N>` 编号的方式继续维持旧续接。
+- **根因**：配置把未声明的上一段帧带进了参考图列表。
+- **当前规则**：在 `reference-map.per_segment[sid].runtime_refs` 显式声明 `source_job` + `capture.mode=start/end/seconds`，构建期把它展开成一张普通 `<Picture N>`；提示词逐张声明“只提供身体状态/道具状态，不继承机位、景别、构图”。不需要身体状态时，只取空间/场景参考图，数量按参考槽预算，不机械凑 2 张。工程发现未声明的连续性字段时，构建会报 `LEGACY_CONTINUITY_FIELD`，按 `references/generation-continuity-policy.md` 改写；`<Picture N>` 编号由构建根据参考清单生成，不靠手调编号维持旧设计。
 - **同一任务内的连续长镜头**：Tela 用 `render_strategy=windowed_long_video`，按 `||` 分窗并保留 `rope=global`；跨 Job 同步音画延续才改用 ComfyUI `addguide: true` + `video_input` 的 VHS_LoadVideo 链，构建/预检会核对 AddGuide 是否真实接通。
 
 ### 18. Runner：`ERROR tela 队列里找不到 vid_…（tela serve 重启过或任务已被清理）`
@@ -183,7 +183,7 @@
 
 ### 26. Tela 的「舞蹈」到底能跑到哪一步
 - **支持**：音乐驱动型舞蹈 MV（参考图 + 提示词 + 每段音频）；普通段间连续性先判断继承什么，需要身体状态时用 `runtime_refs` 显式截帧，不自动取末帧。
-- **支持但需显式声明**：动作迁移 / 编舞复刻。模板有 `ref_video_0`，把段级（或顶层 `source_video`）映射到 `ref_video_0` 即可；引导视频必须**恰好 24 fps**、且不超过本段时长。视图生成只认字段语义（`ref_video*` → `ref_video_0`），不会再把 `segments/*.mp4` 自动解释成 `chain_last_frame`。
+- **支持但需显式声明**：动作迁移 / 编舞复刻。模板有 `ref_video_0`，把段级（或顶层 `source_video`）映射到 `ref_video_0` 即可；引导视频必须**恰好 24 fps**、且不超过本段时长。视图生成只认字段语义（`ref_video*` → `ref_video_0`）；参考视频必须在段级或顶层显式声明。
 - **支持但走窗口化**：Tela 侧没有 `MiniMaxH3AddGuide`，单一任务内超过 **651 帧（约 27.125 秒）** 的真正连续长镜头改用 `windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），不是换机位、不是切段；15 秒不是 Tela 的切窗阈值。跨 Job 的同步音画 latent 延续仍不支持，需要时改 ComfyUI 的 AddGuide/续接分支。
 
 ### 27. 成片比音频长/短 0.2–0.5 秒（提示词写的秒数 / 音频长度 / H3 出片长度不一致）

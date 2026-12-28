@@ -502,7 +502,6 @@
             "文件未被替换"
           ],
           "continuity_mode": "scene_opening",
-          "seam_method": "hard_cut",
           "scene_time_range": [
             0,
             12
@@ -552,7 +551,6 @@
             "CHAR-A 失语可见"
           ],
           "continuity_mode": "same_scene_new_angle",
-          "seam_method": "hard_cut",
           "scene_time_range": [
             12,
             18
@@ -606,7 +604,6 @@
             "CHAR-B 目光不离文件"
           ],
           "continuity_mode": "same_shot_continuation",
-          "seam_method": "normal_reference",
           "scene_time_range": [
             18,
             24

@@ -64,7 +64,7 @@ UI→API 的三个真机口径（2026-12-07 用 LoraManager 0.8.30 示例校准�
 - `SaveVideo` 产物在 `images` 字段、`metadata.kind=video`（Runner `pick_output` 已兼容，别按 `videos` 字段找）。
 - 只读局部/截断 json 会误判工作流能力——必须全量读。
 - 分析不出节点行为（自定义节点、无文档）时：查 `/object_info`；仍不行 → **直接问用户该节点用途或索要能跑通的原始工作流**，禁止凭名字猜。
-- `ModelPreviewOverrideKJ`（KJNodes 预览覆写）：纯预览用途、不影响成片——随包舞蹈/短剧底稿已移除该节点（model 链直连），任务派生时同样删除；KJNodes 本体仍需安装（续接链 `GetImageRangeFromBatch` 依赖）。
+- `ModelPreviewOverrideKJ`（KJNodes 预览覆写）：纯预览用途、不影响成片——任务派生时删除该节点并让 model 链直连；KJNodes 本体仍需安装（续接链 `GetImageRangeFromBatch` 依赖）。
 
 ## 随包默认工作流是可操作底料（2026-12-05 用户明确）
 

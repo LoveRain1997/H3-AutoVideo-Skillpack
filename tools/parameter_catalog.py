@@ -64,12 +64,6 @@ LORA_MODES = ("fold", "branch", "ref")
 # 低位主干保守限制；INT8/BF16 可 fold（tela-engine.md §9）
 PREQUANT_FORMATS = ("NVFP4", "INT4", "W6A8")
 
-# 已废弃的槽位：目录里要显式标出来，不当普通参数给界面
-DEPRECATED_FIELDS = {
-    "chain_last_frame": "自动末帧续接已废弃：需要上一段身体状态时用 runtime_refs 显式截帧作普通参考"
-                         "（references/generation-continuity-policy.md）",
-}
-
 # Tela 槽位的显示名与「改了要做什么」
 TELA_SLOT_META = {
     "checkpoint": {"label": "主干权重", "role": "model", "reload_model": True},
@@ -274,8 +268,8 @@ def tela_parameters(template_inputs: dict, models: dict) -> list[dict]:
             options=options, enum=enum,
             rebuild=field not in RUNTIME_FIELDS,
             reload_model=bool(meta.get("reload_model")),
-            regenerate=field not in DEPRECATED_FIELDS,
-            deprecated=DEPRECATED_FIELDS.get(field), note=note,
+            regenerate=True,
+            deprecated=None, note=note,
             addressable=addressable,
             scope=ALL_SCOPES if addressable else ("job", "run"),
         )

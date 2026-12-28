@@ -749,7 +749,7 @@ def verify_tela_evidence(evidence: dict, project: Path | None, decisions: Path) 
         consumed = set(runner.TELA_JSON_FIELDS)
     except Exception as exc:
         return [f"无法读取 Runner 消费表：{exc}"]
-    consumed |= {"lora", "chain_last_frame"}
+    consumed |= {"lora"}
     if slot.startswith(("ref_image_", "ref_video_", "ref_audio_")) or slot in ("audio",):
         # 这些槽由 image_input / video_input / audio_input 分支注入，不是 JSON 一等字段
         consumed.add(slot)

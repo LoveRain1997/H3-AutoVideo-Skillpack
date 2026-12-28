@@ -157,7 +157,7 @@
 
 ### 普通连续性（默认）：不写 `video_ref`
 
-只要不是彻底硬切到新场景，就先判断这段要继承什么：空间/陈设/光线一类，人物身体状态（支撑脚、重心、手位、朝向、道具）另一类。**需要身体状态时**，在 `reference-map.per_segment.<id>.runtime_refs` 显式截上一段 `start` / `end` / `seconds` 的一帧，作本段普通 `<Picture N>` 软参考；**不需要时**，才只放空间/场景参考图。`ref_files` 里不要塞上一段 `.mp4`，也不要写自动 `chain_last_frame`。
+只要不是彻底硬切到新场景，就先判断这段要继承什么：空间/陈设/光线一类，人物身体状态（支撑脚、重心、手位、朝向、道具）另一类。**需要身体状态时**，在 `reference-map.per_segment.<id>.runtime_refs` 显式截上一段 `start` / `end` / `seconds` 的一帧，作本段普通 `<Picture N>` 软参考；**不需要时**，才只放空间/场景参考图。`ref_files` 里只放图片或显式 `runtime_refs` 声明，不塞上一段 `.mp4`。
 
 ```json
 {"per_segment": {"S03": {"runtime_refs": [{
@@ -193,7 +193,7 @@ Tela 不走 `addguide`：同一任务内可用 `single_pass`，确需不中断�
 - `video_ref` 指向的上一段必须存在且 `shot_id` 一致（跨镜头用 AddGuide 构建失败）；
 - 工作流里 `MiniMaxH3AddGuide` 必须存在且未 bypass；
 - AddGuide 的 `CONDITIONING` 输出必须接到实际 `BasicGuider`，再接到采样器；
-- `video_map.video_input` 指向 AddGuide 链上的视频加载节点，不是 `chain_last_frame` 图片槽；
+- `video_map.video_input` 指向 AddGuide 链上的视频加载节点（`VHS_LoadVideo`）；
 - 构建会校验；没接通就报 `AddGuide 未接通`，不生成可运行工程。
 
 ## copy[]
@@ -387,7 +387,7 @@ python scripts/h3av.py config get <工程> reference_assist.enabled --json
 - `inherit_from: "S0X"` 指定来源段，只能指向前面的段；
 - `add` / `remove` 用 `assets[].label`；`add` 里未登记的 label 直接构建失败。
 - 继承只发生在配置层：不读视频、不产生产物依赖，下游段可任意单独重跑。
-- **跨段继承的权威是 `reference-map.per_segment.inherit_from`**：`build-config.json` 的段字段里没有第二个继承开关（旧字段 `ref_inherit` 已删除，写进去会被段字段白名单拒绝）。`scenes.overrides.<id>.ref_files` 只提供该段自己的基础图清单，构建期把 reference-map 解析出的图追加进去并按路径去重；同一张图不要两边重复写。
+- **跨段继承的权威是 `reference-map.per_segment.inherit_from`**：`build-config.json` 的段字段只接受构建器定义的键，继承只认这一处。`scenes.overrides.<id>.ref_files` 只提供该段自己的基础图清单，构建期把 reference-map 解析出的图追加进去并按路径去重；同一张图不要两边重复写。
 - 构建期产出 `reference-resolution.json`（`<Picture N>` 编号 + `input_slot` + `inherited_from`），并把继承到的图写进该段 `ref_files`；Runner 只核对清单，不再二次推断。
 
 ### runtime_refs：运行时参考帧（构建期预留槽位，运行期截图注入）
@@ -460,13 +460,13 @@ python scripts/h3av.py config set <工程> shot_execution.mode normal --layer jo
 - `shot_execution.mode` 不是 `normal` / `single_take`；Tela 工程声明 `single_take`（工程默认或某段覆盖都算）；
   `shot_execution` 写在 `scenes.defaults` / `derive` / `when`
 - `crop` 缺键、非整数像素、宽高非正；裁剪区域越界；声明了 `crop` 但本机没有 Pillow
-- 段字段里出现 `ref_inherit` 之类的旧继承开关（继承只认 `reference-map.per_segment`）
+- 段字段里出现未定义的旧继承开关（继承只认 `reference-map.per_segment`）
 - **仅 Tela 引擎**：引擎与模板类型不符；`skillpack://` 解析不到；`set_inputs` 指向模板里不存在的节点；
   帧数不在 17k+5 网格、宽高不是 32 的倍数；参考图超过模板槽数；续接依赖排在后面的段；
   首尾帧与参考图 / 引导视频同用；音频模式与输入不符；预量化权重上的 LoRA 模式与权重族不匹配（INT8/BF16 用 `:fold`，INT4/NVFP4 用 `:branch` / `:ref`；完整清单见 `tela-engine.md` 第 9 节）
 
 全部通过并写完文件后，模板调用 `tools/final_format.py`；`drama` 模式再调用
-构建末尾调用 `tools/final_format.py` 做输出格式检查；报告有格式错就修，构建不再调用 `tools/gate.py check`（该入口不存在）。旧版 `task/director_plan.json` 会被构建拒绝并提示先迁移。
+构建末尾调用 `tools/final_format.py` 做输出格式检查；报告有格式错就修，构建不调用 Gate 包装入口。
 
 ## 找不到校验器时
 

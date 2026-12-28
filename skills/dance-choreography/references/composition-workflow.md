@@ -81,7 +81,7 @@ v1 全库覆盖要求：完整导入是整支舞创作的前置条件。**不得
 **第四阶段：按生成段编译 H3 提示词 —— 从已经完成的完整作品派生各段提示词，不再逐段选动作、重新编舞、重新设计镜头。**
 每段只取它覆盖到的镜头、该段实际发生的动作、身体状态、音乐时间与必要的连续性信息，**不再独立筛选动作库、不再局部重新编舞、不再重设整支舞、不再重新发明摄影方案**。动作库知识用于整舞创作，**不需要也不应该重复粘进每段最终提示词**；动作库编号清单更不得充当提示词正文。
 
-前置条件只是知识与素材完整在场：`core/quality/whole-work-first.md` 的完整注入要求，以及写编排前按 `FIXED_PIPELINE.md` P0 第 5 问确认私有资料层。LoRA、付费模型、替换权威锚点等仍按 `LORA_DECISION.md` 取得用户明确同意（这是用户授权，不是创作质量门）。**不跑 `gate.py --phase`，不等 `CONTEXT-READY` / `DESIGN-CONTRACT-PASS` / `CONTRACT_PASS`。**
+前置条件只是知识与素材完整在场：`core/quality/whole-work-first.md` 的完整注入要求，以及写编排前按 `FIXED_PIPELINE.md` P0 第 5 问确认私有资料层。LoRA、付费模型、替换权威锚点等仍按 `LORA_DECISION.md` 取得用户明确同意（这是用户授权，不是创作质量门）。创作阶段直接完成设计与编排，不走 `gate.py --phase`。
 
 > **知识完整性声明**：D 系案例报告库仅首批约 30/57 份入库，**不可假定全部报告可检索**；条目缺失时如实告知用户，不得假称完整引用。
 
@@ -89,5 +89,5 @@ v1 全库覆盖要求：完整导入是整支舞创作的前置条件。**不得
 
 把"这支舞是什么样"写成 `task/dance-composition.json` 的 `segments[].motions[]`（schema：`dance-quality-system/schemas/dance-composition.schema.json`）。它必须表达**AI 已经完成综合编舞后的真实结果**，不是候选动作列表、不是"每段一个编号"、不是待下游拼接的素材表。
 
-**唯一权威源**：`dance-composition.json`。`choreography.json` 已退役，不写不读。
+**唯一权威源**：`dance-composition.json`。
 

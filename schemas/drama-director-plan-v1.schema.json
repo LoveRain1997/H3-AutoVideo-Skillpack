@@ -1336,14 +1336,6 @@
           ],
           "description": "本 Job 相对上一 Job 必须承接什么（导演决定）。scene_opening：场景第一个 Job，没有前序状态，开场状态由 handoff_in 自己定义。same_shot_continuation：同一镜头被生成上限拆开，姿态、动量、机位、构图、人物位置与道具都要接上。same_scene_new_angle：只承接空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化。其余按 skills/drama-director/references/short-drama-directing.md 的连续性表。"
         },
-        "seam_method": {
-          "enum": [
-            "normal_reference",
-            "addguide",
-            "hard_cut"
-          ],
-          "description": "可选。普通接缝不填或填 normal_reference：用上一段前部最多 2 张普通参考图 + handoff/剪辑设计，不取尾帧。只有同一个不中断镜头且总时长 >15 秒才填 addguide，并要求工作流真实接通 MiniMaxH3AddGuide。hard_cut 只是剪辑方式，不自动免除表演/世界状态承接；是否承接由本计划的状态/时间与 handoff 决定。旧值 tail_frame_chain / keyframe_reconstruction 已废弃，按 references/generation-continuity-policy.md 迁移。"
-        },
         "reference_ids": {
           "type": "array",
           "items": {

@@ -582,9 +582,7 @@
           "audio": 1,
           "last_frame": 1
         },
-        "conflicts": [
-          "chain_last_frame 与 batch 引导视频组合受 run_all.py 预检限制（真伪待 P0-0 B 实测）"
-        ],
+        "conflicts": [],
         "consumed_by": "runner/run_all.py:render() + TELA_VIDEO_CLASS 分支",
         "workflow": "templates/tela/tela-video-ref2va.json",
         "status": "unverified",
@@ -708,7 +706,7 @@
           "L2VA 模板已建，但没有真跑记录",
           "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个"
         ],
-        "note": "分流已接通（build 按 mode=l2va 出模板、runner 把 last_frame 映射到 --last-frame）。chain_last_frame 是 Ref2VA 的续接语义，与本位不是同一件事。",
+        "note": "分流已接通（build 按 mode=l2va 出模板、runner 把 last_frame 映射到 --last-frame）。",
         "upstream": {
           "version": "0.5.4",
           "supported": true,

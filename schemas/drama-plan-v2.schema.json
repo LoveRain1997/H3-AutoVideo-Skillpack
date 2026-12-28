@@ -2020,10 +2020,6 @@
               ],
               "description": "导演对动作预演的三态决策：required=需要最小充分动作预演；not_required=明确判断不需要（必须写 reason，不得带 moments/delivery）；unresolved=尚未决定，必须在正式编译前解决，不得进入编译/生成。"
             },
-            "required": {
-              "type": "boolean",
-              "description": "仅旧工程兼容镜像字段（已弃用）；新数据只写 status。若提供，必须与 status 一致。"
-            },
             "reason": {
               "type": "string",
               "minLength": 1,
@@ -2472,16 +2468,6 @@
             "reaction_shot"
           ],
           "description": "本 Job 相对上一 Job 必须承接什么（导演决定）。scene_opening：场景第一个 Job，没有前序状态，开场状态由 handoff_in 自己定义。same_shot_continuation：同一镜头被生成上限拆开，姿态、动量、机位、构图、人物位置与道具都要接上。same_scene_new_angle：只承接空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化。其余按 skills/drama-director/references/short-drama-directing.md 的连续性表。"
-        },
-        "seam_method": {
-          "enum": [
-            "normal_reference",
-            "runtime_ref",
-            "addguide",
-            "windowed_long_video",
-            "hard_cut"
-          ],
-          "description": "仅旧工程迁移兼容；新工程不写，改由 continuity_mode + handoff_in/out + reference-map.runtime_refs 决定。若旧工程保留：normal_reference 只用普通参考图；runtime_ref 表示本段显式截上一段 start/end/seconds 的帧作普通参考；addguide 仅同一不中断镜头超过单窗上限时使用，且工作流必须真实接通 MiniMaxH3AddGuide；windowed_long_video 仅 Tela 同一 Job 内按窗口分块；hard_cut 只是剪辑方式，不自动免除表演/世界状态承接；是否承接由 continuity_mode 与 handoff 决定（time_jump / location_change / scene_opening 可明确不承接）。旧值 tail_frame_chain / keyframe_reconstruction 已废弃，按 references/generation-continuity-policy.md 迁移。"
         },
         "reference_ids": {
           "type": "array",

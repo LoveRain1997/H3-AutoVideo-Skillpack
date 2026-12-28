@@ -25,7 +25,7 @@ description: Adapt a complete story into a playable visual novel with authoritat
 
 ## 成品边界
 
-H3 通用 GUI 已移除，Galgame 的本地标准库服务及浏览器游玩界面是作品运行时，不是通用工程控制台。保留原 launcher、存档和可选 CF 图片生成路线。纯文本任务可在设计/剧本阶段交付，不自动生成图片。
+Galgame 的本地标准库服务及浏览器游玩界面是作品运行时，不是通用工程控制台。保留原 launcher、存档和可选 CF 图片生成路线。纯文本任务可在设计/剧本阶段交付，不自动生成图片。
 
 ## 详细原文索引
 

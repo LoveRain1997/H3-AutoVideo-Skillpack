@@ -1,6 +1,6 @@
 # 最终交付与验收：分维度记录，不以技术 PASS 冒充视觉通过
 
-> 旧版“合同通过 + 评审批准 + 用户验收”三把锁与全局 `FINAL_ACCEPTED` 状态机已退役。最终阶段不再新增 G4/G5/G6，而是把已有检查按维度汇总，并在成片回执中显式记录视觉与导演验收结论。
+> 最终阶段不新增 G4/G5/G6，而是把已有检查按六个维度汇总，并在成片回执中显式记录视觉与导演验收结论。
 
 ## 六个验收维度
 
@@ -22,11 +22,10 @@
 - 只有 Engineering、Storyboard、Structure（如存在）无阻断，且 `acceptance.verdict=PASS`、`visual_verification=verified`、`blocking_count=0` 时，最终阶段才报告 `CONTRACT_PASS` 且 `final_acceptance.state=ACCEPTED`。
 - 旧回执仍可按原格式读取，但缺少 `acceptance` 时最终阶段阻断；补审后用新字段重写回执即可。
 
-## 明确退役
+## 通过口径
 
-- `REVIEW_APPROVED` / `REVIEW_WAIVED` 这类全局状态字段不再使用；最终是否通过只看 `check --stage final` 的分维度结果与 `final_acceptance`。
-- 80 分交付线、`quality-bar.json` 的 critical 阻断、`REVIEW_WAIVED` / `FINAL_ACCEPTED` 状态机都不再参与流程。
-- 评审只跑一轮建议；最终使用 `final_acceptance` 记录是否验收，不再造第二套审核状态机。
+- 最终是否通过只看 `check --stage final` 的分维度结果与 `final_acceptance`。
+- 评审只跑一轮建议；最终使用 `final_acceptance` 记录是否验收，不另造第二套审核状态机。
 
 ## 成片证据的边界
 

@@ -295,10 +295,6 @@
                   "unresolved"
                 ]
               },
-              "required": {
-                "type": "boolean",
-                "description": "旧工程兼容镜像（已弃用）；若提供必须与 status 一致。"
-              },
               "reason": {
                 "type": "string",
                 "minLength": 1
