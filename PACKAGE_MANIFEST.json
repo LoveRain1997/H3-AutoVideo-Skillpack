@@ -47,8 +47,8 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 5323,
-      "sha256": "b78dee36092a4a5f2333c98772135469c87213ce1e4c475a42d2e45fbfcf3dda"
+      "bytes": 5425,
+      "sha256": "ba16ee9bb1d28d2040ef784de5639b21b4e973c313b05f66b9487a97823d7157"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
@@ -392,8 +392,8 @@
     },
     {
       "path": "core/quality/mv-directing.md",
-      "bytes": 25421,
-      "sha256": "71faba77bcc39a738fc7e25cfec0c40e764d4c03446a6cc6d772f804c752a6ee"
+      "bytes": 25516,
+      "sha256": "d8f71b0c33faaa5004d5c0fc852201387455f86e86f6b16220b6795525c0071f"
     },
     {
       "path": "core/quality/prompt-repair.md",
@@ -912,8 +912,8 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 62387,
-      "sha256": "9c78214d073d05e00193d9982f7751b448f61a9252c782bb95e00457a97c89db"
+      "bytes": 62455,
+      "sha256": "4d04508855e2d4db31f54d492b1a989bea6e1271fa1539f071a34560b3c8da85"
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
@@ -1097,8 +1097,8 @@
     },
     {
       "path": "references/film-directing-knowledge/POST-PRODUCTION-VFX.md",
-      "bytes": 29988,
-      "sha256": "341dd5a7b6c52ac7515ef1d0a0a3e3829d1dcb0a7d261b829d8588b0a45fe088"
+      "bytes": 30068,
+      "sha256": "d38ca7f34116134ee3e88146c209428c3fcf02bd85f1995a83d009adf16d0e5b"
     },
     {
       "path": "references/film-directing-knowledge/README.md",
