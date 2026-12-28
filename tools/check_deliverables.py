@@ -1365,6 +1365,14 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
     ctx = check_route(root, contract, route, scope, task_type, res,
                       final_stage=(stage == "final"))
 
+    if route == "motion_transfer":
+        import source_timeline as st
+        if scope == "design_only" and not (root / st.TRANSFER_REL).is_file():
+            _, errors = st.load_shot_spec(root)
+        else:
+            errors = st.validate_project(root)
+        for issue in errors:
+            res.add("shot_spec", "BLOCKED", issue["reason"], issue["code"], error=True)
     if route in ("dance", "drama", "motion_transfer"):
         strays = sorted(p.name for p in root.glob("*.py"))
         junk = sorted([p.name for p in root.glob("*.bak")]

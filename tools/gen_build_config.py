@@ -726,14 +726,14 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
     if not isinstance(raw_segments, list) or not raw_segments:
         raise GenError("master/transfer-plan.json 缺少 segments")
     shot_spec = None
-    if (root / "task/shot-spec.json").is_file():
+    if (doc.get("engine") or {}).get("name") in ("cf", "tela") or (root / "task/shot-spec.json").is_file():
         import source_timeline
-        spec_issues = source_timeline.validate_project(root, doc)
+        shot_spec, spec_issues = source_timeline.load_shot_spec(root)
+        spec_issues = spec_issues or source_timeline.execution_issues(shot_spec, doc)
         if spec_issues:
             first = spec_issues[0]
             raise GenError(f"shot-spec 校验失败 [{first.get('code')}]: {first.get('reason')}"
                            + (f"（共 {len(spec_issues)} 项）" if len(spec_issues) > 1 else ""))
-        shot_spec, _ = source_timeline.load_shot_spec(root)
     policy, _, _ = motion_policy_payload(root)
     manifest, _ = _load_manifest(root)
     guide_path = None
@@ -758,9 +758,27 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
                 source_video = vr["path"]
         elif isinstance(vr, str) and (root / vr).is_file():
             source_video = vr
-        if not source_video and len(videos) == 1:
+        if not shot_spec and not source_video and len(videos) == 1:
             source_video = videos[0].get("path")
             source_asset_id = videos[0].get("asset_id")
+    # A source window is relative to its own video. A global guide cannot
+    # represent several distinct source clocks, including processed guides.
+    direct_sources = {}
+    if shot_spec:
+        if not doc["engine"].get("video_slot"):
+            source_video = source_asset_id = None
+        elif len({row["source"] for row in raw_segments}) > 1:
+            if guide_path or (policy or {}).get("mitigation") in MOTION_HIGH_RISK_MITIGATIONS:
+                raise GenError("E_SOURCE_GUIDE_AMBIGUOUS: 多源视频不能共享单条处理后引导，请按源分别绑定净化素材")
+            if shot_spec.get("mode") == "motion_transfer" and (policy or {}).get("mitigation") == "direct_guide":
+                if (policy or {}).get("background_risk") not in ("low", "medium"):
+                    raise GenError("E_MOTION_BACKGROUND_RISK: 高风险源背景不得直接引导")
+                direct_sources = {s["source_id"]: s["file"] for s in shot_spec["sources"]}
+            source_video = source_asset_id = None
+        elif (not source_video and shot_spec.get("mode") == "motion_transfer"
+              and (policy or {}).get("mitigation") == "direct_guide"
+              and policy.get("background_risk") in ("low", "medium")):
+            direct_sources = {s["source_id"]: s["file"] for s in shot_spec["sources"]}
     segments = []
     for i, item in enumerate(raw_segments, 1):
         if not isinstance(item, dict):
@@ -769,7 +787,7 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
         if not isinstance(start, (int, float)) or isinstance(start, bool) \
                 or not isinstance(end, (int, float)) or isinstance(end, bool) or end <= start:
             raise GenError(f"transfer-plan 段 {item.get('id')} 的 start/end 无效")
-        seconds = round(float(end) - float(start), 3)
+        seconds = round(float(end) - float(start), 6)
         if not math.isfinite(seconds) or seconds <= 0:
             raise GenError(f"transfer-plan 段 {item.get('id')} 的时长必须为有限正数，实际 {seconds:g}s")
         seg = {
@@ -791,15 +809,18 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
             src = next((s for s in shot_spec.get("sources") or []
                         if isinstance(s, dict) and s.get("source_id") == item.get("source")), None)
             overlaps = source_timeline._overlaps(src.get("shots") or [], float(start), float(end)) if src else []
-            if len(overlaps) == 1:
+            preserve = shot_spec["authority_policy"]["cuts"] == "preserve"
+            if preserve and len(overlaps) == 1:
                 seg["shot_id"] = overlaps[0].get("shot_id")
             prev_item = raw_segments[i - 2] if i >= 2 and isinstance(raw_segments[i - 2], dict) else None
-            is_continuous = bool(overlaps) and overlaps[0].get("kind") == "continuous_take"
+            is_continuous = preserve and len(overlaps) == 1 and overlaps[0].get("kind") == "continuous_take"
             prev_cont = None
             if (prev_item and prev_item.get("source") == item.get("source")
                     and abs(float(prev_item.get("end", 0)) - float(start)) <= source_timeline.TOL):
                 prev_gs = prev_item.get("generation_strategy") or {}
-                prev_cont = prev_gs.get("continuation") if isinstance(prev_gs, dict) else None
+                if prev_gs.get("motion_bridge") == "chain" and any(sh["start"] < start < sh["end"] for sh in overlaps):
+                    prev_cont = prev_gs.get("continuation")
+                    is_continuous = True
             if is_continuous:
                 contract = {"visual_continuity": "uninterrupted", "shot_type": "continuous_take"}
                 if isinstance(prev_cont, dict):
@@ -809,8 +830,9 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
                     if mech == "addguide_chain" and prev_cont.get("handoff_frames"):
                         contract["handoff_frames"] = prev_cont.get("handoff_frames")
                 seg["continuity_contract"] = contract
-        if source_video:
-            seg["video_ref"] = source_video
+        video = direct_sources.get(item["source"], source_video)
+        if video:
+            seg["video_ref"] = video
         segments.append(seg)
     transfer_sha = sha(transfer_path)
     out = {
@@ -1760,6 +1782,13 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
     }
 
     result = {"ok": True, "config": cfg, "trace": trace, "errors": [], "warnings": warnings}
+    compiled = None
+    if mode == "motion_transfer":
+        import source_timeline
+        compiled = source_timeline.compile_project(root, write=write, engine=engine)
+        if not compiled["ok"]:
+            first = compiled["issues"][0]
+            raise GenError(f"源计划编译失败 [{first.get('code')}]: {first.get('reason')}")
     if write:
         old = cfg_path.read_text(encoding="utf-8-sig") if cfg_path.is_file() else ""
         new_text = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
@@ -1789,15 +1818,7 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
                     result["segment_plan_backup"] = "task/segment-plan.bak.json"
                 write_atomic(seg_path, new_seg)
                 result["written"].append(rel(root, seg_path))
-        if (root / "task/shot-spec.json").is_file():
-            try:
-                import source_timeline
-                compiled = source_timeline.compile_project(root, write=True)
-            except Exception as exc:
-                raise GenError(f"源计划编译失败: {exc}") from exc
-            if not compiled.get("ok"):
-                first = (compiled.get("issues") or [{}])[0]
-                raise GenError(f"源计划编译失败 [{first.get('code')}]: {first.get('reason')}")
+        if compiled:
             result["execution_plan"] = {"written": compiled.get("written", []),
                                         "total_duration": compiled["plan"].get("total_duration"),
                                         "job_count": len(compiled["plan"].get("jobs") or [])}

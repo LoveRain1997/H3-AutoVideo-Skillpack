@@ -4000,22 +4000,39 @@ def make_concat(outputs, merged, target_fps=None, *, tela=False):
     # 滤镜图按这个序号写，lavfi 源若夹在分段中间追加，序号就会错位（无声段后面还有段时必炸）
     inputs, silent, chains, pairs = [], [], [], ""
     n_silent = 0
+    elapsed = 0.0
+    delivered = 0
     for idx, p in enumerate(outputs):
         inputs += ["-i", str(p)]
         streams, dur = probes[idx]
         has_audio = not streams or any(s.get("codec_type") == "audio" for s in streams)
-        # 每段视频按实际帧数定长；音频也用同一帧数换算的时长封口，
-        # 避免 AAC padding 让其中一条流更长、concat 补帧造成成片超出 EDL。
-        nf = None
+        # 以视频流的时间轴累计取整，输入帧数不能直接按目标帧率解释。
+        video = videos[idx]
+        seconds = None
         try:
-            raw_nf = (videos[idx] or {}).get("nb_frames")
-            if raw_nf is not None and str(raw_nf).isdigit() and int(raw_nf) > 0:
-                nf = int(raw_nf)
-        except (ValueError, TypeError):
-            nf = None
-        span = f"{nf / fps:.9f}" if nf else (f"{dur:.9f}" if dur and dur > 0 else None)
-        vtrim = f"trim=end_frame={nf}," if nf else ""
-        chains.append(f"[{idx}:v]{vtrim}fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{idx}]")
+            seconds = float(video.get("duration") or 0)
+        except (TypeError, ValueError):
+            pass
+        if not seconds or seconds <= 0:
+            for field in ("avg_frame_rate", "r_frame_rate"):
+                try:
+                    num, _, den = str(video.get(field)).partition("/")
+                    seconds = int(video["nb_frames"]) * float(den or 1) / float(num)
+                    if seconds > 0:
+                        break
+                except (KeyError, TypeError, ValueError, ZeroDivisionError):
+                    continue
+        seconds = seconds if seconds and seconds > 0 else dur
+        span, vtrim = None, ""
+        if seconds and seconds > 0:
+            elapsed += seconds
+            nf = round(elapsed * fps) - delivered
+            if nf < 1:
+                fail(f"分段不足一个目标帧：{p}")
+            delivered += nf
+            span = f"{nf / fps:.9f}"
+            vtrim = f"tpad=stop_mode=clone:stop=1,trim=end_frame={nf},"
+        chains.append(f"[{idx}:v]setpts=PTS-STARTPTS,fps={fps},{vtrim}format=yuv420p,setpts=PTS-STARTPTS[v{idx}]")
         if has_audio:
             af = "aresample=44100"
             if span:
@@ -4461,7 +4478,10 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     if key.startswith("scene:") and (BASE / "task/shot-spec.json").is_file():
         lock_file = BASE / "task/source-plan-lock.json"
         if lock_file.is_file():
-            plan_sha = sha256_file(lock_file)
+            lock = load_json(lock_file)
+            plan_sha = (lock.get("job_sha256") or {}).get(key.split(":", 1)[1])
+            if not plan_sha:
+                fail(f"{key} 未绑定当前源计划，重新编译后再执行")
     record = {"deps": dict(deps)} if deps else {}   # 这段用的是哪一版上游产物
     if plan_sha:
         record["source_plan_lock_sha256"] = plan_sha
@@ -5913,14 +5933,10 @@ def main():
         issues.extend(f"{row['code']}: {row['reason']}" for row in review_gate.review_execution_errors(BASE, route))
         import entry_preparation as ep
         issues.extend(ep.binding_errors(BASE, route, cfg, allow_subset=True))
-        if (BASE / "task/shot-spec.json").is_file():
-            # Source-driven projects must never reuse old segments against a stale
-            # source plan / prompt / material lock.  Compile must refresh the lock first.
+        if route == "motion_transfer" or any((BASE / path).is_file() for path in (
+                "task/shot-spec.json", "task/shot_spec.json", "task/source-plan-lock.json")):
             import source_timeline as stl
-            spec_issues = stl.validate_project(BASE)
-            issues.extend(f"{row['code']}: {row['reason']}" for row in spec_issues)
-            if not spec_issues:
-                issues.extend(f"{row['code']}: {row['reason']}" for row in stl.lock_issues(BASE))
+            issues.extend(f"{row['code']}: {row['reason']}" for row in stl.lock_issues(BASE, engine=engine, scenes=cfg.get('scenes') or []))
     except Exception as exc:
         issues = [f"execution contract unavailable: {exc}"]
     if issues:
@@ -7110,9 +7126,10 @@ def main():
             if _plan_path.is_file():
                 import source_timeline as _stl
                 _mfps, _mframes, _ = tela_probe_video(merged_path)
+                _audio = next((s for s in _merge_streams(merged_path)[0] if s.get("codec_type") == "audio"), None)
                 _edl_issues = _stl.delivery_merge_issues(
                     load_json(_plan_path), [sc.get("id") for sc in scenes],
-                    fps=_mfps, frames=_mframes,
+                    fps=_mfps, frames=_mframes, audio_seconds=_audio.get("duration", "unknown") if _audio else None,
                     seconds=(_mframes / _mfps if _mframes and _mfps else None),
                     full_scope=(len(scenes) == total_scenes))
                 if _edl_issues:

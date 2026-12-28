@@ -494,6 +494,7 @@
       ],
       "design": [
         "reverse_reports",
+        "shot_spec",
         "motion_sequence",
         "transfer_plan"
       ],
@@ -550,6 +551,14 @@
             "prompts"
           ]
         },
+        "shot_spec": {
+          "path": "task/shot-spec.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": ["design_only", "prompts", "build", "generate"],
+          "consumers": ["transfer_plan", "prompts", "review"],
+          "schema": "schemas/shot-spec-v1.schema.json"
+        },
         "motion_sequence": {
           "path": "master/motion-sequence.json",
           "type": "ai_authored",
@@ -579,6 +588,7 @@
           ],
           "schema": "schemas/transfer-plan-v1.schema.json",
           "depends_on": [
+            "shot_spec",
             "motion_sequence"
           ]
         },
@@ -803,6 +813,11 @@
       "validator": null,
       "schema": "schemas/source-evidence-v1.schema.json",
       "note": "每个源视频一份 reverse-engineering/<source_id>.json；schema 供结构与校对，不新增门禁"
+    },
+    "shot_spec": {
+      "path": "task/shot-spec.json",
+      "validator": "tools/source_timeline.py check --project <项目根>",
+      "schema": "schemas/shot-spec-v1.schema.json"
     },
     "motion_sequence": {
       "path": "master/motion-sequence.json",

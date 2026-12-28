@@ -437,8 +437,8 @@
     },
     {
       "path": "core/quality/route-units.json",
-      "bytes": 26671,
-      "sha256": "821e732aee7b0ef048889488a6c8055ec191978aa48f448ef1efb8de84cf9741"
+      "bytes": 27244,
+      "sha256": "3220600970e56cd03b046c2c083f0079e18046d1cc8eeb8a616b3f30fb55ef23"
     },
     {
       "path": "core/quality/route-validators.json",
@@ -1322,8 +1322,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 388293,
-      "sha256": "d572fe91b68b8f88ef9f936c7aedeb149edef47e7e2ddedfa4f0be8539f26805"
+      "bytes": 381893,
+      "sha256": "24c18e48ff0e8affdc9461cdb50b05a334b153ea0d3cb89e6df496b1128864fe"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2052,8 +2052,8 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 9014,
-      "sha256": "56f1215a9431d3f265269074f905beda3825dca39aadabd15487b126f31fccb1"
+      "bytes": 9221,
+      "sha256": "2c241280bef7958ce04d7858e65ba85a4a9b201e3944f7d51267b88a2ddd9785"
     },
     {
       "path": "skills/video-reverse/references/motion-fidelity.md",
@@ -2062,13 +2062,13 @@
     },
     {
       "path": "skills/video-reverse/references/segmentation-and-prompts.md",
-      "bytes": 12495,
-      "sha256": "5586649af76173e4520b6840ef91ebb6bc2ac754b133953b592dc6aa100590bd"
+      "bytes": 12317,
+      "sha256": "3d7907404b9ad6c5413eadaaca64a15eac31675b4450036f5c143afe6370ba35"
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
-      "bytes": 20574,
-      "sha256": "3f2ac0f64f3a19c7dd53308e6becca541a522e513eafa07a55dcb11aa9a6649f"
+      "bytes": 17601,
+      "sha256": "c8bcc5a2eaa7a20da18039a8febb931b08abc9a34ffb7528156d7d74c5b2b7a3"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",
@@ -2102,8 +2102,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 261460,
-      "sha256": "9c25d7299b13a48be7cc8dccb7670944ca05cce18fe06f9d693875e29f2c12b1"
+      "bytes": 261773,
+      "sha256": "6619e4706cea7cd8f62ab228f4f6cf7aecfdb63c9fd7d47bc9813bfec9cc9836"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2427,8 +2427,8 @@
     },
     {
       "path": "tests/test_incremental_review_closure.py",
-      "bytes": 53872,
-      "sha256": "3ced95c51f173d2b277a585bec16588dbbdea0fe8b1ada96893f06c19a2fabe6"
+      "bytes": 54916,
+      "sha256": "4de9e134df3b886d64172969effb2c1ba7b7f4f0f29f26757ea3d855a36a4acb"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2557,8 +2557,8 @@
     },
     {
       "path": "tests/test_source_timeline.py",
-      "bytes": 20537,
-      "sha256": "1e7df187a31476c9ed832de53822495ebea6715bb7bdec3d69d37b1d46442852"
+      "bytes": 29818,
+      "sha256": "82733ff91c99566cc9881898ffe7ef7acf1fb42e44d6a38ae0691906ea1a8e4b"
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
@@ -2632,8 +2632,8 @@
     },
     {
       "path": "tools/artifact_compiler.py",
-      "bytes": 37883,
-      "sha256": "7dee8485478aa71e40e975f58460c01c5eb78c57435d6c6c97dc0dc81a0bed5d"
+      "bytes": 38175,
+      "sha256": "a1dcaad7186242c296f2b2f43830914c7d88e05f0efbd98b17970daf2265b716"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2742,8 +2742,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 77677,
-      "sha256": "ca1d207b8e8a5637c57cdc54835412be3fb2e23f303bc664bf0aad6702343408"
+      "bytes": 78053,
+      "sha256": "6b7c68beb0c75b8e5c3a5c7754dae83eb808f90d387bfdf12f68c3c56a4be8a2"
     },
     {
       "path": "tools/compat.py",
@@ -2877,8 +2877,8 @@
     },
     {
       "path": "tools/engine_limits.py",
-      "bytes": 2956,
-      "sha256": "b2051b92b1243b26b51d41265889820e23a6a29468cd62035cf49ce96f939729"
+      "bytes": 3025,
+      "sha256": "a873c5de4b5592d7de4b9ca9cc1eceabaf32e8783398de7c8a607c15096bebd8"
     },
     {
       "path": "tools/engine_lock.py",
@@ -2962,8 +2962,8 @@
     },
     {
       "path": "tools/gen_build_config.py",
-      "bytes": 97015,
-      "sha256": "83d7fbab6b6e2d865f7ed21da2552b5fc6bd551ae4ed6a518fb10de93c1bd563"
+      "bytes": 98603,
+      "sha256": "8716c24e0f323f0b954b6ea726beb8533e549e9f9830fd18a89cf4aa9829e0d4"
     },
     {
       "path": "tools/gen_image.py",
@@ -3137,8 +3137,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 235048,
-      "sha256": "b0062a0c039528ad7095c153df126486f7153a64ba99170c4c4b14f2e4882ce9"
+      "bytes": 235442,
+      "sha256": "a9b83875a694be129aa1283397c17caa0d6d39c3239854cde0628c830c02d4ef"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3162,8 +3162,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 57136,
-      "sha256": "42ddce86c0e2b42f6e5e64a4daf477656de8ea72aa52d62a3b311c24994ff692"
+      "bytes": 57811,
+      "sha256": "abf028f7858d5d4807b0257b151cc32d984c5d0a0ad5f5b09aad0dae02fbd5c9"
     },
     {
       "path": "tools/review_receipt.py",
@@ -3227,8 +3227,8 @@
     },
     {
       "path": "tools/source_timeline.py",
-      "bytes": 52573,
-      "sha256": "5b8b4080e7334b96d5cb203a4c93ed3c3a1c9f5871a9b0410eadd339ec6cc6bd"
+      "bytes": 60487,
+      "sha256": "21b195ae3a7e86a85d4e8b53341d421f0a2f112bca0514e19f647306ded78bd3"
     },
     {
       "path": "tools/storyboard_canvas.py",

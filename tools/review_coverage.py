@@ -743,6 +743,16 @@ def transfer_design(root):
     """Use the authored motion sequence and the transfer plan, never a dance segment plan."""
     plan = _json_doc(root, "master/transfer-plan.json") or {}
     sequence = _json_doc(root, "master/motion-sequence.json") or {}
+    import source_timeline as st
+    spec = _json_doc(root, st.SPEC_REL)
+    windows = {}
+    if spec and not st.spec_issues(spec) and not st.execution_issues(spec, plan):
+        for job in st.compile_execution_plan(spec, plan)["jobs"]:
+            windows[job["job_id"]] = {
+                "mode": spec["mode"], "authority_policy": spec["authority_policy"],
+                **{k: job[k] for k in ("generation_unit", "source_start", "source_end", "source_shots",
+                                      "motion_phrases", "internal_cuts", "previous_job", "next_job", "next_bridge")
+                   if k in job}}
     timeline = {row["id"]: row for row in sequence.get("timeline", [])
                 if isinstance(row, dict) and row.get("id")}
     result = {}
@@ -753,6 +763,7 @@ def transfer_design(root):
         ids = segment.get("sequence_ids") or []
         result[name] = _artistic_text({
             "segment": segment,
+            "source_window": windows.get(segment.get("id")),
             "mode": sequence.get("mode"), "authority": sequence.get("authority"),
             "timeline": [timeline[key] for key in ids if key in timeline],
             "unresolved_sequence_ids": [key for key in ids if key not in timeline],

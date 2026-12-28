@@ -4374,6 +4374,11 @@ def main() -> int:
                 raise BuildError(f"model-plan 校验/绑定失败：{exc}") from exc
         graphs, writes, notes = prepare_workflows(cfg, root)
         scenes = assemble_scenes(cfg, root)
+        if cfg.get("mode") == "motion_transfer":
+            import source_timeline
+            source_errors = source_timeline.lock_issues(root, engine=_declared, scenes=scenes)
+            if source_errors:
+                raise BuildError("\n".join(f"{row['code']}: {row['reason']}" for row in source_errors))
         route = resolve_engine_route(cfg, root)
         project = build_project(cfg, scenes, engine=route.get("engine"))
         # 0.17：引擎语义拆分。旧 engine / image_engine 仍写回，但 engines 是读优先权威。

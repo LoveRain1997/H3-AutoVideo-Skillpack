@@ -16,6 +16,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 TELA_PROFILES = REPO / "templates" / "tela" / "profiles.json"
 
+MIN_JOB_SECONDS = 0.4  # exclusive lower bound of the build contract
 COMFYUI_SINGLE_PASS_SECONDS = 15.0
 COMFYUI_MAX_SEGMENT_SECONDS = 15.0
 

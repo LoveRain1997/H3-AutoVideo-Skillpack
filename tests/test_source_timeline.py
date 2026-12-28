@@ -5,6 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import shutil
+import subprocess
+from unittest.mock import patch
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,9 +79,9 @@ class SourceTimelineTests(unittest.TestCase):
     def write(self, spec=None):
         (self.root / st.SPEC_REL).write_text(json.dumps(spec or self.spec, ensure_ascii=False), encoding="utf-8")
 
-    def transfer(self, segs):
+    def transfer(self, segs, engine="cf"):
         return {"schema_version": "transfer-plan/v1", "unit": "test", "sequence": "master/motion-sequence.json",
-                "engine": {"name": "cf", "video_slot": False}, "output": {"aspect": "9:16", "fps": 24},
+                "engine": {"name": engine, "video_slot": False}, "output": {"aspect": "9:16", "fps": 24},
                 "segments": segs}
 
     def test_continuous_take_split_windows_pass_only_with_continuation_bridge(self):
@@ -203,7 +206,7 @@ class SourceTimelineTests(unittest.TestCase):
         }), encoding="utf-8")
         seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
         seg["prompt_file"] = "prompts/seg01.md"
-        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg])), encoding="utf-8")
+        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg], "tela")), encoding="utf-8")
         report = st.compile_project(self.root, write=True)
         self.assertTrue(report["ok"], report)
         self.assertEqual(report["plan"]["jobs"][0]["materials"][0]["ref_id"], "REF01")
@@ -225,7 +228,7 @@ class SourceTimelineTests(unittest.TestCase):
         self.write()
         seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
         seg["prompt_file"] = "prompts/seg01.md"
-        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg])), encoding="utf-8")
+        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg], "tela")), encoding="utf-8")
         report = st.compile_project(self.root, write=False)
         self.assertFalse(report["ok"])
         self.assertIn("E_JOB_PROMPT_MISSING", [i["code"] for i in report["issues"]])
@@ -311,7 +314,7 @@ class SourceTimelineTests(unittest.TestCase):
         (self.root / "prompts/seg01.md").write_text("prompt", encoding="utf-8")
         seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
         seg["prompt_file"] = "prompts/seg01.md"
-        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg])), encoding="utf-8")
+        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg], "tela")), encoding="utf-8")
         self.assertTrue(st.compile_project(self.root, write=True)["ok"])
         report = st.acceptance_report(self.root)
         self.assertEqual(report["levels"]["source_timeline"]["state"], "PASS")
@@ -336,6 +339,9 @@ class SourceTimelineTests(unittest.TestCase):
         fps = plan["output_fps"]
         self.assertEqual(st.delivery_merge_issues(
             plan, ["SEG01"], fps=fps, frames=end_frame, seconds=end_seconds), [])
+        self.assertEqual(st.delivery_merge_issues(
+            plan, ["SEG01"], fps=fps, frames=end_frame, seconds=end_seconds,
+            audio_seconds=end_seconds + 0.25)[0]["code"], "E_EDL_MERGE_AUDIO")
         codes = [i["code"] for i in st.delivery_merge_issues(
             plan, ["SEG01"], fps=fps, frames=end_frame + 2, seconds=end_seconds)]
         self.assertIn("E_EDL_MERGE_FRAMES", codes)
@@ -349,6 +355,147 @@ class SourceTimelineTests(unittest.TestCase):
             plan, ["SEG01"], fps=fps, frames=end_frame + 2,
             seconds=end_seconds, full_scope=False), [])
 
+    def test_missing_and_legacy_spec_never_skip_validation(self):
+        for fn in (st.validate_project, st.lock_issues):
+            self.assertEqual(fn(self.root)[0]["code"], "E_SHOT_SPEC_MISSING")
+        self.assertEqual(st.acceptance_report(self.root)["overall"], "BLOCKED")
+        (self.root / "task/shot_spec.json").write_text("{}")
+        self.assertEqual(st.compile_project(self.root)["issues"][0]["code"], "E_SHOT_SPEC_LEGACY")
+
+    def test_engine_aware_candidate_and_bounds(self):
+        self.assertFalse(st.plan_segments(self.spec, "cf")["ok"])
+        shot = self.spec["sources"][0]["shots"][0]
+        shot["motion_phrases"] = [{"phrase_id": "P1", "kind": "body_motion", "start": 6.5, "end": 15.5}]
+        self.write()
+        rows = st.plan_segments(self.spec, "cf")["candidates"]
+        self.assertEqual(rows[-1]["source_shots"], ["V02-SH03", "V02-SH04"])
+        self.assertTrue(rows[0]["needs_continuation"])
+        self.assertEqual(rows[0]["end"], rows[1]["start"])
+        self.assertFalse((self.root / st.PLAN_REL).exists())
+        self.assertEqual(st.plan_segments(self.spec, "tela")["candidates"][0]["end"], 20.167)
+        self.spec["sources"] = self.spec["sources"][:1]
+        seg = _seg("SEG01", "V01", 0, 20.167)
+        self.assertEqual(st.execution_issues(self.spec, self.transfer([seg]))[0]["code"], "E_SOURCE_JOB_DURATION")
+        self.assertEqual(st.execution_issues(self.spec, self.transfer([seg], "tela"),
+                                             engine="comfyui")[0]["code"], "E_SOURCE_ENGINE")
+        segs = [_seg("SEG01", "V01", 0, 0.4, "chain"), _seg("SEG02", "V01", 0.4, 20.167)]
+        self.assertEqual(st.execution_issues(self.spec, self.transfer(segs, "tela"))[0]["code"], "E_SOURCE_JOB_DURATION")
+
+    def test_order_omission_and_unbridged_windows(self):
+        segs = [_seg("SEG01", "V01", 0, 9, "none"), _seg("SEG02", "V01", 9, 20.167)]
+        self.spec["authority_policy"].update(allow_shorten=True, authorized_changes=["V01: trim"])
+        errors = st.transfer_issues(self.spec, self.transfer(segs))
+        self.assertTrue({"E_UNAUTHORIZED_SHORTEN", "E_CONTINUATION_NOT_DECLARED"} <= {i["code"] for i in errors})
+        errors = st.transfer_issues(self.spec, self.transfer(segs[::-1]))
+        self.assertIn("E_SEGMENT_OVERLAP", [i["code"] for i in errors])
+
+    def test_source_inventory_cannot_be_shortened_by_editing_the_spec(self):
+        self.write()
+        facts = [dict(id=s["source_id"], duration_seconds=s["duration"], fps=s["fps"], sha256=s["sha256"])
+                 for s in self.spec["sources"]]
+        path = self.root / "master/motion-sequence.json"
+        path.write_text(json.dumps({"sources": facts}))
+        self.assertEqual(st.load_shot_spec(self.root)[1], [])
+        self.write(dict(self.spec, sources=self.spec["sources"][:1]))
+        self.assertEqual(st.load_shot_spec(self.root)[1][0]["code"], "E_SOURCE_FACTS")
+
+    def test_multiple_guides_follow_source_and_never_override_disabled_slot(self):
+        import gen_build_config as gbc
+        self.spec["mode"] = "motion_transfer"
+        self.write()
+        rows = [_seg("SEG01", "V01", 0, 20.167), _seg("SEG02", "V02", 0, 5.083),
+                _seg("SEG03", "V02", 5.083, 7.617), _seg("SEG04", "V02", 7.617, 8.4)]
+        spec = self.transfer(rows, "tela")
+        path = self.root / st.TRANSFER_REL
+        policy = self.root / "task/motion-reference-policy.json"
+        policy.write_text(json.dumps({"mitigation": "direct_guide", "background_risk": "low"}))
+        path.write_text(json.dumps(spec))
+        doc, _ = gbc.derive_transfer_segments(self.root, path)
+        self.assertFalse(any("video_ref" in row for row in doc["segments"]))
+        spec["engine"]["video_slot"] = True
+        path.write_text(json.dumps(spec))
+        doc, _ = gbc.derive_transfer_segments(self.root, path)
+        self.assertEqual([r["video_ref"] for r in doc["segments"]], ["v01.mp4"] + ["v02.mp4"] * 3)
+        self.assertEqual(doc["segments"][2]["source_start"], 5.083)
+        plan = st.compile_execution_plan(self.spec, spec)
+        self.assertFalse(st.scene_issues(plan, doc["segments"]))
+        self.assertTrue(st.scene_issues(plan, doc["segments"][::-1]))
+        doc["segments"][2]["source_start"] = 0
+        self.assertTrue(st.scene_issues(plan, doc["segments"]))
+        policy.write_text(json.dumps({"mitigation": "pose_guidance", "background_risk": "high"}))
+        with self.assertRaisesRegex(gbc.GenError, "E_SOURCE_GUIDE_AMBIGUOUS"):
+            gbc.derive_transfer_segments(self.root, path)
+
+    def test_motion_recut_only_when_authorized(self):
+        spec = dict(self.spec, mode="motion_transfer", sources=self.spec["sources"][1:])
+        spec["authority_policy"].update(cuts="may_replan", camera="may_redesign")
+        segs = [_seg("SEG01", "V02", 0, 6), _seg("SEG02", "V02", 6, 8.4)]
+        plan = self.transfer(segs)
+        self.assertTrue(st.execution_issues(spec, plan))
+        spec["authority_policy"]["allow_add_cuts"] = True
+        self.assertEqual(st.spec_issues(spec) + st.execution_issues(spec, plan), [])
+        row = st.compile_execution_plan(spec, plan)["jobs"][0]
+        self.assertEqual(row["generation_unit"], "director_recut")
+        self.assertEqual(row["internal_cuts"], [])
+        self.assertTrue(st.spec_issues(dict(spec, mode="faithful_remake")))
+
+    def test_design_before_prompts_and_local_recompile(self):
+        import review_coverage
+        import artifact_compiler as ac
+        self.write()
+        segs = [_seg("SEG01", "V01", 0, 9, "chain"), _seg("SEG02", "V01", 9, 20.167),
+                _seg("SEG03", "V02", 0, 5.083), _seg("SEG04", "V02", 5.083, 7.617),
+                _seg("SEG05", "V02", 7.617, 8.4)]
+        for seg in segs:
+            seg["generation_strategy"]["rationale"] = dict.fromkeys(
+                seg["generation_strategy"]["rationale"], "preserve the original motion across this cut")
+        (self.root / st.TRANSFER_REL).write_text(json.dumps(self.transfer(segs)))
+        design = ac.compile_target(self.root, "motion_transfer", prepare_only=True)
+        self.assertEqual(design["status"], "COMPILED", design)
+        self.assertFalse((self.root / st.LOCK_REL).exists())
+        self.assertEqual(ac.compile_target(self.root, "motion_transfer")["status"], "BLOCKED")
+        context = review_coverage.transfer_design(self.root)
+        self.assertEqual(context["prompts/seg02.md"]["source_window"]["source_start"], 9)
+        self.assertEqual(len(context["prompts/seg05.md"]["source_window"]["internal_cuts"]), 1)
+        (self.root / "prompts").mkdir()
+        for seg in segs:
+            (self.root / seg["prompt_file"]).write_text("v1")
+        report = st.compile_project(self.root, write=True)
+        self.assertEqual(report["plan"]["shots"][0]["fragments"][1]["source_start"], 9)
+        self.assertEqual(st.compile_project(self.root, write=True)["written"], [])
+        (self.root / segs[0]["prompt_file"]).write_text("v2")
+        self.assertTrue(st.lock_issues(self.root))
+        old = report["lock"]["job_sha256"]
+        new = st.compile_project(self.root, write=True)["lock"]["job_sha256"]
+        self.assertEqual([k for k in new if new[k] != old[k]], ["SEG01", "SEG02"])
+        self.assertFalse(st.lock_issues(self.root))
+
+    def test_status_requires_final_stage_and_no_open_blockers(self):
+        dims = dict(visual="verified", artistic="PASS", state="ACCEPTED", blocking_open=0)
+        with patch.object(st, "lock_issues", return_value=[]), patch(
+                "review_receipt.final_acceptance_dimensions", return_value=dims):
+            gate = self.root / "task/gate-status.json"
+            gate.write_text(json.dumps({"contract": {"state": "PASS", "stage": "preflight"}}))
+            self.assertEqual(st.acceptance_report(self.root)["overall"], "IN_PROGRESS")
+            gate.write_text(json.dumps({"contract": {"state": "PASS", "stage": "final"}}))
+            dims.update(state="BLOCKED", blocking_open=1)
+            self.assertEqual(st.acceptance_report(self.root)["overall"], "BLOCKED")
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg required")
+    def test_mixed_frame_rate_alignment_in_both_orders(self):
+        from runner import run_all as runner
+        clips = [self.root / f"{fps}.mp4" for fps in (24, 30)]
+        for path in clips:
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            f"color=black:s=64x64:r={path.stem}:d=1", "-f", "lavfi", "-i",
+                            "anullsrc=r=44100:cl=stereo:d=1", "-c:v", "libx264", "-c:a", "aac", str(path)], check=True)
+        dest = self.root / "out.mp4"
+        for order in (clips, clips[::-1]):
+            runner.make_concat(order, dest, 24)
+            video, audio = runner._merge_streams(dest)[0]
+            self.assertEqual(int(video["nb_frames"]), 48)
+            self.assertAlmostEqual(float(audio["duration"]), 2, delta=1 / 24)
+
     def test_artifact_compiler_emits_execution_plan_and_lock(self):
         self.spec["sources"] = self.spec["sources"][:1]
         self.write()
@@ -356,7 +503,7 @@ class SourceTimelineTests(unittest.TestCase):
         (self.root / "prompts/seg01.md").write_text("prompt", encoding="utf-8")
         seg = _seg("SEG01", "V01", 0.0, 20.167, "chain")
         seg["prompt_file"] = "prompts/seg01.md"
-        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg])), encoding="utf-8")
+        (self.root / "master/transfer-plan.json").write_text(json.dumps(self.transfer([seg], "tela")), encoding="utf-8")
         import artifact_compiler as ac
         state, issues, outputs = ac._compute_transfer(self.root)
         self.assertEqual(state, "READY", issues)

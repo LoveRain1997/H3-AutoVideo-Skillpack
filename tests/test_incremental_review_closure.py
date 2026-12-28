@@ -87,14 +87,26 @@ class RouteWritingReviewTests(unittest.TestCase):
         import knowledge_architecture as ka
         name = "prompts/seg01.md"
         (self.root / name).write_text("## H3 BODY\n[Shot 1] weight shift", encoding="utf8")
-        write_json(self.root / "master/transfer-plan.json", {"segments": [
-            {"id": "SEG01", "sequence_ids": ["MS02"], "prompt_file": name}]})
+        write_json(self.root / "task/shot-spec.json", {
+            "schema_version": "shot-spec/v1", "mode": "motion_transfer",
+            "authority_policy": {"timeline": "preserve", "cuts": "preserve", "camera": "preserve",
+                                 "action": "preserve", "allow_shorten": False, "allow_add_cuts": False,
+                                 "allow_drop_actions": False},
+            "sources": [{"source_id": "V01", "file": "source.mp4", "sha256": "a" * 64, "duration": 3,
+                         "fps": 24, "shots": [{"shot_id": "V01-SH01", "kind": "normal", "start": 0, "end": 3,
+                         "motion_phrases": [{"phrase_id": "P1", "kind": "body_motion", "start": 1, "end": 2,
+                                             "description": "weight shift"}]}]}]})
+        write_json(self.root / "master/transfer-plan.json", {
+            "engine": {"name": "cf", "video_slot": False}, "output": {"fps": 24}, "segments": [
+                {"id": "SEG01", "source": "V01", "start": 0, "end": 3,
+                 "sequence_ids": ["MS02"], "prompt_file": name}]})
         write_json(self.root / "master/motion-sequence.json", {"timeline": [
             {"id": "MS01", "action": "unrelated"}, {"id": "MS02", "action": "shift"}]})
         write_json(self.root / "task/reference-map.json", {})
         write_json(self.root / "reverse-engineering/evidence.json", {"source": "V01"})
         design = ka.writing_context(self.root, "motion_transfer", shot_id="SEG01")["design"]
         self.assertEqual(design["timeline"], [{"id": "MS02", "action": "shift"}])
+        self.assertEqual(design["source_window"]["motion_phrases"][0]["description"], "weight shift")
         self.assertEqual(self.packet("motion_transfer")["design_slices"][name], design)
         write_json(self.root / "master/motion-sequence.json", {"timeline": []})
         ctx = ka.writing_context(self.root, "motion_transfer", shot_id="SEG01")

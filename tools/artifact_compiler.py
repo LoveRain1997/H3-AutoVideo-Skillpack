@@ -166,12 +166,13 @@ def _validate_transfer(root: Path) -> tuple[str, list[dict], list[Path]]:
                            "repair_class": "requires_author", "validator": "artifact_compiler"})
         seen.add(sid)
     inputs = [path, root / "task/creative_context.json", root / "task/reference-map.json"]
-    spec_path = root / "task/shot-spec.json"
-    if spec_path.is_file():
-        import source_timeline
-        spec_issues = source_timeline.validate_project(root, doc)
-        issues.extend(spec_issues)
-        inputs.extend([spec_path, root / "task/execution-plan.json", root / "task/source-plan-lock.json"])
+    import source_timeline as st
+    spec, errors = st.load_shot_spec(root)
+    issues.extend(errors or st.execution_issues(spec, doc))
+    inputs.extend([root / st.SPEC_REL, root / "task/shot_spec.json", root / "master/motion-sequence.json",
+                   root / "task/motion-reference-policy.json"])
+    inputs.extend(root / seg["prompt_file"] for seg in doc["segments"] if seg.get("prompt_file")
+                  and (root / seg["prompt_file"]).resolve().is_relative_to(root))
     return ("BLOCKED" if issues else "READY"), issues, inputs
 
 
@@ -254,11 +255,11 @@ def _compute_dance(root: Path) -> tuple[str, list[dict], dict]:
     return "READY", [], {**outputs, "_fact": fact}
 
 
-def _compute_transfer(root: Path) -> tuple[str, list[dict], dict]:
+def _compute_transfer(root: Path, *, prepare_only=False) -> tuple[str, list[dict], dict]:
     import gen_build_config as gbc
     doc, fact = gbc.derive_transfer_segments(root, root / "master/transfer-plan.json")
     outputs = {"task/segment-plan.json": _json_bytes(doc), "_fact": fact}
-    if (root / "task/shot-spec.json").is_file():
+    if not prepare_only:
         import source_timeline
         report = source_timeline.compile_project(root, write=False)
         if not report.get("ok"):
@@ -376,7 +377,7 @@ def _atomic_commit(root: Path, outputs: dict[str, bytes]) -> tuple[list[dict], s
 
 
 def compile_target(root: Path, route: str, target: str | None = None, *, write: bool = True,
-                   include_prompts: bool = False) -> dict:
+                   include_prompts: bool = False, prepare_only: bool = False) -> dict:
     """Snapshot → validate → compute → re-check inputs → atomic commit."""
     root = Path(root).resolve()
     if route not in VALIDATORS:
@@ -399,6 +400,8 @@ def compile_target(root: Path, route: str, target: str | None = None, *, write: 
 
     before = snapshot()
     options = {"include_prompts": True} if route == "drama" and include_prompts else {}
+    if route == "motion_transfer" and prepare_only:
+        options["prepare_only"] = True
     compute_state, compute_issues, raw = COMPUTERS[route](root, **options)
     if compute_state != "READY":
         return {**base, "status": compute_state, "outputs": [], "issues": compute_issues,

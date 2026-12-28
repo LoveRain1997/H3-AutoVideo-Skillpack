@@ -3749,10 +3749,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 doc["asset_production"] = probe
                 doc.update(action="PRODUCE_ASSETS", issues=[])
                 break
-        if write and stage == "design" and limit != "design" and (
+        if write and ((stage == "design" and limit != "design") or (
+                route == "motion_transfer" and stage == "prompts" and scope in ("build", "generate"))) and (
                 not game or (project / "galgame.json").is_file()):
             import artifact_compiler
-            derived = artifact_compiler.compile_target(project, route, include_prompts=route == "drama")
+            options = {"prepare_only": True} if route == "motion_transfer" and stage == "design" else {}
+            derived = artifact_compiler.compile_target(project, route, include_prompts=route == "drama", **options)
             if route == "drama" and (derived.get("generated_from") or {}).get("changed"):
                 doc.setdefault("auto_mechanics", {})["prompt_compilation"] = derived["generated_from"]
             doc["derived"] = derived["status"]
@@ -3887,6 +3889,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 doc["commands"]["segment_context"] = context + ' --shot "<SEGMENT_ID>"'
             elif route == "galgame":
                 doc["commands"]["scene_context"] = context + ' --shot "<SCENE_ID>"'
+        if route == "motion_transfer" and stage == "design":
+            doc["commands"]["source_plan"] = f'python tools/source_timeline.py plan --project {qproject}'
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
         if route == "dance" and not metadata_only and "creative_exploration" in plan["knowledge_navigation"]:
