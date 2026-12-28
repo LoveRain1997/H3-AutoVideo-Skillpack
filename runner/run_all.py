@@ -4004,20 +4004,33 @@ def make_concat(outputs, merged, target_fps=None, *, tela=False):
         inputs += ["-i", str(p)]
         streams, dur = probes[idx]
         has_audio = not streams or any(s.get("codec_type") == "audio" for s in streams)
-        chains.append(f"[{idx}:v]fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{idx}]")
+        # 每段视频按实际帧数定长；音频也用同一帧数换算的时长封口，
+        # 避免 AAC padding 让其中一条流更长、concat 补帧造成成片超出 EDL。
+        nf = None
+        try:
+            raw_nf = (videos[idx] or {}).get("nb_frames")
+            if raw_nf is not None and str(raw_nf).isdigit() and int(raw_nf) > 0:
+                nf = int(raw_nf)
+        except (ValueError, TypeError):
+            nf = None
+        span = f"{nf / fps:.9f}" if nf else (f"{dur:.9f}" if dur and dur > 0 else None)
+        vtrim = f"trim=end_frame={nf}," if nf else ""
+        chains.append(f"[{idx}:v]{vtrim}fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{idx}]")
         if has_audio:
-            chains.append(f"[{idx}:a]aresample=44100[a{idx}]")
+            af = "aresample=44100"
+            if span:
+                af += f",apad,atrim=0:{span},asetpts=PTS-STARTPTS"
+            chains.append(f"[{idx}:a]{af}[a{idx}]")
             pairs += f"[v{idx}][a{idx}]"
         else:
             # 缺音轨的段补一路静音源（每段独立一路，输出仍带音轨）。静音长度必须等于该段时长：
             # concat 的每一段取其中最长的流，静音给长了合并结果就会被拖长
             sid = len(outputs) + n_silent
             n_silent += 1
-            if not dur or dur <= 0:
+            if not span:
                 fail(f"无法确定静音段时长，不能合并：{p}")
-            span = f"{dur:.6f}"
             silent += ["-f", "lavfi", "-t", span, "-i", "anullsrc=r=44100:cl=stereo"]
-            chains.append(f"[{sid}:a]atrim=0:{span},aresample=44100[a{idx}]")
+            chains.append(f"[{sid}:a]atrim=0:{span},aresample=44100,asetpts=PTS-STARTPTS[a{idx}]")
             pairs += f"[v{idx}][a{idx}]"
     fc = ";".join(chains) + ";" + pairs + \
         f"concat=n={len(outputs)}:v=1:a=1[v][a]"

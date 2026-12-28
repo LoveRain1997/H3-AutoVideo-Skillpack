@@ -1322,8 +1322,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 380391,
-      "sha256": "433f2b0f3c867ff62c5c403a7470779ddd04aadcff4538bdba94c02a0ee92838"
+      "bytes": 388293,
+      "sha256": "d572fe91b68b8f88ef9f936c7aedeb149edef47e7e2ddedfa4f0be8539f26805"
     },
     {
       "path": "schemas/anchor-review.schema.json",
