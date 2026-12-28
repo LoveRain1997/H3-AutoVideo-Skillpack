@@ -381,7 +381,8 @@
                 },
                 "blocking": {"type": "string", "minLength": 1},
                 "action": {"type": "string", "minLength": 1},
-                "continuity": {"type": "string", "minLength": 1}
+                "continuity": {"type": "string", "minLength": 1},
+                "time_gap_reason": {"type": "string", "minLength": 1, "description": "同一 Shot 内本 Panel 与上一 Panel 之间若存在时间空洞，必须写明刻意留白/停顿/动作省略的导演依据；无缝衔接或跨 Shot 时间重置时省略"}
               }
             }
           }

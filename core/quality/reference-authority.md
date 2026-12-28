@@ -71,15 +71,16 @@
 
 ### 3.1a 专业导演分镜线稿（Cinematic Storyboard Lineart / `storyboard_lineart`）的有限权责
 
-专业导演分镜是**仅由导演显式 `lineart_keyframes` 触发的按需多格导演分镜序列**，不是每镜默认资产，也不是单张姿势示意图。它只用于文字与现有参考难以表达的特殊镜头调度（多人站位/交错/遮挡、镜头切换、运镜路线、时间变化、复杂调度交互等），普通镜头、普通单人宅舞、普通动作/运镜和重要但不复杂的叙事时刻不生成；不设每镜/每段/整片数量或覆盖率，允许整片零分镜，已有参考足够时不重复生成。只有被显式写入 `reference-map.json` 的分镜序列才进入 H3；提示词固定声明为 **`storyboard and body-pose reference only`（分镜与身体姿势参考）**，不是实际拍摄帧、硬关键帧或硬姿态控制。
+专业导演分镜是**仅由导演显式 `lineart_keyframes` 触发的按需多格导演分镜序列**，不是每镜默认资产，也不是单张姿势示意图。它只用于文字与现有参考难以表达的特殊镜头调度（多人站位/交错/遮挡、镜头切换、运镜路线、时间变化、复杂调度交互等），普通镜头、普通单人宅舞、普通动作/运镜和重要但不复杂的叙事时刻不生成；不设每镜/每段/整片数量或覆盖率，允许整片零分镜，已有参考足够时不重复生成。只有被显式写入 `reference-map.json` 的分镜序列才进入 H3；提示词固定声明为 **`cinematic multi-panel storyboard and camera-blocking reference only`（影视多格分镜与摄影机调度参考）**，不是实际拍摄帧、硬关键帧或硬姿态控制。
 
-- **入口与结构**：每条 `lineart_keyframes` 是一个同一 Job 内的多格序列，必须有 `id`/`shot_id`（等于 `panels[0].shot_id`）/`purpose`/`why_text_insufficient`/`subject`/`scene`/`panels[]`；`panels[]` 至少 2 个有序 Panel，逐格写 `shot_id`、Shot 本地 `time_start`/`time_end`、`shot_size`、`camera_position`、`camera_movement`（type/direction/path/end_framing）、`characters[]`（label/position/orientation/action）、`blocking`、`action`、`continuity`。缺少任一字段、缺必要性理由、Panel 时间越界/重叠、跨 Job 混合或少于两格均直接拒绝计划。
+- **入口与结构**：每条 `lineart_keyframes` 是一个同一 Job 内的多格序列，必须有 `id`/`shot_id`（等于 `panels[0].shot_id`）/`purpose`/`why_text_insufficient`/`subject`/`scene`/`panels[]`；`panels[]` 至少 2 个有序 Panel，逐格写 `shot_id`、Shot 本地 `time_start`/`time_end`、`shot_size`、`camera_position`、`camera_movement`（type/direction/path/end_framing）、`characters[]`（label/position/orientation/action）、`blocking`、`action`、`continuity`；同 Shot 相邻 Panel 若有刻意时间空洞，后格加 `time_gap_reason`（无空洞不填）。缺少任一必需字段、缺必要性理由、Panel 时间越界/重叠、同 Shot 空洞无理由、跨 Job 混合或少于两格均直接拒绝计划；跨 Shot 时本地时间允许合法重置/跳跃，但 Shot 顺序必须严格递增，同一人物跨格保持稳定 `label`。
 - **分镜内容**：一张多格分镜必须能读出人物（多人数量、稳定编号 A/B/C、站位、朝向、相对距离、遮挡）、分镜（景别、构图、镜头切换主体/焦点）、运镜（摄影机位置、方向、路径、推拉摇移/跟随/环绕/升降/固定及落幅）、时间（动作/位置/姿态/构图随时间变化）和调度（多人同时行动、交错、换位、互动、进出画面）；图示用红色实线/箭头标摄影机路径方向、蓝色箭头标人物路径、绿色标目标站位、虚线标遮挡/视线/空间关系，这些颜色只是导演标注，不代表成片色彩。
 - **白盒形式与排除**：人物为中性简化解剖代理，只保留必要场景几何；排除服装款式、裙摆/袖口/褶皱、鞋履设计、发型、面部美术、角色立绘、服装概念图/时装展示、装饰插画与成片级灯光材质；禁止单张孤立姿势图冒充多格导演分镜。分镜来自现有 Shot 时间轴、摄影和人物设计，不另写重复故事板文档。
 - **不提供**：人物身份/脸部细节、发型、服装材质与颜色、鞋履、道具外观、场景纹理/光照事实、硬动作时间码、真实连续运动、动作速度与表情过程、首帧/尾帧控制。上述维度分别由角色/服装/场景/道具权威、源视频/原始抽帧和 Job 时间轴提供。
-- **H3 提示词与边界**：按 `skills/storyboard-lineart/SKILL.md`「H3 输入：显式选择才绑定」逐项声明该 `<Picture N>` 对应哪些 `[Shot N]`，固定使用 `storyboard and body-pose reference only` 英文块，并要求生成目标介质而非复刻线稿纸面、铅笔线、分格、边框、箭头、编号、标注色或注释；不得只写自拟简称。分镜与身份/服装/鞋履/道具/场景权威冲突时，必须写固定覆盖句并在每个受影响 Shot 重复正向权威细节。真正的时间、镜头边界、运镜与动作顺序必须编译进 H3 正式提示词；不得宣称模型会按 Panel 时间码逐格精确复现或自动切镜。
+- **H3 提示词与边界**：按 `skills/storyboard-lineart/SKILL.md`「H3 输入：显式选择才绑定」逐项声明该 `<Picture N>` 对应哪些 `[Shot N]`，固定使用 `cinematic multi-panel storyboard and camera-blocking reference only` 英文块，并要求生成目标介质而非复刻线稿纸面、铅笔线、分格、边框、箭头、编号、标注色或注释；不得只写自拟简称。分镜与身份/服装/鞋履/道具/场景权威冲突时，必须写固定覆盖句并在每个受影响 Shot 重复正向权威细节。真正的时间、镜头边界、运镜与动作顺序必须编译进 H3 正式提示词；不得宣称模型会按 Panel 时间码逐格精确复现或自动切镜。
 - **翻拍**：只转换被选中的复杂调度序列，原始抽帧不可丢弃；源视频 `<Video N>` 负责提供经授权的剪辑/运镜/时间结构，单张原始 `<Picture N>` 只有在确实作为具体画面锚点时才按首帧/关键帧/尾帧语义声明。专业分镜不能替代源视频或原始抽帧。
-- **登记与接线**：`reference-map.json` 中登记为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`；提示词中的 `body-pose reference` 是软参考用途说明，不改变资产登记角色。不得登记为 `pose_structure`，不得进入 `pose_reference_shots`、占用 first_frame / last_frame 或原生 pins；未显式绑定的分镜只用于审阅。需要真实姿态控制或精确中间时刻控制时，必须使用源帧、单独确认的真实姿态资产或具备对应引擎能力证据的方案。
+- **登记与接线**：`reference-map.json` 中登记为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`；提示词中的 `cinematic multi-panel storyboard and camera-blocking reference only` 是软参考用途说明，不改变资产登记角色。不得登记为 `pose_structure`，不得进入 `pose_reference_shots`、占用 first_frame / last_frame 或原生 pins；未显式绑定的分镜只用于审阅。需要真实姿态控制或精确中间时刻控制时，必须使用源帧、单独确认的真实姿态资产或具备对应引擎能力证据的方案。
+- **五类职责与时间边界**：分镜只提供 Camera、Blocking、Composition、Temporal layout、Continuity 五类规划；Panel 时间是设计标注，不承诺 H3 按 Panel 时间码切镜。`panels[]` 是 H3 提示词中镜头顺序、摄影机运动、调度与承接的唯一规划来源，提示词不得另写一套冲突设计；若需改变先改导演计划与 Panel 再重做分镜。
 
 ### 3.1a-2 四种机制的权责分离（Opening Hero / Storyboard Lineart / Action Previsualization / H3 Direct）
 
@@ -97,7 +98,7 @@
 
 ### 3.1b 目标人物重绘关键帧（remake keyframe）与线稿分工
 
-目标人物重绘关键帧与源抽帧、专业导演分镜线稿不是同一资产：源抽帧记录源摄影事实；线稿提供多格分镜构图、调度、机位规划与各 Panel 单帧身体状态（提示词层固定为 `storyboard and body-pose reference only`，不是身份/服装权威）；重绘关键帧在目标身份下重建实际画面，可按锁定引擎真实能力作为普通 Picture、原生首帧/尾帧或其他已声明控制进入正式生成。它不是自动硬首帧或身份权威，不要求每个镜头都生成线稿、重绘图、首帧、尾帧四套资产；仅在导演判断高风险镜头需要时准备，槽位与声明按实际能力登记。
+目标人物重绘关键帧与源抽帧、专业导演分镜线稿不是同一资产：源抽帧记录源摄影事实；线稿提供多格分镜的 Camera/Blocking/Composition/Temporal layout/Continuity 规划（提示词层固定为 `cinematic multi-panel storyboard and camera-blocking reference only`，不是身份/服装权威）；重绘关键帧在目标身份下重建实际画面，可按锁定引擎真实能力作为普通 Picture、原生首帧/尾帧或其他已声明控制进入正式生成。它不是自动硬首帧或身份权威，不要求每个镜头都生成线稿、重绘图、首帧、尾帧四套资产；仅在导演判断高风险镜头需要时准备，槽位与声明按实际能力登记。
 
 ### 3.2 跨镜头有限继承（Storyboard Continuity）
 

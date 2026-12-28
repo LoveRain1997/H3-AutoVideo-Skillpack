@@ -1528,6 +1528,7 @@ _LINEART_PANEL_REQUIRED = (
 )
 _LINEART_CHARACTER_REQUIRED = ("label", "position", "orientation", "action")
 _LINEART_CAMERA_REQUIRED = ("type", "direction", "path", "end_framing")
+_LINEART_GAP_REASON_FIELD = "time_gap_reason"
 
 
 def _lineart_shot_context(doc):
@@ -1669,6 +1670,11 @@ def _lineart_panel_spec(panel, where, ranges, context):
         char_specs.append({"label": label, "position": char["position"].strip(),
                            "orientation": char["orientation"].strip(),
                            "action": char["action"].strip()})
+    gap_reason = panel.get(_LINEART_GAP_REASON_FIELD)
+    if gap_reason is not None:
+        if not isinstance(gap_reason, str) or not gap_reason.strip():
+            raise ValueError(f"{where}.{_LINEART_GAP_REASON_FIELD} must be a non-empty string when present")
+        gap_reason = gap_reason.strip()
     return {
         "shot_id": shot_id,
         "time_start": panel["time_start"],
@@ -1688,6 +1694,7 @@ def _lineart_panel_spec(panel, where, ranges, context):
         "blocking": panel["blocking"].strip(),
         "action": panel["action"].strip(),
         "continuity": panel["continuity"].strip(),
+        **({_LINEART_GAP_REASON_FIELD: gap_reason} if gap_reason else {}),
     }
 
 
@@ -1775,13 +1782,22 @@ def lineart_keyframe_specs(root, project=None):
                                  f"but the storyboard anchor shot belongs to Job {context[shot_id]['job']!r}; "
                                  "split into one storyboard sheet per Job")
             if prev is not None:
-                if context[pshot]["order"] < context[prev["shot_id"]]["order"]:
+                prev_order = context[prev["shot_id"]]["order"]
+                cur_order = context[pshot]["order"]
+                if cur_order < prev_order:
                     raise ValueError(f"{where}.panels[{j}] goes backwards in Shot order")
-                if pshot == prev["shot_id"] and spec_panel["time_start_seconds"] < prev["time_end_seconds"] - _LINEART_TIME_TOL:
-                    raise ValueError(f"{where}.panels[{j}] starts before the previous panel ends "
-                                     f"within shot {pshot!r}")
-                if context[pshot]["order"] == context[prev["shot_id"]]["order"] and pshot != prev["shot_id"]:
+                if pshot == prev["shot_id"]:
+                    if spec_panel["time_start_seconds"] < prev["time_end_seconds"] - _LINEART_TIME_TOL:
+                        raise ValueError(f"{where}.panels[{j}] starts before the previous panel ends "
+                                         f"within shot {pshot!r}")
+                    if (spec_panel["time_start_seconds"] > prev["time_end_seconds"] + _LINEART_TIME_TOL
+                            and not spec_panel.get(_LINEART_GAP_REASON_FIELD)):
+                        raise ValueError(f"{where}.panels[{j}] leaves a same-shot time gap after "
+                                         f"panel {j - 1}; explain the intentional pause/jump with "
+                                         f"{_LINEART_GAP_REASON_FIELD}")
+                elif cur_order == prev_order:
                     raise ValueError(f"{where}.panels[{j}] order is ambiguous")
+                # Across a Shot change, panel time is Shot-local and may legitimately reset/jump.
             panels.append(spec_panel)
             prev = spec_panel
         if panels[0]["shot_id"] != shot_id:
@@ -4904,7 +4920,7 @@ def _release_idle_preview(base):
 
 
 def lineart_stage(root, project=None, *, execute=False, per_page=9):
-    """Compose a small set of explicitly selected whitebox lineart keyframes.
+    """Compose a small set of explicitly selected multi-panel Cinematic Storyboard Lineart sheets.
 
     No image is required by default. Only director-selected ``lineart_keyframes``
     entries can request lineart; ordinary shots are handled by text direction and
@@ -4948,7 +4964,7 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
             summary["shot_returns"] = targets["shot_returns"]
     if missing:
         return dict(summary, action="REPAIR_LINEART", generated=False, missing=missing,
-                    note="Register the missing selected whitebox lineart keyframes "
+                    note="Register the missing selected multi-panel storyboard sheets "
                          "(LINEART-<keyframe_id>) before composing the keyframe board.")
     if not execute:
         return dict(summary, action="READY_LINEART", generated=False,
@@ -5023,7 +5039,7 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
 
 def lineart_render(root, project=None, *, prompt_dir, authorized=False, engine=None,
                    base=None, seed=336):
-    """Draw missing explicitly selected whitebox keyframes via the local engine only.
+    """Draw missing explicitly selected multi-panel storyboard sheets via the local engine only.
 
     This is the only built-in executor for producing the declared lineart assets.
     It refuses to call any engine without explicit ``authorized=True`` or when the
@@ -5166,7 +5182,7 @@ def preview_stage(root, project=None, *, execute=False, selections=None, count=N
     ``moment``: None/"auto" plans each still's moment from declared runtime_refs
     dependencies (default hero; source Job entry/exit where a later Job consumes it).
     ``source``: "still" keeps the on-demand real still/keyframe preview flow; "lineart"
-    composes only director-selected whitebox lineart keyframes and never generates
+    composes only director-selected multi-panel Cinematic Storyboard Lineart sheets and never generates
     images. "auto" defaults to no image work: selected lineart keyframes are composed
     when all are registered; explicit still/action declarations return REQUIRE_STILL;
     otherwise returns NO_IMAGES_REQUIRED. No human confirmation is required.

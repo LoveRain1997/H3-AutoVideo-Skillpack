@@ -58,7 +58,7 @@ Fill only from the selected director entry and its bound references:
   - `shot_id`, `time_start`, `time_end`, `shot_size`
   - `camera_position`, `camera_movement` (`type`, `direction`, `path`, `end_framing`)
   - `characters[]` (`label`, `position`, `orientation`, `action`)
-  - `blocking`, `action`, `continuity`
+  - `blocking`, `action`, `continuity`; optional `time_gap_reason` when the director deliberately leaves a same-shot pause/jump between this panel and the previous one
 - `environment_geometry`: only necessary floor/wall/door/furniture/set outlines needed to read space (derived from the plan/reference, not invented)
 
 Render exactly the declared panels in order. Do not merge two panels into one, drop a panel, reorder panels, or invent a panel not present in `panels[]`.

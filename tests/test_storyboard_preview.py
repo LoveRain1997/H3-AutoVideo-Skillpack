@@ -1065,6 +1065,8 @@ class LineartStoryboardTests(unittest.TestCase):
                 "blocking": "A crosses from left foreground to center midground; doorway occludes right edge",
                 "action": "prepares crossing" if i == 0 else "completes crossing",
                 "continuity": "opening state of the sequence" if i == 0 else "continues A's crossing path from panel 1",
+                **({"time_gap_reason": "intentional beat between panel states"}
+                   if i > 0 and start > spans[i - 1][1] + 0.05 else {}),
             })
         return rows
 
@@ -1348,6 +1350,14 @@ class LineartStoryboardTests(unittest.TestCase):
                          "concrete visual control")
             expect_error(lambda p: p["lineart_keyframes"][0]["panels"][1].__setitem__("time_start", 1.0),
                          "starts before the previous panel ends")
+            expect_error(lambda p: p["lineart_keyframes"][0]["panels"][1].pop("time_gap_reason"),
+                         "time_gap_reason")
+            expect_error(lambda p: p["lineart_keyframes"][0]["panels"][0].__setitem__("shot_id", "SC01-SH02"),
+                         "goes backwards in Shot order")
+            expect_error(lambda p: p["lineart_keyframes"][0]["panels"][1]["camera_movement"].__setitem__(
+                "end_framing", ""), "camera_movement.end_framing")
+            expect_error(lambda p: p["lineart_keyframes"][0]["panels"][0]["characters"].append(
+                dict(p["lineart_keyframes"][0]["panels"][0]["characters"][0])), "duplicate label")
             expect_error(lambda p: p["lineart_keyframes"][0]["panels"][1].__setitem__(
                 "camera_movement", {"type": "zoom", "direction": "in", "path": "p", "end_framing": "f"}),
                 "camera_movement.type")

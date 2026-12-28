@@ -124,7 +124,8 @@
         },
         "blocking": {"type": "string", "minLength": 1, "description": "人物移动路线、遮挡、相对距离与空间调度（分镜中蓝色箭头、绿色目标站位、虚线关系）"},
         "action": {"type": "string", "minLength": 1, "description": "本 Panel 发生的动作变化与前后状态"},
-        "continuity": {"type": "string", "minLength": 1, "description": "与上一 Panel 的动作、空间、人物或镜头承接关系；首格写开场状态"}
+        "continuity": {"type": "string", "minLength": 1, "description": "与上一 Panel 的动作、空间、人物或镜头承接关系；首格写开场状态"},
+        "time_gap_reason": {"type": "string", "minLength": 1, "description": "同一 Shot 内本 Panel 与上一 Panel 之间若存在时间空洞，必须写明刻意留白/停顿/动作省略的导演依据；无缝衔接或跨 Shot 时间重置时省略"}
       }
     },
     "actionPrevisualization": {

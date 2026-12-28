@@ -247,7 +247,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             import review_coverage
             review = review_coverage._design_slices(root, "dance", ["prompts/seg02.md"], ["prompts/seg02.md"])
             self.assertEqual(review["prompts/seg02.md"]["reference_preview"], slots)
-            self.assertIn("body-pose reference", inherited["lineart"]["text"])
+            self.assertIn("cinematic multi-panel storyboard and camera-blocking reference only", inherited["lineart"]["text"])
             self.assertNotIn("lineart", json.loads(subprocess.check_output([*cmd, "SEG03"])))
             for args in (["UNKNOWN"], ["SEG01", "--route", "drama"], ["SEG01", "--shot", "S1"]):
                 result = subprocess.run(cmd + args, capture_output=True)
@@ -412,6 +412,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                                 "orientation": "turned three-quarter right", "action": "stops"}],
                 "blocking": "A stops at doorway; foreground frame occludes left edge",
                 "action": "stop in doorway", "continuity": "continues the entry path from panel 1",
+                "time_gap_reason": "intentional pause as the entry settles in the doorway",
             }]
             write_json(root / "task/drama/drama-plan.json", {
                 "scenes": [{"scene_id": "S01", "shots": [{"shot_id": "S01-SH01",
@@ -482,6 +483,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                                                            "orientation": "three-quarter left", "action": "steps closer"}],
                                            "blocking": "A approaches center foreground; hall rear stays empty",
                                            "action": "approach step", "continuity": "follows panel 1 cleanly",
+                                           "time_gap_reason": "brief held beat before the approach step",
                                        }]}],
             })
             self.assertEqual(project_cli._storyboard_probe(root)["action"], "REPAIR_LINEART")

@@ -85,4 +85,4 @@ Failures become `review-report/v2` findings (dimension + severity + evidence loc
 
 ## 跨角色调度与专业分镜的输入边界
 
-普通对白、正反打、常规走位直接写 Scene/Shot 时间轴与提示词，不自动触发线稿。确需真实特殊开场画面时走 Opening Hero Keyframe / 真实关键帧并按能力声明原生首帧或软参考；确需复杂多人调度、追逐、长镜头或群体空间规划时，才由导演显式 `lineart_keyframes` 生成多格 Cinematic Storyboard。显式绑定到本 Job 后，按实际 `<Picture N>` 写 `storyboard and body-pose reference only`，只取分镜构图、调度、机位规划与各格单帧身体状态，不继承面板边框、编号、箭头或标注色；真正的 Scene/Shot 顺序、时间、镜头边界、运镜、动作与剪辑点必须编译进正式提示词，分镜不是首帧、身份/服装权威或硬时间轴。动作预演（`action_previsualization`）与专业分镜独立，不因需要其一而默认生成另一套。
+普通对白、正反打、常规走位直接写 Scene/Shot 时间轴与提示词，不自动触发线稿。确需真实特殊开场画面时走 Opening Hero Keyframe / 真实关键帧并按能力声明原生首帧或软参考；确需复杂多人调度、追逐、长镜头或群体空间规划时，才由导演显式 `lineart_keyframes` 生成多格 Cinematic Storyboard。显式绑定到本 Job 后，按实际 `<Picture N>` 写 `cinematic multi-panel storyboard and camera-blocking reference only`，读取跨格人物空间关系、镜头顺序与构图变化、摄影机运动方向与意图、人物调度与跨格承接，不继承线稿画风、面板边框、编号、箭头、标注色；真正的 Scene/Shot 顺序、时间、镜头边界、运镜、动作与剪辑点必须复用导演 `panels[]` 与 Shot 时间轴编译进正式提示词，不另写冲突设计；不宣称 H3 按宫格精确切镜或按每格时间码执行。分镜不是首帧、身份/服装权威或硬时间轴。动作预演（`action_previsualization`）与专业分镜独立，不因需要其一而默认生成另一套。

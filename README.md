@@ -28,7 +28,7 @@
 ### 为什么使用 Skillpack？
 
 - **从整部作品出发。** AI 先理解音乐、故事、人物和目标，再确定分镜、动作、表演、运镜与剪辑，不把每段当成互不关联的独立视频。
-- **真实参考权责。** 人物图负责身份与外观，场景图负责世界；多格 Cinematic Storyboard Lineart 只在显式选中时提供分镜构图、调度、机位规划与各格单帧身体状态，鞋服等外观仍归身份/服装参考；视频和音频各自承担被授权的维度，不让模型自行混淆。
+- **真实参考权责。** 人物图负责身份与外观，场景图负责世界；多格 Cinematic Storyboard Lineart 只在显式选中时提供 Camera/Blocking/Composition/Temporal layout/Continuity 五类规划，鞋服等外观仍归身份/服装参考；视频和音频各自承担被授权的维度，不让模型自行混淆。
 - **分镜按需可视化。** 默认以完整导演文字设计推进，只有导演显式选中的多格分镜序列、真实静帧或动作预演才生成图片；不为每个 Shot 默认生图，不用图片数量证明视觉规划。
 - **按镜头组织生成。** 镜头、Job、引擎内部窗口分离；需要短镜头、真实状态接力或连续长镜头时使用不同策略。
 - **按需读取专业知识。** 导演、编舞、摄影、表演、声音和剪辑知识随任务披露，不强制每次全文加载知识库，也不强制固定审美公式。
@@ -145,7 +145,7 @@ Galgame 使用独立入口，不调用此视频 Runner。完整操作见 [USAGE.
 | --- | --- |
 | 多格专业导演分镜（Cinematic Storyboard Lineart） | 仅在导演显式 `lineart_keyframes` 时生成：原创依导演计划，翻拍依选中源帧；同一 Job 至少 2 个有序 Panel 的中性人体代理分镜，逐格写 Shot/时间/景别/机位/运镜/人物/调度/动作/承接，并标注摄影机路径（红色）、人物路径（蓝色）、目标站位（绿色）与遮挡/视线（虚线）；不画服装/发型/鞋履/时装稿或单张姿势图；默认 960×540，不超分 |
 | 真实画面锚点 | 按需准备人物/场景参考、关键帧重绘、动作时刻静帧、首尾状态；不把线稿冒充真实关键帧 |
-| H3 条件输入 | 根据参考映射编译最终输入槽；只有显式写入 `reference-map.json` 的多格 Cinematic Storyboard 才按 `storyboard and body-pose reference only` 仅作分镜构图、调度、机位规划与各格单帧身体状态软参考；未绑定不进入模型；不是首帧；身份、鞋服、场景、硬首尾帧与 Opening Hero 仍有独立权责 |
+| H3 条件输入 | 根据参考映射编译最终输入槽；只有显式写入 `reference-map.json` 的多格 Cinematic Storyboard 才按 `cinematic multi-panel storyboard and camera-blocking reference only` 仅作 Camera/Blocking/Composition/Temporal layout/Continuity 软参考；未绑定不进入模型；不是首帧；身份、鞋服、场景、硬首尾帧与 Opening Hero 仍有独立权责 |
 
 只有显式选中的多格分镜序列才可拼版、校验与登记为按需预演回执；没有关键帧时不生成图片、不要求 `task/storyboard-preview.json`。用户可提出局部修改，无需默认弹窗或重复等待确认；视频生成授权独立于图片生成授权。
 
