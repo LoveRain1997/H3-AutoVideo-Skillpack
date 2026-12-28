@@ -91,7 +91,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
         self.assertEqual(ka.unlinked_skills(), [])
         contract = _contract()
         ents = ka.entries(contract)
-        self.assertEqual(len(ents), 41)
+        self.assertEqual(len(ents), 42)
         layers = {}
         for eid, entry in ents.items():
             layers.setdefault(entry["layer"], []).append(eid)
@@ -102,7 +102,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
             if entry.get("style"):
                 self.assertEqual(entry["layer"], "L3", eid)
         self.assertEqual(len(layers["L1"]), 9)
-        self.assertEqual(len(layers["L2"]), 22)
+        self.assertEqual(len(layers["L2"]), 23)
         self.assertEqual(len(layers["L3"]), 10)
         arch = ka.architecture(contract)
         self.assertEqual(sorted(arch["layers"]), ["L0", "L1", "L2", "L3"])
@@ -439,7 +439,8 @@ class FilmAestheticsKnowledge(unittest.TestCase):
             "L2.visual_motif": ("VISUAL-NARRATIVE.md", "## 1. 视觉母题"),
             "L2.color_narrative": ("VISUAL-NARRATIVE.md", "## 4. 跨镜头色彩叙事"),
             "L2.visual_scale_progression": ("VISUAL-NARRATIVE.md", "## 3. 跨镜头视觉尺度控制"),
-            "L2.lighting_reveal": ("LIGHTING-REVEAL.md", "## 1. 核心机制"),
+            "L2.lighting_reveal": ("LIGHTING-REVEAL.md", "## 0. 先做实现方式选择"),
+            "L2.slow_rhythm_accents": ("SLOW-SONG-ACCENTS.md", "## 1. 四种可独立或叠加的卡点"),
         }
         for eid, (filename, locator) in expected.items():
             entry = ents[eid]
@@ -580,6 +581,12 @@ class KnowledgeCli(unittest.TestCase):
         search = self._run("search", "--library", "lighting_reveal", "剪影 光")
         self.assertEqual(search.returncode, 0, search.stdout + search.stderr)
         self.assertGreater(json.loads(search.stdout)["total"], 0)
+        slow_lib = contract["progressive"]["knowledge_libraries"]["slow_accents"]
+        self.assertEqual(slow_lib["layer"], "L2")
+        self.assertFalse(slow_lib["default_navigation"])
+        slow_search = self._run("search", "--library", "slow_accents", "慢歌 卡点")
+        self.assertEqual(slow_search.returncode, 0, slow_search.stdout + slow_search.stderr)
+        self.assertGreater(json.loads(slow_search.stdout)["total"], 0)
 
     def test_post_vfx_is_browsable_and_whitespace_terms_are_split(self):
         browse = self._run("browse", "--route", "drama")

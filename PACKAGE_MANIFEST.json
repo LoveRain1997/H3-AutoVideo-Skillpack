@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 666,
+  "file_count": 667,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 98261,
-      "sha256": "a10251d7f383d19689e9ba76854382b20ed2185f891cccdf1bbe009c7fe7fb42"
+      "bytes": 100044,
+      "sha256": "30e7054a34f3c5ae9064b74d334bd236b9380f00b38e75b6b20815527bdd83bc"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -912,18 +912,18 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 64408,
-      "sha256": "45db3c722b396e7dac7e30135722bb1143ebc93ee7984aaed001a00b40ce64cd"
+      "bytes": 65969,
+      "sha256": "312fe2ad06b1cd5cc1d6a862ce0934c620d55fb14dcd63e670b32db17edac170"
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 22219,
-      "sha256": "0d2f3ed20c486d5c9beb6712e633eb6a4545275b99daab797511f15c72fe90b9"
+      "bytes": 23067,
+      "sha256": "4b4f8eb653560b108882a54ea5aa3e631a544cfa184d352fee61576dada97ca5"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 27024,
-      "sha256": "ba4c117c0d83bdbcdd9b0f6591e1a4f559c6584d8da2b68ed387a9b7a0d73ff3"
+      "bytes": 27232,
+      "sha256": "a265955cdb39649be94ce10ff38c5c82894686a059480f3d9e7c037921bab332"
     },
     {
       "path": "references/ace-music.md",
@@ -1057,8 +1057,8 @@
     },
     {
       "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
-      "bytes": 14171,
-      "sha256": "31563b81345b39c5e6bea8b2585c8cf9a25fff83e8011de8e4e227203286ab7f"
+      "bytes": 14326,
+      "sha256": "33ea111d8a699dc7ebc49d15b41809c2401dc5c8916cd6fd9d67a5b3dbe1fa6d"
     },
     {
       "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
@@ -1092,8 +1092,8 @@
     },
     {
       "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
-      "bytes": 15545,
-      "sha256": "6be19da0c27284827e79c8347da0002db8f19768f603522bef0b5040b4d23ca1"
+      "bytes": 15191,
+      "sha256": "f319b5f3860796f22ad90a2d3dd64f2a38f636a9cd478b9a523094c8e8faa795"
     },
     {
       "path": "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md",
@@ -1107,8 +1107,13 @@
     },
     {
       "path": "references/film-directing-knowledge/README.md",
-      "bytes": 12956,
-      "sha256": "fbd0c1859944b955964eca756028c48006856c44ddd734d524b8a2dca6650f2c"
+      "bytes": 13426,
+      "sha256": "6b12b4278fe3a90c3a702a253ee12ddafa50a9b8b7a3f103290fb8d00de0d315"
+    },
+    {
+      "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
+      "bytes": 8250,
+      "sha256": "c4d56a29085383708dc77f373c35f6b01ce13930c4c1ff58ca5ed105363316b1"
     },
     {
       "path": "references/film-directing-knowledge/VFX-DIRECTING.md",
@@ -2437,8 +2442,8 @@
     },
     {
       "path": "tests/test_knowledge_architecture.py",
-      "bytes": 35518,
-      "sha256": "639e854415e837502b763a159349bf28ae5efd63bd596d9d778b1314cf52ec3f"
+      "bytes": 36078,
+      "sha256": "87f5a83e7fce6be88d23cb51d8c13c405b735229a890104786f66a553f2de132"
     },
     {
       "path": "tests/test_layers.json",

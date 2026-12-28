@@ -852,7 +852,20 @@
         "files": [
           "references/film-directing-knowledge/LIGHTING-REVEAL.md"
         ],
-        "purpose": "L2 条件技法：同一镜头内照明状态变化带来的视觉揭示/隐藏、亮暗变化路径、剪影可读性与反模式；仅当需要靠亮/暗场显隐服装与轮廓信息时按需检索，默认不加载，不要求每段舞蹈使用"
+        "purpose": "L2 条件技法：先做实现方式选择（硬切＋关键帧重绘＋独立任务＋首帧条件生成＋时间轴卡点），再写纯黑剪影/亮场反差；默认不加载，不要求每段舞蹈使用"
+      },
+      "slow_accents": {
+        "layer": "L2",
+        "default_navigation": false,
+        "selection": "conditional",
+        "routes": [
+          "dance",
+          "motion_transfer"
+        ],
+        "files": [
+          "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md"
+        ],
+        "purpose": "L2 条件技法：慢歌卡点与节奏层次、动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、卡点 LoRA 动作动力学；慢歌被写成匀速摆拍或卡点无明显效果时按需检索，不强制每拍都动或都切"
       }
     },
     "knowledge_sources_shared": [
@@ -1182,7 +1195,7 @@
         },
         "L2": {
           "name": "专业技法层",
-          "rule": "按镜头实际需求选择性加载：高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、视觉母题、电影构图、光影揭示与剪影反差、跨镜视觉尺度与色彩叙事、通用构图与负空间等；语义上可泛用不等于默认必读。",
+          "rule": "按镜头实际需求选择性加载：高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、视觉母题、电影构图、光影揭示与剪影反差、慢歌卡点与节奏层次、跨镜视觉尺度与色彩叙事、通用构图与负空间等；语义上可泛用不等于默认必读。",
           "default_state": "available"
         },
         "L3": {
@@ -2760,8 +2773,8 @@
       },
       "L2.lighting_reveal": {
         "layer": "L2",
-        "title": "光影揭示与剪影反差",
-        "capability": "照明状态变化带来的视觉揭示/隐藏：术语边界、亮暗变化路径、剪影可读性、H3提示词落点与反模式",
+        "title": "光影揭示与剪影反差（硬切＋关键帧重绘）",
+        "capability": "亮场/暗场视觉揭示与隐藏的实现方式选择：硬切剪辑、关键帧重绘、纯黑剪影、分任务与首帧条件生成、术语边界与反模式",
         "routes": [
           "dance",
           "drama",
@@ -2772,17 +2785,43 @@
         "paths": [
           {
             "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
-            "locator": "## 1. 核心机制"
+            "locator": "## 0. 先做实现方式选择"
           }
         ],
         "load_when": [
-          "用户明确提到光影揭示、剪影反差、开灯关灯显隐或 Light Reveal / Silhouette Contrast",
-          "镜头设计需要靠同一镜头内的照明状态变化来展示或隐藏服装细节、轮廓与姿态"
+          "用户明确提到光影揭示、剪影反差、硬切剪影、纯黑剪影或 Light Reveal / Silhouette Contrast",
+          "镜头设计需要靠视觉状态切换形成信息揭示/隐藏，或需要判断效果应由视频生成、关键帧重绘还是剪辑实现"
         ],
         "exclude_when": [
-          "普通日常舞蹈且无照明叙事需求",
+          "普通日常舞蹈且无视觉揭示/隐藏需求",
           "用户明确要求全程看清服装，或明确不要暗场、不要频闪、不要特效",
-          "没有可成立的实景逆光/背景亮源，或剪影会破坏角色识别且无补偿手段"
+          "只需要自然开关灯且不要求纯黑图形剪影、无需重绘外部轮廓时"
+        ],
+        "requires": []
+      },
+      "L2.slow_rhythm_accents": {
+        "layer": "L2",
+        "title": "慢歌卡点与节奏层次",
+        "capability": "慢歌动作/停顿/运镜/剪辑卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点、音乐层映射与卡点 LoRA 动作动力学",
+        "routes": [
+          "dance",
+          "motion_transfer"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
+            "locator": "## 1. 四种可独立或叠加的卡点"
+          }
+        ],
+        "load_when": [
+          "慢歌/Ballad/抒情舞段被写成匀速柔软摆拍，需要动作落点、制动与节奏层次",
+          "用户提到卡点、重拍、动作顿挫、慢歌卡点或卡点 LoRA 作用不明显"
+        ],
+        "exclude_when": [
+          "快节奏纯炫技卡点且无慢歌节奏问题",
+          "没有音乐驱动，或用户明确要求完全匀速/冥想式流动"
         ],
         "requires": []
       }

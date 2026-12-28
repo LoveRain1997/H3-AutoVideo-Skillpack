@@ -214,7 +214,8 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 **Source:** 用户提供的“光影揭示与剪影反差”导演视觉语言知识（2026-12-28；含用户对参考片段的亮场/暗场信息对比分析、术语体系与反误教边界）。
 
 **Local file:**
-- `references/film-directing-knowledge/LIGHTING-REVEAL.md` — L2（`L2.lighting_reveal`）：视觉揭示/视觉隐藏机制、曝光与逆光剪影术语边界、亮暗变化路径（显影式/隐形式/呼吸式/跨段承接）、彩色逆光/频闪/透光材质/体积光扩展、剪影可读性、H3 提示词落点与反模式；普通日常舞蹈或用户不要暗场时排除。
+- `references/film-directing-knowledge/LIGHTING-REVEAL.md` — L2（`L2.lighting_reveal`）：先做实现方式选择，精确剪影反差采用硬切＋关键帧重绘＋分任务＋首帧条件生成＋时间轴卡点；含术语边界、剪影可读性、亮暗变化路径与反模式。
+- `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` — L2（`L2.slow_rhythm_accents`）：慢歌不匀速摆拍；动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、BPM 网格与真实重音边界、音乐层映射、卡点 LoRA 动作阶段词。
 
 **Role:** 判断层，只写进现有 `art-direction` / `dance-composition` / `storyboard` 与 H3 提示词，不新增 Schema、Gate、JSON 或固定灯光模板；明确同一人物/同一服装/同一姿态连续，暗场是照明信息削减，不是换装、脱衣或透明衣料。
 

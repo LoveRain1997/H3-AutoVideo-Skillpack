@@ -17,7 +17,8 @@
 | 对白为什么没有戏，表演怎么落到身体 | `references/film-directing-knowledge/ACTING.md` 目标/障碍/策略、可见行为、表演残留 | `dialogue`、`performance_events` |
 | 这个镜头为什么应该存在，空间允许怎么拍 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 摄影动机、切点、导演试演，`skills/drama-director/references/short-drama-directing.md` 镜头层 | Shot、`edit_relation`、`camera_design` |
 | 快切、闪切、负片、半色调、故障、VHS/印刷、千禧Y2K或图形化后期风格怎么写，短切片有什么收益/代价，哪些交给参考或后期 | `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` 三层执行路径、术语表、短切片收益与代价（§7）、检索别名（§10） | 剪辑/图形设计、需读知识引用、成片后期清单 |
-| 开灯/熄灯为什么突然从完整服装变成剪影，光该在哪个拍点变、暗场怎么仍可读 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` 机制、术语边界、变化路径与反模式 | `art-direction` 灯光规则、`storyboard` visual_goal/start_state/end_state、H3 提示词光态段落 |
+| 亮场/暗场剪影反差为什么总是只得到“压暗的逆光人像”，纯黑剪影硬切该由哪个环节实现 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` 实现方式选择、硬切/关键帧重绘/分任务/首帧条件生成、反模式 | `art-direction`、`storyboard` 任务拆分、cut/keyframe 绑定、亮场/暗场独立提示词 |
+| 慢歌为什么跳成匀速摆拍，卡点 LoRA 怎么配合动作速度曲线 | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` 四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与动作阶段词 | `dance-composition` 节奏、`storyboard` 动作时间轴、H3 动作动力学提示词 |
 | 文案、台词、旁白、歌词、提示词正文或评审写得空、飘、像 AI 腔 | `references/writing-anti-ai-slop.md` §2 生成时默认写法（落笔即用），§3–§5 中文 A–F 模式与英文提示词空词、按文案类型落点，§6–§7 自检与改法 | 直接从初稿写成的文案/提示词/台词/评审，或复改、检测式审阅的模式清单与改法 |
 | 这段戏在当前引擎和时长下能不能做 | `TELA_SETUP_GUIDE.md`、现有能力与连续性规则 | 能力请求、动作预演、未决项 |
 
@@ -98,6 +99,7 @@
 | ID | 能力 | 适用 / 加载条件 | 排除条件 | 依赖 | 文件入口（章节） |
 |---|---|---|---|---|---|
 | `L2.lighting_reveal` | 光影揭示与剪影反差：视觉揭示/隐藏、曝光与逆光术语边界、亮暗变化路径、剪影可读性与反模式 | 需要靠照明状态改变显隐服装/轮廓信息，或用户明确提到光影揭示/剪影反差 | 普通日常舞蹈且无照明叙事；用户明确全程看清服装/不要暗场/不要闪；无实景逆光条件 | — | `references/film-directing-knowledge/LIGHTING-REVEAL.md` |
+| `L2.slow_rhythm_accents` | 慢歌卡点与节奏层次：动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与卡点 LoRA 动作动力学 | 慢歌被写成匀速摆拍、需要慢而准的落点与卡点 LoRA 配合、用户提到慢歌卡点/节奏层次 | 快节奏纯炫技、无音乐驱动或用户明确要求完全匀速/冥想式流动 | — | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` |
 | `L2.dance_vfx` | 舞蹈特效触发、消退与曝光 | 明确选择舞蹈特效 | 未授权特效 | — | `references/film-directing-knowledge/DANCE-VFX.md` |
 | `L2.high_speed_camera` | Tracking Burst、Whip Pan、Impact Cut、Camera Lag、Reacquisition、Speed Contrast | 高速运动镜头、目标出画后重新捕捉、快慢反差 | 普通静态镜头；明确不要高速运镜 | — | `skills/h3-camera-director/references/trajectory-and-review.md` §11 |
 | `L2.explosive_momentum` | 爆发、制动、换位、动量继承、快速回脸 | 复杂动作、重拍爆发、双人接力 | 普通舒缓舞句 | — | `film-directing-knowledge/DANCE-SPACE.md` §9 |

@@ -1,5 +1,12 @@
 # Knowledge Changelog
 
+## 剪影反差实现路径纠偏与慢歌卡点模块（2026-12-28）
+
+- **纠偏：精确剪影反差不由单次推理完成**。`LIGHTING-REVEAL.md` 改为先做实现方式选择：精确纯黑剪影/图形化轮廓变化走 `Hard Cut + Graphic Match Cut + Solid Black Silhouette + Contour Redrawing + First-Frame Conditioning`：先独立生成亮场任务，提取切点实际帧，重绘暗场纯黑剪影首帧，再以首帧条件生成暗场任务，最后 0 帧硬切拼接、不溶解不渐亮不插帧；不再把“同一镜头内灯光渐变＋12秒一镜到底”作为默认答案。
+- **明确反面清单**：一次任务同时写 `One unbroken take`、`No cut`、`Front key drops away`、`Warm-gold-rimmed black silhouettes`、`Layered tulle train falls dark and opaque` 等，会把模型推向普通逆光/压暗，且服装轮廓（蓬裙、拖尾）仍然存在；视觉连续性与生成连续性分开。
+- **新增 L2 `L2.slow_rhythm_accents`**：`SLOW-SONG-ACCENTS.md` 收录动作/停顿/运镜/剪辑四类卡点、慢起快收（Slow Preparation, Sharp Accent）、动静反差、局部卡点、延迟卡点、反拍切分、慢歌剪辑卡点与卡点 LoRA 动作动力学（Anticipation/Acceleration/Hit/Abrupt Stop/Freeze/Hold/Rebound/Release/Follow-through），以及音乐层→视觉映射；强调慢歌不是匀速摆拍、BPM 网格不等于真实重音、加载 LoRA 不等于生效。
+- 注册到 `knowledge_entries`、`knowledge_libraries.slow_accents`、知识索引与来源索引；不新增 Schema/Gate/JSON。
+
 ## 光影揭示与剪影反差知识模块（2026-12-28）
 
 - **新增 L2 `L2.lighting_reveal`**：`references/film-directing-knowledge/LIGHTING-REVEAL.md` 整理 Light Reveal / Visual Reveal + Visual Concealment 的判断框架，覆盖曝光与逆光剪影（Normal Exposure、Backlighting、Backlit Silhouette、Silhouette、Rim Light、Light-Dark Contrast、Low-Key/High-Key、Exposure Control、Background Overexposure）、时间变化/剪辑（Lighting Transition、Exposure Shift、Flash Transition、Flash to Black、Luminance Transition、Match Cut、Match on Action、Rhythmic Editing、Jump Cut）、构图/姿态（Body/Pose Silhouette、Negative Space、Limb Separation、Silhouette Readability、Dynamic Pose、Visual Center of Gravity、Shape Recognition）与视觉叙事（Visual Contrast、Visual Reveal、Visual Concealment、Visual Information Reduction、Shape Contrast、Light and Shadow Storytelling、Perceptual Reversal、Visual Illusion）；明确逆光剪影≠轮廓光、画内 Lighting Transition≠切镜 Match Cut/Flash Transition。
