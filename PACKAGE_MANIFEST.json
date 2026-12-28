@@ -1942,8 +1942,8 @@
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
-      "bytes": 10399,
-      "sha256": "3463b93570f2027c1b940489a8620bb916ca845d3ac694f858d3544ba5356289"
+      "bytes": 10260,
+      "sha256": "164059d04f00ff2e068fb772fa23b470722c17a87701e72a1e7b3db1f92d2163"
     },
     {
       "path": "skills/python-script-generator/references/engine-upgrade-runbook.md",
