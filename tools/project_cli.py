@@ -2612,8 +2612,12 @@ def cmd_assets(args) -> int:
                 refs.append(rel)
         if len(refs) > 16:
             raise ValueError("参考图最多 16 张")
-        if not args.authorized and not args.dry_run:
-            raise ValueError("生成图像前需取得用户明确同意；确认后加 --authorized，或先用 --dry-run 查看命令")
+        # 出镜角色身份缺口默认自动生成（asset_requirements.production_authorized_by_default
+        # 是唯一权威）；场景/道具/状态图仍需显式授权。
+        default_authorized = asset_requirements.production_authorized_by_default(req.get("kind"))
+        if not args.authorized and not args.dry_run and not default_authorized:
+            raise ValueError("生成场景/道具/状态图前需取得用户明确同意；确认后加 --authorized，或先用 --dry-run 查看命令"
+                             "（出镜角色身份图默认自动生成，不受此限）")
         out_dir = args.out_dir or f"assets/candidates/{asset_requirements.prompt_slug(req['requirement_id'])}"
         argv = ["--prompt-file", str(prompt_path), "--out-dir", out_dir,
                 "--asset-role", args.asset_role or req.get("asset_role") or "character_sheet",
@@ -2637,14 +2641,17 @@ def cmd_assets(args) -> int:
             "status": "DRY_RUN" if args.dry_run else "GENERATING",
             "requirement": req,
             "argv": argv,
-            "authorized": bool(args.authorized),
+            "authorized": bool(args.authorized) or default_authorized,
+            "authorized_by_default": default_authorized,
             "dry_run": bool(args.dry_run),
             "next": (f'"{sys.executable}" "{REPO / "scripts/h3av.py"}" assets fulfill "{project}" '
                      f'--requirement "{req["requirement_id"]}" --file "<PRODUCED_IMAGE>" --approve'),
         }
         if args.dry_run:
-            emit(args, payload, ["DRY_RUN 未生成：" + json.dumps(argv, ensure_ascii=False),
-                                 "确认用户授权后加 --authorized 执行；选定图后用 assets fulfill 登记绑定。"])
+            hint = ("角色身份图默认自动生成：去掉 --dry-run 即可直接执行；选定图后用 assets fulfill 登记绑定。"
+                    if default_authorized else
+                    "确认用户授权后加 --authorized 执行；选定图后用 assets fulfill 登记绑定。")
+            emit(args, payload, ["DRY_RUN 未生成：" + json.dumps(argv, ensure_ascii=False), hint])
             return 0
         import gen_image
         rc = gen_image.main(argv)
@@ -3346,11 +3353,14 @@ def _asset_production_probe(project, *, plan_doc=None):
             "prompt_file",
         ) if gap.get(k) not in (None, "", [])}
         req_id = gap["requirement_id"]
+        auto = asset_requirements.production_authorized_by_default(gap.get("kind"))
+        row["auto_produce"] = auto
         if gap.get("prompt_file"):
+            auth = "" if auto else " --authorized"
             row["produce_command"] = (
                 f'{command} assets produce {qproject} --requirement "{req_id}" '
-                f'--prompt-file "{gap["prompt_file"]}" --authorized'
-            )
+                f'--prompt-file "{gap["prompt_file"]}"{auth}'
+            ).rstrip()
             row["fulfill_command"] = (
                 f'{command} assets fulfill {qproject} --requirement "{req_id}" '
                 f'--file "<GENERATED_IMAGE>" --approve'
@@ -3369,6 +3379,8 @@ def _asset_production_probe(project, *, plan_doc=None):
         },
         "note": ("资产生产决策发生在提示词编写与视频构建之前：按 requirements 写好生图提示词并生成/选定资产，"
                  "再用 assets fulfill 登记并绑定到参考图权责；已有角色身份资产跨集复用，不重复生成。"
+                 "出镜角色身份缺口（auto_produce=true）默认自动生成，不需逐资产授权；"
+                 "场景/道具/状态图仍需 --authorized。视觉确认点是 fulfill --approve。"
                  "reference_ids 由设计自动派生，无需手工维护。"),
     }
 

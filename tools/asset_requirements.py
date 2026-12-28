@@ -30,6 +30,18 @@ REFERENCE_ROLES = (
     "action_storyboard",
 )
 
+
+def production_authorized_by_default(kind: str) -> bool:
+    """出镜角色身份缺口默认自动生成，不逐资产索要授权。
+
+    画面内的人没有身份图就不能进入编译与生成（gate 硬停），补齐它是完成作品的
+    必经步骤而非可选项，因此 character_identity 的 produce 默认视为已授权。
+    场景 / 道具 / 状态图可由提示词文字描述或由导演选择性补图，仍需显式
+    ``--authorized``。视觉确认点保留在 ``fulfill --approve``：候选图登记为
+    身份权威前仍要有人看过。本函数是这条策略的唯一权威，CLI 与探针都引用它。
+    """
+    return kind == "character_identity"
+
 # Defaults mirror IMAGE_GEN.md / asset_canvas.py; they are production defaults,
 # not visual direction. The director may override them on the command line.
 _KIND_DEFAULTS = {

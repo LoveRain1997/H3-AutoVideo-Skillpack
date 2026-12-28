@@ -92,8 +92,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 19520,
-      "sha256": "93af0a216f8e7bfdad90fbea451c9d3f735f7a775fa253642056420732abf058"
+      "bytes": 19705,
+      "sha256": "fd34b1eea7a844b36882cba43269c6ebfe41f5260addebbdd2b501d598598a33"
     },
     {
       "path": "LICENSE",
@@ -1572,8 +1572,8 @@
     },
     {
       "path": "skills/asset-art-director/SKILL.md",
-      "bytes": 11952,
-      "sha256": "6febda908e224600016eeced9bdebda16b8a9a2517359c41818245eea9ca5673"
+      "bytes": 12556,
+      "sha256": "64a0539281068ae5ccc86a7336deb4b995caa71513567bb304ac798bea21939c"
     },
     {
       "path": "skills/asset-art-director/references/character-design-sheet.md",
@@ -2242,8 +2242,8 @@
     },
     {
       "path": "tests/test_asset_production.py",
-      "bytes": 16310,
-      "sha256": "5764d9c790571ab1fdd4123eb4f7579fb1c6eb8ff6aa15b8d2ac1afd56217e95"
+      "bytes": 20415,
+      "sha256": "59391e8121c1afef76601e3fca6fbdcacc066cd7648c2abe653940b3f2183097"
     },
     {
       "path": "tests/test_audio_ace_adapter.py",
@@ -2652,8 +2652,8 @@
     },
     {
       "path": "tools/asset_requirements.py",
-      "bytes": 54185,
-      "sha256": "0dbd5085b616489d549900cb385735351b7996c412557259f55e66829203d231"
+      "bytes": 54885,
+      "sha256": "4a736c7b0f2bc7f6cd453e79632d8b40150dae32a6bd326a487db9770ef00002"
     },
     {
       "path": "tools/asset_resolver.py",
@@ -2952,8 +2952,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 44844,
-      "sha256": "a6c9ce14df2e79c4567599ac288cc1c91c6c2f0d1a20efd4dabae3cf46e235b8"
+      "bytes": 48264,
+      "sha256": "dc7049064a23c8127aea027b0142aaaa7c5a69e903e8b4b24d6c602c1ffb0c77"
     },
     {
       "path": "tools/gate_status.py",
@@ -3137,8 +3137,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 236454,
-      "sha256": "830a0304249abf98bb6e26ee33ea489bd806e0434dbeaf8a95b6c98b18685bb2"
+      "bytes": 237521,
+      "sha256": "7918d9ac523e648f096a25d9a64068889866b18072788365a62db2fb48aba65b"
     },
     {
       "path": "tools/project_workspace.py",

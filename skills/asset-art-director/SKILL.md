@@ -14,7 +14,7 @@ description: L1 asset director for character/scene/prop key art and opening hero
 ## 0. 先判两件事
 
 1. **资产是不是故事/编舞真的需要**：角色身份、场景世界、可争夺道具、开场特写。没有叙事功能的“漂亮图”不建。
-2. **是否已有可用图**：已有图优先锁定，不重生成。缺少所需资产或已授权的新视觉状态图才进入生成流；生成属于高影响动作，必须先说明数量、引擎、尺寸、用途并取得用户明确同意，沉默不算同意。
+2. **是否已有可用图**：已有图优先锁定，不重生成。缺少所需资产或已授权的新视觉状态图才进入生成流。授权分两档（权威：`tools/asset_requirements.py::production_authorized_by_default`）：**出镜角色身份缺口默认自动生成**——画面里的人没有身份图就不能编译，补齐是必经步骤，不逐资产索要同意；场景 / 道具 / 状态图仍属高影响动作，先说明数量、引擎、尺寸、用途并取得用户明确同意，沉默不算同意。候选图登记为身份权威前的视觉确认点（`fulfill --approve`）两档都保留。
 
 ## 1. 自动盘点（先做，不先画）
 
@@ -69,7 +69,7 @@ description: L1 asset director for character/scene/prop key art and opening hero
 
 ## 生成与登记
 
-短剧缺口必须在提示词编写与视频构建之前补齐：`task advance` 在 design 边界发现缺口会停在 `PRODUCE_ASSETS`（`NEEDS_ASSET_PRODUCTION`），返回 `asset_production.requirements[]`，每条带 `prompt_file`、`produce_command`、`fulfill_command`。流程是：导演按画面设计写生图提示词 → `h3av assets produce <P> --requirement <ID> --prompt-file <FILE> --authorized`（未取得用户明确同意时只允许 `--dry-run`）→ 选定候选 → `h3av assets fulfill <P> --requirement <ID> --file <选定图> --approve`。`fulfill` 只做机械登记：复制并哈希入 `assets/manifest.json`，更新资产登记的 owner/state/approval/scope，在 `task/reference-map.json` 追加参考与资产条目、自动分配下一个 `<Picture N>` 标签并派生 `effective_scope` 与默认 controls/preserve/forbid 文本；角色身份资产按 `character_id` 跨集复用，不重复生成。未获确认或状态不符的图可用 `--approve` 之外先登记为 draft，但 `task advance` 会继续报缺口；外观不符先拒绝生成图而非硬绑。
+短剧缺口必须在提示词编写与视频构建之前补齐：`task advance` 在 design 边界发现缺口会停在 `PRODUCE_ASSETS`（`NEEDS_ASSET_PRODUCTION`），返回 `asset_production.requirements[]`，每条带 `prompt_file`、`produce_command`、`fulfill_command`、`auto_produce`。直接 `build` / `run` 同样会被 `E_ASSET_IDENTITY_GAP` 拦下，不经 `task advance` 也绕不过。流程是：导演按画面设计写生图提示词 → `h3av assets produce <P> --requirement <ID> --prompt-file <FILE>`（`auto_produce=true` 的角色身份缺口默认自动生成，不需 `--authorized`；场景/道具/状态图未取得用户明确同意时只允许 `--dry-run`，确认后加 `--authorized`）→ 看候选图 → `h3av assets fulfill <P> --requirement <ID> --file <选定图> --approve`。`fulfill` 只做机械登记：复制并哈希入 `assets/manifest.json`，更新资产登记的 owner/state/approval/scope，在 `task/reference-map.json` 追加参考与资产条目、自动分配下一个 `<Picture N>` 标签并派生 `effective_scope` 与默认 controls/preserve/forbid 文本；角色身份资产按 `character_id` 跨集复用，不重复生成。未获确认或状态不符的图可用 `--approve` 之外先登记为 draft，但 `task advance` 会继续报缺口；外观不符先拒绝生成图而非硬绑。
 
 执行见 [本地图片](../../IMAGE_GEN.md)。候选视觉效果交用户查看。用户选择后用 `assets add` 登记（短剧缺口走上面的 `assets fulfill` 自动绑定），声明用途、授权维度、范围及消费者。按 [参考映射](../reference-mapper/SKILL.md) 交给工程编译；通过 `tools/asset_audit.py --root P --strict` 检查登记与实际段绑定。发现冲突先修源映射，保持编译产物可重建。
 

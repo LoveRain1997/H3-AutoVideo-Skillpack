@@ -207,8 +207,13 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertEqual(probe["status"], "NEEDS_PRODUCTION")
         self.assertEqual(probe["summary"]["gaps"], 6)
         first = probe["requirements"][0]
+        self.assertEqual(first["kind"], "character_identity")
+        self.assertTrue(first["auto_produce"])
         self.assertIn("assets produce", first["produce_command"])
-        self.assertIn("--authorized", first["produce_command"])
+        self.assertNotIn("--authorized", first["produce_command"])
+        scene = next(r for r in probe["requirements"] if r["kind"] == "scene_environment")
+        self.assertFalse(scene["auto_produce"])
+        self.assertIn("--authorized", scene["produce_command"])
         self.assertIn("assets fulfill", first["fulfill_command"])
         self.assertEqual(first["prompt_file"], f"assets/prompts/{reqs.prompt_slug(first['requirement_id'])}.txt")
 
@@ -221,25 +226,86 @@ class AssetProductionClosure(unittest.TestCase):
             {"stage": "design", "action": "PRODUCE_ASSETS", "asset_production": probe})
         self.assertEqual(task["asset_production"]["summary"]["gaps"], 6)
 
-    def test_produce_requires_authorization_or_dry_run(self):
-        probe = project_cli._asset_production_probe(self.root, plan_doc=self.plan)
-        req_id = probe["requirements"][0]["requirement_id"]
-        prompt = self.root / probe["requirements"][0]["prompt_file"]
-        prompt.parent.mkdir(parents=True, exist_ok=True)
-        prompt.write_text("角色设定板，中性灰棚，左大特写与三视图", encoding="utf-8")
+    def _produce_ns(self, req_id, prompt, **over):
         from types import SimpleNamespace
-        ns = SimpleNamespace(
+        base = dict(
             sub="produce", dir=str(self.root), requirement=req_id,
             prompt_file=str(prompt), image=None, out_dir="", asset_role="",
             count=1, seed=None, base=None, timeout=None, canvas_empty=False,
             aspect_ratio=None, workflow_out=None, authorized=False,
             dry_run=True, plan=None, json=False,
         )
+        base.update(over)
+        return SimpleNamespace(**base)
+
+    def test_produce_requires_authorization_or_dry_run(self):
+        """场景/道具/状态图：无授权只允许 --dry-run。"""
+        probe = project_cli._asset_production_probe(self.root, plan_doc=self.plan)
+        scene = next(r for r in probe["requirements"] if r["kind"] == "scene_environment")
+        prompt = self.root / scene["prompt_file"]
+        prompt.parent.mkdir(parents=True, exist_ok=True)
+        prompt.write_text("空镜：教室，午后侧光，无人物无文字", encoding="utf-8")
         with patch("builtins.print"):
-            self.assertEqual(project_cli.cmd_assets(ns), 0)
-        ns.dry_run = False
+            self.assertEqual(project_cli.cmd_assets(self._produce_ns(scene["requirement_id"], prompt)), 0)
         with self.assertRaises(ValueError):
-            project_cli.cmd_assets(ns)
+            project_cli.cmd_assets(self._produce_ns(scene["requirement_id"], prompt, dry_run=False))
+
+    def test_produce_character_identity_authorized_by_default(self):
+        """出镜角色身份缺口默认自动生成：无 --authorized 也直接进入生图，不触发模型。"""
+        probe = project_cli._asset_production_probe(self.root, plan_doc=self.plan)
+        first = probe["requirements"][0]
+        self.assertEqual(first["kind"], "character_identity")
+        prompt = self.root / first["prompt_file"]
+        prompt.parent.mkdir(parents=True, exist_ok=True)
+        prompt.write_text("角色设定板，中性灰棚，单一人物", encoding="utf-8")
+        calls = []
+        with patch("gen_image.main", side_effect=lambda argv: calls.append(list(argv)) or 0), \
+             patch("builtins.print"):
+            self.assertEqual(
+                project_cli.cmd_assets(self._produce_ns(first["requirement_id"], prompt, dry_run=False)), 0)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][calls[0].index("--asset-role") + 1], "character_sheet")
+        self.assertFalse(reqs.production_authorized_by_default("scene_environment"))
+        self.assertTrue(reqs.production_authorized_by_default("character_identity"))
+
+    def test_produce_character_identity_dry_run_hint_uses_auto_authorization(self):
+        probe = project_cli._asset_production_probe(self.root, plan_doc=self.plan)
+        first = next(r for r in probe["requirements"] if r["kind"] == "character_identity")
+        prompt = self.root / first["prompt_file"]
+        prompt.parent.mkdir(parents=True, exist_ok=True)
+        prompt.write_text("角色设定板，中性灰棚，单一人物", encoding="utf-8")
+        printed = []
+        with patch("builtins.print", side_effect=lambda *a, **k: printed.append(" ".join(map(str, a)))):
+            self.assertEqual(
+                project_cli.cmd_assets(self._produce_ns(first["requirement_id"], prompt)), 0)
+        text = "\n".join(printed)
+        self.assertIn("默认自动生成", text)
+        self.assertNotIn("确认用户授权后加 --authorized", text)
+
+    def test_gate_blocks_character_identity_gaps_for_build_and_run(self):
+        import gate
+        import describe_generation
+        allowed = {"allowed": True}
+        with patch.object(gate, "_execution_scope_issues", return_value=[]), \
+             patch.object(gate, "engine_policy_guard", return_value=allowed), \
+             patch.object(gate, "capability_gate", return_value=[]), \
+             patch.object(gate, "_gate_contract_check",
+                          return_value=("PASS", [], [], None)):
+            built = gate.build_project(self.root, route="drama", preflight_only=True)
+        self.assertEqual(built["status"], "BLOCKED")
+        codes = [i.get("code") for i in built.get("issues", [])]
+        self.assertIn("E_ASSET_IDENTITY_GAP", codes)
+        self.assertTrue(any("BUILD_REFUSED" in x for x in built.get("hints", [])))
+
+        with patch.object(gate, "_execution_scope_issues", return_value=[]), \
+             patch.object(gate, "engine_policy_guard", return_value=allowed), \
+             patch.object(describe_generation, "default_config", return_value="project.json"), \
+             patch.object(gate, "capability_gate", return_value=[]):
+            ran = gate.run_project(self.root, route="drama")
+        self.assertEqual(ran["status"], "BLOCKED")
+        codes = [i.get("code") for i in ran.get("issues", [])]
+        self.assertIn("E_ASSET_IDENTITY_GAP", codes)
+        self.assertTrue(any("RUN_REFUSED" in x for x in ran.get("hints", [])))
 
     def test_task_advance_stops_before_compile_on_asset_gaps(self):
         import gate

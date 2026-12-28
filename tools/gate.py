@@ -105,6 +105,9 @@ GATE_ACTIONS = {
     "E_SHOT_SEQUENCE": ("FIX_SHOT_SYNTAX", "镜头编号从 1 连续递增"),
     "E_SHOT_ORDER": ("FIX_SHOT_SYNTAX", "切点时间码必须严格递增"),
     "E_SHOT_BEYOND": ("FIX_SHOT_SYNTAX", "切点必须落在本段时长内"),
+    "E_ASSET_IDENTITY_GAP": ("PRODUCE_ASSETS",
+        "h3av assets needs 查看缺口；按角色设计写生图提示词，assets produce 默认自动生成（无需 --authorized），"
+        "assets fulfill --approve 登记绑定后重跑。画面内角色不得靠提示词文字描述脸"),
 }
 GATE_DEFAULT_ACTION = ("FIX_AND_RERUN", "按 Reason 修复后重跑本命令")
 
@@ -181,6 +184,39 @@ def _gate_issue_of(code: str, where: str, detail: str) -> dict:
 def _gate_not_run(code, where, detail):
     return {"code": code, "path": str(where), "reason": detail,
             "action": "RESTORE_CHECK_AND_RERUN — restore the actual checker/input; do not edit a verdict or hash to bypass it"}
+
+
+def _drama_asset_gate(root: Path, route: str) -> tuple[list, list]:
+    """角色身份资产缺口是硬停：画面内的人没有身份图，模型只能随机生成一张脸，
+    跨 Job 必然串脸，而且 task next 的 PRODUCE_ASSETS 门禁只挂在 design 推进上，
+    直接 build/run 会绕过。场景/道具缺口可由提示词文字描述，只报告不阻断。
+    只读现有登记，不写文件；探针本身失败降级为提示，不拖垮非标准工程。"""
+    if route != "drama":
+        return [], []
+    try:
+        import asset_requirements
+        doc = asset_requirements.summary(root)
+    except Exception as exc:
+        return [], [f"资产缺口探针未执行（{type(exc).__name__}: {str(exc)[:120]}），执行前须人工核对角色身份图"]
+    if doc.get("status") != "NEEDS_PRODUCTION":
+        return [], []
+    gaps = doc.get("gaps") or []
+    issues, advisories = [], []
+    for g in gaps:
+        if g.get("kind") != "character_identity":
+            continue
+        issues.append(_gate_issue_of(
+            "E_ASSET_IDENTITY_GAP", "task/reference-map.json",
+            f"角色 {g.get('owner_id')} 在 {len(g.get('jobs') or [])} 个 Job 画面内出场但没有身份参考图"
+            f"（{g.get('gap')}）；没有身份图的出镜角色不能进入编译与生成"))
+    other: dict[str, int] = {}
+    for g in gaps:
+        if g.get("kind") != "character_identity":
+            other[str(g.get("kind"))] = other.get(str(g.get("kind")), 0) + 1
+    if other:
+        advisories.append("场景/道具视觉资产缺口 " + "、".join(f"{k}×{n}" for k, n in sorted(other.items()))
+                          + "：可由提示词文字描述，不阻断；需跨镜一致时按 assets needs 补图")
+    return issues, advisories
 
 
 def _gate_contract_issues(doc, route):
@@ -384,6 +420,12 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
         targets = project_review_targets(root)
         if targets:
             advisories.extend(review_notes(targets))
+    if route == "drama" and stage in ("prompts", "build", "preflight"):
+        asset_issues, asset_advisories = _drama_asset_gate(root, route)
+        issues = list(issues) + asset_issues
+        advisories = list(advisories) + asset_advisories
+        if asset_issues and status == "PASS":
+            status = "BLOCKED"
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
     if route in ("dance", "drama", "motion_transfer"):
@@ -585,6 +627,13 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
         return result(status if status != "PASS" else "BLOCKED", route, "build",
                           issues, advisories,
                           ["BUILD_REFUSED: prompts 阶段门禁未通过，拒绝编译"], NEXT_REPAIR, None)
+    # 直接 build 不经过 task next 的 PRODUCE_ASSETS 门禁；出镜角色身份缺口在此硬停。
+    asset_issues, asset_advisories = _drama_asset_gate(root, route)
+    if asset_issues:
+        return result("BLOCKED", route, "build", asset_issues, advisories + asset_advisories,
+                      ["BUILD_REFUSED: 出镜角色缺身份参考图，拒绝编译（assets needs / produce / fulfill）"],
+                      NEXT_REPAIR, None)
+    advisories = advisories + asset_advisories
     build_py = REPO / "templates" / "build.py"
     if not build_py.is_file():
         return result("BLOCKED", route, "build",
@@ -698,8 +747,15 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
     if cap_issues:
         return result("BLOCKED", route, "preflight", cap_issues, [],
                           ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], NEXT_REPAIR, None)
+    # 直接 run 同样绕过 task next 的 PRODUCE_ASSETS；出镜角色身份缺口在此硬停。
+    asset_issues, asset_advisories = _drama_asset_gate(root, route)
+    if asset_issues:
+        return result("BLOCKED", route, "preflight", asset_issues, asset_advisories,
+                      ["RUN_REFUSED: 出镜角色缺身份参考图，拒绝执行（assets needs / produce / fulfill）"],
+                      NEXT_REPAIR, None)
     readonly = bool(preflight_only or "--check" in runner_args)
     status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", readonly or prepare_only)
+    advisories = list(advisories) + asset_advisories
     extra: list = []
     fs, fi, flines = _gate_format_check(root)
     issues += fi
