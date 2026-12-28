@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 100044,
-      "sha256": "30e7054a34f3c5ae9064b74d334bd236b9380f00b38e75b6b20815527bdd83bc"
+      "bytes": 100153,
+      "sha256": "0d3faea0b43c9134e30b4d85792ef50b59ffbec536b109f7a57998969c23300e"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -1092,8 +1092,8 @@
     },
     {
       "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
-      "bytes": 15191,
-      "sha256": "f319b5f3860796f22ad90a2d3dd64f2a38f636a9cd478b9a523094c8e8faa795"
+      "bytes": 16994,
+      "sha256": "21416956e16beaedc5735ef9cfd3cd5110e1c67e2bb130e22d91ffdabbf7fe9a"
     },
     {
       "path": "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md",
@@ -1107,13 +1107,13 @@
     },
     {
       "path": "references/film-directing-knowledge/README.md",
-      "bytes": 13426,
-      "sha256": "6b12b4278fe3a90c3a702a253ee12ddafa50a9b8b7a3f103290fb8d00de0d315"
+      "bytes": 13486,
+      "sha256": "274fdc71f58fbe290c348a4395ca7a96105e0ff283b41a248e88c71730a74916"
     },
     {
       "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
-      "bytes": 8250,
-      "sha256": "c4d56a29085383708dc77f373c35f6b01ce13930c4c1ff58ca5ed105363316b1"
+      "bytes": 8670,
+      "sha256": "1a6b6b4b4be7c028c9289b11b1dd6f6f374a190b13ac6c0ccb2fde0028c9a94c"
     },
     {
       "path": "references/film-directing-knowledge/VFX-DIRECTING.md",
