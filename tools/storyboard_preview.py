@@ -1463,8 +1463,12 @@ def lineart_bindings(root, project, rows):
     bindings = []
     for row in rows:
         refs = (segments.get(row["job"]) or {}).get("references") or []
+        # Older builds used the global Picture key as asset_id. A label alone
+        # cannot establish identity; only accept that form with matching bytes.
         matches = [ref for ref in refs if ref.get("file") == row["image"] and
-                   ref.get("asset_id") in (None, "", row["asset_id"])]
+                   (ref.get("asset_id") == row["asset_id"] or
+                    (re.fullmatch(r"(?:<Picture [1-9][0-9]*>(?:#\d+)?)?", str(ref.get("asset_id") or ""))
+                     and ref.get("file_sha256") == row["sha256"]))]
         ref = matches[0] if len(matches) == 1 else {}
         roles = {ref.get("role"), *(ref.get("roles") or [])}
         bound = (LINEART_SHOT_REF_ROLE in roles and bool(ref.get("picture_label"))

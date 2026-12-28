@@ -563,6 +563,17 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
     segments = []
     elapsed = 0.0
     import dance_singing
+    import dance_reference_analysis as dra
+    try:
+        jobs = dance_jobs.jobs_for_storyboard(sb)
+    except dance_jobs.DanceJobsError as exc:
+        raise GenError(str(exc)) from exc
+    direction = dra.direction(root, jobs=jobs)
+    if direction["issues"]:
+        raise GenError("E_REFERENCE_DIRECTION " + "；".join(direction["issues"]))
+    by_segment = {}
+    for job in jobs:
+        by_segment.setdefault(job["segment_id"], []).append(job)
     for n, st in enumerate(sb["segments"], 1):
         if not isinstance(st, dict):
             raise GenError(f"storyboard 第 {n} 段不是对象")
@@ -633,10 +644,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             driver_rel = found.resolve().relative_to(root.resolve()).as_posix()
         ap = st.get("action_previsualization") or comp_seg.get("action_previsualization")
         vd = st.get("visual_dependencies")
-        try:
-            jobs = dance_jobs.jobs_for_segment(st, n)
-        except dance_jobs.DanceJobsError as exc:
-            raise GenError(str(exc)) from exc
+        jobs = by_segment[st["id"]]
         explicit = not (len(jobs) == 1 and jobs[0]["legacy_single_job"])
         if explicit:
             if isinstance(ap, dict):
@@ -690,6 +698,9 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
                     seg["generation_strategy"] = gs
                 if isinstance(vd, list) and vd:
                     seg["visual_dependencies"] = copy.deepcopy(vd)
+            clip = direction["clips"].get(seg["id"])
+            if clip:
+                seg["video_ref"] = clip["file"]
             segments.append(seg)
     sb_sha = sha(storyboard_path)
     comp_sha = sha(comp_path) if comp_path.is_file() else None

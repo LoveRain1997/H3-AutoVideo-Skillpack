@@ -55,9 +55,10 @@
       "type": "string",
       "enum": [
         "original",
-        "reference_assisted"
+        "reference_assisted",
+        "fusion"
       ],
-      "description": "导演创作模式：original=无参考视频时自主完成编舞与视觉设计；reference_assisted=参考视频只作为可选分析和创作证据，不是导演权威或固定模板。"
+      "description": "导演创作模式：original=无参考视频时自主完成编舞与视觉设计；reference_assisted=参考辅助；fusion=按目标音乐重组参考表演与原创编舞。"
     },
     "dance_intent": {
       "type": "object",
@@ -159,6 +160,20 @@
                 }
               }
             ]
+          },
+          "clips": {
+            "type": "array",
+            "description": "仅融合直传时按 Job 指定工程内独立切片和源片秒区间；end-start 须 ≤10 秒，每 Job 至多一条，file 为相对工程根的切片路径（不得复用整段原片）。省略表示离线参考。",
+            "items": {
+              "type": "object",
+              "required": ["job_id", "file", "start", "end"],
+              "properties": {
+                "job_id": {"type": "string", "minLength": 1},
+                "file": {"type": "string", "minLength": 1},
+                "start": {"type": "number", "minimum": 0},
+                "end": {"type": "number", "exclusiveMinimum": 0}
+              }
+            }
           },
           "applicable_targets": {
             "type": "array",

@@ -152,6 +152,43 @@ def _validate_reference_inputs(rows, where: str) -> None:
                                           f"{at}.{key} 必须是字符串")
 
 
+def creative_brief(root, route):
+    """Give the active director decisions to make, never fabricate a treatment."""
+    brief = {"instruction": "先辨认用户锁定项、允许发挥处和未决项。按实看/实听依据选择有收益的能力组合，说明改变了什么、代价及优先级，写回母稿。完整指定只核冲突。"}
+    try:
+        path = Path(root) / "task/creative_context.json"
+        ctx = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+        requirements = [r for r in ctx.get("user_requirements") or [] if isinstance(r, dict)]
+        if requirements:
+            brief["requirements"] = [{k: r[k] for k in ("requirement_id", "kind", "statement") if k in r}
+                                     for r in requirements[:8]]
+            brief["source"] = "task/creative_context.json#user_requirements"
+            if len(requirements) > 8:
+                brief["remaining"] = len(requirements) - 8
+        roles = {s["source_id"]: [s["kind"], s.get("role")] for s in ctx.get("sources") or []
+                 if isinstance(s, dict) and s.get("kind") in ("image", "video", "audio", "script", "lyrics")}
+        if roles:
+            brief["material_roles"] = dict(list(roles.items())[:16])
+            if len(roles) > 16:
+                brief["all_sources"] = "task/creative_context.json#sources"
+        if route == "dance":
+            import dance_reference_analysis as dra
+            plan = dra.direction(root, context=ctx)
+            videos = [sid for sid, (kind, _) in roles.items() if kind == "video"]
+            if videos or plan.get("fusion") or plan.get("references") or plan["issues"]:
+                brief["decision"] = ("按目标乐句重组参考表演与原创舞句用 fusion；只借鉴用 reference_assisted；"
+                                     "源片时间轴保真走 motion_transfer。先读 core/quality/mv-directing.md §1A，实看后用 annotate_reference 回填。")
+                brief.update({k: plan[k] for k in ("mode", "music") if plan.get(k)})
+                if plan.get("observations"):
+                    brief["examples_from_analysis"] = dict(list(plan["observations"].items())[:4])
+                    brief["all_observations"] = "task/reference-analysis.json#references"
+                if plan["issues"]:
+                    brief["unresolved"] = plan["issues"][:6]
+    except (OSError, ValueError, AttributeError, TypeError, KeyError) as exc:
+        brief["unresolved"] = [f"核对 task/creative_context.json：{exc}"]
+    return brief
+
+
 def validate_embedded_intent(raw, where: str = "director_intent") -> dict:
     """Validate the structural contract only; never judge artistic content.
 
@@ -182,10 +219,10 @@ def validate_embedded_intent(raw, where: str = "director_intent") -> dict:
                 f"{where}.{key} 必须是字符串或非空对象")
     if "creative_mode" in raw:
         mode = raw.get("creative_mode")
-        if mode not in ("original", "reference_assisted"):
+        if mode not in ("original", "reference_assisted", "fusion"):
             raise DirectorIntentError(
                 "E_DIRECTOR_INTENT_INVALID",
-                f"{where}.creative_mode 必须是 original 或 reference_assisted")
+                f"{where}.creative_mode 必须是 original、reference_assisted 或 fusion")
     if "dance_intent" in raw:
         dance = raw.get("dance_intent")
         if not isinstance(dance, dict):

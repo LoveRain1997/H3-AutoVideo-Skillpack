@@ -12,6 +12,29 @@ import dance_reference_analysis as dra
 
 
 class DanceReferenceAnalysisContract(unittest.TestCase):
+    def test_annotation_is_scoped_atomic_and_repeatable(self):
+        import artifact_compiler as ac
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "task/reference-analysis.json"
+            ref = {"reference_id": "v", "source": {"duration_seconds": 7, "sha256": "a"*64},
+                   "analysis": {"cut_map": [{"start_time": 0}]}, "gaps": ["motion_events: pending"]}
+            dra.save_reference(path, ref)
+            before = path.read_bytes()
+            op = {"op": "annotate_reference", "reference_id": "v", "analysis": {
+                "motion_events": [{"start": 2, "end": 3, "observation": "lift"}]}}
+            request = {"operations": [op]}
+            self.assertTrue(ac.apply_design(root, "dance", request)["changed"])
+            with self.assertRaises(ValueError):
+                ac.apply_design(root, "dance", {"operations": [op, {**op, "analysis": {"cut_map": []}}]}, write=True)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertTrue(ac.apply_design(root, "dance", request, write=True)["applied"])
+            self.assertFalse(ac.apply_design(root, "dance", request, write=True)["changed"])
+            row = dra.load_reference_container(path)["references"][0]
+            self.assertEqual(row["source"], ref["source"])
+            self.assertEqual(row["analysis"]["cut_map"], ref["analysis"]["cut_map"])
+            self.assertEqual(row["gaps"], [])
+
     def test_parse_scene_metadata_and_min_gap(self):
         raw = (
             "frame:0    pts:23040   pts_time:1.5\n"
@@ -73,6 +96,11 @@ class DanceReferenceAnalysisContract(unittest.TestCase):
             self.assertTrue(ref["analysis"]["cut_map"])
             self.assertEqual(ref["analysis"]["cut_map"][0]["start_time"], 0.0)
 
+            ref["analysis"]["performance_events"] = [{"start": 0, "end": 1, "observation": "authored"}]
+            dra.save_reference(out, ref)
+            self.assertEqual(dra.analyze_reference(video, reference_id="ref_test", out_path=out), ref)
+            with self.assertRaises(dra.ReferenceAnalysisError):
+                dra.analyze_reference(video, reference_id="../bad", out_path=out)
             # Re-running with a second reference id keeps both in one container file.
             code = dra.main([
                 str(video), "--out", str(out), "--reference-id", "ref_test_2",

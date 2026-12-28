@@ -42,6 +42,19 @@ DUAL_MAP = {
 
 
 class UnifiedAudioContractTests(unittest.TestCase):
+    def test_shared_audio_compiles_only_for_unambiguous_single_track(self):
+        graph = _graph()
+        graph["30"]["inputs"].clear()
+        vm = {k: v for k, v in DUAL_MAP.items() if k != "audio_driver_input"}
+        for scenes in ([], [SINGLE_SCENE, DUAL_SCENE], [SINGLE_SCENE, {}]):
+            self.assertFalse(ab.bind_single_track(graph, vm, scenes))
+        self.assertFalse(ab.bind_single_track(graph, DUAL_MAP, [SINGLE_SCENE]))
+        self.assertTrue(ab.bind_single_track(graph, vm, [SINGLE_SCENE]))
+        self.assertEqual(graph["30"]["inputs"]["ref_audios.ref_audio_0"], ["300", 0])
+        self.assertFalse(ab.bind_single_track(graph, vm, [SINGLE_SCENE]))
+        self.assertFalse(ab.bind_single_track(_graph(), vm, [SINGLE_SCENE]))
+        self.assertEqual(ab.resolve_audio_context(SINGLE_SCENE, vm, graph, "comfyui").diagnostics("build", "SEG01"), [])
+
     def test_single_track_h3_passes(self):
         graph = _graph(mux_audio="300", ref_audio="300")
         ctx = ab.resolve_audio_context(SINGLE_SCENE, DUAL_MAP, graph, "comfyui")

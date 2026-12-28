@@ -320,7 +320,7 @@ def _declares_external_video(cfg: dict, root: Path) -> bool:
     return False
 
 
-def prepare_workflows(cfg: dict, root: Path):
+def prepare_workflows(cfg: dict, root: Path, *, scenes=None):
     """返回 (graphs, writes, notes)。graphs: {文件名: 处理后的图}；writes: {Path: 文本}。"""
     graphs, writes, notes = {}, {}, []
     needs_external_video = _declares_external_video(cfg, root)
@@ -358,12 +358,27 @@ def prepare_workflows(cfg: dict, root: Path):
                     notes.append(f"{label}: 节点 {nid} 新建了输入键 {field}")
                 node["inputs"][field] = value
 
-        # 动作迁移/翻拍（mode=motion_transfer）只有在工程/段真的声明了外部参考视频
+        names = {wf["file"], *(wf.get("aliases") or [])}
+        if scenes and not is_tela_template(graph) and (cfg.get("video_map") or {}).get("audio_input"):
+            jobs = [s for s in scenes if (s.get("video_workflow") or cfg.get("video_workflow")) in names]
+            audio = load_skill_module(cfg, "audio_binding")
+            change = audio.bind_single_track(graph, cfg["video_map"], jobs)
+            if change:
+                notes.append(f"{label}: {change}")
+
+        # 动作迁移/翻拍（含 dance 融合直传）只有在实际使用本工作流的 Job 声明了外部参考视频
         # （source_video、video_ref、video_refs、guide_video）时才需要 ref_videos 槽。
-        # 纯参考图翻拍（源视频只作离线证据，不绑定 video_ref/source_video）不补空 VHS：
-        # 空槽既会在提交时解码失败，也会污染 capability discovery 与执行回执。
-        if (cfg.get("mode") == "motion_transfer" and not is_tela_template(graph)
-                and needs_external_video):
+        # 纯参考图翻拍不补空 VHS：空槽既会在提交时解码失败，也会污染 capability discovery 与执行回执。
+        if scenes is not None:
+            jobs_for_wf = [s for s in scenes
+                           if (s.get("video_workflow") or cfg.get("video_workflow")) in names]
+            wf_video_jobs = [s for s in jobs_for_wf if _scene_declares_external_video(s)]
+            wf_needs_external_video = bool(wf_video_jobs)
+        else:
+            wf_video_jobs = []
+            wf_needs_external_video = needs_external_video
+        if (cfg.get("mode") in ("motion_transfer", "dance") and not is_tela_template(graph)
+                and wf_needs_external_video):
             h3_id = next((k for k, v in graph.items()
                           if isinstance(v, dict) and v.get("class_type") == "MiniMaxH3ReferenceToVideo"), None)
             if h3_id:
@@ -377,11 +392,21 @@ def prepare_workflows(cfg: dict, root: Path):
                         "skip_first_frames": 0, "select_every_nth": 1, "format": "None"}}
                     h3_ins["ref_videos.ref_video_0"] = [vid, 0]
                     existing = [vid, 0]
-                    notes.append(f"{label}: mode=motion_transfer 已声明参考视频，自动补 ref_videos.ref_video_0 ← VHS_LoadVideo#{vid}")
-                vm = cfg.get("video_map")
-                if isinstance(vm, dict) and not vm.get("video_input"):
-                    vm["video_input"] = {"node": str(existing[0]), "field": "video"}
-                    notes.append(f"{label}: video_map 自动补 video_input → 节点 {existing[0]}")
+                    notes.append(f"{label}: mode={cfg.get('mode')} 已声明参考视频，自动补 ref_videos.ref_video_0 ← VHS_LoadVideo#{vid}")
+                if scenes is not None:
+                    for job in wf_video_jobs:
+                        job_vm = job.get("video_map")
+                        if job_vm is None:
+                            job_vm = {}
+                            job["video_map"] = job_vm
+                        if isinstance(job_vm, dict) and not job_vm.get("video_input"):
+                            job_vm["video_input"] = {"node": str(existing[0]), "field": "video"}
+                            notes.append(f"{label}: {job.get('id')} 自动补 video_input → 节点 {existing[0]}")
+                else:
+                    vm = cfg.get("video_map")
+                    if isinstance(vm, dict) and not vm.get("video_input"):
+                        vm["video_input"] = {"node": str(existing[0]), "field": "video"}
+                        notes.append(f"{label}: video_map 自动补 video_input → 节点 {existing[0]}")
 
         errs = validate_graph(graph, label)
         if "expect_output" in wf:
@@ -2256,7 +2281,8 @@ def _entry_from_asset(a: dict, key: str = "") -> dict:
     if not role:
         role = roles[0] if roles else "identity_costume"
     return {
-        "asset_id": str(key or a.get("label") or ""),
+        "asset_id": str(key or a.get("label") or ""),  # map key for inheritance
+        "manifest_id": a.get("asset_id"),
         "file": str(a.get("source") or ""),
         "source": str(a.get("source") or ""),
         "role": role,
@@ -2884,7 +2910,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                     p = Path(e["file"])
                     if not p.is_absolute():
                         p = root / p
-            if is_action_ref(e) and not e.get("file_sha256"):
+            if (is_action_ref(e) or "camera_composition" in [e.get("role"), *(e.get("roles") or [])]) and not e.get("file_sha256"):
                 # 动作分镜参考必须能核验真实图片内容（与批准的分镜宫格哈希对照）
                 e["file_sha256"] = _sha256_file(p)
     return {"slots": plan, "chains": chain_of, "slot_limit": slot_limit,
@@ -3186,7 +3212,7 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
         frames_by_seg = plan.get("frame_conditions") or {}
         def res_entry(e):
             return {k: v for k, v in {
-                "asset_id": e["asset_id"],
+                "asset_id": e.get("manifest_id") or e["asset_id"],
                 "file": e["file"],
                 "source": e.get("source") or e["file"],
                 "crop": e.get("crop"),
@@ -4372,8 +4398,8 @@ def main() -> int:
                 cfg = mp.apply_to_build_config(cfg, mp_res)
             except Exception as exc:
                 raise BuildError(f"model-plan 校验/绑定失败：{exc}") from exc
-        graphs, writes, notes = prepare_workflows(cfg, root)
         scenes = assemble_scenes(cfg, root)
+        graphs, writes, notes = prepare_workflows(cfg, root, scenes=scenes)
         if cfg.get("mode") == "motion_transfer":
             import source_timeline
             source_errors = source_timeline.lock_issues(root, engine=_declared, scenes=scenes)
@@ -4381,6 +4407,11 @@ def main() -> int:
                 raise BuildError("\n".join(f"{row['code']}: {row['reason']}" for row in source_errors))
         route = resolve_engine_route(cfg, root)
         project = build_project(cfg, scenes, engine=route.get("engine"))
+        if cfg.get("mode") == "dance":
+            refs = load_skill_module(cfg, "dance_reference_analysis")
+            direction = refs.direction(root)
+            fail_list("E_REFERENCE_DIRECTION", direction["issues"])
+            fail_list("E_REFERENCE_VIDEO_INPUT", refs.input_errors(root, project, direction))
         # 0.17：引擎语义拆分。旧 engine / image_engine 仍写回，但 engines 是读优先权威。
         profile_mod = load_repo_module(find_skillpack_root(cfg), "engine_profile")
         profile_mod.apply(project, require_image=False)

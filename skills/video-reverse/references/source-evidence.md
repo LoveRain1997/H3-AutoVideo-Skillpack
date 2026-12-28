@@ -36,7 +36,7 @@
 设计层有两份机器可校验的合同（`core/quality/route-units.json` 的 `plan_contracts`）：
 
 - `master/motion-sequence.json`（motion-sequence/v1）：全部源视频反推后的联合时间线、交接、身份映射、不可迁移项、引擎能力。**完整性检查**：每个源的 status 必须 COMPLETE，时间窗按源排序不重叠，且并集盖住整条源（容差 0.25s）；连续模式下相邻条目必须有 handoff 且 `exit_state` 与下一段 `entry_state` 逐字相同；CF 只有在派生工作流启用 `VHS_LoadVideo → ref_videos` 并通过接线验证后才可声明 `video_slot=true`，默认工作流该加载节点 bypass 时只能声明 `false`。不满足时报告位置，由 AI 修正。
-- `master/transfer-plan.json`（transfer-plan/v1）：执行切分。**导演设计层不设固定秒数上下限**：段长按源动作/镜头自然边界与创作需要写，1 秒到 30 秒、60 秒或更长都可成立；构建/执行层按锁定引擎自动选单窗、Tela `windowed_long_video`（工程防呆上限 600 秒）或 ComfyUI 多 Job/AddGuide 拼接，不要求导演预先按 15 秒截短。`end-start` 为正、与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；参考视频槽单条 ≤12 秒是输入能力，超长由执行层切片并保持源时间映射；引擎实际没有可用视频槽时禁止 `claim=lossless_guide`。
+- `master/transfer-plan.json`（transfer-plan/v1）：执行切分。**导演设计层不设固定秒数上下限**：段长按源动作/镜头自然边界与创作需要写，1 秒到 30 秒、60 秒或更长都可成立；构建/执行层按锁定引擎自动选单窗、Tela `windowed_long_video`（工程防呆上限 600 秒）或 ComfyUI 多 Job/AddGuide 拼接，不要求导演预先按 15 秒截短。`end-start` 为正、与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；**翻拍与动作迁移共用单条参考视频输入硬上限 ≤10 秒**：需要视频引导的每个 Job 从源片切出工程内独立片段并写入自己的 `video_ref`（按 [参考视频切片与直传](#参考视频切片与直传)），超过 10 秒的源窗按动作/剪辑自然边界拆段或拆 Job，执行层不再替用户静默截断；引擎实际没有可用视频槽时禁止 `claim=lossless_guide`。
 - 先以源片实际时钟核对完整切点、连续长镜和相邻微镜，写入 `task/shot-spec.json`（shot-spec/v1）。旧名 `shot_spec.json` 需核对内容后迁移，不能并存。动作短语 `motion_phrases` 区分身体动作、空间位移和摄影机运动，分别记录起止。
 - 写提示词前用 `python tools/source_timeline.py plan --project P` 只读试算。按工程引擎取限制，缺省按 CF 保守估算。候选沿用源切点，连续长镜仅用现有动作边界分窗，无法合法拆分就回导演。候选中的提示字段不抄进母稿。
 - 忠实翻拍保留原切点。动作迁移有重剪授权时用 `cuts=may_replan`，新增切点还需 `allow_add_cuts=true`。省略内容须有 `allow_shorten` 和逐源 `authorized_changes`（以源 ID 加冒号开头）。连续窗间由前段声明 `motion_bridge=chain` 和引擎支持的 continuation.mechanism。每段写作及评审按 `source_window` 核对源范围、局部动作时钟、微镜切点和前后承接。
@@ -59,16 +59,27 @@
 | 提示词职责 | 权责、人物映射、背景来源、风格、清洁画面；不承担逐镜编舞 | 逐镜时间轴：时间码、动作、表情、机位、切点、修改意图 |
 | 动作时间轴 | 不强制写完整动作时间轴，也不要求复述源视频全部动作；仅复杂多人映射、特殊动作纠偏、段间承接或生成失败时在 §6B `CHOREOGRAPHY` 展开 | 必须详细写，精确到每个分镜；提示词可以主动改写动作与分镜 |
 | 模板与语义 | §6B 已调试模板保留；`<Video 1>` 为动作权威，`100% reproduce all source motion and camera, no additions/deletions/advances/delays` 有效 | 用 `h3-multimodal-prompt` 逐镜创作规范；不套 §6B 的“禁止增删动作”措辞 |
-| 源视频 | 默认直接视频引导 | 证据或个别镜头可选参考；只有实际绑定时才出现 `<Video N>`，不默认强绑 |
+| 源视频 | 默认直接视频引导；每个 Job 绑定从源片切出的工程内独立片段（≤10 秒） | 离线取证与按镜头授权的视频参考并用：需要直接提供动作/节奏/剪辑语法的镜头，按 Job 绑定独立切片（≤10 秒）；只有实际绑定时才出现 `<Video N>`，不把整段原片全局注入 |
 
 判定口径：
 
 - **原视频动作、分镜、剪辑不改 → 动作迁移**：保留 §6B 模板，主要改人物映射、背景来源（ENVIRONMENT SOURCE A/B）、风格、参考权责与时间窗；不要求重新设计动作，也不把反推证据的细度照搬成逐镜动作正文。
-- **要改动作、表情、分镜、摄影或剪辑 → 翻拍**：按 `h3-multimodal-prompt` 逐镜写目标作品的动作、表情、机位、切镜与修改；不能一边保留 `100% reproduce... no additions/deletions` 一边要求改动作。源视频只用于离线取证或个别镜头参考。
+- **要改动作、表情、分镜、摄影或剪辑 → 翻拍**：按 `h3-multimodal-prompt` 逐镜写目标作品的动作、表情、机位、切镜与修改；不能一边保留 `100% reproduce... no additions/deletions` 一边要求改动作。源视频可按来源/镜头授权切成 ≤10 秒的工程内独立片段直接作为 `<Video N>` 动作、节奏与剪辑参考，其余维度先离线反推；不把整段原片绑定为全片规则，也不把提示词重建和视频直传当成互斥或降级路线。
 - **部分镜头固定、部分修改**：项目按翻拍立规范；固定镜头可局部参考源视频，但不在全片套 §6B。只有纯动作迁移中的局部纠偏、复杂多人或段间承接，才在对应镜头按需展开时间轴。
 - **反推证据与最终提示词详细程度分开**：两条路径都先完成源视频反推并写入 `reverse-engineering/<source_id>.json`；动作迁移的最终提示词可以简洁，不必复述证据里的每个动作；翻拍则把证据转译成逐镜创作提示词。
 
 选择结果与逐镜源视频角色写入 `master/transfer-plan.json` / `reference-map.json` 的现有导演决策或段说明，不新增平行方案文件或固定门禁。
+
+### 参考视频切片与直传
+
+翻拍与动作迁移共用同一条规则：**送入 H3 的每一条参考视频都必须是工程内独立切片，单片 2–10 秒、24 fps，不得整段原片直传或挂到全局**。离线反推仍看完整源片；只有要直接作为视频参考的 Job 才切片。
+
+1. 按动作相位、镜头切点或音乐气口选源时段 `[start, end]`，`end - start` 不超过 10 秒；超长源窗拆成多段/多 Job，不靠 Runner 截断。需要经 `prepare_guide` 做 5+17k 网格归一或拼接时，按 ≤9.4 秒（226 帧）切更稳。
+2. 切出独立文件并删除音轨（目标母带负责音乐时；动作迁移模板 `audio=forced` 时才保留音轨）：
+   `ffmpeg -y -ss <start> -i <source> -t <end-start> -vf fps=24 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart <project>/reference/clips/<source_id>_<start>-<end>.mp4`
+3. `file` 写相对工程根的路径；`start` / `end` 写源片秒。切片文件内时间从 00:00 开始；提示词里的 `<Video N>` 只描述切片本地时间，需要追溯源片时另写“对应源片 X–Y 秒”。
+4. 动作迁移：每个段/Job 的 `video_ref` 指向该段切片，同 Shot 长镜拆多 Job 时逐个 Job 各带自己 ≤10 秒的切片。翻拍/融合：在 `director_intent.reference_inputs[].clips` 中按 `{job_id, file, start, end}` 授权，每个 Job 至多一条；未授权切片或仅作离线取证的 Job 不写 `video_ref`，提示词也不写 `<Video N>`。
+5. 设计与审阅都按目标音乐时钟写动作；跨硬切镜头保持风格、转场和节奏连贯——切点可换景别/机位/主体，但入出镜要有动势、视线、方向、重心、服装/光线/影调或音律承接，或给出明确的对比/转场触发，不把参考切片和目标镜头硬拼成两套无关素材。
 
 ## 评审分工（先读 `reviews/README.md`）
 
@@ -107,7 +118,7 @@
 | 6 片型分流 | A 一镜到底 / B 编辑式快照（HARD LOCK↔INSTANT BURST）/ C 多镜头快剪（命名机位） | 状态机选择 |
 | 7 剪辑特效层 | 定格四要素（入点/时长/叠加/回实拍）、白闪/漫画/RGB/变速，对齐 onset | 特效层清单 |
 | 8 主体与映射 | 逐角色登记外貌/服装/道具；画外行动者；多 performers 独立记录；左右身份映射全片锁定 | `task/reference-map.json` |
-| 9 分段 | 按锁定引擎单窗上限分段（CF 15s；Tela single_pass 651 帧/27.1s，更长走 `windowed_long_video`）；动作迁移默认源视频直接引导；翻拍逐镜决定源视频是证据还是个别镜头参考；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
+| 9 分段 | 按锁定引擎单窗上限分段（CF 15s；Tela single_pass 651 帧/27.1s，更长走 `windowed_long_video`）；动作迁移与翻拍按需把源片切成每 Job ≤10 秒的工程内独立视频片段再绑定 `video_ref`，纯离线参考的翻拍不绑定；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
 | 10 自检交付 | 事实三态核对、缺口表、五层自检（时间轴/动作/机位/转场/H3 语法） | 每段英文 H3（`prompts/segNN.md`）；缺口表记入 `reverse-engineering/<source_id>.json` 的 `gaps` 或结构化设计，不另出默认汇总报告 |
 
 **产物边界**：一个参考来源只留一份 `reverse-engineering/<source_id>.json`（`source-evidence/v1`：archive、证据帧、事件、机位、剪辑特效、facts、gaps、speculation 都在里面；模板见 `examples/motion-transfer/source-evidence.template.json`），不写 `reverse-engineering/*.md`，不拆成 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json` 三份平行文件；自检结论进现有结构化回执/评审记录，不默认生成 `task/transfer-master.md`，不写反推中文报告。完整清单见 `core/quality/deliverables.md`。

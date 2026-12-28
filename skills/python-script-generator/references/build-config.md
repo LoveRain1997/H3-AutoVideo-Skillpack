@@ -88,7 +88,7 @@
 - `extra_project_keys`：其余需要原样并入顶层的键（如动作迁移的 `reference_authority`、`identity_mapping`）；与模板已生成的键冲突即失败。
 - `engine`：`comfyui` / `tela`，**必填、必须具体**。读取优先级：本文件 `engine` → 已有工程 `project.json.engine`（`source=existing_project`，不重新路由）；两边都没有即构建失败。`auto` 只允许出现在 `project create` 的创建参数里，表示创建时过一次能力门并落成具体引擎；构建时保持 `auto` 或缺 engine 都是硬失败。显式 `tela` 在创建/构建时仍要过四道能力门（runtime / hardware / weights / templates），不可用直接失败，不静默改 ComfyUI；只有 `H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。构建成功后写入/继承 `engine_lock`，并在存在 `task/creative_context.json` 时同步 `execution.engine / engine_locked / engine_lock`，三处引擎必须一致。`project engine refresh` 对已锁定工程只报告，不回写引擎；要换引擎只能新建项目。它决定模板按哪套规则校验、缺省策略给哪套值（端口 8188 / 8791）；引擎与工作流类型不符即构建失败（Tela 引擎只接单节点 `TelaVideo` / `TelaImage` 模板，ComfyUI 引擎不接它们）。
 - `capabilities` 的取值只能来自工作流事实。模板会检查 `output` 里的画幅、清晰度、帧率是否落在 `capabilities` 声明的范围里。Tela 视图的 `subtitles: supported` 是包级后处理能力（Runner 合并后烧录），不是 `TelaVideo` 节点原生字幕。
-- **源视频绑定边界**：`source_video` 只用于真的要把源视频送进 `ref_videos` / guide 的工程；纯参考图翻拍只把源视频当离线证据时，不写顶层 `source_video`、段上不写 `video_ref` / `video_refs` / `guide_video`（`source_start` / `source_end` 只是时间映射，不等于绑定视频）。这种工程即便 `mode=motion_transfer`，ComfyUI 工作流也不要保留接在 `ref_videos` 上的空 `VHS_LoadVideo`：构建不会自动补槽，预检会报 `E_EMPTY_VIDEO_SLOT`。需要真实参考视频时，声明后构建会自动补 `ref_videos.ref_video_0` 与 `video_map.video_input`（或手工用 `expand_workflow_ref_slots.py` 补齐）。
+- **源视频绑定边界**：`source_video` 只用于真的要把源视频送进 `ref_videos` / guide 的工程；纯参考图翻拍只把源视频当离线证据时，不写顶层 `source_video`、段上不写 `video_ref` / `video_refs` / `guide_video`（`source_start` / `source_end` 只是时间映射，不等于绑定视频）。这种工程即便 `mode=motion_transfer`，ComfyUI 工作流也不要保留接在 `ref_videos` 上的空 `VHS_LoadVideo`：构建不会自动补槽，预检会报 `E_EMPTY_VIDEO_SLOT`。`motion_transfer` 或 `dance` 融合直传需要真实参考视频时，构建按工作流与 Job 分别判断：只有实际使用该工作流且声明了段级 `video_ref` 的 Job 才给对应工作流补 `ref_videos.ref_video_0` 与 `video_map.video_input`，并写到这些段的 `video_map.video_input`；没有外部视频的 Job 保持无视频槽（或手工用 `expand_workflow_ref_slots.py` 补齐）。
 
 ## workflows[]
 
@@ -485,3 +485,5 @@ DSH skill 目录下 `h3-autovideo-skillpack/SKILLPACK_ROOT` 标记文件。都�
 ### 多视频参考与正文标签
 
 `guide_mode=slots` 要求实际引擎版本和工作流支持各自独立的 Video 槽；不支持时明确阻断，不自动退化为 concat。`guide_mode=concat` 是导演明确选择的媒体预处理，把多个源文件拼成一个实际 Video 槽；导演应针对真实的一条参考编写正文（可用自然语言描述各源时间区间）。Runner 只核查实际 Video 标签与槽位，禁止把 `<Video 2>` 等标签自动替换成 `<Video 1>`。旧工程如存在这种不一致，重新按实际绑定写作和审核，不用脚本批量替换。
+
+**参考视频输入规则（所有路线统一）**：无论是翻拍直传、融合模式还是动作迁移，送入 H3 的每条参考视频都必须是工程内独立切片，**24 fps、2–10 秒**（走 `prepare_guide` 网格归一/拼接按 ≤9.4 秒更稳），不得整段原片直传或把全局 `source_video` 挂到工程；超长源窗按动作/剪辑自然边界拆段或拆 Job。融合模式按 `director_intent.reference_inputs[].clips` 的 `{job_id, file, start, end}` 授权并编译为对应 Job 的 `video_ref`，每个 Job 至多一条；`start/end` 记源片秒，切片内时间从 00:00 起算。翻拍和动作迁移都要在切点前后保持动势、视线、服装/光线/影调与音乐拍点连贯，硬切也不等于风格断线。

@@ -786,10 +786,20 @@ def dance_job_context(root, route, job_id):
         doc["writing"] = brief
     composition = rc._json_doc(root, "task/dance-composition.json") or {}
     design = dance_jobs.design_by_prompt([job], composition)[job["prompt_file"]]
+    import dance_reference_analysis as dra
+    direction = dra.direction(root, jobs=jobs)
+    for reason in direction["issues"]:
+        doc["issues"].append(_issue("E_REFERENCE_DIRECTION", "task/reference-analysis.json", reason,
+                                    "先按 mv-directing §1A 补足取舍，再写词。"))
+    if job_id in direction["by_job"]:
+        design["reference_direction"] = direction["by_job"][job_id]
     if "dance_composition_segment" not in design:
         doc["issues"].append(_issue("E_DANCE_COMPOSITION", "task/dance-composition.json",
                                     f"未找到 {job['segment_id']} 的编舞", "核对段 ID 和编舞母稿。"))
     intent = director_intent.resolve_for_project(root, route).get("intent") or {}
+    if direction.get("references"):
+        intent = {**intent, "reference_inputs": [
+            r for r in intent.get("reference_inputs", []) if r.get("source_type") != "video"]}
     audio = dance_singing.project(root, board, only=job["segment_index"])
     cues = [cue for cue in audio.get("cues", [])
             if cue["local"][0] < job["end"] and cue["local"][1] > job["start"]]

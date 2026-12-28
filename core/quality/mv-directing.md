@@ -18,13 +18,19 @@
 
 **禁止先堆镜头再配音乐，或先按生成片段切好再在其中补动作。** 分段是执行窗口，不是导演起点。
 
-### 1A. 原创与参考辅助（统一导演意图）
+### 1A. 先定谁的时间轴，再做素材驱动的创意强化
 
-舞蹈导演始终从音乐、人物与命题出发，先声明 `director_intent.creative_mode`：
+在 `task/art-direction.json` 的 `director_intent.creative_mode` 选择。无参考自主编舞用 `original`，单纯借鉴用 `reference_assisted`，围绕目标音乐重组参考与原创表演用 `fusion`。要保持原片动作与剪辑时间轴时交给 motion_transfer。视频数量、画风和是否直传都不能替代这一判断。
 
-- **原创模式（`original`）**：没有参考视频也能独立编舞；由音乐结构、人物设定与艺术命题生成动作密度、空间调度和镜头节奏。慢板、静止、重复、高密度或纯舞都可以是主动画选择，不把任何一种默认节奏当成唯一标准。
-- **参考辅助模式（`reference_assisted`）**：先运行 `tools/dance_reference_analysis.py` 从参考视频提取确定性证据（元数据、音频、候选切点、抽帧）到单一可选文件 `task/reference-analysis.json`；AI 导演查看证据后补齐镜头意图/动作事件/摄影语法/表演事件/视觉节奏判断。参考只作证据，采信维度与拒绝理由写入 `director_intent.reference_inputs`；不得凭印象把参考整体当全片规则，也不得自动改人物身份、服装或场景。
-- 两种模式共用同一套编舞、分镜、提示词与评审链路。参考分析的 `cut_map` 初始只是候选边界，未复审不得当作已确认镜头表。
+**设计前**　从用户明确要保留的体验出发，核对授权内的原片、目标音乐、人物与空间。先确定可发展的关系、转化手法、优先级和未决问题，再细化舞句与分镜。没有授权观看的图像只用用户提供的事实，不按文件名推断。参考自带音轨不自动成为母带。未定曲、缺证据或只拿到候选时可提方向，不能把设想写成实测结论。
+
+- 在 creative_context 用 `require_reference_fusion` 保留融合原意与原句，关联视频 source_ids。按目标音乐做 full_music_mv 分析。用实测乐句、重音、呼吸或停顿决定为何改编，核对素材与整首曲子的关系。按人物与空间具体差异确定谁发起、谁回应、节拍怎样错开或合流。目标图分别管身份、造型及环境。动画转写实时可借表演时机与剪法，原片身份、色调、服装不随之转移。
+- 每条参考用 `python tools/dance_reference_analysis.py VIDEO --reference-id SOURCE_ID --out P/task/reference-analysis.json`。按授权查看对应片段及相邻帧。候选 cut_map 不等于确认镜头。采用项在该来源 analysis 的 motion_events / camera_grammar / performance_events / visual_rhythm 适用数组中写 `{start, end, observation}`（源片秒）。有过程的效果加 `transition: {before, trigger, after}`。实看后用同轮 `task advance P --file -` 的 operations 回填，例如 `{"op":"annotate_reference","reference_id":"V1","analysis":{"visual_rhythm":[{"start":3,"end":4,"observation":"落手后背景亮度骤降"}]}}`。程序保留源指纹和候选，更新已填项的 gaps，标 director_reviewed 仅表示导演声明，不证明实际观看或独立评审。与本作无关的维度不硬填。
+- `reference_inputs[]` 每条用 `reference_id=source_id, source_type=video`。说明 authority_scope、adopted_reason（依据、转化、取舍），rejected_reason 写不继承部分。按 music-analysis 的 section_readings[].manifest_ranges 自动取目标乐句。对不采用的来源只写 adaptation_status=rejected 与 rejected_reason，不强求素材全用或主角均分。先定创意，分镜形成后补 applicable_targets 指向实际 Shot 或 Job。同源不同事件按需在事件内用同名字段缩小范围。原创镜头允许没有参考。
+- 默认 analysis_only。确需直传且获授权才在对应条目的 clips 中写 `{job_id, file, start, end}`，使用工程内独立切片与源秒区间：先按源时间切出片段，例如 `ffmpeg -y -ss <start> -i <source> -t <end-start> -vf fps=24 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart <project>/reference/clips/<source_id>_<start>-<end>.mp4`；融合直传删除音轨（声音只来自目标母带），需要引导音轨的动作迁移才保留音轨。每 Job 只绑一条，`end - start` 硬上限 10 秒，实际切片时长须与源区间一致（±0.05s）；走 `prepare_guide` 24fps 5+17k 网格归一或拼接时按 ≤9.4 秒（226 帧）切更稳。`start/end` 是源片秒，切片文件内从 00:00 起算；正文出现 `<Video 1>` 时只引用实际绑定的切片并说明对应源区间（需要时）。核实 video_input 与实际槽位；不把整段原片当切片、不挂全局，冲突退回重新选择。短窗口按动作相位设计，跨镜接住重心、视线、方向和情绪。
+- 写词与审稿共用 Job 的 `design.reference_direction`，将源时间转换为目标乐句和镜内动作，明确哪些来自参考、哪些是原创。预演重要互动、空间和换装转换，效果有过程时对照变化前后及触发时刻。审稿只看文字，检查决定是否落在动作、镜头、时点与接缝，不能拿声明代替画面。
+
+**示例**　若原片可见抬手关灯、母带实有弱拍停顿，可让一人的抬腕变成另一人的接力转身。脸和手先在灯下可见，指尖越过开关时主光熄灭，余光勾出双人轮廓，停顿后靠轮廓接回舞步。这样保留了开关引发变化的时间关系。首帧直接给剪影会丢失动作的后果。不要把此例套到无关作品。
 
 ### 1B. 节奏导演：动作密度与反差是导演决定
 
@@ -92,6 +98,7 @@
 
 - **三时间轴对齐**：音乐时间（`music-analysis`/`cuts_manifest` 的事实）、表演时间（`dance-composition` 的动作与 storyboard `performance_events`）、剪辑时间（Shot Timeline 的切点/镜头长度）在导演判断中对齐。切镜可落在可读的音乐重音、身体事件，也可有意落在反拍、留白或反高潮处，并在 `cut_reason_in`/`cut_reason_out` 说明保留了什么舞句、为什么切；不用切镜或运镜掩盖缺失的身体动作，也不因为换镜而默认舞者回到站姿。
 - 音乐/身体重音与剪辑不是固定映射：可以有意不切、延迟切、连续观看一个完整舞句，也可以在峰值处切入或让上一动作的制动/反弹跨镜承接；选择理由写入设计，不设固定切镜数量或每拍必切。
+- **硬切也保持风格与转场连贯**：硬切改变的是镜头、景别、机位或时间点，不是作品的视觉语法。设计翻拍动作与前后镜动作时，出镜与入镜要交代身体动势、视线/方向/重心、服装与光线状态、色温/影调/镜头或后期特效语言和音乐拍点的承接，或给出清晰可见的对比动机；换景、换装、风格骤变要有可见触发/因果或中间桥（闪白、遮挡、光效、姿态锁定等），不让相邻镜头像两套无关素材硬拼。`transition_kind: hard_cut` 仍写 `cut_reason_in/out` 以及前后 `end_state/start_state`；参考直传切片也一样，切在动作相位或剪辑点，不把参考片段与目标镜头硬拼成断线。
 - **后期与图形风格按需**：明确需要，或参考视频/用户意图语义上呈现高密度快剪、蒙太奇、负片/半色调/故障/VHS/印刷/图形色场/千禧Y2K等后期图形语言时，按需读 `references/film-directing-knowledge/POST-PRODUCTION-VFX.md`（`L2.post_production_vfx`）；按参考继承 / 生成观察 / 成片后期三层区分，普通写实段落不默认启用。该文件 §10 有常见口语/英文检索别名；检索 0 命中先 browse，不要当成库里没有。
 - **短切片的收益**：在真实硬切、重拍、插入镜头、背景/图形状态变化或动作/冲击峰值处拆 1–4 秒短单元，可换来：单切片单一任务让动作与表演更可读；提示词密度不被长段稀释；卡点/接触/台词尾音更准；一段失败只重抽该段；独立段可并行/续跑；后期可独立裁切调序并插入精确闪切/字卡；长程身份与风格漂移被切点隔离。收益清单见 `POST-PRODUCTION-VFX.md` §7.1。
 - **短切片不是配额**：硬切、闪切、蒙太奇、插入镜头或背景/图形状态变化处可按需拆短（3 秒可行，1 秒也可由系统按网格生成后裁剪）；一个短切片聚焦一个背景/图形状态、1–2 个摄影行为、1–2 个身体/手势事件和一个主要后期观感。连续舞句/同一 Shot 不因想写短而随意拆成新镜头，确需拆执行单元时保留同一 `shot_id` + `generation_units` 与连续性承接；1 秒在 Tela 仍按最小 39 帧网格生成后裁剪，单位成本不线性下降，连续表演/完整舞句/情绪保持一个长单元往往更好（§7.3）。1–3 帧后期插入的闪切不必逐帧建 H3 Shot/分镜线稿；若作为 H3 镜头内的可见阶段，则进入 Shot Timeline 并覆盖分镜线稿。同一效果只设一个主执行层，不默认模型与后期双叠。

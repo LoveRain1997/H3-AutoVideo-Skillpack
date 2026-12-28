@@ -20,6 +20,7 @@ description: Identify the user's intended deliverable and select story developme
 | 舞蹈、已有音乐或歌词驱动编舞、卡点或无音乐的正向编舞 | dance → dance-director 依据全曲与素材统一编舞和摄影 |
 | 小说只改编剧本 | story-developer 交付完整剧本即停，不进入视频工程 |
 | 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → drama-director 统一整集设计，原文事实与选角按需查 novel-to-assets |
+| 目标音乐主导，允许取舍源镜、重排节奏并原创编舞 | dance → dance-director 的 [fusion](../../core/quality/mv-directing.md#1a-先定谁的时间轴再做素材驱动的创意强化)，video-reverse 辅助取证 |
 | 参考视频反推、动作迁移、换人替换，或翻拍/重制 | motion_transfer → video-reverse：先判「动作迁移 vs 翻拍」——原动作/分镜/剪辑不改、只换人换景走 §6B 固定动作迁移模板；要改动作/表情/分镜/剪辑走逐镜翻拍提示词规范。全部源视频逐个分析、联合分析后再编译提示词 |
 | 原创/翻拍的统一专业分镜线稿 | storyboard-lineart：原创依导演 Shot Timeline，翻拍先真实抽帧再转线稿；默认 960×540，只读画布审核；正式线稿默认按 Shot 绑定为 H3 `camera_composition` 登记角色下的分镜与静态身体姿势软参考（提示词固定写 `storyboard and body-pose reference only`） |
 | 仅定妆/场景/道具图片或图片分析 | image_only → asset-art-director 或只分析，按交付目标停止 |
@@ -49,3 +50,11 @@ description: Identify the user's intended deliverable and select story developme
 按[阶段阅读](../../SKILL.md#阶段恢复与执行)查阅适用原文。
 
 只交付一镜或一场时，沿用短剧路线的局部设计或提示词范围。确认上下文、角色、可见性与进出状态即可，不强建全集或发起生成。明确要求工程构建时再走对应阶段检查。
+
+## 需求强化
+
+任何创作或改稿先分开交付范围、用户硬要求、可发挥处和素材权限。只要增强提示词就交付增强稿并停。清理旧视频独立核对产物范围，创作授权不含删除、读图、上传或生成授权。
+
+一句话先发展核心体验，素材多先找互补和冲突，详细来稿只深化未用机会，成熟设计只补真缺口，明确锁定则原样传递并指出不可执行处。结合实测素材和适用专业技法比较可行选择，留下有收益的决定、依据和取舍。例如果剧情动作能接成舞步，就确定谁回应谁、为什么在这处乐句变化，具体步法交给编舞。证据不足标未决，不凭文件名猜事实。
+
+把用户原意留在 user_requirements，创意选择写入本路线母稿的目标、风格、优先级和参考权责，交给主责导演。没有工程时直接用当前创作稿。无需额外报告。写词前对照原意和实际素材，核实保留项、变化过程及明确舍弃项是否落到对应表演、镜头或声音。

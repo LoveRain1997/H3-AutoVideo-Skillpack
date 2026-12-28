@@ -793,8 +793,7 @@ def project_prepare(root, *, plan=False, segments=None, from_seg=None, to_seg=No
                        "reason": conflict.get("detail"), "action": "修正 manifest / reference-map 冲突后重试"})
 
     if not apply:
-        result["planned"] = {"runtime": rs.get("planned") or rs.get("detail", {}).get("planned"),
-                             "asset_repairs": repairs}
+        result["planned"] = {"asset_repairs": repairs}
         return finish("SYSTEM_BLOCKED" if issues else "USER_DECISION_REQUIRED",
                       "SYSTEM_BLOCKED" if issues else "USER_DECISION_REQUIRED")
     if issues:
@@ -3049,6 +3048,7 @@ def _next_payload(doc, section, brief):
         "action": doc.get("action"), "route": doc.get("route"), "stage": doc.get("stage"),
         "scope": doc.get("delivery_scope"), "director": doc.get("director"),
         **({"writing": doc["writing"]} if doc.get("writing") and (brief or section == "capabilities") else {}),
+        **({"creative_brief": doc["creative_brief"]} if doc.get("creative_brief") else {}),
         **({"performance_audio": doc["performance_audio"]} if doc.get("performance_audio") else {}),
         "required_outputs": doc.get("required_outputs", []),
         "issues": [{"code": x.get("code"), "path": x.get("path")} for x in doc.get("issues", [])[:6]],
@@ -3083,7 +3083,7 @@ def _next_payload(doc, section, brief):
         "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
         "repair": ("issues", "repair_context", "asset_production", "hints", "advisories", "guide",
                    "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
-        "capabilities": ("director_decisions", "asset_production", "audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
+        "capabilities": ("creative_brief", "director_decisions", "asset_production", "audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
         "review": ("storyboard", "semantic_review", "commands"),
     }
     if section:
@@ -3472,7 +3472,7 @@ def _advance_task_context(doc, details=False):
     keys = ("stage", "action", "required_outputs", "commands", "decision_context",
             "auto_mechanics", "storyboard", "audio_direction", "performance_audio",
             "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations",
-            "asset_production", "writing")
+            "asset_production", "writing", "creative_brief")
     task = {k: doc[k] for k in keys if doc.get(k)}
     focus = doc.get("director_decisions") or _director_decision_focus(doc)
     if focus:
@@ -3869,6 +3869,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     doc["materials"] = plan["current"]
     doc["reference_materials"] = plan["on_demand"]
     doc["focus_sources"] = plan.get("focus_sources", [])
+    if not metadata_only and stage in ("intake", "design"):
+        import director_intent
+        doc["creative_brief"] = director_intent.creative_brief(project, route)
     if route == "dance" and stage in ("design", "prompts"):
         import dance_singing
         try:

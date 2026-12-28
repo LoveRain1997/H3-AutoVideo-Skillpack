@@ -187,6 +187,31 @@ def _target(graph, nodes, predicate, default_field):
     return (str(nodes[0]) if nodes else None), default_field
 
 
+def bind_single_track(graph, video_map, scenes):
+    """Fill one absent CF input on a derived graph only when all its Jobs agree."""
+    if not scenes or video_map.get("audio_driver_input") or any(
+            not row.get("audio_file") or row.get("audio_driver_file") or row.get("voice_references")
+            or any(value != video_map.get(key) for key, value in (row.get("video_map") or {}).items()
+                   if key in ("audio_input", "audio_driver_input", "video_output"))
+            for row in scenes):
+        return None
+    active, _, h3, error = _path_facts(graph, video_map)
+    if error or len(h3) != 1 or graph[h3[0]]["class_type"] != "MiniMaxH3ReferenceToVideo":
+        return None
+    inputs = graph[h3[0]]["inputs"]
+    if any(k.startswith(("ref_audio_", "ref_audios.")) for k in inputs):
+        return None
+    source = gf.mapped_binding(graph, video_map, "audio_input")
+    if not source or not gf.node_is_load_audio(graph, source):
+        return None
+    node = str(source["node"])
+    if not any(graph[n]["class_type"] in ("CreateVideo", "VHS_VideoCombine") and
+               graph[n]["inputs"].get("audio") == [node, 0] for n in active):
+        return None
+    inputs["ref_audios.ref_audio_0"] = [node, 0]
+    return f"H3#{h3[0]} ref_audios.ref_audio_0 与封装共用 LoadAudio#{node}"
+
+
 def resolve_audio_context(effective_scene, effective_video_map, effective_graph, engine):
     """Resolve one authoritative audio context from merged scene/map + actual graph."""
     scene = effective_scene if isinstance(effective_scene, dict) else {}

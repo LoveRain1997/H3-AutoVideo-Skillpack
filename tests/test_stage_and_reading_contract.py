@@ -160,6 +160,14 @@ class StageTransactionTests(unittest.TestCase):
 
 
 class AdvanceStopReasonAndContextTests(unittest.TestCase):
+    def test_prepare_plan_does_not_probe_or_write_runtime(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = project_cli.project_prepare(root, plan=True)
+            self.assertEqual(result["planned"], {"asset_repairs": []})
+            self.assertEqual(list(root.iterdir()), [])
+
     def test_advance_attaches_task_context_without_second_query(self):
         import project_cli
         with tempfile.TemporaryDirectory() as tmp:

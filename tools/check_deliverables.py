@@ -1208,6 +1208,7 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
         if (root / "project.json").is_file():
             from h3_rules.prompt_contract import parse_prompt
             from tela_window_plan import prompt_matches_compiled
+            project_doc = None
             try:
                 project_doc = load_json(root / "project.json")
                 scenes = project_doc["scenes"]
@@ -1226,6 +1227,13 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
                 res.add("prompt_audit", "BLOCKED", str(exc), "E_COMPILED_PROMPT_DRIFT", error=True)
             if route == "dance":
                 import dance_singing
+                import dance_reference_analysis as dra
+                plan = dra.direction(root)
+                for reason in plan["issues"]:
+                    res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_DIRECTION", error=True)
+                if not plan["issues"] and isinstance(project_doc, dict):
+                    for reason in dra.input_errors(root, project_doc, plan):
+                        res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_VIDEO_INPUT", error=True)
                 try:
                     audio_errors = dance_singing.audio_errors(root)
                 except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError) as exc:
@@ -1365,6 +1373,11 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
     ctx = check_route(root, contract, route, scope, task_type, res,
                       final_stage=(stage == "final"))
 
+    if route == "dance":
+        import dance_reference_analysis as dra
+        plan = dra.direction(root, context=(ctx.get("context_result") or {}).get("context"))
+        for reason in plan["issues"]:
+            res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_DIRECTION", error=True)
     if route == "motion_transfer":
         import source_timeline as st
         if scope == "design_only" and not (root / st.TRANSFER_REL).is_file():

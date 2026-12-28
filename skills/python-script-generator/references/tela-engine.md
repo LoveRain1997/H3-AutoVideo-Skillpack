@@ -135,7 +135,7 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 > **新工程约束（先读）**：段间需要继承身体状态时，按 `references/generation-continuity-policy.md` 用 `runtime_refs` 显式截 `start` / `end` / `seconds`，作为本段普通 `<Picture N>` 软参考；它不保证支撑脚 / 手位精确复现。单一任务内的不中断长镜头用 `render_strategy=windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），跨 Job 确需同一不中断镜头时可选择 Tela Extend（前段媒体尾部重编码），或另选 ComfyUI `MiniMaxH3AddGuide` 视频条件链；两者都不是跨 Job 同步 AV latent 延续。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。
 
 1. **`<Picture 1..k>`**：本段的参考图（`ref_files` / `ref_assets`），按 `ref_image_0`、`ref_image_1`… 的槽序；显式 `runtime_refs` 截帧同样作为普通参考图参与此排序。
-2. **`<Video 1..K>`**（仅动作引导段）：引导视频（`video_ref` / `source_video` / `video_refs` → `ref_video_0..K`）。**默认只送 1 条**：`guide_mode` 缺省 `single`，配了多条 `video_refs` 直接报错（选一条或拆段）。要拼必须在段上显式 `guide_mode: "concat"`，且合计 ≤12 s 才拼成 `guides/<段号>_guide.mp4`（统一画布、24fps），提示词里的 `<Video 2..N>` 归一到 `<Video 1>`——多条 guide 各自进 conditioning + VAE，实测很容易爆显存。只有显式写 `guide_mode: "slots"` 才分槽直送（0.4.36+，模板 `ref_video_0..3` 共 4 槽）；超过槽数或显存不够时直接报错，不靠拼接掩盖。
+2. **`<Video 1..K>`**（仅动作引导/翻拍直传段）：引导视频（`video_ref` / `source_video` / `video_refs` → `ref_video_0..K`）。**默认只送 1 条**：`guide_mode` 缺省 `single`，配了多条 `video_refs` 直接报错（选一条或拆段）。每条须为工程内独立切片，**单条 2–10 秒、24 fps**（翻拍与动作迁移同一上限）。要拼必须在段上显式 `guide_mode: "concat"`，且合计 ≤10 s 才拼成 `guides/<段号>_guide.mp4`（统一画布、24fps），提示词里的 `<Video 2..N>` 归一到 `<Video 1>`——多条 guide 各自进 conditioning + VAE，实测很容易爆显存。只有显式写 `guide_mode: "slots"` 才分槽直送（0.4.36+，模板 `ref_video_0..3` 共 4 槽），每条也受 10 秒上限；超过槽数或显存不够时直接报错，不靠拼接掩盖。
 3. **`<Audio 1..N>`**（可选，且必须区分两种语义）：
    - **音色参考**（`voice_references[]` → Runner 注入 `voice_reference_files`）：按顺序成为 `<Audio 1..N>`，用 `--ref voice.wav` 且**显式 `--audio generate`**；仅锁角色声学身份，不复制原台词/情绪，不得与 `audio_file` 同段并用。Tela 单音频且未显式 `--audio generate` 时会走 forced 语义，因此 Runner 会强制写入 generate。
    - **交付音轨**（`audio_file` → `ref_audio_0`）：强制/预切音轨语义，提示词里也可写 `<Audio 1>`，但这是 `fully_copy` 的整轨，不是音色参考；多 guide + `audio=forced` 必须给独立交付音频。
@@ -314,7 +314,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | `skip_first_frames` | 段级 `source_start`（秒）→ `ffmpeg -ss` |
 | `select_every_nth` | 段级 `frame_step` → `select=not(mod(n,N))` |
 | 视频自带音轨 → `ref_video_audios` | 拼接时保留音轨（全有或全无），模板 `audio=forced` 吃它 |
-| `ref_videos.ref_video_0..2` 多槽 | 段级 `video_refs` 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼成一条 guide（`slots` 才分槽） |
+| `ref_videos.ref_video_0..2` 多槽 | 段级 `video_refs` 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤10 s 才拼成一条 guide（`slots` 才分槽）；单条参考视频 ≤10 s |
 
 注意参考库里 H3 一族普遍是 **8 步 + `pika_h3_flex_turbo_8step_hd_ref2va`**，Tela 实测走 6 步
 （`steps=6 shift=6/3`，官方 Pika knots）且是 INT8 混合主干；步数与权重族不同，动作跟随效果不能直接按参考库的数字推断。
@@ -331,8 +331,8 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 服务日志 | `cf-server.log` | `tela-server.log`（8791）/ `tela-server-<port>.log`（换端口后，避免与旧实例抢文件锁） |
 | 外部音频 | 复制进 ComfyUI 的 input 目录（`comfy_input_dir`） | 路径直接交给 Tela（非 ASCII 时暂存） |
 | 续接 | AddGuide 引导链（需真实接通并验证） | **不提供 AddGuide**。显式 `runtime_refs` 截帧作普通参考图 |
-| 动作引导 | `ref_videos.ref_video_0..2`（IMAGE 帧序列，节点最多 3 条，24 fps / 2–12 s，靠 `VHS_LoadVideo` 喂；Runner 用 `video_input_slots` 写 `video` 与 `force_rate/custom_width/custom_height/frame_load_cap`，`guide_link` 只接本段实际送的那 1 条） | `ref_video_0..3`（0.4.36+ 支持多条，但默认只送 1 条；`guide_mode: slots` 才分槽）；必须 24 fps；单条 ≤12 s |
-| 多机位 / 多段动作参考 | 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤12 s 才拼成 1 条喂第 1 个槽（`guide_mode: slots` 才每条一个加载节点 + 一个 `ref_video_k` 槽，上限 3，各自可带音轨 `ref_video_audio_k`） | 显式拼接：`guides/<段号>_guide.mp4`（统一画布、24fps、合计 ≤12 s；音轨一并拼接，全有或全无），提示词 `<Video 2..N>` 归一到 `<Video 1>` |
+| 动作引导 | `ref_videos.ref_video_0..2`（IMAGE 帧序列，节点最多 3 条，24 fps / 2–10 s，靠 `VHS_LoadVideo` 喂；Runner 用 `video_input_slots` 写 `video` 与 `force_rate/custom_width/custom_height/frame_load_cap`，`guide_link` 只接本段实际送的那 1 条） | `ref_video_0..3`（0.4.36+ 支持多条，但默认只送 1 条；`guide_mode: slots` 才分槽）；必须 24 fps；单条 ≤10 s |
+| 多机位 / 多段动作参考 | 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤10 s 才拼成 1 条喂第 1 个槽（`guide_mode: slots` 才每条一个加载节点 + 一个 `ref_video_k` 槽，上限 3，各自可带音轨 `ref_video_audio_k`） | 显式拼接：`guides/<段号>_guide.mp4`（统一画布、24fps、合计 ≤10 s；音轨一并拼接，全有或全无），提示词 `<Video 2..N>` 归一到 `<Video 1>` |
 | 能力声明（`capabilities`） | 从用户工作流的节点取值，常为「无法从工作流确认」 | 视图自带模板能力：8 图槽、4 条引导视频槽（Runner 默认只送 1 条）、音频输入支持、FPS 固定 24、single_pass 651 帧（约 27.1 s）、windowed 长视频、字幕支持（Runner 合并后烧录）、MP 可调 0.1–1.0 |
 | 宽高对齐 / 帧网格 | 由工作流决定 | 32 的倍数 / 17k+5 |
 | 模型在场核对 | `object_info` 逐类比对 | `/v1/models` 或 `tela doctor --json` |
@@ -347,8 +347,8 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - 不用 Tela 的 `--shots` 批量分镜、RefMod、Viggle 预设、`tela quantize`；不改 Tela 仓库。
 - 官方底模必须经 `plan` + 用户确认后下载：`python tools/setup_tela.py plan --tier auto|int8|nvfp4` 只读列缺，用户确认后 `apply --plan <plan.json> --confirmed`；已有官方权重不重复下载。启动器在工程未记录 checkpoint 时先 `resolve-ref2va` 只读解析，缺权重才列清单并询问；静默模式不下载。
 - 基础组件 / LoRA / 可选图像 VAE 的完整权重清单由 `python tools/setup_tela.py plan --models <根目录>` 生成（同一份 `profiles.json`，官方 repo + path 拼直链）；用户确认后 `apply --plan plan.json --confirmed` 才下载。Pika LoRA 官方未给仓库内路径时只给仓库地址并标 manual，不猜路径。
-- 引导视频没有起点偏移；`pins` 不能用于多参考图的续接；**单条参考视频硬上限 12 秒**（超过直接报错、不自动截断；段长不足 12 s 时按 5+17k 网格裁到段长），默认只允许 1 条，只有显式 `guide_mode: "concat"`（合计 ≤12 s）或 `"slots"` 才动多段（要服务端 ≥0.4.36，且多条会吃显存）。
-- 舞蹈/动作迁移两个引擎都支持，**默认都只送 1 条参考视频**（多条直接报错；显式 concat 才拼、且合计 ≤12 秒；多条 guide 各自进 conditioning + VAE，实测容易爆显存）。ComfyUI 的 `ref_videos` 节点上限 3 条、Tela 0.4.36+ 可 4 条，只有显式 `guide_mode: "slots"` 才用多槽。判断某份 CF 工作流能不能做，看 `h3av capability context --project P` 的实际能力解析或工作流里的 `ref_videos` 已接槽数，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。CF 的空 guide 槽必须摘链，否则 `video=""` 会报 `could not be loaded with cv`。
+- 引导视频没有起点偏移；`pins` 不能用于多参考图的续接；**参考视频单条硬上限 10 秒、24 fps**（翻拍直传与动作迁移统一；超过直接报错、不自动截断；段长不足 10 s 时按 5+17k 网格裁到段长），默认只允许 1 条，只有显式 `guide_mode: "concat"`（合计 ≤10 s）或 `"slots"` 才动多段（要服务端 ≥0.4.36，且多条会吃显存）。
+- 舞蹈/动作迁移两个引擎都支持，**默认都只送 1 条参考视频**（多条直接报错；显式 concat 才拼、且合计 ≤10 秒；多条 guide 各自进 conditioning + VAE，实测容易爆显存）。ComfyUI 的 `ref_videos` 节点上限 3 条、Tela 0.4.36+ 可 4 条，只有显式 `guide_mode: "slots"` 才用多槽。判断某份 CF 工作流能不能做，看 `h3av capability context --project P` 的实际能力解析或工作流里的 `ref_videos` 已接槽数，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。CF 的空 guide 槽必须摘链，否则 `video=""` 会报 `could not be loaded with cv`。
 - 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**在 CF 侧走 `video_input_slots`（每槽一个 `VHS_LoadVideo`）→ `ref_videos.ref_video_k`，在 Tela 侧走段级 `video_input` 映射到 `ref_video_0`（多段由版本决定直送/拼接）。视图生成只按字段语义归一（`ref_video*` → `ref_video_0`），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265/301。
 - Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
 - **Tela 长视频是窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不是“永久禁止分窗”**：≤651 帧单窗优先（约 27.1 s），显存风险只提示不自动分窗；超过引擎上限、显式要求或 OOM 证据确认后才走 `windowed_long_video`。651 帧只是当前模型/分辨率/量化/音频/实测记录相关的候选上限，不是所有设备的固定安全阈值。窗口帧数落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算。R3 起 AI 只写完整单 Shot 的带时间码正文（`At MM:SS.mmm` / `From ... to ...`，覆盖到目标时长并写清窗口尺度动作）；构建期 `compile_window_prompts()` 自动生成每窗局部提示词，preamble 共享、重叠区承接、advance 区推进新动作，再以 ` || ` 写入 `project.json`。手工 ` || ` 分块仍兼容；块数不等于窗口数或相邻块相同直接失败。`windowed` 第一阶段只允许 `tela_transport=cli`；`server` 的请求级窗口参数会被忽略，只能把真实帧数写进 `tela_serve_args`。

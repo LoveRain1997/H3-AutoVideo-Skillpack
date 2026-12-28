@@ -636,7 +636,19 @@ def apply_design(root, route, request, *, write=False, normalize=False):
                     docs[aid] = candidate
     if (set(docs) | set(expected)) - allowed:
         raise ValueError("undeclared or non-authorable artifact")
+    annotations = None
     for op in ops:
+        if route == "dance" and isinstance(op, dict) and op.get("op") == "annotate_reference":
+            import dance_reference_analysis as dra
+            if annotations is None:
+                analysis_path = root / "task/reference-analysis.json"
+                if analysis_path.resolve() != analysis_path or not analysis_path.is_file():
+                    raise ValueError("需先在工程内提取 task/reference-analysis.json")
+                snapshot[analysis_path] = analysis_path.read_bytes()
+                analysis_before = json.loads(snapshot[analysis_path].decode("utf-8-sig"))
+                annotations = copy.deepcopy(analysis_before)
+            dra.annotate(annotations, op)
+            continue
         if isinstance(op, dict) and op.get("op") == "bind_asset" and "reference_map" in allowed:
             if "reference_map" not in docs:
                 docs["reference_map"] = copy.deepcopy(originals["reference_map"])
@@ -651,6 +663,9 @@ def apply_design(root, route, request, *, write=False, normalize=False):
             docs[aid] = copy.deepcopy(originals[aid])
         parent, key = _select_field(docs[aid], op.get("selector"), op["field"])
         parent[key] = op["value"]
+    if annotations is not None and annotations != analysis_before:
+        json.dumps(annotations, allow_nan=False)
+        outputs["task/reference-analysis.json"] = _json_bytes(annotations)
     failures = []
     with tempfile.TemporaryDirectory() as td:
         for aid, doc in docs.items():

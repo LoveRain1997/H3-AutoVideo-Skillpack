@@ -669,6 +669,7 @@
             "require_action_library_entry",
             "require_original_choreography",
             "require_source_reconstruction",
+            "require_reference_fusion",
             "require_no_audio",
             "require_lyrics_semantics",
             "require_onscreen_combat",

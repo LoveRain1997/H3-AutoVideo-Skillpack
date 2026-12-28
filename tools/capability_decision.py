@@ -534,7 +534,6 @@ def discover(root, catalog=None):
                                 scene_ids=[s["id"] for s in segments]) if model_doc else None
     if model_res:
         cfg = mp.apply_to_build_config(cfg, model_res)
-    graphs, _, _ = build.prepare_workflows(cfg, root)
     # A regenerated board can precede the on-disk segment plan. Never mix revisions.
     items = segments if source.pop("_derived_doc", None) is not None else build.load_scene_sources(cfg, root)
     # Use the same assembly as build; an incomplete draft can still be inspected.
@@ -544,6 +543,8 @@ def discover(root, catalog=None):
     except build.BuildError as exc:
         actual_scenes = []
         assembly_error = str(exc)
+    scene_values = [_scene_values(cfg, item, idx, items, build) for idx, item in enumerate(items, 1)]
+    graphs, _, _ = build.prepare_workflows(cfg, root, scenes=actual_scenes or scene_values)
     actual_by_id = {sc["id"]: sc for sc in actual_scenes}
     seam_requirements, ref_preview, ref_errors = {}, {}, []
     refdoc = build.load_reference_map(root) or {}
@@ -579,7 +580,6 @@ def discover(root, catalog=None):
     gen.apply_output_defaults(cfg, {}, [])
     format_contract = gen.output_contract(cfg)
     render_output = build.resolve_output(cfg.get("output") or {}, cfg.get("capabilities") or {})
-    scene_values = [_scene_values(cfg, item, idx, items, build) for idx, item in enumerate(items, 1)]
     native_modes = bool(model_res) or any((v.get("generation_strategy") or item.get("generation_strategy") or {}).get("mode")
                                             for item, v in zip(items, scene_values))
     for idx, item in enumerate(items, 1):

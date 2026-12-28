@@ -12,7 +12,7 @@
 输出：`<工程目录>/.engine-smoke/<时间戳>/` 下的 scratch 工程、产物、`report.md`、`report.json`。
 Tela 侧覆盖：文生图、单图改、双图改；单图视频、双图视频、3 图视频、1 条 guide、
 显式 concat、guide + 独立音频、续接末帧、guide + generate 音轨；
-另跑两条反例：多条参考默认被拦、参考视频 >12 s 被拦。
+另跑两条反例：多条参考默认被拦、参考视频 >10 s 被拦。
 ComfyUI 侧只做静态审计（数槽位/加载节点）——没有 VHS 接线的工程本来就没法真跑动作迁移。
 """
 from __future__ import annotations
@@ -101,8 +101,8 @@ def audit_project(project_dir: Path, want: str | None = None) -> dict:
         out["notes"].append("CF 没有接 ref_videos：动作迁移/舞蹈复刻做不了，只能图 + 提示词 + 续接")
     if out["engine"] == "tela" and out["video_slots"]:
         out["notes"].append(
-            "Runner 默认只送 1 条参考视频（≤12 s）：多条直接报错；显式 guide_mode=concat "
-            "且合计 ≤12 s 才拼；模板槽数 ≠ 可送条数")
+            "Runner 默认只送 1 条参考视频（≤10 s）：多条直接报错；显式 guide_mode=concat "
+            "且合计 ≤10 s 才拼；模板槽数 ≠ 可送条数")
     return out
 
 
@@ -322,7 +322,7 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
         scene("V1", "one image to video"),
         scene("V2", "two references", npic=2, refs=("reference/a.png", "reference/b.png")),
         scene("V3", "one guide", nvid=1, guides=["reference/motion_a.mp4"]),
-        # 两条参考只有在显式 concat 且合计 ≤12 s 时才允许（默认会被预检拦下）
+        # 两条参考只有在显式 concat 且合计 ≤10 s 时才允许（默认会被预检拦下）
         scene("V4", "two guides explicit concat", nvid=2,
               guides=["reference/motion_a.mp4", "reference/motion_b.mp4"], gmode="concat"),
         scene("V5", "three image slots", npic=3,
@@ -355,7 +355,7 @@ def build_scratch(project_dir: Path, out: Path, base: str) -> dict:
     neg["scenes"] = [
         scene("N1", "two guides without mode", nvid=2,
               guides=["reference/motion_a.mp4", "reference/motion_b.mp4"]),
-        scene("N2", "one guide longer than 12s", nvid=1,
+        scene("N2", "one guide longer than 10s", nvid=1,
               guides=["reference/motion_long.mp4"]),
     ]
     (out / "project_neg.json").write_text(json.dumps(neg, ensure_ascii=False, indent=2),
@@ -389,7 +389,7 @@ def run_negatives(out: Path) -> dict:
     """反例必须「非 0 退出 + 命中预期报错」才算过；都不需要真出片。"""
     cases = {}
     for cid, needle in (("N1", "单条参考只允许 1 条"),
-                        ("N2", "超过单条 12s 上限")):
+                        ("N2", "超过单条 10s 上限")):
         t0 = time.time()
         r = subprocess.run([sys.executable, "-X", "utf8", "-B", "run_all.py",
                             "--config", "project_neg.json", "--only-videos",

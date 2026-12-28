@@ -1167,6 +1167,14 @@ class LineartStoryboardTests(unittest.TestCase):
             probe = project_cli._storyboard_probe(root)
             self.assertEqual(probe["status"], "REGISTERED")
             self.assertEqual(probe["picture_bindings"]["shots"][0]["picture"], "<Picture 3>")
+            entry = doc["segments"]["S01"]["references"][-1]
+            entry["asset_id"] = "<Picture 110>"
+            resolution.write_text(json.dumps(doc), encoding="utf-8")
+            self.assertEqual(sp.preview_stage(root)["picture_bindings"]["status"], "COMPILED")
+            digest = entry.pop("file_sha256")
+            resolution.write_text(json.dumps(doc), encoding="utf-8")
+            self.assertEqual(sp.preview_stage(root)["picture_bindings"]["status"], "CHECK_REFERENCE_MAP")
+            entry["file_sha256"] = digest
             doc["segments"]["S01"]["references"][-1]["keyframe_control"] = {"type": "start"}
             resolution.write_text(json.dumps(doc), encoding="utf-8")
             self.assertEqual(sp.preview_stage(root)["picture_bindings"]["status"], "CHECK_REFERENCE_MAP")

@@ -38,7 +38,7 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 - `creative_goal`：受众与体验目标，字符串或开放对象。
 - `style_brief`：视觉、表演、叙事风格，字符串或开放对象；允许新风格、混合风格。
 - `rhythm`：`strategy` 为开放式字符串，`rationale`、`progression`、`intentional_pauses` 说明节拍如何随场景/段落变化。
-- `creative_mode`（舞蹈路线）：`original` = 不依赖参考视频自主编舞；`reference_assisted` = 参考视频仅作为可选分析证据，不是导演权威或固定模板。参考视频的分析产物只写 `task/reference-analysis.json` 一个可选容器文件（`references[]` 可容纳多个参考），不新建多套平行母稿。
+- `creative_mode`（舞蹈路线）：见 [MV 导演 §1A](mv-directing.md#1a-先定谁的时间轴再做素材驱动的创意强化)，共用 `task/reference-analysis.json` 与 reference_inputs。
 - `dance_intent`（舞蹈路线）：`primary_style` / `secondary_styles` / `artistic_thesis` / `performance_character`，开放描述，不封闭风格枚举。
 - `rhythmic_direction`（舞蹈路线）：`density_development` / `body_language_priorities` / `contrast_strategy`，要求导演说明动作密度如何随音乐发展、身体语言优先级与快慢/停顿/爆发反差；它是创作判断，不是动作数量配额或硬门禁。
 - `visual_direction`：`camera_language` / `editing_language` / `shot_rhythm`，指导摄影与剪辑节奏；镜头运动不替代身体动作。

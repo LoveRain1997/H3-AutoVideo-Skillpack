@@ -128,6 +128,86 @@ class DeriveAndPromptTests(unittest.TestCase):
         for row in rows.values():
             self.assertTrue((self.root / row["audio_file"]).is_file())
 
+    def fusion(self):
+        import dance_reference_analysis as dra
+        self.write_base(with_audio=False)
+        write = lambda name, data: write_json(self.root / "task" / name, data)
+        write("creative_context.json", {
+            "user_requirements": [{"kind": "require_reference_fusion", "statement": "关灯后双人接舞"}],
+            "sources": [{"source_id": "song", "kind": "audio"},
+                        {"source_id": "v1", "kind": "video"}, {"source_id": "v2", "kind": "video"}],
+            "computed": {"source_integrity": [{"source_id": "v1", "locked_snapshot": {"source_sha256": "a"*64}}]}})
+        intent = {"schema": "director-intent/v1", "creative_mode": "fusion", "task_type": "dance",
+                  "creative_goal": "relay", "style_brief": "natural light",
+                  "reference_inputs": [
+                      {"source_type": "video", "reference_id": "v1",
+                       "authority_scope": ["timing"], "adopted_reason": "one dancer catches the other's downbeat",
+                       "applicable_targets": ["SEG01-SH03"]},
+                      {"source_type": "video", "reference_id": "v2", "adaptation_status": "rejected",
+                       "rejected_reason": "incompatible axis"}]}
+        write("art-direction.json", {"director_intent": intent})
+        write("music-analysis.json", {"audio_source_id": "song", "analysis_status": "complete",
+              "full_analysis": {"section_readings": [{"id": "B", "interpretation": "break before final beat",
+                  "manifest_ranges": [{"segment_id": "SEG01", "local_start": 4, "local_end": 6}]}]}})
+        ref = {"reference_id": "v1", "source": {"duration_seconds": 86, "sha256": "a"*64},
+               "analysis_status": "director_reviewed", "analysis": {"visual_rhythm": [
+                   {"start": 55, "end": 57, "observation": "switch on beat",
+                    "transition": {"before": "lit", "trigger": "switch", "after": "silhouette"}}]}}
+        dra.save_reference(self.root/"task/reference-analysis.json", ref)
+        return intent, ref
+
+    def test_fusion_job_writer_reviewer_and_clip_scope(self):
+        import dance_reference_analysis as dra
+        import knowledge_architecture as ka
+        import review_coverage as rc
+        from unittest.mock import patch
+        intent, ref = self.fusion()
+        plan = dra.direction(self.root)
+        self.assertEqual([], plan["issues"])
+        self.assertEqual(["SEG01-J02"], list(plan["by_job"]))
+        writer = ka.dance_job_context(self.root, "dance", "SEG01-J02")["job"]["design"]
+        review = rc.dance_local_design(self.root)["prompts/seg01-j02.md"]
+        self.assertEqual(writer["reference_direction"], review["reference_direction"])
+        row = writer["reference_direction"][0]
+        self.assertEqual(row["observations"][0]["transition"]["trigger"], "switch")
+        self.assertEqual(row["input"], "analysis_only")
+        self.assertEqual(row["music"][0]["id"], "B")
+        segments = gbc.derive_dance_segments(self.root, self.root/"task/storyboard.json")[0]["segments"]
+        self.assertFalse(any(s.get("video_ref") for s in segments))
+        project = {"scenes": segments}
+        segments[1]["video_ref"] = "clip.mp4"
+        self.assertTrue(dra.input_errors(self.root, project, plan))
+        intent["reference_inputs"][0]["clips"] = [
+            {"job_id": "SEG01-J02", "file": "clip.mp4", "start": 55, "end": 57}]
+        write_json(self.root/"task/art-direction.json", {"director_intent": intent})
+        segments = gbc.derive_dance_segments(self.root, self.root/"task/storyboard.json")[0]["segments"]
+        self.assertEqual([None, "clip.mp4"], [s.get("video_ref") for s in segments])
+        (self.root/"clip.mp4").touch()
+        plan = dra.direction(self.root)
+        with patch.object(dra, "probe_video", return_value={"duration_seconds": 2, "sha256": "b"*64}) as probe:
+            self.assertFalse(dra.input_errors(self.root, {"scenes": segments}, plan))
+            probe.return_value["duration_seconds"] = 12
+            self.assertTrue(dra.input_errors(self.root, {"scenes": segments}, plan))
+
+    def test_fusion_unresolved_evidence_stops_before_prompts(self):
+        import dance_reference_analysis as dra
+        import project_cli
+        import check_deliverables as cd
+        intent, ref = self.fusion()
+        ref.update(analysis_status="deterministic_candidates_only", analysis={})
+        ref["source"]["sha256"] = "b"*64
+        dra.save_reference(self.root/"task/reference-analysis.json", ref)
+        write_json(self.root/"project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
+        task = project_cli.advance_stage(self.root)["task"]
+        self.assertIn("director_reviewed", str(task["creative_brief"]["unresolved"]))
+        self.assertIn("指纹", str(dra.direction(self.root)["issues"]))
+        self.assertIn("E_REFERENCE_DIRECTION", str(cd.evaluate(self.root, route="dance", stage="design")))
+        with self.assertRaisesRegex(gbc.GenError, "E_REFERENCE_DIRECTION"):
+            gbc.derive_dance_segments(self.root, self.root/"task/storyboard.json")
+        intent["creative_mode"] = "original"
+        write_json(self.root/"task/art-direction.json", {"director_intent": intent})
+        self.assertIn("creative_mode=fusion", str(dra.direction(self.root)["issues"]))
+
     def test_prompt_contract_uses_job_local_shots_and_duration(self):
         self.write_base(with_audio=False)
         (self.root / "prompts/seg01-j01.md").write_text(

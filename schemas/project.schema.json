@@ -187,7 +187,7 @@
             "slots"
           ],
           "default": "concat",
-          "description": "参考视频策略：single（默认）只允许 1 条（≤12 s），配多条报错；concat 为显式拼接且合计 ≤12 s；slots 才逐条占槽，超过 1 条会报错"
+          "description": "参考视频策略：single（默认）只允许 1 条（≤10 s），配多条报错；concat 为显式拼接且合计 ≤10 s；slots 才逐条占槽，超过 1 条会报错"
         },
         "video_output": {
           "type": "object",
@@ -822,7 +822,7 @@
               "string",
               "null"
             ],
-            "description": "段的参考视频路径。普通动作/风格引导：source_video，经 video_map.video_input 注入 ref_video_*，不表示段间连续。段间真正连续长镜头（>15s 同一不中断镜头）：必须同时写 addguide=true，并把前一段产物送入真实接通的 AddGuide 链。普通连续性不写 video_ref，改用上一段前部最多 2 张普通参考图。ComfyUI：上传到 input 目录；Tela：把绝对路径交给 tela"
+            "description": "段的参考视频路径（翻拍、融合与动作迁移统一：工程内独立切片，单条 ≤10 秒，24 fps）。普通动作/风格引导：source_video，经 video_map.video_input 注入 ref_video_*，不表示段间连续。段间真正连续长镜头（>15s 同一不中断镜头）：必须同时写 addguide=true，并把前一段产物送入真实接通的 AddGuide 链。普通连续性不写 video_ref，改用上一段前部最多 2 张普通参考图。ComfyUI：上传到 input 目录；Tela：把绝对路径交给 tela"
           },
           "extend_from": {"type": "string", "minLength": 1, "description": "Tela CLI 同镜头上一 Job 的媒体尾部续接"},
           "addguide": {

@@ -586,6 +586,7 @@ def _artistic_brief(basis, route):
                                      "creative_priorities", "scoped_exceptions")
              if intent.get(k)}
     if route == "dance":
+        brief.update({k: intent[k] for k in ("creative_mode", "dance_intent") if intent.get(k)})
         policy = ((basis.get("dance_review") or {}).get("singing") or {}).get("policy")
         if policy in ("none", "selected", "full"):
             brief["singing"] = policy
@@ -692,7 +693,8 @@ def dance_reference_preview(root, jobs):
     fields = ("picture_label", "asset_id", "role", "controls", "preserve", "forbid",
               "authority_dimensions", "shot_id", "subject_binding", "temporal_role")
     return {job["prompt_file"]: [
-        {k: row[k] for k in fields if row.get(k)}
+        {**{k: row[k] for k in fields if row.get(k)},
+         **({"asset_id": row["manifest_id"]} if row.get("manifest_id") else {})}
         for row in preview["slots"].get(job["id"], [])] for job in jobs}, errors
 
 
@@ -707,6 +709,11 @@ def dance_local_design(root, *, with_references=False):
     except dance_jobs.DanceJobsError:
         return {}
     designs = dance_jobs.design_by_prompt(jobs, composition)
+    import dance_reference_analysis as dra
+    direction = dra.direction(root, jobs=jobs)
+    for job in jobs:
+        if job["id"] in direction["by_job"]:
+            designs[job["prompt_file"]]["reference_direction"] = direction["by_job"][job["id"]]
     if with_references:
         slots, errors = dance_reference_preview(root, jobs)
         for target, rows in slots.items():

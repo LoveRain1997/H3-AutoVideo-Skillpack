@@ -622,10 +622,10 @@ def frames_from_seconds(seconds, fps, transform="seconds_to_frames_17k5"):
     return n
 
 
-# CF 参考视频上限：单条不能超过 12 秒（超过就吃显存且模型只吃有效窗口）。
-# Tela 的 long guide 不套这个上限：窗口化路线由 prepare_guide(max_seconds=None) 处理。
-CF_MAX_GUIDE_SECONDS = 12.0
-TELA_GUIDE_POLICY = "long_video"
+# 参考视频统一输入上限：单条不能超过 10 秒（超过就吃显存且模型只吃有效窗口）。
+# 翻拍直传、动作迁移、融合切片都走同一上限；多段先拆成每段 ≤10 秒。
+CF_MAX_GUIDE_SECONDS = 10.0
+TELA_GUIDE_POLICY = "max_10s"
 
 
 def max_guide_frames(fps=24):
@@ -634,7 +634,7 @@ def max_guide_frames(fps=24):
 
 
 def guide_frames(seconds, fps=24):
-    """本段 guide 的目标帧数，按 12 秒上限截断。"""
+    """本段 guide 的目标帧数，按 10 秒上限截断。"""
     return min(frames_from_seconds(seconds, fps), max_guide_frames(fps))
 
 
@@ -1834,8 +1834,8 @@ def tela_check_guide(label, path, frames, graph, pre):
 
 
 def cf_check_guide(label, path, seconds, pre):
-    """ComfyUI 侧引导视频的约束（H3 官方 tooltip）：24 fps、2–12 s、至少 5 帧。
-    超过 12 s 直接拦下——参考视频是「一段连续动作」，Runner 不做自动截断，
+    """参考视频的硬约束：24 fps、2–10 s、至少 5 帧。
+    超过 10 s 直接拦下——参考视频是「一段连续动作」，Runner 不做自动截断，
     否则被截掉的后半段动作不会生效、用户却以为已经迁移了。"""
     fps, n, _ = tela_probe_video(path)
     if fps is None:
@@ -3352,7 +3352,7 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     w, h = (width or 672), (height or 1184)
-    # CF 单条参考视频硬上限 12 s；Tela long guide 传 max_seconds=None 交给窗口/时间轴策略。
+    # 参考视频单条硬上限 10 s；所有引擎、翻拍直传与动作迁移取同一上限。
     # 不做静默截断——截掉的后半段动作不会生效，用户会误以为「动作迁移没起作用」。
     if max_seconds is not None:
         for src in srcs:
@@ -6181,7 +6181,7 @@ def main():
     pre.extend(audio_mod.format_aggregated(audio_diags) if audio_mod is not None else [])
     check_reference_resolution(cfg, cfg.get("scenes") or [], pre)
     check_capabilities(cfg, pre, warns)          # 用户选项 vs 工作流真实能力（P0）
-    # 单条参考：默认只允许 1 条；多条必须显式 concat（合计 ≤12 s）或 slots，预检就拦下
+    # 单条参考：默认只允许 1 条；多条必须显式 concat（合计 ≤10 s）或 slots，预检就拦下
     for sc in scenes:
         vids = [p for p in sc.get("video_refs") or [] if p]
         if len(vids) > 1:
@@ -6862,8 +6862,8 @@ def main():
                     guides.append(vf)
                 guides += list(extra_vids)
                 if guides:
-                    # Tela long guide 不套 CF 的 12 秒上限：按本段真实时长归一，
-                    # 窗口化任务由 tela render 的窗口策略处理；不静默剪掉后半段。
+                    # 参考视频输入统一限 10 秒：翻拍直传与动作迁移同一条上限，
+                    # 先剪成合规片段再提交；超时不静默截掉后半段。
                     gframes = frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24))
                     graph_now = sg(sc)
                     cap = tela_guide_capacity(graph_now)
@@ -6871,7 +6871,7 @@ def main():
                                 or cfg.get("guide_mode") or "single")
                     # 单条参考：默认只允许 1 条。多条不拼、不静默丢弃——先让用户选一条或拆段；
                     # 确认同一动作的连续片段要接成一条时才显式 guide_mode=concat。
-                    # Tela long guide 不再以 12 s 为统一上限；每条会按本段真实帧数归一。
+                    # 单条参考视频硬上限 10 秒；多条仅在显式 slots / concat 选项下处理。
                     if len(guides) > 1 and gmode != "slots":
                         if gmode != "concat":
                             fail(f"视频段 {sid}：配了 {len(guides)} 条参考视频，但单条参考只允许 1 条。"
@@ -6905,7 +6905,7 @@ def main():
                                 width=guide_w,
                                 height=guide_h,
                                 frames=gframes, skip_s=sc.get("source_start") or 0,
-                                nth=sc.get("frame_step") or 1, max_seconds=None)))
+                                nth=sc.get("frame_step") or 1, max_seconds=CF_MAX_GUIDE_SECONDS)))
                         if vfield.startswith("ref_video"):
                             video_name = tela_vids[0]
                         log(f"  Tela {ver} 支持单请求多引导视频：{len(guides)} 条分别归一为 "
@@ -6916,7 +6916,7 @@ def main():
                             fps=cfg_defaults.get("fps") or 24,
                             width=guide_w, height=guide_h,
                             frames=gframes, skip_s=sc.get("source_start") or 0,
-                            nth=sc.get("frame_step") or 1, max_seconds=None)
+                            nth=sc.get("frame_step") or 1, max_seconds=CF_MAX_GUIDE_SECONDS)
                         tela_vids = [str(prepared)]
                         if vfield.startswith("ref_video"):
                             video_name = str(prepared)
@@ -6945,7 +6945,7 @@ def main():
                 gmode = str((scene_map(sc) or {}).get("guide_mode") or sc.get("guide_mode")
                             or cfg.get("guide_mode") or "single")
                 # 与 Tela 同一条规则：默认只允许 1 条参考视频；多条不静默拼接，
-                # 除非显式 guide_mode=concat 且合计 ≤12 s。
+                # 除非显式 guide_mode=concat 且合计 ≤10 s。
                 if len(extra_vids) > 1:
                     if gmode == "slots":
                         fail(f"视频段 {sid}：guide_mode=slots 且配了 {len(extra_vids)} 条引导视频。"
@@ -6977,7 +6977,7 @@ def main():
                     log(f"  CF guide_mode=concat（显式）：{len(extra_vids)} 段参考"
                         f"已拼成 1 条 → {prepared.name}（{gframes} 帧）")
                 else:
-                    log(f"  CF 参考视频已归一 → {prepared.name}（{gframes} 帧，≤12 s）")
+                    log(f"  CF 参考视频已归一 → {prepared.name}（{gframes} 帧，≤10 s）")
             # 指纹只含本段真正使用的输入（P1-04/T13/T14）；API 与映射按段计算
             swf_hash, smap_hash = scene_hashes(sc)
             fp = _fp({"wf": swf_hash, "map": smap_hash,

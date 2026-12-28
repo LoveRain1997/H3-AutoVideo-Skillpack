@@ -104,6 +104,39 @@ class RefSlotAutoTest(unittest.TestCase):
             self.assertEqual(graphs["workflow.api.json"][link[0]]["class_type"], "VHS_LoadVideo")
             self.assertEqual(cfg["video_map"]["video_input"], {"node": link[0], "field": "video"})
 
+    def test_dance_fusion_adds_video_slot_only_to_workflows_with_video_jobs(self):
+        build = _load_build()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            graph_doc = {
+                "136": {"class_type": "MiniMaxH3ReferenceToVideo", "inputs": {"prompt": ["1", 0]}},
+                "1": {"class_type": "PrimitiveStringMultiline", "inputs": {"value": ""}},
+                "2": {"class_type": "SaveVideo", "inputs": {"video": ["136", 0]}},
+            }
+            (root / "plain.api.json").write_text(json.dumps(graph_doc), encoding="utf-8")
+            (root / "with_vref.api.json").write_text(json.dumps(graph_doc), encoding="utf-8")
+            cfg = {"mode": "dance", "engine": "comfyui",
+                   "workflows": [{"file": "plain.api.json"}, {"file": "with_vref.api.json"}],
+                   "scenes": {"from": "list", "list": [
+                       {"id": "SEG01", "seconds": 4, "prompt_file": "prompts/seg01.md",
+                        "video_workflow": "plain.api.json", "ref_files": []},
+                       {"id": "SEG02", "seconds": 5, "prompt_file": "prompts/seg02.md",
+                        "video_workflow": "with_vref.api.json", "video_ref": "assets/video_clips/a.mp4",
+                        "ref_files": [], "video_map": {"prompt": {"node": "1", "field": "value"}}}]},
+                   "video_map": {"prompt": {"node": "1", "field": "value"}}}
+            graphs, _, _ = build.prepare_workflows(cfg, root, scenes=cfg["scenes"]["list"])
+            plain = graphs["plain.api.json"]
+            with_vref = graphs["with_vref.api.json"]
+            self.assertNotIn("ref_videos.ref_video_0", plain["136"]["inputs"])
+            self.assertFalse(any(v.get("class_type") == "VHS_LoadVideo" for v in plain.values()))
+            link = with_vref["136"]["inputs"].get("ref_videos.ref_video_0")
+            self.assertIsInstance(link, list)
+            self.assertEqual(with_vref[link[0]]["class_type"], "VHS_LoadVideo")
+            self.assertNotIn("video_input", cfg["video_map"])
+            self.assertEqual(cfg["scenes"]["list"][1]["video_map"]["video_input"],
+                             {"node": str(link[0]), "field": "video"})
+            self.assertNotIn("video_input", cfg["scenes"]["list"][0].get("video_map") or {})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -140,9 +140,9 @@
 ### 15. 构建失败：`视频帧数必须是 17k+5 网格值` / `width=… 必须是 32 的正倍数`
 - **对策**：`seconds` 映射必须带 `"transform": "seconds_to_frames_17k5"`；`output.align` 写 `32`（照抄 Tela 示例配置就不会漏）。
 
-### 16. 构建失败：`引导视频是 30 fps，Tela 要求 24 fps`
-- **根因**：Tela 硬约束：引导视频必须恰好 24 fps，且没有起点偏移（比本段长时只按开头的帧做动作）。
-- **对策**：先按每段的 `source_range` 剪出引导片段并转成 24 fps（`ffmpeg -i src.mp4 -r 24 -ss <start> -t <dur> reference/motion_S01.mp4`），每段的 `video_ref` 指向剪好的那一段。模板 `audio=forced` 时它还必须带音轨。
+### 16. 构建失败：`引导视频是 30 fps，Tela 要求 24 fps` / `超过单条 10s 上限`
+- **根因**：各引擎的参考视频硬约束：引导视频必须恰好 24 fps，单条参考视频不超过 10 秒（翻拍直传与动作迁移统一），且没有起点偏移（比本段长时只按开头的帧做动作）。Runner 不替用户静默截断超长视频。
+- **对策**：先按每段的源区间剪出工程内独立片段，转到 24 fps 并设上限：`ffmpeg -y -ss <start> -i src.mp4 -t <dur> -an -vf fps=24 -c:v libx264 -pix_fmt yuv420p -movflags +faststart reference/clips/<id>.mp4`（每段 `dur` ≤10 秒；走 `prepare_guide` 网格归一/拼接按 ≤9.4 秒更稳；目标母带负责音乐时保留 `-an`，模板 `audio=forced` 的动作迁移去掉 `-an` 并保留/编码音轨）。每段/Job 的 `video_ref` 指向自己那一份切片；翻拍/融合在 `reference_inputs[].clips` 中授权，不把整段原片或同一条切片串给多个来源。
 
 ### 17. 提示词里的 `<Picture N>` 与实际输入对不上
 - **现象**：段首人物形象被上一段截帧带偏，或提示词指向的图不是想引用的那张。

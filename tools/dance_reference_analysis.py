@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -30,6 +31,7 @@ DEFAULT_SCENE_THRESHOLD = 0.30
 DEFAULT_MIN_CUT_GAP = 0.20
 DEFAULT_GRID_FPS = 1.0
 DEFAULT_FRAME_WIDTH = 640
+OBSERVATIONS = ("motion_events", "camera_grammar", "performance_events", "visual_rhythm")
 
 
 class ReferenceAnalysisError(RuntimeError):
@@ -293,9 +295,17 @@ def analyze_reference(video: Path, *, reference_id: str = "ref_video_01",
     video = video.resolve()
     if not video.is_file():
         raise ReferenceAnalysisError(f"参考视频不存在：{video}")
-    if not reference_id.strip():
-        raise ReferenceAnalysisError("reference_id 不能为空")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]*", reference_id):
+        raise ReferenceAnalysisError("reference_id 须使用 creative_context 中的 source_id")
     source = probe_video(video)
+    if out_path:
+        for prior in load_reference_container(out_path).get("references", []):
+            if prior.get("reference_id") == reference_id and (
+                    prior.get("analysis_status") == "director_reviewed" or any(
+                        prior.get("analysis", {}).get(k) for k in OBSERVATIONS)):
+                if prior["source"]["sha256"] == source["sha256"]:
+                    return prior
+                raise ReferenceAnalysisError("已审参考源发生变化；先在母稿撤销该条审看结论再重新抽取")
     base_dir = out_path.resolve().parent if out_path else Path.cwd()
     assets_dir = base_dir / "reference_assets" / reference_id
     detected = detect_scene_candidates(video, scene_threshold)
@@ -372,6 +382,242 @@ def save_reference(path: Path, entry: dict) -> dict:
     container["references"] = references
     path.write_text(json.dumps(container, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return container
+
+
+def _read(root, name):
+    path = root / "task" / name
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict):
+        raise ValueError(f"task/{name} 必须为对象")
+    return data
+
+
+def _rows(items):
+    return [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _interval(event, duration):
+    start, end = event.get("start"), event.get("end")
+    return all(type(v) in (float, int) and math.isfinite(v) for v in (start, end, duration)) and (
+        0 <= start < end <= duration)
+
+
+def _observations(ref, issues):
+    rid = ref["reference_id"]
+    events = []
+    for key in OBSERVATIONS:
+        for event in _rows(ref["analysis"].get(key)):
+            if not _interval(event, ref["source"]["duration_seconds"]) or not _text(event.get("observation")):
+                issues.append(f"{rid}.{key}: 需要源片范围内的 start、end 和实看 observation")
+                continue
+            if "transition" in event and (not isinstance(event["transition"], dict) or not all(
+                    _text(event["transition"].get(k)) for k in ("before", "trigger", "after"))):
+                issues.append(f"{rid}.{key}: 转换须保留 before、trigger、after")
+            if "applicable_targets" in event and (
+                    not isinstance(event["applicable_targets"], list) or not event["applicable_targets"]
+                    or not all(_text(t) for t in event["applicable_targets"])):
+                issues.append(f"{rid}.{key}: applicable_targets 须为非空 Job 或 Shot ID 数组")
+                continue
+            fields = ("start", "end", "observation", "transition", "applicable_targets")
+            events.append({"kind": key, **{k: event[k] for k in fields if k in event}})
+    if not events or ref.get("analysis_status") != "director_reviewed":
+        issues.append(f"{rid}: 候选切点不代表已审看；回填带时间的采用维度，实看后标 director_reviewed")
+    return events
+
+
+def annotate(container, op):
+    """Edit only the authored dimensions of an extracted source in a design transaction."""
+    if set(op) != {"op", "reference_id", "analysis"} or container.get("schema") != SCHEMA:
+        raise ValueError("annotate_reference 只接受 reference_id 和 analysis")
+    rows = [r for r in _rows(container.get("references")) if r.get("reference_id") == op["reference_id"]]
+    if len(rows) != 1:
+        raise ValueError("先抽取唯一的 reference_id，不能用设计操作伪造视频来源")
+    updates = op["analysis"]
+    if not isinstance(updates, dict) or not updates or set(updates) - set(OBSERVATIONS):
+        raise ValueError(f"analysis 只可回填 {OBSERVATIONS}")
+    ref = rows[0]
+    for key, values in updates.items():
+        if values != _rows(values):
+            raise ValueError(f"{key} 必须是事件对象数组")
+        ref["analysis"][key] = values
+    # This is a director's observation, never an independent approval.
+    ref["analysis_status"] = "director_reviewed"
+    issues = []
+    _observations(ref, issues)
+    if issues:
+        raise ValueError("；".join(issues))
+    ref["gaps"] = [g for g in ref.get("gaps", []) if not any(
+        g.startswith(key + ":") and values for key, values in updates.items())]
+
+
+def _job_music(sections, job):
+    """Use the target clock. A source observation may inspire more than one phrase."""
+    matched = []
+    for section in sections:
+        ranges = [r for r in _rows(section.get("manifest_ranges"))
+                  if r.get("segment_id") == job["segment_id"] and
+                  r.get("local_start", 0) < job["end"] and r.get("local_end", job["end"]) > job["start"]]
+        if ranges:
+            matched.append({**section, "manifest_ranges": ranges})
+    return matched
+
+
+def direction(root, *, context=None, jobs=None):
+    """Join authored choices to source observations. No file writes or inferred intent."""
+    root = Path(root)
+    issues, local, clips = [], {}, {}
+    out = {"issues": issues, "by_job": local, "clips": clips}
+    try:
+        ctx = context if context is not None else _read(root, "creative_context.json")
+        intent = _read(root, "art-direction.json").get("director_intent") or {}
+        requested = [r for r in _rows(ctx.get("user_requirements")) if r.get("kind") == "require_reference_fusion"]
+        mode = intent.get("creative_mode")
+        path = root / "task/reference-analysis.json"
+        choices = [r for r in _rows(intent.get("reference_inputs")) if r.get("source_type") == "video"]
+        out["mode"] = mode
+        out["fusion"] = fusion = bool(requested or mode == "fusion")
+        if not fusion and not path.is_file() and not (mode == "reference_assisted" and choices):
+            return out
+        if not fusion and mode not in ("reference_assisted", "original"):
+            issues.append("已有参考分析，先明确 creative_mode 与按来源取舍")
+        if mode == "original" and not fusion and not choices:
+            return out
+        if fusion and mode != "fusion":
+            issues.append("用户要求按目标音乐融合创作，先在 art-direction.director_intent 选择 creative_mode=fusion")
+        if jobs is None:
+            import dance_jobs
+            jobs = dance_jobs.jobs_for_root(root)
+        sources = _rows(ctx.get("sources"))
+        videos = {r["source_id"] for r in sources if r.get("kind") == "video"}
+        for req in requested:
+            unknown = set(req.get("source_ids") or []) - {r["source_id"] for r in sources}
+            if unknown:
+                issues.append(f"融合需求引用未登记来源 {sorted(unknown)}")
+        snapshots = {r["source_id"]: r["locked_snapshot"]["source_sha256"]
+                     for r in _rows((ctx.get("computed") or {}).get("source_integrity"))}
+        music = _read(root, "music-analysis.json") if fusion else {}
+        sections = _rows((music.get("full_analysis") or {}).get("section_readings"))
+        if fusion:
+            out["music"] = {k: music.get(k) for k in ("audio_source_id", "analysis_status")}
+            out["music"]["sections"] = [s["id"] for s in sections]
+            if (music.get("analysis_status") not in ("complete", "partial") or not sections
+                    or music.get("audio_source_id") not in {r["source_id"] for r in sources if r.get("kind") == "audio"}):
+                issues.append("先确认目标音频 source_id 并填写 music-analysis.full_analysis.section_readings，不从参考视频猜配乐")
+        refs = _rows(load_reference_container(path)["references"])
+        inputs = {r["reference_id"]: r for r in choices}
+        evidence = {r["reference_id"]: r for r in refs}
+        if len(inputs) != len(choices) or len(evidence) != len(refs):
+            issues.append("reference_inputs 或 reference-analysis 中的 reference_id 重复")
+        if fusion and not videos:
+            issues.append("creative_context.sources 缺少用于融合的 video 来源")
+        out["references"] = sorted(set(inputs) | set(evidence) | videos)
+        brief = out["observations"] = {}
+        for rid in out["references"]:
+            choice, ref = inputs.get(rid), evidence.get(rid)
+            if not choice:
+                issues.append(f"{rid}: 在 director_intent.reference_inputs 说明采用、改编或舍弃的依据")
+                continue
+            if fusion and rid not in videos:
+                issues.append(f"{rid}: reference_id 必须关联 creative_context.sources 中的视频")
+            if mode == "original" and choice.get("adaptation_status") != "rejected":
+                issues.append(f"{rid}: 已采纳视频参考，应明确 reference_assisted 或 fusion")
+            if choice.get("adaptation_status") == "rejected":
+                if not _text(choice.get("rejected_reason")) or choice.get("clips") or choice.get("applicable_targets"):
+                    issues.append(f"{rid}: 舍弃须有 rejected_reason 且不能绑定目标或视频切片")
+                continue
+            if not ref:
+                issues.append(f"{rid}: 缺 task/reference-analysis.json 的视频证据，先抽取再审看")
+                continue
+            source = ref["source"]
+            if (not re.fullmatch("[a-f0-9]{64}", source.get("sha256", "")) or
+                    (fusion and rid not in snapshots) or
+                    (rid in snapshots and snapshots[rid] != source["sha256"])):
+                issues.append(f"{rid}: 参考分析与当前视频指纹不符，重新提取并复核")
+            events = _observations(ref, issues)
+            if events and ref.get("analysis_status") == "director_reviewed":
+                brief[rid] = events[0]["observation"][:120]
+            if not _text(choice.get("adopted_reason")) or not choice.get("authority_scope"):
+                issues.append(f"{rid}: 缺 authority_scope 或 adopted_reason，说明借什么、如何转化及舍弃什么")
+            targets = set(choice.get("applicable_targets") or [])
+            matched = [j for j in jobs if targets.intersection([j["id"], *j["shot_ids"]])]
+            known = {k for j in matched for k in [j["id"], *j["shot_ids"]]}
+            if not targets or targets - known:
+                issues.append(f"{rid}: applicable_targets 要落到实际 Job 或 Shot，未匹配 {sorted(targets - known)}")
+            for event in events:
+                if not set(event.get("applicable_targets") or []) <= targets:
+                    issues.append(f"{rid}: 事件的 applicable_targets 超出已采纳范围")
+            for j in matched:
+                selected = [k for k in (j["id"], *j["shot_ids"]) if k in targets]
+                observations = [e for e in events if not e.get("applicable_targets")
+                                or set(selected).intersection(e["applicable_targets"])]
+                if not observations:
+                    issues.append(f"{rid}: {j['id']} 缺对应源事件")
+                phrases = _job_music(sections, j)
+                if fusion and not phrases:
+                    issues.append(f"{rid}: music-analysis 的 manifest_ranges 未覆盖 {j['id']}")
+                local.setdefault(j["id"], []).append({
+                    "reference_id": rid, "observations": observations, "scope": choice.get("authority_scope"),
+                    "application": choice.get("adopted_reason"), "exclude": choice.get("rejected_reason"),
+                    "targets": selected, "music": phrases, "input": "analysis_only"})
+            for clip in choice.get("clips", []):
+                jid = clip.get("job_id")
+                if (jid not in {j["id"] for j in matched} or jid in clips or not _text(clip.get("file"))
+                        or not _interval(clip, source["duration_seconds"])):
+                    issues.append(f"{rid}: clips 必须按已采纳 Job 绑定唯一切片文件和有效源区间")
+                    continue
+                if not fusion or clip["end"] - clip["start"] > 10 or not any(
+                        e["start"] < clip["end"] and e["end"] > clip["start"]
+                        for e in local[jid][-1]["observations"]):
+                    issues.append(f"{rid}: {jid} 融合直传须截取相关事件，最多 10 秒")
+                    continue
+                clips[jid] = {**clip, "source_sha256": source["sha256"]}
+                local[jid][-1].update(input="direct_clip", source_range=[clip["start"], clip["end"]])
+    except (ReferenceAnalysisError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        issues.append(f"请修正参考分析、导演意图或分镜结构：{exc}")
+    return out
+
+
+def input_errors(root, project, plan):
+    """Check actual video bindings separately from unlimited offline source duration."""
+    if not plan.get("fusion"):
+        return []
+    root = Path(root).resolve()
+    errors = []
+    if any(project.get(k) for k in ("source_video", "video_ref", "video_refs", "guide_video")):
+        errors.append("fusion 不允许全局注入视频；按 Job 明确授权 clips")
+    scenes = _rows(project.get("scenes"))
+    missing = set(plan["clips"]) - {s.get("id") for s in scenes}
+    if missing:
+        errors.append(f"未编译已授权切片的 Job {sorted(missing)}")
+    for index, scene in enumerate(scenes):
+        jid = scene.get("id")
+        clip = plan["clips"].get(jid)
+        ref = str(scene.get("video_ref") or "").replace("\\", "/")
+        if scene.get("video_refs") or scene.get("guide_video") or scene.get("source_video"):
+            errors.append(f"{jid}: 只能使用对应 clips 声明的 video_ref")
+        if not clip:
+            if ref and not (scene.get("addguide") and index and
+                            ref == f"segments/{scenes[index - 1].get('id')}.mp4"):
+                errors.append(f"{jid}: 参考仅供分析，禁止注入未授权 video_ref")
+            continue
+        file = (root / ref).resolve()
+        if ref != clip["file"] or not file.is_relative_to(root) or not file.is_file():
+            errors.append(f"{jid}: video_ref 必须匹配工程内已授权切片 {clip['file']}")
+            continue
+        try:
+            media = probe_video(file)
+            if (media["sha256"] == clip["source_sha256"] or media["duration_seconds"] > 10
+                    or abs(media["duration_seconds"] - (clip["end"] - clip["start"])) > 0.05):
+                errors.append(f"{jid}: 需独立切片，时长须匹配源区间且不超过 10 秒")
+        except (OSError, ReferenceAnalysisError) as exc:
+            errors.append(f"{jid}: 无法验证视频切片 {exc}")
+    return errors
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -64,8 +64,8 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 4. **两张图不能按顺序灌**：段的 `ref_files` 顺序会变，多图用 `image_input_slots: [{node, field, match}]`，`match` 写**完整文件名**（`C01_anchor.png`）——子串匹配会把 `SC01_anchor.png` 错认成 `C01_anchor.png`。
 5. **续接要分工作流**：CF 的续接是 `VHS_LoadVideo → GetImageRangeFromBatch(-1,N) → ImageAddNoise → MiniMaxH3AddGuide.image`，再让 `BasicGuider.conditioning ← AddGuide`。带 AddGuide 的 `workflow_cont.api.json` 必须单独存在，段级 `video_workflow` 指过去，`video_map` 里写 `video_input` 指向 `VHS_LoadVideo` 的视频输入。
 6. **音频槽**：guide 自带音轨 → 连到 `ref_video_audios.ref_video_audio_0`（VHS 的 AUDIO 输出，索引 2）；独立音频 → `LoadAudio` → `ref_audios.ref_audio_0`。两条都按「本段真有音频才接线」处理（`audio_input_slots` + `audio_link` + `guide_audio_link`），空 `LoadAudio` / 空音轨一接就报错。注意 `TrimAudioDuration` 的 `start_index` 不能大于音频时长——0.9 秒的测试段会被 1 秒起点直接判错，属于参数问题不是接线问题。
-7. **单条 12 秒上限**：`guide_frames()` 把参考截到 5+17k 网格的 277 帧（11.54 s）。CF 侧不再原样复制，统一走 `prepare_guide`（24fps / 本段画布 / 帧数），多段先拼一条。
-8. **默认单 guide**：`guide_mode` 缺省 `single`：配了多个 `video_refs` 直接报错（不拼接、不静默丢弃）；`concat` 是显式选项，合计 ≤12 s 才允许拼；`slots` 才分槽，超过 1 条直接报错（多条 guide 各自进 conditioning + VAE，会爆显存）。
+7. **单条 10 秒上限**：`guide_frames()` 把参考截到 5+17k 网格的 226 帧（约 9.42 s）；单条参考视频硬上限 10 秒（翻拍直传与动作迁移统一）。CF 侧不再原样复制，统一走 `prepare_guide`（24fps / 本段画布 / 帧数），多段先拼一条。
+8. **默认单 guide**：`guide_mode` 缺省 `single`：配了多个 `video_refs` 直接报错（不拼接、不静默丢弃）；`concat` 是显式选项，合计 ≤10 s 才允许拼；`slots` 才分槽，超过 1 条直接报错（多条 guide 各自进 conditioning + VAE，会爆显存）。
 
 真跑最小验证（中性素材，别拿业务工程试）：
 - 单段无引导 → 双图/三图段 → 2 条 guide → 续接段，各 0.1 MP / 17k+5 帧 / 2 步。
@@ -94,12 +94,12 @@ CF 没有「一条命令跑矩阵」的等价物，按静态项核对：
 11. **CF 的 autogrow 槽：接了就得能跑**。三个 `VHS_LoadVideo` 全接死，没 guide 的段会拿空路径去解码，报 `could not be loaded with cv`——必须按本段素材数动态接/摘链。
 12. **图槽按文件名精确比**。`SC01_anchor.png` 里含 `C01_anchor.png`，子串匹配会把人物锚点灌进场景槽，出片直接串脸。
 13. **CF 的模型路径和 Tela 不共享**。`extra_model_paths.yaml` 只指了 `D:/ComfyExe/workbench/models` 时，Tela 用的 `E:/.../ComfyUI/models` 权重对 CF 不可见，`/prompt` 会报 `value_not_in_list`；加一段 `base_path` 再重启即可。
-14. **动作迁移只有一个 guide 槽在跑**。只有显式 `guide_mode=concat`（合计 ≤12 s）才会把多段拼成一条接第 1 个 `ref_video_0`；默认多条直接报错；`guide_link` 会把 2/3 槽摘掉。判断有没有动作参考，看第 1 槽的 `VHS_LoadVideo.video`，不要看 `video_refs` 的长度。
-15. **参考视频超过 12 秒直接拒绝**。12 s@24 fps = 288 帧落不到 5+17k 网格，实际封顶 277 帧；Runner 不做自动截断（被截掉的动作不会生效，用户却以为迁移成功），预检和 `prepare_guide` 都会报错要求先剪。
+14. **动作迁移只有一个 guide 槽在跑**。只有显式 `guide_mode=concat`（合计 ≤10 s）才会把多段拼成一条接第 1 个 `ref_video_0`；默认多条直接报错；`guide_link` 会把 2/3 槽摘掉。判断有没有动作参考，看第 1 槽的 `VHS_LoadVideo.video`，不要看 `video_refs` 的长度。
+15. **参考视频超过 10 秒直接拒绝**。10 s@24 fps = 240 帧；Runner 按 5+17k 网格上限封顶 226 帧（约 9.42 s），不做自动截断（被截掉的动作不会生效，用户却以为迁移成功），预检和 `prepare_guide` 都会报错要求先剪；翻拍直传与动作迁移同一条上限，切片按动作/剪辑点、每 Job ≤10 秒。
 16. **`video_input` 分两种语义**：普通动作迁移用 `video_input` 把整段视频给 VHS/Ref2VA；段间真正连续长镜头必须显式 `addguide: true` + `video_input` 把前一段视频送进 AddGuide 链。
 17. **工程里的 `run_all.py` 是副本**：与仓库源不一致时启动会打 WARN（源路径可用 `H3_RUNNER_SOURCE` 覆盖）。旧副本会让预检规则、能力口径全是旧的——本轮就出现过「旧副本把两条参考悄悄拼成一条、测试误判通过」。改完 Runner 必须重新同步各工程副本。
-18. **矩阵工具带反例才算过**：`tools/engine_smoke_matrix.py --run` 除主矩阵外还跑 N1（多条参考默认被拦）、N2（参考 >12 s 被拦）；反例的判定是「非 0 退出 + 命中预期报错」，主矩阵全绿不代表规则还在。
-19. **`mode=motion_transfer` ≠ 必须绑源视频**：纯参考图翻拍只把源视频当离线证据，`source_start/source_end` 只是时间映射，不是视频绑定。构建器曾只看 `mode` 就自动补空 `VHS_LoadVideo#211`，导致空槽、能力发现图和执行回执被幽灵节点污染；现在只在声明外部视频时补槽，预检用 `E_EMPTY_VIDEO_SLOT` 阻断空槽接线。任何手改 workflow / 参考图 / 配置后，用 `h3av capability sync --project P --generate-config` 刷新发现和回执再预检，不手改 `project.json`、`capability-execution-receipt.json` 或补哈希绕过过期。
+18. **矩阵工具带反例才算过**：`tools/engine_smoke_matrix.py --run` 除主矩阵外还跑 N1（多条参考默认被拦）、N2（参考 >10 s 被拦）；反例的判定是「非 0 退出 + 命中预期报错」，主矩阵全绿不代表规则还在。
+19. **`mode=motion_transfer` 不是必须绑视频，翻拍也不是只能离线**：纯分析/无直传授权的镜头可以把源视频当离线证据，`source_start/source_end` 只是时间映射；需要直接参考的翻拍/融合和动作迁移，按 Job 填写 `video_ref` 指向工程内 ≤10 秒独立切片（融合先写 `reference_inputs[].clips` 授权）。构建器只在声明外部视频时补 `VHS_LoadVideo` 槽，预检用 `E_EMPTY_VIDEO_SLOT` 阻断空槽接线。任何手改 workflow / 参考图 / 配置后，用 `h3av capability sync --project P --generate-config` 刷新发现和回执再预检，不手改 `project.json`、`capability-execution-receipt.json` 或补哈希绕过过期。
 
 ## 7. 双引擎能力对齐表（判断「是否对齐」用这张表）
 
