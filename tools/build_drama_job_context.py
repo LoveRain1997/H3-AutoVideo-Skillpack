@@ -297,12 +297,13 @@ def prepare_contexts(plan_path, project_file=None, *, only_job=None):
         _, mix = audio_production.compose(root, plan)
         tracks = mix["tracks"]
     knowledge = ka.resolve("drama", root=root)
+    writing = ka.writing_brief("drama", "prompts", excluded=knowledge["states"]["excluded"])
     return dict(plan=plan, path=plan_path, root=root, jobs=jobs, engine=engine, contract=contract,
                 decision=decision, tracks=tracks, input_hashes=input_hashes,
                 lines={row["line_id"]: row for row in plan.get("dialogue_lines", [])},
                 approval=_approval(root, plan_path), assets=_asset_map(root, plan),
                 pictures=drama_binding.preview(root, plan), style=director_style(plan),
-                knowledge=knowledge, directions=ka.shot_context(root, "drama", res=knowledge),
+                knowledge=knowledge, writing=writing, directions=ka.shot_context(root, "drama", res=knowledge),
                 targets=drama_review_targets(plan, decision=decision))
 
 
@@ -626,6 +627,8 @@ def project_job(batch, job_id, *, note=lambda message: None):
         context["speech_windows"] = {
             row["line_id"]: row["speech_window"] for row in batch["targets"]["dialogue"]
             if row["line_id"] in line_ids or row["line_id"] in entering_ids}
+    if batch.get("writing"):
+        context["writing"] = batch["writing"]
     scope["guidance"] = ka.drama_guidance(
         root, scene=scene, shots=shots, combat_events=combat_events, vfx_events=vfx_events,
         window=(start, end), resolved=batch["knowledge"])

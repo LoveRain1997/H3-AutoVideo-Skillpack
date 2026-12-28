@@ -7,6 +7,7 @@ Author the still in three director layers (think in layers; output one continuou
 <!-- section:end -->
 
 <!-- section:context -->
+Describe the visible cue that makes this frame distinct. Drop praise that could fit any image. Keep the specified lettering exact where permitted. Never turn an editorial note into on-screen text.
 director_plan carries this route's director-authored plan facts for this shot when a plan file exists (drama-plan scene/shot/job/timeline, dance storyboard segment+shot, transfer-plan segment, or galgame story-master scene/location/characters); it is the fact authority for this still. director_still_context carries the director's structured intent: if still_design is present, follow its facts/composition/narrative (and optional motif) as authored intent and preserve them in the prompt; if it is absent, derive the three layers yourself from the plan, neighbouring shots and references. film_context carries the whole-work directorial thesis (remembered image, emotional progression, hero visuals, or drama thesis); let it guide this frame's visual hierarchy, performance quality, motif and audience experience without adding unauthorized facts. Carry the global Look and this shot group's purpose only. Across media, match only authorized geometry, direction or timing, never another identity or style. Use visual_motif and previous_shot/next_shot only to connect this frame to the edit and motif; never let them override reference authority or add characters/props/sets the project did not authorize.
 <!-- section:end -->
 

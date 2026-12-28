@@ -3041,6 +3041,7 @@ def _next_payload(doc, section, brief):
     head = {
         "action": doc.get("action"), "route": doc.get("route"), "stage": doc.get("stage"),
         "scope": doc.get("delivery_scope"), "director": doc.get("director"),
+        **({"writing": doc["writing"]} if doc.get("writing") and (brief or section == "capabilities") else {}),
         **({"performance_audio": doc["performance_audio"]} if doc.get("performance_audio") else {}),
         "required_outputs": doc.get("required_outputs", []),
         "issues": [{"code": x.get("code"), "path": x.get("path")} for x in doc.get("issues", [])[:6]],
@@ -3459,7 +3460,7 @@ def _advance_task_context(doc, details=False):
     keys = ("stage", "action", "required_outputs", "commands", "decision_context",
             "auto_mechanics", "storyboard", "audio_direction", "performance_audio",
             "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations",
-            "asset_production")
+            "asset_production", "writing")
     task = {k: doc[k] for k in keys if doc.get(k)}
     focus = doc.get("director_decisions") or _director_decision_focus(doc)
     if focus:
@@ -3558,6 +3559,8 @@ def advance_stage(project, until=None, file=None, plan=False, refresh_sources=Fa
     doc = _walk(Path(project), write=not plan, requested_scope=scope, until=until, file=file,
                 plan=plan, refresh_sources=refresh_sources, prepare=prepare, details=details)
     output = _advance_result(doc, details)
+    if output["stop_reason"] == "COMPLETED" and doc.get("writing"):
+        output["writing"] = doc["writing"]
     if output["stop_reason"] not in ("COMPLETED", "PLANNED"):
         task = _advance_task_context(doc, details)
         task["objective"] = _ADVANCE_OBJECTIVES.get(output["stop_reason"], "按当前动作完成下一步")
@@ -3816,6 +3819,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                     "schema": "director-map-stage-probe/v1", "route": route,
                     "stage": stage, "map_status": "ERROR",
                     "error": f"{type(exc).__name__}: {exc}"}
+    if not plan and not metadata_only and (doc.get("stage") == "final" or doc["action"] == "DELIVER"):
+        import knowledge_architecture as ka
+        excluded = ka.resolve(route, root=project, contract=contract)["states"]["excluded"]
+        guide = ka.writing_brief(route, "final", excluded=excluded, contract=contract)
+        if guide:
+            doc["writing"] = guide
     if plan or (write and doc["action"] == "DELIVER"):
         return doc
     if not game and doc["stage"] == "final" and doc.get("generation"):
@@ -3831,12 +3840,18 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         return present(doc, lines)
     if game:
         skill = reading.route_director(route)
-        plan = reading.standalone_plan(skill, route=route)
+        navigation = (reading.knowledge_browse(route, stage, root=project, contract=contract)
+                      if stage in ("design", "prompts") else None)
+        plan = reading.standalone_plan(skill, route=route, include_writing=bool(navigation) and not metadata_only,
+                                       excluded=navigation["states"]["excluded"] if navigation else ())
         plan.update(stage=stage, platform={"engine": "not_applicable"})
-        if stage in ("design", "prompts"):
-            plan["knowledge_navigation"] = reading.knowledge_browse(route, stage, root=project)
+        if navigation:
+            plan["knowledge_navigation"] = navigation
     else:
-        plan = reading.reading_plan(project, route, "preflight" if stage == "final" else stage, scope)
+        plan = reading.reading_plan(project, route, "preflight" if stage == "final" else stage, scope,
+                                    include_writing=not metadata_only)
+    if plan.get("writing"):
+        doc["writing"] = plan["writing"]
     doc["platform"] = plan["platform"]
     doc["director"] = plan.get("director")
     doc["materials"] = plan["current"]

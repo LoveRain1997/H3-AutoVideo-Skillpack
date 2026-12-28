@@ -33,7 +33,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 - 按 `current_sources`、`focus_sources` 定位适用原文。需要正文用 `task.commands.sources`、`reading page` 或 `advance --details`。已读且未变的内容不重复取用，无需登记。见[知识使用协议](references/agent-knowledge-use-protocol.md)。
 - 写入前确认当前 `task` 所需的合同字段；确需核对字段或单独诊断时用 `inspect --project P --contracts`、`check --project P --stage STAGE`、`compile --project P`。创作意图由主窗口决定，先用 `capability render-plan --project P` 确认画幅、参考和窗口取舍。日常推进仍用 `task advance` 自动检查，按 `task` / `repair_context` 修复来源；BLOCKED 或 NOT_RUN 停在当前阶段。
 - 舞蹈 MV 设计先用 `task.creative_exploration` 里的舞句与摄影原文试演。进入写词后按 `task.commands.dance_job` 取当前 Job，沿相邻出入态落实到镜头。
-- 写作中按[落笔提示](core/quality/prompt-self-audit.md)解决设计与正文冲突；文案、台词、旁白、歌词、提示词正文、交付说明与评审意见从初稿第一句起按[去 AI 味写作规范](references/writing-anti-ai-slop.md) §2 的生成写法落笔（先事实、具体动作与人物要办的事，再成句），不留空话、拔高、同义轮换与模板腔等写完再删；复改时按 §3–§5 最小有效修改，保留事实、确定程度、角色声音与逐字锁定内容。默认不启动独立评审，不写自检报告。用户要求时按[审核政策](REVIEW_POLICY.md)执行。
+- 文案先认说话人、对象和用途。按 [写作指引](references/writing-anti-ai-slop.md) §2 或任务返回的 `writing.guidance` 起草，标题、简介、口播、译配、题字、交付说明也适用。润色尽量保留原话，用户只要检查时指出原句和影响即可。锁定的对白、歌词、署名和技术字段照录。按[落笔提示](core/quality/prompt-self-audit.md)解决设计冲突，不另交自检报告。独立评审仅在用户要求时按[审核政策](REVIEW_POLICY.md)执行。
 - 构建与恢复用 `project prepare P --plan` 查看计划。静态执行检查用 `run --project P --preflight-only`。短剧 generate 与舞蹈/MV 先完成[本地分镜预演并自动登记](IMAGE_GEN.md)（覆盖全部计划镜头/动作时刻；不设固定镜数；不等待人工确认，用户可随时查看）。仅在用户授权视频生成后进入 `project run P`。短剧在运行后继续 `task advance P --json`。按 [成片验收](REVIEW_POLICY.md) 查看实际视频、听对白、核对全部分集并提交回执。只有最终返回 DELIVER 才能交付。生成成功、拼版登记或提示词 PASS 都不能代替成片验收。
 
 安装与维护见 [运行手册](SKILL_OPERATIONS.md)，操作示例见 [使用教程](USAGE.md)。

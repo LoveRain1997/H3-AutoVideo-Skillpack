@@ -2377,7 +2377,8 @@ def cmd_reading(a) -> int:
             return 2
         import reading_receipt
         try:
-            plan = reading_receipt.standalone_plan(a.skill, route=standalone_route)
+            plan = reading_receipt.standalone_plan(
+                a.skill, route=standalone_route, include_writing=a.reading_cmd == "plan" and not getattr(a, "brief", False))
             result = plan if a.reading_cmd == "plan" else reading_receipt.reading_page(
                 plan, a.path or plan["current"][0]["path"], a.start, a.end,
                 a.max_bytes, a.max_lines, a.cursor, outline=a.outline, section=a.section)
@@ -2410,7 +2411,8 @@ def cmd_reading(a) -> int:
     if a.reading_cmd in ("plan", "page"):
         try:
             stage = a.stage or gate_detect_stage(root, route)[0]
-            plan = mod.reading_plan(root, route, stage, a.scope)
+            plan = mod.reading_plan(root, route, stage, a.scope,
+                                    include_writing=a.reading_cmd == "plan" and not getattr(a, "brief", False))
             result = plan if a.reading_cmd == "plan" else mod.reading_page(
                 plan, a.path, a.start, a.end, a.max_bytes, a.max_lines, a.cursor, outline=a.outline, section=a.section)
             if getattr(a, "brief", False):

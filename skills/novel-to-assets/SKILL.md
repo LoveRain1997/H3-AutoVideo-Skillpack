@@ -21,6 +21,8 @@ description: Extract characters, scenes and props from a novel into generation-r
 
 ## 输出
 
+按[写作指引](../../references/writing-anti-ai-slop.md) §1 区分原文摘录、概述与推测。摘录逐字保留，摘要不把人物自述升级为客观事实，不为增加画面感补造资产细节。
+
 - 资产写进 `project.json` 的 `assets[]`（schema 见 `schemas/project.schema.json`）。`assets[]` 是资产清单，不是每次都要重生成的队列：已有图的资产写 `file` / `sha256`，并在 `reference-map.json` / `ref_files`（或段级 `ref_assets`）登记为执行输入；只有缺图且用户同意时才把该资产留给图片生成流。
 - 角色图库选角产物落在当前工程 `charNN/`（`charNN` 为图库批次或目录代号）：`charNN-index.md` / `.csv` / `.json`（图库总索引，同时复制一份到图库根目录方便复用）、`charNN-cast-map.md` / `.json`（小说角色 → 候选映射）、`selected/`（候选图副本）。这些是初步选角材料，不是执行参考登记；具体字段、置信度与命名见 [references/character-library-casting.md](references/character-library-casting.md)。
 - 剧情节段交给 `skills/drama-director/SKILL.md`：节段 id 记入 `task/drama/drama-plan.json` 各场的 `source_segment_refs`，戏剧内容展开为各场戏的 `beats`。

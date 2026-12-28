@@ -36,7 +36,7 @@
 
 > **艺术自检（格式检查通过之后、提交之前）**：用 `build_review_request.py --route drama --project <项目>` 动态输出自足投喂包到 stdout（不写 `task/review-request.md`）：本业务导演台、导演计划/设计依据与全部 `prompts/jobNN.md`。交给未参与写作的独立审核者一次读完全片并返回结论，结果写回当前会话或 `task/reviews/prompt-review-calls/` 结构化证据，不默认落盘 `task/prompt-audit.md` 或 `task/art-review.md`。
 
-短剧输出无字幕母版。字幕只在用户明确要求时按 USAGE.md 的独立字幕流程处理。
+短剧输出无字幕母版。字幕只在用户明确要求时按 USAGE.md 的独立字幕流程处理。按[写作指引](../../../references/writing-anti-ai-slop.md) §5 区分逐字字幕与译配。逐字轨保留原句，译配只改获准的语言轨，核对说话人、语气、否定、数量与时间窗。遇到上游台本问题回到母稿，别在烧录前单改一份字幕。
 
 ## 12. 交付物清单（缺一不可进入 H3 提示词）
 

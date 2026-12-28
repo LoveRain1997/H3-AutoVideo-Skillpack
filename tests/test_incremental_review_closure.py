@@ -81,6 +81,8 @@ class RouteWritingReviewTests(unittest.TestCase):
         write_json(self.root / "project.manifest.json", {"mode": route})
         packet, basis = build_review_request.compose_audit(self.root, route)
         self.assertTrue(rc.verify_packet(json.dumps(packet), basis, route, self.root))
+        self.assertIn("文案与人物声音", packet["instruction"])
+        self.assertIn("文案与人物声音", rc.batch_instruction(route))
         return packet
 
     def test_transfer_audit_uses_real_sequence_and_target(self):
@@ -104,7 +106,9 @@ class RouteWritingReviewTests(unittest.TestCase):
             {"id": "MS01", "action": "unrelated"}, {"id": "MS02", "action": "shift"}]})
         write_json(self.root / "task/reference-map.json", {})
         write_json(self.root / "reverse-engineering/evidence.json", {"source": "V01"})
-        design = ka.writing_context(self.root, "motion_transfer", shot_id="SEG01")["design"]
+        context = ka.writing_context(self.root, "motion_transfer", shot_id="SEG01")
+        self.assertEqual(set(context["writing"]["guidance"]), {"共通", "迁移", "画面"})
+        design = context["design"]
         self.assertEqual(design["timeline"], [{"id": "MS02", "action": "shift"}])
         self.assertEqual(design["source_window"]["motion_phrases"][0]["description"], "weight shift")
         self.assertEqual(self.packet("motion_transfer")["design_slices"][name], design)
@@ -125,7 +129,9 @@ class RouteWritingReviewTests(unittest.TestCase):
         self.assertIn("E_COUNT_MISMATCH", [i.code for i in pc.validate_design(self.root, "galgame")])
         (self.root / "prompts/scene02.md").write_text("an empty chair", encoding="utf8")
         self.assertEqual(pc.validate_design(self.root, "galgame"), [])
-        design = ka.writing_context(self.root, "galgame", shot_id="SC01")["design"]
+        context = ka.writing_context(self.root, "galgame", shot_id="SC01")
+        self.assertEqual(set(context["writing"]["guidance"]), {"共通", "互动", "画面"})
+        design = context["design"]
         self.assertEqual(design["asset_plan"], [{"id": "A002"}])
         self.assertEqual(design["nodes"], [{"id": "N1", "scene": "SC01"}])
         packet = self.packet("galgame")
@@ -754,6 +760,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertEqual({s["prompt"] for s in batch["shared_design"]["review_focus"]["shots"]},
                          set(batch["prompts"]))
         doc = ka.dance_job_context(self.root, "dance", "SEG02-J02")
+        self.assertEqual(set(doc["writing"]["guidance"]), {"共通", "舞蹈", "画面"})
         self.assertEqual([s["shot_id"] for s in doc["shots"]], ["SEG02-SH02"])
         self.assertEqual(doc["job"]["neighbors"]["previous"]["id"], "SEG02-SH01")
         local = packet["design_slices"][names[1]]

@@ -233,16 +233,25 @@ def standalone_routes(policy=None):
             if isinstance(spec, dict) and spec.get("skill") in STANDALONE_SKILLS}
 
 
-def standalone_plan(skill, route=None):
+def standalone_plan(skill, route=None, *, include_writing=True, excluded=()):
     """Reference-only view; never creates an H3 project or stage receipt."""
     if skill not in STANDALONE_SKILLS:
         raise ValueError("unsupported standalone specialist")
     parent = f"skills/{skill}/SKILL.md"
-    return {"route": route or skill, "director": skill, "stage": "reference",
+    import knowledge_architecture as ka
+    policy = load_contract()
+    plan = {"route": route or skill, "director": skill, "stage": "reference",
             "current": [{"path": parent, "why": "核心入口"}],
             "on_demand": [{"path": path, "why": "适用专业原文", "detail_for": parent}
-                          for path in specialist_details(skill, parent)],
+                          for path in specialist_details(skill, parent, policy["progressive"])],
             "deferred": [], "excluded": []}
+    rule = policy["progressive"]["writing_briefs"]
+    if skill in rule["routes"] and rule["entry"] not in excluded:
+        path = ka.entry_paths(ka.entries(policy)[rule["entry"]])[0]
+        plan["on_demand"].append({"path": path, "why": "按需查阅改稿、只审与保留示例"})
+        if include_writing:
+            plan["writing"] = ka.writing_brief(skill, contract=policy)
+    return plan
 
 
 def knowledge_browse(route=None, stage="design", policy=None, root=None, contract=None,
@@ -365,7 +374,7 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
     return out
 
 
-def reading_plan(root, route, stage, scope=None):
+def reading_plan(root, route, stage, scope=None, *, include_writing=True):
     files = required_files(route)
     if not files or stage not in STAGES:
         raise ValueError("unsupported reading route or stage")
@@ -507,6 +516,13 @@ def reading_plan(root, route, stage, scope=None):
             ) if path in available]
     if stage in ("design", "prompts") and not (scope == "design_only" and stage == "prompts"):
         plan["knowledge_navigation"] = navigation
+        rule = policy["writing_briefs"]
+        if rule["entry"] not in kres["states"]["excluded"]:
+            source = ka.entry_paths(ents[rule["entry"]])[0]
+            if not any(row["path"] == source for row in plan["on_demand"]):
+                plan["on_demand"].append({"path": source, "why": "改稿与保留边界，按需查阅"})
+            if include_writing:
+                plan["writing"] = ka.writing_brief(route, stage, contract=contract_doc)
     return plan
 
 

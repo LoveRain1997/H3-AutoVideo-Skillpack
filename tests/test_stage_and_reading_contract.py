@@ -169,6 +169,9 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(result["stop_reason"], "NEEDS_CREATIVE_DESIGN")
             task = result["task"]
             self.assertTrue(task["objective"])
+            self.assertEqual(set(task["writing"]["guidance"]), {"共通", "舞蹈"})
+            self.assertNotIn("writing", project_cli.next_action(root, metadata_only=True))
+            self.assertEqual(project_cli.next_action(root, brief=True)["agent_head"]["writing"], task["writing"])
             import review_coverage
             self.assertEqual(task["creative_exploration"]["questions"],
                              list(review_coverage.dance_questions().values()))
@@ -194,6 +197,8 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 self.assertEqual(result["stop_reason"], "NEEDS_CREATIVE_DESIGN", result.get("issues"))
                 task = result["task"]
                 self.assertIn("knowledge context", task["commands"][key])
+                field = {"drama": "短剧", "motion_transfer": "迁移", "galgame": "互动"}[route]
+                self.assertEqual(set(task["writing"]["guidance"]), {"共通", field})
                 self.assertIn("--section capabilities", task["commands"]["capabilities"])
                 self.assertNotIn("dance_job", task["commands"])
                 if route == "drama":

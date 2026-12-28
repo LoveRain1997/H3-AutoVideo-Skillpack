@@ -116,7 +116,7 @@
 | `L2.hero_composition` | Hero 构图与开场英雄关键帧 | 开场英雄特写、Hero 构图 | 未启用 Hero 构图 | — | `film-directing-knowledge/OPENING-HERO-KEYFRAME.md` |
 | `L2.multi_actor_blocking` | 多人关系线、三角形调度、遮挡层次 | 多人对话、群戏、主次调度 | 单人镜头 | — | `BLOCKING.md` §2.3、§4 |
 | `L2.visual_motif` | 视觉母题与母题变奏：建立→变奏→回收、业务迁移、母题缺席 | 需要全片视觉母题、母题变奏或回收设计 | 不强制填写/不设固定数量；不强制每镜使用视觉母题 | — | `film-directing-knowledge/VISUAL-NARRATIVE.md` §1 |
-| `L2.anti_ai_slop` | 去 AI 味写作：§2 生成时默认写法（先列事实再成句、默认不生成的模式）、复改/审阅用中文 A–F 模式、英文提示词空词与句式模式、按文案类型落点与落笔后自检 | 写任何文案前定生成默认写法（初稿即写事实与具体表达）；复改或检测式审阅 AI 腔 | 无文字产出；逐字原文/锁定台词不动；不靠 AI 检测器评分或判断作者身份 | — | `references/writing-anti-ai-slop.md` |
+| `L2.anti_ai_slop` | 去 AI 味写作：§2 按任务提供短指引（故事、短剧、互动、歌曲、舞蹈、迁移、画面、发布、交付和编辑）、复改/审阅用中文 A–F 模式、英文提示词空词与句式模式、按文案类型落点与落笔后自检 | 写作阶段按需取对应业务的口吻与边界；复改或检测式审阅 AI 腔 | 无文字产出；逐字原文/锁定台词不动；不靠 AI 检测器评分或判断作者身份 | — | `references/writing-anti-ai-slop.md` |
 
 > 构图（`COMPOSITION.md`）、视觉母题/尺度/色彩叙事（`VISUAL-NARRATIVE.md`）为 L2 通用技法，按镜头需求选择；克苏鲁与超现实（`style-packs/cosmic-horror.md`）为 L3 风格包，默认隔离、须项目显式选择。
 

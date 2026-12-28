@@ -47,6 +47,45 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
                 self.assertIn(source.relative_to(REPO).as_posix(), listed, skill)
 
 
+    def test_writing_briefs_are_scoped_and_full_reference_remains_optional(self):
+        for skill, field in (("music-director", "歌曲"), ("story-developer", "故事"),
+                             ("galgame-director", "互动"), ("asset-art-director", "画面"),
+                             ("creative-orchestrator", "交付")):
+            plan = rr.standalone_plan(skill)
+            guide = plan["writing"]
+            self.assertIn(field, guide["guidance"])
+            self.assertNotIn("MIT License", str(guide))
+            self.assertIn(guide["source"], {row["path"] for row in plan["on_demand"]})
+            page = rr.reading_page(plan, guide["source"], section="## 2. 按任务落笔")
+            self.assertIn(guide["guidance"][field], page["text"])
+        self.assertNotIn("writing", rr.standalone_plan("intent-router"))
+        blocked = rr.standalone_plan("galgame-director", excluded=["L2.anti_ai_slop"])
+        self.assertNotIn("writing", blocked)
+        self.assertNotIn(guide["source"], {row["path"] for row in blocked["on_demand"]})
+        self.assertEqual(set(ka.writing_brief("dance", "final")["guidance"]), {"交付"})
+        self.assertIsNone(ka.writing_brief("dance", "preflight"))
+
+    def test_writing_exclusion_and_no_project_mutation(self):
+        for policy in ({}, {"exclude": ["L2.anti_ai_slop"]}, {"exclude_layers": ["L2"]}):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "task").mkdir()
+                ctx = root / "task/creative_context.json"
+                ctx.write_text(json.dumps({"delivery_scope": "prompts", "knowledge_policy": policy}))
+                before = ctx.read_bytes()
+                plan = rr.reading_plan(root, "dance", "prompts")
+                view = ka.writing_context(root, "dance")
+                for doc in (plan, view):
+                    self.assertEqual("writing" in doc, not policy)
+                self.assertEqual(ctx.read_bytes(), before)
+                self.assertEqual(list((root / "task").iterdir()), [ctx])
+                self.assertNotIn("writing", rr.knowledge_browse("dance", root=root))
+
+    def test_writing_missing_chapter_is_detected_before_distribution(self):
+        contract = _contract()
+        contract["progressive"]["writing_briefs"]["routes"]["dance"] = ["missing"]
+        self.assertTrue(any("writing_briefs" in row["reason"] for row in ka.check_repo(contract)))
+
     def test_registry_and_indexes_are_complete(self):
         self.assertEqual(ka.check_repo(), [])
         self.assertEqual(ka.unlinked_skills(), [])

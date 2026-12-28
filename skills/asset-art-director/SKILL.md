@@ -59,6 +59,8 @@ description: L1 asset director for character/scene/prop key art and opening hero
 
 单幅镜头的视觉实现按 [构图与纵深](../h3-camera-director/references/viewpoint-and-coverage.md#单幅画面的视觉实现) 取用。
 
+封面、海报、片头卡需用字时，按[写作指引](../../references/writing-anti-ai-slop.md) §2 把画面描述和实际题字分开。只让获准的字出现在画面里。指定标题、品牌、姓名和署名原样保留，别把给美术的指令印在图上。
+
 ### 先分清用途，再确定画幅
 
 在原有资产条目保留 kind，按需写 asset_role、scene_id、view_role 和适用镜头。每张新图按 [图片规格](../../IMAGE_GEN.md) 分流。场景主图 scene_reference 与空间补图 scene_supplement 默认 2560×1440 横幅空镜。角色缺图默认 `character_sheet` 角色设定板（2560×1440，参考加载用）；单一干净视角用 `character` / `face`（1440×1440）。多人物关系图 ensemble 单独锁站位、朝向与视线，不能替代人物身份图。人物全身、脸、道具按各自可读范围构图。镜头首尾帧 shot_entry / shot_exit 依目标视频构图，不能直接拉伸场景母图。

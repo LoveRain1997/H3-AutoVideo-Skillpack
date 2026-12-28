@@ -292,6 +292,8 @@ class DramaCompilationFlow(unittest.TestCase):
         for jid in ("S01", "S02", "S03"):
             ctx = json.loads((self.root / f"task/generation/contexts/{jid}.json").read_bytes())
             self.assertEqual(ctx, jobs.build_context(self.source, jid))
+            self.assertEqual(set(ctx["writing"]["guidance"]), {"共通", "短剧", "画面"})
+            self.assertNotIn("写作指引", self.first.read_text(encoding="utf8"))
             self.assertEqual(ctx["shot_visibility"][0]["focus"],
                              next(row["focus"] for row in rows if row["job_id"] == jid))
             if jid == "S01":

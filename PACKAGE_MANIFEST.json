@@ -137,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 7933,
-      "sha256": "769693c9b7e197769ee914ab7d7d06d4b2d71656b6f9b456862b2025e54a95a5"
+      "bytes": 7825,
+      "sha256": "8c7cfb9f9d39f959f732115cd7b0a3fd8cdcec9e0cedee35948fd88681adcee5"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -312,8 +312,8 @@
     },
     {
       "path": "core/quality/art-director-review.md",
-      "bytes": 9077,
-      "sha256": "5a417fcd2732784101cd057dbffaec9c4d880f223bb50d205bf53163f333c10c"
+      "bytes": 9806,
+      "sha256": "8e129f763e86ea4b17adc513ee6cb3aef02c1c0e47b3a9ce728f273a9c9523cc"
     },
     {
       "path": "core/quality/art-review-data.json",
@@ -402,8 +402,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 3100,
-      "sha256": "54ca5eaaeaaee03f6fb10b234f033c45bdd7c485a2089aacafc6a659f24f04c2"
+      "bytes": 2875,
+      "sha256": "c0be67366d8af83c9a607e964aebdfae207ce4505751b5764526ff83946ea008"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 91967,
-      "sha256": "ed16643327d59ab66afa66ffec274887430d9e79e39c077e90afa5923e7d7289"
+      "bytes": 92263,
+      "sha256": "c6483f5af9e2f72452903691efe952503f9da80f4c61973457451d9c3b0905ad"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -447,8 +447,8 @@
     },
     {
       "path": "core/quality/still-preview-director.md",
-      "bytes": 4690,
-      "sha256": "a296a1dc8221da250fbdf80c94b776d51b1084c307a9a70599c75e2b89e4193a"
+      "bytes": 4887,
+      "sha256": "ce2357d31d380c99e503c8f5957e7940076d71a8d1241adfcde04c1501893a14"
     },
     {
       "path": "core/quality/tela-capability-units.md",
@@ -917,8 +917,8 @@
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 21432,
-      "sha256": "0436eb63f8eccad5aa7f55d85966f2c1d7411e6dcc43bbd931fc2a8e9118f419"
+      "bytes": 21447,
+      "sha256": "9e76da401bd41d1b31eda8837956887aa0dde3f0f3ea70ca687bb5d4bb1bbc21"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -1157,8 +1157,8 @@
     },
     {
       "path": "references/narrative/README.md",
-      "bytes": 1735,
-      "sha256": "483e53da0a23a6dcd5e38ba873a100c16a9688da45627c80d567c71d54812779"
+      "bytes": 1629,
+      "sha256": "4d2ccc7b62be2261aedb365caeb636bfe648ac65414e4aa5ee26b1f881bfd744"
     },
     {
       "path": "references/narrative/novel-project-state.md",
@@ -1297,8 +1297,8 @@
     },
     {
       "path": "references/writing-anti-ai-slop.md",
-      "bytes": 13900,
-      "sha256": "72c5af3fe50e5ddc9f4bb01f5580f8441964f15cc6ee5f3d27f28372c2c2cc21"
+      "bytes": 16547,
+      "sha256": "61cd3f307ad2e67d0c406eaf72f639f7af3fdebc797bfca1ea5a2918fac5f1d4"
     },
     {
       "path": "research-archive/drama-lapian-research/01_拍摄技巧总纲.md",
@@ -1557,8 +1557,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 172388,
-      "sha256": "3e9b320b7966dbc6e08c7dd9aa4e43d5838c7c4002b9381941fc1c70dc6bbc15"
+      "bytes": 172593,
+      "sha256": "2200f0b62e681b25ea8a9cf423a787128f132801c81499d009458d89e26a5f25"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1572,8 +1572,8 @@
     },
     {
       "path": "skills/asset-art-director/SKILL.md",
-      "bytes": 11673,
-      "sha256": "7df64cc158ccf29e16ac75283e8c245cd415152e16cfc6612f7f112dc686fda1"
+      "bytes": 11952,
+      "sha256": "6febda908e224600016eeced9bdebda16b8a9a2517359c41818245eea9ca5673"
     },
     {
       "path": "skills/asset-art-director/references/character-design-sheet.md",
@@ -1617,8 +1617,8 @@
     },
     {
       "path": "skills/creative-orchestrator/SKILL.md",
-      "bytes": 2312,
-      "sha256": "cd986d99ea8759d7e215fdb6ddf04e34c438cc6303833ffeba447b450cab7639"
+      "bytes": 2597,
+      "sha256": "df085ae979f09daf9a948cc569814a1d9804194eb3a14fa084bf15ad5e490b5d"
     },
     {
       "path": "skills/creative-orchestrator/references/core-lifecycle.md",
@@ -1672,8 +1672,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 32026,
-      "sha256": "4e027e28e3af47224da81562cb0ffa435e211382487ee99188df248480207c77"
+      "bytes": 32072,
+      "sha256": "f6440e59d1672afdbdd2cf89a288f8dc66ebb6fc5d5736ab8b410388bd8bef59"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1682,8 +1682,8 @@
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
-      "bytes": 7365,
-      "sha256": "31f6e3936daa7d2b1efbf15492e6e550b8de085adf34821cadcb225fb235509d"
+      "bytes": 7651,
+      "sha256": "d83dd6f1d322ed8be5728b23e43b33362ceeeaff98873186a6e25243b3ab5fd3"
     },
     {
       "path": "skills/drama-director/references/dramatic-design.md",
@@ -1737,8 +1737,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 5793,
-      "sha256": "1cd541fb4747f00e50ea1edc686e8391d358c70c29173fd85789ddb5e4b395be"
+      "bytes": 5997,
+      "sha256": "6b9100bdf437158986be5112af4b19b8d06bf5ac49019743b057f7159d9321e7"
     },
     {
       "path": "skills/galgame-director/references/asset-preparation.md",
@@ -1807,13 +1807,13 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 25524,
-      "sha256": "52c99bd5953fe4e8a65aa13732fd301f976e06614b5b384219aa949963450a5e"
+      "bytes": 25211,
+      "sha256": "68a8ff3c0e852bf45f6a7aa23fa88f098c157aab4a54ee00d9c9ee65a20532f3"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
-      "bytes": 24209,
-      "sha256": "7ce59e9dff1dc9c7ccecb97f8c9bb38a0d3c14dc0a1b5316cc21adfa519a7e2b"
+      "bytes": 24020,
+      "sha256": "4b44698df65847015c4d1c64fa9e662a1c2aa111ab2b9dccbcdb9b9fdb3591e0"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/dance.md",
@@ -1882,8 +1882,8 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 22752,
-      "sha256": "7e7c43c5600bd2e7de31699714d6d12aff51f91e1e0acbebef8a09abac338b7c"
+      "bytes": 22748,
+      "sha256": "7b1fe280af1c6b08cd50aeb96237b330a861b4ee8fa4b99cbb8715517225eaae"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
@@ -1907,13 +1907,13 @@
     },
     {
       "path": "skills/music-director/references/review-and-audit.md",
-      "bytes": 13704,
-      "sha256": "1e20d61fe0842d716f888ba9688ad23e2712f96e2e984894a015e7f4d949c7cf"
+      "bytes": 13974,
+      "sha256": "f0f0fed7bb72d48abe725398ad5dd5937e40ad6834a57fb4a697fdd903069bc8"
     },
     {
       "path": "skills/music-director/references/songwriting.md",
-      "bytes": 12614,
-      "sha256": "ce631ce0d319497bb254d46d512fb8b9cd406c8654c12d4d3c7ecc40cec6b3c3"
+      "bytes": 12589,
+      "sha256": "7126f33031f4e910fb530e5d328740212c283eb36e7d1dc88b99e1e9c3d32581"
     },
     {
       "path": "skills/music-director/references/vocal-direction.md",
@@ -1922,8 +1922,8 @@
     },
     {
       "path": "skills/novel-to-assets/SKILL.md",
-      "bytes": 6856,
-      "sha256": "4c6293371b2d6d721008edbb85a7933419717df7e2fc595facc40fd1275362a0"
+      "bytes": 7072,
+      "sha256": "a140deda146de1fbdd88de5fc375d6b487b52c6581183b289dc74de14cb3f938"
     },
     {
       "path": "skills/novel-to-assets/references/character-library-casting.md",
@@ -2022,8 +2022,8 @@
     },
     {
       "path": "skills/story-developer/SKILL.md",
-      "bytes": 3717,
-      "sha256": "83f36ff51f2cd35b4b360fb942d184ba159d92e0bc64032c66c10f2300175837"
+      "bytes": 3683,
+      "sha256": "bacfdbcdda1804a606da77d24e0546118896f1dd3cbd0fe919dbe27405f26ed1"
     },
     {
       "path": "skills/story-developer/references/intake-and-decisions.md",
@@ -2377,8 +2377,8 @@
     },
     {
       "path": "tests/test_drama_binding.py",
-      "bytes": 32021,
-      "sha256": "e6b5a2df5c993a58c092786a70fa1ff0a12ab8039876ea0b9687f13788583d24"
+      "bytes": 32199,
+      "sha256": "b32316b46668ec489803c5ce08e883f569af77571d9494eff6a29d3c67d2d320"
     },
     {
       "path": "tests/test_drama_board.py",
@@ -2427,13 +2427,13 @@
     },
     {
       "path": "tests/test_incremental_review_closure.py",
-      "bytes": 54916,
-      "sha256": "4de9e134df3b886d64172969effb2c1ba7b7f4f0f29f26757ea3d855a36a4acb"
+      "bytes": 55392,
+      "sha256": "c2bd070376515f5def2d25883902e79e5849b6c7b5a2188bb7f5d555d6e66d13"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
-      "bytes": 31923,
-      "sha256": "bac0c3536e691e34538ebf201e12cd06b2f24671aad1dd6ce83de1335af7bc02"
+      "bytes": 34361,
+      "sha256": "121538486fed40ee3eac12d3b514666ee9477ab46687feddfe20bc9434bb23d4"
     },
     {
       "path": "tests/test_layers.json",
@@ -2562,8 +2562,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 51186,
-      "sha256": "ae9de2f045d5274a78b3d5a43b27105c461ff9c912db639a4e9fa9e9ad8fef65"
+      "bytes": 51663,
+      "sha256": "b8117951d9c5fed50ef53a4473241d34ba78690666bcf19962662087344e452a"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2717,8 +2717,8 @@
     },
     {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 45683,
-      "sha256": "2be5493fc7ca03a23d3a02c26a142bbfdd4811abb414cb5f2e87c2605f2ace12"
+      "bytes": 45868,
+      "sha256": "4b7ef02abaede869903d666a548095f588d62deafc2bd0c69cbd2aad5ab26ce8"
     },
     {
       "path": "tools/build_launcher_exe.py",
@@ -3037,8 +3037,8 @@
     },
     {
       "path": "tools/knowledge_architecture.py",
-      "bytes": 62965,
-      "sha256": "e5a06e8f704cc9e87880a07769e68562c034b5f58f36e7d6c7a3f9e231cefe45"
+      "bytes": 64883,
+      "sha256": "50429866f7095e8190f24e112ff3e737f0b462aab9459778333b4c0d2a0d82fe"
     },
     {
       "path": "tools/local_check.py",
@@ -3137,8 +3137,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 235442,
-      "sha256": "a9b83875a694be129aa1283397c17caa0d6d39c3239854cde0628c830c02d4ef"
+      "bytes": 236454,
+      "sha256": "830a0304249abf98bb6e26ee33ea489bd806e0434dbeaf8a95b6c98b18685bb2"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3152,8 +3152,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 55927,
-      "sha256": "119b7f569c7005b05e4dc74aeaec77e5527dfddc1c63b104fd3fdc5536e692c2"
+      "bytes": 56946,
+      "sha256": "a4300109f1a968c54e302ba8bc6d6472b92e38290cb9ccf7bb555df31f193766"
     },
     {
       "path": "tools/resource_runtime.py",

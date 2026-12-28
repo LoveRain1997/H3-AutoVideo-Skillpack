@@ -594,6 +594,25 @@
         "preflight"
       ]
     },
+    "writing_briefs": {
+      "entry": "L2.anti_ai_slop",
+      "locator": "## 2. 按任务落笔",
+      "common": "共通",
+      "routes": {
+        "dance": ["舞蹈"],
+        "drama": ["短剧"],
+        "motion_transfer": ["迁移"],
+        "galgame": ["互动"],
+        "music": ["歌曲"],
+        "story-developer": ["故事", "短剧", "互动", "编辑与只审"],
+        "music-director": ["歌曲"],
+        "asset-art-director": ["画面", "题字与发布"],
+        "galgame-director": ["互动"],
+        "creative-orchestrator": ["题字与发布", "交付", "编辑与只审"]
+      },
+      "prompt": "画面",
+      "delivery": "交付"
+    },
     "standalone_routes": {
       "galgame": {
         "skill": "galgame-director",
@@ -786,7 +805,7 @@
         "files": [
           "references/writing-anti-ai-slop.md"
         ],
-        "purpose": "L2 条件写作规范（默认导航不加载）：生成时默认写法、中文 A–F 模式、英文提示词空词与句式模式、按文案类型的落点与保留边界；用于文案、台词、旁白、歌词、提示词正文、交付说明与评审意见的落笔生成、复改与检测式审阅"
+        "purpose": "文案写作与改稿。起草时按 writing_briefs 取 §2 的业务短摘，完整模式表与案例按需阅读。"
       }
     },
     "knowledge_sources_shared": [
@@ -2074,7 +2093,7 @@
       "L2.anti_ai_slop": {
         "layer": "L2",
         "title": "去 AI 味写作规范",
-        "capability": "生成时默认写法（先列事实再成句、主语+实义动词+结果、一个实体一个名字、先动作后台词、画面与歌词先物象后句子、默认不生成的模式）与复改/审阅用中文 A–F 模式、英文提示词空词与句式模式、按文案类型落点与落笔后自检；不编造事实，不替代评审",
+        "capability": "按说话人、对象和用途起草，保留语气与事实。§2 分业务摘录，完整中英文编辑方法按需查阅。区分新写、润色与只审。",
         "routes": [
           "dance",
           "drama",

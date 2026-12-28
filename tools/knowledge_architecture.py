@@ -549,6 +549,33 @@ def chapter_source(file, *, include_text=False):
             **({"text": body} if include_text else {})}
 
 
+def writing_brief(route, stage="design", *, excluded=(), contract=None):
+    """Return only the applicable editorial guidance, never author or rewrite project text."""
+    doc = _contract(contract)
+    rule = progressive(doc)["writing_briefs"]
+    eid = rule["entry"]
+    names = rule["routes"].get(route)
+    if not names or eid in excluded or stage not in ("design", "prompts", "final"):
+        return None
+    chosen = [rule["common"], *names]
+    if stage == "prompts":
+        chosen.append(rule["prompt"])
+    elif stage == "final":
+        chosen = [rule["delivery"]]
+    path = entry_paths(entries(doc)[eid])[0]
+    page = chapter_source({"path": path, "locator": rule["locator"]}, include_text=True)
+    sections = {}
+    for section in page.get("text", "").split("\n### ")[1:]:
+        title, _, body = section.partition("\n")
+        if title in sections or not body.strip():
+            raise ValueError(f"{path}: 写作指引重复或为空 {title}")
+        sections[title] = body.strip()
+    missing = set(chosen) - sections.keys()
+    if missing:
+        raise ValueError(f"{path}: 缺少写作指引 {sorted(missing)}")
+    return {"source": path, "guidance": {name: sections[name] for name in chosen}}
+
+
 def preview_tracks(shot, window=None):
     """Explicit storyboard evidence only. A cue is a question, never a policy selection."""
     tracks = {"weapon_contact": "combat_events", "cast_release": "vfx_events"}
@@ -707,6 +734,9 @@ def writing_context(root, route, *, job_id=None, shot_id=None):
             raise ValueError("plan path escapes project")
         return build_context(plan, job_id, root / "project.json")
     doc = shot_context(root, route, shot_id)
+    brief = writing_brief(route, "prompts", excluded=doc["states"]["excluded"])
+    if brief:
+        doc["writing"] = brief
     if shot_id is None:
         return doc
     if route == "motion_transfer":
@@ -751,6 +781,9 @@ def dance_job_context(root, route, job_id):
         raise ValueError(f"Job not found: {job_id}")
     job = jobs[index]
     doc = shot_context(root, route, job=job)
+    brief = writing_brief(route, "prompts", excluded=doc["states"]["excluded"])
+    if brief:
+        doc["writing"] = brief
     composition = rc._json_doc(root, "task/dance-composition.json") or {}
     design = dance_jobs.design_by_prompt([job], composition)[job["prompt_file"]]
     if "dance_composition_segment" not in design:
@@ -964,6 +997,13 @@ def check_repo(contract=None) -> list[dict]:
     ents = prog.get("knowledge_entries") or {}
     issues: list[dict] = []
 
+    try:
+        for name in set(VALID_ROUTES).union(prog["writing_briefs"]["routes"]):
+            if not writing_brief(name, "prompts", contract=doc):
+                raise ValueError(f"{name} 缺少业务写作指引")
+        writing_brief("drama", "final", contract=doc)
+    except (KeyError, ValueError, IndexError, OSError) as exc:
+        issues.append(_issue("E_KNOWLEDGE_ARCHITECTURE_INVALID", CONTRACT_REL, f"writing_briefs: {exc}"))
     for eid, rule in prog.get("drama_direction", {}).items():
         if not all(_drama_chapter(ents, eid, rule, design=design).get("text")
                    for design in ([False, True] if rule.get("design") else [False])):

@@ -12,6 +12,8 @@ description: Adapt a complete story into a playable visual novel with authoritat
 
 ## 阶段执行卡
 
+按[互动写作指引](../../references/writing-anti-ai-slop.md) §2 试读相邻节点。角色回话和选项只用当前分支已知的信息，按钮、旁白与内心独白各用适合的口吻。
+
 按 `task.director_decisions` 先决定分支带来的信息、人物与资产变化，汇合时保留仍然生效的差异。按 `task.creative_exploration.practice` 推演选择的后果。写图像提示词前用 `task.commands.scene_context` 按场景 ID 查看人物、地点、分支节点和资产，以资产 ID 对照母稿，不能用场景编号猜资产。
 
 1. 接收完整小说、剧本或互动故事方案；只有种子先走 story-developer。以整个章节/剧情弧为单位，完整理解人物、关系、事件和世界，保留原文事实与改编授权，不把玩家选择当无后果菜单。
