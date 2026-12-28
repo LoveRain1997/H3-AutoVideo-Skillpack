@@ -1,5 +1,12 @@
 # Knowledge Changelog
 
+## 光影揭示与剪影反差知识模块（2026-12-28）
+
+- **新增 L2 `L2.lighting_reveal`**：`references/film-directing-knowledge/LIGHTING-REVEAL.md` 整理 Light Reveal / Visual Reveal + Visual Concealment 的判断框架，覆盖曝光与逆光剪影（Normal Exposure、Backlighting、Backlit Silhouette、Silhouette、Rim Light、Light-Dark Contrast、Low-Key/High-Key、Exposure Control、Background Overexposure）、时间变化/剪辑（Lighting Transition、Exposure Shift、Flash Transition、Flash to Black、Luminance Transition、Match Cut、Match on Action、Rhythmic Editing、Jump Cut）、构图/姿态（Body/Pose Silhouette、Negative Space、Limb Separation、Silhouette Readability、Dynamic Pose、Visual Center of Gravity、Shape Recognition）与视觉叙事（Visual Contrast、Visual Reveal、Visual Concealment、Visual Information Reduction、Shape Contrast、Light and Shadow Storytelling、Perceptual Reversal、Visual Illusion）；明确逆光剪影≠轮廓光、画内 Lighting Transition≠切镜 Match Cut/Flash Transition。
+- **按需调用、非固定模板**：提供显影式（暗→亮）、隐形式（亮→暗）、呼吸式与跨段承接四条路径，以及彩色逆光、频闪、透光材质、体积光四类扩展的适用条件；普通日常舞蹈/无照明叙事/用户要全程看清服装时排除，不要求每个镜头都做灯光切换。
+- **反误教边界**：同一人物、同一服装、同一比例与连续姿态；暗场是服装纹理/颜色退入阴影、只留外轮廓与姿态可读，不是换装、脱衣、服装透明、全黑或简单降曝光；透光材质只写薄纱/丝绸透光，不写整件衣服透明。
+- 注册到 `knowledge_entries`、`knowledge_libraries.lighting_reveal`、知识总索引与 `film-directing-knowledge/README.md`，并在 `CAMERA-EDIT-SOUND.md` 光线节补按需指针；不新增 Schema、Gate、JSON 或执行链路。
+
 ## 导演时长去限制与特效后期术语库（2026-12-27）
 
 - **导演层不再设固定秒数**：所有路线以内容、音乐、动作和剪辑需要设计 1 秒、3 秒、15 秒、30 秒、60 秒或更长单元；`tools/gen_build_config.py` 移除 transfer-plan 的 5–15 秒检查，并在 Tela 超过 `single_pass` 651 帧时自动把未声明显式策略的段切到 `windowed_long_video`（构建期自动算窗口与逐窗提示词，短片按 17j+5 网格生成后裁到目标帧）。ComfyUI 仍按真实能力使用单窗 / 同 Shot AddGuide 链 / 多 Job 拼接，不伪造跨窗自动续接。

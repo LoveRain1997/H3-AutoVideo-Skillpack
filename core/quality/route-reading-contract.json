@@ -524,9 +524,15 @@
       ]
     },
     "lookup_only": {
-      "core/quality/director-sovereignty.md": ["design"],
-      "core/quality/h3-prompt-integrity.md": ["prompts"],
-      "core/quality/review-protocol.md": ["prompts"],
+      "core/quality/director-sovereignty.md": [
+        "design"
+      ],
+      "core/quality/h3-prompt-integrity.md": [
+        "prompts"
+      ],
+      "core/quality/review-protocol.md": [
+        "prompts"
+      ],
       "skills/music-analysis/SKILL.md": [
         "design"
       ],
@@ -548,7 +554,8 @@
         "preflight"
       ],
       "REVIEW_POLICY.md": [
-        "prompts", "build",
+        "prompts",
+        "build",
         "preflight"
       ],
       "IMAGE_GEN.md": [
@@ -599,16 +606,42 @@
       "locator": "## 2. 按任务落笔",
       "common": "共通",
       "routes": {
-        "dance": ["舞蹈"],
-        "drama": ["短剧"],
-        "motion_transfer": ["迁移"],
-        "galgame": ["互动"],
-        "music": ["歌曲"],
-        "story-developer": ["故事", "短剧", "互动", "编辑与只审"],
-        "music-director": ["歌曲"],
-        "asset-art-director": ["画面", "题字与发布"],
-        "galgame-director": ["互动"],
-        "creative-orchestrator": ["题字与发布", "交付", "编辑与只审"]
+        "dance": [
+          "舞蹈"
+        ],
+        "drama": [
+          "短剧"
+        ],
+        "motion_transfer": [
+          "迁移"
+        ],
+        "galgame": [
+          "互动"
+        ],
+        "music": [
+          "歌曲"
+        ],
+        "story-developer": [
+          "故事",
+          "短剧",
+          "互动",
+          "编辑与只审"
+        ],
+        "music-director": [
+          "歌曲"
+        ],
+        "asset-art-director": [
+          "画面",
+          "题字与发布"
+        ],
+        "galgame-director": [
+          "互动"
+        ],
+        "creative-orchestrator": [
+          "题字与发布",
+          "交付",
+          "编辑与只审"
+        ]
       },
       "prompt": "画面",
       "delivery": "交付"
@@ -806,6 +839,20 @@
           "references/writing-anti-ai-slop.md"
         ],
         "purpose": "文案写作与改稿。起草时按 writing_briefs 取 §2 的业务短摘，完整模式表与案例按需阅读。"
+      },
+      "lighting_reveal": {
+        "layer": "L2",
+        "default_navigation": false,
+        "selection": "conditional",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer"
+        ],
+        "files": [
+          "references/film-directing-knowledge/LIGHTING-REVEAL.md"
+        ],
+        "purpose": "L2 条件技法：同一镜头内照明状态变化带来的视觉揭示/隐藏、亮暗变化路径、剪影可读性与反模式；仅当需要靠亮/暗场显隐服装与轮廓信息时按需检索，默认不加载，不要求每段舞蹈使用"
       }
     },
     "knowledge_sources_shared": [
@@ -1135,7 +1182,7 @@
         },
         "L2": {
           "name": "专业技法层",
-          "rule": "按镜头实际需求选择性加载：高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、视觉母题、电影构图、跨镜视觉尺度与色彩叙事、通用构图与负空间等；语义上可泛用不等于默认必读。",
+          "rule": "按镜头实际需求选择性加载：高速摄影、复杂编舞、武打攻防、特效导演、Hero 构图、情绪蒙太奇、微表情、多人调度、视觉母题、电影构图、光影揭示与剪影反差、跨镜视觉尺度与色彩叙事、通用构图与负空间等；语义上可泛用不等于默认必读。",
           "default_state": "available"
         },
         "L3": {
@@ -1175,128 +1222,461 @@
     "director_decisions": {
       "drama": {
         "design": {
-          "C02": ["work", "按故事时间定服装、伤势、身体限制及道具版本的起因、持续、解除和首次可见时刻。插叙与跨集如何继承？", "continuity_track / blocking.state_timeline"],
-          "D01": ["scene", "这场戏为什么存在：谁想得到什么、阻力是什么、场末改变了什么？", "scene.dramatic_change / beats"],
-          "D02": ["scene", "哪些内心变化用动作、停顿、声音或环境表现？哪些仍需隐藏？", "performance_events / shots"],
-          "D03": ["scene", "本场的信息差、认知变化与揭示顺序是什么，观众何时知道？", "scene.audience_state / beats"],
-          "A01": ["scene", "谁说给谁听、谁听得见、看向哪、谁做反应？留足语速、换气和句尾。", "dialogue_lines / audio_production_plan"],
-          "C01": ["scene", "人物位置、朝向、视线、道具与伤势/服装状态在关键时点如何改变并交接？", "blocking.state_timeline / handoff_in / handoff_out"],
-          "C03": ["scene", "谁支撑身体、用哪只手接触什么？交接、遮挡、离画和重新入画后谁持有道具？", "blocking.state_timeline / scene_timeline"],
-          "D04": ["scene", "对照原文区分口述与上镜的交锋、追击、因果特效。需要哪些专项技法与事件？", "knowledge_policy.select / combat_events / vfx_events"],
-          "S01": ["scene", "重要支点留在听者、同框、换视点或声音先行，各会保留什么反应与悬念？", "blocking / camera_design / cut_in_reason"],
-          "S02": ["shot", "每个 Shot 给观众什么新信息，为什么在这里切出/切入？", "shot.audience_purpose / cut_out_reason"],
-          "M01": ["scene", "哪些参考、首尾帧、动作预演或模型路线必要，哪些显式不用？", "reference-map / action_previsualization / model-plan"],
-          "S03": ["shot", "按动作与对白确定镜头入点、持续时长、出点与景别变化，在哪里留白？", "shots / timeline"],
-          "S04": ["shot", "镜头如何映射到独立 Job 或连续窗口？用哪个实际参考接住跨段姿态、持物和空间关系？", "generation_units / jobs / runtime_refs"]
+          "C02": [
+            "work",
+            "按故事时间定服装、伤势、身体限制及道具版本的起因、持续、解除和首次可见时刻。插叙与跨集如何继承？",
+            "continuity_track / blocking.state_timeline"
+          ],
+          "D01": [
+            "scene",
+            "这场戏为什么存在：谁想得到什么、阻力是什么、场末改变了什么？",
+            "scene.dramatic_change / beats"
+          ],
+          "D02": [
+            "scene",
+            "哪些内心变化用动作、停顿、声音或环境表现？哪些仍需隐藏？",
+            "performance_events / shots"
+          ],
+          "D03": [
+            "scene",
+            "本场的信息差、认知变化与揭示顺序是什么，观众何时知道？",
+            "scene.audience_state / beats"
+          ],
+          "A01": [
+            "scene",
+            "谁说给谁听、谁听得见、看向哪、谁做反应？留足语速、换气和句尾。",
+            "dialogue_lines / audio_production_plan"
+          ],
+          "C01": [
+            "scene",
+            "人物位置、朝向、视线、道具与伤势/服装状态在关键时点如何改变并交接？",
+            "blocking.state_timeline / handoff_in / handoff_out"
+          ],
+          "C03": [
+            "scene",
+            "谁支撑身体、用哪只手接触什么？交接、遮挡、离画和重新入画后谁持有道具？",
+            "blocking.state_timeline / scene_timeline"
+          ],
+          "D04": [
+            "scene",
+            "对照原文区分口述与上镜的交锋、追击、因果特效。需要哪些专项技法与事件？",
+            "knowledge_policy.select / combat_events / vfx_events"
+          ],
+          "S01": [
+            "scene",
+            "重要支点留在听者、同框、换视点或声音先行，各会保留什么反应与悬念？",
+            "blocking / camera_design / cut_in_reason"
+          ],
+          "S02": [
+            "shot",
+            "每个 Shot 给观众什么新信息，为什么在这里切出/切入？",
+            "shot.audience_purpose / cut_out_reason"
+          ],
+          "M01": [
+            "scene",
+            "哪些参考、首尾帧、动作预演或模型路线必要，哪些显式不用？",
+            "reference-map / action_previsualization / model-plan"
+          ],
+          "S03": [
+            "shot",
+            "按动作与对白确定镜头入点、持续时长、出点与景别变化，在哪里留白？",
+            "shots / timeline"
+          ],
+          "S04": [
+            "shot",
+            "镜头如何映射到独立 Job 或连续窗口？用哪个实际参考接住跨段姿态、持物和空间关系？",
+            "generation_units / jobs / runtime_refs"
+          ]
         }
       },
       "dance": {
         "design": {
-          "G01": ["work", "本支舞蹈/MV 的能量曲线、段落功能与镜头气质是什么？", "director_intent / art-direction"],
-          "D01": ["segment", "音乐和角色需要何种舞句、停顿、重复或变化？", "art-direction / segment plan"],
-          "C01": ["segment", "动作重心和接触如何衔接？哪些拍点给动作，哪些留给剪辑或有意错开？", "music analysis / timing plan"],
-          "S01": ["segment", "固定、跟随、切镜或长镜头如何配合表演与乐句？", "shot / camera plan"],
-          "M01": ["segment", "人物身份、服装、鞋履与场景变化是否重新确认了参考权责？", "reference-map / manifest"],
-          "M02": ["segment", "哪些关键帧、剧情段或预演必要，哪些可以留到成片剪辑？", "keyframe_shots / previsualization"],
-          "A01": ["work", "音乐结构、歌词段落与人声/伴奏取舍是否已经决定？", "music plan / audio plan"],
-          "S03": ["shot", "按乐句和身体动力安排镜头时长，何时跨拍保留动作、何时切到新视点？", "shots / timeline"],
-          "S04": ["shot", "镜头如何映射到独立 Job 或连续窗口？跨段如何用实际参考接住重心与动作相位？", "generation_units / jobs / runtime_refs"]
+          "G01": [
+            "work",
+            "本支舞蹈/MV 的能量曲线、段落功能与镜头气质是什么？",
+            "director_intent / art-direction"
+          ],
+          "D01": [
+            "segment",
+            "音乐和角色需要何种舞句、停顿、重复或变化？",
+            "art-direction / segment plan"
+          ],
+          "C01": [
+            "segment",
+            "动作重心和接触如何衔接？哪些拍点给动作，哪些留给剪辑或有意错开？",
+            "music analysis / timing plan"
+          ],
+          "S01": [
+            "segment",
+            "固定、跟随、切镜或长镜头如何配合表演与乐句？",
+            "shot / camera plan"
+          ],
+          "M01": [
+            "segment",
+            "人物身份、服装、鞋履与场景变化是否重新确认了参考权责？",
+            "reference-map / manifest"
+          ],
+          "M02": [
+            "segment",
+            "哪些关键帧、剧情段或预演必要，哪些可以留到成片剪辑？",
+            "keyframe_shots / previsualization"
+          ],
+          "A01": [
+            "work",
+            "音乐结构、歌词段落与人声/伴奏取舍是否已经决定？",
+            "music plan / audio plan"
+          ],
+          "S03": [
+            "shot",
+            "按乐句和身体动力安排镜头时长，何时跨拍保留动作、何时切到新视点？",
+            "shots / timeline"
+          ],
+          "S04": [
+            "shot",
+            "镜头如何映射到独立 Job 或连续窗口？跨段如何用实际参考接住重心与动作相位？",
+            "generation_units / jobs / runtime_refs"
+          ]
         }
       },
       "motion_transfer": {
         "design": {
-          "G01": ["work", "源视频的哪些事实、节奏与动作必须继承，哪些不再继承？", "transfer-plan / source evidence"],
-          "D01": ["segment", "翻拍取舍是什么：动作迁移程度、镜头保留、服装背景重绘各到哪？", "transfer-plan / motion-sequence"],
-          "C01": ["segment", "关键动作接触点、转体与节拍切点如何分段，哪里必须保真？", "motion-sequence / segment plan"],
-          "M01": ["segment", "目标人物身份、脸部、鞋履与服装的参考权责如何锁定？", "reference-map / manifest"],
-          "M02": ["segment", "参考图是否只承担被授权的维度，避免把源片里的脸或服装带入成片？", "reference-map / prompt"],
-          "S01": ["segment", "哪些镜头保留源构图/运镜，哪些必须重设计，为什么？", "transfer-plan / shot plan"],
-          "E01": ["work", "源片时长、切点与生成窗口如何对应，是否需要变速/裁切/拼接？", "segment plan / execution policy"],
-          "M03": ["segment", "源背景保留还是重绘？源脸、服装或环境冲突时应限制哪项输入？", "transfer-plan / reference-map"]
+          "G01": [
+            "work",
+            "源视频的哪些事实、节奏与动作必须继承，哪些不再继承？",
+            "transfer-plan / source evidence"
+          ],
+          "D01": [
+            "segment",
+            "翻拍取舍是什么：动作迁移程度、镜头保留、服装背景重绘各到哪？",
+            "transfer-plan / motion-sequence"
+          ],
+          "C01": [
+            "segment",
+            "关键动作接触点、转体与节拍切点如何分段，哪里必须保真？",
+            "motion-sequence / segment plan"
+          ],
+          "M01": [
+            "segment",
+            "目标人物身份、脸部、鞋履与服装的参考权责如何锁定？",
+            "reference-map / manifest"
+          ],
+          "M02": [
+            "segment",
+            "参考图是否只承担被授权的维度，避免把源片里的脸或服装带入成片？",
+            "reference-map / prompt"
+          ],
+          "S01": [
+            "segment",
+            "哪些镜头保留源构图/运镜，哪些必须重设计，为什么？",
+            "transfer-plan / shot plan"
+          ],
+          "E01": [
+            "work",
+            "源片时长、切点与生成窗口如何对应，是否需要变速/裁切/拼接？",
+            "segment plan / execution policy"
+          ],
+          "M03": [
+            "segment",
+            "源背景保留还是重绘？源脸、服装或环境冲突时应限制哪项输入？",
+            "transfer-plan / reference-map"
+          ]
         }
       },
       "galgame": {
         "design": {
-          "G01": ["work", "作品的交互目标、分支结构与玩家选择后果是什么？", "story-master / galgame"],
-          "D01": ["scene", "每个分支节点为何存在，选择改变了什么信息或关系？", "story-master"],
-          "C01": ["scene", "立绘、场景、UI 与角色状态如何随分支变化？", "assets / scene state"],
-          "S01": ["scene", "镜头/构图如何服务文字阅读与玩家视点，什么时候留白？", "scene layout"],
-          "A01": ["scene", "对白、音效与音乐如何配合分支节奏？", "audio plan"],
-          "M01": ["scene", "哪些资产与声音可复用，哪些需要新建？", "asset plan"]
+          "G01": [
+            "work",
+            "作品的交互目标、分支结构与玩家选择后果是什么？",
+            "story-master / galgame"
+          ],
+          "D01": [
+            "scene",
+            "每个分支节点为何存在，选择改变了什么信息或关系？",
+            "story-master"
+          ],
+          "C01": [
+            "scene",
+            "立绘、场景、UI 与角色状态如何随分支变化？",
+            "assets / scene state"
+          ],
+          "S01": [
+            "scene",
+            "镜头/构图如何服务文字阅读与玩家视点，什么时候留白？",
+            "scene layout"
+          ],
+          "A01": [
+            "scene",
+            "对白、音效与音乐如何配合分支节奏？",
+            "audio plan"
+          ],
+          "M01": [
+            "scene",
+            "哪些资产与声音可复用，哪些需要新建？",
+            "asset plan"
+          ]
         },
         "prompts": {
-          "E01": ["scene", "当前分支可见的人物、表情、场景和资产版本与图像描述一致吗？", "visual_asset_plan / image_prompts"]
+          "E01": [
+            "scene",
+            "当前分支可见的人物、表情、场景和资产版本与图像描述一致吗？",
+            "visual_asset_plan / image_prompts"
+          ]
         },
         "build": {
-          "E02": ["scene", "节点、选项、状态变化与可用资产如何对应？", "story-master / galgame.json"]
+          "E02": [
+            "scene",
+            "节点、选项、状态变化与可用资产如何对应？",
+            "story-master / galgame.json"
+          ]
         },
         "final": {
-          "E03": ["work", "实际分支、结局、文字和音画是否可用？", "galgame.json"]
+          "E03": [
+            "work",
+            "实际分支、结局、文字和音画是否可用？",
+            "galgame.json"
+          ]
         }
       },
       "video": {
         "intake": {
-          "G01": ["project", "这次交付到哪里、给谁看、观众应获得什么？", "creative_context"],
-          "G02": ["project", "哪些是用户硬约束，哪些交给导演决定？", "creative_context.constraints / creative_freedom"],
-          "G03": ["project", "哪条路线与交付形态最合适，为什么不是别的路线？", "project.json / route"]
+          "G01": [
+            "project",
+            "这次交付到哪里、给谁看、观众应获得什么？",
+            "creative_context"
+          ],
+          "G02": [
+            "project",
+            "哪些是用户硬约束，哪些交给导演决定？",
+            "creative_context.constraints / creative_freedom"
+          ],
+          "G03": [
+            "project",
+            "哪条路线与交付形态最合适，为什么不是别的路线？",
+            "project.json / route"
+          ]
         },
         "design": {
-          "G01": ["work", "本片/本阶段的导演命题、艺术方向与节奏策略是什么？", "director_intent / style_brief"],
-          "G02": ["project", "交付范围、原作保留项、可改内容及预演授权有哪些？", "creative_context / delivery_scope"],
-          "G06": ["project", "已锁引擎、画幅、显存和素材允许哪种模型与 LoRA 组合？哪些需求须先试验？", "project.json / model-plan"],
-          "G07": ["project", "对白、音乐、环境和音效各取自哪里？先定声音身份与同步方式。", "voice_profiles / audio_production_plan"],
-          "G08": ["work", "哪些画面先预演？区分仅供查看、身份或环境参考和实际首尾帧。", "previsualization / reference-map"],
-          "G04": ["work", "观众先知道什么、何时知道、最后拿走什么？", "director_intent / scene.audience_state"],
-          "G05": ["work", "哪些叙事或音乐变化决定分场、分段边界？", "scenes / segments"]
+          "G01": [
+            "work",
+            "本片/本阶段的导演命题、艺术方向与节奏策略是什么？",
+            "director_intent / style_brief"
+          ],
+          "G02": [
+            "project",
+            "交付范围、原作保留项、可改内容及预演授权有哪些？",
+            "creative_context / delivery_scope"
+          ],
+          "G06": [
+            "project",
+            "已锁引擎、画幅、显存和素材允许哪种模型与 LoRA 组合？哪些需求须先试验？",
+            "project.json / model-plan"
+          ],
+          "G07": [
+            "project",
+            "对白、音乐、环境和音效各取自哪里？先定声音身份与同步方式。",
+            "voice_profiles / audio_production_plan"
+          ],
+          "G08": [
+            "work",
+            "哪些画面先预演？区分仅供查看、身份或环境参考和实际首尾帧。",
+            "previsualization / reference-map"
+          ],
+          "G04": [
+            "work",
+            "观众先知道什么、何时知道、最后拿走什么？",
+            "director_intent / scene.audience_state"
+          ],
+          "G05": [
+            "work",
+            "哪些叙事或音乐变化决定分场、分段边界？",
+            "scenes / segments"
+          ]
         },
         "prompts": {
-          "E01": ["job", "本 Job 的每个 Shot 是否按母稿覆盖完整，没有越过母稿的切镜？", "prompt / shot_windows"],
-          "E02": ["job", "按时间码落实可见动作、视线、接触、状态变化与声音，内心活动如何让观众感知？", "prompt / timeline"],
-          "E03": ["job", "按实际槽号分配身份、服装、场景和动作。同一人的多个时刻如何保持单一主体？", "prompt / reference-map"],
-          "E04": ["job", "连续处用哪个实际输入接住姿势、道具和台词？本段从哪一步继续？", "handoff_in / handoff_out"],
-          "E05": ["job", "正文里有没有母稿未写却自行加出的动作、道具、声音或关系变化？", "先回母稿决策再编译"],
-          "E06": ["job", "正文是否只含当前 Job 的有效信息，没有复制整份母稿或无关镜头？", "prompt 长度与边界"]
+          "E01": [
+            "job",
+            "本 Job 的每个 Shot 是否按母稿覆盖完整，没有越过母稿的切镜？",
+            "prompt / shot_windows"
+          ],
+          "E02": [
+            "job",
+            "按时间码落实可见动作、视线、接触、状态变化与声音，内心活动如何让观众感知？",
+            "prompt / timeline"
+          ],
+          "E03": [
+            "job",
+            "按实际槽号分配身份、服装、场景和动作。同一人的多个时刻如何保持单一主体？",
+            "prompt / reference-map"
+          ],
+          "E04": [
+            "job",
+            "连续处用哪个实际输入接住姿势、道具和台词？本段从哪一步继续？",
+            "handoff_in / handoff_out"
+          ],
+          "E05": [
+            "job",
+            "正文里有没有母稿未写却自行加出的动作、道具、声音或关系变化？",
+            "先回母稿决策再编译"
+          ],
+          "E06": [
+            "job",
+            "正文是否只含当前 Job 的有效信息，没有复制整份母稿或无关镜头？",
+            "prompt 长度与边界"
+          ]
         },
         "capability": {
-          "M01": ["job", "当前 Job 的模型/工作流路线是什么，为什么它适配本次生成？", "task/capability-requests.json"],
-          "M02": ["job", "按设计确认必要的 LoRA、权重和兼容性，有变化时更新受影响配置。", "model-plan / build-config"],
-          "M03": ["job", "参考图槽位、主权威与辅助参考如何分配，是否过多或权责冲突？", "reference-map / build-config"],
-          "M04": ["job", "首尾帧、动作参考、分镜线稿或动作宫格是否必要，不用的依据是什么？", "reference-map / keyframe_shots"],
-          "A01": ["job", "声音路线、发声身份、口型同步与跨 Job 续接是否已经决定？", "audio_production_plan / voice_profiles"],
-          "E07": ["job", "哪些能力或素材未决会阻断生成，需要先补证或向用户确认？", "capability-decisions / issues"]
+          "M01": [
+            "job",
+            "当前 Job 的模型/工作流路线是什么，为什么它适配本次生成？",
+            "task/capability-requests.json"
+          ],
+          "M02": [
+            "job",
+            "按设计确认必要的 LoRA、权重和兼容性，有变化时更新受影响配置。",
+            "model-plan / build-config"
+          ],
+          "M03": [
+            "job",
+            "参考图槽位、主权威与辅助参考如何分配，是否过多或权责冲突？",
+            "reference-map / build-config"
+          ],
+          "M04": [
+            "job",
+            "首尾帧、动作参考、分镜线稿或动作宫格是否必要，不用的依据是什么？",
+            "reference-map / keyframe_shots"
+          ],
+          "A01": [
+            "job",
+            "声音路线、发声身份、口型同步与跨 Job 续接是否已经决定？",
+            "audio_production_plan / voice_profiles"
+          ],
+          "E07": [
+            "job",
+            "哪些能力或素材未决会阻断生成，需要先补证或向用户确认？",
+            "capability-decisions / issues"
+          ]
         },
         "build": {
-          "M01": ["job", "模型/引擎工作流路线是否与导演设计的镜头复杂度匹配？", "build-config / workflow"],
-          "M02": ["job", "实际加载的 LoRA 与选定版本、强度和开关一致吗？", "build-config"],
-          "M03": ["job", "参考图槽位是否够用且权责清楚，空槽不会被误注入？", "workflow inputs / reference-map"],
-          "M04": ["job", "首尾帧、动作参考或分镜参考是否需要接入，是否尊重母稿的连续性方式？", "continuity_anchor / keyframe_shots"],
-          "M05": ["job", "画幅、清晰度、显存与参考图分辨率是否满足要求且不牺牲身份细节？", "build-config / model-plan"],
-          "A01": ["job", "音频/口型绑定与参考声音槽位是否已决定，不会静默落入不合适的路线？", "audio_production_plan / build-config"],
-          "E01": ["job", "生成窗口、时长与母稿切点是否一致，是否需要窗口化/拼接/裁切？", "execution-policy / target_seconds"]
+          "M01": [
+            "job",
+            "模型/引擎工作流路线是否与导演设计的镜头复杂度匹配？",
+            "build-config / workflow"
+          ],
+          "M02": [
+            "job",
+            "实际加载的 LoRA 与选定版本、强度和开关一致吗？",
+            "build-config"
+          ],
+          "M03": [
+            "job",
+            "参考图槽位是否够用且权责清楚，空槽不会被误注入？",
+            "workflow inputs / reference-map"
+          ],
+          "M04": [
+            "job",
+            "首尾帧、动作参考或分镜参考是否需要接入，是否尊重母稿的连续性方式？",
+            "continuity_anchor / keyframe_shots"
+          ],
+          "M05": [
+            "job",
+            "画幅、清晰度、显存与参考图分辨率是否满足要求且不牺牲身份细节？",
+            "build-config / model-plan"
+          ],
+          "A01": [
+            "job",
+            "音频/口型绑定与参考声音槽位是否已决定，不会静默落入不合适的路线？",
+            "audio_production_plan / build-config"
+          ],
+          "E01": [
+            "job",
+            "生成窗口、时长与母稿切点是否一致，是否需要窗口化/拼接/裁切？",
+            "execution-policy / target_seconds"
+          ]
         },
         "preflight": {
-          "E08": ["generation", "当前授权覆盖哪些 Job？哪些前序输出可接续，失败时从何处恢复？", "runtime_refs / run status"],
-          "E06": ["generation", "预检未决项、缺失素材或未授权项是否已处理，不会带病进入生成？", "run --preflight-only / issues"],
-          "G05": ["generation", "引擎、显存、时长与输出路径是否可行，是否遵守用户授权边界？", "execution-policy / run config"],
-          "A01": ["generation", "实际输入的视频/音频/参考槽位是否与母稿一致，没有空槽或占位素材？", "preflight inputs"]
+          "E08": [
+            "generation",
+            "当前授权覆盖哪些 Job？哪些前序输出可接续，失败时从何处恢复？",
+            "runtime_refs / run status"
+          ],
+          "E06": [
+            "generation",
+            "预检未决项、缺失素材或未授权项是否已处理，不会带病进入生成？",
+            "run --preflight-only / issues"
+          ],
+          "G05": [
+            "generation",
+            "引擎、显存、时长与输出路径是否可行，是否遵守用户授权边界？",
+            "execution-policy / run config"
+          ],
+          "A01": [
+            "generation",
+            "实际输入的视频/音频/参考槽位是否与母稿一致，没有空槽或占位素材？",
+            "preflight inputs"
+          ]
         },
         "final": {
-          "G04": ["work", "成片是否兑现导演命题、观众认知与节奏策略，而不只是文件齐全？", "film-review / final report"],
-          "E06": ["work", "逐集/逐段验收是否看实际视频、听对白并核对连续性？", "film-review receipt"],
-          "M06": ["work", "已知风险、未验证项与用户必须知道的选择是否如实记录？", "delivery notes / receipt"]
+          "G04": [
+            "work",
+            "成片是否兑现导演命题、观众认知与节奏策略，而不只是文件齐全？",
+            "film-review / final report"
+          ],
+          "E06": [
+            "work",
+            "逐集/逐段验收是否看实际视频、听对白并核对连续性？",
+            "film-review receipt"
+          ],
+          "M06": [
+            "work",
+            "已知风险、未验证项与用户必须知道的选择是否如实记录？",
+            "delivery notes / receipt"
+          ]
         }
       }
     },
     "drama_direction": {
-      "L1.drama_directing": {"file": "short-drama-directing.md", "locator": "## 场面试演与取舍"},
-      "L1.performance_directing": {"file": "ACTING.md", "locator": "## 1. 核心命题"},
-      "L1.space_blocking": {"file": "BLOCKING.md", "locator": "## 1. 五条原则"},
-      "L1.camera_directing": {"file": "CAMERA-EDIT-SOUND.md", "locator": "## 1. 摄影：只改有动机的维度"},
-      "L2.combat_melee": {"file": "COMBAT-CHOREOGRAPHY.md", "design": "## 2. 完整攻防链（六阶段）", "locator": "## 8. 写前自检", "track": "combat_events", "requirement": "require_onscreen_combat"},
-      "L2.vfx_directing": {"file": "VFX-DIRECTING.md", "design": "## 1. 第一条规则：特效必须有因果", "locator": "## 8. 写前自检", "track": "vfx_events", "requirement": "require_causal_vfx"},
-      "L2.visual_motif": {"file": "VISUAL-NARRATIVE.md", "locator": "## 2. 母题与单镜/跨镜的分工"},
-      "L2.cinematic_composition": {"file": "COMPOSITION.md", "locator": "## 1. 先定视觉中心，再定平衡"},
-      "L2.multi_actor_blocking": {"file": "BLOCKING.md", "locator": "## 4. 遮挡与画面层"}
+      "L1.drama_directing": {
+        "file": "short-drama-directing.md",
+        "locator": "## 场面试演与取舍"
+      },
+      "L1.performance_directing": {
+        "file": "ACTING.md",
+        "locator": "## 1. 核心命题"
+      },
+      "L1.space_blocking": {
+        "file": "BLOCKING.md",
+        "locator": "## 1. 五条原则"
+      },
+      "L1.camera_directing": {
+        "file": "CAMERA-EDIT-SOUND.md",
+        "locator": "## 1. 摄影：只改有动机的维度"
+      },
+      "L2.combat_melee": {
+        "file": "COMBAT-CHOREOGRAPHY.md",
+        "design": "## 2. 完整攻防链（六阶段）",
+        "locator": "## 8. 写前自检",
+        "track": "combat_events",
+        "requirement": "require_onscreen_combat"
+      },
+      "L2.vfx_directing": {
+        "file": "VFX-DIRECTING.md",
+        "design": "## 1. 第一条规则：特效必须有因果",
+        "locator": "## 8. 写前自检",
+        "track": "vfx_events",
+        "requirement": "require_causal_vfx"
+      },
+      "L2.visual_motif": {
+        "file": "VISUAL-NARRATIVE.md",
+        "locator": "## 2. 母题与单镜/跨镜的分工"
+      },
+      "L2.cinematic_composition": {
+        "file": "COMPOSITION.md",
+        "locator": "## 1. 先定视觉中心，再定平衡"
+      },
+      "L2.multi_actor_blocking": {
+        "file": "BLOCKING.md",
+        "locator": "## 4. 遮挡与画面层"
+      }
     },
     "knowledge_entries": {
       "L1.directing_judgment": {
@@ -2375,6 +2755,34 @@
         "exclude_when": [
           "L3 默认隔离；未在 knowledge_policy.select 中声明",
           "不得照搬初始姿势与场景"
+        ],
+        "requires": []
+      },
+      "L2.lighting_reveal": {
+        "layer": "L2",
+        "title": "光影揭示与剪影反差",
+        "capability": "照明状态变化带来的视觉揭示/隐藏：术语边界、亮暗变化路径、剪影可读性、H3提示词落点与反模式",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
+            "locator": "## 1. 核心机制"
+          }
+        ],
+        "load_when": [
+          "用户明确提到光影揭示、剪影反差、开灯关灯显隐或 Light Reveal / Silhouette Contrast",
+          "镜头设计需要靠同一镜头内的照明状态变化来展示或隐藏服装细节、轮廓与姿态"
+        ],
+        "exclude_when": [
+          "普通日常舞蹈且无照明叙事需求",
+          "用户明确要求全程看清服装，或明确不要暗场、不要频闪、不要特效",
+          "没有可成立的实景逆光/背景亮源，或剪影会破坏角色识别且无补偿手段"
         ],
         "requires": []
       }

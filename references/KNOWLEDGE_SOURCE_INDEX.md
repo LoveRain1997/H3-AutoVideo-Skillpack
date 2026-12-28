@@ -209,6 +209,15 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 
 **License boundary:** 源仓库根为 MIT `LICENSE`，但 `VERSION` 与部分文件末尾另有“未经授权禁止复制、传播或二次分发”的声明。两种声明如何适用尚未由源方书面澄清；在澄清前，本包只保留术语名、短概念指向与来源链接，不复制整章、整表或大段原文。若未来引入大段原文，必须单独确认授权并在文件头保留完整版权与许可声明。
 
+## Film directing judgment layer — lighting reveal supplement
+
+**Source:** 用户提供的“光影揭示与剪影反差”导演视觉语言知识（2026-12-28；含用户对参考片段的亮场/暗场信息对比分析、术语体系与反误教边界）。
+
+**Local file:**
+- `references/film-directing-knowledge/LIGHTING-REVEAL.md` — L2（`L2.lighting_reveal`）：视觉揭示/视觉隐藏机制、曝光与逆光剪影术语边界、亮暗变化路径（显影式/隐形式/呼吸式/跨段承接）、彩色逆光/频闪/透光材质/体积光扩展、剪影可读性、H3 提示词落点与反模式；普通日常舞蹈或用户不要暗场时排除。
+
+**Role:** 判断层，只写进现有 `art-direction` / `dance-composition` / `storyboard` 与 H3 提示词，不新增 Schema、Gate、JSON 或固定灯光模板；明确同一人物/同一服装/同一姿态连续，暗场是照明信息削减，不是换装、脱衣或透明衣料。
+
 ## Film directing judgment layer — action / VFX supplement
 
 **Source:** 用户提供的武打/特效/特摄参考提示词与实战复盘（水墨武侠 8 段、重型机甲特摄 8 段、魔导战斗 12 条避坑）。

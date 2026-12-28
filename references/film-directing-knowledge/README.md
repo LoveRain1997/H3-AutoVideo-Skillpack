@@ -29,6 +29,7 @@
 | L1 | `ACTING.md` | 表演与情绪导演：目标、障碍、动作、调整、潜文本 | 有角色表演/情绪转折时 |
 | L1 | `CAMERA-EDIT-SOUND.md` | 镜头家族、光线、视觉分句、切点、声音桥 | 设计机位/剪辑/声音时；交叉剪辑细分见 `L2.emotional_montage`，构图细分见 `L2.cinematic_composition`，前后景/负空间见 `L2.front_mid_back_negative_space` |
 | L2 | `COMPOSITION.md` | 电影级构图：视觉中心与层级、非对称平衡、多层框景、尺度反差、叙事负空间、动态几何、不完整对称、光影构图 | `L2.cinematic_composition`（及 `L2.front_mid_back_negative_space`）：摄影设计需要决定画面为什么这样取景时；不强制每镜使用多种手法 |
+| L2 | `LIGHTING-REVEAL.md` | 光影揭示与剪影反差：照明状态变化带来的视觉揭示/隐藏、术语边界、亮暗变化路径、剪影可读性与反模式 | `L2.lighting_reveal`：需要靠亮/暗场变化显隐服装细节或轮廓姿态时按需调用；普通日常舞蹈、无叙事理由频闪、用户要求全程看清服装时排除 |
 | L2 | `VISUAL-NARRATIVE.md` | 视觉母题（建立→变奏→回收）、跨镜头视觉尺度控制、跨镜头色彩叙事 | `L2.visual_motif` / `L2.visual_scale_progression` / `L2.color_narrative`：需要全片母题、视觉高潮尺度或色彩推进时；不强制每镜、不设固定数量 |
 | L1 | `DANCE-SPACE.md` | 舞句空间谱、进入离开区域、搭档与镜头关系；§9 动量继承/速度反差 | 舞蹈/动作迁移路线；§9 仅在 `L2.explosive_momentum` 被选择时作为技法加载 |
 | L1 | `ASSET-STATES.md` | 身份/稳定状态/运行时状态/世界资产四层与参考帧继承 | 涉及资产状态/换装/连续镜头时 |
@@ -67,7 +68,7 @@
 | P1 风格基准 | 类型合同、视点、封闭/开放形式、摄影机家族 | 视觉语法、镜头与身体关系、声音策略 | `DIRECTING.md` + `CAMERA-EDIT-SOUND.md`；需要构图/母题/色彩叙事时按需 `COMPOSITION.md` / `VISUAL-NARRATIVE.md` |
 | P2 人物与资产 | 身份、服装状态、表演状态、道具、声音 | 舞者身份、服装状态、身体能力 | `ASSET-STATES.md` + 现有 `reference-mapper` |
 | P3 空间调度 | 场景基线、关系线、位置、支撑、遮挡、路径 | 舞者空间变化、支撑、搭档关系、镜头协同 | `BLOCKING.md`（短剧）/ `DANCE-SPACE.md`（舞蹈） |
-| P4 分镜与表演 | 观看目的、表演拍、可见信息、焦点、剪辑理由；可选开场英雄特写与 `still_design` 三层画面意图；武打/特效/特摄场次写攻防链与特效事件 | 舞句、动作路径、镜头揭示、段间交接；可选开场英雄特写与 `still_design` | `ACTING.md` + `CAMERA-EDIT-SOUND.md` + `COMPOSITION.md` + `VISUAL-NARRATIVE.md` + `OPENING-HERO-KEYFRAME.md` + 按需 `COMBAT-CHOREOGRAPHY.md` / `VFX-DIRECTING.md` |
+| P4 分镜与表演 | 观看目的、表演拍、可见信息、焦点、剪辑理由；可选开场英雄特写与 `still_design` 三层画面意图；武打/特效/特摄场次写攻防链与特效事件 | 舞句、动作路径、镜头揭示、段间交接；可选开场英雄特写与 `still_design` | `ACTING.md` + `CAMERA-EDIT-SOUND.md` + `COMPOSITION.md` + `VISUAL-NARRATIVE.md` + `OPENING-HERO-KEYFRAME.md` + 按需 `LIGHTING-REVEAL.md` / `COMBAT-CHOREOGRAPHY.md` / `VFX-DIRECTING.md` |
 | P5 提示词 | 编译进 Ref2VA 六段式 | 编译进现有舞蹈提示词字段 | 各卡片的 H3 落点 |
 | 落笔取舍 | 设计与正文对齐 | [落笔提示](../../core/quality/prompt-self-audit.md) | 独立评审按需调用 |
 
