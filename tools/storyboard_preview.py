@@ -1481,30 +1481,30 @@ def _lineart_shot_ranges(doc):
     return ranges
 
 
-def _lineart_time_seconds(value, where):
-    """Normalize a selected keyframe time_position to shot-local seconds.
+def _lineart_time_seconds(value, where, field="time_position"):
+    """Normalize an image-annotation time to shot-local seconds.
 
     Accepted forms: non-negative finite number (seconds from Shot start) or
-    timecode ``MM:SS[.mmm]`` / ``HH:MM:SS[.mmm]``. This is an image annotation
-    time, not an H3 exact temporal control claim.
+    timecode ``MM:SS[.mmm]`` / ``HH:MM:SS[.mmm]``. This is a storyboard
+    annotation time, not an H3 exact temporal control claim.
     """
     if isinstance(value, bool):
-        raise ValueError(f"{where}.time_position must be seconds or a timecode string")
+        raise ValueError(f"{where}.{field} must be seconds or a timecode string")
     if isinstance(value, (int, float)):
         seconds = float(value)
         if not math.isfinite(seconds) or seconds < 0:
-            raise ValueError(f"{where}.time_position must be a finite non-negative number")
+            raise ValueError(f"{where}.{field} must be a finite non-negative number")
         return round(seconds, 6)
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{where}.time_position must be seconds or a timecode string")
+        raise ValueError(f"{where}.{field} must be seconds or a timecode string")
     text = value.strip()
     match = _LINEART_TIMECODE.fullmatch(text)
     if not match:
-        raise ValueError(f"{where}.time_position timecode must be MM:SS.mmm or HH:MM:SS.mmm, got {text!r}")
+        raise ValueError(f"{where}.{field} timecode must be MM:SS.mmm or HH:MM:SS.mmm, got {text!r}")
     hours, minutes, sec_text = match.groups()
     sec = float(sec_text)
     if sec >= 60 or (hours is not None and int(minutes) >= 60):
-        raise ValueError(f"{where}.time_position has out-of-range minutes/seconds: {text!r}")
+        raise ValueError(f"{where}.{field} has out-of-range minutes/seconds: {text!r}")
     seconds = (int(hours) * 3600 if hours is not None else 0) + int(minutes) * 60 + sec
     return round(seconds, 6)
 
@@ -1515,6 +1515,180 @@ def _lineart_time_phase(seconds, duration):
     if duration - seconds <= _LINEART_TIME_TOL:
         return "exit"
     return "mid"
+
+
+_LINEART_MIN_PANELS = 2
+_LINEART_WHY_MIN_LEN = 6
+_LINEART_CAMERA_MOVES = {
+    "static", "dolly_in", "dolly_out", "pan", "tilt", "tracking", "orbit", "crane", "other",
+}
+_LINEART_PANEL_REQUIRED = (
+    "shot_id", "time_start", "time_end", "shot_size", "camera_position",
+    "camera_movement", "characters", "blocking", "action", "continuity",
+)
+_LINEART_CHARACTER_REQUIRED = ("label", "position", "orientation", "action")
+_LINEART_CAMERA_REQUIRED = ("type", "direction", "path", "end_framing")
+
+
+def _lineart_shot_context(doc):
+    """Shot id -> {job, order} from the director plan itself (no preview rows)."""
+    context = {}
+    order = 0
+    if isinstance(doc.get("segments"), list):
+        for seg in doc.get("segments") or []:
+            if not isinstance(seg, dict):
+                continue
+            seg_id = str(seg.get("id") or seg.get("segment_id") or "").strip()
+            shot_ids = []
+            for shot in seg.get("shots") or []:
+                if not isinstance(shot, dict):
+                    continue
+                sid = str(shot.get("id") or shot.get("shot_id") or "").strip()
+                if sid:
+                    shot_ids.append(sid)
+                    context[sid] = {"job": None, "order": order}
+                    order += 1
+            for job in seg.get("jobs") or []:
+                if not isinstance(job, dict):
+                    continue
+                jid = str(job.get("id") or job.get("job_id") or "").strip()
+                refs = job.get("shots") or job.get("shot_refs") or []
+                for sid in refs:
+                    if isinstance(sid, str) and sid.strip() in context:
+                        context[sid.strip()]["job"] = jid
+            if seg_id:
+                for sid in shot_ids:
+                    if not context[sid].get("job"):
+                        context[sid]["job"] = seg_id
+    elif isinstance(doc.get("scenes"), list):
+        for scene in doc.get("scenes") or []:
+            if not isinstance(scene, dict):
+                continue
+            scene_id = str(scene.get("scene_id") or scene.get("id") or "").strip()
+            shot_ids = []
+            for shot in scene.get("shots") or []:
+                if not isinstance(shot, dict):
+                    continue
+                sid = str(shot.get("shot_id") or shot.get("id") or "").strip()
+                if sid:
+                    shot_ids.append(sid)
+                    context[sid] = {"job": None, "order": order}
+                    order += 1
+            for job in scene.get("jobs") or []:
+                if not isinstance(job, dict):
+                    continue
+                jid = str(job.get("job_id") or job.get("id") or "").strip()
+                refs = job.get("shot_refs") or ([job.get("shot_id")] if job.get("shot_id") else [])
+                for sid in refs:
+                    if isinstance(sid, str) and sid.strip() in context:
+                        context[sid.strip()]["job"] = jid
+            if scene_id:
+                for sid in shot_ids:
+                    if not context[sid].get("job"):
+                        context[sid]["job"] = scene_id
+    return context
+
+
+def _lineart_panels_sha(panels):
+    canonical = json.dumps(panels, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _lineart_sequence_phase(panels, duration):
+    first_start = panels[0]["time_start_seconds"]
+    if first_start <= _LINEART_TIME_TOL:
+        return "entry"
+    last = panels[-1]
+    if last["shot_id"] == panels[0]["shot_id"] and duration - last["time_end_seconds"] <= _LINEART_TIME_TOL:
+        return "exit"
+    return _lineart_time_phase(first_start, duration)
+
+
+def _lineart_fp_moment(row):
+    panels_sha = str(row.get("panels_sha256") or "")
+    why = str(row.get("why_text_insufficient") or "")
+    purpose = str(row.get("purpose") or "")
+    why_sha = hashlib.sha256(why.encode("utf-8")).hexdigest()[:12]
+    purpose_sha = hashlib.sha256(purpose.encode("utf-8")).hexdigest()[:12]
+    return (f"keyframe:{row.get('keyframe_id') or row.get('id') or ''}"
+            f"@{float(row.get('time_position_seconds') or 0.0):.3f}"
+            f"|panels:{panels_sha[:16]}|why:{why_sha}|purpose:{purpose_sha}")
+
+
+def _lineart_panel_spec(panel, where, ranges, context):
+    if not isinstance(panel, dict):
+        raise ValueError(f"{where} must be an object")
+    missing = [key for key in _LINEART_PANEL_REQUIRED if key not in panel]
+    if missing:
+        raise ValueError(f"{where} missing required fields: {', '.join(missing)}")
+    for field in ("shot_id", "shot_size", "camera_position", "blocking", "action", "continuity"):
+        if not isinstance(panel.get(field), str) or not panel[field].strip():
+            raise ValueError(f"{where}.{field} must be a non-empty string")
+    shot_id = panel["shot_id"].strip()
+    duration = ranges.get(shot_id)
+    if duration is None:
+        raise ValueError(f"{where}.shot_id {shot_id!r} has no timed range in the director plan")
+    start = _lineart_time_seconds(panel.get("time_start"), where, "time_start")
+    end = _lineart_time_seconds(panel.get("time_end"), where, "time_end")
+    if end <= start + _LINEART_TIME_TOL:
+        raise ValueError(f"{where}.time_end={end:g}s must be after time_start={start:g}s")
+    if end > duration + _LINEART_TIME_TOL:
+        raise ValueError(f"{where}.time_end={end:g}s is outside shot {shot_id!r} range 0..{duration:g}s")
+    movement = panel.get("camera_movement")
+    if not isinstance(movement, dict):
+        raise ValueError(f"{where}.camera_movement must be an object")
+    missing = [key for key in _LINEART_CAMERA_REQUIRED if key not in movement]
+    if missing:
+        raise ValueError(f"{where}.camera_movement missing required fields: {', '.join(missing)}")
+    for field in ("type", "direction", "path", "end_framing"):
+        if not isinstance(movement.get(field), str) or not movement[field].strip():
+            raise ValueError(f"{where}.camera_movement.{field} must be a non-empty string")
+    move_type = movement["type"].strip().lower()
+    if move_type not in _LINEART_CAMERA_MOVES:
+        raise ValueError(f"{where}.camera_movement.type must be one of {sorted(_LINEART_CAMERA_MOVES)}")
+    characters = panel.get("characters")
+    if not isinstance(characters, list):
+        raise ValueError(f"{where}.characters must be an array")
+    labels, char_specs = set(), []
+    for j, char in enumerate(characters):
+        cwhere = f"{where}.characters[{j}]"
+        if not isinstance(char, dict):
+            raise ValueError(f"{cwhere} must be an object")
+        missing = [key for key in _LINEART_CHARACTER_REQUIRED if key not in char]
+        if missing:
+            raise ValueError(f"{cwhere} missing required fields: {', '.join(missing)}")
+        for field in _LINEART_CHARACTER_REQUIRED:
+            if not isinstance(char.get(field), str) or not char[field].strip():
+                raise ValueError(f"{cwhere}.{field} must be a non-empty string")
+        label = char["label"].strip()
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,7}", label):
+            raise ValueError(f"{cwhere}.label must be a stable short cast label such as A, B, C")
+        if label in labels:
+            raise ValueError(f"{where}.characters duplicate label: {label}")
+        labels.add(label)
+        char_specs.append({"label": label, "position": char["position"].strip(),
+                           "orientation": char["orientation"].strip(),
+                           "action": char["action"].strip()})
+    return {
+        "shot_id": shot_id,
+        "time_start": panel["time_start"],
+        "time_end": panel["time_end"],
+        "time_start_seconds": start,
+        "time_end_seconds": end,
+        "shot_duration": duration,
+        "shot_size": panel["shot_size"].strip(),
+        "camera_position": panel["camera_position"].strip(),
+        "camera_movement": {
+            "type": move_type,
+            "direction": movement["direction"].strip(),
+            "path": movement["path"].strip(),
+            "end_framing": movement["end_framing"].strip(),
+        },
+        "characters": char_specs,
+        "blocking": panel["blocking"].strip(),
+        "action": panel["action"].strip(),
+        "continuity": panel["continuity"].strip(),
+    }
 
 
 def _director_plan_path(root, project=None):
@@ -1533,10 +1707,14 @@ def _director_plan_path(root, project=None):
 
 
 def lineart_keyframe_specs(root, project=None):
-    """Explicit director-selected keyframes that alone may request lineart.
+    """Explicit director-selected cinematic storyboard sequences that alone may request lineart.
 
-    Text-only shots and shots without a selected keyframe never imply an image.
-    Each entry must bind a concrete shot, time, subject, scene and design purpose.
+    Text-only shots and shots without a selected sequence never imply an image.
+    Each entry is a multi-panel storyboard sheet (at least two ordered panels)
+    inside one planned Job: concrete shots, shot-local panel time ranges,
+    framing, physical camera position/movement, cast positions/orientation,
+    blocking/action and panel-to-panel continuity. The entry also carries a
+    concrete purpose and why text/existing references are insufficient.
     """
     path = _director_plan_path(root, project)
     if not path.is_file():
@@ -1550,46 +1728,82 @@ def lineart_keyframe_specs(root, project=None):
     if not isinstance(raw, list):
         raise ValueError("lineart_keyframes must be an array")
     ranges = _lineart_shot_ranges(doc)
+    context = _lineart_shot_context(doc)
     specs, seen = [], set()
     for index, item in enumerate(raw):
+        where = f"lineart_keyframes[{index}]"
         if not isinstance(item, dict):
-            raise ValueError(f"lineart_keyframes[{index}] must be an object")
-        missing = [key for key in ("id", "shot_id", "time_position", "purpose", "subject", "scene")
-                   if key not in item or item.get(key) in (None, "")]
+            raise ValueError(f"{where} must be an object")
+        missing = [key for key in ("id", "shot_id", "purpose", "why_text_insufficient", "subject", "scene", "panels")
+                   if key not in item or item.get(key) in (None, "", [])]
         if missing:
-            raise ValueError(f"lineart_keyframes[{index}] missing required fields: {', '.join(missing)}")
+            raise ValueError(f"{where} missing required fields: {', '.join(missing)}")
         kid = str(item.get("id") or "").strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", kid):
-            raise ValueError(f"lineart_keyframes[{index}].id must match [A-Za-z0-9_-]{{1,48}}")
+            raise ValueError(f"{where}.id must match [A-Za-z0-9_-]{{1,48}}")
         if kid in seen:
             raise ValueError(f"duplicate lineart keyframe id: {kid}")
         seen.add(kid)
-        for field in ("shot_id", "purpose", "subject", "scene"):
+        for field in ("shot_id", "purpose", "why_text_insufficient", "subject", "scene"):
             if not isinstance(item.get(field), str) or not item[field].strip():
-                raise ValueError(f"lineart_keyframes[{index}].{field} must be a non-empty string")
+                raise ValueError(f"{where}.{field} must be a non-empty string")
         if len(item["purpose"].strip()) < 4:
-            raise ValueError(f"lineart_keyframes[{index}].purpose must state the concrete visual control "
-                             "problem this keyframe solves")
+            raise ValueError(f"{where}.purpose must state the concrete visual control "
+                             "problem this storyboard solves")
+        why = item["why_text_insufficient"].strip()
+        if len(why) < _LINEART_WHY_MIN_LEN:
+            raise ValueError(f"{where}.why_text_insufficient must explain concretely why text direction "
+                             "and existing references are insufficient")
         shot_id = item["shot_id"].strip()
-        seconds = _lineart_time_seconds(item.get("time_position"), f"lineart_keyframes[{index}]")
-        duration = ranges.get(shot_id)
-        if duration is None:
-            raise ValueError(f"lineart_keyframes[{index}].time_position cannot be validated: "
-                             f"shot {shot_id!r} has no timed range in the director plan")
-        if seconds > duration + _LINEART_TIME_TOL:
-            raise ValueError(f"lineart_keyframes[{index}].time_position={seconds:g}s is outside "
-                             f"shot {shot_id!r} range 0..{duration:g}s")
+        if shot_id not in ranges:
+            raise ValueError(f"{where}.shot_id={shot_id!r} has no timed range in the director plan")
+        panels_raw = item.get("panels")
+        if not isinstance(panels_raw, list):
+            raise ValueError(f"{where}.panels must be an array")
+        if len(panels_raw) < _LINEART_MIN_PANELS:
+            raise ValueError(f"{where}.panels must contain at least {_LINEART_MIN_PANELS} ordered panels; "
+                             "a single image is not a cinematic storyboard sequence")
+        panels = []
+        prev = None
+        for j, panel in enumerate(panels_raw):
+            spec_panel = _lineart_panel_spec(panel, f"{where}.panels[{j}]", ranges, context)
+            pshot = spec_panel["shot_id"]
+            if pshot not in context:
+                raise ValueError(f"{where}.panels[{j}].shot_id {pshot!r} is not in the director plan")
+            if context[pshot]["job"] != context[shot_id]["job"]:
+                raise ValueError(f"{where}.panels[{j}] belongs to Job {context[pshot]['job']!r}, "
+                                 f"but the storyboard anchor shot belongs to Job {context[shot_id]['job']!r}; "
+                                 "split into one storyboard sheet per Job")
+            if prev is not None:
+                if context[pshot]["order"] < context[prev["shot_id"]]["order"]:
+                    raise ValueError(f"{where}.panels[{j}] goes backwards in Shot order")
+                if pshot == prev["shot_id"] and spec_panel["time_start_seconds"] < prev["time_end_seconds"] - _LINEART_TIME_TOL:
+                    raise ValueError(f"{where}.panels[{j}] starts before the previous panel ends "
+                                     f"within shot {pshot!r}")
+                if context[pshot]["order"] == context[prev["shot_id"]]["order"] and pshot != prev["shot_id"]:
+                    raise ValueError(f"{where}.panels[{j}] order is ambiguous")
+            panels.append(spec_panel)
+            prev = spec_panel
+        if panels[0]["shot_id"] != shot_id:
+            raise ValueError(f"{where}.shot_id must equal panels[0].shot_id ({panels[0]['shot_id']!r})")
+        anchor_duration = ranges[shot_id]
+        first = panels[0]
+        panels_sha = _lineart_panels_sha(panels)
         specs.append({
             "id": kid,
             "shot_id": shot_id,
-            "time_position": item["time_position"],
-            "time_position_seconds": seconds,
-            "time_position_label": f"{seconds:.3f}",
-            "moment": _lineart_time_phase(seconds, duration),
-            "shot_duration": duration,
+            "time_position": first["time_start"],
+            "time_position_seconds": first["time_start_seconds"],
+            "time_position_label": f"{first['time_start_seconds']:.3f}",
+            "moment": _lineart_sequence_phase(panels, anchor_duration),
+            "shot_duration": anchor_duration,
             "purpose": item["purpose"].strip(),
+            "why_text_insufficient": why,
             "subject": item["subject"].strip(),
             "scene": item["scene"].strip(),
+            "panels": panels,
+            "panel_count": len(panels),
+            "panels_sha256": panels_sha,
         })
     return specs
 
@@ -1614,22 +1828,26 @@ def lineart_preview_items(root, project):
     rows = []
     for spec in lineart_keyframe_specs(root, project):
         item = planned.get(spec["shot_id"])
+        extra = {
+            "keyframe_id": spec["id"], "shot_id": spec["shot_id"],
+            "time_position": spec["time_position"],
+            "time_position_seconds": spec["time_position_seconds"],
+            "shot_duration": spec["shot_duration"],
+            "purpose": spec["purpose"], "why_text_insufficient": spec["why_text_insufficient"],
+            "subject": spec["subject"], "keyframe_scene": spec["scene"],
+            "panels": spec["panels"], "panel_count": spec["panel_count"],
+            "panels_sha256": spec["panels_sha256"],
+        }
         if item is None:
             rows.append({"job": None, "shot": None, "moment": "entry",
                          "key": f"unknown-lineart-{safe_id(spec['id'])}",
                          "base_key": f"unknown-lineart-{safe_id(spec['id'])}",
-                         "action_moment": None, "keyframe_id": spec["id"],
-                         "shot_id": spec["shot_id"], "time_position": spec["time_position"],
-                         "time_position_seconds": spec["time_position_seconds"],
-                         "shot_duration": spec["shot_duration"]})
+                         "action_moment": None, **extra})
             continue
         base = _key(item["job"], item["shot"])
         rows.append({"job": item["job"], "shot": int(item["shot"]), "moment": spec["moment"],
                      "key": f"{base}-lk-{safe_id(spec['id'])}", "base_key": base,
-                     "action_moment": None, "keyframe_id": spec["id"],
-                     "shot_id": spec["shot_id"], "time_position": spec["time_position"],
-                     "time_position_seconds": spec["time_position_seconds"],
-                     "shot_duration": spec["shot_duration"]})
+                     "action_moment": None, **extra})
     return rows
 
 
@@ -1772,11 +1990,10 @@ def _lineart_plan_rows(root, project):
             missing.append({"key": f"lineart-{kid}", "keyframe_id": kid, "shot_id": spec["shot_id"],
                             "reason": f"lineart image too small ({w}x{h})"})
             continue
-        # Lineart follows the director plan, not H3 prompt wording: plan_only=True keeps the
-        # source of truth on shot design, so text-only prompt edits do not invalidate lineart.
-        # Bind the exact selected keyframe id/time too, so moving a keyframe within the same
-        # Shot invalidates the old drawing instead of silently reusing it.
-        fp_moment = f"keyframe:{kid}@{spec['time_position_seconds']:.3f}"
+        # Bind the exact storyboard sequence too: moving, editing panels, purpose
+        # or why_text_insufficient invalidates the old drawing instead of silently
+        # reusing it.
+        fp_moment = _lineart_fp_moment(spec)
         fp = content_fingerprint(root, project, scene, int(item["shot"]), fp_moment, plan_only=True)
         base = _key(item["job"], item["shot"])
         rows.append({
@@ -1786,7 +2003,10 @@ def _lineart_plan_rows(root, project):
             "shot_id": spec["shot_id"], "time_position": spec["time_position"],
             "time_position_seconds": spec["time_position_seconds"],
             "shot_duration": spec["shot_duration"],
-            "purpose": spec["purpose"], "subject": spec["subject"], "keyframe_scene": spec["scene"],
+            "purpose": spec["purpose"], "why_text_insufficient": spec["why_text_insufficient"],
+            "subject": spec["subject"], "keyframe_scene": spec["scene"],
+            "panels": spec["panels"], "panel_count": spec["panel_count"],
+            "panels_sha256": spec["panels_sha256"],
             "image": str(Path(asset["path"]).as_posix()), "sha256": digest,
             "content_fingerprint": fp,
             "width": w, "height": h,
@@ -3343,7 +3563,12 @@ def validate_manifest(root, doc, project=None, require_review=False):
                     exp = next((r for r in expected_all if r.get("key") == key), {})
                     if exp:
                         bad = (str(item.get("keyframe_id") or "") != str(exp.get("keyframe_id") or "")
-                               or str(item.get("shot_id") or "") != str(exp.get("shot_id") or ""))
+                               or str(item.get("shot_id") or "") != str(exp.get("shot_id") or "")
+                               or str(item.get("purpose") or "") != str(exp.get("purpose") or "")
+                               or str(item.get("why_text_insufficient") or "")
+                               != str(exp.get("why_text_insufficient") or "")
+                               or str(item.get("panels_sha256") or "") != str(exp.get("panels_sha256") or "")
+                               or int(item.get("panel_count") or 0) != int(exp.get("panel_count") or 0))
                         try:
                             item_t = float(item.get("time_position_seconds"))
                             exp_t = float(exp.get("time_position_seconds"))
@@ -3356,15 +3581,13 @@ def validate_manifest(root, doc, project=None, require_review=False):
                         if bad:
                             add("E_STORYBOARD_LINEART_BINDING",
                                 f"{key}: lineart row does not match the declared lineart_keyframes entry "
-                                "(keyframe_id/shot_id/time_position/moment)")
+                                "(keyframe_id/shot_id/time_position/moment/purpose/why_text_insufficient/panels)")
                 moment = item.get("moment") or "entry"
+                fp_row = item
                 if lineart_manifest:
-                    try:
-                        t = float(item.get("time_position_seconds"))
-                    except (TypeError, ValueError):
-                        t = None
-                    moment = (f"keyframe:{item.get('keyframe_id') or ''}@{t:.3f}"
-                              if t is not None else moment)
+                    exp_row = next((r for r in expected_all if r.get("key") == key), None)
+                    fp_row = exp_row or item
+                    moment = _lineart_fp_moment(fp_row)
                 try:
                     current_fp = content_fingerprint(
                         root, project, scene, shot_no, moment,
@@ -4710,6 +4933,9 @@ def lineart_stage(root, project=None, *, execute=False, per_page=9):
                      "time_position": r.get("time_position"),
                      "time_position_seconds": r.get("time_position_seconds"),
                      "shot_duration": r.get("shot_duration"), "moment": r.get("moment"),
+                     "purpose": r.get("purpose"),
+                     "why_text_insufficient": r.get("why_text_insufficient"),
+                     "panel_count": r.get("panel_count"), "panels": r.get("panels"),
                      "asset_id": r["asset_id"], "file": r["image"], "sha256": r["sha256"],
                      "width": r.get("width"), "height": r.get("height")} for r in rows],
     }
@@ -4901,10 +5127,13 @@ def lineart_render(root, project=None, *, prompt_dir, authorized=False, engine=N
                 source = images[0]
                 imported = asset_manager.import_file(
                     root, source, kind=LINEART_ASSET_KIND, asset_id=f"LINEART-{kid}",
-                    source_info={"type": "local_whitebox_lineart", "keyframe_id": kid,
+                    source_info={"type": "local_cinematic_storyboard_lineart", "keyframe_id": kid,
                                  "shot_id": spec["shot_id"],
                                  "time_position": spec["time_position"],
                                  "time_position_seconds": spec["time_position_seconds"],
+                                 "panel_count": spec["panel_count"],
+                                 "panels_sha256": spec["panels_sha256"],
+                                 "why_text_insufficient": spec["why_text_insufficient"],
                                  "prompt_file": str(prompt_file),
                                  "engine": backend.get("implementation_id")})
                 asset = imported["asset"]
@@ -5161,9 +5390,9 @@ def main(argv=None):
     app.add_argument("--ai-image-authorization", help="用户明确要求 AI 查看这些预演图片的原话及范围")
     app.add_argument("--notes", required=True, help="What was visually checked in the pure-image grid pages")
     stage = sub.add_parser("preview", help="按显式关键帧/动作声明准备预演；无显式需求不生成图片；--execute 自动拼版、机器检查并登记（无需人工确认）")
-    lr = sub.add_parser("lineart-render", help="仅用已授权本地引擎绘制显式选中的缺失白盒关键帧；无授权或本地不可用直接停止")
+    lr = sub.add_parser("lineart-render", help="仅用已授权本地引擎绘制显式选中的缺失多格 Cinematic Storyboard 序列；无授权或本地不可用直接停止")
     lr.add_argument("--prompt-dir", default="previews/storyboard/lineart-prompts",
-                    help="Directory containing <keyframe_id>.txt whitebox prompts for selected lineart_keyframes")
+                    help="Directory containing <keyframe_id>.txt multi-panel storyboard prompts for selected lineart_keyframes")
     lr.add_argument("--authorized", action="store_true", help="用户已明确授权本次本地生图；缺少则停止且不调用引擎")
     lr.add_argument("--image-engine", default=None, help="Registered local image backend (defaults to project declaration, then qwen)")
     lr.add_argument("--base", default=None, help="Optional local backend service endpoint; remote URLs are rejected")

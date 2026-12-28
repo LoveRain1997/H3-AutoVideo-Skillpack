@@ -393,14 +393,35 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(probe["status"], "NOT_REQUIRED")
             self.assertFalse((root / "task/storyboard-preview.json").exists())
             self.assertFalse((root / "previews").exists())
-            # Only an explicit lineart_keyframes entry can request whitebox lineart.
+            # Only an explicit lineart_keyframes multi-panel storyboard can request whitebox lineart.
+            wb_panels = [{
+                "shot_id": "S01-SH01", "time_start": 0.0, "time_end": 1.4,
+                "shot_size": "medium shot", "camera_position": "physical camera at doorway left",
+                "camera_movement": {"type": "dolly_in", "direction": "toward figure",
+                                    "path": "red line forward across floor", "end_framing": "medium close framing"},
+                "characters": [{"label": "A", "position": "left foreground",
+                                "orientation": "facing doorway", "action": "enters"}],
+                "blocking": "A advances from left foreground; doorway frames right edge",
+                "action": "entry step", "continuity": "opening state",
+            }, {
+                "shot_id": "S01-SH01", "time_start": 1.5, "time_end": 3.0,
+                "shot_size": "close shot", "camera_position": "physical camera inside doorway",
+                "camera_movement": {"type": "pan", "direction": "left to right",
+                                    "path": "red arc to doorway edge", "end_framing": "close shot on A"},
+                "characters": [{"label": "A", "position": "center midground",
+                                "orientation": "turned three-quarter right", "action": "stops"}],
+                "blocking": "A stops at doorway; foreground frame occludes left edge",
+                "action": "stop in doorway", "continuity": "continues the entry path from panel 1",
+            }]
             write_json(root / "task/drama/drama-plan.json", {
                 "scenes": [{"scene_id": "S01", "shots": [{"shot_id": "S01-SH01",
                                                           "duration_estimate": {"target": 3.0}}],
                             "jobs": [{"job_id": "S01", "shot_refs": ["S01-SH01"]}]}],
                 "lineart_keyframes": [{"id": "WB01", "shot_id": "S01-SH01",
-                                       "time_position": 0.5, "purpose": "blocking study",
-                                       "subject": "neutral hero proxy", "scene": "doorway"}],
+                                       "purpose": "blocking study",
+                                       "why_text_insufficient": "doorway occlusion and blocking need a diagram",
+                                       "subject": "neutral hero proxy", "scene": "doorway",
+                                       "panels": wb_panels}],
             })
             probe = project_cli._drama_storyboard_probe(root)
             self.assertEqual(probe["status"], "ACTION_REQUIRED")
@@ -434,12 +455,34 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertTrue(sp.preview_enforced(root, "dance"))
             self.assertEqual(sp.dance_keyframe_shots(root), ["SEG01-SH01"])
             self.assertEqual(project_cli._storyboard_probe(root)["action"], "REQUIRE_STILL")
-            # Explicit lineart_keyframes is the only lineart entry point.
+            # Explicit lineart_keyframes multi-panel storyboard is the only lineart entry point.
             write_json(root / "task/storyboard.json", {
                 "segments": [{"id": "SEG01", "shots": [{"id": "SEG01-SH01", "start": 0, "end": 4.0}]}],
                 "lineart_keyframes": [{"id": "WB01", "shot_id": "SEG01-SH01",
-                                       "time_position": 0.5, "purpose": "blocking study",
-                                       "subject": "neutral dancer proxy", "scene": "hall"}],
+                                       "purpose": "blocking study",
+                                       "why_text_insufficient": "hall depth and cast blocking need a diagram",
+                                       "subject": "neutral dancer proxy", "scene": "hall",
+                                       "panels": [{
+                                           "shot_id": "SEG01-SH01", "time_start": 0.0, "time_end": 1.8,
+                                           "shot_size": "wide shot", "camera_position": "physical camera at hall back",
+                                           "camera_movement": {"type": "tracking", "direction": "left to right",
+                                                               "path": "red line along hall axis",
+                                                               "end_framing": "wide two-shot framing"},
+                                           "characters": [{"label": "A", "position": "center left",
+                                                           "orientation": "facing downstage", "action": "opens stance"}],
+                                           "blocking": "A placed center-left with hall depth visible",
+                                           "action": "opening stance", "continuity": "opening state",
+                                       }, {
+                                           "shot_id": "SEG01-SH01", "time_start": 2.0, "time_end": 4.0,
+                                           "shot_size": "medium shot", "camera_position": "physical camera right of hall",
+                                           "camera_movement": {"type": "dolly_in", "direction": "toward dancer",
+                                                               "path": "red line into center",
+                                                               "end_framing": "medium framing on A"},
+                                           "characters": [{"label": "A", "position": "center foreground",
+                                                           "orientation": "three-quarter left", "action": "steps closer"}],
+                                           "blocking": "A approaches center foreground; hall rear stays empty",
+                                           "action": "approach step", "continuity": "follows panel 1 cleanly",
+                                       }]}],
             })
             self.assertEqual(project_cli._storyboard_probe(root)["action"], "REPAIR_LINEART")
             # Drama without explicit selection is not gated either.

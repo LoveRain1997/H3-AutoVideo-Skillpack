@@ -105,7 +105,7 @@
     },
     "previsualization": {
       "type": "object",
-      "description": "可选：显式视觉预演声明；图片生成默认关闭。没有明确视觉控制目的就不生成图片。线稿只由导演在 task/storyboard.json 根级 lineart_keyframes 中逐条选定的关键帧触发，不再默认覆盖每个 Shot；真实静帧 keyframe_shots 是独立的显式 H3 参考策略；动作时刻按 action_previsualization 三态记录。没有选中关键帧时仅用文字导演设计推进，不产生图片。",
+      "description": "可选：显式视觉预演声明；图片生成默认关闭。没有明确视觉控制目的就不生成图片。多格 Cinematic Storyboard Lineart 只由导演在 task/storyboard.json 根级 lineart_keyframes 中按同一 Job 至少 2 个有序 Panel 的序列显式触发，不再默认覆盖每个 Shot；真实静帧 keyframe_shots 是独立的显式 H3 参考策略；动作时刻按 action_previsualization 三态记录；Opening Hero 真实开场独立于分镜，不自动触发线稿。没有选中关键帧时仅用文字导演设计推进，不产生图片。",
       "additionalProperties": false,
       "properties": {
         "policy": {"enum": ["keyframe_only", "none"], "description": "keyframe_only：仅对显式选中的关键帧按需产出；none 或省略：不请求视觉预演。全片分镜线稿覆盖每个计划 Shot 的旧策略已取消。"},

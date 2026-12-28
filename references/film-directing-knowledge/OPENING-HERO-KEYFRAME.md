@@ -183,3 +183,19 @@ FL2VA / I2VA / L2VA 的首帧槽不能和普通参考图、引导视频或 pins 
 - `core/quality/prompt-self-audit.md`：检查静帧、首帧、Subject、姿态和视频开场是否一致。
 
 **不新增**：独立项目类型、独立资产 registry、独立连续性系统、第二套提示词模板。
+
+## 10. 与 Cinematic Storyboard Lineart、Action Previsualization 的边界
+
+`opening_hero_keyframe` 提供**真实的特殊开场画面**；`storyboard-lineart` 的 `lineart_keyframes` 提供**复杂镜头调度的多格专业导演分镜**；`action_previsualization` 规划**复杂动作过程与状态变化**。三者概念与接线完全独立，不得互相冒充或默认叠加：
+
+| 导演要解决的问题 | 应使用机制 | 产物与 H3 接线 |
+|---|---|---|
+| 想让 H3 从一个真实、有设计感的特殊开场画面/姿势开始，并在意人物外观与成片画面 | **Opening Hero Keyframe** | 一张真实画面；显式登记 `opening_hero_keyframe`，可按实际能力走原生 `first_frame` 或普通软参考 |
+| 只靠文字/已有参考难以讲清多人站位、镜头切换、运镜路线、时间与调度 | **Cinematic Storyboard Lineart** | 中性人体代理多格分镜（`lineart_keyframes`）；默认只审阅，显式 `reference-map.json` 绑定后仅作软参考，不是首帧 |
+| 复杂动作过程的关节、重心、接触、受力与状态变化需要预演 | **Action Previsualization** | 显式 `action_previsualization` 动作时刻/动作宫格；按动作参考规则绑定 |
+| 普通动作、普通运镜、普通构图 | **H3 Direct Prompt** | 直接写导演设计与 H3 时间轴提示词，不生成任何额外图片 |
+
+- **特殊开场先判断是否需要真实画面**：如果开场必须出现真实人物外观、服装、场景与准确特殊姿势，优先复用已有合适角色/场景参考；确需专门设计真实开场图时才启用 Opening Hero。只需要 H3 从某个特殊姿势起势、且文字/已有参考足够时，直接写文字起势，不自动触发线稿。
+- **Opening Hero 不自动生成白盒分镜**：真实开场图已经是该瞬间的视觉权威，不再为同一开场瞬间生成一张白盒线稿并同时塞进 H3；白盒分镜只用于另外确实存在的复杂连续调度。反过来，白盒分镜也不能被登记为 `opening_hero_keyframe`、原生首帧、`last_frame` 或真实身份参考。
+- **已有合适参考优先复用**：已有真实开场构图/姿态参考可直接作为普通参考或文字起势依据，不为“流程完整”重复生成真实开场图或白盒图。
+- **不得无必要地重复生成**：同一视觉问题若已由真实开场图、源帧或现有参考解决，不再生成白盒分镜；若已由明确的多格分镜解决调度，也不再为同一调度重复生成真实开场图。Action Previsualization 与专业分镜在同一复杂段落中按实际控制需求分工，不能默认两套都做。

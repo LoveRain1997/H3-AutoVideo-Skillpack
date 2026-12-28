@@ -22,7 +22,7 @@ description: Identify the user's intended deliverable and select story developme
 | 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → drama-director 统一整集设计，原文事实与选角按需查 novel-to-assets |
 | 目标音乐主导，允许取舍源镜、重排节奏并原创编舞 | dance → dance-director 的 [fusion](../../core/quality/mv-directing.md#1a-先定谁的时间轴再做素材驱动的创意强化)，video-reverse 辅助取证 |
 | 参考视频反推、动作迁移、换人替换，或翻拍/重制 | motion_transfer → video-reverse：先判「动作迁移 vs 翻拍」——原动作/分镜/剪辑不改、只换人换景走 §6B 固定动作迁移模板；要改动作/表情/分镜/剪辑走逐镜翻拍提示词规范。全部源视频逐个分析、联合分析后再编译提示词 |
-| 按需白盒关键帧 | `storyboard-lineart`：图片默认关闭，只有导演在 `lineart_keyframes` 显式选中的关键帧才生成中性人体代理的影视空间/动作白盒图（不画服装/发型/鞋履/时装稿），默认 960×540；只有显式绑定到 `reference-map.json` 才作为 `camera_composition` 分镜与静态姿势软参考，普通 Shot 不生成、不自动绑定。 |
+| 按需多格专业导演分镜 | `storyboard-lineart`：图片默认关闭，只有导演在 `lineart_keyframes` 显式选中的多格序列才生成中性人体代理的 **Cinematic Storyboard Lineart**（同一 Job 至少 2 个有序 Panel，表达人物/分镜/运镜/时间/调度，默认 960×540，不画服装/发型/鞋履/时装稿或单张姿势图）；只有显式绑定到 `reference-map.json` 才作为 `camera_composition` 软参考，普通 Shot 不生成、不自动绑定、不冒充首帧或 Opening Hero。 |
 | 仅定妆/场景/道具图片或图片分析 | image_only → asset-art-director 或只分析，按交付目标停止 |
 | 视觉小说、可点击分支、互动阅读、存档 | galgame → galgame-director / runtime，独立 galgame.json 与 launcher |
 | 多领域交付、明确项目化管理 | creative_os → creative-orchestrator，使用共享 Core |
@@ -36,7 +36,7 @@ description: Identify the user's intended deliverable and select story developme
 - 真正视频执行前确定 ComfyUI 或 Tela，并保持工程引擎锁。按实际引擎、模型与 Job 需求决策，不凭自然语言直接推断某个节点、模板或模型。不因权重缺失自动切引擎。模型路线和 LoRA、采样在锁定引擎内按现有 DICI 处理；试跑和真实验收分开。
 - 建项前区分连续剧集与互不相关的独立作品。连续剧集用同一 drama 工程，创建时传 `--episodes N`，先确定共享人物造型、场景布局、道具来源和跨集知情状态。每集时长只约束交付，不预设一个生成任务。
 - 分镜预演按 `IMAGE_GEN.md` 与 `AGENT_ROUTE_GUIDE.md` 的 scope 边界执行：图片生成默认关闭，只有显式 `lineart_keyframes` / 真实关键帧 / 必需动作预演才触发本地引擎；没有显式需求时不生成图片、不要求 `task/storyboard-preview.json`，用户可随时查看，不等待人工确认。预演图不自动用于视频输入或首帧；`design_only`/`prompts` 不强制且不启动引擎。禁止宿主云端生图、远程 API、子代理绕过与本地不可用自动回退；用户许可图片预演不等于视频生成授权。
-- 按需分镜流程：默认只用导演文字设计与 H3 提示词，不生成图片。导演确需视觉锚点时，在现有计划根级 `lineart_keyframes` 登记白盒关键帧，按 `storyboard-lineart/SKILL.md` 用中性人体代理生成/登记（`LINEART-<keyframe_id>`），`preview --source lineart --execute` 只拼版选中条目并登记回执；真实画面锚点/动作预演仅在显式声明时走 `preview --source still --execute`。线稿不冒充 hero still 或关键帧；只有显式写入 `reference-map.json` 的关键帧才进入 H3，按固定写法声明 `storyboard and body-pose reference only` 只取构图、调度与单帧姿势，禁止线稿画风。
+- 按需分镜流程：默认只用导演文字设计与 H3 提示词，不生成图片。先分清四种机制：普通动作/运镜直接写提示词；真实特殊开场画面/第一帧优先复用合适参考，确需设计真实画面才走 Opening Hero/真实关键帧，不自动触发线稿；复杂镜头调度才由导演确需视觉锚点时在现有计划根级 `lineart_keyframes` 登记多格序列，按 `storyboard-lineart/SKILL.md` 用中性人体代理生成/登记（`LINEART-<keyframe_id>`，逐格含 Shot/时间/景别/机位/运镜/人物/调度/动作/承接，红色摄影机路径、蓝色人物路径、绿色目标站位、虚线遮挡/视线），`preview --source lineart --execute` 只拼版选中条目并登记回执；复杂动作过程/接触用 `action_previsualization`，真实画面锚点/动作预演仅在显式声明时走 `preview --source still --execute`。分镜不冒充 hero still、首帧或动作宫格；只有显式写入 `reference-map.json` 的分镜才进入 H3，按固定写法声明 `storyboard and body-pose reference only` 只取构图、调度与各格单帧身体状态，禁止线稿画风、分格与箭头进入成片。
 - 短剧交接前核对用户原句。按[知识使用协议](../../references/agent-knowledge-use-protocol.md)把用户明确要求拍出的交锋和因果特效归入已有 `user_requirements`，让导演首次设计即收到原文与技法。不得把导演推测记作用户要求。
 - 涉及导演设计时先读 `references/KNOWLEDGE_INDEX.md`：按实际路线加载 L1 导演判断，L2 技法按镜头需求选择，L3 风格/案例默认隔离（须项目 `knowledge_policy.select` 显式选择）；不要因为知识存在就默认全读。工作区、私人资料、真实输出与阶段合同使用根 SKILL.md 的流程。
 

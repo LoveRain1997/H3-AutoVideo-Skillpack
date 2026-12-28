@@ -1041,7 +1041,32 @@ class PlanFirstStoryboardTests(unittest.TestCase):
 
 
 class LineartStoryboardTests(unittest.TestCase):
-    """Layer 1: professional storyboard lineart is a formal preview asset, not a Qwen still."""
+    """Layer 1: explicit multi-panel cinematic storyboard lineart, never a Qwen still."""
+
+    def _panels(self, shot_id, spans):
+        rows = []
+        for i, (start, end) in enumerate(spans):
+            rows.append({
+                "shot_id": shot_id, "time_start": start, "time_end": end,
+                "shot_size": "medium shot" if i == 0 else "close shot",
+                "camera_position": f"physical camera at corridor side {i + 1}",
+                "camera_movement": {
+                    "type": "dolly_in" if i == 0 else "pan",
+                    "direction": "toward doorway" if i == 0 else "left to right",
+                    "path": "red path across floor mark" if i == 0 else "red arc toward exit",
+                    "end_framing": "doorway medium framing" if i == 0 else "exit close framing",
+                },
+                "characters": [{
+                    "label": "A",
+                    "position": "left foreground" if i == 0 else "center midground",
+                    "orientation": "facing right" if i == 0 else "turned toward camera",
+                    "action": "steps forward" if i == 0 else "turns to exit",
+                }],
+                "blocking": "A crosses from left foreground to center midground; doorway occludes right edge",
+                "action": "prepares crossing" if i == 0 else "completes crossing",
+                "continuity": "opening state of the sequence" if i == 0 else "continues A's crossing path from panel 1",
+            })
+        return rows
 
     def _root(self, root, *, selected=True):
         project = make_project(root)
@@ -1057,15 +1082,24 @@ class LineartStoryboardTests(unittest.TestCase):
         ]}
         if selected:
             plan["lineart_keyframes"] = [
-                {"id": "KF01", "shot_id": "SC01-SH01", "time_position": 0.4,
-                 "purpose": "space and blocking study", "subject": "neutral hero proxy",
-                 "scene": "corridor depth and doorway"},
-                {"id": "KF02", "shot_id": "SC01-SH02", "time_position": 1.8,
-                 "purpose": "contact pose study", "subject": "two neutral proxies",
-                 "scene": "corridor medium shot"},
-                {"id": "KF03", "shot_id": "SC01-SH03", "time_position": 0.2,
-                 "purpose": "exit blocking study", "subject": "neutral hero proxy",
-                 "scene": "doorway frame"},
+                {"id": "KF01", "shot_id": "SC01-SH01",
+                 "purpose": "space and blocking study",
+                 "why_text_insufficient": "corridor depth and doorway occlusion are hard to fix in prose",
+                 "subject": "neutral hero proxy",
+                 "scene": "corridor depth and doorway",
+                 "panels": self._panels("SC01-SH01", [(0.0, 1.4), (1.5, 3.0)])},
+                {"id": "KF02", "shot_id": "SC01-SH02",
+                 "purpose": "contact pose study",
+                 "why_text_insufficient": "two-proxy contact silhouette is ambiguous in text only",
+                 "subject": "two neutral proxies",
+                 "scene": "corridor medium shot",
+                 "panels": self._panels("SC01-SH02", [(1.2, 1.8), (1.8, 2.4)])},
+                {"id": "KF03", "shot_id": "SC01-SH03",
+                 "purpose": "exit blocking study",
+                 "why_text_insufficient": "exit doorway foreground occlusion is hard to specify in prose",
+                 "subject": "neutral hero proxy",
+                 "scene": "doorway frame",
+                 "panels": self._panels("SC01-SH03", [(2.0, 2.5), (2.5, 3.0)])},
             ]
         (root / "task/drama/drama-plan.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
         assets = []
@@ -1266,45 +1300,128 @@ class LineartStoryboardTests(unittest.TestCase):
             receipt["shots"][0]["asset_id"] = "LINEART-SC01-SH02"
             self.assertIn("E_STORYBOARD_LINEART_BINDING", [i["code"] for i in sp.validate_manifest(root, receipt)])
 
-    def test_keyframe_time_position_is_shot_local_and_preserves_phase(self):
+    def test_lineart_keyframes_are_multi_panel_with_shot_local_ranges_and_necessity(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             project = self._root(root)
             plan_path = root / "task/drama/drama-plan.json"
             plan = json.loads(plan_path.read_text(encoding="utf-8"))
-            plan["lineart_keyframes"][0]["time_position"] = 0      # entry
-            plan["lineart_keyframes"][1]["time_position"] = "00:01.800"  # mid timecode
-            plan["lineart_keyframes"][2]["time_position"] = 3.0    # exit
-            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            plan["lineart_keyframes"][0]["panels"][0]["time_start"] = 0
+            plan["lineart_keyframes"][1]["panels"][0]["time_start"] = "00:01.200"
+            plan["lineart_keyframes"][2]["panels"][1]["time_end"] = 3.0
+            plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
             specs = sp.lineart_keyframe_specs(root, project)
             self.assertEqual([s["moment"] for s in specs], ["entry", "mid", "exit"])
-            self.assertEqual([s["time_position_seconds"] for s in specs], [0.0, 1.8, 3.0])
+            self.assertEqual([s["time_position_seconds"] for s in specs], [0.0, 1.2, 2.0])
             self.assertEqual([s["shot_duration"] for s in specs], [3.0, 3.0, 3.0])
+            self.assertEqual([s["panel_count"] for s in specs], [2, 2, 2])
+            self.assertEqual(specs[0]["panels"][0]["time_end_seconds"], 1.4)
+            self.assertEqual(specs[1]["panels"][0]["time_start_seconds"], 1.2)
+            self.assertTrue(all(s["why_text_insufficient"] for s in specs))
             with mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("no image model")):
                 done = sp.preview_stage(root, project, execute=True, source="lineart")
             self.assertEqual(done["action"], "READY")
             receipt = json.loads((root / sp.APPROVED_PATH).read_text(encoding="utf-8"))
             self.assertEqual([s["moment"] for s in receipt["shots"]], ["entry", "mid", "exit"])
-            self.assertEqual([s["time_position_seconds"] for s in receipt["shots"]], [0.0, 1.8, 3.0])
+            self.assertEqual([s["time_position_seconds"] for s in receipt["shots"]], [0.0, 1.2, 2.0])
+            self.assertEqual([s["panel_count"] for s in receipt["shots"]], [2, 2, 2])
+            self.assertEqual([len(s["panels"]) for s in receipt["shots"]], [2, 2, 2])
             self.assertEqual(sp.approved_errors(root), [])
 
-            plan["lineart_keyframes"][1]["time_position"] = 3.5
-            plan_path.write_text(json.dumps(plan), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "outside shot"):
-                sp.lineart_keyframe_specs(root, project)
-            plan["lineart_keyframes"][1]["time_position"] = 1.8
-            plan["lineart_keyframes"][0]["purpose"] = "好"
-            plan_path.write_text(json.dumps(plan), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "concrete visual control"):
-                sp.lineart_keyframe_specs(root, project)
+            def expect_error(mutator, pattern):
+                import copy
+                bad = copy.deepcopy(plan)
+                mutator(bad)
+                plan_path.write_text(json.dumps(bad, ensure_ascii=False), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, pattern):
+                    sp.lineart_keyframe_specs(root, project)
 
-            # A moved keyframe time is rejected against the old receipt and invalidates it.
-            plan["lineart_keyframes"][0]["purpose"] = "space and blocking study"
-            plan["lineart_keyframes"][0]["time_position"] = 0.5
-            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            expect_error(lambda p: p["lineart_keyframes"][1]["panels"][0].__setitem__("time_end", 3.5),
+                         "outside shot")
+            expect_error(lambda p: p["lineart_keyframes"][0].__setitem__(
+                "panels", p["lineart_keyframes"][0]["panels"][:1]), "at least 2")
+            expect_error(lambda p: p["lineart_keyframes"][0].pop("why_text_insufficient"),
+                         "why_text_insufficient")
+            expect_error(lambda p: p["lineart_keyframes"][0].__setitem__("why_text_insufficient", "太短"),
+                         "why_text_insufficient")
+            expect_error(lambda p: p["lineart_keyframes"][0].__setitem__("purpose", "好"),
+                         "concrete visual control")
+            expect_error(lambda p: p["lineart_keyframes"][0]["panels"][1].__setitem__("time_start", 1.0),
+                         "starts before the previous panel ends")
+            expect_error(lambda p: p["lineart_keyframes"][0]["panels"][1].__setitem__(
+                "camera_movement", {"type": "zoom", "direction": "in", "path": "p", "end_framing": "f"}),
+                "camera_movement.type")
+            expect_error(lambda p: p["lineart_keyframes"][0]["panels"][1].__setitem__("shot_id", "SC01-SH03"),
+                         "belongs to Job")
+            plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+
+            # Moving a panel or editing its necessity reason is rejected against old receipt and invalidates it.
+            moved = json.loads(json.dumps(plan))
+            moved["lineart_keyframes"][0]["panels"][0]["time_end"] = 1.2
+            plan_path.write_text(json.dumps(moved, ensure_ascii=False), encoding="utf-8")
             codes = [i["code"] for i in sp.validate_manifest(root, receipt)]
             self.assertIn("E_STORYBOARD_LINEART_BINDING", codes)
             self.assertIn("E_STORYBOARD_PREVIEW_STALE", codes)
+            changed_why = json.loads(json.dumps(plan))
+            changed_why["lineart_keyframes"][0]["why_text_insufficient"] = (
+                "corridor depth and doorway occlusion need a visual blocking diagram")
+            plan_path.write_text(json.dumps(changed_why, ensure_ascii=False), encoding="utf-8")
+            codes = [i["code"] for i in sp.validate_manifest(root, receipt)]
+            self.assertIn("E_STORYBOARD_LINEART_BINDING", codes)
+
+    def test_storyboard_sheet_may_span_shots_in_one_job_and_extra_shots_add_no_lineart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            plan_path = root / "task/drama/drama-plan.json"
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["lineart_keyframes"][0]["panels"][1]["shot_id"] = "SC01-SH02"
+            plan["lineart_keyframes"][0]["panels"][1]["time_start"] = 0.0
+            plan["lineart_keyframes"][0]["panels"][1]["time_end"] = 1.0
+            plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+            specs = sp.lineart_keyframe_specs(root, project)
+            self.assertEqual([p["shot_id"] for p in specs[0]["panels"]], ["SC01-SH01", "SC01-SH02"])
+            self.assertEqual(len(specs), 3)
+            # Adding ordinary Shots/Segments/Jobs never creates lineart by itself.
+            plan["scenes"][0]["shots"].append({"shot_id": "SC01-SH04", "duration_estimate": {"target": 2.0}})
+            plan["scenes"][0]["jobs"][0]["shot_refs"].append("SC01-SH04")
+            plan["scenes"].append({"scene_id": "S03", "shots": [
+                {"shot_id": "SC01-SH05", "duration_estimate": {"target": 2.0}}],
+                "jobs": [{"job_id": "S03", "shot_refs": ["SC01-SH05"]}]})
+            plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+            self.assertEqual(len(sp.lineart_keyframe_specs(root, project)), 3)
+
+    def test_schema_requires_why_reason_and_multi_panel_storyboard(self):
+        import copy
+        import jsonschema
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = self._root(root)
+            plan = json.loads((root / "task/drama/drama-plan.json").read_text(encoding="utf-8"))
+            item = plan["lineart_keyframes"][0]
+            dance_schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.schema.json")
+                                      .read_text(encoding="utf-8"))
+            drama_schema = json.loads((REPO / "schemas/drama-plan-v2.schema.json")
+                                      .read_text(encoding="utf-8"))
+            validators = [
+                jsonschema.Draft202012Validator({
+                    "$schema": dance_schema.get("$schema"),
+                    "$defs": dance_schema["$defs"],
+                    "$ref": "#/$defs/lineartKeyframe",
+                }),
+                jsonschema.Draft202012Validator(drama_schema["properties"]["lineart_keyframes"]["items"]),
+            ]
+            for validator in validators:
+                validator.validate(item)
+                missing_why = copy.deepcopy(item)
+                missing_why.pop("why_text_insufficient")
+                self.assertFalse(validator.is_valid(missing_why))
+                single_panel = copy.deepcopy(item)
+                single_panel["panels"] = single_panel["panels"][:1]
+                self.assertFalse(validator.is_valid(single_panel))
+                missing_camera = copy.deepcopy(item)
+                missing_camera["panels"][0]["camera_movement"].pop("path")
+                self.assertFalse(validator.is_valid(missing_camera))
 
     def test_lineart_render_requires_authorization_and_local_backend(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -1354,6 +1471,14 @@ class LineartStoryboardTests(unittest.TestCase):
             self.assertEqual(render.call_count, 3)
             self.assertEqual(sorted(i["asset_id"] for i in done["generated_items"]),
                              ["LINEART-KF01", "LINEART-KF02", "LINEART-KF03"])
+            # Existing valid references are reused; no duplicate image generation.
+            with mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("must reuse")):
+                again = sp.lineart_render(root, project,
+                                          prompt_dir="previews/storyboard/lineart-prompts",
+                                          authorized=True)
+            self.assertEqual(again["action"], "READY_LINEART")
+            self.assertFalse(again["generated"])
+            self.assertEqual(again["count"], 0)
             with mock.patch.object(sp.iea, "render_preview", side_effect=AssertionError("preview must not render")):
                 receipt = sp.preview_stage(root, project, execute=True, source="lineart")
             self.assertEqual(receipt["action"], "READY")

@@ -22,7 +22,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 按交付终点查 [路线表](AGENT_ROUTE_GUIDE.md)。模糊输入由 `skills/intent-router/SKILL.md` 分流。视频工程以 `agent_head.director` 指示的导演为主，阅读其完整执行卡。先试演全片，重要段落比较持续观看、场面调度与剪辑的实际得失，再分镜分段。专业参考用于解决具体问题，尊重用户锁定与原始素材权威。
 
-图片生成默认关闭；只有导演在现有导演计划根级 `lineart_keyframes` 中显式选中的关键帧，才允许生成影视空间与动作白盒线稿（中性人体代理，不画服装/发型/鞋履/时装稿），详见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 与 [IMAGE_GEN.md](IMAGE_GEN.md)。普通镜头不生成线稿、不产生缺稿错误；线稿只在被显式绑定到 `reference-map.json` 时作为分镜与静态身体姿势软参考进入 H3，不默认绑定、不占每个 Shot 的 Picture 槽。真实静帧/动作时刻/关键帧按需使用，禁止云端生图与回退。
+图片生成默认关闭；只有导演在现有导演计划根级 `lineart_keyframes` 中显式选中的多格序列，才允许生成 **Cinematic Storyboard Lineart** 专业导演分镜（中性人体代理、同一 Job 至少 2 个有序 Panel，表达人物/分镜/运镜/时间/调度，不画服装/发型/鞋履/时装稿或单张姿势图），详见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 与 [IMAGE_GEN.md](IMAGE_GEN.md)。普通镜头不生成分镜、不产生缺稿错误；分镜只在被显式绑定到 `reference-map.json` 时作为分镜构图与身体状态软参考进入 H3，不默认绑定、不占每个 Shot 的 Picture 槽、不是首帧。真实特殊开场画面/静帧/动作预演按需独立声明，禁止云端生图与回退。
 
 ## 阶段恢复与执行
 
@@ -35,6 +35,6 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 - 写入前确认当前 `task` 所需的合同字段；确需核对字段或单独诊断时用 `inspect --project P --contracts`、`check --project P --stage STAGE`、`compile --project P`。创作意图由主窗口决定，先用 `capability render-plan --project P` 确认画幅、参考和窗口取舍。日常推进仍用 `task advance` 自动检查，按 `task` / `repair_context` 修复来源；BLOCKED 或 NOT_RUN 停在当前阶段。
 - 舞蹈 MV 设计先用 `task.creative_exploration` 里的舞句与摄影原文试演。进入写词后按 `task.commands.dance_job` 取当前 Job，沿相邻出入态落实到镜头。
 - 文案先认说话人、对象和用途。按 [写作指引](references/writing-anti-ai-slop.md) §2 或任务返回的 `writing.guidance` 起草，标题、简介、口播、译配、题字、交付说明也适用。润色尽量保留原话，用户只要检查时指出原句和影响即可。锁定的对白、歌词、署名和技术字段照录。按[落笔提示](core/quality/prompt-self-audit.md)解决设计冲突，不另交自检报告。独立评审仅在用户要求时按[审核政策](REVIEW_POLICY.md)执行。
-- 构建与恢复用 `project prepare P --plan` 查看计划。静态执行检查用 `run --project P --preflight-only`。短剧 generate 与舞蹈/MV 用文字导演设计推进；只有存在显式 `lineart_keyframes` / `keyframe_shots` / 动作预演声明时，才运行[本地分镜预演并自动登记](IMAGE_GEN.md)（只覆盖显式选中的关键帧或动作时刻；不设固定镜数；不等待人工确认，用户可随时查看）。仅在用户授权视频生成后进入 `project run P`。短剧在运行后继续 `task advance P --json`。按 [成片验收](REVIEW_POLICY.md) 查看实际视频、听对白、核对全部分集并提交回执。只有最终返回 DELIVER 才能交付。生成成功、拼版登记或提示词 PASS 都不能代替成片验收。
+- 构建与恢复用 `project prepare P --plan` 查看计划。静态执行检查用 `run --project P --preflight-only`。短剧 generate 与舞蹈/MV 用文字导演设计推进；只有存在显式 `lineart_keyframes` / `keyframe_shots` / 动作预演声明时，才运行[本地分镜预演并自动登记](IMAGE_GEN.md)（只覆盖显式选中的多格分镜序列、真实静帧或动作时刻；不设固定镜数；不等待人工确认，用户可随时查看）。仅在用户授权视频生成后进入 `project run P`。短剧在运行后继续 `task advance P --json`。按 [成片验收](REVIEW_POLICY.md) 查看实际视频、听对白、核对全部分集并提交回执。只有最终返回 DELIVER 才能交付。生成成功、拼版登记或提示词 PASS 都不能代替成片验收。
 
 安装与维护见 [运行手册](SKILL_OPERATIONS.md)，操作示例见 [使用教程](USAGE.md)。

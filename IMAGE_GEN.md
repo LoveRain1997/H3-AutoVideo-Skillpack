@@ -5,11 +5,11 @@
 **H3-AutoVideo-Skillpack 是视频导演系统，不是图片生产流水线。没有明确视觉控制目的，不允许生成任何图片。**
 
 1. **图片默认关闭**：普通镜头分镜、普通舞蹈动作、普通服装展示、已有角色参考图/场景参考图的镜头，不生成图片；直接复用已有资产并使用导演文字设计与 H3 提示词。
-2. **唯一允许的图片需求**：导演显式选定的关键帧（`lineart_keyframes`、`keyframe_shots`、`action_previsualization.status=required` 的 `moments`），以及确有缺失的角色/场景/道具资产。每种需求先回答：对应哪个具体镜头/时间/人物/场景？解决什么控制问题？为什么文字不够？有没有可复用资产？没有答案就不生成。
-3. **区分四类图片**：角色/服装设计图（只在角色或服装设计需求触发时生成）、白盒分镜关键帧（只在导演显式 `lineart_keyframes` 触发时生成）、真实关键帧/动作预演（只在显式 still/action 决策触发时生成）。四类不得互相冒充；服装概念图不能冒充分镜，分镜不能冒充动作预演。
-4. **线稿只由关键帧触发**：不允许每个 Shot 默认生成线稿；普通镜头没有“缺线稿”错误，也不要求线稿覆盖率。详细规范见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 与 [白盒母板](skills/storyboard-lineart/references/prompt.md)。
+2. **唯一允许的图片需求与必要性闸门**：导演显式选定的关键帧（`lineart_keyframes`、`keyframe_shots`、`action_previsualization.status=required` 的 `moments`），以及确有缺失的角色/场景/道具资产。每种需求先回答：对应哪个具体镜头/时间/人物/场景？解决什么控制问题？为什么文字和已有参考不够？有没有可复用资产？答不清或已有素材足够就不生成。线稿尤其必须通过“特殊性、必要性、收益性”三项判断：存在普通镜头不具备的特殊视觉要求；仅靠文字和已有参考难以准确表达（并在条目写明 `why_text_insufficient`）；生成线稿能明显提高 H3 对构图、姿势、空间或机位的遵循度。**关键帧不等于线稿需求**，普通镜头、普通舞蹈动作、普通对白/表情/运镜和重要叙事时刻不自动生成线稿。
+3. **区分四类图片**：角色/服装设计图（只在角色或服装设计需求触发时生成）、Cinematic Storyboard Lineart 多格专业导演分镜（只在导演显式 `lineart_keyframes` 且通过必要性判断时生成）、真实关键帧/Opening Hero/动作预演（只在显式 still/opening_hero/action 决策触发时生成）。四类不得互相冒充：服装概念图不能冒充分镜，白盒分镜不能冒充真实开场/真实关键帧，真实开场图也不能代替复杂调度分镜；不得因为不需要线稿而取消必要的真实关键帧、Opening Hero 或动作预演，也不得因为需要动作预演或真实开场就默认再生成一套线稿。四种机制的分工见 [Opening Hero](references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md) 与 [参考权责](core/quality/reference-authority.md)。
+4. **线稿只由关键帧触发**：不允许每个 Shot 默认生成线稿；普通镜头没有“缺线稿”错误，也不要求线稿覆盖率。线稿的正式产物是**多格 Cinematic Storyboard**（至少两个 Panel），用于复杂镜头调度，不是单张姿势示意图，也不是首帧。详细规范见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 与 [分镜母板](skills/storyboard-lineart/references/prompt.md)。
 5. **只在本地已授权引擎执行**：禁止调用宿主云端生图能力、远程图片生成 API、子代理绕过本地限制；禁止本地引擎不可用时自动切换线上模型；禁止为补齐图片数量、证明做过视觉规划或让目录看起来完整而生成图片。默认使用本机 ComfyUI + Qwen2.1；用户确认可用的本机 Tela + H3-Image 路线按 [Tela 指南](TELA_SETUP_GUIDE.md) 核实后使用。引擎不可用就保留待执行/阻塞状态，不云端回退。
-6. **执行入口统一把关**：生图前由当前 Skill 执行入口检查授权、用途、是否已有资产、用途类型与本地引擎可用性；不符合条件直接拒绝。白盒线稿的唯一内置绘制入口是 `h3av image --project P lineart-render --prompt-dir <dir> --authorized`，它通过 `image_engine_adapter.require_authorized_local_image()` 在启动子进程前强制校验显式授权与已登记的本地引擎；未授权或本地引擎不可用直接返回停止状态，不存在云端回退。线稿预览/拼版命令本身不调用任何生图模型。
+6. **执行入口统一把关**：生图前由当前 Skill 执行入口检查授权、用途、是否已有资产、用途类型与本地引擎可用性；不符合条件直接拒绝。**Cinematic Storyboard Lineart 的唯一内置绘制入口**是 `h3av image --project P lineart-render --prompt-dir <dir> --authorized`，它通过 `image_engine_adapter.require_authorized_local_image()` 在启动子进程前强制校验显式授权与已登记的本地引擎；未授权或本地引擎不可用直接返回停止状态，不存在云端回退。分镜预览/拼版命令本身不调用任何生图模型。
 
 ## 职责和权限
 
@@ -54,7 +54,7 @@ IMAGE_GEN 是导演意图到静帧图像的专业转译层（Director-to-Image T
 
 ## 引擎
 
-默认使用本机 ComfyUI + Qwen2.1；没有显式关键帧时不调用任何图片引擎。只有按需的真实静帧/动作预演或已获授权的白盒关键帧才使用本机图片引擎。视频引擎锁独立。图片适配器依据 DICI 的 `visual.image_generation` 和项目图片引擎解析实现，当前静帧执行只支持本机 Qwen。用户指定 Tela + H3-Image 时，仅按 [Tela 指南](TELA_SETUP_GUIDE.md) 核实可用的独立本机路线，不把模板存在当成分镜后端已接通。引擎不支持或不可用时保留待执行/阻塞状态，不切换、不回退；禁止调用宿主云端生图、远程图片生成 API 或通过子代理绕过本地限制。
+默认使用本机 ComfyUI + Qwen2.1；没有显式关键帧时不调用任何图片引擎。只有按需的真实静帧/动作预演或已获授权的 Cinematic Storyboard 多格分镜才使用本机图片引擎。视频引擎锁独立。图片适配器依据 DICI 的 `visual.image_generation` 和项目图片引擎解析实现，当前静帧执行只支持本机 Qwen。用户指定 Tela + H3-Image 时，仅按 [Tela 指南](TELA_SETUP_GUIDE.md) 核实可用的独立本机路线，不把模板存在当成分镜后端已接通。引擎不支持或不可用时保留待执行/阻塞状态，不切换、不回退；禁止调用宿主云端生图、远程图片生成 API 或通过子代理绕过本地限制。
 
 ## 输入
 
@@ -72,24 +72,25 @@ python scripts/h3av.py image asset --prompt-file P/character.txt --asset-role ch
 
 给用户候选路径和用途，等待选定。按 `assets add --help` 登记选定文件，按 [参考映射](skills/reference-mapper/SKILL.md) 声明消费范围，编译后查实际绑定。正式关键帧必须经过对应能力路径。
 
-## 分镜图片按需：白盒关键帧 / 真实画面锚点 / 显式 H3 绑定
+## 分镜图片按需：Cinematic Storyboard 多格分镜 / 真实画面锚点 / 显式 H3 绑定
 
-分镜图片按需开启：只有导演显式选中的关键帧才进入图片生产；普通镜头只需文字导演设计，没有需求就不生成，也不产生“缺稿”错误。
+分镜图片按需开启：只有导演显式选中的多格分镜序列（`lineart_keyframes`）、真实静帧或动作预演才进入图片生产；普通镜头只需文字导演设计，没有需求就不生成，也不产生“缺稿”错误。先分清四种机制：普通动作/运镜/构图直接用 H3 Direct Prompt；真实特殊开场画面/第一瞬间视觉状态用 Opening Hero Keyframe；复杂镜头调度用 Cinematic Storyboard Lineart；复杂动作过程/接触/受力用 Action Previsualization。四者完全独立，不默认叠加，不得为同一问题重复生成真实开场图和白盒分镜。
 
-**第一层：白盒线稿关键帧（仅显式选择时，默认关闭）**
-- 唯一触发入口是现有导演计划根级 `lineart_keyframes`：舞蹈/MV 写 `task/storyboard.json`，短剧写 `task/drama/drama-plan.json`。每条必须写 `id`、`shot_id`、`time_position`、`purpose`、`subject`、`scene`；没有条目、空数组或字段省略都表示不需要线稿。`time_position` 是所属 Shot 本地时间轴的秒数或 `MM:SS[.mmm]` / `HH:MM:SS[.mmm]` 时间码，必须落在 `0..Shot 时长` 内，只作图片时间标注（`entry` / `mid` / `exit`），不承诺 H3 在该时刻精确复现姿势；`purpose` 必须写明该关键帧要解决的一个具体视觉控制问题，不能空泛。普通镜头、连续长镜头、普通舞蹈动作和纯文字可表达的镜头不生成。
-- 线稿类型是**影视空间与动作白盒关键帧**（neutral anatomical proxy）：只画空间、构图、机位、站位、重心、关节姿势、视线、遮挡和必要场景几何；禁止画服装款式、裙摆/袖口/褶皱、鞋履设计、发型、面部美术、角色立绘、服装概念图或时装展示。规范见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 与 [白盒母板](skills/storyboard-lineart/references/prompt.md)。
-- 原创按导演计划与选中关键帧绘制；翻拍保留原始分辨率 `source-frames/`，只转换被选中的关键帧为白盒线稿；未选中的源帧不自动转线稿。默认 **960×540**，复杂多人/精确接触关键帧才单帧升到 1280×720，不超分、不输出 2K/4K。
-- 实际绘制走唯一受控入口：按白盒母板为每个选中关键帧写 `<prompt_dir>/<keyframe_id>.txt`，用户明确授权后运行 `h3av image --project P lineart-render --prompt-dir <dir> --authorized`。缺少提示词返回 `WRITE_LINEART_PROMPTS`，未授权返回 `AWAIT_IMAGE_AUTHORIZATION`，本地引擎不可用返回 `BLOCKED_LOCAL_IMAGE`，均不调用任何图片模型且禁止云端/远程回退、子代理绕过和自动回退；成功后自动登记 `LINEART-<keyframe_id>`。手动 `h3av assets add P --file <白盒图> --kind storyboard_lineart --id LINEART-<keyframe_id>` 只能登记本地已生成文件，同样不得用 `LINEART-<shot_id>` 批量覆盖。
-- `preview --source lineart --execute` 只校验已选关键帧、拼纯图总览、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，**不调用 Qwen/ComfyUI 生图**。`--source auto`（CLI 默认）在没有任何显式关键帧时返回 `NO_IMAGES_REQUIRED`；`--source lineart` 在未选关键帧时返回 `NO_LINEART_SELECTED`，都不要求补图。缺失的已选关键帧返回 `REPAIR_LINEART` 和缺失 `keyframe_id`，不静默回退旧静帧流程。
+**第一层：多格专业导演分镜（Cinematic Storyboard Lineart，仅显式选择且确有必要时，默认关闭）**
+- 唯一触发入口是现有导演计划根级 `lineart_keyframes`：舞蹈/MV 写 `task/storyboard.json`，短剧写 `task/drama/drama-plan.json`。分镜是稀缺的可选视觉调度工具，不是常规分镜产物：只在文字/现有参考难以准确表达复杂镜头调度（多人站位/队形变化/交错换位、双人相对位置与接触、武打攻防与镜头跟随、群体调度、长镜头摄影机路线、追逐、多镜头蒙太奇衔接、复杂剧情调度、特殊机位透视等）且生成能明显改善 H3 遵循度时使用。普通单人宅舞、普通站立/行走/转身、普通近景/远景、普通推镜/跟拍、普通表情/对白、普通场景背景以及仅仅重要但视觉调度不复杂的镜头不生成。不设每镜/每段/整片数量或覆盖率，一个分镜序列可解决多个相关调度问题，已有参考足够时不重复生成；同一问题不得同时生成真实 Opening Hero 开场图和白盒分镜。
+- 每条必须写 `id`、锚点 `shot_id`、`purpose`、`why_text_insufficient`、`subject`、`scene` 和 `panels[]`；没有条目、空数组或字段省略都表示不需要分镜；缺必要性理由、缺 `panels`、少于 2 格、引用未知 Shot、Panel 时间越界/重叠、同一 Shot 内倒退或跨 Job 混合均拒绝分镜计划。每条代表同一 Job 内的一个多格序列：`shot_id` 等于 `panels[0].shot_id`，全部 Panel 属于同一 Job，按 Shot 顺序与各自 Shot 本地时间轴递增。每个 Panel 必须写 `shot_id`、`time_start`/`time_end`（所属 Shot 本地秒数或 `MM:SS[.mmm]` / `HH:MM:SS[.mmm]` 时间码，`0..Shot 时长`，`time_end > time_start`）、`shot_size`、`camera_position`、`camera_movement`（`type` 区分 static/dolly_in/dolly_out/pan/tilt/tracking/orbit/crane/other，含 `direction`/`path`/`end_framing`）、`characters[]`（稳定编号 `label`、`position`/`orientation`/`action`）、`blocking`、`action`、`continuity`。分镜时间只作图片与 Panel 标注，不承诺 H3 在该时刻精确复现姿势；普通镜头、连续长镜头、普通舞蹈动作和纯文字可表达的镜头不生成。
+- 产物是 **Cinematic Storyboard Lineart — 影视专业导演分镜规划图**：一张多格连续分镜（至少 2 格，典型 10～15 秒复杂调度窗口但非硬门槛，不固定六格/九格）表达人物（数量、A/B/C 编号、站位、朝向、相对距离、遮挡）、分镜（景别、构图、镜头切换、视觉焦点）、运镜（摄影机位置、运动方向/路径/推拉摇移/跟随/环绕/升降/落幅）、时间（动作、位置、姿态、构图随时间变化）、调度（多人同时行动、交错、换位、进出画面、互动）。人物为中性人体代理，只画必要场景几何；运镜/调度标注用红色实线/箭头=摄影机路径方向、蓝色箭头=人物路径、绿色=目标站位、虚线=遮挡/视线/空间关系，并明确区分 Dolly In/Out、Pan、Tilt、Tracking、Orbit、Crane、Static；这些颜色仅为导演标注，不代表成片色彩，也不能进入 H3 成片。禁止单张姿势图冒充分镜，禁止服装款式/裙摆袖口褶皱/鞋履设计/发型/面部美术/角色立绘/服装概念图/时装展示/装饰插画。规范见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 与 [分镜母板](skills/storyboard-lineart/references/prompt.md)。
+- 原创按导演计划与选中多格序列绘制；翻拍保留原始分辨率 `source-frames/`，只转换被选中的复杂调度序列为多格分镜；未选中的源帧不自动转分镜。默认 **960×540**（按画幅适配），多格可读性需要时提高分辨率，但不超分、不输出 2K/4K。
+- 实际绘制走唯一受控入口：按分镜母板为每个选中条目写 `<prompt_dir>/<keyframe_id>.txt`（逐格填充 `panels[]`），用户明确授权后运行 `h3av image --project P lineart-render --prompt-dir <dir> --authorized`。缺少提示词返回 `WRITE_LINEART_PROMPTS`，未授权返回 `AWAIT_IMAGE_AUTHORIZATION`，本地引擎不可用返回 `BLOCKED_LOCAL_IMAGE`，均不调用任何图片模型且禁止云端/远程回退、子代理绕过和自动回退；成功后自动登记 `LINEART-<keyframe_id>`。手动 `h3av assets add P --file <分镜图> --kind storyboard_lineart --id LINEART-<keyframe_id>` 只能登记本地已生成文件，同样不得用 `LINEART-<shot_id>` 批量覆盖。
+- `preview --source lineart --execute` 只校验已选多格分镜、拼纯图总览、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布，**不调用 Qwen/ComfyUI 生图**。`--source auto`（CLI 默认）在没有任何显式关键帧时返回 `NO_IMAGES_REQUIRED`；`--source lineart` 在未选关键帧时返回 `NO_LINEART_SELECTED`，都不要求补图。缺失的已选分镜返回 `REPAIR_LINEART` 和缺失 `keyframe_id`，不静默回退旧静帧流程。
 
 ```text
 python scripts/h3av.py image --project P preview --source lineart --execute
 ```
 
-- 线稿回执是正式预演产物：`asset_kind: storyboard_lineart`、`source: director_plan`；`shots[]` 逐条记录 `job/shot/keyframe_id/shot_id/asset_id/image/sha256/time_position/time_position_seconds/shot_duration/moment/purpose/content_fingerprint`（`moment` 为真实时间标注 `entry` / `mid` / `exit`，不再统一写成 `entry`）；`pages[]` 是顺序总览；`validation` 由机器检查签发，`checks` 必含 `lineart_assets`、`lineart_keyframes`。不要求覆盖所有计划 Shot，普通 Shot 缺线稿不是错误。回执字段不带 `review`，不伪造人工审核。内容指纹绑定导演计划而非提示词措辞：只改 H3 文字不会使已选关键帧过期，计划/参考内容变化会使受影响关键帧过期并需重画；修改白盒图或导演计划后用同一命令重新拼版并自动登记，不等待人工点击确认。线稿画布导出的返修用 `apply-selection` 导入，按关键帧与原图指纹返回导演。用户可随时打开 `previews/storyboard/review/storyboard-canvas.html` 查看、检查或提出修改意见；不查看也不阻塞推进。
-- 线稿只作分镜与静态身体姿势软参考（机位、景别、透视、人物站位/层次、前景遮挡、该关键帧单帧身体姿势），不覆盖身份/脸部/发型/服装/鞋履、场景材质、灯光、道具外观，不当作首尾帧或身份权威。正式提示词见 [references/prompt.md](skills/storyboard-lineart/references/prompt.md)。
-- **线稿不是 H3 硬控制或自动输入**：只有导演显式选中并写入 `task/reference-map.json` 的已登记关键帧才进入 H3；禁止自动把所有线稿绑定到所有 Shot、禁止为每个 Shot 预留 Picture 槽。线稿不自动成为视频首帧或硬姿态控制，不得登记为 `pose_structure`、进入 `pose_reference_shots` 或占用原生 pins。H3 提示词若使用线稿，按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)「H3 输入：显式选择才绑定」固定声明为 `storyboard and body-pose reference only`，只提供该 Shot 分镜构图、调度与单帧身体姿势；鞋服/身份/场景权威冲突时逐镜写正向覆盖句。翻拍时源视频若用于运镜、剪辑节奏或时间结构，另以 `<Video N>` 声明其职责；需要真实画面锚点时使用未经线稿化的原始抽帧。除非用户明确要求最终视频本身就是线稿风格，否则目标画面仍按项目指定的成片介质生成。
+- 线稿回执是正式预演产物：`asset_kind: storyboard_lineart`、`source: director_plan`；`shots[]` 逐条记录 `job/shot/keyframe_id/shot_id/asset_id/image/sha256/time_position/time_position_seconds/shot_duration/moment/purpose/why_text_insufficient/panels/panel_count/panels_sha256/content_fingerprint`（`moment` 为序列相对锚点 Shot 的 `entry/mid/exit` 标注）；`pages[]` 是顺序总览；`validation` 由机器检查签发，`checks` 必含 `lineart_assets`、`lineart_keyframes`。不要求覆盖所有计划 Shot，普通 Shot 缺分镜不是错误。回执字段不带 `review`，不伪造人工审核。内容指纹绑定导演计划而非提示词措辞：只改 H3 文字不会使已选分镜过期，计划/参考内容、Panel 时间/结构、purpose 或 why_text_insufficient 变化会使受影响分镜过期并需重画；修改分镜图或导演计划后用同一命令重新拼版并自动登记，不等待人工点击确认。线稿画布导出的返修用 `apply-selection` 导入，按关键帧与原图指纹返回导演。用户可随时打开 `previews/storyboard/review/storyboard-canvas.html` 查看、检查或提出修改意见；不查看也不阻塞推进。
+- 多格分镜只作分镜构图、调度、机位规划与各 Panel 单帧身体状态的软参考，不覆盖身份/脸部/发型/服装/鞋履、场景材质、灯光、道具外观，不当作首尾帧、Opening Hero 真实开场、动作预演或身份权威。正式提示词见 [references/prompt.md](skills/storyboard-lineart/references/prompt.md)。
+- **分镜线稿不是 H3 硬控制、首帧或自动输入**：只有导演显式选中并写入 `task/reference-map.json` 的已登记多格分镜序列才进入 H3；禁止自动把所有分镜绑定到所有 Shot、禁止为每个 Shot 预留 Picture 槽。分镜不自动成为视频首帧或硬姿态控制，不得登记为 `opening_hero_keyframe`、`pose_structure`、进入 `pose_reference_shots` 或占用原生 first_frame/last_frame/pins。真实特殊开场画面走 Opening Hero Keyframe / 真实关键帧；复杂动作过程走动作预演，不因其中一种需求再生成另一种。H3 提示词若使用分镜，按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)「H3 输入：显式选择才绑定」固定声明为 `storyboard and body-pose reference only`，只提供相关 Shot 的分镜构图、调度、机位规划与各格单帧身体状态；鞋服/身份/场景权威冲突时逐镜写正向覆盖句。翻拍时源视频若用于运镜、剪辑节奏或时间结构，另以 `<Video N>` 声明其职责；需要真实画面锚点时使用未经线稿化的原始抽帧。除非用户明确要求最终视频本身就是线稿风格，否则目标画面仍按项目指定的成片介质生成。
 
 **第二层：真实画面锚点（按需使用）**
 - 包括原视频原始分辨率抽帧、人物身份参考、场景参考、真正需要的首尾帧与复杂动作时刻静帧；只在导演声明需要时使用，不再作为普通分镜审阅的默认产物，也不为每个 Shot 生成 hero still。
@@ -108,7 +109,7 @@ IMAGE_GEN 不越权改导演设计，也不用随机重抽或堆提示词掩盖�
 **把导演设计写成可画的静帧**：静帧提示词是对导演设计的视觉转译，不是重新导演。用正向、可见的物理描述替代“不看镜头”“不高于头顶”这类否定句；动作、摄影、情绪、空间与连续性等维度按上方能力按需细化到模型能理解的程度即可（不逐项填满），不再重复扩写导演已经定下的意图。承担叙事或母题功能的道具、服饰与标识写明当前构图中的位置、可见范围与外观依据；参考图中的世界内文字（门牌、招牌）用形状和方位锚定，不逐字重打。发丝、衣袖和裙摆的运动按身体动力、惯性、环境风向与摄影视角描述，不指定机械的屏幕方向。只写当前画面可见或会被带入后续的连续性事实，不逐镜复述无关道具与机位；双人同框写清当前空间关系、左右位置与动作方向，让模型不重新分配角色。鞋袜等会进入画面的外观事实必须清晰，跨镜保持一致。
 
 **第三层：H3 视频输入（仅显式绑定）**
-- 默认没有任何线稿进入 H3。只有导演对某个选中关键帧完成必要性确认并在 `task/reference-map.json` 显式写入绑定后，才把它记为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]` 的软参考并限定到对应 Job；编译进实际 `<Picture N>` 槽位后，在 `prompts/job*.md` 的 `subject_definitions`、`retention_analysis` 与对应 `[Shot N]` 按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)「H3 输入：显式选择才绑定」写明 `storyboard and body-pose reference only` 及实际 Picture 号：只取该关键帧分镜构图、机位、景别、透视、站位、遮挡与单帧身体姿势，禁止继承黑白线稿画风、铅笔/墨线、纸张、分格、标注与箭头；鞋履/服装/身份等与权威参考冲突时逐镜写覆盖句。未绑定的关键帧只用于导演审阅，不占 Picture 槽。映射规则见 [h3-multimodal-prompt](skills/h3-multimodal-prompt/SKILL.md) 与 [reference-mapper](skills/reference-mapper/SKILL.md)。
+- 默认没有任何分镜进入 H3。只有导演对某个选中序列完成必要性确认并在 `task/reference-map.json` 显式写入绑定后，才把它记为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]` 的软参考并限定到对应 Job；编译进实际 `<Picture N>` 槽位后，在 `prompts/job*.md` 的 `subject_definitions`、`retention_analysis` 与对应 `[Shot N]` 按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md)「H3 输入：显式选择才绑定」写明 `storyboard and body-pose reference only` 及实际 Picture 号：只取该多格分镜的分镜构图、机位、景别、透视、站位、遮挡、调度路线与各格单帧身体状态，禁止继承黑白线稿画风、铅笔/墨线、纸张、分格、边框、编号、箭头与标注色；鞋履/服装/身份等与权威参考冲突时逐镜写覆盖句。未绑定的分镜只用于导演审阅，不占 Picture 槽。映射规则见 [h3-multimodal-prompt](skills/h3-multimodal-prompt/SKILL.md) 与 [reference-mapper](skills/reference-mapper/SKILL.md)。
 - 原视频按职责绑定为 Video reference，真实关键帧单独绑定，二者不冒充线稿；最终 H3 请求的 Picture 顺序与用途必须能从 `reference-map.json` 和编译结果对上。Tela 生成的 `request_evidence` 必须能核对被显式绑定的线稿图片确已进入本次输入，不能只看目录里存在线稿；未绑定任何线稿时不得凭空声明线稿参考。
 
 ## 无限画布、交互选图与局部返修

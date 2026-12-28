@@ -182,6 +182,18 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 
 - **三层分离**：专业知识是横向能力（按当前问题检索），业务路线是纵向任务所有者（dance / drama / motion_transfer / galgame），引擎能力是执行事实；三者不可混用。武打、特效、特摄、机甲只是专业导演路线，不另建平行 Runner、母稿或状态计划。
 - **业务适配**：Dance/MV 沿用唯一源链，MV 是 Dance 的复合导演意图（允许叙事、亮相、情绪段、道具与特效），歌词/音乐只驱动节奏与表演，不自动改场景昼夜或生成魔法；Drama 复杂动作事件关联既有 blocking/camera/sound 轨，场景母图与镜头构图分离；Motion Transfer 的源视频按源时间抽帧、保留源→目标时间映射，优先复用真实抽帧，不把抽帧宫格冒充精确姿态控制；Galgame 状态按事件/分支作用域登记，不把未选分支状态带进当前分支，静态立绘不强制动作分镜。
-- **Hero 与动作风险独立**：Hero 是叙事/表演记忆点，不等于高难动作，也不等于预演采样模式 `hero`；视觉重要性、动作风险、参考控制需求分别判断。动作时刻是否必须预演复用现有 `action_previsualization` 的显式三态：`status: "required"`（写 `reason`、最小充分 `moments[]` 与 `delivery`）、`status: "not_required"`（写 `reason`，不得带 `moments`/`delivery`）、`status: "unresolved"`（尚未决定，阻断正式编译/生成；必须先改成 required 或 not_required）。不写该字段表示导演未声明动作预演，不等同于 `not_required`。不设固定关键帧或宫格数量；`keyframe_shots` 独立决定哪些静帧升级为 H3 参考。 线稿默认关闭且只由 `lineart_keyframes` 显式关键帧触发；没有被选中的普通 Shot 不生成线稿、不默认进入 H3、也不按线稿覆盖率验收。
+- **Hero 与动作风险独立**：Hero 是叙事/表演记忆点，不等于高难动作，也不等于预演采样模式 `hero`；视觉重要性、动作风险、参考控制需求分别判断。动作时刻是否必须预演复用现有 `action_previsualization` 的显式三态：`status: "required"`（写 `reason`、最小充分 `moments[]` 与 `delivery`）、`status: "not_required"`（写 `reason`，不得带 `moments`/`delivery`）、`status: "unresolved"`（尚未决定，阻断正式编译/生成；必须先改成 required 或 not_required）。不写该字段表示导演未声明动作预演，不等同于 `not_required`。不设固定关键帧或宫格数量；`keyframe_shots` 独立决定哪些静帧升级为 H3 参考。专业导演分镜是稀缺的可选调度工具，只由满足必要性判断的 `lineart_keyframes` 多格序列显式触发；没有被选中的普通 Shot 不生成分镜、不默认进入 H3，也不按图片数量或线稿覆盖率验收。
 - **动作预演计划**：`action_previsualization.moments[]` 可含 `state_ref`（Scene 状态快照）、`camera_ref`（Scene 相机事件）与 `depends_on[{moment_id, inherit[]}]`。依赖拒绝循环/未来依赖/未知 ID；`inherit` 只列动态维度（pose / blocking / equipment / damage / environment / camera），永久身份锚点每次单独传入。景别与镜头运动由现有摄影导演负责；脚本只验结构、时间与引用，不按关键词判复杂度。
 - **失效传播按依赖**：上游选图或某节点状态变化只使依赖它的后继及相关 Job 失效，不要求整片重生成；已批准动作参考仍是软参考，不承诺模型逐格复现，精确帧级顿帧/冲击帧只在成片后编辑。
+
+### 专业导演分镜使用判断：仅用于复杂镜头调度（dance / drama / motion_transfer / galgame）
+
+- **定位**：`storyboard-lineart` 的产物是 **Cinematic Storyboard Lineart — 多格专业导演分镜序列**，不是单张人体姿势示意图，也不是普通静态构图图；它把复杂视频的导演调度转成可阅读的连续分镜宫格（人物、分镜、运镜、时间、调度）。分镜是稀缺的可选调度工具，不是常规分镜产物，不是普通镜头的默认要求，也不是为了展示工作量或让工程看起来完整而生成的图片。普通镜头靠导演设计和提示词，复杂调度才考虑专业分镜。
+- **先分清四种机制**：①普通动作/运镜/构图直接用 **H3 Direct Prompt**，不生图；②真实特殊开场画面/第一瞬间视觉状态（人物外观、服装、场景、特殊姿势、真实首帧）用 **Opening Hero Keyframe** 或真实关键帧；③多人站位/队形变化/交错换位、镜头切换、运镜路线、长镜头/追逐、复杂时间调度与空间关系用 **Cinematic Storyboard Lineart（`lineart_keyframes`）**；④动作过程的关节、重心、接触、受力与状态变化用 **Action Previsualization**。四者不得合并或默认叠加；同一视觉问题已有真实开场/源帧/参考解决时不重复生成白盒分镜，已有明确分镜解决调度时不重复生成真实开场图，也不因需要动作预演默认再生成一套分镜。
+- **决策顺序**：导演先完成全片音乐/剧情/表演/摄影/剪辑与 Shot Timeline 设计，再识别是否存在难以通过文字提示词、现有参考图片或普通摄影描述准确表达的特殊镜头调度；不需要图片时直接使用文字、参考素材和 H3 生成。需要时才在计划根级 `lineart_keyframes` 登记多格分镜序列，写清锚点 `shot_id`、`purpose`（单一具体控制问题）、`why_text_insufficient`（为什么文字和已有参考不足）与 `panels[]`（同一 Job 内至少 2 个有序 Panel，逐格写 shot_id/time_start/time_end/shot_size/camera_position/camera_movement/characters/blocking/action/continuity）。
+- **三个判断条件（综合判断，缺一不生成）**：①特殊性：是否存在普通镜头不具备的特殊视觉调度要求？②必要性：仅靠文字和已有参考图是否难以准确表达？③收益性：生成多格分镜是否能明显提高 H3 对构图、调度、运镜或空间关系的遵循度？
+- **开放适用场景（不是逐项清单）**：多人舞蹈与队形变化、双人相对位置/身体接触/运动路线、武打攻防与镜头跟随、群体动作与进出画面调度、长镜头摄影机路线、复杂追逐、多镜头蒙太奇衔接、复杂剧情多人/道具/视线调度、特殊低/高机位/环绕/极端透视构图，以及其他文字难以传达的特殊调度设计。
+- **明确不使用**：普通单人宅舞、普通站立/行走/转身、普通近景/远景、普通推镜/跟拍、普通人物表情/对白、普通场景背景、仅为了增加视觉资料。不能把所有舞蹈动作都归类为特殊调度，也不能把每次镜头切换都变成线稿需求。
+- **关键帧不等于线稿需求**：普通转身、重要表演时刻、叙事特写、重要情绪镜头可以影响导演设计或 H3 参考选择，但若视觉关系用文字已经清楚，不自动生成分镜。不得因为某 Shot 存在、动作重要、镜头切换或工程结构增加就声明 `lineart_keyframes`。
+- **数量原则**：不设每镜、每段、整片最低/最高数量或覆盖率；允许整部作品没有任何分镜，也允许只有少数特殊调度分别使用；一个多格分镜可以解决多个相关调度问题；已有参考图足以解决同一问题时，不重复生成。典型 10～15 秒复杂调度窗口不是硬门槛，不固定格数。
+- **三种独立机制不互相替代**：`lineart_keyframes` 只解决复杂静态调度规划（多格专业分镜）；`keyframe_shots` 管理真实画面关键帧与 H3 参考；`action_previsualization` 管理复杂动作过程与状态变化；Opening Hero 管理真实特殊开场。不得因为不需要分镜而取消必要的真实关键帧、Opening Hero 或动作预演，也不得因为需要其中一种就默认再生成另一套。

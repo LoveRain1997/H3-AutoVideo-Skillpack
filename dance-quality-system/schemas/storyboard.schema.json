@@ -30,7 +30,7 @@
     },
     "lineart_keyframes": {
       "type": "array",
-      "description": "显式选中的白盒线稿关键帧；只有这里列出的条目才允许生成和登记 storyboard_lineart。普通 Shot 不需要也不会自动生成线稿；没有关键帧需求时保持空数组或省略。",
+      "description": "仅用于复杂镜头调度的显式 Cinematic Storyboard Lineart 多格专业导演分镜序列；只有这里列出的条目才允许生成和登记 storyboard_lineart。普通 Shot、普通动作和普通切换不需要也不会自动生成线稿；同一问题不同时生成真实开场图和白盒分镜；没有分镜需求时保持空数组或省略。",
       "items": {
         "$ref": "#/$defs/lineartKeyframe"
       }
@@ -47,21 +47,84 @@
     "lineartKeyframe": {
       "type": "object",
       "additionalProperties": false,
-      "description": "一个由导演明确选定的白盒关键帧：必须绑定镜头、时间、主体、场景与控制目的；资产 id 固定为 LINEART-<id>。",
-      "required": ["id", "shot_id", "time_position", "purpose", "subject", "scene"],
+      "description": "一个由导演明确选定的 Cinematic Storyboard 多格分镜序列：只用于文字与已有参考难以表达的特殊视觉调度；必须绑定同一 Job 内至少两个有序 Panel，每格写清所属 Shot、时间起止、景别、摄影机位置与运动、人物位置/朝向/动作、调度及前后承接；资产 id 固定为 LINEART-<id>。",
+      "required": ["id", "shot_id", "purpose", "why_text_insufficient", "subject", "scene", "panels"],
       "properties": {
         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$"},
-        "shot_id": {"type": "string", "minLength": 1, "description": "对应 storyboard segments[].shots[].id"},
-        "time_position": {
-          "description": "所属 Shot 本地时间轴上的图片时间标注：秒数或 MM:SS[.mmm] / HH:MM:SS[.mmm]，必须位于 0..Shot 时长；仅作图片时间标注（entry/mid/exit），不承诺 H3 在该时刻精确复现姿势或动作",
+        "shot_id": {
+          "type": "string", "minLength": 1,
+          "description": "序列锚点 Shot，必须等于 panels[0].shot_id；用于映射所属 Job 与资产线稿行"
+        },
+        "purpose": {"type": "string", "minLength": 4, "description": "这张多格分镜要解决的单一具体导演控制问题；空泛目的不允许，没有明确目的就不生成"},
+        "why_text_insufficient": {"type": "string", "minLength": 6, "description": "为什么现有文字提示词和参考图片不足以准确表达该视觉调度问题；未填写或空泛则拒绝线稿计划"},
+        "subject": {"type": "string", "minLength": 1},
+        "scene": {"type": "string", "minLength": 1},
+        "panels": {
+          "type": "array", "minItems": 2,
+          "description": "按时间与 Shot 顺序排列的连续分镜 Panel；多格表达人物、分镜、运镜、时间与调度，禁止用单张姿势图冒充",
+          "items": {"$ref": "#/$defs/lineartPanel"}
+        }
+      }
+    },
+    "lineartPanel": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "多格分镜中的一个有序 Panel：时间起止以所属 Shot 本地时间轴计；镜头、机位、人物、动作与承接必须能直接指导 H3 时间轴编译。",
+      "required": [
+        "shot_id", "time_start", "time_end", "shot_size", "camera_position",
+        "camera_movement", "characters", "blocking", "action", "continuity"
+      ],
+      "properties": {
+        "shot_id": {"type": "string", "minLength": 1, "description": "本 Panel 对应的真实计划 Shot id；全部 Panel 必须与锚点 Shot 属于同一 Job"},
+        "time_start": {
+          "description": "本 Panel 在所属 Shot 本地时间轴上的起始时间：秒数或 MM:SS[.mmm] / HH:MM:SS[.mmm]，位于 0..Shot 时长",
           "oneOf": [
             {"type": "number", "minimum": 0},
             {"type": "string", "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"}
           ]
         },
-        "purpose": {"type": "string", "minLength": 4, "description": "这张图要解决的单一具体视觉控制问题；空泛目的不允许，没有明确目的就不生成"},
-        "subject": {"type": "string", "minLength": 1},
-        "scene": {"type": "string", "minLength": 1}
+        "time_end": {
+          "description": "本 Panel 在所属 Shot 本地时间轴上的结束时间：必须晚于 time_start 且不超过 Shot 时长",
+          "oneOf": [
+            {"type": "number", "minimum": 0},
+            {"type": "string", "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"}
+          ]
+        },
+        "shot_size": {"type": "string", "minLength": 1, "description": "景别（如 extreme wide / wide / medium / close-up）"},
+        "camera_position": {"type": "string", "minLength": 1, "description": "物理摄影机位置、高度、观察方向与相对人物/场景的空间关系"},
+        "camera_movement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "direction", "path", "end_framing"],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["static", "dolly_in", "dolly_out", "pan", "tilt", "tracking", "orbit", "crane", "other"],
+              "description": "摄影机运动类型；必须区分推拉、摇、移、跟、环绕、升降与固定，不能全部笼统当作同一种箭头"
+            },
+            "direction": {"type": "string", "minLength": 1, "description": "运动方向；静态写 fixed/no movement"},
+            "path": {"type": "string", "minLength": 1, "description": "摄影机运动路径（分镜中红色实线/箭头）；静态写锁定位置"},
+            "end_framing": {"type": "string", "minLength": 1, "description": "运动落幅构图"}
+          }
+        },
+        "characters": {
+          "type": "array",
+          "description": "本 Panel 的人物编号、站位、朝向与动作；无人物镜头可为空数组",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "position", "orientation", "action"],
+            "properties": {
+              "label": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,7}$", "description": "跨 Panel 稳定的人物标识，如 A/B/C"},
+              "position": {"type": "string", "minLength": 1, "description": "画面内位置、前后层次与相对距离"},
+              "orientation": {"type": "string", "minLength": 1, "description": "人物朝向与视线/身体方向"},
+              "action": {"type": "string", "minLength": 1, "description": "该 Panel 时间点的人物动作状态"}
+            }
+          }
+        },
+        "blocking": {"type": "string", "minLength": 1, "description": "人物移动路线、遮挡、相对距离与空间调度（分镜中蓝色箭头、绿色目标站位、虚线关系）"},
+        "action": {"type": "string", "minLength": 1, "description": "本 Panel 发生的动作变化与前后状态"},
+        "continuity": {"type": "string", "minLength": 1, "description": "与上一 Panel 的动作、空间、人物或镜头承接关系；首格写开场状态"}
       }
     },
     "actionPrevisualization": {

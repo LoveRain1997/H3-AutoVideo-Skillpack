@@ -310,24 +310,81 @@
     },
     "lineart_keyframes": {
       "type": "array",
-      "description": "显式选中的白盒线稿关键帧；只有这里列出的条目才允许生成和登记 storyboard_lineart。普通镜头不需要也不会自动生成线稿；空数组或省略表示不需要线稿。",
+      "description": "仅用于复杂镜头调度的显式 Cinematic Storyboard Lineart 多格专业导演分镜序列；只有这里列出的条目才允许生成和登记 storyboard_lineart。普通镜头不需要也不会自动生成线稿；同一问题不同时生成真实开场图和分镜；空数组或省略表示不需要线稿。",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "shot_id", "time_position", "purpose", "subject", "scene"],
+        "description": "一个多格导演分镜序列：绑定同一 Job 内至少两个有序 Panel，写清人物、分镜、运镜、时间与调度；资产 id 固定为 LINEART-<id>。",
+        "required": ["id", "shot_id", "purpose", "why_text_insufficient", "subject", "scene", "panels"],
         "properties": {
           "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$"},
-          "shot_id": {"type": "string", "minLength": 1},
-          "time_position": {
-            "description": "所属 Shot 本地时间轴上的图片时间标注：秒数或 MM:SS[.mmm] / HH:MM:SS[.mmm]，必须位于 0..Shot 时长；仅作图片时间标注，不承诺 H3 在该时刻精确复现姿势或动作",
-            "oneOf": [
-              {"type": "number", "minimum": 0},
-              {"type": "string", "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"}
-            ]
-          },
-          "purpose": {"type": "string", "minLength": 4, "description": "这张图要解决的单一具体视觉控制问题；空泛目的不允许"},
+          "shot_id": {"type": "string", "minLength": 1, "description": "序列锚点 Shot，必须等于 panels[0].shot_id"},
+          "purpose": {"type": "string", "minLength": 4, "description": "这张多格分镜要解决的单一具体导演控制问题；空泛目的不允许"},
+          "why_text_insufficient": {"type": "string", "minLength": 6, "description": "为什么现有文字提示词和参考图片不足以准确表达该视觉调度问题；未填写或空泛则拒绝线稿计划"},
           "subject": {"type": "string", "minLength": 1},
-          "scene": {"type": "string", "minLength": 1}
+          "scene": {"type": "string", "minLength": 1},
+          "panels": {
+            "type": "array", "minItems": 2,
+            "description": "按时间与 Shot 顺序排列的连续分镜 Panel；禁止用单张姿势图冒充",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "shot_id", "time_start", "time_end", "shot_size", "camera_position",
+                "camera_movement", "characters", "blocking", "action", "continuity"
+              ],
+              "properties": {
+                "shot_id": {"type": "string", "minLength": 1, "description": "本 Panel 对应的真实计划 Shot id；全部 Panel 必须与锚点 Shot 属于同一 Job"},
+                "time_start": {
+                  "description": "本 Panel 在所属 Shot 本地时间轴上的起始时间：秒数或时间码，位于 0..Shot 时长",
+                  "oneOf": [
+                    {"type": "number", "minimum": 0},
+                    {"type": "string", "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"}
+                  ]
+                },
+                "time_end": {
+                  "description": "本 Panel 在所属 Shot 本地时间轴上的结束时间：必须晚于 time_start 且不超过 Shot 时长",
+                  "oneOf": [
+                    {"type": "number", "minimum": 0},
+                    {"type": "string", "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"}
+                  ]
+                },
+                "shot_size": {"type": "string", "minLength": 1},
+                "camera_position": {"type": "string", "minLength": 1},
+                "camera_movement": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["type", "direction", "path", "end_framing"],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": ["static", "dolly_in", "dolly_out", "pan", "tilt", "tracking", "orbit", "crane", "other"]
+                    },
+                    "direction": {"type": "string", "minLength": 1},
+                    "path": {"type": "string", "minLength": 1},
+                    "end_framing": {"type": "string", "minLength": 1}
+                  }
+                },
+                "characters": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["label", "position", "orientation", "action"],
+                    "properties": {
+                      "label": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,7}$"},
+                      "position": {"type": "string", "minLength": 1},
+                      "orientation": {"type": "string", "minLength": 1},
+                      "action": {"type": "string", "minLength": 1}
+                    }
+                  }
+                },
+                "blocking": {"type": "string", "minLength": 1},
+                "action": {"type": "string", "minLength": 1},
+                "continuity": {"type": "string", "minLength": 1}
+              }
+            }
+          }
         }
       }
     },

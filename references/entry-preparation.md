@@ -15,6 +15,8 @@
 - inline_recomposition：普通 Ref2VA 软参考下，在时间轴开头声明第一张可见画面已经重建机位、距离、透视、姿态，不显示原图到新构图的形变过渡。原生首帧或钉帧不适用。
 - derived_keyframe：多项摄影几何、身体支撑、多人遮挡/接触、道具/镜面、剧情状态耦合，目标角度信息不足或反复重构失败时，比较原图直接参考、时间轴重构及正式图生图。复杂度是导演判断，不设固定分数/关键词/动作数量阈值。当前闭环先支持派生首图+原图普通 Ref2VA；原生首尾帧仍走已有能力路径，不假设可混普通参考。
 
+**与 Opening Hero Keyframe / Cinematic Storyboard Lineart 的分工**：`entry_preparation` 只负责“这一生成窗口的起始真实状态怎样建立”。若导演需要真实特殊开场画面/第一帧，优先复用已有合适参考；确需专门真实画面时走 Opening Hero Keyframe / 真实关键帧（按能力走原生首帧或软参考），**不自动触发 `lineart_keyframes`**。`derived_keyframe` 生成的是真实起始画面派生图，不是白盒分镜；`lineart_keyframes` 是独立的多格专业导演分镜，只用于复杂镜头调度，不负责建立首帧，也不能替代 `entry_preparation` 或原生 first_frame。`entry_preparation` 的目标状态只服务真实起点，不负责 10～15 秒连续分镜；首帧准备不需要为了“看起来完整”再配一张白盒分镜。
+
 每个决策写 method、source_fit (compatible/mismatch/unknown/not_applicable)、reason、target_state；可写 source_basis 与 alternatives。target_state 摘要或引用已有状态，明确人物姿态、重心、视线、摄影高度/相对位置/距离/朝向/透视/构图、前中后景、运动空间、剧情/道具/光线和后续动作起点。简单镜头精简，复杂镜头比较可行候选。用户说明、已有计划、生成意图、实际观察分开；不强制视觉模型，不凭生成提示词声称图片已达到目标。
 
 ## 1.1 段间权衡（首帧准备不等于重复开场）

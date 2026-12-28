@@ -207,8 +207,29 @@ class AuditCounterexampleTests(unittest.TestCase):
         board_path = self.root / "task/storyboard.json"
         board = json.loads(board_path.read_text(encoding="utf-8"))
         board["lineart_keyframes"] = [{
-            "id": "WB01", "shot_id": "SEG01-SH01", "time_position": 0.5,
-            "purpose": "blocking study", "subject": "neutral dancer proxy", "scene": "stage"}]
+            "id": "WB01", "shot_id": "SEG01-SH01",
+            "purpose": "blocking study",
+            "why_text_insufficient": "stage blocking and depth relation need a storyboard diagram",
+            "subject": "neutral dancer proxy", "scene": "stage",
+            "panels": [{
+                "shot_id": "SEG01-SH01", "time_start": 0.0, "time_end": 1.0,
+                "shot_size": "medium shot", "camera_position": "physical camera at stage left",
+                "camera_movement": {"type": "pan", "direction": "left to right",
+                                    "path": "red line across stage", "end_framing": "medium framing"},
+                "characters": [{"label": "A", "position": "stage left", "orientation": "facing right",
+                                "action": "steps out"}],
+                "blocking": "A crosses stage left toward mark", "action": "step out",
+                "continuity": "opening state",
+            }, {
+                "shot_id": "SEG01-SH01", "time_start": 1.0, "time_end": 2.0,
+                "shot_size": "medium shot", "camera_position": "physical camera at stage center",
+                "camera_movement": {"type": "static", "direction": "fixed", "path": "locked position",
+                                    "end_framing": "medium framing"},
+                "characters": [{"label": "A", "position": "stage center", "orientation": "facing front",
+                                "action": "holds mark"}],
+                "blocking": "A holds center mark", "action": "hold",
+                "continuity": "continues panel 1 path",
+            }]}]
         write_json(board_path, board)
         mapped = director_map.build_director_map(self.root)
         visual = [i for i in mapped["issues"] if i["code"] == "E_MAP_VISUAL_MISSING"]

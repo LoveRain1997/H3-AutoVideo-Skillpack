@@ -253,8 +253,8 @@
         },
         {
           "id": "visual.storyboard_lineart",
-          "label": "白盒分镜关键帧",
-          "summary": "仅在导演显式 lineart_keyframes 选中关键帧时，按需生成中性人体代理的影视空间与动作白盒关键帧；默认不生图、不覆盖全部 Shot，只有显式绑定 reference-map 才作分镜与静态姿势软参考。",
+          "label": "多格专业导演分镜",
+          "summary": "仅在导演显式 lineart_keyframes 选中多格序列时，按需生成中性人体代理的 Cinematic Storyboard Lineart 多格专业导演分镜（同一 Job 至少 2 个有序 Panel，表达人物/分镜/运镜/时间/调度并带红/蓝/绿/虚线标注）；默认不生图、不覆盖全部 Shot，只有显式绑定 reference-map 才作相机/调度软参考，不是首帧。",
           "default_necessity": "optional",
           "produces": [
             "storyboard_lineart_assets"

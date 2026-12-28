@@ -2977,7 +2977,7 @@ def _storyboard_probe(project):
     }
     if result["action"] in ("REPAIR_LINEART", "READY_LINEART"):
         summary["guide"] = "skills/storyboard-lineart/SKILL.md"
-        summary["next"] = ('只补登记已显式选中的白盒关键帧：assets add P --file <线稿> '
+        summary["next"] = ('只补登记已显式选中的多格 Cinematic Storyboard：assets add P --file <分镜图> '
                            '--kind storyboard_lineart --id LINEART-<keyframe_id>'
                            if result["action"] == "REPAIR_LINEART" else
                            'image --project P preview --source lineart --execute')
