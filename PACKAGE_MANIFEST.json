@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 22752,
-      "sha256": "f5df04db2d18c97ad70bcfb52f824894ff513b1233da637c8f2ecc328b306af8"
+      "bytes": 23333,
+      "sha256": "4829f02396b7369fb9c5f72cfa3e58085e4eced69e4c952260647f177ec28fa5"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1802,8 +1802,8 @@
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
-      "bytes": 8837,
-      "sha256": "5c8b456dcceb8e320f6fe082c89281f1d261f5dfc05449a6288e82c7d4f2c45c"
+      "bytes": 9428,
+      "sha256": "196bb403fe49cb2cb674d93f6027a244afde3224448898d6904a33013423eaa7"
     },
     {
       "path": "skills/h3-camera-director/references/trajectory-and-review.md",
@@ -1817,8 +1817,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 28289,
-      "sha256": "77b358dc91c6e5e8933ba764f894febec880b7b42e379bec10499b2cccfe56c0"
+      "bytes": 28837,
+      "sha256": "35bd0d017e361757355771ff62521a3c2ecb8856aba49f96eca2d48e56bb7f9c"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
