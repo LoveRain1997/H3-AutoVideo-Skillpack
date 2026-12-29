@@ -35,6 +35,39 @@ def _sha(path):
     return digest.hexdigest()
 
 
+def verified_product(root, record):
+    """Only accept a non-empty project product matching the runner's own digest."""
+    name = record.get("file")
+    if not isinstance(name, str) or not name:
+        return None
+    try:
+        path = (root / name).resolve()
+        if not path.is_relative_to(root.resolve()) or not path.is_file() or not path.stat().st_size:
+            return None
+        digest = _sha(path)
+        return path if digest and digest == record.get("sha256") else None
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def verified_delivery(root, cfg, delivery):
+    """Use the same full-selection and merge checks for task advance and final."""
+    if not isinstance(cfg, dict) or not isinstance(delivery, dict):
+        return None
+    if delivery.get("scope") != "full" or delivery.get("status") != "merged" or delivery.get("missing"):
+        return None
+    scenes = cfg.get("scenes")
+    if not isinstance(scenes, list) or not scenes or not all(isinstance(s, dict) for s in scenes):
+        return None
+    if (delivery.get("selected") != [s.get("id") for s in scenes]
+            or type(delivery.get("expected_count")) is not int or delivery["expected_count"] != len(scenes)):
+        return None
+    target = cfg.get("merged_file") or "output/merged.mp4"
+    if not isinstance(target, str) or Path(str(delivery.get("file") or "")) != Path(target):
+        return None
+    return verified_product(root, delivery)
+
+
 def load_state_checked(root):
     """Return (state, error). A missing file means no state; a corrupt file is an error,
     never indistinguishable from an empty state."""

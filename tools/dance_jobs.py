@@ -254,9 +254,12 @@ def _phrase_seam(prev_job, next_job, *, scope):
     next Job declares no continuity mechanism at all. Once declared, the seam is
     left to entry_preparation's real-input checks rather than blocked here.
     """
+    # Legacy segments can predate the Shot timeline. Missing IDs do not prove a shared Shot.
+    if not prev_job["shots"] or not next_job["shots"]:
+        return None
     prev_last = prev_job["shots"][-1]
     next_first = next_job["shots"][0]
-    if str(prev_last.get("id") or "") == str(next_first.get("id") or ""):
+    if prev_last.get("id") and str(prev_last["id"]) == str(next_first.get("id") or ""):
         # Same Shot across a Job boundary: this is an execution-unit split, not
         # a new editorial Shot. R1 only records the mapping; the concrete
         # continuation adapter is selected and validated by the build layer.

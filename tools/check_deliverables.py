@@ -1207,26 +1207,34 @@ def check_compiled_inputs(root: Path, route: str, res: Result) -> None:
         scenes = project_doc["scenes"]
         fps = int((project_doc.get("output") or {}).get("fps") or 24)
         prefix = "job" if route == "drama" else "seg"
-        jobs = None
         if not isinstance(scenes, list) or not scenes:
             raise ValueError("project.json 缺少已编译的视频段")
+        ids = [sc.get("id") for sc in scenes]
+        if len(set(ids)) != len(ids) or not all(isinstance(sid, str) and sid.strip() for sid in ids):
+            raise ValueError("project.json 的 Job 编号缺失或重复")
+        expected = None
+        files = [f"prompts/{prefix}{i:02d}.md" for i in range(1, len(scenes) + 1)]
         if route == "motion_transfer" and (root / "master/transfer-plan.json").is_file():
-            jobs = load_json(root / "master/transfer-plan.json")["segments"]
-            if [j["id"] for j in jobs] != [sc.get("id") for sc in scenes]:
-                raise ValueError("实际 Job 与迁移母稿顺序不一致，重新构建")
-        if route == "dance":
+            plan = load_json(root / "master/transfer-plan.json")
+            bindings = list(rc.transfer_prompt_bindings(plan))
+            expected = [job["id"] for job, _ in bindings]
+            files = [name for _, name in bindings]
+        elif route == "drama" and (root / "task/drama/drama-plan.json").is_file():
+            plan = load_json(root / "task/drama/drama-plan.json")
+            expected = [job.get("job_id") or job.get("id")
+                        for scene in plan["scenes"] for job in scene.get("jobs", [])]
+        elif route == "dance" and (root / "task/storyboard.json").is_file():
             import dance_jobs
-            board = dance_jobs.read_storyboard(root)
-            if dance_jobs.has_explicit_jobs(board):
-                jobs = dance_jobs.jobs_for_storyboard(board)
-                if [j["id"] for j in jobs] != [sc.get("id") for sc in scenes]:
-                    raise ValueError("实际 Job 与舞蹈分镜顺序不一致，重新构建")
-        files = [str(j["prompt_file"]).replace("\\", "/") for j in jobs] if jobs else [
-            f"prompts/{prefix}{i:02d}.md" for i in range(1, len(scenes) + 1)]
-        if len(set(files)) != len(scenes) or set(files) != set(rc.targets(root, route)):
+            jobs = dance_jobs.jobs_for_storyboard(load_json(root / "task/storyboard.json"))
+            expected = [j["id"] for j in jobs]
+            files = [j["prompt_file"] for j in jobs]
+        if expected is not None and expected != ids:
+            raise ValueError(f"实际 Job 顺序与 {route} 母稿不一致，重新构建")
+        paths = rc.target_paths(root, route)
+        if len(set(files)) != len(scenes) or set(files) != set(paths):
             raise ValueError("实际 Job 与母稿绑定的提示词文件集合不一致，重新构建")
         for rel, sc in zip(files, scenes):
-            body = parse_prompt((root / rel).read_text(encoding="utf-8-sig")).body
+            body = parse_prompt(paths[rel].read_text(encoding="utf-8-sig")).body
             if not body or not prompt_matches_compiled(body, sc, fps=fps):
                 res.add("prompt_audit", "STALE", f"{rel} 与已编译 {sc.get('id')} 正文不同，重新构建",
                         "E_COMPILED_PROMPT_DRIFT", error=True)

@@ -3216,25 +3216,6 @@ def cmd_project_apply(args):
     return 0
 
 
-def _project_file_sha256(path, root):
-    if not isinstance(path, str) or not path:
-        return None
-    path = Path(path)
-    if not path.is_absolute():
-        path = root / path
-    try:
-        resolved = path.resolve()
-        if not resolved.is_relative_to(root.resolve()) or not resolved.is_file() or not resolved.stat().st_size:
-            return None
-        digest = hashlib.sha256()
-        with resolved.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(1 << 20), b""):
-                digest.update(chunk)
-        return digest.hexdigest(), resolved
-    except (OSError, ValueError, RuntimeError):
-        return None
-
-
 def _video_generation_completion(project, route):
     """Detect generation/synthesis completion from run state and delivery evidence.
 
@@ -3277,7 +3258,7 @@ def _video_generation_completion(project, route):
         doc = read_json(path)
         return doc if isinstance(doc, dict) and doc.get("run_id") == run_id else None
 
-    from run_dependencies import load_state_checked, stale_units
+    from run_dependencies import load_state_checked, stale_units, verified_product, verified_delivery
     state, state_error = load_state_checked(project)
     if state_error:
         return None
@@ -3293,25 +3274,12 @@ def _video_generation_completion(project, route):
         if not isinstance(rid, str) or (rid not in checked_runs and not run_manifest(rid)):
             return None
         checked_runs.add(rid)
-        verified = _project_file_sha256(entry.get("file"), project)
-        if verified is None or verified[0] != entry.get("output_sha256"):
+        if verified_product(project, {"file": entry.get("file"), "sha256": entry.get("output_sha256")}) is None:
             return None
     if stale_units(state, project, set(scenes)):
         return None
     delivery = last.get("delivery") if isinstance(last, dict) else None
-    if not isinstance(delivery, dict) or delivery.get("scope") != "full":
-        return None
-    if delivery.get("status") != "merged" or delivery.get("missing"):
-        return None
-    if delivery.get("selected") != scenes:
-        return None
-    if type(delivery.get("expected_count")) is not int or delivery["expected_count"] != len(scenes):
-        return None
-    merged_file = cfg.get("merged_file") or "output/merged.mp4"
-    if Path(str(delivery.get("file") or "")).as_posix() != Path(str(merged_file)).as_posix():
-        return None
-    verified = _project_file_sha256(delivery.get("file"), project)
-    if verified is None or verified[0] != delivery.get("sha256"):
+    if verified_delivery(project, cfg, delivery) is None:
         return None
     run_id = delivery.get("run_id")
     manifest = run_manifest(run_id)
@@ -3319,7 +3287,7 @@ def _video_generation_completion(project, route):
         return None
     return {"status": "GENERATION_COMPLETE", "scope": "full", "run_id": run_id,
             "file": Path(str(delivery["file"])).as_posix(),
-            "sha256": verified[0],
+            "sha256": delivery["sha256"],
             "config_sha256": manifest.get("config_sha256"),
             "segments": scenes}
 

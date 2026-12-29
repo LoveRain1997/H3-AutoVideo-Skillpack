@@ -147,11 +147,36 @@ class IncrementalCycleTests(unittest.TestCase):
 
             self.assertEqual(preflight()["status"], "PASS")
             self.assertFalse(cd.review_execution_errors(root, "motion_transfer"))
+            basis = {"review_targets": rc.targets(root, "motion_transfer")}
+            scope = rc.review_scope(root, basis, "motion_transfer")
+            self.assertEqual(scope["required"], ["prompts/seg02.md", "prompts/seg01.md"])
+            self.assertEqual(list(rc._design_slices(root, "motion_transfer", basis["review_targets"],
+                                                    scope["required"])), scope["required"])
             (root / "prompts/seg02.md").write_text("## H3 BODY\nchanged", encoding="utf-8")
             result = preflight()
             self.assertEqual(result["status"], "BLOCKED")
             for errors in (result["issues"], cd.review_execution_errors(root, "motion_transfer")):
                 self.assertIn("E_COMPILED_PROMPT_DRIFT", [e["code"] for e in errors])
+
+    def test_identical_text_cannot_hide_swapped_drama_or_dance_jobs(self):
+        import check_deliverables as cd
+        for route, prefix, master, data in (
+            ("drama", "job", "task/drama/drama-plan.json",
+             {"scenes": [{"jobs": [{"job_id": "A"}, {"job_id": "B"}]}]}),
+            ("dance", "seg", "task/storyboard.json", {"segments": [{"id": "A"}, {"id": "B"}]}),
+        ):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                write_json(root / master, data)
+                (root / "prompts").mkdir()
+                for n in (1, 2):
+                    (root / f"prompts/{prefix}{n:02d}.md").write_text("## H3 BODY\nsame", encoding="utf-8")
+                for ids in (["A", "B"], ["B", "A"], ["A", "A"]):
+                    write_json(root / "project.json", {"scenes": [{"id": i, "prompt": "same"} for i in ids]})
+                    result = cd.Result()
+                    cd.check_compiled_inputs(root, route, result)
+                    self.assertEqual("E_COMPILED_PROMPT_DRIFT" in {e["code"] for e in result.errors},
+                                     ids != ["A", "B"], result.errors)
 
     def test_final_checks_list_source_and_malformed_run_records(self):
         import gate
@@ -173,6 +198,18 @@ class IncrementalCycleTests(unittest.TestCase):
             write_json(root / ".run_state.json", {})
             write_json(root / "task/last-run.json", ["bad"])
             check_error("E_DELIVERY_STALE")
+            (root / "preview.mp4").write_bytes(b"preview")
+            write_json(root / "project.json", {"scenes": [{"id": "S01", "prompt": "one"}]})
+            (root / "prompts").mkdir()
+            (root / "prompts/seg01.md").write_text("## H3 BODY\none", encoding="utf-8")
+            delivery = {"status": "merged", "scope": "full", "file": "preview.mp4",
+                        "selected": ["S01"], "expected_count": 1,
+                        "sha256": rp.sha256_file(root / "preview.mp4")}
+            write_json(root / "task/last-run.json", {"delivery": delivery})
+            check_error("E_DELIVERY_STALE")
+            delivery["scope"] = "partial"
+            write_json(root / "task/last-run.json", {"delivery": delivery})
+            check_error("E_PARTIAL_DELIVERY")
 
     def test_no_shared_execution_cache(self):
         tools = Path(__file__).resolve().parents[1] / "tools"

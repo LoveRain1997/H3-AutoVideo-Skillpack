@@ -37,7 +37,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO / "tools") not in sys.path:
     sys.path.insert(0, str(REPO / "tools"))
 from contract_service import detect_route_source as gate_detect_route
-from runtime_paths import read_json, sha256_file as sha256
+from runtime_paths import read_json
 from reading_receipt import detect_task_type as gate_detect_task_type
 
 
@@ -463,34 +463,29 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
                     else:
                         advisories.append("上游已变化，下列段需要重新生成（纳入运行范围才会更新）：" + names)
         if stage == "final":
+            from run_dependencies import verified_delivery
             last_path = root / "task/last-run.json"
             last = read_json(last_path, encoding="utf-8-sig") if last_path.is_file() else {}
-            delivery = last.get("delivery", {}) if isinstance(last, dict) else None
-            if not isinstance(delivery, dict) or (delivery and not isinstance(delivery.get("file", ""), str)):
-                issues.append(_gate_issue_of("E_DELIVERY_STALE", "task/last-run.json",
-                    "无法解析最近运行的交付记录，不能据旧合并文件判断已交付。"))
-                status, delivery = "BLOCKED", {}
-            if delivery.get("scope") == "partial":
+            delivery = last.get("delivery") if isinstance(last, dict) else None
+            cfg = read_json(root / "project.json", encoding="utf-8-sig")
+            movie = None
+            if isinstance(delivery, dict) and delivery.get("scope") == "partial":
                 issues = list(issues) + [_gate_issue_of("E_PARTIAL_DELIVERY", "task/last-run.json",
                     "最近只运行部分段，旧合并文件不能证明全片已更新。清除段范围后全段复核并合成。")]
                 status = "BLOCKED"
-            elif delivery:
-                product = root / (delivery.get("file") or "")
-                if (delivery.get("status") != "merged" or not product.is_file()
-                        or not product.resolve().is_relative_to(root) or sha256(product) != delivery.get("sha256")):
+            elif last_path.is_file() or (root / "project.json").is_file():
+                movie = verified_delivery(root, cfg, delivery)
+                if movie is None:
                     issues = list(issues) + [_gate_issue_of("E_DELIVERY_STALE", "task/last-run.json",
-                        "最近运行尚未合成、文件缺失或摘要不符，请核对运行状态并完成全段合成。")]
+                        "全片交付记录与当前段序、段数、合并路径或文件摘要不符，核对运行状态并完成全段合成。")]
                     status = "BLOCKED"
-            if route == "dance" and delivery.get("scope") != "partial":
+            if route == "dance" and movie is not None:
                 import dance_singing
-                cfg = read_json(root / "project.json") or {}
-                movie = root / (delivery.get("file") or cfg.get("merged_file") or "output/merged.mp4")
-                if movie.is_file() and movie.resolve().is_relative_to(root.resolve()):
-                    try:
-                        dance_singing.check_music_duration(cfg, movie)
-                    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-                        issues = list(issues) + [_gate_issue_of("E_MUSIC_DURATION", str(movie), str(exc))]
-                        status = "BLOCKED"
+                try:
+                    dance_singing.check_music_duration(cfg, movie)
+                except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                    issues = list(issues) + [_gate_issue_of("E_MUSIC_DURATION", str(movie), str(exc))]
+                    status = "BLOCKED"
         if stage in ("design", "prompts") and (root / "task/build-config.json").is_file():
             import gen_build_config as gen
             cfg = read_json(root / "task/build-config.json") or {}

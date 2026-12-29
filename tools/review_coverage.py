@@ -15,7 +15,8 @@ LEGACY_REQUEST_ROLE = "prompt_art_review/v1"
 EVIDENCE_DIR_REL = "task/reviews/prompt-review-calls"
 
 
-def targets(root, route):
+def target_paths(root, route):
+    """Enumerate local review targets without reading each prompt twice at execution."""
     root = Path(root).resolve()
     if route not in ("dance", "drama", "motion_transfer", "galgame"):
         raise ValueError("unknown review route: " + str(route))
@@ -27,6 +28,13 @@ def targets(root, route):
     for path in sorted(set(paths)):
         if not path.resolve().is_relative_to(root):
             raise ValueError("review target escapes project: " + str(path))
+        result[path.relative_to(root).as_posix()] = path
+    return result
+
+
+def targets(root, route):
+    result = {}
+    for rel, path in target_paths(root, route).items():
         blob = path.read_bytes().replace(b"\r\n", b"\n")
         if path.suffix.lower() == ".json":
             try:
@@ -34,7 +42,7 @@ def targets(root, route):
                                   separators=(",", ":")).encode("utf-8")
             except (ValueError, TypeError):
                 pass
-        result[path.relative_to(root).as_posix()] = hashlib.sha256(blob).hexdigest()
+        result[rel] = hashlib.sha256(blob).hexdigest()
     return result
 
 
@@ -154,6 +162,23 @@ def batch_instruction(route):
 def _sequence_key(value):
     match = re.search(r"(\d+)(?:-j(\d+))?\.md$", str(value))
     return (int(match[1]) if match else 10 ** 9, int(match[2] or 0) if match else 0, str(value))
+
+
+def transfer_prompt_bindings(plan):
+    """Editorial order comes from the transfer master, including reordered prompt files."""
+    for i, segment in enumerate(plan.get("segments", []), 1):
+        yield segment, str(segment.get("prompt_file") or f"prompts/seg{i:02d}.md").replace("\\", "/")
+
+
+def _review_order(root, route, targets):
+    if route == "motion_transfer":
+        plan = _json_doc(root, "master/transfer-plan.json")
+        if plan:
+            names = [name for _, name in transfer_prompt_bindings(plan)]
+            if len(set(names)) != len(names) or set(names) != set(targets):
+                raise ValueError("master/transfer-plan.json 与实际提示词集合不一致，请核对 prompt_file")
+            return names
+    return sorted(targets, key=_sequence_key)
 
 
 def _json_doc(root, rel):
@@ -545,11 +570,11 @@ def review_scope(root, basis, route, *, evidence=None):
     """Deterministically decide first-review vs minimal incremental scope."""
     root = Path(root).resolve()
     targets = dict(basis.get("review_targets") or {})
-    ordered = sorted(targets, key=_sequence_key)
     if not targets:
         return {"status": "NO_TARGETS", "review_mode": "covered", "required": [],
                 "context": [], "affected_handoffs": [], "coverage": {}, "evidence": evidence or {},
                 "g1_required": False, "g2_required": False, "g3_required": False}
+    ordered = _review_order(root, route, targets)
     if route not in INDEPENDENT_VIDEO_ROUTES:
         return {"status": "REVIEW_REQUIRED", "review_mode": "full", "required": ordered,
                 "context": [], "affected_handoffs": [], "coverage": {}, "evidence": evidence or {},
@@ -809,8 +834,7 @@ def transfer_design(root, *, segment_id=None):
     timeline = {row["id"]: row for row in sequence.get("timeline", [])
                 if isinstance(row, dict) and row.get("id")}
     result, sources, names = {}, {}, set()
-    for i, segment in enumerate(plan.get("segments", []), 1):
-        name = str(segment.get("prompt_file") or f"prompts/seg{i:02d}.md").replace("\\", "/")
+    for segment, name in transfer_prompt_bindings(plan):
         if name in names:
             raise ValueError(f"master/transfer-plan.json: 重复的 prompt_file {name}")
         names.add(name)
@@ -870,6 +894,7 @@ def _design_slices(root, route, targets, required):
                               if v not in (None, "", [], {})}
     elif route == "motion_transfer":
         local_map = transfer_design(root)
+        ordered = list(local_map)
         for target in wanted:
             if target not in local_map:
                 raise ValueError(f"master/transfer-plan.json: 未绑定 {target}，请核对 prompt_file")
@@ -884,7 +909,7 @@ def _prompt_bodies(root, target_map, route=None):
     from h3_rules.prompt_contract import parse_prompt
     root = Path(root).resolve()
     prompts = {}
-    for name, digest in sorted(target_map.items(), key=lambda pair: _sequence_key(pair[0])):
+    for name, digest in target_map.items():
         path = (root / name).resolve()
         if not path.is_relative_to(root / "prompts") or path.suffix != ".md":
             raise ValueError("invalid prompt path")
@@ -908,7 +933,7 @@ def art_request(root, basis, route, *, scope=None):
     if mode == "covered":
         required, context = [], []
     elif mode == "full":
-        required = sorted(targets, key=_sequence_key)
+        required = _review_order(root, route, targets)
         context = []
     else:
         required = list(scope["required"])

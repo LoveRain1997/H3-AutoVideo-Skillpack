@@ -2537,8 +2537,8 @@
     },
     {
       "path": "tests/test_runner_review_control.py",
-      "bytes": 19766,
-      "sha256": "edd63f109ec6ce3630398645acf065274b8815b2993eeea1adbbf0d5b81cb84b"
+      "bytes": 22179,
+      "sha256": "825561733c6d185d630246fbdc5ad2c8f6ac148d9332361eefedcf7f2c652415"
     },
     {
       "path": "tests/test_runner_ui_to_api.py",
@@ -2752,8 +2752,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 79808,
-      "sha256": "196dc4c1fd24615810d75ed21223c274dfe21102e09c601c36f7f71d4a74f58e"
+      "bytes": 80307,
+      "sha256": "e2745882958a38d62c7412b36f4b77a74fedf0bc5c5956ba980eef99b33614cd"
     },
     {
       "path": "tools/compat.py",
@@ -2782,8 +2782,8 @@
     },
     {
       "path": "tools/dance_jobs.py",
-      "bytes": 26023,
-      "sha256": "d686298c44efca63103028e4a6a18cd860c00e92f9b403c8c24e9366f38d6467"
+      "bytes": 26205,
+      "sha256": "66dbfd9f6c1e9e463485b4c777106fca5917601dbf28893d61f0c26d33f21ce7"
     },
     {
       "path": "tools/dance_reference_analysis.py",
@@ -2962,8 +2962,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 49485,
-      "sha256": "af84e576361e41f93eecca349712e97c01030750d7a64bf6802b78eb375dd9c6"
+      "bytes": 48909,
+      "sha256": "70122fa01c89cfb06d2f746ffc73e354a60119f52a35a35da349d81f3fc7b013"
     },
     {
       "path": "tools/gate_status.py",
@@ -3147,8 +3147,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 243000,
-      "sha256": "a62bd8eb0179f65e85570979b393e35cca49c5a1d9ebd97df6812889f87633bb"
+      "bytes": 241735,
+      "sha256": "fdcf18d9fa5f19fc2fdabef8dc74c103b7d6c40288646633b416fec2ecddadbd"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3172,8 +3172,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 61293,
-      "sha256": "171a35b72cded80159a113f0673d63f8c7f49521f1172ecbd61681a4507a982c"
+      "bytes": 62209,
+      "sha256": "8b63c006c295d17c9f1e78ed90ffb01c23c87d190c0b8505b580b7b2e649287a"
     },
     {
       "path": "tools/review_receipt.py",
@@ -3192,8 +3192,8 @@
     },
     {
       "path": "tools/run_dependencies.py",
-      "bytes": 6527,
-      "sha256": "6ff2e0f6133b7af438b461c50cff6b768a29c93a40620f5a71d776dc8f02c4b1"
+      "bytes": 7993,
+      "sha256": "4d9ecb5296d8a0990e163f8bcdf471f8f5ae2802b4cfba84ea6e73f5f7ca0991"
     },
     {
       "path": "tools/run_metrics.py",
