@@ -250,10 +250,11 @@ def creative_brief(root, route, *, handoff=False, local=False):
             issues.append(f"核对导演母稿：{exc}")
     brief["instruction"] = (
         "沿用已定方向，不重启访谈。逐段落实用户锁定项、参考权责与母稿取舍；冲突只退回受影响决定。"
-        "核对音乐、人物/场景资产、分镜预演与 H3 模式的跨领域建议是否已落到现有权威，缺且影响当前设计才补。"
+        "先看 cross_domain_navigation 候选导航，只补真正影响当前设计且已落实的跨领域缺口，不把候选当清单。"
         if handoff else
         "创意推敲见 references/creator-interview-protocol.md §2A。先按 intent-router 单输入创作升级入口完成入口判断，"
-        "查已授权素材、历史与能力，评估音乐、人物/场景资产、分镜预演与 H3 模式的实际需要（不要求全用，不虚构授权或素材）。"
+        "先看 cross_domain_navigation 候选导航（不是清单，按需选，简单作品可零跨领域调度），"
+        "查已授权素材、历史与能力，评估音乐、人物/场景资产、分镜预演与 H3 模式的实际需要（不虚构授权或素材）。"
         "从具体证据提出更有表现力的方向，权衡观众体验与代价。明确或可自决就推进，"
         "仅必要时问一个最影响方向的上游选择并附推荐。创意取舍写入所属母稿，留具体调度给导演。")
     if history or contract:

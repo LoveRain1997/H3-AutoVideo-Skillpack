@@ -4080,12 +4080,15 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             if job_ids:
                 doc["knowledge_navigation"]["creative_exploration"]["job_ids"] = job_ids
             doc["commands"]["dance_job"] = f'{command} knowledge context --project {qproject} --job "<JOB>"'
-    if ((include_full or section == "capabilities") and (not write or details) and stage in ("design", "prompts", "capability")
-            and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION")
-            and not metadata_only):
+    if (include_full or brief or section == "capabilities") and stage in ("design", "prompts", "capability") \
+            and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION") \
+            and not metadata_only:
         try:
             import capability_engine as ce
-            doc["director_opportunities"] = ce.stage_opportunities(plan, project, repo=REPO)
+            opportunities = ce.stage_opportunities(plan, project, repo=REPO)
+            doc["director_opportunities"] = opportunities
+            if isinstance(doc.get("creative_brief"), dict):
+                doc["creative_brief"]["cross_domain_navigation"] = ce.compact_navigation(opportunities)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             doc["director_opportunities"] = {"status": "NOT_RUN", "note": str(exc)}
     if section == "review" and stage in ("prompts", "capability", "build", "preflight"):

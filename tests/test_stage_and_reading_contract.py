@@ -1060,6 +1060,65 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertIn("非故事路线", routing)
         self.assertIn("单输入创作升级入口", orchestrator)
         self.assertIn("不复制第二账本", orchestrator)
+        self.assertIn("cross_domain_navigation", root)
+        self.assertIn("cross_domain_navigation", routing)
+        self.assertIn("asset-registry.json#requests", router)
+        self.assertIn("task/music/music-plan.json", router)
+        self.assertIn("cross_domain_navigation", protocol)
+
+    def test_directors_consume_brief_navigation_without_overdispatch(self):
+        for rel, facts in {
+            "skills/dance-director/SKILL.md": (
+                "task.creative_brief", "cross_domain_navigation", "候选导航不是清单",
+                "不自动触发生图、音乐或视频生成"),
+            "skills/drama-director/SKILL.md": (
+                "task.creative_brief", "cross_domain_navigation", "候选导航不是清单",
+                "不默认所有短剧都要配乐"),
+            "skills/music-director/SKILL.md": ("task.creative_brief", "director_intent"),
+            "skills/asset-art-director/SKILL.md": ("task.creative_brief", "不因跨领域候选导航自行扩图或生成"),
+            "skills/h3-multimodal-prompt/SKILL.md": ("task.creative_brief", "不因候选导航引入未获授权"),
+        }.items():
+            text = (REPO / rel).read_text(encoding="utf-8")
+            for fact in facts:
+                with self.subTest(file=rel, fact=fact):
+                    self.assertIn(fact, text)
+
+    def test_task_advance_exposes_compact_cross_domain_navigation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = str(REPO / "scripts/h3av.py")
+            create = subprocess.run(
+                [sys.executable, "-B", "-X", "utf8", script, "project", "create",
+                 str(Path(tmp) / "proj"), "--template", "dance", "--scope", "prompts",
+                 "--json", "--no-register"],
+                cwd=tmp, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(create.returncode, 0, create.stderr)
+            advance = subprocess.run(
+                [sys.executable, "-B", "-X", "utf8", script, "task", "advance",
+                 str(Path(tmp) / "proj"), "--json"],
+                cwd=tmp, capture_output=True, text=True, encoding="utf-8")
+            self.assertIn(advance.returncode, (0, 1), advance.stderr)
+            payload = json.loads(advance.stdout)
+            self.assertEqual(payload.get("stop_reason"), "NEEDS_CREATIVE_DESIGN")
+            task = payload.get("task") or {}
+            self.assertNotIn("director_opportunities", task)
+            nav = task["creative_brief"]["cross_domain_navigation"]
+            self.assertEqual(nav["status"], "NAVIGATION_ONLY")
+            self.assertIn("不是需求清单", nav["note"])
+            candidates = {row["id"]: row for row in nav["candidates"]}
+            for cid, owner in (("creative.music_direction", "music-director"),
+                               ("visual.asset_inventory", "asset-art-director"),
+                               ("visual.storyboard_lineart", "storyboard-lineart")):
+                self.assertIn(cid, candidates)
+                self.assertIn(owner, candidates[cid]["owner_skills"])
+            brief = subprocess.run(
+                [sys.executable, "-B", "-X", "utf8", script, "task", "next",
+                 str(Path(tmp) / "proj"), "--json", "--brief"],
+                cwd=tmp, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(brief.returncode, 0, brief.stderr)
+            brief_nav = json.loads(brief.stdout)["agent_head"]["creative_brief"]["cross_domain_navigation"]
+            self.assertEqual(brief_nav["status"], "NAVIGATION_ONLY")
+            self.assertIn("visual.asset_inventory",
+                          {row["id"] for row in brief_nav["candidates"]})
 
     def test_protocol_separates_story_exploration_and_mature_brief_upgrade(self):
         protocol = (REPO / "references/creator-interview-protocol.md").read_text(encoding="utf-8")
@@ -1092,8 +1151,9 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         import director_intent as di
         with tempfile.TemporaryDirectory() as tmp:
             design = di.creative_brief(Path(tmp), "dance")
-            for fact in ("单输入创作升级入口", "音乐", "分镜预演", "H3 模式"):
+            for fact in ("单输入创作升级入口", "音乐", "分镜预演", "H3 模式", "cross_domain_navigation"):
                 self.assertIn(fact, design["instruction"])
             handoff = di.creative_brief(Path(tmp), "dance", handoff=True)
             self.assertIn("不重启访谈", handoff["instruction"])
-            self.assertIn("跨领域建议", handoff["instruction"])
+            self.assertIn("cross_domain_navigation", handoff["instruction"])
+            self.assertIn("跨领域缺口", handoff["instruction"])

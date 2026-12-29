@@ -7,6 +7,8 @@ description: Direct an established story into a complete episode, authoritative 
 
 本片导演负责从已确定文本到 Scene、Shot、Job 的一次综合设计。需要小说事实或选角时查 novel-to-assets，需要新角色或空间状态时查 asset-art-director。原图沿用 [参考权责](../../core/quality/reference-authority.md)，每个 Job 起始可见状态按 [首帧准备](../../references/entry-preparation.md) 设计。角色画内出场、场景/道具引用与外观/道具状态直接写进现有 `drama-plan.json` 字段（`frame_subjects`、`location_asset_id`、`prop_states`、`state_timeline`、`appearance_state_asset_ids` / `visual_state_asset_id`）；`task advance` 在 design 通过后先机械推导资产缺口，缺失时返回 `PRODUCE_ASSETS`，按 `asset_production` 补齐并登记后再进入提示词编写和构建。
 
+**入口检查**　开始设计先读 `task.creative_brief`（含 `cross_domain_navigation`，候选导航不是清单）与 `task.commands.capabilities`：按剧本、素材和导演命题判断是否需要原创配乐/配乐设计（不默认所有短剧都要配乐）、新角色/空间状态资产或动作/调度预演；需要才加载 `music-director`、`asset-art-director`、分镜预演等专业能力，并把决定写回现有母稿、`director_intent` 或 `decisions.jsonl`。普通文戏和已有图不因候选列表重复加载或生成，授权与生成门不因此放宽。
+
 ## 导演讲戏与分析顺序
 
 进入 Scene/Shot 设计前，先在现有材料内完成分析，再把结论写回既有字段；不另建“导演分析报告”、第二套 JSON 或机器评分门禁。分析深度按场次功能分配：关键场与转折点做深，普通过场从简。

@@ -15,7 +15,7 @@ description: Write or compile H3 prompts from the complete dance, drama or motio
 
 局部细节跟着可见条件走。例如袖口抬起才看见腕表，落袖后表仍在但不可见。只在相应时窗交代归属、显现和遮挡，别把腕表写入全片外观或在无关镜头反复否定。用户明确的全片约束照常保留。
 
-1. 已完成整片导演设计才进入本阶段；先核对母稿、当前 Job、参考权责、实际 H3 模式及时间轴。设计交付交给 `task advance` 自动检查 design 边界；独立诊断才用 `check`。缺失设计回上游，不在编译时另造情节、动作或机位。
+1. 已完成整片导演设计才进入本阶段；先核对母稿、`task.creative_brief` 的约束与授权、当前 Job、参考权责、实际 H3 模式及时间轴。设计交付交给 `task advance` 自动检查 design 边界；独立诊断才用 `check`。缺失设计回上游，不在编译时另造情节、动作或机位，也不因候选导航引入未获授权的音乐、资产或模式。
 2. 用 `reading plan --project P --stage prompts` 获得本阶段材料。**正文写作前取下表通用原文及本路线适用原文**；用 `reading page --project P --stage prompts --path PATH --outline` 定位小节，按 --start/--end 与 --cursor 续读。不要把执行卡或目录当完整专业规范。实际取材范围与引用按现有知识协议登记，不另立台账。
 3. 主窗口逐 Job 亲自整合写作，禁止子代理 fan-out 代写。舞蹈来自完整编舞、storyboard、音乐及参考；短剧忠实编译 drama-plan/v2 的 Job，用 `task.commands.drama_job` 取当前 Job，按 `shot_visibility` 的 focus 和 line_ids 对照 `direction_scope.questions` 设计该镜的可见表演与听者反应，跨段续句不从头重说；参考视频任务先按 `video-reverse` 判「动作迁移 vs 翻拍」：动作迁移结合全部源视频的反推设计和 §6B 固定模板，翻拍按逐镜创作规范把反推证据转译成详细动作、表演过程（视线/头部/呼吸/停顿/身体动作）、机位与剪辑提示词。创作时不以脚本 PASS 作为写作许可。
 4. 输出当前模式的完整 H3 正文，保留实际版本、时长、参考和段间状态。**ENTRY/HERO/EXIT 等内部选帧、分镜预演、计划 ID 与评审信息不是 H3 官方字段**，不作为新增 H3 结构输出。分镜预演另走 IMAGE_GEN.md，草稿不自动升级首帧。

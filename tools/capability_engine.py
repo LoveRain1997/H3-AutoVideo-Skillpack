@@ -192,6 +192,22 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
                                              "task/capability-execution-receipt.json")}}
 
 
+def compact_navigation(opportunities):
+    """Project candidate navigation for the default task context without treating it as requirements."""
+    rows = ((opportunities or {}).get("groups") or {}).get("cross_domain") or []
+    candidates = [
+        {"id": row.get("id"), "label": row.get("label"),
+         "owner_skills": list(row.get("owner_skills") or [])}
+        for row in rows if isinstance(row, dict) and row.get("id")
+    ]
+    return {
+        "status": "NAVIGATION_ONLY",
+        "note": "候选导航，不是需求清单；按文案、素材与作品目标只选实际需要的能力，"
+                "不需要就不加载，简单作品可零跨领域调度；不授予生成或执行权限。",
+        "candidates": candidates,
+    }
+
+
 def validate_catalog(catalog: dict, root: Path | None = None, strict_paths: bool = True) -> list[str]:
     """Return warnings; raise CatalogError on hard structural errors."""
     root = Path(root or ROOT)

@@ -137,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 10138,
-      "sha256": "735d6470dcea364a64fde71277d953792825d7e66706bd80193fc7767a9bd478"
+      "bytes": 10270,
+      "sha256": "ebba9336196d4841e4a49df56ad9f52b53d65012eaf6d087b24ec5f9616d5d1d"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1007,8 +1007,8 @@
     },
     {
       "path": "references/creator-interview-protocol.md",
-      "bytes": 24949,
-      "sha256": "6e7da4f8afbde3c434f53ccf4009047cf33ab919188441bc737a834ecc818924"
+      "bytes": 25042,
+      "sha256": "6eb5a939adbbbfdac18f34843b51a3fc239d022823aa2ce069c22d1d08380e34"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -1582,8 +1582,8 @@
     },
     {
       "path": "skills/asset-art-director/SKILL.md",
-      "bytes": 14814,
-      "sha256": "ce6e994c439f9d23a7e0ce4a2721b1d981f644a9b9c110b9329c94fd0c9ad1a7"
+      "bytes": 15014,
+      "sha256": "b59b22fb233230c9f82244e9ab427ec083613d510c0fdd5e9d4b9ad0356c0130"
     },
     {
       "path": "skills/asset-art-director/references/character-design-sheet.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 23501,
-      "sha256": "d7bb3bf4b426bf236230105c383236baf3317706eece408b1b9071e906c6d020"
+      "bytes": 24077,
+      "sha256": "d9abba7dd1d3bf87624a6ea5735a148303f7ca2c4a1d2e7cf6b5d76938a16142"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1682,8 +1682,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 33866,
-      "sha256": "ffe473d1fa8edf789b0706467e388ce163ff59e2b52fd4715fd24326e1b9ac6c"
+      "bytes": 34460,
+      "sha256": "4ad84fcb25d4aa51d0081e2999a49fd7202dc1eae6bf6414c862ab3b758b3557"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1817,8 +1817,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 29833,
-      "sha256": "94298ccd886e57c8205911cf6a8d63f4243afedc10263196c96b7c00f0edac63"
+      "bytes": 29945,
+      "sha256": "0b3f1adba35681a7b10bdc044e967571f94c0b3c4f7f30e837122fb933fa08cb"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
@@ -1862,8 +1862,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 15670,
-      "sha256": "c36df212bebc797b2fbbb0fce8fb66f8cc6ae70fdbb67a08a158e0064f08691f"
+      "bytes": 17047,
+      "sha256": "c23468b380da2adf696bff5723400cfdd1df517707a1d047b34273036dabd6af"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1872,8 +1872,8 @@
     },
     {
       "path": "skills/intent-router/references/routing-and-interaction.md",
-      "bytes": 21600,
-      "sha256": "8711ad244f1394589214c0381217a8639c28857dbe6485d6636096900e138266"
+      "bytes": 22055,
+      "sha256": "798c3b66058d68c5cfde9956ed36ebf5794a4dde5a163cdff0465652f9f6f340"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -1892,8 +1892,8 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 22765,
-      "sha256": "3de29ce0c45856cc8e1c7767e527845c73d3daf17ff699ba7a9cb64e0c6b3aa3"
+      "bytes": 23026,
+      "sha256": "e97073d02e808abd86143ca56a5ec14f50cc612577883c864312f8a09f93c71a"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
@@ -2572,8 +2572,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 69080,
-      "sha256": "0c575c88fc2fdf7f0d9b33a2c946562e962536fedf78528145cbb527a77f5470"
+      "bytes": 72898,
+      "sha256": "ed753aa5c0b84e92917b1ed44ee4c006c6feafeccc7742d60cdbe007ccee84ca"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2747,8 +2747,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 69831,
-      "sha256": "aa89655f7a5508bc6b2f3b39f269e9e5b4ab13275a7dbacada0b56ec5702e176"
+      "bytes": 70590,
+      "sha256": "b2d52fbedbde0af1f9b8bfce2b61ce1bdd919ad0e5e4a413dd940a151892e6ee"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2822,8 +2822,8 @@
     },
     {
       "path": "tools/director_intent.py",
-      "bytes": 51052,
-      "sha256": "dc57683a608dc16cd9690058a9fcb7736500866bacdef07d61c27e90e9baee76"
+      "bytes": 51147,
+      "sha256": "3526390b85818b8afbde4bc0193fb8f37e159fdaae59266a7da52bfe22801203"
     },
     {
       "path": "tools/director_map.py",
@@ -3147,8 +3147,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 245752,
-      "sha256": "ed504274dc7e21ecc2ecb9eda37dc4c1968e1c189a8c8a564f7388ef3e27bcff"
+      "bytes": 245942,
+      "sha256": "6becfc7c1b7949b692d31a0f5ae6382346ccc65be73a7b02564ea01266a88f6b"
     },
     {
       "path": "tools/project_workspace.py",

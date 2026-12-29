@@ -18,7 +18,13 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
    - 素材（图片/音频/视频）或参考视频 + 人物图：先说明素材能支持什么与不能证明什么；参考视频先区分动作迁移与翻拍，只给人物图不擅自虚构人物故事。
 3. **一轮 Creative Grilling**：按[创作访谈协议](../../references/creator-interview-protocol.md) §2A 先自行推敲，比较有实质差异的做法、收益与代价；能自决就推进，只有会改变核心体验/交付目标且无法自决的问题才问一个，并附推荐。成熟方案只补真缺口，不重复询问已锁定内容。
 4. **跨领域机会规划**（只调度实际需要）：按文案与素材判断是否涉及 **music-director**（已有音乐、仅需 ACE 配乐提示词/设计，还是待授权生成）、**asset-art-director / 图片流程**（人物身份、服装、场景或精确首尾画面参考；图片只走本地流程、默认不自动生成）、**镜头/分镜预演**（复杂调度才评估，普通镜头用导演文字设计与提示词）、**h3-multimodal-prompt**（按已有素材建议 T2VA / I2VA / FL2VA / Ref2VA；无素材写成“有 X 才走 Y”，不虚构 `<Picture N>`、`<Audio N>` 或首尾帧绑定）。不要求每个项目调用全部专业 Skill；建议模式必须有素材/能力证据，锁定正式引擎仍走现有流程。
-5. **形成提案并交接**：在回复中给出简短创作升级提案——主路线与交付范围、创作命题与结构、跨领域需求（音乐/资产/分镜/H3 模式）、现在能做的与待授权项、唯一待决问题（如有）。确认后进入现有主路线：客观要求写 `task/creative_context.json#user_requirements` 或 `task/common/user-contract.json`，创意选择写路线母稿 `director_intent` / 既有字段，重大取舍写 `task/common/decisions.jsonl`，未决项留在现有 `open_questions` 或当前提案；不建 `creative-intake`、`creative-brief-v2` 或第二决策账本。已有工程先读 `task.creative_brief`，在其上补齐跨领域判断，不重启已完成推敲；用户说“只测试/只出提示词/不建项目”时停在提案或提示词稿。
+5. **形成提案并交接**：在回复中给出简短创作升级提案——主路线与交付范围、创作命题与结构、跨领域需求（音乐/资产/分镜/H3 模式）、现在能做的与待授权项、唯一待决问题（如有）。确认后进入现有主路线，并按现有权威落点交接（不新增 `creative-intake`、`creative-brief-v2` 或第二决策账本）：
+   - 客观要求与授权写 `task/creative_context.json#user_requirements` 或 `task/common/user-contract.json`；已有音乐/素材写 `creative_context.sources`；创意选择写路线母稿 `director_intent` / `art-direction.json` 等既有字段，重大取舍写 `task/common/decisions.jsonl`，未决项留在现有 `open_questions` 或当前提案。
+   - 需要原创音乐/配乐设计时，在路线母稿的导演意图或决策中记明用途与边界，再交 `music-director` 写 `task/music/music-plan.json`（独立歌曲写 `music-plan.json`）；音乐生成仍待授权。
+   - 人物身份、场景或道具缺口写入业务导演母稿的参考/资产声明与 `task/common/asset-registry.json#requests`（短剧由导演计划字段派生），已授权才由 `asset-art-director` 生产，不默认生图。
+   - 分镜预演只在需要时写入 `task/storyboard.json` 根级 `lineart_keyframes`、`previsualization.keyframe_shots` 或 Shot/Scene 的现有 `action_previsualization`；普通镜头不声明。
+   - H3 模式建议记在路线意图/决策中；真实模式与参考槽以实际素材、锁定引擎和 capability/model-plan 编译证据为准，不虚构 `<Picture N>`、`<Audio N>` 或首尾帧绑定。
+   已有工程先读 `task.creative_brief`（含 `cross_domain_navigation` 候选导航，不是需求清单）与 `task.commands.capabilities`，在其上补齐实际需要的跨领域判断，不重启已完成推敲；简单作品可零跨领域调度。用户说“只测试/只出提示词/不建项目”时停在提案或提示词稿。
 
 | 输入 | 入口动作 |
 |---|---|
@@ -84,4 +90,4 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 
 一句话先发展核心体验，素材多先找互补和冲突，详细来稿只深化未用机会，成熟设计只补真缺口，明确锁定则原样传递并指出不可执行处。结合实测素材和适用专业技法比较可行选择，留下有收益的决定、依据和取舍。例如果剧情动作能接成舞步，就确定谁回应谁、为什么在这处乐句变化，具体步法交给编舞。证据不足标未决，不凭文件名猜事实。
 
-工程内先读 `task.creative_brief`，核对用户合同、已有选择和材料证据。把用户原意留在 user_requirements，创意选择写入本路线母稿的目标、风格、优先级和参考权责（放弃方向与重大取舍一句记入 `task/common/decisions.jsonl`），交给主责导演。没有工程时直接用当前创作稿。无需额外报告。写词前对照原意和实际素材，核实保留项、变化过程及明确舍弃项是否落到对应表演、镜头或声音。
+工程内先读 `task.creative_brief`（含 `cross_domain_navigation`），核对用户合同、已有选择和材料证据。`cross_domain_navigation` 是候选导航不是需求清单：只按作品实际需要调用专业 Skill，不需要就不加载，简单作品可零跨领域调度。把用户原意留在 user_requirements，创意选择写入本路线母稿的目标、风格、优先级和参考权责（放弃方向与重大取舍一句记入 `task/common/decisions.jsonl`），交给主责导演。没有工程时直接用当前创作稿。无需额外报告。写词前对照原意和实际素材，核实保留项、变化过程及明确舍弃项是否落到对应表演、镜头或声音。
