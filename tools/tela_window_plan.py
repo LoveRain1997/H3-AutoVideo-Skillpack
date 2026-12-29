@@ -406,14 +406,15 @@ def prompt_matches_compiled(source_body: str, scene: dict, *, fps: int = 24) -> 
     """Whether a project scene prompt is the deterministic compilation of source_body."""
     source = str(source_body or "")
     compiled = str((scene or {}).get("prompt") or "")
-    if source == compiled:
-        return True
     if str((scene or {}).get("render_strategy") or "") != "windowed_long_video":
-        return False
+        return source == compiled
     plan_doc = (scene or {}).get("window_plan")
-    if not isinstance(plan_doc, dict):
+    if not isinstance(plan_doc, dict) or fps <= 0:
         return False
     try:
+        if source == compiled:
+            return not validate_plan(plan_doc, prompt=compiled, engine="tela",
+                                     transport="cli", strategy="windowed_long_video")
         return compile_window_prompts(source, plan_doc, fps=fps)["prompt"] == compiled
     except (TypeError, ValueError):
         return False

@@ -127,6 +127,53 @@ class ConfigIdentityTests(unittest.TestCase):
 
 
 class IncrementalCycleTests(unittest.TestCase):
+    def test_preflight_matches_runner_with_explicit_transfer_bindings(self):
+        import gate
+        import check_deliverables as cd
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "project.json", {"mode": "motion_transfer", "scenes": [
+                {"id": "SEG01", "prompt": "second"}, {"id": "SEG02", "prompt": "first"}]})
+            write_json(root / "master/transfer-plan.json", {"segments": [
+                {"id": "SEG01", "prompt_file": "prompts/seg02.md"},
+                {"id": "SEG02", "prompt_file": "prompts/seg01.md"}]})
+            (root / "prompts").mkdir()
+            for n, body in enumerate(("first", "second"), 1):
+                (root / f"prompts/seg{n:02d}.md").write_text("## H3 BODY\n" + body, encoding="utf-8")
+
+            def preflight():
+                return gate._evaluate_stage(root, "motion_transfer", "preflight", True, None,
+                                            ("PASS", [], [], {}), ("PASS", [], []))
+
+            self.assertEqual(preflight()["status"], "PASS")
+            self.assertFalse(cd.review_execution_errors(root, "motion_transfer"))
+            (root / "prompts/seg02.md").write_text("## H3 BODY\nchanged", encoding="utf-8")
+            result = preflight()
+            self.assertEqual(result["status"], "BLOCKED")
+            for errors in (result["issues"], cd.review_execution_errors(root, "motion_transfer")):
+                self.assertIn("E_COMPILED_PROMPT_DRIFT", [e["code"] for e in errors])
+
+    def test_final_checks_list_source_and_malformed_run_records(self):
+        import gate
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/build-config.json", {"scenes": {
+                "from": "list", "list": [{"id": "S01"}, {"id": "S02"}]}})
+            def check_error(code):
+                result = gate._evaluate_stage(root, "motion_transfer", "final", True, None,
+                                              ("PASS", [], [], {}), ("PASS", [], []))
+                self.assertEqual(result["status"], "BLOCKED")
+                self.assertIn(code, [issue["code"] for issue in result["issues"]])
+
+            write_json(root / ".run_state.json", {"scene:S02": {
+                "status": "completed", "deps": {"S01": "0" * 64}}})
+            check_error("E_DEPENDENCY_STALE")
+            write_json(root / ".run_state.json", {"scene:S02": {"status": "completed", "file": []}})
+            check_error("E_DEPENDENCY_STATE_CORRUPT")
+            write_json(root / ".run_state.json", {})
+            write_json(root / "task/last-run.json", ["bad"])
+            check_error("E_DELIVERY_STALE")
+
     def test_no_shared_execution_cache(self):
         tools = Path(__file__).resolve().parents[1] / "tools"
         self.assertFalse((tools / ("execution" + "_context.py")).exists())

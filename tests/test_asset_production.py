@@ -88,7 +88,7 @@ class AssetProductionClosure(unittest.TestCase):
             "character_identity:CHAR-A": ("char_a.png", "CHAR-A"),
             "character_identity:CHAR-B": ("char_b.png", "CHAR-B"),
             "character_state:CHAR-A:AST-A-HURT": ("ast_a_hurt.png", "AST-A-HURT"),
-            "scene:SC01:environment": ("scene_sc01.png", "SCN-SC01"),
+            "scene:SC01:environment:master": ("scene_sc01.png", "SCN-SC01"),
             "prop:PROP-SWORD:visual": ("prop_sword.png", "PROP-SWORD"),
             "prop_state:PROP-SWORD:AST-SWORD-BROKEN": ("sword_broken.png", "AST-SWORD-BROKEN"),
         }
@@ -107,7 +107,7 @@ class AssetProductionClosure(unittest.TestCase):
             "character_identity:CHAR-A",
             "character_identity:CHAR-B",
             "character_state:CHAR-A:AST-A-HURT",
-            "scene:SC01:environment",
+            "scene:SC01:environment:master",
             "prop:PROP-SWORD:visual",
             "prop_state:PROP-SWORD:AST-SWORD-BROKEN",
         })
@@ -214,8 +214,9 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertIn("assets produce", first["produce_command"])
         self.assertNotIn("--authorized", first["produce_command"])
         scene = next(r for r in probe["requirements"] if r["kind"] == "scene_environment")
-        self.assertFalse(scene["auto_produce"])
-        self.assertIn("--authorized", scene["produce_command"])
+        self.assertTrue(scene["auto_produce"])
+        self.assertNotIn("--authorized", scene["produce_command"])
+        self.assertIn("--view-role master", scene["fulfill_command"])
         self.assertIn("assets fulfill", first["fulfill_command"])
         self.assertEqual(first["prompt_file"], f"assets/prompts/{reqs.prompt_slug(first['requirement_id'])}.txt")
 
@@ -241,16 +242,16 @@ class AssetProductionClosure(unittest.TestCase):
         return SimpleNamespace(**base)
 
     def test_produce_requires_authorization_or_dry_run(self):
-        """场景/道具/状态图：无授权只允许 --dry-run。"""
+        """场景补充视角/道具/状态图：无授权只允许 --dry-run。"""
         probe = project_cli._asset_production_probe(self.root, plan_doc=self.plan)
-        scene = next(r for r in probe["requirements"] if r["kind"] == "scene_environment")
-        prompt = self.root / scene["prompt_file"]
+        prop = next(r for r in probe["requirements"] if r["kind"] == "prop")
+        prompt = self.root / prop["prompt_file"]
         prompt.parent.mkdir(parents=True, exist_ok=True)
-        prompt.write_text("空镜：教室，午后侧光，无人物无文字", encoding="utf-8")
+        prompt.write_text("道具设定：长剑，钢制剑身，无人物无文字", encoding="utf-8")
         with patch("builtins.print"):
-            self.assertEqual(project_cli.cmd_assets(self._produce_ns(scene["requirement_id"], prompt)), 0)
+            self.assertEqual(project_cli.cmd_assets(self._produce_ns(prop["requirement_id"], prompt)), 0)
         with self.assertRaises(ValueError):
-            project_cli.cmd_assets(self._produce_ns(scene["requirement_id"], prompt, dry_run=False))
+            project_cli.cmd_assets(self._produce_ns(prop["requirement_id"], prompt, dry_run=False))
 
     def test_produce_character_identity_authorized_by_default(self):
         """出镜角色身份缺口默认自动生成：无 --authorized 也直接进入生图，不触发模型。"""
@@ -268,6 +269,12 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][calls[0].index("--asset-role") + 1], "character_sheet")
         self.assertFalse(reqs.production_authorized_by_default("scene_environment"))
+        self.assertFalse(reqs.production_authorized_by_default("scene_environment", None))
+        self.assertTrue(reqs.production_authorized_by_default("scene_environment", "master"))
+        self.assertTrue(reqs.production_authorized_by_default("scene_environment", "reverse"))
+        self.assertFalse(reqs.production_authorized_by_default("scene_environment", "supplement"))
+        self.assertFalse(reqs.production_authorized_by_default("scene_state", "master"))
+        self.assertFalse(reqs.production_authorized_by_default("prop"))
         self.assertTrue(reqs.production_authorized_by_default("character_identity"))
 
     def test_produce_character_identity_dry_run_hint_uses_auto_authorization(self):
@@ -283,6 +290,102 @@ class AssetProductionClosure(unittest.TestCase):
         text = "\n".join(printed)
         self.assertIn("默认自动生成", text)
         self.assertNotIn("确认用户授权后加 --authorized", text)
+
+    def test_reverse_view_requirement_derivation_binding_and_derived_from(self):
+        """Shot 声明 reverse → 需求派生只认 master 参考、fulfill 自动记 derived_from；Job 注入按视角过滤。"""
+        plan = _plan()
+        plan["scenes"][0]["shots"][1]["scene_views"] = ["reverse"]
+        (self.root / "task/drama/drama-plan.json").write_text(
+            json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+        doc = reqs.derive_requirements(self.root, plan)
+        by_id = {r["requirement_id"]: r for r in doc["requirements"]}
+        self.assertIn("scene:SC01:environment:master", by_id)
+        rev = by_id["scene:SC01:environment:reverse"]
+        self.assertEqual(rev["view_role"], "reverse")
+        self.assertEqual(rev["asset_id"], "SCN-SC01-REV")
+        self.assertEqual(rev["depends_on_requirement_id"], "scene:SC01:environment:master")
+        # 主视角未登记前，反打需求没有可派生参考图
+        self.assertEqual(rev["reference_images"], [])
+
+        self.fulfill_all(approve=True)
+        doc2 = reqs.derive_requirements(self.root, plan)
+        rev2 = {r["requirement_id"]: r for r in doc2["requirements"]}["scene:SC01:environment:reverse"]
+        self.assertEqual(rev2["status"], "gap")
+        self.assertEqual(rev2["reference_asset_ids"], ["SCN-SC01"])
+        self.assertEqual(len(rev2["reference_images"]), 1)
+        master_sha = reqs.sha256_file(self.root / "assets/images/scene_sc01.png")
+        res = reqs.fulfill(self.root, "scene:SC01:environment:reverse",
+                           self.image("scene_rev.png"), approve=True)
+        self.assertEqual(res["asset"]["asset_id"], "SCN-SC01-REV")
+        self.assertEqual(res["asset"]["view_role"], "reverse")
+        self.assertEqual(res["asset"]["derived_from"], {"asset_id": "SCN-SC01", "sha256": master_sha})
+        self.assertEqual(reqs.derive_requirements(self.root, plan)["status"], "READY")
+
+        refmap = json.loads((self.root / "task/reference-map.json").read_text(encoding="utf-8"))
+        derived = reqs.derive_job_reference_ids(plan, refmap)
+        self.assertIn("REF-SCN-SC01", derived["S01"])
+        self.assertNotIn("REF-SCN-SC01-REV", derived["S01"])
+        self.assertIn("REF-SCN-SC01-REV", derived["S02"])
+        self.assertNotIn("REF-SCN-SC01", derived["S02"])
+
+        slots, errors = binding.preview(self.root, plan)
+        self.assertEqual(errors, [])
+        s01_files = [row["file"] for row in slots["S01"]]
+        s02_files = [row["file"] for row in slots["S02"]]
+        self.assertIn("assets/images/scene_sc01.png", s01_files)
+        self.assertNotIn("assets/images/scene_rev.png", s01_files)
+        self.assertIn("assets/images/scene_rev.png", s02_files)
+        self.assertNotIn("assets/images/scene_sc01.png", s02_files)
+
+        # 主视角内容变化（重新登记/替换后哈希变了）：只提示 derived_changed 由导演判断，不自动废弃、不阻塞 covered。
+        new_master = self.root / "assets/images/scene_sc01.png"
+        new_master.write_bytes(b"adjusted-exposure-master" * 8)
+        new_sha = reqs.sha256_file(new_master)
+        for rel in ("assets/manifest.json", "task/common/asset-registry.json"):
+            path = self.root / rel
+            docx = json.loads(path.read_text(encoding="utf-8"))
+            for a in docx["assets"]:
+                if a.get("asset_id") == "SCN-SC01":
+                    a["sha256"] = new_sha
+            path.write_text(json.dumps(docx, ensure_ascii=False, indent=2), encoding="utf-8")
+        doc3 = reqs.derive_requirements(self.root, plan)
+        rev3 = {r["requirement_id"]: r for r in doc3["requirements"]}["scene:SC01:environment:reverse"]
+        self.assertEqual(rev3["status"], "covered")
+        self.assertTrue(rev3.get("derived_changed"))
+        self.assertEqual(doc3["status"], "READY")
+
+    def test_reclassify_view_is_explicit_and_fulfill_does_not_silently_change_role(self):
+        self.fulfill_all(approve=True)
+        manifest_path = self.root / "assets/manifest.json"
+        before = next(a for a in json.loads(manifest_path.read_text(encoding="utf-8"))["assets"]
+                      if a["asset_id"] == "SCN-SC01")
+        out = reqs.reclassify_view(self.root, "SCN-SC01", "reverse")
+        self.assertEqual(out["status"], "RECLASSIFIED")
+        after = next(a for a in json.loads(manifest_path.read_text(encoding="utf-8"))["assets"]
+                     if a["asset_id"] == "SCN-SC01")
+        self.assertEqual(after["view_role"], "reverse")
+        self.assertEqual(after["sha256"], before["sha256"])
+        self.assertEqual(after["path"], before["path"])
+        refmap = json.loads((self.root / "task/reference-map.json").read_text(encoding="utf-8"))
+        ref_row = next(a for a in refmap["assets"] if a.get("asset_id") == "SCN-SC01")
+        self.assertEqual(ref_row["view_role"], "reverse")
+        registry = json.loads((self.root / "task/common/asset-registry.json").read_text(encoding="utf-8"))
+        reg_row = next(a for a in registry["assets"] if a.get("asset_id") == "SCN-SC01")
+        self.assertEqual(reg_row["view_role"], "reverse")
+
+        # 普通 fulfill 不得悄悄改回已登记资产的视角职责。
+        with self.assertRaises(ValueError):
+            reqs.fulfill(self.root, "scene:SC01:environment:master",
+                         self.image("scene_sc01.png"), asset_id="SCN-SC01", approve=True)
+        # 纠正回 master 后场景主视角需求重新 covered。
+        doc = reqs.derive_requirements(self.root, self.plan)
+        by_id = {r["requirement_id"]: r for r in doc["requirements"]}
+        self.assertEqual(by_id["scene:SC01:environment:master"]["status"], "gap")
+        reqs.reclassify_view(self.root, "SCN-SC01", "master")
+        doc = reqs.derive_requirements(self.root, self.plan)
+        by_id = {r["requirement_id"]: r for r in doc["requirements"]}
+        self.assertEqual(by_id["scene:SC01:environment:master"]["status"], "covered")
+        self.assertEqual(doc["status"], "READY")
 
     def test_gate_blocks_character_identity_gaps_for_build_and_run(self):
         import gate

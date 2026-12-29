@@ -1197,6 +1197,58 @@ def _check_prompt_audit(root: Path, res: Result, *, route: str, context_result=N
             f"current target(s); assurance={','.join(assurance) or 'UNVERIFIED'}")
 
 
+def check_compiled_inputs(root: Path, route: str, res: Result) -> None:
+    """Compare authored inputs with the compiled project before preflight or delivery."""
+    from h3_rules.prompt_contract import parse_prompt
+    from tela_window_plan import prompt_matches_compiled
+    project_doc = None
+    try:
+        project_doc = load_json(root / "project.json")
+        scenes = project_doc["scenes"]
+        fps = int((project_doc.get("output") or {}).get("fps") or 24)
+        prefix = "job" if route == "drama" else "seg"
+        jobs = None
+        if not isinstance(scenes, list) or not scenes:
+            raise ValueError("project.json 缺少已编译的视频段")
+        if route == "motion_transfer" and (root / "master/transfer-plan.json").is_file():
+            jobs = load_json(root / "master/transfer-plan.json")["segments"]
+            if [j["id"] for j in jobs] != [sc.get("id") for sc in scenes]:
+                raise ValueError("实际 Job 与迁移母稿顺序不一致，重新构建")
+        if route == "dance":
+            import dance_jobs
+            board = dance_jobs.read_storyboard(root)
+            if dance_jobs.has_explicit_jobs(board):
+                jobs = dance_jobs.jobs_for_storyboard(board)
+                if [j["id"] for j in jobs] != [sc.get("id") for sc in scenes]:
+                    raise ValueError("实际 Job 与舞蹈分镜顺序不一致，重新构建")
+        files = [str(j["prompt_file"]).replace("\\", "/") for j in jobs] if jobs else [
+            f"prompts/{prefix}{i:02d}.md" for i in range(1, len(scenes) + 1)]
+        if len(set(files)) != len(scenes) or set(files) != set(rc.targets(root, route)):
+            raise ValueError("实际 Job 与母稿绑定的提示词文件集合不一致，重新构建")
+        for rel, sc in zip(files, scenes):
+            body = parse_prompt((root / rel).read_text(encoding="utf-8-sig")).body
+            if not body or not prompt_matches_compiled(body, sc, fps=fps):
+                res.add("prompt_audit", "STALE", f"{rel} 与已编译 {sc.get('id')} 正文不同，重新构建",
+                        "E_COMPILED_PROMPT_DRIFT", error=True)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
+        res.add("prompt_audit", "BLOCKED", str(exc), "E_COMPILED_PROMPT_DRIFT", error=True)
+    if route == "dance":
+        import dance_singing
+        import dance_reference_analysis as dra
+        plan = dra.direction(root)
+        for reason in plan["issues"]:
+            res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_DIRECTION", error=True)
+        if not plan["issues"] and isinstance(project_doc, dict):
+            for reason in dra.input_errors(root, project_doc, plan):
+                res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_VIDEO_INPUT", error=True)
+        try:
+            audio_errors = dance_singing.audio_errors(root)
+        except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError) as exc:
+            audio_errors = [f"不能核对原唱音轨 {exc}"]
+        for reason in audio_errors:
+            res.add("singing", "BLOCKED", reason, "E_SINGING_AUDIO", error=True)
+
+
 def review_execution_errors(root: Path, route: str) -> list[dict]:
     """Read-only shared review gate at actual execution boundaries."""
     root = Path(root).resolve()
@@ -1206,48 +1258,7 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
             for issue in sp.approved_errors(root):
                 res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if (root / "project.json").is_file():
-            from h3_rules.prompt_contract import parse_prompt
-            from tela_window_plan import prompt_matches_compiled
-            project_doc = None
-            try:
-                project_doc = load_json(root / "project.json")
-                scenes = project_doc["scenes"]
-                fps = int((project_doc.get("output") or {}).get("fps") or 24)
-                prefix = "job" if route == "drama" else "seg"
-                jobs = None
-                if route == "dance":
-                    import dance_jobs
-                    board = dance_jobs.read_storyboard(root)
-                    if dance_jobs.has_explicit_jobs(board):
-                        jobs = dance_jobs.jobs_for_storyboard(board)
-                        if [j["id"] for j in jobs] != [sc.get("id") for sc in scenes]:
-                            raise ValueError("实际 Job 与舞蹈分镜顺序不一致，重新构建")
-                if len(scenes) != len(rc.targets(root, route)):
-                    res.add("prompt_audit", "STALE", "实际 Job 数与提示词文件数不同，重新构建",
-                            "E_COMPILED_PROMPT_DRIFT", error=True)
-                for index, sc in enumerate(scenes, 1):
-                    rel = jobs[index-1]["prompt_file"] if jobs else f"prompts/{prefix}{index:02d}.md"
-                    body = parse_prompt((root / rel).read_text(encoding="utf-8-sig")).body
-                    if not body or not prompt_matches_compiled(body, sc, fps=fps):
-                        res.add("prompt_audit", "STALE", f"{rel} 与已编译 {sc.get('id')} 正文不同，重新构建",
-                                "E_COMPILED_PROMPT_DRIFT", error=True)
-            except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-                res.add("prompt_audit", "BLOCKED", str(exc), "E_COMPILED_PROMPT_DRIFT", error=True)
-            if route == "dance":
-                import dance_singing
-                import dance_reference_analysis as dra
-                plan = dra.direction(root)
-                for reason in plan["issues"]:
-                    res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_DIRECTION", error=True)
-                if not plan["issues"] and isinstance(project_doc, dict):
-                    for reason in dra.input_errors(root, project_doc, plan):
-                        res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_VIDEO_INPUT", error=True)
-                try:
-                    audio_errors = dance_singing.audio_errors(root)
-                except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError) as exc:
-                    audio_errors = [f"不能核对原唱音轨 {exc}"]
-                for reason in audio_errors:
-                    res.add("singing", "BLOCKED", reason, "E_SINGING_AUDIO", error=True)
+            check_compiled_inputs(root, route, res)
             for issue in sp.action_binding_errors(root):
                 res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
         return [{"code": e["code"], "reason": e["detail"]} for e in res.errors]

@@ -14,11 +14,11 @@ description: L1 asset director for character/scene/prop key art and opening hero
 ## 0. 先判两件事
 
 1. **资产是不是故事/编舞真的需要**：角色身份、场景世界、可争夺道具、开场特写。没有叙事功能的“漂亮图”不建。
-2. **是否已有可用图**：已有图优先锁定，不重生成。缺少所需资产或已授权的新视觉状态图才进入生成流。授权分两档（权威：`tools/asset_requirements.py::production_authorized_by_default`）：**出镜角色身份缺口默认自动生成**——画面里的人没有身份图就不能编译，补齐是必经步骤，不逐资产索要同意；场景 / 道具 / 状态图仍属高影响动作，先说明数量、引擎、尺寸、用途并取得用户明确同意，沉默不算同意。候选图登记为身份权威前的视觉确认点（`fulfill --approve`）两档都保留。
+2. **是否已有可用图**：已有图优先锁定，不重生成。缺少所需资产或已授权的新视觉状态图才进入生成流。授权分两档（权威：`tools/asset_requirements.py::production_authorized_by_default`）：**出镜角色身份缺口与场景主视角（`master`）/反打视角（`reverse`）缺口默认自动生成**——画面里的人没有身份图就不能编译，主视角与正反打是导演 Shot 已声明的场景视角，补齐是必经步骤，不逐资产索要同意；场景补充视角（`supplement`）/ 道具 / 状态图仍属高影响动作，先说明数量、引擎、尺寸、用途并取得用户明确同意，沉默不算同意。候选图登记为身份权威前的视觉确认点（`fulfill --approve`）两档都保留。
 
 ## 1. 自动盘点（先做，不先画）
 
-短剧工程先用 `h3av assets needs <P>` 只读投影导演计划推导的资产需求与缺口：角色身份来自实际画内出场（`frame_subjects` / 合成事件），场景取 `location_asset_id`，道具取 `prop_states` 与 handoff，角色/道具状态取 `appearance_state_asset_ids` / `visual_state_asset_id`，导演额外需要的多人构图、关键帧或场景补图写在同一 `task/common/asset-registry.json` 的 `requests[]`，不另建需求台账。已有资产（manifest / registry / reference-map）按 owner、state_key、active、approved、文件存在与 scope 机械匹配；覆盖则复用，缺口才进入生产。需要新角色或空间状态时查本 Skill；独立资产任务仍按以下盘点表记录创作判断。
+短剧工程先用 `h3av assets needs <P>` 只读投影导演计划推导的资产需求与缺口：角色身份来自实际画内出场（`frame_subjects` / 合成事件），场景取 `location_asset_id` 并按 Shot 的 `scene_views` 拆到视角（`scene:{SID}:environment:master` 恒有；`reverse` / `supplement:<view_id>` 仅在至少一个 Shot 声明时才是需求），道具取 `prop_states` 与 handoff，角色/道具状态取 `appearance_state_asset_ids` / `visual_state_asset_id`，导演额外需要的多人构图、关键帧或场景补图写在同一 `task/common/asset-registry.json` 的 `requests[]`，不另建需求台账。已有资产（manifest / registry / reference-map）按 owner、state_key、active、approved、文件存在、scope 与视图职责（`view_role`/`view_id`）机械匹配；覆盖则复用，缺口才进入生产。需要新角色或空间状态时查本 Skill；独立资产任务仍按以下盘点表记录创作判断。
 
 读 `story/00-package.md`、`task/drama/drama-plan.json`（或舞蹈 brief / 分镜）、`task/reference-map.json`、`project.json.assets[]`，输出一张资产盘点表：
 
@@ -65,11 +65,13 @@ description: L1 asset director for character/scene/prop key art and opening hero
 
 在原有资产条目保留 kind，按需写 asset_role、scene_id、view_role 和适用镜头。每张新图按 [图片规格](../../IMAGE_GEN.md) 分流。场景主图 scene_reference 与空间补图 scene_supplement 默认 2560×1440 横幅空镜。角色缺图默认 `character_sheet` 角色设定板（2560×1440，参考加载用）；单一干净视角用 `character` / `face`（1440×1440）。多人物关系图 ensemble 单独锁站位、朝向与视线，不能替代人物身份图。人物全身、脸、道具按各自可读范围构图。镜头首尾帧 shot_entry / shot_exit 依目标视频构图，不能直接拉伸场景母图。
 
+场景资产按导演实际设计生产，不套固定双图模板：只在 Shot 实际需要单方向时只出 `master`，正反打才出 `master` + `reverse`，四分之三反打或其它机位出 `master` + 对应 `supplement:<view_id>`；同方向不同景别优先复用已有场景参考，用户已提供足够参考图时不重复生成。`master` / `reverse` 是**视角职责**，不是固定美术构图。导演场景布局是空间一致性的最高权威：`master` 只确定已可见区域的视觉事实，`reverse` / `supplement` 必须依据场景布局（门窗、家具、人物站位、世界坐标与光源世界位置）生成主视角未覆盖方向的空间，不是对 master 图做图像旋转，也不能任由生图模型补全门窗。反打/补充视角以同场景已登记 master 图为参考并在登记时自动写 `derived_from`（来源资产 ID + 内容哈希，只作依赖提示，不自动废弃、不触发审核）；master 内容变化时导演自行判断反打图是否仍可用。视角识别有误（例如某图实际是反打却登记成 master）用 `h3av assets reclassify-view <P> --asset-id <ID> --view-role <master|reverse|supplement> [--view-id <ID>] [--viewpoint '<JSON>']` 显式纠正，asset_id、文件与哈希保持不动；普通 `fulfill` 不改已登记资产的视角职责。
+
 生成前逐镜对照机位、轴线、人物路线、视线落点与关键道具，把未覆盖的空间反馈给业务导演。确需反打、侧移或局部细节时才补相应角度，说明摄影机从何处看向哪里、哪些区域原图未展示、哪些门窗和家具应在画面中换边或被遮挡。补图用主图作参考，保持世界坐标、材质、光向和当前剧情状态。未经授权不扩图、不覆盖竖屏原图。已有资产够用就复用。
 
 ## 生成与登记
 
-短剧缺口必须在提示词编写与视频构建之前补齐：`task advance` 在 design 边界发现缺口会停在 `PRODUCE_ASSETS`（`NEEDS_ASSET_PRODUCTION`），返回 `asset_production.requirements[]`，每条带 `prompt_file`、`produce_command`、`fulfill_command`、`auto_produce`。直接 `build` / `run` 同样会被 `E_ASSET_IDENTITY_GAP` 拦下，不经 `task advance` 也绕不过。流程是：导演按画面设计写生图提示词 → `h3av assets produce <P> --requirement <ID> --prompt-file <FILE>`（`auto_produce=true` 的角色身份缺口默认自动生成，不需 `--authorized`；场景/道具/状态图未取得用户明确同意时只允许 `--dry-run`，确认后加 `--authorized`）→ 看候选图 → `h3av assets fulfill <P> --requirement <ID> --file <选定图> --approve`。`fulfill` 只做机械登记：复制并哈希入 `assets/manifest.json`，更新资产登记的 owner/state/approval/scope，在 `task/reference-map.json` 追加参考与资产条目、自动分配下一个 `<Picture N>` 标签并派生 `effective_scope` 与默认 controls/preserve/forbid 文本；角色身份资产按 `character_id` 跨集复用，不重复生成。未获确认或状态不符的图可用 `--approve` 之外先登记为 draft，但 `task advance` 会继续报缺口；外观不符先拒绝生成图而非硬绑。
+短剧缺口必须在提示词编写与视频构建之前补齐：`task advance` 在 design 边界发现缺口会停在 `PRODUCE_ASSETS`（`NEEDS_ASSET_PRODUCTION`），返回 `asset_production.requirements[]`，每条带 `prompt_file`、`produce_command`、`fulfill_command`、`auto_produce`。直接 `build` / `run` 同样会被 `E_ASSET_IDENTITY_GAP` 拦下，不经 `task advance` 也绕不过。流程是：导演按画面设计写生图提示词 → `h3av assets produce <P> --requirement <ID> --prompt-file <FILE>`（`auto_produce=true` 的角色身份缺口与场景主视角/反打缺口默认自动生成，不需 `--authorized`；场景补充视角/道具/状态图未取得用户明确同意时只允许 `--dry-run`，确认后加 `--authorized`；生成反打/补充视角前必须先有已登记的同场景 master 参考，`reference_images` 自动带上）→ 看候选图 → `h3av assets fulfill <P> --requirement <ID> --file <选定图> --approve`（场景环境需求按需求自带 `view_role` 登记，反打/补充视角自动写 `derived_from`；可用 `--view-role/--view-id/--viewpoint` 补充视角说明；已登记资产改视角走 `assets reclassify-view`）。`fulfill` 只做机械登记：复制并哈希入 `assets/manifest.json`，更新资产登记的 owner/state/approval/scope/view_role/viewpoint/derived_from，在 `task/reference-map.json` 追加参考与资产条目、自动分配下一个 `<Picture N>` 标签并派生 `effective_scope` 与默认 controls/preserve/forbid 文本；角色身份资产按 `character_id` 跨集复用，不重复生成。未获确认或状态不符的图可用 `--approve` 之外先登记为 draft，但 `task advance` 会继续报缺口；外观不符先拒绝生成图而非硬绑。Shot 用 `scene_views` 声明本镜使用的场景视角（省略默认 `master`），Job 只注入其镜头声明的场景参考。
 
 执行见 [本地图片](../../IMAGE_GEN.md)。候选视觉效果交用户查看。用户选择后用 `assets add` 登记（短剧缺口走上面的 `assets fulfill` 自动绑定），声明用途、授权维度、范围及消费者。按 [参考映射](../reference-mapper/SKILL.md) 交给工程编译；通过 `tools/asset_audit.py --root P --strict` 检查登记与实际段绑定。发现冲突先修源映射，保持编译产物可重建。
 

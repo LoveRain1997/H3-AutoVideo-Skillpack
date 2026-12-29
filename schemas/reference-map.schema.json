@@ -414,6 +414,35 @@
               "type": "string"
             }
           },
+          "view_role": {
+            "enum": ["master", "reverse", "supplement"],
+            "description": "场景资产视角职责：master 主视角权威，reverse 同一场景的反打/对向空间权威，supplement 按需补充视角（配 view_id）。两张视角图属于同一场景身份，同一世界位置、材质与光源世界位置，只有摄影机位置与屏幕投影不同。"
+          },
+          "view_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "view_role=supplement 时的视角标识，与 Shot.scene_views 中的 supplement:<view_id> 对应。"
+          },
+          "viewpoint": {
+            "type": "object",
+            "description": "这张已生成图的观察事实：摄影机位置、观察方向与覆盖范围。只登记在资产侧，计划机位仍由 Shot 设计表达。",
+            "additionalProperties": false,
+            "properties": {
+              "camera_position": {"type": "string"},
+              "look_direction": {"type": "string"},
+              "coverage": {"type": "array", "items": {"type": "string"}}
+            }
+          },
+          "derived_from": {
+            "type": "object",
+            "description": "派生来源记录（仅依赖追踪，不是审核或失效门禁）：由哪张资产图派生、派生时的来源内容哈希。",
+            "additionalProperties": false,
+            "required": ["asset_id", "sha256"],
+            "properties": {
+              "asset_id": {"type": "string"},
+              "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+            }
+          },
           "scope": {
             "type": "string",
             "description": "生效段/镜头，或全片"

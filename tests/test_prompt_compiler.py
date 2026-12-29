@@ -91,6 +91,9 @@ class WindowPromptCompilerTests(unittest.TestCase):
         self.assertEqual(meta["mode"], "compiled_from_full_shot")
         self.assertEqual(meta["window_count"], sc["window_plan"]["expected_windows"])
         self.assertTrue(tw.prompt_matches_compiled(source, sc, fps=24))
+        self.assertTrue(tw.prompt_matches_compiled(sc["prompt"], sc, fps=24))
+        self.assertFalse(tw.prompt_matches_compiled(source, dict(sc, prompt=source), fps=24))
+        self.assertFalse(tw.prompt_matches_compiled(sc["prompt"], dict(sc, window_plan=None)))
         self.assertFalse(tw.prompt_matches_compiled(source.replace("beat 0", "changed"), sc, fps=24))
 
     def test_existing_precompiled_blocks_are_not_recompiled(self):

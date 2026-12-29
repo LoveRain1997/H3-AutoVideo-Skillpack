@@ -96,6 +96,7 @@ GATE_ACTIONS = {
     "E_SERIES_EPISODE": ("DELIVER_EPISODE", "补齐该集 plan+prompts，或把 episodes[].status 改回 planned"),
     "E_CONTEXT_ROUTE": ("ALIGN_ROUTE", "task/creative_context.json 的 route 与当前路线不一致，修正后重跑"),
     "E_CONTEXT_PARSE": ("FIX_JSON", "修复该 JSON 的语法错误"),
+    "E_COMPILED_PROMPT_DRIFT": ("REBUILD", "核对母稿中的段顺序、提示词绑定及正文，重新构建再预检"),
     "E_PLAN_PARSE": ("FIX_JSON", "修复该 JSON 的语法错误"),
     "E_DURATION_LIMIT": ("FIX_JOB_DURATION", "按已锁定引擎的单窗上限调整 Job 时长；Tela 超过 single_pass 时声明 windowed_long_video"),
     "E_SHOT_DESIGN_MISSING": ("WRITE_STORYBOARD", "先写 task/storyboard.json（Shot Timeline），再写提示词；Segment 是生成窗口，不是镜头"),
@@ -429,20 +430,20 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
     if route in ("dance", "drama", "motion_transfer"):
+        if stage in ("preflight", "final") and (root / "project.json").is_file():
+            import check_deliverables as cd
+            compiled = cd.Result()
+            cd.check_compiled_inputs(root, route, compiled)
+            if compiled.errors:
+                issues.extend(_gate_issue_of(e["code"], "project.json", e["detail"])
+                              for e in compiled.errors)
+                if status == "PASS":
+                    status = "BLOCKED"
         if stage in ("preflight", "final") and (root / ".run_state.json").is_file():
             # 上游重跑后，下游在再次运行前不会自己发现已过期；按运行记录核对。
             from run_dependencies import describe, load_state_checked, stale_units
             state_doc, state_error = load_state_checked(root)
-            known_units = None
-            try:
-                bc = read_json(root / "task/build-config.json") or {}
-                raw_scenes = bc.get("scenes") or {}
-                if isinstance(raw_scenes, dict):
-                    known_units = {str(k) for k in raw_scenes}
-                elif isinstance(raw_scenes, list):
-                    known_units = {str(s.get("id")) for s in raw_scenes if isinstance(s, dict) and s.get("id")}
-            except (OSError, ValueError, TypeError):
-                known_units = None
+            known_units = _known_scene_ids(root)
             if state_error:
                 if stage == "final":
                     issues = list(issues) + [_gate_issue_of("E_DEPENDENCY_STATE_CORRUPT", ".run_state.json",
@@ -462,7 +463,13 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
                     else:
                         advisories.append("上游已变化，下列段需要重新生成（纳入运行范围才会更新）：" + names)
         if stage == "final":
-            delivery = (read_json(root / "task/last-run.json") or {}).get("delivery") or {}
+            last_path = root / "task/last-run.json"
+            last = read_json(last_path, encoding="utf-8-sig") if last_path.is_file() else {}
+            delivery = last.get("delivery", {}) if isinstance(last, dict) else None
+            if not isinstance(delivery, dict) or (delivery and not isinstance(delivery.get("file", ""), str)):
+                issues.append(_gate_issue_of("E_DELIVERY_STALE", "task/last-run.json",
+                    "无法解析最近运行的交付记录，不能据旧合并文件判断已交付。"))
+                status, delivery = "BLOCKED", {}
             if delivery.get("scope") == "partial":
                 issues = list(issues) + [_gate_issue_of("E_PARTIAL_DELIVERY", "task/last-run.json",
                     "最近只运行部分段，旧合并文件不能证明全片已更新。清除段范围后全段复核并合成。")]
@@ -527,6 +534,20 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
             next_stage = GATE_STAGES[idx + 1] if idx + 1 < len(GATE_STAGES) else "run"
     return result(status, route, stage, issues, advisories, extra_lines,
                       next_action, next_stage)
+
+
+def _known_scene_ids(root):
+    """Use compiled IDs first. Build config may describe a list, not an ID map."""
+    for rel in ("project.json", "task/build-config.json"):
+        doc = read_json(root / rel, encoding="utf-8-sig")
+        scenes = doc.get("scenes") if isinstance(doc, dict) else None
+        if isinstance(scenes, dict):
+            if "from" not in scenes and "list" not in scenes:
+                return set(scenes)
+            scenes = scenes.get("list")
+        if isinstance(scenes, list):
+            return {str(s["id"]) for s in scenes if isinstance(s, dict) and s.get("id")}
+    return None
 
 
 def engine_policy_guard(root: Path) -> dict:

@@ -30,7 +30,7 @@ def _sha(path):
         with path.open("rb") as handle:
             for chunk in iter(lambda: handle.read(1 << 20), b""):
                 digest.update(chunk)
-    except OSError:
+    except (OSError, ValueError):
         return None
     return digest.hexdigest()
 
@@ -42,11 +42,19 @@ def load_state_checked(root):
     if not path.is_file():
         return {}, None
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         return {}, f"{STATE_FILE} 无法读取或解析：{exc}"
     if not isinstance(value, dict):
         return {}, f"{STATE_FILE} 不是 JSON 对象"
+    for key, entry in value.items():
+        if not key.startswith("scene:"):
+            continue
+        if not isinstance(entry, dict):
+            return {}, f"{STATE_FILE} {key} 不是 JSON 对象"
+        for field, expected in (("file", str), ("deps", dict)):
+            if entry.get(field) is not None and not isinstance(entry[field], expected):
+                return {}, f"{STATE_FILE} {key}.{field} 类型错误"
     return value, None
 
 

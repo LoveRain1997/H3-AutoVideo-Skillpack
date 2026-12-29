@@ -582,7 +582,6 @@ TEST_LAYERS_FILE = REPO / "tests" / "test_layers.json"
 
 def _load_test_module(path: Path):
     """Load one test file by path without requiring tests/ to be a package."""
-    import importlib.util
     name = f"h3av_test_{path.stem}"
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -1123,7 +1122,6 @@ def cmd_test(a) -> int:
                 REPO / "dance-quality-system/build_review_request.py")
             packet_module = importlib.util.module_from_spec(packet_spec)
             packet_spec.loader.exec_module(packet_module)
-            import hashlib
             source_file = scratch / "original-script.txt"
             source_file.write_bytes(b"actual user script\r\n")
             source_row = {"path": source_file.name, "source_id": "script1", "content_class": "text",

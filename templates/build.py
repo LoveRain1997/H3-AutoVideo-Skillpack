@@ -2295,6 +2295,9 @@ def _entry_from_asset(a: dict, key: str = "") -> dict:
         "forbid": list(a.get("forbid") or []),
         "character_id": str(a.get("character_id") or ""),
         "state_key": str(a.get("state_key") or ""),
+        **({"view_role": a.get("view_role")} if a.get("view_role") else {}),
+        **({"view_id": a.get("view_id")} if a.get("view_role") == "supplement" and a.get("view_id") else {}),
+        **({"viewpoint": a.get("viewpoint")} if a.get("viewpoint") else {}),
         "authority_dimensions": list(a.get("authority_dimensions") or []),
         "crop": a.get("crop"),
         "shot_id": a.get("shot_id"),
@@ -2652,6 +2655,7 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
     labels = _map_assets(doc or {})
     visible = (doc or {}).get("_drama_visible", {})
     drama_scope = (doc or {}).get("_drama_scope", {})
+    scene_views = (doc or {}).get("_drama_scene_views", {})
     matched_labels = set()
     per_seg = ((doc or {}).get("per_segment") or {})
     order = [str(s.get("id")) for s in scenes]
@@ -2710,7 +2714,18 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             values = scope if isinstance(scope, list) else [scope]
             return any(v in drama_scope.get(sid, ()) for v in values)
 
-        base = [e for e in base if allowed(e) and not (
+        # 场景视角过滤：Shot.scene_views 声明的视角（默认 master）决定本 Job 拿哪张
+        # 场景环境参考；声明了其他视角（如 reverse）的 Job 不会再带入 master 图。
+        job_views = scene_views.get(sid) if isinstance(scene_views, dict) else None
+        allowed_views = set(job_views) if job_views else None
+        def view_ok(entry):
+            role = entry.get("view_role")
+            if not allowed_views or not role:
+                return True
+            token = f"supplement:{entry.get('view_id') or ''}" if role == "supplement" else str(role)
+            return token in allowed_views
+
+        base = [e for e in base if allowed(e) and view_ok(e) and not (
             drama_scope and labels.get(e["asset_id"], {}).get("effective_scope")
             and not in_scope(labels[e["asset_id"]]))]
         # 项目基线：scope 命中全片/本段的素材，接在继承结果之后，不重复注入。
@@ -2732,6 +2747,8 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                 continue
             matched_labels.add(lab)
             e = _entry_from_asset(a, lab)
+            if not view_ok(e):
+                continue
             if not allowed(e) or not e["file"] or e["asset_id"] in have_ids:
                 continue
             if not e.get("crop") and e["file"] in have_files:

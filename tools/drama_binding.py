@@ -112,8 +112,29 @@ def scoped(doc, plan):
                 jobs.append(jid)
         if jobs:
             inferred[i] = jobs
+    # Per-Job scene view roles declared at Shot level (Shot.scene_views); a Job
+    # only receives the scene reference views its own Shots ask for (default master).
+    scene_views = {}
+    for scene in plan.get("scenes", []):
+        shots = scene.get("shots") or []
+        by_id = {str(s.get("shot_id")): s for s in shots
+                 if isinstance(s, dict) and s.get("shot_id")}
+        jobs = scene.get("jobs") or []
+        for job in jobs:
+            jid = job.get("job_id")
+            if not jid:
+                continue
+            refs = [str(s) for s in job.get("shot_refs", []) if isinstance(s, str)]
+            covered = [by_id[r] for r in refs if r in by_id]
+            if not covered and len(jobs) == 1:
+                covered = [s for s in shots if isinstance(s, dict)]
+            tokens = set()
+            for shot in covered:
+                declared = shot.get("scene_views") or ["master"]
+                tokens.update(str(v) for v in declared if isinstance(v, str) and v)
+            scene_views[jid] = sorted(tokens or ["master"])
     return dict(doc, assets=assets, _drama_visible=visibility(plan), _drama_scope=scopes,
-                _drama_reference_jobs=inferred)
+                _drama_reference_jobs=inferred, _drama_scene_views=scene_views)
 
 
 def read_plan(root):
@@ -158,6 +179,8 @@ def preview(root, plan):
                     "capture",
                     "authority",
                     "inherit_camera",
+                    "view_role",
+                    "view_id",
                 )
                 if e.get(k) not in (None, "")
             }

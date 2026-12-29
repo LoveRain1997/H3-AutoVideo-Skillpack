@@ -53,6 +53,18 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+
+def _json_cli_value(text: str):
+    """解析可选的 JSON 参数：支持行内 JSON 或 @文件路径；空串返回 None。"""
+    import json
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("@"):
+        raw = Path(raw[1:]).read_text(encoding="utf-8")
+    return json.loads(raw)
+
+
 def _repo_root() -> Path:
     """冻结壳与源码共用：`H3_SKILLPACK_ROOT`（校验过）优先，其次本文件位置。
 
@@ -2552,6 +2564,10 @@ def cmd_assets(args) -> int:
         for req in doc.get("requirements") or []:
             if req.get("status") == "covered":
                 lines.append(f"  OK  {req['requirement_id']} -> {', '.join(req.get('matched_asset_ids') or [])}")
+                for warn in req.get("derived_changed") or []:
+                    lines.append(
+                        f"      注意：{warn.get('asset_id')} 派生自 {warn.get('derived_from')}，"
+                        f"该来源内容已变化；请导演判断此视角是否仍适用（不自动废弃）。")
             else:
                 detail = req.get("gap") or "gap"
                 if req.get("gap_detail"):
@@ -2567,19 +2583,39 @@ def cmd_assets(args) -> int:
         plan = asset_requirements.load_plan(project, args.plan) if args.plan else None
         dims = [x.strip() for x in (args.dimensions or "").split(",") if x.strip()]
         jobs = [x.strip() for x in (args.jobs or "").split(",") if x.strip()]
+        viewpoint = _json_cli_value(getattr(args, "viewpoint", ""))
         result = asset_requirements.fulfill(
             project, args.requirement, args.file,
             asset_id=args.asset_id or None, role=args.role or None,
             dimensions=dims or None, controls=args.control or None,
             preserve=args.preserve or None, forbid=args.forbid or None,
-            approve=args.approve, jobs=jobs or None, plan=plan)
+            approve=args.approve, jobs=jobs or None, plan=plan,
+            view_role=getattr(args, "view_role", "") or None,
+            view_id=getattr(args, "view_id", "") or None,
+            viewpoint=viewpoint)
         asset = result["asset"]
         ref = result["reference_map"]
         lines = [f"OK {asset['asset_id']} -> {asset['path']} ({asset['asset_type']}, {asset['approval'].get('status')})",
                  f"  参考图槽位 {ref['label']} · {ref['role']} · scope={ref['effective_scope']}"]
+        if asset.get("view_role"):
+            lines.append("  场景视角 " + str(asset["view_role"])
+                         + (f":{asset['view_id']}" if asset.get("view_id") else ""))
         if not args.approve:
             lines.append("  当前为 draft 未获批：提示词/构建预检前需完成视觉确认并重跑 fulfill --approve。")
         emit(args, result, lines)
+        return 0
+    if args.sub == "reclassify-view":
+        import asset_requirements
+        plan = asset_requirements.load_plan(project, args.plan) if args.plan else None
+        viewpoint = _json_cli_value(getattr(args, "viewpoint", ""))
+        result = asset_requirements.reclassify_view(
+            project, args.asset_id, args.view_role,
+            view_id=getattr(args, "view_id", "") or None,
+            viewpoint=viewpoint, plan=plan)
+        emit(args, result, [
+            f"OK {result['asset_id']} view_role={result['view_role']}"
+            + (f":{result['view_id']}" if result.get("view_id") else "")
+            + "（asset_id、文件与哈希保持不变）"])
         return 0
     if args.sub == "produce":
         import asset_requirements
@@ -2611,12 +2647,17 @@ def cmd_assets(args) -> int:
                 refs.append(rel)
         if len(refs) > 16:
             raise ValueError("参考图最多 16 张")
-        # 出镜角色身份缺口默认自动生成（asset_requirements.production_authorized_by_default
-        # 是唯一权威）；场景/道具/状态图仍需显式授权。
-        default_authorized = asset_requirements.production_authorized_by_default(req.get("kind"))
+        if req.get("depends_on_requirement_id") and not req.get("reference_images"):
+            raise ValueError(
+                f"{req['requirement_id']} 需从主视角参考派生，但 {req['depends_on_requirement_id']} 尚未有已登记资产；"
+                "请先完成并 fulfill 主视角，再生成反打/补充视角")
+        # 出镜角色身份图与场景主视角/反打图默认自动生成（asset_requirements.
+        # production_authorized_by_default 是唯一权威）；场景补充视角/道具/状态图仍需显式授权。
+        default_authorized = asset_requirements.production_authorized_by_default(
+            req.get("kind"), req.get("view_role"))
         if not args.authorized and not args.dry_run and not default_authorized:
-            raise ValueError("生成场景/道具/状态图前需取得用户明确同意；确认后加 --authorized，或先用 --dry-run 查看命令"
-                             "（出镜角色身份图默认自动生成，不受此限）")
+            raise ValueError("生成场景补充视角/道具/状态图前需取得用户明确同意；确认后加 --authorized，或先用 --dry-run 查看命令"
+                             "（出镜角色身份图与场景主视角/反打图默认自动生成，不受此限）")
         out_dir = args.out_dir or f"assets/candidates/{asset_requirements.prompt_slug(req['requirement_id'])}"
         argv = ["--prompt-file", str(prompt_path), "--out-dir", out_dir,
                 "--asset-role", args.asset_role or req.get("asset_role") or "character_sheet",
@@ -2635,6 +2676,11 @@ def cmd_assets(args) -> int:
             argv += ["--workflow-out", args.workflow_out]
         for image in refs:
             argv += ["--image", image]
+        view_args = ""
+        if req.get("view_role"):
+            view_args = f' --view-role {req["view_role"]}'
+            if req.get("view_id"):
+                view_args += f' --view-id {req["view_id"]}'
         payload = {
             "schema_version": "drama-asset-production-command/v1",
             "status": "DRY_RUN" if args.dry_run else "GENERATING",
@@ -2644,10 +2690,10 @@ def cmd_assets(args) -> int:
             "authorized_by_default": default_authorized,
             "dry_run": bool(args.dry_run),
             "next": (f'"{sys.executable}" "{REPO / "scripts/h3av.py"}" assets fulfill "{project}" '
-                     f'--requirement "{req["requirement_id"]}" --file "<PRODUCED_IMAGE>" --approve'),
+                     f'--requirement "{req["requirement_id"]}" --file "<PRODUCED_IMAGE>"{view_args} --approve'),
         }
         if args.dry_run:
-            hint = ("角色身份图默认自动生成：去掉 --dry-run 即可直接执行；选定图后用 assets fulfill 登记绑定。"
+            hint = ("默认自动生成（角色身份图/场景主视角或反打图）：去掉 --dry-run 即可直接执行；选定图后用 assets fulfill 登记绑定。"
                     if default_authorized else
                     "确认用户授权后加 --authorized 执行；选定图后用 assets fulfill 登记绑定。")
             emit(args, payload, ["DRY_RUN 未生成：" + json.dumps(argv, ensure_ascii=False), hint])
@@ -3171,19 +3217,21 @@ def cmd_project_apply(args):
 
 
 def _project_file_sha256(path, root):
+    if not isinstance(path, str) or not path:
+        return None
     path = Path(path)
     if not path.is_absolute():
         path = root / path
     try:
         resolved = path.resolve()
-        if not resolved.is_file() or not resolved.is_relative_to(root.resolve()):
+        if not resolved.is_relative_to(root.resolve()) or not resolved.is_file() or not resolved.stat().st_size:
             return None
         digest = hashlib.sha256()
         with resolved.open("rb") as handle:
             for chunk in iter(lambda: handle.read(1 << 20), b""):
                 digest.update(chunk)
         return digest.hexdigest(), resolved
-    except OSError:
+    except (OSError, ValueError, RuntimeError):
         return None
 
 
@@ -3210,10 +3258,25 @@ def _video_generation_completion(project, route):
         last = json.loads(last_file.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return None
-    scenes = [str(scene.get("id")) for scene in (cfg.get("scenes") or [])
-              if isinstance(scene, dict) and scene.get("id")]
-    if not scenes:
+    if not isinstance(cfg, dict) or not isinstance(cfg.get("scenes"), list):
         return None
+    scenes = [str(scene.get("id")) for scene in cfg["scenes"]
+              if isinstance(scene, dict) and scene.get("id")]
+    if not scenes or len(set(scenes)) != len(cfg["scenes"]):
+        return None
+
+    def run_manifest(run_id):
+        if not isinstance(run_id, str) or not run_id or run_id in (".", "..") or any(c in run_id for c in "/\\:"):
+            return None
+        try:
+            path = (project / "runs" / run_id / "run.json").resolve()
+        except (OSError, ValueError, RuntimeError):
+            return None
+        if not path.is_relative_to(project / "runs"):
+            return None
+        doc = read_json(path)
+        return doc if isinstance(doc, dict) and doc.get("run_id") == run_id else None
+
     from run_dependencies import load_state_checked, stale_units
     state, state_error = load_state_checked(project)
     if state_error:
@@ -3223,12 +3286,15 @@ def _video_generation_completion(project, route):
                  and entry.get("status") == "completed"}
     if set(completed) != set(scenes):
         return None
+    checked_runs = set()
     for sid in scenes:
         entry = completed[sid]
+        rid = entry.get("run_id")
+        if not isinstance(rid, str) or (rid not in checked_runs and not run_manifest(rid)):
+            return None
+        checked_runs.add(rid)
         verified = _project_file_sha256(entry.get("file"), project)
         if verified is None or verified[0] != entry.get("output_sha256"):
-            return None
-        if not (project / "runs" / str(entry.get("run_id") or "") / "run.json").is_file():
             return None
     if stale_units(state, project, set(scenes)):
         return None
@@ -3237,23 +3303,19 @@ def _video_generation_completion(project, route):
         return None
     if delivery.get("status") != "merged" or delivery.get("missing"):
         return None
-    if list(delivery.get("selected") or []) != scenes:
+    if delivery.get("selected") != scenes:
         return None
-    if int(delivery.get("expected_count") or 0) != len(scenes):
+    if type(delivery.get("expected_count")) is not int or delivery["expected_count"] != len(scenes):
         return None
     merged_file = cfg.get("merged_file") or "output/merged.mp4"
     if Path(str(delivery.get("file") or "")).as_posix() != Path(str(merged_file)).as_posix():
         return None
     verified = _project_file_sha256(delivery.get("file"), project)
-    if verified is None or verified[1].stat().st_size <= 0 or verified[0] != delivery.get("sha256"):
+    if verified is None or verified[0] != delivery.get("sha256"):
         return None
     run_id = delivery.get("run_id")
-    try:
-        manifest = json.loads((project / "runs" / str(run_id or "") / "run.json")
-                             .read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return None
-    if manifest.get("run_id") != run_id:
+    manifest = run_manifest(run_id)
+    if not manifest:
         return None
     return {"status": "GENERATION_COMPLETE", "scope": "full", "run_id": run_id,
             "file": Path(str(delivery["file"])).as_posix(),
@@ -3356,11 +3418,17 @@ def _asset_production_probe(project, *, plan_doc=None):
             "requirement_id", "kind", "owner_id", "asset_id", "state_key", "why",
             "jobs", "scenes", "shots", "reference_role", "asset_kind", "asset_role",
             "authority_dimensions", "reference_images", "gap", "gap_detail", "action",
-            "prompt_file",
+            "prompt_file", "view_role", "view_id", "viewpoint", "depends_on_requirement_id",
+            "derived_changed",
         ) if gap.get(k) not in (None, "", [])}
         req_id = gap["requirement_id"]
-        auto = asset_requirements.production_authorized_by_default(gap.get("kind"))
+        auto = asset_requirements.production_authorized_by_default(gap.get("kind"), gap.get("view_role"))
         row["auto_produce"] = auto
+        view_args = ""
+        if gap.get("view_role"):
+            view_args = f' --view-role {gap["view_role"]}'
+            if gap.get("view_id"):
+                view_args += f' --view-id {gap["view_id"]}'
         if gap.get("prompt_file"):
             auth = "" if auto else " --authorized"
             row["produce_command"] = (
@@ -3369,7 +3437,7 @@ def _asset_production_probe(project, *, plan_doc=None):
             ).rstrip()
             row["fulfill_command"] = (
                 f'{command} assets fulfill {qproject} --requirement "{req_id}" '
-                f'--file "<GENERATED_IMAGE>" --approve'
+                f'--file "<GENERATED_IMAGE>"{view_args} --approve'
             )
         gaps.append(row)
     return {
@@ -3386,8 +3454,8 @@ def _asset_production_probe(project, *, plan_doc=None):
         },
         "note": ("只试排时用 preview_job 只读核对台词、构图和交接。资产缺口仍保留，不代表正式提示词通过。正式制作时选定资产，"
                  "再用 assets fulfill 登记并绑定到参考图权责；已有角色身份资产跨集复用，不重复生成。"
-                 "出镜角色身份缺口（auto_produce=true）默认自动生成，不需逐资产授权；"
-                 "场景/道具/状态图仍需 --authorized。视觉确认点是 fulfill --approve。"
+                 "出镜角色身份缺口与场景主视角/反打视角缺口（auto_produce=true）默认自动生成，不需逐资产授权；"
+                 "场景补充视角、道具、状态图仍需 --authorized。视觉确认点是 fulfill --approve。"
                  "reference_ids 由设计自动派生，无需手工维护。"),
     }
 
@@ -3735,10 +3803,10 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                                    "CREATIVE_DECISION_REQUIRED": "REPAIR"}.get(result.get("status"), "RESOLVE_DEPENDENCIES"),
                            issues=result.get("issues") or [])
                 break
-            doc.update(stage="preflight", action="REVIEW_EXECUTION_AUTHORIZATION")
-            doc["verified"].extend(["capability", "build", "preflight"])
-            break
-        if stage == "capability":
+            # READY includes preflight. Resume the same delivery check as normal advance.
+            doc["stage"] = stage = "preflight"
+            doc["verified"].extend(["capability", "build"])
+        elif stage == "capability":
             if write and not prepare:
                 doc.setdefault("auto_mechanics", {})["capability_sync"] = _capability_sync_probe(project)
             issues = cli.capability_gate(project)
@@ -4394,7 +4462,18 @@ def build_parser() -> argparse.ArgumentParser:
     af.add_argument("--forbid", action="append", help="forbid 文本，可重复")
     af.add_argument("--jobs", default="", help="逗号分隔 Job id；默认采用需求推导的出场 Job")
     af.add_argument("--approve", action="store_true", help="标记 approval=approved；未确认外观时不要加")
+    af.add_argument("--view-role", choices=("master", "reverse", "supplement"), default="",
+                    help="场景环境资产的视角职责；通常省略，沿用需求推导出的视角")
+    af.add_argument("--view-id", default="", help="supplement 视角的编号（仅 view_role=supplement）")
+    af.add_argument("--viewpoint", default="", help="视角说明 JSON（camera_position/look_direction/coverage）或 @文件")
     af.add_argument("--plan", help="drama plan 路径")
+    arv = add_json(asub.add_parser("reclassify-view", help="纠正已登记场景资产的视角职责（不改 asset_id/文件/哈希）"))
+    arv.add_argument("dir")
+    arv.add_argument("--asset-id", required=True)
+    arv.add_argument("--view-role", required=True, choices=("master", "reverse", "supplement"))
+    arv.add_argument("--view-id", default="", help="supplement 视角的编号（仅 view_role=supplement）")
+    arv.add_argument("--viewpoint", default="", help="视角说明 JSON 或 @文件")
+    arv.add_argument("--plan", help="drama plan 路径")
     apr = add_json(asub.add_parser("produce", help="按需求调用现有生图链生成缺失资产候选"))
     apr.add_argument("dir")
     apr.add_argument("--requirement", required=True)

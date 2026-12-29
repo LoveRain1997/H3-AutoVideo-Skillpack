@@ -1999,6 +1999,16 @@
             "pattern": "^REF-"
           }
         },
+        "scene_views": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(master|reverse|supplement:[A-Za-z0-9_-]+)$"
+          },
+          "description": "本镜使用的场景视角职责（对应同场景场景资产的 view_role）：master 主视角，reverse 反打/对向视角，supplement:<view_id> 补充视角。省略 = 默认 master。CLI 按本场全部镜头的 scene_views 推导需要哪些视角资产，并按 Job 实际声明注入对应场景参考。"
+        },
         "edit_relation": {
           "type": "object",
           "description": "本镜与上一镜的剪辑关系（导演决定，没有默认值）。切点发生在 Shot 与 Shot 之间，Job 边界不是剪辑边界。场景的第一个镜头写 scene_opening，并在 viewer_gains 写这一镜开场要让观众先看到什么。",

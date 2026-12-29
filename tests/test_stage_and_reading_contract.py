@@ -308,9 +308,36 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             done = project_cli._video_generation_completion(root, "drama")
             self.assertEqual(done["status"], "GENERATION_COMPLETE")
             self.assertEqual(done["segments"], ["S01", "S02"])
+            write_json(root / "runs/r0/run.json", {"run_id": "wrong"})
+            self.assertIsNone(project_cli._video_generation_completion(root, "drama"))
+            write_json(root / "runs/r0/run.json", {"run_id": "r0", "config_sha256": "older-config"})
+            last = root / "task/last-run.json"
+            valid = json.loads(last.read_text(encoding="utf-8"))
+            for field, bad in (("expected_count", "broken"), ("selected", 2), ("file", []),
+                               ("run_id", "../runs/r1")):
+                with self.subTest(field=field):
+                    write_json(last, {"delivery": {**valid["delivery"], field: bad}})
+                    self.assertIsNone(project_cli._video_generation_completion(root, "drama"))
+            write_json(last, valid)
             # A present merged.mp4 with changed bytes is not completion.
             merged.write_bytes(b"stale")
             self.assertIsNone(project_cli._video_generation_completion(root, "drama"))
+
+    def test_prepared_existing_movie_still_goes_to_final_gate(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "project.manifest.json", {"mode": "motion_transfer", "delivery_scope": "generate"})
+            with (patch.object(project_cli, "_design_transaction", return_value={}),
+                  patch("artifact_compiler.compile_target", return_value={"status": "UNCHANGED"}),
+                  patch("reading_receipt.locked_platform", return_value={"engine": "tela"}),
+                  patch.object(project_cli, "project_prepare", return_value={"status": "READY"}),
+                  patch.object(project_cli, "_video_generation_completion", return_value={"scope": "full"}),
+                  patch("gate.check_stage", return_value={"status": "PASS"}) as check):
+                doc = project_cli._walk(root, write=True, requested_scope=None, prepare=True)
+            self.assertEqual(doc["action"], "DELIVER", doc)
+            self.assertEqual(check.call_args.args[1], "final")
+            self.assertEqual(doc["verified"][-3:], ["build", "preflight", "final"])
 
     def test_missing_design_at_delivery_requires_repair_not_film_review(self):
         import project_cli

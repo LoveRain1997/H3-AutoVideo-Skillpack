@@ -28,6 +28,8 @@ ComfyUI 使用用户提供或包内派生的实际 API 图。
 """
 from __future__ import annotations
 
+from typing import Any
+
 import argparse
 import array
 import base64

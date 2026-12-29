@@ -31,16 +31,18 @@ REFERENCE_ROLES = (
 )
 
 
-def production_authorized_by_default(kind: str) -> bool:
-    """出镜角色身份缺口默认自动生成，不逐资产索要授权。
+def production_authorized_by_default(kind: str, view_role: str | None = None) -> bool:
+    """出镜角色身份缺口与场景主视角/反打视角默认自动生成，不逐资产索要授权。
 
-    画面内的人没有身份图就不能进入编译与生成（gate 硬停），补齐它是完成作品的
-    必经步骤而非可选项，因此 character_identity 的 produce 默认视为已授权。
-    场景 / 道具 / 状态图可由提示词文字描述或由导演选择性补图，仍需显式
-    ``--authorized``。视觉确认点保留在 ``fulfill --approve``：候选图登记为
-    身份权威前仍要有人看过。本函数是这条策略的唯一权威，CLI 与探针都引用它。
+    画面内的人没有身份图就不能进入编译与生成（gate 硬停）；场景双视角是镜头空间的
+    基础权威，master（主视角）与 reverse（反打）属于默认资产生产范围，生成它们
+    默认视为已授权。场景补充视角（supplement）、道具与状态图仍由导演按需声明，
+    需显式 ``--authorized``。视觉确认点保留在 ``fulfill --approve``。
+    本函数是这条策略的唯一权威，CLI 与探针都引用它。
     """
-    return kind == "character_identity"
+    if kind == "character_identity":
+        return True
+    return kind == "scene_environment" and view_role in ("master", "reverse")
 
 # Defaults mirror IMAGE_GEN.md / asset_canvas.py; they are production defaults,
 # not visual direction. The director may override them on the command line.
@@ -215,6 +217,10 @@ def _normalize_asset(entry: dict, source: str) -> dict | None:
         "scope": entry.get("scope"),
         "reference_label": entry.get("label"),
         "reference_id": entry.get("reference_id"),
+        "view_role": entry.get("view_role"),
+        "view_id": entry.get("view_id"),
+        "viewpoint": entry.get("viewpoint"),
+        "derived_from": entry.get("derived_from"),
         "sources": [source],
     }
     return row
@@ -417,6 +423,14 @@ def _job_views(plan: dict | None) -> dict[str, dict]:
             if not shot_ids and job.get("shot_id"):
                 shot_ids = [str(job["shot_id"])]
             job_shots = [shots_by_id[s] for s in shot_ids if s in shots_by_id]
+            declared_views: set[str] = set()
+            for shot in job_shots:
+                for raw_view in (shot.get("scene_views") or []):
+                    token = str(raw_view or "").strip()
+                    if token:
+                        declared_views.add(token)
+            if not declared_views:
+                declared_views = {"master"}
             has_frame_decl = any(
                 "frame_subjects" in ((s.get("composition") or {}) if isinstance(s.get("composition"), dict) else {})
                 for s in job_shots
@@ -494,6 +508,7 @@ def _job_views(plan: dict | None) -> dict[str, dict]:
                 "characters": chars,
                 "props": props,
                 "location_asset_id": scene.get("location_asset_id"),
+                "scene_views": sorted(declared_views),
                 "state_ids": state_ids,
                 "visual_state_ids": visual_state_ids,
                 "scene_has_frame_subjects": any(
@@ -579,7 +594,15 @@ def _identity_reference_images(index: dict[str, dict], cid: str) -> list[str]:
 
 
 def _scene_matches(index: dict[str, dict], scene_id: str | None, location_id: str | None,
-                   job_ids: set[str]) -> tuple[list[str], list[str]]:
+                   job_ids: set[str], view_role: str = "master",
+                   view_id: str | None = None) -> tuple[list[str], list[str]]:
+    """Match same-scene environment assets for one view role.
+
+    A scene has one environment requirement per required view role
+    (master always; reverse / supplement only when a Shot declares them).
+    Assets without ``view_role`` never satisfy a view requirement — the role is
+    the formal semantic, never inferred from file names.
+    """
     matched, reasons = [], []
     for rec in index.values():
         aid = rec["asset_id"]
@@ -588,6 +611,11 @@ def _scene_matches(index: dict[str, dict], scene_id: str | None, location_id: st
         owner_hit = bool(scene_id and scene_id in owners) or bool(location_id and aid == location_id)
         scope_hit = role_hit and _scope_hits_any(rec, job_ids, scene_id)
         if not (owner_hit or scope_hit):
+            continue
+        if rec.get("view_role") != view_role or (
+                view_role == "supplement"
+                and (rec.get("view_id") or "") != (view_id or "")):
+            reasons.append(f"{aid}:view_role_mismatch")
             continue
         if not _file_ok(rec):
             reasons.append(f"{aid}:{rec.get('file_error') or 'file_invalid'}")
@@ -638,6 +666,47 @@ def _state_matches(index: dict[str, dict], asset_id: str, owner: str,
     if rec.get("approval") != "approved":
         return [], f"not_approved:{rec.get('approval') or 'none'}", "review"
     return [asset_id], None, ""
+
+
+def _scene_view_specs(scene: dict) -> list[tuple[str, str | None]]:
+    """View roles a scene needs: master always; reverse / supplement only when
+    declared by at least one Shot (``shot.scene_views``)."""
+    declared: set[str] = set()
+    for shot in scene.get("shots") or []:
+        if not isinstance(shot, dict):
+            continue
+        for raw in shot.get("scene_views") or []:
+            token = str(raw or "").strip()
+            if token:
+                declared.add(token)
+    specs: list[tuple[str, str | None]] = [("master", None)]
+    if "reverse" in declared:
+        specs.append(("reverse", None))
+    for token in sorted(t for t in declared if t.startswith("supplement:")):
+        view_id = token.split(":", 1)[1].strip()
+        if view_id:
+            specs.append(("supplement", view_id))
+    return specs
+
+
+def _derived_changes(index: dict[str, dict], matched_ids: list[str]) -> list[dict]:
+    """Dependency fact only: a derived view's base asset content changed since
+    derivation. Never a gate and never auto-invalidates; the director decides."""
+    out: list[dict] = []
+    for aid in matched_ids:
+        rec = index.get(aid) or {}
+        df = rec.get("derived_from")
+        if not isinstance(df, dict):
+            continue
+        base_id = str(df.get("asset_id") or "")
+        base_sha = str(df.get("sha256") or "")
+        parent = index.get(base_id)
+        current = (parent or {}).get("sha256")
+        if not parent or not current or (base_sha and str(current) != base_sha):
+            out.append({"asset_id": aid, "derived_from": base_id,
+                        "base_sha256": base_sha,
+                        "current_sha256": current})
+    return out
 
 
 def derive_requirements(root: Path, plan: dict | None = None) -> dict:
@@ -737,22 +806,47 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
             req["reference_images"] = _identity_reference_images(index, owner)
         requirements.append(req)
 
-    # 3. Scene / location environment.
+    # 3. Scene / location environment — one requirement per declared view role.
+    #    master is always required (studio base); reverse / supplement only when
+    #    at least one Shot declares them through ``shot.scene_views``.
     for sid in sorted(scenes):
         info = scenes[sid]
         scene_obj = next((s for s in (plan.get("scenes") or []) if str(s.get("scene_id")) == sid), {})
         loc = info.get("location_asset_id") or scene_obj.get("location_asset_id")
-        matched, reasons = _scene_matches(index, sid, loc, info["jobs"])
-        target = loc or f"SCN-{sid}"
-        req = _requirement(
-            f"scene:{sid}:environment", "scene_environment", owner_id=sid, asset_id=target,
-            why="场景需要稳定的空间结构、材质与环境光权威；空镜不带人物和文字。",
-            jobs=info["jobs"], scenes=[sid], shots=info["shots"],
-        )
-        req.update(matched_asset_ids=matched, status="covered" if matched else "gap",
-                   gap=None if matched else ("no_scene_asset" if not reasons else "scene_asset_unusable"),
-                   gap_detail=reasons, action="" if matched else "generate")
-        requirements.append(req)
+        base_target = loc or f"SCN-{sid}"
+        master_matched, _ = _scene_matches(index, sid, loc, info["jobs"], "master")
+        master_files = [index[a]["file"] for a in master_matched
+                        if a in index and index[a].get("file")]
+        for view_role, view_id in _scene_view_specs(scene_obj):
+            matched, reasons = _scene_matches(index, sid, loc, info["jobs"], view_role, view_id)
+            if view_role == "master":
+                req_id, target = f"scene:{sid}:environment:master", base_target
+                why = "场景主视角权威：锁定空间结构、材质与环境光；空镜不带人物和文字。"
+            elif view_role == "reverse":
+                req_id, target = f"scene:{sid}:environment:reverse", f"{base_target}-REV"
+                why = "同一场景的反打视角：补全主视角未覆盖的反向空间，继承世界布局、材质与光源世界位置。"
+            else:
+                req_id = f"scene:{sid}:environment:supplement:{view_id}"
+                target = f"{base_target}-SUP-{view_id}"
+                why = "同一场景的补充视角：补全镜头声明的特定盲区，继承世界布局、材质与光源世界位置。"
+            req = _requirement(
+                req_id, "scene_environment", owner_id=sid, asset_id=target,
+                view_role=view_role, why=why,
+                jobs=info["jobs"], scenes=[sid], shots=info["shots"],
+            )
+            if view_id:
+                req["view_id"] = view_id
+            if view_role != "master":
+                req["reference_asset_ids"] = list(master_matched)
+                req["reference_images"] = list(master_files)
+                req["depends_on_requirement_id"] = f"scene:{sid}:environment:master"
+            req.update(matched_asset_ids=matched, status="covered" if matched else "gap",
+                       gap=None if matched else ("no_scene_asset" if not reasons else "scene_asset_unusable"),
+                       gap_detail=reasons, action="" if matched else "generate")
+            changed = _derived_changes(index, matched) if matched else []
+            if changed:
+                req["derived_changed"] = changed
+            requirements.append(req)
 
     # 4. Props.
     for pid in sorted(props):
@@ -895,7 +989,7 @@ def _next_picture_label(doc: dict) -> str:
     return f"<Picture {n}>"
 
 
-def _default_authority(kind: str, asset_id: str) -> dict:
+def _default_authority(kind: str, asset_id: str, view_role: str | None = None) -> dict:
     if kind == "character_identity":
         return {
             "controls": ["角色身份、脸部与服装外观以该参考图为准"],
@@ -909,6 +1003,18 @@ def _default_authority(kind: str, asset_id: str) -> dict:
             "forbid": ["灰棚背景、分格排版与标签文字", "覆盖原始身份权威"],
         }
     if kind in ("scene_environment", "scene_state"):
+        if kind == "scene_environment" and view_role == "reverse":
+            return {
+                "controls": ["同一场景反向视角的空间结构、材质与环境光以该参考图为准；世界布局、家具位置与光源世界位置继承场景主视角"],
+                "preserve": ["同一场景身份", "世界位置、材质与光源世界位置"],
+                "forbid": ["画面人物、字幕、水印与品牌标志", "照搬原图机位构图", "把反打做成主视角镜像或重新设计场景"],
+            }
+        if kind == "scene_environment" and view_role == "supplement":
+            return {
+                "controls": ["同一场景补充视角的空间结构、材质与环境光以该参考图为准；世界布局与光源世界位置继承场景主视角"],
+                "preserve": ["同一场景身份", "世界位置、材质与光源世界位置"],
+                "forbid": ["画面人物、字幕、水印与品牌标志", "照搬原图机位构图", "重新设计已确定的场景布局"],
+            }
         return {
             "controls": ["场景空间结构、材质与环境光以该参考图为准"],
             "preserve": ["空间结构、材质与主光方向"],
@@ -952,12 +1058,16 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
             role: str | None = None, dimensions: list[str] | None = None,
             controls: list[str] | None = None, preserve: list[str] | None = None,
             forbid: list[str] | None = None, approve: bool = False,
-            jobs: list[str] | None = None, plan: dict | None = None) -> dict:
+            jobs: list[str] | None = None, plan: dict | None = None,
+            view_role: str | None = None, view_id: str | None = None,
+            viewpoint: dict | None = None) -> dict:
     """Register a chosen asset file and bind it to its derived requirement.
 
     Writes only to the existing manifest, asset registry and reference map.
     The director decides the image and text; this helper owns the mechanical
-    file hash/ID registration, scope, and next free Picture label.
+    file hash/ID registration, scope, view role/viewpoint metadata, and next
+    free Picture label. An already-registered asset's view role is never
+    changed here — use :func:`reclassify_view` for that.
     """
     import asset_manager
     root = Path(root).resolve()
@@ -965,6 +1075,18 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
     doc = derive_requirements(root, plan)
     req = _find_requirement(doc, requirement_id)
     kind = req["kind"]
+    final_view_role = view_role or req.get("view_role")
+    final_view_id = view_id or req.get("view_id")
+    if kind not in ("scene_environment", "scene_state"):
+        final_view_role, final_view_id = None, None
+    if kind == "scene_environment" and final_view_role not in ("master", "reverse", "supplement"):
+        raise ValueError("scene_environment 资产必须声明 view_role: master / reverse / supplement")
+    if final_view_role == "supplement" and not final_view_id:
+        raise ValueError("supplement 视角必须带 view_id")
+    if final_view_role != "supplement":
+        final_view_id = None
+    if viewpoint is not None and not isinstance(viewpoint, dict):
+        raise ValueError("viewpoint 必须是对象（camera_position / look_direction / coverage）")
     final_id = str(asset_id or req.get("asset_id") or "").strip()
     if not final_id:
         raise ValueError(f"requirement {requirement_id} has no target asset_id; pass --asset-id")
@@ -997,6 +1119,19 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
         duplicate = False
         if asset.get("sha256") and sha256_file(source) != asset.get("sha256"):
             raise ValueError(f"asset_id {final_id!r} already points to a different file; choose another id")
+    if existing is not None and final_view_role and existing.get("view_role") and existing.get("view_role") != final_view_role:
+        raise ValueError(
+            f"asset {final_id!r} already registered with view_role={existing.get('view_role')!r}; "
+            "普通 fulfill 不修改已登记资产的视角职责，请使用 assets reclassify-view 纠正"
+        )
+    index, _ = _build_index(root, plan, layers)
+    derived_from = None
+    if final_view_role in ("reverse", "supplement"):
+        for pid in req.get("reference_asset_ids") or []:
+            parent = index.get(str(pid))
+            if parent and parent.get("sha256"):
+                derived_from = {"asset_id": str(parent["asset_id"]), "sha256": str(parent["sha256"])}
+                break
     approval = {"status": "approved" if approve else "draft"}
     status = "active"
     target_jobs = sorted(set(str(x) for x in (jobs if jobs is not None else req.get("jobs") or []) if x))
@@ -1025,6 +1160,10 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
         "approval": approval,
         "effective_scope": effective_scope,
         "reference_id": ref_id,
+        "view_role": final_view_role,
+        "view_id": final_view_id,
+        "viewpoint": viewpoint,
+        "derived_from": derived_from,
     }
     # Update manifest entry in place.
     asset.update({k: v for k, v in metadata.items() if v is not None})
@@ -1057,6 +1196,10 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
             "sha256": asset.get("sha256"),
             "effective_scope": effective_scope,
             "reference_id": ref_id,
+            "view_role": final_view_role,
+            "view_id": final_view_id,
+            "viewpoint": viewpoint,
+            "derived_from": derived_from,
         }
         _upsert_asset(reg_assets, {k: v for k, v in reg_entry.items() if v is not None})
         reg_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1073,7 +1216,7 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
     if ref_role not in REFERENCE_ROLES:
         raise ValueError(f"unsupported reference role {ref_role!r}; allowed: {', '.join(REFERENCE_ROLES)}")
     dims = list(dimensions or req.get("authority_dimensions") or [])
-    default_auth = _default_authority(kind, final_id)
+    default_auth = _default_authority(kind, final_id, final_view_role)
     ctrl = list(controls or default_auth["controls"])
     pres = list(preserve or default_auth["preserve"])
     forb = list(forbid or default_auth["forbid"])
@@ -1114,6 +1257,10 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
         entry["character_id"] = req.get("owner_id")
     if req.get("state_key"):
         entry["state_key"] = req.get("state_key")
+    for key, value in (("view_role", final_view_role), ("view_id", final_view_id),
+                       ("viewpoint", viewpoint), ("derived_from", derived_from)):
+        if value is not None:
+            entry[key] = value
     ref_path.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(ref_path, ref_doc)
     return {
@@ -1122,7 +1269,8 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
         "requirement": req,
         "asset": {k: asset.get(k) for k in ("asset_id", "path", "sha256", "kind",
                                             "owner_id", "asset_type", "status", "approval",
-                                            "state_key", "effective_scope")},
+                                            "state_key", "effective_scope",
+                                            "view_role", "view_id", "viewpoint", "derived_from")},
         "duplicate": duplicate,
         "registry_updated": registry_updated,
         "reference_map": {
@@ -1133,6 +1281,105 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
             "effective_scope": entry.get("effective_scope"),
         },
     }
+
+
+def reclassify_view(root: Path, asset_id: str, view_role: str, *,
+                    view_id: str | None = None, viewpoint: dict | None = None,
+                    plan: dict | None = None) -> dict:
+    """Correct the view role of an already-registered scene asset.
+
+    Keeps asset_id, file and content hash untouched; only the semantic view
+    role / view_id / viewpoint is revised and synced across manifest, asset
+    registry and reference map. Ordinary ``fulfill`` never changes an existing
+    asset's view role.
+    """
+    import asset_manager
+    from runtime_paths import write_json_atomic
+    root = Path(root).resolve()
+    if view_role not in ("master", "reverse", "supplement"):
+        raise ValueError("view_role must be master / reverse / supplement")
+    view_id = (view_id or "").strip() or None
+    if view_role == "supplement" and not view_id:
+        raise ValueError("supplement 视角必须带 view_id")
+    if view_role != "supplement":
+        view_id = None
+    if viewpoint is not None and not isinstance(viewpoint, dict):
+        raise ValueError("viewpoint 必须是对象（camera_position / look_direction / coverage）")
+    if plan is None:
+        try:
+            plan = load_plan(root)
+        except Exception:
+            plan = {}
+    layers = _load_layers(root, plan)
+    manifest_doc = layers["manifest_doc"] or {}
+    asset = next((a for a in manifest_doc.get("assets") or []
+                  if isinstance(a, dict) and str(a.get("asset_id")) == str(asset_id)), None)
+    if asset is None:
+        raise ValueError(f"asset not found in manifest: {asset_id!r}")
+    index, _ = _build_index(root, plan, layers)
+    rec = index.get(str(asset_id))
+    if rec is None:
+        raise ValueError(f"asset not indexed: {asset_id!r}")
+    owner = rec.get("owner_id")
+    if not owner:
+        raise ValueError(f"asset {asset_id!r} has no scene owner; reclassify-view applies to scene assets")
+    for other in index.values():
+        if other.get("asset_id") == str(asset_id):
+            continue
+        if (owner and other.get("owner_id") == owner and other.get("view_role") == view_role
+                and (view_role != "supplement" or (other.get("view_id") or "") == (view_id or ""))
+                and _file_ok(other)):
+            raise ValueError(
+                f"same scene already has {view_role}"
+                + (f":{view_id}" if view_role == "supplement" else "")
+                + f" view: {other['asset_id']}"
+            )
+    asset["view_role"] = view_role
+    if view_id:
+        asset["view_id"] = view_id
+    else:
+        asset.pop("view_id", None)
+    if viewpoint is not None:
+        asset["viewpoint"] = viewpoint
+    asset_manager.save_manifest(root, manifest_doc)
+
+    def _patch(rows):
+        for row in rows or []:
+            if isinstance(row, dict) and str(row.get("asset_id")) == str(asset_id):
+                row["view_role"] = view_role
+                if view_id:
+                    row["view_id"] = view_id
+                else:
+                    row.pop("view_id", None)
+                if viewpoint is not None:
+                    row["viewpoint"] = viewpoint
+
+    if not layers["registry_is_manifest"] and layers["registry_path"].is_file():
+        reg_doc = layers["registry_doc"] or {}
+        _patch(reg_doc.get("assets"))
+        write_json_atomic(layers["registry_path"], reg_doc)
+    if layers["refmap_path"].is_file():
+        ref_doc = layers["refmap_doc"] or {}
+        _patch(ref_doc.get("assets"))
+        write_json_atomic(layers["refmap_path"], ref_doc)
+    return {
+        "schema_version": "drama-asset-view-reclassification/v1",
+        "status": "RECLASSIFIED",
+        "asset_id": str(asset_id),
+        "view_role": view_role,
+        "view_id": view_id,
+        "viewpoint": viewpoint if viewpoint is not None else rec.get("viewpoint"),
+    }
+
+
+def _asset_view_token(asset: dict) -> str | None:
+    """Scene-asset view token used by Shot.scene_views: master / reverse / supplement:<view_id>."""
+    view_role = asset.get("view_role")
+    if not view_role:
+        return None
+    if view_role == "supplement":
+        return f"supplement:{asset.get('view_id') or ''}"
+    return str(view_role)
 
 
 def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str]]:
@@ -1177,6 +1424,15 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
             ids = [str(ref["id"]) for ref in refs
                    if ref.get("id") and str(ref.get("file") or "").replace("\\", "/") == source]
         asset_refs[i] = list(dict.fromkeys(ids))
+    # Which view role each reference belongs to (scene assets only): a Job only
+    # receives the scene views its Shots declare (default master).
+    ref_views: dict[str, str] = {}
+    for i, asset in enumerate(assets):
+        token = _asset_view_token(asset)
+        if token is None:
+            continue
+        for rid in asset_refs.get(i) or []:
+            ref_views[str(rid)] = token
     out: dict[str, list[str]] = {jid: [] for jid in views}
     for jid, view in views.items():
         chars = set(view.get("characters") or [])
@@ -1185,6 +1441,7 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
         loc = view.get("location_asset_id")
         scene_id = view.get("scene_id")
         shot_ids = set(view.get("shot_ids") or [])
+        allowed_views = set(view.get("scene_views") or ["master"])
         tokens = set(shot_ids) | set(chars) | set(props) | state_ids
         if scene_id:
             tokens.add(scene_id)
@@ -1192,6 +1449,9 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
             tokens.add(str(loc))
         for i, asset in enumerate(assets):
             aid = str(asset.get("asset_id") or "")
+            asset_view = _asset_view_token(asset)
+            if asset_view is not None and asset_view not in allowed_views:
+                continue
             cid = asset.get("character_id")
             if cid and str(cid) in chars:
                 out[jid].extend(asset_refs.get(i) or [])
@@ -1205,6 +1465,9 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
         for ref in refs:
             rid = str(ref.get("id") or "")
             if not rid or rid in out[jid]:
+                continue
+            ref_view = ref_views.get(rid)
+            if ref_view is not None and ref_view not in allowed_views:
                 continue
             scopes = ref.get("scopes") or []
             if not isinstance(scopes, list):
