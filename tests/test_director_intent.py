@@ -11,6 +11,47 @@ import director_intent as di
 
 
 class DirectorIntentContract(unittest.TestCase):
+    def test_brief_preserves_late_locks_and_separates_decisions_from_authority(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            common = root / "task/common"
+            common.mkdir(parents=True)
+            requirements = [{"requirement_id": str(i), "kind": "other", "statement": f"lock {i}"}
+                            for i in range(10)]
+            (root / "task/creative_context.json").write_text(json.dumps({"user_requirements": requirements}))
+            contract = {"constraints": [{"kind": "hard", "statement": "preserve ending"}],
+                        "approval_gates": ["paid_generation"], "creative_freedom": ["lighting"],
+                        "open_questions": ["perspective"], "adaptation_policy": "strict"}
+            (common / "user-contract.json").write_text(json.dumps(contract))
+            history = common / "decisions.jsonl"
+            history.write_text("\n".join(json.dumps(d) for d in [
+                {"decision_id": "DEC-001", "status": "accepted", "chosen": "obsolete"},
+                {"decision_id": "DEC-001", "status": "superseded"},
+                {"decision_id": "DEC-002", "status": "accepted", "chosen": "counterpoint"},
+                {"decision_id": "DEC-003", "status": "deferred", "chosen": "new ending"}]))
+            for route, paths in di.ROUTE_MASTERS.items():
+                path = root / paths[0]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps({"director_intent": {
+                    "schema": "director-intent/v1", "task_type": route, "creative_goal": "surprise",
+                    "style_brief": "restrained", "creative_priorities": ["contrast"]}}))
+                with self.subTest(route=route):
+                    doc = di.creative_brief(root, route, handoff=True)
+                    self.assertEqual(doc["requirements"], requirements)
+                    self.assertEqual(doc["master"], paths[0])
+                    self.assertEqual(doc["director_intent"]["creative_goal"], "surprise")
+                    self.assertEqual(doc["user_contract"]["approval_gates"], ["paid_generation"])
+                    rows = doc["decision_history"]["recent"]
+                    self.assertEqual([r["status"] for r in rows], ["accepted", "deferred"])
+                    self.assertNotIn("approved_by", rows[0])
+                    self.assertNotIn("obsolete", str(doc))
+                    self.assertNotIn("unresolved", doc)
+            history.write_text(history.read_text() + "\n{")
+            damaged = di.creative_brief(root, "drama")
+            self.assertNotIn("decision_history", damaged)
+            self.assertIn("decisions.jsonl", str(damaged["unresolved"]))
+            self.assertEqual(damaged["user_contract"]["constraints"], contract["constraints"])
+
     def test_design_precedes_timing_and_camera(self):
         from drama_timeline import drama_review_targets, design_choices
         targets = drama_review_targets({"dialogue_lines": [

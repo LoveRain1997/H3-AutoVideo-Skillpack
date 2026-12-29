@@ -4019,9 +4019,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     doc["materials"] = plan["current"]
     doc["reference_materials"] = plan["on_demand"]
     doc["focus_sources"] = plan.get("focus_sources", [])
-    if not metadata_only and stage in ("intake", "design"):
+    if not metadata_only and stage in ("intake", "design", "prompts") and section in (None, "capabilities"):
         import director_intent
-        doc["creative_brief"] = director_intent.creative_brief(project, route)
+        doc["creative_brief"] = director_intent.creative_brief(project, route, handoff=stage == "prompts")
     if route == "dance" and stage in ("design", "prompts"):
         import dance_singing
         try:

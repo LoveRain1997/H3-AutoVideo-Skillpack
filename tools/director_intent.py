@@ -152,26 +152,118 @@ def _validate_reference_inputs(rows, where: str) -> None:
                                           f"{at}.{key} 必须是字符串")
 
 
-def creative_brief(root, route):
-    """Give the active director decisions to make, never fabricate a treatment."""
-    brief = {"instruction": "进入正式设计前先做 Creative Grilling（规则见 references/creator-interview-protocol.md §2A）：先核对实际素材与用户锁定项，区分允许发挥处和未决项；自我推敲意图、素材剩余价值、更有表现力的方向、素材融合、反向风险（为何可能失败）、观众体验与制作可行性，比较有实质差异的方向后选择收益最高者，并可依实看/实听依据选择能力组合，说明改变了什么、代价及优先级。先自决，只把无法自决的重大选择交用户并附推荐（同轮默认 ≤3 题），用户可全按推荐通过。结论写回现有母稿：用户原话留 creative_context.user_requirements，创意决定写 director_intent，放弃方向与重大取舍一句记入 task/common/decisions.jsonl，不新建文件。推敲成熟后再进入正式设计；完整指定只核冲突。"}
+def _brief_doc(root, rel, issues):
+    path = root / rel
+    if not path.is_file():
+        return {}
     try:
-        path = Path(root) / "task/creative_context.json"
-        ctx = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
-        requirements = [r for r in ctx.get("user_requirements") or [] if isinstance(r, dict)]
-        if requirements:
-            brief["requirements"] = [{k: r[k] for k in ("requirement_id", "kind", "statement") if k in r}
-                                     for r in requirements[:8]]
-            brief["source"] = "task/creative_context.json#user_requirements"
-            if len(requirements) > 8:
-                brief["remaining"] = len(requirements) - 8
+        if not path.resolve().is_relative_to(root):
+            raise ValueError("路径超出工程")
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(doc, dict):
+            raise ValueError("应为 JSON 对象")
+        return doc
+    except (OSError, ValueError, RuntimeError) as exc:
+        issues.append(f"{rel}：{exc}")
+        return {}
+
+
+def _decision_summary(root, issues):
+    """History informs the director. A decision record never grants authorization."""
+    rel = "task/common/decisions.jsonl"
+    path = root / rel
+    if not path.is_file():
+        return {}
+    latest = {}
+    try:
+        if not path.resolve().is_relative_to(root):
+            raise ValueError("路径超出工程")
+        with path.open(encoding="utf-8-sig") as stream:
+            for n, line in enumerate(stream, 1):
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                    if not isinstance(row, dict) or not isinstance(row.get("decision_id"), str):
+                        raise ValueError("缺 decision_id")
+                    key = row["decision_id"]
+                    latest.pop(key, None)
+                    if row.get("status") == "superseded":
+                        continue
+                    if row.get("status") not in ("accepted", "deferred", "rejected"):
+                        raise ValueError("无效的 status")
+                    latest[key] = {k: row[k] for k in (
+                        "decision_id", "domain", "status", "question", "chosen", "reason_summary",
+                        "tradeoffs", "approved_by") if k in row}
+                except ValueError as exc:
+                    raise ValueError(f"第 {n} 行 {exc}") from exc
+    except (OSError, ValueError, RuntimeError) as exc:
+        issues.append(f"{rel}：{exc}，先核对记录，勿据残缺历史推定结论")
+        return {}
+    if not latest:
+        return {}
+    return {"source": rel, "recent": list(latest.values())[-5:], "record_count": len(latest)}
+
+
+def creative_brief(root, route, *, handoff=False, local=False):
+    """Project existing authorities without creating a questionnaire or a second master."""
+    root = Path(root).resolve()
+    issues = []
+    brief = {}
+    ctx = _brief_doc(root, "task/creative_context.json", issues)
+    requirements = ctx.get("user_requirements", [])
+    if not isinstance(requirements, list) or not all(isinstance(r, dict) for r in requirements):
+        issues.append("task/creative_context.json#user_requirements 应为对象数组")
+    elif requirements:
+        brief["requirements"] = [{k: r[k] for k in ("requirement_id", "kind", "statement", "source_ids")
+                                  if k in r} for r in requirements]
+        brief["source"] = "task/creative_context.json#user_requirements"
+    rel = "task/common/user-contract.json"
+    contract = _brief_doc(root, rel, issues)
+    if contract:
+        keys = ("constraints", "approval_gates", "adaptation_policy") if local else (
+            "goal", "constraints", "quality_goals", "preferences", "creative_freedom",
+            "adaptation_policy", "approval_gates", "accepted_tradeoffs", "open_questions")
+        brief["user_contract"] = {"source": rel, **{k: contract[k] for k in keys if contract.get(k)}}
+        if contract.get("verbatim_requests"):
+            brief["user_contract"]["original"] = rel + "#verbatim_requests"
+    if local:
+        if issues:
+            brief["unresolved"] = issues
+        return brief
+    if history := _decision_summary(root, issues):
+        brief["decision_history"] = history
+    if route in ROUTE_MASTERS:
+        try:
+            resolved = resolve_for_project(root, route)
+            brief["master"] = resolved["master_path"]
+            if intent := resolved.get("intent"):
+                brief["director_intent"] = {"source": resolved["source"], **{
+                    k: intent[k] for k in ("creative_goal", "style_brief", "creative_mode", "creative_priorities")
+                    if intent.get(k)}}
+                if refs := intent.get("reference_inputs"):
+                    brief["director_intent"]["reference_inputs"] = [
+                        {k: row[k] for k in ("reference_id", "source_type", "authority_scope",
+                                             "adaptation_status") if k in row}
+                        for row in refs if isinstance(row, dict)]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            issues.append(f"核对导演母稿：{exc}")
+    brief["instruction"] = (
+        "沿用已定方向，不重启访谈。逐段落实用户锁定项、参考权责与母稿取舍；冲突只退回受影响决定。"
+        if handoff else
+        "创意推敲见 references/creator-interview-protocol.md §2A。先查已授权素材、历史与能力，"
+        "从具体证据提出更有表现力的方向，权衡观众体验与代价。明确或可自决就推进，"
+        "仅必要时问一个最影响方向的上游选择并附推荐。创意取舍写入所属母稿，留具体调度给导演。")
+    if history or contract:
+        brief["instruction"] += "提问前按来源核对历史与原话，已答不重问。导演选择和历史记录不授予执行权限。"
+    try:
         roles = {s["source_id"]: [s["kind"], s.get("role")] for s in ctx.get("sources") or []
                  if isinstance(s, dict) and s.get("kind") in ("image", "video", "audio", "script", "lyrics")}
         if roles:
             brief["material_roles"] = dict(list(roles.items())[:16])
             if len(roles) > 16:
                 brief["all_sources"] = "task/creative_context.json#sources"
-        if route == "dance":
+        if route == "dance" and not handoff:
             import dance_reference_analysis as dra
             plan = dra.direction(root, context=ctx)
             videos = [sid for sid, (kind, _) in roles.items() if kind == "video"]
@@ -183,9 +275,11 @@ def creative_brief(root, route):
                     brief["examples_from_analysis"] = dict(list(plan["observations"].items())[:4])
                     brief["all_observations"] = "task/reference-analysis.json#references"
                 if plan["issues"]:
-                    brief["unresolved"] = plan["issues"][:6]
+                    issues.extend(plan["issues"][:6])
     except (OSError, ValueError, AttributeError, TypeError, KeyError) as exc:
-        brief["unresolved"] = [f"核对 task/creative_context.json：{exc}"]
+        issues.append(f"核对素材来源：{exc}")
+    if issues:
+        brief["unresolved"] = issues
     return brief
 
 

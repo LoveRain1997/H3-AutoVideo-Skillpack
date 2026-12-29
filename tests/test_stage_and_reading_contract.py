@@ -199,6 +199,23 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertTrue(task["required_outputs"])
             self.assertIn("commands", task)
 
+    def test_prompts_receive_direction_without_interview_or_material_reanalysis(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
+            write_json(root / "task/common/user-contract.json", {"constraints": [
+                {"kind": "hard", "statement": "single dancer"}]})
+            with patch("gate.check_stage", side_effect=[
+                    {"status": "PASS"}, {"status": "BLOCKED", "issues": [{"code": "E_ARTIFACT_MISSING"}]}]), \
+                    patch("artifact_compiler.compile_target", return_value={"status": "UNCHANGED"}):
+                result = project_cli.advance_stage(root)
+            self.assertEqual(result["task"]["stage"], "prompts")
+            brief = result["task"]["creative_brief"]
+            self.assertIn("不重启访谈", brief["instruction"])
+            self.assertEqual(brief["user_contract"]["constraints"][0]["statement"], "single dancer")
+            self.assertFalse((root / "task/creative-brief.json").exists())
+
     def test_default_advance_exposes_route_practice_and_writing_commands(self):
         import project_cli
         for route, key in (("drama", "drama_job"), ("motion_transfer", "segment_context"),
@@ -209,6 +226,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 result = project_cli.advance_stage(root)
                 self.assertEqual(result["stop_reason"], "NEEDS_CREATIVE_DESIGN", result.get("issues"))
                 task = result["task"]
+                self.assertIn("creative_brief", task)
                 self.assertIn("knowledge context", task["commands"][key])
                 field = {"drama": "短剧", "motion_transfer": "迁移", "galgame": "互动"}[route]
                 self.assertEqual(set(task["writing"]["guidance"]), {"共通", field})
@@ -237,6 +255,9 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_json(root/"project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
+            write_json(root/"task/common/user-contract.json", {
+                "constraints": [{"statement": "Keep the costume"}], "open_questions": ["old question"],
+                "approval_gates": ["upload"]})
             segments = [{"id": f"SEG0{i}", "shots": [{"id": f"S{i}", "motion_refs": ["M"]}]}
                         for i in range(1, 4)]
             write_json(root/"task/storyboard.json", {"segments": segments})
@@ -256,6 +277,11 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             cmd = [sys.executable, "-B", "-X", "utf8", str(REPO/"scripts/h3av.py"),
                    "knowledge", "context", "--project", str(root), "--job"]
             inherited = json.loads(subprocess.check_output([*cmd, "SEG02"]))
+            boundaries = inherited["creative_brief"]["user_contract"]
+            self.assertEqual(boundaries["constraints"], [{"statement": "Keep the costume"}])
+            self.assertEqual(boundaries["approval_gates"], ["upload"])
+            self.assertNotIn("open_questions", boundaries)
+            self.assertNotIn("instruction", inherited["creative_brief"])
             slots = inherited["job"]["design"]["reference_preview"]
             self.assertEqual(slots[0]["asset_id"], "REF")
             self.assertNotIn("source", slots[0])

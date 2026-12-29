@@ -720,7 +720,15 @@ def _drama_chapter(registry, eid, rule, *, design=False):
 
 
 def writing_context(root, route, *, job_id=None, shot_id=None):
-    """Delegate writing views to the route's existing design and preview sources."""
+    """Carry user boundaries alongside the route's own Job or Shot design."""
+    import director_intent
+    doc = _writing_view(root, route, job_id=job_id, shot_id=shot_id)
+    if boundaries := director_intent.creative_brief(root, route, local=True):
+        doc["creative_brief"] = boundaries
+    return doc
+
+
+def _writing_view(root, route, *, job_id=None, shot_id=None):
     import review_coverage as rc
     root = Path(root).resolve()
     if job_id is not None:
