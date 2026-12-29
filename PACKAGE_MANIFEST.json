@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 99917,
-      "sha256": "58c8aaa4293dc9b3934a0cd5e6b635b1427fb15aeb7c16fe14b3dce02f7e08c4"
+      "bytes": 100031,
+      "sha256": "7a557500544f0c31e222c07695be40796b97addcbadafbe4b6277182f5b52575"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -912,18 +912,18 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 65969,
-      "sha256": "312fe2ad06b1cd5cc1d6a862ce0934c620d55fb14dcd63e670b32db17edac170"
+      "bytes": 67449,
+      "sha256": "c85f42e79696f0042f59a247ebd17442f16427509d0c03d69dccba1500b21f7a"
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 22953,
-      "sha256": "03b84a8ff47a89d9cea27f12ed47f39ad045984eeee2af3863f16c14b23c245b"
+      "bytes": 23079,
+      "sha256": "d55180b39192d09549542650cf5585ebd85b9fa77d95f38f6500054fa2f03329"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 27517,
-      "sha256": "411c6785233e2266d8224369a9de903a2a13adab0ad9d48ca2b9136cc972c4fe"
+      "bytes": 28234,
+      "sha256": "28dcad966f1e82e043a08fc3817e4895cb04de27cdffd812c3f1110f53ab0145"
     },
     {
       "path": "references/ace-music.md",
@@ -1092,8 +1092,8 @@
     },
     {
       "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
-      "bytes": 16769,
-      "sha256": "77638b986d7fccaa6a52b2a5d12674684b7c72185dd2b41bd1b8b0f05083db1a"
+      "bytes": 21062,
+      "sha256": "f1665e34a5b8e3f96401b83c68902b27df8ffe52032c93cf1382f86d7981557c"
     },
     {
       "path": "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md",
@@ -1107,8 +1107,8 @@
     },
     {
       "path": "references/film-directing-knowledge/README.md",
-      "bytes": 13169,
-      "sha256": "81949c15c14f84b84cdf684a0b95b09beee317f370712e584ffd505c43a0ace4"
+      "bytes": 13265,
+      "sha256": "c52a4a75671c06b3c3938525e3a8b999bf02d14a5fa10e8cb1f3833aeefe3125"
     },
     {
       "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
@@ -1817,8 +1817,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 29812,
-      "sha256": "ad9242d33ad2f6f5bc65c7e60c87fd7f7e289a59feb322564ed4a9f297e3f1d5"
+      "bytes": 29833,
+      "sha256": "94298ccd886e57c8205911cf6a8d63f4243afedc10263196c96b7c00f0edac63"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",

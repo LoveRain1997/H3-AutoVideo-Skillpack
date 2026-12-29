@@ -852,7 +852,7 @@
         "files": [
           "references/film-directing-knowledge/LIGHTING-REVEAL.md"
         ],
-        "purpose": "按需区分写实逆光与实心剪影，检索暗场原句、首帧条件及硬切接镜"
+        "purpose": "按需区分真实逆光无衣人体轮廓、保留服装暗影与实心剪影，检索暗场原句、首帧条件及硬切接镜"
       },
       "slow_accents": {
         "layer": "L2",
@@ -2773,8 +2773,8 @@
       },
       "L2.lighting_reveal": {
         "layer": "L2",
-        "title": "光影揭示与剪影反差（写实逆光或实心剪影）",
-        "capability": "亮暗切换、写实逆光与纯黑剪影的取舍，暗场有效原句与待验证改写，首帧衔接及硬切",
+        "title": "光影揭示与剪影反差（真实逆光无衣人体轮廓、保留服装暗影或实心剪影）",
+        "capability": "亮暗切换、真实逆光无衣人体轮廓、保留服装暗影与纯黑剪影的取舍，暗场原句与项目验收写法、首帧衔接及硬切",
         "routes": [
           "dance",
           "drama",

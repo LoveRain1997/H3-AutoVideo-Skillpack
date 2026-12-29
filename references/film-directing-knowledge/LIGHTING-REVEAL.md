@@ -3,7 +3,7 @@
 > L2 判断层，不是固定模板，不新增 Schema / Gate / JSON。
 > 核心问题不是“把灯关掉”，而是：**什么时候展示细节、什么时候隐藏细节、为什么在这个瞬间这样做，以及这个效果应该由哪个制作环节实现**。
 > 必须先做“实现方式选择”，再写各段提示词。慢歌的节奏与卡点写法见同目录 `SLOW-SONG-ACCENTS.md`。
-> 证据更新（2026-12-29）见 §5。用户认可过 0.2MP 暗场的局部效果。写实逆光修订稿尚待出片复核。
+> 证据更新（2026-12-30）见 §5。0.2MP 实心剪影暗场的局部效果曾获用户认可；真实逆光无衣人体轮廓写法在一个圣诞舞厅双人暗场舞蹈项目的成片（如 SEG01-J02）中获用户验收，后续该项目的暗场提示词统一沿用。该验收覆盖该项目的暗场镜头效果，不扩称为跨引擎、跨题材或全部动作质量验证。
 
 ## 0. 先做实现方式选择（本模块最重要的一节）
 
@@ -11,9 +11,10 @@
 
 | 目标 | 做法 |
 |---|---|
-| 真人实拍、关灯后仍写实、人物挡住窗光自然变暗 | 选 **Backlit Silhouette**。亮背景测光，镜头侧无补光，允许暗部层次、发丝透光和地面反射。见 §5 的写实逆光候选。 |
+| 真人实拍、关灯后仍写实、人物挡住窗光自然变暗，保持完整服装落在暗影 | 选 **Backlit Silhouette**。亮背景测光，镜头侧无补光，允许暗部层次、发丝透光和地面反射。见 §5 的「写实逆光剪影｜保留服装暗影」。 |
+| 真人实拍、逆光中呈现无服装外轮廓的真实人体轮廓，只保留头饰、鞋型与鞋跟 | 仍选 **Backlit Silhouette**，但在暗场 Job 的参考权责中释放服装，只保留身份、发型、头饰、身体比例与鞋型，并用 §5 的「真实逆光无衣人体轮廓｜项目验收写法」。首帧条件生成时同步重绘无衣逆光首帧。 |
 | 明确要实心纯黑、平面图形或严格剔除内部明暗 | 选 **Solid Black Silhouette**。以目标首帧控制形状。见 §5 的实心暗场原句。 |
-| 改变裙摆、拖尾等外缘 | 单独设计轮廓。逆光能隐藏材质，不能让实体遮住的背景重新出现。 |
+| 要从完整服装轮廓改为无衣人体轮廓 | 不能只靠逆光让裙摆或衣料消失；暗场 Job 必须释放服装权责，正文只写真实人体外轮廓，首帧条件生成时重绘对应的无衣逆光首帧。逆光只能压暗已有实体，不能让服装遮住的背景重新出现。 |
 | 要在指定帧切换 | 两种风格都可按 §3 分任务硬切。每段内光位与曝光保持稳定。 |
 | 要看到真实光线逐渐变化 | 可选单镜头 Lighting Transition，允许过渡过程。 |
 
@@ -25,7 +26,7 @@
 
 - **亮场（正常曝光）**：观众看清同一人物的完整服装、花纹、材质、颜色、配饰与鞋履。
 - **暗场**保留人数、比例、姿态和透视。实拍看遮光与暗部变化，图形剪影看填色与边界。两者都要让观众看清支撑脚、手臂和人物之间的亮隙。
-- 同一角色在亮暗场中保持身份和服装连续。简化外缘按当前镜头需求处理。
+- 同一角色在亮暗场中保持身份、比例、姿态和空间关系连续。亮场展示完整服装；暗场按目标处理服装：保留服装暗影时服装连续，明确做无衣人体轮廓时，暗场不继承服装体积，只保留头饰、鞋型、鞋跟等识别锚点。
 
 先回答三个问题：
 
@@ -177,9 +178,30 @@
 
 只借暗部时，按现有镜头替换光源、景别与场景。动作另从舞句设计取，人物、发型和配饰由当前参考决定。首帧权责取决于真实输入槽，不靠复制历史图片标签建立。
 
-### 写实逆光剪影｜关灯后仍是真人摄影，待验证
+### 真实逆光无衣人体轮廓｜项目验收写法（Ref2VA 暗场）
 
-用户反馈旧画面偏卡通，要求人物因遮光自然变暗。可沿用上面的摄影和空间表达，去掉实心填色及剪纸指令。以下是改写候选，尚未获成片确认。
+一个圣诞舞厅双人舞蹈项目的暗场成片（如 SEG01-J02）获用户验收，后续该项目暗场 Job 统一沿用以下写法。它写的是真人实拍逆光：人物挡住窗光，身体自然压暗成写实、无服装体积的人体轮廓，只保留头饰、鞋型与鞋跟。验收边界是该项目的暗场镜头效果；动作质量与跨题材泛化另评。
+
+**主体与保留权责（先把服装从暗场权责里释放）**
+
+- `subject_definitions` 只写身份、`the face shown in <Picture N>`、发型、头饰、身体比例和鞋型，不写礼服、裙装或服装颜色。例：`Use <Picture N> only for her identity, the face shown in <Picture N>, her [hairstyle], [head ornament], body proportions and shoes.`
+- `retention_analysis` 写 `Preserve [identity, hairstyle, head ornament], body proportions and shoe shapes. Release the reference outfit, pose, backdrop and crop.`
+- `summary` 的明暗句写 `Fixed exposure for the bright window; real backlit silhouettes throughout.`
+- 动作句用 `In backlit silhouette` 起势，必要时复述 `realistic body outline stays continuous, only head ornaments and shoe shapes readable`。双人用发型和头饰区分人物，不用服装颜色给剪影命名。
+
+**暗场 detailed_description 核心段（可直接复用，按当前人物与场景替换称呼）**
+
+`Expose for the warm white glass. All practical lights stay behind the dancers. No frontal fill. The dancers occlude the window and their bodies fall into deep backlit silhouette, shaped by real light and occlusion into a realistic unclothed human body outline. The outline stays continuous along the real head, neck, shoulders, torso, waist, hips, arms, legs and feet; no garment volume breaks the body contour. The hair merges into the shadow, and only the head ornaments, shoe shapes and heels stay readable. The silhouette interior remains naturally dark, with no facial features, material texture, outline strokes or decorative highlights. Real light passes through the spaces between limbs. Keep contact shadows, shifting reflections and natural motion blur; no drawn edges or painted black fill.`
+
+**首帧与字段族**
+
+- Ref2VA 暗场 Job 按六字段写：主体只授权身份、发型、头饰、体型与鞋型，曝光和遮挡决定轮廓，不写亮到暗的转换。
+- 若暗场 Job 是 FL2VA、I2VA 等硬首帧模式，必须先把首帧重绘成同一构图的真实逆光无衣人体轮廓，再作为该 Job 首帧；不要拿亮场全彩服装首帧作硬首帧，只靠文字抹掉服装。亮场与暗场仍拆成独立 Job 后硬切。
+- 这是写实逆光人体轮廓；目标是实心纯黑图形剪影时，仍用上面的 Solid Black Silhouette 原句与首帧重绘流程。
+
+### 写实逆光剪影｜保留服装暗影（旧候选）
+
+用户反馈旧画面偏卡通，要求人物因遮光自然变暗。可沿用上面的摄影和空间表达，去掉实心填色及剪纸指令。以下写法保留服装暗影，适合目标仍是“保留服装轮廓、只是自然落入暗部”的镜头；若目标是真实逆光无衣人体轮廓，会带出服装体积，应改用上一节。尚未单独做 A/B 验证。
 
 `Live-action cinematography throughout. Expose for the luminous window panes behind the dancers and hold that exposure. With no camera-side fill, their faces and clothing fall naturally into deep shadow. A few loose hairs catch the window light as they turn. Reflections shift across the floor with each transfer of weight.`
 
@@ -197,9 +219,9 @@
 | 只写 `sharp` 等形容词 | 旧 0.4MP 两轮里动作卡点感弱；是否由缺形容词导致未做对照验证 | 形容词可用，但速度曲线（蓄势/加速/击点/制动/保持/释放）目前只是待验证写法，不是已验证因果 |
 | 加载卡点 LoRA、权重 1.5、预检通过 | 这些只证明链路加载成功，不等于动作卡点生效 | 这是验收边界而非提示词禁令；是否有效仍看成片动作与拍点对齐 |
 
-### 真实逆光人体轮廓｜背光曝光、轮廓光、rim light / exposure lock
+### 保留造型的轮廓光｜背光曝光、rim light / exposure lock
 
-需要保留“灯熄灭”的瞬间时，先让脸部受主光，再撤光，逆光位置和曝光保持。借步伐把手臂移出躯干投影，轮廓才读得出动作。候选写法，未实测：`The dancer starts in soft frontal light. As her arm opens away from her torso, the key light snaps off. Exposure stays locked on the window behind her. A narrow rim of light traces the moving shoulder while the front falls into shadow.` 比较暗部是否仍有明暗层次、轮廓是否随动作变化。若要求亮暗硬切，仍按 §3 分段处理。造型由原资产决定。
+需要保留“灯熄灭”的瞬间且人物仍保留原有服装和造型时，先让脸部受主光，再撤光，逆光位置和曝光保持。借步伐把手臂移出躯干投影，轮廓才读得出动作。候选写法，未实测：`The dancer starts in soft frontal light. As her arm opens away from her torso, the key light snaps off. Exposure stays locked on the window behind her. A narrow rim of light traces the moving shoulder while the front falls into shadow.` 比较暗部是否仍有明暗层次、轮廓是否随动作变化。若要求亮暗硬切，仍按 §3 分段处理。这是保留现有造型的轮廓光写法；若目标是真实逆光无衣人体轮廓，改用上上节的验收写法。
 
 ## 6. 变化路径与扩展（按需选择）
 
@@ -208,7 +230,7 @@
 - **亮→暗→亮 / 暗→亮→暗**：多任务交替，必须有两次明确戏剧支点，切点数量经音乐结构确认。
 - **彩色逆光剪影**：保留背景光色，主体暗部按所选目标处理。
 - **频闪剪影**：用多个极短任务或后期节拍硬切实现；短、克制、有听觉动机，避免长时间密集频闪。
-- **透光材质反差**：在关键帧设计里只让薄纱/丝绸外缘透光，主体仍保持不透明；不写成整件衣服透明或脱衣。
+- **透光材质反差**：在关键帧设计里只让薄纱、丝绸外缘透光，主体仍保持不透明；这是保留服装的透光效果，不代替无衣人体轮廓（后者按 §5 的验收写法释放服装权责）。
 - **体积光剪影**：用实景雾气/光柱建立空间层次；需真实光源与安全环境。
 
 **不适用**：普通日常舞蹈、无照明叙事、用户明确要全程看清服装、没有明确重音/乐句结构、剪影无法区分人物、动作过小读不出姿态。

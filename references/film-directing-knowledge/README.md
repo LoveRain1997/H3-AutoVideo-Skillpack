@@ -29,7 +29,7 @@
 | L1 | `ACTING.md` | 表演与情绪导演：目标、障碍、动作、调整、潜文本 | 有角色表演/情绪转折时 |
 | L1 | `CAMERA-EDIT-SOUND.md` | 镜头家族、光线、视觉分句、切点、声音桥 | 设计机位/剪辑/声音时；交叉剪辑细分见 `L2.emotional_montage`，构图细分见 `L2.cinematic_composition`，前后景/负空间见 `L2.front_mid_back_negative_space` |
 | L2 | `COMPOSITION.md` | 电影级构图：视觉中心与层级、非对称平衡、多层框景、尺度反差、叙事负空间、动态几何、不完整对称、光影构图 | `L2.cinematic_composition`（及 `L2.front_mid_back_negative_space`）：摄影设计需要决定画面为什么这样取景时；不强制每镜使用多种手法 |
-| L2 | `LIGHTING-REVEAL.md` | 写实逆光与实心剪影、轮廓控制、硬切接镜 | `L2.lighting_reveal` 按显隐目标选读 §0，实测范围和待验证写法见 §5 |
+| L2 | `LIGHTING-REVEAL.md` | 写实逆光无衣人体轮廓与保留服装暗影、实心剪影、轮廓控制、硬切接镜 | `L2.lighting_reveal` 按显隐目标选读 §0；项目验收的无衣人体轮廓写法、保留服装暗影候选与实心剪影原句见 §5 |
 | L2 | `SLOW-SONG-ACCENTS.md` | 慢歌卡点与节奏层次：动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、音乐层映射、剪辑卡点与卡点 LoRA 配合 | `L2.slow_rhythm_accents`：慢歌被写成匀速摆拍、需要慢而准的动作落点与卡点 LoRA 配合时按需调用；不强制每拍都动或都切 |
 | L2 | `VISUAL-NARRATIVE.md` | 视觉母题（建立→变奏→回收）、跨镜头视觉尺度控制、跨镜头色彩叙事 | `L2.visual_motif` / `L2.visual_scale_progression` / `L2.color_narrative`：需要全片母题、视觉高潮尺度或色彩推进时；不强制每镜、不设固定数量 |
 | L1 | `DANCE-SPACE.md` | 舞句空间谱、进入离开区域、搭档与镜头关系；§9 动量继承/速度反差 | 舞蹈/动作迁移路线；§9 仅在 `L2.explosive_momentum` 被选择时作为技法加载 |
