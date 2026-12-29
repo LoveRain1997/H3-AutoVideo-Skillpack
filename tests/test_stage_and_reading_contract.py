@@ -575,6 +575,13 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                     "selected": [{"id": "L2.micro_expression", "files": [{"path": "source.md"}]}]}}
                 focus = project_cli._advance_task_context(doc)["director_decisions"]
                 self.assertTrue(focus["items"])
+                if stage == "design":
+                    import review_coverage
+                    self.assertEqual(focus["shot_direction"], review_coverage.shot_direction(route))
+                    self.assertIn("visibility", focus["shot_direction"])
+                    self.assertEqual("camera_cause" in focus["shot_direction"], route != "galgame")
+                else:
+                    self.assertNotIn("shot_direction", focus)
                 if route == "galgame":
                     self.assertNotIn("LoRA", str(focus))
                     self.assertNotIn("Job", str(focus))

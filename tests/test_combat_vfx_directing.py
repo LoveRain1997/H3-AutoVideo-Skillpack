@@ -141,6 +141,7 @@ class IntakeActionTests(unittest.TestCase):
             guidance = json.loads(out.read_text(encoding="utf-8"))["direction_scope"]["guidance"]
             self.assertEqual([r["requirement_id"] for r in guidance.get("action_requirements", [])], expected)
             direct = ka.writing_context(self.root, "drama", job_id=job)
+            self.assertIn("opening", direct["direction_scope"]["shot_direction"])
             self.assertEqual(direct["direction_scope"]["guidance"], guidance)
             self.assertEqual(direct["job_id"], job)
 

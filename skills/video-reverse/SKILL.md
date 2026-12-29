@@ -7,7 +7,7 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 
 ## 阶段执行卡
 
-先按 `task.creative_exploration.practice` 分清复刻与翻拍。写词用 `task.commands.segment_context`，按段 ID 对照源动作、摄影和接缝。未解析的动作 ID 回查两份母稿，不能自行补写成取证事实。
+先按 `task.creative_exploration.practice` 分清复刻与翻拍。写词用 `task.commands.segment_context`，对照 `shot_direction`、`design.source_evidence` 与目标动作。证据沿用源时钟。缺证、事件只部分落入本段或机位不明确时，回查[原片与对应事件](references/source-evidence.md#2a-逐镜物理观察与取证)。未解析的动作 ID 回查两份母稿，不能自行补写成取证事实。
 
 **分段前**　先确定动作迁移或逐镜翻拍，区分源片动作、节奏、构图和目标身份、服装、场景的权责。检查源脸和背景冲突，按接触、转身、遮挡与切点划分可独立生成的区间。保留或重绘的决定写回原有母稿与参考映射。
 

@@ -734,14 +734,15 @@ def writing_context(root, route, *, job_id=None, shot_id=None):
             raise ValueError("plan path escapes project")
         return build_context(plan, job_id, root / "project.json")
     doc = shot_context(root, route, shot_id)
+    if questions := rc.shot_direction(route):
+        doc["shot_direction"] = questions
     brief = writing_brief(route, "prompts", excluded=doc["states"]["excluded"])
     if brief:
         doc["writing"] = brief
     if shot_id is None:
         return doc
     if route == "motion_transfer":
-        matches = [row for row in rc.transfer_design(root).values()
-                   if row["segment"].get("id") == shot_id]
+        matches = list(rc.transfer_design(root, segment_id=shot_id).values())
         if len(matches) != 1:
             raise ValueError(f"master/transfer-plan.json: 无法唯一定位 {shot_id}")
         local = doc["design"] = matches[0]
@@ -824,7 +825,7 @@ def dance_job_context(root, route, job_id):
     doc["job"] = rc._artistic_text({
         **{k: job[k] for k in ("id", "prompt_file", "segment_id", "start", "end", "seconds")},
         "director_intent": intent, "look_groups": groups, "design": design, "neighbors": neighbors,
-        "questions": questions,
+        "questions": questions, "shot_direction": rc.shot_direction(route),
     })
     slots_by_prompt, errors = rc.dance_reference_preview(root, jobs)
     if job["prompt_file"] in slots_by_prompt:

@@ -51,8 +51,18 @@ _REVIEW_DATA = json.loads(
     (_REPO / "core/quality/art-review-data.json").read_text(encoding="utf-8"))
 _ART_PROTOCOL = _REPO / "core/quality/art-director-review.md"
 _QUESTIONS = _REVIEW_DATA["questions"]
-ART_LENS = {**_REVIEW_DATA["lenses"],
-            "galgame": "\n".join(_REVIEW_DATA["route_questions"]["galgame"])}
+
+
+def shot_direction(route):
+    """One set of artistic questions for design, writing and text review."""
+    key = "video" if route in ("dance", "drama", "motion_transfer") else route
+    return dict(_REVIEW_DATA["shot_direction"].get(key, {}))
+
+
+_ROUTE_LENSES = {**_REVIEW_DATA["lenses"],
+                 "galgame": "\n".join(_REVIEW_DATA["route_questions"]["galgame"])}
+ART_LENS = {route: lens + "\n只核对与本镜有关的关系，不按措辞打分。\n"
+            + "\n".join(shot_direction(route).values()) for route, lens in _ROUTE_LENSES.items()}
 _INCREMENTAL_NOTE = _REVIEW_DATA["scope_notes"]["incremental"]
 _G3_DRAMA = _REVIEW_DATA["g3"]["drama"]
 _G3_OTHER = _REVIEW_DATA["g3"]["other"]
@@ -746,7 +756,43 @@ def _shared_design(root, route, targets, included, basis):
     return shared
 
 
-def transfer_design(root):
+def _source_performance(doc, segment):
+    """Supply source-clock evidence, never an instruction to copy the source."""
+    from source_timeline import _num
+    start, end = segment.get("start"), segment.get("end")
+    if not (_num(start) and _num(end) and 0 <= start < end):
+        return {}
+
+    def rows(key):
+        values = doc.get(key)
+        return [v for v in values if isinstance(v, dict)] if isinstance(values, list) else []
+
+    events = []
+    for event in rows("events"):
+        a, b = event.get("source_start"), event.get("source_end")
+        if not (_num(a) and _num(b) and max(a, start) < min(b, end)):
+            continue
+        # A partial event may describe later reveals. Do not export its full prose.
+        keys = ("id", "source_start", "source_end", "fact_state")
+        if start <= a and b <= end:
+            keys += ("performers", "formation_or_facing", "causal_chain", "notes")
+        events.append({**{k: event[k] for k in keys if k in event},
+                       "partial": a < start or b > end})
+    camera = [{k: c[k] for k in ("time", "shot_size", "height_distance", "movement",
+                                 "motivation", "fact_state") if k in c}
+              for c in rows("camera") if _num(c.get("time")) and start <= c["time"] < end]
+    ids = {e["id"] for e in events if isinstance(e.get("id"), str) and not e["partial"]}
+    hypotheses = []
+    for item in rows("speculation"):
+        refs = item.get("event_ids")
+        if isinstance(refs, list) and refs and all(isinstance(k, str) and k in ids for k in refs):
+            hypotheses.append({k: item[k] for k in ("event_ids", "claim", "basis",
+                                                    "candidate_explanations") if k in item})
+    return {"source_id": segment["source"], "events": events, "camera": camera,
+            "speculation": hypotheses}
+
+
+def transfer_design(root, *, segment_id=None):
     """Use the authored motion sequence and the transfer plan, never a dance segment plan."""
     plan = _json_doc(root, "master/transfer-plan.json") or {}
     sequence = _json_doc(root, "master/motion-sequence.json") or {}
@@ -762,14 +808,27 @@ def transfer_design(root):
                    if k in job}}
     timeline = {row["id"]: row for row in sequence.get("timeline", [])
                 if isinstance(row, dict) and row.get("id")}
-    result = {}
+    result, sources, names = {}, {}, set()
     for i, segment in enumerate(plan.get("segments", []), 1):
         name = str(segment.get("prompt_file") or f"prompts/seg{i:02d}.md").replace("\\", "/")
-        if name in result:
+        if name in names:
             raise ValueError(f"master/transfer-plan.json: 重复的 prompt_file {name}")
+        names.add(name)
+        if segment_id is not None and segment.get("id") != segment_id:
+            continue
         ids = segment.get("sequence_ids") or []
+        source = segment.get("source")
+        evidence = {}
+        if isinstance(source, str) and re.fullmatch(r"V[0-9]{2,}", source):
+            if source not in sources:
+                sources[source] = _json_doc(root, f"reverse-engineering/{source}.json")
+            doc = sources[source]
+            if (isinstance(doc, dict) and doc.get("source_id") == source
+                    and doc.get("schema_version") == "source-evidence/v1"):
+                evidence = _source_performance(doc, segment)
         result[name] = _artistic_text({
             "segment": segment,
+            **({"source_evidence": evidence} if evidence else {}),
             "source_window": windows.get(segment.get("id")),
             "mode": sequence.get("mode"), "authority": sequence.get("authority"),
             "timeline": [timeline[key] for key in ids if key in timeline],

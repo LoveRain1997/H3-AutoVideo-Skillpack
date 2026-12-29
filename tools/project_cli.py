@@ -3461,6 +3461,9 @@ def _director_decision_focus(doc, contract=None):
                   for key, (scope, question, target) in rows.items()],
     }
     if stage == "design":
+        from review_coverage import shot_direction
+        if questions := shot_direction(route):
+            focus["shot_direction"] = questions
         nav = doc.get("knowledge_navigation") or {}
         blocked = {path for eid in nav.get("excluded", [])
                    for path in ka.entry_paths(policy["knowledge_entries"].get(eid, {}))}

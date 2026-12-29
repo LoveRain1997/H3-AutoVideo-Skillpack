@@ -116,6 +116,62 @@ class RouteWritingReviewTests(unittest.TestCase):
         ctx = ka.writing_context(self.root, "motion_transfer", shot_id="SEG01")
         self.assertIn("E_SEQUENCE_REF", [i["code"] for i in ctx["issues"]])
 
+    def test_source_evidence_is_scoped_and_separate_from_performance_inference(self):
+        import jsonschema
+        import knowledge_architecture as ka
+        evidence = json.loads((REPO / "examples/motion-transfer/source-evidence.template.json")
+                              .read_text(encoding="utf8"))
+        schema = json.loads((REPO / "schemas/source-evidence-v1.schema.json").read_text(encoding="utf8"))
+        jsonschema.validate(evidence, schema)
+        event = evidence["events"][0]
+        event.update(source_start=1, source_end=2, notes="near shoulder in foreground")
+        evidence["events"].extend([
+            dict(event, id="E02", source_start=2, source_end=3, notes="future reveal"),
+            dict(event, id="E03", source_start=0, source_end=1.5, notes="earlier reveal")])
+        evidence["camera"][0].update(time=1, movement="background shifts", fact_state="uncertain")
+        evidence["camera"].append(dict(evidence["camera"][0], time=2, movement="future close-up"))
+        claim = dict(claim="testing a reaction", basis="looks away then back",
+                     candidate_explanations=["waiting for a cue"])
+        evidence["speculation"] = [dict(claim, event_ids=["E01"]),
+                                   dict(claim, claim="both beats", event_ids=["E01", "E02"]),
+                                   dict(claim, claim="partial", event_ids=["E03"]),
+                                   dict(claim, claim="unscoped")]
+        jsonschema.validate(evidence, schema)
+        src = self.root / "reverse-engineering/V01.json"
+        write_json(src, evidence)
+        name = "prompts/seg01.md"
+        (self.root / name).write_text("## H3 BODY\n[Shot 1] A glance.", encoding="utf8")
+        write_json(self.root / "task/shot-spec.json", {
+            "schema_version": "shot-spec/v1", "mode": "motion_transfer",
+            "authority_policy": {"timeline": "preserve", "cuts": "preserve", "camera": "preserve",
+                                 "action": "preserve", "allow_shorten": False, "allow_add_cuts": False,
+                                 "allow_drop_actions": False},
+            "sources": [{"source_id": "V01", "file": "source.mp4", "sha256": "b" * 64,
+                         "duration": 3, "fps": 24, "shots": [
+                             {"shot_id": f"S{i}", "kind": "normal", "start": i, "end": i+1}
+                             for i in range(3)]}]})
+        write_json(self.root / "master/transfer-plan.json", {"segments": [
+            {"id": "SEG01", "source": "V01", "start": 1, "end": 2, "sequence_ids": ["M01"]}]})
+        write_json(self.root / "master/motion-sequence.json", {"timeline": [{"id": "M01"}]})
+        write_json(self.root / "task/reference-map.json", {})
+        before = src.read_bytes()
+        ctx = ka.writing_context(self.root, "motion_transfer", shot_id="SEG01")
+        view = ctx["design"]["source_evidence"]
+        self.assertEqual([e["id"] for e in view["events"]], ["E01", "E03"])
+        self.assertTrue(view["events"][1]["partial"])
+        self.assertEqual(view["events"][0]["notes"], event["notes"])
+        self.assertEqual([c["fact_state"] for c in view["camera"]], ["uncertain"])
+        self.assertEqual(view["speculation"], [evidence["speculation"][0]])
+        for token in ("evidence_frame", "future", "earlier reveal", "source-frames"):
+            self.assertNotIn(token, str(view))
+        packet = self.packet("motion_transfer")
+        self.assertEqual(packet["design_slices"][name], ctx["design"])
+        self.assertIn(ctx["shot_direction"]["performance"], packet["instruction"])
+        self.assertEqual(src.read_bytes(), before)
+        evidence["source_id"] = "V02"
+        write_json(src, evidence)
+        self.assertNotIn("source_evidence", rc.transfer_design(self.root)[name])
+
     def test_galgame_image_prompts_count_assets_and_keep_branch_context(self):
         import knowledge_architecture as ka
         from h3_rules import prompt_contract as pc
@@ -130,6 +186,8 @@ class RouteWritingReviewTests(unittest.TestCase):
         (self.root / "prompts/scene02.md").write_text("an empty chair", encoding="utf8")
         self.assertEqual(pc.validate_design(self.root, "galgame"), [])
         context = ka.writing_context(self.root, "galgame", shot_id="SC01")
+        self.assertNotIn("camera_cause", context["shot_direction"])
+        self.assertIn("分支", context["shot_direction"]["visibility"])
         self.assertEqual(set(context["writing"]["guidance"]), {"共通", "互动", "画面"})
         design = context["design"]
         self.assertEqual(design["asset_plan"], [{"id": "A002"}])
@@ -760,6 +818,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertEqual({s["prompt"] for s in batch["shared_design"]["review_focus"]["shots"]},
                          set(batch["prompts"]))
         doc = ka.dance_job_context(self.root, "dance", "SEG02-J02")
+        self.assertIn(doc["job"]["shot_direction"]["camera_cause"], packet["instruction"])
         self.assertEqual(set(doc["writing"]["guidance"]), {"共通", "舞蹈", "画面"})
         self.assertEqual([s["shot_id"] for s in doc["shots"]], ["SEG02-SH02"])
         self.assertEqual(doc["job"]["neighbors"]["previous"]["id"], "SEG02-SH01")

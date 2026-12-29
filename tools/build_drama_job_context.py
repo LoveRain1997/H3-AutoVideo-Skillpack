@@ -517,6 +517,8 @@ def project_job(batch, job_id, *, note=lambda message: None):
     style = dict(batch["style"])
     scope = ka.direction_scope(root, "drama", style.get("director_intent"),
                                scene_id=scene.get("scene_id"), shot_ids=shot_ids, context=batch["directions"])
+    from review_coverage import shot_direction
+    scope["shot_direction"] = shot_direction("drama")
     if isinstance(style["style_brief"], dict) and "shot_groups" in style["style_brief"]:
         brief = {k: v for k, v in style["style_brief"].items() if k != "shot_groups"}
         for key in ("label", "direction"):

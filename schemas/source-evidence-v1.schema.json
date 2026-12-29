@@ -147,6 +147,9 @@
         "additionalProperties": false,
         "required": ["claim", "basis", "candidate_explanations"],
         "properties": {
+          "event_ids": {"type": "array", "minItems": 1, "uniqueItems": true,
+                        "items": {"type": "string", "minLength": 1},
+                        "description": "推测依据的本来源 events[].id。未关联的推测留在源片层，不自动下发到每段。"},
           "claim": {"type": "string", "minLength": 1},
           "basis": {"type": "string", "minLength": 1},
           "candidate_explanations": {"type": "array", "items": {"type": "string"}}
