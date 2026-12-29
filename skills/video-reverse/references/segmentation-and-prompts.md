@@ -115,6 +115,7 @@ non_diegetic_music: [配乐或 explicit silence]
 ## 7. 交付物
 
 1. 结构化反推证据 `reverse-engineering/<source_id>.json`（`source-evidence/v1`）与设计 JSON；不再默认写中文反推报告或迁移母稿。
-2. 每段独立完整英文 H3 提示词落盘 `prompts/segNN.md`（工程执行按产物合同与 runner 读取）；纯分析/咨询可在回复直接打印英文块，不另建 `<video-stem>_h3_prompt.md`。
+2. 每段独立完整英文 H3 提示词落盘 `prompts/segNN.md`（工程执行按产物合同与 runner 读取）；`prompts/` 只放参与构建的逐段提示词，审查合并稿/备注放项目根目录，避免构建把它识别成额外段提示词而报 `E_PROMPT_NAME`；纯分析/咨询可在回复直接打印英文块，不另建 `<video-stem>_h3_prompt.md`。
 3. 换角色任务可在回复附「替换对照表」；分段表由 `master/transfer-plan.json` 的 `segments` 承载，不另立平行文件。
+4. 单段测试与 `--segments` 必须填写工程真实 scene id（如 `SEG01`），不能简写成 `S01`；`project.json` 由构建与能力链共同校验，需改配置时改 `task/build-config.json` 后重建，不直接手改生成的 `project.json`（否则 `task/capability-execution-receipt.json` 的输入哈希失配，preflight 会以 `E_CAPABILITY_EXECUTION_RECEIPT` 拒绝）。
 
