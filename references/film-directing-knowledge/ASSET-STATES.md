@@ -138,3 +138,7 @@ CHAR-001
 ---
 
 来源：OmniAiLab AI Director v2.4.0 · `references/ASSET-SYSTEM SKILL.md`、`film-art/02-characters-and-casting.md`、`film-art/10-production-design.md`。本文件为 H3 操作化改写，未引入其 `@char_` 命名体系。
+
+## 8. 微小饰物显现｜舌钉、耳钉、微距插入、specular highlight
+
+只有已确认的饰物才写入相应角色状态。让可见性随遮挡、焦平面和反光变化，后一镜看不见也不等于饰物消失。舌钉示例，候选写法未实测：`In a tight insert, a small silver tongue stud catches a single pinpoint reflection as the performer briefly opens her mouth. Her lips close and hide it again.` 复看片段核对位置和数量，排除把亮点画成牙饰。若是表演细节，优先让自然动作带出，不强制插入特写。

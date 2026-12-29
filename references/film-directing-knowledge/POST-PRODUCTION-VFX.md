@@ -198,3 +198,11 @@
 - 普通写实文戏、日常舞蹈、无后期语言需求的镜头不加载。
 
 **检索操作**：用 `knowledge search --library post_vfx "快切 闪切"` 这类查询时，工具会按空白拆成多个词分别做词面匹配；也可以多次传词（`"负片" "半色调"`）。若 0 命中：先 `knowledge browse --route <route>` 找 `L2.post_production_vfx` 的入口与 `load_when`，再用本表中英别名重查或直接 `reading page` 读原文；不要把 0 命中当成“没有这种技法”。`knowledge search --director` 只搜 L1 导演案例（`CAMERA-EDIT-SOUND.md`），不覆盖本库，查本库请用 `--library post_vfx`。
+
+## 11. 三联分屏接力｜竖屏三格、分身接力、stacked triptych / staggered entrances
+
+用户提供的 H3 写法，未在本库复测。看点是空格制造期待，结尾才打破轮流出场的规律。先写固定画框与空底（locked-off frame / clean plate），再写谁进哪一格、从哪里退出、下一格何时接力。源例上→下→中→上，每次换一种弹性与手势，最后三个同源分身一起前倾、手势各异。换曲按乐句重排；145 BPM 下 3 秒约 7.25 拍，照抄秒数不会自动踩拍。
+
+可借用的画框原句：`Locked-off vertical 9:16 frame permanently divided by two thin fixed horizontal seams into three equal stacked panels`。接力改写候选：`Until the final accent, only one panel is occupied at a time. The performer drops completely below the lower edge of her panel before the next entrance. The other two panels hold a still, empty background. On the final accent all three panels come alive together, each with a distinct hand shape.`
+
+把接力顺序、出入方向和例外时点落进本镜时间轴，按当前 Subject 绑定声明同步出现的实例。验收看接缝漂移、提前重影、合流时动作雷同。若空格必须逐帧干净，分别拍摄后按固定遮罩合成，零重叠交给后期。

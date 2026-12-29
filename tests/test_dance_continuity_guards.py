@@ -197,12 +197,14 @@ class LibraryChainDurationTests(unittest.TestCase):
         self.assertFalse(k41["loop"])
         self.assertTrue(self.entries["A1"]["loop"])
 
-    def test_stretched_library_chain_is_rejected(self):
+    def test_stretched_library_chain_offers_comparison_without_overruling_choreography(self):
         issues = self._example_with_k41(9.53)
         self.assertEqual(len(issues), 1)
-        self.assertEqual(issues[0]["level"], "ERROR")
+        self.assertEqual(issues[0]["level"], "INFO")
+        self.assertIn("2.6s", issues[0]["message"])
+        self.assertIn("9.53s", issues[0]["message"])
         self.assertIn("K41", issues[0]["message"])
-        self.assertIn("原创动作", issues[0]["message"])
+        self.assertIn("变奏", issues[0]["message"])
 
     def test_library_chain_within_its_own_time_passes(self):
         self.assertEqual(self._example_with_k41(2.6), [])

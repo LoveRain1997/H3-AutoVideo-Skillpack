@@ -341,7 +341,7 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
     if route in (None, "dance", "motion_transfer"):
         out["motion"] = {"path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
                          "purpose": "跨族身体机制、完整动作链和摄影范本；按音乐和身体任务组合、变奏",
-                         "navigation": "reading page --outline；knowledge search --motion ID/动作机制"}
+                         "navigation": "reading page --outline；knowledge search --project P --motion ID/动作机制"}
     # Creative discovery is optional navigation, never a receipt or judgement.
     if route in ("motion_transfer", "galgame"):
         path, locator = {
@@ -605,6 +605,14 @@ def motion_library_index():
     if ranges.keys() != entries.keys():
         raise ValueError("motion catalog and source headings disagree")
     return source, data, lines, entries, ranges
+
+
+def motion_timing(library, cid):
+    """Parse only the selected library section, including time codes beyond the excerpt."""
+    import dance_jobs
+    _, _, lines, entries, ranges = library
+    start, end = ranges[cid]
+    return dance_jobs.chain_timing(entries[cid]["name"], b"".join(lines[start-1:end]).decode("utf-8"))
 
 
 def adopted_motion_sources(composition, *, include_text=False):

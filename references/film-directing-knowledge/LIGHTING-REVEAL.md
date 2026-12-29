@@ -197,6 +197,10 @@
 | 只写 `sharp` 等形容词 | 旧 0.4MP 两轮里动作卡点感弱；是否由缺形容词导致未做对照验证 | 形容词可用，但速度曲线（蓄势/加速/击点/制动/保持/释放）目前只是待验证写法，不是已验证因果 |
 | 加载卡点 LoRA、权重 1.5、预检通过 | 这些只证明链路加载成功，不等于动作卡点生效 | 这是验收边界而非提示词禁令；是否有效仍看成片动作与拍点对齐 |
 
+### 真实逆光人体轮廓｜背光曝光、轮廓光、rim light / exposure lock
+
+需要保留“灯熄灭”的瞬间时，先让脸部受主光，再撤光，逆光位置和曝光保持。借步伐把手臂移出躯干投影，轮廓才读得出动作。候选写法，未实测：`The dancer starts in soft frontal light. As her arm opens away from her torso, the key light snaps off. Exposure stays locked on the window behind her. A narrow rim of light traces the moving shoulder while the front falls into shadow.` 比较暗部是否仍有明暗层次、轮廓是否随动作变化。若要求亮暗硬切，仍按 §3 分段处理。造型由原资产决定。
+
 ## 6. 变化路径与扩展（按需选择）
 
 - **显影式（暗→亮）**：先剪影、后重绘亮场首帧并生成亮场任务；用于出场、相遇、副歌释放。

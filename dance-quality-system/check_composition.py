@@ -57,6 +57,7 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 import engine_limits  # noqa: E402
+import dance_jobs  # noqa: E402
 DEFAULT_LIBRARY = REPO_ROOT / "references" / "source-library" / "dance-motion-chain-h3-Rev1.14.md"
 CATALOG_DIR = HERE / "catalogs"
 
@@ -267,49 +268,6 @@ def expected_ids(lines: list[str]) -> dict[str, set[str]]:
     return expected
 
 
-def chain_beats(title: str) -> tuple[float, float] | None:
-    """'…(4-8拍|…)' -> (4, 8); '…(8拍|…)' -> (8, 8)."""
-    m = re.search(r"(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s?拍", title)
-    if not m:
-        return None
-    return float(m.group(1)), float(m.group(2) or m.group(1))
-
-
-_SOURCE_RANGE = re.compile(
-    r"(?<![\d.])(?:(\d{1,2}):)?(\d+(?:\.\d+)?)\s*s?\s*[-–—~]\s*(?:(\d{1,2}):)?(\d+(?:\.\d+)?)")
-
-
-def chain_source_seconds(body: str) -> float | None:
-    """Read the first time range on the entry's 来源 line, e.g. 00:02.4-5s -> 2.6."""
-    for line in body.splitlines():
-        if not re.match(r"^\s*[-*]?\s*来源\s*[:：]", line):
-            continue
-        for match in _SOURCE_RANGE.finditer(line):
-            start_min, start, end_min, end = match.groups()
-            a = (int(start_min) * 60 if start_min else 0) + float(start)
-            b = (int(end_min) * 60 if end_min else 0) + float(end)
-            if 0 < b - a <= 120:
-                return round(b - a, 3)
-        return None
-    return None
-
-
-def chain_capacity(entry: dict, bpm: float | None) -> tuple[float | None, list[str]]:
-    """The time a library chain naturally owns: its own beats at project tempo or source time."""
-    limits = []
-    parts = []
-    beats = entry.get("beats")
-    if beats and bpm:
-        seconds = beats[1] * 60.0 / bpm
-        limits.append(seconds)
-        label = f"{beats[0]:g}拍" if beats[0] == beats[1] else f"{beats[0]:g}-{beats[1]:g}拍"
-        parts.append(f"{label}={seconds:.2f}s（{bpm:g} BPM）")
-    if entry.get("source_seconds"):
-        limits.append(entry["source_seconds"])
-        parts.append(f"源时长={entry['source_seconds']:.2f}s")
-    return (max(limits), parts) if limits else (None, [])
-
-
 def load_provenance(catalog_dir: Path, problems: list[dict]) -> dict[str, dict[str, dict]]:
     """The machine-only provenance file: every id's anchor and verbatim quote.
 
@@ -385,9 +343,7 @@ def build_registry(lines: list[str], catalog_dir: Path) -> tuple[dict[str, dict]
             entries[rid] = {"id": rid, "kind": kind, "catalog": LOGICAL_CATALOG.get(name, name), "where": where,
                             "name": title, "anchor": anchor, "quote": quote,
                             "line": found[0] + 1 if found else None,
-                            "beats": chain_beats(title),
-                            "source_seconds": chain_source_seconds(found[1]) if found else None,
-                            "loop": ("循环" in title or "持续层" in title)}
+                            **dance_jobs.chain_timing(title, found[1] if found else "")}
         footer = re.search(r"^共 (\d+) 条（原编号 (\d+)，索引别名 (\d+)）。", text, flags=re.M)
         tally = (len(rows), sum(1 for _n, c in rows if len(c) == 4 and c[1] == ORIGINAL),
                  sum(1 for _n, c in rows if len(c) == 4 and c[1] == ALIAS))
@@ -678,15 +634,18 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
                 if not quote or found is None or quote not in found[1]:
                     issues.append(error("SOURCE-QUOTE", where, f"entry_quote 必须是 {chain} 条目里的真实非空引句"))
                 if not entry.get("loop") and span[1] > span[0]:
-                    capacity, parts = chain_capacity(entry, ctx.bpm)
+                    grid = as_dict(seg.get("tempo_contract"))
+                    bpm = number(grid.get("bpm")) or ctx.bpm
+                    times = dance_jobs.timing_view(entry, bpm)
                     length = span[1] - span[0]
-                    if capacity is not None and length > capacity + 0.25:
-                        issues.append(error(
+                    source_s = times.get("source_seconds")
+                    grid_s = times.get("beat_projection_s")
+                    if source_s and length > source_s and (not grid_s or length > grid_s[-1]):
+                        issues.append(note(
                             "CHAIN-DURATION", where,
-                            f"{chain} 自身为 {'、'.join(parts)}，本动作 range 长 {length:.2f}s，"
-                            f"超过库动链可承载的 {capacity:.2f}s；库动链只覆盖自身拍数/源时长，"
-                            "剩余时段另建 chain:null 的原创动作，并同步 storyboard 的 motion_refs / "
-                            "motion_detail 与提示词时间轴；不在同一动作内重复循环库链填满 range"))
+                            f"{chain} 设计 {length:.2f}s，来源片段 {source_s:g}s，"
+                            f"按标题拍数折算 {grid_s or '未知'} 秒。仅供比较。"
+                            "复看重音、蓄力与回收，决定是慢放、母题变奏、原创发展还是有意留白。"))
 
             # ---- body mechanism: written as prose, not as ten filled boxes
             # v2: `description` is the place for the mechanism (force, path, peak,

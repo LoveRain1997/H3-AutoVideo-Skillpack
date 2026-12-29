@@ -308,7 +308,7 @@ def available_resources(root: Path, route: str) -> dict:
         "source": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
         "catalog": "dance-quality-system/catalogs/motion-catalog.md",
         "entry_count": counts.get("原编号", 0) + counts.get("索引别名", 0),
-        "query": "python scripts/h3av.py knowledge search --motion <ID|动作机制>",
+        "query": f'python scripts/h3av.py knowledge search --project "{root}" --motion <ID|动作机制>',
     }
     out["original_choreography"] = {
         "allowed": True,

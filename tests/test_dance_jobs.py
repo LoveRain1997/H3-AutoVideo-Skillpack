@@ -56,6 +56,58 @@ JOBS = [
 
 
 class DanceJobPartitionTests(unittest.TestCase):
+    def test_k41_source_phases_are_not_equal_musical_beats(self):
+        import reading_receipt
+        entry = reading_receipt.motion_timing(reading_receipt.motion_library_index(), "K41")
+        with tempfile.TemporaryDirectory() as td:
+            task = Path(td) / "task"
+            self.assertEqual(dance_jobs.search_tempo(td), (None, None))
+            self.assertNotIn("beat_projection_s", dance_jobs.timing_view(entry))
+            write_json(task / "dance-composition.json", {"work": {"bpm": 80}})
+            self.assertEqual(dance_jobs.search_tempo(td)[0], 80)
+            write_json(task / "music-analysis.json", {"full_analysis": {"tempo": {"bpm": 100}}})
+            tempo, source = dance_jobs.search_tempo(td)
+            self.assertEqual(source, "music-analysis.json")
+            timing = dance_jobs.timing_view(entry, tempo)
+            self.assertEqual(timing["source_seconds"], 2.6)
+            self.assertEqual([t for _, t in timing["phase_durations_s"]], [0.8, 1, 0.8])
+            self.assertEqual(timing["beat_projection_s"], [1.8, 1.8])
+
+    def test_only_explicit_phase_codes_supply_durations(self):
+        entry = dance_jobs.chain_timing("4-8拍", "来源:片段 01:04-06.5s\n"
+            "分解:拍1 0-0.375s 进场，0.1-0.2s 焦点转移；拍2 侧身；拍3-4 技术峰值=1.2-2.0s 回望")
+        self.assertEqual(entry["source_seconds"], 2.5)
+        self.assertEqual(entry["phase_durations_s"], [["拍1", 0.375], ["拍3-4", 0.8]])
+        self.assertEqual(dance_jobs.timing_view(entry, 120)["beat_projection_s"], [2, 4])
+
+    def test_dance_writer_and_review_resume_at_the_same_motion_phase(self):
+        import knowledge_architecture
+        import review_coverage
+        comp = {"work": {"bpm": 80}, "segments": [{
+            "id": "SEG01", "tempo_contract": {"bpm": 100, "beat_seconds": 0.6, "first_beat_s": 0.4,
+                "events": [{"beat": 6, "time_s": 4, "body": "换重心"}]},
+            "motions": [{"id": "M01", "range": [1, 5], "chain": "K41"}]}]}
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/storyboard.json", board(JOBS))
+            write_json(root / "task/dance-composition.json", comp)
+            review = review_coverage.dance_local_design(root)
+            jobs = dance_jobs.jobs_for_storyboard(board(JOBS))
+            first, second = [review[j["prompt_file"]] for j in jobs]
+            self.assertEqual([r["job_s"] for r in first["motion_windows"]], [[1, 2], [2, 4]])
+            self.assertTrue(first["motion_windows"][1]["continues_out"])
+            writer = knowledge_architecture.dance_job_context(root, "dance", jobs[1]["id"])["job"]["design"]
+            self.assertEqual(writer["motion_windows"], second["motion_windows"])
+            self.assertEqual(writer["chain_timing"]["K41"]["bpm"], 100)
+            self.assertNotIn("music_cues", first)
+            self.assertEqual(writer["music_cues"], [{"job_s": 0, "beat": 6, "body": "换重心"}])
+            row, = writer["motion_windows"]
+            self.assertEqual(row["job_s"], [0, 1])
+            self.assertEqual(row["elapsed_motion_s"], [3, 4])
+            self.assertTrue(row["continues_in"])
+            self.assertFalse(row["continues_out"])
+            self.assertEqual(json.loads((root / "task/dance-composition.json").read_bytes()), comp)
+
     def test_runtime_slots_follow_uploaded_captures_without_mutating_template(self):
         from runner import run_all as runner
         import asset_resolver

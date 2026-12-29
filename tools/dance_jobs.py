@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import re
 from pathlib import Path
 
@@ -30,6 +31,73 @@ TOL = 0.011
 
 class DanceJobsError(ValueError):
     """Structural Job partition error; surfaced as a build/config error."""
+
+
+_TIME_RANGE = re.compile(
+    r"(?<![\d.:])(?:(\d{1,2}):)?(\d+(?:\.\d+)?)\s*s?\s*[-–—~～]\s*(?:(\d{1,2}):)?(\d+(?:\.\d+)?)")
+
+
+def _source_interval(text, *, phase=False):
+    matches = [_TIME_RANGE.match(text)] if phase else _TIME_RANGE.finditer(text)
+    for match in matches:
+        if not match:
+            continue
+        left, a, right, b = match.groups()
+        # Ignore bare number pairs (dates, counts, title numbers).
+        suffix = text[match.end():].lstrip()
+        if not (left or right or suffix.startswith(("s", "秒")) or (phase and suffix.startswith(("]", "）", ")")))):
+            continue
+        start = int(left or 0) * 60 + float(a)
+        end = int(right or 0) * 60 + float(b)
+        if left and right is None and float(b) < 60:
+            end += int(left) * 60
+        if end > start:
+            return start, end
+    return None
+
+
+def search_tempo(project):
+    """Use the measured work tempo before choreography exists. No guessed default."""
+    if project:
+        task = Path(project) / "task"
+        for name, fields in (("music-analysis.json", ("full_analysis", "tempo")),
+                             ("dance-composition.json", ("work",))):
+            path = task / name
+            if not path.is_file():
+                continue
+            obj = json.loads(path.read_text(encoding="utf-8-sig"))
+            for field in fields:
+                obj = obj.get(field) if isinstance(obj, dict) else None
+            value = obj.get("bpm") if isinstance(obj, dict) else None
+            if _num(value) and math.isfinite(value) and value > 0:
+                return value, name
+    return None, None
+
+
+def chain_timing(title, body):
+    """Keep decomposition, source footage and the target musical clock distinct."""
+    match = re.search(r"(\d+(?:\.\d+)?)(?:\s*[-–—~～]\s*(\d+(?:\.\d+)?))?\s*拍", title)
+    beats = (float(match[1]), float(match[2] or match[1])) if match else None
+    source, phases = None, []
+    for line in body.splitlines():
+        if re.match(r"^\s*[-*]?\s*来源\s*[:：]", line):
+            source = _source_interval(line)
+        if re.match(r"^\s*[-*]?\s*分解\s*[:：]", line):
+            for part in re.finditer(r"(拍[\d.]+(?:[-–—~～][\d.]+)?)\s*(?:技术峰值\s*=\s*)?[\[（(]?\s*", line):
+                if interval := _source_interval(line[part.end():], phase=True):
+                    phases.append([part[1], round(interval[1] - interval[0], 4)])
+    return {"beats": beats, "source_seconds": round(source[1] - source[0], 4) if source else None,
+            "loop": "循环" in title or "持续层" in title, "phase_durations_s": phases}
+
+
+def timing_view(entry, bpm=None):
+    """Reference clocks only. No capacity estimate or recommended duration."""
+    view = {k: entry[k] for k in ("beats", "source_seconds", "loop", "phase_durations_s")
+            if entry.get(k)}
+    if _num(bpm) and math.isfinite(bpm) and bpm > 0 and view.get("beats"):
+        view["bpm"] = bpm
+        view["beat_projection_s"] = [round(n * 60 / bpm, 4) for n in view["beats"]]
+    return view
 
 
 def _num(value):
@@ -471,6 +539,35 @@ def jobs_for_storyboard(board):
     return flat
 
 
+def motion_windows(job, segment, bpm):
+    """Intersect written motion ranges, actual Job windows and Shots. Never restart at a cut."""
+    windows = {w["shot_id"]: w for w in job["shot_windows"]}
+    motions = {m["id"]: m for m in segment.get("motions") or [] if isinstance(m, dict) and m.get("id")}
+    rows = []
+    for shot in job["shots"]:
+        window = windows.get(shot.get("id"), {})
+        start = window.get("global_start", shot.get("start"))
+        end = window.get("global_end", shot.get("end"))
+        if not (_num(start) and _num(end)):
+            continue
+        for mid in shot.get("motion_refs") or []:
+            motion = motions.get(mid) if isinstance(mid, str) else None
+            span = (motion or {}).get("range")
+            if not isinstance(span, (list, tuple)) or len(span) != 2 or not all(map(_num, span)):
+                continue
+            a, b = max(start, span[0], job["start"]), min(end, span[1], job["end"])
+            if b <= a:
+                continue
+            row = {"shot_id": shot.get("id"), "motion_id": mid,
+                   "job_s": [round(t - job["start"], 6) for t in (a, b)],
+                   "elapsed_motion_s": [round(t - span[0], 6) for t in (a, b)],
+                   "continues_in": a > span[0] + TOL, "continues_out": b < span[1] - TOL}
+            if _num(bpm) and math.isfinite(bpm) and bpm > 0:
+                row["span_beats"] = round((b - a) * bpm / 60, 3)
+            rows.append(row)
+    return rows
+
+
 def local_design(job, composition_segment):
     """One authored slice shared by the writer, the reviewer and review invalidation."""
     segment = job["segment"]
@@ -492,16 +589,42 @@ def local_design(job, composition_segment):
     return result
 
 
-def design_by_prompt(jobs, composition):
+def design_by_prompt(jobs, composition, *, timing=False):
     """Bind by real prompt file and segment ID, including segNN-jMM.md."""
     segments = (composition or {}).get("segments") or []
     by_id = {s["id"]: s for s in segments if isinstance(s, dict) and s.get("id")}
     result = {}
+    library = None
     for job in jobs:
         segment = by_id.get(job["segment_id"])
         if not by_id and job["segment_index"] <= len(segments):
             segment = segments[job["segment_index"] - 1]
-        result[job["prompt_file"]] = local_design(job, segment)
+        design = result[job["prompt_file"]] = local_design(job, segment)
+        if timing and segment:
+            grid, work = segment.get("tempo_contract"), composition.get("work")
+            bpm = next((g["bpm"] for g in (grid, work) if isinstance(g, dict)
+                        and _num(g.get("bpm")) and g["bpm"] > 0), None)
+            if rows := motion_windows(job, segment, bpm):
+                design["motion_windows"] = rows
+            if isinstance(grid, dict) and isinstance(grid.get("events"), list):
+                # A cue exactly on a cut belongs to the incoming Job.
+                cues = [{"job_s": round(e["time_s"] - job["start"], 6),
+                         **{k: e[k] for k in ("beat", "focus", "body") if k in e}}
+                        for e in grid["events"] if isinstance(e, dict) and _num(e.get("time_s"))
+                        and job["start"] <= e["time_s"]
+                        and (e["time_s"] < job["end"] or
+                             e["time_s"] == job["end"] == job["segment"].get("seconds"))]
+                if cues:
+                    design["music_cues"] = cues
+            local = design["dance_composition_segment"]
+            chains = {m["chain"] for m in local.get("motions") or []
+                      if isinstance(m, dict) and isinstance(m.get("chain"), str) and m["chain"]}
+            if chains:
+                import reading_receipt as rr
+                if library is None:
+                    library = rr.motion_library_index()
+                design["chain_timing"] = {cid: timing_view(rr.motion_timing(library, cid), bpm)
+                                          for cid in sorted(chains) if cid in library[4]}
     return result
 
 

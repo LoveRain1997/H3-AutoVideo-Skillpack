@@ -743,7 +743,7 @@ def dance_local_design(root, *, with_references=False):
         jobs = dance_jobs.jobs_for_storyboard(storyboard)
     except dance_jobs.DanceJobsError:
         return {}
-    designs = dance_jobs.design_by_prompt(jobs, composition)
+    designs = dance_jobs.design_by_prompt(jobs, composition, timing=True)
     import dance_reference_analysis as dra
     direction = dra.direction(root, jobs=jobs)
     for job in jobs:

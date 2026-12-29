@@ -72,7 +72,7 @@
 | `REPRISE-REF` | E | 写了 `reprise_of` 时，它指向一个已登记的动作编号 |
 | `MOTION-DESCRIPTION` | E | 每个动作有身体描述（`description` 非空，或 legacy `expansion` 有入出态且至少两项实质内容） |
 | `SOURCE-READ` / `SOURCE-LINE` / `SOURCE-QUOTE` | E | 声明 `chain` 的动作：`read_status=full_entry`、`heading_line` 与库中标题行一致、`entry_quote` 逐字出自该条目 |
-| `CHAIN-DURATION` | E | 声明 `chain` 的动作 `range` 不超过该条目自身拍数/源时长容量（0.25s 容差；循环/持续层条目除外）；超出的时段另建 `chain: null` 原创动作 |
+| `CHAIN-DURATION` | INFO | 非循环动作的设计时间长于可读来源区间及可用的标题拍数折算时，提供对照供试排。来源可含整段示范，时长不决定改编是否成立 |
 | `GAP-FORM` | E | 缺口登记写全 `layer / need / workaround` |
 | `FLOOR-REASON` | I | 声明了 `floor_layer` 但没写 `reason` |
 

@@ -1638,10 +1638,13 @@ def _collect_text(p: Path, limit: int = 40) -> list[str]:
     return out
 
 
-def _motion_search(terms, limit, neighbors, exclude=()):
+def _motion_search(terms, limit, neighbors, exclude=(), *, project=None):
     """Cross-family lexical retrieval; no aesthetic ranking or required action quota."""
     import reading_receipt as rr
-    source, data, lines, entries, ranges = rr.motion_library_index()
+    import dance_jobs
+    library = rr.motion_library_index()
+    source, data, lines, entries, ranges = library
+    bpm, tempo_source = dance_jobs.search_tempo(project)
     keys = list(ranges)
     excluded = {k.strip().upper() for k in exclude}
     if excluded - set(keys):
@@ -1693,11 +1696,14 @@ def _motion_search(terms, limit, neighbors, exclude=()):
         key = keys[i]
         start, end = ranges[key]
         results.append({"id": key, "name": entries[key]["name"], "family": key[0],
+                        "timing": dance_jobs.timing_view(rr.motion_timing(library, key), bpm),
                         "matched_terms": list(weights), "heading_line": start,
                         "end_line": end, "excerpt": b"".join(lines[start-1:end]).decode()[:320],
                         "related": [k for k in keys[max(i-neighbors, 0):i+neighbors+1]
                                     if k != key and k[0] == key[0] and k not in excluded]})
     return {"source": source, "sha256": rr._sha(data), "total": len(hits), "results": results,
+            "tempo_source": tempo_source,
+            "timing_note": "标题拍数、源片区间、分解时长与目标乐句分开看。拍数折算只供试排，来源可能包含整段。先选想保留的身体动机与音乐落点，再决定照用、变奏、留白或换链。",
             "families_with_hits": sorted({keys[i][0] for i, _ in hits}),
             "returned_families": family_counts, "matched_term_counts": term_counts,
             "excluded_ids": sorted(excluded),
@@ -1914,7 +1920,8 @@ def cmd_knowledge_search(a) -> int:
         try:
             if not 1 <= a.limit <= 50:
                 raise ValueError("motion limit must be 1..50")
-            print(json.dumps(_motion_search(a.terms, a.limit, a.neighbors, getattr(a, "exclude_motion", [])), ensure_ascii=False))
+            print(json.dumps(_motion_search(a.terms, a.limit, a.neighbors, getattr(a, "exclude_motion", []),
+                                            project=a.project), ensure_ascii=False))
         except (OSError, KeyError, ValueError, TypeError) as exc:
             print(f"motion search: {exc}", file=sys.stderr)
             return 2
