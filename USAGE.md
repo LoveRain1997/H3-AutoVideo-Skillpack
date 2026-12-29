@@ -820,6 +820,6 @@ python scripts/h3av.py audio music-source --project P --id theme --target game
 - 一次设计用 `{"artifacts":{"storyboard":完整母稿对象,"dance_composition":完整母稿对象}}` 的结构。键是当前路线的合同 ID，用 `inspect --project P --contracts` 查询。舞蹈还可提交 creative_context、reference_map、music_analysis 与 art_direction。允许部分提交。提供创作内容及真实素材事实，省略 computed。
 - 局部变更示例为 `{"operations":[{"op":"set","target":"storyboard","selector":{"shot_id":"SEG01-SH01"},"field":"music_event","value":"重拍落在回身时"}]}`。set 只改已有字段，选择器用唯一的 shot_id、segment_id、motion_id 或 scene_id。按需附 expected_sha256 对象对照原文件字节指纹。bind_asset 使用 target 段号、asset_id、role，仅限已登记、明确授权该段且角色用途相符的图。
 - `project apply P --file changes.json --plan` 预览，去掉 --plan 提交。只接受合同内的设计源，按 Schema 预校验，失败回滚。提交不代表阶段通过。文件名用 `-` 可从标准输入传入，无需在工程保留变更单。
-- `task advance P --until design --file changes.json --json` 合并提交、派生与检查，已有母稿可省略 --file。停止时直接处理 task 中的下一步。默认给出来源路径，--details 展开问题和阶段原文。音频、预演与能力决策保留自动探测。
+- `task advance P --until design --file changes.json --json` 合并提交、派生与检查，已有母稿可省略 --file。停止时直接处理 task 中的下一步。默认给出来源路径与知识章节定位，正文用 `advance --details` 按需展开（短剧导演章节也可用 `task next --section capabilities` 查看）；音频探测在设计/prompts 阶段或显式请求时提供，预演与能力决策在相关阶段保留自动探测。局部返修从上次 gate 停点按变更范围续查，设计输入变化时从设计重新检查。
 - `task advance P --until prompts --json` 受工程交付上限约束，进入提示词阶段前才编译相应派生产物。遇到写词需求时停下。generate 工程获准构建后可加 `--until preflight --prepare` 复用工程准备入口。此命令不启动生成。
 - `check --project P --changed --parallel` 对照上次门禁检查局部变化，正式交付仍执行完整门禁。性能摘要见 `metrics --project P`，开发侧静态清单见 `metrics --repo`。

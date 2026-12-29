@@ -13,7 +13,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 角色、原句和声线绑定只写一次到 `dialogue_lines`，场景发声事件引用 `line_id`。按每句实际发声窗试读，给停连、插话和反应留空间。汉字密度提示用于定位，已有配音以实测为准。画内发声按台词时段的构图核对；反应镜头可切离，画外音、内心声和设备声不要求说话人占图片槽。人物换造型按[参考权责](../../core/quality/reference-authority.md)处理。
 
-先用 `task.drama_direction.practice` 试演表演、站位和摄影，结合场面取舍原文。只做拍摄剧本时，按 design_only 核对场次、时位、景别、机位、人物调度、对白、现场声和交接。用户要拍摄表时从母稿按需投影，不另维护一套时间轴。写词前读已编译的对应 Job 上下文；缺失或母稿有变时用 `task.commands.drama_job` 只读投影当前母稿，逐镜核对台词归属、私有信息、画面可见性和出入态。首镜标签独占一行，镜内动作和对白时间码另起行。
+先用 `task.drama_direction.chapters` 的章节定位（或用 `task next --section capabilities`、`advance --details` 展开原文）试演表演、站位和摄影，结合场面取舍原文。只做拍摄剧本时，按 design_only 核对场次、时位、景别、机位、人物调度、对白、现场声和交接。用户要拍摄表时从母稿按需投影，不另维护一套时间轴。写词前读已编译的对应 Job 上下文；缺失或母稿有变时用 `task.commands.drama_job` 只读投影当前母稿，逐镜核对台词归属、私有信息、画面可见性和出入态。首镜标签独占一行，镜内动作和对白时间码另起行。
 
 **先定人物和道具的变化，再分镜。** 通读全剧，沿故事时间找出会改变后续表演的事实。初次出场定基准，关键事件定变化发生的时刻、影响和持续到哪里，再决定观众何时看到。先选好所需服装、伤妆和道具版本及首个可见镜头，再安排站位、用手、视线、机位和切点。分集、切场与离画本身不改变世界状态。按[跨场状态](references/episode-workflow.md#跨场状态)用 `inherit_persistent_state` 草稿提交初态与变化，未变部分交给编译器。只写进现有母稿，不另交状态表。
 
@@ -52,7 +52,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 ## 统一 Director 2.0 映射与成片对账
 
-短剧与 MV 共用同一套导演执行映射：`task advance` / `task next` 在 design、prompts、build、preflight、generate 阶段自动附带 `director_map` 探针并写入 `task/director-map.json`，把 `drama-plan.json` 的 Scene → 导演 Shot → Job（可多 Job 覆盖同一 Shot）→ `[Shot N]` 提示词锚点 → `project.json` 生成输出 → 已批准视觉分镜静帧连成一张表，同时检查 Scene 提示词覆盖、Job 复用设计指纹与相邻 Job handoff——相邻 Job 的 `handoff_out` 与下一 Job 的 `handoff_in` 结构化字段不一致时报 `E_CONTINUITY_JOB_HANDOFF`。视觉分镜只有静帧 `content_fingerprint` 与当前设计一致才记 CURRENT，提示词/计划修改后记 STALE，缺失记 UNVERIFIED/MISSING，未知不冒充有效。Job 完成时 Runner 把设计指纹写入 `.run_state.json` 的 `design_digest`，旧段复用必须三方一致，旧记录没有生成时绑定会报 `E_REUSE_SOURCE_UNBOUND`。
+短剧与 MV 共用同一套导演执行映射：需要单独诊断时用 `task reconcile P [--write]` 构建并写入 `task/director-map.json`（脚本派生，不手写，不签发通过），把 `drama-plan.json` 的 Scene → 导演 Shot → Job（可多 Job 覆盖同一 Shot）→ `[Shot N]` 提示词锚点 → `project.json` 生成输出 → 已批准视觉分镜静帧连成一张表，同时检查 Scene 提示词覆盖、Job 复用设计指纹与相邻 Job handoff——相邻 Job 的 `handoff_out` 与下一 Job 的 `handoff_in` 结构化字段不一致时报 `E_CONTINUITY_JOB_HANDOFF`。视觉分镜只有静帧 `content_fingerprint` 与当前设计一致才记 CURRENT，提示词/计划修改后记 STALE，缺失记 UNVERIFIED/MISSING，未知不冒充有效。Job 完成时 Runner 把设计指纹写入 `.run_state.json` 的 `design_digest`，旧段复用必须三方一致，旧记录没有生成时绑定会报 `E_REUSE_SOURCE_UNBOUND`。
 
 成片验收继续走统一 `film-review <成片> --project <项目根> --route drama`：技术切点对账只把结构化硬切纳入（短剧按现有剪辑关系声明，未声明只计 unclassified），短剧的剧情完整性、因果连续性、表演自然度、空间连续性、对白完整性、视觉一致性、特效物理、叙事节奏与摄影艺术性作为**统一最终审核里的路线专属评审维度**，不新增平行门禁、不把结构检查当艺术通过结论。知识仍按具体创作问题按需检索，不为了完成阅读手续而阅读。
 
@@ -63,7 +63,7 @@ description: Direct an established story into a complete episode, authoritative 
 - **后期剪辑与图形风格**：明确需要，或意图/参考视频语义上呈现高密度快剪、闪切、蒙太奇、负片/半色调、故障/VHS/印刷/图形棚、千禧Y2K/Hyperpop等后期图形语言时，按需选 `L2.post_production_vfx` 并读 `POST-PRODUCTION-VFX.md`（口语检索别名见 §10；0 命中先 `knowledge browse --route drama`）；区分参考继承 / 生成观察 / 成片后期，普通写实文戏不加载。**短切片的收益**：在真实硬切、重拍、插入镜头、图形/背景状态变化或动作/冲击峰值处拆 1–4 秒（3 秒可行，1 秒也可由系统生成后裁剪），可换来单切片单一任务的动作/表演可读性、提示词密度不被长段稀释、卡点与接触精度、失败只重抽该段、独立段并行/续跑、后期独立裁切调序与插入后期效果、长程漂移隔离；完整清单与代价见该文件 §7.1–7.3。连续表演/动作链不因想写短而拆新镜头；同一 Shot 内细化控制用 `generation_units`/窗口化/Extend/AddGuide，1–3 帧后期插入闪切不等同于新增 H3 Shot。`post_edit` 项只在现有设计/交付说明记录后期清单，不改写成 H3 正文硬保证，同一效果不模型+后期双叠。
 - **多人调度、构图、摄影、视觉母题**：按实际 Scene/Shot 需要选择对应 L2 技法，只给相关镜头写 `knowledge_refs`，不因一场有戏就给全片广播。
 - 在 `drama_direction.decisions` 或 Job 的 `direction_scope.guidance.decisions` 看到 `preview_without_event`，按镜号与 Scene 时间回看预演。兵器接触或施法节点未被对应事件覆盖，先辨别是时刻错位、原作确有动作遗漏，还是单纯展示。按事实修正母稿，排除项保持排除，普通展示不补虚构事件。提示不代表自动选择或已读。
-- 选择了技法却没有任何对应事件时，用 `selected_without_events` 回查原作和选用范围：确认需要就补设计，确认不需要就取消选择，不留空引用。普通文戏、日常舞蹈和有意留白保持普通导演流程；排除项优先，不自动解除。先用 `task.drama_direction` 所附原文试演场面；按默认方案拍不清的关键转折，比较调度与观看位置并在原 Shot 交代取舍。遇到 `undeclared` / `unresolved` 明确是否需要动作预演。
+- 选择了技法却没有任何对应事件时，用 `selected_without_events` 回查原作和选用范围：确认需要就补设计，确认不需要就取消选择，不留空引用。普通文戏、日常舞蹈和有意留白保持普通导演流程；排除项优先，不自动解除。先用 `task.drama_direction.chapters` 的定位按需读原文（或 `--details` / `--section capabilities` 展开）试演场面；按默认方案拍不清的关键转折，比较调度与观看位置并在原 Shot 交代取舍。遇到 `undeclared` / `unresolved` 明确是否需要动作预演。
 
 **知识查询**：按具体戏剧问题用 `knowledge search --library drama` 查场面调度、叙事、声音和摄影方法；用 `--library performance` 查具体微表情/可见表演，用 `--library camera` 查物理机位，需要武打/特效时用 `--library combat` 查 L2 武打动作链、兵器/机甲实体与特效层次，需要后期剪辑/图形风格时用 `--library post_vfx` 查 `POST-PRODUCTION-VFX.md`（词面子串检索，多词按空白拆分；常见口语名如快剪/老电视/赛博/千禧/Y2K 见文件 §10；0 命中先 `knowledge browse --route drama` 换中英别名，不当作不存在；`--project P` 下 excluded 命中会跳过）；L3 风格包默认隔离，只有项目 `knowledge_policy.select` 显式选择后才进入相关知识/镜头上下文。原文读取后再落实到 Scene 时间轴。69 KB 的 drama-plan-v2.schema.json 不需要作为叙事知识全文注入；写字段时查对应结构，完整设计由现有 schema/阶段合同核验。
 

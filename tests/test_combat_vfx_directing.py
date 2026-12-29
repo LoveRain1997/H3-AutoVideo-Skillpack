@@ -112,12 +112,16 @@ class IntakeActionTests(unittest.TestCase):
             result = project_cli.advance_stage(self.root)
             guidance = result["task"]["drama_direction"]
             self.assertEqual(result["stage"], "design")
-            self.assertEqual(list(guidance["excerpts"]), ["L2.combat_melee"])
-            self.assertIn("完整攻防链", guidance["excerpts"]["L2.combat_melee"])
+            self.assertNotIn("excerpts", guidance)
+            self.assertNotIn("practice", guidance)
+            self.assertIn("L2.combat_melee", guidance["chapters"])
             self.assertEqual(guidance["decisions"][0]["reason"], "required_event_missing")
             self.assertIn("卸掉", guidance["action_requirements"][0]["evidence_excerpt"])
             self.assertEqual(original, self.context.read_bytes())
             self.assertFalse(self.path.exists())
+        menu = project_cli.next_action(self.root, section="capabilities")
+        self.assertIn("L2.combat_melee", menu["drama_direction"]["chapters"])
+        self.assertIn("完整攻防链", menu["drama_direction"]["chapters"]["L2.combat_melee"]["text"])
 
     def test_missing_and_off_clock_events_fail_then_only_affected_job_gets_requirements(self):
         import knowledge_architecture as ka

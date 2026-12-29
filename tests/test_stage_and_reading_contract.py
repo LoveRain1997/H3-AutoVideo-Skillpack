@@ -187,7 +187,12 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             chapters = task["creative_exploration"]["practice"]
             self.assertEqual(len(chapters), 2)
             for chapter in chapters:
-                self.assertTrue(chapter["text"].startswith(chapter["locator"]))
+                self.assertTrue(chapter["path"])
+                self.assertTrue(chapter["locator"])
+                self.assertNotIn("text", chapter)
+            details = project_cli._advance_task_context({"stage": "design", "knowledge_navigation": {
+                "creative_exploration": {"practice": [chapters[0]]}}}, details=True)
+            self.assertTrue(details["creative_exploration"]["practice"][0]["text"].startswith(chapters[0]["locator"]))
             self.assertNotIn("stage_context", task)
             self.assertIn("--section sources", task["commands"]["sources"])
             self.assertFalse((root / "task/reading-receipt.json").exists())
@@ -210,13 +215,23 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 self.assertIn("--section capabilities", task["commands"]["capabilities"])
                 self.assertNotIn("dance_job", task["commands"])
                 if route == "drama":
-                    self.assertEqual(set(task["drama_direction"]["practice"]),
-                                     {"L1.performance_directing", "L1.space_blocking", "L1.camera_directing"})
+                    self.assertTrue(set(task["drama_direction"]["chapters"]) >=
+                                    {"L1.performance_directing", "L1.space_blocking", "L1.camera_directing"})
                 else:
                     section = task["creative_exploration"]["practice"][0]
-                    self.assertTrue(section["text"].startswith(section["locator"]))
+                    self.assertTrue(section["path"])
+                    self.assertTrue(section["locator"])
+                    self.assertNotIn("text", section)
                 menu = project_cli.next_action(root, section="capabilities")
                 self.assertIn("music", [x["name"] for x in menu["knowledge_navigation"]["cross_route_libraries"]])
+                if route == "drama":
+                    chapter = menu["drama_direction"]["chapters"]["L1.performance_directing"]
+                    self.assertTrue(chapter["text"].startswith(chapter["locator"]))
+                else:
+                    practice = menu["knowledge_navigation"]["creative_exploration"]["practice"]
+                    self.assertTrue(practice[0]["path"])
+                    self.assertTrue(practice[0]["locator"])
+                    self.assertNotIn("text", practice[0])
 
     def test_dance_job_command_uses_inherited_slots_without_loading_unbound_lineart(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -953,3 +968,41 @@ class DramaDesignAudioGateTests(unittest.TestCase):
             self.assertTrue(issues)
             self.assertEqual(issues[0]["validator"], "audio_decision")
             self.assertTrue(issues[0]["reason"].startswith("E_AUDIO"))
+
+
+class ResumeWalkStageTests(unittest.TestCase):
+    def test_resume_walk_uses_unchanged_v3_gate_evidence(self):
+        import hashlib
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task").mkdir(parents=True)
+            plan = root / "task/drama/drama-plan.json"
+            plan.parent.mkdir(parents=True)
+            plan.write_text('{"scenes":[]}', encoding="utf-8")
+            digest = hashlib.sha256(plan.read_bytes()).hexdigest()
+            status_path = root / "task/gate-status.json"
+
+            def write_status(stage, evidence):
+                write_json(status_path, {"schema_version": "gate-status/v3", "route": "drama",
+                                         "contract": {"stage": stage, "evidence": evidence}})
+
+            plan_evidence = {"artifact_id": "drama_plan", "path": "task/drama/drama-plan.json",
+                             "artifact_sha256": digest, "artifact_state": "VALID"}
+            write_status("prompts", [plan_evidence])
+            self.assertEqual(project_cli._resume_walk_stage(root, "drama", "preflight"), "prompts")
+            self.assertEqual(project_cli._resume_walk_stage(root, "drama", "design"), "design")
+
+            write_status("build", [plan_evidence])
+            self.assertEqual(project_cli._resume_walk_stage(root, "drama", "build"), "capability")
+            self.assertEqual(project_cli._resume_walk_stage(root, "drama", "preflight"), "capability")
+
+            write_status("prompts", [plan_evidence, {"artifact_id": "prompts", "path": "prompts/seg*.md",
+                                                      "artifact_sha256": "glob-ignored", "artifact_state": "VALID"}])
+            self.assertEqual(project_cli._resume_walk_stage(root, "drama", "prompts"), "prompts")
+
+            write_status("prompts", [{**plan_evidence, "artifact_state": "MISSING", "artifact_sha256": None}])
+            self.assertEqual(project_cli._resume_walk_stage(root, "drama", "preflight"), "design")
+
+            plan.write_text('{"scenes":[{"scene_id":"S1"}]}', encoding="utf-8")
+            self.assertEqual(project_cli._resume_walk_stage(root, "drama", "preflight"), "design")

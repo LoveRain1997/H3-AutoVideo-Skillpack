@@ -1005,15 +1005,15 @@ def _default_authority(kind: str, asset_id: str, view_role: str | None = None) -
     if kind in ("scene_environment", "scene_state"):
         if kind == "scene_environment" and view_role == "reverse":
             return {
-                "controls": ["同一场景反向视角的空间结构、材质与环境光以该参考图为准；世界布局、家具位置与光源世界位置继承场景主视角"],
-                "preserve": ["同一场景身份", "世界位置、材质与光源世界位置"],
-                "forbid": ["画面人物、字幕、水印与品牌标志", "照搬原图机位构图", "把反打做成主视角镜像或重新设计场景"],
+                "controls": ["该参考图锁定同一场景反向视角可见区域的空间结构、材质与环境光；场景世界布局以导演场景设计为准"],
+                "preserve": ["同一场景身份", "导演场景布局在可见区域的一致投影"],
+                "forbid": ["画面人物、字幕、水印与品牌标志", "照搬原图机位构图", "把反打做成主视角镜像或改写已确定的场景布局"],
             }
         if kind == "scene_environment" and view_role == "supplement":
             return {
-                "controls": ["同一场景补充视角的空间结构、材质与环境光以该参考图为准；世界布局与光源世界位置继承场景主视角"],
-                "preserve": ["同一场景身份", "世界位置、材质与光源世界位置"],
-                "forbid": ["画面人物、字幕、水印与品牌标志", "照搬原图机位构图", "重新设计已确定的场景布局"],
+                "controls": ["该参考图锁定同一场景本补充视角可见区域的空间结构、材质与环境光；场景世界布局以导演场景设计为准"],
+                "preserve": ["同一场景身份", "导演场景布局在可见区域的一致投影"],
+                "forbid": ["画面人物、字幕、水印与品牌标志", "照搬原图机位构图", "改写已确定的场景布局"],
             }
         return {
             "controls": ["场景空间结构、材质与环境光以该参考图为准"],
@@ -1075,16 +1075,29 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
     doc = derive_requirements(root, plan)
     req = _find_requirement(doc, requirement_id)
     kind = req["kind"]
-    final_view_role = view_role or req.get("view_role")
-    final_view_id = view_id or req.get("view_id")
-    if kind not in ("scene_environment", "scene_state"):
+    req_view_role, req_view_id = req.get("view_role"), req.get("view_id")
+    if kind != "scene_environment":
+        if view_role or view_id:
+            raise ValueError("只有场景环境资产可以声明 view_role / view_id")
         final_view_role, final_view_id = None, None
-    if kind == "scene_environment" and final_view_role not in ("master", "reverse", "supplement"):
-        raise ValueError("scene_environment 资产必须声明 view_role: master / reverse / supplement")
-    if final_view_role == "supplement" and not final_view_id:
-        raise ValueError("supplement 视角必须带 view_id")
-    if final_view_role != "supplement":
-        final_view_id = None
+    else:
+        if req_view_role and view_role and view_role != req_view_role:
+            raise ValueError(
+                f"需求 {requirement_id} 的视角职责是 {req_view_role}，不能用 --view-role {view_role} 登记；"
+                "已登记资产改视角请用 assets reclassify-view")
+        if req_view_id and view_id and view_id != req_view_id:
+            raise ValueError(
+                f"需求 {requirement_id} 的 supplement 视角是 {req_view_id}，不能用 --view-id {view_id} 登记")
+        final_view_role = req_view_role or view_role
+        final_view_id = req_view_id or view_id
+        if final_view_role != "supplement" and view_id:
+            raise ValueError("view_id 仅用于 supplement 视角")
+        if final_view_role == "supplement" and not final_view_id:
+            raise ValueError("supplement 视角必须带 view_id")
+        if final_view_role not in ("master", "reverse", "supplement"):
+            raise ValueError("scene_environment 资产必须声明 view_role: master / reverse / supplement")
+        if final_view_role != "supplement":
+            final_view_id = None
     if viewpoint is not None and not isinstance(viewpoint, dict):
         raise ValueError("viewpoint 必须是对象（camera_position / look_direction / coverage）")
     final_id = str(asset_id or req.get("asset_id") or "").strip()

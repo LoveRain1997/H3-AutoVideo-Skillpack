@@ -284,7 +284,8 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
            "method": "navigation_only",
            "state_note": kres.get("state_note", ""),
            "honesty_boundary": kres.get("honesty_boundary", ""),
-           "note": "先读索引（能力/适用条件/排除条件/文件入口），再按导演问题读取原文。"
+           "note": "本导航已列出索引入口（能力/适用条件/排除条件/文件入口），按导演问题读取原文；"
+                   "需要补充说明或按关键词定位时再用 knowledge search / references/KNOWLEDGE_INDEX.md。"
                    "分类仅导航，不是动作白名单；不强制全读、跨族配额或额外回执。"}
     if route in standalone:
         out["standalone_skill"] = standalone[route]
@@ -368,9 +369,10 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
                          ("舞句 快切 原唱" if route == "dance" else "一镜到底 对白 反转")),
             "note": "按实际目标探索，不增加创作产物或审美门禁。"
         }
-    out["next"] = ("先读 references/KNOWLEDGE_INDEX.md；L2 技法按镜头需要在 knowledge_policy.select 选择，"
+    out["next"] = ("本导航已包含索引入口与四态；L2 技法按镜头需要在 knowledge_policy.select 选择，"
                    "L3 风格/案例默认隔离、明确需要才选择；项目镜头用 knowledge_refs 声明本镜所用知识，"
-                   "用 knowledge context --project P 查看注入结果，knowledge check 核对排除与授权。")
+                   "用 knowledge context --project P 查看注入结果，knowledge check 核对排除与授权。"
+                   "需要补充说明或按关键词定位时再打开 references/KNOWLEDGE_INDEX.md。")
     return out
 
 

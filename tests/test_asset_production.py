@@ -322,6 +322,10 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertEqual(reqs.derive_requirements(self.root, plan)["status"], "READY")
 
         refmap = json.loads((self.root / "task/reference-map.json").read_text(encoding="utf-8"))
+        rev_row = next(a for a in refmap["assets"] if a.get("asset_id") == "SCN-SC01-REV")
+        controls = " ".join(rev_row.get("controls") or [])
+        self.assertIn("导演场景设计", controls)
+        self.assertNotIn("继承场景主视角", controls)
         derived = reqs.derive_job_reference_ids(plan, refmap)
         self.assertIn("REF-SCN-SC01", derived["S01"])
         self.assertNotIn("REF-SCN-SC01-REV", derived["S01"])
@@ -386,6 +390,31 @@ class AssetProductionClosure(unittest.TestCase):
         by_id = {r["requirement_id"]: r for r in doc["requirements"]}
         self.assertEqual(by_id["scene:SC01:environment:master"]["status"], "covered")
         self.assertEqual(doc["status"], "READY")
+
+    def test_fulfill_rejects_view_role_that_contradicts_requirement(self):
+        plan = _plan()
+        plan["scenes"][0]["shots"][1]["scene_views"] = ["reverse"]
+        (self.root / "task/drama/drama-plan.json").write_text(
+            json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.fulfill_all(approve=True)
+        with self.assertRaises(ValueError):
+            reqs.fulfill(self.root, "scene:SC01:environment:reverse",
+                         self.image("wrong_role.png"), view_role="master", approve=True)
+        with self.assertRaises(ValueError):
+            reqs.fulfill(self.root, "scene:SC01:environment:reverse",
+                         self.image("wrong_id.png"), view_role="supplement", view_id="other", approve=True)
+        with self.assertRaises(ValueError):
+            reqs.fulfill(self.root, "prop:PROP-SWORD:visual",
+                         self.image("prop_extra.png"), view_role="master", approve=True)
+        doc = reqs.derive_requirements(self.root, plan)
+        by_id = {r["requirement_id"]: r for r in doc["requirements"]}
+        self.assertEqual(by_id["scene:SC01:environment:reverse"]["status"], "gap")
+        self.assertEqual(by_id["scene:SC01:environment:master"]["status"], "covered")
+        res = reqs.fulfill(self.root, "scene:SC01:environment:reverse",
+                           self.image("scene_rev_ok.png"), approve=True)
+        self.assertEqual(res["asset"]["asset_id"], "SCN-SC01-REV")
+        self.assertEqual(res["asset"]["view_role"], "reverse")
+        self.assertEqual(reqs.derive_requirements(self.root, plan)["status"], "READY")
 
     def test_gate_blocks_character_identity_gaps_for_build_and_run(self):
         import gate

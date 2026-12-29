@@ -49,6 +49,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -3528,7 +3529,7 @@ def _advance_task_context(doc, details=False):
         creative = dict(doc["knowledge_navigation"]["creative_exploration"])
         if doc.get("stage") != "design":
             creative.pop("practice", None)
-        if creative.get("practice"):
+        elif details and creative.get("practice"):
             creative["practice"] = [ka.chapter_source(source, include_text=True)
                                     for source in creative["practice"]]
         if creative:
@@ -3543,34 +3544,43 @@ def _advance_task_context(doc, details=False):
                 task[key] = doc[key]
     elif "drama_direction" in doc:
         guidance = doc["drama_direction"]
-        # Keep specialised chapters scoped to the declared action requirements.
-        requested = {r["id"] for r in guidance.get("action_requirements", [])}
-        requested.update(eid for eid, chapter in guidance.get("chapters", {}).items()
-                         if eid.startswith("L2.") and chapter.get("basis") in ("combat_events", "vfx_events"))
-        if doc.get("stage") == "prompts":
-            requested.clear()  # Job contexts carry the local checklist
         task["drama_direction"] = {
             "decisions": guidance.get("decisions", []),
             "chapters": {eid: [c["path"], c["locator"]] for eid, c in guidance.get("chapters", {}).items()},
             "query": doc["next_query"] + " --section capabilities",
-            **({"practice": {eid: c["text"] for eid, c in guidance.get("chapters", {}).items()
-                             if eid.startswith("L1.") and eid != "L1.drama_directing"}}
-               if doc.get("stage") == "design" else {}),
-            **({"excerpts": {eid: c["text"] for eid, c in guidance.get("chapters", {}).items()
-                             if eid in requested}} if requested else {}),
             **{k: guidance[k] for k in ("status", "reason", "intake", "requirement_kinds",
                                        "action_requirements") if k in guidance}}
     return task
 
 
+def _task_knowledge_text_bytes(task):
+    if not isinstance(task, dict):
+        return 0
+    total = 0
+    guidance = task.get("drama_direction") or {}
+    for key in ("practice", "excerpts"):
+        value = guidance.get(key)
+        if isinstance(value, dict):
+            total += sum(len(str(text).encode("utf-8")) for text in value.values())
+    practice = (task.get("creative_exploration") or {}).get("practice") or []
+    if isinstance(practice, list):
+        total += sum(len(str(row.get("text") or "").encode("utf-8"))
+                     for row in practice if isinstance(row, dict))
+    return total
+
+
 def _print_advance(args, project, metric=None):
     output = advance_stage(project, args.until, args.file, args.plan, args.refresh_sources,
-                           args.prepare, scope=args.scope, details=args.details)
+                           args.prepare, scope=args.scope, details=args.details, metric=metric)
     reason = output["stop_reason"]
     rendered = json.dumps(output, ensure_ascii=False, separators=(",", ":"))
     if metric is not None:
         metric.update(bytes_out=len(rendered.encode("utf-8")), stop_reason=reason,
                             stage=output.get("stage"), issue_count=output["issue_count"], route=output.get("route"))
+        task = output.get("task")
+        if isinstance(task, dict):
+            metric.update(task_bytes=len(json.dumps(task, ensure_ascii=False, separators=(",", ":")).encode("utf-8")),
+                          knowledge_text_bytes=_task_knowledge_text_bytes(task))
         if "check_deliverables" in sys.modules:
             cache = sys.modules["check_deliverables"]._pure_schema_errors.cache_info()
             metric.update(schema_hits=cache.hits, schema_misses=cache.misses)
@@ -3613,9 +3623,10 @@ def next_action(project, scope=None, *, section=None, brief=False, metadata_only
 
 
 def advance_stage(project, until=None, file=None, plan=False, refresh_sources=False, prepare=False,
-                  *, scope=None, details=False):
+                  *, scope=None, details=False, metric=None):
     doc = _walk(Path(project), write=not plan, requested_scope=scope, until=until, file=file,
-                plan=plan, refresh_sources=refresh_sources, prepare=prepare, details=details)
+                plan=plan, refresh_sources=refresh_sources, prepare=prepare, details=details,
+                metric=metric)
     output = _advance_result(doc, details)
     if output["stop_reason"] == "COMPLETED" and doc.get("writing"):
         output["writing"] = doc["writing"]
@@ -3626,8 +3637,74 @@ def advance_stage(project, until=None, file=None, plan=False, refresh_sources=Fa
     return output
 
 
+def _resume_walk_stage(project, route, limit):
+    """Resume from the last recorded gate stage when design inputs are unchanged."""
+    import reading_receipt as reading
+    if route == "galgame" or limit not in reading.STAGES:
+        return "design"
+    path = Path(project) / "task/gate-status.json"
+    if not path.is_file():
+        return "design"
+    try:
+        status = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "design"
+    if not isinstance(status, dict) or status.get("schema_version") != "gate-status/v3":
+        return "design"
+    if status.get("route") not in (None, route):
+        return "design"
+    contract = status.get("contract") or {}
+    last = contract.get("stage")
+    if last not in ("prompts", "build", "preflight"):
+        return "design"
+    evidence = contract.get("evidence")
+    if not isinstance(evidence, list) or not evidence:
+        return "design"
+    for row in evidence:
+        if not isinstance(row, dict):
+            return "design"
+        if str(row.get("artifact_id") or "") in ("prompts", "job_contexts", "gate_status"):
+            continue
+        if row.get("artifact_state") not in ("VALID", "PRESENT", "NOT_APPLICABLE"):
+            return "design"
+        rel = str(row.get("path") or "")
+        if not rel:
+            continue
+        target = Path(project) / rel
+        saved = row.get("artifact_sha256")
+        if target.is_dir():
+            continue
+        if not target.is_file():
+            if saved is not None:
+                return "design"
+            continue
+        try:
+            digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        except OSError:
+            return "design"
+        if saved != digest:
+            return "design"
+    start = "capability" if last in ("build", "preflight") else "prompts"
+    if start not in reading.STAGES or reading.STAGES.index(start) > reading.STAGES.index(limit):
+        return "design"
+    return start
+
+
+def _dance_job_ids(project):
+    try:
+        import dance_jobs
+        board = dance_jobs.read_storyboard(Path(project))
+        if not isinstance(board, dict):
+            return []
+        return [str(job["id"]) for job in dance_jobs.jobs_for_storyboard(board)
+                if isinstance(job, dict) and job.get("id")]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return []
+
+
 def _walk(project, *, write, requested_scope, until=None, file=None, plan=False, refresh_sources=False,
-          prepare=False, section=None, brief=False, metadata_only=False, text_lines=None, details=False):
+          prepare=False, section=None, brief=False, metadata_only=False, text_lines=None, details=False,
+          metric=None):
     import reading_receipt as reading
     import gate as cli
     project = Path(project).resolve()
@@ -3645,6 +3722,11 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if requested_scope:
         query += f" --scope {requested_scope}"
     doc = {"route": route, "route_source": source, "verified": [], "issues": [], "next_query": query}
+
+    def _mark(bucket, key, started):
+        if metric is not None:
+            metric.setdefault(bucket, {})[key] = round((time.perf_counter() - started) * 1000, 1)
+
     game = route == "galgame"
     contract = reading.load_contract()
     video_routes = contract["routes"]
@@ -3742,7 +3824,15 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         }
     task_type = reading.detect_task_type(project, route) if not game else None
     build_checks = None
+    format_result = None
+    resume_stage = "design"
+    if write and not plan and not game and not refresh_sources and not prepare and file is None:
+        resume_stage = _resume_walk_stage(project, route, limit)
+        if metric is not None and resume_stage != "design":
+            metric["resumed_from"] = resume_stage
     for stage in (("design", "prompts", "build", "final") if game else reading.STAGES):
+        if not game and stage != "intake" and reading.STAGES.index(stage) < reading.STAGES.index(resume_stage):
+            continue
         doc["stage"] = stage
         if stage == "capability":
             platform = reading.locked_platform(project)
@@ -3776,18 +3866,31 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["verified"].extend(["capability", "build"])
         elif stage == "capability":
             if write and not prepare:
+                t0 = time.perf_counter()
                 doc.setdefault("auto_mechanics", {})["capability_sync"] = _capability_sync_probe(project)
+                _mark("probes_ms", "capability_sync", t0)
+            t0 = time.perf_counter()
             issues = cli.capability_gate(project)
+            _mark("stages_ms", "capability", t0)
             if issues:
                 doc.update(action="RESOLVE_CAPABILITIES", issues=issues)
                 break
         else:
             if stage == "build" and not game and limit == "preflight":
-                build_checks = cli.build_and_preflight(project, route, not write, task_type)
+                if format_result is None and route != "galgame":
+                    format_result = cli._gate_format_check(project)
+                build_checks = cli.build_and_preflight(project, route, not write, task_type,
+                                                       format_result=format_result)
+            t0 = time.perf_counter()
             if build_checks is not None:
                 result = next(build_checks)
             else:
-                result = cli.check_stage(project, stage, route=route, no_write=not write, task_type=task_type)
+                if (format_result is None and route != "galgame"
+                        and stage in ("prompts", "build", "preflight", "final")):
+                    format_result = cli._gate_format_check(project)
+                result = cli.check_stage(project, stage, route=route, no_write=not write,
+                                         task_type=task_type, format_result=format_result)
+            _mark("stages_ms", stage, t0)
             if result["status"] != "PASS":
                 reported = result.get("issues") or [cli._gate_not_run(
                     "E_STAGE_CHECK_NOT_RUN" if result["status"] == "NOT_RUN" else "E_STAGE_BLOCKED",
@@ -3804,7 +3907,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                     break
         doc["verified"].append(stage)
         if route == "drama" and stage == "design" and limit != "design":
+            t0 = time.perf_counter()
             probe = _asset_production_probe(project, plan_doc=read_json(project / "task/drama/drama-plan.json", None))
+            _mark("probes_ms", "asset_production", t0)
             if probe and probe.get("status") == "NEEDS_PRODUCTION":
                 doc["stage"] = "design"
                 doc["asset_production"] = probe
@@ -3815,7 +3920,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 not game or (project / "galgame.json").is_file()):
             import artifact_compiler
             options = {"prepare_only": True} if route == "motion_transfer" and stage == "design" else {}
+            t0 = time.perf_counter()
             derived = artifact_compiler.compile_target(project, route, include_prompts=route == "drama", **options)
+            _mark("context_ms", "artifact_compile", t0)
             if route == "drama" and (derived.get("generated_from") or {}).get("changed"):
                 doc.setdefault("auto_mechanics", {})["prompt_compilation"] = derived["generated_from"]
             doc["derived"] = derived["status"]
@@ -3846,8 +3953,14 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     # Do not revalidate a broken plan or expand audio queues before its repair.
     broken_plan = any(i.get("artifact_id") == "drama_plan" and i.get("code") in
                       ("E_SCHEMA_INVALID", "E_ARTIFACT_MISSING") for i in doc["issues"])
-    if route == "drama" and (not write or details or not broken_plan):
+    audio_requested = bool(details) or (
+        stage in ("design", "prompts")
+        and (write or (not brief and not metadata_only and section in (None, "capabilities"))))
+    if route == "drama" and not broken_plan and audio_requested:
+        t0 = time.perf_counter()
         doc["audio_direction"]["auto"] = _drama_audio_probe(project)
+        _mark("probes_ms", "drama_audio_probe", t0)
+        t0 = time.perf_counter()
         from drama_timeline import design_choices, project_review_targets
         targets = project_review_targets(project)
         if targets:
@@ -3858,25 +3971,14 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             except (ValueError, AttributeError, OSError):
                 transport = None
             doc["audio_direction"]["design_choices"] = design_choices(targets, platform["engine"], transport)
+        _mark("probes_ms", "drama_audio_choices", t0)
     if (route in ("drama", "dance") and write and not plan and scope == "generate"
             and stage in ("design", "prompts", "build", "preflight", "generate")
             and ((project / "project.json").is_file() or
                  (project / ("task/storyboard.json" if route == "dance" else "task/drama/drama-plan.json")).is_file())):
+        t0 = time.perf_counter()
         doc["storyboard"]["auto"] = _storyboard_probe(project)
-    if (not plan and not game and route in ("dance", "drama")
-            and stage in ("design", "prompts", "build", "preflight", "generate")):
-        has_source = ((project / "task/storyboard.json").is_file()
-                      or (project / "task/drama/drama-plan.json").is_file())
-        if has_source:
-            try:
-                import director_map
-                doc["director_map"] = director_map.stage_probe(
-                    project, route, stage, write=write)
-            except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-                doc["director_map"] = {
-                    "schema": "director-map-stage-probe/v1", "route": route,
-                    "stage": stage, "map_status": "ERROR",
-                    "error": f"{type(exc).__name__}: {exc}"}
+        _mark("probes_ms", "storyboard", t0)
     if not plan and not metadata_only and (doc.get("stage") == "final" or doc["action"] == "DELIVER"):
         import knowledge_architecture as ka
         excluded = ka.resolve(route, root=project, contract=contract)["states"]["excluded"]
@@ -3906,8 +4008,10 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         if navigation:
             plan["knowledge_navigation"] = navigation
     else:
+        t0 = time.perf_counter()
         plan = reading.reading_plan(project, route, "preflight" if stage == "final" else stage, scope,
                                     include_writing=not metadata_only)
+        _mark("context_ms", "reading_plan", t0)
     if plan.get("writing"):
         doc["writing"] = plan["writing"]
     doc["platform"] = plan["platform"]
@@ -3951,10 +4055,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if (route == "drama" and stage in ("intake", "design", "prompts")
             and not metadata_only and (include_full or section == "capabilities")):
         import knowledge_architecture as ka
+        t0 = time.perf_counter()
         try:
             doc["drama_direction"] = ka.drama_guidance(project)
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             doc["drama_direction"] = {"status": "NOT_READY", "reason": str(exc)[:240]}
+        _mark("context_ms", "drama_guidance", t0)
     if plan.get("knowledge_navigation"):
         if not metadata_only:
             doc["commands"]["capabilities"] = doc["next_query"] + " --section capabilities"
@@ -3970,7 +4076,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
         if route == "dance" and not metadata_only and "creative_exploration" in plan["knowledge_navigation"]:
-            job_ids = (doc.get("director_map") or {}).get("job_ids")
+            job_ids = _dance_job_ids(project)
             if job_ids:
                 doc["knowledge_navigation"]["creative_exploration"]["job_ids"] = job_ids
             doc["commands"]["dance_job"] = f'{command} knowledge context --project {qproject} --job "<JOB>"'
@@ -4050,7 +4156,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if route == "drama" and (project / "task/edit/edit-plan.json").is_file():
         doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
     if not metadata_only and (write or (not brief and section in (None, "capabilities"))):
+        t0 = time.perf_counter()
         focus = _director_decision_focus(doc, contract)
+        _mark("context_ms", "director_decisions", t0)
         if focus:
             doc["director_decisions"] = focus
     if write:
