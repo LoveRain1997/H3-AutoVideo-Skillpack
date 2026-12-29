@@ -42,6 +42,22 @@ DUAL_MAP = {
 
 
 class UnifiedAudioContractTests(unittest.TestCase):
+    def test_image_only_job_requires_mux_and_cannot_drive_from_audio(self):
+        graph = _graph()
+        graph["30"] = {"class_type": "MiniMaxH3ImageToVideo", "inputs": {}}
+        graph["21"] = {"class_type": "MiniMaxH3MemoryEfficientSageAttentionPatch",
+                       "inputs": {"model": ["20", 0]}}
+        graph["10"]["inputs"]["model"] = ["21", 0]
+        vm = {key: value for key, value in DUAL_MAP.items() if key != "audio_driver_input"}
+        ctx = ab.resolve_audio_context(SINGLE_SCENE, vm, graph, "comfyui")
+        self.assertTrue(ctx.reference_fact["not_applicable"])
+        self.assertTrue(ctx.delivery_fact["available"])
+        dual = ab.resolve_audio_context(DUAL_SCENE, DUAL_MAP, graph, "comfyui")
+        self.assertFalse(dual.reference_fact["available"])
+        graph["11"]["inputs"]["audio"] = ["301", 0]
+        broken = ab.resolve_audio_context(SINGLE_SCENE, vm, graph, "comfyui")
+        self.assertFalse(broken.delivery_fact["available"])
+
     def test_shared_audio_compiles_only_for_unambiguous_single_track(self):
         graph = _graph()
         graph["30"]["inputs"].clear()

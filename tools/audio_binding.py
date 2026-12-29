@@ -157,7 +157,8 @@ def _path_facts(graph, video_map):
             return None, None, None, f"unresolved switch on sampling path: {switches}"
         conditioning.update(up)
     h3 = sorted(str(n) for n in conditioning
-                if str(graph[n].get("class_type") or "").startswith("MiniMaxH3"))
+                if str(graph[n].get("class_type") or "").startswith("MiniMaxH3")
+                and not graph[n]["class_type"].endswith("Patch"))
     return set(active), conditioning, h3, None
 
 
@@ -303,8 +304,9 @@ def resolve_audio_context(effective_scene, effective_video_map, effective_graph,
                              target_node=delivery_target_node, target_field=delivery_target_field,
                              code=None if ok else "E_AUDIO_DELIVERY_BINDING",
                              root_cause=None if ok else "audio_delivery_wiring_mismatch")
-        # Reference fact (single track: same LoadAudio -> H3 ref audio, when H3 exists)
-        if not h3:
+        # ImageToVideo only accepts frame conditioning. Its mix must still reach the mux.
+        image_only = h3 and all(graph[n]["class_type"] == "MiniMaxH3ImageToVideo" for n in h3)
+        if not h3 or image_only:
             ref_fact = _fact(None, "no H3 reference audio consumer on selected sampling path",
                              not_applicable=True)
         else:

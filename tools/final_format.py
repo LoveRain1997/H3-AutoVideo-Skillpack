@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import engine_limits  # noqa: E402
+import dance_jobs  # noqa: E402
 from h3_rules.prompt_contract import parse_prompt, positive_picture_refs  # noqa: E402
 from h3_rules import syntax  # noqa: E402
 from h3_rules import anchor  # noqa: E402
@@ -189,6 +190,22 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
             else:
                 r.ok("anchor-chain", "handoff anchors are non-empty and chained")
     prompts, files, pat = collect_prompts(root, prompts)
+    board = dance_jobs.read_storyboard(root) if plan_doc is None else None
+    explicit = dance_jobs.has_explicit_jobs(board)
+    if explicit:
+        try:
+            expected = [Path(job["prompt_file"]).name
+                        for job in dance_jobs.jobs_for_storyboard(board)]
+        except dance_jobs.DanceJobsError as exc:
+            r.fail("file-set", str(exc), "E_NAME_SEQUENCE")
+            return
+        actual = {f.name: f for f in files}
+        missing = sorted(set(expected) - actual.keys())
+        extra = sorted(actual.keys() - set(expected))
+        if missing or extra:
+            r.fail("file-set", f"missing={missing}, unexpected={extra}", "E_NAME_SEQUENCE")
+            return
+        files = [actual[name] for name in expected]
     if not files:
         if plan_doc is not None:
             r.fail("file-set", f"plan exists but no segNN.md / jobNN.md under {prompts}",
@@ -204,7 +221,7 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     # {nn} expansion: zero-padded 2, 100+ widens to 3. Accept any sequential
     # numeric naming (job01..job99, job100..) not a fixed global width.
     nums = [int(re.sub(r"[^0-9]", "", n)) if re.sub(r"[^0-9]", "", n) else 0 for n in names]
-    if nums != list(range(1, len(files) + 1)):
+    if not explicit and nums != list(range(1, len(files) + 1)):
         r.fail("file-set", f"naming not {prefix}01..{prefix}NNN sequential: {names[:6]}…", "E_NAME_SEQUENCE")
     elif jobs and len(files) != len(jobs):
         r.fail("file-set", f"{len(files)} prompts vs {len(jobs)} jobs", "E_COUNT_MISMATCH")

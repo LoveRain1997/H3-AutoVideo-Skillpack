@@ -148,6 +148,12 @@ def _multi_job_audio_errors(root, board, cuts, scenes):
                             or not target.stat().st_size):
                         errors.append(f"{jid} 交付音轨不存在或越界")
             actual_driver = scene.get("audio_driver_file")
+            if (job.get("raw") or {}).get("audio_input_mode") == "delivery_only":
+                if not audio or not actual:
+                    errors.append(f"{jid} delivery_only 缺交付音轨")
+                if actual_driver or (scene.get("video_map") or {}).get("audio_driver_input"):
+                    errors.append(f"{jid} delivery_only 与独立驱动轨冲突")
+                continue
             if manifest_driver or actual_driver:
                 if not manifest_driver or not actual_driver:
                     errors.append(f"{jid} 独立驱动轨缺失：cuts_manifest 与 project 的 audio_driver_file 必须同时声明")

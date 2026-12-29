@@ -541,6 +541,10 @@
               "continuity_mode": {
                 "type": "string"
               },
+              "audio_input_mode": {
+                "enum": ["inherit", "delivery_only"],
+                "description": "默认继承音乐段双轨。仅封装混音的 Job 选择 delivery_only，保留交付轨，驱动轨不送入模型。"
+              },
               "entry_preparation": {
                 "$ref": "#/$defs/storySegment/properties/entry_preparation"
               },

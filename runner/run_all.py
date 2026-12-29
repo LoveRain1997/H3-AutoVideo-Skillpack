@@ -3809,13 +3809,21 @@ def music_master_static_problems(scenes, *, manifest_path=None):
         problems.append(f"E_MASTER_SOURCE_MISSING: 原始音乐不存在：{raw_source}")
     elif hashes and hashes != {sha256_file(source)}:
         problems.append(f"E_MASTER_SOURCE_HASH_MISMATCH: 原始音乐与切片来源摘要不一致：{raw_source}")
+    split_cuts = {}
+    if (manifest.parent / "storyboard.json").is_file():
+        import dance_jobs
+        try:
+            board = json.loads((manifest.parent / "storyboard.json").read_text(encoding="utf-8-sig"))
+            split_cuts = dance_jobs.split_master_cuts(board, cuts)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return [f"E_MASTER_CUT_BINDING: {exc}"], [], source
     spans = []
     for sc in scenes:
         sid = sc.get("id")
         audio = sc.get("audio_file")
         matches = []
         if audio:
-            for cut in cuts:
+            for cut in ([split_cuts[sid]] if sid in split_cuts else cuts):
                 if isinstance(cut, dict) and isinstance(cut.get("file"), str) \
                         and Path(cut["file"]).name == Path(audio).name:
                     matches.append(cut)
@@ -4391,7 +4399,7 @@ def _capture_request_evidence(client, key, run_id, prompt, refs, first_frame, la
     engine = snap.get("engine") or ("tela" if isinstance(client, TelaClient) else "comfyui")
     inputs, preprocess, chain = [], [], []
     if engine == "comfyui":
-        wanted = {str(r) for r in (refs or [])}
+        wanted = {str(r) for r in [*(refs or []), first_frame, last_frame] if r}
         uploads_used = [u for u in (snap.get("uploads") or [])
                         if str(u.get("submitted_file")) in wanted]
         by_sub = {str(u.get("submitted_file")): u for u in uploads_used}
@@ -4403,8 +4411,11 @@ def _capture_request_evidence(client, key, run_id, prompt, refs, first_frame, la
                            "sha256": rec.get("sha256") or ere.sha256_file(ref)})
         for keyc, val in (("first_frame", first_frame), ("last_frame", last_frame)):
             if val:
-                inputs.append({"label": keyc, "control": keyc, "source_file": str(val),
-                               "submitted_file": str(val), "sha256": ere.sha256_file(val)})
+                rec = by_sub.get(str(val)) or {}
+                inputs.append({"label": keyc, "control": keyc,
+                               "source_file": rec.get("source_file") or str(val),
+                               "submitted_file": str(val),
+                               "sha256": rec.get("sha256") or ere.sha256_file(val)})
         preprocess = [{"kind": "upload", "source_file": u.get("source_file"),
                        "submitted_file": u.get("submitted_file"),
                        "source_sha256": u.get("sha256"), "submitted_sha256": u.get("sha256"),
@@ -4625,6 +4636,11 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             if key.startswith("scene:"):
                 _task_segment(key.split(":", 1)[1], status="SUBMITTED", prompt_id=pid)
         else:
+            if engine_name == "comfyui":
+                if first_frame:
+                    first_frame = client.upload(first_frame)
+                if last_frame:
+                    last_frame = client.upload(last_frame)
             g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                        refs=refs, audio=audio, audio_driver=audio_driver,
                        voice_refs=voice_refs,
@@ -5385,6 +5401,37 @@ def check_user_source_confirmation(sc, rr_doc, state, rr_path, rr_digest, plan_s
              f"请用 film-review seam --project <项目> --job {sid} 准备证据；"
              "用户查看实际源视频后，以 --confirm-source <源SHA256> --reason <用户确认依据> 记录，再续跑。"
              "AI 不得代签；普通段无此要求。")
+
+
+def runtime_slot_mapping(mapping, sc, uploaded):
+    """Translate exact runtime placeholder names after capture and upload, per job."""
+    slots = mapping.get("image_input_slots")
+    if not slots:
+        return mapping
+    resolver = _asset_resolver_mod()
+    if resolver is None:
+        fail("运行时截图缺少共享资产解析器")
+
+    def key(path):
+        return resolver.path_key(Path(str(path).replace(chr(92), "/")).name)
+
+    aliases = {}
+    offset = len(sc.get("ref_assets") or [])
+    for i, ref in enumerate(sc.get("ref_files") or []):
+        if str(ref).replace(chr(92), "/").startswith(RUNTIME_REF_DIR_NAME + "/"):
+            if key(ref) in aliases:
+                fail(f"运行时截图占位文件名重复: {ref}")
+            aliases[key(ref)] = Path(str(uploaded[offset + i]).replace(chr(92), "/")).name
+    if not aliases:
+        return mapping
+    bound = []
+    for slot in slots:
+        if isinstance(slot, dict) and not slot.get("asset_id"):
+            name = aliases.get(key(str(slot.get("match") or "").strip()))
+            if name:
+                slot = {**slot, "match": name}
+        bound.append(slot)
+    return {**mapping, "image_input_slots": bound}
 
 
 def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
@@ -6744,6 +6791,8 @@ def main():
                     fail("；".join(addguide_errs))
             record_input_file_deps(deps, [*static_ref_paths, first_img, last_img, af, adf, *vref_paths, vf, *extra_vids])
             refs = [client.upload(p) for p in ref_paths]
+            if rr_doc and refs:
+                smap = runtime_slot_mapping(smap, sc, refs)
             audio_name = None
             if af is not None:
                 if engine == "tela":

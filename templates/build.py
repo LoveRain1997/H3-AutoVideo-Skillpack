@@ -2139,6 +2139,9 @@ def _scope_hits(scope: str, sid: str, index: int) -> bool:
         return True
     here = re.search(r"(\d+)$", sid)
     for p in parts:
+        # A split Job is one identifier, never a segment number range.
+        if re.fullmatch(r"SEG\d+-J\d+", p, re.I):
+            continue
         m = re.fullmatch(r"[A-Za-z]*(\d+)\s*[-~—–]\s*[A-Za-z]*(\d+)", p)
         if m and here:
             lo, hi = sorted((int(m.group(1)), int(m.group(2))))
@@ -2946,7 +2949,8 @@ def _reject_take_outside_overrides(cfg: dict) -> None:
                              f"请写到 scenes.overrides.<段 id>.shot_execution")
 
 
-def _native_keyframe_evidence_errors(doc: dict | None, project: dict) -> list[str]:
+def _native_keyframe_evidence_errors(doc: dict | None, project: dict,
+                                     job_caps: dict | None = None) -> list[str]:
     """native_keyframe 是能力声明，不是提示词开关。
 
     只有当前引擎的真实输入槽/模板被 continuity_capability 判定为原生时间码关键帧，
@@ -2972,10 +2976,23 @@ def _native_keyframe_evidence_errors(doc: dict | None, project: dict) -> list[st
             continue
         label = asset.get("label") or asset.get("source") or "<unknown>"
         if str(asset.get("temporal_role") or "") == "opening_keyframe":
-            if not first_frame_ok:
+            ok, evidence = first_frame_ok, provider
+            if job_caps:
+                scope = asset.get("effective_scope") or asset.get("scope")
+                hits = [sc["id"] for i, sc in enumerate(project["scenes"], 1)
+                        if _scope_hits_value(scope, sc["id"], i)]
+                if len(hits) != 1:
+                    errors.append(f"{label}: 开场关键帧作用域不唯一 {hits}")
+                    continue
+                if hits[0] in job_caps:
+                    actual = job_caps[hits[0]]
+                    evidence = str(actual.get("provider") or "").lower()
+                    ok = actual.get("available") and actual.get("allowed") and (
+                        "first_frame" in evidence or "first frame" in evidence)
+            if not ok:
                 errors.append(
                     f"{label} 是开场关键帧并声明 native_keyframe，但当前引擎的真实能力是 "
-                    f"{provider or '未检测到首帧输入'}；没有 first_frame 条件槽，"
+                    f"{evidence or '未检测到首帧输入'}；没有 first_frame 条件槽，"
                     "不能把它写成硬首帧。请改 reference_images，或换到真正接住 "
                     "first_frame 的 FL2VA / I2VA / L2VA 路线。")
             continue
@@ -3145,7 +3162,7 @@ def _tela_native_pins(sc: dict, entries: list[dict], project: dict) -> str:
 
 
 def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name: str,
-                               wf_graph: dict, writes: dict) -> list[str]:
+                               wf_graph: dict, writes: dict, graphs=None) -> list[str]:
     """构建期：展开段级参考继承 → 写 reference-resolution.json；保留 AI 正文不变。"""
     notes: list[str] = []
     assist = cfg.get("reference_assist") or {}
@@ -3194,7 +3211,19 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
             raise BuildError(f"短剧持续状态/接缝设计未就绪：{exc}") from exc
     if seam_requirements and doc is None:
         doc = {}
-    native_errs = _native_keyframe_evidence_errors(doc, project)
+    job_caps = {}
+    if engine_name == "comfyui" and graphs is not None:
+        for sc in project.get("scenes", []):
+            name = sc.get("video_workflow")
+            if not sc.get("first_frame") or not name or name == project.get("video_workflow"):
+                continue
+            graph = graphs.get(name)
+            if graph is None:
+                graph = read_json(root / name, f"段 {sc['id']} 的工作流")
+            contract = load_skill_module(cfg, "continuity_capability").compute_capabilities(
+                engine_name, graph=graph, workflow_label=name)
+            job_caps[sc["id"]] = contract["capabilities"]["image_keyframe"]
+    native_errs = _native_keyframe_evidence_errors(doc, project, job_caps)
     if native_errs:
         raise BuildError("原生关键帧能力声明不成立：\n"
                          + "\n".join(f"  - {e}" for e in native_errs))
@@ -4569,7 +4598,7 @@ def main() -> int:
                 f"模型决策：项目默认 {default_id or '未指定'}；"
                 + (f"Job 单独覆盖 {', '.join(override_ids)}" if override_ids else "无 Job 单独覆盖")
             )
-        notes.extend(apply_reference_resolution(cfg, project, root, engine_name, wf_graph, writes))
+        notes.extend(apply_reference_resolution(cfg, project, root, engine_name, wf_graph, writes, graphs))
         # Validate the actual resolved input order, not merely declared image roles.
         import entry_preparation as ep
         rr = writes.get(root / REFERENCE_RESOLUTION_FILE)

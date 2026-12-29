@@ -56,6 +56,51 @@ JOBS = [
 
 
 class DanceJobPartitionTests(unittest.TestCase):
+    def test_runtime_slots_follow_uploaded_captures_without_mutating_template(self):
+        from runner import run_all as runner
+        import asset_resolver
+
+        names = ["S3_S2-J02_2.png", "face.png", "S3_S2-J02_1.png"]
+        mapping = {"image_input_slots": [
+            {"node": str(i), "match": name} for i, name in enumerate(names)]}
+        scene = {"ref_assets": ["face"], "ref_files": [
+            "static.png", "runtime_refs/" + names[2], "runtime_refs/" + names[0]]}
+        pool = ["face.png", "static.png", "S3_S2-J02_end_abc.png", "S3_S2-J02_t1_abc (1).png"]
+        bound = runner.runtime_slot_mapping(mapping, scene, pool)
+        result = asset_resolver.resolve_image_slots(bound, pool)
+        self.assertEqual(result["errors"], [])
+        self.assertEqual([b["ref"] for b in result["bindings"]], [pool[3], pool[0], pool[2]])
+        self.assertEqual([s["match"] for s in mapping["image_input_slots"]], names)
+        self.assertTrue(asset_resolver.resolve_image_slots(bound, pool[:-1])["errors"])
+        self.assertIs(runner.runtime_slot_mapping(mapping, {}, pool), mapping)
+
+    def test_split_master_uses_parent_offset_and_exact_slice_name(self):
+        cut = dict(file="mix.wav", seg=1, start=10, end=16)
+        spans = dance_jobs.split_master_cuts(board(JOBS), [cut])
+        self.assertEqual(spans["SEG01-J02"], dict(file="mix-seg01-j02.wav", start=14, end=16))
+        with self.assertRaises(dance_jobs.DanceJobsError):
+            dance_jobs.split_master_cuts(board(JOBS), [dict(cut, end=15)])
+
+    def test_opening_requires_first_frame_on_selected_workflow(self):
+        from templates.build import _native_keyframe_evidence_errors as errors
+        yes = dict(available=True, allowed=True, provider="H3 first_frame")
+        no = dict(available=False, allowed=False, provider="reference only")
+        doc = {"assets": [dict(scope="SEG02-J02", temporal_role="opening_keyframe",
+                               keyframe_control="native_keyframe")]}
+        project = {"scenes": [{"id": "SEG02-J01"}, {"id": "SEG02-J02"}],
+                   "continuity_capabilities": {"capabilities": {"image_keyframe": no}}}
+        self.assertFalse(errors(doc, project, {"SEG02-J02": yes}))
+        self.assertTrue(errors(doc, project, {"SEG02-J01": yes}))
+        project["continuity_capabilities"]["capabilities"]["image_keyframe"] = yes
+        self.assertTrue(errors(doc, project, {"SEG02-J02": no}))
+
+    def test_split_job_scope_is_exact_and_segment_ranges_still_work(self):
+        from templates.build import _scope_hits
+        self.assertTrue(_scope_hits("job:SEG24-J02", "SEG24-J02", 34))
+        self.assertFalse(_scope_hits("SEG24-J02", "SEG02-J02", 4))
+        self.assertFalse(_scope_hits("SEG24-J02", "SEG10", 15))
+        self.assertTrue(_scope_hits("SEG01-SEG05", "SEG03", 3))
+
     def test_jobs_partition_shots_with_local_windows(self):
         jobs = dance_jobs.jobs_for_storyboard(board(JOBS))
         self.assertEqual([j["id"] for j in jobs], ["SEG01-J01", "SEG01-J02"])
@@ -90,6 +135,66 @@ class DanceJobPartitionTests(unittest.TestCase):
 
 
 class DeriveAndPromptTests(unittest.TestCase):
+    def test_mixed_job_files_follow_storyboard_and_reject_missing_or_extra(self):
+        import final_format
+        doc = board(JOBS)
+        doc["segments"].append({"id": "SEG02", "seconds": 3,
+                                "shots": [shot("SEG02-SH01", 0, 3)]})
+        path = self.root / "task/storyboard.json"
+        write_json(path, doc)
+        plan, _ = gbc.derive_dance_segments(self.root, path)
+        files = [row["prompt_file"] for row in plan["segments"]]
+        self.assertEqual(files, ["prompts/seg01-j01.md", "prompts/seg01-j02.md", "prompts/seg02.md"])
+        import check_deliverables as checks
+        scenes = [dict(id=row["id"], prompt="Dance " + row["id"]) for row in plan["segments"]]
+        for name, scene in zip(files, scenes):
+            (self.root / name).write_text("## H3 BODY\n" + scene["prompt"], encoding="utf8")
+        def drift():
+            write_json(self.root / "project.json", {"scenes": scenes})
+            return "E_COMPILED_PROMPT_DRIFT" in str(checks.review_execution_errors(self.root, "dance"))
+        self.assertFalse(drift())
+        scenes[1]["prompt"] = "wrong cue"
+        self.assertTrue(drift())
+        scenes.reverse()
+        self.assertTrue(drift())
+        for name in files:
+            (self.root / name).write_text("## H3 BODY\n", encoding="utf-8")
+        def errors():
+            report = final_format.R()
+            final_format.check(self.root, self.root / "prompts", None, report)
+            return {row["code"] for row in report.errors}
+        self.assertNotIn("E_NAME_SEQUENCE", errors())
+        (self.root / "prompts/seg01.md").touch()
+        self.assertIn("E_NAME_SEQUENCE", errors())
+        (self.root / "prompts/seg01.md").unlink()
+        (self.root / files[1]).unlink()
+        self.assertIn("E_NAME_SEQUENCE", errors())
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for job audio slicing")
+    def test_delivery_only_preserves_mix_for_one_job(self):
+        self.write_base([JOBS[0], dict(JOBS[1], audio_input_mode="delivery_only")])
+        cuts = self.root / "task/cuts_manifest.json"
+        data = json.loads(cuts.read_text(encoding="utf-8"))
+        silent_wav(self.root / "task/audio_cuts/music.wav")
+        data["segments"][0]["audio_driver_file"] = "task/audio_cuts/music.wav"
+        write_json(cuts, data)
+        plan, _ = gbc.derive_dance_segments(self.root, self.root / "task/storyboard.json")
+        first, second = plan["segments"]
+        self.assertIn("audio_driver_file", first)
+        self.assertNotIn("audio_driver_file", second)
+        self.assertTrue((self.root / second["audio_file"]).is_file())
+        import dance_singing
+        def errors():
+            return dance_singing._multi_job_audio_errors(
+                self.root, board([JOBS[0], dict(JOBS[1], audio_input_mode="delivery_only")]),
+                data["segments"], [first, second])
+        self.assertEqual([], errors())
+        second["audio_driver_file"] = first["audio_driver_file"]
+        self.assertIn("delivery_only", str(errors()))
+        del second["audio_driver_file"]
+        del first["audio_driver_file"]
+        self.assertTrue(errors())
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

@@ -1214,11 +1214,19 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
                 scenes = project_doc["scenes"]
                 fps = int((project_doc.get("output") or {}).get("fps") or 24)
                 prefix = "job" if route == "drama" else "seg"
+                jobs = None
+                if route == "dance":
+                    import dance_jobs
+                    board = dance_jobs.read_storyboard(root)
+                    if dance_jobs.has_explicit_jobs(board):
+                        jobs = dance_jobs.jobs_for_storyboard(board)
+                        if [j["id"] for j in jobs] != [sc.get("id") for sc in scenes]:
+                            raise ValueError("实际 Job 与舞蹈分镜顺序不一致，重新构建")
                 if len(scenes) != len(rc.targets(root, route)):
                     res.add("prompt_audit", "STALE", "实际 Job 数与提示词文件数不同，重新构建",
                             "E_COMPILED_PROMPT_DRIFT", error=True)
                 for index, sc in enumerate(scenes, 1):
-                    rel = f"prompts/{prefix}{index:02d}.md"
+                    rel = jobs[index-1]["prompt_file"] if jobs else f"prompts/{prefix}{index:02d}.md"
                     body = parse_prompt((root / rel).read_text(encoding="utf-8-sig")).body
                     if not body or not prompt_matches_compiled(body, sc, fps=fps):
                         res.add("prompt_audit", "STALE", f"{rel} 与已编译 {sc.get('id')} 正文不同，重新构建",

@@ -213,6 +213,8 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 
 **Source:** 用户提供的“光影揭示与剪影反差”导演视觉语言知识（2026-12-28；含用户对参考片段的亮场/暗场信息对比分析、术语体系与反误教边界）。
 
+补充来源（2026-12-29）：用户提供的 H3 SEG01-B 0.2MP 暗场验证提示词及后续反馈。§5 保留摄影、实心剪影与空间光源的英文节选。仅暗部效果获认可，后续写实逆光为待验证改写。
+
 **Local file:**
 - `references/film-directing-knowledge/LIGHTING-REVEAL.md` — L2（`L2.lighting_reveal`）：先做实现方式选择，精确剪影反差采用硬切＋关键帧重绘＋分任务＋首帧条件生成＋时间轴卡点；含术语边界、剪影可读性、亮暗变化路径与反模式。
 - `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` — L2（`L2.slow_rhythm_accents`）：慢歌不匀速摆拍；动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、BPM 网格与真实重音边界、音乐层映射、卡点 LoRA 动作阶段词。

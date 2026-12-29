@@ -513,7 +513,7 @@ def _slice_job_audio(root: Path, source_rel: str, job: dict, suffix: str, segmen
         raise GenError(f"{job['id']}: 多 Job 音频切片不支持扩展名 {ext}")
     out_dir = root / "task" / "audio_cuts"
     out_dir.mkdir(parents=True, exist_ok=True)
-    dst = out_dir / f"{src.stem}-{job['id'].lower()}{suffix}{ext}"
+    dst = out_dir / dance_jobs.slice_name(src, job["id"], suffix)
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise GenError(f"{job['id']}: 多 Job 音频切片需要本机 ffmpeg，但未在 PATH 中找到")
@@ -569,6 +569,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
     except dance_jobs.DanceJobsError as exc:
         raise GenError(str(exc)) from exc
     direction = dra.direction(root, jobs=jobs)
+    mixed_jobs = dance_jobs.has_explicit_jobs(sb)
     if direction["issues"]:
         raise GenError("E_REFERENCE_DIRECTION " + "；".join(direction["issues"]))
     by_segment = {}
@@ -653,6 +654,9 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
                 raise GenError(f"{sid}: 多 Job 段落的 visual_dependencies 必须写到 jobs[] 条目，使用 Job 内镜号")
         for job in jobs:
             seg = copy.deepcopy(seg_base)
+            if mixed_jobs:
+                # After a split, the execution index no longer equals the music segment number.
+                seg["prompt_file"] = job["prompt_file"]
             if explicit:
                 jid = job["id"]
                 seg["id"] = jid
@@ -668,12 +672,16 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
                 seg["camera_summary"] = _camera_summary(job["shots"])
                 seg["handoff_in"] = str((job["shots"][0].get("start_state") if job["shots"] else "") or "")
                 seg["handoff_out"] = str((job["shots"][-1].get("end_state") if job["shots"] else "") or "")
-                seg["prompt_file"] = job["prompt_file"]
                 if audio_rel:
                     seg["audio_file"] = (audio_rel if abs(job["start"]) <= dance_jobs.TOL
                                          and abs(job["seconds"] - seconds) <= dance_jobs.TOL
                                          else _slice_job_audio(root, audio_rel, job, "", sid))
-                if driver_rel:
+                audio_mode = job["raw"].get("audio_input_mode", "inherit")
+                if audio_mode not in ("inherit", "delivery_only"):
+                    raise GenError(f"{jid}: unknown audio_input_mode {audio_mode}")
+                if audio_mode == "delivery_only" and not audio_rel:
+                    raise GenError(f"{jid}: delivery_only requires a delivery track")
+                if driver_rel and audio_mode == "inherit":
                     seg["audio_driver_file"] = (driver_rel if abs(job["start"]) <= dance_jobs.TOL
                                                  and abs(job["seconds"] - seconds) <= dance_jobs.TOL
                                                  else _slice_job_audio(root, driver_rel, job, "-driver", sid))

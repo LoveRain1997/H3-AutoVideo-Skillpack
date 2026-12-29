@@ -417,6 +417,35 @@ def jobs_for_segment(seg, seg_index):
     return out
 
 
+def slice_name(source, job_id, suffix=""):
+    src = Path(source)
+    return f"{src.stem}-{job_id.lower()}{suffix}{src.suffix.lower()}"
+
+
+def split_master_cuts(board, cuts):
+    """Bind sliced Job audio to its absolute interval within the parent cut."""
+    if not has_explicit_jobs(board):
+        return {}
+    if len(cuts) != len(board["segments"]):
+        raise DanceJobsError("舞蹈分镜与母带切段数量不一致")
+    result = {}
+    for job in jobs_for_storyboard(board):
+        if job.get("legacy_single_job"):
+            continue
+        index = job["segment_index"]
+        cut = cuts[index - 1]
+        if int(cut.get("seg", index)) != index:
+            raise DanceJobsError(f"{job['id']}: 母带切段顺序不一致")
+        start, end = float(cut["start"]), float(cut["end"])
+        if abs((end - start) - float(job["segment"]["seconds"])) > TOL:
+            raise DanceJobsError(f"{job['id']}: 母带与分镜时长冲突")
+        if abs(job["start"]) <= TOL and abs(job["seconds"] - (end - start)) <= TOL:
+            continue
+        result[job["id"]] = dict(file=slice_name(cut["file"], job["id"]),
+                                 start=start + job["start"], end=start + job["end"])
+    return result
+
+
 def jobs_for_storyboard(board):
     """Flatten all segment jobs in editorial order, validating unique job ids."""
     if not isinstance(board, dict) or not isinstance(board.get("segments"), list):
