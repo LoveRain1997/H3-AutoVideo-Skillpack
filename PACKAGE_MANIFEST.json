@@ -317,8 +317,8 @@
     },
     {
       "path": "core/quality/art-review-data.json",
-      "bytes": 13515,
-      "sha256": "0b8a1188bf4f666f32302875a785a4cb99a0f45775ec035acfdbe1a5e2549547"
+      "bytes": 13729,
+      "sha256": "e7bf021cfbc26c63b35706197bad50f53e886746ef1e7b9055f3d9bda694ee4f"
     },
     {
       "path": "core/quality/condition-field-registry.json",
@@ -392,8 +392,8 @@
     },
     {
       "path": "core/quality/mv-directing.md",
-      "bytes": 27020,
-      "sha256": "aeed7fe767ffbb1a4b6c97ebf415dfa14bc13dd919a57fc774886ef623cc896e"
+      "bytes": 27402,
+      "sha256": "1fdc585400584662e70735a1156ef8a6abdfe024e7008e0141afc0aa577dfe76"
     },
     {
       "path": "core/quality/prompt-repair.md",
@@ -627,13 +627,13 @@
     },
     {
       "path": "dance-quality-system/check_composition.py",
-      "bytes": 76078,
-      "sha256": "4698a4b8884f3e556150fc390e20bea4420617707eb8a2104ac53e253c1bc14a"
+      "bytes": 78537,
+      "sha256": "e0b9510fb39bbbb982d94a166d68faf9d582ef689295690abd3026ecbefa587e"
     },
     {
       "path": "dance-quality-system/evaluation/compliance-gates.md",
-      "bytes": 12044,
-      "sha256": "d58c87297d35abf25706bc54e6b39dc6fde236d9a064bb6d114628321b7fbe94"
+      "bytes": 12251,
+      "sha256": "bdd64eb389f0c76e4ef85146568fba865ede3eb8c3ad740100d6e55c7c292c5d"
     },
     {
       "path": "dance-quality-system/examples/segment-01.composition.json",
@@ -1642,23 +1642,23 @@
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
-      "bytes": 7316,
-      "sha256": "55d41bd1b5b8d1830d4cf56edd181efdaa8f6aa96f7bdafe67e9b78aa5714acb"
+      "bytes": 7983,
+      "sha256": "5d861f7e2488d5bd7a654e8a83146af4ef8fc30f99c30f46976fc909d2e67f9f"
     },
     {
       "path": "skills/dance-choreography/references/composition-workflow.md",
-      "bytes": 16320,
-      "sha256": "aceb9f7a1471f203287da07687163bfe755c3531bd27f8824306d1ab40bb366d"
+      "bytes": 17134,
+      "sha256": "e5a3511fcad7168576cb034d18e90cd67ea4f14df77c28118e067509f3761b16"
     },
     {
       "path": "skills/dance-choreography/references/movement-and-continuity.md",
-      "bytes": 16184,
-      "sha256": "da3e746a478aac395b572f61ded5c8f6381d47a78e65cac730f4a7ec22770343"
+      "bytes": 17842,
+      "sha256": "0c27ea0940a5dbb3e8308ca0f2da31653e4c358aca4e9fde62490a904b915179"
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 23233,
-      "sha256": "58e0e943624a0337e610a760728e4f291df19157c1f4decf57eaa330d068bf0e"
+      "bytes": 23539,
+      "sha256": "7b0cbdda848b3ae7877b3cd80fd21960755b2068bd87b1f8ca60a309ca943221"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1827,8 +1827,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/references/dance.md",
-      "bytes": 15429,
-      "sha256": "1bb37d14e1a4e278cd9a94617f439237fa6dccde738d795dad4e02cdf2d7a1c5"
+      "bytes": 15936,
+      "sha256": "15548f0bd33f3cb558ada5753b4f9338bc7cbddba4ab844f1d872228c8a28990"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/drama.md",
@@ -2332,8 +2332,8 @@
     },
     {
       "path": "tests/test_dance_continuity_guards.py",
-      "bytes": 8472,
-      "sha256": "314775e6822891aedf9d5645901671a0f3137bea1fbbb146b4b9dc4d8c5fc148"
+      "bytes": 10437,
+      "sha256": "234a1b860cd9940046dd2e6e602b3f61b69da55d45c8930c9e057d45236136dc"
     },
     {
       "path": "tests/test_dance_jobs.py",
