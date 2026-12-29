@@ -153,7 +153,7 @@ G1 复看分析链：本场为什么存在、观众认知如何变化、调度�
 | 整集时钟 Episode | `task/drama/drama-plan.json` | 全片场景顺序、跨场对白、重大声音事件的时间关系 |
 | 场景时钟 Scene（**权威**） | `scene_timeline` 七轨 | 记录本场所有人物、表演、对白、反应、机位、构图与声音事件；唯一事件源 |
 | 镜头时钟 Shot | `shots[].scene_start / scene_end` + `edit_relation` | 每个镜头在场景里的起止、切入切出理由、声音衔接 |
-| 执行时钟 Job | `scene_time_range` + `duration_seconds` + Shot 可选 `generation_units` | 只声明镜头/动作的真实执行窗口；导演设计层不设固定秒数上下限（1 秒/30 秒/60 秒均可），构建执行层自动选单窗、窗口化、Extend/AddGuide 或多 Job 拼接（CF 单窗 15 秒；Tela single_pass 651 帧≈27.125 秒，windowed_long_video 单 Job 工程防呆上限 600 秒）；Job 可承载同一 Shot 的一个或多个生成单元，不重写事件、不新建 Shot |
+| 执行时钟 Job | `scene_time_range` + `duration_seconds` + Shot 可选 `generation_units` | 只声明镜头/动作的真实执行窗口；按[短剧导演](../SKILL.md)区分镜内事件与可执行 Job，构建执行层自动选单窗、窗口化、Extend/AddGuide 或多 Job 拼接（CF 单窗 15 秒；Tela single_pass 651 帧≈27.125 秒，windowed_long_video 单 Job 工程防呆上限 600 秒）；Job 可承载同一 Shot 的一个或多个生成单元，不重写事件、不新建 Shot |
 
 **短切片的收益（按戏选择，不是配额）**：在真实硬切、重拍、插入镜头、图形/背景状态变化或动作接触峰值处拆 1–4 秒单元，可以换来：
 

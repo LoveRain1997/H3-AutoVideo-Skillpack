@@ -316,7 +316,7 @@ def project_job(batch, job_id, *, note=lambda message: None):
     plan, root = batch["plan"], batch["root"]
     scene, job = batch["jobs"][job_id]
     contract, engine, decision = batch["contract"], batch["engine"], batch["decision"]
-    # v2: a Job may carry several real shots (shot_refs); v1/migrated plans carry shot_id.
+    # Keep legacy multi-shot and shot_id inputs readable. Current v2 plans use one Shot per Job.
     # Keep the director's shot_refs order - it is the playback order inside the Job.
     shot_ids = _job_shot_ids(job)
     shots = _job_shots(scene, shot_ids)

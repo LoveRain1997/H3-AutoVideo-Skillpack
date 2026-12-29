@@ -3381,9 +3381,10 @@ def _asset_production_probe(project, *, plan_doc=None):
         "reference_map": doc.get("reference_map"),
         "commands": {
             "needs": f"{command} assets needs {qproject}",
+            "preview_job": f'{command} knowledge context --project {qproject} --job "<JOB>"',
             "fulfill": f"{command} assets fulfill {qproject} --requirement \"<REQUIREMENT>\" --file \"<IMAGE>\" --approve",
         },
-        "note": ("资产生产决策发生在提示词编写与视频构建之前：按 requirements 写好生图提示词并生成/选定资产，"
+        "note": ("只试排时用 preview_job 只读核对台词、构图和交接。资产缺口仍保留，不代表正式提示词通过。正式制作时选定资产，"
                  "再用 assets fulfill 登记并绑定到参考图权责；已有角色身份资产跨集复用，不重复生成。"
                  "出镜角色身份缺口（auto_produce=true）默认自动生成，不需逐资产授权；"
                  "场景/道具/状态图仍需 --authorized。视觉确认点是 fulfill --approve。"

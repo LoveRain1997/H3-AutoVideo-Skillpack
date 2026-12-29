@@ -33,7 +33,7 @@ if str(_TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(_TOOLS_DIR))
 
 ART_KEYS = ("lighting", "color", "depth", "texture", "mood")
-SHOT = re.compile(r"(?m)^[ \t]*\[Shot\s+(\d+)\]")
+SHOT = re.compile(r"(?m)^[ \t]*\[Shot[ \t]+(\d+)\](.*)$")
 # Same-line contract: the timestamp belongs to the [Shot N] line, never a following line.
 SHOT_AT = re.compile(r"^[ \t,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
 SECTION_MARK = re.compile(r"(?m)^\s*(subject_definitions|summary|retention_analysis|"
@@ -72,17 +72,17 @@ def sentences(text: str) -> int:
 def audit_shot_syntax(body: str, job: dict, dur: float, aud: "Audit", loc: str) -> None:
     """[Shot 1] untimed; later shots At MM:SS.mmm, strictly increasing, inside the Job.
 
-    A Job may carry several real shots (H3 cuts natively). The count must match
+    Legacy multi-shot input remains readable. The count must match
     shot_refs when the plan declares them. [Shot N] 只在镜头正文段计数：
     subject_definitions / retention_analysis 按官方指南引用 [Shot N]（storyboard
     映射、appears-in 清单）不是镜头声明。
     """
     try:
-        from .syntax import shot_field_text
+        from .syntax import CLOCK_RE, shot_field_text
     except ImportError:
         import sys as _sys
         _sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-        from h3_rules.syntax import shot_field_text
+        from h3_rules.syntax import CLOCK_RE, shot_field_text
     scan = shot_field_text(body)
     hits = list(SHOT.finditer(scan))
     nums = [int(m.group(1)) for m in hits]
@@ -97,11 +97,12 @@ def audit_shot_syntax(body: str, job: dict, dur: float, aud: "Audit", loc: str) 
                   f"{len(nums)} 个 [Shot] 与 {len(refs)} 个 shot_refs 不一致")
     times: list[float] = []
     for i, m in enumerate(hits):
-        stamp = SHOT_AT.search(scan[m.end():m.end() + 40])
+        line = m.group(2)
         if i == 0:
-            if stamp:
+            if CLOCK_RE.search(line):
                 aud.error("E_SHOT_FIRST_TS", loc, "[Shot 1] 不得带时间码")
             continue
+        stamp = SHOT_AT.search(line)
         if not stamp:
             aud.error("E_SHOT_SYNTAX", loc, f"[Shot {i + 1}] 缺少 'At MM:SS.mmm'")
             continue
@@ -471,8 +472,6 @@ def main(argv: list[str] | None = None) -> int:
                     aud.note("N_RETENTION_MISSING", loc, f"{r} 没有在 retention_analysis 里给出关系")
                 elif not re.search(r"(fully_preserved|partially_preserved|transferred|weak_reference)", line):
                     aud.note("N_RETENTION_LABEL", loc, f"{r} 的关系行没有关系词")
-        # 0b shot syntax: a Job may hold several real shots, but the cut times and
-        # the shot count must match the plan
         audit_shot_syntax(body, job, float(job.get("duration_seconds") or 0), aud, loc)
 
         # Scene art declarations are structured data that must exist. Whether

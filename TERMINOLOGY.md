@@ -16,7 +16,7 @@
 | **能力请求 / 能力解析**（capability request / resolution） | 导演只声明要什么能力、硬/偏好/可选、输入与产物；解析器对已登记实现返回 `satisfied / degraded / blocked / unknown / needs_confirmation`。 | 导演文件里写节点名、模板名、模型参数；把 `unknown` 当 `satisfied` | `task/capability-requests.json` → `capability-resolution.json`（DICI） |
 | **准入**（admission） | 执行前对「这次能不能起生成」的拦截：引擎门、硬件门、权重门、模板门、入口守卫。它发生在产物落盘之后、任务提交之前。 | 把准入说成「静态检查」；只在 CLI 外壳上拦、允许工程内脚本绕过 | `runner/run_all.py --check`、`engine_retire_gate.enforce()` |
 | **视觉回归**（visual regression） | 用一组已批准的基准帧对比新产物，差异超过阈值即拦截。查「看起来变了没有」，不查结构对不对。 | 用「审片 receipt」冒充差异比对 | **尚未实现**（缺口，见根 `README.md` 的待办讨论） |
-| **Scene / Shot / Job / Segment** | Scene = 戏剧场景，时间轴是唯一事件权威；Shot = 导演镜头；Job = 一次生成任务，可承载一个或多个 Shot；Segment = 生成窗口（舞蹈线）。 | 把 Job 边界当剪辑点；把 Segment 当 Shot；用 Job 数推镜头数 | `drama-plan-v2`、`storyboard.json`、`build-config.json` |
+| **Scene / Shot / Job / Segment** | Scene = 戏剧场景，时间轴是唯一事件权威；Shot = 导演镜头；Job = 生成任务，短剧只覆盖一个 Shot，舞蹈可覆盖多个 Shot；Segment = 舞蹈的音乐与音频切段。 | 把 Job 边界当剪辑点；把 Segment 当 Shot；用 Job 数推镜头数 | `drama-plan-v2`、`storyboard.json`、`build-config.json` |
 | **设计权威 / 计划**（design / plan） | 结构化设计 JSON 是导演、剧情、动作、分镜与台词的权威数据；非结构化创作意图只写入该路线已有设计权威，不另立平行母稿。 | 让 AI 同时维护两份表达相同内容的母稿；用母稿覆盖机器字段 | `core/quality/route-units.json`、各路线 schema |
 | **参考权责**（reference authority） | 每张参考图对哪个维度有权威（身份 / 服装 / 场景 / 风格），以及禁止从它继承什么。 | 「图 1 是女主」这种不指明维度的说法 | `reference-map.json`、`skills/reference-mapper` |
 | **授权模式**（authority mode） | 创作允许偏离参考的程度：`style-locked` / `style-guided` / `free`。 | 把「用户没说」当成默认放权 | `task/style-contract.json`、`check_invention` |

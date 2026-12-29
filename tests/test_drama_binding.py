@@ -413,6 +413,47 @@ non_diegetic_music: N/A"""
                                             lines_map=lines, profiles=profiles)
         self.assertEqual(again, out)
 
+    def test_first_shot_preserves_inline_event_clocks_across_compilation(self):
+        from h3_rules import syntax, drama
+        scene = {"shots": [{"shot_id": "SH1", "scene_start": 0, "scene_end": 5}]}
+        job = {"job_id": "JOB01", "h3_mode": "Ref2VA", "scene_time_range": [0, 5],
+               "duration_seconds": 5, "shot_refs": ["SH1"]}
+        scene["jobs"] = [job]
+        for event in ("At 00:01.900, (S1) speaks: <d>[Chinese] 只讨一个。</d>",
+                      "The hand rises. At 00:00.400, the wood strikes the cart.",
+                      "At 00:00.000, (S1) speaks: <d>[Chinese] 停。</d>"):
+            with self.subTest(event=event):
+                text = "detailed_description:\n[Shot 1] " + event + "\noverall_soundscape: room"
+                out = binding.compile_prompt_body(text, scene=scene, job=job)
+                self.assertIn("[Shot 1]\n" + event, out)
+                self.assertEqual(binding.compile_prompt_body(out, scene=scene, job=job), out)
+                self.assertFalse(syntax.parse_shots(out).errors)
+                audit = drama.Audit()
+                drama.audit_shot_syntax(out, job, 5, audit, "job01.md")
+                self.assertFalse(audit.errors)
+
+        # A bare range is not an H3 event. Do not hide its diagnostic by moving it.
+        invalid = "detailed_description:\n[Shot 1] 00:00.000–00:02.000 Wait."
+        result = binding.compile_prompt_body(invalid, scene=scene, job=job)
+        self.assertEqual(syntax.parse_shots(result).errors[0]["code"], "E_SHOT_FIRST_TIMESTAMP")
+
+    def test_first_shot_clocks_agree_between_audit_and_final_format(self):
+        import final_format
+        from h3_rules import drama
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "prompts").mkdir()
+            for tail, invalid in ((" 00:00.100 Title", True), (" Wait. At 00:01.500, turn.", True),
+                                  ("\nAt 00:01.500, turn.", False)):
+                with self.subTest(tail=tail):
+                    body = "detailed_description:\n[Shot 1]" + tail
+                    audit = drama.Audit()
+                    drama.audit_shot_syntax(body, {}, 4, audit, "job01.md")
+                    self.assertEqual(bool(audit.errors), invalid)
+                    (root / "prompts/job01.md").write_text("## H3 BODY\n" + body, encoding="utf8")
+                    result = final_format.collect(root)
+                    self.assertEqual(any(e["check"] == "shot-syntax" for e in result["errors"]), invalid)
+
     def test_single_shot_dialogue_keeps_its_timestamp_and_is_idempotent(self):
         scene = {
             "scene_timeline": {"dialogue_events": [

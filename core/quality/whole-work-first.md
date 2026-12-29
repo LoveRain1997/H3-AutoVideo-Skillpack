@@ -187,7 +187,7 @@ creative_context_manifest:
    - Galgame `task/galgame/story-master.json`（galgame-story-master/v1，分支图内嵌在 `route_graph`，不另立第二份分支表）。
 4. 设计自检（建议）：跑 `dance-quality-system/check_composition.py` 或对应 schema 校验，把报告当事实清单；AI 判断后继续，**不需要 PASS 才写母稿**。
 5. 母稿：在设计基础上一次性写完，属于同一支作品、同一套构思，不另起炉灶。舞蹈路线的母稿与分段提示词由 AI 做**整合写作**（把动作、音乐、人物、环境、摄影融合成连贯表达），不是把 `dance-composition.json` 的条目原文机械拼接；短剧路线的母稿直接读取 `drama-plan.json` 编译，不等待 approved。
-6. 先确定观众看到的连续表演或切镜，再拆分执行。一个 Job 可以有多次原生切镜，一个艺术 Shot 可以跨窗口或多个 Job。按动作相位、焦点和声音区分续镜与重置，交付时长按实际选用帧和原声时钟核算。
+6. 先确定观众看到的连续表演或切镜，再拆分执行。原生切镜能力按路线核对。短剧一个 Job 只覆盖一个 Shot，舞蹈可在 Job 内切镜。长镜可跨窗口或多个 Job。按动作相位、焦点和声音区分续镜与重置，交付时长按实际选用帧和原声时钟核算。
 7. 按 [审核协议](review-protocol.md) 复核。提示词格式、独立性和艺术结论分别核对，所需审核缺失或未验证就停在当前阶段。
 8. 执行；执行失败单独记录，不许拿 `BUILD OK` 反证内容质量。
 

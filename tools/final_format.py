@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import engine_limits  # noqa: E402
 import dance_jobs  # noqa: E402
 from h3_rules.prompt_contract import parse_prompt, positive_picture_refs  # noqa: E402
-from h3_rules import syntax  # noqa: E402
+from h3_rules import drama, syntax  # noqa: E402
 from h3_rules import anchor  # noqa: E402
 
 REQUIRED_RE2VA = ["subject_definitions", "summary", "retention_analysis",
@@ -35,8 +35,6 @@ REQUIRED_RE2VA = ["subject_definitions", "summary", "retention_analysis",
 # Official H3 cut time is MM:SS.mmm ("[Shot 2] At 00:03.500,"). Older segments used
 # MM:SS.hh or N.NNs; those stay readable but a batch may not mix families.
 TC = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})\.(\d{2,3})(?!\d)|(?<![\d.])(\d{1,3})\.(\d{2})s")
-SHOT = re.compile(r"(?m)^[ \t]*\[Shot\s+(\d+)\]")
-SHOT_AT = re.compile(r"^[\s,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
 SOUND_CATEGORIES = {"footstep", "prop_foley", "impact", "environment_event", "human_nonverbal",
                     "diegetic_music", "device_sound", "transition_sound"}
 SECT = re.compile(r"^(subject_definitions|summary|retention_analysis|detailed_description|"
@@ -333,34 +331,9 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
             idx = int(re.sub(r"[^0-9]", "", f.stem))
             job = jobs[idx - 1] if jobs and 0 < idx <= len(jobs) else {}
             dur = durations.get(f)
-            refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
-            shot_text = syntax.shot_field_text(body)
-            hits = list(SHOT.finditer(shot_text))
-            nums = [int(m.group(1)) for m in hits]
-            if not nums:
-                shot_bad.append(f"{f.stem}: no [Shot 1]")
-                continue
-            if nums != list(range(1, len(nums) + 1)):
-                shot_bad.append(f"{f.stem}: shot numbers {nums[:6]}")
-            if refs and len(nums) != len(refs):
-                shot_bad.append(f"{f.stem}: {len(nums)} [Shot] vs {len(refs)} shot_refs")
-            times = []
-            for i, m in enumerate(hits):
-                tail = shot_text[m.end():m.end() + 40]
-                stamp = SHOT_AT.search(tail)
-                if i + 1 == 1:
-                    if stamp:
-                        shot_bad.append(f"{f.stem}: [Shot 1] must not carry a timestamp")
-                    continue
-                if not stamp:
-                    shot_bad.append(f"{f.stem}: [Shot {i + 1}] missing 'At MM:SS.mmm'")
-                    continue
-                t = int(stamp.group(1)) * 60 + int(stamp.group(2)) + int(stamp.group(3)) / 1000
-                times.append(t)
-                if dur and t > dur + 0.01:
-                    shot_bad.append(f"{f.stem}: cut {stamp.group(0).strip()} beyond {dur}s")
-            if times != sorted(times) or len(set(times)) != len(times):
-                shot_bad.append(f"{f.stem}: cut times not strictly increasing {times}")
+            audit = drama.Audit()
+            drama.audit_shot_syntax(body, job, dur or job.get("duration_seconds"), audit, f.name)
+            shot_bad.extend(f"{f.stem}: {error['msg']}" for error in audit.errors)
         if shot_bad:
             r.fail("shot-syntax", "; ".join(shot_bad[:4]), "E_SHOT_SYNTAX")
         else:

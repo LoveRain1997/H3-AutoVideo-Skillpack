@@ -206,6 +206,8 @@ class AssetProductionClosure(unittest.TestCase):
         probe = project_cli._asset_production_probe(self.root, plan_doc=self.plan)
         self.assertEqual(probe["status"], "NEEDS_PRODUCTION")
         self.assertEqual(probe["summary"]["gaps"], 6)
+        self.assertIn('knowledge context --project', probe["commands"]["preview_job"])
+        self.assertIn('--job "<JOB>"', probe["commands"]["preview_job"])
         first = probe["requirements"][0]
         self.assertEqual(first["kind"], "character_identity")
         self.assertTrue(first["auto_produce"])

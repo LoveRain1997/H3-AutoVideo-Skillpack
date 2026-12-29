@@ -20,7 +20,7 @@
 
 ## 10. 唯一导演计划
 
-新任务只生成当前导演计划，按 §1 完成设计与独立审核；不创建平行计划文件或第二套批准状态。
+新任务只生成当前导演计划，按 §1 完成设计；不创建平行计划文件或第二套批准状态。
 
 ## 11. 写 H3 提示词：成稿规则（测试脚本核的就是这些）
 
@@ -28,30 +28,18 @@
 
 > **导演判断怎么进正文**：按 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的 H3 落点表，把空间、表演拍、切点、光向、声源分别写进 `detailed_description`、`overall_soundscape`、`non_diegetic_music`；术语名（Spine、Fulcrum、Triangle）不进入正文。剧情目的留在 `summary`，参考权责留在 `retention_analysis`，不要把导演分析整段复制进提示词。
 
-> **矛盾诊断（写正文前）**：按 `references/contradiction-audit.md` 检查镜头语法 / 动作与时间窗 / 运镜与动作 / 参考图权限 / 段间承接 / 声音与内容六类冲突。格式问题由测试脚本报告，语义冲突交评审并按用户确认的意见处理。
+> **矛盾诊断（写正文前）**：按 `references/contradiction-audit.md` 检查镜头语法 / 动作与时间窗 / 运镜与动作 / 参考图权限 / 段间承接 / 声音与内容六类冲突。格式问题由测试脚本报告，语义冲突由导演回到母稿定位，涉及用户锁定项时保留约束。
 
 > **画面美术**：每一镜的画面基调（光向、软硬、光比、色温、色彩、景深、质感）按 `references/visual-art-direction.md` 的六个美术通道定；Scene 先定基调，Job 只承接、不另起一套。**每个 Scene 的 `art_direction` 五键（lighting/color/depth/texture/mood）必填**。
 
-> **交接可执行**：每个 Job 的 `handoff_in` / `handoff_out` 必须带英文 `prompt_anchor`，相邻 Job 的 `out` 与下一个 `in` 必须是同一句；正文开头与 `SEGMENT ENDING` 逐字复述它。`prompt_anchor` 只写非五官的可见状态（视线方向、头部朝向、呼吸与停顿、手部/肩背/重心/道具位置），不写眉眼唇颌、肤色、五官或面部描写（正文会逐字复述，脸部只引用参考图）。
+> **交接**　每个 Job 的 `handoff_in` 和 `handoff_out` 都写英文 `prompt_anchor`。描述可见的姿态、朝向、受力、道具和动量，保持相邻镜头的事实一致。跳时或换视点时写清变化。逐字复述无法替代上镜的连续性载体。
 
-> **艺术自检（格式检查通过之后、提交之前）**：用 `build_review_request.py --route drama --project <项目>` 动态输出自足投喂包到 stdout（不写 `task/review-request.md`）：本业务导演台、导演计划/设计依据与全部 `prompts/jobNN.md`。交给未参与写作的独立审核者一次读完全片并返回结论，结果写回当前会话或 `task/reviews/prompt-review-calls/` 结构化证据，不默认落盘 `task/prompt-audit.md` 或 `task/art-review.md`。
+> **文字意见**　按[审核政策](../../../REVIEW_POLICY.md)执行。用户要求独立意见时按[审核协议](../../../core/quality/review-protocol.md)获取，禁止将自查当作独立评审。
 
 短剧输出无字幕母版。字幕只在用户明确要求时按 USAGE.md 的独立字幕流程处理。按[写作指引](../../../references/writing-anti-ai-slop.md) §5 区分逐字字幕与译配。逐字轨保留原句，译配只改获准的语言轨，核对说话人、语气、否定、数量与时间窗。遇到上游台本问题回到母稿，别在烧录前单改一份字幕。
 
-## 12. 交付物清单（缺一不可进入 H3 提示词）
+## 12. 按范围交付
 
-| 产物 | 路径 | 完成条件 |
-|---|---|---|
-| 创作上下文 | `task/creative_context.json` | 开工前自查：已读 Skill、物料、`execution.engine` 写全 |
-| 导演计划 | `task/drama/drama-plan.json`（v2） | 按 schema 写全（含 `scene_timeline` 七轨、`voice_profiles`、每场 `audio_direction`、每个 Shot 的 `edit_relation`、每个 Job 的 `shot_refs` / `continuity_mode` / `handoff.audio`） |
-| 评审报告 | `task/reviews/`（review-report/v2） | 独立评审一轮，意见已记录 |
-| 用户确认 | `task/approval.json` | `sha256` 与当前计划一致 |
-| 能力登记 | `task/common/capability-registry.json`（capability-registry/v1） | 如实登记：`verified` 的记录带真实证据 |
-| Job 上下文 | `task/generation/contexts/<JOB>.json` | `python tools/build_drama_job_context.py <计划> --all-jobs`，每个 Job 一份 |
-| 整集导演设计 | `task/drama/drama-plan.json`（含完整剧情、台词、表演、分镜与时间轴） | 先于任何分段提示词形成；不另写 episode-master.md |
-| H3 提示词 | `prompts/jobNN.md`，由 h3-multimodal-prompt 按上下文产出 | 格式检查通过，用户确认可以进入生成 |
+按[路线合同](../../../core/quality/route-units.json)和 `task advance` 的实际阶段核对。整集设计以 `task/drama/drama-plan.json` 为准，正式提示词为 `prompts/jobNN.md`。Job 上下文由 CLI 派生，修改母稿后重查受影响的镜头。素材不齐时可做文字试排，不得宣称已绑定。
 
-**清单之外不建文件**：逐镜分镜 Markdown、镜头表、人物小传、情节分析、自评与进度记录都不写——镜头设计只存在于 `drama-plan.json` 和 `prompts/jobNN.md`，取舍理由只有重大项才追加 `task/common/decisions.jsonl`。每个产物谁在读见 `core/quality/deliverables.md`。
-
-**禁止**：计划未经用户确认就写最终提示词；一个 Job 的 `[Shot]` 数量与 `shot_refs` 对不上，或把互不相关的场景硬塞进一个 Job；把“电影感”“专业运镜”当要求写进提示词；把规则编号或中文规划注记写进 H3 正文；在写作过程中逐个运行校验脚本。
-
+默认不另出导演卡、进度报告、提示词汇总或审批副本。显式的确认、先审后拍和生成授权各自生效。正式短剧交付仍需通过成片验收。

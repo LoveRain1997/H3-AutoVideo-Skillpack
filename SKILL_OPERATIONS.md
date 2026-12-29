@@ -187,7 +187,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 - `TERMINOLOGY.md`：文案用词的唯一权威（IR、编译、合同、静态检查、门禁、回执、来源凭证、准入、能力解析等）；新写或改写的文档先对照它。
 - `DANCE_PROMPT_COMPLIANCE_AUDIT.md` 供舞蹈镜头返修时查阅。
 - `skills/video-reverse/SKILL.md`：动作迁移反推强制协议；参考视频复刻或换人必须先反推再写提示词，禁止凭空创作动作。
-- `skills/drama-director/SKILL.md`：短剧导演规划层（AI 原生导演）；计划写完后直接读用，**不需要结构门或 approved**；一个 Job 可承载一个或多个真实镜头，装不下就拆段，不压缩。
+- `skills/drama-director/SKILL.md`：短剧导演规划层（AI 原生导演）；计划写完后直接读用，设计和提示词按阶段校验。每个短剧 Job 对应一个 Shot，长镜可跨 Job。
 - `USER_INPUT_GUIDE.md` + `schemas/` + `config/` + `examples/`：用户向导、合同与可运行样例；`tools/`：内置 workflow-tools 与 audio-lyric-splitter（歌词可有可无）。
 - `--check` 在终端打印输出配置摘要（比例/清晰度/最终宽高/帧率），不写管理文档；完整能力事实走 `h3av capability context --project P`，供用户核对。
 

@@ -10,6 +10,7 @@ TOOLS = Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 from h3_rules.drama import _job_window
+from h3_rules.syntax import TIME_RE
 from h3_rules.prompt_contract import positive_picture_refs
 
 PLAN = "task/drama/drama-plan.json"
@@ -401,23 +402,24 @@ def _compile_shots(body, scene, job):
         out.extend(lines[last:index])
         match = re.match(r"^([ \t]*)\[Shot[ \t]+\d+\][ \t]*(.*)$", lines[index])
         lead, rest = match.groups()
-        rest = _strip_timestamp(rest.strip())
+        rest = rest.strip()
         next_header = headers[n + 1] if n + 1 < len(headers) else len(lines)
         follow = lines[index + 1] if index + 1 < next_header else ""
         if n == 0:
-            out.append(f"{lead}[Shot 1]" + (f" {rest}" if rest else ""))
+            # The first header has no cut timestamp. Keep timed events on
+            # their own line, including speech starting at the first frame.
             next_index = index + 1
-            # A legacy first-shot timestamp on its own line is redundant only when
-            # it is the zero cut and not a timed dialogue/event entry.
-            if (not rest and follow and _leading_ts_ms(follow) == 0
-                    and not re.search(r"<d>|\(S\d+\)", follow)):
-                cleaned = _strip_timestamp(follow)
-                if cleaned:
-                    out[-1] += f" {cleaned}"
-                next_index = index + 2
+            opening = rest or follow
+            if (_leading_ts_ms(opening) == 0
+                    and not re.search(r"<d>|\(S\d+\)", opening)):
+                if not rest:
+                    next_index += 1
+                rest = _strip_timestamp(opening)
+            separator = "\n" if TIME_RE.search(rest) or _leading_ts_ms(rest) is not None else " "
+            out.append(f"{lead}[Shot 1]" + (separator + rest if rest else ""))
         else:
             cut, cut_ms = cuts[n]
-            desc = rest
+            desc = _strip_timestamp(rest)
             next_index = index + 1
             # Absorb a separate timestamp line only when it is this shot's own
             # declared cut. Later timed dialogue events must keep their timecode.

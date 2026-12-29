@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/schemas/drama-plan-v2.schema.json",
   "title": "Drama director plan (drama-director-plan/v2)",
-  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Jobs may carry one or more real shots (shot_refs); the director design layer has no fixed seconds range (1 s, 3 s, 30 s, 60 s or longer are all legal), and the execution layer selects single-pass, windowed, Extend/AddGuide or multi-Job stitching per locked engine (ComfyUI single window 15 s; Tela single_pass 651 frames ≈27.125 s, windowed_long_video with one Job of arbitrary window count up to the 600 s policy ceiling). v1 remains migration-only.",
+  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Each Job covers one Shot; long shots may span Jobs. Job duration follows the duration_seconds schema. Within that range the execution layer selects single-pass, windowed, Extend/AddGuide or multi-Job stitching per locked engine (ComfyUI single window 15 s; Tela single_pass 651 frames ≈27.125 s, windowed_long_video with one Job of arbitrary window count up to the 600 s policy ceiling). v1 remains migration-only.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -2573,7 +2573,7 @@
             "type": "string",
             "pattern": "^SC\\d+-SH\\d+"
           },
-          "description": "Real shots carried inside this one H3 generation, in playback order. One Job may hold several shots when the cut is native to the model (reaction, shot/reverse shot, insert); [Shot 1]..[Shot N] in the prompt must match this list one to one."
+          "description": "The single Shot covered by this drama Job. Its ID must match the actual overlap on the Scene clock. A continuing Shot can appear in adjacent Jobs."
         },
         "render_strategy": {
           "enum": [
