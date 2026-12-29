@@ -5,7 +5,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 # H3 AutoVideo
 
-先确认用户要交付什么、已有哪些素材、本次停在哪一步。每个作品由一位业务导演统筹设计，专业知识按问题取用，结果写回同一业务母稿。工程事实、编译、校验、调度和恢复交给 CLI。开发与测试先遵循 [项目设计纲领](PROJECT_PRINCIPLES.md) 再按改动范围工作；纯创作任务不需要加载该文件。
+先确认用户要交付什么、已有哪些素材、本次停在哪一步。收到创意、一段文案、一组素材、已有 H3 提示词或完整方案时，先按 [单输入创作升级入口](skills/intent-router/SKILL.md#单输入创作升级入口) 完成入口判断：识别输入成熟度、主路线、Creative Grilling 的真正机会、隐含的音乐/资产/分镜需求、H3 模式建议与待授权项；这不等于执行授权，也不把“没有工程”当成停止条件，不强制所有输入都走故事开发。每个作品由一位业务导演统筹设计，专业知识按问题取用，结果写回同一业务母稿。工程事实、编译、校验、调度和恢复交给 CLI。开发与测试先遵循 [项目设计纲领](PROJECT_PRINCIPLES.md) 再按改动范围工作；纯创作任务不需要加载该文件。
 
 ## 定位与权限
 
@@ -20,7 +20,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 
 ## 选择业务
 
-按交付终点查 [路线表](AGENT_ROUTE_GUIDE.md)。模糊输入由 `skills/intent-router/SKILL.md` 分流。视频工程以 `agent_head.director` 指示的导演为主，阅读其完整执行卡。先试演全片，重要段落比较持续观看、场面调度与剪辑的实际得失，再分镜分段。专业参考用于解决具体问题，尊重用户锁定与原始素材权威。
+按交付终点查 [路线表](AGENT_ROUTE_GUIDE.md)。收到自然语言输入先由 `skills/intent-router/SKILL.md` 的单输入创作升级入口完成入口判断与跨领域机会规划，再进入对应业务路线。视频工程以 `agent_head.director` 指示的导演为主，阅读其完整执行卡。先试演全片，重要段落比较持续观看、场面调度与剪辑的实际得失，再分镜分段。专业参考用于解决具体问题，尊重用户锁定与原始素材权威。
 
 图片生成默认关闭；只有导演在现有导演计划根级 `lineart_keyframes` 中显式选中的多格序列，才允许生成 **Cinematic Storyboard Lineart** 专业导演分镜（中性人体代理、同一 Job 至少 2 个有序 Panel，表达人物/分镜/运镜/时间/调度，不画服装/发型/鞋履/时装稿或单张姿势图），详见 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 与 [IMAGE_GEN.md](IMAGE_GEN.md)。普通镜头不生成分镜、不产生缺稿错误；分镜只在被显式绑定到 `reference-map.json` 时作为分镜构图与身体状态软参考进入 H3，不默认绑定、不占每个 Shot 的 Picture 槽、不是首帧。真实特殊开场画面/静帧/动作预演按需独立声明，禁止云端生图与回退。
 
@@ -29,7 +29,7 @@ description: 开发故事、编排舞蹈 MV、导演短剧、迁移动作、制�
 日常用 `task advance P [--until STAGE] [--file 设计输入.json] --json`。CLI 提交、派生并检查到需要创作、依赖或授权的位置。直接处理返回的 `task` 和问题，不再例行调用 next。详见[阶段推进](USAGE.md#批量设计与阶段推进)。
 
 - 新视频工程示例 `project create P --template dance --scope prompts`。按目标替换路线与范围。连续短剧只建一次，例如 `project create P --template drama --episodes 5 --scope generate`。按 [短剧导演](skills/drama-director/SKILL.md) 共用母稿和参考资产，按镜头分配 Job，按集导出。短剧的音频合同校验、方向、时长与制作预览在 design / prompts 阶段或显式 `--details` / `--section capabilities` 时附带在 `audio_direction.auto`；`generate` 短剧与舞蹈/MV 在已有导演计划时自动列出缺稿镜头、画布返修或明确的真实静帧需求（`storyboard.auto`，不启动图片生成）。导演执行映射用 `task reconcile P [--write]` 单独诊断；决策成立后能力发现刷新、配置生成也由推进自动完成；只在需要绑定、生成候选、单独诊断或处理缺口时调用底层命令。
-- 创作先做[需求强化](skills/intent-router/SKILL.md#需求强化)（Creative Grilling，交互规则见[创作访谈协议](references/creator-interview-protocol.md)），包括详细来稿：先据授权素材与已有决定形成创作主张。能自决就推进，必要时每轮只问一个关键选择。工程内沿用 `task.creative_brief`，下游不重访，未决素材依据不得当作事实写词。
+- 创作先按[单输入创作升级入口](skills/intent-router/SKILL.md#单输入创作升级入口)识别输入成熟度，再做[需求强化](skills/intent-router/SKILL.md#需求强化)（Creative Grilling，交互规则见[创作访谈协议](references/creator-interview-protocol.md)）：故事种子发展故事，详细来稿只深化未用机会，成熟方案只补真缺口；先据授权素材与已有决定形成创作主张，能自决就推进，必要时每轮只问一个关键选择。没有工程时在回复中给出简短提案：主路线、创作命题与结构、是否已有/需要音乐与哪些图片参考、分镜/预演和 H3 模式建议、现在能做的与待授权项，再按确认范围进入导演或只交提示词稿。工程内沿用 `task.creative_brief`，需要补齐跨领域判断但下游不重访已完成推敲，未决素材依据不得当作事实写词。
 - 先读当前阶段的 `task.director_decisions`，按[导演决策完整性](core/quality/director-sovereignty.md#02-导演决策完整性最小协议)处理。首次直接进入设计时，先对照原始需求定交付边界、素材权责与技术条件，再分场、分镜。恢复时只重做受改动影响的选择。
 - 按 `current_sources`、`focus_sources` 定位适用原文。需要正文用 `task.commands.sources`、`reading page` 或 `advance --details`。已读且未变的内容不重复取用，无需登记。见[知识使用协议](references/agent-knowledge-use-protocol.md)。
 - 写入前确认当前 `task` 所需的合同字段；确需核对字段或单独诊断时用 `inspect --project P --contracts`、`check --project P --stage STAGE`、`compile --project P`。创作意图由主窗口决定，先用 `capability render-plan --project P` 确认画幅、参考和窗口取舍。日常推进仍用 `task advance` 自动检查，按 `task` / `repair_context` 修复来源；BLOCKED 或 NOT_RUN 停在当前阶段。

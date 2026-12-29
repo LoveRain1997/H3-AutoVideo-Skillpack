@@ -52,8 +52,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 8598,
-      "sha256": "0c15d250b0de55170e92bb954bd508432234876d83fca20917b0948717ea400c"
+      "bytes": 9120,
+      "sha256": "009e349b0c771aaa1447255fcff5fab2fbbdee3b2a93b134c8e7ebc7c160c143"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -137,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 9075,
-      "sha256": "3d39a84658138f40375473840aa536fd546fef89de0342b64ee7abad35954676"
+      "bytes": 10138,
+      "sha256": "735d6470dcea364a64fde71277d953792825d7e66706bd80193fc7767a9bd478"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -1007,8 +1007,8 @@
     },
     {
       "path": "references/creator-interview-protocol.md",
-      "bytes": 21722,
-      "sha256": "4687e8198c0480c1d0093b1f2ba971f9d145cf7ebc0764bc7c801efb9d6c04d2"
+      "bytes": 24949,
+      "sha256": "6e7da4f8afbde3c434f53ccf4009047cf33ab919188441bc737a834ecc818924"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -1627,8 +1627,8 @@
     },
     {
       "path": "skills/creative-orchestrator/SKILL.md",
-      "bytes": 2597,
-      "sha256": "df085ae979f09daf9a948cc569814a1d9804194eb3a14fa084bf15ad5e490b5d"
+      "bytes": 2930,
+      "sha256": "8261191ffd26b83a9cabc2a75ecf9eec74a34ca2698c0c865e1d90773cf699c3"
     },
     {
       "path": "skills/creative-orchestrator/references/core-lifecycle.md",
@@ -1862,8 +1862,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 11217,
-      "sha256": "572a4a64a9c270a7c1c9e033722b85b0fcc16add346c5d326a12bfa6978f0009"
+      "bytes": 15670,
+      "sha256": "c36df212bebc797b2fbbb0fce8fb66f8cc6ae70fdbb67a08a158e0064f08691f"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1872,8 +1872,8 @@
     },
     {
       "path": "skills/intent-router/references/routing-and-interaction.md",
-      "bytes": 19785,
-      "sha256": "658514adf827ccaf11c60280036d47012786703cbd7af788d482a46613246aea"
+      "bytes": 21600,
+      "sha256": "8711ad244f1394589214c0381217a8639c28857dbe6485d6636096900e138266"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -2572,8 +2572,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 65142,
-      "sha256": "05b16de26da095060f09a4b113e8100c23e8b3b96fe68549a5b52777b7884fab"
+      "bytes": 69080,
+      "sha256": "0c575c88fc2fdf7f0d9b33a2c946562e962536fedf78528145cbb527a77f5470"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2822,8 +2822,8 @@
     },
     {
       "path": "tools/director_intent.py",
-      "bytes": 50693,
-      "sha256": "e915c32172ddc711a400ba98f4f8d72051e201acb6bf091a56b1bbac7d8a81c6"
+      "bytes": 51052,
+      "sha256": "dc57683a608dc16cd9690058a9fcb7736500866bacdef07d61c27e90e9baee76"
     },
     {
       "path": "tools/director_map.py",

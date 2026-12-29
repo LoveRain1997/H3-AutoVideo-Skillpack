@@ -1032,3 +1032,68 @@ class ResumeWalkStageTests(unittest.TestCase):
 
             plan.write_text('{"scenes":[{"scene_id":"S1"}]}', encoding="utf-8")
             self.assertEqual(project_cli._resume_walk_stage(root, "drama", "preflight"), "design")
+
+
+class SingleInputCreativeUpgradeTests(unittest.TestCase):
+    """A single creative input must reach a proposal and existing route authorities."""
+
+    def test_entry_docs_point_to_single_input_creative_upgrade(self):
+        root = (REPO / "SKILL.md").read_text(encoding="utf-8")
+        router = (REPO / "skills/intent-router/SKILL.md").read_text(encoding="utf-8")
+        guide = (REPO / "AGENT_ROUTE_GUIDE.md").read_text(encoding="utf-8")
+        protocol = (REPO / "references/creator-interview-protocol.md").read_text(encoding="utf-8")
+        routing = (REPO / "skills/intent-router/references/routing-and-interaction.md").read_text(encoding="utf-8")
+        orchestrator = (REPO / "skills/creative-orchestrator/SKILL.md").read_text(encoding="utf-8")
+
+        anchor = "skills/intent-router/SKILL.md#单输入创作升级入口"
+        self.assertIn(anchor, root)
+        self.assertIn(anchor, guide)
+        self.assertIn("## 单输入创作升级入口", router)
+        self.assertIn(anchor, protocol)
+        for fact in ("输入成熟度", "Creative Grilling", "跨领域机会规划", "music-director",
+                     "asset-art-director", "分镜预演", "h3-multimodal-prompt",
+                     "T2VA", "待授权", "不强制发展故事", "动作迁移与翻拍"):
+            self.assertIn(fact, router)
+        self.assertIn("默认停在提案或提示词稿", guide)
+        self.assertIn("不因没有工程或素材停在空白追问", protocol)
+        self.assertIn("非叙事的一句话舞蹈", routing)
+        self.assertIn("非故事路线", routing)
+        self.assertIn("单输入创作升级入口", orchestrator)
+        self.assertIn("不复制第二账本", orchestrator)
+
+    def test_protocol_separates_story_exploration_and_mature_brief_upgrade(self):
+        protocol = (REPO / "references/creator-interview-protocol.md").read_text(encoding="utf-8")
+        for fact in ("故事探索", "方案强化", "收敛标准", "成熟文案只深化尚未利用的创作机会",
+                     "不是把用户问透", "非故事路线", "不使用故事包前置"):
+            self.assertIn(fact, protocol)
+
+    def test_four_input_cases_resolve_existing_route_authorities(self):
+        cases = [
+            ("12秒人物舞蹈文案", "dance", "dance-director"),
+            ("完整分镜短剧剧本", "drama", "drama-director"),
+            ("已有音乐", "music", "music-director"),
+            ("参考视频与目标角色图", "motion_transfer", "video-reverse"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, route, director in cases:
+                with self.subTest(case=label):
+                    cmd = [sys.executable, "-B", "-X", "utf8", str(REPO / "scripts/h3av.py"),
+                           "reading", "plan"]
+                    if route == "music":
+                        cmd += ["--skill", "music-director", "--json"]
+                    else:
+                        cmd += ["--route", route, "--stage", "design", "--json"]
+                    proc = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True,
+                                          encoding="utf-8")
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertEqual(json.loads(proc.stdout)["director"], director)
+
+    def test_creative_brief_instruction_carries_cross_domain_handoff(self):
+        import director_intent as di
+        with tempfile.TemporaryDirectory() as tmp:
+            design = di.creative_brief(Path(tmp), "dance")
+            for fact in ("单输入创作升级入口", "音乐", "分镜预演", "H3 模式"):
+                self.assertIn(fact, design["instruction"])
+            handoff = di.creative_brief(Path(tmp), "dance", handoff=True)
+            self.assertIn("不重启访谈", handoff["instruction"])
+            self.assertIn("跨领域建议", handoff["instruction"])

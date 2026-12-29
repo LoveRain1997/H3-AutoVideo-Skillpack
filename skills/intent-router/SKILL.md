@@ -5,13 +5,38 @@ description: Identify the user's intended deliverable and select story developme
 
 # 意图路由
 
+## 单输入创作升级入口
+
+Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业务路线，不新增 JSON、报告、阶段或门禁。用户只需给创意、文案、素材、已有提示词或完整方案，入口先判断作品目标、输入成熟度与真正需要的能力，再交给现有主路线；用户不需要预先知道要不要音乐导演、资产导演、分镜预演或 H3 模式。
+
+### 先完成入口判断
+
+1. **交付目标与权限**：先分清要设计/提示词/分析、独立音乐、视频工程还是多领域项目；锁定用户已说的时间、画幅、帧率、镜头、人物、服装、场景、动作、屏幕方向、声音与禁止项。未获明确授权不创建工程、不启动图片/音频/视频模型，也不把提案当授权。
+2. **输入成熟度**（决定 Creative Grilling 的方式）：
+   - 一句话或故事种子：故事尚未成立且目标涉及叙事/媒介未定时，走 `story_seed → story-developer`；非叙事的一句话视频/舞蹈/配乐想法直接进业务路线，不强制发展故事。
+   - 详细文案 / 分镜 / 已有提示词 / 完整方案：不重造故事、不重做已完成决定，只从编舞、音乐、摄影、表演、连续性或跨领域缺口里找真正能提升作品的地方。
+   - 素材（图片/音频/视频）或参考视频 + 人物图：先说明素材能支持什么与不能证明什么；参考视频先区分动作迁移与翻拍，只给人物图不擅自虚构人物故事。
+3. **一轮 Creative Grilling**：按[创作访谈协议](../../references/creator-interview-protocol.md) §2A 先自行推敲，比较有实质差异的做法、收益与代价；能自决就推进，只有会改变核心体验/交付目标且无法自决的问题才问一个，并附推荐。成熟方案只补真缺口，不重复询问已锁定内容。
+4. **跨领域机会规划**（只调度实际需要）：按文案与素材判断是否涉及 **music-director**（已有音乐、仅需 ACE 配乐提示词/设计，还是待授权生成）、**asset-art-director / 图片流程**（人物身份、服装、场景或精确首尾画面参考；图片只走本地流程、默认不自动生成）、**镜头/分镜预演**（复杂调度才评估，普通镜头用导演文字设计与提示词）、**h3-multimodal-prompt**（按已有素材建议 T2VA / I2VA / FL2VA / Ref2VA；无素材写成“有 X 才走 Y”，不虚构 `<Picture N>`、`<Audio N>` 或首尾帧绑定）。不要求每个项目调用全部专业 Skill；建议模式必须有素材/能力证据，锁定正式引擎仍走现有流程。
+5. **形成提案并交接**：在回复中给出简短创作升级提案——主路线与交付范围、创作命题与结构、跨领域需求（音乐/资产/分镜/H3 模式）、现在能做的与待授权项、唯一待决问题（如有）。确认后进入现有主路线：客观要求写 `task/creative_context.json#user_requirements` 或 `task/common/user-contract.json`，创意选择写路线母稿 `director_intent` / 既有字段，重大取舍写 `task/common/decisions.jsonl`，未决项留在现有 `open_questions` 或当前提案；不建 `creative-intake`、`creative-brief-v2` 或第二决策账本。已有工程先读 `task.creative_brief`，在其上补齐跨领域判断，不重启已完成推敲；用户说“只测试/只出提示词/不建项目”时停在提案或提示词稿。
+
+| 输入 | 入口动作 |
+|---|---|
+| 只给一句创意 | 主动发展创意，识别媒介与体验；叙事未成立才走故事开发 |
+| 详细舞蹈文案 | 不重新采访，直接找编舞、音乐、摄影和连续性提升机会 |
+| 详细短剧剧本 / 已有分镜 | 保留原文事实，检查戏剧、表演、分镜和连续性，不重造故事 |
+| 参考视频 + 人物图 | 自动区分动作迁移与翻拍，先做源视频取证 |
+| 只给人物图片 | 判断能支持哪些作品与视觉约束，不擅自虚构故事 |
+| 已有 H3 提示词 | 检查创作意图和可执行性，必要时只优化缺口 |
+| 完整创作方案 | 不重做已完成决定，只补真实缺口与待授权项 |
+
 ## 阶段执行卡
 
 先判断用户要交付什么，而不是先创建工程或安装模型。完整素材不是完整故事；全自动仅改变交互方式，不减少阶段，也不等于用户已确认。
 
 | 用户目的与输入 | 路线及下一步 |
 |---|---|
-| 一句话创意、角色素材、世界观、不完整故事，或原创小说/剧本 | story_seed 预路由 → story-developer，形成故事包后才决定媒介，不建 project.json |
+| 一句话故事创意、叙事角色概念、世界观、不完整故事，或原创小说/剧本 | story_seed 预路由 → story-developer，形成故事包后才决定媒介，不建 project.json；非叙事的舞蹈/音乐/视频简短想法按下面对应业务路线进入，不强制发展故事 |
 | 只写歌词 / 改写歌词 / 原曲填词 / 多语填词 / 空耳 | **music-director**（作词·填词交付）：交付歌词即止，不启动模型、不建视频工程 |
 | 原创歌曲、纯音乐、编曲设计、Suno 或 ACE 提示词 | **music-director**：先判终点——只要设计或平台提示词时交付即止；要成品音频时用户授权后走适配层（当前 ACE，见 `references/ace-music.md`） |
 | 短剧配乐、舞蹈原创曲、Galgame BGM/主题曲/角色歌、看图配乐 | **music-director** 专业实现；总导演确定情绪节奏与业务用途，配乐不擅改上游意图。独立歌曲不建视频工程；只有确需视频/Galgame 交付时才进入对应路线 |
@@ -30,7 +55,7 @@ description: Identify the user's intended deliverable and select story developme
 
 - 若有实质歧义，只确认会改变结果的问题。无人值守可记录假设并自决；故事种子仍须比较方向、形成完整故事包，user_confirmation 不得伪造。
 - 音乐是独立业务路线：**不写 `project.json`、不判视频引擎、不建视频工程**；需要落导演意图时写 `music-plan.json`（视频/Galgame 工程内为 `task/music/music-plan.json`）。纯歌词、纯设计、纯提示词不启动任何模型或音频服务。
-- 跨路线音乐发现：已进入舞蹈/短剧/Galgame 工程但总导演决定做原创音乐或配乐时，`director_opportunities` 的 `cross_domain` 含 `creative.music_direction`，按需加载 `skills/music-director/SKILL.md`；`knowledge browse` 的 `cross_route_libraries` 与 `knowledge search --library music` 可跨路线检索音乐知识。**路线隔离只是默认加载顺序，不是能力隔离，也不改变当前工程主业务路线。**
+- 跨路线音乐发现：单输入创作升级入口先按作品目标评估音乐需求，说明是已有音乐、仅需 ACE 配乐提示词/设计，还是待授权生成；已进入舞蹈/短剧/Galgame 工程但总导演决定做原创音乐或配乐时，`director_opportunities` 的 `cross_domain` 含 `creative.music_direction`，按需加载 `skills/music-director/SKILL.md`；`knowledge browse` 的 `cross_route_libraries` 与 `knowledge search --library music` 可跨路线检索音乐知识。**路线隔离只是默认加载顺序，不是能力隔离，也不改变当前工程主业务路线。**
 - 只有完整小说/剧本原文才触发 novel-to-assets；只有参考视频才触发 video-reverse。故事层不列 Scene/Shot/Job 或写 H3。已有完整小说/剧本、用户只要求把现成角色图库标记并选角提取时，按 drama → novel-to-assets 的 P0 处理；图库本身不是故事，不能代替 story-developer。
 - 视频工程按现有项目入口登记 mode 与交付范围 design_only/prompts/build/generate；已有工程先 inspect，不重建或切换引擎。纯设计、提示词、反推报告、图片、Galgame 纯文本不判定视频执行引擎、不探测、不安装。
 - 真正视频执行前确定 ComfyUI 或 Tela，并保持工程引擎锁。按实际引擎、模型与 Job 需求决策，不凭自然语言直接推断某个节点、模板或模型。不因权重缺失自动切引擎。模型路线和 LoRA、采样在锁定引擎内按现有 DICI 处理；试跑和真实验收分开。
