@@ -137,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 8624,
-      "sha256": "7c5a21d31e41d398c78d87f9578b6991c7eedad0c40bba6778c697320f8f22cb"
+      "bytes": 8805,
+      "sha256": "d052a942f539b88bc45436088e540408f680325549bb3481290ec0a7a148542a"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -167,13 +167,13 @@
     },
     {
       "path": "USER_INPUT_GUIDE.md",
-      "bytes": 35032,
-      "sha256": "d64a2a694cc5214dd5722b1d2a52b13b4444a23f4762850e22cc8da984528cf9"
+      "bytes": 35122,
+      "sha256": "34ee04d6aaa21f86db0a177636dde4093cb505ca5f7340f26ccbf05053d138c2"
     },
     {
       "path": "USER_PROMPT_TEMPLATES.md",
-      "bytes": 24109,
-      "sha256": "dba51cf9e5815f468e00f500f8bda5ae46848045524b44df587a537a1c817076"
+      "bytes": 24181,
+      "sha256": "d3a67d5c1540a9b607a8e52eb705c7048feffced147ba1b4cae81e30795089de"
     },
     {
       "path": "VERSION.json",
@@ -997,8 +997,8 @@
     },
     {
       "path": "references/creative-collaboration-modes.md",
-      "bytes": 13950,
-      "sha256": "ec38d50c1246c9df84cd24ef036fcbca4c2d05eca0f0cefe665ec29ddc935591"
+      "bytes": 14290,
+      "sha256": "524b439d2ca1f33cda33f4fa50320d7051b3e5eade3da909369338e52e45ae01"
     },
     {
       "path": "references/creative-decisions.md",
@@ -1007,8 +1007,8 @@
     },
     {
       "path": "references/creator-interview-protocol.md",
-      "bytes": 18364,
-      "sha256": "83f8aeb99d8b7169d71e8aa99f12b609fa5c938e430ca9dea67be9a8da629690"
+      "bytes": 24888,
+      "sha256": "0861b22373d86f668755a8e50b733bc8d2c6c6f3f27eef865b73fb817fa9b238"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -1197,8 +1197,8 @@
     },
     {
       "path": "references/narrative/story-regression-cases.md",
-      "bytes": 9517,
-      "sha256": "5802352077dec013b62abe3198347a448c1705b9cead43142bf7f215d0ab50ee"
+      "bytes": 9682,
+      "sha256": "431de6b1384b979d81ea857fefa243d10fda3b2c9d559353ad237245b814d6e3"
     },
     {
       "path": "references/narrative/visual-novel-writing.md",
@@ -1687,8 +1687,8 @@
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
-      "bytes": 42047,
-      "sha256": "b7873be399aac08afa84da2d5386fbe0c2576a07a3ceedf4397055b4955b84da"
+      "bytes": 42077,
+      "sha256": "c47ce5a5e47d01f33f7572c1ce5f8095d7aa9a3866340a8b95811e9e73e3df4d"
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
@@ -1862,8 +1862,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 10286,
-      "sha256": "94e357dfe943bc5b336e79f66156232089ebba660b97a64c80a87f15920a7176"
+      "bytes": 10765,
+      "sha256": "33fe6cfeea84caf6de5699914fbcd3331c1f343b75a72d0a3dd224bf6e3cfc4c"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1872,8 +1872,8 @@
     },
     {
       "path": "skills/intent-router/references/routing-and-interaction.md",
-      "bytes": 19774,
-      "sha256": "d5002e2c0be72f2ff090313ebeff4529909cb0c3ea34990031b41a6e0983e5dd"
+      "bytes": 19820,
+      "sha256": "c739676ca721dd4bc0d111d4de6d458c2bc97e1abcbe65559832941a30c0d7c8"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -2037,8 +2037,8 @@
     },
     {
       "path": "skills/story-developer/references/intake-and-decisions.md",
-      "bytes": 5992,
-      "sha256": "c656554abae3ee0f1b24448ba2461cdfb9c330111dea328a99ca0f42d1f366e4"
+      "bytes": 6082,
+      "sha256": "39f1fa51f6634b39f318cd3b545c5c394b948622757d485b57e1fcef55ebaf8c"
     },
     {
       "path": "skills/story-developer/references/package-and-boundaries.md",
@@ -2047,8 +2047,8 @@
     },
     {
       "path": "skills/story-developer/references/story-workflow.md",
-      "bytes": 8241,
-      "sha256": "e510afa2e7af3cb7176d52e9bf3165dc7490f2addafd1a89f569f9a2a4f70ed8"
+      "bytes": 8346,
+      "sha256": "0b86529fe84dc3173f67d7e596a7bb0d1843bb77a2e7b2f7662e84536540e39c"
     },
     {
       "path": "skills/storyboard-lineart/SKILL.md",
@@ -2822,8 +2822,8 @@
     },
     {
       "path": "tools/director_intent.py",
-      "bytes": 46149,
-      "sha256": "a66ccf4c8a5afc16415da542a563de319473ca9af7c89b4ed81fb952b181c341"
+      "bytes": 46838,
+      "sha256": "85c7ff378c4a24a7e7e84ae71cb7db18e62925fe63a1dad59be3c0ed74ae4bb3"
     },
     {
       "path": "tools/director_map.py",

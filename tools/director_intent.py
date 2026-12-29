@@ -154,7 +154,7 @@ def _validate_reference_inputs(rows, where: str) -> None:
 
 def creative_brief(root, route):
     """Give the active director decisions to make, never fabricate a treatment."""
-    brief = {"instruction": "先辨认用户锁定项、允许发挥处和未决项。按实看/实听依据选择有收益的能力组合，说明改变了什么、代价及优先级，写回母稿。完整指定只核冲突。"}
+    brief = {"instruction": "进入正式设计前先做 Creative Grilling（规则见 references/creator-interview-protocol.md §2A）：先核对实际素材与用户锁定项，区分允许发挥处和未决项；自我推敲意图、素材剩余价值、更有表现力的方向、素材融合、反向风险（为何可能失败）、观众体验与制作可行性，比较有实质差异的方向后选择收益最高者，并可依实看/实听依据选择能力组合，说明改变了什么、代价及优先级。先自决，只把无法自决的重大选择交用户并附推荐（同轮默认 ≤3 题），用户可全按推荐通过。结论写回现有母稿：用户原话留 creative_context.user_requirements，创意决定写 director_intent，放弃方向与重大取舍一句记入 task/common/decisions.jsonl，不新建文件。推敲成熟后再进入正式设计；完整指定只核冲突。"}
     try:
         path = Path(root) / "task/creative_context.json"
         ctx = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}

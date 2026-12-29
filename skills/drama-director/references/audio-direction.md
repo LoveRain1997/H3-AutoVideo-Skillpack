@@ -223,7 +223,7 @@ with controlled anger.
 
 - 上游 `story-developer` 写人物“怎么说话”，可以提出声线 casting 方向，但标为 `creative_proposal`；
 - 下游 `drama-director` 才把它落成正式 `voice_profiles`；
-- 不要求用户填写 pitch/timbre 参数表；AI 先提案，只在参考音频归属不清、多个方向会显著改变作品、或伪装/变声逻辑不明时问一个关键问题。
+- 不要求用户填写 pitch/timbre 参数表；AI 先提案，只在参考音频归属不清、多个方向会显著改变作品、或伪装/变声逻辑不明时按当前前沿问关键问题（默认 ≤3 题）。
 
 ### 1.5 系列声线族：扩展系列上下文，不另建人物系统
 
