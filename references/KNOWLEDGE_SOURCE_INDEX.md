@@ -216,7 +216,7 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 补充来源（2026-12-29）：用户提供的 H3 SEG01-B 0.2MP 暗场验证提示词及后续反馈。§5 保留摄影、实心剪影与空间光源的英文节选。仅暗部效果获认可，后续写实逆光为待验证改写。
 
 **Local file:**
-- `references/film-directing-knowledge/LIGHTING-REVEAL.md` — L2（`L2.lighting_reveal`）：先做实现方式选择，精确剪影反差采用硬切＋关键帧重绘＋分任务＋首帧条件生成＋时间轴卡点；含术语边界、剪影可读性、亮暗变化路径与反模式。
+- `references/film-directing-knowledge/LIGHTING-REVEAL.md` — L2（`L2.lighting_reveal`）：按 §0 区分写实逆光与实心剪影，给出切换时机、首帧衔接与硬切做法；实心剪影可按硬切＋重绘首帧＋分任务＋时间轴卡点实现，另含术语边界、暗场原句、写实逆光候选与待验证边界。
 - `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` — L2（`L2.slow_rhythm_accents`）：慢歌不匀速摆拍；动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、BPM 网格与真实重音边界、音乐层映射、卡点 LoRA 动作阶段词。
 
 **Role:** 判断层，只写进现有 `art-direction` / `dance-composition` / `storyboard` 与 H3 提示词，不新增 Schema、Gate、JSON 或固定灯光模板；明确同一人物/同一服装/同一姿态连续，暗场是照明信息削减，不是换装、脱衣或透明衣料。

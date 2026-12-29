@@ -34,7 +34,7 @@
 
 一镜只允许一套光源逻辑。加窗光就别再加霓虹主光，除非这场戏本身要混合色温。光线要连续：同一场景换镜，光向和光比不能无故翻。
 
-如果视觉状态本身要承担**揭示或隐藏信息**（同一人物在亮场与纯黑剪影间瞬间切换），先按需读 `LIGHTING-REVEAL.md`（`L2.lighting_reveal`）：精确图形化剪影默认走“硬切＋关键帧重绘＋分任务＋首帧条件生成”，不要把亮暗转换塞进一次推理。慢歌动作/剪辑卡点读 `SLOW-SONG-ACCENTS.md`（`L2.slow_rhythm_accents`）。
+需要用明暗隐藏或揭示细节时，按 `LIGHTING-REVEAL.md`（`L2.lighting_reveal`）§0 区分写实逆光、实心剪影与切换时机。慢歌动作和剪辑卡点见 `SLOW-SONG-ACCENTS.md`（`L2.slow_rhythm_accents`）。
 
 ## 3. 视觉分句与切点
 

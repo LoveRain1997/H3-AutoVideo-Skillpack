@@ -922,8 +922,8 @@
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 27467,
-      "sha256": "278f3789916aa72f745681fac4639407ef717277896af99b197bb320726a3eba"
+      "bytes": 27517,
+      "sha256": "411c6785233e2266d8224369a9de903a2a13adab0ad9d48ca2b9136cc972c4fe"
     },
     {
       "path": "references/ace-music.md",
@@ -1057,8 +1057,8 @@
     },
     {
       "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
-      "bytes": 14326,
-      "sha256": "33ea111d8a699dc7ebc49d15b41809c2401dc5c8916cd6fd9d67a5b3dbe1fa6d"
+      "bytes": 14157,
+      "sha256": "37cab3cebeb8882263e7b4265c3cec73824d81034ba37fa5591e1bf7372fc066"
     },
     {
       "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
@@ -1107,13 +1107,13 @@
     },
     {
       "path": "references/film-directing-knowledge/README.md",
-      "bytes": 13486,
-      "sha256": "274fdc71f58fbe290c348a4395ca7a96105e0ff283b41a248e88c71730a74916"
+      "bytes": 13169,
+      "sha256": "81949c15c14f84b84cdf684a0b95b09beee317f370712e584ffd505c43a0ace4"
     },
     {
       "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
-      "bytes": 8670,
-      "sha256": "1a6b6b4b4be7c028c9289b11b1dd6f6f374a190b13ac6c0ccb2fde0028c9a94c"
+      "bytes": 8713,
+      "sha256": "46f25f1c47116b85beafda244a821928f53f9428acababcbe09e10df3d75f87c"
     },
     {
       "path": "references/film-directing-knowledge/VFX-DIRECTING.md",
@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 22689,
-      "sha256": "533133c88775866ca58fe8e03123368c61dcb9853aec826625214dd760941e80"
+      "bytes": 22752,
+      "sha256": "f5df04db2d18c97ad70bcfb52f824894ff513b1233da637c8f2ecc328b306af8"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1817,8 +1817,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 28908,
-      "sha256": "7a2cd882fc30a13c08c3189beb788f2233fdb1347a323a26c7dc1a226c66e12f"
+      "bytes": 28289,
+      "sha256": "77b358dc91c6e5e8933ba764f894febec880b7b42e379bec10499b2cccfe56c0"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
@@ -2067,8 +2067,8 @@
     },
     {
       "path": "skills/video-reverse/references/motion-fidelity.md",
-      "bytes": 13206,
-      "sha256": "93962e53004366fc7fbe750b63bd5e077d43291c9befd9d4b43f9beea8a05a59"
+      "bytes": 12718,
+      "sha256": "e9500a174406327312b896aac207c856694caa9a95e275e0677f444eb8c80d03"
     },
     {
       "path": "skills/video-reverse/references/segmentation-and-prompts.md",
@@ -2077,8 +2077,8 @@
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
-      "bytes": 22689,
-      "sha256": "f89c0322a601c7933658175e2af59ac5ac851b654cda3cdec399d8de34d27afb"
+      "bytes": 23057,
+      "sha256": "fbc12234ba04777c9828d8e577319f5d06000d740eb87b9a69549c12865cd2a3"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",
@@ -2092,8 +2092,8 @@
     },
     {
       "path": "skills/video-reverse/reviews/source-fidelity-review.md",
-      "bytes": 1693,
-      "sha256": "e77bfc3291ed6e835bbcfc2417bdf7eb94973ae0fc70406cf8c09728deb00b9c"
+      "bytes": 1863,
+      "sha256": "7ce818fe5318c6290ade52a9a44f95d5fe39577762a9d11ff6d1f80d613e1b8e"
     },
     {
       "path": "skills/video-reverse/reviews/transfer-quality-review.md",
