@@ -706,6 +706,8 @@ def _layer_model_plan(root, folder, receipt, request):
     model_plan = {
         "captured": False,
         "source": None,
+        "captured_from": None,
+        "session_id": None,
         "file": None,
         "sha256": None,
         "receipt_registered": False,
@@ -738,12 +740,19 @@ def _layer_model_plan(root, folder, receipt, request):
                     model_plan.update(
                         captured=True,
                         source="model-plan.json",
+                        captured_from=(
+                            doc.get("source") if isinstance(doc.get("source"), str) else None
+                        ),
+                        session_id=(
+                            doc.get("session_id") if isinstance(doc.get("session_id"), str) else None
+                        ),
                         file="model-plan.json",
                         sha256=actual,
                         receipt_registered=registered_ok,
                         fields=picked,
                         note=(
-                            "model-plan.json 是从 ACE run 日志的 Plan 行（模型内部计划）捕获，"
+                            "model-plan.json 是从 ACE run 输出捕获的模型内部计划"
+                            "（0.4+ `run --json` 结果 plan 字段、旧版日志 Plan 行或会话 events.jsonl 回退），"
                             "哈希已登记在候选回执。"
                             if registered_ok else
                             "model-plan.json 存在于候选目录但未在回执登记哈希（可能为人工补充证据）。"

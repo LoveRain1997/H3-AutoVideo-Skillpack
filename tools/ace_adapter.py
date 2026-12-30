@@ -106,18 +106,139 @@ _INTEGRATION = {
 }
 
 
+def settings_files(base):
+    """ACE settings files in precedence order.
+
+    The CLI saves its settings under ``$XDG_CONFIG_HOME/acemusic/settings.json``
+    (``~/.config/acemusic/settings.json`` by default). The base-local config
+    folder is also checked so installs that keep XDG_CONFIG_HOME beside the
+    program remain discoverable.
+    """
+    base = Path(base)
+    candidates = []
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg:
+        candidates.append(Path(xdg) / "acemusic" / "settings.json")
+    candidates.append(Path.home() / ".config" / "acemusic" / "settings.json")
+    candidates.append(base / "config" / "acemusic" / "settings.json")
+    seen, unique = set(), []
+    for path in candidates:
+        key = str(path)
+        if key not in seen:
+            seen.add(key)
+            unique.append(path)
+    return unique
+
+
+def saved_settings(base):
+    """Merge readable ACE settings; earlier files win for each key."""
+    merged = {}
+    for path in settings_files(base):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            continue
+        if isinstance(data, dict):
+            for key, value in data.items():
+                if key not in merged and value is not None:
+                    merged[key] = value
+    return merged
+
+
 def _models_dir(base):
     """Resolve the ACE models directory without starting any service."""
     base = Path(base)
-    settings = base / "config" / "acemusic" / "settings.json"
-    try:
-        data = json.loads(settings.read_text(encoding="utf-8"))
-        configured = (data or {}).get("models")
-        if configured:
-            return Path(configured)
-    except (OSError, ValueError, TypeError):
-        pass
+    configured = saved_settings(base).get("models")
+    if isinstance(configured, str) and configured:
+        path = Path(configured)
+        return path if path.is_absolute() else base / path
     return base / "models"
+
+
+def audio_dirs(base):
+    """Candidate ACE song-library roots, most authoritative first.
+
+    Settings ``audio`` wins; the CLI defaults to ``outputs`` under its data root.
+    Older/base-local layouts stay as fallbacks so sessions remain discoverable
+    across install styles.
+    """
+    base = Path(base)
+    roots = []
+    configured = saved_settings(base).get("audio")
+    if isinstance(configured, str) and configured:
+        path = Path(configured)
+        roots.append(path if path.is_absolute() else base / path)
+    roots.append(base / "outputs")
+    xdg_data = os.environ.get("XDG_DATA_HOME")
+    if xdg_data:
+        roots.append(Path(xdg_data) / "acemusic" / "outputs")
+    roots.append(Path.home() / ".local" / "share" / "acemusic" / "outputs")
+    roots.append(base / "data" / "acemusic" / "outputs")
+    seen, unique = set(), []
+    for path in roots:
+        key = str(path)
+        if key not in seen:
+            seen.add(key)
+            unique.append(path)
+    return unique
+
+
+def language_model_dir(models):
+    """Locate the installed ACE language-model folder (the precision suffix varies by GPU)."""
+    models = Path(models)
+    if not models.is_dir():
+        return None
+    dirs = sorted(
+        p for p in models.iterdir()
+        if p.is_dir() and (p.name == "lm" or p.name.startswith("lm-"))
+    )
+    for directory in dirs:
+        if (directory / "model.safetensors").is_file() and (
+            directory / "loop" / "weights.safetensors"
+        ).is_file():
+            return directory
+    return dirs[0] if dirs else None
+
+
+def install_files(base):
+    """Existing core install files (binary + weights) used for fingerprints."""
+    base = Path(base)
+    models = _models_dir(base)
+    files = []
+    exe = executable(base)
+    if exe.is_file():
+        files.append(exe)
+    for name in ("dit", "decoder"):
+        path = models / name / "weights.safetensors"
+        if path.is_file():
+            files.append(path)
+    lm = language_model_dir(models)
+    if lm is not None:
+        for rel in ("model.safetensors", "loop/weights.safetensors"):
+            path = lm / rel
+            if path.is_file():
+                files.append(path)
+    return files
+
+
+def missing_files(base):
+    """Missing required ACE install entries; checked cross-platform and for any LM precision."""
+    base = Path(base)
+    models = _models_dir(base)
+    missing = []
+    if not executable(base).is_file():
+        missing.append("bin/" + ("acemusic.exe" if os.name == "nt" else "acemusic"))
+    for name in ("dit", "decoder"):
+        if not (models / name / "weights.safetensors").is_file():
+            missing.append(f"models/{name}/weights.safetensors")
+    lm = language_model_dir(models)
+    if lm is None:
+        missing.append("models/lm-*/model.safetensors")
+    else:
+        for rel in ("model.safetensors", "loop/weights.safetensors"):
+            if not (lm / rel).is_file():
+                missing.append(f"models/{lm.name}/{rel}")
+    return missing
 
 
 

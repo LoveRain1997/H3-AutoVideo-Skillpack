@@ -45,7 +45,7 @@
 - 歌词写了 50 行 → 转写/听写核对每行是否唱出、顺序是否正确、有无遗漏或重复。
 - 生成时长/响度/真峰值 → 以文件实测为准；ACE 输出通常 48 kHz 立体声、约 −16 LUFS（见 `references/ace-music.md`）。
 - 自动 BPM/音高分析可能有误差：记录分析方法、`bpm_candidates`、`tested_half_double` 与可信度说明，不把估算值当绝对事实。实测中同一材料可能同时出现 90 与 181 这类倍速/半速候选；偏差超容差时先确认估算语义，再判断是否返修。
-- 生成后 Skill 从 ACE 运行日志捕获 `Plan: {...}` 写 `model-plan.json` 并登记到回执；`receipt_registered: false` 只能当目录中有未登记文件，不能作为正式模型计划证据。旧候选没有捕获时保持 `captured: false`。
+- 生成后 Skill 从 ACE `run` 输出捕获模型内部计划写 `model-plan.json` 并登记到回执（优先 `run --json` 结果的 `plan` 字段，旧版日志 `Plan: {...}` 行或会话 `events.jsonl` 作为回退，来源记在 `captured_from`）；`receipt_registered: false` 只能当目录中有未登记文件，不能作为正式模型计划证据。旧候选没有捕获时保持 `captured: false`。
 - `score_output` 与输入乐谱同时存在时核对 `matches_input_score` 与 `provenance`：字节一致说明它只是输入乐谱的副本，不是模型生成的乐谱；字节不同也仍不能证明音频遵循该乐谱。
 - 验证 Score 是否真的影响音频时，不能用输入 Score 或模型内部 Plan 代替音频证据：对有输入 Score 的 ACE 曲库歌曲执行 `audio score` 可能仍返回输入乐谱副本；应对实际候选音频做独立的音频转写（如已安装的 SheetSage2 本地转写），再与原始动机音高序列对照，并把结果只记作 `CONTROL_OBSERVED`（单次/单条件），不升格为稳定精确控制。没有试听时，转写匹配只说明音高序列，不代表音色、节奏感、演唱或艺术质量已验收。
 - Cover 验证要同时看：音频转写是否保留参考旋律/和声走向、模型计划与实测是否兑现曲风/调性/速度变化、歌词输入是否确实替换；歌词实际发音/漏词与听感必须在试听后确认，输入已换词不能写成“已唱出新词”。

@@ -32,7 +32,11 @@ class Runtime(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix="资源-")
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
-        env = patch.dict(os.environ, {"H3AV_HOME": str(self.home)})
+        env = patch.dict(os.environ, {
+            "H3AV_HOME": str(self.home),
+            "XDG_CONFIG_HOME": str(self.home / "xdg-config"),
+            "XDG_DATA_HOME": str(self.home / "xdg-data"),
+        })
         env.start()
         self.addCleanup(env.stop)
         for key in ("H3AV_RESOURCE_POLICY", "H3AV_GPU_WAIT_S", "H3AV_GPU_DEVICE",
@@ -100,6 +104,33 @@ class Runtime(unittest.TestCase):
         self.assertEqual(tight_report["backends"]["ace"]["dimensions"]["gpu_resource"], "AVAILABLE")
         self.assertEqual(tight_report["gpu_task_fit"]["status"], "UNKNOWN")
         self.assertIsNone(tight_report["backends"]["ace"].get("task_fit"))
+
+    def test_c01b_doctor_accepts_posix_binary_and_lm_precision(self):
+        ace_root = self.home / "ace-portable"
+        for rel in (
+            "bin/acemusic",
+            "models/lm-int4/model.safetensors",
+            "models/lm-int4/loop/weights.safetensors",
+            "models/dit/weights.safetensors",
+            "models/decoder/weights.safetensors",
+        ):
+            path = ace_root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture")
+        (self.home / "audio-paths.json").write_text(
+            json.dumps({"audio_root": str(self.home / "audio-root"), "ace_root": str(ace_root)}),
+            encoding="utf-8")
+        stopped = b'{"running": false, "host": "http://127.0.0.1:23765"}'
+        report = {"status": "AVAILABLE", "devices": [
+            {"index": "0", "name": "mock", "driver": "1", "total_mb": 16000, "free_mb": 12000}], "error": None}
+        with patch.object(rr, "probe_gpu", return_value=report), \
+                patch.object(subprocess, "check_output", return_value=stopped):
+            result = ap.doctor()
+        row = result["backends"]["ace"]
+        self.assertEqual(row["missing"], [])
+        self.assertEqual(row["dimensions"]["files"], "PRESENT")
+        self.assertEqual(row["dimensions"]["cli"], "AVAILABLE")
+        self.assertEqual(row["dimensions"]["service"], "STOPPED")
 
     # C02: ACE stopped is recognized via `ps --json`; probe failure is UNKNOWN, never STOPPED.
     def test_c02_ace_service_status(self):

@@ -104,11 +104,14 @@ def doctor(deep=False):
     report = {}
     for name, (_, files) in LAYOUT.items():
         root = found.get(name)
-        missing = [
-            f
-            for f in files
-            if not root or not (root / f).is_file() or not (root / f).stat().st_size
-        ]
+        if name == "ace" and root:
+            missing = ace_adapter.missing_files(root)
+        else:
+            missing = [
+                f
+                for f in files
+                if not root or not (root / f).is_file() or not (root / f).stat().st_size
+            ]
         config_state = "CONFIGURED" if root else "NOT_CONFIGURED"
         files_state = "PRESENT" if not missing else "MISSING"
         service = {"status": "NOT_APPLICABLE", "evidence": "无独立服务"}
@@ -1287,11 +1290,14 @@ def prepare(root, args, plan=None):
         if backend == "moss":
             request["weights"] = str(paths["effects"])
         inputs = {}
-    files = [
-        paths[k] / f
-        for k in ([backend, "effects"] if backend == "moss" else [backend])
-        for f in LAYOUT[k][1]
-    ]
+    if backend == "ace":
+        files = ace_adapter.install_files(paths[backend])
+    else:
+        files = [
+            paths[k] / f
+            for k in ([backend, "effects"] if backend == "moss" else [backend])
+            for f in LAYOUT[k][1]
+        ]
     version = digest([(str(f), f.stat().st_size, f.stat().st_mtime_ns) for f in files])
     key = digest([backend, version, inputs, request])
     folder = local(root, "audio/candidates/" + key)
@@ -1567,14 +1573,43 @@ def worker(backend, root, jobs):
         publish(job, lambda out, request=req: generate(out, request))
 
 
-def _capture_ace_model_plan(stage, log, base):
-    """Capture the model's internal plan from the finished ACE session (best effort).
+def _json_objects(text):
+    """Yield the JSON objects embedded in a mixed log, in order."""
+    decoder = json.JSONDecoder()
+    index = 0
+    while True:
+        start = text.find("{", index)
+        if start < 0:
+            return
+        try:
+            value, end = decoder.raw_decode(text, start)
+        except ValueError:
+            index = start + 1
+            continue
+        if isinstance(value, dict):
+            yield value
+        index = end
 
-    `acemusic run --json` prints the session directory; that session's events.jsonl
-    contains the `metadata` event with the plan fields the model actually rewrote
-    (e.g. bpm 103). This is model-side evidence, distinct from the submitted
-    ace-plan.txt. If the log/session cannot be read, no file is written and music
-    review keeps model_plan.captured=false instead of faking one.
+
+def _ace_plan_fields(metadata):
+    """Pick known ACE plan fields from a model plan object (None if empty)."""
+    if not isinstance(metadata, dict):
+        return None
+    fields = {key: metadata[key] for key in ace_adapter.PLAN_FIELDS if key in metadata}
+    return fields or None
+
+
+def _capture_ace_model_plan(stage, log, base):
+    """Capture the model's internal plan from the finished ACE run (best effort).
+
+    Output contracts differ across ACE CLI releases:
+      0.4+  `run --json` returns one JSON result whose `plan` object is the plan
+            the model rewrote (id, audio path, score path and seed alongside);
+      older `Plan: {...}` log line;
+      session `events.jsonl` `metadata` event under the song library's
+            `versions/<id>/` folder as the last fallback.
+    If none can be read, model-plan.json is not written and music review keeps
+    model_plan.captured=false instead of faking one.
     """
     name = getattr(log, "name", None)
     if not name:
@@ -1583,71 +1618,82 @@ def _capture_ace_model_plan(stage, log, base):
         text = Path(name).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
-    metadata = None
+    fields = None
     session_id = None
+    session_raw = None
     source = None
-    # Current ACE CLI prints the model's rewritten plan as a `Plan: {...}` line
-    # before the final pretty-printed run receipt.
-    for line in reversed(text.splitlines()):
-        match = re.match(r"^\s*Plan:\s*(\{.*\})\s*$", line)
-        if match:
+    # 0.4+ official JSON result contract: {"id": ..., "plan": {...}, ...}
+    for obj in _json_objects(text):
+        candidate = _ace_plan_fields(obj.get("plan"))
+        if candidate:
+            fields = candidate
+            if isinstance(obj.get("id"), str) and obj["id"].strip():
+                session_id = obj["id"].strip()
+            source = "ACE run --json result plan field (model internal plan)"
+        for key in ("session", "session_dir", "session_id"):
+            value = obj.get(key)
+            if isinstance(value, str) and value.strip():
+                session_raw = value.strip()
+                if session_id is None:
+                    session_id = session_raw
+        if session_id is None:
+            value = obj.get("id")
+            if isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{8,64}", value.strip()):
+                session_id = value.strip()
+    # Older CLI printed the rewritten plan as a `Plan: {...}` line.
+    if fields is None:
+        for line in reversed(text.splitlines()):
+            match = re.match(r"^\s*Plan:\s*(\{.*\})\s*$", line)
+            if not match:
+                continue
             try:
                 parsed = json.loads(match.group(1))
             except ValueError:
                 parsed = None
-            if isinstance(parsed, dict) and any(
-                key in parsed for key in ace_adapter.PLAN_FIELDS
-            ):
-                metadata = parsed
+            candidate = _ace_plan_fields(parsed)
+            if candidate:
+                fields = candidate
                 source = "ACE run log Plan line (model internal plan)"
                 break
-    ids = re.findall(r'"id"\s*:\s*"([0-9a-f]{32})"', text)
-    if ids:
-        session_id = ids[-1]
-    if metadata is None:
-        session_raw = None
-        for line in reversed(text.splitlines()):
-            candidate = line.strip()
-            if not candidate.startswith("{"):
+    if session_id is None:
+        ids = re.findall(r'"id"\s*:\s*"([0-9a-f]{32})"', text)
+        if ids:
+            session_id = ids[-1]
+    if fields is None:
+        session_dirs = []
+        if session_raw:
+            session_dirs.append(Path(session_raw))
+            for library in ace_adapter.audio_dirs(base):
+                session_dirs.append(library / "versions" / Path(session_raw).name)
+        if session_id and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session_id):
+            for library in ace_adapter.audio_dirs(base):
+                session_dirs.append(library / "versions" / session_id)
+        seen = set()
+        for session_dir in session_dirs:
+            marker = str(session_dir)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            events = session_dir / "events.jsonl"
+            if not events.is_file():
                 continue
             try:
-                payload = json.loads(candidate)
-            except ValueError:
+                lines = events.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
                 continue
-            if isinstance(payload, dict):
-                for key in ("session", "session_dir", "session_id"):
-                    value = payload.get(key)
-                    if isinstance(value, str) and value.strip():
-                        session_raw = value.strip()
-                        break
-            if session_raw:
-                break
-        if session_raw:
-            paths = [Path(session_raw)]
-            if not Path(session_raw).is_absolute():
-                paths.append(Path(base) / "data/acemusic/outputs/versions" / Path(session_raw).name)
-                paths.append(Path(base) / "data/acemusic/outputs/versions" / session_raw)
-            session_dir = next((p for p in paths if (p / "events.jsonl").is_file()), None)
-            if session_dir is not None:
+            for line in lines:
                 try:
-                    lines = (session_dir / "events.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
-                except OSError:
-                    lines = []
-                for line in lines:
-                    try:
-                        event = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(event, dict) and event.get("event") == "metadata":
-                        meta = event.get("metadata")
-                        if isinstance(meta, dict):
-                            metadata = meta
-                if metadata is not None:
-                    session_id = session_id or session_dir.name
-                    source = "ACE session events.jsonl metadata event"
-    if not isinstance(metadata, dict):
-        return False
-    fields = {k: metadata[k] for k in ace_adapter.PLAN_FIELDS if k in metadata}
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict) and event.get("event") == "metadata":
+                    candidate = _ace_plan_fields(event.get("metadata"))
+                    if candidate:
+                        fields = candidate
+            if fields is not None:
+                session_id = session_id or session_dir.name
+                source = "ACE session events.jsonl metadata event"
+                break
     if not fields:
         return False
     assets.write_json_atomic(
@@ -1691,7 +1737,7 @@ def launch(jobs, log, device=None):
         def generate(out):
             stage = Path(out).parent
             command = [
-                str(base / "bin/acemusic.exe"),
+                str(ace_adapter.executable(base)),
                 "run",
                 "--json",
                 "--duration",
@@ -1855,19 +1901,20 @@ def retake(root, args):
         "seed": int(seed) if seed is not None else None,
     }
     version = digest(
-        [(str(base / f), (base / f).stat().st_size, (base / f).stat().st_mtime_ns)
-         for f in LAYOUT["ace"][1]]
+        [(str(f), f.stat().st_size, f.stat().st_mtime_ns)
+         for f in ace_adapter.install_files(base)]
     )
     key = digest(["ace-retake", version, request, parent])
     folder = local(root, "audio/candidates/" + key)
     output = str(folder / "original.flac")
-    exe = base / "bin/acemusic.exe"
+    exe = ace_adapter.executable(base)
     semantics = {
         "keeps": "ACE 曲库歌曲 --at 秒之前的前缀",
         "regenerates": "--at 之后的部分（可用新 seed）",
         "not_supported": "任意局部区间替换或中段编辑；安装源码 Timeline.fork 只保留前缀 latent，"
-                         "切点之后仅留最多 256 帧原 PCM 作声学重叠，再重生成后续",
-        "resolution": "安装源码按 25 帧/秒定位切点（0.04 s/帧，需偶数帧）；CLI 秒数是否取整未实测",
+                         "切点之后仅留最多 256 帧原 PCM 作声学重叠，再重生成后续"
+                         "（0.4.x 起 CLI 另有 replace 子命令可处理指定区间，当前适配层未封装）",
+        "resolution": "安装版把 --at 向下取整到内部 token 边界（0.3.x 源码按 25 帧/秒偶数帧，0.4.x 文档为 80 ms 音乐 token）；实际切点以本次输出/回执为准",
         "verification": "UNVERIFIED",
     }
     if not getattr(args, "execute", False):
@@ -1979,7 +2026,7 @@ def song_score(root, args):
     key = digest(["ace-song-score", fmt, song])
     folder = local(root, "audio/scores/" + key)
     output = str(folder / f"score.{fmt}")
-    exe = base / "bin/acemusic.exe"
+    exe = ace_adapter.executable(base)
     command = _song_score_command(exe, song, fmt, output)
     if not getattr(args, "execute", False):
         return {

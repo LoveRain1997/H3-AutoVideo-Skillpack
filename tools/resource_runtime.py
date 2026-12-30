@@ -424,7 +424,8 @@ def ace_session(job, *, keep=None):
                        release_action="none_external_env", end_status="external")
         yield
         return
-    exe = str(Path(job["base"]) / "bin/acemusic.exe")
+    import ace_adapter
+    exe = str(ace_adapter.executable(Path(job["base"])))
     keep_service = (os.environ.get("H3AV_KEEP_ACE_SERVICE") == "1") if keep is None else bool(keep)
     service["release_policy"] = "keep" if keep_service else "stop_if_started"
     try:

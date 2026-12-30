@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -47,6 +48,14 @@ Options:
         tmp = tempfile.TemporaryDirectory(prefix="ace-plan-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
+        # Keep discovery hermetic: host XDG config/data must not point fixtures at a real install.
+        from unittest.mock import patch
+        env = patch.dict(os.environ, {
+            "XDG_CONFIG_HOME": str(self.root / "xdg-config"),
+            "XDG_DATA_HOME": str(self.root / "xdg-data"),
+        })
+        env.start()
+        self.addCleanup(env.stop)
         self.paths = {}
         for key, (_, files) in ap.LAYOUT.items():
             base = self.root / key
@@ -827,6 +836,96 @@ class AcePlanProvenanceAndDeviceControl(_AceFixture):
         (folder / "model-plan.json").write_text('{"fields":{"bpm":99}}', encoding="utf-8")
         with self.assertRaises(ValueError):
             ap.cached(job)
+
+    def test_e_model_plan_capture_from_run_json_plan_field(self):
+        stage = self.root / "capture-json"
+        stage.mkdir()
+        log = self.root / "ace-run-043.log"
+        song_id = "0123456789abcdef0123456789abcdef"
+        result = {
+            "id": song_id,
+            "title": "Morning light",
+            "seconds": 30.0,
+            "file": str(self.root / "out.flac"),
+            "format": "flac",
+            "plan": {
+                "bpm": 112,
+                "keyscale": "A minor",
+                "timesignature": "4",
+                "duration": 30,
+                "caption": "late-2000s dance-pop",
+            },
+            "seed": 7,
+        }
+        log.write_text(
+            "warming up\nplan: 112 bpm, A minor, 4, 30.0 s\nrendering\n"
+            + json.dumps(result, ensure_ascii=False)
+            + "\n",
+            encoding="utf-8",
+        )
+        with log.open("r", encoding="utf-8") as handle:
+            self.assertTrue(ap._capture_ace_model_plan(stage, handle, self.paths["ace"]))
+        captured = json.loads((stage / "model-plan.json").read_text(encoding="utf-8"))
+        self.assertEqual(captured["fields"]["bpm"], 112)
+        self.assertEqual(captured["fields"]["keyscale"], "A minor")
+        self.assertEqual(captured["fields"]["caption"], "late-2000s dance-pop")
+        self.assertEqual(captured["session_id"], song_id)
+        self.assertIn("run --json", captured["source"])
+
+    def test_e_model_plan_capture_session_fallback_uses_settings_audio(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        stage = self.root / "capture-events"
+        stage.mkdir()
+        song_id = "fedcba9876543210fedcba9876543210"
+        library = self.root / "ace-library"
+        events = library / "versions" / song_id / "events.jsonl"
+        events.parent.mkdir(parents=True)
+        events.write_text(
+            json.dumps({"event": "metadata", "metadata": {
+                "bpm": 98, "keyscale": "C major", "timesignature": 4,
+            }}) + "\n",
+            encoding="utf-8",
+        )
+        xdg = self.root / "xdg-config"
+        (xdg / "acemusic").mkdir(parents=True)
+        (xdg / "acemusic" / "settings.json").write_text(
+            json.dumps({"audio": str(library)}), encoding="utf-8"
+        )
+        log = self.root / "ace-run-noplan.log"
+        log.write_text(
+            "plan: 98 bpm, C major, 4, 30.0 s\n"
+            + json.dumps({"id": song_id, "file": str(self.root / "out.flac"), "seed": 7})
+            + "\n",
+            encoding="utf-8",
+        )
+        with patch.dict("os.environ", {"XDG_CONFIG_HOME": str(xdg)}):
+            self.assertIn(library, ace_adapter.audio_dirs(self.paths["ace"]))
+            with log.open("r", encoding="utf-8") as handle:
+                self.assertTrue(ap._capture_ace_model_plan(stage, handle, self.paths["ace"]))
+        captured = json.loads((stage / "model-plan.json").read_text(encoding="utf-8"))
+        self.assertEqual(captured["fields"]["bpm"], 98)
+        self.assertEqual(captured["session_id"], song_id)
+        self.assertIn("events.jsonl", captured["source"])
+
+    def test_e_portable_install_discovery_accepts_posix_binary_and_lm_precision(self):
+        import ace_adapter
+
+        base = self.root / "ace-portable"
+        for rel in (
+            "bin/acemusic",
+            "models/lm-int4/model.safetensors",
+            "models/lm-int4/loop/weights.safetensors",
+            "models/dit/weights.safetensors",
+            "models/decoder/weights.safetensors",
+        ):
+            path = base / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture")
+        self.assertEqual(ace_adapter.executable(base).name, "acemusic")
+        self.assertEqual(ace_adapter.missing_files(base), [])
+        self.assertEqual(len(ace_adapter.install_files(base)), 5)
 
     def test_e_score_output_provenance(self):
         import ace_adapter
