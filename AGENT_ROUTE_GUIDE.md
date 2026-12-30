@@ -1,12 +1,12 @@
 # 任务路线与交付边界
 
-用交付物选路线。表中每个业务入口指向对应的 Skill 主文件。专业模块提供知识，执行工具消费已有决定。当前工程按 `task next P --json --brief` 返回的阶段与来源推进。图片权限遵循 [根入口](SKILL.md#定位与权限)。
+用交付物选路线。表中每个业务入口指向对应的 Skill 主文件。专业模块提供知识，执行工具消费已有决定。当前工程按 `task next P --json --brief` 返回的阶段与来源推进。图片权限遵循 [根入口](SKILL.md#定位与权限)。自然语言先按 [用户意图 → 导演意图](references/user-intent-to-director.md) 转译为创作问题与七层需求，再选路线与能力；普通创作细节由 AI 自决，反问边界见 [创作访谈协议](references/creator-interview-protocol.md#2a-creative-grilling-创意推敲)。
 
 ## 业务选择
 
 | 要求 | 主责与终点 |
 |---|---|
-| 自然语言创意、文案、素材、已有 H3 提示词或完整方案（无论是否已有工程） | 先走 [intent-router 单输入创作升级入口](skills/intent-router/SKILL.md#单输入创作升级入口)：识别输入成熟度与主路线，给出创作命题与结构、隐含的音乐/资产/分镜需求、H3 模式建议和待授权项；默认停在提案或提示词稿，不建工程、不启动引擎，不强制所有输入走故事开发；确认范围后再交对应导演。 |
+| 自然语言创意、文案、素材、已有 H3 提示词或完整方案（无论是否已有工程） | 先走 [intent-router 单输入创作升级入口](skills/intent-router/SKILL.md#单输入创作升级入口)：识别输入成熟度与主路线，给出创作命题与结构、隐含的音乐/资产/分镜需求、H3 模式建议和待授权项；方向明确且已授权时直接进入对应导演设计（用户只要求提案或提示词时默认停在提案或提示词稿），不建无授权工程、不启动引擎，不强制所有输入走故事开发；真实提交生成按 `USER_INPUT_GUIDE.md` §8 确认门执行。 |
 | 一句话故事创意、叙事角色概念、世界观，或只交小说改编剧本 | story-developer。已有文本直接进入改编。交付故事包或剧本即停；用户还要视频时把已定事件交业务导演。 |
 | 舞蹈、歌曲 MV | dance-director。按目标音乐重组参考与原创舞句走 [fusion](core/quality/mv-directing.md#1a-先定谁的时间轴再做素材驱动的创意强化)，优先于泛称翻拍。按整曲事件和人物魅力联动编舞、摄影与剪辑，创作源是 `task/dance-composition.json`。有真实音乐时查 music-analysis 实测证据，按动作需要查 dance-choreography 与动作库。 |
 | 短剧视频 | drama-director。以原文事实、忠实度与节奏意图统筹改编、表演、机位和声音，维护 `task/drama/drama-plan.json`。已批准剧本按既定剧情拍摄。 |
@@ -29,7 +29,7 @@
 | 执行范围 | 真实生图预演 | 引擎调用 |
 |---|---|---|
 | `design_only` / `prompts` | 不强制 | 不启动引擎；用户明确请求图片预览时按授权范围执行图片流程，需已有当前 `project.json`，不得把图片授权升格为视频生成授权 |
-| `build` | 仅交付 build 时不强制；工程声明 `delivery_scope=generate` 时，短剧与舞蹈/MV 在 build 合同阶段即检查预演回执 | 构建脚本不自动启动引擎 |
+| `build` | 默认不生成、不要求预演回执；仅存在显式 `lineart_keyframes` / `keyframe_shots` / `action_previsualization.required` 等声明时按声明检查对应预演资产与绑定 | 构建脚本不自动启动引擎 |
 | `generate` 短剧与舞蹈/MV | 构建后不改写导演文字设计；仅在导演显式声明 `lineart_keyframes` 多格分镜、`keyframe_shots` 或 `action_previsualization.required` 时，按 `IMAGE_GEN.md` 用已授权本地引擎生成对应多格分镜/真实图片、拼版、机器检查并登记 `task/storyboard-preview.json`（不设固定镜数、无人工确认门禁）；没有任何显式关键帧时不生成图片、不要求回执；Opening Hero 真实开场画面仅在作品级显式启用且确需真实画面时走对应真实图片路径 | 经本地图片能力注册/适配层调用已选图片引擎；禁止云端/远程/子代理绕过 |
 | Galgame | 依场景、立绘需求按需执行 | 仅按用户授权执行 |
 | 动作迁移 | 依当前交付与首帧设计 | 仅按用户授权执行 |

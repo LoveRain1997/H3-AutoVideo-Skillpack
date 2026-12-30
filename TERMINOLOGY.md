@@ -21,6 +21,17 @@
 | **参考权责**（reference authority） | 每张参考图对哪个维度有权威（身份 / 服装 / 场景 / 风格），以及禁止从它继承什么。 | 「图 1 是女主」这种不指明维度的说法 | `reference-map.json`、`skills/reference-mapper` |
 | **授权模式**（authority mode） | 创作允许偏离参考的程度：`style-locked` / `style-guided` / `free`。 | 把「用户没说」当成默认放权 | `task/style-contract.json`、`check_invention` |
 
+## storyboard 四义消歧
+
+英文单词 `storyboard` 在本仓库指四种不同事物。写作与对话必须带限定词，不得混称；历史文件名与 CLI 命令不因此改名。
+
+| 名称 | 含义 | 本仓库落点 | 不等于 |
+|---|---|---|---|
+| **Shot Timeline** | 文字镜头设计母稿：每个镜头的时间、景别、机位、动作/状态与承接关系，是提示词与生成单元编译的权威来源 | `task/storyboard.json`（schema `dance-quality-system/schemas/storyboard.schema.json`，schema 标识 `"storyboard/v1"`） | 不是图片，也不是多格线稿 |
+| **Cinematic Storyboard Lineart** | 多格导演分镜线稿：只用于多人复杂调度、遮挡、视角与空间关系难以用文字表达的镜头的视觉辅助，按需启用 | `storyboard-lineart` Skill、`lineart_keyframes` / `storyboard_lineart` 资产与参考权责 | 不冒充真实首帧，不替代 Shot Timeline，不是每片必产 |
+| **Storyboard Preview** | 视觉预演：把已有镜头设计转成预览图/预览板以检查构图或状态，按需可选流程 | `tools/storyboard_preview.py`、`tools/storyboard_canvas.py`、`core/quality/still-preview-director.md` | 不要求每片生成；预览图不自动成为首帧权威 |
+| **Storyboard Review** | 分镜艺术评议：导演/评审对镜头叙事、节奏、构图与可拍性的判断意见 | 会话评审结论或既有审核回执 | 不是新的 JSON 账本，不用评分门槛阻断生成 |
+
 ## 使用规则
 
 1. 同一概念只用一个词；同义词只在引用原文或解释英文时出现，并标注「（即 X）」。

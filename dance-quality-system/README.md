@@ -42,7 +42,7 @@
 | 产物 | schema | 谁写 | 内容 |
 |---|---|---|---|
 | 编排方案 | `schemas/dance-composition.schema.json` | 导演 AI | AI 综合编舞后的真实结果：一支完整的舞；每个动作的身体描述与来源方式（沿用库 / 改编 / 原创）；Hero；静止段；可选的分节说明 |
-| 分镜计划 | `schemas/storyboard.schema.json` | 导演 AI | 每段的镜头表：起止与音乐事件、`motion_refs` 与执行细节、构图编号、机位五段块、转场编号与衔接、起止状态与交接点 |
+| 分镜计划 | `schemas/storyboard.schema.json` | 导演 AI | 每段的文字镜头设计母稿（Shot Timeline）：必写 `id`/`start`/`end`/`size`/`camera`/`motion_refs`（非舞蹈镜可空数组）；`music_event`/`music_interval`、动作与状态细节、转场编号与 `transition_note`、机位 `path`/`end_position` 等按作品与镜头需要选写。`check_composition.py` 只对结构/引用/镜头时间覆盖与 `E_SHOT_*` 类事实报错，转场说明、未写的描述性字段与可选机位段均只作 NOTE 交导演/评审核对 |
 | 艺术审核 | 无 schema，评审结论返回会话或结构化证据 | 审核者（独立会话） | 整部作品五问作答 + 一张待改清单；不评分、不编号；不默认落盘 `task/art-review.md` |
 
 模板在 `templates/`，一套填好的单段示例在 `examples/`。

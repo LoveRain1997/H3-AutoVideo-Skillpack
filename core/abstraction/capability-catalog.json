@@ -9,7 +9,7 @@
         {
           "id": "project.intent_route",
           "label": "意图路由",
-          "summary": "把用户输入判成故事开发/舞蹈/短剧/动作迁移/Galgame/图片资产模式。",
+          "summary": "从用户原话与素材识别交付终点、路线、约束与自主空间，把创作目标转交给主路线而非直接映射工具。",
           "default_necessity": "hard",
           "produces": [
             "mode_decision"
@@ -21,7 +21,7 @@
         {
           "id": "project.route_domains",
           "label": "跨域项目路由",
-          "summary": "判定 primary/supporting domain，管理共享 Core 与审批门。",
+          "summary": "多业务关联交付时协调主辅领域、共享资产与上下游顺序，明确当前先交付哪一部分。",
           "default_necessity": "preferred",
           "produces": [
             "creative_project",
@@ -34,7 +34,7 @@
         {
           "id": "creative.story_development",
           "label": "故事开发",
-          "summary": "从创意到成立的故事包；不进入视频工程。",
+          "summary": "只有一句话、人物概念或故事种子时，建立人物欲望、因果冲突与完整故事包，使叙事能够成立。",
           "default_necessity": "hard",
           "produces": [
             "story_package"
@@ -46,7 +46,7 @@
         {
           "id": "creative.director_plan_dance",
           "label": "舞蹈导演计划",
-          "summary": "视觉命题、动作发展、音乐结构、镜头与剪辑语法。",
+          "summary": "为整支舞蹈 MV 确立艺术命题、情绪曲线、舞句发展与摄影剪辑总体方向，避免逐段孤立拼舞。",
           "default_necessity": "hard",
           "produces": [
             "dance_plan"
@@ -58,7 +58,7 @@
         {
           "id": "creative.director_plan_drama",
           "label": "短剧导演计划",
-          "summary": "Scene/Shot/Job 权威时间轴与戏剧调度。",
+          "summary": "统筹一集短剧的剧情节奏、人物动机、空间调度与镜头关系，形成整集导演设计。",
           "default_necessity": "hard",
           "produces": [
             "drama_plan"
@@ -70,7 +70,7 @@
         {
           "id": "creative.director_plan_galgame",
           "label": "互动叙事导演计划",
-          "summary": "路线节点、分支与视觉小说演出。",
+          "summary": "设计互动故事的路线节点、分支后果、汇合点与视觉小说演出，保持长期状态与角色弧完整。",
           "default_necessity": "hard",
           "produces": [
             "galgame_plan"
@@ -82,7 +82,7 @@
         {
           "id": "creative.music_direction",
           "label": "音乐导演创作",
-          "summary": "作词、原曲填词、旋律与曲式、编曲制作、演唱导演与配乐设计；交付歌词/音乐设计/平台提示词，生成音频仅在授权后经模型适配层执行（当前 ACE）。不建视频工程。",
+          "summary": "需要原创歌曲、配乐或歌词时确定风格曲式、情绪走向与音乐结构；音频生成另属 audio.music_generation，交付设计本身不启动模型。",
           "default_necessity": "preferred",
           "produces": [
             "lyrics",
@@ -97,7 +97,7 @@
         {
           "id": "creative.dance_choreography",
           "label": "编舞与动作链",
-          "summary": "舞蹈导演在整舞母稿内运用的动作链、姿态、重心、节拍与空间能量知识。",
+          "summary": "舞蹈缺乏动作发展、重心逻辑或乐句对应时使用，提供动机、变奏、连接、停顿与爆发等编舞方法。",
           "default_necessity": "preferred",
           "produces": [
             "choreography"
@@ -110,7 +110,7 @@
         {
           "id": "creative.camera_design",
           "label": "摄影机设计",
-          "summary": "所属业务导演在同一镜头计划内运用的机位、光轴、景别、运动与剪辑知识。",
+          "summary": "镜头缺少表达力或需要设计机位、景别、光轴、运动与剪辑关系时使用，提供物理摄影与空间调度方法。",
           "default_necessity": "preferred",
           "produces": [
             "camera_plan"
@@ -125,7 +125,7 @@
         {
           "id": "creative.music_analysis",
           "label": "音乐与节拍分析",
-          "summary": "BPM、结构、能量曲线与卡点。",
+          "summary": "已有音乐素材时实测 BPM、乐句结构、能量曲线与重音位置，为编舞、卡点和剪辑提供时间依据。",
           "default_necessity": "preferred",
           "produces": [
             "music_analysis"
@@ -139,7 +139,7 @@
         {
           "id": "creative.story_to_assets",
           "label": "小说转资产与节段",
-          "summary": "角色/场景/道具清单与剧情节段；不做分镜。",
+          "summary": "已有小说或长剧本要改成短剧时，提取角色、场景、道具清单与剧情分节，辅助改编范围与资产规划。",
           "default_necessity": "preferred",
           "produces": [
             "asset_inventory",
@@ -152,7 +152,7 @@
         {
           "id": "creative.video_reverse",
           "label": "参考视频反推",
-          "summary": "从源视频反推动作、运镜、节奏与迁移方案。",
+          "summary": "有参考视频要翻拍或迁移时，取证原片动作、机位、节奏与切点，并判断保留和替换的范围。",
           "default_necessity": "hard",
           "produces": [
             "reverse_plan"
@@ -165,7 +165,7 @@
         {
           "id": "creative.segment_planning",
           "label": "分段规划",
-          "summary": "按动作/场景/时长边界拆生成段。",
+          "summary": "整片镜头与动作设计完成后，按引擎单窗上限与连续性要求把作品划分为可执行的生成段。",
           "default_necessity": "preferred",
           "produces": [
             "segment_plan"
@@ -183,7 +183,7 @@
         {
           "id": "visual.asset_inventory",
           "label": "资产盘点",
-          "summary": "从故事/剧本盘点角色、场景、道具与开口需求。",
+          "summary": "不确定需要哪些角色、场景、道具或开口素材时，按剧本与镜头计划盘点视觉资产缺口。",
           "default_necessity": "preferred",
           "produces": [
             "asset_inventory"
@@ -196,7 +196,7 @@
         {
           "id": "visual.identity_anchor",
           "label": "人物身份锚点",
-          "summary": "建立可复用的身份/服装/体貌权威图。",
+          "summary": "需要固定人物长相与服装、防止跨镜头串脸换装时，建立可复用的身份参考图。",
           "default_necessity": "preferred",
           "produces": [
             "identity_anchor_asset"
@@ -208,7 +208,7 @@
         {
           "id": "visual.scene_anchor",
           "label": "场景空镜锚点",
-          "summary": "建立世界、空间、光线权威图。",
+          "summary": "环境空间、时代布景或主光方向需要统一时，建立场景参考图让镜头继承空间设定。",
           "default_necessity": "preferred",
           "produces": [
             "scene_anchor_asset"
@@ -220,7 +220,7 @@
         {
           "id": "visual.prop_anchor",
           "label": "道具锚点",
-          "summary": "建立可争夺证据/关键道具的单件图。",
+          "summary": "关键道具反复出现或承担剧情信息时，建立单件道具参考图稳定其外观与持物关系。",
           "default_necessity": "optional",
           "produces": [
             "prop_anchor_asset"
@@ -232,7 +232,7 @@
         {
           "id": "visual.opening_hero_keyframe",
           "label": "导演式英雄特写开场",
-          "summary": "设计开场镜头、姿态、表情与构图，输出可做参考或首帧的开场图。",
+          "summary": "作品必须精确呈现特定开场画面、姿态或构图时，设计并生成正式开场关键帧。",
           "default_necessity": "optional",
           "produces": [
             "opening_keyframe_asset"
@@ -244,7 +244,7 @@
         {
           "id": "visual.image_generation",
           "label": "图像生成",
-          "summary": "按资产提示词生成角色/场景/道具/开场图；付费动作需用户同意。",
+          "summary": "已获图片授权且缺少必要参考图、设定图或关键帧素材时，通过本机图片引擎生成并登记资产。",
           "default_necessity": "preferred",
           "produces": [
             "generated_image"
@@ -256,7 +256,7 @@
         {
           "id": "visual.storyboard_lineart",
           "label": "多格专业导演分镜",
-          "summary": "仅在导演显式 lineart_keyframes 选中多格序列时，按需生成中性人体代理的 Cinematic Storyboard Lineart 多格专业导演分镜（同一 Job 至少 2 个有序 Panel，表达人物/分镜/运镜/时间/调度并带红/蓝/绿/虚线标注）；默认不生图、不覆盖全部 Shot，只有显式绑定 reference-map 才作相机/调度软参考，不是首帧。",
+          "summary": "多人交错换位、复杂遮挡或长镜头调度难以用文字讲清时，按需生成多格导演线稿辅助构图与调度。",
           "default_necessity": "optional",
           "produces": [
             "storyboard_lineart_assets"
@@ -268,7 +268,7 @@
         {
           "id": "visual.image_editing",
           "label": "参考图改绘",
-          "summary": "本地图生图，要求已授权的参考图与改绘范围，不能保证精确局部编辑。",
+          "summary": "已有参考图需换视角、改光影或调整局部状态又保留主体特征时，做本地图生图改绘。",
           "default_necessity": "preferred",
           "produces": [
             "generated_image"
@@ -286,7 +286,7 @@
         {
           "id": "reference.authority_mapping",
           "label": "参考权责映射",
-          "summary": "登记每张图控制什么、不控制什么、生效范围。",
+          "summary": "多张参考图同时存在时明确每张图管身份、环境、姿态还是构图及生效范围，避免模型参考竞争。",
           "default_necessity": "hard",
           "produces": [
             "reference_map"
@@ -298,7 +298,7 @@
         {
           "id": "video.condition.first_frame",
           "label": "原生首帧条件",
-          "summary": "把开场图作为视频第一帧硬条件。",
+          "summary": "视频必须从指定画面严格起步时，把开场图作为模型首帧硬条件输入。",
           "default_necessity": "preferred",
           "fallback_capability": "video.condition.soft_reference",
           "produces": [
@@ -311,7 +311,7 @@
         {
           "id": "video.condition.soft_reference",
           "label": "普通图片软参考",
-          "summary": "只做视觉引导，不承诺锁定第一帧。",
+          "summary": "只需人物外观、场景或构图引导而不要求从该画面起步时，把参考图作为软参考输入。",
           "default_necessity": "preferred",
           "produces": [
             "soft_reference_condition"
@@ -323,7 +323,7 @@
         {
           "id": "video.condition.motion_reference_mitigation",
           "label": "源背景风险缓解引导",
-          "summary": "动作迁移中绑定已处理的净化/姿态/遮罩/合成引导视频（asset_id），避免继承源背景；未提供已登记引导素材即视为能力缺失，不假装完成背景净化。",
+          "summary": "动作迁移源视频背景杂乱易污染新片时，绑定净化或遮罩后的引导视频隔离背景干扰。",
           "default_necessity": "preferred",
           "produces": [
             "motion_mitigation_guide_video"
@@ -335,7 +335,7 @@
         {
           "id": "video.condition.timed_keyframe",
           "label": "原生时间码关键帧",
-          "summary": "在指定时间点注入原生关键帧。",
+          "summary": "镜头中间必须在指定时间点出现关键姿态或画面变化时，注入时间码关键帧控制。",
           "default_necessity": "optional",
           "produces": [
             "timed_keyframe_condition"
@@ -347,7 +347,7 @@
         {
           "id": "video.condition.runtime_ref",
           "label": "运行时参考帧",
-          "summary": "从已完成段截取身体状态作为后续段参考。",
+          "summary": "多段生成需要后段继承前段真实人物姿态与位置时，从前段实片提取尾帧作下一段参考。",
           "default_necessity": "optional",
           "produces": [
             "runtime_reference"
@@ -359,7 +359,7 @@
         {
           "id": "video.condition.last_frame",
           "label": "原生末帧条件",
-          "summary": "实际末帧输入及运行映射；不等于普通尾帧参考或首帧。",
+          "summary": "镜头必须精确收束到指定结束画面时，绑定末帧硬条件保证落幅构图。",
           "default_necessity": "optional",
           "produces": [
             "last_frame_condition"
@@ -371,7 +371,7 @@
         {
           "id": "video.condition.audio_reference",
           "label": "外部音频参考条件",
-          "summary": "实际 Job 音频进入模型参考条件；不是最终视频合并音轨，不保证节拍或口型效果。",
+          "summary": "需要模型参考特定音乐、节奏或音色生成画面与表演时，把音频作为模型输入条件。",
           "default_necessity": "optional",
           "produces": [
             "audio_reference_condition"
@@ -389,7 +389,7 @@
         {
           "id": "model.route_selection",
           "label": "模型路线决策与编译",
-          "summary": "AI 导演按硬需求选择 Ref2VA/FL2VA/Tela 专用 pi-H3 等 Profile 并写 model-plan；python-script-generator 只校验并编译，不替导演选路线。",
+          "summary": "按镜头所需的参考类型、首尾帧或运动控制选择匹配的 H3 模型模式与参数路线。",
           "default_necessity": "hard",
           "produces": [
             "model_plan"
@@ -401,7 +401,7 @@
         {
           "id": "execution.workflow_analysis",
           "label": "ComfyUI 工作流分析",
-          "summary": "读 API 工作流、确认节点与输入槽，输出映射事实。",
+          "summary": "接入外部或自建 ComfyUI 工作流时解析节点与输入槽位，核实真实可用能力。",
           "default_necessity": "preferred",
           "produces": [
             "workflow_facts"
@@ -414,7 +414,7 @@
         {
           "id": "execution.config_generate",
           "label": "执行配置生成",
-          "summary": "从工程事实生成 build-config 与 project.json，禁止手写。",
+          "summary": "设计定稿后由工程自动派生执行配置，免除手工拼写参数、路径与模型接线。",
           "default_necessity": "hard",
           "produces": [
             "build_config",
@@ -427,7 +427,7 @@
         {
           "id": "execution.capability_evidence",
           "label": "执行能力证据",
-          "summary": "采集当前工程/工作流的能力事实与验证等级。",
+          "summary": "设计效果前核实当前引擎与工作流真实支持哪些参考、时长和模式，避免超能力承诺。",
           "default_necessity": "preferred",
           "produces": [
             "compiled_execution_context"
@@ -439,7 +439,7 @@
         {
           "id": "execution.video_generation",
           "label": "视频生成执行",
-          "summary": "Runner 逐 Job 执行、模型切换、合并与记录。",
+          "summary": "提示词与参考就绪后执行模型推理、任务调度、断点恢复与分段产出。",
           "default_necessity": "hard",
           "produces": [
             "video_segments",
@@ -451,7 +451,7 @@
         {
           "id": "video.h3.ref2va",
           "label": "H3 Ref2VA 生成模式",
-          "summary": "六段式多参考图/音频生成；Ref2VA 只是 H3 模式之一，不是默认值。",
+          "summary": "需要多张角色或场景参考图及音频参考共同控制生成时的 H3 多参考模式，不是默认必选。",
           "default_necessity": "preferred",
           "produces": [
             "video_segments"
@@ -468,7 +468,7 @@
         {
           "id": "video.h3.fl2va",
           "label": "H3 FL2VA 生成模式",
-          "summary": "带首帧/尾帧硬条件的 H3 视频生成模式。",
+          "summary": "已有明确首尾两张画面且要求运动从首帧过渡到尾帧时使用的首尾帧生成模式。",
           "default_necessity": "preferred",
           "produces": [
             "video_segments"
@@ -485,7 +485,7 @@
         {
           "id": "video.h3.i2va",
           "label": "H3 I2VA 生成模式",
-          "summary": "带首帧条件的 H3 视频生成模式。",
+          "summary": "已有确定画面并要求视频直接从该画面开始运动时的首帧生成模式。",
           "default_necessity": "preferred",
           "produces": [
             "video_segments"
@@ -502,7 +502,7 @@
         {
           "id": "video.h3.l2va",
           "label": "H3 L2VA 生成模式",
-          "summary": "带尾帧条件的 H3 视频生成模式。",
+          "summary": "已知结尾画面并要求动作收束到该画面、起点自由时的尾帧生成模式。",
           "default_necessity": "preferred",
           "produces": [
             "video_segments"
@@ -519,7 +519,7 @@
         {
           "id": "video.h3.t2va",
           "label": "H3 T2VA 生成模式",
-          "summary": "纯文本条件的 H3 视频生成模式。",
+          "summary": "不需要参考图硬绑定、仅靠文字描述表演与镜头即可生成时的纯文本模式。",
           "default_necessity": "preferred",
           "produces": [
             "video_segments"
@@ -535,7 +535,7 @@
         {
           "id": "execution.galgame_runtime",
           "label": "Galgame 运行时",
-          "summary": "把 galgame.json 启动为可玩的本地视觉小说；不生成视频，不进入 H3 工程。",
+          "summary": "Galgame 剧本、立绘与音频素材齐备后，生成并启动本地可玩的视觉小说。",
           "default_necessity": "hard",
           "produces": [
             "galgame_runtime"
@@ -547,7 +547,7 @@
         {
           "id": "sampling.sigma_schedule",
           "label": "Sigma 采样策略",
-          "summary": "采样参数账本受管配方：仅覆盖当前已选 Sigma 路径的调度器/扩展字段；控制变量 #161 同时驱动模型/LoRA Switch，未解耦前不提供路径切换、不等于可选择高/低动态策略。视觉差异未做对照出片验证。",
+          "summary": "需要在特定工作流中调整采样调度以平衡动作幅度与画面稳定性时的受管参数方案。",
           "default_necessity": "optional",
           "produces": [
             "sigma_schedule_patch"
@@ -563,7 +563,7 @@
         {
           "id": "video.continuity.addguide_chain",
           "label": "同镜头跨 Job AddGuide 引导",
-          "summary": "同一不中断镜头超出 CF 单窗时，将前序 Job 视频接入实际 AddGuide 采样链；不是同步 AV latent 续接。",
+          "summary": "ComfyUI 同一长镜头超出单窗时长时，将前段视频接入后段采样链保持运动连续。",
           "default_necessity": "optional",
           "produces": [
             "addguide_job_binding"
@@ -575,7 +575,7 @@
         {
           "id": "video.continuity.tela_extend",
           "label": "Tela 跨 Job 媒体续接",
-          "summary": "CLI 从上一段媒体尾部重新编码并锁定重叠区，输出裁去前缀。",
+          "summary": "Tela 跨生成任务延续同一镜头时，从上一段媒体尾部续接并裁去重叠区。",
           "default_necessity": "optional",
           "produces": [
             "extend_job_binding"
@@ -588,7 +588,7 @@
         {
           "id": "video.continuity.windowed_long_video",
           "label": "Tela 同 Job 窗口化",
-          "summary": "同一 Job 的真实重叠窗口计划、采样兼容、CLI 与逐窗 prompt blocks；不是跨 Job 续接。",
+          "summary": "Tela 单个长镜头任务内部以多个重叠窗口生成，使一个长镜头无需按固定秒数硬拆成多镜。",
           "default_necessity": "optional",
           "produces": [
             "windowed_job_binding"
@@ -606,7 +606,7 @@
         {
           "id": "post.subtitle",
           "label": "字幕与烧录",
-          "summary": "按台词与时间生成 SRT/ASS 并在合并后烧录。",
+          "summary": "用户明确要求字幕时按对白时间生成 SRT/ASS 或烧录；默认保留无字幕母版。",
           "default_necessity": "optional",
           "produces": [
             "subtitle_artifact"
@@ -616,7 +616,7 @@
         {
           "id": "post.merge",
           "label": "视频合并",
-          "summary": "合并分段产物并记录 run 证据。",
+          "summary": "分段视频与音频处理完成后按时间轴拼接成片并记录运行证据。",
           "default_necessity": "hard",
           "produces": [
             "merged_video"
@@ -626,7 +626,7 @@
         {
           "id": "post.upscale",
           "label": "超分",
-          "summary": "Tela 官方超分或等效后处理；先 dry-run。",
+          "summary": "成片清晰度或分辨率不足时做超分放大，提升画质而不改变已生成的动作与表演。",
           "default_necessity": "optional",
           "produces": [
             "upscaled_video"
@@ -642,7 +642,7 @@
         {
           "id": "review.h3_prompt",
           "label": "H3 提示词结构检查",
-          "summary": "检查字段族、标签、时间码与参考编号。",
+          "summary": "提交模型前检查提示词字段格式、参考标签与时间码是否合法可读。",
           "default_necessity": "hard",
           "produces": [
             "prompt_audit"
@@ -654,7 +654,7 @@
         {
           "id": "review.reference_authority",
           "label": "参考权责检查",
-          "summary": "检查身份/姿态/构图/JOB 范围是否越权。",
+          "summary": "核对参考绑定与正文是否超出每张图的授权维度，防止误用参考图锁死未授权内容。",
           "default_necessity": "hard",
           "produces": [
             "reference_audit"
@@ -666,7 +666,7 @@
         {
           "id": "review.asset_chain",
           "label": "资产链审计",
-          "summary": "检查 project.assets/reference-map/段输入/文件哈希是否一致。",
+          "summary": "核对资产登记、参考映射与段输入文件哈希一致，防止漏绑、错绑或引用旧素材。",
           "default_necessity": "hard",
           "produces": [
             "asset_audit"
@@ -678,7 +678,7 @@
         {
           "id": "review.final_film",
           "label": "成片技术审查",
-          "summary": "切点、联系表、字幕行宽/CPS 与成片事实。",
+          "summary": "出片后提取切点、联系表与字幕带等技术事实，供评审按证据边界判断画面与结构。",
           "default_necessity": "preferred",
           "produces": [
             "film_review"
@@ -688,7 +688,7 @@
         {
           "id": "review.deliverables",
           "label": "交付物审查",
-          "summary": "检查阶段产物存在、数量、schema 与引用。",
+          "summary": "核对各阶段必要产物是否存在且结构合法；只证合同事实，不推导艺术质量。",
           "default_necessity": "hard",
           "produces": [
             "deliverable_audit"
@@ -704,7 +704,7 @@
         {
           "id": "audio.music_generation",
           "label": "原创音乐",
-          "summary": "音乐设计与可选歌词，交付待试听候选。",
+          "summary": "通用原创音乐/配乐能力（引擎实现如 ACE，经 audio_implementation 解耦）：无现成母带且需要原创音乐时使用；已有音乐素材直接复用不重复生成。",
           "produces": [
             "music_candidate"
           ],
@@ -713,7 +713,7 @@
         {
           "id": "audio.voice_generation",
           "label": "独立配音",
-          "summary": "绑定台词与授权声线，独立于视频原生对白。",
+          "summary": "通用角色配音能力（引擎实现如 Qwen3-TTS、IndexTTS）：选择外部 TTS 路线时生成、登记并绑定对白；H3 原生对白不被外部 TTS 自动覆盖；音色样本只锁音色，情绪表演另行设计。",
           "produces": [
             "dialogue_candidate",
             "voice_sample_candidate"
@@ -723,7 +723,7 @@
         {
           "id": "audio.sfx_generation",
           "label": "音效与环境声",
-          "summary": "效果描述与持续时间，环境床与事件分别绑定。",
+          "summary": "通用环境声与事件音效能力（引擎实现如 MOSS）：需要空间环境底声或特定事件音效时使用，并与 H3 原生音效明确分工。",
           "produces": [
             "effect_candidate"
           ],
@@ -732,7 +732,7 @@
         {
           "id": "audio.audio_processing",
           "label": "本地音频处理",
-          "summary": "按已绑定音轨与时间窗处理，复核混音。",
+          "summary": "通用音频处理能力（现有媒体工具/FFmpeg）：对已有或生成音轨做裁剪、对齐、混音与响度处理；后期能修的不重新生成画面。",
           "produces": [
             "mix"
           ],
@@ -747,7 +747,7 @@
         {
           "id": "analysis.image_analysis",
           "label": "授权读图",
-          "summary": "按用户明确授权的画面范围读图，未确认权限时只检查文件事实。",
+          "summary": "建立参考权责或定位视觉问题时按图片权限读取参考图或画面事实；与日常生成和成片验收读图职责区分。",
           "default_necessity": "preferred",
           "produces": [
             "image_observations"
@@ -765,7 +765,7 @@
         {
           "id": "motion.motion_extraction",
           "label": "动作拆解",
-          "summary": "逐镜反推动作发生顺序、时位和朝向，不承诺自动提取骨骼。",
+          "summary": "把参考视频逐镜拆成动作发生顺序、时位与身体朝向，供动作迁移或翻拍设计使用。",
           "default_necessity": "preferred",
           "produces": [
             "motion_sequence"
@@ -777,7 +777,7 @@
         {
           "id": "motion.motion_transfer",
           "label": "动作迁移设计",
-          "summary": "按动作母稿和目标身份设计迁移。视频执行另按引擎和输入能力核对。",
+          "summary": "保留源视频动作与节奏、只替换目标人物或环境时设计动作迁移方案（区别于允许改动作分镜的翻拍）。",
           "default_necessity": "preferred",
           "produces": [
             "transfer_plan"

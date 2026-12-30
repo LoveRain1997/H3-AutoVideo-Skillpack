@@ -238,23 +238,184 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(cfg, {"output": {"fps": 24}})
 
     def test_camera_request_locates_options_without_overriding_locked_camera(self):
+        # R04/R05: creative_call no longer turns brief keywords into camera cases,
+        # camera-method or choreography injections; explicit --use Skill/capability IDs
+        # control only technical delivery and checks. Keyword retrieval via
+        # _library_search remains available when the AI already knows the term.
         from scripts.h3av import _library_search
         import capability_engine as ce
         import reading_receipt as rr
         nav = rr.knowledge_browse("dance")
+        self.assertIn("问题", nav["creative_exploration"]["discover_hint"] + "问题入口")
+        self.assertNotIn("舞句 快切 原唱", json.dumps(nav["creative_exploration"], ensure_ascii=False))
+        self.assertNotIn("一镜到底 对白 反转", json.dumps(nav["creative_exploration"], ensure_ascii=False))
         for request in ("拍一条竖屏手势舞，运镜丰富。", "机位固定，一镜到底，运镜要丰富"):
             with self.subTest(request=request):
                 hit = _library_search("camera", [request], 1)["results"][0]
                 self.assertIn("竖屏运镜案例", hit["heading"])
                 doc = ce.creative_call("dance", request, [], navigation=nav)
                 self.assertEqual(doc["request"], request)
-                self.assertIn("过肩回眸", doc["camera_cases"])
-                self.assertIn("锁了机位", doc["camera_method"])
-                self.assertIn("跨段连排", doc["phrase_rehearsal"])
+                self.assertNotIn("camera_cases", doc)
+                self.assertNotIn("camera_method", doc)
+                self.assertNotIn("phrase_rehearsal", doc)
+                self.assertNotIn("technical_check", doc)
+                nav_domains = doc["capability_navigation"]["domains"]
+                self.assertTrue(any("摄影" in d["domain"] for d in nav_domains))
+                self.assertTrue(any("线稿" in d["domain"] or "关键帧" in d["domain"] for d in nav_domains))
                 self.assertEqual(doc["execution"], "NOT_RUN")
-        self.assertNotIn("camera_cases", ce.creative_call("dance", "原地踏步", [], navigation=nav))
-        self.assertIn("camera_cases", ce.creative_call("dance", "换个观察角度",
-                                                       ["h3-camera-director"], navigation=nav))
+        cam_doc = ce.creative_call("dance", "机位固定，一镜到底，运镜要丰富",
+                                   ["h3-camera-director"], navigation=nav)
+        self.assertIn("物理机位与人物朝向", cam_doc["camera_method"])
+        self.assertIn("锁了机位", cam_doc["camera_method"])
+        self.assertNotIn("camera_cases", cam_doc)
+        self.assertNotIn("phrase_rehearsal", cam_doc)
+        ch_doc = ce.creative_call("dance", "跳一支舞", ["dance-choreography"], navigation=nav)
+        self.assertIn("跨段连排", ch_doc["phrase_rehearsal"])
+        self.assertNotIn("camera_method", ch_doc)
+
+    def test_capability_discovery_and_technical_check_contract(self):
+        # R04 §28.5 six problem scenarios: verify candidates are discoverable from
+        # layered navigation (not that any specific capability is forced), and
+        # explicit capability selection gets technical checks only.
+        import capability_engine as ce
+        scenarios = [
+            ("drama", "两个人在狭窄走廊交换位置", "摄影与空间调度", "visual.storyboard_lineart"),
+            ("drama", "人物突然从正常光照变成黑色剪影", "角色、场景与视觉参考", "visual.identity_anchor"),
+            ("drama", "同一个人物在房间里来回踱步", "编舞、动作与表演", "creative.dance_choreography"),
+            ("dance", "给角色制作原创歌曲MV", "音乐与声音设计", "creative.music_direction"),
+            ("drama", "多集短剧中角色手臂逐渐恢复", "角色、场景与视觉参考", "visual.identity_anchor"),
+            ("drama", "一个角色始终坐着讲故事", "音乐与声音设计", "audio.voice_generation"),
+        ]
+        for route, brief, expected_domain, _candidate in scenarios:
+            with self.subTest(brief=brief):
+                doc = ce.creative_call(route, brief, [])
+                domains = {d["domain"]: d for d in doc["capability_navigation"]["domains"]}
+                self.assertIn(expected_domain, domains)
+                self.assertTrue(domains[expected_domain]["problems"])
+                # All six problem scenarios see the full cross-domain discovery surface
+                # without forcing lineart, LoRA or keyframes into the design.
+                self.assertGreaterEqual(len(doc["capability_navigation"]["domains"]), 5)
+                self.assertNotIn("status_note", doc)
+                self.assertNotIn("technical_check", doc)
+        # Explicit lineart selection is never forced by not selecting it.
+        lineart = ce.creative_call("drama", "一个人坐在窗边发呆", ["visual.storyboard_lineart"])
+        self.assertIn("technical_check", lineart)
+        self.assertIn(lineart["technical_check"]["status"], ("OK", "TECHNICAL_GAPS"))
+        self.assertEqual(lineart["technical_check"]["artistic_choice"], "BY_AI_DIRECTOR")
+        audio = ce.creative_call("drama", "角色有内心独白", ["audio.voice_generation", "audio.music_generation"])
+        voices = audio["technical_check"]["audio_implementations"]
+        self.assertIn("voice_generation", str(voices))
+        self.assertTrue(voices["audio.voice_generation"]["registered_options"])
+        # Unknown --use entry raises clearly instead of falling back to keyword routing.
+        with self.assertRaises(ValueError):
+            ce.creative_call("drama", "电影感很强", ["电影感"])
+
+    def test_knowledge_chapter_on_demand_delivery_and_exclusion(self):
+        # R05 §29.4: one shared section loader for all professional domains.
+        import knowledge_architecture as ka
+        targets = [
+            ("references/film-directing-knowledge/ACTING.md", "## 2. 五个判断"),
+            ("references/film-directing-knowledge/CAMERA-EDIT-SOUND.md", "## 1. 摄影：只改有动机的维度"),
+            ("skills/dance-choreography/references/movement-and-continuity.md", "## 表演命题、发展与动力连续性"),
+            ("references/film-directing-knowledge/LIGHTING-REVEAL.md", "## 1. 核心视觉机制：视觉揭示 + 视觉隐藏"),
+            ("references/film-directing-knowledge/CAMERA-EDIT-SOUND.md", "## 3. 视觉分句与切点"),
+            ("core/quality/reference-authority.md", "## 1. 默认锁定与创作空间"),
+            ("skills/drama-director/references/audio-direction.md", "## 2. 对白的六种发声方式"),
+            ("IMAGE_GEN.md", "### 权责表"),
+            ("references/generation-continuity-policy.md", "## 5. 情况 C：真正连续镜头与三种执行机制"),
+        ]
+        for path, locator in targets:
+            with self.subTest(locator=locator):
+                outline = ka.chapter(path)
+                self.assertEqual(outline["status"], "OUTLINE")
+                self.assertTrue(any(h["locator"] == locator for h in outline["headings"]))
+                sec = ka.chapter(path, locator=locator)
+                self.assertEqual(sec["status"], "OK")
+                self.assertIn(locator, sec["text"])
+                self.assertEqual(sec["chars"], len(sec["text"]))
+        miss = ka.chapter(targets[0][0], locator="## 不存在的章节标题xyz")
+        self.assertEqual(miss["status"], "LOCATOR_UNRESOLVED")
+        self.assertTrue(miss["candidates"])
+        self.assertEqual(ka.chapter("../outside.md")["status"], "INVALID_PATH")
+        # L3 style knowledge is default-excluded and must not be delivered via chapter.
+        import reading_receipt as rr
+        contract = rr.load_contract()
+        l3_file = None
+        for eid, entry in contract["progressive"]["knowledge_entries"].items():
+            if entry.get("layer") == "L3" and entry.get("files"):
+                f0 = entry["files"][0]
+                l3_file = f0 if isinstance(f0, str) else f0.get("path")
+                break
+        if l3_file:
+            blocked = ka.chapter(l3_file)
+            self.assertEqual(blocked["status"], "EXCLUDED")
+        # CLI surface works end-to-end.
+        import subprocess
+        proc = subprocess.run([sys.executable, "-X", "utf8", "-B", str(REPO / "scripts/h3av.py"),
+                               "knowledge", "chapter", "--path", targets[0][0], "--locator", targets[0][1]],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads(proc.stdout)["status"], "OK")
+
+    def test_creative_decisions_optional_and_only_checks_execution_facts(self):
+        # R07: creative_decisions.json is no longer a mandatory 8-section form.
+        import jsonschema
+        import final_format as ff
+        from condition_ast import requirement_state
+        route_units = json.loads((REPO / "core/quality/route-units.json").read_text(encoding="utf-8"))
+        entry = route_units["routes"]["dance"]["artifact_contract"]["creative_decisions"]
+        self.assertNotIn("required_scopes", entry)
+        _scope, req = requirement_state(entry, {}, "build")
+        self.assertEqual(req, "OPTIONAL")
+        schema = json.loads((REPO / entry["schema"]).read_text(encoding="utf-8"))
+        minimal = {"schema_version": 1, "mode": "dance"}
+        jsonschema.validate(minimal, schema)
+        jsonschema.validate({"schema_version": 1, "mode": "dance",
+                             "boundaries": [{"from": "S01", "to": "S02",
+                                             "transition": {"decision": "not_use", "type": "hard_cut"},
+                                             "addguide": {"decision": "not_use"}}]}, schema)
+        with tempfile.TemporaryDirectory() as tmp:
+            dp = Path(tmp) / "creative_decisions.json"
+            dp.write_text(json.dumps(minimal), encoding="utf-8")
+            result = ff.collect(Path(tmp), decisions=dp)
+            codes = [e["code"] for e in result["errors"]]
+            self.assertNotIn("E_DECISIONS_MISSING", codes)
+            self.assertNotIn("E_DECISIONS_REASON", codes)
+            self.assertNotIn("E_DECISIONS_SUMMARY", codes)
+            dp.write_text(json.dumps({"schema_version": 1, "mode": "dance",
+                                      "lora": [{"decision": "bogus"}]}), encoding="utf-8")
+            result2 = ff.collect(Path(tmp), decisions=dp)
+            self.assertIn("E_DECISIONS_VALUE", [e["code"] for e in result2["errors"]])
+
+    def test_storyboard_schema_fixed_camera_and_hard_cut_minimal(self):
+        # R08: fixed camera does not invent motion path; plain hard cut needs no essay.
+        import jsonschema
+        schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.schema.json").read_text(encoding="utf-8"))
+        validator = jsonschema.Draft202012Validator(schema)
+        self.assertEqual(schema["$defs"]["shot"]["required"],
+                         ["id", "start", "end", "size", "camera", "motion_refs"])
+        fixed_shot = {"id": "SEG01-SH01", "start": 0, "end": 4, "size": "中景", "motion_refs": [],
+                      "camera": {"movement": None, "position": "正前方 2 米平视"}}
+        seg = {"id": "SEG01", "seconds": 4, "shots": [fixed_shot]}
+        validator.validate({"schema": "storyboard/v1", "segments": [seg]})
+        arc_shot = dict(fixed_shot, id="SEG01-SH02", start=4, end=8,
+                        camera={"trajectory": [{"at": 4, "behavior": "从正面低机位逆时针环绕半圈", "end_framing": "侧后全身"}]})
+        seg2 = {"id": "SEG01", "seconds": 8, "shots": [fixed_shot, arc_shot]}
+        validator.validate({"schema": "storyboard/v1", "segments": [seg2]})
+        with self.assertRaises(jsonschema.ValidationError):
+            validator.validate({"schema": "storyboard/v1",
+                                "segments": [{"id": "SEG01", "seconds": 4, "shots": [dict(fixed_shot, camera={})]}]})
+        # Music interval and state fields are still consumed when present.
+        rich = dict(fixed_shot, music_interval={"start": 0, "end": 4}, start_state="抬手",
+                    end_state="收手", transition_note="普通硬切")
+        validator.validate({"schema": "storyboard/v1",
+                            "segments": [{"id": "SEG01", "seconds": 4, "shots": [rich]}]})
+        # Engineering gate E_SHOT_DESIGN_MISSING stays intact.
+        from tools.h3_rules import prompt_contract as pc
+        with tempfile.TemporaryDirectory() as tmp:
+            seg_info, issue = pc._dance_segment(Path(tmp), 1)
+            self.assertIsNone(seg_info)
+            self.assertEqual(issue.code, "E_SHOT_DESIGN_MISSING")
 
     def test_camera_cases_are_found_through_the_shared_library(self):
         from scripts.h3av import _library_search
@@ -473,6 +634,68 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         self.assertEqual(out["action"], "DELIVER")
         self.assertEqual(out["delivery"]["status"], "COMPLETED")
         self.assertEqual(out["verified_add"], "final")
+
+    def test_final_acceptance_records_unverified_scope_without_faking_observation(self):
+        import project_cli
+        import review_receipt as rr
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "output").mkdir()
+            (root / "output/merged.mp4").write_bytes(b"film-v1")
+            rr.write_receipt(
+                root, reviewer="reviewer", artifacts=["output/merged.mp4"],
+                verdict="PASS", visual_verification="verified", blocking_count=0,
+                unverified_scope=["continuous_playback", "audio_listening"],
+                evidence_reviewed=["contact_sheet", "dense_frames", "subtitle_band"])
+            review = rr.inspect_review_state(root)
+            self.assertEqual(rr.final_acceptance_errors(root, review), [])
+            dims = rr.final_acceptance_dimensions(root, review)
+            self.assertEqual(dims["state"], "ACCEPTED")
+            self.assertFalse(dims["complete"])
+            self.assertIn("audio_listening", dims["unverified_scope"])
+            completion = {"status": "GENERATION_COMPLETE", "scope": "full", "file": "output/merged.mp4"}
+            with patch("gate.check_stage", return_value={"status": "PASS", "issues": []}):
+                out = project_cli._finalize_video_delivery(
+                    root, "drama", completion, no_write=True, task_type=None)
+            self.assertEqual(out["action"], "DELIVER")
+            self.assertFalse(out["delivery"]["acceptance_complete"])
+            self.assertIn("audio_listening", out["delivery"]["acceptance_note"])
+
+    def test_unobserved_visual_scope_delivers_with_not_run_but_defects_still_block(self):
+        import project_cli
+        import review_receipt as rr
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "output").mkdir()
+            (root / "output/merged.mp4").write_bytes(b"film-v1")
+            rr.write_receipt(
+                root, reviewer="reviewer", artifacts=["output/merged.mp4"],
+                verdict="PASS", visual_verification="not_run", blocking_count=0,
+                unverified_scope=["visual_frames", "audio_listening"])
+            review = rr.inspect_review_state(root)
+            codes = {e["code"] for e in rr.final_acceptance_errors(root, review)}
+            self.assertIn("E_FINAL_VISUAL_NOT_VERIFIED", codes)
+            completion = {"status": "GENERATION_COMPLETE", "scope": "full", "file": "output/merged.mp4"}
+            blocked = {"status": "BLOCKED", "issues": [
+                {"code": "E_FINAL_VISUAL_NOT_VERIFIED", "artifact_id": "final-acceptance"}]}
+            with patch("gate.check_stage", return_value=blocked):
+                out = project_cli._finalize_video_delivery(
+                    root, "drama", completion, no_write=True, task_type=None)
+            self.assertEqual(out["action"], "DELIVER")
+            self.assertEqual(out["delivery"]["acceptance"]["visual"], "not_run")
+            self.assertFalse(out["delivery"]["acceptance_complete"])
+
+            rr.write_receipt(
+                root, reviewer="reviewer", artifacts=["output/merged.mp4"],
+                verdict="FIX", visual_verification="not_run", blocking_count=1,
+                unverified_scope=["visual_frames"])
+            blocked_fix = {"status": "BLOCKED", "issues": [
+                {"code": "E_FINAL_BLOCKING_OPEN", "artifact_id": "final-acceptance"},
+                {"code": "E_FINAL_VISUAL_NOT_VERIFIED", "artifact_id": "final-acceptance"}]}
+            with patch("gate.check_stage", return_value=blocked_fix):
+                out2 = project_cli._finalize_video_delivery(
+                    root, "drama", completion, no_write=True, task_type=None)
+            self.assertNotEqual(out2["action"], "DELIVER")
 
     def test_unified_audio_design_contract_blocks_missing_route_and_bad_sample(self):
         import audio_decision
@@ -1154,11 +1377,19 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertFalse(doc["design_ready"] or doc["h3_prompt_ready"])
         self.assertNotIn("story-developer", skills)
         self.assertLess(skills.index("music-director"), skills.index("music-analysis"))
-        self.assertLess(skills.index("music-analysis"), skills.index("dance-choreography"))
+        # 未显式 --use dance-choreography 或 h3-camera-director 时不自动排入创作团队（R04）
+        self.assertNotIn("dance-choreography", skills)
+        self.assertNotIn("h3-camera-director", skills)
         self.assertLess(skills.index("asset-art-director"), skills.index("reference-mapper"))
+        import capability_engine as ce
+        with_both = ce.creative_call("dance", request, ["music-director", "dance-choreography"])
+        both_skills = [a["skill"] for a in with_both["assignments"] + with_both["planned"]]
+        self.assertLess(both_skills.index("music-analysis"), both_skills.index("dance-choreography"))
         self.assertIn("## 从需求到声音", doc["music"]["direction"])
         self.assertIn("### 转译流程", doc["images"]["translation"])
-        self.assertIn("物理机位与人物朝向", doc["camera_method"])
+        self.assertNotIn("camera_method", doc)  # h3-camera-director 未被 --use 显式选择时不注入
+        with_cam = ce.creative_call("dance", request, ["music-director", "asset-art-director", "h3-camera-director"])
+        self.assertIn("物理机位与人物朝向", with_cam["camera_method"])
         self.assertIn("singing_cues", doc["performance_audio"]["timing"])
         self.assertEqual(doc["performance_audio"]["now"], "brief")
         self.assertEqual([item["step"] for item in doc["performance_audio"]["sequence"]],

@@ -28,6 +28,41 @@ IMAGE_GEN 是导演意图到静帧图像的专业转译层（Director-to-Image T
 
 三个原则：**忠实性优先**（准确实现导演设计，不让提示词看起来比设计更专业）；**最小必要补充**（只补模型理解导演意图所必需的视觉信息，不重复扩写、不堆术语）；**专业能力增益**（能发现构图、姿态、透视和表达问题，但创意方向的修改交回导演决定）。
 
+### 视觉能力职责矩阵
+
+八种视觉能力各自解决一类不可替代的问题。先问「文字或已有素材是否已经解决」，再问「选哪一种」，不固定互斥也不默认叠加；普通文字足以表达的镜头直接走 H3 Direct Prompt，不调用本表任何图片能力。
+
+| 视觉能力 | 必须解决的问题 | 什么时候不需要（避免滥用） | 进入模型的真实输入与权责 |
+|---|---|---|---|
+| 身份参考图 | 人物外观与身份（脸、发型、体型、基础服装识别） | 用户或工程已有所需身份图时不重画；纯空镜/无人物镜头不需要 | 登记 `assets/manifest.json`（`identity_costume`），经 `reference-map` 编译为软参考 `<Picture N>`；只锁身份/服装维度 |
+| 多视角参考图 | 特殊视角下身份和结构（强侧/背面/俯仰角导致正面参考难以辨认，或场景反打/补充视角） | 正面/常规机位已有参考即可保持身份时不补；不每镜配一套三视图 | 角色/场景对应视角资产（场景带 `view_role: reverse/supplement` 与 `view_id`），Shot 在 `scene_views` 声明后由构建期注入对应槽位 |
+| 场景参考图 | 环境与空间（空间结构、门窗/家具方位、材质与光向锚点） | 场景已有 `master` 参考且机位未超出其信息时不重复生成 | `scene_environment` 资产作为软参考注入对应 Job；换机位不冒充硬首帧，空间锚点同时写进正文 |
+| Opening Hero Keyframe | 精确开场画面（第一瞬间构图、光色、人物位置与景别必须准确） | 开场允许自然运动进入、普通参考图已够引导时不生成 | 真实关键帧资产；按设计显式走原生首帧/`opening_hero_keyframe` 或普通软参考，不默认钉死首帧 |
+| Cinematic Storyboard Lineart | 复杂调度与画面关系（多人换位、交错遮挡、运镜路线、跨格空间承接，文字讲不清） | 单人常规动作、普通对白、普通推拉跟拍、已有多格参考解决同一问题时不生成 | 显式写入 `reference-map.json` 后才作为软参考 `<Picture N>`（`camera_composition`/`staging_blocking`），固定声明线稿模板；**不是首帧** |
+| 动作预演 | 动作过程和空间变化（复杂交锋接触、借力换位、机械展开等单帧静态图难表达的节点） | `action_previsualization` 为 `not_required` 或普通动作文字可写清时不出图 | `action_previsualization.status="required"` 的时刻静帧/宫格，登记 `action_storyboard` 软参考，不冒充身份权威或硬首帧 |
+| 首尾帧控制 | 明确起止画面（转场精确衔接、指定收尾定格、导演明确锁死首/尾画面） | 导演未要求精确起止、普通软参考已足够时不启用硬首尾帧 | 原生 `first_frame`/`last_frame` 或 `frame_conditions`（由引擎能力与 Job `h3_mode` 支持），与普通软参考槽分开 |
+| 运行时参考 | 真实跨段承接（上一段真实生成的尾帧、Tela 窗口重叠、AddGuide 链尾视频帧） | 独立新镜头、有意换场跳时不强行承接 | 由构建/连续生成策略派生（`runtime_ref` / `frame_conditions` / `addguide` 媒体链），须核对真实媒体文件与输入槽，不用文字冒充 |
+
+### 参考绑定纵向链路（验收必须看到实际模型输入）
+
+```
+导演设计（Shot / Scene / reference-map 意图）
+→ 参考用途决定（role + authority_dimensions + 适用 Job/Shot 范围）
+→ 资产登记（assets/manifest.json：asset_id、路径、sha256、asset_kind）
+→ Shot / Job 绑定（task/reference-map.json 的 runtime_refs / reference_ids / scene_views / frame_conditions）
+→ 构建产物（templates/build.py 解析并写出 reference-resolution.json、project.json 的 ref_files 与提示词 <Picture N> 槽位）
+→ 实际模型输入（runner/run_all.py 提交的图像输入与 runs/<run_id>/request_evidence/*.json）
+→ 生成结果（成片画面与参考权责是否一致）
+```
+
+只证明 JSON 里存在 `reference_ids` 不算完成。工程内真实执行器与核验点：
+- **构建期**：`templates/build.py` 把段级参考继承与 `reference-map` 展开为 `reference-resolution.json`（`segments[].references` 按序给出 Picture 槽与文件哈希）及 `project.json` 的 `ref_files`。
+- **执行前**：`runner/run_all.py` 核对每段 `ref_files` 与 `reference-resolution.json` 清单一致，并复用 `storyboard_preview.action_binding_errors` 核对动作参考的 Job/Shot/Moment/control/sha256 绑定；`runner` 只消费构建产物，改参考须改 `task/reference-map.json` 后重新 build，不在运行时手工替换图片。
+- **实际请求核验**：`tools/engine_request_evidence.py` 用每次运行保存的 `runs/<run_id>/request_evidence/<job>.json` 中记录的 `inputs[]`（实际送入引擎的 `<Picture N>` 标签、`sha256`、`control`）逐槽对照 `reference-resolution.json`——数量、槽位顺序和文件 sha256 必须一致，动作参考还必须以 `control="reference"`（软参考而非首帧硬钉）进入输入。
+- **成片结果核验**：对照实际成片画面检查身份、空间和动作参考是否被正确消费（`REVIEW_POLICY.md` / R02 证据边界）。
+
+`tools/storyboard_preview.py` 是可选视觉辅助链路而非默认流水线：`preview_enforced()` 只在导演显式声明了 `lineart_keyframes`、舞蹈 `keyframe_shots` 或 `action_previsualization.status="required"` 时启用预演门禁；普通纯文字设计不经过预演生图也能进入编译和生成（代码位置：`tools/storyboard_preview.py` `preview_enforced`、`tools/director_map.py` 消费处）。
+
 ### 转译流程
 
 1. **读取导演原始设计**：`still_design`、`director_still_context`、`film_context`、相邻镜头及适用母稿。
@@ -70,9 +105,15 @@ IMAGE_GEN 是导演意图到静帧图像的专业转译层（Director-to-Image T
 python scripts/h3av.py image asset --prompt-file P/character.txt --asset-role character_sheet --image P/source.png --out-dir P/candidates --count 4 --seed 100
 ```
 
-短剧资产缺口按 `assets needs` → `assets produce` → `assets fulfill` 走：`python scripts/h3av.py assets needs P` 推导缺失资产与状态；按 `asset_production` 返回的 `prompt_file` 写好提示词后，执行 `python scripts/h3av.py assets produce P --requirement <ID> --prompt-file <FILE>`（出镜角色身份缺口与场景主视角/反打视角缺口默认自动生成，不需 `--authorized`；场景补充视角 `supplement` /道具/状态图未授权只可 `--dry-run`，确认后加 `--authorized`——权威 `tools/asset_requirements.py::production_authorized_by_default`）；看过候选后 `python scripts/h3av.py assets fulfill P --requirement <ID> --file <选定图> --approve` 自动登记 manifest、资产登记与参考权责并分配 `<Picture N>`，无需重复生成已有角色身份资产。场景环境资产按视角职责登记 `view_role`（`master` / `reverse` / `supplement`+`view_id`）并可带 `viewpoint`；反打/补充视角需求从同场景主视角参考派生，`fulfill` 自动记录 `derived_from`（来源资产 ID+哈希，仅依赖提示，不自动废弃）。Shot 在 `scene_views` 声明本镜使用的视角（省略=默认 `master`），Job 只注入其镜头声明的场景参考。已登记资产视角识别有误时用 `python scripts/h3av.py assets reclassify-view P --asset-id <ID> --view-role reverse [--view-id v1] [--viewpoint '<JSON>']` 显式纠正（保持 asset_id、文件与哈希不变；普通 `fulfill` 不改已登记资产的 `view_role`）。
+**缺失必要资产的自动补齐闭环**：进入 build / 生成前，先检查当前已选能力真正需要的素材（`python scripts/h3av.py assets needs P` 推导缺失资产与状态，并核对已选 Job 的 `reference-map` / `scene_views` / `entry_preparation` 缺口）。对缺口按统一 `assets needs` → `assets produce` → `assets fulfill` 闭环处理，而不是把缺图错误丢回给用户反复手工准备：
+1. **按权限自动产出**：出镜角色身份缺口与场景主视角/反打视角缺口默认视为已授权，直接生成（权威 `tools/asset_requirements.py::production_authorized_by_default`）；场景补充视角 `supplement`、道具与状态图在用户已授权本地生图后，由 AI 执行时直接带 `--authorized` 一次完成，不逐资产重复索要授权（未授权范围外只可 `--dry-run`）。命令为 `python scripts/h3av.py assets produce P --requirement <ID> --prompt-file <FILE> [--authorized]`，提示词写入 `asset_production` 返回的 `prompt_file` 对应内容；本地引擎不可用时不回退云端，按第 3 步报告阻塞。
+2. **看图选定、自动登记与绑定**：AI 查看候选后选定符合设计的图，执行 `python scripts/h3av.py assets fulfill P --requirement <ID> --file <选定图> --approve`，由命令自动登记 `assets/manifest.json`、更新资产登记与参考权责并分配 `<Picture N>`，已有角色身份资产不重复生成；随后重新 build，使绑定进入 `reference-resolution.json` 与实际模型输入。只有用户明确要求亲自挑图时，才把候选路径与用途交给用户等待选定，再按 `assets add` 与 [参考映射](skills/reference-mapper/SKILL.md) 登记消费范围。
+3. **无法自动补齐时报告真实阻塞**：素材缺失且未获生图授权、本地引擎/权重缺失或生成多次未达基本可用时，明确列出阻塞清单——缺哪项 `requirement`/`asset_id`、它服务哪个 Shot/Job 的哪项已选能力（身份/场景视角/关键帧/动作预演）、为什么文字或已有素材替代不了、解除条件是什么（用户一句授权、启动本地引擎或补一张外部素材）。不用占位图、删参考或手改回执放行，也不谎报已完成。
+4. **不因能补图而滥补**：只为已选能力必需的缺口补齐；普通镜头不自动补关键帧、线稿或多视角图（见上方职责矩阵「什么时候不需要」列）。正式关键帧与动作预演必须经过对应能力路径。
 
-给用户候选路径和用途，等待选定。按 `assets add --help` 登记选定文件，按 [参考映射](skills/reference-mapper/SKILL.md) 声明消费范围，编译后查实际绑定。正式关键帧必须经过对应能力路径。
+场景环境资产按视角职责登记 `view_role`（`master` / `reverse` / `supplement`+`view_id`）并可带 `viewpoint`；反打/补充视角需求从同场景主视角参考派生，`fulfill` 自动记录 `derived_from`（来源资产 ID+哈希，仅依赖提示，不自动废弃）。Shot 在 `scene_views` 声明本镜使用的视角（省略=默认 `master`），Job 只注入其镜头声明的场景参考。已登记资产视角识别有误时用 `python scripts/h3av.py assets reclassify-view P --asset-id <ID> --view-role reverse [--view-id v1] [--viewpoint '<JSON>']` 显式纠正（保持 asset_id、文件与哈希不变；普通 `fulfill` 不改已登记资产的 `view_role`）。
+
+手动登记本地已有图片用 `assets add --help`；正式关键帧必须经过对应能力路径。
 
 ## 分镜图片按需：Cinematic Storyboard 多格分镜 / 真实画面锚点 / 显式 H3 绑定
 

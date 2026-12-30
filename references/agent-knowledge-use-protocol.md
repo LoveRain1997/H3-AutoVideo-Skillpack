@@ -47,7 +47,22 @@
 
 **范围判定**：当前创作单元的全部用户物料用 `FULL_UNIT`；Skill 取执行卡及适用原文章节；仅明确执行全库导入或版本审计时用 `FULL_CORPUS`；日常创作按问题 `TARGETED`；案例和探索性比较才允许 `SAMPLED`；与任务无关的资料是 `NOT_APPLICABLE`。不得用“按需读取”把必需物料降成片段，也不得用“完整”把全部业务资料都塞进上下文。
 
-**专业知识发现与定位**：以 `reading plan` / `task next` 的 `knowledge_navigation`（无需关键词也可用 `knowledge browse --route R [--project P]`）作为索引入口了解现有专业技法与四态，需要补充说明或按关键词定位时再打开 `references/KNOWLEDGE_INDEX.md` 或用 `knowledge search`；按当前路线默认加载 L1，按镜头需求在项目 `knowledge_policy.select` 与镜头 `knowledge_refs` 中选择 L2/L3。L3 风格/案例默认隔离；`exclude` / `exclude_layers` 明确的条目不得加载（`knowledge search --project` 也会跳过）。根据创作意图、素材、运动机制、空间、光线、剪辑、表演与连续性发现新的可能性，而非只沿用户的风格词筛选。案例可以关联多个维度，族别和维度仅供导航，不是过滤器、审美评分或必选清单。已明确问题时可用 `knowledge search --library all [--project P]` 或指定现有库（camera/performance/drama/dance/continuity/music/combat/post_vfx 等）、`knowledge search --motion` 精确定位。检索是**词面子串匹配**，不是向量/语义搜索：多词按空白拆分（如 `"快切 闪切"` 会分别匹配），别把整句问法当成唯一关键词；常见口语名可先查对应原文的检索别名表（例如 `POST-PRODUCTION-VFX.md` §10 的快剪/老电视/赛博/千禧/印刷等），0 命中时先 `knowledge browse --route R` 看 L2 入口或换中英词，不把 0 命中当成库里没有；`knowledge search --director` 只搜 L1 导演案例，不覆盖 post_vfx。脚本不代替导演选材。搜索命中和知识地图均不是阅读证明，采用时用 reading page 读完整适用原文，必要时扩展到 section_end_line，按现有追溯字段记录实际应用。独立评审根据完整作品判断有效性。不强制全文预读、不加知识数量门槛。非视频任务可直接打开对应路径。
+**三级知识加载与文档时机**：
+
+| 级别/阶段 | 加载范围 | 不做什么 |
+|---|---|---|
+| 全局知识（项目入口） | 根入口 `SKILL.md`、必要原则与 `references/user-intent-to-director.md` 意图转译 | 不在入口通读全库教材或 `USER_INPUT_GUIDE.md` |
+| 路线专业（路线确定） | 对应路线导演 `SKILL.md` 与阅读计划 `current` 的整片/权责/提示词核心合同 | 不把别的路线合同或 `USER_INPUT_GUIDE.md` 列为当前必读 |
+| 专项知识（创作问题/能力/提示词/验收出现） | 按下方问题入口与章节交付只读对应小节；工程执行只查必要 CLI 帮助/合同；结果验收读验收职责与相关专业知识 | 不为每个 Job 重复读取整套知识，也不新增缓存系统掩盖重复调用 |
+
+**先发现问题，再寻知识（示例：用户只说“让她崩溃地哭出来”）**：先由 AI 把“情绪崩溃”拆成具体专业子问题——① 崩溃前她在压抑什么（目标/障碍/潜台词）；② 情绪是瞬间决堤还是强忍后破防（节拍与转折时机）；③ 眼神、视线方向与头部姿态怎么失控或回避；④ 呼吸、抽泣与停顿的节奏（身体先于心理）；⑤ 手和身体的小动作（擦拭、攥紧、蜷缩、手头事务中断）；⑥ 崩溃后残留的余韵（不是哭完立刻恢复平静）；⑦ 机位距离与景别给多少面部/身体信息（克制还是逼近）；⑧ 环境声、静默或音乐什么时候进入或退出。然后带着这些问题去定位对应专业章节，而不是把“崩溃”当一个关键词扔进搜索框就照抄第一条。
+
+**专业知识发现与定位（问题入口 → 章节交付 → 已知词检索）**：
+1. **问题入口（非术语需求首选）**：`references/KNOWLEDGE_INDEX.md` §0「分析问题入口」把普通语言创作问题（人物行为不自然、舞蹈缺乏发展、多人位置难表达、镜头缺表达力、音画缺联系、身份易漂移、长镜头难生成、视觉反差不明显等）映射到专业领域与具体章节标题；能力候选按 `KNOWLEDGE_INDEX.md`「能力发现四层入口」从 `knowledge browse --route R --stage design --brief "<需求>"` 的 `capability_navigation.domains` 逐层展开。`reading plan` / `task next` 的 `knowledge_navigation` 与 `knowledge browse --route R [--project P]` 同时给出四态边界：按当前路线加载 L1，按问题/镜头需求在项目 `knowledge_policy.select` 与镜头 `knowledge_refs` 中选 L2，L3 风格/案例默认隔离（`excluded` 不主动加载）。
+2. **章节直接交付（确定专业问题后的主路径）**：用通用命令 `python scripts/h3av.py knowledge chapter --path <文件> [--locator "<完整标题含 #>"] [--route R] [--project P]`。不传 `--locator` 先返回大纲（精确标题、起止行、字数），选定后传 `--locator` 直接拿该节完整正文、行号与 sha256；标题写错时返回 `LOCATOR_UNRESOLVED` 和相近候选标题供立即重试。`excluded`（含 L3 默认隔离）知识不会交付正文；若作品确需某 L3 风格，须由用户/导演授权写入 `knowledge_policy.select`。此命令所有专业领域共用，不为每个领域建专用加载器；也可直接打开文件按行号阅读或用 `reading page` 续读。
+3. **`knowledge search` 的正确定位（已知名称的精确工具）**：它是**词面子串匹配**（多词按空白分别匹配），适合查**已经知道名称**的技术、机位/运镜、动作、方法、案例、情绪条目或模型限制，不适合理解创作意图或识别专业问题。已明确术语时可用 `knowledge search "<术语>" --library all [--project P]` 或指定库（camera/performance/drama/dance/continuity/music/combat/post_vfx/lighting_reveal/slow_accents 等）、`knowledge search --motion` 查动作编号；常见口语名可先查原文检索别名表（如 `POST-PRODUCTION-VFX.md` §10），`knowledge search --director` 只搜 L1 导演案例。
+4. **0 命中六步恢复（搜索失败不终止学习）**：① 把口语词换成 1–2 个专业词或拆短词面重查；② 回到 `KNOWLEDGE_INDEX.md` §0 判断该问题属于哪个专业分类（摄影/表演/编舞/光色/声音/连续性…）；③ 查该分类的上位概念或相邻概念（如“剪影变色”→“逆光/曝光/明暗对比”，“走路别扭”→“重心/步态/调度”）；④ 直接对候选文件运行 `knowledge chapter --path <文件>` 看大纲并读相关章节标题所在节；⑤ 仍无则先用 AI 自身专业知识与作品上下文完成设计，并明确标注该部分来自导演自身判断；⑥ 只有确认仓库确实未覆盖且对后续项目有复用价值时，才向用户建议是否登记为新知识（普通创作不因此中断，也不为学习过程产出学习报告）。
+5. **知识必须影响设计（六种结果之一，不产学习报告）**：读完一个章节后，它应当在设计中产生至少一种可指出的变化——① 选定或替换一个具体机位/景别/运动起止；② 改写一个动作顺序、动力或连接方式；③ 改变调度位置、遮挡关系或人物进出时机；④ 调整光色/构图/曝光的变化过程；⑤ 改变剪辑切点、声音进出或重音落点；⑥ 明确排除一个原本要用但会破坏意图的手法。只写进上下文却一个决定都没改的知识属于无效加载；核对落点是母稿/分镜/提示词里对应设计的差异，不是新建“读书笔记 JSON”。独立评审根据完整作品判断有效性，不强制全文预读、不加知识数量门槛。
 
 共享反推案例保留历史提示词和证据限制，不是现行语法标准。使用 `references/source-library/video-reverse-t2va-13.md` 时，先区分原片已证实事实、历史反推推断和当前导演改编；按当前参考权责替换身份、服装、环境和声音，时间窗与 Shot 结构由现行模式及实际能力决定。不得把儿童日常表演移植到成人化/性感设计，不从案例引入未经授权的外貌、素材或声轨。
 

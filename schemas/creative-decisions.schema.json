@@ -1,17 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "creative-decisions",
-  "description": "导演创意决策记录（强制考虑、按需执行）。每个项目一份，位于 task/creative_decisions.json。",
+  "description": "导演执行决策的可选记录（仅记录已采用或需对账的执行机制，位于 task/creative_decisions.json）。采用的决定优先写回设计母稿；不采用/不适用无需记录、无需理由。",
   "type": "object",
   "required": [
     "schema_version",
-    "mode",
-    "boundaries",
-    "reference_frames",
-    "visual_effects",
-    "lora",
-    "workflow_capability",
-    "summary"
+    "mode"
   ],
   "properties": {
     "schema_version": {
@@ -41,9 +35,7 @@
         "type": "object",
         "required": [
           "from",
-          "to",
-          "transition",
-          "addguide"
+          "to"
         ],
         "properties": {
           "from": {
@@ -56,8 +48,7 @@
             "type": "object",
             "required": [
               "decision",
-              "type",
-              "reason"
+              "type"
             ],
             "properties": {
               "decision": {
@@ -79,8 +70,7 @@
                 ]
               },
               "reason": {
-                "type": "string",
-                "minLength": 1
+                "type": "string"
               },
               "camera_relation": {
                 "enum": [
@@ -109,8 +99,7 @@
           "addguide": {
             "type": "object",
             "required": [
-              "decision",
-              "reason"
+              "decision"
             ],
             "properties": {
               "decision": {
@@ -122,8 +111,7 @@
                 ]
               },
               "reason": {
-                "type": "string",
-                "minLength": 1
+                "type": "string"
               },
               "chain_index": {
                 "type": "integer",
@@ -178,8 +166,7 @@
             ]
           },
           "reason": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           }
         },
         "additionalProperties": true
@@ -224,8 +211,7 @@
             ]
           },
           "reason": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "implementation": {
             "enum": [
@@ -269,8 +255,7 @@
             "type": "string"
           },
           "reason": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "risk": {
             "type": "string"
@@ -419,12 +404,7 @@
     },
     "summary": {
       "type": "object",
-      "required": [
-        "use",
-        "not_use",
-        "unsupported",
-        "needs_user_confirmation"
-      ],
+      "required": [],
       "properties": {
         "use": {
           "type": "integer",

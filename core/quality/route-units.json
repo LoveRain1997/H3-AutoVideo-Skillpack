@@ -155,13 +155,10 @@
           "path": "task/creative_decisions.json",
           "type": "ai_authored",
           "owner": "main_window",
-          "required_scopes": [
-            "prompts",
-            "build",
-            "generate"
-          ],
           "consumers": [
-            "prompt_validator"
+            "entry_preparation",
+            "dance_direction",
+            "final_format"
           ],
           "schema": "schemas/creative-decisions.schema.json"
         },

@@ -648,20 +648,9 @@
         "id",
         "start",
         "end",
-        "music_event",
-        "motion_refs",
-        "motion_detail",
-        "visible_action_focus",
-        "shot_id",
         "size",
-        "subject",
-        "visual_goal",
         "camera",
-        "transition_in",
-        "transition_note",
-        "start_state",
-        "end_state",
-        "handoff_point"
+        "motion_refs"
       ],
       "properties": {
         "singing_cues": {
@@ -963,15 +952,14 @@
             "string",
             "null"
           ],
-          "description": "入点转场编号（transition-catalog 的 TR-*）。只有全片第一个镜头可以为 null。"
+          "description": "可选：入点转场编号（transition-catalog 的 TR-* 参考编号）或转场说明；普通硬切可省略或填 null。"
         },
         "transition_note": {
           "type": [
             "string",
             "null"
           ],
-          "minLength": 6,
-          "description": "与上一镜怎样衔接。有 transition_in 时必填。"
+          "description": "可选：需要特别说明与上一镜的非默认衔接关系时写；普通硬切无需凑字数。"
         },
         "start_state": {
           "type": "string",
@@ -1157,23 +1145,28 @@
     "camera": {
       "type": "object",
       "additionalProperties": false,
-      "description": "五段摄影描述或逐项轨迹。编号只是速记，实际几何/路径由导演写作；轨迹自带时间与触发，不要求重复旧单触发字段。",
-      "required": [
-        "viewpoint"
-      ],
+      "description": "摄影设计：固定机位写 movement:null 加 position（或 viewpoint），无需虚构运动路径；运动镜头写 movement 加 position（按需补 path/end_position）；多阶段复杂调度写 trajectory（含方向/行为与落幅）。编号只是速记，自然语言与编号同权。",
       "anyOf": [
         {
           "required": [
-            "position",
-            "geometry",
-            "path",
-            "end_position",
-            "movement"
+            "trajectory"
           ]
         },
         {
           "required": [
-            "trajectory"
+            "movement"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "position"
+              ]
+            },
+            {
+              "required": [
+                "viewpoint"
+              ]
+            }
           ]
         }
       ],
@@ -1192,17 +1185,17 @@
         "position": {
           "type": "string",
           "minLength": 1,
-          "description": "机位的物理位置与高度（一台真实的摄影机在哪）。五段写法必填；用 trajectory 时可省略。"
+          "description": "机位的物理位置与高度（非 trajectory 分支与 movement 一起必填，或用 viewpoint；trajectory 分支可省略）。"
         },
         "geometry": {
           "type": "string",
           "minLength": 1,
-          "description": "距离 / 光轴 / 空间关系，以及由此自然产生的画面。五段写法必填；用 trajectory 时可省略。"
+          "description": "距离 / 光轴 / 空间关系，以及由此自然产生的画面（按需表达，不作固定必填）。"
         },
         "path": {
           "type": "string",
           "minLength": 1,
-          "description": "运镜的物理路径；固定机位写明全程不动。五段写法必填；用 trajectory 时可省略。"
+          "description": "运镜的物理路径；运动镜头按需补充，固定机位无需填写，trajectory 分支由 behavior 承担。"
         },
         "trigger_time": {
           "type": [
@@ -1222,7 +1215,7 @@
         "end_position": {
           "type": "string",
           "minLength": 1,
-          "description": "画面终点。五段写法必填；用 trajectory 时由末项 end_framing 承担。"
+          "description": "画面终点 / 结束构图（有明确结束构图要求时表达；trajectory 分支由各项 end_framing 承担）。"
         },
         "trajectory": {
           "type": "array",
@@ -1289,49 +1282,24 @@
       "allOf": [
         {
           "if": {
-            "not": {
-              "required": [
-                "trajectory"
-              ],
-              "properties": {
-                "trajectory": {
-                  "minItems": 1
-                }
+            "required": [
+              "movement"
+            ],
+            "properties": {
+              "movement": {
+                "type": "null"
               }
             }
           },
           "then": {
-            "required": [
-              "position",
-              "geometry",
-              "path",
-              "end_position",
-              "movement"
-            ],
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "movement"
-                  ],
-                  "properties": {
-                    "movement": {
-                      "type": "null"
-                    }
-                  }
-                },
-                "then": {
-                  "properties": {
-                    "trigger_time": {
-                      "type": "null"
-                    },
-                    "trigger_ref": {
-                      "type": "null"
-                    }
-                  }
-                }
+            "properties": {
+              "trigger_time": {
+                "type": "null"
+              },
+              "trigger_ref": {
+                "type": "null"
               }
-            ]
+            }
           }
         }
       ]

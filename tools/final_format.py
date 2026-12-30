@@ -451,8 +451,6 @@ def run_rule(name: str, script: Path, args: list[str], r: R) -> None:
 
 
 DECISION_VALUES = ("use", "not_use", "unsupported", "needs_user_confirmation")
-DECISIONS_REQUIRED = ("schema_version", "mode", "boundaries", "reference_frames",
-                      "visual_effects", "lora", "workflow_capability", "summary")
 
 # workflow_capability.feature → 能力位 id。没列出的 feature 表示“这项没有登记能力位”。
 FEATURE_UNITS = {
@@ -693,10 +691,11 @@ def _one_take_checks(doc: dict, project: Path | None, project_engine: str, r: R)
 
 def decisions_checks(decisions: Path, profiles: Path, r: R,
                      project: Path | None = None) -> None:
-    """判 creative_decisions.json 有没有真的想过，以及它声明的能力引擎到底有没有。
+    """核对显式记录的 creative_decisions.json 中真实下游消费的枚举与引擎能力事实。
 
-    第二件事以前没人做：workflow_capability 可以随手写 available=true，
-    而当前引擎根本没有那个入口。这里按能力位的 upstream 结论对账。
+    不检查八个决策族是否齐全、是否逐条写理由或 summary 计数：未采用/不适用的方法
+    不需要落盘，采用的决定优先写回设计母稿。只有声明的 continuity_reference、
+    workflow_capability、execution_status 与 one_take 对真实执行有影响，才对账。
     """
     try:
         doc = json.loads(decisions.read_text(encoding="utf-8"))
@@ -707,14 +706,7 @@ def decisions_checks(decisions: Path, profiles: Path, r: R,
         r.fail("decisions", "顶层必须是对象", "E_DECISIONS_SHAPE")
         return
 
-    missing = [k for k in DECISIONS_REQUIRED if k not in doc]
-    if missing:
-        r.fail("decisions-required", "缺段：" + "、".join(missing), "E_DECISIONS_MISSING")
-    else:
-        r.ok("decisions-required", "八个必填段齐全")
-
-    # 每条理由都要有，not_use 与 use 同样要写
-    bad_reason, bad_value, counted = [], [], {k: 0 for k in DECISION_VALUES}
+    bad_value = []
     for section in ("boundaries", "reference_frames", "visual_effects", "lora"):
         for i, item in enumerate(doc.get(section) or []):
             if not isinstance(item, dict):
@@ -727,27 +719,12 @@ def decisions_checks(decisions: Path, profiles: Path, r: R,
                 if not isinstance(body, dict) or "decision" not in body:
                     continue
                 val = str(body.get("decision"))
-                counted[val] = counted.get(val, 0) + 1
                 if val not in DECISION_VALUES:
                     bad_value.append(f"{section}[{i}]={val}")
-                if len(str(body.get("reason") or "").strip()) < 4:
-                    bad_reason.append(f"{section}[{i}]")
     if bad_value:
         r.fail("decisions-values", "非法 decision：" + "、".join(bad_value[:5]), "E_DECISIONS_VALUE")
     else:
-        r.ok("decisions-values", "decision 取值合法")
-    if bad_reason:
-        r.fail("decisions-reason", "缺理由（≥4 字）：" + "、".join(bad_reason[:5]), "E_DECISIONS_REASON")
-    else:
-        r.ok("decisions-reason", "每条都写了理由")
-
-    summary = doc.get("summary") or {}
-    mismatched = [k for k in DECISION_VALUES if int(summary.get(k, 0)) != counted.get(k, 0)]
-    if mismatched:
-        detail = "；".join(f"{k}: 声明 {summary.get(k, 0)} 实际 {counted.get(k, 0)}" for k in mismatched)
-        r.fail("decisions-summary", detail, "E_DECISIONS_SUMMARY")
-    else:
-        r.ok("decisions-summary", "summary 计数与实际条目一致")
+        r.ok("decisions-values", "已记录 decision 取值合法")
 
     # 0.17 执行状态：decision 只表达意图，execution_status 才表示真的落地。
     exec_values = {"APPLIED", "SKIPPED", "DEFERRED"}

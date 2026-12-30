@@ -2,9 +2,9 @@
 
 > 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](../REVIEW_POLICY.md)。
 
-> 用户定稿（2026-12-07）：**这些能力不必每次使用，但必须进入导演的创意决策过程。可以判断不使用，但不能完全没有考虑。**
+> 这些能力按需采用。导演对「采用 / 不采用 / 不适用」三态作判断，但**采用的决定写回对应设计母稿，不采用或不适用的方法不需要写进 `creative_decisions.json`**。
 
-这份文档定义「强制考虑、按需执行」的落地合同：一份 `task/creative_decisions.json`，由导演在 写完分镜 之后、合同检查 之前填写，机器检查器 `tools/final_format.py` 负责判它有没有真的想过。
+`task/creative_decisions.json` 是一份**可选的执行机制对账文件**（位于 `task/creative_decisions.json`），只用来记录已经采用、且下游执行器需要跨文件对账的段间承接方式、参考用途、特效实现、LoRA 与 `workflow_capability` 证据。它不是必填问卷：缺文件、缺 `boundaries` / `reference_frames` / `visual_effects` / `lora` / `summary` 等字段或缺逐条 `reason`，都不会触发阻断。`tools/final_format.py` 在文件存在时只核对 `decision`/`execution_status` 枚举、`_one_take_checks` 以及 `workflow_capability` 声明与引擎能力位/真实节点证据是否一致；`entry_preparation.py` 消费其中的 `boundaries[].transition.continuity_reference` 核对参考绑定，`dance_direction` 消费 `boundaries` 辅助段间接缝上下文。
 
 > 自然语言到导演决策的拆解先读 `references/user-intent-to-director.md`：动作连续、镜头不断、换机位、源视频参考、生成段续接是不同判断，不能把用户说的“连贯”直接记成 `addguide`。
 
@@ -12,8 +12,8 @@
 
 | 层次 | 问题 | 产物 |
 |---|---|---|
-| 强制考虑 | 导演是否评估过：这段需不需要？适不适合当前素材？ | `task/creative_decisions.json` 的一条记录（含 `not_use`） |
-| 按需执行 | 有明确艺术/技术收益才落地：改工作流、加参考帧、写特效词、加载 LoRA | 工作流 / 参考图 / 提示词 / `task/lora_decision.json` |
+| 采用 / 不采用 / 不适用 | 当前作品需要这个方法吗（判断归导演，不需要为未采用项留字据） | 采用的决定直接写入 `task/art-direction.json` / `storyboard.json` / `drama-plan.json` / `build-config.json` 等现有母稿字段 |
+| 按需执行与对账 | 已采用的跨 Job 机制或声明的能力位，下游绑定与引擎证据是否一致 | 工作流 / 参考图 / 提示词 / `task/lora_decision.json`，以及可选的 `task/creative_decisions.json` 对账条目 |
 
 **本文件只管「生成交接」与「执行能力」，不替代另外两样设计：**
 
@@ -23,7 +23,7 @@
 
 三者互相引用，不互相复制。
 
-**没有任何一项是「每次必做」；唯一必做的是留下判断。** 缺一条记录 = 没考虑过，检查器直接报错。
+**没有任何一项是「每次必做」；不需要为了证明“想过”而写记录。** 未采用线稿、LoRA、AddGuide 或关键帧不会产生无意义阻断。
 
 ## 2. 五个决策族（外加段级长镜头 A2）
 
@@ -152,29 +152,30 @@ python tools/final_format.py --decisions task/creative_decisions.json --project 
 | 代码 | 含义 |
 |---|---|
 | `E_DECISIONS_UNREADABLE` / `E_DECISIONS_SHAPE` | 文件读不了、不是对象 |
-| `E_DECISIONS_MISSING` | 八个必填段有缺 |
-| `E_DECISIONS_VALUE` | `decision` 不在 use / not_use / unsupported / needs_user_confirmation 里 |
-| `E_DECISIONS_REASON` | 某条没有理由（≥4 字；`not_use` 同样要写） |
-| `E_DECISIONS_SUMMARY` | `summary` 计数与正文条目对不上 |
-| `E_DECISIONS_CAPABILITY` | **声明某能力可用，但当前引擎基线没有这个入口** |
+| `E_DECISIONS_VALUE` | 已记录的 `decision` 不在 use / not_use / unsupported / needs_user_confirmation 里 |
+| `E_DECISION_EXECUTION_STATUS` | 已记录的 `execution_status` 不在 APPLIED / SKIPPED / DEFERRED 里 |
+| `E_DECISIONS_CAPABILITY` | **声明某能力可用，但当前引擎基线没有这个入口或节点/槽位证据不符** |
 | `N_FEATURE_UNREGISTERED` | feature 没有对应能力位，只按后期/自由实现处理（提醒，不阻断） |
+
+（已移除八段齐全 `E_DECISIONS_MISSING`、理由 ≥4 字 `E_DECISIONS_REASON` 与 `summary` 计数一致 `E_DECISIONS_SUMMARY` 检查；`summary` 字段本身也不再必填。）
 
 最后一项是这里最值得注意的：`workflow_capability` 以前只靠人写，写 `available: true` 没人核对。现在 `addguide` 会映射到能力位 `video.control_guides`、`guide_video` 映射到 `video.ref2va`，先拿 `templates/tela/profiles.json` 的 `upstream.supported` 对账；再按结构化证据打开真实工作流/模板核对——CF 节点必须是 `mode != 4`、class_type 对得上、sha256 一致；Tela 槽位必须真的在模板 inputs 里，证据引擎必须与工程引擎一致。只写一句“工作流分析说可以”不再算证据。
 
 所以 **Tela 0.5.4 上写 `{"feature": "addguide", "available": true}` 会被拦下**——那个基线只有 `--refmod`（概念参考），没有 `--guides`。AddGuide 走的是 ComfyUI 的 MiniMaxH3AddGuide 节点，不是 Tela 能力位。
 
-还有若干条逐条规则（历史实现）：结果值非法、`use` 无参考/无能力依据、`normal_reference` 没有对应前部参考帧记录、LoRA `use` 未经确认；未声明的旧连续性写法会报 `LEGACY-CONTINUITY`，要求迁移。
+另有真实执行对账：`_one_take_checks` 核对硬约束一镜到底与生成单元/引擎上限自洽；`continuity_reference` 写了 `previous_early_frames` 或 `workflow_guide_video` 时，`entry_preparation.reference_errors` 核对 `runtime_refs` / `addguide` 中确有对应源段绑定。
 
 ## 5. 在流程里的位置
 
 ```
-写分镜 → 【定创意决策：写 task/creative_decisions.json】
-            → 合同检查（含本文件的检查）→ 写提示词 → 艺术审核 → 格式审计
+整片与镜头设计（决定写回母稿）
+  → 合同检查 → 写提示词 → 按需审核 → 构建与交付
+       └─（可选）若记录了 task/creative_decisions.json，检查器只核对其中显式声明的执行事实
 ```
 
-- **定创意决策是设计动作，不是填表**：先看素材与能量弧线，再决定哪些边界值得接、哪些必须断。
-- 合同检查通过后才允许写提示词；`needs_user_confirmation` 项未闭环时，艺术审核不得给放行。
-- 写提示词时，`addguide` 决策落实到 `project.json` 的 `addguide: true` + `video_ref`，并确认 AddGuide 工作流真实接通；`visual_effects` 只写成镜头语言，不写节点名。
+- **定决策是设计动作，不是填表**：先看素材与能量弧线，再决定哪些边界值得接、哪些必须断；决定优先落在母稿和构建配置里。
+- 合同检查通过后才允许写提示词；若采用了 `needs_user_confirmation` 的执行项，按确认门处理。
+- 写提示词时，`addguide` 决定落实到 `project.json` 的 `addguide: true` + `video_ref`（或构建配置的对应字段），并确认 AddGuide 工作流真实接通；`visual_effects` 只写成镜头语言，不写节点名。
 
 ## 6. 反模式
 

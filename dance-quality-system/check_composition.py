@@ -945,13 +945,16 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
             if not filled(shot.get("size")):
                 issues.append(error("SB-SIZE", where, "size 缺少景别描述"))
 
-            # ---- the delivery contract of every shot: presence only, no length quota
-            for key, label in (("music_event", "音乐事件"), ("motion_detail", "动作链执行细节"),
+            # ---- 描述性写作提示只作 NOTE 事实记录，不替代导演按作品复杂度设计；
+            # 工程阻断留给结构事实（id/时间轴/size/motion_refs/camera 合同与镜头数对账）。
+            for key, label in (("motion_detail", "动作链执行细节"),
                                ("visible_action_focus", "镜内可见动作焦点"), ("subject", "画面主体"),
                                ("visual_goal", "视觉目标"), ("start_state", "起幅人物状态"),
                                ("end_state", "结束人物状态"), ("handoff_point", "下一镜交接点")):
                 if not filled(shot.get(key)):
-                    issues.append(error("SB-FIELD", where, f"缺 {key}（{label}）：每个镜头的交付契约必须写全"))
+                    issues.append(note("SB-FIELD", where, f"未写 {key}（{label}）；是否影响表达交导演/评审核对"))
+            if not filled(shot.get("music_event")) and not isinstance(shot.get("music_interval"), dict):
+                issues.append(note("SB-FIELD", where, "未写 music_event / music_interval；音乐时间关系由母稿或时间轴承接时忽略"))
             refs = [r for r in as_list(shot.get("motion_refs")) if isinstance(r, str)]
             non_dance = seg.get("kind", "dance") != "dance" or shot.get("shot_type") in ("insert", "establishing")
             if not refs and not non_dance:
@@ -960,11 +963,14 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
                 if ref not in motion_ids:
                     issues.append(error("SB-MOTION-UNKNOWN", where, f"引用了 {sid} 里不存在的动作 {ref!r}"))
             if not trajectory:
-                # 五段写法（legacy）：缺哪一段只作事实记录，交评审核对，不阻断合同。
-                for key, label in (("position", "机位物理位置与高度"), ("geometry", "距离 / 光轴 / 空间关系"),
+                # 非 trajectory 摄影写法：只核对是否有机位表达（position/viewpoint），其余字段按需补充；
+                # 固定机位无需虚构 path/end_position。这里全部只作 NOTE 事实记录。
+                if not filled(camera.get("position")) and not filled(camera.get("viewpoint")):
+                    issues.append(note("CAMERA-FIELD", f"{where}/camera", "未写 position 或 viewpoint 机位描述，交评审核对"))
+                for key, label in (("geometry", "距离 / 光轴 / 空间关系"),
                                    ("path", "运镜物理路径"), ("end_position", "画面终点")):
-                    if not filled(camera.get(key)):
-                        issues.append(note("CAMERA-FIELD", f"{where}/camera.{key}", f"缺 {label}；五段写法未写全，交评审核对"))
+                    if movement is not None and key == "path" and not filled(camera.get(key)):
+                        issues.append(note("CAMERA-FIELD", f"{where}/camera.path", "运动镜头未另写 path；若 movement 已写清路径则忽略"))
             else:
                 # 轨迹写法：每段行为的字段、触发引用与时刻都是事实记录（NOTE），交评审判断，
                 # 不阻断合同；不解析任何 m / mm / 度数。

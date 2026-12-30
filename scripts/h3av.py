@@ -1845,6 +1845,19 @@ def cmd_knowledge_browse(a) -> int:
         return 2
 
 
+def cmd_knowledge_chapter(a) -> int:
+    import knowledge_architecture as ka
+    root = Path(a.project).resolve() if getattr(a, "project", None) else None
+    route = getattr(a, "route", None) or (gate_detect_route(root)[0] if root and root.is_dir() else None)
+    try:
+        doc = ka.chapter(a.path, locator=getattr(a, "locator", None), route=route, root=root)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"knowledge chapter: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(doc, ensure_ascii=False, indent=2))
+    return 0 if doc.get("status") in ("OK", "OUTLINE") else 2
+
+
 def cmd_knowledge_context(a) -> int:
     import knowledge_architecture as ka
     root = Path(a.project).resolve()
@@ -2794,7 +2807,9 @@ def cmd_review(a) -> int:
                                    artifacts=a.artifact, request_rel=a.request,
                                    verdict=a.verdict,
                                    visual_verification=a.visual_verification,
-                                   blocking_count=a.blocking_count)
+                                   blocking_count=a.blocking_count,
+                                   unverified_scope=a.unverified_scope,
+                                   evidence_reviewed=a.evidence_reviewed)
         else:
             doc = rr.write_skip(a.project, confirmation_id=a.confirmation_id,
                                 reason=a.reason)
@@ -2905,8 +2920,13 @@ def main() -> int:
                     help="由导演判断故事种子、已有剧本或无叙事；短剧未判明先交故事入口")
     kb.add_argument("--music-source", choices=["original", "existing", "none"], help="舞蹈试排的音乐来源，none 须明确无音乐")
     kb.add_argument("--brief", metavar="TEXT", help="无工程 H3 创作试排，- 从标准输入读取。主路线与专业选择由当前 AI 判断")
-    kb.add_argument("--use", nargs="+", default=[], metavar="SKILL", help="当前委托要用的已登记专业入口")
+    kb.add_argument("--use", nargs="+", default=[], metavar="SKILL_OR_CAP", help="当前委托显式要用的已登记专业入口（Skill ID 或能力目录 ID）；省略时只返回分层能力导航")
     kb.add_argument("--delivery", nargs=3, metavar=("WIDTHxHEIGHT", "FPS", "FRAMES"), help="试算已锁定的成片规格")
+    kch = ksub.add_parser("chapter", help="按问题选定后直接交付知识章节正文（不给 --locator 返回大纲/行号/字数；excluded 条目不交付）")
+    kch.add_argument("--path", required=True, help="仓库内相对文件路径")
+    kch.add_argument("--locator", default=None, help="完整标题原文（如 '## 章节标题'）；省略时返回大纲")
+    kch.add_argument("--route", default=None, help="可选路线（用于解析四态）")
+    kch.add_argument("--project", default=None, help="可选工程目录（读取项目 knowledge_policy 判断 excluded）")
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
     ks.add_argument("--limit", type=int)
     ks.add_argument("--project", help="可选工程目录：excluded 状态的知识不返回命中")
@@ -3147,6 +3167,10 @@ def main() -> int:
                     help="视觉验收是否实际执行；仅技术抽帧必须填 not_run（最终验收必须提供）")
     rw.add_argument("--blocking-count", type=int,
                     help="当前成片未关闭的 blocking 数量；>0 时最终阶段阻断（最终验收必须提供）")
+    rw.add_argument("--unverified-scope", action="append", default=None,
+                    help="本次未验证的质量范围标记（如 continuous_playback、audio_listening、visual_frames），可重复")
+    rw.add_argument("--evidence-reviewed", action="append", default=None,
+                    help="实际查看过的证据类型（contact_sheet、dense_frames、subtitle_band、playback、audio_listening、media_probe），可重复")
     rw.set_defaults(fn=cmd_review)
     rs = rvsub.add_parser("skip", help="写 task/reviews/skip.json")
     rs.add_argument("--project", default=".")
@@ -3213,6 +3237,7 @@ def main() -> int:
     if a.cmd == "upscale": return cmd_upscale(a)
     if getattr(a, "kcmd", None) == "register": return cmd_knowledge_register(a)
     if getattr(a, "kcmd", None) == "browse": return cmd_knowledge_browse(a)
+    if getattr(a, "kcmd", None) == "chapter": return cmd_knowledge_chapter(a)
     if getattr(a, "kcmd", None) == "search": return cmd_knowledge_search(a)
     if getattr(a, "kcmd", None) == "context": return cmd_knowledge_context(a)
     if getattr(a, "kcmd", None) == "check": return cmd_knowledge_check(a)

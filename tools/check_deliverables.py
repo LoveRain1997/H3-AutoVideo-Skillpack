@@ -985,9 +985,11 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             acceptance = rr.final_acceptance_dimensions(root, review)
             ctx["final_acceptance"] = acceptance
             if not acceptance["errors"]:
-                res.add("final-acceptance", "VALID",
-                        "technical/storyboard checks passed and independent artistic/visual acceptance is PASS (0 blocking)",
-                        None)
+                note = ("technical/storyboard checks passed and independent artistic/visual acceptance is PASS (0 blocking)"
+                        if not acceptance.get("unverified_scope") else
+                        "已核验范围的视觉/艺术验收为 PASS（0 blocking）；未验证范围：" +
+                        "、".join(acceptance["unverified_scope"]))
+                res.add("final-acceptance", "VALID", note, None)
         elif route != "drama" and review["state"] == "USER_SKIPPED":
             ctx["final_acceptance"] = rr.final_acceptance_dimensions(root, review)
             res.add("final-acceptance", "PRESENT",
@@ -1057,6 +1059,8 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 "blocking_open": acceptance.get("blocking_open", 0),
                 "final": acceptance.get("state", "NOT_RUN"),
             }
+            acceptance["dimensions"]["unverified_scope"] = acceptance.get("unverified_scope", [])
+            acceptance["dimensions"]["acceptance_complete"] = acceptance.get("complete", False)
     return ctx
 
 

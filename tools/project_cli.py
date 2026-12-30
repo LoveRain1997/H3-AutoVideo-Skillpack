@@ -3300,14 +3300,31 @@ def _video_generation_completion(project, route):
 
 
 def _finalize_video_delivery(project, route, completion, *, no_write, task_type):
-    """Evaluate the existing final gate; generation completion alone never yields COMPLETED."""
+    """Evaluate the existing final gate; generation completion alone never yields COMPLETED.
+
+    When the film is generated but part of quality acceptance could not be observed on this host,
+    an existing receipt that explicitly records `unverified_scope` (with zero open defects and matching
+    artifact hashes) supports honest DELIVER with `acceptance_complete=False` — never a faked `verified`.
+    """
     import gate as cli
+    import review_receipt as rr
     final_result = cli.check_stage(project, "final", route=route,
                                    no_write=no_write, task_type=task_type)
     if final_result["status"] == "PASS":
-        return {"stage": "final", "action": "DELIVER",
-                "delivery": dict(completion, status="COMPLETED"),
-                "verified_add": "final"}
+        partial = rr.partial_delivery_receipt(project)
+        delivery = dict(completion, status="COMPLETED")
+        out = {"stage": "final", "action": "DELIVER",
+               "delivery": delivery, "verified_add": "final"}
+        if partial is not None:
+            dims = partial["dimensions"]
+            delivery["acceptance"] = {k: dims[k] for k in
+                                      ("state", "visual", "artistic", "unverified_scope", "evidence_reviewed")}
+            delivery["acceptance_complete"] = dims["complete"]
+            if dims["unverified_scope"]:
+                delivery["acceptance_note"] = (
+                    "成片已生成并交付；以下质量范围本次未验证，交付说明须如实告知用户：" +
+                    "、".join(dims["unverified_scope"]))
+        return out
     reported = final_result.get("issues") or [cli._gate_not_run(
         "E_STAGE_CHECK_NOT_RUN" if final_result["status"] == "NOT_RUN"
         else "E_FINAL_ACCEPTANCE_BLOCKED",
@@ -3323,6 +3340,23 @@ def _finalize_video_delivery(project, route, completion, *, no_write, task_type)
            "issues": reported, "hints": final_result.get("hints", []),
            "advisories": final_result.get("advisories", []),
            "generation": completion}
+    unobserved_codes = {"E_FINAL_VISUAL_NOT_VERIFIED", "E_FINAL_ACCEPTANCE_NOT_RUN"}
+    reported_codes = {str(i.get("code", "")) for i in reported}
+    partial = rr.partial_delivery_receipt(project) if (
+        reported_codes and reported_codes <= unobserved_codes) else None
+    if partial is not None:
+        dims = partial["dimensions"]
+        delivery = dict(completion, status="COMPLETED", acceptance_complete=False,
+                        acceptance={"state": dims["state"], "visual": dims["visual"],
+                                    "artistic": dims["artistic"],
+                                    "unverified_scope": dims["unverified_scope"],
+                                    "evidence_reviewed": dims["evidence_reviewed"]},
+                        acceptance_note=(
+                            "成片已生成并交付，但部分质量未完整验收（未验证范围：" +
+                            "、".join(dims["unverified_scope"]) +
+                            "）；已如实记录于既有验收回执，不伪造视觉或听觉通过。"))
+        return {"stage": "final", "action": "DELIVER", "delivery": delivery,
+                "status": final_result.get("status"), "unverified_scope": dims["unverified_scope"]}
     if final_result["status"] == "NOT_RUN":
         out["action"] = "RESOLVE_DEPENDENCIES"
     elif reported and len(review_related) == len(reported):
@@ -3499,7 +3533,7 @@ def _director_decision_focus(doc, contract=None):
     focus = {
         "route": route, "stage": stage,
         "states": ["DECIDED", "NOT_APPLICABLE", "UNRESOLVED"],
-        "instruction": "先按作用域判断。决定写回现有字段，重大取舍留依据。不适用项无需记录。影响执行的未决项先解决。",
+        "instruction": "按当前作品的真实问题判断三态：采用（DECIDED，写回现有母稿字段）、不采用（已考虑，当前作品不需要，无需写理由）、不适用（NOT_APPLICABLE，作品无此问题，无需记录）。这不是逐项问卷；只有影响下游执行的 UNRESOLVED 未决项先解决，重大取舍才按需写 task/common/decisions.jsonl。",
         "items": [{"id": key, "scope": scope, "question": question, "write_to": target}
                   for key, (scope, question, target) in rows.items()],
     }

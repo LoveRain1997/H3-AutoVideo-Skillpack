@@ -46,6 +46,41 @@ _ENGINE_CAPABILITY_REQUIREMENTS = {
 }
 ENGINE_VALUES = {"comfyui", "tela"}
 
+# Layered capability discovery by creative domain. Classifies capabilities by their
+# catalog identity (never by matching user brief keywords). Four layers:
+# domain -> creative problems -> candidate capabilities & owner skills -> full SKILL.md on demand.
+DOMAIN_NAVIGATION = (
+    ("音乐与声音设计",
+     ["作品情绪与节奏基调如何建立", "对白/内心独白/环境声/音效/音乐如何分工", "音色锁定与情绪表演如何分离"],
+     ["creative.music_direction", "creative.music_analysis", "audio.music_generation",
+      "audio.voice_generation", "audio.sfx_generation", "audio.audio_processing",
+      "video.condition.audio_reference"]),
+    ("摄影与空间调度",
+     ["景别、机位、构图与人物距离如何表达关系", "固定机位还是运动镜头更有表现力", "多人站位、遮挡与视线如何调度"],
+     ["creative.camera_design"]),
+    ("角色、场景与视觉参考",
+     ["人物身份与服装如何跨镜头稳定", "环境与道具外观如何统一", "多张参考图各自控制什么维度"],
+     ["visual.asset_inventory", "visual.identity_anchor", "visual.scene_anchor", "visual.prop_anchor",
+      "visual.image_generation", "visual.image_editing", "reference.authority_mapping", "analysis.image_analysis"]),
+    ("关键帧、分镜与动作预演",
+     ["开场或结尾画面需要精确落点吗", "复杂调度是否需要视觉辅助", "镜头中段姿态如何控制"],
+     ["visual.opening_hero_keyframe", "visual.storyboard_lineart", "video.condition.first_frame",
+      "video.condition.last_frame", "video.condition.timed_keyframe", "video.condition.soft_reference",
+      "video.condition.runtime_ref"]),
+    ("编舞、动作与表演",
+     ["动作如何形成母题、发展与变奏", "源视频动作如何保留并替换人物", "人物行为动机与微表情如何设计"],
+     ["creative.dance_choreography", "motion.motion_extraction", "motion.motion_transfer",
+      "creative.video_reverse", "creative.story_development", "video.condition.motion_reference_mitigation"]),
+    ("剪辑、节奏与连续生成",
+     ["独立短镜头还是一镜到底", "单镜头跨窗口或跨段如何承接", "快慢切与音乐重音如何配合"],
+     ["creative.segment_planning", "video.continuity.windowed_long_video", "video.continuity.tela_extend",
+      "video.continuity.addguide_chain", "post.merge", "post.subtitle", "post.upscale"]),
+)
+_ENGINEERING_PREREQUISITES = {
+    "model.route_selection", "execution.video_generation", "execution.config_generate",
+    "execution.workflow_analysis", "execution.capability_evidence",
+}
+
 
 class CatalogError(ValueError):
     """Catalog is structurally invalid."""
@@ -149,13 +184,11 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
         if cid in ("creative.director_plan_galgame", "execution.galgame_runtime"):
             continue
         if category == "creative":
-            if stage == "capability" and cid not in declared:
-                continue
             if set(cap.get("owner_skills") or []) & owners:
                 group = "route_professional"
             elif cid in ("creative.story_development", "creative.story_to_assets", "creative.video_reverse",
                          "creative.music_analysis", "creative.music_direction", "creative.segment_planning",
-                         "creative.dance_choreography"):
+                         "creative.dance_choreography", "creative.camera_design"):
                 # Cross-route discovery only: a top director who decides to
                 # commission original music / scoring can find the music director
                 # here. Discovery is navigation, not a requirement or approval,
@@ -191,9 +224,23 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
                               "request_state": "RECORDED_UNVERIFIED" if cid in declared else
                                   ("UNKNOWN" if request_state == "UNREADABLE" else "NOT_RECORDED"),
                               "implementations": implementations})
+    visible_rows = {row["id"]: row for rows in groups.values() for row in rows}
+    domains = []
+    for domain_name, problems, cap_ids in DOMAIN_NAVIGATION:
+        rows = [visible_rows[cid] for cid in cap_ids if cid in visible_rows]
+        if not rows:
+            continue
+        domains.append({
+            "domain": domain_name,
+            "problems": list(problems),
+            "candidates": [{"id": r["id"], "label": r["label"],
+                            "owner_skills": list(r["owner_skills"] or [])} for r in rows],
+            "detail_hint": "读 owner_skills 对应 SKILL.md 获取适用/不适用与组合方式；"
+                           "或运行 h3av capability list --id <能力ID> 查实现详情",
+        })
     return {"stage": stage, "route": route, "locked_engine": engine,
             "director": units["routes"].get(route, {}).get("director"),
-            "status": "NAVIGATION_ONLY", "groups": groups,
+            "status": "NAVIGATION_ONLY", "groups": groups, "domains": domains,
             "request_state": request_state, "request_error": request_error, "recorded_requests": requests,
             "unregistered_request_ids": sorted(declared - set(index["capabilities"])),
             "decision_sources": {rel: ("PRESENT_UNVERIFIED" if (root / rel).is_file() else "NOT_RECORDED")
@@ -220,8 +267,71 @@ def audio_implementation(capability_id=None, *, backend=None, features=(), opera
     return min(options, key=lambda row: (row["priority"], row["id"]))
 
 
+def _capability_technical_check(cap_ids, index, raw_catalog):
+    """Validate technical availability, conflicts and prerequisites for explicitly chosen capabilities.
+
+    Never judges artistic suitability. Engineering prerequisites are marked so the AI knows
+    CLI build/run supplies them; real capability gaps surface alternatives from the catalog.
+    """
+    selected_set = set(cap_ids)
+    conflicts, missing, alternatives, audio_engines, unavailable = [], [], [], {}, []
+    impls = index["implementations"]
+    for cid in cap_ids:
+        cap = index["capabilities"].get(cid)
+        if not cap:
+            continue
+        usable = [row for row in impls.get(cid, [])
+                  if row.get("status", {}).get("policy") != "denied"
+                  and row.get("status", {}).get("technical") not in ("unsupported",)
+                  and row.get("status", {}).get("executable") != "unavailable"]
+        if not usable:
+            unavailable.append(cid)
+            fb = cap.get("fallback_capability")
+            if fb and fb in index["capabilities"]:
+                alternatives.append({"capability_id": cid, "fallback_capability": fb,
+                                     "label": index["capabilities"][fb].get("label")})
+        for row in usable:
+            for other in row.get("conflicts_with") or []:
+                other_cap = index["interfaces"].get(other, other)
+                if other.startswith("impl."):
+                    match = next((r["capability_id"] for rows in impls.values() for r in rows
+                                  if r["id"] == other), other)
+                    other_cap = match
+                if other_cap in selected_set:
+                    conflicts.append({"capability_id": cid, "implementation": row["id"],
+                                      "conflicts_with": other_cap, "reason": row.get("notes") or "登记实现互斥"})
+            req_missing = []
+            for r in (row.get("requires_capabilities") or []):
+                rcap = index["interfaces"].get(r, r)
+                if rcap not in selected_set and rcap not in _ENGINEERING_PREREQUISITES and r not in _ENGINEERING_PREREQUISITES:
+                    req_missing.append(rcap)
+            if req_missing:
+                missing.append({"capability_id": cid, "implementation": row["id"],
+                                "non_auto_requires": req_missing})
+        if cid.startswith("audio."):
+            try:
+                chosen = audio_implementation(cid, catalog=raw_catalog)
+                audio_engines[cid] = {
+                    "selected_provider": chosen["provider"], "selected_model": chosen["adapter"].get("model_id"),
+                    "registered_options": sorted({r["provider"] for r in impls.get(cid, [])
+                                                  if r.get("status", {}).get("policy") != "denied"}),
+                    "note": "业务声明能力 ID 即可；换引擎只改适配层选择，H3 原生对白不被外部 TTS 默认覆盖。",
+                }
+            except ValueError as exc:
+                audio_engines[cid] = {"status": "NO_LOCAL_IMPLEMENTATION", "reason": str(exc)}
+    return {"status": "OK" if not conflicts and not unavailable else "TECHNICAL_GAPS",
+            "artistic_choice": "BY_AI_DIRECTOR", "conflicts": conflicts,
+            "unavailable_capabilities": unavailable, "alternatives": alternatives,
+            "missing_prerequisites": missing, "audio_implementations": audio_engines}
+
+
 def creative_call(route, request, selected, *, delivery=None, navigation=None, music_source=None, story_source=None):
-    """A host interprets the text. Resolve its selected skills against existing contracts only."""
+    """Deliver capability info, validate explicit choices and hand off to the host AI's direction.
+
+    Never maps brief words to artistic choices (lineart, LoRA, keyframes, camera style or cases).
+    `--use` accepts registered Skill IDs or capability IDs; explicit capability IDs get a
+    technical check (availability, conflicts, prerequisites and alternatives).
+    """
     if not request.strip():
         raise ValueError("需要本轮创作原话或简短委托")
     units = json.loads((ROOT / "core/quality/route-units.json").read_text(encoding="utf-8"))
@@ -229,10 +339,15 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     if not spec or "h3-multimodal-prompt" not in spec["skills"]:
         raise ValueError("H3 创作试排指定 --route dance / drama / motion_transfer")
     registry = load_catalog(CATALOG_PATH)
-    catalog = index_catalog(registry)["skills"]
-    unknown = set(selected) - set(catalog)
+    index = index_catalog(registry)
+    catalog = index["skills"]
+    raw_selected = list(dict.fromkeys(selected or []))
+    user_selected_skills = {s for s in raw_selected if s in catalog}
+    cap_selected = [x for x in raw_selected if x not in catalog and x in index["capabilities"]]
+    unknown = [x for x in raw_selected if x not in catalog and x not in index["capabilities"]]
     if unknown:
-        raise ValueError("未登记的专业入口：" + ", ".join(sorted(unknown)))
+        raise ValueError("未登记的专业入口或能力 ID：" + ", ".join(sorted(unknown)))
+    selected = [s for s in raw_selected if s in catalog]
     import knowledge_architecture as ka
 
     def chapter(path, locator):
@@ -269,47 +384,58 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     if route == "dance":
         if "music-director" in tasks and "music-analysis" not in tasks:
             tasks.append("music-analysis")
-        if "dance-choreography" not in tasks:
-            tasks.append("dance-choreography")
+    if {"asset-art-director", "video-reverse", "reference-mapper"} & set(selected) and "reference-mapper" not in tasks:
+        tasks.append("reference-mapper")
 
     def step(name):
         skill = catalog[name]
         if not (ROOT / skill["path"]).is_file():
             raise ValueError("专业入口不可读：" + skill["path"])
         return {"skill": name, "read": skill["path"], "returns": skill["output_contract"]}
-    # Inputs can be designed together. Bind only after the actual assets exist.
-    last = ["h3-camera-director"]
+    # planned only sequences explicitly selected skills and their real technical
+    # prerequisites (music master analysis, reference binding); it never pre-assigns
+    # choreography or camera skills the director AI did not choose.
+    last = []
+    if "h3-camera-director" in selected:
+        last.append("h3-camera-director")
     if {"asset-art-director", "video-reverse", "reference-mapper"} & set(tasks):
         last.append("reference-mapper")
     last.append("h3-multimodal-prompt")
     downstream = ["music-analysis", "dance-choreography"]
     order = [k for k in tasks if k not in downstream + last]
     order.extend(k for k in downstream if k in tasks)
-    order.extend(last)
+    order.extend(k for k in last if k in tasks)
     # A projectless request contains no completed design, verified media or approved bindings.
     current = "story-developer" if story else director
     unresolved = route == "dance" and music_source is None
     import director_intent
     status = ("NEEDS_STORY_DECISION" if story_source == "undecided" else
               "NEEDS_MUSIC_DECISION" if unresolved else "DESIGN_ONLY")
+    exploration = (navigation or {}).get("creative_exploration")
+    if exploration is None:
+        import reading_receipt as rr
+        exploration = rr.knowledge_browse(route).get("creative_exploration", {})
     out = {"route": route, "director": director, "status": status, "story_source": story_source,
            "execution": "NOT_RUN", **director_intent.creative_handoff(route, story_source=story_source),
            "request": request, "assignments": [step(current)],
            "planned": [step(k) for k in order if k != current and k != "h3-multimodal-prompt"],
            "stop_after": "conditional_director_draft",
            "requires": ["创意与用户锁定项", "角色、环境与起态实物依据", "表演与摄影细排", "正式工程设计检查"],
-           "creative_exploration": (navigation or {}).get("creative_exploration", {}),
-           "handoff": "先落实原话中的锁定项与冲突，按命中入口取用真实专业方法。当前只交创作成果和条件式方案。"
+           "capability_navigation": compact_navigation(stage_opportunities(
+               {"stage": "design", "route": route, "platform": {}, "current": [], "on_demand": []},
+               ROOT)),
+           "problem_index": {"path": "references/KNOWLEDGE_INDEX.md", "section": "## 0. 分析问题入口（先问问题，再读原文）",
+                             "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"},
+           "handoff": "先落实原话中的锁定项与冲突，由你按创作问题从 capability_navigation 与 problem_index 自选能力并读原文。当前只交创作成果和条件式方案。"
                       "无实物不报绑定，无执行不报验收。授权建项后用 task advance P --json 接续。"}
-    camera = out["creative_exploration"].get("camera")
-    if camera:
+    if cap_selected:
+        out["technical_check"] = _capability_technical_check(cap_selected, index, registry)
+        if out["technical_check"]["status"] != "OK":
+            out["status_note"] = "所选能力存在登记技术冲突或本地不可用项；请按 technical_check.alternatives 调整实现，或改选其他能力（艺术取舍由你决定）。"
+    camera = (exploration or {}).get("camera")
+    if camera and "h3-camera-director" in user_selected_skills:
         out["camera_method"] = chapter(camera["path"], camera["locator"])
-        if camera.get("cases_locator"):
-            import reading_receipt
-            cases = chapter(camera["path"], camera["cases_locator"])
-            if "h3-camera-director" in selected or reading_receipt.search_aliases(cases, request):
-                out["camera_cases"] = cases
-    if route == "dance":
+    if route == "dance" and "dance-choreography" in user_selected_skills:
         out["phrase_rehearsal"] = chapter(
             "skills/dance-choreography/references/composition-workflow.md", "#### 跨段连排")
     if story_source == "undecided":
@@ -373,11 +499,19 @@ def compact_navigation(opportunities):
          "owner_skills": list(row.get("owner_skills") or [])}
         for row in rows if isinstance(row, dict) and row.get("id")
     ]
+    domains = [
+        {"domain": d["domain"], "problems": list(d.get("problems") or []),
+         "capability_ids": [c["id"] for c in d.get("candidates") or []]}
+        for d in (opportunities or {}).get("domains") or []
+        if isinstance(d, dict) and d.get("domain")
+    ]
     return {
         "status": "NAVIGATION_ONLY",
         "note": "候选导航，不是需求清单；按文案、素材与作品目标只选实际需要的能力，"
-                "不需要就不加载，简单作品可零跨领域调度；不授予生成或执行权限。",
+                "不需要就不加载，简单作品可零跨领域调度；不授予生成或执行权限。"
+                "展开具体使用说明：读 capability_ids 所属 owner_skills 或运行 h3av capability list --id <ID>。",
         "candidates": candidates,
+        "domains": domains,
     }
 
 

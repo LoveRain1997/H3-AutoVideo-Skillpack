@@ -121,6 +121,13 @@
 
 **混合路线**：不同角色可采用不同路线；同一 Scene 也可以混合。`audio direct` 输出 `strategy: "mixed"` 与逐角色/逐事件路线。当前 `compose` 只能编译整片外部对白；同一 Job 同时含 `h3_native` 与外部对白时明确阻断，要求按 Scene/Job 拆分后再编译，不把原生对白混入强制音轨。生成/音效/配乐层独立：`sound_events` / `music_events` 分别决定使用 H3 原生、MOSS、ACE 或外部资产，不与对白绑定同一全局策略。
 
+**通用音频能力与引擎实现解耦**：业务 Skill（短剧、Galgame、MV）声明需要什么声音能力，引擎由 `core/abstraction/capability-catalog.json` 的实现条目与 `capability_engine.audio_implementation` 统一解析，不在各业务导演里各写一套生成/登记/绑定逻辑：
+- `audio.music_generation`（实现示例 ACE）：无现成音乐且需要原创配乐/歌曲时调用；用户或项目已有合格音乐素材时直接复用，不重复生成。
+- `audio.voice_generation`（实现示例 Qwen3-TTS、IndexTTS）：仅在明确选择外部配音/旁白/试音/音色样本生成路线时进入统一音频队列生成、登记资产并绑定；`qwen.design` / `qwen.custom` 分别对应音色设计与固定音色合成。**H3 原生对白（`h3_native` / `h3_voice_reference`）不进入外部 TTS 队列，也不被外部 TTS 音轨自动覆盖**。
+- `audio.sfx_generation`（实现示例 MOSS）：环境底声与事件音效按 `sound_events` 的声音路线生成；与 H3 原生画面同期声明确分工，不重复铺底。
+- `audio.audio_processing`（实现 FFmpeg 等媒体工具）：裁剪、对齐、混音、响度与音画合成，优先用后期处理解决能修的音频问题。
+- 音色锁定与情绪表演始终分离：音色样本/Voice Profile 只锁声学身份（provider/model 可用 `audio_implementation` 查询），情绪、语气、停顿与呼吸由逐句 `performance_direction` 设计。替换 ACE、TTS 或音效引擎时只改能力目录实现与适配层，不改业务导演 Skill 流程。
+
 ## 0. H3 原生音画的三处落点
 
 | 声音 | 写在哪里 | 官方约束 |

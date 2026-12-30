@@ -165,6 +165,46 @@ class DanceJobPartitionTests(unittest.TestCase):
             rebound = rc.dance_local_design(root)
             self.assertEqual(rebound["prompts/seg01-j02.md"]["music_window"], {"status": "CHECK_CUT_BINDING"})
 
+    def test_job_context_keeps_whole_work_and_user_decisions_not_isolated_fragment(self):
+        # R06: local Job context projects the 8 required context relations rather
+        # than only the current fragment; no new memory system or forced 5s split.
+        import ast
+        import knowledge_architecture as ka
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/storyboard.json", board(JOBS))
+            write_json(root / "task/dance-composition.json", {"segments": [{"id": "SEG01", "motions": [{"id": "M01"}]}]})
+            write_json(root / "task/art-direction.json", {
+                "visual_thesis": "冷蓝逆光慢起", "camera_language": {"unifying": "低位凝视"},
+                "director_intent": {"schema": "director-intent/v1", "task_type": "dance",
+                                    "creative_goal": "冷蓝逆光慢起", "style_brief": "克制"}})
+            write_json(root / "task/common/user-contract.json", {
+                "goal": "舞蹈MV", "constraints": [{"kind": "hard", "text": "锁死固定机位"}],
+                "creative_freedom": ["动作细节"]})
+            ctx = ka.writing_context(root, "dance", job_id="SEG01-J02")
+            job = ctx["job"]
+            # 1 整片艺术方向 + 2 当前段落作用 + 3 当前镜头设计
+            self.assertEqual(job["whole_work"]["camera_language"], {"unifying": "低位凝视"})
+            self.assertIn("segment_id", job)
+            self.assertIn("design", job)
+            # 4 前后镜头关系 + 5 人物状态
+            self.assertEqual(job["neighbors"]["previous"]["job_id"], "SEG01-J01")
+            self.assertIn("start_state", job["neighbors"]["previous"])
+            # 6 音乐时间关系 + 7 参考权责诚实投影（未声明参考图时不伪造绑定）+ 8 用户关键决定
+            self.assertIn("segment_cues", ctx["performance_audio"])
+            self.assertNotIn("reference_preview", job["design"])
+            self.assertEqual(ctx["creative_brief"]["user_contract"]["constraints"][0]["text"], "锁死固定机位")
+        # Drama build_context exposes the same 8 dimensions via its single context dict.
+        tree = ast.parse((REPO / "tools/build_drama_job_context.py").read_text(encoding="utf-8"))
+        keys = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "context" for t in node.targets):
+                if isinstance(node.value, ast.Dict):
+                    keys.update(k.value for k in node.value.keys if isinstance(k, ast.Constant))
+        for needed in ("directorial_thesis", "scene_dramatic_change", "shot_designs", "handoff_in", "handoff_out",
+                       "character_states", "audio_direction", "picture_slots", "user_contract"):
+            self.assertIn(needed, keys)
+
     def test_dance_writer_and_review_resume_at_the_same_motion_phase(self):
         import knowledge_architecture
         import review_coverage

@@ -14,7 +14,7 @@ description: Adapt a complete story into a playable visual novel with authoritat
 
 按[互动写作指引](../../references/writing-anti-ai-slop.md) §2 试读相邻节点。角色回话和选项只用当前分支已知的信息，按钮、旁白与内心独白各用适合的口吻。
 
-按 `task.director_decisions` 先决定分支带来的信息、人物与资产变化，汇合时保留仍然生效的差异。按 `task.creative_exploration.practice` 指向的路线与节点设计原文推演选择的后果（正文用 `task.commands.read_source` 或 `advance --details` 读取）。写图像提示词前用 `task.commands.scene_context` 按场景 ID 查看人物、地点、分支节点和资产，以资产 ID 对照母稿，不能用场景编号猜资产。
+按 `task.director_decisions` 先决定分支带来的信息、人物与资产变化，汇合时保留仍然生效的差异——尤其是跨分支长期人物状态（关系亲疏与知情范围、未愈伤势、服装换穿与破损、持有道具）和场景持续状态；汇合后每个可达节点的立绘变体、服装参考与台词称呼都从该节点实际继承的状态派生，不因路线合流自动复位到初始默认状态。按 `task.creative_exploration.practice` 指向的路线与节点设计原文推演选择的后果（正文用 `task.commands.read_source` 或 `advance --details` 读取）。写图像提示词前用 `task.commands.scene_context` 按场景 ID 查看人物、地点、分支节点和资产，以资产 ID 对照母稿，不能用场景编号猜资产。
 
 1. 接收完整小说、剧本或互动故事方案；只有种子先走 story-developer。以整个章节/剧情弧为单位，完整理解人物、关系、事件和世界，保留原文事实与改编授权，不把玩家选择当无后果菜单。
 2. 建立唯一 Canon 事实账本（已有共享 Core 时复用），在 task/galgame/story-master.json 组织 source_canon、adaptation_policy、character_bible、world_scene_bible、route_graph、node_script、visual_asset_plan、image_prompts；这些是同一次反复推演的设计内容，不是相互割裂的审批步骤。导入已有 Ren'Py 先走现有转换入口，不能冒充已完成 Canon。
@@ -40,7 +40,7 @@ Galgame 的本地标准库服务及浏览器游玩界面是作品运行时，不
 
 ## 能力交接（DICI）
 
-Galgame 的路线节点、分支与演出计划仍由本 Skill 负责；需要背景图、角色立绘、场景变体或配音等能力时，写 `task/capability-requests.json` 并走 `python scripts/h3av.py capability resolve`。视觉小说不因调用 DICI 就强制进入 H3 视频工程，也不把 `project.json`、Tela/CF 节点或模型路线写进 `galgame.json`。
+Galgame 的路线节点、分支与演出计划仍由本 Skill 负责；需要背景图、角色立绘、场景变体或配音等能力时，写 `task/capability-requests.json` 并走 `python scripts/h3av.py capability resolve`。声音能力按通用 ID 声明而非绑定具体引擎：角色配音用 `audio.voice_generation`（引擎与 provider/model 选项由能力目录与音频适配层解析，角色音色锁定与单句情绪表演分离——先锁角色 base 音色，再按节点写情绪/语速指令），背景音乐用 `audio.music_generation`（已有音乐素材直接登记复用，不重复生成），环境声与事件音效用 `audio.sfx_generation`，裁剪对齐与响度用 `audio.audio_processing`；共享生成、登记、绑定与试听队列规则见 [声音导演 §0.1](../drama-director/references/audio-direction.md)。视觉小说不因调用 DICI 就强制进入 H3 视频工程，也不把 `project.json`、Tela/CF 节点或模型路线写进 `galgame.json`。
 
 共享执行合同：进入图片/配音批处理时，实际素材统一登记 `assets/manifest.json`（`h3av assets add`）并由 `asset_id` 引用；Galgame 不走 H3 视频构建/运行，不套用 `postprocess.trim_to_target`；其图片/配音与交互分支按自身实际素材时长和剧情节点验收。视觉审核按作品类型定重点，不套统一时间容差，未实际看图必须标记视觉未执行，不自动判通过。
 

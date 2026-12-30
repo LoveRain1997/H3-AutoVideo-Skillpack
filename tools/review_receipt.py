@@ -202,22 +202,60 @@ def final_acceptance_dimensions(root, review):
     codes = {row["code"] for row in errors}
     if review.get("state") == "USER_SKIPPED":
         return {"state": "USER_SKIPPED", "visual": "not_run", "artistic": "not_run",
-                "blocking_open": 0, "errors": []}
+                "blocking_open": 0, "unverified_scope": ["visual_review", "audio_review"],
+                "evidence_reviewed": [], "complete": False, "errors": []}
     if not isinstance(review.get("basis"), dict) or review.get("state") != "REVIEWED":
         return {"state": "NOT_RUN", "visual": "not_run", "artistic": "not_run",
-                "blocking_open": 0, "errors": []}
+                "blocking_open": 0, "unverified_scope": ["visual_review", "audio_review"],
+                "evidence_reviewed": [], "complete": False, "errors": []}
     receipt, error = _read(root, review["basis"]["receipt_path"])
     acc = (receipt or {}).get("acceptance") if isinstance(receipt, dict) else None
     if not isinstance(acc, dict):
         return {"state": "NOT_RUN", "visual": "not_run", "artistic": "not_run",
-                "blocking_open": 0, "errors": errors}
+                "blocking_open": 0, "unverified_scope": ["visual_review", "audio_review"],
+                "evidence_reviewed": [], "complete": False, "errors": errors}
     visual = acc.get("visual_verification") if acc.get("visual_verification") in ("verified", "not_run") else "not_run"
     artistic = acc.get("verdict") if acc.get("verdict") in ("PASS", "FIX", "BLOCK", "REVIEW") else "NOT_RUN"
     blocking = acc.get("blocking_count") if isinstance(acc.get("blocking_count"), int) and not isinstance(acc.get("blocking_count"), bool) else 0
+    unverified = [x for x in acc.get("unverified_scope") or [] if isinstance(x, str) and x.strip()]
+    reviewed_ev = [x for x in acc.get("evidence_reviewed") or [] if isinstance(x, str) and x.strip()]
+    if visual != "verified" and "visual_frames" not in unverified:
+        unverified = ["visual_frames"] + unverified
     state = "ACCEPTED" if not errors else (
         "NOT_RUN" if "E_FINAL_VISUAL_NOT_VERIFIED" in codes or "E_FINAL_ACCEPTANCE_NOT_RUN" in codes else "BLOCKED")
     return {"state": state, "visual": visual, "artistic": artistic,
-            "blocking_open": max(0, blocking), "errors": errors}
+            "blocking_open": max(0, blocking), "unverified_scope": unverified,
+            "evidence_reviewed": reviewed_ev,
+            "complete": not errors and not unverified, "errors": errors}
+
+
+def partial_delivery_receipt(root: str | Path) -> dict | None:
+    """Return an existing receipt only when it explicitly bounds unverified scope and has no open defects.
+
+    Used when full acceptance could not run (e.g. host cannot play video/audio or view images),
+    so delivery can report 'film delivered, quality partially unverified' without faking `verified`
+    or looping in PERFORM_SEMANTIC_REVIEW forever. Returns None when defects or unreadable state exist.
+    """
+    review = inspect_review_state(root)
+    if review.get("state") == "USER_SKIPPED":
+        return {"state": "USER_SKIPPED", "dimensions": final_acceptance_dimensions(root, review)}
+    if review.get("state") != "REVIEWED":
+        return None
+    receipt, err = _read(root, review["basis"]["receipt_path"])
+    acc = (receipt or {}).get("acceptance") if isinstance(receipt, dict) and not err else None
+    if not isinstance(acc, dict):
+        return None
+    declared = [x for x in acc.get("unverified_scope") or [] if isinstance(x, str) and x.strip()]
+    codes = {e["code"] for e in final_acceptance_errors(root, review)}
+    if codes & {"E_FINAL_BLOCKING_OPEN", "E_FINAL_ARTISTIC_NOT_PASS", "E_FINAL_ACCEPTANCE_INVALID"}:
+        return None
+    if not declared and codes:
+        return None
+    dims = final_acceptance_dimensions(root, review)
+    if not dims["unverified_scope"]:
+        dims["unverified_scope"] = ["continuous_playback", "audio_listening"] if dims["visual"] == "verified" else ["visual_review", "audio_review"]
+        dims["complete"] = False
+    return {"state": dims["state"], "dimensions": dims}
 
 
 def delivery_review_errors(root, review, *, edited=False):
@@ -316,7 +354,9 @@ def read_review_state(root: str | Path) -> dict:
 def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
                   request_rel: str | None = None, receipt_rel: str = RECEIPT_REL,
                   verdict: str | None = None, visual_verification: str | None = None,
-                  blocking_count: int | None = None) -> dict:
+                  blocking_count: int | None = None,
+                  unverified_scope: list[str] | None = None,
+                  evidence_reviewed: list[str] | None = None) -> dict:
     root = Path(root).resolve()
     request_hash = None
     if request_rel:
@@ -361,6 +401,14 @@ def write_receipt(root: str | Path, *, reviewer: str, artifacts: list[str],
             "visual_verification": visual_verification,
             "blocking_count": blocking_count,
         }
+        for key, values in (("unverified_scope", unverified_scope),
+                            ("evidence_reviewed", evidence_reviewed)):
+            if values is not None:
+                cleaned = list(dict.fromkeys(str(v).strip() for v in values if str(v).strip()))
+                if cleaned:
+                    doc["acceptance"][key] = cleaned
+    elif unverified_scope or evidence_reviewed:
+        raise ValueError("unverified_scope/evidence_reviewed require the acceptance fields together")
     schema_errors = _schema_errors(doc, REVIEW_SCHEMA_PATH)
     if schema_errors:
         raise ValueError("generated receipt violates schema: " + "; ".join(schema_errors[:4]))

@@ -37,6 +37,8 @@ Keep subject_definitions limited to stable identity and reference roles; map ori
 
 ### 9.1 Drama pre-final audit (run before marking a Job prompt final)
 
+Before this checklist, cross-check the 8 alignment dimensions (camera motion, action timeline, music accents, interaction, prop hand, lighting change process, verbatim dialogue timing, handoff vs. actual reference input) in [SKILL.md「三种提示词职责与导演母稿对齐」](../SKILL.md). Lighting shifts and prop handoffs must appear as timed processes in the body, not only as end states.
+
 One Job at a time, check against the director plan's `lines[]` and hand-off state. Format failures must be fixed before delivery. Semantic items are review notes: the author may accept them, revise them, or explain the choice; no failed semantic item blocks compilation or generation.
 
 **Format check — structure only.** The blocking checks are only what a file can decide: field family and section order, `[Shot]` syntax/count, filename and numbering, timecode format. Required dialogue text in <d> tags, presence of speaker IDs, voice bindings and the existing craft format checks are checked by the script; additional line/order/anchor and sound-budget observations can be `N_*` notes. Face readability, voiceover lip closure, hearing rights, off-screen space, device audibility, sufficiency of description and art realisation are independent review judgements. There is no minimum English word-count gate. Do not add new regex gates for meaning.

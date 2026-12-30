@@ -64,7 +64,7 @@
     },
     "acceptance": {
       "type": "object",
-      "description": "成片最终验收结论。缺省表示只登记了被审产物，尚未完成最终视觉/导演验收；最终 stage 必须存在且通过。",
+      "description": "成片最终验收结论。缺省表示只登记了被审产物，尚未完成最终视觉/导演验收。完整通过要求 verdict=PASS、visual_verification=verified、blocking_count=0；未覆盖的播放/试听/视觉范围用 unverified_scope 如实记录。",
       "additionalProperties": false,
       "required": [
         "verdict",
@@ -79,19 +79,37 @@
             "BLOCK",
             "REVIEW"
           ],
-          "description": "独立导演/评审对当前成片的最终结论。"
+          "description": "独立导演/评审对已核验范围的艺术结论；FIX/BLOCK 或 blocking_count>0 表示存在真实缺陷，须先修复。"
         },
         "visual_verification": {
           "enum": [
             "verified",
             "not_run"
           ],
-          "description": "视觉验收是否实际执行（用户或获授权 AI 看过成片/抽帧）；技术抽帧不等于视觉验收。"
+          "description": "所申报的画面证据是否已由用户或获授权 AI 实际观看（如联系表/密帧/字幕带或视频播放）；技术抽帧不等于视觉验收，宿主无法播放或试听的范围写入 unverified_scope，不写成已核验。"
         },
         "blocking_count": {
           "type": "integer",
           "minimum": 0,
           "description": "当前成片尚未关闭的 blocking 数量；>0 时不得最终通过。"
+        },
+        "unverified_scope": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "本次未能核验的质量范围（常用标记：continuous_playback、audio_listening、motion_fluidity、visual_frames）。交付时必须向用户说明。"
+        },
+        "evidence_reviewed": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "实际查看过的证据类型（contact_sheet、dense_frames、subtitle_band、playback、audio_listening、media_probe），用于界定结论的证明边界。"
         }
       }
     }

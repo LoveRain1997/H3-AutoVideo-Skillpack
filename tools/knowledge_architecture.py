@@ -549,6 +549,79 @@ def chapter_source(file, *, include_text=False):
             **({"text": body} if include_text else {})}
 
 
+def chapter(path, *, locator=None, route=None, root=None, contract=None):
+    """Problem-first on-demand section delivery shared by every professional domain.
+
+    Without ``locator`` returns the outline (exact heading locators, ranges, char
+    counts) so the AI can choose what it needs; with ``locator`` returns the full
+    section text.  Explicitly excluded / default-isolated L3 knowledge is never
+    delivered.  Never interprets natural-language creative intent by keywords.
+    """
+    import difflib
+    import hashlib
+    import reading_receipt as rr
+
+    raw_path = str(path or "").strip().replace("\\", "/")
+    if not raw_path or Path(raw_path).is_absolute():
+        return {"status": "INVALID_PATH", "path": raw_path,
+                "reason": "path 必须是仓库内的相对文件路径。"}
+    target = (REPO / raw_path).resolve()
+    if not target.is_relative_to(REPO.resolve()) or not target.is_file():
+        return {"status": "INVALID_PATH", "path": raw_path,
+                "reason": "文件不存在或不在仓库内；先用 knowledge browse 或 KNOWLEDGE_INDEX.md 核对路径。"}
+    rel = target.relative_to(REPO.resolve()).as_posix()
+    policy = resolve(route, root=root, contract=contract)
+    related = set(entries_for_path(rel, contract))
+    excluded_hits = sorted(related & set(policy["states"]["excluded"]))
+    if excluded_hits:
+        return {"status": "EXCLUDED", "path": rel,
+                "excluded_entries": excluded_hits,
+                "reason": "该文件属于当前路线不兼容或 knowledge_policy 排除/默认隔离的知识条目，未加载正文。",
+                "next": "若确属当前作品需要，先确认原因并在项目 task/creative_context.json 的 knowledge_policy.select 中显式授权。"}
+
+    data = target.read_bytes().replace(b"\r\n", b"\n")
+    outline = []
+    for row in rr._outline(data.splitlines(keepends=True)):
+        span, title = row.decode("utf8").strip().split(" ", 1)
+        start, end = (int(x) for x in span.split("-"))
+        text = b"".join(data.splitlines(keepends=True)[start - 1:end]).decode("utf8")
+        outline.append({"locator": title, "level": len(title) - len(title.lstrip("#")),
+                        "start_line": start, "end_line": end, "chars": len(text)})
+    file_digest = rr._sha(data)
+    if not locator or not str(locator).strip():
+        return {"status": "OUTLINE", "path": rel, "sha256": file_digest,
+                "total_lines": len(data.splitlines()), "knowledge_entries": sorted(related),
+                "headings": outline,
+                "next": "选定章节后用 knowledge chapter --path <path> --locator \"<完整标题，含 #>\" 读取正文；不要把大纲当已读正文。"}
+
+    want = str(locator).strip()
+    exact = [h for h in outline if h["locator"] == want or h["locator"] == want + "\r"]
+    if not exact and not want.startswith("#"):
+        exact = [h for h in outline if h["locator"].lstrip("# ").strip() == want]
+    if len(exact) > 1:
+        return {"status": "LOCATOR_AMBIGUOUS", "path": rel, "locator": want,
+                "candidates": exact,
+                "next": "同名子标题不唯一；改传其父级标题（含 ## 等完整级别）读取整节，或核对标题。"}
+    if not exact:
+        titles = [h["locator"] for h in outline]
+        close = difflib.get_close_matches(want, titles, n=6, cutoff=0.35)
+        return {"status": "LOCATOR_UNRESOLVED", "path": rel, "locator": want,
+                "candidates": [h for h in outline if h["locator"] in close][:6] or outline[:12],
+                "next": "未找到该标题；从 candidates 选择真实标题重试，或先不带 --locator 获取完整大纲。"}
+
+    hit = exact[0]
+    lines = data.decode("utf8").splitlines(keepends=True)
+    body = "".join(lines[hit["start_line"] - 1:hit["end_line"]])
+    related_states = {eid: policy["entry_states"].get(eid) for eid in sorted(related)}
+    return {"status": "OK", "path": rel, "locator": hit["locator"],
+            "start_line": hit["start_line"], "end_line": hit["end_line"],
+            "total_lines": len(lines), "chars": len(body),
+            "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            "file_sha256": file_digest, "knowledge_states": related_states,
+            "text": body,
+            "note": "知识影响设计的方式：改变一个调度/动作/光色/剪辑/声音选择或排除一个原方案；不产出学习报告。"}
+
+
 def writing_brief(route, stage="design", *, excluded=(), contract=None):
     """Return only the applicable editorial guidance, never author or rewrite project text."""
     doc = _contract(contract)

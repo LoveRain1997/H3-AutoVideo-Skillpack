@@ -33,6 +33,59 @@
 
 权责边界不变：**脚本只检查结构与配置，艺术判断归 AI 与评审**。
 
+### 整片十维、全局关系与设计顺序（先于任何 Job 拆分）
+
+在进入具体 Job 编排前，导演在现有母稿（`art-direction.json` / `drama-plan.json` 的 `director_intent` 与 Scene 字段 / `dance-composition.json`）里想清楚十个思考维度。**这是导演思考维度，不是十个必填段落或十份 JSON**；作品不需要的维度可以不写：
+
+| 设计维度 | 核心问题 |
+|---|---|
+| 作品表达 | 希望观众获得什么体验 |
+| 内容结构 | 内容如何展开、变化、结束 |
+| 人物设计 | 人物是谁，具有怎样的行为逻辑 |
+| 动作设计 | 动作如何发展并产生表现力 |
+| 摄影设计 | 摄像机如何参与内容表达 |
+| 美术设计 | 如何建立统一的视觉世界 |
+| 声音设计 | 如何通过听觉增强作品 |
+| 剪辑设计 | 不同画面之间如何产生关系 |
+| 连续性设计 | 跨镜头、跨场景、跨集如何保持一致 |
+| 技术实现 | 如何利用现有能力可靠实现 |
+
+整片不是逐个生成孤立镜头再拼接。设计时主动检查全局关系：前一镜为后一镜提供了什么、后一镜是否发展了已有内容、相邻镜是否无意义重复、人物状态是否合理变化、摄影变化是否有表达目的、视觉元素能否形成呼应、声音能否跨镜头建立联系、是否存在更自然的剪辑位置、结尾是否符合本次表达意图。允许重复、长镜头、静止、留白、反高潮和非叙事作品。
+
+**顺序铁律**：`作品内容设计 → Scene（段落/场次） → Shot（导演镜头） → Generation Unit（生成单元/窗口） → Job（执行任务） → 模型参数`。H3 约 5 秒的高遵循度经验、模型单窗最大时长、显存容量与执行方式属于实现阶段的约束与手段，**不能反过来支配镜头结构**：
+- 5 秒可以独立生成一个短镜头；一个镜头也可以跨越多个生成单元（GU）或多个 Job；
+- 一个生成单元也可以包含多个合理的镜头；快切可以通过独立生成与后期剪辑实现；
+- 技术条件确实装不下设计时，先换实现方式（窗口化、续接、参考控制等），尽量保留原始表达目的；只有导演主动做剪辑决定时才把长动作拆成真正的多个 Shot，绝不为迎合固定窗口破坏动作或剧情。
+
+### 五种连续 / 生成机制的职责区分（实现方式，不决定镜头结构）
+
+详细参数与接线规则见 `references/generation-continuity-policy.md`（§3–§5、§7）与 `core/abstraction/capability-catalog.json` 中对应能力 ID：
+
+| 机制 | 实际职责 | 不做什么 |
+|---|---|---|
+| `windowed_long_video`（单 Job 窗口化长视频） | 同一 Job 内用重叠窗口分窗生成同一个长镜头（Tela 同 Job 内 latent/状态窗口携带，`17j+5` 网格由 `tools/tela_window_plan.py` 计算；AI 写一份完整时间轴正文，构建期编译各窗局部提示词） | 不是跨 Job 续接；窗口边界不是剪辑点、不新增 Shot、不重置机位或重新入场 |
+| `tela_extend`（跨 Job 媒体续接） | Tela 相邻 Job 之间把前段交付媒体尾部重编码为后段前缀实现续接 | 不是跨 Job 同步 AV latent 延续，也不是 AddGuide；不自动替导演决定切镜 |
+| `addguide_chain`（跨 Job 视频条件链） | ComfyUI 相邻 Job 间把前段真实视频尾 22 帧加噪送入 `MiniMaxH3AddGuide` 条件链（尾帧数与接线按构建硬校验） | 不是跨 Job 同步 AV latent 延续；本包不支持 `native_av_latent_continuation` |
+| 独立镜头生成 | 每个 Shot/Job 独立生成、后期剪辑组合（剪辑型 MV/短剧的默认自然方式之一，普通参考只做软一致性） | 独立生成不等于状态可任意重置；需要状态承接时按权责绑定 |
+| 首尾帧控制（FL2VA 等） | 对起点和/或终点画面有精确控制需求时提供硬锚定边界 | 只在设计明确要求时使用；不把普通参考图或线稿自动当首帧 |
+
+### 局部上下文契约：Job / Shot 上下文必须保留的 8 项信息
+
+按 Job 写提示词或局部返修时，不能只拿当前片段的孤立内容；必须能从现有上下文投影（`task.commands.dance_job` / `task.commands.drama_job`、或只读 `knowledge context --project P --job ID`，即 `dance_job_context` / `build_drama_job_context.build_context`，外层 `writing_context` 另附 `creative_brief`）直接读到以下 8 项与当前 Job 相关的信息。这复用现有投影，不新建项目记忆系统：
+
+| 上下文内容 | 消费目的 | 舞蹈投影落点 | 短剧投影落点 |
+|---|---|---|---|
+| 整片艺术方向 | 保持视觉与表达统一 | `job.director_intent`、`job.whole_work`（含 `camera_language`/`visual_motif` 等） | `directorial_thesis`、`director_style`（`director_intent`/`style_brief`） |
+| 当前段落作用 | 避免孤立设计 | `job.segment_id`、`job.design.dance_composition_segment`、`job.whole_work` 中 `high_points`/`breathing_points` | `scene_dramatic_change`、`audience_state`、`beats` |
+| 当前镜头设计 | 准确生成 | `job.design`（时间轴内 shots / `motion_windows`）、`shot_ids` | `shot_designs`、`timeline`、`beats` |
+| 前后镜头关系 | 保持剪辑与状态承接 | `job.neighbors`（前后镜边缘字段与草稿摘录）、`job.seams` | `handoff_in`/`handoff_out`、`direction_scope.shots`（相邻 Shot 字段）、`dialogue_lines_continuing` |
+| 人物状态 | 保持身份、动作、服装与道具 | `neighbors` 中 `start_state`/`end_state`/`handoff_point`、`design` 编舞状态 | `character_states`、`appearance_state`、`world_state_intervals` |
+| 音乐时间关系 | 保持动作与节奏 | `performance_audio.segment_cues`、`design.music_cues`、编舞拍点/乐句窗口 | `audio_direction`（含音乐/音效事件时间）、`dialogue_lines`/`speech_windows` |
+| 参考权责 | 避免模型输入竞争 | `design.reference_preview`、`design.reference_direction`（及 `reference-map.json`） | `picture_slots`、`picture_policy`、`voice_references`（真实模型输入以构建后 `reference-resolution.json` 与执行记录为准） |
+| 用户关键决定 | 防止局部重新创作 | `director_intent` 锁定项与外层 `creative_brief`（`writing_context` 附加） | `user_contract.hard_constraints` / `creative_freedom` 与 `writing_context` 附加的 `creative_brief` |
+
+局部提示词只把整片方向浓缩为与本 Job 相关的画面语言（光色、质感、人物状态、母题、承接约束），**不把“整片统一”写成与当前镜头无关的大段复述**；写词顺序仍是 母稿/整片方向 → 当前 Job 上下文 → 提示词，窗口编译（`tools/tela_window_plan.py`）只切分时间块，不丢原始时间轴语义、不重写动作设计。
+
 ## 一之二、执行能力事实与导演决策（Compiled Execution Context）
 
 本节是 dance / drama / motion_transfer / galgame 四条路线共用的能力理解规则。技术字段结构只看 `references/compiled-execution-context.md`；本节只规定导演 AI 如何使用事实。

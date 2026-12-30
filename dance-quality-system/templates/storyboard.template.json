@@ -1,6 +1,6 @@
 {
  "schema": "storyboard/v1",
- "note": "模板：与编排方案配套的分镜。每个镜头的交付契约必须写全；镜头要连续覆盖 [0, seconds]。示例见 examples/segment-01.storyboard.json。",
+ "note": "模板：与编排方案配套的 Shot Timeline（文字镜头母稿）。必填核心为 id/start/end/size/camera/motion_refs；示例中的其余描述字段（音乐、动作细节、状态、转场与机位细节）按作品复杂度选写，固定机位无需虚构运动路径。镜头要连续覆盖 [0, seconds]。示例见 examples/segment-01.storyboard.json。",
  "composition": "composition.json",
  "segments": [
   {

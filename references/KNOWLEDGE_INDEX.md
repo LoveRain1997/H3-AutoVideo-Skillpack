@@ -22,6 +22,40 @@
 | 慢歌为什么跳成匀速摆拍，卡点 LoRA 怎么配合动作速度曲线 | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` 四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与动作阶段词 | `dance-composition` 节奏、`storyboard` 动作时间轴、H3 动作动力学提示词 |
 | 文案、台词、旁白、歌词、提示词正文或评审写得空、飘、像 AI 腔 | `references/writing-anti-ai-slop.md` §2 生成时默认写法（落笔即用），§3–§5 中文 A–F 模式与英文提示词空词、按文案类型落点，§6–§7 自检与改法 | 直接从初稿写成的文案/提示词/台词/评审，或复改、检测式审阅的模式清单与改法 |
 | 这段戏在当前引擎和时长下能不能做 | `TELA_SETUP_GUIDE.md`、现有能力与连续性规则 | 能力请求、动作预演、未决项 |
+| 人物行为不自然（没有动机或像摆姿势） | `references/film-directing-knowledge/ACTING.md` 的「`## 2. 五个判断`」「`## 3. 可见行为：H3 真正能拍到的部分`」；动作因果查 `skills/dance-choreography/references/movement-and-continuity.md` 的「`## 身体机制清单（思考清单，不是必填项）`」 | 表演事件 `visible_behavior`、动作时间轴与提示词身体过程 |
+| 舞蹈缺乏发展（一直重复同一强度或原地摆） | `skills/dance-choreography/references/movement-and-continuity.md` 的「`## 表演命题、发展与动力连续性`」「`## 重复、变奏与回归：由作品决定`」；`skills/dance-choreography/references/composition-workflow.md` 的「`### 表演命题与发展（MV 写法）`」；音乐重音查 `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` | `dance-composition` 舞句发展、动作母题变奏与动静反差 |
+| 多人位置难以表达（谁在哪、谁挡谁说不清） | `references/film-directing-knowledge/BLOCKING.md` 的「`### 2.3 多人关系与三角形`」「`## 4. 遮挡与画面层`」；舞蹈查 `references/film-directing-knowledge/DANCE-SPACE.md` 的「`## 2. 独舞、双人、群舞`」；复杂空间关系按需评估 `skills/storyboard-lineart/SKILL.md` | `blocking`、机位俯仰与轴线、按需多格线稿 |
+| 镜头缺少表达力（运镜很多但看完没感觉） | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的「`## 1. 摄影：只改有动机的维度`」「`## 3. 视觉分句与切点`」；构图查 `references/film-directing-knowledge/COMPOSITION.md` 的「`## 1. 先定视觉中心，再定平衡`」；母题查 `references/film-directing-knowledge/VISUAL-NARRATIVE.md` 的「`## 1. 视觉母题（Visual Motif）是什么`」 | 镜头动机、视觉中心、剪辑切点与母题变奏 |
+| 音画缺乏联系（画面和音乐/对白各走各的） | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的「`## 4. 声音：先设计听点，再设计配乐`」；对白与声景查 `skills/drama-director/references/audio-direction.md` 的「`## 3. 声音事件（sound_events）`」「`## 4. 场景声景（audio_direction）`」；卡点查 `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` 的「`## 6. 音乐层到视觉表现的映射`」 | 听音视角、音乐重音对应动作/切点、声音事件进出点 |
+| 人物身份容易漂移（跨镜头换脸或服装状态乱跳） | `core/quality/reference-authority.md` 的「`### 2.1 按维度裁权（不设整图万能优先级）`」；状态生效范围查 `references/film-directing-knowledge/ASSET-STATES.md` 的「`### 2.2 状态必须有生效范围，旧状态不会自动续期`」「`## 3. 参考帧只继承声明的维度`」 | 参考权责表、状态资产与生效镜头范围、镜头 `reference_ids` |
+| 连续长镜头难以生成（跨段断裂或硬拆碎） | `references/generation-continuity-policy.md` 的「`## 5. 情况 C：真正连续镜头与三种执行机制`」；短剧接缝查 `skills/drama-director/references/short-drama-directing.md` 的「`## 6. 连续性：Job 边界不等于剪辑边界（硬规则）`」；舞蹈跨段交接查 `references/segment-continuity-and-handoff.md` 的「`### One long dance, multiple generation jobs`」 | 镜头边界设计与窗口/续接机制选择、跨 Job 交接状态 |
+| 视觉反差不明显（画面平、亮暗没有变化过程） | `references/film-directing-knowledge/LIGHTING-REVEAL.md` 的「`## 0. 先做实现方式选择（本模块最重要的一节）`」「`## 1. 核心视觉机制：视觉揭示 + 视觉隐藏`」；尺度与构图反差查 `references/film-directing-knowledge/COMPOSITION.md` 的「`## 3. 尺度反差与不完整对称`」「`## 4. 光影也是构图`」；色彩查 `references/film-directing-knowledge/VISUAL-NARRATIVE.md` 的「`## 4. 跨镜头色彩叙事`」 | 光影目标、亮暗转换过程、尺度/色彩对照与关键帧/提示词设计 |
+
+### 九个专项领域直接章节入口（`knowledge chapter`）
+
+确定专业问题后，用通用章节交付直接读对应小节（不给 `--locator` 先看大纲与字数，给 `--locator` 传下表精确标题）：
+
+`python scripts/h3av.py knowledge chapter --path <文件> --locator "<下表章节>" [--route R] [--project P]`
+
+| 专项领域 | 直接章节定位（文件 + `--locator`） | 配合检索/工具 |
+|---|---|---|
+| 表演与情绪 | `references/film-directing-knowledge/ACTING.md` → `## 2. 五个判断`、`### 3.1 倾听与反应`、`### 3.5 心理活动与内心独白` | `knowledge search "<情绪或动作名>" --library performance`（情绪素材库） |
+| 摄影与空间 | `references/physical-camera-and-movement.md` → `## Movement discipline laws`、`## 物理机位与人物朝向`；`references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` → `## 1. 摄影：只改有动机的维度` | `knowledge search "<已知机位/运镜名>" --library camera` |
+| 编舞与音乐 | `skills/dance-choreography/references/movement-and-continuity.md` → `## 表演命题、发展与动力连续性`；`references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` → `## 2. 慢歌的动作设计` | `knowledge search "<已知动作/节奏名>" --library dance` 或 `--motion` |
+| 灯光与色彩 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` → `## 1. 核心视觉机制：视觉揭示 + 视觉隐藏`；`references/film-directing-knowledge/VISUAL-NARRATIVE.md` → `## 4. 跨镜头色彩叙事` | `knowledge search "<光色术语>" --library lighting_reveal` 或 `--library all` |
+| 剪辑与转场 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` → `## 3. 视觉分句与切点`、`## 8. 剪辑结构与实现` | `knowledge search "<已知剪辑/后期手法>" --library post_vfx` |
+| 人物与场景一致性 | `core/quality/reference-authority.md` → `### 2.1 按维度裁权（不设整图万能优先级）`；`references/film-directing-knowledge/ASSET-STATES.md` → `### 2.2 状态必须有生效范围，旧状态不会自动续期`；`skills/drama-director/references/visual-art-direction.md` → `## 三、连续性规则` | `knowledge context --project P --shot ID` |
+| 声音与对白 | `skills/drama-director/references/audio-direction.md` → `## 0. 声音导演计划（audio_production_plan）`、`## 2. 对白的六种发声方式`、`## 1. 全片声线注册（voice_profiles）`；`references/dual-track-audio.md` → `## 先决定谁在发声` | 音频通用能力与引擎映射见 `audio-direction.md` §0.1 |
+| 参考素材与视觉控制 | `core/quality/reference-authority.md` → `## 1. 默认锁定与创作空间`；`IMAGE_GEN.md` → `### 权责表`；`skills/storyboard-lineart/SKILL.md` → `## 线稿使用原则：只用于复杂镜头调度` | `h3av capability list --id visual.opening_hero_keyframe` 等 |
+| 连续生成与长镜头 | `references/generation-continuity-policy.md` → `## 5. 情况 C：真正连续镜头与三种执行机制`；`references/segment-continuity-and-handoff.md` → `### Job 交接如何派生`、`### Physical hand-off state` | `knowledge search "<窗口或续接机制名>" --library continuity` |
+
+### 能力发现四层入口（不用关键词猜能力）
+
+能力候选按四层逐层展开，不一次把全部能力的详细说明塞进上下文：
+1. **领域**：`knowledge browse --route R --stage design --brief "<用户原话>"` 返回 `capability_navigation.domains`（当前阶段可发现的音乐与声音、摄影空间、角色视觉、关键帧预演、编舞表演、剪辑连续生成等领域，含问题描述与候选能力 ID）。`--brief` 不替 AI 判断艺术适用性。
+2. **创作问题**：从上表「分析问题」或 `domains[].problems` 确认当前真正要解决的问题。
+3. **候选能力与文档入口**：从 `capability_navigation.domains[].capability_ids` 与能力目录条目（`core/abstraction/capability-catalog.json` 的 `summary` 与 `owner_skills`）挑候选。
+4. **使用说明与技术合法性**：选定后读 `owner_skills` 指向的 `SKILL.md`（含详细用法、不适用条件与组合方式），或用 `python scripts/h3av.py capability list --id <能力ID>` 查实现状态与资源前提；把选定的能力 ID 传给 `knowledge browse --brief "<需求>" --use <能力ID>` 可只做技术合法性核对（实现可用性、`conflicts_with`、`requires_capabilities`、替代实现与音频 provider），艺术判断仍归 AI 导演。详细规则见 `references/capability-abstraction/capability-taxonomy.md`。
 
 ## 使用范围
 
