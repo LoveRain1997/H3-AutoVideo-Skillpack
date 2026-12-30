@@ -60,8 +60,9 @@ DOMAIN_NAVIGATION = (
      ["creative.camera_design"]),
     ("角色、场景与视觉参考",
      ["人物身份与服装如何跨镜头稳定", "环境与道具外观如何统一", "多张参考图各自控制什么维度"],
-     ["visual.asset_inventory", "visual.identity_anchor", "visual.scene_anchor", "visual.prop_anchor",
-      "visual.image_generation", "visual.image_editing", "reference.authority_mapping", "analysis.image_analysis"]),
+     ["visual.asset_inventory", "visual.identity_anchor", "visual.multi_view_identity", "visual.scene_anchor",
+      "visual.prop_anchor", "visual.image_generation", "visual.image_editing", "reference.authority_mapping",
+      "reference.lora_adapter", "analysis.image_analysis"]),
     ("关键帧、分镜与动作预演",
      ["开场或结尾画面需要精确落点吗", "复杂调度是否需要视觉辅助", "镜头中段姿态如何控制"],
      ["visual.opening_hero_keyframe", "visual.storyboard_lineart", "video.condition.first_frame",
@@ -76,6 +77,16 @@ DOMAIN_NAVIGATION = (
      ["creative.segment_planning", "video.continuity.windowed_long_video", "video.continuity.tela_extend",
       "video.continuity.addguide_chain", "post.merge", "post.subtitle", "post.upscale"]),
 )
+# Stage applicability for domain navigation (never filtered by user keywords). Keyframe/lineart
+# preproduction is decided in design and executed via capability mapping, not newly spawned at prompts.
+DOMAIN_STAGES = {
+    "音乐与声音设计": ("design", "prompts", "capability"),
+    "摄影与空间调度": ("design", "prompts"),
+    "角色、场景与视觉参考": ("design", "prompts", "capability"),
+    "关键帧、分镜与动作预演": ("design", "capability"),
+    "编舞、动作与表演": ("design", "prompts"),
+    "剪辑、节奏与连续生成": ("design", "prompts", "capability"),
+}
 _ENGINEERING_PREREQUISITES = {
     "model.route_selection", "execution.video_generation", "execution.config_generate",
     "execution.workflow_analysis", "execution.capability_evidence",
@@ -227,6 +238,9 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
     visible_rows = {row["id"]: row for rows in groups.values() for row in rows}
     domains = []
     for domain_name, problems, cap_ids in DOMAIN_NAVIGATION:
+        allowed_stages = DOMAIN_STAGES.get(domain_name)
+        if allowed_stages and stage not in allowed_stages:
+            continue
         rows = [visible_rows[cid] for cid in cap_ids if cid in visible_rows]
         if not rows:
             continue
@@ -235,8 +249,8 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
             "problems": list(problems),
             "candidates": [{"id": r["id"], "label": r["label"],
                             "owner_skills": list(r["owner_skills"] or [])} for r in rows],
-            "detail_hint": "读 owner_skills 对应 SKILL.md 获取适用/不适用与组合方式；"
-                           "或运行 h3av capability list --id <能力ID> 查实现详情",
+            "detail_hint": "owner_skills 非空时读其对应 SKILL.md 获取适用/不适用与组合方式；"
+                           "owner_skills 为空或查实现/provider/资源前提时运行 h3av capability list --id <能力ID>",
         })
     return {"stage": stage, "route": route, "locked_engine": engine,
             "director": units["routes"].get(route, {}).get("director"),
@@ -516,7 +530,7 @@ def compact_navigation(opportunities):
         "status": "NAVIGATION_ONLY",
         "note": "候选导航，不是需求清单；按文案、素材与作品目标只选实际需要的能力，"
                 "不需要就不加载，简单作品可零跨领域调度；不授予生成或执行权限。"
-                "展开具体使用说明：读 capability_ids 所属 owner_skills 或运行 h3av capability list --id <ID>。",
+                "展开具体使用说明：owner_skills 非空时读其 SKILL.md，或统一运行 h3av capability list --id <ID> 查实现与详情。",
         "candidates": candidates,
         "domains": domains,
     }

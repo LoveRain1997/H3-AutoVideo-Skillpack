@@ -168,7 +168,6 @@ class DanceJobPartitionTests(unittest.TestCase):
     def test_job_context_keeps_whole_work_and_user_decisions_not_isolated_fragment(self):
         # R06: local Job context projects the 8 required context relations rather
         # than only the current fragment; no new memory system or forced 5s split.
-        import ast
         import knowledge_architecture as ka
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -194,16 +193,28 @@ class DanceJobPartitionTests(unittest.TestCase):
             self.assertIn("segment_cues", ctx["performance_audio"])
             self.assertNotIn("reference_preview", job["design"])
             self.assertEqual(ctx["creative_brief"]["user_contract"]["constraints"][0]["text"], "锁死固定机位")
-        # Drama build_context exposes the same 8 dimensions via its single context dict.
-        tree = ast.parse((REPO / "tools/build_drama_job_context.py").read_text(encoding="utf-8"))
-        keys = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "context" for t in node.targets):
-                if isinstance(node.value, ast.Dict):
-                    keys.update(k.value for k in node.value.keys if isinstance(k, ast.Constant))
+        # Drama side: run the real context builder at runtime (not AST literal-key inspection).
+        import build_drama_job_context as bdjc
+        with tempfile.TemporaryDirectory() as td:
+            droot = Path(td)
+            example_plan = json.loads((REPO / "examples/drama/drama-plan.example.json").read_text(encoding="utf-8"))
+            plan_path = droot / "task/drama/drama-plan.json"
+            plan_path.parent.mkdir(parents=True, exist_ok=True)
+            plan_path.write_text(json.dumps(example_plan, ensure_ascii=False), encoding="utf-8")
+            write_json(droot / "project.json", {"mode": "drama", "engine": "tela"})
+            write_json(droot / "task/common/user-contract.json", {
+                "goal": "运行时上下文验证", "constraints": [{"kind": "hard", "text": "禁止改原台词"}]})
+            dctx = bdjc.build_context(plan_path, "S02")
         for needed in ("directorial_thesis", "scene_dramatic_change", "shot_designs", "handoff_in", "handoff_out",
                        "character_states", "audio_direction", "picture_slots", "user_contract"):
-            self.assertIn(needed, keys)
+            self.assertIn(needed, dctx)
+        self.assertTrue(dctx["directorial_thesis"])
+        self.assertTrue(dctx["shot_designs"])
+        self.assertTrue(dctx["handoff_in"].get("prompt_anchor"))
+        self.assertTrue(dctx["handoff_out"].get("prompt_anchor"))
+        self.assertTrue(dctx["character_states"])
+        self.assertIsInstance(dctx["picture_slots"], list)
+        self.assertEqual(dctx["user_contract"]["hard_constraints"][0]["text"], "禁止改原台词")
 
     def test_dance_writer_and_review_resume_at_the_same_motion_phase(self):
         import knowledge_architecture

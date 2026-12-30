@@ -276,6 +276,21 @@
           "owner_skills": [
             "asset-art-director"
           ]
+        },
+        {
+          "id": "visual.multi_view_identity",
+          "label": "多视角角色参考图",
+          "summary": "特殊机位（背身、侧身、俯仰角）下单一正面参考难以保持身份结构时，用同一角色多视角设定板或补充视角图维持外观一致。",
+          "default_necessity": "optional",
+          "consumes": [
+            "identity_anchor_asset"
+          ],
+          "produces": [
+            "multi_view_identity_asset"
+          ],
+          "owner_skills": [
+            "asset-art-director"
+          ]
         }
       ]
     },
@@ -379,6 +394,22 @@
           "owner_skills": [
             "python-script-generator"
           ]
+        },
+        {
+          "id": "reference.lora_adapter",
+          "label": "LoRA 权重适配",
+          "summary": "参考图不足以锁定特定人物、服装或动作风格时，在锁定引擎内绑定经用户确认的任务 LoRA 权重与强度（授权只来自 task/lora_decision.json）。",
+          "default_necessity": "optional",
+          "fallback_capability": "visual.identity_anchor",
+          "consumes": [
+            "model_profile"
+          ],
+          "produces": [
+            "lora_binding"
+          ],
+          "owner_skills": [
+            "python-script-generator"
+          ]
         }
       ]
     },
@@ -445,7 +476,9 @@
             "video_segments",
             "merged_video"
           ],
-          "owner_skills": [],
+          "owner_skills": [
+            "python-script-generator"
+          ],
           "interface_id": "video.video_generation"
         },
         {
@@ -611,7 +644,9 @@
           "produces": [
             "subtitle_artifact"
           ],
-          "owner_skills": []
+          "owner_skills": [
+            "python-script-generator"
+          ]
         },
         {
           "id": "post.merge",
@@ -621,7 +656,9 @@
           "produces": [
             "merged_video"
           ],
-          "owner_skills": []
+          "owner_skills": [
+            "python-script-generator"
+          ]
         },
         {
           "id": "post.upscale",
@@ -631,7 +668,9 @@
           "produces": [
             "upscaled_video"
           ],
-          "owner_skills": []
+          "owner_skills": [
+            "python-script-generator"
+          ]
         }
       ]
     },
@@ -683,7 +722,10 @@
           "produces": [
             "film_review"
           ],
-          "owner_skills": []
+          "owner_skills": [
+            "dance-director",
+            "drama-director"
+          ]
         },
         {
           "id": "review.deliverables",
@@ -693,7 +735,9 @@
           "produces": [
             "deliverable_audit"
           ],
-          "owner_skills": []
+          "owner_skills": [
+            "python-script-generator"
+          ]
         }
       ]
     },
@@ -708,7 +752,10 @@
           "produces": [
             "music_candidate"
           ],
-          "default_necessity": "preferred"
+          "default_necessity": "preferred",
+          "owner_skills": [
+            "music-director"
+          ]
         },
         {
           "id": "audio.voice_generation",
@@ -718,7 +765,11 @@
             "dialogue_candidate",
             "voice_sample_candidate"
           ],
-          "default_necessity": "preferred"
+          "default_necessity": "preferred",
+          "owner_skills": [
+            "drama-director",
+            "galgame-director"
+          ]
         },
         {
           "id": "audio.sfx_generation",
@@ -727,7 +778,10 @@
           "produces": [
             "effect_candidate"
           ],
-          "default_necessity": "preferred"
+          "default_necessity": "preferred",
+          "owner_skills": [
+            "drama-director"
+          ]
         },
         {
           "id": "audio.audio_processing",
@@ -736,7 +790,11 @@
           "produces": [
             "mix"
           ],
-          "default_necessity": "preferred"
+          "default_necessity": "preferred",
+          "owner_skills": [
+            "drama-director",
+            "python-script-generator"
+          ]
         }
       ]
     },
@@ -2894,6 +2952,46 @@
       "approval_required": false,
       "status": {
         "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      }
+    },
+    {
+      "id": "impl.multi_view_identity.skill",
+      "capability_id": "visual.multi_view_identity",
+      "kind": "skill",
+      "provider": "asset-art-director",
+      "path": "skills/asset-art-director/SKILL.md",
+      "consumes": [
+        "identity_anchor_asset"
+      ],
+      "produces": [
+        "multi_view_identity_asset"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      }
+    },
+    {
+      "id": "impl.reference_lora_adapter.build",
+      "capability_id": "reference.lora_adapter",
+      "kind": "script",
+      "provider": "templates/build.py",
+      "path": "templates/build.py",
+      "consumes": [
+        "model_profile"
+      ],
+      "produces": [
+        "lora_binding"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "native",
         "evidence": "source_verified",
         "executable": "ready",
         "policy": "allowed"

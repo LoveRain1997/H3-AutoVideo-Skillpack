@@ -73,6 +73,6 @@ description: Direct a whole dance MV from music, visual references and user inte
 - 素材身份统一登记 `assets/manifest.json`（`h3av assets add`），参考权责用 `asset_id` 写进 `reference-map.json`；舞蹈的音频/参考图不手写平行路径表，上游变化后运行 `h3av capability sync --project P --generate-config` 自动刷新并使受影响凭证失效。
 - 时长以导演节拍目标 `target_seconds` 为设计锚点；H3 实际生成时长是媒体事实，不能用预设帧数硬验收。舞蹈音乐同步在每个 Job 生成后，先用 H3 原生音频与该 Job 的原始音乐切片做带约束的 DTW/事件匹配，得到单调、连续、平滑的时间映射并对视频做局部变速（初始速度范围 0.75–1.15×，超出或低置信度保留原片交导演检查）；全部 Job 校准后再拼接视频并使用原始音乐连续母带。校准记录（状态、匹配事件、置信度、锚点、时间映射、分段速度、哈希）随 Run 保存；最终审片看校准后成片与卡点/动作自然度，跨段参考帧取实际交付尾帧；音乐舞蹈审核看节拍/重音/关键落点，不设统一 ±1s 时间容差。
 - 相邻实片可用后，用 `film-review seam --route dance --project P --job 入段ID` 连看交付切点两侧各最多一秒，整片可用 `--job all`。只供原速无声对照，先按图片权限决定谁看。回到带母带的完整乐句，从上一重音看到下一重音，再连看中段和全片。标出失去动势或无意重复的具体时刻，回修对应编舞、机位或两侧提示词。没有实看片段时保留未核验状态。
-- 审片先由 `film_review --timeline` 按时间轴抽 1fps 概览、拍点/切点定点与局部 4fps 密帧（单表最多 9 格）；不具备视觉识别时明确标记视觉未执行，不自动判通过。
+- 审片先由 `film_review --timeline` 按时间轴抽 1fps 概览、拍点/切点定点与局部 4fps 密帧（单表最多 9 格）。最终回执写 `visual_verification=verified` 前，至少看过全片 1fps 概览，并对每个舞蹈 Job 的高动作密度、手/腕/脸特写、剪影转亮场及接缝补看 4fps 密帧，逐项核对参考图没有却进入画面的配饰、道具和手部畸形；只看每 3 秒概览或只看接缝不能写 verified。不具备视觉识别时明确标记视觉未执行，不自动判通过。
 
 - 正式生成结束后，依据 task/last-run.json 的实际全片交付文件（含最终裁切、超分/字幕版本）审片，用 `review write --artifact <成片> --verdict ... --visual-verification verified|not_run --blocking-count N` 登记成片与 `acceptance`（未覆盖的播放/试听范围按 [审核政策](../../REVIEW_POLICY.md) 用 `--unverified-scope` 与 `--evidence-reviewed` 如实记录）。只有提示词的 receipt、未看片的技术抽帧或未关闭 blocking 都不能冒充完整验收；完整验收与部分核验交付的口径统一见 [审核政策](../../REVIEW_POLICY.md) 与 [最终验收](../../core/quality/final-acceptance.md)。

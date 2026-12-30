@@ -230,11 +230,11 @@ def final_acceptance_dimensions(root, review):
 
 
 def partial_delivery_receipt(root: str | Path) -> dict | None:
-    """Return an existing receipt only when it explicitly bounds unverified scope and has no open defects.
+    """Return a partial-acceptance receipt only when real unverified scope remains and no open defects.
 
-    Used when full acceptance could not run (e.g. host cannot play video/audio or view images),
-    so delivery can report 'film delivered, quality partially unverified' without faking `verified`
-    or looping in PERFORM_SEMANTIC_REVIEW forever. Returns None when defects or unreadable state exist.
+    `complete` is computed solely by `final_acceptance_dimensions`; never synthesize default
+    `unverified_scope` values or overwrite an explicit empty list. Complete acceptance returns None
+    here so full-acceptance delivery can pass `complete=True` through untouched.
     """
     review = inspect_review_state(root)
     if review.get("state") == "USER_SKIPPED":
@@ -252,9 +252,8 @@ def partial_delivery_receipt(root: str | Path) -> dict | None:
     if not declared and codes:
         return None
     dims = final_acceptance_dimensions(root, review)
-    if not dims["unverified_scope"]:
-        dims["unverified_scope"] = ["continuous_playback", "audio_listening"] if dims["visual"] == "verified" else ["visual_review", "audio_review"]
-        dims["complete"] = False
+    if dims["complete"] or not dims["unverified_scope"]:
+        return None
     return {"state": dims["state"], "dimensions": dims}
 
 

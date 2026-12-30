@@ -13,7 +13,7 @@ description: Write or compile H3 prompts from the complete dance, drama or motio
 
 先用当前上下文的 `shot_direction` 试读画面（舞蹈在 `job`，短剧在 `direction_scope`）。按[实际输入模式](references/modes-and-references.md)从第一机位可见的状态起笔，已在运动中就接住当时的姿态和动力。普通参考图只负责授权维度。无需增加 STARTING POSE 标题或静止一拍。严格迁移保留引导视频的动作，不重复编舞。
 
-局部细节跟着可见条件走。例如袖口抬起才看见腕表，落袖后表仍在但不可见。只在相应时窗交代归属、显现和遮挡，别把腕表写入全片外观或在无关镜头反复否定。用户明确的全片约束照常保留。
+局部细节跟着可见条件走，但先服从参考权威：只有参考图或道具资产确有其物时，才在可见时窗交代它的显现、遮挡与归属；参考没有的配饰/道具不得靠动作语义带出。写动作时先检查动词的宾语是否存在（如“看表/整饰腕饰/扶帽/摸项链”），没有权威就删掉该动作，改成不依赖该物件的身体过程。用户明确增配或全片约束照常保留。
 
 1. 已完成整片导演设计才进入本阶段；先核对母稿、`task.creative_brief` 的约束与授权、当前 Job、参考权责、实际 H3 模式及时间轴。设计交付交给 `task advance` 自动检查 design 边界；独立诊断才用 `check`。缺失设计回上游，不在编译时另造情节、动作或机位，也不因候选导航引入未获授权的音乐、资产或模式。
 2. 用 `reading plan --project P --stage prompts` 获得本阶段材料。**正文写作前取下表通用原文及本路线适用原文**；用 `reading page --project P --stage prompts --path PATH --outline` 定位小节，按 --start/--end 与 --cursor 续读。不要把执行卡或目录当完整专业规范。实际取材范围与引用按现有知识协议登记，不另立台账。

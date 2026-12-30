@@ -150,6 +150,27 @@ class AudioVoiceMusicTests(AudioBase):
             self.assertEqual(ap.render(self.root, args)["backend"], "moss")
             launch.assert_not_called()
 
+    def test_qwen_sampling_controls_enter_request_and_fingerprint(self):
+        from unittest.mock import patch
+        paths = self.fake_paths()
+        args = argparse.Namespace(capability="audio.voice_generation", backend="qwen",
+                                  line="L", prompt=None, execute=False, seed=42,
+                                  temperature=0.7)
+        with patch.object(ap, "locations", return_value=paths), patch.object(ap, "launch") as launch:
+            job = ap.prepare(self.root, args)
+            self.assertEqual(job["request"]["seed"], 42)
+            self.assertEqual(job["request"]["temperature"], 0.7)
+            args.seed = 43
+            self.assertNotEqual(job["key"], ap.prepare(self.root, args)["key"])
+            args.seed, args.temperature = 42, 3.0
+            with self.assertRaises(ValueError):
+                ap.prepare(self.root, args)
+            args.temperature, args.backend, args.capability = 0.7, "ace", "audio.music_generation"
+            args.line, args.prompt, args.seconds = None, "local preview", 5
+            with self.assertRaises(ValueError):
+                ap.prepare(self.root, args)
+            launch.assert_not_called()
+
     def test_preview(self):
         from unittest.mock import patch
 

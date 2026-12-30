@@ -641,7 +641,7 @@ timing 与混音共用 48 kHz 解码。NEEDS_RECORDING 缺配音，NEEDS_EVENT �
 
 业务按[能力目录](core/abstraction/capability-catalog.json)声明原创音乐、独立配音、音效或本地混音（audio.audio_processing）。执行前按所需特性解析本地实现，指定 `--backend` 时锁定实现。安装不全、声线未授权、特性不支持均停止，不改用云端或视频原生对白。目录只说明适配范围，运行条件看 doctor，候选仍需试听选用。
 
-独立配音默认保留 IndexTTS。指定 `--backend qwen --require-feature voice_clone` 使用 services/tts-qwen 与 models/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-Base。批量制作使用 `audio produce --voice-backend qwen` 选择未锁定的独立配音实现，原有 `index_tts` 路线不变。声线复用只使用已授权的样本。另可先设计声线或选用本地预置说话人，以下命令只预览试音请求。经授权执行后先试听，再按角色和实际文件指纹登记 voice_sample。候选不能直接作为正式台词交付。
+独立配音默认保留 IndexTTS。指定 `--backend qwen --require-feature voice_clone` 使用 services/tts-qwen 与 models/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-Base。批量制作使用 `audio produce --voice-backend qwen` 选择未锁定的独立配音实现，原有 `index_tts` 路线不变。声线复用只使用已授权的样本（建议 5–15 秒、最长 25 秒的清晰干声，单声道 WAV）；克隆音色只锁定声学身份，正式台词不写情绪指令。Qwen 配音可加 `--seed` 固定随机种子、`--temperature 0.1–1.5` 调节采样温度，两者都进入候选指纹，换种子可生成同设置的不同候选。另可先设计声线或选用本地预置说话人，以下命令只预览试音请求。经授权执行后先试听，再按角色和实际文件指纹登记 voice_sample。候选不能直接作为正式台词交付。
 
 ~~~text
 h3av audio render --project P --capability audio.voice_generation --require-feature voice_design --character CHAR-A --sample-text 早上好 --language zh --prompt 温和清楚

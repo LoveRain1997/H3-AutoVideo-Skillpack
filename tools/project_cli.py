@@ -3315,12 +3315,15 @@ def _finalize_video_delivery(project, route, completion, *, no_write, task_type)
         delivery = dict(completion, status="COMPLETED")
         out = {"stage": "final", "action": "DELIVER",
                "delivery": delivery, "verified_add": "final"}
-        if partial is not None:
-            dims = partial["dimensions"]
+        # Full acceptance (partial is None because dims.complete is True) and partial acceptance
+        # both read the single dimension authority; never rewrite complete=True into partial.
+        dims = partial["dimensions"] if partial is not None else rr.final_acceptance_dimensions(
+            project, rr.inspect_review_state(project))
+        if partial is not None or dims.get("state") in ("ACCEPTED", "USER_SKIPPED"):
             delivery["acceptance"] = {k: dims[k] for k in
                                       ("state", "visual", "artistic", "unverified_scope", "evidence_reviewed")}
             delivery["acceptance_complete"] = dims["complete"]
-            if dims["unverified_scope"]:
+            if not dims["complete"] and dims["unverified_scope"]:
                 delivery["acceptance_note"] = (
                     "成片已生成并交付；以下质量范围本次未验证，交付说明须如实告知用户：" +
                     "、".join(dims["unverified_scope"]))

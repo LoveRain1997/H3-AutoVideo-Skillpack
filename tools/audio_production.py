@@ -1169,6 +1169,20 @@ def _qwen_language(value):
     return language
 
 
+def _qwen_sampling(args):
+    """Explicit generation controls shared by all Qwen voice modes (replayable)."""
+    options = {}
+    seed = getattr(args, "seed", None)
+    if seed is not None:
+        options["seed"] = int(seed)
+    temperature = getattr(args, "temperature", None)
+    if temperature is not None:
+        if not 0.1 <= float(temperature) <= 1.5:
+            raise ValueError("采样温度需在 0.1–1.5 之间")
+        options["temperature"] = round(float(temperature), 3)
+    return options
+
+
 def prepare(root, args, plan=None):
     """Resolve a single request for both render and episode production."""
     features = set(getattr(args, "require_feature", None) or ())
@@ -1179,6 +1193,8 @@ def prepare(root, args, plan=None):
     backend, adapter = impl["provider"], impl["adapter"]
     if impl["path"] != "tools/audio_production.py" or backend not in {"index", "qwen", "ace", "moss"}:
         raise ValueError("没有可用的本地适配器")
+    if getattr(args, "temperature", None) is not None and backend != "qwen":
+        raise ValueError("采样温度只适用于 Qwen 配音")
     if getattr(args, "capability", None) and getattr(args, "line", None) and impl["capability_id"] != "audio.voice_generation":
         raise ValueError("台词只用于独立配音")
     lyrics = getattr(args, "lyrics", None)
@@ -1206,7 +1222,8 @@ def prepare(root, args, plan=None):
     if adapter.get("voice_method") in ("voice_design", "custom_voice"):
         if not sample_text or not character or getattr(args, "line", None):
             raise ValueError("试音只用 --sample-text 和 --character，不接收正式台词 ID")
-        request = dict(text=sample_text, language=_qwen_language(getattr(args, "language", None)))
+        request = dict(text=sample_text, language=_qwen_language(getattr(args, "language", None)),
+                       **_qwen_sampling(args))
         instruction = (args.prompt or "").strip()
         if adapter["voice_method"] == "voice_design" and not instruction:
             raise ValueError("VoiceDesign 需要 --prompt 声线指导")
@@ -1240,7 +1257,7 @@ def prepare(root, args, plan=None):
                 raise ValueError("当前配音实现只支持声线参考，不能静默忽略表演指导")
             language = _qwen_language(request["lang"])
             request = dict(text=line["text"], language=language, ref_audio=str(path),
-                           x_vector_only_mode=True)
+                           x_vector_only_mode=True, **_qwen_sampling(args))
         inputs = dialogue_inputs(line, row)
     else:
         if (
@@ -1599,19 +1616,47 @@ def worker(backend, root, jobs):
     elif backend == "qwen":
         import torch
         import soundfile
+        from transformers import set_seed
         from qwen_tts import Qwen3TTSModel
         adapter = audio_implementation("audio.voice_generation", backend="qwen",
                                        model_id=jobs[0]["model_id"])["adapter"]
         if any(job["model_id"] != adapter["model_id"] for job in jobs):
             raise ValueError("同一配音批次不得混用模型")
+        dtype = (
+            torch.bfloat16
+            if torch.cuda.is_bf16_supported(including_emulation=False)
+            else torch.float16
+        )
         model = Qwen3TTSModel.from_pretrained(
-            str(locations()[adapter["model_key"]]), device_map="cuda:0", dtype=torch.bfloat16,
+            str(locations()[adapter["model_key"]]),
+            device_map="cuda:0",
+            dtype=dtype,
+            attn_implementation="sdpa",
             local_files_only=True,
         )
+        clone_prompts = {}
 
         def generate(out, req):
-            infer = getattr(model, "generate_" + adapter["voice_method"])
-            waves, rate = infer(**req)
+            method = adapter["voice_method"]
+            params = dict(req)
+            seed = params.pop("seed", None)
+            if seed is not None:
+                set_seed(int(seed))
+            if method == "voice_clone":
+                ref_audio = params.pop("ref_audio")
+                ref_text = params.pop("ref_text", None)
+                x_vector_only = bool(params.pop("x_vector_only_mode", False))
+                prompt_key = (ref_audio, ref_text, x_vector_only)
+                prompt = clone_prompts.get(prompt_key)
+                if prompt is None:
+                    prompt = model.create_voice_clone_prompt(
+                        ref_audio=ref_audio, ref_text=ref_text,
+                        x_vector_only_mode=x_vector_only,
+                    )
+                    clone_prompts[prompt_key] = prompt
+                waves, rate = model.generate_voice_clone(voice_clone_prompt=prompt, **params)
+            else:
+                waves, rate = getattr(model, "generate_" + method)(**params)
             soundfile.write(str(out), waves[0], rate)
     elif backend == "moss":
         import importlib.util
@@ -2543,6 +2588,8 @@ def main(argv):
     run.add_argument("--speaker", help="本地预设声线名称")
     run.add_argument("--seconds", type=float, default=0)
     run.add_argument("--seed", type=int, default=0)
+    run.add_argument("--temperature", type=float, default=None,
+                     help="Qwen 配音采样温度 0.1–1.5，省略沿用模型默认")
     run.add_argument(
         "--control-file",
         type=Path,

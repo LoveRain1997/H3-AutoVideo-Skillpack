@@ -568,134 +568,13 @@ def _capability_evidence_errors(cap: dict, *, project: Path | None, decisions: P
     return errors, notes
 
 
-def _unit_seconds(unit: dict) -> float:
-    for key in ("duration_seconds", "seconds", "duration"):
-        value = unit.get(key)
-        if value is None:
-            continue
-        try:
-            return float(value)
-        except (TypeError, ValueError):
-            continue
-    return 0.0
-
-
-def _unit_id(unit: dict, index: int) -> str:
-    for key in ("id", "scene_id", "job_id", "name"):
-        value = unit.get(key)
-        if value:
-            return str(value)
-    return f"#{index + 1}"
-
-
-def _one_take_checks(doc: dict, project: Path | None, project_engine: str, r: R) -> None:
-    """Validate that a one-take hard requirement is actually compiled.
-
-    The decision file may say "one continuous take", but the generated project
-    can still be fifteen independent single_pass jobs.  This check only compares
-    declared intent with compiled units and the engine's single-window ceiling.
-    It does not judge whether the take is beautiful.
-    """
-    hard = doc.get("hard_requirement") or {}
-    if hard.get("one_take") is not True:
-        return
-
-    selected = []
-    raw_strategy = doc.get("render_strategy")
-    strategy_items = [raw_strategy] if isinstance(raw_strategy, dict) else (raw_strategy or [])
-    for item in strategy_items:
-        if isinstance(item, dict) and item.get("decision") == "use":
-            value = str(item.get("selected") or "").strip()
-            if value:
-                selected.append(value)
-    if not selected:
-        r.fail("decisions-one-take",
-               "one_take=true 但 render_strategy 没有 use 策略；"
-               "若因引擎上限/AddGuide 不可用而不成立，必须显式选择缩短到上限内、"
-               "换引擎或接受多 Job，不能把 unsupported 当通过",
-               "E_ONE_TAKE_NO_STRATEGY")
-        return
-
-    addguide_use = any(
-        isinstance(b, dict) and (b.get("addguide") or {}).get("decision") == "use"
-        for b in doc.get("boundaries") or []
-    )
-    guide_unavailable = any(
-        isinstance(cap, dict)
-        and cap.get("feature") in ("guide_video", "addguide")
-        and cap.get("available") is False
-        for cap in doc.get("workflow_capability") or []
-    )
-    if addguide_use and guide_unavailable:
-        r.fail("decisions-one-take-addguide",
-               "boundaries 声明 addguide=use，但 workflow_capability 声明该能力不可用；"
-               "不得用文字把不可用的引导链接当成已接通",
-               "E_ONE_TAKE_ADDGUIDE_UNAVAILABLE")
-
-    wants_single_job = any(
-        "single_job" in value or "windowed_long_video" in value
-        for value in selected
-    )
-    if not wants_single_job:
-        return
-
-    if project is None:
-        r.note("decisions-one-take",
-               "one_take 策略需要 project.json 才能核对编译结果；当前未提供 --project",
-               "N_ONE_TAKE_NO_PROJECT")
-        return
-
-    project_json = project / "project.json"
-    try:
-        body = json.loads(project_json.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        r.fail("decisions-one-take", f"读不到 {project_json}：{exc}",
-               "E_ONE_TAKE_PROJECT_MISSING")
-        return
-
-    scenes = [s for s in body.get("scenes") or [] if isinstance(s, dict)]
-    jobs = [j for j in body.get("jobs") or [] if isinstance(j, dict)]
-    units = scenes or jobs
-    if not units:
-        r.fail("decisions-one-take", "project.json 没有 scenes/jobs，无法核对一镜到底",
-               "E_ONE_TAKE_NO_UNITS")
-        return
-
-    compiled = [
-        _unit_id(unit, index)
-        for index, unit in enumerate(units)
-        if str(unit.get("render_strategy") or "single_pass") != "windowed_long_video"
-    ]
-    if compiled:
-        preview = "、".join(compiled[:6])
-        more = f" 等 {len(compiled)} 个" if len(compiled) > 6 else ""
-        r.fail("decisions-one-take-compiled",
-               f"决策是同一 Job windowed_long_video，但 {len(compiled)}/{len(units)} 个生成单元"
-               f"仍是 single_pass：{preview}{more}。这不是技术分窗，是独立生成。",
-               "E_ONE_TAKE_NOT_COMPILED")
-
-    total = sum(_unit_seconds(unit) for unit in units)
-    engine = project_engine or str(hard.get("engine") or "").strip().lower()
-    limits = engine_limits.limits_for(engine)
-    if total > limits.max_segment_seconds + 1e-6:
-        r.fail("decisions-one-take-duration",
-               f"整片 one-take {total:.2f}s 超过 {limits.engine} 单 Job 上限 "
-               f"{limits.max_segment_seconds:g}s；应拆成有剪辑关系的段、换引擎，或缩短到上限内",
-               "E_ONE_TAKE_EXCEEDS_ENGINE")
-
-    if not compiled and total <= limits.max_segment_seconds + 1e-6:
-        r.ok("decisions-one-take",
-             f"one_take 已编译为同一 Job windowed_long_video，总时长 {total:.2f}s 在 "
-             f"{limits.engine} 上限 {limits.max_segment_seconds:g}s 内")
-
-
 def decisions_checks(decisions: Path, profiles: Path, r: R,
                      project: Path | None = None) -> None:
     """核对显式记录的 creative_decisions.json 中真实下游消费的枚举与引擎能力事实。
 
-    不检查八个决策族是否齐全、是否逐条写理由或 summary 计数：未采用/不适用的方法
-    不需要落盘，采用的决定优先写回设计母稿。只有声明的 continuity_reference、
-    workflow_capability、execution_status 与 one_take 对真实执行有影响，才对账。
+    只保留有真实下游消费者的字段：boundaries（接缝 continuity_reference/addguide）、
+    workflow_capability（引擎能力位与证据）及 execution_status。不检查齐全度、理由或
+    summary 计数，也不校验零下游消费者的 reference_frames/visual_effects/lora 镜像段。
     """
     try:
         doc = json.loads(decisions.read_text(encoding="utf-8"))
@@ -707,14 +586,11 @@ def decisions_checks(decisions: Path, profiles: Path, r: R,
         return
 
     bad_value = []
-    for section in ("boundaries", "reference_frames", "visual_effects", "lora"):
+    for section in ("boundaries",):
         for i, item in enumerate(doc.get(section) or []):
             if not isinstance(item, dict):
                 continue
-            if section == "boundaries":
-                inner = [(item.get("transition") or {}), (item.get("addguide") or {})]
-            else:
-                inner = [item]
+            inner = [(item.get("transition") or {}), (item.get("addguide") or {})]
             for body in inner:
                 if not isinstance(body, dict) or "decision" not in body:
                     continue
@@ -730,7 +606,7 @@ def decisions_checks(decisions: Path, profiles: Path, r: R,
     exec_values = {"APPLIED", "SKIPPED", "DEFERRED"}
     bad_exec = []
     exec_count = 0
-    for section in ("boundaries", "reference_frames", "visual_effects", "lora"):
+    for section in ("boundaries",):
         for i, item in enumerate(doc.get(section) or []):
             if not isinstance(item, dict):
                 continue
@@ -761,10 +637,6 @@ def decisions_checks(decisions: Path, profiles: Path, r: R,
             if eng in ("comfyui", "tela"):
                 project_engine = eng
                 break
-
-    # 硬约束 one_take 不能只活在文档里：决策、编译后的生成单元、引擎上限
-    # 必须互相自洽。这里只判可枚举事实，不判镜头好不好看。
-    _one_take_checks(doc, project, project_engine, r)
 
     units = {}
     if profiles.is_file():

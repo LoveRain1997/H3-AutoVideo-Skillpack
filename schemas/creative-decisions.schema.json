@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "creative-decisions",
-  "description": "导演执行决策的可选记录（仅记录已采用或需对账的执行机制，位于 task/creative_decisions.json）。采用的决定优先写回设计母稿；不采用/不适用无需记录、无需理由。",
+  "description": "可选的执行机制对账文件：只保留有真实下游消费者的顶层字段（boundaries 接缝继承声明、workflow_capability 引擎能力位与证据）；未采用/不适用不记录，参考帧/特效/LoRA 决定各归 reference-map、母稿与 task/lora_decision.json 唯一权威。",
   "type": "object",
   "required": [
     "schema_version",
@@ -16,18 +16,6 @@
         "dance",
         "drama"
       ]
-    },
-    "project": {
-      "type": "string"
-    },
-    "policy": {
-      "type": "object",
-      "properties": {
-        "mandatory_consideration": {
-          "const": true
-        }
-      },
-      "additionalProperties": true
     },
     "boundaries": {
       "type": "array",
@@ -121,149 +109,6 @@
             "additionalProperties": true
           },
           "note": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": true
-      }
-    },
-    "reference_frames": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "segment",
-          "purpose",
-          "source",
-          "decision",
-          "reason"
-        ],
-        "properties": {
-          "segment": {
-            "type": "string"
-          },
-          "purpose": {
-            "enum": [
-              "continuity_visual_reference",
-              "visual_consistency",
-              "addguide_guide"
-            ]
-          },
-          "source": {
-            "enum": [
-              "previous_segment_early_frame",
-              "reference_map_image",
-              "workflow_guide_video",
-              "none"
-            ]
-          },
-          "decision": {
-            "enum": [
-              "use",
-              "not_use",
-              "unsupported",
-              "needs_user_confirmation"
-            ]
-          },
-          "reason": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": true
-      }
-    },
-    "visual_effects": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "segment",
-          "effect",
-          "decision",
-          "reason"
-        ],
-        "properties": {
-          "segment": {
-            "type": "string"
-          },
-          "shot": {
-            "type": "string"
-          },
-          "effect": {
-            "enum": [
-              "none",
-              "motion_blur",
-              "speed_ramp",
-              "particles",
-              "light_bloom",
-              "depth_of_field",
-              "style_grade",
-              "transition_fx",
-              "other"
-            ]
-          },
-          "decision": {
-            "enum": [
-              "use",
-              "not_use",
-              "unsupported",
-              "needs_user_confirmation"
-            ]
-          },
-          "reason": {
-            "type": "string"
-          },
-          "implementation": {
-            "enum": [
-              "workflow_native",
-              "post",
-              "unsupported",
-              "n/a"
-            ]
-          },
-          "risk": {
-            "type": "string"
-          },
-          "capability_ref": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": true
-      }
-    },
-    "lora": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "decision",
-          "reason"
-        ],
-        "properties": {
-          "decision": {
-            "enum": [
-              "use",
-              "not_use",
-              "unsupported",
-              "needs_user_confirmation"
-            ]
-          },
-          "effect_goal": {
-            "type": "string"
-          },
-          "candidate": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "risk": {
-            "type": "string"
-          },
-          "user_confirmed": {
-            "type": "boolean"
-          },
-          "lora_decision_ref": {
             "type": "string"
           }
         },
@@ -401,29 +246,6 @@
         },
         "additionalProperties": true
       }
-    },
-    "summary": {
-      "type": "object",
-      "required": [],
-      "properties": {
-        "use": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "not_use": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "unsupported": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "needs_user_confirmation": {
-          "type": "integer",
-          "minimum": 0
-        }
-      },
-      "additionalProperties": true
     }
   },
   "additionalProperties": true

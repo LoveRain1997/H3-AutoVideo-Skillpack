@@ -310,6 +310,49 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ce.creative_call("drama", "电影感很强", ["电影感"])
 
+    def test_capability_owner_skills_lora_multiview_and_stage_filter(self):
+        import subprocess
+        import capability_engine as ce
+        cat = ce.load_catalog()
+        idx = ce.index_catalog(cat)
+        skills = idx["skills"]
+        for cid, cap in idx["capabilities"].items():
+            with self.subTest(cid=cid):
+                owners = cap.get("owner_skills") or []
+                self.assertTrue(owners, f"{cid} has no owner_skills")
+                for own in owners:
+                    self.assertIn(own, skills)
+                    self.assertTrue((REPO / skills[own]["path"]).is_file(), skills[own]["path"])
+        for cid in ("visual.multi_view_identity", "reference.lora_adapter"):
+            self.assertIn(cid, idx["capabilities"])
+            impls = idx["implementations"][cid]
+            self.assertTrue(impls)
+            self.assertTrue(all((REPO / im["path"]).is_file() for im in impls if im.get("path")))
+
+        base = {"route": "drama", "platform": {}, "current": [], "on_demand": []}
+        design = ce.stage_opportunities(dict(base, stage="design"), REPO)
+        self.assertEqual(len(design["domains"]), 6)
+        vdom = next(d for d in design["domains"] if d["domain"] == "角色、场景与视觉参考")
+        vcands = {c["id"] for c in vdom["candidates"]}
+        self.assertIn("visual.multi_view_identity", vcands)
+        self.assertIn("reference.lora_adapter", vcands)
+        for d in design["domains"]:
+            self.assertIn("capability list --id", d["detail_hint"])
+            for c in d["candidates"]:
+                self.assertTrue(c["owner_skills"], c["id"])
+
+        prompts = ce.stage_opportunities(dict(base, stage="prompts"), REPO)
+        pnames = {d["domain"] for d in prompts["domains"]}
+        self.assertNotIn("关键帧、分镜与动作预演", pnames)
+        self.assertIn("摄影与空间调度", pnames)
+
+        proc = subprocess.run([sys.executable, "-X", "utf8", "-B", str(REPO / "scripts/h3av.py"),
+                               "capability", "list", "--domain", "角色、场景与视觉参考"],
+                              cwd=str(REPO), capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        cli_ids = {r["id"] for r in json.loads(proc.stdout)["results"]}
+        self.assertTrue({"visual.multi_view_identity", "reference.lora_adapter"} <= cli_ids)
+
     def test_knowledge_chapter_on_demand_delivery_and_exclusion(self):
         # R05 §29.4: one shared section loader for all professional domains.
         import knowledge_architecture as ka
@@ -383,9 +426,19 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertNotIn("E_DECISIONS_REASON", codes)
             self.assertNotIn("E_DECISIONS_SUMMARY", codes)
             dp.write_text(json.dumps({"schema_version": 1, "mode": "dance",
-                                      "lora": [{"decision": "bogus"}]}), encoding="utf-8")
+                                      "boundaries": [{"from": "S01", "to": "S02",
+                                                      "transition": {"decision": "bogus", "type": "hard_cut"}}]}),
+                          encoding="utf-8")
             result2 = ff.collect(Path(tmp), decisions=dp)
             self.assertIn("E_DECISIONS_VALUE", [e["code"] for e in result2["errors"]])
+            # Consumer-less mirror fields removed from schema and from self-validation loops.
+            for orphan in ("reference_frames", "visual_effects", "lora", "summary"):
+                self.assertNotIn(orphan, schema["properties"])
+            dp.write_text(json.dumps({"schema_version": 1, "mode": "dance",
+                                      "lora": [{"decision": "bogus"}],
+                                      "visual_effects": [{"effect": "bogus"}]}), encoding="utf-8")
+            result3 = ff.collect(Path(tmp), decisions=dp)
+            self.assertEqual(result3["errors"], [])
 
     def test_storyboard_schema_fixed_camera_and_hard_cut_minimal(self):
         # R08: fixed camera does not invent motion path; plain hard cut needs no essay.
@@ -660,6 +713,36 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(out["action"], "DELIVER")
             self.assertFalse(out["delivery"]["acceptance_complete"])
             self.assertIn("audio_listening", out["delivery"]["acceptance_note"])
+
+    def test_full_verified_acceptance_reaches_acceptance_complete_true(self):
+        # P0 regression: complete verification must not be rewritten into partial scope.
+        import project_cli
+        import review_receipt as rr
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "output").mkdir()
+            (root / "output/merged.mp4").write_bytes(b"film-complete")
+            rr.write_receipt(
+                root, reviewer="reviewer", artifacts=["output/merged.mp4"],
+                verdict="PASS", visual_verification="verified", blocking_count=0,
+                unverified_scope=[],
+                evidence_reviewed=["playback", "audio_listening"])
+            review = rr.inspect_review_state(root)
+            self.assertEqual(rr.final_acceptance_errors(root, review), [])
+            dims = rr.final_acceptance_dimensions(root, review)
+            self.assertTrue(dims["complete"])
+            self.assertEqual(dims["unverified_scope"], [])
+            self.assertIsNone(rr.partial_delivery_receipt(root))
+            completion = {"status": "GENERATION_COMPLETE", "scope": "full", "file": "output/merged.mp4"}
+            with patch("gate.check_stage", return_value={"status": "PASS", "issues": []}):
+                out = project_cli._finalize_video_delivery(
+                    root, "drama", completion, no_write=True, task_type=None)
+            self.assertEqual(out["action"], "DELIVER")
+            self.assertEqual(out["delivery"]["status"], "COMPLETED")
+            self.assertTrue(out["delivery"]["acceptance_complete"])
+            self.assertEqual(out["delivery"]["acceptance"]["unverified_scope"], [])
+            self.assertNotIn("acceptance_note", out["delivery"])
+            self.assertEqual(out["verified_add"], "final")
 
     def test_unobserved_visual_scope_delivers_with_not_run_but_defects_still_block(self):
         import project_cli
