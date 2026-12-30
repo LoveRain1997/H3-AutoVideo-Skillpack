@@ -145,19 +145,6 @@ def rel(root: Path, path: Path) -> str:
         return str(path)
 
 
-def write_atomic(path: Path, text: str) -> None:
-    if path.is_file() and path.read_bytes() == text.encode("utf-8"):
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
-    try:
-        with open(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(text)
-        Path(tmp).replace(path)
-    finally:
-        Path(tmp).unlink(missing_ok=True)
-
-
 def tela_facts() -> dict:
     """Read the one Tela capability source; do not restate its numbers elsewhere."""
     profiles = read_json(TELA_PROFILES, "Tela profiles")
@@ -502,40 +489,35 @@ def _dance_job_generation_strategy(shots: list[dict], sid: str, *, declared: dic
     return {"mode": modes[0]}
 
 
-def _slice_job_audio(root: Path, source_rel: str, job: dict, suffix: str, segment_id: str) -> str:
-    """Slice a segment audio track to this Job's relative window with ffmpeg."""
-    root = Path(root).resolve()
-    src = (root / source_rel).resolve()
-    if not src.is_relative_to(root) or not src.is_file():
-        raise GenError(f"{job['id']}: 切分音频的源文件不可用 {source_rel}")
+def _slice_job_audio(src, job):
+    """Prepare the audio in isolation. Only the enclosing transaction publishes it."""
     ext = src.suffix.lower()
-    if ext not in (".wav", ".mp3", ".m4a", ".flac", ".ogg"):
-        raise GenError(f"{job['id']}: 多 Job 音频切片不支持扩展名 {ext}")
-    out_dir = root / "task" / "audio_cuts"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    dst = out_dir / dance_jobs.slice_name(src, job["id"], suffix)
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise GenError(f"{job['id']}: 多 Job 音频切片需要本机 ffmpeg，但未在 PATH 中找到")
-    tmp = out_dir / f"{dst.stem}.tmp{dst.suffix}"
+        raise GenError(f"{job['id']}: 多 Job 音频切片需要本机 ffmpeg")
     codec = {".wav": ["-c:a", "pcm_s16le"], ".mp3": ["-c:a", "libmp3lame", "-q:a", "2"],
              ".m4a": ["-c:a", "aac", "-b:a", "192k"], ".flac": ["-c:a", "flac"],
              ".ogg": ["-c:a", "libvorbis", "-q:a", "5"]}[ext]
-    cmd = [ffmpeg, "-y", "-v", "error", "-ss", f"{float(job['start']):.6f}",
-           "-i", str(src), "-t", f"{float(job['seconds']):.6f}", "-vn", *codec, str(tmp)]
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise GenError(f"{job['id']}: 音频切片失败：{exc}") from exc
-    if proc.returncode != 0 or not tmp.is_file() or not tmp.stat().st_size:
-        tmp.unlink(missing_ok=True)
-        raise GenError(f"{job['id']}: 音频切片失败：{(proc.stderr or '').strip()[-300:]}")
-    tmp.replace(dst)
-    return dst.resolve().relative_to(root).as_posix()
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder) / ("slice" + ext)
+        cmd = [ffmpeg, "-nostdin", "-v", "error", "-progress", "pipe:1", "-ss", f"{job['start']:.6f}",
+               "-i", str(src), "-t", f"{job['seconds']:.6f}", "-vn", *codec, str(tmp)]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=120)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise GenError(f"{job['id']}: 音频切片失败：{exc}") from exc
+        if proc.returncode or not tmp.is_file() or not tmp.stat().st_size:
+            raise GenError(f"{job['id']}: 音频切片失败：{(proc.stderr or '').strip()[-300:]}")
+        # ffmpeg can exit successfully with a header-only file or a truncated last cut.
+        times = [int(s) for line in proc.stdout.splitlines() if line.startswith("out_time_us=")
+                 and (s := line.partition("=")[2]).isdigit()]
+        if not times or max(times) / 1e6 < job["seconds"] - (0.002 if ext in (".wav", ".flac") else 0.05):
+            raise GenError(f"{job['id']}: 音频不足 {job['seconds']:g}s，请复核父切片 {src.name} 和起止时间")
+        return tmp.read_bytes()
 
 
 def derive_dance_segments(root: Path, storyboard_path: Path,
-                          cuts_path: Path | None = None) -> tuple[dict, dict]:
+                          cuts_path: Path | None = None, *, audio_outputs=None) -> tuple[dict, dict]:
     """Derive task/segment-plan.json from dance source authorities.
 
     task/storyboard.json is the Shot Timeline and task/dance-composition.json is the sole
@@ -562,6 +544,34 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
         raise GenError("task/cuts_manifest.json segments 数量与 storyboard 不符")
     segments = []
     elapsed = 0.0
+    root = Path(root).resolve()
+    prior_path = root / DEFAULT_FILES["segment_plan"]
+    try:
+        prior = json.loads(prior_path.read_text(encoding="utf-8-sig"))["generated_from"]["audio_slices"]
+    except (OSError, ValueError, TypeError, KeyError):
+        prior = {}
+    slices = {}
+    parents = {}
+
+    def track(source, job, field):
+        name = dance_jobs.job_track(source, job, field)
+        if name == source:
+            return name
+        src, dst = root / source, root / name
+        if dst.resolve() != dst or name in slices or src.suffix.lower() not in (".wav", ".mp3", ".m4a", ".flac", ".ogg"):
+            raise GenError(f"{job['id']}: 音频切片路径冲突或格式不支持 {name}")
+        spec = dance_jobs.slice_inputs(parents[src], job)
+        old = prior.get(name) if isinstance(prior, dict) else None
+        if (isinstance(old, dict) and all(old.get(k) == v for k, v in spec.items())
+                and dst.is_file() and dst.stat().st_size and old.get("sha256") == sha(dst)):
+            spec["sha256"] = old["sha256"]
+        elif audio_outputs is not None:
+            data = _slice_job_audio(src, job)
+            spec["sha256"] = hashlib.sha256(data).hexdigest()
+            audio_outputs[name] = data
+        slices[name] = spec
+        return name
+
     import dance_singing
     import dance_reference_analysis as dra
     try:
@@ -602,10 +612,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
         }
         cut = cut_segs[n - 1] if cut_segs else {}
         sid, seconds = seg_base["id"], seg_base["seconds"]
-        if not isinstance(cut, dict) or any(
-                str(cut[k]) not in (sid, str(n), f"S{n:02d}", f"SEG{n:02d}") or
-                (sid != f"SEG{n:02d}" and str(cut[k]) != sid)
-                for k in ("id", "seg", "segment_id") if k in cut):
+        if not dance_jobs.cut_matches(cut, n, sid):
             raise GenError(f"cuts_manifest.segments[{n-1}] 段编号与 {sid} 不符")
         if not 0 < seconds < float("inf"):
             raise GenError(f"{sid} storyboard.seconds 须为有限正数")
@@ -631,7 +638,8 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             found = dance_singing.track_path(root, str(audio_raw), cut.get("audio_sha256"))
             if found is None or not found.resolve().is_relative_to(root.resolve()):
                 raise GenError(f"{sid} cuts_manifest 音轨缺失或越界 {audio_raw}")
-            if cut.get("audio_sha256") and sha(found) != cut["audio_sha256"]:
+            parents[found.resolve()] = sha(found)
+            if cut.get("audio_sha256") and parents[found.resolve()] != cut["audio_sha256"]:
                 raise GenError(f"{sid} cuts_manifest 音轨内容已改变 {audio_raw}")
             audio_rel = found.resolve().relative_to(root.resolve()).as_posix()
         driver_raw = cut.get("audio_driver_file") or st.get("audio_driver_file")
@@ -640,7 +648,8 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             found = dance_singing.track_path(root, str(driver_raw), cut.get("audio_driver_sha256"))
             if found is None or not found.resolve().is_relative_to(root.resolve()):
                 raise GenError(f"{sid} cuts_manifest 独立驱动轨缺失或越界 {driver_raw}")
-            if cut.get("audio_driver_sha256") and sha(found) != cut["audio_driver_sha256"]:
+            parents[found.resolve()] = sha(found)
+            if cut.get("audio_driver_sha256") and parents[found.resolve()] != cut["audio_driver_sha256"]:
                 raise GenError(f"{sid} cuts_manifest 独立驱动轨内容已改变 {driver_raw}")
             driver_rel = found.resolve().relative_to(root.resolve()).as_posix()
         ap = st.get("action_previsualization") or comp_seg.get("action_previsualization")
@@ -673,18 +682,14 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
                 seg["handoff_in"] = str((job["shots"][0].get("start_state") if job["shots"] else "") or "")
                 seg["handoff_out"] = str((job["shots"][-1].get("end_state") if job["shots"] else "") or "")
                 if audio_rel:
-                    seg["audio_file"] = (audio_rel if abs(job["start"]) <= dance_jobs.TOL
-                                         and abs(job["seconds"] - seconds) <= dance_jobs.TOL
-                                         else _slice_job_audio(root, audio_rel, job, "", sid))
+                    seg["audio_file"] = track(audio_rel, job, "audio_file")
                 audio_mode = job["raw"].get("audio_input_mode", "inherit")
                 if audio_mode not in ("inherit", "delivery_only"):
                     raise GenError(f"{jid}: unknown audio_input_mode {audio_mode}")
                 if audio_mode == "delivery_only" and not audio_rel:
                     raise GenError(f"{jid}: delivery_only requires a delivery track")
                 if driver_rel and audio_mode == "inherit":
-                    seg["audio_driver_file"] = (driver_rel if abs(job["start"]) <= dance_jobs.TOL
-                                                 and abs(job["seconds"] - seconds) <= dance_jobs.TOL
-                                                 else _slice_job_audio(root, driver_rel, job, "-driver", sid))
+                    seg["audio_driver_file"] = track(driver_rel, job, "audio_driver_file")
                 ap_job = job.get("action_previsualization")
                 if isinstance(ap_job, dict):
                     seg["action_previsualization"] = copy.deepcopy(ap_job)
@@ -710,6 +715,10 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             if clip:
                 seg["video_ref"] = clip["file"]
             segments.append(seg)
+    if any((root / name) in parents for name in slices):
+        raise GenError("派生的 Job 音频路径与源切片重名，保留源文件")
+    if audio_outputs is not None and any(sha(src) != digest for src, digest in parents.items()):
+        raise GenError("切片期间音频源文件发生变化，未写入")
     sb_sha = sha(storyboard_path)
     comp_sha = sha(comp_path) if comp_path.is_file() else None
     out = {
@@ -719,6 +728,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             "sha256": sb_sha,
             "storyboard": rel(root, storyboard_path),
             "storyboard_sha256": sb_sha,
+            **({"audio_slices": slices} if slices else {}),
             "composition": rel(root, comp_path) if comp_path.is_file() else None,
             "composition_sha256": comp_sha,
         },
@@ -878,7 +888,7 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
     return out, fact
 
 
-def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
+def collect_segments(root: Path, cfg: dict, *, audio_outputs=None) -> tuple[list[dict], str, dict]:
     sc = cfg.get("scenes") or {}
     src = sc.get("from")
     if not src:
@@ -900,7 +910,7 @@ def collect_segments(root: Path, cfg: dict) -> tuple[list[dict], str, dict]:
         elif src == "segment_plan" and cfg.get("mode") == "dance":
             storyboard_path = root / "task/storyboard.json"
             if storyboard_path.is_file():
-                derived_doc, source = derive_dance_segments(root, storyboard_path)
+                derived_doc, source = derive_dance_segments(root, storyboard_path, audio_outputs=audio_outputs)
                 path = root / DEFAULT_FILES["segment_plan"]
         if derived_doc is not None:
             raw = derived_doc["segments"]
@@ -1003,7 +1013,7 @@ def check_prompts(root: Path, cfg: dict, segments: list[dict]) -> tuple[list[dic
 
 
 def build_audio(root: Path, cfg: dict, segments: list[dict], source: str,
-                errors: list[str], warnings: list[str]) -> tuple[list[str], list[str], list[dict]]:
+                errors: list[str], warnings: list[str], *, planned=()) -> tuple[list[str], list[str], list[dict]]:
     """Resolve explicit delivery and optional driver audio tracks; never invent a track name."""
     sc = cfg.get("scenes") or {}
     audio_files, driver_files = [], []
@@ -1022,7 +1032,7 @@ def build_audio(root: Path, cfg: dict, segments: list[dict], source: str,
                                 "或由 H3 同步生成对白/环境声，属正常；否则请补显式音轨")
             return ""
         path = root / str(raw)
-        if not path.is_file():
+        if not path.is_file() and raw not in planned:
             errors.append(f"段 {item['id']} 的 {field} 不存在：{raw}")
             return ""
         rel = str(raw).replace("\\", "/")
@@ -1722,7 +1732,8 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
     cfg["mode"] = mode
     cfg["engine"] = engine
 
-    segments, src, src_fact = collect_segments(root, cfg)
+    outputs = {}
+    segments, src, src_fact = collect_segments(root, cfg, audio_outputs=outputs if write else None)
     derived_doc = src_fact.pop("_derived_doc", None)
     if derived_doc is not None:
         source_fields["scenes"] = (
@@ -1731,7 +1742,8 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
     else:
         source_fields["scenes"] = f"{src_fact.get('file') or 'scenes.list'}（{src}）"
     prompt_rows, prompt_pattern = check_prompts(root, cfg, segments)
-    audio_files, driver_files, copies = build_audio(root, cfg, segments, src, errors, warnings)
+    planned = ((derived_doc or {}).get("generated_from") or {}).get("audio_slices", {})
+    audio_files, driver_files, copies = build_audio(root, cfg, segments, src, errors, warnings, planned=planned)
     if copies:
         cfg["copy"] = list(cfg.get("copy") or [])
         for cp in copies:
@@ -1816,11 +1828,11 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         new_text = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
         if old != new_text:
             if old:
-                write_atomic(root / "task" / "build-config.bak.json", old)
+                outputs["task/build-config.bak.json"] = old.encode("utf-8")
                 result["backup"] = "task/build-config.bak.json"
-            write_atomic(cfg_path, new_text)
+            outputs[rel(root, cfg_path)] = new_text.encode("utf-8")
         trace_path = root / "task" / "build-config.source.json"
-        result["written"] = [rel(root, cfg_path)] if old != new_text else []
+        result["written"] = list(outputs)
         try:
             previous_trace = json.loads(trace_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -1828,7 +1840,7 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
         if isinstance(previous_trace, dict) and {**trace, "generated_at": previous_trace.get("generated_at")} == previous_trace:
             result["trace"] = previous_trace
         else:
-            write_atomic(trace_path, json.dumps(trace, ensure_ascii=False, indent=2) + "\n")
+            outputs[rel(root, trace_path)] = (json.dumps(trace, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
             result["written"].append(rel(root, trace_path))
         if derived_doc is not None:
             seg_path = root / DEFAULT_FILES["segment_plan"]
@@ -1836,10 +1848,16 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
             new_seg = json.dumps(derived_doc, ensure_ascii=False, indent=2) + "\n"
             if old_seg != new_seg:
                 if old_seg:
-                    write_atomic(root / "task" / "segment-plan.bak.json", old_seg)
+                    outputs["task/segment-plan.bak.json"] = old_seg.encode("utf-8")
                     result["segment_plan_backup"] = "task/segment-plan.bak.json"
-                write_atomic(seg_path, new_seg)
+                outputs[rel(root, seg_path)] = new_seg.encode("utf-8")
                 result["written"].append(rel(root, seg_path))
+        if outputs:
+            from artifact_compiler import _atomic_commit
+            try:
+                _atomic_commit(root, outputs)
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise GenError(f"配置与派生产物提交失败：{exc}") from exc
         if compiled:
             result["execution_plan"] = {"written": compiled.get("written", []),
                                         "total_duration": compiled["plan"].get("total_duration"),

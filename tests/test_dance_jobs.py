@@ -536,6 +536,28 @@ class DeriveAndPromptTests(unittest.TestCase):
         self.assertIn("E_NAME_SEQUENCE", errors())
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for job audio slicing")
+    def test_preview_does_not_render_or_replace_job_audio(self):
+        import artifact_compiler as ac
+        from unittest.mock import patch
+        self.write_base()
+        cfg = {"mode": "dance", "scenes": {"from": "segment_plan"}}
+        with patch.object(gbc, "_slice_job_audio", side_effect=AssertionError("read-only")):
+            items, _, _ = gbc.collect_segments(self.root, cfg)
+            first = self.root / items[0]["audio_file"]
+            self.assertFalse(first.exists())
+            first.write_bytes(b"existing")
+            self.assertEqual(ac._compute_dance(self.root)[0], "READY")
+            self.assertEqual(first.read_bytes(), b"existing")
+
+    def compile_audio(self):
+        import artifact_compiler as ac
+        status, issues, outputs = ac._compute_dance(self.root, materialize=True)
+        self.assertEqual(status, "READY", issues)
+        outputs.pop("_fact")
+        ac._atomic_commit(self.root, outputs)
+        return json.loads(outputs["task/segment-plan.json"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for job audio slicing")
     def test_delivery_only_preserves_mix_for_one_job(self):
         self.write_base([JOBS[0], dict(JOBS[1], audio_input_mode="delivery_only")])
         cuts = self.root / "task/cuts_manifest.json"
@@ -543,7 +565,7 @@ class DeriveAndPromptTests(unittest.TestCase):
         silent_wav(self.root / "task/audio_cuts/music.wav")
         data["segments"][0]["audio_driver_file"] = "task/audio_cuts/music.wav"
         write_json(cuts, data)
-        plan, _ = gbc.derive_dance_segments(self.root, self.root / "task/storyboard.json")
+        plan = self.compile_audio()
         first, second = plan["segments"]
         self.assertIn("audio_driver_file", first)
         self.assertNotIn("audio_driver_file", second)
@@ -553,6 +575,16 @@ class DeriveAndPromptTests(unittest.TestCase):
             return dance_singing._multi_job_audio_errors(
                 self.root, board([JOBS[0], dict(JOBS[1], audio_input_mode="delivery_only")]),
                 data["segments"], [first, second])
+        self.assertEqual([], errors())
+        first["audio_file"], second["audio_file"] = second["audio_file"], first["audio_file"]
+        self.assertIn("audio_file", str(errors()))
+        first["audio_file"], second["audio_file"] = second["audio_file"], first["audio_file"]
+        from unittest.mock import patch
+        with patch.object(gbc, "_slice_job_audio", side_effect=AssertionError("unchanged")):
+            self.assertEqual(plan, self.compile_audio())
+        (self.root / first["audio_driver_file"]).write_bytes(b"wrong")
+        self.assertIn("audio_driver_file", str(errors()))
+        self.compile_audio()
         self.assertEqual([], errors())
         second["audio_driver_file"] = first["audio_driver_file"]
         self.assertIn("delivery_only", str(errors()))
@@ -583,9 +615,25 @@ class DeriveAndPromptTests(unittest.TestCase):
             })
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for job audio slicing")
+    def test_short_audio_cannot_publish_partial_job_set(self):
+        import artifact_compiler as ac
+        self.write_base()
+        wav = self.root / "task/audio_cuts/seg01.wav"
+        silent_wav(wav, seconds=5)
+        cuts = self.root / "task/cuts_manifest.json"
+        data = json.loads(cuts.read_text(encoding="utf-8"))
+        data["segments"][0]["audio_sha256"] = hashlib.sha256(wav.read_bytes()).hexdigest()
+        write_json(cuts, data)
+        status, issues, outputs = ac._compute_dance(self.root, materialize=True)
+        self.assertEqual(status, "BLOCKED")
+        self.assertIn("SEG01-J02", issues[0]["reason"])
+        self.assertFalse(outputs)
+        self.assertFalse(list(wav.parent.glob("*-j*.wav")))
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for job audio slicing")
     def test_derive_multiple_jobs_and_slice_audio(self):
         self.write_base()
-        doc, fact = gbc.derive_dance_segments(self.root, self.root / "task/storyboard.json")
+        doc = self.compile_audio()
         rows = {s["id"]: s for s in doc["segments"]}
         self.assertEqual(list(rows), ["SEG01-J01", "SEG01-J02"])
         self.assertEqual(rows["SEG01-J01"]["prompt_file"], "prompts/seg01-j01.md")
@@ -597,6 +645,10 @@ class DeriveAndPromptTests(unittest.TestCase):
         self.assertNotEqual(rows["SEG01-J01"]["audio_file"], rows["SEG01-J02"]["audio_file"])
         for row in rows.values():
             self.assertTrue((self.root / row["audio_file"]).is_file())
+        cuts = json.loads((self.root / "task/cuts_manifest.json").read_text())["segments"]
+        projected = dance_jobs.split_master_cuts(board(JOBS), cuts)
+        self.assertEqual(projected["SEG01-J02"]["start"], 4.0)
+        self.assertEqual(projected["SEG01-J02"]["end"], 6.0)
 
     def fusion(self):
         import dance_reference_analysis as dra

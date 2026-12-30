@@ -379,9 +379,10 @@ class IncrementalCycleTests(unittest.TestCase):
             calls = {"n": 0}
             real_compute = ac._compute_dance
 
-            def counted(r):
+            def counted(r, *, materialize):
+                self.assertTrue(materialize)
                 calls["n"] += 1
-                return real_compute(r)
+                return real_compute(r, materialize=materialize)
 
             with patch.dict(ac.COMPUTERS, {"dance": counted}):
                 first = ac.compile_target(root, "dance")

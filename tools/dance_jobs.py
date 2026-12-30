@@ -493,6 +493,28 @@ def slice_name(source, job_id, suffix=""):
     return f"{src.stem}-{job_id.lower()}{suffix}{src.suffix.lower()}"
 
 
+def cut_matches(cut, index, sid):
+    """The splitter numbers cuts from one. Older plans also carry the segment ID."""
+    accepted = {sid}
+    if sid == f"SEG{index:02d}":
+        accepted.update((str(index), f"S{index:02d}"))
+    return isinstance(cut, dict) and all(str(cut[k]) in accepted
+                                       for k in ("id", "seg", "segment_id") if k in cut)
+
+
+def job_track(source, job, field="audio_file"):
+    """Project a track onto the same Job window for compilation, preflight and merge."""
+    if (abs(job["start"]) <= TOL and abs(job["seconds"] - float(job["segment"]["seconds"])) <= TOL):
+        return source
+    suffix = "-driver" if field == "audio_driver_file" else ""
+    return "task/audio_cuts/" + slice_name(source, job["id"], suffix)
+
+
+def slice_inputs(source_sha, job):
+    return {"source_sha256": source_sha, "start": round(job["start"], 6),
+            "seconds": round(job["seconds"], 6)}
+
+
 def split_master_cuts(board, cuts):
     """Bind sliced Job audio to its absolute interval within the parent cut."""
     if not has_explicit_jobs(board):
@@ -501,18 +523,17 @@ def split_master_cuts(board, cuts):
         raise DanceJobsError("舞蹈分镜与母带切段数量不一致")
     result = {}
     for job in jobs_for_storyboard(board):
-        if job.get("legacy_single_job"):
-            continue
         index = job["segment_index"]
         cut = cuts[index - 1]
-        if int(cut.get("seg", index)) != index:
+        if not cut_matches(cut, index, job["segment_id"]):
             raise DanceJobsError(f"{job['id']}: 母带切段顺序不一致")
         start, end = float(cut["start"]), float(cut["end"])
         if abs((end - start) - float(job["segment"]["seconds"])) > TOL:
             raise DanceJobsError(f"{job['id']}: 母带与分镜时长冲突")
-        if abs(job["start"]) <= TOL and abs(job["seconds"] - (end - start)) <= TOL:
-            continue
-        result[job["id"]] = dict(file=slice_name(cut["file"], job["id"]),
+        source = cut.get("audio_file") or cut.get("file")
+        if not source:
+            raise DanceJobsError(f"{job['id']}: 母带切段缺音轨")
+        result[job["id"]] = dict(file=Path(job_track(source, job)).name,
                                  start=start + job["start"], end=start + job["end"])
     return result
 
@@ -803,9 +824,9 @@ def master_timeline(root, scenes, *, manifest_path=None, final=False):
         audio = sc.get("audio_file")
         matches = []
         if audio:
-            for cut in ([split_cuts[sid]] if sid in split_cuts else cuts):
-                if isinstance(cut, dict) and isinstance(cut.get("file"), str) \
-                        and Path(cut["file"]).name == Path(audio).name:
+            for cut in ([split_cuts[sid]] if sid in split_cuts else ([] if split_cuts else cuts)):
+                track = (cut.get("audio_file") or cut.get("file")) if isinstance(cut, dict) else None
+                if isinstance(track, str) and Path(track).name == Path(audio).name:
                     matches.append(cut)
         if len(matches) != 1:
             problems.append(f"E_MASTER_CUT_BINDING: {sid} 音频切片无法唯一绑定（命中 {len(matches)} 个）")

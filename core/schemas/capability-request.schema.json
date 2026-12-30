@@ -71,6 +71,9 @@
         "requirements": {
           "type": "object",
           "additionalProperties": {"type": ["string", "boolean", "number"]},
+          "properties": {
+            "implementation_id": {"type": "string", "minLength": 1, "description": "仅在明确锁定目录实现时指定，解析不再替换实现或软降级。"}
+          },
           "description": "要求等级或质量档；常用 hard/preferred/optional/director_controlled/forbidden，也允许 high/medium 等质量词。"
         },
         "outputs": {

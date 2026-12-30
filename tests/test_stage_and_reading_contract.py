@@ -658,6 +658,28 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(check.call_args.args[1], "final")
             self.assertEqual(doc["verified"][-3:], ["build", "preflight", "final"])
 
+    def test_final_review_reaches_merged_seams_through_compact_advance(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "project.manifest.json", {"mode": "motion_transfer", "delivery_scope": "generate"})
+            done = {"scope": "full", "file": "output/merged.mp4", "segments": ["A", "B"]}
+            def gate(project, stage, *args, **kwargs):
+                if stage == "final":
+                    return {"status": "BLOCKED", "issues": [{"code": "E_FINAL_REVIEW_MISSING"}]}
+                return {"status": "PASS"}
+            with (patch.object(project_cli, "_design_transaction", return_value={}),
+                  patch("artifact_compiler.compile_target", return_value={"status": "UNCHANGED"}),
+                  patch("reading_receipt.locked_platform", return_value={"engine": "tela"}),
+                  patch.object(project_cli, "project_prepare", return_value={"status": "READY"}),
+                  patch.object(project_cli, "_video_generation_completion", return_value=done),
+                  patch("gate.check_stage", side_effect=gate)):
+                doc = project_cli._walk(root, write=True, requested_scope=None, prepare=True)
+                head = project_cli._next_payload(doc, None, True)["agent_head"]
+            self.assertEqual(doc["action"], "PERFORM_SEMANTIC_REVIEW")
+            self.assertIn("--merged", head["commands"]["merged_seams"])
+            self.assertIn("--route motion_transfer", head["commands"]["merged_seams"])
+
     def test_missing_design_at_delivery_requires_repair_not_film_review(self):
         import project_cli
         blocked = {"status": "BLOCKED", "issues": [
@@ -1519,6 +1541,27 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         tech = doc["technical_check"]
         self.assertIn("analysis.image_analysis", tech["needs_confirmation"])
         self.assertEqual(tech["audio_implementations"]["audio.audio_processing"]["operation"], "compose")
+
+    def test_registry_explicit_implementation_and_alternate_requirements(self):
+        import capability_engine as ce
+        catalog = ce.load_catalog()
+        index = ce.index_catalog(catalog)
+        cid = "execution.workflow_analysis"
+        first, second = index["implementations"][cid][:2]
+        req = {"capability_id": cid, "necessity": "hard", "requirements": {"implementation_id": second["id"]}}
+        row = ce.resolve({"requests": [req]}, catalog)["requests"][0]
+        self.assertEqual(row["selected"]["implementation_id"], second["id"])
+        self.assertEqual(row["alternatives"], [])
+        req["requirements"]["implementation_id"] = "impl.asset_inventory.skill"
+        req["fallback"] = {"allow_soft_reference": True}
+        bad = ce.resolve({"requests": [req]}, catalog)
+        self.assertTrue(bad["summary"]["hard_blocked"])
+        self.assertIsNone(bad["requests"][0]["selected"])
+        first["requires_capabilities"] = ["visual.asset_inventory"]
+        second["requires_capabilities"] = []
+        self.assertFalse(ce._capability_technical_check([cid], index)["missing_prerequisites"])
+        second["status"]["technical"] = "unknown"
+        self.assertTrue(ce._capability_technical_check([cid], index)["missing_prerequisites"])
 
     def test_brief_cannot_promote_missing_media_to_prompt_authority(self):
         import capability_engine as ce

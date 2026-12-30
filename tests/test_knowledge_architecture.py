@@ -747,6 +747,11 @@ class KnowledgeRelationNetwork(unittest.TestCase):
         ids = [r["id"] for r in data["results"]]
         self.assertIn("creative.camera_design", ids)
         self.assertTrue(all("owner_skills" in r and "summary" in r for r in data["results"]))
+        detail = self._cli("capability", "list", "--id", "creative.dance_choreography")
+        self.assertEqual(detail.returncode, 0, detail.stderr)
+        links = json.loads(detail.stdout)["results"][0]["related_by_artifact"]
+        self.assertIn("creative.music_analysis", links["consumes"]["music_analysis"])
+        self.assertIn("creative.camera_design", links["produces"]["choreography"])
         bad = self._cli("capability", "list", "--domain", "不存在的领域名")
         self.assertEqual(bad.returncode, 2)
 

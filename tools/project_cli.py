@@ -3117,7 +3117,7 @@ def _next_payload(doc, section, brief):
                                  if doc.get("stage") in ("design", "prompts") else None),
         "commands": {k: commands[k] for k in ("reading_plan", "knowledge_browse", "dance_job", "drama_job",
                                              "segment_context", "scene_context", "capabilities", "check", "recheck",
-                                             "dance_seams", "film_review")
+                                             "dance_seams", "film_review", "merged_seams")
                      if k in commands},
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),
@@ -4057,6 +4057,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         return doc
     if not game and doc["stage"] == "final" and doc.get("generation"):
         doc["commands"] = {"film_review": f'{command} film-review "{project / doc["generation"]["file"]}" --project {qproject} --route {route} --out "{project / "review"}"'}
+        if len(doc["generation"].get("segments") or []) > 1:
+            doc["commands"]["merged_seams"] = (
+                f'{command} film-review seam --route {route} --project {qproject} --job all --merged')
         doc["required_outputs"] = ["task/reviews/receipt.json"]
         if write:
             return doc

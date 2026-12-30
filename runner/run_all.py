@@ -641,13 +641,13 @@ def guide_frames(seconds, fps=24):
 
 
 def guide_total_seconds(paths):
-    """多条参考视频合计秒数（按 24 fps 计）；读不到帧数返回 None。"""
+    """按各文件自身的帧率折算，缺证据返回 None。"""
     total = 0.0
     for p in paths:
-        n = tela_probe_video(Path(p))[1]
-        if not n:
+        rate, n, _ = tela_probe_video(Path(p))
+        if not rate or not n:
             return None
-        total += float(n) / 24.0
+        total += n / rate
     return total
 
 
@@ -1826,7 +1826,9 @@ def tela_check_guide(label, path, frames, graph, pre):
     elif abs(fps - 24) > 1e-3:
         pre.append(f"{label}：引导视频是 {fps:g} fps，Tela 要求 24 fps——"
                    f"先用 ffmpeg 把它转成 24 fps 再做 video_ref：{path}")
-    elif n and n > frames:
+    elif not n or n / fps > CF_MAX_GUIDE_SECONDS:
+        pre.append(f"{label}：引导视频帧数未知或超出 {CF_MAX_GUIDE_SECONDS:g}s，先核实并切片：{path}")
+    elif n > frames:
         log(f"（注意 {label}：引导视频 {n} 帧比本段的 {frames} 帧长，Tela 只按它开头的 {frames} 帧做动作；"
             f"要做后面那段动作，先按 source_range 剪出对应的引导片段）")
     _, node = tela_graph_node(graph, label)
@@ -3376,7 +3378,7 @@ class State:
 
 
 def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
-                  skip_s=0.0, nth=1, keep_audio=True, drop_audio=False,
+                  nth=1, keep_audio=True, drop_audio=False,
                   max_seconds=CF_MAX_GUIDE_SECONDS):
     """把一条或多条参考视频归一成**一条**可以直接喂 Tela 的 guide。
 
@@ -3386,7 +3388,7 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
     做同样的归一，否则动作参考会带自己的画幅、帧率和多余长度进来。
 
       frames  目标帧数（=本段秒数×24，按 17k+5 网格）；None 表示不裁长度
-      skip_s  每条参考开头的跳过秒数（对应 skip_first_frames）
+      段级参考已切好，从文件首帧读。source_start 仅记录原片位置。
       nth     每 N 帧取 1（对应 select_every_nth；动作参考 60fps 时用它降帧）
 
     音轨：动作迁移段常把模板设成 `audio=forced`（吃引导视频的原音）。全部有音轨 →
@@ -3405,13 +3407,15 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
     w, h = (width or 672), (height or 1184)
     # 参考视频单条硬上限 10 s；所有引擎、翻拍直传与动作迁移取同一上限。
     # 不做静默截断——截掉的后半段动作不会生效，用户会误以为「动作迁移没起作用」。
-    if max_seconds is not None:
-        for src in srcs:
-            n = tela_probe_video(src)[1]
-            if n and n / 24.0 > float(max_seconds) + 0.05:
-                fail(f"参考视频 {src.name} 约 {n / 24.0:.1f}s，超过单条 {float(max_seconds):g}s 上限——"
-                     f"先剪到 ≤{float(max_seconds):g}s 再提交（Runner 不自动截断）")
-    has_audio = [bool(tela_probe_video(p)[2]) for p in srcs]
+    probes = [tela_probe_video(p) for p in srcs]
+    durations = []
+    for src, (rate, count, _) in zip(srcs, probes):
+        if not rate or not count:
+            fail(f"无法核实参考视频时长：{src.name}")
+        durations.append(count / rate)
+    if max_seconds is not None and sum(durations) > float(max_seconds) + 1e-8:
+        fail(f"参考视频合计 {sum(durations):.3f}s，超过单槽 {float(max_seconds):g}s 上限，请先切片")
+    has_audio = [bool(p[2]) for p in probes]
     audio_mode = 0 if (drop_audio or not keep_audio or not any(has_audio)) else 1
     if audio_mode and not all(has_audio):
         missing = [p.name for p, a in zip(srcs, has_audio) if not a]
@@ -3430,11 +3434,7 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
     per_part_frames = frames if len(srcs) == 1 else None
     # 源比目标长时明确说一句：静默截断会让用户以为「后面的动作没生效」。
     if frames:
-        total_src = 0.0
-        for src in srcs:
-            n = tela_probe_video(src)[1]
-            if n:
-                total_src += float(n) / max(int(nth or 1), 1)
+        total_src = sum(durations) * float(fps) / max(int(nth or 1), 1)
         if total_src > float(frames):
             log(f"  参考视频合计 {total_src:.0f} 帧（约 {total_src / float(fps):.1f}s），"
                 f"按上限裁到 {int(frames)} 帧（约 {float(frames) / float(fps):.1f}s）"
@@ -3442,16 +3442,7 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
     try:
         for i, src in enumerate(srcs):
             part = tmpdir / f"{i:02d}.mp4"
-            eff_skip = skip_s
-            if eff_skip:
-                # 已经按 source_range 提前剪好的段级 guide：source_start 只留台账，
-                # 文件本身没有这段前缀，再 -ss 会跳过整条片（Tela 也没有起点偏移）。
-                _src_frames = tela_probe_video(src)[1]
-                if _src_frames and float(eff_skip) >= float(_src_frames) / 24.0 - 0.02:
-                    eff_skip = 0.0
             cmd = [ff, "-y", "-v", "error"]
-            if eff_skip:
-                cmd += ["-ss", f"{float(eff_skip):g}"]
             cmd += ["-i", str(src), "-vf", vf, "-c:v", "libx264", "-crf", "16",
                     "-pix_fmt", "yuv420p"]
             if per_part_frames:
@@ -7172,7 +7163,7 @@ def main():
                                 [gp], one, fps=cfg_defaults.get("fps") or 24,
                                 width=guide_w,
                                 height=guide_h,
-                                frames=gframes, skip_s=0,
+                                frames=gframes,
                                 nth=sc.get("frame_step") or 1, max_seconds=CF_MAX_GUIDE_SECONDS)))
                         if vfield.startswith("ref_video"):
                             video_name = tela_vids[0]
@@ -7183,7 +7174,7 @@ def main():
                             guides, BASE / "guides" / f"{sid}_guide.mp4",
                             fps=cfg_defaults.get("fps") or 24,
                             width=guide_w, height=guide_h,
-                            frames=gframes, skip_s=0,
+                            frames=gframes,
                             nth=sc.get("frame_step") or 1, max_seconds=CF_MAX_GUIDE_SECONDS)
                         tela_vids = [str(prepared)]
                         if vfield.startswith("ref_video"):
@@ -7236,7 +7227,7 @@ def main():
                     list(extra_vids), BASE / "guides" / f"{sid}_guide.mp4",
                     fps=cfg_defaults.get("fps") or 24,
                     width=guide_w, height=guide_h,
-                    frames=gframes, skip_s=sc.get("source_start") or 0,
+                    frames=gframes,
                     nth=sc.get("frame_step") or 1)
                 shutil.copy2(prepared, input_dir / prepared.name)
                 tela_vids = [prepared.name]
@@ -7270,6 +7261,7 @@ def main():
                       **({"guide_processing": {
                           "mode": str(smap.get("guide_mode") or sc.get("guide_mode") or cfg.get("guide_mode") or "single"),
                           "source_start": sc.get("source_start") or 0,
+                          **({"clip_start_frame": 0} if engine != "tela" and extra_vids and sc.get("source_start") else {}),
                           "frame_step": sc.get("frame_step") or 1,
                           "guide_has_audio": guide_has_audio,
                           "normalized_inputs": len(tela_vids),

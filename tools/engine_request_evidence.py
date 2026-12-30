@@ -282,7 +282,8 @@ def verify_run_evidence(root, run_id=None, *, final=False) -> dict:
         return {"ok": False, "evidence_count": 0, "issues": [f"invalid run evidence: {exc}"]}
 
 
-def _verify(root, run_id, final):
+def run_binding(root, run_id=None, *, final=False):
+    """Bind a run to the current selection, independently of request or artistic review."""
     def load(path):
         return json.loads(path.read_text(encoding="utf-8-sig"))
 
@@ -296,7 +297,6 @@ def _verify(root, run_id, final):
     if run_id and not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", str(run_id)):
         raise ValueError("unsafe run id")
     manifest = root / "runs" / str(run_id) / "run.json"
-    expected = {}
     if final or (run_id and manifest.is_file()):
         run = load(manifest)
         rows = run["segments"]
@@ -319,8 +319,19 @@ def _verify(root, run_id, final):
             if (any(sid not in configured for sid in selected)
                     or (run["delivery"]["scope"] == "full" and selected != configured)):
                 raise ValueError("run selection conflicts with project scenes")
-        expected = {f"scene:{row['id']}": row for row in rows}
+        return run_id, run, delivery
+    return run_id, None, delivery
+
+
+def _verify(root, run_id, final):
+    run_id, run, _ = run_binding(root, run_id, final=final)
+    expected = {}
+    if run:
+        expected = {f"scene:{row['id']}": row for row in run["segments"]}
     elif (root / "project.json").is_file():
+        def load(path):
+            return json.loads(path.read_text(encoding="utf-8-sig"))
+        manifest = root / "runs" / str(run_id) / "run.json"
         # Without a selection manifest there is no evidence of a narrower scope.
         project = load(root / "project.json")
         required = {f"scene:{s['id']}" for s in project["scenes"]}

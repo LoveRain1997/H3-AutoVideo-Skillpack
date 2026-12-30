@@ -456,6 +456,14 @@ class SourceTimelineTests(unittest.TestCase):
         self.assertEqual(ac.compile_target(self.root, "motion_transfer")["status"], "BLOCKED")
         context = review_coverage.transfer_design(self.root)
         self.assertEqual(context["prompts/seg02.md"]["source_window"]["source_start"], 9)
+        seams = context["prompts/seg02.md"]["physical_seams"]
+        self.assertEqual(seams["previous"]["bridge"], "chain")
+        self.assertEqual(seams["next"]["incoming"], {"source": "V02", "time": 0, "state": "entry"})
+        self.assertEqual(seams["next"], context["prompts/seg03.md"]["physical_seams"]["previous"])
+        segs[1]["exit_state"] = "falling"
+        (self.root / st.TRANSFER_REL).write_text(json.dumps(self.transfer(segs)))
+        local = review_coverage.transfer_design(self.root, segment_id="SEG03")["prompts/seg03.md"]
+        self.assertEqual(local["physical_seams"]["previous"]["outgoing"]["state"], "falling")
         self.assertEqual(len(context["prompts/seg05.md"]["source_window"]["internal_cuts"]), 1)
         (self.root / "prompts").mkdir()
         for seg in segs:

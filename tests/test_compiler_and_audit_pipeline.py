@@ -159,8 +159,9 @@ class CompilerTests(unittest.TestCase):
                 {"audio_file": "task/audio/seg01.mp3"}, {"file": "seg02.mp3"}]})
             real = ac._compute_dance
 
-            def mutating(r):
-                out = real(r)
+            def mutating(r, *, materialize):
+                self.assertTrue(materialize)
+                out = real(r, materialize=materialize)
                 # simulate a concurrent author edit during compile
                 p = r / "task/storyboard.json"
                 p.write_text(p.read_text(encoding="utf-8").replace("SEG02", "SEG02 "), encoding="utf-8")

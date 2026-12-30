@@ -31,6 +31,58 @@ def _cfg(ids, gen_frames=10, keep_frames=8, fps=24):
 
 
 class DeliveryTrimPlanTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires ffmpeg")
+    def test_merged_seam_uses_retained_frames_and_real_audio(self):
+        import film_review as film
+        import engine_request_evidence as evidence
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            master = root / "master.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=24:d=3",
+                            "-f", "lavfi", "-i", "sine=frequency=700:duration=3", "-c:v", "libx264",
+                            "-c:a", "aac", str(master)], check=True)
+            ids = ["B", "A"]
+            config = {"merged_file": master.name, "scenes": [{"id": sid, "seconds": 10} for sid in ids]}
+            delivery = {"scope": "full", "expected_count": 2, "status": "merged", "selected": ids, "run_id": "r",
+                        "file": master.name, "sha256": film._sha_file(master)}
+            rows = [{"id": sid, "delivery_facts": {"frames": 36, "fps": "24/1"}} for sid in ids]
+            manifest = {"run_id": "r", "delivery": delivery, "merged_file": master.name,
+                        "config_sha256": evidence.config_fingerprint(root, config), "segments": rows}
+            def write(rel, doc):
+                (root / rel).parent.mkdir(exist_ok=True, parents=True)
+                (root / rel).write_text(json.dumps(doc))
+            write("task/last-run.json", {"delivery": delivery})
+            write("project.json", config)
+            write("runs/r/run.json", manifest)
+            result = film.merged_seam_previews(root, "all")
+            self.assertEqual(result["results"]["A"]["cut_s"], 1.5)
+            self.assertTrue(result["results"]["A"]["has_audio"])
+            self.assertEqual(film.probe(Path(result["results"]["A"]["file"]))["video"]["frames"], 48)
+            manifest["trim"] = {"mode": "per_segment", "fps": 24,
+                                "segments": [{"id": "B", "trim_frames": 12}, {"id": "A", "trim_frames": 60}]}
+            write("runs/r/run.json", manifest)
+            self.assertEqual(film.merged_seam_previews(root, "A")["results"]["A"]["clip_cut_s"], .5)
+            manifest["trim"]["segments"][0]["trim_frames"] += 1
+            write("runs/r/run.json", manifest)
+            with self.assertRaises(ValueError):
+                film.merged_seam_previews(root, "A")
+            master.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "合片已变更"):
+                film.merged_seam_previews(root, "A")
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires ffmpeg")
+    def test_precut_guide_uses_local_clock_and_rejects_excess(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "cut.mp4", Path(tmp) / "out.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=24:d=2",
+                            "-c:v", "libx264", str(src)], check=True)
+            runner.prepare_guide([src], out, width=64, height=64, frames=48)
+            self.assertEqual(runner.tela_probe_video(out)[1], 48)
+            with patch.object(runner, "tela_probe_video", return_value=(24, 241, False)), \
+                    patch.object(runner, "fail", side_effect=ValueError):
+                with self.assertRaises(ValueError):
+                    runner.prepare_guide([src], out, frames=48)
+
     def test_drama_defaults_to_native_duration(self):
         cfg = {"mode": "drama", "postprocess": {"trim_to_target": False}}
         gbc.apply_time_budget(cfg, [{"id": "J01", "seconds": 20}], {}, [])

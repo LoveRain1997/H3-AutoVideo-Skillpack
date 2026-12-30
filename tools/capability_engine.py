@@ -179,9 +179,12 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
             for row in doc["requests"]:
                 if not isinstance(row, dict) or not isinstance(row.get("capability_id"), str):
                     raise ValueError("invalid request row")
+                if not isinstance(row.get("requirements", {}), dict):
+                    raise ValueError("invalid request requirements")
                 requests.append({"capability_id": row["capability_id"], "request_id": row.get("request_id"),
                                  "necessity": row.get("necessity"), "scope": row.get("scope") or {},
-                                 "document_job_id": doc.get("job_id")})
+                                 "document_job_id": doc.get("job_id"),
+                                 "implementation_id": (row.get("requirements") or {}).get("implementation_id")})
             request_state = "RECORDED_UNVERIFIED"
         except (OSError, ValueError, TypeError) as exc:
             requests, request_state, request_error = [], "UNREADABLE", str(exc)
@@ -224,6 +227,7 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
                         "OTHER_ENGINE" if engines and engine not in engines else
                         "DECLARED_ENGINE_MATCH" if engines else "ENGINE_NOT_RESTRICTED_IN_CATALOG")
             implementations.append({"id": impl["id"], "path": impl.get("path"),
+                                    "provider": impl.get("provider"),
                                     "engines": engines, "engine_relation": relation,
                                     "catalog_status": impl.get("status"),
                                     "requires_capabilities": impl.get("requires_capabilities") or [],
@@ -267,9 +271,13 @@ def audio_implementation(capability_id=None, *, backend=None, features=(), opera
     if not capability_id and not backend:
         raise ValueError("需明确 --capability 或 --backend")
     entries = index_catalog(catalog if catalog is not None else load_catalog())["implementations"]
-    options = [row for cid, rows in entries.items() if cid.startswith("audio.")
-               and (not capability_id or cid == capability_id) for row in rows
-               if row.get("adapter", {}).get("operation") == operation
+    candidates = (row for cid, rows in entries.items() if cid.startswith("audio.")
+                  and (not capability_id or cid == capability_id) for row in rows)
+    return _audio_choice(candidates, capability_id, operation, backend, model_id, features)
+
+
+def _audio_choice(candidates, capability_id, operation, backend=None, model_id=None, features=()):
+    options = [row for row in candidates if row.get("adapter", {}).get("operation") == operation
                and (not backend or backend == row["provider"])
                and (not model_id or model_id == row["adapter"]["model_id"])
                and row["status"]["policy"] != "denied"
@@ -281,12 +289,13 @@ def audio_implementation(capability_id=None, *, backend=None, features=(), opera
     return min(options, key=lambda row: (row["priority"], row["id"]))
 
 
-def _capability_technical_check(cap_ids, index, raw_catalog):
+def _capability_technical_check(cap_ids, index):
     """Validate technical availability, conflicts and prerequisites for explicitly chosen capabilities.
 
     Never judges artistic suitability. Engineering prerequisites are marked so the AI knows
     CLI build/run supplies them; real capability gaps surface alternatives from the catalog.
     """
+    pending = []
     selected_set = set(cap_ids)
     conflicts, missing, alternatives, audio_engines, unavailable = [], [], [], {}, []
     impls = index["implementations"]
@@ -296,7 +305,7 @@ def _capability_technical_check(cap_ids, index, raw_catalog):
             continue
         usable = [row for row in impls.get(cid, [])
                   if row.get("status", {}).get("policy") != "denied"
-                  and row.get("status", {}).get("technical") not in ("unsupported",)
+                  and row.get("status", {}).get("technical") in ("native", "limited", "derived")
                   and row.get("status", {}).get("executable") != "unavailable"]
         if not usable:
             unavailable.append(cid)
@@ -304,7 +313,10 @@ def _capability_technical_check(cap_ids, index, raw_catalog):
             if fb and fb in index["capabilities"]:
                 alternatives.append({"capability_id": cid, "fallback_capability": fb,
                                      "label": index["capabilities"][fb].get("label")})
+        viable = []
+        issues = []
         for row in usable:
+            row_conflicts = []
             for other in row.get("conflicts_with") or []:
                 other_cap = index["interfaces"].get(other, other)
                 if other.startswith("impl."):
@@ -312,23 +324,32 @@ def _capability_technical_check(cap_ids, index, raw_catalog):
                                   if r["id"] == other), other)
                     other_cap = match
                 if other_cap in selected_set:
-                    conflicts.append({"capability_id": cid, "implementation": row["id"],
+                    row_conflicts.append({"capability_id": cid, "implementation": row["id"],
                                       "conflicts_with": other_cap, "reason": row.get("notes") or "登记实现互斥"})
             req_missing = []
             for r in (row.get("requires_capabilities") or []):
                 rcap = index["interfaces"].get(r, r)
                 if rcap not in selected_set and rcap not in _ENGINEERING_PREREQUISITES and r not in _ENGINEERING_PREREQUISITES:
                     req_missing.append(rcap)
-            if req_missing:
-                missing.append({"capability_id": cid, "implementation": row["id"],
-                                "non_auto_requires": req_missing})
+            if not row_conflicts and not req_missing:
+                viable.append(row)
+            else:
+                issues.append((row, row_conflicts, req_missing))
+        if not viable:
+            for row, row_conflicts, req_missing in issues:
+                conflicts.extend(row_conflicts)
+                if req_missing:
+                    missing.append({"capability_id": cid, "implementation": row["id"],
+                                    "non_auto_requires": req_missing})
+        elif not _pick_usable([r for r in viable if not r.get("approval_required")])[0]:
+            pending.append(cid)
         if cid.startswith("audio."):
             try:
-                operations = {r["adapter"]["operation"] for r in usable if r.get("adapter")}
+                operations = {r["adapter"]["operation"] for r in viable if r.get("adapter")}
                 if len(operations) != 1:
                     raise ValueError(f"{cid} 无唯一可用音频操作，请核对登记实现")
                 operation = operations.pop()
-                chosen = audio_implementation(cid, catalog=raw_catalog, operation=operation)
+                chosen = _audio_choice(viable, cid, operation)
                 audio_engines[cid] = {
                     "operation": operation, "selected_provider": chosen["provider"], "selected_model": chosen["adapter"].get("model_id"),
                     "registered_options": sorted({r["provider"] for r in impls.get(cid, [])
@@ -342,8 +363,7 @@ def _capability_technical_check(cap_ids, index, raw_catalog):
     return {"status": "OK" if not conflicts and not unavailable and not missing else "TECHNICAL_GAPS",
             "artistic_choice": "BY_AI_DIRECTOR", "conflicts": conflicts,
             "scope": "catalog_only", "execution": "NOT_RUN",
-            "needs_confirmation": [cid for cid in cap_ids if cid not in unavailable
-                                   and not _pick_usable(impls[cid])[0]],
+            "needs_confirmation": [cid for cid in pending if cid not in unavailable],
             "unavailable_capabilities": unavailable, "alternatives": alternatives,
             "missing_prerequisites": missing, "audio_implementations": audio_engines}
 
@@ -458,7 +478,8 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
         import reading_receipt as rr
         exploration = rr.knowledge_browse(route).get("creative_exploration", {})
     full_nav = compact_navigation(stage_opportunities(
-        {"stage": "design", "route": route, "platform": {}, "current": [], "on_demand": []}, ROOT))
+        {"stage": "design", "route": route, "platform": {}, "current": [], "on_demand": []}, ROOT,
+        catalog=registry))
     # Default creative_call gives only domain + problem overview; capability IDs and owner skills
     # expand per domain via `h3av capability list --domain` so overview stays small and non-prescriptive.
     slim_nav = {
@@ -509,7 +530,7 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
         out["handoff"] = ("先交条件式导演稿，列出素材缺口、用户锁定项和可调假设。"
                           "缺少原声或参考实物时不声称已分析，不进入模型写词或执行。")
     if cap_selected:
-        out["technical_check"] = _capability_technical_check(cap_selected, index, registry)
+        out["technical_check"] = _capability_technical_check(cap_selected, index)
         if out["technical_check"]["status"] != "OK":
             out["status_note"] = "按 technical_check 核对缺失依赖、实现冲突和可用选项。目录没有验证本机环境，不得擅自替换锁定路线。"
     camera = (exploration or {}).get("camera")
@@ -994,6 +1015,17 @@ def _resolve_one(req: dict, catalog: dict, position: int,
         }
 
     all_items = index["implementations"].get(cid, [])
+    requirements = req.get("requirements", {})
+    if not isinstance(requirements, dict):
+        raise ValueError(f"request {position}: requirements must be an object")
+    pin = requirements.get("implementation_id")
+    if pin is not None:
+        all_items = [i for i in all_items if i["id"] == pin]
+        if not all_items:
+            return {"request_id": request_id, "capability_id": cid, "necessity": necessity,
+                    "outcome": "blocked", "selected": None, "alternatives": [],
+                    "missing": ["implementation_not_registered_for_capability"], "produced": produced,
+                    "notes": [f"{pin} 不属于 {cid}，请核对 requirements.implementation_id"]}
     items = [i for i in all_items if not i.get("engines") or engine in i["engines"]]
     if all_items and not items:
         return {"request_id": request_id, "capability_id": cid, "necessity": necessity,
@@ -1016,7 +1048,7 @@ def _resolve_one(req: dict, catalog: dict, position: int,
 
     fallback = index["capabilities"][cid].get("fallback_capability")
     allow_soft = bool((req.get("fallback") or {}).get("allow_soft_reference"))
-    if fallback and allow_soft and fallback in index["capabilities"]:
+    if pin is None and fallback and allow_soft and fallback in index["capabilities"]:
         fb_chosen, fb_rest = _pick_usable([i for i in index["implementations"].get(fallback, [])
                                             if not i.get("engines") or engine in i["engines"]])
         if fb_chosen:
@@ -1182,6 +1214,21 @@ def _cmd_check(args) -> int:
     return 0
 
 
+def _artifact_neighbors(index, selected):
+    """One hop by exact artifact IDs. These links suggest reading, never add requirements."""
+    by_role = {"consumes": {}, "produces": {}}
+    for cid, cap in index["capabilities"].items():
+        for item in (cap, *index["implementations"][cid]):
+            for role, artifacts in by_role.items():
+                for key in item.get(role) or ():
+                    artifacts.setdefault(key, set()).add(cid)
+    return {cid: {role: {key: sorted(others - {cid})
+                         for key, users in by_role[role].items() if cid in users
+                         and (others := by_role[opposite].get(key, set())) - {cid}}
+                  for role, opposite in (("consumes", "produces"), ("produces", "consumes"))}
+            for cid in selected}
+
+
 def _cmd_list(args) -> int:
     catalog = load_catalog(args.catalog)
     index = index_catalog(catalog)
@@ -1222,12 +1269,14 @@ def _cmd_list(args) -> int:
                 print("Unknown category: " + category_id, file=sys.stderr)
                 return 2
         rows = []
+        neighbors = _artifact_neighbors(index, selected) if ids else {}
         for cid in selected:
             cap = caps[cid]
             impls = index["implementations"][cid]
-            dependencies = list(dict.fromkeys(dep for impl in impls
+            dependencies = list(dict.fromkeys(index["interfaces"].get(dep, dep) for impl in impls
                                 for dep in (impl.get("requires_capabilities") or [])))
             rows.append({"capability": cap, "implementations": impls,
+                         **({"related_by_artifact": neighbors[cid]} if ids else {}),
                          "owner_skills": [index["skills"][sid] for sid in cap.get("owner_skills", [])
                                           if sid in index["skills"]],
                          "dependency_capabilities": [caps[dep] for dep in dependencies if dep in caps]})

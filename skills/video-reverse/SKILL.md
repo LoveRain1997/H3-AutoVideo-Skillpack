@@ -7,7 +7,9 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 
 ## 阶段执行卡
 
-先按 `task.creative_exploration.practice` 指向的原文（`task.commands.read_source` 或 `advance --details` 读取）分清复刻与翻拍。写词用 `task.commands.segment_context`，对照 `shot_direction`、`design.source_evidence` 与目标动作。证据沿用源时钟。缺证、事件只部分落入本段或机位不明确时，回查[原片与对应事件](references/source-evidence.md#2a-逐镜物理观察与取证)。未解析的动作 ID 回查两份母稿，不能自行补写成取证事实。
+先按 `task.creative_exploration.practice` 指向的原文（`task.commands.read_source` 或 `advance --details` 读取）分清复刻与翻拍。写词用 `task.commands.segment_context`，对照 `shot_direction`、`design.source_evidence` 与目标动作。按 `design.physical_seams` 联读相邻两份词和[段界交接](../../references/segment-continuity-and-handoff.md#two-editorial-relationships-not-generation-modes)。证据沿用源时钟。缺证、事件只部分落入本段或机位不明确时，回查[原片与对应事件](references/source-evidence.md#2a-逐镜物理观察与取证)。未解析的动作 ID 回查两份母稿，不能自行补写成取证事实。
+
+**任务边界**　限定到本次指定的工程、源片和最新锁定项。历史案例只用于比较手法，不沿用旧人物、服装、音轨、授权或执行状态。返修先核对要保留的已选段和受影响接缝，不能默认全片重抽。
 
 **分段前**　先确定动作迁移或逐镜翻拍，区分源片动作、节奏、构图和目标身份、服装、场景的权责。检查源脸和背景冲突，按接触、转身、遮挡与切点划分可独立生成的区间。保留或重绘的决定写回原有母稿与参考映射。
 

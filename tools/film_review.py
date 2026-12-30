@@ -678,6 +678,74 @@ def _seam_frame(video, target, capture):
     return target
 
 
+def merged_seam_previews(root, target):
+    """Cut contiguous audiovisual evidence from a bound full delivery, never from design seconds."""
+    from fractions import Fraction
+    import tempfile
+    import engine_request_evidence as evidence
+
+    root = Path(root).resolve()
+    run_id, manifest, delivery = evidence.run_binding(root, final=True)
+    import run_dependencies
+    cfg = json.loads((root / "project.json").read_text(encoding="utf-8-sig"))
+    master = run_dependencies.verified_delivery(root, cfg, delivery)
+    if master is None:
+        raise ValueError("合片已变更或交付不完整，无法沿用本次运行的接缝位置")
+    dest = root / "review/seams"
+    if dest.resolve() != dest or dest in master.parents:
+        raise ValueError("接缝预览目录不合法")
+    actual = probe(master)
+    ids = delivery["selected"]
+    if len(ids) < 2 or (target != "all" and target not in ids[1:]):
+        raise ValueError("指定有上一段的目标 Job，或 --job all")
+    trim = manifest.get("trim")
+    if trim:
+        if trim.get("mode") != "per_segment" or [s["id"] for s in trim["segments"]] != ids:
+            raise ValueError("无法核实实际裁切顺序")
+        parts = [(s["trim_frames"], trim["fps"]) for s in trim["segments"]]
+    else:
+        parts = [(s["delivery_facts"]["frames"], s["delivery_facts"]["fps"]) for s in manifest["segments"]]
+    lengths = []
+    for count, rate in parts:
+        if type(count) is not int or count <= 0 or not rate:
+            raise ValueError("缺少交付帧数或帧率")
+        try:
+            fps = Fraction(str(rate))
+        except ZeroDivisionError as exc:
+            raise ValueError("交付帧率无效") from exc
+        if fps <= 0 or abs(float(fps) - actual["video"]["fps"]) > .001:
+            raise ValueError("合片与交付帧率不同，不能推测变速后的接缝")
+        lengths.append(count / fps)
+    if sum(n for n, _ in parts) != actual["video"]["frames"]:
+        raise ValueError("实际合片帧数与交付不符，不能按计划秒数替代")
+    results, missing = {}, {}
+    dest.mkdir(parents=True, exist_ok=True)
+    clock = 0
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        for i, jid in enumerate(ids[1:], 1):
+            clock += lengths[i - 1]
+            if target not in ("all", jid):
+                continue
+            before, after = min(1, lengths[i - 1]), min(1, lengths[i])
+            clip = Path(tmp) / f"merged-{i:04}.mp4"
+            out = dest / clip.name
+            proc = run([ffmpeg(), "-v", "error", "-ss", f"{float(clock-before):.9f}", "-i", str(master),
+                        "-t", f"{float(before+after):.9f}", "-map", "0:v:0", "-map", "0:a:0?",
+                        "-c:v", "libx264", "-c:a", "aac", str(clip)])
+            if proc.returncode or not clip.is_file():
+                missing[jid] = proc.stderr[-500:] or "未生成接缝预览"
+                continue
+            facts = probe(clip)
+            if not facts["video"]["frames"] or (actual["audio"] and not facts["audio"]):
+                missing[jid] = "预览缺画面或丢失合片音轨"
+                continue
+            os.replace(clip, out)
+            results[jid] = {"from": ids[i-1], "to": jid, "file": str(out), "cut_s": float(clock),
+                            "clip_cut_s": float(before), "has_audio": bool(facts["audio"])}
+    return {"results": results, "unavailable": missing, "run_id": run_id,
+            "source_sha256": delivery["sha256"], "visual_verification": "not_run", "audio_review": "not_run"}
+
+
 def dance_seam_previews(root, target):
     """Play the actual last and first second together, using the Runner's retained frames."""
     import describe_generation as generation
@@ -903,8 +971,9 @@ def main(argv: list[str] | None = None) -> int:
         ap = argparse.ArgumentParser(description="实际 Job 接缝证据和人工/AI 观察结论")
         ap.add_argument("--project", required=True)
         ap.add_argument("--job", required=True, help="target Job ID")
-        ap.add_argument("--route", choices=("dance", "drama"), default="drama",
+        ap.add_argument("--route", choices=("dance", "drama", "motion_transfer"), default="drama",
                         help="dance 按交付裁切点生成相邻分段原速预览，不登记评审结论")
+        ap.add_argument("--merged", action="store_true", help="按本次完整交付帧数截取合片接缝，保留声音，不签发结论")
         group = ap.add_mutually_exclusive_group()
         group.add_argument("--record-source", choices=("accepted", "repair"))
         group.add_argument("--record-seam", choices=("accepted", "repair"))
@@ -913,10 +982,11 @@ def main(argv: list[str] | None = None) -> int:
         ap.add_argument("--reason")
         a = ap.parse_args(argv[1:])
         try:
-            if a.route == "dance":
+            if a.merged or a.route in ("dance", "motion_transfer"):
                 if a.record_source or a.record_seam or a.confirm_source or a.reason:
-                    raise ValueError("舞蹈接缝只输出实片预览，不签发结论")
-                result = dance_seam_previews(a.project, a.job)
+                    raise ValueError("接缝预览不签发结论")
+                preview = merged_seam_previews if a.merged or a.route == "motion_transfer" else dance_seam_previews
+                result = preview(a.project, a.job)
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 2 if result["unavailable"] else 0
             if a.job == "all":

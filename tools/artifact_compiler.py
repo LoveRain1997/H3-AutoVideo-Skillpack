@@ -240,17 +240,21 @@ def _validate_galgame(root: Path) -> tuple[str, list[dict], list[Path]]:
 
 
 def _cuts_source(root: Path) -> Path | None:
-    for p in (root / "task/cuts_manifest.json", root / "task/audio_cuts/cuts_manifest.json"):
-        if p.is_file():
-            return p
-    return None
+    from dance_singing import cuts_source
+    return cuts_source(root)
 
 
-def _compute_dance(root: Path) -> tuple[str, list[dict], dict]:
+def _compute_dance(root: Path, *, materialize=False) -> tuple[str, list[dict], dict]:
     import gen_build_config as gbc
     cuts_src = _cuts_source(root)
-    doc, fact = gbc.derive_dance_segments(root, root / "task/storyboard.json", cuts_path=cuts_src)
-    outputs = {"task/segment-plan.json": _json_bytes(doc)}
+    outputs = {}
+    try:
+        doc, fact = gbc.derive_dance_segments(root, root / "task/storyboard.json", cuts_path=cuts_src,
+                                             audio_outputs=outputs if materialize else None)
+    except (gbc.GenError, OSError, ValueError) as exc:
+        return "BLOCKED", [{"code": "E_DANCE_INPUT", "path": "task/storyboard.json",
+                            "reason": str(exc), "validator": "artifact_compiler"}], {}
+    outputs["task/segment-plan.json"] = _json_bytes(doc)
     canonical = root / "task/cuts_manifest.json"
     if cuts_src is not None and cuts_src.resolve() != canonical.resolve():
         # Preserve the bytes used by the music analysis, including its original line endings.
@@ -335,6 +339,8 @@ def _atomic_commit(root: Path, outputs: dict[str, bytes]) -> tuple[list[dict], s
     try:
         for rel, data in outputs.items():
             target = root / rel
+            if not target.resolve().is_relative_to(root.resolve()) or target.resolve() != root.resolve() / rel:
+                raise ValueError(f"拒绝重定向的编译输出：{rel}")
             target.parent.mkdir(parents=True, exist_ok=True)
             previous = target.read_bytes() if target.is_file() else None
             if previous == data:
@@ -403,6 +409,8 @@ def compile_target(root: Path, route: str, target: str | None = None, *, write: 
 
     before = snapshot()
     options = {"include_prompts": True} if route == "drama" and include_prompts else {}
+    if route == "dance" and write:
+        options["materialize"] = True
     if route == "motion_transfer" and prepare_only:
         options["prepare_only"] = True
     compute_state, compute_issues, raw = COMPUTERS[route](root, **options)
@@ -427,7 +435,7 @@ def compile_target(root: Path, route: str, target: str | None = None, *, write: 
                 "generated_from": fact, "input_hashes": after}
     try:
         outputs, error = _atomic_commit(root, raw)
-    except (OSError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         return {**base, "status": "FAILED", "outputs": [], "written": False,
                 "issues": [{"code": "E_COMPILE_COMMIT_FAILED", "path": "task",
                             "reason": str(exc), "repair_class": "deterministic_recompile",
@@ -626,7 +634,10 @@ def _bind_music_analysis(root, doc, old, snapshot):
             and all(full.get(k) == previous.get(k) for k in ("section_readings", "phrase_readings"))):
         raise ValueError("music_analysis: 切片已变，复核乐段与乐句时位后重新提交，不能仅刷新指纹")
     count = len(full)
-    full.setdefault("cuts_manifest_path", canonical.relative_to(root).as_posix())
+    if full.get("cuts_manifest_path", "task/cuts_manifest.json") not in (
+            "task/cuts_manifest.json", path.relative_to(root).as_posix()):
+        raise ValueError("music_analysis: cuts_manifest_path 与当前切片不一致")
+    full["cuts_manifest_path"] = canonical.relative_to(root).as_posix()
     full.setdefault("cuts_manifest_sha256", digest)
     return len(full) - count
 

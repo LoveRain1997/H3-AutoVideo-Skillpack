@@ -91,7 +91,9 @@ Each segment's H3 timeline begins at local zero. The source-global position is k
 1. **Body-state hand-off**: the next part re-establishes the same supporting foot, weight, orientation and momentum, then continues. Camera may be redesigned.
 2. **Local-detail match**: the previous segment ends on a chosen hand/wrist/face/hair/costume detail in motion; the next begins on that same detail and motion vector, then reveals the body. Use only when explicitly designed; do not confuse it with exact pose continuation.
 
-When a source video guides the dance, keep the model's beat-level choreography fidelity by cutting the guide into independent slices that match each Job's audio slice, and let the source's own internal cut beats appear as `<Video 1>`-driven camera cuts inside the same Job; across Jobs, a cut is carried by a physical action relay (甩发收势 / 手臂下扫接打开 / 扶发手在发间跨段接续 / 叉腰定点接摆胯 / 双臂前伸接上扫) rather than a neutral reset. Do not default to one Job per fixed 2–4 beat cut — 7–8 s phrases with a designed seam read as continuous dance.
+翻拍和动作迁移先按源切点与授权决定保留哪些剪辑，再按动作乐句和引擎容量拆 Job。源片内切、独立生成边界和后期剪点分别处理。按段直传的切片从本地首帧起读，原片时间只供追溯；同段声音另核起止。LoRA 的创作意图要对照实际请求中的模型、权重与作用分支，不能从文字说明推定已加载。
+
+写两侧提示词时先对读上一条最后一个可见动作和下一条第一个变化。沿支撑转换、重心速度、手臂或衣摆余势、画面方向和镜头速度检查观众会接到什么。若改机位或换人，交代匹配的视觉落点和声音进出。独立生成不自动借上一段尾帧。合片后用 `task.commands.merged_seams` 或 `film-review seam --project P --route motion_transfer --job all --merged`，按实际交付帧截取切点两侧各至多一秒并保留音轨。原速连看连听，必要时回查源片和密帧；未看、未听或缺证据的范围留在原有终审记录中。
 
 Neither relationship selects a generation technique by itself. Normal continuity uses ordinary early-frame references. An uninterrupted shot over the engine's single-window limit is a separate exception: ComfyUI uses AddGuide across Jobs; Tela uses `windowed_long_video` within one Job.
 

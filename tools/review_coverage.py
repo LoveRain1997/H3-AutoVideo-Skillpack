@@ -892,7 +892,20 @@ def transfer_design(root, *, segment_id=None):
     timeline = {row["id"]: row for row in sequence.get("timeline", [])
                 if isinstance(row, dict) and row.get("id")}
     result, sources, names = {}, {}, set()
-    for segment, name in transfer_prompt_bindings(plan):
+    bindings = list(transfer_prompt_bindings(plan))
+
+    def seam(i):
+        left, left_prompt = bindings[i]
+        right, right_prompt = bindings[i + 1]
+        return {"from": left.get("id"), "to": right.get("id"),
+                "from_prompt": left_prompt, "to_prompt": right_prompt,
+                "outgoing": {"source": left.get("source"), "time": left.get("end"),
+                             "state": left.get("exit_state")},
+                "incoming": {"source": right.get("source"), "time": right.get("start"),
+                             "state": right.get("entry_state")},
+                "bridge": (left.get("generation_strategy") or {}).get("motion_bridge")}
+
+    for i, (segment, name) in enumerate(bindings):
         if name in names:
             raise ValueError(f"master/transfer-plan.json: 重复的 prompt_file {name}")
         names.add(name)
@@ -912,6 +925,8 @@ def transfer_design(root, *, segment_id=None):
             "segment": segment,
             **({"source_evidence": evidence} if evidence else {}),
             "source_window": windows.get(segment.get("id")),
+            "physical_seams": {side: seam(j) for side, j in (("previous", i - 1), ("next", i))
+                               if 0 <= j < len(bindings) - 1},
             "mode": sequence.get("mode"), "authority": sequence.get("authority"),
             "timeline": [timeline[key] for key in ids if key in timeline],
             "unresolved_sequence_ids": [key for key in ids if key not in timeline],
