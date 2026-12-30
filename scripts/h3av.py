@@ -1824,7 +1824,16 @@ def cmd_knowledge_browse(a) -> int:
         route = getattr(a, "route", None)
         if root is not None and not route:
             route = gate_detect_route(root)[0]
+        request = getattr(a, "brief", None)
+        if request is None and (getattr(a, "use", None) or getattr(a, "delivery", None)):
+            raise ValueError("--use / --delivery 仅用于 --brief 试排")
+        if request is not None and (project or a.stage != "design"):
+            raise ValueError("--brief 是建项前的只读试排，已有工程请用 task advance")
         doc = rr.knowledge_browse(route, a.stage, root=root)
+        if request is not None:
+            import capability_engine as ce
+            text = sys.stdin.read() if request == "-" else request
+            doc = ce.creative_call(route, text, a.use, delivery=a.delivery, navigation=doc)
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -2888,6 +2897,9 @@ def main() -> int:
     kb.add_argument("--route", help="可选路线（dance/drama/motion_transfer/music 或合同内独立路线）；省略则展示全局导航")
     kb.add_argument("--stage", default="design", choices=("intake", "design", "prompts", "capability", "build", "preflight"))
     kb.add_argument("--project", help="可选工程目录：读取 task/creative_context.json 的 knowledge_policy 解析 selected/excluded")
+    kb.add_argument("--brief", metavar="TEXT", help="无工程 H3 创作试排，- 从标准输入读取。主路线与专业选择由当前 AI 判断")
+    kb.add_argument("--use", nargs="+", default=[], metavar="SKILL", help="当前委托要用的已登记专业入口")
+    kb.add_argument("--delivery", nargs=3, metavar=("WIDTHxHEIGHT", "FPS", "FRAMES"), help="试算已锁定的成片规格")
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
     ks.add_argument("--limit", type=int)
     ks.add_argument("--project", help="可选工程目录：excluded 状态的知识不返回命中")

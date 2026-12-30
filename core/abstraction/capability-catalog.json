@@ -754,8 +754,8 @@
         "creative.director_plan_dance"
       ],
       "input_contract": [
-        "story_package",
-        "music",
+        "user_request",
+        "music_analysis",
         "capability_resolution"
       ],
       "output_contract": [
@@ -763,7 +763,8 @@
         "shot_timeline"
       ],
       "script_dependencies": [
-        "tools/build_drama_job_context.py"
+        "tools/dance_jobs.py",
+        "tools/dance_singing.py"
       ],
       "does_not_own": [
         "model_runtime",
@@ -1261,7 +1262,7 @@
       "provider": "dance-director",
       "path": "skills/dance-director/SKILL.md",
       "consumes": [
-        "story_package",
+        "user_request",
         "music_analysis",
         "capability_resolution"
       ],

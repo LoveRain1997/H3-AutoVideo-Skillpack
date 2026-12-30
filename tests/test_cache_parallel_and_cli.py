@@ -139,7 +139,8 @@ class CacheMetricsParallelTests(unittest.TestCase):
             artifact = Path(d) / "analysis.json"
             with patch.object(aa, "analyze", side_effect=fake_analyze):
                 info1, hit1 = aa.measured_facts(str(audio), existing=artifact)
-                write_json(artifact, info1)
+                # music-source binds the approved master without invalidating the facts digest.
+                write_json(artifact, dict(info1, source_sha256=info1["analysis_identity"]["audio_sha256"]))
                 info2, hit2 = aa.measured_facts(str(audio), existing=artifact)
                 info3, hit3 = aa.measured_facts(str(audio), 60.0, 180.0, existing=artifact)
             self.assertFalse(hit1)

@@ -1725,6 +1725,10 @@ def render(root, args):
             status="NOT_RUN",
             **{k: job[k] for k in ("backend", "inputs", "key", "output")},
         )
+        if job["backend"] == "ace":
+            result["music_request"] = {key: job["request"][key]
+                                       for key in ("prompt", "lyrics", "seconds", "seed")
+                                       if key in job["request"]}
         if "ace_plan" in job["request"]:
             result["ace_plan"] = job["request"]["ace_plan"]
             result["plan_text"] = job["plan_text"]
@@ -2217,11 +2221,20 @@ def music_source(root, args):
         import music_review
 
         facts = music_review.run_bpm_analyzer(source)
+        if (facts.get("source_sha256", row["sha256"]) != row["sha256"]
+                or assets._sha256_file(source) != row["sha256"]):
+            raise ValueError("音乐分析与已登记母带不一致，请重新核对")
         assets.write_json_atomic(dest, dict(facts, source_sha256=row["sha256"]))
+        # The splitter consumes these exact paths. Engine and SRT must still be supplied
+        # from the actual platform lock and aligned vocal performance.
         result.update(
             analysis=str(dest),
             bpm_candidate=facts["bpm"],
-            next="核对首拍、半倍速和歌词，再进入 music-analysis 与整舞编排",
+            next="核对首拍、半倍速与实唱。按锁定引擎和已校准 SRT 预览；无唱词按乐句设计，不伪造歌词。",
+            lyric_cut_plan=["tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
+                            "--audio", str(source), "--analysis", str(dest),
+                            "--outdir", str(root / "task/audio_cuts"), "--engine", "<locked-engine>",
+                            "--srt", "<aligned.srt>", "--plan"],
         )
     elif args.target == "game":
         dest = local(root, "audio/music/" + row["sha256"] + ".wav")

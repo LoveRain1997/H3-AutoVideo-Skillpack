@@ -54,13 +54,15 @@ IMAGE_GEN 是导演意图到静帧图像的专业转译层（Director-to-Image T
 
 ## 引擎
 
-默认使用本机 ComfyUI + Qwen2.1；没有显式关键帧时不调用任何图片引擎。只有按需的真实静帧/动作预演或已获授权的 Cinematic Storyboard 多格分镜才使用本机图片引擎。视频引擎锁独立。图片适配器依据 DICI 的 `visual.image_generation` 和项目图片引擎解析实现，当前静帧执行只支持本机 Qwen。用户指定 Tela + H3-Image 时，仅按 [Tela 指南](TELA_SETUP_GUIDE.md) 核实可用的独立本机路线，不把模板存在当成分镜后端已接通。引擎不支持或不可用时保留待执行/阻塞状态，不切换、不回退；禁止调用宿主云端生图、远程图片生成 API 或通过子代理绕过本地限制。
+默认使用本机 ComfyUI + Qwen2.1；已授权的人物、服装与场景物料可独立生成。分镜预演另按显式关键帧、真实静帧/动作预演或已获授权的 Cinematic Storyboard 多格分镜调用，缺物料不自动触发逐镜生图。视频引擎锁独立。图片适配器依据 DICI 的 `visual.image_generation` 和项目图片引擎解析实现，当前静帧执行只支持本机 Qwen。用户指定 Tela + H3-Image 时，仅按 [Tela 指南](TELA_SETUP_GUIDE.md) 核实可用的独立本机路线，不把模板存在当成分镜后端已接通。引擎不支持或不可用时保留待执行/阻塞状态，不切换、不回退；禁止调用宿主云端生图、远程图片生成 API 或通过子代理绕过本地限制。
 
 ## 输入
 
 以 [参考权责](core/quality/reference-authority.md) 和编译出的局部参考为准。角色设定板、空间覆盖与状态设计查 [美术模块](skills/asset-art-director/SKILL.md)。角色、场景、关键帧的画幅由 `tools/asset_canvas.py` 按用途派生。图片默认 2.0MP，视频输出独立。文生图只提供文字，图生图按实际输入顺序说明各图的权责。引擎适配器检查参考容量和接线。
 
 ## 资产与候选
+
+纯文生图试排可以用 `image asset --prompt-file TEXT --asset-role shot_entry --aspect-ratio "9:16 (Portrait Widescreen)" --export-txt2img --out FILE` 只导出本地工作流。提示词和显式种子随图保存，不提交、不产生图片。图生图参考不能用此命令模拟。
 
 命令均在仓库根执行。P 代表工程目录。仅在已获本地生图授权时执行。无参考时省略 `--image`，多个参考重复传参。候选数和种子按实际要求传入。
 

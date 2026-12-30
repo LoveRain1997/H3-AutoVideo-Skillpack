@@ -202,6 +202,24 @@ class LocalImagePolicyTests(unittest.TestCase):
             with mock.patch("local_image.open_local", side_effect=AssertionError("worker must not be contacted")):
                 self.assertEqual(rt.release_approved_preview(root, "http://127.0.0.1:8188"), "SKIPPED_NO_APPROVAL")
 
+    def test_offline_image_export_retains_text_and_seed_without_generation(self):
+        import gen_image
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("gen_image.upload_image") as upload:
+            target = Path(tmp) / "workflow.json"
+            source = Path(tmp) / "prompt.txt"
+            prompt = "同一位成年舞者，首帧双臂已经张开，马路在画面左侧"
+            source.write_text(prompt, encoding="utf-8-sig")
+            args = ["--export-txt2img", "--out", str(target), "--seed", "23",
+                    "--asset-role", "shot_entry", "--aspect-ratio", "9:16 (Portrait Widescreen)"]
+            for opt in (["--prompt", prompt], ["--prompt-file", str(source)], []):
+                self.assertEqual(gen_image.main(args + opt), 0)
+                graph = json.loads(target.read_text(encoding="utf8"))
+                self.assertEqual(graph[gen_image.NODE_ENCODER]["inputs"]["prompt"], prompt if opt else "")
+                self.assertEqual(graph[gen_image.NODE_SEED]["inputs"]["seed"], 23)
+            with self.assertRaises(SystemExit):
+                gen_image.main(args + ["--image", "missing.png"])
+            upload.assert_not_called()
+
     def test_no_remote_image_service_or_adapter(self):
         import local_image
         import gen_image

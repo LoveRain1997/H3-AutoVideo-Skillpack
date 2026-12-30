@@ -192,6 +192,9 @@ class AcePlanControl(_AceFixture):
             result = ap.render(self.root, self.ace_args(control_file=control_file))
         self.assertEqual(legacy["status"], "NOT_RUN")
         self.assertNotIn("ace_plan", legacy)
+        self.assertEqual(legacy["music_request"], {"prompt": "Mandopop ballad", "lyrics": "[Verse]\n你好",
+                                                   "seconds": 30, "seed": 7})
+        self.assertEqual(legacy["music_request"], result["music_request"])
         self.assertEqual(result["ace_plan"]["fields"], {"bpm": 104, "keyscale": "E♭ major"})
         self.assertEqual(
             result["music_control"]["tempo"], {"target_bpm": 104, "priority": "required"}
@@ -1022,6 +1025,15 @@ class AcePlanProvenanceAndDeviceControl(_AceFixture):
         stored = json.loads(Path(result["analysis"]).read_text(encoding="utf-8"))
         self.assertEqual(stored["bpm"], 121.5)
         self.assertEqual(stored["source_sha256"], row["sha256"])
+        plan = result["lyric_cut_plan"]
+        self.assertEqual(plan[plan.index("--audio")+1], str(source))
+        self.assertEqual(plan[plan.index("--analysis")+1], result["analysis"])
+        self.assertIn("--plan", plan)
+        self.assertNotIn("--execute", plan)
+        with patch.object(ap, "audio_file", return_value=(source, row)), patch(
+            "music_review.run_bpm_analyzer", return_value={"bpm": 121, "source_sha256": "changed"}
+        ), self.assertRaisesRegex(ValueError, "不一致"):
+            ap.music_source(self.root, argparse.Namespace(id="theme", target="dance"))
 
 
 if __name__ == "__main__":

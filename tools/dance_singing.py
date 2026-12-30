@@ -49,6 +49,22 @@ def _wav_info(path):
         return None
 
 
+def music_handoff(*, original):
+    """One music-to-picture handoff for pre-project direction and project resumption."""
+    out = {
+        "timing": "按实测母带首拍和乐句编舞。唱句用核准的歌词时间轴与局部 singing_cues，笑、换气和闭口可留空。",
+        "cuts": "有校准 SRT 时用 tools/audio-lyric-splitter/scripts/cut_by_lyrics.py 预览切点。"
+                "task/cuts_manifest.json 的原曲、切片与 Job 共用一条时间轴。",
+        "picture": "H3 声音条件与最终音轨分开决策。核对实际请求中的音频条件、图片槽和唱句。"
+                   "静音画面仍可用声驱，成片回铺同源母带。禁用声音输入时不承诺同步。",
+        "verified_content": False,
+    }
+    if original:
+        out["music_source"] = "audio music-source --project P --id <已登记音乐ID> --target dance"
+        out["before_use"] = "按 references/ace-music.md 先试听核对并经 audio register 登记，候选不能直接送 H3。"
+    return out
+
+
 def planning_audio(root, engine):
     """Project declared music roles before authoring. No inference from pixels or filenames."""
     root = Path(root).resolve()
@@ -56,6 +72,10 @@ def planning_audio(root, engine):
     manifest = _read(root, "task/cuts_manifest.json")
     cuts = manifest.get("segments", [])
     mode = board.get("singing")
+    if not cuts:
+        commissioned = (root / "task/music/music-plan.json").is_file()
+        if commissioned or mode in ("selected", "full"):
+            return {"status": "NEEDS_TIMING", "singing": mode, **music_handoff(original=commissioned)}
     role = (manifest.get("meta") or {}).get("driver_role", "unspecified")
     lyric_segments = sum(bool(c.get("lyric_events") or c.get("lyrics")) for c in cuts)
     drivers = sum(bool(c.get("audio_driver_file")) for c in cuts)

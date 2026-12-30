@@ -178,6 +178,7 @@ def measured_facts(audio_path, bpm_low=50.0, bpm_high=180.0, *, existing=None):
         raise ValueError("分析期间音频发生变化，请重新分析")
     info["source"] = os.path.basename(audio_path)
     info["analysis_identity"] = identity
+    info["source_sha256"] = identity["audio_sha256"]
     return dict(info, facts_sha256=_facts_digest(info)), False
 
 

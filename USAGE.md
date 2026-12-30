@@ -769,7 +769,7 @@ python tools/director_intent.py --project P --route music --json
 
 ## ACE 写歌与配乐（适配层执行）
 
-需要音频时才走本层：先读 `skills/music-director/SKILL.md` 定意图与设计，再按 [ACE 适配卡](references/ace-music.md) 翻译成 ACE 实际接收的字段（caption + UTF-8 歌词 + 时长 + seed；明确决定 BPM/调性/拍号/语言时可加 `--control-file` 走 ACE plan，其余结构化能力以 `audio ace-capabilities` 的安装版探测为准）。P 可为空工作目录。预览命令如下，仅授权生成后追加 --execute。首次启动可能长时间预热。纯音乐省略 --lyrics-file，演唱可选 --lyrics 或 --lyrics-file。单次 0 到 600 秒之间，最长 600 秒。
+需要音频时才走本层：先读 `skills/music-director/SKILL.md` 定意图与设计，再按 [ACE 适配卡](references/ace-music.md) 翻译成 ACE 实际接收的字段（caption + UTF-8 歌词 + 时长 + seed；明确决定 BPM/调性/拍号/语言时可加 `--control-file` 走 ACE plan，其余结构化能力以 `audio ace-capabilities` 的安装版探测为准）。P 可为空工作目录。预览结果的 `music_request` 可核对描述、歌词、时长与种子。预览命令如下，仅授权生成后追加 --execute。首次启动可能长时间预热。纯音乐省略 --lyrics-file，演唱可选 --lyrics 或 --lyrics-file。单次 0 到 600 秒之间，最长 600 秒。
 
 ```powershell
 python scripts/h3av.py audio render --project P --backend ace --prompt "Mandarin dance pop, bright female lead, steady kick, rising chorus" --lyrics-file lyrics.txt --seconds 30 --seed 7
@@ -806,7 +806,7 @@ python scripts/h3av.py audio music-source --project P --id theme --target drama
 python scripts/h3av.py audio music-source --project P --id theme --target game
 ```
 
-舞蹈输出真实母带路径与绑定源 SHA 的分析文件（复用现有音乐分析器），交给现有全曲分析和编舞（实测 BPM/拍点，不拿标称 BPM 切段；BPM 估算保留倍速/半速候选）。短剧返回可填入 audio_direction 的配乐对象，按现有声音时间轴混音并核对对白避让与跨场续播（素材不足时拒绝续播而非自动循环），不默认所有短剧都要配乐，也不把音乐情绪自动转成视觉打光/场景/天气。游戏生成节点可用的 WAV 相对路径；节点切换/读档行为之外，还要检查循环接缝的客观 PCM 连续性（首尾振幅不连续不等于无缝循环，听感仍须试听）。动作迁移没有独立 `music-source` 目标：默认保留源视频原声；确需替换音乐时用现有 `audio mux --video ... --replace-audio` 并核对视频流与动作时间轴未变，动作节奏匹配需业务实测。以上操作不自动提交视频任务。短剧按需在音乐对象设置 production_prompt 与可选 production_lyrics，音效保持原生优先。已有母带直接登记交接，不重新生成。外部 ACE 服务由用户掌控，不擅自停止（当前只停本次自启且原本未运行的服务）；本机显存与 Tela 争用时先等待或提示。
+舞蹈在 `lyric_cut_plan` 返回可复用的切片预览参数。用运行分析的 Python 调用，替换引擎锁和已校准的 SRT 两处占位。确认切点后去掉 `--plan` 实切。无歌词按乐句规划。舞蹈输出真实母带路径与绑定源 SHA 的分析文件（复用现有音乐分析器），交给现有全曲分析和编舞（实测 BPM/拍点，不拿标称 BPM 切段；BPM 估算保留倍速/半速候选）。短剧返回可填入 audio_direction 的配乐对象，按现有声音时间轴混音并核对对白避让与跨场续播（素材不足时拒绝续播而非自动循环），不默认所有短剧都要配乐，也不把音乐情绪自动转成视觉打光/场景/天气。游戏生成节点可用的 WAV 相对路径；节点切换/读档行为之外，还要检查循环接缝的客观 PCM 连续性（首尾振幅不连续不等于无缝循环，听感仍须试听）。动作迁移没有独立 `music-source` 目标：默认保留源视频原声；确需替换音乐时用现有 `audio mux --video ... --replace-audio` 并核对视频流与动作时间轴未变，动作节奏匹配需业务实测。以上操作不自动提交视频任务。短剧按需在音乐对象设置 production_prompt 与可选 production_lyrics，音效保持原生优先。已有母带直接登记交接，不重新生成。外部 ACE 服务由用户掌控，不擅自停止（当前只停本次自启且原本未运行的服务）；本机显存与 Tela 争用时先等待或提示。
 
 ## 批量设计与阶段推进
 

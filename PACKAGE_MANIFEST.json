@@ -92,8 +92,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 29729,
-      "sha256": "f39e55399923722d6f09975b2b6289d74dbe050f9bc6e20cbf10abd05e060634"
+      "bytes": 30071,
+      "sha256": "d3557780fdcb19b725aff4291b09eb9add027baf081946f763c82186727fbfee"
     },
     {
       "path": "LICENSE",
@@ -137,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 10270,
-      "sha256": "ebba9336196d4841e4a49df56ad9f52b53d65012eaf6d087b24ec5f9616d5d1d"
+      "bytes": 10640,
+      "sha256": "de05d773b06ae00711c5b18af0de8c239e628096fbac90b4982a8b5df94ba814"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -162,8 +162,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 75434,
-      "sha256": "6cbdde1745f861cfecd22753a67a610ac09568b5bd732283bdd788022f877fe8"
+      "bytes": 75729,
+      "sha256": "e4400f5204ab6fa460af08278f7605d2bc7fa4fcb68f5adc15ec4d0e5e9146b5"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -292,8 +292,8 @@
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 66304,
-      "sha256": "91b78d64094605e9361f2aae9253aaf1e921498d2d07f9fed3a2fa7b248044a7"
+      "bytes": 66332,
+      "sha256": "4fe522ebdb95f23147584fd0266eca193b3eae50541fc919c815099abcbd98d3"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -1332,8 +1332,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 387644,
-      "sha256": "1631119a51beae806b794ce92c1ab5ae310eb754705f185b5bd3da93d513cfbe"
+      "bytes": 388733,
+      "sha256": "f3c6dd46b83c0a2012cb65539a2ed122aeb58fd1a83ad66334d1b59e4bc7d894"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1567,8 +1567,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 173105,
-      "sha256": "0bc30a06ba8b370cd9f4e9ede2ee30e1e96dab049d61b6e459adeaa9df6bd063"
+      "bytes": 174118,
+      "sha256": "aeffb878291ef227376400964071e060cd4bb37de29dfa5e3be7edf6acab4760"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1862,8 +1862,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 17047,
-      "sha256": "c23468b380da2adf696bff5723400cfdd1df517707a1d047b34273036dabd6af"
+      "bytes": 18687,
+      "sha256": "d6ec7ee6a92a7ef25550db8dcf795f10b2b52d405de081dea73a7e9cf60c19fa"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -2257,8 +2257,8 @@
     },
     {
       "path": "tests/test_audio_ace_adapter.py",
-      "bytes": 50346,
-      "sha256": "c1902b3e3ee6fee30e1c6e627085dd8afaefe3209227f8515716bf4da19472a0"
+      "bytes": 51204,
+      "sha256": "52bf2eec8e3a1025ef135670092e72e221181e0cc108950650df2706e49d96d2"
     },
     {
       "path": "tests/test_audio_contract.py",
@@ -2302,8 +2302,8 @@
     },
     {
       "path": "tests/test_cache_parallel_and_cli.py",
-      "bytes": 13512,
-      "sha256": "be23690ba28f4b299f27a7f41a004007d9c02d1daf25c46ca4cad6070b4f69e3"
+      "bytes": 13672,
+      "sha256": "f5f8944008a8f6620cdf676729565383fc1e0a180856e67b3b98cbd8d5da78bf"
     },
     {
       "path": "tests/test_capability_decision_contract.py",
@@ -2347,13 +2347,13 @@
     },
     {
       "path": "tests/test_dance_singing.py",
-      "bytes": 9239,
-      "sha256": "474fe4d93a478a7dafe46b0e9df4a8cc113e340f601957deb1b4f0b26b0cf34a"
+      "bytes": 9855,
+      "sha256": "c1b566ff430a58a996a63a6e4591904b18305f1f2cd8ce3d83cfc4fa55b7e1e7"
     },
     {
       "path": "tests/test_delivery_trim.py",
-      "bytes": 8420,
-      "sha256": "bee93cf2e66f8b355b1321ed56001cf9908aa2ae6a6e4db19393fed066b9799f"
+      "bytes": 9592,
+      "sha256": "9d6dc58d754982af8edbdebe6073edc7dbafffa90ba28b3eab68a40849032cae"
     },
     {
       "path": "tests/test_dialogue_audio_audit.py",
@@ -2477,8 +2477,8 @@
     },
     {
       "path": "tests/test_mv_failure_injection.py",
-      "bytes": 11759,
-      "sha256": "7bdd7d61e397499027d5d27c4c215aeee3ae3648e329a0a0a2403e7b5eed885c"
+      "bytes": 12629,
+      "sha256": "663cbaf062dc352977857c3d19f8c75df69380a29a15d4c2d282900ce76a5ff4"
     },
     {
       "path": "tests/test_mv_paths.py",
@@ -2572,8 +2572,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 75924,
-      "sha256": "9f9c6ebee6f58885807de490d06fd13746401d2feb15aee040104f350b6554e7"
+      "bytes": 79101,
+      "sha256": "81c68c083ed2656480be04e53f2ec206991843da57b50bc2dfcf4dc2d57c245e"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2602,8 +2602,8 @@
     },
     {
       "path": "tests/test_storyboard_preview.py",
-      "bytes": 99139,
-      "sha256": "04053a8ca06f04145acdc6d8d741f11b0532da7c83b8161e3c6e8084dd77c8d8"
+      "bytes": 100333,
+      "sha256": "630f43c9d434b47e8d3e399ba80107bf90316b67e4d0cb828a12a653e97838ab"
     },
     {
       "path": "tests/test_tela_optimizations.py",
@@ -2687,8 +2687,8 @@
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/analyze_audio.py",
-      "bytes": 8968,
-      "sha256": "0fb4d77b2a731fdd23cfd59236015c0dc8d129ad61e9a511a673f3edc63e47a9"
+      "bytes": 9021,
+      "sha256": "497570179627a3c6c387f7e9bafe463b23a033ee2bcc3b4d8edcb1bc49353ca2"
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
@@ -2722,8 +2722,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 102556,
-      "sha256": "481ea0762be462cb1e56a891e333b9c93b93ae56cc12d1c2a3f61fa452cf3ebd"
+      "bytes": 103571,
+      "sha256": "2af2a9bfea042c20c865c3ecc5786fecb03cd29a6b3ee567d9449a48d01901b6"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -2747,8 +2747,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 70590,
-      "sha256": "b2d52fbedbde0af1f9b8bfce2b61ce1bdd919ad0e5e4a413dd940a151892e6ee"
+      "bytes": 75776,
+      "sha256": "2a8d77917fbf213af2fc22601deee7d819fff720f664932a1cd50d032a1aa94e"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2792,8 +2792,8 @@
     },
     {
       "path": "tools/dance_singing.py",
-      "bytes": 28319,
-      "sha256": "d105970a74b21e076ee46ada911ed63f67d6ff0b9ee3c10f5611388b41ca9200"
+      "bytes": 29609,
+      "sha256": "738a98239fb931bd53356f8d00e9a1fe81497291b16ad3ca03d20692e5e1d1cb"
     },
     {
       "path": "tools/describe_generation.py",
@@ -2977,8 +2977,8 @@
     },
     {
       "path": "tools/gen_image.py",
-      "bytes": 15644,
-      "sha256": "df62f373269d66067ef44163040ae85b4dd6e194cdd59db1ab6fd5556837babf"
+      "bytes": 15859,
+      "sha256": "2a8d105669627c94db534bcdc4afbdae19f13bd8ff316f109a2d9409d38fc149"
     },
     {
       "path": "tools/generation_strategy.py",

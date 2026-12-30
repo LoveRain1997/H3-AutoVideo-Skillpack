@@ -11,6 +11,18 @@ import review_coverage as rc
 
 
 class SingingTests(unittest.TestCase):
+    def test_commission_before_cuts_exposes_real_handoff_not_audio_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIsNone(ds.planning_audio(root, "comfyui"))
+            plan = root / "task/music/music-plan.json"
+            plan.parent.mkdir(parents=True)
+            plan.write_text("{}", encoding="utf8")
+            view = ds.planning_audio(root, "comfyui")
+            self.assertEqual(view["status"], "NEEDS_TIMING")
+            self.assertIn("--target dance", view["music_source"])
+            self.assertFalse(view["verified_content"])
+
     def test_music_final_rejects_padded_concat(self):
         from unittest.mock import patch
         cfg = {"scenes": [{"audio_file": "track.wav", "seconds": 99.6}]}

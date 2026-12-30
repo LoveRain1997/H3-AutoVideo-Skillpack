@@ -1111,6 +1111,53 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertIn("task/music/music-plan.json", router)
         self.assertIn("cross_domain_navigation", protocol)
 
+    def test_projectless_joint_brief_reads_specialists_and_preserves_locks(self):
+        import subprocess
+        request = ("朋友站在人行道拍成年女性手势舞，ACE 女声跟唱，本地配图。"
+                   "张臂入画，一镜到底，屏左是她右手，先枕右后枕左，右指点屏左脸。"
+                   "无字幕、不变焦。不建项目，不启动模型。")
+        args = [sys.executable, "-X", "utf8", "-B", str(REPO / "scripts/h3av.py"),
+                "knowledge", "browse", "--route", "dance", "--brief", "-",
+                "--use", "music-director", "asset-art-director", "--delivery", "720x1280", "30", "358"]
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(args, input=request, encoding="utf-8", cwd=tmp, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(list(Path(tmp).iterdir()))
+        doc = json.loads(result.stdout)
+        self.assertEqual(doc["request"], request)
+        self.assertEqual(doc["execution"], "NOT_RUN")
+        self.assertEqual(doc["director"], "dance-director")
+        skills = [a["skill"] for a in doc["assignments"]]
+        self.assertEqual(skills[0], doc["director"])
+        self.assertEqual(skills[-1], "h3-multimodal-prompt")
+        self.assertNotIn("story-developer", skills)
+        self.assertLess(skills.index("music-director"), skills.index("music-analysis"))
+        self.assertLess(skills.index("music-analysis"), skills.index("dance-choreography"))
+        self.assertLess(skills.index("asset-art-director"), skills.index("reference-mapper"))
+        self.assertIn("## 从需求到声音", doc["music"]["direction"])
+        self.assertIn("### 转译流程", doc["images"]["translation"])
+        self.assertIn("物理机位与人物朝向", doc["camera_method"])
+        self.assertIn("singing_cues", doc["performance_audio"]["timing"])
+        self.assertFalse(doc["performance_audio"]["verified_content"])
+        self.assertAlmostEqual(doc["delivery"]["seconds"], 358 / 30)
+        estimate = doc["delivery"]["single_take_24fps_estimate"]
+        self.assertEqual((estimate["generation_frames"], estimate["trim_frames"]), (294, 286))
+
+    def test_call_uses_host_selection_not_words_or_implicit_authority(self):
+        import capability_engine as ce
+        doc = ce.creative_call("dance", "不用 ACE，不生图。用已有音频", ["music-analysis", "music-analysis"])
+        self.assertNotIn("images", doc)
+        self.assertNotIn("music", doc)
+        self.assertNotIn("music_source", doc["performance_audio"])
+        self.assertEqual(sum(a["skill"] == "music-analysis" for a in doc["assignments"]), 1)
+        for route in ("drama", "motion_transfer"):
+            alt = ce.creative_call(route, "需要配乐", ["music-director"])
+            self.assertEqual(alt["music"]["serves"], route)
+            self.assertNotIn("performance_audio", alt)
+        for opts in ({"selected": ["missing"]}, {"selected": [], "delivery": ["9:16", "0", "0"]}):
+            with self.assertRaises(ValueError):
+                ce.creative_call("dance", "仅试排", **opts)
+
     def test_directors_consume_brief_navigation_without_overdispatch(self):
         for rel, facts in {
             "skills/dance-director/SKILL.md": (

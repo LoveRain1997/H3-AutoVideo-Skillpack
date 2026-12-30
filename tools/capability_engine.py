@@ -192,6 +192,90 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
                                              "task/capability-execution-receipt.json")}}
 
 
+def creative_call(route, request, selected, *, delivery=None, navigation=None):
+    """A host interprets the text. Resolve its selected skills against existing contracts only."""
+    if not request.strip():
+        raise ValueError("需要本轮创作原话或简短委托")
+    units = json.loads((ROOT / "core/quality/route-units.json").read_text(encoding="utf-8"))
+    spec = units["routes"].get(route)
+    if not spec or "h3-multimodal-prompt" not in spec["skills"]:
+        raise ValueError("H3 创作试排指定 --route dance / drama / motion_transfer")
+    catalog = index_catalog(load_catalog(CATALOG_PATH))["skills"]
+    unknown = set(selected) - set(catalog)
+    if unknown:
+        raise ValueError("未登记的专业入口：" + ", ".join(sorted(unknown)))
+    import knowledge_architecture as ka
+
+    def chapter(path, locator):
+        section = ka.chapter_source({"path": path, "locator": locator}, include_text=True)
+        if not section.get("text"):
+            raise ValueError(f"专业原文定位失效：{path} {locator}")
+        return section["text"].strip()
+
+    director = spec["director"]
+    # A route lists available specialties. Do not assign every owner in the route.
+    tasks = list(dict.fromkeys([director, *selected]))
+    if route == "dance":
+        if "music-director" in tasks and "music-analysis" not in tasks:
+            tasks.append("music-analysis")
+        if "dance-choreography" not in tasks:
+            tasks.append("dance-choreography")
+
+    def step(name):
+        skill = catalog[name]
+        if not (ROOT / skill["path"]).is_file():
+            raise ValueError("专业入口不可读：" + skill["path"])
+        return {"skill": name, "read": skill["path"], "returns": skill["output_contract"]}
+    # Inputs can be designed together. Bind only after the actual assets exist.
+    last = ["h3-camera-director"]
+    if {"asset-art-director", "video-reverse", "reference-mapper"} & set(tasks):
+        last.append("reference-mapper")
+    last.append("h3-multimodal-prompt")
+    downstream = ["music-analysis", "dance-choreography"]
+    order = [k for k in tasks if k not in downstream + last]
+    order.extend(k for k in downstream if k in tasks)
+    order.extend(last)
+    out = {"route": route, "director": director, "status": "DESIGN_ONLY", "execution": "NOT_RUN",
+           "request": request, "assignments": [step(k) for k in order],
+           "creative_exploration": (navigation or {}).get("creative_exploration", {}),
+           "handoff": "先落实原话中的锁定项与冲突，按命中入口取用真实专业方法。当前只交创作成果和条件式方案。"
+                      "无实物不报绑定，无执行不报验收。授权建项后用 task advance P --json 接续。"}
+    camera = out["creative_exploration"].get("camera")
+    if camera:
+        out["camera_method"] = chapter(camera["path"], camera["locator"])
+    out["writing"] = ka.writing_brief(route, "prompts")
+    if "asset-art-director" in tasks:
+        out["images"] = {"source": "IMAGE_GEN.md", "method": "local_only",
+                         "translation": chapter("IMAGE_GEN.md", "### 转译流程"),
+                         "handoff": "分清身份、环境、起态。能用同一张构图表达就不拆图，登记实物后才分配参考槽。"}
+    if "music-director" in tasks:
+        out["music"] = {"adapter": "references/ace-music.md",
+                        "direction": chapter("references/ace-music.md", "## 从需求到声音"),
+                        "plan": "task/music/music-plan.json", "serves": route,
+                        "handoff": "先定演唱、画外配乐或纯器乐。ACE 候选须试听、核对并登记，保留原声要求时不可擅自替换。"}
+    if route == "dance" and "music-analysis" in tasks:
+        import dance_singing
+        out["performance_audio"] = dance_singing.music_handoff(original="music-director" in tasks)
+        out["performance_audio"]["analysis"] = chapter(catalog["music-analysis"]["path"], "## 阶段执行卡")
+    if delivery is not None:
+        import gen_build_config
+        size, rate, frames = delivery
+        import re
+        if not re.fullmatch(r"[1-9][0-9]*x[1-9][0-9]*", size) or int(rate) <= 0 or int(frames) <= 0:
+            raise ValueError("--delivery 需要 宽x高 整数帧率 总帧数")
+        fps, count = int(rate), int(frames)
+        seconds = count / fps
+        # One continuous take for comparison only. Real compilation uses actual Job boundaries.
+        cfg = {"mode": route, "defaults": {"fps": 24}}
+        gen_build_config.apply_time_budget(cfg, [{"id": "take", "seconds": seconds}], {}, [])
+        budget = cfg["postprocess"]["segments"]["take"]
+        out["delivery"] = {"size": size, "fps": fps, "frames": count, "seconds": seconds,
+                           "single_take_24fps_estimate": budget,
+                           "note": "整帧交付目标。24fps 仅试算，实际画幅、生成网格和音画时钟按锁定引擎复核。"
+                                   "如需后期适配，按原速对齐母带，核验实际尺寸、帧数和尾帧；不自动许可插帧或改速。"}
+    return out
+
+
 def compact_navigation(opportunities):
     """Project candidate navigation for the default task context without treating it as requirements."""
     rows = ((opportunities or {}).get("groups") or {}).get("cross_domain") or []

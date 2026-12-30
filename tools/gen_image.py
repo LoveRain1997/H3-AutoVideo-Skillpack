@@ -244,11 +244,19 @@ def main(argv=None) -> int:
 
     graph = load_base_graph()
     enc = graph.setdefault(NODE_ENCODER, {"class_type": "TextEncodeQwenImage21", "inputs": {}})
+    if a.prompt_file:
+        a.prompt = a.prompt_file.read_text(encoding="utf-8-sig")
     if a.export_txt2img:
+        if a.image:
+            raise SystemExit("--export-txt2img cannot represent --image references")
         if a.out_dir == "gen_images":
             raise SystemExit("--export-txt2img needs --out <path>")
         configure_canvas(graph, False, True, a.aspect_ratio, a.asset_role)
-        enc["inputs"].setdefault("prompt", "")  # workflow_map 校验需要该字段存在
+        enc["inputs"]["prompt"] = a.prompt or ""
+        if a.seed >= 0:
+            graph[NODE_SEED]["inputs"]["seed"] = a.seed
+        if a.steps is not None:
+            fixed_steps(graph, a.steps)
         dest = Path(a.out_dir)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(graph, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -257,8 +265,6 @@ def main(argv=None) -> int:
 
     a.base = local_url(a.base)
     check_graph(graph)
-    if a.prompt_file:
-        a.prompt = a.prompt_file.read_text(encoding="utf-8-sig")
     if not a.prompt or not a.prompt.strip():
         raise SystemExit("--prompt or --prompt-file is required unless --export-txt2img is used")
     if not 1 <= a.count <= 8:
