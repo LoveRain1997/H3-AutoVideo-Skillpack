@@ -123,7 +123,7 @@
 
 **通用音频能力与引擎实现解耦**：业务 Skill（短剧、Galgame、MV）声明需要什么声音能力，引擎由 `core/abstraction/capability-catalog.json` 的实现条目与 `capability_engine.audio_implementation` 统一解析，不在各业务导演里各写一套生成/登记/绑定逻辑：
 - `audio.music_generation`（实现示例 ACE）：无现成音乐且需要原创配乐/歌曲时调用；用户或项目已有合格音乐素材时直接复用，不重复生成。
-- `audio.voice_generation`（实现示例 Qwen3-TTS、IndexTTS）：仅在明确选择外部配音/旁白/试音/音色样本生成路线时进入统一音频队列生成、登记资产并绑定；`qwen.design` / `qwen.custom` 分别对应音色设计与固定音色合成。**H3 原生对白（`h3_native` / `h3_voice_reference`）不进入外部 TTS 队列，也不被外部 TTS 音轨自动覆盖**。Galgame 节点台词批处理执行走官方 `h3av audio galgame-voice`（消费 `galgame.json` `voice_file` 与 `task/galgame/voice-map.json`，不走短剧 `audio render --line` 的 `drama-plan.json`），播放与规则见 [GALGAME_MODE「角色配音」](../../../GALGAME_MODE.md#角色配音voice_file-与官方批处理)。
+- `audio.voice_generation`（实现示例 Qwen3-TTS、IndexTTS）：仅在明确选择外部配音/旁白/试音/音色样本生成路线时进入统一音频队列生成、登记资产并绑定；`qwen.design` / `qwen.custom` 分别对应音色设计与固定音色合成。**H3 原生对白（`h3_native` / `h3_voice_reference`）不进入外部 TTS 队列，也不被外部 TTS 音轨自动覆盖**。Galgame 台词批处理执行走官方 `h3av audio galgame-voice`（消费 Ren'Py 脚本 `game/*.rpy` 的 `voice "..."` 语句与 `task/galgame/voice-map.json`，不走短剧 `audio render --line` 的 `drama-plan.json`），播放与规则见 [GALGAME_MODE「角色配音」](../../../GALGAME_MODE.md#角色配音voice-语句与官方批处理)。
 - `audio.sfx_generation`（实现示例 MOSS）：环境底声与事件音效按 `sound_events` 的声音路线生成；与 H3 原生画面同期声明确分工，不重复铺底。
 - `audio.audio_processing`（实现 FFmpeg 等媒体工具）：裁剪、对齐、混音、响度与音画合成，优先用后期处理解决能修的音频问题。
 - `audio.speech_restoration`（本地 audio.cpp：降噪 / 人声提取 / 高频修复）：对已授权或已生成录音做修复，原文件保留，结果是候选音频（`restored_audio_candidate`）；修复不替代重新配音，也不修复口型或内容错误。

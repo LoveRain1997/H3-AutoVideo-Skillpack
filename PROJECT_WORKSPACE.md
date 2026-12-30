@@ -76,5 +76,5 @@
 | dance | `task/art-direction.json`、`dance-composition.json`、`storyboard.json`、`cuts_manifest.json`、`music-analysis.json`、`reference-map.json`、`prompts/` | 生成构建配置、共享构建与 Runner 产物 |
 | drama | `task/drama/drama-plan.json`、`task/common/`、`task/reference-map.json`、`prompts/` | 同上 |
 | motion_transfer | `master/motion-sequence.json`、`master/transfer-plan.json`、`task/reference-map.json`、`prompts/` | 同上 |
-| galgame | `task/galgame/story-master.json`、`task/galgame/assets.json`、`galgame.json`、场景提示词/正文 | 独立 Galgame 运行时；不建视频 `project.json` |
+| galgame | `task/galgame/story-master.json`、`task/galgame/assets.json`、Ren'Py 引擎工程 `game/*.rpy`（`script.rpy`/`characters.rpy`/GUI 文件）、场景提示词/正文、`game/images/` | Ren'Py 原生工程与引擎运行；不建视频 `project.json` |
 | image_only | 图片分析 + 可选参考映射 | 不建视频 / Galgame 工程 |

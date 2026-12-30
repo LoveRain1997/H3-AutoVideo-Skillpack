@@ -15,7 +15,7 @@
 - 本包的用法（本包做法）：执行入口仍然只有 `runner/run_all.py` 一个。Tela 路线下 AI 不分析用户的工作流，改为选用包内的 Tela 模板
   （`templates/tela/`），其余流程（段计划、提示词、参考图权责、构建配置、状态机、续跑、合成）与 ComfyUI 路线完全相同。细节见
   `skills/python-script-generator/references/tela-engine.md`。
-- **Tela 侧有两条生图链路**：视频工程走 `runner/`（图片模板 `templates/tela/image/h3-image-t2i.json` / `h3-image-i2i.json`，节点类型 `TelaImage`），Galgame 走它自己的单文件启动器（`TelaImageClient`，`tela render` cli 通道，引擎由 `galgame.json` 的 `image_generation.engine` 决定）。`tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI —— 它不在 H3-Image 链路上。这两条链路是可用能力，不是默认路线：图片默认仍走 ComfyUI + Qwen2.1，只有用户明确要求同源或指定 Tela 出图时才用它们，口径以仓库根 `IMAGE_GEN.md 引擎` 为准。
+- **Tela 侧有两条生图链路**：视频工程走 `runner/`（图片模板 `templates/tela/image/h3-image-t2i.json` / `h3-image-i2i.json`，节点类型 `TelaImage`），Galgame 走 `tools/galgame_renpy.py` 的图片客户端（`TelaImageClient`，`tela render` cli 通道，引擎由 `task/galgame/assets.json` 的 `image_generation.engine` 决定）。`tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI —— 它不在 H3-Image 链路上。这两条链路是可用能力，不是默认路线：图片默认仍走 ComfyUI + Qwen2.1，只有用户明确要求同源或指定 Tela 出图时才用它们，口径以仓库根 `IMAGE_GEN.md 引擎` 为准。
 - **引擎锁定一次，不在运行中切换**（本包做法）：引擎在 P1 能力确认后写入 `project.json.engine`，这是唯一运行权威；启动器只传递该引擎，命令行 `--engine` 必须与它相同，否则 Runner fail-fast。若本机也装有 Tela，为已锁定的 ComfyUI 工程登记 `project.tela.json` 视图仅作结构对照/历史迁移观察，不会让启动器自动切引擎；缺二进制、缺权重或 OOM 都原样失败，不自动回退。要换引擎请新建项目并重做能力确认。
 - Tela 引擎本身不会自动下载模型；本包的 `tools/setup_tela.py` 只读列缺，用户确认后 `apply --confirmed` 才下载权重（见 §4、第 9 节）。
 

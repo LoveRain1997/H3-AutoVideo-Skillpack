@@ -55,7 +55,7 @@
 | `dance` / MV | 音乐分析、导演构思、编舞设计、分镜、参考权责 | `prompts/segNN.md` | `master-prompt.md`、合并提示词 |
 | `drama` | `task/drama/drama-plan.json`（含完整剧情、台词、表演与分镜） | `prompts/jobNN.md` | `episode-master.md`、固定镜头表 |
 | `motion_transfer` | `master/motion-sequence.json`、`master/transfer-plan.json`、`task/reference-map.json` | `prompts/segNN.md` | `transfer-master.md`、`reverse-engineering/*.md` |
-| `galgame` | `task/galgame/story-master.json`、场景剧本、视觉计划与 `galgame.json` | 场景/正文或视觉提示词 | 平行 `story-master.md` 投影 |
+| `galgame` | `task/galgame/story-master.json`、`task/galgame/assets.json`、Ren'Py 工程 `game/*.rpy`（`script.rpy` 等）、场景剧本、视觉计划与 `game/images/` | 场景/正文或视觉提示词 | 平行 `story-master.md` 投影；不再交付 `galgame.json`/launcher/HTML |
 
 - 只要提示词、编舞设计或反推证据的任务也遵守相同文件名与权威结构；进入执行路线时通过同一工程合同补齐构建配置，不改名、不迁移。
 - 独立交付物（用户明确要求的剧本/文学稿/分析报告）可以按需生成，但不是机器合同或校验依据。

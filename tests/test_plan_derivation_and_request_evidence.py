@@ -241,24 +241,31 @@ class PlanDerivationTests(unittest.TestCase):
                 "route_graph": {"nodes": [{"id": "ND01", "type": "dialogue", "scene": "SC01"},
                                           {"id": "ND02", "type": "choice", "scene": "SC01"}]},
             })
-            write_json(root / "galgame.json", {
-                "project": {"id": "g", "title": "g"}, "start_node": "ND01",
+            write_json(root / "task/galgame/assets.json", {
+                "schema_version": "galgame-assets/v1", "project": {"id": "g", "title": "g"},
                 "assets": [
-                    {"id": "A001", "kind": "background", "file": "assets/bg.png", "prompt": "x"},
-                    {"id": "A002", "kind": "character_anchor", "file": "assets/c_base.png",
-                     "prompt": "x", "owner_id": "CH01", "state_key": "calm"},
-                    {"id": "A003", "kind": "character", "file": "assets/c_smile.png",
+                    {"id": "A001", "kind": "background", "file": "game/images/bg_room.png", "prompt": "x"},
+                    {"id": "A002", "kind": "character_anchor", "file": "game/images/c_base.png",
+                     "prompt": "x", "owner_id": "CH01", "state_key": "calm", "is_canonical": True},
+                    {"id": "A003", "kind": "character", "file": "game/images/c_smile.png",
                      "prompt": "x", "owner_id": "CH01", "state_key": "smile",
-                     "canonical_asset_id": "A002", "variant_of": "A002"},
-                ],
-                "nodes": [
-                    {"id": "ND01", "type": "dialogue", "text": "a", "background": "A001", "next": "ND02",
-                     "characters": [{"id": "CH01", "sprite": "A002"}]},
-                    {"id": "ND02", "type": "choice", "text": "b", "background": "A001",
-                     "characters": [{"id": "CH01", "sprite": "A003"}],
-                     "choices": [{"id": "c1", "label": "笑", "target": "ND01"}]},
+                     "canonical_asset_id": "A002", "variant_of": "A002", "refs": ["A002"]},
                 ],
             })
+            (root / "game").mkdir(parents=True, exist_ok=True)
+            (root / "game/script.rpy").write_text(
+                'label ND01:\n'
+                '    scene bg room\n'
+                '    show c base\n'
+                '    "a"\n'
+                '    menu:\n'
+                '        "笑":\n'
+                '            jump ND02\n'
+                '\nlabel ND02:\n'
+                '    scene bg room\n'
+                '    show c smile\n'
+                '    "b"\n'
+                '    jump ND01\n', encoding="utf-8")
             doc, issues = gvp.derive_galgame_visual_plan(root)
             self.assertEqual(issues, [])
             rows = {r["node_id"]: r for r in doc["nodes"]}

@@ -457,12 +457,12 @@ H3 字段族按实际模式读取，不把 Ref2VA 六段式强行套到所有模
 
 五、提示词与运行项目
 只为实际存在的资产生成目标编写 prompts/sceneNN.md。
-galgame.json 由导演按可玩节点与可见资产 ID 编写（schemas/galgame-project.schema.json），节点资源引用其中声明的资产。
-Galgame 使用独立运行链，不创建视频 project.json，不调用视频 Runner。
+task/galgame/assets.json 由导演按资产 ID、母版/变体链与图片生成配置编写（schemas/galgame-assets.schema.json），Ren'Py 工程 game/*.rpy 承担可玩剧情与演出。
+Galgame 以 Ren'Py 为原生工程格式、运行引擎与交付标准（h3av galgame check/lint/run/build），不创建视频 project.json，不调用视频 Runner。
 
 六、检查
 story-master.json 完成后进行设计阶段检查。
-galgame.json 与资源提示词完成后进行提示词阶段检查。
+task/galgame/assets.json、game/*.rpy 与资源提示词完成后进行提示词阶段检查，并跑 h3av galgame check 与 h3av galgame lint。
 独立评审只给叙事、分支、角色和视觉一致性建议。
 ```
 

@@ -38,7 +38,7 @@ python tools/init_creative_project.py --root <项目根> \
 
 - 不写领域计划正文（Beat/Shot/Job/编舞/关卡），不改写领域导演的创作决策；**不在故事未成立时建 Core**，故事开发归 `story-developer`，不归总控。
 - 不引入数据库、向量库、Embedding、Reranker——Core 就是项目工作区里的 JSON/JSONL。
-- 不改 Runner `project.json` 执行合同与 Galgame `galgame.json` 运行时；只在 `execution_refs` 引用它们。
+- 不改 Runner `project.json` 执行合同与 Galgame 工程（Ren'Py 原生 `game/*.rpy` + `task/galgame/assets.json`）；只在 `execution_refs` 引用它们。
 - 不把既有单领域任务强行拖进 Core：舞蹈 PIPELINE-G、既有短剧/动作迁移/Galgame 直连路线原样可用；Core 路线是**新增的项目化管理选项**，两条路都合法。
 - 宿主环境问题（安装/模型/知识登记）走 `scripts/h3av.py`，不在本 Skill 重造 setup 命令。
 

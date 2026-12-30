@@ -42,4 +42,4 @@ h3-multimodal-prompt 写每段提示词 → 交 python-script-generator 绑定�
 - **Dance**：`gen_build_config.py derive_dance_segments()` 从 `task/storyboard.json`（Shot Timeline / start_state / end_state / 镜头摘要）与 `task/dance-composition.json`（visual_event / motions）派生 S01… 段计划；`action_previsualization` 若导演决定需要预演，只在 storyboard 段（或 composition 段）声明一次并自动带入；`cuts_manifest` 只提供存在文件的显式 `audio_file`，不猜音轨。
 - **Motion Transfer**：`derive_transfer_segments()` 从 `master/transfer-plan.json` 派生；段内可选 `action_previsualization` 同样自动带入。
 - **Drama**：`director_plan`（drama-plan）直接进入构建配置，不另建 segment-plan。
-- **Galgame**：不进入 H3 视频构建；`tools/galgame_visual_plan.py` 从 `task/galgame/story-master.json` + `galgame.json` 派生只读 `task/galgame/visual-plan.json`，记录节点可见背景/CG/角色状态、母版变体链与分支连续性，不新增独立创作母稿。
+- **Galgame**：不进入 H3 视频构建；`tools/galgame_visual_plan.py` 从 `task/galgame/story-master.json` + `task/galgame/assets.json` + Ren'Py 脚本 `game/script.rpy` 派生只读 `task/galgame/visual-plan.json`，记录 label 可见背景/CG/角色状态、母版变体链与分支连续性，不新增独立创作母稿。

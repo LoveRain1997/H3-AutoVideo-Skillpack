@@ -661,7 +661,7 @@
       ],
       "design": [
         "story_master",
-        "galgame_json"
+        "galgame_assets"
       ],
       "delivery": "prompts/scene*.md",
       "materials": {
@@ -711,8 +711,8 @@
           "required_when": "story_master 存在",
           "completion_rule": "entries 非空；路径相对项目根、无绝对路径与 .. 越界"
         },
-        "galgame_json": {
-          "path": "galgame.json",
+        "galgame_assets": {
+          "path": "task/galgame/assets.json",
           "type": "ai_authored",
           "owner": "main_window",
           "required_scopes": [
@@ -722,7 +722,22 @@
           "depends_on": [
             "story_master"
           ],
-          "schema": "schemas/galgame-project.schema.json"
+          "schema": "schemas/galgame-assets.schema.json",
+          "note": "资产台账 + 母版/变体链 + 图片生成配置；可玩剧情由 game/*.rpy 承担"
+        },
+        "renpy_script": {
+          "path": "game/script.rpy",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "required_scopes": [
+            "build",
+            "generate"
+          ],
+          "depends_on": [
+            "story_master",
+            "galgame_assets"
+          ],
+          "note": "Ren'Py 原生剧情脚本（默认工程 game/）。可配合 game/characters.rpy 与按资产自动注册的 game/images/*.png"
         },
         "prompts": {
           "path": "prompts/scene*.md",
@@ -741,11 +756,11 @@
           "field_family": "image_prompt"
         },
         "assets": {
-          "path": "assets/",
+          "path": "game/images/",
           "type": "runtime_output",
           "owner": "engine",
           "required_when": "交付范围 visual_complete",
-          "note": "text_playable 交付允许图片 PENDING/占位"
+          "note": "图片落 game/images/（Ren'Py 按文件名自动注册图像）；text_playable 交付允许图片 PENDING/占位"
         },
         "gate_status": {
           "path": "task/gate-status.json",
@@ -780,7 +795,7 @@
         "全部提示词合并.md"
       ],
       "director": "galgame-director",
-      "note": "design=story_master 指 task/galgame/story-master.json（角色/剧情/分支/场景权威，机器校验）。"
+      "note": "design=story_master+galgame_assets：task/galgame/story-master.json 是角色/剧情/分支/场景权威（机器校验），task/galgame/assets.json 是资产台账与生图配置；运行与交付由 Ren'Py 工程（game/script.rpy 等原生 .rpy + game/images）承担。"
     }
   },
   "plan_contracts": {

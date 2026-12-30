@@ -650,7 +650,7 @@
     "standalone_routes": {
       "galgame": {
         "skill": "galgame-director",
-        "purpose": "视觉小说按剧情母稿、节点与分支资产交付，使用独立运行时，不进入视频阶段回执。"
+        "purpose": "视觉小说以 Ren'Py 原生工程（game/*.rpy + game/images）为默认格式、运行引擎与最终交付标准，按剧情母稿、资产台账与分支交付，不进入视频阶段回执。"
       },
       "music": {
         "skill": "music-director",
@@ -1407,7 +1407,7 @@
           "G01": [
             "work",
             "作品的交互目标、分支结构与玩家选择后果是什么？",
-            "story-master / galgame"
+            "story-master / assets.json / game/*.rpy"
           ],
           "D01": [
             "scene",
@@ -1439,21 +1439,21 @@
           "E01": [
             "scene",
             "当前分支可见的人物、表情、场景和资产版本与图像描述一致吗？",
-            "visual_asset_plan / image_prompts"
+            "visual_asset_plan / assets.json / image_prompts"
           ]
         },
         "build": {
           "E02": [
             "scene",
-            "节点、选项、状态变化与可用资产如何对应？",
-            "story-master / galgame.json"
+            "Ren'Py 剧情脚本的节点、选项、状态变化与可用资产如何对应？",
+            "story-master / assets.json / game/*.rpy"
           ]
         },
         "final": {
           "E03": [
             "work",
-            "实际分支、结局、文字和音画是否可用？",
-            "galgame.json"
+            "实际分支、结局、文字和音画在 Ren'Py 工程里是否可用（lint 通过、可运行）？",
+            "game/*.rpy / assets.json / game/images"
           ]
         }
       },

@@ -85,7 +85,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 | 小说改编 + 音乐/歌词 | `drama`，段计划叠加 beats/字位 | drama-director 统一决定音乐落点与分镜，图片按交付范围执行 |
 | 只有图片，明确要角色短片 | `drama`（纯资产+短片） | drama-director 统筹短片故事、表演与分镜 |
 | 只要角色定妆照/场景设定图/道具图，不做视频 | `image_only` | `asset-art-director`：盘点 → 提示词 → 生成（用户同意）→ 三处登记 → `tools/asset_audit.py` |
-| **小说/故事文本 + 想要可点击推进、有选择分支和存档的视觉小说/互动阅读** | **`galgame`** | **galgame-director + galgame-runtime：原文事实账本 → 角色/场景设定 → 路线图 → 节点对话/分支 → 资产计划 → `galgame.json` + `galgame_launcher.py`；零依赖本地 UI，可选 ComfyUI 后台预生成。不写 project.json、不调 run_all.py** |
+| **小说/故事文本 + 想要可点击推进、有选择分支和存档的视觉小说/互动阅读** | **`galgame`** | **galgame-director + galgame-runtime：原文事实账本 → 角色/场景设定 → 路线图 → 对白/分支 → 资产计划 → `task/galgame/assets.json` + Ren'Py 原生 `game/*.rpy`（Ren'Py SDK 运行）；离线两阶段 ComfyUI/Tela 生图。不写 project.json、不调 run_all.py** |
 | **想要玩法型游戏（操作/关卡/数值/引擎运行），不是"读故事点选分支"** | **`game`** | **game-director 能力尚未就绪：如实告知并停下确认，禁止误入 galgame 路线（视觉小说 ≠ 玩法游戏）** |
 | **跨领域项目 / 项目化管理（同一项目多交付物，或用户明说"项目化/Creative OS/统一管理"）** | **`creative_os`** | **creative-orchestrator 总控：判定 primary + supporting domains → Core 初始化校验（`tools/init_creative_project.py`、`final_format.py`）→ 按其路由表进领域导演。不写 project.json（Core 用 `creative_project.json`），各领域内部流程仍走各自导演 Skill** |
 | 仅要图片或特效物料 | image_only | 资产导演按授权交付图片，不进入视频路线 |
@@ -122,7 +122,7 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 - dance 的歌词可有可无：无歌词不编造，无音乐不编造 BPM。
 - **motion_transfer 的反推先完整做完，再判断是否需要用户确认**：源视频动作/时间/不对称结尾理解错会全片错，所以先完成 N 份反推 + 联合分析；**只有存在会实质改变迁移结果的歧义（如身份、动作归属、结尾处理无法从素材判定）时，才向用户确认**，不做固定 150–300 字复述仪式。没有歧义时直接编译迁移提示词。
 - motion_transfer 的段长由自然镜头/动作边界与创作需要设计，**导演/反推层不设固定秒数上限**（1 秒、30 秒、60 秒或更长均可）；执行层按 P1 已锁定引擎自动派生：ComfyUI 单窗 15 秒，更长走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela single_pass 651 帧（约 27.1s），更长自动 `windowed_long_video`（工程防呆上限 600 秒）。AI 只写完整 Shot 正文，构建期按实际窗口编译提示词块（§12）。段内时钟从 00:00；**参考视频单条输入硬上限 10 秒（翻拍直传与动作迁移统一）**是输入约束，不是设计时长上限：需要视频参考/引导的每个 Job 先把源片切成工程内独立片段（≤10 秒、24 fps），再绑定 `video_ref`，不把整段原片全局注入、也不静默截断；参考视频注入按最终工程引擎和实际工作流：Tela 用 `ref_video_N` 原生槽；CF 走 `VHS_LoadVideo → ref_videos` 帧序列，默认工作流该节点 bypass，必须在派生副本启用并验证接线，未验证前不得宣称 guide 迁移可用；严格动作迁移在证据确认视频槽不可用时才降级为关键帧 + 文字重构。翻拍按目标可逐镜提示词重建，也可按镜头授权绑定切片作视频参考，不称为降级。
-- 判断结果必须显式落 `project.json.mode`（Runner 另有素材特征兜底推断，但不能代替 AI 判断）；**galgame 例外：用独立 `galgame.json`，不伪造 project.json**；**creative_os 例外：用共享 Core 的 `creative_project.json`，不伪造 project.json**。
+- 判断结果必须显式落 `project.json.mode`（Runner 另有素材特征兜底推断，但不能代替 AI 判断）；**galgame 例外：交付 Ren'Py 原生工程（`game/*.rpy` + `task/galgame/assets.json`），不伪造 project.json**；**creative_os 例外：用共享 Core 的 `creative_project.json`，不伪造 project.json**。
 - `creative_os` 与单领域 mode 不互斥：Core 项目里的每个领域任务仍按上表进入对应领域导演；`creative_os` 只接管项目层（合同/路由/审批/状态），不接管领域创作。
 - galgame 是「读故事 + 点选分支 + 存档」的体验，不是短剧换 UI：不出视频分镜、不执行 H3 视频工作流、不要求用户接触节点 ID；无小说原文不编造剧情，无 ComfyUI 工作流仍要能纯文本运行。
 - galgame 若用户要「先看 UI 效果」，用 `--mock-images` 生成可辨识占位图（标准库 PNG，不开 ComfyUI），菜单会标注模拟模式。

@@ -276,7 +276,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 adopted_motion_read_plan = reading_receipt.adopted_motion_sources(json.loads(data))
     if route == "galgame":
         story = root / "task/galgame/story-master.json"
-        extra = ["task/galgame/assets.json", "galgame.json"]
+        extra = ["task/galgame/assets.json", "game/script.rpy"]
         if story.is_file():
             rel = (load_json(story).get("source") or {}).get("canon_ledger")
             if rel:
@@ -1083,6 +1083,8 @@ def _run_registered_validators(root: Path, res: Result, route: str, scope: str,
         _check_series_completion(root, res, plan_doc, series)
     if "galgame.story-master-context" in ids:
         _check_galgame_story_master(root, res)
+    if "galgame.renpy-static-check" in ids:
+        _check_galgame_renpy_static(root, res, scope)
     for spec in _forbidden_files(route, scope, task_type):
         if (root / spec).exists():
             res.add("forbidden", "BLOCKED",
@@ -1126,6 +1128,25 @@ def _check_galgame_story_master(root: Path, res: Result) -> None:
         res.add("story_master_context", "BLOCKED",
                 "story-master.json is not galgame-story-master/v1",
                 "GALGAME_STORY_MASTER_MISSING", error=True)
+
+
+def _check_galgame_renpy_static(root: Path, res: Result, scope: str) -> None:
+    """Static read of the Ren'Py project (labels, jumps, images, voice, asset ledger)."""
+    try:
+        import galgame_renpy as gr
+        report = gr.static_check(root, filled=scope in ("build", "generate"))
+    except Exception as exc:  # noqa: BLE001 - surface as gate result, never crash the checker
+        res.add("galgame_renpy_static", "BLOCKED",
+                f"Ren'Py 工程静态检查无法执行：{exc}",
+                "GALGAME_RENPY_STATIC_FAILED", error=True)
+        return
+    for err in report.get("errors", []):
+        res.add("galgame_renpy_static", "BLOCKED", err, "GALGAME_RENPY_STATIC_FAILED", error=True)
+    if report.get("ok"):
+        res.add("galgame_renpy_static", "VALID",
+                f"labels={report['labels']} sprites_ok assets={report['assets']} voices={report['voices']}")
+    for warn in report.get("warnings", []):
+        res.add("galgame_renpy_static", "WARN", warn, "GALGAME_RENPY_STATIC_WARNING")
 
 
 def _check_prompt_audit(root: Path, res: Result, *, route: str, context_result=None) -> None:

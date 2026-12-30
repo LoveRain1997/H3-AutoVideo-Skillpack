@@ -23,7 +23,8 @@ def target_paths(root, route):
     patterns = ("scene*.md",) if route == "galgame" else ("seg*.md", "job*.md")
     paths = [p for pattern in patterns for p in (root / "prompts").glob(pattern) if p.is_file()]
     if route == "galgame":
-        paths += [p for p in (root / "task/galgame/story-master.json", root / "galgame.json") if p.is_file()]
+        paths += [p for p in (root / "task/galgame/story-master.json", root / "task/galgame/assets.json",
+                              root / "game/script.rpy") if p.is_file()]
     result = {}
     for path in sorted(set(paths)):
         if not path.resolve().is_relative_to(root):

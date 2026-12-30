@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 676,
+  "file_count": 682,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -52,8 +52,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 9812,
-      "sha256": "63b6138596cd13ad1236856024918d5d581a8883c0ea381c0bb21ff6006b920c"
+      "bytes": 9873,
+      "sha256": "3bec1524f1a23f8b634f30a67d2eefc9adcd4aff3cc31e17b2aec4f5ea1310e0"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -82,8 +82,8 @@
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 22877,
-      "sha256": "da202dcc641906ae003f73e9cef2a1de58bdf7534c6a3fd88a0e4d572a458f74"
+      "bytes": 18138,
+      "sha256": "604134064debf122ae8575e556b384a7bb7d0688622a958e8ed892eb0c5ba8c6"
     },
     {
       "path": "GEMINI.md",
@@ -92,8 +92,8 @@
     },
     {
       "path": "IMAGE_GEN.md",
-      "bytes": 37652,
-      "sha256": "828c892e04d0c055aa37581dd628d9c13aa919e51a898acf5758450d39694846"
+      "bytes": 37682,
+      "sha256": "eb93c5eb5804f278b2b6650d7de33031f86165bc4eb377e53add020b55bb0c7c"
     },
     {
       "path": "LICENSE",
@@ -117,13 +117,13 @@
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
-      "bytes": 5585,
-      "sha256": "731e6c21b28d845b3e76ac661749156866173f3a439d993980ea0d2b45f1e624"
+      "bytes": 5709,
+      "sha256": "9c45155fa67e7a88b42475c6e94ae59a4cae1569a28f5a0d53119f58a66eabc8"
     },
     {
       "path": "PROJECT_WORKSPACE.md",
-      "bytes": 6257,
-      "sha256": "3fe309484290adb7e058fcfa94db50eda009e9ac22fe9725135e2a98e33a93ec"
+      "bytes": 6348,
+      "sha256": "68f90b2632e79bd31055cfaa3c3c5d01710ebe7f7a1b8c6942f220c6d75b3ceb"
     },
     {
       "path": "README.md",
@@ -137,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 12289,
-      "sha256": "e0e847c2f2cd8e79cc405dada82a519127eb7082241c5f37862f3213b7228cbf"
+      "bytes": 13154,
+      "sha256": "c7234afa6cc60d1ebbb69a383011e37cb915a8930fdaa78744f5fc08764ac85e"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -147,8 +147,8 @@
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 50096,
-      "sha256": "d877ca1bccae29e043ab4e4dc2444ea747ad57c401c5fa6794a07aa33049fdf2"
+      "bytes": 50122,
+      "sha256": "2b76653a48dea2731d3dd649db0e034e0f1b8f6d2b6fe92f06da9f13d24eeae7"
     },
     {
       "path": "TERMINOLOGY.md",
@@ -162,8 +162,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 81466,
-      "sha256": "f0ad9b4933c7b37a1ec2d61e91604a1c0f6a014465e15604d161aa00e9757ea9"
+      "bytes": 81554,
+      "sha256": "b4dbd6d94c7579dc8298ccc74be272bc8cac8285a158a8b35f4162192b7346d3"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -172,8 +172,8 @@
     },
     {
       "path": "USER_PROMPT_TEMPLATES.md",
-      "bytes": 24246,
-      "sha256": "790dadf9996fec5a95352a1350e768dd25cc279df442ab0a4d06b9b192d6b517"
+      "bytes": 24443,
+      "sha256": "40c3acc7a2ed40810c8fcbb07803817af1d8c7da61bdd85ecd169e0a5123f69d"
     },
     {
       "path": "VERSION.json",
@@ -241,11 +241,6 @@
       "sha256": "e44d5684034133a8e6e49ed0ccf5a480147651988d9e61e34c06039af5fc1dd3"
     },
     {
-      "path": "config/galgame-defaults.json",
-      "bytes": 885,
-      "sha256": "c5dcdca14b6b0b37b41127f0b01578add0623e61aad58c8d5942ce164932fde3"
-    },
-    {
       "path": "config/project-defaults.json",
       "bytes": 3908,
       "sha256": "84d2ffd18fb57b51404d8b5d3704867fea309bbddb8695729216bb30e406529d"
@@ -282,8 +277,8 @@
     },
     {
       "path": "core/README.md",
-      "bytes": 4972,
-      "sha256": "1d9a155e7bd6fde7cebe3d870901e260ad8f033726ca3482a6523b69bf1e61d7"
+      "bytes": 5030,
+      "sha256": "31688cbe5281e38ea6a038df55086a5d11a910fb0f2460c91373f5addbc277bf"
     },
     {
       "path": "core/abstraction/README.md",
@@ -292,13 +287,13 @@
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 97422,
-      "sha256": "58eacb83a736d012efbbf74eff080cc2e4b143cf0bf0dea2c612d4f2c1c28bff"
+      "bytes": 97788,
+      "sha256": "c71ed998e517258d7600f37be80a8f96541be83c4226bff4669a23f70a1c6b8a"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
-      "bytes": 1635,
-      "sha256": "090859c938c3a86bc506974334125037811db6c76050ade5ef0493ec8e20e189"
+      "bytes": 1368,
+      "sha256": "f8ef80fb74eb487ebc59913f95f0bef134293f83adf4f90cd0024f4172557572"
     },
     {
       "path": "core/abstraction/examples/opening-hero-resolution.json",
@@ -342,13 +337,13 @@
     },
     {
       "path": "core/quality/deliverables.md",
-      "bytes": 3796,
-      "sha256": "3c80897ca3f01467ae4f599723a42ec9a69b47b5805aa86e6387336a7e1d6fa3"
+      "bytes": 3877,
+      "sha256": "710597754108a22125dddfd198386aab9bc3ec2c84aa1f1e464866eb00c1f060"
     },
     {
       "path": "core/quality/director-intent.md",
-      "bytes": 27814,
-      "sha256": "d1040a74f67550ee07dbac1c4b21901d71d3a4101be2108074553b4d1f38dda0"
+      "bytes": 27835,
+      "sha256": "bc426a2332eefa6847b93c237af9fd9bfcaed1d42ca74dbe4dbc1cad6e857cdc"
     },
     {
       "path": "core/quality/director-sovereignty.md",
@@ -412,8 +407,8 @@
     },
     {
       "path": "core/quality/reference-authority.md",
-      "bytes": 30150,
-      "sha256": "5eb24d892d92665c3bf12916d386f1c602896305589638b73fdc2f9302b4e29b"
+      "bytes": 30274,
+      "sha256": "bb260d68eb04170697ff905fc69f89545598ea51d8c74ce3cc5302cf823b080f"
     },
     {
       "path": "core/quality/review-prompt.md",
@@ -427,8 +422,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 135889,
-      "sha256": "6f8432bdf62fe4e358b2f722776a2c23d8442ff489fd3e129b2063cda3a39ef5"
+      "bytes": 136112,
+      "sha256": "4e35048c61377500a99fa44003edcc4234502a9e017455b6a71f961ebea31f06"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -437,13 +432,13 @@
     },
     {
       "path": "core/quality/route-units.json",
-      "bytes": 27194,
-      "sha256": "bd57877a21552eb0f939ebdd7723b35d46df3352a0905102ad52d16b40041edc"
+      "bytes": 28028,
+      "sha256": "7b34b613af9adc7bf60ed635c526c1bb96f35ad1483e6acc5afb1e9682e7a7c6"
     },
     {
       "path": "core/quality/route-validators.json",
-      "bytes": 11295,
-      "sha256": "828f73d558081d98550174e537fd820f953be0cffe8c024c01a0f34accb7409e"
+      "bytes": 12087,
+      "sha256": "cd53f970a918e75ae4f9c96d6d539dcd0131c81f7c7c07b757ff7811d08dc541"
     },
     {
       "path": "core/quality/still-preview-director.md",
@@ -497,8 +492,8 @@
     },
     {
       "path": "core/schemas/capability-request.schema.json",
-      "bytes": 4310,
-      "sha256": "f4657070a7fba940b7fd0a986ff9ec9f9df4dca9b9cc3bd3c0ab87f9d6020ef6"
+      "bytes": 4073,
+      "sha256": "7f91abdfca35a80e449b93bc8fd5d1fbc6f2c3cdd147ed57305457ad42a9cf28"
     },
     {
       "path": "core/schemas/capability-resolution.schema.json",
@@ -582,8 +577,8 @@
     },
     {
       "path": "dance-quality-system/build_review_request.py",
-      "bytes": 17556,
-      "sha256": "b8656d11f7fa92ef6aaa924e7bebd5bed2ce088fc32bde0cf793f8c56a627757"
+      "bytes": 17571,
+      "sha256": "ff368f9ee302ac265b4a6a0037e70d465233496435e892f81e25cf6e16c70871"
     },
     {
       "path": "dance-quality-system/catalogs/camera-catalog.md",
@@ -647,18 +642,18 @@
     },
     {
       "path": "dance-quality-system/review_io_contract.py",
-      "bytes": 8423,
-      "sha256": "d110be5548aaadd70abf7cafff6290bb0bd9cc33f5e0bebd0811d7522a375d26"
+      "bytes": 8466,
+      "sha256": "2f847cfb7faeeb27f3d7f45cd845cc605ce4f47c0fb574d797f43ccd77d2a58a"
     },
     {
       "path": "dance-quality-system/schemas/dance-composition.schema.json",
-      "bytes": 37269,
-      "sha256": "a43a429666530c242e7df79c1c64fce5d93d91b121275ff3f0b621a816bdaf1d"
+      "bytes": 37337,
+      "sha256": "97411e17692820342bab90aa6306053f836f6b1b8d8f9c7b93da9780ced648ce"
     },
     {
       "path": "dance-quality-system/schemas/storyboard.schema.json",
-      "bytes": 48357,
-      "sha256": "b2b91374a0bf46d34213b4e0d627b43b0beeab8803e30867c0694b356881e330"
+      "bytes": 48551,
+      "sha256": "78544efb1300c512650aaa573ba7dc8b5177d05c985094c61d280634968b74d6"
     },
     {
       "path": "dance-quality-system/selfcheck.py",
@@ -742,18 +737,23 @@
     },
     {
       "path": "examples/galgame/README.md",
-      "bytes": 2782,
-      "sha256": "494b10980661a49997662c9ff0aa413e08f971d4bf3cc42171560d95269fbcc1"
+      "bytes": 4385,
+      "sha256": "67ac86e8a9d7a8ce83297cbfcee2aecb1ecd36c63c165fb2d8208b582ed7ae26"
     },
     {
-      "path": "examples/galgame/galgame.json",
-      "bytes": 4903,
-      "sha256": "0b0471d30511ae9ffe716db524be2b0d62769796af47dbcea0c4bac6cdfa5582"
+      "path": "examples/galgame/game/script.rpy",
+      "bytes": 1280,
+      "sha256": "67d8354b807e1d1e3010782342ee0eb0a579d94336ff035de56e400a382f6f84"
     },
     {
       "path": "examples/galgame/renpy-import.md",
-      "bytes": 2488,
-      "sha256": "8c4523169874f37f370bfd3b7755098deffa93fdc70b896f8afe665af9b649a0"
+      "bytes": 3275,
+      "sha256": "2c44205c19c5042a837686e15f9e76896cc55de84751c6cefb598c4140924a09"
+    },
+    {
+      "path": "examples/galgame/task/galgame/assets.json",
+      "bytes": 2610,
+      "sha256": "9b5899f1aa47f95de829ff20e14ea00ad11988e49d500cca07c0fcc92e778b07"
     },
     {
       "path": "examples/galgame/workflows/image_map.example.json",
@@ -827,13 +827,8 @@
     },
     {
       "path": "galgame_assets.py",
-      "bytes": 13568,
-      "sha256": "0c364e41f80d2ad98a77c9dcec98efa79b9bc27b9d860050611614a572dcf0d1"
-    },
-    {
-      "path": "galgame_launcher.py",
-      "bytes": 101406,
-      "sha256": "397d7f57ec00c55d5773de771a79e46a6ff01d89d3fecce8694db6fbb25719dd"
+      "bytes": 14104,
+      "sha256": "30c322959a8b2152239b2655ed82ea7bd3244267074e09aa048dca9d2e876321"
     },
     {
       "path": "install_dsh_skill.bat",
@@ -907,8 +902,8 @@
     },
     {
       "path": "references/HOST_ADAPTERS.md",
-      "bytes": 6703,
-      "sha256": "ee9021b4296d547e9b739eff316bb431f8067692ffad02bc30260813155855bf"
+      "bytes": 6768,
+      "sha256": "36ab33d76de2fb67241b51fab6143216931e68badeefcf271ad1235c69e52234"
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
@@ -932,8 +927,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 31955,
-      "sha256": "0d5d3a6b37b43ce6b977a78e7f35e489ba9970c288e3b5e145aa25eff4c5f967"
+      "bytes": 32169,
+      "sha256": "f4874026fedd9f23c5022cb091f7447a17aa3cc8b2d2a78100a406afc5f844d7"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -952,8 +947,8 @@
     },
     {
       "path": "references/capability-abstraction/capability-audit.md",
-      "bytes": 6638,
-      "sha256": "0dd2700a05ac32572a127a25601a1a2c30a5e7184ccf1d8f016409f34fcb52f9"
+      "bytes": 6632,
+      "sha256": "35b8f736eb2fc2597eb054fef9e3121bbc151da679b3238c0ac23bdeee346c56"
     },
     {
       "path": "references/capability-abstraction/capability-taxonomy.md",
@@ -962,8 +957,8 @@
     },
     {
       "path": "references/capability-abstraction/director-interface.md",
-      "bytes": 4206,
-      "sha256": "d5cccd0dd857cf47ecaf9bda0b0a7d16257954b15438671cd2fced7ac5ece3bc"
+      "bytes": 4017,
+      "sha256": "6af88143e90fe69cb9898393fd8ec0d185cac2b0a2f369706d7a9fa812ddc6f7"
     },
     {
       "path": "references/capability-abstraction/execution-boundary.md",
@@ -1007,8 +1002,8 @@
     },
     {
       "path": "references/creator-interview-protocol.md",
-      "bytes": 27380,
-      "sha256": "ea6d699c4842f8c1387095d6a51e46c3fcd4462a3c9b5719b04a31188a04a7c3"
+      "bytes": 27477,
+      "sha256": "4e5ca2b463269c4a228ee0ec68cc5b0a25678ebe133d57ba39c20dd04a80b3cf"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -1377,8 +1372,8 @@
     },
     {
       "path": "schemas/creative-context-v2.schema.json",
-      "bytes": 43785,
-      "sha256": "a40806022149ab385605e17169a686e45b62dbae8ced7c5b9b8ced6e6c41b39f"
+      "bytes": 43903,
+      "sha256": "be5ace4f073ecf64f8bdf499d95ba83f13f3d2924bf6bf189d24beebfcf63d1d"
     },
     {
       "path": "schemas/creative-decisions.schema.json",
@@ -1402,8 +1397,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 125576,
-      "sha256": "ce2faca3f67f09c08aa29828b6f0c6682087c23b194ec113a0ce39d0d2c8da2e"
+      "bytes": 125728,
+      "sha256": "b65f04bf99a07c9e18228a0c277c57275e0bc1e5d854634e25a0ecb6bf84419d"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1416,19 +1411,19 @@
       "sha256": "153c72a517990d8e4abba9395cd0b44a887fdc66c208aea0e01f79ed4e9e13bb"
     },
     {
+      "path": "schemas/galgame-assets.schema.json",
+      "bytes": 4292,
+      "sha256": "d838a9cee160c6bac6b402e6749869ae137a3b3c21286824872bbe4b7f695517"
+    },
+    {
       "path": "schemas/galgame-image-workflow-map.schema.json",
       "bytes": 1300,
       "sha256": "9c97c761f9da43ebb22faf5beee0de8f1b81e48e60555ad2cb8b10d8f5db023c"
     },
     {
-      "path": "schemas/galgame-project.schema.json",
-      "bytes": 7327,
-      "sha256": "eb47065ec6ce4b5f2c004357183f80e94f0fc5e023a2e82531b21c1127804b7c"
-    },
-    {
       "path": "schemas/galgame-story-master-v1.schema.json",
-      "bytes": 10698,
-      "sha256": "6566064cd1d60090f8465c40a578820a6c1bc94d835e75702e5dbc5a44b33c45"
+      "bytes": 10737,
+      "sha256": "f86fc8b246f5c76c9d924f6a6c6a25c97ed1de0a64386a75fbb0e15b7a78d60d"
     },
     {
       "path": "schemas/gate-status-v3.schema.json",
@@ -1532,8 +1527,8 @@
     },
     {
       "path": "schemas/segment-plan.schema.json",
-      "bytes": 5504,
-      "sha256": "d784d34e713017b7975f661056ff1b32b573525d91c93c3b80b84b3f3424006f"
+      "bytes": 5537,
+      "sha256": "910cc3986b6df163499817bce0356a4ee73ba7754ac1db628d6c9d1c33a74bfc"
     },
     {
       "path": "schemas/shot-spec-v1.schema.json",
@@ -1557,8 +1552,8 @@
     },
     {
       "path": "schemas/transfer-plan-v1.schema.json",
-      "bytes": 13187,
-      "sha256": "588c6c8dbc352bf907e790a377a1d4d377069e699dc4bceb17e377d740ba97d5"
+      "bytes": 13329,
+      "sha256": "c87798ce79de5f558bdfe09d34b13b88def7cfcd6382e694c96ced49a3393f88"
     },
     {
       "path": "schemas/workflow-analysis.schema.json",
@@ -1627,13 +1622,13 @@
     },
     {
       "path": "skills/creative-orchestrator/SKILL.md",
-      "bytes": 2930,
-      "sha256": "8261191ffd26b83a9cabc2a75ecf9eec74a34ca2698c0c865e1d90773cf699c3"
+      "bytes": 2994,
+      "sha256": "a1533cbff9b217d440bc6f467d364892423cfaff608859d130ab29696b4c7505"
     },
     {
       "path": "skills/creative-orchestrator/references/core-lifecycle.md",
-      "bytes": 3718,
-      "sha256": "400f352f9d3f4c116ea9bb0aad7144abaa803f8b0b6d8882f68b17120779b9e8"
+      "bytes": 3761,
+      "sha256": "637aa6acf2322c00e5558036481d4a0425dc1b16d2437508e3cbf0eaac69dde1"
     },
     {
       "path": "skills/creative-orchestrator/references/domain-routing.md",
@@ -1657,13 +1652,13 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 26983,
-      "sha256": "18d8d6bca2c55db88ccbaa8ad2e100f651f3911e203e3a1716f3cc1ecc7e6972"
+      "bytes": 27019,
+      "sha256": "4296d319e0924fd7cbbc0919838c96fc148e8c0384f741970fdd9ab77e9fce73"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
-      "bytes": 19783,
-      "sha256": "dd87259d1415ea3626bedc54cf9d21a5caa99bd46aedd96c45031cc3602c2f07"
+      "bytes": 19786,
+      "sha256": "57084f50e70b1f9c74da0644f8d65a876d711f06cc2692ed01f883b02b7b8776"
     },
     {
       "path": "skills/dance-director/references/directing-and-continuity.md",
@@ -1682,13 +1677,13 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 36318,
-      "sha256": "6aee998e233710d4a6de8da3859503678bb1d88352535bb75a22400aff6c8b60"
+      "bytes": 36321,
+      "sha256": "ad0cb3718a7d274cd678bfe8bf04ba4d863c716d1ced3381fbdaf03dddf971a9"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
-      "bytes": 45729,
-      "sha256": "7d44f25631c9e5f629a61ede78f416b2c0c5b7ae72095680bd35096334a78a38"
+      "bytes": 45747,
+      "sha256": "30b4985b943f7d6f8cec18927bf1cefece9629306db9d82776c713790b76c773"
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
@@ -1747,13 +1742,13 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 7965,
-      "sha256": "37b2f48e7ea95ef35879a0fee86cdbd901f782e581d173cce79e2795139a782c"
+      "bytes": 9115,
+      "sha256": "e5cd8c5a24971f3835b3e7f1d59f13a849ad33d7c4cd37b5cd5b68f2c912f607"
     },
     {
       "path": "skills/galgame-director/references/asset-preparation.md",
-      "bytes": 5579,
-      "sha256": "9948431a037c37fdf77a851e60e84dccf06aaa2b1262bd8035e11f419fbd30b1"
+      "bytes": 6655,
+      "sha256": "55948560fbc8047d828f25297a804f042f03b04863ec3297cbb7244d6d52edc8"
     },
     {
       "path": "skills/galgame-director/references/canon-and-routes.md",
@@ -1762,13 +1757,13 @@
     },
     {
       "path": "skills/galgame-director/references/story-and-workflow.md",
-      "bytes": 7192,
-      "sha256": "8e6a67c46b00f49fc038eae9793b458a009902198b2c6902b83d4f1ed7f32816"
+      "bytes": 7960,
+      "sha256": "5d0270508182f6c450b3c1323e4a7c8beab6e624e22105275ded05b139f0cd32"
     },
     {
       "path": "skills/galgame-director/references/visual-assets-and-delivery.md",
-      "bytes": 11782,
-      "sha256": "60e710a8d1009f88396be00373c2d9d408b3d7f86a15e71ac37ede9f1f0e9be3"
+      "bytes": 12795,
+      "sha256": "6646f5c1a7fee791baaf746d2da48990ea541d300c660585c33e490f54f5e24e"
     },
     {
       "path": "skills/galgame-director/reviews/README.md",
@@ -1797,8 +1792,8 @@
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
-      "bytes": 7860,
-      "sha256": "82e1f7d87df4c9bbd097619b633592f375a8e5a1811fa1b638749b92bc302380"
+      "bytes": 6985,
+      "sha256": "0b53ba0f278626af1c5ad0148cfc0f4ff7228c5e4815d3f5e5bce5c71912e0e2"
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
@@ -1862,8 +1857,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 23139,
-      "sha256": "58d779b12d16561c23677ae196be704d87e2e3d4cc01b2c8f712f70b87847a82"
+      "bytes": 23173,
+      "sha256": "cc40201ade31dabe15ac199c290138d241798398708f99c6ef93bda669283d2e"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1872,8 +1867,8 @@
     },
     {
       "path": "skills/intent-router/references/routing-and-interaction.md",
-      "bytes": 22055,
-      "sha256": "798c3b66058d68c5cfde9956ed36ebf5794a4dde5a163cdff0465652f9f6f340"
+      "bytes": 22122,
+      "sha256": "b19107dc6d5a3a7c7938cbf5b035b7d3110332295d83470663bca18383d75d22"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -2057,8 +2052,8 @@
     },
     {
       "path": "skills/video-reverse/SKILL.md",
-      "bytes": 11186,
-      "sha256": "7bb3c3c230b5c3d2e4159e968c72820d91d02b121c2530f6057577c88964efbc"
+      "bytes": 11373,
+      "sha256": "3fe521b058209feae840a0ba05a2ca38f4be0b0f60702a9a3805e1d27ba70498"
     },
     {
       "path": "skills/video-reverse/references/motion-fidelity.md",
@@ -2072,8 +2067,8 @@
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
-      "bytes": 23878,
-      "sha256": "3520154f6a7666c99c635e481b57882b6e43f74aebadbaca71cbab7aa9eeb254"
+      "bytes": 24352,
+      "sha256": "af93c9c54a673671247e879d6eacf774efd12d7e0e5e4053e47a24ec37a03d3d"
     },
     {
       "path": "skills/video-reverse/reviews/README.md",
@@ -2097,8 +2092,8 @@
     },
     {
       "path": "skills/video-segment-planner/SKILL.md",
-      "bytes": 3769,
-      "sha256": "b8946b46d5cd7699255302d417f3f7a1733f00195249411eafad2abacb44a2c8"
+      "bytes": 3816,
+      "sha256": "59fe16a0ea061e758e3a06a929785ae18b530de075d4fbb1b909c960b4e747b2"
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
@@ -2107,8 +2102,8 @@
     },
     {
       "path": "templates/build.py",
-      "bytes": 266379,
-      "sha256": "99e208d0acbcddc5c094058b3c4bdd7e0d4a92eafdde5f0e2e2804f56a782774"
+      "bytes": 266368,
+      "sha256": "c0bfed9156e054ea486c1136f55091ca3c63abff7e110413690085821aab90c0"
     },
     {
       "path": "templates/dance-default-workflow/工作流-ui.json",
@@ -2131,9 +2126,44 @@
       "sha256": "6527dbf17b4e2b162eedb0a5ad6c7cf8e57bc5ed41566c47db622ff1480aa43b"
     },
     {
-      "path": "templates/galgame-ui/player.html",
-      "bytes": 53232,
-      "sha256": "442b378f491f56ca31d41d1379bbd065b1ed8570198dc707f2334caa90078bf7"
+      "path": "templates/galgame-renpy/README.md",
+      "bytes": 755,
+      "sha256": "5f1e198f86405b242f70d3272cbe8e15dd5191cece119f2f69476583223fbf7c"
+    },
+    {
+      "path": "templates/galgame-renpy/game/gui.rpy",
+      "bytes": 17586,
+      "sha256": "01407b2e61def153db800202f1403a57af9d7e69d498e4b617f05f445cf1b480"
+    },
+    {
+      "path": "templates/galgame-renpy/game/gui/bubble.png",
+      "bytes": 6886,
+      "sha256": "a1d09a38be1acf64e305e225614f994c6ca758a38908f2f8cd87ea5714947133"
+    },
+    {
+      "path": "templates/galgame-renpy/game/gui/thoughtbubble.png",
+      "bytes": 4215,
+      "sha256": "fd012edefef7819e06b1dbb380a125d34d35bc71e4f5952fcd59067f4d96869c"
+    },
+    {
+      "path": "templates/galgame-renpy/game/guisupport.rpy",
+      "bytes": 729,
+      "sha256": "2281c7cb3938f31f1f186393ead80342aade3ca1892fe83cfe7341c88788f79f"
+    },
+    {
+      "path": "templates/galgame-renpy/game/libs/libs.txt",
+      "bytes": 90,
+      "sha256": "e026eaee731736573716a9bd60f937b5b1e51f5a883be8673418e2f1cb0686fb"
+    },
+    {
+      "path": "templates/galgame-renpy/game/options.rpy",
+      "bytes": 6574,
+      "sha256": "215d90d2ffac33dda2ef90552325629ca1c99bb6b7ecdcef3abdb485e4cbd213"
+    },
+    {
+      "path": "templates/galgame-renpy/game/screens.rpy",
+      "bytes": 42537,
+      "sha256": "68eaa8cbc797b252dc1e01e21e1da5fc7a4c0498e5f635d5b35595aa356a9fbc"
     },
     {
       "path": "templates/knowledge-trace.template.json",
@@ -2222,8 +2252,8 @@
     },
     {
       "path": "tests/cases.json",
-      "bytes": 21604,
-      "sha256": "129f037c68e4ab8c9b9091d640df88f2ed52cfddb0d0d59bf112822048bcd4dd"
+      "bytes": 21634,
+      "sha256": "c0c0c893e3fa4358cfb253c30c24d76fc2118615c1f94975e6c14cde07d80452"
     },
     {
       "path": "tests/cases/consistency/README.md",
@@ -2242,8 +2272,8 @@
     },
     {
       "path": "tests/test_action_previsualization.py",
-      "bytes": 53012,
-      "sha256": "3fe9e176943b6876e1a9fc4390243b45c1cb83ecb0478e164d9df4ee69a38552"
+      "bytes": 53605,
+      "sha256": "94773043c51b438aa1282cb830319440a6c04ca2d411d1c4f4875b1d8e993b30"
     },
     {
       "path": "tests/test_asset_model_paths_contract.py",
@@ -2322,8 +2352,8 @@
     },
     {
       "path": "tests/test_compiler_and_audit_pipeline.py",
-      "bytes": 11607,
-      "sha256": "e07003c406093a3cf9e2eac5268dec6bc7d820becb5187541ca69707bff9dfa8"
+      "bytes": 11781,
+      "sha256": "42a163be858c746dbff507814db2040c613142f7275c60d49ace350f431684ca"
     },
     {
       "path": "tests/test_cross_route_consistency.py",
@@ -2427,18 +2457,18 @@
     },
     {
       "path": "tests/test_galgame_contract.py",
-      "bytes": 3118,
-      "sha256": "bee31b3fc7559162a667cc2c72c6765ce52a9e6d525e7c5b2f8b0789ebb79537"
+      "bytes": 4291,
+      "sha256": "40a9685246f04f3e5f3e6745f5497f7a7ffb2acd5d095fd47e54b7194044a8dc"
     },
     {
-      "path": "tests/test_galgame_ui_build.py",
-      "bytes": 15372,
-      "sha256": "635fa2fc6ca7d0c1644e7f4a9ee3a24e3fc9074d53414d8ff30afd145c5103e5"
+      "path": "tests/test_galgame_renpy.py",
+      "bytes": 6866,
+      "sha256": "c0badb394f21d0bf83a973ac331daab53657784074dd978bd4d7c835644a9c1a"
     },
     {
       "path": "tests/test_galgame_voice.py",
-      "bytes": 6294,
-      "sha256": "f32a3e1ea9d1ad670ea3d98fda78a9e584da448b8d1295f0db4fe63c9f84fb89"
+      "bytes": 5836,
+      "sha256": "5ef453aafec0d505231f4af4d5627eeceb7eac44063f0701c518053a25c6d765"
     },
     {
       "path": "tests/test_generation_compiler.py",
@@ -2457,8 +2487,8 @@
     },
     {
       "path": "tests/test_incremental_review_closure.py",
-      "bytes": 59692,
-      "sha256": "2b137462c56a1315338e5cab3b8456b1774cd22c65ddecb1dbd468c2cc785c46"
+      "bytes": 60182,
+      "sha256": "377405e99092dea2cc6096eb8488d9eb23ce0969b28a4c10a514f2931d797c7f"
     },
     {
       "path": "tests/test_job_audio_alignment.py",
@@ -2522,8 +2552,8 @@
     },
     {
       "path": "tests/test_plan_derivation_and_request_evidence.py",
-      "bytes": 22775,
-      "sha256": "05bb8e62399bf656a5b0a48517405aac34299b27a46baec0f03f1150ed271d3a"
+      "bytes": 22943,
+      "sha256": "de6118d18f2c535c0d19003661765937bd3eeae657ec3fb79a0a6064631da791"
     },
     {
       "path": "tests/test_portable_core.py",
@@ -2597,8 +2627,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 112570,
-      "sha256": "29c9238d7f219e322df975f4797681069ceadc314be66ec635db7316f53f9921"
+      "bytes": 112644,
+      "sha256": "6240e6e056ec8c4ff8830e284eacade66bb9f1fa15e3a5ef3bf734c95c68c68d"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2667,8 +2697,8 @@
     },
     {
       "path": "tools/artifact_compiler.py",
-      "bytes": 39130,
-      "sha256": "09f3d79d5e3a187d3e9fe2897a8d051096026402b29d33d45f4639f9a7206c45"
+      "bytes": 39661,
+      "sha256": "db512c1700e593212fb230bf33651bf27975703d35cccbbaba43a9a6bfd23f03"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2752,8 +2782,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 129152,
-      "sha256": "5b94942516d0155c2cda336e69dd6a60e3456cfd4d07bf63af6842ab2e88d1c4"
+      "bytes": 131790,
+      "sha256": "44dc661f6f5f6168a415edb12c8d2b4cc88d502b40424ecf0d86c687946ff4e0"
     },
     {
       "path": "tools/audio_workshop.py",
@@ -2787,8 +2817,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 80990,
-      "sha256": "f773fe7ea1b404cb66e4eacfc4bbf5d57f6c376d80b0c00b1f3476b860a0322f"
+      "bytes": 82122,
+      "sha256": "38954053c1c201b142ec1cf1d2d5bef987f27e6f0829623dd4b453fb5a63bcfa"
     },
     {
       "path": "tools/compat.py",
@@ -2807,13 +2837,13 @@
     },
     {
       "path": "tools/contract_service.py",
-      "bytes": 37069,
-      "sha256": "20989674ad88c03c11aae87054073428427a48013f7d0c1eb2f1e65247e40907"
+      "bytes": 39258,
+      "sha256": "db073dd14d5fe850e6bd18b75b240eb43fb260cf64d9249681b2dbfc41f55e13"
     },
     {
       "path": "tools/creative_context_resolver.py",
-      "bytes": 22596,
-      "sha256": "8608b3aeecd79f68eae259e9b7a6e75cdc0fc542ec8180f1ce078f22591d862d"
+      "bytes": 23297,
+      "sha256": "6539e210931f0ff49129959533c7aac7f167a138d13ddb8b56b4821f1161aa3c"
     },
     {
       "path": "tools/dance_jobs.py",
@@ -2867,8 +2897,8 @@
     },
     {
       "path": "tools/doc_drift.py",
-      "bytes": 17511,
-      "sha256": "7b92bc09258d614dda2493be77e9f946334ee945e0e44f79ef2b2ba58a831af3"
+      "bytes": 17488,
+      "sha256": "8c1841ea7288664d7ef6a4bfb0b0708b6a4f966f93b201f67657459f785dbefc"
     },
     {
       "path": "tools/drama_binding.py",
@@ -2991,19 +3021,19 @@
       "sha256": "d5e20cbd1a2fdf6f672ddd51a566ea1dba897f063532f11e6ab63dbf8c1b3a85"
     },
     {
-      "path": "tools/galgame_ui_build.py",
-      "bytes": 10952,
-      "sha256": "4ef217fe80e02f759e9dcea4fd4629c4f509ed5dc2e7a08c03d1904a6f2f2de5"
+      "path": "tools/galgame_renpy.py",
+      "bytes": 79475,
+      "sha256": "3867bcc986030f15cbd7fc916e4738854dbc14c49e36196960f485010f125956"
     },
     {
       "path": "tools/galgame_visual_plan.py",
-      "bytes": 7682,
-      "sha256": "95da7449fee32e07d806e40ad457f91a11d93e44013fdbf4d7c85fe218472dca"
+      "bytes": 8918,
+      "sha256": "4462a116979c313a8efd46633bd5fc80501a2789ec23fbd69afb08b21d2c38f1"
     },
     {
       "path": "tools/gate.py",
-      "bytes": 50094,
-      "sha256": "6dcd1904bf0c1f1d160510dc327f59b7e400318d3721e7894ad302bf6dfbf40c"
+      "bytes": 50408,
+      "sha256": "7d1831d75b50afabd7fbdecfdbbf3011dd8d6e21f480a6ddbeb39ae3c471cf9d"
     },
     {
       "path": "tools/gate_status.py",
@@ -3192,8 +3222,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 252739,
-      "sha256": "2892eb861af767f5d041b0ae1ab5bc43a1985a167caebac7324936b1fc74dd23"
+      "bytes": 253312,
+      "sha256": "95ac016be727483d9ee1255afce5ceec54557b1079d91be65e557a0f4eef92b2"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3217,8 +3247,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 65109,
-      "sha256": "6cc5eef6c4d571fd1f3d6fed5574ab77d72275a3cd01b93919703fd3d2a136df"
+      "bytes": 65177,
+      "sha256": "0af161ca62a699fff6d531024d6a52b5d539efaeddbede304fca3a9ffdca6c90"
     },
     {
       "path": "tools/review_receipt.py",
@@ -3232,8 +3262,8 @@
     },
     {
       "path": "tools/run_behavior_cases.py",
-      "bytes": 30982,
-      "sha256": "ba7a31fa145277e036dc71a4d6bad7256c7f8c30cead6d2254cde86d5d04d3aa"
+      "bytes": 31050,
+      "sha256": "ca5f5c22ce28e81631e9074bc4c140bf89732f6f0b9020f6fa628937ab6ae8b9"
     },
     {
       "path": "tools/run_dependencies.py",
@@ -3297,8 +3327,8 @@
     },
     {
       "path": "tools/storyboard_preview.py",
-      "bytes": 299735,
-      "sha256": "efa3b80e520254f506a89f18729f11f358d264eb9ed7040c43ad20e97a81a616"
+      "bytes": 299755,
+      "sha256": "f05b7892dcec0c7a4784b3bff2f335292e68ee7a93a121b26a886e874f4c872d"
     },
     {
       "path": "tools/subtitle_delivery.py",

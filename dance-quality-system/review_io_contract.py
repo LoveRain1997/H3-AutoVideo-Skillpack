@@ -66,6 +66,7 @@ ROUTE_INPUTS = {
         "story_master": "task/galgame/story-master.json",
         "canon": CANON_FROM_STORY_MASTER,            # 由 story-master 的 source.canon_ledger 定位，不硬编码
         "assets": "task/galgame/assets.json",
+        "renpy_script": "game/script.rpy",
     },
 }
 

@@ -226,7 +226,7 @@ def code_corpus(repo: Path = REPO) -> tuple[set[str], set[str]]:
                 exact, prefixes = exact | e, prefixes | p
             else:
                 exact |= {c for c in _CODE.findall(_text(path)) if not c.endswith("_")}
-    for name in ("runner/run_all.py", "galgame_launcher.py", "galgame_assets.py"):
+    for name in ("runner/run_all.py", "galgame_assets.py"):
         if (repo / name).is_file():
             e, p = _python_codes(repo / name)
             exact, prefixes = exact | e, prefixes | p

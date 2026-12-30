@@ -3985,7 +3985,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 break
         if write and ((stage == "design" and limit != "design") or (
                 route == "motion_transfer" and stage == "prompts" and scope in ("build", "generate"))) and (
-                not game or (project / "galgame.json").is_file()):
+                not game or (project / "game/script.rpy").is_file()):
             import artifact_compiler
             options = {"prepare_only": True} if route == "motion_transfer" and stage == "design" else {}
             t0 = time.perf_counter()
@@ -4120,8 +4120,15 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if route == "dance" and stage in ("generate", "final"):
         doc["commands"]["dance_seams"] = f'{command} film-review seam --route dance --project {qproject} --job all'
     if game:
+        galgame_outputs = ["task/galgame/assets.json", "task/galgame/story-master.json", "game/script.rpy"]
         doc["commands"].update(reading_plan=f"{command} reading plan --skill {skill}",
-                               read_source=f'{command} reading page --skill {skill} --path "<PATH>" --text --max-lines 60')
+                               read_source=f'{command} reading page --skill {skill} --path "<PATH>" --text --max-lines 60',
+                               galgame_check=f"{command} galgame check --project {qproject}",
+                               galgame_lint=f"{command} galgame lint --project {qproject}")
+        if stage in ("prompts", "build", "final"):
+            doc["commands"].update(galgame_run=f"{command} galgame run --project {qproject}",
+                                   galgame_build=f"{command} galgame build --project {qproject}",
+                                   galgame_web_build=f"{command} galgame web-build --project {qproject}")
     for page in doc.get("stage_context", {}).get("source_pages", []):
         if page.get("next_cursor"):
             page["continue_command"] = (doc["commands"]["read_source"].replace("<PATH>", page["path"])
@@ -4175,7 +4182,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             "review_evidence_dir": "task/reviews/prompt-review-calls/",
             "review_status": "NOT_RUN",
             "requires_markdown_report": False,
-            "review_inputs": (["story_master", "route_graph", "asset_plan", "prompts"] if route == "galgame"
+            "review_inputs": (["story_master", "assets", "renpy_script", "prompts"] if route == "galgame"
                               else ["transfer_plan", "motion_sequence", "handoffs", "prompts"] if route == "motion_transfer"
                               else ["director_plan", "storyboard", "performance_design",
                                     "choreography" if route == "dance" else "dialogue_performance",
@@ -4229,8 +4236,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
         "prompts": [cli.GATE_PROMPT_PATTERN[route]],
         "capability": ["task/capability-decisions.json"],
-        "build": ["galgame.json", "task/galgame/story-master.json"] if game else ["project.json", "task/capability-execution-receipt.json"],
-        "preflight": ["project.json"], "final": ["galgame.json", "task/galgame/story-master.json"] if game else ["task/reviews/receipt.json"],
+        "build": galgame_outputs if game else ["project.json", "task/capability-execution-receipt.json"],
+        "preflight": ["project.json"], "final": galgame_outputs if game else ["task/reviews/receipt.json"],
     }[stage]
     if route == "drama" and (project / "task/edit/edit-plan.json").is_file():
         doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"

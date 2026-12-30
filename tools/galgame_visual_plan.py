@@ -1,21 +1,28 @@
 # -*- coding: utf-8 -*-
-"""Derive a read-only visual state plan for Galgame from story-master + galgame.json.
+"""Derive a read-only visual state plan for Galgame from story-master + assets.json + game/script.rpy.
 
 Source authorities (never duplicated):
-- task/galgame/story-master.json : story/route/asset plan
-- galgame.json                   : playable nodes and visible asset ids
+- task/galgame/story-master.json : story/route/asset plan (design master)
+- task/galgame/assets.json       : asset registry, canonical/variant chain
+- game/script.rpy                : playable Ren'Py script (labels, scene/show, jump/menu)
 
 Output: task/galgame/visual-plan.json (derived projection, not a new master plan).
-It records per-node visible background/CG/character states, canonical variant chains and
+It records per-label visible background/CG/character states, canonical variant chains and
 branch continuity facts so Galgame visual state can be reviewed alongside Dance/Drama/Motion.
+The .rpy projection is a lightweight static read (Regex based); Ren'Py ``lint`` remains the
+syntax authority.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from runtime_paths import read_json, sha256_file
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from runtime_paths import read_json, sha256_file  # noqa: E402
+import galgame_renpy as gr  # noqa: E402
 
 SCHEMA = "galgame-visual-plan/v1"
 
@@ -30,21 +37,24 @@ def _sha(path: Path):
 
 def derive_galgame_visual_plan(root) -> tuple[dict, list[str]]:
     root = Path(root)
-    sm_path = root / "task/galgame/story-master.json"
-    gg_path = root / "galgame.json"
+    sm_path = root / gr.STORY_REL
+    ga_path = root / gr.ASSETS_REL
+    script_path = root / gr.SCRIPT_REL
     sm = _load(sm_path)
-    gg = _load(gg_path)
+    ga = _load(ga_path)
     issues = []
     if not isinstance(sm, dict) or sm.get("schema_version") != "galgame-story-master/v1":
         issues.append("task/galgame/story-master.json is missing or not galgame-story-master/v1")
         sm = sm if isinstance(sm, dict) else {}
-    if not isinstance(gg, dict):
-        issues.append("galgame.json is missing or unreadable")
-        gg = {}
     assets = {}
-    for a in gg.get("assets") or []:
-        if isinstance(a, dict) and a.get("id"):
-            assets[str(a["id"])] = a
+    if isinstance(ga, dict):
+        for a in ga.get("assets") or []:
+            if isinstance(a, dict) and a.get("id"):
+                assets[str(a["id"])] = a
+    else:
+        issues.append("task/galgame/assets.json is missing or unreadable")
+    if not script_path.is_file() or not script_path.read_text(encoding="utf-8", errors="replace").strip():
+        issues.append("game/script.rpy is missing or empty")
     asset_rows = []
     for aid, a in sorted(assets.items()):
         canon = str(a.get("canonical_asset_id") or a.get("variant_of") or aid)
@@ -65,58 +75,66 @@ def derive_galgame_visual_plan(root) -> tuple[dict, list[str]]:
             "variant_of": a.get("variant_of"), "canonical_chain": chain,
             "file": a.get("file"), "sha256": _sha(root / str(a.get("file") or "")),
         })
-    sm_scenes = {str(s.get("id")): s for s in (sm.get("scenes") or []) if isinstance(s, dict)}
+    name_to_aid = {}
+    for aid, a in assets.items():
+        name_to_aid.setdefault(gr.asset_image_name(a), aid)
+
+    proj = gr.rpy_projection(root) if script_path.is_file() else {"labels": {}, "order": []}
+    labels = proj["labels"]
+    order = list(proj["order"])
     sm_nodes = {}
     rg = sm.get("route_graph") if isinstance(sm.get("route_graph"), dict) else {}
     for n in rg.get("nodes") or []:
         if isinstance(n, dict) and n.get("id"):
-            sm_nodes[str(n["id"])] = n
-    nodes = [n for n in (gg.get("nodes") or []) if isinstance(n, dict)]
-    node_ids = {str(n.get("id")) for n in nodes}
-    incoming = {nid: [] for nid in node_ids}
-    for n in nodes:
-        nid = str(n.get("id"))
-        targets = []
-        if n.get("next"):
-            targets.append(str(n["next"]))
-        for ch in n.get("choices") or []:
-            if isinstance(ch, dict) and ch.get("target"):
-                targets.append(str(ch["target"]))
-        for t in targets:
-            if t in incoming:
-                incoming[t].append(nid)
-            else:
-                issues.append(f"node {nid} points to missing node {t}")
+            sm_nodes[str(n["id"]).lower()] = n
+    incoming = {name: [] for name in order}
+    for name in order:
+        info = labels[name]
+        for tgt in info["jumps"]:
+            if tgt in incoming and tgt != name:
+                incoming[tgt].append(name)
+            elif tgt not in labels and tgt != "start":
+                issues.append(f"label {name} points to missing label {tgt}")
     node_rows = []
-    for n in nodes:
-        nid = str(n.get("id"))
+    for name in order:
+        info = labels[name]
+        bg_img = info.get("background")
+        bg_aid = name_to_aid.get(bg_img) if bg_img else None
+        cg_aid = bg_aid if bg_aid and str(assets[bg_aid].get("kind")) == "cg" else None
+        if bg_img and bg_aid is None and bg_img not in proj.get("images_defined", set()) \
+                and bg_img not in proj.get("auto_images", set()):
+            issues.append(f"label {name} background image {bg_img!r} has no matching asset")
         chars = []
-        for c in n.get("characters") or []:
-            if not isinstance(c, dict):
-                continue
-            sid = str(c.get("sprite") or "")
-            a = assets.get(sid)
-            if sid and a is None:
-                issues.append(f"node {nid} character sprite {sid} is not declared in assets")
+        for sprite in info.get("sprites", []):
+            sid = name_to_aid.get(sprite)
+            a = assets.get(sid) if sid else None
+            if sid is None:
+                issues.append(f"label {name} sprite {sprite!r} has no matching asset")
             chars.append({
-                "character_id": c.get("id"), "sprite": sid,
-                "state_key": a.get("state_key") if a else None,
-                "canonical_asset_id": (a.get("canonical_asset_id") or a.get("variant_of") or sid) if a else None,
+                "character_id": (a or {}).get("owner_id"),
+                "sprite": sid or "",
+                "renpy_image": sprite,
+                "state_key": (a or {}).get("state_key"),
+                "canonical_asset_id": ((a or {}).get("canonical_asset_id") or (a or {}).get("variant_of") or sid) if sid else None,
                 "owned": bool(a is not None and a.get("kind") in ("character", "character_anchor")),
             })
-        bg = n.get("background")
-        cg = n.get("cg")
-        for field, val in (("background", bg), ("cg", cg)):
-            if val and str(val) not in assets:
-                issues.append(f"node {nid} {field} {val} is not declared in assets")
-        scene_ref = sm_nodes.get(nid, {}).get("scene")
+        sm_node = sm_nodes.get(name)
+        choice_targets = []
+        for m in info["menus"]:
+            for opt in m["options"]:
+                choice_targets.extend(opt.get("jumps", []))
+        if not choice_targets:
+            choice_targets = [t for t in info["jumps"] if t in labels]
         node_rows.append({
-            "node_id": nid, "type": n.get("type"), "route": n.get("route"),
-            "chapter": n.get("chapter"), "story_scene": scene_ref,
-            "background": bg, "cg": cg, "characters": chars,
-            "incoming": sorted(incoming.get(nid, [])),
-            "set_flags": sorted((n.get("set_flags") or {}).keys()) if isinstance(n.get("set_flags"), dict) else [],
-            "choice_targets": [str(c.get("target")) for c in (n.get("choices") or []) if isinstance(c, dict)],
+            "node_id": name,
+            "type": "choice" if info["menus"] else ("end" if info["returns"] and not info["jumps"] else "dialogue"),
+            "route": None, "chapter": None,
+            "story_scene": sm_node.get("scene") if isinstance(sm_node, dict) else None,
+            "background": bg_aid, "background_renpy_image": bg_img, "cg": cg_aid,
+            "characters": chars,
+            "incoming": sorted(set(incoming.get(name, []))),
+            "set_flags": sorted(info.get("flags", {}).keys()),
+            "choice_targets": sorted(set(choice_targets)),
         })
     by_id = {r["node_id"]: r for r in node_rows}
     continuity = []
@@ -125,8 +143,10 @@ def derive_galgame_visual_plan(root) -> tuple[dict, list[str]]:
             p = by_id.get(prev)
             if not p:
                 continue
-            prev_sprites = {c["character_id"]: c.get("sprite") for c in p["characters"] if c.get("character_id")}
-            cur_sprites = {c["character_id"]: c.get("sprite") for c in row["characters"] if c.get("character_id")}
+            prev_sprites = {(c.get("character_id") or c.get("renpy_image")): c.get("sprite")
+                            for c in p["characters"] if (c.get("character_id") or c.get("renpy_image"))}
+            cur_sprites = {(c.get("character_id") or c.get("renpy_image")): c.get("sprite")
+                           for c in row["characters"] if (c.get("character_id") or c.get("renpy_image"))}
             continuity.append({
                 "from": prev, "to": row["node_id"],
                 "same_background": p.get("background") == row.get("background"),
@@ -139,8 +159,9 @@ def derive_galgame_visual_plan(root) -> tuple[dict, list[str]]:
     doc = {
         "schema": SCHEMA,
         "generated_from": {
-            "story_master": {"file": "task/galgame/story-master.json", "sha256": _sha(sm_path)},
-            "galgame": {"file": "galgame.json", "sha256": _sha(gg_path)},
+            "story_master": {"file": gr.STORY_REL, "sha256": _sha(sm_path)},
+            "assets": {"file": gr.ASSETS_REL, "sha256": _sha(ga_path)},
+            "script": {"file": gr.SCRIPT_REL, "sha256": _sha(script_path)},
         },
         "assets": asset_rows,
         "nodes": node_rows,
@@ -150,7 +171,7 @@ def derive_galgame_visual_plan(root) -> tuple[dict, list[str]]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Derive Galgame visual state plan from story-master + galgame.json")
+    ap = argparse.ArgumentParser(description="Derive Galgame visual state plan from story-master + assets.json + game/script.rpy")
     ap.add_argument("project")
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--json", action="store_true")

@@ -1,0 +1,21 @@
+{
+  "_readme": "Galgame 资产台账模板（不是成品）：所有【模板占位】由 AI 按 skills/galgame-director/SKILL.md 从用户小说/剧本与 task/galgame/story-master.json 填充。本文件只管资产登记、母版/变体链与图片生成配置；可玩剧情与演出写在 Ren'Py 原生 game/*.rpy（见 game/script.rpy 模板）。图片默认落 game/images/<文件名>.png，Ren'Py 按文件名自动注册图像（下划线=空格）。两阶段视觉生产：01 角色/场景锚点图（is_canonical，需用户确认）→ 02 基于锚点的剧情变体（canonical_asset_id/variant_of 指向母版）。",
+  "schema_version": "galgame-assets/v1",
+  "project": {"id": "template-project", "title": "【模板占位：游戏标题】"},
+  "image_generation": {
+    "enabled": false,
+    "engine": "comfyui",
+    "workflow_api": "workflows/image.api.json",
+    "workflow_map": "workflows/image_map.json",
+    "batch_size": 4,
+    "seed": 0,
+    "timeout_s": 900,
+    "poll_s": 2
+  },
+  "assets": [
+    {"id": "char_anchor_placeholder", "kind": "character_anchor", "owner_id": "heroine", "is_canonical": true, "state_key": "base", "prompt": "【模板占位：角色母版提示词，固定脸/发型/服装/体型/画风；全身正面、中性表情，作为该角色所有立绘的唯一视觉锚点】", "file": "game/images/char_anchor_placeholder.png"},
+    {"id": "bg_anchor_placeholder", "kind": "scene_anchor", "owner_id": "scene_001", "is_canonical": true, "state_key": "base", "prompt": "【模板占位：场景母版提示词，固定空间结构/家具/门窗/材质/光源方向/画风；无人物，作为该场景所有背景的唯一视觉锚点】", "file": "game/images/bg_anchor_placeholder.png"},
+    {"id": "char_placeholder_calm", "kind": "character", "owner_id": "heroine", "canonical_asset_id": "char_anchor_placeholder", "variant_of": "char_anchor_placeholder", "state_key": "calm", "prompt": "【模板占位：表情立绘提示词；以角色母版为视觉锚点，只改表情/姿势，不改脸型发型服装；平静】", "file": "game/images/char_placeholder_calm.png", "refs": ["char_anchor_placeholder"]},
+    {"id": "bg_placeholder", "kind": "background", "owner_id": "scene_001", "canonical_asset_id": "bg_anchor_placeholder", "variant_of": "bg_anchor_placeholder", "state_key": "day", "prompt": "【模板占位：场景变体提示词；以场景母版为锚点，只改变剧情明确需要的状态（如昼夜/天气），空间结构不变；无人物】", "file": "game/images/bg_placeholder.png", "refs": ["bg_anchor_placeholder"]}
+  ]
+}

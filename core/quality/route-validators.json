@@ -182,6 +182,40 @@
       ]
     },
     {
+      "validator_id": "galgame.renpy-static-check",
+      "route": "galgame",
+      "implementation_key": "galgame.renpy_static_check",
+      "validator_version": "1.0.0",
+      "stages": [
+        "prompts",
+        "build",
+        "preflight"
+      ],
+      "delivery_scopes": [
+        "prompts",
+        "build",
+        "generate"
+      ],
+      "input_refs": [
+        "story_master",
+        "galgame_assets",
+        "renpy_script"
+      ],
+      "emits": [
+        "GALGAME_RENPY_STATIC_FAILED"
+      ],
+      "legacy_origins": [
+        {
+          "file": "tools/check_deliverables.py",
+          "locator": "_check_galgame_renpy_static"
+        }
+      ],
+      "disposition": "ROUTE_VALIDATOR",
+      "test_ids": [
+        "test_galgame_renpy_static_check"
+      ]
+    },
+    {
       "validator_id": "dance.forbidden-artifacts",
       "route": "dance",
       "implementation_key": "dance.forbidden_artifacts",

@@ -190,6 +190,8 @@ def _context_fields(root: Path, route: str, scope: str, facts: dict) -> dict:
         "canon": {"registration_required": shared or (root / "task/drama/canon").exists()},
         "drama_plan": {"review_refs": bool(isinstance(plan, dict) and plan.get("review_refs"))},
         "story_master": {"exists": (root / "task/galgame/story-master.json").is_file()},
+        "galgame_assets": {"exists": (root / "task/galgame/assets.json").is_file()},
+        "renpy_script": {"exists": (root / "game/script.rpy").is_file()},
         "delivery": {"scope": "visual_complete" if scope in ("build", "generate") else "text_playable"},
         "project": {"has_major_tradeoff": (root / "task/common/decisions.jsonl").is_file()},
         "participation": {},
@@ -521,6 +523,20 @@ def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
     root = Path(root)
     descriptor = describe_artifact(root, route, artifact_id, scope=scope)
     facts = project_facts(root, route)
+    if route == "galgame" and artifact_id == "renpy_script":
+        import galgame_renpy as gr
+        story = gr.load_story_master(root)
+        if isinstance(story, dict):
+            assets = gr.load_project(root) if (root / gr.ASSETS_REL).is_file() else None
+            content = gr.starter_script(root, story=story, assets=assets)
+            note = "按 story-master 路由图与场景 beats 生成的初始 game/script.rpy 骨架；对白、演出与分支由导演改写，改后跑 h3av galgame check/lint。"
+        else:
+            content = ('label start:\n    "TODO: 按 task/galgame/story-master.json 编写 Ren\'Py 剧情"\n    return\n')
+            note = "缺少 task/galgame/story-master.json，仅给出最小入口骨架。"
+        return {"artifact_id": artifact_id, "route": route, "path": descriptor["path"],
+                "format": "renpy", "template": None, "authority": descriptor["authority"],
+                "deterministic_facts_filled": [], "missing_facts": ["script_body"],
+                "content": content, "note": note}
     fmt = "markdown" if str(descriptor["path"] or "").endswith((".md", ".txt")) else "json"
     template = descriptor.get("template")
     hints = {}
@@ -646,6 +662,21 @@ def validate_artifact(root: Path, route: str, artifact_id: str, *,
                             "reason": (proc.stderr or "")[-400:],
                             "repair_class": "requires_dependency", "validator": "check_composition"}],
                         "full_gate": False}
+    if route == "galgame" and artifact_id in ("renpy_script", "galgame_assets"):
+        import galgame_renpy as gr
+        try:
+            if artifact_id == "galgame_assets":
+                proj = gr.load_project(root) if (root / gr.ASSETS_REL).is_file() else None
+                errs = gr.asset_kind_checks(proj) if proj is not None else []
+            else:
+                errs = gr.static_check(root, filled=False).get("errors", [])
+            for err in errs:
+                issues.append({"code": "GALGAME_RENPY_STATIC_FAILED", "path": rel, "reason": err,
+                               "repair_class": "requires_author", "validator": "galgame_renpy"})
+        except Exception as exc:  # noqa: BLE001
+            issues.append({"code": "E_STATIC_CHECK_FAILED", "path": rel,
+                           "reason": f"Ren'Py 工程静态检查无法执行：{exc}",
+                           "repair_class": "requires_author", "validator": "galgame_renpy"})
     if artifact_id == "prompts":
         if path is not None:
             return validate_prompt_file(root, route, target)

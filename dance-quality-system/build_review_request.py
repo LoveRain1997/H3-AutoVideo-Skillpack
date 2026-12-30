@@ -88,7 +88,7 @@ def attachments(project: Path, route: str) -> tuple[list[tuple[str, Path, bool, 
     if route == "drama":
         optional += ["task/common/canon.json"]
     if route == "galgame":
-        optional += ["galgame.json"]
+        optional += ["task/galgame/voice-map.json"]
     else:
         optional += ["task/capability-requests.json", "task/capability-decisions.json",
                      "task/capability-resolution.json", "task/model-plan.json",

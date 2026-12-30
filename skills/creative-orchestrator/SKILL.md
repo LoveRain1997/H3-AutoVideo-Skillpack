@@ -12,7 +12,7 @@ description: Route multi-domain work through existing shared Core facts and doma
 3. 用现有 init_creative_project 工具先 dry-run，避免覆盖已有 task 文件；接收上游提案中的用户事实、跨领域需求、待授权项与未决问题，写入共享用户合同、Canon、参考权责、资产登记和既有母稿；各保留唯一权威，不复制第二账本或新建 `creative-brief-v2`。
 4. 由各领域导演生成领域计划；总控只协调依赖、实际产物、审批范围与生命周期。DICI 负责功能能力解析，不接管艺术创作。各专业仍用自己的交付合同及 h3av 检查。
 5. 上游真实版本或哈希变化使相应下游 stale，先修复必要依赖再执行。用户许可、技术就绪和艺术评审分开；NOT_RUN 不得解释为 PASS。审核发现问题派回对应领域，避免无限评审。
-6. 仅以 execution_refs 关联视频 project.json 或 Galgame galgame.json；不修改其运行时合同，不增数据库、向量服务、GUI 或新流程控制层。宿主安装和环境处理走现有 h3av。
+6. 仅以 execution_refs 关联视频 project.json 或 Galgame 工程（task/galgame/assets.json 与 game/*.rpy）；不修改其运行时合同（Ren'Py 原生工程），不增数据库、向量服务、GUI 或新流程控制层。宿主安装和环境处理走现有 h3av。
 
 跨媒介交付时，标题、预告、简介、发布帖、口播和交付说明按[写作指引](../../references/writing-anti-ai-slop.md) §2 分开写。引用作品中能核实的内容，保留用户指定的语域、字数、剧透边界和署名。仅交用户要的版本。
 

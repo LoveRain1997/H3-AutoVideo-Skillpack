@@ -695,12 +695,12 @@ python scripts/h3av.py audio convert-voice --project P --input line.wav --refere
 python scripts/h3av.py audio sheet --project P --input song.wav --execute
 ```
 
-# Galgame 节点配音批处理：按 galgame.json 的 voice_file 与 task/galgame/voice-map.json 合成（默认只预览）
+# Galgame 台词配音批处理：按 Ren'Py 脚本（默认 game/script.rpy）的 voice 语句与 task/galgame/voice-map.json 合成（默认只预览，产物落脚本指定路径）
 python scripts/h3av.py audio galgame-voice --project P
 python scripts/h3av.py audio galgame-voice --project P --execute
 ```
 
-Galgame 配音的 `voice-map.json` 格式、`voice_file` 原生播放与候选产物保护规则见 [GALGAME_MODE 角色配音](GALGAME_MODE.md#角色配音voice_file-与官方批处理)。
+Galgame 配音的 `voice-map.json` 格式、`voice "..."` 原生播放、`--script/--node` 选择与候选产物保护规则见 [GALGAME_MODE 角色配音](GALGAME_MODE.md#角色配音voice-语句与官方批处理)。
 
 使用边界：修复、转写、分轨、换声、扒谱的结果都是候选，不自动覆盖已授权资产，也不自动进入终混；修复与换声后的文件须用实际 SHA256 重新登记。歌曲人声/鼓双轨默认仍走本地 demucs，六轨 RoFormer 仅在需要贝斯/吉他/钢琴等其他乐器轨时补充；Seed-VC 只换音色、保留歌词与旋律（`--route v1_svc` 用于歌唱或哼唱转音色），不生成新歌词。用户提供或 Suno/ACE 已生成的歌曲要改歌词时，本地没有逐字改词模型：先分离（或 demucs）出人声与伴奏，再用新歌词在 Suno 平台或 ACE `audio render` / `audio retake` 重新演唱生成，需要与原唱统一音色时最后用 Seed-VC `v1_svc` 换声。`--min-free-mb`、`--gpu-policy`、`--gpu-wait-seconds` 与其它音频任务一致，与视频 Runner 共用同一 GPU 租约。
 

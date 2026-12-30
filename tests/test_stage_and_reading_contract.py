@@ -1545,7 +1545,8 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         skills = [a["skill"] for a in doc["assignments"] + doc["planned"]]
         self.assertIn("galgame-director", skills)
         self.assertNotIn("h3-multimodal-prompt", skills)
-        self.assertIn("galgame.json", doc["prompt_draft"])
+        self.assertIn("game/script.rpy", doc["prompt_draft"])
+        self.assertIn("task/galgame/assets.json", doc["prompt_draft"])
         self.assertIn("静态 Galgame 画面提示词", doc["prompt_draft"])
         self.assertEqual(doc["technical_check"]["status"], "OK")
         self.assertFalse(doc["h3_prompt_ready"])

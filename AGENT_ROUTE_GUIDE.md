@@ -11,7 +11,7 @@
 | 舞蹈、歌曲 MV | dance-director。按目标音乐重组参考与原创舞句走 [fusion](core/quality/mv-directing.md#1a-先定谁的时间轴再做素材驱动的创意强化)，优先于泛称翻拍。按整曲事件和人物魅力联动编舞、摄影与剪辑，创作源是 `task/dance-composition.json`。有真实音乐时查 music-analysis 实测证据，按动作需要查 dance-choreography 与动作库。 |
 | 短剧视频 | drama-director。以原文事实、忠实度与节奏意图统筹改编、表演、机位和声音，维护 `task/drama/drama-plan.json`。已批准剧本按既定剧情拍摄。 |
 | 动作迁移 / 参考视频翻拍 | video-reverse。原动作/分镜/剪辑不改、只换人换景→动作迁移（§6B 固定模板）；要改动作、表情、分镜或剪辑→翻拍（`h3-multimodal-prompt` 逐镜创作规范）。两者都先完成全部源视频取证。 |
-| 互动叙事 | galgame-director。按 [Galgame](GALGAME_MODE.md) 输出 galgame.json 和 galgame_launcher.py，运行交 galgame-runtime。 |
+| 互动叙事 | galgame-director。按 [Galgame](GALGAME_MODE.md) 输出 `task/galgame/assets.json` 与 Ren'Py 原生工程 `game/*.rpy`（默认交付标准即 Ren'Py），运行交 galgame-runtime。 |
 | 独立音乐、作词、作曲、配乐或视频前置音乐 | music-director。独立音乐用 `reading plan --skill music-director`，无需建视频工程。配套音乐沿用作品节奏与用途，确认音乐版本后再绑定。 |
 | 短剧对白、音效、环境声 | 按[声音导演](skills/drama-director/references/audio-direction.md)和[操作入口](USAGE.md#短剧声音)沿用同一场景时钟，核对角色音色、音源、对白与母带。 |
 | 单独图片或预演 | 独立角色、场景、道具或状态设计查 asset-art-director，已有明确单图意图直接走 [执行入口](IMAGE_GEN.md)。仅授权分析时只交分析。 |

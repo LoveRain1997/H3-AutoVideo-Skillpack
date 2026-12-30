@@ -46,3 +46,16 @@ No artistic judgement was performed.
 
 因此导入稿先过 G11 只说明**结构合法**；补完设计字段、过独立评审之后才算能往下走。第三方示例仅用于本地验证，不转存进仓库。
 
+## 从导入稿到可玩 Ren'Py 工程
+
+导入得到的是设计母稿 `task/galgame/story-master.json`。Ren'Py 路线下回到原生工程：
+
+```bash
+python scripts/h3av.py galgame init    --project the_question   # 复制 GUI 模板 + 按 story-master 生成 characters.rpy 与初始 script.rpy
+# 在 assets.json 登记资产（图片落 game/images/，文件名即 Ren'Py 图像名），或先 mock-images 占位
+python scripts/h3av.py galgame check   --project the_question
+python scripts/h3av.py galgame lint    --project the_question   # Ren'Py SDK lint --error-code
+python scripts/h3av.py galgame run     --project the_question
+```
+
+导入器只搬结构；`game/*.rpy` 的演出、对白润色与分支后果仍由 galgame-director 改写，再由 `lint` 与交付门检查。

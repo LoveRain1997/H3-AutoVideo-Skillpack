@@ -214,7 +214,8 @@ def _validate_drama(root: Path) -> tuple[str, list[dict], list[Path]]:
 
 def _validate_galgame(root: Path) -> tuple[str, list[dict], list[Path]]:
     issues = []
-    inputs = [root / "task/galgame/story-master.json", root / "galgame.json"]
+    inputs = [root / "task/galgame/story-master.json", root / "task/galgame/assets.json",
+              root / "game/script.rpy"]
     for path in inputs:
         if not path.is_file():
             issues.append({"code": "E_ARTIFACT_MISSING",
@@ -223,16 +224,21 @@ def _validate_galgame(root: Path) -> tuple[str, list[dict], list[Path]]:
                            "repair_class": "requires_author", "validator": "artifact_compiler"})
     if issues:
         return "BLOCKED", issues, inputs
-    state, errs = _schema_state(root, "task/galgame/story-master.json",
-                                "schemas/galgame-story-master-v1.schema.json")
-    if state == "UNAVAILABLE":
-        return "NOT_RUN", [{"code": "E_SCHEMA_UNAVAILABLE", "path": "task/galgame/story-master.json",
-                            "reason": errs[0]["message"] if errs else "schema unavailable",
-                            "repair_class": "requires_dependency", "validator": "schema_check"}], inputs
-    if state == "INVALID":
-        issues = [{"code": "E_SCHEMA_INVALID", "path": "task/galgame/story-master.json",
-                   "location": {"json_path": e["path"]}, "reason": e["message"],
-                   "repair_class": "requires_author", "validator": "schema_check"} for e in errs]
+    for rel, schema in (("task/galgame/story-master.json", "schemas/galgame-story-master-v1.schema.json"),
+                        ("task/galgame/assets.json", "schemas/galgame-assets.schema.json")):
+        state, errs = _schema_state(root, rel, schema)
+        if state == "UNAVAILABLE":
+            return "NOT_RUN", [{"code": "E_SCHEMA_UNAVAILABLE", "path": rel,
+                                "reason": errs[0]["message"] if errs else "schema unavailable",
+                                "repair_class": "requires_dependency", "validator": "schema_check"}], inputs
+        if state == "INVALID":
+            issues.extend({"code": "E_SCHEMA_INVALID", "path": rel,
+                           "location": {"json_path": e["path"]}, "reason": e["message"],
+                           "repair_class": "requires_author", "validator": "schema_check"} for e in errs)
+    if not issues and not (root / "game/script.rpy").read_text(encoding="utf-8-sig", errors="replace").strip():
+        issues.append({"code": "E_ARTIFACT_EMPTY", "path": "game/script.rpy",
+                       "reason": "Ren'Py 剧情脚本为空", "repair_class": "requires_author",
+                       "validator": "artifact_compiler"})
     return ("BLOCKED" if issues else "READY"), issues, inputs
 
 
@@ -469,7 +475,8 @@ def _select_field(doc, selector, field):
             raise ValueError("one selector required")
         key, ident = next(iter(selector.items()))
         collection = {"shot_id": "shots", "segment_id": "segments", "motion_id": "motions",
-                      "scene_id": "scenes", "line_id": "dialogue_lines", "node_id": "nodes"}.get(key)
+                      "scene_id": "scenes", "line_id": "dialogue_lines", "node_id": "nodes",
+                      "asset_id": "assets"}.get(key)
         if not collection or not isinstance(ident, str) or not ident:
             raise ValueError("unknown or empty selector")
         def matches(node):

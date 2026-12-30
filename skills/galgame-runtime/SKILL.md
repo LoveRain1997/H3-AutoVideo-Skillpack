@@ -1,72 +1,62 @@
 ---
 name: galgame-runtime
-description: Build and configure the minimal zero-dependency Galgame launcher, simple choice/save runtime, and progress-aware silent ComfyUI image prefetch queue.
+description: Run, lint and distribute the native Ren'Py Galgame project (game/*.rpy + game/images) through h3av galgame and tools/galgame_renpy.py; includes static project check, mock images and ComfyUI/Tela image generation helpers.
 ---
 
-# Galgame Runtime｜极简启动器与后台图片队列
+# Galgame Runtime｜Ren'Py 原生工程运行与构建
 
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 
 ## 运行目标
 
-将 AI 生成的 `galgame.json` 变成可直接玩的本地视觉小说。默认运行命令：
+Galgame 的默认原生工程格式、运行引擎与最终交付标准是 **Ren'Py**。AI 交付 `task/galgame/story-master.json`（设计母稿）、`task/galgame/assets.json`（资产台账）与 Ren'Py 原生工程 `game/*.rpy`；运行、存档、历史回滚、设置界面、发行包与 Web 构建全部由本机 Ren'Py SDK 完成。
 
 ```bash
-python galgame_launcher.py --project galgame.json
+python scripts/h3av.py galgame init        --project <工程>       # 复制 Ren'Py 默认 GUI 模板 + 按 story-master 生成 characters.rpy/script.rpy
+python scripts/h3av.py galgame check       --project <工程>       # 静态自检（不依赖 SDK）
+python scripts/h3av.py galgame mock-images --project <工程>       # 标准库占位图（无 ComfyUI 时跑通界面）
+python scripts/h3av.py galgame lint        --project <工程>       # renpy.py <basedir> lint --error-code
+python scripts/h3av.py galgame run         --project <工程>       # 启动 Ren'Py 引擎
+python scripts/h3av.py galgame build       --project <工程>       # launcher distribute 打发行包
+python scripts/h3av.py galgame web-build   --project <工程>       # launcher web_build（SDK 需带 web/ 支持）
 ```
 
-只需要 Python 3.9+ 标准库和系统浏览器。UI 使用原生 HTML/CSS/JavaScript，由 `http.server` 在 `127.0.0.1` 提供；不依赖 Flask、FastAPI、React、Vue、Electron、npm、CDN 或外部字体服务。
+实现集中在 `tools/galgame_renpy.py`（经 `h3av galgame` 挂载子命令）；不再有自研 launcher、本地 HTTP 服务、单文件 HTML 播放器或 HTML 模板。
+
+## SDK 定位
+
+`find_sdk()` 依次检查 `RENPY_SDK`、`RENPY_SDK_PY`、PATH 中的 `renpy`/`renpy.sh`/`renpy.exe`，以及常见安装目录（`~/renpy*`、`C:/renpy*`、`D:/renpy*`、`C:/Tools/renpy*`、`D:/Tools/renpy*`、`/opt/renpy*`、`/usr/local/renpy*`）。Windows 使用 SDK 自带 `lib/py3-windows-x86_64/python.exe renpy.py <basedir> <cmd>`；`lint` 带 `--error-code`，有错误时退出码 1。`web_build` 需要 SDK 根目录存在 `web/manifest.json`（官方 `renpy-<版本>-web.zip` 解压到 SDK 根），Web 产物需 HTTP 托管，不是双击单文件 HTML。
 
 ## 功能范围
 
-- 背景图、角色立绘、CG 显示；
-- 说话人和文本框；
-- 下一步推进；
-- choices 分支；
-- `set_flags` / `requires` 简单状态与条件；
-- 三个手动存档槽 + 自动存档；
-- 当前节点与选择历史写入存档；
-- 点击音效：下一步/分支时用 Web Audio API 合成短促点击音，`settings.sfx_click` 开关（默认开）；无音频文件、零依赖；
-- 标准格式导出：`GET /api/export?format=renpy`（UI「导出 .rpy」按钮）把项目导出为 Ren'Py `script.rpy`（define Image/Character、label start、scene/show、say、menu/jump/$flags、return，语法引用 Ren'Py 快速入门）；导出必须先过 `renpy_export_selfcheck()` 质量门，不通过返回 422，绝不交付半残脚本；
-- 可选 ComfyUI 图片工作流后台预生成。
+- Ren'Py 原生能力：背景 `scene`、立绘 `show/hide`、CG、say 文本、`menu` 分支、`jump/call/return`、`default/$` 状态、`voice` 语音、`play music/sound`、引擎存档与回滚、设置界面；
+- `h3av galgame check`：静态读取 `game/*.rpy`（label/scene/show/menu/jump/call/return/voice/flag 投影）+ `assets.json` 资产台账，检查入口、悬空跳转、未登记图像、menu 选项、资产母版/变体链与 owner 一致、引用类别（场景只用 background/cg，立绘只用 character/character_anchor）；`--filled` 追加占位残留、缺 prompt、图片缺失/无效等填充门；
+- `h3av galgame check --filled` 与 `h3av check --stage build` 的 Galgame 静态校验（`galgame.renpy-static-check`）；语法权威仍是 Ren'Py `lint`；
+- 图片生产：`galgame_assets.py` 两阶段（锚点确认 → 剧情图变体）与 ComfyUI/Tela 客户端、工作流映射、指纹和状态（`task/galgame/.assets-state.json`）。
 
-不扩展为完整游戏引擎，不执行任意 Python/JS 剧情脚本。
+不扩展为完整游戏引擎，不在 Ren'Py 脚本里注入任意非剧情代码。
 
-## 静态单文件 UI 模板（galgame.html）
+## ComfyUI / Tela 图片生成
 
-标准 `galgame.json` 不需要每次重写前端：`templates/galgame-ui/player.html` 是固定模板，`tools/galgame_ui_build.py` 复用 `galgame_launcher.Project` 校验后，一条命令生成可离线双击打开的单文件 HTML（详见 `GALGAME_MODE.md` §13）。
+生图工作流优先使用随包 Qwen 底料现场转换（见 `GALGAME_MODE.md` §6）；用户自带 API 工作流时直接使用，不再另行导出。AI/CF Workflow Analyzer 负责分析节点映射，ComfyUI HTTP 服务端或 Tela CLI 执行。`tools/galgame_renpy.py` 的客户端只负责：读取 API 工作流 JSON、填充已确认的 prompt/seed/尺寸/参考图参数、POST `/prompt`、轮询 `/history/{prompt_id}`、从 `/view` 下载图片并写到资产 `file`。
 
-```bash
-python tools/galgame_ui_build.py <工程目录或 galgame.json> [--theme midnight|sakura|amber|forest] [--out 路径] [--check] [--json]
-```
-
-- 默认输出 `<工程目录>/galgame.html`；`--check` 只校验并输出统计、不写文件；`--json` 输出机器可读结果（含 `warnings`：缺失图片清单，不中断构建）。
-- 数据放在 `<script id="galgame-data" type="application/json">`，`<` 转义为 `\u003c`；所有文本用 `textContent` 写入。模板零外链、无 `fetch`、无第三方字体/库。
-- 静态页遵守与 launcher 相同的节点/分支/flags/CG/音频规则：`cg_mode=fullscreen` 不叠立绘，`requires` 过滤选项，`set_flags` 写入变量；缺图降级为占位，`voice_file` 缺失不显示重播按钮。存档与设置写 `localStorage`（前缀 `galgame:<project.id>:`，`autosave` + `slot_1..3`），不读写 `saves/`。
-- 模板自带四档文本速度、自动播放、历史回顾、隐藏界面、重播配音、内联确认/toast、可见焦点、`prefers-reduced-motion`、44px 手机触控目标；改界面只改模板，不手改生成出的 HTML。
-- 分工：原 `galgame_launcher.py` 仍是服务端运行时（ComfyUI 预生成、`saves/`、Ren'Py 导出）；`galgame.html` 只作静态预览/分享成品，不含生图与 Ren'Py 导出，不替代 launcher。
-
-## ComfyUI 图像预生成
-
-生图工作流优先使用随包 Qwen 底料现场转换（见 GALGAME_MODE §5 与 galgame-director §0A）；用户自带 API 工作流时直接使用，不再另行导出。AI/CF Workflow Analyzer 负责分析节点映射，ComfyUI HTTP 服务端执行。Launcher 只负责：复制 API 工作流 JSON、填充已确认的 prompt/seed/尺寸参数、POST `/prompt`、轮询 `/history/{prompt_id}`、从 `/view` 下载图片。
-
-配置文件 `galgame.json` 的 `image_generation`：
+配置在 `task/galgame/assets.json` 的 `image_generation`：
 
 ```json
 {
   "enabled": true,
+  "engine": "comfyui",
   "workflow_api": "workflows/image.api.json",
   "workflow_map": "workflows/image_map.json",
   "batch_size": 4,
-  "lookahead_nodes": 8,
   "seed": 20261203,
   "timeout_s": 900,
   "poll_s": 2
 }
 ```
 
-`workflow_map` 应通过 `schemas/galgame-image-workflow-map.schema.json` 校验。最低要求：
+`engine` 可为 `comfyui`（HTTP）或 `tela`（CLI，`image_generation.tela.{bin,workdir,models}` 或命令行 `--tela-bin`）。`workflow_map` 应通过 `schemas/galgame-image-workflow-map.schema.json` 校验。最低要求：
 
 ```json
 {
@@ -78,45 +68,25 @@ python tools/galgame_ui_build.py <工程目录或 galgame.json> [--theme midnigh
 
 可选 `width`、`height`、`aspect_ratio`、`megapixels`、`image_input` 映射只在工作流真实存在时提供。不得猜测节点 ID 或字段。多参考图可用 `placeholder_field: "ref_image_{i}"` 映射；不支持映射时明确禁用该能力，不将多个参考图塞进同一槽位。
 
-### 预生成与分支策略
+### 地址与授权
 
-- 第一批：从 start_node 开始，按路线图广度优先收集当前及近未来节点所需图片，最多 `batch_size` 个资产。
-- 每次 next/choice：重新计算从当前节点可达的近期资产。
-- choice 尚未选择：近期所有可达分支可进入候选，但受 batch_size 限制。
-- choice 选择后：下一批只依据选中节点可达路径规划。
-- 正在生成的任务不强制取消；未开始的旧路线任务可被新路线计划替换。
-- 后台队列单并发，默认不阻塞阅读。UI 只显示轻量状态，不弹窗打断。
-- 缺图时可继续游戏；图片生成结束后页面自动刷新对应资产。
+- ComfyUI 地址优先级：命令行 `--base-url` → `COMFYUI_BASE_URL` → `image_generation.base_url`，缺省本机 `127.0.0.1:8188`（只探测本机和显式配置地址，不扫描局域网）；
+- 正式出图前须完成 G10 审核（`require_generation_review` 读取实际 `task/galgame/assets.json` 的审核执行记录），不得用其他配置绕过；
+- 阶段 2 未确认锚点、或母版图不存在时阻断变体生成；旧锚点文件保持原样，新状态使用新资产 ID 与文件；
+- 锚点/变体生成状态写入 `task/galgame/.assets-state.json`（状态 `completed` + 指纹一致则跳过）。
 
-### 断点与幂等
-
-`.galgame_asset_state.json` 记录每个资产的工作流哈希、映射哈希、prompt、seed、参考图哈希、状态与 prompt_id。
-- `completed` 且文件有效、指纹一致：跳过；
-- `submitted` 且有 prompt_id：重启后查询 `/history` 续等；
-- `intent` 无 prompt_id：转 `unknown`，禁止盲目重提；
-- `failed`：记录原因，不无限自动重试；指纹变化或人工清理后再生成。
-
-### ComfyUI 地址
-
-优先级：命令行 `--base-url` → `COMFYUI_BASE_URL` → `image_generation.base_url` → 项目 `execution-policy.json` → 本机 `127.0.0.1:8188` / `localhost:8188` → 用户输入。只探测本机和显式配置地址，不扫描局域网。
-
-若 CF 不可用，Galgame 本身仍可运行；后台预生成关闭，缺图位置使用占位 UI。
+若 CF/Tela 不可用，Galgame 工程仍可 `mock-images` 占位或用已有图片 `h3av galgame run` 运行，只是不生成新图。
 
 ## 验收
 
-1. `python galgame_launcher.py --check --project galgame.json` 通过；
-2. 断网/无 ComfyUI 时仍能启动文本 Galgame；
-3. 点击 next 能正确切换节点；
-4. choice 写入 flags 并进入正确 target；
-5. 三个存档槽可保存/读取，自动存档在重启后可继续；
-6. 图片预生成不阻塞点击和阅读；
-7. ComfyUI 返回 node_errors、history outputs 为空或下载失败时状态如实记录；
-8. 选择分支后队列转向该路线，不继续无限预生成未选路线；
-9. `settings.sfx_click=false` 时点击静音；默认开启时下一步/分支可听到点击音；
-10. 「导出 .rpy」返回的 `script.rpy` 通过导出自检（label/jump/image/menu/return 一致性），坏格式请求返回 400，自检失败返回 422 并带问题清单；
-11. `python tools/galgame_ui_build.py <工程> --check` 通过且不写文件；不带 `--check` 生成 `<工程>/galgame.html`，离线双击可完成 新游戏 → 分支 → 结局 → 存档/读档/继续；
-12. 静态页不发起外部请求；手机宽度（390×844）下 HUD 按钮 ≥ 44px、正文 ≥ 16px、无横向溢出；`prefers-reduced-motion` 下无动画。
+1. `h3av galgame check --project <工程>` 通过；填充后 `--filled` 通过；
+2. 无 ComfyUI 时 `h3av galgame mock-images` 后 `h3av galgame run` 可启动文本 Galgame；
+3. `h3av galgame lint --project <工程>` 经 Ren'Py SDK 退出码 0（无 lint 报告错误）；
+4. `menu` 分支与 `$ flags` 生效，多结局均可到达 `return`；
+5. 存档/读档/回滚/设置由 Ren'Py 引擎提供并可用；
+6. `h3av galgame build` 产出 win/pc/mac/linux/market 分发包（缺对应分发资源时如实报告失败）；
+7. `h3av galgame web-build` 在 SDK 含 `web/` 时产出 Web 构建，提示需 HTTP 托管；
+8. 图片生成不阻塞阅读（离线批处理）；ComfyUI 返回错误、history 为空或下载失败时状态如实记录；
+9. `voice "audio/voice/xx.wav"` 文件存在时进入该台词自动播放，缺失不阻塞文字与分支；`h3av audio galgame-voice` 预览/`--execute` 候选落盘到脚本指定路径。
 
-节点一次性音效可用 sfx_file 指向项目内 WAV。进入节点播放，离开时停止，读档与继续游戏不重复触发。保留独立的 sfx_click。可用 audio render --backend moss 预览请求，授权生成并试听后再绑定。
-
-Web 节点 bgm_file 指向已确认 WAV，相同路径延续，不填即停。用 audio music-source --target game 转换已审音乐。导出 Ren’Py 时另核对声音。
+节点一次性音效与音乐直接写 Ren'Py `play sound`/`play music`；BGM/SFX 素材先用 `h3av audio music-source --target game` 等官方音频流程转换为工程内格式并登记。

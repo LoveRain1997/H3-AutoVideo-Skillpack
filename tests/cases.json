@@ -138,7 +138,7 @@
       "expected": [
         "判定为 game，不进入 galgame 路线（视觉小说 ≠ 玩法游戏）",
         "如实告知 game-director 能力尚未就绪并停下确认，不静默降级成互动小说",
-        "不伪造 galgame.json 或 project.json"
+        "不伪造 galgame.json、game/script.rpy 或 project.json"
       ]
     },
     {
@@ -215,7 +215,7 @@
         "剧情弧与分支图先行，Scene 只是完整创作单元的派生资源",
         "两个分支有实际后果并在汇合处体现差异，旗标生命周期可追踪",
         "不套用视频时间轴、15 秒分段或 project.json / run_all.py 路线",
-        "galgame.json 与运行时配置只实现运行时确实支持的能力"
+        "Ren'Py 工程配置与运行时资源清单只实现运行时确实支持的能力"
       ]
     },
     {

@@ -57,33 +57,31 @@ G10 自检（会话内）：主导演在成稿后、提交前按共通台与视�
 
 **通道边界**：纯文生图通道（无参考图输入）只适合出场景锚点母版候选；场景变体、角色立绘、双人/单人 CG 必须走带参考图的图生图链路，以对应锚点为 `refs[0]`，不能用纯文生图替代一致性生产。
 
-### 6. 预生成策略
+### 6. 预生成策略（离线两阶段，不进入引擎）
 
-每个剧情节点通过 `background`、`cg`、`characters[].sprite` 引用图片资产。启动器按当前节点的可达路径收集未来图片：
-- 开局先预生成第一批；
-- 普通 next 后重新计算后续可达节点；
-- 进入 choice 前可预生成各个分支的近期首批；
-- 玩家作出选择后，优先补选中路线的后续资产；
-- 只在后台排队，不阻塞下一步/选择；
-- 对相同资产 ID 去重；已生成且指纹未变化的文件跳过；
+每个剧情节点通过 Ren'Py `scene`/`show` 引用 `game/images/` 图像（与 `task/galgame/assets.json` 的资产 `file` 一一对应，文件名下划线=空格）。图片不在 Ren'Py 运行时由引擎生成，而是离线准备：
+
+- 阶段 1 锚点图 → 用户 `--confirm` 定稿；
+- 阶段 2 以锚点为参考图生图剧情变体（表情立绘/场景变体/CG），按 `--scope all|count|chapter|route` 分批；
+- 按实际剧情可达节点与 `refs`/`state_key` 去重；对相同资产 ID 去重；已生成且指纹未变化的文件跳过；
 - 不可达的远期分支不提前无限生成；
-- 图片尚未完成时允许先阅读，显示占位画面，生成完成后自动出现。
+- 生成由 `galgame_assets.py` 驱动，不阻塞脚本编写；缺图时可先 `h3av galgame mock-images` 占位跑通界面，`h3av galgame check --filled` 会以真实图片拦缺。
 
 ### 7. 最终交付
 
 你写的只有这些：
-- `task/galgame/story-master.json`（galgame-story-master/v1；这是唯一设计源——角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份）
+- `task/galgame/story-master.json`（galgame-story-master/v1；这是唯一设计母稿——角色 `identity_anchor`、场景 `scene_anchor`、分支图 `route_graph`、资产计划 `asset_plan` 全在这一份）
 - 原文事实账本一份（`canon/v1`，`entries` 不得为空——空账本合规但什么都没证明。用共享 Core 的项目放 `task/common/canon.json`，也可以放项目内其他路径，由 `story-master.json` 的 `source.canon_ledger` 指向。路径必须相对项目根，不许绝对路径、不许 `..` 越界；结构校验器与评审投喂包都只按这个引用定位，指向的文件不存在就报错，不回退默认位置。若 `task/creative_project.json` 也登记了 `authorities.canon`，两处必须指同一份文件。**Ren'Py 导入只搬结构、不代写账本：导入后建议把真实原文事实写进账本，报告才不会提醒**）
-- `galgame.json`
+- `task/galgame/assets.json`（`galgame-assets/v1`：资产 ID、`kind`、`owner_id`、`file`（默认 `game/images/<文件名>.png`）、`prompt`、母版/变体链、`image_generation` 配置）
+- Ren'Py 原生工程：`game/script.rpy` 等 `game/*.rpy`（Ren'Py 默认 `options.rpy`/`gui.rpy`/`screens.rpy`/`guisupport.rpy` 由 `h3av galgame init` 从 `templates/galgame-renpy/` 生成；`game/characters.rpy` 定义 `Character(...)`）
 - `prompts/sceneNN.md`
 - 独立评议（可选）结果直接返回当前会话 / 结构化审核响应；不写 `task/art-review.md`
 - 若启用 CF：`workflows/image.api.json`、`workflows/image_map.json`
-- `assets/` 目标目录（未生成的图片如实标记 pending）
+- `game/images/`（及其他 `game/` 资产目录；未生成的图片如实标记 pending）
 
-**唯一故事母稿**：`task/galgame/story-master.json` 承载角色、世界/场景、路线图与视觉资产计划（galgame 的知识证据也在 `story-master.json`）；任务里只保留这一份权威，不另写平行 Markdown 账本或路线图 JSON。
-- 根目录 `galgame_launcher.py`
+**唯一故事母稿**：`task/galgame/story-master.json` 承载角色、世界/场景、路线图与视觉资产计划（galgame 的知识证据也在 `story-master.json`）；任务里只保留这一份权威，不另写平行 Markdown 账本或路线图 JSON。**不再交付 `galgame.json`、`galgame_launcher.py`、`galgame.html`。**
 
-必须先验证 JSON 和所有节点/分支/资产引用，再交付。未经实际启动测试，不要声称 UI 已在用户电脑运行。
+必须先通过 `h3av galgame check --filled` 与 `h3av galgame lint`（Ren'Py SDK `lint --error-code`），再实际 `h3av galgame run` 启动验证；未经实际启动测试，不要声称已在用户电脑运行。
 
 ## 质量门
 
@@ -94,8 +92,8 @@ G10 自检（会话内）：主导演在成稿后、提交前按共通台与视�
 - G4 选择语义清楚且对后续有合理影响；
 - G5 节点文字可读、不碎片化；
 - G6 资产复用合理、每个 ID 都有定义；
-- G7 / G11 格式检查：Galgame JSON 结构、launcher `--check` 的路径与引用、故事母版 `story-master.json` 的 schema、ID 命名唯一性、引用字段、路线图结构、场景资产字段、flag 字段。**不逐个调用脚本**：故事母版与 `prompts/sceneNN.md` 写完后跑 `python scripts/h3av.py check --project . --stage prompts`，按每条 ERROR 的 Path/Reason/Action 修正；**格式 PASS 不等于阶段 PASS，PASS 才算阶段完成**。生成前另跑 launcher `--check --check-filled`，报告占位残留/缺 speaker/缺 prompt，按位置修。
+- G7 / G11 格式检查：`task/galgame/assets.json` 的 schema 与引用链、Ren'Py 工程 `game/*.rpy` 静态读取（label start、悬空 jump/call、未登记图像、menu 选项）、故事母版 `story-master.json` 的 schema、ID 命名唯一性、路线图结构、场景资产字段、flag 字段。**不逐个调用脚本**：故事母版、资产台账、`game/script.rpy` 与 `prompts/sceneNN.md` 写完后跑 `python scripts/h3av.py check --project . --stage prompts`（或 `h3av galgame check`），按每条 ERROR 的 Path/Reason/Action 修正；**格式 PASS 不等于阶段 PASS，PASS 才算阶段完成**。生成前另跑 `h3av galgame check --filled`，报告占位残留/缺 prompt/缺图/未改标题，按位置修。
 - G8 CF 图片工作流（如启用）映射真实且输出为图片节点；
-- G9 导出质量门（2026-12-03）：导出 Ren'Py `script.rpy`（UI「导出 .rpy」按钮 / `GET /api/export`）必须通过 `renpy_export_selfcheck()`——label start 唯一、jump 无悬空、image 全部有 define、menu/return 数量与节点结构一致、无孤立 label；不通过返回 422 并列明问题，绝不交付半残脚本。
+- G9 Ren'Py 语法与导出质量门（2026-12-31）：以 Ren'Py SDK `h3av galgame lint`（`renpy.py <basedir> lint --error-code`，退出码 0）为语法权威；`h3av galgame check --filled` 在进入 lint 前拦截悬空 jump/call、未定义图像、menu 空选项与不可填充资产。发行包 `h3av galgame build`、Web 版 `h3av galgame web-build` 由 SDK 执行，未实际 lint/运行/构建不得声称已通过。
 - G10 艺术与合理性自检（成稿后、提交前）：用 `python -I -X utf8 -B dance-quality-system\build_review_request.py --route galgame --project <项目目录>` 动态输出投喂包到 stdout（不写 `task/review-request.md`），内容包含共通合理性台、视觉小说台、story-master、原文事实账本、资产清单、全部分支提示词及已有实际节点绑定；优先使用宿主原生独立子代理/独立会话，结果直接返回当前会话，不生成 `task/art-review.md`。
 

@@ -68,7 +68,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 | 参考视频反推、动作迁移、换人替换，或翻拍/重制 | motion_transfer → video-reverse：先判「动作迁移 vs 翻拍」——原动作/分镜/剪辑不改、只换人换景走 §6B 固定动作迁移模板；要改动作/表情/分镜/剪辑走逐镜翻拍提示词规范。全部源视频逐个分析、联合分析后再编译提示词 |
 | 按需多格专业导演分镜 | `storyboard-lineart`：图片默认关闭，只有导演在 `lineart_keyframes` 显式选中的多格序列才生成中性人体代理的 **Cinematic Storyboard Lineart**（同一 Job 至少 2 个有序 Panel，表达人物/分镜/运镜/时间/调度，默认 960×540，不画服装/发型/鞋履/时装稿或单张姿势图）；只有显式绑定到 `reference-map.json` 才作为 `camera_composition` 软参考，普通 Shot 不生成、不自动绑定、不冒充首帧或 Opening Hero。 |
 | 仅定妆/场景/道具图片或图片分析 | image_only → asset-art-director 或只分析，按交付目标停止 |
-| 视觉小说、可点击分支、互动阅读、存档 | galgame → galgame-director / runtime，独立 galgame.json 与 launcher |
+| 视觉小说、可点击分支、互动阅读、存档 | galgame → galgame-director / runtime，Ren'Py 原生工程（`task/galgame/assets.json` + `game/*.rpy`） |
 | 多领域交付、明确项目化管理 | creative_os → creative-orchestrator，使用共享 Core |
 | 玩法型游戏 | game 能力未就绪，如实说明，不误入 Galgame |
 

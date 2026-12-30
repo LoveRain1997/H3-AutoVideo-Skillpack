@@ -57,7 +57,7 @@ python tools/init_creative_project.py --root task/my-project \
 
 - Core 不把舞蹈、短剧、Galgame、游戏塞进同一领域 Schema；领域计划由各领域 Skill 自己定义。
 - Core 不引入数据库、向量库、Embedding、Reranker；第一版就是项目工作区里的 JSON/JSONL 文件。
-- Core 不替代 `project.json`（Runner）、`galgame.json`（VN）、舞蹈现有产物；只通过 `execution_refs` 引用它们。
+- Core 不替代 `project.json`（Runner）、`galgame.json`/Ren'Py 工程（VN：`task/galgame/assets.json` + `game/*.rpy`）、舞蹈现有产物；只通过 `execution_refs` 引用它们。
 - DICI 不取代 Core、领域计划、`model-plan`、`build-config` 或 `compiled-execution-context`；它只做能力语义的统一入口和缺口报告。
 - Python 校验器只做确定性检查，不做审美裁判。
 

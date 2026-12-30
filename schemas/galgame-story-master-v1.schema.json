@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "galgame-story-master-v1.schema.json",
   "title": "Galgame story master (chapter/arc design unit)",
-  "description": "一个完整剧情单元（章/弧）的设计层：人物、地点、场景、路线图、分支与结局、资产计划。它是 prompts/sceneNN.md 与 galgame.json 的唯一上游设计源。",
+  "description": "一个完整剧情单元（章/弧）的设计层：人物、地点、场景、路线图、分支与结局、资产计划。它是 prompts/sceneNN.md、task/galgame/assets.json 与 Ren'Py 原生 game/*.rpy 的唯一上游设计源。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "unit", "source", "constraints", "characters", "locations", "scenes", "route_graph", "asset_plan"],

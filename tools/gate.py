@@ -124,6 +124,10 @@ GATE_ACTIONS.setdefault(
     "E_MUSIC_DURATION",
     ("REALIGN_MUSIC_TIMELINE", "核验已校准成片或母带的音画时间轴，修正后重新合成"),
 )
+GATE_ACTIONS.setdefault(
+    "GALGAME_RENPY_STATIC_FAILED",
+    ("FIX_RENPY_PROJECT", "按 Reason 修正 game/*.rpy 或 task/galgame/assets.json 后重跑 h3av check / h3av galgame check"),
+)
 
 NEXT_REPAIR = "REPAIR_AND_RERUN"
 NEXT_PROCEED = "PROCEED_TO_NEXT_STAGE"
@@ -149,9 +153,9 @@ def gate_detect_stage(root: Path, route: str) -> tuple[str, str]:
     if plan is None:
         return "design", "设计权威产物尚未产出"
     if route == "galgame":
-        if (root / "galgame.json").is_file():
-            return "final", "galgame.json 已产出，按实际交付范围复核节点、素材和 G10"
-        return "prompts", "story-master 已产出，galgame.json 待编译"
+        if (root / "game/script.rpy").is_file():
+            return "final", "Ren'Py 剧情脚本 game/script.rpy 已产出，按实际交付范围复核 game/*.rpy、资产与 G10"
+        return "prompts", "story-master 已产出，game/script.rpy 待编写"
     pat = GATE_PROMPT_PATTERN.get(route, "prompts/*.md")
     prompts = sorted((root / "prompts").glob(Path(pat).name)) if (root / "prompts").is_dir() else []
     if not prompts:
@@ -641,7 +645,7 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
         return result("NOT_RUN", None, "build", [], [], ["无法确定路线"], NEXT_DEPS, None)
     if route == "galgame":
         return result("NOT_RUN", route, "build", [], [],
-                          ["galgame 路线不出视频工程，不使用 build/run；产物为 galgame.json + galgame_launcher.py"],
+                          ["galgame 路线不出 H3 视频工程，不使用 build/run；Ren'Py 工程用 `h3av galgame lint` / `h3av galgame build` / `h3av galgame run`"],
                           NEXT_DEPS, None)
     scope_issues = _execution_scope_issues(root, "build")
     if scope_issues:
@@ -753,7 +757,7 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
         return result("NOT_RUN", None, "preflight", [], [], ["无法确定路线"], NEXT_DEPS, None)
     if route == "galgame":
         return result("NOT_RUN", route, "preflight", [], [],
-                          ["galgame 路线不使用 run；启动 galgame_launcher.py 即可"], NEXT_DEPS, None)
+                          ["galgame 路线不使用视频 Runner；用 `h3av galgame lint` 检查、`h3av galgame run` 启动 Ren'Py 工程"], NEXT_DEPS, None)
     scope_issues = _execution_scope_issues(root, "generate")
     if scope_issues:
         return result("BLOCKED", route, "preflight", scope_issues, [], [], NEXT_REPAIR, None)

@@ -180,7 +180,13 @@ class RouteWritingReviewTests(unittest.TestCase):
                   "route_graph": {"nodes": [{"id": "N1", "scene": "SC01"}, {"id": "N2", "scene": "SC02"}]},
                   "asset_plan": [{"id": "A001"}, {"id": "A002"}]}
         write_json(path, master)
-        write_json(self.root / "galgame.json", {"nodes": []})
+        (self.root / "game").mkdir(parents=True, exist_ok=True)
+        write_json(self.root / "task/galgame/assets.json", {
+            "schema_version": "galgame-assets/v1", "project": {"id": "g", "title": "g"},
+            "assets": [{"id": "A001", "kind": "background", "file": "game/images/a001.png", "prompt": "x"},
+                       {"id": "A002", "kind": "background", "file": "game/images/a002.png", "prompt": "y"}]})
+        (self.root / "game/script.rpy").write_text(
+            'label start:\n    "a"\n    return\n', encoding="utf8")
         (self.root / "prompts/scene01.md").write_text("rain over rooftops", encoding="utf8")
         self.assertIn("E_COUNT_MISMATCH", [i.code for i in pc.validate_design(self.root, "galgame")])
         (self.root / "prompts/scene02.md").write_text("an empty chair", encoding="utf8")

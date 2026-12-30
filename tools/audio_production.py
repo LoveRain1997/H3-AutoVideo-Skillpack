@@ -1946,30 +1946,75 @@ def launch(jobs, log, device=None):
         )
 
 
+def _galgame_targets_renpy(root: Path, script_rel: str):
+    """Collect voiced lines from Ren'Py ``game/*.rpy`` via the lightweight static projection.
+
+    Returns [(node_id, node)] where node_id is ``label@line`` and node carries
+    voice_file relative to the project root (Ren'Py voice paths are relative to game/).
+    """
+    import galgame_renpy as gr
+
+    proj = gr.rpy_projection(root)
+    script_text_len = len((root / script_rel).read_text(encoding="utf-8-sig", errors="replace"))
+    targets = []
+    for v in proj.get("voices") or []:
+        vf = str(v.get("file") or "").replace("\\", "/")
+        if not vf:
+            continue
+        rel = vf if vf.startswith("game/") else f"game/{vf}"
+        node_id = f"{v.get('label')}@{v.get('line')}"
+        targets.append((node_id, {"voice_file": rel, "speaker": v.get("speaker") or "",
+                                  "speaker_var": v.get("speaker_var") or "",
+                                  "text": v.get("text") or "", "label": v.get("label"),
+                                  "line": v.get("line"), "language": None}))
+    if script_text_len and not targets and script_rel != gr.SCRIPT_REL:
+        # voices may live in any game/*.rpy; projection already scanned all of them
+        pass
+    return targets
+
+
 def galgame_voice(root, args):
     """Galgame 台词配音官方批处理：复用 prepare 与 audio_batch 单会话队列，产物为 CANDIDATE 试听候选。
 
-    不读取 drama-plan.json，不写第二套声音账本；节点 ``voice_file`` 即 launcher 原生播放位置。
+    不读取 drama-plan.json，不写第二套声音账本。台词来源为 Ren'Py 原生脚本（默认 ``game/script.rpy``）
+    中带 ``voice "..."`` 的行，产物落该 voice 文件路径（相对 game/），Ren'Py 直接播放；
+    也兼容旧式节点 JSON（``--script path.json`` 的 nodes[].voice_file，路径相对工程根）。
     """
     import re
 
     root = Path(root).resolve()
-    script = read(local(root, args.script))
-    raw_nodes = script.get("nodes") or {}
-    if isinstance(raw_nodes, dict):
-        nodes = {str(k): v for k, v in raw_nodes.items() if isinstance(v, dict)}
+    script_rel = str(getattr(args, "script", None) or "game/script.rpy")
+    script_path = local(root, script_rel)
+    if script_path.suffix.lower() == ".json":
+        script = read(script_path)
+        raw_nodes = script.get("nodes") or {}
+        if isinstance(raw_nodes, dict):
+            nodes = {str(k): v for k, v in raw_nodes.items() if isinstance(v, dict)}
+        else:
+            nodes = {str(n.get("id")): n for n in raw_nodes if isinstance(n, dict) and n.get("id")}
+        all_targets = [(nid, node) for nid, node in nodes.items()]
+        default_voice = lambda nid, node: f"audio/voice/{nid}.wav"
     else:
-        nodes = {str(n.get("id")): n for n in raw_nodes if isinstance(n, dict) and n.get("id")}
+        if not script_path.is_file():
+            raise ValueError(f"找不到 Galgame 脚本：{script_rel}")
+        all_targets = _galgame_targets_renpy(root, script_rel)
+        default_voice = lambda nid, node: f"game/audio/voice/{nid.split('@')[0]}_{nid.split('@')[-1]}.wav"
     if args.node:
         targets = []
         for nid in args.node:
-            if str(nid) not in nodes:
+            key = str(nid)
+            hits = [(k, v) for k, v in all_targets
+                    if k == key or k == key.split("@")[0] or k.split("@")[0] == key
+                    or (v.get("label") == key and "@" in k)]
+            if not hits:
                 raise ValueError(f"galgame 节点不存在：{nid}")
-            targets.append((str(nid), nodes[str(nid)]))
+            targets.extend(hits)
+        seen = set()
+        targets = [(k, v) for k, v in targets if not (k in seen or seen.add(k))]
     else:
-        targets = [(nid, node) for nid, node in nodes.items() if node.get("voice_file")]
+        targets = [(k, v) for k, v in all_targets if v.get("voice_file")]
         if not targets:
-            raise ValueError("没有目标配音节点：在节点写 voice_file（或 --node 指定节点，默认落点 audio/voice/<nid>.wav）")
+            raise ValueError("没有目标配音节点：在 game/*.rpy 里给台词加 voice \"audio/voice/xx.wav\"（或 --node 指定 label，默认落点 game/audio/voice/<label>_<line>.wav）")
 
     vmap_path = args.voice_map or ("task/galgame/voice-map.json" if local(root, "task/galgame/voice-map.json").is_file() else None)
     vmap = read(local(root, vmap_path)) if vmap_path else {}
@@ -1979,15 +2024,16 @@ def galgame_voice(root, args):
     previews, jobs, missing = [], [], []
     for nid, node in targets:
         safe_nid = re.sub(r"[^A-Za-z0-9_.-]+", "_", nid) or "node"
-        voice_file = node.get("voice_file") or f"audio/voice/{safe_nid}.wav"
+        voice_file = (node.get("voice_file") or default_voice(nid, node)).replace("\\", "/")
         dest = local(root, voice_file)
         if dest.suffix.lower() != ".wav":
-            raise ValueError(f"节点 {nid} 的 voice_file 必须是工程内 .wav 路径")
+            raise ValueError(f"节点 {nid} 的 voice 必须是工程内 .wav 路径")
         speaker = str(node.get("speaker") or node.get("character") or "").strip()
+        speaker_var = str(node.get("speaker_var") or "").strip()
         text = str(node.get("text") or "").strip()
         if not text:
             raise ValueError(f"配音节点 {nid} 的 text 为空")
-        aid = vmap.get(speaker)
+        aid = vmap.get(speaker) or (vmap.get(speaker_var) if speaker_var else None)
         if not aid:
             missing.append({"node_id": nid, "speaker": speaker, "voice_file": voice_file,
                             "reason": "未在 voice-map 配置该角色的已登记并确认的 voice_sample asset_id；"
@@ -2008,9 +2054,10 @@ def galgame_voice(root, args):
         )
         job = prepare(root, shim, plan={"dialogue_lines": [line], "voice_profiles": [profile]})
         unmanaged = False
+        marker_rel = "task/galgame/.voice-generated.json"
         if args.execute and dest.is_file():
-            marker_file = local(root, "audio/voice/.galgame-voice-generated.json")
-            prior = (read(marker_file) if marker_file.is_file() else {}).get(voice_file.replace("\\", "/"), {})
+            marker_file = local(root, marker_rel)
+            prior = (read(marker_file) if marker_file.is_file() else {}).get(voice_file, {})
             if prior.get("sha256") != assets._sha256_file(dest):
                 unmanaged = True
         item = {"node_id": nid, "speaker": speaker, "character_id": character_id, "voice_file": voice_file,
@@ -2029,7 +2076,7 @@ def galgame_voice(root, args):
             "count": len(previews),
             "items": [p[0] for p in previews],
             "missing_voice_samples": missing,
-            "note": "预览未加载模型、未写产物；确认参数后加 --execute 用统一音频队列一次批量合成候选并写入 voice_file，launcher 可直接试听。",
+            "note": "预览未加载模型、未写产物；确认参数后加 --execute 用统一音频队列一次批量合成候选并写入 voice 路径，Ren'Py 可直接试听。",
         }
 
     if not jobs and not previews:
@@ -2045,13 +2092,13 @@ def galgame_voice(root, args):
             policy=getattr(args, "gpu_policy", None),
             wait_seconds=getattr(args, "gpu_wait_seconds", None),
         )
-    marker_path = local(root, "audio/voice/.galgame-voice-generated.json")
+    marker_path = local(root, "task/galgame/.voice-generated.json")
     marker = read(marker_path) if marker_path.is_file() else {}
     generated = []
     for item, voice_file, job in previews:
         if job is None:
             generated.append(dict(item, status="SKIPPED_UNMANAGED_FILE",
-                                  reason="voice_file 已存在非本工具生成的文件，未覆盖且未重新推理"))
+                                  reason="voice 文件已存在非本工具生成的文件，未覆盖且未重新推理"))
             continue
         cached(job)
         dest = local(root, voice_file)
@@ -2060,7 +2107,7 @@ def galgame_voice(root, args):
         prior_sha = (marker.get(dest_key) or {}).get("sha256")
         if dest.is_file() and assets._sha256_file(dest) != prior_sha:
             generated.append(dict(item, status="SKIPPED_UNMANAGED_FILE",
-                                  reason="voice_file 已存在非本工具生成的文件，未覆盖；请换路径或先人工移走"))
+                                  reason="voice 文件已存在非本工具生成的文件，未覆盖；请换路径或先人工移走"))
             continue
         tmp_out = dest.parent / f".tmp-{time.time_ns()}-{uuid.uuid4().hex[:6]}.wav"
         try:
@@ -2075,7 +2122,7 @@ def galgame_voice(root, args):
         assets.write_json_atomic(dest.with_suffix(".result.json"), {
             "schema": "galgame-voice/v1", "node_id": item["node_id"], "voice_file": voice_file,
             "sha256": sha, "candidate_key": job["key"], "status": "CANDIDATE",
-            "note": "候选配音：launcher 已可直接播放试听；未自动登记为已确认资产",
+            "note": "候选配音：Ren'Py 已可直接播放试听；未自动登记为已确认资产",
         })
         generated.append(dict(item, status="CANDIDATE", sha256=sha))
     return {
@@ -2706,7 +2753,7 @@ def main(argv):
                 "separate": "音轨分离：影视三轨（bandit）或歌曲六轨（roformer）（默认只预览）",
                 "convert-voice": "换声与歌声转换：Seed-VC 把源音频转成参考声线（默认只预览）",
                 "sheet": "任意音频扒谱为 ABC 乐谱（SheetSage2，默认只预览）",
-                "galgame-voice": "Galgame 台词配音批处理：按 galgame.json 节点 voice_file 合成候选语音（默认只预览）",
+                "galgame-voice": "Galgame 台词配音批处理：按 Ren'Py 脚本 voice 语句合成候选语音并落对应 .wav（默认只预览）",
             }[name],
         )
         ops[name].add_argument("--project", type=Path, required=True)
@@ -2842,8 +2889,8 @@ def main(argv):
     add_gpu_args(sheet)
     sheet.set_defaults(min_free_mb=None)
     gv = ops["galgame-voice"]
-    gv.add_argument("--script", default="galgame.json", help="工程内 Galgame 剧本 JSON 相对路径（默认 galgame.json）")
-    gv.add_argument("--node", action="append", default=[], help="只处理指定节点 ID，可重复；缺省处理所有写了 voice_file 的节点")
+    gv.add_argument("--script", default="game/script.rpy", help="工程内 Galgame 脚本相对路径（默认 game/script.rpy；voice 路径相对 game/）")
+    gv.add_argument("--node", action="append", default=[], help="只处理指定台词：Ren'Py 侧为 label@line 或 label（该 label 下全部 voice 行）；兼容节点 JSON 的 node id")
     gv.add_argument("--voice-map", help='角色 speaker 到已登记 voice_sample asset_id 的 JSON 映射文件（相对工程路径）；缺省读 task/galgame/voice-map.json（若存在）')
     gv.add_argument("--backend", choices=["index", "qwen"], help="锁定本地 TTS 实现；省略按能力目录优先级解析")
     gv.add_argument("--prompt", help="可选表演提示（IndexTTS emo_text 情绪提示；Qwen 纯声线克隆不支持情绪参数）")

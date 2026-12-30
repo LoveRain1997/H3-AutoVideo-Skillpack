@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://h3-autovideo.local/schemas/galgame-assets.schema.json",
+  "title": "Galgame Assets Ledger (task/galgame/assets.json)",
+  "description": "Galgame 路线的资产台账与图片生成配置。可玩剧情与演出由 Ren'Py 原生 game/*.rpy 承担；本文件只管资产登记、母版/变体引用链、提示词与生图工作流配置。",
+  "type": "object",
+  "required": ["schema_version", "project", "assets"],
+  "properties": {
+    "schema_version": {"const": "galgame-assets/v1"},
+    "project": {
+      "type": "object",
+      "required": ["id", "title"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "title": {"type": "string", "minLength": 1}
+      }
+    },
+    "assets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "file", "prompt"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "kind": {
+            "type": "string",
+            "description": "资产类别：background / character / cg / character_anchor / scene_anchor（可扩展道具、视频等）。",
+            "examples": ["background", "character", "cg", "character_anchor", "scene_anchor"]
+          },
+          "owner_id": {"type": "string", "description": "所属角色（characters[].id）或场景/地点（locations[].id）。"},
+          "file": {
+            "type": "string",
+            "description": "项目内相对路径。图片默认放 game/images/<renpy 图像名>.png（Ren'Py 按文件名自动注册图像）；其余资产可放 game/audio、game/video 等目录。"
+          },
+          "renpy_name": {
+            "type": "string",
+            "description": "可选：显式指定 Ren'Py 图像名（属性以空格分隔，如 'sylvie happy'）。缺省取 file 文件名（下划线按空格）。"
+          },
+          "prompt": {"type": "string", "description": "图片提示词；非图片资产（视频/音频）可留空字符串。"},
+          "is_canonical": {"type": "boolean", "description": "是否母版（锚点）。"},
+          "canonical_asset_id": {"type": "string", "description": "变体指向母版资产 ID。"},
+          "variant_of": {"type": "string", "description": "同 canonical_asset_id（兼容旧字段）。"},
+          "state_key": {"type": "string", "description": "该变体承接的剧情状态标识。"},
+          "refs": {"type": "array", "items": {"type": "string"}, "description": "以图生图的参考图（项目内路径或资产 ID）；refs[0] 约定为母版图。"},
+          "seed": {"type": "integer", "description": "可选：固定随机种子；缺省按资产 ID 由 image_generation.seed 派生。"},
+          "width": {"type": "integer"},
+          "height": {"type": "integer"},
+          "aspect_ratio": {"type": "string"},
+          "megapixels": {"type": "number"},
+          "cg_mode": {"type": "string", "enum": ["fullscreen", "overlay"], "description": "CG 显示方式：fullscreen 为全屏 CG，不叠加立绘。"},
+          "asset_role": {"type": "string", "description": "画布用途角色（供 asset_canvas 对齐原生尺寸）。"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "image_generation": {
+      "type": "object",
+      "description": "图片生成配置（ComfyUI HTTP 或 Tela CLI）；不启用时 enabled=false。",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "engine": {"type": "string", "enum": ["comfyui", "tela"]},
+        "workflow_api": {"type": "string"},
+        "workflow_map": {"type": "string"},
+        "batch_size": {"type": "integer", "minimum": 1},
+        "seed": {"type": "integer"},
+        "timeout_s": {"type": "number"},
+        "poll_s": {"type": "number"},
+        "base_url": {"type": "string"},
+        "extra_candidates": {"type": "array", "items": {"type": "string"}},
+        "tela": {
+          "type": "object",
+          "properties": {
+            "bin": {"type": "string"},
+            "workdir": {"type": "string"},
+            "models": {"type": "string"}
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

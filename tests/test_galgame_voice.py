@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import audio_production as ap
-import galgame_launcher as gl
+import galgame_renpy as gr
 
 
 def _write_wav(path, seconds=0.25, rate=24000):
@@ -22,37 +22,35 @@ def _write_wav(path, seconds=0.25, rate=24000):
         f.writeframes((600).to_bytes(2, "little") * int(rate * seconds))
 
 
+RPY = '''define ax = Character("阿汐")
+
+label start:
+    voice "audio/voice/n1.wav"
+    ax "别回头，听信号。"
+    "雨声停了。"
+    return
+'''
+
+
 class GalgameNativeVoiceTests(unittest.TestCase):
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()
         self.root = Path(self._td.name)
-        self.cfg = {
-            "title": "配音测试",
-            "start_node": "n1",
-            "nodes": [
-                {"id": "n1", "type": "dialogue", "speaker": "阿汐", "text": "别回头，听信号。",
-                 "voice_file": "audio/voice/n1.wav", "next": "n2"},
-                {"id": "n2", "type": "end", "speaker": "", "text": "雨声停了。"},
-            ],
-            "assets": [],
-        }
-        (self.root / "galgame.json").write_text(json.dumps(self.cfg, ensure_ascii=False), encoding="utf-8")
+        (self.root / "game").mkdir(parents=True, exist_ok=True)
+        (self.root / "game/script.rpy").write_text(RPY, encoding="utf-8")
 
     def tearDown(self):
         self._td.cleanup()
 
-    def test_launcher_accepts_pending_voice_file_and_exports_voice(self):
-        proj = gl.Project(self.root / "galgame.json")
-        fp = proj.node_sound("n1", "voice_file", allow_missing=True)
-        self.assertEqual(fp.name, "n1.wav")
-        self.assertFalse(fp.exists())
-        rpy = gl.build_renpy_script(proj)
-        self.assertIn('voice "audio/voice/n1.wav"', rpy)
-        # Unsafe or non-wav voice path still rejected
-        self.cfg["nodes"][0]["voice_file"] = "../escape.wav"
-        (self.root / "galgame.json").write_text(json.dumps(self.cfg, ensure_ascii=False), encoding="utf-8")
-        with self.assertRaises(ValueError):
-            gl.Project(self.root / "galgame.json")
+    def test_renpy_projection_reads_voice_lines(self):
+        proj = gr.rpy_projection(self.root)
+        self.assertEqual(len(proj["voices"]), 1)
+        v = proj["voices"][0]
+        self.assertEqual(v["file"], "audio/voice/n1.wav")
+        self.assertEqual(v["speaker"], "阿汐")
+        self.assertEqual(v["text"], "别回头，听信号。")
+        self.assertEqual(v["label"], "start")
+        self.assertEqual(proj["characters"], {"ax": "阿汐"})
 
     def _prepare_env(self):
         paths = {k: self.root / "env" / k for k in ap.LAYOUT}
@@ -89,26 +87,26 @@ class GalgameNativeVoiceTests(unittest.TestCase):
              mock.patch.object(ap, "doctor", return_value={"backends": {"index": {"missing": []}, "qwen": {"missing": []}}}), \
              mock.patch.object(ap, "audio_file", return_value=(sample, row)), \
              mock.patch("audio_batch.execute", side_effect=fake_batch_execute):
-            base_ns = dict(script="galgame.json", node=[], voice_map=None, backend="index",
+            base_ns = dict(script="game/script.rpy", node=[], voice_map=None, backend="index",
                            prompt=None, temperature=None, seed=0, execute=False,
                            min_free_mb=None, gpu_policy=None, gpu_wait_seconds=None)
             # Preview writes nothing and builds real IndexTTS job from prepare()
             prev = ap.galgame_voice(self.root, argparse.Namespace(**base_ns))
             self.assertEqual(prev["status"], "NOT_RUN")
             self.assertEqual(prev["count"], 1)
+            self.assertEqual(prev["items"][0]["node_id"], "start@5")
+            self.assertEqual(prev["items"][0]["voice_file"], "game/audio/voice/n1.wav")
             self.assertEqual(prev["items"][0]["backend"], "index")
-            self.assertFalse((self.root / "audio/voice").exists())
-            # Execute reuses batch queue + cached receipt and lands WAV at voice_file
+            self.assertFalse((self.root / "game/audio").exists())
+            # Execute reuses batch queue + cached receipt and lands WAV at voice path
             ex_ns = argparse.Namespace(**{**base_ns, "execute": True})
             res = ap.galgame_voice(self.root, ex_ns)
             self.assertEqual(res["status"], "COMPLETED", res)
-            dest = self.root / "audio/voice/n1.wav"
+            dest = self.root / "game/audio/voice/n1.wav"
             self.assertTrue(dest.is_file())
             with wave.open(str(dest), "rb") as w:
                 self.assertEqual(w.getframerate(), 48000)
-            self.assertTrue(gl.Project(self.root / "galgame.json")
-                            .node_sound("n1", "voice_file", allow_missing=True).is_file())
-            # User replaces voice_file externally: re-run must not overwrite or re-infer it
+            # User replaces voice file externally: re-run must not overwrite or re-infer it
             _write_wav(dest, seconds=0.5)
             before_bytes = dest.read_bytes()
             with mock.patch("audio_batch.execute", side_effect=fake_batch_execute) as be:
@@ -119,11 +117,11 @@ class GalgameNativeVoiceTests(unittest.TestCase):
 
     def test_missing_voice_map_is_clean_preview_status(self):
         r = ap.galgame_voice(self.root, argparse.Namespace(
-            script="galgame.json", node=[], voice_map=None, backend=None, prompt=None,
+            script="game/script.rpy", node=[], voice_map=None, backend=None, prompt=None,
             temperature=None, seed=0, execute=False, min_free_mb=None, gpu_policy=None, gpu_wait_seconds=None))
         self.assertEqual(r["status"], "NEEDS_VOICE_SAMPLE")
-        self.assertEqual(r["missing_voice_samples"][0]["node_id"], "n1")
-        self.assertFalse((self.root / "audio").exists())
+        self.assertEqual(r["missing_voice_samples"][0]["node_id"], "start@5")
+        self.assertFalse((self.root / "game/audio").exists())
 
 
 if __name__ == "__main__":

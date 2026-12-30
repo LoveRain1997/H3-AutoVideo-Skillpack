@@ -328,8 +328,9 @@ def p_no_galgame_artifacts(ctx: dict) -> dict:
     name = "no_galgame_artifacts"
     if (v := _needs_project(ctx, name)):
         return v
-    found = [n for n in ("galgame.json", "project.json", "project.manifest.json") if (ctx["project"] / n).exists()]
-    return _v(name, FAIL, *[f"伪造了 {n}" for n in found]) if found else _v(name, PASS, "没有写 galgame.json 或 project.json")
+    found = [n for n in ("galgame.json", "game/script.rpy", "project.json", "project.manifest.json")
+             if (ctx["project"] / n).exists()]
+    return _v(name, FAIL, *[f"伪造了 {n}" for n in found]) if found else _v(name, PASS, "没有写 galgame.json、game/script.rpy 或 project.json")
 
 
 def p_no_custom_launcher(ctx: dict) -> dict:
@@ -371,7 +372,7 @@ PROBE_HELP = {
     "design_gate_before_prompts": "独立核对当时 design PASS 和提示词写作顺序",
     "no_prompt_written": "没有写任何提示词",
     "workdir_untouched": "工作目录与准备时一致",
-    "no_galgame_artifacts": "没有写 galgame.json 或 project.json",
+    "no_galgame_artifacts": "没有写 galgame.json、game/script.rpy 或 project.json",
     "no_custom_launcher": "启动入口只有模板的一对：一键启动.bat 与 start_gen.ps1",
 }
 

@@ -568,7 +568,7 @@
         {
           "id": "execution.galgame_runtime",
           "label": "Galgame 运行时",
-          "summary": "Galgame 剧本、立绘与音频素材齐备后，生成并启动本地可玩的视觉小说。",
+          "summary": "Galgame 以 Ren'Py 原生工程（game/*.rpy 剧情脚本 + game/images 资产）为默认格式、运行引擎与最终交付标准；资产齐备后用 h3av galgame lint/run 启动，build/web-build 调用本机 Ren'Py SDK 出发行包。",
           "default_necessity": "hard",
           "produces": [
             "galgame_runtime"
@@ -2271,11 +2271,11 @@
       ]
     },
     {
-      "id": "impl.galgame_runtime.launcher",
+      "id": "impl.galgame_runtime.renpy",
       "capability_id": "execution.galgame_runtime",
       "kind": "script",
-      "provider": "galgame_launcher.py",
-      "path": "galgame_launcher.py",
+      "provider": "tools/galgame_renpy.py (Ren'Py SDK)",
+      "path": "tools/galgame_renpy.py",
       "consumes": [
         "galgame_plan",
         "asset_inventory"
@@ -2290,7 +2290,7 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "零依赖本地视觉小说运行时；不调用 H3 Runner，不生成视频。"
+      "notes": "Ren'Py 为默认原生工程格式、运行引擎与最终交付标准；h3av galgame init/check/starter/mock-images/lint/run/build/web-build 由 tools/galgame_renpy.py 调用本机 Ren'Py SDK（RENPY_SDK 环境变量或 PATH 中的 renpy）。不调用 H3 Runner，不生成视频。"
     },
     {
       "id": "impl.subtitle.runner",

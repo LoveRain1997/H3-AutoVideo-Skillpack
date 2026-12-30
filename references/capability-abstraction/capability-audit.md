@@ -22,7 +22,7 @@
 | 已登记脚本 | 13 / 88 个 `tools/**/*.py`（根目录 76 + 子目录 12） |
 | 多实现能力 | 4 |
 
-`implementations=46` 覆盖 `tools/`、`templates/`、`runner/`、Skill 实现与根目录 `galgame_launcher.py`；脚本覆盖率仍按“导演可请求的能力”统计，不等于全部 Python 文件都该登记。
+`implementations=46` 覆盖 `tools/`、`templates/`、`runner/`、Skill 实现与 `tools/galgame_renpy.py`；脚本覆盖率仍按“导演可请求的能力”统计，不等于全部 Python 文件都该登记。
 
 多实现能力：`execution.capability_evidence`、`execution.workflow_analysis`、`visual.asset_inventory`、`visual.opening_hero_keyframe`。它们不是重复，而是“Skill 设计”与“脚本执行/知识文档”分层。
 
@@ -41,7 +41,7 @@
 
 ## 3. 脚本归属结论
 
-- **已登记为能力实现（13 个 tools 脚本 + 根目录 Galgame 运行时）**：model_plan、gen_build_config、engine_capability_snapshot、director_capability_match、analyze_workflow、gen_image、asset_audit、film_review、check_deliverables、tela_upscale、runner/run_all、templates/build，以及 `galgame_launcher.py`。
+- **已登记为能力实现（13 个 tools 脚本 + Galgame Ren'Py 运行时）**：model_plan、gen_build_config、engine_capability_snapshot、director_capability_match、analyze_workflow、gen_image、asset_audit、film_review、check_deliverables、tela_upscale、runner/run_all、templates/build，以及 `tools/galgame_renpy.py`。
 - **不登记为能力（75）**：工程登记、备份、任务控制、引擎安装/扫描、参数账本、迁移、LoRA 工具、工作流清洗、验证器等内部工具。它们是执行基础设施，不应被导演当作创作能力调用。
 - 这不是覆盖率失败。DICI 的职责是登记“导演可请求的能力”，不是把每个 Python 文件包装成能力。
 

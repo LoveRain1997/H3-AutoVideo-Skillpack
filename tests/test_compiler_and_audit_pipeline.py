@@ -195,11 +195,14 @@ class CompilerTests(unittest.TestCase):
                 "asset_plan": [{"id": "A001", "kind": "background",
                                 "prompt_brief": "房间靠窗书桌与书架，午后暖光"}],
             })
-            write_json(root / "galgame.json", {
-                "project": {"id": "g", "title": "g"}, "start_node": "ND01",
-                "assets": [{"id": "A001", "kind": "background", "file": "assets/bg.png", "prompt": "x"}],
-                "nodes": [{"id": "ND01", "type": "dialogue", "text": "a", "background": "A001"}],
+            (root / "game").mkdir(parents=True, exist_ok=True)
+            write_json(root / "task/galgame/assets.json", {
+                "schema_version": "galgame-assets/v1", "project": {"id": "g", "title": "g"},
+                "assets": [{"id": "A001", "kind": "background", "file": "game/images/bg_room.png",
+                            "prompt": "x"}],
             })
+            (root / "game/script.rpy").write_text(
+                'label ND01:\n    scene bg room\n    "a"\n    return\n', encoding="utf-8")
             res = ac.compile_target(root, "galgame")
             self.assertEqual(res["status"], "COMPILED", res)
             self.assertTrue((root / "task/galgame/visual-plan.json").is_file())
