@@ -30,12 +30,15 @@
 
 默认只监听 `127.0.0.1`。不要为方便访问而默认绑定 `0.0.0.0`，因为存档 API 和本地项目资源不应直接暴露到局域网。
 
+同一份 `galgame.json` 还可用 `tools/galgame_ui_build.py` 生成完全离线的单文件 `galgame.html`（模板 `templates/galgame-ui/player.html`，见 §13）：不启动 Python 服务、不请求网络、无第三方库/CDN/外部字体，图片与音频用相对路径引用工程文件。
+
 ## 4. 目录
 
 ```text
 my-galgame/
 ├── galgame.json
 ├── galgame_launcher.py
+├── galgame.html                   # 可选：tools/galgame_ui_build.py 生成的离线单文件页面
 ├── execution-policy.json          # 可选，保存 ComfyUI base_url
 ├── workflows/
 │   ├── image.api.json             # 用户导出的 ComfyUI API 工作流
@@ -181,7 +184,8 @@ python galgame_launcher.py --project galgame.json --mock-images
 ## 9. 当前刻意不做的功能
 
 - 节点语音类配音支持原生 `voice_file` 自动播放（见「角色配音」节），本节不再把它列为刻意排除项；
-- 不含跳过已读、自动播放、回看历史文本；
+- 原 `galgame_launcher.py` 不含跳过已读、自动播放、回看历史文本；
+- 静态导出模板（§13）另提供自动播放与历史回看，仍不含跳过已读；
 - 不含好感度/数值系统/背包/战斗/成就/图鉴；
 - 不含路线编辑器或可视化剧本编辑器；
 - 不含视频生成、视频分段、视频合成；
@@ -205,9 +209,9 @@ AI 从用户的小说/剧本填充它生成真正的游戏，约束如下（详�
 
 ## 11. 验收状态
 
-当前包内已进行：Python 语法检查、Python 3.9 语法兼容检查、JSON 解析检查、剧情 next/choice 流程、route flag、存档/读档、HTTP 本地 UI API、分支感知预生成规划、fake Comfy client 的后台队列测试、模拟图片测试、Ren'Py 导出质量门测试。
+当前包内已进行：Python 语法检查、Python 3.9 语法兼容检查、JSON 解析检查、剧情 next/choice 流程、route flag、存档/读档、HTTP 本地 UI API、分支感知预生成规划、fake Comfy client 的后台队列测试、模拟图片测试、Ren'Py 导出质量门测试；静态 HTML 模板已用 Chromium 无头浏览器做过端到端交互（新游戏/分支/flags/结局/存读档/历史/设置/菜单/键盘/手机 390×844 布局）与桌面、手机截图检查。
 
-尚未进行：真实 ComfyUI 服务器端到端图片生成测试、不同 H3/自定义节点生图工作流的映射兼容测试、导出脚本在真实 Ren'Py 引擎中的运行验收、不同浏览器/移动端视觉验收。不能把这些未执行项目标记为已验证。
+尚未进行：真实 ComfyUI 服务器端到端图片生成测试、不同 H3/自定义节点生图工作流的映射兼容测试、导出脚本在真实 Ren'Py 引擎中的运行验收；静态 HTML 只验证了 Chromium 与手机宽度模拟，Firefox/Safari 与真机未验收。不能把这些未执行项目标记为已验证。
 
 ## 12. 点击音效与标准格式导出（2026-12-03 用户定案）
 
@@ -254,3 +258,23 @@ Ren'Py 事实标准的 `script.rpy` 下载。语法逐条引用 Ren'Py 快速入
 可在 galgame.json 的节点设置 `sfx_file`，例如 `audio/knock.wav`。仅 Web Launcher，需工程内已有 WAV。进入节点触发一次，读档不重放。点击音独立，未绑定时无外部依赖。未实现循环声床和 Ren’Py 音效导出。
 
 Web 节点 bgm_file 可引用工程内 WAV。同文件跨节点持续循环，不设则停止。音效独立，读档重新选择对应场景音乐，不恢复精确播放位置。
+
+## 13. 静态单文件 UI 模板与直接构建（2026-12-31 用户定案）
+
+目的：把浏览器界面固定成一份可复用模板，AI 只写剧情与标准 `galgame.json`，不再为每个项目重写 HTML/CSS/JS；再由一条命令生成可离线双击打开的单文件成品。
+
+- **模板**：`templates/galgame-ui/player.html`。HTML/CSS/JS 全内联，四个占位符 `{{TITLE}}`、`{{LANG}}`、`{{THEME}}`、`{{PAYLOAD_JSON}}`；设计 token（色彩/圆角/动效/焦点环）与四套主题都在模板里，界面改动只改模板，不手改生成出的 `galgame.html`。
+- **构建脚本**：`tools/galgame_ui_build.py`，复用 `galgame_launcher.Project` 做与 launcher 完全相同的校验（start_node、next/choice target、孤立节点、requires/flags 路线可达性、资产引用、sfx/bgm/voice 路径）。
+  ```bash
+  python tools/galgame_ui_build.py examples/galgame                 # 输出 examples/galgame/galgame.html
+  python tools/galgame_ui_build.py <工程目录> --theme sakura          # 主题：midnight(默认) / sakura / amber / forest
+  python tools/galgame_ui_build.py <工程目录> --out dist/galgame.html --json
+  python tools/galgame_ui_build.py <工程目录> --check                # 只校验并输出统计，不写文件
+  ```
+- **分工**：`galgame_launcher.py` 仍是本地服务运行时（ComfyUI 预生成、`saves/`、Ren'Py 导出），保持单文件复制自治；`galgame.html` 是静态预览/分享成品，不替代 launcher，不包含生图与 Ren'Py 导出。构建脚本不修改工程内任何文件，也不改 `galgame.json`。
+- **数据对齐**：`background`/`cg`（`cg` 优先；`cg_mode=fullscreen` 不叠立绘，其他模式叠加）、`characters[]` 的 left/center/right、`speaker`/`text`/`chapter`、`next`、`choices[].label/target/requires/set_flags`、节点 `set_flags`、`type=end`、`bgm_file`/`sfx_file`/`voice_file`、`settings.autosave` 与 `settings.sfx_click`。图片与音频 URL 相对输出 HTML 位置计算并做 URL 编码；不存在的图片降级为占位（背景为空、立绘跳过），缺失图片写入构建 `warnings`，不中断构建；`voice_file` 缺失时省略，不产生死链与重播按钮。
+- **安全**：所有文本用 `DOM.textContent` 写入；标题进 HTML 前做转义；JSON 内联时把 `<` 转成 `\u003c`，剧情文本出现 `</script>` 也不会截断脚本。模板无外链、无 `fetch`、无第三方字体或库。
+- **存档**：写浏览器 `localStorage`，键前缀 `galgame:<project.id>:`，含 `autosave`、`slot_1..3`（槽位保存节点、flags、历史、选择记录与时间；界面显示时间/章节/句数/文本预览，覆盖已有槽位前内联确认），与 launcher 的 `saves/*.json` 互不影响。
+- **静态页的 VN 阅读交互**（集中在模板；原 launcher 不强制同步）：四档文本速度、自动播放、隐藏界面（点击画面恢复）、历史回顾（最近 120 条 + 选择记录）、重播配音、标题页继续/新开始/读档、内联确认与 toast（不使用 `alert()/confirm()`）。
+- **无障碍与移动端**：`:focus-visible` 可见焦点、模态框焦点陷阱与 `role="dialog" aria-modal="true"`、`aria-live` 台词播报、`prefers-reduced-motion` 下关闭动画并瞬显文本、Esc 关面板/开菜单、空格/回车/→ 推进、数字键选择；手机宽度 HUD 按钮 44×44、选项 ≥ 60px 高、正文 ≥ 16px、无横向溢出。
+- **测试**：`tests/test_galgame_ui_build.py`（payload 与 launcher 规则对齐、fullscreen/inline CG、缺图降级、`</script>` 注入与标题转义、非法工程复用 launcher 校验、主题、CLI、模板零依赖与无障碍钩子）。

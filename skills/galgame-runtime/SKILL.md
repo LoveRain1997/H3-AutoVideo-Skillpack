@@ -33,6 +33,20 @@ python galgame_launcher.py --project galgame.json
 
 不扩展为完整游戏引擎，不执行任意 Python/JS 剧情脚本。
 
+## 静态单文件 UI 模板（galgame.html）
+
+标准 `galgame.json` 不需要每次重写前端：`templates/galgame-ui/player.html` 是固定模板，`tools/galgame_ui_build.py` 复用 `galgame_launcher.Project` 校验后，一条命令生成可离线双击打开的单文件 HTML（详见 `GALGAME_MODE.md` §13）。
+
+```bash
+python tools/galgame_ui_build.py <工程目录或 galgame.json> [--theme midnight|sakura|amber|forest] [--out 路径] [--check] [--json]
+```
+
+- 默认输出 `<工程目录>/galgame.html`；`--check` 只校验并输出统计、不写文件；`--json` 输出机器可读结果（含 `warnings`：缺失图片清单，不中断构建）。
+- 数据放在 `<script id="galgame-data" type="application/json">`，`<` 转义为 `\u003c`；所有文本用 `textContent` 写入。模板零外链、无 `fetch`、无第三方字体/库。
+- 静态页遵守与 launcher 相同的节点/分支/flags/CG/音频规则：`cg_mode=fullscreen` 不叠立绘，`requires` 过滤选项，`set_flags` 写入变量；缺图降级为占位，`voice_file` 缺失不显示重播按钮。存档与设置写 `localStorage`（前缀 `galgame:<project.id>:`，`autosave` + `slot_1..3`），不读写 `saves/`。
+- 模板自带四档文本速度、自动播放、历史回顾、隐藏界面、重播配音、内联确认/toast、可见焦点、`prefers-reduced-motion`、44px 手机触控目标；改界面只改模板，不手改生成出的 HTML。
+- 分工：原 `galgame_launcher.py` 仍是服务端运行时（ComfyUI 预生成、`saves/`、Ren'Py 导出）；`galgame.html` 只作静态预览/分享成品，不含生图与 Ren'Py 导出，不替代 launcher。
+
 ## ComfyUI 图像预生成
 
 生图工作流优先使用随包 Qwen 底料现场转换（见 GALGAME_MODE §5 与 galgame-director §0A）；用户自带 API 工作流时直接使用，不再另行导出。AI/CF Workflow Analyzer 负责分析节点映射，ComfyUI HTTP 服务端执行。Launcher 只负责：复制 API 工作流 JSON、填充已确认的 prompt/seed/尺寸参数、POST `/prompt`、轮询 `/history/{prompt_id}`、从 `/view` 下载图片。
@@ -99,7 +113,9 @@ python galgame_launcher.py --project galgame.json
 7. ComfyUI 返回 node_errors、history outputs 为空或下载失败时状态如实记录；
 8. 选择分支后队列转向该路线，不继续无限预生成未选路线；
 9. `settings.sfx_click=false` 时点击静音；默认开启时下一步/分支可听到点击音；
-10. 「导出 .rpy」返回的 `script.rpy` 通过导出自检（label/jump/image/menu/return 一致性），坏格式请求返回 400，自检失败返回 422 并带问题清单。
+10. 「导出 .rpy」返回的 `script.rpy` 通过导出自检（label/jump/image/menu/return 一致性），坏格式请求返回 400，自检失败返回 422 并带问题清单；
+11. `python tools/galgame_ui_build.py <工程> --check` 通过且不写文件；不带 `--check` 生成 `<工程>/galgame.html`，离线双击可完成 新游戏 → 分支 → 结局 → 存档/读档/继续；
+12. 静态页不发起外部请求；手机宽度（390×844）下 HUD 按钮 ≥ 44px、正文 ≥ 16px、无横向溢出；`prefers-reduced-motion` 下无动画。
 
 节点一次性音效可用 sfx_file 指向项目内 WAV。进入节点播放，离开时停止，读档与继续游戏不重复触发。保留独立的 sfx_click。可用 audio render --backend moss 预览请求，授权生成并试听后再绑定。
 

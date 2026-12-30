@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 674,
+  "file_count": 677,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -82,8 +82,8 @@
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 18368,
-      "sha256": "7560a5f2e65d69b63271c5d6bcad924e73e7942f13b037397f391a59642191cf"
+      "bytes": 22877,
+      "sha256": "da202dcc641906ae003f73e9cef2a1de58bdf7534c6a3fd88a0e4d572a458f74"
     },
     {
       "path": "GEMINI.md",
@@ -1747,8 +1747,8 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 7771,
-      "sha256": "a77c5abb97745c2468b4c686b7e555cf4380857a2e1eff6f7c29e7d858b1ae42"
+      "bytes": 7965,
+      "sha256": "37b2f48e7ea95ef35879a0fee86cdbd901f782e581d173cce79e2795139a782c"
     },
     {
       "path": "skills/galgame-director/references/asset-preparation.md",
@@ -1797,8 +1797,8 @@
     },
     {
       "path": "skills/galgame-runtime/SKILL.md",
-      "bytes": 5812,
-      "sha256": "9a89cd35b18b7129c22e3344e0c80360a63feb0ae565bc460f558032ce4e1505"
+      "bytes": 7860,
+      "sha256": "82e1f7d87df4c9bbd097619b633592f375a8e5a1811fa1b638749b92bc302380"
     },
     {
       "path": "skills/h3-camera-director/SKILL.md",
@@ -2136,6 +2136,11 @@
       "sha256": "6527dbf17b4e2b162eedb0a5ad6c7cf8e57bc5ed41566c47db622ff1480aa43b"
     },
     {
+      "path": "templates/galgame-ui/player.html",
+      "bytes": 53232,
+      "sha256": "442b378f491f56ca31d41d1379bbd065b1ed8570198dc707f2334caa90078bf7"
+    },
+    {
       "path": "templates/knowledge-trace.template.json",
       "bytes": 651,
       "sha256": "50df65348fef49588cb7db1192a84f674edcb8d2999d9eb33d4c661008cb6527"
@@ -2429,6 +2434,11 @@
       "path": "tests/test_galgame_contract.py",
       "bytes": 3118,
       "sha256": "bee31b3fc7559162a667cc2c72c6765ce52a9e6d525e7c5b2f8b0789ebb79537"
+    },
+    {
+      "path": "tests/test_galgame_ui_build.py",
+      "bytes": 15372,
+      "sha256": "635fa2fc6ca7d0c1644e7f4a9ee3a24e3fc9074d53414d8ff30afd145c5103e5"
     },
     {
       "path": "tests/test_galgame_voice.py",
@@ -2984,6 +2994,11 @@
       "path": "tools/final_format.py",
       "bytes": 37153,
       "sha256": "d5e20cbd1a2fdf6f672ddd51a566ea1dba897f063532f11e6ab63dbf8c1b3a85"
+    },
+    {
+      "path": "tools/galgame_ui_build.py",
+      "bytes": 10952,
+      "sha256": "4ef217fe80e02f759e9dcea4fd4629c4f509ed5dc2e7a08c03d1904a6f2f2de5"
     },
     {
       "path": "tools/galgame_visual_plan.py",

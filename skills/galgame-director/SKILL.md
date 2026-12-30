@@ -25,7 +25,7 @@ description: Adapt a complete story into a playable visual novel with authoritat
 
 ## 成品边界
 
-Galgame 的本地标准库服务及浏览器游玩界面是作品运行时，不是通用工程控制台。保留原 launcher、存档和可选 CF 图片生成路线。纯文本任务可在设计/剧本阶段交付，不自动生成图片。
+Galgame 的本地标准库服务及浏览器游玩界面是作品运行时，不是通用工程控制台。保留原 launcher、存档和可选 CF 图片生成路线。纯文本任务可在设计/剧本阶段交付，不自动生成图片。需要离线静态成品或前端预览时，用 `python tools/galgame_ui_build.py <工程目录>` 由固定模板生成 `galgame.html`（见 `GALGAME_MODE.md` §13），不另写 HTML/CSS/JS。
 
 ## 详细原文索引
 
