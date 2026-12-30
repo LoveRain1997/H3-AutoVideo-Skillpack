@@ -891,12 +891,10 @@
     "readRange": {
       "type": "object",
       "additionalProperties": false,
+      "description": "AI 只写 start_line/end_line；range_sha256、char_count、source_sha256 由 creative_context_resolver 按真实文件回填并核对，手写时也必须一致。",
       "required": [
         "start_line",
-        "end_line",
-        "range_sha256",
-        "char_count",
-        "source_sha256"
+        "end_line"
       ],
       "properties": {
         "start_line": {

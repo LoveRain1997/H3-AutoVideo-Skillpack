@@ -65,10 +65,10 @@ def action_previs_status(ap, where="action_previsualization", *, allow_legacy=Tr
                          block_unresolved=True):
     """Validate the director's action-previsualization decision state.
 
-    Facts only: required/not_required/unresolved plus a non-empty reason. Legacy
-    boolean ``required`` is accepted only when ``status`` is absent, and is
-    normalized to the same three-state semantics. No keyword or complexity
-    judgement happens here.
+    Facts only: required/not_required/unresolved; reason is required only for
+    status=required. Legacy boolean ``required`` is accepted only when
+    ``status`` is absent, and is normalized to the same three-state semantics.
+    No keyword or complexity judgement happens here.
     """
     if not isinstance(ap, dict):
         return None
@@ -84,9 +84,6 @@ def action_previs_status(ap, where="action_previsualization", *, allow_legacy=Tr
             f"{where}: action_previsualization.status must be one of "
             + " / ".join(ACTION_PREVIS_STATUSES) + f"; got {status!r}")
     reason = str(ap.get("reason") or "").strip()
-    if not reason:
-        raise ValueError(f"{where}: action_previsualization.reason is required "
-                         f"for status={status}")
     if status == "unresolved":
         if block_unresolved:
             raise ValueError(
@@ -103,6 +100,9 @@ def action_previs_status(ap, where="action_previsualization", *, allow_legacy=Tr
                 f"{where}: action_previsualization.status=not_required must not "
                 "declare delivery")
         return status
+    if not reason:
+        raise ValueError(f"{where}: action_previsualization.reason is required "
+                         "for status=required")
     if not ap.get("moments"):
         raise ValueError(
             f"{where}: action_previsualization.status=required requires moments")

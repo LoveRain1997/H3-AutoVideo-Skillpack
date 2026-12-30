@@ -131,8 +131,14 @@ def normalize_text(data: bytes) -> tuple[str, bytes, int]:
     return text, text.encode("utf-8"), len(text.splitlines())
 
 
-def verify_ranges(text: str, total_lines: int, ranges: list) -> tuple[list[dict], list[str], str]:
-    """Verify declared ranges; return (normalized ranges, errors, coverage)."""
+def verify_ranges(text: str, total_lines: int, ranges: list,
+                  source_sha256: str | None = None) -> tuple[list[dict], list[str], str]:
+    """Verify declared ranges; return (normalized ranges, errors, coverage).
+
+    Only start_line/end_line are authored by AI. range_sha256, char_count and
+    source_sha256 are derived from the real file and backfilled into the
+    normalized ranges; if the declaration already includes them they must match.
+    """
     errors: list[str] = []
     lines = text.splitlines()
     checked: list[dict] = []
@@ -150,14 +156,17 @@ def verify_ranges(text: str, total_lines: int, ranges: list) -> tuple[list[dict]
         body = "\n".join(lines[start - 1:end])
         digest = _sha(body.encode("utf-8"))
         count = len(body)
-        if digest != r.get("range_sha256"):
+        if r.get("range_sha256") is not None and digest != r.get("range_sha256"):
             errors.append(f"range[{i}] range_sha256 mismatch")
-        if count != r.get("char_count"):
+        if r.get("char_count") is not None and count != r.get("char_count"):
             errors.append(f"range[{i}] char_count {count} != {r.get('char_count')}")
+        if (source_sha256 is not None and r.get("source_sha256") is not None
+                and source_sha256 != r.get("source_sha256")):
+            errors.append(f"range[{i}] source_sha256 mismatch")
         checked.append({"start_line": start, "end_line": end,
-                        "range_sha256": r.get("range_sha256"),
-                        "char_count": r.get("char_count"),
-                        "source_sha256": r.get("source_sha256")})
+                        "range_sha256": digest,
+                        "char_count": count,
+                        "source_sha256": source_sha256 or r.get("source_sha256")})
         covered.append((start, end))
     if not covered:
         return checked, errors, "none"
@@ -402,11 +411,14 @@ def resolve_context(root: str | Path, context_path: str | Path | None = None,
                     read["byte_length"] = len(norm)
                     read["total_lines"] = total
                     checked_ranges, range_errors, coverage = verify_ranges(
-                        text, total, s.get("read_ranges") or [])
+                        text, total, s.get("read_ranges") or [],
+                        read["source_sha256"])
                     if range_errors:
                         errors.extend({"code": "E_RANGE_INVALID", "path": s.get("path"),
                                        "message": e} for e in range_errors)
                         coverage = "invalid"
+                    elif checked_ranges:
+                        s["read_ranges"] = checked_ranges
                     if declared in ("full", "partial") and coverage != "full":
                         errors.append({"code": "E_COVERAGE_INCOMPLETE", "path": s.get("path"),
                                        "message": f"declared {declared}, verified {coverage}"})

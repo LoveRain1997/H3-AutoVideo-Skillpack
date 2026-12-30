@@ -268,10 +268,9 @@
     "actionPrevisualization": {
       "type": "object",
       "additionalProperties": false,
-      "description": "显式三态动作预演决策：status=required 写 moments+delivery；not_required 只写 reason；unresolved 阻断正式编译/生成。缺失字段表示未声明，不等同于 not_required。",
+      "description": "显式三态动作预演决策：status=required 写 reason+受控 moments+delivery；not_required 可不写 reason 且不得带 moments/delivery；unresolved 阻断正式编译/生成。缺失字段表示未声明（不预演），不等同于 not_required。",
       "required": [
-        "status",
-        "reason"
+        "status"
       ],
       "properties": {
         "status": {
@@ -358,6 +357,7 @@
           },
           "then": {
             "required": [
+              "reason",
               "moments",
               "delivery"
             ],

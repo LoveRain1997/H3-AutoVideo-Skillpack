@@ -131,10 +131,9 @@
     "actionPrevisualization": {
       "type": "object",
       "additionalProperties": false,
-      "description": "显式三态动作预演决策：status=required 写 moments+delivery；not_required 只写 reason；unresolved 阻断正式编译/生成。缺失字段表示未声明，不等同于 not_required。",
+      "description": "显式三态动作预演决策：status=required 写 reason+受控 moments+delivery；not_required 可不写 reason 且不得带 moments/delivery；unresolved 阻断正式编译/生成。缺失字段表示未声明（不预演），不等同于 not_required。",
       "required": [
-        "status",
-        "reason"
+        "status"
       ],
       "properties": {
         "status": {
@@ -221,6 +220,7 @@
           },
           "then": {
             "required": [
+              "reason",
               "moments",
               "delivery"
             ],
@@ -677,10 +677,9 @@
         "generation_strategy": {
           "type": "object",
           "additionalProperties": false,
-          "description": "这个镜头的生成策略：模式、关键帧来源与权责、运动桥接、四问自答。",
+          "description": "这个镜头的生成策略：模式、关键帧来源与权责、运动桥接；复杂取舍时才写 rationale。",
           "required": [
-            "mode",
-            "rationale"
+            "mode"
           ],
           "properties": {
             "mode": {
@@ -758,6 +757,7 @@
             "rationale": {
               "type": "object",
               "additionalProperties": false,
+              "description": "可选：仅复杂取舍、高风险镜头或失败返修时填写四问；普通镜头不必写。",
               "required": [
                 "visual_problem",
                 "why_this_mode",

@@ -1726,10 +1726,9 @@
         "generation_strategy": {
           "type": "object",
           "additionalProperties": false,
-          "description": "这个镜头的生成策略：模式、关键帧来源与权责、运动桥接、四问自答。",
+          "description": "这个镜头的生成策略：模式、关键帧来源与权责、运动桥接；复杂取舍时才写 rationale。",
           "required": [
-            "mode",
-            "rationale"
+            "mode"
           ],
           "properties": {
             "mode": {
@@ -1807,6 +1806,7 @@
             "rationale": {
               "type": "object",
               "additionalProperties": false,
+              "description": "可选：仅复杂取舍、高风险镜头或失败返修时填写四问；普通镜头不必写。",
               "required": [
                 "visual_problem",
                 "why_this_mode",
@@ -2097,10 +2097,9 @@
         "action_previsualization": {
           "type": "object",
           "additionalProperties": false,
-          "description": "复杂动作镜头的关键状态动作分镜决策（可选）。显式三态：status=required 时 moments 非空并写 delivery（required_model_input=true）；status=not_required 时只写 reason，不写 moments/delivery；status=unresolved 表示尚未决定，阻断正式编译/生成。缺失字段表示导演未声明该字段（普通镜头），不混同为 not_required。导演声明 required 后，storyboard preview 必须为该 Shot 的每个 moment 生成真实静态图并合成纯图动作宫格；delivery.required_model_input=true 时，该 Job 最终 build 必须把已批准的动作宫格登记为 action_storyboard 参考并进入实际 Picture 输入槽。普通文戏不写此字段，不设固定关键帧或宫格数量。",
+          "description": "复杂动作镜头的关键状态动作分镜决策（可选）。显式三态：status=required 时写 reason、moments 非空并写 delivery（required_model_input=true）；status=not_required 时可不写 reason，不写 moments/delivery；status=unresolved 表示尚未决定，阻断正式编译/生成。缺失字段表示导演未声明该字段（普通镜头，不预演），不混同为 not_required。导演声明 required 后，storyboard preview 必须为该 Shot 的每个 moment 生成真实静态图并合成纯图动作宫格；delivery.required_model_input=true 时，该 Job 最终 build 必须把已批准的动作宫格登记为 action_storyboard 参考并进入实际 Picture 输入槽。普通文戏不写此字段，不设固定关键帧或宫格数量。",
           "required": [
-            "status",
-            "reason"
+            "status"
           ],
           "properties": {
             "status": {
@@ -2109,12 +2108,12 @@
                 "not_required",
                 "unresolved"
               ],
-              "description": "导演对动作预演的三态决策：required=需要最小充分动作预演；not_required=明确判断不需要（必须写 reason，不得带 moments/delivery）；unresolved=尚未决定，必须在正式编译前解决，不得进入编译/生成。"
+              "description": "导演对动作预演的三态决策：required=需要最小充分动作预演并写 reason；not_required=明确判断不需要（可不写 reason，不得带 moments/delivery）；unresolved=尚未决定，必须在正式编译前解决，不得进入编译/生成。"
             },
             "reason": {
               "type": "string",
               "minLength": 1,
-              "description": "导演给出的决策理由/动作类型（如 complex_weapon_combat / mecha_melee / transformation / 静态构图无需动作预演）；脚本只检查非空，不按关键词判断复杂度。"
+              "description": "status=required 时的导演决策理由/动作类型（如 complex_weapon_combat / mecha_melee / transformation）；脚本只检查非空，不按关键词判断复杂度。"
             },
             "moments": {
               "type": "array",
@@ -2249,6 +2248,7 @@
               },
               "then": {
                 "required": [
+                  "reason",
                   "moments",
                   "delivery"
                 ],

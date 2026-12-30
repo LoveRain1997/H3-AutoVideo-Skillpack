@@ -92,10 +92,9 @@
           "generation_strategy": {
             "type": "object",
             "additionalProperties": false,
-            "description": "这个镜头的生成策略：模式、关键帧来源与权责、运动桥接、四问自答。",
+            "description": "这个镜头的生成策略：模式、关键帧来源与权责、运动桥接；复杂取舍时才写 rationale。",
             "required": [
-              "mode",
-              "rationale"
+              "mode"
             ],
             "properties": {
               "mode": {
@@ -186,6 +185,7 @@
               "rationale": {
                 "type": "object",
                 "additionalProperties": false,
+                "description": "可选：仅复杂取舍、高风险镜头或失败返修时填写四问；普通镜头不必写。",
                 "required": [
                   "visual_problem",
                   "why_this_mode",
@@ -282,10 +282,9 @@
           "action_previsualization": {
             "type": "object",
             "additionalProperties": false,
-            "description": "可选：本段动作预演三态决策，由动作静帧/宫格预演与 H3 参考绑定使用；下游 task/segment-plan.json 自动派生。status=required 写 moments+delivery；not_required 只写 reason；unresolved 阻断正式编译/生成。",
+            "description": "可选：本段动作预演三态决策，由动作静帧/宫格预演与 H3 参考绑定使用；下游 task/segment-plan.json 自动派生。status=required 写 reason+moments+delivery；not_required 可不写 reason；unresolved 阻断正式编译/生成。",
             "required": [
-              "status",
-              "reason"
+              "status"
             ],
             "properties": {
               "status": {
@@ -360,6 +359,7 @@
                 },
                 "then": {
                   "required": [
+                    "reason",
                     "moments",
                     "delivery"
                   ],

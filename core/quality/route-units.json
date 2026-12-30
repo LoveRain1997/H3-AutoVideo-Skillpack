@@ -85,6 +85,7 @@
             "review",
             "prompts"
           ],
+          "schema": "schemas/reference-map.schema.json",
           "depends_on": [
             "creative_context"
           ]
@@ -166,13 +167,9 @@
           "path": "task/knowledge_trace.json",
           "type": "ai_authored",
           "owner": "main_window",
-          "required_scopes": [
-            "prompts",
-            "build",
-            "generate"
-          ],
+          "note": "可选：只有实际采用库条目、需要记录来源与引用时才编写；未采用时不要求存在。",
           "consumers": [
-            "source_validator"
+            "check_deliverables"
           ]
         },
         "segment_plan": {
@@ -334,7 +331,8 @@
           "consumers": [
             "review",
             "prompts"
-          ]
+          ],
+          "schema": "schemas/reference-map.schema.json"
         },
         "capability_registry": {
           "path": "task/common/capability-registry.json",
@@ -546,7 +544,8 @@
           "consumers": [
             "review",
             "prompts"
-          ]
+          ],
+          "schema": "schemas/reference-map.schema.json"
         },
         "shot_spec": {
           "path": "task/shot-spec.json",

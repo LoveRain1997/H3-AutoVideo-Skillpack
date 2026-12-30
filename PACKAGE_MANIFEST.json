@@ -432,8 +432,8 @@
     },
     {
       "path": "core/quality/route-units.json",
-      "bytes": 28028,
-      "sha256": "7b34b613af9adc7bf60ed635c526c1bb96f35ad1483e6acc5afb1e9682e7a7c6"
+      "bytes": 28223,
+      "sha256": "84c174cedbb5129b562ff59387aa689b3b15ea785bf16ae0513ef85a86d72821"
     },
     {
       "path": "core/quality/route-validators.json",

@@ -616,8 +616,8 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
 
     导演在 drama-plan 的 Shot 上声明复杂动作的关键状态；构建期只做算术与结构核对
     （moment id 唯一、scene_time 落在 Scene 时钟的本 Job 区间与镜头区间内；
-    status=required 时必须有 moments / delivery / required_model_input=true，
-    status=not_required 必须有 reason 且不得带 moments/delivery，
+    status=required 时必须有 reason / moments / delivery / required_model_input=true，
+    status=not_required 不得带 moments/delivery（reason 可省略），
     status=unresolved 阻断正式编译）。
     不按关键词判断动作复杂度，也不固定张数——动作节点数量由导演决定；
     节点超过九格时由 storyboard_preview 的 pack 按 Scene 时钟顺序拆成多张动作宫格。
@@ -646,10 +646,6 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
                 f"Job {job_id}: 镜头 {sid} 的 action_previsualization 缺少有效 status，"
                 f"只能是 {' / '.join(ACTION_PREVIS_STATUSES)}（实际 {status!r}）")
         reason = str(ap.get("reason") or "").strip()
-        if not reason:
-            raise BuildError(
-                f"Job {job_id}: 镜头 {sid} 的 action_previsualization 必须写 reason"
-                f"（status={status}）")
         if status == "unresolved":
             raise BuildError(
                 f"Job {job_id}: 镜头 {sid} 的 action_previsualization.status=unresolved，"
@@ -675,6 +671,9 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
         if not moments:
             raise BuildError(
                 f"Job {job_id}: 镜头 {sid} 的 action_previsualization.status=required 但没有任何 moments")
+        if not reason:
+            raise BuildError(
+                f"Job {job_id}: 镜头 {sid} 的 action_previsualization.status=required 时必须写 reason")
         if d is not None:
             control = str(d.get("control") or "")
             if control not in ACTION_DELIVERY_CONTROLS:

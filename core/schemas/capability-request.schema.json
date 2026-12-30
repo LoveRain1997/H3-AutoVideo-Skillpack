@@ -52,14 +52,6 @@
         },
         "necessity": {"$ref": "#/definitions/necessity"},
         "scope": {"$ref": "#/definitions/scope"},
-        "purpose": {
-          "type": "object",
-          "additionalProperties": true,
-          "properties": {
-            "audience_effect": {"type": "string"},
-            "director_note": {"type": "string"}
-          }
-        },
         "inputs": {
           "type": "object",
           "additionalProperties": true,

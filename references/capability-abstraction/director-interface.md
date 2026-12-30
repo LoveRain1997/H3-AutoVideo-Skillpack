@@ -14,10 +14,6 @@
       "capability_id": "visual.opening_hero_keyframe",
       "necessity": "hard",
       "scope": {"job_id": "S01"},
-      "purpose": {
-        "audience_effect": "一个安静但危险的脸部特写，观众先看到眼睛",
-        "director_note": "不要笑；眼神先看镜头，再偏离"
-      },
       "inputs": {
         "identity_reference": [
           {"asset_id": "character_anchor_01", "role": "identity_costume"}

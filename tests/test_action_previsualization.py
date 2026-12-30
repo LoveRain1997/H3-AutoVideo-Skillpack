@@ -206,9 +206,15 @@ class BuildActionPrevisualizationTests(unittest.TestCase):
         with self.assertRaisesRegex(self.b.BuildError, "unresolved"):
             self.b._job_action_previsualization(jb, unresolved, "J01", 0.0, 5.0)
 
-        missing_reason = {"SH1": {"action_previsualization": {"status": "not_required"}}}
+        not_required_minimal = {"SH1": {"action_previsualization": {"status": "not_required"}}}
+        self.assertIsNone(self.b._job_action_previsualization(
+            jb, not_required_minimal, "J01", 0.0, 5.0))
+
+        required_missing_reason = {"SH1": {"action_previsualization": {
+            "status": "required", "moments": BASE_MOMENTS,
+            "delivery": {"control": "storyboard_panels", "required_model_input": True}}}}
         with self.assertRaisesRegex(self.b.BuildError, "reason"):
-            self.b._job_action_previsualization(jb, missing_reason, "J01", 0.0, 5.0)
+            self.b._job_action_previsualization(jb, required_missing_reason, "J01", 0.0, 5.0)
 
         bad_false = {"SH1": {"action_previsualization": {
             "required": False, "reason": "旧布尔值", "moments": BASE_MOMENTS}}}
@@ -762,7 +768,10 @@ class SchemaTests(unittest.TestCase):
         shot_props = plan_schema["definitions"]["shot"]["properties"]
         self.assertIn("action_previsualization", shot_props)
         ap = shot_props["action_previsualization"]
-        self.assertEqual(set(ap["required"]), {"status", "reason"})
+        self.assertEqual(set(ap["required"]), {"status"})
+        required_branch = next(b for b in ap.get("allOf", [])
+                               if ((b.get("if") or {}).get("properties") or {}).get("status", {}).get("const") == "required")
+        self.assertIn("reason", required_branch["then"]["required"])
         self.assertEqual(set(ap["properties"]["status"]["enum"]),
                          {"required", "not_required", "unresolved"})
         self.assertIn("moments", ap["properties"])
@@ -804,7 +813,7 @@ class SchemaTests(unittest.TestCase):
                         <= set(load_build_module().ACTION_PREVIS_PURPOSES))
         seg = json.loads((REPO / "schemas/segment-plan.schema.json").read_text(encoding="utf-8"))
         seg_ap = seg["properties"]["segments"]["items"]["properties"]["action_previsualization"]
-        self.assertEqual(set(seg_ap["required"]), {"status", "reason"})
+        self.assertEqual(set(seg_ap["required"]), {"status"})
         self.assertIn("moments", seg_ap["properties"])
         self.assertNotIn("maxItems", seg_ap["properties"]["moments"])
         self.assertIn("九格", seg_ap["properties"]["moments"]["description"])
