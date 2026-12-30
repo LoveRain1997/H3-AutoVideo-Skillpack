@@ -28,7 +28,7 @@ L4 生产适配：H3 Prompt Compiler / ComfyUI / Tela / Runner / Galgame Runtime
 
 **能力交接只走 DICI**：领域导演需要功能 Skill 或执行层兑现时，写 `task/capability-requests.json`（能力 ID、`hard/preferred/optional`、输入资产、标准产物、下游），再运行 `python scripts/h3av.py capability resolve`。总控只检查解析结果的 `hard_blocked`、`needs_confirmation` 与 `blocked` 项，不替导演手写节点号、工作流文件名、Tela 参数或 `build-config`。跨域项目也要把能力请求写进共享 Core 的项目目录，保证换实现时导演文件不变。
 
-**跨域判断层不是一层执行**：`references/film-directing-knowledge/` 为各领域导演提供 Spine、类型合同、空间调度、表演、摄影/剪辑/声音与资产版本的共同判断；它不产出领域 JSON、不替代 L1、也不成为审批门。总控只在路由时要求领域导演读对应卡片，不亲自替他们做艺术选择。
+**跨域判断层不是一层执行**：`references/film-directing-knowledge/` 为各领域导演提供 Spine、类型合同、空间调度、表演、摄影/剪辑/声音与资产版本的共同判断；它不产出领域 JSON、不替代 L1、也不成为审批门。总控只在路由时要求领域导演读对应卡片，不亲自替他们做艺术选择。跨域协作时区分两类线索：`cross_domain_navigation` 只给跨域**执行能力**候选（该不该调用某专业能力/引擎手段），创作**知识协同/替代/取舍/失败机制**由现有知识注册表的 `related` 承载，通过 `python scripts/h3av.py knowledge browse --route R --around <知识ID...>` 查询，规则统一按 [知识使用协议](../../../references/agent-knowledge-use-protocol.md) §0 执行，总控不另建知识关系台账，也不让执行能力或检查工具顶替创作方法设计。
 
 ## 1. 领域路由（primary + supporting）
 

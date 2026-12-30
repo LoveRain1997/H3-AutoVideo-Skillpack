@@ -415,15 +415,22 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     if exploration is None:
         import reading_receipt as rr
         exploration = rr.knowledge_browse(route).get("creative_exploration", {})
+    full_nav = compact_navigation(stage_opportunities(
+        {"stage": "design", "route": route, "platform": {}, "current": [], "on_demand": []}, ROOT))
+    # Default creative_call gives only domain + problem overview; capability IDs and owner skills
+    # expand per domain via `h3av capability list --domain` so overview stays small and non-prescriptive.
+    slim_nav = {
+        "status": full_nav["status"],
+        "note": full_nav["note"] + " 概览只列领域与创作问题；用 h3av capability list --domain \"<领域>\" 展开候选能力，再 --id <ID> 查详情。",
+        "domains": [{"domain": d["domain"], "problems": d["problems"]} for d in full_nav["domains"]],
+    }
     out = {"route": route, "director": director, "status": status, "story_source": story_source,
            "execution": "NOT_RUN", **director_intent.creative_handoff(route, story_source=story_source),
            "request": request, "assignments": [step(current)],
            "planned": [step(k) for k in order if k != current and k != "h3-multimodal-prompt"],
            "stop_after": "conditional_director_draft",
            "requires": ["创意与用户锁定项", "角色、环境与起态实物依据", "表演与摄影细排", "正式工程设计检查"],
-           "capability_navigation": compact_navigation(stage_opportunities(
-               {"stage": "design", "route": route, "platform": {}, "current": [], "on_demand": []},
-               ROOT)),
+           "capability_navigation": slim_nav,
            "problem_index": {"path": "references/KNOWLEDGE_INDEX.md", "section": "## 0. 分析问题入口（先问问题，再读原文）",
                              "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"},
            "handoff": "先落实原话中的锁定项与冲突，由你按创作问题从 capability_navigation 与 problem_index 自选能力并读原文。当前只交创作成果和条件式方案。"
@@ -1097,6 +1104,27 @@ def _cmd_list(args) -> int:
     index = index_catalog(catalog)
     ids = getattr(args, "ids", None)
     category_id = getattr(args, "category", None)
+    domain_name = getattr(args, "domain", None)
+    if domain_name:
+        hit = next(((dn, probs, cids) for dn, probs, cids in DOMAIN_NAVIGATION if dn == domain_name), None)
+        if hit is None:
+            print("Unknown domain; choose from: " + " / ".join(dn for dn, _, _ in DOMAIN_NAVIGATION),
+                  file=sys.stderr)
+            return 2
+        dn, probs, cids = hit
+        caps = index["capabilities"]
+        selected = []
+        for cid in cids:
+            cid = index["interfaces"].get(cid, cid)
+            if cid in caps and cid not in selected:
+                selected.append(cid)
+        results = [{"id": cid, "summary": caps[cid].get("summary") or caps[cid].get("label") or "",
+                    "owner_skills": list(caps[cid].get("owner_skills") or [])} for cid in selected]
+        print(json.dumps({"view": "domain_capability_candidates", "domain": dn,
+                          "problems": list(probs), "results": results,
+                          "note": "候选能力概览，不是需求清单；用 h3av capability list --id <能力ID> 查实现、适用条件与技术细节。"},
+                         ensure_ascii=False, indent=2))
+        return 0
     if ids or category_id:
         caps = index["capabilities"]
         if ids:
@@ -1623,6 +1651,7 @@ def main(argv: list[str] | None = None) -> int:
     selection = listing.add_mutually_exclusive_group()
     selection.add_argument("--id", dest="ids", action="append", help="Exact registered capability ID; repeat to inspect multiple IDs")
     selection.add_argument("--category", help="Registered category ID; return its detailed capability entries")
+    selection.add_argument("--domain", help="Creative domain name from creative_call domains[].domain; return compact candidate IDs and owner skills")
     listing.set_defaults(func=_cmd_list)
 
     res = sub.add_parser("resolve", help="resolve capability requests")

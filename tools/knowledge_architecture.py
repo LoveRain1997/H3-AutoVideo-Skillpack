@@ -549,6 +549,166 @@ def chapter_source(file, *, include_text=False):
             **({"text": body} if include_text else {})}
 
 
+RELATION_KINDS = ("synergy", "alternatives", "tradeoffs", "failures")
+_REL_OK_STATES = frozenset({"required", "selected", "available"})
+
+
+def _rel_path_ok(rel_path, states_map, contract, cache):
+    if rel_path not in cache:
+        p = Path(rel_path)
+        target = (REPO / p).resolve()
+        ok = not p.is_absolute() and ".." not in p.parts \
+            and target.is_relative_to(REPO.resolve()) and target.is_file()
+        owners = entries_for_path(rel_path, contract) if ok else []
+        if owners:
+            ok = ok and any(states_map.get(o) in _REL_OK_STATES for o in owners)
+        cache[rel_path] = ok
+    return cache[rel_path]
+
+
+def browse_relation_map(states_map, contract=None):
+    """Compact route-filtered relation edges for default knowledge browse (no body, no injection)."""
+    ents = entries(contract)
+    out, cache = {}, {}
+    for eid in sorted(ents):
+        rel = ents[eid].get("related") or {}
+        if not rel or states_map.get(eid) not in _REL_OK_STATES:
+            continue
+        row = {}
+        for rkind in RELATION_KINDS:
+            refs = []
+            for spec in rel.get(rkind) or []:
+                kind_t, val = _norm_rel_spec(spec)
+                if kind_t == "id":
+                    tid = val["id"]
+                    tgt = ents.get(tid)
+                    if tgt and states_map.get(tid) in _REL_OK_STATES \
+                            and tgt.get("status", "packaged") == "packaged" and tid not in refs:
+                        refs.append(tid)
+                elif _rel_path_ok(val["path"], states_map, contract, cache):
+                    item = {"path": val["path"], "locator": val["locator"]}
+                    if item not in refs:
+                        refs.append(item)
+            if refs:
+                row[rkind] = refs
+        if row:
+            out[eid] = row
+    return out
+
+
+def _norm_rel_spec(spec):
+    """Normalize one `related` item to ("id", value_dict) or ("path", value_dict); raise ValueError on bad shape."""
+    if isinstance(spec, str) and spec.strip():
+        return "id", {"id": spec.strip()}
+    if isinstance(spec, dict):
+        has_id, has_path = bool(spec.get("id")), bool(spec.get("path"))
+        if has_id and not has_path and (spec.get("note") is None or isinstance(spec.get("note"), str)):
+            return "id", {"id": str(spec["id"]).strip(), **({"note": spec["note"]} if spec.get("note") else {})}
+        if has_path and not has_id and spec.get("locator") and isinstance(spec.get("note"), str) and spec["note"].strip():
+            return "path", {"path": str(spec["path"]), "locator": str(spec["locator"]),
+                            "note": spec["note"].strip()}
+    raise ValueError("related 项必须是知识 ID 字符串、{id[, note]} 或 {path, locator, note} 对象")
+
+
+def related_neighbors(eids, *, route=None, root=None, depth=1, contract=None, resolved=None, limit=24):
+    """Expand creative relation edges from AI-chosen seed knowledge IDs (navigation only, never injection).
+
+    `requires` stays a hard prerequisite gate; `related` edges are artistic opportunities only.
+    Candidates obey the exact same four-state + route compatibility + L3 isolation resolution:
+    excluded / incompatible / unpackaged / default-isolated L3 targets are never returned, for
+    both knowledge IDs and chapter `path` pointers. Cycles and multi-parent repeats are deduped.
+    """
+    if depth not in (1, 2):
+        raise ValueError("related depth 只支持 1 或 2")
+    if not 1 <= limit <= 100:
+        raise ValueError("related limit 须在 1..100")
+    ents = entries(contract)
+    res = resolved or resolve(route, root=root, contract=contract)
+    states_map = res["entry_states"]
+    ok_states = {"required", "selected", "available"}
+    wanted = list(dict.fromkeys(str(x).strip() for x in (eids or []) if str(x).strip()))
+    unknown_seeds = [s for s in wanted if s not in ents]
+    unavailable_seeds = [s for s in wanted if s in ents and states_map.get(s) not in ok_states]
+    seed_ids = [s for s in wanted if s in ents and states_map.get(s) in ok_states]
+    seed_set = set(seed_ids)
+
+    cache = {}
+
+    def path_ok(rel_path):
+        return _rel_path_ok(rel_path, states_map, contract, cache)
+
+    def build_link(spec):
+        kind_t, val = _norm_rel_spec(spec)
+        if kind_t == "id":
+            tid = val["id"]
+            if tid not in ents or states_map.get(tid) not in ok_states:
+                return None, None
+            entry = ents[tid]
+            if entry.get("status", "packaged") != "packaged":
+                return None, None
+            files = entry_files(entry)
+            base = {"id": tid, "title": entry.get("title", ""), "layer": entry.get("layer", ""),
+                    "state": states_map.get(tid, "available")}
+            if files:
+                base["path"] = files[0]["path"]
+                if files[0].get("locator"):
+                    base["locator"] = files[0]["locator"]
+            return ("id", tid), base
+        rel_path, loc = val["path"], val["locator"]
+        if not path_ok(rel_path):
+            return None, None
+        return ("path", rel_path, loc), {"path": rel_path, "locator": loc}
+
+    by_id = {}
+    order = []
+    skipped_unavailable = 0
+    traversed = set(seed_ids)
+    frontier = list(seed_ids)
+    for hop in range(1, depth + 1):
+        next_frontier = []
+        for src in frontier:
+            src_related = ents[src].get("related") or {}
+            for rkind in RELATION_KINDS:
+                for spec in src_related.get(rkind) or []:
+                    try:
+                        key, base = build_link(spec)
+                    except ValueError:
+                        key, base = None, None
+                    if key is None or (key[0] == "id" and key[1] in seed_set):
+                        skipped_unavailable += 1
+                        continue
+                    note = _norm_rel_spec(spec)[1].get("note", "")
+                    if key in by_id:
+                        row = by_id[key]
+                        if rkind not in row["relations"]:
+                            row["relations"].append(rkind)
+                        if note and note not in row["notes"]:
+                            row["notes"].append(note)
+                        if src not in row["from"]:
+                            row["from"].append(src)
+                    else:
+                        row = {**base, "relations": [rkind], "notes": ([note] if note else []), "from": [src]}
+                        by_id[key] = row
+                        order.append(key)
+                    if key[0] == "id" and key[1] not in traversed and hop < depth:
+                        traversed.add(key[1])
+                        next_frontier.append(key[1])
+        frontier = next_frontier
+    rows = [by_id[k] for k in order]
+    return {
+        "seeds": seed_ids,
+        "unknown_seeds": unknown_seeds,
+        "unavailable_seeds": unavailable_seeds,
+        "depth": depth,
+        "total": len(rows),
+        "candidates": rows[:limit],
+        "skipped_unavailable_targets": skipped_unavailable,
+        "read_with": "python scripts/h3av.py knowledge chapter --path <path> --locator <locator>",
+        "note": "关系候选是可选创作机会线索（synergy 协同 / alternatives 替代 / tradeoffs 取舍 / failures 失败机制与解法），"
+                "不是必读清单、不自动注入正文；是否采用由 AI 导演判断，不授予 knowledge_policy 授权。",
+    }
+
+
 def chapter(path, *, locator=None, route=None, root=None, contract=None):
     """Problem-first on-demand section delivery shared by every professional domain.
 
@@ -1289,6 +1449,71 @@ def check_repo(contract=None) -> list[dict]:
                                          "references/style-packs/INDEX.md" if rel.startswith("references/style-packs/")
                                          else "references/source-library/INDEX.md",
                                          f"分索引未登记文件入口：{rel}（{eid}）"))
+
+    # Creative relation edges (`related`) are hand-authored pointers, checked statically here
+    # so broken IDs, L3 leaks, incompatible route links or bad chapter locators fail before shipping.
+    for eid, entry in ents.items():
+        rel = entry.get("related")
+        if rel is None:
+            continue
+        if not isinstance(rel, dict) or not set(rel) <= set(RELATION_KINDS):
+            issues.append(_issue("E_KNOWLEDGE_RELATED_INVALID", CONTRACT_REL,
+                                 f"{eid}: related 必须是只含 {list(RELATION_KINDS)} 键的对象",
+                                 "只使用四种关系键，其他语义写进 note。"))
+            continue
+        src_routes = set(entry.get("routes") or [])
+        for rkind, items in rel.items():
+            if not isinstance(items, list) or not items:
+                issues.append(_issue("E_KNOWLEDGE_RELATED_INVALID", CONTRACT_REL,
+                                     f"{eid}.{rkind}: 存在时必须是非空列表",
+                                     "不需要该关系键时省略该键，不写空数组。"))
+                continue
+            for spec in items:
+                try:
+                    kind_t, val = _norm_rel_spec(spec)
+                except ValueError as exc:
+                    issues.append(_issue("E_KNOWLEDGE_RELATED_INVALID", CONTRACT_REL,
+                                         f"{eid}.{rkind}: {exc}", "改用合法目标结构。"))
+                    continue
+                if kind_t == "id":
+                    tid = val["id"]
+                    if tid not in ents or tid == eid:
+                        issues.append(_issue("E_KNOWLEDGE_RELATED_INVALID", CONTRACT_REL,
+                                             f"{eid}.{rkind}: 目标 {tid} 不存在或指向自身",
+                                             "修正为已登记的其他知识 ID。"))
+                        continue
+                    tgt = ents[tid]
+                    if tgt.get("layer") == "L3" or tgt.get("status", "packaged") != "packaged":
+                        issues.append(_issue("E_KNOWLEDGE_RELATED_INVALID", CONTRACT_REL,
+                                             f"{eid}.{rkind}: 目标 {tid} 是 L3 隔离条目或未随包提供",
+                                             "关系图只链 L1/L2 通用创作知识；案例或风格由导演显式选择。"))
+                    tr = set(tgt.get("routes") or [])
+                    if src_routes and tr and not (src_routes & tr):
+                        issues.append(_issue("E_KNOWLEDGE_RELATED_INVALID", CONTRACT_REL,
+                                             f"{eid}.{rkind}: 目标 {tid} 与来源路线无交集",
+                                             "改为目标路线兼容的知识或精确章节指针。"))
+                else:
+                    rel_path, loc = val["path"], val["locator"]
+                    p = Path(rel_path)
+                    target = (REPO / p).resolve()
+                    if p.is_absolute() or ".." in p.parts or not target.is_relative_to(REPO.resolve()) \
+                            or not target.is_file() or rel_path in l3_files:
+                        issues.append(_issue("E_KNOWLEDGE_RELATED_INVALID", CONTRACT_REL,
+                                             f"{eid}.{rkind}: 章节路径无效或属于 L3 隔离文件：{rel_path}",
+                                             "改用真实非 L3 文件的仓库相对路径。"))
+                        continue
+                    owners = entries_for_path(rel_path, doc)
+                    if owners:
+                        routes_sets = [set(ents[o].get("routes") or []) for o in owners]
+                        if src_routes and all(rs and not (src_routes & rs) for rs in routes_sets):
+                            issues.append(_issue("E_KNOWLEDGE_RELATED_INVALID", CONTRACT_REL,
+                                                 f"{eid}.{rkind}: 章节 {rel_path} 所属条目与来源路线不兼容",
+                                                 "改为当前路线兼容章节。"))
+                    resolved_ch = chapter_source({"path": rel_path, "locator": loc})
+                    if resolved_ch.get("status") == "locator_unresolved" or not resolved_ch.get("sha256"):
+                        issues.append(_issue("E_KNOWLEDGE_RELATED_INVALID", CONTRACT_REL,
+                                             f"{eid}.{rkind}: locator 未精确命中章节：{rel_path} -> {loc}",
+                                             "用 knowledge chapter --path 查看精确标题后修正 locator。"))
 
     # Libraries and shared sources must be covered by the registry and layer metadata.
     libs = prog.get("knowledge_libraries") or {}

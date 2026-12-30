@@ -1231,7 +1231,13 @@
         "references/film-directing-knowledge/README.md"
       ],
       "index_rule": "索引只给能力描述、适用条件、排除条件与文件入口，不展开正文；先读索引，再按镜头需要读对应原文。",
-      "honesty_boundary": "脚本只约束 Skill 构建的上下文、阅读计划、检索结果与结构化镜头引用；不能证明外部 AI 从未自行读取其他文件，也不判断画面是否真的克苏鲁或是否好看。"
+      "honesty_boundary": "脚本只约束 Skill 构建的上下文、阅读计划、检索结果与结构化镜头引用；不能证明外部 AI 从未自行读取其他文件，也不判断画面是否真的克苏鲁或是否好看。",
+      "relation_kinds": {
+        "synergy": "跨领域或同领域能共同增强当前创作效果的知识（可叠加也可只取其一，非前置依赖）",
+        "alternatives": "实现相近观看效果的替代手法（用于比较不同路径而非凑数量）",
+        "tradeoffs": "需要比较保留与牺牲的艺术或技术取舍对象（note 写明比较点）",
+        "failures": "本技法常见失败机制及其根因与解决知识（note 按现象到根因到改法写）"
+      }
     },
     "director_decisions": {
       "drama": {
@@ -1717,7 +1723,36 @@
           "舞蹈/短片/动作迁移/Galgame 设计阶段需要全片判断与术语对齐"
         ],
         "exclude_when": [],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "references/film-directing-knowledge/DIRECTING.md",
+              "locator": "## 5A. 艺术构思：从效果倒推、试演、再取舍（dance / drama）",
+              "note": "先定观众应该感到的变化，再倒推该调动身体、空间、镜头还是声音，避免从工具倒推目的"
+            }
+          ],
+          "alternatives": [
+            {
+              "id": "L1.performance_directing",
+              "note": "人物内心的变化既能靠镜头语言强调，也能靠同框内的视线与动作过程让观众自己发现"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 3. 视觉分句与切点",
+              "note": "切镜给新信息与新视点，留镜保连续情绪与动作完整；先比较哪种更服务本场核心变化"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/DIRECTING.md",
+              "locator": "## 5A. 艺术构思：从效果倒推、试演、再取舍（dance / drama）",
+              "note": "把某种手法（推镜/快切/逆光）当目的本身 → 回到观众认知变化试演两到三种机制再取舍"
+            }
+          ]
+        }
       },
       "L1.camera_directing": {
         "layer": "L1",
@@ -1743,7 +1778,46 @@
           "需要设计镜头、机位、光线、切点或声音关系"
         ],
         "exclude_when": [],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L1.space_blocking",
+              "note": "机位与人物的相对运动决定压迫、跟随或疏离感；先对齐人物路线再定镜头路径"
+            },
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 2. 光线：一套光源逻辑，先问光在说什么",
+              "note": "运镜落幅和俯仰变化要顺着光源逻辑，避免转到逆光盲区却要求脸部清晰可读"
+            },
+            {
+              "path": "skills/drama-director/references/audio-direction.md",
+              "locator": "## 3. 声音事件（sound_events）",
+              "note": "镜头运动与切点可绑定脚步、衣料摩擦或环境音变化，让运动有物理触发与听觉回声"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "skills/h3-camera-director/SKILL.md",
+              "locator": "## 摄影八维关系与按需深化",
+              "note": "固定机位、焦段透视压缩与焦点转移同样能改变空间与情绪，不必靠增加运镜次数制造丰富"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 1. 摄影：只改有动机的维度",
+              "note": "镜头运动带来透视与信息变化，也可能抢走动作可读性；比较不动机位与动光轴各自的得失"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 6. 反模式",
+              "note": "多个运动行为无触发堆叠或只写运镜词不写落幅 → 每次运动写清触发时刻、相对方向与结束构图"
+            }
+          ]
+        }
       },
       "L1.performance_directing": {
         "layer": "L1",
@@ -1766,7 +1840,46 @@
           "有角色表演、情绪转折或潜台词需要落地"
         ],
         "exclude_when": [],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.micro_expression",
+              "note": "近景情绪支点用微表情层次放大，但只服务已经明确的角色目标与障碍"
+            },
+            {
+              "path": "references/film-directing-knowledge/ACTING.md",
+              "locator": "### 3.1 倾听与反应",
+              "note": "有对手在场时给听者留出反应动作，对话或冲突才不是单方播报"
+            },
+            {
+              "path": "skills/drama-director/references/audio-direction.md",
+              "locator": "## 4. 场景声景（audio_direction）",
+              "note": "环境声退远、静默或呼吸声放大能把情绪压在场景里，而不全靠肢体加大动作"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/ACTING.md",
+              "locator": "### 2.5 潜台词（Subtext）",
+              "note": "不明说的情绪与冲突用潜台词支配下的错位行为表达，比直接演情绪词更有戏"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/ACTING.md",
+              "locator": "## 3. 可见行为：H3 真正能拍到的部分",
+              "note": "外放动作冲击力强但易俗套；克制的小动作更耐看但要求景别给得够近、时间留得够长"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/ACTING.md",
+              "locator": "## 6. 例外与反模式",
+              "note": "只写眼神复杂、情绪崩溃等抽象标签 → 拆成刺激、身体反应、掩饰或失控的具体动作顺序"
+            }
+          ]
+        }
       },
       "L1.space_blocking": {
         "layer": "L1",
@@ -1789,7 +1902,45 @@
           "需要安排人物站位、走位、空间关系与遮挡"
         ],
         "exclude_when": [],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L1.camera_directing",
+              "note": "调度先确定谁在画面哪侧、朝哪看，机位在线哪一侧必须与之相容才不跳轴"
+            },
+            {
+              "id": "L2.front_mid_back_negative_space",
+              "note": "前景遮挡与负空间能把站位差变成权力差（谁被压在框角、谁占据开阔处）"
+            },
+            {
+              "path": "references/film-directing-knowledge/BLOCKING.md",
+              "locator": "### 2.5 门窗开合、进出场与切镜持物状态",
+              "note": "涉及门开合、进出场或手持道具切镜时，门扇方向与逐只手持有状态必须一次定清"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/BLOCKING.md",
+              "locator": "### 2.3 多人关系与三角形",
+              "note": "多人关系不一定靠正反打交代，三角形站位与同画框深浅错位能一镜读清三方关系"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/COMPOSITION.md",
+              "locator": "## 3. 尺度反差与不完整对称",
+              "note": "贴近人物放大情绪压迫 vs 拉远交代人物在环境中的孤立；两者不能在同一画面同时拉满"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/BLOCKING.md",
+              "locator": "## 6. 反模式",
+              "note": "人物无动机走近只为构图好看或每镜重摆站位 → 让每次位移由台词、视线或道具触发并落到新关系线"
+            }
+          ]
+        }
       },
       "L1.continuity": {
         "layer": "L1",
@@ -1818,7 +1969,42 @@
           "任何跨镜头连续性、参考权责与资产状态设计"
         ],
         "exclude_when": [],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "core/quality/reference-authority.md",
+              "locator": "## 1. 默认锁定与创作空间",
+              "note": "跨镜延续的是参考权责授权的状态而非把整图钉死；新状态变化先走正式状态资产"
+            },
+            {
+              "path": "references/film-directing-knowledge/BLOCKING.md",
+              "locator": "## 5. 连续性检查（写提示词前）",
+              "note": "道具持有人、门扇开合与人物支撑在切镜之间逐项对照，避免无过程换手或状态重置"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/generation-continuity-policy.md",
+              "locator": "## 3. 情况 A：普通连续性（时间轴截图软参考，按需选择）",
+              "note": "普通接缝用尾帧软参考加文字 handoff 往往足够，不必为普通衔接上重型连续链"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/generation-continuity-policy.md",
+              "locator": "## 5. 情况 C：真正连续镜头与三种执行机制",
+              "note": "用户要一镜到底时先区分导演审美连续与工程跨窗口/跨段承接机制，按接缝风险选窗口、媒体续接或链尾加噪"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/generation-continuity-policy.md",
+              "locator": "## 1. 先做连续性决策，不要先选技术",
+              "note": "把普通参考图当硬首帧或跨机位硬钉旧构图 → 先判断这次是连续观看、匹配剪辑还是独立镜头再配参考"
+            }
+          ]
+        }
       },
       "L1.dance_directing": {
         "layer": "L1",
@@ -1850,7 +2036,41 @@
         "exclude_when": [
           "非舞蹈/动作迁移路线默认不加载；跨路线需要时显式选择"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.complex_choreography",
+              "note": "多人或空间路径复杂时借舞句空间谱组织队形，不把站位当静态坐标"
+            },
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 表演命题、发展与动力连续性",
+              "note": "把母题变奏、重心回收和个体差异放进同一条身体发展线，而不是逐拍堆动作名"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 重复、变奏与回归：由作品决定",
+              "note": "日常治愈或克制主题可以用重复与微小变奏成立，不强制发展到大爆发"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 动作来源：三种都可以，只对声明用库的做溯源",
+              "note": "沿用库动链有可靠机制底座，原创衔接自由度更高；按乐句需要混用并只对声明用库者溯源"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/agent-knowledge-use-protocol.md",
+              "locator": "## 5. 诚实信号（出现即退回）",
+              "note": "把多个手部动作按时间码串成手势清单 → 先固定一条支撑与重心路径，让手围绕重心服务"
+            }
+          ]
+        }
       },
       "L1.dance_motion_library": {
         "layer": "L1",
@@ -1873,7 +2093,37 @@
         "exclude_when": [
           "不要求全文预读；非舞蹈路线不默认加载"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 表演命题、发展与动力连续性",
+              "note": "库动链进段前看清当前重心与支撑接口，出段留未完成的动量交给下一句"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 动作来源：三种都可以，只对声明用库的做溯源",
+              "note": "库条目不合适时可原创或只借一个动力特征改编，不必为了用库而硬套"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 动作来源：三种都可以，只对声明用库的做溯源",
+              "note": "保留原编号溯源便于核对相位，但改编幅度、时位与机位仍应服从本乐句表达"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/agent-knowledge-use-protocol.md",
+              "locator": "## 5. 诚实信号（出现即退回）",
+              "note": "编号写进 H3 正文或假报库行号引句 → 编号只留母稿追溯，正文只写身体机制"
+            }
+          ]
+        }
       },
       "L1.drama_directing": {
         "layer": "L1",
@@ -1905,7 +2155,51 @@
         "exclude_when": [
           "非短剧/动作迁移路线默认不加载"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "references/film-directing-knowledge/ACTING.md",
+              "locator": "### 2.5 潜台词（Subtext）",
+              "note": "台词表面意思与真实意图分开写，人物动作和停顿服务于潜台词"
+            },
+            {
+              "path": "skills/drama-director/references/short-drama-directing.md",
+              "locator": "## 节奏与兑现",
+              "note": "喜剧或悬疑节奏靠铺垫、打断与兑现时机，而非密集抛梗或频繁切镜"
+            },
+            {
+              "path": "skills/drama-director/references/audio-direction.md",
+              "locator": "## 4. 场景声景（audio_direction）",
+              "note": "环境底噪与关键道具声参与喜剧反差或沉默张力，声音不是台词的陪衬"
+            },
+            {
+              "id": "L2.cinematic_composition",
+              "note": "短剧情绪张力与人物权力关系往往需要景别距离、遮挡框景与明暗光影和表演一起作用，而非只写表演形容词"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/ACTING.md",
+              "locator": "### 3.1 倾听与反应",
+              "note": "两个人争吵但不说话时，用视线回避、停顿与手头动作被干扰来演冲突，比硬塞对白更有效"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "skills/drama-director/references/short-drama-directing.md",
+              "locator": "## 场面试演与取舍",
+              "note": "把镜头给说话者保证台词清楚 vs 留给听者抓反应；喜剧包袱常在反应而非台词本身"
+            }
+          ],
+          "failures": [
+            {
+              "path": "skills/drama-director/references/short-drama-directing.md",
+              "locator": "## 6. 连续性：Job 边界不等于剪辑边界（硬规则）",
+              "note": "切镜或 Job 边界截断台词与反应 → 先按表演节拍定切点再分配生成窗口，不用提示词压缩台词"
+            }
+          ]
+        }
       },
       "L1.music_directing": {
         "layer": "L1",
@@ -1995,7 +2289,34 @@
           "普通静态/日常镜头",
           "项目明确不要高速运镜"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.explosive_momentum",
+              "note": "镜头追赶与甩镜应踩在动作爆发或换位触发上，镜头与身体共享同一时间轴"
+            },
+            {
+              "path": "references/film-directing-knowledge/COMPOSITION.md",
+              "locator": "## 1. 先定视觉中心，再定平衡",
+              "note": "高速移动中仍要留一个稳定视觉锚点（脸、兵器接触点或地标），否则只剩糊晃"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 1. 摄影：只改有动机的维度",
+              "note": "固定机位内的前景快速横穿与人物速度反差同样能表现高速，且动作可读性更高"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 6. 反模式",
+              "note": "甩镜后不知镜头落在哪、人物方向乱跳 → 每次高速运动写清超越方向与重新捕捉时的落幅构图"
+            }
+          ]
+        }
       },
       "L2.explosive_momentum": {
         "layer": "L2",
@@ -2021,7 +2342,41 @@
         "exclude_when": [
           "普通舒缓乐句或静态镜头"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.high_speed_camera",
+              "note": "身体爆发与镜头突发位移同步要有触发先后，镜头可慢半拍追上以放大速度感"
+            },
+            {
+              "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
+              "locator": "## 2.2 节奏密度、速度对比与动作可读性",
+              "note": "爆发前有足够静的蓄力对比，爆发本身才有冲击力；连段密度服从动作可读性"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 表演命题、发展与动力连续性",
+              "note": "外放跳劈之外也可用收紧内核的短促寸劲或压制的静张力表现强力量"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 3. 视觉分句与切点",
+              "note": "把爆发完整留在同一长镜里看动力链 vs 在爆发点切近景放大冲击；切太碎会丢掉力量传递路径"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
+              "locator": "## 9. 反模式",
+              "note": "只写爆冲、凌厉等词而没有预备下压、重心推进与制动回收 → 按蓄力到发力到惯性吸收重写动作链"
+            }
+          ]
+        }
       },
       "L2.moving_hero": {
         "layer": "L2",
@@ -2077,7 +2432,34 @@
         "exclude_when": [
           "单镜头无剪辑"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.micro_expression",
+              "note": "动作与情绪互切时给特写镜留出可读的具体表情过程，不是贴一张静止脸"
+            },
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 4. 声音：先设计听点，再设计配乐",
+              "note": "用上一镜声音延续到下一镜或静默切入制造情绪跨镜黏连，剪辑不必只靠画面"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 3. 视觉分句与切点",
+              "note": "不切换场景也能靠镜头内焦点从动作转到倾听者面部完成情绪转移"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 6. 反模式",
+              "note": "无信息增量的来回互切让节奏碎裂 → 每次切镜必须带来新的认知或情绪落差，否则合为一镜"
+            }
+          ]
+        }
       },
       "L2.visual_scale_escalation": {
         "layer": "L2",
@@ -2135,7 +2517,30 @@
         "exclude_when": [
           "不强制每个镜头使用负空间或复杂层次"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "references/film-directing-knowledge/BLOCKING.md",
+              "locator": "## 4. 遮挡与画面层",
+              "note": "遮挡是有时间限定的信息控制：写清谁遮谁、遮住哪部分、何时让开露出关键动作"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/COMPOSITION.md",
+              "locator": "## 1. 先定视觉中心，再定平衡",
+              "note": "动作接触细节本身重要时减少前景遮挡层，用干净背景让动作轨迹一眼可读"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/BLOCKING.md",
+              "locator": "## 4. 遮挡与画面层",
+              "note": "用前景杂物遮住穿模或关键接触点 → 观众读到的是事故；改为调整机位或人物路径让接触可读"
+            }
+          ]
+        }
       },
       "L2.cinematic_composition": {
         "layer": "L2",
@@ -2161,7 +2566,42 @@
         "exclude_when": [
           "不强制每个镜头使用多种构图手法；简单正拍、空镜与极简构图同样合法"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 2. 光线：一套光源逻辑，先问光在说什么",
+              "note": "光影明暗分离与局部显露能把构图重心压到想强调的局部，强化压迫或神秘"
+            },
+            {
+              "path": "skills/drama-director/references/audio-direction.md",
+              "locator": "## 4. 场景声景（audio_direction）",
+              "note": "压迫或孤独构图配合空旷环境声与近处细响的尺度对比，声音帮助建立空间尺度"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/COMPOSITION.md",
+              "locator": "## 2. 前中后景：每一层都要有工作",
+              "note": "复杂多层框景并非唯一答案；干净的极简负空间加单点视觉重心往往更适合留白情绪"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/COMPOSITION.md",
+              "locator": "## 3. 尺度反差与不完整对称",
+              "note": "对称构图给秩序与威压，非对称与倾斜几何给不安；按本场是权力宣示还是心理失衡选择"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/COMPOSITION.md",
+              "locator": "## 5. 构图与镜头目的不匹配的常见情况",
+              "note": "为了好看套构图公式却遮住关键动作或偏离叙事焦点 → 回到这一镜第一眼必须读到的信息重排主次"
+            }
+          ]
+        }
       },
       "L2.complex_choreography": {
         "layer": "L2",
@@ -2186,7 +2626,34 @@
         "exclude_when": [
           "普通单人或静态舞句"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "references/film-directing-knowledge/BLOCKING.md",
+              "locator": "### 2.3 多人关系与三角形",
+              "note": "群舞队形变化借用空间几何重心与前后遮挡层级，避免人人同平面排队"
+            },
+            {
+              "id": "L2.slow_rhythm_accents",
+              "note": "复杂队形变化与慢歌重音配合时，队形落点比人人同步手花更有视觉规模感"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 表演命题、发展与动力连续性",
+              "note": "人数少或空间窄时把复杂性放在个体动力反差而非大走位上，避免拥挤穿模"
+            }
+          ],
+          "failures": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 表演命题、发展与动力连续性",
+              "note": "多人同步镜像硬凑整齐度 → 按个体差异给延迟、路线和主次分工"
+            }
+          ]
+        }
       },
       "L2.combat_melee": {
         "layer": "L2",
@@ -2212,7 +2679,47 @@
         "exclude_when": [
           "普通对话、日常舞蹈或无对抗项目"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "skills/drama-director/references/audio-direction.md",
+              "locator": "### 3.1 战斗与特效的声音派生（可选）",
+              "note": "破风、兵器摩擦、踏地与命中后的余响把接触力度变成可听见的物理事实"
+            },
+            {
+              "path": "references/film-directing-knowledge/ACTING.md",
+              "locator": "## 3. 可见行为：H3 真正能拍到的部分",
+              "note": "受击方的重心后撤、握持手震动与呼吸断拍让攻击者显得有力量，而非只拍攻击者挥刀"
+            },
+            {
+              "path": "references/film-directing-knowledge/BLOCKING.md",
+              "locator": "### 2.5 门窗开合、进出场与切镜持物状态",
+              "note": "兵器在哪只手、门或廊柱在退路边界的位置必须跨切保持，避免换手穿帮"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
+              "locator": "## 2.2 节奏密度、速度对比与动作可读性",
+              "note": "高压迫武侠或剑术可选极简克制路线（长对峙、一步逼近、一击定局）而非高密度连段"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
+              "locator": "### 2.2.5 切镜、拆分与观看位置",
+              "note": "频繁切镜能藏模型动作短板但也切碎交锋因果；按是否必须看清接触点决定切分与动作预演需求"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
+              "locator": "## 9. 反模式",
+              "note": "站桩互发光波或挥空对手无反应 → 回到六阶段攻防链逐拍核对触发、接触点、受力反馈与收势"
+            }
+          ]
+        }
       },
       "L2.vfx_directing": {
         "layer": "L2",
@@ -2349,7 +2856,42 @@
         "exclude_when": [
           "无人物表情需求或纯远景动作"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "references/film-directing-knowledge/ACTING.md",
+              "locator": "### 3.5 心理活动与内心独白",
+              "note": "不可见的心理转折先由微表情与微小动作外化；只有独白路线才用声音，不让画内旁人听见"
+            },
+            {
+              "path": "skills/drama-director/references/audio-direction.md",
+              "locator": "## 4. 场景声景（audio_direction）",
+              "note": "近景微表情配合环境声压低与呼吸可闻度，情绪张力比堆面部形容更强"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "skills/h3-multimodal-prompt/SKILL.md",
+              "locator": "## 情绪可读性",
+              "note": "中远景或逆光看不清面部时，用手部停顿、肩膀起伏、头部朝向与重心变化传达情绪"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/ACTING.md",
+              "locator": "### 3.1 倾听与反应",
+              "note": "情绪戏停在说话者脸上还是切到听者微表情；切开有利反馈但也打断连续面部过程"
+            }
+          ],
+          "failures": [
+            {
+              "path": "skills/h3-multimodal-prompt/SKILL.md",
+              "locator": "## 情绪可读性",
+              "note": "在 H3 正文写潮红、颤抖的睫毛或五官变化 → 违反脸部零文字描写且易换脸，改写视线方向、呼吸与停顿"
+            }
+          ]
+        }
       },
       "L2.hero_composition": {
         "layer": "L2",
@@ -2430,7 +2972,29 @@
         "exclude_when": [
           "不强制每个镜头使用视觉母题"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.color_narrative",
+              "note": "视觉母题若与色彩/光比转折绑定，跨镜回收时观众更容易感到命运或关系变化"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/VISUAL-NARRATIVE.md",
+              "locator": "## 2. 母题与单镜/跨镜的分工",
+              "note": "短片篇幅紧时只用一次建立加一次变奏即可，不强行铺完整母题弧"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/VISUAL-NARRATIVE.md",
+              "locator": "## 7. 反模式",
+              "note": "每镜硬塞同一道具或符号变成贴标签 → 母题必须在形态、尺度或意义上发生变奏"
+            }
+          ]
+        }
       },
       "L2.color_narrative": {
         "layer": "L2",
@@ -2798,7 +3362,41 @@
           "用户明确要求全程看清服装，或明确不要暗场、不要频闪、不要特效",
           "只需自然开关灯，无剪影或明暗揭示需求时"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 2. 光线：一套光源逻辑，先问光在说什么",
+              "note": "亮灯正常到关灯剪影的变化是光源状态改变的过程，写清主光熄灭与背逆轮廓光的先后"
+            },
+            {
+              "id": "L2.color_narrative",
+              "note": "跨镜明暗转变若能带动色温或色彩叙事变化，情绪落点更完整（仅限未锁定色彩时）"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
+              "locator": "## 0. 先做实现方式选择（本模块最重要的一节）",
+              "note": "只需自然开关灯或明暗反差但不需要剪影信息控制时，不必上完整光影揭示结构"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
+              "locator": "## 1. 核心视觉机制：视觉揭示 + 视觉隐藏",
+              "note": "纯黑实心剪影最神秘但丢失服装细节；保留服装暗影则需控制逆光强度，按是否要看清衣物选择"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
+              "locator": "## 1. 核心视觉机制：视觉揭示 + 视觉隐藏",
+              "note": "暗场只写纯黑滤镜或全程随机频闪导致模型曝光漂移 → 用光源方向与明暗层次正向描述可见轮廓"
+            }
+          ]
+        }
       },
       "L2.slow_rhythm_accents": {
         "layer": "L2",
@@ -2824,7 +3422,42 @@
           "快节奏纯炫技卡点且无慢歌节奏问题",
           "没有音乐驱动，或用户明确要求完全匀速/冥想式流动"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 表演命题、发展与动力连续性",
+              "note": "慢歌的力量来自蓄力与重心压沉再释放的身体过程，不是把每个重拍都填满大动作"
+            },
+            {
+              "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+              "locator": "## 4. 声音：先设计听点，再设计配乐",
+              "note": "在重音前后留白呼吸、衣料或低频余韵，动作落点才会被听觉托住"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "skills/dance-choreography/references/movement-and-continuity.md",
+              "locator": "## 身体机制清单（思考清单，不是必填项）",
+              "note": "用手臂动作或脚下重心极慢移动代替大幅位移也能形成层次，慢不等于不动"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
+              "locator": "## 2. 慢歌的动作设计",
+              "note": "卡点 LoRA 强化落点准确性与动作自然流动的取舍；动作僵硬时先改身体动力而非叠加参数"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
+              "locator": "## 6. 音乐层到视觉表现的映射",
+              "note": "把慢歌唱成匀速摆拍或把歌词意象直接写成视觉特效 → 用慢起快收、局部延迟与停顿重心映射节奏"
+            }
+          ]
+        }
       }
     }
   }

@@ -3533,7 +3533,7 @@ def _director_decision_focus(doc, contract=None):
     focus = {
         "route": route, "stage": stage,
         "states": ["DECIDED", "NOT_APPLICABLE", "UNRESOLVED"],
-        "instruction": "按当前作品的真实问题判断三态：采用（DECIDED，写回现有母稿字段）、不采用（已考虑，当前作品不需要，无需写理由）、不适用（NOT_APPLICABLE，作品无此问题，无需记录）。这不是逐项问卷；只有影响下游执行的 UNRESOLVED 未决项先解决，重大取舍才按需写 task/common/decisions.jsonl。",
+        "instruction": "强制考虑不等于强制记录：先在母稿里真实想清作品涉及的人物动机/潜台词、听者反应、空间与持物承接、光色变化与声音路线（见 director-sovereignty.md §0.2），再按三态处理：采用（DECIDED，写回现有母稿字段）、不采用（想过且作品不需要，无需理由或落盘）、不适用（NOT_APPLICABLE，作品确无此问题，无需记录）。不用标不适用掩盖未思考；这不是逐项问卷，只有影响下游执行的 UNRESOLVED 未决项先解决，重大取舍才按需写 task/common/decisions.jsonl。",
         "items": [{"id": key, "scope": scope, "question": question, "write_to": target}
                   for key, (scope, question, target) in rows.items()],
     }

@@ -30,6 +30,9 @@
 | 人物身份容易漂移（跨镜头换脸或服装状态乱跳） | `core/quality/reference-authority.md` 的「`### 2.1 按维度裁权（不设整图万能优先级）`」；状态生效范围查 `references/film-directing-knowledge/ASSET-STATES.md` 的「`### 2.2 状态必须有生效范围，旧状态不会自动续期`」「`## 3. 参考帧只继承声明的维度`」 | 参考权责表、状态资产与生效镜头范围、镜头 `reference_ids` |
 | 连续长镜头难以生成（跨段断裂或硬拆碎） | `references/generation-continuity-policy.md` 的「`## 5. 情况 C：真正连续镜头与三种执行机制`」；短剧接缝查 `skills/drama-director/references/short-drama-directing.md` 的「`## 6. 连续性：Job 边界不等于剪辑边界（硬规则）`」；舞蹈跨段交接查 `references/segment-continuity-and-handoff.md` 的「`### One long dance, multiple generation jobs`」 | 镜头边界设计与窗口/续接机制选择、跨 Job 交接状态 |
 | 视觉反差不明显（画面平、亮暗没有变化过程） | `references/film-directing-knowledge/LIGHTING-REVEAL.md` 的「`## 0. 先做实现方式选择（本模块最重要的一节）`」「`## 1. 核心视觉机制：视觉揭示 + 视觉隐藏`」；尺度与构图反差查 `references/film-directing-knowledge/COMPOSITION.md` 的「`## 3. 尺度反差与不完整对称`」「`## 4. 光影也是构图`」；色彩查 `references/film-directing-knowledge/VISUAL-NARRATIVE.md` 的「`## 4. 跨镜头色彩叙事`」 | 光影目标、亮暗转换过程、尺度/色彩对照与关键帧/提示词设计 |
+| 人物/画面缺少压迫感或权力张力 | `references/film-directing-knowledge/COMPOSITION.md` 的「`## 3. 尺度反差与不完整对称`」「`## 4. 光影也是构图`」；`skills/drama-director/references/audio-direction.md` 的「`## 4. 场景声景（audio_direction）`」；空间占位查 `references/film-directing-knowledge/BLOCKING.md` | 机位/焦段/遮挡/对手距离与回应延迟/声景衰减的联合设计；起步 `--around L1.space_blocking L2.cinematic_composition` |
+| 两人争吵不说话 / 内心戏不可见 | `references/film-directing-knowledge/ACTING.md` 的「`### 2.5 潜台词（Subtext）`」「`### 3.1 倾听与反应`」「`### 3.5 心理活动与内心独白`」 | 视线回避/锁定、距离与遮挡变化、手头事务中断、停顿与声景取舍；起步 `--around L1.performance_directing L2.micro_expression` |
+| 喜剧/搞笑短剧节奏平淡、笑点在切镜里丢掉 | `skills/drama-director/references/short-drama-directing.md` 的「`## 节奏与兑现`」「`## 场面试演与取舍`」；反应镜头查 `references/film-directing-knowledge/ACTING.md` 的「`### 3.1 倾听与反应`」；切点查 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的「`## 3. 视觉分句与切点`」 | 铺垫—反常—打断/停顿—反应落点的节拍分配，说话者与听者镜头的时长取舍；起步 `--around L1.drama_directing L2.emotional_montage` |
 
 ### 九个专项领域直接章节入口（`knowledge chapter`）
 
@@ -51,11 +54,11 @@
 
 ### 能力发现四层入口（不用关键词猜能力）
 
-能力候选按四层逐层展开，不一次把全部能力的详细说明塞进上下文：
-1. **领域**：`knowledge browse --route R --stage design --brief "<用户原话>"` 返回 `capability_navigation.domains`（当前阶段可发现的音乐与声音、摄影空间、角色视觉、关键帧预演、编舞表演、剪辑连续生成等领域，含问题描述与候选能力 ID）。`--brief` 不替 AI 判断艺术适用性。
-2. **创作问题**：从上表「分析问题」或 `domains[].problems` 确认当前真正要解决的问题。
-3. **候选能力与文档入口**：从 `capability_navigation.domains[].capability_ids` 与能力目录条目（`core/abstraction/capability-catalog.json` 的 `summary` 与 `owner_skills`）挑候选。
-4. **使用说明与技术合法性**：选定后读 `owner_skills` 指向的 `SKILL.md`（含详细用法、不适用条件与组合方式），或用 `python scripts/h3av.py capability list --id <能力ID>` 查实现状态与资源前提；把选定的能力 ID 传给 `knowledge browse --brief "<需求>" --use <能力ID>` 可只做技术合法性核对（实现可用性、`conflicts_with`、`requires_capabilities`、替代实现与音频 provider），艺术判断仍归 AI 导演。详细规则见 `references/capability-abstraction/capability-taxonomy.md`。
+能力候选按四层逐层展开，不一次把全部能力的 ID 与详细说明塞进上下文（`--brief` 只做无工程只读试排，不替 AI 判断艺术适用性）：
+1. **领域与问题概览**：`knowledge browse --route R --stage design --brief "<用户原话>"` 返回精简 `capability_navigation.domains`（6 个领域的名称与 `problems` 创作问题提示；只列问题不铺候选 ID 数组，也不替 AI 预选编舞/摄影 Skill）。
+2. **创作问题确认**：对照上表「分析问题」或 `domains[].problems` 确认当前真正要解决的问题；创作方法本身从上方章节入口或 `knowledge browse --around` 查，不把执行能力当艺术答案。
+3. **按领域展开候选能力**：选定相关领域后运行 `python scripts/h3av.py capability list --domain "<领域名>"` 获取该领域候选能力 ID、`summary` 与 `owner_skills` 的紧凑列表（`task advance` 工程内 `cross_domain_navigation` 已直接带 `capability_ids`）。
+4. **使用说明与技术合法性**：选定后读 `owner_skills` 指向的 `SKILL.md`，或用 `python scripts/h3av.py capability list --id <能力ID>` 查实现状态与资源前提；把选定的能力 ID 传给 `knowledge browse --brief "<需求>" --use <能力ID>` 可只做技术合法性核对（实现可用性、`conflicts_with`、`requires_capabilities`、替代实现与音频 provider），艺术判断仍归 AI 导演。详细规则见 `references/capability-abstraction/capability-taxonomy.md`。
 
 ## 使用范围
 
@@ -195,8 +198,10 @@
 
 ## 8. 命令与诚实边界
 
-- `python scripts/h3av.py knowledge browse --route R [--project P]`：查看四层索引、四态、默认导航（L1）与条件技法/隔离风格；不返回正文。
-- `python scripts/h3av.py knowledge search --library all "术语" [--project P]`：定位原文行号；`--project` 下 `excluded` 条目直接跳过并列出 `excluded_skipped`。
+- `python scripts/h3av.py knowledge browse --route R [--project P]`：查看四层索引、四态、默认导航（L1）、条件技法/隔离风格与紧凑 `related_map`（仅非排除/非隔离关系目标）；不返回正文。关系边事实只存在 `knowledge_entries[].related`，本索引不重复维护。
+- `python scripts/h3av.py knowledge browse --route R [--project P] --around <知识ID...> [--depth 1或2]`：只返回这些种子知识的 `synergy/alternatives/tradeoffs/failures` 关系邻域（带来源、说明与章节 `path`/`locator`，自动过滤 `excluded`/`incompatible`/L3，合并去重并防环），不输出全量目录。
+- `python scripts/h3av.py knowledge chapter --path <文件> [--locator "<完整标题含 #>"] [--project P] [--route R]`：按精确标题返回大纲或章节完整正文（含行号与 sha256），`excluded` 条目不交付正文。
+- `python scripts/h3av.py knowledge search --library all "术语" [--project P] [--route R]`：词面子串定位原文行号；`excluded`（无论是否传 `--project`）与当前路线 `incompatible` 条目一律跳过，分别列入 `excluded_skipped`/`incompatible_skipped`，命中标 `kind_hint`（`creative_method`/`case`）。
 - `python scripts/h3av.py knowledge context --project P [--shot ID]`：按项目 `knowledge_policy` 与镜头 `knowledge_refs` 输出每镜注入清单、未注入的项目已选知识及问题。
 - `python scripts/h3av.py knowledge check [--repo] [--project P]`：事实检查——索引入口/文件存在、路由兼容、依赖可解析、排除项未加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格。
 - 脚本只约束 Skill 自己构建的上下文、阅读计划、检索与结构化镜头引用；**不能证明外部 AI 从未自行读取其他文件**，也不按关键词判断画面是否“克苏鲁”或是否有艺术质量，不强制每镜使用视觉母题，不以 Token 数作为艺术质量指标。

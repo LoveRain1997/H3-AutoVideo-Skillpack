@@ -612,5 +612,144 @@ class KnowledgeCli(unittest.TestCase):
         self.assertEqual(doc["policy"]["present"], True)
 
 
+class KnowledgeRelationNetwork(unittest.TestCase):
+    @staticmethod
+    def _cli(group, *args):
+        return subprocess.run([sys.executable, "-X", "utf8", "-B",
+                               str(REPO / "scripts/h3av.py"), group, *args],
+                              cwd=str(REPO), capture_output=True, text=True, encoding="utf-8")
+
+    def test_related_neighbors_carry_notes_and_exact_chapter_pointers(self):
+        nb = ka.related_neighbors(["L1.camera_directing"], route="drama")
+        kinds = {k for row in nb["candidates"] for k in row["relations"]}
+        self.assertEqual(kinds, {"synergy", "alternatives", "tradeoffs", "failures"})
+        self.assertTrue(nb["candidates"])
+        for row in nb["candidates"]:
+            self.assertNotIn("text", row)
+            self.assertIn("L1.camera_directing", row["from"])
+            self.assertTrue(row["path"])
+            if row.get("locator"):
+                res = ka.chapter(row["path"], locator=row["locator"], route="drama")
+                self.assertEqual(res["status"], "OK", (row["path"], row["locator"]))
+        again = ka.related_neighbors(["L1.camera_directing"], route="drama")
+        self.assertEqual(nb["candidates"], again["candidates"])
+
+    def test_related_respects_policy_exclusion_route_and_l3_isolation(self):
+        root = _make_project({"exclude": ["L2.front_mid_back_negative_space", "L2.vfx_directing"]})
+        nb = ka.related_neighbors(
+            ["L1.space_blocking", "L2.combat_melee", "L3.ink_wash_wuxia"],
+            route="drama", root=root)
+        cand_ids = {c["id"] for c in nb["candidates"] if "id" in c}
+        self.assertNotIn("L2.front_mid_back_negative_space", cand_ids)
+        self.assertNotIn("L2.vfx_directing", cand_ids)
+        self.assertTrue(all(not x.startswith("L3.") for x in cand_ids))
+        self.assertTrue(all(not c.get("path", "").startswith("references/style-packs/")
+                            for c in nb["candidates"]))
+        self.assertIn("L3.ink_wash_wuxia", nb["unavailable_seeds"])
+        self.assertGreaterEqual(nb["skipped_unavailable_targets"], 1)
+
+        incompat = ka.related_neighbors(["L1.music_directing", "L2.dance_vfx"], route="drama")
+        self.assertIn("L1.music_directing", incompat["unavailable_seeds"])
+        self.assertIn("L2.dance_vfx", incompat["unavailable_seeds"])
+        self.assertEqual(incompat["candidates"], [])
+
+        # Runtime defense even if a custom contract linked to an excluded L3 file path directly.
+        custom = _contract()
+        custom["progressive"]["knowledge_entries"]["L1.camera_directing"]["related"] = {
+            "synergy": [{"path": "references/style-packs/ink-wash-wuxia.md", "note": "test"}]
+        }
+        # chapter locator omitted -> invalid spec at runtime is skipped safely, never crashes
+        nb_bad = ka.related_neighbors(["L1.camera_directing"], route="drama", contract=custom)
+        self.assertEqual(nb_bad["candidates"], [])
+        self.assertGreaterEqual(nb_bad["skipped_unavailable_targets"], 1)
+
+    def test_related_dedup_merge_and_cycle_termination(self):
+        custom = _contract()
+        ents = custom["progressive"]["knowledge_entries"]
+        ents["L1.camera_directing"]["related"] = {
+            "synergy": [{"id": "L1.space_blocking", "note": "协同说明A"}],
+            "alternatives": [{"id": "L1.space_blocking", "note": "替代说明B"}],
+        }
+        ents["L1.space_blocking"]["related"] = {
+            "synergy": ["L1.camera_directing"]  # back-edge cycle to seed
+        }
+        nb = ka.related_neighbors(["L1.camera_directing"], route="drama",
+                                  depth=2, contract=custom)
+        matches = [c for c in nb["candidates"] if c.get("id") == "L1.space_blocking"]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(set(matches[0]["relations"]), {"synergy", "alternatives"})
+        self.assertEqual(matches[0]["notes"], ["协同说明A", "替代说明B"])
+        self.assertNotIn("L1.camera_directing", {c.get("id") for c in nb["candidates"]})
+
+    def test_check_repo_rejects_invalid_related_edges(self):
+        cases = [
+            ("synergy", ["L3.ink_wash_wuxia"]),          # L3 isolated target forbidden
+            ("synergy", ["L2.not_a_real_entry"]),        # unknown ID
+            ("synergy", ["L1.camera_directing"]),        # self link on L1.camera_directing below
+            ("tradeoffs", []),                           # empty list forbidden
+            ("synergy", [{"path": "references/film-directing-knowledge/ACTING.md",
+                          "locator": "## 完全不存在的标题XYZ", "note": "bad locator"}]),
+            ("synergy", [{"path": "references/film-directing-knowledge/ACTING.md",
+                          "locator": "## 2. 五个判断"}]),  # chapter pointer requires note
+        ]
+        for rkind, items in cases:
+            custom = _contract()
+            custom["progressive"]["knowledge_entries"]["L1.camera_directing"]["related"] = {
+                rkind: items
+            }
+            codes = {i["code"] for i in ka.check_repo(custom)}
+            self.assertIn("E_KNOWLEDGE_RELATED_INVALID", codes, (rkind, items))
+
+    def test_browse_default_related_map_and_around_cli(self):
+        nav = rr.knowledge_browse("drama")
+        self.assertIn("L2.combat_melee", nav["related_map"])
+        self.assertTrue(all(not k.startswith("L3.") for k in nav["related_map"]))
+        self.assertNotIn("related", ka.entry_view("L2.combat_melee", ka.entries()["L2.combat_melee"], "available"))
+
+        proc = self._cli("knowledge", "browse", "--route", "drama",
+                         "--around", "L2.combat_melee", "L1.camera_directing", "--depth", "1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        doc = json.loads(proc.stdout)
+        self.assertEqual(doc["mode"], "relation_neighbors")
+        self.assertNotIn("conditional_techniques", doc)
+        self.assertLess(len(proc.stdout), 12000)
+
+        conflict = self._cli("knowledge", "browse", "--around", "L2.combat_melee", "--brief", "测试")
+        self.assertEqual(conflict.returncode, 2)
+
+    def test_library_search_skips_excluded_always_and_incompatible_by_route(self):
+        from scripts.h3av import _library_search
+        # Previously without --project L3 style_packs returned lexical hits despite excluded state.
+        l3 = _library_search("style_packs", ["武侠", "水墨"], 5, route="dance")
+        self.assertEqual(l3["results"], [])
+        self.assertEqual(l3["total"], 0)
+        self.assertTrue(l3.get("excluded_skipped"))
+
+        res = _library_search("all", ["运镜"], 15, route="drama")
+        self.assertTrue(res["results"])
+        self.assertTrue(all(r["state"] not in ("excluded", "incompatible") for r in res["results"]))
+        self.assertTrue(all(r["kind_hint"] in ("creative_method", "case") for r in res["results"]))
+        self.assertTrue(res.get("incompatible_skipped"))
+
+    def test_creative_call_compact_overview_and_domain_expansion(self):
+        import capability_engine as ce
+        doc = ce.creative_call("drama", "丰富运镜", [])
+        self.assertLess(len(json.dumps(doc, ensure_ascii=False)), 2800)
+        self.assertGreaterEqual(len(doc["capability_navigation"]["domains"]), 5)
+        for row in doc["capability_navigation"]["domains"]:
+            self.assertIn("problems", row)
+            self.assertNotIn("capability_ids", row)
+
+        proc = self._cli("capability", "list", "--domain", "摄影与空间调度")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["view"], "domain_capability_candidates")
+        ids = [r["id"] for r in data["results"]]
+        self.assertIn("creative.camera_design", ids)
+        self.assertTrue(all("owner_skills" in r and "summary" in r for r in data["results"]))
+        bad = self._cli("capability", "list", "--domain", "不存在的领域名")
+        self.assertEqual(bad.returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

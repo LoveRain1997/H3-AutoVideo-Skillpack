@@ -112,8 +112,8 @@
     },
     {
       "path": "PROJECT_PRINCIPLES.md",
-      "bytes": 21736,
-      "sha256": "e6d79d8fb10c4216c5eb74dc24818d74793cca8aa7e36bb11e5600ed4f527c47"
+      "bytes": 22671,
+      "sha256": "aacd4185bb2e85b0aa4c5347d1a9a377dfae6884883f35f0f9822a1f1e8002f8"
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -137,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 11803,
-      "sha256": "f2af298595baf8e36144ca77f7b5720e1a9aa53c8d49c9533a773ff2aab322e2"
+      "bytes": 12086,
+      "sha256": "0732c90f8e72271d52dda19bb9e770a906b31b2478aa9045c59f6ee740a54dcb"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -352,8 +352,8 @@
     },
     {
       "path": "core/quality/director-sovereignty.md",
-      "bytes": 9899,
-      "sha256": "10bb2b51b93d6e1d464728098f6211bc6354a6e1489e84707c88eff7ec10f66d"
+      "bytes": 10544,
+      "sha256": "71378c2b8a6ab344f9bf36a0b6f930259d5315b30fb8616a9c2c725f3400f7ac"
     },
     {
       "path": "core/quality/director-stand.md",
@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 100129,
-      "sha256": "a5e40c2f1d7aa77009da9c97bbeb96838c9ab1716e2269a8c08e5ac441fdbca1"
+      "bytes": 131055,
+      "sha256": "f827542a61c2bdc217130078a9743b791716ec1ff3dc18a642c96e528caf4fc2"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -917,8 +917,8 @@
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 31988,
-      "sha256": "2b0136d20cec8fbb6aed25a297dbe47a05e731f48aeb74c8891a37ef4cdc4de1"
+      "bytes": 34480,
+      "sha256": "bb5ccafeccdce04b01703001f20c395125c120a0da6adc4c236808b1b76f6204"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -932,8 +932,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 24851,
-      "sha256": "bd72913c9c0d5349a602eee54018a8cd430fa73d5bfdf642e59777077f13c71e"
+      "bytes": 31734,
+      "sha256": "1955b6512b52b27366aeec47db4a4a238de8ced7d9e1a73ea789ac2715758e5a"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -957,8 +957,8 @@
     },
     {
       "path": "references/capability-abstraction/capability-taxonomy.md",
-      "bytes": 4758,
-      "sha256": "798c48ec8680d71b81487a4b7c8a37fc726706a109623e7aa1a2b4246c035ab1"
+      "bytes": 4947,
+      "sha256": "d89d6f33b14c41b7a22c1c64300bb15d85361a1a11e3a6edf6023480fed73fa9"
     },
     {
       "path": "references/capability-abstraction/director-interface.md",
@@ -1567,8 +1567,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 176855,
-      "sha256": "47dae41ea2ad73e2f98980f7817b44b2c22a09ebbb0747a4b72bd324f294001d"
+      "bytes": 178156,
+      "sha256": "ed2a6719e5ef8d2c9dbf908b96d02bd5dfdb5d20a7bbd65284d9504b65bf7bde"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1637,8 +1637,8 @@
     },
     {
       "path": "skills/creative-orchestrator/references/domain-routing.md",
-      "bytes": 6306,
-      "sha256": "ca1f1485034aec2bad4530058bd9552e8e2c62b272a12123e10319be034b8fe8"
+      "bytes": 6843,
+      "sha256": "668dcc7722415e78920b3bcb608bfb1d3edb59afcbb28b591c615dec2f4d09d6"
     },
     {
       "path": "skills/dance-choreography/SKILL.md",
@@ -1862,8 +1862,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 20440,
-      "sha256": "593efe34c72163e04e908f34a4248ce80af9ac02ff93a74d38061844f4f2dcc6"
+      "bytes": 20892,
+      "sha256": "73623926b480237700aa0f272f9d02ac45c2f88990437da6f840241aaccf6028"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -2447,8 +2447,8 @@
     },
     {
       "path": "tests/test_knowledge_architecture.py",
-      "bytes": 36078,
-      "sha256": "87f5a83e7fce6be88d23cb51d8c13c405b735229a890104786f66a553f2de132"
+      "bytes": 44075,
+      "sha256": "af68ca4eb5c9cd61f1893f4f97401c5702008ee176710829186b27c87bb7da9b"
     },
     {
       "path": "tests/test_layers.json",
@@ -2752,8 +2752,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 90758,
-      "sha256": "4890cdd37a1fbb6313544552e86993451494449b04b35ecca218157d2ec60ecb"
+      "bytes": 92649,
+      "sha256": "28773119855652cb544c7d942c57ca1184cd54108763a22673b9afa4f6928369"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -3057,8 +3057,8 @@
     },
     {
       "path": "tools/knowledge_architecture.py",
-      "bytes": 75168,
-      "sha256": "c2ed0be79b94c7955ed14031cd48debd4233e69a1bde5d56257d83955212a77f"
+      "bytes": 87285,
+      "sha256": "0de3e609eeb69ae24ab1fc83c650f91874883987cfe5817184b55789f9eb0623"
     },
     {
       "path": "tools/local_check.py",
@@ -3157,8 +3157,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 249364,
-      "sha256": "990b2d864ee10c29cc9ff34b720707bd00e54ec1e08ad54eb8d7be35cac11b7a"
+      "bytes": 249587,
+      "sha256": "83e3a9d8519578af48d89b1ae1e0b58c71dec21a841d6f2889b945744e982323"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3172,8 +3172,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 59084,
-      "sha256": "80068fed35b3d171a82230a6c499ed43f765fea8818e6aa70e945e0643983983"
+      "bytes": 60532,
+      "sha256": "c53d3ba886043d403e5c18074ca6fb569523d25a9ce7308a46750a2c5ba7f784"
     },
     {
       "path": "tools/resource_runtime.py",

@@ -1763,10 +1763,14 @@ def _library_search(library, terms, limit, project=None, route=None):
 
     skipped = []
     hits = []
+    incompatible_skipped = []
     for path in definition["files"]:
         layer, state, eids = file_state(path)
-        if root is not None and state == "excluded":
+        if state == "excluded":
             skipped.extend(eids)
+            continue
+        if state == "incompatible":
+            incompatible_skipped.extend(eids)
             continue
         source = (REPO / path).resolve()
         source.relative_to(REPO.resolve())
@@ -1793,28 +1797,31 @@ def _library_search(library, terms, limit, project=None, route=None):
             # Excerpt is a locator, never a claim of full source coverage.
             excerpt = next((line.strip() for line in own.splitlines()
                             if any(term in line.casefold() for term in matched)), heading)
-            hits.append((score, path, start, {"path": path, "layer": layer, "state": state,
-                "entry_ids": eids, "sha256": rr._sha(data),
+            kind_hint = "case" if any(ents[e].get("case") for e in eids if e in ents) else "creative_method"
+            layer_rank = {"L1": 0, "L2": 1, "L3": 2}.get(layer, 3)
+            hits.append((score, layer_rank, path, start, {"path": path, "layer": layer, "state": state,
+                "kind_hint": kind_hint, "entry_ids": eids, "sha256": rr._sha(data),
                 "heading": heading, "start_line": start, "end_line": own_end,
                 "section_end_line": end, "matched_terms": matched, "excerpt": excerpt[:240]}))
-    hits.sort(key=lambda x: (-x[0][0], -x[0][1], x[1], x[2]))
+    hits.sort(key=lambda x: (-x[0][0], -x[0][1], x[1], x[2], x[3]))
     out = {"library": library, "method": "lexical_section_locator",
            "query_tokens": queries,
            "routes": definition.get("routes", []), "layer": definition.get("layer", ""),
            "policy": kres["policy"], "total": len(hits),
-           "results": [row[3] for row in hits[:limit]],
-           "next": "Use reading page --project P --stage design --path PATH --start START_LINE --end END_LINE; "
-                   "expand to section_end_line for child sections and follow next_cursor. "
-                   "For a non-video task read the same source path directly. "
-                   "A hit or excerpt is not proof of reading or applying the source. "
+           "results": [row[4] for row in hits[:limit]],
+           "next": "Use knowledge chapter --path PATH [--locator HEADING] for exact section text (or reading page --start START_LINE --end END_LINE). "
+                   "kind_hint=creative_method 是创作方法原文，case 是案例参照；命中只用于定位，不等于已阅读、已授权或已采用。"
                    "L2/L3 knowledge used in shots must be authorized in knowledge_policy.select and declared in the shot knowledge_refs."
-                   if hits else "No lexical match (or the only matches are excluded by the project knowledge policy); this is literal substring matching, not semantic search: try shorter Chinese/English aliases (each separated by whitespace) or knowledge browse --route R to inspect the L2 entry before concluding the technique is absent."}
+                   if hits else "No lexical match (excluded or route-incompatible sections are skipped); this is literal substring matching, not semantic search: try shorter Chinese/English aliases (each separated by whitespace), knowledge browse --around <相关EID> 看关联机制，or knowledge chapter --path <文件> 看大纲 before concluding the technique is absent."}
     if skipped:
         out["excluded_skipped"] = sorted(set(skipped))
-        out["excluded_note"] = ("excluded 状态的知识不返回正文命中：被项目 knowledge_policy 排除或 L3 默认隔离。"
+        out["excluded_note"] = ("excluded 状态的知识不返回检索命中（无论是否传 --project）：含项目 knowledge_policy 排除与 L3 默认隔离。"
                                 "如确需使用，须由用户明确授权并先写入 knowledge_policy.select。")
+    if incompatible_skipped:
+        out["incompatible_skipped"] = sorted(set(incompatible_skipped))
+        out["incompatible_note"] = ("当前路线不兼容（incompatible）的条目不做默认检索命中；确需跨路线借鉴时通过 knowledge browse 的 cross_route_libraries 或跨路线专业 Skill 显式读取。")
     if root is None:
-        out["state_note"] = "未提供 --project：仅按路线默认态标注；L3 风格/案例默认隔离（excluded），显式检索仅返回定位，采用前须项目选择。"
+        out["state_note"] = "未提供 --project：按当前路线默认四态过滤；L3 风格/案例默认隔离（excluded）且不返回检索命中，采用前须项目选择。"
     return out
 
 
@@ -1831,7 +1838,11 @@ def cmd_knowledge_browse(a) -> int:
             raise ValueError("--use / --delivery / --music-source / --story-source 仅用于 --brief 试排")
         if request is not None and (project or a.stage != "design"):
             raise ValueError("--brief 是建项前的只读试排，已有工程请用 task advance")
-        doc = rr.knowledge_browse(route, a.stage, root=root)
+        around = getattr(a, "around", None)
+        if around and request is not None:
+            raise ValueError("--around 与 --brief 分开使用：--around 看知识关系邻域，--brief 做无工程试排")
+        doc = rr.knowledge_browse(route, a.stage, root=root,
+                                  around=around, depth=getattr(a, "depth", 1))
         if request is not None:
             import capability_engine as ce
             text = sys.stdin.read() if request == "-" else request
@@ -2921,6 +2932,8 @@ def main() -> int:
     kb.add_argument("--music-source", choices=["original", "existing", "none"], help="舞蹈试排的音乐来源，none 须明确无音乐")
     kb.add_argument("--brief", metavar="TEXT", help="无工程 H3 创作试排，- 从标准输入读取。主路线与专业选择由当前 AI 判断")
     kb.add_argument("--use", nargs="+", default=[], metavar="SKILL_OR_CAP", help="当前委托显式要用的已登记专业入口（Skill ID 或能力目录 ID）；省略时只返回分层能力导航")
+    kb.add_argument("--around", nargs="+", default=None, metavar="EID", help="只展开这些知识 ID（可逗号分隔）的协同/替代/取舍/失败机制关系邻域，不返回全量目录")
+    kb.add_argument("--depth", type=int, choices=(1, 2), default=1, help="与 --around 配合的关系跳数（默认 1，最大 2）")
     kb.add_argument("--delivery", nargs=3, metavar=("WIDTHxHEIGHT", "FPS", "FRAMES"), help="试算已锁定的成片规格")
     kch = ksub.add_parser("chapter", help="按问题选定后直接交付知识章节正文（不给 --locator 返回大纲/行号/字数；excluded 条目不交付）")
     kch.add_argument("--path", required=True, help="仓库内相对文件路径")

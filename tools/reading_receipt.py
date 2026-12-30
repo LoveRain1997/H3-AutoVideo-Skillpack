@@ -264,7 +264,7 @@ def search_aliases(section, query):
 
 
 def knowledge_browse(route=None, stage="design", policy=None, root=None, contract=None,
-                     resolved=None):
+                     resolved=None, *, around=None, depth=1):
     """Index-level navigation with four knowledge states; never body text.
 
     L0/L1 are the route's required contract/director layer, L2 techniques are
@@ -303,6 +303,25 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
         out["note"] = (f"独立路线按需读取原文。使用 reading page --skill {standalone[route]} --path PATH。"
                        f"{lookup}不建视频工程，不进入视频阶段回执。")
     out["states"] = {k: kres["states"][k] for k in ("required", "selected", "available", "excluded")}
+    if around is not None:
+        seeds = []
+        for item in around:
+            seeds.extend(p.strip() for p in str(item).split(",") if p.strip())
+        nb = ka.related_neighbors(seeds, route=route, root=root, depth=depth,
+                                  contract=contract, resolved=kres)
+        return {
+            "mode": "relation_neighbors", "route": route, "stage": stage, "around": nb["seeds"],
+            "precedence": arch.get("precedence", []),
+            "relation_kinds": arch.get("relation_kinds", {}),
+            "relation_expansion": nb,
+            "excluded_count": len(kres["states"]["excluded"]),
+            "note": "仅按导演选定的种子知识展开创作关系邻域（自动过滤 excluded / incompatible / 未打包 L3）；"
+                    "候选不是需求清单，读原文用 knowledge chapter，采用到镜头仍需 knowledge_policy.select 授权。",
+        }
+    out["related_map"] = ka.browse_relation_map(kres["entry_states"], contract=contract)
+    out["related_hint"] = ("related_map 是从知识 ID 到可选协同(synergy)/替代(alternatives)/取舍(tradeoffs)/失败机制(failures)线索的紧凑索引，"
+                           "已按当前四态与路线过滤；要拿带来源与取舍说明的候选列表用 knowledge browse --route R --around <知识ID...>，"
+                           "正文统一用 knowledge chapter 按需读取。")
     if stage not in ("design", "prompts"):
         out["note"] = "此阶段以 reading plan 的执行合同为准；创作探索可查 design/prompts。"
         return out

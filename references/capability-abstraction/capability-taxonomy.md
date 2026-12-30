@@ -7,7 +7,7 @@
 目录条目的字段分工：`id`/`summary`/`owner_skills`/`produces` 在 `core/abstraction/capability-catalog.json`（`summary` 写一句创作价值与适用问题，不塞十几维元数据）；详细使用条件、不适用条件与组合方式在所属 Owner `SKILL.md`；实际资源消耗与引擎技术局限在能力实现信息与实测记录；执行接口在现有 CLI。
 
 发现路径固定为四层导航，不用自然语言关键词替导演选能力：
-1. **领域与问题**：`creative_call` / `stage_opportunities` / `compact_navigation` 返回 `domains`（创作领域 → 可解决问题 → 候选 `capability_ids`），`knowledge browse --route R --stage design --brief "<需求>"` 可直接查看。
+1. **领域与问题**：`creative_call`（即 `knowledge browse --brief`）返回精简 `domains` 概览（创作领域 → 可解决问题 `problems`，不带全量 ID 数组）；`stage_opportunities` / `compact_navigation`（`task advance` 工程内）返回带 `capability_ids` 的 `domains`。统一用 `python scripts/h3av.py capability list --domain "<领域名>"` 按需展开某一领域的候选 ID、`summary` 与 `owner_skills`。
 2. **候选摘要**：按候选 `id` 在能力目录读 `summary`、`produces` 与 `owner_skills`。
 3. **专业用法**：打开 `owner_skills` 的 `SKILL.md` 阅读使用与不适用条件、组合方式；`references/KNOWLEDGE_INDEX.md` §0 提供「创作问题 → 专业章节」入口，可用 `knowledge chapter` 直接取原文。
 4. **技术核对**：选定能力 ID 后用 `python scripts/h3av.py capability list --id <ID>` 查实现与就绪状态，或传给 `knowledge browse --brief ... --use <ID>` 做存在性、实现可用性、`conflicts_with`、非工程自动派生的 `requires_capabilities`、`fallback_capability` 与音频 provider 技术核对。未给 `--use` 时只给导航；艺术适用性交由 AI 导演判断。
