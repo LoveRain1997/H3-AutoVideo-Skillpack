@@ -125,6 +125,46 @@ class DanceJobPartitionTests(unittest.TestCase):
             view = ka.dance_job_context(root, "dance", jobs[1]["id"])["job"]
             self.assertEqual(view["neighbors"]["next"]["draft_excerpt"], "[Shot 1] release")
 
+    def test_music_grid_transient_phrase_and_lyric_cross_job_without_restarting(self):
+        import knowledge_architecture as ka
+        import review_coverage as rc
+        import dance_singing
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            doc = board(JOBS)
+            doc["singing"] = "none"
+            write_json(root / "task/storyboard.json", doc)
+            write_json(root / "task/dance-composition.json", {"segments": [{"id": "SEG01"}]})
+            write_json(root / "task/music-analysis.json", {"analysis_scope": "full",
+                "analysis_status": "complete", "full_analysis": {"section_readings": [
+                    {"id": "B", "interpretation": "leave space", "manifest_ranges": [
+                        {"segment_id": "SEG01", "local_start": 3, "local_end": 5.5}]}]}})
+            self.assertEqual(dance_singing.planning_audio(root, "comfyui")["status"], "NEEDS_TIMING")
+            cut = {"seg": 1, "start": 8, "end": 14,
+                   "beats": [{"local": 4, "accent": "downbeat"}],
+                   "onset_candidates": [{"local": 3.91, "strength": .9}, {"local": 4.2, "strength": .5}],
+                   "lyric_events": [{"text": "test", "local_start": 3.5, "local_end": 4.8,
+                                     "global_start": 11.5, "global_end": 12.8}]}
+            write_json(root / "task/cuts_manifest.json", {"segments": [cut]})
+            review = rc.dance_local_design(root, with_references=True)
+            left, right = [review[j["prompt_file"]]["music_window"] for j in dance_jobs.jobs_for_storyboard(doc)]
+            self.assertNotIn("grid_s", left)
+            self.assertEqual(right["grid_s"], [[0, "downbeat"]])
+            self.assertEqual(right["onsets_s"], [[.2, .5]])
+            self.assertEqual(left["onsets_s"], [[3.91, .9]])
+            self.assertEqual(right["phrases"][0]["job_s"], [0, 1.5])
+            self.assertTrue(left["vocal_lines"][0]["continues_out"])
+            self.assertTrue(right["vocal_lines"][0]["continues_in"])
+            self.assertEqual(right["vocal_lines"][0]["job_s"], [0, .8])
+            writer = ka.writing_context(root, "dance", job_id="SEG01-J02")
+            self.assertEqual(writer["job"]["design"]["music_window"], right)
+            self.assertEqual(writer["performance_audio"]["segment_cues"], [])
+            self.assertEqual(dance_singing.planning_audio(root, "comfyui")["event_counts"]["onset_candidates"], 2)
+            cut["seg"] = 2
+            write_json(root / "task/cuts_manifest.json", {"segments": [cut]})
+            rebound = rc.dance_local_design(root)
+            self.assertEqual(rebound["prompts/seg01-j02.md"]["music_window"], {"status": "CHECK_CUT_BINDING"})
+
     def test_dance_writer_and_review_resume_at_the_same_motion_phase(self):
         import knowledge_architecture
         import review_coverage

@@ -898,7 +898,7 @@ def dance_job_context(root, route, job_id):
     if brief:
         doc["writing"] = brief
     composition = rc._json_doc(root, "task/dance-composition.json") or {}
-    designs = dance_jobs.design_by_prompt(jobs[max(0, index-1):index+2], composition, timing=True)
+    designs = rc.dance_timed_design(root, jobs[max(0, index-1):index+2], composition)
     design = designs[job["prompt_file"]]
     import dance_reference_analysis as dra
     direction = dra.direction(root, jobs=jobs)

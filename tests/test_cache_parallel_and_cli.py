@@ -116,6 +116,39 @@ class CacheMetricsParallelTests(unittest.TestCase):
                     cut("128k")
             self.assertEqual((root / row["file"]).read_bytes(), b"audio")
 
+    def test_measured_transients_survive_instrumental_split_and_manual_grid(self):
+        import shutil
+        try:
+            import numpy as np
+            from scipy.io import wavfile
+        except ImportError:
+            self.skipTest("requires numpy/scipy")
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("requires FFmpeg")
+        scripts = REPO / "tools/audio-lyric-splitter/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src, dest = root / "pulses.wav", root / "analysis.json"
+            # 358/30 seconds of test noise bursts. One onset is deliberately off the grid.
+            samples = np.zeros(286400, dtype="int16")
+            for t in [n * .5 for n in range(1, 24)] + [3.29]:
+                i = round(t * 24000)
+                samples[i:i+2200] = np.random.default_rng(10).integers(-12000, 12000, 2200)
+            wavfile.write(src, 24000, samples)
+            cmd = [sys.executable, "-X", "utf8", "-B"]
+            subprocess.run([*cmd, scripts / "analyze_audio.py", src, "--out", dest], check=True, capture_output=True)
+            facts = json.loads(dest.read_bytes())
+            self.assertAlmostEqual(facts["bpm"], 120, delta=.25)
+            subprocess.run([*cmd, scripts / "cut_by_lyrics.py", "--audio", src, "--analysis", dest,
+                            "--instrumental", "--bpm", "120", "--first-beat", "0",
+                            "--outdir", root / "task/audio_cuts"], check=True, capture_output=True)
+            manifest = json.loads((root / "task/cuts_manifest.json").read_bytes())
+            self.assertEqual(manifest["meta"]["source_sha256"], facts["source_sha256"])
+            row, = manifest["segments"]
+            self.assertEqual(row["lyric_events"], [])
+            self.assertTrue(any(abs(r["local"]-3.29) < .04 for r in row["onset_candidates"]))
+            self.assertFalse(any(abs(r["local"]-3.29) < .04 for r in row["beats"]))
+
     def test_project_analysis_reuses_same_facts_and_invalidates_on_params(self):
         try:
             import numpy  # noqa: F401

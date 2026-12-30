@@ -1157,6 +1157,9 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertIn("### 转译流程", doc["images"]["translation"])
         self.assertIn("物理机位与人物朝向", doc["camera_method"])
         self.assertIn("singing_cues", doc["performance_audio"]["timing"])
+        self.assertEqual(doc["performance_audio"]["now"], "brief")
+        self.assertEqual([item["step"] for item in doc["performance_audio"]["sequence"]],
+                         ["brief", "master", "listen", "rehearse", "h3"])
         self.assertFalse(doc["performance_audio"]["verified_content"])
         self.assertAlmostEqual(doc["delivery"]["seconds"], 358 / 30)
         estimate = doc["delivery"]["single_take_24fps_estimate"]

@@ -1657,8 +1657,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 25088,
-      "sha256": "97e27196a785f2e1bf661016590ebf0baa2b19d2ddb0ce120e43b1f1c9f0e00c"
+      "bytes": 25133,
+      "sha256": "bcda208260a273b3256a62d1cf453908fb8dce12673a9fa06c60bdc144e10d6c"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1862,8 +1862,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 18687,
-      "sha256": "d6ec7ee6a92a7ef25550db8dcf795f10b2b52d405de081dea73a7e9cf60c19fa"
+      "bytes": 18838,
+      "sha256": "cbf13d151afd4dd4dafd8beb9f1e2522c459e61a469afc9e471b11db3639a066"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1877,8 +1877,8 @@
     },
     {
       "path": "skills/music-analysis/SKILL.md",
-      "bytes": 2972,
-      "sha256": "76b3cbc25df845104fad17c3d958be79eebf3be7aed653681915c56ce06de0a2"
+      "bytes": 3658,
+      "sha256": "6845fc037118d1761bf500fb342adf10488aa9ef385cbf7b171472d5b948ee15"
     },
     {
       "path": "skills/music-analysis/references/audio-evidence.md",
@@ -2302,8 +2302,8 @@
     },
     {
       "path": "tests/test_cache_parallel_and_cli.py",
-      "bytes": 13672,
-      "sha256": "f5f8944008a8f6620cdf676729565383fc1e0a180856e67b3b98cbd8d5da78bf"
+      "bytes": 15663,
+      "sha256": "3e8a935af5203334451ec93069d9e8273d3bba2a737eead5df3da7b947b9edc4"
     },
     {
       "path": "tests/test_capability_decision_contract.py",
@@ -2337,8 +2337,8 @@
     },
     {
       "path": "tests/test_dance_jobs.py",
-      "bytes": 39855,
-      "sha256": "b1a7f9c4b13ed72c4741823035a77d49b04c731302b43b5477acb3f8f5a22250"
+      "bytes": 42582,
+      "sha256": "0df531416a5504f922fe394c1d31aeb7d2598d9797cfba1cd08dc9134aee2888"
     },
     {
       "path": "tests/test_dance_reference_analysis.py",
@@ -2577,8 +2577,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 80355,
-      "sha256": "df98803b823ed6bf84d252f3e40baeb579ccc5908465750438c5f0c1efa33caa"
+      "bytes": 80586,
+      "sha256": "cacaaf86c1bcfe319b5dc887662a03c90d30b6ac811c3031584545f9b78ba3fe"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2692,13 +2692,13 @@
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/analyze_audio.py",
-      "bytes": 9021,
-      "sha256": "497570179627a3c6c387f7e9bafe463b23a033ee2bcc3b4d8edcb1bc49353ca2"
+      "bytes": 10742,
+      "sha256": "9edb8d90fa521ee8d04256f8f5ca0ccd045a9b342b54e6d57a2a2efdd10e7c39"
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
-      "bytes": 25381,
-      "sha256": "ae3009e7ce2263ae2c07e756e6d98cb7ec78f8f2fb6c15322dbc953a5aa0336b"
+      "bytes": 26305,
+      "sha256": "831021c5f0d57f15a28b732bd09dea567f5d7d59fef60ac8d49ae0face73ea28"
     },
     {
       "path": "tools/audio-lyric-splitter/scripts/separate_voice.py",
@@ -2727,8 +2727,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 103571,
-      "sha256": "2af2a9bfea042c20c865c3ecc5786fecb03cd29a6b3ee567d9449a48d01901b6"
+      "bytes": 103839,
+      "sha256": "093c8894a6223231ead03c45de19834f7bada9abc19c6738f73fcc27336921b7"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -2752,8 +2752,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 76398,
-      "sha256": "792638636f2a9f5df97204ac26d78d22e35cced4c140cfd4afce6cc602a2888b"
+      "bytes": 76729,
+      "sha256": "1cdc7f95d702011f9dee06e3ff2573e07f12eb36a0f905196b1696439c57df89"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2797,8 +2797,8 @@
     },
     {
       "path": "tools/dance_singing.py",
-      "bytes": 29609,
-      "sha256": "738a98239fb931bd53356f8d00e9a1fe81497291b16ad3ca03d20692e5e1d1cb"
+      "bytes": 33619,
+      "sha256": "5339438b975230825c73f9c2637b0d6dbf001858cdd83743da7994fe244de913"
     },
     {
       "path": "tools/describe_generation.py",
@@ -3057,8 +3057,8 @@
     },
     {
       "path": "tools/knowledge_architecture.py",
-      "bytes": 70711,
-      "sha256": "e1efe573b881de2adfc3427afa1dc9eb07cad6f72c4eaea6da6528cc2684ed19"
+      "bytes": 70698,
+      "sha256": "fa5ea032919de1c8e37a748d5ab435af5221264800ea4784a126e62448a81813"
     },
     {
       "path": "tools/local_check.py",
@@ -3182,8 +3182,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 64515,
-      "sha256": "c24a1fee5b7d83557bdccea0f90ce1893594de0b185df67021b2a56519898a70"
+      "bytes": 65109,
+      "sha256": "6cc5eef6c4d571fd1f3d6fed5574ab77d72275a3cd01b93919703fd3d2a136df"
     },
     {
       "path": "tools/review_receipt.py",

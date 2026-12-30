@@ -735,6 +735,20 @@ def dance_reference_preview(root, jobs):
         for row in preview["slots"].get(job["id"], [])] for job in jobs}, errors
 
 
+def dance_timed_design(root, jobs, composition):
+    import dance_jobs
+    import dance_singing
+    designs = dance_jobs.design_by_prompt(jobs, composition, timing=True)
+    cuts = (_json_doc(root, "task/cuts_manifest.json") or {}).get("segments") or []
+    if cuts:
+        analysis = _json_doc(root, "task/music-analysis.json") or {}
+        sections = (analysis.get("full_analysis") or {}).get("section_readings") or []
+        for job in jobs:
+            if music := dance_singing.music_window(job, cuts, sections):
+                designs[job["prompt_file"]]["music_window"] = music
+    return designs
+
+
 def dance_local_design(root, *, with_references=False):
     import dance_jobs
     storyboard = _json_doc(root, "task/storyboard.json")
@@ -745,7 +759,7 @@ def dance_local_design(root, *, with_references=False):
         jobs = dance_jobs.jobs_for_storyboard(storyboard)
     except dance_jobs.DanceJobsError:
         return {}
-    designs = dance_jobs.design_by_prompt(jobs, composition, timing=True)
+    designs = dance_timed_design(root, jobs, composition)
     import dance_reference_analysis as dra
     direction = dra.direction(root, jobs=jobs)
     for job in jobs:

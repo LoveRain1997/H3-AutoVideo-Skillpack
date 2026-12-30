@@ -2227,14 +2227,17 @@ def music_source(root, args):
         assets.write_json_atomic(dest, dict(facts, source_sha256=row["sha256"]))
         # The splitter consumes these exact paths. Engine and SRT must still be supplied
         # from the actual platform lock and aligned vocal performance.
+        splitter = ["tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
+                    "--audio", str(source), "--analysis", str(dest),
+                    "--outdir", str(root / "task/audio_cuts"), "--engine", "<locked-engine>"]
         result.update(
             analysis=str(dest),
             bpm_candidate=facts["bpm"],
-            next="核对首拍、半倍速与实唱。按锁定引擎和已校准 SRT 预览；无唱词按乐句设计，不伪造歌词。",
-            lyric_cut_plan=["tools/audio-lyric-splitter/scripts/cut_by_lyrics.py",
-                            "--audio", str(source), "--analysis", str(dest),
-                            "--outdir", str(root / "task/audio_cuts"), "--engine", "<locked-engine>",
-                            "--srt", "<aligned.srt>", "--plan"],
+            onset_candidates=len(facts.get("onset_candidates", [])),
+            first_beat_candidate_s=facts.get("first_downbeat_sec"),
+            next="先听整曲，对照分析文件的起音候选，核对首拍、半倍速、重音、乐句与实唱。按锁定引擎和已校准 SRT 预览；无唱词按乐句设计，不伪造歌词。",
+            lyric_cut_plan=[*splitter, "--srt", "<aligned.srt>", "--plan"],
+            instrumental_cut_plan=[*splitter, "--instrumental", "--plan"],
         )
     elif args.target == "game":
         dest = local(root, "audio/music/" + row["sha256"] + ".wav")

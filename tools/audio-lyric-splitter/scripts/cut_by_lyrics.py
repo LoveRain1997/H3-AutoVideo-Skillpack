@@ -134,7 +134,7 @@ class Cutter:
         for i in range(len(IV) - 1):
             if IV[i+1][0] - IV[i][1] < 0.15:
                 junc.add(round(IV[i][1], 3))
-        gaps = [(0.0, self.OCC[0][0])] + \
+        gaps = [(0.0, T)] if not self.OCC else [(0.0, self.OCC[0][0])] + \
                [(self.OCC[i][1], self.OCC[i+1][0]) for i in range(len(self.OCC) - 1)] + \
                [(self.OCC[-1][1], T)]
 
@@ -310,7 +310,9 @@ def main():
                          "PCM WAV 成片音轨 *_mix.wav 与驱动轨 *_角色.wav，写入 audio_driver_file 等字段")
     ap.add_argument("--sample-rate", type=int, default=48000,
                     help="--driver-audio 模式的采样率（默认 48000）")
-    ap.add_argument("--srt", required=True)
+    voice = ap.add_mutually_exclusive_group(required=True)
+    voice.add_argument("--srt", help="已校准唱句时间轴")
+    voice.add_argument("--instrumental", action="store_true", help="明确为无唱词母带，按节拍规划，不生成歌词")
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--analysis", help="analyze_audio.py 产出的 JSON")
     ap.add_argument("--bpm", type=float, help="手动锁定 BPM（慢板常需在半速/加倍间定夺）")
@@ -331,7 +333,7 @@ def main():
     args = ap.parse_args()
 
     for p, label in ((args.audio, "音频"), (args.srt, "SRT")):
-        if not os.path.exists(p): sys.exit(f"找不到{label}：{p}")
+        if p is not None and not os.path.exists(p): sys.exit(f"找不到{label}：{p}")
     if args.driver_role and not args.driver_audio:
         ap.error("--driver-role requires --driver-audio")
     if args.driver_audio and not os.path.exists(args.driver_audio):
@@ -339,20 +341,22 @@ def main():
     if args.sample_rate <= 0:
         sys.exit("--sample-rate 必须为正整数")
 
-    lyrics = parse_srt(args.srt)
+    lyrics = [] if args.instrumental else parse_srt(args.srt)
     ff, fp = find_exe("ffmpeg"), find_exe("ffprobe")
     if not ff or not fp:
         sys.exit("未找到 ffmpeg/ffprobe，请安装并加入 PATH。")
     T = probe_duration(fp, args.audio)
 
     info = None
-    if args.bpm is None or args.first_beat is None:
+    if args.bpm is None or args.first_beat is None or args.analysis:
         try:
             from analyze_audio import measured_facts
             info, reused = measured_facts(args.audio, existing=args.analysis)
             print(("复用实测" if reused else "重新分析") + f" BPM {info['bpm']:.2f}")
         except (ImportError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as ex:
-            sys.exit(f"自动分析失败({ex})。修复依赖，或明确指定 --bpm 与 --first-beat。")
+            if args.bpm is None or args.first_beat is None:
+                sys.exit(f"自动分析失败({ex})。修复依赖，或明确指定 --bpm 与 --first-beat。")
+            print(f"起音提取不可用({ex})，只使用手动拍网。", file=sys.stderr)
     bpm = args.bpm if args.bpm is not None else info["bpm"]
     fb = args.first_beat if args.first_beat is not None else info["first_downbeat_sec"]
 
@@ -393,11 +397,13 @@ def main():
     except (OSError, ValueError, KeyError, TypeError):
         previous = {}
     source_hash = file_digest(args.audio)
+    if info and info.get("source_sha256") != source_hash:
+        sys.exit("源音频在测量后改变，请重新分析。")
     driver_hash = file_digest(args.driver_audio) if args.driver_audio else None
     # Keep optional CTC positions with their exact lyric occurrence across exports.
     positions = {}
-    alignment = Path(args.srt).with_suffix(".align.json")
-    if alignment.is_file():
+    alignment = Path(args.srt).with_suffix(".align.json") if args.srt else None
+    if alignment and alignment.is_file():
         for item in json.loads(alignment.read_text(encoding="utf-8-sig"))["rows"]:
             if item.get("chars") and item.get("start") is not None and item.get("end") is not None:
                 positions[(item["text"], round(item["start"], 3), round(item["end"], 3))] = item["chars"]
@@ -438,12 +444,16 @@ def main():
             chars = positions.get((event["text"], event["global_start"], event["global_end"]))
             if chars:
                 event["chars"] = chars
+        if info and "onset_candidates" in info:
+            r["onset_candidates"] = [
+                {"local": round(o["time_s"] - a, 4), "strength": o["strength"]}
+                for o in info["onset_candidates"] if a <= o["time_s"] < b]
         segs.append({**r,
                      "lyrics": [x["text"] for x in ev],
                      "lyric_events": ev,
                      "beats": cu.beats_in_segment(a, b)})
 
-    meta = {"source": os.path.basename(args.audio), "source_sha256": source_hash, "srt": os.path.basename(args.srt),
+    meta = {"source": os.path.basename(args.audio), "source_sha256": source_hash, "srt": os.path.basename(args.srt) if args.srt else None,
             "bpm": bpm, "beat_sec": round(cu.beat, 4), "bar_sec": round(cu.bar, 4),
             "phrase_sec": round(8 * cu.beat, 4), "first_downbeat_sec": fb,
             "min_sec": args.min_seg, "max_sec": max_seg, "target_sec": target,
@@ -453,7 +463,7 @@ def main():
                 "downbeat": f"小节强拍 k%4==0（约{4*cu.beat:.2f}s）",
                 "onbeat": f"正拍 k%2==0（约{2*cu.beat:.2f}s）",
                 "offbeat": f"弱拍/反拍（每{cu.beat:.2f}s）"},
-            "note": "beats[].local 为相对段头秒(H3段内用)，global 为原曲时间；散板/自由句以 lyric_events 字位为准。"}
+            "note": "beats 是推算网格，accent 是周期假设。onset_candidates 是混音起音候选，不识别鼓种。local 为段内秒，global 为原曲时间。"}
     if args.driver_audio:
         exact_problems = []
         for row in segs:

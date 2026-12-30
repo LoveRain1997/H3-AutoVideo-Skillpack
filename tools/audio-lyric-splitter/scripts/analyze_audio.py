@@ -9,7 +9,7 @@ analyze_audio.py — 音乐 BPM / 首拍 / 节拍网格 / 低能量间奏分析�
   python analyze_audio.py "song.mp3" --bpm-low 45 --bpm-high 190
 
 输出 JSON：duration / sample_rate / bpm / beat_sec / bar_sec / first_downbeat_sec /
-          bpm_candidates（自相关候选峰）/ tested（半速·倍速试验）/ low_energy_sec（疑似间奏）
+          onset_candidates（混音起音候选，非鼓轨）/ bpm_candidates（自相关候选峰）/ tested（半速·倍速试验）/ low_energy_sec（疑似间奏）
 
 说明：
 - 自相关给候选 BPM，再对主峰及其半速/倍速做逐帧相位扫描，选 onset 对齐分最高者，规避八度错误。
@@ -58,16 +58,24 @@ def _onset_envelope(x, sr):
     f, t, Z = signal.stft(x, fs=sr, nperseg=nper, noverlap=nper - hop)
     M = np.abs(Z) + 1e-12
     flux = np.maximum(0, np.diff(M, axis=1)).sum(axis=0)
-    flux = signal.medfilt(flux, 5)
-    env = flux.copy()
+    # A transient may be shorter than the tempo smoother. Keep its measured
+    # position separate from the regular pulse that the cutter interpolates.
+    fps = sr / hop
+    indices, _ = signal.find_peaks(flux, distance=max(1, round(0.07 * fps)),
+                                   prominence=max(1e-9, float(flux.std()) * 0.5))
+    peak = max(float(flux.max()), 1e-12)
+    onsets = [{"time_s": round(float(t[i+1]), 4),
+               "strength": round(float(flux[i] / peak), 4)} for i in indices]
+    env = signal.medfilt(flux, 5)
     env = (env - env.mean()) / (env.std() + 1e-9)
     env = np.maximum(env, 0)
-    return env, sr / hop
+    return env, fps, onsets, flux
 
 def _bpm_candidates(env, fps, low, high):
     ac = np.correlate(env, env, "full")[len(env) - 1:]
     def lag(b): return int(round(fps * 60.0 / b))
-    scored = [(ac[lag(b)], b) for b in np.arange(low, high, 0.25)]
+    lags = {lag(b) for b in np.arange(low, high, 0.25)}
+    scored = [(ac[k], min(high, max(low, 60 * fps / k))) for k in lags if 0 < k < len(ac) and ac[k] > 0]
     scored.sort(reverse=True)
     peaks = []
     for v, b in scored:
@@ -79,23 +87,41 @@ def _bpm_candidates(env, fps, low, high):
 def analyze(audio_path, bpm_low=50.0, bpm_high=180.0):
     sr, x = decode_mono(audio_path)
     dur = len(x) / sr
-    env, fps = _onset_envelope(x, sr)
+    if len(x) < 2048:
+        raise ValueError("音频过短，无法估计节拍")
+    env, fps, onsets, flux = _onset_envelope(x, sr)
+    if not 0 < bpm_low < bpm_high < 60 * fps:
+        raise ValueError("BPM 范围无效")
     peaks = _bpm_candidates(env, fps, bpm_low, bpm_high)
+    if not peaks and onsets:
+        peaks = _bpm_candidates(np.maximum(flux - flux.mean(), 0), fps, bpm_low, bpm_high)
     if not peaks:
         raise RuntimeError("未能检测到稳定 BPM（可能是散板/长音为主），可用 --bpm 手动指定。")
-    base = peaks[0][1]
-    trials = sorted({b for b in (base / 2.0, base, base * 2.0) if bpm_low - 5 <= b <= bpm_high + 5})
-    nfr = len(env)
+    # Integer autocorrelation lags cover a range of tempi. Test that whole
+    # interval against the unsmoothed transients, including half/double time.
+    period = round(fps * 60.0 / peaks[0][1])
+    base = fps * 60.0 / period
+    trials = sorted({b for b in (base / 2.0, base, base * 2.0) if bpm_low <= b <= bpm_high})
+    candidates = set()
+    for scale in (0.5, 1.0, 2.0):
+        lo = max(bpm_low, scale * fps * 60.0 / (period + 0.5))
+        hi = min(bpm_high, scale * fps * 60.0 / (period - 0.5))
+        if lo <= hi:
+            candidates.update(np.arange(np.ceil(lo * 20), np.floor(hi * 20) + 1) / 20)
+    # The flux between frames n and n+1 is anchored at the latter frame.
+    pulse = np.r_[0.0, np.maximum(flux - np.median(flux), 0)]
     best = None
-    for bpm in trials:
+    for bpm in sorted(candidates or {peaks[0][1]}):
         bf = fps * 60.0 / bpm
-        for ph in np.arange(0, bf, 1):
-            idx = np.round(np.arange(ph, nfr, bf)).astype(int)
-            idx = idx[idx < nfr]
-            sc = env[np.clip(idx, 0, nfr - 1)].sum() + 0.5 * env[np.clip(idx + 1, 0, nfr - 1)].sum()
-            if best is None or sc > best[0]:
-                best = (sc, bpm, ph / bf, ph / fps)
-    _, bpm, _phase, first_beat = best
+        phases = np.arange(0, bf, 0.25)
+        times = phases[:, None] + np.arange(0, len(pulse), bf)
+        scores = np.interp(times, np.arange(len(pulse)), pulse, right=0).sum(axis=1)
+        # Doubling the tempo must not win just by sampling twice as often.
+        scores /= np.sqrt(len(pulse) / bf)
+        pos = int(scores.argmax())
+        if best is None or scores[pos] > best[0]:
+            best = (scores[pos], bpm, phases[pos] / fps)
+    _, bpm, first_beat = best
     beat = 60.0 / bpm
     # 低能量（疑似间奏）：每秒 RMS
     win = sr
@@ -128,9 +154,10 @@ def analyze(audio_path, bpm_low=50.0, bpm_high=180.0):
         "bpm_candidates": [round(b, 2) for _, b in peaks],
         "tested_half_double": [round(float(b), 2) for b in trials],
         "low_energy_sec": low_segs,
+        "onset_candidates": onsets,
     }
 
-ANALYZER_VERSION = "analyze-audio/v2"
+ANALYZER_VERSION = "analyze-audio/v3"
 
 
 def _file_sha256(path):

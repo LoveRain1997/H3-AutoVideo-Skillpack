@@ -51,9 +51,18 @@ def _wav_info(path):
 
 def music_handoff(*, original):
     """One music-to-picture handoff for pre-project direction and project resumption."""
+    source = ("按综合稿写原创词曲和 ACE 提示。授权后生成、试听、选定并登记母带。保留原声时只提备选。"
+              if original else "核对用户指定的真实母带与版本。缺原声时保留待补，不用新歌替代。")
     out = {
+        "sequence": [
+            {"step": "brief", "action": "先定观看体验、动作主线、声画关系与首尾。区分用户锁定时位和可调动机，图片造型可并行设计。"},
+            {"step": "master", "action": source},
+            {"step": "listen", "action": "听成曲，区分规则拍网、实际起音、乐句伸缩和换气。对齐实唱歌词，标出要跟唱与让给表情的位置。"},
+            {"step": "rehearse", "action": "按乐句连排身体和镜头。锁定动作与音乐冲突先修可调的一侧，两侧都锁定才回报冲突。"},
+            {"step": "h3", "action": "按终稿分镜和实际音图素材编译，复核口型、母带回铺与交付帧。"},
+        ],
         "timing": "按实测母带首拍和乐句编舞。唱句用核准的歌词时间轴与局部 singing_cues，笑、换气和闭口可留空。",
-        "cuts": "有校准 SRT 时用 tools/audio-lyric-splitter/scripts/cut_by_lyrics.py 预览切点。"
+        "cuts": "用 tools/audio-lyric-splitter/scripts/cut_by_lyrics.py 预览切点。实唱用校准 SRT，确认无唱词用 --instrumental。"
                 "task/cuts_manifest.json 的原曲、切片与 Job 共用一条时间轴。",
         "picture": "H3 声音条件与最终音轨分开决策。核对实际请求中的音频条件、图片槽和唱句。"
                    "静音画面仍可用声驱，成片回铺同源母带。禁用声音输入时不承诺同步。",
@@ -72,14 +81,18 @@ def planning_audio(root, engine):
     manifest = _read(root, "task/cuts_manifest.json")
     cuts = manifest.get("segments", [])
     mode = board.get("singing")
+    analysis = _read(root, "task/music-analysis.json")
     if not cuts:
         commissioned = (root / "task/music/music-plan.json").is_file()
-        if commissioned or mode in ("selected", "full"):
-            return {"status": "NEEDS_TIMING", "singing": mode, **music_handoff(original=commissioned)}
+        if commissioned or mode in ("selected", "full") or analysis.get("analysis_scope") == "full":
+            return {"status": "NEEDS_TIMING", "singing": mode,
+                    "analysis_status": analysis.get("analysis_status"),
+                    **music_handoff(original=commissioned)}
     role = (manifest.get("meta") or {}).get("driver_role", "unspecified")
     lyric_segments = sum(bool(c.get("lyric_events") or c.get("lyrics")) for c in cuts)
     drivers = sum(bool(c.get("audio_driver_file")) for c in cuts)
-    if not (mode or lyric_segments or drivers):
+    clock = {key: sum(len(c.get(key) or []) for c in cuts) for key in ("beats", "onset_candidates", "lyric_events")}
+    if not (mode or lyric_segments or drivers or any(clock.values())):
         return None
     if drivers and engine == "tela":
         advice = "Tela 当前不支持双轨。保持引擎锁，核对已批准的单轨或后期方案。"
@@ -89,10 +102,55 @@ def planning_audio(root, engine):
             advice += "核对人声误驱风险；双轨 CF 可用同源伴奏驱动，母带交付。"
     elif mode in ("selected", "full"):
         advice = "按唱句起点、持续时间和换气排镜，核对口型可见性与声源。人声条件不保证逐字同步。"
+    elif not lyric_segments:
+        advice = "区分实听乐句、起音与推算网格。无歌词按音乐动机排舞；缺歌词证据不能推断纯器乐。"
     else:
         advice = "原唱由谁发声？先决定画外配乐、局部演唱或全唱，再安排表演与切镜。"
-    return {"singing": mode, "lyric_segments": lyric_segments, "driver_segments": drivers,
+    if mode in ("selected", "full") and not clock["lyric_events"]:
+        advice = "先校准实唱歌词时间轴。缺少 lyric_events，不能按推算鼓点分配口型。"
+    return {"singing": mode, "event_counts": clock, "analysis_status": analysis.get("analysis_status"),
+            "lyric_segments": lyric_segments, "driver_segments": drivers,
             "driver_role": role, "advice": advice, "verified_content": False}
+
+
+def music_window(job, cuts, sections):
+    """Project audio evidence into one Job. Cuts own time, section readings own interpretation."""
+    start, end = job["start"], job["end"]
+    n = job["segment_index"]
+    if n > len(cuts):
+        return {"status": "CHECK_CUT_BINDING"}
+    cut = cuts[n-1]
+    if (cut.get("seg", n) != n or cut.get("id", job["segment_id"]) not in (job["segment_id"], f"S{n:02d}")
+            or ("start" in cut and "end" in cut
+                and abs(cut["end"] - cut["start"] - job["segment"].get("seconds", end)) > .0011)):
+        return {"status": "CHECK_CUT_BINDING"}
+    result = {}
+    for key, label, attribute in (("beats", "grid_s", "accent"), ("onset_candidates", "onsets_s", "strength")):
+        # A boundary event belongs only to the incoming Job.
+        points = [[round(row["local"] - start, 4), row.get(attribute)]
+                  for row in cut.get(key) or [] if isinstance(row, dict)
+                  and isinstance(row.get("local"), (int, float)) and start <= row["local"] < end]
+        if points:
+            result[label] = points
+    lines = [{"line": i, "text": row.get("text"),
+              "job_s": [round(max(start, a)-start, 4), round(min(end, b)-start, 4)],
+              "continues_in": a < start, "continues_out": b > end}
+             for i, row in enumerate(cut.get("lyric_events") or [], 1)
+             if isinstance(row, dict) and isinstance(row.get("local_start"), (int, float))
+             and isinstance(row.get("local_end"), (int, float))
+             for a, b in [(row["local_start"], row["local_end"])] if a < end and b > start]
+    if lines:
+        result["vocal_lines"] = lines
+    for section in sections:
+        for span in section.get("manifest_ranges") or []:
+            if span.get("segment_id") != job["segment_id"]:
+                continue
+            a, b = max(start, span.get("local_start", 0)), min(end, span.get("local_end", end))
+            if b > a:
+                result.setdefault("phrases", []).append({
+                    **{k: section[k] for k in ("id", "label", "interpretation", "energy") if k in section},
+                    "job_s": [round(a-start, 4), round(b-start, 4)]})
+    return result
 
 
 def check_music_duration(cfg, product):

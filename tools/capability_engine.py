@@ -261,9 +261,13 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None):
                         "direction": chapter("references/ace-music.md", "## 从需求到声音"),
                         "plan": "task/music/music-plan.json", "serves": route,
                         "handoff": "先定演唱、画外配乐或纯器乐。ACE 候选须试听、核对并登记，保留原声要求时不可擅自替换。"}
+    if route == "dance" and "music-analysis" not in tasks:
+        out["music_choice"] = ("先判断音乐来源。原创配乐选 music-director，已有母带选 music-analysis；"
+                               "明确无音乐则用表演时钟，不推测歌词和拍点。")
     if route == "dance" and "music-analysis" in tasks:
         import dance_singing
         out["performance_audio"] = dance_singing.music_handoff(original="music-director" in tasks)
+        out["performance_audio"]["now"] = "brief"
         out["performance_audio"]["analysis"] = chapter(catalog["music-analysis"]["path"], "## 阶段执行卡")
     if delivery is not None:
         import gen_build_config
