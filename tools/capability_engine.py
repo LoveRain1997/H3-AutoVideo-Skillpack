@@ -324,22 +324,31 @@ def _capability_technical_check(cap_ids, index, raw_catalog):
                                 "non_auto_requires": req_missing})
         if cid.startswith("audio."):
             try:
-                chosen = audio_implementation(cid, catalog=raw_catalog)
+                operations = {r["adapter"]["operation"] for r in usable if r.get("adapter")}
+                if len(operations) != 1:
+                    raise ValueError(f"{cid} 无唯一可用音频操作，请核对登记实现")
+                operation = operations.pop()
+                chosen = audio_implementation(cid, catalog=raw_catalog, operation=operation)
                 audio_engines[cid] = {
-                    "selected_provider": chosen["provider"], "selected_model": chosen["adapter"].get("model_id"),
+                    "operation": operation, "selected_provider": chosen["provider"], "selected_model": chosen["adapter"].get("model_id"),
                     "registered_options": sorted({r["provider"] for r in impls.get(cid, [])
                                                   if r.get("status", {}).get("policy") != "denied"}),
                     "note": "业务声明能力 ID 即可；换引擎只改适配层选择，H3 原生对白不被外部 TTS 默认覆盖。",
                 }
             except ValueError as exc:
+                if cid not in unavailable:
+                    unavailable.append(cid)
                 audio_engines[cid] = {"status": "NO_LOCAL_IMPLEMENTATION", "reason": str(exc)}
-    return {"status": "OK" if not conflicts and not unavailable else "TECHNICAL_GAPS",
+    return {"status": "OK" if not conflicts and not unavailable and not missing else "TECHNICAL_GAPS",
             "artistic_choice": "BY_AI_DIRECTOR", "conflicts": conflicts,
+            "scope": "catalog_only", "execution": "NOT_RUN",
+            "needs_confirmation": [cid for cid in cap_ids if cid not in unavailable
+                                   and not _pick_usable(impls[cid])[0]],
             "unavailable_capabilities": unavailable, "alternatives": alternatives,
             "missing_prerequisites": missing, "audio_implementations": audio_engines}
 
 
-def creative_call(route, request, selected, *, delivery=None, navigation=None, music_source=None, story_source=None):
+def creative_call(route, request, selected, *, delivery=None, navigation=None, music_source=None, story_source=None, proposal_only=False):
     """Deliver capability info, validate explicit choices and hand off to the host AI's direction.
 
     Never maps brief words to artistic choices (lineart, LoRA, keyframes, camera style or cases).
@@ -365,13 +374,23 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     registry = load_catalog(CATALOG_PATH)
     index = index_catalog(registry)
     catalog = index["skills"]
-    raw_selected = list(dict.fromkeys(selected or []))
-    user_selected_skills = {s for s in raw_selected if s in catalog}
+    raw_selected = list(dict.fromkeys(index["interfaces"].get(s, s) for s in selected or []))
     cap_selected = [x for x in raw_selected if x not in catalog and x in index["capabilities"]]
     unknown = [x for x in raw_selected if x not in catalog and x not in index["capabilities"]]
     if unknown:
         raise ValueError("未登记的专业入口或能力 ID：" + ", ".join(sorted(unknown)))
     selected = [s for s in raw_selected if s in catalog]
+    # Resolve only explicitly requested work. Shared owners are consumers, not assignments.
+    for cid in cap_selected:
+        cap = index["capabilities"][cid]
+        owners = cap.get("owner_skills") or []
+        providers = {i["provider"] for i in index["implementations"][cid]
+                     if i["kind"] == "skill" and i["provider"] in owners}
+        if len(providers) == 1:
+            selected.append(providers.pop())
+        elif len(owners) == 1 and {"generated_image", "music_candidate"}.intersection(cap.get("produces", [])):
+            selected.append(owners[0])
+    user_selected_skills = set(selected)
     import knowledge_architecture as ka
 
     def chapter(path, locator):
@@ -484,10 +503,15 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
                              "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"},
            "handoff": "先落实原话中的锁定项与冲突，由你按创作问题从 capability_navigation 与 problem_index 自选能力并用 knowledge chapter 读原文，"
                       "自主完成导演设计与提示词草稿。无实物不报绑定，无执行不报验收。用户授权建项推进后用 task advance P --json 接续正式编译。"}
+    if proposal_only or story_source == "undecided" or unresolved:
+        out["stop_after"] = "conditional_director_draft"
+        out.pop("prompt_draft")
+        out["handoff"] = ("先交条件式导演稿，列出素材缺口、用户锁定项和可调假设。"
+                          "缺少原声或参考实物时不声称已分析，不进入模型写词或执行。")
     if cap_selected:
         out["technical_check"] = _capability_technical_check(cap_selected, index, registry)
         if out["technical_check"]["status"] != "OK":
-            out["status_note"] = "所选能力存在登记技术冲突或本地不可用项；请按 technical_check.alternatives 调整实现，或改选其他能力（艺术取舍由你决定）。"
+            out["status_note"] = "按 technical_check 核对缺失依赖、实现冲突和可用选项。目录没有验证本机环境，不得擅自替换锁定路线。"
     camera = (exploration or {}).get("camera")
     if camera and "h3-camera-director" in user_selected_skills:
         out["camera_method"] = chapter(camera["path"], camera["locator"])
@@ -508,7 +532,12 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
         out["clock"] = "performance" if music_source == "none" else "unverified"
         if music_source != "none":
             out["requires"].insert(1, "确定音乐来源" if unresolved else "实测母带、乐句与适用的唱句时间")
-    if "asset-art-director" in tasks:
+    if "analysis.image_analysis" in cap_selected:
+        out["image_analysis"] = {"source": "IMAGE_GEN.md", "execution": "NOT_RUN",
+                                 "handoff": "只在用户明确授权的范围内读图，未查看不声称已识别。"}
+    if "asset-art-director" in tasks and (
+            "asset-art-director" in raw_selected or "analysis.image_analysis" not in cap_selected
+            or any("generated_image" in index["capabilities"][cid].get("produces", []) for cid in cap_selected)):
         out["images"] = {"source": "IMAGE_GEN.md", "method": "local_only",
                          "translation": chapter("IMAGE_GEN.md", "### 转译流程"),
                          "handoff": "分清身份、环境、起态。能用同一张构图表达就不拆图，登记实物后才分配参考槽。"}

@@ -125,11 +125,8 @@ def _validate_dance(root: Path) -> tuple[str, list[dict], list[Path]]:
         issues.append({"code": "E_JOB_PARTITION", "path": "task/storyboard.json",
                        "reason": str(exc), "repair_class": "requires_author",
                        "validator": "artifact_compiler"})
-    extra = []
-    for p in (root / "task/cuts_manifest.json", root / "task/audio_cuts/cuts_manifest.json"):
-        if p.is_file():
-            extra.append(p)
-            break
+    cuts = _cuts_source(root)
+    extra = [cuts] if cuts else []
     return ("BLOCKED" if issues else "READY"), issues, inputs + extra
 
 
@@ -256,8 +253,8 @@ def _compute_dance(root: Path) -> tuple[str, list[dict], dict]:
     outputs = {"task/segment-plan.json": _json_bytes(doc)}
     canonical = root / "task/cuts_manifest.json"
     if cuts_src is not None and cuts_src.resolve() != canonical.resolve():
-        outputs["task/cuts_manifest.json"] = _json_bytes(
-            json.loads(cuts_src.read_text(encoding="utf-8-sig")))
+        # Preserve the bytes used by the music analysis, including its original line endings.
+        outputs["task/cuts_manifest.json"] = cuts_src.read_bytes()
     return "READY", [], {**outputs, "_fact": fact}
 
 
@@ -605,6 +602,35 @@ def _bind_asset(root, mapping, op):
         additions.append(row["label"])
 
 
+def _bind_music_analysis(root, doc, old, snapshot):
+    """Attach a cut fingerprint to an author submission, never migrate old analysis on advance."""
+    full = doc.get("full_analysis")
+    if (doc.get("analysis_scope") != "full" or doc.get("analysis_status") not in ("complete", "partial")
+            or not isinstance(full, dict)):
+        return 0
+    path = _cuts_source(root)
+    if not path:
+        if doc["analysis_status"] == "complete":
+            raise ValueError("music_analysis: 先按实测母带产生 task/cuts_manifest.json")
+        return 0
+    canonical = root / "task/cuts_manifest.json"
+    if path.resolve() != path:
+        raise ValueError("redirected cuts manifest")
+    if path != canonical:
+        snapshot[canonical] = None
+    snapshot[path] = path.read_bytes()
+    digest = _sha_bytes(snapshot[path])
+    previous = (old or {}).get("full_analysis") or {}
+    if ("cuts_manifest_sha256" in full and full["cuts_manifest_sha256"] != digest) or (
+            previous.get("cuts_manifest_sha256") not in (None, digest)
+            and all(full.get(k) == previous.get(k) for k in ("section_readings", "phrase_readings"))):
+        raise ValueError("music_analysis: 切片已变，复核乐段与乐句时位后重新提交，不能仅刷新指纹")
+    count = len(full)
+    full.setdefault("cuts_manifest_path", canonical.relative_to(root).as_posix())
+    full.setdefault("cuts_manifest_sha256", digest)
+    return len(full) - count
+
+
 def apply_design(root, route, request, *, write=False, normalize=False):
     """Validate one design transaction before replacing any source. No gate or review is signed."""
     import copy
@@ -695,6 +721,8 @@ def apply_design(root, route, request, *, write=False, normalize=False):
                                    and value for path, value in _guarded_fields(doc)):
                 raise ValueError("new approval requires the authorized review path")
             n = _normalize_design(aid, doc)
+            if route == "dance" and aid == "music_analysis":
+                n += _bind_music_analysis(root, doc, old, snapshot)
             if old is not None and dict(_guarded_fields(old)) != dict(_guarded_fields(doc)):
                 raise ValueError("locked decision or computed evidence changed: " + aid)
             if n:

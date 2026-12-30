@@ -11,7 +11,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 
 ### 无工程的 H3 联合试排
 
-由当前 AI 读懂自然语言，按终点选择主路线和要补的专业能力。复杂委托在落笔前一次调用 `python scripts/h3av.py knowledge browse --route <路线> --brief "<原话或保留锁定项的委托>"`（已选定专业入口或能力 ID 再追加 `--use ...`；未选不传，省略 `--story-source` 时默认 `none` 直接进业务导演）。长文从 UTF-8 标准输入给 `--brief -`；用户只说一句也无需填选项。一句话舞蹈同样先确定音乐来源。简明、单领域任务可直接取专业原文。已有工程沿用 `task advance`。
+由当前 AI 读懂自然语言，按终点选择主路线和要补的专业能力。复杂委托在落笔前一次调用 `python scripts/h3av.py knowledge browse --route <路线> --brief "<原话或保留锁定项的委托>"`（已选定专业入口或能力 ID 再追加 `--use ...`，目录中的专业实现和明确的生图、作曲职责随所选能力交接，目录检查不证明已获授权或已实测；未选不传，省略 `--story-source` 时默认 `none` 直接进业务导演）。长文从 UTF-8 标准输入给 `--brief -`；用户只说一句也无需填选项。一句话舞蹈同样先确定音乐来源。简明、单领域任务可直接取专业原文。已有工程沿用 `task advance`。
 
 例如用户要“原创女声跟唱的手势舞，配角色图”，由 AI 选 `--route dance --use music-director asset-art-director`。已有母带用 `music-analysis`，只做画外纯配乐别加唱句；有现成图只需映射可选 `reference-mapper`。借鉴源片加 `video-reverse`，忠实迁移则由它主导。按需取用 `h3-shot-continuity` 等。不得用关键词命中率替用户决定创意。已明确整片规格才可加 `--delivery 宽x高 帧率 帧数`，24fps 单镜试算不替代真实编译和后期核验。
 
@@ -19,7 +19,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 
 **无工程交付两层（按用户终点选择，默认交到提示词草稿）**：
 - **默认交付（`stop_after=director_and_prompt_draft`）**：导演设计（母题/命题、镜头或舞句、调度、时位、出入态、光色与声音）**加对应的模型提示词草稿**——按拟定模式字段族写（如 Ref2VA 六字段、I2VA `integrated_multimodal_description`、Galgame 图像提示词），可直接放草稿目录供用户逐条审阅。未绑定真实参考处用文字写明待绑参考权责，不写假 `<Picture N>/<Video N>/<Audio N>` 槽号。提示词草稿不冒充已通过资产绑定与编译校验的正式 `prompts/jobNN.md`；`h3_prompt_ready` 只表示正式工程编译输入就绪。
-- **条件稿停点（`conditional_director_draft`）**：仅用于用户明确只要提案/方向（或显式 `--story-source undecided` 且故事层未定），以及用户声称提供源视频/图片却没给真实路径的硬门场景——后者把要问的素材路径写清楚，同时对不依赖源片细节的部分照常给条件构思，绝不编造源片内容或路径。
+- **条件稿停点（`conditional_director_draft`）**：故事层显式未定或舞蹈音乐来源未定时，先据现有委托判断并补选。用户明确只要方案、试排或声称提供的源素材没有真实路径时加 `--proposal-only`——后者把要问的素材路径写清楚，同时对不依赖源片细节的部分照常给条件构思，绝不编造源片内容或路径。
 - **正式工程编译文件**：`prompts/jobNN.md` 等由 `task advance` 在资产闭合后按母稿自动编译生成；用户授权建项推进时直接进入工程流程，不重复把同一内容拆成多套手工文件。正式提示词定稿前仍需完成母稿设计检查与真实参考绑定；先出草稿不等于跳过正式工程检查。
 
 ### 先完成入口判断

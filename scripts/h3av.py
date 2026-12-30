@@ -2324,8 +2324,8 @@ def cmd_knowledge_browse(a) -> int:
         if root is not None and not route:
             route = gate_detect_route(root)[0]
         request = getattr(a, "brief", None)
-        if request is None and (getattr(a, "use", None) or getattr(a, "delivery", None) or getattr(a, "music_source", None) or getattr(a, "story_source", None)):
-            raise ValueError("--use / --delivery / --music-source / --story-source 仅用于 --brief 试排")
+        if request is None and (getattr(a, "use", None) or getattr(a, "delivery", None) or getattr(a, "music_source", None) or getattr(a, "story_source", None) or getattr(a, "proposal_only", False)):
+            raise ValueError("--use / --delivery / --music-source / --story-source / --proposal-only 仅用于 --brief 试排")
         if request is not None and (project or a.stage != "design"):
             raise ValueError("--brief 是建项前的只读试排，已有工程请用 task advance")
         around = getattr(a, "around", None)
@@ -2338,7 +2338,8 @@ def cmd_knowledge_browse(a) -> int:
             text = sys.stdin.read() if request == "-" else request
             doc = ce.creative_call(route, text, a.use, delivery=a.delivery, navigation=doc,
                                    music_source=getattr(a, "music_source", None),
-                                   story_source=getattr(a, "story_source", None))
+                                   story_source=getattr(a, "story_source", None),
+                                   proposal_only=getattr(a, "proposal_only", False))
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -3446,6 +3447,7 @@ def main() -> int:
     kb.add_argument("--route", help="可选路线（dance/drama/motion_transfer/galgame/music 等已登记路线）；省略则展示全局导航")
     kb.add_argument("--stage", default="design", choices=("intake", "design", "prompts", "capability", "build", "preflight"))
     kb.add_argument("--project", help="可选工程目录：读取 task/creative_context.json 的 knowledge_policy 解析 selected/excluded")
+    kb.add_argument("--proposal-only", action="store_true", help="只交条件式导演稿，用户只要构思或声称提供的原素材缺失时选用")
     kb.add_argument("--story-source", choices=["seed", "screenplay", "none", "undecided"],
                     help="由导演判断：seed=剧情从头发展走故事开发，screenplay=已有剧本，none=直接导演设计（缺省默认），undecided=显式请求辨认故事层")
     kb.add_argument("--music-source", choices=["original", "existing", "none"], help="舞蹈试排的音乐来源，none 须明确无音乐")

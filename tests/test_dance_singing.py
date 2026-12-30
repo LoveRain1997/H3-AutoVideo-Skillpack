@@ -142,6 +142,42 @@ class SingingTests(unittest.TestCase):
         self.assertIn("E_DANCE_MUSIC_SOURCE", codes())
         self.assertIn("E_DANCE_MUSIC_CUTS", codes())
 
+    def test_analysis_binding_only_on_author_submission_and_survives_cut_promotion(self):
+        import artifact_compiler as ac
+        import hashlib
+        from unittest.mock import patch
+        (self.root / "task/cuts_manifest.json").unlink()  # Exercise legacy cut promotion in isolation.
+        cuts = self.root / "task/audio_cuts/cuts_manifest.json"
+        cuts.parent.mkdir()
+        cuts.write_bytes(b'{"segments": []}\r\n')
+        reading = {"id": "A", "label": "theme", "interpretation": "pause",
+                   "manifest_ranges": [{"segment_id": "SEG01", "local_start": 0, "local_end": 1}]}
+        music = {"schema_version": "music-analysis/v2", "audio_source_id": "A", "analysis_scope": "full",
+                 "analysis_status": "complete", "summary": "test", "full_analysis": {
+                     "section_readings": [reading], "phrase_readings": [reading], "meter": "4/4",
+                     "rhythmic_character": "offbeat", "tempo": {"bpm": 110, "confidence": 0.8},
+                     "instrumentation": ["keys"], "dynamic_arc": ["rise"], "creative_consequences": ["pause"]}}
+        def submit(write=True):
+            return ac.apply_design(self.root, "dance", {"artifacts": {"music_analysis": music}}, write=write)
+        target = self.root / "task/music-analysis.json"
+        self.assertEqual(submit(False)["normalized"], {"music_analysis": 2})
+        self.assertFalse(target.exists())
+        self.assertTrue(submit()["applied"])
+        self.assertFalse(submit()["changed"])
+        original = target.read_bytes()
+        self.assertEqual(json.loads(original)["full_analysis"]["cuts_manifest_sha256"],
+                         hashlib.sha256(cuts.read_bytes()).hexdigest())
+        with patch("gen_build_config.derive_dance_segments", return_value=({}, {})):
+            _, _, outputs = ac._compute_dance(self.root)
+            self.assertEqual(outputs["task/cuts_manifest.json"], cuts.read_bytes())
+        cuts.write_bytes(b'{"segments": [{"seg":1}]}')
+        self.assertFalse(ac.apply_design(self.root, "dance", {}, write=True, normalize=True)["changed"])
+        with self.assertRaisesRegex(ValueError, "music_analysis"):
+            submit()
+        self.assertEqual(target.read_bytes(), original)
+        reading["interpretation"] = "different pause"
+        self.assertTrue(submit()["applied"])
+
     def test_music_clock_checks_actual_cut_and_registered_master(self):
         import hashlib
         ctx = {"sources": [{"kind": "audio", "source_id": "A"}],

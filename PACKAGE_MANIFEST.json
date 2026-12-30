@@ -1562,8 +1562,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 207565,
-      "sha256": "09b9d09fcdfa78e8b22cafa7712b091ae10dec541a772afa5f3e13b7a5ba541a"
+      "bytes": 207862,
+      "sha256": "061ea5fbcad803e765d8cc701e45fe4edc0c23ff7c3cc7b2b2a43243697ec0ac"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1857,8 +1857,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 23173,
-      "sha256": "cc40201ade31dabe15ac199c290138d241798398708f99c6ef93bda669283d2e"
+      "bytes": 23314,
+      "sha256": "37ae373463a591ba8aaf08cf452a2ec7283053461d651239d2904648831efc0d"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1872,8 +1872,8 @@
     },
     {
       "path": "skills/music-analysis/SKILL.md",
-      "bytes": 5309,
-      "sha256": "1b0b55253952327c25f76686e63eb7270ff7378d7d018dd592d5c9c92b4474de"
+      "bytes": 5572,
+      "sha256": "00cd82601f1e8aad1583527deb235269921bdfa3ebd8f6b59fa4a30544eb62bb"
     },
     {
       "path": "skills/music-analysis/references/audio-evidence.md",
@@ -2382,8 +2382,8 @@
     },
     {
       "path": "tests/test_dance_singing.py",
-      "bytes": 16773,
-      "sha256": "6c483c701ab5fe43a4de81f45c25b05fd9cbdef8c61f46b6178e1424dd94815f"
+      "bytes": 19120,
+      "sha256": "e51b64bfcc43000a6134dd682bd16dab6e740ed833e035a4747feee8747ea53e"
     },
     {
       "path": "tests/test_delivery_trim.py",
@@ -2627,8 +2627,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 112644,
-      "sha256": "6240e6e056ec8c4ff8830e284eacade66bb9f1fa15e3a5ef3bf734c95c68c68d"
+      "bytes": 115099,
+      "sha256": "31f957fb82076227dfc9d8c8c66f97c4f29ec8e7e77de4cec158da799b9e3d33"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2697,8 +2697,8 @@
     },
     {
       "path": "tools/artifact_compiler.py",
-      "bytes": 39661,
-      "sha256": "db512c1700e593212fb230bf33651bf27975703d35cccbbaba43a9a6bfd23f03"
+      "bytes": 41178,
+      "sha256": "63863e55108a790f3249ce6c8bf82775d712323484aa77734ee3de9b43a57ba5"
     },
     {
       "path": "tools/asset_audit.py",
@@ -2812,8 +2812,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 97383,
-      "sha256": "3d2753757a16ae011dfb58c402b905d7de2800971bb9ef9cc328393dd0e61c2f"
+      "bytes": 99469,
+      "sha256": "05dbb5381adbad7021869e58f250be80b3c25e714a31c9230fbebacde85616d9"
     },
     {
       "path": "tools/check_deliverables.py",

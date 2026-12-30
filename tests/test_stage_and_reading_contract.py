@@ -1482,6 +1482,44 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         estimate = doc["delivery"]["single_take_24fps_estimate"]
         self.assertEqual((estimate["generation_frames"], estimate["trim_frames"]), (294, 286))
 
+    def test_explicit_capabilities_reach_the_same_dance_specialists(self):
+        import capability_engine as ce
+        picked = ["audio.music_generation", "visual.image_generation", "creative.camera_design",
+                  "creative.dance_choreography", "analysis.audio_analysis", "creative.music_analysis"]
+        doc = ce.creative_call("dance", "手势舞", picked)
+        self.assertEqual(doc["music_source"], "original")
+        self.assertEqual(doc["images"]["method"], "local_only")
+        self.assertIn("camera_method", doc)
+        self.assertIn("phrase_rehearsal", doc)
+        self.assertEqual([s["skill"] for s in doc["planned"]],
+                         ["music-director", "asset-art-director", "music-analysis",
+                          "dance-choreography", "h3-camera-director", "reference-mapper"])
+        self.assertFalse(doc["h3_prompt_ready"])
+        self.assertEqual(doc["technical_check"]["execution"], "NOT_RUN")
+        existing = ce.creative_call("dance", "手势舞", ["analysis.audio_analysis"], proposal_only=True)
+        self.assertEqual(existing["music_source"], "existing")
+        self.assertNotIn("music", existing)
+        self.assertNotIn("prompt_draft", existing)
+        self.assertEqual(existing["stop_after"], "conditional_director_draft")
+        with self.assertRaises(ValueError):
+            ce.creative_call("dance", "手势舞", picked, music_source="existing")
+        with self.assertRaises(ValueError):
+            ce.creative_call("dance", "手势舞", ["analysis.audio_analysis"], music_source="none")
+        seed = ce.creative_call("drama", "重逢", ["creative.story_development"])
+        self.assertEqual(seed["now"], "story_seed")
+        self.assertEqual(seed["assignments"][0]["skill"], "story-developer")
+
+    def test_catalog_lookup_is_not_execution_or_generation_authority(self):
+        import capability_engine as ce
+        doc = ce.creative_call("dance", "参考图", ["analysis.image_analysis", "audio.audio_processing"])
+        self.assertNotIn("images", doc)
+        self.assertEqual(doc["image_analysis"]["execution"], "NOT_RUN")
+        self.assertNotIn("prompt_draft", doc)
+        self.assertEqual(doc["stop_after"], "conditional_director_draft")
+        tech = doc["technical_check"]
+        self.assertIn("analysis.image_analysis", tech["needs_confirmation"])
+        self.assertEqual(tech["audio_implementations"]["audio.audio_processing"]["operation"], "compose")
+
     def test_brief_cannot_promote_missing_media_to_prompt_authority(self):
         import capability_engine as ce
         def dry(source=None, selected=("asset-art-director",)):
