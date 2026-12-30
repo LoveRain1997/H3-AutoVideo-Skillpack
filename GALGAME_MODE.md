@@ -113,20 +113,24 @@ cp templates/qwen21-image/galgame-image-map.json <任务目录>/workflows/image_
 
 ```bash
 python galgame_assets.py --project <工程> --plan                          # 资产盘点预览
-python galgame_assets.py --project <工程> --phase anchors                 # 阶段1：只生成锚点
+python galgame_assets.py --project <工程> --authorized --phase anchors    # 阶段1：只生成锚点
 python galgame_assets.py --project <工程> --phase anchors --confirm       # 人工确认锚点定稿
-python galgame_assets.py --project <工程> --phase story --scope all       # 阶段2：全量
-python galgame_assets.py --project <工程> --phase story --scope count --n 10
-python galgame_assets.py --project <工程> --phase story --scope chapter --chapter SC02
-python galgame_assets.py --project <工程> --phase story --scope route --route route_a
+python galgame_assets.py --project <工程> --authorized --phase story --scope all       # 阶段2：全量
+python galgame_assets.py --project <工程> --authorized --phase story --scope count --n 10
+python galgame_assets.py --project <工程> --authorized --phase story --scope chapter --chapter SC02
+python galgame_assets.py --project <工程> --authorized --phase story --scope route --route route_a
 python galgame_assets.py --project <工程> --phase anchors --mock-images   # 占位图流程演示
 ```
+
+只有用户授权对应范围的本地生图后才传 --authorized。--plan、演示和锚点确认不启动引擎。按需模式 --scope ondemand 不预生成。正式图片解码检查需要 Pillow。
 
 ### 指纹与状态
 
 指纹包括工作流 JSON 哈希、映射哈希、图片 prompt、seed、参考图文件哈希及可选尺寸参数。内容改变后重新生成；只有文件存在还不够，状态和指纹也必须匹配。旧资产保持原文件，新状态使用新资产 ID 与文件（视觉权责不静默覆盖）。
 
-`task/galgame/.assets-state.json` 记录锚点确认时间与每张资产的生成状态（`completed` 等）。
+`task/galgame/.assets-state.json` 记录锚点文件内容、归属、确认时间与每张资产的生成状态（`completed` 等）。
+
+锚点发生变化或旧记录只有确认标志时，须重新核对锚点。refs 可写资产 ID 或工程内相对路径，程序按母版优先去重，缺图、占位或槽数不足时先修复再提交。正式检查复核已有生成指纹与输出内容，外部导入图无需伪造生成记录。
 
 ## 7. 配置示例
 
@@ -174,7 +178,7 @@ python scripts/h3av.py galgame mock-images --project <工程> --force
 ```
 
 - `tools/galgame_renpy.py` 用 Python 标准库 `zlib` + `struct` 手写 PNG，为 `assets.json` 声明的每张图片资产生成占位图，写入资产的 `file` 路径（`game/images/`）。
-- 已存在的图片默认**不覆盖**；要重生成加 `--force`。
+- 仅重新生成已有占位图时加 `--force`。
 - 全程不联网、不需要 ComfyUI、不需要 pip 包；生成后可直接 `h3av galgame run` 查看界面与分支。
 - 占位图只是 UI/流程测试素材，不是交付美术；`h3av galgame check --filled` 与 `h3av check --stage build` 会用真实图片校验拦截。
 

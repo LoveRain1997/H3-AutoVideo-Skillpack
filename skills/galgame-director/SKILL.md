@@ -36,7 +36,7 @@ Galgame 的原生成品是 Ren'Py 工程（`game/` 目录 + `.rpy` 剧本 + `gam
 | [references/canon-and-routes.md](references/canon-and-routes.md) | 原文事实、改编授权、路线分支与节点节奏 |
 | [references/visual-assets-and-delivery.md](references/visual-assets-and-delivery.md) | 视觉资产、预生成、最终交付及质量门 |
 
-已有工程先用 `task next P --json --brief` 确认范围，按 recovery 和 sources 恢复剧情母稿与当前依据。设计完成后使用 `check --project P --stage prompts` 核对素材提示词。交付可视版本时，`check --project P --stage build` 复核 `task/galgame/assets.json`、`game/*.rpy`、图片与 G10，运行验证用 `h3av galgame lint/run`。`reading plan --skill galgame-director` 查询清单，`reading page --skill galgame-director --path PATH --outline` 定位并按行续读；无需视频工程。未建工程时可直接打开上表文件。核心卡不是完整专业知识；当前视频路线按需读取适用原文。
+已有工程先用 `task advance P --json` 确认范围，按 recovery 和 sources 恢复剧情母稿与当前依据。设计完成后使用 `check --project P --stage prompts` 核对素材提示词。交付可视版本时，`check --project P --stage build` 复核 `task/galgame/assets.json`、`game/*.rpy`、图片完整性与母版引用，运行验证用 `h3av galgame lint/run`。`reading plan --skill galgame-director` 查询清单，`reading page --skill galgame-director --path PATH --outline` 定位并按行续读；无需视频工程。未建工程时可直接打开上表文件。核心卡不是完整专业知识；当前视频路线按需读取适用原文。
 
 ## 能力交接（DICI）
 

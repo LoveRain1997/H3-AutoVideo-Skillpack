@@ -36,6 +36,7 @@ class TestPortableCore(unittest.TestCase):
             lf.write_bytes(b"x = 1\ny = 2\n")
             crlf.write_bytes(b"x = 1\r\ny = 2\r\n")
             self.assertEqual(h3av.manifest_hash(lf), h3av.manifest_hash(crlf))
+            self.assertTrue(h3av.is_text(Path("game/script.rpy")))
 
     def test_doctor_strict_alias_is_available(self):
         """`doctor --strict` 必须能被解析（发布门用），未初始化时按既有语义报 FAIL。"""
@@ -134,7 +135,7 @@ class TestPortableCore(unittest.TestCase):
         """
         mf = json.loads((REPO / "PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertTrue(all(f.get("sha256") for f in mf["files"]))
-        text_suffixes = {".py", ".md", ".json", ".yaml", ".yml", ".txt", ".toml",
+        text_suffixes = {".py", ".rpy", ".md", ".json", ".yaml", ".yml", ".txt", ".toml",
                          ".cfg", ".ini", ".srt", ".csv", ".html", ".css", ".js",
                          ".bat", ".ps1", ".sh", ".xml", ".svg", ".template", ".rs", ".lock"}
         text_names = {".gitignore", ".gitattributes", ".dockerignore",
@@ -514,6 +515,15 @@ class TestDoctorAndHostInstall(unittest.TestCase):
         self.assertEqual(conflict.returncode, 1)
         self.assertIn("CONFLICT", conflict.stdout)
         self.assertEqual(root_card.read_bytes(), edited)
+        blocked = self.root / "blocked"
+        blocked.mkdir()
+        blocker = blocked / "story-developer"
+        blocker.write_bytes(b"user")
+        result = run(self.home, "install", "--target", str(blocked))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CONFLICT", result.stdout)
+        self.assertEqual(list(blocked.iterdir()), [blocker])
+        self.assertEqual(blocker.read_bytes(), b"user")
         inside = run(self.home, "install", "--target", str(REPO / "host-copy"))
         self.assertEqual(inside.returncode, 1)
 

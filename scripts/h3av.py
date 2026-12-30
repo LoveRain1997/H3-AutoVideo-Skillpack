@@ -154,7 +154,7 @@ def sha256(path: Path) -> str:
 
 # 清单指纹按"规范化文本"计算：Windows 上 core.autocrlf=true 会让同一份提交在
 # 工作树里变成 CRLF，按原始字节算哈希会让 clones 之间永久漂移。
-TEXT_SUFFIXES = {".py", ".md", ".json", ".yaml", ".yml", ".txt", ".toml", ".cfg",
+TEXT_SUFFIXES = {".py", ".rpy", ".md", ".json", ".yaml", ".yml", ".txt", ".toml", ".cfg",
                  ".ini", ".srt", ".csv", ".html", ".css", ".js", ".bat", ".ps1",
                  ".sh", ".xml", ".svg", ".template", ".rs", ".lock"}
 TEXT_NAMES = {".gitignore", ".gitattributes", ".dockerignore", ".editorconfig",
@@ -1723,8 +1723,12 @@ def cmd_install(a) -> int:
         conflicts = []
         pending = []
         for dst, data in planned.items():
-            if any(p.is_symlink() for p in [dst, *dst.parents] if p != host and host in p.parents):
-                conflicts.append(f"{dst}: symlink in destination path")
+            ancestors = [p for p in dst.parents if p == host or host in p.parents]
+            if any(p.is_symlink() or getattr(p, "is_junction", lambda: False)() for p in [dst, *ancestors]):
+                conflicts.append(f"{dst}: link in destination path")
+                continue
+            if any(p.exists() and not p.is_dir() for p in ancestors):
+                conflicts.append(f"{dst}: destination parent is not a directory")
                 continue
             dst.resolve().relative_to(host)
             if dst.exists():

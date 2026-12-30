@@ -39,7 +39,7 @@ Ren'Py 只消费已登记资产，**不在游戏运行时重新设计人物/场�
 `chapter --chapter X` 指定章节（story-master scenes[].id）/ `route --route R` 指定路线（scenes[].route）/ `ondemand` 不预生成。
 数量按**去重后的资产数量**算，不是剧情节点数；先盘点（`--plan`）显示分类数量（角色锚点/场景锚点/表情立绘/场景变体/CG）再生成。
 
-**硬门**：① 阶段2 在锚点未 `--confirm` 时阻断；② 变体母版图未落盘时跳过等待；③ `workflow_map`
+**硬门**：① 阶段2 在锚点未 `--confirm` 时阻断；② 变体母版图缺失或已变更时停止，按 [生图与复核](../../../GALGAME_MODE.md#指纹与状态) 处理；③ `workflow_map`
 无 `image_input` 但存在变体时报错；④ `h3av galgame check` / `--filled` 校验场景只引 background/cg、立绘只引 character/character_anchor、
 同角色同 owner_id、变体有母版引用；⑤ 锚点审核需人工确认，禁止只凭文件存在就定稿。
 

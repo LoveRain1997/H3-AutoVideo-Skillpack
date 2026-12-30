@@ -50,6 +50,7 @@ TOOL_VERSION = "1.0.0"
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATE_GAME_DIR = REPO / "templates" / "galgame-renpy" / "game"
 
+STATE_REL = "task/galgame/.assets-state.json"
 STORY_REL = "task/galgame/story-master.json"
 ASSETS_REL = "task/galgame/assets.json"
 VOICE_MAP_REL = "task/galgame/voice-map.json"
@@ -106,23 +107,44 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def is_valid_image_file(path: Path) -> bool:
+IMAGE_TYPES = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP"}
+MOCK_KEY = "H3-AutoVideo-Mock"
+
+
+def image_status(path: Path, aid=None):
+    """Inspect format and decode integrity locally. No visual judgement or external service."""
+    path = Path(path)
+    if not path.exists():
+        return "missing"
     try:
-        path = Path(path)
-        if not path.is_file() or path.stat().st_size < 256:
-            return False
-        with path.open("rb") as f:
-            header = f.read(16)
-        suffix = path.suffix.lower()
-        if header.startswith(b"\x89PNG\r\n\x1a\n"):
-            return suffix == ".png"
-        if header.startswith(b"\xff\xd8\xff"):
-            return suffix in (".jpg", ".jpeg")
-        if header.startswith(b"RIFF") and header[8:12] == b"WEBP":
-            return suffix == ".webp"
-        return False
-    except OSError:
-        return False
+        from PIL import Image
+    except ImportError as exc:
+        raise RuntimeError("正式图片校验需要 Pillow") from exc
+    try:
+        with Image.open(path) as image:
+            if image.info.get(MOCK_KEY):
+                return "mock"
+            if image.format != IMAGE_TYPES.get(path.suffix.lower()) or min(image.size) <= 1:
+                return "invalid"
+            # Older demo PNGs have no marker. Compare exact generated pixel bytes only.
+            if aid and image.mode == "RGBA" and image.format == "PNG":
+                if image.size == (420, 860) and image.tobytes() == _mock_character(None, aid):
+                    return "mock"
+                if image.size == (960, 540) and any(
+                        image.tobytes() == _mock_background(None, key) for key in (aid, aid + "_cg")):
+                    return "mock"
+            image.load()
+        return "ready"
+    except (ValueError, OSError, SyntaxError, Image.DecompressionBombError):
+        return "invalid"
+
+
+def asset_state(project):
+    state = read_json(project.root / STATE_REL, {"anchors_confirmed": False, "generated": {}})
+    if (not isinstance(state, dict) or not isinstance(state.get("generated", {}), dict)
+            or any(not isinstance(row, dict) for row in state.get("generated", {}).values())):
+        raise ValueError(f"{STATE_REL} 不是有效的资产状态")
+    return state
 
 
 def safe_relative_file(root: Path, value: str) -> Path:
@@ -194,6 +216,7 @@ def _write_png_rgba(path: Path, width: int, height: int, pixels: bytearray):
         raw += pixels[y * stride:(y + 1) * stride]
     blob = (b"\x89PNG\r\n\x1a\n"
             + chunk(b"IHDR", _struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"tEXt", MOCK_KEY.encode("ascii") + b"\x00demo")
             + chunk(b"IDAT", _zlib.compress(bytes(raw), 6))
             + chunk(b"IEND", b""))
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -227,6 +250,8 @@ def _mock_background(path: Path, aid: str):
                 r, g, b = int(r * 0.55), int(g * 0.55), int(b * 0.55)
             i = (y * w + x) * 4
             px[i], px[i + 1], px[i + 2], px[i + 3] = r, g, b, 255
+    if path is None:
+        return px
     _write_png_rgba(path, w, h, px)
 
 
@@ -251,15 +276,20 @@ def _mock_character(path: Path, aid: str):
             if col:
                 i = (y * w + x) * 4
                 px[i], px[i + 1], px[i + 2], px[i + 3] = col[0], col[1], col[2], 255
+    if path is None:
+        return px
     _write_png_rgba(path, w, h, px)
 
 
-def generate_mock_assets(project: "Assets", force: bool = False):
+def generate_mock_assets(project: "Assets", force: bool = False, *, aids=None):
     """Create visible placeholder PNGs for every declared asset (no ComfyUI)."""
     written = []
-    for aid, asset in project.assets.items():
+    for aid in project.assets if aids is None else aids:
+        asset = project.assets[aid]
         target = project.asset_path(aid)
-        if target.exists() and not force:
+        if target.suffix.lower() != ".png":
+            continue
+        if target.exists() and (not force or image_status(target, aid) != "mock"):
             continue
         kind = str(asset.get("kind", "")).lower()
         if "char" in kind or "sprite" in kind or "立绘" in kind:
@@ -306,12 +336,16 @@ class Assets:
     def validate(self):
         if not self.assets:
             raise ValueError("assets 为空：至少登记一个资产")
+        paths = {}
         for aid, asset in self.assets.items():
             if not aid or aid == "None":
                 raise ValueError("assets 中存在缺少 id 的资产")
             if not asset.get("file"):
                 asset["file"] = f"game/images/{aid}.png"
-            safe_relative_file(self.root, str(asset["file"]))
+            path = self.asset_path(aid)
+            if path in paths:
+                raise ValueError(f"资产 {aid} 与 {paths[path]} 不能共用输出文件 {asset['file']}")
+            paths[path] = aid
 
     def asset_path(self, aid: str) -> Path:
         return safe_relative_file(self.root, str(self.assets[aid]["file"]))
@@ -366,6 +400,8 @@ def asset_kind_checks(project: "Assets", referenced=None):
     norm = lambda k: "character" if k in ("character", "character_anchor") else (
         "background" if k in ("background", "scene_anchor") else k)
     for aid, a in assets.items():
+        if a.get("variant_of") and a.get("canonical_asset_id") not in (None, a["variant_of"]):
+            problems.append(f"资产 {aid} 的 variant_of 与 canonical_asset_id 不一致")
         kind = a.get("kind")
         master = canonical_of(project, aid)
         if master:
@@ -475,16 +511,16 @@ class ComfyClient:
         path = Path(path)
         boundary = "----Galgame" + uuid.uuid4().hex
         ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{path.name}\"\r\n"
-                f"Content-Type: {ctype}\r\n\r\n").encode() + path.read_bytes() + (
-                f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n"
-                f"--{boundary}--\r\n").encode()
+        data = path.read_bytes()
+        filename = f"h3-{sha256_bytes(data)}{path.suffix.lower()}"
+        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{filename}\"\r\n"
+                f"Content-Type: {ctype}\r\n\r\n").encode() + data + f"\r\n--{boundary}--\r\n".encode()
         raw = self.request("/upload/image", body, "POST",
                            {"Content-Type": f"multipart/form-data; boundary={boundary}"}, 120)
         out = json.loads(raw.decode("utf-8"))
         if not out.get("name"):
             raise RuntimeError("ComfyUI 上传参考图没有返回文件名")
-        return out["name"]
+        return "/".join(part for part in (out.get("subfolder"), out["name"]) if part)
 
     def download(self, info, target: Path):
         query = urllib.parse.urlencode({"filename": info["filename"],
@@ -683,7 +719,9 @@ def image_engine_of(project: "Assets") -> str:
     ig = project.image_generation or {}
     declared = str(ig.get("engine") or ig.get("image_engine") or
                    (read_json(project.root / "project.json", {}) or {}).get("image_engine") or "").strip().lower()
-    return declared if declared in ("comfyui", "tela") else "comfyui"
+    if declared and declared not in ("comfyui", "tela"):
+        raise ValueError(f"未支持的本地图片引擎：{declared}")
+    return declared or "comfyui"
 
 
 def resolve_tela_bin(project: "Assets", tela_bin=None):
@@ -793,9 +831,13 @@ def validate_workflow(project: "Assets"):
     mapping = read_json(map_path)
     if not isinstance(graph, dict) or not graph or any(not isinstance(v, dict) or "class_type" not in v for v in graph.values()):
         raise ValueError("生图工作流必须是 ComfyUI API 格式 JSON")
-    if not isinstance(mapping, dict) or not mapping.get("prompt") or not mapping.get("image_output"):
-        raise ValueError("workflow_map 至少需要 prompt 和 image_output 映射")
-    for key in ("prompt", "seed", "width", "height", "aspect_ratio", "megapixels", "image_input", "image_output"):
+    _local_images().check_graph(graph, tela=image_engine_of(project) == "tela")
+    if (not isinstance(mapping, dict)
+            or any(not isinstance(mapping.get(k), dict) or not mapping[k].get("node")
+                   for k in ("prompt", "image_output")) or not mapping["prompt"].get("field")):
+        raise ValueError("workflow_map 需要 prompt 节点和字段，以及 image_output 节点")
+    for key in ("prompt", "seed", "width", "height", "aspect_ratio", "megapixels", "image_input",
+                "image_output", "image_input_slots", "switch_by_refs"):
         spec = mapping.get(key)
         if not isinstance(spec, dict) or not spec.get("node"):
             continue
@@ -803,11 +845,8 @@ def validate_workflow(project: "Assets"):
         if nid not in graph:
             raise ValueError(f"映射 {key} 指向不存在的节点：{nid}")
         field = spec.get("field")
-        if field and key != "image_output" and field not in (graph[nid].get("inputs") or {}) and not spec.get("placeholder_field"):
+        if field and key not in ("image_output", "image_input_slots") and field not in (graph[nid].get("inputs") or {}) and not spec.get("placeholder_field"):
             raise ValueError(f"映射 {key} 字段不存在：{nid}.{field}")
-    out = mapping.get("image_output") or {}
-    if out.get("node") and str(out["node"]) not in graph:
-        raise ValueError("image_output 指向的节点不存在")
     variants = [a for a in project.assets.values()
                 if a.get("canonical_asset_id") or a.get("variant_of")]
     if variants and not (mapping.get("image_input") or {}).get("node"):
@@ -817,7 +856,38 @@ def validate_workflow(project: "Assets"):
     return graph, mapping, sha256_file(workflow_path), sha256_file(map_path)
 
 
-def make_workflow(project: "Assets", graph, mapping, asset, client):
+def reference_paths(project, asset):
+    """Resolve IDs and relative paths to the same physical inputs, canonical first."""
+    aid = asset["id"]
+    master = canonical_of(project, aid)
+    if master and master not in project.assets:
+        raise ValueError(f"资产 {aid} 的母版 {master} 不存在")
+    refs = asset.get("refs", [])
+    if not isinstance(refs, list) or not all(isinstance(ref, str) and ref.strip() for ref in refs):
+        raise ValueError(f"资产 {aid} 的 refs 应为资产 ID 或工程内相对路径的数组")
+    sources = ([master] if master else []) + refs
+    paths = {}
+    for ref in sources:
+        path = project.asset_path(ref) if ref in project.assets else safe_relative_file(project.root, ref)
+        if path == project.asset_path(aid):
+            raise ValueError(f"资产 {aid} 不能把输出本身作为参考")
+        if path not in paths:
+            owner = ref if ref in project.assets else next(
+                (k for k in project.assets if project.asset_path(k) == path), None)
+            status = image_status(path, owner)
+            if status != "ready":
+                raise ValueError(f"资产 {aid} 参考图 {ref} 不可用（{status}）")
+            paths[path] = None
+    return list(paths)
+
+
+def _asset_seed(project, asset):
+    if "seed" in asset:
+        return int(asset["seed"])
+    return stable_seed(int(project.image_generation.get("seed", 20261203)), asset["id"])
+
+
+def make_workflow(project: "Assets", graph, mapping, asset, client, *, paths=None):
     from asset_canvas import purpose_size, set_native_size
     g = copy.deepcopy(graph)
     role = asset.get("asset_role") or asset.get("role") or asset.get("kind")
@@ -834,38 +904,19 @@ def make_workflow(project: "Assets", graph, mapping, asset, client):
             raise ValueError(f"参数映射失效：{key} -> {nid}.{field}")
         g[nid]["inputs"][field] = value
     set_value("prompt", asset.get("prompt", ""))
-    base_seed = int(project.image_generation.get("seed", 20261203))
-    set_value("seed", int(asset.get("seed", stable_seed(base_seed, asset["id"]))))
+    set_value("seed", _asset_seed(project, asset))
     for key in ("width", "height", "aspect_ratio", "megapixels"):
         if key in asset and not size:
             if not isinstance(mapping.get(key), dict) or not mapping[key].get("node"):
                 raise ValueError(f"资产 {asset['id']} 指定了 {key}，但工作流映射没有该动态参数；请移除该参数或补充真实映射")
             set_value(key, asset[key])
-    master_ref = canonical_of(project, asset["id"])
-    refs_sources = list(asset.get("refs") or [])
-    if master_ref:
-        if master_ref not in project.assets:
-            raise ValueError(f"资产 {asset['id']} 的母版 {master_ref} 不存在")
-        mf = project.asset_path(master_ref)
-        if not is_valid_image_file(mf):
-            raise FileNotFoundError(f"资产 {asset['id']} 的母版 {master_ref} 未准备；禁止无图降级")
-        refs_sources.insert(0, str(mf.relative_to(project.root)))
-    seen_refs, dedup = set(), []
-    for ref in refs_sources:
-        key = str((project.root / ref).resolve()) if not Path(ref).is_absolute() else str(Path(ref).resolve())
-        if key not in seen_refs:
-            seen_refs.add(key); dedup.append(ref)
-    refs_sources = dedup
-    refs = []
-    for ref in refs_sources:
-        p = safe_relative_file(project.root, ref)
-        if not p.is_file():
-            raise FileNotFoundError(f"资产 {asset['id']} 的参考图不存在：{ref}")
-        refs.append(client.upload_image(p))
+    refs = reference_paths(project, asset) if paths is None else paths
+    # Bind locally first so missing slots cannot cause uploads or silent truncation.
+    bindings = []
     sw = mapping.get("switch_by_refs") or {}
     if isinstance(sw, dict) and sw.get("node"):
         g[str(sw["node"])].setdefault("inputs", {})[sw.get("field", "switch")] = (
-            sw.get("with_refs", False) if refs else sw.get("without_refs", True))
+            sw.get("with_refs", False) if refs and not size else sw.get("without_refs", True))
     im_cfg = mapping.get("image_input") or {}
     slots_cfg = mapping.get("image_input_slots") or {}
     prim, scale = im_cfg.get("primary_slot"), im_cfg.get("scale_node")
@@ -883,72 +934,110 @@ def make_workflow(project: "Assets", graph, mapping, asset, client):
         inputs = g[nid].setdefault("inputs", {})
         if im.get("placeholder_field"):
             pattern = im["placeholder_field"]
-            for i in range(16):
-                field_name = pattern.replace("{i}", str(i))
-                if i < len(refs):
-                    if field_name not in inputs:
-                        raise ValueError(f"工作流 {nid} 没有参考图输入槽 {field_name}")
-                    inputs[field_name] = refs[i]
-                else:
-                    inputs.pop(field_name, None)
+            if "{i}" not in pattern:
+                raise ValueError("参考槽映射缺失 {i}")
+            for i, ref in enumerate(refs):
+                field = pattern.replace("{i}", str(i))
+                if field not in inputs:
+                    raise ValueError(f"工作流 {nid} 没有参考图输入槽 {field}")
+                bindings.append((inputs, field, ref))
         else:
-            if len(refs) > 1 and not mapping.get("image_input_slots"):
-                raise ValueError(f"资产 {asset['id']} 有 {len(refs)} 张参考图，但工作流只映射了单图输入；请提供 image_input_slots 多槽映射")
             field = im.get("field", "image")
             if field not in inputs:
                 raise ValueError(f"工作流 {nid} 没有参考图输入字段 {field}")
-            inputs[field] = refs[0]
-    slots = mapping.get("image_input_slots") or {}
-    if refs and slots.get("node") and len(refs) > 1:
-        start = int(slots.get("start_index", 2))
-        pattern = slots.get("placeholder_field") or slots.get("field") or "image"
-        nid = str(slots["node"])
-        nxt = max(int(k) for k in g if k.isdigit()) + 1
+            bindings.append((inputs, field, refs[0]))
+    if im.get("placeholder_field") and im.get("node"):
+        inputs = g[str(im["node"])]["inputs"]
+        pattern = im["placeholder_field"]
+        keep = {key for _, key, _ in bindings}
+        for field in list(inputs):
+            if field not in keep and re.fullmatch(r"\d+".join(map(re.escape, pattern.split("{i}"))), field):
+                del inputs[field]
+    elif slots_cfg.get("node"):
+        sink_node = g[str(slots_cfg["node"])]
+        sink = sink_node.setdefault("inputs", {})
+        pattern = slots_cfg.get("placeholder_field") or slots_cfg.get("field")
+        start = int(slots_cfg.get("start_index", 2))
+        if not pattern or pattern.count("{i}") != 1 or start < 1:
+            raise ValueError("多图槽映射需要唯一的 {i} 编号")
+        regex = r"(\d+)".join(map(re.escape, pattern.split("{i}")))
+        for field in list(sink):
+            match = re.fullmatch(regex, field)
+            if match and int(match.group(1)) >= start:
+                del sink[field]
+        nxt = max((int(k) for k in g if k.isdigit()), default=0) + 1
+        if sink_node["class_type"] == "TextEncodeQwenImage21":
+            from gen_image import MAX_REFS
+            if len(refs) > 1 and start + len(refs) - 2 > MAX_REFS:
+                raise ValueError(f"参考图超出容量：最多 {MAX_REFS} 个槽位")
         for j, ref in enumerate(refs[1:], start=start):
+            key = pattern.replace("{i}", str(j))
+            if key == prim:
+                raise ValueError(f"参考图槽位冲突或超出容量：{key}")
             lid = str(nxt)
             nxt += 1
-            g[lid] = {"class_type": "LoadImage", "inputs": {"image": ref},
-                      "_meta": {"title": f"参考图 {j + 1}"}}
-            g[nid].setdefault("inputs", {})[pattern.replace("{i}", str(j))] = [lid, 0]
+            g[lid] = {"class_type": "LoadImage", "inputs": {}, "_meta": {"title": f"参考图 {j}"}}
+            bindings.append((g[lid]["inputs"], "image", ref))
+            sink[key] = [lid, 0]
+    if len(bindings) != len(refs):
+        raise ValueError(f"资产 {asset['id']} 的 {len(refs)} 张参考图未全部映射")
+    for inputs, field, path in bindings:
+        inputs[field] = client.upload_image(path)
     return g
 
 
-def require_generation_review(project: "Assets"):
-    """Production image submission needs current G10 on the real asset ledger."""
-    if project.config_path != (project.root / ASSETS_REL).resolve():
-        raise ValueError(f"正式出图必须审核实际 {ASSETS_REL}；不得用其他配置绕过 G10")
-    explicit = os.environ.get("H3_SKILLPACK_ROOT")
-    roots = ([Path(explicit).expanduser().resolve()] if explicit else
-             [Path(__file__).resolve().parents[1], Path(__file__).resolve().parent])
-    repo = next((p for p in roots if (p / "tools/check_deliverables.py").is_file() and
-                 (p / "tools/review_coverage.py").is_file()), None)
-    if repo is None:
-        raise ValueError("正式出图需要当前 Skillpack 审核检查器；设置 H3_SKILLPACK_ROOT 后重试。")
-    sys.path.insert(0, str(repo / "tools"))
-    import check_deliverables as gate
-    errors = gate.review_execution_errors(project.root, "galgame")
-    if errors:
-        raise ValueError("G10 审核未完成或已过期：\n" + "\n".join(f"{e['code']}: {e['reason']}" for e in errors))
+def request_fingerprint(project, wf, asset, paths, *, confirmed=None):
+    """Bind local render inputs, never a review verdict."""
+    hashes = {p: sha256_file(p) for p in paths}
+    for path, digest in (confirmed or {}).items():
+        if path in hashes and hashes[path] != digest:
+            raise ValueError(f"本次使用的锚点已变化，需重新确认：{path}")
+    payload = {"workflow": wf[2], "mapping": wf[3], "engine": image_engine_of(project),
+               "seed": _asset_seed(project, asset),
+               "parameters": {k: asset.get(k) for k in ("prompt", "asset_role", "role", "kind", "width",
+                                                        "height", "aspect_ratio", "megapixels")},
+               "references": list(hashes.values())}
+    return sha256_bytes(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf8"))
 
 
 def fill_quality_gate(project: "Assets", referenced=None):
     """Filled-content gate for the asset ledger (placeholders / missing prompts / chains)."""
     problems = []
+    try:
+        generated = asset_state(project).get("generated", {})
+    except (ValueError, OSError) as exc:
+        problems.append(f"资产状态不可读：{exc}")
+        generated = {}
+    workflow = None
     blob = json.dumps(project.data, ensure_ascii=False)
     if "【模板占位" in blob:
         problems.append("仍存在【模板占位：…】文本——模板未填充，禁止交付")
     if str(project.project_id) == "template-project":
         problems.append("project.id 仍是 template-project，未按用户故事重命名")
     for aid, asset in project.assets.items():
+        path = project.asset_path(aid)
+        if path.suffix.lower() not in IMAGE_TYPES:
+            if not path.is_file() or not path.stat().st_size:
+                problems.append(f"资产 {aid} 文件缺失或为空")
+            continue
         if not str(asset.get("prompt") or "").strip():
             problems.append(f"资产 {aid} 缺 prompt")
-        path = project.asset_path(aid)
-        if path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and not is_valid_image_file(path):
-            problems.append(f"资产 {aid} 的图片未生成或无效：{asset.get('file')}"
-                            "（占位图只用于流程演示；交付美术须真实生成）")
+        try:
+            status = image_status(path, aid)
+            if status != "ready":
+                problems.append(f"资产 {aid} 不能交付（{status}）：{asset.get('file')}，占位图只用于流程演示")
+                continue
+            record = generated.get(aid, {})
+            if record.get("fingerprint"):
+                workflow = workflow or validate_workflow(project)
+                expected = request_fingerprint(project, workflow, asset, reference_paths(project, asset))
+                if (record.get("status") != "completed" or record.get("mock")
+                        or record["fingerprint"] != expected or record.get("sha256") != sha256_file(path)):
+                    problems.append(f"资产 {aid} 已与生成输入或输出记录不符，请复核变更")
+        except (ValueError, RuntimeError, OSError) as exc:
+            problems.append(f"资产 {aid} 无法核验：{exc}")
     if not project.title or project.title == "【模板占位：游戏标题】":
         problems.append("缺少真实游戏标题")
-    problems.extend(asset_kind_checks(project, referenced))
     return problems
 
 
@@ -1450,7 +1539,7 @@ def static_check(root, filled=False, projection=None):
         if not f:
             continue
         if not (game / str(f)).is_file():
-            warnings.append(f"label {v['label']} 第 {v['line']} 行 voice 文件尚未生成：{f}")
+            (errors if filled else warnings).append(f"label {v['label']} 第 {v['line']} 行 voice 文件尚未生成：{f}")
     # menus with no options
     for name, info in labels.items():
         for m in info["menus"]:
@@ -1617,16 +1706,37 @@ def run_game(root):
     return subprocess.call(cmd)
 
 
+def _build_package(cmd, dest_dir, *, web=False):
+    def snapshot():
+        suffixes = (".zip",) if web else (".zip", ".tar.bz2", ".tar.gz", ".tar.xz", ".exe", ".dmg", ".appimage")
+        result = {}
+        for path in dest_dir.rglob("*"):
+            if not (path.name.lower().endswith(suffixes) or (web and path.name == "index.html")):
+                continue
+            if path.is_symlink() or not path.is_file() or dest_dir not in path.resolve().parents:
+                continue
+            stat = path.stat()
+            if stat.st_size:
+                result[path.relative_to(dest_dir).as_posix()] = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+        return result
+
+    before = snapshot()
+    rc, out, err = _run(cmd, timeout=3600)
+    files = sorted(name for name, stamp in snapshot().items() if before.get(name) != stamp)
+    result = {"ok": rc == 0 and bool(files), "returncode": rc, "destination": str(dest_dir),
+              "files": files, "output": _tail((out or "") + (err or ""))}
+    if rc == 0 and not files:
+        result["error"] = "SDK 已退出，未找到本次新建或更新的非空发行产物，请检查构建配置与目标目录。"
+    return result
+
+
 def distribute(root, dest=None):
     root = Path(root).resolve()
     sdk = _require_sdk()
     dest_dir = Path(dest).resolve() if dest else (root / "distributions")
     dest_dir.mkdir(parents=True, exist_ok=True)
     cmd = renpy_command(sdk, sdk / "launcher", "distribute", root, "--destination", dest_dir)
-    rc, out, err = _run(cmd, timeout=3600)
-    files = sorted(p.name for p in dest_dir.iterdir()) if dest_dir.is_dir() else []
-    return {"ok": rc == 0, "returncode": rc, "destination": str(dest_dir), "files": files,
-            "output": _tail((out or "") + err)}
+    return _build_package(cmd, dest_dir)
 
 
 def web_build(root, dest=None):
@@ -1639,11 +1749,9 @@ def web_build(root, dest=None):
     dest_dir = Path(dest).resolve() if dest else (root / "distributions" / "web")
     dest_dir.mkdir(parents=True, exist_ok=True)
     cmd = renpy_command(sdk, sdk / "launcher", "web_build", root, "--destination", dest_dir)
-    rc, out, err = _run(cmd, timeout=3600)
-    files = sorted(p.name for p in dest_dir.iterdir()) if dest_dir.is_dir() else []
-    return {"ok": rc == 0, "returncode": rc, "destination": str(dest_dir), "files": files,
-            "note": "Web 构建产物需通过 HTTP 服务访问，不是双击单文件 HTML。",
-            "output": _tail((out or "") + err)}
+    result = _build_package(cmd, dest_dir, web=True)
+    result["note"] = "Web 构建产物需通过 HTTP 服务访问。"
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1780,7 +1888,7 @@ def register_subcommands(subparsers, wrap=True):
         elif name == "starter":
             p.add_argument("--force", action="store_true", help="覆盖已有 game/script.rpy")
         elif name == "mock-images":
-            p.add_argument("--force", action="store_true", help="覆盖已存在的图片")
+            p.add_argument("--force", action="store_true", help="只重新生成已有占位图，保留正式图片")
         elif name == "check":
             p.add_argument("--filled", action="store_true", help="生成/填充门：拦截占位残留、缺 prompt、引用链问题")
         elif name in ("build", "web-build"):

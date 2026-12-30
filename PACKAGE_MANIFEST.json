@@ -82,8 +82,8 @@
     },
     {
       "path": "GALGAME_MODE.md",
-      "bytes": 18138,
-      "sha256": "604134064debf122ae8575e556b384a7bb7d0688622a958e8ed892eb0c5ba8c6"
+      "bytes": 18708,
+      "sha256": "77cb2bbd0a18818317cccaf1855210b68af60a2c0af2a0a34315a3b8e21287a2"
     },
     {
       "path": "GEMINI.md",
@@ -827,8 +827,8 @@
     },
     {
       "path": "galgame_assets.py",
-      "bytes": 14104,
-      "sha256": "30c322959a8b2152239b2655ed82ea7bd3244267074e09aa048dca9d2e876321"
+      "bytes": 15054,
+      "sha256": "3cb4445192eb46caaf2545ed88acde8a919140c4ea9e5230d19ed180881a2864"
     },
     {
       "path": "install_dsh_skill.bat",
@@ -1562,8 +1562,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 207862,
-      "sha256": "061ea5fbcad803e765d8cc701e45fe4edc0c23ff7c3cc7b2b2a43243697ec0ac"
+      "bytes": 208136,
+      "sha256": "65c8d2bd629450014cf9df2350dd31c9dd92616b16c8d68f4233a21342cccdab"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1742,13 +1742,13 @@
     },
     {
       "path": "skills/galgame-director/SKILL.md",
-      "bytes": 9115,
-      "sha256": "e5cd8c5a24971f3835b3e7f1d59f13a849ad33d7c4cd37b5cd5b68f2c912f607"
+      "bytes": 9127,
+      "sha256": "ebf96cb2b50f45987ff2c450515df6b5cc34e89a4c6c03158e9ef75b8ad33176"
     },
     {
       "path": "skills/galgame-director/references/asset-preparation.md",
-      "bytes": 6655,
-      "sha256": "55948560fbc8047d828f25297a804f042f03b04863ec3297cbb7244d6d52edc8"
+      "bytes": 6731,
+      "sha256": "09b1195d0cc41b756441a28e9376323ffa05ef02ee1e0d9f8c553c38db9599b3"
     },
     {
       "path": "skills/galgame-director/references/canon-and-routes.md",
@@ -2462,8 +2462,8 @@
     },
     {
       "path": "tests/test_galgame_renpy.py",
-      "bytes": 6866,
-      "sha256": "c0badb394f21d0bf83a973ac331daab53657784074dd978bd4d7c835644a9c1a"
+      "bytes": 14399,
+      "sha256": "d636a4da1f16dffa548efcc18d44d11ed5fa2b8f71472aad9a5a7d90ce80059d"
     },
     {
       "path": "tests/test_galgame_voice.py",
@@ -2557,8 +2557,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 28906,
-      "sha256": "0cef93376893e313595b5aec77adfdd2e91988f61c0776166ea712616be9e240"
+      "bytes": 29410,
+      "sha256": "bc1cfd8559b44a684ef620b1a7de54bc9594625f7be8b0178929a7e216f99d4b"
     },
     {
       "path": "tests/test_private_library.py",
@@ -3022,8 +3022,8 @@
     },
     {
       "path": "tools/galgame_renpy.py",
-      "bytes": 79475,
-      "sha256": "3867bcc986030f15cbd7fc916e4738854dbc14c49e36196960f485010f125956"
+      "bytes": 84716,
+      "sha256": "38fe079638cf736a6a800baf6672068e471597ac4e74f6698a74c23f9a0bf17f"
     },
     {
       "path": "tools/galgame_visual_plan.py",
