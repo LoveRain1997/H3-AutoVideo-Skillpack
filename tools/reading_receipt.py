@@ -254,6 +254,12 @@ def standalone_plan(skill, route=None, *, include_writing=True, excluded=()):
     return plan
 
 
+def search_aliases(section, query):
+    """Literal aliases for locating a passage only. No inference about creative intent."""
+    return [alias for line in section.splitlines() if line.startswith("检索用语：")
+            for alias in line.removeprefix("检索用语：").split("、") if alias and alias in query]
+
+
 def knowledge_browse(route=None, stage="design", policy=None, root=None, contract=None,
                      resolved=None):
     """Index-level navigation with four knowledge states; never body text.
@@ -377,7 +383,8 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
             and kres["entry_states"].get("L1.camera_directing") in ("required", "available", "selected")):
         out["creative_exploration"]["camera"] = {
             "path": "references/physical-camera-and-movement.md", "locator": "## 物理机位与人物朝向",
-            "query": 'knowledge search --project P --library camera "机位 人物朝向"',
+            "cases_locator": "## 竖屏运镜案例｜安全裤系列反推",
+            "query": 'knowledge search ' + ('--project P ' if root else '') + '--library camera "运镜丰富 机位 人物朝向"',
             "apply": "试演人物与机位两条路径，选定的起幅、触发、光轴、空间参照、落幅写回原镜头设计。"}
     return out
 

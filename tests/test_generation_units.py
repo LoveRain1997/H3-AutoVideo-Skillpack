@@ -65,6 +65,19 @@ def drama_plan(with_units=True):
 
 
 class DanceGenerationUnitMapTests(unittest.TestCase):
+    def test_internal_window_never_hands_off_full_shot_ending(self):
+        board = dance_board()
+        board["segments"][0]["shots"][0].update(start_state="opening", end_state="finish",
+                                                 handoff_point="final pose")
+        jobs = dance_jobs.jobs_for_storyboard(board)
+        designs = dance_jobs.design_by_prompt(jobs, {})
+        edges = dance_jobs.phrase_neighbors(jobs, designs, 1)
+        self.assertNotIn("end_state", edges["previous"])
+        self.assertNotIn("handoff_point", edges["previous"])
+        self.assertNotIn("start_state", edges["next"])
+        self.assertEqual(edges["next"]["shot_window_s"], [10, 15])
+        self.assertEqual(edges["previous"]["action_phase"], jobs[0]["generation_units"][0]["action_phase"])
+
     def test_twenty_second_shot_compiles_to_four_units_but_one_shot(self):
         board = dance_board()
         jobs = dance_jobs.jobs_for_storyboard(board)

@@ -119,12 +119,17 @@ def default_config(root: Path) -> str:
     return "project.json"
 
 
-def resolve_launch(root: Path, config=None, run_args=()):
-    """Use the package Runner's parser and resolver without its bootstrap or log file."""
+def package_runner():
+    """Load package rules without bootstrapping a run or opening a project log."""
     path = Path(__file__).resolve().parents[1] / "runner/run_all.py"
     spec = importlib.util.spec_from_file_location("_h3_preview_runner", path)
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
+    return runner
+
+
+def resolve_launch(root: Path, config=None, run_args=()):
+    runner = package_runner()
     warnings = []
     runner.log = warnings.append
     args = runner.runner_parser().parse_args(run_args)

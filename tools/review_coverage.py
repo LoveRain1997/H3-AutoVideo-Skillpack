@@ -604,12 +604,14 @@ def review_scope(root, basis, route, *, evidence=None):
             "g1_required": False, "g2_required": True, "g3_required": True}
 
 
-def _artistic_text(value):
+def _artistic_text(value, parent=None):
     if isinstance(value, dict):
-        return {k: _artistic_text(v) for k, v in value.items()
-                if k not in ("file", "path", "url", "assets", "references", "shot_groups")}
+        # These two storyboard fields are physical trajectories, not asset locations.
+        return {k: _artistic_text(v, k) for k, v in value.items()
+                if k not in ("file", "url", "assets", "references", "shot_groups")
+                and (k != "path" or (parent in ("camera", "dancer_space") and isinstance(v, str)))}
     if isinstance(value, list):
-        return [_artistic_text(v) for v in value]
+        return [_artistic_text(v, parent) for v in value]
     if isinstance(value, str) and re.search(r"(?i)(?:data:image/|https?://|\.(?:png|jpe?g|webp|gif|bmp)\b)", value):
         return "[素材路径省略]"
     return value
@@ -761,7 +763,37 @@ def dance_local_design(root, *, with_references=False):
     return designs
 
 
-def _shared_design(root, route, targets, included, basis):
+def _outside_dance_edges(root, required, bodies):
+    """Only supply the other side where a review batch splits the actual timeline."""
+    import dance_jobs
+    storyboard = _json_doc(root, "task/storyboard.json")
+    if not storyboard:
+        return {}
+    try:
+        jobs = dance_jobs.jobs_for_storyboard(storyboard)
+    except dance_jobs.DanceJobsError:
+        return {}
+    outside = {i for i, job in enumerate(jobs) if job["prompt_file"] not in required}
+    borders = [i for i in range(len(jobs)) if i not in outside and (i-1 in outside or i+1 in outside)]
+    if not borders:
+        return {}
+    needed = {j for i in borders for j in (i-1, i+1) if 0 <= j < len(jobs)}
+    composition = _json_doc(root, "task/dance-composition.json") or {}
+    designs = dance_jobs.design_by_prompt([jobs[j] for j in sorted(needed)], composition, timing=True)
+    result = {}
+    for i in borders:
+        for side, edge in dance_jobs.phrase_neighbors(jobs, designs, i).items():
+            name = edge["prompt_file"]
+            if name in required:
+                continue
+            if name in bodies:
+                from knowledge_architecture import _facing_shot
+                edge["draft_excerpt"] = _facing_shot(bodies[name], side)
+            result.setdefault(jobs[i]["prompt_file"], {})[side] = _artistic_text(edge)
+    return result
+
+
+def _shared_design(root, route, targets, included, basis, *, required=None, bodies=None):
     if route == "galgame":
         master = _json_doc(root, "task/galgame/story-master.json") or {}
         return _artistic_text({k: master[k] for k in ("constraints", "characters", "locations",
@@ -777,6 +809,9 @@ def _shared_design(root, route, targets, included, basis):
         art = _json_doc(Path(root).resolve(), "task/art-direction.json")
         if isinstance(art, dict) and (whole := ka._dance_whole_work(art, _artistic_brief(basis, route))):
             shared["whole_work"] = _artistic_text(whole)
+        if required and len(required) < len(targets):
+            if edges := _outside_dance_edges(Path(root).resolve(), set(required), bodies or {}):
+                shared["neighbors"] = edges
     # Send the actual scoped questions already used by the target rule hash.
     wanted = set(included)
     focus = [{k: shot[k] for k in ("prompt", "shot_id", "focus", "line_ids", "motion_refs") if k in shot}
@@ -949,7 +984,7 @@ def art_request(root, basis, route, *, scope=None):
     prompts = _prompt_bodies(root, {p: targets[p] for p in required if p.endswith(".md")}, route)
     context_prompts = _prompt_bodies(root, {p: targets[p] for p in context if p.endswith(".md")}, route)
     design_slices = _design_slices(root, route, targets, required)
-    shared_design = _shared_design(root, route, targets, list(required) + list(context), basis)
+    shared_design = _shared_design(root, route, targets, list(required) + list(context), basis, required=required)
     comp = basis.get("basis_components") or {}
     target_rules = {p: target_review_rule_sha256(route, target_focus(basis, route, p))
                     for p in required}
@@ -1079,7 +1114,7 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
     if design_slices != _design_slices(root, route, targets, list(request_targets)):
         raise ValueError("艺术审核请求的设计切片与当前母稿不一致")
     shared_expected = _shared_design(root, route, targets,
-                                     list(request_targets) + list(context), basis)
+                                     list(request_targets) + list(context), basis, required=request_targets)
     if packet.get("shared_design") != shared_expected:
         raise ValueError("艺术审核请求的共享设计上下文与当前母稿不一致")
     if packet.get("instruction") != _instruction_for(route, mode):

@@ -849,6 +849,33 @@ def dance_direction(root, jobs, indices, intent=None):
     return result
 
 
+def _edge_prompt(root, name, side):
+    """Only quote the facing Shot of an existing draft, never its metadata or audio fields."""
+    from h3_rules.prompt_contract import parse_prompt
+    try:
+        path = (root / name).resolve()
+        if not path.is_relative_to(root / "prompts") or not path.is_file():
+            return None
+        body = parse_prompt(path.read_text(encoding="utf-8-sig")).body
+    except (OSError, UnicodeError, RuntimeError):
+        return None
+    return _facing_shot(body, side)
+
+
+def _facing_shot(body, side):
+    from h3_rules.syntax import parse_shots, shot_field_text
+    field = shot_field_text(body or "")
+    shots = parse_shots(field).shots
+    if not shots:
+        return None
+    lines = field.splitlines()
+    if side == "previous":
+        text = "\n".join(lines[shots[-1].line - 1:]).strip()
+        return text if len(text) <= 640 else "…" + text[-640:]
+    text = "\n".join(lines[shots[0].line - 1:shots[1].line - 1 if len(shots) > 1 else None]).strip()
+    return text if len(text) <= 640 else text[:640] + "…"
+
+
 def dance_job_context(root, route, job_id):
     """Read-only writing context. Project the same Job as the artist review."""
     import dance_jobs
@@ -871,7 +898,8 @@ def dance_job_context(root, route, job_id):
     if brief:
         doc["writing"] = brief
     composition = rc._json_doc(root, "task/dance-composition.json") or {}
-    design = dance_jobs.design_by_prompt([job], composition, timing=True)[job["prompt_file"]]
+    designs = dance_jobs.design_by_prompt(jobs[max(0, index-1):index+2], composition, timing=True)
+    design = designs[job["prompt_file"]]
     import dance_reference_analysis as dra
     direction = dra.direction(root, jobs=jobs)
     for reason in direction["issues"]:
@@ -901,12 +929,9 @@ def dance_job_context(root, route, job_id):
     groups = {}
     for sid in job["shot_ids"]:
         groups.update(shot_look(intent, job["segment_id"], sid).get("groups", {}))
-    neighbors = {}
-    for key, i, pos in (("previous", index-1, -1), ("next", index+1, 0)):
-        if 0 <= i < len(jobs) and jobs[i]["shots"]:
-            edge = jobs[i]["shots"][pos]
-            neighbors[key] = {"job_id": jobs[i]["id"], **{k: edge[k] for k in (
-                "id", "motion_refs", "visible_action_focus", "start_state", "end_state") if k in edge}}
+    neighbors = dance_jobs.phrase_neighbors(jobs, designs, index)
+    for side, edge in neighbors.items():
+        edge["draft_excerpt"] = _edge_prompt(root, edge["prompt_file"], side)
     direction_view = dance_direction(root, jobs, [index], intent)[job["prompt_file"]]
     doc["job"] = rc._artistic_text({
         **{k: job[k] for k in ("id", "prompt_file", "segment_id", "start", "end", "seconds")},

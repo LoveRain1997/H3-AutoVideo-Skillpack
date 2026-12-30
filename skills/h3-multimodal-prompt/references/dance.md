@@ -16,22 +16,11 @@ A boundary is a **director's decision about what the audience should see**, not 
 
 AddGuide is a generation-control technique, not a transition design. Its single authoritative contract is `references/creative-decisions.md` §A/§B and `tools/final_format.py`; this section merely says how the decision reaches the prompt. Do not duplicate that contract here, and do not treat its budget as a quota: consecutive-use limits record a continuity pattern, not a target to fill.
 
-**Workflow capability:** when the supplied workflow has no guide-frame input, every boundary is an independent generation and the opening Shot carries the transition through camera design (new observation side, lateral slide, short arc, level change or occlusion). Record it as `unsupported` in the decision file, not as a wordy prompt workaround.
+**Write the cut as a pair.** Use the [phrase rehearsal](../../dance-choreography/references/composition-workflow.md#跨段连排) before writing either side. Read both `neighbors` in playback order. Check the adjacent camera, phase, `motions_at_cut` and existing `draft_excerpt` against the design. A missing excerpt means the facing Shot still needs checking. A draft can be stale. After both exist, read the outgoing and incoming Shots together, including any insert between them. Resolve contradictions on both sides before review.
 
-**Entry mode by decision:**
+For example, outgoing: “Her weight is still travelling screen right onto the receiving foot, the trailing heel lifting, the sleeve streaming behind. The waist-high camera tracks alongside.” Incoming after a hard cut: “Seen closer from the same side, her weight flows through that bent leg into a rising arc. The sleeve overtakes her wrist as the camera tilts up.” For a continuous take keep the tracking path through the join. Use the current Shot's real clock, references and visible limbs.
 
-| AddGuide | Entry mode | Opening Shot camera |
-|---|---|---|
-| yes | `CONTINUOUS HANDOFF` | hold or drift slightly; the carried pose bridges the boundary |
-| yes, with identity/outfit reaffirmation | `VISUAL RE-ANCHOR + BODY HANDOFF` | gentle reposition that supports the re-anchor |
-| no, opening segment | `INITIAL REFERENCE` | establish the world and both performers from `<Picture 1>` |
-| no, new phrase | `REFERENCE RESET` | deliberate camera change |
-
-**Writing the entry** — the first line of `detailed_description` states the chosen mode plus the concrete body state, before reference authority:
-
-`CONTINUOUS HANDOFF: continue directly inside the same uninterrupted shot carried by S01's AddGuide video — both performers hold hands at chest height and are still leaning toward each other.`
-
-`REFERENCE RESET: both performers start from the composition in <Picture 1>, facing forward in separate lanes.`
+When guide input is unavailable, respect the actual decision and workflow. If the design requires carried state, resolve a supported carrier before writing. Independent rendering alone implies neither a pose reset nor a new camera setup. A deliberate phrase break can start fresh. Keep technical labels and neighboring Job IDs out of the performance text.
 
 ### 6.2 Other dance rules
 

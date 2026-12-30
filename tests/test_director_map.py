@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import shutil
 import sys
 import tempfile
 import unittest
@@ -239,12 +240,55 @@ class FilmReconciliationTests(unittest.TestCase):
         self.assertTrue(doc["duration_within_tolerance"])
         self.assertNotIn("PASS", json.dumps(doc, ensure_ascii=False).upper())
 
+    def test_split_single_take_appears_in_playback_without_a_false_cut(self):
+        from unittest.mock import patch
+        shots = [{"job_id": job, "shot_id": "one", "shot_order": i, "transition_kind": "hard_cut",
+                  "global_start": 2*i, "global_end": 2*i+2} for i, job in enumerate(("A", "B"))]
+        with patch.object(director_map, "build_director_map", return_value={"shots": shots, "route": "dance"}):
+            result = director_map.reconcile_film(self.root, {"duration_s": 4.0}, [])
+        self.assertEqual(result["planned_cut_count"], 0)
+        self.assertEqual(result["job_playback"], [{"from_job": "A", "to_job": "B", "planned_t": 2,
+                                                  "transition_kind": "continuous_handoff"}])
+
     def test_missing_candidates_and_duration_delta_are_reported_as_evidence(self):
         doc = director_map.reconcile_film(self.root, {"duration_s": 3.0}, [], tolerance=0.3)
         self.assertEqual(doc["matched_count"], 0)
         self.assertEqual(len(doc["missing_candidates"]), 1)
         self.assertEqual(doc["duration_delta_s"], -1.0)
         self.assertFalse(doc["duration_within_tolerance"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
+    def test_dance_seam_plays_retained_tail_then_real_next_head(self):
+        import film_review
+        cfg = json.loads((self.root / "project.json").read_text(encoding="utf8"))
+        state = {}
+        cfg["postprocess"] = {"trim_to_target": True, "segments": {}}
+        for scene, color in zip(cfg["scenes"], ("red", "blue")):
+            jid = scene["id"]
+            cfg["postprocess"]["segments"][jid] = {
+                "generation_frames": 56, "generation_fps": 24, "trim_frames": 48}
+            path = self.root / scene["file"]
+            subprocess.run([film_review.ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i",
+                            f"color={color}:s=64x64:r=24", "-frames:v", "56", str(path)], check=True)
+        write_json(self.root / "project.json", cfg)
+        for scene in cfg["scenes"]:
+            jid = scene["id"]
+            path = self.root / scene["file"]
+            digest, _ = design_binding.job_design_digest(self.root, cfg, jid, route="dance")
+            state["scene:" + jid] = {"status": "completed", "file": str(path), "design_digest": digest,
+                                     "output_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        write_json(self.root / ".run_state.json", state)
+        doc = film_review.dance_seam_previews(self.root, "all")
+        self.assertEqual(doc["unavailable"], {})
+        self.assertEqual(doc["visual_verification"], "not_run")
+        pair = doc["results"]["SEG01-J02"]
+        self.assertEqual([s["frames"] for s in pair["sources"]], [[24, 48], [0, 24]])
+        self.assertEqual(film_review.probe(Path(pair["file"]))["video"]["frames"], 48)
+        self.assertFalse((self.root / "output/merged.mp4").exists())
+        path.write_bytes(b"stale")
+        stale = film_review.dance_seam_previews(self.root, "SEG01-J02")
+        self.assertIn("SEG01-J02", stale["unavailable"])
+        self.assertFalse(stale["results"])
 
     def test_film_review_checklist_exposes_reconciliation(self):
         import film_review

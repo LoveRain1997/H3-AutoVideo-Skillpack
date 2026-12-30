@@ -3115,7 +3115,8 @@ def _next_payload(doc, section, brief):
         "creative_exploration": ((doc.get("knowledge_navigation") or {}).get("creative_exploration")
                                  if doc.get("stage") in ("design", "prompts") else None),
         "commands": {k: commands[k] for k in ("reading_plan", "knowledge_browse", "dance_job", "drama_job",
-                                             "segment_context", "scene_context", "capabilities", "check", "recheck")
+                                             "segment_context", "scene_context", "capabilities", "check", "recheck",
+                                             "dance_seams", "film_review")
                      if k in commands},
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),
@@ -4049,6 +4050,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         "read_source": f'{command} reading page --project {qproject} --stage {source_stage} --path "<PATH>" --text --max-lines 60',
         "recheck": doc["next_query"],
     }
+    if route == "dance" and stage in ("generate", "final"):
+        doc["commands"]["dance_seams"] = f'{command} film-review seam --route dance --project {qproject} --job all'
     if game:
         doc["commands"].update(reading_plan=f"{command} reading plan --skill {skill}",
                                read_source=f'{command} reading page --skill {skill} --path "<PATH>" --text --max-lines 60')

@@ -237,6 +237,25 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(config_fingerprint(root, effective), expected)
             self.assertEqual(cfg, {"output": {"fps": 24}})
 
+    def test_camera_request_locates_options_without_overriding_locked_camera(self):
+        from scripts.h3av import _library_search
+        import capability_engine as ce
+        import reading_receipt as rr
+        nav = rr.knowledge_browse("dance")
+        for request in ("拍一条竖屏手势舞，运镜丰富。", "机位固定，一镜到底，运镜要丰富"):
+            with self.subTest(request=request):
+                hit = _library_search("camera", [request], 1)["results"][0]
+                self.assertIn("竖屏运镜案例", hit["heading"])
+                doc = ce.creative_call("dance", request, [], navigation=nav)
+                self.assertEqual(doc["request"], request)
+                self.assertIn("过肩回眸", doc["camera_cases"])
+                self.assertIn("锁了机位", doc["camera_method"])
+                self.assertIn("跨段连排", doc["phrase_rehearsal"])
+                self.assertEqual(doc["execution"], "NOT_RUN")
+        self.assertNotIn("camera_cases", ce.creative_call("dance", "原地踏步", [], navigation=nav))
+        self.assertIn("camera_cases", ce.creative_call("dance", "换个观察角度",
+                                                       ["h3-camera-director"], navigation=nav))
+
     def test_camera_cases_are_found_through_the_shared_library(self):
         from scripts.h3av import _library_search
         for query in ("安全裤系列", "物理机位", "贴脸自拍", "手掌遮镜", "下俯上甩",

@@ -516,6 +516,8 @@ def dance_checklist(review_doc):
           for c in review_doc.get("missing_candidates") or []],
         *[f"- 额外检测候选：{u['t']}s" for u in review_doc.get("unplanned_candidates") or []],
         f"- {review_doc.get('note')}",
+        *[f"- 原速跨段回看 {pair['from_job']} → {pair['to_job']}，计划 {pair['planned_t']}s"
+          f"（{pair['transition_kind']}）。" for pair in review_doc.get("job_playback", [])],
         *(["- 实看舞句的准备、重音、回收与段尾接续，区分换重和镜头平移。回看远景转侧脸、"
            "遮挡和脚部落地，核对身份、人数与服饰连续；只抽开头的短测未覆盖其余时刻。"]
           if route == "dance" else []),
@@ -676,6 +678,91 @@ def _seam_frame(video, target, capture):
     return target
 
 
+def dance_seam_previews(root, target):
+    """Play the actual last and first second together, using the Runner's retained frames."""
+    import describe_generation as generation
+    import director_map
+    import tempfile
+
+    root = Path(root).resolve()
+    config = json.loads((root / generation.default_config(root)).read_text(encoding="utf-8-sig"))
+    scenes = config["scenes"]
+    jobs = director_map.build_director_map(root, project=config, route="dance").get("jobs") or []
+    if len(jobs) < 2 or [j["job_id"] for j in jobs] != [s["id"] for s in scenes]:
+        raise ValueError("需要按分镜顺序构建的相邻舞蹈 Job")
+    if target != "all" and target not in [j["job_id"] for j in jobs[1:]]:
+        raise ValueError("指定有上一段的目标 Job，或 --job all")
+    extend = any(s.get("extend_from") for s in scenes)
+    plan = None if extend else generation.package_runner().delivery_trim_plan(config, scenes)
+    post = config.get("postprocess") or {}
+    if not extend and post.get("trim_to_target") and not plan:
+        rows = post.get("segments") or {}
+        if any(not rows.get(sc["id"]) or rows[sc["id"]].get("trim_frames") !=
+               rows[sc["id"]].get("generation_frames") for sc in scenes):
+            raise ValueError("交付帧预算不完整，不能用原始尾帧代替裁切点")
+    folder = root / "review/seams"
+    if folder.resolve() != folder:
+        raise ValueError("接缝预览目录不能重定向")
+    results, missing = {}, {}
+    for i, (left, right) in enumerate(zip(jobs, jobs[1:])):
+        jid = right["job_id"]
+        if target not in ("all", jid):
+            continue
+        try:
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", jid):
+                raise ValueError("invalid Job ID")
+            inputs, spans, rates, filters = [], [], [], []
+            for side, job in enumerate((left, right)):
+                output = job["output"]
+                video = Path(output["file"]).resolve()
+                if not video.is_relative_to(root) or not output["output_ok"]:
+                    raise ValueError(f"{job['job_id']} 缺少与完成记录一致的分段")
+                if not job.get("design_digest") or output["design_digest_at_completion"] != job["design_digest"]:
+                    raise ValueError(f"{job['job_id']} 分段与当前设计未绑定或已过期")
+                meta = probe(video)["video"]
+                fps, count = meta["fps"], meta["frames"]
+                if not count or not fps:
+                    raise ValueError(f"{job['job_id']} 缺少实测帧数或帧率")
+                keep = count
+                if plan:
+                    budget = plan["segments"][i+side]
+                    if fps != plan["fps"] or count != budget["generation_frames"]:
+                        raise ValueError(f"{job['job_id']} 实测规格与生成预算不符")
+                    keep = budget["trim_frames"]
+                if extend and not side and scenes[i+1].get("extend_from"):
+                    import tela_window_plan
+                    link = tela_window_plan.extend_plan(scenes, scenes[i+1], 24, "cli")
+                    keep = link["source_start"] + link["overlap"]
+                    if fps != 24 or not 0 < keep <= count:
+                        raise ValueError("实测分段无法覆盖 Extend 交接帧")
+                a, b = (0, min(keep, round(fps))) if side else (max(0, keep-round(fps)), keep)
+                rates.append(fps)
+                inputs.extend(["-i", str(video)])
+                spans.append({"job": job["job_id"], "frames": [a, b], "sha256": output["sha256"]})
+                filters.append(f"[{side}:v:0]trim=start_frame={a}:end_frame={b},setpts=PTS-STARTPTS[v{side}]")
+            if rates[0] != rates[1]:
+                raise ValueError("相邻分段的实测帧率不一致")
+            folder.mkdir(parents=True, exist_ok=True)
+            out = folder / f"{jid}-motion.mp4"
+            with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                clip = Path(tmp) / "preview.mp4"
+                graph = ";".join([*filters, "[v0][v1]concat=n=2:v=1:a=0[v]"])
+                proc = run([ffmpeg(), "-v", "error", *inputs, "-filter_complex", graph, "-map", "[v]",
+                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", str(clip)])
+                if proc.returncode:
+                    raise ValueError(proc.stderr[-400:])
+                if probe(clip)["video"]["frames"] != sum(b-a for a, b in (s["frames"] for s in spans)):
+                    raise ValueError("接缝片帧数不符")
+                if any(_sha_file(Path(inputs[1+2*k])) != row["sha256"] for k, row in enumerate(spans)):
+                    raise ValueError("抽取过程中源分段改变")
+                clip.replace(out)
+            results[jid] = {"file": str(out), "sources": spans, "fps": rates[0]}
+        except (OSError, ValueError, KeyError, TypeError, SystemExit) as exc:
+            missing[jid] = str(exc)
+    return {"results": results, "unavailable": missing, "visual_verification": "not_run",
+            "note": "无声原速，帧区间左闭右开。连看切点两侧的动力、摄影和停顿，再对母带复核完整舞句。"}
+
+
 def review_seam(root, jid, record=None, reason=None, record_seam=None, confirm_source=None):
     """Actual source/target frames, not an automatic semantic verdict."""
     root = Path(root).resolve()
@@ -812,6 +899,8 @@ def main(argv: list[str] | None = None) -> int:
         ap = argparse.ArgumentParser(description="实际 Job 接缝证据和人工/AI 观察结论")
         ap.add_argument("--project", required=True)
         ap.add_argument("--job", required=True, help="target Job ID")
+        ap.add_argument("--route", choices=("dance", "drama"), default="drama",
+                        help="dance 按交付裁切点生成相邻分段原速预览，不登记评审结论")
         group = ap.add_mutually_exclusive_group()
         group.add_argument("--record-source", choices=("accepted", "repair"))
         group.add_argument("--record-seam", choices=("accepted", "repair"))
@@ -820,6 +909,12 @@ def main(argv: list[str] | None = None) -> int:
         ap.add_argument("--reason")
         a = ap.parse_args(argv[1:])
         try:
+            if a.route == "dance":
+                if a.record_source or a.record_seam or a.confirm_source or a.reason:
+                    raise ValueError("舞蹈接缝只输出实片预览，不签发结论")
+                result = dance_seam_previews(a.project, a.job)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 2 if result["unavailable"] else 0
             if a.job == "all":
                 if a.record_source or a.record_seam or a.confirm_source:
                     raise ValueError("record a verdict for one reviewed Job at a time")

@@ -342,7 +342,8 @@ def main() -> int:
             request["affected_handoffs"] = handoffs
             request["context_prompts"] = {k: v for k, v in bodies.items() if k in context}
             request["shared_design"] = rc._shared_design(
-                project, args.route, basis["review_targets"], chosen + list(request["context_prompts"]), basis)
+                project, args.route, basis["review_targets"], chosen + list(request["context_prompts"]), basis,
+                required=chosen, bodies={k: v for k, v in bodies.items() if k not in context})
             request.update(role="prompt_art_batch/v2", batch=args.g2_batch,
                            parent_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
                            instruction=rc.batch_instruction(args.route))

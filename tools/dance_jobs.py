@@ -628,6 +628,46 @@ def design_by_prompt(jobs, composition, *, timing=False):
     return result
 
 
+def phrase_neighbors(jobs, designs, index):
+    """Read the two sides of a Job in playback order, including partial Shots."""
+    neighbors = {}
+    for side, i, pos in (("previous", index - 1, -1), ("next", index + 1, 0)):
+        if not 0 <= i < len(jobs) or not jobs[i]["shots"]:
+            continue
+        job = jobs[i]
+        shot = job["shots"][pos]
+        design = designs[job["prompt_file"]]
+        edge = {"job_id": job["id"], "prompt_file": job["prompt_file"],
+                **{k: shot[k] for k in ("id", "dance_phrase_id", "motion_refs", "motion_detail",
+                                        "visible_action_focus", "camera", "size", "transition_kind",
+                                        "cut_reason_in", "cut_reason_out", "transition_note",
+                                        "dancer_space", "handoff_point", "start_state", "end_state") if k in shot}}
+        if job["shot_windows"]:
+            w = job["shot_windows"][pos]
+            edge["shot_window_s"] = [w["global_start"], w["global_end"]]
+            # The pose at the end of the full Shot may be several Jobs away.
+            if w["global_start"] > w["shot_start"] + TOL:
+                edge.pop("start_state", None)
+            if w["global_end"] < w["shot_end"] - TOL:
+                edge.pop("end_state", None)
+                edge.pop("handoff_point", None)
+        if job["generation_units"]:
+            if phase := job["generation_units"][pos].get("action_phase"):
+                edge["action_phase"] = phase
+        motions = {m["id"]: m for m in design.get("dance_composition_segment", {}).get("motions") or []
+                   if isinstance(m, dict) and isinstance(m.get("id"), str)}
+        at = job["seconds"] if side == "previous" else 0
+        edge["motions_at_cut"] = [
+            {**row, **{k: motions[row["motion_id"]][k] for k in ("description", "chain")
+                       if k in motions[row["motion_id"]]}}
+            for row in design.get("motion_windows", [])
+            if row["shot_id"] == shot.get("id") and abs(row["job_s"][pos] - at) <= TOL]
+        if cues := design.get("music_cues"):
+            edge["nearest_cue"] = min(cues, key=lambda c: abs(c["job_s"] - at))
+        neighbors[side] = edge
+    return neighbors
+
+
 def has_explicit_jobs(board):
     return isinstance(board, dict) and any(
         isinstance(seg, dict) and bool(seg.get("jobs"))

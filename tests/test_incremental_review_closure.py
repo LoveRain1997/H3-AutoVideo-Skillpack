@@ -817,6 +817,10 @@ class IncrementalReviewClosureTests(unittest.TestCase):
             self.assertEqual(list(batch[key]), [names[1], "prompts/seg03.md"])
         self.assertEqual({s["prompt"] for s in batch["shared_design"]["review_focus"]["shots"]},
                          set(batch["prompts"]))
+        outside = batch["shared_design"]["neighbors"][names[1]]["previous"]
+        self.assertEqual(outside["job_id"], "SEG02-J01")
+        self.assertEqual(outside["draft_excerpt"], "[Shot 1] SEG02-SH01")
+        self.assertNotIn("neighbors", packet["shared_design"])
         doc = ka.dance_job_context(self.root, "dance", "SEG02-J02")
         self.assertIn(doc["job"]["shot_direction"]["camera_cause"], packet["instruction"])
         self.assertEqual(set(doc["writing"]["guidance"]), {"共通", "舞蹈", "画面"})

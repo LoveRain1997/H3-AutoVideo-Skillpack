@@ -1361,10 +1361,16 @@ def reconcile_film(root, facts, cuts, *, project=None, tolerance=CUT_TOLERANCE_S
                 "note": "没有可对账的导演分镜或工程；不签发任何结论"}
     shots = sorted(doc["shots"], key=lambda r: r["shot_order"])
     planned_hard_cuts, soft_transitions, unclassified, handoffs = [], [], [], []
+    playback = []
     for prev, cur in zip(shots, shots[1:]):
         if cur.get("global_start") is None:
             continue
-        kind = _cut_kind(cur)
+        same_take = (doc.get("route") == "dance" and prev["shot_id"] == cur["shot_id"]
+                     and prev["job_id"] != cur["job_id"])
+        kind = "continuous_handoff" if same_take else _cut_kind(cur)
+        if doc.get("route") == "dance" and prev["job_id"] != cur["job_id"]:
+            playback.append({"from_job": prev["job_id"], "to_job": cur["job_id"],
+                             "planned_t": cur["global_start"], "transition_kind": kind})
         boundary = {
             "t": cur["global_start"], "before": prev["shot_id"],
             "after": cur["shot_id"], "same_job": prev["job_id"] == cur["job_id"],
@@ -1434,6 +1440,7 @@ def reconcile_film(root, facts, cuts, *, project=None, tolerance=CUT_TOLERANCE_S
         "planned_soft_transitions": soft_transitions,
         "unclassified_boundaries": unclassified,
         "continuous_boundaries": handoffs,
+        **({"job_playback": playback} if doc.get("route") == "dance" else {}),
         "jobs": [{"job_id": j["job_id"], "planned_seconds": j.get("planned_seconds"),
                   "output_ok": bool((j.get("output") or {}).get("output_ok")),
                   "output_status": (j.get("output") or {}).get("status")}

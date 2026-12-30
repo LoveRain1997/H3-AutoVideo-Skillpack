@@ -80,6 +80,51 @@ class DanceJobPartitionTests(unittest.TestCase):
         self.assertEqual(entry["phase_durations_s"], [["拍1", 0.375], ["拍3-4", 0.8]])
         self.assertEqual(dance_jobs.timing_view(entry, 120)["beat_projection_s"], [2, 4])
 
+    def test_adjacent_job_carries_motion_camera_and_only_facing_prompt_body(self):
+        import knowledge_architecture as ka
+        import review_coverage
+        doc = board(JOBS)
+        edge = doc["segments"][0]["shots"][1]
+        edge.update(camera={"path": "track right"}, motion_detail="transfer",
+                    dancer_space={"path": "right diagonal"},
+                    end_state="low", handoff_point="still travelling")
+        doc["segments"].append({"id": "SEG02", "seconds": 2, "shots": [
+            shot("SEG02-SH01", 0, 2, camera={"trajectory": "tilt up"})]})
+        comp = {"segments": [{"id": "SEG01", "motions": [
+            {"id": "M01", "range": [2, 5], "description": "heel lifts"}]}]}
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/storyboard.json", doc)
+            write_json(root / "task/dance-composition.json", comp)
+            jobs = dance_jobs.jobs_for_storyboard(doc)
+            (root / "prompts").mkdir()
+            (root / jobs[0]["prompt_file"]).write_text(
+                "## H3 BODY\nsummary: [Shot 9] bogus\ndetailed_description:\n[Shot 1] start\n"
+                "[Shot 2] At 00:02.000 travelling\ntrailing sleeve\noverall_soundscape: excluded", encoding="utf8")
+            writer = ka.writing_context(root, "dance", job_id=jobs[1]["id"])["job"]
+            neighbors = writer["neighbors"]
+            prev = neighbors["previous"]
+            self.assertEqual(prev["camera"]["path"], "track right")
+            self.assertEqual(prev["dancer_space"]["path"], "right diagonal")
+            self.assertEqual(review_coverage._artistic_text({"asset": {"path": "secret"}}), {"asset": {}})
+            self.assertEqual(prev["motion_detail"], "transfer")
+            self.assertEqual(prev["handoff_point"], "still travelling")
+            motion, = prev["motions_at_cut"]
+            self.assertTrue(motion["continues_out"])
+            self.assertEqual(motion["description"], "heel lifts")
+            self.assertEqual(motion["elapsed_motion_s"], [0, 2])
+            self.assertEqual(prev.pop("draft_excerpt"), "[Shot 2] At 00:02.000 travelling\ntrailing sleeve")
+            self.assertIsNone(neighbors["next"].pop("draft_excerpt"))
+            self.assertEqual(neighbors["next"]["camera"]["trajectory"], "tilt up")
+            shared = review_coverage._shared_design(
+                root, "dance", [j["prompt_file"] for j in jobs], [writer["prompt_file"]], {},
+                required=[writer["prompt_file"]])
+            self.assertEqual(shared["neighbors"][writer["prompt_file"]], neighbors)
+            (root / jobs[2]["prompt_file"]).write_text(
+                "## H3 BODY\ndetailed_description:\n[Shot 1] release\n[Shot 2] later", encoding="utf8")
+            view = ka.dance_job_context(root, "dance", jobs[1]["id"])["job"]
+            self.assertEqual(view["neighbors"]["next"]["draft_excerpt"], "[Shot 1] release")
+
     def test_dance_writer_and_review_resume_at_the_same_motion_phase(self):
         import knowledge_architecture
         import review_coverage

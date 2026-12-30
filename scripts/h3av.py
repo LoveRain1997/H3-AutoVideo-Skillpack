@@ -1784,6 +1784,8 @@ def _library_search(library, terms, limit, project=None, route=None):
             title = heading.casefold()
             folded = own.casefold()
             matched = [term for term in queries if term in title or term in folded]
+            if "检索用语：" in folded:
+                matched = list(dict.fromkeys([*matched, *rr.search_aliases(folded, " ".join(queries))]))
             if not matched:
                 continue
             title_matches = sum(term in title for term in matched)

@@ -243,6 +243,14 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None):
     camera = out["creative_exploration"].get("camera")
     if camera:
         out["camera_method"] = chapter(camera["path"], camera["locator"])
+        if camera.get("cases_locator"):
+            import reading_receipt
+            cases = chapter(camera["path"], camera["cases_locator"])
+            if "h3-camera-director" in selected or reading_receipt.search_aliases(cases, request):
+                out["camera_cases"] = cases
+    if route == "dance":
+        out["phrase_rehearsal"] = chapter(
+            "skills/dance-choreography/references/composition-workflow.md", "#### 跨段连排")
     out["writing"] = ka.writing_brief(route, "prompts")
     if "asset-art-director" in tasks:
         out["images"] = {"source": "IMAGE_GEN.md", "method": "local_only",
