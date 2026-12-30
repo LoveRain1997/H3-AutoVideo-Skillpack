@@ -40,7 +40,12 @@ _CONTROL_BLOCKS = {
     "meter": ("target", "timesignature"),
     "language": ("target", "language"),
 }
-_OTHER_BLOCKS = ("score", "write_score", "score_output", "reference_audio", "whole_song")
+_OTHER_BLOCKS = ("score", "write_score", "score_output", "reference_audio", "whole_song", "plan_caption")
+# Installed options.py limits: plan_caption is whitespace-collapsed, <=2048 chars, must not be
+# a placeholder (N/A etc.) and must not contain model markers such as </think>.
+PLAN_CAPTION_MAX = 2048
+_PLAN_CAPTION_PLACEHOLDERS = {"n/a", "none", "null"}
+_PLAN_CAPTION_MARKERS = re.compile(r"</?think>|<\|[^|]*\|>")
 _KEY = re.compile(r"^([A-Ga-g])([#b♯♭]|-?flat|-?sharp)?\s*(major|minor|maj|min)$", re.I)
 _METER = re.compile(r"^(\d{1,2})\s*/\s*(\d{1,2})$")
 _LANG = re.compile(r"^[a-z]{2,3}$")
@@ -93,6 +98,8 @@ _INTEGRATION = {
     "cover": "INTEGRATED (music_control.reference_audio)",
     "score_output": "INTEGRATED (music_control.score_output)",
     "whole_song": "INTEGRATED (music_control.whole_song)",
+    "plan_caption": "INTEGRATED (music_control.plan_caption)",
+    "plan_caption_prompt": "INTEGRATED (music_control.plan_caption.use_in_prompt)",
     "retake": "INTEGRATED (audio retake)",
     "song_score": "INTEGRATED (audio score)",
     "sheet_sage2": "NOT_INTEGRATED (installed CLI has the subcommand; not wrapped)",
@@ -253,6 +260,7 @@ def discover(base):
             "cover_preservation": "UNVERIFIED",
             "retake_continuity": "UNVERIFIED",
             "whole_song_equivalence": "UNVERIFIED",
+            "plan_caption_following": "UNVERIFIED",
             "score_output_matches_audio": "UNVERIFIED",
             "note": "CLI 帮助只证明接口存在（DISCOVERED）；适配器已接入记 INTEGRATED；"
                     "是否真正生效（EXECUTION_VERIFIED / CONTROL_OBSERVED / CONTROL_VERIFIED）"
@@ -265,7 +273,7 @@ def discover(base):
     if not exe.is_file():
         report["error"] = "ACE 可执行文件不存在"
         for name in ("plan", "abc", "score", "cover", "retake", "score_output",
-                     "whole_song", "song_score"):
+                     "whole_song", "song_score", "plan_caption", "plan_caption_prompt"):
             report["controls"][name] = {
                 "supported": False, "status": "UNSUPPORTED", "evidence": "可执行文件不存在",
             }
@@ -280,7 +288,7 @@ def discover(base):
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         report["error"] = f"能力探测失败：{type(exc).__name__}: {exc}"
         for name in ("plan", "abc", "score", "cover", "retake", "score_output",
-                     "whole_song", "song_score"):
+                     "whole_song", "song_score", "plan_caption", "plan_caption_prompt"):
             report["controls"][name] = {
                 "supported": False, "status": "UNSUPPORTED", "evidence": report["error"],
             }
@@ -316,7 +324,7 @@ def discover(base):
 
     def flag_control(name, flags, source):
         present = [f for f in flags if f in run_flags]
-        supported = bool(present)
+        supported = len(present) == len(flags)
         return {
             "supported": supported,
             "status": "DISCOVERED" if supported else "UNSUPPORTED",
@@ -343,6 +351,12 @@ def discover(base):
         "cover": flag_control("cover", ("cover",), "run --help"),
         "score_output": flag_control("score_output", ("score-output",), "run --help"),
         "whole_song": flag_control("whole_song", ("whole-song",), "run --help"),
+        "plan_caption": flag_control(
+            "plan_caption", ("plan-caption", "plan-caption-file"), "run --help"
+        ),
+        "plan_caption_prompt": flag_control(
+            "plan_caption_prompt", ("plan-caption-prompt",), "run --help"
+        ),
         "retake": {
             "supported": "at" in _flags(retake_help),
             "status": "DISCOVERED" if "at" in _flags(retake_help) else "UNSUPPORTED",
@@ -452,6 +466,20 @@ def normalize_language(value):
     if not isinstance(value, str) or not _LANG.fullmatch(value.strip().lower()):
         raise ValueError("语言需是 2–3 位小写代码，例如 zh、ja、en")
     return value.strip().lower()
+
+
+def normalize_plan_caption(value):
+    """Collapse a director caption to the single line the installed CLI stores in its plan."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("music_control.plan_caption.text 需要非空字符串")
+    text = " ".join(value.split())
+    if len(text) > PLAN_CAPTION_MAX:
+        raise ValueError(f"music_control.plan_caption.text 超过 {PLAN_CAPTION_MAX} 字符（已安装 ACE 限制）")
+    if text.casefold() in _PLAN_CAPTION_PLACEHOLDERS:
+        raise ValueError("music_control.plan_caption.text 不能是占位词（N/A、none 等）")
+    if _PLAN_CAPTION_MARKERS.search(text):
+        raise ValueError("music_control.plan_caption.text 不能包含模型标记（如 </think>）")
+    return text
 
 
 def _priority(value, where):
@@ -585,7 +613,7 @@ def map_control(control, *, base_dir=None):
     if not fields and not any(control.get(k) is not None for k in _OTHER_BLOCKS):
         raise ValueError(
             "music_control 未给出任何控制字段（tempo / tonality / meter / language / "
-            "score / write_score / score_output / reference_audio / whole_song）"
+            "score / write_score / score_output / reference_audio / whole_song / plan_caption）"
         )
 
     score = None
@@ -691,6 +719,31 @@ def map_control(control, *, base_dir=None):
         whole_song = {"priority": _priority(raw.get("priority"), "music_control.whole_song")}
         intent["whole_song"] = dict(whole_song)
 
+    plan_caption = None
+    if control.get("plan_caption") is not None:
+        raw = control["plan_caption"]
+        if not isinstance(raw, dict):
+            raise ValueError("music_control.plan_caption 需要对象")
+        extra = sorted(set(raw) - {"text", "use_in_prompt", "priority"})
+        if extra:
+            raise ValueError(f"music_control.plan_caption 含未知字段：{', '.join(extra)}")
+        if raw.get("text") is None:
+            raise ValueError("music_control.plan_caption.text 缺失")
+        text = normalize_plan_caption(raw["text"])
+        use_in_prompt = raw.get("use_in_prompt", False)
+        if not isinstance(use_in_prompt, bool):
+            raise ValueError("music_control.plan_caption.use_in_prompt 需要 true 或 false")
+        priority = _priority(raw.get("priority"), "music_control.plan_caption")
+        plan_caption = {
+            "file": "plan-caption.txt",
+            "text": text,
+            "sha256": _sha256_text(text),
+            "bytes": len(text.encode("utf-8")),
+            "use_in_prompt": use_in_prompt,
+            "priority": priority,
+        }
+        intent["plan_caption"] = {"text": text, "use_in_prompt": use_in_prompt, "priority": priority}
+
     required_fields = [k for k in PLAN_SUBMIT_ORDER if priorities.get(k) == "required"]
     if required_fields:
         warnings.append(
@@ -725,6 +778,10 @@ def map_control(control, *, base_dir=None):
         capabilities.append("cover")
     if whole_song is not None:
         capabilities.append("whole_song")
+    if plan_caption is not None:
+        capabilities.append("plan_caption")
+        if plan_caption["use_in_prompt"]:
+            capabilities.append("plan_caption_prompt")
 
     mapped = {
         "schema": PLAN_SCHEMA,
@@ -740,6 +797,7 @@ def map_control(control, *, base_dir=None):
         "score_output": score_output,
         "reference_audio": reference,
         "whole_song": whole_song,
+        "plan_caption": plan_caption,
         "flags": {
             **({"abc": True} if write_score is not None else {}),
             **({"whole_song": True} if whole_song is not None else {}),

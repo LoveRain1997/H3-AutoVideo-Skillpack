@@ -30,6 +30,9 @@ Options:
       --score <score>
       --cover <cover>
       --whole-song
+      --plan-caption <plan-caption>
+      --plan-caption-file <file>
+      --plan-caption-prompt
 """
     PLAN_HELP = "Write only the plan\n\nFields: bpm, caption, duration, keyscale, language, timesignature. Lines starting with # are ignored.\n"
     RETAKE_HELP = "Keep a prefix and regenerate the rest\n\nOptions:\n      --at <at>\n      --seed <seed>\n"
@@ -165,7 +168,8 @@ class AcePlanControl(_AceFixture):
         with self.discover_patch():
             caps = ace_adapter.discover(self.paths["ace"])
         self.assertEqual(caps["version"], "0.3.2")
-        for name in ("plan", "abc", "score", "cover", "retake", "score_output", "whole_song"):
+        for name in ("plan", "abc", "score", "cover", "retake", "score_output", "whole_song",
+                     "plan_caption", "plan_caption_prompt"):
             self.assertTrue(caps["controls"][name]["supported"], name)
         self.assertEqual(
             caps["controls"]["plan"]["fields"],
@@ -1034,6 +1038,184 @@ class AcePlanProvenanceAndDeviceControl(_AceFixture):
             "music_review.run_bpm_analyzer", return_value={"bpm": 121, "source_sha256": "changed"}
         ), self.assertRaisesRegex(ValueError, "不一致"):
             ap.music_source(self.root, argparse.Namespace(id="theme", target="dance"))
+
+
+class AcePlanCaption(_AceFixture):
+    def caps(self, unsupported=()):
+        names = ("plan", "abc", "score", "cover", "score_output", "whole_song",
+                 "retake", "song_score", "plan_caption", "plan_caption_prompt")
+        return {
+            "version": "0.3.2",
+            "controls": {
+                name: {"supported": name not in unsupported, "evidence": "fixture"}
+                for name in names
+            },
+        }
+
+    def test_plan_caption_mapping_and_validation(self):
+        import ace_adapter
+
+        mapped = ace_adapter.map_control({
+            "plan_caption": {
+                "text": "  Early-2010s Mandarin city-pop hook, 120 BPM.\nWarm female lead, muted funk guitar.  ",
+                "use_in_prompt": True,
+                "priority": "required",
+            }
+        })
+        caption = mapped["plan_caption"]
+        self.assertEqual(
+            caption["text"],
+            "Early-2010s Mandarin city-pop hook, 120 BPM. Warm female lead, muted funk guitar.",
+        )
+        self.assertEqual(caption["file"], "plan-caption.txt")
+        self.assertEqual(caption["sha256"], ace_adapter._sha256_text(caption["text"]))
+        self.assertTrue(caption["use_in_prompt"])
+        self.assertEqual(
+            mapped["capabilities_required"], ["plan_caption", "plan_caption_prompt"]
+        )
+        self.assertEqual(mapped["fields"], {})
+        self.assertEqual(mapped["intent"]["plan_caption"]["priority"], "required")
+        only = ace_adapter.map_control({"plan_caption": {"text": "Sparse piano ballad"}})
+        self.assertEqual(only["capabilities_required"], ["plan_caption"])
+        self.assertFalse(only["plan_caption"]["use_in_prompt"])
+
+        bad = [
+            {"plan_caption": "raw string"},
+            {"plan_caption": {}},
+            {"plan_caption": {"text": "   "}},
+            {"plan_caption": {"text": "x" * 2049}},
+            {"plan_caption": {"text": "n/a"}},
+            {"plan_caption": {"text": "intro </think> tail"}},
+            {"plan_caption": {"text": "captions ok", "use_in_prompt": "yes"}},
+            {"plan_caption": {"text": "captions ok", "extra": 1}},
+            {"plan_caption": {"text": "captions ok", "priority": "must"}},
+        ]
+        for control in bad:
+            with self.assertRaises(ValueError, msg=str(control)):
+                ace_adapter.map_control(control)
+
+    def test_plan_caption_prepare_launch_publish_and_cache(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        text = "  Early-2010s Mandarin city-pop hook, 120 BPM.\nWarm female lead.  "
+        normalized = "Early-2010s Mandarin city-pop hook, 120 BPM. Warm female lead."
+        control = {"plan_caption": {"text": text, "use_in_prompt": True}, "tempo": {"target_bpm": 120}}
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            job = ap.prepare(self.root, self.ace_args(control=control))
+            plain = ap.prepare(self.root, self.ace_args(control={"tempo": {"target_bpm": 120}}))
+            preview = ap.render(self.root, self.ace_args(control=control, control_file=None))
+        self.assertNotEqual(job["key"], plain["key"])
+        self.assertEqual(job["plan_caption_text"], normalized)
+        self.assertEqual(job["request"]["ace_controls"]["plan_caption"]["sha256"],
+                         ap._sha256_text(normalized))
+        self.assertEqual(job["request"]["music_control"]["plan_caption"]["use_in_prompt"], True)
+        self.assertEqual(preview["status"], "NOT_RUN")
+        self.assertEqual(preview["ace_controls"]["plan_caption"]["text"], normalized)
+
+        stage = self.root / "stage-caption"
+        stage.mkdir()
+        captured = {}
+
+        def fake_publish(j, fn):
+            fn(str(stage / "original.flac"))
+            captured["cmd"] = run_mock.call_args.args[0]
+
+        with patch.object(ap, "publish", side_effect=fake_publish), patch.object(
+            subprocess, "run"
+        ) as run_mock, patch.object(ace_adapter, "discover", return_value=self.caps()):
+            ap.launch([job], None)
+        cmd = captured["cmd"]
+        self.assertIn("--plan-caption-file", cmd)
+        caption_path = Path(cmd[cmd.index("--plan-caption-file") + 1])
+        self.assertEqual(caption_path.read_text(encoding="utf-8"), normalized)
+        self.assertIn("--plan-caption-prompt", cmd)
+        self.assertNotIn("--plan-caption", cmd)
+
+        def fake_generate(out):
+            if job.get("plan_text") is not None:
+                (Path(out).parent / "ace-plan.txt").write_text(job["plan_text"], encoding="utf-8", newline="\n")
+            (Path(out).parent / "plan-caption.txt").write_text(normalized, encoding="utf-8", newline="\n")
+            Path(out).write_bytes(b"candidate-audio")
+
+        with patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "30"}]):
+            ap.publish(job, fake_generate)
+        receipt = ap.cached(job)
+        self.assertEqual(receipt["ace_plan_caption_sha256"], ap._sha256_text(normalized))
+        folder = Path(job["output"]).parent
+        self.assertEqual(
+            json.loads((folder / "music-request.json").read_text(encoding="utf-8"))
+            ["ace_controls"]["plan_caption"]["text"],
+            normalized,
+        )
+        (folder / "plan-caption.txt").write_text("tampered", encoding="utf-8", newline="\n")
+        with self.assertRaises(ValueError):
+            ap.cached(job)
+
+        # Without use_in_prompt the prompt flag is not passed.
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            job2 = ap.prepare(self.root, self.ace_args(control={"plan_caption": {"text": normalized}}))
+        stage2 = self.root / "stage-caption-2"
+        stage2.mkdir()
+
+        def fake_publish2(j, fn):
+            fn(str(stage2 / "original.flac"))
+            captured["cmd2"] = run_mock.call_args.args[0]
+
+        with patch.object(ap, "publish", side_effect=fake_publish2), patch.object(
+            subprocess, "run"
+        ) as run_mock:
+            ap.launch([job2], None)
+        self.assertIn("--plan-caption-file", captured["cmd2"])
+        self.assertNotIn("--plan-caption-prompt", captured["cmd2"])
+
+        # Unsupported CLI flags are refused, not silently degraded.
+        for unsupported, name in (("plan_caption", "plan_caption"),
+                                  ("plan_caption_prompt", "plan_caption_prompt")):
+            with patch.object(ap, "locations", return_value=self.paths), patch.object(
+                ace_adapter, "discover", return_value=self.caps(unsupported=(unsupported,))
+            ):
+                with self.assertRaisesRegex(ValueError, "不静默降级") as caught:
+                    ap.prepare(self.root, self.ace_args(control=control))
+            self.assertIn(name, str(caught.exception))
+
+        # use_in_prompt rewrites the strict LM prompt: heading overhead + lyrics must fit 4096.
+        long_lyrics = "[Verse]\n" + "你" * 4042
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            with self.assertRaisesRegex(ValueError, "plan_caption.use_in_prompt.*4096"):
+                ap.prepare(self.root, self.ace_args(control=control, lyrics=long_lyrics))
+
+    def test_plan_caption_missing_file_fails_publish(self):
+        import ace_adapter
+        from unittest.mock import patch
+
+        with patch.object(ap, "locations", return_value=self.paths), patch.object(
+            ace_adapter, "discover", return_value=self.caps()
+        ):
+            job = ap.prepare(self.root, self.ace_args(control={"plan_caption": {"text": "Sparse piano"}}))
+
+        def fake_generate(out):
+            Path(out).write_bytes(b"candidate-audio")
+
+        with patch.object(ap, "probe", return_value=[{"codec_type": "audio", "duration": "30"}]):
+            with self.assertRaisesRegex(ValueError, "plan 描述文件"):
+                ap.publish(job, fake_generate)
+
+    def test_plan_caption_reported_unsupported_by_old_cli(self):
+        import ace_adapter
+
+        old_help = "Options:\n  --json\n  --lyrics <lyrics>\n  --whole-song\n"
+        with self.discover_patch(run_help=old_help):
+            caps = ace_adapter.discover(self.paths["ace"])
+        self.assertFalse(caps["controls"]["plan_caption"]["supported"])
+        self.assertFalse(caps["controls"]["plan_caption_prompt"]["supported"])
+        self.assertEqual(caps["controls"]["plan_caption"]["status"], "UNSUPPORTED")
 
 
 if __name__ == "__main__":

@@ -615,7 +615,7 @@ def _director_targets(request, raw_plan, raw_rel):
             targets[name]["origin"] = "music_plan"
     # Control-only requests (not in plan/master fields): keep them visible too.
     others = {}
-    for name in ("score", "write_score", "score_output", "reference_audio", "whole_song"):
+    for name in ("score", "write_score", "score_output", "reference_audio", "whole_song", "plan_caption"):
         if isinstance(control.get(name), dict):
             others[name] = dict(control[name])
             others[name]["source"] = f"music-request.json#music_control.{name}"
@@ -649,6 +649,7 @@ def _layer_submitted(folder, receipt, request):
             "priorities": {},
             "flags": {},
             "score_input": None,
+            "plan_caption": None,
             "reference_audio": None,
             "ace_plan_file": None,
             "highlights": {},
@@ -684,6 +685,7 @@ def _layer_submitted(folder, receipt, request):
         "conflicts": ace_plan.get("conflicts"),
         "ace_plan_file": plan_meta,
         "score_input": controls.get("score"),
+        "plan_caption": controls.get("plan_caption"),
         "reference_audio": controls.get("reference_audio"),
         "flags": dict(controls.get("flags") or {}) if isinstance(controls.get("flags"), dict) else {},
         "score_output_requested": controls.get("score_output"),

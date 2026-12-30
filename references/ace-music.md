@@ -10,9 +10,13 @@
 
 caption 优先用具体英文听觉描述。写明流派、声音质感、主导乐器、鼓组与律动、能量转折、空间和收尾。用可听见的演奏与制作方式表达情绪，不靠艺术家名字或一串否定句。歌词按实际演唱语言，一行一个能唱完的短句。方括号标段落，可在短横线后写编曲动作。和声可用圆括号，重复副歌要重写歌词。控制描述与歌词合计在 4096 字符内。速度、拍号、乐句切点只是目标，需核对实际结果。
 
+**写 caption 前先看内置示例**：`acemusic examples` 列出编号，`acemusic examples <编号>` 读原文（安装目录 `acemusic/data/examples.json` 是同一批 200 条，也可用 `acemusic run --example <编号>` 直接试听风格）。训练示例中位约 350 字符、p90 约 570，常见结构是：年代与具体子流派 → 人声特质与唱法 → 主奏乐器与律动 → 逐段编配与能量变化 → 制作/混音质感 → 速度；约六成写段落编排、三成写混音/质感、一成半带年代标签。挑 1–2 条最接近目标的示例做锚点再改写，不要只写两三句骨架——那会塌成最泛的通用音色。短钩子（如 12 秒舞蹈片段）同样要写年代/子流派与编配，否则模型的内部 plan 容易把它改写成通用的童趣/广告配乐；导演已定稿的 caption 可用 `music_control.plan_caption` 固定，见下文“适配器落点”。
+
 ## 正向示例
 
-**舞曲或舞蹈 MV**。Mandarin electro pop, 124 BPM in 4/4. Clear female lead, steady four-on-the-floor kick and elastic synth bass. A restrained verse opens into a bright chorus with handclaps on beats two and four. Finish on a clean downbeat.
+以下每条约 350–550 字符，按“年代与子流派 → 人声 → 主奏乐器与律动 → 逐段编配 → 制作/混音 → 速度”组织；用户需求改变时换掉对应维度，不要只替换几个同义词。
+
+**舞曲或舞蹈 MV**。Late-2000s Mandarin dance-pop revival, 122 BPM 4/4, light swing on the hats. Bright young female lead, close in the verse, double-tracked in the chorus. Muted funk guitar, rubber synth bass, four-on-the-floor kick with finger snaps on two and four, glockenspiel answering the vocal hook. Verse stays bass and one pad chord; pre-chorus adds a sidechained synth swell; chorus opens wide with saw chords and handclaps; a two-beat drum fill and a clean bell ring close it. Modern polished mix, dry vocal up front, tight low end.
 
 ```text
 [Verse 1 - Close vocal]
@@ -26,11 +30,11 @@ caption 优先用具体英文听觉描述。写明流派、声音质感、主导
 我就是 自己的方向
 ```
 
-**高燃战斗**。Instrumental cinematic drum and bass. Low cellos pulse under tight breakbeats. Brass answers in short rising phrases, then full taiko accents land on the final charge. End with a single dry hit.
+**高燃战斗**。Instrumental cinematic battle score, early-2000s hybrid orchestral trailer style, 140 BPM 4/4. Low cellos and basses pulse in staccato eighths under tight breakbeat drums; horns answer in short rising three-note phrases; choir enters only in the last third. Intro holds back to low strings and a single anvil hit; each cycle adds one layer — snare rolls, brass stabs, then full taiko ensemble on the final charge with cymbal swells. Huge room reverb on percussion, dry close strings, heavy sub. End on one sharp dry orchestral hit with no tail.
 
-**煽情告别**。Instrumental chamber score. A felt piano leaves long spaces between notes. Solo cello takes up the melody after the farewell, strings swell once and settle into a quiet suspended chord. Keep the centre open for dialogue.
+**煽情告别**。Instrumental chamber-ballad cue, late-1990s film-score intimacy, 72 BPM in 4/4 with rubato. A felt upright piano plays a sparse descending motif with long rests; solo cello takes the melody after the farewell line, muted and close; a small string section swells once in the middle eight, then settles to a quiet suspended chord. Warm tape-like room tone, close piano with soft pedal noise, cello slightly behind the beat, plenty of silence left in the centre for dialogue. Fade on a single sustained piano note.
 
-**游戏探索**。Instrumental nocturnal fantasy exploration, gentle 6/8 pulse. Muted harp and bamboo flute exchange a four-bar motif over a soft drone. Return to the opening harmony and texture at the end. 试听循环接缝，必要时先剪接处理，浏览器 loop 只保证重复播放。
+**游戏探索**。Instrumental nocturnal fantasy exploration loop, 90 BPM gentle 6/8, modern indie-game score with 1990s RPG synth warmth. Muted harp arpeggios trade a four-bar motif with a breathy bamboo flute; soft analog pad drone underneath, sparse wooden percussion halfway through. First half stays close and dry, then a gentle swell of strings opens the second half before returning to the opening texture. Very low tape hiss, wide soft reverb, no sudden peaks so it can loop cleanly. 试听循环接缝，必要时先剪接处理，浏览器 loop 只保证重复播放。
 
 **看图配乐与歌曲封面**。把画面中可见的空间、材质、运动、人物关系转成音色、混响与速度。例如雨夜空站可用稀疏电钢琴和远处金属打击。ACE 接收文字，不把图片路径当音频输入。反向制作封面时从已选歌词和段落取一个主体、一个动作、一处环境，按 IMAGE_GEN.md 的现有绘图流程另行生成。只要封面时不启动 ACE。
 
@@ -60,7 +64,7 @@ caption 优先用具体英文听觉描述。写明流派、声音质感、主导
 | duration（`--duration` 秒，0.08–600） | 接受参数 + 稳定执行 | 官方 CLI/API + 本地实测 | 请求 200 s → 实际 199.32 s；官方说明模型可略早于请求结束；歌词量与时长要匹配（过密会赶/漏，过短留长器乐段） |
 | seed（`--seed`） | 接受参数 + 稳定执行 | 官方 PROMPTING + 本地实测 | 同 prompt 不同 seed = 不同歌曲；复现需相同 weights/backend/precision/concurrency。近似满意时先换几个 seed 再重写 prompt |
 | bpm / keyscale / timesignature | 显式控制条件 | 官方 API 与适配器 | 以 `--plan` 文件传入，拍号只传分子。核对实测节拍，条件被接受不保证精确控制。|
-| language / plan_caption / plan_caption_prompt | 仅 HTTP API 字段；本地适配器未接入 | 官方 API.md | 可用于固定/替换 plan 里的语言与描述；本地未验证 |
+| language / plan_caption / plan_caption_prompt | language 未接入；plan_caption 已接入（`music_control.plan_caption` → `--plan-caption-file` / `--plan-caption-prompt`） | 安装版 `run --help` 与 `options.py` 校验；本地实测见下 | 模型每次生成都会重写 plan 里的 caption（实测 12 秒钩子被改写成 “children's TV theme / marimba” 一类通用描述）；导演定稿的 caption 用 `plan_caption` 固定后替换 plan 描述，`use_in_prompt` 时 plan 后的乐谱/音乐 token 也只读该描述。是否被音频遵循仍按实际试听核对（UNVERIFIED） |
 | ABC / Score / Cover / Retake | 按目标选择 | 适配器与运行回执 | 记录输入来源、实际传参和输出。Cover 另查 SheetSage2；听感与控制效果需另行验收。|
 | 输出格式与响度 | 稳定执行 | 官方 API.md + 本地实测 | 48 kHz 立体声 FLAC；官方做 −16 LUFS 响度匹配（实测 −16.0 LUFS，true peak −0.6 dBFS） |
 | 歌曲标题 | 实测行为 | 本地实测 | 未指定标题时 ACE library 自动用**首句歌词**做标题；不是错误 |
@@ -108,21 +112,23 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
   - `tonality.target`（如 `E-flat major`、`F# minor`、`Bb maj`）→ 归一为安装版拼写 `E♭ major` / `F♯ minor` → plan `keyscale`
   - `meter.target`（`N/D`，如 `4/4`；已安装源码只消费分子且要求 `1..32` 拍）→ plan `timesignature`（分子字符串）
   - `language.target`（2–3 位小写代码，如 `zh`、`ja`）→ plan `language`
+  - `plan_caption.text`（导演定稿的英文 caption）→ 写成 `plan-caption.txt` 并传 `--plan-caption-file`，替换模型在 plan 里重写的描述；`plan_caption.use_in_prompt: true` 时追加 `--plan-caption-prompt`，让 plan 之后的乐谱与音乐 token 也只读该描述（此时描述与歌词连同 `# Caption` / `# Lyric` 标题行须 ≤4096 字符，prepare 阶段提前拒绝而不是让 CLI 截断歌词）。文本按安装版规则折叠为单行、≤2048 字符，拒绝 `N/A` 等占位词与 `</think>` 等模型标记；原文与哈希记入 `ace_controls.plan_caption` 与候选 `result.json.ace_plan_caption_sha256`，`cached()` 校验 `plan-caption.txt` 未变。
   - 每块可带 `priority: required|preferred`（省略按 `preferred` 记录，仅用于后续对账，不改写目标）。
   - 只下发明确给出的块；缺失的块不写进 plan 文件、不补默认 BPM/调性/拍号；`{}` 或未知字段/取值直接报错。
 - 候选与来源绑定：`prepare()` 把 `music_control`（导演目标 + priority）与 `ace_plan`（提交字段、priority、`unspecified`、`plan_sha256`、`ace_version`）写入 `music-request.json`；两者都进入候选 `key`（缓存身份），因此改控制字段就是新候选。`launch()` 在候选暂存目录写 `ace-plan.txt`（UTF-8、`\n` 行尾）并传 `acemusic run … --plan ace-plan.txt`；`publish()` 把 `ace_plan_sha256` 记入 `result.json`；`cached()` 额外校验 plan 文件存在且哈希未变，被改动即报“候选缓存已变化”。
 - 兼容：不带 `--control-file` 时请求字典、命令行、缓存 key 与旧版完全一致；短剧逐集队列里音乐项若带 `music_control` 也走同一路径。
-- 已从安装版 `options.py` / `lm/conditions.py` / `lm/stages.py` / `step15/pipeline.py` 读到的格式事实（不依赖官方文档）：bpm `0.08..300`；keyscale 以 `B♭ major`、`F# minor` 形式写入 plan；timesignature 只取 `/` 前分子、`1..32`；language 为 2–3 位代码、训练语言表含 `zh/ja/ko/en`；传 `--score` 时乐谱的 key/metre/tempo 作为默认 plan 值、显式给出的值优先；`plan_caption` 最长 2048 字符且会替换 plan 的 caption。
+- 已从安装版 `options.py` / `lm/conditions.py` / `lm/stages.py` / `step15/pipeline.py` 读到的格式事实（不依赖官方文档）：bpm `0.08..300`；keyscale 以 `B♭ major`、`F# minor` 形式写入 plan；timesignature 只取 `/` 前分子、`1..32`；language 为 2–3 位代码、训练语言表含 `zh/ja/ko/en`；传 `--score` 时乐谱的 key/metre/tempo 作为默认 plan 值、显式给出的值优先；`plan_caption` 最长 2048 字符且会替换 plan 的 caption，`plan_caption_prompt` 在 plan 之后用同一描述重建用户提示词。
 
 ### Score / Score Output / Cover / Retake / Whole Song（`tools/ace_adapter.py` + `audio_production.py`）
 
-- 能力探测扩展：`audio ace-capabilities` 另读 `score --help` / `sheetsage2 --help`，新报告 `score`、`score_output`、`cover`、`whole_song`、`abc`、`song_score`、`sheet_sage2`；证据分级沿用 `DISCOVERED` → `INTEGRATED` → `EXECUTION_VERIFIED` / `CONTROL_OBSERVED` / `CONTROL_VERIFIED`，未做真实生成验证的继续标 `UNVERIFIED`（`verification.score_following` / `cover_preservation` / `retake_continuity` / `whole_song_equivalence` / `score_output_matches_audio` 均为 `UNVERIFIED`）。不支持的接口在校验阶段直接报“不静默降级”，不会退回成 Caption 文字。
+- 能力探测扩展：`audio ace-capabilities` 另读 `score --help` / `sheetsage2 --help`，新报告 `score`、`score_output`、`cover`、`whole_song`、`plan_caption`、`plan_caption_prompt`、`abc`、`song_score`、`sheet_sage2`；`plan_caption` 需要 `run --help` 同时列出 `--plan-caption` 与 `--plan-caption-file` 才算支持，旧版 CLI 缺参数时 prepare 直接报“不静默降级”。证据分级沿用 `DISCOVERED` → `INTEGRATED` → `EXECUTION_VERIFIED` / `CONTROL_OBSERVED` / `CONTROL_VERIFIED`，未做真实生成验证的继续标 `UNVERIFIED`（`verification.score_following` / `cover_preservation` / `retake_continuity` / `whole_song_equivalence` / `score_output_matches_audio` / `plan_caption_following` 均为 `UNVERIFIED`）。不支持的接口在校验阶段直接报“不静默降级”，不会退回成 Caption 文字。
 - `music_control` 新增块（与 的 `tempo` / `tonality` / `meter` / `language` 同一 JSON，不另建计划文件）：
   - `score: {source, purpose?, priority?}`：工程内 `.abc` 文件，确定性锚点校验（必须有 `K:` 头，且 `K:` 后至少一个含音符并以 `|` 收尾的完整小节，对应安装版 `completed_abc_prefix` 要求）。乐谱头 `K:` / `M:` / `Q:` 只提取为 `score.metas` 用于记录与冲突提示（与安装版 `score_metas` 同规则）；显式 plan 字段优先，差异记入 `ace_plan.conflicts.overridden_by_music_control`；Caption 文本不解析。生成时随候选保存为 `score.abc` 并传 `--score`。
   - `write_score: {priority?}` → 传 `--abc`（先让模型写 ABC 再生成）。
   - `score_output: {format: abc|midi|musicxml}` → 传 `--score-output <候选目录>/score-output.<fmt>` 与 `--score-format`；`publish()` 要求该文件实际存在并记 `result.json.score_output = {file, format, sha256}`，缺失即报错（不静默忽略）；`cached()` 校验其哈希。
   - `reference_audio: {source, preserve?, allow_changes?, priority?}`：工程内参考音频，复制为 `reference-audio.<ext>` 随候选保存并传 `--cover`；`preserve` / `allow_changes` 只记录为导演意图并附 `UNVERIFIED` 提示（安装版只有 `--cover` 固定参考条件，无独立保留/改写参数）。执行前校验源文件哈希，被改即报错；请求时长超过参考音频时长（ffprobe 实测）直接拒绝（安装源码限制）。`publish()` / `cached()` 校验随候选保存的参考文件哈希。
-  - `whole_song: {priority?}` → 传 `--whole-song`。
+  - `plan_caption: {text, use_in_prompt?, priority?}` → 导演定稿的 caption 写入 `plan-caption.txt` 并传 `--plan-caption-file`（`use_in_prompt: true` 时追加 `--plan-caption-prompt`）。什么时候用：模型每次重写 plan 描述，短句或中文童趣歌词容易把计划带偏成通用/童趣配乐——凡导演已按上文配方写好完整 caption，都把它同时作为 `prompt` 与 `plan_caption.text` 下发，锁住 plan 描述与后续 token 条件。`use_in_prompt` 会触发 CLI 的严格 4096 字符检查（含标题行），长歌词时在 prepare 阶段提前拒绝。
+  - `whole_song: {priority?}` → 传 `--whole-song`（全曲 music token 写完后一次渲染）。**成品交付默认写这个块**：官方论文对比流式与整曲渲染的 SongBench 差异（0.014）在噪声内，但开发者说明非流式安静段更干净，流式在长人声歌上曾出现蜂鸣（issue #17）；显存/时长吃紧或只要草稿时可省略，回到流式。
   - 只写给出的块：控制字段为空时不生成 `ace-plan.txt`；只有非 plan 控制时 `request.ace_controls` 记录限制/警告/标志与输入哈希，同样进入候选 key。`limitations` 记录如 `6/8` 只下发分子 `6`、分母 `8` 未受结构化控制；`warnings` 记录 `required` 字段已提交但遵循度 `UNVERIFIED`、`preserve/allow_changes` 非原生参数等。
 - `audio retake --project P --song <ACE 曲库歌曲> --at <秒> [--seed N] [--parent-candidate <key>] [--execute]`：默认只返回命令预览（`NOT_RUN`）。安装源码 `timeline.py Timeline.fork` 的语义是保留前缀 latent 与 PCM、切点（25 帧/秒，需偶数帧）之后仅重叠最多 256 帧原 PCM 再重生成后续；**不是任意局部区间替换或中段编辑**，预览与回执中的 `retake.not_supported` / `resolution` / `verification: UNVERIFIED` 如实标注。`--parent-candidate` 校验父候选存在及文件哈希并在回执记录 `retake.parent = {key, sha256}`；新候选写入独立目录，不覆盖原文件。
 - `audio score --project P --song <ACE 曲库歌曲> --format abc|midi|musicxml [--execute]`：调用 `acemusic score` 导出/转写曲库歌曲乐谱到 `audio/scores/<key>/score.<fmt>`，回执 `source: ace_library`、`verification: UNVERIFIED`。这是曲库侧转录，既不是候选音频的转录，也不是模型输出 Score。
@@ -146,7 +152,7 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
 - **复用现有分析能力（D02/D03）**：`audio music-analyze` 调用现有 `tools/audio-lyric-splitter/scripts/analyze_audio.py`（纯 numpy+scipy）估算 BPM/候选 BPM/半倍速试验，并复用 `edit_plan.py` 同款 `ffmpeg -af ebur128=peak=true` 测响度/真峰值；不新增音频分析器。分析脚本所在解释器默认与当前 Python 相同；若当前解释器缺少 numpy/scipy，会明确报依赖错误并可用环境变量 `H3AV_ANALYSIS_PYTHON` 指向已安装 numpy/scipy 的 Python（不自动安装依赖）。分析结果记录方法与可信度：BPM 标 `ESTIMATED`，附 `bpm_candidates`、`tested_half_double` 与方法说明，不把估算当绝对事实；响度标 `MEASURED`（工具差异可能小幅偏差）。分析绑定 `audio_sha256` 且 `analysis.json` 自身哈希记入回执；音频哈希变化、分析文件被改/缺失或回执 SHA 不一致时，旧分析在快照中为 `STALE`（`AUDIO_CHANGED` / `ANALYSIS_FILE_CHANGED` / …），不会继承为当前证据；`analyze_candidate` 拒绝音频与回执 SHA 不一致的候选，分析期间音频变化则作废。
 - **四层分离（D04）**：快照 `layers` 固定四层：
   1. `director_target`（Music Director）：当前 `music-plan.json` / `director_intent` 解析结果（含 `intent_sha256`、`intent_dependency_sha256`、`inherited`、错误信息）与候选生成时记录的 `music-request.json.music_control` 目标/优先级；
-  2. `submitted`（ACE Adapter）：`music-request.json.ace_plan.fields/priorities`、`ace_controls`、`ace-plan.txt` 哈希校验、score/reference/whole_song 等实际提交参数；
+  2. `submitted`（ACE Adapter）：`music-request.json.ace_plan.fields/priorities`、`ace_controls`（含 `plan_caption` 文本与哈希）、`ace-plan.txt` / `plan-caption.txt` 哈希校验、score/reference/whole_song 等实际提交参数；
   3. `model_plan`（ACE 模型内部计划 / Score 产物）：从 ACE `run` 运行日志的 `Plan: {...}` 行捕获模型内部计划，写候选 `model-plan.json` 并把文件哈希登记进 `result.json.model_plan`；快照同时标 `captured` 与 `receipt_registered`，只有已登记哈希且文件未变时才是正式证据。未捕获时如实 `captured: false`、`fields: null`，`ace-plan.txt` 是提交文件、**不能冒充模型内部计划**；`score_output` 记录产物存在性与哈希，有输入乐谱时还记录 `input_score_sha256` / `matches_input_score` / `provenance`（与输入字节相同不能算模型独立生成），仍不证明音频遵循度；
   4. `generation_facts`（实际音频分析 + 试听证据）：实际音频 SHA256、分析摘要、试听状态，均绑定当前音频哈希。
 - **项目明确容差，不设全局 BPM 阈值**：速度对账计算导演目标 → 提交 bpm → 模型计划 bpm（若捕获）→ 实测 BPM 的差值链（`reconciliation.tempo_bpm.chain`，如目标 104 / 提交 104 / 模型计划 103 / 实测 102，偏差 −1.923%）。只有项目母稿在 `acceptance_criteria.tempo.max_abs_percent` 明确声明正数容差、且实测值绑定当前音频时，才给出 `WITHIN_PROJECT_TOLERANCE` / `OUTSIDE_PROJECT_TOLERANCE` 与 `required_satisfied: true/false`；否则为 `OBSERVED_NO_PROJECT_TOLERANCE`（或 `UNVERIFIED`），`required_satisfied: null`。同一偏差在不同业务（独立流行/舞蹈卡点/短剧配乐/循环 BGM/指定旋律演奏）意义不同，由音乐导演按业务解释。`acceptance_criteria` 非法时记录 `tolerance.error`，不静默套用阈值。
@@ -176,6 +182,8 @@ BPM 估算可能出现半速或倍速，结合结构与人工听感判断。Scor
 - **服务归属**：`ace_session`（`tools/resource_runtime.py`）只停止"本次自己启动且原本未运行"的服务，执行前已运行或 `ACEMUSIC_HOST` 指定的服务记外部归属并保持原样。外部已有 ACE 服务不要擅自 `service stop`；用户手动管控。`H3AV_KEEP_ACE_SERVICE=1` 可保留自建服务供连续任务复用。
 - 生成前核对空闲显存，资源争用时分批执行，保留用户已锁定的画质与模型。
 - **`audio doctor` 现状**：只读多维状态（配置/文件/环境/CLI/服务/模型/推理/GPU），不启动服务或模型；`inference: NOT_RUN` 与 `gpu_resource` 独立展示，不代表推理已验证，不要把它当"可生成"证明。ACE 状态只用 `ps --json`，失败返回 UNKNOWN。
+- **本机 CLI 版本与质量上限**：本机安装为 acemusic 0.3.2（Flash，`lm-int8` + `dit` + `decoder`）；上游 0.4.x 已增加音频局部改段（替换/插入/删除，不再只有前缀 retake）、Flash Hissyfilter、DiT LoRA、Studio 分轨（HTDemucs 等）与 MIDI 转写——升级前先跑 `audio ace-capabilities` 复核，不把新参数写进未核验的假定。Flash 本地版的人声与高频细节弱于线上更大模型，底噪是当前质量水平的一部分；要更高人声/母带质量属于模型上限问题，靠提示词与参数解决不了，交付时应如实说明。
+- **候选数量**：正式交付先跑 2–4 个不同 seed 的候选再试听择优（官方评测每 prompt 取 2 个候选中音素错误更低者，best-of-8 可把 SongBench 从 6.58 提到 6.74）；先换 seed，再决定是否重写提示词或改用 `--abc` / 乐谱。
 - **`h3av reading plan --skill` 等 CLI 仅覆盖原 5 个独立 Skill**：music-director 已注册（见 `USAGE.md`）；旧命令行为以实际 CLI 为准。
 
 ## 适配新模型的写法（约定）

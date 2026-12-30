@@ -162,8 +162,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 75729,
-      "sha256": "e4400f5204ab6fa460af08278f7605d2bc7fa4fcb68f5adc15ec4d0e5e9146b5"
+      "bytes": 75853,
+      "sha256": "2902644dec2acd7585a6a0a9bdc7645ce6b29cf8fb1e94fb66436342f8c2c2f7"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -927,8 +927,8 @@
     },
     {
       "path": "references/ace-music.md",
-      "bytes": 35599,
-      "sha256": "1c1b2a85774c98efedd557d75e7af08b516e7207fcfd5941bda5423f2fded02d"
+      "bytes": 41330,
+      "sha256": "538e9c40a992bcdd6e4ba205ed95b0620fcee7701efd7418157f09e13edf6504"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -1892,13 +1892,13 @@
     },
     {
       "path": "skills/music-director/SKILL.md",
-      "bytes": 23026,
-      "sha256": "e97073d02e808abd86143ca56a5ec14f50cc612577883c864312f8a09f93c71a"
+      "bytes": 23795,
+      "sha256": "be6e6a94c8e511755a0e07da1e361e92bce36c64d6d4f094f0a6aa5a41bbb03f"
     },
     {
       "path": "skills/music-director/references/arrangement-production.md",
-      "bytes": 9849,
-      "sha256": "1a0c54885ff9efaf1aabec748674dfb7fe3304bc1c51768d8440c7170c5dcd96"
+      "bytes": 10474,
+      "sha256": "506d44b4379d18c87de85aabce579b2325fc2afd24f174a304948b8dd6066257"
     },
     {
       "path": "skills/music-director/references/composition.md",
@@ -1917,8 +1917,8 @@
     },
     {
       "path": "skills/music-director/references/review-and-audit.md",
-      "bytes": 13974,
-      "sha256": "f0f0fed7bb72d48abe725398ad5dd5937e40ad6834a57fb4a697fdd903069bc8"
+      "bytes": 13995,
+      "sha256": "baec8cc2dd709046b2f0071a1b070e6c1193b85484145aca586ae31a7b723554"
     },
     {
       "path": "skills/music-director/references/songwriting.md",
@@ -2257,8 +2257,8 @@
     },
     {
       "path": "tests/test_audio_ace_adapter.py",
-      "bytes": 51204,
-      "sha256": "52bf2eec8e3a1025ef135670092e72e221181e0cc108950650df2706e49d96d2"
+      "bytes": 60052,
+      "sha256": "95883fb3237eb8237339f2a9e91fc1eb117fa85c53fb94451258b5f3ef4dc1fd"
     },
     {
       "path": "tests/test_audio_contract.py",
@@ -2632,8 +2632,8 @@
     },
     {
       "path": "tools/ace_adapter.py",
-      "bytes": 34233,
-      "sha256": "b0ec6f35277d1ff20c8af97b2d367b940afe385239e7b5c2422c8ccab53e066e"
+      "bytes": 37332,
+      "sha256": "e57a9167717f7ebefb3a02b30fdb2090e44598fa516da6e87dab9d86872805c4"
     },
     {
       "path": "tools/add_lora.py",
@@ -2727,8 +2727,8 @@
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 103839,
-      "sha256": "093c8894a6223231ead03c45de19834f7bada9abc19c6738f73fcc27336921b7"
+      "bytes": 106146,
+      "sha256": "9c1fca20eccc96ac48ce7cb85ad92ad859cd63a867d2369eff8c1ef833eea323"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -3117,8 +3117,8 @@
     },
     {
       "path": "tools/music_review.py",
-      "bytes": 66008,
-      "sha256": "30692f07dfe185bb344f8e1939ee40d6d75cc144dec7c5d7d11e89fa5bc4cb28"
+      "bytes": 66112,
+      "sha256": "d4a6c0f39db96710784bfe0d2809e708fd04e6064bb129263006303101016870"
     },
     {
       "path": "tools/parameter_catalog.py",

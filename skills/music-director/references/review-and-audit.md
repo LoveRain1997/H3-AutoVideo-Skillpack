@@ -34,7 +34,7 @@
 | 层 | 要写清什么 | 核对方式 |
 |---|---|---|
 | 第一层：创作目标 | 音乐导演/总导演希望音乐怎样：曲式、段落能量、动机、配器、声线、情绪弧线、使用场景，以及候选生成时 `music-request.json.music_control` 记录的目标字段与优先级（`required` / `preferred`） | 读当前 `music-plan.json` / `director_intent` 解析与候选 `music_control`；用 `python scripts/h3av.py audio music-review --project P --candidate KEY` 查看 `layers.director_target` |
-| 第二层：实际提交 | 适配层实际传给 ACE 的字段与文本（`ace_plan.fields`、`ace_controls`、`ace-plan.txt`、`score.abc`、`reference-audio.*`、`whole_song` 等） | `layers.submitted`（来自 `music-request.json` 与实际提交文件哈希）；`ace-plan.txt` 是提交文件，不是模型内部计划 |
+| 第二层：实际提交 | 适配层实际传给 ACE 的字段与文本（`ace_plan.fields`、`ace_controls`、`ace-plan.txt`、`plan-caption.txt`、`score.abc`、`reference-audio.*`、`whole_song` 等） | `layers.submitted`（来自 `music-request.json` 与实际提交文件哈希）；`ace-plan.txt` 是提交文件，不是模型内部计划 |
 | 第三层：模型内部计划 / Score 产物 | 模型实际改写/生成的内部计划（候选目录捕获的 `model-plan.json`，需在 `result.json.model_plan` 登记哈希）与模型输出 `score_output` 产物；未捕获时如实写 `captured: false`，不能把提交的 plan 当模型内部计划 | `layers.model_plan` 同时核对 `captured` 与 `receipt_registered`；`score_output` 有输入乐谱时核对 `provenance`（与输入字节完全一致只能说明来源是输入乐谱，不能当模型独立生成），且均不证明音频遵循度 |
 | 第四层：生成事实 | 实际输出实现了什么：真实时长、实测 BPM、响度、真峰值、是否唱出全部歌词、段落 cue 与留白是否兑现 | 绑定当前 `audio_sha256` 的 `analysis.json`（现有分析脚本估算 BPM，标 `ESTIMATED`；ffmpeg ebur128 测响度）与实际试听；`layers.generation_facts`。**只写测到的** |
 

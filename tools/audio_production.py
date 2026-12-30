@@ -1197,6 +1197,7 @@ def prepare(root, args, plan=None):
                 raise ValueError("ACE 描述与歌词合计不能超过 4096 字符")
             plan_text = None
             score_text = None
+            plan_caption_text = None
             reference_source = None
             if control is not None:
                 mapped = ace_adapter.map_control(control, base_dir=root)
@@ -1250,9 +1251,21 @@ def prepare(root, args, plan=None):
                     controls_meta["score"] = {
                         k: v for k, v in mapped["score"].items() if k != "_text"
                     }
-                for name in ("write_score", "score_output", "whole_song"):
+                for name in ("write_score", "score_output", "whole_song", "plan_caption"):
                     if mapped[name] is not None:
                         controls_meta[name] = mapped[name]
+                if mapped["plan_caption"] is not None:
+                    plan_caption_text = mapped["plan_caption"]["text"]
+                    # --plan-caption-prompt rebuilds the strict LM prompt (# Caption / # Lyric
+                    # headings included) and refuses to cut lyrics past 4096 characters.
+                    if (
+                        mapped["plan_caption"]["use_in_prompt"]
+                        and len(plan_caption_text) + len(lyrics or "") + 32 > 4096
+                    ):
+                        raise ValueError(
+                            "plan_caption.use_in_prompt 时描述与歌词（含 # Caption / # Lyric 标题行）"
+                            "合计不能超过 4096 字符"
+                        )
                 if mapped["reference_audio"] is not None:
                     ref = mapped["reference_audio"]
                     reference_source = ref["path"]
@@ -1297,6 +1310,8 @@ def prepare(root, args, plan=None):
             job["plan_text"] = plan_text
         if score_text is not None:
             job["score_text"] = score_text
+        if plan_caption_text is not None:
+            job["plan_caption_text"] = plan_caption_text
         if reference_source is not None:
             job["reference"] = {"source": reference_source}
     return job
@@ -1322,6 +1337,15 @@ def cached(job):
             receipt.get("ace_plan_sha256") != expected
             or not plan_path.is_file()
             or _sha256_text(plan_path.read_text(encoding="utf-8")) != expected
+        ):
+            raise ValueError(f"候选缓存已变化 {path}")
+    if job.get("plan_caption_text") is not None:
+        caption_path = path.parent / "plan-caption.txt"
+        expected = _sha256_text(job["plan_caption_text"])
+        if (
+            receipt.get("ace_plan_caption_sha256") != expected
+            or not caption_path.is_file()
+            or _sha256_text(caption_path.read_text(encoding="utf-8")) != expected
         ):
             raise ValueError(f"候选缓存已变化 {path}")
     model_plan_meta = receipt.get("model_plan")
@@ -1408,6 +1432,16 @@ def publish(job, generate):
                     raise ValueError("ACE 计划文件缺失或与请求不一致")
                 receipt["ace_plan_sha256"] = plan_sha
             controls = job["request"].get("ace_controls") or {}
+            if controls.get("plan_caption"):
+                caption_path = stage / "plan-caption.txt"
+                caption_sha = (
+                    _sha256_text(caption_path.read_text(encoding="utf-8"))
+                    if caption_path.is_file()
+                    else None
+                )
+                if caption_sha != controls["plan_caption"]["sha256"]:
+                    raise ValueError("ACE plan 描述文件缺失或与请求不一致")
+                receipt["ace_plan_caption_sha256"] = caption_sha
             if controls.get("score"):
                 score_path = stage / "score.abc"
                 score_sha = (
@@ -1671,6 +1705,13 @@ def launch(jobs, log, device=None):
                 with plan_path.open("w", encoding="utf-8", newline="\n") as stream:
                     stream.write(job["plan_text"])
                 command += ["--plan", str(plan_path)]
+            if controls.get("plan_caption"):
+                caption_path = stage / "plan-caption.txt"
+                with caption_path.open("w", encoding="utf-8", newline="\n") as stream:
+                    stream.write(job["plan_caption_text"])
+                command += ["--plan-caption-file", str(caption_path)]
+                if controls["plan_caption"].get("use_in_prompt"):
+                    command += ["--plan-caption-prompt"]
             if controls.get("score"):
                 score_path = stage / "score.abc"
                 with score_path.open("w", encoding="utf-8", newline="\n") as stream:

@@ -81,6 +81,8 @@
   - 乐器写主导者与动作（"fingerpicked acoustic guitar, upright bass, brushed drums"）。
   - 能量变化写结构（"builds from a sparse verse to a full band final chorus"）。
   - 用英文描述通常更稳（训练字幕多为英文），歌词用目标语言（见 `references/ace-music.md`）。
+  - 篇幅和颗粒度参照模型内置示例（ACE 200 条示例中位约 350 字符、上限约 600）：年代/参考指纹 + 子流派 + 人声特质 + 主奏乐器与律动 + 逐段编配 + 制作质感 + 速度。只写两三句骨架会得到最泛的通用音色；写前用 `acemusic examples`（或安装目录 `data/examples.json`）挑 1–2 条同风格示例做锚点。
+  - 短钩子、童趣歌词或短时长也要写清年代/子流派与编配，否则模型会把内部计划改写成童趣/广告配乐；定稿 caption 用 `music_control.plan_caption` 固定（ACE 适配卡“适配器落点”）。
 - 写"结构中的编曲事件"而不是形容词：`bridge 抽空为 felt piano + 人声，第二副歌加入弦乐与高八度和声`。
 - 冲突检查：不要写互相矛盾的描述（slow + high-energy dance track）；模型会自行裁决，结果不可控。
 - 避免否定句清单（"no drums, no reverb…"）——直接写"要什么"更可靠；ACE 适配证据显示否定词遵循不稳定。
