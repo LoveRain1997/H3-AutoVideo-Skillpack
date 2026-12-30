@@ -955,7 +955,7 @@ The performer never behaves intoxicated.
 
 ## H. 成品范本库:13 支 I2VA 反推提示词全集(2026-10 并入)
 
-> 来源:`H3_I2VA_反推` 13 支单人视频反推;首帧图目录 `D:\Users\Administrator\Downloads\H3_I2VA_反推\`,每支上传对应 `XX_..._首帧.jpg` 作 <Picture 1>,粘贴提示词即可生成。
+> 来源:`H3_I2VA_反推` 13 支单人视频反推;每支上传对应首帧图 `XX_..._首帧.jpg` 作 <Picture 1>,粘贴提示词即可生成。
 > 全部正文零外貌/服装/环境描写(<Picture 1> is the sole visual authority);时长与原片一致(11 号超 H3 上限,截取前 15s);声音两字段为按体裁重建,需要原声时在装配阶段铺回原音轨。
 
 ### H0. 13 支范本提炼的成品规律(与 A-G 章的对接)
@@ -5051,8 +5051,8 @@ non_diegetic_music: N/A
 ```yaml
 method: postproduction_copy
 source:
-  path: d:\Users\Administrator\Downloads\女人的身体为什么这么美妙 _  Miniskirt-AOA｜短裙的权威我后知后觉_P1_Miniskirt.mp4
-  sha256: f0aeed79425db69b8788c926c8027ef833234fbe4d92c5e10f9a9b9344b29097
+  path: <source_video.mp4>   # 本机素材路径，不入库
+  sha256: <source_video_sha256>
   audio_stream_index: 1
   audio_start_s: 0.0
 audio_status: unavailable   # 音轨存在但未核听，未写歌词/曲风
@@ -5389,8 +5389,8 @@ non_diegetic_music: N/A
 ```yaml
 method: postproduction_copy
 source:
-  path: d:\Users\Administrator\Downloads\女人的身体为什么这么美妙 _  Miniskirt-AOA｜短裙的权威我后知后觉_P1_Miniskirt.mp4
-  sha256: f0aeed79425db69b8788c926c8027ef833234fbe4d92c5e10f9a9b9344b29097
+  path: <source_video.mp4>   # 本机素材路径，不入库
+  sha256: <source_video_sha256>
   audio_stream_index: 1
   audio_start_s: 0.0
 audio_status: unavailable

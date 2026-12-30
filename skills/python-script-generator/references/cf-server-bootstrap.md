@@ -59,12 +59,12 @@ subprocess.Popen(cmd, cwd=cf_dir, stdout=log_file, stderr=subprocess.STDOUT,
 
 ## 四、未安装时的引导模板（`CF_INSTALL_HINT`）
 
-> **强制触发**：检测到本机没有 ComfyUI（扫描不到 `main.py`）、或端口 8188 不可达且无安装目录、或工作流报缺节点/缺模型时，**必须先读 `COMFYUI_SETUP_GUIDE.md`**，按其中的"自动安装"流程引导用户——**禁止**只丢一句"请自行安装 ComfyUI"或只给 GitHub 首页。
+> **强制触发**：检测到本机没有 ComfyUI（扫描不到 `main.py`）、或端口 8188 不可达且无安装目录、或工作流报缺节点/缺模型时，**先跑 `python scripts/h3av.py setup --capability image`** 生成缺失清单与安装命令，再按 `COMFYUI_SETUP_GUIDE.md` 引导用户——**禁止**只丢一句"请自行安装 ComfyUI"或只给 GitHub 首页。
 >
 > **安装确认门（设计级，不可跳过）**：
-> 1. 先跑 `python tools/setup_comfyui.py plan --gpu nvidia --mirror-hf --out plan.json`（只读扫描，出缺失清单与总大小）。
-> 2. 把 plan 给用户过目，**明确问："是否安装这些（约 XX GB）？"** 等用户明确回答。
-> 3. 用户说"装/是/开始"后，才跑 `apply --plan plan.json --confirmed`。**没有用户确认就执行 apply = 违规**；`--confirmed` 标记只能由用户授权后加，AI 不得自行加。
+> 1. 先跑只读计划：`python scripts/h3av.py setup --capability image`（等价 `python tools/setup_comfyui.py plan --preset all --out plan.json`，出缺失清单与总大小；国内网络不可达加 `--network cn`）。
+> 2. 把计划给用户过目，**明确问："是否安装这些（约 XX GB）？"** 等用户明确回答。
+> 3. 用户说"装/是/开始"后，才跑 `--apply`（等价 `apply --plan plan.json --confirmed --plan-sha256 <指纹>`）。**没有用户确认就执行 apply = 违规**；`--confirmed` 标记只能由用户授权后加，AI 不得自行加。
 > 4. 用户拒绝或没回答 → 停在那里，不下载、不安装。
 
 **模型在场核对**：文件存在性检查会被 `extra_model_paths.yaml` 指向空目录骗过（检查工具报「All present」，运行实例 `object_info` 却全部缺失）。权威核对 = 服务健康后查 `object_info` 逐类比对，字段映射：`UNETLoader→unet_name`、`CLIPLoader→clip_name`、`VAELoader→vae_name`、LoRA 在 `LoraLoader(ModelOnly)→lora_name` 的并集；缺任何一项 → 走本节安装引导。任务级 `extra_model_paths.yaml` + `--extra-model-paths-config` 是接模型根的标准方式（见舞蹈任务模式），不要改全局 yaml。

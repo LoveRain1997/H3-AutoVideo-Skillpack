@@ -1,6 +1,7 @@
 {
   "schema": "reference-workflows/1",
-  "root": "D:\\Users\\Administrator\\StudioProjects\\neko-workbench\\workflows",
+  "source": "本地 ComfyUI UI 格式参考工作流目录（只读提取；生成机路径不入库）",
+  "regenerate": "python tools/absorb_reference_workflows.py --root <工作流目录> --out skills/python-script-generator/references/reference-workflows.json",
   "count": 30,
   "items": [
     {

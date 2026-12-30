@@ -165,88 +165,19 @@ python tools/setup_tela.py apply --plan tela-plan.json --confirmed --plan-sha256
 - 脚本不安装 Tela 程序本体，也不改系统环境；程序本体仍按 §2 的官方 Releases 安装。
 
 
-**基础组件**（必需；文本编码器与 VAE 来自两个仓库）：
+**清单里的文件**（`plan` 的输出已带仓库、路径与目标目录，无需手抄；下面是登记口径）：
 
-```bash
-export TELA_MODELS="${TELA_MODELS:-$HOME/.tela/models}"
-# 文本编码器：Tela 只支持 int8/int4；这份是 INT8-ConvRot，请求必须 text=int8
-huggingface-cli download OTMFLY/Qwen3-VL-32B-Ultra-Heretic-MiniMax-H3-ComfyUI-INT8-ConvRot \
-  text_encoders/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors \
-  --local-dir "$TELA_MODELS"
-# 视频 / 音频 VAE
-huggingface-cli download Comfy-Org/MiniMax-H3 \
-  vae/minimax_h3_video_vae_int8_convrot.safetensors \
-  vae/minimax_h3_audio_vae_fp32.safetensors \
-  --local-dir "$TELA_MODELS"
-```
+| 组件 | 仓库 / 文件 | 落位 |
+|---|---|---|
+| 文本编码器（必需） | `OTMFLY/Qwen3-VL-32B-Ultra-Heretic-MiniMax-H3-ComfyUI-INT8-ConvRot` 的 `text_encoders/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors`（INT8-ConvRot，请求必须 `text=int8`） | `text_encoders/` |
+| 视频 / 音频 VAE（必需） | `Comfy-Org/MiniMax-H3` 的 `vae/minimax_h3_video_vae_int8_convrot.safetensors`、`vae/minimax_h3_audio_vae_fp32.safetensors` | `vae/` |
+| DiT 主干（按 §1 选一套） | NVFP4：`sfumato-ai/MiniMax-H3-NVFP4` 的 `dit/minimax-h3-ref2va-nvfp4.safetensors`（约 12.83 GB，50 系 16GB 默认）；INT8：`Comfy-Org/MiniMax-H3` 的 `diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors`（约 21 GB，通用默认）；W6A8 兼容档（8GB）：`minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors`（约 16 GB）；INT4 备用：`sfumato-ai/MiniMax-H3-INT4` 的 `dit/minimax-h3-ref2va-int4.safetensors`（约 11.77 GB）。官方把 DiT 放在仓库 `dit/` 下，手动下载须移进 `diffusion_models/` | `diffusion_models/` |
+| LoRA（按模板） | FL2VA 8 步 turbo（仅首尾帧模板）：`Comfy-Org/MiniMax-H3` 的 `loras/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors`；Ref2VA 6 步：`pika_h3_flex_ref2va_v1_bf16.safetensors`，仓库 `Pika-Labs/Pika-H3-Flex`（官方未给仓库内路径，以仓库页为准） | `loras/` |
+| 2D 静态图 VAE（可选，只出视频可不下） | `ostris/ostris_h3_image_vae` 的 `ostris_h3_image_vae_fp16.safetensors`（1.11 GB，首选）；没有则回退 `minimax_h3_image_vae_fp16.safetensors`，再回退 3D 视频 VAE | `vae/` |
+| 独立超分权重（仅 `h3av upscale` / Runner `--upscale` 用） | SeedVR2 3B INT8：`Comfy-Org/SeedVR2` 的 `diffusion_models/seedvr2_3b_int8_convrot.safetensors` + `vae/seedvr2_ema_vae_fp16.safetensors`（约 3.2 GB + 0.47 GB，必须是这份带 `positive_conditioning` / `negative_conditioning` 的转换版，社区 `seedvr2_ema_3b_fp16` 会报 `unrecognized --upscaler checkpoint`；7B 档 `seedvr2_7b_int8_convrot` 16GB 卡未验证）；RelayVSR x2：`Comfy-Org/RelayVSR` 的 `diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors` + `vae/relayvsr_flash_vae_x2_fp32.safetensors`（固定 x2/x4，x4 文件名按仓库页核对） | 按仓库路径直接 `--local-dir "$TELA_MODELS"` |
 
-**DiT 主干**——按 §1 选一套。注意官方把 DiT 放在仓库的 `dit/` 下，要先下到临时目录再移进 `diffusion_models/`：
-
-```bash
-# 50 系 16GB 档默认：Tela 原生 NVFP4，仅 Ref2VA（约 12.83 GB）
-huggingface-cli download sfumato-ai/MiniMax-H3-NVFP4 \
-  dit/minimax-h3-ref2va-nvfp4.safetensors \
-  --local-dir /tmp/h3-dl
-mv /tmp/h3-dl/dit/minimax-h3-ref2va-nvfp4.safetensors "$TELA_MODELS/diffusion_models/"
-
-# 12GB+ / 40 系 / 24GB+ 通用默认：官方 INT8 Ref2VA（约 21 GB）
-huggingface-cli download Comfy-Org/MiniMax-H3 \
-  diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors \
-  --local-dir /tmp/h3-dl
-mv /tmp/h3-dl/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors "$TELA_MODELS/diffusion_models/"
-
-# 8GB 显存档（官方没有 8GB Ref2VA）：W6A8 兼容档，约 16 GB
-# minimax_h3_hybrid_fl2va_ref2va_b25-49_w6a8.safetensors
-
-# INT4（通用备用）。只需要 ref2va 这一份，约 11.77 GB
-huggingface-cli download sfumato-ai/MiniMax-H3-INT4 \
-  dit/minimax-h3-ref2va-int4.safetensors \
-  --local-dir /tmp/h3-dl
-mv /tmp/h3-dl/dit/minimax-h3-*.safetensors "$TELA_MODELS/diffusion_models/"
-```
-
-**LoRA**：
-
-```bash
-# FL2VA 8 步 turbo（只有用首尾帧模板才需要）；仓库内路径以 Comfy-Org/MiniMax-H3 页面为准
-huggingface-cli download Comfy-Org/MiniMax-H3 \
-  loras/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors \
-  --local-dir "$TELA_MODELS"
-# Ref2VA 6 步蒸馏 LoRA：pika_h3_flex_ref2va_v1_bf16.safetensors，仓库 Pika-Labs/Pika-H3-Flex，放进 loras/
-```
-
-Tela 官方文档没有给出 Pika LoRA 的下载命令，只给出了仓库名 `Pika-Labs/Pika-H3-Flex` 与文件名 `pika_h3_flex_ref2va_v1_bf16.safetensors`；仓库内的路径以仓库页面为准。
-
-**可选**：2D 静态图 VAE（官方：`ostris_h3_image_vae_fp16.safetensors`，1.11 GB，静态图首选；没有则回退到官方的 `minimax_h3_image_vae_fp16.safetensors`，再回退到 3D 视频 VAE）。只出视频可以不下。
-
-```bash
-huggingface-cli download ostris/ostris_h3_image_vae \
-  ostris_h3_image_vae_fp16.safetensors \
-  --local-dir "$TELA_MODELS/vae"
-```
-
-**可选：独立超分权重**（只有用 `h3av upscale` / Runner 的 `--upscale` / `post.upscale` 时才需要；不超分可以不下）。目录布局与仓库内路径一致，可以直接 `--local-dir "$TELA_MODELS"`：
-
-```bash
-# SeedVR2 3B INT8-ConvRot（4K 常用；约 3.2 GB）+ 配套 EMA VAE（约 0.47 GB）
-# 必须用 Comfy-Org 这份转换版：带 positive_conditioning / negative_conditioning 张量，Tela 才认。
-huggingface-cli download Comfy-Org/SeedVR2 \
-  diffusion_models/seedvr2_3b_int8_convrot.safetensors \
-  vae/seedvr2_ema_vae_fp16.safetensors \
-  --local-dir "$TELA_MODELS"
-
-# RelayVSR x2（快；只支持固定 x2 / x4，x4 文件名按仓库页核对）
-huggingface-cli download Comfy-Org/RelayVSR \
-  diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors \
-  vae/relayvsr_flash_vae_x2_fp32.safetensors \
-  --local-dir "$TELA_MODELS"
-```
-
-- 社区里的 `seedvr2_ema_3b_fp16.safetensors`（如 numz/SeedVR2_comfyUI）**不行**：缺 `positive_conditioning` / `negative_conditioning`，Tela 会报 `unrecognized --upscaler checkpoint`。
-- SeedVR2-7B 的权重文件名 Tela 认 `seedvr2_7b_int8_convrot.safetensors`，16GB 卡未验证，来源以仓库页为准。
-- 这份权重不在 `tela_env.py check` 的清单里（该清单只覆盖生成通道），超分前用 `h3av upscale`（默认 dry-run）看 Tela 能否认到权重。
-
-**网络不通时**（本包补充，非 Tela 官方内容）：HuggingFace 可换镜像端点——命令前先 `set HF_ENDPOINT=https://hf-mirror.com`（Windows）或 `export HF_ENDPOINT=https://hf-mirror.com`；镜像上没有的仓库按用户所在网络环境另找来源，找不到就如实告诉用户，不要换成名字相近的别的权重。
+- 手动下载用 `huggingface-cli download`（新版 `hf download`，参数相同），Windows 可在 Git Bash 执行或按仓库页逐个下载后按 §3 放好。超分权重不在 `tela_env.py check` 清单里，超分前用 `h3av upscale`（默认 dry-run）看 Tela 能否认到权重。
+- **网络不通时**（本包补充，非 Tela 官方内容）：显式用 `--network cn` 或 `--mirror-hf`（等价于设 `HF_ENDPOINT=https://hf-mirror.com`）；镜像上没有的仓库按用户网络环境另找来源，找不到就如实告诉用户，不要换成名字相近的别的权重。
 
 ## 5. 第 4 步：验证
 

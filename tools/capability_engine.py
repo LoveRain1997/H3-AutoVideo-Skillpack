@@ -449,12 +449,13 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     }
     if route == "galgame":
         prompt_draft = (
-            "默认交付导演设计与对应草稿：可玩节点、可见资产 ID（galgame.json）与场景图像提示词草稿；"
-            "一句话故事种子先用 story-developer 产出紧凑故事包（故事、角色、分支因果），再由 galgame-director 统一写节点、分支与资产计划。"
+            "默认交付导演设计与对应草稿：Ren'Py 原生工程（game/script.rpy 等 .rpy 剧情脚本 + game/characters.rpy）、"
+            "资产台账（task/galgame/assets.json：资产 ID、母版/变体链、生图配置）与场景图像提示词草稿；"
+            "一句话故事种子先用 story-developer 产出紧凑故事包（故事、角色、分支因果），再由 galgame-director 统一写剧情、分支与资产计划。"
             "场景图像提示词是静态 Galgame 画面提示词，不写 H3 视频 Job 字段或 <Picture N>/<Audio N> 假槽号；"
             "未绑定资产写明待绑权责，不冒充已通过工程编译校验的正式 prompts/sceneNN.md。"
             "生图、试音与配音只在用户授权后按 GALGAME_MODE 的官方 CLI 执行。")
-        requires = ["创意与用户锁定项", "角色、场景与视觉资产依据", "分支、节点与演出连续性细排", "正式工程设计检查"]
+        requires = ["创意与用户锁定项", "角色、场景与视觉资产依据", "分支、节点与演出连续性细排", "Ren'Py 工程 lint 与交付检查"]
     elif not h3_prompt:
         prompt_draft = (
             "默认交付音乐导演设计与可直接使用的提示词/设计稿：主题与情绪线、歌词或纯音乐设计、曲式与编曲、声音设计，"
@@ -1210,13 +1211,13 @@ def _cmd_list(args) -> int:
     if args.json:
         print(json.dumps(catalog, ensure_ascii=False, indent=2))
         return 0
+    print("产品支持能力（能力目录登记内容；不代表本机已安装或可执行——本机状态用 "
+          "python scripts/h3av.py doctor / doctor --capability <分组>）")
     for category in catalog.get("categories") or []:
         print(f"\n[{category.get('id')}] {category.get('label')}")
         for cap in category.get("capabilities") or []:
             impls = index["implementations"].get(cap.get("id"), [])
-            usable = sum(1 for x in impls if (x.get("status") or {}).get("executable") == "ready"
-                         and (x.get("status") or {}).get("policy") == "allowed")
-            print(f"  {cap.get('id'):42s} {cap.get('label')}  ({usable}/{len(impls)} ready)")
+            print(f"  {cap.get('id'):42s} {cap.get('label')}  (登记实现 {len(impls)})")
     return 0
 
 

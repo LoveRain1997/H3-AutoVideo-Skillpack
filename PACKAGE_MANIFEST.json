@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 677,
+  "file_count": 676,
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -67,8 +67,8 @@
     },
     {
       "path": "COMFYUI_SETUP_GUIDE.md",
-      "bytes": 14317,
-      "sha256": "a5ac03c7c2d1e189f07c08499636d79348bb3343060dd64496452649809487c2"
+      "bytes": 5397,
+      "sha256": "3c820c618f0a34b8102c47ae1599a49f8958d8b376ec100af30740bba08a5f5e"
     },
     {
       "path": "DANCE_PROMPT_COMPLIANCE_AUDIT.md",
@@ -127,8 +127,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 25296,
-      "sha256": "bd621c6f0a8bce4705e78084f740a76611c3cc282dc6e853959867ae80965eb4"
+      "bytes": 25654,
+      "sha256": "2df37eb7222df8e3eb77b51c89f27d61b1a86b637d02897e4cd21118cb094fba"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -142,13 +142,13 @@
     },
     {
       "path": "SKILL_OPERATIONS.md",
-      "bytes": 24464,
-      "sha256": "f932e089b129dc671a418f99881fe5379a741497362f8660c0440dead0b8c89f"
+      "bytes": 25013,
+      "sha256": "6574a68d92ffac438ffd3a6af7e35d73914454eb250a1278ec2544ee15d11d4a"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
-      "bytes": 51569,
-      "sha256": "a471196bfa8abe5bbd6d21bdf63dfcf754eb8feb787090e1b0ceae466d947f47"
+      "bytes": 50096,
+      "sha256": "d877ca1bccae29e043ab4e4dc2444ea747ad57c401c5fa6794a07aa33049fdf2"
     },
     {
       "path": "TERMINOLOGY.md",
@@ -157,8 +157,8 @@
     },
     {
       "path": "TROUBLESHOOTING.md",
-      "bytes": 40207,
-      "sha256": "d27072ce592a9b75df6bd43d89b1a4fce96b42962093440b8cc0c4949df9b861"
+      "bytes": 40521,
+      "sha256": "32b0160358d453c70144bc4230ece9017c1653e22a43b9dc6fab218ce6054359"
     },
     {
       "path": "USAGE.md",
@@ -457,8 +457,8 @@
     },
     {
       "path": "core/quality/tela-compat-matrix.md",
-      "bytes": 6364,
-      "sha256": "38ab8f96af9640790b1554d1068558a0f593df569da5aafbce6240cb983ba091"
+      "bytes": 6317,
+      "sha256": "9f21638a78e0989421869fcdf416202d9c404227fdeb5c4633d00dff0f0837d1"
     },
     {
       "path": "core/quality/whole-work-first.md",
@@ -867,8 +867,8 @@
     },
     {
       "path": "packaging/build_skill.py",
-      "bytes": 4558,
-      "sha256": "953ffd43172ecffe31359369615ee4b373fd74e7e4a1bcf49c4bf281088b10d9"
+      "bytes": 9789,
+      "sha256": "6867a8343dcd40b8642dbcd30886ff618f67fd166d6e6114bea7fcad76ab9977"
     },
     {
       "path": "profiles/README.md",
@@ -1247,8 +1247,8 @@
     },
     {
       "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
-      "bytes": 661172,
-      "sha256": "c170d432f77a7f5ca2223e7d556d2bec39479f454acefc50b03e5478a519537c"
+      "bytes": 660862,
+      "sha256": "efcb5f1b849f9d114effcdf4888ea5a6cc42675216c586973be578ca0f763f0e"
     },
     {
       "path": "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md",
@@ -1317,8 +1317,8 @@
     },
     {
       "path": "research-archive/drama-lapian-research/README.md",
-      "bytes": 2645,
-      "sha256": "cd92d8b36aceb3806d59967a8ffb83be58b15c9bba54f217ea6b070f31352868"
+      "bytes": 2585,
+      "sha256": "accd8e8d0db05bb146dfdd926c96f6e525abb26a2ac7162d207a2fc40fe2b993"
     },
     {
       "path": "research-archive/drama-lapian-research/视频分析报告/193韩立陆元镇深意_拉片分析.md",
@@ -1567,8 +1567,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 179193,
-      "sha256": "7d5f7e71d479d5b94ec394fb27559c35709e3d345e16cd320722ea553c9cf461"
+      "bytes": 207565,
+      "sha256": "09b9d09fcdfa78e8b22cafa7712b091ae10dec541a772afa5f3e13b7a5ba541a"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1952,8 +1952,8 @@
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
-      "bytes": 9918,
-      "sha256": "139ae14d4e99a1ca5e3885c9f8480e1f6fa620edfdb2af92c962859cd5085d4f"
+      "bytes": 10104,
+      "sha256": "657eb7484b0fb21fca0c2ea0f6b31512889a2ec90b18eca48a7e46d6dadff45d"
     },
     {
       "path": "skills/python-script-generator/references/engine-upgrade-runbook.md",
@@ -1982,13 +1982,8 @@
     },
     {
       "path": "skills/python-script-generator/references/reference-workflows.json",
-      "bytes": 43767,
-      "sha256": "6c2a73bc2719a04b85f36e9b664df220161fd540c89c9973f5d425e8f7dffee0"
-    },
-    {
-      "path": "skills/python-script-generator/references/reference-workflows.md",
-      "bytes": 9412,
-      "sha256": "89ab87715ee4d66c5daab45c14c2d130b7517dfa6afda1d26caecd3854a5fd79"
+      "bytes": 43952,
+      "sha256": "4e8d8e3b735a0e4f9c0cc2a30927a70a9cfcbc012cb5d417cfc36752d150b146"
     },
     {
       "path": "skills/python-script-generator/references/runner-and-build.md",
@@ -1997,8 +1992,8 @@
     },
     {
       "path": "skills/python-script-generator/references/tela-engine.md",
-      "bytes": 62288,
-      "sha256": "1ef83b8644259d1190f1e4f6b1015324127472afaf81997181d92d54ed156100"
+      "bytes": 62224,
+      "sha256": "ff99b5d7b2c8d59c059d1132c89e0ab1567e38b870cac4546caaa7971ef8ba00"
     },
     {
       "path": "skills/python-script-generator/references/workflow-recipes.md",
@@ -2227,8 +2222,8 @@
     },
     {
       "path": "tests/cases.json",
-      "bytes": 21573,
-      "sha256": "5e4455e6a149dd7c171c005fa146178e124b59a21dfeb6f6f820cf236c47601a"
+      "bytes": 21604,
+      "sha256": "129f037c68e4ab8c9b9091d640df88f2ed52cfddb0d0d59bf112822048bcd4dd"
     },
     {
       "path": "tests/cases/consistency/README.md",
@@ -2522,8 +2517,8 @@
     },
     {
       "path": "tests/test_packaging_build_skill.py",
-      "bytes": 2715,
-      "sha256": "81c7bea97cc222c47f300c762437f11a41fce60f985ce1da1a1bd831f81705c7"
+      "bytes": 5977,
+      "sha256": "a856bbca8eba41fb60d708d073f614cce1e3960b4b1521e09035015a802527d0"
     },
     {
       "path": "tests/test_plan_derivation_and_request_evidence.py",
@@ -2532,8 +2527,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 22989,
-      "sha256": "9fb7c8bfb36bb5697c86587db1d6f7f2596ac2a0218397b899a6e3a94031557d"
+      "bytes": 28906,
+      "sha256": "0cef93376893e313595b5aec77adfdd2e91988f61c0776166ea712616be9e240"
     },
     {
       "path": "tests/test_private_library.py",
@@ -2652,8 +2647,8 @@
     },
     {
       "path": "tools/absorb_reference_workflows.py",
-      "bytes": 15735,
-      "sha256": "8c70ee9fe04c01d54800736a6807fc1f195487cbf9341202b5dd3055bf2f4a06"
+      "bytes": 16112,
+      "sha256": "f85ac846add3ba2dac4592b67b307563a1e749a796352d0dce4e721bc4540744"
     },
     {
       "path": "tools/ace_adapter.py",
@@ -2787,8 +2782,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 97216,
-      "sha256": "ebafb6d5aea4f98370a95dac15bff53a86900d7f2d50f57fbd0b0ef8b6e4a266"
+      "bytes": 97383,
+      "sha256": "3d2753757a16ae011dfb58c402b905d7de2800971bb9ef9cc328393dd0e61c2f"
     },
     {
       "path": "tools/check_deliverables.py",

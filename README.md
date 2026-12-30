@@ -66,7 +66,7 @@ python scripts/h3av.py doctor
 | 使用环境 | 接入方式 |
 | --- | --- |
 | Codex / Claude Code / Cursor / Gemini CLI | 直接打开完整仓库；独立工作区可用 `host attach` 创建轻量导航桥 |
-| DSH | 可运行仓库根目录 `install_dsh_skill.bat` 或 `install_dsh_skill.sh`，安装后重启宿主；保留完整权威源仓库 |
+| 任意支持标准 Skill 目录的宿主 / 指定目录 | `python scripts/h3av.py install --target <宿主的 skills 目录>`（DSH 等宿主通用，安装后重启宿主；保留完整权威源仓库；`install-dsh` 是同一实现的快捷方式，旧版批处理脚本仍可用） |
 | 普通聊天 AI | 可协助分析素材、创作方案和提示词；没有本地文件及终端权限时，不能代替本机执行 |
 
 宿主适配不是必需的第二套框架。详见 [宿主接入](references/HOST_ADAPTERS.md)。
@@ -87,6 +87,11 @@ python scripts/h3av.py doctor
 ### 4. 需要出片时再准备引擎
 
 AI 应根据本机实际运行程序、显卡、权重与工作流判断可用能力。引擎在视频执行设计前正式锁定，不静默切换。若希望使用另一引擎，需要新建对应工程并重新适配创作素材与设计。
+
+```bash
+python scripts/h3av.py doctor --capability video    # 本机现状（只读；未初始化也是 0）
+python scripts/h3av.py setup --capability video     # 给缺失项与安装建议，不下载
+```
 
 - [ComfyUI 安装与工作流指南](COMFYUI_SETUP_GUIDE.md)
 - [Tela 原生推理指南](TELA_SETUP_GUIDE.md)

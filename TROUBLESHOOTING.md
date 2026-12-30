@@ -3,6 +3,8 @@
 > 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](REVIEW_POLICY.md)。
 
 > 来源：2026-12-04 h3_dance_duo_v3 从零到启动的完整排障过程。每一条都是真实失败→定位→修复的闭环，按"现象 / 根因 / 固化对策"记录。遇到同类症状先查这里，**禁止翻历史会话找命令**。
+>
+> 环境类问题（没装引擎、缺模型、清单不符、服务状态）先跑 `python scripts/h3av.py doctor --all`（加 `--capability <能力>` 只看一项，`--json` 给机器读）：能判定的直接按它的 `reason` / `next_action` 处理；doctor 判不了的创作或运行现象再查下文。
 
 ## 一、启动脚本类
 

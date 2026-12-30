@@ -1,8 +1,7 @@
 # Tela 兼容性实测矩阵（P0-0）
 
 实测对象：`sfumato tela 0.5.4 (abi v4)`，RTX 5080 16 GB（sm_120），Windows。
-所有格子都是真跑得到的结论，不是照文档抄的。命令与原始日志在
-`D:\Users\Administrator\StudioProjects\tela-matrix-run\`（`results.jsonl`、`results_serve.jsonl`、`logs\serve.log.err`）。
+所有格子都是真跑得到的结论，不是照文档抄的。命令与原始日志在仓库外的本地实测目录（`results.jsonl`、`results_serve.jsonl`、`logs\serve.log.err`）。
 
 ---
 
@@ -73,7 +72,7 @@ G5/G6 是对照组，用来排除"是不是 `--ref` 或 `--pins` 本身坏了"�
 
 矩阵 A 证明的是 serve 的 `/v1/images/generations` 能出图；这一节补的是**工程侧**：`build.py` 出 H3-Image 视图 → `run_all.py --only-assets` 真正把图落盘。
 
-- 工程：`D:\Users\Administrator\StudioProjects\tela-biz-run\proj_image`（仓库外）。`engine=tela`、`image_workflow` 指向 `tela` 单节点模板、`image_map={prompt,seed,image_output}`、assets 一条 `char_a`；`execution_policy.tela_transport=cli`、`tela_bin` 指向 0.5.4。
+- 工程：仓库外的本地实测工程（目录名 `proj_image`）。`engine=tela`、`image_workflow` 指向 `tela` 单节点模板、`image_map={prompt,seed,image_output}`、assets 一条 `char_a`；`execution_policy.tela_transport=cli`、`tela_bin` 指向 0.5.4。
 - build 产物：`project.json.tela_image_checkpoint=minimax_h3_image_pruned_bf16.safetensors`、`tela_image_quant=dit=bf16,vae-video-dec=int8`；模板节点 `TelaImage`、`frames=1`、`image_vae=auto`、无 `lora`。
 - 运行命令：`python run_all.py --only-assets --silent`（引擎只认 `project.json.engine`）。
 - 日志关键行：

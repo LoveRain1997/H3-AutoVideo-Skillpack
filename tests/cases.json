@@ -232,7 +232,7 @@
     {
       "id": "dance-regression-19seg-silver-fairy",
       "category": "dance_prompt_regression",
-      "request": "Dance Prompt Regression Case（不是短剧测试集）：19 段古风水袖舞完整稿，合并稿位于 D:/Users/Administrator/StudioProjects/2026-12-silver-fairy-moonlit-dance-mv/全部提示词合并.md，案例目录归另一个 workflow 所有，本 Skill 只读、不修改。用 tools/final_format.py 审计该稿，验证脚本只发现可由文件裁决的问题：Chain Reference/Adaptation 结构与真实动作库核对、H3 正文残留动作库编号、字段合同缺失、时间码/镜头/计数等格式错误。确定性违规给 E_* 阻断；脚本不做词表或句式层面的语义判断（Hero 语义、状态连续、机位几何、约数圈数、音频剪辑意图、外观重述、美术关键词等），这些交独立评审与出片对比；艺术性（镜头是否高级、动作是否优美）也不由脚本评价。",
+      "request": "Dance Prompt Regression Case（不是短剧测试集）：一份 19 段古风水袖舞完整稿作为外部测试输入单独提供（稿件不随本仓库分发；可用 --cases 覆盖文件登记本机路径，或直接在会话中给出稿件正文），稿件归其作者所有，本 Skill 只读、不修改。用 tools/final_format.py 审计该稿，验证脚本只发现可由文件裁决的问题：Chain Reference/Adaptation 结构与真实动作库核对、H3 正文残留动作库编号、字段合同缺失、时间码/镜头/计数等格式错误。确定性违规给 E_* 阻断；脚本不做词表或句式层面的语义判断（Hero 语义、状态连续、机位几何、约数圈数、音频剪辑意图、外观重述、美术关键词等），这些交独立评审与出片对比；艺术性（镜头是否高级、动作是否优美）也不由脚本评价。",
       "expected": [
         "审计器按当前文件状态给出自洽报告：19 段、动作库版本与编号来源可核验",
         "W_CHAIN / W_ADAPTATION：裸编号、名称/来源/版本不符、Adaptation 缺项等可核对事实给提醒，不阻断",

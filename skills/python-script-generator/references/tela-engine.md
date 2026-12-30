@@ -290,13 +290,12 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 ## 9.5 参考工作流库（参数吸收）
 
 别的工程里已经调通的工作流是最可靠的参数来源。本包把一份 UI 格式工作流目录只读提取成
-`references/reference-workflows.md`（人读）与 `references/reference-workflows.json`（机读），
+`references/reference-workflows.json`（机读目录；生成机路径不入库，重跑时用 `--root` 指定），
 生成器是 `tools/absorb_reference_workflows.py`：
 
 ```
 python tools/absorb_reference_workflows.py --root <工作流目录> \
-    --out skills/python-script-generator/references/reference-workflows.json \
-    --md  skills/python-script-generator/references/reference-workflows.md
+    --out skills/python-script-generator/references/reference-workflows.json
 ```
 
 每条记录含：族（h3 / mixed / moss / krea / upscale）、底模、CLIP、VAE、LoRA 与强度、

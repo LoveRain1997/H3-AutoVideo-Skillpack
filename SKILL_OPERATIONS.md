@@ -18,6 +18,8 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 环境报告（INITIALIZED / 版本 / 路径 / Skill 状态）是**附带的检查结果**，不是交互终点，也不单独占用一轮回复。
 
+**诊断与安装**：`h3av.py doctor`（未初始化返回 0，状态 `NEEDS_INIT`；`--capability <能力>`、`--all`、`--json`、`--fix`、`--strict` 按需）；`h3av.py setup --capability <能力> [--network cn] [--apply]` 负责能力安装路由（复用现有安装器，缺自动实现的给人工步骤）；`h3av.py install --target <skills 目录>` 是通用宿主安装。`--fix` 只补目录与初始化，**不会**重新计算清单；manifest 指纹不符说明文件被改，安全做法是重装或从可信发行包恢复。
+
 **版本与升级**：包版本唯一权威是仓库根的 `VERSION.json`（`package_version`，SemVer）；`h3av.py manifest` 把它同步进 `PACKAGE_MANIFEST.json`，`h3av.py doctor` 校验两者一致。用户问"什么版本/怎么升级"时跑 `python scripts/h3av.py version`（或 `--version`），它给出仓库地址、更新与宿主副本核对步骤；只查新版不改动文件用 `h3av.py update --check`（只读、24h 缓存、离线不阻塞）。**Python / 核心 / Tela 的支持范围以 `python scripts/h3av.py compat` 的输出为准（`--json` 给 Agent），不要凭记忆报版本号。不要手改清单里的 version。**
 
 ## 人类入口：一键启动 + CLI
@@ -163,7 +165,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 `engine-policy.json` 缺失时怎么解读、已 `retired` 的工程还能不能起某个引擎，见 `core/quality/engine-retirement.md`。
 
-引导视频槽位、硬件门禁、窗口参数的两条通道、ComfyUI 参考视频槽位等引擎事实以 `skills/python-script-generator/references/tela-engine.md` 为准，参数吸收库见同目录 `reference-workflows.md`；判断“引擎到底能不能做到”先读 `references/engine-capability-contract.md`，换引擎前用 `h3av capability context --project P` 核对工程实际情况（不再依赖 `workflow-capability.md`）。
+引导视频槽位、硬件门禁、窗口参数的两条通道、ComfyUI 参考视频槽位等引擎事实以 `skills/python-script-generator/references/tela-engine.md` 为准，参数吸收库见同目录 `reference-workflows.json`；判断“引擎到底能不能做到”先读 `references/engine-capability-contract.md`，换引擎前用 `h3av capability context --project P` 核对工程实际情况（不再依赖 `workflow-capability.md`）。
 
 ## 升级与能力回归（换版本 / 改模板 / 改 Runner 后必做）
 

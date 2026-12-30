@@ -427,5 +427,120 @@ class TestRecoveryContext(unittest.TestCase):
             self.assertEqual(broken["status"], "PARTIAL")
 
 
+class TestDoctorAndHostInstall(unittest.TestCase):
+    """doctor 状态/退出码合同、--fix 边界、通用宿主安装与 setup 路由。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.home = self.root / "h3av"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _json(self, proc):
+        return json.loads(proc.stdout.strip().splitlines()[-1])
+
+    def test_doctor_fresh_home_needs_init_exit_zero(self):
+        d = run(self.home, "doctor")
+        self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+        self.assertIn("DOCTOR NEEDS_INIT", d.stdout)
+        self.assertNotIn("DOCTOR FAILED", d.stdout)
+        j = run(self.home, "doctor", "--json")
+        self.assertEqual(j.returncode, 0, j.stderr)
+        payload = self._json(j)
+        self.assertEqual(payload["status"], "NEEDS_INIT")
+        self.assertFalse(payload["init"]["initialized"])
+
+    def test_doctor_fix_initializes_but_never_rehashes_manifest(self):
+        manifest = (REPO / "PACKAGE_MANIFEST.json").read_bytes()
+        d = run(self.home, "doctor", "--fix")
+        self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+        self.assertTrue((self.home / "state" / "initialization.json").is_file())
+        self.assertEqual((REPO / "PACKAGE_MANIFEST.json").read_bytes(), manifest)
+        self.assertIn("DOCTOR OK", run(self.home, "doctor").stdout)
+
+    def test_doctor_reports_manifest_drift_without_autofix(self):
+        sys.path.insert(0, str(REPO / "scripts"))
+        try:
+            import h3av
+        finally:
+            sys.path.pop(0)
+        from unittest.mock import patch
+        bad = self.root / "manifest.json"
+        bad.write_text(json.dumps({
+            "version": (REPO / "VERSION.json").read_text(encoding="utf-8") and
+                       json.loads((REPO / "VERSION.json").read_text(encoding="utf-8"))["package_version"],
+            "files": [{"path": "VERSION.json", "bytes": 1, "sha256": "0" * 64}]}), encoding="utf-8")
+        with patch.object(h3av, "PACKAGE_MANIFEST", bad), \
+                patch.object(h3av, "manifest_coverage", return_value={"available": False, "missing": [], "orphan": []}):
+            chk = h3av._doctor_checks()
+        joined = "\n".join(chk["errors"])
+        self.assertIn("指纹不符", joined)
+        self.assertIn("不自动重算", joined)
+        before = bad.read_bytes()
+        self.assertEqual(bad.read_bytes(), before)
+
+    def test_missing_optional_engines_is_not_a_failure(self):
+        env = {"PATH": "", "TELA_BIN": "", "H3AV_TELA_BIN": "", "COMFYUI_DIR": "",
+               "TELA_MODELS": "", "H3_AUDIO_ROOT": "", "H3_ACE_ROOT": ""}
+        run(self.home, "init")
+        d = run(self.home, "doctor", env_extra=env)
+        self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+        self.assertIn("DOCTOR OK", d.stdout)
+        j = run(self.home, "doctor", "--capability", "tts", "--json", env_extra=env)
+        self.assertEqual(j.returncode, 0, j.stderr)
+        payload = self._json(j)
+        item = payload["capabilities"]["items"][0]
+        for key in ("registered", "configured", "installed", "executable", "reason", "next_action"):
+            self.assertIn(key, item)
+        self.assertIs(item["registered"], True)
+        self.assertIs(item["executable"], False)
+
+    def test_install_target_and_conflict_handling(self):
+        target = self.root / "host" / "skills"
+        r = run(self.home, "install", "--target", str(target))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        root_card = target / "h3-autovideo-skillpack" / "SKILL.md"
+        self.assertTrue(root_card.is_file())
+        self.assertEqual((target / "h3-autovideo-skillpack" / "SKILLPACK_ROOT").read_text(encoding="utf-8").strip(),
+                         str(REPO))
+        again = run(self.home, "install", "--target", str(target))
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertIn("0 copied", again.stdout)
+        root_card.write_text(root_card.read_text(encoding="utf-8") + "\n本地改动\n", encoding="utf-8")
+        edited = root_card.read_bytes()
+        conflict = run(self.home, "install", "--target", str(target))
+        self.assertEqual(conflict.returncode, 1)
+        self.assertIn("CONFLICT", conflict.stdout)
+        self.assertEqual(root_card.read_bytes(), edited)
+        inside = run(self.home, "install", "--target", str(REPO / "host-copy"))
+        self.assertEqual(inside.returncode, 1)
+
+    def test_setup_lists_routes_and_audio_is_manual(self):
+        listing = run(self.home, "setup")
+        self.assertEqual(listing.returncode, 0, listing.stdout + listing.stderr)
+        for name in ("video", "image", "music", "tts", "sfx", "audio"):
+            self.assertIn(name, listing.stdout)
+        manual = run(self.home, "setup", "--capability", "tts")
+        self.assertEqual(manual.returncode, 0, manual.stdout + manual.stderr)
+        self.assertIn("H3_AUDIO_ROOT", manual.stdout)
+        self.assertIn("audio doctor", manual.stdout)
+        self.assertIn("不会下载模型", manual.stdout)
+
+    def test_setup_network_pref_persisted_and_offline_diagnosis(self):
+        r = run(self.home, "setup", "--network", "cn")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        prefs = json.loads((self.home / "setup" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(prefs["network"], "cn")
+        offline = run(self.home, "setup", "--check-network", "--json", env_extra={
+            "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9",
+            "NO_PROXY": ""})
+        self.assertEqual(offline.returncode, 0, offline.stderr)
+        report = self._json(offline)
+        self.assertFalse(report["results"]["github"]["reachable"])
+        self.assertTrue(any("GitHub" in line for line in report["advice"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1267,46 +1267,301 @@ def sync_manifest(*, check=False) -> int:
     return 0
 
 
-def cmd_doctor(a) -> int:
-    problems = []
+# ---------------------------------------------------------------- 能力运行状态
+# 能力目录的 status.executable 是"登记声明"，不等于本机可用。doctor 才回答本机四态：
+# registered（已登记）/ configured（找到配置）/ installed（文件/程序在位）/ executable（可执行）。
+# 没探测到就写 "unknown"，不当作 False，更不把登记 ready 当成本机 ready。
+_VIDEO_CAPS = {"execution.video_generation", "post.upscale"}
+_IMAGE_CAPS = {"visual.image_generation", "visual.image_editing", "visual.opening_hero_keyframe"}
+_SCOPES = (
+    ("creative", "创作与导演", lambda c: c.startswith(("project.", "creative."))),
+    ("video", "视频生成", lambda c: c in _VIDEO_CAPS or c.startswith("video.")),
+    ("image", "图片生成", lambda c: c in _IMAGE_CAPS),
+    ("music", "音乐生成", lambda c: c.startswith("audio.music") or c == "creative.music_direction"),
+    ("tts", "配音生成", lambda c: c == "audio.voice_generation"),
+    ("sfx", "音效生成", lambda c: c == "audio.sfx_generation"),
+    ("audio", "音频处理", lambda c: c.startswith("audio.")),
+)
+_ENGINE_SCOPE_HINT = {"video": "python scripts/h3av.py setup --capability video",
+                      "image": "python scripts/h3av.py setup --capability image"}
+
+
+def _engine_kind(cid: str) -> str | None:
+    if cid.startswith("audio."):
+        return "audio"
+    if cid in _VIDEO_CAPS or cid.startswith("video."):
+        return "video"
+    if cid in _IMAGE_CAPS:
+        return "image"
+    return None
+
+
+def _audio_backends() -> dict:
+    """音频后端的轻量状态：配置 + 权重/运行时文件是否在位（不加载模型、不探测 GPU）。"""
+    try:
+        import ace_adapter
+        import audio_production as ap
+    except Exception as exc:  # noqa: BLE001 - 缺模块时保持 unknown，不要虚报
+        return {"__error__": f"{type(exc).__name__}: {exc}"}
+    try:
+        found = ap.locations()
+        layout = ap.LAYOUT
+    except Exception as exc:  # noqa: BLE001
+        return {"__error__": f"{type(exc).__name__}: {exc}"}
+    out = {}
+    for name, (_, files) in layout.items():
+        root = found.get(name)
+        missing = [f for f in files
+                   if not root or not (root / f).is_file() or not (root / f).stat().st_size]
+        exe_ok = False
+        if root and name == "ace":
+            try:
+                exe = ace_adapter.executable(root)
+                exe_ok = bool(exe and exe.is_file())
+            except Exception:  # noqa: BLE001
+                exe_ok = False
+        elif root and name in ("index", "moss", "qwen", "audio_cpp"):
+            exe_ok = any((root / p).is_file() for p in
+                         (".venv/Scripts/python.exe", ".venv/bin/python"))
+        elif root:                                   # cpp_runtime / cpp_models：看文件
+            exe_ok = not missing
+        out[name] = {
+            "root": str(root) if root else None,
+            "configured": root is not None,
+            "installed": root is not None and not missing,
+            "executable": (root is not None and not missing and exe_ok),
+            "missing_count": len(missing),
+            "missing": missing[:4],
+            "reason": ("未配置（H3_AUDIO_ROOT / audio-paths.json）" if not root else
+                       f"缺少 {len(missing)} 个文件：{', '.join(missing[:3])}" if missing else
+                       "" if exe_ok else "运行时不在位（缺 .venv 或可执行文件）"),
+        }
+    ffmpeg = shutil.which("ffmpeg")
+    out["ffmpeg"] = {"root": ffmpeg, "configured": bool(ffmpeg), "installed": bool(ffmpeg),
+                     "executable": bool(ffmpeg), "missing_count": 0, "missing": [],
+                     "reason": "" if ffmpeg else "PATH 里没有 ffmpeg"}
+    return out
+
+
+def _engines_light() -> dict:
+    """存在性检查：不起子进程、不读权重、不扫目录树。"""
+    tela = (os.environ.get("TELA_BIN") or os.environ.get("H3AV_TELA_BIN")
+            or shutil.which("tela") or "")
+    tela_ok = bool(tela) and Path(tela).is_file()
+    comfy_dir = os.environ.get("COMFYUI_DIR") or ""
+    comfy_ok = bool(comfy_dir) and any((Path(comfy_dir) / sub / "main.py").is_file()
+                                       for sub in ("", "ComfyUI"))
+    models = os.environ.get("TELA_MODELS") or ""
+    state = {
+        "tela": {"configured": bool(tela), "installed": tela_ok, "executable": "unknown",
+                 "reason": "" if tela_ok else ("TELA_BIN 指向的文件不存在" if tela
+                                               else "未找到 tela 可执行文件（PATH / TELA_BIN）")},
+        "comfyui": {"configured": bool(comfy_dir), "installed": comfy_ok, "executable": "unknown",
+                    "reason": "" if comfy_ok else "未找到 ComfyUI（COMFYUI_DIR 指向含 main.py 的目录）"},
+        "tela_models": {"configured": bool(models),
+                        "installed": bool(models) and Path(models).is_dir(),
+                        "executable": "unknown",
+                        "reason": "" if models and Path(models).is_dir() else "未找到模型目录（TELA_MODELS）"},
+    }
+    state.update(_audio_backends())
+    return state
+
+
+def _engines_deep() -> dict:
+    """显式 --all / --capability 时才跑：复用现有探测函数，保持只读。"""
+    state = _engines_light()
+    try:
+        import media_env
+        tela = media_env.find_tela(None)
+        if tela.get("present"):
+            state["tela"].update({"installed": True,
+                                  "executable": bool(tela.get("doctor_ok")),
+                                  "reason": tela.get("reason") or ("" if tela.get("doctor_ok") else "tela doctor 未通过")})
+        comfy = media_env.find_comfy(None)
+        if comfy.get("present"):
+            state["comfyui"].update({"installed": True,
+                                     "executable": bool(comfy.get("venv_python")) and bool(comfy.get("torch")),
+                                     "reason": comfy.get("reason") or ""})
+        models = media_env.scan_models(None)
+        state["tela_models"]["installed"] = bool(models.get("present"))
+        state["tela_models"]["executable"] = "unknown"
+        state["tela_models"]["reason"] = models.get("reason") or ""
+        state["tela_models"]["detail"] = {k: models.get(k) for k in
+                                          ("present", "root", "image_stack_ok", "image_comfy_ok")}
+    except Exception as exc:  # noqa: BLE001 - 探测失败是 unknown，不是 False
+        state["__deep_error__"] = f"{type(exc).__name__}: {exc}"
+    try:
+        import audio_production as ap
+        report = ap.doctor()
+        for name, row in (report.get("backends") or {}).items():
+            if name in state:
+                state[name]["detail"] = row.get("dimensions")
+    except Exception as exc:  # noqa: BLE001
+        state["__deep_error__"] = f"{type(exc).__name__}: {exc}"
+    return state
+
+
+def _aggregate_states(rows: list) -> dict:
+    """把多个引擎状态合成一个能力的状态（任一可用即可用；探测不到保持 unknown）。"""
+    configured = any(r.get("configured") is True for r in rows)
+    installed = any(r.get("installed") is True for r in rows)
+    vals = [r.get("executable") for r in rows]
+    if any(v is True for v in vals):
+        executable = True
+    elif any(v == "unknown" for v in vals):
+        executable = "unknown"
+    else:
+        executable = False
+    reason = next((r.get("reason") for r in rows if r.get("reason")), "")
+    return {"configured": configured, "installed": installed, "executable": executable,
+            "reason": reason}
+
+
+def _capability_rows(scope=None, deep=False) -> dict:
+    """返回 {scope, deep, items, groups}；scope 为 None/摘要、'all'、组名或能力 ID。"""
+    import capability_engine as ce
+    catalog = ce.load_catalog(REPO / "core" / "abstraction" / "capability-catalog.json")
+    index = ce.index_catalog(catalog)
+    caps, impls = index["capabilities"], index["implementations"]
+    engines = _engines_deep() if deep else _engines_light()
+    audio_err = engines.get("__error__")
+
+    def pick(cid):
+        cap = caps[cid]
+        kind = _engine_kind(cid)
+        row = {"capability": cid, "label": cap.get("label") or "",
+               "registered": True, "configured": "unknown", "installed": "unknown",
+               "executable": "unknown", "reason": "", "next_action": ""}
+        ci = impls.get(cid, [])
+        if kind is None:
+            paths = [str(i.get("path") or "") for i in ci if i.get("path")]
+            if not paths:
+                row.update({"configured": True, "reason": "能力目录未登记实现文件路径"})
+                return row
+            missing = [p for p in paths if p.startswith(("tools/", "scripts/", "runner/", "templates/",
+                                                         "core/", "skills/", "references/"))
+                       and not (REPO / p).exists()]
+            if missing:
+                row.update({"configured": True, "installed": False, "executable": False,
+                            "reason": f"分发文件缺失：{', '.join(missing[:3])}",
+                            "next_action": "从可信发行包恢复或重新安装"})
+            else:
+                row.update({"configured": True, "installed": True, "executable": True,
+                            "reason": "随 Skillpack 分发，无需引擎"})
+            return row
+        if kind == "video":
+            rows = [engines["tela"], engines["comfyui"], engines["tela_models"]]
+            row.update(_aggregate_states(rows))
+            if row["executable"] is not True:
+                row["next_action"] = _ENGINE_SCOPE_HINT["video"]
+        elif kind == "image":
+            rows = [engines["comfyui"], engines["tela"], engines["tela_models"]]
+            row.update(_aggregate_states(rows))
+            if row["executable"] is not True:
+                row["next_action"] = _ENGINE_SCOPE_HINT["image"]
+        else:
+            if audio_err:
+                row["reason"] = f"音频环境模块不可用：{audio_err}"
+                row["next_action"] = "检查 Skillpack 安装完整性"
+                return row
+            providers = [str(i.get("provider") or "") for i in ci]
+            keys = [p for p in providers if p in engines] or ["ace", "index", "qwen", "moss", "audio_cpp", "ffmpeg"]
+            rows = []
+            for p in keys:
+                if p == "audio_cpp":
+                    rows.extend(engines.get(k) for k in ("audio_cpp", "cpp_runtime", "cpp_models") if k in engines)
+                elif p in engines:
+                    rows.append(engines[p])
+            rows = [r for r in rows if r]
+            if not rows:
+                row["reason"] = "没有可探测的后端"
+            else:
+                row.update(_aggregate_states(rows))
+            row["next_action"] = "python scripts/h3av.py audio doctor" if not row["executable"] else ""
+        return row
+
+    if scope in (None, "summary"):
+        selected = list(caps)
+    elif scope == "all":
+        selected = list(caps)
+    elif scope in dict((s[0], s) for s in _SCOPES):
+        rule = next(s[2] for s in _SCOPES if s[0] == scope)
+        selected = [cid for cid in caps if rule(cid)]
+    elif scope in caps:
+        selected = [scope]
+    else:
+        raise ValueError(f"未知能力/分组：{scope}；可选 "
+                         f"{', '.join(s[0] for s in _SCOPES)} 或能力目录 ID")
+    items = [pick(cid) for cid in selected]
+    groups = []
+    for gid, label, rule in _SCOPES:
+        members = [cid for cid in caps if rule(cid)]
+        states = [pick(cid) for cid in members]
+        ok = sum(1 for s in states if s["executable"] is True)
+        if members and ok == len(members):
+            status = "available"
+        elif ok:
+            status = "partial"
+        elif any(s["installed"] is True for s in states):
+            status = "installed"
+        elif any(s["configured"] is True for s in states):
+            status = "configured"
+        elif any("unknown" in (s["configured"], s["installed"], s["executable"]) for s in states):
+            status = "unknown"
+        else:
+            status = "not_configured"
+        reason = next((s["reason"] for s in states if s["reason"]), "")
+        groups.append({"group": gid, "label": label, "status": status, "ok": ok,
+                       "total": len(members), "reason": reason,
+                       "next_action": "" if status == "available" else
+                       (next((s["next_action"] for s in states if s["next_action"]), "")
+                        or "python scripts/h3av.py doctor --capability " + gid)})
+    return {"scope": scope or "summary", "deep": deep, "items": items, "groups": groups,
+            "engines": {k: {kk: vv for kk, vv in v.items() if kk in ("configured", "installed", "executable", "reason")}
+                        for k, v in engines.items() if not k.startswith("__")}}
+
+
+_GROUP_STATUS_TEXT = {"available": "可用", "partial": "部分可用", "installed": "已安装（执行条件未验证）",
+                      "configured": "已配置，文件不全", "unknown": "未探测", "not_configured": "未配置"}
+
+
+def _doctor_checks() -> dict:
+    errors, warnings = [], []
     deps = gate_deps_state()
     if not deps["ok"]:
-        problems.append(f"门禁依赖缺失 {', '.join(deps['missing'])}；{deps['install']}")
+        errors.append(f"门禁依赖缺失 {', '.join(deps['missing'])}；{deps['install']}")
+    missing_dirs = [str(d) for d in DIRS if not d.is_dir()]
     for d in DIRS:
-        if not d.is_dir():
-            problems.append(f"缺失目录: {d}")
-        elif not os.access(d, os.W_OK):
-            problems.append(f"不可写: {d}")
-    if not INIT_FILE.is_file():
-        problems.append("未初始化: python scripts/h3av.py init")
-    if not INSTALL_FILE.is_file():
-        problems.append("缺失 installation.json")
+        if d.is_dir() and not os.access(d, os.W_OK):
+            errors.append(f"用户数据目录不可写: {d}")
+    initialized = INIT_FILE.is_file()
     km = read_json(KNOWLEDGE_MANIFEST) or {}
     for s in km.get("sources") or []:
         p = Path(s.get("path") or "")
         if not p.exists():
-            problems.append(f"知识源不可达: {p}")
+            errors.append(f"知识源不可达: {p}")
         if any(h in str(p).lower() for h in SECRET_HINTS):
-            problems.append(f"知识源命中禁读路径: {p}")
+            errors.append(f"知识源命中禁读路径: {p}")
     mf = read_json(PACKAGE_MANIFEST) or {}
-    # 版本号一致性：VERSION.json 是唯一权威，清单必须跟着它
     vj = read_json(VERSION_FILE) or {}
     pv, mv = vj.get("package_version"), mf.get("version")
+    coverage = manifest_coverage(mf)
+    source_checkout = coverage.get("available", False)
+    restore_hint = ("源码检出：python scripts/h3av.py manifest" if source_checkout
+                    else "从可信发行包恢复或重新安装")
     if not pv:
-        problems.append("缺失 VERSION.json 的 package_version")
+        errors.append("缺失 VERSION.json 的 package_version")
     elif mv and pv != mv:
-        problems.append(f"版本号不一致：VERSION.json {pv} / PACKAGE_MANIFEST.json {mv}"
-                        f"（跑一次 h3av.py manifest 同步）")
+        errors.append(f"版本号不一致：VERSION.json {pv} / PACKAGE_MANIFEST.json {mv}（{restore_hint}）")
     if pv and not re.match(r"^\d+\.\d+\.\d+$", str(pv)):
-        problems.append(f"VERSION.json 的 package_version 不是 X.Y.Z：{pv}")
+        errors.append(f"VERSION.json 的 package_version 不是 X.Y.Z：{pv}")
     min_core = vj.get("min_core_version")
     if min_core and _ver_tuple(str(min_core)) > _ver_tuple(VERSION):
-        print(f"  WARN 本包要求核心 ≥ {min_core}，当前核心 {VERSION}")
+        warnings.append(f"本包要求核心 ≥ {min_core}，当前核心 {VERSION}")
     d = snapshot_drift()
     if d["stale"]:
-        print(f"  WARN 安装记账过期：初始化快照 {d['snapshot_version']}，仓库当前 "
-              f"{d['current_version']}（h3av.py init 刷新；不影响构建）")
-    no_hash = [f["path"] for f in mf.get("files", []) if "sha256" not in f]
+        warnings.append(f"安装记账过期：初始化快照 {d['snapshot_version']}，仓库当前 "
+                        f"{d['current_version']}（h3av.py init 刷新；不影响构建）")
     drift = []
     for f in mf.get("files", []):
         if not f.get("sha256") or f["path"] == "PACKAGE_MANIFEST.json":
@@ -1314,39 +1569,125 @@ def cmd_doctor(a) -> int:
         p = REPO / f["path"]
         if p.is_file() and manifest_hash(p)[1] != f["sha256"]:
             drift.append(f["path"])
-    if no_hash:
-        print(f"  提示: {len(no_hash)} 个清单条目尚无 sha256")
-    for d in drift[:12]:
-        print(f"  WARN 官方文件与版本指纹不符（本地修改?）: {d}")
+    for path in drift[:12]:
+        errors.append(f"官方文件与版本指纹不符（被修改或损坏）: {path}")
+    if len(drift) > 12:
+        errors.append(f"… 另有 {len(drift) - 12} 个文件指纹不符，共 {len(drift)} 个")
     if drift:
-        print(f"  共 {len(drift)} 个文件指纹不符；更新器不会覆盖它们。")
-        if getattr(a, "strict", False):
-            problems.append(f"{len(drift)} 个文件与清单指纹不符（--strict）")
-    cov = manifest_coverage(mf)
-    if cov["available"]:
-        if cov["missing"]:
-            problems.append(f"{len(cov['missing'])} 个 git 跟踪文件没登记进清单"
-                            f"（跑 h3av.py manifest 同步）：" + ", ".join(cov["missing"][:5])
-                            + (" …" if len(cov["missing"]) > 5 else ""))
-        if cov["orphan"]:
-            problems.append(f"{len(cov['orphan'])} 条清单条目已不在 git 跟踪里"
-                            f"（跑 h3av.py manifest 清理）：" + ", ".join(cov["orphan"][:5]))
-    for p in problems:
+        errors.append(f"清单不匹配时不自动重算（会把异常登记为正常）：{restore_hint}")
+    if coverage.get("available"):
+        if coverage["missing"]:
+            errors.append(f"{len(coverage['missing'])} 个 git 跟踪文件没登记进清单"
+                          f"（{restore_hint}）：" + ", ".join(coverage["missing"][:5])
+                          + (" …" if len(coverage["missing"]) > 5 else ""))
+        if coverage["orphan"]:
+            errors.append(f"{len(coverage['orphan'])} 条清单条目已不在 git 跟踪里"
+                          f"（{restore_hint}）：" + ", ".join(coverage["orphan"][:5]))
+    needs_init = (not initialized) or bool(missing_dirs)
+    return {"errors": errors, "warnings": warnings, "needs_init": needs_init,
+            "initialized": initialized, "missing_dirs": missing_dirs, "deps": deps,
+            "drift": drift, "coverage": coverage, "manifest": mf, "version": vj}
+
+
+def cmd_doctor(a) -> int:
+    """唯一环境诊断入口。
+
+    退出码：核心文件损坏或必要依赖异常 = 1；未初始化 = 0（状态 NEEDS_INIT）；
+    可选引擎未安装 = 0（只是提示，不是故障）。--strict 时未初始化/告警也算失败（发布门）。
+    """
+    if getattr(a, "fix", False):
+        try:
+            ensure_dirs()
+            if not INIT_FILE.is_file():
+                print("--fix：补齐用户数据目录并初始化")
+                cmd_init(a)
+        except OSError as exc:
+            print(f"  FAIL --fix 未能完成：{exc}")
+    scope = getattr(a, "capability", None)
+    deep = bool(getattr(a, "all", False)) or bool(scope)
+    chk = _doctor_checks()
+    for p in chk["errors"]:
         print("  FAIL " + p)
+    for w in chk["warnings"]:
+        print("  WARN " + w)
+    if chk["needs_init"]:
+        print(f"  NEEDS_INIT 未初始化：{DATA_HOME}（运行 python scripts/h3av.py init 或 doctor --fix）")
+    try:
+        caps = _capability_rows(scope or ("all" if deep else None), deep=deep)
+        caps_error = None
+    except ValueError as exc:
+        print(f"  FAIL {exc}")
+        return 1
+    except Exception as exc:  # noqa: BLE001 - 能力摘要失败不掩盖核心检查
+        caps, caps_error = None, f"{type(exc).__name__}: {exc}"
+    if getattr(a, "json", False):
+        status = ("FAILED" if chk["errors"] else "NEEDS_INIT" if chk["needs_init"] else "OK")
+        strict_fail = bool(getattr(a, "strict", False)) and status == "NEEDS_INIT"
+        f = version_facts()
+        payload = {"schema": "h3av-doctor/v2", "status": "FAILED" if strict_fail else status,
+                   "scope": caps["scope"] if caps else (scope or "summary"),
+                   "deep": bool(deep), "package": f,
+                   "init": {"initialized": chk["initialized"], "data_home": str(DATA_HOME),
+                            "missing_dirs": chk["missing_dirs"]},
+                   "core": {"gate_deps": chk["deps"], "manifest_drift": chk["drift"],
+                            "manifest_coverage": chk["coverage"],
+                            "manifest_version": chk["manifest"].get("version"),
+                            "package_version": chk["version"].get("package_version")},
+                   "errors": chk["errors"], "warnings": chk["warnings"],
+                   "capabilities": ({"scope": caps["scope"], "deep": caps["deep"],
+                                     "groups": caps["groups"], "items": caps["items"],
+                                     "engines": caps["engines"]} if caps else {"error": caps_error}),
+                   "limits": "能力状态来自本机只读探测；unknown 表示未探测，不等于不可用。"
+                             "可选引擎未安装不是故障。"}
+        print(json.dumps(payload, ensure_ascii=False))
+        return 1 if (chk["errors"] or strict_fail) else 0
+    if caps:
+        print(f"能力状态（scope={caps['scope']}，深度={'执行条件' if deep else '存在性摘要'}）：")
+        if caps["scope"] in ("summary", "all"):
+            for g in caps["groups"]:
+                extra = f"：{g['reason']}" if g["reason"] and g["status"] != "available" else ""
+                print(f"  {g['label']:<8} {g['ok']}/{g['total']} {_GROUP_STATUS_TEXT[g['status']]}{extra}")
+                if g["next_action"] and g["status"] != "available":
+                    print(f"           下一步 {g['next_action']}")
+            print("  可选引擎未安装不是故障：导演、编舞、分镜与提示词设计不需要引擎。")
+            print("  完整诊断：python scripts/h3av.py doctor --all；单项：doctor --capability video")
+        else:
+            for it in caps["items"]:
+                print(f"  {it['capability']:<34} executable={it['executable']} "
+                      f"installed={it['installed']} configured={it['configured']}")
+                if it["reason"]:
+                    print(f"      reason: {it['reason']}")
+                if it["next_action"]:
+                    print(f"      next:   {it['next_action']}")
+    elif caps_error:
+        print(f"  WARN 能力状态未取到：{caps_error}")
     f = version_facts()
     print(f"  版本 {f['package_version'] or '-'}（通道 {f['channel']}）｜清单 {f['manifest_version'] or '-'}"
           f"｜仓库 {f['repo']}")
-    print(f"DOCTOR {'OK' if not problems else 'FAILED'}: {len(problems)} issue(s)")
-    return 1 if problems else 0
+    if chk["errors"]:
+        print(f"DOCTOR FAILED: {len(chk['errors'])} issue(s)")
+        return 1
+    if chk["needs_init"]:
+        if getattr(a, "strict", False):
+            print("DOCTOR FAILED: NEEDS_INIT（--strict）")
+            return 1
+        print("DOCTOR NEEDS_INIT: 未初始化（退出码 0；python scripts/h3av.py init 或 doctor --fix）")
+        return 0
+    print(f"DOCTOR OK: 0 issue(s)" + (f"（{len(chk['warnings'])} warn）" if chk["warnings"] else ""))
+    return 0
 
+def cmd_install(a) -> int:
+    """Install discoverable cards and their local references into a host skills dir.
 
-def cmd_install_dsh(a) -> int:
-    """Install discoverable cards and their local references, never overwrite edits.
-
-    The source repository remains authoritative; host copies are convenience
-    files. Preflight conflicts across the complete set before copying anything.
+    `install --target <skills-dir>` 是通用入口（任何支持 SKILL.md 的宿主或自定目录）；
+    `install-dsh` 等价于 `--target ~/.dsh/skills`。本机源仓库仍是权威，宿主副本只是便利文件。
+    复制前对完整清单做冲突预检：任何冲突都不写一个文件，不覆盖用户改动。
     """
-    host = (Path.home() / ".dsh" / "skills").resolve()
+    target = getattr(a, "target", None)
+    host = (Path(target).expanduser() if target else Path.home() / ".dsh" / "skills").resolve()
+    if host == REPO.resolve() or REPO.resolve() in host.parents:
+        print("INSTALL INCOMPLETE: 目标目录不能位于 Skillpack 仓库内", file=sys.stderr)
+        return 1
     root_name = "h3-autovideo-skillpack"
     source_dirs = [(root_name, REPO)]
     source_dirs.extend((p.parent.name, p.parent) for p in sorted((REPO / "skills").glob("*/SKILL.md")))
@@ -1361,9 +1702,9 @@ def cmd_install_dsh(a) -> int:
     planned = {}
     try:
         for name, source in source_dirs:
-            target = host / name
-            planned[target / "SKILL.md"] = (source / "SKILL.md").read_bytes()
-            planned[target / "SKILLPACK_ROOT"] = (str(REPO) + "\n").encode("utf8")
+            tgt = host / name
+            planned[tgt / "SKILL.md"] = (source / "SKILL.md").read_bytes()
+            planned[tgt / "SKILLPACK_ROOT"] = (str(REPO) + "\n").encode("utf8")
             # Root-level links are resolved against REPO. Sub-skill relative
             # links also work for hosts that open references beside SKILL.md.
             if name != root_name:
@@ -1372,7 +1713,7 @@ def cmd_install_dsh(a) -> int:
                     for path in sorted(refs.rglob("*")):
                         if path.is_file():
                             path.resolve().relative_to(source.resolve())
-                            planned[target / path.relative_to(source)] = path.read_bytes()
+                            planned[tgt / path.relative_to(source)] = path.read_bytes()
 
         def comparable(path, data):
             if path.suffix.lower() in TEXT_SUFFIXES or path.name == "SKILLPACK_ROOT":
@@ -1409,9 +1750,158 @@ def cmd_install_dsh(a) -> int:
         print(f"INSTALL INCOMPLETE: {exc}; rerun after resolving the issue", file=sys.stderr)
         return 1
     print(f"OK: {len(source_dirs)-1} sub-skills, {len(planned)} files verified; {len(pending)} copied.")
-    print(f"Source repository: {REPO}; restart DSH. Tools, schemas and Runner stay in the repository.")
+    print(f"Target: {host}；源仓库 {REPO}（工具、Schema 与 Runner 仍留在仓库）。重启宿主机使卡片生效。")
     return 0
 
+
+def cmd_install_dsh(a) -> int:
+    """DSH 宿主安装：等价于 `install --target ~/.dsh/skills`。"""
+    if not getattr(a, "target", None):
+        a.target = str(Path.home() / ".dsh" / "skills")
+    return cmd_install(a)
+
+
+# ---------------------------------------------------------------- setup 路由
+SETUP_HOME = DATA_HOME / "setup"
+SETUP_PREFS = SETUP_HOME / "settings.json"
+# 只做路由：具体下载/安装逻辑留在既有安装器里，这里不重新实现下载器。
+SETUP_ROUTES = {
+    "video": {"label": "视频生成（Tela / H3）", "kind": "tela"},
+    "image": {"label": "图片生成（ComfyUI）", "kind": "comfyui"},
+    "music": {"label": "音乐生成（ACE）", "kind": "manual"},
+    "tts": {"label": "配音生成（Qwen3-TTS 等）", "kind": "manual"},
+    "sfx": {"label": "音效生成（MOSS）", "kind": "manual"},
+    "audio": {"label": "音频处理（分轨 / 修复 / 转写）", "kind": "manual"},
+}
+NETWORK_ENDPOINTS = (
+    ("github", "https://api.github.com/repos/LoveRain1997/H3-AutoVideo-Skillpack"),
+    ("huggingface", "https://huggingface.co"),
+    ("hf-mirror", "https://hf-mirror.com"),
+    ("pypi", "https://pypi.org/simple/"),
+)
+NETWORK_MODES = ("auto", "official", "cn", "offline")
+
+
+def setup_prefs() -> dict:
+    return read_json(SETUP_PREFS) or {}
+
+
+def _network_mode(explicit: str | None) -> str:
+    mode = explicit or setup_prefs().get("network") or "auto"
+    return mode if mode in NETWORK_MODES else "auto"
+
+
+def probe_url(url: str, timeout: float = 4.0) -> dict:
+    """只读连通性探测：不下载文件、不改代理设置。"""
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "h3av-core/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return {"reachable": True, "status": int(getattr(r, "status", 200) or 200)}
+    except Exception as exc:  # noqa: BLE001 - 任何失败都只报"不可达"，不改全局配置
+        return {"reachable": False, "error": f"{type(exc).__name__}: {str(exc)[:120]}"}
+
+
+def check_network() -> dict:
+    results = {name: probe_url(url) for name, url in NETWORK_ENDPOINTS}
+    advice = []
+    if not results["github"]["reachable"]:
+        advice.append("GitHub 不可达：本机已装能力照常使用；升级/克隆请稍后重试，或用官方离线发布包。"
+                      "不自动安装代理、不改系统代理。")
+    if not results["huggingface"]["reachable"]:
+        if results["hf-mirror"]["reachable"]:
+            advice.append("HuggingFace 不可达、hf-mirror 可达：可显式改用镜像 "
+                          "`python scripts/h3av.py setup --network cn`（只换下载来源，模型版本与哈希不变）。")
+        else:
+            advice.append("HuggingFace 与 hf-mirror 都不可达：使用离线模型目录（TELA_MODELS / H3_AUDIO_ROOT）。")
+    if not results["pypi"]["reachable"]:
+        advice.append("PyPI 不可达或超时：可在 pip 命令里显式加 `-i <可信镜像>`（本工具不修改全局 pip 配置）。")
+    return {"results": results, "advice": advice}
+
+
+def _run_tool(rel: str, args: list) -> int:
+    return subprocess.call([sys.executable, "-X", "utf8", "-B", str(REPO / rel), *args])
+
+
+def cmd_setup(a) -> int:
+    """按能力路由到既有安装器；没有自动安装器的能力只给明确人工步骤。"""
+    if getattr(a, "check_network", False):
+        report = check_network()
+        if getattr(a, "json", False):
+            print(json.dumps(report, ensure_ascii=False))
+            return 0
+        for name, row in report["results"].items():
+            print(f"  {name:<12} {'可达' if row['reachable'] else '不可达'}"
+                  f"{'（HTTP ' + str(row['status']) + '）' if row.get('status') else ''}"
+                  f"{'：' + row['error'] if row.get('error') else ''}")
+        for line in report["advice"]:
+            print("  -> " + line)
+        if not report["advice"]:
+            print("  官方渠道均可达，无需镜像。")
+        return 0
+    mode = _network_mode(getattr(a, "network", None))
+    if getattr(a, "network", None):
+        SETUP_HOME.mkdir(parents=True, exist_ok=True)
+        prefs = setup_prefs()
+        prefs["network"] = mode
+        write_json(SETUP_PREFS, prefs)
+        print(f"已记录下载渠道偏好：{mode}（只影响本机；不写入仓库）")
+    capability = getattr(a, "capability", None)
+    if not capability:
+        print("按能力安装（不是按模型安装）。可选：")
+        for key, route in SETUP_ROUTES.items():
+            auto = "自动安装器" if route["kind"] != "manual" else "人工配置"
+            print(f"  {key:<6} {route['label']:<28} {auto}")
+        print("用法：python scripts/h3av.py setup --capability video [--apply] [--network official|cn|auto]")
+        print("      先看本机现状：python scripts/h3av.py doctor --capability video")
+        print("      看下载渠道：python scripts/h3av.py setup --check-network")
+        return 0
+    route = SETUP_ROUTES.get(capability)
+    if not route:
+        print(f"未知能力分组：{capability}；可选 {', '.join(SETUP_ROUTES)}", file=sys.stderr)
+        return 2
+    if route["kind"] == "manual":
+        print(f"{route['label']}：没有自动安装器，需要人工准备目录与权重。")
+        print("  1) 先看缺什么：python scripts/h3av.py audio doctor")
+        print("  2) 设置目录：H3_AUDIO_ROOT=<音频引擎目录>（ACE 另有 H3_ACE_ROOT）；")
+        print("     或写入用户配置 " + str(DATA_HOME / "audio-paths.json") + " 的 audio_root / ace_root")
+        print("  3) 再跑一次 audio doctor 确认文件在位；模型版本与哈希以能力目录/音频工具登记为准")
+        print("  本命令不会下载模型，也不会修改全局环境变量。")
+        return 0
+    SETUP_HOME.mkdir(parents=True, exist_ok=True)
+    mirror = mode == "cn"
+    if route["kind"] == "tela":
+        plan_file = SETUP_HOME / "tela-plan.json"
+        plan_args = ["plan", "--preset", "video", "--out", str(plan_file)]
+        if mirror:
+            plan_args.append("--mirror-hf")
+        print(f"[setup] 生成 Tela/H3 安装计划（只读）：tools/setup_tela.py {' '.join(plan_args)}")
+        rc = _run_tool("tools/setup_tela.py", plan_args)
+        if rc != 0:
+            print("setup: plan 未成功，按上面的输出处理后再重跑")
+            return rc
+        print(f"[setup] 计划：{plan_file}")
+        if not getattr(a, "apply", False):
+            print(f"[setup] 下一步（下载并安装缺失权重）：python scripts/h3av.py setup --capability video --apply")
+            return 0
+        print("[setup] 执行已确认计划：tools/setup_tela.py apply --plan … --confirmed")
+        return _run_tool("tools/setup_tela.py", ["apply", "--plan", str(plan_file), "--confirmed"])
+    plan_file = SETUP_HOME / "comfyui-plan.json"
+    plan_args = ["plan", "--preset", "all", "--out", str(plan_file)]
+    if os.environ.get("COMFYUI_DIR"):
+        plan_args += ["--root", os.environ["COMFYUI_DIR"]]
+    if mirror:
+        plan_args.append("--mirror-hf")
+    print(f"[setup] 生成 ComfyUI 安装计划（只读）：tools/setup_comfyui.py {' '.join(plan_args)}")
+    rc = _run_tool("tools/setup_comfyui.py", plan_args)
+    if rc != 0:
+        print("setup: plan 未成功，按上面的输出处理后再重跑")
+        return rc
+    print(f"[setup] 计划：{plan_file}")
+    if not getattr(a, "apply", False):
+        print(f"[setup] 下一步（下载并安装缺失项）：python scripts/h3av.py setup --capability image --apply")
+        return 0
+    print("[setup] 执行已确认计划：tools/setup_comfyui.py apply --plan … --confirmed")
+    return _run_tool("tools/setup_comfyui.py", ["apply", "--plan", str(plan_file), "--confirmed"])
 
 HOST_ENTRY_FILES = {"codex": "AGENTS.md", "cursor": "AGENTS.md",
                     "claude": "CLAUDE.md", "gemini": "GEMINI.md",
@@ -2087,8 +2577,12 @@ def cmd_inspect(a) -> int:
             pat = GATE_PROMPT_PATTERN[route]
             n = len(sorted((root / "prompts").glob(Path(pat).name))) if (root / "prompts").is_dir() else 0
             lines.append(f"Prompts: {n} file(s) matching {pat}")
-        for name in (("galgame.json", "galgame_launcher.py") if route == "galgame" else ("project.json", "run_all.py")):
+        for name in (("task/galgame/assets.json", "game/script.rpy") if route == "galgame" else ("project.json", "run_all.py")):
             lines.append(f"{name}: {'present' if (root / name).is_file() else 'absent'}")
+        if route == "galgame":
+            imgs = root / "game" / "images"
+            n_img = sum(1 for p in imgs.iterdir() if p.is_file()) if imgs.is_dir() else 0
+            lines.append(f"game/images/: {n_img} file(s)")
         gs = root / "task" / "gate-status.json"
         if gs.is_file():
             try:
@@ -2889,9 +3383,16 @@ def main() -> int:
     ver.add_argument("--json", action="store_true")
     cp = sub.add_parser("compat", help="Python / 核心 / Tela 版本支持范围与能力门槛")
     cp.add_argument("--json", action="store_true")
-    doc = sub.add_parser("doctor")
+    doc = sub.add_parser("doctor",
+                         help="环境诊断：核心文件/初始化/能力状态（0=正常或未初始化，1=核心异常）")
     doc.add_argument("--strict", action="store_true",
-                     help="文件指纹不符也算失败（发布/CI 用）")
+                     help="发布门：未初始化也按失败处理")
+    doc.add_argument("--json", action="store_true", help="机器可读输出")
+    doc.add_argument("--capability", metavar="GROUP_OR_ID",
+                     help="只查该能力/分组（video/image/music/tts/sfx/audio/creative 或能力目录 ID），含执行条件")
+    doc.add_argument("--all", action="store_true", help="完整环境诊断（探测引擎与音频后端，耗时更长）")
+    doc.add_argument("--fix", action="store_true",
+                     help="只修安全项：补建用户目录、补做初始化；不重算清单指纹")
     man = sub.add_parser("manifest")
     man.add_argument("--check", action="store_true",
                      help="只报告清单与工作树的差异（CI 用）；默认直接对齐并写回")
@@ -2922,7 +3423,18 @@ def main() -> int:
             h.add_argument("--apply", action="store_true", help="explicitly create missing entry; default preview")
         h.set_defaults(apply=False)
     sub.add_parser("skill-source")
-    sub.add_parser("install-dsh", help="explicitly install DSH cards and local references without overwriting user files")
+    ins = sub.add_parser("install",
+                         help="安装宿主 Skill 卡片与本地引用到 --target 指定的 skills 目录（不覆盖用户文件）")
+    ins.add_argument("--target", required=True, help="宿主的 skills 目录，如 ~/.dsh/skills 或自定义目录")
+    sub.add_parser("install-dsh", help="等价于 install --target ~/.dsh/skills")
+    stp = sub.add_parser("setup",
+                         help="按能力路由到既有安装器（video/image 自动；music/tts/sfx/audio 给人工步骤）")
+    stp.add_argument("--capability", choices=tuple(SETUP_ROUTES))
+    stp.add_argument("--network", choices=NETWORK_MODES,
+                     help="下载渠道偏好：official=官方源；cn=显式用 hf-mirror；auto=只诊断不切换")
+    stp.add_argument("--check-network", action="store_true", help="只读连通性诊断（GitHub/HF/hf-mirror/PyPI）")
+    stp.add_argument("--apply", action="store_true", help="执行已生成的安装计划（传给安装器的 --confirmed）")
+    stp.add_argument("--json", action="store_true")
     up = sub.add_parser("update"); up.add_argument("--check", action="store_true")
     up.add_argument("--force", action="store_true")
     kp = sub.add_parser("knowledge"); ksub = kp.add_subparsers(dest="kcmd", required=True)
@@ -3220,6 +3732,8 @@ def main() -> int:
     dg.add_argument("--project", default=".")
     dg.add_argument("--stage", default="build")
     dg.set_defaults(fn=cmd_diagnose)
+    import galgame_renpy
+    galgame_renpy.register_subcommands(sub, wrap=True)
 
     a = ap.parse_args()
     if a.cmd == "knowledge" and a.kcmd == "check":
@@ -3233,7 +3747,9 @@ def main() -> int:
     if a.cmd == "test": return cmd_test(a)
     if a.cmd == "host": return cmd_host(a)
     if a.cmd == "skill-source": return cmd_skill_source(a)
+    if a.cmd == "install": return cmd_install(a)
     if a.cmd == "install-dsh": return cmd_install_dsh(a)
+    if a.cmd == "setup": return cmd_setup(a)
     if a.cmd == "update": return cmd_update(a)
     if a.cmd == "workflow":
         args = [a.source, "--intake", a.intake]
@@ -3257,6 +3773,7 @@ def main() -> int:
     if a.cmd == "film-review": return cmd_film_review(a)
     if a.cmd == "capability": return cmd_capability(a)
     if a.cmd == "diagnose": return cmd_diagnose(a)
+    if a.cmd == "galgame": return a.fn(a)
     if a.cmd == "tela": return cmd_tela(a)
     if a.cmd == "upscale": return cmd_upscale(a)
     if getattr(a, "kcmd", None) == "register": return cmd_knowledge_register(a)

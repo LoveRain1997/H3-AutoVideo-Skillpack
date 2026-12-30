@@ -235,7 +235,11 @@ def main(argv=None):
         info["dir"] = f.parent.name
         items.append(info)
 
-    data = {"schema": "reference-workflows/1", "root": str(root), "count": len(items), "items": items}
+    # 生成机目录路径不入库：只记来源类别与重跑命令，--root 由使用者自行给出。
+    data = {"schema": "reference-workflows/1",
+            "source": "本地 ComfyUI UI 格式参考工作流目录（只读提取；生成机路径不入库）",
+            "regenerate": "python tools/absorb_reference_workflows.py --root <工作流目录> --out <json>",
+            "count": len(items), "items": items}
     if args.out:
         Path(args.out).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if args.md:
@@ -298,8 +302,8 @@ def write_md(path: Path, data):
     body = [
         "# 参考工作流库（自动提取）",
         "",
-        f"> 来源：`{data['root']}`，共 {data['count']} 份。只读提取，不改参考库。",
-        "> 重跑：`python tools/absorb_reference_workflows.py --root <目录> --out ... --md ...`",
+        f"> 来源：{data.get('source', '本地参考工作流目录')}，共 {data['count']} 份。只读提取，不改参考库。",
+        "> 重跑：`python tools/absorb_reference_workflows.py --root <工作流目录> --out <json> --md <md>`",
         "",
         "| 工作流 | 族 | 底模 | 采样 | 画幅 / 帧数 | 视频加载 | 迁移建议 |",
         "|---|---|---|---|---|---|---|",
