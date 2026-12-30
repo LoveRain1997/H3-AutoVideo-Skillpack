@@ -427,8 +427,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 100031,
-      "sha256": "7a557500544f0c31e222c07695be40796b97addcbadafbe4b6277182f5b52575"
+      "bytes": 100174,
+      "sha256": "44389cd05ccf9fb37cc249b29b87ea386076cc83e81c9208f3eeaa2cfa6696a6"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -2337,8 +2337,8 @@
     },
     {
       "path": "tests/test_dance_jobs.py",
-      "bytes": 24869,
-      "sha256": "9e137ae6e0f4eab647c24deafbec9511066c1e4540984ab341448b9bff425a69"
+      "bytes": 36910,
+      "sha256": "cf8f50eb6b86842f285dcd59b81c7478e9493e93a33a204938697d691891d584"
     },
     {
       "path": "tests/test_dance_reference_analysis.py",
@@ -3047,8 +3047,8 @@
     },
     {
       "path": "tools/knowledge_architecture.py",
-      "bytes": 65881,
-      "sha256": "965af1aeb42225f2edd850912b9ae38bd4bcc38b105d940ae1df3332c8fcbb45"
+      "bytes": 69785,
+      "sha256": "aefdc52bc16448b2207c304c3476f32c26e2f511e26b61574ce8b87e747fc51d"
     },
     {
       "path": "tools/local_check.py",
@@ -3172,8 +3172,8 @@
     },
     {
       "path": "tools/review_coverage.py",
-      "bytes": 62222,
-      "sha256": "acfe098e696520c08426acff912a3a1e7f0d857719f593292c1054056af828ec"
+      "bytes": 62696,
+      "sha256": "ba09f04843e11b47d787c34c144165c14af5bf2213fb678493b9bed623f1c2c7"
     },
     {
       "path": "tools/review_receipt.py",

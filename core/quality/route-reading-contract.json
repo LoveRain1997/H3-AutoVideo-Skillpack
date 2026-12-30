@@ -334,7 +334,11 @@
       ],
       "skills/dance-director/SKILL.md": [
         {
-          "path": "skills/dance-director/references/whole-work.md"
+          "path": "skills/dance-director/references/whole-work.md",
+          "focus_stages": [
+            "design"
+          ],
+          "focus_why": "整片导演判断、母稿权威与分段派生约束"
         },
         {
           "path": "skills/dance-director/references/directing-and-continuity.md",

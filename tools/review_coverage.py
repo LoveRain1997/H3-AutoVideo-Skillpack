@@ -750,6 +750,9 @@ def dance_local_design(root, *, with_references=False):
         if job["id"] in direction["by_job"]:
             designs[job["prompt_file"]]["reference_direction"] = direction["by_job"][job["id"]]
     if with_references:
+        import knowledge_architecture as ka
+        for name, view in ka.dance_direction(root, jobs, range(len(jobs))).items():
+            designs[name].update(view)
         slots, errors = dance_reference_preview(root, jobs)
         for target, rows in slots.items():
             designs[target]["reference_preview"] = rows
@@ -769,6 +772,11 @@ def _shared_design(root, route, targets, included, basis):
     if route == "drama":
         plan = _json_doc(Path(root).resolve(), "task/drama/drama-plan.json") or {}
         shared = _drama_shared_context(plan, targets, included) if isinstance(plan, dict) else {}
+    elif route == "dance":
+        import knowledge_architecture as ka
+        art = _json_doc(Path(root).resolve(), "task/art-direction.json")
+        if isinstance(art, dict) and (whole := ka._dance_whole_work(art, _artistic_brief(basis, route))):
+            shared["whole_work"] = _artistic_text(whole)
     # Send the actual scoped questions already used by the target rule hash.
     wanted = set(included)
     focus = [{k: shot[k] for k in ("prompt", "shot_id", "focus", "line_ids", "motion_refs") if k in shot}

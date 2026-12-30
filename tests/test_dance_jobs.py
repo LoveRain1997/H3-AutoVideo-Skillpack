@@ -108,6 +108,183 @@ class DanceJobPartitionTests(unittest.TestCase):
             self.assertFalse(row["continues_out"])
             self.assertEqual(json.loads((root / "task/dance-composition.json").read_bytes()), comp)
 
+    def test_job_context_carries_whole_work_and_seam_decisions(self):
+        import knowledge_architecture
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/storyboard.json", board(JOBS))
+            write_json(root / "task/dance-composition.json", {
+                "work": {"bpm": 80}, "segments": [{"id": "SEG01", "motions": []}]})
+            write_json(root / "task/art-direction.json", {
+                "director_intent": {
+                    "schema": "director-intent/v1", "task_type": "dance",
+                    "creative_goal": "one continuous turn phrase",
+                    "style_brief": "neutral warm-white base exposure",
+                },
+                "visual_thesis": "one continuous turn phrase",
+                "camera_language": {"unifying": "full body with readable weight shift"},
+                "editing_grammar": "cut on the weight transfer",
+                "remembered_image": "two silhouettes on the floor",
+                "high_points": [{"segment": "SEG01", "reason": "turn lands on the beat"},
+                                {"segment": "SEG02", "reason": "not this job"}],
+                "boundary_intent": [{"from": "SEG01-J01", "to": "SEG01-J02",
+                                     "audience_sees": "hands pass through the frame edge",
+                                     "continuity_kind": "full_body"}],
+            })
+            write_json(root / "task/creative_decisions.json", {"boundaries": [
+                {"from": "SEG01", "to": "SEG01", "transition": {"type": "hard_cut", "reason": "generic"}},
+                {"from": "SEG01-J01", "to": "SEG01-J02",
+                 "transition": {"type": "hard_cut", "decision": "use", "reason": "exact job seam"},
+                 "addguide": {"decision": "not_use", "reason": "new angle"}},
+            ]})
+            ctx = knowledge_architecture.dance_job_context(root, "dance", "SEG01-J02")
+            job = ctx["job"]
+            self.assertEqual(job["director_intent"]["creative_goal"], "one continuous turn phrase")
+            self.assertNotIn("visual_thesis", job["whole_work"])
+            self.assertEqual(job["whole_work"]["remembered_image"], "two silhouettes on the floor")
+            self.assertEqual(job["whole_work"]["camera_language"]["unifying"],
+                             "full body with readable weight shift")
+            self.assertEqual(job["whole_work"]["editing_grammar"], "cut on the weight transfer")
+            self.assertIn("整片母稿高于局部派生", job["whole_work"]["authority"])
+            self.assertEqual([r["segment"] for r in job["whole_work"]["high_points"]], ["SEG01"])
+            seam = job["seams"]["previous"]
+            self.assertEqual((seam["from"], seam["to"]), ("SEG01-J01", "SEG01-J02"))
+            self.assertEqual(seam["scope"], "job")
+            self.assertEqual(seam["transition"]["reason"], "exact job seam")
+            self.assertEqual(seam["addguide"]["decision"], "not_use")
+            self.assertEqual(seam["audience_sees"], "hands pass through the frame edge")
+            self.assertEqual(job["neighbors"]["previous"]["job_id"], "SEG01-J01")
+            self.assertNotIn("next", job["seams"])
+
+    def test_short_direction_and_substrings_survive_in_writer_and_review(self):
+        import knowledge_architecture as ka
+        import review_coverage as rc
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "task/storyboard.json", board(JOBS))
+            art = {"visual_thesis": "月下独舞", "core_emotion": "静",
+                   "camera_language": {"unifying_trait": "贴地", "intentional_change": "上摇"},
+                   "cinematic_grammar": "背光后缓慢移近",
+                   "director_intent": {"schema": "director-intent/v1", "task_type": "dance",
+                                       "creative_goal": "背光后缓慢移近看清眼神", "style_brief": "静"}}
+            write_json(root / "task/art-direction.json", art)
+            writer = ka.dance_job_context(root, "dance", "SEG01-J02")["job"]["whole_work"]
+            shared = rc._shared_design(root, "dance", {}, [], {})["whole_work"]
+            for key in ("visual_thesis", "core_emotion", "camera_language", "cinematic_grammar"):
+                self.assertEqual(writer[key], art[key])
+                self.assertEqual(shared[key], art[key])
+
+    def test_art_only_seam_has_endpoints_scope_and_both_views(self):
+        import knowledge_architecture as ka
+        import review_coverage as rc
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "task/storyboard.json", board(JOBS))
+            write_json(root / "task/dance-composition.json", {"segments": [{"id": "SEG01"}]})
+            seam = {"from": "SEG01-J01", "to": "SEG01-J02", "audience_sees": "hands pass frame",
+                    "continuity_kind": "full_body"}
+            write_json(root / "task/art-direction.json", {"boundary_intent": [seam]})
+            review = rc.dance_local_design(root, with_references=True)
+            for job, edge in zip(JOBS, ("next", "previous")):
+                view = ka.dance_job_context(root, "dance", job["id"])["job"]
+                self.assertEqual(view["seams"], {edge: {**seam, "scope": "job"}})
+                self.assertEqual(review[view["prompt_file"]]["seams"], view["seams"])
+            self.assertFalse((root / "task/creative_decisions.json").exists())
+
+    def test_job_context_seams_follow_real_boundaries_across_segments(self):
+        import knowledge_architecture
+        jobs = [
+            {"id": "SEG01-J01", "shots": ["SEG01-SH01"]},
+            {"id": "SEG02-J01", "shots": ["SEG02-SH01"]},
+            {"id": "SEG02-J02", "shots": ["SEG02-SH02"]},
+            {"id": "SEG03-J01", "shots": ["SEG03-SH01"]},
+        ]
+        multi = {"schema": "storyboard/v1", "segments": [
+            {"id": "SEG01", "seconds": 2, "shots": [shot("SEG01-SH01", 0, 2)], "jobs": [jobs[0]]},
+            {"id": "SEG02", "seconds": 4, "shots": [shot("SEG02-SH01", 0, 2), shot("SEG02-SH02", 2, 4)],
+             "jobs": [jobs[1], jobs[2]]},
+            {"id": "SEG03", "seconds": 2, "shots": [shot("SEG03-SH01", 0, 2)], "jobs": [jobs[3]]},
+        ]}
+        comp = {"work": {"bpm": 80}, "segments": [
+            {"id": "SEG01", "motions": []}, {"id": "SEG02", "motions": []}, {"id": "SEG03", "motions": []}]}
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/storyboard.json", multi)
+            write_json(root / "task/dance-composition.json", comp)
+            write_json(root / "task/art-direction.json", {
+                "director_intent": {"schema": "director-intent/v1", "task_type": "dance",
+                                    "creative_goal": "boundary test", "style_brief": "neutral base"},
+                "high_points": [{"segment": "SEG01", "reason": "previous segment high"},
+                                {"segment": "SEG02-J01", "reason": "current internal high"},
+                                {"segment": "SEG03", "reason": "next segment high"}],
+            })
+            write_json(root / "task/creative_decisions.json", {"boundaries": [
+                {"from": "SEG01", "to": "SEG02", "transition": {"type": "hard_cut", "reason": "segment fallback"}},
+                {"from": "SEG02", "to": "SEG02", "transition": {"type": "hard_cut", "reason": "wrong same-segment rule"}},
+                {"from": "SEG02-J01", "to": "SEG02-J02",
+                 "transition": {"type": "new_angle", "reason": "internal job seam"}},
+                {"from": "SEG02", "to": "SEG03", "transition": {"type": "hard_cut", "reason": "tail to next segment"}},
+            ]})
+            first = knowledge_architecture.dance_job_context(root, "dance", "SEG01-J01")["job"]
+            self.assertNotIn("previous", first.get("seams", {}))
+            self.assertEqual((first["seams"]["next"]["from"], first["seams"]["next"]["to"]), ("SEG01", "SEG02"))
+            self.assertEqual(first["seams"]["next"]["scope"], "segment")
+
+            middle = knowledge_architecture.dance_job_context(root, "dance", "SEG02-J01")["job"]
+            self.assertEqual(middle["seams"]["previous"]["transition"]["reason"], "segment fallback")
+            self.assertEqual(middle["seams"]["next"]["transition"]["reason"], "internal job seam")
+            self.assertEqual(middle["seams"]["next"]["scope"], "job")
+            self.assertEqual([r["segment"] for r in middle["whole_work"]["high_points"]],
+                             ["SEG01", "SEG02-J01"])
+
+            tail = knowledge_architecture.dance_job_context(root, "dance", "SEG02-J02")["job"]
+            self.assertEqual(tail["seams"]["previous"]["transition"]["reason"], "internal job seam")
+            self.assertEqual(tail["seams"]["next"]["transition"]["reason"], "tail to next segment")
+            self.assertEqual(tail["seams"]["next"]["scope"], "segment")
+            self.assertEqual([r["segment"] for r in tail["whole_work"]["high_points"]],
+                             ["SEG02-J01", "SEG03"])
+
+            last = knowledge_architecture.dance_job_context(root, "dance", "SEG03-J01")["job"]
+            self.assertEqual(last["seams"]["previous"]["transition"]["reason"], "tail to next segment")
+            self.assertNotIn("next", last.get("seams", {}))
+
+    def test_job_context_seam_prefers_exact_job_then_mixed_then_segment(self):
+        import knowledge_architecture
+        jobs = [{"id": "SEG01-J01", "shots": ["SEG01-SH01"]},
+                {"id": "SEG02-J01", "shots": ["SEG02-SH01"]}]
+        multi = {"schema": "storyboard/v1", "segments": [
+            {"id": "SEG01", "seconds": 2, "shots": [shot("SEG01-SH01", 0, 2)], "jobs": [jobs[0]]},
+            {"id": "SEG02", "seconds": 2, "shots": [shot("SEG02-SH01", 0, 2)], "jobs": [jobs[1]]},
+        ]}
+        comp = {"work": {"bpm": 80}, "segments": [{"id": "SEG01", "motions": []}, {"id": "SEG02", "motions": []}]}
+        exact = {"from": "SEG01-J01", "to": "SEG02-J01", "transition": {"type": "hard_cut", "reason": "exact"}}
+        mixed = {"from": "SEG01", "to": "SEG02-J01", "transition": {"type": "hard_cut", "reason": "mixed"}}
+        segment = {"from": "SEG01", "to": "SEG02", "transition": {"type": "hard_cut", "reason": "segment"}}
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/storyboard.json", multi)
+            write_json(root / "task/dance-composition.json", comp)
+            write_json(root / "task/art-direction.json", {
+                "director_intent": {"schema": "director-intent/v1", "task_type": "dance",
+                                    "creative_goal": "priority test", "style_brief": "neutral base"}})
+            for rows, reason, scope in (([segment, mixed, exact], "exact", "job"),
+                                        ([segment, mixed], "mixed", "mixed"),
+                                        ([segment], "segment", "segment")):
+                write_json(root / "task/creative_decisions.json", {"boundaries": rows})
+                seam = knowledge_architecture.dance_job_context(root, "dance", "SEG02-J01")["job"]["seams"]["previous"]
+                self.assertEqual(seam["transition"]["reason"], reason)
+                self.assertEqual(seam["scope"], scope)
+
+    def test_design_reading_plan_surfaces_whole_work_and_director_method(self):
+        import reading_receipt
+        with tempfile.TemporaryDirectory() as td:
+            plan = reading_receipt.reading_plan(Path(td), "dance", "design")
+            focus = {row["path"] for row in plan["focus_sources"]}
+            self.assertIn("skills/dance-director/references/whole-work.md", focus)
+            self.assertIn("skills/dance-director/references/directing-and-continuity.md", focus)
+            self.assertIn("skills/dance-choreography/SKILL.md",
+                          {row["path"] for row in plan["on_demand"]})
+
     def test_runtime_slots_follow_uploaded_captures_without_mutating_template(self):
         from runner import run_all as runner
         import asset_resolver

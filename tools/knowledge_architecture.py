@@ -772,6 +772,83 @@ def _writing_view(root, route, *, job_id=None, shot_id=None):
     return doc
 
 
+def _dance_whole_work(art, intent):
+    """Keep distinct authored fields; omit only equal values at known equivalent keys."""
+    fields = ("visual_thesis", "type_contract", "audience_experience", "core_emotion",
+              "remembered_image", "development", "camera_language", "visual_motif",
+              "music_dramaturgy", "choreographic_arc", "editing_grammar", "cinematic_grammar",
+              "spatial_design", "performance_grammar", "sound_dramaturgy", "spine")
+    out = {key: art[key] for key in fields if key in art and art[key] != intent.get(key)}
+    if "visual_thesis" in out and out["visual_thesis"] == intent.get("creative_goal"):
+        del out["visual_thesis"]
+    if out:
+        out["authority"] = "整片母稿高于局部派生。遇到冲突先核对用户锁定项和导演母稿，再修正受影响的镜头。"
+    return out
+
+
+def _dance_points(art, jobs, index):
+    points = {}
+    near = {j[k] for j in jobs[max(0, index - 1):index + 2] for k in ("id", "segment_id")}
+    for key in ("high_points", "breathing_points", "fulcrum"):
+        rows = [row for row in art.get(key) or [] if isinstance(row, dict)
+                and str(row.get("job") or row.get("segment")) in near]
+        if rows:
+            points[key] = rows
+    return points
+
+
+def _dance_seams(art, decisions, jobs, index):
+    """Resolve both sources at each actual cut, preferring Job over segment defaults."""
+    def pick(rows, before, after):
+        best = None
+        for row in rows or []:
+            if not isinstance(row, dict):
+                continue
+            a, b = row.get("from"), row.get("to")
+            if a not in (before["id"], before["segment_id"]) or b not in (after["id"], after["segment_id"]):
+                continue
+            rank = int(a != before["segment_id"]) + int(b != after["segment_id"])
+            if rank == 0 and before["segment_id"] == after["segment_id"]:
+                continue
+            if best is None or rank >= best[0]:
+                best = rank, row
+        return best
+
+    result = {}
+    for side, i in (("previous", index - 1), ("next", index)):
+        if not 0 <= i < len(jobs) - 1:
+            continue
+        before, after = jobs[i:i + 2]
+        choices = pick(decisions.get("boundaries"), before, after)
+        design = pick(art.get("boundary_intent"), before, after)
+        if not (choices or design):
+            continue
+        rank, row = max(filter(None, (choices, design)), key=lambda hit: hit[0])
+        seam = {"from": row["from"], "to": row["to"], "scope": ("segment", "mixed", "job")[rank]}
+        for hit, keys in ((choices, ("transition", "addguide")), (design, ("audience_sees", "continuity_kind"))):
+            if hit:
+                seam.update({key: hit[1][key] for key in keys if key in hit[1]})
+        result[side] = seam
+    return result
+
+
+def dance_direction(root, jobs, indices, intent=None):
+    """Use one pair of mother documents for the requested writing or review scope."""
+    from review_coverage import _json_doc
+    art = _json_doc(root, "task/art-direction.json")
+    decisions = _json_doc(root, "task/creative_decisions.json")
+    art = art if isinstance(art, dict) else {}
+    decisions = decisions if isinstance(decisions, dict) else {}
+    result = {}
+    for i in indices:
+        whole = _dance_whole_work(art, intent) if intent is not None else {}
+        whole.update(_dance_points(art, jobs, i))
+        seams = _dance_seams(art, decisions, jobs, i)
+        result[jobs[i]["prompt_file"]] = {**({"whole_work": whole} if whole else {}),
+                                          **({"seams": seams} if seams else {})}
+    return result
+
+
 def dance_job_context(root, route, job_id):
     """Read-only writing context. Project the same Job as the artist review."""
     import dance_jobs
@@ -830,9 +907,11 @@ def dance_job_context(root, route, job_id):
             edge = jobs[i]["shots"][pos]
             neighbors[key] = {"job_id": jobs[i]["id"], **{k: edge[k] for k in (
                 "id", "motion_refs", "visible_action_focus", "start_state", "end_state") if k in edge}}
+    direction_view = dance_direction(root, jobs, [index], intent)[job["prompt_file"]]
     doc["job"] = rc._artistic_text({
         **{k: job[k] for k in ("id", "prompt_file", "segment_id", "start", "end", "seconds")},
-        "director_intent": intent, "look_groups": groups, "design": design, "neighbors": neighbors,
+        "director_intent": intent, **direction_view,
+        "look_groups": groups, "design": design, "neighbors": neighbors,
         "questions": questions, "shot_direction": rc.shot_direction(route),
     })
     slots_by_prompt, errors = rc.dance_reference_preview(root, jobs)
@@ -845,7 +924,8 @@ def dance_job_context(root, route, job_id):
                                         "核对引用范围和继承关系。"))
         slots = slots_by_prompt[job["prompt_file"]]
         local["reference_preview"] = rc._artistic_text(slots)
-        doc["reference_note"] = "按母稿预览继承和权责，工作流容量与实际输入以 build 和执行记录为准。"
+        doc["reference_note"] = ("reference_preview 仅是设计声明，不等于实际绑定；真实模型输入以构建生成的 "
+                                 "reference-resolution.json 与执行记录为准，成片是否接上须看片验证。")
         assets = rc._json_doc(root, "assets/manifest.json") or {}
         drawings = {a.get("asset_id") for a in assets.get("assets", [])
                     if isinstance(a, dict) and a.get("kind") == "storyboard_lineart" and a.get("asset_id")}
