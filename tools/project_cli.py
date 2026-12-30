@@ -3284,7 +3284,11 @@ def _video_generation_completion(project, route):
         return None
     run_id = delivery.get("run_id")
     manifest = run_manifest(run_id)
-    if not manifest:
+    from engine_request_evidence import config_fingerprint
+    try:
+        if not manifest or manifest.get("config_sha256") != config_fingerprint(project, cfg, last):
+            return None
+    except (OSError, AttributeError, TypeError, KeyError):
         return None
     return {"status": "GENERATION_COMPLETE", "scope": "full", "run_id": run_id,
             "file": Path(str(delivery["file"])).as_posix(),

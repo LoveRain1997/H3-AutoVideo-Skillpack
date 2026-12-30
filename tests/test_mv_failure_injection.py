@@ -90,7 +90,7 @@ class FailureInjectionTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def run_scene(self, sid, client, *, fp=None, retry_failed=False, run_id="run1", seconds=2):
+    def run_scene(self, sid, client, *, fp=None, retry_failed=False, run_id="run1", seconds=2, **opts):
         return RUNNER.run_one(
             "scene:" + sid,
             graph={"9": {"class_type": "SaveVideo"}},
@@ -98,8 +98,64 @@ class FailureInjectionTests(unittest.TestCase):
             client=client, state=RUNNER.State(), fingerprint=fp or ("fp-" + sid),
             target=self.base / "segments" / f"{sid}.mp4", prompt="test-" + sid,
             seed=1, seconds=seconds, refs=[], kinds=("videos",),
-            node_key="video_output", retry_failed=retry_failed, run_id=run_id,
+            node_key="video_output", retry_failed=retry_failed, run_id=run_id, **opts,
         )
+
+    def test_changed_full_resume_keeps_old_clip_and_state(self):
+        path = self.run_scene("S01", FakeClient())
+        old = path.read_bytes(), self.state_file.read_bytes()
+        client = FakeClient()
+        with self.assertRaisesRegex(RuntimeError, "--segments S01"):
+            self.run_scene("S01", client, fp="revised", protect_existing=True)
+        self.assertEqual(client.submitted, [])
+        self.assertEqual((path.read_bytes(), self.state_file.read_bytes()), old)
+
+    def test_interrupted_replacement_preserves_old_clip_and_history(self):
+        path = self.run_scene("S01", FakeClient())
+        old = path.read_bytes()
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            self.run_scene("S01", FakeClient(fail_wait=RuntimeError("interrupted")),
+                           fp="revised", run_id="run2")
+        self.assertEqual(path.read_bytes(), old)
+        self.assertEqual((self.base / "runs/run1/segments/S01.mp4").read_bytes(), old)
+        self.assertEqual(RUNNER.State().data["scene:S01"]["status"], "failed")
+
+    def test_resume_checks_raw_budget_before_trim_and_collects_missing(self):
+        self.run_scene("S01", FakeClient())
+        self.run_scene("S02", FakeClient()).unlink()
+        scenes = [{"id": "S01"}, {"id": "S02"}]
+        state = RUNNER.State().data
+        budget = {"generation_frames": 107, "generation_fps": 24, "trim_frames": 96}
+        cfg = {"postprocess": {"trim_to_target": True, "segments": {"S01": budget}}}
+        with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 96, True)):
+            issues = RUNNER.resume_conflicts(cfg, scenes, state)
+            self.assertEqual(len(issues), 2)
+            self.assertIn("107", issues[0])
+            self.assertIn("S02", issues[1])
+        with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 107, True)):
+            self.assertFalse(RUNNER.resume_conflicts(cfg, scenes[:1], state))
+
+    def test_wrong_frame_count_never_replaces_existing_file(self):
+        path = self.run_scene("S01", FakeClient())
+        old = path.read_bytes()
+        budget = {"generation_frames": 107, "generation_fps": 24}
+        with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 90, True)):
+            with self.assertRaisesRegex(RuntimeError, "未替换"):
+                self.run_scene("S01", FakeClient(), force=True, frame_budget=budget)
+        self.assertEqual(path.read_bytes(), old)
+        self.assertEqual(path.with_suffix(".prev.mp4").read_bytes(), old)
+        self.assertEqual(RUNNER.State().data["scene:S01"]["status"], "failed")
+
+    def test_lost_submission_requires_targeted_resume(self):
+        RUNNER.State().set("scene:S01", "fp-S01", "submitted", prompt_id="pending")
+        client = FakeClient()
+        client.reclaim = lambda pid: None
+        with self.assertRaisesRegex(RuntimeError, "保留 submitted"):
+            self.run_scene("S01", client, protect_existing=True)
+        self.assertFalse(client.submitted)
+        self.assertEqual(RUNNER.State().data["scene:S01"]["status"], "submitted")
+        self.run_scene("S01", client)
+        self.assertEqual(len(client.submitted), 1)
 
     def test_failed_segment_is_not_retried_forever_and_resume_only_runs_it(self):
         c1 = FakeClient()

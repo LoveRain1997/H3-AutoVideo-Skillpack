@@ -610,7 +610,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 }
 ```
 
-授权局部运行时使用 `run --project P -- --silent --segments S01`。新版 Runner 只将局部合并写入 output/partial/范围标识/preview.mp4。先查 task/last-run.json 的 delivery，部分运行不可作为全片。全片交付需在授权范围内清除段选择，复核全部 Job 指纹，复用有效产物并重新合成。全范围运行可能生成缺失或失效段。最后执行 `check --project P --stage final`。旧工程先同步执行副本。
+授权局部运行时使用 `run --project P -- --silent --segments S01`。新版 Runner 只将局部合并写入 output/partial/范围标识/preview.mp4。先查 task/last-run.json 的 delivery，部分运行不可作为全片。全片交付需在授权范围内清除段选择，复核全部 Job 指纹，复用有效产物并重新合成。全范围运行可以生成尚未提交的新段。默认续跑会先核对已完成文件与适用的生成帧预算，遇到旧片来源变化、提交未找回等冲突时保留现场。先核对队列、归档和本次授权范围，再用 `--segments` 指定要重跑的段。同配置也要重拍时加 `--force-rerun`。新片下载并通过适用的帧预算检查后才替换旧片。生成帧包含待裁余量，交付时长需另验合片。最后执行 `check --project P --stage final`。旧工程先同步执行副本。
 
 ### 恢复阅读和生成证据
 

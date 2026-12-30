@@ -260,6 +260,21 @@ def finalize_evidence(root, rel_path, *, output_file, output_sha256=None) -> Non
     write_evidence(root, doc.get("run_id") or "", doc.get("job_key") or path.stem, doc)
 
 
+def config_fingerprint(root, project, last_run=None):
+    """Fingerprint the effective full-run configuration, never a reused Job's old run."""
+    settings = (last_run or {}).get("execution", {}).get("settings", {})
+    for name, setting in settings.items():
+        if name in ("aspect_ratio", "megapixels") and setting.get("source") == "cli":
+            output = project.get("output") or {}
+            sources = {**(output.get("sources") or {}), name: "cli"}
+            project = {**project, "output": {**output, name: setting["value"], "sources": sources}}
+    digest = hashlib.sha256(json.dumps(project, ensure_ascii=False, sort_keys=True, default=str).encode())
+    snapshot = Path(root) / "parameter-snapshot.json"
+    if snapshot.is_file():
+        digest.update(snapshot.read_bytes())
+    return digest.hexdigest()
+
+
 def verify_run_evidence(root, run_id=None, *, final=False) -> dict:
     try:
         return _verify(Path(root).resolve(), run_id, final)
@@ -297,16 +312,7 @@ def _verify(root, run_id, final):
             if (selected != [s["id"] for s in project["scenes"]] or delivery.get("scope") != "full"
                     or delivery.get("status") != "merged" or run["delivery"]["scope"] != "full"):
                 raise ValueError("final requires current full merged run")
-            for name, setting in load(last_path).get("execution", {}).get("settings", {}).items():
-                if setting.get("source") == "cli" and name in ("aspect_ratio", "megapixels"):
-                    output = project.setdefault("output", {})
-                    output[name] = setting["value"]
-                    output.setdefault("sources", {})[name] = "cli"
-            digest = hashlib.sha256(json.dumps(project, ensure_ascii=False, sort_keys=True, default=str).encode())
-            snapshot = root / "parameter-snapshot.json"
-            if snapshot.is_file():
-                digest.update(snapshot.read_bytes())
-            if run["config_sha256"] != digest.hexdigest():
+            if run["config_sha256"] != config_fingerprint(root, project, load(last_path)):
                 raise ValueError("run configuration changed")
         if not final and (root / "project.json").is_file():
             configured = [s["id"] for s in load(root / "project.json")["scenes"]]

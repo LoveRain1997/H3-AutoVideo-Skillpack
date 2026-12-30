@@ -219,6 +219,24 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(brief["user_contract"]["constraints"][0]["statement"], "single dancer")
             self.assertFalse((root / "task/creative-brief.json").exists())
 
+    def test_cli_override_and_snapshot_match_runner_without_mutating_project(self):
+        from engine_request_evidence import config_fingerprint
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "parameter-snapshot.json").write_bytes(b"snapshot")
+            cfg = {"output": {"fps": 24}}
+            last = {"execution": {"settings": {
+                "megapixels": {"value": 1.2, "source": "cli"},
+                "aspect_ratio": {"value": "9:16", "source": "cli"},
+                "segments": {"value": ["S01"], "source": "cli"}}}}
+            effective = {"output": {"fps": 24, "megapixels": 1.2, "aspect_ratio": "9:16",
+                                    "sources": {"megapixels": "cli", "aspect_ratio": "cli"}}}
+            expected = hashlib.sha256(json.dumps(effective, sort_keys=True).encode() + b"snapshot").hexdigest()
+            self.assertEqual(config_fingerprint(root, cfg, last), expected)
+            self.assertEqual(config_fingerprint(root, effective), expected)
+            self.assertEqual(cfg, {"output": {"fps": 24}})
+
     def test_camera_cases_are_found_through_the_shared_library(self):
         from scripts.h3av import _library_search
         for query in ("安全裤系列", "物理机位", "贴脸自拍", "手掌遮镜", "下俯上甩",
@@ -369,6 +387,10 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 "scope": "full", "status": "merged", "missing": [], "selected": ["S01", "S02"],
                 "expected_count": 2, "file": "output/merged.mp4",
                 "sha256": digest(merged), "run_id": "r1"}})
+            # The full merge must be current even if both old segment hashes still match.
+            self.assertIsNone(project_cli._video_generation_completion(root, "drama"))
+            current = hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()
+            write_json(root / "runs/r1/run.json", {"run_id": "r1", "config_sha256": current})
             done = project_cli._video_generation_completion(root, "drama")
             self.assertEqual(done["status"], "GENERATION_COMPLETE")
             self.assertEqual(done["segments"], ["S01", "S02"])

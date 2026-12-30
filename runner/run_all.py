@@ -4475,13 +4475,44 @@ def _scene_design_binding(key):
         return None, f"{type(exc).__name__}: {exc}"
 
 
+def raw_clock_issue(path, budget):
+    """Use the generation clock. Delivery trims and music boundaries are different."""
+    if not budget or not budget.get("generation_frames") or not budget.get("generation_fps"):
+        return None
+    fps, frames, _ = tela_probe_video(path)
+    expected = (budget["generation_fps"], budget["generation_frames"])
+    if (fps, frames) != expected:
+        actual = f"{frames} 帧/{fps:g}fps ({frames / fps:.3f}s)" if fps and frames else "无法读取视频流"
+        return f"{path} 实测 {actual}，生成预算 {expected[1]} 帧/{expected[0]}fps"
+    return None
+
+
+def resume_conflicts(cfg, scenes, state):
+    """Inspect existing segment files before a full resume can move or submit anything."""
+    post = cfg.get("postprocess") or {}
+    budgets = (post.get("segments") or {}) if post.get("trim_to_target") else {}
+    issues = []
+    for sc in scenes:
+        sid = sc["id"]
+        row = state.get("scene:" + sid) or {}
+        path = BASE / (sc.get("file") or f"segments/{sid}.mp4")
+        if not path.is_file():
+            if row.get("status") == "completed":
+                issues.append(f"{sid} 标记完成但文件缺失：{path}")
+        elif row.get("status") == "completed" and not sc.get("extend_from"):
+            if reason := raw_clock_issue(path, budgets.get(sid)):
+                issues.append(f"{sid} {reason}")
+    return issues
+
+
 def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             prompt, seed, seconds, refs, audio=None, audio_driver=None,
             voice_refs=None,
             audio_source=None, audio_driver_source=None, source_video=None, video_refs=None,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
             kinds=("images",), node_key="image_output", retry_failed=False, run_id=None,
-            pins=None, keyframe_until=None, addguide=False, deps=None):
+            pins=None, keyframe_until=None, addguide=False, deps=None,
+            protect_existing=False, force=False, frame_budget=None):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
@@ -4500,8 +4531,17 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         record["source_plan_lock_sha256"] = plan_sha
     e = state.entry(key, fingerprint)
     raw = state.data.get(key) or {}
+    if key.startswith("scene:"):
+        changed = raw.get("fingerprint") != fingerprint or res_changed(raw) or (
+            plan_sha and raw.get("source_plan_lock_sha256") != plan_sha)
+        if raw.get("status") in ("submitted", "unknown", "intent") and (changed or force):
+            fail(f"{key} 上次提交尚未核实，先核对引擎任务 {raw.get('prompt_id')}，不能直接覆盖提交")
+        if protect_existing and not force and changed and target.is_file():
+            fail(f"{key} 当前输入与旧视频来源不一致，未归档或重投。核对后用 --segments {key[6:]} 定向重跑")
     if target.is_file() and target.stat().st_size > 512 and raw.get("output_sha256"):
         if sha256_file(target) != raw["output_sha256"]:
+            if protect_existing:
+                fail(f"{key} 旧片与完成记录哈希不符，保留现场。核对后定向 --segments {key[6:]} 重跑")
             quarantine = target.with_name(f"{target.stem}.corrupt{target.suffix}")
             if quarantine.exists():
                 quarantine = target.with_name(
@@ -4526,17 +4566,17 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         # 旧产物对应的是上一份配置，不能当成这次配置的结果继续用。
         # 规格《H3 生成工程系统改造方案》P0：改参数后不许再跳过旧视频。
         changed = bool(raw.get("fingerprint")) and raw.get("fingerprint") != fingerprint
-        if key.startswith("scene:") and not raw.get("fingerprint"):
+        if key.startswith("scene:") and not raw.get("fingerprint") and not force:
             fail(f"{key} 已有视频但没有生成来源指纹：{target}；"
                  "不能确认与当前配置一致。核对旧任务后，对该段使用 --force-rerun（先备份再生成）。")
-        if res_changed(raw):
+        if force or res_changed(raw):
             try:
                 bak = backup_product(target)
             except OSError as ex:
                 fail(f"{key} 旧产物备份失败：{ex}；保留现场，不覆盖。")
             if not bak:
                 fail(f"{key} 旧产物备份失败：{target}；保留现场，不覆盖。")
-            log(f"{key} 的画幅/清晰度已变（{json.dumps(old_res, ensure_ascii=False)} → "
+            log(f"{key} 强制重跑或画幅/清晰度已变（{json.dumps(old_res, ensure_ascii=False)} → "
                 f"{json.dumps(cur_res, ensure_ascii=False)}），这一段重跑"
                 + (f"；旧产物备份为 {bak.name}" if bak else ""))
         elif changed:
@@ -4563,6 +4603,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         elif key.startswith("scene:") and raw.get("status") != "completed":
             log(f"{key} 有文件但状态为 {raw.get('status')!r}；走现有任务恢复/失败处理，不直接认定完成")
         else:
+            if not protect_existing and (reason := raw_clock_issue(target, frame_budget)):
+                fail(f"{key} {reason}；请核对后定向 --force-rerun")
             log(f"跳过已完成 {key}")
             LAST_RUN_SKIPPED = True
             return target
@@ -4572,6 +4614,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     reclaim = getattr(client, "reclaim", None)
     if e and reclaim and e.get("prompt_id") and not e.get("pre_submit") and not e.get("lost"):
         if e["status"] == "submitted" and reclaim(e["prompt_id"]) is None:
+            if protect_existing:
+                fail(f"{key} 上次提交未找回，保留 submitted。核对引擎队列和归档后用 --segments {key[6:]} 定向恢复")
             log(f"{key} 上次提交的任务已不在引擎服务端（服务重启过或被清理），自动重新提交")
             state.set(key, fingerprint, "failed", lost=True, prompt_id=e["prompt_id"],
                       error="job lost on engine side")
@@ -4618,6 +4662,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                  f"一键启动脚本会自动带 --retry-failed 重试；"
                  f"若直接调用 Runner 静默代跑，确认修复后补 --retry-failed 重跑该段")
     if e and e["status"] == "intent":
+        if protect_existing:
+            fail(f"{key} 上次提交未返回任务编号，先核对队列，再用 --segments {key[6:]} 定向恢复")
         # 历史遗留的 intent（无 prompt_id = 提交未成功返回）：自愈重试，
         # 不再让用户手删 .run_state.json。新代码已保证 submit 失败写 failed，
         # 所以此分支只处理旧版本留下的状态。
@@ -4706,8 +4752,15 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
         try:
             outs = client.wait(pid)
             info = client.pick_output(outs, (mapping.get(node_key) or {}).get("node"), kinds=kinds)
-            client.download(info, target, kind=kinds[0])
-            out_sha = hashlib.sha256(target.read_bytes()).hexdigest() if target.is_file() else None
+            # Never truncate the visible product or its hard-linked run history.
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=target.parent, prefix=".download-") as staging:
+                candidate = Path(staging) / target.name
+                client.download(info, candidate, kind=kinds[0])
+                if reason := raw_clock_issue(candidate, frame_budget):
+                    raise RuntimeError(f"{key} {reason}，未替换原片")
+                out_sha = sha256_file(candidate)
+                os.replace(candidate, target)
             if ev_rel:
                 try:
                     try:
@@ -5030,14 +5083,16 @@ def res_changed(entry):
 
 
 def backup_product(target):
-    """把已有产物改名备份成 <名>.prev<后缀>，返回备份路径；没有产物返回 None。"""
+    """把已有产物复制备份成 <名>.prev<后缀>，返回备份路径；没有产物返回 None。"""
     tp = Path(target)
     tp = tp if tp.is_absolute() else BASE / tp
     if not tp.is_file():
         return None
     bak = tp.with_name(tp.stem + ".prev" + tp.suffix)
     try:
-        os.replace(str(tp), str(bak))
+        if bak.exists():
+            bak = tp.with_name(f"{tp.stem}.prev-{time.time_ns()}{tp.suffix}")
+        shutil.copy2(tp, bak)
     except OSError as ex:
         raise OSError(f"无法备份 {tp} -> {bak}: {ex}") from ex
     return bak
@@ -5066,12 +5121,8 @@ def compute_run_id(engine: str, cfg: dict) -> str:
 
 def config_fingerprint(cfg: dict) -> str:
     """工程配置指纹：project.json 全量 + 参数账本快照（若有）。"""
-    h = hashlib.sha256()
-    h.update(json.dumps(cfg, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
-    snap = BASE / "parameter-snapshot.json"
-    if snap.is_file():
-        h.update(snap.read_bytes())
-    return h.hexdigest()
+    from engine_request_evidence import config_fingerprint as effective_fingerprint
+    return effective_fingerprint(BASE, cfg)
 
 
 def run_dir(run_id: str) -> Path:
@@ -5086,17 +5137,21 @@ def _rel_to_base(path: Path) -> Path:
 
 
 def archive_product(target, run_id: str):
-    """把被新配置取代的旧产物移进**它自己那个 Run** 的目录（不删、不覆盖）。"""
+    """将旧产物备份到**它自己那个 Run** 的目录（不删、不覆盖）。"""
     tp = Path(target)
     tp = tp if tp.is_absolute() else BASE / tp
     if not tp.is_file():
         return None
+    if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", str(run_id)):
+        raise OSError("旧产物记录的 run_id 非法")
     dst = run_dir(run_id) / _rel_to_base(tp)
     try:
         dst.parent.mkdir(parents=True, exist_ok=True)
         if dst.exists():
-            dst = dst.with_name(dst.stem + f".{int(time.time())}" + dst.suffix)
-        os.replace(str(tp), str(dst))
+            if dst.samefile(tp):
+                return dst
+            dst = dst.with_name(f"{dst.stem}.{time.time_ns()}{dst.suffix}")
+        shutil.copy2(tp, dst)
     except OSError as ex:
         raise OSError(f"无法归档 {tp} -> {dst}: {ex}") from ex
     return dst
@@ -5845,7 +5900,7 @@ def runner_parser():
                     help="只跑这几段（逗号分隔）；优先于 --from-seg/--to-seg。"
                          "--only 为旧启动器的兼容别名，新脚本请用 --segments")
     ap.add_argument("--force-rerun", action="store_true",
-                    help="强制重跑选中的段：已有产物先改名备份，再重新提交")
+                    help="强制重跑选中的段：先备份，下载并核验后再替换")
     ap.add_argument("--rest-every", type=int, metavar="N",
                     help="每 N 段休息一次并释放显存（缺省 0=关闭；设 3 则第 1 次休息在 S03 完成后）")
     ap.add_argument("--rest-minutes", type=int, metavar="M",
@@ -6492,6 +6547,15 @@ def main():
         f"（图 {len(img_graph or {})} 节点 / 视频 {len(vid_graphs)} 份 API、"
         f"{sum(len(g) for g in vid_graphs.values())} 节点）")
 
+    protect_existing = not args.force_rerun and rt_sources.get("segments") != "cli" and len(scenes) == total_scenes
+    if protect_existing and not args.only_assets:
+        from run_dependencies import load_state_checked
+        existing, state_error = load_state_checked(BASE)
+        if state_error:
+            fail(state_error)
+        if existing and (conflicts := resume_conflicts(cfg, scenes, existing)):
+            fail("续跑前发现旧产物与当前计划不一致，未提交。核对归档或用 --segments 指定需重跑的段：\n"
+                 + "\n".join(conflicts))
     if args.check:
         return
 
@@ -7060,17 +7124,6 @@ def main():
                              (len(extra_vids) > 1 or (extra_vids and vf is not None)) else {}),
                       }} if vf is not None or extra_vids else {})})
             target = sc.get("file") or f"segments/{sid}.mp4"
-            # 强制重跑：已有产物先改名备份，再重新提交（旧产物不丢）
-            if args.force_rerun:
-                tp = Path(target)
-                tp = tp if tp.is_absolute() else BASE / tp
-                if tp.is_file():
-                    bak = tp.with_name(tp.stem + ".prev" + tp.suffix)
-                    try:
-                        os.replace(str(tp), str(bak))
-                        log(f"强制重跑：段 {sid} 的旧产物已备份为 {bak.name}")
-                    except Exception as ex:
-                        fail(f"强制重跑：段 {sid} 备份旧产物失败（{ex}）")
             # P0-04：视频任务只接受 SaveVideo 的 videos 产物；工作流用 SaveVideo 保证
             # 产物键统一（VHS_VideoCombine 的 gifs 键不在接受范围，绝不回退 images）
             kinds = ("videos",)
@@ -7111,7 +7164,9 @@ def main():
                         last_frame=last_img, guide_has_audio=guide_has_audio,
                         pins=sc.get("pins"), keyframe_until=sc.get("keyframe_until"),
                         kinds=kinds, node_key="video_output", addguide=sc.get("addguide", False),
-                        retry_failed=args.retry_failed,
+                        retry_failed=args.retry_failed, protect_existing=protect_existing, force=args.force_rerun,
+                        frame_budget=((cfg.get("postprocess") or {}).get("segments") or {}).get(sid)
+                        if (cfg.get("postprocess") or {}).get("trim_to_target") and not bridge else None,
                         run_id=run_id, deps=deps or None)
             except RuntimeError:
                 feedback("oom" if history_key and getattr(client, "render_oom", False) else "error")

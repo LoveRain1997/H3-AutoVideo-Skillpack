@@ -162,8 +162,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 75029,
-      "sha256": "c2e161739d5688d33cdb68013f9fcf749154940190d30a08e51e7db66efe631e"
+      "bytes": 75434,
+      "sha256": "6cbdde1745f861cfecd22753a67a610ac09568b5bd732283bdd788022f877fe8"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -1332,8 +1332,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 384072,
-      "sha256": "1caa8a1cae0ed8294f733892c60dea0e7a7232660d9cefebe0cc90c388d7a82d"
+      "bytes": 387644,
+      "sha256": "1631119a51beae806b794ce92c1ab5ae310eb754705f185b5bd3da93d513cfbe"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2477,8 +2477,8 @@
     },
     {
       "path": "tests/test_mv_failure_injection.py",
-      "bytes": 8563,
-      "sha256": "d6554a70a969f5f9af69539fc5a1713a9f257961cdf403903d616a372acd73a1"
+      "bytes": 11759,
+      "sha256": "7bdd7d61e397499027d5d27c4c215aeee3ae3648e329a0a0a2403e7b5eed885c"
     },
     {
       "path": "tests/test_mv_paths.py",
@@ -2572,8 +2572,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 74444,
-      "sha256": "d1d32827da73266cd71132ed326951b4e55263f275173e2bd39cc64459eb0ebc"
+      "bytes": 75924,
+      "sha256": "9f9c6ebee6f58885807de490d06fd13746401d2feb15aee040104f350b6554e7"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2902,8 +2902,8 @@
     },
     {
       "path": "tools/engine_request_evidence.py",
-      "bytes": 25182,
-      "sha256": "7b85bebc1d08ebb726e65737cfd2629762771861824303d821be76ad03b055d2"
+      "bytes": 25410,
+      "sha256": "d1d3c0f6880b4de5e81a3276c8344c278a06efc0504ddb7a5653bcd0e78d8152"
     },
     {
       "path": "tools/engine_retire_gate.py",
@@ -3147,8 +3147,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 245942,
-      "sha256": "6becfc7c1b7949b692d31a0f5ae6382346ccc65be73a7b02564ea01266a88f6b"
+      "bytes": 246172,
+      "sha256": "97de0b762d88c5c78557652af653e28b02424554a902d9b316296064b77fb75b"
     },
     {
       "path": "tools/project_workspace.py",
