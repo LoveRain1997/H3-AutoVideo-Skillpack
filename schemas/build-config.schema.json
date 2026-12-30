@@ -205,7 +205,7 @@
     },
     "postprocess": {
       "type": "object",
-      "description": "生成时长与交付时长分离：target_seconds 是导演目标，generation_* 是引擎网格实际生成，trim_to_target 表示合并后裁到目标帧。固定帧率存在帧级量化误差。",
+      "description": "设计目标与交付策略。默认 Native Duration First：target_seconds 是导演设计目标，generation_frames/generation_seconds 只是请求网格估算，不代表 H3 实际输出；trim_to_target=false 时不生成交付裁切预算。只有项目显式 trim_to_target=true 才启用裁切，并在对应段写 trim_frames/delivered_seconds。实际媒体事实写入 run.json。",
       "additionalProperties": false,
       "required": ["trim_to_target", "segments"],
       "properties": {
@@ -224,7 +224,7 @@
               "generation_seconds": {"type": "number", "exclusiveMinimum": 0},
               "trim_to_target": {"type": "boolean"},
               "trim_frames": {"type": ["integer", "null"], "minimum": 1},
-              "delivered_seconds": {"type": "number", "exclusiveMinimum": 0},
+              "delivered_seconds": {"type": ["number", "null"], "exclusiveMinimum": 0},
               "grid_headroom_seconds": {"type": "number"}
             }
           }

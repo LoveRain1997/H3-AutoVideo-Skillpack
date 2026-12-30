@@ -283,8 +283,8 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 | H3 实际出片长度 | `frames / 24`，帧数只能是 **17k+5**（5 / 22 / 39 / 56 … 328） | 328 帧 = 13.6667 s |
 
 - 差异量级由网格决定：24 fps 下一格是 1 帧 ≈ 0.0417 s，段末最多差半格到一格，常见 0.2–0.5 s；段越长绝对差越大。这是 Tela/H3 的运行时行为，不是提示词写错、不是音频切错、也不是构建失败。
-- **生成时长与交付时长分离**：`gen_build_config` 写入 `postprocess`，明确 `target_seconds`、`generation_frames`、`generation_fps`、`generation_seconds`、`trim_to_target`、`trim_frames`、`delivered_seconds`。单段生成文件保持原样供审计/续跑；合并后 Runner 在视频与音频同一交付时钟上裁到目标帧（例如目标 9.66s → 生成 243 帧/10.125s → 交付 232 帧/9.667s）。裁切重编码不拉伸、不改目标秒数；固定帧率存在帧级量化误差，不能承诺任意小数秒绝对精确。`trim_frames` 按累计时间边界取整分配（第 i 段 = `round(前 i 段 target_seconds 之和 × fps)` 与前一段边界的差值），与母带切点同一条边界，避免逐段取整累积导致 `E_MASTER_FRAME_SHORTAGE`。
-- **不设时长相等断言**：`final_format.py` / 构建门禁不要求生成时长等于音频；交付审查针对裁切后的成片，跨段参考帧取实际保留的尾帧而不是被裁掉的生成尾部。
+- **Native Duration First（设计时间 / 生成事实 / 交付时间分离）**：`gen_build_config` 写入 `postprocess` 的 `target_seconds` 是设计目标，`generation_*` 是请求网格估算；默认 `trim_to_target=false` 时不生成 `trim_frames`/`delivered_seconds`。单段生成文件保持原样供审计/续跑；Runner 探测真实媒体事实，按实际时长合成、分集并写入 `run.json`。只有显式 `trim_to_target=true` 才走旧裁切预算（例如目标 9.66s → 生成 243 帧/10.125s → 交付 232 帧/9.667s），并保持逐段累计边界取整以配合同一交付时钟。固定帧率存在帧级量化误差，不承诺任意小数秒绝对精确，也不把网格帧数当作 H3 原始输出的硬性条件。
+- **不设时长相等断言**：`final_format.py` / 构建门禁不要求生成时长等于音频或预设帧数；默认交付审查针对实际媒体文件，跨段参考帧取实际可用尾帧。舞蹈路线以 Job 级音频对齐/局部重定时后的校准结果和原音母带为准；其他路线按各自业务逻辑验收。
 - 交付与说明里**不要**把这个差异写成“已知问题”或“限制”；它由 `postprocess` 显式记录并处理。
 
 ## 9.5 参考工作流库（参数吸收）

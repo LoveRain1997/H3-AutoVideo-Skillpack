@@ -757,8 +757,15 @@ def edl_issues(plan: dict) -> list[dict]:
 
 def delivery_merge_issues(plan: dict, scene_ids: list[str], *, fps: float | None,
                           frames: int | None, seconds: float | None,
-                          full_scope: bool = True, audio_seconds=None) -> list[dict]:
-    """Verify merged media actually matches the source EDL placement (frame-level)."""
+                          full_scope: bool = True, audio_seconds=None,
+                          native_duration: bool = False) -> list[dict]:
+    """Verify merged media against the source EDL.
+
+    The source EDL is a source-reference plan.  Under Native Duration First the
+    final picture may legitimately differ from its frame grid, so only order
+    and decodability are checked; explicit legacy delivery still compares the
+    retained frame clock with the EDL.
+    """
     base = edl_issues(plan)
     if base or not full_scope:
         return base
@@ -775,6 +782,8 @@ def delivery_merge_issues(plan: dict, scene_ids: list[str], *, fps: float | None
     plan_fps = float(plan.get("output_fps") or 24)
     if frames is None or fps is None:
         issues.append(_issue("E_EDL_MERGE_UNPROBED", "无法读取合并成片的帧数/帧率，不能核对 EDL", path=PLAN_REL))
+        return issues
+    if native_duration:
         return issues
     if abs(float(fps) - plan_fps) > 0.01:
         issues.append(_issue("E_EDL_MERGE_FPS",

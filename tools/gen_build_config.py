@@ -1612,18 +1612,21 @@ def apply_segment_overrides(cfg: dict, segments: list[dict], source: str, *,
 
 def apply_time_budget(cfg: dict, segments: list[dict], source_fields: dict,
                       warnings: list[str]) -> None:
-    """Separate requested delivery duration from the engine's grid generation duration."""
+    """Record design target and request estimate; trim only as an explicit strategy.
+
+    Default is Native Duration First: H3's real output duration is observed by
+    the Runner and kept.  ``trim_to_target=true`` remains available as an
+    explicit project opt-in and only then produces delivery trim budgets.
+    """
     import tela_window_plan as tw
     fps = int((cfg.get("defaults") or {}).get("fps")
               or (cfg.get("output") or {}).get("fps") or 24)
     if fps <= 0:
         raise GenError(f"output/ defaults fps 非法：{fps}")
     existing = dict(cfg.get("postprocess") or {})
-    trim_enabled = existing.get("trim_to_target", True)
+    trim_enabled = existing.get("trim_to_target", False)
     if not isinstance(trim_enabled, bool):
         raise GenError("postprocess.trim_to_target 必须是布尔值")
-    if cfg.get("mode") == "drama" and not trim_enabled:
-        raise GenError("短剧交付按导演目标帧裁切，请调整母稿台词或时长并重新构建，不能关闭裁切")
     rows = {}
     # 交付时钟按「累计时间边界」取整：第 i 段的交付帧数 = round(前 i 段累计目标秒数 × fps) − 前 i−1 段累计边界。
     # 舞蹈母带合成（runner merge_music_master）按 cuts_manifest 相邻切点同样累计取整；交付裁切每段
@@ -1653,7 +1656,7 @@ def apply_time_budget(cfg: dict, segments: list[dict], source_fields: dict,
             "generation_seconds": gen_seconds,
             "trim_to_target": bool(trim_enabled and trim_frames < gen_frames),
             "trim_frames": trim_frames if trim_enabled else None,
-            "delivered_seconds": delivered if trim_enabled else gen_seconds,
+            "delivered_seconds": delivered if trim_enabled else None,
             "grid_headroom_seconds": round(gen_seconds - target, 6),
         }
     cfg["postprocess"] = {
@@ -1661,8 +1664,8 @@ def apply_time_budget(cfg: dict, segments: list[dict], source_fields: dict,
         "segments": rows,
     }
     source_fields["postprocess"] = (
-        "segment target_seconds + fps 派生；生成帧按引擎网格，交付帧按累计时间边界取整"
-        "（与母带切点同一边界），裁到目标帧（帧级量化，不承诺任意小数秒）")
+        "target_seconds + 请求网格估算 generation_frames；默认 Native Duration First 不裁切，"
+        "只有显式 trim_to_target=true 才生成 trim_frames 交付预算；实际媒体事实由 Runner 写入 run.json")
 
 
 def generate(root: Path, write: bool = False, preflight: bool = False,

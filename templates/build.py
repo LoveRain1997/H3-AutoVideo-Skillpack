@@ -1347,7 +1347,7 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
       或由导演按镜头拆成多个 Job；单 Job 超过 CF 单窗 15 s 时此函数仍报错，不伪造自动续接。
     - Tela：≤651 帧 single_pass；更长自动 windowed_long_video（同一 Job 内窗口化，
       构建期自动计算 window_plan 并按实际窗口编译逐窗提示词），1 秒级短片按 17j+5
-      网格生成后由 postprocess.trim_to_target 裁到目标帧。
+      网格实际生成；默认按实际媒体时长交付，只有显式裁切才裁到目标帧。
     - continuity_contract.generation_preference 只作为高层意图读取：Python 据此确定
       high-level strategy / 相邻同 Shot 绑定，并自动计算底层窗口/桥接参数。
     """

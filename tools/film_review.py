@@ -726,9 +726,13 @@ def dance_seam_previews(root, target):
                 keep = count
                 if plan:
                     budget = plan["segments"][i+side]
-                    if fps != plan["fps"] or count != budget["generation_frames"]:
-                        raise ValueError(f"{job['job_id']} 实测规格与生成预算不符")
-                    keep = budget["trim_frames"]
+                    need = int(budget.get("trim_frames") or 0)
+                    if not count or need <= 0 or count < need:
+                        raise ValueError(
+                            f"{job['job_id']} 实际 {count} 帧不足显式裁切所需 {need} 帧")
+                    # Preview the real boundary; explicit trim targets are not
+                    # treated as the generation model's exact output contract.
+                    keep = min(count, max(1, int(round(need * fps / plan["fps"]))))
                 if extend and not side and scenes[i+1].get("extend_from"):
                     import tela_window_plan
                     link = tela_window_plan.extend_plan(scenes, scenes[i+1], 24, "cli")

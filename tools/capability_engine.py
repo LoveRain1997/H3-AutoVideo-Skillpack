@@ -274,12 +274,14 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None):
         fps, count = int(rate), int(frames)
         seconds = count / fps
         # One continuous take for comparison only. Real compilation uses actual Job boundaries.
-        cfg = {"mode": route, "defaults": {"fps": 24}}
+        cfg = {"mode": route, "defaults": {"fps": 24},
+               "postprocess": {"trim_to_target": True}}
         gen_build_config.apply_time_budget(cfg, [{"id": "take", "seconds": seconds}], {}, [])
         budget = cfg["postprocess"]["segments"]["take"]
         out["delivery"] = {"size": size, "fps": fps, "frames": count, "seconds": seconds,
                            "single_take_24fps_estimate": budget,
                            "note": "整帧交付目标。24fps 仅试算，实际画幅、生成网格和音画时钟按锁定引擎复核。"
+                                   "试算中的裁切仅为网格对照，默认遵循 Native Duration First；"
                                    "如需后期适配，按原速对齐母带，核验实际尺寸、帧数和尾帧；不自动许可插帧或改速。"}
     return out
 

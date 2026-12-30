@@ -2618,20 +2618,68 @@ def delivery_trim_plan(cfg, scenes):
             "source_frames": gen_total, "segments": parts}
 
 
-def export_episodes(master, groups, cfg):
-    """Split the final master after subtitles/upscaling, on the retained frame clock."""
+def export_episodes(master, groups, cfg, segment_outputs=None):
+    """Split the final master on actual media time, not on a preset frame budget."""
     ids = [jid for jobs in groups.values() for jid in jobs]
     if ids != [sc["id"] for sc in cfg["scenes"]]:
         fail("分集顺序与实际生成任务不一致")
     fps, total, _ = tela_probe_video(master)
-    budgets = cfg["postprocess"]["segments"]
+    if not fps or not total:
+        fail("分集导出无法读取成片帧数/帧率")
+    budgets = (cfg.get("postprocess") or {}).get("segments") or {}
+    use_budget = (
+        not segment_outputs
+        and (cfg.get("postprocess") or {}).get("trim_to_target") is True
+        and all(isinstance((budgets.get(jid) or {}).get("trim_frames"), int)
+                and (budgets.get(jid) or {}).get("generation_fps") == fps for jid in ids)
+    )
     lengths = {}
-    for eid, jobs in groups.items():
-        if any(budgets[j]["generation_fps"] != fps for j in jobs):
-            fail("分集帧率与交付预算不符")
-        lengths[eid] = sum(budgets[j]["trim_frames"] for j in jobs)
-    if sum(lengths.values()) != total:
-        fail("分集交付帧数与全片不符")
+    if use_budget:
+        lengths = {eid: sum(budgets[j]["trim_frames"] for j in jobs)
+                   for eid, jobs in groups.items()}
+        if sum(lengths.values()) != total:
+            fail("分集交付帧数与全片不符")
+    else:
+        # Native Duration First: probe the concrete files that formed the master.
+        paths = list(segment_outputs or [])
+        if len(paths) != len(ids):
+            paths = []
+            for sc in cfg["scenes"]:
+                rel = sc.get("file") or f"segments/{sc['id']}.mp4"
+                paths.append(BASE / rel)
+        seconds = {}
+        total_seconds = 0.0
+        for jid, path in zip(ids, paths):
+            p = Path(path)
+            if not p.is_file():
+                fail(f"分集导出缺少实际分段文件：{p}")
+            rate, frames, _ = tela_probe_video(p)
+            if not rate or not frames:
+                fail(f"分集导出无法读取分段媒体事实：{p}")
+            seconds[jid] = frames / rate
+            total_seconds += seconds[jid]
+        if total_seconds <= 0:
+            fail("分集导出无法计算实际分段时长")
+        cumulative = 0.0
+        prev_frame = 0
+        for eid, jobs in groups.items():
+            cumulative += sum(seconds[j] for j in jobs)
+            if abs(cumulative - total_seconds) <= 1e-6:
+                boundary = total
+            else:
+                boundary = int(round(cumulative / total_seconds * total))
+            boundary = max(prev_frame, min(total, boundary))
+            lengths[eid] = boundary - prev_frame
+            prev_frame = boundary
+        if prev_frame != total:
+            # Rounding must never drop or duplicate a tail frame.
+            if lengths and prev_frame < total:
+                last_key = next(reversed(lengths))
+                lengths[last_key] += total - prev_frame
+            elif prev_frame > total:
+                fail("分集边界超出成片帧数")
+        if sum(lengths.values()) != total:
+            fail("分集实际帧数与全片不符")
     rows = []
     start = 0
     for eid, frames in lengths.items():
@@ -3908,8 +3956,13 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
             available = float(v["duration"])
         except (KeyError, ValueError, TypeError):
             fail(f"无法验证视频流时长：{p}")
-        if frames <= 0 or available + 0.00001 < frames / fps:
-            fail(f"E_MASTER_FRAME_SHORTAGE: 视频段不足目标交付帧数（需 {frames} 帧，实际 {available:g}s），不能静默补帧：{p}")
+        try:
+            available_frames = int(v.get("nb_frames") or 0)
+        except (TypeError, ValueError):
+            available_frames = 0
+        enough = (available_frames >= frames) if available_frames > 0 else (available + 0.00001 >= frames / fps)
+        if frames <= 0 or not enough:
+            fail(f"E_MASTER_FRAME_SHORTAGE: 视频段不足目标交付帧数（需 {frames} 帧，实际 {available:g}s/{available_frames or '?'} 帧），不能静默补帧：{p}")
         if v.get("nb_frames") == str(frames):
             tracks.append([v])
         inputs += ["-i", str(p)]
@@ -4477,14 +4530,30 @@ def _scene_design_binding(key):
 
 
 def raw_clock_issue(path, budget):
-    """Use the generation clock. Delivery trims and music boundaries are different."""
-    if not budget or not budget.get("generation_frames") or not budget.get("generation_fps"):
+    """Validate a real generation file without treating request frames as an exact contract.
+
+    H3 output length is an observed fact.  A budget is only a trim request:
+    the file must decode to frames and, when explicit trimming needs them,
+    contain at least the requested trim frames.  Exact frame/fps equality is
+    never required from the raw model output.
+    """
+    # Native Duration First has no frame contract to check here; actual media
+    # facts are probed and recorded after the file is accepted.  Only an
+    # explicit delivery trim needs a minimum source frame count.
+    if not budget:
         return None
-    fps, frames, _ = tela_probe_video(path)
-    expected = (budget["generation_fps"], budget["generation_frames"])
-    if (fps, frames) != expected:
-        actual = f"{frames} 帧/{fps:g}fps ({frames / fps:.3f}s)" if fps and frames else "无法读取视频流"
-        return f"{path} 实测 {actual}，生成预算 {expected[1]} 帧/{expected[0]}fps"
+    need = budget.get("trim_frames")
+    if not isinstance(need, int) or need <= 0:
+        return None
+    try:
+        fps, frames, _ = tela_probe_video(path)
+    except Exception as exc:
+        return f"{path} 无法探测视频流：{exc}"
+    if not fps or not frames or frames <= 0:
+        return f"{path} 无法读取有效视频流"
+    if frames < need:
+        return (f"{path} 实测 {frames} 帧/{fps:g}fps，少于显式交付裁切所需 "
+                f"{need} 帧；请调整裁切策略或重新生成")
     return None
 
 
@@ -5245,6 +5314,39 @@ def delivery_scope(cfg, scenes):
             fail("局部预览与正式成片路径冲突")
     return dict(scope="full" if full else "partial", selected=selected, missing=missing,
                 expected_count=len(expected), target=path.as_posix())
+
+
+def media_facts(path) -> dict | None:
+    """Actual media facts for a generated or delivered file (Native Duration First)."""
+    if not path or not Path(path).is_file():
+        return None
+    try:
+        streams, _ = _merge_streams(path)
+    except Exception:
+        return None
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    if not video:
+        return None
+    def _float(value):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+    def _int(value):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+    return {
+        "duration": _float(video.get("duration")),
+        "frames": _int(video.get("nb_frames")),
+        "fps": video.get("avg_frame_rate") or video.get("r_frame_rate"),
+        "start_time": _float(video.get("start_time")),
+        "has_audio": audio is not None,
+        "audio_duration": _float(audio.get("duration")) if audio else None,
+        "sha256": sha256_file(path),
+    }
 
 
 def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict],
@@ -6635,8 +6737,6 @@ def main():
     if mode == "drama" and plan_snapshot[1]:
         from drama_timeline import episode_jobs
         groups = episode_jobs(load_json(plan_snapshot[0]))
-        if (cfg.get("postprocess") or {}).get("trim_to_target") is not True:
-            fail("短剧缺目标帧裁切预算，请从母稿重新构建")
     _rr = (cfg.get("reference_resolution") or {}).get("file")
     if _rr:
         _rr_path = Path(_rr) if Path(_rr).is_absolute() else BASE / _rr
@@ -6652,7 +6752,35 @@ def main():
         if rr_errors:
             fail("\n".join(rr_errors))
     outputs = []
+    delivery_outputs = []
     run_segments = []
+    job_alignment_mode = False
+    alignment_targets = {}
+    alignment_ok = True
+    if (mode == "dance" and features.get("music_sync") is True
+            and not features.get("dialogue_lipsync")
+            and scenes and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)
+            and not any(sc.get("extend_from") or sc.get("addguide") for sc in scenes)):
+        problems, spans, _alignment_source = music_master_static_problems(scenes)
+        if problems:
+            log("Job 音频校准未启用：" + "；".join(problems[:3]))
+        elif len(spans) == len(scenes):
+            align_fps = float((cfg.get("output") or {}).get("fps") or cfg_defaults.get("fps") or 24)
+            elapsed = 0.0
+            previous = 0
+            for sc, (start, end) in zip(scenes, spans):
+                elapsed += end - start
+                boundary = int(round(elapsed * align_fps))
+                frames = boundary - previous
+                previous = boundary
+                alignment_targets[sc["id"]] = {"frames": frames, "span": [start, end]}
+            job_alignment_mode = bool(alignment_targets and align_fps > 0)
+            if job_alignment_mode:
+                try:
+                    import job_audio_alignment as _jaa
+                except ImportError:
+                    sys.path.insert(0, str(SKILLPACK_ROOT / "tools"))
+                    import job_audio_alignment as _jaa
 
     def _fp(payload):
         return hashlib.sha256(json.dumps(payload, sort_keys=True,
@@ -7178,7 +7306,8 @@ def main():
                         kinds=kinds, node_key="video_output", addguide=sc.get("addguide", False),
                         retry_failed=args.retry_failed, protect_existing=protect_existing, force=args.force_rerun,
                         frame_budget=((cfg.get("postprocess") or {}).get("segments") or {}).get(sid)
-                        if (cfg.get("postprocess") or {}).get("trim_to_target") and not bridge else None,
+                        if ((cfg.get("postprocess") or {}).get("trim_to_target")
+                            and not job_alignment_mode and not bridge) else None,
                         run_id=run_id, deps=deps or None)
             except RuntimeError:
                 feedback("oom" if history_key and getattr(client, "render_oom", False) else "error")
@@ -7187,10 +7316,53 @@ def main():
             if monitor and not LAST_RUN_SKIPPED:
                 monitor.check(f"视频段 {sid}", p)
             outputs.append(p)
+            delivery_p = p
+            alignment_meta = None
             if p and Path(p).is_file():
                 link_into_run(p, run_id)
+            if job_alignment_mode and p and Path(p).is_file():
+                target_alignment = alignment_targets.get(sid)
+                ref_audio = BASE / str(sc.get("audio_file") or "")
+                if target_alignment and target_alignment.get("frames", 0) > 0 and ref_audio.is_file():
+                    aligned_dir = run_dir(run_id) / "aligned"
+                    record_dir = run_dir(run_id) / "alignment"
+                    aligned_path = aligned_dir / f"{sid}.mp4"
+                    record_path = record_dir / f"{sid}.json"
+                    rec = _jaa.align_and_retime_job(
+                        p, ref_audio, aligned_path,
+                        target_frames=int(target_alignment["frames"]),
+                        fps=float(align_fps),
+                        record_path=record_path, job_id=sid,
+                    )
+                    status = (rec.get("alignment") or {}).get("status")
+                    alignment_meta = {
+                        "status": status,
+                        "record": _rel_to_base(record_path).as_posix() if record_path.is_file() else None,
+                        "aligned_product": _rel_to_base(aligned_path).as_posix()
+                        if status == "aligned" and aligned_path.is_file() else None,
+                    }
+                    if status == "aligned" and aligned_path.is_file():
+                        delivery_p = aligned_path
+                        rt = rec.get("retiming") or {}
+                        log(f"{sid} Job 音频校准完成：{rt.get('speed_min')}–{rt.get('speed_max')}×，"
+                            f"{rt.get('output_frames')} 帧/{rt.get('fps')}fps"
+                            + ("，需画面复核" if rt.get("visual_review_required") else ""))
+                    else:
+                        alignment_ok = False
+                        reason = (rec.get("alignment") or {}).get("error") or \
+                                 "；".join((rec.get("retiming") or {}).get("reasons") or [])
+                        log(f"{sid} Job 音频校准未执行，保留原片：{status}"
+                            + (f"（{reason}）" if reason else ""))
+                else:
+                    alignment_ok = False
+                    log(f"{sid} Job 音频校准跳过：缺少音乐切片或目标帧数")
+            delivery_outputs.append(delivery_p)
             _done_state = state.entry("scene:" + sid, fp) or {}
             run_segments.append({"id": sid, "fingerprint": fp, "product": str(p),
+                                  "delivery_product": str(delivery_p),
+                                  "generation_facts": media_facts(p),
+                                  "delivery_facts": media_facts(delivery_p),
+                                  "audio_alignment": alignment_meta,
                                   "render_strategy": sc.get("render_strategy"),
                                   "window_plan": sc.get("window_plan"),
                                   "request_evidence": _done_state.get("request_evidence"),
@@ -7211,6 +7383,7 @@ def main():
     upscale_meta = None
     subtitle_meta = None
     trim_meta = None
+    trim_plan = None
     if outputs and not args.only_assets:
         _task_update(phase="merge")
         if len(scenes) != total_scenes:
@@ -7220,10 +7393,12 @@ def main():
         merged_path = BASE / delivery["target"]
         if len(outputs) != len(scenes) or not all(Path(p).is_file() for p in outputs):
             fail("合并前核对失败：产物与本次选段不一致")
+        if len(delivery_outputs) != len(scenes) or not all(Path(p).is_file() for p in delivery_outputs):
+            fail("合并前核对失败：校准后的交付分段不完整")
         has_extend = engine == "tela" and any(sc.get("extend_from") for sc in scenes)
-        trim_plan = None if has_extend else delivery_trim_plan(cfg, scenes)
+        trim_plan = None if (has_extend or job_alignment_mode) else delivery_trim_plan(cfg, scenes)
         trim_tmp = None
-        merge_outputs = outputs
+        merge_outputs = delivery_outputs if (job_alignment_mode and alignment_ok) else outputs
         music_master = (mode == "dance" and features.get("music_sync")
                         and not features.get("dialogue_lipsync")
                         and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes))
@@ -7236,8 +7411,17 @@ def main():
                     outputs, trim_plan, Path(trim_tmp.name),
                     guard_audio_cut=not master_replaces_audio,
                 )
-            if music_master:
+            if music_master and (not job_alignment_mode or alignment_ok):
                 merged_ready = merge_music_master(merge_outputs, merged_path, scenes, cfg, tela=engine == "tela")
+            elif music_master:
+                # A Job whose audio alignment was unreliable must not be forced
+                # through the music-span trim either; keep its real picture and
+                # let the director review the unreconciled preview.
+                log("Job 音频校准未全部通过：跳过音乐母带强制对齐，按原生分段合片")
+                if has_extend:
+                    merged_ready = concat_extended(merge_outputs, merged_path, scenes, all_scenes)
+                else:
+                    merged_ready = make_concat(merge_outputs, merged_path, tela=engine == "tela")
             elif has_extend:
                 merged_ready = concat_extended(merge_outputs, merged_path, scenes, all_scenes)
             else:
@@ -7255,7 +7439,8 @@ def main():
                     load_json(_plan_path), [sc.get("id") for sc in scenes],
                     fps=_mfps, frames=_mframes, audio_seconds=_audio.get("duration", "unknown") if _audio else None,
                     seconds=(_mframes / _mfps if _mframes and _mfps else None),
-                    full_scope=(len(scenes) == total_scenes))
+                    full_scope=(len(scenes) == total_scenes),
+                    native_duration=(trim_plan is None))
                 if _edl_issues:
                     fail("成片与执行计划 EDL 不一致：" + "；".join(
                         f"{i['code']}: {i['reason']}" for i in _edl_issues))
@@ -7286,11 +7471,19 @@ def main():
             final_path = Path(upscale_meta["output"])
         if subtitle_enabled(cfg):
             _task_update(phase="subtitles")
-            subtitle_meta = apply_subtitles(cfg, scenes, outputs, final_path)
+            effective_delivery_outputs = (delivery_outputs if (not job_alignment_mode or alignment_ok)
+                                           else outputs)
+            subtitle_meta = apply_subtitles(cfg, scenes, effective_delivery_outputs, final_path)
             if subtitle_meta.get("status") == "burned" and subtitle_meta.get("output"):
                 final_path = BASE / subtitle_meta["output"]
         link_into_run(final_path, run_id)
         merged_rel = _rel_to_base(final_path).as_posix()
+    if job_alignment_mode and not alignment_ok:
+        for seg in run_segments:
+            seg["delivery_product"] = seg.get("product")
+            seg["delivery_facts"] = seg.get("generation_facts")
+            if isinstance(seg.get("audio_alignment"), dict):
+                seg["audio_alignment"]["fallback"] = "raw_outputs"
     write_run_manifest(run_id, engine, cfg, run_segments, merged_rel,
                        upscale=upscale_meta, subtitles=subtitle_meta, trim=trim_meta)
     if run_segments:
@@ -7305,7 +7498,11 @@ def main():
             fail("执行期间 last-run.json 已变化，拒绝签发交付记录")
         if groups and last["delivery"]["scope"] == "full":
             check_execution_snapshot(*plan_snapshot[:2])
-            last["delivery"]["episodes"] = export_episodes(final_path, groups, cfg)
+            effective_export_outputs = (delivery_outputs if (not job_alignment_mode or alignment_ok)
+                                        else outputs)
+            last["delivery"]["episodes"] = export_episodes(
+                final_path, groups, cfg,
+                segment_outputs=None if trim_plan else effective_export_outputs)
         last["delivery"].update(run_id=run_id, status="merged", file=merged_rel, sha256=sha256_file(final_path))
         _atomic_write_text(receipt, json.dumps(last, ensure_ascii=False, indent=2))
     _task_update(state="completed", phase="done")

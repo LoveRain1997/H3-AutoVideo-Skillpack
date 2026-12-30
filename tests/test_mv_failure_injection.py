@@ -129,8 +129,12 @@ class FailureInjectionTests(unittest.TestCase):
         cfg = {"postprocess": {"trim_to_target": True, "segments": {"S01": budget}}}
         with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 96, True)):
             issues = RUNNER.resume_conflicts(cfg, scenes, state)
+            self.assertEqual(len(issues), 1)
+            self.assertIn("S02", issues[0])
+        with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 90, True)):
+            issues = RUNNER.resume_conflicts(cfg, scenes, state)
             self.assertEqual(len(issues), 2)
-            self.assertIn("107", issues[0])
+            self.assertIn("96", issues[0])
             self.assertIn("S02", issues[1])
         with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 107, True)):
             self.assertFalse(RUNNER.resume_conflicts(cfg, scenes[:1], state))
@@ -138,7 +142,7 @@ class FailureInjectionTests(unittest.TestCase):
     def test_wrong_frame_count_never_replaces_existing_file(self):
         path = self.run_scene("S01", FakeClient())
         old = path.read_bytes()
-        budget = {"generation_frames": 107, "generation_fps": 24}
+        budget = {"generation_frames": 107, "generation_fps": 24, "trim_frames": 107}
         with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 90, True)):
             with self.assertRaisesRegex(RuntimeError, "未替换"):
                 self.run_scene("S01", FakeClient(), force=True, frame_budget=budget)

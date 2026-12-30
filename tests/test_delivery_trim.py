@@ -31,10 +31,13 @@ def _cfg(ids, gen_frames=10, keep_frames=8, fps=24):
 
 
 class DeliveryTrimPlanTests(unittest.TestCase):
-    def test_drama_rejects_trim_bypass(self):
-        with self.assertRaises(gbc.GenError):
-            gbc.apply_time_budget({"mode": "drama", "postprocess": {"trim_to_target": False}},
-                                  [{"id": "J01", "seconds": 20}], {}, [])
+    def test_drama_defaults_to_native_duration(self):
+        cfg = {"mode": "drama", "postprocess": {"trim_to_target": False}}
+        gbc.apply_time_budget(cfg, [{"id": "J01", "seconds": 20}], {}, [])
+        budget = cfg["postprocess"]["segments"]["J01"]
+        self.assertIsNone(budget["trim_frames"])
+        self.assertIsNone(budget["delivered_seconds"])
+        self.assertEqual(budget["generation_frames"], 481)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires ffmpeg")
     def test_episode_frames_and_review_binding(self):
@@ -46,11 +49,24 @@ class DeliveryTrimPlanTests(unittest.TestCase):
                             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=40",
                             "-c:v", "libx264", "-c:a", "aac", str(master)], check=True)
             groups = {"EP01": ["J01", "J02", "J03"], "EP02": ["J04", "J05", "J06"]}
-            scenes = [{"id": jid, "seconds": sec} for jobs in groups.values()
-                      for jid, sec in zip(jobs, [6, 7, 7])]
+            seconds_by_id = dict(zip([j for jobs in groups.values() for j in jobs], [6, 7, 7, 6, 7, 7]))
+            scenes = []
+            for jid, seconds in seconds_by_id.items():
+                segment = root / "segments" / f"{jid}.mp4"
+                segment.parent.mkdir(parents=True, exist_ok=True)
+                segment.write_bytes(b"placeholder")
+                scenes.append({"id": jid, "seconds": seconds, "file": f"segments/{jid}.mp4"})
             cfg = {"mode": "drama", "scenes": scenes}
             gbc.apply_time_budget(cfg, scenes, {}, [])
-            rows = runner.export_episodes(master, groups, cfg)
+            real_probe = runner.tela_probe_video
+            def probe(path):
+                p = Path(path)
+                if p.parent == root / "segments" and p.name in {f"{j}.mp4" for j in seconds_by_id}:
+                    jid = p.stem
+                    return (24, int(round(seconds_by_id[jid] * 24)), True)
+                return real_probe(path)
+            with patch.object(runner, "tela_probe_video", side_effect=probe):
+                rows = runner.export_episodes(master, groups, cfg)
             self.assertEqual([x["start_frame"] for x in rows], [0, 480])
             for row in rows:
                 self.assertEqual(runner.tela_probe_video(root / row["file"]), (24, 480, True))
@@ -161,7 +177,7 @@ class TimeBudgetMasterBoundaryTests(unittest.TestCase):
     def _postprocess(self, targets=None, fps=None):
         targets = list(targets if targets is not None else self.TARGETS)
         fps = fps or self.FPS
-        cfg = {"defaults": {"fps": fps}, "output": {}}
+        cfg = {"defaults": {"fps": fps}, "output": {}, "postprocess": {"trim_to_target": True}}
         segments = [{"id": f"SEG{i:02d}", "seconds": t} for i, t in enumerate(targets, 1)]
         gbc.apply_time_budget(cfg, segments, {}, [])
         return cfg["postprocess"], segments

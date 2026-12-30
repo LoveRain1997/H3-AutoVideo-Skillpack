@@ -5,7 +5,7 @@
 > 构建器是 Skillpack 共享的 `templates/build.py`，由 `h3av build --project <工程>` 或 `python templates/build.py --project-root <工程>` 直接执行，不复制进任务目录，禁止手改。
 > `task/build-config.json` 由 `python scripts/h3av.py config generate <工程> --write` 从工程事实生成；
 > 默认只检查，`--write` 才落盘，并写 `task/build-config.source.json` 记录字段来源。
-> 正式 `h3av build` 在调用 `task/build.py` 前会自动刷新派生字段（段时长、`postprocess.trim_frames`、音频切片与提示词路径），确保消费当前 storyboard/cuts_manifest 权威快照；不要手改这些派生预算来绕过刷新，刷新失败会以 `E_BUILD_CONFIG_REFRESH` 阻断构建。
+> 正式 `h3av build` 在调用 `task/build.py` 前会自动刷新派生字段（段时长、显式裁切项目的 `postprocess.trim_frames`、音频切片与提示词路径），确保消费当前 storyboard/cuts_manifest 权威快照；不要手改这些派生预算来绕过刷新，刷新失败会以 `E_BUILD_CONFIG_REFRESH` 阻断构建。
 > 生成后运行 `python task/build.py`，得到 `workflow*.api.json`、`project.json`、`execution-policy.json`、
 > 以及 `variants` 声明的试片工程文件；不再生成合并提示词 Markdown。
 > Schema（`schemas/build-config.schema.json`）是程序校验合同，不是供 AI 复制的模板。
@@ -18,7 +18,7 @@
 
 - **动作迁移**：`master/transfer-plan.json` 是唯一导演权威源。`config generate` 自动派生 `task/segment-plan.json`（段落 ID、目标时长、源时间窗、prompt_file、sequence_ids、handoff_in/out、`generated_from.sha256` 与参考绑定），不再让 AI 手写第二份执行计划；上游 transfer-plan 改动后自动替换派生文件并备份旧版。`video_ref` 从统一素材清单/政策派生（优先 `motion_reference_policy.mitigation_asset_id`，其次 manifest 唯一源视频/`video_ref.asset_id`）；段级显式 override 优先。
 - **统一素材**：`assets/manifest.json` 校验 asset_id 唯一、路径在工程内、文件存在、sha256 与当前字节一致；`reference-map.json` 存在 manifest 时每条 `assets[]` 必须带已登记 `asset_id`，`source` 与 manifest 路径一致。素材修改会立即可见为哈希失效。
-- **目标时长 vs 生成时长**：生成器在 `postprocess` 写 `trim_to_target` 与逐段 `target_seconds / generation_frames / generation_fps / generation_seconds / trim_frames / delivered_seconds / grid_headroom_seconds`。Runner 合并后在视频与音频同一交付时钟裁到目标帧（原生成文件保留），最终审片针对裁切后成片；帧级量化误差如实记录，不承诺任意小数秒。`trim_frames` 按累计时间边界取整分配：第 i 段 = `round(前 i 段 target_seconds 之和 × fps) − 前 i−1 段边界的 round 值`，与舞蹈母带切点（`merge_music_master` 按 cuts_manifest 相邻切点累计取整）用同一条边界；逐段各自 round 会让分数帧误差随段数累积，个别段交付预算比母带边界少 1 帧即触发 `E_MASTER_FRAME_SHORTAGE`。
+- **Native Duration First（设计时间 / 生成事实 / 交付时间分离）**：`target_seconds` 是导演设计目标；`generation_frames / generation_fps / generation_seconds / grid_headroom_seconds` 是请求网格估算，不是 H3 必须精确交付的帧数合同。默认 `trim_to_target=false`，不生成 `trim_frames`/`delivered_seconds` 交付裁切预算；Runner 探测实际生成文件后按真实时长合成、分集并写入 `run.json` 的媒体事实（实际秒数、帧数、帧率、音轨、起止 PTS、哈希）。只有项目显式 `postprocess.trim_to_target=true` 才启用旧交付裁切预算，`trim_frames` 仍按累计时间边界取整分配并在对应段写 `delivered_seconds`；是否显式裁切由业务需要决定，不把预设帧数用于硬验收。舞蹈音乐同步不用全片帧预算纠偏：每个 Job 生成后以原生音频对齐对应原始音乐切片，局部重定时并保存校准记录，全部校准后再用原始音乐母带合成；不可靠时不强行变速。
 - **背景风险决策**：`motion_transfer` 的 `motion_reference_policy` 在 `reference-map.json` 根字段或 `task/motion-reference-policy.json` 校验；高风险无可用缓解资产时按 `E_MOTION_BACKGROUND_RISK` / `E_MOTION_MITIGATION_CAPABILITY_MISSING` 阻止编译，不靠提示词声明蒙混。
 
 教训：在此之前每个任务都由 AI 现写一份 `task/build.py`，写对它要靠读 Runner 源码；仓库里没有样例，
