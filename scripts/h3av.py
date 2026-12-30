@@ -1827,8 +1827,8 @@ def cmd_knowledge_browse(a) -> int:
         if root is not None and not route:
             route = gate_detect_route(root)[0]
         request = getattr(a, "brief", None)
-        if request is None and (getattr(a, "use", None) or getattr(a, "delivery", None) or getattr(a, "music_source", None)):
-            raise ValueError("--use / --delivery / --music-source 仅用于 --brief 试排")
+        if request is None and (getattr(a, "use", None) or getattr(a, "delivery", None) or getattr(a, "music_source", None) or getattr(a, "story_source", None)):
+            raise ValueError("--use / --delivery / --music-source / --story-source 仅用于 --brief 试排")
         if request is not None and (project or a.stage != "design"):
             raise ValueError("--brief 是建项前的只读试排，已有工程请用 task advance")
         doc = rr.knowledge_browse(route, a.stage, root=root)
@@ -1836,7 +1836,8 @@ def cmd_knowledge_browse(a) -> int:
             import capability_engine as ce
             text = sys.stdin.read() if request == "-" else request
             doc = ce.creative_call(route, text, a.use, delivery=a.delivery, navigation=doc,
-                                   music_source=getattr(a, "music_source", None))
+                                   music_source=getattr(a, "music_source", None),
+                                   story_source=getattr(a, "story_source", None))
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -2900,6 +2901,8 @@ def main() -> int:
     kb.add_argument("--route", help="可选路线（dance/drama/motion_transfer/music 或合同内独立路线）；省略则展示全局导航")
     kb.add_argument("--stage", default="design", choices=("intake", "design", "prompts", "capability", "build", "preflight"))
     kb.add_argument("--project", help="可选工程目录：读取 task/creative_context.json 的 knowledge_policy 解析 selected/excluded")
+    kb.add_argument("--story-source", choices=["seed", "screenplay", "none"],
+                    help="由导演判断故事种子、已有剧本或无叙事；短剧未判明先交故事入口")
     kb.add_argument("--music-source", choices=["original", "existing", "none"], help="舞蹈试排的音乐来源，none 须明确无音乐")
     kb.add_argument("--brief", metavar="TEXT", help="无工程 H3 创作试排，- 从标准输入读取。主路线与专业选择由当前 AI 判断")
     kb.add_argument("--use", nargs="+", default=[], metavar="SKILL", help="当前委托要用的已登记专业入口")

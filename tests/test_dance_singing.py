@@ -119,6 +119,52 @@ class SingingTests(unittest.TestCase):
     def check(self):
         return ds.project(self.root, self.board, {1: self.body})
 
+    def test_declared_clock_and_assets_survive_design_handoff(self):
+        import reading_receipt as rr
+        ctx = {"task": {"task_type": "silent_choreography"}, "sources": []}
+        self.save("task/creative_context.json", ctx)
+        self.save("project.manifest.json", {"task_type": "full_music_mv"})
+        self.assertEqual(rr.detect_task_type(self.root, "dance"), "silent_choreography")
+        self.save("task/storyboard.json", self.board)
+        def codes():
+            return {row[1] for row in ds.design_inputs(self.root, ctx, "full_music_mv")}
+        self.assertIn("E_DANCE_CLOCK_CONFLICT", codes())
+        self.board["singing"] = "none"
+        self.save("task/storyboard.json", self.board)
+        self.assertFalse(codes())
+        ctx["sources"].append({"kind": "image", "source_id": "I"})
+        self.assertIn("E_DANCE_IMAGE_BINDING", codes())
+        ctx["sources"] = [{"kind": "audio", "source_id": "A"}]
+        ctx["task"]["task_type"] = "music_only"
+        ctx["participation"] = {"audio": {"participation": "reference_only"}}
+        self.assertFalse(codes())
+        del ctx["participation"]
+        self.assertIn("E_DANCE_MUSIC_SOURCE", codes())
+        self.assertIn("E_DANCE_MUSIC_CUTS", codes())
+
+    def test_music_clock_checks_actual_cut_and_registered_master(self):
+        import hashlib
+        ctx = {"sources": [{"kind": "audio", "source_id": "A"}],
+               "computed": {"source_integrity": [{"source_id": "A", "locked_snapshot": {"source_sha256": "m"}}]}}
+        self.save("task/storyboard.json", self.board)
+        self.save("task/music-analysis.json", {"audio_source_id": "A", "analysis_scope": "full", "analysis_status": "complete",
+                  "full_analysis": {"section_readings": [{"id": "P"}]}})
+        path = self.root / "song.mp3"
+        path.write_bytes(b"cut")
+        self.cut["audio_sha256"] = hashlib.sha256(b"cut").hexdigest()
+        manifest = {"meta": {"source_sha256": "m"}, "segments": [self.cut]}
+        def codes():
+            self.save("task/cuts_manifest.json", manifest)
+            return {row[1] for row in ds.design_inputs(self.root, ctx, "full_music_mv")}
+        self.assertFalse(codes())
+        path.write_bytes(b"bad")
+        self.assertIn("E_DANCE_MUSIC_CUTS", codes())
+        path.write_bytes(b"cut")
+        manifest["meta"]["source_sha256"] = "other"
+        self.assertIn("E_DANCE_MUSIC_SOURCE", codes())
+        self.cut.pop("lyric_events")
+        self.assertIn("E_DANCE_VOCAL_TIMING", codes())
+
     def test_selected_character_window_and_review(self):
         result = self.check()
         self.assertFalse(result["errors"])

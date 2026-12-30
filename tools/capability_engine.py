@@ -99,7 +99,14 @@ def index_catalog(catalog: dict) -> dict:
             raise CatalogError(f"{cid}: no registered implementation")
     for cid, items in impls.items():
         items.sort(key=lambda x: (int(x.get("priority", 100)), str(x.get("id"))))
-    return {"capabilities": caps, "skills": skills, "implementations": impls}
+    interfaces = {}
+    for cid, cap in caps.items():
+        key = cap.get("interface_id")
+        if key:
+            if key in interfaces or key in caps:
+                raise CatalogError(f"duplicate interface id: {key}")
+            interfaces[key] = cid
+    return {"capabilities": caps, "skills": skills, "implementations": impls, "interfaces": interfaces}
 
 
 def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> dict:
@@ -132,6 +139,8 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
             request_state = "RECORDED_UNVERIFIED"
         except (OSError, ValueError, TypeError) as exc:
             requests, request_state, request_error = [], "UNREADABLE", str(exc)
+    for row in requests:
+        row["capability_id"] = index["interfaces"].get(row["capability_id"], row["capability_id"])
     declared = {row["capability_id"] for row in requests}
     groups = {"route_professional": [], "cross_domain": [], "implementation_options": []}
     for cid, cap in index["capabilities"].items():
@@ -158,7 +167,7 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
                 continue
         elif category == "visual" or cid == "reference.authority_mapping":
             group = "cross_domain"
-        elif category in ("reference", "execution", "post", "audio"):
+        elif category in ("reference", "execution", "post", "audio", "analysis", "motion"):
             group = "implementation_options"
         elif cid in declared:
             group = "implementation_options"
@@ -192,7 +201,7 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
                                              "task/capability-execution-receipt.json")}}
 
 
-def audio_implementation(capability_id=None, *, backend=None, features=(), operation="render", catalog=None):
+def audio_implementation(capability_id=None, *, backend=None, features=(), operation="render", catalog=None, model_id=None):
     """Resolve a local adapter contract, never grant execution or claim runtime availability."""
     if not capability_id and not backend:
         raise ValueError("需明确 --capability 或 --backend")
@@ -201,6 +210,7 @@ def audio_implementation(capability_id=None, *, backend=None, features=(), opera
                and (not capability_id or cid == capability_id) for row in rows
                if row.get("adapter", {}).get("operation") == operation
                and (not backend or backend == row["provider"])
+               and (not model_id or model_id == row["adapter"]["model_id"])
                and row["status"]["policy"] != "denied"
                and row["status"]["technical"] not in {"unsupported", "unknown"}
                and row["status"]["executable"] != "unavailable"
@@ -210,7 +220,7 @@ def audio_implementation(capability_id=None, *, backend=None, features=(), opera
     return min(options, key=lambda row: (row["priority"], row["id"]))
 
 
-def creative_call(route, request, selected, *, delivery=None, navigation=None, music_source=None):
+def creative_call(route, request, selected, *, delivery=None, navigation=None, music_source=None, story_source=None):
     """A host interprets the text. Resolve its selected skills against existing contracts only."""
     if not request.strip():
         raise ValueError("需要本轮创作原话或简短委托")
@@ -247,7 +257,14 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
             raise ValueError("音乐来源与选用的专业能力冲突，不能替换原声或跳过实测")
         if music_source in {"original", "existing"}:
             selected.append("music-director" if music_source == "original" else "music-analysis")
-    story = "story-developer" in selected
+    if story_source not in (None, "seed", "screenplay", "none"):
+        raise ValueError("未知故事来源")
+    if "story-developer" in selected and story_source in ("screenplay", "none"):
+        raise ValueError("故事开发与已声明的故事来源冲突")
+    if story_source is None:
+        story_source = ("seed" if "story-developer" in selected else
+                        "undecided" if route == "drama" else "none")
+    story = story_source in ("seed", "undecided")
     tasks = list(dict.fromkeys((["story-developer"] if story else []) + [director, *selected]))
     if route == "dance":
         if "music-director" in tasks and "music-analysis" not in tasks:
@@ -272,9 +289,11 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     # A projectless request contains no completed design, verified media or approved bindings.
     current = "story-developer" if story else director
     unresolved = route == "dance" and music_source is None
-    out = {"route": route, "director": director, "status": "NEEDS_MUSIC_DECISION" if unresolved else "DESIGN_ONLY",
-           "execution": "NOT_RUN", "design_ready": False, "h3_prompt_ready": False,
-           "assets": "UNBOUND", "now": "story_seed" if story else "brief",
+    import director_intent
+    status = ("NEEDS_STORY_DECISION" if story_source == "undecided" else
+              "NEEDS_MUSIC_DECISION" if unresolved else "DESIGN_ONLY")
+    out = {"route": route, "director": director, "status": status, "story_source": story_source,
+           "execution": "NOT_RUN", **director_intent.creative_handoff(route, story_source=story_source),
            "request": request, "assignments": [step(current)],
            "planned": [step(k) for k in order if k != current and k != "h3-multimodal-prompt"],
            "stop_after": "conditional_director_draft",
@@ -293,8 +312,12 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     if route == "dance":
         out["phrase_rehearsal"] = chapter(
             "skills/dance-choreography/references/composition-workflow.md", "#### 跨段连排")
-    if route == "drama" and not story:
-        out["story"] = "创意提案。已有剧本沿用原文，只有故事种子时先交 story-developer。"
+    if story_source == "undecided":
+        out["story"] = "先据委托辨认故事种子或已有剧本，沿用已有决定，不重复采访。"
+    elif story:
+        out["story"] = "先推导人物关系、场景与情绪转折，交给主导演决定画面。"
+    elif story_source == "screenplay":
+        out["story"] = "沿用已提供剧本，不重编。"
     if route == "dance":
         out["music_source"] = music_source or "undecided"
         out["clock"] = "performance" if music_source == "none" else "unverified"
@@ -319,7 +342,7 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     if route == "dance" and "music-analysis" in tasks:
         import dance_singing
         out["performance_audio"] = dance_singing.music_handoff(original="music-director" in tasks)
-        out["performance_audio"]["now"] = "brief"
+        out["performance_audio"]["now"] = out["now"]
         out["performance_audio"]["analysis"] = chapter(catalog["music-analysis"]["path"], "## 阶段执行卡")
     if delivery is not None:
         import gen_build_config
@@ -702,6 +725,9 @@ def _resolve_one(req: dict, catalog: dict, position: int,
                  engine_warnings: list[str] | None = None) -> dict:
     index = index_catalog(catalog)
     cid = str(req.get("capability_id") or "")
+    if cid in index["interfaces"]:
+        cid = index["interfaces"][cid]
+        req = {**req, "capability_id": cid}
     necessity = str(req.get("necessity") or "preferred")
     if necessity not in NECESSITY:
         raise ValueError(f"request {position}: invalid necessity {necessity!r}")
@@ -940,7 +966,7 @@ def _cmd_list(args) -> int:
     if ids or category_id:
         caps = index["capabilities"]
         if ids:
-            selected = list(dict.fromkeys(ids))
+            selected = list(dict.fromkeys(index["interfaces"].get(cid, cid) for cid in ids))
             unknown = [cid for cid in selected if cid not in caps]
             if unknown:
                 print("Unknown capability IDs: " + ", ".join(unknown), file=sys.stderr)

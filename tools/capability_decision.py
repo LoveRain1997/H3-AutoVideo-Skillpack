@@ -1057,9 +1057,9 @@ def review_errors(inventory, decisions, doc, resolved):
     unsatisfied_requests = []
     unsatisfied_caps = set()
     coverage = {jid: set() for jid in jobs}
-    continuity_requested = {r["capability_id"] for r in doc["requests"]}
     for req in doc["requests"]:
         row = selected[req["request_id"]]
+        req = {**req, "capability_id": row.get("capability_id", req["capability_id"])}
         scope = targets(req, doc, jobs)
         if row["outcome"] == "satisfied":
             for jid in scope:
@@ -1067,7 +1067,7 @@ def review_errors(inventory, decisions, doc, resolved):
         # Continuity facts are project-level: a requested continuity capability
         # covers every Job even where the intersection says this Job has no
         # individual binding (the chain head never extends from a predecessor).
-        if req["capability_id"] in continuity_requested and req["capability_id"].startswith("video.continuity."):
+        if req["capability_id"].startswith("video.continuity."):
             for jid in scope:
                 coverage[jid].add(req["capability_id"])
         if req["necessity"] == "hard" and row["outcome"] != "satisfied" or row["outcome"] == "needs_confirmation":

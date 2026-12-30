@@ -98,6 +98,31 @@ class AudioVoiceMusicTests(AudioBase):
             "music",
         )
 
+    def test_voice_candidates_resolve_models_without_launch_or_dialogue_binding(self):
+        from unittest.mock import patch
+        paths = self.fake_paths()
+        (paths["qwen_custom"] / "config.json").write_text(
+            '{"talker_config":{"spk_id":{"serena":1}}}', encoding="utf8")
+        args = argparse.Namespace(capability="audio.voice_generation", backend=None, line=None,
+                                  prompt="轻声", sample_text="测试", character="A", language="zh",
+                                  require_feature=["voice_design"], execute=False)
+        with patch.object(ap, "locations", return_value=paths), patch.object(ap, "launch") as launch:
+            self.assertTrue(ap.render(self.root, args)["model_id"].endswith("VoiceDesign"))
+            self.assertEqual(ap.prepare(self.root, args)["request"]["instruct"], "轻声")
+            args.prompt = None
+            with self.assertRaises(ValueError):
+                ap.prepare(self.root, args)
+            args.require_feature, args.speaker = [], "Serena"
+            self.assertTrue(ap.render(self.root, args)["model_id"].endswith("CustomVoice"))
+            self.assertEqual(ap.prepare(self.root, args)["request"]["speaker"], "serena")
+            args.line = "L"
+            with self.assertRaises(ValueError):
+                ap.prepare(self.root, args)
+            args.line, args.speaker = None, "unknown"
+            with self.assertRaises(ValueError):
+                ap.prepare(self.root, args)
+            launch.assert_not_called()
+
     def test_audio_contract_resolves_before_local_execution(self):
         from unittest.mock import patch
         paths = self.fake_paths()

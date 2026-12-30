@@ -1402,7 +1402,12 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
 
     if route == "dance":
         import dance_reference_analysis as dra
-        plan = dra.direction(root, context=(ctx.get("context_result") or {}).get("context"))
+        context = (ctx.get("context_result") or {}).get("context")
+        if context:
+            import dance_singing
+            for artifact, code, reason in dance_singing.design_inputs(root, context, ctx.get("task_type")):
+                res.add(artifact, "BLOCKED", reason, code, error=True)
+        plan = dra.direction(root, context=context)
         for reason in plan["issues"]:
             res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_DIRECTION", error=True)
     if route == "motion_transfer":

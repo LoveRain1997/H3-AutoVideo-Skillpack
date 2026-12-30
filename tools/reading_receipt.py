@@ -119,8 +119,8 @@ def required_files(route: str) -> list[dict]:
 
 
 def detect_task_type(root: Path, route: str) -> str:
-    for rel, key in (("project.manifest.json", "task_type"),
-                     ("task/creative_context.json", "task_type"),
+    for rel, key in (("task/creative_context.json", "task_type"),
+                     ("project.manifest.json", "task_type"),
                      ("project.json", "task_type")):
         p = root / rel
         if not p.is_file():
@@ -129,7 +129,10 @@ def detect_task_type(root: Path, route: str) -> str:
             doc = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        value = doc.get(key)
+        if not isinstance(doc, dict):
+            continue
+        task = doc.get("task") if rel == "task/creative_context.json" else None
+        value = task.get(key) if isinstance(task, dict) else doc.get(key)
         if isinstance(value, str) and value:
             return value
     return {"dance": "full_music_mv", "drama": "episode",

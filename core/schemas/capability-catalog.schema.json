@@ -87,6 +87,10 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "interface_id": {
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             }
@@ -356,6 +360,16 @@
             },
             "direction_locator": {
               "type": "string"
+            },
+            "model_key": {
+              "type": "string"
+            },
+            "voice_method": {
+              "enum": [
+                "voice_clone",
+                "custom_voice",
+                "voice_design"
+              ]
             }
           }
         }

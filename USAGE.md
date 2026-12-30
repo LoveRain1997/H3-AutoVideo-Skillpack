@@ -641,7 +641,14 @@ timing 与混音共用 48 kHz 解码。NEEDS_RECORDING 缺配音，NEEDS_EVENT �
 
 业务按[能力目录](core/abstraction/capability-catalog.json)声明原创音乐、独立配音、音效或本地混音（audio.audio_processing）。执行前按所需特性解析本地实现，指定 `--backend` 时锁定实现。安装不全、声线未授权、特性不支持均停止，不改用云端或视频原生对白。目录只说明适配范围，运行条件看 doctor，候选仍需试听选用。
 
-独立配音默认保留 IndexTTS。指定 `--backend qwen --require-feature voice_clone` 使用 services/tts-qwen 与 models/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-Base。批量制作使用 `audio produce --voice-backend qwen` 选择未锁定的独立配音实现，原有 `index_tts` 路线不变。当前只接入已授权样本的声线复用，不支持 VoiceDesign、CustomVoice 或额外情绪指令。
+独立配音默认保留 IndexTTS。指定 `--backend qwen --require-feature voice_clone` 使用 services/tts-qwen 与 models/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-Base。批量制作使用 `audio produce --voice-backend qwen` 选择未锁定的独立配音实现，原有 `index_tts` 路线不变。声线复用只使用已授权的样本。另可先设计声线或选用本地预置说话人，以下命令只预览试音请求。经授权执行后先试听，再按角色和实际文件指纹登记 voice_sample。候选不能直接作为正式台词交付。
+
+~~~text
+h3av audio render --project P --capability audio.voice_generation --require-feature voice_design --character CHAR-A --sample-text 早上好 --language zh --prompt 温和清楚
+h3av audio render --project P --capability audio.voice_generation --speaker serena --character CHAR-A --sample-text 早上好 --language zh
+~~~
+
+用 h3av capability list --id analysis.audio_analysis --id video.video_generation 查询业务接口对应的实现。目录声明不代表本机已验证，动作提取和迁移的设计能力也不证明已执行模型。
 
 1. 运行 `python scripts/h3av.py audio doctor`。在用户目录 .h3-autovideo/audio-paths.json 设置 audio_root（包含 services/tts-index、services/sfx-moss 和 models/MOSS-SoundEffect-v2.0）、ace_root（含 bin/acemusic.exe 和 models），可用 H3_AUDIO_ROOT、H3_ACE_ROOT 覆盖。默认 doctor 只读：每个后端分别报告配置、文件（PRESENT/MISSING）、运行环境、CLI、服务、模型、推理（NOT_RUN）与 GPU 资源八个维度，不启动服务或模型；`--deep` 额外读取已安装 ACE CLI 帮助（仍不启动服务）。ACE 服务状态只用 `ps --json`，探测失败为 UNKNOWN。已有音频可以直接登记，剪辑需要 FFmpeg 和 FFprobe。
 2. 从已有试音视频截取无背景音乐、无其他说话人的片段。试听确认后，用实际 SHA256 和确认记录登记。将 voice_profiles[].reference_audio_id 指向 voice-A。台词的 voice_profile_id 指向同角色 voice_id。

@@ -74,17 +74,94 @@ def music_handoff(*, original):
     return out
 
 
+def design_inputs(root, context, task_type):
+    """Verify only declared performance inputs. Do not score a dance or infer intent from prose."""
+    errors = []
+    root = Path(root).resolve()
+    try:
+        task = context.get("task") or {}
+        kind = task.get("task_type") or task_type
+        if kind == "image_analysis_only":
+            return []
+        board = _read(root, "task/storyboard.json")
+        sources = context.get("sources") or []
+        if any(s.get("kind") == "image" for s in sources):
+            refs = _read(root, "task/reference-map.json")
+            if not refs.get("references"):
+                errors.append(("reference_map", "E_DANCE_IMAGE_BINDING", "先分配已登记图片的权责，核对角色、场景与起态"))
+            elif board.get("segments"):
+                import dance_jobs
+                import review_coverage
+                jobs = dance_jobs.jobs_for_storyboard(board)
+                _, problems = review_coverage.dance_reference_preview(root, jobs)
+                errors.extend(("reference_map", "E_DANCE_IMAGE_BINDING", str(p)) for p in problems)
+        singing = board.get("singing") in ("full", "selected")
+        if kind == "silent_choreography":
+            if singing:
+                errors.append(("storyboard", "E_DANCE_CLOCK_CONFLICT", "无音乐编舞与已选演唱事件冲突，请核对任务类型"))
+            return errors
+        use = ((context.get("participation") or {}).get("audio") or {}).get("participation")
+        if kind == "music_only" and use == "reference_only":
+            if singing:
+                errors.append(("storyboard", "E_DANCE_CLOCK_CONFLICT", "仅参考音乐不提供实唱时钟，核对演唱模式"))
+            return errors
+        if kind not in ("music_only", "full_music_mv") and not singing:
+            return errors
+        analysis = _read(root, "task/music-analysis.json")
+        aid = analysis.get("audio_source_id")
+        master = [s for s in sources if s.get("kind") == "audio" and s.get("source_id") == aid]
+        if (analysis.get("analysis_scope") != "full" or analysis.get("analysis_status") not in ("complete", "partial")
+                or not (analysis.get("full_analysis") or {}).get("section_readings")
+                or not aid or len(master) != 1):
+            errors.append(("music_analysis", "E_DANCE_MUSIC_SOURCE",
+                           "按已登记母带实听分析，核对 audio_source_id、analysis_status、full_analysis.section_readings"))
+        manifest = _read(root, "task/cuts_manifest.json") or _read(root, "task/audio_cuts/cuts_manifest.json")
+        cuts = manifest.get("segments") or []
+        if not cuts or len(cuts) != len(board.get("segments", [])):
+            errors.append(("cuts_manifest", "E_DANCE_MUSIC_CUTS", "实测母带切片与分镜乐段应一一对应"))
+            return errors
+        snapshots = {s["source_id"]: s["locked_snapshot"]["source_sha256"]
+                     for s in (context.get("computed") or {}).get("source_integrity", [])}
+        source_sha = snapshots.get(aid)
+        digest = (manifest.get("meta") or {}).get("source_sha256")
+        if source_sha and digest and digest != source_sha:
+            errors.append(("cuts_manifest", "E_DANCE_MUSIC_SOURCE", "音乐切片来源与实听母带不一致，重新切片"))
+        if singing and not any(c.get("lyric_events") for c in cuts):
+            errors.append(("cuts_manifest", "E_DANCE_VOCAL_TIMING", "跟唱须先校准实唱歌词时位 lyric_events"))
+        for n, (cut, segment) in enumerate(zip(cuts, board["segments"]), 1):
+            path = track_path(root, cut.get("file"), cut.get("audio_sha256"))
+            key = cut.get("mix_cut_key") or cut.get("cut_key")
+            if (source_sha and ((key and key[0] != source_sha) or (not digest and not key))) or (
+                    not path or not path.stat().st_size or (cut.get("audio_sha256")
+                    and hashlib.sha256(path.read_bytes()).hexdigest() != cut["audio_sha256"])):
+                errors.append(("cuts_manifest", "E_DANCE_MUSIC_CUTS", f"第 {n} 段音频缺失、变更或来源不一致"))
+            length = float(cut["end"]) - float(cut["start"])
+            if (not math.isfinite(length) or length <= 0 or cut.get("seg", n) != n
+                    or abs(length - float(segment["seconds"])) > .0011):
+                errors.append(("cuts_manifest", "E_DANCE_MUSIC_CUTS", f"第 {n} 段时位与分镜乐段不一致"))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+        errors.append(("creative_context", "E_DANCE_INPUT", f"核对编舞素材及时间依据：{exc}"))
+    return errors
+
+
 def planning_audio(root, engine):
     """Project declared music roles before authoring. No inference from pixels or filenames."""
     root = Path(root).resolve()
     board = _read(root, "task/storyboard.json")
-    manifest = _read(root, "task/cuts_manifest.json")
+    manifest = _read(root, "task/cuts_manifest.json") or _read(root, "task/audio_cuts/cuts_manifest.json")
     cuts = manifest.get("segments", [])
     mode = board.get("singing")
     analysis = _read(root, "task/music-analysis.json")
+    context = _read(root, "task/creative_context.json")
+    task = (context.get("task") or {}).get("task_type")
+    if task == "music_only" and ((context.get("participation") or {}).get("audio") or {}).get("participation") == "reference_only":
+        return {"clock": "performance", "analysis_status": analysis.get("analysis_status"),
+                "advice": "音乐仅供参考，沿用参考分析，不据此生成唱句或绑定切片。"}
+    if task == "silent_choreography":
+        return {"clock": "performance", "singing": mode, "advice": "明确无音乐，按表演时钟试演，不虚构拍网或口型。"}
     if not cuts:
         commissioned = (root / "task/music/music-plan.json").is_file()
-        if commissioned or mode in ("selected", "full") or analysis.get("analysis_scope") == "full":
+        if commissioned or task in ("music_only", "full_music_mv") or mode in ("selected", "full") or analysis.get("analysis_scope") == "full":
             return {"status": "NEEDS_TIMING", "singing": mode,
                     "analysis_status": analysis.get("analysis_status"),
                     **music_handoff(original=commissioned)}

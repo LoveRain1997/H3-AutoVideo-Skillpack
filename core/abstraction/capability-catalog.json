@@ -133,7 +133,8 @@
           "owner_skills": [
             "drama-director",
             "music-analysis"
-          ]
+          ],
+          "interface_id": "analysis.audio_analysis"
         },
         {
           "id": "creative.story_to_assets",
@@ -158,7 +159,8 @@
           ],
           "owner_skills": [
             "video-reverse"
-          ]
+          ],
+          "interface_id": "analysis.video_analysis"
         },
         {
           "id": "creative.segment_planning",
@@ -261,6 +263,18 @@
           ],
           "owner_skills": [
             "storyboard-lineart"
+          ]
+        },
+        {
+          "id": "visual.image_editing",
+          "label": "参考图改绘",
+          "summary": "本地图生图，要求已授权的参考图与改绘范围，不能保证精确局部编辑。",
+          "default_necessity": "preferred",
+          "produces": [
+            "generated_image"
+          ],
+          "owner_skills": [
+            "asset-art-director"
           ]
         }
       ]
@@ -431,7 +445,8 @@
             "video_segments",
             "merged_video"
           ],
-          "owner_skills": []
+          "owner_skills": [],
+          "interface_id": "video.video_generation"
         },
         {
           "id": "video.h3.ref2va",
@@ -567,7 +582,8 @@
           ],
           "owner_skills": [
             "python-script-generator"
-          ]
+          ],
+          "interface_id": "video.video_extension"
         },
         {
           "id": "video.continuity.windowed_long_video",
@@ -699,7 +715,8 @@
           "label": "独立配音",
           "summary": "绑定台词与授权声线，独立于视频原生对白。",
           "produces": [
-            "dialogue_candidate"
+            "dialogue_candidate",
+            "voice_sample_candidate"
           ],
           "default_necessity": "preferred"
         },
@@ -720,6 +737,54 @@
             "mix"
           ],
           "default_necessity": "preferred"
+        }
+      ]
+    },
+    {
+      "id": "analysis",
+      "label": "分析",
+      "capabilities": [
+        {
+          "id": "analysis.image_analysis",
+          "label": "授权读图",
+          "summary": "按用户明确授权的画面范围读图，未确认权限时只检查文件事实。",
+          "default_necessity": "preferred",
+          "produces": [
+            "image_observations"
+          ],
+          "owner_skills": [
+            "asset-art-director"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "motion",
+      "label": "动作",
+      "capabilities": [
+        {
+          "id": "motion.motion_extraction",
+          "label": "动作拆解",
+          "summary": "逐镜反推动作发生顺序、时位和朝向，不承诺自动提取骨骼。",
+          "default_necessity": "preferred",
+          "produces": [
+            "motion_sequence"
+          ],
+          "owner_skills": [
+            "video-reverse"
+          ]
+        },
+        {
+          "id": "motion.motion_transfer",
+          "label": "动作迁移设计",
+          "summary": "按动作母稿和目标身份设计迁移。视频执行另按引擎和输入能力核对。",
+          "default_necessity": "preferred",
+          "produces": [
+            "transfer_plan"
+          ],
+          "owner_skills": [
+            "video-reverse"
+          ]
         }
       ]
     }
@@ -998,7 +1063,9 @@
         "visual.image_generation",
         "visual.opening_hero_keyframe",
         "visual.prop_anchor",
-        "visual.scene_anchor"
+        "visual.scene_anchor",
+        "visual.image_editing",
+        "analysis.image_analysis"
       ],
       "input_contract": [
         "asset_inventory",
@@ -1087,7 +1154,9 @@
       "path": "skills/video-reverse/SKILL.md",
       "type": "director",
       "capabilities": [
-        "creative.video_reverse"
+        "creative.video_reverse",
+        "motion.motion_extraction",
+        "motion.motion_transfer"
       ],
       "input_contract": [
         "source_video"
@@ -2584,7 +2653,9 @@
         "max_seconds": 0,
         "resource": "local_gpu",
         "operation": "render",
-        "quality_profile": "试听、核对内容与时长后登记绑定"
+        "quality_profile": "试听、核对内容与时长后登记绑定",
+        "model_key": "qwen_base",
+        "voice_method": "voice_clone"
       }
     },
     {
@@ -2657,6 +2728,175 @@
         "resource": "local_cpu",
         "operation": "compose",
         "quality_profile": "复听混音、核对同步"
+      }
+    },
+    {
+      "id": "impl.audio.voice_generation.qwen.design",
+      "capability_id": "audio.voice_generation",
+      "kind": "script",
+      "provider": "qwen",
+      "path": "tools/audio_production.py",
+      "consumes": [
+        "sample_text",
+        "character",
+        "language",
+        "instruct"
+      ],
+      "produces": [
+        "voice_sample_candidate"
+      ],
+      "priority": 21,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+        "supported_features": [
+          "voice_design"
+        ],
+        "asset_kinds": [
+          "voice_sample"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听、核对内容与时长后登记绑定",
+        "model_key": "qwen_design",
+        "voice_method": "voice_design"
+      }
+    },
+    {
+      "id": "impl.audio.voice_generation.qwen.custom",
+      "capability_id": "audio.voice_generation",
+      "kind": "script",
+      "provider": "qwen",
+      "path": "tools/audio_production.py",
+      "consumes": [
+        "sample_text",
+        "character",
+        "language",
+        "speaker"
+      ],
+      "produces": [
+        "voice_sample_candidate"
+      ],
+      "priority": 22,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "supported_features": [
+          "custom_voice"
+        ],
+        "asset_kinds": [
+          "voice_sample"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听、核对内容与时长后登记绑定",
+        "model_key": "qwen_custom",
+        "voice_method": "custom_voice"
+      }
+    },
+    {
+      "id": "impl.visual.image_editing",
+      "capability_id": "visual.image_editing",
+      "kind": "script",
+      "provider": "gen_image.py",
+      "path": "tools/gen_image.py",
+      "consumes": [
+        "reference_image",
+        "image_prompt"
+      ],
+      "produces": [
+        "generated_image"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "engines": [
+        "comfyui"
+      ]
+    },
+    {
+      "id": "impl.analysis.image_analysis",
+      "capability_id": "analysis.image_analysis",
+      "kind": "skill",
+      "provider": "asset-art-director",
+      "path": "skills/asset-art-director/SKILL.md",
+      "consumes": [
+        "image",
+        "reading_permission"
+      ],
+      "produces": [
+        "image_observations"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      }
+    },
+    {
+      "id": "impl.motion.motion_extraction",
+      "capability_id": "motion.motion_extraction",
+      "kind": "skill",
+      "provider": "video-reverse",
+      "path": "skills/video-reverse/SKILL.md",
+      "consumes": [
+        "source_video",
+        "reverse_plan"
+      ],
+      "produces": [
+        "motion_sequence"
+      ],
+      "priority": 10,
+      "approval_required": false,
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      }
+    },
+    {
+      "id": "impl.motion.motion_transfer",
+      "capability_id": "motion.motion_transfer",
+      "kind": "skill",
+      "provider": "video-reverse",
+      "path": "skills/video-reverse/SKILL.md",
+      "consumes": [
+        "motion_sequence",
+        "target_references"
+      ],
+      "produces": [
+        "transfer_plan"
+      ],
+      "priority": 10,
+      "approval_required": false,
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
       }
     }
   ]

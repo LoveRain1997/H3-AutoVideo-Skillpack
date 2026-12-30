@@ -3101,6 +3101,7 @@ def _next_payload(doc, section, brief):
         "action": doc.get("action"), "route": doc.get("route"), "stage": doc.get("stage"),
         "scope": doc.get("delivery_scope"), "director": doc.get("director"),
         **({"writing": doc["writing"]} if doc.get("writing") and (brief or section == "capabilities") else {}),
+        **({"creative_handoff": doc["creative_handoff"]} if doc.get("creative_handoff") else {}),
         **({"creative_brief": doc["creative_brief"]} if doc.get("creative_brief") else {}),
         **({"performance_audio": doc["performance_audio"]} if doc.get("performance_audio") else {}),
         "required_outputs": doc.get("required_outputs", []),
@@ -3137,7 +3138,7 @@ def _next_payload(doc, section, brief):
         "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
         "repair": ("issues", "repair_context", "asset_production", "hints", "advisories", "guide",
                    "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
-        "capabilities": ("creative_brief", "director_decisions", "asset_production", "audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
+        "capabilities": ("creative_handoff", "creative_brief", "director_decisions", "asset_production", "audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
         "review": ("storyboard", "semantic_review", "commands"),
     }
     if section:
@@ -3524,7 +3525,7 @@ def _advance_task_context(doc, details=False):
     keys = ("stage", "action", "required_outputs", "commands", "decision_context",
             "auto_mechanics", "storyboard", "audio_direction", "performance_audio",
             "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations",
-            "asset_production", "writing", "creative_brief")
+            "asset_production", "writing", "creative_brief", "creative_handoff")
     task = {k: doc[k] for k in keys if doc.get(k)}
     focus = doc.get("director_decisions") or _director_decision_focus(doc)
     if focus:
@@ -4027,6 +4028,10 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     if not metadata_only and stage in ("intake", "design", "prompts") and section in (None, "capabilities"):
         import director_intent
         doc["creative_brief"] = director_intent.creative_brief(project, route, handoff=stage == "prompts")
+        if route in ("drama", "dance", "motion_transfer"):
+            doc["creative_handoff"] = director_intent.creative_handoff(
+                route, stage=stage, design_verified=stage == "prompts" and (
+                    "design" in doc["verified"] or resume_stage == "prompts"), issues=doc["issues"])
     if route == "dance" and stage in ("design", "prompts"):
         import dance_singing
         try:

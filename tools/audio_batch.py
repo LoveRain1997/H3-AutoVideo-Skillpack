@@ -54,8 +54,11 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds
         return []
     batches = []
     with exclusive_audio():
-        for backend in dict.fromkeys(j["backend"] for j in jobs):
-            group = [j for j in jobs if j["backend"] == backend and not audio.cached(j)]
+        groups_by_model = {}
+        for job in jobs:
+            if not audio.cached(job):
+                groups_by_model.setdefault((job["backend"], job.get("model_id")), []).append(job)
+        for (backend, _model), group in groups_by_model.items():
             if not group:
                 continue
             groups = [[j] for j in group] if backend == "ace" else [group]

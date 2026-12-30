@@ -1189,6 +1189,39 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertEqual([a["skill"] for a in story["assignments"]], ["story-developer"])
         self.assertFalse(story["h3_prompt_ready"])
 
+    def test_story_and_media_do_not_implicitly_authorize_writing(self):
+        import capability_engine as ce
+        import director_intent as di
+        doc = ce.creative_call("drama", "重逢", [])
+        self.assertEqual(doc["status"], "NEEDS_STORY_DECISION")
+        self.assertEqual(doc["now"], "story_intake")
+        self.assertFalse(doc["design_ready"])
+        fixed = ce.creative_call("drama", "重逢", [], story_source="screenplay")
+        self.assertEqual(fixed["assignments"][0]["skill"], "drama-director")
+        seed = ce.creative_call("dance", "重逢", [], story_source="seed", music_source="original")
+        self.assertEqual(seed["assignments"][0]["skill"], "story-developer")
+        self.assertFalse(seed["h3_prompt_ready"])
+        with self.assertRaises(ValueError):
+            ce.creative_call("drama", "重逢", ["story-developer"], story_source="screenplay")
+        self.assertFalse(di.creative_handoff("dance", stage="prompts")["h3_prompt_ready"])
+        self.assertTrue(di.creative_handoff("dance", stage="prompts", design_verified=True)["h3_prompt_ready"])
+        for aid in ("reference_map", "music_analysis", "cuts_manifest"):
+            view = di.creative_handoff("dance", stage="prompts", design_verified=True,
+                                       issues=[{"artifact_id": aid, "code": "E_ARTIFACT_MISSING"}])
+            self.assertFalse(view["h3_prompt_ready"])
+            self.assertFalse(view["design_ready"])
+        self.assertTrue(di.creative_handoff("dance", stage="prompts", design_verified=True,
+                        issues=[{"artifact_id": "prompts", "code": "E_ARTIFACT_MISSING"}])["h3_prompt_ready"])
+
+    def test_stable_interfaces_resolve_to_one_capability(self):
+        import capability_engine as ce
+        cat = ce.load_catalog()
+        idx = ce.index_catalog(cat)
+        self.assertEqual(idx["interfaces"]["analysis.audio_analysis"], "creative.music_analysis")
+        self.assertEqual(idx["interfaces"]["video.video_generation"], "execution.video_generation")
+        for cid in ("motion.motion_transfer", "visual.image_editing", "analysis.image_analysis"):
+            self.assertIn(cid, idx["capabilities"])
+
     def test_call_uses_host_selection_not_words_or_implicit_authority(self):
         import capability_engine as ce
         doc = ce.creative_call("dance", "不用 ACE，不生图。用已有音频", ["music-analysis", "music-analysis"])

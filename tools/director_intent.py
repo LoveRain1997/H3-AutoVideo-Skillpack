@@ -205,6 +205,36 @@ def _decision_summary(root, issues):
     return {"source": rel, "recent": list(latest.values())[-5:], "record_count": len(latest)}
 
 
+def creative_handoff(route, *, story_source=None, stage=None, design_verified=False, issues=()):
+    """Project the existing walk, not a parallel stage machine or an approval."""
+    draft = stage is None
+    # Prompts may resume from an earlier design check. The current gate takes precedence.
+    blocked = {i.get("artifact_id") for i in issues}
+    codes = {i.get("code") for i in issues}
+    unbound = draft or "reference_map" in blocked or "E_ASSET_IDENTITY_GAP" in codes
+    design_verified = bool(not draft and design_verified and not unbound
+                           and not blocked.intersection({"creative_context", "music_analysis", "cuts_manifest",
+                                                         "art_direction", "storyboard", "dance_composition",
+                                                         "drama_plan", "lyric_analysis", "motion_sequence",
+                                                         "transfer_plan"})
+                           and not codes.intersection({"E_CONTRACT_NOT_RUN", "E_STAGE_CHECK_NOT_RUN"}))
+    ready = design_verified and stage == "prompts"
+    now = ("story_intake" if story_source == "undecided" else "story_seed" if story_source == "seed"
+           else "brief") if draft else stage
+    view = {"now": now, "design_ready": bool(design_verified), "h3_prompt_ready": ready,
+            "assets": "UNBOUND" if unbound else "SEE_REFERENCE_MAP",
+            "director_draft": "由导演按用户锁定项与母稿讲清表演动机、镜头起落、时位、连续性与未验证项。"}
+    if route == "dance":
+        view["director_draft"] += "按实曲乐句或已明确的无音乐表演时钟串联重心、手部接触、屏幕方向、唱句和跨镜动势。"
+        if draft or stage == "design":
+            view["parallel_design"] = ["音乐来源与实听依据", "角色、场景、起态与可用构图"]
+    if ready:
+        view["handoff"] = "先展示同源自然语言导演稿，再由导演按实际分镜、音轨和图槽写模型正文。工程检查不代表艺术验收。"
+    if issues:
+        view["pending"] = list(dict.fromkeys(i["code"] for i in issues if i.get("code")))[:8]
+    return view
+
+
 def creative_brief(root, route, *, handoff=False, local=False):
     """Project existing authorities without creating a questionnaire or a second master."""
     root = Path(root).resolve()

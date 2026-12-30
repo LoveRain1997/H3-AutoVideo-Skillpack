@@ -18,7 +18,7 @@ from decimal import Decimal
 import asset_manager as assets
 import ace_adapter
 import audio_decision
-from capability_engine import audio_implementation
+from capability_engine import audio_implementation, load_catalog
 import resource_runtime
 
 RATE = 48000
@@ -26,10 +26,6 @@ PLAN = "task/drama/drama-plan.json"
 LAYOUT = {
     "qwen": ("services/tts-qwen", [
         ".venv/Scripts/python.exe", "qwen_tts/inference/qwen3_tts_model.py",
-    ]),
-    "qwen_base": ("models/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-Base", [
-        "config.json", "model.safetensors", "vocab.json", "merges.txt", "generation_config.json",
-        "speech_tokenizer/config.json", "speech_tokenizer/model.safetensors",
     ]),
     "index": (
         "services/tts-index",
@@ -71,6 +67,17 @@ LAYOUT = {
         ],
     ),
 }
+
+
+# All three Qwen packages have the same file layout. Their purposes come from DICI.
+for _implementation in load_catalog()["implementations"]:
+    if _implementation.get("provider") != "qwen" or _implementation["capability_id"] != "audio.voice_generation":
+        continue
+    _contract = _implementation["adapter"]
+    LAYOUT[_contract["model_key"]] = ("models/Qwen3-TTS/" + _contract["model_id"], [
+        "config.json", "model.safetensors", "vocab.json", "merges.txt", "generation_config.json",
+        "speech_tokenizer/config.json", "speech_tokenizer/model.safetensors",
+    ])
 
 
 def digest(data):
@@ -271,7 +278,9 @@ def register(root, args):
         )
     if path.is_relative_to(root / "audio/candidates"):
         receipt = read(path.parent / "result.json")
-        impl = audio_implementation(receipt.get("capability_id"), backend=receipt["backend"])
+        impl = audio_implementation(receipt.get("capability_id"), backend=receipt["backend"], model_id=receipt.get("model_id"))
+        if args.kind == "voice_sample" and receipt.get("inputs", {}).get("character_id") != args.character:
+            raise ValueError("候选试音角色与登记角色不一致")
         if (
             receipt.get("sha256") != args.sha256
             or receipt.get("key") != path.parent.name
@@ -1151,10 +1160,22 @@ def drive_tracks(root, plan, cfg):
     return tracks
 
 
+def _qwen_language(value):
+    language = {"zh": "Chinese", "en": "English", "ja": "Japanese", "es": "Spanish",
+                "fr": "French", "ko": "Korean", "de": "German", "it": "Italian",
+                "ru": "Russian", "pt": "Portuguese"}.get(index_language(value or ""))
+    if not language:
+        raise ValueError("请明确指定受支持的语种，例如 --language zh")
+    return language
+
+
 def prepare(root, args, plan=None):
     """Resolve a single request for both render and episode production."""
+    features = set(getattr(args, "require_feature", None) or ())
+    if getattr(args, "speaker", None):
+        features.add("custom_voice")
     impl = audio_implementation(getattr(args, "capability", None), backend=args.backend,
-                                features=getattr(args, "require_feature", None) or ())
+                                features=features)
     backend, adapter = impl["provider"], impl["adapter"]
     if impl["path"] != "tools/audio_production.py" or backend not in {"index", "qwen", "ace", "moss"}:
         raise ValueError("没有可用的本地适配器")
@@ -1176,11 +1197,32 @@ def prepare(root, args, plan=None):
         raise ValueError("音乐控制参数只适用于 ACE")
     paths = locations()
     info = doctor()["backends"]
-    required = {"qwen": ["qwen", "qwen_base"], "moss": ["moss", "effects"]}.get(backend, [backend])
+    required = {"qwen": ["qwen", adapter.get("model_key")], "moss": ["moss", "effects"]}.get(backend, [backend])
     if any(info[k]["missing"] for k in required):
         raise ValueError("模型文件未就绪，请先运行 audio doctor")
     base = paths[backend]
-    if impl["capability_id"] == "audio.voice_generation":
+    sample_text = (getattr(args, "sample_text", None) or "").strip()
+    character = (getattr(args, "character", None) or "").strip()
+    if adapter.get("voice_method") in ("voice_design", "custom_voice"):
+        if not sample_text or not character or getattr(args, "line", None):
+            raise ValueError("试音只用 --sample-text 和 --character，不接收正式台词 ID")
+        request = dict(text=sample_text, language=_qwen_language(getattr(args, "language", None)))
+        instruction = (args.prompt or "").strip()
+        if adapter["voice_method"] == "voice_design" and not instruction:
+            raise ValueError("VoiceDesign 需要 --prompt 声线指导")
+        if instruction:
+            request["instruct"] = instruction
+        if adapter["voice_method"] == "custom_voice":
+            speaker = (getattr(args, "speaker", None) or "").strip().lower()
+            config = read(paths[adapter["model_key"]] / "config.json")
+            speakers = config["talker_config"]["spk_id"]
+            if not speaker or speaker not in speakers:
+                raise ValueError("请选择本地模型已安装的 --speaker：" + ", ".join(sorted(speakers)))
+            request["speaker"] = speaker
+        inputs = dict(character_id=character, sample_text_sha256=_sha256_text(sample_text))
+    elif sample_text or character or getattr(args, "language", None):
+        raise ValueError("独立试音须明确选择 voice_design 或 custom_voice 特性")
+    elif impl["capability_id"] == "audio.voice_generation":
         if plan is None:
             plan = read(local(root, PLAN))
         line = unique_line(plan, args.line)
@@ -1196,11 +1238,7 @@ def prepare(root, args, plan=None):
         if backend == "qwen":
             if emotion:
                 raise ValueError("当前配音实现只支持声线参考，不能静默忽略表演指导")
-            language = {"zh": "Chinese", "en": "English", "ja": "Japanese", "es": "Spanish",
-                        "fr": "French", "ko": "Korean", "de": "German", "it": "Italian",
-                        "ru": "Russian", "pt": "Portuguese"}.get(request["lang"])
-            if not language:
-                raise ValueError("当前配音实现不支持该语言")
+            language = _qwen_language(request["lang"])
             request = dict(text=line["text"], language=language, ref_audio=str(path),
                            x_vector_only_mode=True)
         inputs = dialogue_inputs(line, row)
@@ -1323,6 +1361,8 @@ def prepare(root, args, plan=None):
             for f in LAYOUT[k][1]
         ]
     version = digest([(str(f), f.stat().st_size, f.stat().st_mtime_ns) for f in files])
+    if backend == "qwen":
+        version = digest([version, adapter["model_id"], adapter["voice_method"]])
     key = digest([backend, version, inputs, request])
     folder = local(root, "audio/candidates/" + key)
     filename = "original.flac" if backend == "ace" else "original.wav"
@@ -1560,13 +1600,18 @@ def worker(backend, root, jobs):
         import torch
         import soundfile
         from qwen_tts import Qwen3TTSModel
+        adapter = audio_implementation("audio.voice_generation", backend="qwen",
+                                       model_id=jobs[0]["model_id"])["adapter"]
+        if any(job["model_id"] != adapter["model_id"] for job in jobs):
+            raise ValueError("同一配音批次不得混用模型")
         model = Qwen3TTSModel.from_pretrained(
-            str(locations()["qwen_base"]), device_map="cuda:0", dtype=torch.bfloat16,
+            str(locations()[adapter["model_key"]]), device_map="cuda:0", dtype=torch.bfloat16,
             local_files_only=True,
         )
 
         def generate(out, req):
-            waves, rate = model.generate_voice_clone(**req)
+            infer = getattr(model, "generate_" + adapter["voice_method"])
+            waves, rate = infer(**req)
             soundfile.write(str(out), waves[0], rate)
     elif backend == "moss":
         import importlib.util
@@ -1603,7 +1648,7 @@ def worker(backend, root, jobs):
         req = job["request"]
         print("candidate", job["key"], flush=True)
         if (
-            backend in {"index", "qwen"}
+            (backend == "index" or (backend == "qwen" and adapter["voice_method"] == "voice_clone"))
             and assets._sha256_file(Path(req["ref_audio" if backend == "qwen" else "spk_audio_prompt"]))
             != job["inputs"]["voice_sha256"]
         ):
@@ -1851,7 +1896,9 @@ def render(root, args):
             **{k: job[k] for k in ("backend", "inputs", "key", "output", "capability_id", "model_id") if k in job},
         )
         if job["backend"] == "qwen":
-            result["voice_request"] = {"language": job["request"]["language"], "mode": "voice_clone"}
+            adapter = audio_implementation(job["capability_id"], backend="qwen", model_id=job["model_id"])["adapter"]
+            result["voice_request"] = {"mode": adapter["voice_method"], "asset_kind": adapter["asset_kinds"][0],
+                                       **{k: v for k, v in job["request"].items() if k != "ref_audio"}}
         if job["backend"] == "ace":
             result["music_request"] = {key: job["request"][key]
                                        for key in ("prompt", "lyrics", "seconds", "seed")
@@ -2490,6 +2537,10 @@ def main(argv):
     words.add_argument("--lyrics-file", type=Path, help="带段落标签的 UTF-8 歌词")
     run.add_argument("--prompt")
     run.add_argument("--line")
+    run.add_argument("--sample-text", help="新建试音候选的文本，不绑定正式台词")
+    run.add_argument("--character", help="试音角色 ID")
+    run.add_argument("--language", help="试音语言，如 zh")
+    run.add_argument("--speaker", help="本地预设声线名称")
     run.add_argument("--seconds", type=float, default=0)
     run.add_argument("--seed", type=int, default=0)
     run.add_argument(
