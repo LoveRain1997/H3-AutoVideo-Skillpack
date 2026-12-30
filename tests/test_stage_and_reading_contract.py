@@ -1507,8 +1507,16 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         import capability_engine as ce
         import director_intent as di
         doc = ce.creative_call("drama", "重逢", [])
-        self.assertEqual(doc["status"], "NEEDS_STORY_DECISION")
-        self.assertEqual(doc["now"], "story_intake")
+        self.assertEqual(doc["story_source"], "none")
+        self.assertEqual(doc["status"], "DESIGN_ONLY")
+        self.assertEqual([a["skill"] for a in doc["assignments"]], ["drama-director"])
+        self.assertEqual(doc["stop_after"], "director_and_prompt_draft")
+        self.assertIn("prompt_draft", doc)
+        self.assertFalse(doc["h3_prompt_ready"])
+        explicit_undecided = ce.creative_call("drama", "重逢", [], story_source="undecided")
+        self.assertEqual(explicit_undecided["status"], "NEEDS_STORY_DECISION")
+        self.assertEqual(explicit_undecided["now"], "story_intake")
+        self.assertEqual(explicit_undecided["stop_after"], "conditional_director_draft")
         self.assertFalse(doc["design_ready"])
         fixed = ce.creative_call("drama", "重逢", [], story_source="screenplay")
         self.assertEqual(fixed["assignments"][0]["skill"], "drama-director")
@@ -1526,6 +1534,59 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
             self.assertFalse(view["design_ready"])
         self.assertTrue(di.creative_handoff("dance", stage="prompts", design_verified=True,
                         issues=[{"artifact_id": "prompts", "code": "E_ARTIFACT_MISSING"}])["h3_prompt_ready"])
+
+    def test_project_apply_op_patch_updates_single_field_without_full_doc(self):
+        import subprocess, json as _json, tempfile as _tempfile
+        from pathlib import Path as _P
+        repo = _P(__file__).resolve().parents[1]
+        cli = repo / "scripts/h3av.py"
+        with _tempfile.TemporaryDirectory() as td:
+            proj = _P(td) / "drama_patch"
+            env = dict(os.environ, H3_SKILLPACK_ROOT=str(repo))
+
+            def run(*args):
+                p = subprocess.run([sys.executable, "-X", "utf8", "-B", str(cli), *args],
+                                   capture_output=True, text=True, encoding="utf-8", env=env)
+                return p.returncode, (p.stdout or p.stderr)
+
+            rc, out = run("project", "create", str(proj), "--template", "drama", "--scope", "prompts")
+            self.assertEqual(rc, 0, out)
+            # Scaffold advertises full schema enums including optional nested fields.
+            rc, out = run("contract", "scaffold", "--project", str(proj), "--artifact", "drama_plan")
+            self.assertEqual(rc, 0, out)
+            scaffold_doc = _json.loads(out)
+            av = scaffold_doc.get("allowed_values") or {}
+            self.assertIn("$.dialogue_lines[].delivery.volume", av)
+            self.assertIn("whisper", av["$.dialogue_lines[].delivery.volume"])
+            # Use the repository's valid example mother plan and patch one field via --op.
+            example_plan = repo / "examples/drama/drama-plan.example.json"
+            plan_path = proj / "task/drama/drama-plan.json"
+            plan_path.parent.mkdir(parents=True, exist_ok=True)
+            plan_path.write_text(example_plan.read_text(encoding="utf-8"), encoding="utf-8")
+            before = _json.loads(plan_path.read_text(encoding="utf-8"))
+            old_status = before.get("status") or "draft"
+            new_status = "in_review" if old_status != "in_review" else "needs_review"
+            op = _json.dumps({"op": "set", "target": "drama_plan", "field": "status", "value": new_status}, ensure_ascii=False)
+            rc, out = run("project", "apply", str(proj), "--plan", "--op", op)
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(_json.loads(out)["status"], "PLANNED")
+            self.assertEqual(_json.loads(plan_path.read_text(encoding="utf-8"))["status"], old_status)
+            rc, out = run("project", "apply", str(proj), "--op", op)
+            self.assertEqual(rc, 0, out)
+            after = _json.loads(plan_path.read_text(encoding="utf-8"))
+            self.assertEqual(after["status"], new_status)
+            self.assertEqual(after["plan_id"], before["plan_id"])
+            # Bad enum value returns compact error_summary with allowed_values.
+            bad = _json.dumps({"op": "set", "target": "drama_plan", "field": "status", "value": "bogus"}, ensure_ascii=False)
+            rc, out = run("project", "apply", str(proj), "--plan", "--op", bad)
+            self.assertEqual(rc, 1, out)
+            payload = _json.loads(out)
+            self.assertNotIn("Traceback", out)
+            self.assertTrue(payload.get("error_summary"))
+            # Missing --file and --op rejected cleanly
+            rc, out = run("project", "apply", str(proj))
+            self.assertEqual(rc, 1, out)
+            self.assertNotIn("Traceback", out)
 
     def test_stable_interfaces_resolve_to_one_capability(self):
         import capability_engine as ce

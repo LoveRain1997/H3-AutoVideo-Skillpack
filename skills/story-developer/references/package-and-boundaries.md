@@ -4,29 +4,17 @@
 
 ## 4. 产物组织
 
-故事开发使用独立工作区，不与 H3 执行工程混用。建议目录：
+故事开发使用独立工作区，不与 H3 执行工程混用。**短剧单集/短片试排默认紧凑双文件布局**：
 
 ```text
 story/
-  00-package.md            # 故事包索引 + 路由记录 + 决策状态（交棒必须）
-  brief.md                 # 用户事实、授权、AI 提案、未知项
-  premise.md               # 命题、梗概、故事引擎、结局方向
-  characters.md            # 人物档案与人物弧
-  relationships.md         # 关系图：欲望、债务、秘密、误解、权力差
-  world.md                 # 规则、代价、社会后果
-  information.md           # 信息不对称账本：谁知道/误以为什么/何时揭示/揭示后改变什么
-  outline.md               # 结构、章节/剧集/路线功能表
-  style.md                 # 文风或对白基准
-  state.md                 # 已发生事实、人物状态、认知与未完成事项（小说用 novel-project-state.md 的 05-state.md）
-  summaries.md             # 小说章节摘要：发生了什么、留下什么后果（或 novel-project-state.md 的 06-summaries.md）
-  manuscript/              # 小说章节正文
-  screenplay/
-    00-delivery.md         # 作品形态、交付级别、完成度、文件索引
-    04-screenplay.md       # 短剧剧本正文，不是大纲
-    05-continuity.md       # 时间、地点、道具、人物状态、信息边界
+  00-package.md            # 交付索引 + 路由记录 + 决策状态 + 核心/人物/关系/世界/信息账本（分小节写齐）
+  04-screenplay.md         # 短剧本正文（真场景与对白）+ 末尾连续性状态小表
 ```
 
-这是**建议布局**，不是新 Schema，也不是执行合同。**`00-package.md` 是交棒索引与流程记录，必须存在**；其余文件可按项目合并，但故事核心、人物档案、关系图、世界规则、信息不对称账本的内容不能缺。项目已有 `task/common/canon.json`、`decisions.jsonl` 时，故事事实应写回既有权威，不复制成第二套。Galgame 路线与节点最终只落 `task/galgame/story-master.json`。
+`00-package.md` 内分小节容纳定位/一句话与梗概/人物档案与关系/世界规则/信息账本/结构情绪曲线/文风基准/事实与提案边界；`04-screenplay.md` 正文与连续性表写齐。不要为短单集把上述内容拆成 9 个分册。**`00-package.md` 是交棒索引与流程记录，必须存在**；故事核心、人物档案、关系图、世界规则、信息不对称账本的内容不能缺（指内容要素，不指文件个数）。
+
+长篇连载、复杂多集 Canon、小说正文或多人协作需要按册检索时，才按需拆成 `brief.md`/`premise.md`/`characters.md`/`relationships.md`/`world.md`/`information.md`/`outline.md`/`style.md`/`state.md`/`manuscript/` 与 `screenplay/` 分册（小说状态/摘要沿用 `novel-project-state.md`）。项目已有 `task/common/canon.json`、`decisions.jsonl` 时，故事事实写回既有权威，不复制成第二套。Galgame 路线与节点最终只落 `task/galgame/story-master.json`。
 
 `00-package.md` 至少包含：
 

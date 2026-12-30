@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import uuid
 import wave
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -18,6 +20,7 @@ from decimal import Decimal
 import asset_manager as assets
 import ace_adapter
 import audio_decision
+import audio_workshop
 from capability_engine import audio_implementation, load_catalog
 import resource_runtime
 
@@ -67,6 +70,8 @@ LAYOUT = {
         ],
     ),
 }
+# 音频工具集（修复/转写/分轨/换声/扒谱）的服务环境、运行时 DLL 与权重。
+LAYOUT.update(audio_workshop.layout())
 
 
 # All three Qwen packages have the same file layout. Their purposes come from DICI.
@@ -142,7 +147,7 @@ def doctor(deep=False):
             else:
                 service = {"status": "UNKNOWN", "evidence": "可执行文件不存在"}
             model_state = "UNLOADED" if service["status"] == "STOPPED" else "UNKNOWN"
-        elif name in ("index", "moss", "qwen"):
+        elif name in ("index", "moss", "qwen", "audio_cpp"):
             venv = root / ".venv/Scripts/python.exe" if root else None
             cli_state = "AVAILABLE" if venv and venv.is_file() else "UNAVAILABLE"
             runtime_state = (
@@ -150,6 +155,13 @@ def doctor(deep=False):
                 else ("NOT_CHECKED" if not root else "INVALID")
             )
             model_state = "UNLOADED"
+        elif name == "cpp_runtime":
+            cli_state = "NOT_APPLICABLE"
+            runtime_state = "READY" if not missing else "INVALID"
+            model_state = "NOT_APPLICABLE"
+        elif name == "cpp_models":
+            cli_state, runtime_state = "NOT_APPLICABLE", "NOT_APPLICABLE"
+            model_state = "UNLOADED" if not missing else "MISSING"
         else:
             cli_state, runtime_state, model_state = "NOT_CHECKED", "NOT_CHECKED", "UNLOADED"
         dimensions = {
@@ -189,6 +201,7 @@ def doctor(deep=False):
         "deep": bool(deep),
         "side_effects": "readonly: no model load, no service start, no lease acquired",
     }
+    deep_result["audio_workshop"] = audio_workshop.readiness(found)
     return deep_result
 
 
@@ -1933,6 +1946,148 @@ def launch(jobs, log, device=None):
         )
 
 
+def galgame_voice(root, args):
+    """Galgame 台词配音官方批处理：复用 prepare 与 audio_batch 单会话队列，产物为 CANDIDATE 试听候选。
+
+    不读取 drama-plan.json，不写第二套声音账本；节点 ``voice_file`` 即 launcher 原生播放位置。
+    """
+    import re
+
+    root = Path(root).resolve()
+    script = read(local(root, args.script))
+    raw_nodes = script.get("nodes") or {}
+    if isinstance(raw_nodes, dict):
+        nodes = {str(k): v for k, v in raw_nodes.items() if isinstance(v, dict)}
+    else:
+        nodes = {str(n.get("id")): n for n in raw_nodes if isinstance(n, dict) and n.get("id")}
+    if args.node:
+        targets = []
+        for nid in args.node:
+            if str(nid) not in nodes:
+                raise ValueError(f"galgame 节点不存在：{nid}")
+            targets.append((str(nid), nodes[str(nid)]))
+    else:
+        targets = [(nid, node) for nid, node in nodes.items() if node.get("voice_file")]
+        if not targets:
+            raise ValueError("没有目标配音节点：在节点写 voice_file（或 --node 指定节点，默认落点 audio/voice/<nid>.wav）")
+
+    vmap_path = args.voice_map or ("task/galgame/voice-map.json" if local(root, "task/galgame/voice-map.json").is_file() else None)
+    vmap = read(local(root, vmap_path)) if vmap_path else {}
+    if not isinstance(vmap, dict):
+        raise ValueError("voice-map 必须是 {角色 speaker: voice_sample asset_id} 对象")
+
+    previews, jobs, missing = [], [], []
+    for nid, node in targets:
+        safe_nid = re.sub(r"[^A-Za-z0-9_.-]+", "_", nid) or "node"
+        voice_file = node.get("voice_file") or f"audio/voice/{safe_nid}.wav"
+        dest = local(root, voice_file)
+        if dest.suffix.lower() != ".wav":
+            raise ValueError(f"节点 {nid} 的 voice_file 必须是工程内 .wav 路径")
+        speaker = str(node.get("speaker") or node.get("character") or "").strip()
+        text = str(node.get("text") or "").strip()
+        if not text:
+            raise ValueError(f"配音节点 {nid} 的 text 为空")
+        aid = vmap.get(speaker)
+        if not aid:
+            missing.append({"node_id": nid, "speaker": speaker, "voice_file": voice_file,
+                            "reason": "未在 voice-map 配置该角色的已登记并确认的 voice_sample asset_id；"
+                                      "先用 audio register --kind voice_sample 登记试音选定样本"})
+            continue
+        _, sample_row = audio_file(root, aid, "voice_sample")
+        character_id = sample_row["source"]["character_id"]
+        voice_id = f"VOCAL-{character_id}"
+        emotion = args.prompt if args.prompt is not None else node.get("emo_text")
+        line = {"line_id": f"GV-{safe_nid}", "character_id": character_id, "voice_profile_id": voice_id,
+                "text": text, "language": node.get("language") or "zh"}
+        profile = {"voice_id": voice_id, "character_id": character_id,
+                   "reference_audio_id": aid, "language": line["language"]}
+        shim = argparse.Namespace(
+            line=line["line_id"], backend=args.backend, capability="audio.voice_generation",
+            require_feature=None, speaker=None, temperature=args.temperature, prompt=emotion,
+            sample_text=None, character=None, language=None, seconds=0, seed=int(args.seed or 0),
+        )
+        job = prepare(root, shim, plan={"dialogue_lines": [line], "voice_profiles": [profile]})
+        unmanaged = False
+        if args.execute and dest.is_file():
+            marker_file = local(root, "audio/voice/.galgame-voice-generated.json")
+            prior = (read(marker_file) if marker_file.is_file() else {}).get(voice_file.replace("\\", "/"), {})
+            if prior.get("sha256") != assets._sha256_file(dest):
+                unmanaged = True
+        item = {"node_id": nid, "speaker": speaker, "character_id": character_id, "voice_file": voice_file,
+                "text": text, "backend": job["backend"], "model_id": job["model_id"],
+                "cached": Path(job["output"]).is_file()}
+        if unmanaged:
+            previews.append((item, voice_file, None))
+            continue
+        previews.append((item, voice_file, job))
+        jobs.append(job)
+
+    if not args.execute:
+        return {
+            "status": "NEEDS_VOICE_SAMPLE" if (missing and not jobs) else "NOT_RUN",
+            "execute": False,
+            "count": len(previews),
+            "items": [p[0] for p in previews],
+            "missing_voice_samples": missing,
+            "note": "预览未加载模型、未写产物；确认参数后加 --execute 用统一音频队列一次批量合成候选并写入 voice_file，launcher 可直接试听。",
+        }
+
+    if not jobs and not previews:
+        return {"status": "NEEDS_VOICE_SAMPLE", "execute": True, "count": 0, "items": [],
+                "missing_voice_samples": missing, "note": "没有可执行节点，未启动 TTS 引擎。"}
+
+    batches = []
+    if jobs:
+        from audio_batch import execute as batch_execute
+        batches = batch_execute(
+            root, jobs,
+            min_free_mb=(args.min_free_mb if args.min_free_mb is not None else 0),
+            policy=getattr(args, "gpu_policy", None),
+            wait_seconds=getattr(args, "gpu_wait_seconds", None),
+        )
+    marker_path = local(root, "audio/voice/.galgame-voice-generated.json")
+    marker = read(marker_path) if marker_path.is_file() else {}
+    generated = []
+    for item, voice_file, job in previews:
+        if job is None:
+            generated.append(dict(item, status="SKIPPED_UNMANAGED_FILE",
+                                  reason="voice_file 已存在非本工具生成的文件，未覆盖且未重新推理"))
+            continue
+        cached(job)
+        dest = local(root, voice_file)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest_key = voice_file.replace("\\", "/")
+        prior_sha = (marker.get(dest_key) or {}).get("sha256")
+        if dest.is_file() and assets._sha256_file(dest) != prior_sha:
+            generated.append(dict(item, status="SKIPPED_UNMANAGED_FILE",
+                                  reason="voice_file 已存在非本工具生成的文件，未覆盖；请换路径或先人工移走"))
+            continue
+        tmp_out = dest.parent / f".tmp-{time.time_ns()}-{uuid.uuid4().hex[:6]}.wav"
+        try:
+            ff("-i", job["output"], "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", tmp_out)
+            tmp_out.replace(dest)
+        finally:
+            if tmp_out.exists():
+                tmp_out.unlink()
+        sha = assets._sha256_file(dest)
+        marker[dest_key] = {"sha256": sha}
+        assets.write_json_atomic(marker_path, marker)
+        assets.write_json_atomic(dest.with_suffix(".result.json"), {
+            "schema": "galgame-voice/v1", "node_id": item["node_id"], "voice_file": voice_file,
+            "sha256": sha, "candidate_key": job["key"], "status": "CANDIDATE",
+            "note": "候选配音：launcher 已可直接播放试听；未自动登记为已确认资产",
+        })
+        generated.append(dict(item, status="CANDIDATE", sha256=sha))
+    return {
+        "status": "COMPLETED" if not missing else "PARTIAL",
+        "execute": True,
+        "count": sum(1 for g in generated if g.get("status") == "CANDIDATE"),
+        "items": generated,
+        "missing_voice_samples": missing,
+        "batches": [{"backend": b.get("backend"), "count": b.get("count"), "seconds": b.get("seconds")} for b in batches],
+    }
+
+
 def render(root, args):
     job = prepare(root, args)
     if not args.execute:
@@ -2518,6 +2673,12 @@ def main(argv):
         "plan",
         "compose",
         "mux",
+        "repair",
+        "transcribe",
+        "separate",
+        "convert-voice",
+        "sheet",
+        "galgame-voice",
     ):
         ops[name] = sub.add_parser(
             name,
@@ -2540,6 +2701,12 @@ def main(argv):
                 "plan": "核对场景与音频资产",
                 "compose": "合成母轨与对白切片",
                 "mux": "生成替换音轨的候选视频",
+                "repair": "语音修复：降噪/人声提取/高频修复（默认只预览，--execute 执行）",
+                "transcribe": "语音转写与说话人分段，产出 transcript.json 与 SRT（默认只预览）",
+                "separate": "音轨分离：影视三轨（bandit）或歌曲六轨（roformer）（默认只预览）",
+                "convert-voice": "换声与歌声转换：Seed-VC 把源音频转成参考声线（默认只预览）",
+                "sheet": "任意音频扒谱为 ABC 乐谱（SheetSage2，默认只预览）",
+                "galgame-voice": "Galgame 台词配音批处理：按 galgame.json 节点 voice_file 合成候选语音（默认只预览）",
             }[name],
         )
         ops[name].add_argument("--project", type=Path, required=True)
@@ -2635,6 +2802,56 @@ def main(argv):
     ops["extract"].add_argument("--file", type=Path, required=True)
     ops["extract"].add_argument("--start", type=float, default=0)
     ops["extract"].add_argument("--end", type=float, required=True)
+    repair = ops["repair"]
+    repair.add_argument("--input", required=True, help="工程内音频相对路径")
+    repair.add_argument("--op", choices=["denoise", "isolate", "restore"], required=True)
+    repair.add_argument("--execute", action="store_true")
+    add_gpu_args(repair)
+    repair.set_defaults(min_free_mb=None)
+    transcribe = ops["transcribe"]
+    transcribe.add_argument("--input", required=True, help="工程内音频相对路径")
+    transcribe.add_argument("--max-tokens", type=int, default=0, help="长录音可提高生成上限")
+    transcribe.add_argument("--execute", action="store_true")
+    add_gpu_args(transcribe)
+    transcribe.set_defaults(min_free_mb=None)
+    separate = ops["separate"]
+    separate.add_argument("--input", required=True, help="工程内音频相对路径")
+    separate.add_argument(
+        "--stems", choices=["film", "song"], required=True,
+        help="film=对白/音乐/音效三轨（Bandit）；song=人声/鼓/贝斯/吉他/钢琴/其他六轨（RoFormer）",
+    )
+    separate.add_argument("--execute", action="store_true")
+    add_gpu_args(separate)
+    separate.set_defaults(min_free_mb=None)
+    voice = ops["convert-voice"]
+    voice.add_argument("--input", required=True, help="工程内源音频相对路径")
+    voice.add_argument("--reference", required=True, help="工程内目标声线参考（建议 5–15 秒干声）")
+    voice.add_argument(
+        "--route", choices=list(audio_workshop.ROUTES), default="v2_vc",
+        help="v2_vc/v1_* 为说话换声，v1_svc 为歌声换声（保留旋律与歌词）",
+    )
+    voice.add_argument("--steps", type=int, default=30)
+    voice.add_argument("--seed", type=int, default=None)
+    voice.add_argument("--semitone-shift", type=int, default=0, help="仅 v1_svc 生效")
+    voice.add_argument("--execute", action="store_true")
+    add_gpu_args(voice)
+    voice.set_defaults(min_free_mb=None)
+    sheet = ops["sheet"]
+    sheet.add_argument("--input", required=True, help="工程内音频相对路径（5–240 秒）")
+    sheet.add_argument("--execute", action="store_true")
+    add_gpu_args(sheet)
+    sheet.set_defaults(min_free_mb=None)
+    gv = ops["galgame-voice"]
+    gv.add_argument("--script", default="galgame.json", help="工程内 Galgame 剧本 JSON 相对路径（默认 galgame.json）")
+    gv.add_argument("--node", action="append", default=[], help="只处理指定节点 ID，可重复；缺省处理所有写了 voice_file 的节点")
+    gv.add_argument("--voice-map", help='角色 speaker 到已登记 voice_sample asset_id 的 JSON 映射文件（相对工程路径）；缺省读 task/galgame/voice-map.json（若存在）')
+    gv.add_argument("--backend", choices=["index", "qwen"], help="锁定本地 TTS 实现；省略按能力目录优先级解析")
+    gv.add_argument("--prompt", help="可选表演提示（IndexTTS emo_text 情绪提示；Qwen 纯声线克隆不支持情绪参数）")
+    gv.add_argument("--temperature", type=float, default=None, help="仅 Qwen 生效的采样温度")
+    gv.add_argument("--seed", type=int, default=0)
+    gv.add_argument("--execute", action="store_true")
+    add_gpu_args(gv)
+    gv.set_defaults(min_free_mb=None)
     source = ops["mux"].add_mutually_exclusive_group(required=True)
     source.add_argument("--video", type=Path)
     source.add_argument("--segments", action="store_true")
@@ -2668,10 +2885,23 @@ def main(argv):
                     return 1
             elif args.action == "render":
                 result = render(root, args)
+            elif args.action == "galgame-voice":
+                result = galgame_voice(root, args)
             elif args.action == "retake":
                 result = retake(root, args)
             elif args.action == "score":
                 result = song_score(root, args)
+            elif args.action in ("repair", "transcribe", "separate", "convert-voice", "sheet"):
+                if args.action == "repair":
+                    tool = args.op
+                elif args.action == "separate":
+                    tool = "bandit" if args.stems == "film" else "roformer"
+                elif args.action == "convert-voice":
+                    tool = "seed_vc"
+                else:
+                    tool = args.action
+                args.tool = tool
+                result = audio_workshop.run(root, args)
             elif args.action in (
                 "music-analyze", "music-review", "music-feedback",
                 "music-decision", "music-compare",

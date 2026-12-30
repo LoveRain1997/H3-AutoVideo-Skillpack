@@ -673,6 +673,37 @@ python scripts/h3av.py audio compose --project P
 4. 在能力发现与构建前完成 compose。audio/mixes 下保留 48 kHz 对白、按 Job 切片和终混。只向有对白的 Job 绑定对白切片。修改声音或时间轴后重新规划、合成和构建。对白驱动模式下，静默段也要移除旧 audio_file 覆盖。工程内的 IndexTTS 候选按生成时的台词、表演和音色核验，缺少台词摘要的旧候选需重新制作或作为外部录音单独试听确认。
 5. 画面完成后，若已确认整条替换原声，执行 `python scripts/h3av.py audio mux --project P --segments --replace-audio`，按导演帧界裁掉各段余帧并重编码。也可把 --segments 换为 --video final.mp4 复用已精剪且等长的视频流。分段终混会核对已编译的对白文件哈希，无法证明画面已经按该版本重拍。先确认各段版本，未绑定的原声音效会丢失。产出独立候选，需复核口型、跨段接缝、音效落点、音乐与人声平衡及削波后再交付。
 
+### 音频工具集（修复 / 转写 / 分轨 / 换声 / 扒谱）
+
+与图片生成、Qwen 配音同级的通用音频能力，条目在[能力目录](core/abstraction/capability-catalog.json)的 `audio.*`（`audio.speech_restoration`、`audio.transcription`、`audio.source_separation`、`audio.voice_conversion`、`audio.score_transcription`）。本地引擎为 audio.cpp 0.9.9（DLL 与 CUDA 库在 audio_root/runtime/audio-cpp，权重在 audio_root/models/audio-cpp/&lt;tool&gt;/，工作进程 venv 为 audio_root/services/audio-cpp/.venv 并复用 services/tts-qwen 的 torch；Bandit 用 PyTorch），不调用云端服务。`python scripts/h3av.py audio doctor` 会连同 LAYOUT 检查这些路径。
+
+以下命令默认只预览（不加载模型、不占 GPU、不写产物）；确认后加 `--execute` 才执行。产物落在工程 `audio/workshop/<tool>/<key>/`，`result.json` 为回执，状态 CANDIDATE：试听核对后再用 `audio register` 登记；相同输入与参数直接复用缓存。
+
+```powershell
+# 语音修复：降噪 / 人声提取 / 高频修复（48 kHz 单声道）
+python scripts/h3av.py audio repair --project P --input noisy.wav --op denoise --execute
+python scripts/h3av.py audio repair --project P --input rough.wav --op isolate --execute
+python scripts/h3av.py audio repair --project P --input dull.wav --op restore --execute
+# 转写与说话人分段：产出 transcript.json（turns 含 start_ms/end_ms/speaker/text）与 transcript.srt
+python scripts/h3av.py audio transcribe --project P --input dialogue.wav --execute
+# 音轨分离：film=对白/音乐/音效三轨（Bandit，产物转 48 kHz 立体声 PCM16）；song=人声/鼓/贝斯/吉他/钢琴/其他六轨（RoFormer，44.1 kHz 立体声）
+python scripts/h3av.py audio separate --project P --input mix.wav --stems film --execute
+python scripts/h3av.py audio separate --project P --input song.wav --stems song --execute
+# 换声：Seed-VC，v2_vc / v1_whisper_bigvgan_vc / v1_xlsr_hift_vc 为说话换声，v1_svc 为歌声换声；输出保留模型原生采样率（v2_vc 22050 Hz，v1_svc 44100 Hz）
+python scripts/h3av.py audio convert-voice --project P --input line.wav --reference ref.wav --route v2_vc --execute
+# 扒谱：SheetSage2，输入 5–240 秒，产出 score.abc（ABC 参考谱）
+python scripts/h3av.py audio sheet --project P --input song.wav --execute
+```
+
+# Galgame 节点配音批处理：按 galgame.json 的 voice_file 与 task/galgame/voice-map.json 合成（默认只预览）
+python scripts/h3av.py audio galgame-voice --project P
+python scripts/h3av.py audio galgame-voice --project P --execute
+```
+
+Galgame 配音的 `voice-map.json` 格式、`voice_file` 原生播放与候选产物保护规则见 [GALGAME_MODE 角色配音](GALGAME_MODE.md#角色配音voice_file-与官方批处理)。
+
+使用边界：修复、转写、分轨、换声、扒谱的结果都是候选，不自动覆盖已授权资产，也不自动进入终混；修复与换声后的文件须用实际 SHA256 重新登记。歌曲人声/鼓双轨默认仍走本地 demucs，六轨 RoFormer 仅在需要贝斯/吉他/钢琴等其他乐器轨时补充；Seed-VC 只换音色、保留歌词与旋律（`--route v1_svc` 用于歌唱或哼唱转音色），不生成新歌词。用户提供或 Suno/ACE 已生成的歌曲要改歌词时，本地没有逐字改词模型：先分离（或 demucs）出人声与伴奏，再用新歌词在 Suno 平台或 ACE `audio render` / `audio retake` 重新演唱生成，需要与原唱统一音色时最后用 Seed-VC `v1_svc` 换声。`--min-free-mb`、`--gpu-policy`、`--gpu-wait-seconds` 与其它音频任务一致，与视频 Runner 共用同一 GPU 租约。
+
 ### 短剧自动混音与跨场续播
 
 在 `audio_direction.non_diegetic_score`、`diegetic_music[]`、`ambience_beds[]` 和 `scene_timeline.sound_events[]` 的对应对象上设置。以下为配乐对象示例，时间单位为秒。

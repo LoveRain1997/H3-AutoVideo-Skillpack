@@ -51,6 +51,8 @@
     "test_action_previsualization.py",
     "test_asset_model_paths_contract.py::RunnerSlotResolutionTests",
     "test_audio_voice_music.py",
+    "test_audio_workshop.py",
+    "test_galgame_voice.py",
     "test_audio_timeline_mix.py",
     "test_audio_episode_runtime.py",
     "test_audio_delivery_mux.py",

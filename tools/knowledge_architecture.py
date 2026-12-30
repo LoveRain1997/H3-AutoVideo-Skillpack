@@ -758,6 +758,14 @@ def chapter(path, *, locator=None, route=None, root=None, contract=None):
     exact = [h for h in outline if h["locator"] == want or h["locator"] == want + "\r"]
     if not exact and not want.startswith("#"):
         exact = [h for h in outline if h["locator"].lstrip("# ").strip() == want]
+    if not exact:
+        # Deterministic section-number lookup (e.g. "§2" or "2.1") -> unique heading number prefix.
+        import re as _re
+        m = _re.fullmatch(r"§?\s*(\d+(?:\.\d+)*)", want)
+        if m:
+            num = m.group(1)
+            exact = [h for h in outline
+                     if h["locator"].lstrip("# ").strip().split(" ", 1)[0].rstrip(".") == num]
     if len(exact) > 1:
         return {"status": "LOCATOR_AMBIGUOUS", "path": rel, "locator": want,
                 "candidates": exact,

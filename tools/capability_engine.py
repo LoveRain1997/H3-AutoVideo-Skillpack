@@ -386,13 +386,12 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
             raise ValueError("音乐来源与选用的专业能力冲突，不能替换原声或跳过实测")
         if music_source in {"original", "existing"}:
             selected.append("music-director" if music_source == "original" else "music-analysis")
-    if story_source not in (None, "seed", "screenplay", "none"):
+    if story_source not in (None, "undecided", "seed", "screenplay", "none"):
         raise ValueError("未知故事来源")
     if "story-developer" in selected and story_source in ("screenplay", "none"):
         raise ValueError("故事开发与已声明的故事来源冲突")
     if story_source is None:
-        story_source = ("seed" if "story-developer" in selected else
-                        "undecided" if route == "drama" else "none")
+        story_source = "seed" if "story-developer" in selected else "none"
     story = story_source in ("seed", "undecided")
     tasks = list(dict.fromkeys((["story-developer"] if story else []) + [director, *selected]))
     if route == "dance":
@@ -442,13 +441,18 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
            "execution": "NOT_RUN", **director_intent.creative_handoff(route, story_source=story_source),
            "request": request, "assignments": [step(current)],
            "planned": [step(k) for k in order if k != current and k != "h3-multimodal-prompt"],
-           "stop_after": "conditional_director_draft",
+           "stop_after": "conditional_director_draft" if story_source == "undecided"
+                         else "director_and_prompt_draft",
+           "prompt_draft": "默认交付导演设计与对应的 H3 提示词草稿（按拟定模式字段族写，如 Ref2VA 六字段/I2VA integrated_multimodal_description），供用户直接审阅画面与动作。"
+                           "未绑定真实资产处不伪造 <Picture N>/<Video N>/<Audio N> 槽号，用文字写明待绑参考权责；草稿放草稿目录或提案回复，"
+                           "不冒充已通过工程编译与绑定校验的正式 prompts/jobNN.md。h3_prompt_ready 只表示正式工程编译输入就绪。"
+                           "仅当用户明确只要提案（或显式 --story-source undecided 且故事层未定）、或用户声称提供源素材却未给真实路径时，停在提案/条件稿。",
            "requires": ["创意与用户锁定项", "角色、环境与起态实物依据", "表演与摄影细排", "正式工程设计检查"],
            "capability_navigation": slim_nav,
            "problem_index": {"path": "references/KNOWLEDGE_INDEX.md", "section": "## 0. 分析问题入口（先问问题，再读原文）",
                              "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"},
-           "handoff": "先落实原话中的锁定项与冲突，由你按创作问题从 capability_navigation 与 problem_index 自选能力并读原文。当前只交创作成果和条件式方案。"
-                      "无实物不报绑定，无执行不报验收。授权建项后用 task advance P --json 接续。"}
+           "handoff": "先落实原话中的锁定项与冲突，由你按创作问题从 capability_navigation 与 problem_index 自选能力并用 knowledge chapter 读原文，"
+                      "自主完成导演设计与提示词草稿。无实物不报绑定，无执行不报验收。用户授权建项推进后用 task advance P --json 接续正式编译。"}
     if cap_selected:
         out["technical_check"] = _capability_technical_check(cap_selected, index, registry)
         if out["technical_check"]["status"] != "OK":
@@ -465,6 +469,9 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
         out["story"] = "先推导人物关系、场景与情绪转折，交给主导演决定画面。"
     elif story_source == "screenplay":
         out["story"] = "沿用已提供剧本，不重编。"
+    else:
+        out["story"] = ("story_source=none：按业务导演路线直接设计，不强制先走 story-developer 故事包。"
+                        "只有剧情、人物关系与因果反转本身需要从头发展时才传 --story-source seed。")
     if route == "dance":
         out["music_source"] = music_source or "undecided"
         out["clock"] = "performance" if music_source == "none" else "unverified"

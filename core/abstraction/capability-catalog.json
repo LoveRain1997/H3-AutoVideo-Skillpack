@@ -552,7 +552,7 @@
         {
           "id": "video.h3.t2va",
           "label": "H3 T2VA 生成模式",
-          "summary": "不需要参考图硬绑定、仅靠文字描述表演与镜头即可生成时的纯文本模式。",
+          "summary": "纯文本到视频（H3 T2VA 字段族）：可写纯文本提示词草稿；但当前本仓库构建链（drama-plan-v2 job.h3_mode 与 templates/build.py 的 _JOB_H3_MODES）尚未接入 T2VA，硬请求会被阻断（实现状态 needs_derivation）。可执行方案无参考图时应先明确参考图来源（用户给路径或经授权本地补齐身份/场景锚点）后走 Ref2VA/I2VA，或明确只交草稿，不把 T2VA 当作默认可执行出片模式。",
           "default_necessity": "preferred",
           "produces": [
             "video_segments"
@@ -794,6 +794,77 @@
           "owner_skills": [
             "drama-director",
             "python-script-generator"
+          ]
+        },
+        {
+          "id": "audio.speech_restoration",
+          "label": "语音修复",
+          "summary": "通用语音修复能力（本地 audio.cpp：MossFormer2-SE 降噪、Voice Isolator 人声提取、MossFormer2-SR 高频修复）：对已授权或已生成录音做修复，原文件保留、结果仍是候选；修复不替代重新配音，也不改变表演设计。",
+          "produces": [
+            "restored_audio_candidate"
+          ],
+          "default_necessity": "preferred",
+          "owner_skills": [
+            "drama-director",
+            "galgame-director",
+            "music-director"
+          ]
+        },
+        {
+          "id": "audio.transcription",
+          "label": "转写与说话人分段",
+          "summary": "通用语音转写能力（本地 MOSS-Transcribe-Diarize）：把已授权录音、配音或歌曲人声转成带时间戳与说话人标签的文本和 SRT；转写只作参考，需人工核对后才可作为字幕、台词或歌词。",
+          "produces": [
+            "transcript",
+            "subtitle"
+          ],
+          "default_necessity": "preferred",
+          "owner_skills": [
+            "drama-director",
+            "galgame-director",
+            "music-director"
+          ]
+        },
+        {
+          "id": "audio.source_separation",
+          "label": "音轨分离",
+          "summary": "通用音轨分离能力（本地 Bandit v2 影视三轨：对白/音乐/音效；BS-RoFormer 歌曲六轨：人声/鼓/贝斯/吉他/钢琴/其他）：从已授权混合音轨拆出分轨，供重混、改词重编或局部重制；歌曲人声/鼓双轨另按既有本地 demucs 路线，分离结果仍是候选。",
+          "produces": [
+            "separated_stem"
+          ],
+          "default_necessity": "preferred",
+          "owner_skills": [
+            "drama-director",
+            "music-director",
+            "dance-director",
+            "galgame-director"
+          ]
+        },
+        {
+          "id": "audio.voice_conversion",
+          "label": "换声与歌声转换",
+          "summary": "通用换声能力（本地 Seed-VC，audio.cpp 实现）：把源语音或歌声转成已授权参考声线的音色，保留内容与时间；只换音色，不改台词与歌词，也不能替代重新配音，参考声线需确认授权。",
+          "produces": [
+            "converted_voice_candidate"
+          ],
+          "default_necessity": "optional",
+          "owner_skills": [
+            "drama-director",
+            "music-director",
+            "galgame-director"
+          ]
+        },
+        {
+          "id": "audio.score_transcription",
+          "label": "音乐扒谱",
+          "summary": "通用扒谱能力（本地 SheetSage2，audio.cpp 实现）：把 5–240 秒已授权音乐转写为 ABC 乐谱参考；结果不是演奏实录，需人工核对调性、节拍与音符后再用于改编。",
+          "produces": [
+            "score_transcript"
+          ],
+          "default_necessity": "optional",
+          "owner_skills": [
+            "music-director",
+            "dance-director"
           ]
         }
       ]
@@ -2995,6 +3066,295 @@
         "evidence": "source_verified",
         "executable": "ready",
         "policy": "allowed"
+      }
+    },
+    {
+      "id": "impl.audio.speech_restoration.denoise",
+      "capability_id": "audio.speech_restoration",
+      "kind": "script",
+      "provider": "audio_cpp",
+      "path": "tools/audio_workshop.py",
+      "consumes": [
+        "audio_asset"
+      ],
+      "produces": [
+        "restored_audio_candidate"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "MossFormer2-SE-48K",
+        "supported_features": [
+          "denoise"
+        ],
+        "asset_kinds": [
+          "voice_sample",
+          "dialogue",
+          "music",
+          "sfx",
+          "ambience"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听 A/B 核对后再登记；保留输入原件"
+      }
+    },
+    {
+      "id": "impl.audio.speech_restoration.isolate",
+      "capability_id": "audio.speech_restoration",
+      "kind": "script",
+      "provider": "audio_cpp",
+      "path": "tools/audio_workshop.py",
+      "consumes": [
+        "audio_asset"
+      ],
+      "produces": [
+        "restored_audio_candidate"
+      ],
+      "priority": 11,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "Voice-Isolator-v1 (offline f32)",
+        "supported_features": [
+          "isolate"
+        ],
+        "asset_kinds": [
+          "voice_sample",
+          "dialogue",
+          "music",
+          "sfx",
+          "ambience"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听 A/B 核对后再登记；保留输入原件"
+      }
+    },
+    {
+      "id": "impl.audio.speech_restoration.restore",
+      "capability_id": "audio.speech_restoration",
+      "kind": "script",
+      "provider": "audio_cpp",
+      "path": "tools/audio_workshop.py",
+      "consumes": [
+        "audio_asset"
+      ],
+      "produces": [
+        "restored_audio_candidate"
+      ],
+      "priority": 12,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "MossFormer2-SR-48K",
+        "supported_features": [
+          "restore"
+        ],
+        "asset_kinds": [
+          "voice_sample",
+          "dialogue",
+          "music",
+          "sfx",
+          "ambience"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听 A/B 核对后再登记；保留输入原件"
+      }
+    },
+    {
+      "id": "impl.audio.transcription.moss",
+      "capability_id": "audio.transcription",
+      "kind": "script",
+      "provider": "audio_cpp",
+      "path": "tools/audio_workshop.py",
+      "consumes": [
+        "audio_asset"
+      ],
+      "produces": [
+        "transcript",
+        "subtitle"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "MOSS-Transcribe-Diarize-q8_0",
+        "supported_features": [
+          "transcribe",
+          "diarization"
+        ],
+        "asset_kinds": [],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听 A/B 核对后再登记；保留输入原件"
+      }
+    },
+    {
+      "id": "impl.audio.source_separation.bandit",
+      "capability_id": "audio.source_separation",
+      "kind": "script",
+      "provider": "audio_cpp",
+      "path": "tools/audio_workshop.py",
+      "consumes": [
+        "audio_asset"
+      ],
+      "produces": [
+        "separated_stem"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "Bandit-v2-Multi",
+        "supported_features": [
+          "three_stem"
+        ],
+        "asset_kinds": [
+          "music",
+          "sfx",
+          "ambience",
+          "mix"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听 A/B 核对后再登记；保留输入原件"
+      }
+    },
+    {
+      "id": "impl.audio.source_separation.roformer",
+      "capability_id": "audio.source_separation",
+      "kind": "script",
+      "provider": "audio_cpp",
+      "path": "tools/audio_workshop.py",
+      "consumes": [
+        "audio_asset"
+      ],
+      "produces": [
+        "separated_stem"
+      ],
+      "priority": 11,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "BS-RoFormer-SW-q8_0",
+        "supported_features": [
+          "six_stem"
+        ],
+        "asset_kinds": [
+          "music"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听 A/B 核对后再登记；保留输入原件"
+      }
+    },
+    {
+      "id": "impl.audio.voice_conversion.seed_vc",
+      "capability_id": "audio.voice_conversion",
+      "kind": "script",
+      "provider": "audio_cpp",
+      "path": "tools/audio_workshop.py",
+      "consumes": [
+        "audio_asset",
+        "voice_reference"
+      ],
+      "produces": [
+        "converted_voice_candidate"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "Seed-VC (audio.cpp f16)",
+        "supported_features": [
+          "voice_conversion",
+          "singing_voice_conversion"
+        ],
+        "asset_kinds": [
+          "voice_sample",
+          "dialogue",
+          "music"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听 A/B 核对后再登记；保留输入原件"
+      }
+    },
+    {
+      "id": "impl.audio.score_transcription.sheetsage2",
+      "capability_id": "audio.score_transcription",
+      "kind": "script",
+      "provider": "audio_cpp",
+      "path": "tools/audio_workshop.py",
+      "consumes": [
+        "audio_asset"
+      ],
+      "produces": [
+        "score_transcript"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "SheetSage2",
+        "supported_features": [
+          "abc_score"
+        ],
+        "asset_kinds": [],
+        "max_seconds": 240,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听 A/B 核对后再登记；保留输入原件"
       }
     }
   ]

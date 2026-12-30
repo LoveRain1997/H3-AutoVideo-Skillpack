@@ -20,7 +20,7 @@
 | 快切、闪切、负片、半色调、故障、VHS/印刷、千禧Y2K或图形化后期风格怎么写，短切片有什么收益/代价，哪些交给参考或后期 | `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` 三层执行路径、术语表、短切片收益与代价（§7）、检索别名（§10） | 剪辑/图形设计、需读知识引用、成片后期清单 |
 | 关灯后如何保持真人摄影感，怎么选无衣人体轮廓、保留服装暗影或实心纯黑剪影 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` §0 选择光影目标，§5 真实逆光无衣人体轮廓验收写法、保留服装暗影候选与实心剪影原句 | `art-direction`、`storyboard` 任务拆分、cut/keyframe 绑定、亮场/暗场独立提示词 |
 | 慢歌为什么跳成匀速摆拍，卡点 LoRA 怎么配合动作速度曲线 | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` 四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与动作阶段词 | `dance-composition` 节奏、`storyboard` 动作时间轴、H3 动作动力学提示词 |
-| 文案、台词、旁白、歌词、提示词正文或评审写得空、飘、像 AI 腔 | `references/writing-anti-ai-slop.md` §2 生成时默认写法（落笔即用），§3–§5 中文 A–F 模式与英文提示词空词、按文案类型落点，§6–§7 自检与改法 | 直接从初稿写成的文案/提示词/台词/评审，或复改、检测式审阅的模式清单与改法 |
+| 文案、台词、旁白、歌词、提示词正文或评审写得空、飘、像 AI 腔 | `references/writing-anti-ai-slop.md` 的 `## 2. 按任务落笔`（落笔即用，子节按任务选）、`## 3. 中文常见模式（写作线索，不是禁词表）`、`## 4. 英文提示词与英文正文`、`## 5. 按文案类型的落点`、`## 6. 落笔后自检`、`## 7. 改与不改`（也可直接传 `--locator "§2"` 按章节号读） | 直接从初稿写成的文案/提示词/台词/评审，或复改、检测式审阅的模式清单与改法 |
 | 这段戏在当前引擎和时长下能不能做 | `TELA_SETUP_GUIDE.md`、现有能力与连续性规则 | 能力请求、动作预演、未决项 |
 | 人物行为不自然（没有动机或像摆姿势） | `references/film-directing-knowledge/ACTING.md` 的「`## 2. 五个判断`」「`## 3. 可见行为：H3 真正能拍到的部分`」；动作因果查 `skills/dance-choreography/references/movement-and-continuity.md` 的「`## 身体机制清单（思考清单，不是必填项）`」 | 表演事件 `visible_behavior`、动作时间轴与提示词身体过程 |
 | 舞蹈缺乏发展（一直重复同一强度或原地摆） | `skills/dance-choreography/references/movement-and-continuity.md` 的「`## 表演命题、发展与动力连续性`」「`## 重复、变奏与回归：由作品决定`」；`skills/dance-choreography/references/composition-workflow.md` 的「`### 表演命题与发展（MV 写法）`」；音乐重音查 `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` | `dance-composition` 舞句发展、动作母题变奏与动静反差 |

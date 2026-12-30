@@ -10,6 +10,8 @@
 | `Ref2VA` | 六段式 | `subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music` |
 | `T2VA` / `I2VA` / `FL2VA` / `L2VA` | integrated 三字段 | `integrated_multimodal_description` → `overall_soundscape` → `non_diegetic_music`；不得出现 `subject_definitions` / `retention_analysis` |
 
+**构建可达性边界（先于模式承诺核对）**：当前 `drama-plan-v2` 的 `job.h3_mode` 枚举与 `templates/build.py` 实际接入 `Ref2VA / I2VA / L2VA / FL2VA`；`T2VA` 的 integrated 三字段语法只用于纯文本草稿表达与外部支持 T2VA 的工作流，本仓库模板构建链尚未接入 T2VA（`video.h3.t2va` 实现状态为 `needs_derivation`，`capability list --id video.h3.t2va` 可查最新状态）。给可执行方案选模式时，无参考图的场景优先明确参考图来源（用户给图路径，或经用户授权本地补齐身份/场景锚点图后走 I2VA/Ref2VA），或明确标注交付物仅为提示词草稿；不把未接入构建的 T2VA 写成可直接出片的默认方案。
+
 `h3_mode` 由 `model-plan` 的 `profile_id` 与 Job 硬需求共同决定，不由“手里有几张参考图”倒推；Ref2VA 只是其中一条路线，不是默认值。缺 `h3_mode`、模式未知或两种字段族混写，都是阻断级格式错误。参考图、引导视频、预切音频在两种字段族里都要声明职责；Ref2VA 用 `retention_analysis`，非 Ref2VA 在 `integrated_multimodal_description` 的正文里用一句话声明。
 
 **模型状态按 `references/model-selection-policy.md` 的三态读**：`runtime_verified` 只代表真实跑通、不代表画面已验收；`visual_verified` 才代表看过成片；`documented` 只有上游文档/源码证据。参数存在、目录里有 profile，都不等于该能力已验证；`documented` 只能在 `allow_unverified=true` 的试跑里用，不能写成已验证。

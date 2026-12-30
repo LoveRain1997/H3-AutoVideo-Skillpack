@@ -11,11 +11,16 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 
 ### 无工程的 H3 联合试排
 
-由当前 AI 读懂自然语言，按终点选择主路线和要补的专业能力。复杂委托在落笔前一次调用 `python scripts/h3av.py knowledge browse --route <路线> --brief "<原话或保留锁定项的委托>" --use <需要的专业入口>`。长文从 UTF-8 标准输入给 `--brief -`；用户只说一句也无需填选项。一句话舞蹈同样先确定音乐来源。简明、单领域任务可直接取专业原文。已有工程沿用 `task advance`。
+由当前 AI 读懂自然语言，按终点选择主路线和要补的专业能力。复杂委托在落笔前一次调用 `python scripts/h3av.py knowledge browse --route <路线> --brief "<原话或保留锁定项的委托>"`（已选定专业入口或能力 ID 再追加 `--use ...`；未选不传，省略 `--story-source` 时默认 `none` 直接进业务导演）。长文从 UTF-8 标准输入给 `--brief -`；用户只说一句也无需填选项。一句话舞蹈同样先确定音乐来源。简明、单领域任务可直接取专业原文。已有工程沿用 `task advance`。
 
 例如用户要“原创女声跟唱的手势舞，配角色图”，由 AI 选 `--route dance --use music-director asset-art-director`。已有母带用 `music-analysis`，只做画外纯配乐别加唱句；有现成图只需映射可选 `reference-mapper`。借鉴源片加 `video-reverse`，忠实迁移则由它主导。按需取用 `h3-shot-continuity` 等。不得用关键词命中率替用户决定创意。已明确整片规格才可加 `--delivery 宽x高 帧率 帧数`，24fps 单镜试算不替代真实编译和后期核验。
 
-试排只开放 `assignments` 当前构思，`planned` 是后续依赖。由 AI 选择 `--story-source seed|screenplay|none`，短剧未判断时先辨认输入。故事种子交故事开发推导人物关系和情绪线，已有剧本沿用。舞蹈由 AI 判断 `--music-source original|existing|none`，只有明确无音乐用 none。遇到 NEEDS_MUSIC_DECISION 先据素材和委托补选，不能默认静音。先定表演命题、场景与镜头限制，再并行准备音乐与图片。实物未登记不写槽号，音乐未实测只保留用户给定时位和设计假设。舞蹈按返回的 performance_audio.sequence 和[音乐执行卡](../music-analysis/SKILL.md#阶段执行卡)推进。联合试排先交一份综合构思，标出已锁定、可调和待实听事项。专业分工清单不代表各步都已就绪。细稿保留逐段时位、屏幕方向与本人左右、第一帧和终帧，区分人物靠近与摄影机推近。首图承载外观，视频正文只展开变化。核对指尖遮挡、交叠手归属和唱句可见性。要求保留原声却未提供原声时，可以设计 ACE 备选，不能说已还原。无工程止于条件式自然语言导演稿，说明待验证和待授权项，不编译正式 H3、不建工程、不生成。正式流程沿用同一构思，取得母带分析或明确的无音乐时钟、确认图像依据与起态后细排。由 AI 给出详细导演稿并把决定落实到业务母稿，设计检查通过再依据同一母稿写 H3，直接要提示词也不跳步。
+试排只开放 `assignments` 当前构思，`planned` 是后续依赖。由 AI 按作品目标选择 `--story-source seed|screenplay|none|undecided`（缺省 `none`）：`seed` 用于剧情/人物因果本身要从头发展的故事种子，交故事开发推导人物关系和情绪线；`screenplay` 沿用已有剧本；`none` 用于动作场面、情绪表演、光影氛围、运镜或开放短片，直接由业务导演提炼故事核心并设计，不走故事分册。舞蹈由 AI 判断 `--music-source original|existing|none`，只有明确无音乐用 none。遇到 NEEDS_MUSIC_DECISION 先据素材和委托补选，不能默认静音。先定表演命题、场景与镜头限制，再并行准备音乐与图片。实物未登记不写槽号，音乐未实测只保留用户给定时位和设计假设。舞蹈按返回的 performance_audio.sequence 和[音乐执行卡](../music-analysis/SKILL.md#阶段执行卡)推进。联合试排先交一份综合构思，标出已锁定、可调和待实听事项。专业分工清单不代表各步都已就绪。细稿保留逐段时位、屏幕方向与本人左右、第一帧和终帧，区分人物靠近与摄影机推近。首图承载外观，视频正文只展开变化。核对指尖遮挡、交叠手归属和唱句可见性。要求保留原声却未提供原声时，可以设计 ACE 备选，不能说已还原。
+
+**无工程交付两层（按用户终点选择，默认交到提示词草稿）**：
+- **默认交付（`stop_after=director_and_prompt_draft`）**：导演设计（母题/命题、镜头或舞句、调度、时位、出入态、光色与声音）**加对应的模型提示词草稿**——按拟定模式字段族写（如 Ref2VA 六字段、I2VA `integrated_multimodal_description`、Galgame 图像提示词），可直接放草稿目录供用户逐条审阅。未绑定真实参考处用文字写明待绑参考权责，不写假 `<Picture N>/<Video N>/<Audio N>` 槽号。提示词草稿不冒充已通过资产绑定与编译校验的正式 `prompts/jobNN.md`；`h3_prompt_ready` 只表示正式工程编译输入就绪。
+- **条件稿停点（`conditional_director_draft`）**：仅用于用户明确只要提案/方向（或显式 `--story-source undecided` 且故事层未定），以及用户声称提供源视频/图片却没给真实路径的硬门场景——后者把要问的素材路径写清楚，同时对不依赖源片细节的部分照常给条件构思，绝不编造源片内容或路径。
+- **正式工程编译文件**：`prompts/jobNN.md` 等由 `task advance` 在资产闭合后按母稿自动编译生成；用户授权建项推进时直接进入工程流程，不重复把同一内容拆成多套手工文件。正式提示词定稿前仍需完成母稿设计检查与真实参考绑定；先出草稿不等于跳过正式工程检查。
 
 ### 先完成入口判断
 
@@ -67,7 +72,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 | 多领域交付、明确项目化管理 | creative_os → creative-orchestrator，使用共享 Core |
 | 玩法型游戏 | game 能力未就绪，如实说明，不误入 Galgame |
 
-- 若有实质歧义，只确认会改变结果的问题。无人值守可记录假设并自决；故事种子仍须比较方向、形成完整故事包，user_confirmation 不得伪造。
+- 若有实质歧义，只确认会改变方向的高影响问题，其余可自决项给推荐默认值并合并成一条简洁确认说明，不拆成 4–7 个并列问题逐个追问。无人值守可记录假设并自决；故事种子比较方向后形成紧凑故事包（短剧单集试排默认合并为 `story/00-package.md` 一份索引/核心/人物关系与世界信息 + 剧本正文，连续性并入同文件或同目录单表，不为凑目录拆多本分册），`user_confirmation` 不得伪造。新建工程目录命名按 [工作区 W1/W3](../../PROJECT_WORKSPACE.md) 由 AI 自选告知，不单设一轮路径命名确认。
 - 音乐是独立业务路线：**不写 `project.json`、不判视频引擎、不建视频工程**；需要落导演意图时写 `music-plan.json`（视频/Galgame 工程内为 `task/music/music-plan.json`）。纯歌词、纯设计、纯提示词不启动任何模型或音频服务。
 - 跨路线音乐发现：单输入创作升级入口先按作品目标评估音乐需求，说明是已有音乐、仅需 ACE 配乐提示词/设计，还是待授权生成；已进入舞蹈/短剧/Galgame 工程但总导演决定做原创音乐或配乐时，`director_opportunities` 的 `cross_domain` 含 `creative.music_direction`，按需加载 `skills/music-director/SKILL.md`；`knowledge browse` 的 `cross_route_libraries` 与 `knowledge search --library music` 可跨路线检索音乐知识。**路线隔离只是默认加载顺序，不是能力隔离，也不改变当前工程主业务路线。**
 - 只有完整小说/剧本原文才触发 novel-to-assets；只有参考视频才触发 video-reverse。故事层不列 Scene/Shot/Job 或写 H3。已有完整小说/剧本、用户只要求把现成角色图库标记并选角提取时，按 drama → novel-to-assets 的 P0 处理；图库本身不是故事，不能代替 story-developer。
@@ -77,7 +82,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 - 分镜预演按 `IMAGE_GEN.md` 与 `AGENT_ROUTE_GUIDE.md` 的 scope 边界执行：图片生成默认关闭，只有显式 `lineart_keyframes` / 真实关键帧 / 必需动作预演才触发本地引擎；没有显式需求时不生成图片、不要求 `task/storyboard-preview.json`，用户可随时查看，不等待人工确认。预演图不自动用于视频输入或首帧；`design_only`/`prompts` 不强制且不启动引擎。禁止宿主云端生图、远程 API、子代理绕过与本地不可用自动回退；用户许可图片预演不等于视频生成授权。
 - 按需分镜流程：默认只用导演文字设计与 H3 提示词，不生成图片。先分清四种机制：普通动作/运镜直接写提示词；真实特殊开场画面/第一帧优先复用合适参考，确需设计真实画面才走 Opening Hero/真实关键帧，不自动触发线稿；复杂镜头调度才由导演确需视觉锚点时在现有计划根级 `lineart_keyframes` 登记多格序列，按 `storyboard-lineart/SKILL.md` 用中性人体代理生成/登记（`LINEART-<keyframe_id>`，逐格含 Shot/时间/景别/机位/运镜/人物/调度/动作/承接，红色摄影机路径、蓝色人物路径、绿色目标站位、虚线遮挡/视线），`preview --source lineart --execute` 只拼版选中条目并登记回执；复杂动作过程/接触用 `action_previsualization`，真实画面锚点/动作预演仅在显式声明时走 `preview --source still --execute`。分镜不冒充 hero still、首帧或动作宫格；只有显式写入 `reference-map.json` 的分镜才进入 H3，按固定写法声明 `cinematic multi-panel storyboard and camera-blocking reference only` 只取跨格人物空间关系、镜头顺序与构图变化、摄影机运动方向与意图、人物调度与跨格承接，不继承线稿画风、分格、编号、箭头与标注色，不宣称按宫格精确切镜或按每格时间码执行。
 - 短剧交接前核对用户原句。按[知识使用协议](../../references/agent-knowledge-use-protocol.md)把用户明确要求拍出的交锋和因果特效归入已有 `user_requirements`，让导演首次设计即收到明确要求与对应技法章节定位（正文用 `task next --section capabilities` 或 `reading page` 按需读取）。不得把导演推测记作用户要求。
-- 涉及导演设计时以 `reading plan` / `task next` 的 `knowledge_navigation`（或 `knowledge browse --route R [--project P]`）作为索引入口：按实际路线加载 L1 导演判断，L2 技法按镜头需求选择，L3 风格/案例默认隔离（须项目 `knowledge_policy.select` 显式选择），不默认全读。当用户提出「丰富运镜」「更有压迫感」「动作自然」等体验诉求时，先按[知识使用协议](../../references/agent-knowledge-use-protocol.md) §0 走创作知识与方法层：用 `KNOWLEDGE_INDEX.md` §0 问题入口或 `knowledge browse --route R --around <已选知识ID>` 展开协同/替代/取舍/失败邻域，再由 AI 设计机位、调度、动作或声音写回母稿；检查工具与执行命令只在后续工程阶段验证结构或落实执行，不作为创作答案。`cross_domain_navigation` 用于执行能力候选，知识协同用 `related`；不生成 `knowledge_graph.json` 等中间文件。
+- 涉及导演设计时以 `reading plan` / `task next` 的 `knowledge_navigation`（或 `knowledge browse --route R [--project P]`）作为索引入口：按实际路线加载 L1 导演判断，L2 技法按镜头需求选择，L3 风格/案例默认隔离（须项目 `knowledge_policy.select` 显式选择），不默认全读。当用户提出「丰富运镜」「更有压迫感」「动作自然」等体验诉求时，先按[知识使用协议](../../references/agent-knowledge-use-protocol.md) §0 走创作知识与方法层：用 [`references/KNOWLEDGE_INDEX.md`](../../references/KNOWLEDGE_INDEX.md) §0 问题入口或 `knowledge browse --route R --around <已选知识ID>` 展开协同/替代/取舍/失败邻域（种子 ID 取自知识目录条目的 `id` 或 `--brief`/`reading plan` 返回的知识 ID，不凭空猜），再由 AI 设计机位、调度、动作或声音写回母稿；`knowledge chapter` 的 `--locator` 支持完整标题（含 `#` 前缀，见 `references/KNOWLEDGE_INDEX.md` 反引号内原文）或章节号（如 `§2`、`2.1`），写错会返回真实候选标题。检查工具与执行命令只在后续工程阶段验证结构或落实执行，不作为创作答案。`cross_domain_navigation` 用于执行能力候选，知识协同用 `related`；不生成 `knowledge_graph.json` 等中间文件。
 
 ## 详细原文索引
 

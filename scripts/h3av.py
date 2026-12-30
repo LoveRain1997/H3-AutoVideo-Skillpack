@@ -2927,8 +2927,8 @@ def main() -> int:
     kb.add_argument("--route", help="可选路线（dance/drama/motion_transfer/music 或合同内独立路线）；省略则展示全局导航")
     kb.add_argument("--stage", default="design", choices=("intake", "design", "prompts", "capability", "build", "preflight"))
     kb.add_argument("--project", help="可选工程目录：读取 task/creative_context.json 的 knowledge_policy 解析 selected/excluded")
-    kb.add_argument("--story-source", choices=["seed", "screenplay", "none"],
-                    help="由导演判断故事种子、已有剧本或无叙事；短剧未判明先交故事入口")
+    kb.add_argument("--story-source", choices=["seed", "screenplay", "none", "undecided"],
+                    help="由导演判断：seed=剧情从头发展走故事开发，screenplay=已有剧本，none=直接导演设计（缺省默认），undecided=显式请求辨认故事层")
     kb.add_argument("--music-source", choices=["original", "existing", "none"], help="舞蹈试排的音乐来源，none 须明确无音乐")
     kb.add_argument("--brief", metavar="TEXT", help="无工程 H3 创作试排，- 从标准输入读取。主路线与专业选择由当前 AI 判断")
     kb.add_argument("--use", nargs="+", default=[], metavar="SKILL_OR_CAP", help="当前委托显式要用的已登记专业入口（Skill ID 或能力目录 ID）；省略时只返回分层能力导航")

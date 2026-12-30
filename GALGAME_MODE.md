@@ -180,7 +180,7 @@ python galgame_launcher.py --project galgame.json --mock-images
 
 ## 9. 当前刻意不做的功能
 
-- Web 支持节点 BGM 和独立音效，不含角色配音自动播放；
+- 节点语音类配音支持原生 `voice_file` 自动播放（见「角色配音」节），本节不再把它列为刻意排除项；
 - 不含跳过已读、自动播放、回看历史文本；
 - 不含好感度/数值系统/背包/战斗/成就/图鉴；
 - 不含路线编辑器或可视化剧本编辑器；
@@ -215,7 +215,7 @@ AI 从用户的小说/剧本填充它生成真正的游戏，约束如下（详�
 
 - 「下一步」与选择分支时播放短促点击音：浏览器 **Web Audio API** 现场合成（无音频文件、无 CDN、零依赖），对齐成熟引擎的 UI 音效惯例；
 - 开关在 `galgame.json` 的 `settings.sfx_click`（默认 `true`，改 `false` 静音）；
-- 按节点配置背景音乐，角色配音仍需单独处理。
+- 按节点配置背景音乐；角色配音按节点 `voice_file` 原生播放与重播（规则见「角色配音」节）。
 
 ### 导出标准 Galgame 格式（Ren'Py）
 
@@ -238,6 +238,17 @@ Ren'Py 事实标准的 `script.rpy` 下载。语法逐条引用 Ren'Py 快速入
 5. 没有「没有 jump 指向的孤立 label」。
 
 导出脚本在真实 Ren'Py 引擎中的运行验收尚未执行（见 §11 诚实声明）。
+
+## 角色配音（voice_file 与官方批处理）
+
+带配音 Galgame 统一走官方运行端与音频 CLI，**导演/AI 不另写项目内配音播放包装脚本**（如自定义 `galgame_voice.py` 替代 launcher）：
+
+1. **节点声明**：在 `galgame.json` 需要发声的节点写可选 `voice_file: "audio/voice/<节点ID>.wav"`（工程内相对 WAV 路径）。设计期配音文件尚未生成时，`galgame_launcher.py --check` 照常通过（路径安全与 `.wav` 后缀照常校验；`bgm_file`/`sfx_file` 仍要求文件已存在）。Web launcher 进入节点自动播放 `voice_file`，界面提供「重播配音」按钮；文件未生成时 `/node-voice/<id>` 返回 404 pending，不影响文字、分支与存档。Ren'Py 导出自动在对应台词前写 `voice` 语句。
+2. **音色样本与 voice-map**：正式克隆/换声前，每个发声角色须有经用户授权并确认试听的 `voice_sample` 资产（试音候选先用 `h3av audio render --sample-text ... --character ...` 生成、试听后用 `h3av audio register --kind voice_sample --character <角色ID>` 登记）。角色名到样本 ID 的映射写 `task/galgame/voice-map.json`（`{"角色 speaker": "voice_sample asset_id"}`，speaker 须与 `galgame.json` 节点的 `speaker` 一致）。未写音色样本、用户明确选 H3 原生或想保留纯文字节点也可不给 `voice_file`（不给 `voice_file` 的节点不配音）。
+3. **官方批处理命令**：`python scripts/h3av.py audio galgame-voice --project <工程目录>` 默认只预览（返回每个 `voice_file` 节点的 `backend/model_id/text` 计划，缺音色映射时返回 `status=NEEDS_VOICE_SAMPLE` 清单而不报错崩溃，不加载模型不写文件）。用户确认音色与参数并授权本地 TTS 执行后加 `--execute`：内部复用 `prepare()` 与 `audio_batch` 统一音频队列一次会话批量推理、核对候选回执哈希，转成 48kHz 单声道 WAV 写到节点 `voice_file`，旁边写 `.result.json`（`status=CANDIDATE`），并在 `audio/voice/.galgame-voice-generated.json` 记录本工具产物哈希。非本工具生成而已存在于 `voice_file` 的文件不会被覆盖也不会白跑推理（报告 `SKIPPED_UNMANAGED_FILE`）。
+   - 可选参数：`--node <ID>`（只处理指定节点，可重复；缺省处理所有写了 `voice_file` 的节点）、`--backend index|qwen`（缺省按能力目录优先级选 IndexTTS；IndexTTS 支持 `--prompt` 或节点 `emo_text` 情绪提示，Qwen 纯声线克隆只锁音色不支持情绪参数）、`--voice-map <工程内相对路径>`、`--prompt`。
+   - 候选生成后直接可在 launcher 中听，不需要先手动 `audio register` 才听得见；用户试听不满意可改 `voice-map` 样本或提示词重跑。外部 TTS 仍只用于明确选择外部配音路线的 Galgame/旁白，H3 视频原生对白规则见 [声音导演 §0.1](skills/drama-director/references/audio-direction.md)。
+4. **锚点图与批量生图顺序**：立绘/背景/CG 仍按 `galgame_assets.py` 的锚点确认与 `visual-plan.json` 流程推进；配音批处理与图像资产准备相互独立，可并行准备，不互相伪造确认状态。
 
 ## 节点音效
 可在 galgame.json 的节点设置 `sfx_file`，例如 `audio/knock.wav`。仅 Web Launcher，需工程内已有 WAV。进入节点触发一次，读档不重放。点击音独立，未绑定时无外部依赖。未实现循环声床和 Ren’Py 音效导出。

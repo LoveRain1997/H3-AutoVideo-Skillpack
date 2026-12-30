@@ -293,8 +293,8 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
            "method": "navigation_only",
            "state_note": kres.get("state_note", ""),
            "honesty_boundary": kres.get("honesty_boundary", ""),
-           "note": "本导航已列出索引入口（能力/适用条件/排除条件/文件入口），按导演问题读取原文；"
-                   "需要补充说明或按关键词定位时再用 knowledge search / references/KNOWLEDGE_INDEX.md。"
+           "note": "本导航给紧凑知识目录（含首文件 path 与 when_hint）；适用/排除全条件与协同/失败说明用 --around 展开，"
+                   "正文用 knowledge chapter 按需读取，不在目录阶段通读全文。"
                    "分类仅导航，不是动作白名单；不强制全读、跨族配额或额外回执。"}
     if route in standalone:
         out["standalone_skill"] = standalone[route]
@@ -319,7 +319,7 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
                     "候选不是需求清单，读原文用 knowledge chapter，采用到镜头仍需 knowledge_policy.select 授权。",
         }
     out["related_map"] = ka.browse_relation_map(kres["entry_states"], contract=contract)
-    out["related_hint"] = ("related_map 是从知识 ID 到可选协同(synergy)/替代(alternatives)/取舍(tradeoffs)/失败机制(failures)线索的紧凑索引，"
+    out["related_hint"] = ("related_map 是紧凑关联索引（知识 ID 与精确章节指针），带来源与取舍说明的候选列表用 --around 展开；"
                            "已按当前四态与路线过滤；要拿带来源与取舍说明的候选列表用 knowledge browse --route R --around <知识ID...>，"
                            "正文统一用 knowledge chapter 按需读取。")
     if stage not in ("design", "prompts"):
@@ -356,10 +356,17 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
         if route and routes and route not in routes:
             continue
         view = ka.entry_view(eid, entry, kres["entry_states"].get(eid, ""))
+        files = view.get("files") or []
+        compact = {"id": eid, "title": view.get("title", ""), "layer": view.get("layer", ""),
+                   "state": view.get("state", ""), "status": view.get("status", ""),
+                   "capability": view.get("capability", ""),
+                   "path": files[0].get("path") if files else None}
+        if isinstance(view.get("load_when"), list) and view["load_when"]:
+            compact["when_hint"] = view["load_when"][0]
         if entry.get("layer") == "L2":
-            out["conditional_techniques"].append(view)
+            out["conditional_techniques"].append(compact)
         elif entry.get("layer") == "L3":
-            out["isolated"].append(view)
+            out["isolated"].append({k: compact[k] for k in ("id", "title", "layer", "state", "status", "capability")})
             if entry.get("case"):
                 out["shared_cases"].append({
                     "id": eid, "title": view["title"], "state": view["state"],

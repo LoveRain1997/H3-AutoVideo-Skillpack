@@ -3125,6 +3125,7 @@ def _next_payload(doc, section, brief):
         **({"storyboard": doc["storyboard"]} if "storyboard" in doc else {}),
         **({"asset_production": doc["asset_production"]} if "asset_production" in doc else {}),
         **({"audio_direction": doc["audio_direction"]} if "audio_direction" in doc else {}),
+        **({"design_patch": doc["design_authoring"]["patch_field"]} if doc.get("design_authoring") else {}),
         **({"delivery": doc["delivery"]} if "delivery" in doc else {}),
         "semantic_review": doc.get("semantic_review_head"),
         "decision_context": doc.get("decision_context"),
@@ -3137,8 +3138,8 @@ def _next_payload(doc, section, brief):
         "recovery": ("recovery_context",),
         "sources": ("stage_context", "materials", "focus_sources", "reference_materials", "commands"),
         "repair": ("issues", "repair_context", "asset_production", "hints", "advisories", "guide",
-                   "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands"),
-        "capabilities": ("creative_handoff", "creative_brief", "director_decisions", "asset_production", "audio_direction", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
+                   "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands", "design_authoring"),
+        "capabilities": ("creative_handoff", "creative_brief", "director_decisions", "asset_production", "audio_direction", "design_authoring", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
         "review": ("storyboard", "semantic_review", "commands"),
     }
     if section:
@@ -3189,11 +3190,20 @@ def _design_exception_issue(exc):
     return issue
 
 
-def _design_transaction(project, route, file, plan):
+def _design_transaction(project, route, file, plan, ops=None):
     import artifact_compiler
     data = {}
     if file:
         data = json.load(sys.stdin) if file == "-" else json.loads(Path(file).read_text(encoding="utf-8-sig"))
+    if ops:
+        parsed = []
+        for raw in ops:
+            item = json.loads(raw) if isinstance(raw, str) else raw
+            if not isinstance(item, dict) or item.get("op") not in ("set", "bind_asset"):
+                raise ValueError("--op 每项须为 set 或 bind_asset 的 JSON 对象")
+            parsed.append(item)
+        merged = list(data.get("operations") or [])
+        data["operations"] = merged + parsed
     return artifact_compiler.apply_design(project, route, data, write=not plan, normalize=True)
 
 
@@ -3201,17 +3211,26 @@ def cmd_project_apply(args):
     import contract_service
     project = project_path(args.dir).resolve(strict=True)
     try:
+        if not args.file and not getattr(args, "op", None):
+            raise ValueError("project apply 需要 --file 或至少一个 --op")
         if task_control.active_tasks(project):
             raise ValueError("active task; inspect task status before editing")
         route = contract_service.detect_route(project)
         if route not in contract_service.ROUTES:
             raise ValueError("unknown route")
-        changes = _design_transaction(project, route, args.file, args.plan)
+        changes = _design_transaction(project, route, args.file, args.plan, ops=getattr(args, "op", None))
     except (KeyError, ValueError, TypeError, AttributeError, RuntimeError, OSError) as exc:
         issue = _design_exception_issue(exc)
+        raw_issues = getattr(exc, "issues", []) or []
+        summary = [{"path": x.get("path"), "message": x.get("message"),
+                    **({"allowed_values": x["allowed_values"]} if "allowed_values" in x else {})}
+                   for x in raw_issues[:20] if isinstance(x, dict)]
         print(json.dumps({"status": "BLOCKED", "code": issue["code"], "reason": issue["reason"],
                           **({"mechanical": True} if issue.get("mechanical") else {}),
-                          "issues": getattr(exc, "issues", [])},
+                          **({"error_count": len(raw_issues), "error_summary": summary,
+                              "how_to_patch": "改少量已有字段用 project apply <P> --op '{\"op\":\"set\",\"target\":\"drama_plan\",\"selector\":{\"shot_id\":\"...\"},\"field\":\"a.b\",\"value\":...}' 局部补丁（先加 --plan 预演），不要写 Python 重提整稿。"}
+                          if summary else {}),
+                          "issues": raw_issues},
                          ensure_ascii=False))
         return 1
     print(json.dumps({"status": "PLANNED" if args.plan else "APPLIED", "route": route,
@@ -3857,6 +3876,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             "default_source": "none_or_explicit_keyframes",
         }
     if route == "drama":
+        doc["design_authoring"] = {
+            "scaffold": f"{command} contract scaffold --project {qproject} --artifact drama_plan",
+            "patch_field": f'{command} project apply {qproject} --plan --op \'{{"op":"set","target":"drama_plan","selector":{{"shot_id":"<SHOT_ID>"}},"field":"<点号字段>","value":<新值>}}\'',
+            "note": "改少量已有字段优先用 project apply --op 局部补丁（operations set），校验通过去掉 --plan 落盘；不要写 Python 深拷贝重提整稿。"
+                    "母稿加 inherit_persistent_state=true 提交时，_normalize_design 会调 expand_state_draft 自动展开持久状态草稿，免手抄多份 state_timeline。",
+        }
         doc["audio_direction"] = {
             "draft": "task/drama/drama-plan.json",
             "scaffold": f"{command} contract scaffold --project {qproject} --artifact drama_plan",
@@ -4180,6 +4205,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             f'{command} capability context --project {qproject} --job "<JOB>" --section conditions')
     if stage in ("design", "prompts", "build", "preflight", "final"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
+    if doc.get("design_authoring"):
+        doc["commands"]["patch_design"] = doc["design_authoring"]["patch_field"]
     if doc["action"] == "CONFIRM_ENGINE":
         doc["commands"]["confirm_existing"] = f'{command} project engine confirm {qproject}'
         if not doc.get("engine_declarations") and doc["issues"][0]["code"] == "E_ENGINE_LOCK_REQUIRED":
@@ -4391,10 +4418,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add_json(sub.add_parser("project", help="工程登记与状态"))
     psub = p.add_subparsers(dest="sub", required=True)
-    batch = add_json(psub.add_parser("apply", help="按合同批量校验与提交设计源，绝不签发审核"))
+    batch = add_json(psub.add_parser(
+        "apply", help="按合同批量校验与提交设计源（支持全量 --file 或局部 --op set 补丁），绝不签发审核"))
     batch.add_argument("dir")
-    batch.add_argument("--file", required=True, help="JSON 文件或 - 表示 stdin")
-    batch.add_argument("--plan", action="store_true")
+    batch.add_argument("--file", help="事务 JSON 文件或 - 表示 stdin（只给 --op 时可省略）")
+    batch.add_argument("--op", action="append", default=[],
+                       help='追加一条局部 operations 补丁 JSON，可重复；例：{"op":"set","target":"drama_plan","selector":{"shot_id":"SH01"},"field":"camera.movement","value":"slow push in"}（field 须为已存在点号字段，selector 支持 shot_id/segment_id/scene_id/line_id/motion_id）')
+    batch.add_argument("--plan", action="store_true", help="只预演校验不写盘")
     pe = add_json(psub.add_parser("edit", help="从标准输入读取 JSON，校验、保存或撤销分段源文件修改"))
     pe.add_argument("dir")
     pe.add_argument("--job", required=True)

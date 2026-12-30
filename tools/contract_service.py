@@ -476,6 +476,41 @@ def _drama_skeleton(schema, root, facts):
             "guidance": "台词正文、角色和声线只写在 dialogue_lines，发声事件用 line_id 安排时间与动作。空值待创作，不能直接验收。"}
 
 
+def schema_enums_note_needed(hints):
+    return isinstance(hints.get("allowed_values"), dict) and bool(hints["allowed_values"])
+
+
+def _collect_schema_enums(node, root_schema, path, out, active=None, depth=0):
+    """Collect every enum in a schema (including optional objects and array items) by $ path."""
+    if not isinstance(node, dict) or depth > 20:
+        return
+    active = active if active is not None else set()
+    if id(node) in active:
+        return
+    if "$ref" in node:
+        resolved = _resolve_ref(node, root_schema)
+        if isinstance(resolved, dict):
+            _collect_schema_enums(resolved, root_schema, path, out, active, depth + 1)
+    for comb in ("allOf", "anyOf", "oneOf"):
+        for sub in node.get(comb) or []:
+            if isinstance(sub, dict):
+                _collect_schema_enums(sub, root_schema, path, out, active, depth + 1)
+    if isinstance(node.get("enum"), list) and node["enum"]:
+        vals = [v for v in node["enum"] if v is None or isinstance(v, (str, int, float, bool))]
+        if vals and path not in out:
+            out[path] = vals
+    active.add(id(node))
+    try:
+        props = node.get("properties")
+        if isinstance(props, dict):
+            for name, sub in props.items():
+                _collect_schema_enums(sub, root_schema, f"{path}.{name}", out, active, depth + 1)
+        if node.get("type") == "array" and isinstance(node.get("items"), dict):
+            _collect_schema_enums(node["items"], root_schema, path + "[]", out, active, depth + 1)
+    finally:
+        active.discard(id(node))
+
+
 def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
                       scope: str | None = None) -> dict:
     """Deterministic shell in the artifact's declared format.
@@ -534,13 +569,16 @@ def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
             if isinstance(props.get("schema_version"), dict):
                 doc["schema_version"] = props["schema_version"].get("const",
                                                                      props["schema_version"].get("default"))
+            all_enums = {}
+            _collect_schema_enums(_resolve_ref(schema, schema), schema, "$", all_enums)
+            hints["allowed_values"] = {**all_enums, **(hints.get("allowed_values") or {})}
             content = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
     return {"artifact_id": artifact_id, "route": route, "path": descriptor["path"],
             "format": fmt, "template": template,
             "authority": descriptor["authority"],
             "deterministic_facts_filled": filled,
             "missing_facts": sorted(set(missing)),
-            "content": content, **hints,
+            "content": content, **({"allowed_values_note": "allowed_values 给出 Schema 全部枚举的 $ 路径（含可选对象与数组 [] 项）；落笔前先查此处，不要猜枚举值。"} if schema_enums_note_needed(hints) else {}), **hints,
             "note": "仅填充工程中已存在的确定性事实；missing_facts 是仍需作者/导演编写的创意或事实字段，"
                     "不得用空泛内容或虚构数值通过 schema。"}
 
