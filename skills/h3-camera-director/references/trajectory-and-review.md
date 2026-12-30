@@ -47,6 +47,20 @@ This table is a design palette, not a checklist. Choose the pattern that serves 
 | A peak that must be remembered | lock the frame (Hero lock) through the peak and the breath after it, or hold a Moving Hero composition while the camera travels with the peak if motion itself is the memory point |
 | A relation between two points in space | shoulder pass or occlusion-reveal, timed to her crossing |
 
+## 5A. Character track × camera track — project the screen movement
+
+Write two independent tracks in world space first: where the performer travels (direction, speed, path, support) and where the camera travels (fixed, same direction/speed, slower, faster, opposite, arc). Then derive what the audience sees. Do not treat "camera follows" as a complete design; it can erase the very travel it meant to show.
+
+| Character in space | Camera in space | Screen result | Directing consequence |
+|---|---|---|---|
+| moves right | fixed | subject crosses the frame right; background fixed | travel, exit/entry and spatial scale read directly; give the path room |
+| moves right | follows at the same speed | subject stays near the same screen position; background streams opposite | motion reads only through foreground pass, background parallax, body oscillation or changing framing; use when the point is sustained proximity/face/contact, not when the point is travel |
+| moves right | follows slower | subject drifts right gradually; background shifts slower | balances travel with readable presence; state the relative speed relation, not a metre/second number |
+| moves right | moves opposite / arcs past | subject displacement is amplified or shown as a changing side/front view | strong travel/energy; still keep one readable anchor (face, silhouette, contact, handoff) |
+| stays in place | pans/arcs/pushes/rises | camera movement is the event; background and perspective shift around the body | legitimate when the performance itself is still or local; do not fake travel by moving the lens over an in-place hop |
+
+**Diagnosis:** If a travelling phrase looks like "hopping in place" on screen, check in this order — (1) is the camera matching the body's speed so the subject never changes screen position? (2) if yes, is there foreground pass, background parallax, framing scale change or a clear end framing proving camera travel, or did the camera just drift with the body? (3) is the body's own support transfer/travel path written separately from the camera track? (4) if the intent really is fixed-position dance, say so and let internal weight shifts, arm/torso layers or a deliberate lock carry the shot instead of adding fake travel. A same-speed follow is valid only with a stated viewing purpose and a visible motion reference; otherwise change one track (camera fixed, slower, opposite, arc, or let the subject exit/enter).
+
 ## 6. Camera block — five parts, written once
 
 1. **Placement** — support and position relative to her, expanded into the viewpoint map in `references/physical-camera-and-movement.md` when unusual or imagined.
@@ -67,20 +81,11 @@ When a technique, landing, face reveal or line must read clearly, the camera loc
 
 Hero lock is one choice, not the default for every peak. **Moving Hero** lets the camera keep moving with a spin, strike, runway pass or glance-back so that speed and travel are part of the memory point: the camera is triggered by the action/impact, travels alongside/around/back with a readable subject, contact point or silhouette, and lands on a clear visual anchor. Motion is the point, not an excuse for aimless drift.
 
-## 9. Design self-check
+## 9. Geometric feasibility
 
-Read the shot back and answer these design questions:
+Before changing an angle, rehearse the subject path against the viewing axis. A placement behind a shoulder can reveal the eyes only when the head and body turn far enough. Try a shorter arc, a different facing or a motivated cut. Preserve the earlier camera path through a continuous generation boundary. Give any important hand contact enough screen space to stay legible through the movement.
 
-0. **Why does this shot exist?** Could the previous shot have continued? Why a close-up here, why this viewpoint, why lock the camera here, why must this image wait until the movement releases before cutting? If the only answer is "more variety" or "more cinematic", the directing is not finished yet. A shot that continues the previous one across a generation boundary (`continued_from`) must carry the same camera design as that earlier shot.
-1. What was this shot for — did the readable event land?
-2. Does every movement have a trigger from her body or the beat?
-3. Does the placement match what had to be readable? **Camera Feasibility (P1)**: check the geometric triangle of subject path, camera position, camera facing and framing. A camera "behind her right shoulder" cannot also show her face finding the lens at the same moment - if the action requires front-facing eyes, the camera must be in front (slightly off-axis) or the shot must cut. This geometry is a director and independent-review judgment against the actual render; no script infers it from prompt wording. Resolve contradictions before delivery, never by adding more description on top.
-4. Does the end framing settle before the hand-off?
-5. Is anything unreadable because of foreshortening, occlusion or an extreme angle?
-6. Is the whole block written in relations, with no measurements?
-7. Is the locked-off choice a deliberate observation position (stated reason) rather than the default for every segment? A batch in which most segments are `fully locked` is a **review signal**, not a scoring penalty — the independent reviewer decides whether the camera design serves the work. Camera description must state an observation stance or a motivated move, not only a placement. `tools/final_format.py` no longer implements `W_CAMERA_LOCKED_RATIO` or `W_CAMERA_NO_MOTIVE`; these are director/reviewer judgments, not machine warnings (see `dance-quality-system/evaluation/compliance-gates.md`).
-8. **Does the coverage show a real body event?** If this is a close-up, what exactly is the hand/foot/waist/face doing, and does the shot preserve direction, speed, support and body state? If this is full body, what action or spatial relation does it establish? Does the cut back to full body re-establish the dancer's position instead of resetting her?
-9. **Does the ending keep faces readable?** H3 generation degrades faces when the subject becomes very small or the camera pulls far away. For a face/emotion/line beat, hold or tighten the framing and settle on a readable face size instead of ending on a large pull-out; if the scene needs distance, cut or hand off before the face becomes too small. This is a generation-feasibility judgement, not a ban on wide shots.
+For writing and review use the [shared prompt check](../../../core/quality/prompt-self-audit.md).
 
 A "no" is a design revision, not a score deduction.
 

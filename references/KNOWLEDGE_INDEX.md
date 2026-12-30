@@ -9,6 +9,7 @@
 
 | 分析问题 | 先看哪里 | 产出到哪 |
 |---|---|---|
+| 人物前倾还是摄影机推进，如何选择竖屏机位、处理跨镜曝光漂移 | [物理摄影机与运镜](physical-camera-and-movement.md) 的机位、朝向、竖屏反推案例与光色连续性 | 导演母稿、分镜摄影路径、提示词画面证据 |
 | 这场戏为什么存在，转折和观众认知怎么变 | `skills/drama-director/references/short-drama-directing.md` 五步分析、`references/film-directing-knowledge/DIRECTING.md` | `director_intent`、Scene 功能与节拍 |
 | 人物关系怎么用空间表达 | `references/film-directing-knowledge/BLOCKING.md` 空间基线、多人关系与三角形、遮挡 | `blocking`、调度取舍 |
 | 多人对话怎么站、怎么切、谁挡谁 | `references/film-directing-knowledge/BLOCKING.md` 多人关系与三角形、`skills/h3-camera-director/SKILL.md` | `blocking`、`camera_design`、`edit_relation` |

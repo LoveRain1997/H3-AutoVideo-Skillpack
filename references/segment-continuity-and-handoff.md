@@ -76,6 +76,12 @@ A usable hand-off describes at minimum:
 
 The next segment re-establishes the hand-off state as its opening, then continues the movement. In a normal seam this is done through `handoff_in` + real state references carried by the actual model input (declared as the segment's `runtime_refs` with `source_job` and `authority`, a bound cross-asset state keyframe, or native frame / AddGuide / extend from the source unit — not forced to be the immediately previous clip) + camera design; it does **not** require repeating the previous segment's final frame or copying its camera. A seam the design continues is never carried by text alone, whatever its entry method; `transition.type=hard_cut` is only an editing cut, not an automatic state break — only an explicit `continuity_reference: ["none"]` (or an explicit narrative/spatial jump) says the seam carries no previous state. Do not return to a neutral stance, add a fresh introductory pose or restart the phrase unless the musical/directorial plan explicitly calls for it. Only a genuinely uninterrupted shot over the engine's single-window limit uses a real continuity route: ComfyUI uses a wired AddGuide chain; Tela uses `render_strategy=windowed_long_video` inside the same Job.
 
+### Hand-off layers
+
+Apply the three layers in `generation-continuity-policy.md` §0 to every hand-off: `boundaries`, `entry_preparation`, `handoff_in/out` and storyboard states are **design declaration**; `reference-resolution.json`, actual input slots, resolved `source_job` `runtime_refs` frames, state assets/keyframes, native frames/pins, AddGuide `video_ref` or `extend_from` are **actual binding**; the rendered clip is **execution observation** (`not_run` until watched or authorized review). `reference_preview` in Job context is planning material, not binding proof — re-check build/run artifacts before claiming a state reference is attached.
+
+Use the [photography baseline](physical-camera-and-movement.md#光色连续性与曝光漂移) for light and colour at a hand-off. State the local change in the shot and verify the resulting transition in the footage.
+
 ### Local clocks and music
 
 Each segment's H3 timeline begins at local zero. The source-global position is kept in the segment header/manifest. The audio slice must correspond exactly to the source interval. Segment two and later must use the correct slice, not the full song restarted from the beginning.
@@ -96,4 +102,3 @@ Every segment repeats all rules required for independent generation: reference a
 ### Native output policy
 
 If H3 output is slightly longer than nominal duration, do not trim it automatically. Preserve native generated audio and follow the agreed concatenation procedure. Any exception must be explicit and documented.
-

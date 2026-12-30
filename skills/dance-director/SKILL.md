@@ -5,7 +5,9 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 # 舞蹈 MV 导演
 
-由舞蹈导演在同一整舞母稿内统一决定编舞、摄影和剪辑。音乐时位以实测为准，按需查 music-analysis。舞句、重心与连接查 dance-choreography，轨迹与覆盖查 h3-camera-director。
+由舞蹈导演在同一整舞母稿内统一决定编舞、摄影、灯光和剪辑。音乐时位以实测为准，按需查 music-analysis。舞句、重心与连接查 dance-choreography，轨迹与覆盖查 h3-camera-director。
+
+**整片导演判断**　按[职责与母稿](references/directing-and-continuity.md)分配创作决定，再查编舞和摄影方法。
 
 **入口检查**　开始设计先读 `task.creative_brief`（含 `cross_domain_navigation`，候选导航不是清单）与 `task.commands.capabilities`：有音频先实测分析，没有音频且作品需要原创配乐/配乐设计才加载 `music-director`；缺人物身份或舞台场景锚点才走 `asset-art-director`；只有真正复杂的调度/动作过程才声明分镜预演或线稿。普通单人舞蹈不因候选列表加载多个专业 Skill，不自动触发生图、音乐或视频生成；需要时把决定写回现有母稿或 `decisions.jsonl`。
 
@@ -15,7 +17,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 **编舞前**　先决定原曲、演唱、素材权责及视觉预演范围。按音乐证据区分身体动作落点、摄影变化和剪辑切点。可保留重复、停顿或长镜头。先按乐句设计镜头时长，再分配生成窗口，跨段保留重心、支撑脚、衣摆和运镜方向。
 
-写每个 Job 前按 `commands.dance_job` 取本段动作、前后接点、参考权责及适用问题。把决定落实到具体 Shot。独舞用视线落点和镜头距离表达互动；转侧脸时比较面部受光和背景分离，避免将背景色无意扩展到脸。线稿绑定时读返回的原文章节。设计冲突先修母稿，逐段创作，不批量替换。
+写每个 Job 前用 `task.commands.dance_job` 取当前切片，按[落笔自检](../../core/quality/prompt-self-audit.md)落实母稿。
 
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 

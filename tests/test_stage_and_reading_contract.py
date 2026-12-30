@@ -185,6 +185,9 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                              list(review_coverage.dance_questions().values()))
             self.assertIn("knowledge context", task["commands"]["dance_job"])
             chapters = task["creative_exploration"]["practice"]
+            camera = task["creative_exploration"]["camera"]
+            self.assertEqual(chapters[1]["path"], camera["path"])
+            self.assertEqual(chapters[1]["locator"], camera["locator"])
             self.assertEqual(len(chapters), 2)
             for chapter in chapters:
                 self.assertTrue(chapter["path"])
@@ -216,6 +219,22 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(brief["user_contract"]["constraints"][0]["statement"], "single dancer")
             self.assertFalse((root / "task/creative-brief.json").exists())
 
+    def test_camera_cases_are_found_through_the_shared_library(self):
+        from scripts.h3av import _library_search
+        for query in ("安全裤系列", "物理机位", "贴脸自拍", "手掌遮镜", "下俯上甩",
+                      "上摇环绕", "正上方鱼眼", "腰裙特写", "曝光漂移"):
+            with self.subTest(query=query):
+                hit = _library_search("camera", [query], 1)["results"][0]
+                self.assertEqual(hit["path"], "references/physical-camera-and-movement.md")
+                self.assertIn("L1.camera_directing", hit["entry_ids"])
+                self.assertIn(query, hit["heading"])
+
+        for term in ("仰拍", "腰部180°环绕", "贴脸广角", "摄影机高度", "转身回眸",
+                     "物理摄影机视角", "角色朝向", "白平衡", "身体角度"):
+            with self.subTest(term=term):
+                hit = _library_search("camera", [term], 1)["results"][0]
+                self.assertEqual(hit["path"], "references/physical-camera-and-movement.md")
+
     def test_default_advance_exposes_route_practice_and_writing_commands(self):
         import project_cli
         for route, key in (("drama", "drama_job"), ("motion_transfer", "segment_context"),
@@ -232,6 +251,10 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 self.assertEqual(set(task["writing"]["guidance"]), {"共通", field})
                 self.assertIn("--section capabilities", task["commands"]["capabilities"])
                 self.assertNotIn("dance_job", task["commands"])
+                if route in ("drama", "motion_transfer"):
+                    camera = task["creative_exploration"]["camera"]
+                    self.assertEqual(camera["path"], "references/physical-camera-and-movement.md")
+                    self.assertIn("--library camera", camera["query"])
                 if route == "drama":
                     self.assertTrue(set(task["drama_direction"]["chapters"]) >=
                                     {"L1.performance_directing", "L1.space_blocking", "L1.camera_directing"})

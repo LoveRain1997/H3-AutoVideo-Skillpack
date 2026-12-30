@@ -373,6 +373,12 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
                    "L3 风格/案例默认隔离、明确需要才选择；项目镜头用 knowledge_refs 声明本镜所用知识，"
                    "用 knowledge context --project P 查看注入结果，knowledge check 核对排除与授权。"
                    "需要补充说明或按关键词定位时再打开 references/KNOWLEDGE_INDEX.md。")
+    if (stage in ("design", "prompts") and route in ("dance", "drama", "motion_transfer")
+            and kres["entry_states"].get("L1.camera_directing") in ("required", "available", "selected")):
+        out["creative_exploration"]["camera"] = {
+            "path": "references/physical-camera-and-movement.md", "locator": "## 物理机位与人物朝向",
+            "query": 'knowledge search --project P --library camera "机位 人物朝向"',
+            "apply": "试演人物与机位两条路径，选定的起幅、触发、光轴、空间参照、落幅写回原镜头设计。"}
     return out
 
 
@@ -510,11 +516,12 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
     }
     if stage == "design" and route == "dance" and creative:
         available = {row["path"] for row in plan["on_demand"]} - excluded_paths
+        camera = creative.get("camera") or {}
         creative["practice"] = [
             {"path": path, "locator": locator}
             for path, locator in (
-                ("skills/dance-choreography/references/movement-and-continuity.md", "## 舞蹈主体性与连续舞句"),
-                ("skills/h3-camera-director/references/viewpoint-and-coverage.md", "## MV 摄影：观看关系写在 `camera` 字段"),
+                ("skills/dance-choreography/references/composition-workflow.md", "### 从动作发展出舞句"),
+                (camera.get("path"), camera.get("locator")),
             ) if path in available]
     if stage in ("design", "prompts") and not (scope == "design_only" and stage == "prompts"):
         plan["knowledge_navigation"] = navigation

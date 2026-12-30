@@ -118,7 +118,8 @@ The viewpoint comes from a real camera at a physically plausible position in the
 整片 MV 摄影规则见 [mv-directing.md](../../../core/quality/mv-directing.md) §4；写入现有 `storyboard.json` 的 `camera` / `still_design`，不另建摄影表：
 
 - **物理观察位置**：承载、相对人物的方位、高度、距离、朝向，以及人物与环境/前景的空间关系；物理关系必须能独立执行。焦距/角度/距离数字只能作辅助风格锚点，且须与物理关系一致，不替代或矛盾。
-- **构图与光轴**：谁在画内、遮挡与视线、视觉中心与第二阅读点；机位改变不改世界坐标与持续光源方向。
+- **运动与视差**：见[轨迹 §5A](trajectory-and-review.md)，先分开人物与相机的世界运动，再判断画面中谁移动。
+- **构图与光轴**：谁在画内、遮挡与视线、视觉中心与第二阅读点。保持场景坐标与[光色基准](../../../references/physical-camera-and-movement.md#光色连续性与曝光漂移)。
 - **摄影与表演共同设计**：先定这个乐句让观众以什么距离/关系看，再写机位与运动；固定机位也要有成立的位置与观看目的。
 - **触发**：运动由动作相位、接触、视线、空间揭示或音乐事件启动，落幅服务下一个观看状态；不按时间表自动推进。
 
