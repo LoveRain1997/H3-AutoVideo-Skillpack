@@ -927,8 +927,8 @@
     },
     {
       "path": "references/ace-music.md",
-      "bytes": 41330,
-      "sha256": "538e9c40a992bcdd6e4ba205ed95b0620fcee7701efd7418157f09e13edf6504"
+      "bytes": 42376,
+      "sha256": "576be14ad08e813d69a58f8269d4100a4e0c5d77eb87946fc77837fae5f6deb9"
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
@@ -2632,8 +2632,8 @@
     },
     {
       "path": "tools/ace_adapter.py",
-      "bytes": 37332,
-      "sha256": "e57a9167717f7ebefb3a02b30fdb2090e44598fa516da6e87dab9d86872805c4"
+      "bytes": 37354,
+      "sha256": "3e4d3992fa6a168428665408d62b9f9af5b6851935f18c39f0e0ff08ddc74146"
     },
     {
       "path": "tools/add_lora.py",

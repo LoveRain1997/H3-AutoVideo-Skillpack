@@ -27,9 +27,9 @@ PRIORITIES = ("required", "preferred")
 DEFAULT_PRIORITY = "preferred"
 SCORE_FORMATS = ("abc", "midi", "musicxml")
 
-# Limits observed in the installed 0.3.2 package source (options.py / step15/pipeline.py):
-# bpm 0.08..300; beats per bar 1..32 (only the numerator is consumed); language is a
-# 2-3 letter code such as "zh" or "en".
+# Limits observed in the installed package source (options.py / step15/pipeline.py; checked on
+# 0.3.2 and 0.4.3): bpm 0.08..300; beats per bar 1..32 (only the numerator is consumed);
+# language is a 2-3 letter code such as "zh" or "en".
 BPM_MIN, BPM_MAX = 0.08, 300.0
 BEATS_MIN, BEATS_MAX = 1, 32
 METER_DENOMINATORS = (1, 2, 4, 8, 16, 32)

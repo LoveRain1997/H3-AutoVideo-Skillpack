@@ -2,7 +2,7 @@
 
 本文件是**模型适配层（Model Adapter）**文档，不是音乐创作知识：创作原理与手法见 `skills/music-director/SKILL.md` 及其 `references/` 六篇知识。换模型时新增对应适配卡，不重写通用音乐知识。
 
-依据：[官方提示词指南 PROMPTING.md](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/PROMPTING.md)、[官方 HTTP API](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/API.md)、本地 acemusic 0.3.2 CLI、本 Skillpack 适配器（`h3av audio render --backend ace` → `tools/audio_production.py`）与本机实测记录。以下示例均为原创；用户已有母带且只要编舞时直接进入 `music-analysis`，不重新生成。
+依据：[官方提示词指南 PROMPTING.md](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/PROMPTING.md)、[官方 HTTP API](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/docs/API.md)、本地 acemusic 0.4.3 CLI（由 0.3.2 升级；0.4.3 的 Python 环境与 0.3.2 并列在 `runtime/` 下）、本 Skillpack 适配器（`h3av audio render --backend ace` → `tools/audio_production.py`）与本机实测记录。以下示例均为原创；用户已有母带且只要编舞时直接进入 `music-analysis`，不重新生成。
 
 ## 从需求到声音
 
@@ -86,11 +86,11 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
 - 生成请求保存在候选目录 `music-request.json`，结果保存在 `result.json`；候选原文件 `original.flac`，不自动批准、不覆盖旧候选。
 - 候选目录：`audio/candidates/<key>/`。只交付歌曲可直接交付选定 FLAC 与歌词文本。
 
-## ACE 0.3.2 原生控制接口
+## 本机 ACE 原生控制接口（0.4.3）
 
-以下均来自本机安装版的 `--help` / `ps --json` / `hardware --json` / `plan --from` 实际输出，不来自官方文档推断。
+以下均来自本机安装版的 `--help` / `ps --json` / `hardware --json` / `plan --from` 实际输出与安装包源码，不来自官方文档推断。
 
-| 能力 | 本机 0.3.2 实际接口 | 说明 / 证据等级 |
+| 能力 | 本机 0.4.3 实际接口 | 说明 / 证据等级 |
 |---|---|---|
 | BPM / 调性 / 拍号 / 语言 / 时长 | `run` 没有 `--bpm` 等独立参数；走两步：`acemusic plan … -o plan.txt` → 编辑文本 plan → `run … --plan plan.txt` | 计划文件为 `key: value` 文本（`#` 开头行忽略；删掉某行表示交给模型自选），字段为 `bpm`、`caption`、`duration`、`keyscale`、`language`、`timesignature`。`plan --from <song>` 可回写资料库歌曲的 plan（不生成音乐）。实测示例值：`bpm: 103`、`keyscale: E♭ major`、`timesignature: 4`、`duration: 200`。`run --help`：`--plan` 表示 “fixes its fields”。是否被严格执行须生成后实测（P2.2 / P3） |
 | 描述覆盖 | `--plan-caption` / `--plan-caption-file` 替换 plan 的 caption；`--plan-caption-prompt` 在 plan 后改用给定描述 | 已见于 `run --help` / `plan --help`；实际效果未验证 |
@@ -108,7 +108,7 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
 
 - 能力探测：`python scripts/h3av.py audio ace-capabilities`（只跑已安装 acemusic 的 `--version` / `run --help` / `plan --help` / `retake --help`，**不启动服务、不加载模型**）→ 返回 `ace-controls/v1`：`version`、各控制接口 `supported` 与 `evidence`、`verification.plan_fields_enforced = "UNVERIFIED"`。`run` 带 `--control-file` 时适配器会再次探测，安装版缺少 `--plan` 或 plan 字段表时直接拒绝，不静默降级成 caption 文字。
 - 控制意图：`--control-file` 读取 JSON 顶层 `music_control`：
-  - `tempo.target_bpm`（数字，已安装 0.3.2 源码校验范围 `0.08..300`）→ plan `bpm`
+  - `tempo.target_bpm`（数字，已安装源码校验范围 `0.08..300`，0.3.2 与 0.4.3 相同）→ plan `bpm`
   - `tonality.target`（如 `E-flat major`、`F# minor`、`Bb maj`）→ 归一为安装版拼写 `E♭ major` / `F♯ minor` → plan `keyscale`
   - `meter.target`（`N/D`，如 `4/4`；已安装源码只消费分子且要求 `1..32` 拍）→ plan `timesignature`（分子字符串）
   - `language.target`（2–3 位小写代码，如 `zh`、`ja`）→ plan `language`
@@ -130,7 +130,7 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
   - `plan_caption: {text, use_in_prompt?, priority?}` → 导演定稿的 caption 写入 `plan-caption.txt` 并传 `--plan-caption-file`（`use_in_prompt: true` 时追加 `--plan-caption-prompt`）。什么时候用：模型每次重写 plan 描述，短句或中文童趣歌词容易把计划带偏成通用/童趣配乐——凡导演已按上文配方写好完整 caption，都把它同时作为 `prompt` 与 `plan_caption.text` 下发，锁住 plan 描述与后续 token 条件。`use_in_prompt` 会触发 CLI 的严格 4096 字符检查（含标题行），长歌词时在 prepare 阶段提前拒绝。
   - `whole_song: {priority?}` → 传 `--whole-song`（全曲 music token 写完后一次渲染）。**成品交付默认写这个块**：官方论文对比流式与整曲渲染的 SongBench 差异（0.014）在噪声内，但开发者说明非流式安静段更干净，流式在长人声歌上曾出现蜂鸣（issue #17）；显存/时长吃紧或只要草稿时可省略，回到流式。
   - 只写给出的块：控制字段为空时不生成 `ace-plan.txt`；只有非 plan 控制时 `request.ace_controls` 记录限制/警告/标志与输入哈希，同样进入候选 key。`limitations` 记录如 `6/8` 只下发分子 `6`、分母 `8` 未受结构化控制；`warnings` 记录 `required` 字段已提交但遵循度 `UNVERIFIED`、`preserve/allow_changes` 非原生参数等。
-- `audio retake --project P --song <ACE 曲库歌曲> --at <秒> [--seed N] [--parent-candidate <key>] [--execute]`：默认只返回命令预览（`NOT_RUN`）。安装源码 `timeline.py Timeline.fork` 的语义是保留前缀 latent 与 PCM、切点（25 帧/秒，需偶数帧）之后仅重叠最多 256 帧原 PCM 再重生成后续；**不是任意局部区间替换或中段编辑**，预览与回执中的 `retake.not_supported` / `resolution` / `verification: UNVERIFIED` 如实标注。`--parent-candidate` 校验父候选存在及文件哈希并在回执记录 `retake.parent = {key, sha256}`；新候选写入独立目录，不覆盖原文件。
+- `audio retake --project P --song <ACE 曲库歌曲> --at <秒> [--seed N] [--parent-candidate <key>] [--execute]`：默认只返回命令预览（`NOT_RUN`）。安装源码 `timeline.py Timeline.fork` 的语义是保留前缀 latent 与 PCM、切点（25 帧/秒，需偶数帧）之后仅重叠最多 256 帧原 PCM 再重生成后续；**不是任意局部区间替换或中段编辑**（0.4.3 另有 `replace --from --to` 可重写/插入/剪切指定区间，当前适配层未封装），预览与回执中的 `retake.not_supported` / `resolution` / `verification: UNVERIFIED` 如实标注。`--parent-candidate` 校验父候选存在及文件哈希并在回执记录 `retake.parent = {key, sha256}`；新候选写入独立目录，不覆盖原文件。
 - `audio score --project P --song <ACE 曲库歌曲> --format abc|midi|musicxml [--execute]`：调用 `acemusic score` 导出/转写曲库歌曲乐谱到 `audio/scores/<key>/score.<fmt>`，回执 `source: ace_library`、`verification: UNVERIFIED`。这是曲库侧转录，既不是候选音频的转录，也不是模型输出 Score。
 - 三类 Score 在数据里保持分开：输入 Score（`ace_controls.score`）、模型输出 Score（`result.json.score_output`）、曲库/音频转录 Score（`audio/scores/.../result.json`）；最终权威仍是实际音频。
 
@@ -182,7 +182,7 @@ BPM 估算可能出现半速或倍速，结合结构与人工听感判断。Scor
 - **服务归属**：`ace_session`（`tools/resource_runtime.py`）只停止"本次自己启动且原本未运行"的服务，执行前已运行或 `ACEMUSIC_HOST` 指定的服务记外部归属并保持原样。外部已有 ACE 服务不要擅自 `service stop`；用户手动管控。`H3AV_KEEP_ACE_SERVICE=1` 可保留自建服务供连续任务复用。
 - 生成前核对空闲显存，资源争用时分批执行，保留用户已锁定的画质与模型。
 - **`audio doctor` 现状**：只读多维状态（配置/文件/环境/CLI/服务/模型/推理/GPU），不启动服务或模型；`inference: NOT_RUN` 与 `gpu_resource` 独立展示，不代表推理已验证，不要把它当"可生成"证明。ACE 状态只用 `ps --json`，失败返回 UNKNOWN。
-- **本机 CLI 版本与质量上限**：本机安装为 acemusic 0.3.2（Flash，`lm-int8` + `dit` + `decoder`）；上游 0.4.x 已增加音频局部改段（替换/插入/删除，不再只有前缀 retake）、Flash Hissyfilter、DiT LoRA、Studio 分轨（HTDemucs 等）与 MIDI 转写——升级前先跑 `audio ace-capabilities` 复核，不把新参数写进未核验的假定。Flash 本地版的人声与高频细节弱于线上更大模型，底噪是当前质量水平的一部分；要更高人声/母带质量属于模型上限问题，靠提示词与参数解决不了，交付时应如实说明。
+- **本机 CLI 版本与质量上限**：本机已从 acemusic 0.3.2 升级到 **0.4.3**（Flash，`lm-int8` + `dit` + `decoder`，`runtime/` 下生成 0.4.3 对应 Python 环境，模型文件未重新下载），`acemusic.previous.exe` 保留为回滚副本（`install.ps1 -Rollback -Prefix E:\ACE-Music\bin`）。0.4.x 新增但**尚未接入本适配层**的接口：`run --style / --voice`（风格/人声参考）、`run --hissyfilter` 与 `--no-think`、`replace`（重写/插入/剪切指定区间，不再只有前缀 retake）、`remix` / `rerender` / `reference` / `separate`；其中 `--hissyfilter` 与 `--style/--voice` 依赖 `acemusic setup --audio-encoder` 的可选模型（本机未安装），升级 CLI 不会自动下载。已封装的控制（plan / plan_caption / score / cover / whole_song / retake / score_output）在 0.4.3 的 `run --help` 与源码校验规则保持一致，`audio ace-capabilities` 对 0.4.3 全部 supported；`run` 的 `Plan: {...}` 日志行在 0.4.3 改为 `plan: … bpm, …` 摘要文本，模型内部计划捕获依赖候选 `events.jsonl` 的 `metadata` 事件回退路径，升级后首次真实生成需确认 `model-plan.json` 仍被捕获。Flash 本地版的人声与高频细节弱于线上更大模型，底噪是当前质量水平的一部分；要更高人声/母带质量属于模型上限问题，靠提示词与参数解决不了，交付时应如实说明。
 - **候选数量**：正式交付先跑 2–4 个不同 seed 的候选再试听择优（官方评测每 prompt 取 2 个候选中音素错误更低者，best-of-8 可把 SongBench 从 6.58 提到 6.74）；先换 seed，再决定是否重写提示词或改用 `--abc` / 乐谱。
 - **`h3av reading plan --skill` 等 CLI 仅覆盖原 5 个独立 Skill**：music-director 已注册（见 `USAGE.md`）；旧命令行为以实际 CLI 为准。
 
