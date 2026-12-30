@@ -2729,7 +2729,7 @@ def _guard_delivery_audio_cut(src: Path, cut_seconds: float, label: str) -> None
 
 
 
-def trim_delivery_segments(outputs, plan: dict, workdir: Path) -> list[Path]:
+def trim_delivery_segments(outputs, plan: dict, workdir: Path, *, guard_audio_cut: bool = True) -> list[Path]:
     """Trim every segment to its own delivery budget before concatenation."""
     parts = plan.get("segments") or []
     if len(parts) != len(outputs):
@@ -2747,9 +2747,10 @@ def trim_delivery_segments(outputs, plan: dict, workdir: Path) -> list[Path]:
             trimmed.append(Path(src))
             continue
         out = workdir / f"{idx:02d}_{row.get('id') or 'seg'}.mp4"
-        _guard_delivery_audio_cut(
-            Path(src), frames / fps, str(row.get("id") or f"段 {idx:02d}")
-        )
+        if guard_audio_cut:
+            _guard_delivery_audio_cut(
+                Path(src), frames / fps, str(row.get("id") or f"段 {idx:02d}")
+            )
         _trim_video_to_frames(Path(src), out, frames, fps)
         log(f"分段交付裁切：{row.get('id') or Path(src).name} → {frames} 帧/{frames / fps:g}s ("
             f"生成 {gen_frames or '?'} 帧)")
@@ -4613,13 +4614,24 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
     #   上次等待超时 → 任务还在（甚至已跑完）就取回；已被删掉才自动重投
     reclaim = getattr(client, "reclaim", None)
     if e and reclaim and e.get("prompt_id") and not e.get("pre_submit") and not e.get("lost"):
-        if e["status"] == "submitted" and reclaim(e["prompt_id"]) is None:
-            if protect_existing:
-                fail(f"{key} 上次提交未找回，保留 submitted。核对引擎队列和归档后用 --segments {key[6:]} 定向恢复")
-            log(f"{key} 上次提交的任务已不在引擎服务端（服务重启过或被清理），自动重新提交")
-            state.set(key, fingerprint, "failed", lost=True, prompt_id=e["prompt_id"],
-                      error="job lost on engine side")
-            e = state.entry(key, fingerprint)
+        if e["status"] == "submitted":
+            card = reclaim(e["prompt_id"])
+            if card is None:
+                if protect_existing:
+                    fail(f"{key} 上次提交未找回，保留 submitted。核对引擎队列和归档后用 --segments {key[6:]} 定向恢复")
+                log(f"{key} 上次提交的任务已不在引擎服务端（服务重启过或被清理），自动重新提交")
+                state.set(key, fingerprint, "failed", lost=True, prompt_id=e["prompt_id"],
+                          error="job lost on engine side")
+                e = state.entry(key, fingerprint)
+            elif isinstance(card, dict) and card.get("status") == "failed":
+                err = card.get("error")
+                err = err if isinstance(err, str) else json.dumps(err, ensure_ascii=False)
+                if protect_existing:
+                    fail(f"{key} 上次提交在引擎侧已失败，保留 submitted。核对失败原因后用 --segments {key[6:]} 定向恢复")
+                log(f"{key} 上次提交在引擎侧已失败（{err[:160]}），状态转为 failed")
+                state.set(key, fingerprint, "failed", prompt_id=e["prompt_id"],
+                          error="reclaimed failed: " + err[:460])
+                e = state.entry(key, fingerprint)
         elif e["status"] == "failed":
             card = reclaim(e["prompt_id"])
             if isinstance(card, dict) and card.get("status") in ("queued", "in_progress", "completed"):
@@ -7212,13 +7224,19 @@ def main():
         trim_plan = None if has_extend else delivery_trim_plan(cfg, scenes)
         trim_tmp = None
         merge_outputs = outputs
+        music_master = (mode == "dance" and features.get("music_sync")
+                        and not features.get("dialogue_lipsync")
+                        and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes))
+        master_replaces_audio = music_master and (BASE / "task" / "cuts_manifest.json").is_file()
         try:
             if trim_plan:
                 _task_update(phase="trim")
                 trim_tmp = tempfile.TemporaryDirectory(prefix="h3-trim-")
-                merge_outputs = trim_delivery_segments(outputs, trim_plan, Path(trim_tmp.name))
-            if (mode == "dance" and features.get("music_sync") and not features.get("dialogue_lipsync")
-                    and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)):
+                merge_outputs = trim_delivery_segments(
+                    outputs, trim_plan, Path(trim_tmp.name),
+                    guard_audio_cut=not master_replaces_audio,
+                )
+            if music_master:
                 merged_ready = merge_music_master(merge_outputs, merged_path, scenes, cfg, tela=engine == "tela")
             elif has_extend:
                 merged_ready = concat_extended(merge_outputs, merged_path, scenes, all_scenes)

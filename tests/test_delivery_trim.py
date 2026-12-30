@@ -115,6 +115,27 @@ class DeliveryTrimPlanTests(unittest.TestCase):
             self.assertEqual(runner.tela_probe_video(merged)[1], 24)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires ffmpeg")
+    def test_music_master_trim_can_skip_dialogue_audio_guard(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src = root / "music_tail.mp4"
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-y",
+                "-f", "lavfi", "-i", "testsrc2=s=64x64:r=24:d=2",
+                "-f", "lavfi", "-i",
+                "sine=frequency=440:sample_rate=48000:duration=0.5,apad=pad_dur=1.5",
+                "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                str(src),
+            ], check=True, capture_output=True, text=True)
+            plan = {"fps": 24, "frames": 12, "segments": [
+                {"id": "SEG01", "frames": 12, "generation_frames": 48}]}
+            with self.assertRaises(RuntimeError):
+                runner.trim_delivery_segments([src], plan, root / "guarded")
+            trimmed = runner.trim_delivery_segments(
+                [src], plan, root / "music", guard_audio_cut=False)
+            self.assertEqual(runner.tela_probe_video(trimmed[0])[1], 12)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires ffmpeg")
     def test_trim_preserves_fractional_frame_boundary_for_master(self):
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "source.mp4"

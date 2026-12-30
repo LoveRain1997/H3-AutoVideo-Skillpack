@@ -157,6 +157,22 @@ class FailureInjectionTests(unittest.TestCase):
         self.run_scene("S01", client)
         self.assertEqual(len(client.submitted), 1)
 
+    def test_interrupted_submission_reclaims_failed_history(self):
+        RUNNER.State().set("scene:S01", "fp-S01", "submitted", prompt_id="dead")
+        error = {"status_str": "error", "messages": [["execution_interrupted", {}]]}
+        client = FakeClient()
+        client.reclaim = lambda pid: {"status": "failed", "error": error}
+        with self.assertRaisesRegex(RuntimeError, "引擎侧已失败"):
+            self.run_scene("S01", client, protect_existing=True)
+        self.assertEqual(client.submitted, [])
+        self.assertEqual(RUNNER.State().data["scene:S01"]["status"], "submitted")
+
+        client2 = FakeClient()
+        client2.reclaim = client.reclaim
+        self.run_scene("S01", client2, retry_failed=True)
+        self.assertEqual(len(client2.submitted), 1)
+        self.assertEqual(RUNNER.State().data["scene:S01"]["status"], "completed")
+
     def test_failed_segment_is_not_retried_forever_and_resume_only_runs_it(self):
         c1 = FakeClient()
         self.run_scene("S01", c1)
