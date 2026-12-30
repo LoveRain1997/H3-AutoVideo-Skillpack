@@ -11,6 +11,8 @@ Three fields, three sources:
 - Sound a character can hear (phone, speaker, TV, stage playback, radio) stays on the diegetic timeline in the main body. Only the audience hears the score.
 - Every sound has a source: a user request, the location, or a contact that physically produces it — which is why the design writes the source, not just the sound.
 - Dialogue stays foreground; ambience and score must not bury the line.
+- When a Job ends on a hard cut or delivery trim inside music, write the fade into the score line itself: e.g. "from 03.800 to 04.400 the music fades down and is completely gone before the hard cut, leaving only wind and fence hum." A loud score tail running into the cut point can be misread as active speech by delivery-audio guards and can also mask the last line; resolve the score before the cut rather than padding a post-hoc fade.
+- A voiceover the model already performs cleanly is kept as generated: do not lay an external voice track over H3 native voiceover by merely lowering the original vocal — the residual voice doubles the new line. To change only the words, either regenerate the prompt/Job or separate the original vocal cleanly before inserting the new take; the replacement track must not contain a second voice layer under it.
 
 **Vocal modes decide the picture.** The director plan's `dialogue_lines[].vocal_mode` is authoritative:
 

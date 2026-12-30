@@ -54,6 +54,10 @@ Repetition, return and variation are decided by the work: a chain, a gesture or 
 
 These are rough observed design capacities. A short window overloaded with many actions often collapses into repeated arm/shoulder swaying. A spin without an explicit axis, count and braking state may become a partial turn or endless rotation. A list of isolated actions without force transfer is not a dance phrase. Camera timing is a director choice: the camera may lead, sync with, trail, or deliberately hold through a body action; align it with the intended observation, not a fixed timing rule.
 
+## Segment length: complete phrases, not fixed short bars
+
+The 10 s engine limit is a ceiling, not a target, and beat subdivision is not a segmentation rule. Do not slice a continuous dance into uniform short Jobs by bar count (e.g. one Job per 6 beats / 2.88 s): frequent Job boundaries break movement flow and turn planned seams into jump cuts. Prefer 7–8 s complete dance phrases per Job when the source or choreography has enough continuity, and put the internal camera cuts at the source's own cut beats inside the same generation instead of generating one Job per cut. At each Job seam, design a physical action relay (e.g. a hair whip that lands, an arm sweeping down into open arms, a hand at the temple continuing into fingers combing through hair, a hands-on-hips freeze carrying into the hip sway) and match the exit state word-for-word to the next entry. The segment duration must equal its own audio slice and video-guide slice; when a source video guides the dance, cut one independent 24 fps slice per Job and bind it as `<Video 1>` so the choreography is restored beat by beat.
+
 ## Source catalog organization
 
 The canonical library contains A–L families, including:

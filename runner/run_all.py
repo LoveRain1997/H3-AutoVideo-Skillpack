@@ -3442,9 +3442,16 @@ def prepare_guide(paths, out, *, fps=24, width=None, height=None, frames=None,
     try:
         for i, src in enumerate(srcs):
             part = tmpdir / f"{i:02d}.mp4"
+            eff_skip = skip_s
+            if eff_skip:
+                # 已经按 source_range 提前剪好的段级 guide：source_start 只留台账，
+                # 文件本身没有这段前缀，再 -ss 会跳过整条片（Tela 也没有起点偏移）。
+                _src_frames = tela_probe_video(src)[1]
+                if _src_frames and float(eff_skip) >= float(_src_frames) / 24.0 - 0.02:
+                    eff_skip = 0.0
             cmd = [ff, "-y", "-v", "error"]
-            if skip_s:
-                cmd += ["-ss", f"{float(skip_s):g}"]
+            if eff_skip:
+                cmd += ["-ss", f"{float(eff_skip):g}"]
             cmd += ["-i", str(src), "-vf", vf, "-c:v", "libx264", "-crf", "16",
                     "-pix_fmt", "yuv420p"]
             if per_part_frames:
@@ -7165,7 +7172,7 @@ def main():
                                 [gp], one, fps=cfg_defaults.get("fps") or 24,
                                 width=guide_w,
                                 height=guide_h,
-                                frames=gframes, skip_s=sc.get("source_start") or 0,
+                                frames=gframes, skip_s=0,
                                 nth=sc.get("frame_step") or 1, max_seconds=CF_MAX_GUIDE_SECONDS)))
                         if vfield.startswith("ref_video"):
                             video_name = tela_vids[0]
@@ -7176,7 +7183,7 @@ def main():
                             guides, BASE / "guides" / f"{sid}_guide.mp4",
                             fps=cfg_defaults.get("fps") or 24,
                             width=guide_w, height=guide_h,
-                            frames=gframes, skip_s=sc.get("source_start") or 0,
+                            frames=gframes, skip_s=0,
                             nth=sc.get("frame_step") or 1, max_seconds=CF_MAX_GUIDE_SECONDS)
                         tela_vids = [str(prepared)]
                         if vfield.startswith("ref_video"):
