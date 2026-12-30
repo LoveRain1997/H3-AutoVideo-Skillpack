@@ -116,6 +116,14 @@ GATE_ACTIONS.setdefault(
     "E_GATE_DEPS_MISSING",
     ("INSTALL_GATE_DEPS", "按 Reason 里的命令装齐 gate 依赖后重跑"),
 )
+GATE_ACTIONS.setdefault(
+    "E_MUSIC_ALIGNMENT_FALLBACK",
+    ("REALIGN_OR_REVIEW_MUSIC", "当前成片是未校准回退预览；按 run/alignment 记录复核画面或重新对齐后再交付"),
+)
+GATE_ACTIONS.setdefault(
+    "E_MUSIC_DURATION",
+    ("REALIGN_MUSIC_TIMELINE", "核验已校准成片或母带的音画时间轴，修正后重新合成"),
+)
 
 NEXT_REPAIR = "REPAIR_AND_RERUN"
 NEXT_PROCEED = "PROCEED_TO_NEXT_STAGE"
@@ -481,11 +489,23 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
                     status = "BLOCKED"
             if route == "dance" and movie is not None:
                 import dance_singing
+                summary = (delivery.get("audio_alignment")
+                           if isinstance(delivery, dict) else None)
                 try:
-                    dance_singing.check_music_duration(cfg, movie)
+                    dance_singing.check_music_duration(cfg, movie, delivery=delivery)
+                except dance_singing.MusicAlignmentFallbackError as exc:
+                    issues = list(issues) + [
+                        _gate_issue_of("E_MUSIC_ALIGNMENT_FALLBACK", str(movie), str(exc))]
+                    status = "BLOCKED"
                 except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                     issues = list(issues) + [_gate_issue_of("E_MUSIC_DURATION", str(movie), str(exc))]
                     status = "BLOCKED"
+                else:
+                    if (dance_singing._alignment_is_verified(summary)
+                            and summary.get("visual_review_jobs")):
+                        advisories.append(
+                            "Job 音频校准已完成，但下列 Job 处于需画面复核的减速区间："
+                            + "、".join(str(x) for x in summary["visual_review_jobs"]))
         if stage in ("design", "prompts") and (root / "task/build-config.json").is_file():
             import gen_build_config as gen
             cfg = read_json(root / "task/build-config.json") or {}

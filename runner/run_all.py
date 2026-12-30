@@ -4529,29 +4529,41 @@ def _scene_design_binding(key):
         return None, f"{type(exc).__name__}: {exc}"
 
 
+def dance_music_sync_scenes(cfg, scenes):
+    """Dance scenes whose final music is the declared cuts-manifest master."""
+    features = cfg.get("features") or {}
+    mode = cfg.get("mode") or cfg.get("route")
+    return bool(
+        mode == "dance"
+        and features.get("music_sync") is True
+        and not features.get("dialogue_lipsync")
+        and scenes
+        and all(isinstance(sc, dict) and sc.get("audio_file") and not sc.get("lines")
+                for sc in scenes)
+    )
+
+
 def raw_clock_issue(path, budget):
     """Validate a real generation file without treating request frames as an exact contract.
 
-    H3 output length is an observed fact.  A budget is only a trim request:
-    the file must decode to frames and, when explicit trimming needs them,
-    contain at least the requested trim frames.  Exact frame/fps equality is
-    never required from the raw model output.
+    H3 output length is an observed fact.  Every reusable file must probe as
+    a decodable video stream; when an explicit delivery trim budget is active
+    it must also contain at least the requested trim frames.  Exact
+    frame/fps equality is never required from the raw model output.
     """
-    # Native Duration First has no frame contract to check here; actual media
-    # facts are probed and recorded after the file is accepted.  Only an
-    # explicit delivery trim needs a minimum source frame count.
-    if not budget:
-        return None
-    need = budget.get("trim_frames")
-    if not isinstance(need, int) or need <= 0:
-        return None
+    need = None
+    if isinstance(budget, dict):
+        raw_need = budget.get("trim_frames")
+        if (isinstance(raw_need, int) and not isinstance(raw_need, bool)
+                and raw_need > 0):
+            need = raw_need
     try:
         fps, frames, _ = tela_probe_video(path)
     except Exception as exc:
         return f"{path} 无法探测视频流：{exc}"
     if not fps or not frames or frames <= 0:
-        return f"{path} 无法读取有效视频流"
-    if frames < need:
+        return f"{path} 无法读取有效视频流（文件缺失、损坏或不可解码）"
+    if need is not None and frames < need:
         return (f"{path} 实测 {frames} 帧/{fps:g}fps，少于显式交付裁切所需 "
                 f"{need} 帧；请调整裁切策略或重新生成")
     return None
@@ -4560,7 +4572,10 @@ def raw_clock_issue(path, budget):
 def resume_conflicts(cfg, scenes, state):
     """Inspect existing segment files before a full resume can move or submit anything."""
     post = cfg.get("postprocess") or {}
-    budgets = (post.get("segments") or {}) if post.get("trim_to_target") else {}
+    # Legacy trim budgets must not be reactivated for Dance music sync; raw
+    # segments are judged by decodability and re-aligned by the current run.
+    budgets = ({} if dance_music_sync_scenes(cfg, scenes)
+               else ((post.get("segments") or {}) if post.get("trim_to_target") else {}))
     issues = []
     for sc in scenes:
         sid = sc["id"]
@@ -5349,11 +5364,66 @@ def media_facts(path) -> dict | None:
     }
 
 
+def build_alignment_summary(run_segments, *, job_alignment_mode, alignment_ok,
+                            job_alignment_expected, alignment_problems=None,
+                            alignment_skip_reason=""):
+    """Summarize Job alignment facts for run.json and final gate review."""
+    if not (job_alignment_expected or job_alignment_mode):
+        return None
+    rows = []
+    for seg in run_segments:
+        meta = seg.get("audio_alignment") if isinstance(seg.get("audio_alignment"), dict) else {}
+        status = str(meta.get("status") or ("not_run" if not meta else "unverified"))
+        rows.append({
+            "job_id": seg.get("id"),
+            "status": status,
+            "record": meta.get("record"),
+            "aligned_product": meta.get("aligned_product"),
+            "matched_events": meta.get("matched_events"),
+            "confidence": meta.get("confidence"),
+            "speed_min": meta.get("speed_min"),
+            "speed_max": meta.get("speed_max"),
+            "visual_review_required": bool(meta.get("visual_review_required")),
+            "reason": meta.get("reason"),
+        })
+    unverified = [row["job_id"] for row in rows if row["status"] != "aligned"]
+    verified = bool(job_alignment_mode and alignment_ok and rows and not unverified)
+    if not verified:
+        if alignment_problems:
+            fallback_reason = "；".join(alignment_problems[:3])
+        elif not job_alignment_mode:
+            fallback_reason = alignment_skip_reason or "Job 级音频校准未启用"
+        elif unverified:
+            fallback_reason = "；".join([
+                f"{row['job_id']}:{row['status']}"
+                + (f"({row['reason']})" if row.get("reason") else "")
+                for row in rows if row["status"] != "aligned"][:4])
+        else:
+            fallback_reason = "Job 级音频校准未全部通过"
+    else:
+        fallback_reason = None
+    for row in rows:
+        row["used_for_delivery"] = bool(verified and row["status"] == "aligned")
+    return {
+        "mode": "job_audio_alignment",
+        "status": "aligned" if verified else "fallback",
+        "aligned_jobs": [row["job_id"] for row in rows if row["status"] == "aligned"],
+        "unverified_jobs": unverified,
+        "visual_review_jobs": [row["job_id"] for row in rows if row["visual_review_required"]],
+        "fallback": None if verified else "raw_outputs",
+        "fallback_used": not verified,
+        "review_required": not verified,
+        "reason": fallback_reason,
+        "jobs": rows,
+    }
+
+
 def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict],
                        merged: str | None = None,
                        upscale: dict | None = None,
                        subtitles: dict | None = None,
-                       trim: dict | None = None) -> Path:
+                       trim: dict | None = None,
+                       audio_alignment: dict | None = None) -> Path:
     """写 Run 清单：这次跑的是什么配置、每段的指纹与产物。"""
     d = run_dir(run_id)
     d.mkdir(parents=True, exist_ok=True)
@@ -5371,6 +5441,7 @@ def write_run_manifest(run_id: str, engine: str, cfg: dict, segments: list[dict]
         "upscale": upscale,
         "subtitles": subtitles,
         "trim": trim,
+        "audio_alignment": audio_alignment,
         "parameter_snapshot": "parameter-snapshot.json"
         if (BASE / "parameter-snapshot.json").is_file() else None,
     }
@@ -6757,14 +6828,22 @@ def main():
     job_alignment_mode = False
     alignment_targets = {}
     alignment_ok = True
-    if (mode == "dance" and features.get("music_sync") is True
-            and not features.get("dialogue_lipsync")
-            and scenes and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)
-            and not any(sc.get("extend_from") or sc.get("addguide") for sc in scenes)):
+    alignment_problems = []
+    alignment_skip_reason = ""
+    music_sync_requested = dance_music_sync_scenes(cfg, scenes)
+    job_alignment_expected = bool(
+        music_sync_requested
+        and not any(sc.get("extend_from") or sc.get("addguide") for sc in scenes))
+    if job_alignment_expected:
         problems, spans, _alignment_source = music_master_static_problems(scenes)
+        alignment_problems = problems
         if problems:
-            log("Job 音频校准未启用：" + "；".join(problems[:3]))
-        elif len(spans) == len(scenes):
+            alignment_skip_reason = "；".join(problems[:3])
+            log("Job 音频校准未启用：" + alignment_skip_reason)
+        elif len(spans) != len(scenes):
+            alignment_skip_reason = "音乐切片与选中 Job 不一一对应"
+            log("Job 音频校准未启用：" + alignment_skip_reason)
+        else:
             align_fps = float((cfg.get("output") or {}).get("fps") or cfg_defaults.get("fps") or 24)
             elapsed = 0.0
             previous = 0
@@ -6775,6 +6854,8 @@ def main():
                 previous = boundary
                 alignment_targets[sc["id"]] = {"frames": frames, "span": [start, end]}
             job_alignment_mode = bool(alignment_targets and align_fps > 0)
+            if not job_alignment_mode:
+                alignment_skip_reason = "目标帧数或输出帧率非法"
             if job_alignment_mode:
                 try:
                     import job_audio_alignment as _jaa
@@ -7307,7 +7388,7 @@ def main():
                         retry_failed=args.retry_failed, protect_existing=protect_existing, force=args.force_rerun,
                         frame_budget=((cfg.get("postprocess") or {}).get("segments") or {}).get(sid)
                         if ((cfg.get("postprocess") or {}).get("trim_to_target")
-                            and not job_alignment_mode and not bridge) else None,
+                            and not music_sync_requested and not bridge) else None,
                         run_id=run_id, deps=deps or None)
             except RuntimeError:
                 feedback("oom" if history_key and getattr(client, "render_oom", False) else "error")
@@ -7335,22 +7416,31 @@ def main():
                         record_path=record_path, job_id=sid,
                     )
                     status = (rec.get("alignment") or {}).get("status")
+                    al = rec.get("alignment") or {}
+                    rt = rec.get("retiming") or {}
+                    reason = al.get("error") or "；".join(rt.get("reasons") or [])
                     alignment_meta = {
                         "status": status,
+                        "matched_events": al.get("matched_events"),
+                        "confidence": al.get("confidence"),
+                        "speed_min": rt.get("speed_min"),
+                        "speed_max": rt.get("speed_max"),
+                        "visual_review_required": bool(rt.get("visual_review_required")),
+                        "reason": reason or None,
                         "record": _rel_to_base(record_path).as_posix() if record_path.is_file() else None,
                         "aligned_product": _rel_to_base(aligned_path).as_posix()
                         if status == "aligned" and aligned_path.is_file() else None,
+                        "used_for_delivery": bool(job_alignment_mode and alignment_ok
+                                                  and status == "aligned" and aligned_path.is_file()),
                     }
                     if status == "aligned" and aligned_path.is_file():
                         delivery_p = aligned_path
-                        rt = rec.get("retiming") or {}
                         log(f"{sid} Job 音频校准完成：{rt.get('speed_min')}–{rt.get('speed_max')}×，"
                             f"{rt.get('output_frames')} 帧/{rt.get('fps')}fps"
                             + ("，需画面复核" if rt.get("visual_review_required") else ""))
                     else:
                         alignment_ok = False
-                        reason = (rec.get("alignment") or {}).get("error") or \
-                                 "；".join((rec.get("retiming") or {}).get("reasons") or [])
+                        alignment_meta["used_for_delivery"] = False
                         log(f"{sid} Job 音频校准未执行，保留原片：{status}"
                             + (f"（{reason}）" if reason else ""))
                 else:
@@ -7396,12 +7486,12 @@ def main():
         if len(delivery_outputs) != len(scenes) or not all(Path(p).is_file() for p in delivery_outputs):
             fail("合并前核对失败：校准后的交付分段不完整")
         has_extend = engine == "tela" and any(sc.get("extend_from") for sc in scenes)
-        trim_plan = None if (has_extend or job_alignment_mode) else delivery_trim_plan(cfg, scenes)
+        # Dance music sync owns delivery via Job alignment / music master;
+        # never reactivate a legacy trim budget from an older project config.
+        trim_plan = None if (has_extend or job_alignment_mode or music_sync_requested) else delivery_trim_plan(cfg, scenes)
         trim_tmp = None
         merge_outputs = delivery_outputs if (job_alignment_mode and alignment_ok) else outputs
-        music_master = (mode == "dance" and features.get("music_sync")
-                        and not features.get("dialogue_lipsync")
-                        and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes))
+        music_master = music_sync_requested
         master_replaces_audio = music_master and (BASE / "task" / "cuts_manifest.json").is_file()
         try:
             if trim_plan:
@@ -7484,8 +7574,17 @@ def main():
             seg["delivery_facts"] = seg.get("generation_facts")
             if isinstance(seg.get("audio_alignment"), dict):
                 seg["audio_alignment"]["fallback"] = "raw_outputs"
+                seg["audio_alignment"]["used_for_delivery"] = False
+    alignment_summary = build_alignment_summary(
+        run_segments,
+        job_alignment_mode=job_alignment_mode,
+        alignment_ok=alignment_ok,
+        job_alignment_expected=job_alignment_expected,
+        alignment_problems=alignment_problems,
+        alignment_skip_reason=alignment_skip_reason)
     write_run_manifest(run_id, engine, cfg, run_segments, merged_rel,
-                       upscale=upscale_meta, subtitles=subtitle_meta, trim=trim_meta)
+                       upscale=upscale_meta, subtitles=subtitle_meta, trim=trim_meta,
+                       audio_alignment=alignment_summary)
     if run_segments:
         import engine_request_evidence as ere
         proof = ere.verify_run_evidence(BASE, run_id)
@@ -7503,7 +7602,9 @@ def main():
             last["delivery"]["episodes"] = export_episodes(
                 final_path, groups, cfg,
                 segment_outputs=None if trim_plan else effective_export_outputs)
-        last["delivery"].update(run_id=run_id, status="merged", file=merged_rel, sha256=sha256_file(final_path))
+        last["delivery"].update(
+            run_id=run_id, status="merged", file=merged_rel, sha256=sha256_file(final_path),
+            audio_alignment=alignment_summary)
         _atomic_write_text(receipt, json.dumps(last, ensure_ascii=False, indent=2))
     _task_update(state="completed", phase="done")
     log(f"Run 清单：{RUNS_DIRNAME}/{run_id}/run.json")

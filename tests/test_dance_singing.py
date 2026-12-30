@@ -36,6 +36,40 @@ class SingingTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         ds.check_music_duration(cfg, "movie.mp4")
 
+    def test_alignment_fallback_is_preview_not_final_master(self):
+        from unittest.mock import patch
+        cfg = {"scenes": [{"audio_file": "track.wav", "seconds": 5.0}],
+               "output": {"fps": 24}}
+        fallback = {"audio_alignment": {
+            "status": "fallback", "unverified_jobs": ["SEG08-J01"],
+            "fallback_used": True, "review_required": True,
+            "reason": "SEG08-J01:error(alignment failed)"}}
+        with patch("subprocess.run") as probe:
+            with self.assertRaises(ds.MusicAlignmentFallbackError) as ctx:
+                ds.check_music_duration(cfg, "movie.mp4", delivery=fallback)
+            self.assertIn("SEG08-J01", str(ctx.exception))
+            self.assertIn("未校准预览", str(ctx.exception))
+            probe.assert_not_called()
+            # Even a structurally optimistic summary must not hide failed jobs.
+            inconsistent = {"audio_alignment": {
+                "status": "aligned", "unverified_jobs": ["SEG08-J01"],
+                "fallback_used": False}}
+            with self.assertRaises(ds.MusicAlignmentFallbackError):
+                ds.check_music_duration(cfg, "movie.mp4", delivery=inconsistent)
+        aligned = {"audio_alignment": {
+            "status": "aligned", "unverified_jobs": [], "fallback_used": False}}
+        with patch("subprocess.run") as probe:
+            probe.return_value.stdout = json.dumps({"streams": [
+                {"codec_type": "video", "duration": 5.0},
+                {"codec_type": "audio", "duration": 5.0}]})
+            ds.check_music_duration(cfg, "movie.mp4", delivery=aligned)
+            # A verified master still gets the strict timeline check.
+            probe.return_value.stdout = json.dumps({"streams": [
+                {"codec_type": "video", "duration": 5.0},
+                {"codec_type": "audio", "duration": 6.0}]})
+            with self.assertRaises(ValueError):
+                ds.check_music_duration(cfg, "movie.mp4", delivery=aligned)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

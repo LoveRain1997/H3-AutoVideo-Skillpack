@@ -270,7 +270,10 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
                 if abs(durations[f] - float(jobs[idx - 1].get("duration_seconds") or 0)) > 0.05:
                     bad.append(f"{f.stem}:{durations[f]}!={jobs[idx-1].get('duration_seconds')}")
         if bad:
-            r.fail("duration", "; ".join(bad[:6]), "E_DURATION_MISMATCH")
+            # Prompt-header Duration is an authored design annotation, not an
+            # exact generation contract (Native Duration First). Report drift
+            # for the director, never block the prompt on 0.05 s rounding.
+            r.note("duration", "; ".join(bad[:6]), "N_DURATION_MISMATCH")
         else:
             r.ok("duration", "matches plan")
 

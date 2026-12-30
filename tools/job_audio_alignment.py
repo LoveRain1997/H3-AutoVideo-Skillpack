@@ -235,12 +235,33 @@ def _local_peaks(series, max_count=64):
     return peaks
 
 
+def _finite_number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _finite_series(series):
+    return all(_finite_number(value) is not None for value in series)
+
+
 def dtw_align_onsets(ref, src, fs=1.0 / DEFAULT_HOP_SECONDS,
                      max_band_ratio=0.22) -> dict:
     """Constrained DTW over onset envelopes; returns monotone path and confidence."""
     n, m = len(ref), len(src)
+    fs = _finite_number(fs)
+    max_band_ratio = _finite_number(max_band_ratio)
+    if fs is None or fs <= 0 or max_band_ratio is None or max_band_ratio <= 0:
+        raise ValueError("invalid DTW parameters")
     if n < 4 or m < 4:
-        return {"path": [], "confidence": 0.0, "matched_events": 0}
+        return {"path": [], "confidence": 0.0, "matched_events": 0,
+                "reference_peaks": 0, "source_peaks": 0}
+    if not _finite_series(ref) or not _finite_series(src):
+        raise ValueError("onset envelope contains non-finite values")
+    ref = [float(x) for x in ref]
+    src = [float(x) for x in src]
     # Band around the straight line keeps DTW bounded and prevents global jumps.
     margin = max(8, int(max(n, m) * max_band_ratio))
     inf = float("inf")
@@ -314,6 +335,8 @@ def dtw_align_onsets(ref, src, fs=1.0 / DEFAULT_HOP_SECONDS,
 
 def _resample_path(path, n, m):
     """Build a monotone source-frame function j(i) from a DTW path."""
+    if n <= 0 or m <= 0:
+        return []
     if not path:
         return [i * (m - 1) / max(1, n - 1) for i in range(n)]
     j_at = [None] * n
@@ -359,41 +382,86 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
     The mapping is only accepted when confidence is adequate and every knot
     interval stays inside the speed safety range.
     """
-    confidence = float(alignment.get("confidence") or 0.0)
+    target_duration = _finite_number(target_duration)
+    source_video_duration = _finite_number(source_video_duration)
+    source_audio_duration = _finite_number(source_audio_duration)
+    reference_audio_duration = _finite_number(reference_audio_duration)
+    alignment = alignment if isinstance(alignment, dict) else {}
+    confidence = _finite_number(alignment.get("confidence") or 0.0)
+    min_speed = _finite_number(min_speed)
+    max_speed = _finite_number(max_speed)
+    knot_seconds = _finite_number(knot_seconds)
+    min_confidence = _finite_number(min_confidence)
+    min_deviation_seconds = _finite_number(min_deviation_seconds)
     out = {
         "status": "unverified",
-        "confidence": confidence,
-        "matched_events": int(alignment.get("matched_events") or 0),
-        "reference_peaks": int(alignment.get("reference_peaks") or 0),
-        "source_peaks": int(alignment.get("source_peaks") or 0),
-        "source_duration": round(source_video_duration, 6),
-        "source_audio_duration": round(source_audio_duration, 6),
-        "reference_audio_duration": round(reference_audio_duration, 6),
-        "target_duration": round(target_duration, 6),
+        "confidence": round(confidence, 4) if confidence is not None else None,
+        "matched_events": int((alignment or {}).get("matched_events") or 0),
+        "reference_peaks": int((alignment or {}).get("reference_peaks") or 0),
+        "source_peaks": int((alignment or {}).get("source_peaks") or 0),
+        "source_duration": round(source_video_duration, 6) if source_video_duration is not None else None,
+        "source_audio_duration": round(source_audio_duration, 6) if source_audio_duration is not None else None,
+        "reference_audio_duration": round(reference_audio_duration, 6) if reference_audio_duration is not None else None,
+        "target_duration": round(target_duration, 6) if target_duration is not None else None,
         "min_speed": min_speed,
         "max_speed": max_speed,
         "knots": [],
         "segments": [],
+        "visual_review_required": False,
         "reasons": [],
     }
-    if target_duration <= 0 or source_video_duration <= 0 or source_audio_duration <= 0:
+    if any(v is None or v <= 0 for v in (
+            target_duration, source_video_duration, source_audio_duration,
+            reference_audio_duration)):
         out["reasons"].append("invalid_media_duration")
+        return out
+    if any(v is None for v in (min_speed, max_speed, knot_seconds,
+                               min_confidence, min_deviation_seconds)):
+        out["reasons"].append("invalid_parameters")
+        return out
+    if (min_speed <= 0 or max_speed <= 0 or min_speed > max_speed
+            or not (0 <= min_confidence <= 1) or knot_seconds <= 0
+            or min_deviation_seconds < 0):
+        out["reasons"].append("invalid_parameters")
+        return out
+    if confidence is None or not (0.0 <= confidence <= 1.0):
+        out["reasons"].append("invalid_confidence")
         return out
     if confidence < min_confidence:
         out["reasons"].append(f"low_confidence:{confidence:.3f}<{min_confidence:.3f}")
         return out
-    n_ref = len(alignment.get("reference_envelope") or [])
-    n_src = len(alignment.get("source_envelope") or [])
-    path = alignment.get("path") or []
-    if not path or n_ref < 4 or n_src < 4:
+    n_ref = len((alignment or {}).get("reference_envelope") or [])
+    n_src = len((alignment or {}).get("source_envelope") or [])
+    raw_path = (alignment or {}).get("path") or []
+    if not raw_path or n_ref < 4 or n_src < 4:
         out["reasons"].append("empty_alignment_path")
+        return out
+    path = []
+    last_i = last_j = -1
+    for pair in raw_path:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            out["reasons"].append("invalid_alignment_path")
+            return out
+        try:
+            i, j = int(pair[0]), int(pair[1])
+        except (TypeError, ValueError):
+            out["reasons"].append("invalid_alignment_path")
+            return out
+        if (i < 0 or i >= n_ref or j < 0 or j >= n_src
+                or i < last_i or j < last_j
+                or (i == last_i and j == last_j)):
+            out["reasons"].append("invalid_alignment_path")
+            return out
+        path.append((i, j))
+        last_i, last_j = i, j
+    if path[0] != (0, 0) or path[-1] != (n_ref - 1, n_src - 1):
+        out["reasons"].append("invalid_alignment_path")
         return out
 
     # j(i) maps reference-audio frames to H3-audio frames; scale audio time to
     # video time because H3 may append grid-headroom frames after its audio.
     j_of_i = _resample_path(path, n_ref, n_src)
     src_audio_to_video = source_video_duration / source_audio_duration
-    ref_to_target = target_duration / max(reference_audio_duration, 1e-9)
     step_frames = max(1, int(round(knot_seconds * 50)))
     sample_indices = list(range(0, n_ref, step_frames))
     if sample_indices[-1] != n_ref - 1:
@@ -447,6 +515,7 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
                       "source": round(source_video_duration, 6)})
     segments = []
     reasons = []
+    raw_speeds = []
     for a, b in zip(knots, knots[1:]):
         dt = b["target"] - a["target"]
         ds = b["source"] - a["source"]
@@ -454,6 +523,7 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
             reasons.append("non_monotone_mapping")
             continue
         speed = ds / dt
+        raw_speeds.append(speed)
         segments.append({
             "source_interval": [a["source"], b["source"]],
             "target_interval": [a["target"], b["target"]],
@@ -463,15 +533,18 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
             reasons.append(f"speed_out_of_range:{speed:.3f}")
     out["knots"] = knots
     out["segments"] = segments
-    if segments:
-        speeds = [segment["speed"] for segment in segments]
-        out["speed_min"] = min(speeds)
-        out["speed_max"] = max(speeds)
+    if raw_speeds:
+        out["speed_min"] = round(min(raw_speeds), 5)
+        out["speed_max"] = round(max(raw_speeds), 5)
         # 0.75–0.85x is allowed only as a reviewed slowdown; it still renders
         # at normal playback speed otherwise, but the record asks for a look.
-        out["visual_review_required"] = min(speeds) < DEFAULT_REVIEW_MIN_SPEED
+        out["visual_review_required"] = min(raw_speeds) < DEFAULT_REVIEW_MIN_SPEED
     if reasons:
         out["reasons"] = sorted(set(reasons))
+        out["status"] = "needs_review"
+        return out
+    if not raw_speeds:
+        out["reasons"] = ["non_monotone_mapping"]
         out["status"] = "needs_review"
         return out
     out["status"] = "aligned"
@@ -480,19 +553,31 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
 
 def _retime_filter(mapping: dict, fps: float):
     """Build an ffmpeg setpts expression using the inverse of target->source map."""
+    fps = _finite_number(fps)
+    if fps is None or fps <= 0:
+        raise ValueError("fps must be positive")
     knots = mapping.get("knots") or []
     if len(knots) < 2:
         raise ValueError("mapping has fewer than two knots")
     # Inverse knots: output target time as a function of source input time.
-    inv = [(k["source"], k["target"]) for k in knots]
-    inv.sort(key=lambda x: x[0])
+    inv = []
+    for knot in knots:
+        if not isinstance(knot, dict):
+            raise ValueError("invalid mapping knot")
+        source = _finite_number(knot.get("source"))
+        target = _finite_number(knot.get("target"))
+        if source is None or target is None or source < 0 or target < 0:
+            raise ValueError("mapping knot must be finite and non-negative")
+        if inv and (source <= inv[-1][0] or target <= inv[-1][1]):
+            raise ValueError("mapping knots must be strictly increasing")
+        inv.append((source, target))
+    if inv[0] != (0.0, 0.0):
+        raise ValueError("mapping must start at source=target=0")
     expr = "%0.9f" % inv[-1][1]
     # Nested if from the last interval backwards; smooth linear per knot interval.
     for idx in range(len(inv) - 2, -1, -1):
         s0, t0 = inv[idx]
         s1, t1 = inv[idx + 1]
-        if s1 <= s0 + 1e-9:
-            continue
         a = (t1 - t0) / (s1 - s0)
         piece = f"({t0:.9f}+(T-{s0:.9f})*{a:.9f})"
         expr = f"if(lt(T,{s1:.9f}),{piece},{expr})"
@@ -573,11 +658,29 @@ def align_and_retime_job(video_path, reference_audio_path, output_video_path, *,
             raise RuntimeError("source video missing")
         if not reference_audio_path.is_file():
             raise RuntimeError("reference audio missing")
+        if target_frames is not None:
+            target_num = _finite_number(target_frames)
+            if (isinstance(target_frames, bool) or target_num is None
+                    or target_num <= 0 or target_num != int(target_num)):
+                raise RuntimeError("target_frames must be a positive integer")
+            target_frames = int(target_num)
+        if fps is not None:
+            fps_num = _finite_number(fps)
+            if fps_num is None or fps_num <= 0:
+                raise RuntimeError("fps must be positive")
+            fps = fps_num
+        if reference_audio_duration is not None:
+            ref_duration_num = _finite_number(reference_audio_duration)
+            if ref_duration_num is None or ref_duration_num <= 0:
+                raise RuntimeError("reference audio duration must be positive")
+            reference_audio_duration = ref_duration_num
         src_probe = probe_video(video_path)
         src_duration = float(src_probe.get("duration") or 0.0)
         src_fps = float(fps or src_probe.get("fps") or 24.0)
-        if src_duration <= 0:
+        if not math.isfinite(src_duration) or src_duration <= 0:
             raise RuntimeError("cannot probe source video duration")
+        if not math.isfinite(src_fps) or src_fps <= 0:
+            raise RuntimeError("cannot probe source video fps")
         src_audio = read_pcm_mono(video_path)
         if not src_audio:
             raise RuntimeError("source video has no decodable native audio")
@@ -586,6 +689,9 @@ def align_and_retime_job(video_path, reference_audio_path, output_video_path, *,
         if not ref_audio:
             raise RuntimeError("reference audio is empty")
         ref_dur = reference_audio_duration or (len(ref_audio) / DEFAULT_SAMPLE_RATE)
+        if (not math.isfinite(src_audio_dur) or src_audio_dur <= 0
+                or not math.isfinite(ref_dur) or ref_dur <= 0):
+            raise RuntimeError("cannot determine audio durations")
         if target_frames is None:
             target_frames = max(1, int(round(ref_dur * src_fps)))
         target_dur = float(target_frames) / src_fps

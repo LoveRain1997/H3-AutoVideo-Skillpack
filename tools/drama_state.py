@@ -206,9 +206,9 @@ def state_errors(scene):
             if row["state_id"] in ids or at > duration + EPS or (previous is None and not same_time(at, 0)) or (previous and at <= previous["at"] + EPS):
                 fail(where, "E_SCENE_STATE_TIME: duplicate id or non-increasing/out-of-scene state time")
             ids.add(row["state_id"])
-            for character in row["characters"]:
-                if character.get("eye_state") == "closed" and str(character.get("gaze") or "").strip():
-                    fail(where, f"E_SCENE_EYE_GAZE: {character['character_id']} has closed eyes and a visual gaze target")
+            # Closed eyes and gaze wording may coexist (blink/closed-eye beat
+            # with a remembered or forthcoming target); it is a directing
+            # choice, not a schema conflict. Do not hard-block it here.
             for field, key in (("characters", "character_id"), ("props", "asset_id")):
                 if len(_indexed(row[field], key)) != len(row[field]):
                     fail(where, f"E_SCENE_STATE_DUPLICATE: {field}")

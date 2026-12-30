@@ -184,5 +184,25 @@ class DecisionDiagnosticsTests(unittest.TestCase):
                     self.assertIn(code, " | ".join(blocked["issues"]))
                     self.assertEqual((root / cd.DECISIONS).read_bytes(), accepted)
 
+class ContinuityLimitSourceTests(unittest.TestCase):
+    def test_single_take_threshold_comes_from_engine_limits(self):
+        import director_capability_match as dcm
+        import engine_limits as el
+        tela_limit = float(el.limits_for("tela").single_pass_seconds)
+        self.assertGreater(tela_limit, 15)
+        snapshot = {"project": {"engine": "tela"},
+                    "workflows": [{"label": "a"}, {"label": "b"}]}
+        within = dcm.match({"single_unbroken_take": True,
+                            "duration_seconds": 20}, snapshot)
+        self.assertFalse(within["required"]["generated_continuation"])
+        beyond = dcm.match({"single_unbroken_take": True,
+                            "duration_seconds": tela_limit + 0.1}, snapshot)
+        self.assertTrue(beyond["required"]["generated_continuation"])
+        comfy = dcm.match({"single_unbroken_take": True, "duration_seconds": 16},
+                          {"project": {"engine": "comfyui"},
+                           "workflows": [{"label": "a"}, {"label": "b"}]})
+        self.assertTrue(comfy["required"]["generated_continuation"])
+
+
 if __name__ == "__main__":
     unittest.main()

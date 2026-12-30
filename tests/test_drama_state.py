@@ -16,6 +16,12 @@ class TestDramaState(unittest.TestCase):
         self.plan = json.loads((ROOT / "examples/drama/drama-plan.example.json").read_text(encoding="utf-8"))
         self.scene = self.plan["scenes"][0]
 
+    def test_closed_eyes_with_gaze_target_is_not_schema_conflict(self):
+        character = self.scene["blocking"]["state_timeline"][0]["characters"][0]
+        character.update(eye_state="closed", gaze="toward the door")
+        messages = " ".join(e["message"] for e in ds.state_errors(self.scene))
+        self.assertNotIn("E_SCENE_EYE_GAZE", messages)
+
     def test_sparse_director_draft_materializes_before_validation(self):
         import tempfile
         from artifact_compiler import apply_design

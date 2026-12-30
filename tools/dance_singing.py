@@ -153,12 +153,42 @@ def music_window(job, cuts, sections):
     return result
 
 
-def check_music_duration(cfg, product):
-    """Catch direct concat of padded H3 outputs, including after interpolation."""
+class MusicAlignmentFallbackError(ValueError):
+    """Final delivery is an uncalibrated fallback preview, not an aligned master."""
+
+
+def _alignment_is_verified(summary):
+    return (isinstance(summary, dict)
+            and summary.get("status") == "aligned"
+            and not summary.get("unverified_jobs")
+            and not summary.get("fallback_used"))
+
+
+def _alignment_fallback_message(summary):
+    jobs = [str(j) for j in (summary.get("unverified_jobs") or []) if j]
+    reason = str(summary.get("reason") or "").strip()
+    detail = "未校准 Job：" + "、".join(jobs) if jobs else "Job 级音频校准未全部通过"
+    if reason:
+        detail += "；" + reason
+    return (detail + "。当前成片使用原始分段与原生音轨回退，仅可作为未校准预览，"
+            "不能作为已同步成片通过最终验收；请按 runs/<run_id>/alignment 记录复核画面，"
+            "或重新生成/对齐后再交付。")
+
+
+def check_music_duration(cfg, product, delivery=None):
+    """Check final timing; calibrated masters use the strict plan check.
+
+    A recorded alignment fallback is a preview, not a master: it must be
+    rejected as unverified instead of being rejected by the old planned
+    duration tolerance (or mistaken for a synchronized delivery).
+    """
     import subprocess
 
     features = cfg.get("features") or {}
     scenes = cfg.get("scenes") or []
+    summary = delivery.get("audio_alignment") if isinstance(delivery, dict) else None
+    if isinstance(summary, dict) and not _alignment_is_verified(summary):
+        raise MusicAlignmentFallbackError(_alignment_fallback_message(summary))
     if (not features.get("music_sync", True) or features.get("dialogue_lipsync")
             or not scenes or not all(s.get("audio_file") and not s.get("lines") for s in scenes)):
         return

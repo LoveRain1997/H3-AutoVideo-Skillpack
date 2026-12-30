@@ -12,6 +12,8 @@ import argparse
 import json
 from pathlib import Path
 
+import engine_limits as el
+
 SCHEMA = "director-capability-match/v1"
 
 
@@ -61,8 +63,10 @@ def match(requirements: dict, snapshot: dict) -> dict:
     scope, scope_basis = _resolve_scope(req, snapshot)
     single = bool(req.get("single_unbroken_take"))
     duration = float(req.get("duration_seconds") or 0)
-    needs_continuation = bool(req.get("generated_continuation")) or (
-        single and duration > 15)
+    limits = el.limits_for(engine)
+    single_limit = float(limits.single_pass_seconds)
+    exceeds_single_window = bool(single and duration > single_limit + 1e-6)
+    needs_continuation = bool(req.get("generated_continuation")) or exceeds_single_window
     needs_source_video = bool(req.get("source_video_reference"))
     needs_postprocess = bool(req.get("postprocess_nodes"))
 
@@ -123,7 +127,7 @@ def match(requirements: dict, snapshot: dict) -> dict:
                        .get(scope_basis, "无法确定目标工作流 scope"))
 
     if needs_continuation:
-        if single and duration > 15 and engine == "tela":
+        if exceeds_single_window and engine == "tela" and limits.windowed:
             state = check("window_latent_carry", "Tela 窗口化长镜头")
         else:
             state = check("addguide", "同一不中断镜头")

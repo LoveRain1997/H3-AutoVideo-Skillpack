@@ -102,6 +102,60 @@ class AlignmentMappingTests(unittest.TestCase):
         self.assertIn("if(lt(T,", expr)
         self.assertIn("fps=24", expr)
 
+    def test_abnormal_mapping_inputs_are_rejected_not_silently_rendered(self):
+        n = 10
+        good = {"confidence": 0.95, "matched_events": 2,
+                "reference_envelope": [0.0] * n, "source_envelope": [0.0] * n,
+                "path": [(i, i) for i in range(n)]}
+        base = dict(target_duration=1.0, source_video_duration=1.0,
+                    source_audio_duration=1.0, reference_audio_duration=1.0)
+        for bad in (float("nan"), float("inf"), 0.0, -1.0):
+            result = jaa.build_time_mapping(good, **{**base, "target_duration": bad})
+            self.assertEqual(result["status"], "unverified")
+            self.assertIn("invalid_media_duration", result["reasons"])
+        nan_conf = {**good, "confidence": float("nan")}
+        result = jaa.build_time_mapping(nan_conf, **base)
+        self.assertEqual(result["status"], "unverified")
+        self.assertIn("invalid_confidence", result["reasons"])
+        bad_path = {**good, "path": [(0, 0), (2, 2), (1, 5), (9, 9)]}
+        result = jaa.build_time_mapping(bad_path, **base)
+        self.assertEqual(result["status"], "unverified")
+        self.assertIn("invalid_alignment_path", result["reasons"])
+        bad_end = {**good, "path": [(0, 0), (9, 8)]}
+        result = jaa.build_time_mapping(bad_end, **base)
+        self.assertIn("invalid_alignment_path", result["reasons"])
+        bad_param = jaa.build_time_mapping(
+            good, **{**base, "min_speed": 1.2, "max_speed": 1.1})
+        self.assertEqual(bad_param["status"], "unverified")
+        self.assertIn("invalid_parameters", bad_param["reasons"])
+
+    def test_dtw_bad_parameters_and_short_envelopes_are_safe(self):
+        short = jaa.dtw_align_onsets([0.0] * 3, [0.0] * 3)
+        self.assertEqual(short["confidence"], 0.0)
+        self.assertEqual(short["path"], [])
+        with self.assertRaises(ValueError):
+            jaa.dtw_align_onsets([0.0] * 10, [0.0] * 10, fs=0)
+        with self.assertRaises(ValueError):
+            jaa.dtw_align_onsets([0.0] * 10, [0.0] * 10, max_band_ratio=-1)
+        with self.assertRaises(ValueError):
+            jaa.dtw_align_onsets([0.0, float("nan")] + [0.0] * 8, [0.0] * 10)
+
+    def test_retime_filter_rejects_non_monotone_or_non_origin_knots(self):
+        bad_maps = [
+            [{"target": 0.0, "source": 0.0}, {"target": 2.0, "source": 1.0},
+             {"target": 1.0, "source": 2.0}],
+            [{"target": 0.0, "source": 0.1}, {"target": 1.0, "source": 1.0}],
+            [{"target": 0.0, "source": 0.0}, {"target": 1.0, "source": 1.0},
+             {"target": 2.0, "source": 1.0}],
+        ]
+        for knots in bad_maps:
+            with self.assertRaises(ValueError):
+                jaa._retime_filter({"knots": knots}, 24)
+        with self.assertRaises(ValueError):
+            jaa._retime_filter({"knots": [
+                {"target": 0.0, "source": 0.0},
+                {"target": 1.0, "source": 1.0}]}, 0)
+
 
 def _write_beated_wav(path, seconds=1.0, sr=16000):
     frames = []

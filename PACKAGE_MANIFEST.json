@@ -1332,8 +1332,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 398735,
-      "sha256": "b8ea0d036e3ffc6d11fb58c15ad68d68d29d75e36cefdad80559dbef09f1adb1"
+      "bytes": 403506,
+      "sha256": "f49082b89b9428ad70e628b3c873825682a46e5e7a40101256499726da19fd42"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -2307,8 +2307,8 @@
     },
     {
       "path": "tests/test_capability_decision_contract.py",
-      "bytes": 10076,
-      "sha256": "04999ff5d9a344ae00e9e1f6a691fc3abe95ed3457951bfa9a3d19060a4c8b7c"
+      "bytes": 11196,
+      "sha256": "50fb317d0376a544a160d7401fdc7a384eb7db831137ae1ce3f637e7066952c8"
     },
     {
       "path": "tests/test_combat_vfx_directing.py",
@@ -2347,8 +2347,8 @@
     },
     {
       "path": "tests/test_dance_singing.py",
-      "bytes": 9855,
-      "sha256": "c1b566ff430a58a996a63a6e4591904b18305f1f2cd8ce3d83cfc4fa55b7e1e7"
+      "bytes": 11853,
+      "sha256": "582222e55648b9964499fd4014d1afa66b28cee9286e9aba51db332e9c14599a"
     },
     {
       "path": "tests/test_delivery_trim.py",
@@ -2397,8 +2397,8 @@
     },
     {
       "path": "tests/test_drama_state.py",
-      "bytes": 17157,
-      "sha256": "8d53dc0abf7ae6a80f33a5b12b0547e4dc89212f770656d23625132c8e196395"
+      "bytes": 17514,
+      "sha256": "34944f50ea1e18641be51a1e9c740bbe6cd4aba36f2eeb7158fd13cf4a5b653c"
     },
     {
       "path": "tests/test_edit_plan.py",
@@ -2442,8 +2442,8 @@
     },
     {
       "path": "tests/test_job_audio_alignment.py",
-      "bytes": 7870,
-      "sha256": "ba7737a50ae1d0c0f19b56168427c77fd8588868caa9044467acf51038d2007a"
+      "bytes": 10802,
+      "sha256": "f97cf28a310e671bb8381f12c2ad509f0fb1bd981c9350bd71f3d0d285c115d5"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2482,8 +2482,8 @@
     },
     {
       "path": "tests/test_mv_failure_injection.py",
-      "bytes": 12891,
-      "sha256": "7664ec3bf44cc39ede1c0b83443eb14e31274c42a41bea7df8bcd6996bbf833e"
+      "bytes": 16551,
+      "sha256": "783fa39d164f3cb85b6cb7ac0584db9863a8e98f025615e3941a5f0cf272268e"
     },
     {
       "path": "tests/test_mv_paths.py",
@@ -2797,8 +2797,8 @@
     },
     {
       "path": "tools/dance_singing.py",
-      "bytes": 33619,
-      "sha256": "5339438b975230825c73f9c2637b0d6dbf001858cdd83743da7994fe244de913"
+      "bytes": 35046,
+      "sha256": "636b94fdb6cae82c9b512a250f0456b6ef6b22f636d3339a4f3b588cfe359697"
     },
     {
       "path": "tools/describe_generation.py",
@@ -2822,8 +2822,8 @@
     },
     {
       "path": "tools/director_capability_match.py",
-      "bytes": 9122,
-      "sha256": "f26b1c4c7fa36f7263463094874cd5739de0538474018fc21029deceb2f1ec78"
+      "bytes": 9317,
+      "sha256": "d7699d19676b0758d9d0c3ed4825bdb8f7f4d032634b771d0a30006451cadda9"
     },
     {
       "path": "tools/director_intent.py",
@@ -2857,8 +2857,8 @@
     },
     {
       "path": "tools/drama_state.py",
-      "bytes": 31956,
-      "sha256": "1a8ba300abc4405d63580691b0d91011b8dab043779b6daf036b01761aad13ba"
+      "bytes": 31905,
+      "sha256": "2243d7c3b2f7e96568c7d61f9b54bf3e073ce34c30ac99b50fc995a0925bfe4d"
     },
     {
       "path": "tools/drama_timeline.py",
@@ -2957,8 +2957,8 @@
     },
     {
       "path": "tools/final_format.py",
-      "bytes": 43510,
-      "sha256": "87fe1832c5476566bd9086a506d824e5fb7d26ada8ba98974a2b79a048dba3c7"
+      "bytes": 43741,
+      "sha256": "5bd6aeac714fb522c629bc56b528d7f7d6b9d76dcb2e4d4853ae7125a8cfeb9b"
     },
     {
       "path": "tools/galgame_visual_plan.py",
@@ -2967,8 +2967,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 48909,
-      "sha256": "70122fa01c89cfb06d2f746ffc73e354a60119f52a35a35da349d81f3fc7b013"
+      "bytes": 50068,
+      "sha256": "93071c6a096b648b105bd978117cb5be23768fe099b513594c6f33d29f74b414"
     },
     {
       "path": "tools/gate_status.py",
@@ -2987,8 +2987,8 @@
     },
     {
       "path": "tools/generation_strategy.py",
-      "bytes": 59980,
-      "sha256": "c56d4326438070624a4288c89b552e88e871f5145bc91e448401a823170810b6"
+      "bytes": 60588,
+      "sha256": "8f17f775cd49f256e241853074b3ace13089e65bdcdcc0a73915eaed038d49c5"
     },
     {
       "path": "tools/generation_units.py",
@@ -3052,8 +3052,8 @@
     },
     {
       "path": "tools/job_audio_alignment.py",
-      "bytes": 26384,
-      "sha256": "b4606e233ed2070781c1809ed734d23713386a40ee9bead83a7da44ee7980c06"
+      "bytes": 31513,
+      "sha256": "09b97fe8100e0211338ae485250cb48556ac06c8b1b59ec69229d5a146728827"
     },
     {
       "path": "tools/knowledge_architecture.py",

@@ -83,6 +83,10 @@ class FailureInjectionTests(unittest.TestCase):
             }),
             mock.patch.object(RUNNER, "INTERACTIVE_RUN", False),
             mock.patch.object(RUNNER, "render", lambda *a, **k: {"9": {"class_type": "SaveVideo"}}),
+            # FakeClient writes placeholder bytes, not decodable video.  Keep
+            # media probing deterministic for these failure-injection tests;
+            # real decodability checks are covered separately.
+            mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 48, True)),
         ]
         import engine_request_evidence as ere
         self.patches.append(mock.patch.object(ere, "cf_binding_errors", return_value=[]))
@@ -119,6 +123,59 @@ class FailureInjectionTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), old)
         self.assertEqual((self.base / "runs/run1/segments/S01.mp4").read_bytes(), old)
         self.assertEqual(RUNNER.State().data["scene:S01"]["status"], "failed")
+
+    def test_partial_alignment_success_records_fallback_for_all_delivery_jobs(self):
+        segments = [
+            {"id": "J01", "audio_alignment": {
+                "status": "aligned", "record": "runs/r1/alignment/J01.json",
+                "aligned_product": "runs/r1/aligned/J01.mp4", "visual_review_required": True}},
+            {"id": "J02", "audio_alignment": {
+                "status": "error", "record": "runs/r1/alignment/J02.json", "reason": "low confidence"}},
+        ]
+        summary = RUNNER.build_alignment_summary(
+            segments, job_alignment_mode=True, alignment_ok=False,
+            job_alignment_expected=True)
+        self.assertEqual(summary["status"], "fallback")
+        self.assertEqual(summary["aligned_jobs"], ["J01"])
+        self.assertEqual(summary["unverified_jobs"], ["J02"])
+        self.assertEqual(summary["fallback"], "raw_outputs")
+        self.assertTrue(summary["fallback_used"] and summary["review_required"])
+        self.assertTrue(all(not row["used_for_delivery"] for row in summary["jobs"]))
+        self.assertIn("J02:error", summary["reason"])
+        ok = RUNNER.build_alignment_summary(
+            [{"id": "J01", "audio_alignment": {
+                "status": "aligned", "visual_review_required": True}}],
+            job_alignment_mode=True, alignment_ok=True, job_alignment_expected=True)
+        self.assertEqual(ok["status"], "aligned")
+        self.assertFalse(ok["fallback_used"])
+        self.assertEqual(ok["visual_review_jobs"], ["J01"])
+        self.assertTrue(ok["jobs"][0]["used_for_delivery"])
+        not_run = RUNNER.build_alignment_summary(
+            [{"id": "J01"}], job_alignment_mode=False, alignment_ok=True,
+            job_alignment_expected=True, alignment_skip_reason="缺少音乐切片")
+        self.assertEqual(not_run["status"], "fallback")
+        self.assertEqual(not_run["unverified_jobs"], ["J01"])
+        self.assertIn("缺少音乐切片", not_run["reason"])
+
+    def test_raw_clock_issue_probes_decodability_without_trim_budget(self):
+        with mock.patch.object(RUNNER, "tela_probe_video", return_value=(None, None, False)):
+            issue = RUNNER.raw_clock_issue(self.base / "segments/S01.mp4", None)
+            self.assertTrue(issue and "无法读取有效视频流" in issue)
+        with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 73, True)):
+            self.assertIsNone(RUNNER.raw_clock_issue(self.base / "segments/S01.mp4", None))
+
+    def test_legacy_trim_budget_is_not_reactivated_for_dance_music_sync(self):
+        self.run_scene("S01", FakeClient())
+        scenes = [{"id": "S01", "audio_file": "a.wav", "seconds": 4}]
+        state = RUNNER.State().data
+        legacy = {"trim_to_target": True, "segments": {"S01": {"trim_frames": 96}}}
+        dance_cfg = {"mode": "dance", "features": {"music_sync": True}, "postprocess": legacy}
+        with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 73, True)):
+            self.assertFalse(RUNNER.resume_conflicts(dance_cfg, scenes, state))
+        other_cfg = {"mode": "drama", "features": {}, "postprocess": legacy}
+        with mock.patch.object(RUNNER, "tela_probe_video", return_value=(24, 73, True)):
+            issues = RUNNER.resume_conflicts(other_cfg, scenes, state)
+            self.assertTrue(any("96" in item for item in issues))
 
     def test_resume_checks_raw_budget_before_trim_and_collects_missing(self):
         self.run_scene("S01", FakeClient())

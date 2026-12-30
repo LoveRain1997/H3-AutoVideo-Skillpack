@@ -104,6 +104,8 @@ def comparison_errors(review, axes):
 def director_routes(jobs, engine, transport, fps):
     """Separate the editorial boundary from how each Job will be rendered."""
     from tela_window_plan import frames_from_seconds, SINGLE_PASS_MAX_FRAMES, MIN_WINDOW_FRAMES
+    import engine_limits as el
+    single_limit = float(el.limits_for(engine).single_pass_seconds)
     groups = []
     timeline = [dict(j["render_input"], id=k, seconds=j["seconds"],
                      render_strategy=j.get("render_strategy")) for k, j in jobs.items()]
@@ -136,7 +138,7 @@ def director_routes(jobs, engine, transport, fps):
             if multi:
                 card.pop("shot_seconds")
             compare = []
-            if engine == "comfyui" and job["seconds"] > 15:
+            if engine == "comfyui" and job["seconds"] > single_limit + 1e-6:
                 card["action"] = "split_at_authored_cuts" if multi else "plan_same_shot_chain"
             elif multi:
                 card["action"] = "keep_authored_cuts"
@@ -145,7 +147,7 @@ def director_routes(jobs, engine, transport, fps):
             elif mode in ("reaction_shot", "same_scene_new_angle"):
                 card["action"] = "preserve_state_change_camera"
                 card["anchor"] = (req.get("anchor") or {}).get("method")
-            elif engine == "comfyui" and duration > 15:
+            elif engine == "comfyui" and duration > single_limit + 1e-6:
                 if index:
                     card["action"] = "verify_addguide_chain"
                     compare = ["addguide_chain", "state_anchor"]
@@ -390,7 +392,8 @@ def _single_pass(view: dict, engine: str, fps: int, limits) -> dict:
     return _cand(
         "single_pass", False,
         reason=(f"ComfyUI 当前 Job {seconds:g}s 超过单窗口 {limits.single_pass_seconds:g}s；"
-                "不能把超过 15s 的单 Job 直接单次生成"),
+                "不能把超过 "
+                f"{limits.single_pass_seconds:g}s 的单 Job 直接单次生成"),
     )
 
 
@@ -511,16 +514,17 @@ def _addguide_candidate(view: dict, views: list[dict], group: list[dict], pos: i
         return _cand(
             "addguide_chain", False,
             reason=(f"当前 Job {view['seconds']:g}s 超过 ComfyUI 单 Job {limits.single_pass_seconds:g}s；"
-                    "AddGuide 需要先拆成 ≤15s 的同一 Shot 连续 Job"),
+                    f"AddGuide 需要先拆成 ≤{limits.single_pass_seconds:g}s 的同一 Shot 连续 Job"),
         )
     if len(group) <= 1 or not any(g.get("shot_id") == view.get("shot_id") for g in group):
         return _cand("addguide_chain", False,
-                     reason="没有同一 Shot 的相邻上一 Job；AddGuide 只用于 >15 秒同一不中断镜头的跨 Job 续接")
+                     reason=(f"没有同一 Shot 的相邻上一 Job；AddGuide 只用于 >{limits.single_pass_seconds:g}s "
+                             "同一不中断镜头的跨 Job 续接"))
     if group_seconds <= float(limits.single_pass_seconds) + 1e-6:
         return _cand(
             "addguide_chain", False,
             reason=(f"同一 Shot 总时长 {group_seconds:g}s ≤ {limits.single_pass_seconds:g}s，"
-                    "不满足 AddGuide 政策（仅用于 >15 秒同一不中断镜头）"),
+                    f"不满足 AddGuide 政策（仅用于 >{limits.single_pass_seconds:g}s 同一不中断镜头）"),
         )
     if pos <= 0:
         # 链首 Job 不需要 AddGuide 输入；把它作为链起点候选返回，供后续 Job 接续。
@@ -830,7 +834,7 @@ def compile_generation_intents(scenes, *, engine: str, transport: str = "cli",
                 if len(group) == 1:
                     if cands["single_pass"]["available"]:
                         recommended, selection = "single_pass", "recommended"
-                        basis = "CF 单 Job 在 15s 单窗内，single_pass"
+                        basis = f"CF 单 Job 在 {limits.single_pass_seconds:g}s 单窗内，single_pass"
                     else:
                         recommended, selection = None, "unsupported"
                         reason = (cands["single_pass"].get("reason") or "超过 CF 单窗") + "；" + (
@@ -844,14 +848,16 @@ def compile_generation_intents(scenes, *, engine: str, transport: str = "cli",
                         basis = "CF 同 Shot 链首 Job：single_pass 起链"
                     else:
                         recommended, selection = None, "unsupported"
-                        reason = cands["single_pass"].get("reason") or "链首 Job 超过 15s"
+                        reason = cands["single_pass"].get("reason") or (
+                            f"链首 Job 超过 {limits.single_pass_seconds:g}s")
                         basis = "CF 链首 Job 超单窗：" + reason
                         unsupported.append({"job_id": jid, "shot_id": view.get("shot_id"),
                                             "reason": reason})
                 else:
                     if cands["addguide_chain"]["available"]:
                         recommended, selection = "addguide_chain", "recommended"
-                        basis = "CF 同 Shot 跨 Job 且总时长 >15s：用已接通的 AddGuide 链"
+                        basis = (f"CF 同 Shot 跨 Job 且总时长 >{limits.single_pass_seconds:g}s："
+                                 "用已接通的 AddGuide 链")
                     else:
                         recommended, selection = None, "unsupported"
                         reason = (cands["addguide_chain"].get("reason") or
@@ -936,7 +942,8 @@ def compile_generation_intents(scenes, *, engine: str, transport: str = "cli",
                 if engine == "comfyui":
                     bad = next((c for c in ag_cards if not c.get("available")), None)
                     reason = ((bad or {}).get("reason") if bad else None) or (
-                        f"同一 Shot 总时长 {group_seconds:g}s 不满足 AddGuide >15s 政策")
+                        f"同一 Shot 总时长 {group_seconds:g}s 不满足 AddGuide "
+                        f">{limits.single_pass_seconds:g}s 政策")
                     base_group_cands["addguide_chain"] = _cand("addguide_chain", False, reason=reason)
                 else:
                     base_group_cands["addguide_chain"] = _cand(
@@ -951,10 +958,11 @@ def compile_generation_intents(scenes, *, engine: str, transport: str = "cli",
                     "addguide_chain", False,
                     reason="addguide_chain 只支持 ComfyUI MiniMaxH3AddGuide，Tela 不可用")
             elif jobs_out[group_ids[0]]["candidates"]["addguide_chain"]["available"]:
-                # 单 Job >15s 时上述 candidate 会给“链首”提示，放在 group 上仍标明需要拆 Job
+                # 单 Job 超过单窗时上述 candidate 会给“链首”提示，放在 group 上仍标明需要拆 Job
                 base_group_cands["addguide_chain"] = _cand(
                     "addguide_chain", False,
-                    reason="当前只有一个 Job；AddGuide 链需要将同一 Shot 拆成 ≤15s 的连续 Job 并接通 MiniMaxH3AddGuide",
+                    reason=(f"当前只有一个 Job；AddGuide 链需要将同一 Shot 拆成 "
+                            f"≤{limits.single_pass_seconds:g}s 的连续 Job 并接通 MiniMaxH3AddGuide"),
                 )
             else:
                 base_group_cands["addguide_chain"] = _cand(
@@ -982,7 +990,7 @@ def compile_generation_intents(scenes, *, engine: str, transport: str = "cli",
             elif base_group_cands["single_pass"]["available"]:
                 group_rec, group_sel = "single_pass", "requires_choice"
                 warnings.append(f"同 Shot {first.get('shot_id')} 跨 {len(group_ids)} 个 CF Job "
-                                f"但总时长 {group_seconds:g}s ≤15s；建议合并或调整")
+                                f"但总时长 {group_seconds:g}s ≤{limits.single_pass_seconds:g}s；建议合并或调整")
             else:
                 group_rec, group_sel = None, "unsupported"
         shot_entry = {
