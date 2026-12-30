@@ -1148,7 +1148,10 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertEqual(doc["director"], "dance-director")
         skills = [a["skill"] for a in doc["assignments"]]
         self.assertEqual(skills[0], doc["director"])
-        self.assertEqual(skills[-1], "h3-multimodal-prompt")
+        self.assertEqual(skills, ["dance-director"])
+        skills += [a["skill"] for a in doc["planned"]]
+        self.assertNotIn("h3-multimodal-prompt", skills)
+        self.assertFalse(doc["design_ready"] or doc["h3_prompt_ready"])
         self.assertNotIn("story-developer", skills)
         self.assertLess(skills.index("music-director"), skills.index("music-analysis"))
         self.assertLess(skills.index("music-analysis"), skills.index("dance-choreography"))
@@ -1165,13 +1168,34 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         estimate = doc["delivery"]["single_take_24fps_estimate"]
         self.assertEqual((estimate["generation_frames"], estimate["trim_frames"]), (294, 286))
 
+    def test_brief_cannot_promote_missing_media_to_prompt_authority(self):
+        import capability_engine as ce
+        def dry(source=None, selected=("asset-art-director",)):
+            return ce.creative_call("dance", "一个人在人行道上做手势舞，需要角色图", selected, music_source=source)
+        plan = dry()
+        self.assertEqual(plan["status"], "NEEDS_MUSIC_DECISION")
+        self.assertEqual(plan["assets"], "UNBOUND")
+        self.assertNotIn("writing", plan)
+        self.assertEqual(dry("none")["clock"], "performance")
+        self.assertNotIn("performance_audio", dry("none"))
+        with self.assertRaises(ValueError):
+            dry("existing", ["music-director"])
+        for source in ("existing", "original"):
+            doc = dry(source)
+            self.assertFalse(doc["h3_prompt_ready"])
+            self.assertEqual("music" in doc, source == "original")
+            self.assertIn("music-analysis", [a["skill"] for a in doc["planned"]])
+        story = ce.creative_call("drama", "一次重逢", ["h3-multimodal-prompt", "story-developer"])
+        self.assertEqual([a["skill"] for a in story["assignments"]], ["story-developer"])
+        self.assertFalse(story["h3_prompt_ready"])
+
     def test_call_uses_host_selection_not_words_or_implicit_authority(self):
         import capability_engine as ce
         doc = ce.creative_call("dance", "不用 ACE，不生图。用已有音频", ["music-analysis", "music-analysis"])
         self.assertNotIn("images", doc)
         self.assertNotIn("music", doc)
         self.assertNotIn("music_source", doc["performance_audio"])
-        self.assertEqual(sum(a["skill"] == "music-analysis" for a in doc["assignments"]), 1)
+        self.assertEqual(sum(a["skill"] == "music-analysis" for a in doc["planned"]), 1)
         for route in ("drama", "motion_transfer"):
             alt = ce.creative_call(route, "需要配乐", ["music-director"])
             self.assertEqual(alt["music"]["serves"], route)

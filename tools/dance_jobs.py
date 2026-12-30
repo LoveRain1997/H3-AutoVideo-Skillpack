@@ -734,3 +734,102 @@ def segment_for_scene_id(board, scene_id):
                 if job["id"] == sid:
                     return seg, job
     return None, None
+
+
+def _master_hash(source):
+    import hashlib
+    digest = hashlib.sha256()
+    with source.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def master_ranges(spans):
+    # Merge adjacent source intervals before decoding audio, avoiding internal codec seams.
+    ranges = []
+    for start, end in spans:
+        if ranges and abs(ranges[-1][1] - start) <= 0.000001:
+            ranges[-1] = (ranges[-1][0], end)
+        else:
+            ranges.append((start, end))
+    return ranges
+
+
+def master_timeline(root, scenes, *, manifest_path=None, final=False):
+    """Checks that do not depend on generated videos; shared by preflight and merge."""
+    manifest = Path(manifest_path) if manifest_path else root / "task" / "cuts_manifest.json"
+    if not manifest.is_file():
+        return [], [], None
+    try:
+        doc = json.loads(manifest.read_text(encoding="utf-8-sig"))
+        meta = doc["meta"]
+        cuts = doc["segments"]
+        if not isinstance(meta, dict) or not isinstance(cuts, list):
+            raise TypeError("meta/segments 结构非法")
+        raw_source = meta["source"]
+        if not isinstance(raw_source, str) or not raw_source.strip():
+            raise ValueError("meta.source 为空")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return [f"E_MASTER_MANIFEST_INVALID: {manifest.name}: {exc}"], [], None
+    source = Path(raw_source)
+    source = source if source.is_absolute() else root / source
+    hashes = {str(meta["source_sha256"])} - {"None", ""} if meta.get("source_sha256") else set()
+    for cut in cuts:
+        if not isinstance(cut, dict):
+            continue
+        key = cut.get("mix_cut_key") or cut.get("cut_key")
+        if isinstance(key, list) and key and isinstance(key[0], str):
+            hashes.add(key[0])
+    if not source.is_file() and Path(raw_source).name == raw_source and hashes:
+        source = root / "assets" / "audio" / source.name
+    problems = []
+    if not source.is_file():
+        problems.append(f"E_MASTER_SOURCE_MISSING: 原始音乐不存在：{raw_source}")
+    elif final and not hashes:
+        problems.append("E_MASTER_SOURCE_HASH_MISSING: 缺少原始音乐来源指纹")
+    elif hashes and hashes != {_master_hash(source)}:
+        problems.append(f"E_MASTER_SOURCE_HASH_MISMATCH: 原始音乐与切片来源摘要不一致：{raw_source}")
+    split_cuts = {}
+    if (manifest.parent / "storyboard.json").is_file():
+        try:
+            board = json.loads((manifest.parent / "storyboard.json").read_text(encoding="utf-8-sig"))
+            split_cuts = split_master_cuts(board, cuts)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return [f"E_MASTER_CUT_BINDING: {exc}"], [], source
+    spans = []
+    for sc in scenes:
+        sid = sc.get("id")
+        audio = sc.get("audio_file")
+        matches = []
+        if audio:
+            for cut in ([split_cuts[sid]] if sid in split_cuts else cuts):
+                if isinstance(cut, dict) and isinstance(cut.get("file"), str) \
+                        and Path(cut["file"]).name == Path(audio).name:
+                    matches.append(cut)
+        if len(matches) != 1:
+            problems.append(f"E_MASTER_CUT_BINDING: {sid} 音频切片无法唯一绑定（命中 {len(matches)} 个）")
+            continue
+        cut = matches[0]
+        try:
+            start, end = float(cut["start"]), float(cut["end"])
+        except (KeyError, TypeError, ValueError):
+            problems.append(f"E_MASTER_CUT_RANGE: {sid} 切片缺少合法 start/end")
+            continue
+        if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
+            problems.append(f"E_MASTER_CUT_RANGE: {sid} 音乐时间区间非法（{start}, {end}）")
+            continue
+        if final:
+            spans.append((start, end))
+            continue
+        try:
+            planned = float(sc["seconds"])
+        except (KeyError, TypeError, ValueError):
+            problems.append(f"E_MASTER_CUT_DURATION: {sid} 计划时长缺失或非法")
+            continue
+        span = end - start
+        if abs(planned - span) > 0.05:
+            problems.append(f"E_MASTER_CUT_DURATION: {sid} 计划时长 {planned:g}s 与音乐切片 {span:.3f}s 不一致")
+            continue
+        spans.append((start, end))
+    return problems, spans, source

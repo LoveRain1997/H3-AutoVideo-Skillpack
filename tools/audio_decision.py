@@ -12,11 +12,14 @@ TTS, H3 or Tela.
 
 from __future__ import annotations
 
-ROUTES = ("h3_native", "index_tts", "h3_voice_reference", "audio_lock")
+VOICE_ROUTES = ("audio.voice_generation", "index_tts")
+MUSIC_ROUTES = ("audio.music_generation", "ace_music")
+SFX_ROUTES = ("audio.sfx_generation", "moss_sfx")
+ROUTES = ("h3_native", *VOICE_ROUTES, "h3_voice_reference", "audio_lock")
 # Voice reference is H3-native performance with an identity-only audio ref;
 # it is not an external delivery track and must not inherit measured_audio timing.
-EXTERNAL_ROUTES = ("index_tts", "audio_lock")
-LAYER_ROUTES = ("h3_native", "external_asset", "moss_sfx", "ace_music", "audio_lock")
+EXTERNAL_ROUTES = (*VOICE_ROUTES, "audio_lock")
+LAYER_ROUTES = ("h3_native", "external_asset", *SFX_ROUTES, *MUSIC_ROUTES, "audio_lock")
 IDENTITY_REQUIREMENTS = ("strict", "flexible")
 TIMING_POLICIES = ("measured_audio", "performance_driven")
 CONTINUITY_SCOPES = ("job", "scene", "whole_work")
@@ -37,6 +40,10 @@ DEFAULT_CAPABILITIES = {
         "status": "SUPPORTED",
         "evidence": "H3 built-in generated sound; voice identity is not locked.",
     },
+    "audio.voice_generation": {
+        "status": "SUPPORTED",
+        "evidence": "Local candidate workflow only. Backend readiness and voice approval checked separately.",
+    },
     "index_tts": {
         "status": "SUPPORTED",
         "evidence": "Local IndexTTS backend route.",
@@ -47,7 +54,7 @@ DEFAULT_CAPABILITIES = {
 
 ROUTE_STRATEGY = {
     "h3_native": "native_av",
-    "index_tts": "dialogue_drive",
+    **dict.fromkeys(VOICE_ROUTES, "dialogue_drive"),
     "h3_voice_reference": "voice_reference",
 }
 
@@ -305,13 +312,13 @@ def _resolve_new(plan, raw, caps, blockers, warnings):
         elif route == "audio_lock":
             if not (entry.get("reference_audio_id") or entry.get("audio_asset_id")):
                 blockers.append(f"E_AUDIO_LOCK_SOURCE_MISSING: {char} 选择 audio_lock 但没有音频资产")
-        elif route == "index_tts":
+        elif route in VOICE_ROUTES:
             if identity == "strict" and not (
                 entry.get("reference_audio_id")
                 or (profiles[0].get("reference_audio_id") if profiles else None)
             ):
                 blockers.append(
-                    f"E_AUDIO_VOICE_SAMPLE_MISSING: {char} 选择 strict index_tts，但尚未绑定角色音色样本"
+                    f"E_AUDIO_VOICE_SAMPLE_MISSING: {char} 选择 strict {route}，但尚未绑定角色音色样本"
                 )
         voice_routes[char] = {
             "character_id": char,
@@ -378,7 +385,7 @@ def _resolve_new(plan, raw, caps, blockers, warnings):
         timing = entry.get("timing_policy")
         if timing not in TIMING_POLICIES:
             blockers.append(f"E_AUDIO_TIMING_POLICY_MISSING: {line_id} 必须声明 timing_policy=measured_audio|performance_driven")
-        elif route in ("index_tts", "audio_lock") and timing != "measured_audio":
+        elif route in EXTERNAL_ROUTES and timing != "measured_audio":
             blockers.append(f"E_AUDIO_TIMING_CONFLICT: {line_id} 为外部音轨路线，必须用 measured_audio 安排表演")
         elif route in ("h3_native", "h3_voice_reference") and timing != "performance_driven":
             blockers.append(f"E_AUDIO_TIMING_CONFLICT: {line_id} 为 H3 原生表演，必须用 performance_driven")
@@ -538,7 +545,7 @@ def design_contract_issues(root, plan):
         route = routes.get(char) if isinstance(routes.get(char), dict) else {}
         if char in checked:
             continue
-        if not (route.get("production_route") == "index_tts" or route.get("reference_audio_id")):
+        if not (route.get("production_route") in VOICE_ROUTES or route.get("reference_audio_id")):
             continue
         checked.add(char)
         try:

@@ -492,7 +492,7 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
                 summary = (delivery.get("audio_alignment")
                            if isinstance(delivery, dict) else None)
                 try:
-                    dance_singing.check_music_duration(cfg, movie, delivery=delivery)
+                    dance_singing.check_music_duration(cfg, movie, delivery=delivery, root=root)
                 except dance_singing.MusicAlignmentFallbackError as exc:
                     issues = list(issues) + [
                         _gate_issue_of("E_MUSIC_ALIGNMENT_FALLBACK", str(movie), str(exc))]
@@ -504,7 +504,7 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
                     if (dance_singing._alignment_is_verified(summary)
                             and summary.get("visual_review_jobs")):
                         advisories.append(
-                            "Job 音频校准已完成，但下列 Job 处于需画面复核的减速区间："
+                            "Job 音频校准已完成，但下列 Job 处于需画面复核的变速或节拍歧义区间："
                             + "、".join(str(x) for x in summary["visual_review_jobs"]))
         if stage in ("design", "prompts") and (root / "task/build-config.json").is_file():
             import gen_build_config as gen

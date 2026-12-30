@@ -98,6 +98,33 @@ class AudioVoiceMusicTests(AudioBase):
             "music",
         )
 
+    def test_audio_contract_resolves_before_local_execution(self):
+        from unittest.mock import patch
+        paths = self.fake_paths()
+        args = argparse.Namespace(capability="audio.voice_generation", backend="qwen",
+                                  line="L", prompt=None, execute=False)
+        with patch.object(ap, "locations", return_value=paths), patch.object(ap, "launch") as launch:
+            preview = ap.render(self.root, args)
+            self.assertEqual(preview["status"], "NOT_RUN")
+            self.assertEqual(preview["model_id"], "Qwen3-TTS-12Hz-1.7B-Base")
+            job = ap.prepare(self.root, args)
+            self.assertEqual(job["request"]["language"], "Chinese")
+            self.assertNotIn("emo_text", job["request"])
+            self.assertTrue(job["request"]["x_vector_only_mode"])
+            args.require_feature = ["voice_design"]
+            with self.assertRaises(ValueError):
+                ap.prepare(self.root, args)
+            args.require_feature = []
+            args.capability = "audio.music_generation"
+            with self.assertRaises(ValueError):
+                ap.prepare(self.root, args)
+            args.backend = None
+            args.line, args.prompt, args.seconds, args.seed = None, "local preview", 5, 0
+            self.assertEqual(ap.render(self.root, args)["backend"], "ace")
+            args.capability = "audio.sfx_generation"
+            self.assertEqual(ap.render(self.root, args)["backend"], "moss")
+            launch.assert_not_called()
+
     def test_preview(self):
         from unittest.mock import patch
 

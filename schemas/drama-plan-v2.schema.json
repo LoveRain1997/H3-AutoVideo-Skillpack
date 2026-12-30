@@ -3949,6 +3949,7 @@
         "production_route": {
           "enum": [
             "h3_native",
+            "audio.voice_generation",
             "index_tts",
             "h3_voice_reference",
             "audio_lock"
@@ -4022,6 +4023,7 @@
         "production_route": {
           "enum": [
             "h3_native",
+            "audio.voice_generation",
             "index_tts",
             "h3_voice_reference",
             "audio_lock"
@@ -4063,6 +4065,8 @@
           "enum": [
             "h3_native",
             "external_asset",
+            "audio.sfx_generation",
+            "audio.music_generation",
             "moss_sfx",
             "ace_music",
             "audio_lock"

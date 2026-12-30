@@ -54,7 +54,7 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds
         return []
     batches = []
     with exclusive_audio():
-        for backend in ("index", "moss", "ace"):
+        for backend in dict.fromkeys(j["backend"] for j in jobs):
             group = [j for j in jobs if j["backend"] == backend and not audio.cached(j)]
             if not group:
                 continue
@@ -136,7 +136,7 @@ def execute(root, jobs, min_free_mb=0, plan_hash=None, policy=None, wait_seconds
     return batches
 
 
-def requests(plan):
+def requests(plan, *, voice_backend=None):
     decision = audio_decision.resolve(plan)
     if decision["state"] != "READY":
         # Sound/music layers are independent of dialogue casting.  A plan with
@@ -148,13 +148,24 @@ def requests(plan):
     new_production_plan = (
         "audio_production_plan" in plan and plan.get("audio_production_plan") is not None
     )
+    # Resolve a provider once per distinct request within this preview.
+    resolved = {}
+
+    def provider(cid, locked=None):
+        if (cid, locked) not in resolved:
+            features = ["voice_clone"] if cid == "audio.voice_generation" else []
+            resolved[cid, locked] = audio.audio_implementation(cid, backend=locked, features=features)["provider"]
+        return resolved[cid, locked]
+
     for line in plan.get("dialogue_lines", []):
         route = (decision.get("line_routes") or {}).get(line["line_id"], {})
-        if route.get("production_route") != "index_tts":
+        if route.get("production_route") not in audio_decision.VOICE_ROUTES:
             continue
         yield dict(
             kind="dialogue",
-            backend="index",
+            capability_id="audio.voice_generation",
+            backend=provider("audio.voice_generation", "index" if route["production_route"] == "index_tts"
+                             else voice_backend),
             line=line["line_id"],
             asset=line.get("audio_asset_id"),
         )
@@ -202,9 +213,13 @@ def requests(plan):
                     index=i,
                     event=label,
                     kind=kind,
-                    backend="ace" if kind == "music" else "moss",
+                    capability_id="audio.music_generation" if kind == "music" else "audio.sfx_generation",
                     asset=aid,
                 )
+                locked = {"moss_sfx": "moss", "ace_music": "ace"}.get(route)
+                row["backend"] = provider(row["capability_id"], locked if (
+                    route in (audio_decision.MUSIC_ROUTES if kind == "music" else audio_decision.SFX_ROUTES)
+                ) else None)
                 if new_production_plan:
                     row["route"] = route
                     if route is None:
@@ -215,14 +230,10 @@ def requests(plan):
                         )
                     elif route in ("external_asset", "audio_lock") and not aid:
                         row["error"] = f"{label}: {route} 路线需绑定已审 audio_asset_id"
-                    elif route == "moss_sfx" and kind == "music":
-                        row["error"] = f"{label}: moss_sfx 路线不能用于音乐事件"
-                    elif route == "ace_music" and kind != "music":
-                        row["error"] = f"{label}: ace_music 路线只能用于音乐事件"
-                    elif route == "moss_sfx":
-                        row["backend"] = "moss"
-                    elif route == "ace_music":
-                        row["backend"] = "ace"
+                    elif route in audio_decision.SFX_ROUTES and kind == "music":
+                        row["error"] = f"{label}: {route} 路线不能用于音乐事件"
+                    elif route in audio_decision.MUSIC_ROUTES and kind != "music":
+                        row["error"] = f"{label}: {route} 路线只能用于音乐事件"
                 slot = (layer, label)
                 if not aid and item.get("continue_from_previous"):
                     candidates = previous.pop(slot, [])
@@ -285,7 +296,8 @@ def produce(root, args):
             batches=[],
         )
     rows = [
-        r for r in requests(plan) if not args.backend or r["backend"] in args.backend
+        r for r in requests(plan, voice_backend=getattr(args, "voice_backend", None))
+        if not args.backend or r["backend"] in args.backend
     ]
     pending = {}
     for row in rows:
@@ -301,7 +313,7 @@ def produce(root, args):
                 row["status"] = "BIND_EXISTING" if row.get("suggested") else "BOUND"
                 continue
             opts = argparse.Namespace(
-                backend=row["backend"],
+                capability=row.get("capability_id"), backend=row["backend"],
                 line=row.get("line"),
                 prompt=row.get("prompt"),
                 lyrics=row.get("lyrics"),
@@ -322,11 +334,7 @@ def produce(root, args):
             row.update(status="BLOCKED", error=str(exc))
     blocked = any(r["status"] == "BLOCKED" for r in rows)
     result = dict(
-        queue_order=[
-            k
-            for k in ("index", "moss", "ace")
-            if any(j["backend"] == k for j in pending.values())
-        ],
+        queue_order=list(dict.fromkeys(j["backend"] for j in pending.values())),
         min_free_mb=args.min_free_mb,
         status="BLOCKED" if blocked else "PREVIEW",
         items=rows,

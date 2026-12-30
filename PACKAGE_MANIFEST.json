@@ -112,8 +112,8 @@
     },
     {
       "path": "PROJECT_PRINCIPLES.md",
-      "bytes": 11016,
-      "sha256": "74ec178ff0feb21435ea4a7bba2a428fdd6b143b91ebdb7d0494efaba90038e3"
+      "bytes": 11342,
+      "sha256": "15b1d0e38dd99238dd8fbe3a2d8618b2baada43d469ad184fd4e227d064cc505"
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -162,8 +162,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 75853,
-      "sha256": "2902644dec2acd7585a6a0a9bdc7645ce6b29cf8fb1e94fb66436342f8c2c2f7"
+      "bytes": 76734,
+      "sha256": "60b705bcfbe845d0a2bde45a1d4b5f0832836e60c18f0fcd5730647ffbef49f1"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -292,8 +292,8 @@
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 66332,
-      "sha256": "4fe522ebdb95f23147584fd0266eca193b3eae50541fc919c815099abcbd98d3"
+      "bytes": 72266,
+      "sha256": "4f2b5247884f491e794030ee243660cd9b84c570b08afe0a42f4abd0049938a8"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -482,8 +482,8 @@
     },
     {
       "path": "core/schemas/capability-catalog.schema.json",
-      "bytes": 6810,
-      "sha256": "40e0b2e0778057daaa2042c7e4413afcfedc1cfc35421e9a34a9a688e9a6cc16"
+      "bytes": 8238,
+      "sha256": "70d734d00cdd99e1534cdf4e854545e856752cb4017565694e9fbd7d59c6a3d4"
     },
     {
       "path": "core/schemas/capability-evidence.schema.json",
@@ -1332,8 +1332,8 @@
     },
     {
       "path": "runner/run_all.py",
-      "bytes": 403506,
-      "sha256": "f49082b89b9428ad70e628b3c873825682a46e5e7a40101256499726da19fd42"
+      "bytes": 399734,
+      "sha256": "4ec8591a5a8a035fbae194a7b3d0bc831e119ded024413af47274bf8e21d0e42"
     },
     {
       "path": "schemas/anchor-review.schema.json",
@@ -1402,8 +1402,8 @@
     },
     {
       "path": "schemas/drama-plan-v2.schema.json",
-      "bytes": 125426,
-      "sha256": "8ea5e719630fd68c15e67b40f0b0cc77f581840ce285009438fcabf057f23d9f"
+      "bytes": 125576,
+      "sha256": "ce2faca3f67f09c08aa29828b6f0c6682087c23b194ec113a0ce39d0d2c8da2e"
     },
     {
       "path": "schemas/engine-lock-v2.schema.json",
@@ -1567,8 +1567,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 174267,
-      "sha256": "4e177b98717eae0ac5b6b46f31439a6a26719c0f0cf245cb93ccd49387277fd0"
+      "bytes": 174544,
+      "sha256": "7720d4c188695a2d2da9a935bcdc2007e36e68610556e586bcfa8172d9813635"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1682,13 +1682,13 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 34596,
-      "sha256": "c2f47aebb460b5373b0dc4da8456b46b3d084a4082728304b9ccee5e76a960fa"
+      "bytes": 34609,
+      "sha256": "84c918df638eaf29a15829a4ca27523997b9cb062682b4ae329adeb9b915986d"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
-      "bytes": 42071,
-      "sha256": "fb9b157b1af5256cd411c26379a8c7d84feca5faf242e33b19aa345e725b2faa"
+      "bytes": 42177,
+      "sha256": "0d9805372eb00f596cb9f1428d599b5142817acbf053f1aff700b2bb430c08eb"
     },
     {
       "path": "skills/drama-director/references/delivery-and-review.md",
@@ -1702,8 +1702,8 @@
     },
     {
       "path": "skills/drama-director/references/episode-workflow.md",
-      "bytes": 26924,
-      "sha256": "2fea14fa7385f0e29c37f7bb8990ca276e1e07f2e024b96a8d2adb063bbd684b"
+      "bytes": 26942,
+      "sha256": "1b5885820ffa0b247b18b488b252d80926df2776ffd53da9a0ed3fcb2a9fe8e6"
     },
     {
       "path": "skills/drama-director/references/public-source-index.md",
@@ -1862,8 +1862,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 18838,
-      "sha256": "cbf13d151afd4dd4dafd8beb9f1e2522c459e61a469afc9e471b11db3639a066"
+      "bytes": 19574,
+      "sha256": "0b6c5a88caa8ebb62131bedfb280fbc8fff585e6bb0a91902b10d3857a1347da"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1877,8 +1877,8 @@
     },
     {
       "path": "skills/music-analysis/SKILL.md",
-      "bytes": 3658,
-      "sha256": "6845fc037118d1761bf500fb342adf10488aa9ef385cbf7b171472d5b948ee15"
+      "bytes": 4002,
+      "sha256": "462329076d311a7265381ab556360eb72395816becd07252b489bd5c69ef115a"
     },
     {
       "path": "skills/music-analysis/references/audio-evidence.md",
@@ -2267,8 +2267,8 @@
     },
     {
       "path": "tests/test_audio_decision_and_dialogue_relations.py",
-      "bytes": 17970,
-      "sha256": "ef0705a72b69403db583381fe4f899ec54bdee22e13a1b0429978f305cea930d"
+      "bytes": 19091,
+      "sha256": "64f46b71408e33bf42028730bbb21b015ae1d3e249f363e8282f083984339234"
     },
     {
       "path": "tests/test_audio_delivery_mux.py",
@@ -2287,8 +2287,8 @@
     },
     {
       "path": "tests/test_audio_voice_music.py",
-      "bytes": 12037,
-      "sha256": "4a8734e514098de6b17f304cfa69983a926d82a26767a9f972a8d8ee4abb2f83"
+      "bytes": 13557,
+      "sha256": "8f75f90bd4186e59c7cffeca942bc31b26d8df244e4400ff8c2617a2c7dcd104"
     },
     {
       "path": "tests/test_build_snapshot_refresh.py",
@@ -2347,8 +2347,8 @@
     },
     {
       "path": "tests/test_dance_singing.py",
-      "bytes": 11853,
-      "sha256": "582222e55648b9964499fd4014d1afa66b28cee9286e9aba51db332e9c14599a"
+      "bytes": 13675,
+      "sha256": "21ce15135aa3de279eb5a710f98e0c39bc322f1a07481b8e751a32d2d2e95289"
     },
     {
       "path": "tests/test_delivery_trim.py",
@@ -2387,8 +2387,8 @@
     },
     {
       "path": "tests/test_drama_binding.py",
-      "bytes": 34738,
-      "sha256": "9d8d160c598bff0a5d46dd87983d6c21d3f823225a771646c82274a7d58ed255"
+      "bytes": 34869,
+      "sha256": "728d90126590ca245f2f74a14d3314c547e02b3ee96a89c3c48280b64ca17478"
     },
     {
       "path": "tests/test_drama_board.py",
@@ -2442,8 +2442,8 @@
     },
     {
       "path": "tests/test_job_audio_alignment.py",
-      "bytes": 10802,
-      "sha256": "f97cf28a310e671bb8381f12c2ad509f0fb1bd981c9350bd71f3d0d285c115d5"
+      "bytes": 13217,
+      "sha256": "98a96da61aa0f009713bea25a6c380edb75b86cd18f8302bbf091df2126f3014"
     },
     {
       "path": "tests/test_knowledge_architecture.py",
@@ -2577,8 +2577,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 80586,
-      "sha256": "cacaaf86c1bcfe319b5dc887662a03c90d30b6ac811c3031584545f9b78ba3fe"
+      "bytes": 81988,
+      "sha256": "b463423f594d37cdadb1d73e249df7ed20e3d959871219acac68ffc40b6ddd95"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2712,8 +2712,8 @@
     },
     {
       "path": "tools/audio_batch.py",
-      "bytes": 15316,
-      "sha256": "9f42bfb9c5f5b83bc256ced3a4f408fb64eb2bb8508ab20064ebeb83d4a739e5"
+      "bytes": 16153,
+      "sha256": "8665c57c37bd9fcb5ea9c5d7b392a1424597e91e2e1d03d1c1ad3d64116c25b8"
     },
     {
       "path": "tools/audio_binding.py",
@@ -2722,13 +2722,13 @@
     },
     {
       "path": "tools/audio_decision.py",
-      "bytes": 24198,
-      "sha256": "f2a40dc4e3d837a067a34c18b7e72a7efe29557ff13422cc6c6773f8155c61c2"
+      "bytes": 24552,
+      "sha256": "e86fd2bdcb3554e7887f7325d5afff50e4f0b4475320b86750345927f80e08bf"
     },
     {
       "path": "tools/audio_production.py",
-      "bytes": 107784,
-      "sha256": "2cfc87fcea9d946394a85d8686d66e00046f954e84f96505b52e7517f7b09198"
+      "bytes": 110882,
+      "sha256": "bc3596d02b870e3c44bbe4995080a091d3a1f27fce7f6f57039aec36253c89ca"
     },
     {
       "path": "tools/build_drama_job_context.py",
@@ -2752,8 +2752,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 76729,
-      "sha256": "1cdc7f95d702011f9dee06e3ff2573e07f12eb36a0f905196b1696439c57df89"
+      "bytes": 80275,
+      "sha256": "837e0469c2732a72d411b53108299679a85f4a953ab480939905f1a2086bc98f"
     },
     {
       "path": "tools/check_deliverables.py",
@@ -2787,8 +2787,8 @@
     },
     {
       "path": "tools/dance_jobs.py",
-      "bytes": 34688,
-      "sha256": "c4d90d279d446290c10a5e13f97e7dc137f855aa665baa95033b438dfc182320"
+      "bytes": 39154,
+      "sha256": "7939d4fdece6dbb6ba3add8a14dc92ae5d37762f24cb67f77fd3b8a871588885"
     },
     {
       "path": "tools/dance_reference_analysis.py",
@@ -2797,8 +2797,8 @@
     },
     {
       "path": "tools/dance_singing.py",
-      "bytes": 35046,
-      "sha256": "636b94fdb6cae82c9b512a250f0456b6ef6b22f636d3339a4f3b588cfe359697"
+      "bytes": 37126,
+      "sha256": "73af014f7155b1aa51fc361bbeb756a4bb7a4439eb47638eae417d5d07db496a"
     },
     {
       "path": "tools/describe_generation.py",
@@ -2967,8 +2967,8 @@
     },
     {
       "path": "tools/gate.py",
-      "bytes": 50068,
-      "sha256": "93071c6a096b648b105bd978117cb5be23768fe099b513594c6f33d29f74b414"
+      "bytes": 50094,
+      "sha256": "6dcd1904bf0c1f1d160510dc327f59b7e400318d3721e7894ad302bf6dfbf40c"
     },
     {
       "path": "tools/gate_status.py",
@@ -3052,8 +3052,8 @@
     },
     {
       "path": "tools/job_audio_alignment.py",
-      "bytes": 31513,
-      "sha256": "09b97fe8100e0211338ae485250cb48556ac06c8b1b59ec69229d5a146728827"
+      "bytes": 35484,
+      "sha256": "fbb2603a9fa666803e98e975d0d720b0a32adcbb8bb7560d684f6bd01d6ed36a"
     },
     {
       "path": "tools/knowledge_architecture.py",

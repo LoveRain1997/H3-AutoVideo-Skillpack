@@ -327,7 +327,8 @@ class DramaCompilationFlow(unittest.TestCase):
         replace = self.compiler.os.replace
 
         def interrupted(source, target):
-            if target == last:
+            # Windows CI temp directories may use a DOS short name before compilation resolves the root.
+            if Path(target).resolve() == last.resolve():
                 raise OSError("simulated write interruption")
             return replace(source, target)
 

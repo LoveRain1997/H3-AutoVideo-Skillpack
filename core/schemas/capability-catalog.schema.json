@@ -301,6 +301,63 @@
           "items": {
             "type": "string"
           }
+        },
+        "adapter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model_id",
+            "supported_features",
+            "asset_kinds",
+            "max_seconds",
+            "resource",
+            "operation",
+            "quality_profile"
+          ],
+          "properties": {
+            "model_id": {
+              "type": "string"
+            },
+            "supported_features": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "uniqueItems": true
+            },
+            "asset_kinds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "uniqueItems": true
+            },
+            "max_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "resource": {
+              "enum": [
+                "local_gpu",
+                "local_cpu"
+              ]
+            },
+            "operation": {
+              "enum": [
+                "render",
+                "compose"
+              ]
+            },
+            "quality_profile": {
+              "type": "string"
+            },
+            "direction_source": {
+              "type": "string"
+            },
+            "direction_locator": {
+              "type": "string"
+            }
+          }
         }
       }
     }

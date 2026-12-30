@@ -49,7 +49,7 @@ class AlignmentMappingTests(unittest.TestCase):
                      "path": [(i, i) for i in range(n)]}
         result = jaa.build_time_mapping(
             alignment, target_duration=1.0, source_video_duration=1.08,
-            source_audio_duration=1.0, reference_audio_duration=1.0)
+            source_audio_duration=1.08, reference_audio_duration=1.0)
         self.assertEqual(result["status"], "aligned", result.get("reasons"))
         self.assertEqual(len(result["knots"]), 2)
         self.assertEqual(len(result["segments"]), 1)
@@ -87,9 +87,25 @@ class AlignmentMappingTests(unittest.TestCase):
                      "path": [(i, i) for i in range(100)]}
         result = jaa.build_time_mapping(
             alignment, target_duration=1.0, source_video_duration=2.0,
-            source_audio_duration=1.0, reference_audio_duration=1.0)
+            source_audio_duration=2.0, reference_audio_duration=1.0)
         self.assertEqual(result["status"], "needs_review")
         self.assertTrue(any(x.startswith("speed_out_of_range") for x in result["reasons"]))
+
+    def test_offset_and_grid_tail_are_not_uniformly_stretched(self):
+        beats = [10.0 if i in (8, 23, 40) else 0.0 for i in range(50)]
+        alignment = jaa.dtw_align_onsets(beats, beats)
+        self.assertEqual(alignment["matched_events"], 3)
+        self.assertEqual(alignment["independent_events"], 3)
+        alignment.update(reference_envelope=beats, source_envelope=beats)
+        args = dict(target_duration=1, source_video_duration=1.4, source_audio_duration=1,
+                    reference_audio_duration=1)
+        result = jaa.build_time_mapping(alignment, audio_offset=.1, **args)
+        self.assertEqual(result["trim_start"], .1)
+        self.assertAlmostEqual(result["trailing_video"], .3)
+        self.assertAlmostEqual(result["segments"][0]["speed"], 1)
+        self.assertNotEqual(jaa.build_time_mapping(alignment, audio_offset=-.2, **args)["status"], "aligned")
+        alignment["independent_events"] = 1
+        self.assertIn("insufficient_independent_onsets", jaa.build_time_mapping(alignment, **args)["reasons"])
 
     def test_retime_filter_is_built_from_inverse_mapping(self):
         mapping = {"status": "aligned", "knots": [
@@ -210,6 +226,29 @@ class AlignmentRenderTests(unittest.TestCase):
             self.assertEqual(saved["retiming"]["mode"], "piecewise_smooth")
             self.assertTrue(saved["output_sha256"])
             self.assertTrue(saved["source_video_sha256"])
+
+    def test_native_tail_and_speed_changes_use_actual_stream_clock(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ref, raw = root / "test.wav", root / "raw.mp4"
+            _write_beated_wav(ref)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                            "testsrc2=s=64x64:r=24:d=1.5", "-i", str(ref),
+                            "-c:v", "libx264", "-c:a", "aac", str(raw)], check=True)
+            for frames in (22, 24, 27):
+                out = root / f"{frames}.mp4"
+                rec = jaa.align_and_retime_job(raw, ref, out, target_frames=frames, fps=24)
+                self.assertEqual(rec["alignment"]["status"], "aligned", rec["alignment"])
+                self.assertAlmostEqual(rec["retiming"]["trailing_video"], .5, places=2)
+                self.assertEqual(jaa.probe_video(out)["frames"], frames)
+            silent = root / "silent.wav"
+            with wave.open(str(silent), "wb") as wav:
+                wav.setparams((1, 2, 16000, 0, "NONE", ""))
+                wav.writeframes(bytes(32000))
+            failed = root / "unverified.mp4"
+            rec = jaa.align_and_retime_job(raw, silent, failed, target_frames=24, fps=24)
+            self.assertNotEqual(rec["alignment"]["status"], "aligned")
+            self.assertFalse(failed.exists())
 
     def test_missing_audio_keeps_raw_and_records_error(self):
         with tempfile.TemporaryDirectory() as td:

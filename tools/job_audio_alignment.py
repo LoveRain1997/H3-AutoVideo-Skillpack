@@ -58,14 +58,15 @@ def _ffprobe():
 
 def probe_video(path) -> dict:
     """Return duration/fps/frame count from the real media stream."""
-    out = _run([_ffprobe(), "-v", "error", "-select_streams", "v:0",
-                "-show_entries", "stream=r_frame_rate,avg_frame_rate,nb_frames,duration:format=duration",
+    out = _run([_ffprobe(), "-v", "error", "-show_entries",
+                "stream=codec_type,start_time,r_frame_rate,avg_frame_rate,nb_frames,duration:format=duration",
                 "-of", "json", str(path)])
     doc = json.loads(out.decode("utf-8", "replace"))
     streams = doc.get("streams") or []
-    if not streams:
+    st = next((s for s in streams if s.get("codec_type") == "video"), None)
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
+    if not st:
         raise RuntimeError(f"no video stream: {path}")
-    st = streams[0]
     fps = 0.0
     for key in ("avg_frame_rate", "r_frame_rate"):
         raw = str(st.get(key) or "")
@@ -79,7 +80,7 @@ def probe_video(path) -> dict:
             except ValueError:
                 pass
     duration = 0.0
-    for raw in (st.get("duration"), (doc.get("format") or {}).get("duration")):
+    for raw in (st.get("duration"),):
         try:
             value = float(raw)
             if value > 0:
@@ -93,7 +94,12 @@ def probe_video(path) -> dict:
         frames = int(raw_frames)
     if (frames is None or frames <= 0) and fps > 0 and duration > 0:
         frames = int(round(duration * fps))
+    if not duration and frames and fps:
+        duration = frames / fps
     return {"duration": duration, "fps": fps, "frames": frames,
+            "video_start": _finite_number(st.get("start_time")),
+            "audio_start": _finite_number(audio.get("start_time")),
+            "audio_duration": _finite_number(audio.get("duration")),
             "width": st.get("width"), "height": st.get("height")}
 
 
@@ -262,6 +268,17 @@ def dtw_align_onsets(ref, src, fs=1.0 / DEFAULT_HOP_SECONDS,
         raise ValueError("onset envelope contains non-finite values")
     ref = [float(x) for x in ref]
     src = [float(x) for x in src]
+    # Independent global lag search. Score full signals, including unmatched edges.
+    # A repeating pulse train can have another convincing sync one beat away.
+    limit = min(int(fs * 1.5), max(1, int(max(n, m) * max_band_ratio)))
+    norm = math.sqrt(sum(v*v for v in ref) * sum(v*v for v in src))
+    scores = []
+    for lag in range(-limit, limit + 1):
+        score = sum(ref[i]*src[i+lag] for i in range(max(0, -lag), min(n, m-lag)))
+        scores.append((score/norm if norm else 0.0, lag))
+    best_score, offset = max(scores, key=lambda pair: (pair[0], -abs(pair[1])))
+    second = max((s for s, lag in scores if abs(lag-offset) >= .16*fs), default=0.0)
+    ambiguous = best_score > 0 and second >= .90 * best_score
     # Band around the straight line keeps DTW bounded and prevents global jumps.
     margin = max(8, int(max(n, m) * max_band_ratio))
     inf = float("inf")
@@ -311,25 +328,35 @@ def dtw_align_onsets(ref, src, fs=1.0 / DEFAULT_HOP_SECONDS,
     warped = [0.0] * n
     buckets = [[] for _ in range(n)]
     for i, j in path:
-        buckets[i].append(src[j])
+        buckets[i].append(j)
     for i in range(n):
         vals = buckets[i]
-        warped[i] = sum(vals) / len(vals) if vals else 0.0
+        warped[i] = sum(src[j] for j in vals) / len(vals) if vals else 0.0
     corr = _pearson(ref, warped)
     peaks_ref = _local_peaks(ref)
     peaks_src = _local_peaks(src)
-    matched = 0
-    for i in peaks_ref:
-        ref_t = i / fs
-        # find path source time for this ref frame if represented
-        js = buckets[i]
-        if not js:
-            continue
-        src_t = (sum(js) / len(js)) / fs
-        if any(abs(src_t - p / fs) <= 0.10 for p in peaks_src):
-            matched += 1
-    return {"path": path, "confidence": round(max(0.0, corr), 4),
+    def pairs(project, tolerance):
+        # One-to-one matching, never count the same source peak twice.
+        p = hits = 0
+        for i in peaks_ref:
+            at = project(i)
+            while p < len(peaks_src) and peaks_src[p] < at - tolerance:
+                p += 1
+            if p < len(peaks_src) and peaks_src[p] <= at + tolerance:
+                hits += 1
+                p += 1
+        return hits
+
+    matched = pairs(lambda i: sum(buckets[i])/len(buckets[i]), .10*fs)
+    independent = pairs(lambda i: i + offset, .12*fs)
+    coverage = matched / max(1, len(peaks_ref))
+    precision = matched / max(1, len(peaks_src))
+    confidence = min(max(0.0, corr), coverage, precision)
+    return {"path": path, "confidence": round(confidence, 4), "warped_correlation": round(corr, 4),
             "matched_events": matched, "reference_peaks": len(peaks_ref),
+            "reference_coverage": round(coverage, 4), "source_coverage": round(precision, 4),
+            "offset_seconds": offset / fs, "offset_margin": round(best_score-second, 4),
+            "ambiguous_offset": ambiguous, "independent_events": independent,
             "source_peaks": len(peaks_src)}
 
 
@@ -376,7 +403,7 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
                        max_speed=DEFAULT_MAX_SPEED,
                        knot_seconds=DEFAULT_KNOT_SECONDS,
                        min_confidence=DEFAULT_MIN_CONFIDENCE,
-                       min_deviation_seconds=0.08) -> dict:
+                       min_deviation_seconds=0.08, audio_offset=0.0) -> dict:
     """Convert audio DTW into target-time -> source-video-time knots.
 
     The mapping is only accepted when confidence is adequate and every knot
@@ -430,6 +457,22 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
     if confidence < min_confidence:
         out["reasons"].append(f"low_confidence:{confidence:.3f}<{min_confidence:.3f}")
         return out
+    if "independent_events" in alignment:
+        if (out["matched_events"] < 2 or alignment["independent_events"] < 2
+                or alignment["independent_events"] < .4 * out["reference_peaks"]):
+            out["reasons"].append("insufficient_independent_onsets")
+            return out
+    audio_offset = _finite_number(audio_offset)
+    if audio_offset is None or audio_offset < -DEFAULT_HOP_SECONDS or audio_offset >= source_video_duration:
+        out["reasons"].append("uncovered_audio_start")
+        return out
+    out["trim_start"] = max(0.0, audio_offset)
+    available = source_video_duration - out["trim_start"]
+    if source_audio_duration > available + 2 * DEFAULT_HOP_SECONDS:
+        out["reasons"].append("uncovered_audio_end")
+        return out
+    source_video_duration = min(available, source_audio_duration)
+    out["trailing_video"] = round(available - source_video_duration, 6)
     n_ref = len((alignment or {}).get("reference_envelope") or [])
     n_src = len((alignment or {}).get("source_envelope") or [])
     raw_path = (alignment or {}).get("path") or []
@@ -458,11 +501,9 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
         out["reasons"].append("invalid_alignment_path")
         return out
 
-    # j(i) maps reference-audio frames to H3-audio frames; scale audio time to
-    # video time because H3 may append grid-headroom frames after its audio.
+    # Work on the common PTS interval. Never spread a silent video tail over a dance.
     j_of_i = _resample_path(path, n_ref, n_src)
-    src_audio_to_video = source_video_duration / source_audio_duration
-    step_frames = max(1, int(round(knot_seconds * 50)))
+    step_frames = max(1, int(round(knot_seconds * (n_ref-1) / reference_audio_duration)))
     sample_indices = list(range(0, n_ref, step_frames))
     if sample_indices[-1] != n_ref - 1:
         sample_indices.append(n_ref - 1)
@@ -474,7 +515,7 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
     for i in sample_indices:
         t_target = (i / max(1, n_ref - 1)) * target_duration
         t_src_audio = (j_of_i[i] / max(1, n_src - 1)) * source_audio_duration
-        t_src_video = t_src_audio * src_audio_to_video
+        t_src_video = t_src_audio
         raw_knots.append((t_target, max(0.0, min(source_video_duration, t_src_video))))
     baseline_speed = source_video_duration / target_duration
     deviations = [s - t * baseline_speed for t, s in raw_knots]
@@ -538,7 +579,14 @@ def build_time_mapping(alignment: dict, *, target_duration: float,
         out["speed_max"] = round(max(raw_speeds), 5)
         # 0.75–0.85x is allowed only as a reviewed slowdown; it still renders
         # at normal playback speed otherwise, but the record asks for a look.
-        out["visual_review_required"] = min(raw_speeds) < DEFAULT_REVIEW_MIN_SPEED
+        jumps = [abs(a-b) for a, b in zip(raw_speeds, raw_speeds[1:])]
+        out["max_speed_step"] = round(max(jumps, default=0), 5)
+        out["visual_review_required"] = bool(min(raw_speeds) < DEFAULT_REVIEW_MIN_SPEED
+                                              or alignment.get("ambiguous_offset") or out["max_speed_step"] > .1)
+        if out["max_speed_step"] > .20:
+            reasons.append("abrupt_speed_change")
+        if alignment.get("ambiguous_offset") and not use_uniform:
+            reasons.append("ambiguous_local_warp")
     if reasons:
         out["reasons"] = sorted(set(reasons))
         out["status"] = "needs_review"
@@ -596,7 +644,10 @@ def render_retimed_video(input_video, output_video, mapping: dict, *,
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp_dir = out.parent
     dest_tmp = out.with_name(out.name + ".tmp.mp4")
-    vf = _retime_filter(mapping, fps)
+    start = mapping.get("trim_start", 0)
+    stop = start + mapping["knots"][-1]["source"]
+    vf = (f"setpts=PTS-STARTPTS,trim=start={start:.9f}:end={stop:.9f},setpts=PTS-STARTPTS,"
+          + _retime_filter(mapping, fps))
     cmd = [_ffmpeg(), "-v", "error", "-y", "-i", str(input_video),
            "-vf", vf, "-frames:v", str(int(target_frames)), "-an",
            "-c:v", "libx264", "-preset", "medium", "-crf", str(int(crf)),
@@ -684,6 +735,10 @@ def align_and_retime_job(video_path, reference_audio_path, output_video_path, *,
         src_audio = read_pcm_mono(video_path)
         if not src_audio:
             raise RuntimeError("source video has no decodable native audio")
+        if any(src_probe.get(k) is None for k in ("video_start", "audio_start", "audio_duration")):
+            raise RuntimeError("native stream PTS or audio duration unknown")
+        offset = src_probe["audio_start"] - src_probe["video_start"]
+        src_audio = src_audio[:round(src_probe["audio_duration"] * DEFAULT_SAMPLE_RATE)]
         src_audio_dur = len(src_audio) / DEFAULT_SAMPLE_RATE
         ref_audio = read_pcm_mono(reference_audio_path)
         if not ref_audio:
@@ -709,17 +764,21 @@ def align_and_retime_job(video_path, reference_audio_path, output_video_path, *,
             "source_peaks": int(alignment.get("source_peaks") or 0),
             "onset_hop_seconds": DEFAULT_HOP_SECONDS,
             "dtw_path": dtw_path,
+            **{k: alignment[k] for k in ("reference_coverage", "source_coverage", "independent_events",
+               "warped_correlation", "ambiguous_offset", "offset_margin", "offset_seconds") if k in alignment},
         }
         mapping = build_time_mapping(
             alignment, target_duration=target_dur,
             source_video_duration=src_duration,
-            source_audio_duration=src_audio_dur,
+            source_audio_duration=src_audio_dur, audio_offset=offset,
             reference_audio_duration=ref_dur,
             min_confidence=min_confidence, min_speed=min_speed,
             max_speed=max_speed,
         )
         record["retiming"] = {
             "mode": "piecewise_smooth",
+            "stream_offset": offset, "trim_start": mapping.get("trim_start"),
+            "trailing_video": mapping.get("trailing_video"), "max_speed_step": mapping.get("max_speed_step"),
             "status": mapping["status"],
             "source_duration": mapping["source_duration"],
             "target_duration": mapping["target_duration"],

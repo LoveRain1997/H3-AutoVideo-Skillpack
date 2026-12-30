@@ -158,7 +158,7 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
                 continue
         elif category == "visual" or cid == "reference.authority_mapping":
             group = "cross_domain"
-        elif category in ("reference", "execution", "post"):
+        elif category in ("reference", "execution", "post", "audio"):
             group = "implementation_options"
         elif cid in declared:
             group = "implementation_options"
@@ -192,7 +192,25 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
                                              "task/capability-execution-receipt.json")}}
 
 
-def creative_call(route, request, selected, *, delivery=None, navigation=None):
+def audio_implementation(capability_id=None, *, backend=None, features=(), operation="render", catalog=None):
+    """Resolve a local adapter contract, never grant execution or claim runtime availability."""
+    if not capability_id and not backend:
+        raise ValueError("需明确 --capability 或 --backend")
+    entries = index_catalog(catalog if catalog is not None else load_catalog())["implementations"]
+    options = [row for cid, rows in entries.items() if cid.startswith("audio.")
+               and (not capability_id or cid == capability_id) for row in rows
+               if row.get("adapter", {}).get("operation") == operation
+               and (not backend or backend == row["provider"])
+               and row["status"]["policy"] != "denied"
+               and row["status"]["technical"] not in {"unsupported", "unknown"}
+               and row["status"]["executable"] != "unavailable"
+               and set(features) <= set(row["adapter"]["supported_features"])]
+    if not options:
+        raise ValueError(f"本地声音能力不支持该请求：{capability_id} / {backend} / {list(features)}")
+    return min(options, key=lambda row: (row["priority"], row["id"]))
+
+
+def creative_call(route, request, selected, *, delivery=None, navigation=None, music_source=None):
     """A host interprets the text. Resolve its selected skills against existing contracts only."""
     if not request.strip():
         raise ValueError("需要本轮创作原话或简短委托")
@@ -200,7 +218,8 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None):
     spec = units["routes"].get(route)
     if not spec or "h3-multimodal-prompt" not in spec["skills"]:
         raise ValueError("H3 创作试排指定 --route dance / drama / motion_transfer")
-    catalog = index_catalog(load_catalog(CATALOG_PATH))["skills"]
+    registry = load_catalog(CATALOG_PATH)
+    catalog = index_catalog(registry)["skills"]
     unknown = set(selected) - set(catalog)
     if unknown:
         raise ValueError("未登记的专业入口：" + ", ".join(sorted(unknown)))
@@ -214,7 +233,22 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None):
 
     director = spec["director"]
     # A route lists available specialties. Do not assign every owner in the route.
-    tasks = list(dict.fromkeys([director, *selected]))
+    selected = list(dict.fromkeys(selected))
+    if music_source is not None and (route != "dance" or music_source not in {"original", "existing", "none"}):
+        raise ValueError("--music-source original / existing / none 仅用于舞蹈试排")
+    if route == "dance":
+        if music_source is None:
+            if "music-director" in selected:
+                music_source = "original"
+            elif "music-analysis" in selected:
+                music_source = "existing"
+        if ((music_source != "original" and "music-director" in selected)
+                or (music_source == "none" and "music-analysis" in selected)):
+            raise ValueError("音乐来源与选用的专业能力冲突，不能替换原声或跳过实测")
+        if music_source in {"original", "existing"}:
+            selected.append("music-director" if music_source == "original" else "music-analysis")
+    story = "story-developer" in selected
+    tasks = list(dict.fromkeys((["story-developer"] if story else []) + [director, *selected]))
     if route == "dance":
         if "music-director" in tasks and "music-analysis" not in tasks:
             tasks.append("music-analysis")
@@ -235,8 +269,16 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None):
     order = [k for k in tasks if k not in downstream + last]
     order.extend(k for k in downstream if k in tasks)
     order.extend(last)
-    out = {"route": route, "director": director, "status": "DESIGN_ONLY", "execution": "NOT_RUN",
-           "request": request, "assignments": [step(k) for k in order],
+    # A projectless request contains no completed design, verified media or approved bindings.
+    current = "story-developer" if story else director
+    unresolved = route == "dance" and music_source is None
+    out = {"route": route, "director": director, "status": "NEEDS_MUSIC_DECISION" if unresolved else "DESIGN_ONLY",
+           "execution": "NOT_RUN", "design_ready": False, "h3_prompt_ready": False,
+           "assets": "UNBOUND", "now": "story_seed" if story else "brief",
+           "request": request, "assignments": [step(current)],
+           "planned": [step(k) for k in order if k != current and k != "h3-multimodal-prompt"],
+           "stop_after": "conditional_director_draft",
+           "requires": ["创意与用户锁定项", "角色、环境与起态实物依据", "表演与摄影细排", "正式工程设计检查"],
            "creative_exploration": (navigation or {}).get("creative_exploration", {}),
            "handoff": "先落实原话中的锁定项与冲突，按命中入口取用真实专业方法。当前只交创作成果和条件式方案。"
                       "无实物不报绑定，无执行不报验收。授权建项后用 task advance P --json 接续。"}
@@ -251,17 +293,27 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None):
     if route == "dance":
         out["phrase_rehearsal"] = chapter(
             "skills/dance-choreography/references/composition-workflow.md", "#### 跨段连排")
-    out["writing"] = ka.writing_brief(route, "prompts")
+    if route == "drama" and not story:
+        out["story"] = "创意提案。已有剧本沿用原文，只有故事种子时先交 story-developer。"
+    if route == "dance":
+        out["music_source"] = music_source or "undecided"
+        out["clock"] = "performance" if music_source == "none" else "unverified"
+        if music_source != "none":
+            out["requires"].insert(1, "确定音乐来源" if unresolved else "实测母带、乐句与适用的唱句时间")
     if "asset-art-director" in tasks:
         out["images"] = {"source": "IMAGE_GEN.md", "method": "local_only",
                          "translation": chapter("IMAGE_GEN.md", "### 转译流程"),
                          "handoff": "分清身份、环境、起态。能用同一张构图表达就不拆图，登记实物后才分配参考槽。"}
     if "music-director" in tasks:
-        out["music"] = {"adapter": "references/ace-music.md",
-                        "direction": chapter("references/ace-music.md", "## 从需求到声音"),
+        music = audio_implementation("audio.music_generation", catalog=registry)
+        adapter = music["adapter"]
+        out["music"] = {"capability_id": music["capability_id"], "provider": music["provider"],
                         "plan": "task/music/music-plan.json", "serves": route,
-                        "handoff": "先定演唱、画外配乐或纯器乐。ACE 候选须试听、核对并登记，保留原声要求时不可擅自替换。"}
-    if route == "dance" and "music-analysis" not in tasks:
+                        "handoff": "先定演唱、画外配乐或纯器乐。候选须试听、核对并登记，保留原声要求时不可擅自替换。"}
+        if adapter.get("direction_source"):
+            out["music"]["adapter"] = adapter["direction_source"]
+            out["music"]["direction"] = chapter(adapter["direction_source"], adapter["direction_locator"])
+    if unresolved:
         out["music_choice"] = ("先判断音乐来源。原创配乐选 music-director，已有母带选 music-analysis；"
                                "明确无音乐则用表演时钟，不推测歌词和拍点。")
     if route == "dance" and "music-analysis" in tasks:

@@ -94,9 +94,9 @@
 }
 ```
 
-- `production_route`：`h3_voice_reference`（默认正式角色对白：H3 原生表演 + 独立音色身份参考，需对应引擎实测证据）、`h3_native`（H3 原生，无音色参考；适合呼吸/笑声/即时反应或不要求严格声纹的角色）、`index_tts`（显式离线/旁白/试音降级，不作默认正式对白）、`audio_lock`（锁定指定音频与时间范围，必须实测）。
+- `production_route`：`h3_voice_reference`（默认正式角色对白：H3 原生表演 + 独立音色身份参考，需对应引擎实测证据）、`h3_native`（H3 原生，无音色参考；适合呼吸/笑声/即时反应或不要求严格声纹的角色）、`audio.voice_generation`（独立配音，旧 `index_tts` 锁定原实现。显式离线/旁白/试音降级，不作默认正式对白）、`audio_lock`（锁定指定音频与时间范围，必须实测）。
 - `identity_requirement`：`strict` 表示固定声纹是交付条件，正式角色对白应使用已验证的 `h3_voice_reference`；`flexible` 允许 H3 原生自由处理。`strict` 选 `h3_native` 必须提供跨 Job `native_voice_evidence`，否则阻断。
-- `timing_policy`：H3 原生路线（`h3_native` / `h3_voice_reference`）必须用 `performance_driven`；外部音轨路线（`index_tts` / `audio_lock`）用 `measured_audio`。
+- `timing_policy`：H3 原生路线（`h3_native` / `h3_voice_reference`）必须用 `performance_driven`；外部音轨路线（独立配音 / `audio_lock`）用 `measured_audio`。
 - `continuity_scope`：`job` / `scene` / `whole_work`；一句台词跨多个 Job 时不得使用 `job`。
 - `mode: "none"`：整部作品没有声音需求时显式声明；存在对白或声音事件时冲突。
 - 能力证据集中在 `capabilities`：`SUPPORTED` 必须有真实 `evidence`；证据要区分引擎（Tela / ComfyUI），没有对应引擎实测一律 `UNVERIFIED`。
@@ -343,7 +343,7 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 | 战斗结束余声（`recovery`） | `environment_event` / `prop_foley` | 余烬、滴水、尘土落定、兵器入鞘 |
 
 - **对白优先**：`audio_direction.mix_hierarchy` 默认对白清晰优先，战斗音效与配乐不得随意盖过正在说的话；若导演要让爆炸/打击打断台词，写成明确的时间点决定。
-- **音频路线按事件能力选**：H3 原生（`audio_production_plan` 中逐事件 `h3_native`，对白与拟音同出）与外部拟音/音效分轨（`moss_sfx` / `external_asset` / `audio_lock` 等已声明且验证的路线）都是合法路径；不强制统一音频引擎，也不假设前一 Job 自动继承声音。`audio_strategy` 仅保留为兼容性输入，没有默认值。
+- **音频路线按事件能力选**：H3 原生（`audio_production_plan` 中逐事件 `h3_native`，对白与拟音同出）与外部拟音/音效分轨（`audio.sfx_generation` / `external_asset` / `audio_lock` 等已声明且验证的路线）都是合法路径；不强制统一音频引擎，也不假设前一 Job 自动继承声音。`audio_strategy` 仅保留为兼容性输入，没有默认值。
 - **克制形容词**：写发声体、远近、持续时间与物理结果，不用 `deafening` / `blistering` / `explosive` 等夸张词代替。
 
 ## 4. 场景声景（audio_direction）
@@ -418,6 +418,6 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 ## 整集制作
 整集制作先完成 `audio_production_plan`，确认逐角色/逐事件路线；正式对白默认走 `h3_voice_reference`（需对应引擎实测）或 `h3_native`，不再默认把正式对白送入 IndexTTS。只有显式选择旁白、试音或无 H3 条件离线降级时，才运行 `audio produce --backend index` 预览；定镜后复核每个事件的 production_prompt、时长和续播范围，再按需选 `moss`、`ace`。仅获授权后追加 `--execute`。失败时保留已完成候选，修复来源后重跑；试听确认并绑定后才能进入终混。详见 USAGE.md「整集声音调度」。
 
-普通敲门、脚步、夜间底噪无需外部制作时可写声音设计，但必须显式选择 `h3_native`；仅需独立替换、精确对点或跨场连续时才写 `external`/`moss_sfx`/`ace_music` 路线与 `production_prompt`。选独立对白不等于委托模型制作其他声音。整轨替换前检查 `check_final_mix` 项，未绑定声音会丢失。
+普通敲门、脚步、夜间底噪无需外部制作时可写声音设计，但必须显式选择 `h3_native`；仅需独立替换、精确对点或跨场连续时才写 `external_asset`/`audio.sfx_generation`/`audio.music_generation` 路线与 `production_prompt`。选独立对白不等于委托模型制作其他声音。整轨替换前检查 `check_final_mix` 项，未绑定声音会丢失。
 
 需原创主题曲或配乐时查根目录 references/ace-music.md，委托 production_prompt 和可选 production_lyrics。

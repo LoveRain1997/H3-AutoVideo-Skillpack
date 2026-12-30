@@ -153,6 +153,24 @@ class AudioDecisionTests(unittest.TestCase):
         self.assertEqual(decision["line_routes"]["LINE-002"]["timing_policy"], "performance_driven")
         self.assertTrue(decision["job_routes"]["JOB-01"]["mixed_within_job"])
 
+    def test_provider_independent_routes_preserve_native_and_legacy_locks(self):
+        plan = mixed_plan()
+        legacy = list(audio_batch.requests(plan, voice_backend="qwen"))
+        self.assertEqual(legacy[0]["backend"], "index")
+        for rows in plan["audio_production_plan"].values():
+            if isinstance(rows, list):
+                for row in rows:
+                    if row["production_route"] == "index_tts":
+                        row["production_route"] = "audio.voice_generation"
+        plan["scenes"][0]["audio_direction"] = {"non_diegetic_score": {"production_prompt": "strings"}}
+        plan["audio_production_plan"]["music_events"] = [
+            {"layer": "score", "production_route": "audio.music_generation"}]
+        decision = audio_decision.resolve(plan)
+        self.assertEqual(decision["state"], "READY", decision["blockers"])
+        rows = list(audio_batch.requests(plan, voice_backend="qwen"))
+        self.assertEqual([r["backend"] for r in rows if r["kind"] == "dialogue"], ["qwen"])
+        self.assertEqual([r["backend"] for r in rows if r["kind"] == "music"], ["ace"])
+
     def test_strict_native_requires_evidence(self):
         plan = mixed_plan()
         plan["audio_production_plan"]["voice_profiles"][1]["identity_requirement"] = "strict"

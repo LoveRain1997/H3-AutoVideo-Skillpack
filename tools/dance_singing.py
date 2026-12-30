@@ -51,7 +51,7 @@ def _wav_info(path):
 
 def music_handoff(*, original):
     """One music-to-picture handoff for pre-project direction and project resumption."""
-    source = ("按综合稿写原创词曲和 ACE 提示。授权后生成、试听、选定并登记母带。保留原声时只提备选。"
+    source = ("按综合稿设计原创词曲与音乐生成请求，先预览。授权后生成、试听、选定并登记母带。保留原声时只提备选。"
               if original else "核对用户指定的真实母带与版本。缺原声时保留待补，不用新歌替代。")
     out = {
         "sequence": [
@@ -70,7 +70,7 @@ def music_handoff(*, original):
     }
     if original:
         out["music_source"] = "audio music-source --project P --id <已登记音乐ID> --target dance"
-        out["before_use"] = "按 references/ace-music.md 先试听核对并经 audio register 登记，候选不能直接送 H3。"
+        out["before_use"] = "按实际音乐适配卡先试听核对并经 audio register 登记，候选不能直接送 H3。"
     return out
 
 
@@ -175,13 +175,45 @@ def _alignment_fallback_message(summary):
             "或重新生成/对齐后再交付。")
 
 
-def check_music_duration(cfg, product, delivery=None):
-    """Check final timing; calibrated masters use the strict plan check.
+def _master_evidence(root, scenes, product):
+    """Compare decoded audio, not AAC bytes, against the same source intervals as merge."""
+    from array import array
+    import subprocess
+    import dance_jobs
+    problems, spans, source = dance_jobs.master_timeline(root, scenes, final=True)
+    if problems or not spans or not source:
+        raise ValueError("；".join(problems) or "缺少可追溯的母带切片，不能验证音乐交付")
+    ranges = dance_jobs.master_ranges(spans)
+    filters = [f"[0:a:0]atrim=start={a:.9f}:end={b:.9f},asetpts=PTS-STARTPTS[a{i}]"
+               for i, (a, b) in enumerate(ranges)]
+    filters.append("".join(f"[a{i}]" for i in range(len(ranges))) +
+                   f"concat=n={len(ranges)}:v=0:a=1[expected]")
 
-    A recorded alignment fallback is a preview, not a master: it must be
-    rejected as unverified instead of being rejected by the old planned
-    duration tolerance (or mistaken for a synchronized delivery).
-    """
+    def decode(path, args):
+        result = subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-i", str(path),
+                                 *args, "-ar", "8000", "-ac", "2", "-f", "s16le", "-"],
+                                capture_output=True, check=True, timeout=180)
+        return array("h", result.stdout)
+
+    expected = decode(source, ["-filter_complex", ";".join(filters), "-map", "[expected]"])
+    actual = decode(product, ["-map", "0:a:0"])
+    elapsed = sum(b - a for a, b in spans)
+    if (not expected or not actual or abs(len(expected) / 16000 - elapsed) > .025
+            or abs(len(actual) / 16000 - elapsed) > .055):
+        raise ValueError("母带切片或交付音轨的实际可解码长度不符")
+    # AAC is lossy. Check local windows so a substituted section cannot hide in a long song.
+    for start in range(0, min(len(expected), len(actual)), 16000):
+        ref = expected[start:start+16000]
+        got = actual[start:start+len(ref)]
+        energy = sum(x*x for x in ref[:len(got)])
+        error = sum((x-y)**2 for x, y in zip(ref, got))
+        if error > max(64**2 * len(got), .10 * energy):
+            raise ValueError(f"交付音轨在 {start/16000:g}s 附近与原始母带切片不符，复核来源、偏移和混音")
+    return elapsed
+
+
+def check_music_duration(cfg, product, delivery=None, *, root):
+    """A fallback preview is never a verified music master."""
     import subprocess
 
     features = cfg.get("features") or {}
@@ -192,19 +224,22 @@ def check_music_duration(cfg, product, delivery=None):
     if (not features.get("music_sync", True) or features.get("dialogue_lipsync")
             or not scenes or not all(s.get("audio_file") and not s.get("lines") for s in scenes)):
         return
-    expected = sum(float(s["seconds"]) for s in scenes)
+    expected = _master_evidence(Path(root), scenes, product)
     fps = float((cfg.get("output") or {}).get("fps") or (cfg.get("defaults") or {}).get("fps") or 24)
     result = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                             "stream=codec_type,duration", "-of", "json", str(product)],
+                             "stream=codec_type,duration,start_time", "-of", "json", str(product)],
                             capture_output=True, check=True, timeout=30)
     streams = json.loads(result.stdout)["streams"]
     for kind in ("video", "audio"):
         duration = next((s.get("duration") for s in streams if s.get("codec_type") == kind), None)
         if duration in (None, "N/A"):
             raise ValueError(f"无法核验 {kind} 流时长")
+        start = next(s.get("start_time", 0) for s in streams if s.get("codec_type") == kind)
+        if not abs(float(start)) <= .025:
+            raise ValueError(f"{kind} 流未从母带起点开始")
         actual = float(duration)
         if not (fps > 0 and expected > 0 and abs(actual - expected) <= 1 / fps + .025):
-            raise ValueError(f"{kind} 实测 {actual:.3f}s，音乐计划 {expected:.3f}s。按切片边界裁去各段余帧并合成母带，禁止直接拼接。")
+            raise ValueError(f"{kind} 实测 {actual:.3f}s，母带切片 {expected:.3f}s。按切片边界裁去各段余帧并合成母带，禁止直接拼接。")
 
 
 def _multi_job_audio_errors(root, board, cuts, scenes):

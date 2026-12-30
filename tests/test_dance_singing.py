@@ -26,15 +26,41 @@ class SingingTests(unittest.TestCase):
     def test_music_final_rejects_padded_concat(self):
         from unittest.mock import patch
         cfg = {"scenes": [{"audio_file": "track.wav", "seconds": 99.6}]}
-        with patch("subprocess.run") as probe:
+        with patch.object(ds, "_master_evidence", return_value=99.6), patch("subprocess.run") as probe:
             for video, audio in [(99.58333, 99.6), (102.958, 102.292), (99.58333, 102.292)]:
                 probe.return_value.stdout = json.dumps({"streams": [
                     {"codec_type": "video", "duration": video}, {"codec_type": "audio", "duration": audio}]})
                 if audio == 99.6:
-                    ds.check_music_duration(cfg, "movie.mp4")
+                    ds.check_music_duration(cfg, "movie.mp4", root=self.root)
                 else:
                     with self.assertRaises(ValueError):
-                        ds.check_music_duration(cfg, "movie.mp4")
+                        ds.check_music_duration(cfg, "movie.mp4", root=self.root)
+
+    def test_master_evidence_rejects_equal_duration_substitution(self):
+        import hashlib
+        import shutil
+        import subprocess
+        if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+            self.skipTest("requires ffmpeg/ffprobe")
+        source, movie = self.root / "master.wav", self.root / "delivery.mp4"
+        cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i"]
+        subprocess.run(cmd + ["sine=frequency=523:duration=2", str(source)], check=True)
+        manifest = {"meta": {"source": source.name, "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest()},
+                    "segments": [{"file": "cut.wav", "start": .5, "end": 1.5}]}
+        (self.root / "task/cuts_manifest.json").write_text(json.dumps(manifest))
+        cfg = {"scenes": [{"audio_file": "cut.wav", "seconds": 9.0}]}
+        for same in (True, False):
+            audio = (["-i", str(source), "-af", "atrim=start=0.5:end=1.5,asetpts=PTS-STARTPTS"]
+                     if same else ["-f", "lavfi", "-i", "sine=frequency=760:duration=1"])
+            subprocess.run(cmd + ["color=s=32x32:r=24:d=1", *audio, "-c:a", "aac", str(movie)], check=True)
+            if same:
+                ds.check_music_duration(cfg, movie, root=self.root)
+            else:
+                with self.assertRaisesRegex(ValueError, "交付音轨"):
+                    ds.check_music_duration(cfg, movie, root=self.root)
+        source.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "E_MASTER_SOURCE_HASH_MISMATCH"):
+            ds.check_music_duration(cfg, movie, root=self.root)
 
     def test_alignment_fallback_is_preview_not_final_master(self):
         from unittest.mock import patch
@@ -46,7 +72,7 @@ class SingingTests(unittest.TestCase):
             "reason": "SEG08-J01:error(alignment failed)"}}
         with patch("subprocess.run") as probe:
             with self.assertRaises(ds.MusicAlignmentFallbackError) as ctx:
-                ds.check_music_duration(cfg, "movie.mp4", delivery=fallback)
+                ds.check_music_duration(cfg, "movie.mp4", root=self.root, delivery=fallback)
             self.assertIn("SEG08-J01", str(ctx.exception))
             self.assertIn("未校准预览", str(ctx.exception))
             probe.assert_not_called()
@@ -55,20 +81,20 @@ class SingingTests(unittest.TestCase):
                 "status": "aligned", "unverified_jobs": ["SEG08-J01"],
                 "fallback_used": False}}
             with self.assertRaises(ds.MusicAlignmentFallbackError):
-                ds.check_music_duration(cfg, "movie.mp4", delivery=inconsistent)
+                ds.check_music_duration(cfg, "movie.mp4", root=self.root, delivery=inconsistent)
         aligned = {"audio_alignment": {
             "status": "aligned", "unverified_jobs": [], "fallback_used": False}}
-        with patch("subprocess.run") as probe:
+        with patch.object(ds, "_master_evidence", return_value=5), patch("subprocess.run") as probe:
             probe.return_value.stdout = json.dumps({"streams": [
                 {"codec_type": "video", "duration": 5.0},
                 {"codec_type": "audio", "duration": 5.0}]})
-            ds.check_music_duration(cfg, "movie.mp4", delivery=aligned)
+            ds.check_music_duration(cfg, "movie.mp4", root=self.root, delivery=aligned)
             # A verified master still gets the strict timeline check.
             probe.return_value.stdout = json.dumps({"streams": [
                 {"codec_type": "video", "duration": 5.0},
                 {"codec_type": "audio", "duration": 6.0}]})
             with self.assertRaises(ValueError):
-                ds.check_music_duration(cfg, "movie.mp4", delivery=aligned)
+                ds.check_music_duration(cfg, "movie.mp4", root=self.root, delivery=aligned)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

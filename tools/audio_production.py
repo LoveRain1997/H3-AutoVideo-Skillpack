@@ -18,11 +18,19 @@ from decimal import Decimal
 import asset_manager as assets
 import ace_adapter
 import audio_decision
+from capability_engine import audio_implementation
 import resource_runtime
 
 RATE = 48000
 PLAN = "task/drama/drama-plan.json"
 LAYOUT = {
+    "qwen": ("services/tts-qwen", [
+        ".venv/Scripts/python.exe", "qwen_tts/inference/qwen3_tts_model.py",
+    ]),
+    "qwen_base": ("models/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-Base", [
+        "config.json", "model.safetensors", "vocab.json", "merges.txt", "generation_config.json",
+        "speech_tokenizer/config.json", "speech_tokenizer/model.safetensors",
+    ]),
     "index": (
         "services/tts-index",
         [
@@ -127,7 +135,7 @@ def doctor(deep=False):
             else:
                 service = {"status": "UNKNOWN", "evidence": "可执行文件不存在"}
             model_state = "UNLOADED" if service["status"] == "STOPPED" else "UNKNOWN"
-        elif name in ("index", "moss"):
+        elif name in ("index", "moss", "qwen"):
             venv = root / ".venv/Scripts/python.exe" if root else None
             cli_state = "AVAILABLE" if venv and venv.is_file() else "UNAVAILABLE"
             runtime_state = (
@@ -263,11 +271,11 @@ def register(root, args):
         )
     if path.is_relative_to(root / "audio/candidates"):
         receipt = read(path.parent / "result.json")
-        allowed = {"index": {"dialogue"}, "moss": {"sfx", "ambience"}, "ace": {"music"}}
+        impl = audio_implementation(receipt.get("capability_id"), backend=receipt["backend"])
         if (
             receipt.get("sha256") != args.sha256
             or receipt.get("key") != path.parent.name
-            or args.kind not in allowed.get(receipt.get("backend"), set())
+            or args.kind not in impl["adapter"]["asset_kinds"]
         ):
             raise ValueError("候选文件、声音用途或回执不一致")
         if args.kind == "dialogue" and receipt.get("inputs") != dialogue_inputs(
@@ -559,18 +567,20 @@ def direct(root, plan):
     new_production_plan = (
         "audio_production_plan" in plan and plan.get("audio_production_plan") is not None
     )
+    providers = {k: audio_implementation(cid)["provider"] for k, cid in (
+        ("sfx", "audio.sfx_generation"), ("music", "audio.music_generation"))}
     layers = []
     for scene in plan.get("scenes", []):
         direction = scene.get("audio_direction") or {}
         timeline = scene.get("scene_timeline") or {}
         for layer, kind, backend, items in [
-            ("sound_events", "sfx", "moss", timeline.get("sound_events", [])),
-            ("ambience_beds", "ambience", "moss", direction.get("ambience_beds", [])),
-            ("diegetic_music", "music", "ace", direction.get("diegetic_music", [])),
+            ("sound_events", "sfx", providers["sfx"], timeline.get("sound_events", [])),
+            ("ambience_beds", "ambience", providers["sfx"], direction.get("ambience_beds", [])),
+            ("diegetic_music", "music", providers["music"], direction.get("diegetic_music", [])),
             (
                 "non_diegetic_score",
                 "music",
-                "ace",
+                providers["music"],
                 [direction["non_diegetic_score"]]
                 if direction.get("non_diegetic_score")
                 else [],
@@ -589,7 +599,8 @@ def direct(root, plan):
                 if new_production_plan:
                     route_row = audio_decision.layer_route(plan, layer, label, item)
                     route = route_row.get("production_route") if route_row else None
-                    can_generate = route in ("moss_sfx", "ace_music")
+                    can_generate = (route in audio_decision.MUSIC_ROUTES if kind == "music"
+                                    else route in audio_decision.SFX_ROUTES)
                     source = (
                         "asset"
                         if aid
@@ -599,13 +610,7 @@ def direct(root, plan):
                         if route == "h3_native"
                         else "decision_required"
                     )
-                    candidate = (
-                        "moss"
-                        if can_generate and prompt and route == "moss_sfx"
-                        else "ace"
-                        if can_generate and prompt and route == "ace_music"
-                        else None
-                    )
+                    candidate = backend if can_generate and prompt and not aid else None
                 else:
                     source = (
                         "asset"
@@ -647,7 +652,7 @@ def direct(root, plan):
         if strategy == "native_av"
         else "确认并绑定试音样本"
         if any(x["action"] != "REUSE" for x in requests)
-        else "登记并绑定已审对白，或授权后使用 IndexTTS 制作候选"
+        else "登记并绑定已审对白，或授权后使用独立配音制作候选"
         if any(not x.get("audio_asset_id") for x in lines)
         else "运行 audio timing 复核台词与动作时间轴"
     )
@@ -1054,6 +1059,8 @@ def mix(root, spec, folder):
 
 
 def compose(root, plan, create=False):
+    if audio_implementation("audio.audio_processing", features=["mix"], operation="compose")["provider"] != "ffmpeg":
+        raise ValueError("当前混音实现未接入")
     root = Path(root).resolve()
     spec = schedule(root, plan)
     folder = local(root, "audio/mixes/" + digest(spec))
@@ -1146,7 +1153,13 @@ def drive_tracks(root, plan, cfg):
 
 def prepare(root, args, plan=None):
     """Resolve a single request for both render and episode production."""
-    backend = args.backend
+    impl = audio_implementation(getattr(args, "capability", None), backend=args.backend,
+                                features=getattr(args, "require_feature", None) or ())
+    backend, adapter = impl["provider"], impl["adapter"]
+    if impl["path"] != "tools/audio_production.py" or backend not in {"index", "qwen", "ace", "moss"}:
+        raise ValueError("没有可用的本地适配器")
+    if getattr(args, "capability", None) and getattr(args, "line", None) and impl["capability_id"] != "audio.voice_generation":
+        raise ValueError("台词只用于独立配音")
     lyrics = getattr(args, "lyrics", None)
     lyric_file = getattr(args, "lyrics_file", None)
     if lyric_file is not None:
@@ -1163,10 +1176,11 @@ def prepare(root, args, plan=None):
         raise ValueError("音乐控制参数只适用于 ACE")
     paths = locations()
     info = doctor()["backends"]
-    if info[backend]["missing"] or (backend == "moss" and info["effects"]["missing"]):
+    required = {"qwen": ["qwen", "qwen_base"], "moss": ["moss", "effects"]}.get(backend, [backend])
+    if any(info[k]["missing"] for k in required):
         raise ValueError("模型文件未就绪，请先运行 audio doctor")
     base = paths[backend]
-    if backend == "index":
+    if impl["capability_id"] == "audio.voice_generation":
         if plan is None:
             plan = read(local(root, PLAN))
         line = unique_line(plan, args.line)
@@ -1179,12 +1193,22 @@ def prepare(root, args, plan=None):
             use_emo_text=bool(emotion),
             emo_text=emotion or None,
         )
+        if backend == "qwen":
+            if emotion:
+                raise ValueError("当前配音实现只支持声线参考，不能静默忽略表演指导")
+            language = {"zh": "Chinese", "en": "English", "ja": "Japanese", "es": "Spanish",
+                        "fr": "French", "ko": "Korean", "de": "German", "it": "Italian",
+                        "ru": "Russian", "pt": "Portuguese"}.get(request["lang"])
+            if not language:
+                raise ValueError("当前配音实现不支持该语言")
+            request = dict(text=line["text"], language=language, ref_audio=str(path),
+                           x_vector_only_mode=True)
         inputs = dialogue_inputs(line, row)
     else:
         if (
             not args.prompt
             or not args.prompt.strip()
-            or not 0 < args.seconds <= (30 if backend == "moss" else 600)
+            or not 0 < args.seconds <= adapter["max_seconds"]
         ):
             raise ValueError("请指定声音描述和有效时长")
         request = dict(
@@ -1295,7 +1319,7 @@ def prepare(root, args, plan=None):
     else:
         files = [
             paths[k] / f
-            for k in ([backend, "effects"] if backend == "moss" else [backend])
+            for k in required
             for f in LAYOUT[k][1]
         ]
     version = digest([(str(f), f.stat().st_size, f.stat().st_mtime_ns) for f in files])
@@ -1304,6 +1328,7 @@ def prepare(root, args, plan=None):
     filename = "original.flac" if backend == "ace" else "original.wav"
     job = dict(
         backend=backend,
+        capability_id=impl["capability_id"], model_id=adapter["model_id"],
         base=str(base),
         request=request,
         key=key,
@@ -1423,6 +1448,7 @@ def publish(job, generate):
             k: job[k]
             for k in ("backend", "inputs", "key", "install_fingerprint", "output")
         }
+        receipt.update({k: job[k] for k in ("capability_id", "model_id") if k in job})
         receipt.update(
             status="UNREVIEWED", sha256=assets._sha256_file(out), audio=streams[0]
         )
@@ -1530,6 +1556,18 @@ def worker(backend, root, jobs):
 
         def generate(out, req):
             tts.infer(output_path=str(out), **req)
+    elif backend == "qwen":
+        import torch
+        import soundfile
+        from qwen_tts import Qwen3TTSModel
+        model = Qwen3TTSModel.from_pretrained(
+            str(locations()["qwen_base"]), device_map="cuda:0", dtype=torch.bfloat16,
+            local_files_only=True,
+        )
+
+        def generate(out, req):
+            waves, rate = model.generate_voice_clone(**req)
+            soundfile.write(str(out), waves[0], rate)
     elif backend == "moss":
         import importlib.util
 
@@ -1565,8 +1603,8 @@ def worker(backend, root, jobs):
         req = job["request"]
         print("candidate", job["key"], flush=True)
         if (
-            backend == "index"
-            and assets._sha256_file(Path(req["spk_audio_prompt"]))
+            backend in {"index", "qwen"}
+            and assets._sha256_file(Path(req["ref_audio" if backend == "qwen" else "spk_audio_prompt"]))
             != job["inputs"]["voice_sha256"]
         ):
             raise ValueError("试音样本在执行前变更")
@@ -1810,8 +1848,10 @@ def render(root, args):
     if not args.execute:
         result = dict(
             status="NOT_RUN",
-            **{k: job[k] for k in ("backend", "inputs", "key", "output")},
+            **{k: job[k] for k in ("backend", "inputs", "key", "output", "capability_id", "model_id") if k in job},
         )
+        if job["backend"] == "qwen":
+            result["voice_request"] = {"language": job["request"]["language"], "mode": "voice_clone"}
         if job["backend"] == "ace":
             result["music_request"] = {key: job["request"][key]
                                        for key in ("prompt", "lyrics", "seconds", "seed")
@@ -2434,14 +2474,17 @@ def main(argv):
     batch = ops["produce"]
     batch.add_argument(
         "--backend",
-        choices=["index", "moss", "ace"],
+        choices=["index", "qwen", "moss", "ace"],
         action="append",
         help="只处理指定后端，可重复",
     )
+    batch.add_argument("--voice-backend", help="仅指定未锁定实现的独立配音，--backend 仍只筛选队列")
     batch.add_argument("--execute", action="store_true")
     add_gpu_args(batch)
     run = ops["render"]
-    run.add_argument("--backend", choices=["index", "moss", "ace"], required=True)
+    run.add_argument("--backend", help="可选，锁定本地实现，不隐式切换")
+    run.add_argument("--capability", help="目录能力 ID，如 audio.voice_generation")
+    run.add_argument("--require-feature", action="append", help="所需特性，可重复，不支持时停止")
     words = run.add_mutually_exclusive_group()
     words.add_argument("--lyrics", help="ACE 歌词正文，省略歌词制作纯音乐")
     words.add_argument("--lyrics-file", type=Path, help="带段落标签的 UTF-8 歌词")

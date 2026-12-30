@@ -680,6 +680,48 @@
           "owner_skills": []
         }
       ]
+    },
+    {
+      "id": "audio",
+      "label": "本地声音生产",
+      "capabilities": [
+        {
+          "id": "audio.music_generation",
+          "label": "原创音乐",
+          "summary": "音乐设计与可选歌词，交付待试听候选。",
+          "produces": [
+            "music_candidate"
+          ],
+          "default_necessity": "preferred"
+        },
+        {
+          "id": "audio.voice_generation",
+          "label": "独立配音",
+          "summary": "绑定台词与授权声线，独立于视频原生对白。",
+          "produces": [
+            "dialogue_candidate"
+          ],
+          "default_necessity": "preferred"
+        },
+        {
+          "id": "audio.sfx_generation",
+          "label": "音效与环境声",
+          "summary": "效果描述与持续时间，环境床与事件分别绑定。",
+          "produces": [
+            "effect_candidate"
+          ],
+          "default_necessity": "preferred"
+        },
+        {
+          "id": "audio.audio_processing",
+          "label": "本地音频处理",
+          "summary": "按已绑定音轨与时间窗处理，复核混音。",
+          "produces": [
+            "mix"
+          ],
+          "default_necessity": "preferred"
+        }
+      ]
     }
   ],
   "skills": [
@@ -2433,6 +2475,188 @@
         "evidence": "source_verified",
         "executable": "ready",
         "policy": "allowed"
+      }
+    },
+    {
+      "id": "impl.audio.music_generation.ace",
+      "capability_id": "audio.music_generation",
+      "kind": "script",
+      "provider": "ace",
+      "path": "tools/audio_production.py",
+      "consumes": [
+        "prompt",
+        "seconds"
+      ],
+      "produces": [
+        "music_candidate"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "ACE Music V1 Flash",
+        "supported_features": [
+          "lyrics",
+          "instrumental",
+          "music_control"
+        ],
+        "asset_kinds": [
+          "music"
+        ],
+        "max_seconds": 600,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听、核对内容与时长后登记绑定",
+        "direction_source": "references/ace-music.md",
+        "direction_locator": "## 从需求到声音"
+      }
+    },
+    {
+      "id": "impl.audio.voice_generation.index",
+      "capability_id": "audio.voice_generation",
+      "kind": "script",
+      "provider": "index",
+      "path": "tools/audio_production.py",
+      "consumes": [
+        "line",
+        "voice_sample"
+      ],
+      "produces": [
+        "dialogue_candidate"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "IndexTTS-2.5",
+        "supported_features": [
+          "voice_clone",
+          "emotion_text"
+        ],
+        "asset_kinds": [
+          "dialogue"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听、核对内容与时长后登记绑定"
+      }
+    },
+    {
+      "id": "impl.audio.voice_generation.qwen",
+      "capability_id": "audio.voice_generation",
+      "kind": "script",
+      "provider": "qwen",
+      "path": "tools/audio_production.py",
+      "consumes": [
+        "line",
+        "voice_sample"
+      ],
+      "produces": [
+        "dialogue_candidate"
+      ],
+      "priority": 20,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "Qwen3-TTS-12Hz-1.7B-Base",
+        "supported_features": [
+          "voice_clone"
+        ],
+        "asset_kinds": [
+          "dialogue"
+        ],
+        "max_seconds": 0,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听、核对内容与时长后登记绑定"
+      }
+    },
+    {
+      "id": "impl.audio.sfx_generation.moss",
+      "capability_id": "audio.sfx_generation",
+      "kind": "script",
+      "provider": "moss",
+      "path": "tools/audio_production.py",
+      "consumes": [
+        "prompt",
+        "seconds"
+      ],
+      "produces": [
+        "effect_candidate"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "MOSS-SoundEffect-v2.0",
+        "supported_features": [
+          "sfx",
+          "ambience"
+        ],
+        "asset_kinds": [
+          "sfx",
+          "ambience"
+        ],
+        "max_seconds": 30,
+        "resource": "local_gpu",
+        "operation": "render",
+        "quality_profile": "试听、核对内容与时长后登记绑定"
+      }
+    },
+    {
+      "id": "impl.audio.audio_processing.ffmpeg",
+      "capability_id": "audio.audio_processing",
+      "kind": "script",
+      "provider": "ffmpeg",
+      "path": "tools/audio_production.py",
+      "consumes": [
+        "schedule",
+        "tracks"
+      ],
+      "produces": [
+        "mix"
+      ],
+      "priority": 10,
+      "approval_required": true,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "unknown",
+        "policy": "unconfirmed"
+      },
+      "adapter": {
+        "model_id": "FFmpeg",
+        "supported_features": [
+          "mix"
+        ],
+        "asset_kinds": [
+          "mix"
+        ],
+        "max_seconds": 0,
+        "resource": "local_cpu",
+        "operation": "compose",
+        "quality_profile": "复听混音、核对同步"
       }
     }
   ]
