@@ -53,13 +53,44 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
 - 已有母带：登记后按 `audio music-source --target dance|drama|game` 交接；转编舞时以实测分析为准，不拿标称 BPM 切段。动作迁移没有独立 `music-source` 目标：默认保留源视频原声；确需替换音乐时先确认混音主带，用现有 `audio mux --video ... --replace-audio` 替换并核对视频流、时长与动作时间轴未被改动，未经用户授权不得为适配音乐重排动作。
 - 看封面/海报图：图片生成走 `IMAGE_GEN.md`；只要封面时不启动音乐模型。
 
-## 按需组合的专业能力（18 项，不是 18 步流程）
+## 多源翻拍：先定音乐策略与时间轴
+
+素材包含已有歌曲或母带（一首或多首）、参考视频、目标画面时，先做两个决定再谈编曲与提示词。本节是策略入口，具体编曲、配乐事件与 ACE 能力边界在各自原文，不重复展开。
+
+**1. 选音乐策略**（按“要保留什么”选，不按曲风偏好）：
+
+| 策略 | 保留什么 | 主要手段 | 详细方法 |
+|---|---|---|---|
+| 原曲保留 | 原母带全部 | 不重新生成，直接进入分析/交接 | 本卡「已有母带交接」 |
+| 主曲 Cover | 原曲的旋律、音色与整体听感 | 单个参考音频走 ACE `--cover`；或重写成有新编曲的歌模仿其风格 | 根 `references/ace-music.md`「Cover 参考翻唱：控制边界与节奏保真分层」 |
+| 统一原创母带 | 目标画面与段落需求 | 取多首素材的动机、配器、情绪重写为一首新歌 | `references/arrangement-production.md` §4A |
+| Medley 串烧 | 两首以上各自可识别的片段 | 同速统一编曲、分段变速串烧或母题重构 | `references/arrangement-production.md` §4A |
+| 画面优先配乐 | 画面节奏与段落功能 | 器乐/歌曲跟随镜头、动作或剧情事件 | `references/media-scoring.md` §2A |
+| 混合 | 由导演逐段声明 | 例如主歌 Cover、副歌重编、引子引用原曲 | 拆到具体片段分别定策略 |
+
+- Cover 与“重写一首像它的歌”是两条不同路线：前者把源音频整体交给模型，只有 `--cover` 一个条件；后者把源曲听成自己的作曲与编曲决定，再下发 caption 与 plan。要保住原曲身份选前者，要精确控制速度、调性或乐句选后者。两者都不是精确翻唱，保留了什么必须生成后实测与试听核对。
+- 源视频节奏、源曲拍点、目标母带、目标画面互不一致时，按下面时间轴分工裁决，不让同一份素材同时充当两套节奏权威。
+
+**2. 分清三种时间轴**（同一作品只让一条对成片节奏负责）：
+
+| 时间轴 | 是什么 | 证据来源 | 用途 |
+|---|---|---|---|
+| 源时间轴 Source Timeline | 源视频、源曲自己的秒点、拍点、剪辑点 | 源视频反推（`skills/video-reverse/SKILL.md`）与源曲分析 | 只作证据：原片怎么发生、能借用什么母题 |
+| 母带时间轴 Master Timeline | 定稿新作品（新生成母带或保留的原曲）的实际拍点、乐句、重音、能量 | `music-analysis` 实测 + 试听 | 目标作品的唯一节奏权威，编舞、镜头、剪辑都对齐它 |
+| 运行时时间轴 Runtime Timeline | H3 实际生成帧数、时长与校准后的成片时间 | 生成回执与 Job 对齐记录 | 生成后的局部校准，不回写母带设计 |
+
+- 源视频与新音乐冲突时默认以母带时间轴为准：源视频只作离线证据，或按母带时间重映射后再决定是否作为 H3 的 `<Video N>` 参考（切片与反推权责见 `skills/video-reverse/SKILL.md`）。
+- 生成后的 DTW/局部变速只校准运行时偏差，不替代导演在母带上做的节奏设计（校准规则见 `skills/dance-director/SKILL.md` 共享素材段）。
+- 源曲与目标母带各自取证、不混用；音乐事件如何对应动作、摄影、灯光与剪辑见 `references/media-scoring.md` §2A 与 `core/quality/mv-directing.md` §2。
+
+## 按需组合的专业能力（19 项，不是 19 步流程）
 
 只有命中当前问题才加载对应能力与原文；不逐项打卡，不做固定工序。
 
 | 组 | 能力 | 何时用 | 主要知识 |
 |---|---|---|---|
 | 定位 | 1 创作定位与意图继承 | 任何任务起点；配乐时继承上游 `director_intent` | 本卡 + `core/quality/director-intent.md` |
+| 定位 | 19 多源翻拍与音乐策略 | 已有歌曲/母带、多首素材或参考视频要翻拍、串烧或融合时先定策略与时间轴 | 本卡「多源翻拍」、`references/arrangement-production.md` §4A |
 | 词 | 2 歌词立意与叙事设计 | 写词前定视角、人物、事件与信息释放 | `references/songwriting.md` |
 | 词 | 3 歌词写作与韵律修整 | 写词、改词、修倒字与拗口 | `references/songwriting.md` |
 | 词 | 4 原曲填词与节奏适配 | 已有旋律/原曲，需要可唱的新词 | `references/songwriting.md` |
@@ -84,7 +115,7 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
 2. **先做导演判断，再下笔**：先明确这首歌/这段配乐要让人听到什么、靠什么机制实现（节奏、动机、配器、演唱、留白），再写词/写结构/写提示词；不要从曲风标签或模板填空开始。按[歌曲写作指引](../../references/writing-anti-ai-slop.md) §2 和 `references/songwriting.md` 试唱，保留原唱的口吻与有意复现。模型的音色、配器和控制指令放在各自字段，不混进歌词。结合作曲与编曲来回推演，不先定死曲式再硬塞。
 3. **按需读原文**：用 `knowledge browse --route music` 看导航，用 `knowledge search --library music "术语"` 定位章节，再用 `reading page --skill music-director --path PATH` 读实际原文；`reading plan --skill music-director`（或 `--route music`）列出核心卡、六篇知识文档、自检卡与 ACE 适配卡（无需视频工程）。只读与当前问题相关的原文，命中摘要不等于读过或采用。
 4. **产出可执行表达**：歌词带段落标签；设计写清意图、结构、编曲事件、演唱要点与可选参数；提示词只写模型实际能接收的控制（见适配卡证据等级）。
-5. **需要生成时走适配层**：先给生成方案与预览（`python scripts/h3av.py audio render --project P --backend ace ...` 默认预览），得到用户授权后追加 `--execute`。预览只读：不申请 GPU 租约、不启动服务。执行时由公共运行时协调 GPU 与服务归属（策略 auto/wait/fail_fast/parallel，可经 `--gpu-policy` 或 `H3AV_RESOURCE_POLICY` 设置；资源不足只等待或明确报错，不自动降质量、不杀外部进程）；就绪状态用 `python scripts/h3av.py audio doctor` 查看（多维只读，`--deep` 额外读 CLI 帮助；不启动模型/服务）。候选文件、请求与结果回执保留（含 resource/service 证据）；更换 seed 不覆盖旧候选。服务状态与外部服务由用户掌控，不擅自停止或卸载其他任务。已安装 ACE 的原生控制能力用 `python scripts/h3av.py audio ace-capabilities` 查询（只读 CLI 帮助、`ps --json` 与模型目录，不启动模型）；SheetSage2 字段的单一权威、投影关系与 Cover 放行/拒绝边界统一见 `references/ace-music.md` §F01（`optional_components.sheet_sage2` 管磁盘事实，`runtime.sheetsage2_available` 管运行服务可用性，`cover.dependencies` 等为派生摘要；`INSTALLED_UNVERIFIED` 不等于可用也不提前拒绝，缺失只阻塞 Cover，未经用户授权不下载/安装 gated 模型）；结构化音乐控制见下节。
+5. **需要生成时走适配层**：先给生成方案与预览（`python scripts/h3av.py audio render --project P --backend ace ...` 默认预览），得到用户授权后追加 `--execute`。预览只读：不申请 GPU 租约、不启动服务。执行时由公共运行时协调 GPU 与服务归属（策略 auto/wait/fail_fast/parallel，可经 `--gpu-policy` 或 `H3AV_RESOURCE_POLICY` 设置；资源不足只等待或明确报错，不自动降质量、不杀外部进程）；就绪状态用 `python scripts/h3av.py audio doctor` 查看（多维只读，`--deep` 额外读 CLI 帮助；不启动模型/服务）。候选文件、请求与结果回执保留（含 resource/service 证据）；更换 seed 不覆盖旧候选。服务状态与外部服务由用户掌控，不擅自停止或卸载其他任务。已安装 ACE 的原生控制能力用 `python scripts/h3av.py audio ace-capabilities` 查询（只读 CLI 帮助、`ps --json` 与模型目录，不启动模型）；SheetSage2 字段的单一权威、投影关系与 Cover 放行/拒绝边界统一见根 `references/ace-music.md`「SheetSage2 与 MERT」（`optional_components.sheet_sage2` 管磁盘事实，`runtime.sheetsage2_available` 管运行服务可用性，`cover.dependencies` 等为派生摘要；`INSTALLED_UNVERIFIED` 不等于可用也不提前拒绝，缺失只阻塞 Cover，未经用户授权不下载/安装 gated 模型）；结构化音乐控制见下节。
 6. **评审与反馈闭环**：交付前按 `references/review-and-audit.md` 做 L0–L3 自检；生成后分别核对四层：**创作目标（Music Director）→ 实际提交（ACE Adapter）→ 模型内部计划/Score（由运行日志捕获 `model-plan.json` 且登记到回执；未捕获写 `captured:false`，不拿 `ace-plan.txt` 冒充）→ 生成事实（实际音频分析＋试听）**。`score_output` 与输入乐谱字节一致时只记 `provenance=identical_to_input_score`，不能称模型独立生成；BPM 估算出现倍速/半速歧义时保留 `bpm_candidates`，不把估算值当绝对事实；Retake 前缀以解码 PCM 对比判断“基本保留/逐样本相同/已改变”，衔接听感未试听写 `UNVERIFIED`。用 `audio music-analyze --project P --candidate KEY` 复用现有分析（BPM 为估算、标方法；响度/真峰值用 ffmpeg ebur128）并绑定音频 SHA256；`audio music-feedback --candidate KEY --start S --end E --note "..." --capability audio_capable|text_only|metadata_only|unknown` 记录带时间区间的试听反馈（非实际试听保持 `UNVERIFIED`）；`audio music-decision --candidate KEY --decision adopt|keep|retake|reject --reason "..."` 记录采用/返修决定（retake 必须写“保留前缀、重生成后段、不是任意区间编辑”）；`audio music-review` 查看对账快照，`audio music-compare --candidates A B ...` 只比较事实、不给艺术分数。没有项目 `acceptance_criteria` 明确容差时不存在全局 BPM 阈值；`required` 控制项未验证保持 `UNVERIFIED`。导演意图变更后 `music-review` 提示复核（可用 `--ack-intent` 确认），不强制重新生成。音频变化后旧分析/反馈/决策失效，不继承为当前证据；没有实际听感的结论一律标 `UNVERIFIED`，不伪造已验证。
 7. **交接**：舞蹈（母带 + 实测分析 → `music-analysis` → `dance-director`，不拿音乐情绪自动改舞蹈设计）；短剧（配乐对象填入 `audio_direction`，按时间轴混音并核对对白避让；不默认所有短剧都要配乐，也不把音乐情绪自动变成打光/天气/场景）；Galgame（`bgm_file`/`sfx_file`，切换与读档行为之外还要检查循环接缝的客观 PCM 连续性，不能只看文件登记）；动作迁移（默认保留原声，替换音乐不改视频流与动作时间轴，动作节奏匹配需实际业务核验）。见 `references/media-scoring.md` 与 `USAGE.md`。
 

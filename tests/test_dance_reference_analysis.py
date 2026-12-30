@@ -57,6 +57,58 @@ class DanceReferenceAnalysisContract(unittest.TestCase):
         self.assertEqual(len(whole), 1)
         self.assertEqual((whole[0]["start_time"], whole[0]["end_time"]), (0.0, 8.0))
 
+    def test_direction_maps_multiple_references_to_one_job_by_shot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "task").mkdir()
+            def save(name, obj):
+                (root / "task" / name).write_text(
+                    json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+            sha_a, sha_b = "a" * 64, "b" * 64
+            ctx = {"sources": [{"kind": "video", "source_id": "VA"},
+                               {"kind": "video", "source_id": "VB"},
+                               {"kind": "audio", "source_id": "MA"}],
+                   "user_requirements": [{"kind": "require_reference_fusion",
+                                          "statement": "融合", "source_ids": ["VA", "VB"]}],
+                   "computed": {"source_integrity": [
+                       {"source_id": "VA", "locked_snapshot": {"source_sha256": sha_a}},
+                       {"source_id": "VB", "locked_snapshot": {"source_sha256": sha_b}}]}}
+            save("creative_context.json", ctx)
+            save("music-analysis.json", {
+                "audio_source_id": "MA", "analysis_status": "complete",
+                "full_analysis": {"section_readings": [{"id": "P1", "manifest_ranges": [
+                    {"segment_id": "SEG01", "local_start": 0, "local_end": 4.5}]}]}})
+            save("art-direction.json", {"director_intent": {
+                "creative_mode": "fusion", "reference_inputs": [
+                    {"reference_id": "VA", "source_type": "video", "adaptation_status": "adopted",
+                     "authority_scope": ["composition"], "adopted_reason": "借开场构图",
+                     "applicable_targets": ["SEG01-SH01"]},
+                    {"reference_id": "VB", "source_type": "video", "adaptation_status": "adopted",
+                     "authority_scope": ["motion"], "adopted_reason": "借手部动作",
+                     "applicable_targets": ["SEG01-SH02"]}]}})
+            dra.save_reference(root / "task/reference-analysis.json", {
+                "reference_id": "VA", "source": {"duration_seconds": 6, "sha256": sha_a},
+                "analysis_status": "director_reviewed", "gaps": [],
+                "analysis": {"camera_grammar": [
+                    {"start": 0, "end": 2, "observation": "中远景缓慢推近",
+                     "applicable_targets": ["SEG01-SH01"]}]}})
+            dra.save_reference(root / "task/reference-analysis.json", {
+                "reference_id": "VB", "source": {"duration_seconds": 6, "sha256": sha_b},
+                "analysis_status": "director_reviewed", "gaps": [],
+                "analysis": {"motion_events": [
+                    {"start": 1, "end": 2.5, "observation": "抬腕接甩手",
+                     "applicable_targets": ["SEG01-SH02"]}]}})
+            jobs = [{"id": "SEG01-J01", "segment_id": "SEG01", "start": 0, "end": 4.5,
+                     "shot_ids": ["SEG01-SH01", "SEG01-SH02"]}]
+            out = dra.direction(root, context=ctx, jobs=jobs)
+            self.assertEqual(out["issues"], [])
+            rows = out["by_job"]["SEG01-J01"]
+            self.assertEqual([r["reference_id"] for r in rows], ["VA", "VB"])
+            self.assertEqual(rows[0]["targets"], ["SEG01-SH01"])
+            self.assertEqual(rows[1]["targets"], ["SEG01-SH02"])
+            self.assertEqual(rows[0]["scope"], ["composition"])
+            self.assertEqual(rows[1]["observations"][0]["observation"], "抬腕接甩手")
+
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),
                          "ffmpeg/ffprobe not installed")
     def test_cli_extracts_evidence_without_inventing_analysis(self):

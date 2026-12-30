@@ -469,7 +469,7 @@ def _select_field(doc, selector, field):
             raise ValueError("one selector required")
         key, ident = next(iter(selector.items()))
         collection = {"shot_id": "shots", "segment_id": "segments", "motion_id": "motions",
-                      "scene_id": "scenes", "line_id": "dialogue_lines"}.get(key)
+                      "scene_id": "scenes", "line_id": "dialogue_lines", "node_id": "nodes"}.get(key)
         if not collection or not isinstance(ident, str) or not ident:
             raise ValueError("unknown or empty selector")
         def matches(node):

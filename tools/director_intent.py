@@ -228,6 +228,10 @@ def creative_handoff(route, *, story_source=None, stage=None, design_verified=Fa
         view["director_draft"] += "按实曲乐句或已明确的无音乐表演时钟串联重心、手部接触、屏幕方向、唱句和跨镜动势。"
         if draft or stage == "design":
             view["parallel_design"] = ["音乐来源与实听依据", "角色、场景、起态与可用构图"]
+    elif route == "galgame":
+        view["director_draft"] += "按故事母稿讲清分支因果、节点演出、角色状态承接与场景图像提示词。"
+    elif route == "music":
+        view["director_draft"] += "按歌曲或配乐目标讲清风格年代参照、曲式与编曲、歌词与声音设计及平台提示词。"
     if ready:
         view["handoff"] = "先展示同源自然语言导演稿，再由导演按实际分镜、音轨和图槽写模型正文。工程检查不代表艺术验收。"
     if issues:

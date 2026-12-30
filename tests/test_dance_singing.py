@@ -147,15 +147,26 @@ class SingingTests(unittest.TestCase):
         ctx = {"sources": [{"kind": "audio", "source_id": "A"}],
                "computed": {"source_integrity": [{"source_id": "A", "locked_snapshot": {"source_sha256": "m"}}]}}
         self.save("task/storyboard.json", self.board)
-        self.save("task/music-analysis.json", {"audio_source_id": "A", "analysis_scope": "full", "analysis_status": "complete",
-                  "full_analysis": {"section_readings": [{"id": "P"}]}})
+        music = {"audio_source_id": "A", "analysis_scope": "full", "analysis_status": "complete",
+                 "full_analysis": {"section_readings": [{"id": "P"}]}}
         path = self.root / "song.mp3"
         path.write_bytes(b"cut")
         self.cut["audio_sha256"] = hashlib.sha256(b"cut").hexdigest()
         manifest = {"meta": {"source_sha256": "m"}, "segments": [self.cut]}
-        def codes():
+        def codes(*, stale_analysis=False, missing_sha=False):
             self.save("task/cuts_manifest.json", manifest)
+            sha = hashlib.sha256((self.root / "task/cuts_manifest.json").read_bytes()).hexdigest()
+            if stale_analysis:
+                sha = "0" * 64
+            if missing_sha:
+                music["full_analysis"].pop("cuts_manifest_sha256", None)
+            else:
+                music["full_analysis"]["cuts_manifest_sha256"] = sha
+            self.save("task/music-analysis.json", music)
             return {row[1] for row in ds.design_inputs(self.root, ctx, "full_music_mv")}
+        self.assertFalse(codes())
+        self.assertIn("E_DANCE_MUSIC_SOURCE", codes(stale_analysis=True))
+        self.assertIn("E_DANCE_MUSIC_SOURCE", codes(missing_sha=True))
         self.assertFalse(codes())
         path.write_bytes(b"bad")
         self.assertIn("E_DANCE_MUSIC_CUTS", codes())

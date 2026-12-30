@@ -457,7 +457,7 @@ H3 字段族按实际模式读取，不把 Ref2VA 六段式强行套到所有模
 
 五、提示词与运行项目
 只为实际存在的资产生成目标编写 prompts/sceneNN.md。
-galgame.json 与节点资源按当前合同由工具派生。
+galgame.json 由导演按可玩节点与可见资产 ID 编写（schemas/galgame-project.schema.json），节点资源引用其中声明的资产。
 Galgame 使用独立运行链，不创建视频 project.json，不调用视频 Runner。
 
 六、检查

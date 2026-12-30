@@ -115,7 +115,20 @@ def design_inputs(root, context, task_type):
                 or not aid or len(master) != 1):
             errors.append(("music_analysis", "E_DANCE_MUSIC_SOURCE",
                            "按已登记母带实听分析，核对 audio_source_id、analysis_status、full_analysis.section_readings"))
+        manifest_path = next((p for p in (root / "task/cuts_manifest.json",
+                                          root / "task/audio_cuts/cuts_manifest.json") if p.is_file()), None)
         manifest = _read(root, "task/cuts_manifest.json") or _read(root, "task/audio_cuts/cuts_manifest.json")
+        full_analysis = analysis.get("full_analysis") if isinstance(analysis.get("full_analysis"), dict) else {}
+        if (manifest_path and analysis.get("analysis_scope") == "full"
+                and analysis.get("analysis_status") in ("complete", "partial")):
+            recorded = full_analysis.get("cuts_manifest_sha256")
+            current = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+            if recorded and recorded != current:
+                errors.append(("music_analysis", "E_DANCE_MUSIC_SOURCE",
+                               "music-analysis 与当前 cuts_manifest 不一致，按新母带重做分析并重排受影响镜头"))
+            elif analysis.get("analysis_status") == "complete" and not recorded:
+                errors.append(("music_analysis", "E_DANCE_MUSIC_SOURCE",
+                               "complete 分析须记录 cuts_manifest_sha256，重做当前母带实测分析"))
         cuts = manifest.get("segments") or []
         if not cuts or len(cuts) != len(board.get("segments", [])):
             errors.append(("cuts_manifest", "E_DANCE_MUSIC_CUTS", "实测母带切片与分镜乐段应一一对应"))

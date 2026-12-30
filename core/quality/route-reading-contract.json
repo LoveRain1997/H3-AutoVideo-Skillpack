@@ -1794,6 +1794,16 @@
               "path": "skills/drama-director/references/audio-direction.md",
               "locator": "## 3. 声音事件（sound_events）",
               "note": "镜头运动与切点可绑定脚步、衣料摩擦或环境音变化，让运动有物理触发与听觉回声"
+            },
+            {
+              "path": "skills/h3-camera-director/SKILL.md",
+              "locator": "## 音乐事件作为摄影与剪辑的触发",
+              "note": "弱起推近、展开拉远、转身环绕、鼓花快切、突停硬切/静止是可选的音乐事件触发，按母带实测秒点与导演取舍选用，不设固定映射"
+            },
+            {
+              "path": "skills/h3-camera-director/SKILL.md",
+              "locator": "## 多源素材的摄影语言继承与统一",
+              "note": "多源翻拍先提炼各来源的摄影机制，再由全片摄影语法统一裁决；单镜头可组合构图与运动触发但只留一组自洽机位"
             }
           ],
           "alternatives": [
@@ -2047,6 +2057,21 @@
               "path": "skills/dance-choreography/references/movement-and-continuity.md",
               "locator": "## 表演命题、发展与动力连续性",
               "note": "把母题变奏、重心回收和个体差异放进同一条身体发展线，而不是逐拍堆动作名"
+            },
+            {
+              "path": "skills/dance-choreography/SKILL.md",
+              "locator": "## 源视频动作母题：提取与发展",
+              "note": "参考辅助或融合翻拍时从源视频提取可迁移的动作母题（发力、重心、节奏、可变/保留项）并发展，而不是逐帧复制"
+            },
+            {
+              "path": "skills/dance-director/references/directing-and-continuity.md",
+              "locator": "### 2.3A 跨来源镜头组合与原创桥接（多源融合）",
+              "note": "多源镜头按动作/姿态/视线/遮挡/光影/重音匹配或平行蒙太奇、母题变奏、原创桥接重组，并区分连续性维度与段界策略"
+            },
+            {
+              "path": "skills/dance-choreography/references/composition-workflow.md",
+              "locator": "#### 源动作到目标音乐的时间转换",
+              "note": "源动作进目标母带前选原速/缩放/局部重定时/删过渡/延长/变奏/重编/镜头重组，按源事件到目标音乐事件的锚点排布"
             }
           ],
           "alternatives": [
@@ -2054,6 +2079,11 @@
               "path": "skills/dance-choreography/references/movement-and-continuity.md",
               "locator": "## 重复、变奏与回归：由作品决定",
               "note": "日常治愈或克制主题可以用重复与微小变奏成立，不强制发展到大爆发"
+            },
+            {
+              "path": "core/quality/mv-directing.md",
+              "locator": "### 1C. 多源素材与参考视频融合翻拍",
+              "note": "源视频与新母带节奏冲突时，源视频可只作离线证据或按母带重映射后再作参考，不硬套源片节奏"
             }
           ],
           "tradeoffs": [
@@ -2068,6 +2098,16 @@
               "path": "references/agent-knowledge-use-protocol.md",
               "locator": "## 5. 诚实信号（出现即退回）",
               "note": "把多个手部动作按时间码串成手势清单 → 先固定一条支撑与重心路径，让手围绕重心服务"
+            },
+            {
+              "path": "references/music-evidence-and-onset.md",
+              "locator": "## DTW alignment is post-generation calibration",
+              "note": "把生成后 DTW 局部校准当成编舞设计 → 先在母带实测事件上定舞句与卡点，校准时只修生成后的运行时偏差"
+            },
+            {
+              "path": "core/quality/mv-directing.md",
+              "locator": "### 1A. 先定谁的时间轴，再做素材驱动的创意强化",
+              "note": "按输入文件顺序或数量均分镜头 → 按整段/镜头/事件/机制继承粒度取舍，再围绕目标母带重排镜头"
             }
           ]
         }
@@ -2236,7 +2276,47 @@
         "exclude_when": [
           "视频路线默认不加载；需要原创音乐时按跨路线检索或加载音乐导演 Skill"
         ],
-        "requires": []
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "path": "skills/music-director/references/media-scoring.md",
+              "locator": "## 2A. 音乐事件与动作 / 摄影 / 灯光 / 剪辑的联合设计",
+              "note": "先由音乐设计决定哪些事件值得被看到，舞蹈与摄影才有可消费的节奏锚点与对应取舍"
+            },
+            {
+              "path": "references/music-evidence-and-onset.md",
+              "locator": "## Source song vs target master",
+              "note": "源曲与目标母带各自取证，不把源曲拍点套成新作品节奏"
+            },
+            {
+              "path": "core/quality/mv-directing.md",
+              "locator": "### 1C. 多源素材与参考视频融合翻拍",
+              "note": "ACE 母带定稿并实测后才定镜头时间；重音、乐句、段落或演唱时间变化要重排受影响镜头"
+            }
+          ],
+          "alternatives": [
+            {
+              "path": "skills/music-director/references/arrangement-production.md",
+              "locator": "## 4A. 多源翻拍的编曲：统一母带、串烧与母题重构",
+              "note": "同速统一编曲、分段变速串烧与母题重构保留的原曲量不同，按要保留的身份多少选"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/ace-music.md",
+              "locator": "## Cover 参考翻唱：控制边界与节奏保真分层",
+              "note": "Cover 保住原曲听感身份但节奏只到影响级；统一原创母带可控 tempo/调性/乐句却失去原唱音色"
+            }
+          ],
+          "failures": [
+            {
+              "path": "skills/music-director/SKILL.md",
+              "locator": "## 多源翻拍：先定音乐策略与时间轴",
+              "note": "把同 BPM 当同拍点或把 preserve/allow_changes 当硬参数 → 以母带时间轴为唯一节奏权威，生成后实测核对"
+            }
+          ]
+        }
       },
       "L2.dance_vfx": {
         "layer": "L2",

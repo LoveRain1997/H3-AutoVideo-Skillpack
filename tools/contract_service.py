@@ -657,6 +657,62 @@ def validate_artifact(root: Path, route: str, artifact_id: str, *,
             "note": "局部校验不写 gate-status.json，不签发全局 PASS。"}
 
 
+def validate_prompt_draft(route: str, target: Path, *, mode: str | None = None,
+                          duration: float | None = None) -> dict:
+    """Projectless raw H3 body draft audit; reuses official section/shot/field-family rules, never writes files."""
+    from h3_rules import drama, prompt_contract
+    target = Path(target).resolve()
+    try:
+        text = target.read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        return {"scope": "draft_file", "file": str(target), "state": "BLOCKED",
+                "issues": [{"code": "E_PROMPT_UNREADABLE", "path": str(target), "reason": str(exc)}],
+                "notes": [], "full_gate": False}
+    pc = prompt_contract.load_route_contract(route) if route else None
+    marker = pc.marker if pc is not None else "## H3 BODY"
+    parsed = prompt_contract.parse_prompt(text, marker=marker)
+    body = (parsed.body or text).strip()
+    mode_norm = (mode or "").strip().lower()
+    canon_modes = {"ref2va": "Ref2VA", "t2va": "T2VA", "i2va": "I2VA", "fl2va": "FL2VA", "l2va": "L2VA"}
+    m_canon = canon_modes.get(mode_norm, "")
+    if mode and not m_canon:
+        return {"scope": "draft_file", "file": str(target), "state": "BLOCKED",
+                "issues": [{"code": "E_MODE_UNKNOWN", "path": str(target),
+                            "reason": f"未知 mode {mode!r}，可选 Ref2VA/T2VA/I2VA/FL2VA/L2VA"}],
+                "notes": [], "full_gate": False}
+    loc = target.name
+    issues, notes = [], []
+    is_ref = (m_canon == "Ref2VA") if m_canon else ("subject_definitions:" in body)
+    is_integrated = (bool(m_canon) and m_canon != "Ref2VA") if m_canon else ("integrated_multimodal_description:" in body)
+    if is_ref:
+        aud = drama.Audit()
+        drama.audit_ref_sections(body, aud, loc)
+        issues.extend({"code": e["code"], "path": loc, "reason": e["msg"], "severity": "ERROR"} for e in aud.errors)
+        notes.extend({"code": n["code"], "path": loc, "reason": n["msg"], "severity": "NOTE"} for n in aud.notes)
+    elif is_integrated:
+        if "subject_definitions:" in body or "retention_analysis:" in body:
+            issues.append({"code": "E_MODE_FIELD_MIX", "path": loc,
+                           "reason": f"{m_canon or 'integrated 模式'} 不得混写 subject_definitions / retention_analysis 字段",
+                           "severity": "ERROR"})
+        if "integrated_multimodal_description:" not in body:
+            issues.append({"code": "E_MODE_FIELD_MIX", "path": loc,
+                           "reason": "缺少 integrated_multimodal_description 字段", "severity": "ERROR"})
+    else:
+        notes.append({"code": "N_DRAFT_MODE_UNSPECIFIED", "path": loc,
+                      "reason": "未识别 Ref2VA 或 integrated 字段族；可传 --mode 指定模式后重查字段结构", "severity": "NOTE"})
+    video_like = bool(m_canon) or "[Shot" in body or is_ref or is_integrated
+    if video_like and ("[Shot" in body or m_canon):
+        aud_s = drama.Audit()
+        drama.audit_shot_syntax(body, {}, float(duration or 0), aud_s, loc)
+        issues.extend({"code": e["code"], "path": loc, "reason": e["msg"], "severity": "ERROR"} for e in aud_s.errors)
+        notes.extend({"code": n["code"], "path": loc, "reason": n["msg"], "severity": "NOTE"} for n in aud_s.notes)
+    return {"scope": "draft_file", "file": str(target),
+            "state": "PASS" if not issues else "BLOCKED",
+            "mode": m_canon or ("Ref2VA" if is_ref else ("integrated" if is_integrated else "")),
+            "duration": duration, "issues": issues, "notes": notes, "full_gate": False,
+            "note": "草稿纯正文格式审计（复用官方字段族/六段/[Shot]时间码规则），不查工程资产绑定、不签发正式提示词 PASS、不写任何文件。"}
+
+
 def validate_prompt_file(root: Path, route: str, target: Path, *, index: int | None = None) -> dict:
     """Validate one prompt file: marker/body + shot contract (if applicable)."""
     root = Path(root).resolve()

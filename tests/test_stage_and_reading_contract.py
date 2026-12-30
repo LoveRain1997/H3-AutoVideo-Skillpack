@@ -1535,6 +1535,37 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertTrue(di.creative_handoff("dance", stage="prompts", design_verified=True,
                         issues=[{"artifact_id": "prompts", "code": "E_ARTIFACT_MISSING"}])["h3_prompt_ready"])
 
+    def test_projectless_brief_supports_standalone_galgame_and_music_routes(self):
+        import subprocess
+        import capability_engine as ce
+        doc = ce.creative_call("galgame", "做一个雨夜便利店相遇的galgame，双女主",
+                               ["story-developer", "audio.voice_generation"])
+        self.assertEqual(doc["director"], "galgame-director")
+        self.assertEqual([a["skill"] for a in doc["assignments"]], ["story-developer"])
+        skills = [a["skill"] for a in doc["assignments"] + doc["planned"]]
+        self.assertIn("galgame-director", skills)
+        self.assertNotIn("h3-multimodal-prompt", skills)
+        self.assertIn("galgame.json", doc["prompt_draft"])
+        self.assertIn("静态 Galgame 画面提示词", doc["prompt_draft"])
+        self.assertEqual(doc["technical_check"]["status"], "OK")
+        self.assertFalse(doc["h3_prompt_ready"])
+        self.assertIn("分支", doc["director_draft"])
+        with self.assertRaises(ValueError):
+            ce.creative_call("galgame", "测试", [], delivery=("720x1280", 30, 90))
+        with self.assertRaises(ValueError):
+            ce.creative_call("unknown-route", "测试", [])
+        music = ce.creative_call("music", "写一首雨夜 R&B，女声，90BPM", [])
+        self.assertEqual(music["director"], "music-director")
+        self.assertEqual([a["skill"] for a in music["assignments"]], ["music-director"])
+        self.assertIn("歌词", music["prompt_draft"])
+        self.assertFalse(music["h3_prompt_ready"])
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run([sys.executable, "-X", "utf8", "-B", str(REPO / "scripts/h3av.py"),
+                                "knowledge", "browse", "--route", "galgame", "--brief", "一句话 galgame 创意"],
+                               encoding="utf-8", cwd=tmp, capture_output=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads(r.stdout)["route"], "galgame")
+
     def test_project_apply_op_patch_updates_single_field_without_full_doc(self):
         import subprocess, json as _json, tempfile as _tempfile
         from pathlib import Path as _P
@@ -1587,6 +1618,32 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
             rc, out = run("project", "apply", str(proj))
             self.assertEqual(rc, 1, out)
             self.assertNotIn("Traceback", out)
+
+    def test_contract_validate_draft_checks_official_shot_clock_without_envelope(self):
+        import subprocess, tempfile
+        from pathlib import Path
+        repo = Path(__file__).resolve().parents[1]
+        cli = repo / "scripts/h3av.py"
+        good = ("integrated_multimodal_description: cinematic shot.\n[Shot 1] A wide shot holds still, then she turns slowly toward the window.\n"
+                "[Shot 2] At 00:04.000, cut to a closer view as she stops by the door.\n"
+                "overall_soundscape: soft rain outside the window\nnon_diegetic_music: N/A\n")
+        bad = good.replace("[Shot 1] A wide shot", "[Shot 1] From 00:00.000 A wide shot")
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "my_draft.md"  # arbitrary name, outside any project
+            p.write_text(good, encoding="utf-8")
+            r1 = subprocess.run([sys.executable, "-X", "utf8", "-B", str(cli), "contract", "validate",
+                                 "--draft", "--mode", "T2VA", "--file", str(p), "--duration", "8", "--json"],
+                                capture_output=True, text=True, encoding="utf-8", cwd=td)
+            self.assertEqual(r1.returncode, 0, r1.stdout + r1.stderr)
+            self.assertEqual(json.loads(r1.stdout)["state"], "PASS")
+            self.assertEqual(list(Path(td).glob("*.json")), [])  # zero metric/status files written
+            p.write_text(bad, encoding="utf-8")
+            r2 = subprocess.run([sys.executable, "-X", "utf8", "-B", str(cli), "contract", "validate",
+                                 "--draft", "--mode", "T2VA", "--file", str(p), "--duration", "8", "--json"],
+                                capture_output=True, text=True, encoding="utf-8", cwd=td)
+            self.assertEqual(r2.returncode, 1)
+            codes = [x["code"] for x in json.loads(r2.stdout)["issues"]]
+            self.assertIn("E_SHOT_FIRST_TS", codes)
 
     def test_stable_interfaces_resolve_to_one_capability(self):
         import capability_engine as ce

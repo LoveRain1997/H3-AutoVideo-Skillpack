@@ -2182,6 +2182,8 @@ def cmd_contract(a) -> int:
         print("contract_service module missing", file=sys.stderr)
         return 3
     route = getattr(a, "route", None) or gate_detect_route(root)[0]
+    if not route and a.contract_cmd == "validate" and getattr(a, "file", None) and getattr(a, "draft", False):
+        route = "drama"
     if not route:
         print("无法确定路线：请在 manifest/project.json 声明 mode，或用 --route 指定",
               file=sys.stderr)
@@ -2217,7 +2219,11 @@ def cmd_contract(a) -> int:
                     doc["written"] = True
                     doc["written_path"] = doc["path"]
         elif sub == "validate":
-            if getattr(a, "file", None):
+            if getattr(a, "file", None) and getattr(a, "draft", False):
+                doc = cs.validate_prompt_draft(route or getattr(a, "route", None) or "drama",
+                                               Path(a.file), mode=getattr(a, "mode", None),
+                                               duration=getattr(a, "duration", None))
+            elif getattr(a, "file", None):
                 doc = cs.validate_prompt_file(root, route, Path(a.file))
             else:
                 if not getattr(a, "artifact", None):
@@ -2230,8 +2236,9 @@ def cmd_contract(a) -> int:
     except (ValueError, OSError, TypeError, KeyError) as exc:
         print(f"CONTRACT ERROR: {exc}", file=sys.stderr)
         return 2
-    _metric(root, "contract_" + str(sub), route=route,
-            state=doc.get("state") if isinstance(doc, dict) else None)
+    if not getattr(a, "draft", False):
+        _metric(root, "contract_" + str(sub), route=route,
+                state=doc.get("state") if isinstance(doc, dict) else None)
     if sub == "validate":
         print(json.dumps(doc, ensure_ascii=False, indent=2))
     elif sub == "scaffold":
@@ -2924,7 +2931,7 @@ def main() -> int:
     kr.add_argument("--scope", default="user_global")
     kr.add_argument("--priority", type=int, default=100)
     kb = ksub.add_parser("browse", help="无需关键词浏览知识索引与四态（不自动读正文）")
-    kb.add_argument("--route", help="可选路线（dance/drama/motion_transfer/music 或合同内独立路线）；省略则展示全局导航")
+    kb.add_argument("--route", help="可选路线（dance/drama/motion_transfer/galgame/music 等已登记路线）；省略则展示全局导航")
     kb.add_argument("--stage", default="design", choices=("intake", "design", "prompts", "capability", "build", "preflight"))
     kb.add_argument("--project", help="可选工程目录：读取 task/creative_context.json 的 knowledge_policy 解析 selected/excluded")
     kb.add_argument("--story-source", choices=["seed", "screenplay", "none", "undecided"],
@@ -3063,6 +3070,10 @@ def main() -> int:
     _gate_common(ctv)
     ctv.add_argument("--artifact")
     ctv.add_argument("--file")
+    ctv.add_argument("--draft", action="store_true",
+                     help="配合 --file 只审纯正文草稿（不要求 ## H3 BODY 外壳/jobNN 命名/工程；只读零写盘）")
+    ctv.add_argument("--mode", help="草稿模式 Ref2VA/T2VA/I2VA/FL2VA/L2VA（配合 --draft）")
+    ctv.add_argument("--duration", type=float, default=None, help="草稿单 Job 时长秒（提供时核对切点不超时）")
     ctv.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
     ctv.set_defaults(fn=cmd_contract)
     ab = sub.add_parser("audit-basis", help="只读输出当前审计对象、依据哈希与独立审核覆盖，不签发 PASS")

@@ -350,8 +350,18 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
         raise ValueError("需要本轮创作原话或简短委托")
     units = json.loads((ROOT / "core/quality/route-units.json").read_text(encoding="utf-8"))
     spec = units["routes"].get(route)
-    if not spec or "h3-multimodal-prompt" not in spec["skills"]:
-        raise ValueError("H3 创作试排指定 --route dance / drama / motion_transfer")
+    import reading_receipt as rr
+    standalone = rr.standalone_routes()
+    if spec is None and route not in standalone:
+        raise ValueError("创作试排指定 --route " + " / ".join(
+            list(units["routes"]) + sorted(k for k in standalone if k not in units["routes"])))
+    if spec is not None:
+        director = spec["director"]
+        route_skills = list(spec.get("skills") or [])
+    else:
+        director = standalone[route]
+        route_skills = [director]
+    h3_prompt = "h3-multimodal-prompt" in route_skills
     registry = load_catalog(CATALOG_PATH)
     index = index_catalog(registry)
     catalog = index["skills"]
@@ -370,7 +380,6 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
             raise ValueError(f"专业原文定位失效：{path} {locator}")
         return section["text"].strip()
 
-    director = spec["director"]
     # A route lists available specialties. Do not assign every owner in the route.
     selected = list(dict.fromkeys(selected))
     if music_source is not None and (route != "dance" or music_source not in {"original", "existing", "none"}):
@@ -413,7 +422,8 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
         last.append("h3-camera-director")
     if {"asset-art-director", "video-reverse", "reference-mapper"} & set(tasks):
         last.append("reference-mapper")
-    last.append("h3-multimodal-prompt")
+    if h3_prompt:
+        last.append("h3-multimodal-prompt")
     downstream = ["music-analysis", "dance-choreography"]
     order = [k for k in tasks if k not in downstream + last]
     order.extend(k for k in downstream if k in tasks)
@@ -437,17 +447,37 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
         "note": full_nav["note"] + " 概览只列领域与创作问题；用 h3av capability list --domain \"<领域>\" 展开候选能力，再 --id <ID> 查详情。",
         "domains": [{"domain": d["domain"], "problems": d["problems"]} for d in full_nav["domains"]],
     }
+    if route == "galgame":
+        prompt_draft = (
+            "默认交付导演设计与对应草稿：可玩节点、可见资产 ID（galgame.json）与场景图像提示词草稿；"
+            "一句话故事种子先用 story-developer 产出紧凑故事包（故事、角色、分支因果），再由 galgame-director 统一写节点、分支与资产计划。"
+            "场景图像提示词是静态 Galgame 画面提示词，不写 H3 视频 Job 字段或 <Picture N>/<Audio N> 假槽号；"
+            "未绑定资产写明待绑权责，不冒充已通过工程编译校验的正式 prompts/sceneNN.md。"
+            "生图、试音与配音只在用户授权后按 GALGAME_MODE 的官方 CLI 执行。")
+        requires = ["创意与用户锁定项", "角色、场景与视觉资产依据", "分支、节点与演出连续性细排", "正式工程设计检查"]
+    elif not h3_prompt:
+        prompt_draft = (
+            "默认交付音乐导演设计与可直接使用的提示词/设计稿：主题与情绪线、歌词或纯音乐设计、曲式与编曲、声音设计，"
+            "以及平台/模型提示词（ACE 等按现有适配层文档）。成品音频只在用户授权后按现有适配层生成、试听与登记；"
+            "未试听前不把设计稿写成已生成或已核验的音频。")
+        requires = ["创意与用户锁定项", "风格、年代与参考取向", "曲式、编曲与声音设计细排", "平台提示词与获授权后的试听核验"]
+    else:
+        prompt_draft = (
+            "默认交付导演设计与对应的 H3 提示词草稿（按拟定模式字段族写，如 Ref2VA 六字段/I2VA integrated_multimodal_description；T2VA 构建链尚未接入，只作纯文本草稿表达，不写成可直接出片的默认方案，无参考图时写明参考图来源或明确仅交草稿），供用户直接审阅画面与动作。"
+            "未绑定真实资产处不伪造 <Picture N>/<Video N>/<Audio N> 槽号，用文字写明待绑参考权责；草稿放草稿目录或提案回复，"
+            "不冒充已通过工程编译与绑定校验的正式 prompts/jobNN.md。h3_prompt_ready 只表示正式工程编译输入就绪。"
+            "草稿写完统一用只读官方命令自验：python scripts/h3av.py contract validate --draft --file <草稿路径> --mode <Ref2VA|T2VA|I2VA|FL2VA|L2VA> [--duration <秒>]"
+            "（无工程可用、零写盘；首镜行 [Shot 1] 不带时间码、后续镜头行首为 At MM:SS.mmm），不自写校验脚本或读 prompt_contract 源码。"
+            "仅当用户明确只要提案（或显式 --story-source undecided 且故事层未定）、或用户声称提供源素材却未给真实路径时，停在提案/条件稿。")
+        requires = ["创意与用户锁定项", "角色、环境与起态实物依据", "表演与摄影细排", "正式工程设计检查"]
     out = {"route": route, "director": director, "status": status, "story_source": story_source,
            "execution": "NOT_RUN", **director_intent.creative_handoff(route, story_source=story_source),
            "request": request, "assignments": [step(current)],
            "planned": [step(k) for k in order if k != current and k != "h3-multimodal-prompt"],
            "stop_after": "conditional_director_draft" if story_source == "undecided"
                          else "director_and_prompt_draft",
-           "prompt_draft": "默认交付导演设计与对应的 H3 提示词草稿（按拟定模式字段族写，如 Ref2VA 六字段/I2VA integrated_multimodal_description），供用户直接审阅画面与动作。"
-                           "未绑定真实资产处不伪造 <Picture N>/<Video N>/<Audio N> 槽号，用文字写明待绑参考权责；草稿放草稿目录或提案回复，"
-                           "不冒充已通过工程编译与绑定校验的正式 prompts/jobNN.md。h3_prompt_ready 只表示正式工程编译输入就绪。"
-                           "仅当用户明确只要提案（或显式 --story-source undecided 且故事层未定）、或用户声称提供源素材却未给真实路径时，停在提案/条件稿。",
-           "requires": ["创意与用户锁定项", "角色、环境与起态实物依据", "表演与摄影细排", "正式工程设计检查"],
+           "prompt_draft": prompt_draft,
+           "requires": requires,
            "capability_navigation": slim_nav,
            "problem_index": {"path": "references/KNOWLEDGE_INDEX.md", "section": "## 0. 分析问题入口（先问问题，再读原文）",
                              "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"},
@@ -499,6 +529,8 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
         out["performance_audio"]["now"] = out["now"]
         out["performance_audio"]["analysis"] = chapter(catalog["music-analysis"]["path"], "## 阶段执行卡")
     if delivery is not None:
+        if not h3_prompt:
+            raise ValueError("--delivery 仅用于 H3 视频路线试排")
         import gen_build_config
         size, rate, frames = delivery
         import re

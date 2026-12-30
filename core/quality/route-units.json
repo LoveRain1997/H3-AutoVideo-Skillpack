@@ -660,7 +660,8 @@
         "reference-mapper"
       ],
       "design": [
-        "story_master"
+        "story_master",
+        "galgame_json"
       ],
       "delivery": "prompts/scene*.md",
       "materials": {
@@ -712,8 +713,8 @@
         },
         "galgame_json": {
           "path": "galgame.json",
-          "type": "generated",
-          "owner": "script",
+          "type": "ai_authored",
+          "owner": "main_window",
           "required_scopes": [
             "build",
             "generate"
@@ -721,7 +722,7 @@
           "depends_on": [
             "story_master"
           ],
-          "producer": "galgame 编译"
+          "schema": "schemas/galgame-project.schema.json"
         },
         "prompts": {
           "path": "prompts/scene*.md",

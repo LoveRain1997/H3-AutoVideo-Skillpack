@@ -95,7 +95,7 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
 | BPM / 调性 / 拍号 / 语言 / 时长 | `run` 没有 `--bpm` 等独立参数；走两步：`acemusic plan … -o plan.txt` → 编辑文本 plan → `run … --plan plan.txt` | 计划文件为 `key: value` 文本（`#` 开头行忽略；删掉某行表示交给模型自选），字段为 `bpm`、`caption`、`duration`、`keyscale`、`language`、`timesignature`。`plan --from <song>` 可回写资料库歌曲的 plan（不生成音乐）。实测示例值：`bpm: 103`、`keyscale: E♭ major`、`timesignature: 4`、`duration: 200`。`run --help`：`--plan` 表示 “fixes its fields”。是否被严格执行须生成后实测（P2.2 / P3） |
 | 描述覆盖 | `--plan-caption` / `--plan-caption-file` 替换 plan 的 caption；`--plan-caption-prompt` 在 plan 后改用给定描述 | 已见于 `run --help` / `plan --help`；实际效果未验证 |
 | ABC 乐谱 | `--abc` 先写 ABC 乐谱再生成；`--score <abc 文件>` 让音乐跟随 ABC 乐谱；`--score-output` / `--score-format {abc,midi,musicxml}` | CLI 能力已确认；生成质量与遵循度未验证（P2.3） |
-| Cover（参考翻唱） | `--cover <资料库歌曲或音频文件>` | CLI 能力已确认；输入限制未验证（P2.3） |
+| Cover（参考翻唱） | `--cover <资料库歌曲或音频文件>` | CLI 能力已确认；只接收单个参考音频，没有原生的保留/改写控制参数；输入限制、控制边界与节奏保真分层见「Cover 参考翻唱：控制边界与节奏保真分层」 |
 | 整曲一次渲染 | `--whole-song`（所有 music token 之后一次渲染） | CLI 能力已确认；对稳定性/时长的影响未验证 |
 | 局部重生成 | `retake --at <秒> --seed <新 seed> <song>`：保留前缀并重生成后半段 | 已见于 `retake --help`；可用于副歌/结尾返修（P2.8 版本比较） |
 | 乐谱导出/转写 | `score <song> --format {abc,midi,musicxml}` | 可用于“生成事实”的客观证据（P2.9） |
@@ -133,6 +133,29 @@ bin/acemusic.exe run --json --duration <seconds> [--lyrics-file -] --seed <seed>
 - `audio retake --project P --song <ACE 曲库歌曲> --at <秒> [--seed N] [--parent-candidate <key>] [--execute]`：默认只返回命令预览（`NOT_RUN`）。安装源码 `timeline.py Timeline.fork` 的语义是保留前缀 latent 与 PCM、切点之后仅重叠最多 256 帧原 PCM 再重生成后续；`--at` 会被 CLI 向下取整到内部 token 边界（0.3.x 源码为 25 帧/秒偶数帧，0.4.x 文档为 80 ms 音乐 token，跨版本以实际输出为准）；**不是任意局部区间替换或中段编辑**（0.4.x 起另有 `replace --from --to` 可重写/插入/剪切指定区间，当前适配层未封装），预览与回执中的 `retake.not_supported` / `resolution` / `verification: UNVERIFIED` 如实标注。`--parent-candidate` 校验父候选存在及文件哈希并在回执记录 `retake.parent = {key, sha256}`；新候选写入独立目录，不覆盖原文件。
 - `audio score --project P --song <ACE 曲库歌曲> --format abc|midi|musicxml [--execute]`：调用 `acemusic score` 导出/转写曲库歌曲乐谱到 `audio/scores/<key>/score.<fmt>`，回执 `source: ace_library`、`verification: UNVERIFIED`。这是曲库侧转录，既不是候选音频的转录，也不是模型输出 Score。
 - 三类 Score 在数据里保持分开：输入 Score（`ace_controls.score`）、模型输出 Score（`result.json.score_output`）、曲库/音频转录 Score（`audio/scores/.../result.json`）；最终权威仍是实际音频。
+
+## Cover 参考翻唱：控制边界与节奏保真分层
+
+`reference_audio`（→ `--cover <参考音频>`）是 ACE 唯一原生的参考翻唱入口。它只接收**单个**参考音频文件，没有原生的“保留旋律 / 保留节奏 / 保留编曲”硬参数；`preserve` / `allow_changes` 只是导演意图的记录，不会改变模型条件，也不进入模型 plan。请求时长不能超过参考音频时长（适配器 prepare 阶段按 ffprobe 实测拒绝）。
+
+- **模型收到了什么**：参考音频作为一个整体条件进入生成；旋律、调性、速度、音色、编配各自被保留多少，当前未验证（`cover_preservation: UNVERIFIED`），生成后必须用实测与试听核对。
+- **BPM 相同 ≠ 节奏对齐**：Cover 不承诺保留原曲的第一拍位置、重音分布、切分和乐句边界。生成后即便实测 BPM 与源曲一致，首拍相位、小节划分、鼓点位置和句尾停顿仍可能不同；编舞与剪辑不能按“同 BPM 即同拍点”直接套用源曲时间轴。
+- **来源绑定**：候选保存 `reference-audio.<ext>` 并校验哈希；源文件被改即拒绝执行，换参考音频就是新候选。
+- **没有多参考拼接**：一张 Cover 只能给一个参考音频。需要两首及以上素材（串烧、动机引用、副歌嫁接）时，ACE 没有多参考拼接接口；要么由导演写成一份全新编曲（统一原创母带），要么先生成或剪辑出目标母带再进入视频路线（策略选择见 `skills/music-director/SKILL.md`「多源翻拍：先定音乐策略与时间轴」，编曲机制见 `skills/music-director/references/arrangement-production.md` §4A）。
+
+### 节奏保真分层（技术能力视角，不是打分或 JSON 字段）
+
+这一层只回答“源曲或目标的节奏信息能有多少进入结果、靠什么证据成立”，供导演选策略时判断该信哪一层；策略选择与三种时间轴不在此重复。
+
+| 层 | 节奏信息 | 当前能力与证据 |
+|---|---|---|
+| 导演目标 | 声明的 BPM / 拍号 / 乐句结构 | 仅 `music_control.tempo/meter` 以 plan 字段下发；是否遵循 `UNVERIFIED` |
+| 源条件 | 源曲作为 Cover 参考音频输入 | 接受参数（`--cover`）；保留程度 `UNVERIFIED` |
+| 生成观测 | 生成音频实测 BPM、首拍、onset、段落 | 生成后测量（`audio music-analyze`，BPM 为 ESTIMATED，带半倍速/倍速候选） |
+| 作品时间轴 | 定稿母带的实际拍点、重音、乐句与切点 | 以定稿母带实测结果为准，进入 `music-analysis` 与视频路线 |
+| 运行时 | H3 实际生成帧数、时长与校准后的成片时间 | 生成后由 Job 对齐/局部变速修正（`tools/job_audio_alignment.py`），不回写母带 |
+
+不能把“提交了 bpm / 写了 caption / 选了 Cover”当作任何一层已成立；“精确控制”只在有显式参数且实测高度一致时才成立。生成后实测节奏与源曲或目标不符时，回到音乐导演改策略或重编母带，视频侧按母带重映射，不靠调提示词补救。
 
 ## 统一运行时资源管理
 
