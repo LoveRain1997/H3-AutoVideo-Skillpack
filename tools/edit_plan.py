@@ -26,7 +26,7 @@ def compile_plan(root):
     project = audio.read(audio.local(root, "project.json"))
     require(isinstance(plan, dict) and isinstance(project, dict), "无效计划")
     route = project.get("mode")
-    require(route in ("drama", "dance"), "edit 仅适用于短剧或舞蹈/MV")
+    require(route in ("drama", "dance", "motion_transfer"), "edit 仅适用于短剧、舞蹈/MV 或动作迁移/翻拍")
     fps = project["output"]["fps"]
     require(type(fps) is int and fps > 0, "需要整数 FPS（首期仅支持 24/25/30）")
     scenes = {s["id"]: s for s in project["scenes"]}
@@ -100,6 +100,15 @@ def compile_plan(root):
                 type(brightness) in (float, int) and -1 <= brightness <= 1,
                 "brightness 超出范围",
             )
+            raw_speed = item.get("speed", 1.0)
+            require(
+                isinstance(raw_speed, (int, float))
+                and not isinstance(raw_speed, bool)
+                and 0.25 <= float(raw_speed) <= 4.0,
+                "speed 必须为 [0.25, 4] 内的正数倍数",
+            )
+            speed_val = float(raw_speed)
+            out_frames = (end - start) if speed_val == 1.0 else max(1, round((end - start) * speed_val))
             cuts.append(
                 dict(
                     id=cid,
@@ -108,9 +117,11 @@ def compile_plan(root):
                     end=end,
                     at=cursor,
                     brightness=brightness,
+                    speed=speed_val,
+                    out_frames=out_frames,
                 )
             )
-            cursor += end - start
+            cursor += out_frames
 
     parse(plan["cuts"])
     require(set(takes) <= set(used), "候选必须对应采用的 Job")
@@ -134,33 +145,44 @@ def compile_plan(root):
     spec["design"] = audio.digest(design)
     default_audio = "master" if route == "dance" else "native"
     audio_mode = plan.get("audio", default_audio)
+
+    def bind_master():
+        raw_master = plan.get("master_audio") or project.get("merged_file") or "output/merged.mp4"
+        require(isinstance(raw_master, str) and raw_master.strip(), "master_audio 必须是非空路径")
+        master_path = audio.local(root, raw_master)
+        require(master_path != audio.local(root, OUTPUT), "不能以交付文件为母带输入")
+        require(master_path.is_file(), f"找不到音乐母带：{raw_master}")
+        master_streams = audio.probe(master_path)
+        audio_streams = [x for x in master_streams if x["codec_type"] == "audio"]
+        require(len(audio_streams) == 1, f"音乐母带需要且只能有一条音轨：{raw_master}")
+        try:
+            master_duration = float(audio_streams[0]["duration"])
+        except (KeyError, TypeError, ValueError):
+            master_duration = 0.0
+        require(master_duration > 0, f"无法读取音乐母带时长：{raw_master}")
+        needed = cursor / fps
+        require(
+            master_duration + 0.05 >= needed,
+            f"音乐母带过短：{master_duration:.3f}s < 剪辑需要 {needed:.3f}s",
+        )
+        spec["audio_source"] = dict(
+            file=Path(raw_master).as_posix(),
+            sha256=sha(master_path),
+            duration=round(master_duration, 6),
+        )
+
     if route == "dance":
         require(audio_mode in ("master", "silent"), "dance 剪辑 audio 只能是 master 或 silent")
         require(not plan.get("cue_frames"), "dance 剪辑不支持 cue_frames")
         if audio_mode == "master":
-            raw_master = plan.get("master_audio") or project.get("merged_file") or "output/merged.mp4"
-            require(isinstance(raw_master, str) and raw_master.strip(), "master_audio 必须是非空路径")
-            master_path = audio.local(root, raw_master)
-            require(master_path != audio.local(root, OUTPUT), "不能以交付文件为母带输入")
-            require(master_path.is_file(), f"找不到音乐母带：{raw_master}")
-            master_streams = audio.probe(master_path)
-            audio_streams = [x for x in master_streams if x["codec_type"] == "audio"]
-            require(len(audio_streams) == 1, f"音乐母带需要且只能有一条音轨：{raw_master}")
-            try:
-                master_duration = float(audio_streams[0]["duration"])
-            except (KeyError, TypeError, ValueError):
-                master_duration = 0.0
-            require(master_duration > 0, f"无法读取音乐母带时长：{raw_master}")
-            needed = cursor / fps
-            require(
-                master_duration + 0.05 >= needed,
-                f"音乐母带过短：{master_duration:.3f}s < 剪辑需要 {needed:.3f}s",
-            )
-            spec["audio_source"] = dict(
-                file=Path(raw_master).as_posix(),
-                sha256=sha(master_path),
-                duration=round(master_duration, 6),
-            )
+            bind_master()
+    elif route == "motion_transfer":
+        require(audio_mode in ("native", "master", "silent"), "motion_transfer 剪辑 audio 只能是 native、master 或 silent")
+        require(not plan.get("cue_frames"), "motion_transfer 剪辑不支持 cue_frames")
+        if audio_mode == "native":
+            require(all(x["audio"] for x in used.values()), "原声缺失，若明确静音或配母带请指定 silent 或 master")
+        elif audio_mode == "master":
+            bind_master()
     else:
         require(audio_mode in ("native", "scene", "silent"), "未知声音模式")
         if design.get("audio_strategy") == "dialogue_drive":
@@ -191,6 +213,11 @@ def compile_plan(root):
                     )
             spec["mix"] = remap(mix, cuts, fps, cursor, plan.get("cue_frames", {}))
         require(audio_mode == "scene" or not plan.get("cue_frames"), "cue_frames 仅适用 scene")
+    if any(c["speed"] != 1.0 for c in cuts):
+        require(
+            audio_mode in ("master", "silent"),
+            "变速镜头（speed≠1）仅支持 master 或 silent 音轨，避免原生对白/场景音轨随速度拉伸错位",
+        )
     spec["audio"] = audio_mode
     spec["master_policy"] = "clean-v1"
     return spec
@@ -295,10 +322,15 @@ def render(root, spec):
         for n, c in enumerate(spec["cuts"]):
             args.extend(["-i", root / spec["sources"][c["job"]]["file"]])
             a, b = c["start"], c["end"]
+            spd = c.get("speed", 1.0)
+            if spd == 1.0:
+                vt = f"trim=start_frame={a}:end_frame={b},setpts=N/({fps}*TB)"
+            else:
+                n_out = c.get("out_frames") or max(1, round((b - a) * spd))
+                vt = (f"trim=start_frame={a}:end_frame={b},setpts=(PTS-STARTPTS)*{spd:.6f},"
+                      f"fps={fps},trim=end_frame={n_out},setpts=N/({fps}*TB)")
             grade = f",eq=brightness={c['brightness']}" if c["brightness"] else ""
-            filters.append(
-                f"[{n}:v]trim=start_frame={a}:end_frame={b},setpts=N/({fps}*TB){grade}[v{n}]"
-            )
+            filters.append(f"[{n}:v]{vt}{grade}[v{n}]")
             videos.append(f"[v{n}]")
             if spec["audio"] == "native":
                 length = round((b - a) * 48000 / fps)

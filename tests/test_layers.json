@@ -80,6 +80,7 @@
     "test_cache_parallel_and_cli.py",
     "test_storyboard_continuity_build.py",
     "test_edit_plan_dance.py",
+    "test_shot_first_production.py",
     "test_media_time_boundaries.py",
     "test_mv_failure_injection.py",
     "test_mv_paths.py"

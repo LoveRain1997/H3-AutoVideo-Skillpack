@@ -4163,8 +4163,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         "build": galgame_outputs if game else ["project.json", "task/capability-execution-receipt.json"],
         "preflight": ["project.json"], "final": galgame_outputs if game else ["task/reviews/receipt.json"],
     }[stage]
-    if route == "drama" and (project / "task/edit/edit-plan.json").is_file():
-        doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
+    if route in ("drama", "dance", "motion_transfer") and (project / "task/edit/edit-plan.json").is_file():
+        doc.setdefault("audio_direction", {})["edit"] = f"{command} edit check --project {qproject}"
     if not metadata_only and (write or (not brief and section in (None, "capabilities"))):
         t0 = time.perf_counter()
         focus = _director_decision_focus(doc, contract, details=details)

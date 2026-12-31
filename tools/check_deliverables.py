@@ -941,7 +941,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     if final_stage and route != "galgame":
         # Galgame 不要求视频成片回执；其艺术自查在会话中完成，不落盘报告门禁。
         edited_hash = None
-        if route == "drama" and (root/"task/edit/edit-plan.json").exists():
+        if route in ("drama", "dance", "motion_transfer") and (root/"task/edit/edit-plan.json").exists():
             import edit_plan
             try:
                 edited=edit_plan.validate(root, edit_plan.compile_plan(root))
@@ -965,7 +965,7 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             import engine_request_evidence as ere
             for reason in ere.verify_run_evidence(root, final=True)["issues"]:
                 res.add("request-evidence", "BLOCKED", reason, "E_REQUEST_EVIDENCE", error=True)
-            edited_delivery = route == "drama" and (root / "task/edit/edit-plan.json").exists()
+            edited_delivery = route in ("drama", "dance", "motion_transfer") and (root / "task/edit/edit-plan.json").exists()
             for reason in rr.delivery_review_errors(root, review, edited=edited_delivery):
                 res.add("final-review", "BLOCKED", reason, "E_FINAL_REVIEW_MISSING", error=True)
         if review["state"] == "REVIEWED":

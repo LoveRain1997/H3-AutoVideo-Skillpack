@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 691,
+  "file_count": 692,
   "package_version": "0.30.0",
   "files": [
     {
@@ -353,8 +353,8 @@
     },
     {
       "path": "core/quality/director-sovereignty.md",
-      "bytes": 51484,
-      "sha256": "50489faf785ea59ffae7670b02753db4d43407ba5af533d3625254005c313ada"
+      "bytes": 52967,
+      "sha256": "d5a546313dc56ceedcd0358d75944313f92fe1bf40b3adee18781df5c96e8573"
     },
     {
       "path": "core/quality/director-stand.md",
@@ -428,8 +428,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 183341,
-      "sha256": "c16915421b43b9f7d2753a60654073c42d73a9005dbaab3d2dca1aa2dfd7d3cd"
+      "bytes": 183898,
+      "sha256": "5d48c924db4a5462ab943eb5fe2cf38329b80bd1d0bf0ffbf18ed7b1c763ec9e"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -458,8 +458,8 @@
     },
     {
       "path": "core/quality/whole-work-first.md",
-      "bytes": 31189,
-      "sha256": "7e0fcb2becdff5356abc5bcb30dded3c0169503bb86e2443690e488bfeb38790"
+      "bytes": 33220,
+      "sha256": "cd1366daea401f4f8720605d8d05f7cfccf074d1aa18c2332887e5c87ffed49a"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -908,13 +908,13 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 72876,
-      "sha256": "931fae0b73d7263cb963b68061db4307952ca424545b2236bae7369c656ffc03"
+      "bytes": 75179,
+      "sha256": "1d96db23fb42fa308bac85d90dc1bd7babd91d66612582e251622ac40bb7ea91"
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 44119,
-      "sha256": "4fd8e756e640a51ddd504fdcbb5376c3d23b9376dcd342ea0909313f79853eec"
+      "bytes": 44715,
+      "sha256": "a3bc456c55325ba0b4aec2f9454df79d5fa46b3f05a7dec82dc987eee98d9112"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -1068,8 +1068,8 @@
     },
     {
       "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
-      "bytes": 57779,
-      "sha256": "a0834117206a18a4a9932456370c6cdb19bcd6a64752b4ba0b301e429cf7fc03"
+      "bytes": 58295,
+      "sha256": "ab2f2e201a72eb38ef8b35c3a022495e0bc12cdaccd058f5c1843871303e8f7c"
     },
     {
       "path": "references/film-directing-knowledge/DANCE-SPACE.md",
@@ -1143,8 +1143,8 @@
     },
     {
       "path": "references/generation-continuity-policy.md",
-      "bytes": 57527,
-      "sha256": "f01cc4c969ec73b933e713de3cc8b1ddb42ff1f364d29bfb2a867d27123148f8"
+      "bytes": 77147,
+      "sha256": "774e2d1f88d3d39b4fe5c25ac6611fa81adaa8cfe4722e18e37a9dce0c28e020"
     },
     {
       "path": "references/generation-strategy-guide.md",
@@ -1658,8 +1658,8 @@
     },
     {
       "path": "skills/dance-choreography/references/composition-workflow.md",
-      "bytes": 24686,
-      "sha256": "6b375333f7f4b86c097a7220adb96a1744ebf60047fb0cb9092027a547e5dcac"
+      "bytes": 24835,
+      "sha256": "0da0431db421a7b4c5ddd3b8a050f841208511521966ba9511e465fe1c92d23d"
     },
     {
       "path": "skills/dance-choreography/references/movement-and-continuity.md",
@@ -2078,8 +2078,8 @@
     },
     {
       "path": "skills/video-reverse/references/segmentation-and-prompts.md",
-      "bytes": 14812,
-      "sha256": "87b82af342d724b0a7bd84251513f87980973a87d35ac345a05ed4dfa9337aa6"
+      "bytes": 15573,
+      "sha256": "3f7e048d40ad7b3dcda76ab5e368900daa811c42afbd68a558eb97f37b6b958d"
     },
     {
       "path": "skills/video-reverse/references/source-evidence.md",
@@ -2108,8 +2108,8 @@
     },
     {
       "path": "skills/video-segment-planner/SKILL.md",
-      "bytes": 4711,
-      "sha256": "042f4f0bb39ca3d9b6cb444bc37b34b3696f7d4672291e8910ad3a91db16ccd6"
+      "bytes": 5410,
+      "sha256": "560e532530b7cb5d471e8b9d16e9130ebda05b697cfb4b369801c4da401bf898"
     },
     {
       "path": "skills/workflow-adapter/SKILL.md",
@@ -2548,8 +2548,8 @@
     },
     {
       "path": "tests/test_layers.json",
-      "bytes": 3327,
-      "sha256": "9a821e8e326c739ee7fdb4dfc8635184d00e0019e26cf4c5e258f3311885a6da"
+      "bytes": 3364,
+      "sha256": "a6d2960b6327b33b4172959e46f4c03ab69c9450ade0a4925202e4f451d8553a"
     },
     {
       "path": "tests/test_media_time_boundaries.py",
@@ -2650,6 +2650,11 @@
       "path": "tests/test_runtime_sync_task_state.py",
       "bytes": 2657,
       "sha256": "a4997ceb885531f2f6e971822ce4bbcedc293de20d8696686a5967a261ab02d7"
+    },
+    {
+      "path": "tests/test_shot_first_production.py",
+      "bytes": 15552,
+      "sha256": "918d57326aa7ff99ab102f63ed87d55fe135a6cb1a8eeaae47a1cd2aadb6227b"
     },
     {
       "path": "tests/test_shot_index_board.py",
@@ -2868,8 +2873,8 @@
     },
     {
       "path": "tools/check_deliverables.py",
-      "bytes": 81199,
-      "sha256": "3817011b8817773ca13a5de5b4d03dbf1d8000e003278a703a641f1254f346e8"
+      "bytes": 81259,
+      "sha256": "e2d66421236238f2fb926ccf1c8c3c8b1c0d785839fff5b8ecc6c1dd12ae4625"
     },
     {
       "path": "tools/compat.py",
@@ -2973,8 +2978,8 @@
     },
     {
       "path": "tools/edit_plan.py",
-      "bytes": 19164,
-      "sha256": "87660a0ca1417093e7c95a239e52f77b654a4c120fd26e6af4b04290247efe07"
+      "bytes": 20764,
+      "sha256": "80b2fc4b27744d110432c858013800016fb273875c8ca1220bdad0830cb88de9"
     },
     {
       "path": "tools/effective_job.py",
@@ -3278,8 +3283,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 250697,
-      "sha256": "679ed210792df9de836434c3c1e47aa09f30ec115806ce041f8ccbf4db31ee30"
+      "bytes": 250742,
+      "sha256": "0e904888c2cc8340c6800cdd832ccc269122dfff88df36b0bb8a6265c6ef0995"
     },
     {
       "path": "tools/project_workspace.py",

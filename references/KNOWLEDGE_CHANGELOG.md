@@ -2,6 +2,13 @@
 
 > **历史记录**：本条以下按日期倒序记录当时的变化。文中出现的 `tools/…`、`scripts/…`、`schemas/…`、`skills/…` 路径均为**当次变更时的快照**，后来被删除或改名的文件仅作历史说明，不代表当前仓库仍存在该文件；现行文件以 `KNOWLEDGE_INDEX.md` 与仓库实际文件为准。
 
+## 镜头优先生产（Shot-First）、剪辑主权与运动单元生成架构修订（2027-01-01）
+
+- **通用认知与政策单一权威**：`references/generation-continuity-policy.md` §0 重写扩展为剪辑主权、三种连续性（作品/剪辑/物理）、Scene/Shot/Generation Unit/Job/Window/Editorial Clip/Final Timeline 概念解耦、Shot-First 四条生产路线（独立镜头默认、连续长镜头、原生多镜头主动选、混合）、主动剪辑技法机会库、Motion Unit Generation（生成素材时长≠成片镜头时长；后期变速不能凭空创造缺失摄影机位移）与翻拍摄真实切点原则；§7.4 补 `h3av edit` 执行合同；修正文末重复 `## 10` 编号为 `## 13`。
+- **执行链缺口补齐（复用现有 `tools/edit_plan.py`，不新建剪辑系统）**：`h3av edit` 路线范围由 drama/dance 扩展到 `motion_transfer`（native/master/silent 音轨），新增可选等速 `speed`（0.25–4，成片输出帧数 `round(源帧跨度*speed)`，限 `master`/`silent` 音轨保护对白口型）；`check_deliverables.py` 与 `project_cli.py` 的 edit 计划对账/入口提示同步覆盖舞蹈与迁移路线（仅在工程确有 `task/edit/edit-plan.json` 时触发）。
+- **导演决策与入口对齐**：`whole-work-first.md` 改为镜头优先顺序（删除短剧 CF 15s/Tela 27.125s 定任务数、动作迁移 N 源=N 任务、短剧单 Shot/舞蹈 Job 内切镜的旧差异默认）；`director-sovereignty.md` 铁律 06 CAP01（镜头与连续性）与 CAP08（剪辑与后期）强化并融入 Editorial Segmentation（不加新编号），运行时 `video.design.CAP01` 与 `video.final.G04` 题面同步；同步舞蹈编舞、分段规划与翻拍切分入口。运动编舞文档 §03 补物理分段+后期变速组合与位移不可由变速凭空创造的交叉说明。
+- **验证**：新增 `tests/test_shot_first_production.py` 8 个真实 FFmpeg 渲染+映射场景测试（8s PV 13 独立素材剪成 8s、脚部连续到面部、12s 环绕不拆 5s、0.3s 闪镜取区间、正反打原声与口型保护、连续舞蹈+局部特写混剪、翻拍重切与参考/提示词绑定、等速后期变速与原生多镜头主动选择），连同既有剪辑/源时间轴/阅读合同测试共 181 项通过。
+
 ## 动态摄影与运动编舞知识重构、自检去偏置与完整实验原文恢复（2027-01-01）
 
 - **整体重写 `DAMPED-KINETIC-CHOREOGRAPHY.md` 认知结构**：标题改为「动态摄影、运动动力学与时间编舞」，组织为 01 专业认知、02 技法知识、03 创作方法、04 H3 实证知识与完整提示词库、05 创作诊断五部分；删除开头六阶段阻尼公式锚点、运动层级“谁服从谁”、运动以停驻为目标、JSON 字段映射、注册/路由/HNSW 触发说明与独立 16 项自检清单；阻尼与停驻降为普通可选技法，新增「运动关系与多层协同」「四种精度层次区分」。
