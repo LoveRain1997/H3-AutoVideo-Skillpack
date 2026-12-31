@@ -269,13 +269,24 @@ def skill_sources() -> list[dict]:
     return candidates
 
 
+def _live_git_commit() -> str | None:
+    """仓库当前 HEAD 短哈希；无 git、非仓库或超时时返回 None，由调用方回退到 VERSION.json 记录值。"""
+    try:
+        out = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short=7", "HEAD"],
+                             capture_output=True, text=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = (out.stdout or "").strip()
+    return text if out.returncode == 0 and text else None
+
+
 def detect_official_version() -> dict:
     v = read_json(VERSION_FILE) or {}
     m = read_json(PACKAGE_MANIFEST) or {}
     return {
         "package_id": v.get("package_id") or "h3-autovideo-skillpack",
         "package_version": v.get("package_version") or m.get("version"),
-        "git_commit": v.get("git", {}).get("source_commit") or v.get("git", {}).get("commit"),
+        "git_commit": _live_git_commit() or v.get("git", {}).get("source_commit") or v.get("git", {}).get("commit"),
         "channel": v.get("release_channel") or "main",
         "initialized_with_core": VERSION,
     }
