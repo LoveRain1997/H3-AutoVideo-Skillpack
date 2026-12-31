@@ -1,6 +1,6 @@
 # 任务路线与交付边界
 
-用交付物选路线。表中每个业务入口指向对应的 Skill 主文件。专业模块提供知识，执行工具消费已有决定。当前工程按 `task next P --json --brief` 返回的阶段与来源推进。图片权限遵循 [根入口](SKILL.md#定位与权限)。自然语言先按 [用户意图 → 导演意图](references/user-intent-to-director.md) 转译为创作问题与七层需求，再选路线与能力；普通创作细节由 AI 自决，反问边界见 [创作访谈协议](references/creator-interview-protocol.md#2a-creative-grilling-创意推敲)。
+用交付物选路线。表中每个业务入口指向对应的 Skill 主文件。专业模块提供知识，执行工具消费已有决定。当前工程按 `task next P --json --brief` 返回的阶段与来源推进。图片权限遵循 [根入口](SKILL.md#定位与权限)。自然语言先按 [用户意图 → 导演意图](references/user-intent-to-director.md) 转译为创作问题与七层需求，再选路线与能力；普通创作细节由 AI 自决，反问边界见 [创作访谈协议](references/creator-interview-protocol.md#2a-creative-grilling-创意推敲)，口语/情绪词先按该协议 §2A.1 Reframe 重写；能自决不取消启发，进入设计前先用 1–3 条创作判断向用户说明关键机会（不需回答）。
 
 ## 业务选择
 
