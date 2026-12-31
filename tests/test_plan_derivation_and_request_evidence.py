@@ -156,9 +156,10 @@ class PlanDerivationTests(unittest.TestCase):
             segs = doc["segments"]
             self.assertEqual([s["id"] for s in segs], ["SEG01", "SEG02"])
             self.assertEqual(segs[0]["seconds"], 12.0)
-            self.assertEqual(segs[0]["choreography_summary"], "旋裙急停")
-            self.assertIn("wave arm", segs[1]["choreography_summary"])
-            self.assertEqual(segs[0]["handoff_out"], "正面急停")
+            # Execution plan carries real timing/binding only; choreography and camera prose
+            # stay in the director design and native H3 prompt.
+            for copied_art in ("choreography_summary", "camera_summary", "handoff_in", "handoff_out"):
+                self.assertNotIn(copied_art, segs[0])
             self.assertEqual(segs[0]["audio_file"], "task/audio/seg01.mp3")
             self.assertEqual(segs[1]["audio_file"], "task/seg02.mp3")
             self.assertEqual(segs[0]["action_previsualization"]["moments"][0]["id"], "A01")
@@ -214,7 +215,7 @@ class PlanDerivationTests(unittest.TestCase):
             self.assertEqual([s["seconds"] for s in doc["segments"]], [1.0, 30.0, 60.0])
             self.assertTrue(fact["generated"])
 
-    def test_validate_config_auto_windows_tela_without_director_duration_cap(self):
+    def test_validate_config_requires_director_strategy_choice_over_15s(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             cfg = {"schema": "build-config/v1", "mode": "dance", "engine": "tela",
@@ -224,14 +225,18 @@ class PlanDerivationTests(unittest.TestCase):
                         {"id": "C", "seconds": 1}]
             errors = []
             gbc.validate_config(root, cfg, segments, errors)
-            self.assertEqual(errors, [])
-            self.assertEqual(cfg["scenes"]["overrides"]["A"]["render_strategy"],
-                             "windowed_long_video")
-            self.assertEqual(cfg["scenes"]["overrides"]["B"]["render_strategy"],
-                             "windowed_long_video")
-            self.assertNotIn("C", cfg["scenes"]["overrides"])
+            self.assertTrue(any("请由导演显式选择" in e for e in errors), errors)
+            self.assertNotIn("A", cfg["scenes"].get("overrides") or {})
+            self.assertNotIn("B", cfg["scenes"].get("overrides") or {})
+            cfg2 = json.loads(json.dumps(cfg))
+            cfg2["scenes"]["overrides"] = {"A": {"render_strategy": "windowed_long_video"},
+                                           "B": {"render_strategy": "windowed_long_video"},
+                                           "C": {"render_strategy": "single_pass"}}
+            errors2 = []
+            gbc.validate_config(root, cfg2, segments, errors2)
+            self.assertEqual(errors2, [])
             # 1s is a valid design duration; grid padding is an execution detail.
-            self.assertTrue(tw.plan(seconds=1, fps=24)["total_frames"] > 24)
+            self.assertTrue(tw.plan(seconds=1, fps=24, render_strategy="single_pass")["total_frames"] > 24)
 
     def test_galgame_visual_plan_derives_state_and_branch_continuity(self):
         with tempfile.TemporaryDirectory() as temp:

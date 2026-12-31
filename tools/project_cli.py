@@ -2602,7 +2602,7 @@ def cmd_assets(args) -> int:
             lines.append("  场景视角 " + str(asset["view_role"])
                          + (f":{asset['view_id']}" if asset.get("view_id") else ""))
         if not args.approve:
-            lines.append("  当前为 draft 未获批：提示词/构建预检前需完成视觉确认并重跑 fulfill --approve。")
+            lines.append("  当前为 draft 登记；需要 approved 状态的资产再用 fulfill --approve 登记（不存在预览确认阶段）。")
         emit(args, result, lines)
         return 0
     if args.sub == "reclassify-view":
@@ -2671,8 +2671,13 @@ def cmd_assets(args) -> int:
             argv += ["--timeout", str(args.timeout)]
         if args.canvas_empty:
             argv.append("--canvas-empty")
-        if args.aspect_ratio:
-            argv += ["--aspect-ratio", args.aspect_ratio]
+        aspect = args.aspect_ratio
+        if not aspect and req.get("asset_role") in ("shot_entry", "shot_exit", "still_keyframe",
+                                                     "storyboard_lineart", "action_storyboard"):
+            project_doc = read_json(project / "project.json", {}) or {}
+            aspect = (project_doc.get("output") or {}).get("aspect_ratio")
+        if aspect:
+            argv += ["--aspect-ratio", aspect]
         if args.workflow_out:
             argv += ["--workflow-out", args.workflow_out]
         for image in refs:
@@ -2967,80 +2972,6 @@ def _drama_audio_probe(project):
     return result
 
 
-def _storyboard_probe(project):
-    """Read the actual preview source and missing director shots without rendering."""
-    project = Path(project)
-    try:
-        import storyboard_preview as sp
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-        return {"status": "NOT_RUN", "reason": f"storyboard module unavailable: {exc}"[:240]}
-    try:
-        preview_project = sp.load_preview_project(project)
-        mode = str(preview_project.get("mode") or "")
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        return {"status": "NOT_READY",
-                "reason": "missing project.json and no readable director plan "
-                          "(task/storyboard.json / task/drama/drama-plan.json) for storyboard preview"}
-    policy = None
-    if mode == "dance":
-        try:
-            policy = sp.dance_preview_policy(project)
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            return {"status": "NOT_RUN", "reason": f"invalid previsualization policy: {exc}"[:240]}
-    try:
-        if not sp.preview_enforced(project, mode):
-            return {"status": "NOT_REQUIRED", "policy": policy,
-                    "reason": "本片未声明 lineart_keyframes、真实关键帧或必需动作预演；纯文字导演设计与提示词已足够，不生成图片"}
-        blockers = sp.approved_errors(project)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-        return {"status": "NOT_RUN", "reason": f"approval check failed: {exc}"[:240]}
-    if not blockers:
-        receipt = sp.read_json(project / sp.APPROVED_PATH)
-        source = receipt.get("asset_kind") or (receipt.get("validation") or {}).get("asset_kind")
-        summary = {"status": "REGISTERED", "source": source or "legacy",
-                   "shot_count": len(receipt.get("shots") or [])}
-        if source == sp.LINEART_ASSET_KIND:
-            summary["picture_bindings"] = sp.lineart_bindings(project, preview_project, receipt["shots"])
-        return summary
-    blocker_summary = [{"code": row.get("code"), "reason": str(row.get("reason") or "")[:220]}
-                       for row in blockers[:3]]
-    try:
-        result = sp.preview_stage(project, preview_project, execute=False, source="auto")
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
-        return {"status": "NOT_RUN", "reason": str(exc)[:240],
-                "approval_blockers": blocker_summary}
-    plan = result.get("plan") or {}
-    summary = {
-        "status": "ACTION_REQUIRED",
-        "action": result.get("action"),
-        "source": result["source"],
-        "draft": result.get("draft"),
-        "stills": result.get("stills"),
-        "shot_count": result.get("shot_count"),
-        "missing": result.get("missing", []),
-        "candidate_limit": result.get("candidate_limit"),
-        "new_candidates_upper": result.get("new_candidates_upper"),
-        "approval_blockers": blocker_summary,
-    }
-    if result["action"] in ("REPAIR_LINEART", "READY_LINEART"):
-        summary["guide"] = "skills/storyboard-lineart/SKILL.md"
-        summary["next"] = ('只补登记已显式选中的多格 Cinematic Storyboard：assets add P --file <分镜图> '
-                           '--kind storyboard_lineart --id LINEART-<keyframe_id>'
-                           if result["action"] == "REPAIR_LINEART" else
-                           'image --project P preview --source lineart --execute')
-    elif result["action"] == "REQUIRE_STILL":
-        summary["next"] = "image --project P preview --source still"
-    elif result["action"] in ("NO_IMAGES_REQUIRED", "NO_LINEART_SELECTED"):
-        summary["guide"] = "IMAGE_GEN.md"
-        summary["next"] = "不生成图片；直接按导演设计与 H3 文字提示词推进"
-    for key in ("reused", "shot_returns", "picture_bindings", "pages", "canvas", "action_moments", "keyframe_shots"):
-        if result.get(key) is not None:
-            summary[key] = result[key]
-    if plan:
-        summary["plan"] = {key: len(plan.get(key) or [])
-                           for key in ("pending", "reuse", "reselect", "rerender")}
-        summary["pending"] = [row.get("key") for row in (plan.get("pending") or [])][:12]
-    return summary
 
 
 def _capability_sync_probe(project):
@@ -3122,7 +3053,6 @@ def _next_payload(doc, section, brief):
         "section_queries": section_queries,
         "read_source": commands.get("read_source"),
         "action_detail": {k: doc[k] for k in ("guide", "status_commands", "note") if k in doc},
-        **({"storyboard": doc["storyboard"]} if "storyboard" in doc else {}),
         **({"asset_production": doc["asset_production"]} if "asset_production" in doc else {}),
         **({"audio_direction": doc["audio_direction"]} if "audio_direction" in doc else {}),
         **({"delivery": doc["delivery"]} if "delivery" in doc else {}),
@@ -3139,7 +3069,7 @@ def _next_payload(doc, section, brief):
         "repair": ("issues", "repair_context", "asset_production", "hints", "advisories", "guide",
                    "scope_declarations", "engine_declarations", "tasks", "status_commands", "note", "commands", "design_authoring"),
         "capabilities": ("creative_handoff", "creative_brief", "director_decisions", "asset_production", "audio_direction", "design_authoring", "performance_audio", "drama_direction", "director_opportunities", "decision_context", "knowledge_navigation", "commands"),
-        "review": ("storyboard", "semantic_review", "commands"),
+        "review": ("semantic_review", "commands"),
     }
     if section:
         doc = {k: doc[k] for k in ("route", "stage", "action", "delivery_scope", *section_keys[section]) if k in doc}
@@ -3148,7 +3078,7 @@ def _next_payload(doc, section, brief):
     # returned, drop the duplicate from the body and keep the canonical copy in
     # agent_head. Brief head-only responses keep the head copy and omit the body.
     context_keys = ("writing", "creative_handoff", "creative_brief", "performance_audio",
-                    "storyboard", "asset_production", "audio_direction", "delivery")
+                    "asset_production", "audio_direction", "delivery")
     if section:
         head = {k: v for k, v in head.items()
                 if not (k in context_keys and k in doc and doc.get(k) == v)}
@@ -3463,6 +3393,7 @@ def _asset_production_probe(project, *, plan_doc=None):
             "authority_dimensions", "reference_images", "gap", "gap_detail", "action",
             "prompt_file", "view_role", "view_id", "viewpoint", "depends_on_requirement_id",
             "derived_changed",
+            "moment_ids", "panels",
         ) if gap.get(k) not in (None, "", [])}
         req_id = gap["requirement_id"]
         auto = asset_requirements.production_authorized_by_default(gap.get("kind"), gap.get("view_role"))
@@ -3492,13 +3423,14 @@ def _asset_production_probe(project, *, plan_doc=None):
         "reference_map": doc.get("reference_map"),
         "commands": {
             "needs": f"{command} assets needs {qproject}",
-            "preview_job": f'{command} knowledge context --project {qproject} --job "<JOB>"',
+            "job_context": f'{command} knowledge context --project {qproject} --job "<JOB>"',
             "fulfill": f"{command} assets fulfill {qproject} --requirement \"<REQUIREMENT>\" --file \"<IMAGE>\" --approve",
         },
-        "note": ("只试排时用 preview_job 只读核对台词、构图和交接。资产缺口仍保留，不代表正式提示词通过。正式制作时选定资产，"
+        "note": ("需要核对台词、构图和交接时用 job_context 读取上下文。资产缺口保留，不代表正式提示词通过。正式制作时选定资产，"
                  "再用 assets fulfill 登记并绑定到参考图权责；已有角色身份资产跨集复用，不重复生成。"
                  "出镜角色身份缺口与场景主视角/反打视角缺口（auto_produce=true）默认自动生成，不需逐资产授权；"
-                 "场景补充视角、道具、状态图仍需 --authorized。视觉确认点是 fulfill --approve。"
+                 "场景补充视角、道具、状态图仍需 --authorized。没有用户看图确认或预览回执阶段；"
+                 "核心原则、分镜与动作宫格都走同一条通用资产生产/登记/绑定链。"
                  "reference_ids 由设计自动派生，无需手工维护。"),
     }
 
@@ -3515,9 +3447,6 @@ def _advance_result(doc, details):
     if action == "REPAIR":
         if any(i.get("mechanical") for i in issues):
             reason = "INTERNAL_ERROR"
-        elif (((doc.get("storyboard") or {}).get("auto") or {}).get("action") == "REPAIR_LINEART"
-              and any(str(i.get("code", "")).startswith("E_STORYBOARD_") for i in issues)):
-            reason = "NEEDS_CREATIVE_DESIGN"
         elif issues and all(str(i.get("repair_class") or "") == "requires_dependency" for i in issues):
             reason = "NEEDS_DEPENDENCY"
         elif stage == "prompts" and any(
@@ -3525,11 +3454,6 @@ def _advance_result(doc, details):
             reason = "NEEDS_PROMPT_AUTHORING"
         elif any(i.get("code") == "E_ARTIFACT_MISSING" for i in issues):
             reason = "NEEDS_PROMPT_AUTHORING" if stage == "prompts" else "NEEDS_CREATIVE_DESIGN"
-        elif any("STORYBOARD_PREVIEW" in i.get("code", "") for i in issues):
-            auto = (doc.get("storyboard") or {}).get("auto") or {}
-            reason = ("NEEDS_PROMPT_AUTHORING"
-                      if auto.get("action") == "WRITE_STILL_PROMPTS"
-                      else "NEEDS_DEPENDENCY")
     groups = {}
     for issue in issues:
         key = (issue.get("code"), issue.get("artifact_id") or issue.get("path"))
@@ -3549,11 +3473,16 @@ def _advance_result(doc, details):
     return output
 
 
-# Compatibility alias: earlier callers and tests used the drama-only name.
-_drama_storyboard_probe = _storyboard_probe
+def _director_decision_focus(doc, contract=None, details=False):
+    """Project existing route policy and selected sources without reading their bodies.
 
-def _director_decision_focus(doc, contract=None):
-    """Project existing route policy and selected sources without reading their bodies."""
+    Design defaults to the eight critical capability decisions (CAP01-CAP08) so
+    `task advance` does not turn into a questionnaire. CAP01-CAP08 are scoped to
+    the H3 video routes; standalone Galgame uses its own scene/asset/audio
+    questions and never receives video Job/LoRA prompts. Route-specific and
+    general questions stay available on demand with `details=True`; prompts/build
+    keep their stage-scoped rows because those directly govern that work.
+    """
     import knowledge_architecture as ka
     route, stage = doc.get("route"), doc.get("stage")
     if not route or not stage:
@@ -3564,13 +3493,22 @@ def _director_decision_focus(doc, contract=None):
     rows.update(registry.get(route, {}).get(stage, {}))
     if not rows:
         return None
+    specialized_count = 0
+    if stage == "design" and route != "galgame":
+        core = {key: value for key, value in rows.items() if key.startswith("CAP")}
+        specialized = {key: value for key, value in rows.items() if key not in core}
+        specialized_count = len(specialized)
+        rows = rows if details else core
     focus = {
         "route": route, "stage": stage,
         "states": ["DECIDED", "NOT_APPLICABLE", "UNRESOLVED"],
-        "instruction": "强制考虑不等于强制记录：先在母稿里真实想清作品涉及的人物动机/潜台词、听者反应、空间与持物承接、光色变化与声音路线（见 director-sovereignty.md §0.2），再按三态处理：采用（DECIDED，写回现有母稿字段）、不采用（想过且作品不需要，无需理由或落盘）、不适用（NOT_APPLICABLE，作品确无此问题，无需记录）。不用标不适用掩盖未思考；这不是逐项问卷，只有影响下游执行的 UNRESOLVED 未决项先解决，重大取舍才按需写 task/common/decisions.jsonl。",
+        "instruction": "强制考虑不等于强制记录：按整片级→段落/场景级→镜头级→生产级分层决策，整片定创作与能力路线，段落按需定组织与连接，镜头定开场/首尾帧/参考/专项/提示词控制，生产层只忠实执行、不重做艺术决策。能沿用上级决定就不重复记录；不要求逐项问卷或评分表，只对真正有选择空间的候选方案按 0–10 适配度比较，不设阈值；Provider 不支持的能力直接标不可用，不伪造支持。先在母稿里真实想清作品涉及的人物动机/潜台词、听者反应、空间与持物承接、光色变化与声音路线（见 director-sovereignty.md §0.2），再按三态处理：采用（DECIDED，写回现有母稿字段）、不采用（想过且作品不需要，无需理由或落盘）、不适用（NOT_APPLICABLE，作品确无此问题，无需记录）。不用标不适用掩盖未思考；只有影响下游执行的 UNRESOLVED 未决项先解决，重大取舍才按需写 task/common/decisions.jsonl。工程边界：task advance/build/preflight PASS 只证明合同与绑定成立，不等于导演设计完成；不得用字段、能力标签、策略字段或 PASS 代替设计。长镜头先比较一镜到底/切镜/缩短连续段/真实续接的艺术收益与代价，windowed_long_video 只是选定连续长镜头后的生产执行；空间必须按世界位置→摄影机侧→画面左右→相邻镜逐镜投影核对并写进母稿与原生提示词，同场左右翻转须有换轴/中性镜/人物移动/机位运动/主观视点依据；固定声线先完成试音登记与路线实测，再写正式提示词与生成；改分镜/时长/素材/声线后复核受影响决定。按需读知识：双人/多人对话反打与换轴→BLOCKING；长镜头与切镜→CAMERA-EDIT-SOUND；声线身份与试音→audio-direction。",
         "items": [{"id": key, "scope": scope, "question": question, "write_to": target}
                   for key, (scope, question, target) in rows.items()],
     }
+    if stage == "design" and specialized_count:
+        focus["specialized_available"] = specialized_count
+        focus["specialized_expand"] = "task next --section capabilities --details（仅在作品实际涉及相关专项时展开）"
     if stage == "design":
         from review_coverage import shot_direction
         if questions := shot_direction(route):
@@ -3591,11 +3529,11 @@ def _director_decision_focus(doc, contract=None):
 def _advance_task_context(doc, details=False):
     """Project the completed walk without running stage checks twice."""
     keys = ("stage", "action", "required_outputs", "commands", "decision_context",
-            "auto_mechanics", "storyboard", "audio_direction", "performance_audio",
+            "auto_mechanics", "audio_direction", "performance_audio",
             "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations",
             "asset_production", "writing", "creative_brief", "creative_handoff")
     task = {k: doc[k] for k in keys if doc.get(k)}
-    focus = doc.get("director_decisions") or _director_decision_focus(doc)
+    focus = doc.get("director_decisions") or _director_decision_focus(doc, details=details)
     if focus:
         task["director_decisions"] = focus
     if (doc.get("knowledge_navigation") or {}).get("creative_exploration"):
@@ -3879,20 +3817,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         except (OSError, ValueError, KeyError, AttributeError, TypeError, RuntimeError) as exc:
             issue = _design_exception_issue(exc)
             return dict(doc, action="REPAIR", issues=[issue, *getattr(exc, "issues", [])])
-    if route in ("drama", "dance"):
-        doc["storyboard"] = {
-            "command": f'{command} image --project {qproject} preview --source auto',
-            "mode": "director_plan",
-            "preview": "read_only_canvas",
-            "await_confirmation": False,
-            "default_source": "none_or_explicit_keyframes",
-        }
     if route == "drama":
         doc["design_authoring"] = {
             "scaffold": f"{command} contract scaffold --project {qproject} --artifact drama_plan",
             "patch_field": f'{command} project apply {qproject} --plan --op \'{{"op":"set","target":"drama_plan","selector":{{"shot_id":"<SHOT_ID>"}},"field":"<点号字段>","value":<新值>}}\'',
             "note": "改少量已有字段优先用 project apply --op 局部补丁（operations set），校验通过去掉 --plan 落盘；不要写 Python 深拷贝重提整稿。"
-                    "母稿加 inherit_persistent_state=true 提交时，_normalize_design 会调 expand_state_draft 自动展开持久状态草稿，免手抄多份 state_timeline。",
+                    "剧情、表演与调度写在自然语言导演母稿和 H3 原生提示词；drama-plan.json 只写最小执行合同，state_timeline 仅登记需要真实参考图绑定的稳定视觉状态资产，不自动展开文字状态草稿。",
         }
         doc["audio_direction"] = {
             "draft": "task/drama/drama-plan.json",
@@ -4052,13 +3982,6 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 transport = None
             doc["audio_direction"]["design_choices"] = design_choices(targets, platform["engine"], transport)
         _mark("probes_ms", "drama_audio_choices", t0)
-    if (route in ("drama", "dance") and write and not plan and scope == "generate"
-            and stage in ("design", "prompts", "build", "preflight", "generate")
-            and ((project / "project.json").is_file() or
-                 (project / ("task/storyboard.json" if route == "dance" else "task/drama/drama-plan.json")).is_file())):
-        t0 = time.perf_counter()
-        doc["storyboard"]["auto"] = _storyboard_probe(project)
-        _mark("probes_ms", "storyboard", t0)
     if not plan and not metadata_only and (doc.get("stage") == "final" or doc["action"] == "DELIVER"):
         import knowledge_architecture as ka
         excluded = ka.resolve(route, root=project, contract=contract)["states"]["excluded"]
@@ -4270,7 +4193,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         doc["audio_direction"]["edit"] = f"{command} edit check --project {qproject}"
     if not metadata_only and (write or (not brief and section in (None, "capabilities"))):
         t0 = time.perf_counter()
-        focus = _director_decision_focus(doc, contract)
+        focus = _director_decision_focus(doc, contract, details=details)
         _mark("context_ms", "director_decisions", t0)
         if focus:
             doc["director_decisions"] = focus
@@ -4320,8 +4243,6 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         head = doc["semantic_review_head"]
         lines.append(f"待审回执：{head.get('receipt')} · {head.get('status')} · {head.get('review_policy')}")
     lines.append("重新查询：" + doc["next_query"])
-    if doc.get("storyboard") and not as_json:
-        lines.append(doc["storyboard"]["command"])
     if doc.get("audio_direction") and not as_json:
         lines.extend(doc["audio_direction"][k] for k in ("scaffold", "validate", "direct", "produce", "timing")
                      if k in doc["audio_direction"])
@@ -4357,7 +4278,6 @@ def cmd_task(args) -> int:
         lines = [
             f"导演对账：{doc.get('status')}｜路线 {doc.get('route')}｜镜头 {summary.get('shots', 0)}｜"
             f"提示词锚点 {summary.get('shots_with_prompt_anchor', 0)}｜"
-            f"批准视觉分镜 {summary.get('shots_with_approved_storyboard', 0)}｜"
             f"有效 Job 输出 {summary.get('jobs_with_valid_output', 0)}｜"
             f"绑定生成文件的镜头 {summary.get('shots_with_output_binding', 0)}｜"
             f"已逐镜验证 {summary.get('shots_verified', 0)}｜问题 {len(doc.get('issues') or [])}",

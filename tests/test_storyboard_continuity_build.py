@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from storyboard_continuity_support import (  # noqa: E402
     build_story,
     load_build_module,
-    sp,
     story_assets,
     story_plan,
     story_references,
@@ -36,9 +35,8 @@ class BuildCompileTests(unittest.TestCase):
     def test_t25_compile_resolves_director_addressing_into_job_nodes(self):
         project, _ = self.compile(story_plan())
         by_id = {s["id"]: s for s in project["scenes"]}
-        self.assertEqual(len(sp.expected_items(project)), 27)
-        self.assertEqual([len([r for r in sp.expected_items(project) if r["job"] == j]) for j in ("S01", "S02", "S03")],
-                         [9, 9, 9])
+        self.assertEqual([len(scene["action_previsualization"]["moments"]) for scene in project["scenes"]],
+                         [8, 8, 8])
         s01 = by_id["S01"]["visual_dependencies"]
         self.assertEqual(s01, [{"shot": 3, "depends_on": [{
             "source": {"job_id": "S01", "shot": 2, "moment": "action:A01", "source_shot_id": "SC01-SH02",
@@ -120,7 +118,7 @@ class BuildCompileTests(unittest.TestCase):
         plan["scenes"][0]["shots"][0]["visual_continuity"] = {"depends_on": [
             {"source": {"shot_id": "SC02-SH02", "moment": "action:A01"}, "inherit": ["environment"]}]}
         project, _ = self.compile(plan)               # S01 -> S02 alone is a production dependency, not a loop
-        self.assertEqual(len(sp.expected_items(project)), 27)
+        self.assertEqual(sum(len(scene["action_previsualization"]["moments"]) for scene in project["scenes"]), 24)
         plan["scenes"][1]["shots"][1]["action_previsualization"]["moments"][0]["depends_on"] = [
             {"source": {"shot_id": "SC01-SH01"}, "inherit": ["environment"]}]
         with self.assertRaises(self.build.BuildError) as caught:

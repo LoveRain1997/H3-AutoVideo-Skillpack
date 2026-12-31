@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/schemas/drama-plan-v2.schema.json",
   "title": "Drama director plan (drama-director-plan/v2)",
-  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Each Job covers one Shot; long shots may span Jobs. Job duration follows the duration_seconds schema. Within that range the execution layer selects single-pass, windowed, Extend/AddGuide or multi-Job stitching per locked engine (ComfyUI single window 15 s; Tela single_pass 651 frames ≈27.125 s, windowed_long_video with one Job of arbitrary window count up to the 600 s policy ceiling). v1 remains migration-only.",
+  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Each Job covers one Shot; long shots may span Jobs. Job duration follows the duration_seconds schema. Within that range the execution layer selects ordinary short single_pass, unified long-shot windowed/Extend/AddGuide or multi-Job stitching per locked engine (ComfyUI single window 15 s; Tela ordinary single_pass within 124 frames, windowed_long_video with one Job up to the 600 s policy ceiling, or Extend; no single-window long video). v1 remains migration-only.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,13 +15,8 @@
     "canon_ref",
     "reference_registry_ref",
     "asset_registry_ref",
-    "directorial_thesis",
-    "episode_engine",
-    "story_model",
     "scenes",
     "dialogue_lines",
-    "created_at",
-    "updated_at",
     "voice_profiles"
   ],
   "properties": {
@@ -80,224 +75,15 @@
     "directorial_thesis": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "audience_experience",
-        "dramatic_focus",
-        "visual_principle"
-      ],
       "properties": {
-        "audience_experience": {
-          "type": "string",
-          "minLength": 1,
-          "description": "What the audience should notice first, realize when, and how they re-understand the characters."
-        },
-        "dramatic_focus": {
-          "type": "string",
-          "minLength": 1
-        },
         "visual_principle": {
           "type": "string",
           "minLength": 1
-        },
-        "sound_principle": {
-          "type": "string"
-        },
-        "spine": {
-          "type": "string",
-          "minLength": 1,
-          "description": "全片主动作或主角贯穿欲望；能筛掉不属于这部作品的漂亮镜头。"
-        },
-        "type_contract": {
-          "type": "string",
-          "minLength": 1,
-          "description": "给谁看的一部什么片；观众期待什么；本片兑现或反哪一条。"
-        },
-        "point_of_view": {
-          "enum": [
-            "objective",
-            "subjective",
-            "shifting",
-            "mixed"
-          ],
-          "description": "全片观看视点；混合要写动机。"
-        },
-        "form": {
-          "enum": [
-            "closed",
-            "open",
-            "mixed"
-          ],
-          "description": "画框自足还是向画外延伸；混合要有统一逻辑。"
-        },
-        "fulcrum": {
-          "type": "array",
-          "description": "全片或分段的转向点；不是每场都必须有。",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "scene_id",
-              "why"
-            ],
-            "properties": {
-              "scene_id": {
-                "type": "string",
-                "pattern": "^SC\\d+"
-              },
-              "why": {
-                "type": "string",
-                "minLength": 1,
-                "description": "为什么这里是支点，最强处理押在哪。"
-              }
-            }
-          }
         },
         "visual_motif": {
           "type": "string",
           "minLength": 1,
           "description": "可选：全片视觉母题（反复出现并被有意改变的形态、物件、光色或动作结构）；由导演按作品选择，不强制填写、不设固定数量。"
-        }
-      }
-    },
-    "story_model": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "central_conflict",
-        "causal_chain",
-        "character_states"
-      ],
-      "properties": {
-        "central_conflict": {
-          "type": "string",
-          "minLength": 1
-        },
-        "causal_chain": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "event_id",
-              "cause",
-              "action",
-              "consequence"
-            ],
-            "properties": {
-              "event_id": {
-                "type": "string",
-                "pattern": "^EV-"
-              },
-              "cause": {
-                "type": "string",
-                "minLength": 1
-              },
-              "action": {
-                "type": "string",
-                "minLength": 1
-              },
-              "consequence": {
-                "type": "string",
-                "minLength": 1
-              },
-              "evidence_refs": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^CAN-"
-                }
-              }
-            }
-          }
-        },
-        "character_states": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "character_id",
-              "goal",
-              "need_or_fear",
-              "tactic"
-            ],
-            "properties": {
-              "character_id": {
-                "type": "string",
-                "minLength": 1
-              },
-              "goal": {
-                "type": "string",
-                "minLength": 1
-              },
-              "need_or_fear": {
-                "type": "string",
-                "minLength": 1
-              },
-              "tactic": {
-                "type": "string",
-                "minLength": 1
-              },
-              "boundary": {
-                "type": "string"
-              },
-              "knowledge": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "knows": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "believes": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "hides": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "unknown": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                }
-              },
-              "relationship_states": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "other"
-                  ],
-                  "properties": {
-                    "other": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "trust": {
-                      "type": "string"
-                    },
-                    "power": {
-                      "type": "string"
-                    },
-                    "change": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -315,54 +101,138 @@
         "type": "object",
         "additionalProperties": false,
         "description": "一个多格导演分镜序列：绑定同一 Job 内至少两个有序 Panel，写清人物、分镜、运镜、时间与调度；资产 id 固定为 LINEART-<id>。",
-        "required": ["id", "shot_id", "purpose", "why_text_insufficient", "subject", "scene", "panels"],
+        "required": [
+          "id",
+          "shot_id",
+          "purpose",
+          "why_text_insufficient",
+          "subject",
+          "scene",
+          "panels"
+        ],
         "properties": {
-          "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$"},
-          "shot_id": {"type": "string", "minLength": 1, "description": "序列锚点 Shot，必须等于 panels[0].shot_id"},
-          "purpose": {"type": "string", "minLength": 4, "description": "这张多格分镜要解决的单一具体导演控制问题；空泛目的不允许"},
-          "why_text_insufficient": {"type": "string", "minLength": 6, "description": "为什么现有文字提示词和参考图片不足以准确表达该视觉调度问题；未填写或空泛则拒绝线稿计划"},
-          "subject": {"type": "string", "minLength": 1},
-          "scene": {"type": "string", "minLength": 1},
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,48}$"
+          },
+          "shot_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "序列锚点 Shot，必须等于 panels[0].shot_id"
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 4,
+            "description": "这张多格分镜要解决的单一具体导演控制问题；空泛目的不允许"
+          },
+          "why_text_insufficient": {
+            "type": "string",
+            "minLength": 6,
+            "description": "为什么现有文字提示词和参考图片不足以准确表达该视觉调度问题；未填写或空泛则拒绝线稿计划"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scene": {
+            "type": "string",
+            "minLength": 1
+          },
           "panels": {
-            "type": "array", "minItems": 2,
+            "type": "array",
+            "minItems": 2,
             "description": "按时间与 Shot 顺序排列的连续分镜 Panel；禁止用单张姿势图冒充",
             "items": {
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "shot_id", "time_start", "time_end", "shot_size", "camera_position",
-                "camera_movement", "characters", "blocking", "action", "continuity"
+                "shot_id",
+                "time_start",
+                "time_end",
+                "shot_size",
+                "camera_position",
+                "camera_movement",
+                "characters",
+                "blocking",
+                "action",
+                "continuity"
               ],
               "properties": {
-                "shot_id": {"type": "string", "minLength": 1, "description": "本 Panel 对应的真实计划 Shot id；全部 Panel 必须与锚点 Shot 属于同一 Job"},
+                "shot_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "本 Panel 对应的真实计划 Shot id；全部 Panel 必须与锚点 Shot 属于同一 Job"
+                },
                 "time_start": {
                   "description": "本 Panel 在所属 Shot 本地时间轴上的起始时间：秒数或时间码，位于 0..Shot 时长",
                   "oneOf": [
-                    {"type": "number", "minimum": 0},
-                    {"type": "string", "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"}
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"
+                    }
                   ]
                 },
                 "time_end": {
                   "description": "本 Panel 在所属 Shot 本地时间轴上的结束时间：必须晚于 time_start 且不超过 Shot 时长",
                   "oneOf": [
-                    {"type": "number", "minimum": 0},
-                    {"type": "string", "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"}
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"
+                    }
                   ]
                 },
-                "shot_size": {"type": "string", "minLength": 1},
-                "camera_position": {"type": "string", "minLength": 1},
+                "shot_size": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "camera_position": {
+                  "type": "string",
+                  "minLength": 1
+                },
                 "camera_movement": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["type", "direction", "path", "end_framing"],
+                  "required": [
+                    "type",
+                    "direction",
+                    "path",
+                    "end_framing"
+                  ],
                   "properties": {
                     "type": {
                       "type": "string",
-                      "enum": ["static", "dolly_in", "dolly_out", "pan", "tilt", "tracking", "orbit", "crane", "other"]
+                      "enum": [
+                        "static",
+                        "dolly_in",
+                        "dolly_out",
+                        "pan",
+                        "tilt",
+                        "tracking",
+                        "orbit",
+                        "crane",
+                        "other"
+                      ]
                     },
-                    "direction": {"type": "string", "minLength": 1},
-                    "path": {"type": "string", "minLength": 1},
-                    "end_framing": {"type": "string", "minLength": 1}
+                    "direction": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "end_framing": {
+                      "type": "string",
+                      "minLength": 1
+                    }
                   }
                 },
                 "characters": {
@@ -370,19 +240,44 @@
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["label", "position", "orientation", "action"],
+                    "required": [
+                      "label",
+                      "position",
+                      "orientation",
+                      "action"
+                    ],
                     "properties": {
-                      "label": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,7}$"},
-                      "position": {"type": "string", "minLength": 1},
-                      "orientation": {"type": "string", "minLength": 1},
-                      "action": {"type": "string", "minLength": 1}
+                      "label": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,7}$"
+                      },
+                      "position": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "orientation": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "action": {
+                        "type": "string",
+                        "minLength": 1
+                      }
                     }
                   }
                 },
-                "blocking": {"type": "string", "minLength": 1},
-                "action": {"type": "string", "minLength": 1},
-                "continuity": {"type": "string", "minLength": 1},
-                "time_gap_reason": {"type": "string", "minLength": 1, "description": "同一 Shot 内本 Panel 与上一 Panel 之间若存在时间空洞，必须写明刻意留白/停顿/动作省略的导演依据；无缝衔接或跨 Shot 时间重置时省略"}
+                "blocking": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "action": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "continuity": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           }
@@ -459,18 +354,6 @@
           "delivery": {
             "$ref": "#/definitions/vocalDelivery"
           },
-          "performance_direction": {
-            "description": "Director-authored per-line performance for H3 native acting: emotion and emotional shift, subtext, relationship, emphasis, pauses, breathing, pace/tempo changes, facial/body reactions. H3 executes this; voice_profiles only lock acoustic identity. May be a natural-language string or structured object.",
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1
-              },
-              {
-                "type": "object"
-              }
-            ]
-          },
           "overlap": {
             "enum": [
               "none",
@@ -500,127 +383,13 @@
               "null"
             ],
             "description": "说话者实际看向的角色 ID（Gaze Target）；不自动等同于 Addressee，旁白/内心独白不得产生错误画内视线。"
-          },
-          "gaze_exception_reason": {
-            "type": "string",
-            "description": "Gaze Target 与 Addressee 不同或视线不指向受话者时的导演依据。"
           }
-        }
-      }
-    },
-    "series_context_ref": {
-      "type": "object",
-      "description": "多集项目：整部剧的系列故事只维护一份独立文件，每集计划只保存引用和哈希，不复制正文。",
-      "required": [
-        "path",
-        "sha256"
-      ],
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "相对项目根的路径，例如 task/common/series-bible.json"
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        }
-      }
-    },
-    "series_context": {
-      "type": "object",
-      "description": "系列故事引擎（多集项目才写，单集短篇不强制）。整部剧的主线、人物弧与线索账本；单集只引用，不复制。",
-      "required": [
-        "premise",
-        "protagonist_drive",
-        "antagonist_mechanism"
-      ],
-      "properties": {
-        "premise": {
-          "type": "string",
-          "minLength": 1,
-          "description": "作品最独特的戏剧前提"
-        },
-        "protagonist_drive": {
-          "type": "string",
-          "minLength": 1,
-          "description": "主角长期追求什么、害怕失去什么"
-        },
-        "antagonist_mechanism": {
-          "type": "string",
-          "minLength": 1,
-          "description": "什么力量持续阻碍主角"
-        },
-        "character_arcs": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "character_id",
-              "from",
-              "to"
-            ],
-            "properties": {
-              "character_id": {
-                "type": "string"
-              },
-              "from": {
-                "type": "string"
-              },
-              "to": {
-                "type": "string"
-              }
-            }
-          },
-          "description": "人物从什么状态走到什么状态"
-        },
-        "long_term_questions": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "观众尚未得到答案的长期悬念"
-        },
-        "thread_ledger": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "thread",
-              "episodes"
-            ],
-            "properties": {
-              "thread": {
-                "type": "string"
-              },
-              "episodes": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "description": "每集建立、推进、回收哪些信息"
-        },
-        "relation_changes": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "信任、权力、亲密、敌对如何改变"
         }
       }
     },
     "episode_engine": {
       "type": "object",
       "description": "单集故事引擎。画幅、单集时长、集数、叙事节奏、单 Job 容量是五个不同参数。",
-      "required": [
-        "format",
-        "opening_strategy",
-        "core_conflict",
-        "hook_type",
-        "expectation_ledger"
-      ],
       "properties": {
         "rhythm_preference": {
           "type": "string",
@@ -630,85 +399,7 @@
         "style_brief": {
           "type": "string",
           "description": "兼容旧字段：用户混合风格、导演选择、信息释放和情绪兑现意图。新项目优先使用顶层 director_intent。"
-        },
-        "format": {
-          "enum": [
-            "vertical",
-            "horizontal"
-          ],
-          "description": "决定镜头层用竖屏还是横屏的摄影语法"
-        },
-        "work_form": {
-          "enum": [
-            "vertical_series",
-            "horizontal_series",
-            "single_episode_story",
-            "multi_episode",
-            "adaptation",
-            "original"
-          ],
-          "description": "作品形态"
-        },
-        "opening_strategy": {
-          "type": "string",
-          "minLength": 1,
-          "description": "开场如何建立期待及信息揭示顺序"
-        },
-        "core_conflict": {
-          "type": "string",
-          "minLength": 1,
-          "description": "本集核心矛盾与观众的核心问题"
-        },
-        "hook_type": {
-          "enum": [
-            "information",
-            "action",
-            "emotional",
-            "none"
-          ],
-          "description": "集尾钩子类型；none 表示本集自我完成"
-        },
-        "expectation_ledger": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "promise",
-              "status"
-            ],
-            "properties": {
-              "promise": {
-                "type": "string"
-              },
-              "set_in_scene": {
-                "type": "string"
-              },
-              "paid_in_scene": {
-                "type": "string"
-              },
-              "status": {
-                "enum": [
-                  "set",
-                  "paid",
-                  "carried_over",
-                  "unpaid"
-                ]
-              }
-            }
-          },
-          "description": "期待兑现追踪：承诺过的情绪与剧情有没有回收"
-        },
-        "ending_hook": {
-          "type": "string",
-          "description": "本集结尾如何改变下一步的期待"
         }
-      }
-    },
-    "decision_refs": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "pattern": "^DEC-"
       }
     },
     "review_refs": {
@@ -722,14 +413,6 @@
       "additionalProperties": {
         "type": "string"
       }
-    },
-    "legacy_unmapped": {
-      "type": "object",
-      "description": "Migration-only: legacy fields with no v1 counterpart, kept for human judgement."
-    },
-    "legacy_decisions": {
-      "type": "array",
-      "description": "Migration-only: old knowledge_decisions kept as history, never auto-promoted."
     },
     "created_at": {
       "type": "string",
@@ -819,17 +502,8 @@
       "additionalProperties": false,
       "required": [
         "scene_id",
-        "dramatic_change",
-        "starting_state",
-        "ending_state",
-        "art_direction",
-        "audience_state",
-        "beats",
-        "blocking",
         "shots",
-        "jobs",
-        "scene_timeline",
-        "audio_direction"
+        "jobs"
       ],
       "properties": {
         "scene_id": {
@@ -845,65 +519,11 @@
           "type": "string",
           "pattern": "^EP[0-9]{2,}$"
         },
-        "source_segment_refs": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "location_asset_id": {
           "type": [
             "string",
             "null"
           ]
-        },
-        "dramatic_change": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The concrete change completed by the end of the scene."
-        },
-        "starting_state": {
-          "type": "object"
-        },
-        "ending_state": {
-          "type": "object"
-        },
-        "art_direction": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "lighting",
-            "color",
-            "depth",
-            "texture",
-            "mood"
-          ],
-          "description": "Scene-level art basis; jobs inherit it and must not invent a second lighting scheme.",
-          "properties": {
-            "lighting": {
-              "type": "string",
-              "minLength": 1
-            },
-            "color": {
-              "type": "string",
-              "minLength": 1
-            },
-            "depth": {
-              "type": "string",
-              "minLength": 1
-            },
-            "texture": {
-              "type": "string",
-              "minLength": 1
-            },
-            "mood": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        },
-        "audience_state": {
-          "$ref": "#/definitions/audienceState"
         },
         "beats": {
           "type": "array",
@@ -955,7 +575,10 @@
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": {"type": "string", "minLength": 1}
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
     },
     "combatEvent": {
       "type": "object",
@@ -974,7 +597,9 @@
           "type": "string",
           "pattern": "^CBT-"
         },
-        "requirement_refs": {"$ref": "#/definitions/actionRequirementRefs"},
+        "requirement_refs": {
+          "$ref": "#/definitions/actionRequirementRefs"
+        },
         "start": {
           "type": "number",
           "minimum": 0
@@ -1106,7 +731,9 @@
           "type": "string",
           "pattern": "^VFX-"
         },
-        "requirement_refs": {"$ref": "#/definitions/actionRequirementRefs"},
+        "requirement_refs": {
+          "$ref": "#/definitions/actionRequirementRefs"
+        },
         "start": {
           "type": "number",
           "minimum": 0
@@ -1118,16 +745,6 @@
         "trigger_ref": {
           "type": "string",
           "description": "Causal event id: timeline event, combat event, beat or parent VFX event."
-        },
-        "combat_phase": {
-          "enum": [
-            "stimulus",
-            "preparation",
-            "drive",
-            "contact",
-            "impact",
-            "recovery"
-          ]
         },
         "layer": {
           "enum": [
@@ -1154,14 +771,6 @@
           "type": "string",
           "description": "character_id or prop asset_id the effect is attached to."
         },
-        "occludes_action": {
-          "type": "boolean",
-          "description": "True only when the effect deliberately blocks part of the action during the interval."
-        },
-        "world_rule": {
-          "type": "string",
-          "description": "Optional note on the established world rule the effect follows."
-        },
         "state_after": {
           "type": "string"
         },
@@ -1169,68 +778,6 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
-        }
-      }
-    },
-    "audienceState": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "knows",
-        "does_not_know",
-        "attention_target"
-      ],
-      "properties": {
-        "knows": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "suspects": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "does_not_know": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "attention_target": {
-          "type": "string",
-          "minLength": 1
-        },
-        "emotional_position": {
-          "type": "string"
-        },
-        "reveal_plan": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "information_id",
-              "planned_reveal",
-              "must_not_reveal_before"
-            ],
-            "properties": {
-              "information_id": {
-                "type": "string",
-                "pattern": "^INFO-"
-              },
-              "planned_reveal": {
-                "type": "string",
-                "minLength": 1
-              },
-              "must_not_reveal_before": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
           }
         }
       }
@@ -1259,236 +806,30 @@
             }
           }
         },
-        "stimulus": {
-          "type": "string"
-        },
-        "character_intentions": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "character_id",
-              "intention"
-            ],
-            "properties": {
-              "character_id": {
-                "type": "string"
-              },
-              "intention": {
-                "type": "string"
-              }
-            }
-          }
-        },
-        "tactics": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "character_id",
-              "tactic"
-            ],
-            "properties": {
-              "character_id": {
-                "type": "string"
-              },
-              "tactic": {
-                "type": "string"
-              }
-            }
-          }
-        },
-        "visible_actions": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "character_id",
-              "action"
-            ],
-            "properties": {
-              "character_id": {
-                "type": "string"
-              },
-              "action": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          }
-        },
-        "dialogue_refs": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^LINE-"
-          }
-        },
-        "opponent_responses": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "character_id",
-              "response"
-            ],
-            "properties": {
-              "character_id": {
-                "type": "string"
-              },
-              "response": {
-                "type": "string"
-              }
-            }
-          }
-        },
-        "audience_information": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "revealed": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "withheld": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "misdirection": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        },
-        "state_change": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "character": {
-              "type": "string"
-            },
-            "relationship": {
-              "type": "string"
-            },
-            "power": {
-              "type": "string"
-            }
-          }
-        },
         "evidence_refs": {
           "type": "array",
           "items": {
             "type": "string",
             "pattern": "^CAN-"
           }
-        },
-        "confidence": {
-          "enum": [
-            "high",
-            "medium",
-            "low"
-          ]
         }
       }
     },
     "blocking": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "space_id"
-      ],
+      "required": [],
       "properties": {
-        "space_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "axis_definition": {
-          "type": "string"
-        },
         "initial_positions": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "character_id",
-              "zone"
+              "character_id"
             ],
             "properties": {
               "character_id": {
-                "type": "string"
-              },
-              "zone": {
-                "type": "string",
-                "minLength": 1
-              },
-              "orientation": {
-                "type": "string"
-              },
-              "gaze_target": {
-                "type": "string"
-              },
-              "support": {
-                "type": "string",
-                "minLength": 1
-              },
-              "screen_layer": {
-                "type": "string",
-                "enum": [
-                  "foreground",
-                  "midground",
-                  "background",
-                  "crossing"
-                ]
-              }
-            }
-          }
-        },
-        "movements": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "movement_id",
-              "character_id",
-              "from",
-              "to",
-              "trigger_beat",
-              "purpose"
-            ],
-            "properties": {
-              "movement_id": {
-                "type": "string",
-                "pattern": "^BLK-"
-              },
-              "character_id": {
-                "type": "string"
-              },
-              "from": {
-                "type": "string"
-              },
-              "to": {
-                "type": "string"
-              },
-              "trigger_beat": {
-                "type": "string"
-              },
-              "purpose": {
-                "type": "string",
-                "minLength": 1
-              },
-              "path": {
                 "type": "string"
               }
             }
@@ -1516,34 +857,6 @@
               "state": {
                 "type": "string",
                 "minLength": 1
-              },
-              "grip": {
-                "type": "string",
-                "description": "握持手/连接方式（如 right_hand / left_hand / two_hand / back_mount / wrist_link）。"
-              },
-              "attachment": {
-                "type": "string",
-                "description": "与持有者的连接/挂载说明。"
-              },
-              "droppable": {
-                "type": "boolean",
-                "description": "本场是否允许脱手。"
-              },
-              "transferable": {
-                "type": "boolean",
-                "description": "本场是否允许转交。"
-              },
-              "holsterable": {
-                "type": "boolean",
-                "description": "本场是否允许收纳。"
-              },
-              "breakable": {
-                "type": "boolean",
-                "description": "本场是否允许损坏。"
-              },
-              "vfx_attached": {
-                "type": "boolean",
-                "description": "是否有特效依附在该实体上。"
               }
             }
           }
@@ -1551,7 +864,7 @@
         "state_timeline": {
           "type": "array",
           "minItems": 1,
-          "description": "多镜/多 Job Scene 必须提供，按 Scene 时钟记录变化后的完整持久世界状态；未变延续最近状态，镜头左右不是世界位置。",
+          "description": "Optional visual-state asset snapshot at a Scene boundary. Each row declares which registered visual-state assets are active for the chosen camera (costume, injury, prop version). It is not a pose/position/expression prose world-state machine; independent Jobs do not inherit pixels because two rows contain matching text.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -1559,8 +872,7 @@
               "state_id",
               "at",
               "characters",
-              "props",
-              "event_refs"
+              "props"
             ],
             "properties": {
               "state_id": {
@@ -1577,45 +889,11 @@
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
-                    "character_id",
-                    "position",
-                    "pose",
-                    "orientation",
-                    "support"
+                    "character_id"
                   ],
                   "properties": {
                     "character_id": {
                       "type": "string"
-                    },
-                    "position": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "orientation": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "pose": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "gaze": {
-                      "type": "string",
-                      "description": "Actual visual gaze target when applicable. Omit or leave empty for closed eyes; head orientation is separate."
-                    },
-                    "motion": {
-                      "type": "string"
-                    },
-                    "appearance_details": {
-                      "type": "object",
-                      "propertyNames": {
-                        "pattern": "^[a-z][a-z0-9_]*$"
-                      },
-                      "additionalProperties": {
-                        "type": "string",
-                        "pattern": "\\S"
-                      },
-                      "description": "按稳定部位或维度记录持久外观，例如 costume、left_arm、blood、bandage。"
                     },
                     "appearance_state_asset_ids": {
                       "uniqueItems": true,
@@ -1624,20 +902,7 @@
                         "type": "string",
                         "pattern": "^AST-"
                       },
-                      "description": "Current effective visual-state assets for this character (costume, hair/makeup, condition, age stage, disguise). A new costume is a state, not a new Subject."
-                    },
-                    "support": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "真实接触及承重关系，世界坐标，不是景别"
-                    },
-                    "eye_state": {
-                      "enum": [
-                        "open",
-                        "partly_open",
-                        "closed"
-                      ],
-                      "description": "Optional authored persistent eyelid state when narratively relevant. Never inferred from posture, speech, consciousness or pixels."
+                      "description": "Registered visual-state assets active for this character at this boundary."
                     }
                   }
                 }
@@ -1648,60 +913,18 @@
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
-                    "asset_id",
-                    "state"
+                    "asset_id"
                   ],
                   "properties": {
                     "asset_id": {
                       "type": "string"
                     },
-                    "owner": {
-                      "type": "string",
-                      "pattern": "\\S"
-                    },
-                    "hand": {
-                      "enum": [
-                        "left",
-                        "right",
-                        "both"
-                      ]
-                    },
                     "visual_state_asset_id": {
                       "type": "string",
                       "pattern": "^AST-.+"
-                    },
-                    "holder": {
-                      "type": "string"
-                    },
-                    "location": {
-                      "type": "string"
-                    },
-                    "state": {
-                      "type": "string"
                     }
                   }
                 }
-              },
-              "change_reasons": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "string",
-                  "pattern": "\\S"
-                },
-                "description": "跨场、跳时、再出场时只写实际变化的 实体ID.字段 或 人物ID.增删资产ID 及剧情原因。"
-              },
-              "event_refs": {
-                "type": "array",
-                "uniqueItems": true,
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "discontinuity_reason": {
-                "type": "string",
-                "minLength": 1,
-                "description": "仅明确时间/地点跳跃的 Job 开始时；前段出口不采用跳跃后的状态"
               }
             }
           }
@@ -1712,15 +935,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "shot_id",
-        "audience_purpose",
-        "pov",
-        "composition",
-        "camera_design",
-        "cut_in_reason",
-        "cut_out_reason",
-        "duration_estimate",
-        "edit_relation"
+        "shot_id"
       ],
       "properties": {
         "generation_strategy": {
@@ -1802,35 +1017,6 @@
                 "cut",
                 "dissolve"
               ]
-            },
-            "rationale": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "可选：仅复杂取舍、高风险镜头或失败返修时填写四问；普通镜头不必写。",
-              "required": [
-                "visual_problem",
-                "why_this_mode",
-                "why_keyframes",
-                "why_not_others"
-              ],
-              "properties": {
-                "visual_problem": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "why_this_mode": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "why_keyframes": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "why_not_others": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
             }
           }
         },
@@ -1874,41 +1060,6 @@
             }
           }
         },
-        "audience_purpose": {
-          "type": "string",
-          "minLength": 1
-        },
-        "pov": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "type"
-          ],
-          "properties": {
-            "type": {
-              "enum": [
-                "objective",
-                "subjective",
-                "hybrid"
-              ]
-            },
-            "owner_character_id": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "reason": {
-              "type": "string"
-            }
-          }
-        },
-        "subject_relationships": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "composition": {
           "type": "object",
           "additionalProperties": false,
@@ -1934,63 +1085,11 @@
             },
             "background": {
               "type": "string"
-            },
-            "visual_hierarchy": {
-              "type": "string"
             }
           }
         },
         "camera_design": {
           "$ref": "#/definitions/cameraDesign"
-        },
-        "focus_design": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "start_target": {
-              "type": "string"
-            },
-            "pull_trigger": {
-              "type": "string"
-            },
-            "end_target": {
-              "type": "string"
-            }
-          }
-        },
-        "cut_in_reason": {
-          "type": "string",
-          "minLength": 1
-        },
-        "cut_out_reason": {
-          "type": "string",
-          "minLength": 1
-        },
-        "sound_relation": {
-          "type": "string"
-        },
-        "duration_estimate": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "min",
-            "target",
-            "max"
-          ],
-          "properties": {
-            "min": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "target": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "max": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            }
-          }
         },
         "reference_ids": {
           "type": "array",
@@ -2008,33 +1107,6 @@
             "pattern": "^(master|reverse|supplement:[A-Za-z0-9_-]+)$"
           },
           "description": "本镜使用的场景视角职责（对应同场景场景资产的 view_role）：master 主视角，reverse 反打/对向视角，supplement:<view_id> 补充视角。省略 = 默认 master。CLI 按本场全部镜头的 scene_views 推导需要哪些视角资产，并按 Job 实际声明注入对应场景参考。"
-        },
-        "edit_relation": {
-          "type": "object",
-          "description": "本镜与上一镜的剪辑关系（导演决定，没有默认值）。切点发生在 Shot 与 Shot 之间，Job 边界不是剪辑边界。场景的第一个镜头写 scene_opening，并在 viewer_gains 写这一镜开场要让观众先看到什么。",
-          "required": [
-            "type",
-            "viewer_gains"
-          ],
-          "properties": {
-            "type": {
-              "type": "string",
-              "minLength": 1,
-              "description": "导演剪辑关系；已有 scene_opening、action_match、reaction、continuous 等是示例，允许原创剪辑语言。实际生成与连续性仍由结构化 Job 决策控制。"
-            },
-            "viewer_gains": {
-              "type": "string",
-              "minLength": 1,
-              "description": "切之前观众看到什么，切之后又多知道了什么；continuous 写为何不切；scene_opening 写开场先给观众什么"
-            }
-          }
-        },
-        "technique_refs": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Optional research evidence ids; never a required quota, empty is legal."
         },
         "knowledge_refs": {
           "type": "array",
@@ -2117,7 +1189,7 @@
             },
             "moments": {
               "type": "array",
-              "description": "导演选定的关键动作状态；数量由导演决定（至少 1 个，不设上限）。每个 moment 的 scene_time 落在 Scene 唯一时钟上；storyboard_preview pack 按 Scene 时钟顺序每张最多九格合成动作宫格，超过九格自动拆成多张（part 1..N）。",
+              "description": "导演选定的关键动作状态；数量由导演决定（至少 1 个，不设上限）。每个 moment 的 scene_time 落在 Scene 唯一时钟上；动作分解宫格作为正式 action_storyboard 资产登记，单张最多九格，超过九格时由导演按 Scene 时钟顺序拆成多张（part 1..N）。",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -2324,33 +1396,6 @@
               }
             }
           ]
-        },
-        "still_design": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "可选：导演为分镜预演静帧（storyboard preview still）亲自写的三层画面意图，由图片提示词承载为自然语言；不强制填写、不设固定镜头数，也不构成审美评分。",
-          "properties": {
-            "facts": {
-              "type": "string",
-              "minLength": 1,
-              "description": "第一层 事实一致性：人物、服装、场景、姿态、道具、空间关系与连续性锚点（Carries/New）。"
-            },
-            "composition": {
-              "type": "string",
-              "minLength": 1,
-              "description": "第二层 摄影构图：视觉中心与层级（第一阅读/第二阅读）、前中后景、遮挡、视线、负空间、几何关系与光影层次。"
-            },
-            "narrative": {
-              "type": "string",
-              "minLength": 1,
-              "description": "第三层 电影叙事：本帧与前后镜头/剪辑的关系、情绪变化、尺度递进与高潮位置。"
-            },
-            "motif": {
-              "type": "string",
-              "minLength": 1,
-              "description": "可选：本镜呼应的全片视觉母题形态（构图/服装/道具/光线中的落点）；不强制每镜填写。"
-            }
-          }
         }
       }
     },
@@ -2366,12 +1411,6 @@
             "locked",
             "moving"
           ]
-        },
-        "locked_rationale": {
-          "type": "string"
-        },
-        "start_position": {
-          "type": "object"
         },
         "trigger": {
           "type": "object",
@@ -2404,26 +1443,14 @@
                 "movement_begins_at_or_after_trigger",
                 "anticipatory"
               ]
-            },
-            "anticipation_reason": {
-              "type": "string"
             }
           }
         },
         "path": {
           "type": "string"
         },
-        "speed_profile": {
-          "type": "string"
-        },
         "end_position": {
           "type": "object"
-        },
-        "final_composition": {
-          "type": "string"
-        },
-        "motivation": {
-          "type": "string"
         }
       }
     },
@@ -2436,8 +1463,7 @@
         "duration_seconds",
         "h3_mode",
         "scene_time_range",
-        "continuity_mode",
-        "acceptance"
+        "continuity_mode"
       ],
       "properties": {
         "job_id": {
@@ -2543,12 +1569,6 @@
             }
           }
         },
-        "handoff_in": {
-          "$ref": "#/definitions/handoff"
-        },
-        "handoff_out": {
-          "$ref": "#/definitions/handoff"
-        },
         "continuity_mode": {
           "enum": [
             "scene_opening",
@@ -2558,7 +1578,7 @@
             "location_change",
             "reaction_shot"
           ],
-          "description": "本 Job 相对上一 Job 必须承接什么（导演决定）。scene_opening：场景第一个 Job，没有前序状态，开场状态由 handoff_in 自己定义。same_shot_continuation：同一镜头被生成上限拆开，姿态、动量、机位、构图、人物位置与道具都要接上。same_scene_new_angle：只承接空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化。其余按 skills/drama-director/references/short-drama-directing.md 的连续性表。"
+          "description": "本 Job 相对上一 Job 必须承接什么（导演决定）。scene_opening：场景第一个 Job，没有前序状态，开场状态由本 Job 的设计定义。same_shot_continuation：同一镜头被生成上限拆开，姿态、动量、机位、构图、人物位置与道具都要接上。same_scene_new_angle：只承接空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化。其余按 skills/drama-director/references/short-drama-directing.md 的连续性表。"
         },
         "reference_ids": {
           "type": "array",
@@ -2602,8 +1622,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "method",
-            "reason"
+            "method"
           ],
           "properties": {
             "method": {
@@ -2615,22 +1634,10 @@
                 "addguide"
               ]
             },
-            "reason": {
-              "type": "string",
-              "minLength": 1
-            },
             "reference_id": {
               "type": "string",
               "minLength": 1,
               "description": "target_keyframe: reference-map 解析后 asset_id"
-            },
-            "user_accepted_risk": {
-              "type": "boolean",
-              "description": "仅记录真实已获用户接受的文字软约束取舍，布尔值不是授权证据"
-            },
-            "review_source": {
-              "type": "boolean",
-              "description": "旧工程兼容字段；不再作为视觉审核门禁。实际源视频、截帧与绑定仍须通过技术检查。"
             },
             "require_user_source_confirmation": {
               "type": "boolean",
@@ -2673,10 +1680,6 @@
               "type": "string",
               "minLength": 1,
               "description": "实际生成起点的设计摘要；引用或继承已有 Shot/Job 状态，重点记录姿态、机位距离、透视、空间与动态起势。"
-            },
-            "source_basis": {
-              "type": "string",
-              "description": "用户描述、计划继承、视觉观察或未知；不将设计意图当成观察证据。"
             },
             "alternatives": {
               "type": "array",
@@ -2830,18 +1833,6 @@
         "action": {
           "type": "string",
           "minLength": 1
-        },
-        "state_after": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "在持续状态 Scene 必填：状态改变时引用动作结束时的 state_id；不改变持久状态填 null。不能从动作词机械推断。"
-        },
-        "state_before": {
-          "type": "string",
-          "minLength": 1,
-          "description": "可选：动作开始时有效的 Scene state_id"
         }
       }
     },
@@ -2852,8 +1843,7 @@
         "event_id",
         "start",
         "end",
-        "character_id",
-        "visible_behavior"
+        "character_id"
       ],
       "properties": {
         "event_id": {
@@ -2872,10 +1862,6 @@
         },
         "stimulus_ref": {
           "type": "string"
-        },
-        "visible_behavior": {
-          "type": "string",
-          "minLength": 1
         }
       }
     },
@@ -2918,10 +1904,6 @@
           ]
         },
         "action_ref": {
-          "type": "string",
-          "minLength": 1
-        },
-        "sync_reason": {
           "type": "string",
           "minLength": 1
         },
@@ -3005,19 +1987,7 @@
             "anticipatory"
           ]
         },
-        "anticipation_reason": {
-          "type": "string"
-        },
-        "start_position": {
-          "type": [
-            "string",
-            "object"
-          ]
-        },
         "path": {
-          "type": "string"
-        },
-        "speed_profile": {
           "type": "string"
         },
         "end_position": {
@@ -3027,12 +1997,6 @@
           ]
         },
         "motivation": {
-          "type": "string"
-        },
-        "final_composition": {
-          "type": "string"
-        },
-        "locked_rationale": {
           "type": "string"
         }
       }
@@ -3077,91 +2041,13 @@
         }
       }
     },
-    "handoff": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "prompt_anchor": {
-          "type": "string",
-          "minLength": 1,
-          "description": "English continuity sentence; the next job repeats it verbatim in its body."
-        },
-        "appearance_transition": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "kind",
-            "reason"
-          ],
-          "description": "Optional declared reason for an appearance-state change entering this Job. Without it, a changed appearance state across adjacent Jobs is reported for review.",
-          "properties": {
-            "kind": {
-              "enum": [
-                "costume_change",
-                "hair_makeup",
-                "injury",
-                "time_jump",
-                "transformation",
-                "disguise",
-                "other"
-              ]
-            },
-            "reason": {
-              "type": "string",
-              "minLength": 1
-            },
-            "effective_scope": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        },
-        "camera": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "position": {
-              "type": "string"
-            },
-            "orientation": {
-              "type": "string"
-            },
-            "movement": {
-              "type": "string"
-            }
-          }
-        },
-        "world": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "location_asset_id": {
-              "type": "string"
-            },
-            "preserve": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        },
-        "audio": {
-          "$ref": "#/definitions/audioHandoff"
-        }
-      },
-      "description": "可选的艺术交接说明。characters/props/state_id 由 blocking.state_timeline 经 drama_state.project_handoffs() 派生，不得在母稿中手填；这里只写 prompt_anchor、appearance_transition、camera、world、audio 等艺术决策。"
-    },
     "voiceProfile": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "voice_id",
         "character_id",
-        "language",
-        "voice_description"
+        "language"
       ],
       "properties": {
         "voice_id": {
@@ -3181,34 +2067,8 @@
           "minLength": 1,
           "description": "Stable English voice identity: age impression, register, timbre, pace, accent."
         },
-        "pitch": {
-          "enum": [
-            "low",
-            "medium-low",
-            "medium",
-            "medium-high",
-            "high"
-          ]
-        },
-        "timbre": {
-          "type": "string"
-        },
         "accent": {
           "type": "string"
-        },
-        "speaking_rate": {
-          "enum": [
-            "slow",
-            "measured",
-            "fast",
-            "variable"
-          ]
-        },
-        "delivery_range": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "reference_audio_id": {
           "type": [
@@ -3216,11 +2076,6 @@
             "null"
           ],
           "description": "Confirmed audio-timbre reference, if the user supplied one."
-        },
-        "voice_family_id": {
-          "type": "string",
-          "pattern": "^VF-",
-          "description": "Optional cross-language / cross-episode voice family. One character keeps one family; language or age profiles are variants, not new characters."
         },
         "voice_kind": {
           "enum": [
@@ -3275,13 +2130,6 @@
           "type": "string",
           "pattern": "^[a-f0-9]{64}$",
           "description": "参考音频 SHA256；由工具计算，不手写。"
-        },
-        "delivery_capabilities": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "经试音验证的演绎范围；情绪可变化，基础音色不静默改变。"
         }
       },
       "allOf": [
@@ -3308,12 +2156,6 @@
     "vocalDelivery": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "emotion",
-        "intensity",
-        "pace",
-        "breath"
-      ],
       "properties": {
         "emotion": {
           "type": "string",
@@ -3358,15 +2200,6 @@
     "sceneTimeline": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "actor_events",
-        "performance_events",
-        "dialogue_events",
-        "reaction_events",
-        "camera_events",
-        "composition_events",
-        "sound_events"
-      ],
       "description": "The Scene's single authoritative event clock (Scene-local seconds, [start, end)). Every Job timeline in this Scene is a slice of it. Directors do not hand-write a second clock per Job: write the Scene once, then assign Job windows.",
       "properties": {
         "actor_events": {
@@ -3447,14 +2280,6 @@
           "type": "integer",
           "minimum": 0
         },
-        "fade_in_seconds": {
-          "type": "number",
-          "minimum": 0
-        },
-        "fade_out_seconds": {
-          "type": "number",
-          "minimum": 0
-        },
         "event_id": {
           "type": "string",
           "pattern": "^SND-"
@@ -3488,16 +2313,6 @@
           "type": "string",
           "minLength": 1,
           "description": "Event / beat / prop action id this sound synchronises with."
-        },
-        "spatial_position": {
-          "enum": [
-            "on_screen",
-            "off_screen_left",
-            "off_screen_right",
-            "off_screen_behind",
-            "overhead",
-            "device"
-          ]
         },
         "distance": {
           "enum": [
@@ -3538,16 +2353,21 @@
         "purpose": {
           "type": "string",
           "description": "Why this sound exists: proof of movement, off-screen threat, beat accent..."
+        },
+        "fade_in_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fade_out_seconds": {
+          "type": "number",
+          "minimum": 0
         }
       }
     },
     "audioDirection": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "acoustic_space",
-        "mix_hierarchy"
-      ],
+      "required": [],
       "description": "Scene-level sound structure. Sound events carry the moments; this carries what is continuous (room tone, music bed, space acoustics, what sits in front of what).",
       "properties": {
         "ambience_beds": {
@@ -3582,14 +2402,6 @@
                 "type": "integer",
                 "minimum": 0
               },
-              "fade_in_seconds": {
-                "type": "number",
-                "minimum": 0
-              },
-              "fade_out_seconds": {
-                "type": "number",
-                "minimum": 0
-              },
               "bed_id": {
                 "type": "string"
               },
@@ -3611,6 +2423,14 @@
                   "fade_out",
                   "one_shot"
                 ]
+              },
+              "fade_in_seconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "fade_out_seconds": {
+                "type": "number",
+                "minimum": 0
               }
             }
           }
@@ -3651,14 +2471,6 @@
                 "type": "integer",
                 "minimum": 0
               },
-              "fade_in_seconds": {
-                "type": "number",
-                "minimum": 0
-              },
-              "fade_out_seconds": {
-                "type": "number",
-                "minimum": 0
-              },
               "duck_under_dialogue": {
                 "type": "boolean",
                 "default": false
@@ -3677,6 +2489,14 @@
               },
               "end": {
                 "type": "number"
+              },
+              "fade_in_seconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "fade_out_seconds": {
+                "type": "number",
+                "minimum": 0
               }
             }
           }
@@ -3710,14 +2530,6 @@
               "type": "integer",
               "minimum": 0
             },
-            "fade_in_seconds": {
-              "type": "number",
-              "minimum": 0
-            },
-            "fade_out_seconds": {
-              "type": "number",
-              "minimum": 0
-            },
             "duck_under_dialogue": {
               "type": "boolean",
               "default": true
@@ -3733,52 +2545,15 @@
               "type": "number",
               "minimum": 0
             },
-            "arc": {
-              "type": "string",
-              "description": "how the score develops, rests and exits"
+            "fade_in_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "fade_out_seconds": {
+              "type": "number",
+              "minimum": 0
             }
           }
-        },
-        "acoustic_space": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Reverb / absorption of the room, and where off-screen sounds come from."
-        },
-        "mix_hierarchy": {
-          "type": "string",
-          "minLength": 1,
-          "description": "What stays in front (dialogue by default), what sits under it."
-        },
-        "silence_policy": {
-          "type": "string",
-          "description": "When the scene may drop to silence, and why."
-        }
-      }
-    },
-    "audioHandoff": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "What the next Job must re-establish about sound. Pictures can continue through a tail frame; generated audio never does. Identical values on both sides of a seam.",
-      "properties": {
-        "voice_state": {
-          "type": "string",
-          "description": "finished / mid-sentence / breathing / silent / crying."
-        },
-        "ambience": {
-          "type": "string",
-          "description": "Which bed continues, at what level."
-        },
-        "music": {
-          "type": "string",
-          "description": "Entering / continuing / resting / exiting; instrumentation."
-        },
-        "sound_position": {
-          "type": "string",
-          "description": "Where the off-screen sound still comes from."
-        },
-        "dynamics": {
-          "type": "string",
-          "description": "Level and colour that must not reset at the cut."
         }
       }
     },
@@ -3982,21 +2757,12 @@
             "null"
           ]
         },
-        "preset_voice_id": {
-          "type": "string"
-        },
         "audio_asset_id": {
           "type": "string"
         },
         "native_voice_evidence": {
           "type": "string",
           "description": "strict 角色选 h3_native 时必须提供跨 Job 同声实测证据。"
-        },
-        "delivery_capabilities": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "note": {
           "type": "string"

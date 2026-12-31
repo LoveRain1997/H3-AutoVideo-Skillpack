@@ -68,7 +68,7 @@ status 分布：`verified` 1（`image.t2i`）、`degraded` 1（`video.fl2va`）�
 
 - `image.t2i` 走的是 **H3-Image 主干**（`minimax_h3_image_pruned_bf16` + `MiniMaxH3ImageVAE`），与 `tela-image.json` 不是一回事。后者是 Ref2VA 主干加 `frames: 1` 的借道产物，用它跑出来的图片不能当作 H3-Image 能力的验证；`build.py` 已不再引用它。
 - 图片链路的两条实测：serve 通道 3.7 s / 0.38 MP（矩阵 A）；cli 通道 1.00 MP / 66.0 s、产物 1,016,541 B PNG（2026-12-11，`--only-assets`）。两条都**不挂 LoRA**，因为图片主干自带蒸馏——视频那条「6 步 lcm 必须配蒸馏 LoRA」的纪律只对视频主干成立。
-- `video.fl2va` 已从 `unverified` 升为 `degraded`：矩阵 B 实测首尾帧单独可用（73 帧两轮出片），但与 `--ref` 图片/视频/pins 同用一律被 CLI 拒绝（`cannot be combined with --ref images or video`）。所以它是「可用但受限」，不是「未验证」。受限模式不得被自动选用，必须由导演显式指定。
+- `video.fl2va` 已从 `unverified` 升为 `degraded`：**0.5.4 基线**实测首尾帧单独可用（73 帧两轮出片），但当时与 `--ref` 图片/视频/pins 同用被 CLI 拒绝（`cannot be combined with --ref images or video`）。**2026-12-31 对 0.6.1 的只读核对**：本机 `tela 0.6.1 (abi v5)` 的 `render --help` 已包含 `--first-frame/--last-frame` 与 `--ref`、`--refmod`、`--pins` 等参数；Tela 官方 Skill 0.6.0 `tasks/minimax-h3/i2v.md` 写明首尾帧可与非冲突 `--ref` 图片/视频、`--refmod`、`--remake`、不冲突的 `--pins` 组合。因此旧“互相排斥”只保留为 **0.5.4 历史实测事实**，不能再当作 0.6.1 的普遍硬约束；但 H3 现有 FL2VA/I2VA/L2VA 模板只提供帧槽、不含参考槽，是否组合仍需模板、预检和 0.6.1 真跑证据（见 `tela-compat-matrix.md`）。
 
 ## 6. 与工程级 capability-registry 的关系
 
@@ -90,9 +90,9 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 
 `tela smoke` 不会传 `--run`；`setup plan` 只打印命令，不下载。这两条是硬约束，不是默认值。
 
-## 8. 0.5.4 上游事实（核对基线）
+## 8. 0.5.4 上游事实（历史核对基线，不代表 0.6.1）
 
-以下结论来自 `tela 0.5.4 (abi v4)` 的 `render --help`，不是从 0.5.19 源码推断的。两者行为不同，不能互相代替。
+以下结论来自 `tela 0.5.4 (abi v4)` 的 `render --help`，不是从 0.5.19+ 源码推断的。0.6.1 的完整参数与能力语义以 Tela 官方 Skill（`D:\Users\Administrator\StudioProjects\tela\skills\tela`，0.6.0 文档）和本机 `tela render --help` 为准；本仓库 `tools/compat.py` 的验证基线仍是 `0.5.26`，0.6.1 只做了 CLI 参数只读核对，未重新执行 GPU 真跑，不能把 0.5.4 或旧文档的结论冒充 0.6.1 实测。
 
 | 能力 | 0.5.4 | 依据 |
 |---|---|---|

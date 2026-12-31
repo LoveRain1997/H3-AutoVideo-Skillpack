@@ -22,7 +22,7 @@ class Binding(unittest.TestCase):
         self.root = Path(tmp.name)
         (self.root / "task").mkdir()
         self.plan = json.loads(
-            (ROOT / "examples/drama/drama-plan.example.json").read_bytes()
+            (ROOT / "tests/fixtures/drama-plan.legacy.json").read_bytes()
         )
         self.scene = self.plan["scenes"][0]
         self.scene["scene_timeline"]["composition_events"] = [
@@ -181,7 +181,7 @@ class Binding(unittest.TestCase):
 
 class DialogueContract(unittest.TestCase):
     def setUp(self):
-        self.line = dict(line_id="L1", character_id="A", text="一二三四五六", vocal_mode="on_screen_dialogue")
+        self.line = dict(line_id="L1", character_id="A", text="一二三四五六", language="Chinese", vocal_mode="on_screen_dialogue")
         self.event = dict(event_id="D1", line_id="L1", start=0, end=1, character_id="A")
         self.job = dict(job_id="J1", continuity_mode="scene_opening", h3_mode="Ref2VA", scene_time_range=[0, 4],
                         duration_seconds=4, shot_refs=["SH1", "SH2"])
@@ -252,23 +252,24 @@ class DialogueContract(unittest.TestCase):
                    dict(character_id="A", start=0, scene_start=1)]
         self.assertEqual(binding.speaker_slots(clipped, {}), {"A": 1, "B": 2})
 
-    def test_repeated_words_are_not_collapsed_or_attached_to_last_shot(self):
+    def test_compiler_never_injects_repeated_or_missing_dialogue(self):
         self.scene["scene_timeline"]["dialogue_events"].append(
             dict(event_id="D2", line_id="L2", start=2, end=3, character_id="B"))
-        lines = {"L1": self.line, "L2": dict(self.line, line_id="L2", character_id="B")}
-        body = "detailed_description:\n[Shot 1] A turns.\n[Shot 2] B replies."
+        lines = {"L1": self.line, "L2": dict(self.line, line_id="L2", character_id="B",
+                                             text="一二三四五六")}
+        body = ("detailed_description:\n[Shot 1] A turns: (S1) speaks: "
+                "<d>[Chinese] 一二三四五六</d>\n[Shot 2] B replies.")
         kwargs = dict(scene=self.scene, job=self.job, lines_map=lines)
         out = binding.compile_prompt_body(body, **kwargs)
-        first, second = out.split("[Shot 2]")
-        self.assertIn("(S1) speaks: <d>", first)
-        self.assertIn("(S2) speaks: <d>", second)
-        self.assertEqual(out, binding.compile_prompt_body(out, **kwargs))
-        self.assertFalse(binding.dialogue_errors(self.scene, self.job, lines, out))
-        self.event["end"] = 2.2
-        self.job.update(scene_time_range=[2, 4], duration_seconds=2, shot_refs=["SH2"])
-        carry = binding.compile_prompt_body("detailed_description:\n[Shot 1] B replies.", **kwargs)
-        self.assertIn("(S2) speaks: <d>", carry)
-        self.assertEqual(carry.count("<d>"), 1)
+        # Only the canonical Shot timecode changes; no second line is invented or moved.
+        self.assertIn("(S1) speaks: <d>[Chinese] 一二三四五六</d>", out)
+        self.assertEqual(out.count("<d>"), 1)
+        self.assertIn("E_DRAMA_SPEECH", "; ".join(
+            binding.dialogue_errors(self.scene, self.job, lines, out)))
+        authored = body.replace("B replies.", "B replies: (S2) speaks: <d>[Chinese] 一二三四五六</d>")
+        fixed = binding.compile_prompt_body(authored, **kwargs)
+        self.assertEqual(fixed.count("<d>"), 2)
+        self.assertFalse(binding.dialogue_errors(self.scene, self.job, lines, fixed))
 
 
 class DramaCompilationFlow(unittest.TestCase):
@@ -280,14 +281,32 @@ class DramaCompilationFlow(unittest.TestCase):
         self.root = Path(tmp.name)
         self.source = self.root / binding.PLAN
         self.source.parent.mkdir(parents=True)
-        self.source.write_bytes((ROOT / "examples/drama/drama-plan.example.json").read_bytes())
+        self.source.write_bytes((ROOT / "tests/fixtures/drama-plan.legacy.json").read_bytes())
         self.prompts = self.root / "prompts"
         self.prompts.mkdir()
+        plan = json.loads(self.source.read_text(encoding="utf-8"))
+        scene = plan["scenes"][0]
+        lines = {row["line_id"]: row for row in plan["dialogue_lines"]}
+        for n, job in enumerate(scene["jobs"], 1):
+            events = binding._job_dialogue(scene, job)
+            slots = binding.speaker_slots(events, lines)
+            spoken = []
+            for ev in events:
+                line = lines[ev["line_id"]]
+                local = max(0.0, ev["start"] - job["scene_time_range"][0])
+                spoken.append(f"At {binding._h3_time(local)}, (S{slots[line['character_id']]}) "
+                              f"speaks: <d>[{line.get('language') or 'Chinese'}] {line['text']}</d>")
+            body = ("## H3 BODY\nsubject_definitions:\nsummary: a question\n"
+                    "retention_analysis: same room\ndetailed_description:\n"
+                    "[Shot 1] She waits." + ("\n" + "\n".join(spoken) if spoken else "") + "\n"
+                    "overall_soundscape: quiet\nnon_diegetic_music: N/A\n")
+            (self.prompts / f"job{n:02d}.md").write_text(body, encoding="utf8")
+        self.originals = {path.name: path.read_text(encoding="utf8")
+                          for path in self.prompts.glob("job*.md")}
+        self.first = self.prompts / "job01.md"
         self.draft = ("## H3 BODY\nsubject_definitions:\nsummary: a question\n"
                       "retention_analysis: same room\ndetailed_description:\n"
                       "[Shot 1] She waits.\noverall_soundscape: quiet\nnon_diegetic_music: N/A\n")
-        self.first = self.prompts / "job01.md"
-        self.first.write_text(self.draft, encoding="utf8")
 
     def compile(self, write=True):
         return self.compiler.compile_target(self.root, "drama", include_prompts=True, write=write)
@@ -305,8 +324,13 @@ class DramaCompilationFlow(unittest.TestCase):
         event = scene["scene_timeline"]["dialogue_events"][0]
         self.assertNotIn("character_id", event)
         self.assertNotIn("text", event)
-        self.assertEqual(self.compile(False)["status"], "DRY_RUN")
+        self.assertEqual(self.compile(False)["status"], "BLOCKED")
         self.assertFalse((self.root / "task/generation").exists())
+        self.assertNotIn(op["value"], self.first.read_text(encoding="utf8"))
+        # The AI owns the native prompt: the changed dialogue must be edited into
+        # the authored prompt; Python never injects or rewrites performance text.
+        stale = self.first.read_text(encoding="utf8")
+        self.first.write_text(stale.replace("你从哪里拿到的？", op["value"]), encoding="utf8")
         with patch.object(binding, "preview", wraps=binding.preview) as refs, \
                 patch.object(drama_timeline, "drama_review_targets", wraps=drama_timeline.drama_review_targets) as targets:
             result = self.compile()
@@ -344,13 +368,15 @@ class DramaCompilationFlow(unittest.TestCase):
         self.assertIn("E_DRAMA_PLACEHOLDER", str(blocked["issues"]))
         self.assertEqual(self.first.read_bytes(), before)
         self.assertFalse((self.root / "task/generation").exists())
-        last.write_text(self.draft, encoding="utf8")
+        last.write_text(self.originals["job03.md"], encoding="utf8")
         self.assertEqual(self.compile()["status"], "COMPILED")
         self.assertEqual(self.compile()["status"], "UNCHANGED")
 
     def test_write_interruption_rolls_back_prompts_and_contexts(self):
         last = self.prompts / "job03.md"
-        last.write_bytes(self.first.read_bytes())
+        last.write_text(last.read_text(encoding="utf8").replace(
+            "[Shot 1] She waits.", "[Shot 1] At 00:00.000, She waits."), encoding="utf8")
+        last_before = last.read_bytes()
         original = self.first.read_bytes()
         replace = self.compiler.os.replace
 
@@ -365,7 +391,7 @@ class DramaCompilationFlow(unittest.TestCase):
         self.assertEqual(result["status"], "FAILED")
         self.assertIn("rolled back", str(result["issues"]))
         self.assertEqual(self.first.read_bytes(), original)
-        self.assertEqual(last.read_bytes(), original)
+        self.assertEqual(last.read_bytes(), last_before)
         self.assertFalse(list(self.root.rglob(".compile-*")))
         self.assertFalse(list(self.root.glob("task/generation/contexts/*.json")))
         self.assertEqual(self.compile()["status"], "COMPILED")
@@ -415,20 +441,21 @@ class PromptCompiler(unittest.TestCase):
         body = """subject_definitions:
 <Subject 1> — face
 summary: test
-retention_analysis: keep identity
+retention_analysis: <Picture 1> keep identity
 detailed_description:
-[Shot 1] At 00:00.000, She waits.
+[Shot 1] She waits. At 00:01.500, (S1) speaks: <d>[Chinese] 等一下。</d>
+Voice: Low steady voice.
 [Shot 2] He turns.
 overall_soundscape: room tone.
 non_diegetic_music: N/A"""
         out = binding.compile_prompt_body(body, scene=scene, job=job, rows=rows,
                                           lines_map=lines, profiles=profiles)
-        self.assertIn("[Shot 1] She waits.", out)
+        self.assertIn("[Shot 1]\nShe waits. At 00:01.500", out)
         self.assertIn("[Shot 2] At 00:05.000, He turns.", out)
-        self.assertNotIn("At 00:00.000", out)
         self.assertIn("<Picture 1>", out)
         self.assertIn("<d>[Chinese] 等一下。</d>", out)
         self.assertIn("Low steady voice.", out)
+        self.assertEqual(out.count("<d>"), 1)
         self.assertFalse(binding.picture_errors(out, 1, rows))
         self.assertFalse(binding.dialogue_errors(scene, job, lines, out))
         audit = drama.Audit()
@@ -442,6 +469,55 @@ non_diegetic_music: N/A"""
                                             lines_map=lines, profiles=profiles)
         self.assertEqual(again, out)
 
+    def test_compiler_maps_slots_without_inventing_reference_placeholders(self):
+        scene = {"scene_timeline": {}, "shots": [{"shot_id": "SH1", "scene_start": 0, "scene_end": 5}]}
+        job = {"job_id": "S01", "h3_mode": "Ref2VA", "scene_time_range": [0, 5],
+               "duration_seconds": 5, "shot_refs": ["SH1"]}
+        scene["jobs"] = [job]
+        body = ("subject_definitions:\n<Subject 1> — face\nsummary: test\n"
+                "retention_analysis: keep the authored face and coat\n"
+                "detailed_description:\n[Shot 1] She waits.\n"
+                "overall_soundscape: room tone.\nnon_diegetic_music: N/A")
+        rows = [{"character_id": "A", "subject_binding": "<Subject 1>", "role": "identity_costume"}]
+        out = binding.compile_prompt_body(body, scene=scene, job=job, rows=rows,
+                                          lines_map={}, profiles={})
+        # Allowed: mechanical slot mapping onto an explicit subject binding.
+        self.assertIn("<Subject 1> — face <Picture 1>", out)
+        # Forbidden: inventing retention verdict or generic reference prose.
+        self.assertIn("retention_analysis: keep the authored face and coat", out)
+        for invented in ("fully_preserved", "partially_preserved", "weak_reference", "— reference."):
+            self.assertNotIn(invented, out)
+        self.assertIn("E_DRAMA_PICTURE retention_analysis", "; ".join(binding.picture_errors(out, 1, rows)))
+
+        no_binding = [{"character_id": "A", "role": "identity_costume"}]
+        out2 = binding.compile_prompt_body(body, scene=scene, job=job, rows=no_binding,
+                                           lines_map={}, profiles={})
+        self.assertNotIn("<Picture 1>", out2)
+        self.assertNotIn("— reference.", out2)
+        self.assertIn("E_DRAMA_PICTURE subject_definitions", "; ".join(binding.picture_errors(out2, 1, no_binding)))
+
+    def test_compiler_never_invents_dialogue_or_language_and_audit_rejects_it(self):
+        scene = {"scene_timeline": {"dialogue_events": [
+            {"line_id": "L1", "start": 1.0, "character_id": "A"}]},
+            "shots": [{"shot_id": "SH1", "scene_start": 0, "scene_end": 5}],
+            "jobs": []}
+        job = {"job_id": "S01", "h3_mode": "Ref2VA", "scene_time_range": [0, 5],
+               "duration_seconds": 5, "shot_refs": ["SH1"]}
+        scene["jobs"] = [job]
+        lines = {"L1": {"line_id": "L1", "character_id": "A", "text": "等一下。", "voice_profile_id": "V1"}}
+        body = ("subject_definitions:\n<Subject 1> — face\nsummary: test\n"
+                "retention_analysis: keep\ndetailed_description:\n[Shot 1] She waits.\n"
+                "overall_soundscape: room tone.\nnon_diegetic_music: N/A")
+        out = binding.compile_prompt_body(body, scene=scene, job=job, rows=[],
+                                          lines_map=lines, profiles={"V1": {"voice_id": "V1"}})
+        self.assertNotIn("<d>", out)
+        self.assertIn("E_DRAMA_SPEECH", "; ".join(
+            binding.dialogue_errors(scene, job, lines, out)))
+        empty_language = out.replace("She waits.",
+                                     "(S1) speaks: <d>[] 等一下。</d> She waits.")
+        self.assertIn("E_DRAMA_LANGUAGE", "; ".join(
+            binding.dialogue_errors(scene, job, lines, empty_language)))
+
     def test_first_shot_preserves_inline_event_clocks_across_compilation(self):
         from h3_rules import syntax, drama
         scene = {"shots": [{"shot_id": "SH1", "scene_start": 0, "scene_end": 5}]}
@@ -454,7 +530,7 @@ non_diegetic_music: N/A"""
             with self.subTest(event=event):
                 text = "detailed_description:\n[Shot 1] " + event + "\noverall_soundscape: room"
                 out = binding.compile_prompt_body(text, scene=scene, job=job)
-                self.assertIn("[Shot 1]\n" + event, out)
+                self.assertIn(event, out)
                 self.assertEqual(binding.compile_prompt_body(out, scene=scene, job=job), out)
                 self.assertFalse(syntax.parse_shots(out).errors)
                 audit = drama.Audit()
@@ -509,11 +585,15 @@ non_diegetic_music: N/A"""
         out = binding.compile_prompt_body(body, scene=scene, job=job, rows=rows,
                                           lines_map=lines, profiles=profiles)
         self.assertIn("[Shot 1] She waits.", out)
-        self.assertIn("At 00:01.500, <Subject 1> (S1) speaks: <d>[Chinese] 等一下。</d>", out)
-        self.assertNotIn("At 00:00.000", out)
-        again = binding.compile_prompt_body(out, scene=scene, job=job, rows=rows,
-                                            lines_map=lines, profiles=profiles)
-        self.assertEqual(again, out)
+        self.assertNotIn("<d>", out)
+        authored = body.replace(
+            "[Shot 1] At 00:00.000, She waits.",
+            "[Shot 1] She waits. At 00:01.500, <Subject 1> (S1) speaks: <d>[Chinese] 等一下。</d>")
+        compiled = binding.compile_prompt_body(authored, scene=scene, job=job, rows=rows,
+                                               lines_map=lines, profiles=profiles)
+        self.assertIn("At 00:01.500, <Subject 1> (S1) speaks: <d>[Chinese] 等一下。</d>", compiled)
+        self.assertEqual(binding.compile_prompt_body(compiled, scene=scene, job=job, rows=rows,
+                                                     lines_map=lines, profiles=profiles), compiled)
 
     def test_multishot_multiline_output_matches_shared_syntax_parser(self):
         from h3_rules import drama, syntax
@@ -678,26 +758,31 @@ non_diegetic_music: N/A
     def test_compile_project_prompts_preserves_body_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            plan = json.loads((ROOT / "examples/drama/drama-plan.example.json").read_bytes())
+            plan = json.loads((ROOT / "tests/fixtures/drama-plan.legacy.json").read_bytes())
             (root / "task/drama").mkdir(parents=True)
             (root / "task/drama/drama-plan.json").write_text(json.dumps(plan), encoding="utf-8")
             (root / "prompts").mkdir()
             target = root / "prompts/job01.md"
             target.write_text("## H3 BODY\nsubject_definitions:\n<Subject 1> — face\n"
                               "summary: test\nretention_analysis: keep\n"
-                              "detailed_description:\n[Shot 1]\nShe waits.\n"
+                              "detailed_description:\n[Shot 1] At 00:00.000,\n"
+                              "She waits: (S1) speaks: <d>[Chinese] 你从哪里拿到的？</d>\n"
                               "overall_soundscape: tone\nnon_diegetic_music: N/A\n",
                               encoding="utf-8")
             result = binding.compile_project_prompts(root)
             self.assertEqual(result["changed"], ["S01"])
             text = target.read_text(encoding="utf-8")
             self.assertTrue(text.startswith("## H3 BODY\nsubject_definitions:"))
-            self.assertIn("<d>[Chinese] 你从哪里拿到的？</d>", text)
+            # Authored dialogue is preserved exactly; the compiler removes only
+            # the illegal Shot-1 timecode and never writes a line into the prompt.
+            self.assertEqual(text.count("<d>"), 1)
+            self.assertIn("She waits: (S1) speaks: <d>[Chinese] 你从哪里拿到的？</d>", text)
+            self.assertNotIn("[Shot 1] At 00:00.000", text)
             self.assertEqual(binding.compile_project_prompts(root)["changed"], [])
 
     def test_schema_check_reports_schema_and_timeline_conflicts_together(self):
         import check_deliverables as cd
-        plan = json.loads((ROOT / "examples/drama/drama-plan.example.json").read_bytes())
+        plan = json.loads((ROOT / "tests/fixtures/drama-plan.legacy.json").read_bytes())
         plan["unexpected_top_level_field"] = True
         plan["scenes"][0]["jobs"][0]["scene_time_range"] = [0, 9]
         with tempfile.TemporaryDirectory() as tmp:
@@ -708,3 +793,177 @@ non_diegetic_music: N/A
         messages = " | ".join(e["message"] for e in errors)
         self.assertIn("Additional properties", messages)
         self.assertIn("scene_time_range gap", messages)
+
+
+class DirectorToExecutionVertical(unittest.TestCase):
+    def test_fl2va_choice_and_continuity_reach_build_scene_sources(self):
+        plan = json.loads((ROOT / "examples/drama/drama-plan.minimal.example.json").read_text(encoding="utf-8"))
+        shot = plan["scenes"][0]["shots"][0]
+        shot["generation_strategy"] = {
+            "mode": "fl2va",
+            "keyframes": {
+                "first": {"source": "asset", "asset_id": "AST-FIRST", "owner": "director"},
+                "last": {"source": "asset", "asset_id": "AST-LAST", "owner": "director"},
+            },
+            "rationale": {
+                "visual_problem": "起止状态必须锁定",
+                "why_this_mode": "首尾帧联合控制",
+                "why_keyframes": "起止姿态都可精确描述",
+                "why_not_others": "纯提示词无法稳定控制两端",
+            },
+        }
+        job = plan["scenes"][0]["jobs"][0]
+        job["h3_mode"] = "FL2VA"
+        job["continuity_mode"] = "same_shot_continuation"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "task/drama/drama-plan.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+            items = build.load_scene_sources(
+                {"mode": "drama", "scenes": {"from": "director_plan", "file": "task/drama/drama-plan.json"}},
+                root)
+        item = items[0]
+        self.assertEqual(item["id"], "S01")
+        self.assertEqual(item["continuity_mode"], "same_shot_continuation")
+        self.assertEqual(item["generation_strategy"]["mode"], "fl2va")
+        self.assertEqual(
+            [item["generation_strategy"]["keyframes"][side]["asset_id"] for side in ("first", "last")],
+            ["AST-FIRST", "AST-LAST"])
+        self.assertNotIn("rationale", item["generation_strategy"])
+
+
+class DesignDigestExecutionBoundary(unittest.TestCase):
+    def test_art_prose_does_not_invalidate_but_execution_inputs_do(self):
+        import copy
+        import design_binding
+        plan = json.loads((ROOT / "examples/drama/drama-plan.minimal.example.json").read_text(encoding="utf-8"))
+        plan["scenes"][0]["jobs"][0]["job_id"] = "S01"
+        plan["scenes"][0]["shots"][0]["generation_strategy"] = {
+            "mode": "ref2va", "rationale": {"visual_problem": "original words"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "assets").mkdir()
+            (root / "assets/hero.png").write_bytes(b"hero-v1")
+            (root / "assets/ref.png").write_bytes(b"ref-v1")
+            (root / "assets/audio.mp3").write_bytes(b"audio-v1")
+            (root / "assets/first.png").write_bytes(b"first-v1")
+            project = {"mode": "drama", "scenes": [{
+                "id": "S01", "prompt": "detailed_description:\n[Shot 1] She waits.\n",
+                "seconds": 5, "ref_files": ["assets/hero.png"], "audio_file": "assets/audio.mp3",
+            }]}
+
+            def digest(p=plan, pr=project):
+                return design_binding.job_design_digest(
+                    root, pr, "S01", route="drama", drama_plan=p)[0]
+
+            base = digest()
+            # Art prose / legacy state copies / strategy rationale are outside execution identity.
+            art = copy.deepcopy(plan)
+            art["scenes"][0]["dramatic_change"] = "changed mood"
+            art["scenes"][0]["starting_state"] = {"continuity": "old"}
+            art["scenes"][0]["blocking"] = {"axis_definition": "new axis"}
+            art["scenes"][0]["audio_direction"] = {"silence_policy": "hold silence"}
+            art["scenes"][0]["beats"] = [{"beat_id": "B1", "summary": "new beat"}]
+            art["scenes"][0]["shots"][0]["composition"] = {"shot_size": "extreme close"}
+            art["scenes"][0]["shots"][0]["camera_design"] = {"mode": "whip pan"}
+            art["scenes"][0]["shots"][0]["audience_purpose"] = "new purpose"
+            art["scenes"][0]["shots"][0]["generation_strategy"] = {
+                "mode": "ref2va", "rationale": {"visual_problem": "different wording"}}
+            self.assertEqual(digest(p=art), base)
+
+            # Actual prompt, reference media, first/last binding, mode and window changes do invalidate.
+            pr = copy.deepcopy(project)
+            pr["scenes"][0]["prompt"] += "\n[Shot 2] She turns.\n"
+            self.assertNotEqual(digest(pr=pr), base)
+
+            (root / "assets/hero.png").write_bytes(b"hero-v2")
+            self.assertNotEqual(digest(), base)
+            (root / "assets/hero.png").write_bytes(b"hero-v1")
+
+            pr = copy.deepcopy(project)
+            pr["scenes"][0]["first_frame"] = "assets/first.png"
+            self.assertNotEqual(digest(pr=pr), base)
+
+            pr = copy.deepcopy(project)
+            pr["scenes"][0]["window_plan"] = {"schema": "tela-window-plan/v1", "frames": 124}
+            self.assertNotEqual(digest(pr=pr), base)
+
+            mode = copy.deepcopy(plan)
+            mode["scenes"][0]["jobs"][0]["h3_mode"] = "I2VA"
+            self.assertNotEqual(digest(p=mode), base)
+
+
+class PromptFidelity(unittest.TestCase):
+    def test_compile_prompt_body_preserves_dense_directing_prose(self):
+        scene = {"shots": [{"shot_id": "SH1", "scene_start": 0, "scene_end": 5},
+                           {"shot_id": "SH2", "scene_start": 5, "scene_end": 10}]}
+        job = {"job_id": "S01", "h3_mode": "T2VA", "scene_time_range": [0, 10],
+               "duration_seconds": 10, "shot_refs": ["SH1", "SH2"]}
+        scene["jobs"] = [job]
+        dense1 = ("Close on her trembling fingers as the ceramic cup slips half an inch; "
+                  "his left hand snaps out under her wrist while his right shoulder turns "
+                  "to shield her from the doorway shadow, breath held.")
+        dense2 = ("The lantern flame gutters hard left; both heads turn on the same beat "
+                  "as the thunderclap lands, and her whisper lands after the silence.")
+        body = ("subject_definitions:\n<Subject 1> — face\nsummary: test\n"
+                "retention_analysis: keep identity\ndetailed_description:\n"
+                f"[Shot 1] {dense1}\n[Shot 2] At 00:05.000, {dense2}\n"
+                "overall_soundscape: rain.\nnon_diegetic_music: N/A")
+        out = binding.compile_prompt_body(body, scene=scene, job=job, rows=[], lines_map={}, profiles={})
+        self.assertIn(dense1, out)
+        self.assertIn(dense2, out)
+        self.assertEqual(out, binding.compile_prompt_body(out, scene=scene, job=job,
+                                                          rows=[], lines_map={}, profiles={}))
+
+    def test_compiler_never_invents_art_prose_or_competes_with_real_voice_reference(self):
+        scene = {"shots": [{"shot_id": "SH1", "scene_start": 0, "scene_end": 5}]}
+        job = {"job_id": "S01", "h3_mode": "Ref2VA", "scene_time_range": [0, 5],
+               "duration_seconds": 5, "shot_refs": ["SH1"]}
+        scene["jobs"] = [job]
+        body = ("subject_definitions:\n<Subject 1> — face\nsummary: test\n"
+                "retention_analysis: keep authored face and coat\n"
+                "detailed_description:\n[Shot 1] She waits by the rain-streaked window, breath shallow.\n"
+                "overall_soundscape: rain on glass.\nnon_diegetic_music: N/A")
+        same = binding.compile_prompt_body(body, scene=scene, job=job, rows=[], lines_map={}, profiles={})
+        self.assertEqual(same, body)
+
+        scene["scene_timeline"] = {"dialogue_events": [
+            {"line_id": "L1", "start": 1.0, "character_id": "A"}]}
+        lines = {"L1": {"line_id": "L1", "character_id": "A", "text": "等一下。", "voice_profile_id": "V1"}}
+        profiles = {"V1": {"voice_id": "V1", "language": "Chinese", "reference_audio_id": "VOICE-A",
+                           "voice_description": "Low breathy alto near a whisper."}}
+        out = binding.compile_prompt_body(body, scene=scene, job=job, rows=[],
+                                          lines_map=lines, profiles=profiles)
+        self.assertEqual(out, body)
+        self.assertNotIn("Low breathy alto", out)
+        self.assertNotIn("At 00:01.000", out)
+        self.assertIn("E_DRAMA_SPEECH", "; ".join(
+            binding.dialogue_errors(scene, job, lines, out)))
+
+    def test_dense_genres_and_modes_keep_artistic_detail(self):
+        samples = {
+            "combat": "His lead heel digs in, hips coil, the blade whips from low right to high left, "
+                      "sparks shear off the guard as her wrist folds and she answers with a knee check.",
+            "fl2va": "From the first-frame stillness, her fingers unclench, weight rolls onto the front foot, "
+                     "then she turns and reaches the lamp as the last-frame mark.",
+            "multi_person": "A stays screen-left watching B; C leans in from the doorway behind B, catches A's eye, "
+                            "and A answers with a small head shake while B keeps talking.",
+            "voiceover": "Her lips stay closed while the inner voice overlaps the room tone: 'Don't turn around.'",
+            "lighting": "The practical lamp on the desk flares warm as the overhead tube dies cold; a hard slash "
+                        "of corridor light sweeps across her cheek on the downbeat.",
+            "music_beat": "On the snare she snaps the fan shut; on the bass drop the camera pivots and the crowd "
+                          "takes one step back.",
+        }
+        for name, prose in samples.items():
+            with self.subTest(name=name):
+                scene = {"shots": [{"shot_id": "SH1", "scene_start": 0, "scene_end": 5}]}
+                job = {"job_id": "S01", "h3_mode": "T2VA", "scene_time_range": [0, 5],
+                       "duration_seconds": 5, "shot_refs": ["SH1"]}
+                scene["jobs"] = [job]
+                body = ("subject_definitions:\n<Subject 1> — face\nsummary: test\n"
+                        "retention_analysis: keep identity\ndetailed_description:\n"
+                        f"[Shot 1] {prose}\noverall_soundscape: room tone.\nnon_diegetic_music: N/A")
+                out = binding.compile_prompt_body(body, scene=scene, job=job,
+                                                  rows=[], lines_map={}, profiles={})
+                self.assertIn(prose, out, name)

@@ -186,17 +186,3 @@ class Direction(unittest.TestCase):
         for key in [v["key"] for v in opts["options"]] + ["custom-open-strategy"]:
             self.assertEqual(compiler.director_style({"episode_engine": {"rhythm_preference": key}})["rhythm_preference"], key)
 
-    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional Pillow dependency")
-    def test_board(self):
-        from storyboard_preview import grid
-        from PIL import Image
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            frames = [root/f"{i}.png" for i in range(9)]
-            for i, path in enumerate(frames):
-                Image.new("RGB", (32, 16), (i,0,0)).save(path)
-            with Image.open(grid(frames, root/"board", 3)) as image:
-                self.assertEqual(image.size, (96,48))
-                self.assertEqual([image.getpixel((i%3*32,i//3*16))[0] for i in range(9)], list(range(9)))
-            with self.assertRaises(FileExistsError):
-                grid(frames, root/"board", 3)

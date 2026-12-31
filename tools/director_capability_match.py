@@ -64,7 +64,15 @@ def match(requirements: dict, snapshot: dict) -> dict:
     single = bool(req.get("single_unbroken_take"))
     duration = float(req.get("duration_seconds") or 0)
     limits = el.limits_for(engine)
-    single_limit = float(limits.single_pass_seconds)
+    # Ordinary production single-pass ceiling is 15 s for both Tela and ComfyUI;
+    # Tela's 651-frame sampling boundary is a provider capability, not a creative
+    # single-window target. Longer shots keep the director's Shot intact and use
+    # an explicit continuous mechanism (windowed_long_video / AddGuide).
+    if engine == "tela":
+        import tela_window_plan as _tw
+        single_limit = float(_tw.ordinary_single_pass_seconds())
+    else:
+        single_limit = float(limits.single_pass_seconds)
     exceeds_single_window = bool(single and duration > single_limit + 1e-6)
     needs_continuation = bool(req.get("generated_continuation")) or exceeds_single_window
     needs_source_video = bool(req.get("source_video_reference"))

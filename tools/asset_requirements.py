@@ -37,10 +37,14 @@ def production_authorized_by_default(kind: str, view_role: str | None = None) ->
     画面内的人没有身份图就不能进入编译与生成（gate 硬停）；场景双视角是镜头空间的
     基础权威，master（主视角）与 reverse（反打）属于默认资产生产范围，生成它们
     默认视为已授权。场景补充视角（supplement）、道具与状态图仍由导演按需声明，
-    需显式 ``--authorized``。视觉确认点保留在 ``fulfill --approve``。
+    需显式 ``--authorized``。不存在用户预览确认阶段：登记状态即正式资产状态。
     本函数是这条策略的唯一权威，CLI 与探针都引用它。
     """
     if kind == "character_identity":
+        return True
+    # 时间关键帧、多格导演分镜与动作分解宫格由导演设计显式声明，属于正式视觉
+    # 规划资产：声明即授权生产，不以用户预览或逐资产确认作为前置条件。
+    if kind in ("keyframe", "storyboard_lineart", "action_storyboard"):
         return True
     return kind == "scene_environment" and view_role in ("master", "reverse")
 
@@ -92,8 +96,20 @@ _KIND_DEFAULTS = {
     "keyframe": {
         "asset_kind": "still_keyframe",
         "asset_role": "shot_entry",
-        "reference_role": "opening_hero_keyframe",
+        "reference_role": "camera_composition",
         "authority_dimensions": ["camera_composition", "staging_blocking"],
+    },
+    "storyboard_lineart": {
+        "asset_kind": "storyboard_lineart",
+        "asset_role": "storyboard_lineart",
+        "reference_role": "camera_composition",
+        "authority_dimensions": ["camera_composition", "staging_blocking"],
+    },
+    "action_storyboard": {
+        "asset_kind": "action_storyboard",
+        "asset_role": "action_storyboard",
+        "reference_role": "action_storyboard",
+        "authority_dimensions": ["action_choreography", "contact_geometry", "staging_blocking"],
     },
 }
 
@@ -115,6 +131,13 @@ _REQUEST_KIND_ALIASES = {
     "keyframe": "keyframe",
     "still_keyframe": "keyframe",
     "shot_entry": "keyframe",
+    "shot_exit": "keyframe",
+    "storyboard_lineart": "storyboard_lineart",
+    "lineart": "storyboard_lineart",
+    "cinematic_storyboard_lineart": "storyboard_lineart",
+    "action_storyboard": "action_storyboard",
+    "action_previs": "action_storyboard",
+    "action_montage": "action_storyboard",
 }
 
 
@@ -130,6 +153,16 @@ def load_plan(root: Path, explicit: str | Path | None = None) -> dict:
     path = plan_path(root, explicit)
     doc = read_json(path, None)
     if not isinstance(doc, dict):
+        # 非 drama 路线（如 dance / MV）没有 drama-plan：读取同一导演计划根级声明
+        # （如 task/storyboard.json 的 lineart_keyframes）与资产登记 requests，
+        # 不建立第二套清单或预览回执。
+        if explicit is None:
+            for rel in ("task/storyboard.json", "master/transfer-plan.json"):
+                alt = read_json(root / rel, None)
+                if isinstance(alt, dict):
+                    out = {"lineart_keyframes": alt.get("lineart_keyframes") or []}
+                    return out
+            return {}
         raise ValueError(f"drama plan missing or unreadable: {path}")
     return doc
 
@@ -396,13 +429,8 @@ def _job_views(plan: dict | None) -> dict[str, dict]:
     """Project per-Job cast, shots, scene and declared assets from the plan."""
     if not isinstance(plan, dict):
         return {}
-    try:
-        from drama_state import project_handoffs
-        projected = project_handoffs(plan)
-    except Exception:
-        projected = plan
     out: dict[str, dict] = {}
-    for scene in projected.get("scenes") or []:
+    for scene in plan.get("scenes") or []:
         if not isinstance(scene, dict):
             continue
         scene_id = scene.get("scene_id")
@@ -450,39 +478,14 @@ def _job_views(plan: dict | None) -> dict[str, dict]:
                                 chars.update(str(c) for c in (ev.get("frame_subjects") or []) if c)
                         except (TypeError, ValueError):
                             continue
-            if not chars:
-                for side in ("handoff_in", "handoff_out"):
-                    for person in ((job.get(side) or {}).get("characters") or []):
-                        if isinstance(person, dict) and person.get("character_id"):
-                            chars.add(str(person["character_id"]))
             props = set(scene_props)
-            for side in ("handoff_in", "handoff_out"):
-                for prop in ((job.get(side) or {}).get("props") or []):
-                    if isinstance(prop, dict) and prop.get("asset_id"):
-                        props.add(str(prop["asset_id"]))
             state_ids: set[str] = set()
             visual_state_ids: dict[str, str] = {}
-            for side in ("handoff_in", "handoff_out"):
-                handoff = job.get(side) or {}
-                for person in (handoff.get("characters") or []):
-                    if not isinstance(person, dict):
-                        continue
-                    cid = str(person.get("character_id") or "")
-                    for aid in person.get("appearance_state_asset_ids") or []:
-                        if aid:
-                            state_ids.add(str(aid))
-                for prop in (handoff.get("props") or []):
-                    if not isinstance(prop, dict):
-                        continue
-                    pid = str(prop.get("asset_id") or "")
-                    vsid = prop.get("visual_state_asset_id")
-                    if pid and vsid:
-                        visual_state_ids[str(vsid)] = pid
+            rng = job.get("scene_time_range")
             for row in blocking.get("state_timeline") or []:
                 if not isinstance(row, dict):
                     continue
                 at = row.get("at")
-                rng = job.get("scene_time_range")
                 in_job = True
                 if isinstance(rng, list) and len(rng) == 2 and isinstance(at, (int, float)):
                     in_job = float(at) <= float(rng[1]) + 1e-6
@@ -491,6 +494,9 @@ def _job_views(plan: dict | None) -> dict[str, dict]:
                 for person in row.get("characters") or []:
                     if not isinstance(person, dict):
                         continue
+                    cid = str(person.get("character_id") or "")
+                    if cid:
+                        chars.add(cid)
                     for aid in person.get("appearance_state_asset_ids") or []:
                         if aid:
                             state_ids.add(str(aid))
@@ -499,6 +505,8 @@ def _job_views(plan: dict | None) -> dict[str, dict]:
                         continue
                     pid = str(prop.get("asset_id") or "")
                     vsid = prop.get("visual_state_asset_id")
+                    if pid:
+                        props.add(pid)
                     if pid and vsid:
                         visual_state_ids[str(vsid)] = pid
             out[jid] = {
@@ -716,7 +724,7 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
     layers = _load_layers(root, plan)
     index, layers = _build_index(root, plan, layers)
     views = _job_views(plan)
-    if not views:
+    if not views and not layers.get("requests") and not (plan.get("lineart_keyframes") or plan.get("scenes")):
         return {"schema_version": "drama-asset-production/v1", "status": "NOT_APPLICABLE",
                 "requirements": [], "gaps": [], "layers": layers}
 
@@ -772,13 +780,6 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
                 for aid in person.get("appearance_state_asset_ids") or []:
                     if cid and aid:
                         state_owners[str(aid)] = cid
-        for job in scene.get("jobs") or []:
-            for side in ("handoff_in", "handoff_out"):
-                for person in ((job.get(side) or {}).get("characters") or []):
-                    cid = str(person.get("character_id") or "")
-                    for aid in person.get("appearance_state_asset_ids") or []:
-                        if cid and aid:
-                            state_owners[str(aid)] = cid
     state_meta: dict[tuple[str, str], dict] = {}
     for jid, view in views.items():
         sid = view.get("scene_id")
@@ -797,7 +798,7 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
         req = _requirement(
             f"character_state:{owner}:{aid}", "character_state", owner_id=owner,
             asset_id=aid, state_key=aid,
-            why="导演在状态时间轴或 handoff 中声明了该角色的外观状态资产，必须已登记、active、获批且文件存在。",
+            why="导演在视觉状态快照中声明了该角色的外观状态资产，必须已登记、active、获批且文件存在。",
             jobs=info["jobs"], scenes=info["scenes"], shots=info["shots"],
         )
         req.update(matched_asset_ids=matched, status="covered" if matched else "gap",
@@ -889,8 +890,96 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
             req["reference_images"] = [index[a]["file"] for a in base if index[a].get("file")]
         requirements.append(req)
 
+    # 5b. Director-declared multi-panel storyboard lineart and action storyboard
+    #     requests come from the existing director plan, never from a preview ledger.
+    #     They are matched against the same manifest/registry/reference-map index and
+    #     fulfilled through the same ``assets produce/fulfill`` commands as any asset.
+    # 多格导演分镜本来就是完整视觉规划资产：不二次拼版，不生成额外展示产物。
+    for kf in plan.get("lineart_keyframes") or []:
+        if not isinstance(kf, dict) or not kf.get("id") or not kf.get("shot_id"):
+            raise ValueError("lineart_keyframes 每条必须是含 id 与锚点 shot_id 的对象")
+        if len([p for p in (kf.get("panels") or []) if isinstance(p, dict)]) < 2:
+            raise ValueError(f"lineart_keyframes[{kf.get('id')}] 至少需要 2 个有序 panels")
+        kid = str(kf["id"])
+        shot_id = str(kf["shot_id"])
+        job_ids = sorted(jid for jid, view in views.items() if shot_id in (view.get("shot_ids") or []))
+        scene_ids = sorted({str(views[j]["scene_id"]) for j in job_ids if views[j].get("scene_id")})
+        aid = f"LINEART-{kid}"
+        rec = index.get(aid)
+        matched = [aid] if rec and _file_ok(rec) and str(rec.get("kind") or rec.get("asset_type") or "") == "storyboard_lineart" else []
+        reasons = [] if matched or rec is None else [f"{aid}:{rec.get('file_error') or 'kind_mismatch'}"]
+        req = _requirement(
+            f"storyboard_lineart:{kid}", "storyboard_lineart", asset_id=aid,
+            why=(str(kf.get("purpose") or "").strip() + "；" + str(kf.get("why_text_insufficient") or "").strip()).strip("；"),
+            jobs=job_ids, scenes=scene_ids, shots=[shot_id],
+            defaults={"shot_id": shot_id, "keyframe_id": kid, "panels": kf.get("panels") or []},
+        )
+        req.update(matched_asset_ids=matched, status="covered" if matched else "gap",
+                   gap=None if matched else ("no_lineart_asset" if not reasons else "lineart_asset_unusable"),
+                   gap_detail=reasons, action="" if matched else "generate")
+        requirements.append(req)
+
+    for scene in plan.get("scenes") or []:
+        if not isinstance(scene, dict):
+            continue
+        sid = str(scene.get("scene_id") or scene.get("id") or "")
+        shots_by_id = {str(s.get("shot_id") or s.get("id")): s
+                       for s in (scene.get("shots") or []) if isinstance(s, dict)}
+        jobs = [j for j in (scene.get("jobs") or []) if isinstance(j, dict)]
+        holders = []
+        for job in jobs:
+            jid = str(job.get("job_id") or "")
+            refs = job.get("shot_refs")
+            if isinstance(refs, list) and refs:
+                shot_ids = [str(x) for x in refs]
+            elif job.get("shot_id"):
+                shot_ids = [str(job["shot_id"])]
+            else:
+                shot_ids = list(shots_by_id)
+            holders.append((jid, job, [shots_by_id[x] for x in shot_ids if x in shots_by_id]))
+        if not holders:
+            holders = [("", scene, [scene] + [s for s in shots_by_id.values()])]
+        for jid, job, shot_rows in holders:
+            ap_pairs = []
+            for holder in [job, scene] + shot_rows:
+                ap = holder.get("action_previsualization") if isinstance(holder, dict) else None
+                if isinstance(ap, dict) and ap.get("status") == "required":
+                    ap_pairs.append(ap)
+            if not ap_pairs:
+                continue
+            moments = []
+            for ap in ap_pairs:
+                moments.extend(m for m in (ap.get("moments") or []) if isinstance(m, dict))
+            if not moments:
+                continue
+            jid = str(jid or sid)
+            aid = f"ACTION-{jid}"
+            controls = [str((ap.get("delivery") or {}).get("control") or "storyboard_panels")
+                        for ap in ap_pairs if isinstance(ap.get("delivery"), dict)]
+            control = "storyboard_panels" if "storyboard_panels" in controls or not controls else controls[0]
+            if control not in ("storyboard_panels", "reference_images"):
+                control = "storyboard_panels"
+            rec = index.get(aid)
+            matched = [aid] if rec and _file_ok(rec) and str(rec.get("kind") or rec.get("asset_type") or "") == "action_storyboard" else []
+            reasons = [] if matched or rec is None else [f"{aid}:{rec.get('file_error') or 'kind_mismatch'}"]
+            req = _requirement(
+                f"action_storyboard:{jid}", "action_storyboard", asset_id=aid,
+                why="复杂动作镜头需要动作分解宫格作为动作/接触关系软参考：" + "、".join(
+                    str(m.get("purpose") or m.get("id") or "") for m in moments[:6]),
+                jobs=[jid] if jid else [], scenes=[sid] if sid else [], shots=sorted({
+                    str(m.get("shot_id") or m.get("shot") or "") for m in moments
+                    if m.get("shot_id") or m.get("shot")}),
+                defaults={"keyframe_control": control, "moment_ids": [str(m.get("id") or "") for m in moments]},
+            )
+            req.update(matched_asset_ids=matched, status="covered" if matched else "gap",
+                       gap=None if matched else ("no_action_storyboard_asset" if not reasons else "action_storyboard_unusable"),
+                       gap_detail=reasons, action="" if matched else "generate")
+            requirements.append(req)
+
     # 6. Director-declared extra requests (ensemble/keyframe/extra state/scene
     #    supplement) live in the same asset-registry file, never a second ledger.
+    #    Keyframes, lineart and action storyboards use the same request lane; the
+    #    keyframe_* fields travel mechanically into reference-map at fulfill time.
     seen_req_ids = {r["requirement_id"] for r in requirements}
     for i, request in enumerate(layers.get("requests") or []):
         if not isinstance(request, dict):
@@ -923,13 +1012,31 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
             elif rec:
                 gap = f"file_invalid:{rec.get('file_error') or 'missing'}"
                 action = "review"
+        defaults = {k: request.get(k) for k in ("asset_kind", "asset_role", "reference_role",
+                                                "authority_dimensions") if request.get(k)}
+        if kind == "keyframe":
+            opening = str(request.get("temporal_role") or "") == "opening_keyframe" or \
+                str(request.get("reference_role") or "") == "opening_hero_keyframe"
+            if opening and not defaults.get("reference_role"):
+                defaults["reference_role"] = "opening_hero_keyframe"
+            if opening and not request.get("temporal_role"):
+                defaults["temporal_role"] = "opening_keyframe"
+            if opening and not request.get("keyframe_control"):
+                defaults["keyframe_control"] = "native_keyframe"
+            for key in ("shot_id", "keyframe_order", "time_position", "temporal_role",
+                        "keyframe_control", "character_id", "instance_id", "instance_kind"):
+                if request.get(key) not in (None, "") and key not in defaults:
+                    defaults[key] = request.get(key)
+        elif kind in ("storyboard_lineart", "action_storyboard"):
+            for key in ("shot_id", "keyframe_control", "moment_ids", "panels"):
+                if request.get(key) not in (None, "") and key not in defaults:
+                    defaults[key] = request.get(key)
         req = _requirement(
             rid, kind, owner_id=owner, asset_id=aid, state_key=request.get("state_key"),
             why=request.get("why") or "导演在资产登记中声明了额外视觉资产需求。",
             jobs=jobs if isinstance(jobs, list) else [], scenes=request.get("scenes") or [],
             shots=request.get("shots") or [],
-            defaults={k: request.get(k) for k in ("asset_kind", "asset_role", "reference_role",
-                                                   "authority_dimensions") if request.get(k)},
+            defaults=defaults,
         )
         req.update(matched_asset_ids=matched, status="covered" if matched else "gap",
                    gap=gap, action=action)
@@ -1038,6 +1145,18 @@ def _default_authority(kind: str, asset_id: str, view_role: str | None = None) -
             "preserve": ["镜头构图与站位"],
             "forbid": ["覆盖身份/服装/场景权威", "文字、水印与界面元素"],
         }
+    if kind == "storyboard_lineart":
+        return {
+            "controls": ["多格导演分镜只锁定空间调度、机位、构图与人物位置关系"],
+            "preserve": ["Panel 顺序、同一空间内的站位与视线关系"],
+            "forbid": ["替代人物身份/服装或场景主视角参考", "二次拼版、文字说明、水印与界面元素"],
+        }
+    if kind == "action_storyboard":
+        return {
+            "controls": ["动作分解宫格只提供动作顺序、身体力学、间距、轨迹与接触关系"],
+            "preserve": ["动作阶段顺序与相邻格接触状态"],
+            "forbid": ["替代身份/服装/场景权威", "作为原生首帧或时间码关键帧", "文字说明、水印与界面元素"],
+        }
     return {
         "controls": ["按登记用途使用该视觉资产"],
         "preserve": ["资产登记时声明的权威维度"],
@@ -1076,6 +1195,44 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
     req = _find_requirement(doc, requirement_id)
     kind = req["kind"]
     req_view_role, req_view_id = req.get("view_role"), req.get("view_id")
+    if kind == "keyframe":
+        temporal = str(req.get("temporal_role") or "")
+        if temporal not in ("opening_keyframe", "start", "intermediate", "action_peak", "end"):
+            raise ValueError("keyframe 资产需在 request 中声明 temporal_role（opening_keyframe/start/intermediate/action_peak/end）")
+        control = str(req.get("keyframe_control") or "")
+        if control not in ("native_keyframe", "reference_images", "storyboard_panels"):
+            raise ValueError("keyframe 资产需声明 keyframe_control（native_keyframe/reference_images/storyboard_panels）")
+        if control == "storyboard_panels":
+            raise ValueError("storyboard_panels 用于 action_storyboard，不是角色时间关键帧")
+        if not req.get("shot_id"):
+            raise ValueError("keyframe 资产需声明所属 shot_id")
+        order = req.get("keyframe_order")
+        if not isinstance(order, int) or isinstance(order, bool) or order < 1:
+            raise ValueError("keyframe 资产需声明 keyframe_order >= 1 的整数")
+        if temporal == "opening_keyframe" and order != 1:
+            raise ValueError("opening_keyframe 的 keyframe_order 必须为 1")
+        pos = req.get("time_position")
+        if pos is not None and (isinstance(pos, bool) or not isinstance(pos, (int, float)) or not 0 <= float(pos) <= 1):
+            raise ValueError("keyframe time_position 必须在 0..1")
+        if not req.get("reference_role"):
+            req["reference_role"] = "opening_hero_keyframe" if temporal == "opening_keyframe" else "camera_composition"
+        if temporal == "opening_keyframe":
+            req["reference_role"] = role or "opening_hero_keyframe"
+    elif kind == "action_storyboard":
+        control = str(req.get("keyframe_control") or "")
+        if control not in ("storyboard_panels", "reference_images"):
+            raise ValueError("action_storyboard 必须声明 keyframe_control=storyboard_panels 或 reference_images")
+        for forbidden in ("shot_id", "instance_id", "keyframe_order", "time_position", "temporal_role"):
+            if req.get(forbidden) not in (None, ""):
+                raise ValueError(f"action_storyboard 不是时间关键帧，不能声明 {forbidden}")
+        req["reference_role"] = role or "action_storyboard"
+    elif kind == "storyboard_lineart":
+        for forbidden in ("shot_id", "instance_id", "keyframe_order", "time_position",
+                          "temporal_role", "keyframe_control"):
+            # shot_id is requirement metadata for lineart, never a reference-map keyframe field.
+            if forbidden != "shot_id" and req.get(forbidden) not in (None, ""):
+                raise ValueError(f"storyboard_lineart 不是时间关键帧，不能声明 {forbidden}")
+        req["reference_role"] = role or "camera_composition"
     if kind != "scene_environment":
         if view_role or view_id:
             raise ValueError("只有场景环境资产可以声明 view_role / view_id")
@@ -1274,6 +1431,14 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
                        ("viewpoint", viewpoint), ("derived_from", derived_from)):
         if value is not None:
             entry[key] = value
+    if kind == "keyframe":
+        for key in ("shot_id", "character_id", "instance_id", "instance_kind",
+                    "keyframe_order", "time_position", "temporal_role", "keyframe_control"):
+            value = req.get(key)
+            if value not in (None, ""):
+                entry[key] = value
+    elif kind == "action_storyboard":
+        entry["keyframe_control"] = str(req.get("keyframe_control") or "storyboard_panels")
     ref_path.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(ref_path, ref_doc)
     return {

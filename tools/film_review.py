@@ -923,12 +923,10 @@ def review_seam(root, jid, record=None, reason=None, record_seam=None, confirm_s
         target_rows = frames(target, [{"mode": "start"}], "target") if target else []
         preserve_source = current and previous.get("source_frames") == source_rows
         preserve_seam = preserve_source and previous.get("target_sha256") == target_hash and previous.get("target_frames") == target_rows
-        from drama_state import project_handoffs
-        projected = project_handoffs(plan)
-        jobs = {j["job_id"]: j for scene in projected["scenes"] for j in scene["jobs"]}
+        jobs = {j["job_id"]: j for scene in plan.get("scenes", []) for j in scene.get("jobs", [])}
         result = {**identity, "target_sha256": target_hash, "requirement": req,
-                  "expected_source_end": jobs[src]["handoff_out"],
-                  "expected_target_start": jobs[jid]["handoff_in"],
+                  "expected_source_end": jobs.get(src, {}).get("handoff_out", {}),
+                  "expected_target_start": jobs.get(jid, {}).get("handoff_in", {}),
                   "source_frames": source_rows, "target_frames": target_rows,
                   "source_verdict": previous.get("source_verdict", "not_run") if preserve_source else "not_run",
                   "source_review_reason": previous.get("source_review_reason") if preserve_source else None,

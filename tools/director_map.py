@@ -13,12 +13,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import dance_jobs
 import design_binding
 import generation_units as gu
-import storyboard_preview as sp
 
 SCHEMA = "director-map/v1"
 REUSE_SCHEMA = "segment-reuse/v1"
@@ -174,8 +174,7 @@ def _prompt_report(root, job):
                 "extra_anchors": []}, issues
     try:
         text = path.read_text(encoding="utf-8")
-        _, blocks = sp.shot_blocks(text)
-        anchors = {int(k): v.get("start") for k, v in blocks.items()}
+        anchors = _shot_anchors(text)
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         anchors = {}
         issues.append({"code": "E_MAP_PROMPT_INVALID", "job_id": job_id,
@@ -204,252 +203,10 @@ def _prompt_report(root, job):
     }, issues
 
 
-def _preview_snapshot(root, project):
-    """Read/validate the approved visual-storyboard receipt once per command."""
-    receipt_path = Path(root) / "task/storyboard-preview.json"
-    snapshot = {
-        "path": "task/storyboard-preview.json",
-        "present": receipt_path.is_file(),
-        "approved": False,
-        "enforced": True,
-        "selection_mode": "full_plan",
-        "manifest_issues": [],
-        "approval_blockers": [],
-        "expected": [],
-        "expected_by_job": {},
-        "rows_by_key": {},
-        "plan_only": False,
-        "load_error": None,
-    }
-    doc = None
-    if receipt_path.is_file():
-        try:
-            doc = json.loads(receipt_path.read_text(encoding="utf-8-sig"))
-            if not isinstance(doc, dict):
-                raise ValueError("回执必须为对象")
-        except (OSError, ValueError) as exc:
-            snapshot["approval_blockers"] = [{"code": "E_MAP_PREVIEW_INVALID", "stage": "build",
-                                              "reason": f"task/storyboard-preview.json 不可读：{exc}"}]
-    else:
-        route = str((project or {}).get("mode") or "")
-        try:
-            enforced = sp.preview_enforced(root, route)
-        except (OSError, ValueError, TypeError):
-            enforced = True
-        if not enforced:
-            snapshot["enforced"] = False
-            snapshot["approved"] = True
-            return snapshot
-        snapshot["approval_blockers"] = [{"code": "E_MAP_PREVIEW_MISSING", "stage": "build",
-                                          "reason": "缺少 lineart_keyframes / keyframe_shots / 动作预演所需的 task/storyboard-preview.json 回执"}]
-    try:
-        if isinstance(doc, dict) and doc.get("asset_kind") == sp.LINEART_ASSET_KIND:
-            snapshot["selection_mode"] = "keyframe_only"
-        elif doc is None:
-            try:
-                if sp.lineart_keyframe_specs(root, project):
-                    snapshot["selection_mode"] = "keyframe_only"
-            except (OSError, ValueError, TypeError, KeyError, AttributeError):
-                pass
-        expected = (sp.lineart_preview_items(root, project)
-                    if snapshot["selection_mode"] == "keyframe_only"
-                    else sp.preview_items(root, project, doc)) if isinstance(project, dict) else []
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-        expected = []
-        snapshot["load_error"] = f"expected_items 失败：{exc}"
-        snapshot["manifest_issues"].append({
-            "code": "E_MAP_PREVIEW_EXPECTED", "stage": "build",
-            "reason": f"无法枚举视觉分镜预期镜头：{exc}"})
-    snapshot["expected"] = expected
-    by_job = {}
-    for item in expected:
-        by_job.setdefault(str(item.get("job")), []).append(item)
-    snapshot["expected_by_job"] = by_job
-    if snapshot["approval_blockers"]:
-        snapshot["manifest_issues"].extend(snapshot["approval_blockers"])
-        return snapshot
-    snapshot["plan_only"] = doc.get("source") == "director_plan"
-    validation = sp.validate_manifest(Path(root), doc, project, require_review=True)
-    manifest_issues = list(validation)
-    snapshot["manifest_issues"].extend({
-        "code": i.get("code") or "E_MAP_PREVIEW", "stage": "build",
-        "source": "storyboard_preview.validate_manifest",
-        "reason": i.get("reason") or ""} for i in manifest_issues)
-    approval_blockers = list(validation)
-    if not validation:
-        try:
-            approval_blockers = sp.keyframe_binding_errors(Path(root))
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            approval_blockers = [{"code": "E_MAP_PREVIEW_KEYFRAME",
-                                  "stage": "build",
-                                  "reason": f"关键帧绑定校验失败：{exc}"}]
-        for issue in approval_blockers:
-            snapshot["manifest_issues"].append({
-                "code": issue.get("code") or "E_MAP_PREVIEW_KEYFRAME",
-                "stage": "build", "source": "storyboard_preview.keyframe_binding",
-                "reason": issue.get("reason") or ""})
-    snapshot["approval_blockers"] = approval_blockers
-    snapshot["approved"] = not approval_blockers
-    rows_by_key = {}
-    for item in doc.get("shots") or []:
-        if not isinstance(item, dict):
-            continue
-        key = item.get("key")
-        if not isinstance(key, str) and item.get("job") is not None \
-                and isinstance(item.get("shot"), (int, str)):
-            try:
-                key = sp._key(str(item["job"]), int(item["shot"]), item.get("moment"))
-            except (TypeError, ValueError):
-                key = None
-        if isinstance(key, str):
-            rows_by_key[key] = item
-    snapshot["rows_by_key"] = rows_by_key
-    return snapshot
 
 
-def _shot_visual_state(root, project, scene, row, shot_number, moment, *, plan_only=False):
-    """Classify one required preview still: CURRENT / STALE / UNVERIFIED / MISSING."""
-    if row is None:
-        return {"state": "MISSING", "current": False, "file_ok": False,
-                "fingerprint_ok": None, "image": None, "sha256": None,
-                "reason": "receipt has no row for required key"}
-    image = row.get("image")
-    image_path = Path(root) / image if isinstance(image, str) else None
-    if image_path is None or not image_path.is_file():
-        return {"state": "MISSING", "current": False, "file_ok": False,
-                "fingerprint_ok": None, "image": image, "sha256": row.get("sha256"),
-                "reason": "image missing"}
-    file_ok = _sha_file(image_path) == row.get("sha256")
-    if not file_ok:
-        return {"state": "STALE", "current": False, "file_ok": False,
-                "fingerprint_ok": None, "image": image, "sha256": row.get("sha256"),
-                "reason": "image hash mismatch"}
-    recorded_fp = row.get("content_fingerprint")
-    if not recorded_fp:
-        return {"state": "UNVERIFIED", "current": False, "file_ok": True,
-                "fingerprint_ok": None, "image": image, "sha256": row.get("sha256"),
-                "reason": "content_fingerprint is absent; still cannot be proven current"}
-    actual_moment = row.get("moment") or moment or "entry"
-    try:
-        current_fp = sp.content_fingerprint(Path(root), project, scene,
-                                            int(shot_number), actual_moment,
-                                            plan_only=True if plan_only else None)
-    except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
-        return {"state": "UNVERIFIED", "current": False, "file_ok": True,
-                "fingerprint_ok": None, "image": image, "sha256": row.get("sha256"),
-                "reason": f"current content fingerprint cannot be resolved: {exc}"}
-    if current_fp != recorded_fp:
-        return {"state": "STALE", "current": False, "file_ok": True,
-                "fingerprint_ok": False, "image": image, "sha256": row.get("sha256"),
-                "reason": "content fingerprint changed"}
-    return {"state": "CURRENT", "current": True, "file_ok": True,
-            "fingerprint_ok": True, "image": image, "sha256": row.get("sha256"),
-            "reason": None}
 
 
-def _preview_report(root, project, snapshot, job, scene):
-    """Per-Job rows from the preloaded visual-storyboard snapshot."""
-    if not snapshot.get("enforced", True):
-        return {
-            "present": False, "approved": True, "authoritative": True,
-            "coverage_mode": "text_only", "still_rows": [], "required_keys": [],
-            "missing_still_shots": [], "missing_keys": [], "unverified_keys": [],
-            "stale_keys": [], "incomplete_shots": [], "complete": True, "issues": [],
-        }
-    jid = str(job["id"])
-    required = snapshot["expected_by_job"].get(jid) or []
-    authoritative = bool(snapshot["approved"] and not snapshot["manifest_issues"])
-    rows_by_key = snapshot["rows_by_key"]
-    still_rows = []
-    missing_keys, unverified_keys, stale_keys = [], [], []
-    incomplete_shots = set()
-    missing_shots = set()
-    by_shot = {}
-    for item in required:
-        key = item["key"]
-        local_shot = int(item["shot"])
-        shot_obj = job["shots"][local_shot - 1] if 1 <= local_shot <= len(job["shots"]) else {}
-        shot_id = str(shot_obj.get("id") or f"{jid}-SH{local_shot:02d}")
-        moment = item.get("moment")
-        text_moment = moment or "entry"
-        base = _shot_visual_state(root, project, scene, rows_by_key.get(key),
-                                  local_shot, text_moment,
-                                  plan_only=bool(snapshot.get("plan_only")))
-        if scene is None and base["state"] == "UNVERIFIED":
-            base["state"] = "UNVERIFIED"
-        row = {
-            "key": key,
-            "job_id": jid,
-            "shot_id": shot_id,
-            "local_shot": local_shot,
-            "moment": moment,
-            "required": True,
-            "file": base.get("image"),
-            "sha256": base.get("sha256"),
-            "file_ok": base.get("file_ok"),
-            "fingerprint_ok": base.get("fingerprint_ok"),
-            "state": base["state"],
-            "current": base["current"],
-            "reason": base.get("reason"),
-        }
-        still_rows.append(row)
-        by_shot.setdefault(local_shot, []).append(row)
-        if base["state"] == "MISSING":
-            missing_keys.append(key)
-            missing_shots.add(shot_id)
-        elif base["state"] == "UNVERIFIED":
-            unverified_keys.append(key)
-        elif base["state"] == "STALE":
-            stale_keys.append(key)
-    for local_shot, rows in by_shot.items():
-        if not all(r["state"] == "CURRENT" for r in rows):
-            incomplete_shots.add(job["shots"][local_shot - 1].get("id"))
-    # Shots with zero expected items are incomplete by definition in the legacy full-plan
-    # still flow. In keyframe_only mode only director-selected lineart keyframes are required:
-    # ordinary shots without selection are complete text direction and must not be flagged.
-    keyframe_only = snapshot.get("selection_mode") == "keyframe_only"
-    if not keyframe_only:
-        for local_shot, shot in enumerate(job["shots"], 1):
-            if local_shot not in by_shot:
-                incomplete_shots.add(shot.get("id") or f"{jid}-SH{local_shot:02d}")
-                missing_shots.add(shot.get("id") or f"{jid}-SH{local_shot:02d}")
-    job_issues = []
-    if not required and not keyframe_only:
-        job_issues.append({"code": "E_MAP_VISUAL_MISSING", "job_id": jid,
-                           "stage": "build",
-                           "reason": f"{jid}: 视觉分镜没有枚举到任何必填静帧"})
-    for row in still_rows:
-        if row["state"] == "CURRENT":
-            continue
-        code = {
-            "MISSING": "E_MAP_VISUAL_MISSING",
-            "UNVERIFIED": "E_MAP_VISUAL_UNVERIFIED",
-            "STALE": "E_MAP_VISUAL_STALE",
-        }[row["state"]]
-        job_issues.append({
-            "code": code, "job_id": jid, "shot_id": row["shot_id"],
-            "key": row["key"], "moment": row["moment"], "stage": "build",
-            "reason": f"{jid}: {row['shot_id']} 视觉静帧 {row['state']}: {row['reason']}"})
-    missing_shot_ids = [s.get("id") for s in job["shots"]
-                        if s.get("id") in missing_shots]
-    return {
-        "present": snapshot["present"],
-        "approved": snapshot["approved"],
-        "authoritative": authoritative,
-        "coverage_mode": "expected_items",
-        "still_rows": still_rows,
-        "required_keys": [r["key"] for r in still_rows],
-        "missing_still_shots": missing_shot_ids,
-        "missing_keys": missing_keys,
-        "unverified_keys": unverified_keys,
-        "stale_keys": stale_keys,
-        "incomplete_shots": [s for s in (r.get("id") for r in job["shots"])
-                             if s and s in incomplete_shots],
-        "complete": (authoritative and all(r["state"] == "CURRENT" for r in still_rows))
-                    if keyframe_only else (bool(required) and authoritative)
-                    and all(r["state"] == "CURRENT" for r in still_rows),
-        "issues": job_issues,
-    }
 
 
 def _reuse_scope(root):
@@ -680,9 +437,9 @@ def _continuity(root, project, jobs, shot_rows, *, route="dance"):
             "same_job": prev["job_id"] == cur["job_id"],
             "same_shot_units": same_shot_units,
             "continued": continued,
-            "from_end_state": prev.get("state", {}).get("end_state"),
-            "from_handoff_point": prev.get("state", {}).get("handoff_point"),
-            "to_start_state": cur.get("state", {}).get("start_state"),
+            "from_end_state": (prev.get("state") or {}).get("end_state"),
+            "from_handoff_point": (prev.get("state") or {}).get("handoff_point"),
+            "to_start_state": (cur.get("state") or {}).get("start_state"),
             "to_transition_in": cur.get("transition_in"),
             "to_transition_note": cur.get("transition_note"),
             "to_transition_kind": cur.get("transition_kind"),
@@ -749,14 +506,13 @@ def _continuity(root, project, jobs, shot_rows, *, route="dance"):
 
 
 def _job_row_common(jid, segment_id, planned_start, planned_end, planned_seconds,
-                    scene, prompt_report, preview, output, digest, issues, **extra):
+                    scene, prompt_report, output, digest, issues, **extra):
     row = {
         "job_id": jid,
         "segment_id": segment_id,
         "legacy_single_job": bool(extra.get("legacy_single_job")),
         "prompt_file": prompt_report.get("file"),
         "prompt": prompt_report,
-        "visual_storyboard": {k: v for k, v in preview.items() if k != "issues"},
         "planned_start": _round(planned_start),
         "planned_end": _round(planned_end),
         "planned_seconds": _round(planned_seconds),
@@ -778,13 +534,9 @@ def _job_row_common(jid, segment_id, planned_start, planned_end, planned_seconds
 
 def _shot_row_common(order, shot_id, segment_id, jid, local_shot, job_last_shot,
                      local_start, local_end, job_start, global_start, global_end,
-                     prompt_file, prompt_anchor, preview_shot, keyframe,
-                     output, state, transition_in, transition_note, cut_reason_in,
-                     continued_from, continues_as, *, generation_strategy=None,
-                     transition_kind=None, extra=None):
-    stills = [r for r in preview_shot.get("stills", [])]
-    complete = bool(stills) and all(s.get("current") for s in stills) \
-        and bool(preview_shot.get("authoritative")) and bool(preview_shot.get("approved"))
+                     prompt_file, prompt_anchor, output, state, transition_in,
+                     transition_note, cut_reason_in, continued_from, continues_as, *,
+                     generation_strategy=None, transition_kind=None, extra=None):
     row = {
         "shot_order": order,
         "shot_id": shot_id,
@@ -799,14 +551,6 @@ def _shot_row_common(order, shot_id, segment_id, jid, local_shot, job_last_shot,
         "global_end": _round(global_end),
         "prompt_file": prompt_file,
         "prompt_anchor": prompt_anchor,
-        "visual": {
-            "required": True,
-            "approved": bool(preview_shot.get("approved")),
-            "stills": stills,
-            "complete": complete,
-            "incomplete_shots": preview_shot.get("incomplete_shots") or [],
-        },
-        "keyframe_selected": bool(keyframe),
         "generation_job": jid,
         "generation_binding": "job_output",
         "shot_output_verified": False,
@@ -827,14 +571,6 @@ def _shot_row_common(order, shot_id, segment_id, jid, local_shot, job_last_shot,
     return row
 
 
-def _shot_visual_for_shot(preview, local_shot, shot_id, authoritative):
-    stills = [r for r in preview.get("still_rows", []) if r.get("local_shot") == local_shot]
-    return {
-        "stills": stills,
-        "approved": bool(preview.get("approved")),
-        "authoritative": authoritative,
-        "incomplete_shots": preview.get("incomplete_shots") or [],
-    }
 
 
 
@@ -857,17 +593,6 @@ def _build_dance_map(root, project, *, project_present=True):
     state = _read_json(root / STATE_FILE) or {}
     if not isinstance(state, dict):
         state = {}
-    try:
-        keyframe_shots = set(sp.dance_keyframe_shots(root))
-    except (OSError, ValueError, TypeError):
-        keyframe_shots = set()
-        issues.append({"code": "E_MAP_ART_DIRECTION", "stage": "build",
-                       "reason": "task/art-direction.json 的 previsualization 声明无效"})
-    snapshot = _preview_snapshot(root, project) if project_present else {
-        "present": False, "approved": False, "manifest_issues": [], "approval_blockers": [],
-        "expected_by_job": {}, "rows_by_key": {}, "expected": [], "load_error": None}
-    if project_present:
-        issues.extend(snapshot["manifest_issues"])
     segment_offsets = {}
     cursor = 0.0
     for seg in board.get("segments") or []:
@@ -888,17 +613,7 @@ def _build_dance_map(root, project, *, project_present=True):
             job_issues.append({"code": "E_MAP_SCENE_MISSING", "job_id": jid, "stage": "build",
                                "reason": f"{jid}: project.json 中没有对应生成 Scene"})
         prompt_report, prompt_issues = _prompt_report(root, job)
-        preview = (_preview_report(root, project, snapshot, job, scene)
-                   if project_present else {
-                       "present": False, "approved": False, "authoritative": False,
-                       "still_rows": [], "required_keys": [], "missing_still_shots":
-                           [s.get("id") for s in job["shots"]], "missing_keys": [],
-                       "unverified_keys": [], "stale_keys": [], "incomplete_shots":
-                           [s.get("id") for s in job["shots"]], "complete": False,
-                       "issues": [{"code": "E_MAP_PREVIEW_MISSING", "job_id": jid,
-                                   "stage": "build",
-                                   "reason": f"{jid}: project.json 未生成，无法验证视觉分镜"}]})
-        job_issues.extend(prompt_issues + preview["issues"])
+        job_issues.extend(prompt_issues)
         output = _output_status(root, project, state, jid)
         if output.get("status") == "completed" and not output.get("output_ok"):
             job_issues.append({"code": "E_MAP_OUTPUT_CORRUPT", "job_id": jid,
@@ -920,7 +635,7 @@ def _build_dance_map(root, project, *, project_present=True):
         segment_start = segment_offsets.get(str(segment_id), 0.0)
         job_row = _job_row_common(
             jid, segment_id, segment_start + job_start, segment_start + float(job["end"]),
-            job["seconds"], scene, prompt_report, preview, output, digest, job_issues,
+            job["seconds"], scene, prompt_report, output, digest, job_issues,
             legacy_single_job=bool(job.get("legacy_single_job")),
             route="dance")
         job_rows.append(job_row)
@@ -949,15 +664,13 @@ def _build_dance_map(root, project, *, project_present=True):
                 gend = segment_start + float(end) if _num(end) else None
             window_units = [job_units_by_id[uid] for uid in (window.get("unit_ids") or [])
                             if uid in job_units_by_id]
-            preview_shot = _shot_visual_for_shot(preview, local, shot_id,
-                                                 preview.get("authoritative", False))
             shot_rows.append(_shot_row_common(
                 order, shot_id, segment_id, jid, local, local_count,
                 local_start, local_end, job_start, gstart, gend,
                 prompt_report.get("file"),
                 next((a for a in prompt_report.get("anchors", [])
                       if a.get("local_shot") == local), None),
-                preview_shot, shot_id in keyframe_shots, output,
+                output,
                 {"start_state": shot.get("start_state"),
                  "end_state": shot.get("end_state"),
                  "handoff_point": shot.get("handoff_point"),
@@ -980,6 +693,17 @@ def _build_dance_map(root, project, *, project_present=True):
                          continuity, reuse, issues)
 
 
+def _shot_anchors(prompt):
+    """Extract local [Shot N] anchors from the authored H3 prompt (mechanical only)."""
+    marks = list(re.finditer(r"\[Shot\s+(\d+)\]([^\n\[]*)", str(prompt or "")))
+    if not marks:
+        return {1: "segment entry"}
+    out = {}
+    for m in marks:
+        out[int(m.group(1))] = (m.group(2) or "").strip() or "see source"
+    return out
+
+
 def _drama_prompt_report(root, project, job, shot_count):
     jid = str(job.get("job_id"))
     scene = _scene_by_id(project).get(jid) if isinstance(project, dict) else None
@@ -988,8 +712,7 @@ def _drama_prompt_report(root, project, job, shot_count):
                 "missing_anchors": [], "extra_anchors": []}, []
     prompt = scene.get("prompt") or ""
     try:
-        _, blocks = sp.shot_blocks(prompt)
-        anchors = {int(k): v.get("start") for k, v in blocks.items()}
+        anchors = _shot_anchors(prompt)
     except (ValueError, TypeError, AttributeError):
         anchors = {}
     want = list(range(1, max(1, int(shot_count)) + 1))
@@ -1021,12 +744,7 @@ def _build_drama_map(root, project, *, project_present=True):
     state = _read_json(root / STATE_FILE) or {}
     if not isinstance(state, dict):
         state = {}
-    snapshot = _preview_snapshot(root, project) if project_present else {
-        "present": False, "approved": False, "manifest_issues": [], "approval_blockers": [],
-        "expected_by_job": {}, "rows_by_key": {}, "expected": [], "load_error": None}
     issues = []
-    if project_present:
-        issues.extend(snapshot["manifest_issues"])
     job_rows, shot_rows = [], []
     order = 0
     current_digests = {}
@@ -1085,15 +803,6 @@ def _build_drama_map(root, project, *, project_present=True):
             prompt_report, prompt_issues = _drama_prompt_report(
                 root, project, job, len(refs) or 1)
             job_issues.extend(prompt_issues)
-            preview = (_preview_report(root, project, snapshot,
-                                      {"id": jid, "shots": [{"id": r} for r in refs]},
-                                      scene_obj)
-                       if project_present else {
-                           "present": False, "approved": False, "authoritative": False,
-                           "still_rows": [], "required_keys": [], "missing_still_shots": refs,
-                           "missing_keys": [], "unverified_keys": [], "stale_keys": [],
-                           "incomplete_shots": refs, "complete": False, "issues": []})
-            job_issues.extend(preview["issues"])
             output = _output_status(root, project, state, jid)
             if output.get("status") == "completed" and not output.get("output_ok"):
                 job_issues.append({"code": "E_MAP_OUTPUT_CORRUPT", "job_id": jid,
@@ -1112,12 +821,11 @@ def _build_drama_map(root, project, *, project_present=True):
             current_digests[jid] = digest
             row = _job_row_common(
                 jid, sid, scene_offsets[sid] + jstart, scene_offsets[sid] + jend,
-                jend - jstart, scene_obj, prompt_report, preview, output, digest,
+                jend - jstart, scene_obj, prompt_report, output, digest,
                 job_issues, legacy_single_job=False, route="drama",
                 shot_refs=refs, h3_mode=job.get("h3_mode"),
                 continuity_mode=job.get("continuity_mode"),
-                seam_method=job.get("seam_method"),
-                handoff_in=job.get("handoff_in"), handoff_out=job.get("handoff_out"))
+                seam_method=job.get("seam_method"))
             job_rows.append(row)
             job_rows_by_id[jid] = row
             issues.extend(job_issues)
@@ -1143,12 +851,7 @@ def _build_drama_map(root, project, *, project_present=True):
             output = primary_job_row.get("output") or {
                 "status": "unbound", "file": None, "exists": False,
                 "sha256": None, "recorded_sha256": None, "output_ok": False}
-            # The Job already resolved its full preview once, including all local Shots.
-            preview_full = primary_job_row.get("visual_storyboard") or {}
             local_shot = shot_bindings[0]["local_shot"] if shot_bindings else 1
-            preview_shot = _shot_visual_for_shot(
-                preview_full, local_shot, shot_id,
-                preview_full.get("authoritative", False))
             strategy = []
             for binding in shot_bindings:
                 job = next((j for j in scene_jobs
@@ -1169,50 +872,17 @@ def _build_drama_map(root, project, *, project_present=True):
                 gstart, gend, None,
                 next((a for a in (primary_job_row.get("prompt") or {}).get("anchors", [])
                       if a.get("local_shot") == local_shot), None),
-                preview_shot, False, output,
-                {"start_state": scene.get("starting_state"),
-                 "end_state": scene.get("ending_state"),
-                 "handoff_point": shot.get("handoff_out"),
-                 "subject": shot.get("composition", {}).get("frame_subjects")
-                 if isinstance(shot.get("composition"), dict) else None,
-                 "dancer_space": None},
-                shot.get("cut_in_reason"), shot.get("cut_out_reason"), None,
+                output,
+                None,
+                None, None, None,
                 None, None, generation_strategy=strategy,
                 transition_kind=shot.get("transition_kind"),
                 extra={"job_bindings": shot_bindings,
-                       "composition": shot.get("composition"),
-                       "camera_design": shot.get("camera_design"),
-                       "edit_relation": shot.get("edit_relation"),
                        "generation_units": units_by_shot.get((sid, shot_id), []),
                        "generation_unit_ids": [u.get("unit_id")
                                                for u in units_by_shot.get((sid, shot_id), [])]}))
         cursor += scene_end
     continuity = _continuity(root, project, all_jobs, shot_rows, route="drama")
-    # Drama Job handoff chain is a structured state handoff fact.
-    handoff_boundaries = []
-    ordered_jobs = [j for j in job_rows if j.get("route") == "drama"]
-    for prev, nxt in zip(ordered_jobs, ordered_jobs[1:]):
-        if prev.get("segment_id") != nxt.get("segment_id"):
-            continue
-        out_handoff = prev.get("handoff_out") if isinstance(prev.get("handoff_out"), dict) else None
-        in_handoff = nxt.get("handoff_in") if isinstance(nxt.get("handoff_in"), dict) else None
-        out_id = (out_handoff or {}).get("state_id")
-        in_id = (in_handoff or {}).get("state_id")
-        declared_link = bool(out_handoff) and bool(in_handoff)
-        matches = (_canonical(out_handoff) == _canonical(in_handoff)
-                   if declared_link else None)
-        record = {"from_job": prev.get("job_id"), "to_job": nxt.get("job_id"),
-                  "from_state": out_id, "to_state": in_id,
-                  "declared_link": declared_link, "fields_match": matches}
-        handoff_boundaries.append(record)
-        if declared_link and (not matches or (out_id and in_id and out_id != in_id)):
-            issue = {"code": "E_CONTINUITY_JOB_HANDOFF", "from_job": prev.get("job_id"),
-                     "to_job": nxt.get("job_id"), "stage": "design",
-                     "reason": f"{prev.get('job_id')}→{nxt.get('job_id')} "
-                               "handoff_out 与下一 Job handoff_in 的结构化状态不一致"}
-            continuity["issues"].append(issue)
-            issues.append(issue)
-    continuity["job_handoffs"] = handoff_boundaries
     issues.extend(continuity.get("issues") or [])
     reuse = _check_reuse(root, project, all_jobs, route="drama",
                          current_digests=current_digests, drama_plan=plan)
@@ -1239,11 +909,6 @@ def _assemble_map(root, route, project_present, job_rows, shot_rows, continuity,
             if (r.get("generation_output") or {}).get("output_ok")),
         "shots_with_visual_evidence": 0,
         "shots_verified": 0,
-        "shots_with_current_storyboard_stills": sum(
-            1 for r in shot_rows if r["visual"]["stills"]
-            and all(s.get("state") == "CURRENT" for s in r["visual"]["stills"])),
-        "shots_with_approved_storyboard": sum(
-            1 for r in shot_rows if r["visual"].get("complete")),
         "continuity_boundaries": len(continuity.get("boundaries") or []),
         "reused_jobs": len(reuse.get("declared") or []),
         "issues": len(issues),
@@ -1317,11 +982,9 @@ def stage_probe(root, route=None, stage=None, *, write=False):
         "design": ("E_MAP_PROJECT", "E_MAP_STORYBOARD", "E_MAP_DRAMA_PLAN",
                    "E_CONTINUITY_", "E_MAP_SCENE_MISSING", "E_DESIGN_"),
         "prompts": ("E_MAP_PROMPT_", "E_MAP_DESIGN_DIGEST"),
-        "build": ("E_MAP_PREVIEW", "E_MAP_VISUAL_", "E_MAP_ART_DIRECTION",
-                  "E_REUSE_", "E_MAP_DESIGN_DIGEST"),
+        "build": ("E_MAP_ART_DIRECTION", "E_REUSE_", "E_MAP_DESIGN_DIGEST"),
         "generate": ("E_MAP_OUTPUT_", "E_MAP_DESIGN_DIGEST", "E_MAP_SCENE_MISSING"),
-        "preflight": ("E_MAP_PREVIEW", "E_MAP_VISUAL_", "E_MAP_OUTPUT_",
-                      "E_REUSE_", "E_MAP_DESIGN_DIGEST"),
+        "preflight": ("E_MAP_OUTPUT_", "E_REUSE_", "E_MAP_DESIGN_DIGEST"),
         "review": ("",),
         "final": ("",),
     }.get(stage, ("",))

@@ -1,6 +1,6 @@
 # CAMERA · EDIT · SOUND · 摄影、剪辑与声音联合设计
 
-> 本文件把“电影感”拆成可执行的观看关系：机位为什么在这里、切点为什么在这一刻、声音为什么先于画面。它不是新的分镜格式，最终仍写进现有 `shots[].camera_design`、`edit_relation`、`audio_direction` 与 H3 对应字段。
+> 本文件把“电影感”拆成可执行的观看关系：机位为什么在这里、切点为什么在这一刻、声音为什么先于画面。它不是新的分镜格式，最终仍写进现有 `shots[].camera_design`、`audio_direction`、自然语言镜头提示词与 H3 对应字段。
 >
 > 来源术语与概念指向来自 OmniAiLab AI Director v2.4.0；本文为 H3 操作化改写，不复制原文。
 
@@ -58,7 +58,7 @@
 | 心理性跳切 | 有意打破连续，表现断裂、恍惚、时间跳跃 |
 | 平行/蒙太奇 | 两个空间或时间并置，产生第三意义 |
 
-**主观时长**：剪辑点看观众的心理时间，不看秒表。等待、凝视、反应会让时间变长；快速剪辑会让时间变短。导演设计层不设固定秒数上限（1 秒/30 秒/60 秒均可），执行层自动选单窗、窗口化或跨 Job 拼接；H3 单窗物理上限仍是事实（CF 15 秒；Tela single_pass 27.125 秒；Tela 更长自动 `windowed_long_video`，单 Job 工程防呆上限 600 秒），主观时长不能成为无视执行事实的借口。
+**主观时长**：剪辑点看观众的心理时间，不看秒表。等待、凝视、反应会让时间变长；快速剪辑会让时间变短。导演设计层不设固定秒数上限（1 秒/30 秒/60 秒均可），执行层普通短片段用单次生成、长镜头统一走窗口化或跨 Job 连续拼接；H3 单窗物理上限仍是事实（CF 15 秒；Tela 普通短片段 124 帧以内才用 `single_pass`，长镜头统一 `windowed_long_video`，单 Job 工程防呆上限 600 秒；651 帧只是引擎单次采样边界），单窗上限不构成整条长镜头直出路线，主观时长不能成为无视执行事实的借口。
 
 ## 4. 声音：先设计听点，再设计配乐
 
@@ -81,7 +81,7 @@
 |---|---|---|---|
 | 机位/运动 | `shots[].camera_design` | `shots[].camera` | `detailed_description` 的摄影机句 |
 | 构图/前景 | `composition` / `foreground` | `composition` / `foreground` | 同一段的空间句 |
-| 切点 | `edit_relation` / `cut_in_reason` / `cut_out_reason` | `cut_reason_in/out` | 段内时间轴与切点句 |
+| 切点 | 自然语言导演母稿 / 镜头提示词（不写 `edit_relation`、`cut_in_reason`、`cut_out_reason` JSON） | `cut_reason_in/out` | 段内时间轴与切点句 |
 | 环境声 | `audio_direction` / `sound_events` | 声音设计 | `overall_soundscape` |
 | 观众配乐 | `audio_direction.audience_score` | 音乐分析/导演构思 | `non_diegetic_music` |
 | 画内音乐 | `sound_events` | 声音设计 | `detailed_description` 的声源句 |

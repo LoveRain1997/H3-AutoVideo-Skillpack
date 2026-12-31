@@ -451,9 +451,6 @@ def _drama_skeleton(schema, root, facts):
             doc[name] = rel
     scene = doc["scenes"][0]
     scene["scene_id"] = "SC01"
-    state_schema = schema["definitions"]["blocking"]["properties"]["state_timeline"]
-    states = scene["blocking"]["state_timeline"] = shape(state_schema, "$.scenes[].blocking.state_timeline")
-    states[0].update(at=0, state_id="SC01-ST01")
     scene["shots"][0].update(shot_id="SC01-SH01", scene_start=0)
     scene["jobs"][0].update(job_id="JOB-01", scene_time_range=[0, None], shot_refs=["SC01-SH01"])
     for name in ("cameraDesign", "cameraEvent", "actorEvent", "dialogueEvent", "soundEvent"):
@@ -713,15 +710,17 @@ def validate_prompt_draft(route: str, target: Path, *, mode: str | None = None,
                 "notes": [], "full_gate": False}
     loc = target.name
     issues, notes = [], []
-    is_ref = (m_canon == "Ref2VA") if m_canon else ("subject_definitions:" in body)
+    has_ref_fields = "subject_definitions:" in body or "retention_analysis:" in body
+    is_ref = (m_canon == "Ref2VA") if m_canon else has_ref_fields
     is_integrated = (bool(m_canon) and m_canon != "Ref2VA") if m_canon else ("integrated_multimodal_description:" in body)
+    mode_source = "explicit" if m_canon else ("inferred" if (is_ref or is_integrated) else "unspecified")
     if is_ref:
         aud = drama.Audit()
         drama.audit_ref_sections(body, aud, loc)
         issues.extend({"code": e["code"], "path": loc, "reason": e["msg"], "severity": "ERROR"} for e in aud.errors)
         notes.extend({"code": n["code"], "path": loc, "reason": n["msg"], "severity": "NOTE"} for n in aud.notes)
     elif is_integrated:
-        if "subject_definitions:" in body or "retention_analysis:" in body:
+        if has_ref_fields:
             issues.append({"code": "E_MODE_FIELD_MIX", "path": loc,
                            "reason": f"{m_canon or 'integrated 模式'} 不得混写 subject_definitions / retention_analysis 字段",
                            "severity": "ERROR"})
@@ -737,11 +736,17 @@ def validate_prompt_draft(route: str, target: Path, *, mode: str | None = None,
         drama.audit_shot_syntax(body, {}, float(duration or 0), aud_s, loc)
         issues.extend({"code": e["code"], "path": loc, "reason": e["msg"], "severity": "ERROR"} for e in aud_s.errors)
         notes.extend({"code": n["code"], "path": loc, "reason": n["msg"], "severity": "NOTE"} for n in aud_s.notes)
-    return {"scope": "draft_file", "file": str(target),
-            "state": "PASS" if not issues else "BLOCKED",
-            "mode": m_canon or ("Ref2VA" if is_ref else ("integrated" if is_integrated else "")),
-            "duration": duration, "issues": issues, "notes": notes, "full_gate": False,
-            "note": "草稿纯正文格式审计（复用官方字段族/六段/[Shot]时间码规则），不查工程资产绑定、不签发正式提示词 PASS、不写任何文件。"}
+    inferred = mode_source == "inferred"
+    out = {"scope": "draft_file", "file": str(target),
+           "state": "PASS" if not issues else "BLOCKED",
+           "mode": m_canon or ("Ref2VA" if is_ref else ("integrated" if is_integrated else "")),
+           "mode_source": mode_source,
+           "duration": duration, "issues": issues, "notes": notes, "full_gate": False,
+           "note": "草稿纯正文格式审计（复用官方字段族/六段/[Shot]时间码规则），不查工程资产绑定、不签发正式提示词 PASS、不写任何文件。"}
+    if inferred:
+        out["formal_mode_note"] = ("本次 mode 由草稿字段推断，只用于结构审计；正式 Job 仍须在导演计划/构建配置中显式声明 h3_mode，"
+                                   "不能用草稿推断结果代替。")
+    return out
 
 
 def validate_prompt_file(root: Path, route: str, target: Path, *, index: int | None = None) -> dict:

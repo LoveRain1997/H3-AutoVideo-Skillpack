@@ -181,7 +181,7 @@ class DramaGenerationUnitMapTests(unittest.TestCase):
                          [0.0, 5.0, 10.0, 15.0])
 
     def test_example_split_shot_compiles_and_validates(self):
-        plan = json.loads((REPO / "examples/drama/drama-plan.example.json")
+        plan = json.loads((REPO / "tests/fixtures/drama-plan.legacy.json")
                           .read_text(encoding="utf-8"))
         self.assertEqual(drama_timeline.timeline_errors(plan), [])
         doc = drama_timeline.compile_generation_units(plan)
@@ -222,7 +222,7 @@ class SchemaTests(unittest.TestCase):
 
         drama_schema = json.loads((REPO / "schemas/drama-plan-v2.schema.json")
                                   .read_text(encoding="utf-8"))
-        plan = json.loads((REPO / "examples/drama/drama-plan.example.json")
+        plan = json.loads((REPO / "tests/fixtures/drama-plan.legacy.json")
                           .read_text(encoding="utf-8"))
         shot = plan["scenes"][0]["shots"][0]
         shot["generation_units"] = [

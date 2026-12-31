@@ -10,6 +10,9 @@ __pycache__/
 run.log
 .run_state.json
 .run_state.corrupt.json
+# 本地执行指标（tools/run_metrics.py 在 cwd 写入的运行时产物）
+/task/metrics.jsonl
+/task/metrics.jsonl.1
 # Tela 引擎在任务目录里的 ASCII 工作区（输入副本、续接末帧、提示词、中间产物）
 .tela-work/
 .pip_*.log

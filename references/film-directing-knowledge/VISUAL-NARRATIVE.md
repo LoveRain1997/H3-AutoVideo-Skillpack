@@ -74,7 +74,7 @@
 |---|---|---|---|
 | 视觉命题 / 母题定义 | `directorial_thesis.visual_principle` + 可选 `directorial_thesis.visual_motif` | `task/art-direction.json` → `visual_motif`、`motifs[]`（`name` / `returns_at` / `variation`） | 同左（导演构思是静帧依据） |
 | 母题在本镜的落点 | `shots[].composition.visual_hierarchy` / `still_design.motif`（可选） | `shots[].composition` / `still_design.motif`（可选） | `shots[].still_design.motif`（可选） |
-| 跨镜头尺度 | `shots[].composition.shot_size` / `frame_subjects`、`edit_relation`、`scene.art_direction` | `shots[].size` / `composition`、`cinematic_grammar` | `still_design.narrative`（可选） |
+| 跨镜头尺度 | `shots[].composition.shot_size` / `frame_subjects`、自然语言镜头提示词与剪辑设计 | `shots[].size` / `composition`、`cinematic_grammar` | `still_design.narrative`（可选） |
 | 色彩叙事 | `scenes[].art_direction.color` / `director_intent.style_brief` | `art-direction.json` 的 `cinematic_grammar` / 场景 `art_direction` | 静帧服从 `art_direction` |
 | 能量/特效尺度 | `vfx_events[]` + `director_intent.execution_intent` | 声音/特效设计字段 | 动作静帧 `VFX & impact` 层 |
 

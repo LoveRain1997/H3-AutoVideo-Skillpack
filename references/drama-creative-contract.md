@@ -10,7 +10,7 @@
 
 导演维护一份 task/drama/drama-plan.json。v2 Scene 七轨可重叠，Job 按 [start,end) 切片。延续台词不重复开口。只按当前 Schema 设计、写作和复核时钟、声音、角色、引用及同步标记；不走旧计划迁移。
 
-- G7 在 dialogue_events 写 sync_mode。overlap 有正时长交集，line_leads 先开口，action_leads 在动作开始后且结束前开口，after_action 在动作结束后或结束时开口并写 sync_reason。以上用 action_ref 指向动作、反应或表演。speech_only 可单独发声。原句和说话人取 dialogue_lines。
+- G7 在 dialogue_events 写 sync_mode。overlap 有正时长交集，line_leads 先开口，action_leads 在动作开始后且结束前开口，after_action 在动作结束后或结束时开口；原因写在自然语言母稿/提示词，不再写入 JSON `sync_reason`。以上用 action_ref 指向动作、反应或表演。speech_only 可单独发声。原句和说话人取 dialogue_lines。
 - G8 每个 Job 需有摄影和构图信息。locked 可全程静止。moving 写 start_position、path、trigger_ref、end_position、final_composition。预动写 anticipatory 和 anticipation_reason。可用多段路径。审核主体位置、终点构图与信息揭示是否相符。
 - Beat 数量、镜头数量、镜长、静默时间、停顿占比、运镜复杂度只供理解创作意图。允许静默、快剪、一镜到底和多人同时表演。
 

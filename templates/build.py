@@ -58,9 +58,9 @@ SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", 
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file", "pins"))      # 只由装配逻辑决定
 # 只给构建期读、不写进 project.json 的段级键（写进去 Runner 也不读）：
 # shot_execution 按 Job 决定，构建时读 scenes.overrides.<段 id>，作为真实执行策略和导演上下文，不改写正文。
-# action_previsualization 则相反：由导演母稿的 Shot 推导出来，写进 project.json 供分镜预演/门禁读，
+# action_previsualization 则相反：由导演母稿的 Shot 推导出来，写进 project.json 作为正式编译/生成输入，
 # 但不允许在 build-config 里手写（母稿是唯一权威）。
-# visual_dependencies 同理：导演母稿的 visual_continuity 编译成 Job 节点身份后写入，供分镜预演读。
+# visual_dependencies 同理：导演母稿的 visual_continuity 编译成 Job 节点身份后写入，供正式编译与参考绑定读。
 # continuity_contract 只由统一生成意图编译器读取（高层次的“同镜连续/切镜意图”），
 # 不写进 project.json，避免变成 Runner 未消费的伪配置。
 SCENE_BUILD_ONLY = frozenset(("shot_execution", "action_previsualization", "visual_dependencies", "continuity_contract"))
@@ -595,9 +595,9 @@ def _job_generation_strategy(jb: dict, shots: dict, job_id) -> dict | None:
     if len(refs) == 1:
         gs = shots[refs[0]].get("generation_strategy")
         if isinstance(gs, dict) and str(gs.get("mode") or "").strip().lower() == mode:
-            out = dict(gs)
+            out = {key: value for key, value in gs.items() if key != "rationale"}
             out["mode"] = mode      # 统一小写，后续模板选择只认小写
-            return out          # 单镜头 Job：完整保留关键帧与四问
+            return out          # 单镜头 Job：保留执行策略，不带艺术 rationale
     # 多镜头共用一 Job：只有模式有意义，首尾帧是镜头级的，不能合并
     return {"mode": mode}
 
@@ -620,7 +620,7 @@ def _job_action_previsualization(jb: dict, shots: dict, job_id, j_start: float,
     status=not_required 不得带 moments/delivery（reason 可省略），
     status=unresolved 阻断正式编译）。
     不按关键词判断动作复杂度，也不固定张数——动作节点数量由导演决定；
-    节点超过九格时由 storyboard_preview 的 pack 按 Scene 时钟顺序拆成多张动作宫格。
+    节点超过九格时由导演按 Scene 时钟顺序把动作分解宫格拆成多张正式 action_storyboard 资产。
     depends_on 项二选一：{moment_id, inherit} 是同 Shot 的动作依赖，原样归一化；
     {source, inherit} 是跨 Shot / 跨 Job 的上游静帧，用全计划镜头索引换算成 Job 节点身份后
     存进该节点的 visual_depends_on（不动 depends_on 的既有存储形态，旧工程零迁移）。
@@ -1181,7 +1181,7 @@ def assemble_scenes(cfg: dict, root: Path, *, source_items=None) -> list[dict]:
     if len(set(ids)) != len(ids):
         errs.append(f"段 id 重复：{sorted({i for i in ids if ids.count(i) > 1})}")
     if not errs and any(s.get("visual_dependencies") for s in scenes):
-        # 跨镜头静帧依赖的全图校验（未知节点、成环、维度越界）：与分镜预演用同一个共享模块
+        # 跨镜头静帧依赖的全图校验（未知节点、成环、维度越界）：与正式分镜/关键帧依赖共用同一个共享模块
         try:
             continuity = load_skill_module(cfg, "storyboard_continuity")
         except BuildError as e:
@@ -1341,14 +1341,17 @@ def _scene_continuity_contract(cfg: dict, sid: str) -> dict:
 def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
     """按所选引擎给每个 Job 定 render_strategy / window_plan。
 
-    - 导演设计层不按秒数设上限；AI 只写内容/镜头/时间轴，执行边界由这里自动派生。
-    - CF：≤单窗自动 single_pass；>单窗需要同一不中断镜头时走真实接通的 addguide_chain，
-      或由导演按镜头拆成多个 Job；单 Job 超过 CF 单窗 15 s 时此函数仍报错，不伪造自动续接。
-    - Tela：≤651 帧 single_pass；更长自动 windowed_long_video（同一 Job 内窗口化，
-      构建期自动计算 window_plan 并按实际窗口编译逐窗提示词），1 秒级短片按 17j+5
-      网格实际生成；默认按实际媒体时长交付，只有显式裁切才裁到目标帧。
-    - continuity_contract.generation_preference 只作为高层意图读取：Python 据此确定
-      high-level strategy / 相邻同 Shot 绑定，并自动计算底层窗口/桥接参数。
+    - 镜头时长与生成策略由导演决定；Python 只做技术可行性校验、帧数计算与窗口编译，不按时长替导演改写。
+    - CF：普通单次生成 ≤15 s；超过单窗需要同一不中断镜头时走真实接通的 addguide_chain，
+      或由导演按镜头拆成多个 Job；不伪造自动续接。
+    - Tela：普通单窗 single_pass 生产上限 15 s（按目标秒数判断，合法帧数上取到 17j+5 网格，
+      24 fps 的 15 s = 362 帧；124 帧/约 5 秒是短窗口质量参考，不是镜头时长模板）。
+      超过 15 s 必须由导演显式选择 windowed_long_video 或拆分镜头；651 帧/27.125 s 只是引擎技术边界。
+      支持 1.5 s 快切到 15 s 单窗、12 s 主动多窗以及不等长镜头；禁止按时长自动决定艺术结构。
+    - 实际传入 Video 参考（video_ref / video_refs / source_video）的单次生成上限 10 s；
+      仅图片、首尾帧或仅做离线分析的源视频不受此专项限制。
+    - continuity_contract.generation_preference 只作为高层意图读取：导演已声明的策略优先，
+      不覆盖显式策略；自动只补底层帧数/重叠/桥接技术参数。
     """
     engine = str(project.get("engine") or "").strip().lower()
     repo = find_skillpack_root(cfg)
@@ -1357,6 +1360,7 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
     transport = str((cfg.get("execution_policy") or {}).get("tela_transport") or "cli").lower()
     errs: list[str] = []
     scenes = project.get("scenes") or []
+    extend_sources = {str(s.get("extend_from")) for s in scenes if s.get("extend_from")}
     for idx, sc in enumerate(scenes):
         sid = sc.get("id", "?")
         contract = _scene_continuity_contract(cfg, sid)
@@ -1385,6 +1389,12 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
             sc.setdefault("video_ref", f"segments/{prev.get('id')}.mp4")
         strategy = str(sc.get("render_strategy") or "").strip().lower()
         sec = float(sc.get("seconds") or 0)
+        extend_scene = bool(sc.get("extend_from")) or str(sid) in extend_sources
+        has_video_ref = bool(sc.get("video_ref") or sc.get("video_refs") or sc.get("guide_video")
+                             or (project.get("source_video") and not sc.get("video_ref")))
+        if has_video_ref and sec > 10.0 + 0.000001 and "extend_from" not in sc:
+            errs.append(f"段 {sid}: 实际传入 Video 参考的单次生成上限 10 s；当前 {sec:g}s。"
+                        "请将 Video 参考片段剪到 ≤10 s，或改用图片参考/首尾帧/仅分析源视频")
         if "extend_from" in sc:
             if engine != "tela" or project.get("source_video") or sc.get("window_plan"):
                 errs.append(f"段 {sid}: Extend 仅允许独立 Tela CLI 单窗，不接其他视频或窗口请求")
@@ -1392,6 +1402,9 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
             try:
                 bridge = tw.extend_plan(project["scenes"], sc, fps, transport)
                 notes.append(f"段 {sid}: Tela Extend {bridge}")
+                if not strategy:
+                    strategy = "single_pass"
+                    sc["render_strategy"] = strategy
             except ValueError as exc:
                 errs.append(f"段 {sid}: {exc}")
                 continue
@@ -1423,6 +1436,12 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
             notes.append(f"段 {sid}: multi_shot 只是多镜分别渲染再拼接，不是一镜到底窗口化")
             continue
         wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
+        if not strategy and not extend_scene and sec > tw.ordinary_single_pass_seconds(fps) + 0.000001:
+            errs.append(f"段 {sid}: {sec:g}s 超过 Tela 常规单窗上限 {tw.ordinary_single_pass_seconds(fps):g}s；"
+                        "请由导演显式选择 windowed_long_video 或拆分镜头，不能由时长自动决定策略")
+            continue
+        if extend_scene and not strategy:
+            strategy = "single_pass"
         strategy = tw.strategy_for(tw.frames_from_seconds(sec, fps), strategy, wp)
         if strategy == "single_pass" and wp:
             errs.append(f"段 {sid}: single_pass 不应带 window_plan；要分窗请显式 windowed_long_video")
@@ -1432,14 +1451,15 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
                 frames=wp.get("frames"), overlap=wp.get("overlap"),
                 blend=wp.get("blend"), rope=wp.get("rope"),
                 guided=bool(sc.get("video_ref") or sc.get("video_refs")
-                            or (cfg.get("source_video") and not sc.get("video_ref"))))
+                            or (cfg.get("source_video") and not sc.get("video_ref"))),
+                extend=extend_scene)
         except ValueError as exc:
             errs.append(f"段 {sid}: 窗口规划失败——{exc}")
             continue
-        if strategy == "single_pass" and planned["total_frames"] > tw.SINGLE_PASS_MAX_FRAMES:
-            errs.append(f"段 {sid}: {sec:g}s / {planned['total_frames']} 帧超过 Tela "
-                        f"single-pass 上限 {tw.SINGLE_PASS_MAX_FRAMES} 帧；"
-                        "请把 render_strategy 改成 windowed_long_video 并编译逐窗 prompt blocks")
+        if strategy == "single_pass" and planned["total_frames"] > tw.ordinary_single_pass_frames(fps) and not extend_scene:
+            errs.append(f"段 {sid}: {sec:g}s / {planned['total_frames']} 帧超过 Tela 常规单窗上限 "
+                        f"{tw.ordinary_single_pass_frames(fps)} 帧（{tw.ordinary_single_pass_seconds(fps):g}s）；"
+                        "请由导演显式选择 windowed_long_video 连续窗口生成或拆分镜头")
         sc["render_strategy"] = planned["render_strategy"]
         sc["window_plan"] = planned
         if planned["render_strategy"] == "windowed_long_video":
@@ -1448,6 +1468,9 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
                 try:
                     compiled = tw.compile_window_prompts(raw_prompt, planned, fps=fps)
                     sc["prompt"] = compiled["prompt"]
+                    sc["source_prompt"] = raw_prompt
+                    if cfg.get("mode") == "drama":
+                        project.setdefault("_dialogue_source_prompts", {})[sid] = raw_prompt
                     project.setdefault("prompt_compilation", {})[sid] = {
                         k: v for k, v in compiled.items() if k != "prompt"
                     }
@@ -3338,11 +3361,18 @@ def apply_reference_resolution(cfg: dict, project: dict, root: Path, engine_name
                     and bool((m.get("delivery") or ap.get("delivery") or {}).get("required_model_input"))]
             if need and not any(is_action_ref(e) for e in entries):
                 notes.append(f"段 {sid}: 复杂动作分镜参考尚未绑定（{len(need)} 个动作节点要求 "
-                             "action_storyboard 进入模型输入）；先完成分镜预演，把动作宫格登记为 "
+                             "action_storyboard 进入模型输入）；把动作分解宫格作为正式资产登记为 "
                              "action_storyboard 参考后做最终 build（check/run 前会阻断缺失）")
 
     if drama_plan is not None:
-        fail_list("短剧对白与实际 Job 不一致", binding.build_dialogue_errors(drama_plan, scenes, entries_by_seg))
+        # 窗口化提示词编译后，同一句台词会按窗口重叠区重复出现在多个 || 块里；
+        # 对白计数必须针对作者原始单段提示词，不能把合法重叠当成台词重复。
+        source_prompts = project.pop("_dialogue_source_prompts", {}) or {}
+        validation_scenes = [
+            {**sc, "prompt": source_prompts.get(str(sc.get("id")), sc.get("prompt") or "")}
+            for sc in scenes
+        ]
+        fail_list("短剧对白与实际 Job 不一致", binding.build_dialogue_errors(drama_plan, validation_scenes, entries_by_seg))
 
     for sc in scenes:
         sid = str(sc.get("id"))

@@ -902,8 +902,7 @@ def plan_segments(spec, engine):
                 rows.append({"id": jid, "source": source["source_id"], "start": start, "end": end,
                              "prompt_file": f"prompts/{jid.lower()}.md",
                              "source_shots": [s["shot_id"] for s in _overlaps(shots, start, end)],
-                             "needs_continuation": end < shot["end"] - TOL,
-                             "needs_windows": end - start > limits.single_pass_seconds})
+                             "needs_continuation": end < shot["end"] - TOL})
     return {"ok": not errors, "engine": engine, "issues": errors, "candidates": [] if errors else rows}
 
 

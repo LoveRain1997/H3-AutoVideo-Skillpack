@@ -29,7 +29,7 @@
 |---|---|---|---|
 | **Shot Timeline** | 文字镜头设计母稿：每个镜头的时间、景别、机位、动作/状态与承接关系，是提示词与生成单元编译的权威来源 | `task/storyboard.json`（schema `dance-quality-system/schemas/storyboard.schema.json`，schema 标识 `"storyboard/v1"`） | 不是图片，也不是多格线稿 |
 | **Cinematic Storyboard Lineart** | 多格导演分镜线稿：只用于多人复杂调度、遮挡、视角与空间关系难以用文字表达的镜头的视觉辅助，按需启用 | `storyboard-lineart` Skill、`lineart_keyframes` / `storyboard_lineart` 资产与参考权责 | 不冒充真实首帧，不替代 Shot Timeline，不是每片必产 |
-| **Storyboard Preview** | 视觉预演：把已有镜头设计转成预览图/预览板以检查构图或状态，按需可选流程 | `tools/storyboard_preview.py`、`tools/storyboard_canvas.py`、`core/quality/still-preview-director.md` | 不要求每片生成；预览图不自动成为首帧权威 |
+| **正式视觉资产（Visual Asset）** | 导演为具体视觉控制目的声明的正式图片资产：身份/场景参考、首尾帧、中间关键帧、Opening Hero、多格专业导演分镜、动作分解宫格 | `tools/asset_requirements.py`、`tools/asset_canvas.py`、`tools/gen_image.py`、`task/reference-map.json` | 经 `assets needs/produce/fulfill` 生产、登记与绑定；不经过预览画布、拼版或用户确认阶段 |
 | **Storyboard Review** | 分镜艺术评议：导演/评审对镜头叙事、节奏、构图与可拍性的判断意见 | 会话评审结论或既有审核回执 | 不是新的 JSON 账本，不用评分门槛阻断生成 |
 
 ## 使用规则

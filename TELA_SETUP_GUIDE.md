@@ -42,15 +42,15 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 
 | 物理显存 | 建议预算 | 方案 | 首轮试片 |
 |---|---|---|---|
-| 8 GB | `6gb` | W6A8 兼容档（官方无 8GB Ref2VA 权重；`dit=int8` 激活） | 0.3–0.5MP；single_pass ≤651 帧，实际受 OOM 限制 |
-| 12 GB | `8gb` | 官方 INT8 `minimax_h3_ref2va_pruned_int8_convrot`；显存告急时显式 `--profile int4`（不自动回落） | 0.4–0.6MP；single_pass ≤651 帧，实际受 OOM 限制 |
-| 16 GB | `16gb` | 50 系默认官方 Tela 原生 NVFP4 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA）；40 系 / 未装 NVFP4 时用官方 INT8 | 1.0MP；single_pass ≤651 帧，实测 328 帧通过 |
+| 8 GB | `6gb` | W6A8 兼容档（官方无 8GB Ref2VA 权重；`dit=int8` 激活） | 0.3–0.5MP；普通短片段 124 帧以内才用 `single_pass`（651 帧为引擎边界），实际受 OOM 限制 |
+| 12 GB | `8gb` | 官方 INT8 `minimax_h3_ref2va_pruned_int8_convrot`；显存告急时显式 `--profile int4`（不自动回落） | 0.4–0.6MP；普通短片段 124 帧以内才用 `single_pass`（651 帧为引擎边界），实际受 OOM 限制 |
+| 16 GB | `16gb` | 50 系默认官方 Tela 原生 NVFP4 `minimax-h3-ref2va-nvfp4`（仅 Ref2VA）；40 系 / 未装 NVFP4 时用官方 INT8 | 1.0MP；普通短片段 124 帧以内才用 `single_pass`（651 帧为引擎边界），实测 328 帧通过 |
 | 24 GB | `16gb` | 官方 INT8；要用 NVFP4 需显式 `--profile nvfp4` 且确认模式 | 0.6–1.0MP；更长优先窗口化 |
 | 32 GB+ | `auto` | 官方 INT8；要用 NVFP4 需显式指定 | 0.8–1.3MP；长视频优先窗口化 |
 
 **Tela 长视频采用窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不再把 15 秒 / 384 帧当全局上限**：
 
-- CF 当前打包工作流的单 Job 仍是 15 秒；Tela single_pass 可到 **651 帧（约 27.1 s）**，这是上游 Spark 的能力点，不是每张卡 / 每种分辨率 / 每套权重都能跑到。更长或显式要求时走 `windowed_long_video`。
+- CF 当前打包工作流的单 Job 仍是 15 秒；Tela 普通短片段 124 帧以内才使用 `single_pass`，超过即走 `windowed_long_video` 连续窗口生成。651 帧仅是上游单次采样边界，不是单窗长视频路线，也不是每张卡 / 每种分辨率 / 每套权重都能跑到。
 - 窗口帧数必须符合 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141）；`window_plan.expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算，AI 不手填。窗口提示词用 ` || ` 一窗一块，块数必须等于窗口数。
 - 参数分两条通道：`server` 只把真实帧数写进 `execution-policy.json` 的 `tela_serve_args`（`tela serve` 的启动参数）；`cli` 由 Runner 把每个 Job 的 `--window-frames / --window-overlap / --window-blend / --window-rope` 追加到 `tela render`。HTTP 请求级 `window_*` 会被 serve 忽略，所以 **windowed 第一阶段只走 cli**。
 - `pin` / `pin:carry` 支持全部 sampler；`warmup:4:5` / `average` 只支持 0-history sampler。`rope=global` 保留跨窗口全局时间坐标，同一连续动作默认用它；`local` 只用于每窗独立重置的明确设计。
@@ -354,7 +354,7 @@ ComfyUI 用 `base_url`（通常 8188），Tela 用 `tela_base_url`（缺省 `htt
 
 **端口上已经有一个可用的 `tela serve`**（`/health` 有响应，例如你自己开的、或上一轮窗口还在）：启动器直接复用，不再拉第二个进程——权重常驻显存，16GB 卡上双实例会 OOM。复用的是那个进程已装载的 checkpoint / 量化，与本次不同就先关掉它。服务日志按端口区分：`tela-server.log` 对应 8791，其余端口写 `tela-server-<port>.log`，避免换端口后被旧实例的文件锁挡住。
 
-Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、音频输入支持、FPS 固定 24、single_pass 651 帧（约 27.1s）、`windowed_long_video=true`、字幕支持（由 Runner 在合并后烧录，不是 TelaVideo 节点原生能力）、清晰度 `range.min=0.1` 且 `recommended_max=1.0MP`。1.0MP 是 16GB 档建议值，不是引擎硬上限；1.2MP 允许执行，只提示显存风险。这样能力清单不会一整列「无法从工作流确认」，`--megapixels` 也有明确范围可校验。
+Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、音频输入支持、FPS 固定 24、引擎单次采样边界 651 帧（Skillpack 普通短片段仅 124 帧以内走 `single_pass`，超过统一走 `windowed_long_video`）、`windowed_long_video=true`、字幕支持（由 Runner 在合并后烧录，不是 TelaVideo 节点原生能力）、清晰度 `range.min=0.1` 且 `recommended_max=1.0MP`。1.0MP 是 16GB 档建议值，不是引擎硬上限；1.2MP 允许执行，只提示显存风险。这样能力清单不会一整列「无法从工作流确认」，`--megapixels` 也有明确范围可校验。
 
 ### 启动失败要看日志里的那一行
 

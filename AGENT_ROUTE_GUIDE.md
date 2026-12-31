@@ -14,8 +14,8 @@
 | 互动叙事 | galgame-director。按 [Galgame](GALGAME_MODE.md) 输出 `task/galgame/assets.json` 与 Ren'Py 原生工程 `game/*.rpy`（默认交付标准即 Ren'Py），运行交 galgame-runtime。 |
 | 独立音乐、作词、作曲、配乐或视频前置音乐 | music-director。独立音乐用 `reading plan --skill music-director`，无需建视频工程。配套音乐沿用作品节奏与用途，确认音乐版本后再绑定。 |
 | 短剧对白、音效、环境声 | 按[声音导演](skills/drama-director/references/audio-direction.md)和[操作入口](USAGE.md#短剧声音)沿用同一场景时钟，核对角色音色、音源、对白与母带。 |
-| 单独图片或预演 | 独立角色、场景、道具或状态设计查 asset-art-director，已有明确单图意图直接走 [执行入口](IMAGE_GEN.md)。仅授权分析时只交分析。 |
-| 按需多格专业导演分镜 | 默认不生图；线稿是稀缺的复杂调度工具，只在文字/现有参考难以表达复杂多人/双人站位变化、交错换位、复杂遮挡/打斗/群体调度、长镜头/追逐运镜、镜头切换或极端机位透视，且确能改善 H3 遵循度时，由导演在 `lineart_keyframes` 显式选多格序列（`id`/锚点 `shot_id`/`purpose`/`why_text_insufficient`/`subject`/`scene`/同一 Job 至少 2 个有序 `panels[]`，逐格含 Shot、时间起止、景别、机位、运镜、人物、调度、动作与承接），按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 生成 Cinematic Storyboard 多格专业分镜（中性人体代理 + 红/蓝/绿/虚线运镜调度标注，不画服装/发型/鞋履/时装稿或单张姿势图），默认 960×540。不设每镜/每段数量或覆盖率；普通单人动作/运镜/对白不生成。只有显式写入 `reference-map.json` 的 `camera_composition` 才作软参考并固定写 `cinematic multi-panel storyboard and camera-blocking reference only`，普通 Shot 不自动绑定；分镜不是首帧，与 Opening Hero、动作预演互不替代。 |
+| 单独图片或正式视觉资产 | 独立角色、场景、道具、关键帧、多格分镜或动作分解宫格查询对应设计 Skill 与 [图片生产](IMAGE_GEN.md)，统一走 `assets needs → produce → fulfill`。仅授权分析时只交分析。 |
+| 按需多格专业导演分镜 | 默认不生图；线稿是稀缺的复杂调度工具，只在文字/现有参考难以表达复杂多人/双人站位变化、交错换位、复杂遮挡/打斗/群体调度、长镜头/追逐运镜、镜头切换或极端机位透视，且确能改善 H3 遵循度时，由导演在 `lineart_keyframes` 显式选多格序列（`id`/锚点 `shot_id`/`purpose`/`why_text_insufficient`/`subject`/`scene`/同一 Job 至少 2 个有序 `panels[]`，逐格含 Shot、时间起止、景别、机位、运镜、人物、调度、动作与承接），按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 由通用图片能力生成 Cinematic Storyboard 多格专业导演分镜并登记 `storyboard_lineart`。多格分镜就是最终视觉规划资产，不二次拼版或生成展示产物；不设每镜/每段数量或覆盖率，普通单人动作/运镜/对白不生成。只有显式写入 `reference-map.json` 的 `camera_composition` 才作软参考，固定声明 `cinematic multi-panel storyboard and camera-blocking reference only`；分镜不是首帧，与 Opening Hero、动作分解宫格互不替代。 |
 | 多业务关联 | creative-orchestrator 组织上下游交付，各作品仍由所属导演决定。 |
 
 小说事实、资产提取、用户指定图库选角按需查 novel-to-assets。已有素材按 [参考权责](core/quality/reference-authority.md) 继承。只有缺少必要视觉资产或需要新状态才进入美术设计。摄影、表演、编舞、特效和剪辑随镜头问题调用，在业务母稿解决，避免串行重写。
@@ -24,19 +24,19 @@
 
 创作与恢复统一按 [SKILL.md](SKILL.md#阶段恢复与执行) 的 `task advance` 主入口推进，路线内艺术判断与产物由各业务 Skill 负责。审核按 [审核政策](REVIEW_POLICY.md) 与 [艺术评审标准](core/quality/art-director-review.md)；工程准备、恢复与检查沿用 `project prepare` / `reconcile` / `run --preflight-only` / `check --stage final`，操作细节见 [使用教程](USAGE.md#批量设计与阶段推进)。阶段报告区分计划、编译、真实执行、机器检查与成片验收。
 
-### 执行范围与图片预演边界
+### 执行范围与图片生产边界
 
-| 执行范围 | 真实生图预演 | 引擎调用 |
+| 执行范围 | 正式图片资产 | 引擎调用 |
 |---|---|---|
-| `design_only` / `prompts` | 不强制 | 不启动引擎；用户明确请求图片预览时按授权范围执行图片流程，需已有当前 `project.json`，不得把图片授权升格为视频生成授权 |
-| `build` | 默认不生成、不要求预演回执；仅存在显式 `lineart_keyframes` / `keyframe_shots` / `action_previsualization.required` 等声明时按声明检查对应预演资产与绑定 | 构建脚本不自动启动引擎 |
-| `generate` 短剧与舞蹈/MV | 构建后不改写导演文字设计；仅在导演显式声明 `lineart_keyframes` 多格分镜、`keyframe_shots` 或 `action_previsualization.required` 时，按 `IMAGE_GEN.md` 用已授权本地引擎生成对应多格分镜/真实图片、拼版、机器检查并登记 `task/storyboard-preview.json`（不设固定镜数、无人工确认门禁）；没有任何显式关键帧时不生成图片、不要求回执；Opening Hero 真实开场画面仅在作品级显式启用且确需真实画面时走对应真实图片路径 | 经本地图片能力注册/适配层调用已选图片引擎；禁止云端/远程/子代理绕过 |
+| `design_only` / `prompts` | 普通镜头与纯文字设计不需要图片；导演按控制问题声明正式视觉资产（首尾帧/中间关键帧/Opening Hero/多格分镜/动作分解宫格）时，经通用 `assets` 命令生产与登记，不强制为交付提示词而生图 | 不启动视频引擎；用户明确要求本地生图或资产缺口需要补齐时按授权范围执行，需已有当前 `project.json`，不得把图片生产升格为视频生成授权 |
+| `build` / 正式编译 | 直接消费 `reference-map` 的正式资产；显式声明的 `lineart_keyframes` / 关键帧请求 / `action_previsualization.required` 由通用资产登记与绑定闭合；不存在预览回执或预览门禁 | 构建脚本不自动启动引擎 |
+| `generate` 短剧与舞蹈/MV | 正式构建与生成前按需补齐导演声明的视觉资产：`assets needs` 推导缺口，`assets produce` 用通用图片能力生成，AI 选图后 `assets fulfill` 登记并绑定，随后构建绑定到 H3 原生输入槽并直接生成；普通镜头不生成任何图片。多格分镜与动作分解宫格不做二次拼版 | 经本地图片/视频引擎适配层调用已选引擎；禁止云端/远程/子代理绕过 |
 | Galgame | 依场景、立绘需求按需执行 | 仅按用户授权执行 |
 | 动作迁移 | 依当前交付与首帧设计 | 仅按用户授权执行 |
 
-普通预演静帧与正式条件分离。动作时刻、运行时参考及局部恢复详见 [分镜执行](IMAGE_GEN.md)。图片授权不扩展至视频。分镜机器检查通过即自动登记有效资产与参考绑定；用户可随时打开只读画布查看，自主决定是否对某个镜头提出修改意见，查看与否都不影响任务继续推进；用户提出修改时只返修受影响镜头。
+**唯一生产路线**：AI 完整导演设计 → 主动决定需要的视觉控制资产 → 通用图片生成 → 正式资产登记与参考绑定 → H3 直接生成。没有预览阶段、拼版阶段、画布阶段或用户确认阶段；用户不查看任何图片不影响生产推进，删除全部预览目录不影响构建与生成。
 
-**分镜按需边界**：图片默认关闭。普通镜头由文字导演设计与 H3 提示词完成，不生成线稿或静帧；线稿是稀缺工具，只由满足必要性判断（`purpose` + `why_text_insufficient`）的显式 `lineart_keyframes` 多格序列触发并按 [storyboard-lineart](skills/storyboard-lineart/SKILL.md) 生成 Cinematic Storyboard（同一 Job 至少 2 个有序 Panel，逐格写 Shot/时间起止/景别/机位/运镜/人物/调度/动作/承接），不设每镜/每段数量或覆盖率，已有参考足够时不重复生成；普通单人宅舞、普通站立/行走/转身、普通近景/远景、普通推镜/跟拍、普通表情/对白和普通场景背景不触发。真实静帧、关键帧、Opening Hero 真实开场与动作预演仅由显式声明触发；`lineart_keyframes` / `keyframe_shots` / `action_previsualization` / Opening Hero 四种机制保持独立，不默认互相替代或叠加，同一问题不同时生成真实开场图和白盒分镜。`preview --source auto` 默认不要求回执，未声明关键帧时返回 `NO_IMAGES_REQUIRED`；有显式需求时回执只覆盖选中多格分镜，机器检查含 `lineart_assets`/`lineart_keyframes` 与 `panels[]`/`panel_count`/`panels_sha256`/`why_text_insufficient`。分镜不自动进入 H3，只有显式绑定到 `reference-map.json` 才按 `cinematic multi-panel storyboard and camera-blocking reference only` 作软参考（仅取 Camera/Blocking/Composition/Temporal layout/Continuity 五类规划）；分镜不是首帧、身份/服装/鞋服/场景权威永不归线稿；实际时间轴、镜头边界、运镜、动作与承接复用导演 `panels[]` 与 Shot 时间轴编译进 H3 正式提示词，不另写冲突设计，不宣称按宫格精确切镜。
+**分镜按需边界**：图片只用于确有必要的视觉控制。普通镜头由文字导演设计与 H3 提示词完成，不生成线稿、静帧或动作宫格；`lineart_keyframes` 多格分镜、`action_previsualization.status=required` 动作分解宫格、通用请求车道的时间关键帧/Opening Hero 四类机制保持独立，不默认互相替代或叠加。真实首尾帧由导演联合设计，生图登记后直接绑定 `first_frame`/`last_frame` 或 timed pins；Opening Hero 经 `opening_hero_keyframe` + `keyframe_control=native_keyframe` 自动接首帧；I2VA/L2VA 分别直接生成真实首帧/尾帧；动作分解宫格仅作 `action_storyboard` 软参考，不冒充首帧、身份权威或硬时间轴。分镜不自动进入 H3，只有显式绑定 `reference-map.json` 才按 `cinematic multi-panel storyboard and camera-blocking reference only` 作软参考；实际时间轴、镜头边界、运镜与承接复用导演 `panels[]` 与 Shot 时间轴编译进 H3 正式提示词，不另写冲突设计，不宣称按宫格精确切镜。
 
 ## 工作流与窗口选择
 

@@ -221,9 +221,8 @@ def make_drama_project(root: Path) -> None:
         "status": "draft",
         "created_at": "2026-12-25T00:00:00+00:00",
         "updated_at": "2026-12-25T00:00:00+00:00",
-        "directorial_thesis": {"dramatic_focus": "the folder nobody admits opening"},
-        "story_model": {"central_conflict": "who opened the folder"},
-        "episode_engine": {"format": "short"},
+        "directorial_thesis": {"visual_motif": "the folder nobody admits opening"},
+        "episode_engine": {"style_brief": "quiet tension"},
         "dialogue_lines": [
             {"line_id": "LINE-001", "character_id": "CHAR-A", "text": "Open it.",
              "voice_profile_id": "VOICE-A", "vocal_mode": "on_screen_dialogue"},
@@ -580,26 +579,6 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertTrue(codes)
         self.assertNotEqual(facts.get("prompt_audit_independence"), "INDEPENDENT_REVIEW")
 
-    def test_previsualization_policy_change_reuses_all_evidence(self):
-        make_dance_project(self.root)
-        bootstrap_g1(self.root)
-        first = self.signed_run()
-        self.assertEqual(first["status"], "REVIEW_RETURNED")
-        before = cd.audit_basis(self.root, "dance")
-        write_json(self.root / "task/art-direction.json", {
-            "style_brief": "global style A",
-            "previsualization": {"policy": "keyframe_only", "keyframe_shots": ["SEG01-SH01"]},
-        })
-        after = cd.audit_basis(self.root, "dance")
-        self.assertEqual(before["basis_sha256"], after["basis_sha256"])
-        self.assertEqual(before["target_dependencies"], after["target_dependencies"])
-        self.assertEqual(rc.review_scope(self.root, after, "dance")["status"], "COVERED")
-        result, codes, facts = self.gate()
-        self.assertEqual(codes, set(), result.errors)
-        self.assertEqual(facts["prompt_audit_independence"], "INDEPENDENT_REVIEW")
-        evidence_files = list((self.root / rr.EVIDENCE_DIR_REL).glob("*.json"))
-        self.assertEqual(len(evidence_files), 1)
-
     def test_local_storyboard_change_invalidates_only_that_segment(self):
         make_dance_project(self.root)
         bootstrap_g1(self.root)
@@ -885,7 +864,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertEqual(codes, set(), result.errors)
         plan_path = self.root / "task/drama/drama-plan.json"
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
-        plan["scenes"][0]["jobs"][1]["handoff_out"]["prompt_anchor"] = "B lifts the folder"
+        plan["scenes"][0]["jobs"][1]["window_plan"] = {"schema": "window-plan/v1"}
         write_json(plan_path, plan)
         basis = cd.audit_basis(self.root, "drama")
         evidence = rc.evaluate_evidence(self.root, "drama", basis)
@@ -922,7 +901,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         scope = rc.review_scope(self.root, basis, "drama")
         self.assertEqual(scope["review_mode"], "incremental")
         self.assertEqual(scope["required"], ["prompts/job01.md", "prompts/job02.md"])
-        plan["directorial_thesis"]["dramatic_focus"] = "changed global thesis"
+        plan["directorial_thesis"]["visual_motif"] = "changed global thesis"
         write_json(plan_path, plan)
         basis = cd.audit_basis(self.root, "drama")
         self.assertEqual(rc.evaluate_evidence(self.root, "drama", basis)["coverage"], {})
@@ -972,6 +951,10 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertIn("blocking", scene)
         self.assertIn("audio_direction", scene)
         self.assertNotIn("jobs", scene)
+        for legacy in ("art_direction", "dramatic_change", "beats", "shots"):
+            self.assertNotIn(legacy, scene)
+        for legacy in ("acceptance", "handoff_in", "handoff_out", "seam_method"):
+            self.assertNotIn(legacy, first["job"])
         self.assertIn("job_id", first["job"])
         self.assertEqual(first["dialogue_line_ids"], ["LINE-001"])
         self.assertEqual(first["voice_profile_ids"], ["VOICE-A"])

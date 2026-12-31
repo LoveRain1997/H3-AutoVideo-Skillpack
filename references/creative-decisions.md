@@ -55,7 +55,7 @@
 | 引擎 | 单段执行上限 | 同一不中断镜头跨窗口/跨 Job 时怎么写 |
 |---|---|---|
 | ComfyUI | 15 秒 | 拆相邻 Job；确需不中断才走 `addguide_chain`（前段真实视频尾部+加噪进引导链），并核对工作流真实接通 |
-| Tela `single_pass` | 27.125 秒（651 帧/24fps） | 能力范围内可单窗；需要跨 Job 时用 `tela_extend`（`extend_from` + `single_pass`，前段媒体尾部重编码为后段前缀，不是 AV latent 延续） |
+| Tela `single_pass` | 普通短片段 124 帧以内；651 帧仅为引擎单次采样边界 | 不用于整条长镜头，超过即走统一长镜头能力 `video.continuity.long_shot` 的 `windowed_long_video`；需要跨 Job 时用 `tela_extend`（`extend_from` + `render_strategy=single_pass`，前段媒体尾部重编码为后段前缀，不是 AV latent 延续） |
 | Tela `windowed_long_video` | 单 Job 可任意长；当前策略上限 600 秒 | 同一 Job 内写 `render_strategy=windowed_long_video`，构建期按 `17j+5` 网格分窗；AI 写一份完整单 Shot 的带时间码提示词，构建期自动编译为每窗局部提示词（preamble 共享、重叠区承接、advance 区推进，` || ` 块数由实际窗口计算）；只走 `cli` 通道，`rope=global` |
 
 单窗时长上限只用于确认执行可行性，不按秒数机械决定是否拆镜头；约 5 秒只是质量/资源实验参考，不是固定分段规则。窗口策略写 `task/build-config.json` 的 `scenes[].render_strategy`（或对应 Job 字段），由构建与编译器派生帧数与窗口数，AI 不手算帧数。

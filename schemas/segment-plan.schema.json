@@ -39,18 +39,6 @@
      "lyric_events": {
       "type": "array"
      },
-     "choreography_summary": {
-      "type": "string"
-     },
-     "camera_summary": {
-      "type": "string"
-     },
-     "handoff_in": {
-      "type": "string"
-     },
-     "handoff_out": {
-      "type": "string"
-     },
      "action_previsualization": {
       "type": "object",
       "description": "可选：跨业务共享动作预演合同（dance / motion_transfer 等 Scene 级）。显式三态：status=required 时写 reason、moments 非空并写 delivery（required_model_input=true）；status=not_required 时可不写 reason，不写 moments/delivery；status=unresolved 表示尚未决定，阻断正式编译/生成。缺失字段表示导演未声明（不预演），不等同于 not_required。普通镜头不写此字段。",

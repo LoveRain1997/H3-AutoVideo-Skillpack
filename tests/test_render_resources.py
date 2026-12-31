@@ -30,23 +30,24 @@ class Resources(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-    def advice(self, free, seconds=12, mp=1, transport="cli", **kwargs):
+    def advice(self, free, seconds=4, mp=1, transport="cli", **kwargs):
         gpu = dict(name="mock", driver="1", total_mb=32000, free_mb=free) if free else None
         return tw.advise({"gpu": gpu}, {"megapixels": mp}, dict(seconds=seconds, **kwargs),
                          {"checkpoint": "fixture", "sampler": "lcm"}, transport, "fixture", POLICY)
 
     def test_resources_and_explicit_override(self):
         self.assertEqual(self.advice(16000)["scene_override"]["render_strategy"], "single_pass")
-        # Memory estimate is a risk hint only: engine-supported single_pass is never auto-windowed.
-        risky = self.advice(16000, mp=2)
-        self.assertEqual(risky["scene_override"]["render_strategy"], "single_pass")
-        self.assertEqual(risky["action"], "review_memory")
-        self.assertEqual(risky["risk"], "memory_budget")
-        self.assertNotIn("window_plan", risky["scene_override"])
-        self.assertEqual(self.advice(9000, render_strategy="single_pass")["action"], "review_memory")
+        # 12s has both real options; Python raises the choice to the director.
+        self.assertEqual(self.advice(16000, seconds=12)["action"], "review_strategy")
+        self.assertNotIn("scene_override", self.advice(16000, seconds=12))
+        self.assertEqual(self.advice(16000, seconds=12, render_strategy="single_pass")["scene_override"]["render_strategy"],
+                         "single_pass")
+        self.assertEqual(self.advice(9000, seconds=12, render_strategy="single_pass")["action"],
+                         "review_memory")
         self.assertEqual(self.advice(None)["action"], "verify_host")
-        self.assertEqual(self.advice(9000, seconds=40, transport="server")["action"], "requires_cli")
-        explicit = self.advice(16000, mp=2, render_strategy="windowed_long_video")
+        self.assertEqual(self.advice(9000, seconds=40, transport="server",
+                                     render_strategy="windowed_long_video")["action"], "requires_cli")
+        explicit = self.advice(16000, seconds=12, mp=2, render_strategy="windowed_long_video")
         self.assertEqual(explicit["scene_override"]["render_strategy"], "windowed_long_video")
         self.assertEqual(explicit["scene_override"]["window_plan"]["frames"],
                          tw.choose_window_frames(tw.frames_from_seconds(12)))
@@ -68,11 +69,10 @@ class Resources(unittest.TestCase):
             self.assertEqual(orig,path.read_bytes())
             self.assertEqual(ce.main(args+["--write"]),0,out.getvalue())
             data = json.loads(path.read_bytes())
-            # render-plan freezes only missing defaults: A gets single_pass (engine-supported),
-            # B already declared windowed and is left untouched.
-            self.assertEqual(set(data["scenes"]["overrides"]),{"A"})
-            self.assertEqual(data["scenes"]["overrides"]["A"]["render_strategy"], "single_pass")
-            self.assertNotIn("window_plan", data["scenes"]["overrides"]["A"])
+            # 8s has both single_pass and windowed candidates; --write must not
+            # make the creative choice on the director's behalf. B stays explicit.
+            self.assertNotIn("A", (data["scenes"].get("overrides") or {}))
+            self.assertEqual(data["scenes"]["list"][1]["render_strategy"], "windowed_long_video")
             first = cd.discover(self.root)
             host["gpu"]["free_mb"] = 11000
             self.assertEqual(ce.main(args+["--write"]),0,out.getvalue())
@@ -127,20 +127,21 @@ class Resources(unittest.TestCase):
                 os.environ.pop("CUDA_VISIBLE_DEVICES", None)
 
     def test_history_is_local(self):
-        key = self.advice(16000)["history_key"]
+        explicit = dict(seconds=12, render_strategy="windowed_long_video")
+        key = self.advice(16000, **explicit)["history_key"]
         tw.record(key, {"frames": 294}, "oom", 30, 16000)
-        self.assertEqual(self.advice(15900)["basis"], "previous_oom")
-        self.assertEqual(self.advice(15900, mp=.8)["basis"], "estimated")
+        self.assertEqual(self.advice(15900, **explicit)["basis"], "previous_oom")
+        self.assertEqual(self.advice(15900, mp=.8, **explicit)["basis"], "estimated")
         tw.record(key, {"frames": 107}, "ok", 55, 15000)
-        after = self.advice(16000)
-        self.assertEqual(after["scene_override"]["render_strategy"], "single_pass")
-        self.assertEqual(after["suggested_strategy"], "windowed_long_video")
-        self.assertNotIn("window_plan", after["scene_override"])
+        after = self.advice(16000, **explicit)
+        self.assertEqual(after["basis"], "previous_window_success")
+        self.assertEqual(after["scene_override"]["render_strategy"], "windowed_long_video")
+        self.assertIn("window_plan", after["scene_override"])
         tw.history_path(key).write_text("broken")
-        self.assertEqual(self.advice(16000)["basis"], "estimated")
+        self.assertEqual(self.advice(16000, **explicit)["basis"], "estimated")
 
     def test_discovery_build_and_cli(self):
-        rec = self.advice(9000, render_strategy="windowed_long_video")
+        rec = self.advice(9000, seconds=12, render_strategy="windowed_long_video")
         windows = rec["prompt_windows"]
         sc = dict(id="J", seconds=12, prompt=" || ".join(str(i) for i in range(len(windows))),
                   **rec["scene_override"])
@@ -158,26 +159,20 @@ class Resources(unittest.TestCase):
         self.assertTrue(tw.validate_plan(sc["window_plan"], prompt="one"))
         self.assertTrue(tw.validate_plan(sc["window_plan"], prompt=sc["prompt"], transport="server"))
 
-    def test_oom_retry_only_when_preview_memory_reclaimed(self):
+    def test_oom_is_reported_without_preview_memory_retry(self):
         client = runner.TelaCliClient("mock", self.root)
-        client.preview_checked = True
         client.last_request = {"payload": {}}
         args = ["render", "--seed", "7"]
         oom = (1, "", ["CUDA out of memory"])
         out = self.root / "test.mp4"
-        with patch.object(client, "_run", side_effect=[oom, oom]) as run, \
-                patch.object(client, "_recover_preview_memory", return_value=True):
-            self.assertEqual(client._render_attempts(args, out), oom)
-            self.assertEqual(run.call_count, 2)
-            self.assertEqual(run.call_args_list[0], run.call_args_list[1])
-            self.assertTrue(client.render_oom)
-        with patch.object(client, "_run", return_value=oom) as run, \
-                patch.object(client, "_recover_preview_memory", return_value=False):
+        with patch.object(client, "_run", return_value=oom) as run:
             self.assertEqual(client._render_attempts(args, out), oom)
             run.assert_called_once()
+            self.assertTrue(client.render_oom)
+        self.assertFalse(hasattr(client, "_recover_preview_memory"))
 
     def test_window_clock(self):
-        rec = self.advice(9000, seconds=35)
+        rec = self.advice(9000, seconds=35, render_strategy="windowed_long_video")
         blocks = rec["prompt_windows"]
         self.assertGreater(len(blocks), 2)
         cursor = 0
@@ -188,7 +183,7 @@ class Resources(unittest.TestCase):
             cursor = row["end_frame"]
         self.assertEqual(cursor, rec["total_frames"])
         self.assertEqual(blocks[-1]["action_end_s"], 35)
-        p = tw.plan(seconds=35, frames=90)
+        p = tw.plan(seconds=35, frames=90, render_strategy="windowed_long_video")
         self.assertTrue(tw.validate_plan(p, prompt=" || ".join(["same"] * len(blocks))))
 
     def test_routes_and_review(self):
@@ -256,7 +251,7 @@ class Resources(unittest.TestCase):
 
     def test_peak_is_a_warning_only(self):
         key = self.advice(16000)["history_key"]
-        tw.record(key, {"frames":294}, "ok", 10, 16000, 31800)
+        tw.record(key, {"frames": 107}, "ok", 10, 16000, 31800)
         advice = self.advice(15400)
         self.assertEqual(advice["observed_growth_mb"],15800)
         self.assertEqual(advice["action"], "review_memory")
@@ -300,7 +295,10 @@ class Resources(unittest.TestCase):
 
     def test_extend_binding(self):
         import generation_strategy as gs
-        scenes = [dict(id="A", seconds=18, shot_id="X"), dict(id="B", seconds=17, shot_id="X", extend_from="A")]
+        scenes = [dict(id="A", seconds=18, shot_id="X", render_strategy="windowed_long_video",
+                       prompt=" || ".join([f"shot body {i}" for i in range(5)])),
+                  dict(id="B", seconds=17, shot_id="X", extend_from="A",
+                       prompt="test")]
         jobs = {s["id"]: dict(seconds=s["seconds"], render_input=s,
                              strategy_review={"required_comparisons": {}}) for s in scenes}
         gs.director_routes(jobs, "tela", "cli", 24)

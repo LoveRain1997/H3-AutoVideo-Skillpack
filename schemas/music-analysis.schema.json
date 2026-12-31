@@ -56,9 +56,6 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
-            },
-            "perceived_tempo": {
-              "type": "string"
             }
           }
         },
@@ -263,9 +260,6 @@
             "type": "string",
             "minLength": 1
           }
-        },
-        "vocal_character": {
-          "type": "string"
         },
         "dynamic_arc": {
           "type": "array",

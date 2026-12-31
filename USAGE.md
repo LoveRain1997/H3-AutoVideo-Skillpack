@@ -396,7 +396,7 @@ python run_all.py --check
 ```
 预检失败（3 项）：
   - S01: 参考图不存在：reference.png
-  - S02: seconds=40 超出 Tela single_pass 27.1s 上限（ComfyUI 为 15s）
+  - S02: seconds=40 超过普通短片段单窗上限，已切换/要求 windowed_long_video 连续窗口生成（不提供单窗长视频）
   - char_lin: prompt 为空
 ```
 

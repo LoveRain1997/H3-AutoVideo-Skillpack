@@ -1,4 +1,4 @@
-"""Storyboard Continuity (P0): one visual dependency graph for every preview still.
+"""Storyboard Continuity (P0): one visual dependency graph for every formal still/keyframe.
 
 Every render goes through a mock backend: no engine is started and no image is opened or
 judged. T-numbers refer to the continuity design's test list; T25 is the three-Scene /
@@ -21,7 +21,6 @@ for _p in (str(TESTS_DIR), str(REPO / "tools")):
 
 import image_engine_adapter as iea  # noqa: E402
 import storyboard_continuity as sc  # noqa: E402
-import storyboard_preview as sp  # noqa: E402
 from test_action_previsualization import load_build_module, sha, write_png  # noqa: E402
 
 AUTHORITY = "Reference authority (binding contract, compiler-applied)"
@@ -30,7 +29,7 @@ NEVER_UPSTREAM = "Camera: framing, camera position and screen-space composition 
 __all__ = (
     "AUTHORITY", "FakeBackend", "NEVER_UPSTREAM", "REPO", "build_story",
     "director_scene", "iea", "issues_codes", "load_build_module", "load_json",
-    "plan_item", "reference", "run_of", "sc", "sha", "shot", "sp", "state",
+    "plan_item", "reference", "run_of", "sc", "sha", "shot", "state",
     "story_assets", "story_plan", "story_references", "visual_deps",
     "write_png", "write_project", "write_prompts",
 )
@@ -89,13 +88,15 @@ def moments(start, deps=None):
     return out
 
 
-def state(state_id, at, *, pose="standing", position="frame_left", appearance=(), sword="hand"):
+def state(state_id, at, *, pose=None, position=None, appearance=(), sword=None):
+    """Minimal visual-state snapshot: asset ids only, never pose/position prose.
+
+    The legacy keyword arguments are accepted for call-site compatibility and ignored.
+    """
+    del pose, position, sword
     return {"state_id": state_id, "at": at,
-            "characters": [{"character_id": "C1", "position": position, "pose": pose,
-                            "orientation": "facing_right", "gaze": "forward", "motion": "still",
-                            "appearance_state_asset_ids": list(appearance)}],
-            "props": [{"asset_id": "sword", "holder": "C1" if sword == "hand" else None,
-                       "location": sword, "state": "gripped" if sword == "hand" else "dropped"}]}
+            "characters": [{"character_id": "C1", "appearance_state_asset_ids": list(appearance)}],
+            "props": [{"asset_id": "sword"}]}
 
 
 def director_scene(scene_id, job_id, shots, timeline, location):

@@ -523,7 +523,7 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
             if rel.endswith("/SKILL.md"):
                 record["why"] += f"。由 {director} 按需查阅，写回同一母稿"
             if rel == "IMAGE_GEN.md" and route == "drama" and scope == "generate":
-                focus[rel] = "存在显式预演/关键帧声明时进入本地预演并自动登记，用户可随时查看（不阻断推进）"
+                focus[rel] = "存在显式正式视觉资产声明时进入本地通用资产生成并自动登记绑定，用户不查看也不阻断推进"
         elif rel in excluded_paths:
             bucket = "excluded"
             record["knowledge_state"] = "excluded"

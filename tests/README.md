@@ -34,13 +34,13 @@
 - 共享夹具只构建重复的工程骨架或假后端，不隐藏业务断言，也不替测试决定预期；修改夹具不得改变无关测试的语义。
 - 工程测试通过不等于成片视觉一致性通过；真实作品对照实验归入独立艺术实验（协议见 `tests/cases/consistency/README.md`），不冒充自动化验收。
 
-## 当前拆分与基线（2026-12-22）
+## 当前拆分与基线（2026-12-31）
 
 - 音频：`test_audio_voice_music.py`、`test_audio_timeline_mix.py`、`test_audio_episode_runtime.py`、`test_audio_delivery_mux.py`、`test_audio_ace_adapter.py`，共享夹具在 `audio_test_support.py`。
-- 分镜连续性：`test_storyboard_continuity_module.py`（依赖图/指纹单元）、`..._build.py`（编译集成）、`..._pipeline.py`（预览生产流程）、`..._e2e.py`（三场景端到端），共享模拟后端在 `storyboard_continuity_support.py`。
+- 分镜连续性：`test_storyboard_continuity_module.py`（依赖图/指纹单元）、`test_storyboard_continuity_build.py`（编译集成），共享模拟后端在 `storyboard_continuity_support.py`。
 - 执行效率：`test_stage_and_reading_contract.py`、`test_compiler_and_audit_pipeline.py`、`test_cache_parallel_and_cli.py`，共享最小工程在 `execution_test_support.py`。
 - `tests/test_layers.json` 中每个文件/类只属于一个层，不再整文件重复登记；按类拆分只用于同一文件跨层职责。
-- 本地一次实测：`--unit` 65 项约 1 秒（纯 Python）；`--contract` 129 项约 10 秒；`--integration` 337 项约 70 秒；`--all` 531 项约 75 秒，无环境跳过（完整依赖已安装）。数字是基线，不是门禁阈值。
+- 本地一次实测：`--unit` 168 项约 3 秒；`--all` 1015 项约 219 秒，无环境跳过（完整依赖已安装）。数字是基线，不是门禁阈值。
 
 ## 新增测试
 

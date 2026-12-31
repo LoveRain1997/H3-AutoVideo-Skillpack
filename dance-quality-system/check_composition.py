@@ -34,7 +34,7 @@ Usage:
                                   [--gate-status PATH] [--json]
 
 Engine limits are read from the project when `--engine` is omitted: ComfyUI
-15 s, Tela single_pass 27.125 s, Tela windowed_long_video up to the 600 s policy ceiling in one Job.
+15 s, Tela ordinary single_pass 124 frames, Tela long-shot windowed_long_video up to the 600 s policy ceiling in one Job.
 
 Exit codes: 0 = CONTRACT_PASS, 1 = CONTRACT_BLOCKED, 2 = usage / unreadable input,
 3 = CONTRACT_NOT_RUN (a required check could not run; never reported as PASS).
@@ -531,21 +531,20 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
             continue
         seconds = number(seg.get("seconds"))
         strategy = seg.get("render_strategy") or default_strategy
-        limit = limits.limit_for(strategy)
+        # Tela composition segments are bounded by the project outer guard, not
+        # by the ordinary production window. Window strategy is chosen later by
+        # the compiler and must not become an art-composition defect here.
+        limit = (limits.max_segment_seconds if limits.engine == "tela"
+                 else limits.limit_for(strategy))
         if seconds is None or seconds <= 0:
             issues.append(error("SEG-SECONDS", sid,
                                 f"seconds 必须 >0（engine={limits.engine}, "
                                 f"render_strategy={strategy or 'single_pass'}），实际 {seg.get('seconds')!r}"))
             seconds = 0.0
         elif seconds > limit:
-            if limits.engine == "tela" and str(strategy or "") != "windowed_long_video":
-                issues.append(error("SEG-RENDER-STRATEGY", sid,
-                                    f"段 {seconds:g}s 超过 Tela single_pass {limits.single_pass_seconds:g}s；"
-                                    "必须声明 render_strategy=windowed_long_video"))
-            else:
-                issues.append(error("SEG-SECONDS", sid,
-                                    f"seconds 必须在 (0, {limit:g}] 内（engine={limits.engine}, "
-                                    f"render_strategy={strategy or 'single_pass'}），实际 {seg.get('seconds')!r}"))
+            issues.append(error("SEG-SECONDS", sid,
+                                f"seconds 必须在 (0, {limit:g}] 内（engine={limits.engine}, "
+                                f"render_strategy={strategy or 'single_pass'}），实际 {seg.get('seconds')!r}"))
         entry_mode = seg.get("entry", "continue")
         if entry_mode not in ("continue", "reset"):
             issues.append(error("SEG-ENTRY", sid, "entry 必须是 continue（承接上一段状态）或 reset（新场景新姿势）"))

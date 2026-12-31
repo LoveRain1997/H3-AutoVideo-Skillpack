@@ -632,13 +632,18 @@ def _artistic_brief(basis, route):
 
 
 def drama_local_design(plan):
-    """Ordered per-Job authoritative local design slices for drama.
+    """Ordered per-Job execution design slices for drama.
 
-    One projection shared by target dependency fingerprints and review requests:
-    the Scene (without its sibling jobs), the Job itself, and only the dialogue
-    lines and voice profiles referenced by that Scene/Job.  Unreferenced lines or
-    sibling scenes never enter this slice.
+    Review requests keep timing, blocking state and execution contracts, not
+    the full authored scene/job prose.  Dialogue lines and voice profiles are
+    limited to the ids referenced by this Scene/Job.
     """
+    scene_fields = ("scene_id", "episode_id", "continuity_track", "location_asset_id",
+                    "scene_timeline", "blocking", "audio_direction")
+    job_fields = ("job_id", "shot_refs", "scene_time_range", "duration_seconds",
+                  "h3_mode", "continuity_mode", "continuity_anchor",
+                  "entry_preparation", "reference_ids", "timeline",
+                  "render_strategy", "window_plan")
     lines = {str(row["line_id"]): row for row in plan.get("dialogue_lines") or []
              if isinstance(row, dict) and row.get("line_id")}
     profiles = {str(row["voice_id"]): row for row in plan.get("voice_profiles") or []
@@ -661,14 +666,16 @@ def drama_local_design(plan):
         for job in scene.get("jobs") or []:
             if not isinstance(job, dict):
                 continue
-            tokens = set(strings(scene)) | set(strings(job))
+            scene_slice = {key: scene[key] for key in scene_fields if key in scene}
+            job_slice = {key: job[key] for key in job_fields if key in job}
+            tokens = set(strings(scene_slice)) | set(strings(job_slice))
             scene_lines = [lines[lid] for lid in sorted(lines) if lid in tokens]
             profile_ids = {str(row["voice_profile_id"]) for row in scene_lines
                            if row.get("voice_profile_id")}
             profile_ids.update(token for token in tokens if token in profiles)
             rows.append({
-                "scene": {key: value for key, value in scene.items() if key != "jobs"},
-                "job": job,
+                "scene": scene_slice,
+                "job": job_slice,
                 "dialogue_lines": scene_lines,
                 "voice_profiles": [profiles[pid] for pid in sorted(profile_ids) if pid in profiles],
             })

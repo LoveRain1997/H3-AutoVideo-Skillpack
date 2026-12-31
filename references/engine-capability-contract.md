@@ -87,9 +87,9 @@ Tela Ref2VA 的两点钉帧已在 2026-12-12 真实运行（`--pins 0,32`，首�
 
 | 能力标识 | 真实技术性质 | 作用域 / 条件 |
 |---|---|---|
-| `video.continuity.windowed_long_video` | 同一 Tela Job / 单次长任务内部按窗口网格生成，窗口间通过 `window_latent_carry` 携带重叠状态 | 仅 Tela CLI；窗口边界不是剪辑点，不新增 Shot；窗口数由 `tools/tela_window_plan.py` 按实际帧数计算 |
-| `video.continuity.tela_extend` | Tela CLI 0.5.22+ 的跨 Job **媒体续接**：读取前段真实交付媒体，把尾部重新编码为后段前缀，处理重叠与音频前缀，后段正文推进新动作 | 仅相邻 Tela CLI Job；后段 `extend_from=A` + `render_strategy=single_pass`；需前段产物 fingerprint 与真实接线；不是跨 Job 同步 AV latent 延续 |
-| `video.continuity.addguide_chain` | ComfyUI 跨 Job **视频条件引导**：前段真实视频尾部 22 帧 + `ImageAddNoise` 进入 `MiniMaxH3AddGuide`，走实际 BasicGuider/采样器 | 仅 ComfyUI 且工作流真实接通；同一不中断镜头共享 `shot_id`，当前构建期政策守卫要求总时长 >15s；不是单张尾帧，也不是 AV latent 延续 |
+| `video.continuity.long_shot` → `windowed_long_video` | 同一 Tela Job / 单次长任务内部按窗口网格生成，窗口间通过 `window_latent_carry` 携带重叠状态 | 仅 Tela CLI；统一长镜头能力的同 Job 机制；窗口边界不是剪辑点，不新增 Shot；窗口数由 `tools/tela_window_plan.py` 按实际帧数计算 |
+| `video.continuity.long_shot` → `tela_extend` | Tela CLI 0.5.22+ 的跨 Job **媒体续接**：读取前段真实交付媒体，把尾部重新编码为后段前缀，处理重叠与音频前缀，后段正文推进新动作 | 仅相邻 Tela CLI Job；统一长镜头能力的跨 Job 机制；后段 `extend_from=A` + `render_strategy=single_pass`；需前段产物 fingerprint 与真实接线；不是跨 Job 同步 AV latent 延续 |
+| `video.continuity.long_shot` → `addguide_chain` | ComfyUI 跨 Job **视频条件引导**：前段真实视频尾部 22 帧 + `ImageAddNoise` 进入 `MiniMaxH3AddGuide`，走实际 BasicGuider/采样器 | 仅 ComfyUI 且工作流真实接通；统一长镜头能力的 ComfyUI 机制；同一不中断镜头共享 `shot_id`，当前构建期政策守卫要求总时长 >15s；不是单张尾帧，也不是 AV latent 延续 |
 
 三条都必须保留为不同 Adapter，不得互相顶替或合并成一个 `continuity` 布尔值：
 
@@ -97,8 +97,7 @@ Tela Ref2VA 的两点钉帧已在 2026-12-12 真实运行（`--pins 0,32`，首�
 - `tela_extend` 与 `addguide_chain` 是**跨 Job 媒体桥接**：前者由 Tela CLI 原生 `--extend`
   重新编码媒体，后者把前段视频送入 ComfyUI 条件链；二者都不等于上表的
   `native_av_latent_continuation`。音频仍需各自绑定并按实际交付边界核对。
-- 单窗时长上限只说明执行可行性，**不是按秒数机械拆镜头的艺术规则**。导演先决定镜头是否
-  必须不中断，再选同一 Job 窗口化、跨 Job Extend/AddGuide，或用真正的 Shot/剪辑切点表达。
+- 普通短片段上限只说明 `single_pass` 执行可行性，**不是按秒数机械拆镜头的艺术规则**，也不提供单窗长视频。导演先决定镜头是否必须不中断，再按 Provider 能力选择同一 Job 窗口化、跨 Job Extend/AddGuide，或用真正的 Shot/剪辑切点表达。
 - `tools/continuity_capability.py` 继续负责上表五项能力的探测与真实接线证据，并用 `compute_execution_mechanisms()` 单独输出 `single_pass` / `windowed_long_video` / `tela_extend` / `addguide_chain` 四种执行机制事实（含真实 `MiniMaxH3AddGuide` 接线证据与 Tela CLI 限制），不把 `window_latent_carry` 的可用性误报成跨 Job 连续性。
 - `tools/generation_strategy.py::compile_generation_intents()` 读取导演连续性意图与上述真实能力事实，生成 `generation-compilation/v1` 候选：`single_pass`、`windowed_long_video`、`tela_extend`、`addguide_chain`；自动计算窗口/Extend/AddGuide 参数，不可用时写明原因。可通过 `python scripts/h3av.py capability compile-plan --project P` 查看，AI 不需要手填 Tela 底层帧参数。
 
@@ -197,6 +196,6 @@ python tools/parameter_ledger.py --config task/build-config.json --engine tela -
 | 文件 | 管什么 | 与本文件的关系 |
 |---|---|---|
 | `references/generation-continuity-policy.md` | 导演怎么设计接缝（普通连续性 vs AddGuide） | 本文件管「引擎到底能不能做到」；两者互补 |
-| `references/segment-continuity-and-handoff.md` | 段级交接语义（`handoff_in/out`） | 交接语义与能力事实分开 |
+| `references/segment-continuity-and-handoff.md` | 段级交接语义（设计声明与真实媒体绑定分开） | 交接语义与能力事实分开 |
 | `skills/python-script-generator/references/tela-engine.md` | Tela 通道、预检清单、LoRA 模式规则 | 参数账本引用它的 §9 规则，不另立一套 |
 | `skills/python-script-generator/references/engine-upgrade-runbook.md` | 引擎升级后的复核步骤 | 升级后要重算本文件的能力事实 |

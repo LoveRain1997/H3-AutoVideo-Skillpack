@@ -394,12 +394,9 @@ class DialogueRelationTests(unittest.TestCase):
         self.assertTrue(any("in-frame gaze" in m for m in messages))
         self.assertTrue(any("in-world listeners" in m for m in messages))
 
-    def test_gaze_difference_requires_director_reason(self):
+    def test_gaze_difference_does_not_require_prose_reason(self):
         plan = base_plan()
         plan["dialogue_lines"][0]["gaze_target_character_id"] = "CHAR-C"
-        errors = drama_timeline.dialogue_relation_errors(plan)
-        self.assertTrue(any("gaze_exception_reason" in e["message"] for e in errors))
-        plan["dialogue_lines"][0]["gaze_exception_reason"] = "故意避开老板，看向旁听者"
         self.assertEqual(drama_timeline.dialogue_relation_errors(plan), [])
 
 

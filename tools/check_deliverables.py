@@ -50,7 +50,7 @@ import reading_receipt
 import review_receipt as rr
 import review_coverage as rc
 import route_validators as rv
-import storyboard_preview as sp
+import drama_binding
 from h3_rules import prompt_contract
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -254,16 +254,6 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 mapping = json.loads(data)
                 execution_sources[aid] = mapping
                 data = canonical(_reference_identity(root, mapping))
-            elif aid == "art_direction" and f.suffix.lower() == ".json":
-                try:
-                    ad = json.loads(data)
-                    if isinstance(ad, dict):
-                        # Previsualization policy / keyframe upgrade requests are
-                        # production choices, not prompt-art authority.
-                        ad.pop("previsualization", None)
-                    data = canonical(ad)
-                except (ValueError, TypeError):
-                    pass
             elif f.suffix.lower() == ".json":
                 # JSON formatting/key order is mechanical; semantic changes still alter the hash.
                 try:
@@ -867,18 +857,10 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         else:
             res.add(aid, "PRESENT", spec)
 
-    declared_scope = ctx.get("delivery_scope") or scope
-    preview_required = scope == "generate" or (scope == "build" and declared_scope == "generate")
-    if sp.preview_enforced(root, route) and scope in ("build", "generate") and preview_required:
-        preview_issues = sp.approved_errors(root)
-        for issue in preview_issues:
-            res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
-        if not preview_issues:
-            res.add("storyboard_preview", "VALID", "storyboard preview registered; machine checks cover assets and binding, not visual quality")
-    # Action previsualization is a shared contract across routes: validate whenever the
-    # project declares required action input, independent of the route's preview policy.
+    # Action previsualization is a shared contract across routes: validate the real
+    # bound action_storyboard image and compiled input slot whenever required.
     if scope in ("build", "generate") and (root / "project.json").is_file():
-        action_issues = sp.action_binding_errors(root)
+        action_issues = drama_binding.action_binding_errors(root)
         for issue in action_issues:
             res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
         if not action_issues:
@@ -1049,7 +1031,6 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             states = {row["artifact_id"]: row["state"] for row in res.items}
             acceptance["dimensions"] = {
                 "engineering": "BLOCKED" if res.errors else "PASS",
-                "storyboard": states.get("storyboard_preview", "NOT_APPLICABLE"),
                 "structure": ("BLOCKED" if any(k.startswith("film-") and states.get(k) == "BLOCKED"
                                              for k in states)
                               else "VALID" if any(k.startswith("film-") for k in states)
@@ -1287,12 +1268,9 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
     root = Path(root).resolve()
     if route in ("dance", "drama", "motion_transfer"):
         res = Result()
-        if sp.preview_enforced(root, route):
-            for issue in sp.approved_errors(root):
-                res.add("storyboard_preview", "BLOCKED", issue["reason"], issue["code"], error=True)
         if (root / "project.json").is_file():
             check_compiled_inputs(root, route, res)
-            for issue in sp.action_binding_errors(root):
+            for issue in drama_binding.action_binding_errors(root):
                 res.add("action_reference", "BLOCKED", issue["reason"], issue["code"], error=True)
         return [{"code": e["code"], "reason": e["detail"]} for e in res.errors]
     if route == "galgame":

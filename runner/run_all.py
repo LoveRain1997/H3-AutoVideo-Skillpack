@@ -1480,13 +1480,10 @@ TELA_JSON_FIELDS = frozenset((
     "crf", "pix_fmt", "preset", "first_frame", "last_frame", "image_vae", "ref_mask",
     "ref_cache", "remake", "pins", "keyframe_until", "vram_budget", "dwd_adapter"))
 
-# ---- TELA_LONG_VIDEO_POLICY：单窗不再是全局硬合同 ----
-# 651 帧 / 27.1 s 是上游 Spark 单次能力点，不是每张卡/每种权重的保证；
-# 超出单次能力或显式要求时走 windowed_long_video，窗口数由构建期计算。
-TELA_SINGLE_PASS_FRAMES = 651
-TELA_SINGLE_PASS_SECONDS = 27.1
-TELA_MIN_WINDOW_FRAMES = 39
-TELA_MAX_SEGMENT_SECONDS = 600
+# ---- TELA_LONG_VIDEO_POLICY ----
+# Engine sampling boundary and production window policy are owned by
+# tools/tela_window_plan.py + templates/tela/profiles.json; Runner only reads
+# them. 651/124/39/600 are not maintained as separate literals here.
 OOM_PATTERNS = ("out of memory", "outofmemory", "allocation failed", "failed to allocate",
                 "vram budget", "not enough memory", "显存不足", "内存不足", "cuda error")
 
@@ -1518,7 +1515,8 @@ def tela_window_args(args):
 
 def tela_required_window_frames(scenes, fps=24):
     """本工程 single_pass 段需要的最小窗口帧数（按真实段长 + 17j+5 网格）。"""
-    need = TELA_MIN_WINDOW_FRAMES
+    import tela_window_plan as tw
+    need = tw.MIN_WINDOW_FRAMES
     for sc in scenes or []:
         if str(sc.get("render_strategy") or "single_pass") != "single_pass":
             continue
@@ -1536,16 +1534,27 @@ def tela_single_pass_problems(policy, scenes, fps=24):
     返回空列表 = 合同成立。CLI 通道不需要 serve 启动参数；server 通道才要求
     serve 启动参数覆盖本工程所有 single_pass 段。
     """
+    import tela_window_plan as tw
     out, args = [], tela_serve_args(policy)
     transport = str((policy or {}).get("tela_transport") or "cli").lower()
+    ordinary = tw.ordinary_single_pass_frames()
+    sampling = tw.SINGLE_PASS_MAX_FRAMES
     singles = [sc for sc in (scenes or [])
                if str(sc.get("render_strategy") or "single_pass") == "single_pass"]
     if not singles:
         return out
     need = tela_required_window_frames(singles, fps)
-    if need > TELA_SINGLE_PASS_FRAMES:
-        out.append(f"single_pass 段需要 {need} 帧，超过上游单次能力点 "
-                   f"{TELA_SINGLE_PASS_FRAMES} 帧；请改成 windowed_long_video")
+    for sc in singles:
+        try:
+            n = frames_from_seconds(sc.get("seconds", 0), fps)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if n > ordinary and not sc.get("extend_from"):
+            out.append(f"视频段 {sc.get('id', '?')}: single_pass 需要 {n} 帧，超过普通短片段生产窗口 "
+                       f"{ordinary} 帧；Skillpack 不支持单窗长视频，"
+                       "请改成 windowed_long_video 或跨 Job tela_extend")
+            if n > sampling:
+                out.append(f"single_pass 段需要 {n} 帧，超过上游单次能力点 {sampling} 帧")
     if transport != "server":
         return out
     frames, rope = tela_window_args(args)
@@ -2719,40 +2728,46 @@ def _trim_video_to_frames(src: Path, out: Path, frames: int, fps: int, *, start=
     return out
 
 
-def audio_tail_activity(samples, sr: int, cut_seconds: float) -> dict:
-    """Return whether the 300ms before a tail trim still carries speech-like audio.
+def audio_tail_activity(samples, sr: int, cut_seconds: float, speech_windows=None) -> dict:
+    """Return whether the 300ms before a tail trim cuts through a known speech window.
 
-    Baseline is the median 50ms RMS over the whole clip, so continuous music /
-    room tone does not look like a cut-off line; speech near the cut is much
-    louder than the clip median and above the absolute floor.
+    Speech activity is structural metadata from the dialogue/audio plan
+    (``speech_windows``: ``[[start_seconds, end_seconds], ...]``).  RMS is only
+    used as an absolute audibility floor inside such a window; without speech
+    metadata a loud music tail is never guessed to be dialogue.
     """
     if not samples or sr <= 0:
         return {"available": False, "active": False}
-    hop = max(1, int(sr * 0.05))
-    levels = []
-    for start in range(0, len(samples) - hop + 1, hop):
-        seg = samples[start:start + hop]
-        rms = math.sqrt(sum(float(v) * v for v in seg) / len(seg)) / 32768.0
-        levels.append(20 * math.log10(rms + 1e-9))
-    if not levels:
-        return {"available": False, "active": False}
+    if speech_windows is None:
+        return {"available": True, "active": False, "basis": "no_speech_window_metadata",
+                "tail_db": None, "baseline_db": None}
     cut_idx = min(len(samples), max(0, int(round(cut_seconds * sr))))
     tail = samples[max(0, cut_idx - int(sr * 0.30)):cut_idx]
     if not tail:
         return {"available": False, "active": False}
     tail_rms = math.sqrt(sum(float(v) * v for v in tail) / len(tail)) / 32768.0
     tail_db = 20 * math.log10(tail_rms + 1e-9)
-    baseline_db = statistics.median(levels)
-    active = tail_db > -38.0 and tail_db > baseline_db + 10.0
+    in_speech = False
+    for w in speech_windows or []:
+        try:
+            a, b = float(w[0]), float(w[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if a <= cut_seconds <= b + 1e-6:
+            in_speech = True
+            break
+    active = bool(in_speech and tail_db > -38.0)
     return {
         "available": True,
         "active": active,
+        "basis": "speech_window_metadata",
+        "speech_at_cut": in_speech,
         "tail_db": round(tail_db, 2),
-        "baseline_db": round(baseline_db, 2),
+        "baseline_db": None,
     }
 
 
-def _video_audio_tail_activity(src: Path, cut_seconds: float) -> dict:
+def _video_audio_tail_activity(src: Path, cut_seconds: float, speech_windows=None) -> dict:
     proc = subprocess.run(
         ["ffmpeg", "-v", "error", "-i", str(src), "-vn", "-ac", "1",
          "-ar", "16000", "-f", "s16le", "-"],
@@ -2764,16 +2779,16 @@ def _video_audio_tail_activity(src: Path, cut_seconds: float) -> dict:
     samples.frombytes(proc.stdout[: len(proc.stdout) // 2 * 2])
     if sys.byteorder == "big":
         samples.byteswap()
-    return audio_tail_activity(samples, 16000, cut_seconds)
+    return audio_tail_activity(samples, 16000, cut_seconds, speech_windows)
 
 
-def _guard_delivery_audio_cut(src: Path, cut_seconds: float, label: str) -> None:
-    activity = _video_audio_tail_activity(src, cut_seconds)
+def _guard_delivery_audio_cut(src: Path, cut_seconds: float, label: str, speech_windows=None) -> None:
+    activity = _video_audio_tail_activity(src, cut_seconds, speech_windows)
     if activity.get("active"):
         fail(
             f"交付裁切会切断仍在持续的语音：{label} 裁点 {cut_seconds:.3f}s 前 300ms "
-            f"RMS {activity['tail_db']:.1f}dB（全段中位 {activity['baseline_db']:.1f}dB）。"
-            "请重新分配该段时长、前移/拆分台词，重新构建并复核有效尾帧；不得静默裁掉尾音。"
+            f"RMS {activity['tail_db']:.1f}dB。请重新分配该段时长、前移/拆分台词，"
+            "重新构建并复核有效尾帧；不得静默裁掉尾音。"
         )
 
 
@@ -2799,7 +2814,8 @@ def trim_delivery_segments(outputs, plan: dict, workdir: Path, *, guard_audio_cu
         out = workdir / f"{idx:02d}_{row.get('id') or 'seg'}.mp4"
         if guard_audio_cut:
             _guard_delivery_audio_cut(
-                Path(src), frames / fps, str(row.get("id") or f"段 {idx:02d}")
+                Path(src), frames / fps, str(row.get("id") or f"段 {idx:02d}"),
+                row.get("speech_windows") or row.get("dialogue_windows"),
             )
         _trim_video_to_frames(Path(src), out, frames, fps)
         log(f"分段交付裁切：{row.get('id') or Path(src).name} → {frames} 帧/{frames / fps:g}s ("
@@ -2842,14 +2858,13 @@ class TelaCliClient(TelaClient):
                  window_blend=None, expected_windows=1):
         super().__init__("http://tela.invalid", workdir, timeout_s=timeout_s, poll_s=poll_s)
         self.device_meter = None
-        self.preview_root = None
-        self.preview_checked = False
         self.tela_bin = str(tela_bin)
         self.models_dir = str(models_dir) if models_dir else ""
         # `tela render` 原生支持 per-Job 窗口参数；single_pass / windowed 都落到命令行。
+        import tela_window_plan as tw
         self.window_frames = (int(window_frames) if isinstance(window_frames, int)
                               and not isinstance(window_frames, bool) and window_frames > 0
-                              else TELA_SINGLE_PASS_FRAMES)
+                              else tw.SINGLE_PASS_MAX_FRAMES)
         self.window_rope = str(window_rope or "global")
         self.window_overlap = (int(window_overlap)
                                if isinstance(window_overlap, int) and window_overlap > 0 else 0)
@@ -2866,40 +2881,12 @@ class TelaCliClient(TelaClient):
         self.window_blend = str(p.get("blend") or "")
         self.expected_windows = int(p.get("expected_windows") or 1)
 
-    def _recover_preview_memory(self):
-        if not self.preview_root:
-            return False
-        import resource_runtime as rr
-        import tela_window_plan as tw
-        before = tw.probe().get("gpu")
-        if not before or before.get("free_mb") is None:
-            return False
-        result = rr.release_approved_preview(self.preview_root)
-        log(f"Tela 本机预演显存交接 {result}")
-        if not result.startswith("REQUESTED"):
-            return False
-        for _ in range(10):
-            time.sleep(.5)
-            after = tw.probe().get("gpu")
-            if (after and all(before[k] == after[k] for k in ("name", "driver", "total_mb"))
-                    and after["free_mb"] > before["free_mb"]):
-                log(f"可用显存 {before['free_mb']} → {after['free_mb']} MiB")
-                return True
-        return False
-
     def _render_attempts(self, args, out):
-        if self.preview_root and not self.preview_checked:
-            self._recover_preview_memory()
-            self.preview_checked = True
-        for attempt in range(2):
-            rc, stdout, lines = self._run(args, timeout=self.timeout_s)
-            diagnostic = "\n".join([stdout or "", *lines]).lower()
-            self.render_oom = bool(rc) and any(p in diagnostic for p in (
-                "out of memory", "outofmemory", "cuda_error_out_of_memory", "显存不足", "显存溢出"))
-            if not self.render_oom or attempt or out.exists() or not self._recover_preview_memory():
-                return rc, stdout, lines
-            self.last_request["payload"]["retry_after_preview_oom"] = {"exit_code": rc}
-            log(f"Tela 首次 OOM (rc={rc})，已实测显存回升，原参数仅重试一次")
+        rc, stdout, lines = self._run(args, timeout=self.timeout_s)
+        diagnostic = "\n".join([stdout or "", *lines]).lower()
+        self.render_oom = bool(rc) and any(p in diagnostic for p in (
+            "out of memory", "outofmemory", "cuda_error_out_of_memory", "显存不足", "显存溢出"))
+        return rc, stdout, lines
 
     def _run(self, args, timeout=None, echo=True):
         """跑一次 tela，返回 (退出码, stdout, stderr 行)。stderr 逐行转进 run.log（Tela 的日志只在 stderr）。"""
@@ -5431,15 +5418,14 @@ def check_reference_resolution(cfg: dict, scenes: list, pre: list) -> None:
             pre.append(f"视频段 {sid} 的 ref_files 与 {name} 的参考清单不一致："
                        f"清单 {want} / 实际 {have}——参考图由构建期决定，"
                        f"改参考请改 task/reference-map.json 后重新构建")
-    # P0-C/P0-D shared action-reference fact contract: use the same validator as
-    # tools/check_deliverables.py instead of a Runner-local copy. It checks compiled
-    # <Picture N> / input_slot, ref_files, soft-reference pins, and approved identity
-    # (Job + Shot + Moment + control + sha256) plus required-moment coverage.
+    # Shared action-reference fact contract: use the same validator as
+    # tools/check_deliverables.py. It checks compiled <Picture N> / input_slot,
+    # ref_files, soft-reference pins and real file/hash without any preview receipt.
     try:
-        import storyboard_preview as _sp
-        for issue in _sp.action_binding_errors(BASE, cfg):
+        import drama_binding as _db
+        for issue in _db.action_binding_errors(BASE, cfg):
             pre.append(f"{issue.get('code', 'E_ACTION_REF')}: {issue.get('reason', '')}")
-    except Exception as exc:  # missing tools or unreadable project/receipt must block, not pass silently
+    except Exception as exc:
         pre.append(f"E_ACTION_REF_CHECK: action reference check unavailable ({type(exc).__name__}: {exc})")
 
 
@@ -6299,14 +6285,19 @@ def main():
         if not (sc.get("prompt") or "").strip():
             pre.append(f"视频段 {sid} prompt 为空")
         sec = sc.get("seconds")
-        seg_limit = TELA_MAX_SEGMENT_SECONDS if engine == "tela" else float(
-            cfg.get("max_segment_seconds", 15))
+        if engine == "tela":
+            import tela_window_plan as tw
+            import engine_limits as _el
+            seg_limit = _el.limits_for("tela").max_segment_seconds
+            ordinary_frames = tw.ordinary_single_pass_frames()
+            sampling_frames = tw.SINGLE_PASS_MAX_FRAMES
+        else:
+            seg_limit = float(cfg.get("max_segment_seconds", 15))
         if sec is None or not (0.4 < float(sec) <= seg_limit):
             pre.append(f"视频段 {sid} seconds={sec} 越界（(0.4, {seg_limit:g}]）")
         if engine == "tela":
             st = str(sc.get("render_strategy") or "single_pass")
             total = frames_from_seconds(sec or 0, cfg_defaults.get("fps") or 24)
-            import tela_window_plan as tw
             if sc.get("extend_from"):
                 try:
                     tw.extend_plan(all_scenes, sc, int(cfg_defaults.get("fps") or 24),
@@ -6326,16 +6317,19 @@ def main():
                     wp, prompt=sc.get("prompt") or "", sampler=sampler, strategy=st,
                     transport=policy.get("tela_transport", "cli")))
             if st == "single_pass":
-                if total > TELA_SINGLE_PASS_FRAMES:
+                if total > ordinary_frames and not sc.get("extend_from"):
+                    pre.append(f"视频段 {sid}: single_pass 需要 {total} 帧，超过普通短片段生产窗口 "
+                               f"{ordinary_frames} 帧；不支持单窗长视频，改成 windowed_long_video")
+                elif total > sampling_frames:
                     pre.append(f"视频段 {sid}: single_pass 需要 {total} 帧，超过上游单次能力点 "
-                               f"{TELA_SINGLE_PASS_FRAMES} 帧；改成 windowed_long_video")
+                               f"{sampling_frames} 帧；改成 windowed_long_video")
             elif st == "windowed_long_video":
                 wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
                 if str((policy or {}).get("tela_transport") or "cli") != "cli":
                     pre.append(f"视频段 {sid}: windowed_long_video 目前只支持 tela_transport=cli；"
                                "HTTP 请求级 window_* 会被 serve 忽略")
                 frames_w, ov = wp.get("frames"), wp.get("overlap")
-                if not isinstance(frames_w, int) or frames_w < TELA_MIN_WINDOW_FRAMES \
+                if not isinstance(frames_w, int) or frames_w < tw.MIN_WINDOW_FRAMES \
                         or frames_w % 17 != 5:
                     pre.append(f"视频段 {sid}: window_plan.frames={frames_w!r} 不符合 17j+5 网格")
                 if not isinstance(ov, int) or ov <= 0:
@@ -6424,6 +6418,8 @@ def main():
                 if p.is_file():
                     cf_check_guide(f"视频段 {sc['id']} 引导视频 {k + 1}", p, sc.get("seconds"), pre)
     if engine == "tela":
+        import tela_window_plan as tw
+        import engine_limits as _el
         # Tela 按扩展名认输入：不认识的扩展名连任务都不收，提交前先拦下
         for a in assets:
             for r in a.get("refs") or []:
@@ -6471,7 +6467,7 @@ def main():
                 pre.append(f"视频段 {sc['id']}：{'/'.join(bad)} 是 serve 启动参数，"
                            f"写在工程里无效（tela serve 忽略请求级 window_*，画面仍按窗口切），"
                            f"请移进 execution-policy.json 的 tela_serve_args，"
-                           f"例如 \"--window-frames {TELA_SINGLE_PASS_FRAMES} --window-rope global\"")
+                           f"例如 \"--window-frames {tw.SINGLE_PASS_MAX_FRAMES} --window-rope global\"")
             tela_preflight(f"视频段 {sc['id']}", sg(sc), scene_map(sc),
                            prompt=sc.get("prompt", ""),
                            seed=sc.get("seed", cfg_defaults.get("seed")),
@@ -6487,16 +6483,16 @@ def main():
                            has_voice_refs=bool(sc.get("voice_references")))
 
         # ---- Tela 长视频窗口合同静态门禁 ----
-        # 段长上限 600 s 只是工程防呆；真正分界是 single_pass ≤651 帧，超出必须
-        # windowed_long_video，并由 tasks 的 window_plan 校验窗口数。Tela 的
-        # windowed_long_video 是同一 Job 内滚动窗口，不是按 120 s 截断。
+        # 段长上限只是工程防呆；single_pass 的普通生产窗口由 tela_window_plan
+        # 统一选择，windowed_long_video 是同一 Job 内滚动窗口。
+        tela_seg_limit = _el.limits_for("tela").max_segment_seconds
         for sc in scenes:
             try:
                 sec = float(sc.get("seconds", 0))
             except (TypeError, ValueError):
                 continue
-            if sec > TELA_MAX_SEGMENT_SECONDS + 1e-6:
-                pre.append(f"视频段 {sc['id']}：{sec:g}s 超过工程防呆上限 {TELA_MAX_SEGMENT_SECONDS}s——"
+            if sec > tela_seg_limit + 1e-6:
+                pre.append(f"视频段 {sc['id']}：{sec:g}s 超过工程防呆上限 {tela_seg_limit}s——"
                            f"先确认这是否真是单 Job 长镜头；不要用独立段伪装成一镜到底")
         for k in sorted(x for x in cfg if str(x).startswith("window_")):
             pre.append(f"工程根上写了 {k}：窗口参数只认 execution-policy.json 的 tela_serve_args，删掉这里")
@@ -6889,7 +6885,7 @@ def main():
             if engine == "tela":
                 if hasattr(client, "set_window_plan"):
                     if not tela_plan:
-                        tela_plan = {"frames": max(TELA_MIN_WINDOW_FRAMES, frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24))),
+                        tela_plan = {"frames": max(tw.MIN_WINDOW_FRAMES, frames_from_seconds(sc.get("seconds", 10), cfg_defaults.get("fps", 24))),
                                      "overlap": 0, "rope": "global", "expected_windows": 1,
                                      "render_strategy": "single_pass"}
                     if sc.get("extend_from"):
@@ -7293,7 +7289,6 @@ def main():
                                 pr.requirements_for_graph(sg(sc), engine), "cli",
                                 cfg["engine_lock"].get("engine_version"), resource_policy)
                 history_key = rec["history_key"]
-                client.preview_root = BASE if cfg.get("mode") == "drama" and (BASE / "task/storyboard-preview.json").is_file() else None
                 client.device_meter = tw.DevicePeak(host["gpu"]) if history_key else None
                 client.render_elapsed = None
                 log(f"{sid} 显存复核 {host['gpu']} / {rec['basis']} / {rec['action']}，沿用已审核窗口")

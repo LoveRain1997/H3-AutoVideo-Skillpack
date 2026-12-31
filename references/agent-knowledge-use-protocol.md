@@ -28,7 +28,7 @@
 - **短剧需求交接**：意图路由先对照用户原句，在 `task/creative_context.json` 现有 `user_requirements` 中保留 `requirement_id / statement / evidence_excerpt`。明确要拍出交锋（如夺刀后反制）用 `kind=require_onscreen_combat`，明确要拍出影响动作或状态的特效用 `require_causal_vfx`。否定、只讲述往事、舞剑展示、纯装饰效果不据此归类。两类要求各自派生项目已选知识，无需重复填写 select。与排除冲突先澄清。设计将要求落到对应场景和镜头时间内的事件，同类只有一项要求时自动关联，多项时用事件 `requirement_refs` 引用各自的 `requirement_id`。脚本核对关联与时间覆盖，导演逐项核实原意。
 - **导演语义选择责任**：知识可用不等于自动进上下文。进入设计前，主导演必须按 Scene/Shot 从原文和用户意图判断专业知识是否适用（例如是否真的发生实质攻防或特效因果，是否出现高密度快剪、蒙太奇、负片/半色调、故障/VHS/印刷/图形棚等可见后期语言，而不仅是出现词语、兵器或舞台表演），再通过 `knowledge browse --route R` 或 `task.drama_direction` 查模块入口并写入现有 `knowledge_policy.select` / `knowledge_refs`。不要求导演或用户先背模块 ID 或说出术语；不由 Python 按关键词判定，不新增第二套判断 JSON。选择知识只表示应读取和判断，不强制生成完整事件表；文戏、武戏和日常戏共存时只让相关 Scene/Shot 加载对应知识。
 - **短剧事件**：按阅读合同 `progressive.drama_direction`，已写入攻防或特效事件就按需交付相应非风格章节。设计阶段默认只给章节定位（`task.drama_direction.chapters`），正文用 `task next --section capabilities`、`reading page` 或 `advance --details` 按需读完整技法段；Job 只在时间相交时收到自检段，显式排除优先。摘录不修改授权、阅读登记或艺术结论。
-- **镜头级隔离**：项目允许某种风格，不代表每个镜头都使用。镜头 `knowledge_refs`（舞蹈 `task/storyboard.json` `segments[].shots[]`；短剧 `task/drama/drama-plan.json` `scenes[].shots[]`；动作迁移 `master/transfer-plan.json` `segments[]`；Galgame `task/galgame/story-master.json` `scenes[]`）必须是项目有效选择的子集。导演阶段可了解全片风格，单镜头生成只接收本镜声明的 L2/L3 模块；未声明的风格不注入。同一镜头还可写可选 `still_design`（`facts` / `composition` / `narrative` / 可选 `motif`）作为分镜静帧的三层画面意图，由导演撰写并原样传入 `storyboard_preview` packet 的 `director_still_context`；它是导演设计，不是强制字段、审美评分或脚本判断项。
+- **镜头级隔离**：项目允许某种风格，不代表每个镜头都使用。镜头 `knowledge_refs`（舞蹈 `task/storyboard.json` `segments[].shots[]`；短剧 `task/drama/drama-plan.json` `scenes[].shots[]`；动作迁移 `master/transfer-plan.json` `segments[]`；Galgame `task/galgame/story-master.json` `scenes[]`）必须是项目有效选择的子集。导演阶段可了解全片风格，单镜头生成只接收本镜声明的 L2/L3 模块；未声明的风格不注入。同一镜头还可写可选 `still_design`（`facts` / `composition` / `narrative` / 可选 `motif`）作为分镜静帧的三层画面意图，由导演撰写，写正式关键帧/多格分镜生图提示词时直接读取；它是导演设计，不是强制字段、审美评分或脚本判断项。
 - **优先级覆盖**：① 用户明确要求与禁止项 ＞ ② 参考图视觉权责与项目锁定 ＞ ③ 当前场景及镜头导演意图 ＞ ④ 已选定特殊风格知识 ＞ ⑤ 已选定通用专业技法 ＞ ⑥ 历史案例与经验建议。低优先级知识不得覆盖高优先级创作授权（歌词/脚本里的气氛词不能诱导背景黑化、添加未授权特效，与视觉权限污染同类）。
 - **工具**：`knowledge browse --route R [--project P]` 看四层索引、四态与紧凑 `related_map`（加 `--around <知识ID...>` 只看指定种子的关系邻域，不输出全目录）；`knowledge search ... [--project P]` 词面定位章节且跳过 `excluded` 与 `incompatible`；`knowledge chapter` 按精确标题读大纲或正文；`knowledge context --project P [--shot ID]` 看镜头级注入清单；`knowledge check --repo|--project P` 做事实检查（索引入口/文件存在、路由兼容、`requires` 硬依赖与 `related` 指针可解析、排除项未被加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格）。
 - **诚实边界**：脚本只约束 Skill 构建的上下文、阅读计划、检索与结构化引用，**不能证明外部 AI 从未自行读取其他文件**，也不按关键词判断画面是否克苏鲁或是否有艺术质量；不以 Token 数作为艺术质量指标。
@@ -48,6 +48,15 @@
 | **知识关联** | 已找到一个相关知识点，想知道它的协同、替代、权衡或失败经验 | `knowledge browse --route R --around <知识ID...>`（关系邻域）、现有 Knowledge Graph、`related` / `requires` 关系 | 按当前镜头目标选择邻域里真正有用的机制；不把整张关系图当必读清单 |
 | **能力驱动** | 导演已有设计，需要找一种动画、生成、参考、分析或交付能力来实现 | `knowledge browse --brief` / `capability list --domain "<领域>"` → `owner_skills` → `capability list --id <ID>` | 先有作品目标再选能力；用所属专业 Skill 核对适用与不适用条件、组合方式及本机实现状态，不为使用目录中的能力而改创作目标 |
 | **Provider 驱动** | 已选定具体实现或模式（如 H3 Ref2VA / FL2VA / I2VA、ACE-Step、Qwen3-TTS、Qwen Image、Tela / ComfyUI） | `capability list --id <ID>` 或显式 `--use` 后的选择结果（含 `owner_skills`、实现 `notes`、`direction_source/direction_locator`）；通用导航查 `KNOWLEDGE_INDEX.md`「Provider 技术知识直达」，模式专属入口在所属专业 Skill（如 `h3-multimodal-prompt`） | 读所选实现对应的技术原文与字段/输入边界，再写提示词或执行配置；不用全库盲搜，也不必重读其他 Provider 的文档 |
+
+**同一目录如何产生不同设计（AI 的召回责任）**：`knowledge browse --brief` 与 `cross_domain_navigation` 返回的是路线目录，不随 brief 变化；专业差异发生在 AI 把委托翻译成问题并选择原文之后。
+
+| 委托 | AI 先拆出的创作问题与机会 | 按需查的专业入口（示例） | 设计应出现的方向差异 |
+|---|---|---|---|
+| 雨夜庭院，两名剑客决斗 | 兵器接触的发力、重心与攻防节奏；低照度雨夜如何看清动作；复杂动作过程是否需要动作分解宫格；击打/雨声与剪辑重音如何配合 | `L2.combat_melee` / `COMBAT-CHOREOGRAPHY.md`（§2.2 动作链与 §2.2.7 武打运镜）、`LIGHTING-REVEAL.md`、`KEYFRAME-DIRECTING.md`，按需考虑 `action_previsualization` | 高信息密度提示词；用正式动作分解宫格/首尾关键帧控制交锋节点；重点写支撑脚、兵器轨迹、接触停顿与镜头随招式加速；不加载午睡类留白模板 |
+| 一只猫在午后窗台打盹 | 微动作与呼吸如何可见；窗光在毛色/窗台/尘埃上的缓慢变化；留白、观察视角和自然环境声如何形成松弛感 | `ACTING.md` / 表演观察、`LIGHTING-REVEAL.md`、`COMPOSITION.md`，不需要 `L2.combat_melee` 或动作分解宫格 | 低密度、较长镜头或少量切点；重点写光的移动、耳朵/尾巴的细小反应与窗台空间；不调用武打动作链、兵器接触或高密度动作提示词 |
+
+若设计没有因委托产生这种差异，问题不在 CLI 输出，而在 AI 没有完成问题拆解、知识选择和应用。
 
 **创作环境与知识发现**（同一套现用入口，不要求所有环境都调用工程命令）：
 
@@ -169,7 +178,7 @@ Provider 技术知识只约束“怎么实现”，不反客为主改变导演�
 
 **阶段模式按整支舞的动作、风格和衔接需求查找原文，保留条目、出处与应用位置；目录或摘要只用于定位。** 不得以目录、摘要或关键词搜索结果替代实际采用的完整适用原文；不要求预读全库。
 
-**表演素材库按需调用**：任务涉及人物情绪表演、面部特写、微表情、角色魅力或舞者神态时，导演按 performance 库定位 `references/human-performance-expression-library.md` 的完整适用条目（必要时全文），按动机与情境挑选，不无条件套用全部内容——性感舞蹈不必调用悲伤情绪链，开心角色不套委屈隐忍，离别场景可取情绪递进与强忍委屈，愤怒冲突可选爆发型或克制型。素材进入现有自由文本字段（编舞的 `motions[].description` / `visual_event`，短剧的 `performance_events.visible_behavior` 等），不新增字段、不另立填表流程。素材库的面部/微表情词汇只用于表演构思与关键帧生图；编译 H3 视频提示词时改写为视线方向、头部朝向、呼吸与停顿、手部/身体动作等非五官的可执行过程，不写五官/脸型/肤色/面部描写。
+**表演素材库按需调用**：任务涉及人物情绪表演、面部特写、微表情、角色魅力或舞者神态时，导演按 performance 库定位 `references/human-performance-expression-library.md` 的完整适用条目（必要时全文），按动机与情境挑选，不无条件套用全部内容——性感舞蹈不必调用悲伤情绪链，开心角色不套委屈隐忍，离别场景可取情绪递进与强忍委屈，愤怒冲突可选爆发型或克制型。素材进入现有自由文本字段或自然语言导演母稿（编舞的 `motions[].description` / `visual_event`，短剧的表演自然语言与 H3 提示词；不写入已删除的 `performance_events.visible_behavior` 字段），不新增字段、不另立填表流程。素材库的面部/微表情词汇只用于表演构思与关键帧生图；编译 H3 视频提示词时改写为视线方向、头部朝向、呼吸与停顿、手部/身体动作等非五官的可执行过程，不写五官/脸型/肤色/面部描写。
 
 本文件规定通用读取（§0）、证据要求（§1）与记录字段（§3），不重复各业务创作流程。
 

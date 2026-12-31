@@ -519,11 +519,7 @@ class FilmAestheticsKnowledge(unittest.TestCase):
     def test_schemas_accept_optional_still_design_and_visual_motif(self):
         import jsonschema
         drama = json.loads((REPO / "schemas/drama-plan-v2.schema.json").read_text(encoding="utf-8"))
-        shot_schema = drama["definitions"]["shot"]["properties"]["still_design"]
-        jsonschema.validate({"facts": "a", "composition": "b", "narrative": "c", "motif": "d"}, shot_schema)
-        with self.assertRaises(jsonschema.ValidationError):
-            jsonschema.validate({"unknown": "x"}, shot_schema)
-        self.assertNotIn("still_design", drama["definitions"]["shot"].get("required", []))
+        self.assertNotIn("still_design", drama["definitions"]["shot"]["properties"])
         thesis = drama["properties"]["directorial_thesis"]
         self.assertIn("visual_motif", thesis["properties"])
         self.assertNotIn("visual_motif", thesis.get("required", []))

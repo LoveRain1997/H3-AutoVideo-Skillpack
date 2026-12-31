@@ -414,6 +414,10 @@ def seam_requirement(job, boundary, config, previous_id=None, prior_ids=None):
         source = str(config.get("extend_from") or _video_ref_job(config.get("video_ref")) or previous_id or "")
         return {"level": "same_shot", "evidence": "addguide / extend_from in the build configuration",
                 "sources": [source] if source else []}
+    if camera == "continue":
+        source = _video_ref_job(config.get("video_ref")) or previous_id
+        return {"level": "same_shot", "evidence": "boundary camera_relation=continue",
+                "sources": [source] if source else []}
     if boundary is not None:
         # Including hard_cut: a cut changes the camera/edit, not the world or performance state.
         return {"level": "state",
@@ -550,6 +554,16 @@ def design_errors(root, route, scope):
         mandatory = required(root)
         refmap, temporal, state_assets = _reference_map(root)
         rows = _boundaries(root)
+        for row in rows:
+            transition = row.get("transition") or {}
+            if not isinstance(transition, dict):
+                continue
+            _, explicit_break = _all_none_refs(transition)
+            if explicit_break and transition.get("camera_relation") == "continue":
+                errors.append(
+                    f"{row.get('to')}: continuity_reference=['none'] conflicts with camera_relation=continue; "
+                    "an independent seam cannot claim the previous camera continues — use new_angle / "
+                    "new_distance / reset / n/a and write a standard film transition, or change the continuity design")
         requirements = seam_requirements(jobs, rows, _config_overrides(root))
         seen = set()
         positions = {jid.lower(): index for index, (jid, _) in enumerate(jobs)}

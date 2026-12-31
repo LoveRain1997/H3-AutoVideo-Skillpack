@@ -10,16 +10,12 @@ The context carries ONLY what the current shot needs plus the cross-shot
 continuity state - never the whole project's characters or research material:
 
   - user hard constraints and creative freedom (from the user contract)
-  - the scene(s)/beats the job's shot draws on
-  - characters/assets actually in frame, with their asset/reference ids
   - the Job's event tracks, sliced from the Scene's authoritative scene_timeline
     and shifted to Job-local seconds (seven tracks, sound_events included)
-  - the sound contract: voice profiles of everyone who speaks or is in frame,
-    the Scene's audio direction, and the audio handoff in/out
-  - handoff in/out
+  - the sound contract: voice profiles of everyone who speaks or is in frame
+    and the Scene's execution audio direction fields
   - H3 mode allowance: mode + duration limit read from the plan/job
     (max_duration comes only from a verified registry record, when found)
-  - the job's acceptance criteria
   - sha256 of plan / contract / canon / reference registry / asset registry
 
 Capability status and user approval are recorded as facts in the context and
@@ -118,65 +114,66 @@ def _asset_map(root: Path, plan: dict) -> tuple[dict[str, dict], str | None]:
             if isinstance(a, dict) and a.get("asset_id")}, None
 
 
-def _appearance_state(job: dict, assets: dict[str, dict]) -> tuple[list[dict], list[dict]]:
-    """Resolve declared visual-state assets for a Job's in/out handoff.
+def _appearance_state(scene: dict, job: dict, assets: dict[str, dict]) -> tuple[list[dict], list[dict]]:
+    """Resolve the visual-state assets actually declared at this Job's window.
 
-    Missing, wrong-owner or retired assets are reported as structural errors.
-    Approval is reported separately: the user/director may still be reviewing it.
+    Rows come from the minimal visual-state snapshot in blocking.state_timeline.
+    No pose/position prose is read or copied. Missing, wrong-owner, retired or
+    unapproved assets are reported as factual binding issues.
     """
+    from drama_state import state_at
+    window = job.get("scene_time_range")
+    if not (isinstance(window, (list, tuple)) and len(window) == 2):
+        return [], []
+    start, end = window
+    snapshots = [("handoff_in", state_at(scene, start)),
+                 ("handoff_out", state_at(scene, end, outgoing=True))]
     rows: list[dict] = []
     errors: list[dict] = []
-    for side in ("handoff_in", "handoff_out"):
-        for c in (job.get(side) or {}).get("characters", []) or []:
-            if not isinstance(c, dict):
-                continue
-            cid = c.get("character_id")
-            ids = c.get("appearance_state_asset_ids") or []
-            resolved = []
-            for aid in ids:
-                asset = assets.get(aid)
-                if asset is None:
-                    errors.append({"code": "VISUAL_STATE_ASSET_MISSING",
-                                   "character_id": cid, "asset_id": aid,
-                                   "message": "appearance_state_asset_ids references an unregistered asset"})
-                    continue
-                if asset.get("owner_id") != cid:
-                    errors.append({"code": "VISUAL_STATE_OWNER_MISMATCH",
-                                   "character_id": cid, "asset_id": aid,
-                                   "message": f"asset owner is {asset.get('owner_id')!r}"})
-                if asset.get("status") != "active":
-                    errors.append({"code": "VISUAL_STATE_NOT_ACTIVE",
-                                   "character_id": cid, "asset_id": aid,
-                                   "message": f"asset status is {asset.get('status')!r}"})
-                approval = (asset.get("approval") or {}).get("status")
-                if approval not in ("approved",):
-                    errors.append({"code": "VISUAL_STATE_NOT_APPROVED",
-                                   "character_id": cid, "asset_id": aid,
-                                   "message": f"asset approval is {approval!r}; review before generation"})
-                resolved.append({
-                    "asset_id": aid,
-                    "state_key": asset.get("state_key"),
-                    "state_family": asset.get("state_family"),
-                    "asset_type": asset.get("asset_type"),
-                    "status": asset.get("status"),
-                    "approval": approval,
-                })
-            if ids:
-                rows.append({"character_id": cid, "side": side,
-                             "asset_ids": list(ids), "assets": resolved})
-    return rows, errors
 
+    def inspect(asset_id: str, owner: str | None, *, kind: str):
+        asset = assets.get(asset_id)
+        if asset is None:
+            errors.append({"code": "VISUAL_STATE_ASSET_MISSING", "character_id": owner,
+                           "asset_id": asset_id,
+                           "message": f"{kind} references an unregistered asset"})
+            return None
+        if owner and asset.get("owner_id") != owner:
+            errors.append({"code": "VISUAL_STATE_OWNER_MISMATCH", "character_id": owner,
+                           "asset_id": asset_id,
+                           "message": f"asset owner is {asset.get('owner_id')!r}"})
+        if asset.get("status") != "active":
+            errors.append({"code": "VISUAL_STATE_NOT_ACTIVE", "character_id": owner,
+                           "asset_id": asset_id,
+                           "message": f"asset status is {asset.get('status')!r}"})
+        approval = (asset.get("approval") or {}).get("status")
+        if approval not in ("approved",):
+            errors.append({"code": "VISUAL_STATE_NOT_APPROVED", "character_id": owner,
+                           "asset_id": asset_id,
+                           "message": f"asset approval is {approval!r}; review before generation"})
+        return {"asset_id": asset_id, "state_key": asset.get("state_key"),
+                "state_family": asset.get("state_family"),
+                "asset_type": asset.get("asset_type"),
+                "status": asset.get("status"), "approval": approval}
 
-def _appearance_sets(job: dict, side: str) -> dict[str, frozenset[str]]:
-    out: dict[str, frozenset[str]] = {}
-    for c in (job.get(side) or {}).get("characters", []) or []:
-        if not isinstance(c, dict):
+    for side, row in snapshots:
+        if not row:
             continue
-        cid = c.get("character_id")
-        ids = c.get("appearance_state_asset_ids") or []
-        if cid and ids:
-            out[cid] = frozenset(ids)
-    return out
+        for cid in sorted({c["character_id"] for c in row.get("characters") or []
+                           if isinstance(c, dict) and c.get("character_id")}):
+            person = next(c for c in row["characters"] if c.get("character_id") == cid)
+            ids = [aid for aid in (person.get("appearance_state_asset_ids") or []) if aid]
+            if not ids:
+                continue
+            resolved = [r for r in (inspect(aid, cid, kind="appearance_state_asset_ids")
+                                    for aid in ids) if r]
+            rows.append({"character_id": cid, "side": side,
+                         "asset_ids": list(ids), "assets": resolved})
+        for prop in row.get("props") or []:
+            if isinstance(prop, dict) and prop.get("visual_state_asset_id"):
+                inspect(prop["visual_state_asset_id"], prop.get("asset_id"),
+                        kind="prop.visual_state_asset_id")
+    return rows, errors
 
 
 def _appearance_bindings(rows: list[dict], picture_slots: list[dict]) -> list[dict]:
@@ -211,37 +208,6 @@ def _appearance_bindings(rows: list[dict], picture_slots: list[dict]) -> list[di
             "unbound_asset_ids": [aid for aid in ids if aid not in bound],
         })
     return out
-
-
-def _appearance_transition_warnings(scene: dict, job: dict) -> list[dict]:
-    """Report an unexplained state change across adjacent Jobs in one Scene."""
-    previous = None
-    for other in scene.get("jobs", []):
-        if other is job:
-            break
-        previous = other
-    if previous is None:
-        return []
-    before = _appearance_sets(previous, "handoff_out")
-    after = _appearance_sets(job, "handoff_in")
-    transition = (job.get("handoff_in") or {}).get("appearance_transition") or {}
-    explained = bool(transition.get("reason"))
-    warnings = []
-    for cid in sorted(set(before) | set(after)):
-        if before.get(cid, frozenset()) == after.get(cid, frozenset()):
-            continue
-        if explained:
-            continue
-        warnings.append({
-            "code": "APPEARANCE_STATE_CHANGED_WITHOUT_TRANSITION",
-            "character_id": cid,
-            "from": sorted(before.get(cid, frozenset())),
-            "to": sorted(after.get(cid, frozenset())),
-            "message": "相邻 Job 的外观状态不同，但 handoff_in 没有 appearance_transition.reason；"
-                       "若是剧情换装/受伤/时间跳跃，请补声明；否则检查是否继承了过期状态",
-        })
-    return warnings
-
 
 
 def _capability(root: Path, mode, engine) -> dict:
@@ -291,8 +257,6 @@ def prepare_contexts(plan_path, project_file=None, *, only_job=None):
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"cannot read plan: {exc}") from exc
 
-    from drama_state import project_handoffs
-    plan = project_handoffs(plan)
     jobs = {}
     for scene in plan.get("scenes", []):
         for job in scene.get("jobs", []):
@@ -341,11 +305,13 @@ def prepare_contexts(plan_path, project_file=None, *, only_job=None):
                 targets=drama_review_targets(plan, decision=decision))
 
 
-def build_context(plan_path, job_id, project_file=None, *, note=lambda message: None):
-    return project_job(prepare_contexts(plan_path, project_file, only_job=job_id), job_id, note=note)
+def build_context(plan_path, job_id, project_file=None, *, note=lambda message: None,
+                  before=3, after=3):
+    return project_job(prepare_contexts(plan_path, project_file, only_job=job_id), job_id,
+                       note=note, before=before, after=after)
 
 
-def project_job(batch, job_id, *, note=lambda message: None):
+def project_job(batch, job_id, *, note=lambda message: None, before=3, after=3):
     import audio_decision
     plan, root = batch["plan"], batch["root"]
     scene, job = batch["jobs"][job_id]
@@ -379,19 +345,11 @@ def project_job(batch, job_id, *, note=lambda message: None):
             cid = ev.get("character_id")
             if cid and cid not in involved:
                 involved.append(cid)
-    for side in ("handoff_in", "handoff_out"):
-        for ch in (job.get(side) or {}).get("characters", []):
-            cid = ch.get("character_id")
-            if cid and cid not in involved:
-                involved.append(cid)
     for row in world_state:
         for ch in row["characters"]:
             cid = ch.get("character_id")
             if cid and cid not in involved:
                 involved.append(cid)
-    states = [cs for cs in plan.get("story_model", {}).get("character_states", [])
-              if cs.get("character_id") in involved]
-
     # canonical dialogue lines used by this job; text stays in one place only.
     # A line that began before this Job's window is NOT re-sent in full: two
     # independent H3 generations would both speak the same sentence.
@@ -483,15 +441,11 @@ def project_job(batch, job_id, *, note=lambda message: None):
 
     # visual-state assets actually declared for this Job's entry/exit
     assets_by_id, asset_registry_error = batch["assets"]
-    appearance_state, appearance_state_errors = _appearance_state(job, assets_by_id)
-    if asset_registry_error and any(
-            (c.get("appearance_state_asset_ids") or [])
-            for side in ("handoff_in", "handoff_out")
-            for c in (job.get(side) or {}).get("characters", []) or []):
+    appearance_state, appearance_state_errors = _appearance_state(scene, job, assets_by_id)
+    if asset_registry_error and appearance_state:
         appearance_state_errors.append({
             "code": "ASSET_REGISTRY_MISSING", "message": asset_registry_error,
         })
-    appearance_continuity_warnings = _appearance_transition_warnings(scene, job)
 
 
     # H3 capability: derived from the STRUCTURED h3_mode only (video.h3.<mode>).
@@ -509,31 +463,12 @@ def project_job(batch, job_id, *, note=lambda message: None):
     for err in appearance_state_errors:
         note(f"NOTE {job_id}: {err['code']} {err.get('character_id') or ''} "
               f"{err.get('asset_id') or ''}: {err['message']}")
-    for warn in appearance_continuity_warnings:
-        note(f"NOTE {job_id}: {warn['code']} {warn['character_id']}: "
-              f"{warn['message']}")
-
-    # beats overlapping this job's window on the SCENE clock. Beat time_hint is
-    # scene-local, so a job-local [0, dur] comparison silently picks the wrong beat
-    # for every job after the first. Prefer an explicit job.scene_time_range; fall
-    # back to the sum of previous job durations and mark the context as legacy.
-    beat_refs = job.get("beat_refs")
-    beats = []
-    for b in scene.get("beats", []):
-        if isinstance(beat_refs, list) and beat_refs:
-            if b.get("beat_id") in beat_refs:
-                beats.append(b)
-            continue
-        th = b.get("time_hint") or {}
-        if not th or (th.get("start", 0) < end and th.get("end", end) > start):
-            beats.append(b)
 
     # referenced assets in frame (props etc.)
     asset_refs: list[str] = []
     for src in ([scene.get("location_asset_id")]
-                + [p.get("asset_id") for p in scene.get("blocking", {}).get("prop_states", [])]
-                + [p.get("asset_id") for p in job.get("handoff_in", {}).get("props", [])]
-                + [p.get("asset_id") for p in job.get("handoff_out", {}).get("props", [])]):
+                + [p.get("asset_id") for row in world_state
+                   for p in row.get("props") or []]):
         if src and src not in asset_refs:
             asset_refs.append(src)
 
@@ -597,7 +532,6 @@ def project_job(batch, job_id, *, note=lambda message: None):
         "job_scene_time_range": {"start": start, "end": end, "source": window_source},
         "timeline_source": timeline_source,
         "timeline_conflicts": timeline_conflicts,
-        "beat_refs": beat_refs if isinstance(beat_refs, list) else [],
         "h3_mode": mode,
         "h3_limits": {"max_duration_seconds": capability["max_duration_seconds"]},
         "capability": capability,
@@ -610,9 +544,6 @@ def project_job(batch, job_id, *, note=lambda message: None):
             ],
             "creative_freedom": contract.get("creative_freedom", []),
         },
-        "directorial_thesis": plan.get("directorial_thesis", {}),
-        "scene_dramatic_change": scene.get("dramatic_change"),
-        "audience_state": scene.get("audience_state", {}),
         "characters_in_frame": frame_chars,
         "offscreen_characters": [cid for cid in involved if cid not in frame_chars],
         "visibility_authority": "Job cast union is for identity binding, NOT per-shot presence. Keep Subject definitions stable; place all appearance/occlusion/reveal restrictions in timed Shot descriptions. A cut cannot remove a world-state actor. No image recognition required.",
@@ -624,25 +555,28 @@ def project_job(batch, job_id, *, note=lambda message: None):
                                  min(dur, sh.get("scene_end", end) - start)],
              "declared_frame_subjects": list(dict.fromkeys(cid for row in visibility
                  if row["shot_id"] == sh.get("shot_id") for cid in row["frame_subjects"])),
-             "subject_relationships": sh.get("subject_relationships", []),
              "other_scene_actors": [cid for cid in involved
                                    if not any(row["shot_id"] == sh.get("shot_id") and cid in row["frame_subjects"]
                                                for row in visibility)],
              "note": "Other actors are not absent from the world; check camera geometry and timed reveals against actor events. No inferred image visibility."}
             for sh in shots
         ],
-        "character_states": states,
         "assets_in_frame": asset_refs,
-        "beats": beats,
-        "shot_designs": shots,
+        "shot_designs": [
+            {k: sh[k] for k in ("shot_id", "scene_start", "scene_end", "reference_ids") if k in sh}
+            for sh in shots
+        ],
         "timeline": timeline,
         "timebase": {
             "job_local_seconds": ["timeline", "dialogue_events", "visibility_intervals", "world_state_intervals"],
-            "scene_seconds": ["job_scene_time_range", "beats", "shot_designs", "audio_direction"],
-            "note": "timeline/声音事件是 Job 本地 [0, duration)；beats、shot_designs、"
+            "scene_seconds": ["job_scene_time_range", "shot_designs", "audio_direction"],
+            "note": "timeline/声音事件是 Job 本地 [0, duration)；shot_designs、"
                     "job_scene_time_range、audio_direction 保持 Scene 时钟，不换算。",
         },
-        "audio_direction": scene.get("audio_direction", {}),
+        "audio_direction": {
+            key: value for key, value in (scene.get("audio_direction") or {}).items()
+            if key in ("ambience_beds", "diegetic_music", "non_diegetic_score")
+        },
         "dialogue_lines": lines,
         "dialogue_lines_continuing": continuing,
         "voice_profiles": voice_profiles,
@@ -652,12 +586,8 @@ def project_job(batch, job_id, *, note=lambda message: None):
         "appearance_state": appearance_state,
         "appearance_state_bindings": appearance_bindings,
         "appearance_state_errors": appearance_state_errors,
-        "appearance_continuity_warnings": appearance_continuity_warnings,
         "continuity_mode": job.get("continuity_mode"),
         "continuity_anchor": job.get("continuity_anchor"),
-        "handoff_in": job.get("handoff_in", {}),
-        "handoff_out": job.get("handoff_out", {}),
-        "acceptance": job.get("acceptance", []),
         "input_hashes": batch["input_hashes"],
     }
     if plan.get("schema_version") == "drama-director-plan/v2":
@@ -680,7 +610,7 @@ def project_job(batch, job_id, *, note=lambda message: None):
     triggers = {ev["trigger_ref"] for ev in combat_events + vfx_events if ev.get("trigger_ref")}
     if triggers:
         history = [{key: ev[key] for key in ("event_id", "actor", "outcome", "state_after",
-                                            "source", "attached_to", "behavior") if key in ev}
+                                            "source", "attached_to") if key in ev}
                    for track in ("combat_events", "vfx_events")
                    for ev in scene.get(track) or []
                    if ev.get("event_id") in triggers and ev["end"] <= start]
@@ -688,7 +618,6 @@ def project_job(batch, job_id, *, note=lambda message: None):
             scope["prior_causes"] = history
     # Compare the outgoing and incoming frames, without moving a neighbour's
     # dialogue or actions onto the current Job clock.
-    scope["axis_definition"] = (scene.get("blocking") or {}).get("axis_definition")
     ordered = scene.get("shots") or []
     indices = [i for i, sh in enumerate(ordered) if sh.get("shot_id") in shot_ids]
     if indices:
@@ -700,8 +629,9 @@ def project_job(batch, job_id, *, note=lambda message: None):
                 neighbours[side] = {"shot_id": current["shot_id"], "same_shot": True}
             elif 0 <= index < len(ordered):
                 other = ordered[index]
-                neighbours[side] = {k: other[k] for k in ("shot_id", "audience_purpose", "pov",
-                                      "composition", "camera_design", "cut_in_reason", "cut_out_reason") if k in other}
+                # Neighbour identity only. Artistic shot design lives in the
+                # director manuscript and native prompt, never as a second copy here.
+                neighbours[side] = {"shot_id": other["shot_id"]}
         scope["adjacent_frames"] = neighbours
     if combat_events:
         context["combat_events"] = combat_events
@@ -710,14 +640,39 @@ def project_job(batch, job_id, *, note=lambda message: None):
     if combat_events or vfx_events:
         context["timebase"]["job_local_seconds"] = (
             context["timebase"]["job_local_seconds"] + ["combat_events", "vfx_events"])
-    prop_states = (scene.get("blocking") or {}).get("prop_states") or []
-    if prop_states:
-        context["prop_states"] = prop_states
-
     from drama_timeline import review_notes
     guidance = review_notes(batch["targets"], job_id)
     if guidance:
         context["continuity_review"] = guidance
+    try:
+        plan_rel = Path(batch["path"]).resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        plan_rel = Path(batch["path"]).name
+    ordered_jobs, index = [], 0
+    for scene_idx, scene in enumerate(plan.get("scenes") or []):
+        for job_idx, item in enumerate(scene.get("jobs") or []):
+            index += 1
+            jid = item.get("job_id")
+            if not isinstance(jid, str) or not jid:
+                continue
+            ordered_jobs.append({
+                "job_id": jid,
+                "prompt_path": f"prompts/job{index:02d}.md",
+                "design_refs": [f"{plan_rel}#/scenes/{scene_idx}/jobs/{job_idx}"],
+                "shot_ids": _job_shot_ids(item),
+            })
+    authorities = [
+        {"role": "plan", "path": plan_rel},
+        {"role": "canon", "path": plan.get("canon_ref")},
+        {"role": "user_contract", "path": plan.get("contract_ref")},
+        {"role": "creative_context", "path": "task/creative_context.json"},
+    ]
+    master = root / "task/drama/drama-director-master.md"
+    if master.is_file():
+        authorities.append({"role": "director_master",
+                            "path": master.resolve().relative_to(root.resolve()).as_posix()})
+    context["context_refs"] = ka.context_ref_paths(
+        root, ordered_jobs, job_id, before=before, after=after, authorities=authorities)
     return context
 
 
@@ -730,6 +685,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project", default=None, help="creative_project.json for extra registration")
     parser.add_argument("--out", default=None, help="output path (default: stdout; with --all-jobs: "
                                                     "task/generation/contexts/<JOB>.json)")
+    parser.add_argument("--before", type=int, default=3,
+                        help="contiguous previous prompt paths in context_refs (default 3)")
+    parser.add_argument("--after", type=int, default=3,
+                        help="contiguous next prompt paths in context_refs (default 3)")
     args = parser.parse_args(argv)
     if not args.job and not args.all_jobs:
         parser.error("pass --job <JOB> or --all-jobs")
@@ -755,7 +714,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        context = build_context(args.plan, args.job, args.project, note=lambda msg: print(msg, file=sys.stderr))
+        context = build_context(args.plan, args.job, args.project, note=lambda msg: print(msg, file=sys.stderr),
+                                before=args.before, after=args.after)
     except (OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

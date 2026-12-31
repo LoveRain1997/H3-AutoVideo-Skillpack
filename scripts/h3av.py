@@ -571,7 +571,7 @@ def manifest_coverage(mf: dict | None = None) -> dict:
     tracked = git_tracked_files()
     if tracked is None:
         return {"available": False, "missing": [], "orphan": []}
-    track = {p for p in tracked if p != "PACKAGE_MANIFEST.json"}
+    track = {p for p in tracked if p != "PACKAGE_MANIFEST.json" and (REPO / p).is_file()}
     return {"available": True,
             "missing": sorted(track - listed),
             "orphan": sorted(listed - track)}
@@ -864,11 +864,14 @@ def cmd_test(a) -> int:
                     or evidence[2]["captures"][0]["planned_frame_subjects"] is not None):
                 raise RuntimeError("capture visibility confused planned empty, visible and unknown")
             world = {"blocking": {"state_timeline": [
-                {"at": 0, "state_id": "W1", "characters": [{"character_id": "A", "eye_state": "closed"}], "props": []},
-                {"at": 2, "state_id": "W2", "characters": [{"character_id": "A", "eye_state": "open"}], "props": []}]}}
+                {"at": 0, "state_id": "W1", "characters": [{"character_id": "A",
+                                                              "appearance_state_asset_ids": ["AST-A-BASE"]}], "props": []},
+                {"at": 2, "state_id": "W2", "characters": [{"character_id": "A",
+                                                              "appearance_state_asset_ids": ["AST-A-RAIN"]}], "props": []}]}}
             spans = drama_state.job_world_state(world, 1, 3)
-            if [(r["start"], r["end"], r["characters"][0]["eye_state"]) for r in spans] != [(0, 1, "closed"), (1, 2, "open")]:
-                raise RuntimeError("persistent world-state projection lost an authored transition")
+            if [(r["start"], r["end"], r["characters"][0]["appearance_state_asset_ids"])
+                    for r in spans] != [(0, 1, ["AST-A-BASE"]), (1, 2, ["AST-A-RAIN"])]:
+                raise RuntimeError("visual-state asset projection lost an authored transition")
             print("OK authored world state and planned capture visibility")
             # Exercise actual confirmation code with local byte fixtures, no vision or GPU.
             from types import SimpleNamespace
@@ -2377,7 +2380,8 @@ def cmd_knowledge_context(a) -> int:
         return 2
     try:
         doc = ka.writing_context(root, route, job_id=getattr(a, "job", None),
-                                 shot_id=getattr(a, "shot", None))
+                                 shot_id=getattr(a, "shot", None),
+                                 before=getattr(a, "before", 3), after=getattr(a, "after", 3))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"knowledge context: {exc}", file=sys.stderr)
         return 2
@@ -3349,11 +3353,12 @@ def main() -> int:
         if argv[1:2] == ["asset"]:
             import gen_image
             return gen_image.main(argv[2:])
-        import storyboard_preview
-        return storyboard_preview.main(argv[1:])
-    if argv and argv[0] == "storyboard":
-        import drama_board
-        return drama_board.main(argv[1:])
+        print(json.dumps({
+            "code": "E_IMAGE_COMMAND_RETIRED",
+            "message": "h3av image 只保留正式资产生产子命令 asset；预览、画布、拼版与审批命令已移除，没有替代预览阶段。",
+            "usage": "h3av image asset --prompt-file <提示词> --asset-role <角色> [--image <参考图>] --out-dir <目录>",
+        }, ensure_ascii=False))
+        return 2
     if argv and argv[0] == "subtitle":
         import subtitle_delivery
         return subtitle_delivery.main(argv[1:])
@@ -3379,8 +3384,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")
     sub.add_parser("status")
-    sub.add_parser("image", help="本地图片生产，asset 生成资产，--project P preview 编排分镜")
-    sub.add_parser("storyboard", help="短剧逐镜预览，核对局部参考槽、台词与构图")
+    sub.add_parser("image", help="正式图片资产生成（h3av image asset --help）")
     sub.add_parser("subtitle", help="独立字幕交付 sidecar/soft/burn")
     sub.add_parser("edit", help="短剧成片剪辑 check/render/verify")
     sub.add_parser("audio", help="声音资产、独立配音/音乐/音效、对白切片与终混（audio --help）")
@@ -3485,6 +3489,10 @@ def main() -> int:
     target = kctx.add_mutually_exclusive_group()
     target.add_argument("--shot", default=None, help="镜头 ID，动作迁移用段 ID，Galgame 用场景 ID")
     target.add_argument("--job", help="舞蹈或短剧 Job ID，按母稿查看本 Job 的实际创作上下文")
+    kctx.add_argument("--before", type=int, default=3,
+                      help="context_refs 默认连续前序提示词路径数（默认 3；可扩展，不是上限）")
+    kctx.add_argument("--after", type=int, default=3,
+                      help="context_refs 默认连续后序提示词路径数（默认 3；可扩展，不是上限）")
     kchk = ksub.add_parser("check", help="知识分层/排除/授权事实检查（仓库索引或项目）")
     kchk.add_argument("--project", default=None)
     kchk.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), default=None)

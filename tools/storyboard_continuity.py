@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Storyboard continuity: one visual dependency graph for every preview still.
+"""Storyboard continuity: one visual dependency graph for every formal still/keyframe.
 
-Shared by templates/build.py (compile-time validation) and tools/storyboard_preview.py
+Shared by templates/build.py (compile-time validation) and the stillness/prompt utilities.
 (scheduling, invalidation, receipts). Pure data functions: no I/O, no engine, no CLI.
 
 A node is one still: (job, shot, moment). Its key is the packet stem — ``S01-shot02`` for a
@@ -62,7 +62,7 @@ def action_moment_id(moment):
 
 
 def node_key(job, shot, moment=None):
-    """Same key as storyboard_preview._key (the packet stem)."""
+    """Same key derivation as the legacy packet stem; kept for persisted data compatibility."""
     base = f"{safe_id(job)}-shot{int(shot):02d}"
     return f"{base}-action-{safe_id(action_moment_id(moment))}" if is_action_moment(moment) else base
 
@@ -370,66 +370,30 @@ def upstream(keys, edges):
     return out
 
 
-def _signature(state, key, fields):
-    return sorted(json.dumps([row.get(field) for field in fields], ensure_ascii=False, sort_keys=True)
-                  for row in (state.get(key) or []) if isinstance(row, dict))
-
-
-def _props_signature(state):
-    return _signature(state, "props", ("asset_id", "owner", "holder", "hand", "location", "state", "visual_state_asset_id"))
-
-
-def _appearance_signature(state):
-    return sorted(json.dumps([row.get("character_id"), sorted(row.get("appearance_state_asset_ids") or []),
-                              row.get("appearance_details", {})],
-                             ensure_ascii=False, sort_keys=True)
-                  for row in (state.get("characters") or []) if isinstance(row, dict))
-
-
-def _position_signature(state):
-    return sorted(json.dumps([row.get("character_id"), row.get("position")], ensure_ascii=False, sort_keys=True)
-                  for row in (state.get("characters") or []) if isinstance(row, dict))
-
-
-STATE_CHECKS = {"equipment": _props_signature, "damage": _appearance_signature, "blocking": _position_signature}
-
 # Why a dimension was not inherited. Codes are data; the prompt compiler turns them into words.
 DROP_CROSS_SCENE = "cross_scene"
 DROP_SHOT_LEVEL_INSTANT = "shot_level_instant"
-DROP_STATE_CHANGED = "state_changed"
 
 
 def filter_inherit(inherit, *, node_kind, node_is_entry, same_scene, via="moment",
                    node_state=None, source_state=None):
     """Narrow declared dimensions to what this node may truly inherit.
 
-    An upstream still never overrides director events that already happened at the node:
-    a Shot-level declaration's (``via="shot"``) instant dimensions reach only the Shot's entry
-    node, while a moment-level declaration is the director's explicit choice for that moment;
-    lasting dimensions are dropped when the state timeline changed them in between; a still from
-    another Scene lends pose/camera only.
-
-    ``source_state`` is the world state an upstream action moment depicts, or — for a still whose
-    instant is not pinned — the list of every state its Shot window contains: if any of them
-    differs from the node's state, the dimension is dropped (the still may show any of them).
-    Returns (effective, dropped[{dim, reason}], state_checked).
+    Only declared scope and execution geometry decide: a still from another Scene lends
+    pose/camera only; a Shot-level declaration's instant dimensions reach only the Shot's entry
+    node, while a moment-level declaration is the director's explicit choice for that moment.
+    Textual world-state fields are never compared to claim or deny continuity.
+    Returns (effective, dropped[{dim, reason}], state_checked); state_checked is always False.
     """
-    candidates = source_state if isinstance(source_state, list) else \
-        [source_state] if isinstance(source_state, dict) else []
-    comparable = isinstance(node_state, dict) and bool(candidates) and same_scene
     effective, dropped = [], []
     for dim in inherit:
         if not same_scene and dim not in CROSS_SCENE_DIMS:
             dropped.append({"dim": dim, "reason": DROP_CROSS_SCENE})
         elif via == "shot" and node_kind == "action" and not node_is_entry and dim in INSTANT_DIMS:
             dropped.append({"dim": dim, "reason": DROP_SHOT_LEVEL_INSTANT})
-        elif comparable and dim in STATE_CHECKS and any(
-                not isinstance(s, dict) or STATE_CHECKS[dim](s) != STATE_CHECKS[dim](node_state)
-                for s in candidates):
-            dropped.append({"dim": dim, "reason": DROP_STATE_CHANGED})
         else:
             effective.append(dim)
-    return effective, dropped, comparable
+    return effective, dropped, False
 
 
 def render_fingerprint(payload):

@@ -5,9 +5,9 @@
 > **什么时候读**：任务的执行引擎是 Tela（`task/build-config.json` 的 `engine: "tela"`），要写构建配置、改 Tela 模板参数、排查 Tela 路线的报错时。
 > **不用读**：只用 ComfyUI 的任务；只做提示词 / 设计、不出片的任务。
 > **配套**：安装、权重、环境探针见 `TELA_SETUP_GUIDE.md`；构建配置的通用合同见 `build-config.md`（本文只写 Tela 特有的部分）。
-> **事实来源**：Tela 的行为取自其仓库 `sfumato-ai/tela`（基础文档 v0.5.18，CLI 适配 0.5.22，出片验证基线 0.5.4；0.5.x 增量见 §7「0.5.x 接口变化」）的源码与官方文档；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现为准。
+> **事实来源**：模型原生提示词语法、权重与采样配方、CLI 参数组合、量化/显存优化以 Tela 官方 Skill（`D:\Users\Administrator\StudioProjects\tela\skills\tela`，当前文档 0.6.0；本机二进制 `tela 0.6.1 (abi v5)`）为引擎知识权威；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现与本仓库验证记录为准。本文只记录 H3 Skillpack 的模板、映射、消费者与验证状态，不复制整套 Tela 参数表。Tela 官方文档不是艺术创作权威，也不替代本仓库实际运行验证。`tools/compat.py` 的验证基线仍为 0.5.26；0.6.1 目前只做 CLI 参数只读核对，未完成真跑前不得标成已验证。
 
-准备视频工程时，先确认实际 CLI 或服务端版本。只有显式选择 FP16 视频解码才要求 Tela 0.5.22+ 和对应 VAE。按 `TELA_SETUP_GUIDE.md` 核对每个 Job 的 quant、模型档案及权重，不因升级改动默认配方。CLI 能识别参数不能证明生成效果。
+准备视频工程时，先确认实际 CLI 或服务端版本。只有显式选择 FP16 视频解码才要求 Tela 0.5.22+ 和对应 VAE。按 `TELA_SETUP_GUIDE.md` 核对每个 Job 的 quant、模型档案及权重，不因升级改动默认配方。CLI 能识别参数不能证明生成效果。0.6.1 的 `render --help` 已出现 `--first-frame/--last-frame` 与 `--ref/--refmod/--pins` 组合参数、`--dub`、`--facefix`、`--canvas/--mask`、`--latent-upscaler`、`--controlnet`、`--guidance`、`--slg`、`--dial`、`--shots`、`--extend` 等入口；H3 是否支持以现有模板和消费者为准，不能仅凭 help 宣称已接入。
 
 ## 1. 定位
 
@@ -110,7 +110,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 
 **`output`**：`align` 写 `32`（Tela 的宽高必须是 32 的倍数；ComfyUI 模板是 16）。`fps` 固定 24。
 
-**`capabilities`**：照模板如实写——参考图槽数等于 `ref_image_N` 的个数，`fps` 固定 24；单次能力点写 `max_seconds=27.1 / single_pass_frames=651`，长视频写 `windowed_long_video=true`。
+**`capabilities`**：照模板如实写——参考图槽数等于 `ref_image_N` 的个数，`fps` 固定 24；单次能力点写 `max_seconds=27.1 / single_pass_frames=651`（均为引擎边界事实；Skillpack 普通短片段只到 124 帧，超过统一走长镜头窗口化），长视频写 `windowed_long_video=true`。
 
 **`execution_policy`**：`tela_transport`（`cli` 缺省 / `server`）、`tela_bin`、`tela_models`、`tela_workdir`、`tela_base_url`、`tela_vram_budget`，按 `python tools/tela_env.py check` 的输出填（`check` 会按 `vram_total_mb` 给推荐预算：8/12/16/24/32GB → 6/8/12/16/auto），留空则读环境变量 `TELA_BIN` / `TELA_MODELS` / `TELA_VRAM_BUDGET` 与 `PATH`。启动器把 `tela_vram_budget` 以 `TELA_VRAM_BUDGET` 传给 serve，低显存档靠它做 streaming。只给启动器读的还有 `tela_autostart`、`tela_serve_args`（见 §7）。`interactive_fallback` 固定为 `false`：Tela 路线连不上服务就直接报错，不做交互询问。
 
@@ -132,7 +132,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 
 Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺序为准：
 
-> **新工程约束（先读）**：独立生成段之间按 `references/generation-continuity-policy.md` 使用标准影视转场（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、声音桥等），下一段自足建立第一帧；不要写“继承上一段支撑脚/重心/衣摆/发丝”。需要外观/动作相位辅助时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作为普通 `<Picture N>` 软参考；它不保证支撑脚、手位、重心或衣摆/发丝运动精确复现。单一任务内的不中断长镜头用 `render_strategy=windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），跨 Job 确需同一不中断镜头时可选择 Tela Extend（前段媒体尾部重编码），或另选 ComfyUI `MiniMaxH3AddGuide` 视频条件链；两者都不是跨 Job 同步 AV latent 延续。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。
+> **新工程约束（先读）**：独立生成段之间按 `references/generation-continuity-policy.md` 使用标准影视转场（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、声音桥等），下一段自足建立第一帧；不要写“继承上一段支撑脚/重心/衣摆/发丝”。需要外观/动作相位辅助时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作为普通 `<Picture N>` 软参考；它不保证支撑脚、手位、重心或衣摆/发丝运动精确复现。单一任务内的不中断长镜头统一用 `render_strategy=windowed_long_video` 连续窗口生成（普通短片段 124 帧以内才使用 `single_pass`；超过即按 `17j+5` 连续分窗），跨 Job 确需同一不中断镜头时可选择 Tela Extend（前段媒体尾部重编码），或另选 ComfyUI `MiniMaxH3AddGuide` 视频条件链；两者都不是跨 Job 同步 AV latent 延续。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。
 
 1. **`<Picture 1..k>`**：本段的参考图（`ref_files` / `ref_assets`），按 `ref_image_0`、`ref_image_1`… 的槽序；显式 `runtime_refs` 截帧同样作为普通参考图参与此排序。
 2. **`<Video 1..K>`**（仅动作引导/翻拍直传段）：引导视频（`video_ref` / `source_video` / `video_refs` → `ref_video_0..K`）。**默认只送 1 条**：`guide_mode` 缺省 `single`，配了多条 `video_refs` 直接报错（选一条或拆段）。每条须为工程内独立切片，**单条 2–10 秒、24 fps**（翻拍与动作迁移同一上限）。要拼必须在段上显式 `guide_mode: "concat"`，且合计 ≤10 s 才拼成 `guides/<段号>_guide.mp4`（统一画布、24fps），提示词里的 `<Video 2..N>` 归一到 `<Video 1>`——多条 guide 各自进 conditioning + VAE，实测很容易爆显存。只有显式写 `guide_mode: "slots"` 才分槽直送（0.4.36+，模板 `ref_video_0..3` 共 4 槽），每条也受 10 秒上限；超过槽数或显存不够时直接报错，不靠拼接掩盖。
@@ -254,10 +254,10 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - 预量化权重上的 LoRA 模式按权重族分开：INT8/BF16 用 `:fold`（官方 Ref2VA 默认）或 `:branch` / `:ref`；INT4/NVFP4 只能用 `:branch` / `:ref`。`lcm` 采样必须配 LoRA。
 - 参考输入的扩展名在 Tela 认的清单里。
 - 引导视频恰好 24 fps（不满足报错）；比本段长只告警（Tela 只按开头的帧做动作）；`audio=forced` 时引导视频必须带音轨。
-- **窗口计划**：构建期给每段写 `render_strategy` 与 `window_plan`。引擎支持且未显式分窗时 **single_pass 优先**（≤651 帧）；显存估算或历史 OOM 只给出风险提示/`action=review_memory`，**不自动拆窗**；超过 651 帧、导演显式声明 `windowed_long_video`，或 OOM 证据确认后才进入窗口化。窗口帧数必须落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 计算并与 ` || ` 提示词块数完全一致；不一致直接构建失败。`server` 只允许 `single_pass`，`windowed` 第一阶段只走 `cli`；HTTP 请求级 `window_*` 会被静默忽略。生成窗口不是导演镜头：执行层分窗不要求导演重写镜头结构。
-- **段长上限**：CF 当前打包工作流单 Job >15 秒报错，需 AddGuide 或新建 Tela 项目；Tela single_pass ≤651 帧（约 27.1 s），超过自动进入窗口化，不靠缩时长凑。
+- **窗口计划**：构建期给每段写 `render_strategy` 与 `window_plan`。Tela 引擎单次采样上限仍是 651 帧，但 **Skillpack 不支持单窗长视频**：只有普通短片段（124 帧以内，即一个默认窗口）才允许 `single_pass`；超过这个范围的同一不中断长镜头统一进入 `windowed_long_video` 连续窗口生成（单 Job 内窗口化），跨 Job 则走 `tela_extend`。显存估算或历史 OOM 只给出风险提示/`action=review_memory`，不自动拆窗。窗口帧数必须落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 计算并与 ` || ` 提示词块数完全一致；不一致直接构建失败。`server` 只允许 `single_pass`，`windowed` 第一阶段只走 `cli`；HTTP 请求级 `window_*` 会被静默忽略。生成窗口不是导演镜头：执行层分窗不要求导演重写镜头结构。
+- **段长上限**：CF 当前打包工作流单 Job >15 秒报错，需 AddGuide 或新建 Tela 项目；Tela 普通短片段 124 帧以内使用 `single_pass`，超过即由 `windowed_long_video` 连续窗口承接，整条长镜头不靠单窗直出，也不靠缩时长凑。
 
-**不要把 15 秒写进 Tela 的 `max_segment_seconds`。** 旧 ComfyUI 模板的 15 被复制进 Tela 工程时，构建会以 `templates/tela/profiles.json` 的 600 秒为唯一事实源覆盖它；显式 `single_pass` 超过 651 帧会被 `tela_window_plan.plan()` 直接拒绝，不能再靠“多切几个 Job”绕过。
+**不要把 15 秒写进 Tela 的 `max_segment_seconds`。** 旧 ComfyUI 模板的 15 被复制进 Tela 工程时，构建会以 `templates/tela/profiles.json` 的 600 秒为唯一事实源覆盖它；651 帧只是引擎单次采样边界，不是单窗长视频的依据：普通短片段超过 124 帧即不允许走 `single_pass`，自动改走 `windowed_long_video`；超过 124 帧的显式 `single_pass` 且不是 Extend 子任务会被构建期拒绝。
 
 **已验证可执行的整首一镜到底配方（171.16 s / 16 GB RTX 5080）**：
 
@@ -332,7 +332,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 续接 | AddGuide 引导链（需真实接通并验证） | **不提供 AddGuide**。显式 `runtime_refs` 截帧作普通参考图 |
 | 动作引导 | `ref_videos.ref_video_0..2`（IMAGE 帧序列，节点最多 3 条，24 fps / 2–10 s，靠 `VHS_LoadVideo` 喂；Runner 用 `video_input_slots` 写 `video` 与 `force_rate/custom_width/custom_height/frame_load_cap`，`guide_link` 只接本段实际送的那 1 条） | `ref_video_0..3`（0.4.36+ 支持多条，但默认只送 1 条；`guide_mode: slots` 才分槽）；必须 24 fps；单条 ≤10 s |
 | 多机位 / 多段动作参考 | 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤10 s 才拼成 1 条喂第 1 个槽（`guide_mode: slots` 才每条一个加载节点 + 一个 `ref_video_k` 槽，上限 3，各自可带音轨 `ref_video_audio_k`） | 显式拼接：`guides/<段号>_guide.mp4`（统一画布、24fps、合计 ≤10 s；音轨一并拼接，全有或全无），提示词 `<Video 2..N>` 归一到 `<Video 1>` |
-| 能力声明（`capabilities`） | 从用户工作流的节点取值，常为「无法从工作流确认」 | 视图自带模板能力：8 图槽、4 条引导视频槽（Runner 默认只送 1 条）、音频输入支持、FPS 固定 24、single_pass 651 帧（约 27.1 s）、windowed 长视频、字幕支持（Runner 合并后烧录）、MP 可调 0.1–1.0 |
+| 能力声明（`capabilities`） | 从用户工作流的节点取值，常为「无法从工作流确认」 | 视图自带模板能力：8 图槽、4 条引导视频槽（Runner 默认只送 1 条）、音频输入支持、FPS 固定 24、引擎单次采样上限 651 帧（仅作边界）、普通短片段 ≤124 帧、windowed 长镜头连续生成、字幕支持（Runner 合并后烧录）、MP 可调 0.1–1.0 |
 | 宽高对齐 / 帧网格 | 由工作流决定 | 32 的倍数 / 17k+5 |
 | 模型在场核对 | `object_info` 逐类比对 | `/v1/models` 或 `tela doctor --json` |
 | 停止 | `/interrupt` + 清空队列 | 删除排队任务 + 关启动窗口 |
@@ -350,7 +350,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - 舞蹈/动作迁移两个引擎都支持，**默认都只送 1 条参考视频**（多条直接报错；显式 concat 才拼、且合计 ≤10 秒；多条 guide 各自进 conditioning + VAE，实测容易爆显存）。ComfyUI 的 `ref_videos` 节点上限 3 条、Tela 0.4.36+ 可 4 条，只有显式 `guide_mode: "slots"` 才用多槽。判断某份 CF 工作流能不能做，看 `h3av capability context --project P` 的实际能力解析或工作流里的 `ref_videos` 已接槽数，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。CF 的空 guide 槽必须摘链，否则 `video=""` 会报 `could not be loaded with cv`。
 - 舞蹈分两类：**音乐驱动 MV**（图 + 提示词 + 每段音频 + 续接）与 ComfyUI 同规则可用；**动作迁移 / 编舞复刻**在 CF 侧走 `video_input_slots`（每槽一个 `VHS_LoadVideo`）→ `ref_videos.ref_video_k`，在 Tela 侧走段级 `video_input` 映射到 `ref_video_0`（多段由版本决定直送/拼接）。视图生成只按字段语义归一（`ref_video*` → `ref_video_0`），节点号一律归到模板的 `1`，不照搬 ComfyUI 的 193/265/301。
 - Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
-- **Tela 长视频是窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不是“永久禁止分窗”**：≤651 帧单窗优先（约 27.1 s），显存风险只提示不自动分窗；超过引擎上限、显式要求或 OOM 证据确认后才走 `windowed_long_video`。651 帧只是当前模型/分辨率/量化/音频/实测记录相关的候选上限，不是所有设备的固定安全阈值。窗口帧数落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算。R3 起 AI 只写完整单 Shot 的带时间码正文（`At MM:SS.mmm` / `From ... to ...`，覆盖到目标时长并写清窗口尺度动作）；构建期 `compile_window_prompts()` 自动生成每窗局部提示词，preamble 共享、重叠区承接、advance 区推进新动作，再以 ` || ` 写入 `project.json`。手工 ` || ` 分块仍兼容；块数不等于窗口数或相邻块相同直接失败。`windowed` 第一阶段只允许 `tela_transport=cli`；`server` 的请求级窗口参数会被忽略，只能把真实帧数写进 `tela_serve_args`。
+- **Tela 长视频是窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不是“永久禁止分窗”**：长镜头统一走 `windowed_long_video` 连续窗口生成，不再把 651 帧以内的整条长镜头作为单次直出路线。窗口帧数落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算。R3 起 AI 只写完整单 Shot 的带时间码正文（`At MM:SS.mmm` / `From ... to ...`，覆盖到目标时长并写清窗口尺度动作）；构建期 `compile_window_prompts()` 自动生成每窗局部提示词，preamble 共享、重叠区承接、advance 区推进新动作，再以 ` || ` 写入 `project.json`。手工 ` || ` 分块仍兼容；块数不等于窗口数或相邻块相同直接失败。`windowed` 第一阶段只允许 `tela_transport=cli`；`server` 的请求级窗口参数会被忽略，只能把真实帧数写进 `tela_serve_args`。
   为什么强调 `rope=global`：窗口化时 `rope=local` 会让每个窗口从 0 起算，晚窗口把开场描述当成自己的开头——实测 13.4 s 段 6 窗时 9 s 后又回跪。全局时间轴可避免这种重读；提示词仍要按窗口分开，不能整段重复。
   实测：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧单窗跑通，峰值 14.99 GB、单段 5 分 03 秒（旧版 6 窗 6 分 08 秒，更慢）。651 帧 / 30 s / 60 s 的真实接缝尚未实测；不得把离线合同测试当作样片通过。
   **1.0MP 是 16GB 档的实测建议值，不是 Tela 引擎硬上限**：硬约束只有宽高为 32 倍数、帧数在 `17k+5` 网格、模板槽位。1.2MP（如 9:16 的 832×1472）允许执行，构建期只打印显存风险 warning；OOM 原样报错，不自动降档。

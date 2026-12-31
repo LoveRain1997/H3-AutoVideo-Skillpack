@@ -559,7 +559,7 @@
         },
         "visual_dependencies": {
           "type": "array",
-          "description": "可选：本段内指定 Shot 的上游静帧依赖。source 使用编译后的 Job/Shot 身份，供分镜预演与跨镜头连续性使用；继承维度只允许 pose/blocking/equipment/damage/environment/camera，永久身份/服装/场景仍需本 Job 参考重传。",
+          "description": "可选：本段内指定 Shot 的上游静帧依赖。source 使用编译后的 Job/Shot 身份，供正式关键帧/分镜的跨镜头连续性使用；继承维度只允许 pose/blocking/equipment/damage/environment/camera，永久身份/服装/场景仍需本 Job 参考重传。",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -996,7 +996,7 @@
         "still_design": {
           "type": "object",
           "additionalProperties": false,
-          "description": "可选：导演为分镜预演静帧（storyboard preview still）亲自写的三层画面意图，由图片提示词承载为自然语言；不强制填写、不设固定镜头数，也不构成审美评分。",
+          "description": "可选：导演为正式关键帧/多格分镜亲自写的三层画面意图，由通用图片生图提示词承载为自然语言；不强制填写、不设固定镜头数，也不构成审美评分。",
           "properties": {
             "facts": {
               "type": "string",

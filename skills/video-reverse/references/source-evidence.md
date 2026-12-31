@@ -36,7 +36,7 @@
 设计层有两份机器可校验的合同（`core/quality/route-units.json` 的 `plan_contracts`）：
 
 - `master/motion-sequence.json`（motion-sequence/v1）：全部源视频反推后的联合时间线、交接、身份映射、不可迁移项、引擎能力。**完整性检查**：每个源的 status 必须 COMPLETE，时间窗按源排序不重叠，且并集盖住整条源（容差 0.25s）；连续模式下相邻条目必须有 handoff 且 `exit_state` 与下一段 `entry_state` 逐字相同；CF 只有在派生工作流启用 `VHS_LoadVideo → ref_videos` 并通过接线验证后才可声明 `video_slot=true`，默认工作流该加载节点 bypass 时只能声明 `false`。不满足时报告位置，由 AI 修正。
-- `master/transfer-plan.json`（transfer-plan/v1）：执行切分。**导演设计层不设固定秒数上下限**：段长按源动作/镜头自然边界与创作需要写，1 秒到 30 秒、60 秒或更长都可成立；构建/执行层按锁定引擎自动选单窗、Tela `windowed_long_video`（工程防呆上限 600 秒）或 ComfyUI 多 Job/AddGuide 拼接，不要求导演预先按 15 秒截短。`end-start` 为正、与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；**翻拍与动作迁移共用单条参考视频输入硬上限 ≤10 秒**：需要视频引导的每个 Job 从源片切出工程内独立片段并写入自己的 `video_ref`（按 [参考视频切片与直传](#参考视频切片与直传)），超过 10 秒的源窗按动作/剪辑自然边界拆段或拆 Job，执行层不再替用户静默截断；引擎实际没有可用视频槽时禁止 `claim=lossless_guide`。
+- `master/transfer-plan.json`（transfer-plan/v1）：执行切分。**导演设计层不设固定秒数上下限**：段长按源动作/镜头自然边界与创作需要写，1 秒到 30 秒、60 秒或更长都可成立；构建/执行层普通短片段用单次生成，长镜头统一走 Tela `windowed_long_video`（工程防呆上限 600 秒）或 ComfyUI 多 Job/AddGuide 连续拼接，不把整条长镜头单次直出，不要求导演预先按 15 秒截短。`end-start` 为正、与时长一致、引用的 `sequence_ids` 存在且同源、提示词文件存在、段间状态承接、执行窗并集覆盖每一条动作条目；**翻拍与动作迁移共用单条参考视频输入硬上限 ≤10 秒**：需要视频引导的每个 Job 从源片切出工程内独立片段并写入自己的 `video_ref`（按 [参考视频切片与直传](#参考视频切片与直传)），超过 10 秒的源窗按动作/剪辑自然边界拆段或拆 Job，执行层不再替用户静默截断；引擎实际没有可用视频槽时禁止 `claim=lossless_guide`。
 - 先以源片实际时钟核对完整切点、连续长镜和相邻微镜，写入 `task/shot-spec.json`（shot-spec/v1）。旧名 `shot_spec.json` 需核对内容后迁移，不能并存。动作短语 `motion_phrases` 区分身体动作、空间位移和摄影机运动，分别记录起止。
 - 写提示词前用 `python tools/source_timeline.py plan --project P` 只读试算。按工程引擎取限制，缺省按 CF 保守估算。候选沿用源切点，连续长镜仅用现有动作边界分窗，无法合法拆分就回导演。候选中的提示字段不抄进母稿。
 - `director_intent` 只写在 `master/transfer-plan.json` 顶层（唯一书写位置）；`master/motion-sequence.json` 中的同名块仅作为不建 transfer-plan 时的只读 fallback，不重复粘贴同一份意图。
@@ -137,7 +137,7 @@
 | 6 片型分流 | A 一镜到底 / B 编辑式快照（HARD LOCK↔INSTANT BURST）/ C 多镜头快剪（命名机位） | 状态机选择 |
 | 7 剪辑特效层 | 定格四要素（入点/时长/叠加/回实拍）、白闪/漫画/RGB/变速，对齐 onset | 特效层清单 |
 | 8 主体与映射 | 逐角色登记外貌/服装/道具；画外行动者；多 performers 独立记录；左右身份映射全片锁定 | `task/reference-map.json` |
-| 9 分段 | 按锁定引擎单窗上限分段（CF 15s；Tela single_pass 651 帧/27.1s，更长走 `windowed_long_video`）；动作迁移与翻拍按需把源片切成每 Job ≤10 秒的工程内独立视频片段再绑定 `video_ref`，纯离线参考的翻拍不绑定；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
+| 9 分段 | 按锁定引擎普通短片段单窗上限分段（CF 15s；Tela 普通短片段 124 帧以内才用 `single_pass`，超过即走统一长镜头 `windowed_long_video` 或跨 Job Extend，不提供单窗长视频）；动作迁移与翻拍按需把源片切成每 Job ≤10 秒的工程内独立视频片段再绑定 `video_ref`，纯离线参考的翻拍不绑定；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
 | 10 自检交付 | 事实三态核对、缺口表、五层自检（时间轴/动作/机位/转场/H3 语法） | 每段英文 H3（`prompts/segNN.md`）；缺口表记入 `reverse-engineering/<source_id>.json` 的 `gaps` 或结构化设计，不另出默认汇总报告；缺口只记素材与反推证据缺口（缺失来源、遮挡、未解析动作等），视频出处、作者与发布平台不属于缺口 |
 
 **产物边界**：一个参考来源只留一份 `reverse-engineering/<source_id>.json`（`source-evidence/v1`：archive、证据帧、事件、机位、剪辑特效、facts、gaps、speculation 都在里面；模板见 `examples/motion-transfer/source-evidence.template.json`），不写 `reverse-engineering/*.md`，不拆成 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json` 三份平行文件；自检结论进现有结构化回执/评审记录，不默认生成 `task/transfer-master.md`，不写反推中文报告。完整清单见 `core/quality/deliverables.md`。

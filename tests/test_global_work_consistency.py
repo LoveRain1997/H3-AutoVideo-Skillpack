@@ -5,6 +5,7 @@ dependency modules: identity authority stays with static references, lasting
 state follows the authored timeline, and a stale still cannot overwrite it.
 No model, bridge, ComfyUI node, Tela window or first-frame method is involved.
 """
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -37,33 +38,20 @@ class PerformanceAndWorldStateFacts(unittest.TestCase):
         self.assertEqual(edges, [])
         self.assertTrue(any("E_VISUAL_DEPENDENCY_SCOPE" in e for e in errors))
 
-    def test_state_change_drops_stale_damage_blocking_and_props_but_keeps_pose(self):
+    def test_declared_dimensions_ignore_textual_state_differences(self):
         source = {
-            "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-healthy"],
-                            "position": "frame_left"}],
-            "props": [{"asset_id": "sword", "holder": "C1", "location": "hand", "state": "sheathed"}],
+            "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-healthy"]}],
+            "props": [{"asset_id": "sword"}],
         }
         node = {
-            "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-injured"],
-                            "position": "frame_center"}],
-            "props": [{"asset_id": "sword", "holder": "C1", "location": "hand", "state": "drawn"}],
+            "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-injured"]}],
+            "props": [{"asset_id": "sword"}],
         }
         effective, dropped, checked = sc.filter_inherit(
             ["pose", "damage", "blocking", "equipment"], node_kind="shot",
             node_is_entry=True, same_scene=True, node_state=node, source_state=source)
-        self.assertTrue(checked)
-        self.assertEqual(effective, ["pose"])
-        reasons = {row["dim"]: row["reason"] for row in dropped}
-        self.assertEqual(reasons, {"damage": sc.DROP_STATE_CHANGED,
-                                   "blocking": sc.DROP_STATE_CHANGED,
-                                   "equipment": sc.DROP_STATE_CHANGED})
-
-        # Same declared state: lasting dimensions may be inherited.
-        effective, dropped, checked = sc.filter_inherit(
-            ["damage", "blocking", "equipment"], node_kind="shot",
-            node_is_entry=True, same_scene=True, node_state=source, source_state=source)
-        self.assertTrue(checked)
-        self.assertEqual(effective, ["damage", "blocking", "equipment"])
+        self.assertFalse(checked)
+        self.assertEqual(effective, ["pose", "damage", "blocking", "equipment"])
         self.assertEqual(dropped, [])
 
     def test_cross_scene_still_cannot_import_persistent_state(self):
@@ -92,15 +80,15 @@ class PerformanceAndWorldStateFacts(unittest.TestCase):
         self.assertEqual(sc.downstream(["S04-shot01"], edges), {"S04-shot01"})
 
 
-class SceneStateTimelineFacts(unittest.TestCase):
-    def test_injury_persists_across_jobs_and_boundary_handoff(self):
+class VisualStateAssetWindowFacts(unittest.TestCase):
+    def test_state_snapshot_supplies_visual_asset_windows_without_text_inheritance(self):
         rows = [
             {"at": 0, "state_id": "ST1",
-             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-healthy"],
-                             "position": "left"}], "props": []},
-            {"at": 2, "state_id": "ST2", "event_refs": ["E1"],
-             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-injured"],
-                             "position": "left"}], "props": []},
+             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-healthy"]}],
+             "props": []},
+            {"at": 2, "state_id": "ST2",
+             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-injured"]}],
+             "props": []},
         ]
         scene = {"blocking": {"state_timeline": rows},
                  "jobs": [{"scene_time_range": [0, 4]}, {"scene_time_range": [4, 8]}]}
@@ -109,39 +97,33 @@ class SceneStateTimelineFacts(unittest.TestCase):
         segments = ds.job_world_state(scene, 0, 8)
         self.assertEqual([(s["start"], s["end"], s["state_id"]) for s in segments],
                          [(0, 2, "ST1"), (2, 8, "ST2")])
-        job = {"scene_time_range": [4, 8], "handoff_in": {}, "handoff_out": {}}
-        handoff = ds.projected_handoff(scene, job, "handoff_in")
-        self.assertEqual(handoff["state_id"], "ST2")
-        self.assertEqual(handoff["characters"][0]["appearance_state_asset_ids"], ["STATE-injured"])
+        self.assertEqual(segments[1]["characters"][0]["appearance_state_asset_ids"],
+                         ["STATE-injured"])
+        self.assertNotIn("position", json.dumps(segments, ensure_ascii=False))
+        self.assertFalse(hasattr(ds, "projected_handoff"))
 
-    def test_off_screen_intermediate_job_does_not_heal_persistent_injury(self):
+    def test_offscreen_job_window_keeps_declared_asset_version_only_in_its_time(self):
         rows = [
             {"at": 0, "state_id": "ST1",
-             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-healthy"],
-                             "position": "left"},
-                            {"character_id": "C2", "appearance_state_asset_ids": [], "position": "right"}],
-             "props": []},
-            {"at": 3, "state_id": "ST2", "event_refs": ["E_injury"],
-             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-injured"],
-                             "position": "left"},
-                            {"character_id": "C2", "appearance_state_asset_ids": [], "position": "right"}],
-             "props": []},
+             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-healthy"]},
+                            {"character_id": "C2", "appearance_state_asset_ids": []}], "props": []},
+            {"at": 3, "state_id": "ST2",
+             "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["STATE-injured"]},
+                            {"character_id": "C2", "appearance_state_asset_ids": []}], "props": []},
         ]
         jobs = [
-            {"job_id": "S01", "scene_time_range": [0, 4], "handoff_in": {}, "handoff_out": {}},
-            {"job_id": "S02", "scene_time_range": [4, 8], "handoff_in": {}, "handoff_out": {}},
-            {"job_id": "S03", "scene_time_range": [8, 12], "handoff_in": {}, "handoff_out": {}},
+            {"job_id": "S01", "scene_time_range": [0, 4]},
+            {"job_id": "S02", "scene_time_range": [4, 8]},
+            {"job_id": "S03", "scene_time_range": [8, 12]},
         ]
         scene = {"blocking": {"state_timeline": rows}, "jobs": jobs}
-        # S02 frames only C2; C1's injury is off-screen there, not healed.
         self.assertEqual(ds.state_at(scene, 3.5)["state_id"], "ST2")
         self.assertEqual(ds.state_at(scene, 6.0)["state_id"], "ST2")
         self.assertEqual(ds.state_at(scene, 10.0)["state_id"], "ST2")
         self.assertEqual([(w["state_id"], w["start"], w["end"]) for w in ds.job_world_state(scene, 8, 12)],
                          [("ST2", 0, 4)])
-        handoff = ds.projected_handoff(scene, jobs[2], "handoff_in")
-        self.assertEqual(handoff["state_id"], "ST2")
-        c1 = next(c for c in handoff["characters"] if c["character_id"] == "C1")
+        c1 = next(c for w in ds.job_world_state(scene, 8, 12) for c in w["characters"]
+                  if c["character_id"] == "C1")
         self.assertEqual(c1["appearance_state_asset_ids"], ["STATE-injured"])
 
 

@@ -14,16 +14,16 @@
 
 ## 1. 默认锁定与创作空间
 
-已有原图默认保留人物身份、脸型、五官、体貌比例、发型/发色、妆容、整套服装（款式、颜色、纹样、材质、内外层、腰带、鞋袜、配饰），及已指定场景的空间、陈设、环境光、时间和天气。每个实际出现的角色/镜头均继承当前有效参考，换机位、换段、换节点、分支或音乐情绪不自动换装或重绘。摄影透视、自然遮挡、衣料动态、动作、微表情、视线、构图与剪辑仍由导演自由设计。保持设计不等于像素冻结。**保留由参考图承担，不等于用文字复述**：脸部（五官、脸型、肤色等）在任何 H3 视频提示词中都不作文字描写，只通过引用目标参考图继承。原图只在已授权的维度内生效；未知或不可见细节不得冒充已观察的事实。
+已有原图默认保留人物身份、脸型、五官、体貌比例、发型/发色、妆容、整套服装（款式、颜色、纹样、材质、内外层、腰带、鞋袜、配饰），及已指定场景的空间、陈设、环境光、时间和天气。每个实际出现的角色/镜头均继承当前有效参考，换机位、换段、换节点、分支或音乐情绪不自动换装或重绘。摄影透视、自然遮挡、衣料动态、动作、微表情、视线、构图与剪辑仍由导演自由设计。保持设计不等于像素冻结。**保留由参考图承担，不等于用文字复述身份**：有身份参考时，不用文字重述五官形状、脸型/骨相、肤色等静态身份特征，由目标参考图继承；但身份保护不等于禁止面部表演，眼神方向、眨眼、皱眉、微笑、下颌紧绷、嘴唇运动与口型、情绪引发的面部变化可以由导演写入，因为它们描述的是当下表演而非重画身份。原图只在已授权的维度内生效；未知或不可见细节不得冒充已观察的事实。
 
-主体定义与正文引用实际 Picture 标签；同一人一个 Subject。已由图决定的内容默认以图为准，不用颜色、款式、发饰等文字再次设计；但参考权责只是设计事实，不等于模型必然遵循。为动作、遮挡、物理接触或授权变化所必需的描述合法。**脸部零文字描写**：任何镜头（含特写、高风险镜头、身份竞争或回源）都不得写五官、脸型/骨相、肤色/肤质、眉眼睫/鼻/唇/颧骨/下颌线等面部特征，也不得把表情、妆效或光效落到眉眼、双颊、唇、下颌等面部部位——脸只写作引用目标参考图（如 `the face shown in <Picture N>`），由参考图承担身份。人物锚定只用非五官特征：发型发色、发饰耳饰、服装结构与配色、配饰、体型轮廓、道具/特效；当 `<Video>` 等竞争参考、或特写/鱼眼/剪影/黑底等高风险镜头出现身份竞争或回源时，可对这些非五官特征写简短正向锚点引导模型使用该参考，不得编造图中不可见细节；若仍漂移，先删除任何脸部描写并核对锚点，再调整参考或镜头策略，而不是无限堆叠外观描述。上述仍不足且工程锁定 ComfyUI 时，可按 [CF 修脸备用路线](../../skills/python-script-generator/references/face-identity-refine.md) 对已生成片段做脸区局部返修；该路线是 UNVERIFIED 备用手段，不自动触发、不改变引擎锁，须用户授权后执行。不规定固定英文句式或否定句数量。音乐歌词只指导节奏、动作、情绪、表演及授权口型，不自动生成新天气、道具、服装、灯光或特效。动作的宾语同样受参考与道具权威约束：不得用“看表/整饰腕饰/扶帽/摸项链”等动作把参考图不存在的配饰或道具带入画面；先删掉该动作，再用参考可见的正向特征（如裸腕与现有腕套）锚定，不以否定清单作主要控制。知识库旧动作/镜头只迁移本次需要的维度。
+主体定义与正文引用实际 Picture 标签；同一人一个 Subject。已由图决定的内容默认以图为准，不用颜色、款式、发饰等文字再次设计；但参考权责只是设计事实，不等于模型必然遵循。为动作、遮挡、物理接触或授权变化所必需的描述合法。**身份特征不重述，面部表演可描写**：有身份参考时，任何镜头（含特写、高风险镜头、身份竞争或回源）都不写五官形状、脸型/骨相、肤色/肤质、眉眼鼻唇颧骨/下颌线等静态身份特征来重画脸，也不靠妆效或光效改写面部身份；身份只写作引用目标参考图（如 `the face shown in <Picture N>`）。**允许面部表演**：眼神方向、视线转移、眨眼、皱眉、微笑、抿唇、张嘴、下颌紧绷、嘴唇运动与口型、呼吸引起的面部起伏、情绪引发的可见面部变化都属于表演行为，可以按剧情和镜头需要写，不属于覆盖参考身份。人物身份锚定仍优先用非五官特征：发型发色、发饰耳饰、服装结构与配色、配饰、体型轮廓、道具/特效；当 `<Video>` 等竞争参考、或特写/鱼眼/剪影/黑底等高风险镜头出现身份竞争或回源时，可对这些非五官特征写简短正向锚点引导模型使用该参考，不得编造图中不可见细节；若仍漂移，先删除静态五官/脸型重述并核对锚点，再调整参考或镜头策略，而不是无限堆叠外观描述。上述仍不足且工程锁定 ComfyUI 时，可按 [CF 修脸备用路线](../../skills/python-script-generator/references/face-identity-refine.md) 对已生成片段做脸区局部返修；该路线是 UNVERIFIED 备用手段，不自动触发、不改变引擎锁，须用户授权后执行。不规定固定英文句式或否定句数量。音乐歌词只指导节奏、动作、情绪、表演及授权口型，不自动生成新天气、道具、服装、灯光或特效。动作的宾语同样受参考与道具权威约束：不得用“看表/整饰腕饰/扶帽/摸项链”等动作把参考图不存在的配饰或道具带入画面；先删掉该动作，再用参考可见的正向特征（如裸腕与现有腕套）锚定，不以否定清单作主要控制。知识库旧动作/镜头只迁移本次需要的维度。
 
 ## 2. 授权状态变化：先图生图，再消费状态
 
 仅用户明确要求，或已授权的剧情确需换装、妆发、伤妆、服装破损、湿/脏、年龄阶段、伪装、变身、昼夜/天气等持久或明确的视觉状态变化时，才允许变更。导演在现有母稿记录对象、必要性、授权范围、改变与保留维度、有效时点/节点、终止或回归条件及资产引用。超授权先确认；生成操作仍须既有生成授权。短暂的自然衣料运动、表情、阴影和动作引起的透视变化不是新设定，不机械为每帧生成图。
 
 - 若目标状态已有用户认可的参考图，直接绑定；若没有，先以原始权威图及必要的当前状态图为输入，使用现有 IMAGE_GEN 图生图执行路径或 Galgame 自有图生图变体路径。仅修改获授权的维度，其他全部继承；不能从文字凭空重建已有角色或场景。
-- 主窗口 AI 编写完整静态图像提示词，登记原图/当前状态来源、目标状态、实际图片配方、文件与哈希、生成证据及确认状态。原始母版不可覆盖；新文件/新资产 ID 表示新状态。正式资产不是预演图、普通运行截图或仅有一段提示词。
+- 主窗口 AI 编写完整静态图像提示词，登记原图/当前状态来源、目标状态、实际图片配方、文件与哈希、生成证据及确认状态。原始母版不可覆盖；新文件/新资产 ID 表示新状态。正式资产不是临时预览图、普通运行截图或仅有一段提示词。
 - 新状态图在生效范围内成为**被改变维度的权威**；原始图继续承担未改变维度。旧衣服图不得同时以服装权威争夺新服装。多图并用时按真实映射限制各图职责，不固定 Picture 编号，也不强制将冲突原图同时送入模型。没有合适的输入组合时按现有能力重新选型或报告限制，不伪造兼容。
 - 视频中的改变过程如需可见（如换装、淋湿、受伤或变身），先准备变化前后状态参考，导演设计实际事件、持续时间、连续性和变化过程，并按实际可用的参考/关键帧能力执行；不能要求无条件瞬间跳变或宣称模型必然精确过渡。新状态后续跨 Job 继承，恢复原状态时复用原图。
 - Galgame 按剧情路线/节点有效状态绑定立绘、背景、CG；同一状态的后续表情/姿势、CG 以当前有效状态图为参考，必要时辅以原始身份/空间母版。不要因新节点或玩家选择默认重建。旧状态图与新状态图不能互相争权。
@@ -59,15 +59,15 @@
 
 ### 3.1 动作分镜参考（`action_storyboard`）的有限权责
 
-复杂动作镜头（兵器交锋、群战、机甲近身战、变身/合体、大规模魔法、复杂爆炸等）由导演在 Shot 上按显式三态声明 `action_previsualization`：`status: "required"` 时经真实静帧预演合成 Job 专用动作宫格（`previews/storyboard/<pack>/action-<job>-shotNN.png`，纯图、无文字、无边框、无编号、每张最多九格；超过九个动作节点时按 Scene 时钟顺序拆成 `-01.png`、`-02.png`… 多张），登记为正式资产（`asset_manager.py add --kind action_storyboard`）后才进入 H3；`status: "not_required"` 时可不写 `reason`，不带 `moments`/`delivery`；`status: "unresolved"` 必须在正式编译前解决，不得进入提示词编译或视频生成。不设固定关键帧或宫格数量；`keyframe_shots` 独立决定哪些静帧升级为 H3 参考：
+复杂动作镜头（兵器交锋、群战、机甲近身战、变身/合体、大规模魔法、复杂爆炸等）由导演在 Shot 上按显式三态声明 `action_previsualization`：`status: "required"` 时由通用资产请求车道派生 `action_storyboard:<job_id>` 需求，导演/IMAGE_GEN 写生图提示词，经 `assets produce` 生成 Job 专用动作分解宫格，`assets fulfill` 登记为正式 `action_storyboard` 资产并写入 `reference-map.json`；多格宫格是最终资产，不二次拼版、不生成展示产物、不写预览回执。`status: "not_required"` 时可不写 `reason`，不带 `moments`/`delivery`；`status: "unresolved"` 必须在正式编译前解决，不得进入提示词编译或视频生成。不设固定关键帧或宫格数量；一张宫格最多九格，超过九个动作节点时由导演按 Scene 时钟顺序拆成多张正式 `action_storyboard` 资产。需要以真实单张关键接触姿态作参考时，在同一条目用 `keyframe_control: reference_images` 并在通用请求车道登记真实关键帧：
 
 - **只提供**身体力学与重心支点、双方间距与战斗走位、兵器/部件轨迹、接触与格挡关系、受击/反作用姿态（`controls` 必写）。
 - **不提供**人物身份、服装、场景空间、道具造型权威，也不覆盖它们（`forbid` 必写；身份/服装/场景仍由各自权威参考决定）。
-- **不是首帧、不是原生关键帧**：`keyframe_control` 只能是 `storyboard_panels`（动作宫格）或 `reference_images`（单张关键接触姿态）；禁止 `native_keyframe`、禁止 `opening_keyframe` 或首尾帧字段；不占用 `first_frame` / `last_frame`；不默认继承到下一段，须用 `scope` / `effective_scope` 限定到具体 Job/镜头。
-- 编译进 `reference-resolution.json` 的普通 Picture 槽（有 `<Picture N>` 标签与 `input_slot`，`file_sha256` 可核验），并纳入槽位容量检查；Tela 上它是软参考（pin 只能是 `none`），ComfyUI 上它是普通参考图输入。是否真的被模型逐格遵循不属于脚本保证范围；脚本只核对它确实进入输入链路且来自已批准的动作宫格或动作时刻图。
-- 已登记回执（`task/storyboard-preview.json`）是来源凭据：动作参考必须按 `(Job, Shot, Moment, control, sha256)` 匹配本 Job 本 Shot 的回执条目——`storyboard_panels` 对应本 Shot 且 control 相同的 `action_montages`，`reference_images` 唯一对应本 Shot 某个动作时刻静帧且该节点导演声明的 control 就是 `reference_images`；同一哈希命中多个动作时刻按歧义拒绝。全部 `required_model_input` 节点必须按其**声明的 control** 被覆盖，宫格不能顶替声明为 `reference_images` 的必需节点；Tela `pins` 把动作槽写成原生帧号同样阻断。跨 Job 借用其它镜头宫格、把普通 hero 图当动作参考、control 不匹配、只覆盖部分必需动作节点或图片未通过机器检查/未登记都阻断（`E_ACTION_REF_UNVERIFIED` / `E_ACTION_REF_MISSING` / `E_ACTION_REF_INPUT` / `E_ACTION_REF_INVALID`）。
-- 动作宫格不是硬时间控制：多时间点精确钉帧需要另行验证的能力证据；普通动作参考以软参考输入，正文写 `<Picture N>` 的有序动作规划用法，由作者时间轴决定发生时刻。
-- 动作时刻可写可选 `state_ref`（本 Scene `blocking.state_timeline` 的 `state_id`）、`camera_ref`（本 Scene `camera_events[].event_id`）与 `depends_on`（同 Shot 更早/同时刻节点 + 继承维度 `pose/blocking/equipment/damage/environment/camera`）。依赖是静态图生成的 DAG：禁止循环、未来依赖和未知 ID；无依赖可并行，有依赖按拓扑顺序生成，每次仍传永久锚点，上游选定静帧按 `dep_<moment_id>` 作为真实输入传给下游生图并记录上游哈希；编译器把每个上游图的 `inherit only` 权责写入实际生图提示词（未列出的构图/机位/背景/光照不得复制，空 `inherit` 为仅排序依赖），上游候选改选时 `--resume` 只失效并重渲下游节点、旧图留在 `_superseded/`。`inherit` 只列出继承维度，硬切可断开图像依赖但保留世界状态。剧本时间用 Scene 时钟，编译为 Job 本地时间，不与成片 timecode 或源视频时间混用。
+- **不是首帧、不是原生关键帧**：`keyframe_control` 只能是 `storyboard_panels`（动作宫格）或 `reference_images`（真实动作时刻图）；禁止 `native_keyframe`、禁止 `opening_keyframe` 或时间关键帧字段；不占用 `first_frame` / `last_frame`；`effective_scope` 限定到本 Job。
+- 编译进 `reference-resolution.json` 的普通 Picture 槽（有 `<Picture N>` 标签与 `input_slot`，`file_sha256` 可核验），并纳入槽位容量检查；Tela 上它是软参考（pin 只能是 `none`），ComfyUI 上是普通参考图输入。脚本只核对它确实进入输入链路且文件/哈希与正式资产一致；是否逐格遵循不属于脚本保证范围。
+- **正式资产与真实绑定是唯一凭据**：`drama_binding.action_binding_errors` 只按编译后的 `<Picture N>`/`input_slot`、真实文件与哈希、非首尾帧、非 native pin、软参考进入模型输入核对；不读预览回执、批准印章或第二套台账。缺失或非法绑定阻断（`E_ACTION_REF_MISSING` / `E_ACTION_REF_INPUT` / `E_ACTION_REF_INVALID`）。
+- 动作分解宫格不是硬时间控制：多时间点精确钉帧需要另行验证的能力证据；普通动作参考以软参考输入，正文写 `<Picture N>` 的有序动作规划用法，由作者时间轴决定发生时刻。
+- 动作时刻可写可选 `state_ref`（本 Scene `blocking.state_timeline` 的 `state_id`）、`camera_ref`（本 Scene `camera_events[].event_id`）与 `depends_on`（同 Shot 更早/同时刻节点 + 继承维度 `pose/blocking/equipment/damage/environment/camera`）。依赖是动作规划的 DAG：禁止循环、未来依赖和未知 ID；导演据此决定需要生成哪些真实动作时刻图，正文/提示词说明继承维度。剧本时间用 Scene 时钟，编译为 Job 本地时间，不与成片 timecode 或源视频时间混用。
 
 ### 3.1a 专业导演分镜线稿（Cinematic Storyboard Lineart / `storyboard_lineart`）的有限权责
 
@@ -79,7 +79,7 @@
 - **不提供**：人物身份/脸部细节、发型、服装材质与颜色、鞋履、道具外观、场景纹理/光照事实、硬动作时间码、真实连续运动、动作速度与表情过程、首帧/尾帧控制。上述维度分别由角色/服装/场景/道具权威、源视频/原始抽帧和 Job 时间轴提供。
 - **H3 提示词与边界**：按 `skills/storyboard-lineart/SKILL.md`「H3 输入：显式选择才绑定」逐项声明该 `<Picture N>` 对应哪些 `[Shot N]`，固定使用 `cinematic multi-panel storyboard and camera-blocking reference only` 英文块，并要求生成目标介质而非复刻线稿纸面、铅笔线、分格、边框、箭头、编号、标注色或注释；不得只写自拟简称。分镜与身份/服装/鞋履/道具/场景权威冲突时，必须写固定覆盖句并在每个受影响 Shot 重复正向权威细节。真正的时间、镜头边界、运镜与动作顺序必须编译进 H3 正式提示词；不得宣称模型会按 Panel 时间码逐格精确复现或自动切镜。
 - **翻拍**：只转换被选中的复杂调度序列，原始抽帧不可丢弃；源视频 `<Video N>` 负责提供经授权的剪辑/运镜/时间结构，单张原始 `<Picture N>` 只有在确实作为具体画面锚点时才按首帧/关键帧/尾帧语义声明。专业分镜不能替代源视频或原始抽帧。
-- **登记与接线**：`reference-map.json` 中登记为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`；提示词中的 `cinematic multi-panel storyboard and camera-blocking reference only` 是软参考用途说明，不改变资产登记角色。不得登记为 `pose_structure`，不得进入 `pose_reference_shots`、占用 first_frame / last_frame 或原生 pins；未显式绑定的分镜只用于审阅。需要真实姿态控制或精确中间时刻控制时，必须使用源帧、单独确认的真实姿态资产或具备对应引擎能力证据的方案。
+- **登记与接线**：`reference-map.json` 中登记为 `role: camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`；提示词中的 `cinematic multi-panel storyboard and camera-blocking reference only` 是软参考用途说明，不改变资产登记角色。不得登记为 `pose_structure`、占用 first_frame / last_frame 或原生 pins；未显式绑定的分镜不进入 H3。需要真实姿态控制或精确中间时刻控制时，必须使用源帧、单独确认的真实姿态资产或具备对应引擎能力证据的方案。
 - **五类职责与时间边界**：分镜只提供 Camera、Blocking、Composition、Temporal layout、Continuity 五类规划；Panel 时间是设计标注，不承诺 H3 按 Panel 时间码切镜。`panels[]` 是 H3 提示词中镜头顺序、摄影机运动、调度与承接的唯一规划来源，提示词不得另写一套冲突设计；若需改变先改导演计划与 Panel 再重做分镜。
 
 ### 3.1a-2 四种机制的权责分离（Opening Hero / Storyboard Lineart / Action Previsualization / H3 Direct）
@@ -102,26 +102,26 @@
 
 ### 3.2 跨镜头有限继承（Storyboard Continuity）
 
-分层（永久资产 / 状态资产 / 上游静帧 / 承接图）是**职责划分**，不是覆盖优先级。分镜预演以单张静帧为生成单位：
+分层（永久资产 / 状态资产 / 时间关键帧 / 承接图）是**职责划分**，不是覆盖优先级。正式时间关键帧经通用资产请求逐张声明与登记：
 
-- **永久资产每次重传**：身份、服装、场景等永久锚点每次渲染都随本 Job 的参考图整份传入并保持既有权责；它们从不由上游静帧代传，也不因"上一张图里是对的"而省略。
-- **上游静帧只按声明继承**：导演在 Shot 上声明 `visual_continuity.depends_on[{source, inherit}]`（或给单个动作时刻写 `{source, inherit}`），上游静帧只贡献列出的 `pose / blocking / equipment / damage / environment / camera`；未列出的构图、机位、背景、光照、风格一律不复制。编译器把这份范围写进实际生图提示词，并逐节点继续收窄：镜头级声明的瞬时维度只到达该镜头的入口节点；两张静帧之间状态时间轴已改变的维度剔除；来自另一个 Scene 的静帧只借 `pose / camera`；全部维度被剔除的上游图不进入输入。
-- **剧情状态不走静帧**：受伤、换装、换武器、换场景之后的连续性由 `state_timeline` 与状态资产承载（§2.2）。上游静帧不得覆盖已经发生的剧情变化；事件之后旧静帧不再是锚点，需要时先准备事件之后状态的正式状态图（§2）。硬切、时间跳跃、换场景可以断开静帧之间的图片依赖，但这不等于世界或表演状态自动重置：持续身份/服装事实仍由静态参考承担，已发生的剧情状态仍由当前时刻有效的状态资产或状态关键帧进入下游；只有导演显式声明不承接（如 `continuity_reference: ["none"]` 或明确跳时）才免除承接。
-- **静帧不是首尾帧**：预演静帧可以给运行时槽做预演专用承接，但 `capture.mode=start/end` 只取来源 Job 真实的 entry / exit 静帧，普通 hero 或动作时刻静帧不能冒充。跨 Job 借静帧辅助生图，也不同于跨 Job 借宫格满足 `required_model_input`——后者仍按 3.1 阻断。
-- **编译器拥有的授权块**：每张正式静帧的提示词末尾由编译器追加 `Reference authority (binding contract, compiler-applied)`，逐张写明输入权责、按本静帧自身时刻解析的世界状态与机位归属；它不可关闭，关闭它的实验渲染不能进入批准。
+- **永久资产每次重传**：身份、服装、场景等永久锚点每次渲染都随本 Job 的参考图整份传入并保持既有权责；它们从不由上游关键帧代传，也不因"上一张图里是对的"而省略。
+- **时间关键帧按声明绑定**：导演在通用资产请求声明 `temporal_role`（opening_keyframe/start/intermediate/action_peak/end）、`keyframe_order`、`time_position`、`keyframe_control` 与 `shot_id`；`assets fulfill` 将这些字段写入 `reference-map.json`，构建器按顺序绑定为原生首尾帧、timed pins 或普通软参考。同一镜头的多个中间时刻用独立正式资产表达，不以预演图代替。
+- **剧情状态走状态资产与关键帧**：受伤、换装、换武器、换场景之后的连续性由 `state_timeline` 与状态资产承载（§2.2）；旧关键帧不得覆盖已经发生的剧情变化，需要时生成事件之后状态的新关键帧并登记；硬切、时间跳跃、换场景不自动重置持续身份/服装事实。
+- **关键帧不是首尾帧的替代**：`temporal_role=start/end` 且 `keyframe_control=native_keyframe` 才进入原生首尾帧槽；`action_peak` 或中间时刻不能冒充首尾帧；动作分解宫格 `action_storyboard` 仍只作软参考。
+- **无预览工程**：不存在预演静态图包、拼版回执、画布或“编译器追加静帧提示词授权块”环节；正式资产由导演/IMAGE_GEN 提示词直接生成、AI 艺术判断、`assets fulfill` 登记，再经构建器绑定。
 
-局部返修范围、输入容量与验证范围见 `IMAGE_GEN.md`「长剧情的跨镜头连续性」。
+局部返修范围、输入容量与验证范围见 `IMAGE_GEN.md`。
 
 ## 4. 现有系统落地
 
 - 舞蹈：现有 dance-composition/storyboard、reference-map 及 creative_decisions 记录授权状态和逐段参考权责。
-- 短剧：已有 asset-registry（canonical_asset_id、variant_of、state_key、effective_scope、immutable/mutable_dimensions 等）、Scene state_timeline、handoff 的 appearance_state_asset_ids / appearance_transition 与 reference-map 记录状态与实际绑定。资产需求由 drama-plan 的画内出场角色、`location_asset_id`、道具 `prop_states` 与 handoff/state_timeline 的 `appearance_state_asset_ids`、`visual_state_asset_id` 及同一资产登记的 `requests[]` 自动推导；`task advance` 在 design 后、提示词编写与构建前以 `PRODUCE_ASSETS` 暴露缺口，`assets fulfill` 将选定图机械登记并绑定参考权责与槽位，已有角色身份资产按 `character_id` 跨集复用。未登记的声明状态报缺口，不拿同名或排除法顶位。设计记录不等于模型收到：Job 上下文 `appearance_state_bindings` 将声明状态与解析后的 Picture 槽逐项对照，`unbound_asset_ids` 非空表示尚未进入模型，须补实际绑定或关键帧 `state_asset_ids`。
+- 短剧：已有 asset-registry（canonical_asset_id、variant_of、state_key、effective_scope、immutable/mutable_dimensions 等）、Scene 最小视觉状态快照 `state_timeline`（角色 `appearance_state_asset_ids`、道具 `visual_state_asset_id`）与 reference-map 记录状态与实际绑定。资产需求由 drama-plan 的画内出场角色、`location_asset_id`、道具与 state_timeline 的 `appearance_state_asset_ids`、`visual_state_asset_id` 及同一资产登记的 `requests[]` 自动推导；`task advance` 在 design 后、提示词编写与构建前以 `PRODUCE_ASSETS` 暴露缺口，`assets fulfill` 将选定图机械登记并绑定参考权责与槽位，已有角色身份资产按 `character_id` 跨集复用。未登记的声明状态报缺口，不拿同名或排除法顶位。设计记录不等于模型收到：Job 上下文 `appearance_state_bindings` 将声明状态与解析后的 Picture 槽逐项对照，`unbound_asset_ids` 非空表示尚未进入模型，须补实际绑定或关键帧 `state_asset_ids`。
 - Galgame：已有 story-master 的角色/场景 bible、visual_asset_plan，task/galgame/assets.json 的 `file`/canonical_asset_id/variant_of/state_key/refs、`game/images/` 资产文件与 galgame_assets.py / galgame_renpy.py 资产客户端，以及 Ren'Py 工程 `game/*.rpy`。不得新建视频 project.json 或另一套母版数据库。
 - 设计/提示词交付可以保留待生成资产，不能声称图片已完成。执行前使用现有资产、引用、授权、哈希和实际能力合同核对文件及绑定。生成图片存在不证明它视觉正确；没有视觉能力时明确未验证，依既有授权/人工确认政策处理，不强制宿主 AI 识图。
-- G1/G2/G3 及艺术评审对照实际权威和时间/节点状态，识别真正竞争的视觉描述与未经授权的修改；针对高风险镜头、基于目标参考图可见的**非五官特征**（发型发色、发饰、服装、配饰、体型轮廓、道具/特效）的短正向身份锚点不按违规处理；任何对脸部/五官的文字描写不在豁免内，一律按违规处理。脚本只查结构化事实、文件、来源、作用范围与绑定；不查颜色、服装、发型关键词，不注入固定提示词，不把创作自由移交给脚本。
+- G1/G2/G3 及艺术评审对照实际权威和时间/节点状态，识别真正竞争的视觉描述与未经授权的修改；针对高风险镜头、基于目标参考图可见的**非五官特征**（发型发色、发饰、服装、配饰、体型轮廓、道具/特效）的短正向身份锚点不按违规处理；**静态身份特征重述**（用五官形状、脸型/骨相、肤色等文字重新定义脸）按违规处理；眼神、眨眼、皱眉/微笑、下颌紧绷、嘴唇与口型等**面部表演**不属于身份重述，不能一律判违规。脚本只查结构化事实、文件、来源、作用范围与绑定；不查颜色、服装、发型关键词，不注入固定提示词，不把创作自由移交给脚本。
 
 ## 5. 服装继承
 
-身份图锁定整套服装时，正文只描述动作造成的可见变化，颜色、袖型与配饰沿用有效状态；存在身份竞争/回源时可按 §1 写目标图可见的非五官特征短正向锚点（脸部只引用参考图、零文字描写），不得用旧生成偏差反写权威。旧生成偏差不作为下一镜的状态依据。
+身份图锁定整套服装时，正文只描述动作造成的可见变化，颜色、袖型与配饰沿用有效状态；存在身份竞争/回源时可按 §1 写目标图可见的非五官特征短正向锚点（脸部身份只由参考图承担、不重述静态五官/脸型，但允许写眼神、表情和口型等表演），不得用旧生成偏差反写权威。旧生成偏差不作为下一镜的状态依据。
 
 总结：有图继承，无图设计；仅授权维度可改；有意新状态先以图生图准备，后续复用。脚本负责技术合同，导演负责创作，用户决定授权。

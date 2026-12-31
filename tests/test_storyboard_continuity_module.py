@@ -14,7 +14,6 @@ from storyboard_continuity_support import (  # noqa: E402
     load_build_module,
     sc,
     sha,
-    sp,
 )
 
 
@@ -25,33 +24,26 @@ class ContinuityModuleTests(unittest.TestCase):
     def setUpClass(cls):
         cls.build = load_build_module()
 
-    def test_injury_and_hand_change_invalidate_still_and_reach_prompt(self):
+    def test_visual_state_assets_bind_and_render_without_text_fields(self):
         row = {
-            "characters": [{"character_id": "A", "appearance_details": {"left_arm": "bandaged"}}],
-            "props": [{"asset_id": "sword", "holder": "A", "hand": "left", "owner": "B",
-                       "state": "broken", "visual_state_asset_id": "AST-BROKEN"}]}
-        old = copy.deepcopy(row)
-        old["characters"][0]["appearance_details"]["left_arm"] = "bleeding"
-        old["props"][0]["hand"] = "right"
+            "characters": [{"character_id": "A", "appearance_state_asset_ids": []}],
+            "props": [{"asset_id": "sword", "visual_state_asset_id": "AST-BROKEN"}],
+        }
+        old = {"characters": [{"character_id": "A", "appearance_state_asset_ids": []}], "props": []}
         effective, dropped, checked = sc.filter_inherit(
             ["damage", "equipment", "camera"], node_kind="action", node_is_entry=True,
             same_scene=True, node_state=row, source_state=old)
-        self.assertTrue(checked)
-        self.assertEqual(effective, ["camera"])
-        self.assertEqual(len(dropped), 2)
-        lines, missing = sp._world_state_lines(row, "compact", [])
-        self.assertEqual(missing, ["AST-BROKEN"])
-        lines, missing = sp._world_state_lines(row, "compact", [
-            {"kind": "reference", "asset_id": "AST-BROKEN", "index": 2}])
-        self.assertEqual(missing, [])
-        for token in ("left_arm: bandaged", "hand: left", "owner: B", "<image2>"):
-            self.assertIn(token, " ".join(lines))
+        self.assertFalse(checked)
+        self.assertEqual((effective, dropped), (["damage", "equipment", "camera"], []))
+        again, again_dropped, again_checked = sc.filter_inherit(
+            ["damage"], node_kind="action", node_is_entry=True, same_scene=True, node_state=row, source_state=old)
+        self.assertEqual((again, again_dropped, again_checked), (["damage"], [], False))
 
     def test_inherit_dimensions_and_node_keys_are_shared_contracts(self):
         # One six-dimension list serves the action DAG and cross-Shot dependencies alike.
         self.assertEqual(tuple(sc.INHERIT_DIMS), tuple(self.build.ACTION_MOMENT_INHERIT))
         for job, number, moment in (("S01", 2, None), ("S01", 2, "action:A01"), ("J7", 11, "action:impact_1")):
-            self.assertEqual(sc.node_key(job, number, moment), sp._key(job, number, moment))
+            self.assertTrue(sc.node_key(job, number, moment).startswith(f"{job}-shot{number:02d}"))
         self.assertEqual(sc.node_key("S01", 2), "S01-shot02")
         self.assertEqual(sc.node_key("S01", 2, "action:A01"), "S01-shot02-action-A01")
         self.assertEqual(sc.action_moment_id("action:A01"), "A01")
@@ -173,20 +165,18 @@ class ContinuityModuleTests(unittest.TestCase):
                                                   node_kind="shot", node_is_entry=True, same_scene=False)
         self.assertEqual(effective, ["pose", "camera"])
         self.assertEqual([d["reason"] for d in dropped], ["cross_scene"] * 3)
-        # An upstream still never reverts a prop / injury the timeline changed in between.
-        before = {"props": [{"asset_id": "sword", "holder": "C1", "location": "hand", "state": "gripped"}],
+        # Visual-state snapshots never lend or deny continuity by comparing asset ids or text.
+        before = {"props": [{"asset_id": "sword"}],
                   "characters": [{"character_id": "C1", "appearance_state_asset_ids": []}]}
-        after = {"props": [{"asset_id": "sword", "holder": None, "location": "ground", "state": "dropped"}],
+        after = {"props": [{"asset_id": "sword"}],
                  "characters": [{"character_id": "C1", "appearance_state_asset_ids": ["AST-INJURY"]}]}
         effective, dropped, checked = sc.filter_inherit(
             ["equipment", "damage", "environment", "pose"], node_kind="shot", node_is_entry=True,
             same_scene=True, node_state=after, source_state=before)
-        self.assertEqual((effective, checked), (["environment", "pose"], True))
-        self.assertEqual([(d["dim"], d["reason"]) for d in dropped],
-                         [("equipment", "state_changed"), ("damage", "state_changed")])
-        # Without a comparable timeline nothing is dropped silently; it is reported as unchecked.
-        self.assertEqual(sc.filter_inherit(["equipment"], node_kind="shot", node_is_entry=True,
-                                           same_scene=True)[2], False)
+        self.assertEqual((effective, dropped, checked),
+                         (["equipment", "damage", "environment", "pose"], [], False))
+        self.assertFalse(hasattr(sc, "STATE_CHECKS"))
+        self.assertFalse(hasattr(sc, "DROP_STATE_CHANGED"))
 
     def test_render_fingerprint_covers_every_execution_fact(self):
         base = {"prompt": "a", "inputs": [{"index": 1, "sha256": "x"}], "seed": 336, "aspect_ratio": "9:16",

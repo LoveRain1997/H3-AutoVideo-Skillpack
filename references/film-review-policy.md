@@ -36,7 +36,7 @@ python scripts/h3av.py film-review output/merged.mp4 --out review --project . --
 
 ## 成片分章镜头索引板（可选交付物，复盘用）
 
-`storyboard_preview.py pack` 的预演宫格是**纯图无文字**的生成参考；成片之后若要给用户/团队一张「每格是真实成片截图 + 镜头号 + 镜头名 + 时间码 + 源 take + 章标题 + 页码」的分章索引板（每章 1–N 页，每页默认 12 格、4 列），用独立工具 `tools/shot_index_board.py`：
+成片之后若要给用户/团队一张「每格是真实成片截图 + 镜头号 + 镜头名 + 时间码 + 源 take + 章标题 + 页码」的分章索引板（每章 1–N 页，每页默认 12 格、4 列），用独立工具 `tools/shot_index_board.py`：
 
 ```bash
 python tools/shot_index_board.py --project P --index P/task/shot-index.json --out-dir P/review/shot-index

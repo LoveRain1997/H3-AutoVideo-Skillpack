@@ -70,3 +70,24 @@ DICI 不删除现有状态，而是做投影：
 5. 偏好要求可以由 `degraded` 满足，但必须写明降级点。
 6. `documented` 可以支持“可以做”，不能支持“已经跑通”。
 7. 任何“已验证”都必须带证据等级，不允许裸写 `verified`。
+
+## 6. Provider 支持声明与五类对外状态
+
+Provider 独立声明能力，不取引擎交集。对外可使用五类面向用户/导演的支持状态，但它们是四维状态与接入事实的**投影**，不是另一套注册表，也不替代 `technical / evidence / executable / policy`：
+
+| 对外状态 | 含义 | 现有维度投影 |
+|---|---|---|
+| `supported` | H3 已封装接入，并在当前 Provider/环境完成真实运行验证 | `technical=native/derived` + `executable=ready` + `evidence=runtime_verified` 或 `visual_verified` |
+| `unverified` | H3 已封装接入，但还没完成真实运行验证 | 有实现且 `executable` 可达；`evidence=documented/source_verified/none` |
+| `not_integrated` | 上游官方支持，但 H3 Skillpack 的该 Provider 还没有可请求的实现/消费者 | 上游 Provider 能力事实存在，但 H3 实现条目缺失或 `executable=needs_derivation` 且无正式入口 |
+| `unsupported` | 当前 Provider 本身不提供该能力（不是 H3 没接入） | `technical=unsupported` |
+| `unavailable` | 已接入但当前环境缺权重、节点、依赖或硬件不满足 | `executable=unavailable`（或 `policy=denied` 时明确拒绝） |
+
+约束：
+
+- `limited` 不并入五类状态：仍用 `technical=limited` 加 `limits` 说明边界，对外可写“支持但受限”。
+- 官方支持不等于 `supported`；只有 H3 封装完成且本机真跑通过才可标 `supported`。
+- 尚未实测不得写成 `unsupported`；`not_integrated` 与 `unsupported` 必须分开，避免把“我们还没接”误报成“引擎不行”。
+- 具体技术机制（如 Tela Extend、AddGuide、Windowed Long Video、RefMod）按 Provider 独立登记；某机制在某 Provider 不支持，不影响另一 Provider 开放该机制，也不据此禁用整个创作能力。
+- Provider 缺失能力时，由导演重新选择合法实现或明确停止；禁止文字提示词冒充、近似能力伪装、静默降级或自动切换引擎。
+- 新能力登记必须同时记录官方依据、Skillpack 接入状态、真实验证等级和本机可用性；只看到 CLI help 参数只能算官方证据，不能升级为运行验证。

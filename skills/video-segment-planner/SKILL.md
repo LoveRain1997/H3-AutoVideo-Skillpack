@@ -8,7 +8,7 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 ## 输入
 
 - `cuts_manifest.json`（有音乐：audio-lyric-splitter 产出的段边界+节奏点+字位）
-- 无音乐：按动作链自然边界设计段落；**导演/规划层不设固定秒数上下限**（1 秒、3 秒、30 秒、60 秒或更长均可按创作需要），不按引擎秒数机械截断。执行层按锁定引擎自动选单窗、窗口化或跨 Job 拼接：ComfyUI 单窗 15 秒，更长走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela `single_pass` 651 帧（27.125s/24fps），更长自动进入同一 Job 的 `windowed_long_video`（工程防呆上限 600s）或 `tela_extend`。单窗上限只是执行能力，不是艺术拆分规则；约 5 秒只是质量参考，动作链必须做得完。
+- 无音乐：按动作链自然边界设计段落；**导演/规划层不设固定秒数上下限**（1 秒、3 秒、30 秒、60 秒或更长均可按创作需要），不按引擎秒数机械截断。执行层普通短片段用单次生成，长镜头按锁定引擎走窗口化或跨 Job 连续拼接：ComfyUI 单窗 15 秒，长镜头走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela 长镜头统一进入同一 Job 的 `windowed_long_video`（工程防呆上限 600s）或 `tela_extend`，不把整条长镜头单次直出。单窗上限只是执行能力，不是艺术拆分规则；约 5 秒只是质量参考，动作链必须做得完。
 - `dance-composition.json`（唯一权威编舞源）/ `reference-map.json`
 
 ## 段边界规则
@@ -23,15 +23,15 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 |---|---|
 | `id` / `seconds` / `audio_file` | 合同必填（喂 runner） |
 | `beats` / `lyric_events` | 段内节奏点与字位（卡点用；无歌词则空） |
-| `choreography_summary` | 本段动作链摘要（能量/重心/主肢体） |
-| `camera_summary` | 本段镜头（类型+幅度+速度，一切一个运镜） |
-| `handoff_in` / `handoff_out` | 段界设计记录：所选标准影视转场或真实无缝机制、双方第一帧的可见身体/道具状态摘要（不是跨独立 H3 精确物理继承的保证） |
+| `prompt_file` / 执行绑定 | 多 Job 段落各自的提示词路径与实际素材/时间区间 |
+
+编舞摘要、镜头语言、段界姿态/视线说明不写入 `segment-plan.json`：它们属于导演母稿与原生 H3 提示词，Python 只派生真实时间、音频、预演与生成绑定。`task/segment-plan.json` 是执行派生文件，不要求 AI 另写一份摘要。
 
 ## 段界交接纪律（标准影视转场优先，不作伪继承）
 
-- 独立生成段之间默认选标准影视转场（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、拍点硬切、声音桥等），写清切点两侧各自的第一帧、景别、视线和动作切点；下一段自足建立第一帧，不要求 `handoff_out` 与下一段 `handoff_in` 逐字相同或精确继承支撑脚、重心、手位、衣摆、发丝。
-- 只有真正一镜到底无缝（同 Job `windowed_long_video`、已验证 Tela `extend_from`、真实接通的 ComfyUI `AddGuide`）才写连续承接并核对真实媒体绑定；声明的字段不等于模型会复制上一段尾帧。
-- 第一段 `handoff_in` 可空（开场从参考静态或设计起势进入）；`handoff_out` 写本段结束时实际可见/设计的姿态、视线、道具与声音状态，供下一段设计转场或选择软参考，不写成无法验证的精确继承合同。
+- 独立生成段之间默认选标准影视转场（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、拍点硬切、声音桥等），在导演母稿和原生提示词里写清切点两侧各自的第一帧、景别、视线和动作切点；下一段自足建立第一帧，不要求跨段逐字复制姿态、支撑脚、重心、手位、衣摆、发丝，也不把这些说明写进执行用 `segment-plan.json`。
+- 只有真正一镜到底无缝（同 Job `windowed_long_video`、已验证 Tela `extend_from`、真实接通的 ComfyUI `AddGuide`）才写连续承接并核对真实媒体绑定；声明的文字不等于模型会复制上一段尾帧。
+- 第一段开场可从参考静态或设计起势进入；结束后下一段如何起势写在导演母稿与提示词中，供选择转场或软参考，不写成无法验证的精确继承合同。
 
 ## 产出
 

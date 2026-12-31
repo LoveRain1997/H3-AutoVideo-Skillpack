@@ -13,7 +13,6 @@
     "test_asset_model_paths_contract.py::AssetResolverTests",
     "test_storyboard_continuity_module.py",
     "test_mv_contract_wiring.py",
-    "test_mv_preview_invalidation.py",
     "test_audio_decision_and_dialogue_relations.py",
     "test_dance_continuity_guards.py",
     "test_dialogue_audio_audit.py",
@@ -60,7 +59,6 @@
     "test_delivery_trim.py",
     "test_edit_plan.py",
     "test_shot_index_board.py",
-    "test_drama_board.py",
     "test_combat_vfx_directing.py",
     "test_director_intent.py",
     "test_director_style.py",
@@ -78,13 +76,9 @@
     "test_runner_review_control.py::IncrementalCycleTests",
     "test_cache_parallel_and_cli.py",
     "test_storyboard_continuity_build.py",
-    "test_storyboard_continuity_pipeline.py",
-    "test_storyboard_continuity_e2e.py",
-    "test_storyboard_preview.py",
     "test_edit_plan_dance.py",
     "test_media_time_boundaries.py",
     "test_mv_failure_injection.py",
-    "test_mv_paths.py",
-    "test_storyboard_canvas.py"
+    "test_mv_paths.py"
   ]
 }

@@ -15,7 +15,7 @@
 
 三条原则：
 
-1. **需求不会因为实现方法改变而消失，但独立生成段不能靠文字或软参考假装精确继承。** 物理分段之间只有两条合法路线：① **真正的一镜到底无缝**：必须有真实引擎机制（同 Job `windowed_long_video`、Tela `extend_from`、ComfyUI `AddGuide` 等）承载，不能只写“承接上一段”；② **标准影视转场**：把它当作一次真正的剪辑，每个独立 Job 自足建立自己的第一帧，写明硬切景别反差、局部特写开场、视线引导/视线匹配、动作匹配剪辑、前景遮挡揭示、甩镜、插入/反应镜头、声音桥等具体转场语法。不要要求独立 H3 Job 精确继承上一段的支撑脚、重心、手位、衣摆、裙摆、发丝余势或镜头位置；这些是生成结果，不是可继承字段。`transition.type=hard_cut` 是剪辑方式，不等于必须继承身体状态；把 `entry_preparation.method` 改来改去也不能把伪继承变成真连续。
+1. **需求不会因为实现方法改变而消失，但独立生成段不能靠文字或软参考假装精确继承。** 物理分段之间只有两条合法路线：① **真正的一镜到底无缝**：必须有真实引擎机制（同 Job `windowed_long_video`、Tela `extend_from`、ComfyUI `AddGuide` 等）承载，不能只写“承接上一段”；② **标准影视转场**：把它当作一次真正的剪辑，每个独立 Job 自足建立自己的第一帧，写明硬切景别反差、局部特写开场、视线引导/视线匹配、动作匹配剪辑、前景遮挡揭示、甩镜、插入/反应镜头、声音桥等具体转场语法。不要要求独立 H3 Job 精确继承上一段的支撑脚、重心、手位、衣摆、裙摆、发丝余势或镜头位置；这些是生成结果，不是可继承字段。`transition.type=hard_cut` 是剪辑方式，不等于必须继承身体状态；把 `entry_preparation.method` 改来改去也不能把伪继承变成真连续。`camera_relation=continue` 同样在声明摄影机连续，只有真实无缝机制成立时才能使用；独立段改用 `new_angle` / `new_distance` / `reset` / `n/a` 并写标准影视转场，且不能一边写 `continuity_reference: ["none"]` 一边声称 `camera_relation: continue`。
 2. **能力不足先做合法适配，不默认降低连续性要求。** 参考图超过工作流槽位时先扩槽：ComfyUI 用 `tools/expand_workflow_image_slots.py` 派生并登记，Tela 用 set_inputs 加槽或换槽数更多的模板；仍不够才在导演设计层合并静态参考。但扩槽只解决静态参考，不把文字或单张截图变成精确动作继承；确实要无缝的镜头按真实机制走，否则设计成标准影视转场。
 3. **上游产物或输入资产变了，依赖它的下游必须跟着变。** 运行记录 `.run_state.json` 的 `deps` 记下每段生成时所用上游段产物哈希（`<段ID>`）以及实际输入文件哈希（`file:<工程内路径>`：人物/场景/状态图、首尾帧、声音与外部导引视频）。上游重跑、角色重新定妆、状态图或音色换版后，运行器点名仍用旧输入生成的下游段，交付门禁以 `E_DEPENDENCY_STALE` 拦截，直到它们重新生成。截图文件更新不等于已生成的下游视频更新了；运行记录损坏以 `E_DEPENDENCY_STATE_CORRUPT` 阻断，不当作“没有依赖”。
 
@@ -68,7 +68,7 @@
 | 身体状态 | 只有真实一镜到底才要求同一动作相位连续；独立段按所选影视转场自足开场 | 无缝机制（同 Job 窗口化 / Tela extend / ComfyUI AddGuide）；独立段不需要继承，软参考仅辅助外观 |
 | 摄影机 | 同一机位，还是有意换机位/景别/观察侧 | 真实摄影设计；标准转场可有意换机位/景别，不继承旧镜头 |
 | 光线与色彩 | 场景光色如何延续或有意变化 | 导演母稿的摄影基准与本镜实际绑定 |
-| 剪辑关系 | 真实无缝一镜到底，还是标准影视转场（局部特写开场、视线引导、动作匹配、遮挡揭示、甩镜、硬切景别反差、声音桥等） | Shot Timeline / `edit_relation` / `transition` 设计 |
+| 剪辑关系 | 真实无缝一镜到底，还是标准影视转场（局部特写开场、视线引导、动作匹配、遮挡揭示、甩镜、硬切景别反差、声音桥等） | Shot Timeline / 自然语言导演母稿与镜头提示词 / `transition` 设计（不写 `edit_relation` JSON） |
 | 声音 | 对白、环境声、音乐是否连续 | 音频交接 / 独立音频输入 / J-cut 或 L-cut 声音桥 |
 
 **硬切到全新场景**：按标准影视转场写，不要求身体状态承接；同一角色的身份与服装事实仍由静态参考和状态资产承担。
@@ -135,7 +135,7 @@
    `capture.mode` 支持 `start` / `end` / `seconds` / `timeline_grid`。`end` 表示显式截取上一段最后一帧作为普通参考。
 4. 这张图与人物图、场景图一起，按普通 `<Picture N>` 送进 Ref2VA 或对应多参考模式，并在提示词里写清它只是外观/姿态的软视觉锚，不保证精确复现支撑脚、手位、重心或衣摆/发丝运动，也不定义本段机位、构图、光线。
 5. 不需要外观锚定时，用标准转场直接切到下一段；如需空间参考，可从上一段前部取不超过 2 张，说明只负责空间、陈设、光线、颜色关系。
-6. 段间记录用 `handoff_in` / `handoff_out` 与 `edit_relation` 写可见事实、转场类型和声音进出；不要把衣摆、发丝、裙摆余势或精确支撑写成必须继承的字段。
+6. 段间记录写在自然语言导演母稿、各自原生提示词与 `transition`/`continuity_mode` 执行字段中；不写 `handoff_in`/`handoff_out`/`edit_relation` JSON，不把衣摆、发丝、裙摆余势或精确支撑写成必须继承的字段。
 7. 若误用了 `continuity_reference: previous_early_frames`，把它改写为明确的软参考并落到 `runtime_refs`，或改成标准转场/真实无缝机制；设计上不承接时写 `continuity_reference: ["none"]`。只写决定而不声明，check 阻断。段界需求级别与三条原则见本文 §0。
 
 **边界**：普通参考图是软约束。它只是补充信息，不锁定目标段，也不能保证 H3 精确复现支撑脚、手位、重心或衣摆/发丝/裙摆余势。只有真正的一镜到底才使用真实无缝机制（同 Job 窗口化、Tela extend_from、ComfyUI AddGuide）；如果引擎没有无缝能力，就按标准影视转场设计，不能把软参考或文字说成精确连续。
@@ -190,7 +190,7 @@
 
 1. 确定镜头、锁定引擎、准备 Job 和工作流草案后，在目标主机运行 `python scripts/h3av.py capability render-plan --project P`。只设计不执行时无需建工程。指定 `--job ID` 可查看单段。已有模型、画质和时长保持不变。CF 使用 `capability platform --project P --out REPORT` 后将 `--platform-report REPORT` 传给 `capability context`，按实际设备、节点与输出路径复核。
 2. Tela CLI 新工程在写提示词前加 `--write` 将候选写进原 `task/build-config.json` 的 scenes.overrides。已有明确策略、已审核、内存不足、设备不明、多镜 Job 都保留原设计。显存与像素档来自 tela_window_plan.py 的 RESOURCE_CANDIDATES，属于经验估计。单卡读 nvidia-smi，多卡无法确定目标时标为未知。窗口区间用左闭右开帧数，最后一窗贴齐末尾，动作以导演原时钟为准。每个窗口都覆盖重叠动作，按时段推进，不复写上一窗全文。
-3. 启用窗口、Tela Extend 或 AddGuide 时给对应 Job 添加硬请求 `video.continuity.windowed_long_video`、`video.continuity.tela_extend` 或 `video.continuity.addguide_chain`，重新 discover、resolve、decisions-check 和 build。CF 仅在同一长镜头跨 Job 时取紧邻前段真实尾部，核对加载器、取帧、加噪、有效采样路径；Tela Extend 已在跨 Job 执行路径接入，由前段真实媒体生成后段前缀并检查前段指纹；窗口化只处理同一 Tela Job 内部。不得以单图或窗口替代跨 Job 音画状态，也不得把媒体桥接称为 `native_av_latent_continuation`。
+3. 启用窗口、Tela Extend 或 AddGuide 时，给对应 Job 添加同一项硬请求 `video.continuity.long_shot`（内部机制按实际接线选择），重新 discover、resolve、decisions-check 和 build。CF 仅在同一长镜头跨 Job 时取紧邻前段真实尾部，核对加载器、取帧、加噪、有效采样路径；Tela Extend 已在跨 Job 执行路径接入，由前段真实媒体生成后段前缀并检查前段指纹；窗口化只处理同一 Tela Job 内部。不得以单图或窗口替代跨 Job 音画状态，也不得把媒体桥接称为 `native_av_latent_continuation`。
 4. Tela CLI 视频在实际渲染时约每两秒采样一次整卡显存，跳过缓存命中。整卡读数含其他进程，短峰可能漏采。无可识别设备时不推测峰值。H3AV_HOME/renders 按设备、模型、分辨率、时长等条件保留最近 20 次记录，规划只读取 30 天内样本。performance 给出成功率、成功平均耗时、OOM 次数及采样峰值。当前可用显存不足以覆盖上次同窗宽成功样本的整卡增量时，先复核，禁止自动写入。记录不包含提示词和素材。运行时沿用已审核参数。舞蹈母带路径只在无对白、全段有音频且清单有效时生效，帧数相符的兼容流优先复制。
 
 ### 分镜到窗口
@@ -212,9 +212,9 @@
 
 | 机制 | 能力标识 | 作用域 | 携带什么 | 不是什么 |
 |---|---|---|---|---|
-| 同 Job 窗口化 | `video.continuity.windowed_long_video` | 同一 Job / 单次 Tela 长任务内部 | 重叠窗口的 latent/状态携带（依赖 `window_latent_carry`） | 不是跨 Job 续接；窗口边界不是剪辑点，不新增 Shot |
-| Tela 跨 Job 媒体续接 | `video.continuity.tela_extend` | Tela CLI 相邻 Job 之间 | 前段交付媒体尾部重新编码为后段前缀；按规则处理重叠与音频 | 不是跨 Job 同步 AV latent 延续，也不是 AddGuide/EOS 图片链 |
-| ComfyUI AddGuide 引导 | `video.continuity.addguide_chain` | ComfyUI 相邻 Job 之间 | 前段真实视频尾部 22 帧（过加噪）进入 `MiniMaxH3AddGuide` 条件链 | 不是同步 AV latent 延续，不是单张尾帧软参考 |
+| 同 Job 窗口化 | `video.continuity.long_shot` | 同一 Job / 单次 Tela 长任务内部 | 重叠窗口的 latent/状态携带（依赖 `window_latent_carry`） | 不是跨 Job 续接；窗口边界不是剪辑点，不新增 Shot |
+| Tela 跨 Job 媒体续接 | `video.continuity.long_shot` | Tela CLI 相邻 Job 之间 | 前段交付媒体尾部重新编码为后段前缀；按规则处理重叠与音频 | 不是跨 Job 同步 AV latent 延续，也不是 AddGuide/EOS 图片链 |
+| ComfyUI AddGuide 引导 | `video.continuity.long_shot` | ComfyUI 相邻 Job 之间 | 前段真实视频尾部 22 帧（过加噪）进入 `MiniMaxH3AddGuide` 条件链 | 不是同步 AV latent 延续，不是单张尾帧软参考 |
 
 三者都是通过真实引擎参数、媒体或工作流节点实现的**媒体/条件桥接或任务内窗口携带**；本包仍不支持 `native_av_latent_continuation`（跨 Job 同时携带同步视频与音频 latent）。音频延续始终单独声明并核对。
 
@@ -324,7 +324,9 @@ for a [standard transition name] cut.
 
 - 只有锁定引擎真实支持 FL2VA / I2VA / L2VA 帧槽时才可用；
 - 首帧会同时锁构图与机位，**如果这一镜要换机位，不要用首帧硬锚定身体**，改用 7.1 的软参考；
-- 严格首尾帧优先标准 FL2VA，不要把 pi-H3 DWD 当成官方质量保证。
+- 尾帧只约束结束视觉状态，不替代中间动作、表演、摄影机与声音设计；两端已经确定时仍要写清发展机制、身体机制、节拍和目标收束，不缩成“自然过渡”。成对设计、变化维度与避免运动矛盾见 `references/film-directing-knowledge/KEYFRAME-DIRECTING.md`；
+- 尾帧是目标结束边界，不自动成为下一独立段的参考或首帧；下一段是否继承按本政策 §0 的段界判断执行；
+- 严格首尾帧优先标准 FL2VA，不要把 pi-H3 DWD 当成官方质量保证；首尾帧能否与参考/视频/pins 组合以当前引擎版本、真实模板槽位和预检为准，未验证组合不写进正文。
 
 ### 7.3 ComfyUI 真正连续长镜头（跨 Job，显式 AddGuide）
 
@@ -379,7 +381,7 @@ for a [standard transition name] cut.
 | 同一镜头内三个姿态 | 多关键帧按同一 Subject 时间序列绑定；`reference_images` 只能写软排序 |
 | 声明 `native_keyframe` 但引擎无原生时间码槽 | 构建失败，不得只改提示词冒充硬控制 |
 | 20 秒同一个不中断镜头（ComfyUI） | 导演确需不中断才拆 Job 并显式启用 AddGuide；若艺术上允许切镜，则写成真实多 Shot 与标准转场 |
-| 20 秒同一个不中断镜头（Tela） | 同一 Job 允许 single_pass 或明确选择 windowed_long_video；也可导演选择相邻 Job 路由并显式启用 Tela Extend，由构建层校验真实前段媒体 |
+| 20 秒同一个不中断镜头（Tela） | 由连续生成能力承接：构建层按 Provider 内部机制走同一 Job `windowed_long_video`，跨 Job 用 `tela_extend`；不把单次直出整条长镜头当作长镜头路线 |
 | 47 秒同一个不中断舞蹈镜头（Tela） | 同一 Job、同一段；`windowed_long_video`，窗口数按实际帧数、窗口长度和重叠计算；不按计算窗口拆影视段落。约 5 秒仅是质量参考，不是拆分规则 |
 | AddGuide 节点不存在或未连接 | 明确报告当前工作流不支持，不能伪称连续引导 |
 | 普通任务带有未声明的连续性字段 | 不自动转成参考图，报告该字段需要迁移 |
@@ -393,15 +395,15 @@ for a [standard transition name] cut.
 
 ## 短剧持续状态与执行对账（现行补充）
 
-多镜或多 Job Scene 的 `blocking.state_timeline` 是持续世界状态唯一源：每点有 state_id、at、characters（世界位置、pose、orientation、support；按需 gaze/motion/appearance）、props、event_refs。初始点 at=0；之后只有状态变化或跨动作边界才新增。每个 actor_event 声明 state_after（持久变化引用动作结束的状态，未改变写 null）；可选 state_before。编译器派生 handoff 身体与道具状态，原 Job 只需写不同维度的 camera/audio/world/prompt_anchor；重复身体字段如果出现必须等于派生值。画面裁切不删除世界中的演员。显式 time_jump/location_change 在切点给 discontinuity_reason；出态仍取跳跃前状态。导演落笔时对照快照核对表演，出片后回看动作前后，确认人物是否真的坐起、支撑是否连续。
+多镜或多 Job Scene 的 `blocking.state_timeline` 只保存稳定视觉状态资产的生效快照：每行 `state_id`、`at`、`characters[{character_id, appearance_state_asset_ids}]`、`props[{asset_id, visual_state_asset_id}]`。没有视觉状态资产需要绑定时可以不写。位置、姿态、朝向、支撑、眼神、道具持有、剧情与表演状态由自然语言导演母稿和 H3 原生提示词承载；JSON 不保存 `event_refs`、`state_after/state_before`、`handoff` 文字或事件理由。独立 Job 之间不因快照或文字相同宣称连续性成立；显式 `time_jump/location_change` 由 Job 的 `continuity_mode` 声明，下一段按导演设计的标准影视转场或真实续接机制建立第一帧。
 
-同一 Scene 的相邻连续 Job 必须有 `continuity_anchor: {method, reason}`。在锁定引擎内比较减少 Job、软状态参考、目标机位预演帧及原生条件；选择以下真实路线：
+同一 Scene 的相邻 Job 需要真实视觉承接时必须声明 `continuity_anchor: {method}`（不写艺术理由 `reason`）。在锁定引擎内比较减少 Job、软状态参考、目标机位正式参考帧及原生条件；选择以下真实路线：
 
 - runtime_ref：reference-map.per_segment 中显式 required=true、相关参考用途、source_job 为上一 Job。按目标段所缺的状态选择单帧或确有互补信息的 timeline_grid（1–9点）；inherit_camera=false，不锁定下一段。DICI 要求 video.condition.runtime_ref。
 - native_start：仅同一镜头、实际 Tela Ref2VA 原生 pins。runtime_refs 额外写 pin_start=true、capture=end、inherit_camera=true、required=true、authority 含 body_pose。DICI 要求 runtime_ref + timed_keyframe；构建器按实际图片槽编译 frame 0，Runner 将 pins 写进实际请求。不能把不同机位旧图钉到新镜头。硬钉帧不是 latent 连续；实际画质仍待验证。
 - target_keyframe：reference_id 为 reference-map 解析资产键（例如实际登记的 Picture label，重复 label 时带解析后后缀）；对应目标 Shot 的 time_position=0、reference_images 或 native_keyframe，不是普通定妆图。实际绑定到相应 ref_files 或 first_frame；DICI 选择对应 soft_reference / timed_keyframe / first_frame。
-- addguide：CF 真正同镜头且实际接线/时长符合原规则，DICI 必需 addguide_chain。
-- text_only：仅描述计划中的状态，不能作为任何连续段界的承接载体，也不再给同场新角度或反应镜头开零视觉输入豁免。需要新的观察角度时，改用 runtime_ref 截取上一段有关状态（capture 可按需要取 start / end / seconds / timeline_grid）、目标段 target_keyframe，或真正的连续机制；不强制所有短剧镜头都使用上一段截图，但文字不能冒充实际生成结果的视觉承接。
+- addguide：CF 真正同镜头且实际接线/时长符合原规则，DICI 必需 `video.continuity.long_shot`（由真实 AddGuide 接线实现）。
+- 标准影视转场：不需要真实承接的独立 Job 直接把下一段设计成标准转场（硬切景别反差、局部特写开场、视线/动作匹配等），由本段参考与原生提示词自足建立第一帧；不写 `text_only`。需要真实观察角度或状态承接时，使用 runtime_ref、target_keyframe 或真实连续机制，不由文字冒充视觉承接。
 
 依赖真实上一段的 runtime_ref / native_start / addguide 不触发 AI 视觉验收放行；`source_review_required=false`。源产物、时长、实际绑定和技术合同仍须检查。Python 截图拼图直接给生成模型，不把图读回 AI；已知错误不得刻意传播，未观察的视觉效果如实未验证。DICI discovery 预览引用，构建核对实际槽；reference-resolution.json 被执行回执绑定。静态绑定不是成片通过。仅用户明确要求时，目标 Job 可声明 continuity_anchor.require_user_source_confirmation=true，使用现有 film-review seam 回执的显式用户确认（见 film-review-policy.md）；默认关闭。
 
@@ -417,9 +419,9 @@ for a [standard transition name] cut.
 
 导演先确认一个镜头是否真的要跨段延续。给紧邻的单镜头 Job 同一个 shot_id，短剧在后段声明 same_shot_continuation。换机位、反应镜头、跳时或硬切不继承旧机位。先用 capability render-plan 比较同 Job 窗口、状态锚点与实际候选，保留重试边界、音频责任与未验证项。选定后更新 task/build-config.json 的 scenes.overrides，再跑发现、决策、构建与静态预检。技术参数由脚本推导。
 
-- Tela CLI 0.5.22 起，本路径限 24 fps 单窗。后段 B 接 A 时填 `{"extend_from":"A","render_strategy":"single_pass"}`，请求 `video.continuity.tela_extend`。短剧的 continuity_anchor.method 选 tela_extend。两段一起纳入执行范围以验证前段指纹。先复现重叠区的姿态和动量，后段正文只推进新动作。不得再绑定硬首尾帧、时间码 pins 或额外引导视频。若含前缀后超过单窗能力，重新评估合并分窗或调整段界。
+- Tela CLI 0.5.22 起，本路径限 24 fps 单窗。后段 B 接 A 时填 `{"extend_from":"A","render_strategy":"single_pass"}`，请求 `video.continuity.long_shot`。短剧的 continuity_anchor.method 选 tela_extend。两段一起纳入执行范围以验证前段指纹。先复现重叠区的姿态和动量，后段正文只推进新动作。不得再绑定硬首尾帧、时间码 pins 或额外引导视频。若含前缀后超过单窗能力，重新评估合并分窗或调整段界。
 - 依据 Tela v0.5.22 的 long-video.md 和 native/src/models/h3/pack.cpp，默认硬桥读取媒体并重新编码。生成音频取源段交付边界前 39 帧和对应音轨。已有分段音频时只用 22 帧画面，附 :no-audio 并延迟分段音频。检查 extend count 日志、网格帧数和音轨，去除重叠与尾部网格余量。裁剪会重编码，兼容流拼接可复制视频，配乐按原母带时间轴合并。时间规格通过仍需审看动作、对白和接缝。
-- ComfyUI 的同镜头续接可用 `python tools/enable_continue_chain.py 原图.json --out 派生.api.json`。路径不唯一时按实际图指定 --group 或 --output。将输出的 video_map patch 合入该段映射，保留提示词、参考和其他必需槽位，选择派生 video_workflow，填 `{"addguide":true,"video_ref":"segments/A.mp4"}`，请求 `video.continuity.addguide_chain`。引导从前段画面进入条件链，音频单独绑定。核对真实平台节点、采样器、保存路径和工作流自带裁剪，不能套用 Tela 的重叠裁剪。
+- ComfyUI 的同镜头续接可用 `python tools/enable_continue_chain.py 原图.json --out 派生.api.json`。路径不唯一时按实际图指定 --group 或 --output。将输出的 video_map patch 合入该段映射，保留提示词、参考和其他必需槽位，选择派生 video_workflow，填 `{"addguide":true,"video_ref":"segments/A.mp4"}`，请求 `video.continuity.long_shot`。引导从前段画面进入条件链，音频单独绑定。核对真实平台节点、采样器、保存路径和工作流自带裁剪，不能套用 Tela 的重叠裁剪。
 
 ---
 
@@ -430,7 +432,7 @@ R2 统一编译只做**确定性的执行候选与参数编译**：不改写导�
 - 命令：`python scripts/h3av.py capability compile-plan --project P [--job ID] [--out FILE]`；输出 schema `generation-compilation/v1`。
 - 输入：`task/build-config.json`、导演源（`shot_id`、`continuity_mode`、可选 `continuity_contract`、R1 `generation_units`/`unit_refs`）以及实际工作流图；没有工作流图时不会假装 AddGuide 已接通。
 - 三种执行机制分别计算，不互相顶替：
-  - `single_pass`：单窗直接生成；Tela 按 ≤651 帧自动判断，CF 按 ≤15 s 判断。
+  - `single_pass`：仅普通短片段单次生成；它不是长镜头连续生成路线，Tela 只有 ≤124 帧（普通短片段）可用 `single_pass`（651 帧仅是引擎单次采样边界，不是单窗长视频路线），CF 按 ≤15 s 判断普通生成能力。
   - `windowed_long_video`：Tela CLI 同一 Job 内自动计算 `frames` / `overlap` / `blend` / `rope` / `expected_windows` 与逐窗区间；不支持时返回原因（如 server、单窗、多镜头 Job）。
   - `tela_extend`：Tela CLI 相邻同 Shot Job 的媒体桥接，自动计算 `source_start` / `overlap` / `keep` / `render_frames`；没有紧邻同 Shot 上一 Job 或冲突硬锚定/分窗时返回原因。
   - `addguide_chain`：CF 相邻同 Shot Job，必须真实接通 `MiniMaxH3AddGuide` 且同 Shot 总时长 >15 s；自动计算 `source_job` / `video_ref` / `shot_id` / 单 Job 上限；未接通、节点旁路、链首/单 Job 或总时长不足时明确不支持。
@@ -447,3 +449,13 @@ R3 只做**机械切分**：完整 Shot 的导演意图、动作阶段、摄影�
 - 禁止：AI 手填 Tela 帧数/`expected_windows`；整段复制相邻窗口；某个窗口没有新增时间码正文；用脚本语义猜测句子归属。没有时间码、时间码超出 Job 时长、窗口无新增正文或相邻块相同都会明确报错。
 - 手工预编译的 ` || ` prompt 仍兼容（按 `precompiled_prompt_blocks` 记录），但新工程默认由完整 Shot 自动编译；编译后 `check_deliverables` 的 `E_COMPILED_PROMPT_DRIFT` 用确定性重编译核对源文件与 `project.json`，不要求二者字面相同。
 - 跨 Job 续接（Tela Extend / ComfyUI AddGuide）：每个 Job 的提示词仍是本地区间，AI 从完整 Shot 设计出发写清起态承接、推进动作、终态 handoff、摄影轨迹、人物状态与音画约束；有共享完整 Shot 正文时可用 `compile_prompt_blocks()` 按实际 Job 区间机械切分。Extend / AddGuide 的媒体桥接与接缝裁切归 R4，不由提示词编译器替代。
+
+---
+
+## 10. 时长与生成策略的分层合同（2026-12-31）
+
+- 镜头时长由创作目的决定：整片策略 → 镜头时长 → 生成策略 → Python 帧数/窗口编译四层分离。约 5 秒（124 帧）是质量与资源参考，15 秒是常规单次生成生产策略上限，10 秒是实际传入 Video 参考的单次执行硬限制。
+- Tela `ordinary_single_pass_max_seconds = 15`，按目标秒数判断后上取 17j+5 网格（24 fps 15 秒 = 362 帧）；`recommended_short_window_frames = 124`；`single_pass_frames = 651` 只是引擎单次采样技术边界。ComfyUI 普通单 Job 上限 15 秒，windowed_long_video / tela_extend 不支持 COMfyUI 原生机制；缺能力时明确标记不可用，不伪装成文字承接。
+- 所有实际绑定 `video_ref` / `video_refs` / `source_video` 的生成，单次目标时长不得超过 10 秒；多窗机制不得绕过；源视频仅作离线分析、图片参考或首尾帧时恢复普通生成策略。判断依据是实际生成输入，不是任务名称。
+- 超过 15 秒的 Tela 镜头必须由导演显式选择 `windowed_long_video`（或按导演镜头拆分）；`gen_build_config.py` / `templates/build.py` 不再按秒数自动写入或静默覆盖策略。存在 single_pass 与 windowed 两个可行候选时，输出候选与选择要求给导演，不默认代选。
+- 动作迁移与翻拍仍需各自做导演决策：动作迁移以动作完整性与源动作忠实为主，翻拍允许重设动作、分镜、摄影机与剪辑；例如 30 秒翻拍可以是 3 秒图片参考 + 7 秒 Video 参考 + 12 秒首尾帧原创连续 + 2 秒特写 + 6 秒 Video 参考的混合方案，而不是全片统一 5/10/15 秒。

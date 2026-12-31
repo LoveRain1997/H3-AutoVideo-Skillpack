@@ -39,7 +39,7 @@
     },
     "camera_language": {
       "type": "object",
-      "required": ["unifying_trait", "intentional_change"],
+      "description": "导演自选的镜头语言表达；可按现有字段自由书写，不强制填写特定属性。",
       "properties": {
         "unifying_trait": {"type": "string", "minLength": 8},
         "intentional_change": {"type": "string", "minLength": 8}
@@ -47,7 +47,6 @@
     },
     "spine": {"type": "string", "minLength": 8, "description": "全片主动作或视觉命题；没有角色 spine 的舞蹈用一句视觉命题代替"},
     "type_contract": {"type": "string", "minLength": 10, "description": "给谁看的一部什么片；观众期待什么；本片兑现/反哪一条"},
-    "point_of_view": {"enum": ["objective", "subjective", "shifting", "mixed"], "description": "全片观看视点；混合要写动机"},
     "form": {"enum": ["closed", "open", "mixed"], "description": "画框自足还是向画外延伸；混合要有统一逻辑"},
     "performance_grammar": {"type": "string", "minLength": 10, "description": "表演档位：外放/抑制、身体任务、呼吸与视线的基本规则"},
     "sound_dramaturgy": {"type": "string", "minLength": 10, "description": "声音何时进、何时撤；环境声/动作声/人声/音乐的关系；静默策略"},
@@ -90,46 +89,12 @@
       "description": "应该被观众记住的画面",
       "items": {"type": "object", "required": ["moment", "why"], "properties": {"moment": {"type": "string"}, "why": {"type": "string", "minLength": 8}}}
     },
-    "reference_authority": {
-      "type": "array",
-      "description": "四类权威各由谁承担：identity_costume / world / motion_start / camera。一张图可以锁人物和世界，但不因此成为每段的开场姿态",
-      "items": {
-        "type": "object",
-        "required": ["authority", "source"],
-        "properties": {
-          "authority": {"enum": ["identity_costume", "world", "motion_start", "camera"]},
-          "source": {"type": "string", "description": "参考图、上一段真实尾帧，或 director（仅 camera 可由导演设计承担）"},
-          "segments": {"type": "array", "items": {"type": "string"}}
-        }
-      }
-    },
-    "previsualization": {
-      "type": "object",
-      "description": "可选：显式视觉预演声明；图片生成默认关闭。没有明确视觉控制目的就不生成图片。多格 Cinematic Storyboard Lineart 只由导演在 task/storyboard.json 根级 lineart_keyframes 中按同一 Job 至少 2 个有序 Panel 的序列显式触发，不再默认覆盖每个 Shot；真实静帧 keyframe_shots 是独立的显式 H3 参考策略；动作时刻按 action_previsualization 三态记录；Opening Hero 真实开场独立于分镜，不自动触发线稿。没有选中关键帧时仅用文字导演设计推进，不产生图片。",
-      "additionalProperties": false,
-      "properties": {
-        "policy": {"enum": ["keyframe_only", "none"], "description": "keyframe_only：仅对显式选中的关键帧按需产出；none 或省略：不请求视觉预演。全片分镜线稿覆盖每个计划 Shot 的旧策略已取消。"},
-        "reason": {"type": "string", "minLength": 8, "description": "说明哪些关键视觉控制问题需要图片，或为什么文字已经足够"},
-        "keyframe_shots": {
-          "type": "array",
-          "description": "可选且独立：导演选定、在机器检查通过/自动登记后升级为正式 H3 参考的真实静帧镜头（task/storyboard.json 的 shot.id）。空数组或省略表示没有真实静帧进入模型；非空时须先走 preview --source still 显式生成并登记，再写入 reference-map 并重新 build。",
-          "items": {"type": "string", "minLength": 1},
-          "uniqueItems": true
-        },
-        "pose_reference_shots": {
-          "type": "array",
-          "description": "可选：导演显式从 keyframe_shots 中选出的姿态参考镜头（task/storyboard.json 的 shot.id），作为 pose_structure 软参考（姿态/表情/构图）。省略或空数组表示没有姿态参考；不由排序自动分配。没有原生时间码绑定时，一个 Job 不建议放多张姿态参考，由导演按真实动作与构图需要决定。",
-          "items": {"type": "string", "minLength": 1},
-          "uniqueItems": true
-        }
-      }
-    },
     "motifs": {
       "type": "array",
       "description": "recurring movement/visual themes - repetition is an artistic device, not a defect",
       "items": {
         "type": "object",
-        "required": ["name", "returns_at", "variation"],
+        "required": ["name"],
         "properties": {
           "name": {"type": "string"},
           "returns_at": {"type": "array", "items": {"type": "string"}},

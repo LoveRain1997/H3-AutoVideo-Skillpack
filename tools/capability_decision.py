@@ -1100,12 +1100,11 @@ def review_errors(inventory, decisions, doc, resolved):
             if (not route.get("extend_candidate") or route.get("source_job") != job["render_input"]["extend_from"]
                     or not job["execution_conditions"]["extend_job_binding"]["available"]):
                 errors.append(f"{jid}: invalid same-shot Tela Extend binding")
-        for binding, capability in (("extend_job_binding", "video.continuity.tela_extend"),
-                                    ("addguide_job_binding", "video.continuity.addguide_chain"),
-                                    ("windowed_job_binding", "video.continuity.windowed_long_video")):
+        for binding in ("extend_job_binding", "addguide_job_binding", "windowed_job_binding"):
             if (job.get("execution_conditions") or {}).get(binding, {}).get("available") is True:
-                if capability not in coverage[jid]:
-                    errors.append(f"{jid}: E_CONTINUITY_REQUEST_MISSING: {capability}")
+                if "video.continuity.long_shot" not in coverage[jid]:
+                    errors.append(f"{jid}: E_CONTINUITY_REQUEST_MISSING: video.continuity.long_shot")
+                break
         lora = job.get("lora_review") or {}
         errors.extend(f"{jid}: {e}" for e in lora.get("authorization_errors") or [])
         if lora.get("state") != "observed" and not lora.get("authorization_errors"):

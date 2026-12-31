@@ -8,7 +8,7 @@ CHARACTER_ROLES = ("character", "face", "character_anchor")
 PROP_ROLES = ("prop",)
 # 角色设定板（身份参考加载用）：左大特写 + 正/侧/背全身三视图，可带底部信息条。
 SHEET_ROLES = ("character_sheet", "character_design", "turnaround")
-SHOT_ROLES = ("shot_entry", "shot_exit")
+SHOT_ROLES = ("shot_entry", "shot_exit", "storyboard_lineart", "action_storyboard", "still_keyframe")
 CANVAS_FIELDS = ("width", "height", "aspect_ratio", "megapixels")
 
 

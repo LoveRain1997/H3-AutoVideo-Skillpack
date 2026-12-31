@@ -7,7 +7,7 @@ description: Identify the user's intended deliverable and select story developme
 
 ## 单输入创作升级入口
 
-Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业务路线，不新增 JSON、报告、阶段或门禁。用户只需给创意、文案、素材、已有提示词或完整方案，入口先判断作品目标、输入成熟度与真正需要的能力，再交给现有主路线；用户不需要预先知道要不要音乐导演、资产导演、分镜预演或 H3 模式。
+Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业务路线，不新增 JSON、报告、阶段或门禁。用户只需给创意、文案、素材、已有提示词或完整方案，入口先判断作品目标、输入成熟度与真正需要的能力，再交给现有主路线；用户不需要预先知道要不要音乐导演、资产导演、正式视觉资产或 H3 模式。
 
 ### 无工程的 H3 联合试排
 
@@ -34,12 +34,12 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
    - 详细文案 / 分镜 / 已有提示词 / 完整方案：不重造故事、不重做已完成决定，只从编舞、音乐、摄影、表演、连续性或跨领域缺口里找真正能提升作品的地方。
    - 素材（图片/音频/视频）或参考视频 + 人物图：先说明素材能支持什么与不能证明什么；参考视频先区分动作迁移与翻拍，只给人物图不擅自虚构人物故事。
 3. **按需 Creative Grilling（自主决策优先）**：先按[用户意图转译](../../references/user-intent-to-director.md)把自然语言转成创作问题，再按[创作访谈协议](../../references/creator-interview-protocol.md) §2A 自行推敲，比较有实质差异的做法、收益与代价。灯光、摄影丰富度、LoRA、未指定的音乐和普通结构参数默认由 AI 自主决定；用户说“随机”“随便发挥”时直接原创；只有翻拍保留范围重大歧义或两种作品方向明显冲突时才问一个最影响方向的问题并附推荐；用户明确要求共同打磨创意时才展开多轮启发式推敲。成熟方案只补真缺口，不重复询问已锁定内容。
-4. **跨领域机会规划**（只调度实际需要）：按文案与素材判断是否涉及 **music-director**（已有音乐、仅需 ACE 配乐提示词/设计，还是待授权生成）、**asset-art-director / 图片流程**（人物身份、服装、场景或精确首尾画面参考；图片只走本地流程、默认不自动生成）、**镜头/分镜预演**（复杂调度才评估，普通镜头用导演文字设计与提示词）、**h3-multimodal-prompt**（按已有素材建议 T2VA / I2VA / FL2VA / Ref2VA；无素材写成“有 X 才走 Y”，不虚构 `<Picture N>`、`<Audio N>` 或首尾帧绑定）。不要求每个项目调用全部专业 Skill；建议模式必须有素材/能力证据，锁定正式引擎仍走现有流程。
+4. **跨领域机会规划**（只调度实际需要）：按文案与素材判断是否涉及 **music-director**（已有音乐、仅需 ACE 配乐提示词/设计，还是待授权生成）、**asset-art-director / 图片流程**（人物身份、服装、场景、真实首尾帧/中间关键帧、Opening Hero、动作分解宫格；只走本地正式资产链路、按导演控制问题声明）、**镜头/分镜**（复杂调度才评估多格专业导演分镜，普通镜头用导演文字设计与提示词）、**h3-multimodal-prompt**（按已有素材建议 T2VA / I2VA / FL2VA / Ref2VA；无素材写成“有 X 才走 Y”，不虚构 `<Picture N>`、`<Audio N>` 或首尾帧绑定）。不要求每个项目调用全部专业 Skill；建议模式必须有素材/能力证据，锁定正式引擎仍走现有流程。
 5. **形成提案并交接**：在回复中给出简短创作升级提案——主路线与交付范围、创作命题与结构、跨领域需求（音乐/资产/分镜/H3 模式）、现在能做的与待授权项、唯一待决问题（如有）。创作方向明确且属于已授权范围时直接进入现有主路线；真实提交生成仍按 `USER_INPUT_GUIDE.md` §8 确认门执行，用户限定只出提案或提示词时停在对应交付物。交接按现有权威落点（不新增 `creative-intake`、`creative-brief-v2` 或第二决策账本）：
    - 客观要求与授权写 `task/creative_context.json#user_requirements` 或 `task/common/user-contract.json`；已有音乐/素材写 `creative_context.sources`；创意选择写路线母稿 `director_intent` / `art-direction.json` 等既有字段，重大取舍写 `task/common/decisions.jsonl`，未决项留在现有 `open_questions` 或当前提案。
    - 需要原创音乐/配乐设计时，在路线母稿的导演意图或决策中记明用途与边界，再交 `music-director` 写 `task/music/music-plan.json`（独立歌曲写 `music-plan.json`）；音乐生成仍待授权。
    - 人物身份、场景或道具缺口写入业务导演母稿的参考/资产声明与 `task/common/asset-registry.json#requests`（短剧由导演计划字段派生），已授权才由 `asset-art-director` 生产，不默认生图。
-   - 分镜预演只在需要时写入 `task/storyboard.json` 根级 `lineart_keyframes`、`previsualization.keyframe_shots` 或 Shot/Scene 的现有 `action_previsualization`；普通镜头不声明。
+   - 正式视觉资产只在需要时声明：多格分镜写入 `task/storyboard.json` 或短剧 `task/drama/drama-plan.json` 根级 `lineart_keyframes`；动作分解宫格由现有 `action_previsualization` 声明；首尾帧/中间关键帧/Opening Hero 写入 `task/common/asset-registry.json#requests`（`kind=keyframe`，带 `shot_id`/`keyframe_order`/`temporal_role`/`keyframe_control`）；普通镜头不声明。没有预览画布、审批或用户确认阶段。
    - H3 模式建议记在路线意图/决策中；真实模式与参考槽以实际素材、锁定引擎和 capability/model-plan 编译证据为准，不虚构 `<Picture N>`、`<Audio N>` 或首尾帧绑定。
    已有工程先读 `task.creative_brief`（含 `cross_domain_navigation` 候选导航，不是需求清单）与 `task.commands.capabilities`，在其上补齐实际需要的跨领域判断，不重启已完成推敲；简单作品可零跨领域调度。用户说“只测试/只出提示词/不建项目”时停在提案或提示词稿。
 
@@ -70,7 +70,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 | 完整故事/短剧剧本要制作视频或明确的角色短片创作 | drama → drama-director 统一整集设计，原文事实与选角按需查 novel-to-assets |
 | 目标音乐主导，允许取舍源镜、重排节奏并原创编舞 | dance → dance-director 的 [fusion](../../core/quality/mv-directing.md#1a-先定谁的时间轴再做素材驱动的创意强化)，video-reverse 辅助取证 |
 | 参考视频反推、动作迁移、换人替换，或翻拍/重制 | motion_transfer → video-reverse：先判「动作迁移 vs 翻拍」——原动作/分镜/剪辑不改、只换人换景走 §6B 固定动作迁移模板；要改动作/表情/分镜/剪辑走逐镜翻拍提示词规范。全部源视频逐个分析、联合分析后再编译提示词 |
-| 按需多格专业导演分镜 | `storyboard-lineart`：图片默认关闭，只有导演在 `lineart_keyframes` 显式选中的多格序列才生成中性人体代理的 **Cinematic Storyboard Lineart**（同一 Job 至少 2 个有序 Panel，表达人物/分镜/运镜/时间/调度，默认 960×540，不画服装/发型/鞋履/时装稿或单张姿势图）；只有显式绑定到 `reference-map.json` 才作为 `camera_composition` 软参考，普通 Shot 不生成、不自动绑定、不冒充首帧或 Opening Hero。 |
+| 按需多格专业导演分镜 | `storyboard-lineart`：普通镜头不生图，只有导演在 `lineart_keyframes` 显式选中的多格序列才用通用 `assets` 能力生成中性人体代理的 **Cinematic Storyboard Lineart** 并登记 `storyboard_lineart`（同一 Job 至少 2 个有序 Panel，表达人物/分镜/运镜/时间/调度，默认 960×540，不画服装/发型/鞋履/时装稿或单张姿势图）；不二次拼版；只有显式绑定到 `reference-map.json` 才作为 `camera_composition` 软参考，不冒充首帧或 Opening Hero。 |
 | 仅定妆/场景/道具图片或图片分析 | image_only → asset-art-director 或只分析，按交付目标停止 |
 | 视觉小说、可点击分支、互动阅读、存档 | galgame → galgame-director / runtime，Ren'Py 原生工程（`task/galgame/assets.json` + `game/*.rpy`） |
 | 多领域交付、明确项目化管理 | creative_os → creative-orchestrator，使用共享 Core |
@@ -83,8 +83,8 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 - 视频工程按现有项目入口登记 mode 与交付范围 design_only/prompts/build/generate；已有工程先 inspect，不重建或切换引擎。纯设计、提示词、反推报告、图片、Galgame 纯文本不判定视频执行引擎、不探测、不安装。
 - 真正视频执行前确定 ComfyUI 或 Tela，并保持工程引擎锁。按实际引擎、模型与 Job 需求决策，不凭自然语言直接推断某个节点、模板或模型。不因权重缺失自动切引擎。模型路线和 LoRA、采样在锁定引擎内按现有 DICI 处理；试跑和真实验收分开。
 - 建项前区分连续剧集与互不相关的独立作品。连续剧集用同一 drama 工程，创建时传 `--episodes N`，先确定共享人物造型、场景布局、道具来源和跨集知情状态。每集时长只约束交付，不预设一个生成任务。
-- 分镜预演按 `IMAGE_GEN.md` 与 `AGENT_ROUTE_GUIDE.md` 的 scope 边界执行：图片生成默认关闭，只有显式 `lineart_keyframes` / 真实关键帧 / 必需动作预演才触发本地引擎；没有显式需求时不生成图片、不要求 `task/storyboard-preview.json`，用户可随时查看，不等待人工确认。预演图不自动用于视频输入或首帧；`design_only`/`prompts` 不强制且不启动引擎。禁止宿主云端生图、远程 API、子代理绕过与本地不可用自动回退；用户许可图片预演不等于视频生成授权。
-- 按需分镜流程：默认只用导演文字设计与 H3 提示词，不生成图片。普通镜头不声明预演；只有需要真实特殊开场画面、复杂调度视觉锚点或复杂动作过程预演时，才由导演在现有计划字段显式声明并按 [storyboard-lineart](../storyboard-lineart/SKILL.md)、[IMAGE_GEN](../../IMAGE_GEN.md) 与 [h3-multimodal-prompt](../h3-multimodal-prompt/SKILL.md) 的规则执行。分镜细节与 H3 固定声明写在对应专业文档，不在入口重复。预演图不自动用于视频输入或首帧；`design_only`/`prompts` 不强制且不启动引擎，也不绕过权限走云端生图。
+- 正式视觉资产按 `IMAGE_GEN.md` 与 `AGENT_ROUTE_GUIDE.md` 的 scope 边界执行：只有显式 `lineart_keyframes` / 关键帧请求 / `action_previsualization.required` 才经通用 `assets needs → produce → fulfill` 触发本地图片能力；没有显式需求时不生成图片、不产生资产需求、不要求任何预览产物，用户不查看图片也不影响推进。多格分镜与动作分解宫格生成为正式资产后直接绑定，不二次拼版；正式资产登记后经构建进入 H3，分镜不自动用于首帧；`design_only`/`prompts` 不强制且不启动引擎。禁止宿主云端生图、远程 API、子代理绕过与本地不可用自动回退；用户许可图片生产不等于视频生成授权。
+- 按需分镜流程：默认只用导演文字设计与 H3 提示词，不生成图片。普通镜头不声明图片需求；只有需要真实特殊开场画面、复杂调度视觉锚点或复杂动作分解宫格时，才由导演在现有计划字段或通用资产请求中显式声明并按 [storyboard-lineart](../storyboard-lineart/SKILL.md)、[IMAGE_GEN](../../IMAGE_GEN.md) 与 [h3-multimodal-prompt](../h3-multimodal-prompt/SKILL.md) 的规则执行。分镜细节与 H3 固定声明写在对应专业文档，不在入口重复。图片不自动用于视频输入或首帧；`design_only`/`prompts` 不强制且不启动引擎，也不绕过权限走云端生图。
 - 短剧交接前核对用户原句。按[知识使用协议](../../references/agent-knowledge-use-protocol.md)把用户明确要求拍出的交锋和因果特效归入已有 `user_requirements`，让导演首次设计即收到明确要求与对应技法章节定位（正文用 `task next --section capabilities` 或 `reading page` 按需读取）。不得把导演推测记作用户要求。
 - 涉及导演设计时以 `reading plan` / `task next` 的 `knowledge_navigation`（或 `knowledge browse --route R [--project P]`）作为索引入口：按实际路线加载 L1 导演判断，L2 技法按镜头需求选择，L3 风格/案例默认隔离（须项目 `knowledge_policy.select` 显式选择），不默认全读。当用户提出「丰富运镜」「更有压迫感」「动作自然」等体验诉求时，先按[知识使用协议](../../references/agent-knowledge-use-protocol.md) §0 走创作知识与方法层：用 [`references/KNOWLEDGE_INDEX.md`](../../references/KNOWLEDGE_INDEX.md) §0 问题入口或 `knowledge browse --route R --around <已选知识ID>` 展开协同/替代/取舍/失败邻域（种子 ID 取自知识目录条目的 `id` 或 `--brief`/`reading plan` 返回的知识 ID，不凭空猜），再由 AI 设计机位、调度、动作或声音写回母稿；`knowledge chapter` 的 `--locator` 支持完整标题（含 `#` 前缀，见 `references/KNOWLEDGE_INDEX.md` 反引号内原文）或章节号（如 `§2`、`2.1`），写错会返回真实候选标题。检查工具与执行命令只在后续工程阶段验证结构或落实执行，不作为创作答案。`cross_domain_navigation` 用于执行能力候选，知识协同用 `related`；不生成 `knowledge_graph.json` 等中间文件。
 

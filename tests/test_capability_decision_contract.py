@@ -188,13 +188,21 @@ class ContinuityLimitSourceTests(unittest.TestCase):
     def test_single_take_threshold_comes_from_engine_limits(self):
         import director_capability_match as dcm
         import engine_limits as el
-        tela_limit = float(el.limits_for("tela").single_pass_seconds)
+        tela = el.limits_for("tela")
+        tela_limit = float(tela.single_pass_seconds)
+        self.assertEqual((tela.single_pass_frames, tela_limit), (651, 27.125))
+        import tela_window_plan as tw
+        self.assertEqual((tw.ordinary_single_pass_frames(), tw.ordinary_single_pass_seconds()),
+                         (362, 15.0))
         self.assertGreater(tela_limit, 15)
         snapshot = {"project": {"engine": "tela"},
                     "workflows": [{"label": "a"}, {"label": "b"}]}
         within = dcm.match({"single_unbroken_take": True,
-                            "duration_seconds": 20}, snapshot)
+                            "duration_seconds": 14}, snapshot)
         self.assertFalse(within["required"]["generated_continuation"])
+        over = dcm.match({"single_unbroken_take": True,
+                          "duration_seconds": 16}, snapshot)
+        self.assertTrue(over["required"]["generated_continuation"])
         beyond = dcm.match({"single_unbroken_take": True,
                             "duration_seconds": tela_limit + 0.1}, snapshot)
         self.assertTrue(beyond["required"]["generated_continuation"])

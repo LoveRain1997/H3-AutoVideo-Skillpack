@@ -22,9 +22,60 @@ import tempfile
 GRID = 17
 BASE = 5
 MIN_WINDOW_FRAMES = 39
-SINGLE_PASS_MAX_FRAMES = 651
-DEFAULT_WINDOW_FRAMES = 124
-DEFAULT_OVERLAP = 22
+TELA_PROFILES = Path(__file__).resolve().parents[1] / "templates" / "tela" / "profiles.json"
+
+
+def production_policy() -> dict:
+    """One production-window policy source: profiles.json single_pass_policy."""
+    try:
+        doc = json.loads(TELA_PROFILES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return ((doc.get("vram_guidance") or {}).get("single_pass_policy") or {})
+
+
+def production_fps() -> int:
+    return int(production_policy().get("fps") or 24)
+
+
+def ordinary_single_pass_seconds(fps: int | None = None) -> float:
+    """Regular single-pass production ceiling in seconds (not an engine limit).
+
+    The ceiling is evaluated against the authored target duration; the legal
+    frame count is rounded up onto the 17j+5 grid (15 s at 24 fps -> 362 frames).
+    """
+    return float(production_policy().get("ordinary_single_pass_max_seconds") or 15)
+
+
+def ordinary_single_pass_frames(fps: int | None = None) -> int:
+    """Grid-legal ceiling for the ordinary single-pass production window."""
+    fps = int(fps or production_fps())
+    n = max(5, int(math.ceil(ordinary_single_pass_seconds(fps) * fps)))
+    return max(MIN_WINDOW_FRAMES, ((n - BASE + GRID - 1) // GRID) * GRID + BASE)
+
+
+def production_limit_for(strategy: str | None, fps: int | None = None, *,
+                         max_segment_seconds: float | None = None) -> float:
+    """Duration bound for the production-selected render strategy.
+
+    Ordinary single_pass is bounded by the 15 s target duration; Tela's 651
+    frame engine boundary is a provider capability, not a creative target.
+    """
+    if str(strategy or "") == "windowed_long_video":
+        cap = max_segment_seconds
+        if cap is None:
+            cap = float(production_policy().get("max_segment_seconds") or 600)
+        return float(cap)
+    return ordinary_single_pass_seconds(fps)
+
+
+_POLICY = production_policy()
+DEFAULT_FPS = production_fps()
+SINGLE_PASS_MAX_FRAMES = int(_POLICY.get("single_pass_frames") or 651)  # Provider sampling boundary
+ORDINARY_SINGLE_PASS_MAX_FRAMES = ordinary_single_pass_frames()         # Production window policy
+DEFAULT_WINDOW_FRAMES = int(_POLICY.get("recommended_short_window_frames")
+                            or _POLICY.get("default_window_frames") or 124)
+DEFAULT_OVERLAP = int(_POLICY.get("default_overlap") or 22)
 DEFAULT_BLEND = "warmup:4:5"
 DEFAULT_ROPE = "global"
 BLENDS = ("warmup:4:5", "pin", "pin:carry", "average")
@@ -33,13 +84,13 @@ ALL_SAMPLER = ("pin", "pin:carry")
 STRATEGIES = ("single_pass", "windowed_long_video", "multi_shot", "addguide_chain")
 
 
-def frames_from_seconds(seconds: float, fps: int = 24) -> int:
-    n = max(5, int(math.ceil(float(seconds) * float(fps))))
+def frames_from_seconds(seconds: float, fps: int | None = None) -> int:
+    n = max(5, int(math.ceil(float(seconds) * float(fps or production_fps()))))
     return max(5, math.ceil((n - BASE) / GRID) * GRID + BASE)
 
 
-def seconds_from_frames(frames: int, fps: int = 24) -> float:
-    return round(float(frames) / float(fps), 3)
+def seconds_from_frames(frames: int, fps: int | None = None) -> float:
+    return round(float(frames) / float(fps or production_fps()), 3)
 
 
 def grid_ok(frames: int) -> bool:
@@ -70,26 +121,37 @@ def choose_window_frames(total_frames: int) -> int:
     return DEFAULT_WINDOW_FRAMES
 
 
-def plan(*, seconds: float, fps: int = 24, render_strategy: str = "",
+def plan(*, seconds: float, fps: int | None = None, render_strategy: str = "",
          frames: int | None = None, overlap: int | None = None,
          blend: str | None = None, rope: str | None = None,
-         guided: bool = False) -> dict:
+         guided: bool = False, extend: bool = False) -> dict:
     """生成可写入 project.json 的段级窗口计划。
 
-    ``render_strategy`` 为空时按真实帧数选择：≤651 帧 single_pass，否则 windowed。
+    ``render_strategy`` 是导演/配置已确定的执行策略；空值只在 ≤15 秒的
+    普通单窗范围内作为兼容默认，超过常规单窗上限必须显式选择
+    windowed_long_video，不能仅凭时长替导演决定策略。
     """
+    fps = int(fps or production_fps())
     total = frames_from_seconds(seconds, fps)
     strategy = str(render_strategy or "").strip().lower()
     if strategy not in ("", "single_pass", "windowed_long_video"):
         raise ValueError(f"窗口规划不支持 render_strategy={strategy!r}")
     if not strategy:
-        strategy = strategy_for(total)
+        strategy = strategy_for(total, "", None, SINGLE_PASS_MAX_FRAMES)
+        if not strategy:
+            raise ValueError(
+                f"{seconds:g}s / {total} 帧超过常规单窗 {ordinary_single_pass_seconds(fps):g}s；"
+                "请由导演显式选择 windowed_long_video（或拆分镜头），不能用时长自动决定策略")
     if strategy == "single_pass":
         if total > SINGLE_PASS_MAX_FRAMES:
             raise ValueError(
                 f"single_pass 只支持 ≤{SINGLE_PASS_MAX_FRAMES} 帧"
                 f"（{seconds:g}s 实际 {total} 帧）；"
                 "超过请显式用 windowed_long_video，仍在同一个 Job 内滚动窗口")
+        if not extend and float(seconds) > ordinary_single_pass_seconds(fps) + 1e-6:
+            raise ValueError(
+                f"普通单窗 single_pass 上限 {ordinary_single_pass_seconds(fps):g}s；"
+                f"{seconds:g}s 请由导演显式选择 windowed_long_video，或拆分镜头")
         wf = next_grid(total)
         return {
             "schema": "tela-window-plan/v1",
@@ -307,7 +369,7 @@ def _parse_timecoded_prompt(prompt: str, total_seconds: float) -> dict:
     return {"preamble": preamble, "suffix": suffix, "units": units}
 
 
-def compile_prompt_blocks(prompt: str, windows: list[dict], *, fps: int = 24,
+def compile_prompt_blocks(prompt: str, windows: list[dict], *, fps: int | None = None,
                           total_seconds: float | None = None) -> dict:
     """Compile one full-shot timecoded prompt into one valid local prompt per interval.
 
@@ -318,6 +380,7 @@ def compile_prompt_blocks(prompt: str, windows: list[dict], *, fps: int = 24,
     """
     if not isinstance(windows, list) or not windows:
         raise ValueError("没有生成区间，无法编译局部提示词")
+    fps = int(fps or production_fps())
     total_frames = max(int(w.get("end_frame") or 0) for w in windows)
     total = float(total_seconds if total_seconds is not None else total_frames / float(fps))
     parsed = _parse_timecoded_prompt(prompt, total)
@@ -380,8 +443,9 @@ def compile_prompt_blocks(prompt: str, windows: list[dict], *, fps: int = 24,
     }
 
 
-def compile_window_prompts(prompt: str, plan_doc: dict, *, fps: int = 24) -> dict:
+def compile_window_prompts(prompt: str, plan_doc: dict, *, fps: int | None = None) -> dict:
     """Compile a full-shot prompt into Tela window prompt blocks for a validated plan."""
+    fps = int(fps or production_fps())
     p = plan_doc if isinstance(plan_doc, dict) else {}
     if str(p.get("render_strategy") or "") != "windowed_long_video":
         raise ValueError("compile_window_prompts 只处理 windowed_long_video 窗口计划")
@@ -402,8 +466,9 @@ def compile_window_prompts(prompt: str, plan_doc: dict, *, fps: int = 24) -> dic
     return result
 
 
-def prompt_matches_compiled(source_body: str, scene: dict, *, fps: int = 24) -> bool:
+def prompt_matches_compiled(source_body: str, scene: dict, *, fps: int | None = None) -> bool:
     """Whether a project scene prompt is the deterministic compilation of source_body."""
+    fps = int(fps or production_fps())
     source = str(source_body or "")
     compiled = str((scene or {}).get("prompt") or "")
     if str((scene or {}).get("render_strategy") or "") != "windowed_long_video":
@@ -421,21 +486,22 @@ def prompt_matches_compiled(source_body: str, scene: dict, *, fps: int = 24) -> 
 
 
 def strategy_for(total, declared="", request=None, capacity=SINGLE_PASS_MAX_FRAMES):
-    """Select the execution window strategy.
+    """Return the declared execution strategy; never infer a window strategy from duration.
 
-    Single-pass is preferred whenever the engine supports the requested frame
-    count.  ``capacity`` is a host-memory *risk estimate*, not an engine
-    limit: it never auto-splits a Job.  Only an explicit director decision
-    (``declared``/``request``), the engine's own single-pass ceiling, or a
-    later OOM re-decision may choose windowed execution.
+    Explicit declarations are preserved. A window_plan request means
+    windowed_long_video. Only clips inside the ordinary single-pass production
+    ceiling may fall back to single_pass when nothing was declared; larger Jobs
+    return "" so the director must choose (or split the Shot).
     """
     if declared:
         return str(declared).strip().lower()
     if request:
         return "windowed_long_video"
-    if total > SINGLE_PASS_MAX_FRAMES:
-        return "windowed_long_video"
-    return "single_pass"
+    fps = production_fps()
+    limit = int(total) if total is not None else 0
+    if limit <= ordinary_single_pass_frames(fps):
+        return "single_pass"
+    return ""
 
 
 def intervals(p, fps):
@@ -548,7 +614,7 @@ RESOURCE_CANDIDATES = ((24000, 481, 141), (14000, 328, 124), (10000, 209, 107), 
 
 def advise(host, output, scene, req, transport, version, policy):
     gpu = host.get("gpu")
-    fps = int(output.get("fps") or 24)
+    fps = int(output.get("fps") or production_fps())
     sec = float(scene["seconds"])
     total = frames_from_seconds(sec, fps)
     mp = (int(output["width"]) * int(output["height"]) / 1e6
@@ -592,7 +658,8 @@ def advise(host, output, scene, req, transport, version, policy):
             reason, prior = "previous_oom", old
             break
         if old["outcome"] == "ok" and gpu["free_mb"] >= old["free_mb"]:
-            if old.get("windows", 1) != 1 or old["frames"] < total:
+            if (old.get("windows", 1) != 1 or old["frames"] < total
+                    or total > ordinary_single_pass_frames(fps)):
                 if window_success is None and old["frames"] < total:
                     window_success = old
                 continue
@@ -604,6 +671,15 @@ def advise(host, output, scene, req, transport, version, policy):
         reason, prior = "previous_window_success", window_success
     result = dict(basis=reason, previous=prior, performance=performance(rows) if rows else None, estimated_single_frames=cap if key else None,
                   total_frames=total, transport=transport, history_key=key)
+    # Peak is device-wide and sampled, so only use it to flag headroom risk.
+    for sample in reversed(rows):
+        peak = sample.get("device_peak_mb")
+        if sample["outcome"] == "ok" and sample["frames"] in (wf, total) and type(peak) is int:
+            growth = max(0, peak - (gpu["total_mb"] - sample["free_mb"]))
+            result["observed_growth_mb"] = growth
+            if growth >= gpu["free_mb"]:
+                result["peak_warning"] = "当前可用显存不超过上次采样的整卡占用增量，请先复核"
+            break
     if cap < MIN_WINDOW_FRAMES:
         return dict(result, action="review_memory")
     if extend:
@@ -616,15 +692,23 @@ def advise(host, output, scene, req, transport, version, policy):
     # Engine-supported single_pass is the default.  Memory estimates and old
     # OOM samples only raise a review risk; they never rewrite the strategy.
     strategy = strategy_for(total, declared, request)
+    # Both single_pass and windowed_long_video are viable: this is a real director
+    # choice, not a duration rule. Return review_strategy with no silent override.
+    if not declared and not request and strategy == "single_pass":
+        wf_candidate = choose_window_frames(total)
+        if window_count(total, wf_candidate, DEFAULT_OVERLAP) >= 2:
+            result["options"] = ["single_pass", "windowed_long_video"]
+            result["suggested_strategy"] = "requires_director_choice"
+            return dict(result, action="review_strategy")
     if declared and strategy == "windowed_long_video" and not request.get("frames"):
         wf = choose_window_frames(total)  # Mirror the existing explicit build default.
     warnings = []
-    if not key and not declared and not request and total <= SINGLE_PASS_MAX_FRAMES:
-        warnings.append("单窗仅为接口候选，主机容量未知")
+    if not key and not declared and not request and total <= ordinary_single_pass_frames(fps):
+        warnings.append("普通单窗（≤15s）生成，主机容量未知；由导演确认是否改用多窗")
     if strategy == "single_pass" and cap < total:
         warnings.append(
-            f"显存风险提示：容量估算约 {cap} 帧 < 实际 {total} 帧；按单窗优先执行，"
-            "不自动拆窗。需要规避风险时由导演显式声明 windowed_long_video，"
+            f"显存风险提示：容量估算约 {cap} 帧 < 实际 {total} 帧；不自动拆窗。"
+            "需要规避风险时由导演显式声明 windowed_long_video，"
             "或实际 OOM 后按失败记录重新决策")
         result["risk"] = "memory_budget"
         result["suggested_strategy"] = "windowed_long_video"
@@ -633,7 +717,7 @@ def advise(host, output, scene, req, transport, version, policy):
     if strategy == "windowed_long_video" and transport != "cli":
         return dict(result, action="requires_cli")
     if strategy not in ("single_pass", "windowed_long_video") or (
-            strategy == "single_pass" and total > SINGLE_PASS_MAX_FRAMES):
+            strategy == "single_pass" and total > ordinary_single_pass_frames(fps)):
         return dict(result, action="review_strategy")
     sampler = str(req.get("sampler") or "").lower()
     p = plan(seconds=sec, fps=fps, render_strategy=strategy, guided=guided,
@@ -645,17 +729,10 @@ def advise(host, output, scene, req, transport, version, policy):
     override = {"render_strategy": strategy}
     if strategy == "windowed_long_video":
         override["window_plan"] = {k: p[k] for k in ("frames", "overlap", "blend", "rope")}
-    # Peak is device-wide and sampled, so only use it to flag headroom risk.
-    for sample in reversed(rows):
-        peak = sample.get("device_peak_mb")
-        if sample["outcome"] == "ok" and sample["frames"] == p["frames"] and type(peak) is int:
-            growth = max(0, peak - (gpu["total_mb"] - sample["free_mb"]))
-            result["observed_growth_mb"] = growth
-            if growth >= gpu["free_mb"]:
-                result["warning"] = (
-                    (result.get("warning", "") + "；") if result.get("warning") else ""
-                ) + "当前可用显存不超过上次采样的整卡占用增量，请先复核"
-            break
+    if result.get("peak_warning"):
+        result["warning"] = (
+            (result.get("warning", "") + "；") if result.get("warning") else ""
+        ) + result.pop("peak_warning")
     blocks = intervals(p, fps)
     for block in blocks:
         block["advance_start_s"] = min(sec, block["advance_start_s"])

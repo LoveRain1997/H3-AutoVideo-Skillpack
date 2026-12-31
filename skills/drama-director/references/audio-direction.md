@@ -32,6 +32,8 @@
 >
 > **试音与复用**。按发声角色的 `voice_id` 复用已确认样本。缺样本时先设计单人试音（符合人物、自然语速、干净背景、无音乐和其他人声，建议 5–10 秒）。记录模型、种子、模板、参数及原始片段来源；试听清晰度、自然度、角色匹配和串音后才登记绑定。情绪和表演变化只写 `performance_direction`，不换声。音色参考必须来自用户确认的干净语音或 H3 原生试音，不得使用 IndexTTS 输出冒充。
 >
+> **顺序硬约束**：正式角色对白若需要固定声线身份，必须在正式分镜、提示词与生成之前完成试音、`voice_sample` 登记与路线实测，再锁定 `h3_voice_reference`；不得先把正式对白全部按 `h3_native + flexible` 跑完，再补 Qwen3 试音并把状态追写成已锁定。`flexible` 是导演明确决定“不要求固定声纹”的结果，不是跳过选角的默认值；状态仍是 `VOICE_CANDIDATE` 或 `reference_audio_id: null` 时，只能写成待验证候选，不能称已锁声或已获声音一致性。
+>
 > **对白反馈**。外部台词经确认绑定后，在 Job 定稿前运行 `audio timing --project P`；它只适用于 `measured_audio` 路线。H3 原生对白走 `performance_driven`，导演按表演节拍排时间并保留起止安全区，真实出声晚于或早于提示词时间时不当作硬切依据。脚本不替导演改时长、剪词或变速。
 >
 > **跨场混音**。先确定听音视角和声音进出点。同场跨 Job 的事件只排一次。雨声、音乐或动作尾音需要越过场界时，上一场排到场尾，下场同层同一资产从零秒标 `continue_from_previous`。声桥可先于画面进入或后于切镜退出，不重复触发。按需设 `fade_in_seconds`、`fade_out_seconds`。画外配乐默认随外部对白避让，画内音乐默认保持，用 `duck_under_dialogue` 调整。终混后核对短素材警告、对白清晰度、余音、接缝和峰值，详见 USAGE.md「短剧自动混音与跨场续播」。
@@ -313,8 +315,8 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 | Speaker | `character_id` | 谁在说话，必须对应角色资产 ID；对白事件 `character_id` 必须与之一致 |
 | Addressee | `addressee_character_id` | 对谁说话；单人对话写明确目标角色，群体发言写主要受众，旁白/内心独白为 `null` |
 | Listener | `listener_character_ids` | 实际听见这句话的角色；不含仅同场但不知情的人 |
-| Gaze Target | `gaze_target_character_id` | 说话者实际看向谁；不自动等同于 Addressee，不同必须有 `gaze_exception_reason` |
-| Blocking | Scene `blocking.initial_positions` / `state_timeline` | 每人世界位置、朝向、距离、支撑、镜头左右关系；跨 Shot/Job 继承 |
+| Gaze Target | `gaze_target_character_id` | 说话者实际看向谁；不自动等同于 Addressee，不同由导演在母稿与提示词里决定，不设机械理由字段 |
+| Blocking | 自然语言导演母稿 / H3 提示词；执行 JSON 仅留 `character_id` 与 `blocking.state_timeline` 外观状态资产绑定 | 每人世界位置、朝向、距离、支撑、镜头左右关系写在母稿和提示词中；跨 Shot/Job 只允许真实绑定或标准转场 |
 
 - **旁白/内心独白（voiceover）**：不设画内受话者、不设画内听者、不产生错误视线目标；不知道秘密的角色不能因此成为受话人或反应主体。信息差必须保留，除非剧情明确让某人听见或发现。
 - **Dialogue-Blocking Reconciliation**：每个 Scene 使用统一对话账本，CLI 校验台词角色存在、受话者存在、听者不越界、视线有依据、左右/正反打/占位与 Scene 状态继承一致；`drama_timeline.scene_dialogue_ledger()` 按 Scene 时钟输出每个事件的五维关系和继承到的 Blocking 快照，未变化的状态不逐镜重复。
@@ -355,7 +357,7 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 | 环境破坏（`impact`/`recovery`） | `environment_event` | 墙体碎裂、玻璃雨、碎石落地 |
 | 战斗结束余声（`recovery`） | `environment_event` / `prop_foley` | 余烬、滴水、尘土落定、兵器入鞘 |
 
-- **对白优先**：`audio_direction.mix_hierarchy` 默认对白清晰优先，战斗音效与配乐不得随意盖过正在说的话；若导演要让爆炸/打击打断台词，写成明确的时间点决定。
+- **对白优先**：导演在声音设计和提示词中保持对白清晰优先，战斗音效与配乐不得随意盖过正在说的话；若导演要让爆炸/打击打断台词，写成明确的时间点决定。声学空间与混音层次属于自然语言声音设计/H3 提示词，不写入场景 JSON 的双必填字段。
 - **音频路线按事件能力选**：H3 原生（`audio_production_plan` 中逐事件 `h3_native`，对白与拟音同出）与外部拟音/音效分轨（`audio.sfx_generation` / `external_asset` / `audio_lock` 等已声明且验证的路线）都是合法路径；不强制统一音频引擎，也不假设前一 Job 自动继承声音。`audio_strategy` 仅保留为兼容性输入，没有默认值。
 - **克制形容词**：写发声体、远近、持续时间与物理结果，不用 `deafening` / `blistering` / `explosive` 等夸张词代替。
 
@@ -368,13 +370,15 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 | `ambience_beds` | 持续声床：空调低频、雨声、室内底噪、街道远景；写起止与连续性 |
 | `diegetic_music` | 人物听得见的音乐：收音机、舞台、手机外放；写声源 |
 | `non_diegetic_score` | 观众配乐：进入点、退出点、发展弧（渐强、留白、骤停） |
-| `acoustic_space` | 空间声学：混响多少、门外的声音从哪个方向来 |
-| `mix_hierarchy` | 谁在最前：默认对白清晰优先，音乐与环境声不得盖过台词 |
-| `silence_policy` | 什么时候允许静下来，为什么 |
+| `silence_policy` | 什么时候允许静下来，为什么（可选记录；主要写在导演设计与提示词） |
+
+空间声学（混响、门外声方向）与混音层次（对白/音乐/环境谁在前）写在自然语言声音设计母稿及 `overall_soundscape` / `non_diegetic_music` 提示词中，不作为 JSON 必填字段。
 
 一场地下室审讯可以这样定：空调低频持续、房间轻微混响、人声靠前清晰、道具碰撞短促、配乐缓慢推进、关键台词前后短暂降低配乐、门外声音始终来自人物背后。这些在场景阶段决定，不能等写提示词时临时发明。
 
 **画内音乐与观众配乐不能混写。** 收音机在响，属于 `diegetic_music`，写在主描述；只有观众听到的配乐才进 `non_diegetic_music`。把剧中音乐写进 `non_diegetic_music` 会让它从画面里消失。
+
+**配乐授权与时钟。** 未获授权的具体曲目或录音只能作为提案/待授权项留在母稿，不得写进 `non_diegetic_music`、定时正文、声轨或交付说明中冒充已授权；正式提示词只使用已授权外部音乐或已确认生成的音乐候选。镜头切点与实测拍点共用同一母带时钟；若两者有意错开（拍前预备、拍上兑现、拍后反应或让拍），在母稿和提示词写明是哪一种，不把同一事件写成两个漂移的秒点。跨 Job 时把全片/源素材全局时间换算为当前 Job 本地秒，不直接沿用前段或源片时间码。
 
 ## 5. 与时间轴的关系
 
@@ -393,10 +397,10 @@ H3 正文写法及音色绑定示例见 `skills/h3-multimodal-prompt/references/
 1. 一句台词原则上不跨独立 Job 拆开；连续对白尽量安排在同一次生成内。
 2. 必须跨 Job 时，在自然停顿处切（句号、换气、反应结束），不让下一段接着猜上一段没说完的句子。
 3. 同一提示词内部跨镜头的对白用 `<scenetrans>`；视频结束截断对白用 `<cutoff>`。两者都不适用于两个独立 Job 之间。
-4. 有声场延续时，相邻 Job 的 `handoff_out.audio` 与下一个 Job 的 `handoff_in.audio` 写同一份状态，记录：谁还在说话/说完了、环境声床是否延续、音乐处于什么状态、画外声源方向、音量与音色层次。**没有延续就不写 `audio`（留空）**——不要为了凑字段编一段“延续”，也不要只在一侧写。
+4. 有声场延续时，导演在下一 Job 的原生提示词与声音设计中重新写清：谁还在说话/说完了、环境声床是否延续、音乐处于什么状态、画外声源方向、音量与音色层次。JSON 不写 `handoff.audio` 文本；没有延续就不虚构延续状态。
 5. 需要沿用前一段音色时，用经过确认的音频参考（`<Audio N>` + `reference` 关系），不要假设画面连续会带来声音连续。
 
-机检只做一件事：前一个 Job 声明了 audio、后一个 Job 的 audio 却对不上时，记一条不阻断的提示 `N_AUDIO_HANDOFF`。字段是可选的；某段确实没有环境声，就不要编造空调声、风声或房间底噪来填 `ambience_beds`。
+声音连续性由导演设计与成片回放判断，不再有 `handoff.audio` 对齐或音频文字交接提示。某段确实没有环境声，就不要编造空调声、风声或房间底噪来填 `ambience_beds`。
 6. 一句台词只交给它“开始”的那个 Job。编译器把完整台词文本发给台词起点的 Job，跨越切点进入下一 Job 时只给 `line_id` 并标注不要重说；需要跨段就回导演层重切停顿，而不是让两段都念完整句。
 
 ## 7. 写作顺序（与画面同一条时间轴）

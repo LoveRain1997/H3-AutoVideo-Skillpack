@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """成片分章镜头索引板：真实成片截图 + 镜头号 + 镜头名 + 时间码 + 源 take + 章标题/页码。
 
-只读交付物（review / delivery 侧），与 `storyboard_preview.py pack` 的"纯图、无文字"预演宫格合同
-分开：本工具用于成片之后的复盘索引，不写 reference-map / project.json / 首帧，不参与模型输入。
+只读交付物（review / delivery 侧），用于成片之后的复盘索引，不是开拍前预览；不写
+reference-map / project.json / 首帧，不参与模型输入。
 
 输入 `--index` 为 UTF-8 JSON（schema `shot-index/v1`）：
 

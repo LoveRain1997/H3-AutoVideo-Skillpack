@@ -7,7 +7,7 @@
 | 维度 | 谁做 | 证据 | 结论口径 |
 |---|---|---|---|
 | **Engineering** | CLI `check` / Runner | 合同、文件、哈希、引用、请求证据 | `PASS` / `BLOCKED`；技术合同通过不等于作品通过 |
-| **Storyboard** | 默认不要求图片；验收不以图片数量、线稿数量或覆盖率为依据。多格专业导演分镜只用于确有必要的复杂镜头调度（多人站位/交错、镜头切换、运镜路线、复杂调度）；仅在显式 `lineart_keyframes`（锚点 `shot_id`、`purpose`/`why_text_insufficient`、同一 Job 至少 2 个有序 `panels[]`）/ `keyframe_shots` / `action_previsualization.required` / 显式 Opening Hero 时运行或登记，并与其他机制保持独立；`storyboard preview --source lineart|still --execute` 或 `pack` 自动登记（用户可随时看，不等待确认） | 无显式需求时无 `task/storyboard-preview.json`、整部作品没有任何分镜也合格；有需求时回执只覆盖显式选中的多格分镜或真实静帧，含 `keyframe_id/shot_id/asset_id/sha256/time_position`、`panels/panel_count/panels_sha256/why_text_insufficient` 与 `lineart_assets/lineart_keyframes` 机器检查；未绑定分镜不进入 H3，未启用 Opening Hero 不因此生成真实开场图 | `VALID` / `BLOCKED` / `NOT_REQUIRED`；普通项目可以完全不生成任何分镜，不以图片数量判优；分镜是否进入 H3 是独立显式 `reference-map.json` 绑定；分镜不是首帧或动作预演；人工审核记录与机器检查分开 |
+| **Storyboard** | 默认不要求图片；验收不以图片数量、线稿数量或覆盖率为依据。多格专业导演分镜只用于确有必要的复杂镜头调度（多人站位/交错、镜头切换、运镜路线、复杂调度）；仅在显式 `lineart_keyframes`（锚点 `shot_id`、`purpose`/`why_text_insufficient`、同一 Job 至少 2 个有序 `panels[]`）/ 通用资产请求的时间关键帧 / `action_previsualization.required` / 显式 Opening Hero 时，经通用 `assets needs → produce → fulfill` 生成、登记并绑定 | 无显式需求的普通作品不生成任何分镜、静帧或回执，整部作品零图片也合格；有需求时直接消费正式资产：多格分镜登记为 `storyboard_lineart`、动作分解宫格登记为 `action_storyboard`，不二次拼版，不做展示产物或预览回执；首尾帧/中间关键帧/Opening Hero 绑定到 H3 原生输入槽；未绑定分镜不进入 H3，未启用 Opening Hero 不因此生成真实开场图 | `VALID` / `BLOCKED` / `NOT_REQUIRED`；普通项目可以完全不生成图片，不以图片数量判优；分镜是否进入 H3 是独立显式 `reference-map.json` 绑定；分镜不是首帧或动作分解；人工审核记录与机器检查分开 |
 | **Structure** | CLI `film-review` | `review/film-review.json` 的切点、抽帧与哈希事实 | 只作结构核对证据；自动切点数量与设计不一致时不自动判艺术不合格，可能来自闪白/遮挡/快速运镜误检 |
 | **Visual** | 用户或获授权 AI（按根 `SKILL.md`「图片权限」成片视觉验收职责读图） | `task/reviews/receipt.json.acceptance.visual_verification`、`evidence_reviewed` | `verified` / `not_run`；技术抽帧本身只生成证据文件，不等于已看片，必须由实际观看者确认。写 `verified` 前至少看过全片联系表/概览，并对动作密集、手/腕/脸特写、光影剧变与接缝补看密帧（详见 [REVIEW_POLICY.md](../../REVIEW_POLICY.md) 的证据边界表）。画面层核验与听觉/连续播放核验分开陈述：宿主无音视频播放能力时，用联系表、字幕带、密帧核验画面并在 `unverified_scope` 记录 `continuous_playback`、`audio_listening`，不虚报已播放或已听 |
 | **Artistic** | 独立导演/评审 | `task/reviews/receipt.json` 的 `acceptance.verdict` / `blocking_count`（提示词阶段证据见 `task/reviews/prompt-review-calls/`） | `PASS` 且 `blocking_count=0` 才能完整通过；`FIX`/`BLOCK` 或未关闭 blocking 阻断交付，须先修复真实缺陷 |
@@ -33,7 +33,7 @@
 
 ## 不要混淆
 
-- 预演/机器检查 ≠ 成片通过：多格分镜、静帧预演、动作宫格和提示词结构 PASS 只证明设计或输入链成立，不证明 H3 按预演逐格执行，也不构成视觉验收。
+- 机器检查/输入齐备 ≠ 成片通过：多格分镜、首尾帧、动作分解宫格和提示词结构 PASS 只证明设计或输入链成立，不证明 H3 按规划逐格执行，也不构成视觉验收。
 - 格式不合法 ≠ 作品不好：前者修文件，后者由用户/导演判断。
 - 执行条件不足 ≠ 导演创作错误：前者补环境或换条件，不改分镜与台词。
 - 视觉未验收 ≠ 画面已失败：前者是 `NOT_RUN`，需要实际看片后再给结论。
@@ -45,7 +45,7 @@
 
 | 能力 | 正例 | 负例 | 边界例 |
 |---|---|---|---|
-| A 视觉权威 | 获准回忆镜采用局部画风 | 预演覆盖人物母图 | 选中风格但本镜未引用 |
+| A 视觉权威 | 获准回忆镜采用局部画风 | 动作参考或分镜覆盖人物母图 | 选中风格但本镜未引用 |
 | B 构图尺度光学 | 前景参照维持主体尺度 | 抽远后尺度失读 | 主观微距省略环境 |
 | C 动作与接触 | 支撑制动、衣料延迟 | 攻击落空却受击 | 有意失重 |
 | D 摄影与焦点 | 遮挡后重新捕捉目标 | 焦点跟错主体 | 固定摄影机 |

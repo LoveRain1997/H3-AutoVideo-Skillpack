@@ -277,18 +277,20 @@ class CompilerProjectTests(unittest.TestCase):
         self.assertNotIn("window_plan", cfg["scenes"]["list"][0])
         self.assertNotIn("render_strategy", cfg["scenes"]["list"][0])
 
-    def test_build_auto_windows_tela_1s_30s_60s_without_manual_params(self):
+    def test_build_preserves_explicit_tela_strategies_1s_30s_60s(self):
         cfg = {"engine": "tela", "mode": "dance",
                "scenes": {"from": "list", "list": [
                    {"id": "ONE", "seconds": 1, "shots": 1},
-                   {"id": "HALF", "seconds": 30, "shots": 1},
-                   {"id": "LONG", "seconds": 60, "shots": 1},
+                   {"id": "HALF", "seconds": 30, "shots": 1, "render_strategy": "windowed_long_video"},
+                   {"id": "LONG", "seconds": 60, "shots": 1, "render_strategy": "windowed_long_video"},
                ]}}
         scenes = []
-        for sid, sec in (("ONE", 1), ("HALF", 30), ("LONG", 60)):
-            expected = tw.plan(seconds=sec, fps=24)
+        for sid, sec, strategy in (("ONE", 1, "single_pass"), ("HALF", 30, "windowed_long_video"),
+                                   ("LONG", 60, "windowed_long_video")):
+            expected = tw.plan(seconds=sec, fps=24, render_strategy=strategy)
             prompt = " || ".join([f"body {i}" for i in range(expected["expected_windows"])])
-            scenes.append({"id": sid, "seconds": sec, "shots": 1, "prompt": prompt})
+            scenes.append({"id": sid, "seconds": sec, "shots": 1, "prompt": prompt,
+                           "render_strategy": strategy})
         project = {"engine": "tela", "output": {"fps": 24}, "scenes": scenes}
         notes = []
         build.apply_window_plans(cfg, project, notes)

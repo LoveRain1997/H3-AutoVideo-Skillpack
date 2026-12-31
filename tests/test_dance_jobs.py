@@ -113,8 +113,14 @@ class DanceJobPartitionTests(unittest.TestCase):
             self.assertTrue(motion["continues_out"])
             self.assertEqual(motion["description"], "heel lifts")
             self.assertEqual(motion["elapsed_motion_s"], [0, 2])
-            self.assertEqual(prev.pop("draft_excerpt"), "[Shot 2] At 00:02.000 travelling\ntrailing sleeve")
-            self.assertIsNone(neighbors["next"].pop("draft_excerpt"))
+            self.assertNotIn("draft_excerpt", prev)
+            self.assertNotIn("draft_excerpt", neighbors["next"])
+            refs = ka.writing_context(root, "dance", job_id=jobs[1]["id"])["context_refs"]
+            self.assertEqual([r["job_id"] for r in refs["previous"]], [jobs[0]["id"]])
+            self.assertEqual(refs["previous"][0]["prompt_path"], jobs[0]["prompt_file"])
+            self.assertTrue(refs["previous"][0]["prompt_exists"])
+            self.assertEqual(refs["next"][0]["job_id"], jobs[2]["id"])
+            self.assertFalse(refs["next"][0]["prompt_exists"])
             self.assertEqual(neighbors["next"]["camera"]["trajectory"], "tilt up")
             shared = review_coverage._shared_design(
                 root, "dance", [j["prompt_file"] for j in jobs], [writer["prompt_file"]], {},
@@ -122,8 +128,10 @@ class DanceJobPartitionTests(unittest.TestCase):
             self.assertEqual(shared["neighbors"][writer["prompt_file"]], neighbors)
             (root / jobs[2]["prompt_file"]).write_text(
                 "## H3 BODY\ndetailed_description:\n[Shot 1] release\n[Shot 2] later", encoding="utf8")
-            view = ka.dance_job_context(root, "dance", jobs[1]["id"])["job"]
-            self.assertEqual(view["neighbors"]["next"]["draft_excerpt"], "[Shot 1] release")
+            view = ka.dance_job_context(root, "dance", jobs[1]["id"])
+            self.assertEqual(view["job"]["neighbors"]["previous"]["handoff_point"], "still travelling")
+            self.assertTrue(view["context_refs"]["next"][0]["prompt_exists"])
+            self.assertEqual(view["context_refs"]["next"][0]["prompt_path"], jobs[2]["prompt_file"])
 
     def test_music_grid_transient_phrase_and_lyric_cross_job_without_restarting(self):
         import knowledge_architecture as ka
@@ -197,7 +205,7 @@ class DanceJobPartitionTests(unittest.TestCase):
         import build_drama_job_context as bdjc
         with tempfile.TemporaryDirectory() as td:
             droot = Path(td)
-            example_plan = json.loads((REPO / "examples/drama/drama-plan.example.json").read_text(encoding="utf-8"))
+            example_plan = json.loads((REPO / "tests/fixtures/drama-plan.legacy.json").read_text(encoding="utf-8"))
             plan_path = droot / "task/drama/drama-plan.json"
             plan_path.parent.mkdir(parents=True, exist_ok=True)
             plan_path.write_text(json.dumps(example_plan, ensure_ascii=False), encoding="utf-8")
@@ -205,14 +213,24 @@ class DanceJobPartitionTests(unittest.TestCase):
             write_json(droot / "task/common/user-contract.json", {
                 "goal": "运行时上下文验证", "constraints": [{"kind": "hard", "text": "禁止改原台词"}]})
             dctx = bdjc.build_context(plan_path, "S02")
-        for needed in ("directorial_thesis", "scene_dramatic_change", "shot_designs", "handoff_in", "handoff_out",
-                       "character_states", "audio_direction", "picture_slots", "user_contract"):
+        for needed in ("shot_designs", "continuity_mode", "continuity_anchor", "audio_direction",
+                       "picture_slots", "user_contract", "dialogue_lines"):
             self.assertIn(needed, dctx)
-        self.assertTrue(dctx["directorial_thesis"])
         self.assertTrue(dctx["shot_designs"])
-        self.assertTrue(dctx["handoff_in"].get("prompt_anchor"))
-        self.assertTrue(dctx["handoff_out"].get("prompt_anchor"))
-        self.assertTrue(dctx["character_states"])
+        self.assertNotIn("handoff_in", dctx)
+        self.assertNotIn("handoff_out", dctx)
+        self.assertEqual(dctx["continuity_mode"], "same_scene_new_angle")
+        self.assertEqual(dctx["continuity_anchor"]["method"], "runtime_ref")
+        self.assertIsInstance(dctx["dialogue_lines"], list)
+        # 艺术母稿/人物心理/观众认知不再重复展开进执行上下文；由提示词和设计文本承载。
+        for art_only in ("directorial_thesis", "scene_dramatic_change", "audience_state",
+                         "character_states", "beats", "beat_refs", "prop_states",
+                         "handoff_in", "handoff_out", "appearance_continuity_warnings"):
+            self.assertNotIn(art_only, dctx)
+        for row in dctx["shot_visibility"]:
+            self.assertNotIn("subject_relationships", row)
+        self.assertLessEqual(set(dctx["audio_direction"]),
+                             {"ambience_beds", "diegetic_music", "non_diegetic_score"})
         self.assertIsInstance(dctx["picture_slots"], list)
         self.assertEqual(dctx["user_contract"]["hard_constraints"][0]["text"], "禁止改原台词")
 
@@ -884,16 +902,6 @@ class DeriveAndPromptTests(unittest.TestCase):
         issues = prompt_contract.validate_design(self.root, "dance")
         self.assertIn("E_SHOT_COUNT", [i.code for i in issues])
 
-    def test_expected_preview_items_use_job_local_shot_numbers(self):
-        self.write_base(with_audio=False)
-        import storyboard_preview as sp
-        project = {"mode": "dance", "scenes": [
-            {"id": "SEG01-J01", "seconds": 4, "prompt": "## H3 BODY\n[Shot 1] a\n[Shot 2] At 00:02.000 b"},
-            {"id": "SEG01-J02", "seconds": 2, "prompt": "## H3 BODY\n[Shot 1] c"},
-        ]}
-        rows = sp.expected_items(project, root=self.root)
-        self.assertEqual([(r["job"], r["shot"]) for r in rows],
-                         [("SEG01-J01", 1), ("SEG01-J01", 2), ("SEG01-J02", 1)])
 
     def test_review_rows_and_plan_jobs_follow_jobs(self):
         self.write_base(with_audio=False)
@@ -956,6 +964,99 @@ class StoryboardSchemaJobsTests(unittest.TestCase):
             "jobs": JOBS,
         }]}
         jsonschema.Draft202012Validator(schema).validate(doc)
+
+
+class CreativeContextRefsTests(unittest.TestCase):
+    def test_drama_context_refs_are_paths_in_playback_order(self):
+        import build_drama_job_context as bdjc
+        plan = json.loads((REPO / "tests/fixtures/drama-plan.legacy.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            plan_path = root / "task/drama/drama-plan.json"
+            write_json(plan_path, plan)
+            write_json(root / "project.json", {"mode": "drama", "engine": "tela"})
+            (root / "prompts").mkdir()
+            sentinel = "UNIQUE_FULL_PROMPT_BODY_DO_NOT_INLINE"
+            (root / "prompts/job01.md").write_text(
+                f"## H3 BODY\ndetailed_description:\n[Shot 1] {sentinel}", encoding="utf-8")
+            middle = bdjc.build_context(plan_path, "S02")
+            refs = middle["context_refs"]
+            self.assertEqual(refs["order"], "playback")
+            self.assertEqual(refs["window"], {
+                "default_before": 3, "default_after": 3,
+                "active_before": 3, "active_after": 3})
+            self.assertEqual(refs["current"]["job_id"], "S02")
+            self.assertEqual(refs["current"]["prompt_path"], "prompts/job02.md")
+            self.assertFalse(refs["current"]["prompt_exists"])
+            self.assertEqual([r["job_id"] for r in refs["previous"]], ["S01"])
+            self.assertTrue(refs["previous"][0]["prompt_exists"])
+            self.assertTrue(refs["previous"][0]["prompt_readable"])
+            self.assertEqual([r["job_id"] for r in refs["next"]], ["S03"])
+            self.assertFalse(refs["next"][0]["prompt_exists"])
+            self.assertIn("task/drama/drama-plan.json#/scenes/0/jobs/2",
+                          refs["next"][0]["design_refs"])
+            self.assertEqual([r["job_id"] for r in refs["ordered_jobs"]],
+                             ["S01", "S02", "S03"])
+            self.assertEqual([r["prompt_path"] for r in refs["ordered_jobs"]],
+                             ["prompts/job01.md", "prompts/job02.md", "prompts/job03.md"])
+            self.assertNotIn(sentinel, json.dumps(middle, ensure_ascii=False))
+            self.assertIn("read_rule", refs)
+            first = bdjc.build_context(plan_path, "S01")["context_refs"]
+            self.assertEqual(first["previous"], [])
+            self.assertEqual([r["job_id"] for r in first["next"]], ["S02", "S03"])
+            last = bdjc.build_context(plan_path, "S03")["context_refs"]
+            self.assertEqual(last["next"], [])
+            self.assertEqual([r["job_id"] for r in last["previous"]], ["S01", "S02"])
+            expanded = bdjc.build_context(plan_path, "S02", before=0, after=0)["context_refs"]
+            self.assertEqual(expanded["previous"], [])
+            self.assertEqual(expanded["next"], [])
+            self.assertEqual(len(expanded["ordered_jobs"]), 3)
+            with self.assertRaises(ValueError):
+                bdjc.build_context(plan_path, "S02", before=-1)
+
+    def test_dance_context_refs_expand_and_keep_full_ordered_index(self):
+        import knowledge_architecture as ka
+        board_doc = {"segments": [{
+            "id": f"SEG{i:02d}", "seconds": 2,
+            "shots": [shot(f"SEG{i:02d}-SH01", 0, 2)],
+        } for i in range(1, 7)]}
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/storyboard.json", board_doc)
+            write_json(root / "task/dance-composition.json", {"segments": []})
+            (root / "prompts").mkdir()
+            for i in (2, 3, 4, 6):
+                (root / f"prompts/seg{i:02d}.md").write_text(
+                    f"## H3 BODY\ndetailed_description:\n[Shot 1] BODY_TOKEN_{i}", encoding="utf-8")
+            doc = ka.writing_context(root, "dance", job_id="SEG05")
+            refs = doc["context_refs"]
+            self.assertEqual([r["job_id"] for r in refs["previous"]],
+                             ["SEG02", "SEG03", "SEG04"])
+            self.assertEqual([r["job_id"] for r in refs["next"]], ["SEG06"])
+            self.assertTrue(all(r["prompt_exists"] for r in refs["previous"]))
+            self.assertTrue(refs["next"][0]["prompt_exists"])
+            self.assertFalse(refs["current"]["prompt_exists"])
+            self.assertIn("task/storyboard.json#/segments/4", refs["current"]["design_refs"])
+            self.assertEqual([r["prompt_path"] for r in refs["ordered_jobs"]],
+                             [f"prompts/seg{i:02d}.md" for i in range(1, 7)])
+            self.assertNotIn("BODY_TOKEN", json.dumps(doc, ensure_ascii=False))
+            self.assertNotIn("draft_excerpt", json.dumps(doc, ensure_ascii=False))
+            wide = ka.writing_context(root, "dance", job_id="SEG05", before=5, after=0)
+            self.assertEqual([r["job_id"] for r in wide["context_refs"]["previous"]],
+                             ["SEG01", "SEG02", "SEG03", "SEG04"])
+            self.assertEqual(wide["context_refs"]["next"], [])
+
+    def test_context_ref_helper_does_not_judge_art_or_write_files(self):
+        import knowledge_architecture as ka
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            rows = [{"job_id": "J1", "prompt_path": "prompts/j1.md"},
+                    {"job_id": "J2", "prompt_path": "prompts/j2.md"}]
+            refs = ka.context_ref_paths(root, rows, "J1", before=3, after=3)
+            self.assertEqual(refs["current"]["prompt_exists"], False)
+            self.assertFalse((root / "prompts").exists())
+            self.assertNotIn("related", refs)
+            self.assertNotIn("scores", refs)
 
 
 if __name__ == "__main__":

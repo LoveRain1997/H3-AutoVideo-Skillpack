@@ -1,6 +1,7 @@
 """Project the existing Scene clock to the actual Ref2VA input contract."""
 
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -10,7 +11,6 @@ TOOLS = Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 from h3_rules.drama import _job_window
-from h3_rules.syntax import TIME_RE
 from h3_rules.prompt_contract import positive_picture_refs
 
 PLAN = "task/drama/drama-plan.json"
@@ -279,6 +279,9 @@ def dialogue_errors(scene, job, lines, body, rows=()):
         scene["scene_timeline"].get("dialogue_events"), list
     ):
         return errors
+    for language, _text in D_BLOCK.findall(body):
+        if not language.strip():
+            errors.append("E_DRAMA_LANGUAGE dialogue tag is missing its authored language")
     expected = expected_lines(scene, job, lines)
 
     def lexical(text):
@@ -321,6 +324,143 @@ def dialogue_errors(scene, job, lines, body, rows=()):
         else:
             available[key] -= 1
     return errors
+
+
+def action_binding_errors(root, project=None):
+    """Verify required action_storyboard references entered real model input slots.
+
+    Facts only: compiled <Picture N>/input_slot, actual file and hash, not a
+    first/last frame, not a native pin. No preview receipt, approval stamp or
+    duplicate second ledger is consulted; the bound asset itself is authority.
+    """
+    root = Path(root).resolve()
+    if project is None:
+        try:
+            project = json.loads((root / "project.json").read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            return [{"code": "E_ACTION_REF_INVALID", "reason": f"cannot read project.json: {exc}"}]
+
+    def required_moments(scene):
+        ap = scene.get("action_previsualization")
+        if not isinstance(ap, dict) or ap.get("status") != "required":
+            return []
+        delivery = ap.get("delivery") if isinstance(ap.get("delivery"), dict) else {}
+        out = []
+        for m in ap.get("moments") or []:
+            if not isinstance(m, dict):
+                continue
+            md = m.get("delivery") if isinstance(m.get("delivery"), dict) else {}
+            need = md.get("required_model_input", delivery.get("required_model_input", False))
+            if need:
+                out.append(m)
+        return out
+
+    need_scenes = [s for s in (project.get("scenes") or [])
+                   if isinstance(s, dict) and required_moments(s)]
+    if not need_scenes:
+        return []
+    issues = []
+
+    def add(code, reason):
+        issues.append({"code": code, "reason": reason})
+
+    res_name = (project.get("reference_resolution") or {}).get("file")
+    resolution = None
+    if not res_name:
+        add("E_ACTION_REF_MISSING",
+            "project.json has no reference_resolution file; cannot verify action storyboard input slots")
+    else:
+        rp = root / res_name
+        if not rp.is_file():
+            add("E_ACTION_REF_MISSING", f"reference-resolution missing: {res_name}")
+        else:
+            try:
+                resolution = json.loads(rp.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError) as exc:
+                add("E_ACTION_REF_INVALID", f"reference-resolution unreadable: {exc}")
+    segments = (resolution or {}).get("segments") if isinstance(resolution, dict) else {}
+    segments = segments if isinstance(segments, dict) else {}
+    manifest_path = root / "assets" / "manifest.json"
+    manifest_by_id = {}
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig")) if manifest_path.is_file() else {}
+        manifest_by_id = {str(a.get("asset_id")): a for a in (manifest.get("assets") or [])
+                          if isinstance(a, dict) and a.get("asset_id")}
+    except (OSError, ValueError):
+        manifest_by_id = {}
+
+    def is_action(entry):
+        if not isinstance(entry, dict):
+            return False
+        roles = {entry.get("role"), *(entry.get("roles") or [])}
+        return "action_storyboard" in roles
+
+    for scene in need_scenes:
+        sid = str(scene.get("id"))
+        entries = (segments.get(sid) or {}).get("references") or []
+        entries = entries if isinstance(entries, list) else []
+        acts = [e for e in entries if is_action(e)]
+        if not acts:
+            add("E_ACTION_REF_MISSING",
+                f"段 {sid}: complex action storyboard reference is not bound into model input "
+                "(action_previsualization requires action_storyboard, but reference-resolution has none); "
+                "generate or reuse an action breakdown sheet, register it through the asset mechanism "
+                "as an action_storyboard reference, then rebuild")
+            continue
+        ref_files_list = [str(x) for x in (scene.get("ref_files") or [])]
+        ref_files = set(ref_files_list)
+        pins = scene.get("pins") if isinstance(scene.get("pins"), list) else None
+        for e in acts:
+            aid = e.get("asset_id") or e.get("picture_label") or "<action_storyboard>"
+            label = str(e.get("picture_label") or "")
+            if not re.fullmatch(r"<Picture\s+\d+>", label):
+                add("E_ACTION_REF_INPUT",
+                    f"段 {sid}: action storyboard reference {aid} has no compiled <Picture N> label "
+                    f"(got {label or 'none'})")
+            if not str(e.get("input_slot") or "").strip():
+                add("E_ACTION_REF_INPUT",
+                    f"段 {sid}: action storyboard reference {aid} has no compiled input_slot")
+            if e.get("status") == "pending" or not e.get("file"):
+                add("E_ACTION_REF_INPUT",
+                    f"段 {sid}: action storyboard reference {aid} must be a real static image, not a pending slot")
+                continue
+            if e.get("keyframe_control") == "native_keyframe":
+                add("E_ACTION_REF_INPUT",
+                    f"段 {sid}: action storyboard reference {aid} cannot be native_keyframe")
+            ef = str(e["file"])
+            if ef in (str(scene.get("first_frame") or ""), str(scene.get("last_frame") or "")):
+                add("E_ACTION_REF_INPUT",
+                    f"段 {sid}: action storyboard reference {aid} cannot occupy first_frame/last_frame")
+            if ef not in ref_files:
+                add("E_ACTION_REF_INPUT",
+                    f"段 {sid}: action storyboard reference {aid} is not in this scene's ref_files "
+                    "(it will not be uploaded to the model input)")
+            elif pins:
+                slot_i = ref_files_list.index(ef)
+                if slot_i < len(pins) and str(pins[slot_i]).strip().lower() not in ("none", "", "null"):
+                    add("E_ACTION_REF_INPUT",
+                        f"段 {sid}: action storyboard reference {aid} ({ef}) is written as native "
+                        f"pin={pins[slot_i]!r}; action storyboard may only be a soft reference")
+            p = root / ef
+            if not p.is_file():
+                add("E_ACTION_REF_MISSING",
+                    f"段 {sid}: action storyboard reference file missing: {e['file']}")
+                continue
+            try:
+                actual = hashlib.sha256(p.read_bytes()).hexdigest()
+            except OSError as exc:
+                add("E_ACTION_REF_MISSING", f"段 {sid}: cannot read action storyboard reference {ef}: {exc}")
+                continue
+            if e.get("file_sha256") and e.get("file_sha256") != actual:
+                add("E_ACTION_REF_INVALID",
+                    f"段 {sid}: action storyboard reference {aid} file hash differs from reference-resolution "
+                    f"({e['file']}); rebuild reference-resolution")
+            asset = manifest_by_id.get(str(e.get("asset_id") or ""))
+            if asset and asset.get("sha256") and asset.get("sha256") != actual:
+                add("E_ACTION_REF_INVALID",
+                    f"段 {sid}: action storyboard reference {aid} file differs from registered asset "
+                    "manifest hash")
+    return issues
 
 
 def build_dialogue_errors(plan, scenes, entries_by_seg=None):
@@ -383,18 +523,12 @@ def _h3_time(seconds):
     return f"{ms // 60000:02d}:{(ms % 60000) // 1000:02d}.{ms % 1000:03d}"
 
 
-def _strip_timestamp(text):
-    return _TS_PREFIX.sub("", str(text or "")).strip()
-
-
-def _leading_ts_ms(text):
-    match = re.match(r"^[ \t]*At[ \t]+(\d{1,2}):(\d{2})\.(\d{3})\b", str(text or ""))
-    if not match:
-        return None
-    return (int(match.group(1)) * 60 + int(match.group(2))) * 1000 + int(match.group(3))
-
-
 def _compile_shots(body, scene, job):
+    """Write the canonical Scene-clock time on existing Shot headers only.
+
+    Never merges lines, rewrites prose, strips authored text, or adds a shot.
+    If the author already wrote the correct timestamp, the header is unchanged.
+    """
     detail = _section(body, "detailed_description")
     if detail is None:
         return body
@@ -409,7 +543,7 @@ def _compile_shots(body, scene, job):
         return body
     start, _end = _job_window(scene, job)
     jid = str(job.get("job_id") or "?")
-    cuts = [(None, None)]
+    cuts = [("00:00.000", 0)]
     previous_ms = 0
     for n, shot in enumerate(shots[1:], 1):
         scene_start = shot.get("scene_start")
@@ -424,190 +558,81 @@ def _compile_shots(body, scene, job):
         cuts.append((_h3_time(cut), cut_ms))
         previous_ms = cut_ms
     out = []
-    last = 0
-    for n, index in enumerate(headers):
-        out.extend(lines[last:index])
-        match = re.match(r"^([ \t]*)\[Shot[ \t]+\d+\][ \t]*(.*)$", lines[index])
-        lead, rest = match.groups()
-        rest = rest.strip()
-        next_header = headers[n + 1] if n + 1 < len(headers) else len(lines)
-        follow = lines[index + 1] if index + 1 < next_header else ""
+    for i, line in enumerate(lines):
+        if i not in headers:
+            out.append(line)
+            continue
+        n = headers.index(i)
+        match = re.match(r"^([ \t]*\[Shot[ \t]+\d+\])[ \t]*(.*)$", line)
+        header, rest = match.groups()
+        cut, cut_ms = cuts[n]
         if n == 0:
-            # The first header has no cut timestamp. Keep timed events on
-            # their own line, including speech starting at the first frame.
-            next_index = index + 1
-            opening = rest or follow
-            if (_leading_ts_ms(opening) == 0
-                    and not re.search(r"<d>|\(S\d+\)", opening)):
-                if not rest:
-                    next_index += 1
-                rest = _strip_timestamp(opening)
-            separator = "\n" if TIME_RE.search(rest) or _leading_ts_ms(rest) is not None else " "
-            out.append(f"{lead}[Shot 1]" + (separator + rest if rest else ""))
-        else:
-            cut, cut_ms = cuts[n]
-            desc = _strip_timestamp(rest)
-            next_index = index + 1
-            # Absorb a separate timestamp line only when it is this shot's own
-            # declared cut. Later timed dialogue events must keep their timecode.
-            if (not desc and follow and _leading_ts_ms(follow) == cut_ms):
-                desc = _strip_timestamp(follow)
-                next_index = index + 2
-            out.append(f"{lead}[Shot {n + 1}] At {cut}," + (f" {desc}" if desc else ""))
-        last = next_index
-    out.extend(lines[last:])
+            # H3 native syntax: Shot 1 has no cut timestamp. A leading zero
+            # timestamp with plain prose is the old cut prefix and is removed;
+            # a timed event (speaker/dialogue or non-zero clock) is authored
+            # content and moves verbatim to its own line.
+            lead = re.match(r"^At[ \t]+(\d{1,2}):(\d{2})\.(\d{3})[ \t]*[,;:—-]?[ \t]*", rest)
+            lead_ms = ((int(lead.group(1)) * 60 + int(lead.group(2))) * 1000
+                       + int(lead.group(3))) if lead else None
+            if lead_ms == 0 and not re.search(r"<d>|\(S\d+\)", rest):
+                prose = rest[lead.end():]
+                out.append(header + (f" {prose}" if prose else ""))
+            elif _TS_PREFIX.match(rest) or re.search(r"\bAt[ \t]+\d", rest):
+                out.append(header)
+                out.append(rest)
+            else:
+                out.append(header + (f" {rest}" if rest else ""))
+            continue
+        # Later Shot headers carry their Scene-clock cut time. Only that leading
+        # timestamp token is normalized; the remaining authored prose is verbatim.
+        prose = _TS_PREFIX.sub("", rest, count=1).lstrip()
+        out.append(f"{header} At {cut}," + (f" {prose}" if prose else ""))
     return _replace_section(body, "detailed_description", "\n".join(out))
 
 
-def _retention_word(row):
-    role = str(row.get("role") or "").lower()
-    if any(key in role for key in ("storyboard", "lineart", "blueprint", "planning")):
-        return "weak_reference"
-    if any(key in role for key in ("identity", "costume", "character", "subject")):
-        return "fully_preserved"
-    if any(key in role for key in ("scene", "location", "background", "world")):
-        return "partially_preserved"
-    return "weak_reference"
-
-
 def _ensure_picture_sections(body, rows):
+    """Bind explicit subject labels to actual Picture slots only.
+
+    Slot mapping is mechanical and allowed; inventing descriptions or
+    retention verdicts for a missing author line is artistic placeholder
+    generation and is deliberately left to the prompt audit.
+    """
     if not rows:
         return body
-    results = {}
-    for section in ("subject_definitions", "retention_analysis"):
-        text = _section(body, section)
-        if text is None:
-            results[section] = None
+    section = "subject_definitions"
+    text = _section(body, section)
+    if text is None:
+        return body
+    present = set(positive_picture_refs(text))
+    missing = [i for i in range(1, len(rows) + 1) if i not in present]
+    if not missing:
+        return body
+    lines = text.splitlines()
+    changed = False
+    for i in missing:
+        row = rows[i - 1]
+        binding = row.get("subject_binding")
+        if not binding:
             continue
-        present = set(positive_picture_refs(text))
-        missing = [i for i in range(1, len(rows) + 1) if i not in present]
-        if not missing:
-            results[section] = text
-            continue
-        if section == "subject_definitions":
-            lines = text.splitlines()
-            for i in missing:
-                row = rows[i - 1]
-                ref = f"<Picture {i}>"
-                binding = row.get("subject_binding")
-                if binding:
-                    index = next((k for k, line in enumerate(lines)
-                                  if re.match(rf"^[ \t]*{re.escape(str(binding))}(?=\s|[:：—-]|$)", line)), None)
-                    if index is not None:
-                        lines[index] = lines[index].rstrip() + f" {ref}"
-                    else:
-                        lines.append(f"{binding}: {ref}")
-                else:
-                    lines.append(f"{ref} — reference.")
-            results[section] = "\n".join(lines)
+        ref = f"<Picture {i}>"
+        index = next((k for k, line in enumerate(lines)
+                      if re.match(rf"^[ \t]*{re.escape(str(binding))}(?=\s|[:：—-]|$)", line)), None)
+        if index is not None:
+            lines[index] = lines[index].rstrip() + f" {ref}"
         else:
-            lines = text.splitlines()
-            for i in missing:
-                row = rows[i - 1]
-                who = row.get("subject_binding")
-                label = f"{who} <Picture {i}>" if who else f"<Picture {i}>"
-                lines.append(f"{label} — {_retention_word(row)}.")
-            results[section] = "\n".join(lines)
-    for section, text in results.items():
-        if text is not None and text != _section(body, section):
-            body = _replace_section(body, section, text)
-    return body
-
-
-def _compile_dialogue_and_voice(body, scene, job, rows, lines_map, profiles):
-    from h3_rules.drama import D_BLOCK, expected_lines, norm_speech
-    if not lines_map:
-        return body
-    target = ("detailed_description" if _section(body, "detailed_description") is not None
-              else "integrated_multimodal_description")
-    target_text = _section(body, target)
-    if target_text is None:
-        return body
-    expected = expected_lines(scene, job, lines_map)
-    if not expected:
-        return body
-    start, _ = _job_window(scene, job)
-    events = _job_dialogue(scene, job)
-    slots = speaker_slots(events, lines_map)
-    subjects = {}
-    for row in rows or []:
-        cid = row.get("character_id")
-        if cid and row.get("subject_binding") and cid not in subjects:
-            subjects[cid] = row["subject_binding"]
-    from build_drama_job_context import _job_shot_ids, _job_shots
-    shots = _job_shots(scene, _job_shot_ids(job))
-    headers = list(re.finditer(r"(?m)^[ \t]*\[Shot[ \t]+\d+\]", target_text))
-    additions = {}
-    speaker_roster = []
-    voice_additions = []
-    voiced_descriptions = set()
-    haystack = " ".join(body.split()).casefold()
-    present = Counter(norm_speech(text) for _, text in D_BLOCK.findall(body))
-    event_by_line = {e.get("line_id"): e for e in events}
-    for line_id in sorted(expected, key=lambda lid: event_by_line.get(lid, {}).get("start", 0)):
-        line = expected[line_id]
-        text = str(line.get("text") or "")
-        if not text or re.fullmatch(r"[（\[【][^）\]】]*[）\]】]", text.strip()):
-            continue
-        cid = line.get("character_id")
-        slot = slots.get(cid) or 1
-        speaker = f"(S{slot})"
-        subject = subjects.get(cid)
-        who = f"{subject} {speaker}" if subject else speaker
-        if present[norm_speech(text)]:
-            present[norm_speech(text)] -= 1
-        else:
-            profile = profiles.get(line.get("voice_profile_id")) or {}
-            language = line.get("language") or profile.get("language") or "Chinese"
-            event = event_by_line.get(line_id)
-            sentence = f"{who} speaks: <d>[{language}] {text}</d>"
-            if event is not None:
-                sentence = f"At {_h3_time(float(event['start']) - start)}, {sentence}"
-            offset = len(target_text)
-            if len(shots) > 1 and target == "detailed_description":
-                matches = [n for n, shot in enumerate(shots) if event is not None
-                           and shot.get("scene_start", start) <= event["start"] < shot.get("scene_end", start)]
-                if len(headers) != len(shots) or len(matches) != 1:
-                    raise ValueError(f"{job.get('job_id')}/{line_id}: 无法唯一定位台词所属 Shot，核对分镜时间和正文镜号。")
-                if matches[0] + 1 < len(headers):
-                    offset = headers[matches[0]+1].start()
-            additions.setdefault(offset, []).append(sentence)
-        profile = profiles.get(line.get("voice_profile_id")) or {}
-        description = profile.get("voice_description")
-        if isinstance(description, str) and description.strip():
-            wording = " ".join(description.split()).rstrip(".。").casefold()
-            if wording and not re.search(r"(?<!\w)" + re.escape(wording) + r"(?!\w)", haystack):
-                if description not in voiced_descriptions:
-                    voiced_descriptions.add(description)
-                    voice_additions.append((who, description))
-        if not any(item[0] == who for item in speaker_roster):
-            speaker_roster.append((who,))
-    if additions:
-        for offset in sorted(additions, reverse=True):
-            suffix = target_text[offset:]
-            target_text = (target_text[:offset].rstrip() + "\n" + "\n".join(additions[offset])
-                           + ("\n" + suffix if suffix else ""))
-        body = _replace_section(body, target, target_text)
-    if voice_additions:
-        section = "subject_definitions" if _section(body, "subject_definitions") is not None else target
-        text = _section(body, section) or ""
-        extra = [f"{who} voice: {desc}" for who, desc in voice_additions]
-        body = _replace_section(body, section, text.rstrip() + ("\n" if text.strip() else "") + "\n".join(extra))
-    if expected and not re.search(r"\(S\d+\)", body):
-        section = "subject_definitions" if _section(body, "subject_definitions") is not None else target
-        text = _section(body, section) or ""
-        roster = [f"{who} — speaker." for (who,) in speaker_roster]
-        body = _replace_section(body, section, text.rstrip() + ("\n" if text.strip() else "") + "\n".join(roster))
-    return body
+            lines.append(f"{binding}: {ref}")
+        changed = True
+    return _replace_section(body, section, "\n".join(lines)) if changed else body
 
 
 def compile_prompt_body(body, *, scene, job, rows=None, lines_map=None, profiles=None):
-    """Compile only deterministic prompt facts; never rewrite artistic prose."""
+    """Compile only execution facts: Scene-clock Shot timecodes and mechanical
+    subject-label to Picture-slot binding. Dialogue, voice prose, performance,
+    continuity, compression and stylistic structure are authored by the AI in
+    the native H3 prompt, never inserted or rewritten here."""
     body = _compile_shots(body, scene, job)
     if str(job.get("h3_mode") or "") == "Ref2VA":
         body = _ensure_picture_sections(body, rows or [])
-    body = _compile_dialogue_and_voice(body, scene, job, rows or [],
-                                       lines_map or {}, profiles or {})
     return body
 
 

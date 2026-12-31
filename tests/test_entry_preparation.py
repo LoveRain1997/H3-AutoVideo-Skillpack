@@ -477,16 +477,8 @@ class EntryPreparationTests(unittest.TestCase):
         entry["boundary_tradeoff"]["preserve"] = "left foot"
         self.assertNotEqual(before, ep.fingerprint(self.root, entry))
 
-    def test_handoff_paraphrase_and_subject_definition_are_not_errors(self):
-        from h3_rules import anchor, syntax
-        jobs = [
-            {"job_id": "J01", "handoff_in": {"prompt_anchor": "Opening"},
-             "handoff_out": {"prompt_anchor": "She rests with both eyes shut."}},
-            {"job_id": "J02", "continuity_mode": "same_shot_continuation",
-             "handoff_in": {"prompt_anchor": "Her eyes stay closed as she lies still."},
-             "handoff_out": {"prompt_anchor": "Still resting"}},
-        ]
-        self.assertFalse(anchor.check_chain(jobs))
+    def test_subject_definition_parses_duplicate_free(self):
+        from h3_rules import syntax
         body = ("subject_definitions:\n<Subject 1>: The woman on the left.\n"
                 "<Subject 2>\nThe woman on the right.\n"
                 "detailed_description:\n[Shot 1]\n<Subject 2> is looking toward <Subject 1>.")
@@ -526,6 +518,34 @@ class EntryPreparationTests(unittest.TestCase):
         self.assertFalse(mod.guide_label_errors("Use <Video 1> as a continuous guide.", 1))
         self.assertFalse(mod.guide_label_errors("A still moment.", 1))
 
+    def test_continue_camera_claims_need_real_mechanism_and_cannot_follow_none(self):
+        opening = {"method": "reuse_reference", "source_fit": "compatible",
+                   "reason": "opening pose", "target_state": "standing"}
+        entry = {"method": "reuse_reference", "source_fit": "compatible",
+                 "reason": "new phrase", "target_state": "step forward"}
+        self.plan()
+        (self.root / "task/storyboard.json").write_text(json.dumps({"segments": [
+            {"id": "SEG01", "shots": [{}], "entry_preparation": opening},
+            {"id": "SEG02", "shots": [{}], "entry_preparation": entry}]}))
+        path = self.root / "task/creative_decisions.json"
+
+        def use_transition(transition):
+            path.write_text(json.dumps({"boundaries": [
+                {"from": "SEG01", "to": "SEG02", "transition": transition}]}))
+            return ep.design_errors(self.root, "dance", "design_only")
+
+        # camera_relation=continue claims the camera continues, so a soft state ref is not enough.
+        errors = use_transition({"type": "normal_reference", "camera_relation": "continue",
+                                 "continuity_reference": ["visual_consistency_ref"]})
+        self.assertTrue(any("continues the same shot" in e for e in errors), errors)
+        errors = use_transition({"type": "normal_reference", "camera_relation": "continue",
+                                 "continuity_reference": ["none"]})
+        self.assertTrue(any("conflicts with camera_relation=continue" in e for e in errors), errors)
+        # An independent seam uses a standard transition relation instead.
+        errors = use_transition({"type": "hard_cut", "camera_relation": "new_angle",
+                                 "continuity_reference": ["none"]})
+        self.assertFalse(any("continue" in e or "same shot" in e for e in errors), errors)
+
     def test_creative_schema_trajectory_and_short_prose(self):
         import jsonschema
         repo = Path(__file__).resolve().parents[1]
@@ -542,11 +562,8 @@ class EntryPreparationTests(unittest.TestCase):
         legacy["trigger_ref"] = "M01"
         self.assertFalse(jsonschema.Draft202012Validator(camera).is_valid(legacy))
         comp = json.loads((repo / "dance-quality-system/schemas/dance-composition.schema.json").read_text(encoding="utf-8"))
-        contract = comp["$defs"]["creative_contract"]
-        jsonschema.Draft202012Validator(contract).validate({
-            "song_reading": "静", "lyric_reading": "无", "energy_arc": ["克制"],
-            "camera_language": {"label": "近", "grammar": "伸缩臂与人物相向运动", "rationale": "迎镜"},
-            "dance_language": {"style_label": "舞", "development_notes": "静", "rationale": "留白"}})
+        self.assertNotIn("creative_contract", comp.get("$defs", {}))
+        self.assertNotIn("creative_contract", comp["properties"]["work"]["properties"])
         jsonschema.Draft202012Validator(comp["properties"]["work"]["properties"]["music"]).validate(
             {"file": "", "beat_verified": False, "beats_per_phrase": 7})
 

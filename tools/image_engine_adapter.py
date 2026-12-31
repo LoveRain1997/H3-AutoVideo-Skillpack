@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Storyboard previews use the registered local ComfyUI adapter only."""
+"""Formal visual asset generation uses the registered local ComfyUI image adapter only."""
 from __future__ import annotations
 
 import hashlib

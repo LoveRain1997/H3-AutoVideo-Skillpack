@@ -90,8 +90,11 @@ class Production(unittest.TestCase):
                    dict(outcome="ok",frames=124,windows=4,free_mb=11500,elapsed_s=120)]
         with patch.object(tw, "recent", return_value=samples):
             rec = tw.advise(host, {"megapixels":1}, {"seconds":15}, {"checkpoint":"mock"}, "cli","mock",policy)
-        self.assertEqual(rec["basis"],"previous_success")
-        self.assertEqual(rec["scene_override"]["render_strategy"],"single_pass")
+        # 15 s sits inside the ordinary single-pass ceiling, but both single_pass and
+        # windowed are technically viable: resource advice must not choose for the director.
+        self.assertEqual(rec["action"], "review_strategy")
+        self.assertEqual(rec["options"], ["single_pass", "windowed_long_video"])
+        self.assertNotIn("scene_override", rec)
 
     def test_isolated_import(self):
         subprocess.run([sys.executable,"-I","-X","utf8",str(ROOT/"tools/h3_rules/drama.py"),"--help"],

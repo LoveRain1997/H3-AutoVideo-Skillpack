@@ -103,7 +103,9 @@ def comparison_errors(review, axes):
 
 def director_routes(jobs, engine, transport, fps):
     """Separate the editorial boundary from how each Job will be rendered."""
-    from tela_window_plan import frames_from_seconds, SINGLE_PASS_MAX_FRAMES, MIN_WINDOW_FRAMES
+    from tela_window_plan import (frames_from_seconds, ORDINARY_SINGLE_PASS_MAX_FRAMES,
+                                  MIN_WINDOW_FRAMES)
+    import tela_window_plan as tw
     import engine_limits as el
     single_limit = float(el.limits_for(engine).single_pass_seconds)
     groups = []
@@ -164,7 +166,7 @@ def director_routes(jobs, engine, transport, fps):
                     except ValueError as exc:
                         card["extend_unavailable"] = str(exc)
                 merged = frames_from_seconds(duration, fps)
-                if merged <= SINGLE_PASS_MAX_FRAMES:
+                if merged <= tw.ORDINARY_SINGLE_PASS_MAX_FRAMES:
                     compare.append("single_pass")
                 if transport == "cli" and merged > MIN_WINDOW_FRAMES:
                     compare.append("windowed_long_video")
@@ -176,7 +178,7 @@ def director_routes(jobs, engine, transport, fps):
                     card["action"] = "keep_anchored_jobs"
             elif engine == "tela" and (job.get("window_plan_request") or
                     job.get("render_strategy") == "windowed_long_video" or
-                    frames_from_seconds(duration, fps) > SINGLE_PASS_MAX_FRAMES):
+                    frames_from_seconds(duration, fps) > ORDINARY_SINGLE_PASS_MAX_FRAMES):
                 card["action"] = "compile_overlapping_windows" if transport == "cli" else "requires_cli"
                 if transport == "cli":
                     compare = ["windowed_long_video", "anchored_jobs"]
@@ -361,12 +363,24 @@ def _mechanism(doc: dict, name: str) -> dict:
         "available": False, "allowed": False, "reason": f"{name} 机制事实缺失"}
 
 
+def _video_ref_limit_reason(raw: dict, seconds: float) -> str | None:
+    """Actual Video reference inputs are a <=10s execution contract (not a Shot-duration rule)."""
+    has_video = bool(raw.get("video_ref") or raw.get("video_refs") or raw.get("guide_video"))
+    if has_video and float(seconds) > 10.0 + 1e-6:
+        return (f"实际传入 Video 参考的单次生成上限 10s，当前 {float(seconds):g}s；"
+                "请剪短 Video 参考片段，或改用图片参考/首尾帧/仅分析源视频")
+    return None
+
+
 def _single_pass(view: dict, engine: str, fps: int, limits) -> dict:
     import tela_window_plan as tw
     raw = view["raw"]
     seconds = view["seconds"]
     if seconds <= 0:
         return _cand("single_pass", False, reason="Job seconds 缺失或非正数")
+    video_reason = _video_ref_limit_reason(raw, seconds)
+    if video_reason:
+        return _cand("single_pass", False, reason=video_reason)
     if engine == "tela":
         try:
             guided = bool(raw.get("video_ref") or raw.get("video_refs"))
@@ -374,11 +388,20 @@ def _single_pass(view: dict, engine: str, fps: int, limits) -> dict:
         except (TypeError, ValueError) as exc:
             return _cand("single_pass", False, reason=str(exc))
         params = _strip_schema(p)
+        if int(params.get("total_frames") or 0) > tw.ordinary_single_pass_frames(fps):
+            return _cand(
+                "single_pass", False,
+                reason=(f"单窗 {params['total_frames']} 帧超过 Tela 常规单窗上限 "
+                        f"{tw.ordinary_single_pass_frames(fps)} 帧（{tw.ordinary_single_pass_seconds(fps):g}s）；"
+                        "请由导演显式选择 windowed_long_video 或拆分镜头"),
+                parameters=params,
+            )
         params.update({"fps": fps, "prompt_blocks": 1})
         return _cand(
             "single_pass", True, parameters=params,
             requires={"render_strategy": "single_pass"},
-            evidence=[f"Tela single_pass 自动计算：{params['total_frames']} 帧 / {params['expected_windows']} 窗"],
+            evidence=[f"Tela 常规单窗 single_pass：{params['total_frames']} 帧 / {params['expected_windows']} 窗（上限 "
+                      f"{tw.ordinary_single_pass_seconds(fps):g}s，非镜头时长模板）"],
         )
     if seconds <= float(limits.single_pass_seconds) + 1e-6:
         return _cand(
@@ -413,6 +436,9 @@ def _windowed_candidate(view: dict, engine: str, fps: int, mech: dict,
     seconds = view["seconds"]
     if seconds <= 0:
         return _cand("windowed_long_video", False, reason="Job seconds 缺失或非正数")
+    video_reason = _video_ref_limit_reason(raw, seconds)
+    if video_reason:
+        return _cand("windowed_long_video", False, reason=video_reason)
     req = raw.get("window_plan") if isinstance(raw.get("window_plan"), dict) else {}
     req = req or (raw.get("window_plan_request") if isinstance(raw.get("window_plan_request"), dict) else {})
     try:
@@ -597,19 +623,31 @@ def _group_candidates(group, views, dps, fps, engine, transport, limits, shot_ma
             reason="Shot 组含多镜头 Job，不能用一次 single_pass 冒充；需按导演镜头切分",
         )
     elif engine == "tela":
-        try:
-            p = tw.plan(seconds=total, fps=fps, render_strategy="single_pass")
-            params = _strip_schema(p)
-            params.update({"fps": fps, "prompt_blocks": 1,
-                           "requires_job_merge": len(jids) > 1})
-            out["single_pass"] = _cand(
-                "single_pass", True, parameters=params,
-                requires={"render_strategy": "single_pass"},
-                evidence=[f"Shot 总时长 {total:g}s 可放入一个 Tela 单次窗口"
-                          + ("（需要合并当前多个 Job）" if len(jids) > 1 else "")],
-            )
-        except (TypeError, ValueError) as exc:
-            out["single_pass"] = _cand("single_pass", False, reason=str(exc))
+        video_ref_reason = next((r for g in group
+                                 if (r := _video_ref_limit_reason(g["raw"], total))), None)
+        if video_ref_reason:
+            out["single_pass"] = _cand("single_pass", False, reason=video_ref_reason)
+        else:
+            try:
+                p = tw.plan(seconds=total, fps=fps, render_strategy="single_pass")
+                params = _strip_schema(p)
+                if int(params.get("total_frames") or 0) > tw.ordinary_single_pass_frames(fps):
+                    out["single_pass"] = _cand(
+                        "single_pass", False,
+                        reason=(f"Shot 总时长 {total:g}s / {params['total_frames']} 帧超过 Tela 常规单窗上限 "
+                                f"{tw.ordinary_single_pass_frames(fps)} 帧 / {tw.ordinary_single_pass_seconds(fps):g}s"),
+                        parameters=params)
+                else:
+                    params.update({"fps": fps, "prompt_blocks": 1,
+                                   "requires_job_merge": len(jids) > 1})
+                    out["single_pass"] = _cand(
+                        "single_pass", True, parameters=params,
+                        requires={"render_strategy": "single_pass"},
+                        evidence=[f"Shot 总时长 {total:g}s 在 Tela 常规单窗内，可作为候选"
+                                  + ("（需要合并当前多个 Job）" if len(jids) > 1 else "")],
+                    )
+            except (TypeError, ValueError) as exc:
+                out["single_pass"] = _cand("single_pass", False, reason=str(exc))
     else:
         if total <= float(limits.single_pass_seconds) + 1e-6:
             out["single_pass"] = _cand(
@@ -792,31 +830,22 @@ def compile_generation_intents(scenes, *, engine: str, transport: str = "cli",
                     unsupported.append({"job_id": jid, "shot_id": view.get("shot_id"),
                                         "reason": reason})
             elif engine == "tela":
-                if len(group) == 1:
-                    pick = ("single_pass" if cands["single_pass"]["available"] else
-                            "windowed_long_video" if cands["windowed_long_video"]["available"] else None)
-                    if pick:
-                        recommended, selection = pick, "recommended"
-                        basis = ("单镜头在单窗内，优先 single_pass" if pick == "single_pass"
-                                 else "单镜头超过单窗，用同一 Job 内 windowed_long_video")
+                if len(group) == 1 or pos == 0:
+                    avail = [n for n in ("single_pass", "windowed_long_video")
+                             if cands[n]["available"]]
+                    if len(avail) == 2:
+                        recommended, selection = None, "requires_choice"
+                        basis = ("single_pass 与 windowed_long_video 均可用；由导演结合表演、动作、"
+                                 "摄影、剪辑、音乐、声音、参考约束、提示词密度与实际资源选择，"
+                                 "Python 不按秒数代选")
+                    elif avail:
+                        recommended, selection = avail[0], "recommended"
+                        basis = ("唯一可用候选：" + avail[0])
                     else:
                         recommended, selection = None, "unsupported"
                         reason = (cands["single_pass"].get("reason") or
                                   cands["windowed_long_video"].get("reason") or "无可用 Tela 执行方式")
                         basis = "Tela 无可用执行候选：" + reason
-                        unsupported.append({"job_id": jid, "shot_id": view.get("shot_id"),
-                                            "reason": reason})
-                elif pos == 0:
-                    pick = ("single_pass" if cands["single_pass"]["available"] else
-                            "windowed_long_video" if cands["windowed_long_video"]["available"] else None)
-                    if pick:
-                        recommended, selection = pick, "recommended"
-                        basis = "同 Shot 链首 Job：" + ("单窗内用 single_pass" if pick == "single_pass"
-                                                     else "长链首 Job 用同 Job windowed")
-                    else:
-                        recommended, selection = None, "unsupported"
-                        reason = cands["single_pass"].get("reason") or "链首 Job 无可用方式"
-                        basis = reason
                         unsupported.append({"job_id": jid, "shot_id": view.get("shot_id"),
                                             "reason": reason})
                 else:

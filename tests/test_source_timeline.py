@@ -32,9 +32,7 @@ def _policy(**over):
 
 
 def _seg(sid, source, start, end, bridge="cut", continuation=None):
-    gs = {"mode": "ref2va", "motion_bridge": bridge,
-          "rationale": {"visual_problem": "p", "why_this_mode": "m",
-                        "why_keyframes": "k", "why_not_others": "n"}}
+    gs = {"mode": "ref2va", "motion_bridge": bridge}
     if bridge == "chain":
         gs["continuation"] = continuation if continuation is not None else {"mechanism": "tail_frame_chain"}
     return {
@@ -446,9 +444,6 @@ class SourceTimelineTests(unittest.TestCase):
         segs = [_seg("SEG01", "V01", 0, 9, "chain"), _seg("SEG02", "V01", 9, 20.167),
                 _seg("SEG03", "V02", 0, 5.083), _seg("SEG04", "V02", 5.083, 7.617),
                 _seg("SEG05", "V02", 7.617, 8.4)]
-        for seg in segs:
-            seg["generation_strategy"]["rationale"] = dict.fromkeys(
-                seg["generation_strategy"]["rationale"], "preserve the original motion across this cut")
         (self.root / st.TRANSFER_REL).write_text(json.dumps(self.transfer(segs)))
         design = ac.compile_target(self.root, "motion_transfer", prepare_only=True)
         self.assertEqual(design["status"], "COMPILED", design)

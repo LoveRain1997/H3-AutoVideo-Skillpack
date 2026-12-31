@@ -585,7 +585,6 @@ acquire = acquire_lease
 
 COMFYUI_BASE_ENV = "H3AV_COMFYUI_BASE"
 DEFAULT_COMFYUI_BASE = "http://127.0.0.1:8188"
-PREVIEW_BOARD_REL = "task/storyboard-preview.json"
 
 
 def comfyui_base():
@@ -609,42 +608,3 @@ def release_comfyui_idle(base=None):
             return "REQUESTED_CHECK_VRAM_BEFORE_VIDEO"
     except (OSError, ValueError) as exc:
         return f"NOT_CONFIRMED: {exc}"
-
-
-def release_approved_preview(root, base=None):
-    """Free the image worker for video only when its latest output is this project's approved preview.
-
-    Best-effort ownership: the worker's history exposes no project id, so the decision is
-    the intersection of the latest history file names with stills that the approved board
-    lists and that still exist under this project. History/queue checks and /free are
-    separate requests, so a concurrent submit can still slip in; the caller must confirm
-    free memory grew before assuming the memory came back.
-    """
-    from local_image import open_local
-    base = (base or comfyui_base()).rstrip("/")
-    root = Path(root).resolve()
-    try:
-        board = json.loads((root / PREVIEW_BOARD_REL).read_text(encoding="utf-8-sig"))
-        if not isinstance(board, dict) or (board.get("review") or {}).get("status") != "PASS":
-            return "SKIPPED_NO_APPROVAL"
-        board_dir = root / "previews/storyboard"
-        names = set()
-        for row in board.get("shots") or []:
-            if not isinstance(row, dict) or not row.get("image"):
-                continue
-            local = (root / row["image"]).resolve()
-            if local.is_relative_to(board_dir) and local.is_file():
-                names.add(local.name)
-        if not names:
-            return "SKIPPED_NO_APPROVAL"
-        with open_local(base + "/history?max_items=1", timeout=2) as response:
-            history = json.load(response)
-        if len(history) != 1:
-            return "SKIPPED_NO_HISTORY"
-        outputs = next(iter(history.values()))["outputs"]
-        files = {row["filename"] for output in outputs.values() for row in output.get("images", [])}
-        if not names.intersection(files):
-            return "SKIPPED_UNRELATED"
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        return "SKIPPED_UNAVAILABLE"
-    return release_comfyui_idle(base)

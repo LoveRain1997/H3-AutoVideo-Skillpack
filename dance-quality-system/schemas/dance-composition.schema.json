@@ -58,9 +58,6 @@
           "minLength": 1,
           "description": "舞种 / 风格，如「慢板古风」「宅舞」。只作描述，不触发任何全局密度配额。"
         },
-        "creative_contract": {
-          "$ref": "#/$defs/creative_contract"
-        },
         "scope": {
           "enum": [
             "full",
@@ -127,20 +124,6 @@
               ],
               "description": "unavailable = 无音频，禁止填写 BPM/拍格/歌词；unverified = 有音频但拍点未测准"
             },
-            "bpm_confidence": {
-              "oneOf": [
-                {
-                  "type": "number",
-                  "minimum": 0
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
             "first_downbeat_sec": {
               "oneOf": [
                 {
@@ -184,14 +167,10 @@
               "additionalProperties": false,
               "description": "可选：用户明确授权记录，仅为追溯保留。缺失不阻断任何创作选择。",
               "required": [
-                "granted",
                 "by",
                 "note"
               ],
               "properties": {
-                "granted": {
-                  "const": true
-                },
                 "by": {
                   "const": "user"
                 },
@@ -434,107 +413,6 @@
         }
       ]
     },
-    "creative_contract": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "song_reading",
-        "lyric_reading",
-        "camera_language",
-        "dance_language"
-      ],
-      "description": "项目级创作合同：记录导演对这首歌的读解，以及摄影语言和舞蹈语言。这里不写旋转次数、每 8 拍动作条数等全局配额。",
-      "properties": {
-        "song_reading": {
-          "type": "string",
-          "minLength": 1
-        },
-        "lyric_reading": {
-          "type": "string",
-          "minLength": 1
-        },
-        "energy_arc": {
-          "type": "array",
-          "description": "可选：如导演选择能量弧线则记录；纯舞、慢板、静止、回环、反高潮或恒定能量作品可省略或留空，不强制存在。",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "camera_language": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "label",
-            "grammar",
-            "rationale"
-          ],
-          "properties": {
-            "label": {
-              "type": "string",
-              "minLength": 1
-            },
-            "grammar": {
-              "type": "string",
-              "minLength": 1,
-              "description": "导演摄影语言；既有 locked / handheld / gimbal_follow / mixed 只是示例。"
-            },
-            "internal_staging": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "rationale": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        },
-        "dance_language": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "style_label",
-            "development_notes",
-            "rationale"
-          ],
-          "properties": {
-            "style_label": {
-              "type": "string",
-              "minLength": 1
-            },
-            "movement_sources": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "development_notes": {
-              "type": "string",
-              "minLength": 1,
-              "description": "动作如何发展，可写静止、停留、旋转的叙事作用；不写次数配额。"
-            },
-            "stillness_allowed": {
-              "type": "boolean"
-            },
-            "rotation_notes": {
-              "type": "string",
-              "description": "旋转的用途与位置说明；不写全片次数上限。"
-            },
-            "rationale": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        },
-        "evaluation_notes": {
-          "type": "string"
-        }
-      }
-    },
     "author": {
       "type": "object",
       "additionalProperties": false,
@@ -670,14 +548,14 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 600,
-          "description": "段时长。机器上限按引擎判定：ComfyUI 15 秒；Tela single_pass 27.125 秒（651 帧/24fps）；Tela windowed_long_video 单 Job 可任意长，当前策略上限 600 秒，且必须声明 render_strategy。"
+          "description": "段时长。机器上限按引擎判定：ComfyUI 15 秒；Tela 普通短片段 ≤124 帧才 single_pass，超过即统一用 windowed_long_video 连续窗口生成（当前策略上限 600 秒），跨 Job 用 Extend；禁止单窗长视频。"
         },
         "render_strategy": {
           "enum": [
             "single_pass",
             "windowed_long_video"
           ],
-          "description": "该段的生成策略。缺省 single_pass。Tela 上超过 27.125 秒必须写 windowed_long_video；ComfyUI 不支持 windowed_long_video。"
+          "description": "该段的生成策略。Tela 只有普通短片段（≤124 帧）缺省 single_pass；超过即必须写 windowed_long_video 连续窗口生成；ComfyUI 不支持 windowed_long_video。"
         },
         "entry": {
           "enum": [
@@ -841,11 +719,6 @@
           "type": "number",
           "minimum": 0
         },
-        "max_gap_beats": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "历史兼容字段，仅记录导演曾声明的节奏偏好，不参与质量门禁。"
-        },
         "events": {
           "type": "array",
           "items": {
@@ -870,17 +743,9 @@
         "used": {
           "type": "boolean"
         },
-        "picture_slot": {
-          "type": "integer",
-          "minimum": 1
-        },
         "risk": {
           "type": "string",
           "description": "可选导演判断。"
-        },
-        "entry_motion": {
-          "type": "string",
-          "description": "可选入场表演描述，可包含静止、蓄力、动作或其他设计。"
         },
         "first_move_at_s": {
           "type": "number",
@@ -924,29 +789,6 @@
           "type": "string",
           "minLength": 1,
           "description": "这个动作怎样发生：发力、路径、峰值、惯性、回收、服装物理。自由文本，按动作需要写，不按字段数量扩写。"
-        },
-        "level_description": {
-          "type": "string",
-          "description": "可选：重心、胯高、膝角、支撑与地面的相对关系。自由描述，不做分类码，不参与任何统计。"
-        },
-        "physical_contacts": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "可选：只在动作确实涉及地面接触、承重、落地、起身、碰撞时填写。",
-          "properties": {
-            "ground_contacts": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "weight_support": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
         },
         "range": {
           "$ref": "#/$defs/span"
@@ -1007,29 +849,9 @@
           "additionalProperties": false,
           "description": "可选元数据，仅供检索与人工阅读。不参与任何质量统计、告警或评分。",
           "properties": {
-            "move_types": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": {
-                "type": "string"
-              },
-              "description": "可选。自由书写动作类型；不设枚举、不设数量、不参与评分。"
-            },
-            "body_parts": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": {
-                "type": "string"
-              },
-              "description": "可选。自由书写参与的身体部位；不设枚举、不参与评分。"
-            },
             "level": {
               "type": "string",
               "description": "可选。身体相对地面的位置（自由描述）。这是描述，不是分类码，已由 level_description 取代。"
-            },
-            "dynamics": {
-              "type": "string",
-              "description": "可选。真实动力描述（速度、加速度、制动），自由文本。"
             }
           }
         },
@@ -1113,16 +935,6 @@
           "pattern": "^M[0-9]{2,}$",
           "description": "可选追溯：如果这条动作是有意回到早先某个动作，指向它的编号。重复本身不需要声明即可使用；没有次数上限，也不要求变化维度或理由。"
         },
-        "variation": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "可选追溯：相对被指向动作变化了什么（tempo/direction/spatial_path/amplitude/dramatic_function 等，自由书写）。"
-        },
-        "reprise_reason": {
-          "type": "string",
-          "minLength": 1,
-          "description": "可选追溯：为什么回到这个动作。"
-        },
         "rotation": {
           "type": "object",
           "additionalProperties": false,
@@ -1143,13 +955,6 @@
             },
             "axis": {
               "type": "string"
-            },
-            "risk_level": {
-              "enum": [
-                "low",
-                "medium",
-                "high"
-              ]
             }
           }
         }
@@ -1179,8 +984,7 @@
               "description": "出态；与相邻动作或静止状态语义承接，允许同义表达。"
             },
             "in_id": {
-              "type": "string",
-              "description": "结构化状态编号：相邻动作引用同一 id 即视为同一姿态。"
+              "type": "string"
             },
             "out_id": {
               "type": "string"
@@ -1246,11 +1050,6 @@
           "type": "string",
           "minLength": 1,
           "description": "可选导演描述，已有分类只作参考。"
-        },
-        "post_render_check": {
-          "type": "string",
-          "minLength": 1,
-          "description": "可选成片核对重点。"
         },
         "fallback": {
           "type": "string",

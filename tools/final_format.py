@@ -28,7 +28,6 @@ import engine_limits  # noqa: E402
 import dance_jobs  # noqa: E402
 from h3_rules.prompt_contract import parse_prompt, positive_picture_refs  # noqa: E402
 from h3_rules import drama, syntax  # noqa: E402
-from h3_rules import anchor  # noqa: E402
 
 REQUIRED_RE2VA = ["subject_definitions", "summary", "retention_analysis",
                   "detailed_description", "overall_soundscape", "non_diegetic_music"]
@@ -107,8 +106,11 @@ def plan_checks(plan: dict, r: R, *, engine: str | None = None) -> None:
                if isinstance(d, (int, float)) and not isinstance(d, bool)]
     limits = engine_limits.limits_for(engine)
     bad = []
+    # The director plan is constrained only by the engine/project outer limit.
+    # Ordinary single-window policy (e.g. 124 frames) is chosen later by the
+    # production compiler and must not reject a director's shot duration here.
     for jid, d, strat in numeric:
-        if d < 4 or d > limits.limit_for(strat):
+        if d < 4 or d > limits.max_segment_seconds:
             bad.append(f"{jid}:{d} ({limits.engine}/{strat or 'single_pass'})")
     if bad:
         r.fail("job-duration",
@@ -117,12 +119,10 @@ def plan_checks(plan: dict, r: R, *, engine: str | None = None) -> None:
         r.ok("job-duration",
              f"{len(numeric)} job(s) inside {limits.engine} limits")
 
-    window_bad, handoff_bad, ref_bad, sound_bad = [], [], [], []
+    window_bad, ref_bad, sound_bad = [], [], []
     v2 = str(plan.get("schema_version") or "").endswith("/v2")
     for sc in plan.get("scenes", []):
         prev_end = None
-        prev_job = None
-        prev_audio_out = None
         shots = {sh.get("shot_id") for sh in sc.get("shots", [])}
         for j in sc.get("jobs", []):
             jid, dur, rng = j.get("job_id"), j.get("duration_seconds"), j.get("scene_time_range")
@@ -138,13 +138,6 @@ def plan_checks(plan: dict, r: R, *, engine: str | None = None) -> None:
             for sid in refs:
                 if shots and sid not in shots:
                     ref_bad.append(f"{jid}: unknown shot {sid}")
-            audio_out = (j.get("handoff_out") or {}).get("audio")
-            if prev_job is not None and isinstance(prev_audio_out, dict) and prev_audio_out:
-                audio_in = (j.get("handoff_in") or {}).get("audio")
-                if audio_in != prev_audio_out:
-                    handoff_bad.append(f"{prev_job}->{jid}: audio handoff differs")
-            prev_audio_out = audio_out
-            prev_job = jid
         st = sc.get("scene_timeline") or {}
         for track in ("sound_events",):
             for ev in st.get(track, []) or []:
@@ -162,10 +155,6 @@ def plan_checks(plan: dict, r: R, *, engine: str | None = None) -> None:
         r.note("shot-refs", "; ".join(ref_bad[:4]), "N_SHOT_REF")
     else:
         r.ok("shot-refs", "every Job names real shots")
-    if handoff_bad:
-        r.note("audio-handoff", "; ".join(handoff_bad[:4]), "N_AUDIO_HANDOFF")
-    else:
-        r.ok("audio-handoff", "picture continuity is not mistaken for sound continuity")
     if sound_bad:
         r.note("sound-events", "; ".join(sound_bad[:4]), "N_SOUND_EVENT_CONTRACT")
     else:
@@ -178,15 +167,6 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         plan_doc = json.loads(plan.read_text(encoding="utf-8"))
         jobs = [j for sc in plan_doc.get("scenes", []) for j in sc.get("jobs", [])]
         plan_checks(plan_doc, r, engine=engine_limits.infer_engine(root))
-        anchor_jobs = [j for j in jobs if isinstance(j.get("handoff_in"), dict)
-                       and isinstance(j.get("handoff_out"), dict)]
-        if anchor_jobs:
-            anchor_issues = anchor.check_chain(anchor_jobs)
-            if anchor_issues:
-                r.fail("anchor-chain", "; ".join(i["message"] for i in anchor_issues[:4]),
-                       "E_ANCHOR_CHAIN")
-            else:
-                r.ok("anchor-chain", "handoff anchors are non-empty and chained")
     prompts, files, pat = collect_prompts(root, prompts)
     board = dance_jobs.read_storyboard(root) if plan_doc is None else None
     explicit = dance_jobs.has_explicit_jobs(board)

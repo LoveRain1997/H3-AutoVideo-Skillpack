@@ -22,13 +22,31 @@
         "mitigation"
       ],
       "properties": {
-        "transfer_motion": {"type": "boolean"},
-        "transfer_camera": {"type": "boolean"},
-        "transfer_identity": {"type": "boolean"},
-        "transfer_outfit": {"type": "boolean"},
-        "transfer_background": {"type": "boolean"},
-        "transfer_lighting": {"type": "boolean"},
-        "background_risk": {"enum": ["low", "medium", "high"]},
+        "transfer_motion": {
+          "type": "boolean"
+        },
+        "transfer_camera": {
+          "type": "boolean"
+        },
+        "transfer_identity": {
+          "type": "boolean"
+        },
+        "transfer_outfit": {
+          "type": "boolean"
+        },
+        "transfer_background": {
+          "type": "boolean"
+        },
+        "transfer_lighting": {
+          "type": "boolean"
+        },
+        "background_risk": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
         "mitigation": {
           "enum": [
             "direct_guide",
@@ -39,7 +57,9 @@
             "per_shot_regeneration"
           ]
         },
-        "mitigation_note": {"type": "string"},
+        "mitigation_note": {
+          "type": "string"
+        },
         "mitigation_asset_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
@@ -125,29 +145,18 @@
         "null"
       ]
     },
-    "audio_ref": {
-      "type": [
-        "object",
-        "null"
-      ]
-    },
     "subjects": {
       "type": "array",
       "description": "多人图1锚定：每个 Subject 独立身份；初始位置只是定位，编号即身份不可变",
       "items": {
         "type": "object",
         "required": [
-          "id",
-          "initial_position"
+          "id"
         ],
         "properties": {
           "id": {
             "type": "string",
             "description": "如 <Subject 1>"
-          },
-          "initial_position": {
-            "type": "string",
-            "description": "图1中的初始空间定位，如 左/右/中间/前景"
           },
           "name": {
             "type": "string",
@@ -160,12 +169,6 @@
               "face": {
                 "type": "string",
                 "description": "仅作人工核对/设定板生图参考，不得写入 H3 视频提示词作为脸部描写；视频提示词只引用 the face shown in <Picture N>"
-              },
-              "hair": {
-                "type": "string"
-              },
-              "outfit": {
-                "type": "string"
               },
               "body": {
                 "type": "string"
@@ -180,26 +183,11 @@
             "type": "string",
             "enum": [
               "user_confirmed",
-              "initial_position",
               "user_supplied_reference"
             ],
             "description": "用户确认、初始位置或用户提供的参考。提供参考不代表已确认角色身份。"
           }
         }
-      }
-    },
-    "spatial_relations": {
-      "type": "array",
-      "description": "人物之间的原始构图约束：前后/距离/遮挡/接触/朝向/视线",
-      "items": {
-        "type": "string"
-      }
-    },
-    "picture_subject_map": {
-      "type": "object",
-      "description": "显式 Picture → Subject 映射，防止多张人物参考图串位；如 {\"<Picture 2>\": \"<Subject 1>\"}",
-      "additionalProperties": {
-        "type": "string"
       }
     },
     "assets": {
@@ -223,14 +211,34 @@
             "description": "H3 标签：<Picture N>/<Video N>/<Audio N>/<Subject N>"
           },
           "role": {
-            "enum": ["identity_costume", "world_master", "environment", "pose_structure", "camera_composition", "style", "prop", "opening_hero_keyframe", "action_storyboard"],
+            "enum": [
+              "identity_costume",
+              "world_master",
+              "environment",
+              "pose_structure",
+              "camera_composition",
+              "style",
+              "prop",
+              "opening_hero_keyframe",
+              "action_storyboard"
+            ],
             "description": "资产职责枚举，与 references[].role 同一集合；不自行创造枚举值。身份/服装图必须写 identity_costume——构建期的画内可见性过滤（allowed）只认此职责族，写成其它拼写会让场外角色图绕过过滤进入每个 Job。"
           },
           "roles": {
             "type": "array",
             "minItems": 1,
             "items": {
-              "enum": ["identity_costume", "world_master", "environment", "pose_structure", "camera_composition", "style", "prop", "opening_hero_keyframe", "action_storyboard"]
+              "enum": [
+                "identity_costume",
+                "world_master",
+                "environment",
+                "pose_structure",
+                "camera_composition",
+                "style",
+                "prop",
+                "opening_hero_keyframe",
+                "action_storyboard"
+              ]
             },
             "description": "Multiple roles on one asset; role remains for legacy single-role maps. Same enum as role."
           },
@@ -256,44 +264,6 @@
               "type": "string"
             },
             "description": "Optional explicit dimension list; must stay consistent with controls/preserve/forbid."
-          },
-          "appearance_coverage": {
-            "type": "object",
-            "description": "服装外观可见事实（领口/廓形/袖型/开衩/透明度/紧身度/下摆/鞋履/露肤）。定义覆盖度权威，不用“广袖长裙”这类类型词替代实际画面。",
-            "additionalProperties": false,
-            "properties": {
-              "neckline": {
-                "type": "string"
-              },
-              "silhouette": {
-                "type": "string"
-              },
-              "sleeves": {
-                "type": "string"
-              },
-              "slit": {
-                "type": "string"
-              },
-              "sheerness": {
-                "type": "string"
-              },
-              "tightness": {
-                "type": "string"
-              },
-              "hem": {
-                "type": "string"
-              },
-              "footwear": {
-                "type": "string"
-              },
-              "skin_exposure": {
-                "type": "string"
-              }
-            }
-          },
-          "appearance_note": {
-            "type": "string",
-            "description": "该图实际覆盖度与 art-direction 的关系；若要求更端庄/更保守，必须换图或声明 APPEARANCE CHANGE。"
           },
           "effective_scope": {
             "type": "array",
@@ -415,7 +385,11 @@
             }
           },
           "view_role": {
-            "enum": ["master", "reverse", "supplement"],
+            "enum": [
+              "master",
+              "reverse",
+              "supplement"
+            ],
             "description": "场景资产视角职责：master 主视角权威，reverse 同一场景的反打/对向空间权威，supplement 按需补充视角（配 view_id）。两张视角图属于同一场景身份，同一世界位置、材质与光源世界位置，只有摄影机位置与屏幕投影不同。"
           },
           "view_id": {
@@ -428,19 +402,33 @@
             "description": "这张已生成图的观察事实：摄影机位置、观察方向与覆盖范围。只登记在资产侧，计划机位仍由 Shot 设计表达。",
             "additionalProperties": false,
             "properties": {
-              "camera_position": {"type": "string"},
-              "look_direction": {"type": "string"},
-              "coverage": {"type": "array", "items": {"type": "string"}}
+              "camera_position": {
+                "type": "string"
+              },
+              "coverage": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           },
           "derived_from": {
             "type": "object",
             "description": "派生来源记录（仅依赖追踪，不是审核或失效门禁）：由哪张资产图派生、派生时的来源内容哈希。",
             "additionalProperties": false,
-            "required": ["asset_id", "sha256"],
+            "required": [
+              "asset_id",
+              "sha256"
+            ],
             "properties": {
-              "asset_id": {"type": "string"},
-              "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+              "asset_id": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
             }
           },
           "scope": {

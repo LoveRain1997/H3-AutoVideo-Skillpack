@@ -37,9 +37,7 @@ _ENGINE_CAPABILITY_REQUIREMENTS = {
     "video.condition.timed_keyframe": ("timed_keyframe_binding",),
     "video.condition.audio_reference": ("audio_reference_binding",),
     "video.condition.runtime_ref": ("frame_reference_chain",),
-    "video.continuity.addguide_chain": ("addguide_job_binding",),
-    "video.continuity.tela_extend": ("extend_job_binding",),
-    "video.continuity.windowed_long_video": ("windowed_job_binding",),
+    "video.continuity.long_shot": (),
     "video.h3.i2va": ("first_frame_binding",),
     "video.h3.l2va": ("last_frame_binding",),
     "video.h3.fl2va": ("first_frame_binding", "last_frame_binding"),
@@ -74,8 +72,8 @@ DOMAIN_NAVIGATION = (
       "creative.video_reverse", "creative.story_development", "video.condition.motion_reference_mitigation"]),
     ("剪辑、节奏与连续生成",
      ["独立短镜头还是一镜到底", "单镜头跨窗口或跨段如何承接", "快慢切与音乐重音如何配合"],
-     ["creative.segment_planning", "video.continuity.windowed_long_video", "video.continuity.tela_extend",
-      "video.continuity.addguide_chain", "post.merge", "post.subtitle", "post.upscale"]),
+     ["creative.segment_planning", "video.continuity.long_shot",
+      "post.merge", "post.subtitle", "post.upscale"]),
 )
 # Stage applicability for domain navigation (never filtered by user keywords). Keyframe/lineart
 # preproduction is decided in design and executed via capability mapping, not newly spawned at prompts.
@@ -497,7 +495,12 @@ def creative_call(route, request, selected, *, delivery=None, music_source=None,
            "planned_note": "按所选入口列出，不是强制排程；阅读与执行顺序由 AI 按作品目标决定。",
            "capability_navigation": slim_nav,
            "problem_index": {"path": "references/KNOWLEDGE_INDEX.md", "section": "## 0. 分析问题入口（先问问题，再读原文）",
-                             "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"}}
+                             "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"},
+           "discovery": {
+               "basis": "catalog_only_not_semantic_retrieval",
+               "note": "同一目录对所有 brief 相同；本命令不做关键词召回。AI 先用自己的话拆出 1-3 个创作问题或机会，"
+                       "再从 problem_index 或 capability_navigation.domains[].problems 选入口读原文，"
+                       "把结论写进母稿与原生提示词；不要因为目录列出就全部加载。"}}
     if proposal_only:
         out["proposal_only"] = True
         out["status"] = "PROPOSAL_ONLY" if out["status"] == "DESIGN_ONLY" else out["status"]
@@ -565,7 +568,8 @@ def compact_navigation(opportunities):
     ]
     return {
         "status": "NAVIGATION_ONLY",
-        "note": "候选导航，不是需求清单；按文案、素材与作品目标只选实际需要的能力，"
+        "note": "这是当前路线的通用能力目录，不随具体 brief 变化，不是需求清单，也不是对本次需求的召回结论；"
+                "先由 AI 把作品目标拆成创作问题，再按文案、素材与作品目标只选实际需要的能力，"
                 "不需要就不加载，简单作品可零跨领域调度；不授予生成或执行权限。"
                 "展开具体使用说明：owner_skills 非空时读其 SKILL.md，或统一运行 h3av capability list --id <ID> 查实现与详情。",
         "candidates": candidates,

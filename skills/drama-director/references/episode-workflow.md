@@ -1,13 +1,13 @@
 # 短剧导演 — episode-workflow
 
-> 原章节号保留，跨章节查 [核心入口](../SKILL.md)。原文内未加链接的相对路径按原 SKILL.md 所在目录或仓库根解释。短剧真实分镜预演按 `IMAGE_GEN.md` 与 `AGENT_ROUTE_GUIDE.md` 的 scope 边界执行，不替代计划或批准，也不自动升格为视频输入；创作确认与生成授权分开。
+> 原章节号保留，跨章节查 [核心入口](../SKILL.md)。原文内未加链接的相对路径按原 SKILL.md 所在目录或仓库根解释。短剧正式视觉资产按 `IMAGE_GEN.md` 与 `AGENT_ROUTE_GUIDE.md` 的 scope 边界执行，不替代计划或批准，也不自动升格为视频输入；创作确认与生成授权分开。
 
 
 # drama-director —— AI 原生短剧导演（AI-Native Drama Director）
 
 ## 分集交付
 
-建项传 `--episodes N` 自动写入 project.manifest.json 的 series.episode_count，可用 episode_range 指定全剧内的连续范围。task/common/series-bible.json 统一人物关系、服装版本、场景布局与道具来源。全剧共享一个 task/drama/drama-plan.json，各 Scene 写 episode_id（EP01、EP02…），Scene 和 Job 编号全剧唯一。相邻集用上集末场 ending_state.continuity 与下集首场 starting_state.continuity 对账，只记录人物知情、承诺等未在世界状态中结构化的剧情事实。确有跳时或状态变化，在后者所属 starting_state 写 discontinuity_reason。镜内动态沿用 blocking.state_timeline。
+建项传 `--episodes N` 自动写入 project.manifest.json 的 series.episode_count，可用 episode_range 指定全剧内的连续范围。task/common/series-bible.json 统一人物关系、服装版本、场景布局与道具来源。全剧共享一个 task/drama/drama-plan.json，各 Scene 写 episode_id（EP01、EP02…），Scene 和 Job 编号全剧唯一。相邻集的知情、承诺等剧情事实连续写进自然语言导演母稿和提示词；不再用 `ending_state.continuity` / `starting_state.continuity` 等 JSON 字段对账，也不写 `discontinuity_reason` 艺术理由字段。跨集与跨场的剧情、伤势、服装、道具归属和知情状态连续写进自然语言导演母稿与 H3 原生提示词；只有需要真实视觉状态参考图时，才在最小 `blocking.state_timeline` 快照里登记稳定状态资产 id。跳时/换景由 Job 的 `continuity_mode` 表达真实执行边界。
 
 ### 跨场状态
 
@@ -15,19 +15,14 @@
 
 例如甲左臂被划伤、右手握断剑。先决定伤口在哪、能否抬臂、剑何时断、碎片落在哪。雨夜换衣只改变服装，下一场包扎时让甲避开左臂受力，乙从甲右手接过断剑。若交接关系是线索，切点让观众看清谁松手、谁接住；若刻意隐瞒，下一次揭示时仍由乙拿着断剑。提前准备破袖、换装后露出的绷带、断剑版本，决定各在哪一镜首次可见。伤势影响表演，即使这镜没拍到伤口也延续。无需为每项变化加特写。
 
-**草稿只写初态和变化。** 用现有 `task advance P --file -` 一次提交，在 `artifacts.drama_plan` 内写 `"inherit_persistent_state": true`。按播出顺序写 `blocking.state_timeline`，多场每场从 0 秒开始。以下规则只用于这种草稿，提交时展开成完整快照并移除开关。直接写正式 JSON 仍用完整快照。
+**自然语言承载剧情与表演状态，JSON 只承载视觉资产绑定。** 角色伤势、服装、道具归属、信息差和情绪残留由导演写在母稿与对应原生提示词中，每镜开场与动作链自己写清，不把位置/姿态/朝向/支撑/眼神/表情/持有关系改写成 `blocking.state_timeline` 文字快照，也没有 `inherit_persistent_state` 自动展开。
 
-- 每个出场角色给出本镜调度。位置、朝向、支撑、视线、姿势由导演安排。服装伤势等持续事实在设计层按角色 ID 自动延续，`appearance_details` 只写变化的键，明确解除用 `null`；这只是状态账本继承，不等于模型已收到图片。版本初次写数组，后续可写 `"appearance_state_asset_ids":{"remove":["AST-BLACK"],"add":["AST-WHITE"]}`，不会一起抹掉伤势版本。数组表示完整替换。
-- 道具同场自动延续，跨场自动带入本场人物持有的物件。桌上或遗落的物件再次入场只需列原 `asset_id`。交接写新持有者和新手位，原手位和接触位置不会转给新主人。放下写 `{"asset_id":"AST-SWORD","holder":null,"location":"窗台"}`，原有的损坏和所有权延续。
-- 闪回在 Scene 用稳定的 `continuity_track`（如 `past_2019`），该线首场明确当时状态，回主线省略此字段。普通切镜、换地点、过夜仍在同一条线上。上游变化时重新提交含新变化的稀疏草稿，已展开的正式快照保留明确值。
+- 只有某个稳定视觉版本（伤妆、换装、断剑等）必须作为真实参考图进入模型时，才在资产库登记稳定状态资产，并在生效的 `blocking.state_timeline` 快照里写 `state_id`、`at`、角色 `appearance_state_asset_ids` 与道具 `visual_state_asset_id`。快照只定义资产生效时间窗，不读位置/姿态/事件理由。
+- 需要模型看到的正式版本，按生效区间限定 reference-map 作用域，直接绑定版本图，或在真实关键帧的 `state_asset_ids` 中列出它确实呈现的版本。编译后看 Job 上下文 `appearance_state_bindings`，`unbound_asset_ids` 非空表示模型实际收不到该状态，必须补真实绑定或关键帧状态资产，不能用提示词或旧图代替。
+- 动作宫格和上一镜截图不能替代正式状态版本；槽位不足时用真实合成关键帧或分开生成。独立 Job 没有真实续接机制时，由导演设计标准影视转场，下一段自足建立第一帧。
+- 变更上游后沿同一实体复核到下一次明确变化，重做受影响的正式视觉资产和片段。看片对照变化前、变化瞬间、再出场首帧与动作完成帧，检查左右手、伤侧、血迹、破损、持有者及是否生成第二件道具。版本和槽位正确只证明输入，实际画面以回放为准。
 
-- 人物始终沿用 `character_id`。在人物快照的 `appearance_details` 用稳定键记录会延续的事实，如 `{"costume":"黑衣破袖","left_arm":"前臂外侧割伤","blood":"袖口半干","bandage":"未包扎"}`。伤侧按人物自身左右。包扎改变外观，不能默认伤口已愈。发饰、妆发、年龄、污渍等按剧情加键。场内位置、姿势和目光仍用原字段。
-- 道具沿用同一个 `asset_id`。分开写 `owner`（所有者）、`holder`（当前持有者 ID）、`hand`（left/right/both）、`location`、`state`。放下时去掉持有者和手，写清落点。交给别人不等于转让所有权，碎裂、消耗、遗失、修复均保留结果。
-- 场内变化关联真实 `event_refs` 和动作的 `state_after`。跨场、跳时或离场后改变时，在生效快照的 `change_reasons` 逐项写原因，如 `{"CHAR-A.bandage":"医馆包扎","AST-SWORD.holder":"交给乙","AST-SWORD.hand":"乙右手接剑"}`。版本增删也逐项说明，如 `"CHAR-A.AST-BLACK":"脱下破衣"`。整场跳时说明不覆盖这些差异。
-- 需要模型看到的正式版本用人物 `appearance_state_asset_ids`、道具 `visual_state_asset_id`，身份图与受伤版、完好与断裂版分开登记。按生效区间限定 reference-map 的作用域，直接绑定版本图，或在实际关键帧的 `state_asset_ids` 列出它确实呈现的版本。`drama_binding` 能从导演计划派生参考条目，但前提是资产已在 manifest 与 reference-map 中登记；编译后看 Job 上下文 `appearance_state_bindings`，`unbound_asset_ids` 非空表示模型实际收不到该状态，不是已完成绑定。按 Job 上下文 `world_state_intervals` 与实际 Picture 编号写动作和变化时刻，遮挡期间不要把隐藏物体写成可见。槽位不足时用真实合成关键帧或分开生成。动作宫格和上一镜截图不能替代正式版本。
-- 变更上游后沿同一实体复核到下一次明确变化，重做受影响的预演和片段。看片对照变化前、变化瞬间、再出场首帧与动作完成帧，检查左右手、伤侧、血迹、破损、持有者及是否生成第二件道具。版本和槽位正确只证明输入，实际画面以回放为准。
-
-分镜预演对照首、中、尾的站位、手部、视线与道具，缺关键瞬间时补预演。调整母稿后重新执行 task advance，核对变化的能力决策并重新提交，禁止手改摘要、派生配置或关闭尾音保护。全量生成按保留帧边界导出 output/EP01.mp4 等分集，局部运行只出预览。
+正式分镜/关键帧对照首、中、尾的站位、手部、视线与道具，缺关键瞬间时补充正式关键帧或动作分解宫格；改完母稿后重新执行 task advance，核对变化的能力决策并重新提交，禁止手改摘要、派生配置或关闭尾音保护。全量生成按保留帧边界导出 output/EP01.mp4 等分集，局部运行只出预览。
 
 在工程根执行 h3av film-review output/merged.mp4 --project . --route drama --export-visual-evidence，使用实际交付文件名。独立评审逐镜查看 1fps 联系表，回放切点、台词尾音和跨集开场，对照设计检查身份、轴线和动作。受影响的 Job 修正后重新合成。确认总片和每集均通过才用 review write 逐项传 --artifact，登记真实验收结论。最后执行 task advance，只有最终检查通过才交付。
 
@@ -74,17 +69,17 @@ python scripts/h3av.py task advance . --json
 
 - **失败处理**：报告里有格式错误，按文件与字段位置修改；没有创作问题就不必改。不要为了让脚本变绿去改创作判断。
 - **脚本不替你把关计划内容，也不签发批准。** JSON 写错会在编译 Job 上下文时报错；字段缺失、交接是否成立，按 schema 写全并由评审核对。
-- 编译 Job 上下文由 `task advance` 自动派生到 `task/generation/contexts/<JOB>.json`；需要单独重生成时再用 `python tools/build_drama_job_context.py task/drama/drama-plan.json --all-jobs`。它把能力状态如实写进上下文，不拦截。
+- 编译 Job 上下文由 `task advance` 自动派生到 `task/generation/contexts/<JOB>.json`；需要单独重生成时再用 `python tools/build_drama_job_context.py task/drama/drama-plan.json --all-jobs`。它把能力状态如实写进上下文，不拦截。写词前按上下文顶层的 `context_refs` 读取连续前后段完整原文与缺失后段的 `design_refs`；需要更大连续范围时用 `knowledge context --project P --job <JOB> --before N --after N` 或从 `ordered_jobs` 定位非连续关联段。
 - 艺术自检材料用 `python -I -X utf8 -B dance-quality-system/build_review_request.py --route drama --project <项目目录> --write` 生成一次（§11）。
 - 报告代码速查：`E_DELIVERY_MISSING` → 计划已有、`prompts/jobNN.md` 未写；`E_NAME_SEQUENCE / E_COUNT_MISMATCH / E_VERSION_MIXED` → 修编号与版本，`N_DURATION_MISMATCH` 提醒核对实际时长；`E_FIELD_CONTRACT / E_TIMECODE / E_LABEL_ROLE` → 修格式；`N_*` 与 `NOTE` 是建议，不是失败。
-- **构建后与视频生成前的按需视觉预演（按 scope）**：图片默认关闭。普通镜头、连续表演、普通走位与纯文字可表达的镜头直接使用导演文字设计与 H3 提示词，不生成分镜或静帧；先分清机制：普通表演直接写提示词；真实特殊开场画面优先复用已有参考，确需设计真实画面才走 Opening Hero/真实关键帧，不自动触发线稿；复杂动作过程/接触状态用 `action_previsualization`；只有确属文字与已有参考难以表达的复杂镜头调度（复杂多人站位/遮挡、多人舞/群体调度、复杂打斗/追逐、长镜头运镜、复杂人物-场景交互等），且生成能明显改善 H3 遵循度时，才由导演在 `task/drama/drama-plan.json` 根级 `lineart_keyframes` 显式选多格 **Cinematic Storyboard** 序列（`id`/锚点 `shot_id`/`purpose`/`why_text_insufficient`/`subject`/`scene`/同一 Job 至少 2 个有序 `panels[]`，每格 `shot_id`/`time_start`/`time_end`/`shot_size`/`camera_position`/`camera_movement`/`characters`/`blocking`/`action`/`continuity`；缺必要性理由、单格或 Panel 时间越界/重叠、跨 Job 拒绝计划）并用已授权本地引擎生成中性人体代理的多格专业导演分镜（红色实线/箭头摄影机路径方向、蓝色箭头人物路径、绿色目标站位、虚线遮挡/视线），默认 960×540，不画服装/发型/鞋履/时装稿或单张姿势图；普通对白、普通表演/表情特写、常规走位/正反打、普通推拉摇移/跟拍和普通场景背景不声明线稿，不设每镜/每段/整片数量或覆盖率，已有参考足够时不重复生成，同一问题不同时生成真实开场图和白盒分镜；资产按 `LINEART-<keyframe_id>` 登记，`preview --source lineart --execute` 只校验/拼版选中条目。真实画面锚点（原始抽帧、身份/场景参考、显式首尾帧、动作时刻）仅在显式声明时走 `preview --source still --execute`，不自动调用云端。只有显式写入 `reference-map.json` 的分镜才进入 H3（不是首帧），提示词按 `cinematic multi-panel storyboard and camera-blocking reference only` 固定声明读取跨格人物空间关系、镜头顺序与构图变化、摄影机运动方向/意图、人物调度与跨格承接，不继承线稿画风、分格、编号、箭头与标注色，不宣称按宫格精确切镜或按时间码执行；实际镜头顺序、时间、运镜与动作复用导演 `panels[]` 与 Shot 时间轴编译，不另写冲突设计；普通镜头不预留 Picture 槽。没有任何显式关键帧时不生成图片、不要求 `task/storyboard-preview.json`；`delivery_scope=generate` 仅在声明显式需求时按合同检查回执与绑定。禁止云端生图/远程 API/子代理绕过/本地不可用自动回退；`design_only`/`prompts` 不强制预演、不启动引擎，预演图不替代正式参考或视频输入。
+- **构建后与视频生成前的按需正式视觉资产（按 scope）**：普通镜头、连续表演、普通走位与纯文字可表达的镜头直接使用导演文字设计与 H3 提示词，不生成分镜或静帧；先分清机制：普通表演直接写提示词；真实特殊开场画面优先复用已有参考，确需设计真实画面才走 Opening Hero/真实关键帧；复杂动作过程/接触状态用 `action_previsualization`；只有确属文字与已有参考难以表达的复杂镜头调度（复杂多人站位/遮挡、多人舞/群体调度、复杂打斗/追逐、长镜头运镜、复杂人物-场景交互等），且生成能明显改善 H3 遵循度时，才由导演在 `task/drama/drama-plan.json` 根级 `lineart_keyframes` 显式选多格 **Cinematic Storyboard** 序列（`id`/锚点 `shot_id`/`purpose`/`why_text_insufficient`/`subject`/`scene`/同一 Job 至少 2 个有序 `panels[]`，每格 `shot_id`/`time_start`/`time_end`/`shot_size`/`camera_position`/`camera_movement`/`characters`/`blocking`/`action`/`continuity`；缺必要性理由、单格或 Panel 时间越界/重叠、跨 Job 直接视为设计错误）。所有正式资产统一经 `h3av assets needs → assets produce → assets fulfill` 生产和登记：多格分镜按 `storyboard_lineart:<keyframe_id>` / 资产 `LINEART-<keyframe_id>`、动作分解宫格按 `action_storyboard:<job_id>` / 资产 `ACTION-<job_id>`；首尾帧、中间关键帧、Opening Hero 与真实动作时刻图写在 `task/common/asset-registry.json` 的 `requests[]`（`kind=keyframe`，带 `shot_id`/`keyframe_order`/`temporal_role`/`keyframe_control`，可选 `time_position`）。导演/IMAGE_GEN 按 [IMAGE_GEN](../../../IMAGE_GEN.md) 写提示词，通用图片能力在本机已授权引擎生成本地候选，AI 看真实候选图做艺术判断后 `fulfill --approve` 登记并绑定；多格专业分镜为中性人体代理（红色实线/箭头摄影机路径方向、蓝色箭头人物路径、绿色目标站位、虚线遮挡/视线），默认 960×540，不画服装/发型/鞋履/时装稿或单张姿势图。多格分镜与动作分解宫格生成为正式资产后直接绑定，不二次拼版、不生成展示板、不写预览回执；普通对白、普通表演/表情特写、常规走位/正反打、普通推拉摇移/跟拍和普通场景背景不声明图片需求，不设每镜/每段/整片数量或覆盖率，已有参考足够时不重复生成，同一问题不同时生成真实开场图和白盒分镜。只有显式写入 `reference-map.json` 的分镜才进入 H3（不是首帧），提示词按 `cinematic multi-panel storyboard and camera-blocking reference only` 固定声明读取跨格人物空间关系、镜头顺序与构图变化、摄影机运动方向/意图、人物调度与跨格承接，不继承线稿画风、分格、编号、箭头与标注色，不宣称按宫格精确切镜或按时间码执行；实际镜头顺序、时间、运镜与动作复用导演 `panels[]` 与 Shot 时间轴编译，不另写冲突设计；普通镜头不预留 Picture 槽。首尾帧/中间关键帧/Opening Hero 登记后由构建器直接绑定 `first_frame`/`last_frame`/timed pins；动作参考由 `drama_binding.action_binding_errors` 核对真实文件哈希与编译输入槽。禁止云端生图/远程 API/子代理绕过/本地不可用自动回退；`design_only`/`prompts` 不强制生图、不启动引擎；用户不查看图片不影响推进。
 
 ## 2. 创作单位是整集（Whole-Work-First，最高优先级）
 
 规范原文：`core/quality/whole-work-first.md`。
 
-- **创作单位是整集**，不是某个固定秒数的片段。镜内事件按表演定时，独立 Job 按[短剧导演](../SKILL.md)的执行边界安排。执行层按已锁定引擎自动选择生成结构：ComfyUI 单窗 15 秒，更长走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela `single_pass` 651 帧（约 27.125 秒/24fps），更长自动进入同一 Job 的 `windowed_long_video`（构建期按 `17j+5` 网格分窗并编译逐窗提示词，工程防呆上限 600 秒）或相邻 Job 的 `tela_extend`（媒体桥接）。不要手算窗口帧数，也不按秒数机械拆镜头；当执行能力确实无法自动承接某个设计时，由能力决策明确报告并选择可用引擎/结构，不把引擎秒数当艺术禁令。
-- **同一不中断镜头跨单窗能力时的执行选择**：用户要 30 秒不剪切，先确认导演确实需要观众感觉不到中断。ComfyUI 下按同 Shot 拆相邻 Job，只有满足当前 AddGuide 政策与真实工作流接线时后段才显式走 `MiniMaxH3AddGuide`；Tela 下构建层自动继续同一 Job 的 `windowed_long_video`（构建期按 `17j+5` 网格分窗），确需分 Job 时用 `tela_extend`（`extend_from` 读取前段媒体尾部重编码，核对重叠、音频前缀与裁切）。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。约 5 秒只是质量参考，不是拆分规则。判定见 `references/generation-continuity-policy.md`。同一 Shot 拆成多个生成单元/Job 时仍保持一个 `shot_id` 与 Scene 时钟。
+- **创作单位是整集**，不是某个固定秒数的片段。镜内事件按表演定时，独立 Job 按[短剧导演](../SKILL.md)的执行边界安排。执行层按已锁定引擎自动选择生成结构：ComfyUI 单窗 15 秒，更长走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela 普通短片段（≤124 帧）才 `single_pass`，超过即进入统一长镜头能力 `video.continuity.long_shot` 的同一 Job `windowed_long_video`（构建期按 `17j+5` 网格分窗并编译逐窗提示词，工程防呆上限 600 秒）或相邻 Job 的 `tela_extend`（媒体桥接）；不提供单窗长视频。不要手算窗口帧数，也不按秒数机械拆镜头；当执行能力确实无法自动承接某个设计时，由能力决策明确报告并选择可用引擎/结构，不把引擎秒数当艺术禁令。
+- **同一不中断镜头超过普通短片段时的执行选择**：用户要 30 秒不剪切，先确认导演确实需要观众感觉不到中断。ComfyUI 下按同 Shot 拆相邻 Job，只有满足当前 AddGuide 政策与真实工作流接线时后段才显式走 `MiniMaxH3AddGuide`；Tela 下构建层自动继续同一 Job 的 `windowed_long_video`（构建期按 `17j+5` 网格分窗），确需分 Job 时用 `tela_extend`（`extend_from` 读取前段媒体尾部重编码，核对重叠、音频前缀与裁切）；普通短片段（≤124 帧）才 single_pass。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。约 5 秒只是质量参考，不是拆分规则。判定见 `references/generation-continuity-policy.md`。同一 Shot 拆成多个生成单元/Job 时仍保持一个 `shot_id` 与 Scene 时钟。
 - 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
 - 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写入 `task/drama/drama-plan.json`（结构化导演计划，承载从本集第一帧到最后一帧的连续剧情、台词、表演与分镜）；不另写 `task/episode-master.md`。
 - 母稿完成后即可按镜头完整性与导演设计的 Job 切成 `prompts/jobNN.md`；不等待评审批准，执行窗口/窗口化/跨 Job 拼接由构建层按锁定引擎自动派生，不按固定秒数机械切割。计划层切分保持上一段出口的设计状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口，不重新编剧、改人物行为、重排镜头；但独立 H3 Job 不会因此精确复制上一段尾帧，画面起点按所选标准影视转场自足建立第一帧（或真实无缝机制绑定前段媒体）。
@@ -107,11 +102,11 @@ CLI 查格式、时序、引用、对白绑定与交接字段。导演核对说�
   → H3 提示词 prompts/jobNN.md → 按交付范围做能力检查和构建
 ```
 
-- 四个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成单元（Generation Unit）/ 生成任务（Job）**。一个短剧 Job 承载一个真实镜头（`shot_refs`）；同一 Shot 也可以跨多个 Job/窗口映射为多个生成单元（可选 `generation_units` 声明镜头内动作阶段），但 Shot id 与 Scene 时钟不变；执行层按引擎真实能力自动选单窗/窗口化/Extend/AddGuide/多 Job 拼接（ComfyUI 单窗 15 秒；Tela `single_pass` 约 27.125 秒，`windowed_long_video` 单 Job 工程防呆上限 600 秒），这些秒数是执行能力而非艺术规则。
+- 四个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成单元（Generation Unit）/ 生成任务（Job）**。一个短剧 Job 承载一个真实镜头（`shot_refs`）；同一 Shot 也可以跨多个 Job/窗口映射为多个生成单元（可选 `generation_units` 声明镜头内动作阶段），但 Shot id 与 Scene 时钟不变；执行层普通短片段（≤124 帧）用单次生成，超过即按引擎真实能力选择统一长镜头连续生成（窗口化/Extend/AddGuide，ComfyUI 单窗 15 秒；Tela `windowed_long_video` 单 Job 工程防呆上限 600 秒）；不把整条长镜头单次直出；这些秒数是执行能力而非艺术规则。
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
 - **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
 - **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。
-- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在 Shot 与 Shot 之间（`edit_relation`，场景的第一个镜头写 `scene_opening`）。每个 Job 写 `continuity_mode`，记录计划层要延续的空间/表演/道具事实——`scene_opening` 没有前序状态；`same_shot_continuation` 记录姿态、动量、机位、构图、位置与道具的连续设计；`same_scene_new_angle` 记录空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。**但这些字段是导演设计与审阅记录，不是独立 H3 自动精确复现的保证。** 视觉上按标准影视转场设计下一段第一帧（局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、硬切景别反差、声音桥等），下一段自足建立景别、视线和构图；可选用 `runtime_refs` 截帧作外观/动作相位软辅助，但不要求为了“保持身体状态”强行绑定，软参考不保证支撑脚/手位/衣摆精确复现。只有导演明确要求同一不中断镜头且需要跨单窗/跨 Job 时，才走真实续接路径——ComfyUI 核对 AddGuide 真实接线，Tela 在同一 Job 内声明 `windowed_long_video`，或相邻 Job 使用 `tela_extend` 媒体续接。完整规则见 `references/generation-continuity-policy.md`。
+- **Job 边界不等于剪辑边界（硬规则）。** 剪辑关系写在导演设计和 Shot 提示词里（不再写入 `edit_relation` JSON 字段，场景的第一个镜头是场景开场）。需要记录时可写 `continuity_mode`（可选）：`scene_opening` 没有前序状态；`same_shot_continuation` 记录姿态、动量、机位、构图、位置与道具的连续设计；`same_scene_new_angle` 记录空间位置、朝向、眼神、道具与表演状态；`time_jump` / `location_change` / `reaction_shot` 各按方法文件 §6 的表。**但这些字段是导演设计与审阅记录，不是独立 H3 自动精确复现的保证。** 视觉上按标准影视转场设计下一段第一帧（局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、硬切景别反差、声音桥等），下一段自足建立景别、视线和构图；可选用 `runtime_refs` 截帧作外观/动作相位软辅助，但不要求为了“保持身体状态”强行绑定，软参考不保证支撑脚/手位/衣摆精确复现。只有导演明确要求同一不中断镜头且需要跨单窗/跨 Job 时，才走真实续接路径——ComfyUI 核对 AddGuide 真实接线，Tela 在同一 Job 内声明 `windowed_long_video`，或相邻 Job 使用 `tela_extend` 媒体续接。完整规则见 `references/generation-continuity-policy.md`。
 - **画幅有各自的摄影语法。** `episode_engine.format` 为 `vertical` 或 `horizontal`：竖屏用上下纵深组织人物、近景与局部保证手机可读；横屏用横向空间、双人同框、过肩与正反打。不设景别配额，不规定切镜频率。
 
 ## 局部返修
@@ -127,7 +122,7 @@ Scene 内 shot_id 标识镜头，顺序以时间轴为准。修改保号，插�
 
 ## 画面继承与时刻选择
 
-**跨镜头画面连续性（分镜预演的图片依赖）**：预演以单张静帧为生成单位，永久资产每次重传，上游静帧只按声明的维度被有限继承。是否声明由导演按画面连续性风险判断，写在 Shot 的 `visual_continuity` 上（`depends_on[{source: {scene_id?, shot_id, moment?}, inherit[]}]`，可配 `still_time` / `state_ref` 钉住这张静帧的时刻与状态；只给某个动作时刻加上游时写在该 moment 的 `depends_on` 里）；脚本不按关键词推断，编译器只做寻址换算与维度收窄。发生换装、受伤、换武器、换场景、时间跳跃之后，旧静帧不再是画面锚点——连续性交给 `blocking.state_timeline` 与状态资产，必要时先准备事件之后状态的正式状态图。
+**跨镜头画面连续性（正式关键帧的依赖声明）**：正式关键帧以单张图为生成单位，永久资产每次重传，上游关键帧只按声明的维度被有限继承。是否声明由导演按画面连续性风险判断，写在 Shot 的 `visual_continuity` 上（`depends_on[{source: {scene_id?, shot_id, moment?}, inherit[]}]`，可配 `still_time` / `state_ref` 钉住这张关键帧的时刻与状态；只给某个动作时刻加上游时写在该 moment 的 `depends_on` 里）；脚本不按关键词推断，构建器只做寻址换算与维度收窄。发生换装、受伤、换武器、换场景、时间跳跃之后，旧关键帧不再是画面锚点——连续性交给 `blocking.state_timeline` 与状态资产，必要时先生成事件之后状态的正式状态关键帧。
 
 | 情形 | 是否声明图片依赖 | 写法要点 |
 |---|---|---|
@@ -138,6 +133,6 @@ Scene 内 shot_id 标识镜头，顺序以时间轴为准。修改保号，插�
 | 换机位、反应镜头、同场景新角度 | 不声明 | 姿态与位置来自同一世界状态快照，构图由本镜设计，不继承上游裁切 |
 | 硬切、时间跳跃、换场景 | 不声明 | 断开图片依赖、保留世界状态，由状态时间轴与新场景资产接管 |
 | 倒叙 / 闪回的制作依赖 | 允许 | 依赖只要求无环，不要求故事时间先后；上游晚于下游也可以 |
-| 镜头级静帧需要一个明确的代表性时刻 | 写 `still_time` 或 `state_ref` | hero 未钉住时刻时世界状态记为未解析，不会自动借用镜头起点的状态 |
+| 镜头级关键帧需要一个明确的代表性时刻 | 写 `still_time` 或 `state_ref` | hero 未钉住时刻时世界状态记为未解析，不会自动借用镜头起点的状态 |
 
-普通镜头每个 Shot 只有一张镜头级静帧：不写 `moment` 就是它，`entry / hero / exit` 没有图可指。声明了 `depends_on` 的动作镜头，镜头级的 `pose / blocking / camera` 只到达它最早的动作时刻。
+普通镜头每个 Shot 只有一张镜头级关键帧（若导演声明需要）；不写 `moment` 就是它，`entry / hero / exit` 没有图可指。声明了 `depends_on` 的动作镜头，镜头级的 `pose / blocking / camera` 只到达它最早的动作时刻。

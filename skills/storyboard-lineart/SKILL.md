@@ -147,7 +147,7 @@ description: Produce on-demand cinematic multi-panel director storyboards (neutr
 - `shot_id` 是锚点 Shot，必须等于 `panels[0].shot_id`；全部 Panel 属于同一 Job，按计划 Shot 顺序严格递增，不得回到较早 Shot 或跨 Job 混合；Panel 时间按各自所属 Shot 的本地时间轴校验，跨 Shot 时本地时间允许合法重置/跳跃，不与上一 Shot 的秒数直接比较。
 - 同一 Shot 内相邻 Panel 不能重叠或倒退；若存在刻意时间空洞（留白、停顿、动作省略），必须在后一个 Panel 写 `time_gap_reason` 说明导演依据，否则机器检查拒绝；无空洞时不填。同一人物跨格保持同一 `label`，人物进出画面时允许该格不出现该 label，但不得用另一个编号冒充同一人。
 - 每条必须写 `purpose` 与 `why_text_insufficient`：缺必要性理由、理由空泛、`purpose` 空泛、没有 `panels`、少于 2 个 Panel、引用不存在的 Shot、时间越界、同 Shot 时间空洞无理由或跨 Job 直接视为设计错误，先修导演计划；不要私自生成。
-- 没有 `lineart_keyframes`、空数组或字段省略 = 不需要分镜，`preview --source auto` 返回 `NO_IMAGES_REQUIRED`，不报缺稿。
+- 没有 `lineart_keyframes`、空数组或字段省略 = 不需要分镜，`assets needs` 不产生分镜需求，不报缺稿。
 
 ## 每个 Panel 的必需字段
 
@@ -162,7 +162,7 @@ description: Produce on-demand cinematic multi-panel director storyboards (neutr
 | 人物 | `characters[]` | 每人的稳定编号（A/B/C…）、位置、朝向、动作；跨格必须保持同一编号 |
 | 调度 | `blocking`、`action` | 移动路线、相对距离、遮挡、目标站位、动作变化 |
 | 承接 | `continuity`（可选 `time_gap_reason`） | 与上一格的动作/空间/镜头衔接；首格写开场状态；同 Shot 有时间空洞时在后格写 `time_gap_reason` 说明刻意留白/停顿/动作省略的导演依据 |
-| 跨 Shot 与机位检查 | 机器验证 + 导演复核 | 机器验证 Shot 严格顺序、本地时间不越界/不重叠、时间空洞有理由、运镜类型与必填字段；运镜落幅与下一格机位是否语义衔接、调度是否合理由导演/验收复核，脚本不猜词语义 |
+| 跨 Shot 与机位检查 | 导演/评审复核 | `assets needs` 只做机械校验：条目 id/shot_id、至少 2 个有序 Panel、Panel 属于同一 Job 等结构计数；镜头衔接、调度与语义合理性由导演/评审复核，脚本不猜词语义 |
 
 Panel 设计必须来自现有 `storyboard.json` / `drama-plan.json` 的 Shot 时间轴、摄影设计、人物状态与动作设计，不另写重复故事板文档；结构化 `panels[]` 是分镜图的权威输入，生成的图片只是它的视觉表达。
 
@@ -208,17 +208,17 @@ Panel 设计必须来自现有 `storyboard.json` / `drama-plan.json` 的 Shot �
 ## 工作流程
 
 1. 导演先完成全片音乐/剧情/表演/摄影/剪辑与 Shot Timeline 设计。
-2. 导演识别真正的复杂调度难点，判断“直接 H3 提示词 / Opening Hero 真实开场 / 专业分镜 / 动作预演”哪一种能解决问题；只有确实需要专业分镜且通过特殊性、必要性、收益性时，才在 `lineart_keyframes` 写多格条目与 `panels[]`。普通镜头不写条目。
-3. 按条目读取 `panels[]`、`purpose` 与 `why_text_insufficient`，按 [references/prompt.md](references/prompt.md) 为每个选中条目写一份提示词到 `previews/storyboard/lineart-prompts/<keyframe_id>.txt`；提示词必须逐格列出时间、Shot、景别、机位、运镜、人物、调度与承接，不得擅自扩展成服装设计稿、单张姿势图或额外分镜。
-4. 只有用户明确授权时，才运行 `h3av image --project P lineart-render --prompt-dir previews/storyboard/lineart-prompts --authorized`。它先强制解析并校验本地引擎；未授权返回 `AWAIT_IMAGE_AUTHORIZATION`，本地引擎不可用返回 `BLOCKED_LOCAL_IMAGE`，两种情况都直接停止且不调用任何图片模型。禁止调用宿主云端生图、远程生图 API、子代理绕过或本地不可用时的云端回退。成功后资产自动按关键帧 id 登记为 `LINEART-<id>`。
-5. `h3av image --project P preview --source lineart --execute` 只校验已选分镜序列、自动拼纯图总览、机器检查、登记 `task/storyboard-preview.json` 并生成只读画布；不调用任何生图模型。
-6. 缺失的已选分镜返回 `REPAIR_LINEART`，只补选中条目；普通未选镜头永远不算缺稿。回执保留真实时间与 `panels[]`、`panel_count`、`panels_sha256`；移动/修改 Panel、`purpose` 或 `why_text_insufficient` 会令旧图失效并要求重做。
-7. 看片只作为反馈，不构成“必须人工点确认”；发现设计问题先改导演计划并只重做受影响条目。无意义图片直接删除，不用补图掩盖设计空洞。
+2. 导演识别真正的复杂调度难点，判断“直接 H3 提示词 / Opening Hero 真实开场 / 专业分镜 / 动作分解宫格”哪一种能解决问题；只有确实需要专业分镜且通过特殊性、必要性、收益性时，才在 `lineart_keyframes` 写多格条目与 `panels[]`。普通镜头不写条目。
+3. `h3av assets needs P` 从 `lineart_keyframes` 自动派生 `storyboard_lineart:<keyframe_id>` 需求（资产 id `LINEART-<id>`）。
+4. 按条目读取 `panels[]`、`purpose` 与 `why_text_insufficient`，按 [references/prompt.md](references/prompt.md) 为每个选中条目写一份正式生图提示词文件（例如 `task/assets-prompts/LINEART-<keyframe_id>.txt`）；提示词必须逐格列出时间、Shot、景别、机位、运镜、人物、调度与承接，不得擅自扩展成服装设计稿、单张姿势图或额外分镜。
+5. 用通用图片能力生产：`h3av assets produce P --requirement storyboard_lineart:<keyframe_id> --prompt-file <提示词文件>`。它复用 `gen_image` 本地引擎适配与项目画幅；本地引擎不可用时保留阻塞，不调用云端生图、远程 API 或子代理绕过。
+6. AI 查看真实候选图并做艺术判断，选定后执行 `h3av assets fulfill P --requirement storyboard_lineart:<keyframe_id> --file <选定图> --approve`；命令把正式分镜登记进 `assets/manifest.json`、资产登记与 `task/reference-map.json`（`camera_composition`），资产 id 固定 `LINEART-<id>`。多格分镜就是最终视觉规划资产：不做二次拼版、不生成总览板或展示产物、不写预览回执。
+7. 发现设计问题先改导演计划/`panels[]` 并改写提示词，只重做受影响条目并重新 `fulfill`；无意义图片直接删除，不用补图掩盖设计空洞。用户不查看任何图片不阻塞生产推进。
 
 ## H3 输入：显式选择才绑定
 
-- 只有导演明确需要、且已登记的专业分镜才允许写入 `task/reference-map.json`，角色为 `camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`，限定到对应 Job；禁止自动把所有分镜绑定到所有 Shot，禁止为每个 Shot 预留 Picture 槽。
-- 线稿作为软参考只提供五类有限权责：**Camera**（机位、景别、镜头透视、运镜方向与意图）、**Blocking**（多人站位、朝向、遮挡与空间调度）、**Composition**（跨格构图变化与主体焦点）、**Temporal layout**（镜头顺序、Panel 时间关系与节奏规划，不是硬时间轴）和 **Continuity**（人物位置、动作与前后格承接）；不覆盖人物身份/脸部/发型、服装/鞋履、场景材质、灯光、道具外观或成片画风，也不作首尾帧、`pose_structure` 或 `pose_reference_shots`。
+- 只有导演明确需要、且已登记的专业分镜才允许写入 `task/reference-map.json`，角色为 `camera_composition`、`authority_dimensions: [camera_composition, staging_blocking]`，限定到对应 Job；`assets fulfill` 会自动写入该绑定。禁止自动把所有分镜绑定到所有 Shot，禁止为每个 Shot 预留 Picture 槽。
+- 线稿作为软参考只提供五类有限权责：**Camera**（机位、景别、镜头透视、运镜方向与意图）、**Blocking**（多人站位、朝向、遮挡与空间调度）、**Composition**（跨格构图变化与主体焦点）、**Temporal layout**（镜头顺序、Panel 时间关系与节奏规划，不是硬时间轴）和 **Continuity**（人物位置、动作与前后格承接）；不覆盖人物身份/脸部/发型、服装/鞋履、场景材质、灯光、道具外观或成片画风，也不作首尾帧、`pose_structure` 或原生关键帧。
 - 固定声明为 **`cinematic multi-panel storyboard and camera-blocking reference only`**；完整第 1–4 块（冲突时第 5 块）见 [h3-multimodal-prompt](../h3-multimodal-prompt/SKILL.md)。提示词逐个受影响 Shot 引用实际 `<Picture N>`，明确读取宫格中的人物空间关系、镜头顺序与构图变化、摄影机运动方向与意图、人物调度与跨格承接；不继承黑白线稿画风、纸张、分格、边框、编号、箭头、注释与标注色；鞋服/身份与权威参考冲突时逐镜写正向覆盖句。
 - H3 提示词中的时间、镜头边界、运镜、动作顺序与承接必须复用导演 `panels[]` 与 Shot 时间轴编译，不另写一套与 Panel 冲突的镜头设计；若导演需要改变，先改导演计划并只重做受影响分镜。分镜是软参考，不宣称 H3 会按宫格精确切镜或按每格时间码执行。
 - 参考槽不足时优先保留真正被绑定的分镜图，在导演设计层合并或移除次要道具图并用文字补足；不得静默漏绑或因线稿占满槽位删掉身份/场景权威图。
@@ -231,12 +231,13 @@ Panel 设计必须来自现有 `storyboard.json` / `drama-plan.json` 的 Shot �
 - 不把线稿当作人物身份、服装、风格或场景权威，不把线稿当作首帧或 H3 精确时间轴姿态控制。
 - 不画服装设计稿、裙装变体、角色立绘、时装展示或“服装概念图”。
 - 不输出单张孤立姿势图冒充专业导演分镜。
-- 不为凑图片数量、证明视觉规划或让预演目录完整而生成图片。
+- 不为凑图片数量、证明视觉规划或让目录完整而生成图片。
+- 不生成预览画布、二次拼版总览、已批准印章或预览回执；分镜图直接是正式资产。
 - 不调用宿主云端生图能力、远程图片生成 API、子代理绕过本地限制；不在本地引擎不可用时自动切换线上模型。
 - 不将线稿登记为身份、服装、鞋履、场景、道具或画风权威。
 - 不混用原创设计与翻拍真实帧；不超分、不输出 2K/4K。
 
 ## 当前接入状态
 
-- `tools/storyboard_preview.py` 以 `lineart_keyframes` 为唯一分镜线稿入口；每个条目必须是同一 Job 内至少 2 个有序 `panels[]`，逐格校验 `time_start/time_end` 落在所属 Shot 范围、Panel 顺序、机位/运镜/人物/调度/承接字段以及 `purpose`/`why_text_insufficient`。没有显式条目时 `preview --source auto` 返回 `NO_IMAGES_REQUIRED` / `NO_LINEART_SELECTED`，不要求图片、不调用生图。`lineart_render` 是内置的唯一分镜绘制执行入口，通过 `image_engine_adapter.require_authorized_local_image()` 把显式授权与本地引擎校验绑定在同一执行层；无授权或本地引擎不可用时在启动子进程前停止，不存在云端/远程回退。
-- 线稿回执为 `asset_kind: storyboard_lineart`、`source: director_plan`，逐条记录 `keyframe_id/shot_id/asset_id/image/sha256/time_position/time_position_seconds/shot_duration/moment/purpose/why_text_insufficient/panels/panel_count/panels_sha256/content_fingerprint`；机器检查项为 `lineart_assets`、`lineart_keyframes`，核对关键帧 id、镜头、Panel 结构、时间范围、必要性理由与分镜序列指纹。预演与机器检查通过只证明静态规划与输入链成立，不证明分镜已被模型消费、逐格执行或成片通过；实际成片仍按 `REVIEW_POLICY.md` 验收。
+- 多格专业分镜统一走通用资产生产与登记链路：`tools/asset_requirements.py` 从导演计划根级 `lineart_keyframes` 派生 `storyboard_lineart:<keyframe_id>` 需求，校验每条至少 2 个有序 `panels[]` 与 `id`/`shot_id`；`assets produce` 复用 `tools/gen_image.py` 与本地引擎适配，画幅由 `tools/asset_canvas.py` 按 `storyboard_lineart` 用途投影；`assets fulfill` 登记 `asset_kind: storyboard_lineart` 并写 `task/reference-map.json` 的 `camera_composition` 软参考。没有独立预览模块、拼版回执、批准印章或第二套关键帧台账。
+- 基础校验通过只证明结构计数与输入链成立，不证明分镜已被模型消费、逐格执行或成片通过；实际成片仍按 `REVIEW_POLICY.md` 验收。

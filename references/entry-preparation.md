@@ -1,19 +1,19 @@
-# 导演首帧准备合同（dance / drama）
+# 导演边界画面准备合同（首帧 / 尾帧，dance / drama）
 
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
 
-**先建立第一张可见画面的可执行状态，再设计如何进入后续动作；首帧决策必做，额外生图按需。** 共享导演合同，不新建导演 Skill 或平行计划。全片先设计，再细化各生成起点。
+**先建立第一张可见画面的可执行状态，再设计如何进入后续动作；首帧决策必做，额外生图按需。** 共享导演合同，不新建导演 Skill 或平行计划。全片先设计，再细化各生成起点。若导演还要精确控制结束状态（结束姿态、戏剧结果、变身目标、灯光/构图落点或循环接点），把目标落点按同一份设计原则与首帧成对推演，再按真实模型能力决定是否落实为 `last_frame`；这不是每个 Job 必须准备尾帧，也不新增独立合同。方法见 `references/film-directing-knowledge/KEYFRAME-DIRECTING.md`。
 
 ## 1. 决策位置与条件
 
-舞蹈 task/storyboard.json 的 segments[].entry_preparation；短剧 task/drama/drama-plan.json 的 scenes[].jobs[].entry_preparation。使用已有 start_state、handoff_in、Shot/Scene 时间轴；内部 Shot 需设计开场状态，但不逐 Shot 强制出图。新项目 manifest.entry_preparation_required=true；旧工程无此标记兼容，显式登记的决策仍检查。image_analysis_only、系列容器不要求视频 Job 决策；各实际子项目按自己的合同。
+舞蹈 task/storyboard.json 的 segments[].entry_preparation；短剧 task/drama/drama-plan.json 的 scenes[].jobs[].entry_preparation。使用已有 start_state、外观状态绑定与 Shot/Scene 时间轴；内部 Shot 需设计开场状态，但不逐 Shot 强制出图，不写 `handoff_in` JSON 字段。新项目 manifest.entry_preparation_required=true；旧工程无此标记兼容，显式登记的决策仍检查。image_analysis_only、系列容器不要求视频 Job 决策；各实际子项目按自己的合同。
 
 四种 method：
 - reuse_reference：原图适配、无需重构，或无图而可直接建立目标；明确依据和局限。已知 mismatch 不得直接复用。
 - inherit_state：起点直接取上一段的真实状态。只用于有真实无缝连续性机制的同镜头（同 Job `windowed_long_video`、Tela `extend_from`、ComfyUI `AddGuide`）并确实绑定前段媒体；`runtime_refs` 截帧只是软视觉参考，不保证精确复现支撑脚、重心、手位或衣摆/发丝运动，不能单靠它宣称 inherit_state。标准影视转场段按本段设计新建第一帧（可用 reuse_reference/inline_recomposition/derived_keyframe），不要求继承上一段身体状态。注意：一个段界要不要无缝由导演设计决定（见仓库根 `references/generation-continuity-policy.md` §0），改方法名不能把伪继承变成真连续。
 - inline_recomposition：普通 Ref2VA 软参考下，在时间轴开头声明第一张可见画面已经重建机位、距离、透视、姿态，不显示原图到新构图的形变过渡。原生首帧或钉帧不适用。
-- derived_keyframe：多项摄影几何、身体支撑、多人遮挡/接触、道具/镜面、剧情状态耦合，目标角度信息不足或反复重构失败时，比较原图直接参考、时间轴重构及正式图生图。复杂度是导演判断，不设固定分数/关键词/动作数量阈值。当前闭环先支持派生首图+原图普通 Ref2VA；原生首尾帧仍走已有能力路径，不假设可混普通参考。
+- derived_keyframe：多项摄影几何、身体支撑、多人遮挡/接触、道具/镜面、剧情状态耦合，目标角度信息不足或反复重构失败时，比较原图直接参考、时间轴重构及正式图生图。复杂度是导演判断，不设固定分数/关键词/动作数量阈值。派生既可用于起始画面，也可用于导演确需精确结束状态时的尾帧；尾帧是否启用、是否成对或只控一端，按 `KEYFRAME-DIRECTING.md` 判断。当前闭环先支持派生图+原图普通 Ref2VA；原生首尾帧仍走已有能力路径，能否与普通参考/多模态参考组合以当前模板、模型合同和预检为准，不自行假设。
 
 **与 Opening Hero Keyframe / Cinematic Storyboard Lineart 的分工**：`entry_preparation` 只负责“这一生成窗口的起始真实状态怎样建立”。若导演需要真实特殊开场画面/第一帧，优先复用已有合适参考；确需专门真实画面时走 Opening Hero Keyframe / 真实关键帧（按能力走原生首帧或软参考），**不自动触发 `lineart_keyframes`**。`derived_keyframe` 生成的是真实起始画面派生图，不是白盒分镜；`lineart_keyframes` 是独立的多格专业导演分镜，只用于复杂镜头调度，不负责建立首帧，也不能替代 `entry_preparation` 或原生 first_frame。`entry_preparation` 的目标状态只服务真实起点，不负责 10～15 秒连续分镜；首帧准备不需要为了“看起来完整”再配一张白盒分镜。
 
@@ -69,7 +69,7 @@ previous_job 为母稿中实际紧邻的前一生成单位 ID（短剧跨 Scene 
 
     python tools/gen_image.py --image ORIGINAL --prompt-file PROMPT --canvas-empty --out-dir OUTPUT_DIR --workflow-out WORKFLOW_JSON
 
-按实际模型和授权选择参数；产物落盘至 image_file。用原图权威、目标机位距离、静态焦点、姿态、表情、支撑、构图、遮挡和场景状态编写静态提示词；不要 H3 时间轴、歌词或运动动词。预演图不能自动转正式资产。生成后按已有资产登记及 IMAGE_GEN 的 engine/provenance 记录；视觉验收按原有用户授权/评审，未观察标未验证。
+按实际模型和授权选择参数；产物落盘至 image_file。用原图权威、目标机位距离、静态焦点、姿态、表情、支撑、构图、遮挡和场景状态编写静态提示词；不要 H3 时间轴、歌词或运动动词。本命令只负责执行通用图片生成，产物须按 `IMAGE_GEN.md` 的通用资产链路登记（`assets fulfill`）后才成为正式资产，并记录 engine/provenance；AI 对真实候选图做艺术判断，视觉验收按原有用户授权/评审，未观察标未验证。
 
 图生图派生是**编辑式重建**，不是重新设计：以当前有效视觉参考图和源片入点姿态为输入，按编辑语法写清保留与改变——保留人物身份、脸、发型、服装结构、材质、配色、画风、环境与光线逻辑，只按导演目标改变姿态、支撑、机位、距离、透视、构图和必要遮挡。不要用无关风格词、不同材质词或另一套场景设计覆盖参考图，也不把源片表演者的身份、服装或背景带入目标。生成后由导演实际看图；若人物、服装或画风发生漂移，不登记为正式派生首图，先调整输入权责和编辑指令，或改用时间轴重构/说明能力限制。脚本的 `record` 只登记文件与哈希，不判断画面是否达目标或是否保风格；画面成立与否由导演核对，不能以字段齐全或命令成功代替。
 

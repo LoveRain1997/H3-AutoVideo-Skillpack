@@ -14,22 +14,23 @@
 | 人物前倾还是摄影机推进，如何选择竖屏机位、处理跨镜曝光漂移 | [物理摄影机与运镜](physical-camera-and-movement.md) 的机位、朝向、竖屏反推案例与光色连续性 | 导演母稿、分镜摄影路径、提示词画面证据 |
 | 这场戏为什么存在，转折和观众认知怎么变 | `skills/drama-director/references/short-drama-directing.md` 五步分析、`references/film-directing-knowledge/DIRECTING.md` | `director_intent`、Scene 功能与节拍 |
 | 人物关系怎么用空间表达 | `references/film-directing-knowledge/BLOCKING.md` 空间基线、多人关系与三角形、遮挡 | `blocking`、调度取舍 |
-| 多人对话怎么站、怎么切、谁挡谁 | `references/film-directing-knowledge/BLOCKING.md` 多人关系与三角形、`skills/h3-camera-director/SKILL.md` | `blocking`、`camera_design`、`edit_relation` |
+| 多人对话怎么站、怎么切、谁挡谁 | `references/film-directing-knowledge/BLOCKING.md` 多人关系与三角形、`skills/h3-camera-director/SKILL.md` | 自然语言空间调度与镜头提示词、`camera_design`；执行 JSON 只留角色 id/状态绑定 |
 | 打斗为什么像站桩发光，动作怎么受力 | `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` 完整攻防链、Hit & Run、反模式 | `combat_events`、Shot、`action_previsualization` |
 | 打戏运镜为什么像普通跟拍，没有专业武打感 | `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` §2.2.7 武打运镜，`skills/h3-camera-director/references/trajectory-and-review.md` §10–11 | `camera_design`、`camera_events`、Shot 镜头正文 |
 | 对白为什么没有戏，表演怎么落到身体 | `references/film-directing-knowledge/ACTING.md` 目标/障碍/策略、可见行为、表演残留 | `dialogue`、`performance_events` |
-| 这个镜头为什么应该存在，空间允许怎么拍 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 摄影动机、切点、导演试演，`skills/drama-director/references/short-drama-directing.md` 镜头层 | Shot、`edit_relation`、`camera_design` |
+| 这个镜头为什么应该存在，空间允许怎么拍 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 摄影动机、切点、导演试演，`skills/drama-director/references/short-drama-directing.md` 镜头层 | Shot 时间/引用与自然语言镜头提示词、`camera_design`（不写 `edit_relation` JSON） |
 | 快切、闪切、负片、半色调、故障、VHS/印刷、千禧Y2K或图形化后期风格怎么写，短切片有什么收益/代价，哪些交给参考或后期 | `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` 三层执行路径、术语表、短切片收益与代价（§7）、检索别名（§10） | 剪辑/图形设计、需读知识引用、成片后期清单 |
 | 关灯后如何保持真人摄影感，怎么选无衣人体轮廓、保留服装暗影或实心纯黑剪影 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` §0 选择光影目标，§5 真实逆光无衣人体轮廓验收写法、保留服装暗影候选与实心剪影原句 | `art-direction`、`storyboard` 任务拆分、cut/keyframe 绑定、亮场/暗场独立提示词 |
 | 慢歌为什么跳成匀速摆拍，卡点 LoRA 怎么配合动作速度曲线 | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` 四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与动作阶段词 | `dance-composition` 节奏、`storyboard` 动作时间轴、H3 动作动力学提示词 |
 | 文案、台词、旁白、歌词、提示词正文或评审写得空、飘、像 AI 腔 | `references/writing-anti-ai-slop.md` 的 `## 2. 按任务落笔`（落笔即用，子节按任务选）、`## 3. 中文常见模式（写作线索，不是禁词表）`、`## 4. 英文提示词与英文正文`、`## 5. 按文案类型的落点`、`## 6. 落笔后自检`、`## 7. 改与不改`（也可直接传 `--locator "§2"` 按章节号读） | 直接从初稿写成的文案/提示词/台词/评审，或复改、检测式审阅的模式清单与改法 |
 | 这段戏在当前引擎和时长下能不能做 | `TELA_SETUP_GUIDE.md`、现有能力与连续性规则 | 能力请求、动作预演、未决项 |
-| 人物行为不自然（没有动机或像摆姿势） | `references/film-directing-knowledge/ACTING.md` 的「`## 2. 五个判断`」「`## 3. 可见行为：H3 真正能拍到的部分`」；动作因果查 `skills/dance-choreography/references/movement-and-continuity.md` 的「`## 身体机制清单（思考清单，不是必填项）`」 | 表演事件 `visible_behavior`、动作时间轴与提示词身体过程 |
+| 人物行为不自然（没有动机或像摆姿势） | `references/film-directing-knowledge/ACTING.md` 的「`## 2. 五个判断`」「`## 3. 可见行为：H3 真正能拍到的部分`」；动作因果查 `skills/dance-choreography/references/movement-and-continuity.md` 的「`## 身体机制清单（思考清单，不是必填项）`」 | 自然语言表演母稿与提示词中的可见行为、动作时间轴与提示词身体过程 |
 | 舞蹈缺乏发展（一直重复同一强度或原地摆） | `skills/dance-choreography/references/movement-and-continuity.md` 的「`## 表演命题、发展与动力连续性`」「`## 重复、变奏与回归：由作品决定`」；`skills/dance-choreography/references/composition-workflow.md` 的「`### 表演命题与发展（MV 写法）`」；音乐重音查 `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` | `dance-composition` 舞句发展、动作母题变奏与动静反差 |
-| 多人位置难以表达（谁在哪、谁挡谁说不清） | `references/film-directing-knowledge/BLOCKING.md` 的「`### 2.3 多人关系与三角形`」「`## 4. 遮挡与画面层`」；舞蹈查 `references/film-directing-knowledge/DANCE-SPACE.md` 的「`## 2. 独舞、双人、群舞`」；复杂空间关系按需评估 `skills/storyboard-lineart/SKILL.md` | `blocking`、机位俯仰与轴线、按需多格线稿 |
+| 多人位置难以表达（谁在哪、谁挡谁说不清） | `references/film-directing-knowledge/BLOCKING.md` 的「`### 2.3 多人关系与三角形`」「`## 4. 遮挡与画面层`」；舞蹈查 `references/film-directing-knowledge/DANCE-SPACE.md` 的「`## 2. 独舞、双人、群舞`」；复杂空间关系按需评估 `skills/storyboard-lineart/SKILL.md` | 自然语言空间调度、机位俯仰、轴线与提示词；执行 JSON 只留角色 id/外观状态绑定，按需多格线稿 |
 | 镜头缺少表达力（运镜很多但看完没感觉） | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的「`## 1. 摄影：只改有动机的维度`」「`## 3. 视觉分句与切点`」；构图查 `references/film-directing-knowledge/COMPOSITION.md` 的「`## 1. 先定视觉中心，再定平衡`」；母题查 `references/film-directing-knowledge/VISUAL-NARRATIVE.md` 的「`## 1. 视觉母题（Visual Motif）是什么`」 | 镜头动机、视觉中心、剪辑切点与母题变奏 |
 | 音画缺乏联系（画面和音乐/对白各走各的） | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的「`## 4. 声音：先设计听点，再设计配乐`」；对白与声景查 `skills/drama-director/references/audio-direction.md` 的「`## 3. 声音事件（sound_events）`」「`## 4. 场景声景（audio_direction）`」；卡点查 `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` 的「`## 6. 音乐层到视觉表现的映射`」 | 听音视角、音乐重音对应动作/切点、声音事件进出点 |
 | 音乐事件（强拍/弱起/切分/鼓花/突停/乐句过渡/终击）怎么对应动作、镜头、灯光与剪辑 | `skills/music-director/references/media-scoring.md` §2A、`skills/h3-camera-director/SKILL.md`「音乐事件作为摄影与剪辑的触发」、`skills/h3-multimodal-prompt/SKILL.md` 音乐事件正文写法 | 导演母稿的音乐事件响应、镜头触发、提示词段内时间表 |
+| 什么时候该先定起始/结束画面再设计运动，尾帧怎样定义动作落点、戏剧结果、变身、灯光或循环，首尾两帧怎样成对推演 | `references/film-directing-knowledge/KEYFRAME-DIRECTING.md` 的「## 3. 首尾边界之间的发展机制」「## 4. 导演流程：作品先行，关键帧在后」「## 5. 首尾帧成对设计」「## 6. 首尾帧之间的视频提示词」「## 8. 生成策略选择：按艺术需求，不按技术优劣」 | 首尾视觉目标、动作发展过程、灯光/声音/摄影多轴时间轴、按真实能力选择 I2VA/FL2VA/L2VA/Ref2VA/连续机制 |
 | 多源翻拍时原曲、目标母带与参考视频节奏冲突以谁为准，Cover 能保留什么 | `skills/music-director/SKILL.md`「多源翻拍：先定音乐策略与时间轴」、`references/ace-music.md`「Cover 参考翻唱：控制边界与节奏保真分层」、`references/music-evidence-and-onset.md`「Source song vs target master」、`core/quality/mv-directing.md` §1C | 音乐策略与三种时间轴、源/母带分开分析、舞句与镜头设计 |
 | 多个不相干视频如何重组成一支 MV（取哪些素材、镜头怎么接、如何不显拼凑） | `core/quality/mv-directing.md` §1A 多源素材粒度与 §1C 母带定稿规则、`skills/dance-director/references/directing-and-continuity.md`「2.3A 跨来源镜头组合与原创桥接（多源融合）」、`skills/h3-camera-director/SKILL.md`「多源素材的摄影语言继承与统一」 | 素材取舍与机制继承、跨来源剪辑组合/桥接、统一摄影语法 |
 | 源动作与目标音乐时长/重音不合，如何重排而非等比拉伸 | `skills/dance-choreography/references/composition-workflow.md`「源动作到目标音乐的时间转换」、`skills/dance-director/SKILL.md`「节奏权威」、`references/music-evidence-and-onset.md`「DTW alignment is post-generation calibration」 | 动作时间转换与事件锚点、镜头与舞句按母带重排 |
@@ -51,7 +52,7 @@
 | 已选实现 / Provider | 直接技术原文（`knowledge chapter --path ... --locator ...` 或直接 Read） | 用途 |
 |---|---|---|
 | H3 Ref2VA | `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.1 Ref2VA`；`skills/h3-multimodal-prompt/references/foundations.md` | 六字段、参考槽权责与写作准备 |
-| H3 T2VA / I2VA / FL2VA / L2VA | `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义` | 三字段结构、首尾帧/关键帧语义与可用性 |
+| H3 T2VA / I2VA / FL2VA / L2VA | `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`；导演侧边界与成对设计见 `references/film-directing-knowledge/KEYFRAME-DIRECTING.md` | 三字段结构、首尾帧/关键帧语义与可用性 |
 | H3 原生声音 / 外部配音 / 音乐音效 | `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`、`## 0. H3 原生音画的三处落点`；`skills/h3-multimodal-prompt/references/sound-and-language.md` | 声线路线、声景/配乐落点与 Provider 边界 |
 | ACE-Step | `references/ace-music.md` → `## 从需求到声音`（能力目录实现同时给出 `direction_source/direction_locator`） | 原创音乐/歌曲与复用判断 |
 | Qwen Image | `IMAGE_GEN.md`（参考权责与执行边界）+ `skills/reference-mapper/SKILL.md` | 资产、关键帧、参考维度裁权 |
@@ -101,6 +102,8 @@
 | L3 | 特殊风格与案例层 | 水墨武侠、重型机甲特摄、魔导奇幻、克苏鲁与超现实、维多利亚（预留）、Hit & Run 原始案例、各类参考提示词案例 | `excluded`（默认隔离） |
 
 **共享能力不等于共享风格，知识可用不等于默认读取。** 通用技法即使来自某个特殊案例，也只把技法本身放进 L2；案例的角色、场景、法阵、怪物、数值与美术元素留在 L3。
+
+跨短剧、舞蹈/MV 的整片艺术结构语言（Hook、Promise、Setup/Payoff、Tension、Information Gap、Misdirection、Reveal、Twist、Climax/Anti-climax、Motif/Variation/Callback、Breathing Space/Afterglow）统一收在 [core/quality/whole-work-first.md](../core/quality/whole-work-first.md#跨业务艺术结构creative-dramaturgy导演认知不是检查表)，并与 [VISUAL-NARRATIVE.md](film-directing-knowledge/VISUAL-NARRATIVE.md)、[MV 导演](../core/quality/mv-directing.md) 和编舞字段互通；它是导演认知，不是新知识层、必填 24 项清单或评分 Schema。写词时的连续/非连续上下文路径与阅读责任同见 [双向创作上下文](../core/quality/whole-work-first.md#双向创作上下文mandatory-creative-context)。
 
 ## 2. 四态与项目/镜头声明
 

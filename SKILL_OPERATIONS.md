@@ -138,7 +138,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 舞蹈问题定位 | `DANCE_PROMPT_COMPLIANCE_AUDIT.md` | 按节拍、动作与视点排查 |
 | 按需独立文字审核 | `core/quality/review-protocol.md` | 当前覆盖与增量复审 |
 | Galgame | `GALGAME_MODE.md` + `skills/galgame-director/SKILL.md` + `skills/galgame-runtime/SKILL.md` | 模式说明 |
-| 图片生成（补图 / 正式关键帧 / 分镜预演） | `IMAGE_GEN.md` | 能力说明；短剧生成前真实图片宫格预演为强制流程 |
+| 图片生成（补图 / 正式首尾帧与关键帧 / 多格导演分镜 / 动作分解宫格） | `IMAGE_GEN.md` | 统一走本地通用资产链路；没有预览工程与用户确认阶段 |
 | 知识库版本变更 | `references/KNOWLEDGE_CHANGELOG.md` | 变更记录 |
 
 ## 两种执行引擎（视频，二选一）

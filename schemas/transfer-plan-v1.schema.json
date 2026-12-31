@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "transfer-plan-v1.schema.json",
   "title": "Motion transfer plan: the execution split of one motion sequence",
-  "description": "动作迁移的执行层：把 motion-sequence 的完整时间线按导演设计切成执行段（导演层不设固定秒数上下限，1 秒、30 秒、60 秒或更长均可；执行层按锁定引擎自动单窗/窗口化/拼接），逐段给源时间窗、入口/出口状态、提示词文件与引擎能力声明。它只做时间窗截取与状态补全，不新增源片没有的动作。",
+  "description": "动作迁移的执行层：把 motion-sequence 的完整时间线按导演设计切成执行段（导演层不设固定秒数上下限，1 秒、30 秒、60 秒或更长均可；执行层按锁定引擎选择普通短片段、统一长镜头连续生成（windowed/Extend）或 AddGuide 链，不提供单窗长视频），逐段给源时间窗、入口/出口状态、提示词文件与引擎能力声明。它只做时间窗截取与状态补全，不新增源片没有的动作。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -173,41 +173,24 @@
                 "type": "object",
                 "additionalProperties": false,
                 "description": "同一连续长镜跨 Job 拆窗时，本段向下一段交接的具体技术机制；motion_bridge=chain 时必须声明且与引擎能力匹配。",
-                "required": ["mechanism"],
-                "properties": {
-                  "mechanism": {
-                    "enum": ["addguide_chain", "windowed_long_video", "tail_frame_chain", "prompt_state_chain"]
-                  },
-                  "handoff_frames": {"type": "integer", "minimum": 1},
-                  "notes": {"type": "string"}
-                }
-              },
-              "rationale": {
-                "type": "object",
-                "additionalProperties": false,
-                "description": "可选：仅复杂取舍、高风险镜头或失败返修时填写四问；普通镜头不必写。",
                 "required": [
-                  "visual_problem",
-                  "why_this_mode",
-                  "why_keyframes",
-                  "why_not_others"
+                  "mechanism"
                 ],
                 "properties": {
-                  "visual_problem": {
-                    "type": "string",
-                    "minLength": 4
+                  "mechanism": {
+                    "enum": [
+                      "addguide_chain",
+                      "windowed_long_video",
+                      "tail_frame_chain",
+                      "prompt_state_chain"
+                    ]
                   },
-                  "why_this_mode": {
-                    "type": "string",
-                    "minLength": 4
+                  "handoff_frames": {
+                    "type": "integer",
+                    "minimum": 1
                   },
-                  "why_keyframes": {
-                    "type": "string",
-                    "minLength": 4
-                  },
-                  "why_not_others": {
-                    "type": "string",
-                    "minLength": 4
+                  "notes": {
+                    "type": "string"
                   }
                 }
               }
@@ -252,15 +235,15 @@
           "continuity_anchor": {
             "type": "string"
           },
-        "knowledge_refs": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^L[23]\\.[a-z0-9_]+$"
+          "knowledge_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^L[23]\\.[a-z0-9_]+$"
+            },
+            "uniqueItems": true,
+            "description": "可选：本镜头实际使用的 L2/L3 知识 ID（如 L2.high_speed_camera）。必须是 task/creative_context.json knowledge_policy.select 的子集；项目已选但本镜未声明的风格不注入本镜。"
           },
-          "uniqueItems": true,
-          "description": "可选：本镜头实际使用的 L2/L3 知识 ID（如 L2.high_speed_camera）。必须是 task/creative_context.json knowledge_policy.select 的子集；项目已选但本镜未声明的风格不注入本镜。"
-        },
           "claim": {
             "enum": [
               "lossless_guide",

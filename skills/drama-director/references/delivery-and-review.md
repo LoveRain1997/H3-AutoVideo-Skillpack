@@ -1,6 +1,6 @@
 # 短剧导演 — delivery-and-review
 
-> 原章节号保留，跨章节查 [核心入口](../SKILL.md)。原文内未加链接的相对路径按原 SKILL.md 所在目录或仓库根解释。默认交付文字导演计划；用户启用 IMAGE_GEN.md 时允许独立预演，预演不替代计划或批准。创作确认与生成授权分开。
+> 原章节号保留，跨章节查 [核心入口](../SKILL.md)。原文内未加链接的相对路径按原 SKILL.md 所在目录或仓库根解释。默认交付文字导演计划；按需要可按 IMAGE_GEN.md 独立生产正式视觉资产，不替代计划或批准。创作确认与生成授权分开。
 
 ## 8. 与共享 Core 的关系
 
@@ -30,9 +30,9 @@
 
 > **矛盾诊断（写正文前）**：按 `references/contradiction-audit.md` 检查镜头语法 / 动作与时间窗 / 运镜与动作 / 参考图权限 / 段间承接 / 声音与内容六类冲突。格式问题由测试脚本报告，语义冲突由导演回到母稿定位，涉及用户锁定项时保留约束。
 
-> **画面美术**：每一镜的画面基调（光向、软硬、光比、色温、色彩、景深、质感）按 `references/visual-art-direction.md` 的六个美术通道定；Scene 先定基调，Job 只承接、不另起一套。**每个 Scene 的 `art_direction` 五键（lighting/color/depth/texture/mood）必填**。
+> **画面美术**：每一镜的画面基调（光向、软硬、光比、色温、色彩、景深、质感）按 `references/visual-art-direction.md` 的六个美术通道定；Scene 先定基调，Job 只承接、不另起一套。美术判断写在自然语言导演母稿与原生提示词中；场景 JSON 不再设 `art_direction` 美术字段，也不用五键填表证明设计。
 
-> **交接**　每个 Job 的 `handoff_in` 和 `handoff_out` 都写英文 `prompt_anchor`。描述可见的姿态、朝向、受力、道具和动量，保持相邻镜头的事实一致。跳时或换视点时写清变化。逐字复述无法替代上镜的连续性载体。
+> **交接**　跨 Job 的剧情、表演残留、道具归属与声音状态由导演写进自然语言母稿与各 Job 原生提示词；独立 Job 没有真实续接机制时按标准影视转场自足建立第一帧。JSON 不写 `handoff` 文本或 `prompt_anchor`；真实画面承接只由 `continuity_anchor`、参考绑定和实际媒体输入承担。
 
 > **文字意见**　按[审核政策](../../../REVIEW_POLICY.md)执行。用户要求独立意见时按[审核协议](../../../core/quality/review-protocol.md)获取，禁止将自查当作独立评审。
 

@@ -13,7 +13,7 @@ import build_drama_job_context as compiler  # noqa: E402
 import drama_timeline  # noqa: E402
 import reading_receipt as rr  # noqa: E402
 
-EXAMPLE = REPO / "examples/drama/drama-plan.example.json"
+EXAMPLE = REPO / "tests/fixtures/drama-plan.legacy.json"
 SCHEMA = REPO / "schemas/drama-plan-v2.schema.json"
 
 
@@ -22,8 +22,6 @@ def fixture():
     scene = plan["scenes"][0]
     scene["blocking"]["prop_states"] = [{
         "asset_id": "AST-WPN-001", "holder": "CHAR-A", "state": "drawn_clean",
-        "grip": "right_hand", "attachment": "hand", "droppable": True,
-        "transferable": False, "holsterable": True, "breakable": True, "vfx_attached": True,
     }]
     scene["combat_events"] = [
         {
@@ -54,9 +52,9 @@ def fixture():
     ]
     scene["vfx_events"] = [{
         "event_id": "VFX-01", "start": 1.3, "end": 1.8, "trigger_ref": "CBT-01",
-        "combat_phase": "contact", "layer": "L3_contact_impact", "source": "steel edge contact",
+        "layer": "L3_contact_impact", "source": "steel edge contact",
         "behavior": "brief white sparks at contact point then fade", "attached_to": "AST-WPN-001",
-        "occludes_action": False, "world_rule": "solid steel contact", "sound_refs": ["SND-01"],
+        "sound_refs": ["SND-01"],
     }]
     return plan, scene
 
@@ -162,7 +160,7 @@ class IntakeActionTests(unittest.TestCase):
 
 
 class SchemaTests(unittest.TestCase):
-    def test_schema_accepts_optional_combat_vfx_and_weapon_fields(self):
+    def test_schema_accepts_combat_vfx_and_dropped_zero_consumer_fields(self):
         import jsonschema
         schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
         plan, _ = fixture()
@@ -173,8 +171,14 @@ class SchemaTests(unittest.TestCase):
         layers = definitions["vfxEvent"]["properties"]["layer"]["enum"]
         self.assertEqual(len(layers), 6)
         props = definitions["blocking"]["properties"]["prop_states"]["items"]["properties"]
-        for key in ("grip", "droppable", "transferable", "holsterable", "breakable", "vfx_attached"):
-            self.assertIn(key, props)
+        self.assertEqual(sorted(props), ["asset_id", "holder", "location", "state"])
+        validator = jsonschema.Draft202012Validator(schema)
+        legacy, scene = fixture()
+        scene["blocking"]["prop_states"][0]["droppable"] = True
+        self.assertTrue(list(validator.iter_errors(legacy)))
+        legacy, scene = fixture()
+        scene["vfx_events"][0]["occludes_action"] = False
+        self.assertTrue(list(validator.iter_errors(legacy)))
 
     def test_schema_rejects_bad_layer_id_and_prop_type(self):
         import jsonschema
@@ -187,7 +191,7 @@ class SchemaTests(unittest.TestCase):
         scene["combat_events"][0]["event_id"] = "BAD-1"
         self.assertTrue(list(validator.iter_errors(bad_id)))
         bad_prop, scene = fixture()
-        scene["blocking"]["prop_states"][0]["droppable"] = "yes"
+        scene["blocking"]["prop_states"][0]["state"] = ""
         self.assertTrue(list(validator.iter_errors(bad_prop)))
 
 
@@ -261,9 +265,9 @@ class JobContextTests(unittest.TestCase):
         plan, scene = fixture()
         first, second, third = [compile_context(plan, job)["direction_scope"]
                                 for job in ("S01", "S02", "S03")]
-        self.assertEqual(first["axis_definition"], scene["blocking"].get("axis_definition"))
+        self.assertNotIn("axis_definition", first)
         self.assertEqual(first["adjacent_frames"]["next"]["shot_id"], "SC01-SH02")
-        self.assertIn("camera_design", second["adjacent_frames"]["previous"])
+        self.assertEqual(second["adjacent_frames"]["previous"], {"shot_id": "SC01-SH01"})
         self.assertTrue(second["adjacent_frames"]["next"]["same_shot"])
         self.assertTrue(third["adjacent_frames"]["previous"]["same_shot"])
         for eid in ("L2.combat_melee", "L2.vfx_directing"):
@@ -357,6 +361,7 @@ class JobContextTests(unittest.TestCase):
         prior, = ctx["direction_scope"]["prior_causes"]
         self.assertEqual(prior["state_after"], scene["combat_events"][0]["state_after"])
         self.assertNotIn("phases", prior)
+        self.assertNotIn("behavior", prior)
         self.assertNotIn("prior_causes", compile_context(plan, "S03")["direction_scope"])
         scene["combat_events"][0]["trigger_ref"] = fx["event_id"]
         self.assertIn("starts after dependent", messages(plan))
@@ -398,7 +403,7 @@ class JobContextTests(unittest.TestCase):
         self.assertEqual(first["combat_events"][0]["phases"][0]["start"], 0.5)
         self.assertEqual(first["combat_events"][0]["phases"][-1]["end"], 2.0)
         self.assertEqual(first["vfx_events"][0]["start"], 1.3)
-        self.assertEqual(first["prop_states"][0]["grip"], "right_hand")
+        self.assertNotIn("prop_states", first)
         self.assertIn("combat_events", first["timebase"]["job_local_seconds"])
         self.assertIn("vfx_events", first["timebase"]["job_local_seconds"])
 

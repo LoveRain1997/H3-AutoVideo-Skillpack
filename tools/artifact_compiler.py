@@ -525,11 +525,6 @@ def _normalize_design(aid, doc):
                     repairs += 1
     if aid == "drama_plan" and doc.get("schema_version") == "drama-director-plan/v2":
         from h3_rules.drama import voice_description_hash
-        if doc.get("inherit_persistent_state") is True:
-            from drama_state import expand_state_draft
-            del doc["inherit_persistent_state"]
-            expand_state_draft(doc)
-            repairs += 1
         def fill(row, name, value):
             nonlocal repairs
             if row.get(name) is None:
@@ -556,9 +551,6 @@ def _normalize_design(aid, doc):
             for job in scene.get("jobs") or []:
                 if not isinstance(job, dict):
                     continue
-                if (scene.get("blocking") or {}).get("state_timeline"):
-                    for field in ("handoff_in", "handoff_out"):
-                        fill(job, field, {})
                 span = job.get("scene_time_range")
                 if not isinstance(span, list) or len(span) != 2 or not all(type(v) in (float, int) for v in span):
                     continue

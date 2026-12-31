@@ -12,7 +12,7 @@
 
 | 路线 | 核心创作权威 | 实际提示词 | 备注 |
 |---|---|---|---|
-| `dance`（含 MV） | `task/art-direction.json`、`task/storyboard.json`、`task/dance-composition.json`、`task/music-analysis.json`（有音频）、参考映射 / 连续性设计；`task/storyboard-preview.json` 仅在显式关键帧/动作预演时按需存在 | `prompts/segNN.md` | 知识来源、动作库取用与连续性设计保存在现有设计权威和来源记录中；默认不要求线稿或静帧图片 |
+| `dance`（含 MV） | `task/art-direction.json`、`task/storyboard.json`、`task/dance-composition.json`、`task/music-analysis.json`（有音频）、参考映射 / 连续性设计；正式视觉资产登记在 `assets/manifest.json` 与 `task/reference-map.json`，没有预览回执 | `prompts/segNN.md` | 知识来源、动作库取用与连续性设计保存在现有设计权威和来源记录中；普通镜头不要求图片 |
 | `drama` | `task/drama/drama-plan.json`（结构化导演设计 + 剧情/台词/表演/分镜权威）、`task/common/`、参考映射 | `prompts/jobNN.md` | 不另建平行“母稿 Markdown”或固定镜头表 |
 | `motion_transfer` | `master/motion-sequence.json`（源动作/摄影事实与不确定）、`master/transfer-plan.json`（迁移授权/分段/承接/策略）、`task/reference-map.json` | `prompts/segNN.md` | 不默认输出 `task/transfer-master.md` 或 `reverse-engineering/*.md` 报告 |
 | `galgame` | `task/galgame/story-master.json`（角色/分支/场景权威）、`task/galgame/assets.json`（资产台账）、场景剧本、视觉计划、Ren'Py 工程 `game/*.rpy` 与 `game/images/` | 场景/正文或视觉提示词 | 不另建平行 `story-master.md` 复述 JSON |

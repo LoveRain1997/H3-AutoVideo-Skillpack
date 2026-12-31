@@ -13,137 +13,64 @@ from drama_timeline import timeline_errors
 
 class TestDramaState(unittest.TestCase):
     def setUp(self):
-        self.plan = json.loads((ROOT / "examples/drama/drama-plan.example.json").read_text(encoding="utf-8"))
+        self.plan = json.loads((ROOT / "tests/fixtures/drama-plan.legacy.json").read_text(encoding="utf-8"))
         self.scene = self.plan["scenes"][0]
 
-    def test_closed_eyes_with_gaze_target_is_not_schema_conflict(self):
-        character = self.scene["blocking"]["state_timeline"][0]["characters"][0]
-        character.update(eye_state="closed", gaze="toward the door")
+    def test_text_state_machine_and_pseudo_inheritance_are_gone(self):
+        for old in ("continuity_errors", "projected_handoff", "project_handoffs",
+                    "expand_state_draft"):
+            self.assertFalse(hasattr(ds, old), old)
+        # Matching prose in JSON never creates a seam requirement.
+        scene = {
+            "scene_id": "SC01",
+            "blocking": {"state_timeline": [
+                {"state_id": "ST-01", "at": 0, "characters": [
+                    {"character_id": "A", "appearance_state_asset_ids": ["AST-A-BASE"]}], "props": []},
+                {"state_id": "ST-02", "at": 2, "characters": [
+                    {"character_id": "A", "appearance_state_asset_ids": ["AST-A-BASE"]}], "props": []}],
+                    "initial_positions": [{"character_id": "A", "zone": "left"}]},
+            "shots": [{"shot_id": "SH1", "scene_start": 0, "scene_end": 2},
+                      {"shot_id": "SH2", "scene_start": 2, "scene_end": 4}],
+            "jobs": [
+                {"job_id": "J1", "shot_refs": ["SH1"], "scene_time_range": [0, 2],
+                 "duration_seconds": 2, "continuity_mode": "scene_opening"},
+                {"job_id": "J2", "shot_refs": ["SH2"], "scene_time_range": [2, 4],
+                 "duration_seconds": 2, "continuity_mode": "time_jump"}],
+        }
+        self.assertEqual(ds.state_errors(scene), [])
+        self.assertEqual(ds.seam_requirements({"scenes": [scene]}), {})
+        state_reset = {
+            **scene,
+            "blocking": {"state_timeline": [
+                {"state_id": "ST-01", "at": 0, "characters": [
+                    {"character_id": "A", "appearance_state_asset_ids": ["AST-A-OLD"]}], "props": []},
+                {"state_id": "ST-02", "at": 2, "characters": [
+                    {"character_id": "A", "appearance_state_asset_ids": ["AST-A-NEW"]}], "props": []}]},
+        }
+        # Asset versions may change at any cut without a JSON change_reasons entry.
+        self.assertEqual(ds.state_errors(state_reset), [])
+
+    def test_only_visual_state_asset_bindings_are_projected(self):
+        rows = self.scene["blocking"]["state_timeline"]
+        rows[0]["characters"][0]["appearance_state_asset_ids"] = ["AST-A-BASE"]
+        rows[1]["characters"][0]["appearance_state_asset_ids"] = ["AST-A-COAT"]
+        rows[0]["props"][0]["visual_state_asset_id"] = "AST-FOLDER-CLOSED"
+        spans = ds.job_world_state(self.scene, 0, rows[1]["at"])
+        self.assertEqual(spans[0]["characters"][0]["appearance_state_asset_ids"], ["AST-A-BASE"])
+        self.assertEqual(spans[0]["props"][0], {"asset_id": "AST-FOLDER",
+                                                "visual_state_asset_id": "AST-FOLDER-CLOSED"})
+        for key in ("position", "pose", "orientation", "support", "gaze", "state", "holder"):
+            self.assertNotIn(f'"{key}"', json.dumps(spans, ensure_ascii=False))
+
+    def test_state_snapshot_shape_is_minimal_and_structural(self):
+        rows = self.scene["blocking"]["state_timeline"]
+        rows[1]["at"] = rows[0]["at"]
         messages = " ".join(e["message"] for e in ds.state_errors(self.scene))
-        self.assertNotIn("E_SCENE_EYE_GAZE", messages)
-
-    def test_sparse_director_draft_materializes_before_validation(self):
-        import tempfile
-        from artifact_compiler import apply_design
-        self.plan["inherit_persistent_state"] = True
-        rows = self.scene["blocking"]["state_timeline"]
-        a = rows[0]["characters"][0]
-        a.update(appearance_details={"left_arm": "cut", "costume": "black"},
-                 appearance_state_asset_ids=["AST-BLACK", "AST-CUT"])
-        rows[1]["characters"][0].update(appearance_details={"costume": "white"},
-                                        appearance_state_asset_ids={"remove": ["AST-BLACK"], "add": ["AST-WHITE"]})
-        rows[0]["props"][0].update(owner="CHAR-A", hand="right", state="broken")
-        rows[1]["props"] = [{"asset_id": "AST-FOLDER", "holder": "CHAR-A", "hand": "left"}]
-        for row in rows[2:]:
-            row.pop("props")
-        request = {"artifacts": {"drama_plan": self.plan}}
-        with tempfile.TemporaryDirectory() as d:
-            target = Path(d) / "task/drama/drama-plan.json"
-            apply_design(d, "drama", request, write=False)
-            self.assertFalse(target.exists())
-            apply_design(d, "drama", request, write=True)
-            self.assertEqual(apply_design(d, "drama", request, write=True)["changed"], [])
-            actual = json.loads(target.read_text(encoding="utf-8"))
-            self.assertNotIn("inherit_persistent_state", actual)
-            end = actual["scenes"][0]["blocking"]["state_timeline"][-1]
-            self.assertEqual(end["characters"][0]["appearance_details"], {"left_arm": "cut", "costume": "white"})
-            self.assertEqual(end["characters"][0]["appearance_state_asset_ids"], ["AST-CUT", "AST-WHITE"])
-            self.assertEqual(end["props"], [{"asset_id": "AST-FOLDER", "holder": "CHAR-A", "owner": "CHAR-A",
-                                             "state": "broken", "hand": "left"}])
-            self.assertNotIn("props", rows[-1])
-
-    def test_sparse_reentry_respects_story_track_and_deliberate_release(self):
-        def scene(track, person, props):
-            return {"continuity_track": track, "blocking": {"state_timeline": [
-                {"characters": [dict(character_id="A", **person)], "props": props}]}}
-        plan = {"scenes": [
-            scene("main", {"appearance_details": {"left_arm": "cut"}, "pose": "standing"},
-                  [{"asset_id": "P", "holder": "A", "hand": "right", "state": "broken"}]),
-            scene("past", {}, []), scene("main", {"pose": "seated"}, []),
-            scene("main", {"appearance_details": {"left_arm": None}},
-                  [{"asset_id": "P", "holder": None, "location": "desk"}]),
-            scene("main", {}, [])]}
-        ds.expand_state_draft(plan)
-        _, past, now, release, later = [s["blocking"]["state_timeline"][0] for s in plan["scenes"]]
-        self.assertEqual(past, {"characters": [{"character_id": "A"}], "props": []})
-        self.assertEqual(now["characters"][0]["pose"], "seated")
-        self.assertEqual(now["characters"][0]["appearance_details"]["left_arm"], "cut")
-        self.assertEqual(now["props"][0]["hand"], "right")
-        self.assertEqual(release["props"], [{"asset_id": "P", "state": "broken", "location": "desk"}])
-        self.assertFalse(later["props"])
-        self.assertFalse(later["characters"][0].get("appearance_details"))
-
-    def test_cross_episode_physical_reset_cannot_hide_behind_matching_summary(self):
-        from drama_timeline import episode_jobs
-        self.scene.update(episode_id="EP01", ending_state={"continuity": {"knows": True}})
-        for row in self.scene["blocking"]["state_timeline"]:
-            row["characters"][0].update(appearance_state_asset_ids=["AST-BLACK", "AST-WOUND"],
-                                        appearance_details={"left_arm": "bleeding"})
-            row["props"][0].update(holder="CHAR-A", hand="left", owner="CHAR-A", state="broken")
-        second = copy.deepcopy(self.scene)
-        second.update(scene_id="SC02", episode_id="EP02",
-                      starting_state={"continuity": {"knows": True}, "discontinuity_reason": "later"})
-        for job in second["jobs"]:
-            job["job_id"] += "2"
-        self.plan["scenes"].append(second)
-        for row in second["blocking"]["state_timeline"]:
-            row["characters"][0].update(appearance_state_asset_ids=["AST-WHITE"])
-            row["characters"][0].pop("appearance_details")
-            row["props"][0].update(holder="CHAR-B", hand="right", state="intact")
-        opening = second["blocking"]["state_timeline"][0]
-        reasons = {"CHAR-A.AST-BLACK": "removed", "CHAR-A.AST-WHITE": "changed",
-                   "CHAR-A.AST-WOUND": "treated", "CHAR-A.left_arm": "healed",
-                   "AST-FOLDER.holder": "passed to B", "AST-FOLDER.hand": "B takes it",
-                   "AST-FOLDER.state": "repaired", "AST-FOLDER.location": "moved"}
-        with self.assertRaisesRegex(ValueError, "E_CONTINUITY_CHANGE"):
-            episode_jobs(self.plan)
-        messages = " ".join(e["message"] for e in timeline_errors(self.plan))
-        for key in reasons:
-            self.assertIn(key, messages)
-        opening["change_reasons"] = reasons
-        self.assertEqual(ds.continuity_errors(self.plan), [])
-        self.assertEqual(len(episode_jobs(self.plan)), 2)
-        del reasons["CHAR-A.AST-WOUND"]
-        self.assertIn("CHAR-A.AST-WOUND", ds.continuity_errors(self.plan)[0]["message"])
-
-    def test_cutaway_and_flashback_do_not_reset_present(self):
-        row = self.scene["blocking"]["state_timeline"][-1]
-        row["characters"][0]["appearance_details"] = {"left_arm": "bandage"}
-        row["props"][0].update(holder="CHAR-A", hand="right")
-        opening = copy.deepcopy(row)
-        opening["characters"][0].pop("appearance_details")
-        opening["props"] = []
-        self.plan["scenes"].extend([
-            {"scene_id": "SC02", "blocking": {"state_timeline": [
-                {"state_id": "away", "characters": [], "props": []}]}},
-            {"scene_id": "SC03", "continuity_track": "memory", "blocking": {"state_timeline": [opening]}},
-            {"scene_id": "SC04", "blocking": {"state_timeline": [opening]}}])
-        errors = ds.continuity_errors(self.plan)
-        self.assertEqual(len(errors), 2)
-        self.assertTrue(all(e["path"].startswith("SC04/") for e in errors))
-        self.plan["scenes"][-1]["blocking"]["state_timeline"] = [row]
-        self.assertEqual(ds.continuity_errors(self.plan), [])
-
-    def test_performance_only_event_cannot_erase_injury(self):
-        from check_deliverables import schema_check
-        import tempfile
-        rows = self.scene["blocking"]["state_timeline"]
-        self.scene["continuity_track"] = "main"
-        for row in rows:
-            row["characters"][0]["appearance_details"] = {"left_arm": "bandaged"}
-            row["props"][0].update(owner="CHAR-B", visual_state_asset_id="AST-TORN")
-        rows[0]["props"][0]["hand"] = "right"
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "plan.json"
-
-            def check():
-                path.write_text(json.dumps(self.plan), encoding="utf-8")
-                return schema_check(path, "schemas/drama-plan-v2.schema.json")
-            self.assertEqual(check(), ("VALID", []))
-            rows[2]["characters"][0].pop("appearance_details")
-            self.assertIn("CHAR-A.left_arm", str(check()))
-            rows[2]["change_reasons"] = {"CHAR-A.left_arm": "  "}
-            self.assertEqual(check()[0], "INVALID")
+        self.assertIn("E_SCENE_STATE_TIME", messages)
+        rows[1]["at"] = rows[0]["at"] + 1
+        rows[0]["characters"].append({"character_id": rows[0]["characters"][0]["character_id"]})
+        self.assertIn("E_SCENE_STATE_DUPLICATE",
+                      json.dumps(ds.state_errors(self.scene), ensure_ascii=False))
 
     def test_version_binding_checks_compiled_slot_and_frame_time(self):
         import entry_preparation
@@ -182,15 +109,18 @@ class TestDramaState(unittest.TestCase):
             wound.update(input_slot="ref_image_0", picture_label="<Picture 1>")
             self.assertEqual(check(), [])
 
-    def test_cross_episode_continuity(self):
+    def test_cross_episode_grouping_does_not_require_art_state_prose(self):
         from drama_timeline import episode_jobs
+        # Multi-episode Jobs group by real episode boundaries. Story-state prose
+        # (old ending_state/starting_state copies) is not an engineering contract.
         a = {"episode_id": "EP01", "jobs": [{"job_id": "J01"}],
              "ending_state": {"continuity": {"knows": False}}}
         b = {"episode_id": "EP02", "jobs": [{"job_id": "J02"}],
              "starting_state": {"continuity": {"knows": True}}}
-        with self.assertRaisesRegex(ValueError, "跨集状态冲突"):
-            episode_jobs({"scenes": [a, b]})
-        b["starting_state"]["continuity"]["knows"] = False
+        self.assertEqual(episode_jobs({"scenes": [a, b]}), {"EP01": ["J01"], "EP02": ["J02"]})
+        for scene in (a, b):
+            scene.pop("ending_state", None)
+            scene.pop("starting_state", None)
         self.assertEqual(episode_jobs({"scenes": [a, b]}), {"EP01": ["J01"], "EP02": ["J02"]})
 
     def test_multi_shot_job_is_rejected(self):
@@ -199,24 +129,11 @@ class TestDramaState(unittest.TestCase):
         first["shot_refs"] += second["shot_refs"]
         self.assertTrue(any("拆分 Job" in err["message"] for err in timeline_errors(self.plan)))
 
-    def test_example_state_and_clock(self):
-        self.assertEqual(timeline_errors(self.plan), [])
-        first, second = self.scene["jobs"][:2]
-        a = ds.projected_handoff(self.scene, first, "handoff_out")
-        b = ds.projected_handoff(self.scene, second, "handoff_in")
-        self.assertEqual(a["state_id"], b["state_id"])
-        self.assertEqual(a["characters"], b["characters"])
-        self.assertEqual(len(b["characters"]), 2)
-
     def test_reject_reset_and_missing_anchor(self):
         job = self.scene["jobs"][1]
         job.pop("continuity_anchor")
         messages = " ".join(e["message"] for e in ds.state_errors(self.scene))
         self.assertIn("E_CONTINUITY_ANCHOR_MISSING", messages)
-
-    def test_reject_missing_state_effect(self):
-        self.scene["scene_timeline"]["actor_events"][0].pop("state_after")
-        self.assertIn("E_SCENE_STATE_EFFECT", " ".join(e["message"] for e in ds.state_errors(self.scene)))
 
     def test_actual_runtime_reference_binding(self):
         req = ds.seam_requirements(self.plan)["S02"]

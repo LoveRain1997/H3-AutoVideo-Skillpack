@@ -594,41 +594,20 @@
           ]
         },
         {
-          "id": "video.continuity.addguide_chain",
-          "label": "同镜头跨 Job AddGuide 引导",
-          "summary": "ComfyUI 同一长镜头超出单窗时长时，将前段视频接入后段采样链保持运动连续。",
+          "id": "video.continuity.long_shot",
+          "label": "长镜头连续生成",
+          "summary": "同一不中断长镜头超过普通短片段时，由 Provider 的真实连续机制完成：Tela 用同 Job 窗口化或跨 Job 媒体续接，ComfyUI 用 AddGuide 链；不提供单窗长视频，也不把内部技术机制作为独立导演能力。",
           "default_necessity": "optional",
           "produces": [
+            "windowed_job_binding",
+            "extend_job_binding",
             "addguide_job_binding"
           ],
           "owner_skills": [
+            "python-script-generator",
             "workflow-adapter"
-          ]
-        },
-        {
-          "id": "video.continuity.tela_extend",
-          "label": "Tela 跨 Job 媒体续接",
-          "summary": "Tela 跨生成任务延续同一镜头时，从上一段媒体尾部续接并裁去重叠区。",
-          "default_necessity": "optional",
-          "produces": [
-            "extend_job_binding"
-          ],
-          "owner_skills": [
-            "python-script-generator"
           ],
           "interface_id": "video.video_extension"
-        },
-        {
-          "id": "video.continuity.windowed_long_video",
-          "label": "Tela 同 Job 窗口化",
-          "summary": "Tela 单个长镜头任务内部以多个重叠窗口生成，使一个长镜头无需按固定秒数硬拆成多镜。",
-          "default_necessity": "optional",
-          "produces": [
-            "windowed_job_binding"
-          ],
-          "owner_skills": [
-            "python-script-generator"
-          ]
         }
       ]
     },
@@ -1327,8 +1306,7 @@
         "model.route_selection",
         "sampling.sigma_schedule",
         "video.condition.audio_reference",
-        "video.continuity.tela_extend",
-        "video.continuity.windowed_long_video"
+        "video.continuity.long_shot"
       ],
       "input_contract": [
         "project_facts",
@@ -1358,7 +1336,7 @@
       "type": "adapter",
       "capabilities": [
         "execution.workflow_analysis",
-        "video.continuity.addguide_chain"
+        "video.continuity.long_shot"
       ],
       "input_contract": [
         "comfyui_api_workflow"
@@ -2569,7 +2547,7 @@
     },
     {
       "id": "impl.addguide_chain.build",
-      "capability_id": "video.continuity.addguide_chain",
+      "capability_id": "video.continuity.long_shot",
       "kind": "script",
       "provider": "templates/build.py",
       "path": "templates/build.py",
@@ -2598,7 +2576,7 @@
     },
     {
       "id": "impl.tela_extend.build",
-      "capability_id": "video.continuity.tela_extend",
+      "capability_id": "video.continuity.long_shot",
       "kind": "script",
       "provider": "tools/tela_window_plan.py",
       "path": "tools/tela_window_plan.py",
@@ -2627,7 +2605,7 @@
     },
     {
       "id": "impl.windowed_long_video.build",
-      "capability_id": "video.continuity.windowed_long_video",
+      "capability_id": "video.continuity.long_shot",
       "kind": "script",
       "provider": "tools/tela_window_plan.py",
       "path": "tools/tela_window_plan.py",

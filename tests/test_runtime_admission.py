@@ -39,13 +39,16 @@ class RuntimeAdmission(unittest.TestCase):
         with mock.patch.object(rr, "route_director", return_value="different"):
             self.assertFalse(rr._identity_compatible(current, rr._identity("dance", "full_music_mv")))
 
-    def test_public_preview_errors_are_structured_and_offline(self):
+    def test_retired_preview_commands_are_structured_and_offline(self):
         with tempfile.TemporaryDirectory() as tmp:
             cli = [sys.executable, "-X", "utf8", "-B", str(ROOT / "scripts/h3av.py"), "image"]
             result = subprocess.run(cli + ["--project", tmp, "preview"], capture_output=True)
             self.assertEqual(result.returncode, 2)
-            self.assertEqual(json.loads(result.stdout)["code"], "E_IMAGE_PREVIEW")
+            self.assertEqual(json.loads(result.stdout)["code"], "E_IMAGE_COMMAND_RETIRED")
             self.assertFalse(list(Path(tmp).iterdir()))
-            for args in (["asset", "--help"], ["--project", tmp, "preview", "--help"]):
-                result = subprocess.run(cli + args, capture_output=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
+            result = subprocess.run(cli + ["asset", "--help"], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            retired = subprocess.run(cli + ["--project", tmp, "preview", "--help"], capture_output=True)
+            self.assertEqual(retired.returncode, 2)
+            legacy = subprocess.run(cli[:-1] + ["storyboard", "--help"], capture_output=True)
+            self.assertEqual(legacy.returncode, 2)

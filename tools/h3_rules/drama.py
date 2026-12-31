@@ -32,7 +32,6 @@ _TOOLS_DIR = Path(__file__).resolve().parents[1]
 if str(_TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(_TOOLS_DIR))
 
-ART_KEYS = ("lighting", "color", "depth", "texture", "mood")
 SHOT = re.compile(r"(?m)^[ \t]*\[Shot[ \t]+(\d+)\](.*)$")
 # Same-line contract: the timestamp belongs to the [Shot N] line, never a following line.
 SHOT_AT = re.compile(r"^[ \t,;:—-]{0,8}At\s+(\d{1,2}):(\d{2})\.(\d{3})")
@@ -283,20 +282,13 @@ def audit_voice_prompt(body: str, expected: dict, by_id: dict[str, dict],
                      "若当前工作流没有音频槽位，不得在文字里假装已注入")
 
 
-def _appearance_ids(job: dict, side: str) -> dict[str, frozenset[str]]:
-    out: dict[str, frozenset[str]] = {}
-    for c in (job.get(side) or {}).get("characters", []) or []:
-        if not isinstance(c, dict):
-            continue
-        cid = c.get("character_id")
-        ids = c.get("appearance_state_asset_ids") or []
-        if cid and ids:
-            out[cid] = frozenset(ids)
-    return out
-
-
 def audit_appearance_state(plan: dict, root: Path, aud: "Audit") -> None:
-    """Check declared visual-state asset refs and unexplained adjacent changes."""
+    """Check declared visual-state asset refs in the minimal state snapshots.
+
+    Reading pose/position prose, cross-Job transition reasons or matching text
+    states is not an execution check; actual input binding lives in
+    entry_preparation.visual_binding_errors.
+    """
     assets: dict[str, dict] = {}
     rel = plan.get("asset_registry_ref")
     p = (root / rel) if rel and not Path(rel).is_absolute() else (Path(rel) if rel else None)
@@ -307,37 +299,36 @@ def audit_appearance_state(plan: dict, root: Path, aud: "Audit") -> None:
         except (OSError, json.JSONDecodeError):
             assets = {}
     for sc in plan.get("scenes", []) or []:
-        previous = None
-        for job in sc.get("jobs", []) or []:
-            for side in ("handoff_in", "handoff_out"):
-                for c in (job.get(side) or {}).get("characters", []) or []:
-                    if not isinstance(c, dict):
-                        continue
-                    cid = c.get("character_id")
-                    for aid in c.get("appearance_state_asset_ids") or []:
-                        asset = assets.get(aid)
-                        if asset is None:
-                            aud.error("E_APPEARANCE_STATE_MISSING", f"{job.get('job_id')}.{side}",
-                                      f"{cid} references unknown asset {aid}")
-                        elif asset.get("owner_id") != cid:
-                            aud.error("E_APPEARANCE_STATE_OWNER", f"{job.get('job_id')}.{side}",
-                                      f"{aid} belongs to {asset.get('owner_id')!r}, not {cid!r}")
-                        elif asset.get("status") != "active":
-                            aud.error("E_APPEARANCE_STATE_INACTIVE", f"{job.get('job_id')}.{side}",
-                                      f"{aid} status is {asset.get('status')!r}")
-            if previous is not None:
-                before = _appearance_ids(previous, "handoff_out")
-                after = _appearance_ids(job, "handoff_in")
-                transition = (job.get("handoff_in") or {}).get("appearance_transition") or {}
-                if not transition.get("reason"):
-                    for cid in sorted(set(before) | set(after)):
-                        if before.get(cid, frozenset()) != after.get(cid, frozenset()):
-                            aud.note("N_APPEARANCE_STATE_CHANGE", str(job.get("job_id")),
-                                     f"{cid} 的外观状态从 {sorted(before.get(cid, frozenset()))} "
-                                     f"变为 {sorted(after.get(cid, frozenset()))}，"
-                                     "但 handoff_in 没有 appearance_transition.reason；"
-                                     "换装/受伤/时间跳跃应有剧情依据")
-            previous = job
+        for row in (sc.get("blocking") or {}).get("state_timeline") or []:
+            if not isinstance(row, dict):
+                continue
+            where = f"{sc.get('scene_id')}/{row.get('state_id')}"
+            for person in row.get("characters") or []:
+                if not isinstance(person, dict):
+                    continue
+                cid = person.get("character_id")
+                for aid in person.get("appearance_state_asset_ids") or []:
+                    asset = assets.get(aid)
+                    if asset is None:
+                        aud.error("E_APPEARANCE_STATE_MISSING", where,
+                                  f"{cid} references unknown asset {aid}")
+                    elif asset.get("owner_id") != cid:
+                        aud.error("E_APPEARANCE_STATE_OWNER", where,
+                                  f"{aid} belongs to {asset.get('owner_id')!r}, not {cid!r}")
+                    elif asset.get("status") != "active":
+                        aud.error("E_APPEARANCE_STATE_INACTIVE", where,
+                                  f"{aid} status is {asset.get('status')!r}")
+            for prop in row.get("props") or []:
+                if not isinstance(prop, dict) or not prop.get("visual_state_asset_id"):
+                    continue
+                aid = prop["visual_state_asset_id"]
+                asset = assets.get(aid)
+                if asset is None:
+                    aud.error("E_APPEARANCE_STATE_MISSING", where,
+                              f"{prop.get('asset_id')} references unknown asset {aid}")
+                elif asset.get("status") != "active":
+                    aud.error("E_APPEARANCE_STATE_INACTIVE", where,
+                              f"{aid} status is {asset.get('status')!r}")
 
 
 def quoted(text: str) -> list[str]:
@@ -386,8 +377,6 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     plan = json.loads(plan_p.read_text(encoding="utf-8"))
     proj = json.loads(proj_p.read_text(encoding="utf-8"))
-    from drama_state import project_handoffs
-    plan = project_handoffs(plan)
     lines = {l["line_id"]: l for l in plan.get("dialogue_lines", [])}
     aud = Audit()
     stats: list[dict] = []
@@ -436,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
         mapped = seg is not None
         if seg is None:
             seg = scenes[idx] if idx < len(scenes) else {}
-        body = seg.get("prompt", "") if seg else ""
+        body = seg.get("source_prompt", seg.get("prompt", "")) if seg else ""
         loc = f"segments[{jid}]" if mapped else f"prompts[{idx}] {jid}"
         scene_refs = seg.get("ref_files") or seg.get("ref_assets") or []
         if not body:
@@ -474,15 +463,7 @@ def main(argv: list[str] | None = None) -> int:
                     aud.note("N_RETENTION_LABEL", loc, f"{r} 的关系行没有关系词")
         audit_shot_syntax(body, job, float(job.get("duration_seconds") or 0), aud, loc)
 
-        # Scene art declarations are structured data that must exist. Whether
-        # the body realises them is an independent-review question, not a
-        # keyword match.
-        art = sc.get("art_direction") or {}
-        for k in ART_KEYS:
-            if not str(art.get(k) or "").strip():
-                aud.note("N_ART_MISSING", f"{sc.get('scene_id')}.art_direction.{k}",
-                         "Scene 未声明该美术通道；是否成立交独立评审")
-
+        # Scene art direction is director manuscript/prompt content, not a JSON gate.
         # 1 dialogue verbatim, read from the authoritative Scene clock
         expected = expected_lines(sc, job, lines)
         if plan.get("schema_version")=="drama-director-plan/v2":
@@ -514,9 +495,6 @@ def main(argv: list[str] | None = None) -> int:
             "scene": sc.get("scene_id"),
             "lines": len(expected),
             "line_ids": ",".join(expected) or "—",
-            "art": sum(1 for k in ART_KEYS if str(art.get(k) or "").strip()),
-            "anchors": "in/out" if (job.get("handoff_in") or {}).get("prompt_anchor")
-                       and (job.get("handoff_out") or {}).get("prompt_anchor") else "missing",
         })
         for lid, line in expected.items():
             if norm_speech(line["text"]) not in norm_speech(body):

@@ -121,7 +121,7 @@ class DirectorMapTests(unittest.TestCase):
         self.assertEqual(doc["summary"]["shots_verified"], 0)
         self.assertEqual(doc["summary"]["continuity_boundaries"], 1)
         codes = {i["code"] for i in doc["issues"]}
-        # No explicit lineart_keyframes/keyframe_shots/action previsualization:
+        # No explicit lineart_keyframes/keyframe requests/action previsualization:
         # plain text-directed shots neither require images nor report missing previews.
         self.assertNotIn("E_MAP_PREVIEW_MISSING", codes)
         self.assertNotIn("E_MAP_VISUAL_MISSING", codes)

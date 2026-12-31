@@ -201,7 +201,7 @@ Shot 是导演镜头单位，Segment 是生成单位；一个 Segment 可以包�
 
 段长按锁定引擎的真实上限：
 - ComfyUI 单段不超过 15 秒；
-- Tela single_pass 651 帧 / 27.125 秒；
+- Tela 普通短片段 124 帧以内才用 `single_pass`；超过即统一走 `windowed_long_video` 连续窗口生成或跨 Job Extend（651 帧只是引擎单次采样边界，不是单窗长视频路线）；
 - Tela windowed_long_video 单 Job 可任意长（当前策略上限 600 秒），按窗口计划执行。
 
 五、质量审查
@@ -277,7 +277,7 @@ Job 时间轴是从 Scene 时间轴派生的局部视图，不得重新发明事
 四、生成 Job
 完整导演计划成立后，按实际镜头与生成限制编译 Job。
 
-- Job 时长由内容与锁定引擎上限决定：ComfyUI 单 Job ≤15 秒；Tela `single_pass` ≤651 帧（约 27.125 秒），更长走 `windowed_long_video`；不套用统一的 4–15 秒整数限制。
+- Job 时长由内容与锁定引擎上限决定：ComfyUI 单 Job ≤15 秒；Tela 普通短片段 124 帧以内才用 `single_pass`，超过即走 `windowed_long_video` 连续窗口生成（不提供单窗长视频）；不套用统一的 4–15 秒整数限制。
 - 短剧每个 Job 只覆盖一个 Shot，长镜可以跨 Job。按 v2 的 duration_seconds 约束安排整秒窗口，短动作与对白在 Scene 时钟内保留小数秒。
 - Job 边界不等于剪辑点。
 - 同一镜头跨 Job 时，必须明确 continuity_mode 和接缝实现方式。

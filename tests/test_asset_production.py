@@ -116,6 +116,99 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertEqual(by_id["character_identity:CHAR-A"]["asset_role"], "character_sheet")
         self.assertEqual(by_id["character_state:CHAR-A:AST-A-HURT"]["reference_images"], [])
 
+    def test_storyboard_and_action_assets_use_generic_asset_lane_without_preview_artifacts(self):
+        plan = json.loads(json.dumps(_plan()))
+        scene = plan["scenes"][0]
+        plan["lineart_keyframes"] = [{
+            "id": "LK1", "shot_id": "SH01", "purpose": "complex blocking",
+            "why_text_insufficient": "text cannot express multi-person spacing",
+            "panels": [{"shot_id": "SH01"}, {"shot_id": "SH01"}],
+        }]
+        scene["shots"][0]["action_previsualization"] = {
+            "status": "required", "reason": "weapon contact",
+            "moments": [{"id": "A01", "purpose": "contact", "shot_id": "SH01"}],
+            "delivery": {"control": "storyboard_panels", "required_model_input": True},
+        }
+        doc = reqs.derive_requirements(self.root, plan)
+        by_id = {r["requirement_id"]: r for r in doc["requirements"]}
+        self.assertEqual(by_id["storyboard_lineart:LK1"]["kind"], "storyboard_lineart")
+        self.assertEqual(by_id["storyboard_lineart:LK1"]["asset_id"], "LINEART-LK1")
+        self.assertEqual(by_id["storyboard_lineart:LK1"]["jobs"], ["S01"])
+        self.assertEqual(by_id["storyboard_lineart:LK1"]["panels"][0]["shot_id"], "SH01")
+        self.assertEqual(by_id["action_storyboard:S01"]["kind"], "action_storyboard")
+        self.assertEqual(by_id["action_storyboard:S01"]["asset_id"], "ACTION-S01")
+        self.assertEqual(by_id["action_storyboard:S01"]["moment_ids"], ["A01"])
+        self.assertEqual(by_id["action_storyboard:S01"]["keyframe_control"], "storyboard_panels")
+        self.assertTrue(reqs.production_authorized_by_default("storyboard_lineart"))
+        self.assertTrue(reqs.production_authorized_by_default("action_storyboard"))
+        self.assertTrue(reqs.production_authorized_by_default("keyframe"))
+
+        (self.root / "task/drama/drama-plan.json").write_text(
+            json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+        (self.root / "previews/storyboard").mkdir(parents=True, exist_ok=True)
+        (self.root / "previews/storyboard/stale.json").write_text("{}", encoding="utf-8")
+        reqs.fulfill(self.root, "storyboard_lineart:LK1", self.image("lineart.png"), approve=True)
+        reqs.fulfill(self.root, "action_storyboard:S01", self.image("action.png"), approve=True)
+        refmap = json.loads((self.root / "task/reference-map.json").read_text(encoding="utf-8"))
+        assets = {a["asset_id"]: a for a in refmap["assets"]}
+        self.assertEqual(assets["LINEART-LK1"]["role"], "camera_composition")
+        self.assertNotIn("keyframe_control", assets["LINEART-LK1"])
+        self.assertNotIn("shot_id", assets["LINEART-LK1"])
+        self.assertEqual(assets["ACTION-S01"]["role"], "action_storyboard")
+        self.assertEqual(assets["ACTION-S01"]["keyframe_control"], "storyboard_panels")
+        for field in ("shot_id", "keyframe_order", "time_position", "temporal_role"):
+            self.assertNotIn(field, assets["ACTION-S01"])
+        after = {r["requirement_id"]: r for r in reqs.derive_requirements(self.root, plan)["requirements"]}
+        self.assertEqual(after["storyboard_lineart:LK1"]["status"], "covered")
+        self.assertEqual(after["action_storyboard:S01"]["status"], "covered")
+        self.assertFalse((self.root / "task/storyboard-preview.json").exists())
+
+    def test_keyframe_requests_bind_native_first_last_and_intermediate_fields(self):
+        (self.root / "task/drama/drama-plan.json").write_text("{}", encoding="utf-8")
+        requests = [
+            {"kind": "keyframe", "asset_id": "KF-OPEN", "shot_id": "SH01",
+             "keyframe_order": 1, "temporal_role": "opening_keyframe", "keyframe_control": "native_keyframe"},
+            {"kind": "keyframe", "asset_id": "KF-MID", "shot_id": "SH01",
+             "keyframe_order": 2, "temporal_role": "intermediate", "keyframe_control": "native_keyframe",
+             "time_position": 0.5},
+            {"kind": "keyframe", "asset_id": "KF-END", "shot_id": "SH01",
+             "keyframe_order": 3, "temporal_role": "end", "keyframe_control": "native_keyframe"},
+        ]
+        (self.root / "task/common/asset-registry.json").write_text(
+            json.dumps({"schema_version": "asset-registry/v1", "assets": [], "requests": requests}),
+            encoding="utf-8")
+        doc = reqs.derive_requirements(self.root, {})
+        self.assertEqual({r["requirement_id"] for r in doc["requirements"]},
+                         {"request:KF-OPEN", "request:KF-MID", "request:KF-END"})
+        for req_id, name in (("request:KF-OPEN", "open.png"), ("request:KF-MID", "mid.png"),
+                             ("request:KF-END", "end.png")):
+            reqs.fulfill(self.root, req_id, self.image(name), approve=True)
+        refmap = json.loads((self.root / "task/reference-map.json").read_text(encoding="utf-8"))
+        assets = {a["asset_id"]: a for a in refmap["assets"]}
+        self.assertEqual(assets["KF-OPEN"]["role"], "opening_hero_keyframe")
+        self.assertEqual(assets["KF-OPEN"]["temporal_role"], "opening_keyframe")
+        self.assertEqual(assets["KF-OPEN"]["keyframe_control"], "native_keyframe")
+        self.assertEqual(assets["KF-MID"]["keyframe_order"], 2)
+        self.assertEqual(assets["KF-MID"]["time_position"], 0.5)
+        self.assertEqual(assets["KF-END"]["temporal_role"], "end")
+        self.assertEqual(assets["KF-END"]["keyframe_control"], "native_keyframe")
+        self.assertEqual(reqs.fulfill(
+            self.root, "request:KF-END", self.image("end.png"), approve=True)["duplicate"], False)
+
+    def test_storyboard_root_lineart_derives_without_drama_plan(self):
+        (self.root / "task/drama/drama-plan.json").rename(self.root / "task/drama/plan.bak")
+        (self.root / "task/storyboard.json").write_text(json.dumps({
+            "lineart_keyframes": [{
+                "id": "D1", "shot_id": "SH01", "purpose": "formation",
+                "why_text_insufficient": "complex spacing",
+                "panels": [{"shot_id": "SH01"}, {"shot_id": "SH01"}],
+            }],
+        }), encoding="utf-8")
+        doc = reqs.derive_requirements(self.root)
+        self.assertEqual(doc["status"], "NEEDS_PRODUCTION")
+        by_id = {r["requirement_id"]: r for r in doc["requirements"]}
+        self.assertEqual(by_id["storyboard_lineart:D1"]["asset_id"], "LINEART-D1")
+
     def test_fulfill_registers_binds_and_closes_gaps(self):
         results = self.fulfill_all(approve=True)
         labels = [r["reference_map"]["label"] for r in results]
@@ -206,8 +299,8 @@ class AssetProductionClosure(unittest.TestCase):
         probe = project_cli._asset_production_probe(self.root, plan_doc=self.plan)
         self.assertEqual(probe["status"], "NEEDS_PRODUCTION")
         self.assertEqual(probe["summary"]["gaps"], 6)
-        self.assertIn('knowledge context --project', probe["commands"]["preview_job"])
-        self.assertIn('--job "<JOB>"', probe["commands"]["preview_job"])
+        self.assertIn('knowledge context --project', probe["commands"]["job_context"])
+        self.assertIn('--job "<JOB>"', probe["commands"]["job_context"])
         first = probe["requirements"][0]
         self.assertEqual(first["kind"], "character_identity")
         self.assertTrue(first["auto_produce"])

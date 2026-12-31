@@ -169,7 +169,7 @@
 | 可脱手 / 转交 / 收纳 / 损坏 | `droppable`、`transferable`、`holsterable`、`breakable` | 导演声明本场允许的状态转换；未声明不等于禁止，但改变状态时必须在 `state_timeline` 或 `combat_events[].state_after` 写明依据 |
 | 特效是否依附 | `vfx_attached` + `vfx_events[].attached_to` | 依附武器/机体的特效跟实体走，不独立漂移 |
 | 参考图 | `asset_id` → `reference-map.json` | 参考图只授予外观，不授予数量；提示词写清本镜实际出现的兵器数 |
-| 跨 Job 道具状态记录 | `blocking.state_timeline` + `job.handoff_in/out.props` | 换手、掉落、损坏必须落成状态快照，由编译器投影给相邻 Job 作设计/审阅记录；这是剧情与道具事实，不保证独立 H3 精确复制上一段画面，段界仍按标准影视转场自足建立第一帧或走真实无缝机制 |
+| 跨 Job 道具状态记录 | `blocking.state_timeline` + 自然语言母稿 / 提示词中的道具状态 | 换手、掉落、损坏必须落成状态快照或真实资产绑定；不写 `job.handoff_in/out.props` JSON。这是剧情与道具事实，不保证独立 H3 精确复制上一段画面，段界仍按标准影视转场自足建立第一帧或走真实无缝机制 |
 
 **数量守恒**：每个 Shot 的正文只写本镜实际可见的兵器/挂载数量与持有手。参考图或动作宫格里出现的兵器不是额外武器；"左手剑诀不是第二把剑"这类非武器姿态要么不占兵器数量，要么在 `prop_states` 写明它是空手姿态。
 
@@ -193,7 +193,7 @@
 | 攻防链与因果 | `combat_events[]`（Scene 时钟） | 当前 Job 窗口内的动作先后、接触点、受力与结果 |
 | 动作节点 | Shot `action_previsualization`（需要时） | 按已批准动作宫格参考写身体/兵器关系，不写宫格编号 |
 | 兵器与实体 | `blocking.prop_states` + `asset-registry` | 本镜兵器数量、持有手、可见状态 |
-| 战损/换手 | `state_timeline` + `handoff` | 入态已有的伤/持握，不重新发明 |
+| 战损/换手 | `state_timeline` + 母稿/提示词入态 | 入态已有的伤/持握，不重新发明 |
 | 摄影与切点 | `shots[].camera_design` + `camera_events` | 摄影机相对位置、跟招触发/速度/落幅、接触时可读性与冲击反应；切点落在发力或命中瞬间，运镜按 §2.2.7 |
 | 节奏与速度 | Shot 时长、动作设计、`camera_design` 与表演 | 开场已在动作中、一镜一个主任务、起—爆—顿—收的速度反差、命中后的可见短暂停顿；不写多组等速攻防 |
 | 动作密度与写法 | Shot 动作设计、表演与镜头设计 | 每拍写清入态／发力／结果／出态；按任务选 3–5 个纹理模块并跨镜轮换，不每镜填满同一套清单；自然段落随快慢变句式 |

@@ -58,14 +58,15 @@ def prepare(plan, job_id, contract, *, include_prompt_skill=False):
     scene = next(s for s in source["scenes"] if s["scene_id"] == context["scene_id"])
     job = next(j for j in scene["jobs"] if j["job_id"] == job_id)
     context["reference_ids"] = job.get("reference_ids", [])
-    context["blocking"] = scene.get("blocking", {})
-    context["art_direction"] = scene["art_direction"]
+    context["blocking"] = scene.get("blocking") or {}
+    context["art_direction"] = scene.get("art_direction") or {}
     local = [event for track in context["timeline"].values() for event in track]
     refs = {e.get(key) for e in local for key in ("action_ref", "trigger_ref", "stimulus_ref")}
     refs.difference_update(e["event_id"] for e in local)
+    scene_timeline = scene.get("scene_timeline") or {}
     context["linked_events_scene_seconds"] = [
-        event for track in scene["scene_timeline"].values() for event in track
-        if event["event_id"] in refs
+        event for track in scene_timeline.values() if isinstance(track, list) for event in track
+        if isinstance(event, dict) and event.get("event_id") in refs
     ]
     context.update(creative_contract=evidence, review_dimensions=DIMENSIONS,
                    criteria=(ROOT / "references/drama-creative-contract.md").read_text(encoding="utf8"))

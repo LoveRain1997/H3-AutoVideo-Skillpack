@@ -73,6 +73,26 @@ L3 不是僵硬流水线。导演可以反复调用功能 Skill；DICI 只固定
 - 脚本无法兑现硬要求时，必须返回缺失能力，不能静默降级；
 - 任何执行结果都能追溯：导演意图 → 能力请求 → 功能 Skill → 模型选择 → 编译参数 → 真实产物。
 
+### Provider 权威与能力并集
+
+H3 Skillpack 是统一创作入口，也是能力并集型系统，不是取引擎交集的最低公共能力系统。各层权威边界：
+
+| 内容 | 权威来源 |
+|---|---|
+| Tela CLI 参数、权重与采样配方、H3 提示词语法与结构、参数组合限制、新功能用法 | Tela 官方 Skill |
+| ComfyUI H3 节点与参数 | ComfyUI 实际节点及其官方文档 |
+| 创作能力定义、创作决策与能力选择、功能封装与工程执行、艺术设计与质量标准 | H3 Skillpack |
+
+执行规则：
+
+- Provider 独立声明支持状态；具体机制（如 Tela Extend、AddGuide、Windowed Long Video、RefMod）在 Provider 实现层分别登记，不把某引擎不支持误写成整个创作能力不存在。
+- **长镜头连续生成是单一创作能力。** 导演只提“同一长镜头持续多长时间、中间要发生什么”，不选择窗口化、Extend 还是 AddGuide；具体走同 Job 内部窗口、跨 Job 续接还是 AddGuide 引导，由 Provider 适配按引擎能力、时长和返工边界内部决定。Windowed Long Video、Tela Extend、AddGuide Chain 是 Provider 实现机制，不作为三个导演可见能力分别暴露。Skillpack 不提供“一次生成整条长镜头、不做连续接力”的路线，长镜头一律由 Provider 按统一能力完成连续生成并收尾成一条成片。迁移前现有能力目录中的机制 ID 暂作实现层登记保留，后续实现轮合并到统一能力。
+- 不为兼容较弱 Provider 而限制领先 Provider 的新能力，也不要求两个 Provider 的 H3 功能完全对等。
+- 新能力先通过现有能力目录、模型档案、Provider 适配与能力解析封装，再向导演开放；禁止绕过 H3 统一能力层直接拼装 Tela CLI。
+- 上游官方支持但尚未封装的能力标为“未接入”，不得伪造支持或用近似机制冒充；封装后未真跑标为“未验证”；当前环境缺权重/依赖标为“不可用”；由导演重新选择合法实现，遵守引擎锁定，不静默换引擎或降级。
+- Tela 路径的提示词语法与结构（包括非 Ref2VA 组织、compact 适用条件、首尾帧标签与参考组合）按 Tela 官方规范；H3 只可在官方允许范围内增强艺术表现，不自行制定与引擎原生规范相反的旧限制。
+- 官方支持、工程接入、真实运行验证三者分开记录；状态表达复用 `references/capability-abstraction/status-semantics.md` 的现有维度，不另建注册系统。
+
 ## 最小用法
 
 ```powershell
@@ -116,7 +136,7 @@ preflight/runtime all call `audio_binding.resolve_audio_context(effective_scene,
 effective_video_map, effective_graph, engine)`; Scene overrides are merged over the top-level
 `video_map` first.  A scene override that loses top-level audio slots or swaps delivery/driver
 wiring must fail with structured `E_AUDIO_*` diagnostics aggregated by root cause.
-Unknown custom CF frame/timecode paths need specialized evidence. `video.continuity.addguide_chain` (CF) and `video.continuity.windowed_long_video` (Tela) use
+Unknown custom CF frame/timecode paths need specialized evidence. `video.continuity.long_shot` (CF) and `video.continuity.long_shot` (Tela) use
    scoped execution_conditions from actual scene assembly and the effective graph, not general
    template features. AddGuide requires a same-shot prior Job and actual mapped video on the
    selected guide path. Tela requires a real overlapping CLI window plan and matching prompt

@@ -126,8 +126,10 @@ def dialogue_relation_errors(plan):
                 errors.append({"path": where, "message": "G7 voiceover must not create an in-frame gaze_target_character_id"})
             if listeners:
                 errors.append({"path": where, "message": "G7 voiceover is not heard by in-world listeners; listener_character_ids must be empty"})
-        if gaze and addressee and gaze != addressee and not str(line.get("gaze_exception_reason") or "").strip():
-            errors.append({"path": where, "message": "G7 gaze_target differs from addressee; provide gaze_exception_reason or align them"})
+        if gaze and addressee and gaze != addressee:
+            # Gaze target and addressee are independent director choices.
+            # No prose reason gate here; execution checks only world facts.
+            continue
     return errors
 
 
@@ -177,7 +179,6 @@ def scene_dialogue_ledger(plan, scene_id=None):
                 "addressee": line.get("addressee_character_id"),
                 "listeners": list(line.get("listener_character_ids") or []),
                 "gaze_target": line.get("gaze_target_character_id"),
-                "gaze_exception_reason": line.get("gaze_exception_reason"),
                 "vocal_mode": line.get("vocal_mode"),
                 "blocking_state": state.get("state_id") if state else None,
                 "blocking": actors,
@@ -200,10 +201,10 @@ def sync_error(line, actions):
         "overlap": max(start, onset) < min(end, line["end"]),
         "line_leads": onset < start,
         "action_leads": start < onset < end,
-        "after_action": end <= onset and bool(line.get("sync_reason", "").strip()),
+        "after_action": end <= onset,
     }
     if not valid[mode]:
-        return f"{mode} conflicts with {ref} timing or missing sync_reason"
+        return f"{mode} conflicts with {ref} timing"
 
 
 def episode_jobs(plan):
@@ -211,10 +212,6 @@ def episode_jobs(plan):
     scenes = plan.get("scenes", [])
     if not any("episode_id" in sc for sc in scenes):
         return {}
-    from drama_state import continuity_errors
-    conflicts = continuity_errors(plan)
-    if conflicts:
-        raise ValueError("; ".join(e["path"] + ": " + e["message"] for e in conflicts))
     import re
     groups = {}
     previous = None
@@ -227,20 +224,15 @@ def episode_jobs(plan):
         if previous and previous["episode_id"] != eid:
             if eid in groups:
                 raise ValueError(f"{eid} 场次必须连续")
-            before = previous["ending_state"].get("continuity")
-            after = scene["starting_state"].get("continuity")
-            if not isinstance(before, dict) or not before or not isinstance(after, dict) or not after:
-                raise ValueError(f"{eid} 跨集缺 ending_state / starting_state 的 continuity")
-            if before != after and not str(scene["starting_state"].get("discontinuity_reason") or "").strip():
-                raise ValueError(f"{eid} 跨集状态冲突，请核对人物知情、造型、站位和道具或说明跳时原因")
+            # Cross-episode story facts are director manuscript content.
+            # Episode grouping only needs real Job boundaries, not prose state copies.
         groups.setdefault(eid, []).extend(j["job_id"] for j in scene["jobs"])
         previous = scene
     return groups
 
 
 def timeline_errors(plan):
-    from drama_state import continuity_errors
-    errors = continuity_errors(plan)
+    errors = []
 
     def fail(where, message):
         errors.append({"path": where, "message": message})
@@ -262,26 +254,37 @@ def timeline_errors(plan):
     for sid, scene in scenes.items():
         from drama_state import state_errors
         errors.extend(state_errors(scene))
-        tracks = scene["scene_timeline"]
-        shots = index(scene["shots"], "shot_id", sid)
-        beats = index(scene["beats"], "beat_id", sid)
+        raw_tracks = scene.get("scene_timeline") or {}
+        tracks = {name: list(raw_tracks.get(name) or []) for name in TRACKS}
+        shots = index(scene.get("shots") or [], "shot_id", sid)
+        beats = index(scene.get("beats") or [], "beat_id", sid)
         events = index((e for t in TRACKS for e in tracks[t]), "event_id", sid)
         actions = {e["event_id"]: e for t in ("actor_events", "performance_events", "reaction_events")
                    for e in tracks[t]}
+        job_rows = scene.get("jobs") or []
+        shot_rows = scene.get("shots") or []
+        single_shot_range = None
+        if len(shot_rows) == 1 and len(job_rows) == 1 and shot_rows[0].get("shot_id") in (job_rows[0].get("shot_refs") or []):
+            rng = job_rows[0].get("scene_time_range")
+            if isinstance(rng, list) and len(rng) == 2:
+                single_shot_range = (rng[0], rng[1])
         cursor = 0
         covered = set()
         shot_cursor = 0
-        for shot in scene["shots"]:
+        for shot in shot_rows:
             where = f"{sid}/{shot['shot_id']}"
             start, end = shot.get("scene_start"), shot.get("scene_end")
-            if start is None or end is None or not isfinite(start) or not isfinite(end) or abs(start - shot_cursor) > 1e-6 or end <= start:
+            if start is None or end is None:
+                if single_shot_range and len(shot_rows) == 1:
+                    start, end = single_shot_range
+                else:
+                    fail(where, "G8 Shot needs numeric Scene clock range")
+                    continue
+            if not isfinite(start) or not isfinite(end) or abs(start - shot_cursor) > 1e-6 or end <= start:
                 fail(where, "G8 Shot needs ordered, gap-free Scene clock range")
             else:
                 shot_cursor = end
-            cam = shot["camera_design"]
-            if cam["mode"] == "locked" and (not cam.get("start_position") or not str(cam.get("locked_rationale") or "").strip()):
-                fail(where, "G8 locked Shot needs physical start_position and locked_rationale")
-        for job in scene["jobs"]:
+        for job in job_rows:
             start, end = job["scene_time_range"]
             where = f"{sid}/{job['job_id']}"
             if (not isfinite(start) or not isfinite(end) or abs(start - cursor) > 1e-6
@@ -292,14 +295,13 @@ def timeline_errors(plan):
                 if beat not in beats:
                     fail(where, f"unknown beat {beat}")
             covered.update(job["shot_refs"])
-            overlap = [sh["shot_id"] for sh in scene["shots"] if sh.get("scene_start") is not None and sh.get("scene_end") is not None and sh["scene_start"] < end - 1e-6 and sh["scene_end"] > start + 1e-6]
+            overlap = [sh["shot_id"] for sh in shot_rows if sh.get("scene_start") is not None and sh.get("scene_end") is not None and sh["scene_start"] < end - 1e-6 and sh["scene_end"] > start + 1e-6]
             if len(overlap) > 1:
                 fail(where, "一个短剧 Job 只能覆盖一个 Shot，请在切镜处拆分 Job 并重新绑定交接参考")
-            if overlap != job["shot_refs"]:
+            if overlap and overlap != job["shot_refs"]:
                 fail(where, "G8 shot_refs differ from actual Scene-clock overlap/order")
-            for track in ("camera_events", "composition_events"):
-                if not any(e["start"] < end and e["end"] > start for e in tracks[track]):
-                    fail(where, f"G8 missing {track} in Job")
+            if not overlap and not single_shot_range and job.get("shot_refs") != sorted(job.get("shot_refs") or []):
+                fail(where, "G8 shot_refs order mismatch")
         if abs(shot_cursor - cursor) > 1e-6:
             fail(sid, "G8 Shot clock and Job clock end differ")
         if covered != set(shots):
@@ -337,25 +339,18 @@ def timeline_errors(plan):
             if abs(camera["start"] - camera_cursor) > 1e-6:
                 fail(f"{sid}/{camera['event_id']}", "G8 camera clock has overlap or gap")
             camera_cursor = camera["end"]
-        if abs(camera_cursor - cursor) > 1e-6:
+        if tracks["camera_events"] and abs(camera_cursor - cursor) > 1e-6:
             fail(sid, "G8 camera clock does not cover the Scene")
+        camera_ids = {e["event_id"] for e in tracks["camera_events"]}
         for camera in tracks["camera_events"]:
-            if camera["mode"] == "locked":
-                if not camera.get("start_position") or not str(camera.get("final_composition") or "").strip() or not str(camera.get("locked_rationale") or "").strip():
-                    fail(f"{sid}/{camera['event_id']}", "G8 locked camera requires observation position, composition and rationale")
+            if camera.get("mode") == "locked":
                 continue
             where = f"{sid}/{camera['event_id']}"
-            for key in ("start_position", "path", "end_position", "final_composition"):
-                if not camera.get(key) or not str(camera[key]).strip():
-                    fail(where, f"G8 missing {key}")
             ref = camera.get("trigger_ref")
             trigger = events.get(ref) or (beats.get(ref) or {}).get("time_hint")
-            if ref not in beats and (not trigger or trigger in tracks["camera_events"]):
+            if ref and ref not in beats and (not trigger or trigger in tracks["camera_events"]):
                 fail(where, f"G8 unknown trigger {ref}")
-            if camera.get("trigger_relation") == "anticipatory":
-                if not camera.get("anticipation_reason", "").strip():
-                    fail(where, "G8 missing anticipation_reason")
-            elif trigger and camera["start"] < trigger.get("start", 0):
+            if camera.get("trigger_relation") == "anticipatory" and trigger and camera["start"] < trigger.get("start", 0):
                 fail(where, f"G8 camera precedes {ref}")
 
         # Optional combat/VFX events share the Scene clock; only structural, time
@@ -385,7 +380,6 @@ def timeline_errors(plan):
                     break
             visited.update(chain)
         prop_ids = {p.get("asset_id") for p in (scene.get("blocking") or {}).get("prop_states", [])}
-        camera_ids = {c["event_id"] for c in tracks["camera_events"]}
         sound_ids = {s["event_id"] for s in tracks["sound_events"]}
         for eid, event in combat_index.items():
             where = f"{sid}/{eid}"

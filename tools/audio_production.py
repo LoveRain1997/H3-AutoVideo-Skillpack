@@ -900,7 +900,7 @@ def schedule(root, plan):
                 raise ValueError(f"{jid}: Job 时间轴间隙、重叠或时长不一致")
             jobs[jid] = [offset + end, offset + frame(b)]
             end = frame(b)
-        timeline = scene["scene_timeline"]
+        timeline = scene.get("scene_timeline") or {}
         direction = scene.get("audio_direction") or {}
 
         def add(item, kind, aid, event, *, layer=None, **meta):
@@ -1453,7 +1453,9 @@ def prepare(root, args, plan=None):
             plan = dialogue_plan(root)
         line = unique_line(plan, args.line)
         profile, path, row = voice(root, plan, line)
-        emotion = args.prompt or delivery_prompt(line)
+        # Qwen 声音克隆只吃干净台词 + 音色参考；计划里的 delivery 属于不支持该路线的字段，
+        # 不应先被要求填写、再在执行层拒绝。外部显式 --prompt 仍按能力边界处理。
+        emotion = args.prompt or (None if backend == "qwen" else delivery_prompt(line))
         request = dict(
             spk_audio_prompt=str(path),
             text=line["text"],
@@ -1463,7 +1465,7 @@ def prepare(root, args, plan=None):
         )
         if backend == "qwen":
             if emotion:
-                raise ValueError("当前配音实现只支持声线参考，不能静默忽略表演指导")
+                raise ValueError("当前配音实现只支持声线参考，不能静默忽略显式表演指导")
             language = _qwen_language(request["lang"])
             request = dict(text=line["text"], language=language, ref_audio=str(path),
                            x_vector_only_mode=True, **_qwen_sampling(args))

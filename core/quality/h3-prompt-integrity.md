@@ -9,7 +9,7 @@
 > 权威源文档（单一来源）。业务线 Skill 只引用本文件、补本模块特有检查点，不复制正文。
 > 配套：独立自检提示词见 `core/quality/prompt-self-audit.md`；权限边界见 `core/quality/README.md`。
 > Rev.1.2 · 2026-12-11 · 适用全部 H3 视频业务线：dance / drama / action_transfer / i2v / v2v。
-> 修订：1.1 第 1 节第 5 步统一到 `director-sovereignty.md` Rev.2——提示词只在主窗口由同一创作主体写完，不再由代理切片代写；1.2 §2 明确电影导演知识层只提供判断，术语名不进入正文。
+> 修订：1.1 第 1 节第 5 步统一到 `director-sovereignty.md`（核心铁律，现 Rev.3.0 附录 0.5）——提示词只在主窗口由同一创作主体写完，不再由代理切片代写；1.2 §2 明确电影导演知识层只提供判断，术语名不进入正文。
 
 ## 0. 这条规范解决什么
 
@@ -49,7 +49,7 @@ H3 把提示词当成一份**可执行的多主体时空描述**：同一时刻�
 | Reference Binding | `<Picture N>`、`<Audio N>`、`<Subject N>` 的真实职责 |
 | Handoff | 下一段必须继承的状态 |
 
-内部九项不等于正文九段。维持既有格式规则：完整 `<Picture N>` 标签不简写；`<Audio N>` / `<Subject N>` 编号正确；Ref2VA 字段族按 `subject_definitions`、`summary`、`retention_analysis`、`detailed_description`、`overall_soundscape`、`non_diegetic_music` 检查，不得再要求旧字段族；非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）按 `integrated_multimodal_description` + `overall_soundscape` + `non_diegetic_music` 三字段检查，不写 `subject_definitions` / `retention_analysis`。运镜以物理位置、路径、速度和主体关系为主；焦距/角度/距离数字仅可作与物理关系一致的辅助锚点，不替代物理关系；不凭空新增道具、背景和人物；保持原图权威背景时不重绘或搬迁场景；动作不为填满时间轴而机械增加。**导演设计层不设固定秒数上限**（1 秒/30 秒/60 秒均可）；构建/执行层按引擎真实能力自动选结构：ComfyUI 单窗 15 秒，超过时走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela `single_pass` 27.125 秒（651 帧/24fps），超过时构建自动进入同一 Job 的 `windowed_long_video`（构建期按实际帧数分窗并编译逐窗提示词，单 Job 工程防呆上限 600 秒）或跨 Job `tela_extend`；无需导演手填窗口参数，也不得用 ComfyUI 的 15 秒口径截断 Tela 的导演设计。这些秒数是执行能力，不是按最大时长机械拆镜头的艺术规则；约 5 秒只是质量参考。
+内部九项不等于正文九段。维持既有格式规则：完整 `<Picture N>` 标签不简写；`<Audio N>` / `<Subject N>` 编号正确；Ref2VA 字段族按 `subject_definitions`、`summary`、`retention_analysis`、`detailed_description`、`overall_soundscape`、`non_diegetic_music` 检查，不得再要求旧字段族；非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）按 `integrated_multimodal_description` + `overall_soundscape` + `non_diegetic_music` 三字段检查，不写 `subject_definitions` / `retention_analysis`。运镜以物理位置、路径、速度和主体关系为主；焦距/角度/距离数字仅可作与物理关系一致的辅助锚点，不替代物理关系；不凭空新增道具、背景和人物；保持原图权威背景时不重绘或搬迁场景；动作不为填满时间轴而机械增加。**导演设计层不设固定秒数上限**（1 秒/30 秒/60 秒均可）；构建/执行层按引擎真实能力自动选结构：ComfyUI 单窗 15 秒，超过时走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela 普通短片段 124 帧以内才用 `single_pass`，超过时构建自动进入统一长镜头能力 `video.continuity.long_shot` 的同一 Job `windowed_long_video`（构建期按实际帧数分窗并编译逐窗提示词，单 Job 工程防呆上限 600 秒）或跨 Job `tela_extend`；不提供单窗长视频；无需导演手填窗口参数，也不得用 ComfyUI 的 15 秒口径截断 Tela 的导演设计。这些秒数是执行能力，不是按最大时长机械拆镜头的艺术规则；约 5 秒只是质量参考。
 
 > 导演知识层（`references/film-directing-knowledge/`）只提供判断，不改变这九项结构。Spine、Fulcrum、Triangle、Visual Sentence 等术语名不进入正文；正文只写当前镜头可见、可听的事实。
 
@@ -89,7 +89,7 @@ OTS 与正脸细节并非天然冲突——OTS 主体背向镜头、另一人物
 | 姿态、手的位置、道具持有状态 | Runtime Frame Reference（启用时） |
 | 当前动作和变化 | 当前段导演提示词 |
 
-**脸部零文字描写（视频提示词硬规则）**：脸部只引用承担身份的参考图（如 `the face shown in <Picture N>`），任何镜头都不写五官、脸型/骨相、肤色/肤质、眉眼睫/鼻/唇/颧骨/下颌线等面部特征，也不把表情、妆效或光效落到这些面部部位；表情与表演用视线方向、头部朝向、呼吸与停顿、手部/身体动作、重心与节奏表达。人物锚定只用非五官特征（发型发色、发饰耳饰、服装结构与配色、配饰、体型轮廓、道具/特效）。文字对脸的任何描写都会让模型按文字重绘脸、覆盖参考图身份权威。
+**身份特征不重述，面部表演可描写（视频提示词硬规则）**：有身份参考时，脸部身份只引用承担身份的参考图（如 `the face shown in <Picture N>`），任何镜头都不重述五官形状、脸型/骨相、肤色/肤质等静态特征去重画脸，也不靠妆效或光效改写面部身份。**允许面部表演**：眼神方向、眨眼、皱眉、微笑、抿唇、张嘴、下颌紧绷、嘴唇运动与口型、情绪引发的面部可见变化可以按剧情写，它们是表演行为而非身份重写。人物锚定优先用非五官特征（发型发色、发饰耳饰、服装结构与配色、配饰、体型轮廓、道具/特效）。
 
 灰色衬衫参考图 + 正文黑色外套是冲突；已授权剧情换装是允许的，但必须先准备实际换装后状态参考图（无现成图时用原图图生图），记录其生效时间；如换装过程入镜，准备变化前后状态并设计实际过渡。新机位或新光线描述不等于自动换装。详见 `core/quality/reference-authority.md`。
 
@@ -101,7 +101,7 @@ OTS 与正脸细节并非天然冲突——OTS 主体背向镜头、另一人物
 
 ### 3.6 视觉状态与声音身份是两条独立的连续性轨道
 
-- **视觉状态**：身份不变，服装、妆发、年龄阶段、伤势、湿/脏/伪装可以按剧情变化。每个 Job 必须拿到当前 `appearance_state_asset_ids`；跨 Job 变化要有 `appearance_transition.kind + reason`。换机位、换灯光、上一段生成漂移都不等于换装。状态账本与 handoff 是设计事实，不是模型输入；只有编译进当前 Job 解析后的 Picture 槽（直接绑定，或由实际关键帧的 `state_asset_ids` 声明）才算送入模型。上下文 `appearance_state_bindings.unbound_asset_ids` 非空即表示该状态未被模型接收，必须补真实绑定，不能用提示词或旧图代替。
+- **视觉状态**：身份不变，服装、妆发、年龄阶段、伤势、湿/脏/伪装可以按剧情变化。变化理由与当镜可见状态写在自然语言母稿和原生提示词里；只有需要真实参考图的状态才登记稳定状态资产，并在 `blocking.state_timeline` 最小快照中声明角色 `appearance_state_asset_ids`、道具 `visual_state_asset_id`。换机位、换灯光、上一段生成漂移都不等于换装。状态快照是资产绑定时间窗，不是模型输入；只有编译进当前 Job 解析后的 Picture 槽（直接绑定，或由实际关键帧的 `state_asset_ids` 声明）才算送入模型。上下文 `appearance_state_bindings.unbound_asset_ids` 非空即表示该状态未被模型接收，必须补真实绑定，不能用提示词或旧图代替。
 - **声音身份**：一个角色同一语言只有一份基础 Voice Profile。保持同一 `voice_description` 的身份信息；导演可按具体语境同义表达，必要时原样复用，情绪变化不应擅自更换声线身份。同一 Job 同一人物跨 Shot 保持同一 `(Sx)`；`(Sx)` 可以在下一个独立 Job 按发声顺序重排，但 `VOICE-*` 不变。
 - **音色参考**：`<Audio N>` 若只提供音色/演绎，写 `reference` 并绑定目标 `(Sx)`；整段音频复制才写 `fully_copy`。没有真实音频槽位时不得假装已注入；没有参考音频时不得声称已克隆/锁定真实声纹。
 - **冲突不互相越权**：`<Picture N>` 不决定声线，`<Audio N>` 不决定服装/身份/剧情；旁白与画内对白的 `vocal_mode` 决定口型，不根据“看起来像谁”猜。

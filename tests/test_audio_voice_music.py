@@ -323,7 +323,7 @@ class AudioVoiceMusicTests(AudioBase):
 
     def test_real_drama_discovery(self):
         plan = json.loads(
-            (ROOT / "examples/drama/drama-plan.example.json").read_bytes()
+            (ROOT / "tests/fixtures/drama-plan.legacy.json").read_bytes()
         )
         plan["audio_strategy"] = "dialogue_drive"
         for i, line in enumerate(plan["dialogue_lines"]):

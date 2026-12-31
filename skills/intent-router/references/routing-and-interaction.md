@@ -98,11 +98,11 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 | 当前阶段 | 先读 | 产出到哪 |
 |---|---|---|
-| P0A 主题/结构 | `DIRECTING.md` + `GLOSSARY.md` | 短剧 `directorial_thesis` / `story_model`；舞蹈 `art-direction.visual_thesis` |
-| P1 风格/类型/视点 | `DIRECTING.md` + `CAMERA-EDIT-SOUND.md` | 短剧 `directorial_thesis` / 镜头家族；舞蹈 `art-direction` |
+| P0A 主题/结构 | `DIRECTING.md` + `GLOSSARY.md` | 短剧自然语言导演母稿与 H3 提示词；舞蹈 `art-direction.visual_thesis` |
+| P1 风格/类型/视点 | `DIRECTING.md` + `CAMERA-EDIT-SOUND.md` | 短剧自然语言导演母稿与镜头设计；舞蹈 `art-direction` |
 | P2 资产 | `ASSET-STATES.md` + `reference-mapper` | `reference-map.json`；不新建资产系统 |
-| P3 空间 | 短剧 `BLOCKING.md`；舞蹈 `DANCE-SPACE.md` | 短剧 `blocking`；舞蹈 `storyboard.dancer_space` |
-| P4 分镜/表演 | `ACTING.md` + `CAMERA-EDIT-SOUND.md` | `beats` / `shots` / `edit_relation` |
+| P3 空间 | 短剧 `BLOCKING.md`；舞蹈 `DANCE-SPACE.md` | 短剧自然语言空间调度与提示词，执行 JSON 只留角色 id/外观状态绑定；舞蹈 `storyboard.dancer_space` |
+| P4 分镜/表演 | `ACTING.md` + `CAMERA-EDIT-SOUND.md` | Shot 时间/引用与自然语言表演/镜头提示词（`performance_events` 仅保留真实时间） |
 | P5 提示词 | 各卡片的 H3 落点 | 现有 H3 六段式或舞蹈字段 |
 
 **纪律**：`image_only`、纯技术测试、素材整理不需要读全套；但只要进入导演设计，先判断再落 Schema，最后写提示词。知识层不产出 JSON，不替代 `drama-director` / `dance-director`。
@@ -110,18 +110,18 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 ## 硬规则
 
 - **`story_seed` 不是 mode**：只有故事种子、叙事性一句话/人物/世界观/片段，或原创写作请求且故事未成立时，先走 `story-developer`，不写 `project.json`、不创建空壳执行工程、不判引擎；故事方案成立且用户明确要做视频/Galgame 后，才进入对应 mode。非叙事的一句话舞蹈/音乐/短片想法按单输入创作升级入口直接选业务路线，不强制写故事。
-- **默认设计上下文带候选导航，不是需求清单**：`task advance` 在 design/prompts 阶段把 `director_opportunities` 的 `cross_domain` 精简投影到 `task.creative_brief.cross_domain_navigation`（`NAVIGATION_ONLY`），供主责导演判断音乐、资产、分镜预演等需要；只选实际需要，不需要就不加载，简单作品可零跨领域调度，不因出现候选自动建工程、生图、生成音乐或视频。
+- **默认设计上下文带候选导航，不是需求清单**：`task advance` 在 design/prompts 阶段把 `director_opportunities` 的 `cross_domain` 精简投影到 `task.creative_brief.cross_domain_navigation`（`NAVIGATION_ONLY`），供主责导演判断音乐、资产、分镜与正式视觉资产等需要；只选实际需要，不需要就不加载，简单作品可零跨领域调度，不因出现候选自动建工程、生图、生成音乐或视频。
 - **音乐是独立业务路线**：写歌/作词/配乐不写 `project.json`、不判视频引擎、不建视频工程；需要落导演意图时写 `music-plan.json`（视频/Galgame 工程内为 `task/music/music-plan.json`，契约 `director-intent/v1`，配乐时用 `serves` 声明继承的上游路线）。纯歌词/纯设计/纯提示词止步于交付，不启动模型或音频服务。
 - **故事开发不得因自动授权跳过（规则 A）**：只要用户输入属于故事种子、叙事性一句话创意、或明确要写故事/剧本，且没有完整故事包，就必须先完成故事开发；交互模式由用户确认，无人值守模式由 AI 自决并记录，两者都必须形成可交接的完整故事包。全自动、无人值守、不要打断、用户暂时无法回答都不是跳过理由。
 - **无人值守必须自决并留痕（规则 B）**：比较有价值的创意方向，在授权范围内自决，选择最符合用户目标的方向，把关键假设、取舍与未解决风险写入 `story/00-package.md`；`user_confirmation` 必须是 `not_obtained`，不得伪装成已确认。
 - **导演不得绕过故事包（规则 C）**：`drama-director` 收到只有叙事一句话和角色素材、且故事未成立时，先查 `story/00-package.md` 或完整剧本；缺失就返回 `story-developer`，不得自行补写完整故事后继续出片。已有完整剧本/分镜或非故事路线的详细文案按入口判断直接进入对应导演，不误拦为缺故事包。
 - **检查流程记录，不只看最终文件（规则 D）**：故事阶段在 `story/00-package.md` 记录是否触发、原因、输入素材、上游产物、实际 Skill、输出文件、决策依据与跳过依据；执行工程在 `task/common/decisions.jsonl` 追加重大取舍。产物存在不能证明阶段执行过。
 - **故事开发不得越级**：不在故事层列 Scene/Shot/Job、不写 H3 提示词、不探测 ComfyUI/Tela；短剧的 Scene/Shot/Job 归 `drama-director`，Galgame 的 `story-master.json`/`route_graph` 归 `galgame-director`。
-- 默认不生成图像分镜；用户启用 IMAGE_GEN.md 的可选预演或正式关键帧配方时按其独立授权与权责执行。唯一的文字镜头设计在 drama：`mode=drama` 走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（导演命题 / 故事模型 / Scene 权威七轨时间轴，Job 默认一镜、可承载多镜），随后直接进入 H3 提示词；**结构门、独立评审、approved 都不是写作前置**。
+- 默认不生成图像分镜；用户启用 IMAGE_GEN.md 的正式视觉资产生产时按其授权与权责执行。唯一的文字镜头设计在 drama：`mode=drama` 走 `skills/drama-director/SKILL.md` 产出 `task/drama/drama-plan.json`（导演命题 / 故事模型 / Scene 权威七轨时间轴，Job 默认一镜、可承载多镜），随后直接进入 H3 提示词；**结构门、独立评审、approved 都不是写作前置**。
 - drama 的资产必须落三类：`character` / `scene` / `prop`；每类独立自包含 prompt。
 - dance 的歌词可有可无：无歌词不编造，无音乐不编造 BPM。
 - **motion_transfer 的反推先完整做完，再判断是否需要用户确认**：源视频动作/时间/不对称结尾理解错会全片错，所以先完成 N 份反推 + 联合分析；**只有存在会实质改变迁移结果的歧义（如身份、动作归属、结尾处理无法从素材判定）时，才向用户确认**，不做固定 150–300 字复述仪式。没有歧义时直接编译迁移提示词。
-- motion_transfer 的段长由自然镜头/动作边界与创作需要设计，**导演/反推层不设固定秒数上限**（1 秒、30 秒、60 秒或更长均可）；执行层按 P1 已锁定引擎自动派生：ComfyUI 单窗 15 秒，更长走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela single_pass 651 帧（约 27.1s），更长自动 `windowed_long_video`（工程防呆上限 600 秒）。AI 只写完整 Shot 正文，构建期按实际窗口编译提示词块（§12）。段内时钟从 00:00；**参考视频单条输入硬上限 10 秒（翻拍直传与动作迁移统一）**是输入约束，不是设计时长上限：需要视频参考/引导的每个 Job 先把源片切成工程内独立片段（≤10 秒、24 fps），再绑定 `video_ref`，不把整段原片全局注入、也不静默截断；参考视频注入按最终工程引擎和实际工作流：Tela 用 `ref_video_N` 原生槽；CF 走 `VHS_LoadVideo → ref_videos` 帧序列，默认工作流该节点 bypass，必须在派生副本启用并验证接线，未验证前不得宣称 guide 迁移可用；严格动作迁移在证据确认视频槽不可用时才降级为关键帧 + 文字重构。翻拍按目标可逐镜提示词重建，也可按镜头授权绑定切片作视频参考，不称为降级。
+- motion_transfer 的段长由自然镜头/动作边界与创作需要设计，**导演/反推层不设固定秒数上限**（1 秒、30 秒、60 秒或更长均可）；执行层按 P1 已锁定引擎自动派生：ComfyUI 单窗 15 秒，更长走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela 普通短片段（≤124 帧）才 `single_pass`，超过即自动走统一长镜头能力 `video.continuity.long_shot` 的 `windowed_long_video`（工程防呆上限 600 秒）或跨 Job Extend，不提供单窗长视频。AI 只写完整 Shot 正文，构建期按实际窗口编译提示词块（§12）。段内时钟从 00:00；**参考视频单条输入硬上限 10 秒（翻拍直传与动作迁移统一）**是输入约束，不是设计时长上限：需要视频参考/引导的每个 Job 先把源片切成工程内独立片段（≤10 秒、24 fps），再绑定 `video_ref`，不把整段原片全局注入、也不静默截断；参考视频注入按最终工程引擎和实际工作流：Tela 用 `ref_video_N` 原生槽；CF 走 `VHS_LoadVideo → ref_videos` 帧序列，默认工作流该节点 bypass，必须在派生副本启用并验证接线，未验证前不得宣称 guide 迁移可用；严格动作迁移在证据确认视频槽不可用时才降级为关键帧 + 文字重构。翻拍按目标可逐镜提示词重建，也可按镜头授权绑定切片作视频参考，不称为降级。
 - 判断结果必须显式落 `project.json.mode`（Runner 另有素材特征兜底推断，但不能代替 AI 判断）；**galgame 例外：交付 Ren'Py 原生工程（`game/*.rpy` + `task/galgame/assets.json`），不伪造 project.json**；**creative_os 例外：用共享 Core 的 `creative_project.json`，不伪造 project.json**。
 - `creative_os` 与单领域 mode 不互斥：Core 项目里的每个领域任务仍按上表进入对应领域导演；`creative_os` 只接管项目层（合同/路由/审批/状态），不接管领域创作。
 - galgame 是「读故事 + 点选分支 + 存档」的体验，不是短剧换 UI：不出视频分镜、不执行 H3 视频工作流、不要求用户接触节点 ID；无小说原文不编造剧情，无 ComfyUI 工作流仍要能纯文本运行。

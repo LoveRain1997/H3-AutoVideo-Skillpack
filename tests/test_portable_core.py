@@ -283,7 +283,7 @@ class TestDirectorOpportunities(unittest.TestCase):
             rows = {row["id"]: row for group in result["groups"].values() for row in group}
             self.assertIn("creative.camera_design", rows)
             self.assertIn("video.condition.runtime_ref", rows)
-            self.assertEqual(rows["video.continuity.addguide_chain"]["implementations"][0]["engine_relation"], "OTHER_ENGINE")
+            self.assertEqual(rows["video.continuity.long_shot"]["implementations"][0]["engine_relation"], "OTHER_ENGINE")
             self.assertEqual(rows["video.condition.runtime_ref"]["request_state"], "NOT_RECORDED")
             self.assertFalse((root / "task").exists())
             (root / "task").mkdir()

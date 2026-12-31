@@ -33,6 +33,17 @@
 
 权责边界不变：**脚本只检查结构与配置，艺术判断归 AI 与评审**。
 
+### 创作职责分层（不是四份必交文件）
+
+- **L1 自然语言艺术母稿**：剧本、人物表演、摄影、剪辑、声音与整体艺术构思，由 AI 自由创作。
+- **L2 关键能力决策**：镜头组织、连续性与转场、开场画面生成、首尾帧与预演、参考资产与权责、专项生成能力、音乐与声音路线、提示词控制方式（`task advance` 的 `CAP01`–`CAP08`）；AI 主动比较并落实到设计，不新增八个必填字段，简单镜头不必过度展开，复杂打斗/多人调度/融合式 MV 必须认真比较。
+- **L3 原生提示词**：承担完整艺术表达与高密度动作/时间/因果/控制信息；删掉艺术 JSON 不能反过来简化提示词，也不设统一字数或每秒密度指标，慢镜头、静止与留白同样可以高质量。
+- **L4 最小执行合同**：只保留真实媒体生成、绑定、计算、调度与交付需要的执行事实；文字姿态继承、艺术理由、评分与心理描述不进入执行合同。
+
+四层是职责划分，可在宿主上下文完成，不是四个强制流程阶段或四份必须落盘的文件。Python 只做机械编译与校验，不补写艺术动作、不代选美学方案。
+
+**关键能力决策分层**：整片级先定创作与能力路线；场景/乐句/动作段落级按需决定局部组织、连接、专项能力与声音节奏；镜头级只在需要时选择开场、尾帧、预演、参考、专项与提示词策略；Generation Unit / Job / Window 等生产层只负责忠实执行，不重做艺术决策。能沿用上级决定就不重复记录；候选方案可比较适配度但无阈值、无评分表要求；Provider 不支持的能力直接标不可用。详见[导演主权 §0.3](director-sovereignty.md#03-关键能力决策门禁critical-capability-decision-gate)。
+
 ### 整片十维、全局关系与设计顺序（先于任何 Job 拆分）
 
 在进入具体 Job 编排前，导演在现有母稿（`art-direction.json` / `drama-plan.json` 的 `director_intent` 与 Scene 字段 / `dance-composition.json`）里想清楚十个思考维度。**这是导演思考维度，不是十个必填段落或十份 JSON**；作品不需要的维度可以不写：
@@ -59,9 +70,9 @@
 
 ### 五种连续 / 生成机制的职责区分（实现方式，不决定镜头结构）
 
-详细参数与接线规则见 `references/generation-continuity-policy.md`（§3–§5、§7）与 `core/abstraction/capability-catalog.json` 中对应能力 ID：
+详细参数与接线规则见 `references/generation-continuity-policy.md`（§3–§5、§7）。`windowed_long_video` / `tela_extend` / `addguide_chain` 是统一能力 `video.continuity.long_shot` 下的内部实现机制，不是三个独立导演能力：
 
-| 机制 | 实际职责 | 不做什么 |
+| 机制（统一能力 `video.continuity.long_shot` 内部实现） | 实际职责 | 不做什么 |
 |---|---|---|
 | `windowed_long_video`（单 Job 窗口化长视频） | 同一 Job 内用重叠窗口分窗生成同一个长镜头（Tela 同 Job 内 latent/状态窗口携带，`17j+5` 网格由 `tools/tela_window_plan.py` 计算；AI 写一份完整时间轴正文，构建期编译各窗局部提示词） | 不是跨 Job 续接；窗口边界不是剪辑点、不新增 Shot、不重置机位或重新入场 |
 | `tela_extend`（跨 Job 媒体续接） | Tela 相邻 Job 之间把前段交付媒体尾部重编码为后段前缀实现续接 | 不是跨 Job 同步 AV latent 延续，也不是 AddGuide；不自动替导演决定切镜 |
@@ -75,16 +86,45 @@
 
 | 上下文内容 | 消费目的 | 舞蹈投影落点 | 短剧投影落点 |
 |---|---|---|---|
-| 整片艺术方向 | 保持视觉与表达统一 | `job.director_intent`、`job.whole_work`（含 `camera_language`/`visual_motif` 等） | `directorial_thesis`、`director_style`（`director_intent`/`style_brief`） |
-| 当前段落作用 | 避免孤立设计 | `job.segment_id`、`job.design.dance_composition_segment`、`job.whole_work` 中 `high_points`/`breathing_points` | `scene_dramatic_change`、`audience_state`、`beats` |
-| 当前镜头设计 | 准确生成 | `job.design`（时间轴内 shots / `motion_windows`）、`shot_ids` | `shot_designs`、`timeline`、`beats` |
-| 前后镜头关系 | 保持剪辑与状态承接 | `job.neighbors`（前后镜边缘字段与草稿摘录）、`job.seams` | `handoff_in`/`handoff_out`、`direction_scope.shots`（相邻 Shot 字段）、`dialogue_lines_continuing` |
-| 人物状态 | 保持身份、动作、服装与道具 | `neighbors` 中 `start_state`/`end_state`/`handoff_point`、`design` 编舞状态 | `character_states`、`appearance_state`、`world_state_intervals` |
+| 整片艺术方向 | 保持视觉与表达统一 | `job.director_intent`、`job.whole_work`（含 `camera_language`/`visual_motif` 等） | 写作上下文中的自然语言导演母稿/提示词；`direction_scope` 只带执行范围与 `director_intent`/`style_brief` |
+| 当前段落作用 | 避免孤立设计 | `job.segment_id`、`job.design.dance_composition_segment`、`job.whole_work` 中 `high_points`/`breathing_points` | 自然语言导演母稿/提示词；Job context 不打包段落艺术散文 |
+| 当前镜头设计 | 准确生成 | `job.design`（时间轴内 shots / `motion_windows`）、`shot_ids` | `shot_designs`（`shot_id`、场景起止、参考 ID）、`timeline`（不再转发 `beats`） |
+| 前后镜头关系 | 保持剪辑与状态承接 | `job.neighbors`（前后镜边缘字段）、`job.seams`；完整原文由顶层 `context_refs` 给路径 | `adjacent_frames`（相邻镜 ID）；完整原文由顶层 `context_refs` 给路径 |
+| 人物状态 | 保持身份、动作、服装与道具 | `neighbors` 中 `start_state`/`end_state`/`handoff_point`、`design` 编舞状态 | `world_state_intervals`、`visibility_intervals`、`appearance_state`（真实资产绑定）；不打包 `character_states` 艺术文本 |
 | 音乐时间关系 | 保持动作与节奏 | `performance_audio.segment_cues`、`design.music_cues`、编舞拍点/乐句窗口 | `audio_direction`（含音乐/音效事件时间）、`dialogue_lines`/`speech_windows` |
 | 参考权责 | 避免模型输入竞争 | `design.reference_preview`、`design.reference_direction`（及 `reference-map.json`） | `picture_slots`、`picture_policy`、`voice_references`（真实模型输入以构建后 `reference-resolution.json` 与执行记录为准） |
 | 用户关键决定 | 防止局部重新创作 | `director_intent` 锁定项与外层 `creative_brief`（`writing_context` 附加） | `user_contract.hard_constraints` / `creative_freedom` 与 `writing_context` 附加的 `creative_brief` |
 
 局部提示词只把整片方向浓缩为与本 Job 相关的画面语言（光色、质感、人物状态、母题、承接约束），**不把“整片统一”写成与当前镜头无关的大段复述**；写词顺序仍是 母稿/整片方向 → 当前 Job 上下文 → 提示词，窗口编译（`tools/tela_window_plan.py`）只切分时间块，不丢原始时间轴语义、不重写动作设计。
+
+### 双向创作上下文（Mandatory Creative Context）
+
+路径可访问不等于上下文已加载。短剧与舞蹈 Job 上下文顶层都提供 `context_refs`：`current`、`previous`、`next`、按作品播放顺序排列的 `ordered_jobs`、`authorities` 与 `read_rule`。Python 只返回项目内相对路径、存在/可读事实与设计定位，不内联或截断提示词正文，不判断艺术关联。
+
+1. **默认连续窗口**：编写、修改或重设计当前 Job 前，读 `previous` 与 `next`（初始默认 `N=3`）。可在取上下文时传 `--before/--after` 或直接根据 `ordered_jobs` 扩大范围；完整对话、连续打斗、长镜头、舞句或情绪升级可按导演决策扩到完整段落，N 不是上限。该范围按作品实际播放顺序，而不是文件名排序或生成完成顺序。
+2. **读完整原文**：已存在的提示词按 `prompt_path` 读取完整正文，不只依赖 `summary`、`handoff`、`shot_id`、`neighbors` 或任何截断摘录。已在当前会话完整掌握且文件未变化的原文可直接使用；已修改则重读。
+3. **缺失文件正常**：后续/前序提示词尚未编写时读 `design_refs` 指向的导演母稿或计划设计，不报错、不提前生成占位提示词。已登记存在的路径无法读取时明确报告路径问题。
+4. **非连续艺术关联**：除连续窗口外，AI 主动识别伏笔、Setup/Payoff、Callback、反转、母题（视觉/动作/音乐）、人物弧线、空间召回、声音呼应、开场—结尾呼应和反差；按 `ordered_jobs` 定位并读取任意相关段完整原文，不受连续窗口限制。关系权威是导演母稿，不新增 `related` 必填字段、伏笔数据库或关系评分器。
+5. **为整体回改**：设计当前镜头时综合前序已经表达的内容、当前段任务与后续艺术目标；必要时反向修改已写提示词，不因“前面已经写完”而牺牲整片。允许有意重复、反差、跳切、母题回归和留白，上下文支持判断而非机械继承。
+6. **执行隔离**：`context_refs` 只给写词 AI 使用；H3 只接收当前 Job 独立、自足的原生提示词和实际绑定参考素材，不得拼接相邻提示词或路径元数据。
+7. **禁止工程化证明**：不新增摘要缓存、阅读回执、独立审核阶段、评分脚本或上下文正文副本；不要求提前写后续提示词。验收看 AI 实际收到路径、实际读取原文与最终提示词的艺术关系，不只看 JSON 字段是否存在。
+
+### 跨业务艺术结构：Creative Dramaturgy（导演认知，不是检查表）
+
+整片设计先回答“观众如何被吸引、被建立什么期待、期待如何发展/改变/兑现，以及作品结束后留下什么”。下表是短剧、舞蹈/MV、Galgame 可共用的艺术能力语言；它整合已有 [视觉叙事](../../references/film-directing-knowledge/VISUAL-NARRATIVE.md)、[MV 导演](mv-directing.md)、[短片剧本写作](../../references/narrative/screenplay-writing.md) 和舞蹈编舞字段，**不是每部作品必填的 24 项，不新增艺术关系 JSON**：
+
+| 艺术能力 | 短剧 | 舞蹈 / MV | Galgame（待专项源码审计） |
+|---|---|---|---|
+| Hook / Promise / Setup | 异常事件、冲突开场；台词/道具/行为埋因 | 标志性姿态、视觉冲击；动作种子与视觉符号 | 神秘事件、角色登场；道具/选项/隐藏信息 |
+| Tension / Escalation / Information Gap | 人物交锋、信息释放与选择压力 | 音乐积累、动作蓄力；前后景/空间推进 | 选择压力、关系变化、路线信息差 |
+| Misdirection / Reveal / Twist | 隐藏动机、真相公开、权力或认知反转 | 假动作、假高潮；灯光揭示、空间展开、节奏反差 | 不可靠叙述、隐藏路线、立场与路线真相 |
+| Climax / Payoff / Anti-climax | 情绪爆发、关键选择、伏笔回收 | Drop、动作爆发/释放、动作与音乐同步；允许反高潮 | 关键选择及其后果；路线回收 |
+| Motif / Repetition / Variation / Callback | 道具、构图、台词回扣（原句奉还） | 动作母题回归、变奏、开场—结尾呼应 | CG、音乐、场景、人物习惯、早期选项回收 |
+| Breathing Space / Afterglow / Open Space | 沉默、反应、结尾画面 | 慢动作、收势、音乐尾音、留白 | 尾声、结局画面 |
+
+同一能力在不同业务只取**可观察媒介**：舞蹈的伏笔不必是剧情，可以是一个未完成伸手动作在副歌才真正完成；视觉母题可在位置、尺度、颜色、归属、意义、缺席与反转中发展。导演在现有自然语言母稿（如 `drama-director-master.md`）写清关键艺术事件与段落位置（如“J08 埋下台词伏笔，J15 Callback 反转权力关系”），写词时通过 `context_refs` 读取对应原文即可，不另建 `foreshadowing-map.json`。
+
+**强制思考，不强制采用**：设计阶段必须考虑艺术结构与观众体验，但允许导演选择无反转、无高潮、纯舞蹈、慢节奏、开放式结尾等；不得把上表变成配额、评分项或必填 Schema 字段。
 
 ## 一之二、执行能力事实与导演决策（Compiled Execution Context）
 

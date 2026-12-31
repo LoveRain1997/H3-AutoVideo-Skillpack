@@ -960,28 +960,106 @@ def _drama_chapter(registry, eid, rule, *, design=False):
     return chapter_source({"path": paths[0], "locator": locator}, include_text=True)
 
 
-def writing_context(root, route, *, job_id=None, shot_id=None):
+DEFAULT_CONTEXT_WINDOW = 3
+CONTEXT_READ_RULE = (
+    "Prompt paths are navigation, not content. Before writing, read the full current prompt, "
+    "the full previous/next prompts that exist, and the director master/design for missing "
+    "future prompts; never rely on summaries, excerpts or file names. Expand the contiguous "
+    "window when the directing decision needs it (see ordered_jobs for every job), and read "
+    "any non-contiguous related prompt by its path when setup/payoff, callback, motif, twist "
+    "or another artistic relation requires it. Missing future prompt files are normal and "
+    "must not be created as placeholders. This context is for the writer only; H3 receives "
+    "only the current Job's self-contained native prompt and bound references."
+)
+
+
+def _context_file(root, rel):
+    """Existence/readability facts for one project-relative path; never file content."""
+    import os
+    target = (Path(root) / rel).resolve()
+    root = Path(root).resolve()
+    inside = target.is_relative_to(root)
+    exists = inside and target.is_file()
+    return {"exists": exists, "readable": bool(exists and os.access(target, os.R_OK))}
+
+
+def context_ref_paths(root, ordered_jobs, current_job_id, *, before=DEFAULT_CONTEXT_WINDOW,
+                      after=DEFAULT_CONTEXT_WINDOW, authorities=()):
+    """Mechanical playback-order path index shared by drama and dance writers.
+
+    ``ordered_jobs`` must already be in playback order. Each row carries a job id,
+    prompt path, design pointers for the missing-prompt case and optional shot ids.
+    This function only locates files; it never judges artistic relation or opens them.
+    """
+    if not isinstance(before, int) or not isinstance(after, int) or before < 0 or after < 0:
+        raise ValueError("context window --before/--after must be non-negative integers")
+    rows = list(ordered_jobs or [])
+    ids = [str(row.get("job_id")) for row in rows]
+    if current_job_id not in ids:
+        raise ValueError(f"Job not found in context index: {current_job_id}")
+    index = ids.index(current_job_id)
+
+    def entry(i):
+        row = rows[i]
+        rel = Path(row["prompt_path"]).as_posix()
+        files = _context_file(root, rel)
+        out = {"job_id": row["job_id"], "order": i + 1, "prompt_path": rel,
+               "prompt_exists": files["exists"], "prompt_readable": files["readable"]}
+        if row.get("design_refs"):
+            out["design_refs"] = list(row["design_refs"])
+        if row.get("shot_ids"):
+            out["shot_ids"] = list(row["shot_ids"])
+        return out
+
+    ordered = [entry(i) for i in range(len(rows))]
+    lo, hi = max(0, index - before), min(len(rows), index + after + 1)
+    auth = []
+    for item in authorities:
+        if not item or not item.get("path"):
+            continue
+        rel = Path(item["path"]).as_posix()
+        files = _context_file(root, rel)
+        auth.append({"role": item.get("role"), "path": rel,
+                     "exists": files["exists"], "readable": files["readable"]})
+    return {
+        "order": "playback",
+        "window": {"default_before": DEFAULT_CONTEXT_WINDOW,
+                   "default_after": DEFAULT_CONTEXT_WINDOW,
+                   "active_before": before, "active_after": after},
+        "current": entry(index),
+        "previous": [ordered[i] for i in range(lo, index)],
+        "next": [ordered[i] for i in range(index + 1, hi)],
+        "ordered_jobs": ordered,
+        "authorities": auth,
+        "read_rule": CONTEXT_READ_RULE,
+    }
+
+
+def writing_context(root, route, *, job_id=None, shot_id=None,
+                    before=DEFAULT_CONTEXT_WINDOW, after=DEFAULT_CONTEXT_WINDOW):
     """Carry user boundaries alongside the route's own Job or Shot design."""
     import director_intent
-    doc = _writing_view(root, route, job_id=job_id, shot_id=shot_id)
+    doc = _writing_view(root, route, job_id=job_id, shot_id=shot_id,
+                        before=before, after=after)
     if boundaries := director_intent.creative_brief(root, route, local=True):
         doc["creative_brief"] = boundaries
     return doc
 
 
-def _writing_view(root, route, *, job_id=None, shot_id=None):
+def _writing_view(root, route, *, job_id=None, shot_id=None,
+                  before=DEFAULT_CONTEXT_WINDOW, after=DEFAULT_CONTEXT_WINDOW):
     import review_coverage as rc
     root = Path(root).resolve()
     if job_id is not None:
         if route == "dance":
-            return dance_job_context(root, route, job_id)
+            return dance_job_context(root, route, job_id, before=before, after=after)
         if route != "drama":
             raise ValueError("--job 适用于 dance / drama；其他路线请用 --shot")
         from build_drama_job_context import build_context
         plan = root / SHOT_SOURCES["drama"][0]
         if not plan.resolve().is_relative_to(root):
             raise ValueError("plan path escapes project")
-        return build_context(plan, job_id, root / "project.json")
+        return build_context(plan, job_id, root / "project.json", before=before, after=after)
     doc = shot_context(root, route, shot_id)
     if questions := rc.shot_direction(route):
         doc["shot_direction"] = questions
@@ -1002,11 +1080,20 @@ def _writing_view(root, route, *, job_id=None, shot_id=None):
                 f"未找到动作 {local['unresolved_sequence_ids']}", "核对 timeline[].id 与本段 sequence_ids。"))
     elif route == "galgame":
         from h3_rules.prompt_contract import asset_plan_rows
-        from storyboard_preview import _galgame_plan_part
         master = rc._json_doc(root, SHOT_SOURCES[route][0]) or {}
-        local = _galgame_plan_part(root, {"id": shot_id}, 1, "entry")
-        if not local:
+        msc = next((s for s in (master.get("scenes") or []) if isinstance(s, dict)
+                    and str(s.get("id")) == str(shot_id)), None)
+        if msc is None:
             raise ValueError(f"story-master.json: 无法定位 {shot_id}")
+        loc = next((l for l in (master.get("locations") or []) if isinstance(l, dict)
+                    and str(l.get("id")) == str(msc.get("location"))), None)
+        chars = {str(c.get("id")): c for c in (master.get("characters") or []) if isinstance(c, dict)}
+        local = {
+            "source": "task/galgame/story-master.json",
+            "scene": msc,
+            "location": loc,
+            "characters": [chars[str(cid)] for cid in (msc.get("characters") or []) if str(cid) in chars],
+        }
         ids = local["scene"].get("assets") or []
         local["asset_plan"] = [row for row in asset_plan_rows(master) or [] if row.get("id") in ids]
         local["nodes"] = [row for row in (master.get("route_graph") or {}).get("nodes", [])
@@ -1092,20 +1179,8 @@ def dance_direction(root, jobs, indices, intent=None):
     return result
 
 
-def _edge_prompt(root, name, side):
-    """Only quote the facing Shot of an existing draft, never its metadata or audio fields."""
-    from h3_rules.prompt_contract import parse_prompt
-    try:
-        path = (root / name).resolve()
-        if not path.is_relative_to(root / "prompts") or not path.is_file():
-            return None
-        body = parse_prompt(path.read_text(encoding="utf-8-sig")).body
-    except (OSError, UnicodeError, RuntimeError):
-        return None
-    return _facing_shot(body, side)
-
-
 def _facing_shot(body, side):
+    """Review-only facing excerpt. Writing context uses full prompt paths, never excerpts."""
     from h3_rules.syntax import parse_shots, shot_field_text
     field = shot_field_text(body or "")
     shots = parse_shots(field).shots
@@ -1119,7 +1194,8 @@ def _facing_shot(body, side):
     return text if len(text) <= 640 else text[:640] + "…"
 
 
-def dance_job_context(root, route, job_id):
+def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
+                      after=DEFAULT_CONTEXT_WINDOW):
     """Read-only writing context. Project the same Job as the artist review."""
     import dance_jobs
     import director_intent
@@ -1177,8 +1253,30 @@ def dance_job_context(root, route, job_id):
     for sid in job["shot_ids"]:
         groups.update(shot_look(intent, job["segment_id"], sid).get("groups", {}))
     neighbors = dance_jobs.phrase_neighbors(jobs, designs, index)
-    for side, edge in neighbors.items():
-        edge["draft_excerpt"] = _edge_prompt(root, edge["prompt_file"], side)
+    refs = context_ref_paths(
+        root,
+        [{
+            "job_id": j["id"],
+            "prompt_path": j["prompt_file"],
+            "design_refs": (
+                [f"task/storyboard.json#/segments/{j['segment_index'] - 1}"]
+                if j.get("legacy_single_job") else
+                [f"task/storyboard.json#/segments/{j['segment_index'] - 1}"
+                 f"/jobs/{j['job_index'] - 1}"]
+            ) + [f"task/dance-composition.json#/segments/{j['segment_index'] - 1}"],
+            "shot_ids": j.get("shot_ids") or [],
+        } for j in jobs],
+        job_id, before=before, after=after,
+        authorities=(
+            {"role": "storyboard", "path": "task/storyboard.json"},
+            {"role": "choreography_master", "path": "task/dance-composition.json"},
+            {"role": "director_master", "path": "task/art-direction.json"},
+            {"role": "creative_context", "path": "task/creative_context.json"},
+            {"role": "cuts_manifest", "path": "task/cuts_manifest.json"},
+            {"role": "music_analysis", "path": "task/music-analysis.json"},
+        ),
+    )
+    doc["context_refs"] = refs
     direction_view = dance_direction(root, jobs, [index], intent)[job["prompt_file"]]
     doc["job"] = rc._artistic_text({
         **{k: job[k] for k in ("id", "prompt_file", "segment_id", "start", "end", "seconds")},

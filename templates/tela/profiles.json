@@ -358,14 +358,13 @@
     "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
     "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用。16GB 物理显存档的 50 系默认选 Tela 原生 minimax-h3-ref2va-nvfp4（12.83GB，仅 Ref2VA / I2V / 单图；不覆盖 FL2VA）；其余显存档与 RTX 40 系、更老的 NVIDIA 卡用官方 INT8 minimax_h3_ref2va_pruned_int8_convrot（8GB 档官方没有 Ref2VA，才用登记过的 w6a8 兼容档）。AMD 没有 Tela 官方 kernel，不在此列。ComfyUI 打包的 b25-49 融合 NVFP4 因 scale 布局不被 Tela 接受，auto_select=false，仅留作历史来源。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
     "single_pass_policy": {
-      "_note": "TELA_LONG_VIDEO_POLICY（2026-12-12 修订）：15 秒不再是 Tela 的导演上限。single_pass 上限 651 帧（约 27.1 s）；更长走 windowed_long_video，窗口数由构建期计算。显存预算只决定工作流/权重档，不决定切窗或缩时长。",
+      "_note": "Tela 时长与窗口策略：15 秒是常规单窗生产策略上限（按目标时长判断，合法帧数按 17j+5 网格向上取整，24fps 的 15s=362 帧）；124 帧是推荐短窗口长度，不是导演镜头时长，也不是单窗上限；651 帧/27.125 秒是引擎单次采样技术上限，仅在显式选择并由资源允许时使用。生成策略由导演结合表演、动作、摄影、剪辑、音乐、声音、参考约束、提示词密度与资源决定；Python 只校验技术可行性、计算帧数与窗口，不按时长替导演选择策略。",
       "windowing": "windowed_long_video_when_needed",
       "single_pass_frames": 651,
       "single_pass_seconds": 27.125,
       "fps": 24,
       "max_segment_seconds": 600,
       "window_grid": "17j+5",
-      "default_window_frames": 124,
       "default_overlap": 22,
       "window_rope": "global",
       "serving_args": "",
@@ -376,7 +375,9 @@
         "window_plan 与 || prompt blocks 数量不一致"
       ],
       "on_oom": "任务明确失败并把显存不足报给用户；不自动改窗口计划、不缩时长、不降分辨率；换挡顺序 = w6a8 → int4（显式 --profile int4）→ NVFP4（显式 --profile nvfp4），降 MP 仅在用户确认后",
-      "runtime_check": "Runner 读窗口日志 windows=N，必须等于构建期 expected_windows；不一致中止且产物改名 *.badwindows.mp4。windowed 拿不到窗口统计 = UNVERIFIED，不静默放行"
+      "runtime_check": "Runner 读窗口日志 windows=N，必须等于构建期 expected_windows；不一致中止且产物改名 *.badwindows.mp4。windowed 拿不到窗口统计 = UNVERIFIED，不静默放行",
+      "ordinary_single_pass_max_seconds": 15,
+      "recommended_short_window_frames": 124
     },
     "8gb": {
       "budget": "6gb",

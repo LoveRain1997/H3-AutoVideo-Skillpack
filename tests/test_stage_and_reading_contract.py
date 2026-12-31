@@ -824,7 +824,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
 
     def test_unified_audio_design_contract_blocks_missing_route_and_bad_sample(self):
         import audio_decision
-        plan = json.loads((REPO / "examples/drama/drama-plan.example.json").read_text(encoding="utf-8"))
+        plan = json.loads((REPO / "tests/fixtures/drama-plan.legacy.json").read_text(encoding="utf-8"))
         plan.pop("audio_strategy", None)
         issues = audio_decision.design_contract_issues(Path("."), plan)
         self.assertTrue(any(i.startswith("E_AUDIO_DESIGN_MISSING") for i in issues))
@@ -844,7 +844,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             write_json(root / "project.manifest.json", {"mode": "drama", "delivery_scope": "design_only"})
             plan = root / "task/drama/drama-plan.json"
             plan.parent.mkdir(parents=True)
-            shutil.copyfile(REPO / "examples/drama/drama-plan.example.json", plan)
+            shutil.copyfile(REPO / "tests/fixtures/drama-plan.legacy.json", plan)
             doc = json.loads(plan.read_text(encoding="utf-8"))
             doc.pop("audio_strategy", None)
             plan.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -859,149 +859,15 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(probe["produce"]["status"], "NEEDS_AUDIO_DESIGN")
             self.assertEqual(plan.read_bytes(), before)
 
-    def test_drama_storyboard_probe_requests_drawings_without_generation(self):
-        import project_cli
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            write_json(root / "task/reference-map.json", {})
-            project = {"mode": "drama", "output": {"aspect_ratio": "9:16 (Portrait Widescreen)"},
-                       "scenes": [{"id": "S01", "ref_files": [],
-                                   "prompt": "detailed_description:\n[Shot 1] Hero enters.\n"}]}
-            write_json(root / "project.json", project)
-            # No director-selected keyframes: text direction is complete without images.
-            probe = project_cli._drama_storyboard_probe(root)
-            self.assertEqual(probe["status"], "NOT_REQUIRED")
-            self.assertFalse((root / "task/storyboard-preview.json").exists())
-            self.assertFalse((root / "previews").exists())
-            # Only an explicit lineart_keyframes multi-panel storyboard can request whitebox lineart.
-            wb_panels = [{
-                "shot_id": "S01-SH01", "time_start": 0.0, "time_end": 1.4,
-                "shot_size": "medium shot", "camera_position": "physical camera at doorway left",
-                "camera_movement": {"type": "dolly_in", "direction": "toward figure",
-                                    "path": "red line forward across floor", "end_framing": "medium close framing"},
-                "characters": [{"label": "A", "position": "left foreground",
-                                "orientation": "facing doorway", "action": "enters"}],
-                "blocking": "A advances from left foreground; doorway frames right edge",
-                "action": "entry step", "continuity": "opening state",
-            }, {
-                "shot_id": "S01-SH01", "time_start": 1.5, "time_end": 3.0,
-                "shot_size": "close shot", "camera_position": "physical camera inside doorway",
-                "camera_movement": {"type": "pan", "direction": "left to right",
-                                    "path": "red arc to doorway edge", "end_framing": "close shot on A"},
-                "characters": [{"label": "A", "position": "center midground",
-                                "orientation": "turned three-quarter right", "action": "stops"}],
-                "blocking": "A stops at doorway; foreground frame occludes left edge",
-                "action": "stop in doorway", "continuity": "continues the entry path from panel 1",
-                "time_gap_reason": "intentional pause as the entry settles in the doorway",
-            }]
-            write_json(root / "task/drama/drama-plan.json", {
-                "scenes": [{"scene_id": "S01", "shots": [{"shot_id": "S01-SH01",
-                                                          "duration_estimate": {"target": 3.0}}],
-                            "jobs": [{"job_id": "S01", "shot_refs": ["S01-SH01"]}]}],
-                "lineart_keyframes": [{"id": "WB01", "shot_id": "S01-SH01",
-                                       "purpose": "blocking study",
-                                       "why_text_insufficient": "doorway occlusion and blocking need a diagram",
-                                       "subject": "neutral hero proxy", "scene": "doorway",
-                                       "panels": wb_panels}],
-            })
-            probe = project_cli._drama_storyboard_probe(root)
-            self.assertEqual(probe["status"], "ACTION_REQUIRED")
-            self.assertEqual(probe["action"], "REPAIR_LINEART")
-            self.assertEqual(probe["stills"], 0)
-            self.assertEqual(probe["missing"][0]["shot_id"], "S01-SH01")
-            self.assertEqual(probe["missing"][0]["keyframe_id"], "WB01")
-            self.assertFalse((root / "task/storyboard-preview.json").exists())
-            self.assertFalse((root / "previews").exists())
 
-    def test_dance_storyboard_probe_follows_art_direction_policy(self):
-        import project_cli
-        import storyboard_preview as sp
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            write_json(root / "task/reference-map.json", {})
-            project = {"mode": "dance", "output": {"aspect_ratio": "16:9 (Widescreen)"},
-                       "scenes": [{"id": "SEG01", "ref_files": [],
-                                   "prompt": "detailed_description:\n[Shot 1] Dancer turns.\n"}]}
-            write_json(root / "project.json", project)
-            art = root / "task/art-direction.json"
-            # Images are off by default; dance text direction needs no lineart.
-            self.assertEqual(sp.dance_preview_policy(root), "none")
-            self.assertFalse(sp.preview_enforced(root, "dance"))
-            self.assertEqual(project_cli._storyboard_probe(root)["status"], "NOT_REQUIRED")
-            # keyframe_only stays gated only when a real keyframe is explicitly declared;
-            # keyframe_shots selects H3 still references, not automatic all-shot lineart.
-            write_json(art, {"previsualization": {"policy": "keyframe_only", "reason": "夸张颜艺需要先审关键帧",
-                                                 "keyframe_shots": ["SEG01-SH01"]}})
-            self.assertEqual(sp.dance_preview_policy(root), "keyframe_only")
-            self.assertTrue(sp.preview_enforced(root, "dance"))
-            self.assertEqual(sp.dance_keyframe_shots(root), ["SEG01-SH01"])
-            self.assertEqual(project_cli._storyboard_probe(root)["action"], "REQUIRE_STILL")
-            # Explicit lineart_keyframes multi-panel storyboard is the only lineart entry point.
-            write_json(root / "task/storyboard.json", {
-                "segments": [{"id": "SEG01", "shots": [{"id": "SEG01-SH01", "start": 0, "end": 4.0}]}],
-                "lineart_keyframes": [{"id": "WB01", "shot_id": "SEG01-SH01",
-                                       "purpose": "blocking study",
-                                       "why_text_insufficient": "hall depth and cast blocking need a diagram",
-                                       "subject": "neutral dancer proxy", "scene": "hall",
-                                       "panels": [{
-                                           "shot_id": "SEG01-SH01", "time_start": 0.0, "time_end": 1.8,
-                                           "shot_size": "wide shot", "camera_position": "physical camera at hall back",
-                                           "camera_movement": {"type": "tracking", "direction": "left to right",
-                                                               "path": "red line along hall axis",
-                                                               "end_framing": "wide two-shot framing"},
-                                           "characters": [{"label": "A", "position": "center left",
-                                                           "orientation": "facing downstage", "action": "opens stance"}],
-                                           "blocking": "A placed center-left with hall depth visible",
-                                           "action": "opening stance", "continuity": "opening state",
-                                       }, {
-                                           "shot_id": "SEG01-SH01", "time_start": 2.0, "time_end": 4.0,
-                                           "shot_size": "medium shot", "camera_position": "physical camera right of hall",
-                                           "camera_movement": {"type": "dolly_in", "direction": "toward dancer",
-                                                               "path": "red line into center",
-                                                               "end_framing": "medium framing on A"},
-                                           "characters": [{"label": "A", "position": "center foreground",
-                                                           "orientation": "three-quarter left", "action": "steps closer"}],
-                                           "blocking": "A approaches center foreground; hall rear stays empty",
-                                           "action": "approach step", "continuity": "follows panel 1 cleanly",
-                                           "time_gap_reason": "brief held beat before the approach step",
-                                       }]}],
-            })
-            self.assertEqual(project_cli._storyboard_probe(root)["action"], "REPAIR_LINEART")
-            # Drama without explicit selection is not gated either.
-            self.assertFalse(sp.preview_enforced(root, "drama"))
 
-    def test_dance_preview_policy_rejects_invalid_declarations(self):
-        import project_cli
-        import storyboard_preview as sp
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            write_json(root / "project.json", {"mode": "dance", "scenes": []})
-            art = root / "task/art-direction.json"
-            bad_docs = [
-                {"previsualization": {"policy": "sometimes", "reason": "bad value"}},
-                {"previsualization": "required"},
-                {"previsualization": {"policy": "none", "reason": "off", "keyframe_shots": ["SEG01-SH01"]}},
-                {"previsualization": {"policy": "keyframe_only", "reason": "dup",
-                                      "keyframe_shots": ["SEG01-SH01", "SEG01-SH01"]}},
-            ]
-            for doc in bad_docs:
-                write_json(art, doc)
-                with self.assertRaises(ValueError):
-                    sp.dance_preview_policy(root)
-                self.assertEqual(project_cli._storyboard_probe(root)["status"], "NOT_RUN")
-            art.write_text("{broken json", encoding="utf-8")
-            with self.assertRaises(ValueError):
-                sp.dance_preview_policy(root)
-            self.assertEqual(project_cli._storyboard_probe(root)["status"], "NOT_RUN")
 
     def test_advance_task_merges_automatic_probe_results(self):
         import project_cli
         doc = {"auto_mechanics": {"capability_sync": {"status": "PASS"}},
-               "storyboard": {"command": "storyboard", "auto": {"action": "WRITE_STILL_PROMPTS"}},
                "stage_context": {"status": "AVAILABLE"}}
         task = project_cli._advance_task_context(doc)
         self.assertEqual(task["auto_mechanics"]["capability_sync"]["status"], "PASS")
-        self.assertEqual(task["storyboard"]["auto"]["action"], "WRITE_STILL_PROMPTS")
         self.assertNotIn("stage_context", task)
         self.assertIn("stage_context", project_cli._advance_task_context(doc, details=True))
 
@@ -1011,10 +877,22 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         focus = project_cli._advance_task_context(doc)["director_decisions"]
         self.assertEqual(focus["states"], ["DECIDED", "NOT_APPLICABLE", "UNRESOLVED"])
         design_ids = [item["id"] for item in focus["items"]]
-        self.assertIn("G01", design_ids)
-        self.assertIn("D01", design_ids)
-        self.assertIn("S01", design_ids)
+        self.assertEqual(design_ids, [f"CAP{n:02d}" for n in range(1, 9)])
+        self.assertNotIn("G01", design_ids)
+        self.assertNotIn("D01", design_ids)
+        self.assertNotIn("S01", design_ids)
+        design_rows = {item["id"]: item["question"] for item in focus["items"]}
+        self.assertIn("124 帧", design_rows["CAP01"])
+        self.assertIn("不支持", design_rows["CAP06"])
+        self.assertIn("不设阈值", focus["instruction"])
+        self.assertGreater(focus["specialized_available"], 0)
         self.assertNotIn("E01", design_ids)
+        expanded = project_cli._director_decision_focus(
+            {"route": "drama", "stage": "design"}, details=True)
+        expanded_ids = [item["id"] for item in expanded["items"]]
+        self.assertIn("D01", expanded_ids)
+        self.assertIn("S01", expanded_ids)
+        self.assertGreater(len(expanded_ids), 8)
         prompt_focus = project_cli._advance_task_context(
             {"route": "drama", "stage": "prompts"})["director_decisions"]
         prompt_ids = [item["id"] for item in prompt_focus["items"]]
@@ -1042,9 +920,8 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertIn("L2.micro_expression", focus["selected_sources"])
             self.assertNotIn("L2.combat_melee", focus["selected_sources"])
             ids = [q["id"] for q in focus["items"]]
-            self.assertLess(ids.index("G06"), ids.index("C02"))
-            self.assertLess(ids.index("C02"), ids.index("S03"))
-            self.assertLess(ids.index("S03"), ids.index("S04"))
+            self.assertEqual(ids, [f"CAP{n:02d}" for n in range(1, 9)])
+            self.assertGreater(focus["specialized_available"], 0)
             self.assertNotIn("director_decisions", project_cli.next_action(root, section="sources"))
 
     def test_decision_registry_is_route_scoped_and_prompt_local(self):
@@ -1060,6 +937,12 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                     self.assertEqual(focus["shot_direction"], review_coverage.shot_direction(route))
                     self.assertIn("visibility", focus["shot_direction"])
                     self.assertEqual("camera_cause" in focus["shot_direction"], route != "galgame")
+                    route_ids = [q["id"] for q in focus["items"]]
+                    for cap in [f"CAP{n:02d}" for n in range(1, 9)]:
+                        if route == "galgame":
+                            self.assertNotIn(cap, route_ids)
+                        else:
+                            self.assertIn(cap, route_ids)
                 else:
                     self.assertNotIn("shot_direction", focus)
                 if route == "galgame":
@@ -1068,24 +951,10 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 if stage != "design":
                     self.assertNotIn("selected_sources", focus)
                 if stage == "design" and route == "motion_transfer":
-                    self.assertIn("M03", [q["id"] for q in focus["items"]])
+                    expanded = project_cli._director_decision_focus(
+                        {"route": route, "stage": stage}, details=True)
+                    self.assertIn("M03", [q["id"] for q in expanded["items"]])
 
-    def test_storyboard_stop_reason_tracks_next_action(self):
-        import project_cli
-        issues = [{"code": "E_STORYBOARD_PREVIEW_MISSING", "reason": "preview required"}]
-        doc = {"action": "REPAIR", "stage": "build", "issues": issues, "next_query": "task next P"}
-        doc["storyboard"] = {"auto": {"action": "WRITE_STILL_PROMPTS"}}
-        self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
-                         "NEEDS_PROMPT_AUTHORING")
-        doc["storyboard"]["auto"]["action"] = "REPAIR_LINEART"
-        self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
-                         "NEEDS_CREATIVE_DESIGN")
-        doc["storyboard"]["auto"]["action"] = "AWAIT_IMAGE_AUTHORIZATION"
-        self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
-                         "NEEDS_DEPENDENCY")
-        doc["storyboard"]["auto"] = {"status": "NOT_READY"}
-        self.assertEqual(project_cli._advance_result(doc, False)["stop_reason"],
-                         "NEEDS_DEPENDENCY")
 
     def test_capability_sync_probe_summarizes_and_never_decides(self):
         import project_cli
@@ -1201,7 +1070,8 @@ class ContractServiceTests(unittest.TestCase):
             draft = json.loads(data["content"])
             self.assertEqual(draft["schema_version"], "drama-director-plan/v2")
             self.assertEqual(draft["status"], "draft")
-            self.assertIn("locked_rationale", data["row_templates"]["cameraDesign"])
+            self.assertIn("mode", data["row_templates"]["cameraDesign"])
+            self.assertNotIn("locked_rationale", data["row_templates"]["cameraDesign"])
             self.assertIn("sync_mode", data["row_templates"]["dialogueEvent"])
             self.assertIn("line_id", data["row_templates"]["dialogueEvent"])
             self.assertNotIn("character_id", data["row_templates"]["dialogueEvent"])
@@ -1209,8 +1079,9 @@ class ContractServiceTests(unittest.TestCase):
             self.assertIn("sync_requirement", data["row_templates"]["soundEvent"])
             self.assertIn("vocal_mode", data["row_templates"]["dialogueLine"])
             scene = draft["scenes"][0]
-            self.assertEqual(scene["scene_timeline"]["actor_events"], [])
-            self.assertIn("state_timeline", scene["blocking"])
+            # Art-only scene objects are optional and no longer scaffolded as empty shells.
+            self.assertNotIn("scene_timeline", scene)
+            self.assertNotIn("blocking", scene)
             self.assertFalse((root / data["path"]).exists())
             with self.assertRaises(ac.DesignValidationError) as exc:
                 ac.apply_design(root, "drama", {"artifacts":{"drama_plan":draft}}, write=True)
@@ -1394,7 +1265,7 @@ class DramaDesignAudioGateTests(unittest.TestCase):
         import artifact_compiler as ac
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            plan = json.loads((REPO / "examples/drama/drama-plan.example.json").read_text(
+            plan = json.loads((REPO / "tests/fixtures/drama-plan.legacy.json").read_text(
                 encoding="utf-8"))
             plan["audio_strategy"] = "native_av"
             plan["audio_production_plan"] = {"voice_profiles": [], "dialogue_events": []}
@@ -1463,7 +1334,7 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertIn("## 单输入创作升级入口", router)
         self.assertIn(anchor, protocol)
         for fact in ("输入成熟度", "Creative Grilling", "跨领域机会规划", "music-director",
-                     "asset-art-director", "分镜预演", "h3-multimodal-prompt",
+                     "asset-art-director", "正式视觉资产", "h3-multimodal-prompt",
                      "T2VA", "待授权", "不强制发展故事", "动作迁移与翻拍"):
             self.assertIn(fact, router)
         self.assertIn("默认停在提案或提示词稿", guide)
@@ -1706,7 +1577,7 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
             self.assertIn("$.dialogue_lines[].delivery.volume", av)
             self.assertIn("whisper", av["$.dialogue_lines[].delivery.volume"])
             # Use the repository's valid example mother plan and patch one field via --op.
-            example_plan = repo / "examples/drama/drama-plan.example.json"
+            example_plan = repo / "tests/fixtures/drama-plan.legacy.json"
             plan_path = proj / "task/drama/drama-plan.json"
             plan_path.parent.mkdir(parents=True, exist_ok=True)
             plan_path.write_text(example_plan.read_text(encoding="utf-8"), encoding="utf-8")
@@ -1766,6 +1637,34 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
             self.assertEqual(r2.returncode, 1)
             codes = [x["code"] for x in json.loads(r2.stdout)["issues"]]
             self.assertIn("E_SHOT_FIRST_TS", codes)
+
+    def test_contract_validate_draft_marks_inferred_mode_and_flags_mixed_families(self):
+        import subprocess, tempfile
+        from pathlib import Path
+        repo = Path(__file__).resolve().parents[1]
+        cli = repo / "scripts/h3av.py"
+        ref_body = ("subject_definitions: <Subject 1> the woman shown in <Picture 1>.\n"
+                    "summary: a short exchange.\nretention_analysis: keep identity.\n"
+                    "detailed_description: [Shot 1] she turns toward the door.\n"
+                    "overall_soundscape: quiet room tone\nnon_diegetic_music: N/A\n")
+        mixed = ref_body.replace("detailed_description:", "integrated_multimodal_description:")
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "draft.md"
+            p.write_text(ref_body, encoding="utf-8")
+            r1 = subprocess.run([sys.executable, "-X", "utf8", "-B", str(cli), "contract", "validate",
+                                 "--draft", "--file", str(p), "--duration", "6", "--json"],
+                                capture_output=True, text=True, encoding="utf-8", cwd=td)
+            doc = json.loads(r1.stdout)
+            self.assertEqual(doc["mode"], "Ref2VA")
+            self.assertEqual(doc["mode_source"], "inferred")
+            self.assertIn("显式声明 h3_mode", doc["formal_mode_note"])
+            p.write_text(mixed, encoding="utf-8")
+            r2 = subprocess.run([sys.executable, "-X", "utf8", "-B", str(cli), "contract", "validate",
+                                 "--draft", "--file", str(p), "--duration", "6", "--json"],
+                                capture_output=True, text=True, encoding="utf-8", cwd=td)
+            doc2 = json.loads(r2.stdout)
+            self.assertEqual(doc2["state"], "BLOCKED")
+            self.assertIn("E_MODE_FIELD_MIX", [x["code"] for x in doc2["issues"]])
 
     def test_stable_interfaces_resolve_to_one_capability(self):
         import capability_engine as ce

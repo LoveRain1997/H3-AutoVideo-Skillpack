@@ -1,6 +1,8 @@
 # Tela 兼容性实测矩阵（P0-0）
 
-实测对象：`sfumato tela 0.5.4 (abi v4)`，RTX 5080 16 GB（sm_120），Windows。
+> **版本边界（2026-12-31）**：下文 A–C 是 `sfumato tela 0.5.4 (abi v4)` 的历史真跑结果，不是 0.6.1 的验证结论。本机现为 `tela 0.6.1 (abi v5)`；只读核对 `render --help` 可见 0.6.1 新增/开放了 `--first-frame/--last-frame` 与 `--ref/--refmod/--pins` 参数、`--refmod`、`--dub`、`--facefix`、`--canvas/--mask`、`--latent-upscaler`、`--controlnet`、`--guidance`、`--slg`、`--dial`、`--shots`、`--extend` 等入口，但 H3 尚未逐一接线或完成 GPU 真跑。**参数出现在 help 不等于已可用、更不等于成片质量已验证**；0.6.1 的能力与采样配方以 Tela 官方 Skill 为权威，H3 只记录自己的模板与消费者状态。
+
+实测对象（历史）：`sfumato tela 0.5.4 (abi v4)`，RTX 5080 16 GB（sm_120），Windows。
 所有格子都是真跑得到的结论，不是照文档抄的。命令与原始日志在仓库外的本地实测目录（`results.jsonl`、`results_serve.jsonl`、`logs\serve.log.err`）。
 
 ---
@@ -56,7 +58,7 @@ tela: --first-frame/--last-frame cannot be combined with --ref images or video
 
 G5/G6 是对照组，用来排除"是不是 `--ref` 或 `--pins` 本身坏了"：两者各自都能跑通，失败只出现在**首尾帧与参考的组合**上。
 
-注意版本差异：0.5.19 的文档写着 `--first-frame` "combines with `--ref` images/videos, `--remake`, and non-colliding `--pins`"。这条**在 0.5.4 上不成立**。本地预检按 0.5.4 行为写是对的，等基线升到 0.5.19+ 再放开。
+注意版本差异：0.5.19+ 的文档与 0.6.0 官方 Skill `tasks/minimax-h3/i2v.md` 都写明 `--first-frame` 可与 `--ref` 图片/视频、`--refmod`、`--remake` 及不冲突的 `--pins` 组合；该规则在 0.5.4 真跑中不成立。因此 B 节 G2–G4 只能作为 0.5.4 历史证据，不能当作 0.6.1 的普遍禁止；H3 现有首尾帧模板未提供参考槽，若要组合需在模板/绑定层补齐并重新真跑验证，未验证前不写成已支持。
 
 ---
 

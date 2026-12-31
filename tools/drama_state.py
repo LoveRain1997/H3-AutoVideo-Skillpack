@@ -1,8 +1,14 @@
-"""Declared Scene world-state and continuity bindings; no pose inference from prose."""
+"""Execution continuity for Drama Jobs.
+
+This module validates only execution facts and actual visual-state asset
+bindings. It never turns director prose, pose/location snapshots, or matching
+JSON values into a claim that two independently generated Jobs inherit each
+other's pixels. Independent Jobs must either use a real engine continuation
+mechanism or rely on a director-authored edit/transition; text alone is not a
+carrier.
+"""
 from __future__ import annotations
 
-import copy
-import json
 from math import isclose
 from pathlib import Path
 
@@ -15,174 +21,69 @@ def same_time(a, b):
     return isclose(a, b, rel_tol=0, abs_tol=EPS)
 
 
-def state_at(scene, time, *, outgoing=False):
+def _jump_starts(scene):
+    """Real time/location jump boundaries declared by execution Jobs."""
+    result = []
+    for job in scene.get("jobs") or []:
+        if not isinstance(job, dict) or job.get("continuity_mode") not in JUMPS:
+            continue
+        window = job.get("scene_time_range")
+        if isinstance(window, (list, tuple)) and window:
+            result.append(window[0])
+    return result
+
+
+def _is_jump_at(scene, at):
+    return isinstance(at, (int, float)) and not isinstance(at, bool) and any(
+        same_time(at, boundary) for boundary in _jump_starts(scene))
+
+
+def _state_rows(scene):
     rows = (scene.get("blocking") or {}).get("state_timeline") or []
-    eligible = [s for s in rows if s["at"] <= time + EPS and
-                not (outgoing and same_time(s["at"], time) and s.get("discontinuity_reason"))]
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def state_at(scene, time, *, outgoing=False):
+    rows = _state_rows(scene)
+    eligible = [s for s in rows
+                if isinstance(s.get("at"), (int, float))
+                and s["at"] <= time + EPS
+                and not (outgoing and same_time(s["at"], time) and _is_jump_at(scene, s["at"]))]
     return eligible[-1] if eligible else None
 
 
 def job_world_state(scene, start, end):
-    """Authored persistent state over the Job window; never infer pixels or performance."""
-    rows = (scene.get("blocking") or {}).get("state_timeline") or []
+    """Declared visual-state asset bindings over the Job window, never prose."""
+    rows = _state_rows(scene)
     if not rows or end <= start:
         return []
-    cuts = [start] + [r["at"] for r in rows if start < r["at"] < end] + [end]
+    cuts = [start] + [r["at"] for r in rows
+                      if isinstance(r.get("at"), (int, float)) and start < r["at"] < end] + [end]
     result = []
     for a, b in zip(cuts, cuts[1:]):
         row = state_at(scene, a)
-        if row is not None:
-            result.append({"start": a - start, "end": b - start,
-                           "state_id": row["state_id"],
-                           "characters": row["characters"], "props": row["props"]})
-    return result
-
-
-def projected_handoff(scene, job, side):
-    result = dict(job.get(side) or {})
-    state = state_at(scene, job["scene_time_range"][0 if side == "handoff_in" else 1],
-                     outgoing=side == "handoff_out")
-    if state:
-        result.update(state_id=state["state_id"], characters=state["characters"], props=state["props"])
-    return result
-
-
-def _indexed(rows, key):
-    return {row[key]: row for row in rows}
-
-
-def expand_state_draft(plan):
-    """Materialize explicitly sparse director input once, before schema validation."""
-    tracks = {}
-    for scene in plan.get("scenes", []):
-        looks, items, carried = tracks.setdefault(scene.get("continuity_track", "main"), ({}, {}, {}))
-        present = set()
-        for row in (scene.get("blocking") or {}).get("state_timeline", []):
-            props = row.setdefault("props", [])
-            listed = {p["asset_id"] for p in props}
-            for person in row["characters"]:
-                cid = person["character_id"]
-                prior = looks.get(cid, {})
-                # Never copy pose, gaze, position, framing or an old camera.
-                details = dict(prior.get("appearance_details", {}))
-                if not isinstance(person.get("appearance_details", {}), dict):
-                    raise ValueError(f"{cid}: expected appearance_details object")
-                details.update(person.get("appearance_details", {}))
-                if details:
-                    person["appearance_details"] = {k: v for k, v in details.items() if v is not None}
-                versions = "appearance_state_asset_ids"
-                ids = person.get(versions)
-                if isinstance(ids, dict):
-                    if set(ids) - {"add", "remove"} or not all(isinstance(v, list) for v in ids.values()):
-                        raise ValueError(f"{cid}: expected add/remove asset lists")
-                    remove = set(ids.get("remove", []))
-                    before = prior.get(versions, [])
-                    if remove - set(before):
-                        raise ValueError(f"{cid}: cannot remove inactive versions {sorted(remove - set(before))}")
-                    person[versions] = [a for a in before if a not in remove] + ids.get("add", [])
-                elif versions not in person and versions in prior:
-                    person[versions] = list(prior[versions])
-                looks[cid] = person
-                present.update(carried.get(cid, ()))
-            props.extend({"asset_id": aid} for aid in sorted(present - listed))
-            present.update(listed)
-            for i, patch in enumerate(props):
-                aid = patch["asset_id"]
-                prior = items.get(aid, {})
-                old = prior.get("holder")
-                item = {**prior, **patch}
-                if old != item.get("holder"):
-                    # A new holder does not inherit the previous person's hand or contact point.
-                    for k in ("hand", "location"):
-                        if k not in patch:
-                            item.pop(k, None)
-                elif prior.get("hand") != item.get("hand") and "location" not in patch:
-                    item.pop("location", None)
-                if old:
-                    carried[old].discard(aid)
-                if item.get("holder"):
-                    carried.setdefault(item["holder"], set()).add(aid)
-                props[i] = items[aid] = {k: v for k, v in item.items()
-                                         if v is not None or k not in ("holder", "owner", "hand", "location",
-                                                                       "visual_state_asset_id")}
-
-
-def continuity_errors(plan):
-    """Track each entity independently, including off-screen gaps and cutaways."""
-    errors = []
-    tracks = {}
-    scenes = plan.get("scenes", [])
-    for scene in scenes:
-        sid = scene.get("scene_id")
-        if not sid:  # episode grouping can also consume a job-only index
+        if row is None:
             continue
-        history, carried = tracks.setdefault(scene.get("continuity_track", "main"), ({}, {}))
-        previous = None
-        blocking = scene.get("blocking") or {}
-        rows = blocking.get("state_timeline") or []
-        if not rows and len(scenes) > 1:
-            errors.append({"path": sid, "message": "E_SCENE_STATE_MISSING: multi-scene plan needs opening state"})
-        cast = {c["character_id"] for c in blocking.get("initial_positions", [])}
-        cast.update(cid for shot in scene.get("shots", [])
-                    for cid in shot.get("composition", {}).get("frame_subjects", []))
-        timeline = scene.get("scene_timeline") or {}
-        effects = {e["event_id"]: e.get("state_after") for e in timeline.get("actor_events", [])}
-        cast.update(cid for e in timeline.get("composition_events", []) for cid in e.get("frame_subjects", []))
-        for row in rows:
-            where = f"{sid}/{row['state_id']}"
-            effect = any(effects.get(ref) == row["state_id"] for ref in row.get("event_refs", []))
-            reasons = row.get("change_reasons", {})
-            unused = set(reasons)
-
-            def fail(message):
-                errors.append({"path": where, "message": message})
-
-            chars = _indexed(row["characters"], "character_id")
-            props = _indexed(row["props"], "asset_id")
-            for cid in cast - chars.keys():
-                if ("characters", cid) in history:
-                    fail(f"E_CONTINUITY_CAST: missing returning character {cid}")
-            for cid in chars:
-                for aid in carried.get(cid, set()) - props.keys():
-                    origin = history["props", aid][1]
-                    fail(f"E_CONTINUITY_PROP: {aid} held by {cid} at {origin} missing")
-            for kind, members in (("characters", chars), ("props", props)):
-                for entity, obj in members.items():
-                    if kind == "characters":
-                        facts = dict(obj.get("appearance_details", {}))
-                        facts.update({aid: True for aid in obj.get("appearance_state_asset_ids", [])})
-                    else:
-                        facts = {k: v for k, v in obj.items() if k != "asset_id"}
-                        if facts.get("hand") and not facts.get("holder"):
-                            fail(f"E_CONTINUITY_PROP: {entity} has hand without holder")
-                    key = kind, entity
-                    if key in history:
-                        prior, origin = history[key]
-                        for field in sorted(prior.keys() | facts.keys()):
-                            if prior.get(field) == facts.get(field):
-                                continue
-                            token = f"{entity}.{field}"
-                            unused.discard(token)
-                            # An event applies only inside this scene, never across a cut or a gap.
-                            if origin == previous and not row.get("discontinuity_reason") and effect:
-                                continue
-                            if not reasons.get(token, "").strip():
-                                fail(f"E_CONTINUITY_CHANGE: {token} {prior.get(field)!r} ({origin}) -> "
-                                     f"{facts.get(field)!r}; restore state or supply change_reasons")
-                    if kind == "props":
-                        old_holder = history.get(key, ({}, None))[0].get("holder")
-                        if old_holder:
-                            carried[old_holder].discard(entity)
-                        if facts.get("holder"):
-                            carried.setdefault(facts["holder"], set()).add(entity)
-                    history[key] = facts, where
-            for token in sorted(unused):
-                fail(f"E_CONTINUITY_REASON: {token} does not match a change")
-            previous = where
-    return errors
+        characters = [
+            {"character_id": c["character_id"],
+             "appearance_state_asset_ids": list(c.get("appearance_state_asset_ids") or [])}
+            for c in row.get("characters") or []
+            if isinstance(c, dict) and c.get("character_id")
+        ]
+        props = [
+            {"asset_id": p["asset_id"],
+             "visual_state_asset_id": p.get("visual_state_asset_id")}
+            for p in row.get("props") or []
+            if isinstance(p, dict) and p.get("asset_id")
+        ]
+        result.append({"start": a - start, "end": b - start,
+                       "state_id": row.get("state_id"),
+                       "characters": characters, "props": props})
+    return result
 
 
 def state_errors(scene):
+    """Check state-asset row structure and Job continuity mechanisms only."""
     errors = []
     sid = scene["scene_id"]
     jobs, shots = scene["jobs"], scene["shots"]
@@ -190,68 +91,27 @@ def state_errors(scene):
     def fail(where, msg):
         errors.append({"path": where, "message": msg})
 
-    rows = (scene.get("blocking") or {}).get("state_timeline") or []
-    if not rows:
-        if len(jobs) > 1 or len(shots) > 1:
-            fail(sid, "E_SCENE_STATE_MISSING: populate blocking.state_timeline from actual blocking")
-    else:
-        events = {ev["event_id"]: ev for track in ("actor_events", "performance_events", "reaction_events") for ev in scene["scene_timeline"][track]}
+    rows = _state_rows(scene)
+    if rows:
         duration = jobs[-1]["scene_time_range"][1] if jobs else 0
-        jumps = [j["scene_time_range"][0] for j in jobs if j["continuity_mode"] in JUMPS]
         ids = set()
         previous = None
         for row in rows:
-            at = row["at"]
-            where = f"{sid}/{row['state_id']}"
-            if row["state_id"] in ids or at > duration + EPS or (previous is None and not same_time(at, 0)) or (previous and at <= previous["at"] + EPS):
+            at = row.get("at")
+            where = f"{sid}/{row.get('state_id')}"
+            if (not isinstance(at, (int, float)) or isinstance(at, bool)
+                    or row.get("state_id") in ids or at > duration + EPS
+                    or (previous is None and not same_time(at, 0))
+                    or (previous and at <= previous["at"] + EPS)):
                 fail(where, "E_SCENE_STATE_TIME: duplicate id or non-increasing/out-of-scene state time")
-            ids.add(row["state_id"])
-            # Closed eyes and gaze wording may coexist (blink/closed-eye beat
-            # with a remembered or forthcoming target); it is a directing
-            # choice, not a schema conflict. Do not hard-block it here.
-            for field, key in (("characters", "character_id"), ("props", "asset_id")):
-                if len(_indexed(row[field], key)) != len(row[field]):
-                    fail(where, f"E_SCENE_STATE_DUPLICATE: {field}")
-            if row.get("discontinuity_reason") and not any(same_time(at, t) for t in jumps):
-                fail(where, "E_SCENE_STATE_JUMP: discontinuity requires declared time/location jump")
-            if previous and not row.get("discontinuity_reason"):
-                changed = any(_indexed(row[k], key) != _indexed(previous[k], key)
-                              for k, key in (("characters", "character_id"), ("props", "asset_id")))
-                if changed and not row["event_refs"]:
-                    fail(where, "E_SCENE_STATE_CAUSE: changed state has no event reference")
-            for ref in row["event_refs"]:
-                ev = events.get(ref)
-                if not ev or ev["start"] > at + EPS or (previous and ev["end"] < previous["at"] - EPS):
-                    fail(where, f"E_SCENE_STATE_EVENT: unknown or out-of-interval event {ref}")
-            previous = row
-        for event in scene["scene_timeline"]["actor_events"]:
-            where = f"{sid}/{event['event_id']}"
-            if "state_after" not in event:
-                fail(where, "E_SCENE_STATE_EFFECT: declare state_after (state ID or null if no persistent change)")
                 continue
-            ref = event["state_after"]
-            if ref is not None:
-                points = [row for row in rows if row["state_id"] == ref and same_time(row["at"], event["end"])
-                          and event["event_id"] in row["event_refs"]]
-                if not points:
-                    fail(where, "E_SCENE_STATE_EFFECT: state_after must reference the authored end snapshot and its event")
-            if event.get("state_before"):
-                before = state_at(scene, event["start"])
-                if not before or before["state_id"] != event["state_before"]:
-                    fail(where, "E_SCENE_STATE_EFFECT: state_before is not current at event start")
-        boundaries = {t for j in jobs for t in j["scene_time_range"]}
-        boundaries |= {sh[k] for sh in shots for k in ("scene_start", "scene_end") if k in sh}
-        for at in sorted(boundaries):
-            active = [e for e in scene["scene_timeline"]["actor_events"] if e["start"] + EPS < at < e["end"] - EPS]
-            if active and not any(same_time(row["at"], at) for row in rows):
-                fail(sid, f"E_SCENE_STATE_MID_ACTION: at {at:g}s describe ongoing physical state explicitly")
-        cast = {c["character_id"] for c in (scene.get("blocking") or {}).get("initial_positions", [])}
-        for row in rows:
-            missing = cast - {c["character_id"] for c in row["characters"]}
-            if missing:
-                fail(f"{sid}/{row['state_id']}", f"E_SCENE_STATE_CAST: missing declared Scene actors {sorted(missing)}; keep off-screen state")
-        # Handoff state fields are derived by project_handoffs(); the plan schema
-        # rejects hand-authored state_id/characters/props, so no duplicate check is needed.
+            ids.add(row["state_id"])
+            for field, key in (("characters", "character_id"), ("props", "asset_id")):
+                values = [x.get(key) for x in row.get(field) or [] if isinstance(x, dict)]
+                if len(set(values)) != len(values):
+                    fail(where, f"E_SCENE_STATE_DUPLICATE: {field}")
+            previous = row
+
     for i, job in enumerate(jobs):
         where = f"{sid}/{job['job_id']}"
         mode = job["continuity_mode"]
@@ -265,14 +125,12 @@ def state_errors(scene):
         if mode == "scene_opening":
             fail(where, "E_CONTINUITY_SOURCE: scene_opening cannot reset a continuing Scene")
         if mode not in CONTINUOUS:
-            if mode in JUMPS and rows and not any(same_time(row["at"], job["scene_time_range"][0]) and row.get("discontinuity_reason") for row in rows):
-                fail(where, "E_SCENE_STATE_JUMP: declare the new state and reason at the jump")
             continue
-        prev = jobs[i-1]
+        prev = jobs[i - 1]
         anchor = job.get("continuity_anchor") or {}
         method = anchor.get("method")
         if not method:
-            fail(where, "E_CONTINUITY_ANCHOR_MISSING: select actual state anchor or explicit accepted trade-off")
+            fail(where, "E_CONTINUITY_ANCHOR_MISSING: select an actual state carrier or explicit edit")
         if method in ("native_start", "addguide", "tela_extend") and mode != "same_shot_continuation":
             fail(where, "E_CONTINUITY_CAMERA: old full-frame pin/guide cannot assert a new camera angle")
         if method == "target_keyframe" and not anchor.get("reference_id"):
@@ -284,9 +142,11 @@ def state_errors(scene):
             fail(where, "E_CONTINUITY_SHOT: same-shot continuation does not share its boundary Shot")
         if mode in ("same_scene_new_angle", "reaction_shot") and prev["shot_refs"][-1] == job["shot_refs"][0]:
             fail(where, "E_CONTINUITY_SHOT: new-angle/reaction cut must reference the actual new Shot")
+
     # action_previsualization moment references and dependency DAG (facts only)
-    state_ids = {row["state_id"] for row in rows}
-    camera_ids = {c["event_id"] for c in scene["scene_timeline"]["camera_events"]}
+    state_ids = {row.get("state_id") for row in rows}
+    camera_ids = {c["event_id"] for c in (scene.get("scene_timeline") or {}).get("camera_events", [])
+                  if isinstance(c, dict) and c.get("event_id")}
     inherit_dims = {"pose", "blocking", "equipment", "damage", "environment", "camera"}
     for shot in shots:
         ap = shot.get("action_previsualization")
@@ -334,7 +194,7 @@ def state_errors(scene):
                     if bad:
                         fail(where, f"E_ACTION_MOMENT_DAG: unknown inherit dimensions {bad}")
                 try:
-                    if float(by_id[did].get("scene_time")) > float(m.get("scene_time")) + 1e-6:
+                    if float(by_id[did].get("scene_time")) > float(m.get("scene_time")) + EPS:
                         fail(where, f"E_ACTION_MOMENT_DAG: future dependency {did}")
                 except (TypeError, ValueError):
                     fail(where, f"E_ACTION_MOMENT_DAG: non-numeric scene_time for {did}")
@@ -357,29 +217,21 @@ def state_errors(scene):
     return errors
 
 
-def project_handoffs(plan):
-    """Read-only projection into existing consumers; original plan/hash unchanged."""
-    result = copy.deepcopy(plan)
-    for scene in result.get("scenes", []):
-        if (scene.get("blocking") or {}).get("state_timeline"):
-            for job in scene["jobs"]:
-                for side in ("handoff_in", "handoff_out"):
-                    job[side] = projected_handoff(scene, job, side)
-    return result
-
-
 def seam_requirements(plan):
     out = {}
     for scene in plan.get("scenes", []):
         for i, job in enumerate(scene["jobs"]):
             if i and job["continuity_mode"] in CONTINUOUS:
-                out[job["job_id"]] = {"source_job": scene["jobs"][i-1]["job_id"],
-                                     "mode": job["continuity_mode"],
-                                     "shot_refs": job["shot_refs"],
-                                     "anchor": job.get("continuity_anchor") or {},
-                                     "source_review_required": False,
-                                     "user_source_confirmation_required": (job.get("continuity_anchor") or {}).get("require_user_source_confirmation") is True,
-                                     "visual_verification": "not_run"}
+                out[job["job_id"]] = {
+                    "source_job": scene["jobs"][i - 1]["job_id"],
+                    "mode": job["continuity_mode"],
+                    "shot_refs": job["shot_refs"],
+                    "anchor": job.get("continuity_anchor") or {},
+                    "source_review_required": False,
+                    "user_source_confirmation_required": (
+                        (job.get("continuity_anchor") or {}).get("require_user_source_confirmation") is True),
+                    "visual_verification": "not_run",
+                }
     return out
 
 
@@ -387,6 +239,7 @@ def load_requirements(root):
     path = Path(root) / "task/drama/drama-plan.json"
     if not path.is_file():
         raise ValueError("E_DRAMA_PLAN_MISSING: cannot establish continuity requirements")
+    import json
     return requirements_from_plan(json.loads(path.read_text(encoding="utf-8-sig")))
 
 
@@ -412,7 +265,8 @@ def binding_errors(requirement, scene, references, frames, engine, *, compiled=F
         valid = not changed_camera and engine == "tela" and scene.get("extend_from") == source
         return [] if valid else ["Extend requires preceding same-shot Tela Job"]
     if method == "addguide":
-        valid = engine == "comfyui" and scene.get("addguide") is True and str(scene.get("video_ref") or "").replace(chr(92), "/") == f"segments/{source}.mp4"
+        valid = engine == "comfyui" and scene.get("addguide") is True and str(
+            scene.get("video_ref") or "").replace(chr(92), "/") == f"segments/{source}.mp4"
         return [] if valid else ["AddGuide requires selected CF Job and actual preceding video; wiring checked separately"]
     if method in ("runtime_ref", "native_start"):
         rows = [e for e in references if e.get("type") == "generated_video_frame" and e.get("source_job") == source
@@ -461,6 +315,7 @@ def binding_errors(requirement, scene, references, frames, engine, *, compiled=F
         return []
     return ["no executable continuity disposition"]
 
+
 def required_capabilities(requirement, references, frames):
     method = requirement["anchor"].get("method")
     if method == "runtime_ref":
@@ -468,9 +323,9 @@ def required_capabilities(requirement, references, frames):
     if method == "native_start":
         return ["video.condition.runtime_ref", "video.condition.timed_keyframe"]
     if method == "tela_extend":
-        return ["video.continuity.tela_extend"]
+        return ["video.continuity.long_shot"]
     if method == "addguide":
-        return ["video.continuity.addguide_chain"]
+        return ["video.continuity.long_shot"]
     if method == "target_keyframe":
         rid = requirement["anchor"].get("reference_id")
         for entry in references + frames:
@@ -493,21 +348,24 @@ def seam_evidence(requirement, scene, references, frames, engine, *, compiled=Fa
 
 def visual_versions(row, visible=None):
     versions = {}
-    for c in row["characters"]:
+    for c in row.get("characters") or []:
+        if not isinstance(c, dict) or not c.get("character_id"):
+            continue
         if visible is None or c["character_id"] in visible:
-            versions.update(dict.fromkeys(c.get("appearance_state_asset_ids", []), c["character_id"]))
-    for prop in row["props"]:
-        if prop.get("visual_state_asset_id"):
+            for aid in c.get("appearance_state_asset_ids") or []:
+                if aid:
+                    versions[aid] = c["character_id"]
+    for prop in row.get("props") or []:
+        if isinstance(prop, dict) and prop.get("visual_state_asset_id") and prop.get("asset_id"):
             versions[prop["visual_state_asset_id"]] = prop["asset_id"]
     return versions
 
 
 def visual_binding_errors(plan, project, resolution):
-    """Match declared versions against compiled Picture and native opening slots."""
-    errors = [e["path"] + ": " + e["message"] for e in continuity_errors(plan)]
+    """Match declared visual-state assets against compiled Picture and opening slots."""
+    errors = []
     scenes = plan.get("scenes", [])
-    known = {aid for sc in scenes for row in (sc.get("blocking") or {}).get("state_timeline", [])
-             for aid in visual_versions(row)}
+    known = {aid for sc in scenes for row in _state_rows(sc) for aid in visual_versions(row)}
     if not known and not any(
             e.get("state_asset_ids") for seg in resolution.get("segments", {}).values()
             for e in seg.get("references", []) + seg.get("frame_conditions", [])):
@@ -525,10 +383,11 @@ def visual_binding_errors(plan, project, resolution):
             timeline, _, _ = _job_timeline(scene, job, start, end)
             visibility = job_visibility(shots, timeline, start, end)
             expected = {}
-            people = {c["character_id"] for row in (scene.get("blocking") or {}).get("state_timeline", [])
-                      for c in row["characters"]}
+            people = {c["character_id"] for row in _state_rows(scene)
+                      for c in row.get("characters") or []
+                      if isinstance(c, dict) and c.get("character_id")}
             for interval in job_world_state(scene, start, end):
-                for view in visibility or [dict(start=0, end=end-start, frame_subjects=None)]:
+                for view in visibility or [dict(start=0, end=end - start, frame_subjects=None)]:
                     if interval["start"] < view["end"] and interval["end"] > view["start"]:
                         expected.update(visual_versions(interval, view["frame_subjects"]))
             resolved = resolution.get("segments", {}).get(jid, {})
@@ -561,7 +420,7 @@ def visual_binding_errors(plan, project, resolution):
                 active = expected
                 pos = 0 if slot == "first_frame" else entry.get("time_position")
                 if pos is not None:
-                    state = state_at(scene, start + (end-start)*pos, outgoing=pos == 1)
+                    state = state_at(scene, start + (end - start) * pos, outgoing=pos == 1)
                     active = visual_versions(state) if state else {}
                 stale = claims - active.keys()
                 if stale:

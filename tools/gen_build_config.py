@@ -590,25 +590,11 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             raise GenError(f"storyboard 第 {n} 段不是对象")
         comp_seg = comp_by_id.get(st["id"], {})
         shots = [s for s in (st.get("shots") or []) if isinstance(s, dict)]
-        motions = [m for m in (comp_seg.get("motions") or []) if isinstance(m, dict)]
-        choreo = str(comp_seg.get("visual_event") or "").strip()
-        if not choreo:
-            choreo = " / ".join(str(m.get("description") or "").split("/")[0].strip()
-                                for m in motions[:2] if str(m.get("description") or "").strip())
-        def _camera_summary(rows):
-            sizes = [str(s.get("size") or "") for s in rows if s.get("size")]
-            moves = [str((s.get("camera") or {}).get("movement") or "") for s in rows
-                     if isinstance(s.get("camera"), dict) and s.get("camera", {}).get("movement")]
-            return "；".join(dict.fromkeys(sizes + moves))[:400]
         seg_base = {
             "id": str(st.get("id") or f"S{n:02d}"),
             "seconds": float(st.get("seconds") or sum(float(s.get("end") or 0) - float(s.get("start") or 0)
                                                        for s in shots)),
             "shots": len(shots) or 1,
-            "choreography_summary": choreo[:400],
-            "camera_summary": _camera_summary(shots),
-            "handoff_in": str((shots[0].get("start_state") if shots else "") or ""),
-            "handoff_out": str((shots[-1].get("end_state") if shots else "") or ""),
         }
         cut = cut_segs[n - 1] if cut_segs else {}
         sid, seconds = seg_base["id"], seg_base["seconds"]
@@ -678,9 +664,6 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
                 mode = job.get("continuity_mode") or st.get("continuity_mode")
                 if mode:
                     seg["continuity_mode"] = str(mode).strip()
-                seg["camera_summary"] = _camera_summary(job["shots"])
-                seg["handoff_in"] = str((job["shots"][0].get("start_state") if job["shots"] else "") or "")
-                seg["handoff_out"] = str((job["shots"][-1].get("end_state") if job["shots"] else "") or "")
                 if audio_rel:
                     seg["audio_file"] = track(audio_rel, job, "audio_file")
                 audio_mode = job["raw"].get("audio_input_mode", "inherit")
@@ -797,12 +780,16 @@ def derive_transfer_segments(root: Path, transfer_path: Path) -> tuple[dict, dic
         if not doc["engine"].get("video_slot"):
             source_video = source_asset_id = None
         elif len({row["source"] for row in raw_segments}) > 1:
-            if guide_path or (policy or {}).get("mitigation") in MOTION_HIGH_RISK_MITIGATIONS:
-                raise GenError("E_SOURCE_GUIDE_AMBIGUOUS: 多源视频不能共享单条处理后引导，请按源分别绑定净化素材")
-            if shot_spec.get("mode") == "motion_transfer" and (policy or {}).get("mitigation") == "direct_guide":
-                if (policy or {}).get("background_risk") not in ("low", "medium"):
+            # 多源任务按每条段的 source 绑定自己的源视频切片；只有需要单条全局处理后
+            # 引导（运动迁移高风险净化）且没有逐源映射时，才不能共享一条 guide。
+            direct_sources = {s["source_id"]: s["file"] for s in shot_spec.get("sources") or []
+                              if isinstance(s, dict) and s.get("source_id") and s.get("file")}
+            if shot_spec.get("mode") == "motion_transfer":
+                if (policy or {}).get("mitigation") in MOTION_HIGH_RISK_MITIGATIONS or guide_path:
+                    raise GenError("E_SOURCE_GUIDE_AMBIGUOUS: 多源动作迁移的高风险净化引导需按源分别绑定，"
+                                   "不能共享单条处理后引导")
+                if (policy or {}).get("mitigation") == "direct_guide" and (policy or {}).get("background_risk") not in ("low", "medium"):
                     raise GenError("E_MOTION_BACKGROUND_RISK: 高风险源背景不得直接引导")
-                direct_sources = {s["source_id"]: s["file"] for s in shot_spec["sources"]}
             source_video = source_asset_id = None
         elif (not source_video and shot_spec.get("mode") == "motion_transfer"
               and (policy or {}).get("mitigation") == "direct_guide"
@@ -1321,6 +1308,12 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
             if not (root / str(src)).is_file():
                 errors.append(f"workflows.source 不存在：{src}")
     limits = limits_for(cfg.get("engine"))
+    fps = int((cfg.get("defaults") or {}).get("fps")
+              or (cfg.get("output") or {}).get("fps") or 24)
+    if limits.engine == "tela":
+        import tela_window_plan as tw
+        ordinary_seconds = tw.ordinary_single_pass_seconds(fps)
+        ordinary_frames = tw.ordinary_single_pass_frames(fps)
     overrides = (cfg.get("scenes") or {}).get("overrides") or {}
     def _check_driver_binding(label: str, vm: dict):
         drv, aud = vm.get("audio_driver_input"), vm.get("audio_input")
@@ -1350,29 +1343,39 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
         strategy = override.get("render_strategy") or item.get("render_strategy")
         if not strategy and limits.engine == "tela" and (override.get("window_plan") or item.get("window_plan")):
             strategy = "windowed_long_video"
-        # 导演层不按秒数设创作上限；Tela 超过 single_pass 时由构建/执行层自动进入
-        # windowed_long_video（同一 Job、构建期生成窗口计划与逐窗提示词），AI 不需手填。
-        if not strategy and limits.engine == "tela" and sec > limits.single_pass_seconds + 0.000001:
-            if sec <= limits.max_segment_seconds + 0.000001:
-                strategy = "windowed_long_video"
-                scenes_cfg = cfg.setdefault("scenes", {})
-                overrides_cfg = scenes_cfg.setdefault("overrides", {})
-                slot = dict(overrides_cfg.get(item["id"]) or {})
-                slot["render_strategy"] = strategy
-                overrides_cfg[item["id"]] = slot
-            else:
+        # 生成策略由导演显式决定；Python 不按秒数静默改写。超过 15 秒常规单窗
+        # 上限而未声明策略时，明确要求导演选择 windowed_long_video 或拆分镜头。
+        if limits.engine == "tela" and not strategy and sec > ordinary_seconds + 0.000001:
+            if sec > limits.max_segment_seconds + 0.000001:
                 errors.append(f"段 {item['id']} 的 {sec:g}s 超过 Tela windowed_long_video "
                               f"工程防呆上限 {limits.max_segment_seconds:g}s")
-                continue
-        limit = limits.limit_for(strategy)
+            else:
+                errors.append(f"段 {item['id']} 的 {sec:g}s 超过 Tela 常规单窗上限 {ordinary_seconds:g}s"
+                              f"（{ordinary_frames} 帧 / {fps} FPS）；请由导演显式选择 "
+                              "windowed_long_video 或拆分镜头，不能由时长自动决定策略")
+            continue
+        if limits.engine == "tela":
+            limit = tw.production_limit_for(strategy, fps,
+                                            max_segment_seconds=limits.max_segment_seconds)
+        else:
+            limit = limits.limit_for(strategy)
         if sec > limit + 0.000001:
             if limits.engine == "tela" and str(strategy or "") != "windowed_long_video":
                 errors.append(f"段 {item['id']} 显式声明 single_pass 但 {sec:g}s 超过 Tela "
-                              f"single_pass {limits.single_pass_seconds:g}s；删除该声明让构建自动窗口化，"
-                              f"或改用 windowed_long_video")
+                              f"常规单窗上限 {ordinary_frames} 帧 / {fps} FPS = {ordinary_seconds:g}s；"
+                              "请改用 windowed_long_video，或按导演镜头拆分")
             else:
                 errors.append(f"段 {item['id']} 的 {sec:g}s 超过 {limits.engine} "
                               f"{strategy or 'single_pass'} 上限 {limit:g}s")
+        # 10 秒专项限制属于实际 Video 参考输入的生成执行合同，不是任务名或导演镜头时长限制。
+        has_video_ref = any(
+            (block or {}).get(key)
+            for block in (item, override)
+            for key in ("video_ref", "video_refs", "guide_video")
+        ) or bool(cfg.get("source_video") and not (override.get("video_ref") or override.get("video_refs")))
+        if has_video_ref and sec > 10.0 + 0.000001:
+            errors.append(f"段 {item['id']} 实际传入 Video 参考，单次生成上限 10s；"
+                          f"当前 {sec:g}s 请剪为 ≤10s 的 Video 参考片段，或改用图片/首尾帧/仅分析源视频")
 
 
 def apply_sigma_schedule(root: Path, cfg: dict, errors: list[str],

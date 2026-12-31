@@ -1,0 +1,40 @@
+{
+  "schema_version": "drama-director-plan/v2",
+  "plan_id": "DRP-MIN-EXAMPLE",
+  "project_id": "EXAMPLE",
+  "plan_version": 1,
+  "status": "draft",
+  "contract_ref": "task/common/user-contract.json",
+  "canon_ref": "task/common/canon.md",
+  "reference_registry_ref": "task/reference-map.json",
+  "asset_registry_ref": "assets/manifest.json",
+  "scenes": [
+    {
+      "scene_id": "SC01",
+      "shots": [
+        {
+          "shot_id": "SC01-SH01",
+          "scene_start": 0,
+          "scene_end": 5
+        }
+      ],
+      "jobs": [
+        {
+          "job_id": "S01",
+          "shot_refs": [
+            "SC01-SH01"
+          ],
+          "duration_seconds": 5,
+          "h3_mode": "Ref2VA",
+          "scene_time_range": [
+            0,
+            5
+          ],
+          "continuity_mode": "scene_opening"
+        }
+      ]
+    }
+  ],
+  "dialogue_lines": [],
+  "voice_profiles": []
+}

@@ -197,8 +197,13 @@ class DeliveryTrimPlanTests(unittest.TestCase):
             ], check=True, capture_output=True, text=True)
             plan = {"fps": 24, "frames": 12, "segments": [
                 {"id": "SEG01", "frames": 12, "generation_frames": 48}]}
+            # Music-only tail without speech-window metadata is not guessed to be dialogue.
+            runner.trim_delivery_segments([src], plan, root / "music_unflagged")
+            dialogue_plan = {"fps": 24, "frames": 12, "segments": [
+                {"id": "SEG01", "frames": 12, "generation_frames": 48,
+                 "speech_windows": [[0.0, 1.0]]}]}
             with self.assertRaises(RuntimeError):
-                runner.trim_delivery_segments([src], plan, root / "guarded")
+                runner.trim_delivery_segments([src], dialogue_plan, root / "guarded")
             trimmed = runner.trim_delivery_segments(
                 [src], plan, root / "music", guard_audio_cut=False)
             self.assertEqual(runner.tela_probe_video(trimmed[0])[1], 12)

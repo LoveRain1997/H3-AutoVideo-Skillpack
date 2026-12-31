@@ -33,7 +33,7 @@
 
 - 新状态资产可以有新的图片和新的 `asset_id`，但**不能新建 `<Subject N>`**。Subject 编号是身份，不是服装编号。
 - 如果新状态只在某一镜出现、之后不再延续，优先写进镜头设计，不必升级为全片资产。
-- 如果新状态会跨 Job 延续，必须登记为稳定状态资产，并在 `handoff` 里声明。
+- 如果新状态需要作为真实参考图跨 Job 使用，必须登记为稳定状态资产，并在 `blocking.state_timeline` 对应时间窗快照里声明。
 
 ### 2.1 状态包：同一身份可以组合多个状态
 
@@ -55,8 +55,8 @@ CHAR-001
 
 - 上一场红裙进入下一场制服，必须有一个换装/时间跳跃事件；不能因为 reference-map 自动继承继续用红裙。
 - 机位、灯光、色温变化不构成换装；上一 Job 的生成漂移也不构成新状态。
-- 同一 Job 的 `handoff_in` / `handoff_out` 携带当前 `appearance_state_asset_ids`；`handoff_in.appearance_transition` 用 `kind + reason` 解释跨边界变化。
-- 如果相邻 Job 的状态集合不同却没有 transition 声明，编译器报 `APPEARANCE_STATE_CHANGED_WITHOUT_TRANSITION`，交评审判断是换装还是继承错误。该机检只在同一 Scene 的相邻 Job 之间执行；跨 Scene 的变化不会被自动比较，导演必须在 `handoff_in.appearance_transition` 里显式写清，评审按 §3 清单检查。
+- 当前视觉状态由 `blocking.state_timeline` 的最小快照声明：角色只写 `appearance_state_asset_ids`，道具只写 `visual_state_asset_id`；不再有 `handoff`、`appearance_transition` 或 `APPEARANCE_STATE_CHANGED_WITHOUT_TRANSITION` 文字理由检查。
+- 换装、伤妆或时间跳跃的叙事理由写在自然语言母稿和当前 H3 原生提示词中；脚本只核对声明的状态资产是否存在、owner/status/approval 是否合规，以及是否真正进入解析后的 Picture 槽。跨 Scene 的视觉状态是否延续由导演设计与评审判断，不自动比较文本。
 
 ### 2.3 身份实例：什么时候可以有两个 Subject
 
@@ -118,7 +118,7 @@ CHAR-001
 - [ ] 这是身份变化，还是服装/道具状态变化？
 - [ ] 这个状态会跨镜/跨 Job 延续吗？需要新资产吗？
 - [ ] 状态的生效范围写清了吗？下一场换装后旧图是否被错误继承？
-- [ ] 相邻 Job 的状态变化有 `appearance_transition.kind + reason` 吗？
+- [ ] 需要真实参考图的跨 Job 视觉状态，在 `state_timeline` 中声明并在 Picture 槽实际绑定了吗？
 - [ ] 跨 Scene 的换装、卸妆、伤愈、年龄跳跃是否也写了 transition（机检不会自动比较跨 Scene 状态）？
 - [ ] `effective_scope` 是数组时，是否确认每个命中段都真的是该状态的生效段，而不是把“素材可继承”当成“状态续期”？
 - [ ] 新建了状态资产，但有没有误新建 `<Subject N>`？
