@@ -11,7 +11,7 @@ Commands (phase 1):
   doctor               verify dirs, permissions, version fingerprints
   update --check       check GitHub version (cached, offline-safe, never writes)
   knowledge register   read-only registration of an existing user knowledge dir
-  knowledge search     search registered knowledge by keyword
+  knowledge search     locate registered knowledge (--semantic for HNSW semantic recall)
   knowledge verify     rehash registered sources, report drift
   skill-source         report which SKILL.md actually wins in this host
 
@@ -2331,8 +2331,6 @@ def _library_search(library, terms, limit, project=None, route=None):
             title = heading.casefold()
             folded = own.casefold()
             matched = [term for term in queries if term in title or term in folded]
-            if "检索用语：" in folded:
-                matched = list(dict.fromkeys([*matched, *rr.search_aliases(folded, " ".join(queries))]))
             if not matched:
                 continue
             title_matches = sum(term in title for term in matched)
@@ -2355,7 +2353,7 @@ def _library_search(library, terms, limit, project=None, route=None):
            "next": "Use knowledge chapter --path PATH [--locator HEADING] for exact section text (or reading page --start START_LINE --end END_LINE). "
                    "kind_hint=creative_method 是创作方法原文，case 是案例参照；命中只用于定位，不等于已阅读、已授权或已采用。"
                    "L2/L3 knowledge used in shots must be authorized in knowledge_policy.select and declared in the shot knowledge_refs."
-                   if hits else "No lexical match (excluded or route-incompatible sections are skipped); this is literal substring matching, not semantic search: try shorter Chinese/English aliases (each separated by whitespace), knowledge browse --around <相关EID> 看关联机制，or knowledge chapter --path <文件> 看大纲 before concluding the technique is absent."}
+                   if hits else "No exact literal match (excluded or route-incompatible sections are skipped). Literal matching only locates already-known names; for creative/experience questions use knowledge search --semantic \"<专业问题>\" (HNSW 语义召回), or knowledge browse --around <相关EID> / knowledge chapter --path <文件> before concluding the technique is absent."}
     if skipped:
         out["excluded_skipped"] = sorted(set(skipped))
         out["excluded_note"] = ("excluded 状态的知识不返回检索命中（无论是否传 --project）：含项目 knowledge_policy 排除与 L3 默认隔离。"
@@ -2466,7 +2464,43 @@ def cmd_knowledge_check(a) -> int:
     return 1 if issues else 0
 
 
+def cmd_knowledge_index(a) -> int:
+    import knowledge_semantic as ks
+    try:
+        if getattr(a, "build", False):
+            doc = ks.build_index(force=getattr(a, "force", False))
+            print(json.dumps(doc, ensure_ascii=False, indent=2))
+            return 0
+        doc = ks.index_status()
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+        return 0
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"knowledge index: {exc}", file=sys.stderr)
+        return 2
+
+
 def cmd_knowledge_search(a) -> int:
+    if getattr(a, "semantic", False):
+        import knowledge_semantic as ks
+        root = Path(a.project).resolve() if a.project else None
+        try:
+            if root and not root.is_dir():
+                raise ValueError(f"project directory not found: {root}")
+            route = getattr(a, "route", None) or (gate_detect_route(root)[0] if root else None)
+            if root and a.route and route != a.route:
+                raise ValueError("unknown or conflicting project route")
+            # Each positional string is one independent retrieval intent decomposed by the AI,
+            # never a list of keywords to be concatenated into one query vector.
+            result = ks.semantic_search(a.terms, route=route, root=root, limit=a.limit,
+                                        domains=getattr(a, "domain", None))
+            rendered = json.dumps(result, ensure_ascii=False)
+            if root:
+                _metric(root, "knowledge_search", bytes_out=len(rendered.encode("utf8")))
+            print(rendered)
+            return 0 if result.get("status") == "OK" else 2
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            print(f"semantic search: {exc}", file=sys.stderr)
+            return 2
     if getattr(a, "director", False):
         import knowledge_architecture as ka
         root = Path(a.project).resolve() if a.project else None
@@ -3528,10 +3562,17 @@ def main() -> int:
     knowledge_source = ks.add_mutually_exclusive_group()
     knowledge_source.add_argument("--director", action="store_true", help="按意图查少量导演试演与实施边界")
     knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
+    knowledge_source.add_argument("--semantic", action="store_true",
+                                  help="本地 HNSW 语义检索：每个参数是一段独立的专业检索意图（AI 拆解后的完整问题，不是关键词串），返回候选章节定位")
     import reading_receipt as _reading_contract
     _kb_libraries = tuple(_reading_contract.load_contract().get("progressive", {}).get("knowledge_libraries", {}))
     knowledge_source.add_argument("--library", choices=("all",) + _kb_libraries,
                                   help="定位内置专业知识的原文章节，不扫描用户目录")
+    ks.add_argument("--domain", action="append", default=None, metavar="DOMAIN",
+                    help="仅 --semantic：按知识域 ID 或中文名过滤候选（可重复或逗号分隔，如 --domain 动作设计 --domain camera），不填则跨域召回")
+    kidx = ksub.add_parser("index", help="本地 HNSW 语义知识索引（默认查询状态；--build 构建/增量重建）")
+    kidx.add_argument("--build", action="store_true", help="下载缺失本地 ONNX 模型并构建/更新向量与 HNSW 索引（内容未变时幂等跳过）")
+    kidx.add_argument("--force", action="store_true", help="与 --build 同用：忽略指纹一致也强制重新建图（向量仍按内容哈希复用）")
     ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同族原文相邻动作数量（不是相似度）")
     ks.add_argument("--exclude-motion", action="append", default=[], help="仅 --motion：本次探索暂避已采用的动作 ID，可重复；不是编舞禁止项")
     kctx = ksub.add_parser("context", help="按项目 knowledge_policy 与镜头 knowledge_refs 输出镜头级知识注入（只读）")
@@ -3846,6 +3887,7 @@ def main() -> int:
     if getattr(a, "kcmd", None) == "browse": return cmd_knowledge_browse(a)
     if getattr(a, "kcmd", None) == "chapter": return cmd_knowledge_chapter(a)
     if getattr(a, "kcmd", None) == "search": return cmd_knowledge_search(a)
+    if getattr(a, "kcmd", None) == "index": return cmd_knowledge_index(a)
     if getattr(a, "kcmd", None) == "context": return cmd_knowledge_context(a)
     if getattr(a, "kcmd", None) == "check": return cmd_knowledge_check(a)
     if getattr(a, "kcmd", None) == "verify": return cmd_knowledge_verify(a)

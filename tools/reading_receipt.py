@@ -257,12 +257,6 @@ def standalone_plan(skill, route=None, *, include_writing=True, excluded=()):
     return plan
 
 
-def search_aliases(section, query):
-    """Literal aliases for locating a passage only. No inference about creative intent."""
-    return [alias for line in section.splitlines() if line.startswith("检索用语：")
-            for alias in line.removeprefix("检索用语：").split("、") if alias and alias in query]
-
-
 def knowledge_browse(route=None, stage="design", policy=None, root=None, contract=None,
                      resolved=None, *, around=None, depth=1):
     """Index-level navigation with four knowledge states; never body text.

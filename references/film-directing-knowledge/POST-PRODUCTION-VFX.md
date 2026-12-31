@@ -172,22 +172,9 @@
 - **后期清单**：在现有导演设计/交付说明中记录后期层项目（不新建平行时间线），写清哪些效果由后期完成，避免提示词和后期双方重复实现。
 - **知识登记**：项目 `knowledge_policy.select` 加入 `L2.post_production_vfx`，只在真正需要该风格的镜头 `knowledge_refs` 声明；普通写实镜头不加载。
 
-## 10. 检索别名与技法识别提示
+## 10. 技法识别与语义召回
 
-> 检索工具是**词面子串定位**，不是向量/语义搜索：查不到往往不是“库里没有”，而是你的口语说法没出现在原文里，或把一整句问法当成了一个词。本节把常见口语/英文别名收进原文，便于词面命中；这不是强制触发词表，是否使用仍由导演按作品判断。
-
-| 用户/参考片的常见说法 | 先检索这些词 | 主要落点 |
-|---|---|---|
-| 快剪、快切、卡点狂剪、连切、节奏剪、音游感、超高速蒙太奇 | `快剪` `快切` `硬切` `闪切` `蒙太奇` `拍点切` `montage` `flash cut` | §3、§6 |
-| 老电视、录像带、雪花屏、CRT、VHS、监控感、信号不良 | `老电视` `录像带` `VHS` `CRT` `扫描线` `故障` `glitch` | §5 |
-| 赛博、千禧、Y2K、超流行、Hyperpop、酸性图形、荧光、霓虹、金属银 | `赛博` `千禧` `Y2K` `Hyperpop` `霓虹` `图形棚` `图形色场` `液态金属` `扭曲线框` | §5 |
-| 反色、底片、负片、反相、黑白冲击 | `负片` `正片反转` `negative` `反相` `闪白` `闪黑` | §3–§5 |
-| 漫画化、印刷感、网点、海报化、复印、孔版 | `漫画化` `印刷` `网点` `半色调` `海报化` `复印` `Risograph` `halftone` | §5 |
-| 花屏、撕裂、错位、残影、拖影、双重曝光 | `故障` `花屏` `撕裂` `datamosh` `RGB split` `残影` `双重曝光` | §3、§5 |
-| 鱼眼、贴脸、极端透视、荷兰角、弹镜头、抓镜头、挡镜头 | `鱼眼` `极端透视` `荷兰角` `弹镜` `抓握镜头` `遮镜` `fisheye` | §4 |
-| 慢动作、快慢镜、抽帧、掉帧感、定格、倒放、循环卡顿 | `变速` `速度变化` `抽帧` `定格` `倒放` `卡顿` `speed ramp` `freeze frame` `step printing` | §3 |
-| 大字、字卡、标题卡、字幕式排版 | `字卡` `标题卡` `图形文字` `Title card` | §5 |
-| 黑白高反差、剪影、漏光、辉光、多重曝光 | `黑白高反差` `剪影` `漏光` `辉光` `Double exposure` | §5 |
+后期与图形语言的生活化说法差异很大（例如“老电视雪花”“底片反色”“录像带拖影”“网点海报感”指向的技法各自不同），靠词面别名表既漏召回也易把相邻风格混成一类。定位本库先按导演问题做语义拆解，用 `python scripts/h3av.py knowledge search --semantic "<专业问题>"` 跨域召回候选小节（需要收窄时可加 `--domain 时间设计` 或 `--domain 光影美术`），再用 `python scripts/h3av.py knowledge chapter --path references/film-directing-knowledge/POST-PRODUCTION-VFX.md --locator "<命中标题>"` 读取完整技法段（§3–§6 机制与三层实现路径、§7 短切片收益与代价、§11 分格接力写法），不把命中摘要当已读原文。
 
 **何时应该想到读本库（语义判断，不是关键词门禁）**：
 
@@ -197,7 +184,7 @@
 - 只想解决“高级感、电影感、氛围感、质感”而没有具体可见剪辑/图形需求时，不默认读本库或加故障/负片；先按摄影、灯光、调色和场景设计处理。
 - 普通写实文戏、日常舞蹈、无后期语言需求的镜头不加载。
 
-**检索操作**：用 `knowledge search --library post_vfx "快切 闪切"` 这类查询时，工具会按空白拆成多个词分别做词面匹配；也可以多次传词（`"负片" "半色调"`）。若 0 命中：先 `knowledge browse --route <route>` 找 `L2.post_production_vfx` 的入口与 `load_when`，再用本表中英别名重查或直接 `reading page` 读原文；不要把 0 命中当成“没有这种技法”。`knowledge search --director` 只搜 L1 导演案例（`CAMERA-EDIT-SOUND.md`），不覆盖本库，查本库请用 `--library post_vfx`。
+不带 `--semantic` 的 `knowledge search` 只用于**已经知道确切术语名**时的词面定位（例如已知 `speed ramp`、`halftone` 或 `Title card`）；0 命中只说明该词面未出现，不代表库里没有该机制，改走 `--semantic` 或先 `knowledge browse --route <route>` 查 `L2.post_production_vfx` 再按 `chapter` 大纲读原文。`knowledge search --director` 只搜 L1 导演案例（`CAMERA-EDIT-SOUND.md`），不覆盖本库。
 
 ## 11. 三联分屏接力｜竖屏三格、分身接力、stacked triptych / staggered entrances
 

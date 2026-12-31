@@ -44,7 +44,8 @@
     "test_packaging_build_skill.py",
     "test_prompt_compiler.py",
     "test_runner_ui_to_api.py",
-    "test_tela_optimizations.py"
+    "test_tela_optimizations.py",
+    "test_knowledge_semantic.py"
   ],
   "integration": [
     "test_action_previsualization.py",

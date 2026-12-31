@@ -30,7 +30,7 @@
 - **短剧事件**：按阅读合同 `progressive.drama_direction`，已写入攻防或特效事件就按需交付相应非风格章节。设计阶段默认只给章节定位（`task.drama_direction.chapters`），正文用 `task next --section capabilities`、`reading page` 或 `advance --details` 按需读完整技法段；Job 只在时间相交时收到自检段，显式排除优先。摘录不修改授权、阅读登记或艺术结论。
 - **镜头级隔离**：项目允许某种风格，不代表每个镜头都使用。镜头 `knowledge_refs`（舞蹈 `task/storyboard.json` `segments[].shots[]`；短剧 `task/drama/drama-plan.json` `scenes[].shots[]`；动作迁移 `master/transfer-plan.json` `segments[]`；Galgame `task/galgame/story-master.json` `scenes[]`）必须是项目有效选择的子集。导演阶段可了解全片风格，单镜头生成只接收本镜声明的 L2/L3 模块；未声明的风格不注入。同一镜头还可写可选 `still_design`（`facts` / `composition` / `narrative` / 可选 `motif`）作为分镜静帧的三层画面意图，由导演撰写，写正式关键帧/多格分镜生图提示词时直接读取；它是导演设计，不是强制字段、审美评分或脚本判断项。
 - **优先级覆盖**：① 用户明确要求与禁止项 ＞ ② 参考图视觉权责与项目锁定 ＞ ③ 当前场景及镜头导演意图 ＞ ④ 已选定特殊风格知识 ＞ ⑤ 已选定通用专业技法 ＞ ⑥ 历史案例与经验建议。低优先级知识不得覆盖高优先级创作授权（歌词/脚本里的气氛词不能诱导背景黑化、添加未授权特效，与视觉权限污染同类）。
-- **工具**：`knowledge browse --route R [--project P]` 看四层索引、四态与紧凑 `related_map`（加 `--around <知识ID...>` 只看指定种子的关系邻域，不输出全目录）；`knowledge search ... [--project P]` 词面定位章节且跳过 `excluded` 与 `incompatible`；`knowledge chapter` 按精确标题读大纲或正文；`knowledge context --project P [--shot ID]` 看镜头级注入清单；`knowledge check --repo|--project P` 做事实检查（索引入口/文件存在、路由兼容、`requires` 硬依赖与 `related` 指针可解析、排除项未被加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格）。
+- **工具**：`knowledge browse --route R [--project P]` 看四层索引、四态与紧凑 `related_map`（加 `--around <知识ID...>` 只看指定种子的关系邻域，不输出全目录）；`knowledge search --semantic "<检索意图>" ... [--project P]` 用本地 HNSW 按专业问题语义召回候选并按同一四态与路线隔离过滤（不带 `--semantic` 的 `knowledge search` 只做已知精确术语的词面定位，`--motion` 查精确动作编号）；`knowledge chapter` 按精确标题读大纲或正文；`knowledge context --project P [--shot ID]` 看镜头级注入清单；`knowledge check --repo|--project P` 做事实检查（索引入口/文件存在、路由兼容、知识域映射完整、`requires` 硬依赖与 `related` 指针可解析、排除项未被加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格）。
 - **诚实边界**：脚本只约束 Skill 构建的上下文、阅读计划、检索与结构化引用，**不能证明外部 AI 从未自行读取其他文件**，也不按关键词判断画面是否克苏鲁或是否有艺术质量；不以 Token 数作为艺术质量指标。
 
 ### 跨专业借用的边界
@@ -39,15 +39,29 @@
 
 ### 五种按需发现路径（任选或组合，不是五道必经流程）
 
-专业知识从五处进入；按当前创作问题选择起点，不强制同时走完，不设最低读取数量或先后门禁。Python 只提供现有索引、关系、能力目录和章节原文，不按用户原话匹配关键词，也不替 AI 判定哪条知识适用。
+Markdown 是知识原文，HNSW 是语义检索基础设施，AI 是导演决策主体，CLI 是生产执行工具。先按知识类型选择获取方式，再按当前创作问题选择发现路径；不把相似度最高的召回结果直接当成导演决策，也不让 Python 用关键词字典替 AI 理解创作意图。
+
+**获取方式分流（单一权威约定，其它入口文档只引用本节）**：
+
+| 知识 / 事实类型 | 获取方式 | 选择依据 |
+|---|---|---|
+| 核心 Skill 行为规范、Reframe 与创作自检原则 | 入口与路线阅读合同直接加载（根/导演 `SKILL.md`、创作访谈协议 §2A.1/§2A.2） | 每次创作都必须遵守的行为准则，直接加载保证在场，不靠概率性召回 |
+| 专业导演知识、能力使用经验、历史失败经验 | `knowledge search --semantic`（本地 HNSW + Embedding 语义召回）→ `knowledge chapter` 读完整小节正文 | 按 AI 拆出的专业问题跨域召回机制、方法与反模式；原文只保留一份，同一单元可挂多个知识域 |
+| 当前模型支持状态与能力边界 | `capability list --id <ID>`（或 `capability list --domain "<领域>"` 展开候选） | 精确能力 ID 查询当前 Provider 声明，向量相似度不能证明模型支持 |
+| Provider 版本及技术限制、生产参数合同 | 权威配置、能力解析、Schema 与执行代码（`profiles/`、`schemas/`、编译与 `check` 校验） | 技术事实有唯一机器权威，不能从可能过时的段落里凭相似度猜参数 |
+| 文件路径、资产与工程状态信息 | CLI 精确查询（`inspect`、`task advance`、`knowledge context`、参考映射与资产命令） | 工程状态与真实绑定必须读当前事实，不做语义近似 |
+
+本地语义检索配置（17 个知识域、Qwen3-Embedding 模型、HNSW 参数 `M=16`、`ef_construction=200`、`ef_search=64`、`top_k=8`、cosine 相似度）统一登记在 `core/quality/route-reading-contract.json` 的 `progressive.knowledge_architecture.semantic`；索引与向量缓存在用户缓存目录按源文件哈希维护，不进仓库、不复制正文。`knowledge index` 查新鲜度状态，`knowledge index --build` 构建或增量更新（维护动作，由维护者/授权方执行）。知识按 L0–L3 层级与四态授权：L0 入口与核心合同走默认加载，`excluded`（含未选择的 L3 与项目排除）和当前路线 `incompatible` 在语义召回与词面定位中都不返回候选，元数据过滤不改变授权语义。
+
+按当前创作问题选择五种入口之一或组合，不强制同时走完，不设最低读取数量或先后门禁。Python 只提供现有索引、关系、能力目录、向量图检索与章节原文交付，不按用户原话匹配关键词。
 
 | 路径 | 什么时候从这里进 | 现有入口 | 读完后要落到 |
 |---|---|---|---|
-| **任务驱动** | 已知当前要做舞蹈、短剧、翻拍/动作迁移或 Galgame，需要知道这项工作可能涉及哪些专业维度 | 根 `SKILL.md`、当前导演 `SKILL.md`、`task.creative_brief` 的 `cross_domain_navigation`、本索引 §0 与领域入口 | 在整片设计里判断编舞、音乐、摄影、剪辑、表演、声音、参考权责、连续性等哪些真的需要；不因目录存在就全部加载 |
-| **创作问题与机会驱动** | 用户只说体验结果（“感染力”“高级感”“冲击力”“自然”“搞笑”“电影感”），或导演发现画面平、动作飘、没戏、节奏散；也包括用户只说“随机创作一支优秀的 MV / 做一部有创意的短剧”、还没有任何问题信号，但导演主动寻找作品机会 | `KNOWLEDGE_INDEX.md` §0 的人物/关系/动作/节奏/光影/声音/剪辑问题表与九个专项章节入口；`knowledge search` / `knowledge chapter` | 把体验词翻译成可分析的专业问题（如“笑点为什么在切镜里丢了”“慢歌为什么只剩匀速摆拍”），也把创作机会转成专业问题（如摄影机能否成为舞蹈表达的一部分、能否建立有辨识度的动作母题、用光影/剪辑/表演角色信息差创造价值），再读对应原文并把结论写进母稿与镜头。不是第六种路径，问题修复与机会发现共用这一个入口 |
-| **知识关联** | 已找到一个相关知识点，想知道它的协同、替代、权衡或失败经验 | `knowledge browse --route R --around <知识ID...>`（关系邻域）、现有 Knowledge Graph、`related` / `requires` 关系 | 按当前镜头目标选择邻域里真正有用的机制；不把整张关系图当必读清单 |
-| **能力驱动** | 导演已有设计，需要找一种动画、生成、参考、分析或交付能力来实现 | `knowledge browse --brief` / `capability list --domain "<领域>"` → `owner_skills` → `capability list --id <ID>` | 先有作品目标再选能力；用所属专业 Skill 核对适用与不适用条件、组合方式及本机实现状态，不为使用目录中的能力而改创作目标 |
-| **Provider 驱动** | 已选定具体实现或模式（如 H3 Ref2VA / FL2VA / I2VA、ACE-Step、Qwen3-TTS、Qwen Image、Tela / ComfyUI） | `capability list --id <ID>` 或显式 `--use` 后的选择结果（含 `owner_skills`、实现 `notes`、`direction_source/direction_locator`）；通用导航查 `KNOWLEDGE_INDEX.md`「Provider 技术知识直达」，模式专属入口在所属专业 Skill（如 `h3-multimodal-prompt`） | 读所选实现对应的技术原文与字段/输入边界，再写提示词或执行配置；不用全库盲搜，也不必重读其他 Provider 的文档 |
+| **任务驱动** | 已知当前要做舞蹈、短剧、翻拍/动作迁移或 Galgame，需要知道这项工作可能涉及哪些专业维度 | 根 `SKILL.md`、当前导演 `SKILL.md`、路线 `required` 必读层、`task.creative_brief`（工程内）与本索引 §0 | 在整片设计里判断编舞、音乐、摄影、剪辑、表演、声音、参考权责、连续性等哪些真的需要；不因目录存在就全部加载 |
+| **创作问题与机会驱动** | 用户只说体验结果（“感染力”“高级感”“冲击力”“自然”“搞笑”“电影感”“有阻尼感”），或导演发现画面平、动作飘、没戏、节奏散；也包括开放命题下主动寻找创作机会 | AI 把委托拆成多条独立专业问题后用 `knowledge search --semantic "<意图A>" "<意图B>" ...`（可加 `--domain` 限定领域）召回；或从 `KNOWLEDGE_INDEX.md` §0 问题表、`knowledge browse --around` 进；再按命中 `locator` 用 `knowledge chapter` 读原文 | 把体验词翻译成可分析的专业子问题，按每个子问题分别召回并比较机制，把结论写进母稿与镜头。问题修复与机会发现共用这一个语义入口 |
+| **知识关联** | 已找到一个相关知识点，想知道它的协同、替代、权衡或失败经验 | 语义命中的 `related` 摘要、`knowledge browse --route R --around <知识ID...>`（关系邻域）、现有 Knowledge Graph、`related` / `requires` 关系 | 按当前镜头目标选择邻域里真正有用的机制；不把整张关系图当必读清单 |
+| **能力驱动** | 导演已有设计，需要找一种生成、参考、图像、声音或交付能力来实现 | `knowledge browse --brief` / `capability list --domain "<领域>"` → `owner_skills` → `capability list --id <ID>` | 先有作品目标再选能力；用 `capability list --id` 核对真实支持状态与实现前提，读 `owner_skills` 核对适用条件与组合方式，不为用目录能力而改创作目标 |
+| **Provider 驱动** | 已选定具体实现或模式（如 H3 Ref2VA / FL2VA / I2VA、ACE-Step、Qwen3-TTS、Qwen Image、Tela / ComfyUI） | `capability list --id <ID>` 返回的 `direction_source/direction_locator` 与 `owner_skills`；通用导航查 `KNOWLEDGE_INDEX.md`「Provider 技术知识直达」 | 直接读所选实现对应的技术原文与字段/输入边界；能力使用经验可辅以 `--domain Provider知识 --semantic` 查方法，版本参数与限制仍以权威配置/合同为准 |
 
 **同一目录如何产生不同设计（AI 的召回责任）**：`knowledge browse --brief` 与 `cross_domain_navigation` 返回的是路线目录，不随 brief 变化；专业差异发生在 AI 把委托翻译成问题并选择原文之后。
 
@@ -62,7 +76,7 @@
 
 | 创作环境 | 怎么发现知识 |
 |---|---|
-| 无工程创作（纯自然语言创作、提示词试排） | AI 直接读当前专业 Skill、`KNOWLEDGE_INDEX.md` 与对应知识原文；可选用 `capability list` / `knowledge chapter` 查事实，不要求先建工程或先存在 `task.creative_brief` / `task.commands` |
+| 无工程创作（纯自然语言创作、提示词试排） | AI 直接读当前专业 Skill 与知识原文，或用 `knowledge search --semantic` 跨域召回候选后以 `knowledge chapter` 读正文；`capability list` 查精确能力事实，不要求先建工程或先存在 `task.creative_brief` / `task.commands` |
 | 已有工程 | 结合 CLI 返回的 `task.creative_brief`（候选不是需求清单）、`current_sources` 与 `task.commands` 查客观状态，再用同一套问题/关系/能力/Provider 入口补专业知识 |
 | 已有完整设计 | 只补真实专业缺口，不重做已完成判断，也不因候选导航重复加载全部知识 |
 | 已进入生成 / 提示词编译 | 读当前 Job 所选 Provider / 模式的专用技术原文与字段边界，不重查全目录；执行事实以当前工程和 `capability list --id` 为准 |
@@ -107,17 +121,17 @@ Provider 技术知识只约束“怎么实现”，不反客为主改变导演�
    | 执行能力 | 实现已经成立的设计 | H3 各模式、Tela/ComfyUI、ACE、TTS、MOSS、线稿/首尾帧控制 | `h3av capability list`（`--domain` 展开领域、`--id` 查详情）与工程内 `cross_domain_navigation` |
    | 检查工具 | 验证客观结构与证据 | 提示词语法合同、参考槽绑定核对、连续性/成片检查 | `task advance` 或 `h3av check` 在工程边界自动运行；不负责告诉你「怎么拍得更有表达」 |
 
-2. **五源创作意图召回（共用同一套知识入口，不设五个流程、不产项目中间 JSON）**
+2. **五源创作意图召回（AI 负责理解、拆问题与筛选，Python 负责索引、过滤与交付原文）**
 
-   召回扩大创作选择空间，不替 AI 选定唯一答案。用户不懂术语时由 AI 做语义拆解；Python 只按显式 ID 或精确标题交付索引与章节，不做「用户词面 → 固定艺术模板」的路由映射。也不生成 `knowledge_graph.json`、`intent_recall.json`、`creative_opportunities.json` 等工程文件。
+   召回扩大创作选择空间，不替 AI 选定唯一答案。用户不懂术语时由 AI 把体验目标转译成多个专业子问题；对专业创作知识、能力使用经验与失败经验，用 `knowledge search --semantic` 把这些子问题作为**彼此独立**的检索意图传入本地 HNSW（每个位置参数是一条完整检索意图，不拆成词袋、不拼成一句大杂烩向量，也不把整句用户原话只压成一个向量查一次）。检索意图由 AI 按作品需求动态产生，Python 不预设创作问题模板，也不按词面关键词路由到固定艺术模板。也不生成 `knowledge_graph.json`、`intent_recall.json`、`creative_opportunities.json` 等工程文件。
 
    | 召回来源 | 什么时候发生 | 共用的现有入口 |
    |---|---|---|
-   | 业务路线召回 | 确定主路线进入设计时 | 当前路线兼容的 L1 `required` 导演知识（路线导演 Skill 与 `task advance` 上下文），构成主骨架 |
-   | 显性意图召回 | 用户明确点名机制或画面（如一镜到底、关灯纯黑剪影） | AI 理解原意后查 `references/KNOWLEDGE_INDEX.md` §0 问题入口或 `knowledge chapter` 取对应章节，辨别实现机制再写设计 |
-   | 隐含意图召回 | 用户只说外行体验词（压迫感、情绪张力、自然一点）时 | AI 先把体验词拆成多个专业子问题（参照上方“让她崩溃地哭出来”的八问拆法；如「压迫感」拆为对手后退与空间占位、机位高度与焦段透视、前景遮挡与人物尺度、回应延迟、环境声衰减与沉默、光影明暗分离、延迟反应镜头），再从 `knowledge browse` 的 L1/L2 卡与下方关系邻域找方法，由 AI 选择极简克制或高密度方案 |
-   | 关系扩展召回 | 已从索引/问题入口选中若干相关知识 ID 时 | `python scripts/h3av.py knowledge browse --route R [--project P] --around <知识ID...> [--depth 1或2]`：只返回这些种子的关系邻域（紧凑 JSON，不带全目录，不自动注入正文） |
-   | 设计缺口召回 | 构思、写词或审稿中发现具体毛病（台词截断、持物换手穿帮、站桩发光、慢歌匀速摆拍）时 | 用同一个 `--around <当前相关EID>` 查 `failures`/`alternatives`/`tradeoffs` 邻域；已知具体术语时再用 `knowledge search` 定位根因小节 |
+   | 业务路线召回 | 确定主路线进入设计时 | 当前路线兼容的 L1 `required` 导演知识（路线导演 Skill 与 `task advance` 上下文），构成主骨架（入口直接加载，不依赖向量命中） |
+   | 显性意图召回 | 用户明确点名机制、画面或体验（如一镜到底、关灯纯黑剪影、动作要有阻尼感并突然停顿） | AI 理解原意并拆出实现机制、适用条件与搭配关系等独立意图，用 `knowledge search --semantic` 召回后用 `knowledge chapter` 读原文；已知确切术语时可直接词面定位或 `chapter` 直读 |
+   | 隐含意图召回 | 用户只说外行体验词（压迫感、情绪张力、自然一点、高级感）时 | AI 先按 §0 的方法拆成多个专业子问题（如「压迫感」拆为空间占位与对手距离、机位高度与焦段透视、前景遮挡与尺度、回应延迟与停顿、环境声衰减、明暗分离、延迟反应镜头），再用一次 `--semantic` 传多条意图跨域召回，由 AI 比较原文后选择极简克制或高密度方案 |
+   | 关系扩展召回 | 已从语义命中、索引或章节入口选中若干相关知识 ID 时 | `python scripts/h3av.py knowledge browse --route R [--project P] --around <知识ID...> [--depth 1或2]`（协同/替代/取舍/失败关系邻域）或语义命中自带的紧凑 `related` 摘要 |
+   | 设计缺口召回 | 构思、写词或审稿中发现具体毛病（台词截断、持物换手穿帮、站桩发光、慢歌匀速摆拍、Hero 硬停突兀）时 | 把「现象 → 可能根因 → 修复机制」写成语义检索意图用 `--semantic` 召回根因与反模式小节，并用 `--around <当前相关EID>` 查 `failures`/`alternatives`/`tradeoffs` 邻域；采用前读完整章节 |
 
    工程内 `reading plan` / `task next` 的 `knowledge_navigation` 与 `knowledge browse --route R [--project P]` 同时给出四态边界：按当前路线加载 L1，按问题/镜头需求在项目 `knowledge_policy.select` 与镜头 `knowledge_refs` 中选 L2，L3 风格/案例默认隔离。执行能力的跨领域候选由 `cross_domain_navigation` 提供，创作知识的跨领域协同由下面的 `related` 提供，两者不混用。
 
@@ -138,11 +152,14 @@ Provider 技术知识只约束“怎么实现”，不反客为主改变导演�
    - **四态优先、隔离、去重与静态校验**：`--around` 和 `related_map` 只从 `ka.resolve` 的 `required/selected/available` 状态取目标；`excluded`（项目排除或未 `select` 的 L3）与 `incompatible`（路线不兼容）以及未随包提供的条目，无论通过 ID 还是通过 `path` 指针关联都一律过滤（报告 `skipped_unavailable_targets` 计数，不泄露其正文定位价值）。同一目标被多个种子或多种关系指向时只出现一次并合并 `relations/notes/from`；`--depth 2` 只沿知识 ID 边走且用已访问集合防环，种子自身不列入候选。静态完整性由 `knowledge check --repo` 在 `ka.check_repo` 中强制核对（悬空/自环 ID、L3 目标、路线无交集、空关系列表、无效 `locator` 均报 `E_KNOWLEDGE_RELATED_INVALID`）。
    - **召回 ≠ 采用 ≠ 授权注入**：关系候选不是必读清单，不设关联数量下限或跨域配额。AI 只挑对当前作品有用的线索用 `knowledge chapter` 读正文；若决定让某镜头正式注入 L2/L3 模块，仍按现有规则写入项目 `knowledge_policy.select` 与镜头 `knowledge_refs`。
 
-4. **章节直接交付（确定专业问题后的主路径）**：用通用命令 `python scripts/h3av.py knowledge chapter --path <文件> [--locator "<完整标题含 # 或章节号如 §2/2.1>"] [--route R] [--project P]`。不传 `--locator` 先返回大纲（精确标题、起止行、字数），选定后传 `--locator` 直接拿该节完整正文、行号与 sha256；`--locator` 接受 `references/KNOWLEDGE_INDEX.md` 反引号里的完整标题字符串，也接受纯章节号 `§2`/`2.1`（按标题数字前缀确定性匹配，不走关键词）；标题写错时返回 `LOCATOR_UNRESOLVED` 和相近候选标题供立即重试。`excluded`（含 L3 默认隔离）知识不会交付正文；若作品确需某 L3 风格，须由用户/导演授权写入 `knowledge_policy.select`。此命令所有专业领域共用，也可直接打开文件按行号阅读或用 `reading page` 续读。
+4. **章节直接交付（命中或大纲选节后的正文主路径）**：用通用命令 `python scripts/h3av.py knowledge chapter --path <文件> [--locator "<完整标题含 # 或章节号如 §2/2.1>"] [--route R] [--project P]`。不传 `--locator` 先返回大纲（精确标题、起止行、字数），选定后传 `--locator` 直接拿该节完整正文、行号与 sha256；`--semantic` 命中的 `locator` 可直接传给 `--locator`，若 `part_count > 1` 表示该小节拆成了多个相邻自然块，用 `chapter` 读整节或用 `reading page` 按命中 `start_line`/`end_line` 读对应块。`--locator` 也接受 `references/KNOWLEDGE_INDEX.md` 反引号里的完整标题字符串或纯章节号 `§2`/`2.1`（按标题数字前缀确定性匹配）；标题写错时返回 `LOCATOR_UNRESOLVED` 和相近候选标题供立即重试。`excluded`（含 L3 默认隔离）知识不会交付正文；若作品确需某 L3 风格，须由用户/导演授权写入 `knowledge_policy.select`。也可直接打开文件按行号阅读或用 `reading page` 续读。
 
-5. **`knowledge search` 的正确定位（已知名称的词面定位器）**：它是**词面子串匹配**（多词按空白分别匹配），适合查**已经知道名称**的技术、机位/运镜、动作、方法、案例或模型限制，不适合理解创作意图或识别专业问题。检索命中只来自 `required/selected/available` 状态的章节：`excluded`（无论是否传 `--project`）与当前路线 `incompatible` 的条目一律跳过并在 `excluded_skipped`/`incompatible_skipped` 列出 ID；每条命中标 `kind_hint`（`creative_method` 创作方法原文 / `case` 案例参照），同分下 L1 通用方法排在 L2 特定技法之前。已明确术语时用 `python scripts/h3av.py knowledge search "<术语>" --library all [--project P]` 或指定库（camera/performance/drama/dance/continuity/music/combat/post_vfx/lighting_reveal/slow_accents 等），`knowledge search --motion` 查动作编号；`knowledge search --director` 只搜 L1 导演案例。命中后用 `knowledge chapter --path PATH --locator "命中 heading"` 读完整小节。
+5. **语义检索与词面定位的分工（创作问题走 `--semantic`，已知精确名称才用词面）**：
+   - **语义检索（专业问题主路径）**：`python scripts/h3av.py knowledge search --semantic "<专业检索意图1>" "<检索意图2>" [--domain 知识域ID或中文名] [--route R] [--project P] [--limit K]`（`--domain` 可重复）。底层是本地 ONNX Qwen3-Embedding + HNSW（cosine）图检索（默认参数以合同 `knowledge_architecture.semantic.hnsw` 为准）。返回候选小节的 `score`、`path`、`locator`、精确行范围、知识域、`authority`、`excerpt`（定位预览，不是完整阅读）与 `related`。默认跨域召回，`--domain` 只在明确限定领域时收窄（如 `--domain 动作设计 --domain 摄影设计`）。同一单元被多条意图命中时合并为一条并保留各条命中的分数与名次，供 AI 判断跨域协同，不自动累加成“必须采用”的权重。
+   - **词面定位（已知术语辅助）**：不带 `--semantic` 的 `knowledge search "<精确术语>" --library all`（或指定 `camera/performance/drama/dance/continuity/music/combat/post_vfx/lighting_reveal/slow_accents` 等库）是词面子串匹配，只查**已经知道确切名称**的技术、机位、方法或案例；`--motion` 查动作编号或已知动作名（精确编号优先）；`--director` 查 L1 导演案例。词面命中不做创作意图推断，脚本不维护创作短语别名表（Markdown 原文不埋“检索用语”或检索别名查找表，同义词与口语差异交给语义模型理解）。词面命中标 `kind_hint`（`creative_method`/`case`）。
+   - **共同过滤与索引新鲜度**：两种检索都只返回 `required/selected/available` 状态的章节，`excluded`（无论是否传 `--project`，含项目排除与 L3 默认隔离）与当前路线 `incompatible` 一律跳过并在 `excluded_skipped`/`incompatible_skipped` 列出条目 ID。`--semantic` 索引缺失或源文件哈希已变化时返回 `INDEX_NOT_BUILT` / `INDEX_STALE` 与构建命令并停止，不静默降级成词面搜索冒充语义召回；构建与更新走 `python scripts/h3av.py knowledge index --build`，状态用 `python scripts/h3av.py knowledge index` 查看。Embedding/HNSW 是本地可选依赖（`config/requirements-knowledge.txt`），核心入口直接读取、`chapter`、`--around` 与工程合同检查不要求本地 Embedding 服务、大模型推理服务或 GPU。
 
-6. **0 命中六步恢复（搜索失败不终止学习）**：① 把口语词换成 1–2 个专业词或拆短词面重查；② 回到 `references/KNOWLEDGE_INDEX.md` §0 判断该问题属于哪个专业分类（摄影/表演/编舞/光色/声音/连续性…），或从已知相邻知识 ID 走 `--around` 关系邻域；③ 查上位或相邻概念（如“剪影变色”→“逆光/曝光/明暗对比”，“走路别扭”→“重心/步态/调度”）；④ 直接对候选文件运行 `knowledge chapter --path <文件>` 看大纲选节；⑤ 仍无则先用 AI 自身专业知识与作品上下文完成设计，并标明该部分来自导演自身判断；⑥ 确认仓库未覆盖且有复用价值时，才向用户建议登记新知识（普通创作不中断，也不写学习报告）。
+6. **0 命中恢复步骤（搜索失败不终止学习）**：① 回看检索意图是否只抄了用户形容词（如“高级”“震撼”），改写成具体机制问题（如“如何用空间尺度差与回应延迟建立压迫感”）；② 检查是否被 `--domain` 或当前路线 `incompatible` 过滤挡掉，去掉 `--domain` 或核对路线参数重查；③ 用 `--around <已知相关EID>` 走协同/失败关系邻域；④ 对候选文件运行 `knowledge chapter --path <文件>` 看完整大纲后直接选节；⑤ 若查的是模型支持、参数或路径事实，改走 `capability list --id`、Schema/配置与工程 CLI 精确查询；⑥ 仓库确无覆盖时先用导演自身专业判断完成设计并标明该部分来自导演判断，普通创作不中断，仅在有长期复用价值时建议补充 Markdown 原文并更新索引。
 
 7. **知识必须影响设计（六种结果之一，不产学习报告）**：读完一个章节后，它应当在设计中产生至少一种可指出的变化——① 选定或替换一个具体机位/景别/运动起止；② 改写一个动作顺序、动力或连接方式；③ 改变调度位置、遮挡关系或人物进出时机；④ 调整光色/构图/曝光的变化过程；⑤ 改变剪辑切点、声音进出或重音落点；⑥ 明确排除一个原本要用但会破坏意图的手法。只进上下文却不改变任何设计决定的知识属于无效加载；核对落点是母稿/分镜/提示词里的差异，不是“读书笔记 JSON”。独立评审根据完整作品判断有效性，不强制全文预读、不加知识数量门槛。
 

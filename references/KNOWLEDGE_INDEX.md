@@ -19,7 +19,7 @@
 | 打戏运镜为什么像普通跟拍，没有专业武打感 | `references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` §2.2.7 武打运镜，`skills/h3-camera-director/references/trajectory-and-review.md` §10–11 | `camera_design`、`camera_events`、Shot 镜头正文 |
 | 对白为什么没有戏，表演怎么落到身体 | `references/film-directing-knowledge/ACTING.md` 目标/障碍/策略、可见行为、表演残留 | `dialogue`、`performance_events` |
 | 这个镜头为什么应该存在，空间允许怎么拍 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 摄影动机、切点、导演试演，`skills/drama-director/references/short-drama-directing.md` 镜头层 | Shot 时间/引用与自然语言镜头提示词、`camera_design`（不写 `edit_relation` JSON） |
-| 快切、闪切、负片、半色调、故障、VHS/印刷、千禧Y2K或图形化后期风格怎么写，短切片有什么收益/代价，哪些交给参考或后期 | `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` 三层执行路径、术语表、短切片收益与代价（§7）、检索别名（§10） | 剪辑/图形设计、需读知识引用、成片后期清单 |
+| 快切、闪切、负片、半色调、故障、VHS/印刷、千禧Y2K或图形化后期风格怎么写，短切片有什么收益/代价，哪些交给参考或后期 | `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` 三层执行路径、术语表、短切片收益与代价（§7）、技法识别与语义召回（§10） | 剪辑/图形设计、需读知识引用、成片后期清单 |
 | 关灯后如何保持真人摄影感，怎么选无衣人体轮廓、保留服装暗影或实心纯黑剪影 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` §0 选择光影目标，§5 真实逆光无衣人体轮廓验收写法、保留服装暗影候选与实心剪影原句 | `art-direction`、`storyboard` 任务拆分、cut/keyframe 绑定、亮场/暗场独立提示词 |
 | 慢歌为什么跳成匀速摆拍，卡点 LoRA 怎么配合动作速度曲线 | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` 四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与动作阶段词 | `dance-composition` 节奏、`storyboard` 动作时间轴、H3 动作动力学提示词 |
 | Hero/峰值/收束为什么很突兀，动作或运镜到点硬停、停驻像冻结帧 | `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` 核心运动模型、七项技法、各运动层独立收束、Hero 的“有抵达”改写与提示词边界 | `art-direction` 节奏声明、`dance-composition` 动作过程、`storyboard` 摄影落幅与镜头提示词 |
@@ -63,7 +63,7 @@
 
 ### 九个专项领域直接章节入口（`knowledge chapter`）
 
-确定专业问题后，用通用章节交付直接读对应小节（不给 `--locator` 先看大纲与字数，给 `--locator` 传下表精确标题）：
+确定专业问题后，用通用章节交付直接读对应小节（不给 `--locator` 先看大纲与字数，给 `--locator` 传下表精确标题）。下表右列词面检索仅用于已知精确术语；只有问题或体验描述时用 `knowledge search --semantic` 召回后用左中列文件或命中路径读原文：
 
 `python scripts/h3av.py knowledge chapter --path <文件> --locator "<下表章节>" [--route R] [--project P]`
 
@@ -112,7 +112,7 @@
 |---|---|---|
 | `required` | 当前路线默认必读范围（L0 + 当前路线 L1）；阶段强绑定仍以阅读计划 `current` 为准 | 路线合同决定；不需要手写 |
 | `selected` | 项目已选 | 来自 `knowledge_policy.select` 或[短剧明确需求](agent-knowledge-use-protocol.md)；镜头 `knowledge_refs` 只引用项目有效选择 |
-| `available` | 可检索但不进入当前上下文；不是推荐全读 | 不写任何字段；用 `knowledge search` 按问题定位 |
+| `available` | 可检索但不进入当前上下文；不是推荐全读 | 不写任何字段；用 `knowledge search --semantic` 按专业问题定位（已知精确术语才用词面定位） |
 | `excluded` | 明确排除，不得主动加载或检索命中 | `knowledge_policy.exclude` / `exclude_layers`；或路由不兼容；L3 未选择时默认即为此态 |
 
 项目级示例（普通日常舞蹈，明确不要特效/幻想/战斗）：
@@ -184,7 +184,7 @@
 | `L2.complex_choreography` | 独舞/双人/群舞空间谱、路径、支撑与镜头关系 | 复杂编舞、群舞调度 | 普通单人或静态舞句 | — | `film-directing-knowledge/DANCE-SPACE.md` |
 | `L2.combat_melee` | 六阶段攻防链、Hit & Run 连续攻防循环、八类动作、兵器/机甲实体与战损 | 武打、近身对抗、群战、连续攻防 | 普通对话、日常舞蹈、无对抗项目 | — | `film-directing-knowledge/COMBAT-CHOREOGRAPHY.md` |
 | `L2.vfx_directing` | 六层特效、因果、遮挡可读性、冲击帧边界、声音派生 | 明确存在能量/魔法/爆炸/冲击特效 | 用户明确不要特效；日常写实 | — | `film-directing-knowledge/VFX-DIRECTING.md` |
-| `L2.post_production_vfx` | 剪辑节奏、参考视频后期继承、负片/半色调/故障/VHS/印刷/图形色场等可见风格、短切片收益与代价、检索别名及成片后期边界 | 明确或语义需要快切/闪切/蒙太奇、高密度卡点、VHS/印刷/故障/图形化后期风格、千禧Y2K等，或需说明源视频后期继承/改写 | 用户明确不要特效或后期图形风格；普通写实文戏、日常舞蹈；只有“高级感/电影感”泛化词 | — | `film-directing-knowledge/POST-PRODUCTION-VFX.md` |
+| `L2.post_production_vfx` | 剪辑节奏、参考视频后期继承、负片/半色调/故障/VHS/印刷/图形色场等可见风格、短切片收益与代价、技法识别提示与成片后期边界 | 明确或语义需要快切/闪切/蒙太奇、高密度卡点、VHS/印刷/故障/图形化后期风格、千禧Y2K等，或需说明源视频后期继承/改写 | 用户明确不要特效或后期图形风格；普通写实文戏、日常舞蹈；只有“高级感/电影感”泛化词 | — | `film-directing-knowledge/POST-PRODUCTION-VFX.md` |
 | `L2.mobile_casting` | 移动施法：位移、施法、瞄准、释放并行与反作用 | 明确存在施法/法器/超自然释放 | 无施法/超自然能力 | `L2.vfx_directing` | `VFX-DIRECTING.md` §1.1 |
 | `L2.multi_stage_energy` | 多阶段能量释放：蓄能→成形→扩大→释放→衰减 | 明确存在能量特效或多阶段蓄放 | 无能量特效 | `L2.vfx_directing` | `VFX-DIRECTING.md` §1.1 |
 | `L2.micro_expression` | 15 条微表情原文条目与转译要求 | 情绪特写、微表情、舞者神态 | 无人物表情需求 | — | `references/human-performance-expression-library.md` |
@@ -234,7 +234,9 @@
 - `python scripts/h3av.py knowledge browse --route R [--project P]`：查看四层索引、四态、默认导航（L1）、条件技法/隔离风格与紧凑 `related_map`（仅非排除/非隔离关系目标）；不返回正文。关系边事实只存在 `knowledge_entries[].related`，本索引不重复维护。
 - `python scripts/h3av.py knowledge browse --route R [--project P] --around <知识ID...> [--depth 1或2]`：只返回这些种子知识的 `synergy/alternatives/tradeoffs/failures` 关系邻域（带来源、说明与章节 `path`/`locator`，自动过滤 `excluded`/`incompatible`/L3，合并去重并防环），不输出全量目录。
 - `python scripts/h3av.py knowledge chapter --path <文件> [--locator "<完整标题含 #>"] [--project P] [--route R]`：按精确标题返回大纲或章节完整正文（含行号与 sha256），`excluded` 条目不交付正文。
-- `python scripts/h3av.py knowledge search --library all "术语" [--project P] [--route R]`：词面子串定位原文行号；`excluded`（无论是否传 `--project`）与当前路线 `incompatible` 条目一律跳过，分别列入 `excluded_skipped`/`incompatible_skipped`，命中标 `kind_hint`（`creative_method`/`case`）。
+- `python scripts/h3av.py knowledge search --semantic "<检索意图1>" "<检索意图2>" [--domain 知识域] [--route R] [--project P] [--limit K]`：本地 HNSW（cosine）语义召回候选知识小节；每个参数是 AI 独立拆解的一条完整检索意图，不按词面匹配，命中带 `locator`、知识域、来源版本与 `related`，采用前须用 `knowledge chapter` 读正文。四态与路线隔离同样生效。
+- `python scripts/h3av.py knowledge index` / `python scripts/h3av.py knowledge index --build`：查看索引新鲜度状态 / 构建或增量更新本地向量与 HNSW 索引（维护动作；知识原文更新后指纹过期需重建，查询不会静默退回词面匹配）。
+- `python scripts/h3av.py knowledge search --library all "术语" [--project P] [--route R]`：已知精确术语的词面子串定位；`excluded`（无论是否传 `--project`）与当前路线 `incompatible` 条目一律跳过，分别列入 `excluded_skipped`/`incompatible_skipped`，命中标 `kind_hint`（`creative_method`/`case`）。
 - `python scripts/h3av.py knowledge context --project P [--shot ID]`：按项目 `knowledge_policy` 与镜头 `knowledge_refs` 输出每镜注入清单、未注入的项目已选知识及问题。
 - `python scripts/h3av.py knowledge check [--repo] [--project P]`：事实检查——索引入口/文件存在、路由兼容、依赖可解析、排除项未加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格。
 - 脚本只约束 Skill 自己构建的上下文、阅读计划、检索与结构化镜头引用；**不能证明外部 AI 从未自行读取其他文件**，也不按关键词判断画面是否“克苏鲁”或是否有艺术质量，不强制每镜使用视觉母题，不以 Token 数作为艺术质量指标。

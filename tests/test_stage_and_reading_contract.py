@@ -256,10 +256,10 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         self.assertIn("问题", nav["creative_exploration"]["discover_hint"] + "问题入口")
         self.assertNotIn("舞句 快切 原唱", json.dumps(nav["creative_exploration"], ensure_ascii=False))
         self.assertNotIn("一镜到底 对白 反转", json.dumps(nav["creative_exploration"], ensure_ascii=False))
+        lexical_hit = _library_search("camera", ["竖屏运镜案例"], 1)["results"][0]
+        self.assertIn("竖屏运镜案例", lexical_hit["heading"])
         for request in ("拍一条竖屏手势舞，运镜丰富。", "机位固定，一镜到底，运镜要丰富"):
             with self.subTest(request=request):
-                hit = _library_search("camera", [request], 1)["results"][0]
-                self.assertIn("竖屏运镜案例", hit["heading"])
                 doc = ce.creative_call("dance", request, [])
                 self.assertEqual(doc["request"], request)
                 self.assertNotIn("camera_cases", doc)

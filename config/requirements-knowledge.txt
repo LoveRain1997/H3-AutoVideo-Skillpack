@@ -1,0 +1,5 @@
+# Optional local semantic knowledge retrieval dependencies (knowledge index --build / knowledge search --semantic).
+# Core h3av contracts, knowledge browse/chapter/--around and project gates do not require them.
+onnxruntime>=1.22,<2
+tokenizers>=0.22,<0.23
+numpy>=1.26

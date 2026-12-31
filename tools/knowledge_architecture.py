@@ -1688,6 +1688,8 @@ def check_repo(contract=None) -> list[dict]:
             issues.append(_issue("E_STYLE_LISTED_REQUIRED", rel,
                                  f"L3 风格/案例知识被登记为路线必读/默认读取：{where} ({scope})",
                                  "从必读清单移除；改为项目 knowledge_policy.select 显式选择。"))
+    import knowledge_semantic as ks
+    issues.extend(ks.check_semantic_config(contract=doc))
     return issues
 
 # Admission checks concern shipped instructions and routing facts, never artistic prose.

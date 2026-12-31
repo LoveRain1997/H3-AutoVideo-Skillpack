@@ -1251,6 +1251,997 @@
         "alternatives": "实现相近观看效果的替代手法（用于比较不同路径而非凑数量）",
         "tradeoffs": "需要比较保留与牺牲的艺术或技术取舍对象（note 写明比较点）",
         "failures": "本技法常见失败机制及其根因与解决知识（note 按现象到根因到改法写）"
+      },
+      "semantic": {
+        "schema": "knowledge-semantic/v1",
+        "description": "多维语义知识域与本地 HNSW 检索配置。知识原文只保留在原 Markdown 文件；分类按精确 path/locator 声明（可多标签），不按正文词面匹配。模型参数/支持状态与生产合同走精确 capability/Schema 查询，不走向量相似度裁决。",
+        "metric": "cosine",
+        "hnsw": {
+          "metric": "cosine",
+          "M": 16,
+          "ef_construction": 200,
+          "ef_search": 64,
+          "top_k": 8
+        },
+        "unitization": {
+          "soft_max_chars": 2200,
+          "min_body_chars": 50
+        },
+        "embedding": {
+          "provider": "onnxruntime",
+          "repo": "onnx-community/Qwen3-Embedding-0.6B-ONNX",
+          "revision": "main",
+          "default_endpoint": "https://hf-mirror.com",
+          "files": [
+            "config.json",
+            "tokenizer_config.json",
+            "tokenizer.json",
+            "onnx/model_int8.onnx"
+          ],
+          "model_file": "model_int8.onnx",
+          "dimension": 1024,
+          "max_seq_length": 1024,
+          "batch_size": 16,
+          "query_instruction": "Given a professional filmmaking, choreography, acting, camera, continuity, sound, adaptation, or capability-usage question, retrieve knowledge sections that explain concrete mechanisms, methods, tradeoffs, or failure lessons for video directing."
+        },
+        "corpus": {
+          "include_knowledge_entries": true,
+          "extra_paths": [
+            "references/film-directing-knowledge/KEYFRAME-DIRECTING.md",
+            "core/quality/whole-work-first.md",
+            "core/quality/mv-directing.md",
+            "core/quality/reference-authority.md",
+            "references/generation-continuity-policy.md",
+            "references/generation-strategy-guide.md",
+            "references/model-selection-policy.md",
+            "references/narrative/story-architecture.md",
+            "references/narrative/novel-writing.md",
+            "references/narrative/screenplay-writing.md",
+            "references/narrative/visual-novel-writing.md",
+            "references/dual-track-audio.md",
+            "references/music-evidence-and-onset.md",
+            "references/entry-preparation.md",
+            "skills/asset-art-director/references/character-design-sheet.md",
+            "skills/dance-choreography/references/composition-workflow.md",
+            "skills/dance-director/references/directing-and-continuity.md",
+            "skills/dance-director/references/whole-work.md",
+            "skills/drama-director/references/dramatic-design.md",
+            "skills/drama-director/references/episode-workflow.md",
+            "skills/galgame-director/references/story-and-workflow.md",
+            "skills/galgame-director/references/canon-and-routes.md",
+            "skills/h3-camera-director/references/viewpoint-and-coverage.md",
+            "skills/h3-multimodal-prompt/references/foundations.md",
+            "skills/h3-multimodal-prompt/references/modes-and-references.md",
+            "skills/h3-multimodal-prompt/references/dance.md",
+            "skills/h3-multimodal-prompt/references/drama.md",
+            "skills/h3-multimodal-prompt/references/timeline.md",
+            "skills/h3-multimodal-prompt/references/blockbuster-density.md",
+            "skills/music-analysis/references/audio-evidence.md",
+            "skills/music-analysis/references/segmentation.md",
+            "skills/reference-mapper/references/authority-and-asset-states.md",
+            "skills/reference-mapper/references/multi-person.md",
+            "skills/story-developer/references/story-workflow.md",
+            "skills/story-developer/references/intake-and-decisions.md",
+            "skills/storyboard-lineart/references/prompt.md",
+            "skills/video-reverse/references/motion-fidelity.md",
+            "skills/video-reverse/references/segmentation-and-prompts.md",
+            "skills/video-reverse/references/source-evidence.md",
+            "references/ace-music.md"
+          ]
+        },
+        "domains": [
+          {
+            "id": "creation",
+            "name": "创作认知"
+          },
+          {
+            "id": "narrative",
+            "name": "叙事设计"
+          },
+          {
+            "id": "performance",
+            "name": "表演设计"
+          },
+          {
+            "id": "action",
+            "name": "动作设计"
+          },
+          {
+            "id": "camera",
+            "name": "摄影设计"
+          },
+          {
+            "id": "time",
+            "name": "时间设计"
+          },
+          {
+            "id": "space",
+            "name": "空间设计"
+          },
+          {
+            "id": "lighting",
+            "name": "光影美术"
+          },
+          {
+            "id": "continuity",
+            "name": "连续性"
+          },
+          {
+            "id": "reference",
+            "name": "参考控制"
+          },
+          {
+            "id": "image_asset",
+            "name": "图像资产"
+          },
+          {
+            "id": "sound",
+            "name": "声音设计"
+          },
+          {
+            "id": "adaptation",
+            "name": "翻拍与迁移"
+          },
+          {
+            "id": "model_capability",
+            "name": "模型能力"
+          },
+          {
+            "id": "provider",
+            "name": "Provider 知识"
+          },
+          {
+            "id": "failure",
+            "name": "失败经验"
+          },
+          {
+            "id": "execution",
+            "name": "执行规范"
+          }
+        ],
+        "domain_assignments": [
+          {
+            "path": "references/body-mechanics-and-costume-physics.md",
+            "domains": [
+              "action",
+              "performance",
+              "time"
+            ]
+          },
+          {
+            "path": "references/continuity-evidence.md",
+            "domains": [
+              "continuity",
+              "reference"
+            ]
+          },
+          {
+            "path": "references/dance-camera-synchronization.md",
+            "domains": [
+              "action",
+              "camera",
+              "time"
+            ]
+          },
+          {
+            "path": "references/dance-motion-system.md",
+            "domains": [
+              "action",
+              "time"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/ACTING.md",
+            "domains": [
+              "performance",
+              "narrative"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/ASSET-STATES.md",
+            "domains": [
+              "continuity",
+              "reference"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/BLOCKING.md",
+            "domains": [
+              "space",
+              "camera",
+              "performance"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+            "domains": [
+              "camera",
+              "time",
+              "sound"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
+            "domains": [
+              "action",
+              "camera",
+              "space",
+              "time"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/COMPOSITION.md",
+            "domains": [
+              "camera",
+              "space"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
+            "domains": [
+              "action",
+              "time",
+              "camera"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/DANCE-SPACE.md",
+            "domains": [
+              "action",
+              "space"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/DANCE-VFX.md",
+            "domains": [
+              "action",
+              "lighting"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/DIRECTING.md",
+            "domains": [
+              "creation",
+              "narrative"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/GLOSSARY.md",
+            "domains": [
+              "creation"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
+            "domains": [
+              "lighting",
+              "camera"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md",
+            "domains": [
+              "camera",
+              "reference",
+              "image_asset"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/POST-PRODUCTION-VFX.md",
+            "domains": [
+              "time",
+              "lighting",
+              "camera"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
+            "domains": [
+              "action",
+              "time",
+              "sound"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/VFX-DIRECTING.md",
+            "domains": [
+              "lighting",
+              "action",
+              "time"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/VISUAL-NARRATIVE.md",
+            "domains": [
+              "creation",
+              "camera",
+              "lighting"
+            ]
+          },
+          {
+            "path": "references/human-performance-expression-library.md",
+            "domains": [
+              "performance"
+            ]
+          },
+          {
+            "path": "references/physical-camera-and-movement.md",
+            "domains": [
+              "camera",
+              "space"
+            ]
+          },
+          {
+            "path": "references/segment-continuity-and-handoff.md",
+            "domains": [
+              "continuity",
+              "time"
+            ]
+          },
+          {
+            "path": "references/source-library/action-vfx-reference-patterns.md",
+            "domains": [
+              "action",
+              "lighting"
+            ]
+          },
+          {
+            "path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
+            "domains": [
+              "action"
+            ]
+          },
+          {
+            "path": "references/source-library/hero-actions/G6-blade-skirt-one-hand-720.md",
+            "domains": [
+              "action",
+              "camera"
+            ]
+          },
+          {
+            "path": "references/source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md",
+            "domains": [
+              "action",
+              "camera"
+            ]
+          },
+          {
+            "path": "references/source-library/jushen-gaoda-case-index.md",
+            "domains": [
+              "action",
+              "camera"
+            ]
+          },
+          {
+            "path": "references/source-library/video-reverse-t2va-13.md",
+            "domains": [
+              "adaptation",
+              "action",
+              "camera"
+            ]
+          },
+          {
+            "path": "references/style-packs/cosmic-horror.md",
+            "domains": [
+              "lighting",
+              "creation"
+            ]
+          },
+          {
+            "path": "references/style-packs/heavy-mecha-tokusatsu.md",
+            "domains": [
+              "lighting",
+              "action"
+            ]
+          },
+          {
+            "path": "references/style-packs/ink-wash-wuxia.md",
+            "domains": [
+              "lighting",
+              "creation"
+            ]
+          },
+          {
+            "path": "references/style-packs/magitek-fantasy.md",
+            "domains": [
+              "lighting",
+              "creation"
+            ]
+          },
+          {
+            "path": "references/writing-anti-ai-slop.md",
+            "domains": [
+              "creation",
+              "narrative"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/songwriting.md",
+            "domains": [
+              "sound",
+              "narrative"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/composition.md",
+            "domains": [
+              "sound"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/arrangement-production.md",
+            "domains": [
+              "sound"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/vocal-direction.md",
+            "domains": [
+              "sound",
+              "performance"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/genre-playbook.md",
+            "domains": [
+              "sound",
+              "creation"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/media-scoring.md",
+            "domains": [
+              "sound",
+              "time"
+            ]
+          },
+          {
+            "path": "skills/dance-choreography/references/movement-and-continuity.md",
+            "domains": [
+              "action",
+              "continuity",
+              "time"
+            ]
+          },
+          {
+            "path": "skills/drama-director/references/audio-direction.md",
+            "domains": [
+              "sound",
+              "performance"
+            ]
+          },
+          {
+            "path": "skills/drama-director/references/short-drama-directing.md",
+            "domains": [
+              "narrative",
+              "performance",
+              "creation"
+            ]
+          },
+          {
+            "path": "skills/drama-director/references/visual-art-direction.md",
+            "domains": [
+              "lighting",
+              "continuity",
+              "creation"
+            ]
+          },
+          {
+            "path": "skills/h3-camera-director/references/trajectory-and-review.md",
+            "domains": [
+              "camera",
+              "time",
+              "action"
+            ]
+          },
+          {
+            "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
+            "domains": [
+              "sound",
+              "provider"
+            ],
+            "provider": "h3"
+          },
+          {
+            "path": "references/film-directing-knowledge/KEYFRAME-DIRECTING.md",
+            "domains": [
+              "reference",
+              "camera",
+              "time"
+            ]
+          },
+          {
+            "path": "core/quality/whole-work-first.md",
+            "domains": [
+              "creation",
+              "narrative",
+              "time"
+            ]
+          },
+          {
+            "path": "core/quality/mv-directing.md",
+            "domains": [
+              "creation",
+              "action",
+              "sound"
+            ]
+          },
+          {
+            "path": "core/quality/reference-authority.md",
+            "domains": [
+              "reference",
+              "continuity"
+            ]
+          },
+          {
+            "path": "references/generation-continuity-policy.md",
+            "domains": [
+              "continuity",
+              "execution"
+            ]
+          },
+          {
+            "path": "references/generation-strategy-guide.md",
+            "domains": [
+              "model_capability",
+              "reference"
+            ]
+          },
+          {
+            "path": "references/model-selection-policy.md",
+            "domains": [
+              "model_capability",
+              "provider"
+            ]
+          },
+          {
+            "path": "references/narrative/story-architecture.md",
+            "domains": [
+              "narrative",
+              "creation"
+            ]
+          },
+          {
+            "path": "references/narrative/novel-writing.md",
+            "domains": [
+              "narrative",
+              "creation"
+            ]
+          },
+          {
+            "path": "references/narrative/screenplay-writing.md",
+            "domains": [
+              "narrative"
+            ]
+          },
+          {
+            "path": "references/narrative/visual-novel-writing.md",
+            "domains": [
+              "narrative"
+            ]
+          },
+          {
+            "path": "references/dual-track-audio.md",
+            "domains": [
+              "sound"
+            ]
+          },
+          {
+            "path": "references/music-evidence-and-onset.md",
+            "domains": [
+              "sound",
+              "time"
+            ]
+          },
+          {
+            "path": "references/entry-preparation.md",
+            "domains": [
+              "continuity",
+              "execution",
+              "reference"
+            ]
+          },
+          {
+            "path": "skills/asset-art-director/references/character-design-sheet.md",
+            "domains": [
+              "image_asset",
+              "reference"
+            ]
+          },
+          {
+            "path": "skills/dance-choreography/references/composition-workflow.md",
+            "domains": [
+              "action",
+              "time"
+            ]
+          },
+          {
+            "path": "skills/dance-director/references/directing-and-continuity.md",
+            "domains": [
+              "action",
+              "continuity",
+              "adaptation"
+            ]
+          },
+          {
+            "path": "skills/dance-director/references/whole-work.md",
+            "domains": [
+              "creation",
+              "action",
+              "time"
+            ]
+          },
+          {
+            "path": "skills/drama-director/references/dramatic-design.md",
+            "domains": [
+              "narrative",
+              "performance"
+            ]
+          },
+          {
+            "path": "skills/drama-director/references/episode-workflow.md",
+            "domains": [
+              "narrative",
+              "continuity"
+            ]
+          },
+          {
+            "path": "skills/galgame-director/references/story-and-workflow.md",
+            "domains": [
+              "narrative",
+              "continuity"
+            ]
+          },
+          {
+            "path": "skills/galgame-director/references/canon-and-routes.md",
+            "domains": [
+              "narrative",
+              "continuity"
+            ]
+          },
+          {
+            "path": "skills/h3-camera-director/references/viewpoint-and-coverage.md",
+            "domains": [
+              "camera",
+              "space"
+            ]
+          },
+          {
+            "path": "skills/h3-multimodal-prompt/references/foundations.md",
+            "domains": [
+              "provider",
+              "reference"
+            ],
+            "provider": "h3"
+          },
+          {
+            "path": "skills/h3-multimodal-prompt/references/modes-and-references.md",
+            "domains": [
+              "provider",
+              "model_capability",
+              "reference"
+            ],
+            "provider": "h3"
+          },
+          {
+            "path": "skills/h3-multimodal-prompt/references/dance.md",
+            "domains": [
+              "provider",
+              "action"
+            ],
+            "provider": "h3"
+          },
+          {
+            "path": "skills/h3-multimodal-prompt/references/drama.md",
+            "domains": [
+              "provider",
+              "narrative",
+              "performance"
+            ],
+            "provider": "h3"
+          },
+          {
+            "path": "skills/h3-multimodal-prompt/references/timeline.md",
+            "domains": [
+              "provider",
+              "time"
+            ],
+            "provider": "h3"
+          },
+          {
+            "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
+            "domains": [
+              "provider",
+              "camera",
+              "action"
+            ],
+            "provider": "h3"
+          },
+          {
+            "path": "skills/music-analysis/references/audio-evidence.md",
+            "domains": [
+              "sound",
+              "adaptation"
+            ]
+          },
+          {
+            "path": "skills/music-analysis/references/segmentation.md",
+            "domains": [
+              "sound",
+              "time"
+            ]
+          },
+          {
+            "path": "skills/reference-mapper/references/authority-and-asset-states.md",
+            "domains": [
+              "reference",
+              "continuity"
+            ]
+          },
+          {
+            "path": "skills/reference-mapper/references/multi-person.md",
+            "domains": [
+              "reference",
+              "space",
+              "image_asset"
+            ]
+          },
+          {
+            "path": "skills/story-developer/references/story-workflow.md",
+            "domains": [
+              "narrative",
+              "creation"
+            ]
+          },
+          {
+            "path": "skills/story-developer/references/intake-and-decisions.md",
+            "domains": [
+              "narrative",
+              "creation"
+            ]
+          },
+          {
+            "path": "skills/storyboard-lineart/references/prompt.md",
+            "domains": [
+              "image_asset",
+              "camera"
+            ]
+          },
+          {
+            "path": "skills/video-reverse/references/motion-fidelity.md",
+            "domains": [
+              "adaptation",
+              "action",
+              "reference"
+            ]
+          },
+          {
+            "path": "skills/video-reverse/references/segmentation-and-prompts.md",
+            "domains": [
+              "adaptation",
+              "time",
+              "provider"
+            ],
+            "provider": "h3"
+          },
+          {
+            "path": "skills/video-reverse/references/source-evidence.md",
+            "domains": [
+              "adaptation",
+              "reference"
+            ]
+          },
+          {
+            "path": "references/ace-music.md",
+            "domains": [
+              "sound",
+              "provider",
+              "adaptation"
+            ],
+            "provider": "ace-step"
+          },
+          {
+            "path": "references/film-directing-knowledge/ACTING.md",
+            "locator": "## 6. 例外与反模式",
+            "domains": [
+              "performance",
+              "narrative",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/ASSET-STATES.md",
+            "locator": "## 7. 反模式",
+            "domains": [
+              "continuity",
+              "reference",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/BLOCKING.md",
+            "locator": "## 6. 反模式",
+            "domains": [
+              "space",
+              "camera",
+              "performance",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+            "locator": "## 6. 反模式",
+            "domains": [
+              "camera",
+              "time",
+              "sound",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md",
+            "locator": "## 9. 反模式",
+            "domains": [
+              "action",
+              "camera",
+              "space",
+              "time",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/DANCE-SPACE.md",
+            "locator": "## 8. 反模式",
+            "domains": [
+              "action",
+              "space",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
+            "locator": "### 本案例失败观察（未完成 A/B 验证，不是通用禁用词）",
+            "domains": [
+              "lighting",
+              "camera",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/VFX-DIRECTING.md",
+            "locator": "## 9. 反模式",
+            "domains": [
+              "lighting",
+              "action",
+              "time",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/VISUAL-NARRATIVE.md",
+            "locator": "## 7. 反模式",
+            "domains": [
+              "creation",
+              "camera",
+              "lighting",
+              "failure"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/songwriting.md",
+            "locator": "## 12. 常见失败原因",
+            "domains": [
+              "sound",
+              "narrative",
+              "failure"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/composition.md",
+            "locator": "## 9. 常见失败原因",
+            "domains": [
+              "sound",
+              "failure"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/arrangement-production.md",
+            "locator": "## 8. 常见失败原因",
+            "domains": [
+              "sound",
+              "failure"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/vocal-direction.md",
+            "locator": "## 9. 常见失败原因",
+            "domains": [
+              "sound",
+              "performance",
+              "failure"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/genre-playbook.md",
+            "locator": "## 6. 常见失败原因",
+            "domains": [
+              "sound",
+              "creation",
+              "failure"
+            ]
+          },
+          {
+            "path": "skills/music-director/references/media-scoring.md",
+            "locator": "## 11. 常见失败原因",
+            "domains": [
+              "sound",
+              "time",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/model-selection-policy.md",
+            "locator": "## 9. 失败与重选",
+            "domains": [
+              "model_capability",
+              "provider",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/model-selection-policy.md",
+            "locator": "### 执行前失败",
+            "domains": [
+              "model_capability",
+              "provider",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/model-selection-policy.md",
+            "locator": "### 运行时失败",
+            "domains": [
+              "model_capability",
+              "provider",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/narrative/novel-writing.md",
+            "locator": "## 10. 常见失败",
+            "domains": [
+              "narrative",
+              "creation",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/narrative/screenplay-writing.md",
+            "locator": "## 9. 常见失败",
+            "domains": [
+              "narrative",
+              "failure"
+            ]
+          },
+          {
+            "path": "references/narrative/visual-novel-writing.md",
+            "locator": "## 9. 常见失败",
+            "domains": [
+              "narrative",
+              "failure"
+            ]
+          },
+          {
+            "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
+            "locator": "## 6. 反模式",
+            "domains": [
+              "provider",
+              "camera",
+              "action",
+              "failure"
+            ]
+          }
+        ]
       }
     },
     "director_decisions": {
@@ -2920,7 +3911,7 @@
       "L2.post_production_vfx": {
         "layer": "L2",
         "title": "特效后期剪辑与图形风格",
-        "capability": "剪辑节奏、参考视频后期继承、负片/半色调/故障/VHS/印刷/图形色场等可见风格、短切片收益与代价、检索别名及成片后期边界",
+        "capability": "剪辑节奏、参考视频后期继承、负片/半色调/故障/VHS/印刷/图形色场等可见风格、短切片收益与代价、技法识别提示与成片后期边界",
         "routes": [
           "dance",
           "drama",
