@@ -47,7 +47,7 @@ def compare_job(job, models, mode):
         pid = profile["id"]
         issues = profile.get("rejections") or []
         codes = [i.get("code") for i in issues]
-        if any(c != "E_MODEL_UNVERIFIED" for c in codes):
+        if codes:
             state = "static_rejected"
         elif route and profile.get("mode") != route:
             state = "route_change_requires_new_resolution"
@@ -55,8 +55,6 @@ def compare_job(job, models, mode):
             state = "route_unknown"
         elif pid == expected.get("model"):
             state = "selected"
-        elif codes:
-            state = "trial_only"
         else:
             state = "requires_binding_and_platform_check"
         profile_rows.append({"id": pid, "state": state, "mode": profile.get("mode"),

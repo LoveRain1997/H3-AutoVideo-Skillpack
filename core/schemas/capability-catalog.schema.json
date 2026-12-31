@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/capability-catalog.schema.json",
   "title": "Capability catalog (capability-catalog/v1)",
-  "description": "能力目录：能力是什么、哪个 Skill/脚本/文档实现、输入输出、依赖与四维状态。不是领域计划，也不是执行配置。",
+  "description": "能力目录：能力是什么、哪个 Skill/脚本/文档实现、输入输出、依赖与四维状态。不是领域计划，也不是执行配置。 第三方 Provider 支持即默认可用，不记录是否跑通；evidence 只表示静态登记来源，不作为能力准入门槛。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -135,10 +135,9 @@
           "enum": [
             "documented",
             "source_verified",
-            "runtime_verified",
-            "visual_verified",
             "none"
-          ]
+          ],
+          "description": "静态登记来源（默认 documented），不记录是否跑通，不作为准入门槛。"
         },
         "executable": {
           "enum": [

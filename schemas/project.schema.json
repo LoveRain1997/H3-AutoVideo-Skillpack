@@ -647,6 +647,20 @@
             "items": {
               "type": "string"
             }
+          },
+          "canvas": {
+            "type": "string",
+            "description": "Tela Inpaint 底图路径（图片或视频）；与 mask / denoise 联动"
+          },
+          "mask": {
+            "type": "string",
+            "description": "Tela Inpaint 蒙版路径，可带 :invert / :grow=<px> / :feather=<px>"
+          },
+          "denoise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Tela Inpaint 重绘强度 0..1；<1 时必须提供 canvas"
           }
         }
       }

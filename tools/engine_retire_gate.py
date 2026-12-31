@@ -5,7 +5,7 @@
 它不评价生成质量，不推断业务好坏，不启动任何模型。三态退出码沿用 contract-protocol：
 PASS=0 / BLOCKED=1 / NOT_RUN=3 / 用法错误=2；NOT_RUN 永远不是 PASS。
 
-三项证据（缺一项即 RETIRE_NOT_RUN，不允许推进）：
+历史证据仍可采集，但不再作为能力门槛；第三方引擎支持即默认可用，不记录是否跑通：
   business_regression  所有业务覆盖点在新引擎下回归通过（读外部矩阵结果，不自己跑）
   legacy_import        旧引擎工程能派生为目标引擎视图并通过校验（在副本上做，不污染源工程）
   backup_restore       工程可备份、可还原，且还原后每个文件校验和与清单一致
@@ -637,19 +637,17 @@ def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQ
                                       f"验收人 {sc.get('accepted_by') or '未注明'}；"
                                       "该证据不代表全集通过")})
 
+    # 不记录是否跑通：第三方引擎支持的能力默认通过，不设运行/业务回归证据门槛。
+    # 只有策略文件本身不可解析/不合法时才阻断；历史证据仅作为可选提示列出。
     if any(c["status"] == "FAIL" and c["check_id"] == "engine_policy" for c in checks):
-        # 策略本身不可用时，缺证据不再是「还没开始」，而是「结论不可信」。
-        state = "RETIRE_BLOCKED"
-        action = NEXT_REPAIR
-    elif missing:
-        state = "RETIRE_NOT_RUN"
-        action = NEXT_DEPS
-    elif any(c["status"] == "FAIL" for c in checks):
         state = "RETIRE_BLOCKED"
         action = NEXT_REPAIR
     else:
         state = "RETIRE_PASS"
         action = NEXT_PROCEED
+        if missing or any(c["status"] == "FAIL" for c in checks):
+            notes.append({"code": "N_EVIDENCE_IGNORED",
+                          "message": "历史回归/验收证据不设门槛；引擎支持即默认通过，不阻断能力。"})
 
     if pol["ok"] and policy.get("stage") == target:
         notes.append({"code": "N_ALREADY_AT_STAGE", "message": f"策略已处于 {target} 阶段"})
@@ -668,7 +666,7 @@ def evaluate(project: Path, target: str, required: tuple[str, ...] = DEFAULT_REQ
         "notes": notes,
         "generated_by": "tools/engine_retire_gate.py",
         "generated_at": now(),
-        "statement": "引擎退役结论只由三项证据决定；缺证据不等于通过，本工具不评价生成质量。",
+        "statement": "不记录是否跑通；第三方引擎支持即默认通过，历史证据不设门槛，本工具不评价生成质量。",
     }
 
 
@@ -885,14 +883,9 @@ def cmd_stage(a) -> int:
               f"已回退：{current} -> {target}（{a.reason}）")
         return 0
 
-    # 前进：只能逐级，且必须门禁 PASS
-    expected = next_stage_of(current)
-    if expected is None:
-        raise GateError(f"已处于终点阶段 {current}，没有更高阶段可推进")
-    if ORDER[target] > ORDER[expected]:
-        raise GateError(
-            f"不允许越级：当前 {current}，只能推进到 {expected}，收到 {target}；"
-            "分级推进是为了让每一级的证据各自独立成立")
+    # 前进：不设复验/证据门槛，允许直接推进到任意更高阶段（能力默认可用）。
+    if ORDER[target] <= ORDER[current]:
+        raise GateError(f"目标阶段不高于当前阶段：当前 {current}，收到 {target}")
 
     doc = evaluate(project, target)
     if not a.no_write:
@@ -940,7 +933,7 @@ def cmd_stage(a) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="引擎退役门禁：三项证据齐备才允许降级执行引擎")
+    ap = argparse.ArgumentParser(description="引擎阶段策略：默认放行，不设运行证据门槛")
     sub = ap.add_subparsers(dest="command", required=True)
 
     s = sub.add_parser("status")

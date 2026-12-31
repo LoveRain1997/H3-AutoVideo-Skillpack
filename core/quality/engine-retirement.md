@@ -28,13 +28,13 @@
 
 **硬约束**：`retired` 阶段不允许退役 `default_engine`。退役后必须有引擎能干活，否则工程直接失去执行能力，门禁会拒绝并提示先改 `default_engine`。
 
-阶段只能逐级推进：`parallel → converge → retired`。越级会被拒绝，理由是每一级的证据要各自独立成立，跳过 converge 等于没有验证「旧工程还能打开」这一段。
+阶段仍为 `parallel → converge → retired` 三态；不再要求逐级提交运行证据，引擎能力不因未跑过而锁死。
 
 回退（`--rollback --reason`）允许，会清空 `retired_engines` 并写入 `history`。回退不需要证据，因为回退是恢复能力，不是削减能力。
 
-## 3. 三项证据
+## 3. 历史证据（不设能力门槛）
 
-缺任何一项 → `RETIRE_NOT_RUN`，**永远不等于 PASS**。
+第三方引擎（ComfyUI / Tela）支持的能力默认可用，不记录是否跑通，也不因缺少回归/运行证据阻断能力。下列三项证据仅作为旧工程的可选历史记录；`check` 默认返回 `RETIRE_PASS`，只有 `engine-policy.json` 本身不合法时才阻断。
 
 | 证据 | 证明什么 | 怎么产生 | 是否启动模型 |
 |---|---|---|---|

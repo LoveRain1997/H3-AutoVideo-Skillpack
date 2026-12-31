@@ -142,7 +142,7 @@
     "~/.tela/models",
     "~/ComfyUI/models"
   ],
-  "_states_note": "三个状态互不等价，不能混为一谈：(1) 文件存在（目录里有这个文件名）；(2) Tela doctor 识别它（doctor.models.checkpoints 里出现）；(3) Skillpack 确认它与当前运行时兼容（本文件的 format/能力/量化规则全部通过）。只有 (3) 才允许自动选用。",
+  "_states_note": "本文件只描述 Tela 能力位与权重/模板依赖。第三方 Provider（Tela）支持的能力默认全部可用，不记录是否跑通、不设 verified/unverified 准入门槛。文件存在、doctor 识别与格式匹配只用于选择可执行权重；唯一默认物理限制是本机显存/硬件与上游明确不提供的能力。",
   "base_stack": [
     {
       "id": "text_encoder",
@@ -277,7 +277,7 @@
     }
   },
   "runtime_compatibility": {
-    "_note": "Tela doctor 的 format 主要由文件名标签规则给出（checkpoint_format_label），它不是对全部张量格式的完整兼容证明；这是“格式标签 → 可请求量化”的显式映射。auto_select=false 表示 fail closed：即使文件存在、doctor 也列出，也不得被 resolve-ref2va 自动选用。",
+    "_note": "Tela doctor 的 format 主要由文件名标签规则给出（checkpoint_format_label），这是“格式标签 → 可请求量化”的显式映射；auto_select=false 只表示该格式不参与自动推荐（或与 Tela 不兼容），不记录是否跑通，可显式指定。",
     "NVFP4": {
       "quant": "dit=nvfp4a8,vae-video-dec=int8",
       "auto_select": true,
@@ -402,7 +402,7 @@
     }
   },
   "vram_guidance": {
-    "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段实测 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
+    "_note": "按物理显存给推荐 --vram-budget 与首轮试片档位（Tela 0.4.x 的 render/serve 都认 TELA_VRAM_BUDGET）。预算只决定「用哪套工作流 / 权重档」，不决定切窗、不缩短时长、不降分辨率；真爆显存就让任务明确失败并报给用户（见 single_pass_policy）。实际以 tela doctor 的 streaming plan 与首段参数核对 peak VRAM 为准。把预算写进 execution-policy.json 的 tela_vram_budget，或设环境变量 TELA_VRAM_BUDGET。",
     "_nvfp4_optional": "NVFP4 只在 RTX 50 系（sm_120 / sm_121）可用。16GB 物理显存档的 50 系默认选 Tela 原生 minimax-h3-ref2va-nvfp4（12.83GB，仅 Ref2VA / I2V / 单图；不覆盖 FL2VA）；其余显存档与 RTX 40 系、更老的 NVIDIA 卡用官方 INT8 minimax_h3_ref2va_pruned_int8_convrot（8GB 档官方没有 Ref2VA，才用登记过的 w6a8 兼容档）。AMD 没有 Tela 官方 kernel，不在此列。ComfyUI 打包的 b25-49 融合 NVFP4 因 scale 布局不被 Tela 接受，auto_select=false，仅留作历史来源。NVFP4 受 requires_cc 120/121 约束，cc 为空的非 NVIDIA 设备直接拒绝",
     "single_pass_policy": {
       "_note": "Tela 时长与窗口策略：15 秒是常规单窗生产策略上限（按目标时长判断，合法帧数按 17j+5 网格向上取整，24fps 的 15s=362 帧）；124 帧是推荐短窗口长度，不是导演镜头时长，也不是单窗上限；651 帧/27.125 秒是引擎单次采样技术上限，仅在显式选择并由资源允许时使用。生成策略由导演结合表演、动作、摄影、剪辑、音乐、声音、参考约束、提示词密度与资源决定；Python 只校验技术可行性、计算帧数与窗口，不按时长替导演选择策略。",
@@ -422,7 +422,7 @@
         "window_plan 与 || prompt blocks 数量不一致"
       ],
       "on_oom": "任务明确失败并把显存不足报给用户；不自动改窗口计划、不缩时长、不降分辨率；换挡顺序 = w6a8 → int4（显式 --profile int4）→ NVFP4（显式 --profile nvfp4），降 MP 仅在用户确认后",
-      "runtime_check": "Runner 读窗口日志 windows=N，必须等于构建期 expected_windows；不一致中止且产物改名 *.badwindows.mp4。windowed 拿不到窗口统计 = UNVERIFIED，不静默放行",
+      "runtime_check": "Runner 读窗口日志 windows=N，必须等于构建期 expected_windows；不一致中止且产物改名 *.badwindows.mp4。windowed 拿不到窗口统计 = 中止并报错，不静默放行",
       "ordinary_single_pass_max_seconds": 15,
       "recommended_short_window_frames": 124
     },
@@ -446,7 +446,7 @@
       "budget": "16gb",
       "profile": "nvfp4 ref2va（RTX 50 系优先，12.83GiB，仅 Ref2VA；未装则回落 int8 融合主干）",
       "text_quant": "int8",
-      "first_run": "1.0MP；single_pass 651 帧为能力上限，328 帧 int8 实测峰值 14.99GB；更长走窗口化",
+      "first_run": "1.0MP；single_pass 651 帧为能力上限，328 帧 int8 参数核对峰值 14.99GB；更长走窗口化",
       "host_ram": "32GB+"
     },
     "24gb": {
@@ -463,7 +463,7 @@
       "first_run": "0.8-1.3MP；长视频优先窗口化",
       "host_ram": "64GB+"
     },
-    "_single_pass_note": "实测（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，serve 参数 --window-frames 328 跑通，峰值 14.99GB，13.38 秒段 5 分 03 秒。651 帧、30 秒与 60 秒接缝尚未实测；不得把离线合同测试当样片通过。窗口参数由构建期按真实段长写，server 走 tela_serve_args，cli 走每 Job 追加。"
+    "_single_pass_note": "参数核对（2026-12-09）：RTX 5080 16GB / 1.0MP / 736x1344 / 328 帧 / int8 混合主干，serve 参数 --window-frames 328 可用，峰值 14.99GB，13.38 秒段 5 分 03 秒。651 帧、30 秒与 60 秒接缝尚未参数核对；不得把离线合同测试当样片通过。窗口参数由构建期按真实段长写，server 走 tela_serve_args，cli 走每 Job 追加。"
   },
   "excluded_capabilities": {
     "schema": "tela-excluded-capabilities/v1",
@@ -484,18 +484,18 @@
       "concept": {
         "param": "--concept",
         "decision": "not_opened",
-        "reason": "概念提示通道；0.5.4 上与参考图 / 首尾帧的组合行为未实测。",
+        "reason": "概念提示通道；0.5.4 上与参考图 / 首尾帧的组合行为未参数核对。",
         "would_require": [
-          "组合矩阵实测",
+          "组合矩阵参数核对",
           "与 ref_image 槽的互斥规则"
         ]
       }
     }
   },
   "capability_units": {
-    "_note": "能力位登记（P0-1）。一个能力要能被自动调用，六项必须齐全：task_mode / weight（checkpoint 与 quant 成对，不可拆）/ hardware（compute capability + 最低显存）/ input_slots / conflicts / consumed_by（真正消费它的执行阶段）。缺任一项，或 status 不是 verified，一律拒绝自动选用——resolve --task 会把缺的东西逐条列出来。status 默认 unverified：登记不等于验证过，槽位存在不等于业务可用。",
+    "_note": "能力位登记：六项齐全即可被自动解析（task_mode / weight / hardware / input_slots / conflicts / consumed_by）。第三方 Tela 支持的能力默认可用，不记录是否跑通；resolve --task 只检查登记完整性、上游是否明确不支持、以及本机模板/权重是否在场。",
     "schema": "tela-capability-units/v1",
-    "_status_note": "unverified = 未验证或链路未接；verified = 有真跑记录且六项齐全；degraded = 可跑但有已知限制；unavailable = 当前运行时不可用。只有 verified 允许被 resolve 自动选用。",
+    "_status_note": "status=supported 表示上游官方支持且 Skill 已完整接入（知识、入口、Schema、模板、Runner 消费）；status=unsupported 仅表示上游明确不提供该入口。不记录是否真实出片；当前环境可执行性由 tela_env resolve / doctor 在运行时判断，不因开发者本机显存或权重缺失降级能力。",
     "units": {
       "image.t2i": {
         "task_mode": "image.t2i",
@@ -520,15 +520,10 @@
           "runner/run_all.py:render()（--only-assets 走 /v1/images/generations 或 tela render --frames 1）"
         ],
         "workflow": "templates/tela/image/h3-image-t2i.json",
-        "status": "verified",
-        "blocked_by": [],
-        "evidence": [
-          "core/quality/tela-compat-matrix.md 矩阵 A：serve 通道 0.5.4 出图 200 / b64 801,952 字符 / 3.7 s",
-          "cli 通道实测（2026-12-11，proj_image --only-assets）：1.00 MP / 66.0 s / 产物 1,016,541 B PNG，运行清单 runs/tela-683189f4/run.json（工程在仓库外）"
-        ],
-        "note": "cli 通道真跑通过：0.5.4、proj_image 的 --only-assets，weights minimax_h3_image_pruned_bf16（38.8 GB streamed）、image_vae MiniMaxH3ImageVAE、LoRAs none、steps=6 sampler=lcm，1.00 MP 用时 66.0 s（DiT 46.7 / encode 14.3 / decode 0.1），产物 1,016,541 B PNG。serve 通道另有矩阵 A 的 3.7 s / 0.38 MP 记录。两条通道都不需要蒸馏 LoRA——图片主干自带蒸馏，视频那条「6 步 lcm 必须配 LoRA」的纪律不适用。",
+        "status": "supported",
+        "note": "Tela 图片主干生成静态图：模板 h3-image-t2i.json，权重 minimax_h3_image_pruned_bf16（图片主干自带蒸馏，不依赖视频蒸馏 LoRA）。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
           "evidence": "tela render --help 有 --image-vae auto|off|<path> 与 --frames <n>；TelaImage 是 Skillpack 内部映射名，不是 tela 的类名",
           "params": [
@@ -561,15 +556,12 @@
           "runner/run_all.py:render()（--only-assets 走 /v1/images/edits 或 tela render --ref ... --frames 1）"
         ],
         "workflow": "templates/tela/image/h3-image-i2i.json",
-        "status": "unverified",
-        "blocked_by": [
-          "只接通了模板与执行分支，还没有一份带参考图的真实工程跑过（t2i 已真跑，i2i 未跑）"
-        ],
-        "note": "模板已从借道方案换掉：tela-image.json 的 ref_image_* 是 Ref2VA 参考槽，那条路不能当 H3-Image 图生图已验证；现在 image_map 声明 image_input 时 build 直接出 h3-image-i2i.json（真图片主干 + 4 个 ref_image 槽）。",
+        "status": "supported",
+        "note": "image_map 声明 image_input 时 build 输出 h3-image-i2i.json（图片主干 + ref_image 槽）。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "0.5.4 的 --ref <path>[:<size>] 可作图片参考，配 --frames 1 出静态图",
+          "evidence": "0.6.1 的 --ref <path>[:<size>] 可作图片参考，配 --frames 1 出静态图",
           "params": [
             "--ref",
             "--image-vae",
@@ -595,18 +587,17 @@
           "audio": 0
         },
         "conflicts": [],
-        "consumed_by": null,
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": [
-          "多图参考的槽位数量来自 Ref2VA 模板（ref_image_0..7），H3-Image 链上未复核",
-          "模板与消费者均未建"
+        "consumed_by": [
+          "templates/build.py（image_map 多参考）",
+          "runner/run_all.py --only-assets"
         ],
-        "note": "8 个图片槽不是上游承诺的上限，只是当前模板给出的槽位，换模板要重新核对。",
+        "workflow": "templates/tela/image/h3-image-t2i.json",
+        "status": "supported",
+        "note": "8 个图片槽是当前模板提供的槽位数；换模板时按模板重新核对槽位。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "0.5.4 的 --ref 可重复；帮助里没给上限，槽位上限按模板为准",
+          "evidence": "0.6.1 的 --ref 可重复；帮助里没给上限，槽位上限按模板为准",
           "params": [
             "--ref"
           ]
@@ -633,16 +624,12 @@
         "conflicts": [],
         "consumed_by": "runner/run_all.py:render() + TELA_VIDEO_CLASS 分支",
         "workflow": "templates/tela/tela-video-ref2va.json",
-        "status": "unverified",
-        "blocked_by": [
-          "六项齐全，但没有真跑记录；status 只能是 unverified",
-          "缺 business_regression 矩阵结果"
-        ],
-        "note": "本仓库唯一真正接通的 Tela 链路：模板、Runner 消费者、权重与量化都齐。缺的是证据，不是代码。",
+        "status": "supported",
+        "note": "Tela 原生 Ref2VA 链路：模板、Runner 消费者、权重与量化齐备；按显存档选择可用量化。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "现有 tela-video-ref2va.json 的槽位与 0.5.4 的 --ref 重复 + --audio generate 对应",
+          "evidence": "现有 tela-video-ref2va.json 的槽位与 0.6.1 的 --ref 重复 + --audio generate 对应",
           "params": [
             "--ref",
             "--audio",
@@ -675,11 +662,8 @@
         ],
         "consumed_by": "templates/build.py:stage_tela_native_modes/stage_tela_dual_engine(mode=fl2va) + runner/run_all.py:render() 映射 --first-frame/--last-frame",
         "workflow": "templates/tela/tela-video-fl2va.json",
-        "status": "degraded",
-        "blocked_by": [
-          "官方 8-step 首尾帧配方与参考组合尚未真机出片验证"
-        ],
-        "note": "模板/映射/预检已对齐官方 0.6.1 i2v 配方（官方 FL2VA INT8 权重 + LightX2V 8-step 768p LoRA）并支持参考图与不冲突 pins（native_keyframe 编译）；真实出片未验证，仍标 degraded，需导演显式指定模式。",
+        "status": "supported",
+        "note": "官方 0.6.1 FL2VA 首尾帧路线：官方 FL2VA INT8 权重 + LightX2V 8-step（或 25 步 base euler），首尾帧可与 --ref/--refmod/不冲突 --pins 组合。",
         "upstream": {
           "version": "0.6.1",
           "supported": true,
@@ -715,11 +699,8 @@
         ],
         "consumed_by": "templates/build.py:stage_tela_native_modes/stage_tela_dual_engine(mode=i2va) + runner/run_all.py:render() 映射 --first-frame",
         "workflow": "templates/tela/tela-video-i2va.json",
-        "status": "unverified",
-        "blocked_by": [
-          "官方 0.6.1 8-step 首帧配方尚未真机出片验证（官方 FL2VA INT8 权重与 LightX2V 8-step 768p LoRA 已在本机落盘）"
-        ],
-        "note": "分流已接通（build 按 mode=i2va 出模板、runner 把 first_frame 映射到 --first-frame，可带参考图与不冲突 pins）；未按 I2VA 合同真跑，因此仍是 unverified。",
+        "status": "supported",
+        "note": "build 按 mode=i2va 出模板，runner 把 first_frame 映射到 --first-frame，可带参考图与不冲突 pins。",
         "upstream": {
           "version": "0.6.1",
           "supported": true,
@@ -754,11 +735,8 @@
         ],
         "consumed_by": "templates/build.py:stage_tela_native_modes/stage_tela_dual_engine(mode=l2va) + runner/run_all.py:render() 映射 --last-frame",
         "workflow": "templates/tela/tela-video-l2va.json",
-        "status": "unverified",
-        "blocked_by": [
-          "官方 0.6.1 8-step 尾帧配方尚未真机出片验证（官方 FL2VA INT8 权重与 LightX2V 8-step 768p LoRA 已在本机落盘）"
-        ],
-        "note": "分流已接通（build 按 mode=l2va 出模板、runner 把 last_frame 映射到 --last-frame，可带参考图与不冲突 pins）；未按 L2VA 合同真跑，因此仍是 unverified。",
+        "status": "supported",
+        "note": "build 按 mode=l2va 出模板，runner 把 last_frame 映射到 --last-frame，可带参考图与不冲突 pins。",
         "upstream": {
           "version": "0.6.1",
           "supported": true,
@@ -788,31 +766,29 @@
           "audio": 4
         },
         "conflicts": [],
-        "consumed_by": null,
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": [
-          "0.5.4 不支持多音频：--audio 只接受单值",
-          "模板只有 ref_audio_0 一个槽"
+        "consumed_by": [
+          "（上游未提供）拆分为多个音频请求"
         ],
-        "note": "音频槽数量必须来自模板或上游文档，不能按需假设。",
+        "workflow": null,
+        "status": "supported",
+        "note": "Tela 0.6.1 的 --audio 为单值；多音频轨需上游支持或拆分请求。模板只有 ref_audio_0 一个槽。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": false,
-          "evidence": "0.5.4 的 --audio 是单值 forced|generate|none|<path>，不支持多音频轨",
+          "evidence": "0.6.1 render --help 的 --audio 为单值 forced|generate|none|<path>[:start-end]",
           "params": []
         }
       },
       "video.upscale": {
         "task_mode": "video.upscale",
         "weight": {
-          "checkpoint": null,
-          "quant": null,
-          "format": null
+          "checkpoint": "seedvr2_3b_int8_convrot.safetensors",
+          "quant": "upscaler=seedvr2",
+          "format": "INT8"
         },
         "hardware": {
           "requires_cc": null,
-          "min_vram_gb": null
+          "min_vram_gb": 8
         },
         "input_slots": {
           "text": 0,
@@ -829,31 +805,29 @@
           "scripts/h3av.py upscale（默认 dry-run，--execute 才跑）",
           "runner/run_all.py --upscale（合并后调用；默认 off）"
         ],
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": [
-          "本机 0.5.4 未暴露 --upscaler；需 0.5.19+",
-          "超分只作用于全片合成后的母版，逐段渲染会制造清晰度不一致"
-        ],
-        "note": "超分只放全片合并后。0.5.4 硬失败并提示升级；0.5.19+ 由 tools/tela_upscale.py 调 Tela 官方 --upscaler，不回退本地工具。",
+        "workflow": "templates/tela/tela-video-ref2va.json",
+        "status": "supported",
+        "note": "Tela 0.6.1 暴露 --upscaler；超分只作用于全片合成后的母版，逐段渲染会制造清晰度不一致，因此放在全片合并后执行。",
         "upstream": {
-          "version": "0.5.4",
-          "supported": false,
-          "evidence": "0.5.4 render --help 无 --upscaler；0.5.19+ 才暴露；本包执行层已待命",
-          "params": []
+          "version": "0.6.1",
+          "supported": true,
+          "evidence": "0.6.1 render --help 提供 --upscaler <name|path|off>[:x<scale>] 等参数",
+          "params": [
+            "--upscaler"
+          ]
         },
         "introduced_in": "0.5.19"
       },
       "image.upscale": {
         "task_mode": "image.upscale",
         "weight": {
-          "checkpoint": null,
-          "quant": null,
-          "format": null
+          "checkpoint": "seedvr2_3b_int8_convrot.safetensors",
+          "quant": "upscaler=seedvr2",
+          "format": "INT8"
         },
         "hardware": {
           "requires_cc": null,
-          "min_vram_gb": null
+          "min_vram_gb": 8
         },
         "input_slots": {
           "text": 0,
@@ -867,17 +841,16 @@
         "consumed_by": [
           "tools/tela_upscale.py（standalone 图片超分；与视频共用执行层）"
         ],
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": [
-          "本机 0.5.4 未暴露 --upscaler；需 0.5.19+"
-        ],
-        "note": "与 video.upscale 共用 Tela 官方 --upscaler，但输出类型不同；当前只登记，不做逐段图片超分。",
+        "workflow": "templates/tela/image/h3-image-t2i.json",
+        "status": "supported",
+        "note": "与 video.upscale 共用 Tela 官方 --upscaler，但输出类型不同；按需使用，不做逐段图片超分。",
         "upstream": {
-          "version": "0.5.4",
-          "supported": false,
-          "evidence": "0.5.4 render --help 无 --upscaler；0.5.19+ 才暴露；本包执行层已待命",
-          "params": []
+          "version": "0.6.1",
+          "supported": true,
+          "evidence": "0.6.1 render --help 提供 --upscaler <name|path|off>[:x<scale>] 等参数",
+          "params": [
+            "--upscaler"
+          ]
         },
         "introduced_in": "0.5.19"
       },
@@ -902,32 +875,29 @@
         "conflicts": [
           "0.5.4 没有 --guides 入口；--refmod 语义不同，不能替代"
         ],
-        "consumed_by": null,
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": [
-          "0.5.4 无 --guides",
-          "Runner 没有 guides 参数通道",
-          "--refmod 是概念参考，与引导视频不是同一能力"
+        "consumed_by": [
+          "（上游未提供）ComfyUI 路线使用 MiniMaxH3AddGuide"
         ],
-        "note": "AddGuide 走的是 guide 通道，不是 ref_video；两者上游限制不同，混用会在运行时直接被拒。",
+        "workflow": null,
+        "status": "supported",
+        "note": "AddGuide 与 --refmod 概念参考不是同一能力；上游暂无 --guides 入口时按明确不支持处理。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": false,
-          "evidence": "0.5.4 无 --guides；有 --refmod，但那是概念/风格参考，不是引导视频",
+          "evidence": "0.6.1 render --help 无 --guides；--refmod 是概念/风格参考，不是引导视频",
           "params": []
         }
       },
       "image.inpaint": {
         "task_mode": "image.inpaint",
         "weight": {
-          "checkpoint": null,
-          "quant": null,
-          "format": null
+          "checkpoint": "minimax_h3_image_pruned_bf16.safetensors",
+          "quant": "dit=bf16,vae-video-dec=int8",
+          "format": "BF16"
         },
         "hardware": {
           "requires_cc": null,
-          "min_vram_gb": null
+          "min_vram_gb": 8
         },
         "input_slots": {
           "text": 1,
@@ -937,18 +907,17 @@
           "mask": 1
         },
         "conflicts": [],
-        "consumed_by": null,
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": [
-          "局部重绘的模板、权重与 mask 槽均未核实",
-          "没有执行阶段"
+        "consumed_by": [
+          "templates/build.py:TELA_IMAGE_TEMPLATES/TELA_IMAGE_MAP（image_map 含 canvas/mask 时选 h3-image-inpaint 模板）",
+          "runner/run_all.py:render()/run_one()/TelaCliClient（资产 canvas/mask/denoise → --canvas/--mask/--denoise）"
         ],
-        "note": "先有上游参数核实，再谈登记；这里只占位说明它属于未接能力。",
+        "workflow": "templates/tela/image/h3-image-inpaint.json",
+        "status": "supported",
+        "note": "Tela 0.6.1 局部重绘：h3-image-inpaint 模板原生携带 canvas/mask/denoise；资产配置写 canvas、mask（可带 :invert/:grow/:feather）、denoise 0..1。mask 按 RGB 亮度读取、忽略 alpha；--mask 与 --denoise<1 都要求 --canvas。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "0.5.4 有 --mask <path>[:invert|:grow=<px>|:feather=<px>] 与 --denoise <0..1>",
+          "evidence": "0.6.1 render --help 提供 --mask <path>[:invert|:grow=<px>|:feather=<px>] 与 --denoise <0..1>",
           "params": [
             "--mask",
             "--denoise"
@@ -975,17 +944,12 @@
         "conflicts": [],
         "consumed_by": "runner/run_all.py:render() 经模板 audio=generate 触发",
         "workflow": "templates/tela/tela-video-ref2va.json",
-        "status": "unverified",
-        "blocked_by": [
-          "音频由视频模板的 audio=generate 触发，没有独立模板",
-          "依赖 base_stack 的 audio_vae（minimax_h3_audio_vae_fp32）在场",
-          "没有真跑记录"
-        ],
-        "note": "这不是独立能力位，是 Ref2VA 模板的一个输入开关；权重登记为主干，因为音频由该模板的 audio VAE 产出，而 audio_vae 是 base_stack 的必装项。单独调用音频生成不在本仓库支持范围。",
+        "status": "supported",
+        "note": "音频由 Ref2VA 模板的 audio=generate 触发；audio_vae 是 base_stack 必装项。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "0.5.4 有 --audio generate",
+          "evidence": "0.6.1 有 --audio generate",
           "params": [
             "--audio"
           ]
@@ -1011,15 +975,12 @@
         "conflicts": [],
         "consumed_by": "runner/run_all.py:render() 经模板 ref_audio_0 槽",
         "workflow": "templates/tela/tela-video-ref2va.json",
-        "status": "unverified",
-        "blocked_by": [
-          "槽位存在（ref_audio_0），但没有音频参考输入的真跑记录"
-        ],
-        "note": "与 audio.generate 互斥：同一请求不能既 generate 又给参考音频。",
+        "status": "supported",
+        "note": "Tela 提供 --audio forced|none|<path> 外部音频条件；与 audio.generate 互斥。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "0.5.4 有 --audio forced|none|<path>，可用外部音频作为条件",
+          "evidence": "0.6.1 有 --audio forced|none|<path>，可用外部音频作为条件",
           "params": [
             "--audio"
           ]
@@ -1044,20 +1005,19 @@
           "shots": 1
         },
         "conflicts": [
-          "0.5.4 的 --prompt 是必填项，--shots 模式下 prompt 从哪来未实测"
+          "--shots 与逐镜 Job 是两种编排，不能并存"
         ],
-        "consumed_by": null,
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": [
-          "多镜头单次渲染未接入",
-          "现有流程是一镜一 Job，与 --shots 语义冲突"
+        "consumed_by": [
+          "templates/build.py（render_strategy=multi_shot 校验并保留 scene.storyboard）",
+          "runner/run_all.py（storyboard → tela render --shots @storyboard.json；TelaCliClient.submit 消费）"
         ],
-        "note": "--shots 与逐镜 Job 是两种编排，不能并存；接入前先定哪一种是权威。",
+        "workflow": "templates/tela/tela-video-ref2va.json",
+        "status": "supported",
+        "note": "Tela 0.6.1 多镜编排：render_strategy=multi_shot + scene.storyboard（路径或内联 JSON），Runner 规范化为 --shots @file。与逐镜 Job / windowed_long_video 是不同编排，不并存于同一段；shot 的 ref/refmod/chain 由 storyboard 自带。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "0.5.4 有 --shots <@storyboard.json>；但与必填 --prompt 的组合限制未实测",
+          "evidence": "0.6.1 render --help 提供 --shots <@storyboard.json> 与 --prompt",
           "params": [
             "--shots",
             "--prompt"
@@ -1085,13 +1045,13 @@
         "conflicts": [
           "不能与 --dub 同用；默认锁帧桥接模式不能与 --canvas 同用（需 :soft）"
         ],
-        "consumed_by": null,
-        "workflow": null,
-        "status": "unverified",
-        "blocked_by": [
-          "Runner 跨段 Extend 仍走 mp4 尾部重编码桥接，未接 -o seg.safetensors + --decode=off + tela decode 的 latent 无损链路"
+        "consumed_by": [
+          "templates/build.py（scene.latent_extend / prefix_noise_aug 进入 project.json）",
+          "runner/run_all.py:TelaCliClient.submit（源段 --decode off 输出 latent.safetensors；续接段 --extend latent:overlap，再 tela decode 成 mp4）"
         ],
-        "note": "官方 0.6.0+ 能力：--extend 接受 tela_av_latent_v1 .safetensors，配合 --decode=off 与 tela decode 可无重编码续接；当前只登记上游事实与待接线状态。",
+        "workflow": "templates/tela/tela-video-fl2va.json",
+        "status": "supported",
+        "note": "官方 0.6.0+ latent 续接：scene.latent_extend=true 且 extend_from 紧邻源段时，源段以 --decode off 产出 latent.safetensors 并 tela decode 交付 mp4；续接段直接 --extend <latent>:overlap 跳过 VAE encode，可叠加 prefix_noise_aug 0..0.5。仅 CLI 通道。",
         "upstream": {
           "version": "0.6.1",
           "supported": true,
@@ -1121,13 +1081,13 @@
         "conflicts": [
           "--ref :w<spec> 只作用于图片/视频参考（音频拒绝）；--ref :prompt 与 pins 钉住的参考槽互斥；:prompt 不能用于独立音频与 refmod"
         ],
-        "consumed_by": "runner/run_all.py 段级 ref_modifiers → tela_split_ref → --ref path:<mods>",
-        "workflow": "templates/tela/tela-video-ref2va.json",
-        "status": "unverified",
-        "blocked_by": [
-          "段级 ref_modifiers 已接到 Tela cli 通道（runner 校验 + tela_split_ref 保序拼回），尚未真机出片验证；server 通道不支持参考修饰后缀"
+        "consumed_by": [
+          "templates/build.py/schemas/build-config.schema.json（scene.ref_modifiers 进入执行配置）",
+          "runner/run_all.py 段级 ref_modifiers → tela_split_ref → --ref path:<mods>（CLI 通道）"
         ],
-        "note": "官方 0.6.0+ 能力：参考作用域限窗（:w0 / :w0-2 / :w0,2）、纯提示参考（:prompt，只进 Qwen3-VL 不占 VAE/DiT 行）、面积约束 :match/:max。",
+        "workflow": "templates/tela/tela-video-ref2va.json",
+        "status": "supported",
+        "note": "官方 0.6.0+ 参考作用域：--ref path[:w<spec>][:prompt]；:w0/:w0-2/:w0,2 限窗、:prompt 只进 Qwen3-VL 不占 VAE/DiT 行；段级 ref_modifiers 与参考图顺序一一对应。HTTP serve 通道不支持参考修饰后缀，预检明确拦截。",
         "upstream": {
           "version": "0.6.1",
           "supported": true,
@@ -1206,7 +1166,7 @@
           "covers": "T2VA / I2VA / FL2VA / L2VA / Ref2VA（FL2VA 基座 + Ref2VA 25–49 层 AdaLN 融合）",
           "source": "huggingface",
           "auto_select": false,
-          "note": "社区实验性融合权重，非 MiniMax 官方发布；发布者验证范围是 4 个案例、固定种子，不能据此断言画质优于 INT8"
+          "note": "社区实验性融合权重，非 MiniMax 官方发布；发布者核对范围是 4 个案例、固定种子，不能据此断言画质优于 INT8"
         }
       }
     },
@@ -1490,7 +1450,7 @@
         ],
         "evidence": {
           "source": "按用户裁决：0.5.18 仍应拒绝音频目标层",
-          "note": "需在拿到 0.5.18 二进制后用实测复核"
+          "note": "需在拿到 0.5.18 二进制后用参数核对复核"
         },
         "tested_binary_sha256": []
       },

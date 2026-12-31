@@ -1,93 +1,40 @@
 # 能力状态语义
 
-DICI 不把全仓状态压成一个枚举。能力状态回答四个独立问题；执行生命周期回答第五个问题，不能混入能力状态。
+默认口径：**第三方 Provider（ComfyUI / Tela 等）支持的能力默认全部可用，不记录是否跑通，不设 verified / unverified / documented 准入门槛。** 唯一默认物理限制是本机显存/硬件（以及上游明确不提供的能力）。本文件是能力状态语义的唯一说明。
 
-## 1. 四个能力维度
+## 1. 能力描述字段
 
-| 维度 | 字段 | 取值 | 回答的问题 |
-|---|---|---|---|
-| 技术支持程度 | `technical` | `native` / `derived` / `limited` / `unsupported` / `unknown` | 这个实现是否原生支持该能力？需要派生吗？有硬限制吗？ |
-| 证据等级 | `evidence` | `documented` / `source_verified` / `runtime_verified` / `visual_verified` / `none` | 我们凭什么相信它？文档、源码、真机运行，还是看过成片？ |
-| 当前可执行状态 | `executable` | `ready` / `needs_derivation` / `unavailable` / `unknown` | 在这个工程和这台机器上，现在能不能用？ |
-| 执行政策 | `policy` | `allowed` / `denied` / `unconfirmed` | 即使用得了，政策允许吗？ |
+能力目录与模型目录里的状态字段只用于描述“能力是什么、边界在哪”，不是运行验收记录，也不能用来锁死能力：
 
-## 2. 五个等级的含义
-
-### `technical`
-
-- `native`：模型或引擎原生提供该能力，不靠旁路。
-- `derived`：需要预处理、参数变换、节点组合或后处理才能得到同等效果。
-- `limited`：只有部分场景可用，或有明确上限（时长、分辨率、输入数量）。
-- `unsupported`：当前实现根本不提供。
-- `unknown`：没有足够事实判断。
-
-### `evidence`
-
-- `documented`：只有文档或口头说明，未核对源码或真机。
-- `source_verified`：源码、测试或构建链已验证，未在目标机器出片。
-- `runtime_verified`：在目标机器真实跑通，有运行日志或产物。
-- `visual_verified`：看过实际画面，确认观众效果符合要求。
-- `none`：没有任何证据。
-
-`documented` 不等于可用；`runtime_verified` 不等于画面正确。只有 `visual_verified` 才能说“观众看到的效果已验证”。
-
-### `executable`
-
-- `ready`：当前工程可以直接调用，不需要新增派生步骤。
-- `needs_derivation`：存在可行路径，但必须先做预处理、转换、节点改造或参数派生。
-- `unavailable`：当前工程或机器无法执行。
-- `unknown`：缺少工程事实，不能承诺也不能判死。
-
-### `policy`
-
-- `allowed`：允许执行；付费、上传、覆盖等业务门仍按原规则单独确认。
-- `denied`：明确禁止；即使技术上可用也不得采用。
-- `unconfirmed`：尚未确认许可；不得当成允许。
-
-## 3. 与现有状态的关系
-
-DICI 不删除现有状态，而是做投影：
-
-| 现有来源 | 投影到 DICI |
-|---|---|
-| `model-profile` 的 `native / derived / limited / unsupported / unknown` | `technical` |
-| `compiled-execution-context` 的 `available / available_after_derivation / unavailable / unknown` | `executable` |
-| `compiled-execution-context` 的 `allowed` | `policy` |
-| `compiled-execution-context` 的 `verification_level` | `evidence` |
-| `core/capability-registry` 的 `unverified / verified / degraded / unavailable` | 分别投影为 `evidence=documented`、`evidence=runtime_verified`、`technical=limited`、`executable=unavailable`，并保留原始 registry 记录 |
-| `execution-evidence` 的 `READY / GENERATED / FAILED / NOT_RUN` | **不投影**；属于执行生命周期 |
-
-## 4. 执行生命周期
-
-`READY / GENERATED / FAILED / NOT_RUN` 只描述一次运行，不描述能力。它们继续留在 `execution-evidence` / `gate-status` / `review-receipt`，不得写进 `capability-catalog`。
-
-## 5. 判定规则
-
-1. `policy=denied` 一票否决，不管 `technical` 多强。
-2. `policy=unconfirmed` 不得当成 `allowed`；Resolver 返回 `needs_confirmation` 或 `unknown`。
-3. `executable=needs_derivation` 只能算“有路径”，不能算“已满足硬要求”。
-4. 硬要求只能由 `executable=ready` 且 `policy=allowed` 的实现满足。
-5. 偏好要求可以由 `degraded` 满足，但必须写明降级点。
-6. `documented` 可以支持“可以做”，不能支持“已经跑通”。
-7. 任何“已验证”都必须带证据等级，不允许裸写 `verified`。
-
-## 6. Provider 支持声明与五类对外状态
-
-Provider 独立声明能力，不取引擎交集。对外可使用五类面向用户/导演的支持状态，但它们是四维状态与接入事实的**投影**，不是另一套注册表，也不替代 `technical / evidence / executable / policy`：
-
-| 对外状态 | 含义 | 现有维度投影 |
+| 字段 | 取值 | 含义 |
 |---|---|---|
-| `supported` | H3 已封装接入，并在当前 Provider/环境完成真实运行验证 | `technical=native/derived` + `executable=ready` + `evidence=runtime_verified` 或 `visual_verified` |
-| `unverified` | H3 已封装接入，但还没完成真实运行验证 | 有实现且 `executable` 可达；`evidence=documented/source_verified/none` |
-| `not_integrated` | 上游官方支持，但 H3 Skillpack 的该 Provider 还没有可请求的实现/消费者 | 上游 Provider 能力事实存在，但 H3 实现条目缺失或 `executable=needs_derivation` 且无正式入口 |
-| `unsupported` | 当前 Provider 本身不提供该能力（不是 H3 没接入） | `technical=unsupported` |
-| `unavailable` | 已接入但当前环境缺权重、节点、依赖或硬件不满足 | `executable=unavailable`（或 `policy=denied` 时明确拒绝） |
+| `technical` | `native` / `derived` / `limited` / `unsupported` / `unknown` | 模型/引擎是否原生支持、是否需要派生、是否有明确上限。仅 `unsupported` 视为不满足；`unknown` / `limited` 默认可用，按提示按实际边界执行。 |
+| `evidence` | `documented` 等静态来源描述 | 只表示实现登记来源；**不区分是否真机跑通，不作为准入条件**。 |
+| `executable` | `ready` 等 | 表示实现入口是否登记；缺依赖/权重时在执行前按需补齐，不因未跑过判为不可用。 |
+| `policy` | `allowed` / `denied` | 默认 `allowed`；仅明确 `denied` 会拒绝（例如违反用户禁令或明确不合法路线）。 |
 
-约束：
+## 2. 对外状态只保留真实二分
 
-- `limited` 不并入五类状态：仍用 `technical=limited` 加 `limits` 说明边界，对外可写“支持但受限”。
-- 官方支持不等于 `supported`；只有 H3 封装完成且本机真跑通过才可标 `supported`。
-- 尚未实测不得写成 `unsupported`；`not_integrated` 与 `unsupported` 必须分开，避免把“我们还没接”误报成“引擎不行”。
-- 具体技术机制（如 Tela Extend、AddGuide、Windowed Long Video、RefMod）按 Provider 独立登记；某机制在某 Provider 不支持，不影响另一 Provider 开放该机制，也不据此禁用整个创作能力。
-- Provider 缺失能力时，由导演重新选择合法实现或明确停止；禁止文字提示词冒充、近似能力伪装、静默降级或自动切换引擎。
-- 新能力登记必须同时记录官方依据、Skillpack 接入状态、真实验证等级和本机可用性；只看到 CLI help 参数只能算官方证据，不能升级为运行验证。
+| 状态 | 含义 | 判定 |
+|---|---|---|
+| `supported` | Provider 支持即可用 | 默认状态；模型/引擎支持该能力与路线，剩余限制只有显存/硬件与依赖缺失 |
+| `unsupported` | Provider 明确不提供入口 | 仅上游文档/CLI/源码明确没有该入口；**不能因为本机没跑过、没装权重、没有运行记录就标 unsupported** |
+
+`limited`、`unknown`、`documented` 不是不可用；应在方案里按边界使用或降档，而不是拒绝能力。
+
+## 3. 允许阻断的只有真实限制
+
+1. **硬件/显存不足**：按显存档降档、窗口化或拆分 Job；这是唯一默认的物理限制。
+2. **上游明确不支持**：Provider 的 CLI/节点/模型本身没有入口，或模型模式不匹配（例如 Ref2VA 不做严格首尾帧、Tela 不跑未支持架构）。
+3. **本机依赖缺失**：权重/模板/可执行文件缺失时按需下载或安装；这是准备步骤，不是能力锁定。
+4. **明确拒绝的政策**：用户明确不用、素材禁用、非法合规项。
+
+## 4. 与执行生命周期分开
+
+`READY / GENERATED / FAILED / NOT_RUN` 描述一次运行的结果，留在运行记录与审核回执里；不得写进能力目录、模型目录或能力位状态，也不得反过来限制能力选择。
+
+## 5. Provider 隔离与组合
+
+- Provider 独立声明能力，不取引擎交集。Tela 的专属能力（Latent Extend、首尾帧扩展、pins、`:w<range>`、`:prompt` 等）不会因为 ComfyUI 没有就禁用；反过来 ComfyUI 路线也不能伪称支持 Tela 参数。
+- 组合能力（首尾帧+参考图+中间 Pins、多参考+窗口化、动作/声音/摄影机组合等）只要各方 Provider 支持即默认可用，由导演在方案比较后决定是否使用；不强制套用。
+- 不支持的能力才改走其它合法路线；禁止用文字提示词或近似机制假装支持，禁止静默切换引擎。

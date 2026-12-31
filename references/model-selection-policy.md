@@ -2,7 +2,7 @@
 
 > 2026-12-12 定稿。项目锁的是执行后端（ComfyUI / Tela），不是模型路线。
 >
-> 一句话：**AI 导演决定每个 Job 需要什么画面、该用哪条模型路线；脚本只验证这条路线在本机与当前引擎上能不能真的执行。Engine Lock ≠ Model Lock，Model Profile ≠ Workflow。**
+> 一句话：**AI 导演决定每个 Job 需要什么画面、该用哪条模型路线；脚本只核对路线声明、支持边界与依赖。第三方 Provider 支持的路线默认可用，不记录是否跑通，唯一默认物理限制是显存/硬件。Engine Lock ≠ Model Lock，Model Profile ≠ Workflow。**
 
 ## 0. CF 主力模型（2026-12-21 更新）
 
@@ -15,7 +15,7 @@
 
 - 这是 ComfyUI 路线的主力选择，不改变 Tela 路线的默认权重与选模规则（Tela 仍按 `templates/tela/profiles.json` 与 `resolve-ref2va` 走）。
 - 随包舞蹈/短剧工作流默认写 16GB 档 pruned_int8；若本机显存 >16GB，构建前改用 int8 全量版并同步改工作流 `UNETLoader.unet_name`，不得只改 profile 不改工作流。
-- Singularity V3 为社区融合微调权重，按 MiniMax H3 社区许可协议使用；当前只有上游模型卡与文件登记，未做本机真实出片/视觉验收，硬需求或画质验收仍需按工程实际证据判定。
+- Singularity V3 为社区融合微调权重，按 MiniMax H3 社区许可协议使用；ComfyUI 支持的路线默认可用，按显存档选择权重文件；权重未安装时按需下载准备。
 
 ---
 
@@ -33,13 +33,13 @@
 
 | `model_route` | 权威来源 | 验证方式 |
 |---|---|---|
-| `registered_profile` | 官方 Model Profile 目录的 `profile_id` | Profile 能力与引擎证据、硬需求、实际工作流 checkpoint/adapter 绑定 |
+| `registered_profile` | 官方 Model Profile 目录的 `profile_id` | Profile 能力边界、硬需求、实际工作流 checkpoint/adapter 绑定 |
 | `workflow_native` | 用户指定的实际工作流 | 读取真实工作流输出路径上的 checkpoint/loader；声明了 checkpoint/loader 时必须精确匹配 |
 | `custom_model` | 用户指定的模型 | `checkpoint` 必填；可选 `loader`；核对真实工作流节点上的模型、加载器与兼容性 |
 
-未登记在官方目录的模型不等于不可用，也不等于已经运行验证通过。`model_route` 与模型实际运行证据分别记录；`checkpoint_replacement` 必须为 `false`，脚本不会静默换成官方模型。`registered_profile` 仍是旧文件的默认路线（省略 `model_route` 且填写 `profile_id` 时等价）。
+未登记在官方目录的模型不等于不可用；第三方 Provider 支持即可用。`checkpoint_replacement` 必须为 `false`，脚本不会静默换成官方模型。`registered_profile` 仍是旧文件的默认路线（省略 `model_route` 且填写 `profile_id` 时等价）。
 
-脚本不能替 AI 决定“哪条路线艺术上更好”；AI 不能替脚本宣称“本机已经能跑”。
+脚本不能替 AI 决定“哪条路线艺术上更好”；AI 只按 Provider 支持边界与显存/依赖条件选择路线。
 
 DICI 的 `model.route_selection` 是“决策 + 校验/编译”的接口名，不改变本表的权责：决策在 AI 导演，脚本只校验并编译。
 
@@ -64,7 +64,7 @@ DICI 的 `model.route_selection` 是“决策 + 校验/编译”的接口名，�
 
 | 数据源 | 回答什么 | 位置 |
 |---|---|---|
-| Model Profile Registry | 这条路线理论上能做什么、边界是什么、证据到哪一级 | `references/model-profiles/catalog.json` |
+| Model Profile Registry | 这条路线能做什么、边界是什么、Provider 是否支持 | `references/model-profiles/catalog.json` |
 | Local Model Inventory | 本机实际装了什么权重、Adapter、LoRA、量化 | `tools/model_catalog.py` 扫描结果 |
 | Runtime Capability Snapshot | 本机 GPU/显存/架构、引擎版本、插件、真实输入槽 | `tools/continuity_capability.py` / preflight |
 
@@ -82,34 +82,31 @@ model-plan.json
 确定性校验 + 编译 + 按段执行
 ```
 
-**本机有权重 ≠ 能力可用。**必须查：模型文件存在 → 引擎能加载 → 条件输入真实接通 → 真实运行成功 → 视觉验收。前两步不能当全部通过。
+**第三方支持即默认可用，不要求先有运行或视觉验收记录。**本机检查只确认依赖是否就绪：模型/Adapter/模板文件按需安装，引擎能加载，输入条件与工作流节点绑定匹配；缺依赖按需补齐，显存不足按档位降档，不因“没跑过”禁用路线。
 
 ---
 
-## 4. 能力状态与证据等级
+## 4. 能力状态与 Provider 支持
 
-能力状态只允许：
+能力状态只描述模型/引擎对该能力的支持程度，不记录是否跑通：
 
-| 状态 | 含义 | 能否满足硬需求 |
+| 状态 | 含义 | 是否可用 |
 |---|---|---|
-| `native` | 原生接通，有实现证据 | 可以 |
-| `derived` | 经明确派生后支持 | 满足派生条件后可以 |
-| `limited` | 部分支持，有明确边界 | 不作为硬需求已满足 |
-| `unsupported` | 已确认不支持 | 不可以 |
-| `unknown` | 证据不足 | 不可以 |
+| `native` | 原生支持 | 可用 |
+| `derived` | 可经明确派生支持 | 可用（按派生路径执行） |
+| `limited` | 有明确边界但支持 | 可用，按边界执行或降档 |
+| `unsupported` | 模型或 Provider 明确不支持 | 不满足该硬需求，改路线 |
+| `unknown` | 未细化 | 默认按 Provider 支持可用，执行时按实际能力处理 |
 
-引擎证据状态：
+Provider 支持状态：
 
-| 状态 | 含义 | 默认能否执行 |
+| 状态 | 含义 | 能否执行 |
 |---|---|---|
-| `verified` | 真实运行且视觉已验收 | 可以 |
-| `runtime_verified` | 真实运行通过，但画面/身份未验收 | 可以，必须写清 `visual_verified=false` 的边界 |
-| `verified_limited` | 真实运行，但有明确边界 | 可以，须遵守 limits |
-| `documented` | 只有上游文档/源码证据 | 只有 `allow_unverified=true` 的试跑可以 |
-| `unavailable` | 确认不可用 | 不可以 |
-| `unknown` | 证据不足 | 不可以 |
+| `supported` | 第三方 Provider 支持，默认可用 | 可以（显存不足时降档/窗口化） |
+| `unavailable` | 该路线不在该引擎范围内或上游明确无入口 | 改走该引擎的其他路线 |
+| `unknown` | 未细化 | 默认按可用处理 |
 
-`documented` 永远不能写成 `runtime_verified` 或 `visual_verified`。一次成功样片也不能证明所有场景都可靠。
+不设 `verified` / `runtime_verified` / `visual_verified` / `documented` 准入门槛，不需要 `allow_unverified` 开关；唯一默认物理限制是显存/硬件。
 
 ---
 
@@ -143,11 +140,10 @@ model-plan.json
 ### 第三步：脚本过滤不可执行候选
 
 - Profile 未登记；
-- 当前引擎 `unavailable` / `unknown`；
-- `documented` 但未写 `allow_unverified`；
-- Adapter / 权重 / 量化不兼容；
-- 硬需求只有 `limited` / `unknown` / `unsupported`；
-- 硬件不满足（例如 AMD 未验证、显存不足）。
+- 当前引擎对该路线明确 `unavailable`（不在该引擎执行范围内）；
+- Adapter / 权重 / 量化与路线不兼容（按需安装或换量化档）；
+- 硬需求只有 `unsupported`（模型/Provider 明确不支持）；
+- 硬件架构明确不支持（例如 Tela sm_75/sm_80）；显存不足则按档位降档、窗口化或拆分 Job。
 
 这些过滤只针对**自动推荐候选**。用户显式指定自己的模型（`custom_model` 路线，或直接写出本机权重路径）时，不走推荐清单筛选；只要实际文件存在、与工作流/加载器绑定核对通过就能用，不能因为不在推荐列表而报错。
 
@@ -158,10 +154,10 @@ model-plan.json
 1. 哪个满足全部硬需求？
 2. 哪个更适合人物/场景/动作/关键帧？
 3. 哪个适合本段运动复杂度与镜头设计？
-4. 哪个证据更可靠、限制更少？
+4. 哪个边界更少、依赖更省、显存档位更合适？
 5. 以上都满足后，哪个速度/资源更合适？
 
-必须写：为什么选、为什么不选、有什么功能损失、哪些还没实测、有没有更高质量但更慢的备选。
+必须写：为什么选、为什么不选、有什么功能损失、有哪些能力边界、有没有更高质量但更慢的备选。
 
 ### 第五步：邻接 Job 默认复用
 
@@ -194,7 +190,6 @@ model-plan.json
         "first_frame": "runtime_ref:S02:end",
         "last_frame": "reference/s03_target_end.png"
       },
-      "allow_unverified": true,
       "tradeoffs": ["DWD 不支持窗口化长视频", "没有 Ref2VA 多参考"]
     }
   }
@@ -206,7 +201,7 @@ model-plan.json
 - `engine` 必须与 `project.json` 的 `engine_lock` 一致；
 - `requirements` 里 `true` 的是硬需求；
 - `bindings.first_frame/last_frame` 只对支持帧槽的路线生效；`runtime_ref:<job>:<capture>` 表示运行期从上一段截帧；
-- `allow_unverified` 只用于明确试跑，不允许静默降级；
+- 不需要 `allow_unverified`；第三方支持即默认可用，不因未跑过要求额外开关；
 - 没写的 Job 用 `project_default`，不要求每段重复；
 - 上面这段就是可查样例，Schema 在 `schemas/model-plan.schema.json`；实体文件 `task/model-plan.json` 是运行时决策产物，仓库里不会预置。只要 Job 需要偏离项目默认的 profile，就必须生成它；只跑默认 profile 的工程可以没有该文件，构建按默认路线走。
 - `profile.base_mode` / `template_mode` 是模板选择的唯一依据：`base_mode` 决定字段族与能力，`template_mode` 决定 Tela 模板；`job.h3_mode` 必须与两者一致，不能各写一套。
@@ -291,16 +286,16 @@ ComfyUI 工程使用标准 Ref2VA 或 FL2VA。旧计划选中以下 Tela 专用�
 
 | 项目 | Tela |
 |---|---|
-| pi-H3 1.0 | 本机用 hybrid INT8 基座 + 1.0 2/4-step Adapter 真机跑通，保留为 legacy |
-| pi-H3 1.5 | 原生 DWD Adapter + piflow；本机未装 1.5 Adapter/官方 FL2VA 基座，目录标 `documented`，不冒充 runtime_verified |
-| 2/4 步 | 1.5 有官方配置；1.0 legacy 也有 2/4-step 实测 |
+| pi-H3 1.0 | hybrid INT8 基座 + 1.0 2/4-step Adapter，保留为 legacy |
+| pi-H3 1.5 | 原生 DWD Adapter + piflow；使用前按需安装 1.5 Adapter 与官方 FL2VA 基座 |
+| 2/4 步 | 1.5 有官方配置；1.0 legacy 支持 2/4-step |
 | DWD | 原生支持 |
 | 完整 Ref2VA | 不支持 |
 | 同步音频 | 支持 |
 | 严格首尾帧 | 官方建议优先标准 FL2VA，不把 DWD 当质量保证 |
-| AMD RX 9070 XT | 未验证 |
+| 显卡 | Tela 官方支持 RTX 30/40/50 与指定数据中心卡；其他架构按默认支持尝试，显存不足时降档或改 ComfyUI |
 
-pi-H3 是“高速 FL2VA 执行配置”，不是新工程类型，也不是 Ref2VA 替代品。**1.5 与 1.0 的 Adapter 文件名必须分开**：`pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors` 是 1.5，`pi_h3_4step_dwd_adapter_int8_convrot.safetensors` 是 1.0 legacy；把 1.0 文件名挂到 `pih3-1.5-dwd-4step` 名下属于证据错记，本次已拆开。
+pi-H3 是“高速 FL2VA 执行配置”，不是新工程类型，也不是 Ref2VA 替代品。**1.5 与 1.0 的 Adapter 文件名必须分开**：`pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors` 是 1.5，`pi_h3_4step_dwd_adapter_int8_convrot.safetensors` 是 1.0 legacy；把 1.0 文件名挂到 `pih3-1.5-dwd-4step` 名下属于配置错配，必须按型号分开。
 
 ---
 
@@ -308,7 +303,7 @@ pi-H3 是“高速 FL2VA 执行配置”，不是新工程类型，也不是 Ref
 
 | 文件 | 作用 |
 |---|---|
-| `references/model-profiles/catalog.json` | 模型方案目录与证据状态 |
+| `references/model-profiles/catalog.json` | 模型方案目录与能力边界 |
 | `schemas/model-profile.schema.json` | Profile 结构 |
 | `schemas/model-plan.schema.json` | AI 决策结构 |
 | `tools/model_plan.py` | 目录体检、plan 校验、解析、合并 build-config |
@@ -323,7 +318,7 @@ pi-H3 是“高速 FL2VA 执行配置”，不是新工程类型，也不是 Ref
 
 1. **Engine Lock 不等于 Model Lock。**锁 CF/Tela，不锁模型。
 2. **Model Profile 不等于 Workflow。**模型路线是决策对象，工作流只是执行实现。
-3. **本机有权重不等于能力可用。**必须查模型、Adapter、引擎、硬件组合。
+3. **第三方支持即默认可用。**不记录是否跑通；权重/模板按需准备，显存不足才降档。
 4. **模型选择属于 AI，不属于脚本。**脚本验证可行性，不代替创作判断。
 5. **模型选择必须进入 Job 级。**一部作品可用不同路线，但每次切换要有理由。
 6. **硬性创作要求不能因模型限制被静默降级。**做不到就明确说，不能假装完成。

@@ -105,13 +105,11 @@ def assess_tela(req, facts):
         return result(blocks, ["TELA_DOCTOR_UNAVAILABLE"])
     runtime = facts.get("runtime") or {}
     if not runtime.get("version"):
-        unknown.append("TELA_VERSION_UNVERIFIED")
+        unknown.append("TELA_VERSION_UNKNOWN")
     elif not runtime.get("ready"):
         blocks.append("TELA_VERSION_BELOW_PACKAGE_MINIMUM")
     gpu = facts.get("gpu_state")
-    if gpu == "untested":
-        unknown.append("TELA_GPU_UNTESTED_BY_PACKAGE")
-    elif gpu in ("unsupported", "unavailable"):
+    if gpu in ("unsupported", "unavailable"):
         blocks.append("TELA_GPU_UNSUPPORTED_BY_PACKAGE")
     elif gpu != "supported":
         unknown.append("TELA_GPU_UNKNOWN")
@@ -151,7 +149,7 @@ def assess_tela(req, facts):
             if not tela_mode_allowed(checkpoint, req.get("quant"), mode):
                 blocks.append(f"TELA_LORA_MODE_INCOMPATIBLE:{name}:{mode}")
     if files is None:
-        unknown.append("TELA_MODEL_ROOTS_UNVERIFIED")
+        unknown.append("TELA_MODEL_ROOTS_UNKNOWN")
     else:
         for folder, name in sorted(set(needed)):
             if name not in files.get(folder, []):
@@ -164,7 +162,7 @@ def assess_tela(req, facts):
     formats = (facts.get("quant_formats") or {}).get(quant, [])
     if checkpoint:
         if not row.get("format") or not formats:
-            unknown.append("TELA_CHECKPOINT_QUANT_PAIR_UNVERIFIED")
+            unknown.append("TELA_CHECKPOINT_QUANT_PAIR_UNKNOWN")
         elif row["format"] not in formats:
             blocks.append(f"TELA_CHECKPOINT_QUANT_MISMATCH:{checkpoint}:{quant}")
     cc = (facts.get("gpu") or {}).get("cc")
@@ -173,13 +171,13 @@ def assess_tela(req, facts):
     if not required_cc and "nvfp4" in (str(checkpoint) + " " + quant).lower():
         required_cc = [120, 121]
     if required_cc and cc is None:
-        unknown.append("TELA_WEIGHT_GPU_REQUIREMENT_UNVERIFIED")
+        unknown.append("TELA_WEIGHT_GPU_REQUIREMENT_UNKNOWN")
     elif required_cc and cc not in required_cc:
         blocks.append(f"TELA_WEIGHT_GPU_INCOMPATIBLE:{checkpoint}:sm_{cc}")
     if not (facts.get("gpu") or {}).get("vram_total_mb"):
         unknown.append("TELA_VRAM_UNKNOWN")
-    if facts.get("server_identity_unverified"):
-        unknown.append("TELA_SERVE_IDENTITY_UNVERIFIED")
+    if facts.get("server_identity_unknown"):
+        unknown.append("TELA_SERVE_IDENTITY_UNKNOWN")
     return result(blocks, unknown)
 
 
@@ -299,6 +297,6 @@ def inspect_project(root, inventory, base_url=None):
         quants.update(p.get("quant") for p in inventory.get("models") or [])
         facts = probe_tela(policy, quants)
         if transport == "server":
-            facts["server_identity_unverified"] = True
+            facts["server_identity_unknown"] = True
             facts["endpoint"] = endpoint or "http://127.0.0.1:8791"
     return report(inventory, facts)

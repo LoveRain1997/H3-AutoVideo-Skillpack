@@ -862,7 +862,8 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
            source_video=None,
            video_refs=None, chain_image=None, first_frame=None, last_frame=None,
            guide_has_audio=False, combo_lookup=None, pins=None, keyframe_until=None,
-           context_windows=None, sparse_attention=None, **output_cfg):
+           context_windows=None, sparse_attention=None, canvas=None, mask=None, denoise=None,
+           **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
@@ -871,7 +872,8 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
                 "source_video": source_video, "chain_image": chain_image,
                 "first_frame": first_frame, "last_frame": last_frame,
                 "pins": pins, "keyframe_until": keyframe_until,
-                "video_refs": [str(v) for v in (video_refs or [])]}
+                "video_refs": [str(v) for v in (video_refs or [])],
+                "canvas": canvas, "mask": mask, "denoise": denoise}
     for k in ("aspect_ratio", "megapixels", "profile", "quality_profile", "align"):
         if output_cfg.get(k) is not None:
             defaults[k] = output_cfg[k]
@@ -1629,6 +1631,7 @@ TELA_AUDIO_EXTS = (".wav", ".mp3", ".flac", ".ogg", ".m4a")
 TELA_JSON_FIELDS = frozenset((
     "prompt_neg", "cfg", "sampler", "steps", "seed", "size", "width", "height", "frames",
     "crf", "pix_fmt", "preset", "first_frame", "last_frame", "image_vae", "ref_mask",
+    "canvas", "mask", "denoise",
     "ref_cache", "remake", "pins", "keyframe_until", "vram_budget", "dwd_adapter"))
 
 # ---- TELA_LONG_VIDEO_POLICY ----
@@ -1845,8 +1848,12 @@ def tela_supports_multi_guide(v):
 # 兼容性口径与 tools/compat.py 保持一致（Runner 会被复制进工程，不能反向依赖仓库）；
 # tests/test_compat.py 校验两处常量不漂移。
 TELA_MIN_VERSION = (0, 4, 31)
-TELA_TESTED_VERSION = (0, 5, 26)
+TELA_BASELINE_VERSION = (0, 6, 1)
 TELA_FEATURE_FLOORS = (
+    ((0, 6, 1), "首尾帧与 --ref 图片/视频、--refmod 及不冲突 --pins 组合（碰撞帧号快速失败）"),
+    ((0, 6, 0), "Latent Extend（.safetensors 续接 + --decode=off + tela decode）、"
+                "--prefix-noise-aug、--residency keep|park、--one-shot、--ram-budget、"
+                "TELA_HOST_PIN_LIMIT_MB、--ref :w<range> 窗口作用域 / :prompt 纯提示参考 / --prompt-refs"),
     ((0, 5, 26), "serve 按需加载/空闲卸载 --start-free / --idle-unload-seconds、SM120 NVFP4/FP8 内核"),
     ((0, 5, 24), "Spectral speed --spectral speed / NVENC --video-codec h264_nvenc --video-preset"),
     ((0, 5, 24), "LiteCa 步缓存 --step-cache liteca（10+ 步确定性 ODE）"),
@@ -1876,9 +1883,6 @@ def tela_gpu_state(gpu: dict) -> tuple[str, str]:
     if support in ("unsupported", "not_supported") or cc in TELA_UNSUPPORTED_CC:
         return "unsupported", (f"Tela 不支持 {name}（{arch}）：官方只支持 RTX 30/40/50 与指定数据中心卡，"
                                f"sm_75 / sm_80 明确排除；CUDA 可用不等于 Tela 能跑")
-    if support == "untested":
-        return "untested", (f"Tela 把 {name}（{arch}）标为未测试：不作为默认可运行环境；"
-                            f"先跑 tools/engine_smoke_matrix.py，再显式确认权重")
     return "supported", ""
 
 
@@ -1899,14 +1903,11 @@ def tela_compat(version) -> tuple[list[str], list[str]]:
                     f"{'.'.join(map(str, TELA_MIN_VERSION))} 处理，不阻断"]
     block: list[str] = []
     notes = [f"Tela {'.'.join(map(str, v))}：最低版本 "
-             f"{'.'.join(map(str, TELA_MIN_VERSION))}，出片验证基线 {'.'.join(map(str, TELA_TESTED_VERSION))}"]
+             f"{'.'.join(map(str, TELA_MIN_VERSION))}，能力对照基线 "
+             f"{'.'.join(map(str, TELA_BASELINE_VERSION))}；第三方支持即默认可用"]
     if v < TELA_MIN_VERSION:
         block.append(f"Tela {'.'.join(map(str, v))} 低于最低支持 "
                      f"{'.'.join(map(str, TELA_MIN_VERSION))}：/v1/videos 异步任务流可能不可用，先升级")
-    elif v > TELA_TESTED_VERSION:
-        notes.append(f"Tela {'.'.join(map(str, v))} 高于验证基线 "
-                     f"{'.'.join(map(str, TELA_TESTED_VERSION))}：接口未验证，"
-                     "先跑 tools/engine_smoke_matrix.py 再批量生成")
     for floor, what in TELA_FEATURE_FLOORS:
         if v < floor:
             notes.append(f"Tela {'.'.join(map(str, v))} 不支持 {what}（需要 "
@@ -1929,6 +1930,21 @@ def tela_opt_str(v):
 
 _TELA_REF_MOD_RE = re.compile(
     r"^(?:w\d+(?:-\d+)?(?:,\d+)*|prompt|match|max|\d+(?:\.\d+)?mp|\d+x\d+)$", re.I)
+
+
+def tela_split_mask(spec):
+    """拆出 --mask 的修饰后缀：:invert / :grow=<px> / :feather=<px>。"""
+    s = str(spec)
+    mods = []
+    while True:
+        head, sep, tail = s.rpartition(":")
+        if not (sep and tail and "/" not in tail and "\\" not in tail):
+            break
+        if not re.match(r"^(?:invert|grow=\d+|feather=\d+)$", tail, re.I):
+            break
+        mods.insert(0, tail)
+        s = head
+    return s, ":".join(mods)
 
 
 def tela_split_ref(path):
@@ -2153,6 +2169,12 @@ def tela_build(graph, stage, chain_frame):
             body["model"] = str(v)
             argv += ["--checkpoint", str(v)]
             continue
+        if key in ("canvas", "mask"):
+            path, mods = (tela_split_ref(v) if key == "canvas" else tela_split_mask(v))
+            v = stage(path) + (":" + mods if mods else "")
+            body[key] = v
+            argv += ["--" + key, v]
+            continue
         if key in ("first_frame", "last_frame"):
             v = keyframe(v)
             body[key] = v
@@ -2322,13 +2344,16 @@ class TelaClient(ComfyClient):
         self.optimization_skips = {}       # job 级跳过说明，避免每次重复刷日志
         self.window_frames = 0             # server 启动参数/CLI 命令行的 --window-frames；>0 时 spectral 禁用
 
-    def _http_ref(self, spec):
+    def _http_ref(self, spec, mask_hint=False):
         """本机参考文件转 data URI：0.5.22+ 的 HTTP 接口默认拒绝服务端本地路径。"""
         text = str(spec)
         if text.startswith(("data:", "http://", "https://")):
             return text
-        path, size = tela_split_ref(text)
+        path, size = (tela_split_mask(text) if mask_hint else tela_split_ref(text))
         p = Path(path)
+        if not p.is_file() and mask_hint:
+            path, size = tela_split_ref(text)
+            p = Path(path)
         if not p.is_file():
             return text
         mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
@@ -2477,6 +2502,9 @@ class TelaClient(ComfyClient):
             for key in ("first_frame", "last_frame"):
                 if body.get(key):
                     body[key] = self._http_ref(body[key])
+            for key in ("canvas", "mask"):
+                if body.get(key):
+                    body[key] = self._http_ref(body[key], mask_hint=(key == "mask"))
         return req
 
     @staticmethod
@@ -2510,7 +2538,9 @@ class TelaClient(ComfyClient):
                 fail(f"tela 未返回任务 id：{json.dumps(out, ensure_ascii=False)[:800]}")
         else:
             sent_body = dict(req["body"], response_format="b64_json")
-            endpoint = "/v1/images/edits" if req["body"]["refs"] else "/v1/images/generations"
+            endpoint = "/v1/images/edits" if (
+                req["body"].get("refs") or req["body"].get("canvas") or req["body"].get("mask")
+            ) else "/v1/images/generations"
             out = self._post(endpoint, sent_body, timeout=self.timeout_s)   # 图片接口同步：渲染多久等多久
             data = (out.get("data") or [{}])[0]
             if not data.get("b64_json"):
@@ -2994,15 +3024,22 @@ def _bridge_args(req, args, plan, source):
         fail("Extend 需要生成音频或已绑定的分段音频")
     if any(k in args for k in ("--extend", "--dub", "--canvas", "--spectral")):
         fail("Extend 与模板参数冲突")
-    clip = req["out"].with_suffix(".bridge.mp4")
-    _bridge_media(source, clip, plan["source_start"], n, not forced)
+    if plan.get("latent"):
+        latent = Path(source)
+        if not latent.is_file() or latent.suffix.lower() != ".safetensors":
+            fail(f"Latent Extend 需要源段 latent.safetensors：{latent}")
+        clip_spec = latent.as_posix()
+    else:
+        clip = req["out"].with_suffix(".bridge.mp4")
+        _bridge_media(source, clip, plan["source_start"], n, not forced)
+        clip_spec = clip.as_posix()
     for flag in ("--frames", "--window-frames"):
         if args.count(flag) != 1:
             fail(f"Extend 缺少唯一的 {flag}")
         args[args.index(flag)+1] = str(plan["render_frames"])
-    args += ["--extend", f"{clip.as_posix()}:{n}" + (":no-audio" if forced else "")]
+    args += ["--extend", f"{clip_spec}:{n}" + (":no-audio" if forced else "")]
     if forced:
-        padded = clip.with_suffix(".wav")
+        padded = req["out"].with_suffix(".wav")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(req["audio_file"]),
                         "-af", f"aresample=48000,adelay={n*2000}S:all=1,apad",
                         "-t", str(plan["render_frames"]/24), "-ac", "2", str(padded)],
@@ -3023,6 +3060,10 @@ class TelaCliClient(TelaClient):
         self.device_meter = None
         self.tela_bin = str(tela_bin)
         self.models_dir = str(models_dir) if models_dir else ""
+        # 0.6.1 生产链可选执行形态：--shots storyboard、latent 续接（--decode off + tela decode）
+        self.storyboard = None
+        self.emit_latent = False
+        self.latent_target = None
         # `tela render` 原生支持 per-Job 窗口参数；single_pass / windowed 都落到命令行。
         import tela_window_plan as tw
         self.window_frames = (int(window_frames) if isinstance(window_frames, int)
@@ -3149,28 +3190,44 @@ class TelaCliClient(TelaClient):
             args += ["--audio", req["audio_file"]]
         elif req["audio_mode"]:
             args += ["--audio", req["audio_mode"]]
-        args += ["--prompt", "@" + prompt_file.as_posix(), "-o", req["out"].as_posix()]
+        storyboard = getattr(self, "storyboard", None)
+        if storyboard:
+            args += ["--shots", "@" + Path(storyboard).as_posix()]
+        else:
+            args += ["--prompt", "@" + prompt_file.as_posix()]
+        final_out = req["out"]
+        emit_latent = bool(getattr(self, "emit_latent", False))
+        latent_out = None
+        if emit_latent:
+            latent_out = final_out.with_suffix(".safetensors")
+            if latent_out.exists():
+                latent_out.unlink()
+            args += ["--decode", "off"]
+        args += ["-o", (latent_out or final_out).as_posix()]
         jid = f"{req['nid']}~cli-{req['tag']}"
         self._record_request(req, endpoint="tela render", prompt_id=jid,
-                             extra_payload={"argv": list(args), "prompt_file": prompt_file.as_posix(),
+                             extra_payload={"argv": list(args),
+                                            "prompt_file": prompt_file.as_posix(),
                                             "prompt_file_sha256": sha256_file(prompt_file),
+                                            "storyboard": Path(storyboard).as_posix() if storyboard else None,
+                                            "emit_latent": emit_latent,
                                             "refs": req["refs"], "body": req.get("body") or {}})
         self.render_started = time.monotonic()
         self.render_oom = False
         try:
             if self.device_meter:
                 with self.device_meter:
-                    rc, stdout, lines = self._render_attempts(args, req["out"])
+                    rc, stdout, lines = self._render_attempts(args, latent_out or final_out)
             else:
-                rc, stdout, lines = self._render_attempts(args, req["out"])
+                rc, stdout, lines = self._render_attempts(args, latent_out or final_out)
         finally:
             self.render_elapsed = time.monotonic() - self.render_started
-        out = req["out"]
+        actual_out = latent_out or final_out
         # cli 通道核对实际窗口数：single_pass 预期 1，windowed 预期 N。
         ok, detail, _ = tela_window_log_verdict("\n".join(lines), self.expected_windows)
         if self.render_oom:
             req["error"] = f"tela render 退出码 {rc}，显存不足" + tela_oom_hint("out of memory")
-        elif not ok:
+        elif not ok and not emit_latent:
             extra = ""
             if self.window_overlap:
                 extra += f" --window-overlap {self.window_overlap}"
@@ -3183,9 +3240,28 @@ class TelaCliClient(TelaClient):
         elif rc != 0:
             last = (lines[-1] if lines else '（无输出）')[:600]
             req["error"] = f"tela render 退出码 {rc}：{last}{tela_oom_hint(last)}"
-        elif not out.is_file() or out.stat().st_size < 512:
-            req["error"] = f"tela render 没有产出有效文件（退出码 0，产物 {out.name} 缺失或过小）"
+        elif not actual_out.is_file() or actual_out.stat().st_size < 512:
+            req["error"] = f"tela render 没有产出有效文件（退出码 0，产物 {actual_out.name} 缺失或过小）"
         else:
+            if emit_latent:
+                dec_args = ["decode", latent_out.as_posix(), "-o", final_out.as_posix()]
+                if self.models_dir:
+                    dec_args += ["--models", self.models_dir]
+                rc2, _out2, lines2 = self._run(dec_args, timeout=self.timeout_s)
+                if rc2 != 0 or not final_out.is_file() or final_out.stat().st_size < 512:
+                    req["error"] = (f"tela decode 失败（退出码 {rc2}）："
+                                    f"{(lines2[-1] if lines2 else '')[:500]}")
+                    self._jobs[jid] = req
+                    return jid
+                target = getattr(self, "latent_target", None)
+                if target:
+                    target = Path(target)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(latent_out, target)
+                req["out"] = final_out
+                out = final_out
+            else:
+                out = final_out
             if bridge:
                 if not re.search(r"extend[^\n]*\bcount=1\b", "\n".join([stdout or "", *lines]), re.I):
                     fail("未取得 Tela extend count=1 日志，不能确认续接")
@@ -3292,10 +3368,65 @@ def tela_nvfp4_task_mismatch(ins, ckpt):
     return None
 
 
+def tela_storyboard_path(scene, base=None):
+    """Resolve scene.storyboard (path or inline JSON) to (path, inline_doc)."""
+    raw = scene.get("storyboard")
+    if isinstance(raw, str) and raw.strip():
+        p = Path(raw.strip())
+        if not p.is_absolute():
+            p = (base or BASE) / p
+        return p, None
+    if isinstance(raw, (list, dict)):
+        return None, raw
+    return None, None
+
+
+def tela_storyboard_errors(scene, base=None):
+    """Static contract check for Tela --shots storyboard; no engine launch."""
+    raw = scene.get("storyboard")
+    if raw in (None, "", [], {}):
+        return ["render_strategy=multi_shot 需要 storyboard（路径或内联 JSON）——"
+                "Tela --shots 不接受空分镜"]
+    path, inline = tela_storyboard_path(scene, base)
+    doc = inline
+    if path is not None:
+        if not path.is_file():
+            return [f"storyboard 文件不存在：{path}"]
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8-sig"))
+        except Exception as exc:
+            return [f"storyboard 不是合法 JSON：{exc}"]
+    shots = doc if isinstance(doc, list) else ((doc or {}).get("shots") if isinstance(doc, dict) else None)
+    if not isinstance(shots, list) or not shots:
+        return ["storyboard 根必须是 shots 数组或 {\"shots\": [...]}，且至少 1 个 shot"]
+    errs = []
+    if len(shots) > 64:
+        errs.append(f"storyboard 有 {len(shots)} 个 shot，超过 Tela 单次 64 个上限")
+    for i, shot in enumerate(shots, 1):
+        if not isinstance(shot, dict):
+            errs.append(f"storyboard shot#{i} 不是对象")
+            continue
+        if not str(shot.get("prompt") or "").strip():
+            errs.append(f"storyboard shot#{i} 缺少必填 prompt")
+        if "frames" in shot and (not isinstance(shot["frames"], int) or isinstance(shot["frames"], bool)
+                                 or shot["frames"] < 1):
+            errs.append(f"storyboard shot#{i} frames 必须是正整数")
+        if "seconds" in shot and (not isinstance(shot["seconds"], (int, float))
+                                  or isinstance(shot["seconds"], bool) or shot["seconds"] <= 0):
+            errs.append(f"storyboard shot#{i} seconds 必须是正数")
+        if "chain" in shot and not isinstance(shot["chain"], bool):
+            errs.append(f"storyboard shot#{i} chain 必须是布尔值")
+        for k in ("ref", "refs", "first_frame", "last_frame", "refmod", "refmods"):
+            if k in shot and shot[k] not in (None, "", [], {}):
+                if not isinstance(shot[k], (str, list, dict)):
+                    errs.append(f"storyboard shot#{i} {k} 类型不合法")
+    return errs
+
+
 def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_audio,
                    has_video, later_ids, defaults, pre, video_ref=None, warn=None,
                    pins=None, keyframe_until=None, first_frame=None, last_frame=None,
-                   has_voice_refs=False):
+                   has_voice_refs=False, canvas=None, mask=None, denoise=None):
     """Tela 静态预检：用占位输入把模板渲染一遍，核对 Tela 的硬约束——宽高 32 对齐、
     帧在 17k+5 网格上、参考图不超槽、首尾帧与参考图互斥、音频模式与输入相符、
     预量化权重上的 LoRA 必须 :branch。只收集错误，不发请求。video_ref 是本段真实的
@@ -3313,6 +3444,7 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
                    refs=[f"ref{i}" for i in range(n_refs)], pins=pins, keyframe_until=keyframe_until,
                    first_frame="first.png" if first_frame else None,
                    last_frame="last.png" if last_frame else None,
+                   canvas=canvas, mask=mask, denoise=denoise,
                    audio="audio.mp3" if has_audio else None,
                    voice_refs=["voice.wav"] if has_voice_refs else None,
                    source_video="ref.mp4" if has_video else None,
@@ -4694,7 +4826,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             kinds=("images",), node_key="image_output", retry_failed=False, run_id=None,
             pins=None, keyframe_until=None, addguide=False, deps=None,
             protect_existing=False, force=False, frame_budget=None,
-            context_windows=None, sparse_attention=None):
+            context_windows=None, sparse_attention=None, canvas=None, mask=None, denoise=None):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
@@ -4893,6 +5025,7 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                        chain_image=chain_image, first_frame=first_frame, last_frame=last_frame,
                        guide_has_audio=guide_has_audio, pins=pins, keyframe_until=keyframe_until,
                        context_windows=context_windows, sparse_attention=sparse_attention,
+                       canvas=canvas, mask=mask, denoise=denoise,
                        combo_lookup=make_combo_lookup(client.object_info),
                        width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
                        fps=cfg_defaults.get("fps", 24),
@@ -6449,6 +6582,24 @@ def main():
         for r in a.get("refs") or []:
             if not (BASE / r).is_file():
                 pre.append(f"资产 {a['id']} 参考图不存在：{r}")
+        canvas_v, mask_v, den_v = a.get("canvas"), a.get("mask"), a.get("denoise")
+        if canvas_v or mask_v or den_v is not None:
+            if not canvas_v:
+                pre.append(f"资产 {a['id']} 使用 Inpaint 必须提供 canvas（Tela --mask/--denoise 都要求 --canvas）")
+            if not mask_v:
+                pre.append(f"资产 {a['id']} 使用 Inpaint 必须提供 mask（白=重绘、黑=保留；亮度假定，忽略 alpha）")
+            if canvas_v:
+                cp = Path(str(canvas_v)); cp = cp if cp.is_absolute() else BASE / cp
+                if not cp.is_file():
+                    pre.append(f"资产 {a['id']} Inpaint canvas 不存在：{canvas_v}")
+            if mask_v:
+                mp_path, _ = tela_split_mask(mask_v)
+                mp = Path(mp_path); mp = mp if mp.is_absolute() else BASE / mp
+                if not mp.is_file():
+                    pre.append(f"资产 {a['id']} Inpaint mask 不存在：{mask_v}")
+            if den_v is not None:
+                if isinstance(den_v, bool) or not isinstance(den_v, (int, float)) or not (0 <= den_v <= 1):
+                    pre.append(f"资产 {a['id']} Inpaint denoise 必须是 0..1 数值，实际 {den_v!r}")
     asset_paths = {}
     asset_requests = {}
     from asset_canvas import asset_request
@@ -6469,7 +6620,9 @@ def main():
         smap = scene_map(sc)
         if not smap.get("prompt") or not smap.get("video_output"):
             pre.append(f"视频段 {sid} 的 video_map.prompt / video_output 映射不全")
-        if not (sc.get("prompt") or "").strip():
+        if not (sc.get("prompt") or "").strip() and not (
+                str(sc.get("render_strategy") or "").strip().lower() == "multi_shot"
+                and sc.get("storyboard")):
             pre.append(f"视频段 {sid} prompt 为空")
         sec = sc.get("seconds")
         if engine == "tela":
@@ -6496,6 +6649,17 @@ def main():
                         pre.append(f"{sid}: 请将 Extend 依赖 {sc['extend_from']} 纳入本次范围以核对复用指纹")
                 except ValueError as exc:
                     pre.append(f"{sid}: {exc}")
+            if sc.get("latent_extend"):
+                if not sc.get("extend_from"):
+                    pre.append(f"视频段 {sid}: latent_extend 必须配合 extend_from 紧邻上一段")
+                if str((policy or {}).get("tela_transport") or "cli") != "cli":
+                    pre.append(f"视频段 {sid}: latent_extend 需要 tela_transport=cli（--decode off + tela decode）")
+            if sc.get("prefix_noise_aug") is not None:
+                pna = sc.get("prefix_noise_aug")
+                if isinstance(pna, bool) or not isinstance(pna, (int, float)) or not (0 <= pna <= 0.5):
+                    pre.append(f"视频段 {sid}: prefix_noise_aug 必须是 0..0.5 数值，实际 {pna!r}")
+                if not (sc.get("extend_from") or sc.get("pins")):
+                    pre.append(f"视频段 {sid}: prefix_noise_aug 只作用于 --extend 或 pins 前缀条件")
             wp = sc.get("window_plan") or {}
             if wp:
                 if wp.get("total_frames") != total or wp.get("render_strategy") != st:
@@ -6534,8 +6698,11 @@ def main():
                         pre.append(f"视频段 {sid}: prompt 有 {blocks} 个 || 窗口块，应为 {want}；"
                                    "必须一窗一块，禁止重复整段提示词")
             elif st == "multi_shot":
-                pre.append(f"视频段 {sid}: multi_shot 尚未接入 --shots storyboard；"
-                           "当前执行层不做伪窗口，请先拆成独立 Job")
+                pre.extend(f"{sid}: {e}" for e in tela_storyboard_errors(sc, BASE))
+                if str((policy or {}).get("tela_transport") or "cli") != "cli":
+                    pre.append(f"视频段 {sid}: multi_shot 需要 tela_transport=cli（--shots storyboard）")
+                if sec is None or float(sec) <= 0:
+                    pre.append(f"视频段 {sid}: multi_shot 需要正数 seconds 作为段时长声明")
             else:
                 pre.append(f"视频段 {sid}: 未知 render_strategy={st!r}")
         elif engine == "comfyui":
@@ -6672,7 +6839,8 @@ def main():
             tela_preflight(f"资产 {a['id']}", *asset_requests[a["id"]], prompt=a.get("prompt", ""),
                            seed=a.get("seed", cfg_defaults.get("seed")), seconds=None,
                            n_refs=len(a.get("refs") or []), has_audio=False, has_video=False,
-                           later_ids=(), defaults=cfg_defaults, pre=pre, warn=warns)
+                           later_ids=(), defaults=cfg_defaults, pre=pre, warn=warns,
+                           canvas=a.get("canvas"), mask=a.get("mask"), denoise=a.get("denoise"))
         ids = [sc["id"] for sc in scenes]
         for idx, sc in enumerate(scenes):
             if args.only_assets:
@@ -7049,11 +7217,23 @@ def main():
             _wait_for_control()
             aid = a["id"]
             ref_files = [BASE / r for r in (a.get("refs") or [])]
+            canvas_file = None
+            mask_file = None
+            if a.get("canvas"):
+                cp = Path(str(a["canvas"]))
+                canvas_file = cp if cp.is_absolute() else BASE / cp
+            if a.get("mask"):
+                mp_path, _ = tela_split_mask(a["mask"])
+                mp = Path(mp_path)
+                mask_file = mp if mp.is_absolute() else BASE / mp
             fp = _fp({"wf": wf_hash, "map": map_hash,
                       "prompt": a.get("prompt"), "seed": a.get("seed", cfg_defaults.get("seed")),
                       "w": cfg_defaults.get("width"), "h": cfg_defaults.get("height"),
                       "ar": cfg_defaults.get("aspect_ratio"), "mp": cfg_defaults.get("megapixels"),
                       "align": cfg_defaults.get("align"), "fps": cfg_defaults.get("fps"),
+                      "canvas": a.get("canvas"), "mask": a.get("mask"), "denoise": a.get("denoise"),
+                      "canvas_sha": sha256_file(canvas_file) if canvas_file and canvas_file.is_file() else None,
+                      "mask_sha": sha256_file(mask_file) if mask_file and mask_file.is_file() else None,
                       "refs": [sha256_file(p) for p in ref_files if Path(p).is_file()]})
             target = a.get("file") or f"assets/{a.get('kind', 'asset')}/{aid}.png"
             # 资产参考图与视频段一致：必须上传到 CF input（本地路径远端不可见）
@@ -7067,6 +7247,9 @@ def main():
                     state=state, fingerprint=fp, target=target, prompt=a.get("prompt", ""),
                     seed=a.get("seed", cfg_defaults.get("seed", 336)), seconds=None,
                     refs=ref_uploads, kinds=("images",), node_key="image_output",
+                    canvas=(str(canvas_file) if canvas_file else None),
+                    mask=(str(a["mask"]) if a.get("mask") else None),
+                    denoise=a.get("denoise"),
                     retry_failed=args.retry_failed, run_id=run_id)
 
     if not args.only_assets:
@@ -7144,14 +7327,53 @@ def main():
             deps = {}     # {上游段: 产物 sha256}——这段是用哪一版上游做出来的，随运行记录落盘
             if isinstance(client, TelaCliClient):
                 client.extend_plan = None
+                client.storyboard = None
+                client.emit_latent = False
+                client.latent_target = None
             if sc.get("extend_from"):
                 bridge = tw.extend_plan(all_scenes, sc, int(cfg_defaults.get("fps") or 24), "cli")
                 if not outputs or not sc_idx or scenes[sc_idx-1]["id"] != bridge["source_job"]:
                     fail("Extend 缺少已核验的紧邻源段")
-                client.extend_source = Path(outputs[-1])
+                src_product = Path(outputs[-1])
+                if sc.get("latent_extend"):
+                    latent_src = src_product.with_suffix(".latent.safetensors")
+                    if not isinstance(client, TelaCliClient) or not latent_src.is_file():
+                        fail(f"视频段 {sid}: latent_extend 需要紧邻源段的 latent.safetensors（{latent_src}）；"
+                             "缺失说明源段未以 --decode off 产出，不能伪装 latent 续接")
+                    client.extend_source = latent_src
+                    bridge = dict(bridge, latent=True)
+                    deps[bridge["source_job"]] = sha256_file(latent_src)
+                else:
+                    client.extend_source = src_product
+                    deps[bridge["source_job"]] = sha256_file(src_product)
                 client.extend_plan = bridge
-                deps[bridge["source_job"]] = sha256_file(client.extend_source)
                 log(f"{sid} Extend {bridge}")
+            run_graph = sg(sc)
+            if isinstance(client, TelaCliClient):
+                if str(sc.get("render_strategy") or "").strip().lower() == "multi_shot":
+                    sp, inline_doc = tela_storyboard_path(sc, BASE)
+                    if inline_doc is not None:
+                        sp = BASE / "task" / "storyboards" / f"{sid}.json"
+                        sp.parent.mkdir(parents=True, exist_ok=True)
+                        sp.write_text(json.dumps(inline_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+                    if not sp or not sp.is_file():
+                        fail(f"视频段 {sid}: multi_shot storyboard 不存在")
+                    client.storyboard = str(sp)
+                need_latent = (
+                    sc_idx + 1 < len(scenes)
+                    and bool(scenes[sc_idx + 1].get("latent_extend"))
+                    and scenes[sc_idx + 1].get("extend_from") == sid
+                )
+                if need_latent:
+                    tgt_rel = sc.get("file") or f"segments/{sid}.mp4"
+                    tp = Path(tgt_rel)
+                    tp = tp if tp.is_absolute() else BASE / tp
+                    client.emit_latent = True
+                    client.latent_target = tp.with_suffix(".latent.safetensors")
+            if sc.get("prefix_noise_aug") is not None:
+                run_graph = json.loads(json.dumps(run_graph))
+                nid_pna, node_pna = tela_graph_node(run_graph, sid)
+                node_pna.setdefault("inputs", {})["prefix_noise_aug"] = float(sc["prefix_noise_aug"])
             static_ref_paths = [asset_files[r] for r in (sc.get("ref_assets") or [])] \
                 + [BASE / p for p in (sc.get("ref_files") or [])]
             ref_paths = list(static_ref_paths)
@@ -7594,7 +7816,7 @@ def main():
                         log(f"显存经验记录未写入 {exc}")
 
             try:
-                p = run_one("scene:" + sid, graph=sg(sc),
+                p = run_one("scene:" + sid, graph=run_graph,
                         mapping=smap, client=client,
                         state=state, fingerprint=fp, target=target, prompt=s_prompt,
                         seed=sc.get("seed", cfg_defaults.get("seed", 336)),
@@ -7617,6 +7839,10 @@ def main():
             except RuntimeError:
                 feedback("oom" if history_key and getattr(client, "render_oom", False) else "error")
                 raise
+            if isinstance(client, TelaCliClient):
+                client.storyboard = None
+                client.emit_latent = False
+                client.latent_target = None
             feedback("ok")
             if monitor and not LAST_RUN_SKIPPED:
                 monitor.check(f"视频段 {sid}", p)

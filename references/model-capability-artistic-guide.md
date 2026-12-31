@@ -19,8 +19,8 @@
 **创作问题**：长时间连续表演（例如 20 秒情绪戏）不能出现明显的画面重启感；或需要跨段继承运动速度与身体状态，又担心多次重编码造成画质衰减。
 
 - **导演可见的长镜头连续能力**：`video.continuity.long_shot`。它的含义是在一个艺术长镜头里完成真实连续，而不是把长戏切成互不相关的小镜头再用文字描述“接着演”。具体生产机制因 Provider 而异：ComfyUI 的 AddGuide 链（`addguide_chain`，把上一段真实末帧/视频引导传入下一段）与 Tela 的窗口化连续采样或跨段媒体续接是 Provider 内部执行机制，不应作为并列的固定导演选项背下来。
-- **Latent Extend（潜空间直接续接，`video.latent_extend`）**：艺术价值在于直接把上一段的 latent 状态传给下一段（配合解码开关与解码步骤），跳过“先解码成 mp4 再编码回条件”的中间损耗，理论上更适合长段连续表演的画质保持与运动延续。**当前已提交版本的接线边界**：上游 Tela 0.6+ 支持该机制，能力位与模板槽已登记，但已提交 main 的 Runner 跨段续接主链仍走 mp4 尾部帧桥接/窗口化路径，Latent Extend 的 `.safetensors` 直传链路未接入 Runner 生产执行（权威说明见引擎参考文档中“尚未接入 Runner 的能力”一节）。因此在作品中可以把它作为“需要评估的理想方案”检索到，但落实到工程前必须核实当前分支是否已补齐真实消费链；未接通时改用 `video.continuity.long_shot` 已接线的 Provider 机制比较取舍。
-- **Prefix Noise Augmentation（前缀噪声增强，`tela_prefix_noise_aug` 等配方参数）**：作用在参考前缀或续接条件输入上，用于调整条件噪声分布、缓解参考条件与新生成内容的硬拼接感，属于引擎执行/配方参数而非独立镜头类型。具体适用场景与副作用取决于 Provider 版本配方，需与参考强度、采样步数一起核对。
+- **Latent Extend（潜空间直接续接，`video.latent_extend`）**：艺术价值在于直接把上一段的 latent 状态传给下一段（配合解码开关与解码步骤），跳过“先解码成 mp4 再编码回条件”的中间损耗，更适合长段连续表演的画质保持与运动延续。**Skillpack 接线**：Tela 0.6+ 的 Latent Extend 已完整接入执行链——段级 `extend_from` 紧邻源段且 `latent_extend: true` 时，Runner 让源段以 `--decode off` 产出 `latent.safetensors` 并调用 `tela decode` 交付 mp4，续接段以 `--extend <latent>:overlap` 直接跳过 VAE encode，可叠加 `prefix_noise_aug`（0..0.5）。仅 Tela CLI 通道；是否使用仍由导演比较艺术收益与成本决定。
+- **Prefix Noise Augmentation（前缀噪声增强，`prefix_noise_aug`）**：作用在参考前缀或 `--extend` 续接条件上，用于调整条件噪声分布、缓解参考条件与新生成内容的硬拼接感。与 `pins` 或 `--extend` 搭配，范围 0..0.5（0 表示关闭）；与 `--dub` / `--canvas` / `--mask` / `--facefix` 互斥。
 
 ## 3. 动作起止与中间姿态精确控制（FL2VA、首尾帧与 Pins）
 
@@ -36,28 +36,29 @@
 **创作问题**：前半段保持角色外观，后半段改变环境参考；或参考图只想管脸，不想把它的背景/构图带进新片；或参考某段视频的运镜但不要它的角色服装。
 
 - **参考权责与维度裁权（`reference.authority_mapping`）**：先明确每张参考图管身份、服装、环境、动作、视角还是构图，再把授权维度写进参考映射与提示词。参考作用域（某参考只作用特定时间段/特定维度）是艺术控制诉求，可由多种机制实现：分段生成各自绑定参考后在剪辑处切换（最可控、无跨参考串扰）、Provider 支持的参考修饰/时间范围参数，或分阶段关键帧重建。
-- **参考修饰后缀（Tela `ref_modifiers` / `--ref` 修饰）**：Tela 0.6+ 允许在参考路径后附尺寸匹配、参考强度权重与生效帧范围等修饰后缀（段级 `ref_modifiers` 数组与参考图一一对应，顺序即权重与范围语义）。**当前接线边界**：已接入 Runner 的 Tela **cli 通道**（Runner 校验并拼回 `--ref path:mods`），**server 通道不支持参考修饰后缀**，且尚未有真机出片验证结论；写在非 Tela 引擎上会被预检拒绝。因此采用前先确认通道类型（cli 还是 server），未选 cli 通道时改用分段绑定参考等通用方案。
+- **参考修饰后缀（Tela `ref_modifiers` / `--ref` 修饰）**：Tela 0.6.1 支持在参考路径后附尺寸匹配、覆盖比例、生效窗口范围与纯提示参考等修饰后缀：`w<spec>`（如 `w0` / `w0-2` / `w0,2`）把参考作用限制在指定窗口范围，`prompt`（纯提示参考）只送 Qwen3-VL 而不进 VAE/DiT 行，`match` / `max` / `<WxH>` / `<Xmp>` 控制尺寸/覆盖比例。**Skillpack 接线**：段级 `ref_modifiers` 数组与参考图顺序一一对应，已进入构建 Schema、`project.json` 与 Runner 的 Tela **cli 通道**（拼成 `--ref path:mods`）；server 通道不支持参考修饰后缀，非 Tela 引擎预检拒绝。`:prompt` 与 pins 钉住的参考槽互斥；音频参考不接受 `:w<spec>` / `:prompt` / `:match` / `:max`。采用前先用 `capability list --id video.ref_scoping` 确认接线。
 
 ## 5. 局部修复与保画面修改（Inpaint）
 
 **创作问题**：人物和背景都满意，只想修复手中的剑、一处穿帮小道具或一块局部瑕疵，不想整图重绘把满意的部分也改坏。
 
 - **局部遮罩重绘（Inpaint，`image.inpaint`）**：通过遮罩限定重绘区域、保留遮罩外像素（或低去噪强度保留结构）实现局部修改，配套 `mask`（可带反转、扩张、羽化）与 `denoise` 控制重绘幅度。
-- **当前接线边界（已提交 main 审计事实）**：上游 Tela 有 `image.inpaint` 任务模式，模板配置中登记了对应 `task_mode` 槽与参数说明，但 **Skillpack 当前生产代码（Runner、构建编译与图像资产生产工具）尚无消费 `image.inpaint` 的执行链**（全仓检索只在模板声明与能力位文档表格出现，无生产代码读取它）。因此不能把 `image.inpaint` 当作已可提交的生成方案。若当前分支仍未补齐消费者，应通过 `capability list` 与工程 CLI 核实后，选择已接线的图像编辑/重绘工具单独产出修复图、再按参考或首尾帧资产登记回工作流，或明确报告该能力未接入而不伪造执行记录。
+- **当前接线边界**：上游 Tela 0.6.1 的 `image.inpaint` 已完整接入 Skillpack：资产配置写 `canvas`、`mask`（可带 `:invert` / `:grow=<px>` / `:feather=<px>`）与 `denoise`（0..1），构建期选择 `templates/tela/image/h3-image-inpaint.json`，Runner 的资产生产链把三个字段送入 Tela `--canvas` / `--mask` / `--denoise` 并做文件存在性、范围与依赖校验。mask 按 RGB 亮度读取（0.299R+0.587G+0.114B），忽略 PNG alpha：白=重绘、黑=保留、灰=软混合；`--mask` 与 `--denoise<1` 都要求 `--canvas`。该入口属于 Tela Provider（ComfyUI 走其自身工作流，不冒充等价内置能力）。
 
 ## 6. 单镜内的多镜头组织与独立镜头比较（`--shots` 与 Shot 编排）
 
 **创作问题**：一段五到十秒的表演里包含全景、反应特写和突然推近，希望镜头有变化。
 
 - **先比较两种基本路线**：① 单次生成内的镜头变化（在原生提示词里写清视点/景别的转换动机与过渡方式，让 H3 在一次生成内完成推近或视点切换）；② 独立镜头分别生成再剪辑（现有“一镜一 Job + 后期剪辑”主链，画面质量与构图可控性通常更稳，切点精确落在音乐或反应重音上）。多镜头叙事常因独立镜头可控而更清晰，是否采用单请求内多镜取决于模型对镜头内切换的真实遵循能力。
-- **Tela `--shots` 批量分镜模式**：上游提供 `--shots <@storyboard.json>` 一次提交多镜头的参数形式，**但当前 Skillpack 生产链明确未接入 `--shots` storyboard 编译**：Runner 对 `multi_shot` 请求会直接报“尚未接入 `--shots` storyboard”并拒绝执行（现有流程为一镜一 Job）。所以不能把 `--shots` 作为已经可跑的多镜头生产命令写进方案；若未来上游包装补齐，仍以 `capability list` 与预检的实际返回为准。
+- **Tela `--shots` 批量分镜模式**：上游 `--shots <@storyboard.json>`（根可为 `[...]` 或 `{"shots":[...]}`，单次最多 64 shots，每 shot 必填 `prompt`，可选 `prompt_neg` / `frames` / `seconds` / `seed` / `cfg` / `refmod` / `ref` / `first_frame` / `last_frame` / `chain`）已完整接入：段上设 `render_strategy: "multi_shot"` 并提供 `storyboard`（路径或内联 JSON），构建期保留，Runner 静态校验后以 `tela render --shots @storyboard.json` 执行，各 shot 单独渲染后由 Tela 拼接（音频硬切）。它与“一镜一 Job + 后期精确剪辑”以及 `windowed_long_video` 是并列编排，不并存于同一段；shot 级 `ref` / `refmod` / `first_frame` / `last_frame` 写在 storyboard 内，不依赖顶层视频映射。仅 Tela CLI 通道。
 
 ## 7. 采样质量档位与 25-step（重点镜头细节优先）
 
 **创作问题**：重要镜头（英雄特写、复杂材质或精细手部动作）优先保证细节表现，允许增加生成时间；普通过渡镜头则希望快一些。
 
-- **本质**：25-step 不是一项独立的镜头艺术类型，而是 Provider 采样配方与步数档位的选择。许多 H3 视频默认配方使用蒸馏加速 LoRA 配合 6 步或 8 步低步数采样（速度优先）；去除或替换加速 LoRA、改用高步数非蒸馏采样（例如 25 步 euler 等官方无蒸馏配方）通常能提升细节与运动平滑度，代价是单段采样耗时成倍增加。
-- **组合约束**：步数、`sampler`、`cfg`、`shift`/时间 knots 与 LoRA 配方是一整套耦合的采样配方，不能只把步数从 6 改成 25 却保留只适配 6 步蒸馏的 LoRA 或 knots。采用时先按 Provider 权威模板/配方选择配套的高步数档，再让编译器写出匹配的采样参数（具体参数名以模板输入合同为准）。能力目录中采样参数属于 Provider 技术配置而非独立能力 ID，用精确配置与 `render-plan` 预检确认合法性。
+- **本质**：25-step 不是一项独立的镜头艺术类型，而是 Provider 采样配方与步数档位的选择。多数 H3 视频默认配方使用蒸馏加速 LoRA 配合 6 步或 8 步低步数采样（速度优先）；去除加速 LoRA、改用无蒸馏采样（官方 FL2VA 为 `euler` 25 步、`shift 6/3`、`--lora none`）通常能提升细节与运动平滑度，代价是采样耗时成倍增加。
+- **可选 Profile**：模型目录提供 `h3-fl2va-int8`（官方 FL2VA INT8 + LightX2V 8-step）与 `h3-fl2va-int8-25step`（同权重 + 无 LoRA 的 25-step base euler、`shift 6/3`）两个显式可选方案；选择 Profile 后采样参数写入参数账本并覆盖模板，不需要手改模板。能力目录中采样参数属于 Provider 技术配置而非独立能力 ID，用精确配置与 `render-plan` 预检确认合法性。
+- **组合约束**：步数、`sampler`、`cfg`、`shift`/时间 knots 与 LoRA 配方是一整套耦合的采样配方，不能只把步数从 8 改成 25 却保留只适配 8 步蒸馏的 LoRA 或 knots；`steps` 与 `knots` 互斥。高价值镜头、复杂手部/材质细节或 8-step 不满意时可显式选择 25-step；普通过渡镜头选 8-step 是合理决策。
 
 ## 8. 清晰度提升（Upscale）
 

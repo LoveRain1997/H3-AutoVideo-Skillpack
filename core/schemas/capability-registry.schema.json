@@ -2,46 +2,145 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/core/schemas/capability-registry.schema.json",
   "title": "Capability registry (capability-registry/v1)",
-  "description": "What the execution layer can actually do, with evidence. Model marketing pages or names never substitute for verified workflow/interface evidence; only status=verified capabilities may be used for automatic execution.",
+  "description": "工程实际使用的第三方能力登记（capability-registry/v1）。第三方 Provider（ComfyUI/Tela）支持的能力默认可用，不记录是否跑通；status 仅描述支持程度：supported 默认可用，limited 有边界可用，unsupported/unavailable 明确不支持。旧字段 verified_at/evidence 仅为兼容保留，不作为准入门槛。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "capabilities"],
+  "required": [
+    "schema_version",
+    "capabilities"
+  ],
   "properties": {
-    "schema_version": {"const": "capability-registry/v1"},
+    "schema_version": {
+      "const": "capability-registry/v1"
+    },
     "capabilities": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["capability_id", "provider", "status"],
+        "required": [
+          "capability_id",
+          "provider",
+          "status"
+        ],
         "properties": {
-          "capability_id": {"type": "string", "minLength": 1, "description": "e.g. video.h3.ref2va."},
-          "provider": {"type": "string", "minLength": 1},
-          "model_id": {"type": ["string", "null"]},
-          "version": {"type": ["string", "null"]},
-          "input_types": {"type": "array", "items": {"enum": ["text", "image", "video", "audio"]}},
-          "reference_support": {"type": "array", "items": {"enum": ["picture", "video", "audio", "subject"]}},
+          "capability_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "e.g. video.h3.ref2va."
+          },
+          "provider": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "input_types": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "text",
+                "image",
+                "video",
+                "audio"
+              ]
+            }
+          },
+          "reference_support": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "picture",
+                "video",
+                "audio",
+                "subject"
+              ]
+            }
+          },
           "limits": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "max_duration_seconds": {"type": ["number", "null"]},
-              "max_references": {"type": ["integer", "null"]},
-              "max_resolution": {"type": ["string", "null"]}
+              "max_duration_seconds": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_references": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "max_resolution": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           },
           "workflow": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "path": {"type": ["string", "null"]},
-              "sha256": {"type": ["string", "null"]}
+              "path": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           },
-          "verified_at": {"type": ["string", "null"]},
-          "evidence": {"type": "array", "items": {"type": "string"}, "description": "Real run records / node inspection reports backing the verification."},
-          "known_limits": {"type": "array", "items": {"type": "string"}},
-          "status": {"enum": ["unverified", "verified", "degraded", "unavailable"]}
+          "verified_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "兼容旧字段；不要求填写。"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "可选备注（来源/说明）；不要求运行记录，不作门槛。"
+          },
+          "known_limits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "enum": [
+              "supported",
+              "limited",
+              "unsupported",
+              "unavailable",
+              "verified",
+              "degraded",
+              "unverified"
+            ],
+            "description": "默认 supported；旧值 verified/unverified/degraded 仅兼容，不参与能力门禁。"
+          }
         }
       }
     }

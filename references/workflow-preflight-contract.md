@@ -1,5 +1,7 @@
 # 工作流提交前校验合同（workflow-preflight/v1）
 
+> 口径：本文件中的“未验证”只表示缺少在线工作流/模型目录等静态事实，用于提示检查深度；不表示第三方 Provider 能力不可用，不作为能力锁。
+
 > 适用：任何要交给 Runner / ComfyUI 执行的工作流，在写进 `project.json` 之前过一遍。
 > 实现：`tools/verify_workflow_inputs.py`（唯一落点）。`tools/analyze_workflow.py` 保持"分析草稿"职责，**不承担校验与退出码**。
 > 分支：`feat/workflow-preflight`。本合同只做**发现与建议**，任何字段值都不静默改写。

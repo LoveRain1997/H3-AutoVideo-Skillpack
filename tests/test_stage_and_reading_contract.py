@@ -1436,7 +1436,7 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         first["requires_capabilities"] = ["visual.asset_inventory"]
         second["requires_capabilities"] = []
         self.assertFalse(ce._capability_technical_check([cid], index)["missing_prerequisites"])
-        second["status"]["technical"] = "unknown"
+        second["status"]["technical"] = "unsupported"
         self.assertTrue(ce._capability_technical_check([cid], index)["missing_prerequisites"])
 
     def test_brief_cannot_promote_missing_media_to_prompt_authority(self):

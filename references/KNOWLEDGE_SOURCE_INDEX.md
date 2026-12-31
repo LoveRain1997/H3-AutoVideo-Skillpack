@@ -222,7 +222,7 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 **Local file:**
 - `references/film-directing-knowledge/LIGHTING-REVEAL.md` — L2（`L2.lighting_reveal`）：按 §0 区分写实逆光无衣人体轮廓、保留服装暗影与实心剪影，给出切换时机、首帧衔接与硬切做法；实心剪影按硬切＋重绘首帧＋分任务＋时间轴卡点实现，另含术语边界、暗场原句、项目验收的无衣人体轮廓写法、保留服装暗影候选与未验证边界。
 - `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` — L2（`L2.slow_rhythm_accents`）：慢歌不匀速摆拍；动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、BPM 网格与真实重音边界、音乐层映射、卡点 LoRA 动作阶段词。
-- `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` — L2（`L2.damped_kinetic_choreography`）：阻尼式节奏编舞（Damped Kinetic Choreography）；快速启动→瞬间加速→非线性减速→接近静止→微小余动→下一次爆发；姿态停驻 living stillness、惯性余动、各运动层独立收束、景别跳跃、前景擦镜、重音式变速与 Hero 突兀修复。来源为用户在 2026-12-31 对 8.02s 参考视频（1080×1620、60 FPS、481 帧）的抽帧观察拆解，未做逐帧光流与音频拍点测量，不确认原作者后期变速/补帧/生成模型；作为可见效果方法论与待验证写法收录。
+- `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` — L2（`L2.damped_kinetic_choreography`）：运动质感、非线性速度与时间编舞（Motion Dynamics & Temporal Choreography，原阻尼式节奏编舞扩充）；八层运动设计、非线性技法库、L1–L4 决策、语义触发与失败经验；保留 2027-01-01 真实 H3 分段组合实验（BENCH_MOTION_15S_6SHOT：Ref2VA、同角色/参考图、种子 20270101、静音、2D 动漫白底、544×800、24 FPS、0.4MP、2.5s×6 取 60 帧拼接）中 B/C/E/F 有效英文原文，注明实验条件、可见效果、未实现部分与适用范围；组合效果不等于单关键词因果，弹簧式摄影机/过冲回弹/衰减振荡未明确实现，亚秒级控制尚未测试。来源另含 2026-12-31 对 8.02s 参考视频的抽帧观察拆解，未做逐帧光流与音频拍点测量；作为创作知识、有效写法与能力边界收录。
 
 **Role:** 判断层，只写进现有 `art-direction` / `dance-composition` / `storyboard` 与 H3 提示词，不新增 Schema、Gate、JSON 或固定灯光模板；同一人物在亮暗场保持身份、比例、姿态与空间关系连续。保留服装暗影时服装连续；明确选择“真实逆光无衣人体轮廓”时，暗场释放服装体积、只保留头饰、鞋型与鞋跟，属于导演显式选择的轮廓目标，不是亮场换装或衣料透明，也不默认套用到所有暗场。
 

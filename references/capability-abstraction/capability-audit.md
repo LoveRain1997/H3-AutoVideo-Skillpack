@@ -49,14 +49,14 @@
 
 | 缺口 | 当前事实 | 处理 |
 |---|---|---|
-| 开场特写无真实端到端 | `visual.opening_hero_keyframe` 有 Skill/知识/解析，但没有“生成图 → FL2VA/I2VA 首帧 → 看片”完整证据 | 状态保持 `source_verified`，不写 `visual_verified`；下一轮做真实样片 |
-| 首帧执行只有源码级证据 | `video.condition.first_frame` 构建期接线与测试已过，真实首帧画面未验收 | `evidence=source_verified`；不得声称观众效果已验证 |
-| Tela pi-H3 1.5 | 缺官方 FL2VA INT8 基座与 1.5 Adapter | 保持 `documented`，不登记为 ready 实现 |
+| 开场特写路线 | `visual.opening_hero_keyframe` 已有 Skill/知识/解析 | Provider 支持即默认可用，不记录是否跑通；按项目实际需求组合生成图 → FL2VA/I2VA 首帧 |
+| 首帧执行路线 | `video.condition.first_frame` 构建期接线与测试已过 | Provider 支持即默认可用；按需安装权重、按显存档执行 |
+| Tela pi-H3 1.5 | 使用官方 FL2VA INT8 基座与 1.5 Adapter | 已登记为可用路线；缺权重/Adapter 时按需下载准备，不锁能力 |
 | 模型路线决策权 | `model.route_selection` 的决策在 AI 导演，脚本只校验/编译 `model-plan`；目录已按此改语义 | 保留 AI 决策权，禁止把“选路线”写成脚本职责 |
 | `build-config` 与 DICI 的接缝 | `h3av config generate` 已读取 `capability-resolution.json`：`hard_blocked` 或引擎不一致直接失败，已选实现写入 `build-config.source.json` | 生成器仍从工程事实编译，不重算能力选择 |
-| 引擎差异未进抽象层 | `video.condition.*` 解析时读 `engine_lock` 与 `continuity_capabilities`；CF 缺 `image_keyframe` 会 `blocked`，无引擎事实或无连续性事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`） | 复用 `engine-capability-contract` 的事实，不另立引擎能力账本 |
+| 引擎差异抽象 | `video.condition.*` 解析时读 `engine_lock` 与 `continuity_capabilities`；只有显式 `available=false` / `allowed=false` 才 `blocked`，缺事实按第三方支持默认放行并写 notes | 复用 `engine-capability-contract` 的事实，不另立引擎能力账本 |
 | 效果兑现只有技术审查 | `review.final_film` 存在，但只查切点、联系表、字幕行宽/CPS 等技术事实；没有“观众效果是否达到”的语义验收能力 | 语义验收归导演/用户与真实看片，仍属 P3；不新增一个空壳能力冒充已兑现 |
-| 跨业务真实验证只有开场示例 | 业务发现矩阵已覆盖 story / dance / drama / motion_transfer / galgame / image_only / creative_os / opening_hero 的能力解析，但舞蹈/短剧/Galgame 尚未各跑一条真实生成请求 | 真实生成仍属 P3 验证项 |
+| 跨业务覆盖 | 业务发现矩阵已覆盖 story / dance / drama / motion_transfer / galgame / image_only / creative_os / opening_hero 的能力解析 | 需要生成时按工程与显存档执行；不把“尚未各跑一条”当作能力不可用 |
 
 ## 5. 接口归属规则
 
@@ -76,4 +76,4 @@ python tools/capability_engine.py resolve --request core/abstraction/examples/op
 python -m pytest tests/test_capability_business_discovery.py tests/test_capability_engine.py -q
 ```
 
-示例请求不带工程根时，`video.condition.first_frame` 会返回 `unknown`（`engine_unverified`），这是预期：没有引擎事实就不能声称条件能力已满足。
+示例请求不带工程根时，`video.condition.first_frame` 按第三方 Provider 支持默认放行（notes 说明缺少连续性事实）；只有显式 `available=false` 或 `allowed=false` 才阻断。

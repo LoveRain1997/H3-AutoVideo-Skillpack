@@ -334,7 +334,7 @@ for a [standard transition name] cut.
 - 首帧会同时锁构图与机位，**如果这一镜要换机位，不要用首帧硬锚定身体**，改用 7.1 的软参考；
 - 尾帧只约束结束视觉状态，不替代中间动作、表演、摄影机与声音设计；两端已经确定时仍要写清发展机制、身体机制、节拍和目标收束，不缩成“自然过渡”。成对设计、变化维度与避免运动矛盾见 `references/film-directing-knowledge/KEYFRAME-DIRECTING.md`；
 - 尾帧是目标结束边界，不自动成为下一独立段的参考或首帧；下一段是否继承按本政策 §0 的段界判断执行；
-- 严格首尾帧优先标准 FL2VA，不要把 pi-H3 DWD 当成官方质量保证；首尾帧能否与参考/视频/pins 组合以当前引擎版本、真实模板槽位和预检为准，未验证组合不写进正文。
+- 严格首尾帧优先标准 FL2VA，不要把 pi-H3 DWD 当成官方质量保证；Tela 0.6.1 支持首尾帧与参考图/视频/不冲突 pins 组合，按真实模板槽位与预检执行（显存不足时降档），不因缺少运行记录禁用组合。
 
 ### 7.3 ComfyUI 真正连续长镜头（跨 Job，显式 AddGuide）
 
@@ -426,7 +426,7 @@ for a [standard transition name] cut.
 
 ## 跨 Job 执行
 
-导演先确认一个镜头是否真的要跨段延续。给紧邻的单镜头 Job 同一个 shot_id，短剧在后段声明 same_shot_continuation。换机位、反应镜头、跳时或硬切不继承旧机位。先用 capability render-plan 比较同 Job 窗口、状态锚点与实际候选，保留重试边界、音频责任与未验证项。选定后更新 task/build-config.json 的 scenes.overrides，再跑发现、决策、构建与静态预检。技术参数由脚本推导。
+导演先确认一个镜头是否真的要跨段延续。给紧邻的单镜头 Job 同一个 shot_id，短剧在后段声明 same_shot_continuation。换机位、反应镜头、跳时或硬切不继承旧机位。先用 capability render-plan 比较同 Job 窗口、状态锚点与实际候选，保留重试边界、音频责任与能力边界。选定后更新 task/build-config.json 的 scenes.overrides，再跑发现、决策、构建与静态预检。技术参数由脚本推导。
 
 - Tela CLI 0.5.22 起，本路径限 24 fps 单窗。后段 B 接 A 时填 `{"extend_from":"A","render_strategy":"single_pass"}`，请求 `video.continuity.long_shot`。短剧的 continuity_anchor.method 选 tela_extend。两段一起纳入执行范围以验证前段指纹。先复现重叠区的姿态和动量，后段正文只推进新动作。不得再绑定硬首尾帧、时间码 pins 或额外引导视频。若含前缀后超过单窗能力，重新评估合并分窗或调整段界。
 - 依据 Tela v0.5.22 的 long-video.md 和 native/src/models/h3/pack.cpp，默认硬桥读取媒体并重新编码。生成音频取源段交付边界前 39 帧和对应音轨。已有分段音频时只用 22 帧画面，附 :no-audio 并延迟分段音频。检查 extend count 日志、网格帧数和音轨，去除重叠与尾部网格余量。裁剪会重编码，兼容流拼接可复制视频，配乐按原母带时间轴合并。时间规格通过仍需审看动作、对白和接缝。

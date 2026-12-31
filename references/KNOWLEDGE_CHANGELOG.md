@@ -2,6 +2,12 @@
 
 > **历史记录**：本条以下按日期倒序记录当时的变化。文中出现的 `tools/…`、`scripts/…`、`schemas/…`、`skills/…` 路径均为**当次变更时的快照**，后来被删除或改名的文件仅作历史说明，不代表当前仓库仍存在该文件；现行文件以 `KNOWLEDGE_INDEX.md` 与仓库实际文件为准。
 
+## 运动质感、非线性速度与时间编舞知识扩充（2027-01-01）
+
+- **扩充既有 L2 `L2.damped_kinetic_choreography`**：`references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` 从阻尼式节奏编舞扩充为「运动质感、非线性速度与时间编舞（Motion Dynamics & Temporal Choreography）」，保留原 ID、文件名与核心运动模型章节，新增 Action/Timing/Spacing/Key Pose/Motion Hierarchy/Follow-through/Motion Rendering/Editorial Rhythm 八层设计、非线性速度与运动渲染技法库、L1–L4 导演决策层级、体验词语义触发表（供 Reframe/HNSW，不是关键词脚本）、失败现象与修正方向、生产实现选择（提示词/参考/关键帧/后期）。
+- **保留有效原文与证据边界**：收录 2027-01-01 真实 H3 分段组合实验（`BENCH_MOTION_15S_6SHOT`）中 B（临界阻尼推进+指数缓出+活态停驻）、C（速度坡道+时间减速）、E（甩镜锁定+模糊转清晰）、F（关键姿态主导+延迟惯性余动+活态停驻）四组实际英文原文，并逐组注明实验条件、可见效果、未实现部分与适用范围；`Dramatic temporal deceleration` 标为部分有效，弹簧式摄影机 / 摄影机过冲回弹 / 衰减振荡标为未明确实现，亚秒级运动控制标为尚未测试；明确组合验证不能归因于单关键词独立因果。
+- **接入现有自检与注册**：`core/quality/prompt-self-audit.md` §1 增加运动设计读回检查，复用创作闭环自检，不新增审核阶段或评分；`core/quality/route-reading-contract.json` 更新模块能力/加载条件/关联，`KNOWLEDGE_INDEX.md`、`KNOWLEDGE_SOURCE_INDEX.md`、`film-directing-knowledge/README.md` 同步导航；未新增脚本、Schema、JSON 字段或硬门禁。
+
 ## 阻尼式节奏编舞知识模块（2026-12-31）
 
 - **新增 L2 `L2.damped_kinetic_choreography`**：`references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` 收录阻尼式节奏编舞（Damped Kinetic Choreography）——快速启动→瞬间加速→非线性减速→接近静止→微小余动→下一次爆发；姿态停驻（living stillness）、惯性余动、多层运动错相与独立收束、景别跳跃、前景擦镜、重音式变速，以及 Hero/峰值/收束“突兀”问题的进入—减速—停驻—余动—再启动修复方法。

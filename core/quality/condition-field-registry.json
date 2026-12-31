@@ -167,9 +167,10 @@
       "allowed_ops": [
         "eq"
       ],
-      "source": "task/common/capability-registry.json verified claims",
-      "missing": "FALSE_IF_NO_REGISTRY_ELSE_UNRESOLVED",
-      "nullable": false
+      "source": "task/common/capability-registry.json（第三方 Provider 支持即默认 true；旧 verified claims 仅兼容）",
+      "missing": "TRUE_IF_NO_REGISTRY",
+      "nullable": false,
+      "description": "兼容条件字段：第三方支持即默认可执行；不要求工程写入 verified 运行记录。"
     },
     "shared_core.used": {
       "type": "boolean",

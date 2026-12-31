@@ -418,10 +418,9 @@ def cmd_compat(a) -> int:
           f"{'' if core_ok else '，低于要求'}）")
     print(f"Python   : {py['version']}（{'可用' if py['state'] == 'ok' else py['state']}；"
           f"支持 {version_text((3, 9))}+，验证到 {version_text((3, 13))}）")
-    state = {"below_min": "低于最低支持", "newer_untested": "高于验证基线，未验证",
-             "tested": "已验证基线", "supported": "支持范围内",
+    state = {"below_min": "低于最低支持", "supported": "默认支持",
              "unknown": "版本未识别"}.get(tela["state"], tela["state"])
-    print(f"Tela     : {tela['version']}（{state}；支持 {tela['min']}–{tela['tested']}）")
+    print(f"Tela     : {tela['version']}（{state}；最低支持 {tela['min']}，能力对照基线 {tela.get('baseline') or '-'}）")
     if path:
         print(f"           路径 {path}（来自 {source}）")
     else:
@@ -984,6 +983,18 @@ def cmd_test(a) -> int:
                             raise
                     else:
                         raise RuntimeError("Tela Ref2VA: incompatible steps and knots accepted")
+                elif inputs.get("knots") not in (None, "", []):
+                    if ("--knots" not in argv or argv[argv.index("--knots") + 1] != inputs["knots"]
+                            or "--steps" in argv or "steps" in body):
+                        raise RuntimeError("Tela FL2VA: explicit knots lost or overridden by steps")
+                    steps_graph = json.loads(json.dumps(graph))
+                    tela_inputs = steps_graph["1"]["inputs"]
+                    tela_inputs.pop("knots", None)
+                    s_req = tela_build(steps_graph, str, str)
+                    s_argv, s_body = s_req["argv"], s_req["body"]
+                    if ("--steps" not in s_argv or s_argv[s_argv.index("--steps") + 1] != str(inputs["steps"])
+                            or s_body.get("steps") != inputs["steps"]):
+                        raise RuntimeError("Tela FL2VA: steps lost without explicit knots")
                 elif ("--steps" not in argv or argv[argv.index("--steps") + 1] != str(inputs["steps"])
                       or body.get("steps") != inputs["steps"]):
                     raise RuntimeError("Tela FL2VA: steps lost without explicit knots")

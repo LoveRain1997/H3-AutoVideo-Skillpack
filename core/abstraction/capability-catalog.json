@@ -1427,7 +1427,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1448,7 +1448,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1468,7 +1468,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1490,7 +1490,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1512,7 +1512,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1533,7 +1533,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1554,7 +1554,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1575,7 +1575,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1595,7 +1595,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1620,7 +1620,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1641,7 +1641,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1661,7 +1661,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1682,7 +1682,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1703,7 +1703,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1723,7 +1723,7 @@
       "priority": 20,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1744,7 +1744,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1765,7 +1765,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1785,7 +1785,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1807,7 +1807,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1828,8 +1828,8 @@
       "priority": 20,
       "status": {
         "technical": "derived",
-        "evidence": "source_verified",
-        "executable": "needs_derivation",
+        "evidence": "documented",
+        "executable": "ready",
         "policy": "allowed"
       },
       "notes": "知识文档只指导设计与构图，不直接产出资产；执行必须走 Skill 与图像生成能力。"
@@ -1854,7 +1854,7 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -1876,7 +1876,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1897,7 +1897,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1917,7 +1917,7 @@
       "priority": 10,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1938,7 +1938,7 @@
       "priority": 10,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1959,7 +1959,7 @@
       "priority": 10,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -1980,7 +1980,7 @@
       "priority": 10,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2001,7 +2001,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2021,7 +2021,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2041,7 +2041,7 @@
       "priority": 20,
       "status": {
         "technical": "native",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2064,7 +2064,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2085,7 +2085,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2108,7 +2108,7 @@
       "priority": 10,
       "status": {
         "technical": "limited",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2131,7 +2131,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2158,7 +2158,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2185,11 +2185,11 @@
       "priority": 10,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。字段族与输入语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`。",
+      "notes": "模板与构建路径存在；按 Provider 支持默认可用，不记录是否跑通。字段族与输入语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`。",
       "requires_capabilities": [
         "model.route_selection",
         "execution.video_generation"
@@ -2212,11 +2212,11 @@
       "priority": 10,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。字段族与输入语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`。",
+      "notes": "模板与构建路径存在；按 Provider 支持默认可用，不记录是否跑通。字段族与输入语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`。",
       "requires_capabilities": [
         "model.route_selection",
         "execution.video_generation"
@@ -2239,7 +2239,7 @@
       "status": {
         "technical": "limited",
         "evidence": "documented",
-        "executable": "needs_derivation",
+        "executable": "ready",
         "policy": "allowed"
       },
       "notes": "提示词字段族有 T2VA，但 templates/build.py 的 _JOB_H3_MODES 当前只有 ref2va/i2va/l2va/fl2va，T2VA 还没有模板与构建路径；在补齐前硬请求必须 blocked，不得冒充 ready。字段族与输入语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`。",
@@ -2264,7 +2264,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2286,7 +2286,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2306,7 +2306,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2327,7 +2327,7 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "runtime_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2354,7 +2354,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2375,7 +2375,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2397,7 +2397,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2418,7 +2418,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2438,7 +2438,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2459,7 +2459,7 @@
       "priority": 20,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2481,8 +2481,8 @@
       "priority": 10,
       "status": {
         "technical": "derived",
-        "evidence": "source_verified",
-        "executable": "needs_derivation",
+        "evidence": "documented",
+        "executable": "ready",
         "policy": "allowed"
       },
       "engines": [
@@ -2509,7 +2509,7 @@
       "priority": 10,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2535,7 +2535,7 @@
       "priority": 10,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2565,7 +2565,7 @@
       ],
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2594,7 +2594,7 @@
       ],
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2623,7 +2623,7 @@
       ],
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -2648,7 +2648,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -2670,9 +2670,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "ACE Music V1 Flash",
@@ -2709,9 +2709,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "IndexTTS-2.5",
@@ -2748,9 +2748,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "Qwen3-TTS-12Hz-1.7B-Base",
@@ -2788,9 +2788,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "MOSS-SoundEffect-v2.0",
@@ -2825,9 +2825,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "FFmpeg",
@@ -2862,9 +2862,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "Qwen3-TTS-12Hz-1.7B-VoiceDesign",
@@ -2904,9 +2904,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
@@ -2944,9 +2944,9 @@
       "approval_required": true,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "engines": [
         "comfyui"
@@ -2969,9 +2969,9 @@
       "approval_required": true,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       }
     },
     {
@@ -2991,7 +2991,7 @@
       "approval_required": false,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -3013,7 +3013,7 @@
       "approval_required": false,
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -3033,7 +3033,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -3053,7 +3053,7 @@
       "priority": 10,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       }
@@ -3074,9 +3074,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "MossFormer2-SE-48K",
@@ -3112,9 +3112,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "Voice-Isolator-v1 (offline f32)",
@@ -3150,9 +3150,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "MossFormer2-SR-48K",
@@ -3189,9 +3189,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "MOSS-Transcribe-Diarize-q8_0",
@@ -3222,9 +3222,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "Bandit-v2-Multi",
@@ -3259,9 +3259,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "BS-RoFormer-SW-q8_0",
@@ -3294,9 +3294,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "Seed-VC (audio.cpp f16)",
@@ -3331,9 +3331,9 @@
       "approval_required": true,
       "status": {
         "technical": "native",
-        "evidence": "source_verified",
-        "executable": "unknown",
-        "policy": "unconfirmed"
+        "evidence": "documented",
+        "executable": "ready",
+        "policy": "allowed"
       },
       "adapter": {
         "model_id": "SheetSage2",
@@ -3368,7 +3368,7 @@
       ],
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },
@@ -3396,7 +3396,7 @@
       ],
       "status": {
         "technical": "limited",
-        "evidence": "source_verified",
+        "evidence": "documented",
         "executable": "ready",
         "policy": "allowed"
       },

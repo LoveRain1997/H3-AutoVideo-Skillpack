@@ -5,9 +5,9 @@
 > **什么时候读**：任务的执行引擎是 Tela（`task/build-config.json` 的 `engine: "tela"`），要写构建配置、改 Tela 模板参数、排查 Tela 路线的报错时。
 > **不用读**：只用 ComfyUI 的任务；只做提示词 / 设计、不出片的任务。
 > **配套**：安装、权重、环境探针见 `TELA_SETUP_GUIDE.md`；构建配置的通用合同见 `build-config.md`（本文只写 Tela 特有的部分）。
-> **事实来源**：模型原生提示词语法、权重与采样配方、CLI 参数组合、量化/显存优化以 Tela 官方 Skill（`D:\Users\Administrator\StudioProjects\tela\skills\tela`，当前文档 0.6.0；本机二进制 `tela 0.6.1 (abi v5)`）为引擎知识权威；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现与本仓库验证记录为准。本文只记录 H3 Skillpack 的模板、映射、消费者与验证状态，不复制整套 Tela 参数表。Tela 官方文档不是艺术创作权威，也不替代本仓库实际运行验证。`tools/compat.py` 的验证基线已升到 0.6.1；0.6.1 完成的是模板 / 映射 / 预检 / 单测层面的静态适配，除下文明确标注“真机通过”的条目外，不得当成真实出片已验证。
+> **事实来源**：模型原生提示词语法、权重与采样配方、CLI 参数组合、量化/显存优化以 Tela 官方 Skill（`D:\Users\Administrator\StudioProjects\tela\skills\tela`，当前文档 0.6.0；本机二进制 `tela 0.6.1 (abi v5)`）为引擎知识权威；本包行为以 `runner/run_all.py`、`templates/build.py` 实现为准。**默认口径：Tela 支持的第三方能力全部可用，不记录是否跑通，不设 verified/unverified 准入门槛；唯一默认物理限制是本机显存/硬件与上游明确不提供的入口。** 本文记录模板、映射、消费者与能力边界，不复制整套 Tela 参数表。
 
-准备视频工程时，先确认实际 CLI 或服务端版本。只有显式选择 FP16 视频解码才要求 Tela 0.5.22+ 和对应 VAE。按 `TELA_SETUP_GUIDE.md` 核对每个 Job 的 quant、模型档案及权重，不因升级改动默认配方。CLI 能识别参数不能证明生成效果。`tools/compat.py` 登记了 0.6.0 / 0.6.1 的能力门槛（Latent Extend、`--prefix-noise-aug`、`--residency/--one-shot`、`:w<spec>/:prompt/--prompt-refs`、首尾帧与参考组合）；H3 是否支持以现有模板和消费者为准，不能仅凭 help 宣称已接入。当前未接入的 0.6.x 能力见 §11。
+准备视频工程时，先确认实际 CLI 或服务端版本。只有显式选择 FP16 视频解码才要求 Tela 0.5.22+ 和对应 VAE。按 `TELA_SETUP_GUIDE.md` 核对每个 Job 的 quant、模型档案及权重，不因升级改动默认配方。CLI 能识别参数不能证明生成效果。`tools/compat.py` 登记了 0.6.0 / 0.6.1 的能力门槛（Latent Extend、`--prefix-noise-aug`、`--residency/--one-shot`、`:w<spec>/:prompt/--prompt-refs`、首尾帧与参考组合、`--shots`、Inpaint `--canvas/--mask/--denoise`）。按 Upstream Capability Parity：Tela 官方正式支持且属于本包能力范围的入口已补齐 Schema、模板、构建与 Runner 消费（Latent Extend、参考作用域、`--shots` storyboard、Inpaint、首尾帧+参考+pins、FL2VA 25-step Profile、prefix-noise-aug）；ComfyUI 对应实现独立标记，不因 Tela 支持而假设 ComfyUI 同名支持。
 
 ## 1. 定位
 
@@ -35,6 +35,7 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 | `templates/tela/tela-video-fl2va.json` | `TelaVideo` | 首尾帧严格锚定（FL2VA）；0.6.1 起可与参考图、不冲突 `pins` 组合 | 官方 0.6.1 i2v 配方：官方 `minimax_h3_fl2va_pruned_int8_convrot.safetensors` + LightX2V 8-step Turbo LoRA `:fold`，`euler` / `shift=6/3` / 官方 9 点 knots，`spark on`，`audio generate`；首/尾帧 + 8 图片槽 + `pins`。慢速高平滑档：同权重 `--lora none --sampler euler --steps 25 --shift 6/3` |
 | `templates/tela/tela-video-i2va.json` / `tela-video-l2va.json` | `TelaVideo` | 单首帧 / 单尾帧锚定 | 同 FL2VA 官方 8-step 配方；单帧槽 + 8 图片槽 + `pins` |
 | `templates/tela/tela-image.json` | `TelaImage` | 静态图（`frames=1`，走 Ref2VA 权重） | 官方 INT8 Ref2VA + Pika LoRA `:fold` + `image_vae auto`，4 个图片槽 |
+| `templates/tela/image/h3-image-inpaint.json` | `TelaImage` | 局部重绘（`canvas`/`mask`/`denoise`） | H3-Image 资产主干 + `canvas`、`mask`（`:invert`/`:grow`/`:feather`）、`denoise 0.85`、4 个可选参考槽 |
 
 权重清单（哪个方案要哪些文件、放哪个子目录、官方下载命令）只在 `templates/tela/profiles.json` 一处维护。
 
@@ -94,7 +95,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 
 **NVFP4 条目分两类，别混**：`profiles.nvfp4` 的 `minimax-h3-ref2va-nvfp4`（Tela 原生，16GB 档自动选中，仅 Ref2VA）与 `minimax-h3-fl2va-nvfp4`（Tela 原生，仅 FL2VA，`never_auto_files` 排除，需显式指定）是**按模式拆开的 Tela 原生权重**；`profiles.nvfp4_hybrid` 的 `minimax_h3_hybrid_fl2va_ref2va_b25-49_nvfp4.safetensors` 是 ComfyUI 打包融合权重，**Tela 不能加载，`auto_select=false`，仅留作来源记录**。INT4 同理：ref2va / fl2va 两份互不通用，`never_auto_select` 排除，只能显式 `--profile int4`。只装了 `fl2va-nvfp4` 或 INT4 时，`resolve-ref2va` 直接报无兼容 Ref2VA checkpoint，不会悄悄按模式拼权重。Runner 对“拿 ref2va-nvfp4 跑 first_frame/last_frame”或反向误配只在日志里“提醒（不阻断）”，任务照跑（用户 2026-12-09 定）；“工程里同时出现两份模式专用 NVFP4”仍会拦，因为一个 serve 只装一份权重。**硬件边界**：NVFP4 只有 RTX 50 系（sm_120 / sm_121）能跑——NVFP4 是 Blackwell 引入的格式，真 kernel 需要 Blackwell 的 FP4 tensor core（NVIDIA 技术博客 https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference/ ；平台表把 NVFP4 标为 `SM100+`，https://nvidia.github.io/TensorRT-Edge-LLM/0.6.0/developer_guide/getting-started/supported-models.html ）；RTX 40 系（sm_89，Ada 只有 FP8 tensor core）、更老的 NVIDIA 卡和 AMD（无 CUDA compute capability）一律用普通 INT8 融合主干。AMD 上 `tela doctor` 给不出 cc，NVFP4 候选直接被 `requires_cc` 拒绝；Tela 官方 fatbin 也只覆盖 NVIDIA sm_86 / sm_89 / sm_120。非 Blackwell 机器显式 `check --profile nvfp4` 会被探针直接拦下。**Tela 官方只支持 sm_86 / sm_89 / sm_120 / sm_121；sm_75（Turing / RTX 20）与 sm_80（A100/H100）明确不支持**，`doctor` 会把它们标成 `untested`，本包按官方 README 额外对 `sm_75/80` 判死；`untested` 不会自动选模，也不能靠“CUDA 可用”冒充 READY。
 
-**ComfyUI 打包 NVFP4 的验证状态（结论：Tela 不可用）**：发布者 jfar-z 已用 ComfyUI 实测 b25-49 的 Ref2VA 多参考路径与 FL2VA 首帧/首尾帧路径（4 案例固定种子），但这只证明 ComfyUI 能跑。Tela 0.5.4 直接拒绝：`blocks.0.attn.qkv_proj.comfy_quant` 使用 `{"format":"nvfp4"}` 标记与 CUTLASS 128x4 swizzled `weight_scale`，而 Tela 的 H3 loader 只接受 `tela quantize --format nvfp4` 导出的线性 ModelOpt scale（`F8_E4M3 [rows, cols/16]` + `weight_scale_2`）。`--quant dit=nvfp4a8` 只选计算精度，不改 checkpoint 布局；checkpoint/quant 成对校验通过也救不了，根因在文件格式。要用 NVFP4 就走 Tela 原生 `minimax-h3-ref2va-nvfp4`；想从这个文件转，只能用 `tela quantize --format nvfp4 --in <int8>` 重新导出（二次量化，画质不等同，需重测峰值），不要反 swizzle 删 marker。历史来源：`https://huggingface.co/jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4`（12,528,636,800 bytes，sha256 `ddd194e1675d53e51f96c3e0c9cda75b0108ad2b62a035eab9be06214236e7d7`），仅 ComfyUI 用。
+**ComfyUI 打包 NVFP4 的兼容边界（结论：Tela 不可用）**：该文件面向 ComfyUI 打包；Tela 加载器不接受其量化布局，直接拒绝：`blocks.0.attn.qkv_proj.comfy_quant` 使用 `{"format":"nvfp4"}` 标记与 CUTLASS 128x4 swizzled `weight_scale`，而 Tela 的 H3 loader 只接受 `tela quantize --format nvfp4` 导出的线性 ModelOpt scale（`F8_E4M3 [rows, cols/16]` + `weight_scale_2`）。`--quant dit=nvfp4a8` 只选计算精度，不改 checkpoint 布局；checkpoint/quant 成对校验通过也救不了，根因在文件格式。要用 NVFP4 就走 Tela 原生 `minimax-h3-ref2va-nvfp4`；想从这个文件转，只能用 `tela quantize --format nvfp4 --in <int8>` 重新导出（二次量化，画质不等同，需重测峰值），不要反 swizzle 删 marker。历史来源：`https://huggingface.co/jfar-z/MiniMax-H3-FL2VA-Ref2VA-Hybrid-NVFP4`（12,528,636,800 bytes，sha256 `ddd194e1675d53e51f96c3e0c9cda75b0108ad2b62a035eab9be06214236e7d7`），仅用于 ComfyUI。
 
 **映射**（`video_map`；`node` 一律是模板的节点号）：
 
@@ -122,9 +123,9 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 
 **把既有工程迁到 Tela（不重建）**：`python tools/make_tela_view.py <任务目录>`。它只做结构搬运——读 `project.json` 的映射与段结构，生成 `project.tela.json` 与模板副本，**不读、不写、不打印任何提示词**，也不生成合并提示词文件。权重不给 `--checkpoint/--quant` 时调 `resolve-ref2va` 自动选；已存在的视图要重建得加 `--force`。
 
-迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，工具不会自动补视频映射，构建会拦下并要求迁移。需要上一段身体状态时，用 `runtime_refs` 显式截帧作普通参考；单一任务长镜头用 `windowed_long_video`，跨 Job 确需同一不中断镜头时用 Tela Extend（前段媒体尾部重编码）或另选 ComfyUI AddGuide；二者都是媒体桥接，不是跨 Job 音画 latent 延续。
+迁移要处理两类老结构：旧工程的 `video_map` 往往只有 `prompt / seed / seconds / video_output`（参考图靠 LoadImage 遍历序灌槽），Tela 的槽位是模板固定的，所以工具按模板补齐 `image_input`、`width`、`height`；段里有 `video_ref` 而没有 `source_video` 时，工具不会自动补视频映射，构建会拦下并要求迁移。需要上一段身体状态时，用 `runtime_refs` 显式截帧作普通参考；单一任务长镜头用 `windowed_long_video`，跨 Job 确需同一不中断镜头时用 Tela Extend（媒体尾部桥接或 `latent_extend` 潜空间续接）或另选 ComfyUI AddGuide；`latent_extend` 在 Tela 内直接续接 latent 并单次解码，仍不是跨引擎或带音频同步的通用 latent 协议。
 
-**引擎策略 `engine_policy`**：`build.py` 每次构建都写进 `project.json`，五个键——`preference`（`tela` / `comfyui`）、`fallback`（固定 `none`）、`allow_automatic_fallback`（固定 `false`）、`allow_hybrid_pipeline`、`preserve_legacy_engine`。引擎在建工程、导演设计之前确认并写 `engine_lock`；`project.json.engine` 是唯一运行权威，构建与 Runner 都不接受 `auto`，也不按本机安装重新选择。`project create --engine auto` 只在创建时过一次四道能力门（runtime / hardware / weights / templates），落盘仍是具体引擎；显式 `tela` 在创建时同样要过门，不可用直接失败，只有 `H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning。已有工程 `build-config.json` 没写 engine 时只保留 `project.json.engine`（`existing_project`）；两边都没有就构建失败。启动器只传 `project.json.engine`；命令行 `--engine` 必须与它相同，否则 fail-fast。运行中缺二进制、缺权重、OOM 一律原样失败，**不允许自动回退或按段混引擎**。`project engine refresh` 对已锁定工程只报告，不回写；`switch` 对已锁定工程拒绝。要换引擎只能新建项目。`allow_hybrid_pipeline` 只表示同一工程内可以登记多引擎视图做对照，不表示运行中可以切换。
+**引擎策略 `engine_policy`**：`build.py` 每次构建都写进 `project.json`，五个键——`preference`（`tela` / `comfyui`）、`fallback`（固定 `none`）、`allow_automatic_fallback`（固定 `false`）、`allow_hybrid_pipeline`、`preserve_legacy_engine`。引擎在建工程、导演设计之前确认并写 `engine_lock`；`project.json.engine` 是唯一运行权威，构建与 Runner 都不接受 `auto`，也不按本机安装重新选择。`project create --engine auto` 只在创建时过一次四道能力门（runtime / hardware / weights / templates），落盘仍是具体引擎；显式 `tela` 在创建时同样要过门，不可用直接失败，只有 `H3AV_DISABLE_TELA_PROBE=1` 时按默认支持放行并留 warning。已有工程 `build-config.json` 没写 engine 时只保留 `project.json.engine`（`existing_project`）；两边都没有就构建失败。启动器只传 `project.json.engine`；命令行 `--engine` 必须与它相同，否则 fail-fast。运行中缺二进制、缺权重、OOM 一律原样失败，**不允许自动回退或按段混引擎**。`project engine refresh` 对已锁定工程只报告，不回写；`switch` 对已锁定工程拒绝。要换引擎只能新建项目。`allow_hybrid_pipeline` 只表示同一工程内可以登记多引擎视图做对照，不表示运行中可以切换。
 
 **`video-job-spec.json`（引擎中立任务规格）**：与 `project.json` 同批产出，描述"要什么"而不是"哪个节点"——输出规格、`requires`（`ref_image` / `ref_video` / `addguide` / `audio`）、每段 id/秒数/参考图/种子/产出路径、以及两个引擎各自的 config 与 workflow 指针。**不含提示词正文**，只有 `prompt_chars`，规格文件可以外发而不泄内容。
 
@@ -134,7 +135,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 
 Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺序为准：
 
-> **新工程约束（先读）**：独立生成段之间按 `references/generation-continuity-policy.md` 使用标准影视转场（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、声音桥等），下一段自足建立第一帧；不要写“继承上一段支撑脚/重心/衣摆/发丝”。需要外观/动作相位辅助时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作为普通 `<Picture N>` 软参考；它不保证支撑脚、手位、重心或衣摆/发丝运动精确复现。单一任务内的不中断长镜头统一用 `render_strategy=windowed_long_video` 连续窗口生成（普通短片段 124 帧以内才使用 `single_pass`；超过即按 `17j+5` 连续分窗），跨 Job 确需同一不中断镜头时可选择 Tela Extend（前段媒体尾部重编码），或另选 ComfyUI `MiniMaxH3AddGuide` 视频条件链；两者都不是跨 Job 同步 AV latent 延续。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。
+> **新工程约束（先读）**：独立生成段之间按 `references/generation-continuity-policy.md` 使用标准影视转场（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、声音桥等），下一段自足建立第一帧；不要写“继承上一段支撑脚/重心/衣摆/发丝”。需要外观/动作相位辅助时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作为普通 `<Picture N>` 软参考；它不保证支撑脚、手位、重心或衣摆/发丝运动精确复现。单一任务内的不中断长镜头统一用 `render_strategy=windowed_long_video` 连续窗口生成（普通短片段 124 帧以内才使用 `single_pass`；超过即按 `17j+5` 连续分窗），跨 Job 确需同一不中断镜头时可选择 Tela Extend（媒体尾部桥接或 `latent_extend` 潜空间续接 + `tela decode`），或另选 ComfyUI `MiniMaxH3AddGuide` 视频条件链；Tela `latent_extend` 是 Tela 内 latent 续接，不等同跨引擎或跨 Job 同步 AV 协议。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。
 
 1. **`<Picture 1..k>`**：本段的参考图（`ref_files` / `ref_assets`），按 `ref_image_0`、`ref_image_1`… 的槽序；显式 `runtime_refs` 截帧同样作为普通参考图参与此排序。
 2. **`<Video 1..K>`**（仅动作引导/翻拍直传段）：引导视频（`video_ref` / `source_video` / `video_refs` → `ref_video_0..K`）。**默认只送 1 条**：`guide_mode` 缺省 `single`，配了多条 `video_refs` 直接报错（选一条或拆段）。每条须为工程内独立切片，**单条 2–10 秒、24 fps**（翻拍与动作迁移同一上限）。要拼必须在段上显式 `guide_mode: "concat"`，且合计 ≤10 s 才拼成 `guides/<段号>_guide.mp4`（统一画布、24fps），提示词里的 `<Video 2..N>` 归一到 `<Video 1>`——多条 guide 各自进 conditioning + VAE，实测很容易爆显存。只有显式写 `guide_mode: "slots"` 才分槽直送（0.4.36+，模板 `ref_video_0..3` 共 4 槽），每条也受 10 秒上限；超过槽数或显存不够时直接报错，不靠拼接掩盖。
@@ -150,7 +151,11 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 - 新工程一段的 `video_input` 只能指向 `ref_video_0`。段上有 `video_ref` 而模板没接住、或反过来，都报错。显式 `runtime_refs` 截帧走 `image_input`，不占 `video_input`。
 - 显式 `runtime_refs` 要求 `source_job` 已生成。
 - 每段走 Model Profile 选定的模板槽：Ref2VA 用 `ref_image_*`，FL2VA / I2VA / L2VA 用 `first_frame` / `last_frame`；提示词的 `<Picture N>` 只能引用模板实际接住的槽，图片直接送入，引导视频走 `ref_video_*`，交付音轨走 `ref_audio_0`（`fully_copy`），音色参考走 `voice_references`（独立 `--ref` + `--audio generate`，只锁身份）。
-- **参考修饰后缀（Tela 0.6.x，仅 cli 通道）**：段级 `ref_modifiers` 是字符串数组，按参考图顺序一一对应（空位写 `""`）；每项可写 `WxH` / `Xmp` / `match` / `max` / `w0` / `w0-2` / `w0,2` / `prompt`，多个用 `:` 连接（如 `"0.92mp:prompt"`、`"w1"`）。后缀不改变 `<Picture K>` 编号；音频参考不接受 `:w<spec>` / `:prompt` / `:match` / `:max`；`prompt`（纯提示参考）不能与 `pins` 钉住的槽同用；`w<spec>` 只在分窗（windowed）任务里有实际作用域。server 通道不支持参考修饰后缀，写了会直接报错。
+- **参考修饰后缀（Tela 0.6.x，仅 cli 通道）**：段级 `ref_modifiers` 是字符串数组，已进入构建 Schema（`schemas/build-config.schema.json`）与 `project.json`，按参考图顺序一一对应（空位写 `""`）；每项可写 `WxH` / `Xmp` / `match` / `max` / `w0` / `w0-2` / `w0,2` / `prompt`，多个用 `:` 连接（如 `"0.92mp:prompt"`、`"w1"`）。后缀不改变 `<Picture K>` 编号；音频参考不接受 `:w<spec>` / `:prompt` / `:match` / `:max`；`prompt`（纯提示参考）不能与 `pins` 钉住的槽同用；`w<spec>` 只在分窗（windowed）任务里有实际作用域。server 通道不支持参考修饰后缀，写了会直接报错。
+- **首尾帧组合（Tela 0.6.1）**：`first_frame` / `last_frame` 可与 `ref_image_0..7`、不冲突 `pins` 同段；首尾帧不占 `<Picture K>` 编号，`pins` 帧号不得与 0 或 frames-1 碰撞。
+- **Latent Extend**：段上写 `"extend_from": "<紧邻源段>"` + `"latent_extend": true`，可选 `prefix_noise_aug`（0..0.5，也可配 pins 使用）；Runner 让源段 `--decode off` 产出 `<target>.latent.safetensors` 并 `tela decode` 成交付 mp4，续接段 `--extend <latent>:overlap` 跳过 VAE encode。仅 Tela CLI。
+- **多镜 storyboard**：段上 `"render_strategy": "multi_shot"` + `"storyboard": "路径或内联 JSON"`，Runner 校验 1–64 个 shot、每 shot 必填 prompt，写 `task/storyboards/<段>.json` 并提交 `tela render --shots @file`；不与 `windowed_long_video` / Extend 并存。仅 Tela CLI。
+- **Inpaint 图像资产**：`image_map` 含 `canvas` / `mask` / `denoise` 时构建选 `templates/tela/image/h3-image-inpaint.json`；资产写 `canvas`、`mask`（可带 `:invert`/`:grow`/`:feather`）、`denoise` 0..1。Runner 校验必填成套与文件存在，转 `--canvas` / `--mask` / `--denoise`；mask 按 RGB 亮度、忽略 alpha。
 
 `tools/final_format.py` 按 `project.json` 的 `engine` 切换规则：`<Video 1>` 只允许出现在 Tela 的动作引导段；动作引导段的 `video_ref` 不占“续接段比例”的预算。ComfyUI 任务的校验规则一致。
 
@@ -158,7 +163,7 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 
 | 路线 | 模板 | 输入 | 与 ComfyUI 版示例的差别 |
 |---|---|---|---|
-| 舞蹈 | `tela-video-ref2va.json`（多参考）或 `tela-video-fl2va.json`（明确起止姿态） | 角色参考图 + 每段音频（`copy task/*.mp3 → segments/audio`） | **不提供 AddGuide**；段间身体状态用 `runtime_refs` 显式截帧作普通参考；单一任务长镜头用 `windowed_long_video`，跨 Job 确需同一不中断镜头时用 Tela Extend（前段媒体尾部重编码）或另选 ComfyUI AddGuide；二者都是媒体桥接，不是跨 Job 音画 latent 延续 |
+| 舞蹈 | `tela-video-ref2va.json`（多参考）或 `tela-video-fl2va.json`（明确起止姿态） | 角色参考图 + 每段音频（`copy task/*.mp3 → segments/audio`） | **不提供 AddGuide**；段间身体状态用 `runtime_refs` 显式截帧作普通参考；单一任务长镜头用 `windowed_long_video`，跨 Job 确需同一不中断镜头时用 Tela Extend（媒体桥接或 `latent_extend` 潜空间续接）或另选 ComfyUI AddGuide；Tela `latent_extend` 在 Tela 内直接续接 latent 并单次解码，不冒充跨引擎同步 AV latent 协议 |
 | 短剧 | `tela-video-ref2va.json`（多参考）或 `tela-video-fl2va.json`（严格首尾帧） / `i2va` / `l2va`（单帧起点或终点） | 参考图多槽，或 `first_frame` / `last_frame` | 对白与口型由模型生成的音轨承担（`audio: generate`）；首尾帧需求不能套 Ref2VA；要走资产生图请用 ComfyUI 出图后再切回 Tela 出视频 |
 | 动作迁移 | `tela-video-ref2va.json` + 一份 `set_inputs` 把 `audio` 改成 `forced` 的副本 | 角色图 → `<Picture N>`，引导视频 → `<Video 1>` | ① 引导视频必须**恰好 24 fps**；② `audio=forced` 用的是引导视频自己的音轨，所以引导视频要带音轨，没有就把模板 `audio` 改回 `generate`；③ Tela 没有起点偏移——引导视频比本段长时只按它**开头**的帧做动作，所以每段的 `video_ref` 要是按 `source_range` **提前剪好**的那一段（`reference/motion_S01.mp4` 这种），`source_start` / `source_range` 只留作台账；Runner 的 `prepare_guide` 在 Tela 路径固定 `skip_s=0`，不会再按 `source_start` 对该切片二次 `-ss`（否则长片第二段会切出空片或错帧） |
 
@@ -191,7 +196,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 **0.5.x 接口变化（2026-12-10 核对 0.5.4）**：
 
-> **版本门槛**：最低 **0.4.31**，验证基线 **0.6.1**（0.5.22 及更早仍按能力位运行，低于门槛的优化项由版本号自动跳过）；高于 0.6.1 视为未验证，先跑 `tools/engine_smoke_matrix.py`。**0.4.36+** 才有单请求多 guide 槽，**0.5.0+** 才有 `serve --api-key` 与文本量化 `auto|nvfp4|nvfp4a8`；**0.6.0+** 才有 Latent Extend（`.safetensors` 续接 + `--decode=off` + `tela decode`）、`--prefix-noise-aug`、`--residency keep|park`、`--one-shot`、`--ram-budget`、`:w<spec>` / `:prompt` / `--prompt-refs`；**0.6.1+** 才有首尾帧与 `--ref` / `--refmod` / 不冲突 `--pins` 组合。`python scripts/h3av.py compat` 会按本机 `TELA_BIN` 打印实际判定；`tools/tela_env.py check` 也会带一行「兼容性」。低于 0.4.31 由探针和 Runner 直接阻断，不静默降级。
+> **版本门槛**：最低 **0.4.31**，验证基线 **0.6.1**（0.5.22 及更早仍按能力位运行，低于门槛的优化项由版本号自动跳过）；高于 0.6.1 默认按上游支持可用，缺新能力按特性下限提示。**0.4.36+** 才有单请求多 guide 槽，**0.5.0+** 才有 `serve --api-key` 与文本量化 `auto|nvfp4|nvfp4a8`；**0.6.0+** 才有 Latent Extend（`.safetensors` 续接 + `--decode=off` + `tela decode`）、`--prefix-noise-aug`、`--residency keep|park`、`--one-shot`、`--ram-budget`、`:w<spec>` / `:prompt` / `--prompt-refs`；**0.6.1+** 才有首尾帧与 `--ref` / `--refmod` / 不冲突 `--pins` 组合。`python scripts/h3av.py compat` 会按本机 `TELA_BIN` 打印实际判定；`tools/tela_env.py check` 也会带一行「兼容性」。低于 0.4.31 由探针和 Runner 直接阻断，不静默降级。
 
 - `/v1/videos` 的异步任务流（202 → 轮询 `status`/`progress` → `/content` → `DELETE`）是本包唯一使用的视频任务通道。
 - **鉴权**：`serve --api-key` / `TELA_API_KEY` 会拦下 `/v1/*`、`/free`、`/render`。Runner 读取同一个 `TELA_API_KEY` 并给所有 Tela 请求带 `Authorization: Bearer …`；启动器拉起的 serve 继承环境变量，因此两端一致。用户手动起服并设了 key 时，Runner 所在进程也要有同名环境变量。
@@ -201,7 +206,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - **0.5.23+ 性能优化**：`execution-policy.json` 新增 `tela_spectral` / `tela_step_cache` / `tela_video_codec` / `tela_video_preset` / `tela_prefix_noise_aug`，Runner 提交前经 `tools/tela_optimizations.py` 按版本与镜头形态裁决，显式模板参数优先。`spectral`（0.5.23+，auto 用 0.5.24+ speed）不与 `--window-frames` 共存：`cli` 单次任务自动省略窗口参数后启用，`serve` 启动带窗口参数时跳过；`step_cache liteca`（0.5.24+）只给 10 步以上确定性单阶段 ODE；`video_codec auto` + `video_preset p4`（0.5.24+）由 Tela 探测 NVENC 并回退 libx264；`prefix_noise_aug` 仅 0.5.26+ 且显式配置并配合 pin 窗口时使用。HTTP 通道会把本地参考文件转 data URI，并移除被 serve 拒绝的 `quant` 与 `--allow-local-paths` 依赖。
 - 独立超分通道（`-i clip.mp4 --upscaler RelayVSR|SeedVR2|SeedVR2-7B`）与生成解耦。0.5.19+ 才暴露 `--upscaler`；本包在 `tools/tela_upscale.py` 接通，`h3av upscale` 默认 dry-run，`--execute` 才执行；Runner 用 `--upscale` / `execution-policy.json.upscale` 接线，**默认关闭**。命令行会带 `--models <tela_models>`，与 serve/render 共用同一个模型根；非 ASCII 输入/输出自动复制到纯 ASCII 工作目录并在结束后清理。只在全片合并后超分，不逐段超分；不调用任何本地第三方 CLI。通用修饰符 `vae` / `quant` / `seed` 三条路线都可用，路线专属项才按 `relayvsr` / `seedvr2` 区分。**分段放大（2026-12）**：Tela 独立超分会把整段输出帧缓存在主机内存里，估算超过总物理内存一半时 `run_upscale` 自动按关键帧无损流拷贝切段（`--segment-seconds N` 可按秒数强制切），逐段调用同一条 Tela 命令后 concat 视频并回填原音频、核对帧数；关键帧过稀导致单段仍超硬上限（80%）时退到精确帧边界重编码切段；`--no-segment` 可关闭自动分段。
 - 独立超分的权重与实测口径（2026-12-18，RTX 5080 16GB · Tela 0.5.22 · SeedVR2 3B INT8 @2162×3848）：
-  - 权重：Tela 只认带 `positive_conditioning` / `negative_conditioning` 的转换版 checkpoint——`Comfy-Org/SeedVR2` 的 `diffusion_models/seedvr2_3b_int8_convrot.safetensors` + `vae/seedvr2_ema_vae_fp16.safetensors`（已跑通）；社区 fp16 重存版缺这两个张量，报 `unrecognized --upscaler checkpoint`。`relayvsr` 只认 x2 / x4 固定倍率（`relayvsr_x2_lightx2v_int8_convrot.safetensors` + `vae/relayvsr_flash_vae_x2_fp32.safetensors`）；`seedvr2` / `seedvr2-7b` 支持任意 x1.0–x4.0（4K 竖屏 832×1480 走 x2.6 → 2162×3848，输出宽高取偶）。取法见仓库 `TELA_SETUP_GUIDE.md` §4「可选：独立超分权重」，`tela_env.py check` 不查这类权重。
+  - 权重：Tela 只认带 `positive_conditioning` / `negative_conditioning` 的转换版 checkpoint——`Comfy-Org/SeedVR2` 的 `diffusion_models/seedvr2_3b_int8_convrot.safetensors` + `vae/seedvr2_ema_vae_fp16.safetensors`（可用）；社区 fp16 重存版缺这两个张量，报 `unrecognized --upscaler checkpoint`。`relayvsr` 只认 x2 / x4 固定倍率（`relayvsr_x2_lightx2v_int8_convrot.safetensors` + `vae/relayvsr_flash_vae_x2_fp32.safetensors`）；`seedvr2` / `seedvr2-7b` 支持任意 x1.0–x4.0（4K 竖屏 832×1480 走 x2.6 → 2162×3848，输出宽高取偶）。取法见仓库 `TELA_SETUP_GUIDE.md` §4「可选：独立超分权重」，`tela_env.py check` 不查这类权重。
   - 显存：4K SeedVR2 3B INT8 峰值 10.76 GiB（16GB 卡够用），GPU 利用率 99%；分段放大不改变单帧显存峰值，显存吃紧靠 `TELA_VRAM_BUDGET` / 降倍率或分块。
   - 耗时：约 4.3 s/帧（150 帧 ≈ 648 s，其中 enc 151 s / dit 50 s / vae 435 s，VAE 解码占大头）。
   - 主机内存：Tela 独立超分把整段输出帧缓存在内存里，实测约 200 MB/帧（150 帧 4K 工作集峰值 ≈ 30 GB）；整片直接跑会 `bad allocation`，靠上面的自动分段解决（估算系数按 8 倍 RGB24 单帧、按总物理内存取预算）。
@@ -264,7 +269,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 **不要把 15 秒写进 Tela 的 `max_segment_seconds`。** 旧 ComfyUI 模板的 15 被复制进 Tela 工程时，构建会以 `templates/tela/profiles.json` 的 600 秒为唯一事实源覆盖它；651 帧只是引擎单次采样边界，不是单窗长视频的依据：普通短片段超过 124 帧即不允许走 `single_pass`，自动改走 `windowed_long_video`；超过 124 帧的显式 `single_pass` 且不是 Extend 子任务会被构建期拒绝。
 
-**已验证可执行的整首一镜到底配方（171.16 s / 16 GB RTX 5080）**：
+**整首一镜到底配方参考（171.16 s 为 16 GB RTX 5080 历史耗时参考）**：
 
 - 1 个 Job、`render_strategy=windowed_long_video`，不拆外部段文件；
 - 总帧数 `ceil(171.16 × 24)` 对齐 17j+5 = **4119 帧**；
@@ -275,7 +280,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 需要更长时按同一公式改 `frames`/`overlap` 并重算窗口数，单 Job 工程防呆上界 600 秒；只有超过 600 秒或需要跨引擎音画延续时，才考虑多 Job。
 
-预检**不覆盖**的：权重是否已安装、显卡架构是否匹配（这两项在 Runner 启动时核对，见 §8）；LoRA 是否在 Tela 支持的格式内、显存是否够——只有真跑一段才知道。
+预检**不覆盖**的：权重是否已安装、显卡架构是否匹配（这两项在 Runner 启动时核对，见 §8）；LoRA 是否在 Tela 支持的格式内、显存是否够——按实际显存与显存档位选择窗口/分辨率。
 
 ### 9.4.1 时长口径：三个秒数本来就不一样，这是正常的
 
@@ -334,23 +339,23 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 任务内模型路径 | 需要 `extra_model_paths.yaml` | 不需要（`tela_models` / `TELA_MODELS`） |
 | 服务日志 | `cf-server.log` | `tela-server.log`（8791）/ `tela-server-<port>.log`（换端口后，避免与旧实例抢文件锁） |
 | 外部音频 | 复制进 ComfyUI 的 input 目录（`comfy_input_dir`） | 路径直接交给 Tela（非 ASCII 时暂存） |
-| 续接 | AddGuide 引导链（需真实接通并验证） | **不提供 AddGuide**。显式 `runtime_refs` 截帧作普通参考图 |
+| 续接 | AddGuide 引导链（需真实接通） | **不提供 AddGuide**（ComfyUI 专属）。可选 `runtime_refs` 截帧、windowed 窗口化、媒体 Extend 或 `latent_extend` 潜空间续接（Tela 内 `--decode off` + `tela decode`） |
 | 动作引导 | `ref_videos.ref_video_0..2`（IMAGE 帧序列，节点最多 3 条，24 fps / 2–10 s，靠 `VHS_LoadVideo` 喂；Runner 用 `video_input_slots` 写 `video` 与 `force_rate/custom_width/custom_height/frame_load_cap`，`guide_link` 只接本段实际送的那 1 条） | `ref_video_0..3`（0.4.36+ 支持多条，但默认只送 1 条；`guide_mode: slots` 才分槽）；必须 24 fps；单条 ≤10 s |
 | 多机位 / 多段动作参考 | 默认拒绝多段；显式 `guide_mode: "concat"` 且合计 ≤10 s 才拼成 1 条喂第 1 个槽（`guide_mode: slots` 才每条一个加载节点 + 一个 `ref_video_k` 槽，上限 3，各自可带音轨 `ref_video_audio_k`） | 显式拼接：`guides/<段号>_guide.mp4`（统一画布、24fps、合计 ≤10 s；音轨一并拼接，全有或全无），提示词 `<Video 2..N>` 归一到 `<Video 1>` |
 | 能力声明（`capabilities`） | 从用户工作流的节点取值，常为「无法从工作流确认」 | 视图自带模板能力：8 图槽、4 条引导视频槽（Runner 默认只送 1 条）、音频输入支持、FPS 固定 24、引擎单次采样上限 651 帧（仅作边界）、普通短片段 ≤124 帧、windowed 长镜头连续生成、字幕支持（Runner 合并后烧录）、MP 可调 0.1–1.0 |
 | 宽高对齐 / 帧网格 | 由工作流决定 | 32 的倍数 / 17k+5 |
 | 模型在场核对 | `object_info` 逐类比对 | `/v1/models` 或 `tela doctor --json` |
 | 停止 | `/interrupt` + 清空队列 | 删除排队任务 + 关启动窗口 |
-| 生图 | Qwen2.1 工作流、资产生图均可 | H3-Image 独立模板：视频工程走 `TelaImage` 节点（`image/h3-image-t2i.json` / `h3-image-i2i.json`，i2i 的 ref 槽可选，不给 ref 就是 t2i）；Galgame 走启动器自带的 `TelaImageClient`（`tela render` cli，引擎由 `image_generation.engine` 决定）。`tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI |
+| 生图 | Qwen2.1 工作流、资产生图均可 | H3-Image 独立模板：视频工程走 `TelaImage` 节点（`image/h3-image-t2i.json` / `h3-image-i2i.json` / `h3-image-inpaint.json`，i2i 的 ref 槽可选，不给 ref 就是 t2i；inpaint 用 canvas/mask/denoise）；Galgame 走启动器自带的 `TelaImageClient`（`tela render` cli，引擎由 `image_generation.engine` 决定）。`tools/gen_image.py`（Qwen2.1）仍只走 ComfyUI |
 | 引擎选择 | `project.json` 的 `engine` | P1 能力确认后锁定 `project.json.engine`（`engine_policy.preference` 仅作记录）；运行中缺二进制/权重/OOM 直接失败，不自动回退，要换引擎新建项目 |
 | 任务规格 | `project.json`（含节点号） | 另出 `video-job-spec.json`：引擎中立的 job 列表，不含提示词正文 |
 | 迁移判断 | 无 | `tools/tela_migrate.py` 判 M0–M4，决定直接迁 / 拆段 / Hybrid / 留 CF |
 
 ## 11. 不做的事与已知限制
 
-- 不用 Tela 的 `--shots` 批量分镜、RefMod、Viggle 预设、`tela quantize`；不改 Tela 仓库。
-- **Tela 0.6.x 尚未接入 Runner 的能力**（只做到 compat 登记 / 模板槽位 / 参数解析）：Latent Extend 的 `.safetensors + --decode=off + tela decode` 链路（跨段 Extend 仍走原 mp4 尾部重编码桥接，功能可用但不是 latent 无损方案）；`--residency` / `--one-shot` / `--ram-budget` 的 policy 开关（需要时写进模板键、`tela_serve_args` 或环境变量）。参考修饰后缀（`ref_modifiers`）已按 §4 接入 cli 通道但尚未真机验证。不得把这些说成已接入或已验证。
-- **FL2VA 官方权重已在本机补齐（2026-12-31）**：`E:\Users\Administrator\Documents\ComfyUI\models\diffusion_models\minimax_h3_fl2va_pruned_int8_convrot.safetensors`（20,970,379,616 B，sha256 `e889202c…03c47a`，官方 `Comfy-Org/MiniMax-H3`）与 `...\models\loras\minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors`（1,956,193,000 B，sha256 `08cfe946…f9980`，官方 `lightx2v/Minimax-h3-Turbo` 的 768p 版；`Comfy-Org/MiniMax-H3` 里的同名文件不带 `768p` 后缀，不要混用）。`tela doctor` 已识别两份文件，`tela_env.py check` 与 `setup_tela.py plan` 均无缺件；但 FL2VA/I2VA/L2VA 官方 8-step 配方尚未真机出片，不得写成已验证。缺权重时仍按硬失败处理，不静默回退 hybrid。
+- 不调用 Tela `quantize` 做二次量化、不改 Tela 仓库；Tela `--shots` / RefMod / Inpaint / Latent Extend 已按本包接线使用（见 §3、§4），不能因曾标为未接入而继续绕过或伪造替代。
+- **Tela 0.6.x 能力使用**：Latent Extend 使用 `--extend <latent.safetensors>` + `--decode off` + `tela decode` 做 latent 无损续接，必要时用 `--prefix-noise-aug` 平衡续接条件与新动作；`--residency` / `--one-shot` / `--ram-budget` 写入模板键、`tela_serve_args` 或环境变量由 Provider/CLI 管理；参考修饰后缀（`ref_modifiers`：`:w<range>` / `:prompt` / `:match` / `:max`）走 cli 通道；`--shots` storyboard 走 `render_strategy=multi_shot` + `storyboard`；Inpaint 走 `h3-image-inpaint` + `canvas/mask/denoise`。官方支持即默认可用，显存不足时按档位选择量化/窗口/替代方案，不降级全局能力声明。
+- **FL2VA 官方权重**：官方 FL2VA INT8 权重 `minimax_h3_fl2va_pruned_int8_convrot.safetensors`（`Comfy-Org/MiniMax-H3`）与 LightX2V 8-step 768p LoRA `minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors`（`lightx2v/Minimax-h3-Turbo`；`Comfy-Org/MiniMax-H3` 里的同名文件不带 `768p` 后缀，不要混用）按需安装在 `diffusion_models/` 与 `loras/`；缺权重时由 `tela_env.py check` / `setup_tela.py plan` 列出，按需下载，不静默回退 hybrid。
 - 官方底模必须经 `plan` + 用户确认后下载：`python tools/setup_tela.py plan --tier auto|int8|nvfp4` 只读列缺（含 `base` + `ref2va` + Pika LoRA，以及 `group=fl2va` 的 FL2VA 主权重与 LightX2V 8-step LoRA），用户确认后 `apply --plan <plan.json> --confirmed`；已有官方权重不重复下载。启动器在工程未记录 checkpoint 时先 `resolve-ref2va` 只读解析，缺权重才列清单并询问；静默模式不下载。
 - 基础组件 / LoRA / 可选图像 VAE 的完整权重清单由 `python tools/setup_tela.py plan --models <根目录>` 生成（同一份 `profiles.json`，官方 repo + path 拼直链）；用户确认后 `apply --plan plan.json --confirmed` 才下载。Pika LoRA 官方未给仓库内路径时只给仓库地址并标 manual，不猜路径。
 - 引导视频没有起点偏移；`pins` 不能用于多参考图的续接；**参考视频单条硬上限 10 秒、24 fps**（翻拍直传与动作迁移统一；超过直接报错、不自动截断；段长不足 10 s 时按 5+17k 网格裁到段长），默认只允许 1 条，只有显式 `guide_mode: "concat"`（合计 ≤10 s）或 `"slots"` 才动多段（要服务端 ≥0.4.36，且多条会吃显存）。
@@ -359,25 +364,22 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - Tela 没有 ComfyUI 的多节点特效链（多 LoRA 串联、任意后处理、字幕烧录）：换引擎时按能力清单降级，别硬套。
 - **Tela 长视频是窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不是“永久禁止分窗”**：长镜头统一走 `windowed_long_video` 连续窗口生成，不再把 651 帧以内的整条长镜头作为单次直出路线。窗口帧数落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算。R3 起 AI 只写完整单 Shot 的带时间码正文（`At MM:SS.mmm` / `From ... to ...`，覆盖到目标时长并写清窗口尺度动作）；构建期 `compile_window_prompts()` 自动生成每窗局部提示词，preamble 共享、重叠区承接、advance 区推进新动作，再以 ` || ` 写入 `project.json`。手工 ` || ` 分块仍兼容；块数不等于窗口数或相邻块相同直接失败。`windowed` 第一阶段只允许 `tela_transport=cli`；`server` 的请求级窗口参数会被忽略，只能把真实帧数写进 `tela_serve_args`。
   为什么强调 `rope=global`：窗口化时 `rope=local` 会让每个窗口从 0 起算，晚窗口把开场描述当成自己的开头——实测 13.4 s 段 6 窗时 9 s 后又回跪。全局时间轴可避免这种重读；提示词仍要按窗口分开，不能整段重复。
-  实测：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧单窗跑通，峰值 14.99 GB、单段 5 分 03 秒（旧版 6 窗 6 分 08 秒，更慢）。651 帧 / 30 s / 60 s 的真实接缝尚未实测；不得把离线合同测试当作样片通过。
+  显存参考：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧约 15 GB 峰值；更长片段按显存档位与窗口策略执行，显存不足时按真实 OOM 报错处理。
   **1.0MP 是 16GB 档的实测建议值，不是 Tela 引擎硬上限**：硬约束只有宽高为 32 倍数、帧数在 `17k+5` 网格、模板槽位。1.2MP（如 9:16 的 832×1472）允许执行，构建期只打印显存风险 warning；OOM 原样报错，不自动降档。
 - **显存预算只决定用哪套工作流 / 权重档**（16GB 档的 Tela 原生 ref2va-NVFP4 与 8GB 档的 W6A8 由档位自动选；12GB+ 只认官方 INT8/NVFP4，本地 hybrid 不再自动冒充官方；`fl2va-nvfp4` 与 INT4 只能显式 `--profile` 指定），永远不作为切窗、缩时长、降分辨率的理由。OOM 是真实失败：Runner 打印【显存不足 · 真实失败】与换挡顺序，降 MP 仅在用户确认后执行。
-- **运行期验证只信日志，不信配置**：Runner 读窗口日志的 `windows=N`，必须等于构建期 `expected_windows`；不一致立即中止，并把该段产物改名 `*.badwindows.mp4`（禁止进入合成）。`windowed` 任务拿不到窗口统计 → UNVERIFIED，不静默放行；cli 通道同样扫 `tela render` 的 stderr 判定。
+- **运行期验证只信日志，不信配置**：Runner 读窗口日志的 `windows=N`，必须等于构建期 `expected_windows`；不一致立即中止，并把该段产物改名 `*.badwindows.mp4`（禁止进入合成）。`windowed` 任务拿不到窗口统计 → 中止并报错，不静默放行；cli 通道同样扫 `tela render` 的 stderr 判定。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
 - Tela 仓库 `comfyui/` 下有一组替 `tela serve` 转发请求的轻量 ComfyUI 节点（`TelaVideoRender` / `TelaImageRender`，输出 `video_path`）。它不是本包的 Tela 路线，未经本包测试；要用的话按 ComfyUI 路线的"用户自带工作流"处理。
 
-## 12. 验证状态
+## 12. 能力使用口径
 
-**升级 / 改模板 / 改 Runner 之后怎么回归**：`references/engine-upgrade-runbook.md`（下载→校验→解压→起服→静态审计→最小质量矩阵→落地→回滚），矩阵工具是 `tools/engine_smoke_matrix.py`（`--run` 会用 `execution-policy.json` 自动起服、跑完收掉，报告落在 `<工程>/.engine-smoke/<时间戳>/report.md`）。
+**升级 / 改模板 / 改 Runner 之后怎么回归**：`references/engine-upgrade-runbook.md`（下载→校验→解压→起服→静态审计→最小质量矩阵→落地→回滚）；矩阵工具 `tools/engine_smoke_matrix.py` 只用于升级回归与性能观察，不作为能力可用前提。
 
-| 项目 | 状态 |
+| 项目 | 口径 |
 |---|---|
-| 模板里的采样配方 | 取自 Tela 官方文档，**已经真机渲染验证**（2026-12-06，RTX 5080 16GB · tela v0.4.27）：当时的 NVFP4 ref2va 模板缺省配方直跑通过（该缺省已于 2026-12-08 改为 INT8 混合主干） |
-| 真机冒烟（静态图、单图视频、带音频、续接、中文路径暂存、当时 `nvfp4` 与 `nvfp4a8` 对比） | **静态图 / 单图视频 / 带音频 / 续接已通过**（0.29MP / 39 帧：三段 416×736 @24fps 全含 aac 音轨、续接末帧进 `<Picture 2>`、TelaImage 出 0.96MP PNG；实测 nvfp4 装载 2.9 s、50/50 层驻留 11.4 GB、文本编码器 mmap 流式、每段 ~19 s）。**中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测**。另见 `TELA_SETUP_GUIDE.md` §10 两条实机新坑：serve 缺省 checkpoint 指向社区权重需 `--checkpoint` 覆盖；原缺省端口 8765 会落在 Hyper-V 保留端口段（WSA 10013），现缺省改为 8791，且启动器遇占用/保留段会自动换端口 |
-| 动作迁移（多段参考 → `prepare_guide` 归一 → 单 guide 出片） | **已通过**（2026-12-08，0.4.31 + RTX 5080 16GB + `dit=nvfp4a8 / vae-video-dec=int8 / text=int4`，当时配置；现默认 `dit=int8`）：两段各 3 s 带音轨参考 → `S01_guide.mp4` 672×1184 / 73 帧 / 音轨完整 → 出片 672×1184 / 3.04 s / 带音轨（DiT 59 s）。`--quant` 必须拆成多个参数，逗号串会被 Tela 拒 |
-| 0.5.4 升级 + 多 guide 直送 + 图片生成 | **已通过**（2026-12-08，tela 0.5.4 `abi v4`，RTX 5080 / 16GB，0.1 MP·224×416·22 帧·2 步）：`serve` 8 s ready；同一工程 3 个图片任务（文生图 / 单图改 / 双图改，224×416 PNG 全部落盘）+ 8 个视频组合（单图、双图、1/2/3 条 guide、2 guide + 独立音频、续接末帧、generate 音轨）全部出片；2 条与 3 条 guide 单请求直送 `/v1/videos` 成功（4.3 s / 5.6 s）。**多 guide + `audio=forced` 不给独立音频会被服务端拒**，Runner 现在提交前就拦 |
-| 0.6.1 静态适配 | **已通过（仅静态层面）**：`compat.TELA_TESTED=(0,6,1)` 与 0.6.0/0.6.1 能力门槛登记；`prefix-noise-aug` 门槛改 0.6.0；FL2VA/I2VA/L2VA 预检不再误拦、允许参考图与不冲突 pins、碰撞帧号报错；窗口零历史采样器集合更新；drift 登记改用到的 0.6.x 参数；`tela_env.py check` 与单测。官方 FL2VA INT8 与 LightX2V 8-step LoRA 已于 2026-12-31 落盘并经 `tela doctor` 识别、SHA256 对上 Hugging Face。**仍未做真实出片验证**：0.6.1 的官方 8-step 首尾帧配方、参考组合与 latent Extend 均无真机片样 |
-
-
-
-
+| 模板采样配方 | 以 Tela 官方文档与 0.6.1 模板参数为准（INT8 混合主干为当前默认；FL2VA 走官方 FL2VA INT8 + LightX2V 8-step 或 25 步 base） |
+| Tela 0.6.1 能力 | 默认全部可用：首尾帧 + 参考/不冲突 pins、Latent Extend、参考作用域、`--shots` storyboard、Inpaint、FL2VA 25-step Profile、`--residency`、`--one-shot`、`--ram-budget`、`--prefix-noise-aug` |
+| 明确不支持 | 多音频轨（`--audio` 单值）、`--guides`（AddGuide 属 ComfyUI 路线） |
+| 版本 | 最低兼容 0.4.31；当前能力对照基线 0.6.1；低于最低支持才阻断，其余默认支持 |
+| 显存 | 唯一默认物理限制；按显存档位选择量化、窗口化、拆分 Job 或降档 |
+| 状态记录 | 能力目录/能力位/模板不再记录是否跑通，不设 verified/unverified/degraded 门槛 |

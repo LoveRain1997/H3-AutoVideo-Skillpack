@@ -1,22 +1,22 @@
-# profiles/ —— Workflow Profile 与 Execution Strategy 持久化位置
+# profiles/ —— Workflow Profile 与 Execution Strategy 登记
 
-本目录是规格 `reports/workflow-profile-execution-strategy-spec.md` 的草案持久化位置。当前全部为 `candidate`，**不是可执行合同**——静态分析/构建/运行时/视觉证据未齐前不得当可用 Profile 使用。
+本目录登记工作流路线（Workflow Profile）与执行策略（Execution Strategy），供 `workflow_resolver.py` 只读选择。第三方 Provider（ComfyUI / Tela）支持的路线默认可用，不记录是否跑通、不设运行/视觉证据门槛，也不因 `candidate` 标签锁死能力；唯一默认限制是显存/硬件与上游明确不支持的策略。
 
 ## 目录
 
-- `workflows/`：Workflow Profile（描述具体工作流图实现）。
+- `workflows/`：Workflow Profile（描述具体工作流图/模板实现）。
 - `strategies/`：Execution Strategy（描述分段/续接/窗口化方式）。
 
-## 当前草案
+## 当前登记
 
-| 文件 | 类型 | 状态 | 关键限制 |
+| 文件 | 类型 | 说明 | 关键边界 |
 |---|---|---|---|
-| `workflows/cf.h3.ref2va.standard.json` | Profile | candidate | 源 UI 工作流真实存在；API 可执行图按工程派生，仓库内无随包副本；未做 build/runtime 验证 |
-| `workflows/tela.h3.ref2va.json` | Profile | candidate | Tela 单节点模板（产物类型与 CF 不同）；静态证据，无运行证据 |
-| `strategies/cf.addguide_continuation.json` | Strategy | candidate | 复用基础 Profile + R-005 图补丁；不复制 Recipe 步骤 |
-| `strategies/tela.windowed_long_video.json` | Strategy | candidate | 不预设独立 Profile；不是 AddGuide，不是分段合并 |
+| `workflows/cf.h3.ref2va.standard.json` | Profile | ComfyUI Ref2VA 基线，API 图由工程从包内 UI 派生 | 多参考不等于硬首尾帧；严格首尾帧改 FL2VA |
+| `workflows/tela.h3.ref2va.json` | Profile | Tela 单节点 Ref2VA 模板 | 槽位按模板；不复制模板参数 |
+| `strategies/cf.addguide_continuation.json` | Strategy | 复用基础 Profile + R-005 图补丁派生 | 基础图不自动获得 AddGuide |
+| `strategies/tela.windowed_long_video.json` | Strategy | Tela 窗口化长视频执行策略 | 不是 AddGuide，不是分段合并 |
 
-**Windowed 为何没有 Profile**：规格评审确认它是执行过程，除非证实 Tela 存在具有独立拓扑/接口的窗口工作流模板，否则不为策略单独建 Profile。
+**Windowed 为何没有 Profile**：它是执行过程，不为策略单独建 Profile。
 
 ## 校验
 
@@ -25,13 +25,10 @@ python tools/workflow_profile.py list
 python tools/workflow_profile.py check --strict
 ```
 
-> 仓库暂无对应的 pytest 文件；以 `workflow_profile.py check --strict` 与 `workflow_resolver.py validate-derived` 的只读输出为准。
-
 **Resolver（只读、确定性选择）**：
 ```bash
 python tools/workflow_resolver.py resolve --request <request.json>
 python tools/workflow_resolver.py validate-derived --record <derived.json>
 ```
-request 含 `project.engine_lock` / `director_requirements.required_capabilities` / `model.profile_id` / `execution.strategy_id` / `selection.required_evidence`。未声明能力按 `unknown` 处理；`candidate` 不可自动选；多候选返回 `needs_user_decision` 不静默选。
 
-校验是**只读静态检查**（schema、ID 引用、源文件哈希、证据等级门槛、能力开放世界、派生 Recipe 兼容性）；不启动模型、不占 GPU。真实产物哈希或签名未定的字段如实报出，不会悄悄当已验证。
+Resolver 只检查引擎锁定、模型路线、能力支持与策略兼容；不按运行/视觉证据等级拒绝候选。多个候选仍返回 `needs_user_decision`，不静默选择。

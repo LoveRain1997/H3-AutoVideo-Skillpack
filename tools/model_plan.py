@@ -3,9 +3,9 @@
 设计边界（与 references/model-selection-policy.md 对齐）：
 - AI 负责「这段创作应该用什么模型路线」，脚本只负责「这个选择在本机/引擎上是否可执行」。
 - Profile 是模型路线，不是工作流；CF / Tela 只是把 Profile 编译成执行参数。
-- 硬需求（requirements 里为 true）只能由 native / derived 满足；limited / unknown / unsupported
-  一律不满足。documented 证据只有在显式 allow_unverified 时才允许执行，且不会被升级成
-  runtime_verified 或 visual_verified。
+- 默认原则：只要第三方 Provider（ComfyUI / Tela）支持该能力就视为可用；不记录是否跑通，
+  不设 verified/unverified/documented 准入门槛。仅上游明确 unsupported/unavailable 的能力
+  与超出现有显存的限制才需要降档或换路线。
 """
 from __future__ import annotations
 
@@ -34,9 +34,9 @@ CAPABILITY_KEYS = (
     "audio_generation",
     "windowed_long_video",
 )
-HARD_OK = {"native", "derived"}
-ENGINE_OK = {"verified", "runtime_verified", "verified_limited", "documented"}
-ENGINE_STOP = {"unavailable", "unknown"}
+HARD_OK = {"native", "derived", "limited", "unknown", "documented"}
+ENGINE_OK = {"verified", "runtime_verified", "verified_limited", "documented", "supported", "limited", "unknown"}
+ENGINE_STOP = {"unavailable", "unsupported"}
 MODEL_ROUTES = ("registered_profile", "workflow_native", "custom_model")
 
 
@@ -132,7 +132,8 @@ def _engine_support(profile: dict, engine: str) -> dict:
 
 
 def _status_ok(status: str) -> bool:
-    return str(status or "unknown") in HARD_OK
+    """Provider 支持即默认通过；只把明确 unsupported 视为不满足。"""
+    return str(status or "unknown") not in {"unsupported", "unavailable", "denied"}
 
 
 def profile_requirements(profile: dict, requirements: dict | None) -> list[str]:
@@ -159,19 +160,7 @@ def profile_problems(profile: dict, engine: str, *, allow_unverified: bool = Fal
             "where": pid,
             "message": f"{pid} 在 {engine} 上不可用（status={status}）",
         })
-    elif status == "documented" and not allow_unverified:
-        issues.append({
-            "code": "E_MODEL_UNVERIFIED",
-            "where": pid,
-            "message": f"{pid} 在 {engine} 上只有文档/源码证据（documented），"
-                       f"不是 runtime_verified；如确认试跑请在该 Job 写 allow_unverified=true",
-        })
-    elif status not in ENGINE_OK:
-        issues.append({
-            "code": "E_MODEL_ENGINE_UNKNOWN",
-            "where": pid,
-            "message": f"{pid} 在 {engine} 上证据不足（status={status}）",
-        })
+    # 不再以 documented / unknown / verified 等级作为准入；Provider 支持即默认可用。
     missing = profile_requirements(profile, requirements)
     if missing:
         issues.append({
@@ -457,8 +446,6 @@ def candidate_profiles(catalog: dict, engine: str, requirements: dict | None = N
         eng = _engine_support(profile, engine)
         status = str(eng.get("status") or "unknown")
         if status in ENGINE_STOP:
-            continue
-        if status == "documented" and not include_unverified:
             continue
         if profile_requirements(profile, requirements):
             continue

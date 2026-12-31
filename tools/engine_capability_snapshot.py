@@ -58,8 +58,9 @@ def _fact(namespace: str, cid: str, status: str, *, allowed=None,
           verification="static_evidence", evidence=None, reason="",
           derivation=None, scope="") -> dict:
     assert status in STATUSES, status
+    # 不记录是否跑通/视觉验收：只描述当前工作流/模板是否接通与执行政策。
     out = {"namespace": namespace, "id": cid, "status": status,
-           "allowed": allowed, "verification_level": verification,
+           "allowed": allowed,
            "evidence": list(evidence or []), "reason": reason}
     if derivation:
         out["derivation"] = derivation
@@ -719,8 +720,7 @@ def revalidate(snapshot: dict, project: Path | None = None) -> dict:
         elif profiles_changed and namespace == "creative-decision-feature" \
                 and engine == "tela":
             why = "profiles.json 已变化，上游登记必须重新核对"
-        elif runner_changed and (namespace == "creative-decision-feature"
-                                 or f.get("verification_level") == "runner_path_confirmed"):
+        elif runner_changed and namespace == "creative-decision-feature":
             why = "Runner 注入/消费路径已变化，必须重新核对"
         if why:
             f["status"] = "unknown"

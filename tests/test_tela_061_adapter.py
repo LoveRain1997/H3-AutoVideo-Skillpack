@@ -41,9 +41,12 @@ def _preflight(mode, n_refs, pins=None, first=True, last=True, seconds=3):
 
 
 class Tela061CompatTests(unittest.TestCase):
-    def test_tested_baseline_is_061(self):
-        self.assertEqual(compat.TELA_TESTED, (0, 6, 1))
-        self.assertEqual(compat.tela_status((0, 6, 1))["state"], "tested")
+    def test_baseline_is_061_and_newer_default_supported(self):
+        self.assertEqual(compat.TELA_BASELINE, (0, 6, 1))
+        self.assertEqual(compat.tela_status((0, 6, 1))["state"], "supported")
+        newer = compat.tela_status((0, 7, 0))
+        self.assertEqual(newer["state"], "supported")
+        self.assertFalse(newer["blocking"])
 
     def test_split_ref_preserves_modifiers(self):
         self.assertEqual(runner.tela_split_ref("a.png:0.92mp"), ("a.png", "0.92mp"))

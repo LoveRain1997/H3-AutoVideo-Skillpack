@@ -11,11 +11,11 @@ DICI 是领域导演、功能 Skill、Resolver 与执行脚本之间的**统一�
 
 ## AI 执行入口
 
-实际视频决策使用 `python scripts/h3av.py capability context --project P` 得到 Job 索引，再加 `--job JOB_ID` 读取单段。首屏 `agent_head` 提供当前发现哈希、必须比较的真实候选及分区查询命令。工具输出截断时分别查 `--section model`、`sampling`、`conditions`、`requests`；这些是同一完整发现与解析的只读视图，不是新增审批或决策文件。每段用同一 discovery_sha256 比较模型、采样及条件的真实组合，再写现有八轴决策并 `capability decisions-check`。决策模板会预填 discovery 已证明的引擎/工作流/参考/音频事实；未修改的 Provider 默认加速 LoRA 自动预填 retain，创作型/未知 LoRA 仍保持空白等待用户确认；continuity、postprocess 等创意轴保持空白。不要把 expected 值当作艺术推荐，也不要把目录候选当真机证明。
+实际视频决策使用 `python scripts/h3av.py capability context --project P` 得到 Job 索引，再加 `--job JOB_ID` 读取单段。首屏 `agent_head` 提供当前发现哈希、必须比较的真实候选及分区查询命令。工具输出截断时分别查 `--section model`、`sampling`、`conditions`、`requests`；这些是同一完整发现与解析的只读视图，不是新增审批或决策文件。每段用同一 discovery_sha256 比较模型、采样及条件的真实组合，再写现有八轴决策并 `capability decisions-check`。决策模板会预填 discovery 已证明的引擎/工作流/参考/音频事实；未修改的 Provider 默认加速 LoRA 自动预填 retain，创作型/未知 LoRA 仍保持空白等待用户确认；continuity、postprocess 等创意轴保持空白。不要把 expected 值当作艺术推荐；目录候选只表达 Provider 支持与能力边界，第三方支持即默认可用。
 
 ### 能力导航语义
 
-先按作品与素材思考可用技法，跨领域候选按需要取用；不是强制清单。目录等级不是当前 Job 的要求，目录实现与历史验证不是本机可用证明。未登记不代表遗漏，登记不代表选择或通过；实际取舍写现有导演计划与 DICI 请求。已锁引擎不得切换，其他引擎只作对照；执行由 capability context、discover、resolve、decisions-check 等现有合同验证。
+先按作品与素材思考可用技法，跨领域候选按需要取用；不是强制清单。目录等级不是当前 Job 的要求，不记录是否跑通；第三方 Provider 支持即默认可用，显存/硬件不足时降档。未登记不代表遗漏，登记不代表选择；实际取舍写现有导演计划与 DICI 请求。已锁引擎不得切换，其他引擎只作对照；执行由 capability context、discover、resolve、decisions-check 等现有合同验证。
 
 ## 它不是什么
 
@@ -89,9 +89,9 @@ H3 Skillpack 是统一创作入口，也是能力并集型系统，不是取引�
 - **长镜头连续生成是单一创作能力。** 导演只提“同一长镜头持续多长时间、中间要发生什么”，不选择窗口化、Extend 还是 AddGuide；具体走同 Job 内部窗口、跨 Job 续接还是 AddGuide 引导，由 Provider 适配按引擎能力、时长和返工边界内部决定。Windowed Long Video、Tela Extend、AddGuide Chain 是 Provider 实现机制，不作为三个导演可见能力分别暴露。Skillpack 不提供“一次生成整条长镜头、不做连续接力”的路线，长镜头一律由 Provider 按统一能力完成连续生成并收尾成一条成片。迁移前现有能力目录中的机制 ID 暂作实现层登记保留，后续实现轮合并到统一能力。
 - 不为兼容较弱 Provider 而限制领先 Provider 的新能力，也不要求两个 Provider 的 H3 功能完全对等。
 - 新能力先通过现有能力目录、模型档案、Provider 适配与能力解析封装，再向导演开放；禁止绕过 H3 统一能力层直接拼装 Tela CLI。
-- 上游官方支持但尚未封装的能力标为“未接入”，不得伪造支持或用近似机制冒充；封装后未真跑标为“未验证”；当前环境缺权重/依赖标为“不可用”；由导演重新选择合法实现，遵守引擎锁定，不静默换引擎或降级。
+- 第三方 Provider 支持且已封装的能力默认全部可用，不记录是否跑通，不设“未验证”门槛；缺权重/依赖按需准备，显存不足按档位降档或拆分。仅上游明确不提供入口时才标 unsupported，由导演重新选择合法实现，遵守引擎锁定，不静默换引擎或降级。
 - Tela 路径的提示词语法与结构（包括非 Ref2VA 组织、compact 适用条件、首尾帧标签与参考组合）按 Tela 官方规范；H3 只可在官方允许范围内增强艺术表现，不自行制定与引擎原生规范相反的旧限制。
-- 官方支持、工程接入、真实运行验证三者分开记录；状态表达复用 `references/capability-abstraction/status-semantics.md` 的现有维度，不另建注册系统。
+- 状态表达只描述 Provider 支持与能力边界，复用 `references/capability-abstraction/status-semantics.md` 的现有维度；不记录运行/视觉验证状态，不另建注册系统或跑通清单。
 
 ## 最小用法
 
@@ -103,7 +103,7 @@ python scripts/h3av.py capability check --request task/capability-requests.json 
 
 `capability resolve` 只选择已登记的 Skill/脚本实现，并报告 `satisfied` / `degraded` / `blocked` / `unknown` / `needs_confirmation`。它不生成 `build-config`；`build-config` 仍由 `h3av config generate` 生成。传 `--project`（或请求文件位于 `<project>/task/` 时自动推断工程根）会：
 - 把 `inputs.*.asset_id` 对照 `assets/manifest.json` / `project.json.assets` 核验；硬输入资产不存在或文件缺失返回 `blocked`，没有工程上下文时至少写 `asset_ref_unverified:<id>` 警告；
-- 读取工程锁定的引擎与 `continuity_capabilities`，把 `video.condition.*` / `video.h3.i2va|l2va|fl2va` 投影到真实引擎事实；CF 缺 `image_keyframe` 时硬首帧返回 `blocked`，没有连续性事实或没有引擎事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`），不做引擎中立的乐观判断。
+- 读取工程锁定的引擎与 `continuity_capabilities`，把 `video.condition.*` / `video.h3.i2va|l2va|fl2va` 投影到真实引擎事实；CF 缺 `image_keyframe` 且该引擎明确不提供时硬首帧返回 `blocked`，路由可用性以 `resolve --task` 的第三方支持结果为准。
 
 存在 `task/capability-requests.json` 时，`h3av config generate` 会读取 `task/capability-resolution.json`：`hard_blocked=true` 或 resolution 引擎与 build-config 引擎不一致会直接失败，已选实现写入 `build-config.source.json`，让 resolution 真正成为编译输入而不是死端。
 
@@ -143,7 +143,7 @@ Unknown custom CF frame/timecode paths need specialized evidence. `video.continu
    blocks. The existing build rechecks selected evidence. LoRA review exposes active loader
    names/strengths, marks unchanged Provider default acceleration LoRAs, and runs decision-only
    matching for creative/custom LoRAs before build; weight identity, sampling compatibility
-   and approval remain subject to the existing strict build check. Static binding is not runtime or visual proof.
+   and approval remain subject to the existing strict build check. Static binding 只核对权重/槽位/映射依赖；不设运行或视觉验收门槛，第三方支持即默认可用。
    Write task/capability-requests.json with explicit unique request_id and scope. Every Job
    must have hard model.route_selection, execution.video_generation, exactly one video.h3.*
    route and, for CF, execution.workflow_analysis. Add real reference/continuity/audio/etc.
@@ -304,8 +304,7 @@ Tela compatibility source: [upstream CLI](https://github.com/sfumato-ai/tela/blo
 and [upstream README](https://github.com/sfumato-ai/tela): INT8/BF16 supports fold,
 branch and ref; INT4/NVFP4 require compatible low-bit modes. VAE quantization is
 not the DiT precision. Other low-bit or unverified weight families retain the
-conservative existing policy. Static compilation and CPU tests do not establish
-GPU execution or visual superiority. Existing projects must rediscover/resolve
+conservative existing policy. Static compilation only checks bindings and support; third-party supported routes are usable by default with VRAM as the physical limit. Existing projects must rediscover/resolve
 and rebuild with the current template/Runner after this policy change.
 
 Regression: `python -m unittest discover -s tests -p test_effective_job.py -v`.
@@ -342,7 +341,8 @@ Tela reuses the executable/version and doctor probes and the existing model
 inventory, GPU support policy, quant-format map and VRAM guidance. Compare actual
 checkpoint, LoRA, base stack, adapter, quant and GPU requirements. Local doctor
 cannot certify a remote or differently launched serve instance. GPU support
-remains the package's policy (new upstream claims require separate verification).
+follows the Provider support policy: third-party supported GPUs are usable by
+default; only explicit unsupported architectures or insufficient VRAM block/downgrade.
 Free VRAM is transient evidence; no new automatic low-bit selection policy.
 
 The platform report is separate from the static discovery hash so a transient
@@ -382,8 +382,8 @@ candidate IDs. Example (only if this graph really exposes both branches):
 ```
 
 For the model axis, compare same-route alternatives that are not statically
-rejected, including documented-only trial candidates. Explain hard condition
-mismatches, platform blockers and evidence limits where relevant. Other routes
+rejected, including Provider-supported candidates. Explain hard condition
+mismatches, platform blockers and capability boundaries where relevant. Other routes
 remain visible but require new scope/conditions and a fresh resolution before use.
 The gate checks exact candidate coverage and nonempty reasons only; it cannot
 judge whether the reasons are aesthetically correct. No fabricated dynamic/static

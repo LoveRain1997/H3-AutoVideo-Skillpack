@@ -40,7 +40,7 @@ core/
 - **reference-registry**：逐维参考权责（identity/face/hair/costume/…/text_overlay 各自声明 `authoritative/reference_only/inspiration_only/forbidden/not_provided`）。冲突按维度解决：用户逐维指定 > 媒体被指定的维度权威 > 已批准 Canon > 领域导演创作。`authoritative` 维度禁止被 Prompt 措辞覆盖。
 - **asset-registry**：canonical 与 variant 分离；canonical 文件禁止原位覆盖；哈希与路径不匹配即 `stale`，不得静默继续。
 - **review-report**：`reviewer_type=self_review` 不满足独立评审门；`NOT_RUN` 永不解释为 PASS。
-- **execution-record / capability-registry**：只有 `verified` 能力可自动执行；`unknown` 状态先查询原任务，禁止盲目重复提交；429 按用户策略停止，不静默换 Provider。
+- **execution-record / capability-registry**：ComfyUI、Tela 等第三方 Provider 支持的能力默认可用，不记录是否跑通、不设 verified/unverified 门槛；`execution-record` 记录任务运行生命周期（`unknown` 状态先查询原任务，禁止盲目重复提交；429 按用户策略停止，不静默换 Provider），不用于锁能力。
 - **DICI（`core/abstraction/`）**：导演与功能 Skill 之间的能力语义层。它只登记“要什么能力、哪个实现能做、缺什么”，不写领域计划正文、不写 `build-config`、不替代 `model-plan` 或 Runner 合同。状态按 `references/capability-abstraction/status-semantics.md` 的四维表达，执行生命周期仍留在 `execution-record`。
 
 ## 工具

@@ -177,8 +177,15 @@ def _context_fields(root: Path, route: str, scope: str, facts: dict) -> dict:
         (facts.get("user_reference_images") or []))
     shared = (root / "task/common/reference-registry.json").is_file()
     cap = _read_json(root / "task/common/capability-registry.json") or {}
-    claims = any(isinstance(c, dict) and (c.get("verified") is True or c.get("status") == "verified")
-                 for c in cap.get("capabilities") or []) if isinstance(cap, dict) else False
+    caps = cap.get("capabilities") if isinstance(cap, dict) else None
+    if isinstance(caps, dict):
+        caps = list(caps.values())
+    # 第三方支持即默认可用；仅当登记里明确全部不支持才为 false。
+    if not caps:
+        claims = True
+    else:
+        claims = any(isinstance(c, dict) and str(c.get("status") or "supported").lower()
+                     not in ("unsupported", "unavailable", "denied") for c in caps)
     plan = _read_json(root / "task/drama/drama-plan.json") if route == "drama" else {}
     return {
         "task": {"route": route, "task_type": task_type, "delivery_scope": scope},

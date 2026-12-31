@@ -44,12 +44,5 @@
     "cf.addguide_continuation（跨 Job 尾帧引导）",
     "independent_segment_generation（独立段生成后合并）"
   ],
-  "evidence": {
-    "static_analysis": "documented",
-    "build": "unknown",
-    "runtime": "unknown",
-    "visual": "unknown",
-    "ref": "references/generation-continuity-policy.md"
-  },
   "_note": "按规格 v3，Windowed 是 Execution Strategy，不预设独立 Workflow Profile（除非证实有独立拓扑/接口的窗口模板）。"
 }

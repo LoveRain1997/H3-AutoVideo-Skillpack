@@ -4,7 +4,7 @@
 > **触发时机**：任务选定执行引擎为 Tela 之后、写任何提示词之前；或用户说"tela 怎么装 / 第一次用 Tela"时。AI 必须按本文引导，不要只丢一句"请自行安装"。
 > 用 ComfyUI 的用户看 `COMFYUI_SETUP_GUIDE.md`，与本文无关。
 >
-> **来源约定**：标「官方」的内容取自 Tela 仓库 `sfumato-ai/tela` 的 `README.md` 与 `docs/cli.md`（基础说明 v0.5.18，视频解码更新至 v0.5.22；本包出片验证基线 0.5.4）；标「本包做法」的是本包自己的规定。
+> **来源约定**：标「官方」的内容取自 Tela 仓库 `sfumato-ai/tela` 的 `README.md` 与 `docs/cli.md`（基础说明 v0.5.18，视频解码更新至 v0.5.22；本包能力对照基线 0.6.1）；标「本包做法」的是本包自己的规定。
 > Tela 的安装、用法与权重下载是本包里的**知识**，由 AI 按用户各自的环境来设置——本文不包含任何一台机器的路径。Tela 程序本体按官方 Releases 安装；权重由 `python tools/setup_tela.py plan` 只读列缺、用户确认后 `apply --confirmed` 下载，不静默安装。
 
 ## 0. Tela 是什么，本包怎么用它
@@ -55,7 +55,7 @@ Tela 的 DiT 主干按架构与显存档分两套默认（用户 2026-12-09 定�
 - 参数分两条通道：`server` 只把真实帧数写进 `execution-policy.json` 的 `tela_serve_args`（`tela serve` 的启动参数）；`cli` 由 Runner 把每个 Job 的 `--window-frames / --window-overlap / --window-blend / --window-rope` 追加到 `tela render`。HTTP 请求级 `window_*` 会被 serve 忽略，所以 **windowed 第一阶段只走 cli**。
 - `pin` / `pin:carry` 支持全部 sampler；`warmup:4:5` / `average` 只支持 0-history sampler。`rope=global` 保留跨窗口全局时间坐标，同一连续动作默认用它；`local` 只用于每窗独立重置的明确设计。
 - **显存预算只决定用哪套工作流 / 权重档**，永远不作为切窗、缩时长、降分辨率的理由。OOM 让任务明确失败，把原样错误报给用户；换挡顺序 w6a8 → int4（显式 `--profile int4`）→ NVFP4（显式 `--profile nvfp4`），降 MP 要用户确认。
-- **运行期还要验日志**：Runner 读窗口日志的 `windows=N`，必须等于构建期 `expected_windows`。不一致立即中止，并把该段产物改名为 `*.badwindows.mp4`，禁止进入合成；`windowed` 任务日志没有窗口记录 = UNVERIFIED，不静默放行。外接服务请把 `execution-policy.json` 的 `tela_server_log` 指到它的日志。
+- **运行期还要验日志**：Runner 读窗口日志的 `windows=N`，必须等于构建期 `expected_windows`。不一致立即中止，并把该段产物改名为 `*.badwindows.mp4`，禁止进入合成；`windowed` 任务日志没有窗口记录 = 中止并报错，不静默放行。外接服务请把 `execution-policy.json` 的 `tela_server_log` 指到它的日志。
 - 实测依据（历史数据，当时用旧 INT8 混合主干；现默认官方 INT8/NVFP4）：RTX 5080 16 GB、1.0MP / 736×1344 / 328 帧（13.38 秒）——单窗峰值 14.99 GB、单段 5 分 03 秒；默认预算 `12gb` 时同一段被切成 6 窗（90 帧/窗、重叠 12 帧、`blend=pin`），耗时反而更长（6 分 08 秒），且每个窗口重读整段提示词，段内姿态会跳（见 `TROUBLESHOOTING.md` §28）。651 帧尚未在本机实测；过不去就报 OOM，不许偷偷改窗口计划。
 
 
@@ -114,7 +114,7 @@ tela doctor
 
 Windows 要在「x64 Native Tools Command Prompt for VS 2022」里执行同样的命令。
 
-**0.5.22（ABI v5）** 已核对 Windows 发行包版本、CLI 帮助和参数登记。见 [官方发布包](https://github.com/sfumato-ai/tela/releases/tag/v0.5.22) 和 [上游解码参数](https://github.com/sfumato-ai/tela/blob/v0.5.22/docs/cli.md)。新版实际出片待验证。更新用户级 `TELA_BIN` 后重启终端或宿主，再核对工程 `execution-policy.json` 中优先级更高的 `tela_bin`。旧工程自带的 Runner 和探针需要按当前合同重新构建才能使用新版检查。
+**0.5.22（ABI v5）** 已核对 Windows 发行包版本、CLI 帮助和参数登记。见 [官方发布包](https://github.com/sfumato-ai/tela/releases/tag/v0.5.22) 和 [上游解码参数](https://github.com/sfumato-ai/tela/blob/v0.5.22/docs/cli.md)。新版第三方支持即默认可用，不记录是否跑通，按显存档位执行。更新用户级 `TELA_BIN` 后重启终端或宿主，再核对工程 `execution-policy.json` 中优先级更高的 `tela_bin`。旧工程自带的 Runner 和探针需要按当前合同重新构建才能使用新版检查。
 
 默认沿用 `vae-video-dec=int8`。需要测试原生 FP16 视频解码时，在 0.5.22+ 的实际 Job 中指定 `vae-video-dec=fp16`，保留原 DiT 量化及其余采样设置。需备好 `vae/minimax_h3_video_vae_fp16.safetensors`，混用两种解码时两份权重都要保留。模型档案已绑定完整 quant 时须同步选择匹配的档案并重新解析。服务端版本以目标服务为准，客户端本地有权重不能证明远端已安装。
 
@@ -200,7 +200,7 @@ python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：�
 `resolve-ref2va` 是启动器的自动选项来源：只在 `tela doctor` 认到的权重里挑，名称按完整文件名精确对应，格式必须在 `profiles.json` 的兼容表内，能力要满足视频（模板带 `audio=generate` 时还要音频）。没有合格候选时退出码 `1`，不起来服务。
 
 退出码：`0` 环境就绪；`1` 有缺失或不满足，逐条列出，每项附带下载命令与落位说明；`2` 探针自身跑不起来（找不到 tela、`doctor` 失败）。
-探针**不能**确认的事：LoRA 是否在 Tela 支持的格式内、显存是否够跑目标段长——这两项只有真跑一段才知道。
+探针**不能**确认的事：LoRA 是否在 Tela 支持的格式内、显存是否够跑目标段长——按实际权重格式核对，显存不足时降档或窗口化。
 
 **Tela 模型四道硬门（缺模型必须在用户双击启动前暴露，不能靠启动后才报错）**：
 
@@ -270,7 +270,7 @@ python tools/tela_env.py resolve-ref2va --json   # 启动器用它挑权重：�
 - **LiteCa step cache**（0.5.24+，`--step-cache liteca`）：仅 10 步以上的确定性单阶段 ODE（`euler`、`piflow`、`res_multistep`、`dpmpp_2m`）启用；`lcm` 等随机采样器、6 步蒸馏、分窗、extend、DWD、keyframe 自动跳过。与 Spectral 不同时叠加。
 - **NVENC 导出**（0.5.24+）：`tela_video_codec: auto` 交给 Tela 探测 `h264_nvenc`，失败自动回退 `libx264`；`tela_video_preset: p4`。显式模板写了 `video_codec` / `video_preset` 时不覆盖。
 - **prefix noise augment**（0.5.26+）：默认关闭；只有显式把 `tela_prefix_noise_aug` 设为大于 0 且窗口混合为 `pin` 时才下发。
-- 版本基准：本包已用本地从源码编译的 **0.5.26**（ABI v5，RTX 5080/sm_120）跑通 Runner 的 `cli` 单次 Spectral、`serve` LiteCa 25 步与 NVENC 导出；`tools/compat.py` 的 `TELA_TESTED` 同步为 `(0, 5, 26)`。
+- 版本基准：Tela 0.6.1（ABI v5）；`tools/compat.py` 的能力对照基线为 `0.6.1`。Tela 支持的第三方能力默认全部可用，不记录是否跑通，唯一默认物理限制是本机显存/硬件。
 
 ## 8. 环境变量
 
@@ -388,7 +388,7 @@ Tela 视图（`project.tela.json`）自带 `capabilities`：8 个参考图槽、
 
 ## 12. 本包 Tela 通道的验证状态
 
-如实说明，未验证的不写成已验证：
+如实说明能力边界与真实失败（上游不支持、显存不足、缺依赖）：
 
 | 项目 | 状态 |
 |---|---|

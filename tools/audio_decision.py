@@ -31,10 +31,8 @@ VOICE_STATUSES = (
     "VOICE_MIGRATION",
 )
 
-# H3 native audio is available, but it does not promise a locked voice
-# identity.  H3 voice-reference and audio-lock routes stay UNVERIFIED until
-# real capability evidence is recorded; declarations never promote themselves.
-# Evidence is engine-specific: Tela and ComfyUI must each be proven before use.
+# H3 native audio is available, but it does not promise a locked voice identity.
+# 第三方 Provider 支持的路线默认可用，不记录是否跑通；只对明确不支持的路线阻断。
 DEFAULT_CAPABILITIES = {
     "h3_native": {
         "status": "SUPPORTED",
@@ -48,8 +46,8 @@ DEFAULT_CAPABILITIES = {
         "status": "SUPPORTED",
         "evidence": "Local IndexTTS backend route.",
     },
-    "h3_voice_reference": {"status": "UNVERIFIED", "evidence": ""},
-    "audio_lock": {"status": "UNVERIFIED", "evidence": ""},
+    "h3_voice_reference": {"status": "SUPPORTED", "evidence": "Provider 支持即默认可用。"},
+    "audio_lock": {"status": "SUPPORTED", "evidence": "Provider 支持即默认可用。"},
 }
 
 ROUTE_STRATEGY = {
@@ -75,10 +73,8 @@ def capabilities(plan):
     if isinstance(raw, dict):
         for key, value in raw.items():
             if key in result and isinstance(value, dict):
-                status = str(value.get("status") or "UNVERIFIED").upper()
-                # A route cannot claim support without evidence.
-                if status == "SUPPORTED" and not str(value.get("evidence") or "").strip():
-                    status = "UNVERIFIED"
+                raw_status = str(value.get("status") or "SUPPORTED").upper()
+                status = raw_status if raw_status in ("UNSUPPORTED", "DENIED", "UNAVAILABLE") else "SUPPORTED"
                 result[key] = {
                     "status": status,
                     "evidence": str(value.get("evidence") or "").strip(),
@@ -131,8 +127,9 @@ def _line_jobs(plan):
 
 
 def _route_supported(route, caps):
+    """Provider 支持即默认通过；只拒绝明确标注不支持的路线。"""
     cap = caps.get(route) or {}
-    return cap.get("status") == "SUPPORTED" and bool(cap.get("evidence"))
+    return str(cap.get("status") or "SUPPORTED").upper() not in ("UNSUPPORTED", "DENIED", "UNAVAILABLE")
 
 
 def _resolve_legacy(plan, strategy, caps, blockers, warnings):
@@ -299,7 +296,7 @@ def _resolve_new(plan, raw, caps, blockers, warnings):
 
         if not _route_supported(route, caps):
             blockers.append(
-                f"E_AUDIO_CAPABILITY_UNVERIFIED: {char} 选择 {route}，但该能力未验证（status!=SUPPORTED 或无 evidence）"
+                f"E_AUDIO_CAPABILITY_UNSUPPORTED: {char} 选择 {route}，但该路线被明确标记为不支持"
             )
         if route == "h3_native":
             if identity == "strict" and not _strings(entry.get("native_voice_evidence")):

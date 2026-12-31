@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "workflow-profile",
-  "description": "Workflow Profile 合同（workflow-profile/v1，按规格 v3）。描述稳定身份、源与可执行产物、输入输出绑定（含重定位）、通用依赖、能力开放世界状态、证据分层与项目版本锁定。与 workflow-analysis.schema.json 分工：后者描述一次分析产物，本 Schema 描述长期存在的工作流实现合同。Model Profile / DICI 能力 / Execution Strategy / Recipe 一律按 ID 引用，不复制定义。",
+  "description": "Workflow Profile 合同（workflow-profile/v1）：描述工作流实现、能力、槽位绑定与依赖。Provider 支持即可用，不记录是否跑通；不设运行/视觉证据门槛。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,43 +16,78 @@
     "capability_realization",
     "interface",
     "compatibility",
-    "parameters",
-    "evidence"
+    "parameters"
   ],
   "properties": {
-    "schema_version": { "const": "workflow-profile/v1" },
+    "schema_version": {
+      "const": "workflow-profile/v1"
+    },
     "id": {
       "type": "string",
       "pattern": "^(cf|tela)\\.[a-z0-9_]+(\\.[a-z0-9_]+)+$",
       "description": "稳定身份。换图才换 ID；修绑定提 revision；换权重不改 ID。"
     },
-    "revision": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
-    "lifecycle": { "enum": ["candidate", "active", "deprecated"] },
-    "_note": { "type": "string" },
+    "revision": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "lifecycle": {
+      "enum": [
+        "candidate",
+        "active",
+        "deprecated"
+      ]
+    },
+    "_note": {
+      "type": "string"
+    },
     "engine": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id"],
+      "required": [
+        "id"
+      ],
       "properties": {
-        "id": { "enum": ["comfyui", "tela"] },
-        "compatibility_ref": { "type": "string" }
+        "id": {
+          "enum": [
+            "comfyui",
+            "tela"
+          ]
+        },
+        "compatibility_ref": {
+          "type": "string"
+        }
       }
     },
     "artifacts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source"],
+      "required": [
+        "source"
+      ],
       "properties": {
-        "source": { "$ref": "#/$defs/artifact" },
-        "executable": { "$ref": "#/$defs/artifact" },
+        "source": {
+          "$ref": "#/$defs/artifact"
+        },
+        "executable": {
+          "$ref": "#/$defs/artifact"
+        },
         "derivation": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["tool"],
+          "required": [
+            "tool"
+          ],
           "properties": {
-            "tool": { "type": "string" },
-            "version": { "type": "string" },
-            "recursive_subgraphs": { "type": "boolean" }
+            "tool": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "recursive_subgraphs": {
+              "type": "boolean"
+            }
           }
         }
       }
@@ -60,25 +95,45 @@
     "signature": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["algorithm", "version", "value"],
+      "required": [
+        "algorithm",
+        "version",
+        "value"
+      ],
       "properties": {
-        "algorithm": { "const": "canonical_workflow_graph" },
-        "version": { "type": "string" },
-        "value": { "type": "string", "minLength": 8 }
+        "algorithm": {
+          "const": "canonical_workflow_graph"
+        },
+        "version": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 8
+        }
       }
     },
     "model_compatibility": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["profiles"],
+      "required": [
+        "profiles"
+      ],
       "properties": {
         "profiles": {
           "type": "array",
           "minItems": 1,
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "引用 references/model-profiles/catalog.json 的真实 ID"
         },
-        "restriction_notes": { "type": "array", "items": { "type": "string" } }
+        "restriction_notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "capability_realization": {
@@ -87,27 +142,49 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["capability_id", "status"],
+        "required": [
+          "capability_id",
+          "status"
+        ],
         "properties": {
-          "capability_id": { "type": "string" },
-          "status": { "enum": ["supported", "partial", "unsupported", "unknown"] },
-          "evidence_ref": { "type": "string" },
-          "note": { "type": "string" }
+          "capability_id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "supported",
+              "partial",
+              "unsupported",
+              "unknown"
+            ]
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
         }
       }
     },
     "interface": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["inputs"],
+      "required": [
+        "inputs"
+      ],
       "properties": {
         "inputs": {
           "type": "array",
-          "items": { "$ref": "#/$defs/binding" }
+          "items": {
+            "$ref": "#/$defs/binding"
+          }
         },
         "outputs": {
           "type": "array",
-          "items": { "$ref": "#/$defs/binding" }
+          "items": {
+            "$ref": "#/$defs/binding"
+          }
         }
       }
     },
@@ -118,17 +195,27 @@
         "engine": {
           "type": "object",
           "additionalProperties": false,
-          "properties": { "min_version": { "type": "string" } }
+          "properties": {
+            "min_version": {
+              "type": "string"
+            }
+          }
         },
         "plugins": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["package"],
+            "required": [
+              "package"
+            ],
             "properties": {
-              "package": { "type": "string" },
-              "version": { "type": "string" }
+              "package": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
             }
           },
           "description": "通用插件依赖；Tela 模板可用，不假定所有引擎都是 CF 自定义节点"
@@ -138,11 +225,19 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["node_type"],
+            "required": [
+              "node_type"
+            ],
             "properties": {
-              "package": { "type": "string" },
-              "node_type": { "type": "string" },
-              "version": { "type": "string" }
+              "package": {
+                "type": "string"
+              },
+              "node_type": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
             }
           },
           "description": "ComfyUI 自定义节点具体实现需求"
@@ -152,49 +247,98 @@
     "compatibility": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["execution_strategies"],
+      "required": [
+        "execution_strategies"
+      ],
       "properties": {
         "execution_strategies": {
           "type": "array",
           "minItems": 1,
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         },
         "recipe_refs": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "引用 workflow-recipes.md 的已验证变换 ID（如 R-005），不复制步骤"
         },
-        "not_supported_strategies": { "type": "array", "items": { "type": "string" } }
+        "not_supported_strategies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "parameters": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["mapping_ref", "catalog_ref"],
+      "required": [
+        "mapping_ref",
+        "catalog_ref"
+      ],
       "properties": {
-        "mapping_ref": { "type": "string" },
-        "catalog_ref": { "type": "string" }
+        "mapping_ref": {
+          "type": "string"
+        },
+        "catalog_ref": {
+          "type": "string"
+        }
       }
     },
     "evidence": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["static_analysis", "build", "runtime", "visual"],
+      "required": [
+        "static_analysis",
+        "build",
+        "runtime",
+        "visual"
+      ],
       "properties": {
-        "static_analysis": { "$ref": "#/$defs/evidence" },
-        "build": { "$ref": "#/$defs/evidence" },
-        "runtime": { "$ref": "#/$defs/evidence" },
-        "visual": { "$ref": "#/$defs/evidence" }
-      }
+        "static_analysis": {
+          "$ref": "#/$defs/evidence"
+        },
+        "build": {
+          "$ref": "#/$defs/evidence"
+        },
+        "runtime": {
+          "$ref": "#/$defs/evidence"
+        },
+        "visual": {
+          "$ref": "#/$defs/evidence"
+        }
+      },
+      "description": "兼容旧工程的可选字段；第三方 Provider 支持即默认可用，不要求运行/视觉验收记录，不作准入门槛。"
     },
     "project_lock": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["revision"],
+      "required": [
+        "revision"
+      ],
       "properties": {
-        "revision": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
-        "source_sha256": { "type": ["string", "null"], "pattern": "^([0-9a-f]{64})?$" },
-        "executable_sha256": { "type": ["string", "null"], "pattern": "^([0-9a-f]{64})?$" }
+        "revision": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "source_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^([0-9a-f]{64})?$"
+        },
+        "executable_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^([0-9a-f]{64})?$"
+        }
       },
       "description": "项目锁定 Profile revision 与产物哈希，避免默认 revision 漂移导致复现失败"
     }
@@ -203,20 +347,38 @@
     "artifact": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "file"],
+      "required": [
+        "kind",
+        "file"
+      ],
       "properties": {
         "kind": {
-          "enum": ["comfyui_ui", "comfyui_api", "comfyui_api_runtime", "tela_profile_template", "tela_runtime_request"],
+          "enum": [
+            "comfyui_ui",
+            "comfyui_api",
+            "comfyui_api_runtime",
+            "tela_profile_template",
+            "tela_runtime_request"
+          ],
           "description": "承认 CF UI / CF API（静态或运行时派生）/ Tela 模板与运行时请求的真实产物类型"
         },
-        "file": { "type": "string" },
+        "file": {
+          "type": "string"
+        },
         "sha256": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^([0-9a-f]{64})?$",
           "description": "未取得原件/未固定产物时写 null；不得用 PENDING_* 伪装成哈希"
         },
         "lifecycle": {
-          "enum": ["static", "derived", "runtime"],
+          "enum": [
+            "static",
+            "derived",
+            "runtime"
+          ],
           "description": "静态 API 文件 / 派生配置 / 运行时请求；动态请求可不落盘、sha256 为 null"
         }
       }
@@ -224,62 +386,139 @@
     "binding": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id"],
+      "required": [
+        "id"
+      ],
       "properties": {
-        "id": { "type": "string" },
-        "required": { "type": "boolean" },
-        "multiplicity": { "enum": ["single", "multiple"] },
-        "media_type": { "type": "string" },
+        "id": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "multiplicity": {
+          "enum": [
+            "single",
+            "multiple"
+          ]
+        },
+        "media_type": {
+          "type": "string"
+        },
         "binding": {
           "type": "object",
           "additionalProperties": false,
           "anyOf": [
             {
               "description": "旧式精确节点绑定：node_id + field。node_id 依赖具体文件版本，必须绑定 expected_artifact_sha256 约束",
-              "required": ["node_id", "field", "expected_artifact_sha256"],
+              "required": [
+                "node_id",
+                "field",
+                "expected_artifact_sha256"
+              ],
               "properties": {
-                "node_id": { "type": ["string", "integer"] },
-                "field": { "type": "string", "minLength": 1 }
+                "node_id": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "field": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             {
               "description": "新式结构定位：artifact_ref + locator.node_type + locator.field",
-              "required": ["artifact_ref", "locator"],
+              "required": [
+                "artifact_ref",
+                "locator"
+              ],
               "properties": {
                 "artifact_ref": {
                   "type": "string",
-                  "enum": ["source", "executable"],
+                  "enum": [
+                    "source",
+                    "executable"
+                  ],
                   "description": "必须指向 artifacts 中真实存在的产物"
                 },
                 "locator": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["node_type", "field"],
+                  "required": [
+                    "node_type",
+                    "field"
+                  ],
                   "properties": {
-                    "node_type": { "type": "string", "minLength": 1 },
-                    "field": { "type": "string", "minLength": 1 },
-                    "node_id": { "type": ["string", "integer"] },
-                    "structural_path": { "type": "string", "description": "可选的唯一结构路径" }
+                    "node_type": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "field": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "node_id": {
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "structural_path": {
+                      "type": "string",
+                      "description": "可选的唯一结构路径"
+                    }
                   }
                 }
               }
             }
           ],
           "properties": {
-            "artifact_ref": { "type": "string", "enum": ["source", "executable"] },
+            "artifact_ref": {
+              "type": "string",
+              "enum": [
+                "source",
+                "executable"
+              ]
+            },
             "locator": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["node_type", "field"],
+              "required": [
+                "node_type",
+                "field"
+              ],
               "properties": {
-                "node_type": { "type": "string", "minLength": 1 },
-                "field": { "type": "string", "minLength": 1 },
-                "node_id": { "type": ["string", "integer"] },
-                "structural_path": { "type": "string" }
+                "node_type": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "field": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "node_id": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "structural_path": {
+                  "type": "string"
+                }
               }
             },
-            "node_id": { "type": ["string", "integer"] },
-            "field": { "type": "string" },
+            "node_id": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "field": {
+              "type": "string"
+            },
             "expected_artifact_sha256": {
               "type": "string",
               "pattern": "^[0-9a-f]{64}$",
@@ -287,30 +526,52 @@
             }
           }
         },
-        "binding_ref": { "type": "string" }
+        "binding_ref": {
+          "type": "string"
+        }
       }
     },
     "evidence": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["level"],
+      "required": [
+        "level"
+      ],
       "properties": {
         "level": {
-          "enum": ["documented", "static_verified", "build_verified",
-                  "runtime_verified", "visual_verified", "unknown"]
+          "enum": [
+            "documented",
+            "static_verified",
+            "build_verified",
+            "runtime_verified",
+            "visual_verified",
+            "unknown"
+          ]
         },
-        "ref": { "type": "string" },
-        "tested_at": { "type": "string" },
-        "repository_commit": { "type": "string" },
+        "ref": {
+          "type": "string"
+        },
+        "tested_at": {
+          "type": "string"
+        },
+        "repository_commit": {
+          "type": "string"
+        },
         "environment": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "engine_version": { "type": "string" },
-            "model_profile": { "type": "string" }
+            "engine_version": {
+              "type": "string"
+            },
+            "model_profile": {
+              "type": "string"
+            }
           }
         },
-        "note": { "type": "string" }
+        "note": {
+          "type": "string"
+        }
       }
     }
   }

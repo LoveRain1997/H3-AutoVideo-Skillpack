@@ -35,6 +35,6 @@
 ## 边界
 
 - 本次只验证 **Ref2VA 的两点钉帧**。多关键帧身体状态继承、每张参考图多帧、pins 与音频节拍对齐，仍需单独验收。
-- FL2VA 模板没有 `ref_image_*`，不能用 pins；首尾帧走 `first_frame` / `last_frame`，不要混用。
+- FL2VA 模板在 Tela 0.6.1 起已带 `ref_image_0..7` 与 `pins` 槽：首尾帧走 `first_frame` / `last_frame`（不占 `<Picture K>` 编号），可与普通参考图及不冲突的 `pins` 组合；`pins` 帧号不得与首帧（0）或末帧（frames-1）碰撞，由预检拦截。旧版模板无参考槽的结论仅适用于旧引擎版本。
 - `keyframe_until>0` 与 windowed render 会被 Tela 拒绝；长镜头仍走 `windowed_long_video`，关键帧只用于单窗内。
 - 输入角色设定图顶部的排版条会被一起钉进画面；正式镜头必须用干净的首帧/参考图，不能拿带 UI 的设定图直接出片。

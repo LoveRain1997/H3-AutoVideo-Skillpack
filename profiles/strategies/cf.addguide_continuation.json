@@ -42,12 +42,5 @@
     "unsupported_engine": "block"
   },
   "semantics": "跨 Job 连续生成：前一 Job 输出 → 尾 22 帧提取 → ImageAddNoise → 后一 Job 的 AddGuide 图补丁 → 后期裁掉重复帧。不是普通分段后拼接。",
-  "evidence": {
-    "static_analysis": "static_verified",
-    "build": "build_verified",
-    "runtime": "unknown",
-    "visual": "unknown",
-    "ref": "skills/python-script-generator/references/workflow-recipes.md#R-005"
-  },
   "_note": "Recipe R-005 只作用于声明兼容的基础 Profile 与 revision；tail_frame_count 属于本 Strategy，不进 Profile。硬约束：AddGuide.image 上游依次经过 ImageAddNoise → GetImageRangeFromBatch → VHS_LoadVideo，BasicGuider.conditioning 接 AddGuide，addguide_wiring_errors() 为零。"
 }

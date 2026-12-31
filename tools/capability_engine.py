@@ -23,7 +23,7 @@ CATALOG_SCHEMA = ROOT / "core" / "schemas" / "capability-catalog.schema.json"
 
 STATUS_VALUES = {
     "technical": {"native", "derived", "limited", "unsupported", "unknown"},
-    "evidence": {"documented", "source_verified", "runtime_verified", "visual_verified", "none"},
+    "evidence": {"documented", "source_verified", "none"},
     "executable": {"ready", "needs_derivation", "unavailable", "unknown"},
     "policy": {"allowed", "denied", "unconfirmed"},
 }
@@ -287,7 +287,7 @@ def _audio_choice(candidates, capability_id, operation, backend=None, model_id=N
                and (not backend or backend == row["provider"])
                and (not model_id or model_id == row["adapter"]["model_id"])
                and row["status"]["policy"] != "denied"
-               and row["status"]["technical"] not in {"unsupported", "unknown"}
+               and row["status"]["technical"] != "unsupported"
                and row["status"]["executable"] != "unavailable"
                and set(features) <= set(row["adapter"]["supported_features"])]
     if not options:
@@ -312,7 +312,7 @@ def _capability_technical_check(cap_ids, index):
             continue
         usable = [row for row in impls.get(cid, [])
                   if row.get("status", {}).get("policy") != "denied"
-                  and row.get("status", {}).get("technical") in ("native", "limited", "derived")
+                  and row.get("status", {}).get("technical") != "unsupported"
                   and row.get("status", {}).get("executable") != "unavailable"]
         if cap.get("owner_skills") and usable:
             refs = []
@@ -641,12 +641,14 @@ def load_requests(path: Path | str) -> dict:
 
 
 def _pick_usable(items: list[dict]) -> tuple[dict | None, list[dict]]:
+    """第三方支持即默认可用；仅明确 denied / unsupported / unavailable 不进入候选。"""
     usable = []
     for impl in items:
         status = impl.get("status") or {}
-        if status.get("executable") == "ready" and status.get("policy") == "allowed" \
-                and status.get("technical") in {"native", "derived", "limited"}:
-            usable.append(impl)
+        if status.get("policy") == "denied" or status.get("technical") == "unsupported" \
+                or status.get("executable") == "unavailable":
+            continue
+        usable.append(impl)
     return (usable[0] if usable else None), usable[1:]
 
 
@@ -844,13 +846,7 @@ def _load_engine_facts(root: Path | str | None) -> tuple[str | None, dict | None
 
 def _check_engine_requirements(req: dict, engine: str | None,
                                continuity: dict | None) -> tuple[list[str], list[str], list[str], list[str]]:
-    """Project a condition capability onto the locked engine's real facts.
-
-    Missing engine facts are ``unknown``, never ``satisfied`` by default.  A
-    hard request is blocked only when the engine explicitly says the capability
-    is unavailable or the execution policy forbids it; missing evidence stays
-    unknown so a later re-check can resolve it.
-    """
+    """只在引擎明确声明不可用/不允许时阻断；缺事实按第三方支持默认放行，不要求验证记录。"""
     problems: list[str] = []
     unknowns: list[str] = []
     notes: list[str] = []
@@ -860,31 +856,19 @@ def _check_engine_requirements(req: dict, engine: str | None,
     if not required:
         return problems, unknowns, notes, warnings
     if not engine:
-        for name in required:
-            code = f"engine_unverified:{name}"
-            unknowns.append(code)
-            notes.append(f"没有工程引擎事实，无法确认 {name}；{code}")
+        notes.append("未锁定引擎；相关能力按 Provider 支持默认放行，由实际生成引擎执行时决定")
         return problems, unknowns, notes, warnings
 
     caps = (continuity or {}).get("capabilities")
+    if not isinstance(caps, dict):
+        notes.append(f"引擎是 {engine}；未携带连续性事实，按 Provider 支持默认放行")
+        return problems, unknowns, notes, warnings
     for name in required:
-        if not isinstance(caps, dict):
-            code = f"engine_capability_unverified:{name}"
-            unknowns.append(code)
-            warnings.append(code)
-            notes.append(f"引擎是 {engine}，但没有 {name} 的连续性事实；{code}")
-            continue
         cap = caps.get(name)
         if not isinstance(cap, dict):
-            code = f"engine_capability_unverified:{name}"
-            unknowns.append(code)
-            warnings.append(code)
-            notes.append(f"连续性合同没有 {name} 条目；{code}")
+            notes.append(f"连续性合同未登记 {name}；按 Provider 支持默认放行")
             continue
-        if cap.get("available") is None or cap.get("allowed") is None:
-            unknowns.append(f"engine_capability_unverified:{name}")
-            continue
-        if not cap.get("available"):
+        if cap.get("available") is False:
             problems.append(f"engine_capability_unavailable:{name}")
             notes.append(f"{engine} 当前工作流不提供 {name}：{cap.get('reason') or '无原因记录'}")
         elif cap.get("allowed") is False:
@@ -977,11 +961,12 @@ def _resolve_one(req: dict, catalog: dict, position: int,
                     "outcome": "blocked", "selected": None, "alternatives": [],
                     "missing": ["implementation_not_registered_for_capability"], "produced": produced,
                     "notes": [f"{pin} 不属于 {cid}，请核对 requirements.implementation_id"]}
-    items = [i for i in all_items if not i.get("engines") or engine in i["engines"]]
+    items = (all_items if not engine
+             else [i for i in all_items if not i.get("engines") or engine in i["engines"]])
     if all_items and not items:
         return {"request_id": request_id, "capability_id": cid, "necessity": necessity,
-                "outcome": "blocked" if engine else "unknown", "selected": None,
-                "alternatives": [], "missing": ["implementation_engine_incompatible" if engine else "engine_unverified"],
+                "outcome": "blocked", "selected": None,
+                "alternatives": [], "missing": ["implementation_engine_incompatible"],
                 "produced": produced, "notes": notes}
     chosen, rest = _pick_usable(items)
     if chosen:
@@ -1212,8 +1197,45 @@ def _cmd_list(args) -> int:
             selected = list(dict.fromkeys(index["interfaces"].get(cid, cid) for cid in ids))
             unknown = [cid for cid in selected if cid not in caps]
             if unknown:
-                print("Unknown capability IDs: " + ", ".join(unknown), file=sys.stderr)
-                return 2
+                # Tela Provider 能力单元（templates/tela/profiles.json）不是 DICI 目录条目：
+                # `capability list --id video.latent_extend` 等必须能查到真实接线状态。
+                profiles_path = Path(__file__).resolve().parents[1] / "templates" / "tela" / "profiles.json"
+                units = {}
+                if profiles_path.is_file():
+                    data = json.loads(profiles_path.read_text(encoding="utf-8"))
+                    units = ((data.get("capability_units") or {}).get("units") or {})
+                tela_rows = []
+                missing = []
+                for cid in unknown:
+                    unit = units.get(cid)
+                    if not isinstance(unit, dict):
+                        missing.append(cid)
+                        continue
+                    tela_rows.append({
+                        "provider": "tela",
+                        "capability": {
+                            "id": cid,
+                            "category": "provider.tela.capability_units",
+                            "label": unit.get("task_mode") or cid,
+                            "summary": unit.get("note") or "",
+                            "status": unit.get("status"),
+                            "upstream": unit.get("upstream") or {},
+                            "workflow": unit.get("workflow"),
+                            "consumed_by": unit.get("consumed_by") or [],
+                        },
+                        "implementations": [unit],
+                    })
+                if missing:
+                    print("Unknown capability IDs: " + ", ".join(missing), file=sys.stderr)
+                    return 2
+                print(json.dumps({
+                    "view": "provider_capability_lookup",
+                    "catalog_version": catalog.get("version"),
+                    "results": tela_rows,
+                    "limits": "Provider capability metadata only; SUPPORTED means official upstream support + complete Skill wiring. "
+                              "Runtime executability is checked by tela_env resolve / doctor, not by this listing.",
+                }, ensure_ascii=False, indent=2))
+                return 0
         else:
             selected = [cid for cid, cap in caps.items() if cap["category"] == category_id]
             if not selected:

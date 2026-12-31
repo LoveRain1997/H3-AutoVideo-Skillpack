@@ -343,10 +343,10 @@ class CfCompatTests(unittest.TestCase):
 
     def test_verified_defaults_and_legacy_flags(self):
         tested = compat.comfyui_status((0, 50, 0))
-        self.assertEqual(tested["state"], "tested")
+        self.assertEqual(tested["state"], "supported")
         self.assertFalse(tested["blocking"])
         newer = compat.comfyui_status((0, 51, 0))
-        self.assertEqual(newer["state"], "verified_default")
+        self.assertEqual(newer["state"], "supported")
         self.assertFalse(newer["blocking"])
         legacy = compat.comfyui_status((0, 47, 3))
         self.assertEqual(legacy["state"], "supported")

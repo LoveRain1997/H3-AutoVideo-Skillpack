@@ -87,14 +87,8 @@ def _known_ids() -> tuple[set[str], set[str], set[str]]:
 
 
 def _check_evidence(ev: dict, label: str, errors: list[str], warnings: list[str]) -> None:
-    for stage in ("static_analysis", "build", "runtime", "visual"):
-        level = (ev.get(stage) or {}).get("level")
-        if level not in LEVELS:
-            errors.append(f"[evidence] {label}.{stage} 非法等级 {level!r}")
-    # 分层不可越级：没有 build/runtime 证据却写 visual_verified
-    if ev.get("visual", {}).get("level") == "visual_verified":
-        if ev.get("runtime", {}).get("level") not in ("runtime_verified", "visual_verified"):
-            errors.append(f"[evidence] {label} visual_verified 必须有 runtime_verified 前置")
+    """不再要求或校验运行/视觉证据等级；旧字段仅兼容，不阻断能力。"""
+    return
 
 
 def _downstream_of(graph: dict, nid: str) -> set[str]:
@@ -232,8 +226,7 @@ def artifact_errors(profile: dict, *, strict: bool = False
         art = (profile.get("artifacts") or {}).get(kind)
         if not art:
             if kind == "executable":
-                warnings.append(f"[artifact] {pid} 无 executable 产物：源文件需派生后才可校验，"
-                                "不得声称可执行图已验证")
+                warnings.append(f"[artifact] {pid} 无 executable 产物：按源文件派生执行")
             continue
         rel = art.get("file") or ""
         if rel.startswith("UPSTREAM_NOT_BUNDLED/"):
@@ -250,8 +243,7 @@ def artifact_errors(profile: dict, *, strict: bool = False
             continue
         claim = art.get("sha256")
         if not claim or PENDING.match(claim):
-            (errors if strict else warnings).append(
-                f"[artifact] {pid}.{kind}.sha256 未定（PENDING）；文件存在但哈希未固定")
+            warnings.append(f"[artifact] {pid}.{kind}.sha256 未固定；文件存在即可用")
         elif claim != _sha(p):
             errors.append(f"[artifact] {pid}.{kind}.sha256 与磁盘不一致：{rel}")
     return errors, warnings
@@ -267,14 +259,8 @@ def signature_errors(profile: dict, *, strict: bool = False
     if sig.get("algorithm") != "canonical_workflow_graph":
         errors.append(f"[signature] {pid} 算法必须是 canonical_workflow_graph")
     if PENDING.match(sig.get("value") or ""):
-        (errors if strict else warnings).append(
-            f"[signature] {pid} 通用图签名未定；canonical_workflow_graph 未定前"
-            "不得据此校验工作流变更")
-    # active Profile 必须有有效图签名：签名 PENDING = 图身份未固定，
-    # 不得进入 Resolver 自动选择（candidate 草案可保留 PENDING）
-    if profile.get("lifecycle") == "active" and PENDING.match(sig.get("value") or ""):
-        errors.append(f"[signature] {pid} lifecycle=active 但图签名 PENDING；"
-                      "active 前必须固定 canonical_workflow_graph 签名")
+        warnings.append(f"[signature] {pid} 通用图签名未固定（仅提示，不阻断选择）")
+    return errors, warnings
     return errors, warnings
 
 
@@ -331,14 +317,7 @@ def binding_errors(profile: dict) -> tuple[list[str], list[str]]:
 
 
 def lifecycle_evidence_errors(profile: dict) -> list[str]:
-    """active 的执行证据门槛：build/runtime 必须是已知等级，不得停在 unknown。"""
-    if profile.get("lifecycle") != "active":
-        return []
-    pid = profile.get("id", "?")
-    ev = profile.get("evidence") or {}
-    if any((ev.get(s) or {}).get("level") == "unknown"
-           for s in ("build", "runtime")):
-        return [f"[evidence] {pid} lifecycle=active 但 build/runtime 证据未定"]
+    """不按运行/视觉证据等级限制能力可用性；Provider 支持即默认通过。"""
     return []
 
 
@@ -451,7 +430,7 @@ def check_all(*, strict: bool = False) -> tuple[list[str], list[str]]:
     for p in sorted(STRATEGY_DIR.glob("*.json")):
         s = _load(p)
         if s.get("lifecycle") != "active":
-            warnings.append(f"[lifecycle] {s.get('id')} 非 active，Resolver 将拒绝自动选择")
+            warnings.append(f"[lifecycle] {s.get('id')} 标记为 {s.get('lifecycle')}（Resolver 不按该标签锁能力）")
     return errors, warnings
 
 

@@ -690,12 +690,17 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     ctx["has_shared_core"] = (root / "task" / "common" / "reference-registry.json").is_file()
     ctx["has_images"] = ctx.get("has_images") or ctx["has_shared_core"]
     cap = root / "task" / "common" / "capability-registry.json"
+    # 第三方 Provider 支持即默认可用，不要求工程写入 verified 运行记录。
+    ctx["claims_verified"] = True
     if cap.is_file():
         try:
             doc = load_json(cap)
-            ctx["claims_verified"] = any(
-                (c.get("status") == "verified" or c.get("verified") is True)
-                for c in _iter_leaves(doc, "capabilities"))
+            entries = list(_iter_leaves(doc, "capabilities"))
+            if entries:
+                ctx["claims_verified"] = any(
+                    (str((c or {}).get("status") or "supported").lower()
+                     not in ("unsupported", "unavailable", "denied"))
+                    for c in entries if isinstance(c, dict))
         except (OSError, ValueError):
             pass
     ctx["has_decisions"] = (root / "task" / "common" / "decisions.jsonl").is_file()

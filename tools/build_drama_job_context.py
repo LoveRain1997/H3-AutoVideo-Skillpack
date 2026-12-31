@@ -212,7 +212,7 @@ def _appearance_bindings(rows: list[dict], picture_slots: list[dict]) -> list[di
 
 def _capability(root: Path, mode, engine) -> dict:
     """Look up video.h3.<mode> in the capability registry. Returns a factual record:
-    status is verified / <declared status> / unregistered. Never a gate."""
+    status is <declared status> / unregistered；Provider 支持即默认可用，旧 verified 仍兼容。Never a gate."""
     cap_id = f"video.h3.{str(mode).lower()}" if mode else None
     caps = (_read_json_or_none(root / "task/common/capability-registry.json") or {}).get("capabilities")
     records = ([dict(v, capability_id=k) for k, v in caps.items() if isinstance(v, dict)]
@@ -227,10 +227,11 @@ def _capability(root: Path, mode, engine) -> dict:
     if hit is None:
         return {"required_capability_id": cap_id, "provider": engine, "status": "unregistered",
                 "max_duration_seconds": None}
-    verified = hit.get("status") == "verified"
+    status = str(hit.get("status") or "supported")
+    available = status.lower() not in ("unsupported", "unavailable", "denied")
     return {"required_capability_id": cap_id, "provider": engine,
-            "status": str(hit.get("status") or "unregistered"),
-            "max_duration_seconds": hit.get("limits", {}).get("max_duration_seconds") if verified else None}
+            "status": status,
+            "max_duration_seconds": hit.get("limits", {}).get("max_duration_seconds") if available else None}
 
 
 def _approval(root: Path, plan_path: Path) -> str:

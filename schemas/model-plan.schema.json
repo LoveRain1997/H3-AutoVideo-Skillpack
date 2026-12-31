@@ -4,14 +4,30 @@
   "description": "AI 模型决策（model-plan/v1）。项目锁引擎，不锁模型；每个 Job 可走 registered_profile、workflow_native 或 custom_model 三条路线，并写清创作理由、硬需求与取舍。脚本验证可行性与真实工作流证据，不替 AI 做艺术判断，也不把未登记模型当成不可用模型。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "engine", "project_default", "jobs"],
+  "required": [
+    "schema",
+    "engine",
+    "project_default",
+    "jobs"
+  ],
   "properties": {
-    "schema": {"const": "model-plan/v1"},
-    "engine": {"enum": ["comfyui", "tela"]},
-    "project_default": {"$ref": "#/$defs/selection"},
+    "schema": {
+      "const": "model-plan/v1"
+    },
+    "engine": {
+      "enum": [
+        "comfyui",
+        "tela"
+      ]
+    },
+    "project_default": {
+      "$ref": "#/$defs/selection"
+    },
     "jobs": {
       "type": "object",
-      "additionalProperties": {"$ref": "#/$defs/job"},
+      "additionalProperties": {
+        "$ref": "#/$defs/job"
+      },
       "description": "按 Job/段 id 的选择；未写的 Job 使用 project_default。允许为空，表示整片只用默认路线。"
     }
   },
@@ -20,16 +36,36 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "identity_reference": {"type": "boolean"},
-        "costume_reference": {"type": "boolean"},
-        "scene_reference": {"type": "boolean"},
-        "multi_reference_images": {"type": "boolean"},
-        "first_frame_anchor": {"type": "boolean"},
-        "last_frame_anchor": {"type": "boolean"},
-        "native_timed_keyframe": {"type": "boolean"},
-        "source_video_reference": {"type": "boolean"},
-        "audio_generation": {"type": "boolean"},
-        "windowed_long_video": {"type": "boolean"}
+        "identity_reference": {
+          "type": "boolean"
+        },
+        "costume_reference": {
+          "type": "boolean"
+        },
+        "scene_reference": {
+          "type": "boolean"
+        },
+        "multi_reference_images": {
+          "type": "boolean"
+        },
+        "first_frame_anchor": {
+          "type": "boolean"
+        },
+        "last_frame_anchor": {
+          "type": "boolean"
+        },
+        "native_timed_keyframe": {
+          "type": "boolean"
+        },
+        "source_video_reference": {
+          "type": "boolean"
+        },
+        "audio_generation": {
+          "type": "boolean"
+        },
+        "windowed_long_video": {
+          "type": "boolean"
+        }
       },
       "description": "导演从画面需求提取的硬需求；对 registered_profile 按 Profile 能力判定，对 workflow_native/custom_model 由真实工作流与 DICI 请求核对，不由官方白名单代判。"
     },
@@ -37,21 +73,36 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "first_frame": {"type": "string", "description": "首帧图片路径；或 runtime_ref:<job>:<capture> 由 Runner 解析"},
-        "last_frame": {"type": "string", "description": "尾帧图片路径；或 runtime_ref:<job>:<capture>"}
+        "first_frame": {
+          "type": "string",
+          "description": "首帧图片路径；或 runtime_ref:<job>:<capture> 由 Runner 解析"
+        },
+        "last_frame": {
+          "type": "string",
+          "description": "尾帧图片路径；或 runtime_ref:<job>:<capture>"
+        }
       }
     },
     "selection": {
       "type": "object",
-      "required": ["reason"],
+      "required": [
+        "reason"
+      ],
       "properties": {
         "model_route": {
-          "enum": ["registered_profile", "workflow_native", "custom_model"],
+          "enum": [
+            "registered_profile",
+            "workflow_native",
+            "custom_model"
+          ],
           "default": "registered_profile",
           "description": "registered_profile=官方模型档案；workflow_native=用户指定工作流承载模型；custom_model=用户明确指定模型并核对加载器与实际工作流兼容性。"
         },
         "profile_id": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "仅 registered_profile 使用；workflow_native/custom_model 不填或为 null，不要求模型存在于官方目录。"
         },
         "checkpoint": {
@@ -73,48 +124,115 @@
           "const": false,
           "description": "禁止自动替换用户选定模型；保留字段用于显式拒绝。"
         },
-        "reason": {"type": "string", "minLength": 1},
-        "requirements": {"$ref": "#/$defs/requirements"},
-        "bindings": {"$ref": "#/$defs/bindings"},
-        "workflow": {"type": ["string", "null"], "description": "ComfyUI 专用：该 Job 的 API 工作流；Tela 忽略"},
-        "allow_unverified": {"type": "boolean", "default": false},
-        "tradeoffs": {"type": "array", "items": {"type": "string"}}
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requirements": {
+          "$ref": "#/$defs/requirements"
+        },
+        "bindings": {
+          "$ref": "#/$defs/bindings"
+        },
+        "workflow": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ComfyUI 专用：该 Job 的 API 工作流；Tela 忽略"
+        },
+        "allow_unverified": {
+          "type": "boolean",
+          "default": false,
+          "description": "兼容旧工程保留的可选字段；第三方支持即默认可用，无需设置。"
+        },
+        "tradeoffs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       },
       "allOf": [
         {
           "if": {
             "anyOf": [
-              {"not": {"required": ["model_route"]}},
-              {"properties": {"model_route": {"const": "registered_profile"}}}
+              {
+                "not": {
+                  "required": [
+                    "model_route"
+                  ]
+                }
+              },
+              {
+                "properties": {
+                  "model_route": {
+                    "const": "registered_profile"
+                  }
+                }
+              }
             ]
           },
           "then": {
-            "required": ["profile_id"],
-            "properties": {"profile_id": {"type": "string", "minLength": 1}}
+            "required": [
+              "profile_id"
+            ],
+            "properties": {
+              "profile_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           }
         },
         {
-          "if": {"properties": {"model_route": {"const": "workflow_native"}}},
+          "if": {
+            "properties": {
+              "model_route": {
+                "const": "workflow_native"
+              }
+            }
+          },
           "then": {
-            "properties": {"profile_id": {"type": "null"}}
+            "properties": {
+              "profile_id": {
+                "type": "null"
+              }
+            }
           }
         },
         {
-          "if": {"properties": {"model_route": {"const": "custom_model"}}},
+          "if": {
+            "properties": {
+              "model_route": {
+                "const": "custom_model"
+              }
+            }
+          },
           "then": {
-            "required": ["checkpoint"],
-            "properties": {"profile_id": {"type": "null"}}
+            "required": [
+              "checkpoint"
+            ],
+            "properties": {
+              "profile_id": {
+                "type": "null"
+              }
+            }
           }
         }
       ]
     },
     "job": {
       "allOf": [
-        {"$ref": "#/$defs/selection"},
+        {
+          "$ref": "#/$defs/selection"
+        },
         {
           "type": "object",
           "properties": {
-            "notes": {"type": "string"}
+            "notes": {
+              "type": "string"
+            }
           }
         }
       ]

@@ -822,6 +822,7 @@
           "shots",
           "ref_assets",
           "ref_files",
+          "ref_modifiers",
           "audio_file",
           "audio_driver_file",
           "voice_references",
@@ -831,6 +832,8 @@
           "video_ref",
           "addguide",
           "extend_from",
+          "latent_extend",
+          "prefix_noise_aug",
           "shot_id",
           "source_start",
           "source_range",
@@ -843,6 +846,7 @@
           "continuity_contract",
           "seed",
           "render_strategy",
+          "storyboard",
           "window_plan"
         ]
       }

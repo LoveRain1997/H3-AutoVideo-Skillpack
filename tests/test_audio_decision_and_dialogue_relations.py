@@ -178,7 +178,7 @@ class AudioDecisionTests(unittest.TestCase):
         self.assertEqual(decision["state"], "BLOCKED")
         self.assertTrue(any("E_AUDIO_STRICT_NATIVE_UNPROVEN" in b for b in decision["blockers"]))
 
-    def test_voice_reference_stays_unverified_until_evidence(self):
+    def test_voice_reference_default_supported(self):
         plan = mixed_plan()
         plan["audio_production_plan"]["voice_profiles"][1].update(
             production_route="h3_voice_reference", reference_audio_id="VOICE-SAMPLE-B"
@@ -187,8 +187,7 @@ class AudioDecisionTests(unittest.TestCase):
             production_route="h3_voice_reference", timing_policy="performance_driven"
         )
         decision = audio_decision.resolve(plan)
-        self.assertEqual(decision["state"], "BLOCKED")
-        self.assertTrue(any("E_AUDIO_CAPABILITY_UNVERIFIED" in b for b in decision["blockers"]))
+        self.assertEqual(decision["state"], "READY", decision["blockers"])
 
     def test_cross_job_line_cannot_use_job_scope(self):
         plan = mixed_plan()

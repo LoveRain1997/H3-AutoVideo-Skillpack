@@ -50,10 +50,10 @@ DEFAULT_SOURCE_FILES = {
 }
 # project.json.scenes[] 里 Runner 认可的键；其余键写进去 Runner 也不会读，直接拒绝
 SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", "ref_files",
-                   "audio_file", "audio_driver_file", "voice_references", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide", "extend_from",
-                   "video_refs", "source_start", "source_range",
+                   "ref_modifiers", "audio_file", "audio_driver_file", "voice_references", "lyrics_file", "lyrics_reviewed", "lines", "video_ref", "addguide", "extend_from",
+                   "latent_extend", "prefix_noise_aug", "video_refs", "source_start", "source_range",
                    "generation_strategy", "first_frame", "last_frame", "pins", "keyframe_until",
-                   "render_strategy", "window_plan", "action_previsualization", "visual_dependencies",
+                   "render_strategy", "storyboard", "window_plan", "action_previsualization", "visual_dependencies",
                    "video_workflow", "video_map", "seed", "file", "parameters")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file", "pins"))      # 只由装配逻辑决定
 # 只给构建期读、不写进 project.json 的段级键（写进去 Runner 也不读）：
@@ -1105,7 +1105,8 @@ def assemble_scenes(cfg: dict, root: Path, *, source_items=None) -> list[dict]:
         if not isinstance(it.get("seconds"), (int, float)) or isinstance(it.get("seconds"), bool):
             errs.append(f"{label}: seconds 不是数字（{it.get('seconds')!r}）")
         scene = {"id": sid, "seconds": it.get("seconds")}
-        for k in ("render_strategy", "window_plan", "extend_from"):
+        for k in ("render_strategy", "window_plan", "extend_from", "latent_extend",
+                  "prefix_noise_aug", "storyboard", "ref_modifiers"):
             if it.get(k) is not None:
                 scene[k] = it.get(k)
         if it.get("shot_id") and isinstance(it["shot_id"], str):
@@ -1464,9 +1465,9 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
             errs.append(f"段 {sid}: 未知 render_strategy={strategy!r}")
             continue
         if strategy == "multi_shot":
-            # 第一阶段只登记策略，不把 --shots storyboard 伪装成窗口；执行层会拒绝未接通配置。
+            # --shots storyboard 由 Runner 消费；这里只登记策略，不把多镜误当成窗口化。
             sc["render_strategy"] = strategy
-            notes.append(f"段 {sid}: multi_shot 只是多镜分别渲染再拼接，不是一镜到底窗口化")
+            notes.append(f"段 {sid}: multi_shot 走 Tela --shots storyboard，各 shot 单独渲染后拼接，不是一镜到底窗口化")
             continue
         wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
         if not strategy and not extend_scene and sec > tw.ordinary_single_pass_seconds(fps) + 0.000001:
@@ -1963,7 +1964,9 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
         sec = sc.get("seconds")
         if not isinstance(sec, (int, float)) or isinstance(sec, bool) or not (0.4 < float(sec) <= maxs):
             errs.append(f"{w}: seconds={sec!r} 越界（应在 (0.4, {maxs:g}] 内）")
-        if not str(sc.get("prompt") or "").strip():
+        if not str(sc.get("prompt") or "").strip() and not (
+                str(sc.get("render_strategy") or "").strip().lower() == "multi_shot"
+                and sc.get("storyboard")):
             errs.append(f"{w}: prompt 为空")
         refs = list(sc.get("ref_assets") or [])
         for r in refs:
@@ -3678,8 +3681,9 @@ TELA_VIDEO_MAP = {
 # 文生图已验证，也没法在 16 GB 卡上按图片主干的显存曲线跑。
 # 这份表与 templates/tela/profiles.json 的 image.t2i / image.i2i 登记一致（测试锁死）。
 TELA_IMAGE_TEMPLATES = {
-    "t2i": "image/h3-image-t2i.json",   # 没有参考图
-    "i2i": "image/h3-image-i2i.json",   # 有参考图（1–4 槽）
+    "t2i": "image/h3-image-t2i.json",     # 没有参考图
+    "i2i": "image/h3-image-i2i.json",     # 有参考图（1–4 槽）
+    "inpaint": "image/h3-image-inpaint.json",  # canvas + mask + denoise 局部重绘
 }
 TELA_IMAGE_WEIGHT = {
     "checkpoint": "minimax_h3_image_pruned_bf16.safetensors",
@@ -3691,6 +3695,9 @@ TELA_IMAGE_MAP = {
     "seed": {"node": "1", "field": "seed"},
     "width": {"node": "1", "field": "width"},
     "height": {"node": "1", "field": "height"},
+    "canvas": {"node": "1", "field": "canvas"},
+    "mask": {"node": "1", "field": "mask"},
+    "denoise": {"node": "1", "field": "denoise"},
     "image_input": {"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"},
     "image_output": {"node": "1"},
 }
@@ -4328,7 +4335,13 @@ def stage_tela_dual_engine(project: dict, root: Path, writes: dict,
         # 有参考图用 i2i（ref_image_0..3 是 H3-Image 的图生图槽），没有用 t2i；
         # 两者都不复用视频主干——权重、vae 与显存曲线都不是一回事。
         im_map_tela = _filter_tela_map(TELA_IMAGE_MAP, project.get("image_map") or {})
-        img_tpl = TELA_IMAGE_TEMPLATES["i2i" if im_map_tela.get("image_input") else "t2i"]
+        if im_map_tela.get("canvas") or im_map_tela.get("mask"):
+            image_kind = "inpaint"
+        elif im_map_tela.get("image_input"):
+            image_kind = "i2i"
+        else:
+            image_kind = "t2i"
+        img_tpl = TELA_IMAGE_TEMPLATES[image_kind]
         img = read_json(repo / "templates" / "tela" / img_tpl, f"Tela 图片模板 {img_tpl}")
         img["1"]["inputs"].update(TELA_IMAGE_WEIGHT)
         img_name = "tela/workflow_tela_image.api.json"

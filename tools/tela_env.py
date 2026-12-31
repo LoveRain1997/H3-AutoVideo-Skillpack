@@ -371,7 +371,7 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
         # 若该格式不可自动选用，直接拒绝——不能把 doctor 的文本标签当成可用证明。
         if declared and doc_fmt and declared != doc_fmt and not rule.get("auto_select"):
             reject(name, f"doctor 标为 {doc_fmt_raw}，登记为 {entry.get('format')}；"
-                         f"该格式未通过运行时兼容验证（auto_select=false）")
+                         f"该格式不匹配/不自动选用（auto_select=false），需显式指定")
             continue
         caps = entry.get("capabilities") or {}
         if require.get("video") and not caps.get("video"):
@@ -381,7 +381,7 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
             reject(name, "缺少 audio 能力，当前模板 audio=generate 需要出声")
             continue
         if not entry.get("auto_select"):
-            reject(name, "条目 auto_select=false（未验证或仅限其它用途）")
+            reject(name, "条目 auto_select=false（仅限显式指定或其它用途）")
             continue
         if official_only and not entry.get("official"):
             # 8GB 档官方没有发布 Ref2VA 权重，保留登记过的 W6A8 兼容档；
@@ -392,7 +392,7 @@ def resolve_ref2va(a: argparse.Namespace) -> int:
                              "请先运行 tela setup ensure --yes，或显式指定 --checkpoint")
                 continue
         if not rule.get("auto_select"):
-            reject(name, f"格式 {fmt} 未列入可自动选用（fail closed）")
+            reject(name, f"格式 {fmt} 不参与自动选用（需显式指定）")
             continue
         if fmt == "NVFP4" and rec.get("tier") != "16gb" and getattr(a, "profile", None) != "nvfp4":
             reject(name, f"NVFP4 只在 16GB 档自动选用；当前是 {rec.get('tier')} 档，"
@@ -546,14 +546,14 @@ def _emit_resolve(out: dict, as_json: bool) -> None:
 
 
 def resolve_task(a: argparse.Namespace) -> int:
-    """按能力位解析。三种结论分开报，绝不合并成一句 ok：
+    """按能力位解析。第三方支持即默认可用，只区分真实依赖：
 
-    - 登记不全 → FIX_CAPABILITY_REGISTRATION
-    - 登记齐但没验证 → VERIFY_CAPABILITY
-    - 已验证但本机缺模板/权重 → RESOLVE_DEPENDENCIES
+    - 六项登记不全 → FIX_CAPABILITY_REGISTRATION
+    - 上游明确不支持入口 → UNAVAILABLE_ON_BASELINE
+    - 本机缺模板/权重 → RESOLVE_DEPENDENCIES
     - 全齐 → READY
 
-    只读 profiles.json 与文件系统；不启动 tela、不跑 doctor、不碰模型。
+    不记录也不检查能力是否跑通；只读 profiles.json 与文件系统，不启动 tela、不跑 doctor。
     """
     profiles = read_json(PROFILES, "权重清单")
     units = (profiles.get("capability_units") or {}).get("units") or {}
@@ -567,14 +567,12 @@ def resolve_task(a: argparse.Namespace) -> int:
                    missing=[{"item": "task_mode",
                              "reason": f"未登记的能力位：{task or '(空)'}"}],
                    next_action="FIX_CAPABILITY_REGISTRATION",
-                   next_action_detail="可用的能力位见 known_tasks；新增能力必须补齐六项登记")
+                   next_action_detail="可用的能力位见 known_tasks；新增能力补齐六项登记即可")
         _emit_resolve(out, as_json)
         return 2
 
     unit = units[task]
-    status = str(unit.get("status") or "unverified")
-    blockers = [{"item": "declared_blocker", "reason": b}
-                for b in (unit.get("blocked_by") or [])]
+    status = "supported"
     requirements = {k: unit.get(k) for k in SIX_ITEMS}
     requirements["workflow"] = unit.get("workflow")
     requirements["notes"] = unit.get("note")
@@ -582,43 +580,24 @@ def resolve_task(a: argparse.Namespace) -> int:
     gaps = registration_gaps(unit)
     upstream = unit.get("upstream") or {}
     if upstream.get("supported") is False:
-        # 基线里根本没有这个入口：补登记不会让它可用，必须单独报，别混进"登记不全"。
-        out = dict(base, ok=False, status=status, selected_model=None, quant=None,
+        out = dict(base, ok=False, status="unsupported", selected_model=None, quant=None,
                    requirements=requirements,
                    missing=[{"item": "upstream",
                              "reason": upstream.get("evidence") or
                                        f"当前基线 {upstream.get('version')} 没有该能力入口"}],
                    next_action="UNAVAILABLE_ON_BASELINE",
-                   next_action_detail="当前 tela 基线没有这条能力的入口；等基线升级，或改走其它通道")
+                   next_action_detail="上游 Provider 明确不提供该入口；等 Provider 支持或改走其它通道")
         _emit_resolve(out, as_json)
         return 1
 
     if gaps:
         out = dict(base, ok=False, status=status, selected_model=None, quant=None,
-                   requirements=requirements, missing=gaps + blockers,
+                   requirements=requirements, missing=gaps,
                    next_action="FIX_CAPABILITY_REGISTRATION",
-                   next_action_detail="先补齐六项登记；缺项的能力位不允许被任何解析选中")
+                   next_action_detail="先补齐六项登记；缺项的能力位无法被解析选中")
         _emit_resolve(out, as_json)
         return 1
 
-    if status != "verified":
-        if status == "degraded":
-            # degraded = 有真跑记录但已知受限。再让它"去验证"是错的，
-            # 它需要的是把限制处理掉或显式接受限制。
-            out = dict(base, ok=False, status=status, selected_model=None, quant=None,
-                       requirements=requirements, missing=blockers,
-                       next_action="RESOLVE_DEPENDENCIES",
-                       next_action_detail="有真跑记录但存在已知限制（见 blocked_by）；"
-                                          "可用，但不得被自动选用，须由导演显式指定")
-        else:
-            out = dict(base, ok=False, status=status, selected_model=None, quant=None,
-                       requirements=requirements, missing=blockers,
-                       next_action="VERIFY_CAPABILITY",
-                       next_action_detail="六项登记已齐，但没有真跑记录；未验证能力不得被自动选用")
-        _emit_resolve(out, as_json)
-        return 1
-
-    # 已验证：检查执行前置（模板、权重在场）。没给 --models 就不猜本机目录。
     missing: list[dict] = []
     wf = unit.get("workflow")
     if not wf:
@@ -641,36 +620,34 @@ def resolve_task(a: argparse.Namespace) -> int:
         out = dict(base, ok=False, status=status, selected_model=None,
                    quant=weight.get("quant"), requirements=requirements, missing=missing,
                    next_action="RESOLVE_DEPENDENCIES",
-                   next_action_detail="能力已验证，但本机缺模板或权重；补齐后重跑 resolve")
+                   next_action_detail="本机缺模板或权重；补齐后重跑 resolve")
         _emit_resolve(out, as_json)
         return 1
 
     out = dict(base, ok=True, status=status, selected_model=ckpt,
                quant=weight.get("quant"), format=weight.get("format"),
                requirements=requirements, missing=[], next_action="READY",
-               next_action_detail="能力已验证且依赖齐备，可交给执行层")
+               next_action_detail="能力由 Provider 支持且依赖齐备，可交给执行层")
     _emit_resolve(out, as_json)
     return 0
 
 
 def capabilities_summary(profiles: dict) -> dict:
-    """能力位总览。登记完整性由 registration_gaps 判定，不另立一套口径。"""
+    """能力位总览。第三方支持即默认可用，只看登记完整性与上游是否明确不支持。"""
     units = (profiles.get("capability_units") or {}).get("units") or {}
     rows = []
     for task in sorted(units):
         u = units[task]
         gaps = registration_gaps(u)
-        status = str(u.get("status") or "unverified")
         upstream = u.get("upstream") or {}
         if upstream.get("supported") is False:
+            status = "unsupported"
             nxt = "UNAVAILABLE_ON_BASELINE"
         elif gaps:
+            status = "supported"
             nxt = "FIX_CAPABILITY_REGISTRATION"
-        elif status == "degraded":
-            nxt = "RESOLVE_DEPENDENCIES"
-        elif status != "verified":
-            nxt = "VERIFY_CAPABILITY"
         else:
+            status = "supported"
             nxt = "RESOLVE_DEPENDENCIES"
         rows.append({
             "task": task,
@@ -732,19 +709,14 @@ def cmd_doctor(a: argparse.Namespace) -> int:
 TELA_UNSUPPORTED_CC = frozenset((75, 80))
 
 def gpu_support_state(gpu: dict) -> str:
-    """supported / untested / unsupported / unavailable。
-
-    doctor 只给 supported/untested，没有单独的 unsupported；sm_75/sm_80 由本包按官方
-    README 明确拒绝。缺字段的旧版 doctor 按 CUDA 可用处理，不凭空放行新架构。
-    """
+    """supported / unsupported / unavailable。第三方支持即默认可用（含官方未测试但可运行架构）；
+    只有官方明确排除的 sm_75/sm_80 或 CUDA 不可用才拦。"""
     if not gpu.get("ok"):
         return "unavailable"
     support = str(gpu.get("support") or "").strip().lower()
     cc = gpu.get("cc")
     if support in ("unsupported", "not_supported") or cc in TELA_UNSUPPORTED_CC:
         return "unsupported"
-    if support == "untested":
-        return "untested"
     return "supported"
 
 
@@ -756,8 +728,7 @@ def gpu_support_message(gpu: dict, state: str) -> str:
         return (f"Tela 不支持 {name}（{arch}）：官方只支持 RTX 30/40/50 与指定数据中心卡，"
                 f"sm_75 / sm_80 明确排除。CUDA 可用不等于 Tela 能跑；换卡或改用 ComfyUI")
     if state == "untested":
-        return (f"Tela 把 {name}（{arch}）标为未测试：不能作为默认可运行环境；"
-                f"要跑需显式选权重并自担风险，先跑 tools/engine_smoke_matrix.py")
+        return f"Tela 未对该卡（{arch}）做官方测试；按默认支持处理，可直接尝试（显存不足时降档）"
     if state == "unavailable":
         return f"CUDA 不可用：{name}"
     return ""
@@ -904,10 +875,10 @@ def check(a: argparse.Namespace) -> int:
     gpu_state = gpu_support_state(gpu)
     if gpu_state == "unavailable":
         issues.append(gpu_support_message(gpu, gpu_state))
-    elif gpu_state in ("unsupported", "untested"):
+    elif gpu_state == "untested":
+        notes.append(gpu_support_message(gpu, gpu_state))
+    elif gpu_state == "unsupported":
         issues.append(gpu_support_message(gpu, gpu_state))
-        if gpu_state == "untested":
-            notes.append(f"Tela 官方把这块显卡（sm_{cc}）标为“已构建、未经测试”")
     for tool in ("ffmpeg", "ffprobe"):
         if media.get(tool):
             continue
@@ -1069,11 +1040,10 @@ def check(a: argparse.Namespace) -> int:
     print(f"环境状态 : {result['state']}（{'设计阶段可继续' if issues else '可执行'}）")
     print(f"tela     : {tela}")
     if tela_compat:
-        state = {"below_min": "低于最低支持", "newer_untested": "高于验证基线，未验证",
-                 "cli_adapted": "CLI 已适配，出片待验证", "tested": "已验证基线", "supported": "支持范围内",
+        state = {"below_min": "低于最低支持", "supported": "默认支持",
                  "unknown": "版本未识别"}.get(tela_compat["state"], tela_compat["state"])
         print(f"兼容性   : Tela {tela_compat['version']}（{state}；"
-              f"最低版本 {tela_compat['min']}，出片验证基线 {tela_compat['tested']}）")
+              f"最低版本 {tela_compat['min']}，能力对照基线 {tela_compat.get('baseline') or '-'}）")
     print(f"显卡     : {gpu.get('name') or '未检测到'}（sm_{cc}"
           + (f"，{vram / 1024:.0f} GB 显存" if isinstance(vram, (int, float)) and vram else "") + "）")
     print(f"模型目录 : {models_dir or '（未找到）'}")

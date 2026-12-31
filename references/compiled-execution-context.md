@@ -21,7 +21,7 @@ P8-D2 的只读事实视图。它把**既有来源**放在一起核对，不定�
 - `unavailable`：证据完整，明确证明当前引擎/执行链不提供。
 - `unknown`：输入缺失、解析失败、版本不明、证据过期或链路无法确认。**不得判不可用，也不得宣称可用。**
 
-`allowed` 独立于状态：能力可能存在但执行政策不允许（如末帧图片续接）。`verification_level` 独立于状态：`static_evidence` / `runner_path_confirmed` / `dry_run_confirmed` / `end_to_end_verified`，静态接线不冒充真实出片。
+`allowed` 独立于状态：能力可能存在但执行政策不允许（如末帧图片续接）。不记录运行/视觉验证等级；第三方 Provider 支持即默认可用，状态只描述当前工作流/模板是否接通，显存不足时降档。
 
 ## 与 DICI 的关系
 
@@ -29,7 +29,7 @@ DICI 的 `capability-resolution.json` 回答“导演要的能力由哪个 Skill
 
 - 能力目录选实现，不选引擎；
 - 执行快照给事实，不做创作裁决；
-- DICI 的 `technical/evidence/executable/policy` 四维是对现有 `status/allowed/verification_level` 的投影，不新增第二套运行时状态；
+- DICI 的 `technical/evidence/executable/policy` 四维是对现有 `status/allowed` 的投影，不新增第二套运行时状态；
 - `READY/GENERATED/FAILED/NOT_RUN` 仍只属于执行证据，见下文。
 
 需要把“导演请求 + 当前引擎事实”放在一起判断时，先用 `h3av capability resolve` 过滤实现，再用 `tools/director_capability_match.py` 对目标工作流 scope 做执行匹配。
@@ -93,7 +93,7 @@ ComfyUI `guide_video=available` 还要求工程 `video_map.video_input` 指向�
 
 ## D3 消费规则
 
-导演上下文只读 `facts[]` 的状态、`allowed`、`verification_level` 与 `derivation`，不得向用户暴露 `AddGuide`、`VHS_LoadVideo`、`ref_videos`、`Runner` 等实现名。选择实现方式时：
+导演上下文只读 `facts[]` 的状态、`allowed` 与 `derivation`，不得向用户暴露 `AddGuide`、`VHS_LoadVideo`、`ref_videos`、`Runner` 等实现名。选择实现方式时：
 
 1. 只使用 `available`；
 2. `available_after_derivation` 先执行 `derivation.method`，再重新采集并确认变为 `available`；

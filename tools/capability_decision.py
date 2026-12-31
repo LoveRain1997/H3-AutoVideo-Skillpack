@@ -193,7 +193,7 @@ def _cf_profile_errors(profile, graph, video_map):
         if expected_ckpt and expected_ckpt not in checkpoints:
             errors.append(f"E_WORKFLOW_NATIVE_CHECKPOINT_MISMATCH: workflow has {sorted(checkpoints)}, declared {expected_ckpt!r}")
         if not checkpoints:
-            errors.append("E_WORKFLOW_NATIVE_MODEL_UNVERIFIED: no checkpoint loader on selected output path")
+            errors.append("E_WORKFLOW_NATIVE_MODEL_BINDING_MISSING: no checkpoint loader on selected output path")
         if expected_loader and expected_loader not in loaders:
             errors.append(f"E_WORKFLOW_NATIVE_LOADER_MISMATCH: declared loader {expected_loader!r} not on selected output path")
     else:

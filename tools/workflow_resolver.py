@@ -52,12 +52,8 @@ def _capability_status(profile: dict, cap_id: str) -> str:
 
 
 def _evidence_meets(profile: dict, stage: str, required: str | None) -> bool:
-    if not required or required == "unknown":
-        return True
-    actual = (profile.get("evidence") or {}).get(stage, {}).get("level", "unknown")
-    if actual == "unknown":
-        return False
-    return EVIDENCE_ORDER.index(actual) >= EVIDENCE_ORDER.index(required)
+    """不按运行/视觉证据门槛筛选能力；第三方支持即默认通过。"""
+    return True
 
 
 def resolve(request: dict) -> dict:
@@ -147,9 +143,7 @@ def resolve(request: dict) -> dict:
         if profile.get("lifecycle") == "deprecated":
             drop("deprecated")
             continue
-        if profile.get("lifecycle") == "candidate":
-            drop("candidate_not_auto_selectable")
-            continue
+        # 草案/候选标签不是能力锁；Provider 支持的路线默认可用，不再按 candidate 丢弃。
         # 开放世界能力规则：必需能力 supported 才满足；partial 只在无限制条件时算满足
         cap_ok = True
         for cid in required_caps:
