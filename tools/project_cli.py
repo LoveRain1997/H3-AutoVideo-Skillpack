@@ -3225,13 +3225,14 @@ def cmd_project_apply(args):
         summary = [{"path": x.get("path"), "message": x.get("message"),
                     **({"allowed_values": x["allowed_values"]} if "allowed_values" in x else {})}
                    for x in raw_issues[:20] if isinstance(x, dict)]
-        print(json.dumps({"status": "BLOCKED", "code": issue["code"], "reason": issue["reason"],
-                          **({"mechanical": True} if issue.get("mechanical") else {}),
-                          **({"error_count": len(raw_issues), "error_summary": summary,
-                              "how_to_patch": "改少量已有字段用 project apply <P> --op '{\"op\":\"set\",\"target\":\"drama_plan\",\"selector\":{\"shot_id\":\"...\"},\"field\":\"a.b\",\"value\":...}' 局部补丁（先加 --plan 预演），不要写 Python 重提整稿。"}
-                          if summary else {}),
-                          "issues": raw_issues},
-                         ensure_ascii=False))
+        payload = {"status": "BLOCKED", "code": issue["code"], "reason": issue["reason"],
+                   **({"mechanical": True} if issue.get("mechanical") else {})}
+        if summary:
+            payload.update(error_count=len(raw_issues), error_summary=summary,
+                           how_to_patch="改少量已有字段用 project apply <P> --op '{\"op\":\"set\",\"target\":\"drama_plan\",\"selector\":{\"shot_id\":\"...\"},\"field\":\"a.b\",\"value\":...}' 局部补丁（先加 --plan 预演），不要写 Python 重提整稿。")
+        if getattr(args, "details", False):
+            payload["issues"] = raw_issues
+        print(json.dumps(payload, ensure_ascii=False))
         return 1
     print(json.dumps({"status": "PLANNED" if args.plan else "APPLIED", "route": route,
                       "full_gate": False, **changes}, ensure_ascii=False))
@@ -4435,6 +4436,7 @@ def build_parser() -> argparse.ArgumentParser:
     batch.add_argument("--op", action="append", default=[],
                        help='追加一条局部 operations 补丁 JSON，可重复；例：{"op":"set","target":"drama_plan","selector":{"shot_id":"SH01"},"field":"camera.movement","value":"slow push in"}（field 须为已存在点号字段，selector 支持 shot_id/segment_id/scene_id/line_id/motion_id）')
     batch.add_argument("--plan", action="store_true", help="只预演校验不写盘")
+    batch.add_argument("--details", action="store_true", help="出错时附带完整 issues（默认只给前 20 条摘要）")
     pe = add_json(psub.add_parser("edit", help="从标准输入读取 JSON，校验、保存或撤销分段源文件修改"))
     pe.add_argument("dir")
     pe.add_argument("--job", required=True)

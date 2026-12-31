@@ -410,15 +410,6 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
             selected.append(providers.pop())
         elif len(owners) == 1 and {"generated_image", "music_candidate"}.intersection(cap.get("produces", [])):
             selected.append(owners[0])
-    user_selected_skills = set(selected)
-    import knowledge_architecture as ka
-
-    def chapter(path, locator):
-        section = ka.chapter_source({"path": path, "locator": locator}, include_text=True)
-        if not section.get("text"):
-            raise ValueError(f"专业原文定位失效：{path} {locator}")
-        return section["text"].strip()
-
     # A route lists available specialties. Do not assign every owner in the route.
     selected = list(dict.fromkeys(selected))
     if music_source is not None and (route != "dance" or music_source not in {"original", "existing", "none"}):
@@ -445,38 +436,22 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     if route == "dance":
         if "music-director" in tasks and "music-analysis" not in tasks:
             tasks.append("music-analysis")
-    if {"asset-art-director", "video-reverse", "reference-mapper"} & set(selected) and "reference-mapper" not in tasks:
-        tasks.append("reference-mapper")
 
     def step(name):
         skill = catalog[name]
         if not (ROOT / skill["path"]).is_file():
             raise ValueError("专业入口不可读：" + skill["path"])
         return {"skill": name, "read": skill["path"], "returns": skill["output_contract"]}
-    # planned only sequences explicitly selected skills and their real technical
-    # prerequisites (music master analysis, reference binding); it never pre-assigns
-    # choreography or camera skills the director AI did not choose.
-    last = []
-    if "h3-camera-director" in selected:
-        last.append("h3-camera-director")
-    if {"asset-art-director", "video-reverse", "reference-mapper"} & set(tasks):
-        last.append("reference-mapper")
-    if h3_prompt:
-        last.append("h3-multimodal-prompt")
-    downstream = ["music-analysis", "dance-choreography"]
-    order = [k for k in tasks if k not in downstream + last]
-    order.extend(k for k in downstream if k in tasks)
-    order.extend(k for k in last if k in tasks)
+    # `planned` lists only explicitly selected specialties and real technical
+    # prerequisites. It preserves selection order and never assigns choreography,
+    # camera or reference specialties the director AI did not choose.
+    order = [k for k in tasks if k != "h3-multimodal-prompt"]
     # A projectless request contains no completed design, verified media or approved bindings.
     current = "story-developer" if story else director
     unresolved = route == "dance" and music_source is None
     import director_intent
     status = ("NEEDS_STORY_DECISION" if story_source == "undecided" else
               "NEEDS_MUSIC_DECISION" if unresolved else "DESIGN_ONLY")
-    exploration = (navigation or {}).get("creative_exploration")
-    if exploration is None:
-        import reading_receipt as rr
-        exploration = rr.knowledge_browse(route).get("creative_exploration", {})
     full_nav = compact_navigation(stage_opportunities(
         {"stage": "design", "route": route, "platform": {}, "current": [], "on_demand": []}, ROOT,
         catalog=registry))
@@ -484,101 +459,45 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
     # expand per domain via `h3av capability list --domain` so overview stays small and non-prescriptive.
     slim_nav = {
         "status": full_nav["status"],
-        "note": full_nav["note"] + " 概览只列领域与创作问题；用 h3av capability list --domain \"<领域>\" 展开候选能力，再 --id <ID> 查详情。",
+        "note": "概览只列领域与创作问题；用 h3av capability list --domain \"<领域>\" 展开候选能力，再 --id <ID> 查详情。",
         "domains": [{"domain": d["domain"], "problems": d["problems"]} for d in full_nav["domains"]],
     }
-    if route == "galgame":
-        prompt_draft = (
-            "默认交付导演设计与对应草稿：Ren'Py 原生工程（game/script.rpy 等 .rpy 剧情脚本 + game/characters.rpy）、"
-            "资产台账（task/galgame/assets.json：资产 ID、母版/变体链、生图配置）与场景图像提示词草稿；"
-            "一句话故事种子先用 story-developer 产出紧凑故事包（故事、角色、分支因果），再由 galgame-director 统一写剧情、分支与资产计划。"
-            "场景图像提示词是静态 Galgame 画面提示词，不写 H3 视频 Job 字段或 <Picture N>/<Audio N> 假槽号；"
-            "未绑定资产写明待绑权责，不冒充已通过工程编译校验的正式 prompts/sceneNN.md。"
-            "生图、试音与配音只在用户授权后按 GALGAME_MODE 的官方 CLI 执行。")
-        requires = ["创意与用户锁定项", "角色、场景与视觉资产依据", "分支、节点与演出连续性细排", "Ren'Py 工程 lint 与交付检查"]
-    elif not h3_prompt:
-        prompt_draft = (
-            "默认交付音乐导演设计与可直接使用的提示词/设计稿：主题与情绪线、歌词或纯音乐设计、曲式与编曲、声音设计，"
-            "以及平台/模型提示词（ACE 等按现有适配层文档）。成品音频只在用户授权后按现有适配层生成、试听与登记；"
-            "未试听前不把设计稿写成已生成或已核验的音频。")
-        requires = ["创意与用户锁定项", "风格、年代与参考取向", "曲式、编曲与声音设计细排", "平台提示词与获授权后的试听核验"]
-    else:
-        prompt_draft = (
-            "默认交付导演设计与对应的 H3 提示词草稿（按拟定模式字段族写，如 Ref2VA 六字段/I2VA integrated_multimodal_description；T2VA 构建链尚未接入，只作纯文本草稿表达，不写成可直接出片的默认方案，无参考图时写明参考图来源或明确仅交草稿），供用户直接审阅画面与动作。"
-            "未绑定真实资产处不伪造 <Picture N>/<Video N>/<Audio N> 槽号，用文字写明待绑参考权责；草稿放草稿目录或提案回复，"
-            "不冒充已通过工程编译与绑定校验的正式 prompts/jobNN.md。h3_prompt_ready 只表示正式工程编译输入就绪。"
-            "草稿写完统一用只读官方命令自验：python scripts/h3av.py contract validate --draft --file <草稿路径> --mode <Ref2VA|T2VA|I2VA|FL2VA|L2VA> [--duration <秒>]"
-            "（无工程可用、零写盘；首镜行 [Shot 1] 不带时间码、后续镜头行首为 At MM:SS.mmm），不自写校验脚本或读 prompt_contract 源码。"
-            "仅当用户明确只要提案（或显式 --story-source undecided 且故事层未定）、或用户声称提供源素材却未给真实路径时，停在提案/条件稿。")
-        requires = ["创意与用户锁定项", "角色、环境与起态实物依据", "表演与摄影细排", "正式工程设计检查"]
     out = {"route": route, "director": director, "status": status, "story_source": story_source,
            "execution": "NOT_RUN", **director_intent.creative_handoff(route, story_source=story_source),
            "request": request, "assignments": [step(current)],
-           "planned": [step(k) for k in order if k != current and k != "h3-multimodal-prompt"],
-           "stop_after": "conditional_director_draft" if story_source == "undecided"
-                         else "director_and_prompt_draft",
-           "prompt_draft": prompt_draft,
-           "requires": requires,
+           "planned": [step(k) for k in order if k != current],
+           "planned_note": "按所选入口列出，不是强制排程；阅读与执行顺序由 AI 按作品目标决定。",
            "capability_navigation": slim_nav,
            "problem_index": {"path": "references/KNOWLEDGE_INDEX.md", "section": "## 0. 分析问题入口（先问问题，再读原文）",
-                             "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"},
-           "handoff": "先落实原话中的锁定项与冲突，由你按创作问题从 capability_navigation 与 problem_index 自选能力并用 knowledge chapter 读原文，"
-                      "自主完成导演设计与提示词草稿。无实物不报绑定，无执行不报验收。用户授权建项推进后用 task advance P --json 接续正式编译。"}
-    if proposal_only or story_source == "undecided" or unresolved:
-        out["stop_after"] = "conditional_director_draft"
-        out.pop("prompt_draft")
-        out["handoff"] = ("先交条件式导演稿，列出素材缺口、用户锁定项和可调假设。"
-                          "缺少原声或参考实物时不声称已分析，不进入模型写词或执行。")
+                             "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"}}
+    if proposal_only:
+        out["proposal_only"] = True
+        out["status"] = "PROPOSAL_ONLY" if out["status"] == "DESIGN_ONLY" else out["status"]
     if cap_selected:
         out["technical_check"] = _capability_technical_check(cap_selected, index)
         if out["technical_check"]["status"] != "OK":
-            out["status_note"] = "按 technical_check 核对缺失依赖、实现冲突和可用选项。目录没有验证本机环境，不得擅自替换锁定路线。"
-    camera = (exploration or {}).get("camera")
-    if camera and "h3-camera-director" in user_selected_skills:
-        out["camera_method"] = chapter(camera["path"], camera["locator"])
-    if route == "dance" and "dance-choreography" in user_selected_skills:
-        out["phrase_rehearsal"] = chapter(
-            "skills/dance-choreography/references/composition-workflow.md", "#### 跨段连排")
-    if story_source == "undecided":
-        out["story"] = "先据委托辨认故事种子或已有剧本，沿用已有决定，不重复采访。"
-    elif story:
-        out["story"] = "先推导人物关系、场景与情绪转折，交给主导演决定画面。"
-    elif story_source == "screenplay":
-        out["story"] = "沿用已提供剧本，不重编。"
-    else:
-        out["story"] = ("story_source=none：按业务导演路线直接设计，不强制先走 story-developer 故事包。"
-                        "只有剧情、人物关系与因果反转本身需要从头发展时才传 --story-source seed。")
+            out["status_note"] = "technical_check 列出缺失依赖、实现冲突和可用选项；不得擅自替换锁定路线。"
     if route == "dance":
         out["music_source"] = music_source or "undecided"
         out["clock"] = "performance" if music_source == "none" else "unverified"
-        if music_source != "none":
-            out["requires"].insert(1, "确定音乐来源" if unresolved else "实测母带、乐句与适用的唱句时间")
     if "analysis.image_analysis" in cap_selected:
-        out["image_analysis"] = {"source": "IMAGE_GEN.md", "execution": "NOT_RUN",
-                                 "handoff": "只在用户明确授权的范围内读图，未查看不声称已识别。"}
+        out["image_analysis"] = {"source": "IMAGE_GEN.md", "execution": "NOT_RUN"}
     if "asset-art-director" in tasks and (
             "asset-art-director" in raw_selected or "analysis.image_analysis" not in cap_selected
             or any("generated_image" in index["capabilities"][cid].get("produces", []) for cid in cap_selected)):
-        out["images"] = {"source": "IMAGE_GEN.md", "method": "local_only",
-                         "translation": chapter("IMAGE_GEN.md", "### 转译流程"),
-                         "handoff": "分清身份、环境、起态。能用同一张构图表达就不拆图，登记实物后才分配参考槽。"}
+        out["images"] = {"source": "IMAGE_GEN.md", "method": "local_only"}
     if "music-director" in tasks:
         music = audio_implementation("audio.music_generation", catalog=registry)
         adapter = music["adapter"]
         out["music"] = {"capability_id": music["capability_id"], "provider": music["provider"],
-                        "plan": "task/music/music-plan.json", "serves": route,
-                        "handoff": "先定演唱、画外配乐或纯器乐。候选须试听、核对并登记，保留原声要求时不可擅自替换。"}
+                        "plan": "task/music/music-plan.json", "serves": route}
         if adapter.get("direction_source"):
             out["music"]["adapter"] = adapter["direction_source"]
-            out["music"]["direction"] = chapter(adapter["direction_source"], adapter["direction_locator"])
-    if unresolved:
-        out["music_choice"] = ("先判断音乐来源。原创配乐选 music-director，已有母带选 music-analysis；"
-                               "明确无音乐则用表演时钟，不推测歌词和拍点。")
+            out["music"]["direction_reference"] = {"path": adapter["direction_source"],
+                                                   "locator": adapter["direction_locator"]}
     if route == "dance" and "music-analysis" in tasks:
-        import dance_singing
-        out["performance_audio"] = dance_singing.music_handoff(original="music-director" in tasks)
-        out["performance_audio"]["now"] = out["now"]
-        out["performance_audio"]["analysis"] = chapter(catalog["music-analysis"]["path"], "## 阶段执行卡")
+        out["performance_audio"] = {"verified_content": False, "now": out["now"],
+                                    "music_read": catalog["music-analysis"]["path"]}
     if delivery is not None:
         if not h3_prompt:
             raise ValueError("--delivery 仅用于 H3 视频路线试排")
