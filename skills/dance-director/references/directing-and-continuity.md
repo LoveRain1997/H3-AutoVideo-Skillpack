@@ -97,7 +97,7 @@
 |---|---|---|
 | Choreography Transition（舞蹈衔接） | 一个动作如何自然发展到下一个舞句 | `dance-composition.json` 的入态/出态 |
 | Shot / Editorial Transition（镜头与剪辑转场） | 摄影机如何改变观察对象、构图、焦点与视觉信息 | `storyboard.json` 每个镜头的 `cut_reason_in` / `cut_reason_out` 与摄影设计 |
-| Segment Handoff（生成交接） | 两个独立生成的视频如何保持人物、身体状态与运动方向衔接 | `task/creative_decisions.json` 的 `boundaries[]` |
+| Segment Boundary（生成段界） | 两个独立生成视频之间选真正一镜到底无缝（真实绑定同 Job 窗口化 / Extend / AddGuide）或标准影视转场（写清两侧第一帧；不要求精确继承身体状态与运动方向）；可选软参考仅作外观辅助 | `task/creative_decisions.json` 的 `boundaries[]` |
 
 上一镜头以右手经过脸部收尾，下一镜头从右手特写开始、沿手臂、肩膀、侧脸重新揭示人物——这是剪辑设计，不等于「上一段右手在胸口、下一段右手也在胸口」的身体状态交接。两者可以同时成立，但不能互相冒充。
 

@@ -48,7 +48,7 @@ L3 不是僵硬流水线。导演可以反复调用功能 Skill；DICI 只固定
 | `Asset` | 图片、视频、音频、生成资产 | `project.assets[]` / `asset-manifest` |
 | `ReferenceAuthority` | 参考控制什么、不控制什么、生效范围 | `reference-map` |
 | `Timeline` | Job、Shot、动作与表演事件 | `dance-plan` / `drama-plan` / `storyboard` |
-| `StateHandoff` | 身体、场景、镜头、声音跨段继承 | `generation-continuity-policy` |
+| `StateHandoff` | 身体、场景、镜头、声音的跨段交接设计记录（非自动物理继承；标准影视转场或真实无缝机制由 `generation-continuity-policy` 决定） | `generation-continuity-policy` |
 | **`CapabilityRequest`** | 要什么能力、多硬、吃什么、产出什么 | 本目录 |
 | `ExecutionIntent` | 生成目标、质量、模型与交付要求 | `model-plan` / `build-config` 的上游 |
 

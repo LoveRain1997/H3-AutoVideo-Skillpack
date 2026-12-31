@@ -132,7 +132,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 
 Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺序为准：
 
-> **新工程约束（先读）**：段间需要继承身体状态时，按 `references/generation-continuity-policy.md` 用 `runtime_refs` 显式截 `start` / `end` / `seconds`，作为本段普通 `<Picture N>` 软参考；它不保证支撑脚 / 手位精确复现。单一任务内的不中断长镜头用 `render_strategy=windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），跨 Job 确需同一不中断镜头时可选择 Tela Extend（前段媒体尾部重编码），或另选 ComfyUI `MiniMaxH3AddGuide` 视频条件链；两者都不是跨 Job 同步 AV latent 延续。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。
+> **新工程约束（先读）**：独立生成段之间按 `references/generation-continuity-policy.md` 使用标准影视转场（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、声音桥等），下一段自足建立第一帧；不要写“继承上一段支撑脚/重心/衣摆/发丝”。需要外观/动作相位辅助时，用 `runtime_refs` 显式截 `start` / `end` / `seconds` 作为普通 `<Picture N>` 软参考；它不保证支撑脚、手位、重心或衣摆/发丝运动精确复现。单一任务内的不中断长镜头用 `render_strategy=windowed_long_video`（≤651 帧 single_pass，更长按 `17j+5` 分窗），跨 Job 确需同一不中断镜头时可选择 Tela Extend（前段媒体尾部重编码），或另选 ComfyUI `MiniMaxH3AddGuide` 视频条件链；两者都不是跨 Job 同步 AV latent 延续。Tela 没有 AddGuide，不得用末帧图片冒充；windowed 也不是跨 Job latent 延续。
 
 1. **`<Picture 1..k>`**：本段的参考图（`ref_files` / `ref_assets`），按 `ref_image_0`、`ref_image_1`… 的槽序；显式 `runtime_refs` 截帧同样作为普通参考图参与此排序。
 2. **`<Video 1..K>`**（仅动作引导/翻拍直传段）：引导视频（`video_ref` / `source_video` / `video_refs` → `ref_video_0..K`）。**默认只送 1 条**：`guide_mode` 缺省 `single`，配了多条 `video_refs` 直接报错（选一条或拆段）。每条须为工程内独立切片，**单条 2–10 秒、24 fps**（翻拍与动作迁移同一上限）。要拼必须在段上显式 `guide_mode: "concat"`，且合计 ≤10 s 才拼成 `guides/<段号>_guide.mp4`（统一画布、24fps），提示词里的 `<Video 2..N>` 归一到 `<Video 1>`——多条 guide 各自进 conditioning + VAE，实测很容易爆显存。只有显式写 `guide_mode: "slots"` 才分槽直送（0.4.36+，模板 `ref_video_0..3` 共 4 槽），每条也受 10 秒上限；超过槽数或显存不够时直接报错，不靠拼接掩盖。

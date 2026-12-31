@@ -10,7 +10,7 @@
   不按 `ref_files` 顺序）；多 guide 用 `video_input_slots: [{node, field, rate_field, width_field,
   height_field, cap_field}]` 逐槽写 CF 的 `VHS_LoadVideo`，并配 `guide_link: {node, field:
   "ref_videos.ref_video_{i}"}` 只接有素材的槽（空槽不摘链会 `video=""` 解码失败）。
-  普通连续性的身体状态继承用 `runtime_refs` 显式截 `start` / `end` / `seconds`，作为本段普通 `<Picture N>` 软参考；普通参考是软约束，不保证支撑脚/手位精确复现。
+  独立生成段之间按标准影视转场设计（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、声音桥等）；需要外观/动作相位辅助时用 `runtime_refs` 显式截 `start` / `end` / `seconds`，作为本段普通 `<Picture N>` 软参考；普通参考是软约束，不保证支撑脚、手位、重心、衣摆或发丝运动精确复现，不当作精确继承。
   ComfyUI 只有 >15 秒同一不中断镜头才显式 `addguide: true`，并把前段视频送进 `video_input` 的 VHS_LoadVideo 链；
   Tela 不支持 AddGuide，同一不中断镜头超过 `single_pass` 27.125 秒时，可按导演选择同一 Job 的 `windowed_long_video`（单任务内窗口携带）或相邻 Job 的 `tela_extend`（前段媒体尾部重编码）；都不等于跨 Job 同步 AV latent 延续。参考视频默认只送 1 条（多条直接报错；显式 `guide_mode: "concat"` 且合计 ≤10 s 才拼）；每条参考视频（翻拍直传与动作迁移统一）须是工程内独立切片，单条 2–10 秒、24 fps；
   `guide_mode: "slots"` 才分槽，且多条 guide 会吃爆显存。音频用 `audio_input_slots` +

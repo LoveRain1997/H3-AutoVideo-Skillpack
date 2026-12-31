@@ -54,7 +54,7 @@
 | 人物与场景一致性 | `core/quality/reference-authority.md` → `### 2.1 按维度裁权（不设整图万能优先级）`；`references/film-directing-knowledge/ASSET-STATES.md` → `### 2.2 状态必须有生效范围，旧状态不会自动续期`；`skills/drama-director/references/visual-art-direction.md` → `## 三、连续性规则` | `knowledge context --project P --shot ID` |
 | 声音与对白 | `skills/drama-director/references/audio-direction.md` → `## 0. 声音导演计划（audio_production_plan）`、`## 2. 对白的六种发声方式`、`## 1. 全片声线注册（voice_profiles）`；`references/dual-track-audio.md` → `## 先决定谁在发声` | 音频通用能力与引擎映射见 `audio-direction.md` §0.1 |
 | 参考素材与视觉控制 | `core/quality/reference-authority.md` → `## 1. 默认锁定与创作空间`；`IMAGE_GEN.md` → `### 权责表`；`skills/storyboard-lineart/SKILL.md` → `## 线稿使用原则：只用于复杂镜头调度` | `h3av capability list --id visual.opening_hero_keyframe` 等 |
-| 连续生成与长镜头 | `references/generation-continuity-policy.md` → `## 5. 情况 C：真正连续镜头与三种执行机制`；`references/segment-continuity-and-handoff.md` → `### Job 交接如何派生`、`### Physical hand-off state` | `knowledge search "<窗口或续接机制名>" --library continuity` |
+| 连续生成与长镜头 | `references/generation-continuity-policy.md` → `## 5. 情况 C：真正连续镜头与三种执行机制`；`references/segment-continuity-and-handoff.md` → `### Job 交接如何派生`、`### Segment boundary: seamless one-take or standard film transition` | `knowledge search "<窗口或续接机制名>" --library continuity` |
 
 ### 能力发现四层入口（不用关键词猜能力）
 

@@ -32,7 +32,7 @@
 - 多图时：主参考图放 `<Picture 1>`，辅助图放 `<Picture 2>`；辅助图若只给比例，必须显式写"不得覆盖主参考的世界"。
 - 同一段内不得让两张图同时声称 `world_master`。
 - **无脸的服装参考图**：提示词必须写成"脸/头饰/身份由 `<Picture 1>` 唯一提供，`<Picture N>` ONLY supplies the clothing（明确列出服装：上衣/下装/袜子），do NOT adopt its face/hairstyle/background"；禁止用笼统的 `transition appearance to <Picture N>`（会被模型理解成连脸一起换，或与"脸锁图1"冲突后整体放弃变装）。
-- 段间 hand-off 先判断继承什么，再决定参考：空间/陈设/光线可由前部普通参考图承担；身体状态（支撑脚、重心、手位、朝向、道具）需要时，用 `runtime_refs` 按源提示词时间轴预选 `timeline_grid` 的1–9个本地秒数，由 Python/FFmpeg 自动合成单张普通 `<Picture N>` 软参考，也兼容单帧 `start/end/seconds`。截图仅补充参考，不锁姿态、不决定目标镜头、不要求 AI 识图；写清用途。普通参考不保证精确复现，不得冒充首尾帧或原生时间码关键帧。只有 >15 秒同一不中断镜头才显式走 `MiniMaxH3AddGuide`，且节点必须真实接通；Tela 走同一 Job 的 `windowed_long_video`。
+- **段间先定影视转场，再决定是否加软参考**：独立生成段默认按标准影视转场设计（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、声音桥等），下一段自足建立第一帧，不要求精确继承上一段支撑脚、重心、手位、重心、衣摆或发丝余势。只为外观/动作相位辅助时，才从前段选一帧或 `timeline_grid` 的1–9个本地秒数，由 Python/FFmpeg 自动合成单张普通 `<Picture N>` 软参考，也兼容单帧 `start/end/seconds`；写清用途，截图仅补充参考，不锁姿态、不决定目标镜头、不要求 AI 识图，不保证精确复现，不冒充首尾帧或原生时间码关键帧。只有真正一镜到底且引擎支持时才走 `MiniMaxH3AddGuide`（节点真实接通）、Tela 同一 Job `windowed_long_video` 或已验证 `extend_from`。
 
 ## 4. 交付
 
