@@ -5,7 +5,7 @@
 
 ## 1. 决策纪律
 
-先完整设计作品，再根据每个 Job 的表演、镜头、参考、音频、连续性和交付目标筛选方案。LoRA 若影响提示词，仍按 LORA_DECISION.md 在提示词之前完成用户确认；本阶段复核最终绑定，不重新发明强度。
+先完整设计作品，再根据每个 Job 的表演、镜头、参考、音频、连续性和交付目标筛选方案。创作型/未知 LoRA 若影响提示词，仍按 LORA_DECISION.md 在提示词之前完成用户确认；Provider 默认蒸馏加速/兼容 LoRA 随模型 Profile 自动保留，不需要逐次审批；本阶段复核最终绑定，不重新发明强度。
 设计阶段先看 task next 的 director_opportunities（现有能力目录投影），发现可用的专业技法、参考条件、模型路线和执行组合，不要求把候选全部写成请求。目录默认等级不是本 Job 的硬需求，声明请求也不是可用证据；实际选择在原有 DICI 逐 Job 核对。先满足硬需求，再比较创作效果、证据可靠性、资源和速度。不得为了展示能力而每段换模型，也不得把某种画风硬编码成一个采样器。
 引擎已锁定：任何候选都只能在当前引擎内比较；不同引擎的节点、采样参数、适配器实现不得直接移植。
 
@@ -118,7 +118,7 @@
 
 - 先做整片长镜头/剪辑策略，再做镜头级时长、首尾帧、参考方式与生成策略，最后才由 Python 做帧数取整、窗口数量、重叠与参数编译；生产窗口不反向决定镜头时长。
 - 针对每个有真实选择的镜头比较：全局人物与空间一致性、动作阶段发展、首尾帧控制、提示词密度、连续对白、摄影机运动、音乐节奏、显存与推理成本、接缝风险；比较是导演判断，不新增评分脚本或机械加权总分。
-- Tela：常规单窗生产策略封顶 15 秒（24 fps 目标 360 帧按 17j+5 向上对齐为 362 帧）；约 5 秒/124 帧是短窗口质量参考；工具层 single_pass 上限以 engine_limits 的 651 帧 / 27.125 秒为引擎边界。超过 15 秒显式选择 `windowed_long_video` 或按导演镜头拆分；`gen_build_config.py` / `templates/build.py` 不按时长自动选择或覆盖。ComfyUI 普通单 Job 生产策略封顶 15 秒，不支持 Tela 原生 `windowed_long_video` / `tela_extend`；跨 Job 连续用真实接通的 AddGuide。
+- Tela：常规单窗生产策略封顶 15 秒（24 fps 目标 360 帧按 17j+5 向上对齐为 362 帧）；约 5 秒/124 帧是短窗口质量参考；工具层 single_pass 上限以 engine_limits 的 651 帧 / 27.125 秒为引擎边界。超过 15 秒显式选择 `windowed_long_video` 或按导演镜头拆分；`gen_build_config.py` / `templates/build.py` 不按时长自动选择或覆盖。ComfyUI 普通单 Job 生产策略封顶 15 秒，不支持 Tela 原生 `tela_extend`；超过 15 秒的同 Job 不中断长镜头显式选择 `windowed_long_video`（`MiniMaxH3ContextWindows`，工程上限 600 秒，Runner 自动注入，整段只写一份提示词）；跨 Job 连续仍用真实接通的 AddGuide，且与同段窗口化互斥。ComfyUI 0.50.0 的 `BlockSparseAttention` 稀疏注意力可由可选 `sparse_attention` 配置开启（默认 `spark-attn` / `keep_percent=20`），旧版按 live schema 降级；只有超过 16 GB 显存的路径才降档/窗口化。
 - 10 秒专项限制只看实际生成输入：任何实际传入 Video 参考（`video_ref` / `video_refs` / `source_video`）的 Job 单次 ≤10 秒（Tela/ComfyUI 同限）；图片来源、首尾帧或仅分析源视频不适用；禁止用多窗规避。
 - 同时存在 `single_pass` 与 `windowed_long_video` 可行候选时，能力匹配/资源建议只返回候选与选择要求，不代替导演决定；资源不足明确报告，不静默改导演设计。4 秒高密度打斗、9 秒完整表演、12 秒复杂调度、15 秒单窗、18 秒长镜头和不等长 MV 应能按创作内容得到不同方案，而不是固定映射。
 - 未声明 `render_strategy` 时，工具只在“只有 single_pass 可行”（短片单窗可覆盖）时机械回退；只要多窗也是真实候选（例如 8–12 秒单镜头），构建与配置校验会要求导演显式选择，不能再把“未超过 15 秒”当作选 `single_pass` 的依据。

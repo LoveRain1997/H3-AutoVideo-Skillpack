@@ -22,6 +22,7 @@
 | 快切、闪切、负片、半色调、故障、VHS/印刷、千禧Y2K或图形化后期风格怎么写，短切片有什么收益/代价，哪些交给参考或后期 | `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` 三层执行路径、术语表、短切片收益与代价（§7）、检索别名（§10） | 剪辑/图形设计、需读知识引用、成片后期清单 |
 | 关灯后如何保持真人摄影感，怎么选无衣人体轮廓、保留服装暗影或实心纯黑剪影 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` §0 选择光影目标，§5 真实逆光无衣人体轮廓验收写法、保留服装暗影候选与实心剪影原句 | `art-direction`、`storyboard` 任务拆分、cut/keyframe 绑定、亮场/暗场独立提示词 |
 | 慢歌为什么跳成匀速摆拍，卡点 LoRA 怎么配合动作速度曲线 | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` 四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与动作阶段词 | `dance-composition` 节奏、`storyboard` 动作时间轴、H3 动作动力学提示词 |
+| Hero/峰值/收束为什么很突兀，动作或运镜到点硬停、停驻像冻结帧 | `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` 核心运动模型、七项技法、各运动层独立收束、Hero 的“有抵达”改写与提示词边界 | `art-direction` 节奏声明、`dance-composition` 动作过程、`storyboard` 摄影落幅与镜头提示词 |
 | 文案、台词、旁白、歌词、提示词正文或评审写得空、飘、像 AI 腔 | `references/writing-anti-ai-slop.md` 的 `## 2. 按任务落笔`（落笔即用，子节按任务选）、`## 3. 中文常见模式（写作线索，不是禁词表）`、`## 4. 英文提示词与英文正文`、`## 5. 按文案类型的落点`、`## 6. 落笔后自检`、`## 7. 改与不改`（也可直接传 `--locator "§2"` 按章节号读） | 直接从初稿写成的文案/提示词/台词/评审，或复改、检测式审阅的模式清单与改法 |
 | 这段戏在当前引擎和时长下能不能做 | `TELA_SETUP_GUIDE.md`、现有能力与连续性规则 | 能力请求、动作预演、未决项 |
 | 人物行为不自然（没有动机或像摆姿势） | `references/film-directing-knowledge/ACTING.md` 的「`## 2. 五个判断`」「`## 3. 可见行为：H3 真正能拍到的部分`」；动作因果查 `skills/dance-choreography/references/movement-and-continuity.md` 的「`## 身体机制清单（思考清单，不是必填项）`」 | 自然语言表演母稿与提示词中的可见行为、动作时间轴与提示词身体过程 |
@@ -70,7 +71,7 @@
 |---|---|---|
 | 表演与情绪 | `references/film-directing-knowledge/ACTING.md` → `## 2. 五个判断`、`### 3.1 倾听与反应`、`### 3.5 心理活动与内心独白` | `knowledge search "<情绪或动作名>" --library performance`（情绪素材库） |
 | 摄影与空间 | `references/physical-camera-and-movement.md` → `## Movement discipline laws`、`## 物理机位与人物朝向`；`references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` → `## 1. 摄影：只改有动机的维度` | `knowledge search "<已知机位/运镜名>" --library camera` |
-| 编舞与音乐 | `skills/dance-choreography/references/movement-and-continuity.md` → `## 表演命题、发展与动力连续性`；`references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` → `## 2. 慢歌的动作设计` | `knowledge search "<已知动作/节奏名>" --library dance` 或 `--motion` |
+| 编舞与音乐 | `skills/dance-choreography/references/movement-and-continuity.md` → `## 表演命题、发展与动力连续性`；`references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` → `## 2. 慢歌的动作设计`；`references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` → `## 3. 七项可独立或叠加的技法` | `knowledge search "<已知动作/节奏名>" --library dance` 或 `--motion` |
 | 灯光与色彩 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` → `## 1. 核心视觉机制：视觉揭示 + 视觉隐藏`；`references/film-directing-knowledge/VISUAL-NARRATIVE.md` → `## 4. 跨镜头色彩叙事` | `knowledge search "<光色术语>" --library lighting_reveal` 或 `--library all` |
 | 剪辑与转场 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` → `## 3. 视觉分句与切点`、`## 8. 剪辑结构与实现` | `knowledge search "<已知剪辑/后期手法>" --library post_vfx` |
 | 人物与场景一致性 | `core/quality/reference-authority.md` → `### 2.1 按维度裁权（不设整图万能优先级）`；`references/film-directing-knowledge/ASSET-STATES.md` → `### 2.2 状态必须有生效范围，旧状态不会自动续期`；`skills/drama-director/references/visual-art-direction.md` → `## 三、连续性规则` | `knowledge context --project P --shot ID` |
@@ -169,6 +170,7 @@
 | `L2.h3_voice` | H3 发声角色与可见口型 | 歌唱、画内对白、画外回应、独白 | 非 H3 交付 | — | `skills/h3-multimodal-prompt/references/sound-and-language.md` 第 7 节 |
 | `L2.musical_phrasing` | 音乐分句与动作动力 | 喜剧停顿、武打、双人舞、灯光重音 | 无动作与节奏关系 | — | `skills/dance-choreography/references/movement-and-continuity.md`、`skills/music-director/references/media-scoring.md` |
 | `L2.slow_rhythm_accents` | 慢歌卡点与节奏层次：动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与卡点 LoRA 动作动力学 | 慢歌被写成匀速摆拍、需要慢而准的落点与卡点 LoRA 配合、用户提到慢歌卡点/节奏层次 | 快节奏纯炫技、无音乐驱动或用户明确要求完全匀速/冥想式流动 | — | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` |
+| `L2.damped_kinetic_choreography` | 阻尼式节奏编舞：快速启动→瞬间加速→非线性减速→接近静止→微小余动→下一次爆发；姿态停驻（living stillness）、惯性余动、多层独立收束、景别跳跃、前景擦镜、重音式变速与 Hero 不突兀写法 | Hero/峰值/段尾/开场英雄特写突兀，动作或运镜匀速到点硬停、停驻像冻结、头发衣摆饰品不与躯干错开；角色展示/舞蹈/MV/时尚/高密度动作需要阻尼抵达时 | 用户明确要求完全匀速/机械节拍/纯静止/反节奏流动；普通静态对话；只做后期精确变速而不涉及 H3 动作设计 | — | `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` |
 | `L2.dance_vfx` | 舞蹈特效触发、消退与曝光 | 明确选择舞蹈特效 | 未授权特效 | — | `references/film-directing-knowledge/DANCE-VFX.md` |
 | `L2.high_speed_camera` | Tracking Burst、Whip Pan、Impact Cut、Camera Lag、Reacquisition、Speed Contrast | 高速运动镜头、目标出画后重新捕捉、快慢反差 | 普通静态镜头；明确不要高速运镜 | — | `skills/h3-camera-director/references/trajectory-and-review.md` §11 |
 | `L2.explosive_momentum` | 爆发、制动、换位、动量继承、快速回脸 | 复杂动作、重拍爆发、双人接力 | 普通舒缓舞句 | — | `film-directing-knowledge/DANCE-SPACE.md` §9 |

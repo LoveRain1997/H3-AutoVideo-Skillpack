@@ -135,8 +135,12 @@ def match(requirements: dict, snapshot: dict) -> dict:
                        .get(scope_basis, "无法确定目标工作流 scope"))
 
     if needs_continuation:
-        if exceeds_single_window and engine == "tela" and limits.windowed:
-            state = check("window_latent_carry", "Tela 窗口化长镜头")
+        if exceeds_single_window and limits.windowed:
+            label = ("Tela" if engine == "tela" else "ComfyUI")
+            state = check("window_latent_carry", f"{label} 窗口化长镜头")
+            if state == "unavailable" and engine == "comfyui":
+                # 旧快照里窗口能力可能被记成不可用；仍有真实接通的 AddGuide 时退回跨 Job 引导。
+                state = check("addguide", "同一不中断镜头")
         else:
             state = check("addguide", "同一不中断镜头")
         if state == "unavailable":

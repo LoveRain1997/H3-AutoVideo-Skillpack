@@ -867,6 +867,20 @@
           "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md"
         ],
         "purpose": "L2 条件技法：慢歌卡点与节奏层次、动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、卡点 LoRA 动作动力学；慢歌被写成匀速摆拍或卡点无明显效果时按需检索，不强制每拍都动或都切"
+      },
+      "damped_kinetic": {
+        "layer": "L2",
+        "default_navigation": false,
+        "selection": "conditional",
+        "routes": [
+          "dance",
+          "motion_transfer",
+          "drama"
+        ],
+        "files": [
+          "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md"
+        ],
+        "purpose": "L2 条件技法：阻尼式节奏编舞——快速启动、非线性减速、姿态停驻 living stillness、惯性余动、多层错相、景别跳跃、前景擦镜、重音变速与 Hero 突兀修复；按作品需要动态调用，不固化成每秒停顿模板；用户明确要匀速/静止/机械节奏时排除"
       }
     },
     "knowledge_sources_shared": [
@@ -3620,6 +3634,76 @@
               "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
               "locator": "## 6. 音乐层到视觉表现的映射",
               "note": "把慢歌唱成匀速摆拍或把歌词意象直接写成视觉特效 → 用慢起快收、局部延迟与停顿重心映射节奏"
+            }
+          ]
+        }
+      },
+      "L2.damped_kinetic_choreography": {
+        "layer": "L2",
+        "title": "阻尼式节奏编舞（Damped Kinetic Choreography）",
+        "capability": "阻尼式节奏编舞（方法论/待验证）：快速启动→瞬间加速→非线性减速→接近静止→微小余动→下一次爆发；姿态停驻 living stillness、惯性余动、多层运动错相与独立收束、景别跳跃、前景擦镜、重音式变速与 Hero 不突兀写法",
+        "routes": [
+          "dance",
+          "motion_transfer",
+          "drama"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
+            "locator": "## 2. 核心运动模型"
+          }
+        ],
+        "load_when": [
+          "Hero、峰值姿态、段尾或开场英雄特写突兀：姿态突然弹出/定格/切走，缺少进入、减速、停驻与余动",
+          "动作或摄影一直匀速到点硬停、停驻像冻结帧、头发衣摆饰品与躯干同时静止、下一动作从零重启",
+          "角色展示、宅舞/MV、时尚广告、动漫 PV、战斗动作或高密度混剪需要阻尼式抵达、姿态停驻与重音变速；用户提到阻尼式运动、指数缓出、pose hold、follow-through、living stillness、speed ramping"
+        ],
+        "exclude_when": [
+          "用户明确要求完全匀速、机械节拍、纯静止或反节奏流动",
+          "普通静态对话或没有动作、摄影、剪辑节奏关系的场景",
+          "只做后期精确变速而不涉及 H3 动作设计"
+        ],
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.slow_rhythm_accents",
+              "note": "慢歌的慢起快收、动静反差可用阻尼收势与 living stillness 落地，但慢歌不强制每拍停"
+            },
+            {
+              "id": "L2.moving_hero",
+              "note": "Moving Hero 可让摄影机随动作减速落幅，主体保持可读锚点与余动"
+            },
+            {
+              "id": "L2.explosive_momentum",
+              "note": "爆发与制动后的动量可作为下一动作的蓄势，避免 hero 后回到站姿重置"
+            }
+          ],
+          "alternatives": [
+            {
+              "id": "L2.hero_composition",
+              "note": "开场英雄关键帧解决构图与资产入口；阻尼节奏解决抵达、停驻与余动，可叠加但不等同"
+            },
+            {
+              "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
+              "locator": "## 2. 慢歌的动作设计",
+              "note": "慢歌若只是缺少卡点与速度层次，从 slow_rhythm_accents 进入；需要阻尼停驻与多层收束再读本模块"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
+              "locator": "## 7. H3 提示词表达与执行边界",
+              "note": "H3 对指数曲线/精确停驻帧只作近似引导；需要帧级 speed ramp/定格时交后期或授权参考继承，不双重叠加"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
+              "locator": "## 5. 把 Hero 的“突兀”改成“有抵达”",
+              "note": "Hero 突兀常因缺少预备/减速/分层余动/出口承接；把所有层同时硬停会变成冻结帧，把每镜都加减速会变成机械模板"
             }
           ]
         }

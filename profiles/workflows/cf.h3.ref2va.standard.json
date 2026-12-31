@@ -76,11 +76,11 @@
     "custom_nodes": [
       {
         "node_type": "ComfySwitchNode",
-        "version": "ComfyUI 0.47.3 /object_info"
+        "version": "ComfyUI 0.50.0 /object_info"
       },
       {
         "node_type": "ExtendIntermediateSigmas",
-        "version": "ComfyUI 0.47.3 /object_info"
+        "version": "ComfyUI 0.50.0 /object_info"
       }
     ]
   },

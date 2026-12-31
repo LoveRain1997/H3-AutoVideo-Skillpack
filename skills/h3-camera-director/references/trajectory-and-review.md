@@ -81,6 +81,12 @@ When a technique, landing, face reveal or line must read clearly, the camera loc
 
 Hero lock is one choice, not the default for every peak. **Moving Hero** lets the camera keep moving with a spin, strike, runway pass or glance-back so that speed and travel are part of the memory point: the camera is triggered by the action/impact, travels alongside/around/back with a readable subject, contact point or silhouette, and lands on a clear visual anchor. Motion is the point, not an excuse for aimless drift.
 
+## 8A. Damped arrival and living stillness (optional, when designed)
+
+When a camera move or Hero arrival must feel “silky” rather than abrupt, design the velocity change as physical behavior, not as an adjective: a quick launch with large displacement early, a nonlinear deceleration as the target framing approaches, and a precise settle on the intended composition. Then let the frame live: the camera holds its composition while the body, hair, cloth or accessories finish their own settle at staggered times. Camera lock and body stillness do not require freezing the whole image.
+
+Write it in the existing trajectory parts — placement, geometry, trajectory, trigger, end framing — and compile only observable phases at real beat/action triggers. Do not write exact speed-ramp curves or frame counts into H3 prose; leave frame-accurate speed ramping or freeze frames to post or an authorized reference, and do not stack both. Do not use constant-speed push/turn followed by an instant stop when the director asked for damped arrival. See `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` (`L2.damped_kinetic_choreography`); this is a palette, not a rule for every shot.
+
 ## 9. Geometric feasibility
 
 Before changing an angle, rehearse the subject path against the viewing axis. A placement behind a shoulder can reveal the eyes only when the head and body turn far enough. Try a shorter arc, a different facing or a motivated cut. Preserve the earlier camera path through a continuous generation boundary. Give any important hand contact enough screen space to stay legible through the movement.

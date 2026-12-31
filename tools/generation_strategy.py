@@ -434,15 +434,15 @@ def _windowed_candidate(view: dict, engine: str, fps: int, mech: dict,
                         limits) -> dict:
     import tela_window_plan as tw
     raw = view["raw"]
-    if engine != "tela":
+    if engine not in ("tela", "comfyui"):
         return _cand("windowed_long_video", False,
-                     reason="windowed_long_video 只支持 Tela 同 Job 窗口化，ComfyUI 不可用")
+                     reason="windowed_long_video 只支持 Tela / ComfyUI 同 Job 窗口化")
     if view.get("shots", 1) > 1:
         return _cand("windowed_long_video", False,
                      reason="这是多镜头 Job，不是一条不中断长镜头；windowed_long_video 不可直接套用")
     if not (mech.get("available") and mech.get("allowed")):
         return _cand("windowed_long_video", False,
-                     reason=mech.get("reason") or "Tela 窗口化机制当前不可用")
+                     reason=mech.get("reason") or f"{engine} 窗口化机制当前不可用")
     seconds = view["seconds"]
     if seconds <= 0:
         return _cand("windowed_long_video", False, reason="Job seconds 缺失或非正数")
@@ -451,6 +451,42 @@ def _windowed_candidate(view: dict, engine: str, fps: int, mech: dict,
         return _cand("windowed_long_video", False, reason=video_reason)
     req = raw.get("window_plan") if isinstance(raw.get("window_plan"), dict) else {}
     req = req or (raw.get("window_plan_request") if isinstance(raw.get("window_plan_request"), dict) else {})
+    if engine == "comfyui":
+        import cf_window_plan as cw
+        try:
+            p = cw.plan(
+                seconds=seconds, fps=fps, render_strategy="windowed_long_video",
+                frames=req.get("frames"), overlap=req.get("overlap"),
+                sequential_steps=req.get("sequential_steps"),
+                carry_frames=req.get("carry_frames"),
+                fuse_method=req.get("fuse_method"), freenoise=req.get("freenoise"),
+            )
+            if int(p.get("expected_windows") or 0) < 2:
+                return _cand(
+                    "windowed_long_video", False,
+                    reason=(f"Job {seconds:g}s 按窗口计划只有 {p.get('expected_windows')} 个窗口；"
+                            "单窗请用 single_pass，或把同 Shot 合并为一个长 Job"),
+                    parameters=_strip_schema(p),
+                )
+            wins = p.get("windows") or []
+        except (TypeError, ValueError) as exc:
+            return _cand("windowed_long_video", False, reason=str(exc))
+        params = _strip_schema(p)
+        params.update({
+            "fps": fps,
+            "prompt_blocks": 1,
+            "windows": [{k: w.get(k) for k in ("block", "start_frame", "end_frame")}
+                        for w in wins],
+        })
+        return _cand(
+            "windowed_long_video", True, parameters=params,
+            requires={"render_strategy": "windowed_long_video"},
+            evidence=[f"ComfyUI 同 Job 自动计算 {params['expected_windows']} 个窗口；"
+                      f"context_length={params['frames']}, context_overlap={params['overlap']}, "
+                      f"sequential_steps={params.get('sequential_steps')}；"
+                      "Runner 自动把 MiniMaxH3ContextWindows 插到 BasicGuider.model 前；"
+                      "整段保持一份完整提示词，不分块"],
+        )
     try:
         p = tw.plan(
             seconds=seconds, fps=fps, render_strategy="windowed_long_video",
@@ -675,27 +711,35 @@ def _group_candidates(group, views, dps, fps, engine, transport, limits, shot_ma
                         "CF 需要同 Shot 拆 Job 并接通 AddGuide"),
             )
     # windowed: one Job with internal windows (merge group if multiple Jobs)
-    if multi_shot or engine != "tela":
+    if multi_shot or engine not in ("tela", "comfyui"):
         out["windowed_long_video"] = _cand(
             "windowed_long_video", False,
-            reason=("windowed_long_video 只支持 Tela 同一不中断单镜头 Job，不适用于 ComfyUI 或多镜头 Job"
-                    if multi_shot else "windowed_long_video 只支持 Tela"),
+            reason=("windowed_long_video 只支持 Tela/ComfyUI 同一不中断单镜头 Job，不适用于多镜头 Job"
+                    if multi_shot else "windowed_long_video 只支持 Tela / ComfyUI"),
         )
     else:
         mech = _mechanism(mechanisms.get(jids[0]) or {}, "windowed_long_video")
         if not (mech.get("available") and mech.get("allowed")):
             out["windowed_long_video"] = _cand(
-                "windowed_long_video", False, reason=mech.get("reason") or "Tela 窗口化当前不可用")
+                "windowed_long_video", False, reason=mech.get("reason") or "窗口化当前不可用")
         else:
             try:
-                p = tw.plan(seconds=total, fps=fps, render_strategy="windowed_long_video")
-                wins = tw.intervals(p, fps)
+                if engine == "comfyui":
+                    import cf_window_plan as cw
+                    p = cw.plan(seconds=total, fps=fps, render_strategy="windowed_long_video")
+                    wins = p.get("windows") or []
+                    win_keys = ("block", "start_frame", "end_frame")
+                    prompt_blocks = 1
+                else:
+                    p = tw.plan(seconds=total, fps=fps, render_strategy="windowed_long_video")
+                    wins = tw.intervals(p, fps)
+                    win_keys = ("block", "start_frame", "end_frame", "start_s", "end_s")
+                    prompt_blocks = int(p.get("expected_windows") or 0)
                 params = _strip_schema(p)
                 params.update({
-                    "fps": fps, "prompt_blocks": int(p.get("expected_windows") or 0),
+                    "fps": fps, "prompt_blocks": prompt_blocks,
                     "requires_job_merge": len(jids) > 1,
-                    "windows": [{k: w.get(k) for k in ("block", "start_frame", "end_frame", "start_s", "end_s")}
-                                for w in wins],
+                    "windows": [{k: w.get(k) for k in win_keys} for w in wins],
                 })
                 if int(p.get("expected_windows") or 0) < 2:
                     out["windowed_long_video"] = _cand(
@@ -704,12 +748,18 @@ def _group_candidates(group, views, dps, fps, engine, transport, limits, shot_ma
                         parameters=params,
                     )
                 else:
+                    if engine == "comfyui":
+                        ev = [f"ComfyUI 同 Job 自动计算 {params['expected_windows']} 个窗口；"
+                              "Runner 自动插入 MiniMaxH3ContextWindows，整段一份提示词"
+                              + ("；当前多个 Job 需要合并为一个长 Job" if len(jids) > 1 else "")]
+                    else:
+                        ev = [f"Tela 同 Job 自动计算 {params['expected_windows']} 个窗口；"
+                              + ("当前多个 Job 需要合并为一个长 Job" if len(jids) > 1 else
+                                 "当前已是单 Job，直接按窗口生成 prompt blocks")]
                     out["windowed_long_video"] = _cand(
                         "windowed_long_video", True, parameters=params,
                         requires={"render_strategy": "windowed_long_video"},
-                        evidence=[f"Tela 同 Job 自动计算 {params['expected_windows']} 个窗口；"
-                                  + ("当前多个 Job 需要合并为一个长 Job" if len(jids) > 1 else
-                                     "当前已是单 Job，直接按窗口生成 prompt blocks")],
+                        evidence=ev,
                     )
             except (TypeError, ValueError) as exc:
                 out["windowed_long_video"] = _cand("windowed_long_video", False, reason=str(exc))
@@ -874,10 +924,15 @@ def compile_generation_intents(scenes, *, engine: str, transport: str = "cli",
                     if cands["single_pass"]["available"]:
                         recommended, selection = "single_pass", "recommended"
                         basis = f"CF 单 Job 在 {limits.single_pass_seconds:g}s 单窗内，single_pass"
+                    elif cands["windowed_long_video"]["available"]:
+                        recommended, selection = "windowed_long_video", "recommended"
+                        basis = (f"CF 单 Job {view['seconds']:g}s 超过 {limits.single_pass_seconds:g}s 单窗；"
+                                 "同一 Job 用 MiniMaxH3ContextWindows 窗口化长镜头")
                     else:
                         recommended, selection = None, "unsupported"
                         reason = (cands["single_pass"].get("reason") or "超过 CF 单窗") + "；" + (
-                            (cands["addguide_chain"].get("reason") or "需拆 Job"))
+                            cands["windowed_long_video"].get("reason") or "窗口化不可用") + "；" + (
+                            cands["addguide_chain"].get("reason") or "需拆 Job 接 AddGuide")
                         basis = "CF 长镜头无法在当前单 Job 自动编译：" + reason
                         unsupported.append({"job_id": jid, "shot_id": view.get("shot_id"),
                                             "reason": reason})
@@ -885,6 +940,9 @@ def compile_generation_intents(scenes, *, engine: str, transport: str = "cli",
                     if cands["single_pass"]["available"]:
                         recommended, selection = "single_pass", "recommended"
                         basis = "CF 同 Shot 链首 Job：single_pass 起链"
+                    elif cands["windowed_long_video"]["available"]:
+                        recommended, selection = "windowed_long_video", "recommended"
+                        basis = "CF 同 Shot 链首 Job 超过单窗：同 Job 窗口化起链，后续 Job 接 AddGuide"
                     else:
                         recommended, selection = None, "unsupported"
                         reason = cands["single_pass"].get("reason") or (

@@ -35,7 +35,7 @@ from pathlib import Path
 # Canonical catalog (verified 2026-12-05). URLs may be replaced by mirrors
 # via --mirror hf (hf-mirror.com) for the HuggingFace-hosted files.
 CF_RELEASE = "https://github.com/Comfy-Org/ComfyUI/releases/latest"
-CF_VERSION = "v0.47.0"
+CF_VERSION = "v0.50.0"
 CF_PACKAGES = {
     "nvidia": f"https://github.com/Comfy-Org/ComfyUI/releases/download/{CF_VERSION}/ComfyUI_windows_portable_nvidia.7z",
     "nvidia_cu126": f"https://github.com/Comfy-Org/ComfyUI/releases/download/{CF_VERSION}/ComfyUI_windows_portable_nvidia_cu126.7z",

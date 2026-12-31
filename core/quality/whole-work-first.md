@@ -74,7 +74,7 @@
 
 | 机制（统一能力 `video.continuity.long_shot` 内部实现） | 实际职责 | 不做什么 |
 |---|---|---|
-| `windowed_long_video`（单 Job 窗口化长视频） | 同一 Job 内用重叠窗口分窗生成同一个长镜头（Tela 同 Job 内 latent/状态窗口携带，`17j+5` 网格由 `tools/tela_window_plan.py` 计算；AI 写一份完整时间轴正文，构建期编译各窗局部提示词） | 不是跨 Job 续接；窗口边界不是剪辑点、不新增 Shot、不重置机位或重新入场 |
+| `windowed_long_video`（单 Job 窗口化长视频） | 同一 Job 内用重叠窗口分窗生成同一个长镜头（Tela 同 Job 内 latent/状态窗口携带，`17j+5` 网格由 `tools/tela_window_plan.py` 计算；ComfyUI 同 Job 由 `tools/cf_window_plan.py` 计算，Runner 自动把 `MiniMaxH3ContextWindows` 注入 `BasicGuider.model` 前，工程上限 600 秒，旧版按 live `object_info` 降级可选字段；AI 写一份完整时间轴正文，Tela 构建期编译各窗局部提示词，ComfyUI 整段一份提示词） | 不是跨 Job 续接；窗口边界不是剪辑点、不新增 Shot、不重置机位或重新入场 |
 | `tela_extend`（跨 Job 媒体续接） | Tela 相邻 Job 之间把前段交付媒体尾部重编码为后段前缀实现续接 | 不是跨 Job 同步 AV latent 延续，也不是 AddGuide；不自动替导演决定切镜 |
 | `addguide_chain`（跨 Job 视频条件链） | ComfyUI 相邻 Job 间把前段真实视频尾 22 帧加噪送入 `MiniMaxH3AddGuide` 条件链（尾帧数与接线按构建硬校验） | 不是跨 Job 同步 AV latent 延续；本包不支持 `native_av_latent_continuation` |
 | 独立镜头生成 | 每个 Shot/Job 独立生成、后期剪辑组合（剪辑型 MV/短剧的默认自然方式之一，普通参考只做软一致性） | 独立生成不等于状态可任意重置；需要状态承接时按权责绑定 |

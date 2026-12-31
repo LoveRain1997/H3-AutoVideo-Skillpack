@@ -65,18 +65,19 @@ MAX_REFS = 16
 
 
 def post(url: str, payload: dict) -> dict:
-    req = urllib.request.Request(url, data=json.dumps(payload).encode(),
-                                 headers={"Content-Type": "application/json"}, method="POST")
-    with open_local(req, timeout=120) as r:
-        return json.loads(r.read().decode())
+    import cf_http
+    return cf_http.json_url(
+        url, data=json.dumps(payload).encode(), method="POST", timeout=120,
+        headers={"Content-Type": "application/json"}, opener=open_local)
 
 
 def get_json(url: str) -> dict:
-    with open_local(url, timeout=60) as r:
-        return json.loads(r.read().decode())
+    import cf_http
+    return cf_http.json_url(url, timeout=60, opener=open_local)
 
 
 def upload_image(base: str, fp: Path) -> str:
+    import cf_http
     base = local_url(base)
     boundary = "----img" + uuid.uuid4().hex
     body = (f"--{boundary}\r\n"
@@ -85,10 +86,11 @@ def upload_image(base: str, fp: Path) -> str:
         (f"\r\n--{boundary}\r\n"
          f'Content-Disposition: form-data; name="overwrite"\r\n\r\ntrue\r\n'
          f"--{boundary}--\r\n").encode()
-    req = urllib.request.Request(base + "/upload/image", data=body, method="POST",
-                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
-    with open_local(req, timeout=120) as r:
-        out = json.loads(r.read().decode())
+    raw = cf_http.request_bytes(
+        base, "/upload/image", data=body, method="POST", timeout=120,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        opener=open_local)
+    out = json.loads(raw.decode())
     if not out.get("name"):
         raise SystemExit(f"upload failed: {out}")
     return out["name"]

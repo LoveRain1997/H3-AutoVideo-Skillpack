@@ -1,10 +1,12 @@
 """Engine/Provider technical duration limits, read from the Tela profiles authority.
 
 This module answers only "what can the engine sample or accept in one Job?":
-  * ComfyUI: 15 s per Job (packaged workflow limit).
+  * ComfyUI: 15 s ordinary single-pass per Job (packaged workflow limit);
+    windowed_long_video (MiniMaxH3ContextWindows, ComfyUI ≥0.44) shares one Job
+    with overlapping context windows up to the 600 s project guard.
   * Tela sampling limit: 651 frames / 27.125 s at 24 fps (Provider boundary).
-  * Tela project guard: max_segment_seconds (600 s); a long shot is produced by
-    windowed_long_video, not by a single sampling pass.
+  * Long shot project guard: max_segment_seconds (600 s); a long shot is
+    produced by windowed_long_video, not by a single sampling pass.
 
 Production window policy (for example the 124-frame ordinary clip window) lives
 in tools/tela_window_plan.py and templates/tela/profiles.json; it is not an
@@ -21,7 +23,7 @@ TELA_PROFILES = REPO / "templates" / "tela" / "profiles.json"
 
 MIN_JOB_SECONDS = 0.4  # exclusive lower bound of the build contract
 COMFYUI_SINGLE_PASS_SECONDS = 15.0
-COMFYUI_MAX_SEGMENT_SECONDS = 15.0
+COMFYUI_MAX_SEGMENT_SECONDS = 600.0
 
 
 @dataclass(frozen=True)
@@ -40,7 +42,7 @@ class EngineLimits:
         124-frame ordinary production window is chosen before generation by
         tela_window_plan/build, not enforced here as an art rule.
         """
-        if self.engine == "tela" and str(render_strategy or "") == "windowed_long_video":
+        if self.windowed and str(render_strategy or "") == "windowed_long_video":
             return self.max_segment_seconds
         return self.single_pass_seconds
 
@@ -64,7 +66,7 @@ def limits_for(engine: str | None) -> EngineLimits:
                             float(policy.get("max_segment_seconds") or 600), True,
                             fps=fps, single_pass_frames=frames)
     return EngineLimits("comfyui", COMFYUI_SINGLE_PASS_SECONDS,
-                        COMFYUI_MAX_SEGMENT_SECONDS, False)
+                        COMFYUI_MAX_SEGMENT_SECONDS, True)
 
 
 def infer_engine(start: Path | None) -> str:

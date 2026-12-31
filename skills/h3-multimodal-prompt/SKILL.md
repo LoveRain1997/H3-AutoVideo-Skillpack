@@ -157,6 +157,7 @@ non_diegetic_music:
 | 1–4：字段族、关键帧、标签、保留关系 | [references/modes-and-references.md](references/modes-and-references.md) | 每个模式实际写作和参考绑定 |
 | 5：镜头与时间、表演、局部动作 | [references/timeline.md](references/timeline.md) | 每个 Job 的时序与构图 |
 | 6：舞蹈动作、机位、段间规则 | [references/dance.md](references/dance.md) | 舞蹈；动作迁移涉及舞蹈时 |
+| 阻尼式抵达、姿态停驻与惯性余动（Hero/峰值/收束不突兀） | [DAMPED-KINETIC-CHOREOGRAPHY.md](../../references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md) | 导演选择阻尼式到达、living stillness、分层收势或重音变速时按需读；不固化成每镜/每秒停顿，明确要匀速/静止/机械节奏时不读 |
 | 7–8：声画、对白、语言 | [references/sound-and-language.md](references/sound-and-language.md) | 按实际声音、唱词、对白条件 |
 | 9–10：短剧 Job、审核、说话人 | [references/drama.md](references/drama.md) | 短剧；动作迁移涉及短剧/台词时 |
 | 高密度电影级镜头写法 | [references/blockbuster-density.md](references/blockbuster-density.md) | 特摄/机甲/灾难/史诗动作场，或需要把尺度、受力、接触、光学、环境、声音写到巨神高达语料级别时；参照 `references/source-library/jushen-gaoda-case-index.md` |

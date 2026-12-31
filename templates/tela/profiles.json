@@ -3,7 +3,7 @@
   "schema": "tela-profiles/v1",
   "source": "sfumato-ai/tela（以 docs/cli.md 的 Model Directory & Weights 一节为准）",
   "official_defaults": {
-    "_note": "官方 Ref2VA 视频基线，作为 Tela 默认设置。按硬件档自动选官方 INT8（21GB 全保真）或官方 Blackwell NVFP4（12.83GB）；官方权重缺失由 tela_env.py ensure-ref2va 从官方仓库下载，不再默认落到本地 hybrid。采样与 sigma 固定官方 6-step / shift 6:3 / Pika knots。",
+    "_note": "官方视频基线，作为 Tela 默认设置。Ref2VA 按硬件档自动选官方 INT8（21GB 全保真）或官方 Blackwell NVFP4（12.83GB），官方 6-step Pika lcm / shift 12:3 / Pika knots；FL2VA 用官方 FL2VA 权重 + LightX2V 8-step LoRA（euler / shift 6:3 / 官方 9 点 knots），25 步 base euler 无 LoRA 为慢速高平滑档。官方权重缺失由 tela_env.py check 列出缺件，下载须用户确认。",
     "schema": "tela-official-defaults/v1",
     "ref2va": {
       "checkpoint": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
@@ -14,7 +14,7 @@
       "sampler": "lcm",
       "steps": 6,
       "cfg": 1.0,
-      "shift": "6/3",
+      "shift": "12/3",
       "knots": "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0",
       "lora_mode": "fold",
       "fallback_lora_mode": "fold",
@@ -54,6 +54,46 @@
         }
       },
       "resolver": "tela_env.resolve-ref2va：按显存档位自动选官方 INT8 或官方 NVFP4；不静默使用本地 hybrid",
+      "allow_fallback": false
+    },
+    "fl2va": {
+      "_note": "官方 FL2VA 首尾帧路线（Tela 0.6.1 i2v 配方）：官方 FL2VA 权重 + LightX2V 8-step Turbo LoRA，euler / shift 6:3 / 官方 9 点 knots；慢速高平滑档为同一权重 euler 25 步无 LoRA（tela render --lora none --sampler euler --steps 25 --shift 6/3）。首尾帧是无标签关键帧，不占 <Picture K> 编号，可与 --ref 图片/视频及不冲突 --pins 组合。",
+      "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "quant": "dit=int8,vae-video-dec=int8",
+      "lora": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors:1.0:fold",
+      "sampler": "euler",
+      "steps": 8,
+      "cfg": 1.0,
+      "shift": "6/3",
+      "knots": "1.0,0.976744,0.947368,0.909091,0.857143,0.782609,0.666667,0.461538,0.0",
+      "lora_mode": "fold",
+      "base_slow_tier": {
+        "sampler": "euler",
+        "steps": 25,
+        "cfg": 1.0,
+        "shift": "6/3",
+        "lora": "none"
+      },
+      "tiers": {
+        "int8_21gb": {
+          "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "format": "INT8",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "lora": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors:1.0:fold",
+          "lora_mode": "fold",
+          "requires_cc": [
+            86,
+            89,
+            120
+          ],
+          "min_vram_gb": 20,
+          "official": true,
+          "repo": "Comfy-Org/MiniMax-H3",
+          "path_in_repo": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "approx_gb": 21.0
+        }
+      },
+      "resolver": "模板默认直取 int8_21gb；setup_tela.py plan 收录 FL2VA 主权重与 LightX2V LoRA（group=fl2va），缺权重时 tela_env.py check 列缺，下载须用户确认",
       "allow_fallback": false
     },
     "upscaler": {
@@ -112,7 +152,7 @@
       "path_in_repo": "text_encoders/qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
       "approx_gb": 24.56,
       "required": true,
-      "note": "Tela 的 Qwen3-VL 加载器只支持 int8 / int4；本文件是 ComfyUI INT8-ConvRot 打包，marker 为 int8_tensorwise + convrot_groupsize=256，因此请求必须写 text=int8，不能写 text=int4。"
+      "note": "Tela 0.6.1 的文本量化合法值为 auto/int8/int4/w4a8/w4a16/nvfp4/nvfp4a8/bf16；本文件是 ComfyUI INT8-ConvRot 打包（int8_tensorwise + convrot_groupsize=256），可用 text=int8 或让 text=auto 自动匹配已装权重。"
     },
     {
       "id": "video_vae",
@@ -171,6 +211,13 @@
       "path_in_repo": null,
       "approx_gb": null,
       "note": "Ref2VA 6 步 lcm 的蒸馏 LoRA；INT8/BF16 用 :fold（官方默认），INT4/NVFP4 用 :branch。仓库内路径以仓库页面为准"
+    },
+    "lightx2v_fl2va_8step": {
+      "file": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+      "repo": "lightx2v/Minimax-h3-Turbo",
+      "path_in_repo": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+      "approx_gb": 1.96,
+      "note": "FL2VA 8 步 Turbo 蒸馏 LoRA（官方 i2v 配方，官方仓库 lightx2v/Minimax-h3-Turbo 的 768p 版；Comfy-Org/MiniMax-H3 里的同名文件不带 768p 后缀）；INT8/BF16 用 :fold，INT4/NVFP4 用 :branch。"
     },
     "anal_missionary": {
       "file": "h3AnalsexMissionary_v1.safetensors",
@@ -606,7 +653,7 @@
       "video.fl2va": {
         "task_mode": "video.fl2va",
         "weight": {
-          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
           "quant": "dit=int8,vae-video-dec=int8",
           "format": "INT8"
         },
@@ -616,39 +663,39 @@
         },
         "input_slots": {
           "text": 1,
-          "picture": 2,
+          "picture": 8,
           "video": 0,
           "audio": 1,
           "first_frame": 1,
           "last_frame": 1
         },
         "conflicts": [
-          "首尾帧不能与 --ref 图片/视频同用：0.5.4 实测 4 组全部在参数校验阶段被拒，报错 tela: --first-frame/--last-frame cannot be combined with --ref images or video；pins 必须依附 --ref 图，因此同样不可用。见 core/quality/tela-compat-matrix.md 矩阵 B"
+          "0.6.1 起首尾帧可与 --ref 图片、--refmod 与不冲突 --pins 组合；仅 pins 帧号与首帧(0)或末帧(frames-1)碰撞时才被拒（runner 预检拦截）。官方 i2v 也允许 --ref 视频，但本包首尾帧模板只预置图片与 pins 槽，未接参考视频/外部音频槽",
+          "0.5.4 的历史实测（首尾帧不能与任何 --ref 同用）只作历史证据，不再当 0.6.1 的普遍禁止"
         ],
-        "consumed_by": "templates/build.py:stage_tela_dual_engine(mode=fl2va) + runner/run_all.py:render() 映射 --first-frame/--last-frame",
+        "consumed_by": "templates/build.py:stage_tela_native_modes/stage_tela_dual_engine(mode=fl2va) + runner/run_all.py:render() 映射 --first-frame/--last-frame",
         "workflow": "templates/tela/tela-video-fl2va.json",
         "status": "degraded",
         "blocked_by": [
-          "只能单独使用：要首尾帧就不带参考，要角色/场景参考就用 I2VA/L2VA 或 Ref2VA 分段接",
-          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个",
-          "已按引擎参数层验证（73 帧首尾帧两轮出片），尚未在完整工程里按业务合同跑过"
+          "官方 8-step 首尾帧配方与参考组合尚未真机出片验证"
         ],
-        "note": "实测可用但受限：73 帧首尾帧两轮均成功（534 KB / 38.3 s），限制是不能与任何参考同时出现。标 degraded 而非 verified，因为它不能被自动选用——模式必须由导演显式指定。",
+        "note": "模板/映射/预检已对齐官方 0.6.1 i2v 配方（官方 FL2VA INT8 权重 + LightX2V 8-step 768p LoRA）并支持参考图与不冲突 pins（native_keyframe 编译）；真实出片未验证，仍标 degraded，需导演显式指定模式。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "0.5.4 实测：首尾帧单独可用（G1 两轮出片）；与 --ref 图片/视频/pins 组合一律被 CLI 拒绝。0.5.19 文档称可与 ref 同用，但基线是 0.5.4，以实测为准",
+          "evidence": "官方 0.6.1 i2v.md：FL2VA 权重 + LightX2V 8-step（euler/shift 6:3/9 点 knots）或 25 步 base euler；首尾帧可与 --ref/--refmod/不冲突 --pins 组合，碰撞帧号快速失败",
           "params": [
             "--first-frame",
             "--last-frame",
-            "--ref"
+            "--ref",
+            "--pins"
           ]
         }
       },
       "video.i2va": {
         "task_mode": "video.i2va",
         "weight": {
-          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
           "quant": "dit=int8,vae-video-dec=int8",
           "format": "INT8"
         },
@@ -658,33 +705,36 @@
         },
         "input_slots": {
           "text": 1,
-          "picture": 1,
+          "picture": 8,
           "video": 0,
           "audio": 1,
           "first_frame": 1
         },
-        "conflicts": [],
-        "consumed_by": "templates/build.py:stage_tela_dual_engine(mode=i2va) + runner/run_all.py:render() 映射 --first-frame",
+        "conflicts": [
+          "0.6.1 起首帧可与 --ref 图片、--refmod 与不冲突 --pins 组合；仅 pins 帧号与首帧(0)碰撞时才被拒（runner 预检拦截）。本包模板未预置参考视频/外部音频槽"
+        ],
+        "consumed_by": "templates/build.py:stage_tela_native_modes/stage_tela_dual_engine(mode=i2va) + runner/run_all.py:render() 映射 --first-frame",
         "workflow": "templates/tela/tela-video-i2va.json",
         "status": "unverified",
         "blocked_by": [
-          "I2VA 模板已建，但没有真跑记录",
-          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个"
+          "官方 0.6.1 8-step 首帧配方尚未真机出片验证（官方 FL2VA INT8 权重与 LightX2V 8-step 768p LoRA 已在本机落盘）"
         ],
-        "note": "分流已接通（build 按 mode=i2va 出模板、runner 把 first_frame 映射到 --first-frame）；未按 I2VA 合同真跑，因此仍是 unverified。",
+        "note": "分流已接通（build 按 mode=i2va 出模板、runner 把 first_frame 映射到 --first-frame，可带参考图与不冲突 pins）；未按 I2VA 合同真跑，因此仍是 unverified。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "0.5.4 有 --first-frame <path>",
+          "evidence": "官方 0.6.1 i2v.md：--first-frame 用 FL2VA 权重 + LightX2V 8-step（或 25 步 base euler），可与 --ref/--refmod/不冲突 --pins 组合",
           "params": [
-            "--first-frame"
+            "--first-frame",
+            "--ref",
+            "--pins"
           ]
         }
       },
       "video.l2va": {
         "task_mode": "video.l2va",
         "weight": {
-          "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+          "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
           "quant": "dit=int8,vae-video-dec=int8",
           "format": "INT8"
         },
@@ -694,26 +744,29 @@
         },
         "input_slots": {
           "text": 1,
-          "picture": 1,
+          "picture": 8,
           "video": 0,
           "audio": 1,
           "last_frame": 1
         },
-        "conflicts": [],
-        "consumed_by": "templates/build.py:stage_tela_dual_engine(mode=l2va) + runner/run_all.py:render() 映射 --last-frame",
+        "conflicts": [
+          "0.6.1 起尾帧可与 --ref 图片、--refmod 与不冲突 --pins 组合；仅 pins 帧号与末帧(frames-1)碰撞时才被拒（runner 预检拦截）。本包模板未预置参考视频/外部音频槽"
+        ],
+        "consumed_by": "templates/build.py:stage_tela_native_modes/stage_tela_dual_engine(mode=l2va) + runner/run_all.py:render() 映射 --last-frame",
         "workflow": "templates/tela/tela-video-l2va.json",
         "status": "unverified",
         "blocked_by": [
-          "L2VA 模板已建，但没有真跑记录",
-          "6 步 lcm 纪律要求蒸馏 LoRA，而 int8 权重上只允许 :branch/:ref 折叠；这一模式该挂哪个蒸馏 LoRA 未定，preflight 会先拦，不许随手填一个"
+          "官方 0.6.1 8-step 尾帧配方尚未真机出片验证（官方 FL2VA INT8 权重与 LightX2V 8-step 768p LoRA 已在本机落盘）"
         ],
-        "note": "分流已接通（build 按 mode=l2va 出模板、runner 把 last_frame 映射到 --last-frame）。",
+        "note": "分流已接通（build 按 mode=l2va 出模板、runner 把 last_frame 映射到 --last-frame，可带参考图与不冲突 pins）；未按 L2VA 合同真跑，因此仍是 unverified。",
         "upstream": {
-          "version": "0.5.4",
+          "version": "0.6.1",
           "supported": true,
-          "evidence": "0.5.4 有 --last-frame <path>",
+          "evidence": "官方 0.6.1 i2v.md：--last-frame 用 FL2VA 权重 + LightX2V 8-step（或 25 步 base euler），可与 --ref/--refmod/不冲突 --pins 组合",
           "params": [
-            "--last-frame"
+            "--last-frame",
+            "--ref",
+            "--pins"
           ]
         }
       },
@@ -1010,6 +1063,79 @@
             "--prompt"
           ]
         }
+      },
+      "video.latent_extend": {
+        "task_mode": "video.latent_extend",
+        "weight": {
+          "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 0,
+          "video": 1,
+          "audio": 1,
+          "extend": 1
+        },
+        "conflicts": [
+          "不能与 --dub 同用；默认锁帧桥接模式不能与 --canvas 同用（需 :soft）"
+        ],
+        "consumed_by": null,
+        "workflow": null,
+        "status": "unverified",
+        "blocked_by": [
+          "Runner 跨段 Extend 仍走 mp4 尾部重编码桥接，未接 -o seg.safetensors + --decode=off + tela decode 的 latent 无损链路"
+        ],
+        "note": "官方 0.6.0+ 能力：--extend 接受 tela_av_latent_v1 .safetensors，配合 --decode=off 与 tela decode 可无重编码续接；当前只登记上游事实与待接线状态。",
+        "upstream": {
+          "version": "0.6.1",
+          "supported": true,
+          "evidence": "官方 SKILL.md 与 long-video.md：--extend 支持 .safetensors，配 --decode=off + tela decode；--prefix-noise-aug 仅 0.6.0+",
+          "params": [
+            "--extend"
+          ]
+        }
+      },
+      "video.ref_scoping": {
+        "task_mode": "video.ref_scoping",
+        "weight": {
+          "checkpoint": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "format": "INT8"
+        },
+        "hardware": {
+          "requires_cc": null,
+          "min_vram_gb": 8
+        },
+        "input_slots": {
+          "text": 1,
+          "picture": 8,
+          "video": 4,
+          "audio": 1
+        },
+        "conflicts": [
+          "--ref :w<spec> 只作用于图片/视频参考（音频拒绝）；--ref :prompt 与 pins 钉住的参考槽互斥；:prompt 不能用于独立音频与 refmod"
+        ],
+        "consumed_by": "runner/run_all.py 段级 ref_modifiers → tela_split_ref → --ref path:<mods>",
+        "workflow": "templates/tela/tela-video-ref2va.json",
+        "status": "unverified",
+        "blocked_by": [
+          "段级 ref_modifiers 已接到 Tela cli 通道（runner 校验 + tela_split_ref 保序拼回），尚未真机出片验证；server 通道不支持参考修饰后缀"
+        ],
+        "note": "官方 0.6.0+ 能力：参考作用域限窗（:w0 / :w0-2 / :w0,2）、纯提示参考（:prompt，只进 Qwen3-VL 不占 VAE/DiT 行）、面积约束 :match/:max。",
+        "upstream": {
+          "version": "0.6.1",
+          "supported": true,
+          "evidence": "官方 SKILL.md / long-video.md：--ref <path>[:size|:match|:max][:w<spec>][:prompt]，:w 不能用于音频，:prompt 与 pins 槽互斥",
+          "params": [
+            "--ref"
+          ]
+        }
       }
     }
   },
@@ -1185,7 +1311,7 @@
       "label": "官方 INT8 Ref2VA（默认）；本地 INT8 融合主干仅作显式 fallback",
       "requires_cc": null,
       "quant": "dit=int8,vae-video-dec=int8",
-      "quant_note": "官方 INT8 全保真默认；采样 Pika 6 步 lcm / cfg=1.0 / shift=6:3 / 官方 knots，INT8 上 LoRA 用 :fold。用户 2026-12-09 指定的融合主干保留为显式 fallback，auto_select=false，不作为官方默认。",
+      "quant_note": "官方 INT8 全保真默认；采样 Pika 6 步 lcm / cfg=1.0 / shift=12:3 / 官方 knots，INT8 上 LoRA 用 :fold。用户 2026-12-09 指定的融合主干保留为显式 fallback，auto_select=false，不作为官方默认。",
       "lora_mode": "fold",
       "checkpoints": {
         "ref2va": {
@@ -1230,6 +1356,30 @@
           "auto_select": true,
           "lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:fold",
           "lora_mode": "fold"
+        },
+        "fl2va_official": {
+          "file": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "repo": "Comfy-Org/MiniMax-H3",
+          "path_in_repo": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "approx_gb": 21.0,
+          "format": "INT8",
+          "quant": "dit=int8,vae-video-dec=int8",
+          "capabilities": {
+            "image": false,
+            "video": true,
+            "audio": true
+          },
+          "requires_cc": [
+            86,
+            89,
+            120
+          ],
+          "covers": "FL2VA/I2VA/L2VA 首尾帧锚定（含与参考图、不冲突 pins 组合）；官方 8-step LightX2V LoRA 或 25 步 base euler",
+          "source": "huggingface",
+          "official": true,
+          "auto_select": false,
+          "lora": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors:1.0:fold",
+          "lora_mode": "fold"
         }
       }
     },
@@ -1266,6 +1416,24 @@
       "checkpoint": "ref2va_official",
       "loras": [
         "pika_ref2va"
+      ]
+    },
+    "tela-video-fl2va.json": {
+      "checkpoint": "fl2va_official",
+      "loras": [
+        "lightx2v_fl2va_8step"
+      ]
+    },
+    "tela-video-i2va.json": {
+      "checkpoint": "fl2va_official",
+      "loras": [
+        "lightx2v_fl2va_8step"
+      ]
+    },
+    "tela-video-l2va.json": {
+      "checkpoint": "fl2va_official",
+      "loras": [
+        "lightx2v_fl2va_8step"
       ]
     },
     "tela-image.json": {

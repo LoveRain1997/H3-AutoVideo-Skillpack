@@ -78,8 +78,8 @@ python scripts/h3av.py task advance . --json
 
 规范原文：`core/quality/whole-work-first.md`。
 
-- **创作单位是整集**，不是某个固定秒数的片段。镜内事件按表演定时，独立 Job 按[短剧导演](../SKILL.md)的执行边界安排。执行层按已锁定引擎自动选择生成结构：ComfyUI 单窗 15 秒，更长走同 Shot 多 Job+真实接通 AddGuide 链或多 Job 拼接；Tela 普通短片段（≤124 帧）才 `single_pass`，超过即进入统一长镜头能力 `video.continuity.long_shot` 的同一 Job `windowed_long_video`（构建期按 `17j+5` 网格分窗并编译逐窗提示词，工程防呆上限 600 秒）或相邻 Job 的 `tela_extend`（媒体桥接）；不提供单窗长视频。不要手算窗口帧数，也不按秒数机械拆镜头；当执行能力确实无法自动承接某个设计时，由能力决策明确报告并选择可用引擎/结构，不把引擎秒数当艺术禁令。
-- **同一不中断镜头超过普通短片段时的执行选择**：用户要 30 秒不剪切，先确认导演确实需要观众感觉不到中断。ComfyUI 下按同 Shot 拆相邻 Job，只有满足当前 AddGuide 政策与真实工作流接线时后段才显式走 `MiniMaxH3AddGuide`；Tela 下构建层自动继续同一 Job 的 `windowed_long_video`（构建期按 `17j+5` 网格分窗），确需分 Job 时用 `tela_extend`（`extend_from` 读取前段媒体尾部重编码，核对重叠、音频前缀与裁切）；普通短片段（≤124 帧）才 single_pass。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。约 5 秒只是质量参考，不是拆分规则。判定见 `references/generation-continuity-policy.md`。同一 Shot 拆成多个生成单元/Job 时仍保持一个 `shot_id` 与 Scene 时钟。
+- **创作单位是整集**，不是某个固定秒数的片段。镜内事件按表演定时，独立 Job 按[短剧导演](../SKILL.md)的执行边界安排。执行层按已锁定引擎自动选择生成结构：ComfyUI 普通单窗 15 秒，更长走同 Job `windowed_long_video`（`MiniMaxH3ContextWindows`，工程上限 600 秒，Runner 自动注入）或同 Shot 多 Job + 真实接通 AddGuide 链 / 多 Job 拼接；Tela 普通短片段（≤124 帧）才 `single_pass`，超过即进入统一长镜头能力 `video.continuity.long_shot` 的同一 Job `windowed_long_video`（构建期按 `17j+5` 网格分窗并编译逐窗提示词，工程防呆上限 600 秒）或相邻 Job 的 `tela_extend`（媒体桥接）；不提供单窗长视频。不要手算窗口帧数，也不按秒数机械拆镜头；当执行能力确实无法自动承接某个设计时，由能力决策明确报告并选择可用引擎/结构，不把引擎秒数当艺术禁令。
+- **同一不中断镜头超过普通短片段时的执行选择**：用户要 30 秒不剪切，先确认导演确实需要观众感觉不到中断。ComfyUI 下优先同一 Job `windowed_long_video`（`MiniMaxH3ContextWindows`，由 Runner 自动注入，旧版缺少可选字段时按 live `object_info` 降级），确需跨 Job 且满足当前 AddGuide 政策与真实工作流接线时，同 Shot 相邻 Job 后段才显式走 `MiniMaxH3AddGuide`（同段窗口化与 AddGuide 互斥）；Tela 下构建层自动继续同一 Job 的 `windowed_long_video`（构建期按 `17j+5` 网格分窗），确需分 Job 时用 `tela_extend`（`extend_from` 读取前段媒体尾部重编码，核对重叠、音频前缀与裁切）；普通短片段（≤124 帧）才 single_pass。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。约 5 秒只是质量参考，不是拆分规则。判定见 `references/generation-continuity-policy.md`。同一 Shot 拆成多个生成单元/Job 时仍保持一个 `shot_id` 与 Scene 时钟。
 - 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
 - 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写入 `task/drama/drama-plan.json`（结构化导演计划，承载从本集第一帧到最后一帧的连续剧情、台词、表演与分镜）；不另写 `task/episode-master.md`。
 - 母稿完成后即可按镜头完整性与导演设计的 Job 切成 `prompts/jobNN.md`；不等待评审批准，执行窗口/窗口化/跨 Job 拼接由构建层按锁定引擎自动派生，不按固定秒数机械切割。计划层切分保持上一段出口的设计状态（位置/姿态/动作/服装/光线）、本段真实对白与时间位置、下一段入口，不重新编剧、改人物行为、重排镜头；但独立 H3 Job 不会因此精确复制上一段尾帧，画面起点按所选标准影视转场自足建立第一帧（或真实无缝机制绑定前段媒体）。
@@ -102,7 +102,7 @@ CLI 查格式、时序、引用、对白绑定与交接字段。导演核对说�
   → H3 提示词 prompts/jobNN.md → 按交付范围做能力检查和构建
 ```
 
-- 四个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成单元（Generation Unit）/ 生成任务（Job）**。一个短剧 Job 承载一个真实镜头（`shot_refs`）；同一 Shot 也可以跨多个 Job/窗口映射为多个生成单元（可选 `generation_units` 声明镜头内动作阶段），但 Shot id 与 Scene 时钟不变；执行层普通短片段（≤124 帧）用单次生成，超过即按引擎真实能力选择统一长镜头连续生成（窗口化/Extend/AddGuide，ComfyUI 单窗 15 秒；Tela `windowed_long_video` 单 Job 工程防呆上限 600 秒）；不把整条长镜头单次直出；这些秒数是执行能力而非艺术规则。
+- 四个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成单元（Generation Unit）/ 生成任务（Job）**。一个短剧 Job 承载一个真实镜头（`shot_refs`）；同一 Shot 也可以跨多个 Job/窗口映射为多个生成单元（可选 `generation_units` 声明镜头内动作阶段），但 Shot id 与 Scene 时钟不变；执行层普通短片段（≤124 帧）用单次生成，超过即按引擎真实能力选择统一长镜头连续生成（窗口化/Extend/AddGuide，ComfyUI 普通单窗 15 秒、同 Job `windowed_long_video` 工程上限 600 秒；Tela `windowed_long_video` 单 Job 工程防呆上限 600 秒）；不把整条长镜头单次直出；这些秒数是执行能力而非艺术规则。
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
 - **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
 - **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。

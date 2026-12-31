@@ -170,9 +170,9 @@ def find_skillpack_root(cfg: dict | None = None) -> Path:
 def engine_max_segment_seconds(cfg: dict, engine: str) -> int:
     """工程级最长单 Job 时长：Tela 以 profiles.json 为唯一事实源，不接受旧模板的 15。
 
-    ComfyUI 仍是 15 秒口径；Tela 的 single_pass 另有 651 帧上限，但那是
-    窗口策略，不是工程时长上限。旧 ComfyUI 示例被复制进 Tela 工程时，
-    config 里的 15 会把 windowed_long_video 提前切碎，因此这里直接覆盖。
+    ComfyUI 的普通单次上限仍是 15 秒（在策略层校验）；同一 Job 内用
+    MiniMaxH3ContextWindows 的 windowed_long_video 可到 600 秒工程防呆上限。
+    旧 ComfyUI 示例里的 max_segment_seconds=15 不能提前切碎窗口化长镜头。
     """
     if engine == "tela":
         path = find_skillpack_root(cfg) / "templates" / "tela" / "profiles.json"
@@ -189,11 +189,8 @@ def engine_max_segment_seconds(cfg: dict, engine: str) -> int:
         if not isinstance(cap, (int, float)) or isinstance(cap, bool) or cap <= 0:
             raise BuildError(f"Tela 能力档案缺有效 max_segment_seconds：{path}")
         return int(cap)
-    cap = cfg.get("max_segment_seconds", 15)
-    try:
-        return int(cap)
-    except (TypeError, ValueError) as exc:
-        raise BuildError(f"max_segment_seconds 必须是正数，实际 {cap!r}") from exc
+    el = load_repo_module(find_skillpack_root(cfg), "engine_limits")
+    return int(el.limits_for("comfyui").max_segment_seconds)
 
 
 # ---------------------------------------------------------------- 工作流文件
@@ -1342,8 +1339,8 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
     """按所选引擎给每个 Job 定 render_strategy / window_plan。
 
     - 镜头时长与生成策略由导演决定；Python 只做技术可行性校验、帧数计算与窗口编译，不按时长替导演改写。
-    - CF：普通单次生成 ≤15 s；超过单窗需要同一不中断镜头时走真实接通的 addguide_chain，
-      或由导演按镜头拆成多个 Job；不伪造自动续接。
+    - CF：普通单次生成 ≤15 s；同一不中断长镜头用 windowed_long_video（ComfyUI ≥0.44 内置
+      MiniMaxH3ContextWindows 同 Job 窗口化，Runner 自动插入节点），或拆 ≤15 s Job 接通 addguide_chain。
     - Tela：普通单窗 single_pass 生产上限 15 s（按目标秒数判断，合法帧数上取到 17j+5 网格，
       24 fps 的 15 s = 362 帧；124 帧/约 5 秒是短窗口质量参考，不是镜头时长模板）。
       超过 15 s 必须由导演显式选择 windowed_long_video 或拆分镜头；651 帧/27.125 s 只是引擎技术边界。
@@ -1356,6 +1353,7 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
     engine = str(project.get("engine") or "").strip().lower()
     repo = find_skillpack_root(cfg)
     tw = load_repo_module(repo, "tela_window_plan")
+    cw = load_repo_module(repo, "cf_window_plan")
     fps = int((project.get("output") or {}).get("fps") or 24)
     transport = str((cfg.get("execution_policy") or {}).get("tela_transport") or "cli").lower()
     errs: list[str] = []
@@ -1376,12 +1374,12 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
         if pref in ("addguide_chain", "add_guide") and engine == "tela":
             errs.append(f"段 {sid}: continuity_contract 要求 AddGuide，但 Tela 不支持；"
                         "同一 Job 长镜头请用 windowed_long_video")
-        if pref in ("windowed_long_video", "tela_extend") and engine == "comfyui":
-            errs.append(f"段 {sid}: continuity_contract 要求 {pref}，ComfyUI 不支持；"
-                        "CF 长镜头请拆同一 Shot 的 ≤15s Job 并接通 AddGuide")
+        if pref == "tela_extend" and engine == "comfyui":
+            errs.append(f"段 {sid}: continuity_contract 要求 tela_extend，ComfyUI 不支持；"
+                        "CF 长镜头请用 windowed_long_video（同 Job 窗口化），"
+                        "或拆同一 Shot 的 ≤15s Job 并接通 AddGuide")
         if not sc.get("render_strategy") and pref in ("single_pass", "windowed_long_video"):
-            if not (pref == "windowed_long_video" and engine != "tela"):
-                sc["render_strategy"] = pref
+            sc["render_strategy"] = pref
         if pref == "tela_extend" and engine == "tela" and not sc.get("extend_from") and same_prev:
             sc["extend_from"] = prev.get("id")
         if pref in ("addguide_chain", "add_guide") and engine == "comfyui" and not sc.get("addguide") and same_prev:
@@ -1409,17 +1407,52 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
                 errs.append(f"段 {sid}: {exc}")
                 continue
         if engine == "comfyui":
-            if strategy not in ("", "single_pass", "addguide_chain"):
-                errs.append(f"段 {sid}: ComfyUI 不允许 render_strategy={strategy!r}")
+            if strategy not in ("", "single_pass", "windowed_long_video", "addguide_chain"):
+                errs.append(f"段 {sid}: ComfyUI 不支持 render_strategy={strategy!r}")
             if sc.get("addguide"):
+                if strategy == "windowed_long_video":
+                    errs.append(f"段 {sid}: addguide 与 windowed_long_video 互斥；"
+                                "同一 Job 已声明上下文窗口化，不能再叠加跨 Job 引导")
                 strategy = "addguide_chain"
             elif strategy == "addguide_chain":
                 errs.append(f"段 {sid}: addguide_chain 必须真的写 addguide: true 并接通 AddGuide")
             strategy = strategy or "single_pass"
-            if sec > 15:
-                errs.append(f"段 {sid}: {sec:g}s 超过当前 CF 单 Job 15 s 能力；"
-                            "要同一不中断长镜头请用 addguide_chain 拆分并显式接通 AddGuide，"
-                            "或改用 Tela windowed_long_video 新项目")
+            if strategy == "windowed_long_video":
+                wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
+                try:
+                    planned = cw.plan(
+                        seconds=sec, fps=fps, render_strategy="windowed_long_video",
+                        frames=wp.get("frames"), overlap=wp.get("overlap"),
+                        sequential_steps=wp.get("sequential_steps"),
+                        carry_frames=wp.get("carry_frames"),
+                        fuse_method=wp.get("fuse_method"), freenoise=wp.get("freenoise"),
+                    )
+                except ValueError as exc:
+                    errs.append(f"段 {sid}: CF 窗口规划失败——{exc}")
+                    sc["render_strategy"] = strategy
+                    continue
+                if wp.get("total_frames") not in (None, planned["total_frames"]):
+                    errs.append(
+                        f"段 {sid}: window_plan.total_frames={wp.get('total_frames')} 与按时长换算 "
+                        f"{planned['total_frames']} 不一致")
+                errs.extend(f"段 {sid}: {e}" for e in cw.validate_plan(
+                    planned, engine="comfyui", seconds=sec, fps=fps))
+                sc["render_strategy"] = "windowed_long_video"
+                sc["window_plan"] = planned
+                notes.append(
+                    f"段 {sid}: ComfyUI 同 Job 窗口化 {planned['expected_windows']} 窗"
+                    f"（context_length={planned['frames']}，context_overlap={planned['overlap']}，"
+                    "Runner 自动插入 MiniMaxH3ContextWindows）")
+                continue
+            if strategy == "single_pass" and sc.get("window_plan"):
+                errs.append(f"段 {sid}: single_pass 不应带 window_plan；"
+                            "要同 Job 分窗请显式 render_strategy=windowed_long_video")
+            if strategy in ("single_pass", "addguide_chain") and sec > 15.0 + 1e-6:
+                errs.append(
+                    f"段 {sid}: {sec:g}s 超过 ComfyUI 普通单窗口 15 s 能力；"
+                    "同一不中断长镜头请声明 render_strategy=windowed_long_video"
+                    "（ComfyUI ≥0.44 内置 MiniMaxH3ContextWindows，自动同 Job 窗口化），"
+                    "或拆同一 Shot 的 ≤15s Job 并接通 addguide_chain")
             sc["render_strategy"] = strategy
             continue
 
@@ -1874,9 +1907,14 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
     # 15 秒只是 ComfyUI 当前打包工作流的单 Job 能力边界；Tela 的 single-pass
     # 可到 651 帧（约 27.1 s），windowed 还可更长。这里只做工程级上界，真正
     # 的引擎 / 策略校验在 apply_window_plans() 里完成。
-    maxs = float(project.get("max_segment_seconds", 15) or 15)
-    engine_max = 15.0 if engine != "tela" else 600.0
+    maxs = float(project.get("max_segment_seconds", 600) or 600)
+    engine_max = 600.0
     maxs = min(maxs, engine_max) if project.get("max_segment_seconds") else engine_max
+    if engine == "comfyui" and any(
+            str(sc.get("render_strategy") or "").strip().lower() == "windowed_long_video"
+            for sc in scenes):
+        # 旧 ComfyUI 工程里遗留的 max_segment_seconds=15 不能把窗口化长镜头切碎。
+        maxs = max(maxs, engine_max)
     if project.get("image_workflow"):
         check_map_against_graph(im, graph_for(project["image_workflow"], "image_workflow") or {},
                                 f"{label}.image_map", errs)
@@ -1996,6 +2034,11 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
             map_graph = effective_scene_graph if effective_scene_graph is not None else top_graph
             check_map_against_graph(mp_eff, map_graph, f"{label} 段 {sid}.video_map", errs)
             check_res_wiring(f"段 {sid}.video_map", mp_eff, map_graph)
+        for fslot in ("first_frame", "last_frame"):
+            if sc.get(fslot) and not (isinstance(mp_eff.get(fslot), dict) and mp_eff[fslot].get("node")):
+                errs.append(f"{w}: 段有 {fslot}={sc.get(fslot)}，但 video_map 没有映射 {fslot} 槽——"
+                            f"提交时这张图会被静默忽略。给模板/工作流补 {fslot} 输入槽并在 video_map 里映射，"
+                            "或检查 generation_strategy.mode 是否设成了对应首尾帧模式")
         n_pics = len(files) + len(refs)
         vi = mp_eff.get("video_input")
         if isinstance(vi, dict) and vi.get("field") == "chain_last_frame":
@@ -2871,11 +2914,8 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
                           if str(e.get("temporal_role") or "") == "opening_keyframe"
                           and str(e.get("keyframe_control") or "") == "native_keyframe"]
         slot_entries = [e for e in uniq if id(e) not in {id(x) for x in opening_frames}]
-        if opening_frames and slot_entries and engine_name == "tela":
-            errs.append(f"段 {sid}: 原生开场首帧不能与普通参考图同用（Tela 硬约束）；"
-                        f"开场图 {opening_frames[0].get('file')} 之外还有 "
-                        f"{len(slot_entries)} 张参考图。把身份烧进开场图、拆成不同 Job，"
-                        "或把 keyframe_control 改成 reference_images 走软参考")
+        # 0.6.1 起 Tela 首尾帧可与普通参考图组合（官方 i2v.md）：开场/首尾帧只进帧条件槽，
+        # 其余参考图照常占 Picture 槽；碰撞（pins 帧号 0 或 frames-1）由 runner 预检拦截。
         for e in opening_frames:
             e["picture_label"] = "first_frame"
             e["input_slot"] = "first_frame"
@@ -3143,8 +3183,8 @@ def apply_opening_first_frames(project: dict, root: Path) -> list[str]:
         kf["first"] = first
         gs["keyframes"] = kf
         sc["generation_strategy"] = gs
-        # 硬首帧与普通参考图不能同用（Tela FL2VA/I2VA 硬约束）；从 ref_files 移除，
-        # reference-resolution 也会把它从 Picture 槽里排除。
+        # 开场图同时是普通参考之一时只保留 first_frame 条件，从 ref_files 移除以免重复送一遍；
+        # 其余参考图照常送（0.6.1 起可与首帧同用）。
         before = list(sc.get("ref_files") or [])
         sc["ref_files"] = [x for x in before
                            if os.path.normcase(os.path.normpath(str(x))) !=
@@ -3167,10 +3207,11 @@ def _tela_native_pins(sc: dict, entries: list[dict], project: dict) -> str:
     """把 native_keyframe 的 time_position 编译成 Tela `--pins` 帧号串。
 
     Tela 的 pins 是「每张 --ref 图一个帧号」：有真实帧号的参考图被钉成
-    时间码关键帧，其余写 none 当普通角色/场景参考。只有 Ref2VA 模板有
-    ref_image_* 槽，因此只在该模式生成；不把 FL2VA 的首尾帧冒充 pins。
+    时间码关键帧，其余写 none 当普通角色/场景参考。Ref2VA 与 FL2VA/I2VA/L2VA
+    四个模板都带 ref_image_* 与 pins 槽，都可生成；帧条件（硬首/尾帧）不占
+    Picture 槽，也不写进 pins 串（opening_keyframe 在此跳过）。
     """
-    if tela_mode_of(project, sc) != "ref2va":
+    if tela_mode_of(project, sc) not in ("ref2va", "fl2va", "i2va", "l2va"):
         return ""
     by_asset: dict[str, dict] = {}
     by_file: dict[str, dict] = {}
@@ -3726,14 +3767,14 @@ def tela_mode_of(project: dict, scene: dict | None = None) -> str:
 
 
 def _tela_frame_map_for(mode: str) -> dict:
-    """I2VA / L2VA / FL2VA 的 map：只映射该模板真实存在的槽。
+    """I2VA / L2VA / FL2VA 的 map：映射该模板真实存在的槽。
 
-    这三个模板没有 ref_image_* / ref_audio_0 / ref_video_0，把那些键写进 map
-    会让 Runner 往不存在的槽灌值，所以刻意不进。
+    Tela 0.6.1 起首尾帧可与参考图、不冲突的 pins 组合，三个首尾帧模板都带
+    ref_image_0..7 槽（<Picture K> 从 1 起编号，首/尾帧是无标签关键帧，不占号）。
     """
     out = {k: dict(TELA_VIDEO_MAP[k])
            for k in ("prompt", "prompt_neg", "seed", "seconds", "width",
-                     "height", "video_output")}
+                     "height", "image_input", "pins", "keyframe_until", "video_output")}
     for slot in TELA_FRAME_SLOTS.get(mode, ()):
         out[slot] = {"node": "1", "field": slot, "source": slot}
     return out

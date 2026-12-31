@@ -306,7 +306,7 @@ def _execution_conditions(graph, engine, vm, scene, scenes, cfg, build, *, compi
     result = {
         "addguide_job_binding": fact(False, "requires an explicitly selected CF AddGuide Job"),
         "extend_job_binding": fact(False, "requires explicit same-shot Tela CLI extend_from"),
-        "windowed_job_binding": fact(False, "requires a Tela Job with actual overlapping windows"),
+        "windowed_job_binding": fact(False, "requires an explicitly selected windowed_long_video Job with actual overlapping windows"),
     }
     if scene is None:
         return {key: fact(None, "authoritative scene/prompt assembly not available") for key in result}
@@ -397,25 +397,71 @@ def _execution_conditions(graph, engine, vm, scene, scenes, cfg, build, *, compi
                     window_plan=wp, transport=transport, sampler=sampler)
         except Exception as exc:
             result["windowed_job_binding"] = fact(None, f"window plan not proved: {exc}")
+    if engine == "comfyui":
+        import cf_window_plan as cw
+        try:
+            resolved_output = output if output is not None else build.resolve_output(
+                cfg.get("output") or {}, cfg.get("capabilities") or {})
+            fps = int(resolved_output.get("fps") or 24)
+            st = str(scene.get("render_strategy") or "").strip().lower()
+            if st == "windowed_long_video":
+                sc = copy.deepcopy(scene)
+                if not compiled:
+                    build.apply_window_plans(cfg, {"engine": engine, "output": resolved_output,
+                                                   "scenes": [sc]}, [])
+                wp = sc.get("window_plan") or {}
+                problems = cw.validate_plan(wp, engine=engine, seconds=float(sc.get("seconds") or 0),
+                                            fps=fps, strategy=st)
+                if wp.get("total_frames") != cw.frames_from_seconds(scene["seconds"], fps):
+                    problems.append("window total_frames differs from actual Job duration")
+                if not isinstance(wp.get("expected_windows"), int) or wp["expected_windows"] < 2:
+                    problems.append("windowed continuation requires at least two actual windows")
+                guider = next((n for n in (graph or {}).values()
+                               if "guider" in str((n or {}).get("class_type") or "").lower()
+                               and isinstance(((n or {}).get("inputs") or {}).get("model"), list)),
+                              None)
+                if guider is None:
+                    problems.append("workflow has no BasicGuider/Guider model input for MiniMaxH3ContextWindows injection")
+                result["windowed_job_binding"] = fact(
+                    not problems,
+                    "; ".join(problems) if problems else
+                    "actual ComfyUI same-Job window plan; Runner injects MiniMaxH3ContextWindows before BasicGuider.model",
+                    window_plan=wp,
+                    node_class=cw.NODE_CLASS,
+                    sequential_fields=("sequential_steps" in wp or "carry_frames" in wp),
+                )
+        except Exception as exc:
+            result["windowed_job_binding"] = fact(None, f"window plan not proved: {exc}")
     return result
 
 
 def _lora_review(root, graph, engine, vm):
-    """Expose active loader identities early; full weight verification stays at build."""
+    """Expose active loader identities early; full weight verification stays at build.
+
+    Provider default acceleration LoRAs are model-profile configuration, not
+    creative effect choices: they are marked and need no lora_decision.json
+    approval. All other active LoRAs still require explicit user confirmation.
+    """
+    import lora_decision as ld
     try:
         entries = _lora_entries(graph, engine, vm)
     except Exception as exc:
         return {"state": "unknown", "reason": str(exc), "active": [],
+                "provider_defaults": [], "approval_required": [],
                 "authorization_errors": [f"E_LORA_PATH_UNVERIFIED: {exc}"]}
-    result = {"state": "observed", "active": [
-        {"file": name, "model_strength": strength, "clip_strength": clip}
-        for name, strength, clip in entries],
-        "weight_identity_verification": "deferred_to_existing_build_check"}
+    active_rows = []
+    for name, strength, clip in entries:
+        is_default = ld.is_provider_default_acceleration(name, strength, clip, engine)
+        active_rows.append({"file": name, "model_strength": strength, "clip_strength": clip,
+                            "provider_default_acceleration": is_default})
+    result = {"state": "observed", "active": active_rows,
+              "provider_defaults": [row["file"] for row in active_rows if row["provider_default_acceleration"]],
+              "approval_required": [row["file"] for row in active_rows if not row["provider_default_acceleration"]],
+              "weight_identity_verification": "deferred_to_existing_build_check"}
     # Read only the project decision, not every installed LoRA or its weights.
     path = root / "task/lora_decision.json"
     if path.is_file():
         try:
-            import lora_decision as ld
             decision = ld.load_decision(path)
             result["decision_status"] = decision.status
             result["approved_entries"] = [
@@ -981,7 +1027,7 @@ def _derived_axis(job, axis):
     choice or make a single-candidate default look like a completed comparison.
     """
     expected = job.get("expected") or {}
-    if axis in ("model", "sampling", "lora"):
+    if axis in ("model", "sampling"):
         return None, ""
     if axis in expected and expected.get(axis) is not None:
         return expected[axis], (
@@ -1004,9 +1050,19 @@ def _derived_axis(job, axis):
         )
     if axis == "lora" and isinstance(job.get("lora_review"), dict):
         lora = job["lora_review"]
-        # Observed loaders still need explicit user authorization in
-        # task/lora_decision.json and an explicit director disposition; discovery
-        # must not turn "the template loaded it" into a "use" decision.
+        active = lora.get("active") or []
+        defaults = [row for row in active if isinstance(row, dict)
+                    and row.get("provider_default_acceleration") is True]
+        if (active and len(defaults) == len(active)
+                and not lora.get("authorization_errors")):
+            files = ", ".join(str(row.get("file")) for row in defaults)
+            return "retain", (
+                f"Provider 模型配置的默认蒸馏加速 LoRA（{files}）随锁定 Profile 自动选定，"
+                "不是创作型 LoRA，无需 task/lora_decision.json 的用户逐次审批；"
+                "保留该配置，权重存在性、兼容性与采样参数由 CLI/预检校验。"
+            )
+        # Any effect/custom/unknown LoRA still needs explicit user authorization
+        # in task/lora_decision.json and an explicit director disposition.
         return None, ""
     if axis == "continuity" and "continuity_mode" in job:
         seam = job.get("continuity_review") or {}
@@ -1272,20 +1328,31 @@ def _lora_entries(graph, engine, video_map):
 
 
 def _lora_errors(root, entries, engine, *, decision_only=False):
-    # Every active LoRA — including a packaged acceleration baseline — is an
-    # explicit user-confirmed choice. There is no filename strength exemption:
-    # that exemption made an unconfirmed loader pass discovery and preflight.
-    needed = list(entries)
-    if not needed:
-        return []
+    # Provider default acceleration LoRAs and model compatibility adapters are
+    # Provider model-profile configuration, not creative/effect choices. They
+    # match the Provider config unchanged and skip the user approval gate; when
+    # known engine LoRA dirs exist, full build checks still verify weight presence.
+    # Every other active LoRA needs an explicit user-confirmed entry in
+    # task/lora_decision.json.
     import lora_decision as ld
+    provider_defaults, needed = [], []
+    for entry in entries:
+        name, strength, clip = entry
+        if ld.is_provider_default_acceleration(name, strength, clip, engine):
+            provider_defaults.append(entry)
+        else:
+            needed.append(entry)
+    errors = (ld.provider_default_weight_errors(provider_defaults, engine)
+              if provider_defaults and not decision_only else [])
+    if not needed:
+        return errors
     try:
         decision = ld.load_decision(Path(root) / "task/lora_decision.json")
         if decision_only:
             # No weight I/O during discovery. Reuse the exact matching below,
             # but do not accept any unconfirmed row as approved.
             if not decision.approved:
-                return ["E_LORA_NOT_APPROVED: decision status is not approved"]
+                return errors + ["E_LORA_NOT_APPROVED: decision status is not approved"]
             approved = [row for row in decision.requests() if any(
                 isinstance(c, dict) and c.get("decision") == "enable"
                 and c.get("user_confirmed") is True
@@ -1297,9 +1364,8 @@ def _lora_errors(root, entries, engine, *, decision_only=False):
         else:
             issues = ld.validate(decision, require_files=True)
             if issues:
-                return [f"{i.code}: {i.message}" for i in issues]
+                return errors + [f"{i.code}: {i.message}" for i in issues]
             approved = decision.requests()
-        errors = []
         for name, strength, clip in needed:
             def matches(row):
                 if str(row.lora_file).replace("\\", "/") != name.replace("\\", "/"):
@@ -1312,7 +1378,7 @@ def _lora_errors(root, entries, engine, *, decision_only=False):
                 errors.append(f"E_LORA_NOT_APPROVED: actual loader {name} strength={strength} clip={clip}")
         return errors
     except Exception as exc:
-        return [f"E_LORA_NOT_APPROVED: {exc}"]
+        return errors + [f"E_LORA_NOT_APPROVED: {exc}"]
 
 
 def check_compiled(root, project, graphs, writes):
@@ -1432,6 +1498,7 @@ def _policy_hash():
     paths = ("tools/drama_binding.py", "tools/audio_production.py", "tools/audio_batch.py", "tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "schemas/build-config.schema.json", "tools/capability_decision.py", "tools/graph_facts.py", "tools/audio_binding.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
              "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
             "tools/tela_window_plan.py", "tools/lora_decision.py", "templates/tela/profiles.json",
+            "config/project-defaults.json", "tools/effective_job.py",
             "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py", "tools/engine_request_evidence.py",
              "core/abstraction/capability-catalog.json", "references/model-profiles/catalog.json")
     return digest({p: file_hash(REPO / p) for p in paths})

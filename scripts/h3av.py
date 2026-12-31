@@ -502,6 +502,57 @@ def cmd_init(a) -> int:
     return 0
 
 
+def installed_card_sources() -> list[tuple[str, Path]]:
+    """宿主卡片来源清单：与 `install` 写入的内容一一对应。"""
+    pairs = [("h3-autovideo-skillpack", REPO)]
+    pairs.extend((p.parent.name, p.parent) for p in sorted((REPO / "skills").glob("*/SKILL.md")))
+    audio = REPO / "tools/audio-lyric-splitter"
+    if (audio / "SKILL.md").is_file():
+        pairs.append((audio.name, audio))
+    return pairs
+
+
+def _normalized_bytes(path: Path) -> bytes | None:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
+def installed_cards_drift(host: Path | None = None) -> dict:
+    """宿主已安装卡片与源仓库的文件级比对（不是版本快照比对）。"""
+    host = Path(host) if host else (Path.home() / ".dsh" / "skills")
+    out = {"host": str(host), "available": host.is_dir(),
+           "checked": 0, "missing": [], "drifted": [], "ok": False}
+    if not out["available"]:
+        return out
+    for name, source in installed_card_sources():
+        out["checked"] += 1
+        if not (host / name / "SKILL.md").is_file():
+            out["missing"].append(name)
+            continue
+        files = [(source / "SKILL.md", host / name / "SKILL.md")]
+        refs = source / "references"
+        if name != "h3-autovideo-skillpack" and refs.is_dir():
+            files.extend((p, host / name / p.relative_to(source))
+                         for p in sorted(refs.rglob("*")) if p.is_file())
+        bad = False
+        for src, dst in files:
+            data = _normalized_bytes(dst)
+            if data is None or data != _normalized_bytes(src):
+                bad = True
+                break
+        marker = host / name / "SKILLPACK_ROOT"
+        if not bad and (not marker.is_file()
+                        or marker.read_text(encoding="utf-8", errors="replace").strip() != str(REPO)):
+            bad = True
+        if bad:
+            out["drifted"].append(name)
+    out["ok"] = not out["missing"] and not out["drifted"]
+    return out
+
+
 def cmd_status(a) -> int:
     init = read_json(INIT_FILE) or {}
     ins = read_json(INSTALL_FILE) or {}
@@ -523,6 +574,14 @@ def cmd_status(a) -> int:
     else:
         print("  安装记账: 缺失（h3av.py init 补登记）")
     print(f"  生效 Skill: {init.get('active_skill_source', '-')}")
+    cards = installed_cards_drift()
+    if cards["available"]:
+        if cards["ok"]:
+            print(f"  宿主卡片: {cards['checked']} 张与源仓库文件级一致（{cards['host']}）")
+        else:
+            print(f"  宿主卡片: 与源不一致 {len(cards['missing']) + len(cards['drifted'])}/{cards['checked']} 张"
+                  f"（缺 {len(cards['missing'])}：{', '.join(cards['missing']) or '无'}；漂移 {len(cards['drifted'])}）；"
+                  f"同步: python scripts/h3av.py install-dsh")
     print(f"  已登记知识源: {len(km.get('sources') or [])}")
     try:
         import private_library
@@ -1565,6 +1624,10 @@ def _doctor_checks() -> dict:
     if d["stale"]:
         warnings.append(f"安装记账过期：初始化快照 {d['snapshot_version']}，仓库当前 "
                         f"{d['current_version']}（h3av.py init 刷新；不影响构建）")
+    cards = installed_cards_drift()
+    if cards["available"] and not cards["ok"]:
+        warnings.append(f"宿主卡片与源仓库不一致：缺 {len(cards['missing'])}、漂移 {len(cards['drifted'])}"
+                        f"（{cards['host']}；同步: python scripts/h3av.py install-dsh）")
     drift = []
     for f in mf.get("files", []):
         if not f.get("sha256") or f["path"] == "PACKAGE_MANIFEST.json":
@@ -2057,6 +2120,46 @@ def ensure_dirs_ok() -> bool:
 # ---------------------------------------------------------------- 工程与配置
 
 PROJECT_CLI_CMDS = ("project", "config", "models", "params", "assets", "task", "engines")
+PROJECT_CLI_HELP = {
+    "project": "工程生命周期：create/list/show/prepare/reconcile/run/inspect/backup/restore…",
+    "task": "阶段推进：advance/reconcile/next/status/pause/resume/stop/logs/rerun…",
+    "assets": "正式视觉资产：needs/add/list/produce/fulfill/remove/reclassify-view",
+    "config": "工程配置：generate/show/layers/get/set/unset",
+    "models": "模型清单：list",
+    "params": "参数：show/list/check",
+    "engines": "引擎：scan/set/retire",
+}
+
+
+def _parser_subcommands(parser) -> set[str]:
+    for action in getattr(parser, "_actions", []):
+        if isinstance(action, argparse._SubParsersAction):
+            return set(action.choices)
+    return set()
+
+
+def registered_subcommands(sub) -> dict[str, set[str]]:
+    """顶层命令 -> 已注册的二级子命令集合（供文档命令存在性检查，内省真实注册表）。"""
+    out = {}
+    for name, parser in sub.choices.items():
+        nested = _parser_subcommands(parser)
+        if nested:
+            out[name] = nested
+    try:
+        mod = load_tool("project_cli")
+        pcli = mod.build_parser() if mod is not None else None
+    except (ImportError, OSError, AttributeError, ValueError, TypeError):
+        pcli = None
+    if pcli is not None:
+        for action in getattr(pcli, "_actions", []):
+            if isinstance(action, argparse._SubParsersAction):
+                for name, parser in action.choices.items():
+                    nested = _parser_subcommands(parser)
+                    if nested:
+                        out[name] = nested
+    out.setdefault("image", {"asset"})
+    out.setdefault("engines", set()).add("retire")  # dispatch_retire 在 project_cli 之前拦下
+    return out
 
 
 
@@ -2396,7 +2499,8 @@ def cmd_knowledge_check(a) -> int:
     try:
         if getattr(a, "repo", False) or not getattr(a, "project", None):
             issues.extend(ka.check_repo())
-            admission, costs = ka.check_admission(a.registered_commands)
+            admission, costs = ka.check_admission(a.registered_commands,
+                                                  getattr(a, "registered_subcommands", None))
             issues.extend(admission)
             scope.append("repo")
         if getattr(a, "project", None):
@@ -3382,6 +3486,11 @@ def main() -> int:
                     version=f"H3 AutoVideo Skillpack {version_facts()['package_version']} "
                             f"(core {VERSION})")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    # project/task/assets/config/models/params/engines 在 parse_args 之前转发给 project_cli；
+    # 这里登记帮助条目，让 `h3av --help` 能列出它们（实际调用不经过这些 stub）。
+    for _name in PROJECT_CLI_CMDS:
+        _stub = sub.add_parser(_name, help=PROJECT_CLI_HELP[_name])
+        _stub.add_argument("rest", nargs=argparse.REMAINDER)
     sub.add_parser("init")
     sub.add_parser("status")
     sub.add_parser("image", help="正式图片资产生成（h3av image asset --help）")
@@ -3499,9 +3608,9 @@ def main() -> int:
     kchk.add_argument("--repo", action="store_true", help="检查知识索引、注册表、依赖与 L3 是否被列为必读/默认导航")
     ksub.add_parser("verify")
 
-    tp = sub.add_parser("tela", help="Tela 能力位与依赖（check 只读；setup ensure 可下载官方底模）")
+    tp = sub.add_parser("tela", help="Tela 能力位与依赖（capabilities/doctor 只读；setup ensure 可下载官方底模）")
     tsub = tp.add_subparsers(dest="tela_cmd", required=True)
-    tc = tsub.add_parser("capabilities", help="列出 15 个能力位、状态与下一步")
+    tc = tsub.add_parser("capabilities", help="列出全部 Tela 能力位、状态与下一步")
     tc.add_argument("--json", action="store_true")
     tc.set_defaults(fn=cmd_tela)
     tr = tsub.add_parser("resolve", help="按能力位解析：登记/验证/依赖/就绪")
@@ -3753,6 +3862,7 @@ def main() -> int:
     a = ap.parse_args()
     if a.cmd == "knowledge" and a.kcmd == "check":
         a.registered_commands = set(sub.choices).union(PROJECT_CLI_CMDS)
+        a.registered_subcommands = registered_subcommands(sub)
     if a.cmd == "init": return cmd_init(a)
     if a.cmd == "status": return cmd_status(a)
     if a.cmd == "version": return cmd_version(a)

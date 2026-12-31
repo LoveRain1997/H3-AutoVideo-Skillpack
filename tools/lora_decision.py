@@ -21,11 +21,280 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
+import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 SCHEMA_VERSION = 2
 DECISIONS = ("enable", "disable", "pending")
+
+
+# Provider 模型配置里的默认蒸馏加速 LoRA / 兼容适配器不是创作型 LoRA：
+# 它们随模型 Profile 自动选定，不需要 task/lora_decision.json 的用户逐次审批。
+# 权威来源只读 Provider 自己的配置（Tela profiles.json / ComfyUI project-defaults.json），
+# 不在代码里硬编码文件名或强度；配置读不到时返回空集合（fail closed，回到普通授权路径）。
+REPO = Path(__file__).resolve().parents[1]
+ACCELERATION_ROLES = {"turbo", "acceleration", "accelerator", "distill", "distilled", "lora_acceleration"}
+
+
+def _norm_lora_name(name: str | None) -> str:
+    return str(name or "").replace("\\", "/").strip()
+
+
+def _parse_tela_lora_spec(spec):
+    if not isinstance(spec, str):
+        return None
+    parts = spec.rsplit(":", 2)
+    if len(parts) != 3:
+        return None
+    try:
+        strength = float(parts[1])
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(strength) or not parts[0].strip():
+        return None
+    return _norm_lora_name(parts[0]), strength
+
+
+def provider_default_acceleration_loras(engine: str | None = None) -> list[dict]:
+    """Return provider-declared default acceleration/distillation LoRA entries.
+
+    Each entry: {file, strength, source, role, sampler?, steps?, cfg?}.
+    Only provider configuration is authoritative; unknown/corrupt config fails closed.
+    """
+    items: dict[tuple[str, float], dict] = {}
+
+    def add(file, strength, source, role="acceleration", **extra):
+        if not isinstance(file, str) or not file.strip():
+            return
+        if isinstance(strength, bool) or not isinstance(strength, (int, float)):
+            return
+        strength = float(strength)
+        if not math.isfinite(strength):
+            return
+        key = (_norm_lora_name(file), round(strength, 6))
+        if key not in items:
+            row = {"file": key[0], "strength": strength, "source": source, "role": role}
+            items[key] = row
+        else:
+            row = items[key]
+        for k, v in extra.items():
+            if v is not None and row.get(k) is None:
+                row[k] = v
+
+    eng = str(engine or "").lower()
+    if eng in ("", "comfyui"):
+        path = REPO / "config" / "project-defaults.json"
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8-sig"))
+            for entry in ((doc.get("cf_video") or {}).get("loras") or []):
+                if not isinstance(entry, dict):
+                    continue
+                role = str(entry.get("role") or "").lower()
+                kind = str(entry.get("kind") or "").lower()
+                if role not in ACCELERATION_ROLES and kind not in ACCELERATION_ROLES:
+                    continue
+                add(entry.get("file"), entry.get("strength"),
+                    "config/project-defaults.json:cf_video.loras", role or kind)
+        except (OSError, ValueError, TypeError):
+            pass
+
+    if eng in ("", "tela"):
+        path = REPO / "templates" / "tela" / "profiles.json"
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8-sig"))
+            ref = (doc.get("official_defaults") or {}).get("ref2va") or {}
+            sampling = {k: ref.get(k) for k in ("sampler", "steps", "cfg") if ref.get(k) is not None}
+
+            def walk(node, source, with_sampling):
+                if isinstance(node, dict):
+                    for key, value in node.items():
+                        if key in ("lora", "fallback_lora"):
+                            specs = value if isinstance(value, list) else [value]
+                            for spec in specs:
+                                parsed = _parse_tela_lora_spec(spec)
+                                if parsed:
+                                    file, strength = parsed
+                                    add(file, strength, f"{source}:{key}", "acceleration",
+                                        **(sampling if with_sampling else {}))
+                        else:
+                            walk(value, f"{source}:{key}", with_sampling)
+                elif isinstance(node, list):
+                    for idx, value in enumerate(node):
+                        walk(value, f"{source}[{idx}]", with_sampling)
+
+            walk(ref, "templates/tela/profiles.json:official_defaults.ref2va", True)
+            ref_files = {row["file"] for row in items.values()
+                         if row.get("source", "").startswith("templates/tela/profiles.json")}
+            for pname, pdata in (doc.get("profiles") or {}).items():
+                if not isinstance(pdata, dict):
+                    continue
+
+                def walk_profile(node, source):
+                    if isinstance(node, dict):
+                        for key, value in node.items():
+                            if key in ("lora", "fallback_lora"):
+                                specs = value if isinstance(value, list) else [value]
+                                for spec in specs:
+                                    parsed = _parse_tela_lora_spec(spec)
+                                    if parsed:
+                                        file, strength = parsed
+                                        add(file, strength, f"{source}:{key}", "acceleration",
+                                            **(sampling if file in ref_files else {}))
+                            else:
+                                walk_profile(value, f"{source}:{key}")
+                    elif isinstance(node, list):
+                        for idx, value in enumerate(node):
+                            walk_profile(value, f"{source}[{idx}]")
+
+                walk_profile(pdata, f"templates/tela/profiles.json:profiles.{pname}")
+        except (OSError, ValueError, TypeError):
+            pass
+
+    return sorted(items.values(), key=lambda row: (row["file"], row["strength"]))
+
+
+def provider_default_acceleration_entry(name, strength, clip=None, engine: str | None = None):
+    """Return the matching provider default entry, or None when not an unchanged default."""
+    if not isinstance(name, str) or not name.strip():
+        return None
+    if isinstance(strength, bool) or not isinstance(strength, (int, float)):
+        return None
+    try:
+        strength = float(strength)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(strength):
+        return None
+    if clip is not None:
+        if isinstance(clip, bool) or not isinstance(clip, (int, float)):
+            return None
+        clip = float(clip)
+        if not math.isfinite(clip) or not math.isclose(clip, strength, rel_tol=0, abs_tol=1e-6):
+            return None
+    wanted = _norm_lora_name(name)
+    for item in provider_default_acceleration_loras(engine):
+        if item["file"] != wanted:
+            continue
+        if math.isclose(float(item["strength"]), strength, rel_tol=0, abs_tol=1e-6):
+            return item
+    return None
+
+
+def is_provider_default_acceleration(name, strength, clip=None, engine: str | None = None) -> bool:
+    return provider_default_acceleration_entry(name, strength, clip, engine) is not None
+
+
+def provider_default_sampling_errors(graph: dict, engine: str | None = "tela") -> list[str]:
+    """Validate Provider default acceleration LoRA compatibility with sampling parameters.
+
+    Tela official defaults declare sampler/steps/cfg next to the LoRA; if the action graph
+    changed those parameters or stacked another provider acceleration LoRA, fail closed.
+    """
+    if str(engine or "").lower() != "tela" or not isinstance(graph, dict):
+        return []
+    node = graph.get("1")
+    ins = node.get("inputs") if isinstance(node, dict) else None
+    if not isinstance(ins, dict):
+        return []
+    raw = ins.get("lora") or []
+    specs = raw if isinstance(raw, list) else [raw]
+    active_defaults = []
+    active_files = []
+    for spec in specs:
+        parsed = _parse_tela_lora_spec(spec)
+        if not parsed:
+            continue
+        file, strength = parsed
+        entry = provider_default_acceleration_entry(file, strength, None, "tela")
+        if entry:
+            active_defaults.append((file, entry))
+        active_files.append(file)
+    if not active_defaults:
+        return []
+    errors = []
+    for file, entry in active_defaults:
+        if entry.get("sampler") is not None and str(ins.get("sampler") or "") != str(entry["sampler"]):
+            errors.append(f"E_LORA_PROVIDER_SAMPLER_MISMATCH: {file} requires sampler={entry['sampler']}, actual={ins.get('sampler')!r}")
+        if entry.get("steps") is not None:
+            try:
+                actual_steps = int(ins.get("steps"))
+            except (TypeError, ValueError):
+                actual_steps = None
+            if actual_steps != int(entry["steps"]):
+                errors.append(f"E_LORA_PROVIDER_SAMPLING_MISMATCH: {file} requires steps={entry['steps']}, actual={ins.get('steps')!r}")
+        if entry.get("cfg") is not None:
+            try:
+                actual_cfg = float(ins.get("cfg"))
+            except (TypeError, ValueError):
+                actual_cfg = None
+            if actual_cfg is None or not math.isclose(actual_cfg, float(entry["cfg"]), rel_tol=0, abs_tol=1e-6):
+                errors.append(f"E_LORA_PROVIDER_SAMPLING_MISMATCH: {file} requires cfg={entry['cfg']}, actual={ins.get('cfg')!r}")
+    all_defaults = {row["file"] for row in provider_default_acceleration_loras(None)}
+    stacked = [f for f in dict.fromkeys(active_files) if _norm_lora_name(f) in all_defaults]
+    if len(stacked) > 1:
+        errors.append("E_LORA_PROVIDER_INCOMPATIBLE: Provider default acceleration LoRAs cannot be stacked: " + ", ".join(stacked))
+    return errors
+
+
+def _provider_lora_dirs(engine: str | None) -> list[Path]:
+    eng = str(engine or "").lower()
+    dirs: list[Path] = []
+    if eng == "comfyui":
+        try:
+            import private_library as pl
+            home = Path(os.environ.get("H3AV_HOME") or (Path.home() / ".h3-autovideo"))
+            found = pl.find_loras_dir(home)
+            if found:
+                dirs.append(Path(found))
+        except Exception:
+            pass
+        for raw in (os.environ.get("COMFYUI_MODELS_DIR"), os.environ.get("COMFYUI_MODELS"), os.environ.get("H3_CF_MODELS")):
+            if not raw:
+                continue
+            p = Path(raw).expanduser()
+            for cand in (p, p / "loras", p / "models" / "loras"):
+                if cand.is_dir():
+                    dirs.append(cand)
+    elif eng == "tela":
+        for raw in (os.environ.get("TELA_MODELS"), os.environ.get("TELA_MODELS_DIR"), os.environ.get("H3_TELA_MODELS")):
+            if not raw:
+                continue
+            p = Path(raw).expanduser()
+            for cand in (p / "loras", p):
+                if cand.is_dir():
+                    dirs.append(cand)
+        home_loras = Path.home() / ".tela" / "models" / "loras"
+        if home_loras.is_dir():
+            dirs.append(home_loras)
+    out: list[Path] = []
+    seen = set()
+    for d in dirs:
+        try:
+            key = str(d.expanduser().resolve())
+        except OSError:
+            continue
+        if key not in seen:
+            seen.add(key)
+            out.append(Path(key))
+    return out
+
+
+def provider_default_weight_errors(entries, engine: str | None) -> list[str]:
+    """When known engine LoRA directories exist, provider defaults must be present there."""
+    if not entries:
+        return []
+    dirs = _provider_lora_dirs(engine)
+    if not dirs:
+        return []
+    errors = []
+    for name, _strength, _clip in entries:
+        rel = _norm_lora_name(name)
+        if any((d / rel).is_file() for d in dirs):
+            continue
+        errors.append(f"E_LORA_PROVIDER_WEIGHT_MISSING: {rel} not found in known {engine or 'provider'} LoRA dir(s): " + ", ".join(str(d) for d in dirs))
+    return errors
 
 
 @dataclass

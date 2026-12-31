@@ -594,17 +594,19 @@ def comfyui_base():
 
 def release_comfyui_idle(base=None):
     """Ask an idle loopback ComfyUI to unload models and free memory (best-effort)."""
-    import urllib.request
+    import cf_http
     from local_image import open_local
     base = (base or comfyui_base()).rstrip("/")
+    state = {"legacy": False}
     try:
-        with open_local(base + "/queue", timeout=5) as response:
-            queue = json.load(response)
+        raw = cf_http.request_bytes(base, "/queue", timeout=5, opener=open_local, state=state)
+        queue = json.loads(raw.decode("utf-8"))
         if not isinstance(queue, dict) or queue.get("queue_running") != [] or queue.get("queue_pending") != []:
             return "SKIPPED_BUSY_OR_UNKNOWN"
-        request = urllib.request.Request(base + "/free", data=b'{"unload_models":true,"free_memory":true}',
-                                         headers={"Content-Type": "application/json"})
-        with open_local(request, timeout=5):
-            return "REQUESTED_CHECK_VRAM_BEFORE_VIDEO"
+        cf_http.request_bytes(
+            base, "/free", data=b'{"unload_models":true,"free_memory":true}',
+            method="POST", headers={"Content-Type": "application/json"},
+            timeout=5, opener=open_local, state=state)
+        return "REQUESTED_CHECK_VRAM_BEFORE_VIDEO"
     except (OSError, ValueError) as exc:
         return f"NOT_CONFIRMED: {exc}"

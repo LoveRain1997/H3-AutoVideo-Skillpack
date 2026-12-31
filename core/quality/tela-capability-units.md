@@ -4,7 +4,7 @@
 
 `profiles.json` 原来用 `capabilities: {image, video, audio}` 三个粗布尔描述一份权重。这三个布尔回答不了真实问题：一份权重能出静态图，不等于它能吃图片参考；能跑 Ref2VA，不等于它能跑首尾帧。
 
-所以能力被拆成 15 个位，每个位独立登记、独立验证。登记表在 `templates/tela/profiles.json` 的 `capability_units` 段，解析入口是 `tools/tela_env.py resolve --task <id>`。
+所以能力被拆成 17 个位（0.6.1 新增 `video.latent_extend` 与 `video.ref_scoping`，均为 `unverified`：上游支持但 Runner 链路未接），每个位独立登记、独立验证。登记表在 `templates/tela/profiles.json` 的 `capability_units` 段，解析入口是 `tools/tela_env.py resolve --task <id>`。
 
 ## 2. 六项登记
 
@@ -60,7 +60,7 @@ status 分布：`verified` 1（`image.t2i`）、`degraded` 1（`video.fl2va`）�
 | `audio.generate` / `audio.reference` | 随 ref2va | `run_all.py` | 真跑记录 |
 | `image.t2i` | `image/h3-image-t2i.json` | `build.py` 按 `image_map` 有无参考槽选模板 → `run_all.py --only-assets`（cli：`tela render --frames 1`；serve：`/v1/images/generations`） | **无**（已真跑，status=verified） |
 | `image.i2i` | `image/h3-image-i2i.json` | 同上（`image_map` 有 `image_input` 时选它，serve 走 `/v1/images/edits`） | 一份带参考图的真实工程 |
-| `video.i2va` / `l2va` / `fl2va` | `tela-video-i2va.json` 等三个 | `build.py` 按 `generation_strategy.mode` 出对应模板 → `run_all.py` 把 `first_frame`/`last_frame` 映射到 `--first-frame`/`--last-frame` | 真跑记录；蒸馏 LoRA 归属未定 |
+| `video.i2va` / `l2va` / `fl2va` | `tela-video-i2va.json` 等三个 | `build.py` 按 `generation_strategy.mode` 出对应模板 → `run_all.py` 把 `first_frame`/`last_frame` 映射到 `--first-frame`/`--last-frame` | 官方 0.6.1 配方的真机出片记录（权重与 LoRA 已在本机落盘） |
 | `video.multi_audio` / `video.upscale` / `image.upscale` / `video.control_guides` | 无 | 无 | 0.5.4 基线无入口，补登记也不会可用 |
 | `video.multi_ref` / `audio.*` 外的其余位 | 见 `profiles.json` | — | 按上表逐位判断 |
 
@@ -68,7 +68,7 @@ status 分布：`verified` 1（`image.t2i`）、`degraded` 1（`video.fl2va`）�
 
 - `image.t2i` 走的是 **H3-Image 主干**（`minimax_h3_image_pruned_bf16` + `MiniMaxH3ImageVAE`），与 `tela-image.json` 不是一回事。后者是 Ref2VA 主干加 `frames: 1` 的借道产物，用它跑出来的图片不能当作 H3-Image 能力的验证；`build.py` 已不再引用它。
 - 图片链路的两条实测：serve 通道 3.7 s / 0.38 MP（矩阵 A）；cli 通道 1.00 MP / 66.0 s、产物 1,016,541 B PNG（2026-12-11，`--only-assets`）。两条都**不挂 LoRA**，因为图片主干自带蒸馏——视频那条「6 步 lcm 必须配蒸馏 LoRA」的纪律只对视频主干成立。
-- `video.fl2va` 已从 `unverified` 升为 `degraded`：**0.5.4 基线**实测首尾帧单独可用（73 帧两轮出片），但当时与 `--ref` 图片/视频/pins 同用被 CLI 拒绝（`cannot be combined with --ref images or video`）。**2026-12-31 对 0.6.1 的只读核对**：本机 `tela 0.6.1 (abi v5)` 的 `render --help` 已包含 `--first-frame/--last-frame` 与 `--ref`、`--refmod`、`--pins` 等参数；Tela 官方 Skill 0.6.0 `tasks/minimax-h3/i2v.md` 写明首尾帧可与非冲突 `--ref` 图片/视频、`--refmod`、`--remake`、不冲突的 `--pins` 组合。因此旧“互相排斥”只保留为 **0.5.4 历史实测事实**，不能再当作 0.6.1 的普遍硬约束；但 H3 现有 FL2VA/I2VA/L2VA 模板只提供帧槽、不含参考槽，是否组合仍需模板、预检和 0.6.1 真跑证据（见 `tela-compat-matrix.md`）。
+- `video.fl2va` 已从 `unverified` 升为 `degraded`：**0.5.4 基线**实测首尾帧单独可用（73 帧两轮出片），但当时与 `--ref` 图片/视频/pins 同用被 CLI 拒绝（`cannot be combined with --ref images or video`）。**2026-12-31 对 0.6.1 的核对**：本机 `tela 0.6.1 (abi v5)` 的 `render --help` 已包含 `--first-frame/--last-frame` 与 `--ref`、`--refmod`、`--pins` 等参数；Tela 官方 Skill 0.6.0 `tasks/minimax-h3/i2v.md` 写明首尾帧可与非冲突 `--ref` 图片/视频、`--refmod`、`--remake`、不冲突的 `--pins` 组合。模板已按官方 0.6.1 i2v 配方改为官方 FL2VA INT8 权重 + LightX2V 8-step 768p LoRA（euler / shift 6:3 / 9 点 knots），并带 `ref_image_0..7`、`pins`、`keyframe_until` 槽；两份权重已在本机落盘并经 `tela doctor` 识别。旧“互相排斥”只保留为 **0.5.4 历史实测事实**，不再是 0.6.1 的普遍硬约束；组合效果仍缺 0.6.1 真跑证据，因此登记保持 `degraded` 而不是 `verified`。
 
 ## 6. 与工程级 capability-registry 的关系
 
@@ -81,7 +81,7 @@ status 分布：`verified` 1（`image.t2i`）、`degraded` 1（`video.fl2va`）�
 入口收在 `scripts/h3av.py`，不需要记第二条路径：
 
 ```bash
-python scripts/h3av.py tela capabilities            # 15 个能力位与下一步
+python scripts/h3av.py tela capabilities            # 列出全部能力位与下一步
 python scripts/h3av.py tela resolve --task video.ref2va --json
 python scripts/h3av.py tela doctor                  # 只读扫描目录与格式
 python scripts/h3av.py tela setup plan              # 缺什么、官方下载命令（不执行）
@@ -92,13 +92,13 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 
 ## 8. 0.5.4 上游事实（历史核对基线，不代表 0.6.1）
 
-以下结论来自 `tela 0.5.4 (abi v4)` 的 `render --help`，不是从 0.5.19+ 源码推断的。0.6.1 的完整参数与能力语义以 Tela 官方 Skill（`D:\Users\Administrator\StudioProjects\tela\skills\tela`，0.6.0 文档）和本机 `tela render --help` 为准；本仓库 `tools/compat.py` 的验证基线仍是 `0.5.26`，0.6.1 只做了 CLI 参数只读核对，未重新执行 GPU 真跑，不能把 0.5.4 或旧文档的结论冒充 0.6.1 实测。
+以下结论来自 `tela 0.5.4 (abi v4)` 的 `render --help`，不是从 0.5.19+ 源码推断的。0.6.1 的完整参数与能力语义以 Tela 官方 Skill（`D:\Users\Administrator\StudioProjects\tela\skills\tela`，0.6.0 文档）和本机 `tela render --help` 为准；本仓库 `tools/compat.py` 的验证基线已改为 `0.6.1`，2026-12-31 官方 FL2VA INT8 权重与 LightX2V 8-step LoRA 已落盘并经 `tela doctor` 识别；0.6.1 仍未做 GPU 真跑，不能把 0.5.4 或旧文档的结论冒充 0.6.1 实测。
 
 | 能力 | 0.5.4 | 依据 |
 |---|---|---|
 | `image.t2i` / `image.i2i` / `image.multi_ref` | 有 | `--image-vae auto\|off\|<path>`、`--frames <n>`、可重复 `--ref` |
 | `video.ref2va` / `i2va` / `l2va` | 有 | 可重复 `--ref`、`--first-frame`、`--last-frame` |
-| `video.fl2va` | 有，但只能单独用 | 实测：首尾帧两轮出片；与 `--ref`/pins 组合被 CLI 拒绝 |
+| `video.fl2va` | 有，但只能单独用（0.5.4 历史） | 实测：首尾帧两轮出片；0.5.4 上与非首尾帧 `--ref`/pins 组合被 CLI 拒绝；0.6.1 官方 i2v.md 已放开组合，本包模板/预检已跟上但未真跑 |
 | `video.shots` | 有 | `--shots <@storyboard.json>` |
 | `image.inpaint` | 有 | `--mask <path>[:invert\|:grow\|:feather]`、`--denoise` |
 | `audio.generate` / `audio.reference` | 有 | `--audio forced\|generate\|none\|<path>`（单值） |
@@ -110,7 +110,7 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 
 ## 9. 三种帧条件模式（P2）
 
-`first_frame` / `last_frame` 本来就是 `TELA_JSON_FIELDS` 里的一等请求字段，缺的只是模板槽。所以按模式拆了三个模板，各自只放自己的帧槽：
+`first_frame` / `last_frame` 本来就是 `TELA_JSON_FIELDS` 里的一等请求字段，缺的只是模板槽。所以按模式拆了三个模板，各自放自己的帧槽，0.6.1 起再统一带 `ref_image_0..7` 与 `pins`：
 
 | 模式 | 模板 | 帧槽 |
 |---|---|---|
@@ -118,13 +118,13 @@ python scripts/h3av.py tela smoke --project <工程>   # 静态审计，绝不�
 | L2VA | `tela-video-l2va.json` | `last_frame` |
 | FL2VA | `tela-video-fl2va.json` | `first_frame` + `last_frame` |
 
-三条刻意留空的地方，都是**未定项，不是遗漏**：
+三条早期（P2）刻意留空的位置在 0.6.1 改造后已经填上，保留这段是为了说明它们当初为什么留空、现在依据什么改：
 
-1. **不放 `ref_image_*` 槽。** 首尾帧与参考图能否同用还没实测，模板先不提供默认组合，免得一跑就撞预检。
-2. **不写 `lora`。** 6 步 lcm 要求蒸馏 LoRA；INT8/BF16 用 `:fold`（官方默认），INT4/NVFP4 用 `:branch`/`:ref`。这一模式该挂哪个蒸馏 LoRA 没定，填一个猜测值只会让 preflight 报成"LoRA 格式不对"，把真问题盖住。省掉这个键，preflight 会直接说"必须配蒸馏 LoRA"。
-3. **`sampler` 保持 lcm、帧数 73（17×4+5）、宽高 832×480。** 这三项是网格与分辨率约束，不是可调风格项。
+1. **`ref_image_0..7` 槽。** 0.6.1 起首尾帧可与 `--ref` 图片/视频及 `--refmod` 组合；模板提供参考槽，pins 帧号与首帧(0)/末帧(frames-1)碰撞由 runner 预检拦截。
+2. **`lora` 写官方 8-step 配方。** 官方 FL2VA 权重 `minimax_h3_fl2va_pruned_int8_convrot.safetensors` + LightX2V 8-step 768p LoRA `:1.0:fold`（`lightx2v/Minimax-h3-Turbo`），`sampler=euler`、`steps=8`、`cfg=1.0`、`shift=6/3`、官方 9 点 `knots`。慢速高平滑档为同一权重 `--lora none --sampler euler --steps 25 --shift 6/3`。首尾帧族不受「lcm 采样必须配 LoRA」规则约束。
+3. **`sampler` / 帧数 73（17×4+5）/ 宽高 832×480。** 帧数与宽高是网格与分辨率约束；采样器按官方配方改为 `euler`，不再是 6 步 lcm 时代的 `lcm`。
 
-模板就位之外，分流已接通：`build.py` 按 `generation_strategy.mode`（或 Job 的 `h3_mode`）产出对应模板，`run_all.py` 把 `first_frame`/`last_frame` 映射到 `--first-frame`/`--last-frame`。三位仍是 `unverified`，卡的不是代码路径而是**没有真跑记录**，加上蒸馏 LoRA 归属未定。
+模板就位之外，分流已接通：`build.py` 按 `generation_strategy.mode`（或 Job 的 `h3_mode`）产出对应模板，`run_all.py` 把 `first_frame`/`last_frame` 映射到 `--first-frame`/`--last-frame`；`_tela_native_pins` 对四个视频模式都会把 `native_keyframe` 的 `time_position` 编译成 `pins`（硬首/尾帧不占 Picture 槽、不写进 pins 串），构建期也不再拦截“原生开场首帧 + 其他参考图”。三位仍是 `unverified`（`video.fl2va` 为 `degraded`），卡的不是代码路径或权重，而是**没有 0.6.1 官方配方的真跑记录**。
 
 ## 10. 登记漂移自检
 

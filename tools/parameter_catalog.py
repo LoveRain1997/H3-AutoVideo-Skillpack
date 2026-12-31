@@ -131,6 +131,25 @@ CF_NODE_PARAMS = {
                                  ("start_at_sigma", "起始 Sigma", False, "sampler"),
                                  ("end_at_sigma", "结束 Sigma", False, "sampler"),
                                  ("spacing", "Sigma 分布", False, "sampler")],
+    # ComfyUI 0.44+ 内置同 Job 窗口化节点（Runner 在 Guider.model 前自动插入）。
+    "MiniMaxH3ContextWindows": [("context_length", "窗口帧数", False, "sampler"),
+                                ("context_overlap", "窗口重叠帧数", False, "sampler"),
+                                ("fuse_method", "窗口融合方式", False, "sampler"),
+                                ("freenoise", "FreeNoise 噪声混合", False, "sampler"),
+                                ("split_conds_to_windows", "条件拆到窗口", False, "sampler"),
+                                ("sequential_steps", "顺序窗口步数(0.48+)", False, "sampler"),
+                                ("carry_frames", "顺序窗口携带帧数(0.48+)", False, "sampler")],
+    # ComfyUI 0.35+ 内置稀疏注意力模型补丁（可选加速，Runner 按需注入）。
+    "BlockSparseAttention": [("selection", "稀疏方法", False, "optimization"),
+                             ("selection.keep_percent", "spark-attn 保留比例", False, "optimization"),
+                             ("selection.tau", "sol-attn 阈值", False, "optimization"),
+                             ("start_percent", "生效起点", False, "optimization"),
+                             ("end_percent", "生效终点", False, "optimization"),
+                             ("dense_blocks", "稠密块", False, "optimization"),
+                             ("min_tokens", "最小稀疏 token 数", False, "optimization"),
+                             ("extra_tokens", "额外保留 token 数", False, "optimization"),
+                             ("sink_conditioning", "sink 条件保留", False, "optimization"),
+                             ("verbose", "日志", False, "optimization")],
 }
 
 

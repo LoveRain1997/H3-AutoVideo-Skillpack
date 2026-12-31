@@ -5,7 +5,7 @@
 > 计算脚本是 `tools/continuity_capability.py` 与 `tools/parameter_ledger.py`。
 
 一句话：**连续性不是「上一段接下一段」这种模糊说法。它先分五个互相独立的引擎状态能力，
-再分三种执行连续性机制（同 Job 窗口化、Tela Extend、ComfyUI AddGuide）；参数不是散落在
+再分四种执行连续性机制（Tela 同 Job 窗口化、ComfyUI 同 Job 窗口化、Tela Extend、ComfyUI AddGuide）；参数不是散落在
 脚本里的字面量，而是一本四层覆盖、每条都落在真实工作流上的账本。**
 
 ---
@@ -16,7 +16,7 @@
 |---|---|---|
 | `image_keyframe` | 图片首帧 / 末帧 / 指定帧锚定；原生时间码关键帧必须另有输入槽证据 | CF：工作流里真的有首尾帧或原生时间码条件输入时；Tela：`first_frame` / `last_frame` 槽，或 Ref2VA 的 `pins` / `keyframe_until` 时间码钉帧 |
 | `frame_reference_chain` | 显式截取上一生成结果的一帧，作为下一段普通图片参考；自动末帧链禁用 | CF：`ref_image_<n>` 图片槽 + `runtime_refs` 声明；Tela：`ref_image_0..N` 槽 + `runtime_refs` 声明 |
-| `window_latent_carry` | 单次长任务**内部**携带重叠窗口状态 | CF：上下文窗口节点；Tela：`--window-frames` / `--window-blend` |
+| `window_latent_carry` | 单次长任务**内部**携带重叠窗口状态 | CF：Runner 自动注入 `MiniMaxH3ContextWindows`（ComfyUI ≥0.44，0.50.0 已验证；旧版缺可选字段时按 live `object_info` 降级）；Tela：`--window-frames` / `--window-blend` |
 | `native_av_latent_continuation` | **跨 Job** 携带同步视频与音频 latent | **本包明确不做**（定稿：跨段一致靠参考图继承，不靠 latent 续接；CF 的 Continuation 插件不接，Tela CLI 无跨 Run 接口） |
 | `audio_continuation` | 音频衔接方式单独声明 | CF：`LoadAudio` 等音频输入；Tela：`audio` 参数 + `ref_audio_0` |
 
@@ -47,10 +47,12 @@
 
 能力事实有两个维度：
 
-- `available`：引擎 / 这份工作流**真的**具备。ComfyUI 看真实节点类名与输入键，且
-  `native_av_latent_continuation` 还要求该节点**真的接到输出链**；Tela 只看包内单节点
-  模板里**真实存在**的输入槽（Runner 认这个键 ≠ 模板有这个槽）。**没有证据就是不可用**，
-  不许拿近似节点名冒充。
+- `available`：引擎 / 这份工作流**真的**具备。ComfyUI 看真实节点类名与输入键，以及
+  Runner 对内置节点（`MiniMaxH3ContextWindows` 等）的自动注入路径；`native_av_latent_continuation`
+  还要求该节点**真的接到输出链**；Tela 只看包内单节点模板里**真实存在**的输入槽
+  （Runner 认这个键 ≠ 模板有这个槽）。**没有证据就是不可用**，不许拿近似节点名冒充。
+  升级到 ComfyUI 0.50.0 后新能力默认按已验证可用处理（`tools/compat.py` 的
+  `comfyui_status()`）；唯一硬约束是超过 16 GB 显存的路径才走降档/窗口化。
 - `allowed`：本 Skill 的执行合同**允许**用。典型例子：`frame_reference_chain` 引擎层面
   能做，但只有 `runtime_refs` 显式声明 `source_job` / `capture` 时才允许；程序不自动抽取末帧作参考。`native_av_latent_continuation`
   在本包是 `allowed=false`：即使某个用户工作流真的接通了 Continuation 节点，能力探测
@@ -60,6 +62,7 @@
 
 | evidence_level | 含义 | 能算 available 吗 |
 |---|---|---|
+| `runner_injects_builtin_node` | Runner 提交前把内置节点（如 `MiniMaxH3ContextWindows`）自动插入采样链前，且 live `object_info` 有该节点 schema | 能 |
 | `wired_in_graph` | 真实节点接了线，且下游能走到输出节点 | 能 |
 | `node_present_unwired` | 节点在，但没有下游连线/被 bypass | 不能 |
 | `template_slot` | 模板里真有这个输入槽 | 能 |
@@ -73,33 +76,34 @@
 |---|---|---|
 | `image_keyframe` | 不可用（工作流里没有首 / 尾帧条件输入） | 可用（Ref2VA `pins` / `keyframe_until` 原生时间码钉帧；`first_frame` / `last_frame` 另见 FL2VA 模板）；普通多参考图仍只是软约束 |
 | `frame_reference_chain` | 引擎具备 / 合同不允许 | 引擎具备 / 合同不允许 |
-| `window_latent_carry` | 不可用（没有上下文窗口节点） | 引擎具备 / 合同允许（**仅限同一个 Tela 长视频任务内部的窗口携带**，不是跨 Run / 跨 Job 的 AV latent continuation） |
+| `window_latent_carry` | 可用（Runner 在 `BasicGuider.model` 前自动注入 `MiniMaxH3ContextWindows`，支持同 Job 窗口化；旧版 ComfyUI 按 live `object_info` 降级可选字段） | 引擎具备 / 合同允许（**仅限同一个 Tela 长视频任务内部的窗口携带**，不是跨 Run / 跨 Job 的 AV latent continuation） |
 | `native_av_latent_continuation` | **不可用**（明确不做） | **不可用**（明确不做） |
 | `audio_continuation` | 可用 | 可用 |
 
 Tela Ref2VA 的两点钉帧已在 2026-12-12 真实运行（`--pins 0,32`，首末帧分别命中两张参考图）；证据和边界见 `references/continuity-evidence.md`。`pins` 只负责把参考图钉在真实输出帧，不负责中段身体状态、换人时机或长镜头窗口携带。
 
-### 1.4 三种执行连续性机制（与上表五项能力分开）
+### 1.4 四种执行连续性机制（与上表五项能力分开）
 
 `schemas/build-config.schema.json`、`core/abstraction/capability-catalog.json` 与
-`tools/capability_engine.py` 还登记三种**执行机制能力标识**。它们是引擎执行适配器，不是
+`tools/capability_engine.py` 还登记执行机制能力标识。它们是引擎执行适配器，不是
 新的 latent 能力：
 
 | 能力标识 | 真实技术性质 | 作用域 / 条件 |
 |---|---|---|
-| `video.continuity.long_shot` → `windowed_long_video` | 同一 Tela Job / 单次长任务内部按窗口网格生成，窗口间通过 `window_latent_carry` 携带重叠状态 | 仅 Tela CLI；统一长镜头能力的同 Job 机制；窗口边界不是剪辑点，不新增 Shot；窗口数由 `tools/tela_window_plan.py` 按实际帧数计算 |
+| `video.continuity.long_shot` → `windowed_long_video`（Tela） | 同一 Tela Job / 单次长任务内部按窗口网格生成，窗口间通过 `window_latent_carry` 携带重叠状态 | 仅 Tela CLI；统一长镜头能力的同 Job 机制；窗口边界不是剪辑点，不新增 Shot；窗口数由 `tools/tela_window_plan.py` 按实际帧数计算；当前策略工程上限 600 秒 |
+| `video.continuity.long_shot` → `windowed_long_video`（ComfyUI） | 同一 ComfyUI Job 内部使用 `MiniMaxH3ContextWindows` 按 `17j+5` 网格分窗，窗口间由内置上下文窗口节点携带重叠状态；Runner 自动把节点插到 `BasicGuider.model` 前 | ComfyUI ≥0.44（0.50.0 已验证）；同一 Job 普通单窗 15 秒，`windowed_long_video` 工程上限 600 秒；旧版节点缺可选字段（`sequential_steps` / `carry_frames`）时按 live `object_info` 自动降级；窗口边界不是剪辑点、不新增 Shot；窗口数由 `tools/cf_window_plan.py` 计算；`sparse_attention`（`BlockSparseAttention`，默认 spark-attn / keep_percent 20）可按工程或段配置开启，节点缺失或字段不支持时按 live schema 降级 |
 | `video.continuity.long_shot` → `tela_extend` | Tela CLI 0.5.22+ 的跨 Job **媒体续接**：读取前段真实交付媒体，把尾部重新编码为后段前缀，处理重叠与音频前缀，后段正文推进新动作 | 仅相邻 Tela CLI Job；统一长镜头能力的跨 Job 机制；后段 `extend_from=A` + `render_strategy=single_pass`；需前段产物 fingerprint 与真实接线；不是跨 Job 同步 AV latent 延续 |
-| `video.continuity.long_shot` → `addguide_chain` | ComfyUI 跨 Job **视频条件引导**：前段真实视频尾部 22 帧 + `ImageAddNoise` 进入 `MiniMaxH3AddGuide`，走实际 BasicGuider/采样器 | 仅 ComfyUI 且工作流真实接通；统一长镜头能力的 ComfyUI 机制；同一不中断镜头共享 `shot_id`，当前构建期政策守卫要求总时长 >15s；不是单张尾帧，也不是 AV latent 延续 |
+| `video.continuity.long_shot` → `addguide_chain` | ComfyUI 跨 Job **视频条件引导**：前段真实视频尾部 22 帧 + `ImageAddNoise` 进入 `MiniMaxH3AddGuide`，走实际 BasicGuider/采样器 | 仅 ComfyUI 且工作流真实接通；统一长镜头能力的 ComfyUI 跨 Job 机制；同一不中断镜头共享 `shot_id`，当前构建期政策守卫要求总时长 >15s；不是单张尾帧，也不是 AV latent 延续；同一段 `addguide` 与 `windowed_long_video` 互斥 |
 
-三条都必须保留为不同 Adapter，不得互相顶替或合并成一个 `continuity` 布尔值：
+四种都必须保留为不同 Adapter，不得互相顶替或合并成一个 `continuity` 布尔值：
 
-- `windowed_long_video` 只在**同一个 Tela Job 内**工作；它不能把上一 Job 的 latent/音频带进下一 Job。
+- `windowed_long_video` 只在**同一个 Job 内**工作；它不能把上一 Job 的 latent/音频带进下一 Job。
 - `tela_extend` 与 `addguide_chain` 是**跨 Job 媒体桥接**：前者由 Tela CLI 原生 `--extend`
   重新编码媒体，后者把前段视频送入 ComfyUI 条件链；二者都不等于上表的
   `native_av_latent_continuation`。音频仍需各自绑定并按实际交付边界核对。
 - 普通短片段上限只说明 `single_pass` 执行可行性，**不是按秒数机械拆镜头的艺术规则**，也不提供单窗长视频。导演先决定镜头是否必须不中断，再按 Provider 能力选择同一 Job 窗口化、跨 Job Extend/AddGuide，或用真正的 Shot/剪辑切点表达。
-- `tools/continuity_capability.py` 继续负责上表五项能力的探测与真实接线证据，并用 `compute_execution_mechanisms()` 单独输出 `single_pass` / `windowed_long_video` / `tela_extend` / `addguide_chain` 四种执行机制事实（含真实 `MiniMaxH3AddGuide` 接线证据与 Tela CLI 限制），不把 `window_latent_carry` 的可用性误报成跨 Job 连续性。
-- `tools/generation_strategy.py::compile_generation_intents()` 读取导演连续性意图与上述真实能力事实，生成 `generation-compilation/v1` 候选：`single_pass`、`windowed_long_video`、`tela_extend`、`addguide_chain`；自动计算窗口/Extend/AddGuide 参数，不可用时写明原因。可通过 `python scripts/h3av.py capability compile-plan --project P` 查看，AI 不需要手填 Tela 底层帧参数。
+- `tools/continuity_capability.py` 继续负责上表五项能力的探测与真实接线证据，并用 `compute_execution_mechanisms()` 单独输出 `single_pass` / `windowed_long_video` / `tela_extend` / `addguide_chain` 四种执行机制事实（含真实 `MiniMaxH3AddGuide` 接线证据、ComfyUI 自动注入内置窗口节点证据与 Tela CLI 限制），不把 `window_latent_carry` 的可用性误报成跨 Job 连续性。
+- `tools/generation_strategy.py::compile_generation_intents()` 读取导演连续性意图与上述真实能力事实，生成 `generation-compilation/v1` 候选：`single_pass`、`windowed_long_video`、`tela_extend`、`addguide_chain`；自动计算窗口/Extend/AddGuide 参数，不可用时写明原因。ComfyUI 单 Job 超过 15 秒时推荐 `windowed_long_video`，整段只写一份完整提示词（`prompt_blocks=1`）。可通过 `python scripts/h3av.py capability compile-plan --project P` 查看，AI 不需要手填 Tela 底层帧参数。
 
 **DICI 的接缝**：`tools/capability_engine.py` 解析 `video.condition.*` / `video.h3.i2va|l2va|fl2va` 时读取本表的 `available/allowed` 事实（工程 `project.json.continuity_capabilities`；引擎缺失时回退 `task/build-config.json.engine`）。同一张硬首帧请求，ComfyUI 默认工作流返回 `engine_capability_unavailable:image_keyframe` → `blocked`，Tela 返回可用；没有引擎事实或连续性事实时返回 `unknown`（`engine_unverified` / `engine_capability_unverified`），不做引擎中立的乐观判断。DICI 不重算接线。
 

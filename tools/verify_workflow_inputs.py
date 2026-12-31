@@ -278,9 +278,8 @@ def node_states(ctx: Context) -> dict[str, NodeState]:
 # ---------------------------------------------------------------- 事实源
 
 def fetch_object_info(server: str) -> dict:
-    url = f"{server.rstrip('/')}/object_info"
-    with urllib.request.urlopen(url, timeout=20) as r:
-        return json.loads(r.read().decode("utf-8"))
+    import cf_http
+    return cf_http.request_json(str(server), "/object_info", timeout=20)
 
 
 def combo_options(spec) -> list[str] | None:
@@ -290,11 +289,11 @@ def combo_options(spec) -> list[str] | None:
     head = spec[0]
     if isinstance(head, list):
         return [str(x) for x in head]
-    if isinstance(head, str) and head.upper() == "COMBO":
+    if isinstance(head, str) and head.upper() in ("COMBO", "COMFY_DYNAMICCOMBO_V3", "DYNAMICCOMBO"):
         meta = spec[1] if len(spec) > 1 and isinstance(spec[1], dict) else {}
         opts = meta.get("options")
         if isinstance(opts, list):
-            return [str(x) for x in opts]
+            return [str(x.get("key") if isinstance(x, dict) else x) for x in opts]
     return None
 
 

@@ -81,6 +81,9 @@ DEFAULT_ROPE = "global"
 BLENDS = ("warmup:4:5", "pin", "pin:carry", "average")
 ZERO_HISTORY_ONLY = ("warmup:4:5", "average")
 ALL_SAMPLER = ("pin", "pin:carry")
+# Tela 0.6.1 的 0-history 采样器（可与全部 window-blend 同用）；其余为 1–2 历史槽，
+# 分窗只允许 pin / pin:carry。heun / dpm2 / ddim 在 0.6.x 已不存在，不再列入。
+ZERO_HISTORY_SAMPLERS = ("lcm", "euler", "euler_ancestral")
 STRATEGIES = ("single_pass", "windowed_long_video", "multi_shot", "addguide_chain")
 
 
@@ -253,7 +256,7 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
         errs.append(f"window blend={blend!r} 非法；只认 {' / '.join(BLENDS)}")
     if sampler:
         s = str(sampler).lower()
-        zero_history = s in ("euler", "heun", "dpm2", "ddim", "lcm")
+        zero_history = s in ZERO_HISTORY_SAMPLERS
         if blend in ZERO_HISTORY_ONLY and not zero_history:
             errs.append(f"blend={blend} 只支持 0-history sampler，当前 sampler={sampler!r}")
         if blend in ALL_SAMPLER and not zero_history:
@@ -741,7 +744,7 @@ def advise(host, output, scene, req, transport, version, policy):
     p = plan(seconds=sec, fps=fps, render_strategy=strategy, guided=guided,
                 frames=request.get("frames", wf), overlap=request.get("overlap"),
                 rope=request.get("rope"), blend=request.get("blend") or
-                (None if sampler in ("lcm", "euler", "heun", "ddim", "dpm2") else "pin"))
+                (None if sampler in ZERO_HISTORY_SAMPLERS else "pin"))
     if strategy == "windowed_long_video" and p["expected_windows"] < 2:
         return dict(result, action="review_strategy")
     override = {"render_strategy": strategy}

@@ -121,7 +121,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 开工前的结构参数、用户输入预检、工作流条件门 | `USER_INPUT_GUIDE.md`（§0.3 故事、§0.5 工作流、§0.6 引擎文案） | 各节 |
 | 私人库首次使用、相关创作知识或可复用经验 | `PRIVATE_LAYER.md` | 自动补建空库；读取按授权；有价值时主动建议保存，明确同意才写入；永不进本仓库 |
 | 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | 根 `SKILL.md` → 命中路线核心及适用原文 | 各路线小节 |
-| 真正出片（要跑生成任务） | 根 `SKILL.md` 与 `task next`；按需查 `FIXED_PIPELINE.md` P4–P7 | 实际阶段合同及执行授权 |
+| 真正出片（要跑生成任务） | 根 `SKILL.md` 与 `task advance`（`task next` 只读查询）；按需查 `FIXED_PIPELINE.md` P4–P7 | 实际阶段合同及执行授权 |
 | 人类入口与运行参数（一键启动菜单、`run_all.py` 旗标、段间休息、官方超分） | 本文件「人类入口：一键启动 + CLI」节 + `USAGE.md` | CLI 是唯一执行入口 |
 | 交付物合同、目录结构、文件命名 | `core/quality/route-units.json` + `core/quality/deliverables.md` + `PROJECT_SCAFFOLD.md` | 机器产物合同 / 阅读说明 / 工程结构 |
 | 知识引用与溯源（读取策略、三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + 根 `SKILL.md` 的阶段阅读 | 协议 / 铁律 |
@@ -150,7 +150,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 规则 | `skills/workflow-adapter`、`skills/python-script-generator/references/workflow-to-api.md` | `skills/python-script-generator/references/tela-engine.md` |
 | 安装引导 | `COMFYUI_SETUP_GUIDE.md` | `TELA_SETUP_GUIDE.md` |
 
-怎么选：用户显式指定优先（含“用我自带的工作流”）；没说时按本机四道能力门（全过选 Tela，否则 ComfyUI）；两种都不可用就停下说明限制。判定表在 `skills/intent-router/SKILL.md`。`python tools/project_cli.py project create` 把选中的引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）；不生成 `NEXT_STEPS.md`，后续步骤由 `h3av task next` 给出。段计划、提示词与参考图权责在两种引擎下相同，构建与 Runner 由 Skillpack 共享脚本直接执行。
+怎么选：用户显式指定优先（含“用我自带的工作流”）；没说时按本机四道能力门（全过选 Tela，否则 ComfyUI）；两种都不可用就停下说明限制。判定表在 `skills/intent-router/SKILL.md`。`python tools/project_cli.py project create` 把选中的引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）；不生成 `NEXT_STEPS.md`，后续步骤由 `h3av task advance` 给出。段计划、提示词与参考图权责在两种引擎下相同，构建与 Runner 由 Skillpack 共享脚本直接执行。
 
 纯设计可暂不选引擎；进入执行前确认并写入 `engine_lock`，已有选择此后不按本机安装情况重新选择。路由规则（四道能力门、显式 Tela 不可用即失败且不静默换引擎、不做自动回退、旧工程缺 `engine` 的处理、Tela 迁移判级）由 `tools/engine_capability.py` 执行；人读版见 `README.md`，Agent 判定表见 `skills/intent-router/SKILL.md`。
 
@@ -196,7 +196,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 ## 硬边界
 
 - **公共脚本只在 Skillpack 维护**：构建和运行由 `h3av build` / `h3av run` 调用 Skillpack 内的公共构建与 Runner 模块；项目目录不复制构建脚本或 Runner 副本。AI 读取用户工作流并把 API 图作为项目产物存进项目目录，`task/build-config.json` 引用它。
-- **一段一 API**：`scenes[].video_workflow` / `scenes[].video_map` 可覆盖顶层默认，允许单图段/双图段/参考视频段/不同 LoRA 开关段各用各的工作流；换 API 必须重写该段映射，指纹按段计算。分析 API 时必须输出 bool 开关意图与 LoRA 分类（加速类默认保留，特效类询问是否关闭），规则见 `skills/python-script-generator/references/per-segment-api.md`。
+- **一段一 API**：`scenes[].video_workflow` / `scenes[].video_map` 可覆盖顶层默认，允许单图段/双图段/参考视频段/不同 LoRA 开关段各用各的工作流；换 API 必须重写该段映射，指纹按段计算。分析 API 时必须输出 bool 开关意图与 LoRA 分类（未修改的 Provider 默认加速/兼容 LoRA 自动保留、不逐次询问；创作型/未知 LoRA 询问是否关闭并走 `task/lora_decision.json`），规则见 `skills/python-script-generator/references/per-segment-api.md` 与 `LORA_DECISION.md §三·A`。
 - **任务资料不进仓库，skill 只吸收写作经验**：临时脚本、补丁、验证脚本、诊断报告，以及用户的原始剧本、台词、字幕，一律放会话工作区；仓库内只放有测试、有文档接入、已登记 `PACKAGE_MANIFEST.json` 的正式文件；提交前逐项核对 `git status`，按显式路径添加。
 - **Tela 长视频**：15 秒不是 Tela 的导演上限。`windowed_long_video` 的窗口计划由构建期计算，AI 不手填；提示词用 ` || ` 一窗一块，块数等于窗口数。显存预算只决定用哪套工作流 / 权重档，永远不作为切窗、缩时长、降分辨率的理由。细则见 `skills/python-script-generator/references/tela-engine.md` §9/§11 与 `TROUBLESHOOTING.md` §28–30。
 

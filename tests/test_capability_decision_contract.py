@@ -63,7 +63,8 @@ class DecisionDiagnosticsTests(unittest.TestCase):
         inv = {"jobs": {"A": {
             "expected": {"workflow": "wf", "model": "workflow_native", "sampling": "native"},
             "strategy_review": {"required_comparisons": {"model": ["m1"]}},
-            "lora_review": {"state": "observed", "active": [{"file": "pika.safetensors"}]},
+            "lora_review": {"state": "observed", "active": [
+                {"file": "style.safetensors", "provider_default_acceleration": False}]},
             "ref_files": [],
             "audio_file": None,
             "audio_strategy": "native_av",
@@ -107,14 +108,51 @@ class DecisionDiagnosticsTests(unittest.TestCase):
             codes = {row[1] for row in ds.design_inputs(root, context, ctx.get("task_type"))}
             self.assertIn("E_DANCE_MUSIC_SOURCE", codes)
 
-    def test_packaged_acceleration_lora_is_not_exempt_from_confirmation(self):
+    def test_provider_default_acceleration_lora_is_auto_retained(self):
         import capability_decision as cd
         with tempfile.TemporaryDirectory() as temp:
-            errors = cd._lora_errors(
-                Path(temp),
-                [("pika_h3_flex_ref2va_v1_bf16.safetensors", 1.0, None)],
+            root = Path(temp)
+            pika = ("pika_h3_flex_ref2va_v1_bf16.safetensors", 1.0, None)
+            turbo = ("minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+                     1.0000000000000002, None)
+            self.assertEqual(cd._lora_errors(root, [pika], "tela", decision_only=True), [])
+            self.assertEqual(cd._lora_errors(root, [turbo], "comfyui", decision_only=True), [])
+            # Changed strength is no longer the Provider default -> creative/effect approval required.
+            changed = cd._lora_errors(
+                root, [("pika_h3_flex_ref2va_v1_bf16.safetensors", 0.8, None)],
                 "tela", decision_only=True)
-        self.assertTrue(any(e.startswith("E_LORA_NOT_APPROVED:") for e in errors), errors)
+            self.assertTrue(any(e.startswith("E_LORA_NOT_APPROVED:") for e in changed), changed)
+            # DANCE / beat-slider are creative-task LoRAs even when required=false in defaults.
+            creative = cd._lora_errors(
+                root, [("DANCE-minimax-h3.safetensors", 0.65, None)],
+                "comfyui", decision_only=True)
+            self.assertTrue(any(e.startswith("E_LORA_NOT_APPROVED:") for e in creative), creative)
+        inv = {"jobs": {"A": {
+            "strategy_review": {"required_comparisons": {}},
+            "lora_review": {"state": "observed", "authorization_errors": [], "active": [
+                {"file": "pika_h3_flex_ref2va_v1_bf16.safetensors", "provider_default_acceleration": True}]},
+        }}}
+        axes = cd.decision_template(inv)["jobs"]["A"]
+        self.assertEqual(axes["lora"]["choice"], "retain")
+        self.assertIn("Provider", axes["lora"]["reason"])
+
+    def test_provider_default_sampling_compatibility_is_validated(self):
+        import capability_decision as cd
+        import effective_job as ej
+        pika = "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:fold"
+        graph = {"1": {"class_type": "TelaVideo", "inputs": {
+            "sampler": "lcm", "steps": 6, "cfg": 1.0, "lora": [pika]}}}
+        self.assertEqual(ej.tela_profile_errors(None, graph), [])
+        graph["1"]["inputs"]["steps"] = 8
+        self.assertTrue(any(e.startswith("E_LORA_PROVIDER_SAMPLING_MISMATCH:")
+                            for e in ej.tela_profile_errors(None, graph)))
+        graph["1"]["inputs"].update({"steps": 6, "sampler": "euler"})
+        self.assertTrue(any(e.startswith("E_LORA_PROVIDER_SAMPLER_MISMATCH:")
+                            for e in ej.tela_profile_errors(None, graph)))
+        graph["1"]["inputs"].update({"sampler": "lcm", "lora": [
+            pika, "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors:1.0:fold"]})
+        self.assertTrue(any(e.startswith("E_LORA_PROVIDER_INCOMPATIBLE:")
+                            for e in ej.tela_profile_errors(None, graph)))
 
     def test_preflight_stage_consumes_capability_gate(self):
         import gate

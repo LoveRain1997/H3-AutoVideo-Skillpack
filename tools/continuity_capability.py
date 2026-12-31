@@ -276,23 +276,57 @@ def _cf_capabilities(graph: dict, workflow_label: str | None) -> dict:
             "也接不了普通参考图。",
         )
 
-    # 3) window_latent_carry：真实窗口节点（输入键名含 window）。
-    win = _hits(lambda k: WINDOW_KEY_HINT in k.lower())
-    if win:
-        nid, cls, k, mode = win[0]
+    # 3) window_latent_carry：ComfyUI 内置 MiniMaxH3ContextWindows 同 Job 窗口化；
+    #    也兼容旧/通用窗口键（键名含 window）。默认按已验证可用处理：工作流未显式接线时
+    #    Runner 渲染时会把内置节点插到 BasicGuider.model 前。
+    ctx_nodes = []
+    for n in nodes:
+        keys = [str(k) for k in n["keys"]]
+        is_ctx_class = "contextwindows" in n["class"].lower()
+        has_ctx_keys = any(k in ("context_length", "context_overlap") for k in keys)
+        legacy_win = any(WINDOW_KEY_HINT in k.lower() for k in keys)
+        if (is_ctx_class and has_ctx_keys) or legacy_win:
+            ctx_nodes.append((n, keys))
+    active_ctx = None
+    for n, keys in ctx_nodes:
+        wired, sink = _reaches_output(graph, n["id"], nodes)
+        if wired and not n.get("mode", 0):
+            active_ctx = (n, keys, sink)
+            break
+    if active_ctx:
+        n, keys, sink = active_ctx
+        cls, nid = n["class"], n["id"]
+        sequential = "sequential_steps" in keys and "carry_frames" in keys
+        detail = ("含 sequential_steps/carry_frames（0.48+ 顺序窗口前 N 步续接）" if sequential
+                  else "旧 schema（仅 context_length/context_overlap/fuse_method 等联合采样窗口）")
+        key_ev = next((k for k in ("context_length", "context_overlap") if k in keys), keys[0])
         window_latent_carry = _cap(
-            True, False,
-            f"{cls}#{nid} 的 {k} 输入",
-            [_ev(nid, cls, k, mode)],
-            "窗口携带只在**单次长任务内部**有意义；本包 CF 路线当前按单 Job 执行，"
-            "窗口节点也不作为跨 Job 连续性手段，更不得当成 native_av_latent_continuation。",
+            True, True,
+            f"{cls}#{nid} 同 Job 上下文窗口（MiniMaxH3ContextWindows）",
+            [_ev(nid, cls, key_ev, n.get("mode", 0)),
+             f"下游可走到输出节点 {sink}", detail],
+            "窗口携带只在**同一个 Job 内部**滚动生成同一个不中断镜头（windowed_long_video），"
+            "不是跨 Job 的 native_av_latent_continuation；Runner 按 window_plan 写 "
+            "context_length/context_overlap，旧版 ComfyUI 缺 sequential_steps/carry_frames 时"
+            "自动按联合采样窗口降级。",
+            level="wired_in_graph",
         )
     else:
+        present = ctx_nodes[0][0] if ctx_nodes else None
+        present_note = (f"工作流里已有 {present['class']}#{present['id']} 但未接通输出链路；"
+                        "Runner 渲染时改在 BasicGuider.model 前自动插入内置节点"
+                        if present else
+                        f"{ev_label}: 输入槽里没有 {WINDOW_KEY_HINT} / context_length 键")
         window_latent_carry = _cap(
-            False, False,
-            "本工作流没有上下文窗口节点",
-            [f"{ev_label}: 全部节点的输入槽里没有键名含 {WINDOW_KEY_HINT} 的输入"],
-            "这份工作流没有上下文窗口节点；单次长任务内部的重叠窗口携带不可用。",
+            True, True,
+            "ComfyUI 内置 MiniMaxH3ContextWindows（Runner 自动插入模型链）",
+            [present_note,
+             "Runner render() 在 BasicGuider / Guider.model 输入前插入 MiniMaxH3ContextWindows，"
+             "按 window_plan 写 context_length/context_overlap；"
+             "旧版 ComfyUI <0.44 或缺字段时按 live object_info 提示/降级"],
+            "默认已验证可用：同一 Job 内用 ComfyUI 内置上下文窗口节点执行不中断长镜头；"
+            "跨 Job 仍不是 native_av_latent_continuation（跨 Job 用 addguide_chain）。",
+            level="runner_injects_builtin_node",
         )
 
     # 4) native_av_latent_continuation：节点存在还不够，必须真接到生成输出链上。
@@ -540,13 +574,22 @@ def compute_execution_mechanisms(engine: str, graph: dict | None = None,
         }
     else:
         addguide = _cf_addguide_mechanism(graph, workflow_label)
+        window = caps.get("window_latent_carry") or {}
+        window_available = bool(window.get("available"))
+        windowed = _cap(
+            window_available,
+            window_available and bool(window.get("allowed")),
+            "ComfyUI MiniMaxH3ContextWindows 同 Job 窗口化（Runner 自动注入，≥0.44）",
+            list(window.get("evidence") or []),
+            None if window_available else (
+                window.get("reason") or
+                "ComfyUI 同 Job 窗口化节点当前不可用；长镜头可拆 Job 并接 addguide_chain"),
+            window.get("evidence_level") or ("runner_injects_builtin_node" if window_available else "absent"),
+        )
         mechanisms = {
             "single_pass": _cap(
-                True, True, "ComfyUI 单窗口（≤15 s / Job）", [], None, "interface_only"),
-            "windowed_long_video": _cap(
-                False, False, "Tela windowed_long_video", [],
-                "ComfyUI 不支持同一个 Job 内部携带重叠窗口状态；长镜头需拆 Job 并接同 Shot 链或换引擎",
-                "absent"),
+                True, True, "ComfyUI 普通单窗口（≤15 s / Job）", [], None, "interface_only"),
+            "windowed_long_video": windowed,
             "tela_extend": _cap(
                 False, False, "Tela tela_extend", [],
                 "tela_extend 只支持 Tela CLI，不可用于 ComfyUI", "absent"),

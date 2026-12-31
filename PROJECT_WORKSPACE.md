@@ -56,7 +56,7 @@
 
 ## 中断与新会话恢复
 
-- 视频工程通过 `h3av task next <project> --json` 重新获取当前阶段合同；`recovery_context` 是只读投影，不是新产物。
+- 视频工程通过 `h3av task advance <project> --json` 恢复并重新获取当前阶段合同（`task next --json` 只做只读查询）；`recovery_context` 是只读投影，不是新产物。
 - 优先返回 `creative_context.user_requirements` 原样要求、任务、参与方、素材声明、manifest 历史确认与已登记决策及路线产物路径；文件存在仅表示存在，阶段以本次 `verified/issues/action/platform` 为准，不采信历史 `current_stage`。
 - 已运行或疑似活动任务先看状态，不重启、不重做、不覆盖；历史授权、引擎锁定与旧审核不自动成为当前执行许可。
 - 用户修订要求时先核对现有声明，把任务级硬要求与证据写回原有 `creative_context.user_requirements`，不覆盖不相干要求；一般偏好留在原创作产物。

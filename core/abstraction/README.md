@@ -11,7 +11,7 @@ DICI 是领域导演、功能 Skill、Resolver 与执行脚本之间的**统一�
 
 ## AI 执行入口
 
-实际视频决策使用 `python scripts/h3av.py capability context --project P` 得到 Job 索引，再加 `--job JOB_ID` 读取单段。首屏 `agent_head` 提供当前发现哈希、必须比较的真实候选及分区查询命令。工具输出截断时分别查 `--section model`、`sampling`、`conditions`、`requests`；这些是同一完整发现与解析的只读视图，不是新增审批或决策文件。每段用同一 discovery_sha256 比较模型、采样及条件的真实组合，再写现有八轴决策并 `capability decisions-check`。决策模板会预填 discovery 已证明的引擎/工作流/参考/音频/LoRA 事实，AI 确认或改写；continuity、postprocess 等创意轴保持空白。不要把 expected 值当作艺术推荐，也不要把目录候选当真机证明。
+实际视频决策使用 `python scripts/h3av.py capability context --project P` 得到 Job 索引，再加 `--job JOB_ID` 读取单段。首屏 `agent_head` 提供当前发现哈希、必须比较的真实候选及分区查询命令。工具输出截断时分别查 `--section model`、`sampling`、`conditions`、`requests`；这些是同一完整发现与解析的只读视图，不是新增审批或决策文件。每段用同一 discovery_sha256 比较模型、采样及条件的真实组合，再写现有八轴决策并 `capability decisions-check`。决策模板会预填 discovery 已证明的引擎/工作流/参考/音频事实；未修改的 Provider 默认加速 LoRA 自动预填 retain，创作型/未知 LoRA 仍保持空白等待用户确认；continuity、postprocess 等创意轴保持空白。不要把 expected 值当作艺术推荐，也不要把目录候选当真机证明。
 
 ### 能力导航语义
 
@@ -141,8 +141,9 @@ Unknown custom CF frame/timecode paths need specialized evidence. `video.continu
    template features. AddGuide requires a same-shot prior Job and actual mapped video on the
    selected guide path. Tela requires a real overlapping CLI window plan and matching prompt
    blocks. The existing build rechecks selected evidence. LoRA review exposes active loader
-   names/strengths and decision-only matching before build; weight identity and approval
-   remain subject to the existing strict build check. Static binding is not runtime or visual proof.
+   names/strengths, marks unchanged Provider default acceleration LoRAs, and runs decision-only
+   matching for creative/custom LoRAs before build; weight identity, sampling compatibility
+   and approval remain subject to the existing strict build check. Static binding is not runtime or visual proof.
    Write task/capability-requests.json with explicit unique request_id and scope. Every Job
    must have hard model.route_selection, execution.video_generation, exactly one video.h3.*
    route and, for CF, execution.workflow_analysis. Add real reference/continuity/audio/etc.
@@ -169,13 +170,17 @@ Unknown custom CF frame/timecode paths need specialized evidence. `video.continu
    (actual user words). Never fabricate authorization.
 4. Write task/capability-decisions.json with schema capability-decisions/v1,
    discovery_sha256 exactly as reported, and jobs keyed by actual Job ID. Each Job must
-   explicitly decide all eight axes. Discovery leaves model, sampling and LoRA choices blank:
+   explicitly decide all eight axes. Discovery leaves model, sampling and creative LoRA choices blank:
    copy the selected values from the Job expected object only AFTER independently checking
    candidate bundles and the current task, and give a real reason, including rejected
    relevant alternatives. A single feasible candidate is recorded as a capability constraint,
    not claimed as a comparison. For references/audio/continuity/lora/postprocess choose use,
-   retain or not_applicable, with reasons and concrete bindings. Every active LoRA —
-   including a packaged acceleration baseline — needs an approved, user-confirmed entry in
+   retain or not_applicable, with reasons and concrete bindings. Provider default acceleration
+   and compatibility LoRAs declared by Provider config (Tela Pika Flex @1.0, CF turbo 4-step)
+   are model-profile configuration: when all active LoRAs are unchanged Provider defaults,
+   the lora axis is prefilled as retain and needs no task/lora_decision.json user approval;
+   CLI validates weight existence, sampling compatibility and no acceleration stacking. Every
+   creative/custom/unknown active LoRA still needs an approved, user-confirmed entry in
    task/lora_decision.json; discovery facts are not authorization. Do not use not_applicable
    to discard existing audio/references. Example structure:
 
@@ -191,7 +196,7 @@ Unknown custom CF frame/timecode paths need specialized evidence. `video.continu
       "references": {"choice": "use", "reason": "<actual references and roles>"},
       "audio": {"choice": "use", "reason": "<actual audio source and route>"},
       "continuity": {"choice": "use", "reason": "<actual anchor or explicit cut>"},
-      "lora": {"choice": "retain", "reason": "<active loader, user confirmation and task fit>"},
+      "lora": {"choice": "retain", "reason": "<provider default retain, or creative LoRA user confirmation and task fit>"},
       "postprocess": {"choice": "use", "reason": "<actual merge/subtitle/delivery requirements>"}
     }
   }
@@ -239,7 +244,7 @@ alternative implementations. Existing LoRA authorization, model, workflow, runti
 and independent review contracts remain authoritative. Unsupported plugin-specific
 parameter/LoRA payloads still require their specialized checks.
 
-构建末端再次检查真实逐 Job 图（含参数账本 Job 覆盖）：工作流、采样分支、Tela 模式与连续性硬条件必须一致。常见 ComfyUI LoraLoaderModelOnly/LoraLoader 及 Tela LoRA 字符串会沿实际输出路径核对启用文件与强度；除包内未改变的加速基线外，必须匹配已批准的 lora_decision.json，且真实权重存在。未识别的活动 LoRA Loader 不能假定已授权，需扩展专用绑定校验。该检查不替代元数据阅读、授权和真实生成验证。
+构建末端再次检查真实逐 Job 图（含参数账本 Job 覆盖）：工作流、采样分支、Tela 模式与连续性硬条件必须一致。常见 ComfyUI LoraLoaderModelOnly/LoraLoader 及 Tela LoRA 字符串会沿实际输出路径核对启用文件与强度；未修改的 Provider 默认加速/兼容 LoRA（只认 `templates/tela/profiles.json` 与 `config/project-defaults.json` 的 Provider 配置，不按文件名猜测）自动保留并校验权重存在性、Tela 采样兼容（lcm / 6 步 / cfg 1.0，不叠加其他加速 LoRA）；其余必须匹配已批准的 `lora_decision.json`，且真实权重存在。未识别的活动 LoRA Loader 不能假定已授权，需扩展专用绑定校验。该检查不替代元数据阅读、授权和真实生成验证。
 
 ### P1: bounded implementation-combination search
 

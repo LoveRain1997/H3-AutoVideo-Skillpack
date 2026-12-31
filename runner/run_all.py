@@ -714,12 +714,155 @@ def make_combo_lookup(object_info_fn, cache=None):
     return lookup
 
 
+def _next_api_node_id(graph):
+    nums = [int(k) for k in graph if str(k).isdigit()]
+    return str(max(nums) + 1 if nums else len(graph) + 1)
+
+
+def _find_model_guider(graph):
+    for nid, node in graph.items():
+        if node.get("class_type") == "BasicGuider" and isinstance((node.get("inputs") or {}).get("model"), list):
+            return nid, node
+    for nid, node in graph.items():
+        cls = str(node.get("class_type") or "")
+        if "guider" in cls.lower() and isinstance((node.get("inputs") or {}).get("model"), list):
+            return nid, node
+    return None, None
+
+
+def _insert_model_patch(graph, class_type, inputs):
+    """Insert a ComfyUI model-patch node right before the Guider.model input."""
+    _, guider = _find_model_guider(graph)
+    if guider is None:
+        fail(f"无法注入 {class_type}：工作流里没有带 model 输入的 BasicGuider / Guider 节点")
+    link = guider["inputs"]["model"]
+    if not (isinstance(link, list) and len(link) == 2):
+        fail(f"无法注入 {class_type}：Guider.model 不是 [节点号, 槽位] 连线（{link!r}）")
+    nid = _next_api_node_id(graph)
+    graph[nid] = {"class_type": class_type,
+                  "inputs": {"model": [str(link[0]), int(link[1])], **inputs}}
+    guider["inputs"]["model"] = [nid, 0]
+    return nid
+
+
+def _context_window_node_inputs(spec):
+    cw = dict(spec or {})
+    frames = cw.get("frames", cw.get("context_length"))
+    overlap = cw.get("overlap", cw.get("context_overlap"))
+    ins = {
+        "context_length": int(frames if frames is not None else 124),
+        "context_overlap": int(overlap if overlap is not None else 39),
+        "fuse_method": str(cw.get("fuse_method") or "pyramid"),
+        "freenoise": bool(cw.get("freenoise", True)),
+        "split_conds_to_windows": bool(cw.get("split_conds_to_windows", False)),
+    }
+    # 旧版 ComfyUI (<0.48) 的节点 schema 没有这两个字段：只有在调用方确认支持
+    # 或规划显式要求时才发送，避免给旧 schema 塞未知输入。
+    for key in ("sequential_steps", "carry_frames"):
+        if cw.get(key) is not None and ("send_sequential" not in cw or cw.get("send_sequential")):
+            ins[key] = int(cw[key])
+    return ins
+
+
+def _inject_cf_render_patches(graph, context_windows=None, sparse_attention=None):
+    inserted = []
+    if isinstance(context_windows, dict) and context_windows.get("enabled", True):
+        nid = _insert_model_patch(graph, "MiniMaxH3ContextWindows",
+                                  _context_window_node_inputs(context_windows))
+        inserted.append({"class_type": "MiniMaxH3ContextWindows", "node": nid})
+    if sparse_attention:
+        import cf_optimizations as cfo
+        if isinstance(sparse_attention, dict) and isinstance(sparse_attention.get("inputs"), dict):
+            decision = sparse_attention
+        else:
+            decision = cfo.resolve(sparse_attention)
+        if decision.get("available") and decision.get("allowed"):
+            nid = _insert_model_patch(graph, cfo.NODE_CLASS, dict(decision["inputs"]))
+            inserted.append({"class_type": cfo.NODE_CLASS, "node": nid,
+                             "selection": decision.get("selection")})
+    return inserted
+
+
+def _cf_node_schema(client, cls):
+    """Live /object_info schema for a built-in CF node (cached per client)."""
+    cache = getattr(client, "_cf_node_schema_cache", None)
+    if not isinstance(cache, dict):
+        cache = {}
+        setattr(client, "_cf_node_schema_cache", cache)
+    if cls in cache:
+        return cache[cls]
+    info = None
+    try:
+        info = client.object_info(cls)
+    except Exception:
+        info = None
+    if isinstance(info, dict) and cls in info and isinstance(info[cls], dict):
+        info = info[cls]
+    keys = None
+    if isinstance(info, dict) and isinstance(info.get("input"), dict):
+        inp = info["input"]
+        req = inp.get("required") or {}
+        opt = inp.get("optional") or {}
+        if isinstance(req, dict) and isinstance(opt, dict):
+            keys = set(req) | set(opt) or None
+    schema = {"present": bool(isinstance(info, dict) and info),
+              "keys": keys, "info": info if isinstance(info, dict) else None}
+    cache[cls] = schema
+    return schema
+
+
+def _resolve_cf_window_render_spec(client, context_windows, key="run"):
+    """Filter a CF window plan to the live node schema (old builds degrade cleanly)."""
+    cw = dict(context_windows or {})
+    if not cw:
+        return None
+    schema = _cf_node_schema(client, "MiniMaxH3ContextWindows")
+    if schema["info"] is not None and not schema["present"]:
+        fail(f"{key}: 当前 ComfyUI 没有内置 MiniMaxH3ContextWindows 节点（需要 ComfyUI ≥0.44）；"
+             "请升级 ComfyUI，或改用拆 Job + addguide_chain")
+    keys = schema["keys"]
+    if keys is not None and not {"context_length", "context_overlap"} <= keys:
+        fail(f"{key}: MiniMaxH3ContextWindows 缺少 context_length/context_overlap 输入，无法同 Job 窗口化")
+    want_seq = (cw.get("sequential_steps") not in (None, 0)
+                or cw.get("carry_frames") not in (None, 5))
+    if keys is not None and not {"sequential_steps", "carry_frames"} <= keys:
+        if want_seq:
+            log(f"警告：{key} 当前 ComfyUI MiniMaxH3ContextWindows 不支持 "
+                "sequential_steps/carry_frames（<0.48）；按旧 schema 用联合采样窗口执行")
+        cw.pop("sequential_steps", None)
+        cw.pop("carry_frames", None)
+        cw["send_sequential"] = False
+    elif keys is None:
+        # 无法确认 live schema：默认视为支持；非默认顺序参数才发送，旧版默认字段可被忽略/回退
+        cw["send_sequential"] = bool(want_seq)
+    else:
+        cw["send_sequential"] = True
+    return cw
+
+
+def _resolve_cf_sparse(client, sparse_attention, key="run"):
+    if not sparse_attention:
+        return None
+    import cf_optimizations as cfo
+    schema = _cf_node_schema(client, cfo.NODE_CLASS)
+    if schema["info"] is not None and not schema["present"]:
+        fail(f"{key}: 当前 ComfyUI 没有 BlockSparseAttention 节点（需要 ComfyUI ≥0.35）")
+    decision = cfo.resolve(sparse_attention, node_info=schema["info"])
+    if not decision.get("available") or not decision.get("allowed"):
+        fail(f"{key}: 稀疏注意力不可用：{decision.get('reason')}")
+    if schema["keys"] is not None:
+        decision["inputs"] = {k: v for k, v in decision["inputs"].items()
+                              if k in schema["keys"] or "." in k}
+    return decision
+
+
 def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
            width=None, height=None, fps=24, refs=None, audio=None, audio_driver=None,
            voice_refs=None,
            source_video=None,
            video_refs=None, chain_image=None, first_frame=None, last_frame=None,
-           guide_has_audio=False, combo_lookup=None, pins=None, keyframe_until=None, **output_cfg):
+           guide_has_audio=False, combo_lookup=None, pins=None, keyframe_until=None,
+           context_windows=None, sparse_attention=None, **output_cfg):
     g = copy.deepcopy(graph)
     defaults = {"prompt": prompt, "seed": seed, "seconds": seconds,
                 "width": width, "height": height, "fps": fps, "audio": audio,
@@ -1023,6 +1166,9 @@ def render(graph, mapping, *, prompt=None, seed=None, seconds=None,
         for b in resolved["bindings"]:
             nid, field = resolve_node(g, {"node": b["node"], "field": b.get("field")}, "image_input_slots")
             g[nid]["inputs"][field or "image"] = b["ref"]
+    if context_windows or sparse_attention:
+        _inject_cf_render_patches(g, context_windows=context_windows,
+                                  sparse_attention=sparse_attention)
     return g
 
 
@@ -1116,6 +1262,9 @@ class ComfyClient:
         self.timeout_s = float(timeout_s) if timeout_s else None
         self.poll_s = float(poll_s)
         self.client_id = uuid.uuid4().hex
+        # ComfyUI 0.50 要求 /api 前缀（无前缀路由发 deprecated 警告，旧版无 /api）；
+        # cf_http 先试 /api 再回退裸路由，并记住本连接该用哪一种。
+        self._cf_http_state = {"legacy": False}
 
     def _open_request(self, request, *, timeout):
         if getattr(self, "_local_images", False):
@@ -1123,19 +1272,25 @@ class ComfyClient:
             return open_local(request, timeout=timeout)
         return urllib.request.urlopen(request, timeout=timeout)
 
+    def _cf_bytes(self, path, *, method="GET", params=None, data=None,
+                  headers=None, timeout=60):
+        import cf_http
+        return cf_http.request_bytes(
+            self.base, path, params=params, data=data, method=method,
+            headers=headers, timeout=timeout, opener=self._open_request,
+            state=self._cf_http_state)
+
     def _get(self, path, params=None, binary=False, timeout=60, headers=None):
-        url = self.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
-        req = urllib.request.Request(url, headers=dict(headers or {}), method="GET")
-        with self._open_request(req, timeout=timeout) as r:
-            return r.read() if binary else json.loads(r.read().decode("utf-8"))
+        raw = self._cf_bytes(path, params=params, headers=headers, timeout=timeout)
+        return raw if binary else json.loads(raw.decode("utf-8"))
 
     def _post(self, path, payload, headers=None, timeout=120):
         body = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(self.base + path, data=body, method="POST",
-                                     headers={"Content-Type": "application/json", **(headers or {})})
         try:
-            with self._open_request(req, timeout=timeout) as r:
-                return json.loads(r.read().decode("utf-8"))
+            raw = self._cf_bytes(
+                path, method="POST", data=body, timeout=timeout,
+                headers={"Content-Type": "application/json", **(headers or {})})
+            return json.loads(raw.decode("utf-8"))
         except urllib.error.HTTPError as e:
             fail(f"POST {path} 失败（HTTP {e.code}）："
                  f"{e.read().decode('utf-8', 'replace')[:1500]}")
@@ -1152,11 +1307,9 @@ class ComfyClient:
         端点见 ComfyUI server.py 的 @routes.post("/free")；服务端在队列空闲时执行卸载。
         返回 True=指令已下达；False=端点不可用（调用方退化为纯等待）。"""
         body = json.dumps({"unload_models": bool(unload_models), "free_memory": True}).encode("utf-8")
-        req = urllib.request.Request(self.base + "/free", data=body, method="POST",
-                                     headers={"Content-Type": "application/json"})
         try:
-            with self._open_request(req, timeout=30) as r:
-                r.read()
+            self._cf_bytes("/free", method="POST", data=body, timeout=30,
+                           headers={"Content-Type": "application/json"})
             return True
         except Exception:
             return False
@@ -1179,11 +1332,9 @@ class ComfyClient:
 
         返回 True=看得见 / False=看不见 / None=无法确认（端点异常，不当成看不见）。
         """
-        url = self.base + "/view?" + urllib.parse.urlencode(
-            {"filename": str(filename), "type": "input"})
         try:
-            with self._open_request(url, timeout=20) as r:
-                r.read(1)
+            self._cf_bytes("/view", params={"filename": str(filename), "type": "input"},
+                           timeout=20)
             return True
         except urllib.error.HTTPError as e:
             return False if e.code == 404 else None
@@ -1200,11 +1351,11 @@ class ComfyClient:
                 f"\r\n--{boundary}\r\n"
                 f'Content-Disposition: form-data; name="overwrite"\r\n\r\ntrue\r\n'
                 f"--{boundary}--\r\n").encode("utf-8")
-        req = urllib.request.Request(self.base + "/upload/image", data=body, method="POST",
-                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
         try:
-            with self._open_request(req, timeout=120) as r:
-                out = json.loads(r.read().decode("utf-8"))
+            raw = self._cf_bytes(
+                "/upload/image", method="POST", data=body, timeout=120,
+                headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+            out = json.loads(raw.decode("utf-8"))
         except urllib.error.HTTPError as e:
             fail(f"上传失败 {fp.name}（HTTP {e.code}）："
                  f"{e.read().decode('utf-8', 'replace')[:800]}")
@@ -1776,15 +1927,27 @@ def tela_opt_str(v):
     return str(v)
 
 
+_TELA_REF_MOD_RE = re.compile(
+    r"^(?:w\d+(?:-\d+)?(?:,\d+)*|prompt|match|max|\d+(?:\.\d+)?mp|\d+x\d+)$", re.I)
+
+
 def tela_split_ref(path):
-    """拆出 --ref 的 :WxH / :Xmp 尺寸后缀（冒号必须在最后一个路径分隔符之后，盘符冒号不算）。"""
+    """拆出 --ref 的修饰后缀：:WxH / :Xmp / :match / :max / :w<spec> / :prompt（Tela 0.6.x）。
+
+    修饰串整段留在返回值第二项（按原顺序以冒号连接），注入路径时原样拼回；
+    冒号必须在最后一个路径分隔符之后，盘符冒号与文件名里的冒号不算。
+    """
     s = str(path)
-    head, sep, tail = s.rpartition(":")
-    if sep and tail and "/" not in tail and "\\" not in tail:
-        low = tail.lower()
-        if low.endswith("mp") or ("x" in low and all(p.isdigit() for p in low.split("x", 1))):
-            return head, tail
-    return s, ""
+    mods = []
+    while True:
+        head, sep, tail = s.rpartition(":")
+        if not (sep and tail and "/" not in tail and "\\" not in tail):
+            break
+        if not _TELA_REF_MOD_RE.match(tail):
+            break
+        mods.insert(0, tail)
+        s = head
+    return s, ":".join(mods)
 
 
 def tela_check_ext(path, label, exts, pre):
@@ -3112,17 +3275,20 @@ class TelaCliClient(TelaClient):
 def tela_nvfp4_task_mismatch(ins, ckpt):
     """NVFP4 专用权重与任务类型不匹配时返回原因（None = 合法）。
 
-    ref2va-nvfp4 只覆盖 Ref2VA；fl2va-nvfp4 只覆盖 FL2VA。两者不可互换，
-    也不像 int8 混合主干那样一份通吃。"""
+    ref2va-nvfp4 只覆盖纯 Ref2VA；fl2va-nvfp4 只覆盖首/尾帧路线。
+    0.6.1 起首尾帧可与参考图同用，所以 fl2va-nvfp4 带首/尾帧又带 ref_image_* 是合法组合；
+    只有缺首/尾帧的纯多参考图才算 Ref2VA 任务。"""
     lowck = str(ckpt or "").lower()
     is_fl2va = ("first_frame" in (ins or {}) or "last_frame" in (ins or {}))
     is_ref2va = ("ref_image_0" in (ins or {}) or "chain_last_frame" in (ins or {}))
     if is_fl2va and lowck.endswith("ref2va-nvfp4.safetensors"):
         return (f"{ckpt} 只支持 Ref2VA，不能跑首帧/首尾帧（FL2VA）；"
-                f"改成 minimax-h3-fl2va-nvfp4.safetensors，或改用 int8 混合主干（一份覆盖两种）")
-    if is_ref2va and lowck.endswith("fl2va-nvfp4.safetensors"):
-        return (f"{ckpt} 只支持 FL2VA，不能跑多参考图 Ref2VA；"
-                f"改成 minimax-h3-ref2va-nvfp4.safetensors，或改用 int8 混合主干")
+                f"改成 minimax-h3-fl2va-nvfp4.safetensors，"
+                f"或官方 INT8 权重 minimax_h3_fl2va_pruned_int8_convrot.safetensors + LightX2V 8-step LoRA")
+    if is_ref2va and not is_fl2va and lowck.endswith("fl2va-nvfp4.safetensors"):
+        return (f"{ckpt} 只支持 FL2VA 首/尾帧路线，不能跑纯多参考图 Ref2VA；"
+                f"改成 minimax-h3-ref2va-nvfp4.safetensors，"
+                f"或官方 INT8 权重 minimax_h3_ref2va_pruned_int8_convrot.safetensors")
     return None
 
 
@@ -3203,16 +3369,30 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
                    f"——video_input 指向的字段接不住视频；改映射或给模板加槽")
     if not want_videos and (guides or chain):
         pre.append(f"{label}：模板里有视频输入，但本段没有 video_ref / source_video")
-    if any(ins.get(k) for k in ("first_frame", "last_frame")) \
-            and (used or guide or chain or ins.get("pins")):
-        pre.append(f"{label}：first_frame / last_frame 不能与参考图、引导视频或 pins 同用（Tela 硬约束）")
+    # Tela 0.6.1：--first-frame / --last-frame 可与 --ref 图片/视频、--refmod 及不冲突帧号的
+    # --pins 组合；只有与首帧（帧号 0）或末帧（frames-1）碰撞的 pins 才会被官方拒绝。
+    has_first, has_last = bool(ins.get("first_frame")), bool(ins.get("last_frame"))
     pins = str(ins.get("pins") or "").strip().lower()
     if pins and pins not in ("off", "none"):
-        n_pins = len(pins.replace(",", " ").split())
-        if n_pins != len(used) + bool(chain):
-            pre.append(f"{label}：模板 pins 给了 {n_pins} 个帧号，但本段有 {len(used) + bool(chain)} 张参考图——"
+        pin_tokens = pins.replace(",", " ").split()
+        n_pins = len(pin_tokens)
+        n_ref_imgs = len(used) + bool(chain)
+        if n_pins != n_ref_imgs:
+            pre.append(f"{label}：模板 pins 给了 {n_pins} 个帧号，但本段有 {n_ref_imgs} 张参考图——"
                        f"Tela 要求每张参考图一个帧号（pins 把参考图钉成关键帧）；"
                        f"要用末帧续接就不给角色参考图，只留上一段末帧")
+        for tok in pin_tokens:
+            if tok in ("none", ""):
+                continue
+            try:
+                idx = int(tok)
+            except ValueError:
+                pre.append(f"{label}：pins 帧号 {tok!r} 既不是整数也不是 none")
+                continue
+            if has_first and idx == 0:
+                pre.append(f"{label}：first_frame 与 pins 帧号 0 冲突（Tela 要求起点唯一）")
+            if has_last and isinstance(fr, int) and idx == fr - 1:
+                pre.append(f"{label}：last_frame 与 pins 帧号 {idx}（最后一帧）冲突")
     if chain:
         dep = Path(str(video_ref or chain)).stem
         if dep in set(later_ids or ()):
@@ -3253,10 +3433,11 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
             pre.append(f"{label}：INT4/NVFP4 等低位主干（{ckpt}）上的 LoRA 只能用 :branch 或 :ref：{spec}")
         elif explicit and not str(spec).lower().endswith((":fold", ":branch", ":ref")):
             pre.append(f"{label}：INT8/BF16 权重（{ckpt}）上的 LoRA 只能用 :fold / :branch / :ref：{spec}")
-    # 6 步 lcm 要蒸馏 LoRA 是 Ref2VA / 单帧视频主干的纪律。标准 FL2VA 的
-    # 6-step lcm 不需要 LoRA；不能把这条规则一刀切到首尾帧模板。
-    is_fl2va_route = "first_frame" in ins and "last_frame" in ins
-    if not is_image and not is_fl2va_route \
+    # 6 步 lcm 要蒸馏 LoRA 是 Ref2VA 视频主干的纪律。首尾帧族（FL2VA / I2VA / L2VA）
+    # 走官方 FL2VA 8-step（euler+knots+LightX2V LoRA）或 25 步 base（euler 无 LoRA），
+    # 不再按单帧或双帧模板一刀切。
+    is_frame_route = ("first_frame" in ins or "last_frame" in ins)
+    if not is_image and not is_frame_route \
             and str(ins.get("sampler") or "lcm") == "lcm" and not specs:
         pre.append(f"{label}：6 步 lcm 必须配蒸馏 LoRA（Tela 纪律）；去掉 LoRA 就把 sampler "
                    f"改成 euler 并给 knots")
@@ -4512,7 +4693,8 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
             chain_image=None, first_frame=None, last_frame=None, guide_has_audio=False,
             kinds=("images",), node_key="image_output", retry_failed=False, run_id=None,
             pins=None, keyframe_until=None, addguide=False, deps=None,
-            protect_existing=False, force=False, frame_budget=None):
+            protect_existing=False, force=False, frame_budget=None,
+            context_windows=None, sparse_attention=None):
     global LAST_RUN_SKIPPED
     LAST_RUN_SKIPPED = False
     target = Path(target)
@@ -4700,12 +4882,17 @@ def run_one(key, *, graph, mapping, client, state, fingerprint, target,
                     first_frame = client.upload(first_frame)
                 if last_frame:
                     last_frame = client.upload(last_frame)
+                if context_windows:
+                    context_windows = _resolve_cf_window_render_spec(client, context_windows, key)
+                if sparse_attention:
+                    sparse_attention = _resolve_cf_sparse(client, sparse_attention, key)
             g = render(graph, mapping, prompt=prompt, seed=seed, seconds=seconds,
                        refs=refs, audio=audio, audio_driver=audio_driver,
                        voice_refs=voice_refs,
                        source_video=source_video, video_refs=video_refs,
                        chain_image=chain_image, first_frame=first_frame, last_frame=last_frame,
                        guide_has_audio=guide_has_audio, pins=pins, keyframe_until=keyframe_until,
+                       context_windows=context_windows, sparse_attention=sparse_attention,
                        combo_lookup=make_combo_lookup(client.object_info),
                        width=(cfg_defaults.get("width")), height=(cfg_defaults.get("height")),
                        fps=cfg_defaults.get("fps", 24),
@@ -6292,7 +6479,8 @@ def main():
             ordinary_frames = tw.ordinary_single_pass_frames()
             sampling_frames = tw.SINGLE_PASS_MAX_FRAMES
         else:
-            seg_limit = float(cfg.get("max_segment_seconds", 15))
+            import engine_limits as _el
+            seg_limit = float(_el.limits_for("comfyui").max_segment_seconds)
         if sec is None or not (0.4 < float(sec) <= seg_limit):
             pre.append(f"视频段 {sid} seconds={sec} 越界（(0.4, {seg_limit:g}]）")
         if engine == "tela":
@@ -6350,6 +6538,39 @@ def main():
                            "当前执行层不做伪窗口，请先拆成独立 Job")
             else:
                 pre.append(f"视频段 {sid}: 未知 render_strategy={st!r}")
+        elif engine == "comfyui":
+            import cf_window_plan as cw
+            st = str(sc.get("render_strategy")
+                     or ("addguide_chain" if sc.get("addguide") else "single_pass")).strip().lower()
+            if sc.get("addguide"):
+                st = "addguide_chain"
+            fps_pf = int(cfg_defaults.get("fps") or 24)
+            if st not in ("single_pass", "windowed_long_video", "addguide_chain"):
+                pre.append(f"视频段 {sid}: ComfyUI 不支持 render_strategy={st!r}")
+            elif st == "windowed_long_video":
+                if sc.get("addguide"):
+                    pre.append(f"视频段 {sid}: addguide 与 windowed_long_video 互斥")
+                wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
+                try:
+                    planned = cw.plan(
+                        seconds=float(sec or 0), fps=fps_pf,
+                        render_strategy="windowed_long_video",
+                        frames=wp.get("frames"), overlap=wp.get("overlap"),
+                        sequential_steps=wp.get("sequential_steps"),
+                        carry_frames=wp.get("carry_frames"),
+                        fuse_method=wp.get("fuse_method"), freenoise=wp.get("freenoise"))
+                except ValueError as exc:
+                    pre.append(f"视频段 {sid}: ComfyUI 窗口规划失败——{exc}")
+                else:
+                    if wp and wp.get("total_frames") not in (None, planned["total_frames"]):
+                        pre.append(f"视频段 {sid}: window_plan.total_frames 与实际时长不一致")
+                    pre.extend(f"视频段 {sid}: {m}" for m in cw.validate_plan(
+                        planned, engine="comfyui", seconds=float(sec or 0), fps=fps_pf, strategy=st))
+            elif float(sec or 0) > 15.0 + 1e-6:
+                pre.append(
+                    f"视频段 {sid}: {float(sec or 0):g}s 超过 ComfyUI 普通单窗口 15 s 能力；"
+                    "同一不中断长镜头请声明 render_strategy=windowed_long_video，"
+                    "或拆同一 Shot 的 ≤15s Job 并接通 addguide_chain")
         import engine_request_evidence as ere
         budget = ere.picture_budget(sg(sc), engine, scene_map(sc),
                                     len(sc.get("ref_assets") or []) + len(sc.get("ref_files") or []))
@@ -6895,6 +7116,29 @@ def main():
                     client.set_window_plan(tela_plan)
                 if monitor:
                     monitor.expected = int(tela_plan.get("expected_windows") or 1)
+            cf_windows = None
+            cf_sparse = None
+            if engine == "comfyui":
+                if str(sc.get("render_strategy") or "").strip().lower() == "windowed_long_video":
+                    import cf_window_plan as cw
+                    ref = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
+                    try:
+                        cf_windows = cw.plan(
+                            seconds=float(sc.get("seconds", 10)),
+                            fps=int(cfg_defaults.get("fps") or 24),
+                            render_strategy="windowed_long_video",
+                            frames=ref.get("frames"), overlap=ref.get("overlap"),
+                            sequential_steps=ref.get("sequential_steps"),
+                            carry_frames=ref.get("carry_frames"),
+                            fuse_method=ref.get("fuse_method"), freenoise=ref.get("freenoise"))
+                    except ValueError as exc:
+                        fail(f"视频段 {sid}: ComfyUI 窗口规划失败——{exc}")
+                    if ref and ref.get("total_frames") not in (None, cf_windows["total_frames"]):
+                        fail(f"视频段 {sid}: window_plan.total_frames 与实际时长不一致；请重建工程")
+                sparse_req = sc.get("sparse_attention") if sc.get("sparse_attention") is not None \
+                    else cfg.get("sparse_attention")
+                if sparse_req:
+                    cf_sparse = sparse_req
             smap = scene_map(sc)
             bridge = None
             deps = {}     # {上游段: 产物 sha256}——这段是用哪一版上游做出来的，随运行记录落盘
@@ -6998,6 +7242,11 @@ def main():
                      f"参考视频不会注入，提交出去是空参考。普通动作引导请补 video_input；"
                      f"段间连续请显式 addguide: true 并把前一段视频接到 AddGuide 链。"
                      f"chain_input（上一段末帧图片）已废弃。")
+            for fslot in ("first_frame", "last_frame"):
+                if sc.get(fslot) and not (smap.get(fslot) or {}).get("node"):
+                    fail(f"视频段 {sid} 有 {fslot}={sc.get(fslot)}，但当前 video_map 没有 {fslot} 映射——"
+                         f"这张条件图会被静默忽略，提交出去等于没有首/尾帧锚定。"
+                         f"给模板/工作流补 {fslot} 槽并映射，或检查 generation_strategy.mode。")
             if sc.get("addguide"):
                 if engine != "comfyui":
                     fail(f"视频段 {sid} 写了 addguide: true，但当前引擎是 {engine}；"
@@ -7008,7 +7257,48 @@ def main():
                 if addguide_errs:
                     fail("；".join(addguide_errs))
             record_input_file_deps(deps, [*static_ref_paths, first_img, last_img, af, adf, *vref_paths, vf, *extra_vids])
+            # Tela 0.6.x 参考修饰后缀（段级 ref_modifiers，与参考图顺序一一对应）：
+            # 例如 "w0:prompt" = 只作用于窗口 0 + 纯提示参考；"0.92mp:prompt" = 面积上限 + 纯提示参考；
+            # "match" / "max" 为 Tela 面积约束。只对 Tela 引擎生效，空位写 ""。
+            ref_mods_raw = sc.get("ref_modifiers") or []
+            if ref_mods_raw and engine != "tela":
+                fail(f"视频段 {sid} 写了 ref_modifiers，但当前引擎是 {engine}：只有 Tela 0.6.x 的 --ref 支持这些后缀")
+            if ref_mods_raw and not isinstance(ref_mods_raw, list):
+                fail(f"视频段 {sid} 的 ref_modifiers 必须是数组，与参考图顺序一一对应")
+            ref_mods = [str(x or "").strip().strip(":") for x in ref_mods_raw]
+            if len(ref_mods) > len(ref_paths):
+                fail(f"视频段 {sid} 的 ref_modifiers 有 {len(ref_mods)} 项，多于本段 {len(ref_paths)} 张参考图")
+            if ref_mods and (tela_version or (0, 0, 0)) < (0, 6, 0) \
+                    and any(any(t in m.lower() for t in ("prompt", "match", "max")) or m.lower().startswith("w")
+                            for m in ref_mods):
+                fail(f"视频段 {sid} 的 ref_modifiers 需要 Tela 0.6.0+：当前 {tela_version or '未知版本'}；"
+                     "只有 :WxH / :Xmp 尺寸后缀在旧版可用")
+            # 后缀规则（Tela 0.6.x）：:WxH / :Xmp / :match / :max / :w<spec> / :prompt，可组合。<Picture K>
+            # 编号仍按 refs 顺序，后缀不改变编号。cli 通道由 tela_build 的 tela_split_ref 原样拆分再拼回。
+            _tver = tuple(getattr(client, "tela_version", ()) or ())
+            for _i, _m in enumerate(ref_mods):
+                if _m and _i < len(ref_paths):
+                    _toks = [t for t in _m.split(":") if t]
+                    for _tok in _toks:
+                        if not _TELA_REF_MOD_RE.match(_tok):
+                            fail(f"视频段 {sid} 第 {_i + 1} 张参考图的 ref_modifiers 含非法修饰 {_tok!r}；"
+                                 "只认 :WxH / :Xmp / :match / :max / :w<spec> / :prompt")
+                    _p = str(ref_paths[_i])
+                    _is_audio = Path(_p).suffix.lower() in (".wav", ".mp3", ".flac", ".ogg", ".m4a")
+                    if _is_audio and any(t.lower() in ("prompt", "match", "max") or t.lower().startswith("w")
+                                         for t in _toks):
+                        fail(f"视频段 {sid} 第 {_i + 1} 张参考是音频：Tela 不接受音频的 :prompt / :match / :max / :w<spec>")
+                    if _tver and _tver < (0, 6, 0) and any(
+                            t.lower() in ("prompt", "match", "max") or t.lower().startswith("w") for t in _toks):
+                        fail(f"视频段 {sid} 的 ref_modifiers={_m!r} 需要 Tela 0.6.0+（当前 "
+                             f"{'.'.join(map(str, _tver))}）；旧版只认 :WxH / :Xmp")
             refs = [client.upload(p) for p in ref_paths]
+            if engine == "tela" and any(ref_mods):
+                if isinstance(client, TelaCliClient):
+                    refs = [str(r) + (":" + ref_mods[i] if i < len(ref_mods) and ref_mods[i] else "")
+                            for i, r in enumerate(refs)]
+                else:
+                    fail(f"视频段 {sid} 的 ref_modifiers 只在 Tela cli 通道生效；server 通道的 HTTP 请求不支持参考修饰后缀")
             if rr_doc and refs:
                 smap = runtime_slot_mapping(smap, sc, refs)
             audio_name = None
@@ -7266,6 +7556,8 @@ def main():
                       **({"extend": bridge, "extend_sha256": sha256_file(client.extend_source)} if bridge else {}),
                       **({"guide_tail": 2} if sc.get("addguide") else {}),
                       **({"window_plan": tela_plan} if engine == "tela" else {}),
+                      **({"window_plan": cf_windows} if cf_windows else {}),
+                      **({"sparse_attention": cf_sparse} if cf_sparse else {}),
                       **({"guide_processing": {
                           "mode": str(smap.get("guide_mode") or sc.get("guide_mode") or cfg.get("guide_mode") or "single"),
                           "source_start": sc.get("source_start") or 0,
@@ -7320,7 +7612,8 @@ def main():
                         frame_budget=((cfg.get("postprocess") or {}).get("segments") or {}).get(sid)
                         if ((cfg.get("postprocess") or {}).get("trim_to_target")
                             and not music_sync_requested and not bridge) else None,
-                        run_id=run_id, deps=deps or None)
+                        run_id=run_id, deps=deps or None,
+                        context_windows=cf_windows, sparse_attention=cf_sparse)
             except RuntimeError:
                 feedback("oom" if history_key and getattr(client, "render_oom", False) else "error")
                 raise

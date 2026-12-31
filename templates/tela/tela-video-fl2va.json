@@ -2,13 +2,17 @@
   "1": {
     "class_type": "TelaVideo",
     "inputs": {
-      "checkpoint": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
       "quant": "dit=int8,vae-video-dec=int8",
+      "lora": [
+        "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors:1.0:fold"
+      ],
       "spark": "on",
-      "sampler": "lcm",
-      "steps": 6,
+      "sampler": "euler",
+      "steps": 8,
       "cfg": 1.0,
-      "shift": "12/3",
+      "shift": "6/3",
+      "knots": "1.0,0.976744,0.947368,0.909091,0.857143,0.782609,0.666667,0.461538,0.0",
       "dwd_adapter": "",
       "audio": "generate",
       "crf": 16,
@@ -20,7 +24,17 @@
       "width": 832,
       "height": 480,
       "first_frame": "",
-      "last_frame": ""
+      "last_frame": "",
+      "ref_image_0": "",
+      "ref_image_1": "",
+      "ref_image_2": "",
+      "ref_image_3": "",
+      "ref_image_4": "",
+      "ref_image_5": "",
+      "ref_image_6": "",
+      "ref_image_7": "",
+      "pins": "",
+      "keyframe_until": 0.0
     }
   }
 }

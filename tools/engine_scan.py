@@ -321,13 +321,22 @@ def _scan_tela(binary: str, models_dir: Path | None) -> dict:
     return out
 
 
-def _probe(url: str) -> dict:
-    try:
-        with urllib.request.urlopen(url, timeout=2.0) as resp:
-            return {"url": url, "reachable": 200 <= resp.status < 400,
-                    "status": resp.status, "error": ""}
-    except (urllib.error.URLError, OSError, ValueError) as ex:
-        return {"url": url, "reachable": False, "status": 0, "error": str(ex)[:200]}
+def _probe(url: str, candidates=None) -> dict:
+    urls = list(candidates or [url])
+    last_err = ""
+    for target in urls:
+        try:
+            with urllib.request.urlopen(target, timeout=2.0) as resp:
+                return {"url": url, "reachable": 200 <= resp.status < 400,
+                        "status": resp.status, "error": ""}
+        except urllib.error.HTTPError as ex:
+            last_err = str(ex)
+            if ex.code not in (404, 405):
+                break
+        except (urllib.error.URLError, OSError, ValueError) as ex:
+            last_err = str(ex)
+            break
+    return {"url": url, "reachable": False, "status": 0, "error": last_err[:200]}
 
 
 def scan(project_dir: Path | str | None = None, *, probe_runtime: bool = True) -> dict:
@@ -360,7 +369,9 @@ def scan(project_dir: Path | str | None = None, *, probe_runtime: bool = True) -
         tela["message"] = "没找到 Tela 程序。点“选择 Tela 程序”指到 tela.exe。"
 
     if probe_runtime:
-        comfy["runtime"] = _probe(COMFY_RUNTIME_URL)
+        import cf_http
+        cf_runtime = cf_http.url_candidates("http://127.0.0.1:8188", "/system_stats")
+        comfy["runtime"] = _probe(COMFY_RUNTIME_URL, candidates=cf_runtime)
         tela["runtime"] = _probe(TELA_RUNTIME_URL)
 
     return {

@@ -184,9 +184,8 @@ def assess_tela(req, facts):
 
 
 def _get_json(base, path, timeout=15):
-    request = urllib.request.Request(base.rstrip("/") + path, method="GET")
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.load(response)
+    import cf_http
+    return cf_http.json_url(str(base).rstrip("/") + str(path), timeout=timeout)
 
 
 def probe_cf(base, getter=_get_json):

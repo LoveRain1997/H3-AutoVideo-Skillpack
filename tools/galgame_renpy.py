@@ -458,11 +458,14 @@ class ComfyClient:
         self.timeout_s = float(timeout_s)
         self.poll_s = float(poll_s)
         self.client_id = uuid.uuid4().hex
+        self._cf_http_state = {"legacy": False}
 
     def request(self, path, data=None, method="GET", headers=None, timeout=60):
-        req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers or {})
-        with _local_images().open_local(req, timeout=timeout) as r:
-            return r.read()
+        import cf_http
+        return cf_http.request_bytes(
+            self.base, path, data=data, method=method, headers=headers,
+            timeout=timeout, opener=_local_images().open_local,
+            state=self._cf_http_state)
 
     def health(self):
         try:

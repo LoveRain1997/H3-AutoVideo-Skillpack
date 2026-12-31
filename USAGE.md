@@ -597,7 +597,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 |---|---|
 | 调整画幅和像素预算 | `config set P output.aspect_ratio 9:16 --preview` 或 `config set P output.megapixels 1.0 --preview`。确认后去掉 --preview，写 task/build-config.json 的工程 output。显式宽高或质量档冲突时先解决冲突。用 config get 查源值，重新构建后 inspect 核对执行值。 |
 | E_ASSET_REF_NOT_FOUND | `assets add P --file 图片路径 --id AST-A`，工程有 task/build-config.json 即可登记。用 assets list 核对去重后实际 ID、路径，统一 task/reference-map.json 和 task/capability-requests.json 的 asset_id。 |
-| E_CAPABILITY_DISCOVERY_STALE | 首次可用 `capability context --project P --decision-template` 获取所有 Job、决策轴和待比较项；模板只预填 discovery 已证明的引擎/工作流/参考/音频/LoRA 事实，连续性、后期等创意轴保持空白，命令不写文件、不替代判断。`capability sync --project P --decisions-from <填好的模板.json>` 一步校验并写入决策，摘要须与本次发现一致，核对不过则拒绝写入。`capability sync --project P` 重算发现和解析，保留原决策。若不再匹配，重新比较受影响的 Job，在 task/capability-decisions.json 记录真实选择和 discovery_sha256。决策有效后可加 --generate-config 生成配置并复验。 |
+| E_CAPABILITY_DISCOVERY_STALE | 首次可用 `capability context --project P --decision-template` 获取所有 Job、决策轴和待比较项；模板只预填 discovery 已证明的引擎/工作流/参考/音频事实与未修改的 Provider 默认加速 LoRA（自动 retain）；创作型 LoRA、连续性、后期等创意轴保持空白，命令不写文件、不替代判断。`capability sync --project P --decisions-from <填好的模板.json>` 一步校验并写入决策，摘要须与本次发现一致，核对不过则拒绝写入。`capability sync --project P` 重算发现和解析，保留原决策。若不再匹配，重新比较受影响的 Job，在 task/capability-decisions.json 记录真实选择和 discovery_sha256。决策有效后可加 --generate-config 生成配置并复验。 |
 | E_PROMPT_AUDIT_BASIS_MISMATCH | `audit-basis --project P --sync` 按已有批次刷新摘要并备份。变化批次和受影响的总体结论转 NOT_RUN，按原文复审。新增或删除文件需要先人工调整批次范围。 |
 
 参考图最小结构示例。label 与槽位对应，路径、内容职责和实际素材必须匹配。

@@ -31,6 +31,7 @@
 | L2 | `COMPOSITION.md` | 电影级构图：视觉中心与层级、非对称平衡、多层框景、尺度反差、叙事负空间、动态几何、不完整对称、光影构图 | `L2.cinematic_composition`（及 `L2.front_mid_back_negative_space`）：摄影设计需要决定画面为什么这样取景时；不强制每镜使用多种手法 |
 | L2 | `LIGHTING-REVEAL.md` | 写实逆光无衣人体轮廓与保留服装暗影、实心剪影、轮廓控制、硬切接镜 | `L2.lighting_reveal` 按显隐目标选读 §0；项目验收的无衣人体轮廓写法、保留服装暗影候选与实心剪影原句见 §5 |
 | L2 | `SLOW-SONG-ACCENTS.md` | 慢歌卡点与节奏层次：动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、音乐层映射、剪辑卡点与卡点 LoRA 配合 | `L2.slow_rhythm_accents`：慢歌被写成匀速摆拍、需要慢而准的动作落点与卡点 LoRA 配合时按需调用；不强制每拍都动或都切 |
+| L2 | `DAMPED-KINETIC-CHOREOGRAPHY.md` | 阻尼式节奏编舞：快速启动→非线性减速→姿态停驻（living stillness）→惯性余动→下一次爆发；各运动层独立收束、景别跳跃、前景擦镜、重音式变速与 Hero 不突兀写法 | `L2.damped_kinetic_choreography`：Hero/峰值/段尾/开场突兀、动作或运镜匀速到点硬停、停驻像冻结、需要阻尼式抵达与余动时按需调用；不固化成每秒停顿模板，用户明确要匀速/静止/机械节奏时排除 |
 | L2 | `VISUAL-NARRATIVE.md` | 视觉母题（建立→变奏→回收）、跨镜头视觉尺度控制、跨镜头色彩叙事 | `L2.visual_motif` / `L2.visual_scale_progression` / `L2.color_narrative`：需要全片母题、视觉高潮尺度或色彩推进时；不强制每镜、不设固定数量 |
 | L1 | `DANCE-SPACE.md` | 舞句空间谱、进入离开区域、搭档与镜头关系；§9 动量继承/速度反差 | 舞蹈/动作迁移路线；§9 仅在 `L2.explosive_momentum` 被选择时作为技法加载 |
 | L1 | `ASSET-STATES.md` | 身份/稳定状态/运行时状态/世界资产四层与参考帧继承 | 涉及资产状态/换装/连续镜头时 |
@@ -69,7 +70,7 @@
 | P1 风格基准 | 类型合同、视点、封闭/开放形式、摄影机家族 | 视觉语法、镜头与身体关系、声音策略 | `DIRECTING.md` + `CAMERA-EDIT-SOUND.md`；需要构图/母题/色彩叙事时按需 `COMPOSITION.md` / `VISUAL-NARRATIVE.md` |
 | P2 人物与资产 | 身份、服装状态、表演状态、道具、声音 | 舞者身份、服装状态、身体能力 | `ASSET-STATES.md` + 现有 `reference-mapper` |
 | P3 空间调度 | 场景基线、关系线、位置、支撑、遮挡、路径 | 舞者空间变化、支撑、搭档关系、镜头协同 | `BLOCKING.md`（短剧）/ `DANCE-SPACE.md`（舞蹈） |
-| P4 分镜与表演 | 观看目的、表演拍、可见信息、焦点、剪辑理由；可选开场英雄特写与 `still_design` 三层画面意图；武打/特效/特摄场次写攻防链与特效事件 | 舞句、动作路径、镜头揭示、段间交接；可选开场英雄特写与 `still_design` | `ACTING.md` + `CAMERA-EDIT-SOUND.md` + `COMPOSITION.md` + `VISUAL-NARRATIVE.md` + `OPENING-HERO-KEYFRAME.md` + 按需 `LIGHTING-REVEAL.md` + `SLOW-SONG-ACCENTS.md` / `COMBAT-CHOREOGRAPHY.md` / `VFX-DIRECTING.md` |
+| P4 分镜与表演 | 观看目的、表演拍、可见信息、焦点、剪辑理由；可选开场英雄特写与 `still_design` 三层画面意图；武打/特效/特摄场次写攻防链与特效事件 | 舞句、动作路径、镜头揭示、段间交接；可选开场英雄特写与 `still_design` | `ACTING.md` + `CAMERA-EDIT-SOUND.md` + `COMPOSITION.md` + `VISUAL-NARRATIVE.md` + `OPENING-HERO-KEYFRAME.md` + 按需 `LIGHTING-REVEAL.md` + `SLOW-SONG-ACCENTS.md` / `DAMPED-KINETIC-CHOREOGRAPHY.md` / `COMBAT-CHOREOGRAPHY.md` / `VFX-DIRECTING.md` |
 | P5 提示词 | 编译进 Ref2VA 六段式 | 编译进现有舞蹈提示词字段 | 各卡片的 H3 落点 |
 | 落笔取舍 | 设计与正文对齐 | [落笔提示](../../core/quality/prompt-self-audit.md) | 独立评审按需调用 |
 
@@ -101,8 +102,9 @@
 4. 只有明确存在武打/近身对抗才读 `COMBAT-CHOREOGRAPHY.md`；只有明确存在特效/施法/能量才读 `VFX-DIRECTING.md` 及对应专业分支。普通文戏、日常舞蹈不读，也不写 `combat_events` / `vfx_events`。
 5. 需要设计开场视觉入口时读 `OPENING-HERO-KEYFRAME.md`（`L2.hero_composition`），再决定是否启用 `opening_hero_keyframe`。
 6. **L3 风格包与案例默认隔离**：`references/style-packs/`（含已随包的 `cosmic-horror.md`）与 `references/source-library/` 里的特殊风格/案例只有项目 `knowledge_policy.select` 显式授权且镜头 `knowledge_refs` 声明时才加载；不得因为选了某个 L2 技法就带入某个案例的角色、场景、法阵、怪物或数值。
-7. 优先级：用户明确要求与禁止项 ＞ 参考图视觉权责与项目锁定 ＞ 当前场景/镜头导演意图 ＞ 已选 L3 风格 ＞ 已选 L2 技法 ＞ 历史案例建议。低优先级不得覆盖高优先级授权（如用户要求参考图白天自然光，即选克苏鲁风格也不得改黑夜；用户不要特效，即选高速摄影也不得生成能量冲击波）。
-8. 把判断写进现有 Schema 字段，写不进去的说明现有 Schema 缺字段，先改 Schema，不另起一份 JSON；最后才写 H3 提示词，提示词里不出现术语名，只出现观众能看到、听到的事实。
+7. **需要阻尼式到达、姿态停驻与惯性余动时**读 `DAMPED-KINETIC-CHOREOGRAPHY.md`（`L2.damped_kinetic_choreography`），再判断用在哪些重音/收束/转场；不把它变成每秒一次停顿的机械模板，明确选择匀速/静止/机械节奏时不强加。
+8. 优先级：用户明确要求与禁止项 ＞ 参考图视觉权责与项目锁定 ＞ 当前场景/镜头导演意图 ＞ 已选 L3 风格 ＞ 已选 L2 技法 ＞ 历史案例建议。低优先级不得覆盖高优先级授权（如用户要求参考图白天自然光，即选克苏鲁风格也不得改黑夜；用户不要特效，即选高速摄影也不得生成能量冲击波）。
+9. 把判断写进现有 Schema 字段，写不进去的说明现有 Schema 缺字段，先改 Schema，不另起一份 JSON；最后才写 H3 提示词，提示词里不出现术语名，只出现观众能看到、听到的事实。
 
 ---
 

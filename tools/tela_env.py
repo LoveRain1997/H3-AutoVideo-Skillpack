@@ -1140,6 +1140,10 @@ GENERIC_PARAMS = frozenset((
     "--start-free", "--idle-unload-seconds",
     # 分窗：只认 serve 启动参数，不是能力位
     "--window-frames", "--window-overlap", "--window-rope", "--window-blend",
+    # Tela 0.6.x：本包管道已在用/已显式开放的参数（管道项，不单独占能力位）
+    "--extend", "--pins", "--spark", "--dwd-adapter", "--keyframe-until", "--ref-cache",
+    "--remake", "--refmod", "--prompt-refs", "--decode", "--residency", "--one-shot",
+    "--reset", "--ram-budget", "--spill-dir", "--text-encoder",
 ))
 
 

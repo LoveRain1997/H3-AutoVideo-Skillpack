@@ -6,7 +6,7 @@
 
 ## 1. 决定写回母稿，不维护第二份设计账本
 
-- **采用的决定写回现有母稿/正式执行文件**：镜头与剪辑设计在 `task/storyboard.json` 或 `task/drama/drama-plan.json`；参考绑定在 `task/reference-map.json` 与 Job `runtime_refs`；LoRA 授权与强度只在 `task/lora_decision.json`（由 `tools/add_lora.py` 唯一正式读取、`capability_decision.py` 核对哈希）；一镜到底/长镜头的生成窗口策略写在 `task/build-config.json` `scenes[].render_strategy`（及编译后的 Job）。「采用 / 不采用 / 不适用」三态中，不采用与不适用的方法不落盘、不写理由。
+- **采用的决定写回现有母稿/正式执行文件**：镜头与剪辑设计在 `task/storyboard.json` 或 `task/drama/drama-plan.json`；参考绑定在 `task/reference-map.json` 与 Job `runtime_refs`；创作型/未知 LoRA 的授权与强度只在 `task/lora_decision.json`（由 `tools/add_lora.py` 唯一正式读取、`capability_decision.py` 核对哈希）；Provider 默认加速/兼容 LoRA 随模型 Profile 配置，不写 `lora_decision.json`，在能力决策中自动 `retain` 并由 CLI 校验；一镜到底/长镜头的生成窗口策略写在 `task/build-config.json` `scenes[].render_strategy`（及编译后的 Job）。「采用 / 不采用 / 不适用」三态中，不采用与不适用的方法不落盘、不写理由。
 - **不同记录各管一件事，互不复制**：
 
   | 名称 | 是什么 | 落盘与真实消费者 |
@@ -54,7 +54,8 @@
 
 | 引擎 | 单段执行上限 | 同一不中断镜头跨窗口/跨 Job 时怎么写 |
 |---|---|---|
-| ComfyUI | 15 秒 | 拆相邻 Job；确需不中断才走 `addguide_chain`（前段真实视频尾部+加噪进引导链），并核对工作流真实接通 |
+| ComfyUI `single_pass` | 15 秒 | 普通短片段单次生成；超过 15 秒的同 Job 不中断长镜头优先同 Job `windowed_long_video`（`MiniMaxH3ContextWindows`）；确需跨 Job 才走 `addguide_chain`（前段真实视频尾部+加噪进引导链），并核对工作流真实接通；两者同段互斥 |
+| ComfyUI `windowed_long_video` | 单 Job 工程上限 600 秒（默认窗口 124 帧 / 重叠 39 帧，按 `17j+5` 网格） | 同一 Job 内写 `render_strategy=windowed_long_video`，构建期由 `cf_window_plan.py` 计算 `window_plan`；AI 只写一份完整单 Shot 的带时间码提示词（`prompt_blocks=1`）；Runner 自动把 `MiniMaxH3ContextWindows` 注入 `BasicGuider.model` 前，旧版缺少可选字段时按 live `object_info` 降级；窗口边界不是剪辑点 |
 | Tela `single_pass` | 普通短片段 124 帧以内；651 帧仅为引擎单次采样边界 | 不用于整条长镜头，超过即走统一长镜头能力 `video.continuity.long_shot` 的 `windowed_long_video`；需要跨 Job 时用 `tela_extend`（`extend_from` + `render_strategy=single_pass`，前段媒体尾部重编码为后段前缀，不是 AV latent 延续） |
 | Tela `windowed_long_video` | 单 Job 可任意长；当前策略上限 600 秒 | 同一 Job 内写 `render_strategy=windowed_long_video`，构建期按 `17j+5` 网格分窗；AI 写一份完整单 Shot 的带时间码提示词，构建期自动编译为每窗局部提示词（preamble 共享、重叠区承接、advance 区推进，` || ` 块数由实际窗口计算）；只走 `cli` 通道，`rope=global` |
 

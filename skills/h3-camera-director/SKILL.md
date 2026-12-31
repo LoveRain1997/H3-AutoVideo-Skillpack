@@ -27,7 +27,7 @@ MV 摄影的独立艺术表达、摄影与音乐/剪辑关系及合法变化的�
 
 舞蹈视角原文可查动作库 I 章、E 章；短剧与动作迁移直接使用共享 physical-camera-and-movement、CAMERA-EDIT-SOUND、BLOCKING 等适用原文，不为摄影强制加载整份舞蹈动作库。实际选用时回读完整适用条目。
 
-**知识查询**：用 `knowledge search --library camera` 按所需观看关系、光线或运动查原文章节；构图、视觉母题、跨镜尺度与色彩叙事按需读 `references/film-directing-knowledge/COMPOSITION.md`、`VISUAL-NARRATIVE.md`（L2，先项目 `knowledge_policy.select`）；`--library continuity` 查接缝和资产状态；`--library combat` 仅在实际存在武打/特效时按需查 L2 动作链、冲击摄影边界与特效层次（L3 风格包默认隔离，须项目 `knowledge_policy.select` 显式选择；普通镜头不加载）。真实动作库 I 章视角仍以原文为权威，不用搜索排序代替机位判断。
+**知识查询**：用 `knowledge search --library camera` 按所需观看关系、光线或运动查原文章节；构图、视觉母题、跨镜尺度与色彩叙事按需读 `references/film-directing-knowledge/COMPOSITION.md`、`VISUAL-NARRATIVE.md`（L2，先项目 `knowledge_policy.select`）；需要快速推近/环绕后减速精准落幅、Hero/峰值抵达不突兀或与身体/头发分层收势时，按需读[阻尼式节奏编舞](../../references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md)与本文 §8A；`--library continuity` 查接缝和资产状态；`--library combat` 仅在实际存在武打/特效时按需查 L2 动作链、冲击摄影边界与特效层次（L3 风格包默认隔离，须项目 `knowledge_policy.select` 显式选择；普通镜头不加载）。真实动作库 I 章视角仍以原文为权威，不用搜索排序代替机位判断。
 
 ## 音乐事件作为摄影与剪辑的触发
 

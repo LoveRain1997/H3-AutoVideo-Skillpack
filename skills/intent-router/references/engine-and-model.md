@@ -8,7 +8,7 @@
 
 意图判定之后、任何素材分析之前，视频任务还要定**由谁执行**。结果写进 `task/build-config.json` 的 `"engine"`（具体引擎，不允许留 `auto`），由构建器透传进 `project.json.engine`。
 
-**先任务能力，后引擎偏好**：从用户话里提取本次必须满足的能力（普通 Ref2VA、源视频动作参考、超过 15 秒真正不中断镜头、跨 Job 音画 latent 延续、多节点后处理等），对照 `compiled-execution-context/v1` 的事实看 Tela / ComfyUI 谁能满足。Tela-first 只是普通生成时的默认偏好，不能覆盖创作需求：单一任务内的 >15 秒不中断长镜头可以由 Tela `windowed_long_video` 满足（`window_latent_carry` 限定同一任务内部的窗口携带）；Tela 也可通过 `tela_extend` 做跨 Job 媒体续接，ComfyUI 可通过真实接通的 `addguide_chain` 做视频条件引导。注意两者都不是跨 Job 同步 AV latent 延续——本包明确不做 `native_av_latent_continuation`，不得把 AddGuide/Extend 写成 AV latent 延续。引擎判断属于 AI 的内部调度，不向用户提问“选 ComfyUI 还是 Tela”。
+**先任务能力，后引擎偏好**：从用户话里提取本次必须满足的能力（普通 Ref2VA、源视频动作参考、超过 15 秒真正不中断镜头、跨 Job 音画 latent 延续、多节点后处理等），对照 `compiled-execution-context/v1` 的事实看 Tela / ComfyUI 谁能满足。Tela-first 只是普通生成时的默认偏好，不能覆盖创作需求：单一任务内的 >15 秒不中断长镜头可以由 Tela `windowed_long_video` 或 ComfyUI 同 Job `windowed_long_video`（`MiniMaxH3ContextWindows`，工程上限 600 秒）满足（`window_latent_carry` 限定同一任务内部的窗口携带）；Tela 也可通过 `tela_extend` 做跨 Job 媒体续接，ComfyUI 可通过真实接通的 `addguide_chain` 做视频条件引导。注意两者都不是跨 Job 同步 AV latent 延续——本包明确不做 `native_av_latent_continuation`，不得把 AddGuide/Extend 写成 AV latent 延续。引擎判断属于 AI 的内部调度，不向用户提问“选 ComfyUI 还是 Tela”。
 
 | 用户信号 / 任务能力 | engine | 后续差别 |
 |---|---|---|

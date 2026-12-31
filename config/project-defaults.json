@@ -36,7 +36,7 @@
    {"role": "vae_audio", "dir": "vae", "file": "minimax_h3_audio_vae_fp32.safetensors", "required": true, "source": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors"}
   ],
   "loras": [
-   {"role": "turbo", "file": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors", "strength": 1.0, "required": true, "source": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors"},
+   {"role": "turbo", "kind": "acceleration", "file": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors", "strength": 1.0, "required": true, "source": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors"},
    {"role": "dance", "file": "DANCE-minimax-h3.safetensors", "strength": 0.65, "required": false, "source": "https://civitai.com/api/download/models/3476635"},
    {"role": "dance_beat_slider", "file": "舞蹈卡点滑块.safetensors", "strength": 1.5, "required": false, "source": "https://civitai.com/api/download/models/3476658"}
   ],

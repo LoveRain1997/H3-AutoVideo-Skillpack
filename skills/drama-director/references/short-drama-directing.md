@@ -155,7 +155,7 @@ G1 复看分析链：本场为什么存在、观众认知如何变化、调度�
 | 整集时钟 Episode | `task/drama/drama-plan.json` | 全片场景顺序、跨场对白、重大声音事件的时间关系 |
 | 场景时钟 Scene（**权威**） | `scene_timeline` 七轨 | 记录本场所有人物、表演、对白、反应、机位、构图与声音事件；唯一事件源 |
 | 镜头时钟 Shot | `shots[].scene_start / scene_end` | 每个镜头在场景里的起止、切入切出理由与声音衔接（写在导演设计和提示词） |
-| 执行时钟 Job | `scene_time_range` + `duration_seconds` + Shot 可选 `generation_units` | 只声明镜头/动作的真实执行窗口；按[短剧导演](../SKILL.md)区分镜内事件与可执行 Job，构建执行层普通短片段用单次生成，长镜头统一走窗口化、Extend/AddGuide 或多 Job 连续拼接（CF 单窗 15 秒；Tela `windowed_long_video` 单 Job 工程防呆上限 600 秒）；Job 可承载同一 Shot 的一个或多个生成单元，不重写事件、不新建 Shot |
+| 执行时钟 Job | `scene_time_range` + `duration_seconds` + Shot 可选 `generation_units` | 只声明镜头/动作的真实执行窗口；按[短剧导演](../SKILL.md)区分镜内事件与可执行 Job，构建执行层普通短片段用单次生成，长镜头统一走窗口化、Extend/AddGuide 或多 Job 连续拼接（CF 普通单窗 15 秒、同 Job `windowed_long_video` 工程上限 600 秒；Tela `windowed_long_video` 单 Job 工程防呆上限 600 秒）；Job 可承载同一 Shot 的一个或多个生成单元，不重写事件、不新建 Shot |
 
 **短切片的收益（按戏选择，不是配额）**：在真实硬切、重拍、插入镜头、图形/背景状态变化或动作接触峰值处拆 1–4 秒单元，可以换来：
 
@@ -208,7 +208,8 @@ G1 复看分析链：本场为什么存在、观众认知如何变化、调度�
 | **普通参考（默认）** | 从上一段视频**前部**取最多 2 张画面，与人物图、场景图一起作为普通 `<Picture N>`；其余靠剪辑设计与原生提示词 | 空间、陈设、光线、颜色、人物位置有依据；可以自由换机位、换景别、换观察侧 | 不指定首帧/尾帧，不要求精确姿态与机位连续 |
 | **Tela 同 Job 窗口化** | 导演明确要同一不中断镜头，可主动选择在同一 Tela Job 内写 `render_strategy=windowed_long_video`，由构建期按实际帧数与窗口网格分窗 | 单次任务内部通过 `window_latent_carry` 携带重叠窗口状态；单 Job 可长于 `single_pass`（`windowed_long_video` 当前工程防呆上限 600 秒） | 只在同一 Job 内生效，不能跨 Job 携带 AV latent；窗口边界不是剪辑点，不新增 Shot；窗口数必须与 `||` 提示词块数、`expected_windows` 一致；只走 cli |
 | **Tela 跨 Job Extend** | 导演要把同一不中断镜头拆到相邻 Tela CLI Job 时，后段以 `extend_from=A` + `render_strategy=single_pass` 接入前段真实媒体（`video.continuity.long_shot`） | 前段媒体尾部重新编码为后段前缀，锁定重叠区，后段正文推进新动作 | 前段产物必须存在且纳入执行范围核验指纹；处理音频前缀与裁切；不是同步 AV latent 延续，不是 AddGuide；含前缀后超过单窗能力时重新评估分窗/段界 |
-| **ComfyUI AddGuide** | 导演明确要同一不中断镜头且当前构建政策满足 AddGuide 条件时，拆相邻 Job，把前段真实视频尾部送入 `MiniMaxH3AddGuide` 条件链（`video.continuity.long_shot`） | 真正的视频条件引导，观众感觉不到中断；当前合同要求同一 `shot_id` 且总时长超过 CF 单窗 15 秒 | 工作流必须存在 AddGuide 且未 bypass、输出接到实际 BasicGuider/采样器；引导是尾 22 帧+加噪而非单张尾帧；没有真实接线就报告不支持，不能伪称连续 |
+| **ComfyUI 同 Job 窗口化** | 导演要同一不中断长镜头且超过普通单窗时，显式声明 `render_strategy=windowed_long_video`（`video.continuity.long_shot`） | 同一 Job 内由 `MiniMaxH3ContextWindows` 按 `17j+5` 网格分窗，Runner 自动注入采样链前 | 与 AddGuide 同段互斥；工程上限 600 秒；AI 只写一份完整时间码提示词；旧版缺可选字段按 live `object_info` 降级，节点缺失报不支持 |
+| **ComfyUI AddGuide** | 导演明确要同一不中断镜头且当前构建政策满足 AddGuide 条件时，拆相邻 Job，把前段真实视频尾部送入 `MiniMaxH3AddGuide` 条件链（`video.continuity.long_shot`） | 真正的视频条件引导，观众感觉不到中断；当前合同要求同一 `shot_id` 且总时长超过 CF 普通单窗 15 秒 | 工作流必须存在 AddGuide 且未 bypass、输出接到实际 BasicGuider/采样器；引导是尾 22 帧+加噪而非单张尾帧；没有真实接线就报告不支持，不能伪称连续 |
 
 判断顺序：
 

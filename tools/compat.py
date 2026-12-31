@@ -14,10 +14,25 @@ from pathlib import Path
 PYTHON_MIN = (3, 9)
 PYTHON_TESTED_MAX = (3, 13)      # 本包在 3.13 上跑全量回归
 
+# ---- ComfyUI ----
+COMFYUI_MIN = (0, 44, 0)         # MiniMaxH3ContextWindows 同 Job 窗口化最低版本
+COMFYUI_LEGACY_SUPPORTED = (0, 47, 3)  # 旧版兼容基线（无 /api 前缀、无顺序窗口字段）
+COMFYUI_TESTED = (0, 50, 0)      # 本包实际验证过的基线（0.50.0 / 0.5）
+COMFYUI_FEATURE_FLOORS = (
+    ((0, 50, 0), "统一 /api 前缀路由（Client 自动回退无前缀旧版）与 spark-attn 稀疏注意力 / "
+                 "sink_conditioning=text_and_audio；MLP chunking 降低 H3 显存峰值"),
+    ((0, 48, 0), "MiniMaxH3ContextWindows 的 sequential_steps / carry_frames（顺序窗口续接）"),
+    ((0, 44, 0), "MiniMaxH3ContextWindows：同一 Job 内 17j+5 重叠上下文窗口长镜头"),
+)
+
 # ---- Tela ----
 TELA_MIN = (0, 4, 31)            # 当前 Runner 依赖的 /v1/videos 异步任务流
-TELA_TESTED = (0, 5, 26)         # 本包实际验证过的基线（RTX 5080 真实推理验证）
+TELA_TESTED = (0, 6, 1)          # 本包实际验证过的基线（Tela 0.6.1 / ABI v5）
 TELA_FEATURE_FLOORS = (
+    ((0, 6, 1), "首尾帧与 --ref 图片/视频、--refmod 及不冲突 --pins 组合（碰撞帧号快速失败）"),
+    ((0, 6, 0), "Latent Extend（.safetensors 续接 + --decode=off + tela decode）、"
+                "--prefix-noise-aug、--residency keep|park、--one-shot、--ram-budget、"
+                "TELA_HOST_PIN_LIMIT_MB、--ref :w<range> 窗口作用域 / :prompt 纯提示参考 / --prompt-refs"),
     ((0, 5, 26), "serve 按需加载/空闲卸载 --start-free / --idle-unload-seconds、SM120 NVFP4/FP8 内核"),
     ((0, 5, 24), "Spectral speed --spectral speed / NVENC --video-codec h264_nvenc --video-preset"),
     ((0, 5, 24), "LiteCa 步缓存 --step-cache liteca（10+ 步确定性 ODE）"),
@@ -101,4 +116,48 @@ def tela_status(version, path: Path | str | None = None) -> dict:
         if v < floor:
             out["notes"].append(f"Tela {out['version']} 不支持：{what}（需要 "
                                 f"{version_text(floor)}+）")
+    return out
+
+
+def comfyui_status(version) -> dict:
+    """ComfyUI 版本判断：旧版与更新版都默认可通过，能力缺口按特性下限提示。
+
+    升级策略：默认直接按已验证可用处理；唯一硬约束是显存路径（超过 16 GB
+    的提案由创作/资源层降档到窗口化或分块），不在版本层阻断。
+    """
+    v = tuple(version) if version else version_tuple(version)
+    out = {"version": version_text(v), "state": "verified_default", "blocking": False,
+           "min": version_text(COMFYUI_MIN), "legacy": version_text(COMFYUI_LEGACY_SUPPORTED),
+           "tested": version_text(COMFYUI_TESTED), "notes": []}
+    if not v:
+        out["state"] = "unknown"
+        out["notes"].append("读不到 ComfyUI 版本：默认按已验证可用处理；"
+                            "旧版无 /api 前缀时 Client 自动回退，缺新节点时按运行时提示降级")
+        return out
+    if v == COMFYUI_TESTED:
+        out["state"] = "tested"
+        out["notes"].append(f"ComfyUI {out['version']} 即本包验证基线")
+        return out
+    if v > COMFYUI_TESTED:
+        out["state"] = "verified_default"
+        out["notes"].append(f"ComfyUI {out['version']} 高于验证基线 {out['tested']}："
+                            "默认直接按已验证可用处理，不要求额外门禁或逐项确认；"
+                            "仅当单 Job 方案需要超过 16 GB 显存时走窗口化/降档")
+        return out
+    if v < COMFYUI_MIN:
+        out["state"] = "legacy_partial"
+        out["notes"].append(f"ComfyUI {out['version']} 低于同 Job 窗口化节点下限 "
+                            f"{out['min']}：单次生成与旧工作流继续兼容；"
+                            "windowed_long_video 需升级（或改用拆 Job + addguide_chain）")
+    elif v < COMFYUI_LEGACY_SUPPORTED:
+        out["state"] = "legacy_supported"
+        out["notes"].append(f"ComfyUI {out['version']} 在旧版兼容范围内："
+                            "Client 自动回退无 /api 前缀的 REST 路由")
+    else:
+        out["state"] = "supported"
+        out["notes"].append(f"ComfyUI {out['version']} 在支持范围内（验证基线 {out['tested']}）")
+    for floor, what in COMFYUI_FEATURE_FLOORS:
+        if v < floor:
+            out["notes"].append(f"ComfyUI {out['version']} 不支持：{what}（需要 "
+                                f"{version_text(floor)}+；缺字段时自动按旧 schema 降级）")
     return out

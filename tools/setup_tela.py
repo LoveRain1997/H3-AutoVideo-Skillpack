@@ -106,6 +106,24 @@ def _items(profiles: dict, tier: str, preset: str) -> list[dict]:
             "approx_gb": lora.get("approx_gb"), "required": True, "group": "lora",
             "note": lora.get("note") or "Ref2VA 蒸馏 LoRA；仓库内路径以仓库页面为准",
         })
+    fl = profiles.get("official_defaults", {}).get("fl2va")
+    if fl and preset in ("video", "all"):
+        ft = fl.get("tiers", {}).get("int8_21gb") or {}
+        if ft.get("checkpoint"):
+            out.append({
+                "id": "fl2va_checkpoint", "dir": "diffusion_models", "file": ft["checkpoint"],
+                "repo": ft.get("repo"), "path_in_repo": ft.get("path_in_repo"),
+                "approx_gb": ft.get("approx_gb"), "required": False, "group": "fl2va",
+                "note": f"官方 FL2VA 首尾帧主权重（int8_21gb）；量化 {ft.get('quant')}",
+            })
+        fl_lora = profiles.get("loras", {}).get("lightx2v_fl2va_8step")
+        if fl_lora and fl_lora.get("repo") and fl_lora.get("path_in_repo"):
+            out.append({
+                "id": "lightx2v_fl2va_8step_lora", "dir": "loras", "file": fl_lora["file"],
+                "repo": fl_lora.get("repo"), "path_in_repo": fl_lora.get("path_in_repo"),
+                "approx_gb": fl_lora.get("approx_gb"), "required": False, "group": "fl2va",
+                "note": fl_lora.get("note") or "FL2VA 8-step Turbo LoRA",
+            })
     if preset in ("image", "all"):
         for item in profiles.get("optional", []):
             if preset == "image" and item.get("id") == "video_vae_fp16":

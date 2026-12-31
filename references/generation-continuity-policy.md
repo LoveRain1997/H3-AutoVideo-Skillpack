@@ -196,7 +196,7 @@
 ### 分镜到窗口
 
 - 先看 director.boundary、source_job 与 shot_seconds。同场景相邻的同一镜头才能合并。换机位和反应镜头保留人物状态和新视角，跳时、换场及明确切镜处断开旧机位。多镜 Job 保留剪辑设计。
-- Tela 同镜头已拆段时比较保留锚点分段与合并为一次渲染。合并前复核音频区间、参考条件、台词、授权及重试成本。合并后用新时长重跑 render-plan。CF 长镜头按动作落点拆成每段至多 15 秒，首段起镜，后段对比 AddGuide 与状态锚点。候选不证明接线可用。
+- Tela 同镜头已拆段时比较保留锚点分段与合并为一次渲染。合并前复核音频区间、参考条件、台词、授权及重试成本。合并后用新时长重跑 render-plan。CF 同一不中断长镜头可先比较“同一 Job 内 `windowed_long_video`（工程上限 600 秒）”与“按动作/资源拆成多个单窗 Job + AddGuide/状态锚点”；超过普通单窗且确需不中断时优先同 Job `MiniMaxH3ContextWindows` 窗口化（工程上限 600 秒），跨 Job AddGuide 仍需真实接线，候选不证明可用。
 - 按最新 capability context 的 required_comparisons.continuity 原样取候选 ID，在该 Job 的 continuity.comparisons 对每项写理由，包括不采用的选项。理由说明动作、机位或资源取舍。不得用 not_applicable 跳过，变更策略后重新发现并审核。
 - AI 只写一份完整单 Shot 的带时间码正文；构建期由 `tela_window_plan.compile_window_prompts()` 按真实窗口机械编译为一窗一块、以 ` || ` 连接的局部提示词（§12）。repeat_frames 是需要复现的前窗尾部，按同一 Job 时钟保持人物位置、受力、表情和机位路径。advance_frames 是新增帧，仅在 advance_start_s 至 action_end_s 安排新动作。末窗贴尾会扩大重叠，网格补帧不追加剧情或歌词。审核时对照两窗重叠区，防止动作重启、重唱和镜头复位；编译检查空块、缺少新增正文与相邻全文重复，语义由导演与独立评审核对。
 
@@ -212,7 +212,7 @@
 
 | 机制 | 能力标识 | 作用域 | 携带什么 | 不是什么 |
 |---|---|---|---|---|
-| 同 Job 窗口化 | `video.continuity.long_shot` | 同一 Job / 单次 Tela 长任务内部 | 重叠窗口的 latent/状态携带（依赖 `window_latent_carry`） | 不是跨 Job 续接；窗口边界不是剪辑点，不新增 Shot |
+| 同 Job 窗口化 | `video.continuity.long_shot` | 同一 Job 内（Tela CLI / ComfyUI ≥0.44） | 重叠窗口的 latent/状态携带（依赖 `window_latent_carry`；Tela 由 `tela_window_plan.py`、ComfyUI 由 `cf_window_plan.py` 规划，CF Runner 自动注入 `MiniMaxH3ContextWindows`） | 不是跨 Job 续接；窗口边界不是剪辑点，不新增 Shot |
 | Tela 跨 Job 媒体续接 | `video.continuity.long_shot` | Tela CLI 相邻 Job 之间 | 前段交付媒体尾部重新编码为后段前缀；按规则处理重叠与音频 | 不是跨 Job 同步 AV latent 延续，也不是 AddGuide/EOS 图片链 |
 | ComfyUI AddGuide 引导 | `video.continuity.long_shot` | ComfyUI 相邻 Job 之间 | 前段真实视频尾部 22 帧（过加噪）进入 `MiniMaxH3AddGuide` 条件链 | 不是同步 AV latent 延续，不是单张尾帧软参考 |
 
@@ -227,6 +227,14 @@
    `seconds` 是导演目标时长，`window_plan.total_frames` / `duration_seconds` 是网格对齐的生成长度。二者可能不同。关键收势必须落在目标交付时间内，不安排在额外生成余量中。现有 `make_concat` 不按目标时长自动裁去 Tela 的网格余量；音乐/字幕同步需要核对实际输出并按明确剪辑方案处理，不能凭窗口规划 PASS 宣称最终时长已对齐。
 3. 窗口参数由 Runner 逐 Job 追加到 `tela render`；第一阶段只允许 `tela_transport=cli`，server 只支持 single_pass。
 4. 窗口日志 `windows=N` 必须等于 `expected_windows`，否则中止并把产物改名 `*.badwindows.mp4`。这不是跨 Job 的 AV latent 延续；跨 Job 续接由 Tela Extend 或 ComfyUI AddGuide 处理，不靠窗口化冒充。
+
+**ComfyUI 做法（同 Job 窗口化，ComfyUI ≥0.44，0.50.0 已验证）**：
+
+1. 导演显式在段（或 override）写 `render_strategy=windowed_long_video`。ComfyUI 普通单窗 15 秒；超过 15 秒的单 Job 由 `tools/cf_window_plan.py` 按 `17j+5` 帧网格规划窗口（默认 `context_length=124`、`context_overlap=39`、`sequential_steps=0`、`carry_frames=5`、`fuse_method=pyramid`、`freenoise=true`），windowed 工程上限 600 秒，至少 2 个窗口；`templates/build.py::apply_window_plans()` 写入并校验 `window_plan`，`addguide` 与 `windowed_long_video` 同一段互斥。
+2. 窗口边界不是剪辑点，不新增 Shot：AI 只为整段写一份完整单 Shot 的带时间码提示词（`prompt_blocks=1`），不写 Tela 的 ` || ` 逐窗块；`window_plan.windows` 给出每窗帧区间，窗口重叠区承接同一动作状态。
+3. Runner 提交前在渲染副本的 `BasicGuider.model` 输入前自动注入 `MiniMaxH3ContextWindows`（必要时再注入 `BlockSparseAttention`），不要求用户手改原工作流；提交前读取 live `object_info` 核对 schema：旧版缺少 `sequential_steps` / `carry_frames` 时自动去掉并告警，节点整体缺失或版本低于 0.44 时明确报错而不是静默退化成单窗。
+4. `sparse_attention` 可选优化（工程级或段级）由 `tools/cf_optimizations.py` 解析：默认 `spark-attn`、`keep_percent=20`、`sink_conditioning=exact_kv_and_rows`；也支持 `sol-attn`、`tau`、`sla` / `vsa`（需权重已训练）；实际可选值以 live `object_info` 为准，字段不支持时自动降级，节点缺失时明确提示。
+5. 旧版兼容（最低 0.44，0.47.3 基线兼容）：HTTP 优先 `/api<path>`，遇 404/405 自动回退裸路径并记住 legacy；旧版节点 schema 缺少新字段时按 live `object_info` 过滤；0.50.0 为当前验证版本，新能力默认全部通过，只有需要超过 16 GB 显存的路径才降档/窗口化。
 
 **ComfyUI 做法（跨 Job AddGuide）**：
 
@@ -362,6 +370,7 @@ for a [standard transition name] cut.
 - [ ] 是否误把软参考/文字 handoff 当成能精确继承支撑脚、重心、手位、衣摆或发丝余势？需要外观辅助才加软参考，否则直接按标准转场写。
 - [ ] 这一镜换不换机位？换机位时不要用首帧硬锚定去锁旧构图；按新景别、视线或动作匹配转场设计。
 - [ ] 如果用 Tela 窗口化，是否由导演明确选择并在同一 Job 内写 `render_strategy=windowed_long_video`，AI 只写一份完整 Shot 正文，构建期由 `tela_window_plan.compile_window_prompts()` 按实际窗口编译为 ` || ` 块并核对块数（§12）？窗口数由实际帧数与窗口网格计算，不按“约 5 秒”硬切。
+- [ ] 如果用 ComfyUI 同一不中断长镜头，是否先比较同 Job `windowed_long_video`（`MiniMaxH3ContextWindows`，≤600 秒工程上限，一份完整时间码提示词）与拆段策略？同 Job 窗口化与 `addguide` 互斥；旧版 ComfyUI 的可选窗口字段由 Runner 按 live `object_info` 降级，节点缺失应报错而不是静默单窗。
 - [ ] 如果用 Tela Extend，是否按相邻 Job 的 `extend_from` / `render_strategy=single_pass` 接入真实前段媒体，并核对重叠区、前段指纹、音频前缀与裁切？Extend 是媒体续接，不是 AV latent 延续。
 - [ ] 如果用 ComfyUI AddGuide，工作流是否真的接通，而不是节点旁路？引导帧是不是上一段尾 22 帧且过了加噪（0.2–0.5）？
 - [ ] 这 22 帧重复段在合并时是否已按段头裁掉？（生成端不裁）

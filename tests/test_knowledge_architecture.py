@@ -91,7 +91,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
         self.assertEqual(ka.unlinked_skills(), [])
         contract = _contract()
         ents = ka.entries(contract)
-        self.assertEqual(len(ents), 45)
+        self.assertEqual(len(ents), 46)
         layers = {}
         for eid, entry in ents.items():
             layers.setdefault(entry["layer"], []).append(eid)
@@ -102,7 +102,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
             if entry.get("style"):
                 self.assertEqual(entry["layer"], "L3", eid)
         self.assertEqual(len(layers["L1"]), 9)
-        self.assertEqual(len(layers["L2"]), 26)
+        self.assertEqual(len(layers["L2"]), 27)
         self.assertEqual(len(layers["L3"]), 10)
         arch = ka.architecture(contract)
         self.assertEqual(sorted(arch["layers"]), ["L0", "L1", "L2", "L3"])
@@ -441,6 +441,7 @@ class FilmAestheticsKnowledge(unittest.TestCase):
             "L2.visual_scale_progression": ("VISUAL-NARRATIVE.md", "## 3. 跨镜头视觉尺度控制"),
             "L2.lighting_reveal": ("LIGHTING-REVEAL.md", "## 0. 先做实现方式选择"),
             "L2.slow_rhythm_accents": ("SLOW-SONG-ACCENTS.md", "## 1. 四种可独立或叠加的卡点"),
+            "L2.damped_kinetic_choreography": ("DAMPED-KINETIC-CHOREOGRAPHY.md", "## 2. 核心运动模型"),
         }
         for eid, (filename, locator) in expected.items():
             entry = ents[eid]

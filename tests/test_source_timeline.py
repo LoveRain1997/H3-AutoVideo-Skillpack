@@ -361,19 +361,21 @@ class SourceTimelineTests(unittest.TestCase):
         self.assertEqual(st.compile_project(self.root)["issues"][0]["code"], "E_SHOT_SPEC_LEGACY")
 
     def test_engine_aware_candidate_and_bounds(self):
-        self.assertFalse(st.plan_segments(self.spec, "cf")["ok"])
+        self.assertTrue(st.plan_segments(self.spec, "cf")["ok"])
         shot = self.spec["sources"][0]["shots"][0]
         shot["motion_phrases"] = [{"phrase_id": "P1", "kind": "body_motion", "start": 6.5, "end": 15.5}]
         self.write()
         rows = st.plan_segments(self.spec, "cf")["candidates"]
         self.assertEqual(rows[-1]["source_shots"], ["V02-SH03", "V02-SH04"])
-        self.assertTrue(rows[0]["needs_continuation"])
-        self.assertEqual(rows[0]["end"], rows[1]["start"])
+        # ComfyUI 0.50.0 same-Job context windows raise the segment ceiling to 600 s:
+        # a 20.167 s continuous take stays one candidate and needs no mid-shot split.
+        self.assertEqual(rows[0]["source_shots"], ["V01-SH01"])
+        self.assertFalse(rows[0]["needs_continuation"])
         self.assertFalse((self.root / st.PLAN_REL).exists())
         self.assertEqual(st.plan_segments(self.spec, "tela")["candidates"][0]["end"], 20.167)
         self.spec["sources"] = self.spec["sources"][:1]
         seg = _seg("SEG01", "V01", 0, 20.167)
-        self.assertEqual(st.execution_issues(self.spec, self.transfer([seg]))[0]["code"], "E_SOURCE_JOB_DURATION")
+        self.assertEqual(st.execution_issues(self.spec, self.transfer([seg])), [])
         self.assertEqual(st.execution_issues(self.spec, self.transfer([seg], "tela"),
                                              engine="comfyui")[0]["code"], "E_SOURCE_ENGINE")
         segs = [_seg("SEG01", "V01", 0, 0.4, "chain"), _seg("SEG02", "V01", 0.4, 20.167)]

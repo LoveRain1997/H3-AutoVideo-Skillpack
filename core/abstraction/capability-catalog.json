@@ -398,7 +398,7 @@
         {
           "id": "reference.lora_adapter",
           "label": "LoRA 权重适配",
-          "summary": "参考图不足以锁定特定人物、服装或动作风格时，在锁定引擎内绑定经用户确认的任务 LoRA 权重与强度（授权只来自 task/lora_decision.json）。",
+          "summary": "参考图不足以锁定特定人物、服装或动作风格时，在锁定引擎内绑定创作型/未知任务 LoRA 权重与强度（授权只来自 task/lora_decision.json）；Provider 模型配置里的默认蒸馏加速/兼容 LoRA 随 Profile 自动保留，不需要逐次用户确认。",
           "default_necessity": "optional",
           "fallback_capability": "visual.identity_anchor",
           "consumes": [
@@ -3346,6 +3346,62 @@
         "operation": "render",
         "quality_profile": "试听 A/B 核对后再登记；保留输入原件"
       }
+    },
+    {
+      "id": "impl.cf_windowed_long_video.build",
+      "capability_id": "video.continuity.long_shot",
+      "kind": "script",
+      "provider": "tools/cf_window_plan.py",
+      "path": "tools/cf_window_plan.py",
+      "consumes": [
+        "job_timeline",
+        "window_plan",
+        "model_profile"
+      ],
+      "produces": [
+        "windowed_job_binding",
+        "window_plan"
+      ],
+      "priority": 10,
+      "engines": [
+        "comfyui"
+      ],
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "requires_capabilities": [
+        "execution.video_generation"
+      ],
+      "notes": "ComfyUI >=0.44 built-in MiniMaxH3ContextWindows same-Job windows; Runner render() injects the model patch before BasicGuider.model; ComfyUI <0.48 omits sequential_steps/carry_frames and uses joint windows."
+    },
+    {
+      "id": "impl.cf_sparse_attention.build",
+      "capability_id": "execution.video_generation",
+      "kind": "script",
+      "provider": "tools/cf_optimizations.py",
+      "path": "tools/cf_optimizations.py",
+      "consumes": [
+        "model_profile",
+        "sparse_attention"
+      ],
+      "produces": [
+        "BlockSparseAttention_inputs"
+      ],
+      "priority": 20,
+      "engines": [
+        "comfyui"
+      ],
+      "status": {
+        "technical": "limited",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "requires_capabilities": [],
+      "notes": "Optional ComfyUI >=0.35 BlockSparseAttention model patch; default spark-attn keep_percent=20 and sink_conditioning=exact_kv_and_rows (keeps audio rows dense); live object_info degrades old option names."
     }
   ]
 }

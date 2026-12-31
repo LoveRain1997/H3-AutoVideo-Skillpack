@@ -183,7 +183,8 @@ def resolve(inputs: dict, *, kind: str, version, policy: dict | None,
             aug = float(raw_aug)
         except (TypeError, ValueError):
             aug = 0.0
-        if aug > 0 and ver >= (0, 5, 26):
+        # --prefix-noise-aug 自 Tela 0.6.0 起才有（0.5.26 会把它当未知参数拒绝）。
+        if aug > 0 and ver >= (0, 6, 0):
             extra["prefix_noise_aug"] = f"{aug:g}"
     return extra, notes
 

@@ -30,7 +30,7 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 |---|---|---|
 | 输入槽 | `LoadImage` / `LoadAudio` / `VHS_LoadVideo` | widget 值、是否可被 Runner 覆盖（→ project.json 映射） |
 | bool 开关 | `Fast Groups Bypasser` 等 | 逐个标注意图：加速 / 特效 / 对口型；bool 开关必须列意图清单 |
-| LoRA | `LoraLoader` 系列 | 加速类（turbo/4step/lightning/LCM）默认保留；特效类（DANCE/style/卡点）问用户是否关闭 |
+| LoRA | `LoraLoader` 系列 | 未修改的 Provider 默认加速/兼容 LoRA（匹配 `config/project-defaults.json` 或 Tela `profiles.json`）自动保留，不逐次询问；创作型（DANCE/style/卡点/人物/运镜等）与未知来源问用户是否关闭 |
 | 输出节点 | `SaveVideo` / `SaveImage` / `VHS_VideoCombine` / `Save Image (LoraManager)` | 输出节点号；API 格式下产物在 `outputs[node]["images"]` 且 `metadata.kind=video` |
 
 UI→API 的三个真机口径（2026-12-07 用 LoraManager 0.8.30 示例校准）：

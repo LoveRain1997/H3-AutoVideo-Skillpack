@@ -138,8 +138,8 @@
 ### 7.2 执行边界
 
 - **可以切很短**：硬切、闪切、蒙太奇、插入镜头、背景/图形状态变化处可按需要拆成 1–4 秒甚至 1 秒级 Job/短切片；1 秒不会成为导演层禁令，Tela 按 `17j+5` 网格实际生成；默认按实际媒体时长交付，只有显式 `postprocess.trim_to_target=true` 或舞蹈 Job 级音乐对齐才按目标时间裁切/重定时，短于单窗的片段仍可成立。
-- **不把连续动作切碎**：同一连续舞句/同一 Shot 内如果只是想要更细控制，使用同一 `shot_id` 的 `generation_units`、Tela `windowed_long_video` / Extend 或 ComfyUI AddGuide；不把每个窗口/切片写成新的剪辑镜头。
-- **长短都由导演设计，系统自动拼接**：导演可以设计 1 秒、3 秒、15 秒、30 秒、60 秒或更长单元；AI 不在设计层被固定秒数上限束缚。执行层根据已锁定引擎自动选择：Tela 单窗 / 同 Job 窗口化 / 跨 Job Extend；ComfyUI 单窗 / 同 Shot 多 Job AddGuide / 多镜头多 Job 拼接。AI 不手填窗口帧数、overlap、blend、rope 或手算切段。
+- **不把连续动作切碎**：同一连续舞句/同一 Shot 内如果只是想要更细控制，使用同一 `shot_id` 的 `generation_units`、Tela `windowed_long_video` / Extend 或 ComfyUI 同 Job `windowed_long_video` / 跨 Job AddGuide；不把每个窗口/切片写成新的剪辑镜头。
+- **长短都由导演设计，系统自动拼接**：导演可以设计 1 秒、3 秒、15 秒、30 秒、60 秒或更长单元；AI 不在设计层被固定秒数上限束缚。执行层根据已锁定引擎自动选择：Tela 单窗 / 同 Job 窗口化 / 跨 Job Extend；ComfyUI 单窗 / 同 Job `windowed_long_video` / 同 Shot 多 Job AddGuide / 多镜头多 Job 拼接。AI 不手填窗口帧数、overlap、blend、rope 或手算切段。
 - **多镜头长段**：若导演设计的长单元内部包含多个剪辑镜头，优先按硬切/图形状态变化拆成多个 Job 或短切片再拼接；同一 Job 内保留多 Shot 时仍用标准 `[Shot N]` 时间轴，不把镜头切点伪装成窗口重叠。
 - **后期与模型不双叠**：精确闪切、负片、半色调、故障等若由源视频继承或成片后期完成，提示词只写模型层应保留/生成的画面，不再要求模型重复一次同一后期；若模型层负责生成近似观感，后期是否叠加由导演明确决定并记录。
 

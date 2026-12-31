@@ -1,6 +1,6 @@
 # Tela 兼容性实测矩阵（P0-0）
 
-> **版本边界（2026-12-31）**：下文 A–C 是 `sfumato tela 0.5.4 (abi v4)` 的历史真跑结果，不是 0.6.1 的验证结论。本机现为 `tela 0.6.1 (abi v5)`；只读核对 `render --help` 可见 0.6.1 新增/开放了 `--first-frame/--last-frame` 与 `--ref/--refmod/--pins` 参数、`--refmod`、`--dub`、`--facefix`、`--canvas/--mask`、`--latent-upscaler`、`--controlnet`、`--guidance`、`--slg`、`--dial`、`--shots`、`--extend` 等入口，但 H3 尚未逐一接线或完成 GPU 真跑。**参数出现在 help 不等于已可用、更不等于成片质量已验证**；0.6.1 的能力与采样配方以 Tela 官方 Skill 为权威，H3 只记录自己的模板与消费者状态。
+> **版本边界（2026-12-31）**：下文 A–C 是 `sfumato tela 0.5.4 (abi v4)` 的历史真跑结果，不是 0.6.1 的验证结论。本机现为 `tela 0.6.1 (abi v5)`；0.6.1 的 B 节结论已失效——官方 `i2v.md` 明确 `--first-frame/--last-frame` 可与 `--ref` 图片/视频、`--refmod` 及不冲突 `--pins` 组合（只有 pins 帧号与首帧 `0` 或末帧 `frames-1` 碰撞才快速失败），本包 `runner/run_all.py:tela_preflight` 已按此放开并补碰撞帧号校验，FL2VA/I2VA/L2VA 模板带 8 个 `ref_image_*` 槽。**参数出现在 help 不等于已可用、更不等于成片质量已验证**；0.6.1 的能力与采样配方以 Tela 官方 Skill 为权威，H3 只记录自己的模板与消费者状态。
 
 实测对象（历史）：`sfumato tela 0.5.4 (abi v4)`，RTX 5080 16 GB（sm_120），Windows。
 所有格子都是真跑得到的结论，不是照文档抄的。命令与原始日志在仓库外的本地实测目录（`results.jsonl`、`results_serve.jsonl`、`logs\serve.log.err`）。
@@ -58,15 +58,15 @@ tela: --first-frame/--last-frame cannot be combined with --ref images or video
 
 G5/G6 是对照组，用来排除"是不是 `--ref` 或 `--pins` 本身坏了"：两者各自都能跑通，失败只出现在**首尾帧与参考的组合**上。
 
-注意版本差异：0.5.19+ 的文档与 0.6.0 官方 Skill `tasks/minimax-h3/i2v.md` 都写明 `--first-frame` 可与 `--ref` 图片/视频、`--refmod`、`--remake` 及不冲突的 `--pins` 组合；该规则在 0.5.4 真跑中不成立。因此 B 节 G2–G4 只能作为 0.5.4 历史证据，不能当作 0.6.1 的普遍禁止；H3 现有首尾帧模板未提供参考槽，若要组合需在模板/绑定层补齐并重新真跑验证，未验证前不写成已支持。
+注意版本差异：0.5.19+ 的文档与 0.6.0 官方 Skill `tasks/minimax-h3/i2v.md` 都写明 `--first-frame` 可与 `--ref` 图片/视频、`--refmod`、`--remake` 及不冲突的 `--pins` 组合；该规则在 0.5.4 真跑中不成立。因此 B 节 G2–G4 只能作为 0.5.4 历史证据，不能当作 0.6.1 的普遍禁止。**2026-12-31 更新**：H3 三个首尾帧模板已补 `ref_image_0..7` 与 `pins` 槽，`_tela_native_pins` 对四个 Tela 视频模式都编译 pins，构建期“原生开场首帧不能与普通参考图同用”的旧拦截已移除（runner 预检改为只拦碰撞帧号）。组合本身仍未在 0.6.1 真跑验证，未验证前不写成已出片。
 
 ---
 
 ## 由此确定的三件事
 
 1. **双引擎收敛方向**：图片与视频共用一个 serve，靠 per-request `model` 切换。ComfyUI 不需要为"另一条图片链"继续留着。
-2. **首尾帧 + 参考** 只能靠分段 + 关键帧链接绕，不能靠放开预检。想在同一镜里既要首尾帧又要角色参考，只能拆成两段各带一种条件。
-3. **`video.fl2va` 的登记可以从 `unverified` 改为可用**：首尾帧模式本身跑通了（G1 两轮出片），限制只有"不能与 `--ref` 同用"，这条应写进 conflicts 而不是 blocked_by。
+2. ~~**首尾帧 + 参考** 只能靠分段 + 关键帧链接绕，不能靠放开预检~~ **（仅 0.5.4 结论，已被 0.6.1 官方规则取代）**：0.6.1 下模板、映射、预检已支持首尾帧与参考图/不冲突 pins 同用；仍待 0.6.1 真跑验证。
+3. **`video.fl2va` 的登记**：0.5.4 真跑证明首尾帧模式本身可出片（G1 两轮出片）；0.6.1 旧“不能与 `--ref` 同用”限制移入 conflicts 历史说明，权重、配方、模板与 pins 编译均已对齐官方 i2v，状态仍为 `degraded`（缺 0.6.1 真跑证据）。
 
 ---
 

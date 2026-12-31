@@ -288,11 +288,14 @@ python scripts/h3av.py capability list
 | 环境检查 | `python scripts/h3av.py doctor` |
 | 查看版本兼容 | `python scripts/h3av.py compat` |
 | 检查已有工程 | `python scripts/h3av.py inspect --project P` |
+| 查看宿主卡片与源仓库是否一致 | `python scripts/h3av.py status`（`install-dsh` 同步卡片） |
 | 推进创作与工程准备 | `python scripts/h3av.py task advance P --json` |
 | 只读查询下一步 | `python scripts/h3av.py task next P --json --brief` |
 | 写词前核对生成能力 | `python scripts/h3av.py capability render-plan --project P` |
 | 查看工程准备计划 | `python scripts/h3av.py project prepare P --plan` |
+| 确定性编译派生产物 | `python scripts/h3av.py compile --project P --target segment-plan`（或 drama-job-contexts / galgame-visual-plan） |
 | 非生成执行预检 | `python scripts/h3av.py run --project P --preflight-only` |
+| 查看执行测量摘要 | `python scripts/h3av.py metrics --project P` |
 | 授权后执行完整视频工程 | `python scripts/h3av.py project run P` |
 | 查看任务状态与日志 | `python scripts/h3av.py task status P` / `python scripts/h3av.py task logs P` |
 | 重跑指定段 | `python scripts/h3av.py task rerun P --segments S01,S03` |

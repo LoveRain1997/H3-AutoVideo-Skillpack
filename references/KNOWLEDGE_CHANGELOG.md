@@ -1,5 +1,14 @@
 # Knowledge Changelog
 
+> **历史记录**：本条以下按日期倒序记录当时的变化。文中出现的 `tools/…`、`scripts/…`、`schemas/…`、`skills/…` 路径均为**当次变更时的快照**，后来被删除或改名的文件仅作历史说明，不代表当前仓库仍存在该文件；现行文件以 `KNOWLEDGE_INDEX.md` 与仓库实际文件为准。
+
+## 阻尼式节奏编舞知识模块（2026-12-31）
+
+- **新增 L2 `L2.damped_kinetic_choreography`**：`references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` 收录阻尼式节奏编舞（Damped Kinetic Choreography）——快速启动→瞬间加速→非线性减速→接近静止→微小余动→下一次爆发；姿态停驻（living stillness）、惯性余动、多层运动错相与独立收束、景别跳跃、前景擦镜、重音式变速，以及 Hero/峰值/收束“突兀”问题的进入—减速—停驻—余动—再启动修复方法。
+- **按需调用、非固定模板**：明确用于 Hero/峰值/段尾/开场突兀、动作或运镜匀速到点硬停、停驻像冻结、头发衣摆不与躯干错开等创作问题；不固化成每秒停顿模板，用户明确要匀速/机械节拍/静止/反节奏流动时排除。精确帧级速度曲线/定格留给后期或授权参考继承，不写成 H3 硬保证。
+- **落点与接线**：注册到 `knowledge_entries`、`knowledge_libraries.damped_kinetic`、知识总索引与来源索引；在 `film-directing-knowledge/README.md`、`dance-director`、`dance-choreography`、`h3-camera-director`（trajectory §8A）、`h3-multimodal-prompt`（dance/blockbuster-density）与 `mv-directing.md` 增加按需入口；不新增 Schema、Gate、JSON、资产系统或节奏配额。
+- **证据边界**：来自 2026-12-31 用户对 8.02s、1080×1620、60 FPS（481 帧）参考视频的抽帧观察拆解；未做逐帧光流测量与音频拍点检测，不确认原作者是否后期变速/补帧或使用特定生成模型，属于可见效果方法论与待验证写法。
+
 ## 写实逆光无衣人体轮廓写法入库（2026-12-30）
 
 - **补录项目验收写法**：`LIGHTING-REVEAL.md` §5 新增「真实逆光无衣人体轮廓｜项目验收写法（Ref2VA 暗场）」，来自圣诞舞厅双人暗场舞蹈项目的成片（如 SEG01-J02）用户验收与统一提示词。核心为真实逆光遮光形成无服装体积的写实人体轮廓，只保留头饰、鞋型与鞋跟；核心英文段可直接复用，验收范围限该项目的暗场镜头效果。

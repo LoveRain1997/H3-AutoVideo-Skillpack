@@ -136,11 +136,15 @@ def tela_model(graph):
 
 def tela_profile_errors(profile, graph):
     """Registered model identity and DWD basis must survive compilation."""
+    errors = []
+    import lora_decision as ld
+    # Provider default acceleration LoRA sampling compatibility is checked even
+    # when no model profile is registered (e.g. legacy/partial projects).
+    errors.extend(ld.provider_default_sampling_errors(graph, "tela"))
     if not profile:
-        return []
+        return errors
     inputs = (graph.get("1") or {}).get("inputs") or {}
     model, sampler = profile.get("model") or {}, profile.get("sampler") or {}
-    errors = []
     def norm_quant(value):
         return sorted(x.strip() for x in str(value or "").split(",") if x.strip())
     for key in ("checkpoint", "quant", "dwd_adapter"):

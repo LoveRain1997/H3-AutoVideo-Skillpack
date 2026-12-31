@@ -1372,6 +1372,10 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
                 errors.append(f"段 {item['id']} 显式声明 single_pass 但 {sec:g}s 超过 Tela "
                               f"常规单窗上限 {ordinary_frames} 帧 / {fps} FPS = {ordinary_seconds:g}s；"
                               "请改用 windowed_long_video，或按导演镜头拆分")
+            elif limits.engine == "comfyui" and str(strategy or "") in ("", "single_pass"):
+                errors.append(f"段 {item['id']} 的 {sec:g}s 超过 ComfyUI 普通单窗口 15 s 上限；"
+                              "同一不中断长镜头请由导演显式声明 render_strategy=windowed_long_video"
+                              "（ComfyUI ≥0.44 自动同 Job 窗口化），或拆分 ≤15s Job 并接通 AddGuide")
             else:
                 errors.append(f"段 {item['id']} 的 {sec:g}s 超过 {limits.engine} "
                               f"{strategy or 'single_pass'} 上限 {limit:g}s")

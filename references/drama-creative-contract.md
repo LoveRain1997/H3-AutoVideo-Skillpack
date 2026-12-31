@@ -16,7 +16,7 @@
 
 ## 可选外部适配器实验（非正常创作入口）
 
-正常工程由当前主窗口 AI 直接设计、编译、审查与修复，按照 task next 推进；不需要运行 drama_session.py，也不需要外部 AI。以下只供用户明确授权的外部适配器实验，不能作为主窗口写作的替代流程。AI 从原始资料整理 task/drama/drama_contract.json，字段见 examples/drama/creative-contract.example.json。保留原文及来源、Subject/Picture 权责和技法出处。每个 Job 使用独立输出目录。仓库根运行以下命令，工程根用 PROJECT 表示。
+正常工程由当前主窗口 AI 直接设计、编译、审查与修复，按 task advance 推进（task next 只读查询）；不需要运行 drama_session.py，也不需要外部 AI。以下只供用户明确授权的外部适配器实验，不能作为主窗口写作的替代流程。AI 从原始资料整理 task/drama/drama_contract.json，字段见 examples/drama/creative-contract.example.json。保留原文及来源、Subject/Picture 权责和技法出处。每个 Job 使用独立输出目录。仓库根运行以下命令，工程根用 PROJECT 表示。
 
 ```text
 python tools/drama_session.py --help

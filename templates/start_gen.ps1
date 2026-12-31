@@ -803,11 +803,12 @@ if ($engine -eq 'tela') {
       $env:TELA_VRAM_BUDGET = $vramBudget
       Write-Host "Tela 显存预算：$vramBudget（TELA_VRAM_BUDGET；只选工作流/权重档，不触发切窗）"
     }
-    # 文本编码器量化（Tela 只支持 text=int8 / int4）：低显存档用 int4 把 Qwen3-VL 压下来
+    # 文本编码器量化（Tela 0.6.1 合法值：auto/int8/int4/w4a8/w4a16/nvfp4/nvfp4a8/bf16）：
+    # 低显存档可用 int4/w4a8/nvfp4 系列把 Qwen3-VL 压下来，缺省 auto 由 Tela 按已装权重自动选
     if ($textQuant -and $serveArgs -notmatch 'text=') {
       $textQuant = $textQuant.Trim().ToLower()
-      if ($textQuant -notin @('int8', 'int4')) {
-        Write-Host "警告：tela_text_quant 只能是 int8 / int4，收到 '$textQuant'，忽略。"
+      if ($textQuant -notin @('auto', 'int8', 'int4', 'w4a8', 'w4a16', 'nvfp4', 'nvfp4a8', 'bf16')) {
+        Write-Host "警告：tela_text_quant 只接受 auto/int8/int4/w4a8/w4a16/nvfp4/nvfp4a8/bf16，收到 '$textQuant'，忽略。"
       } else {
         $serveArgs = "$serveArgs --quant `"text=$textQuant`""
         if ($effQuant) { $effQuant = "$effQuant,text=$textQuant" }

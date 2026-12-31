@@ -1693,27 +1693,64 @@ def check_repo(contract=None) -> list[dict]:
 # Admission checks concern shipped instructions and routing facts, never artistic prose.
 _HISTORY = re.compile(r"实锤|在途重构|不拦不轮回|旧全文回执|v1 保留全部|v1 视频路线|\bBatch [A-Z]\b|本轮不授权|"
                       r"20\d\d-\d\d-\d\d (?:修复|实测|用户纠正)|\bP[0-9]-[A-Z]\b")
-_COMMAND = re.compile(r"(?<![\w./-])(?:h3av|scripts/h3av\.py)\s+([a-z][a-z0-9-]*)\b")
+_COMMAND = re.compile(r"(?<![\w./-])(?:h3av|scripts/h3av\.py)\s+([a-z][a-z0-9-]*)\b(?:\s+([a-z][a-z0-9-]*)\b)?")
+_LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
-def runtime_text_issues(rel, text, commands, repo=REPO):
+def _md_anchor_slugs(text):
+    slugs = set()
+    for line in text.splitlines():
+        m = re.match(r"^#{1,6}\s+(.*)$", line)
+        if not m:
+            continue
+        h = re.sub(r"[`*_]", "", m.group(1)).strip().lower()
+        h = re.sub(r"[^\w\u4e00-\u9fff\s\-]", "", h)
+        h = re.sub(r"\s+", "-", h.strip())
+        slugs.add(h)
+        slugs.add(h.replace("-", ""))
+    return slugs
+
+
+def _anchor_exists(path, anchor):
+    from urllib.parse import unquote
+    key = unquote(anchor).strip().lower()
+    if not key:
+        return True
+    try:
+        slugs = _md_anchor_slugs(path.read_text(encoding="utf-8-sig", errors="replace"))
+    except OSError:
+        return True
+    return key in slugs or key.replace("-", "") in slugs
+
+
+def runtime_text_issues(rel, text, commands, repo=REPO, subcommands=None):
     result = []
     for n, line in enumerate(text.splitlines(), 1):
         def report(code, reason, action):
             result.append(_issue(code, rel, f"L{n} {reason}", action))
         if _HISTORY.search(line):
             report("E_RUNTIME_HISTORY", "开发过程标记进入运行指令", "提炼现行规则，开发证据放入 reports 或提交记录")
-        for command in _COMMAND.findall(line):
+        for command, sub in _COMMAND.findall(line):
             if command not in commands:
                 report("E_RUNTIME_COMMAND", command, "对照 h3av --help 核实命令注册")
-        for link in re.findall(r"\]\(([^)# :]+)(?:#[^)]*)?\)", line):
-            path = (repo / rel).parent / link
+            elif sub and subcommands and command in subcommands and sub not in subcommands[command]:
+                report("E_RUNTIME_SUBCOMMAND", f"{command} {sub}", "对照 h3av <命令> --help 核实子命令")
+        for link in _LINK.findall(line):
+            if link.startswith(("http://", "https://", "mailto:", "skill://", "file://")):
+                continue
+            path_part, _, anchor = link.partition("#")
+            if not path_part:
+                continue
+            path = (repo / rel).parent / path_part
             if not path.resolve().is_relative_to(repo.resolve()) or not path.exists():
-                report("E_RUNTIME_LINK", link, "使用相对当前文档的有效链接")
+                report("E_RUNTIME_LINK", path_part, "使用相对当前文档的有效链接")
+                continue
+            if anchor and path.is_file() and path.suffix.lower() == ".md" and not _anchor_exists(path, anchor):
+                report("E_RUNTIME_ANCHOR", link, "修正锚点以匹配目标文档当前标题")
     return result
 
 
-def check_admission(commands):
+def check_admission(commands, subcommands=None):
     """Use actual CLI registrations, DICI paths and the effective reading plans."""
     import capability_engine as ce
     import reading_receipt as rr
@@ -1740,7 +1777,7 @@ def check_admission(commands):
                 paragraph = paragraph.strip()
                 if len(paragraph) >= 120:
                     paragraphs.setdefault(paragraph, set()).add(rel)
-        issues.extend(runtime_text_issues(rel, text, commands))
+        issues.extend(runtime_text_issues(rel, text, commands, subcommands=subcommands))
     routes = json.loads((REPO / "core/quality/route-units.json").read_text(encoding="utf8"))["routes"]
     stage_chars = {}
     for route, unit in routes.items():

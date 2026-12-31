@@ -77,10 +77,13 @@ class OptimizeResolverTests(unittest.TestCase):
     def test_prefix_noise_aug_only_for_pin_window(self):
         policy = {"tela_prefix_noise_aug": 0.05}
         ins = {"sampler": "lcm", "steps": 6}
-        extra, _ = topt.resolve(ins, kind="video", version=(0, 5, 26), policy=policy,
+        extra, _ = topt.resolve(ins, kind="video", version=(0, 6, 0), policy=policy,
                                 windowed=True, window_blend="pin")
         self.assertEqual(extra.get("prefix_noise_aug"), "0.05")
-        extra2, _ = topt.resolve(ins, kind="video", version=(0, 5, 26), policy=policy,
+        extra_old, _ = topt.resolve(ins, kind="video", version=(0, 5, 26), policy=policy,
+                                    windowed=True, window_blend="pin")
+        self.assertNotIn("prefix_noise_aug", extra_old)
+        extra2, _ = topt.resolve(ins, kind="video", version=(0, 6, 0), policy=policy,
                                  windowed=False, window_blend="")
         self.assertNotIn("prefix_noise_aug", extra2)
 

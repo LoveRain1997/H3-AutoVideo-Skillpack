@@ -120,20 +120,27 @@ class GenerationCompilerTests(unittest.TestCase):
         self.assertEqual(unwired["jobs"]["B"]["selection"], "unsupported")
         self.assertTrue(unwired["unsupported"])
 
-    def test_cf_single_long_job_returns_explicit_unsupported_reason(self):
+    def test_cf_single_long_job_uses_same_job_context_windows(self):
         result = gs.compile_generation_intents(
             [{"id": "A", "seconds": 20, "shot_id": "SH1", "shots": 1}],
             engine="comfyui", fps=24)
         job = result["jobs"]["A"]
         self.assertFalse(job["candidates"]["single_pass"]["available"])
         self.assertIn("15", job["candidates"]["single_pass"]["reason"])
-        self.assertFalse(job["candidates"]["windowed_long_video"]["available"])
+        cand = job["candidates"]["windowed_long_video"]
+        self.assertTrue(cand["available"])
+        params = cand["parameters"]
+        self.assertEqual(params["engine"], "comfyui")
+        self.assertEqual(params["node_class"], "MiniMaxH3ContextWindows")
+        self.assertEqual(params["frames"], 124)
+        self.assertEqual(params["overlap"], 39)
+        self.assertGreaterEqual(params["expected_windows"], 2)
+        self.assertEqual(params["prompt_blocks"], 1)
         self.assertFalse(job["candidates"]["tela_extend"]["available"])
         self.assertFalse(job["candidates"]["addguide_chain"]["available"])
-        self.assertIsNone(job["recommended"])
-        self.assertEqual(job["selection"], "unsupported")
-        self.assertTrue(job["blocking_reason"])
-        self.assertEqual(result["unsupported"][0]["job_id"], "A")
+        self.assertEqual(job["recommended"], "windowed_long_video")
+        self.assertEqual(job["selection"], "recommended")
+        self.assertFalse(result["unsupported"])
 
     def test_cf_addguide_policy_requires_shot_over_15s(self):
         graph = wired_cf_graph()
@@ -215,7 +222,11 @@ class GenerationCompilerTests(unittest.TestCase):
         self.assertFalse(server["tela_extend"]["allowed"])
         cf = cc.compute_execution_mechanisms("comfyui", graph=wired_cf_graph())["mechanisms"]
         self.assertTrue(cf["addguide_chain"]["available"])
-        self.assertFalse(cf["windowed_long_video"]["available"])
+        self.assertTrue(cf["windowed_long_video"]["available"])
+        self.assertEqual(cf["windowed_long_video"]["evidence_level"], "runner_injects_builtin_node")
+        self.assertTrue(cf["windowed_long_video"]["allowed"])
+        self.assertIsNone(cf["windowed_long_video"]["reason"])
+        self.assertIn("MiniMaxH3ContextWindows", cf["windowed_long_video"]["provider"])
         self.assertFalse(cf["tela_extend"]["available"])
         absent = cc.compute_execution_mechanisms("comfyui")["mechanisms"]
         self.assertFalse(absent["addguide_chain"]["available"])

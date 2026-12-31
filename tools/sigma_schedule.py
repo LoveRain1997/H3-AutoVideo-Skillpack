@@ -65,14 +65,13 @@ PROFILES: dict[str, dict] = {
     },
 }
 
-# 合法域：来自本机 ComfyUI 0.47.3 的 /object_info 权威节点定义（2026-12-15 取证）。
-# 不再凭模板观察值猜枚举/范围。运行时可刷新，离线用下面内置快照。
+# 合法域：来自 ComfyUI 上游 BasicScheduler / ExtendIntermediateSigmas 的定义
+# （0.47.3–0.50.0 同一子集；自定义节点注入的枚举不算上游合法域）。
 NODE_DOMAINS = {
     "BasicScheduler": {
         "scheduler": {"type": "enum", "options": [
             "simple", "sgm_uniform", "karras", "exponential", "ddim_uniform",
-            "beta", "normal", "linear_quadratic", "kl_optimal", "bong_tangent",
-            "beta57"]},
+            "beta", "normal", "linear_quadratic", "kl_optimal"]},
         "steps": {"type": "int", "min": 1, "max": 10000},
         "denoise": {"type": "float", "min": 0.0, "max": 1.0},
     },
@@ -89,7 +88,68 @@ NODE_DOMAINS = {
         "lazy_branches": True,
     },
 }
-NODE_DOMAIN_SOURCE = "ComfyUI 0.47.3 /object_info (local, 2026-12-15)"
+NODE_DOMAIN_SOURCE = ("ComfyUI 0.50.0 upstream built-in schema "
+                      "(identical BasicScheduler/ExtendIntermediateSigmas subset since 0.47.3)")
+
+
+def _combo_options(spec):
+    """Extract enum options from ComfyUI V1/V3 object_info input spec."""
+    if not isinstance(spec, list) or not spec:
+        return None
+    head = spec[0]
+    if isinstance(head, list):
+        return [str(x) for x in head]
+    if isinstance(head, str) and head.upper() == "COMBO":
+        meta = spec[1] if len(spec) > 1 and isinstance(spec[1], dict) else {}
+        opts = meta.get("options")
+        if isinstance(opts, list):
+            return [str(x.get("key") if isinstance(x, dict) else x) for x in opts]
+    return None
+
+
+def _int_or_float_bounds(spec):
+    if not isinstance(spec, list) or len(spec) < 2:
+        return None
+    head = spec[0]
+    meta = spec[1] if isinstance(spec[1], dict) else {}
+    if head == "INT":
+        return {"type": "int", "min": meta.get("min", 0), "max": meta.get("max", 10000)}
+    if head == "FLOAT":
+        return {"type": "float", "min": meta.get("min", 0.0), "max": meta.get("max", 1.0)}
+    return None
+
+
+def domains_from_object_info(object_info: dict) -> dict:
+    """Build runtime NODE_DOMAINS overlay from a live ComfyUI /object_info payload.
+
+    Accepts either the full mapping or a single-node payload.  Unknown fields
+    keep the built-in snapshot so live refresh never removes a valid domain.
+    """
+    out = {k: {f: dict(v) if isinstance(v, dict) else v for f, v in d.items()}
+           for k, d in NODE_DOMAINS.items()}
+    if not isinstance(object_info, dict):
+        return out
+    for cls in ("BasicScheduler", "ExtendIntermediateSigmas"):
+        info = object_info.get(cls)
+        if not isinstance(info, dict):
+            continue
+        inp = info.get("input") if isinstance(info, dict) else None
+        if not isinstance(inp, dict):
+            continue
+        req = inp.get("required") or {}
+        opt = inp.get("optional") or {}
+        merged = {**req, **opt}
+        for field in ("scheduler", "spacing"):
+            if field in merged:
+                options = _combo_options(merged[field])
+                if options:
+                    out[cls].setdefault(field, {"type": "enum"})["options"] = options
+        for field in ("steps", "denoise", "start_at_sigma", "end_at_sigma"):
+            if field in merged:
+                bounds = _int_or_float_bounds(merged[field])
+                if bounds:
+                    out[cls][field] = bounds
+    return out
 
 # 模板观测值（用于 default，不作为合法域）
 OBSERVED_SCHEDULERS = ("simple", "beta")
@@ -519,11 +579,13 @@ def check_topology(chains: list[dict]) -> None:
                              f"缺少角色节点：{missing}；拓扑与已验证结构不符，拒绝套用")
 
 
-def _check_values(label: str, sched: dict, extend: dict | None) -> list[str]:
+def _check_values(label: str, sched: dict, extend: dict | None,
+                  domains: dict | None = None) -> list[str]:
     """[range] 按真实节点定义（ComfyUI /object_info）校验类型与取值域。"""
     errs: list[str] = []
-    dom_s = NODE_DOMAINS["BasicScheduler"]
-    dom_e = NODE_DOMAINS["ExtendIntermediateSigmas"]
+    dom = domains or NODE_DOMAINS
+    dom_s = dom["BasicScheduler"]
+    dom_e = dom["ExtendIntermediateSigmas"]
     sch = sched.get("scheduler")
     opts = dom_s["scheduler"]["options"]
     if not isinstance(sch, str) or not sch.strip():
@@ -571,7 +633,8 @@ def _check_values(label: str, sched: dict, extend: dict | None) -> list[str]:
     return errs
 
 
-def check_strategy(profile_name: str, overrides: dict | None = None) -> dict:
+def check_strategy(profile_name: str, overrides: dict | None = None,
+                   domains: dict | None = None) -> dict:
     """[switch]/[range] 解析策略为具体参数集，非法即报错。返回合并后的有效参数。"""
     base = PROFILES.get(profile_name)
     if base is None:
@@ -595,10 +658,10 @@ def check_strategy(profile_name: str, overrides: dict | None = None) -> dict:
                 raise SigmaError(f"[range] 策略 {profile_name} 的 {key} 路径不存在，"
                                  "不接受覆盖（换策略而不是硬塞参数）")
             eff[sub] = {**(eff[sub] or {}), **overrides[key]}
-    errs = _check_values("main", eff["main"], eff["extend"])
+    errs = _check_values("main", eff["main"], eff["extend"], domains)
     if eff["continuation"]:
         errs += _check_values("continuation", eff["continuation"],
-                              eff["continuation_extend"])
+                              eff["continuation_extend"], domains)
     if errs:
         raise SigmaError("; ".join(errs))
     return eff
@@ -609,7 +672,8 @@ def check_strategy(profile_name: str, overrides: dict | None = None) -> dict:
 def expand(workflow_path: Path | str, profile: str,
            overrides: dict | None = None,
            check_layers: bool = True,
-           target_sampler: str | None = None) -> dict:
+           target_sampler: str | None = None,
+           domains: dict | None = None) -> dict:
     """把策略展开为 set_inputs 补丁 + 全链校验 trace。
 
     返回 {"set_inputs": {节点号: {字段: 值}}, "trace": {...}}；
@@ -625,7 +689,7 @@ def expand(workflow_path: Path | str, profile: str,
     trace["graph_signature"] = graph_signature(graph)
     chains = discover(graph, target_sampler=target_sampler)
     check_topology(chains)
-    eff = check_strategy(profile, overrides)
+    eff = check_strategy(profile, overrides, domains=domains)
     main_chain = select_main_chain(chains, target_sampler=target_sampler)
     trace["target_sampler"] = target_sampler or str(main_chain["sampler_id"])
     cont_chains = [c for c in chains if c["role"] == "continuation" and not c["bypassed"]]
@@ -716,7 +780,8 @@ def expand(workflow_path: Path | str, profile: str,
 
 def ledger(workflow_path: Path | str, profile: str,
            overrides: dict | None = None,
-           target_sampler: str | None = None) -> dict:
+           target_sampler: str | None = None,
+           domains: dict | None = None) -> dict:
     """把策略生成 parameter-ledger/v1 片段（definitions + project 层）。
 
     mapping 来自结构发现（不猜节点号）；build 期会用 parameter_ledger.verify
@@ -729,7 +794,7 @@ def ledger(workflow_path: Path | str, profile: str,
     graph, fmt = load_workflow(workflow_path)
     chains = discover(graph, target_sampler=target_sampler)
     check_topology(chains)
-    eff = check_strategy(profile, overrides)
+    eff = check_strategy(profile, overrides, domains=domains)
     main_chain = select_main_chain(chains, target_sampler=target_sampler)
     coupling = detect_control_coupling(graph, chains)
     current = current_switch_value(graph, main_chain)
@@ -749,8 +814,9 @@ def ledger(workflow_path: Path | str, profile: str,
         raise SigmaError("[switch] 当前活动路径为扩展，但策略未提供扩展参数；"
                          "拒绝生成不完整映射")
 
-    ds = NODE_DOMAINS["BasicScheduler"]
-    de = NODE_DOMAINS["ExtendIntermediateSigmas"]
+    dom = domains or NODE_DOMAINS
+    ds = dom["BasicScheduler"]
+    de = dom["ExtendIntermediateSigmas"]
     defs: dict[str, dict] = {
         "sigma.main.scheduler": {
             "label": "Sigma 主链调度器", "engine": "comfyui", "type": "enum",
@@ -868,7 +934,8 @@ def _cmd_discover(args) -> int:
 def _cmd_expand(args) -> int:
     overrides = json.loads(args.overrides) if args.overrides else None
     result = expand(args.workflow, args.profile, overrides,
-                    target_sampler=getattr(args, "target_sampler", None))
+                    target_sampler=getattr(args, "target_sampler", None),
+                    domains=live_domains(getattr(args, "server", None)))
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return 0
 
@@ -876,9 +943,22 @@ def _cmd_expand(args) -> int:
 def _cmd_ledger(args) -> int:
     overrides = json.loads(args.overrides) if args.overrides else None
     result = ledger(args.workflow, args.profile, overrides,
-                    target_sampler=getattr(args, "target_sampler", None))
+                    target_sampler=getattr(args, "target_sampler", None),
+                    domains=live_domains(getattr(args, "server", None)))
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return 0
+
+
+def live_domains(server: str | None) -> dict | None:
+    """Fetch live /object_info from a ComfyUI server and merge domains; None on failure."""
+    if not server:
+        return None
+    try:
+        import cf_http
+        info = cf_http.request_json(str(server), "/object_info", timeout=5)
+        return domains_from_object_info(info if isinstance(info, dict) else {})
+    except Exception:
+        return None
 
 
 def _cmd_check(args) -> int:
@@ -888,6 +968,7 @@ def _cmd_check(args) -> int:
         check_parameter_catalog()
     except SigmaError as exc:
         errors.append(str(exc))
+    live = live_domains(getattr(args, "server", None))
     root = Path(args.project).expanduser().resolve() if args.project else None
     if root is not None:
         cfg_path = root / "task" / "build-config.json"
@@ -897,7 +978,7 @@ def _cmd_check(args) -> int:
             if sigma:
                 try:
                     eff = check_strategy(sigma.get("profile", ""),
-                                         sigma.get("overrides"))
+                                         sigma.get("overrides"), domains=live)
                     wf_file = cfg.get("video_workflow") or (
                         cfg.get("workflows") or [{}])[0].get("file")
                     wf_path = root / "workflows" / str(wf_file)
@@ -905,7 +986,7 @@ def _cmd_check(args) -> int:
                         wf_path = root / str(wf_file)
                     if wf_path.is_file():
                         result = expand(wf_path, sigma.get("profile", ""),
-                                        sigma.get("overrides"))
+                                        sigma.get("overrides"), domains=live)
                         errors += verify_propagation(cfg, result)
                     else:
                         errors.append(f"[topology] 视频工作流文件不存在：{wf_path}")
@@ -932,15 +1013,18 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--profile", required=True, choices=sorted(PROFILES))
     e.add_argument("--overrides", help="JSON：{main:{},extend:{},continuation:{}}")
     e.add_argument("--target-sampler", help="多链工作流显式指定目标采样器节点号")
+    e.add_argument("--server", help="可选：从在线 ComfyUI /object_info 刷新枚举/范围域")
     e.set_defaults(func=_cmd_expand)
     lg = sub.add_parser("ledger", help="生成 parameter-ledger 片段（含发现映射）")
     lg.add_argument("--workflow", required=True)
     lg.add_argument("--profile", required=True, choices=sorted(PROFILES))
     lg.add_argument("--overrides", help="JSON：{main:{},extend:{},continuation:{}}")
     lg.add_argument("--target-sampler", help="多链工作流显式指定目标采样器节点号")
+    lg.add_argument("--server", help="可选：从在线 ComfyUI /object_info 刷新枚举/范围域")
     lg.set_defaults(func=_cmd_ledger)
     c = sub.add_parser("check", help="校验能力注册/参数目录/工程穿透")
     c.add_argument("--project")
+    c.add_argument("--server", help="可选：从在线 ComfyUI /object_info 刷新枚举/范围域")
     c.set_defaults(func=_cmd_check)
     args = ap.parse_args(argv)
     return args.func(args)

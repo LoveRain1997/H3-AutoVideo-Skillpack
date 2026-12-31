@@ -5,9 +5,9 @@
 > **什么时候读**：任务的执行引擎是 Tela（`task/build-config.json` 的 `engine: "tela"`），要写构建配置、改 Tela 模板参数、排查 Tela 路线的报错时。
 > **不用读**：只用 ComfyUI 的任务；只做提示词 / 设计、不出片的任务。
 > **配套**：安装、权重、环境探针见 `TELA_SETUP_GUIDE.md`；构建配置的通用合同见 `build-config.md`（本文只写 Tela 特有的部分）。
-> **事实来源**：模型原生提示词语法、权重与采样配方、CLI 参数组合、量化/显存优化以 Tela 官方 Skill（`D:\Users\Administrator\StudioProjects\tela\skills\tela`，当前文档 0.6.0；本机二进制 `tela 0.6.1 (abi v5)`）为引擎知识权威；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现与本仓库验证记录为准。本文只记录 H3 Skillpack 的模板、映射、消费者与验证状态，不复制整套 Tela 参数表。Tela 官方文档不是艺术创作权威，也不替代本仓库实际运行验证。`tools/compat.py` 的验证基线仍为 0.5.26；0.6.1 目前只做 CLI 参数只读核对，未完成真跑前不得标成已验证。
+> **事实来源**：模型原生提示词语法、权重与采样配方、CLI 参数组合、量化/显存优化以 Tela 官方 Skill（`D:\Users\Administrator\StudioProjects\tela\skills\tela`，当前文档 0.6.0；本机二进制 `tela 0.6.1 (abi v5)`）为引擎知识权威；本包的行为以 `runner/run_all.py`、`templates/build.py` 的实现与本仓库验证记录为准。本文只记录 H3 Skillpack 的模板、映射、消费者与验证状态，不复制整套 Tela 参数表。Tela 官方文档不是艺术创作权威，也不替代本仓库实际运行验证。`tools/compat.py` 的验证基线已升到 0.6.1；0.6.1 完成的是模板 / 映射 / 预检 / 单测层面的静态适配，除下文明确标注“真机通过”的条目外，不得当成真实出片已验证。
 
-准备视频工程时，先确认实际 CLI 或服务端版本。只有显式选择 FP16 视频解码才要求 Tela 0.5.22+ 和对应 VAE。按 `TELA_SETUP_GUIDE.md` 核对每个 Job 的 quant、模型档案及权重，不因升级改动默认配方。CLI 能识别参数不能证明生成效果。0.6.1 的 `render --help` 已出现 `--first-frame/--last-frame` 与 `--ref/--refmod/--pins` 组合参数、`--dub`、`--facefix`、`--canvas/--mask`、`--latent-upscaler`、`--controlnet`、`--guidance`、`--slg`、`--dial`、`--shots`、`--extend` 等入口；H3 是否支持以现有模板和消费者为准，不能仅凭 help 宣称已接入。
+准备视频工程时，先确认实际 CLI 或服务端版本。只有显式选择 FP16 视频解码才要求 Tela 0.5.22+ 和对应 VAE。按 `TELA_SETUP_GUIDE.md` 核对每个 Job 的 quant、模型档案及权重，不因升级改动默认配方。CLI 能识别参数不能证明生成效果。`tools/compat.py` 登记了 0.6.0 / 0.6.1 的能力门槛（Latent Extend、`--prefix-noise-aug`、`--residency/--one-shot`、`:w<spec>/:prompt/--prompt-refs`、首尾帧与参考组合）；H3 是否支持以现有模板和消费者为准，不能仅凭 help 宣称已接入。当前未接入的 0.6.x 能力见 §11。
 
 ## 1. 定位
 
@@ -31,7 +31,9 @@ Tela 模板是一个与 ComfyUI API 格式**同构**的单节点图：
 
 | 模板 | class | 用途 | 默认配方 |
 |---|---|---|---|
-| `templates/tela/tela-video-ref2va.json` | `TelaVideo` | 多参考图视频（Ref2VA）、动作引导、普通连续性参考 | 官方 Ref2VA 采样：`lcm` + `steps=6` + `cfg=1.0` + `shift=6/3` + 官方 Pika knots；Pika 6 步 LoRA `:fold`（INT8/BF16）或 `:branch`（NVFP4/INT4）；底模由 `resolve-ref2va` 按硬件档注入官方 INT8 或官方 NVFP4，`spark on`，`audio generate`，8 个图片槽 |
+| `templates/tela/tela-video-ref2va.json` | `TelaVideo` | 多参考图视频（Ref2VA）、动作引导、普通连续性参考 | 官方 Ref2VA 采样：`lcm` + `steps=6` + `cfg=1.0` + `shift=12/3`（官方 Pika H3 Flex 表）+ 官方 Pika knots；Pika 6 步 LoRA `:fold`（INT8/BF16）或 `:branch`（NVFP4/INT4）；底模由 `resolve-ref2va` 按硬件档注入官方 INT8 或官方 NVFP4，`spark on`，`audio generate`，8 个图片槽 |
+| `templates/tela/tela-video-fl2va.json` | `TelaVideo` | 首尾帧严格锚定（FL2VA）；0.6.1 起可与参考图、不冲突 `pins` 组合 | 官方 0.6.1 i2v 配方：官方 `minimax_h3_fl2va_pruned_int8_convrot.safetensors` + LightX2V 8-step Turbo LoRA `:fold`，`euler` / `shift=6/3` / 官方 9 点 knots，`spark on`，`audio generate`；首/尾帧 + 8 图片槽 + `pins`。慢速高平滑档：同权重 `--lora none --sampler euler --steps 25 --shift 6/3` |
+| `templates/tela/tela-video-i2va.json` / `tela-video-l2va.json` | `TelaVideo` | 单首帧 / 单尾帧锚定 | 同 FL2VA 官方 8-step 配方；单帧槽 + 8 图片槽 + `pins` |
 | `templates/tela/tela-image.json` | `TelaImage` | 静态图（`frames=1`，走 Ref2VA 权重） | 官方 INT8 Ref2VA + Pika LoRA `:fold` + `image_vae auto`，4 个图片槽 |
 
 权重清单（哪个方案要哪些文件、放哪个子目录、官方下载命令）只在 `templates/tela/profiles.json` 一处维护。
@@ -72,9 +74,9 @@ Tela 特有的写法只有下面几条。
 | Profile / 需要 | Tela 模板 | 关键输入 |
 |---|---|---|
 | Ref2VA 多参考（人物 / 服装 / 场景 / 道具） | `tela-video-ref2va` | `ref_image_0..7`、`ref_video_0`、`ref_audio_0` |
-| FL2VA 首帧 + 尾帧，严格起止姿态 | `tela-video-fl2va` | `first_frame`、`last_frame` |
-| I2V 单起始画面 | `tela-video-i2va` | `first_frame` |
-| 只有结束画面 | `tela-video-l2va` | `last_frame` |
+| FL2VA 首帧 + 尾帧，严格起止姿态 | `tela-video-fl2va` | `first_frame`、`last_frame`；可加 `ref_image_0..7`（`<Picture 1..>`）与不冲突 `pins` |
+| I2V 单起始画面 | `tela-video-i2va` | `first_frame`（可加 `ref_image_*`） |
+| 只有结束画面 | `tela-video-l2va` | `last_frame`（可加 `ref_image_*`） |
 | pi-H3 1.5 DWD 4-step | `tela-video-fl2va` + `dwd_adapter` + `sampler=piflow` | `first_frame` / `last_frame`；官方 FL2VA INT8 基座 + `pi_h3_1_5_4step_*`；不支持多参考 |
 | pi-H3 1.0 DWD 4-step（legacy） | `tela-video-fl2va` + `dwd_adapter` + `sampler=piflow` | `first_frame` / `last_frame`；hybrid INT8 基座 + `pi_h3_4step_*`；本机已实测 |
 | pi-H3 1.5 / 1.0 DWD 2-step | 同上 | 1.5 与 1.0 的 2-step Adapter 不通用；1.5 本机未装，1.0 已实测 |
@@ -102,7 +104,7 @@ Ref2VA 模板。多参考与首尾帧是两种条件能力，不能互相冒充�
 | `seed` | `{"node": "1", "field": "seed"}` | `seed` |
 | `seconds` | `{"node": "1", "field": "frames", "source": "seconds", "transform": "seconds_to_frames_17k5"}` | `frames`。必须带这个 transform：Tela 的视频帧数是 17k+5 网格 |
 | `width` / `height` | `{"node": "1", "field": "width"}` / `height` | `width` / `height`，由 `output` 的画幅、清晰度与 `align` 算出 |
-| `image_input` | `{"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"}` | `ref_image_0`、`ref_image_1`… 多槽逐位注入 |
+| `image_input` | `{"node": "1", "field": "ref_image_{i}", "placeholder_field": "ref_image_{i}"}` | `ref_image_0`、`ref_image_1`… 多槽逐位注入（Ref2VA 与 FL2VA/I2VA/L2VA 模板都有 8 图槽） |
 | `audio_input` | `{"node": "1", "field": "ref_audio_0", "source": "audio"}` | 外部交付音频 → 强制音轨语义（仅显式 `dialogue_drive` / `audio_lock`；不能当音色参考） |
 | `voice_references`（场景字段，非 `video_map`） | Runner 自动把 `voice_references[].file` 写入 `voice_reference_files`；提示词里对应 `<Audio 1..N>` | **默认正式对白音色身份参考**：`--ref voice.wav` + 显式 `--audio generate`；只锁声线，不复制台词/情绪；与 `audio_file` 互斥 |
 | `video_input`（动作引导 / 普通参考视频） | `{"node": "1", "field": "ref_video_0", "source": "source_video"}` | 引导视频 → `ref_video_0`（提示词里是 `<Video 1>`）；普通连续性不要用它接上一段产物 |
@@ -148,6 +150,7 @@ Runner 按固定顺序把输入交给 Tela，提示词里的编号以这个顺�
 - 新工程一段的 `video_input` 只能指向 `ref_video_0`。段上有 `video_ref` 而模板没接住、或反过来，都报错。显式 `runtime_refs` 截帧走 `image_input`，不占 `video_input`。
 - 显式 `runtime_refs` 要求 `source_job` 已生成。
 - 每段走 Model Profile 选定的模板槽：Ref2VA 用 `ref_image_*`，FL2VA / I2VA / L2VA 用 `first_frame` / `last_frame`；提示词的 `<Picture N>` 只能引用模板实际接住的槽，图片直接送入，引导视频走 `ref_video_*`，交付音轨走 `ref_audio_0`（`fully_copy`），音色参考走 `voice_references`（独立 `--ref` + `--audio generate`，只锁身份）。
+- **参考修饰后缀（Tela 0.6.x，仅 cli 通道）**：段级 `ref_modifiers` 是字符串数组，按参考图顺序一一对应（空位写 `""`）；每项可写 `WxH` / `Xmp` / `match` / `max` / `w0` / `w0-2` / `w0,2` / `prompt`，多个用 `:` 连接（如 `"0.92mp:prompt"`、`"w1"`）。后缀不改变 `<Picture K>` 编号；音频参考不接受 `:w<spec>` / `:prompt` / `:match` / `:max`；`prompt`（纯提示参考）不能与 `pins` 钉住的槽同用；`w<spec>` 只在分窗（windowed）任务里有实际作用域。server 通道不支持参考修饰后缀，写了会直接报错。
 
 `tools/final_format.py` 按 `project.json` 的 `engine` 切换规则：`<Video 1>` 只允许出现在 Tela 的动作引导段；动作引导段的 `video_ref` 不占“续接段比例”的预算。ComfyUI 任务的校验规则一致。
 
@@ -170,6 +173,7 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 | `steps` 与显式 `knots` 同时声明 | 仅下发 `options` 中的 `knots=…` | 仅下发 `--knots`，防止后到的 `--steps` 清空曲线 |
 | `window_frames` / `window_overlap` / `window_rope` / `window_blend` | **HTTP 请求级不许出现**：serve 只认启动参数，请求里传了会被静默忽略；windowed 只走 cli | **cli 合法**：Runner 按段级 `window_plan` 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope`；`windowed` 在 server 通道直接拒绝 |
 | 其余标量键（`shift`、`knots`、`spark`…）与任何列表值 | `options` 数组里的 `键=值` | 同上，列表逐项重复 |
+| `dwd_adapter`、`remake`、`ref_cache`、`spark` | 同名 JSON 字段 / `options`（按键分派） | `--dwd-adapter` / `--remake` / `--ref-cache` / `--spark` |
 | `audio` | `audio`：**只收模式词** `forced` / `generate` / `none` | `--audio <模式词>`（另有 `--audio <音频文件>` 时表示输入/时间窗锁定，**不是**音色参考） |
 | `lora`（列表） | `options` 里的 `lora=<spec>`，逐条 | `--lora <spec>`，逐条 |
 | `quant`（`a=b,c=d`） | `quant` 字符串原样 | `--quant a --quant c`，逐项 |
@@ -187,11 +191,11 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 
 **0.5.x 接口变化（2026-12-10 核对 0.5.4）**：
 
-> **版本门槛**：最低 **0.4.31**，验证基线 **0.5.26**（0.5.22 及更早仍按能力位运行，0.5.23+ 的优化项由版本门槛自动跳过）；高于 0.5.26 视为未验证，先跑 `tools/engine_smoke_matrix.py`。**0.4.36+** 才有单请求多 guide 槽，**0.5.0+** 才有 `serve --api-key` 与文本量化 `auto|nvfp4|nvfp4a8`。`python scripts/h3av.py compat` 会按本机 `TELA_BIN` 打印实际判定；`tools/tela_env.py check` 也会带一行「兼容性」。低于 0.4.31 由探针和 Runner 直接阻断，不静默降级。
+> **版本门槛**：最低 **0.4.31**，验证基线 **0.6.1**（0.5.22 及更早仍按能力位运行，低于门槛的优化项由版本号自动跳过）；高于 0.6.1 视为未验证，先跑 `tools/engine_smoke_matrix.py`。**0.4.36+** 才有单请求多 guide 槽，**0.5.0+** 才有 `serve --api-key` 与文本量化 `auto|nvfp4|nvfp4a8`；**0.6.0+** 才有 Latent Extend（`.safetensors` 续接 + `--decode=off` + `tela decode`）、`--prefix-noise-aug`、`--residency keep|park`、`--one-shot`、`--ram-budget`、`:w<spec>` / `:prompt` / `--prompt-refs`；**0.6.1+** 才有首尾帧与 `--ref` / `--refmod` / 不冲突 `--pins` 组合。`python scripts/h3av.py compat` 会按本机 `TELA_BIN` 打印实际判定；`tools/tela_env.py check` 也会带一行「兼容性」。低于 0.4.31 由探针和 Runner 直接阻断，不静默降级。
 
 - `/v1/videos` 的异步任务流（202 → 轮询 `status`/`progress` → `/content` → `DELETE`）是本包唯一使用的视频任务通道。
 - **鉴权**：`serve --api-key` / `TELA_API_KEY` 会拦下 `/v1/*`、`/free`、`/render`。Runner 读取同一个 `TELA_API_KEY` 并给所有 Tela 请求带 `Authorization: Bearer …`；启动器拉起的 serve 继承环境变量，因此两端一致。用户手动起服并设了 key 时，Runner 所在进程也要有同名环境变量。
-- `--quant text` 新增 `auto|nvfp4|nvfp4a8`，缺省由 `int8` 改为 `auto`（有 w4a8 / nvfp4a8 文本编码器时会自动选）。本包仍显式写 `text=int8`（`execution-policy.json.tela_text_quant`），保证不同机器产物一致；要用 4-bit 文本编码器就显式改这个字段，不要依赖 auto。
+- `--quant text` 合法值为 `auto|int8|int4|w4a8|w4a16|nvfp4|nvfp4a8|bf16`（0.6.1）。`execution-policy.json.tela_text_quant` 写哪个值，启动器就把它拼进 `tela serve --quant text=…`；留空则让 Tela 用 `text=auto` 按已装权重自动选。CLI 通道的 `render` 请求不带 `text=` 时同样走 Tela 的 `auto`，要固定文本精度就在 `tela_serve_args` 或模板 `quant` 里显式写。
 - 采样器扩到 10 个（`lcm` / `euler` / `piflow` / `res_2s` / `euler_ancestral` / `res_multistep` / `dpmpp_2m` / `dpmpp_2m_sde` / `er_sde` / `dpmpp_3m_sde`）。模板默认 `lcm` 不变；带历史槽的采样器分窗时必须用 `pin` / `pin:carry`，`warmup` / `average` 只适用于 0-history sampler。
 - 新增 serve/render 参数：`--gpu-limit`、`--preload-codecs`、`--window-blend auto|average|pin[:carry]|warmup[:steps[:carry]]`。`server` 通道把窗口参数交给 `tela serve` 启动层；`cli` 通道由 Runner 按段级 `window_plan` 给每个 Job 追加 `--window-frames / --window-overlap / --window-blend / --window-rope` 到 `tela render`。`windowed_long_video` 默认 `124` 帧 / overlap `22` / `warmup:4:5`（有 guide 时 `average`），`rope=global`；窗口数由构建期计算，不手填。
 - **0.5.23+ 性能优化**：`execution-policy.json` 新增 `tela_spectral` / `tela_step_cache` / `tela_video_codec` / `tela_video_preset` / `tela_prefix_noise_aug`，Runner 提交前经 `tools/tela_optimizations.py` 按版本与镜头形态裁决，显式模板参数优先。`spectral`（0.5.23+，auto 用 0.5.24+ speed）不与 `--window-frames` 共存：`cli` 单次任务自动省略窗口参数后启用，`serve` 启动带窗口参数时跳过；`step_cache liteca`（0.5.24+）只给 10 步以上确定性单阶段 ODE；`video_codec auto` + `video_preset p4`（0.5.24+）由 Tela 探测 NVENC 并回退 libx264；`prefix_noise_aug` 仅 0.5.26+ 且显式配置并配合 pin 窗口时使用。HTTP 通道会把本地参考文件转 data URI，并移除被 serve 拒绝的 `quant` 与 `--allow-local-paths` 依赖。
@@ -249,9 +253,10 @@ Runner 把填好值的节点转成请求时空值（`""`、`null`、`steps=0`）
 - `width`、`height` 是 32 的正倍数。
 - 参考图数量不超过模板接住的槽数（多出的会被静默丢弃，所以直接报错）。
 - `video_input` 指向 `ref_video_0`，且与本段有没有 `video_ref` 一致；需要上一段身体状态时在 `reference-map.per_segment.runtime_refs` 显式截帧，或改用 FL2VA 首尾帧。
-- 首尾帧不与参考图 / 引导视频 / `pins` 同用；`pins` 的帧号数等于参考图数。
+- 首尾帧可与参考图、引导视频、不冲突的 `pins` 组合（Tela 0.6.1）；`pins` 的帧号数等于参考图数，且不得与首帧（帧号 `0`）或末帧（帧号 `frames-1`）碰撞。
 - 模板有 `checkpoint`；`audio` 是 `forced` / `generate` / `none`；配了音频文件就不能是 `none`；`forced` 必须有引导视频或外部音频。
-- 预量化权重上的 LoRA 模式按权重族分开：INT8/BF16 用 `:fold`（官方 Ref2VA 默认）或 `:branch` / `:ref`；INT4/NVFP4 只能用 `:branch` / `:ref`。`lcm` 采样必须配 LoRA。
+- 预量化权重上的 LoRA 模式按权重族分开：INT8/BF16 用 `:fold`（官方默认）或 `:branch` / `:ref`；INT4/NVFP4 只能用 `:branch` / `:ref`。`lcm` 采样必须配 LoRA（Ref2VA 主干）；首尾帧族（FL2VA/I2VA/L2VA）走官方 euler 8 步（带 LightX2V LoRA）或 25 步 base（无 LoRA），不受这条 `lcm` 规则约束。
+- 窗口零历史采样器集合以 Tela 0.6.1 为准：`lcm` / `euler` / `euler_ancestral` 可配 `average` / `warmup`；其余（含 `res_multistep`、`dpmpp_*`、`er_sde`）只能用 `pin` / `pin:carry`。0.6.x 已不存在的 `heun` / `dpm2` / `ddim` 不再列入。
 - 参考输入的扩展名在 Tela 认的清单里。
 - 引导视频恰好 24 fps（不满足报错）；比本段长只告警（Tela 只按开头的帧做动作）；`audio=forced` 时引导视频必须带音轨。
 - **窗口计划**：构建期给每段写 `render_strategy` 与 `window_plan`。Tela 引擎单次采样上限仍是 651 帧，但 **Skillpack 不支持单窗长视频**：只有普通短片段（124 帧以内，即一个默认窗口）才允许 `single_pass`；超过这个范围的同一不中断长镜头统一进入 `windowed_long_video` 连续窗口生成（单 Job 内窗口化），跨 Job 则走 `tela_extend`。显存估算或历史 OOM 只给出风险提示/`action=review_memory`，不自动拆窗。窗口帧数必须落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 计算并与 ` || ` 提示词块数完全一致；不一致直接构建失败。`server` 只允许 `single_pass`，`windowed` 第一阶段只走 `cli`；HTTP 请求级 `window_*` 会被静默忽略。生成窗口不是导演镜头：执行层分窗不要求导演重写镜头结构。
@@ -344,7 +349,9 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 ## 11. 不做的事与已知限制
 
 - 不用 Tela 的 `--shots` 批量分镜、RefMod、Viggle 预设、`tela quantize`；不改 Tela 仓库。
-- 官方底模必须经 `plan` + 用户确认后下载：`python tools/setup_tela.py plan --tier auto|int8|nvfp4` 只读列缺，用户确认后 `apply --plan <plan.json> --confirmed`；已有官方权重不重复下载。启动器在工程未记录 checkpoint 时先 `resolve-ref2va` 只读解析，缺权重才列清单并询问；静默模式不下载。
+- **Tela 0.6.x 尚未接入 Runner 的能力**（只做到 compat 登记 / 模板槽位 / 参数解析）：Latent Extend 的 `.safetensors + --decode=off + tela decode` 链路（跨段 Extend 仍走原 mp4 尾部重编码桥接，功能可用但不是 latent 无损方案）；`--residency` / `--one-shot` / `--ram-budget` 的 policy 开关（需要时写进模板键、`tela_serve_args` 或环境变量）。参考修饰后缀（`ref_modifiers`）已按 §4 接入 cli 通道但尚未真机验证。不得把这些说成已接入或已验证。
+- **FL2VA 官方权重已在本机补齐（2026-12-31）**：`E:\Users\Administrator\Documents\ComfyUI\models\diffusion_models\minimax_h3_fl2va_pruned_int8_convrot.safetensors`（20,970,379,616 B，sha256 `e889202c…03c47a`，官方 `Comfy-Org/MiniMax-H3`）与 `...\models\loras\minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors`（1,956,193,000 B，sha256 `08cfe946…f9980`，官方 `lightx2v/Minimax-h3-Turbo` 的 768p 版；`Comfy-Org/MiniMax-H3` 里的同名文件不带 `768p` 后缀，不要混用）。`tela doctor` 已识别两份文件，`tela_env.py check` 与 `setup_tela.py plan` 均无缺件；但 FL2VA/I2VA/L2VA 官方 8-step 配方尚未真机出片，不得写成已验证。缺权重时仍按硬失败处理，不静默回退 hybrid。
+- 官方底模必须经 `plan` + 用户确认后下载：`python tools/setup_tela.py plan --tier auto|int8|nvfp4` 只读列缺（含 `base` + `ref2va` + Pika LoRA，以及 `group=fl2va` 的 FL2VA 主权重与 LightX2V 8-step LoRA），用户确认后 `apply --plan <plan.json> --confirmed`；已有官方权重不重复下载。启动器在工程未记录 checkpoint 时先 `resolve-ref2va` 只读解析，缺权重才列清单并询问；静默模式不下载。
 - 基础组件 / LoRA / 可选图像 VAE 的完整权重清单由 `python tools/setup_tela.py plan --models <根目录>` 生成（同一份 `profiles.json`，官方 repo + path 拼直链）；用户确认后 `apply --plan plan.json --confirmed` 才下载。Pika LoRA 官方未给仓库内路径时只给仓库地址并标 manual，不猜路径。
 - 引导视频没有起点偏移；`pins` 不能用于多参考图的续接；**参考视频单条硬上限 10 秒、24 fps**（翻拍直传与动作迁移统一；超过直接报错、不自动截断；段长不足 10 s 时按 5+17k 网格裁到段长），默认只允许 1 条，只有显式 `guide_mode: "concat"`（合计 ≤10 s）或 `"slots"` 才动多段（要服务端 ≥0.4.36，且多条会吃显存）。
 - 舞蹈/动作迁移两个引擎都支持，**默认都只送 1 条参考视频**（多条直接报错；显式 concat 才拼、且合计 ≤10 秒；多条 guide 各自进 conditioning + VAE，实测容易爆显存）。ComfyUI 的 `ref_videos` 节点上限 3 条、Tela 0.4.36+ 可 4 条，只有显式 `guide_mode: "slots"` 才用多槽。判断某份 CF 工作流能不能做，看 `h3av capability context --project P` 的实际能力解析或工作流里的 `ref_videos` 已接槽数，别按 `inputs` 里有没有 `ref_videos` 键来猜——autogrow 槽没连线时根本不出现在 `inputs` 里。CF 的空 guide 槽必须摘链，否则 `video=""` 会报 `could not be loaded with cv`。
@@ -369,6 +376,7 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 | 真机冒烟（静态图、单图视频、带音频、续接、中文路径暂存、当时 `nvfp4` 与 `nvfp4a8` 对比） | **静态图 / 单图视频 / 带音频 / 续接已通过**（0.29MP / 39 帧：三段 416×736 @24fps 全含 aac 音轨、续接末帧进 `<Picture 2>`、TelaImage 出 0.96MP PNG；实测 nvfp4 装载 2.9 s、50/50 层驻留 11.4 GB、文本编码器 mmap 流式、每段 ~19 s）。**中文路径暂存与 `nvfp4` / `nvfp4a8` 量化对比仍未实测**。另见 `TELA_SETUP_GUIDE.md` §10 两条实机新坑：serve 缺省 checkpoint 指向社区权重需 `--checkpoint` 覆盖；原缺省端口 8765 会落在 Hyper-V 保留端口段（WSA 10013），现缺省改为 8791，且启动器遇占用/保留段会自动换端口 |
 | 动作迁移（多段参考 → `prepare_guide` 归一 → 单 guide 出片） | **已通过**（2026-12-08，0.4.31 + RTX 5080 16GB + `dit=nvfp4a8 / vae-video-dec=int8 / text=int4`，当时配置；现默认 `dit=int8`）：两段各 3 s 带音轨参考 → `S01_guide.mp4` 672×1184 / 73 帧 / 音轨完整 → 出片 672×1184 / 3.04 s / 带音轨（DiT 59 s）。`--quant` 必须拆成多个参数，逗号串会被 Tela 拒 |
 | 0.5.4 升级 + 多 guide 直送 + 图片生成 | **已通过**（2026-12-08，tela 0.5.4 `abi v4`，RTX 5080 / 16GB，0.1 MP·224×416·22 帧·2 步）：`serve` 8 s ready；同一工程 3 个图片任务（文生图 / 单图改 / 双图改，224×416 PNG 全部落盘）+ 8 个视频组合（单图、双图、1/2/3 条 guide、2 guide + 独立音频、续接末帧、generate 音轨）全部出片；2 条与 3 条 guide 单请求直送 `/v1/videos` 成功（4.3 s / 5.6 s）。**多 guide + `audio=forced` 不给独立音频会被服务端拒**，Runner 现在提交前就拦 |
+| 0.6.1 静态适配 | **已通过（仅静态层面）**：`compat.TELA_TESTED=(0,6,1)` 与 0.6.0/0.6.1 能力门槛登记；`prefix-noise-aug` 门槛改 0.6.0；FL2VA/I2VA/L2VA 预检不再误拦、允许参考图与不冲突 pins、碰撞帧号报错；窗口零历史采样器集合更新；drift 登记改用到的 0.6.x 参数；`tela_env.py check` 与单测。官方 FL2VA INT8 与 LightX2V 8-step LoRA 已于 2026-12-31 落盘并经 `tela doctor` 识别、SHA256 对上 Hugging Face。**仍未做真实出片验证**：0.6.1 的官方 8-step 首尾帧配方、参考组合与 latent Extend 均无真机片样 |
 
 
 

@@ -1,6 +1,6 @@
 ---
 name: galgame-runtime
-description: Run, lint and distribute the native Ren'Py Galgame project (game/*.rpy + game/images) through h3av galgame and tools/galgame_renpy.py; includes static project check, mock images and ComfyUI/Tela image generation helpers.
+description: Run, lint and distribute the native Ren'Py Galgame project (game/*.rpy + game/images) through the `h3av galgame` CLI and tools/galgame_renpy.py; includes static project check, mock images and ComfyUI/Tela image generation helpers.
 ---
 
 # Galgame Runtime｜Ren'Py 原生工程运行与构建
