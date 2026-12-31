@@ -2330,27 +2330,27 @@ def _library_search(library, terms, limit, project=None, route=None):
             matched = [term for term in queries if term in title or term in folded]
             if not matched:
                 continue
-            title_matches = sum(term in title for term in matched)
-            score = (len(matched), title_matches)
+            # Pure literal locator: heading-title literal match first, then document position (no term-count relevance score).
             # Excerpt is a locator, never a claim of full source coverage.
             excerpt = next((line.strip() for line in own.splitlines()
                             if any(term in line.casefold() for term in matched)), heading)
             kind_hint = "case" if any(ents[e].get("case") for e in eids if e in ents) else "creative_method"
             layer_rank = {"L1": 0, "L2": 1, "L3": 2}.get(layer, 3)
             row = {"path": path, "layer": layer, "state": state,
+                "title_match": any(term in title for term in queries),
                 "cross_route": state == "incompatible",
                 "kind_hint": kind_hint, "entry_ids": eids, "sha256": rr._sha(data),
                 "heading": heading, "start_line": start, "end_line": own_end,
                 "section_end_line": end, "matched_terms": matched, "excerpt": excerpt[:240]}
             if state == "incompatible":
                 cross_route_hits.extend(eids)
-            hits.append((score, layer_rank, path, start, row))
-    hits.sort(key=lambda x: (-x[0][0], -x[0][1], x[1], x[2], x[3]))
+            hits.append(row)
+    hits.sort(key=lambda r: (0 if r['title_match'] else 1, {"L1": 0, "L2": 1, "L3": 2}.get(r["layer"], 3), r["path"], r["start_line"]))
     out = {"library": library, "method": "lexical_section_locator",
            "query_tokens": queries,
            "routes": definition.get("routes", []), "layer": definition.get("layer", ""),
            "policy": kres["policy"], "total": len(hits),
-           "results": [row[4] for row in hits[:limit]],
+           "results": hits[:limit],
            "next": "Use knowledge chapter --path PATH [--locator HEADING] for exact section text (or reading page --start START_LINE --end END_LINE). "
                    "kind_hint=creative_method 是创作方法原文，case 是案例参照；命中只用于定位，不等于已阅读、已授权或已采用。"
                    "L2/L3 knowledge used in shots must be authorized in knowledge_policy.select and declared in the shot knowledge_refs."

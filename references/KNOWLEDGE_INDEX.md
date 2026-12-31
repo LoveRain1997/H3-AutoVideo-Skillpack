@@ -103,7 +103,7 @@
 | `required` | 当前路线默认必读范围（L0 + 当前路线 L1）；阶段强绑定仍以阅读计划 `current` 为准 | 路线合同决定；不需要手写 |
 | `selected` | 项目已选 | 来自 `knowledge_policy.select` 或[短剧明确需求](agent-knowledge-use-protocol.md)；镜头 `knowledge_refs` 只引用项目有效选择 |
 | `available` | 可检索但不进入当前上下文；不是推荐全读 | 不写任何字段；用 `knowledge search --semantic` 按专业问题定位（已知精确术语才用词面定位） |
-| `excluded` | 明确排除，不得主动加载或检索命中 | `knowledge_policy.exclude` / `exclude_layers`；或 L3 未选择时默认隔离。跨路线 `routes` 标签不拦截语义检索，跨域命中标 `cross_route` |
+| `excluded` | 明确排除，不得主动加载或检索命中 | `knowledge_policy.exclude` / `exclude_layers`；或 L3 未选择时默认隔离。跨路线 `routes` 标签不拦截检索、显式 `select` 或镜头引用，检索跨域命中标 `cross_route` |
 
 项目级示例（普通日常舞蹈，明确不要特效/幻想/战斗）：
 

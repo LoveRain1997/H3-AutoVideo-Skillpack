@@ -371,46 +371,10 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
         out["motion"] = {"path": "references/source-library/dance-motion-chain-h3-Rev1.14.md",
                          "purpose": "跨族身体机制、完整动作链和摄影范本；按音乐和身体任务组合、变奏",
                          "navigation": "reading page --outline；knowledge search --project P --motion ID/动作机制"}
-    # Creative discovery is optional navigation, never a receipt or judgement.
-    if route in ("motion_transfer", "galgame"):
-        path, locator = {
-            "motion_transfer": ("skills/video-reverse/references/source-evidence.md",
-                                "### 翻拍与动作迁移：先做二选一"),
-            "galgame": ("skills/galgame-director/references/canon-and-routes.md",
-                        "### 3. 路线图与节点设计"),
-        }[route]
-        out["creative_exploration"] = {"practice": [{"path": path, "locator": locator}]}
-    if route in (None, "dance", "drama"):
-        if route == "dance":
-            from review_coverage import dance_questions
-        out["creative_exploration"] = {
-            "method": "references/film-directing-knowledge/DIRECTING.md",
-            "locator": "## 5A. 艺术构思：从效果倒推、试演、再取舍（dance / drama）",
-            "questions": (
-                list(dance_questions().values())
-                if route == "dance" else
-                ["哪个行为或声音让观众改变对人物的理解？", "看说话者还是倾听者，提前知道还是延迟揭示？"]
-                if route == "drama" else
-                ["观众应感知何种变化？", "哪种身体、表演、摄影或声音机制能实现它？"]
-            ),
-            "compare": "关键段先比较持续观看与切换视点对动作或信息的得失。意图确定后再分配 Job。",
-            "problem_index": "references/KNOWLEDGE_INDEX.md",
-            "discover_hint": "先按当前创作问题拆解语义意图并用 knowledge search --semantic 召回候选（也可查 KNOWLEDGE_INDEX.md 问题入口或 browse 分类），"
-                             "选定后用 knowledge chapter 读取对应章节；词面 search 仅用于已知确切名称的术语定位。",
-            "note": "按实际目标探索，不增加创作产物或审美门禁。"
-        }
-    out["next"] = ("本导航已包含索引入口与四态；L2 技法按镜头需要在 knowledge_policy.select 选择，"
-                   "L3 风格/案例默认隔离、明确需要才选择；项目镜头用 knowledge_refs 声明本镜所用知识，"
-                   "用 knowledge context --project P 查看注入结果，knowledge check 核对排除与授权。"
-                   "确定创作问题后用 knowledge search --semantic 传入拆解出的问题召回候选，并用 knowledge chapter 读取原文；"
-                   "词面 knowledge search（不带 --semantic）只在已知确切术语名时使用。")
-    if (stage in ("design", "prompts") and route in ("dance", "drama", "motion_transfer")
-            and kres["entry_states"].get("L1.camera_directing") in ("required", "available", "selected")):
-        out["creative_exploration"]["camera"] = {
-            "path": "references/physical-camera-and-movement.md", "locator": "## 物理机位与人物朝向",
-            "query": ('knowledge search ' + ('--project P ' if root else '') +
-                      '--library camera "<已知机位或运镜名称>"'),
-            "apply": "遇到机位、朝向或运动表达问题时按本节试演人物与机位路径；选定的起幅、触发、光轴、空间参照、落幅写回原镜头设计。固定机位也是合法选择。"}
+    out["next"] = ("本导航只提供知识索引、四态与关系入口，不内置固定艺术推荐章节。"
+                   "AI 按当前创作问题用 knowledge search --semantic 自主召回并用 knowledge chapter 读原文；"
+                   "L2 技法写入项目 knowledge_policy.select、镜头用 knowledge_refs 声明后由 knowledge context 交付正文，"
+                   "跨业务路线知识默认可共享；L3 默认隔离，项目显式选择后使用；knowledge check 核对排除与授权。")
     return out
 
 
@@ -480,11 +444,6 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
     knowledge_paths.update(selected_paths)
     navigation = knowledge_browse(route, stage, policy, root=root,
                                   contract=contract_doc, resolved=kres)
-    # The artistic method is an applicable focus source, not a gate or full-library load.
-    # Surface it in the first-screen reading plan before an open creative task is designed.
-    creative = navigation.get("creative_exploration", {})
-    if stage == "design" and route in ("dance", "drama") and creative.get("method") in knowledge_paths:
-        focus[creative["method"]] = "读取 §5A：从目标观看效果探索、比较和试演；按具体创作问题应用，不设候选配额。"
     for key in ("design", "prompts"):
         stages[key].update(knowledge_paths)
     by_path = {item["path"]: item["why"] for item in files}
@@ -546,15 +505,6 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
         "state_note": kres["state_note"],
         "honesty_boundary": kres["honesty_boundary"],
     }
-    if stage == "design" and route == "dance" and creative:
-        available = {row["path"] for row in plan["on_demand"]} - excluded_paths
-        camera = creative.get("camera") or {}
-        creative["practice"] = [
-            {"path": path, "locator": locator}
-            for path, locator in (
-                ("skills/dance-choreography/references/composition-workflow.md", "### 从动作发展出舞句"),
-                (camera.get("path"), camera.get("locator")),
-            ) if path in available]
     if stage in ("design", "prompts") and not (scope == "design_only" and stage == "prompts"):
         plan["knowledge_navigation"] = navigation
         rule = policy["writing_briefs"]

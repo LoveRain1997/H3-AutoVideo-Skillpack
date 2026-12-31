@@ -187,22 +187,11 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             section = project_cli.next_action(root, section="capabilities")
             self.assertIn("creative_brief", section)
             self.assertNotIn("creative_brief", section["agent_head"])
-            import review_coverage
-            self.assertEqual(task["creative_exploration"]["questions"],
-                             list(review_coverage.dance_questions().values()))
+            self.assertNotIn("creative_exploration", task)
+            self.assertNotIn("creative_exploration", payload["agent_head"])
             self.assertIn("knowledge context", task["commands"]["dance_job"])
-            chapters = task["creative_exploration"]["practice"]
-            camera = task["creative_exploration"]["camera"]
-            self.assertEqual(chapters[1]["path"], camera["path"])
-            self.assertEqual(chapters[1]["locator"], camera["locator"])
-            self.assertEqual(len(chapters), 2)
-            for chapter in chapters:
-                self.assertTrue(chapter["path"])
-                self.assertTrue(chapter["locator"])
-                self.assertNotIn("text", chapter)
-            details = project_cli._advance_task_context({"stage": "design", "knowledge_navigation": {
-                "creative_exploration": {"practice": [chapters[0]]}}}, details=True)
-            self.assertTrue(details["creative_exploration"]["practice"][0]["text"].startswith(chapters[0]["locator"]))
+            details = project_cli._advance_task_context({"stage": "design", "knowledge_navigation": {}}, details=True)
+            self.assertNotIn("creative_exploration", details)
             self.assertNotIn("stage_context", task)
             self.assertIn("--section sources", task["commands"]["sources"])
             self.assertFalse((root / "task/reading-receipt.json").exists())
@@ -253,9 +242,8 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         import capability_engine as ce
         import reading_receipt as rr
         nav = rr.knowledge_browse("dance")
-        self.assertIn("问题", nav["creative_exploration"]["discover_hint"] + "问题入口")
-        self.assertNotIn("舞句 快切 原唱", json.dumps(nav["creative_exploration"], ensure_ascii=False))
-        self.assertNotIn("一镜到底 对白 反转", json.dumps(nav["creative_exploration"], ensure_ascii=False))
+        self.assertNotIn("creative_exploration", nav)
+        self.assertIn("knowledge search --semantic", nav["next"])
         lexical_hit = _library_search("camera", ["竖屏运镜案例"], 1)["results"][0]
         self.assertIn("竖屏运镜案例", lexical_hit["heading"])
         for request in ("拍一条竖屏手势舞，运镜丰富。", "机位固定，一镜到底，运镜要丰富"):
@@ -522,28 +510,16 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 self.assertEqual(set(task["writing"]["guidance"]), {"共通", field})
                 self.assertIn("--section capabilities", task["commands"]["capabilities"])
                 self.assertNotIn("dance_job", task["commands"])
-                if route in ("drama", "motion_transfer"):
-                    camera = task["creative_exploration"]["camera"]
-                    self.assertEqual(camera["path"], "references/physical-camera-and-movement.md")
-                    self.assertIn("--library camera", camera["query"])
+                self.assertNotIn("creative_exploration", task)
                 if route == "drama":
                     self.assertTrue(set(task["drama_direction"]["chapters"]) >=
                                     {"L1.performance_directing", "L1.space_blocking", "L1.camera_directing"})
-                else:
-                    section = task["creative_exploration"]["practice"][0]
-                    self.assertTrue(section["path"])
-                    self.assertTrue(section["locator"])
-                    self.assertNotIn("text", section)
                 menu = project_cli.next_action(root, section="capabilities")
                 self.assertIn("music", [x["name"] for x in menu["knowledge_navigation"]["cross_route_libraries"]])
+                self.assertNotIn("creative_exploration", menu["knowledge_navigation"])
                 if route == "drama":
                     chapter = menu["drama_direction"]["chapters"]["L1.performance_directing"]
                     self.assertTrue(chapter["text"].startswith(chapter["locator"]))
-                else:
-                    practice = menu["knowledge_navigation"]["creative_exploration"]["practice"]
-                    self.assertTrue(practice[0]["path"])
-                    self.assertTrue(practice[0]["locator"])
-                    self.assertNotIn("text", practice[0])
 
     def test_dance_job_command_uses_inherited_slots_without_loading_unbound_lineart(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -382,6 +382,67 @@ class LifecycleTests(unittest.TestCase):
         self.assertTrue(hits)
         self.assertEqual(hits[0]["domains"], ["camera"])
 
+    def test_semantic_dependency_auto_bootstrap_invokes_pinned_requirements_on_missing_import(self):
+        import knowledge_embed as ke
+        from unittest import mock
+        calls = []
+
+        class FakeProc:
+            returncode = 0
+            stdout = "ok"
+            stderr = ""
+
+        real_import = __import__
+
+        def fake_import(name, *args, **kwargs):
+            if name in ("onnxruntime", "tokenizers") and not calls:
+                raise ImportError(f"simulated missing {name}")
+            if name == "runtime_paths":
+                class RT:
+                    @staticmethod
+                    def find_python():
+                        return ["python"]
+                return RT
+            return real_import(name, *args, **kwargs)
+
+        orig_run = __import__("subprocess").run
+        state = {"pip_called": False}
+
+        def fake_run(cmd, **kwargs):
+            if "-m" in cmd and "pip" in cmd:
+                state["pip_called"] = True
+                calls.append(cmd)
+            return FakeProc()
+
+        import builtins
+        orig_builtins_import = builtins.__import__
+
+        def bi(name, *a, **kw):
+            if name == "onnxruntime" and not state["pip_called"]:
+                raise ImportError("simulated missing onnxruntime")
+            if name == "tokenizers" and not state["pip_called"]:
+                raise ImportError("simulated missing tokenizers")
+            if name == "runtime_paths":
+                return type("RTMod", (), {"find_python": staticmethod(lambda: ["python"])})
+            return orig_builtins_import(name, *a, **kw)
+
+        fake_ort = type("OrtMod", (), {})()
+        fake_tok = type("TokMod", (), {"Tokenizer": object})()
+
+        def bi2(name, *a, **kw):
+            if name == "onnxruntime" and state["pip_called"]:
+                return fake_ort
+            if name == "tokenizers" and state["pip_called"]:
+                return fake_tok
+            return bi(name, *a, **kw)
+
+        with mock.patch.object(builtins, "__import__", side_effect=bi2), \
+             mock.patch("subprocess.run", side_effect=fake_run):
+            ort, tok = ke._load_ort_deps()
+        self.assertTrue(state["pip_called"])
+        self.assertEqual(ort, fake_ort)
+        self.assertTrue(any("requirements-knowledge.txt" in x for x in calls[0]))
+
 
 def time_ns() -> int:
     import time

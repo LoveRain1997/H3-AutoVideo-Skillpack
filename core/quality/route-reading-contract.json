@@ -1223,7 +1223,7 @@
         "required": "当前路线/阶段的必读范围（L0 核心合同与核心 Skill + 当前路线 L1 导演知识）；阶段回执 current 决定强绑定范围。",
         "selected": "导演按任务与镜头意图选择加载的 L2/L3 模块；项目级来自 task/creative_context.json 的 knowledge_policy.select 或短剧用户明确要求上镜的动作/特效（drama_direction.requirement），镜头级写在镜头 knowledge_refs（必须是项目已选子集）。",
         "available": "未选择的 L2 默认只可检索。短剧已声明的 combat_events / vfx_events 按 drama_direction 触发相应非风格技法摘录，限设计和相交 Job，排除优先。摘录不代表采用或全文阅读。",
-        "excluded": "明确排除，不得主动加载或检索命中；来源为项目 knowledge_policy.exclude / exclude_layers 或 L3 默认隔离（业务路线的 routes 标签只影响默认必读/正式镜头注入校验，不阻断跨域语义检索与阅读，跨路线命中标 cross_route）。"
+        "excluded": "明确排除，不得主动加载或检索命中；来源为项目 knowledge_policy.exclude / exclude_layers 或 L3 默认隔离（业务路线的 routes 标签只影响未选择条目的默认阅读分桶，不阻断跨域检索、显式 select 或镜头 knowledge_refs 引用，检索跨路线命中标 cross_route）。"
       },
       "precedence": [
         "用户明确要求与禁止项",

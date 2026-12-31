@@ -3044,8 +3044,6 @@ def _next_payload(doc, section, brief):
         "current_sources": [x["path"] for x in doc.get("materials", [])],
         "focus_sources": [x["path"] for x in doc.get("focus_sources", [])],
         "incomplete_sources": context.get("incomplete_sources", []),
-        "creative_exploration": ((doc.get("knowledge_navigation") or {}).get("creative_exploration")
-                                 if doc.get("stage") in ("design", "prompts") else None),
         "commands": {k: commands[k] for k in ("reading_plan", "knowledge_browse", "dance_job", "drama_job",
                                              "segment_context", "scene_context", "capabilities", "check", "recheck",
                                              "dance_seams", "film_review", "merged_seams")
@@ -3541,16 +3539,6 @@ def _advance_task_context(doc, details=False):
     focus = doc.get("director_decisions") or _director_decision_focus(doc, details=details)
     if focus:
         task["director_decisions"] = focus
-    if (doc.get("knowledge_navigation") or {}).get("creative_exploration"):
-        import knowledge_architecture as ka
-        creative = dict(doc["knowledge_navigation"]["creative_exploration"])
-        if doc.get("stage") != "design":
-            creative.pop("practice", None)
-        elif details and creative.get("practice"):
-            creative["practice"] = [ka.chapter_source(source, include_text=True)
-                                    for source in creative["practice"]]
-        if creative:
-            task["creative_exploration"] = creative
     for key, source in (("current_sources", "materials"), ("focus_sources", "focus_sources")):
         task[key] = [item["path"] for item in doc.get(source, [])]
     if doc.get("materials"):
@@ -3579,10 +3567,6 @@ def _task_knowledge_text_bytes(task):
         value = guidance.get(key)
         if isinstance(value, dict):
             total += sum(len(str(text).encode("utf-8")) for text in value.values())
-    practice = (task.get("creative_exploration") or {}).get("practice") or []
-    if isinstance(practice, list):
-        total += sum(len(str(row.get("text") or "").encode("utf-8"))
-                     for row in practice if isinstance(row, dict))
     return total
 
 
@@ -3705,18 +3689,6 @@ def _resume_walk_stage(project, route, limit):
     if start not in reading.STAGES or reading.STAGES.index(start) > reading.STAGES.index(limit):
         return "design"
     return start
-
-
-def _dance_job_ids(project):
-    try:
-        import dance_jobs
-        board = dance_jobs.read_storyboard(Path(project))
-        if not isinstance(board, dict):
-            return []
-        return [str(job["id"]) for job in dance_jobs.jobs_for_storyboard(board)
-                if isinstance(job, dict) and job.get("id")]
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        return []
 
 
 def _walk(project, *, write, requested_scope, until=None, file=None, plan=False, refresh_sources=False,
@@ -4113,10 +4085,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["commands"]["source_plan"] = f'python tools/source_timeline.py plan --project {qproject}'
         doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
-        if route == "dance" and not metadata_only and "creative_exploration" in plan["knowledge_navigation"]:
-            job_ids = _dance_job_ids(project)
-            if job_ids:
-                doc["knowledge_navigation"]["creative_exploration"]["job_ids"] = job_ids
+        if route == "dance" and stage == "design":
             doc["commands"]["dance_job"] = f'{command} knowledge context --project {qproject} --job "<JOB>"'
     if (include_full or brief or section == "capabilities") and stage in ("design", "prompts", "capability") \
             and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION") \

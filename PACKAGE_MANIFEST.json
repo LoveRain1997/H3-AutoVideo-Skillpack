@@ -48,8 +48,8 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 6128,
-      "sha256": "b19ac5211a72068e7927fbb16aa33708726613535c251b3d81fbacd31f57cd08"
+      "bytes": 6173,
+      "sha256": "49a3c24372e22722d02fd2ba181f7a699f3018a829b582d457858b2b60dbeeec"
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
@@ -113,8 +113,8 @@
     },
     {
       "path": "PROJECT_PRINCIPLES.md",
-      "bytes": 34435,
-      "sha256": "22568504b1dbf3e915ff78b067daeb426954a5670fee01208467ec7074583aae"
+      "bytes": 37477,
+      "sha256": "c109cd558e7484f4b95907c05f960f8ef45cfdd1ccde157ea8413289333bbd33"
     },
     {
       "path": "PROJECT_SCAFFOLD.md",
@@ -138,8 +138,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 13606,
-      "sha256": "3ea9474b8f0b07c6406c8eccf46f09b18497ade99295d56efbd75d65d8b3fbc4"
+      "bytes": 13601,
+      "sha256": "e5afde9c5b164f3bd275da638c004fb9aadea3a95cbf0a97d555accce5f7fd3c"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -428,8 +428,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 180137,
-      "sha256": "38a7c457bf44df656103c385183a87c32ce60bd071ebfd82d6baefb30615a9e5"
+      "bytes": 180175,
+      "sha256": "6c431d232694702b32f2616636a350522f686563cd507f4a593299e702a958fd"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -913,8 +913,8 @@
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 43568,
-      "sha256": "8fe8b24a030a2eb94753a7e8cb4d885cace74b16e485d48daee449698500cd99"
+      "bytes": 43602,
+      "sha256": "5d625b4ea7047cc785bc10d8773c1a9b83dec7f78907a028ad383bb51c6415d5"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -928,8 +928,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 46618,
-      "sha256": "bceea7c6a715199af0e546d6802f93b64e425033bbe186d899eb7fb0995206b8"
+      "bytes": 46739,
+      "sha256": "1126f0fa88fcffe0f63d14bfe2dd790ae01e37fa3f9d40f8b62d8a9b3553b40c"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1158,13 +1158,13 @@
     },
     {
       "path": "references/knowledge-lifecycle-maintenance.md",
-      "bytes": 19734,
-      "sha256": "35bbce4baa4404fb2bb13f6ac34aa3d7f35458f1d59baf2ed826689e0334eb89"
+      "bytes": 20028,
+      "sha256": "f7b10f1af6593b30b7521fb8e517ecffcbc7fb74a5be617ae9089a749e141e87"
     },
     {
       "path": "references/model-capability-artistic-guide.md",
-      "bytes": 12220,
-      "sha256": "721ba768e9e8e3abcb3fb93ec6789e79d048ff4d91a15ca1c2818e6eb8b5fbdc"
+      "bytes": 12673,
+      "sha256": "01815e9afc5d31d4d928b9771597caa35159daf278ab6f896d7477c8fe987859"
     },
     {
       "path": "references/model-profiles/catalog.json",
@@ -1578,8 +1578,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 216569,
-      "sha256": "7b95d114400d5d1fdef907dba1d1d9a2516b0005b3c433e39d85b771f50e5633"
+      "bytes": 216664,
+      "sha256": "336396ce76b79c17fa9c670a2bd244db24af3eb0e796ffbd553ab8ed1e27d21c"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2528,13 +2528,13 @@
     },
     {
       "path": "tests/test_knowledge_architecture.py",
-      "bytes": 45288,
-      "sha256": "39fc7f8c205338934226129e1df2d7d0dc85b0231e6004100daded70114c1fd4"
+      "bytes": 46447,
+      "sha256": "87e6913f9688fae852cee975be9f389699d4ed0764ec3af9d58abee7b4573386"
     },
     {
       "path": "tests/test_knowledge_lifecycle.py",
-      "bytes": 24714,
-      "sha256": "79286e1fb8105708cf56a992d085afee178b720238dfd877255b6f55c7ed0662"
+      "bytes": 27039,
+      "sha256": "5b9c73992f10ef6b00bcc34d1074b84de4f4a15655ee18939444ece7ae3acce0"
     },
     {
       "path": "tests/test_knowledge_semantic.py",
@@ -2663,8 +2663,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 112709,
-      "sha256": "bfc5b252967ee4c8ac7f5834999505b947c7bdb5c573a3fca02ba16592ce13c0"
+      "bytes": 111137,
+      "sha256": "5f5fcb9705eb091bc4c2b607d2ef21c535d3f3b070bfb8782bfd503c86bea667"
     },
     {
       "path": "tests/test_storyboard_continuity_build.py",
@@ -3153,13 +3153,13 @@
     },
     {
       "path": "tools/knowledge_architecture.py",
-      "bytes": 92525,
-      "sha256": "d989c1a52eed86af38b62216cd14c32ba3290a275b743c003e130d54424b0512"
+      "bytes": 91919,
+      "sha256": "4b7e18844d19d98d7d28a3ca94a0823b0d31ec43063e4348f789eae67a715507"
     },
     {
       "path": "tools/knowledge_embed.py",
-      "bytes": 10343,
-      "sha256": "ffd5de5ecb78dd3ee457e0cd050dedde54bc478b667f77fcdc1b380eec0c3123"
+      "bytes": 11973,
+      "sha256": "ce790691ac42171a7d351dc8de47ee2fba3add55c61331157da265f06086bc35"
     },
     {
       "path": "tools/knowledge_hnsw.py",
@@ -3268,8 +3268,8 @@
     },
     {
       "path": "tools/project_cli.py",
-      "bytes": 252328,
-      "sha256": "83e7f52cbcfbba80969dc4935dade534d81f2859bc10662253dc414cd151583d"
+      "bytes": 250697,
+      "sha256": "679ed210792df9de836434c3c1e47aa09f30ec115806ce041f8ccbf4db31ee30"
     },
     {
       "path": "tools/project_workspace.py",
@@ -3283,8 +3283,8 @@
     },
     {
       "path": "tools/reading_receipt.py",
-      "bytes": 60837,
-      "sha256": "71bd2b0ff93a1c7d2621738fce7c47b6bf4eeadf82bf129891c24b1e661f8610"
+      "bytes": 57020,
+      "sha256": "965d711057d3b651b04f2d678aef788c3502db838758487f40be0f0d7992be1a"
     },
     {
       "path": "tools/resource_runtime.py",

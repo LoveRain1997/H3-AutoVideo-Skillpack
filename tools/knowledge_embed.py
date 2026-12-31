@@ -47,6 +47,56 @@ def _download(url: str, dest: Path) -> None:
             part.unlink(missing_ok=True)
 
 
+_DEP_INSTALL_LOCK = None
+
+
+def _load_ort_deps():
+    """Import onnxruntime/tokenizers, auto-preparing optional deps once on normal installs.
+
+    The scope of automatic installation is only the repository's pinned
+    config/requirements-knowledge.txt for the current Python interpreter.
+    """
+    global _DEP_INSTALL_LOCK
+    import threading
+    if _DEP_INSTALL_LOCK is None:
+        _DEP_INSTALL_LOCK = threading.Lock()
+    try:
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+        return ort, Tokenizer
+    except ImportError:
+        pass
+    with _DEP_INSTALL_LOCK:
+        try:
+            import onnxruntime as ort
+            from tokenizers import Tokenizer
+            return ort, Tokenizer
+        except ImportError:
+            pass
+        import os
+        import subprocess
+        from runtime_paths import find_python
+        req = Path(__file__).resolve().parents[1] / "config" / "requirements-knowledge.txt"
+        env = {k: v for k, v in os.environ.items()
+               if k.lower() not in ("http_proxy", "https_proxy", "all_proxy")}
+        proc = subprocess.run(
+            [*find_python(), "-m", "pip", "install", "-r", str(req)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=600, env=env)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"语义检索自动安装本地依赖失败（可手动执行 python -m pip install -r {req}）："
+                + proc.stderr[-800:]) from None
+        try:
+            import importlib
+            importlib.invalidate_caches()
+            import onnxruntime as ort
+            from tokenizers import Tokenizer
+            return ort, Tokenizer
+        except ImportError as exc:
+            raise RuntimeError("已执行依赖安装但仍无法导入 onnxruntime/tokenizers，请检查当前 Python 环境") from exc
+
+
 def ensure_model_files(emb_cfg: dict, model_dir: Path | None = None, *, progress=None) -> Path:
     mdir = model_dir or model_dir_for(emb_cfg)
     mdir.mkdir(parents=True, exist_ok=True)
@@ -73,13 +123,7 @@ class Qwen3OnnxEmbedder:
     """Single-pass Qwen3 ONNX embedding with last-token pooling and L2 normalization."""
 
     def __init__(self, model_dir: Path, emb_cfg: dict, *, num_threads: int | None = None):
-        try:
-            import onnxruntime as ort
-            from tokenizers import Tokenizer
-        except ImportError as exc:
-            raise RuntimeError(
-                "语义检索需要 onnxruntime 与 tokenizers；执行 "
-                "python -m pip install -r config/requirements-knowledge.txt") from exc
+        ort, Tokenizer = _load_ort_deps()
         model_path = Path(model_dir) / emb_cfg["model_file"]
         if not model_path.is_file():
             raise FileNotFoundError(f"模型文件不存在：{model_path}；先运行 knowledge index --build")

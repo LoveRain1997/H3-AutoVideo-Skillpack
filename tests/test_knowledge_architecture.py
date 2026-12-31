@@ -209,7 +209,6 @@ class KnowledgeStates(unittest.TestCase):
             ({"select": ["L3.magitek_fantasy"]}, "E_KNOWLEDGE_DEPENDENCY_MISSING"),
             ({"select": ["L3.victorian_romanticism"]}, "E_KNOWLEDGE_NOT_PACKAGED"),
             ({"select": ["L3.hit_and_run_case"]}, "E_KNOWLEDGE_NOT_PACKAGED"),
-            ({"select": ["L1.music_directing"]}, "E_KNOWLEDGE_ROUTE_INCOMPATIBLE"),
             ({"exclude_layers": ["L9"]}, "E_KNOWLEDGE_POLICY_INVALID"),
             ("not-an-object", "E_KNOWLEDGE_POLICY_INVALID"),
         ]
@@ -390,6 +389,25 @@ class ShotLevelIsolation(unittest.TestCase):
         # wrong ref type
         codes = {i["code"] for i in run(None, "L2.high_speed_camera")["issues"]}
         self.assertIn("E_SHOT_KNOWLEDGE_REF_INVALID", codes)
+
+    def test_cross_route_knowledge_can_be_selected_and_injected_into_shots(self):
+        # L2.damped_kinetic_choreography has routes dance/motion_transfer; a drama MV with dialogue+dance
+        # can explicitly select it and use it in shot knowledge_refs without business-route blocking.
+        plan = {"scenes": [{"scene_id": "SC01", "shots": [
+            {"shot_id": "D01", "knowledge_refs": ["L2.damped_kinetic_choreography"]},
+        ]}]}
+        root = _make_project({"select": ["L2.damped_kinetic_choreography"]},
+                             {"task/drama/drama-plan.json": plan})
+        ctx = ka.shot_context(root, "drama")
+        self.assertEqual(ctx["issues"], [])
+        self.assertEqual([r["id"] for r in ctx["shots"][0]["injected"]],
+                         ["L2.damped_kinetic_choreography"])
+        pol = ka.resolve("drama", root=root)
+        self.assertIn("L2.damped_kinetic_choreography", pol["states"]["selected"])
+        # Still without project select, shot refs for unselected L2 stays unauthorized (style/explicit policy intact).
+        root2 = _make_project(None, {"task/drama/drama-plan.json": plan})
+        ctx2 = ka.shot_context(root2, "drama")
+        self.assertEqual(ctx2["shots"][0]["injected"], [])
 
     def test_drama_shot_and_dependency_via_shot_refs(self):
         plan = {"scenes": [{"scene_id": "SC01", "shots": [

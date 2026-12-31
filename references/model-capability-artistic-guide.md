@@ -1,19 +1,18 @@
 # 模型能力的艺术用途与发现边界
 
-本文供导演 AI 通过语义检索发现“某类模型控制手段能解决什么创作问题”，再按四层状态核实真实可执行性。具体参数写法与实时支持状态不在本文复制：精确状态查 `python scripts/h3av.py capability list --id <能力ID>`，引擎参数与限制以 `profiles/`、`schemas/`、当前 Provider 模板及 `tools/compat.py` 的权威声明为准。能力抽象术语见[能力抽象说明](capability-abstraction/README.md)与[导演能力接口](capability-abstraction/director-interface.md)。
+本文供导演 AI 通过语义检索发现“某类模型控制手段能解决什么创作问题”，再用 CLI 核实真实接入与运行条件。本文维护艺术用途、机制原理与适用条件；**具体接线进度、可用通道与本机是否可执行属于动态事实，以 `python scripts/h3av.py capability list`（含 `--id` 精确查询）与当前预检返回为准，本文不替代实时查询**。引擎参数以当前 Provider 模板、Schema 与官方规范为准。能力抽象术语见[能力抽象说明](capability-abstraction/README.md)与[导演能力接口](capability-abstraction/director-interface.md)。
 
-## 1. 双层机制：HNSW 发现艺术用途，精确查询核实四层状态
+## 1. 双层机制：HNSW 发现艺术用途，CLI 核实接入与运行条件
 
-一项能力“听起来适合当前创意”只代表它在知识层面相关，绝不证明当前工程能执行它。每次因语义召回而考虑某能力时，区分四个事实：
+一项能力“听起来适合当前创意”只代表它在知识层面相关，不自动证明当前工程已接入或本机现在可执行。每次因语义召回而考虑某能力时，核实三个事实：
 
-| 状态层次 | 要问清的问题 | 权威核实方式 |
+| 核实对象 | 要问清的问题 | 权威核实方式 |
 |---|---|---|
-| 上游支持 | 当前引擎/模型官方是否实现了该机制？ | Provider 版本与官方能力合同（`tools/compat.py`、权威能力目录 `status.technical`） |
-| Skill 已接入 | 本包的模板、编译器、Runner 或图像/音频生产链是否真实消费这个输入？ | `capability list --id` 返回的实现条目与真实执行代码路径，不能只看 `profiles/` 里有没有槽位或 compat 登记 |
-| 当前环境可执行 | 本机 Provider 版本、权重、显存档位、server/cli 通道是否满足条件？ | `capability list --id`、引擎环境探测与 Preflight / `render-plan` 预检结果 |
-| 真实生成验证 | 是否在真实出片里验证过预期效果与副作用？ | 能力目录 `status.evidence` 与真实生成测试记录；未验证的不得声称艺术效果已验证 |
+| 上游官方支持 | 当前引擎/模型官方是否实现了该机制？ | Provider 版本与官方能力合同（`tools/compat.py`、能力目录 `status`） |
+| Skill 是否完整接入 | 本包的参数入口、构建/模板与 Runner/生产链是否真实消费该输入？ | `python scripts/h3av.py capability list --id <能力ID>` 返回的实现、`consumed_by` 或消费者路径；通用目录 ID 与 Provider 能力单元（如 `video.latent_extend`、`video.ref_scoping`、`image.inpaint`）均优先用精确 ID 查询，不能只看 `profiles/` 里有没有槽位或 compat 登记 |
+| 当前环境是否可执行 | 当前用户的引擎版本、权重、显存、通道（cli/server）是否满足？ | CLI 运行时判定：`capability list` 返回的环境/实现状态、`render-plan` 与阶段 Preflight；环境不满足由 CLI 如实报原因，不等于官方不支持或拒绝接入 |
 
-HNSW 只负责帮你发现候选方案与替代方案，不参与上述任何一层的技术裁决。
+真实生成验证属于可选开发测试（L4），用于评估效果风险，不是能力接入或可用性的前置门禁；未做真实生成时如实说明尚未真机验证，但不因此把已完整接入的官方能力标为不支持，也不虚构生成结果。HNSW 只负责帮你发现候选方案与替代方案，不参与上述技术裁决。
 
 ## 2. 长镜头、连续表演与跨段续接
 

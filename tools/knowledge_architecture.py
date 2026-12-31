@@ -269,11 +269,6 @@ def resolve(route: str | None = None, root=None, contract=None, policy: dict | N
                 "E_KNOWLEDGE_NOT_PACKAGED", POLICY_REL,
                 f"{eid} 状态为 {entry.get('status')}，当前未随包提供正文",
                 f"从 select 移除 {eid}，或先随包补充该知识正文与索引。"))
-        if route is not None and not compatible(eid):
-            issues.append(_issue(
-                "E_KNOWLEDGE_ROUTE_INCOMPATIBLE", POLICY_REL,
-                f"{eid} 的路由范围为 {entry.get('routes')}，与当前路线 {route} 不兼容",
-                f"从 select 移除 {eid}，或改用当前路线兼容的模块/跨路线专业 Skill。"))
         if entry.get("status", "packaged") == "packaged" and eid in packaged_by_route:
             for req in entry.get("requires") or []:
                 if req not in ents:
@@ -289,12 +284,13 @@ def resolve(route: str | None = None, root=None, contract=None, policy: dict | N
 
     states_map: dict[str, str] = {}
     for eid, entry in ents.items():
-        if not compatible(eid):
-            state = "incompatible"
-        elif eid in exclude_ids:
+        if eid in exclude_ids:
             state = "excluded"
         elif eid in select_ids:
+            # Explicit project selection wins over business route labels (cross-domain sharing).
             state = "selected"
+        elif not compatible(eid):
+            state = "incompatible"
         elif entry.get("layer") == "L1":
             state = "required" if route is not None else "available"
         elif entry.get("layer") == "L2":
@@ -422,11 +418,6 @@ def shot_context(root, route: str, shot_id: str | None = None, *, contract=None,
                                           f"从镜头移除 {ref}，或先随包补充知识正文。"))
                 continue
             state = states_map.get(ref)
-            if state == "incompatible":
-                shot_issues.append(_issue("E_KNOWLEDGE_ROUTE_INCOMPATIBLE", where,
-                                          f"{ref} 路由范围 {entry.get('routes')} 与当前路线 {route} 不兼容",
-                                          f"从镜头移除 {ref}。"))
-                continue
             if ref not in selected:
                 if state == "excluded":
                     reason = ("该知识被项目 knowledge_policy 明确排除"
