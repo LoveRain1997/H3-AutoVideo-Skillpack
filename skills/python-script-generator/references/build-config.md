@@ -471,7 +471,7 @@ python scripts/h3av.py config set <工程> shot_execution.mode normal --layer jo
 ## 找不到校验器时
 
 校验器在 skill 仓库里，发现顺序：配置的 `skillpack_root`，环境变量 `H3_SKILLPACK_ROOT`，
-DSH skill 目录下 `h3-autovideo-skillpack/SKILLPACK_ROOT` 标记文件。都找不到就构建失败，不允许跳过校验。
+当前检出的 skill 仓库根。都找不到就构建失败，不允许跳过校验。
 `workflows[].source` 里的 `skillpack://` 引用按同一顺序找仓库根；找不到同样构建失败，不会退回去用某个磁盘上的同名文件。
 
 ## 实测范围

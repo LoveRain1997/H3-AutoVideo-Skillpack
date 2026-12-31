@@ -283,8 +283,8 @@ _SAYS_ABSENT = re.compile(r"不存在|勿引用|已删除|已移除|不要再用
 PATH_EXEMPT = {
     "core/capability-registry": "registry 是合同概念名，不是仓库路径",
     "skills/functional": "能力合同预留的目录，当前不存在",
-    "tools/pre-execute": "DSH 宿主事件名，不是仓库路径",
-    "tools/post-execute": "DSH 宿主事件名，不是仓库路径",
+    "tools/pre-execute": "宿主工具 Hook 事件名，不是仓库路径",
+    "tools/post-execute": "宿主工具 Hook 事件名，不是仓库路径",
 }
 
 

@@ -4,7 +4,7 @@
 
 ## 用户环境门（跨 Agent，普通 Skill 独立可用）
 
-**任何宿主**（普通 Agent Skill / DSH / Codex / Claude Code）首次调用本 Skill 时，先跑一次：
+**任何宿主**（标准 Agent Skill / Codex / Claude Code 等）首次调用本 Skill 时，先跑一次：
 
 ```bash
 python scripts/h3av.py status || python scripts/h3av.py init
@@ -98,7 +98,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 ## 仓库根解析协议（SKILLPACK_ROOT）
 
-安装到 DSH 的根和子 Skill 有核心 `SKILL.md`、各自 `SKILLPACK_ROOT`，子 Skill 自带 references 副本方便宿主打开；完整原文、schemas、tools、runner 仍以源仓库为权威。解析顺序固定：
+用 `install --target` 以标准卡片安装的根和子 Skill 各有 `SKILL.md` 与 `SKILLPACK_ROOT` 标记，子 Skill 自带 references 副本方便宿主打开；完整原文、schemas、tools、runner 仍以源仓库为权威。解析顺序固定：
 
 1. **本会话工作区**若就是源仓库（存在 `AGENT_START_HERE.md` + `runner/run_all.py`）→ 直接用工作区根，不需标记文件。
 2. 否则读取当前 Skill 同目录的 `SKILLPACK_ROOT`，旧副本回查根 Skill 标记，得到仓库根 `ROOT`。安装冲突不会自动覆盖，先比较、备份旧副本到 skills 目录外再显式重装。

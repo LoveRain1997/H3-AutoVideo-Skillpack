@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """H3 AutoVideo Portable Core - one command line for every Agent host.
 
-Cross-Agent by design: no DSH/Hook/API dependency. Any agent with a shell
+Cross-Agent by design: no host/Hook/API dependency. Any agent with a shell
 calls `python scripts/h3av.py <cmd>`. All personal data lives OUTSIDE the
 official skillpack repo in ~/.h3-autovideo (or H3AV_HOME), never in Git.
 
@@ -245,8 +245,7 @@ def skill_sources() -> list[dict]:
         candidates.append({"path": str(rp), "scope": scope,
                            "name": name or "", "is_root": is_root})
 
-    for base in (cwd / ".dsh/skills", cwd / ".agents/skills",
-                 cwd / ".workbuddy/skills", Path.home() / ".dsh/skills",
+    for base in (cwd / ".agents/skills", cwd / ".workbuddy/skills",
                  Path.home() / ".agents/skills", Path.home() / ".workbuddy/skills"):
         if not base.is_dir():
             continue
@@ -355,7 +354,7 @@ def upgrade_hint() -> list[str]:
     return [
         f"仓库：{repo_url()}",
         f"  1) 更新代码：git -C \"{REPO}\" pull --ff-only",
-        "  2) DSH 用户重跑 install_dsh_skill.bat / install_dsh_skill.sh；冲突先核对并把旧副本移出 skills 目录备份，再重跑、重启",
+        "  2) 用 install --target <skills 目录> 装过标准卡片的宿主：重跑同一命令；冲突先核对并把旧副本移出目录备份，再重跑、重启",
         "  3) 自检：python scripts/h3av.py doctor；旧工程先查 task next，按 USAGE.md 恢复当前合同",
         "  只查有没有新版（只读、离线安全）：python scripts/h3av.py update --check",
     ]
@@ -513,57 +512,6 @@ def cmd_init(a) -> int:
     return 0
 
 
-def installed_card_sources() -> list[tuple[str, Path]]:
-    """宿主卡片来源清单：与 `install` 写入的内容一一对应。"""
-    pairs = [("h3-autovideo-skillpack", REPO)]
-    pairs.extend((p.parent.name, p.parent) for p in sorted((REPO / "skills").glob("*/SKILL.md")))
-    audio = REPO / "tools/audio-lyric-splitter"
-    if (audio / "SKILL.md").is_file():
-        pairs.append((audio.name, audio))
-    return pairs
-
-
-def _normalized_bytes(path: Path) -> bytes | None:
-    try:
-        data = path.read_bytes()
-    except OSError:
-        return None
-    return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-
-
-def installed_cards_drift(host: Path | None = None) -> dict:
-    """宿主已安装卡片与源仓库的文件级比对（不是版本快照比对）。"""
-    host = Path(host) if host else (Path.home() / ".dsh" / "skills")
-    out = {"host": str(host), "available": host.is_dir(),
-           "checked": 0, "missing": [], "drifted": [], "ok": False}
-    if not out["available"]:
-        return out
-    for name, source in installed_card_sources():
-        out["checked"] += 1
-        if not (host / name / "SKILL.md").is_file():
-            out["missing"].append(name)
-            continue
-        files = [(source / "SKILL.md", host / name / "SKILL.md")]
-        refs = source / "references"
-        if name != "h3-autovideo-skillpack" and refs.is_dir():
-            files.extend((p, host / name / p.relative_to(source))
-                         for p in sorted(refs.rglob("*")) if p.is_file())
-        bad = False
-        for src, dst in files:
-            data = _normalized_bytes(dst)
-            if data is None or data != _normalized_bytes(src):
-                bad = True
-                break
-        marker = host / name / "SKILLPACK_ROOT"
-        if not bad and (not marker.is_file()
-                        or marker.read_text(encoding="utf-8", errors="replace").strip() != str(REPO)):
-            bad = True
-        if bad:
-            out["drifted"].append(name)
-    out["ok"] = not out["missing"] and not out["drifted"]
-    return out
-
-
 def cmd_status(a) -> int:
     init = read_json(INIT_FILE) or {}
     ins = read_json(INSTALL_FILE) or {}
@@ -585,14 +533,6 @@ def cmd_status(a) -> int:
     else:
         print("  安装记账: 缺失（h3av.py init 补登记）")
     print(f"  生效 Skill: {init.get('active_skill_source', '-')}")
-    cards = installed_cards_drift()
-    if cards["available"]:
-        if cards["ok"]:
-            print(f"  宿主卡片: {cards['checked']} 张与源仓库文件级一致（{cards['host']}）")
-        else:
-            print(f"  宿主卡片: 与源不一致 {len(cards['missing']) + len(cards['drifted'])}/{cards['checked']} 张"
-                  f"（缺 {len(cards['missing'])}：{', '.join(cards['missing']) or '无'}；漂移 {len(cards['drifted'])}）；"
-                  f"同步: python scripts/h3av.py install-dsh")
     print(f"  已登记知识源: {len(km.get('sources') or [])}")
     try:
         import private_library
@@ -1635,10 +1575,6 @@ def _doctor_checks() -> dict:
     if d["stale"]:
         warnings.append(f"安装记账过期：初始化快照 {d['snapshot_version']}，仓库当前 "
                         f"{d['current_version']}（h3av.py init 刷新；不影响构建）")
-    cards = installed_cards_drift()
-    if cards["available"] and not cards["ok"]:
-        warnings.append(f"宿主卡片与源仓库不一致：缺 {len(cards['missing'])}、漂移 {len(cards['drifted'])}"
-                        f"（{cards['host']}；同步: python scripts/h3av.py install-dsh）")
     drift = []
     for f in mf.get("files", []):
         if not f.get("sha256") or f["path"] == "PACKAGE_MANIFEST.json":
@@ -1754,14 +1690,17 @@ def cmd_doctor(a) -> int:
     return 0
 
 def cmd_install(a) -> int:
-    """Install discoverable cards and their local references into a host skills dir.
+    """Install standard SKILL.md cards and their local references into a skills dir.
 
-    `install --target <skills-dir>` 是通用入口（任何支持 SKILL.md 的宿主或自定目录）；
-    `install-dsh` 等价于 `--target ~/.dsh/skills`。本机源仓库仍是权威，宿主副本只是便利文件。
+    `install --target <skills-dir>` 是通用入口（任何支持标准 SKILL.md 的宿主或自定目录）。
+    本机源仓库仍是权威，宿主副本只是便利文件。
     复制前对完整清单做冲突预检：任何冲突都不写一个文件，不覆盖用户改动。
     """
     target = getattr(a, "target", None)
-    host = (Path(target).expanduser() if target else Path.home() / ".dsh" / "skills").resolve()
+    if not target:
+        print("INSTALL INCOMPLETE: 需要 --target <skills 目录>", file=sys.stderr)
+        return 1
+    host = Path(target).expanduser().resolve()
     if host == REPO.resolve() or REPO.resolve() in host.parents:
         print("INSTALL INCOMPLETE: 目标目录不能位于 Skillpack 仓库内", file=sys.stderr)
         return 1
@@ -1833,13 +1772,6 @@ def cmd_install(a) -> int:
     print(f"OK: {len(source_dirs)-1} sub-skills, {len(planned)} files verified; {len(pending)} copied.")
     print(f"Target: {host}；源仓库 {REPO}（工具、Schema 与 Runner 仍留在仓库）。重启宿主机使卡片生效。")
     return 0
-
-
-def cmd_install_dsh(a) -> int:
-    """DSH 宿主安装：等价于 `install --target ~/.dsh/skills`。"""
-    if not getattr(a, "target", None):
-        a.target = str(Path.home() / ".dsh" / "skills")
-    return cmd_install(a)
 
 
 # ---------------------------------------------------------------- setup 路由
@@ -3554,9 +3486,8 @@ def main() -> int:
         h.set_defaults(apply=False)
     sub.add_parser("skill-source")
     ins = sub.add_parser("install",
-                         help="安装宿主 Skill 卡片与本地引用到 --target 指定的 skills 目录（不覆盖用户文件）")
-    ins.add_argument("--target", required=True, help="宿主的 skills 目录，如 ~/.dsh/skills 或自定义目录")
-    sub.add_parser("install-dsh", help="等价于 install --target ~/.dsh/skills")
+                         help="把根与子 Skill 以标准 SKILL.md 卡片和本地引用安装到 --target 指定的 skills 目录（不覆盖用户文件）")
+    ins.add_argument("--target", required=True, help="目标 skills 目录，如 <宿主目录>/skills 或自定义目录")
     stp = sub.add_parser("setup",
                          help="按能力路由到既有安装器（video/image 自动；music/tts/sfx/audio 给人工步骤）")
     stp.add_argument("--capability", choices=tuple(SETUP_ROUTES))
@@ -3884,7 +3815,6 @@ def main() -> int:
     if a.cmd == "host": return cmd_host(a)
     if a.cmd == "skill-source": return cmd_skill_source(a)
     if a.cmd == "install": return cmd_install(a)
-    if a.cmd == "install-dsh": return cmd_install_dsh(a)
     if a.cmd == "setup": return cmd_setup(a)
     if a.cmd == "update": return cmd_update(a)
     if a.cmd == "workflow":

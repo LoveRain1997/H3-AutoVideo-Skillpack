@@ -4,7 +4,7 @@
 
 ## 阶段阅读与中断恢复
 
-宿主只需发现唯一根 SKILL.md。DSH 的根与各子 Skill 都有 SKILLPACK_ROOT，子 Skill 本地 references 随卡片安装，仅用于宿主方便打开；脚本、schema、跨 Skill 引用与最新原文统一以完整源仓库为权威。Windows/Shell 入口共用 `python scripts/h3av.py install-dsh`，显式安装才写宿主目录；预检所有目标文件，有任何冲突则不复制本批并返回非零。旧卡片与用户修改无法可靠区分时保留旧文件，用户核对后移到 skills 目录外的备份再重跑；不自动覆盖、不删文件、不下载。没有 Hook 时直接使用同一 CLI。
+宿主只需发现唯一根 SKILL.md。只支持标准 `SKILL.md` 卡片的宿主可用 `python scripts/h3av.py install --target <skills 目录>` 显式安装：根与各子 Skill 各是一张标准卡片，带 `SKILLPACK_ROOT` 标记，子 Skill 的 references 随卡片复制方便宿主打开；脚本、schema、跨 Skill 引用与最新原文统一以完整源仓库为权威。预检所有目标文件，有任何冲突则不复制本批并返回非零。旧卡片与用户修改无法可靠区分时保留旧文件，用户核对后移到 skills 目录外的备份再重跑；不自动覆盖、不删文件、不下载。没有 Hook 时直接使用同一 CLI。
 
 视频工程先 inspect，再用 task advance --json。需要原文时按 task.commands.sources 获取并按 continue_command 续读。无需登记阅读回执。
 
@@ -42,18 +42,6 @@ host 取 codex / cursor / claude / gemini / generic；Codex 与 Cursor 共用 AG
 
 首次调用时由 `SKILL.md` 的"定位与恢复"执行 `h3av.py status || init`；之后每次轻量 `status`。**能力边界**：Agent 未调用本 Skill 时无法后台检测 GitHub——这不是缺陷，是通用 Skill 的正常边界，下次调用时补检即可。
 
-## DSH（可选插件）
-
-如需会话级自动化，安装独立 Host Adapter 插件，把 DSH 原生事件映射到通用事件：
-
-- `agent/created` → `session_start`
-- `agent/pre-step` → `skill_invoke`（⚠️ 瀑布式 Hook：必须调用 `next()` 并保留其他插件已注入的消息，不能覆盖原始消息）
-- `tools/pre-execute` → `before_execution`（守卫：禁改官方 Skill、禁写私人资料进公开仓库、禁未确认下载）
-- `tools/post-execute` → `after_file_change`
-- `agent/turn-stopping` → `session_end`
-
-第一版**不使用** `system-prompt/assemble` 重写系统提示词（权威变换，易影响其他插件）；用独立上下文注入消息。
-
 ## Codex / Claude Code 等
 
 各宿主把 SessionStart / PreToolUse 等原生事件映射到同样的五个通用事件。Core 命令与用户数据目录完全一致——**跨宿主迁移不重建知识库**。Claude Code 事件名例如 SessionStart、PreToolUse、PostToolUse、Stop；Codex 按其插件 Hook 合同映射。每个适配层只做"事件转发 + 调用 Core"，零业务逻辑。
@@ -62,4 +50,4 @@ host 取 codex / cursor / claude / gemini / generic；Codex 与 Cursor 共用 AG
 
 任何宿主关闭 Hook 后，普通 Skill 路径仍完整可用：初始化、个人知识、版本检查、诊断、执行——全部由 `h3av.py` 在被调用时完成。验收要求：装了 Hook 是增强，不是前提。
 
-升级 0.30.0：先备份用户工程与宿主修改，更新完整源仓库；执行 install-dsh，若冲突先核对并把旧副本移出 skills 目录，再重跑。不要删除用户自定义 Skill 或整个宿主目录。重启后核对 `python scripts/h3av.py skill-source` 与 SKILLPACK_ROOT。非 DSH 宿主直接使用源仓库根入口，无需安装全部子卡。旧阅读回执、引擎锁和执行回执不自动升级，详见 USAGE.md。
+升级 0.30.0：先备份用户工程与宿主修改，更新完整源仓库；用标准卡片安装的宿主重跑 `python scripts/h3av.py install --target <skills 目录>`，若冲突先核对并把旧副本移出 skills 目录，再重跑。不要删除用户自定义 Skill 或整个宿主目录。重启后核对 `python scripts/h3av.py skill-source` 与 SKILLPACK_ROOT。直接使用源仓库根入口的无需安装全部子卡。旧阅读回执、引擎锁和执行回执不自动升级，详见 USAGE.md。

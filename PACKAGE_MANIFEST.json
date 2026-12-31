@@ -3,7 +3,8 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 683,
+  "file_count": 681,
+  "package_version": "0.30.0",
   "files": [
     {
       "path": ".cursor/skills/verify-h3av/SKILL.md",
@@ -127,8 +128,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 26465,
-      "sha256": "44e348b03d46ba3463e27e4cf75b6d4fedb988896380b05af4628b1eab3a871a"
+      "bytes": 26519,
+      "sha256": "f9c3e8f5db4dbd0a0606baa614fd5e877f85493c85b5183beaf9715027c22500"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -137,13 +138,13 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 13201,
-      "sha256": "e5136b837e50c5292effb1d3351d0ad3231ea34622a5ee90beaf442cacac1bea"
+      "bytes": 13189,
+      "sha256": "608ad8cd490fadaf7e95bbe2d62f1d8673000f1a6172c03605281f9bb92591a7"
     },
     {
       "path": "SKILL_OPERATIONS.md",
-      "bytes": 25227,
-      "sha256": "4df50d6be9ed460eb7d738f660c613c72cf7d4c921fdd9556ac287dff8f39c76"
+      "bytes": 25254,
+      "sha256": "163c0577b281f2f6d288a45d762632c1eab710064e1d0a06177cd74a295fa8db"
     },
     {
       "path": "TELA_SETUP_GUIDE.md",
@@ -162,8 +163,8 @@
     },
     {
       "path": "USAGE.md",
-      "bytes": 81690,
-      "sha256": "31d5b7700abd5a22a21b76a324e0fd66d8abf1d9e40a0bb3ea18cf573ff61d31"
+      "bytes": 81730,
+      "sha256": "20589fc7fee35e3c4046d131f8b9bd24f4d573b36c776111fec6cdf2a61fc502"
     },
     {
       "path": "USER_INPUT_GUIDE.md",
@@ -836,39 +837,29 @@
       "sha256": "3cb4445192eb46caaf2545ed88acde8a919140c4ea9e5230d19ed180881a2864"
     },
     {
-      "path": "install_dsh_skill.bat",
-      "bytes": 280,
-      "sha256": "92f37bf665b7f3c445d9e0f7685f37caae4bbddff6ad81386ae866229d514d71"
-    },
-    {
-      "path": "install_dsh_skill.sh",
-      "bytes": 213,
-      "sha256": "e159a27ed7047646d07fa18597675e9d8b0651066412c007a88c30ea170201e0"
-    },
-    {
       "path": "launcher/entry.py",
       "bytes": 8505,
       "sha256": "e5245f633fb11b379f5eaa418defa0782398b1b65840c379b613da0a1ff52058"
     },
     {
       "path": "packaging/INTEGRATED_PRODUCT_ROADMAP.md",
-      "bytes": 6155,
-      "sha256": "ce294369c101d90b99858240c005761cbf35a0208613f6081a2554f4d13d5b87"
+      "bytes": 6112,
+      "sha256": "311f3608996b38bd9868c58e24e3a85f72f5da79d08020b8e83c3f1426c0d29e"
     },
     {
       "path": "packaging/PRODUCT_LAYOUT.md",
-      "bytes": 4826,
-      "sha256": "a533c240375965a221af923447fa4ff01acd537bd1a6a9727e843696fbd0edfe"
+      "bytes": 4953,
+      "sha256": "d0c84212afebd6e5018ba9d672cb621023bff4347fcea5cb77bb39abc54291b6"
     },
     {
       "path": "packaging/RELEASE_CONTRACT.md",
-      "bytes": 2309,
-      "sha256": "6d496851d60b7793a70065bc32a741f75fa76bddff72f88ab1b048296ca0370e"
+      "bytes": 2278,
+      "sha256": "32530130023c7c40769a0c1a51fd538292f8ee6d9dbbb22bb103d02e44e3f60d"
     },
     {
       "path": "packaging/build_skill.py",
-      "bytes": 9789,
-      "sha256": "6867a8343dcd40b8642dbcd30886ff618f67fd166d6e6114bea7fcad76ab9977"
+      "bytes": 9728,
+      "sha256": "932f29c07d97bac28fe709207f0daad8b7ca256a321ad4c54b051a1a4838c45f"
     },
     {
       "path": "profiles/README.md",
@@ -907,8 +898,8 @@
     },
     {
       "path": "references/HOST_ADAPTERS.md",
-      "bytes": 6768,
-      "sha256": "36ab33d76de2fb67241b51fab6143216931e68badeefcf271ad1235c69e52234"
+      "bytes": 6162,
+      "sha256": "480d7f72218fa4fecdbb21139baf7e2ab27b3278525d84db3e45621df7accd9e"
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
@@ -1367,8 +1358,8 @@
     },
     {
       "path": "schemas/build-config.schema.json",
-      "bytes": 27548,
-      "sha256": "4015334aacfb9480b1e38c1522959ccaa939a2abb472e3c8f9364adc88277145"
+      "bytes": 27529,
+      "sha256": "f6ffa4ee52169b3b68b8e98991f5fc995e9d7c2ece60156daece116ed2e40ece"
     },
     {
       "path": "schemas/compiled-execution-context.schema.json",
@@ -1572,8 +1563,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 214673,
-      "sha256": "429b155b0405c7ddeb94562460958b13514f3b15f84a4fb0e1fcf06c7dd5efc1"
+      "bytes": 211399,
+      "sha256": "8982833efe2a066a07f1cf984f921616141ceaf13ddb5194893060a29dd72851"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1952,8 +1943,8 @@
     },
     {
       "path": "skills/python-script-generator/references/build-config.md",
-      "bytes": 40831,
-      "sha256": "c10b66d97684e7f5d80561d8a0a8b39f22d7dcc537018b3d4e799701f9669747"
+      "bytes": 40790,
+      "sha256": "95317e34c42d17d805373df5796dc368e414356dc6ef08612447e3af2f96a656"
     },
     {
       "path": "skills/python-script-generator/references/cf-server-bootstrap.md",
@@ -2737,8 +2728,8 @@
     },
     {
       "path": "tools/audio-lyric-splitter/SKILL.md",
-      "bytes": 7935,
-      "sha256": "f5776e8101bba50b93cd2ad41948de095aa44068a0030ec47fd7370437f23bba"
+      "bytes": 7985,
+      "sha256": "f8a9c458dc82b51079aa3a3de465002bf286ddaa7e6acbbab4886caa9026870f"
     },
     {
       "path": "tools/audio-lyric-splitter/references/troubleshooting.md",
@@ -2922,8 +2913,8 @@
     },
     {
       "path": "tools/doc_drift.py",
-      "bytes": 17488,
-      "sha256": "8c1841ea7288664d7ef6a4bfb0b0708b6a4f966f93b201f67657459f785dbefc"
+      "bytes": 17504,
+      "sha256": "138188c5cff4cce13c875c53076b248bb79f739f355a651f26bf6de3819b4f90"
     },
     {
       "path": "tools/drama_binding.py",
@@ -3420,6 +3411,5 @@
       "bytes": 4949,
       "sha256": "ba5c1831fb1ffe36d89f844f32bd091885e35edf2acb3f7dbad278cb8a01d3c5"
     }
-  ],
-  "package_version": "0.30.0"
+  ]
 }

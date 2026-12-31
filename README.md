@@ -66,7 +66,7 @@ python scripts/h3av.py doctor
 | 使用环境 | 接入方式 |
 | --- | --- |
 | Codex / Claude Code / Cursor / Gemini CLI | 直接打开完整仓库；独立工作区可用 `host attach` 创建轻量导航桥 |
-| 任意支持标准 Skill 目录的宿主 / 指定目录 | `python scripts/h3av.py install --target <宿主的 skills 目录>`（DSH 等宿主通用，安装后重启宿主；保留完整权威源仓库；`install-dsh` 是同一实现的快捷方式，旧版批处理脚本仍可用） |
+| 任意支持标准 Skill 目录的宿主 / 指定目录 | `python scripts/h3av.py install --target <宿主的 skills 目录>`（把根与子 Skill 以标准 `SKILL.md` 卡片 + `SKILLPACK_ROOT` 标记复制到目标目录，安装后重启宿主；保留完整权威源仓库，不覆盖已有文件） |
 | 普通聊天 AI | 可协助分析素材、创作方案和提示词；没有本地文件及终端权限时，不能代替本机执行 |
 
 宿主适配不是必需的第二套框架。详见 [宿主接入](references/HOST_ADAPTERS.md)。
@@ -288,7 +288,7 @@ python scripts/h3av.py capability list
 | 环境检查 | `python scripts/h3av.py doctor` |
 | 查看版本兼容 | `python scripts/h3av.py compat` |
 | 检查已有工程 | `python scripts/h3av.py inspect --project P` |
-| 查看宿主卡片与源仓库是否一致 | `python scripts/h3av.py status`（`install-dsh` 同步卡片） |
+| 查看状态与生效 Skill 来源 | `python scripts/h3av.py status`（`skill-source` 列出发现的来源） |
 | 推进创作与工程准备 | `python scripts/h3av.py task advance P --json` |
 | 只读查询下一步 | `python scripts/h3av.py task next P --json --brief` |
 | 写词前核对生成能力 | `python scripts/h3av.py capability render-plan --project P` |
@@ -340,7 +340,7 @@ git pull --ff-only
 python scripts/h3av.py doctor
 ```
 
-ZIP 用户更新完整解压目录。DSH 用户重新运行安装入口并核对冲突，保留自定义文件。升级已有作品前先备份并停止活动任务；恢复时先 inspect，再按当前合同推进，不用旧回执冒充当前审核通过，不擅自切换原引擎。
+ZIP 用户更新完整解压目录。用 `install --target` 装过卡片的用户重新运行同一命令并核对冲突，保留自定义文件。升级已有作品前先备份并停止活动任务；恢复时先 inspect，再按当前合同推进，不用旧回执冒充当前审核通过，不擅自切换原引擎。
 
 开发者须按 [AGENTS.md](AGENTS.md) 检查测试和分发清单。离线测试、真实模型执行和成片质量是三类不同证据。本仓库持续开发，请以当前提交的 [Actions](https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/actions)、实际环境和具体工程回执判断验证状态，不将功能登记等同于已完成实机验收。
 

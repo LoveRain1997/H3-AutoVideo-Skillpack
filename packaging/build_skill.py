@@ -15,8 +15,7 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = {"SKILL.md", "AGENT_START_HERE.md", "VERSION.json",
-            "install_dsh_skill.bat", "install_dsh_skill.sh", "scripts/h3av.py",
-            "tools/final_format.py", "runner/run_all.py"}
+            "scripts/h3av.py", "tools/final_format.py", "runner/run_all.py"}
 MANIFEST = "PACKAGE_MANIFEST.json"
 TEXT = {".py", ".md", ".json", ".yaml", ".yml", ".txt", ".toml", ".cfg",
         ".ini", ".srt", ".csv", ".html", ".css", ".js", ".bat", ".ps1",
