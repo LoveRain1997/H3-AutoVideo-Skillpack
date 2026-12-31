@@ -173,7 +173,7 @@
 
 ### ComfyUI 真正连续长镜头（跨 Job 例外）：显式 `addguide`
 
-Tela 不走 `addguide`：短片只有 single_pass 可行时机械走 `single_pass`；8–15 秒单镜头若同时存在 `single_pass` 与 `windowed_long_video` 候选，导演必须在 `render_strategy` 或 `continuity_contract.generation_preference` 中显式选择，构建不会默认 `single_pass`；超过 15 秒的同一不中断长镜头统一写 `render_strategy=windowed_long_video`，AI 写一份完整单 Shot 的带时间码正文，构建期自动编译成逐窗局部提示词（手工 ` || ` 分块仍兼容）；同一镜头确需分 Job 时，Tela 用 `extend_from` + `render_strategy=single_pass` 请求 `video.continuity.long_shot`（前段媒体尾部重编码为后段前缀，属于跨 Job 媒体桥接）。上面的 ComfyUI AddGuide 与 Tela Extend 都是统一长镜头能力 `video.continuity.long_shot` 的 Provider 机制，都不是跨 Job 同步音画 AV latent 延续；`native_av_latent_continuation` 在本包明确不做。
+Tela 不走 `addguide`：短片只有 single_pass 可行时机械走 `single_pass`；8–15 秒单镜头若同时存在 `single_pass` 与 `windowed_long_video` 候选，导演必须在 `render_strategy` 或 `continuity_contract.generation_preference` 中显式选择，构建不会默认 `single_pass`；超过 15 秒的同一不中断长镜头统一写 `render_strategy=windowed_long_video`，AI 写一份完整单 Shot 的带时间码正文，构建期自动编译成逐窗局部提示词（手工 ` || ` 分块仍兼容）；当导演选择分阶段生成反馈迭代（先看前段实际出片再写后段）或基于已有媒体继续发展且两 Job 间无真实导演切镜时，Tela 用 `extend_from` + `render_strategy=single_pass`（默认媒体尾部重编码桥接；Tela 0.6+ CLI 可加 `latent_extend: true` 走 `video.latent_extend` 视频潜空间直传），CF 用真实接通 `addguide: true` 的 `addguide_chain`（同 `shot_id` 无切镜，不限总时长 >15s）。区分阶段看[生成连续性政策](../../../references/generation-continuity-policy.md) §1：窗口属于生成过程内部连续（Plan-first），Extend/AddGuide 属于已有媒体条件后续生成（Generate-and-refine）；两者都不是跨 Job 同步音视频 AV latent 整体延续，`native_av_latent_continuation` 在本包不做。
 
 只有同一个不中断镜头、总时长 >15 秒，才允许：
 

@@ -1716,10 +1716,11 @@ def _guide_frame_chain_errors(graph: dict, nodes: dict[str, dict], image_link: s
 
 
 def addguide_policy_errors(scene: dict, scenes: list[dict], label: str) -> list[str]:
-    """AddGuide 的政策合同：同一不中断镜头 → 共享 shot_id、总时长 >15 秒。
+    """AddGuide 的合同：同一无切镜连续镜头（共享 shot_id）+ 工程内前段真实视频媒体条件。
 
     与 addguide_wiring_errors() 分工：那个查「工作流接通没有」，这个查「合同允不允许」。
-    两者都过，才允许一段 AddGuide 说明书成立。
+    两者都过，才允许一段 AddGuide 说明书成立。AddGuide 用于跨任务媒体条件续接
+    （分阶段生成反馈迭代或基于已有媒体延长），不按镜头总秒数设人为门槛。
     """
     errs: list[str] = []
     sc = scene or {}
@@ -1738,12 +1739,12 @@ def addguide_policy_errors(scene: dict, scenes: list[dict], label: str) -> list[
         sec = (x or {}).get("seconds")
         if isinstance(sec, (int, float)) and not isinstance(sec, bool):
             total += float(sec)
-    if total <= 15:
-        errs.append(f"{w}: shot_id={shot_id} 的镜头总时长只有 {total:g}s，不满足 AddGuide 的"
-                    "唯一适用条件（>15 秒同一不中断镜头）；普通连续性请改用上一段前部普通参考图")
     ref_norm = str(sc.get("video_ref") or "").replace("\\", "/")
     m_prev = re.fullmatch(r"segments/(.+)\.mp4", ref_norm)
     if not m_prev:
+        errs.append(
+            f"{w}: addguide 必须写 video_ref='segments/<前段ID>.mp4' 指向工程内前段真实视频媒体，"
+            "不能用文字描述或普通静态参考图冒充媒体条件续接")
         return errs
     prev_id = m_prev.group(1)
     prev_scene = next((x for x in (scenes or []) if (x or {}).get("id") == prev_id), None)
@@ -2000,7 +2001,7 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
                         "普通连续性用前部普通参考图。")
         if sc.get("addguide"):
             # 政策合同（generation-continuity-policy.md 情况 B）与接线检查在同一处落地：
-            # 接线通过 ≠ 允许使用 AddGuide，还必须「同一不中断镜头 | 总时长 >15 秒」。
+            # 接线通过 ≠ 合同成立：还必须「同一无切镜 shot_id | video_ref 指向工程内前段真实视频」。
             errs.extend(addguide_policy_errors(sc, scenes, w))
         for k, vref in enumerate(sc.get("video_refs") or []):
             must_exist(vref, f"段 {sid}.video_refs[{k}]")

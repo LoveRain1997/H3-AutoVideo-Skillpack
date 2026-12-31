@@ -14,13 +14,21 @@
 
 真实生成验证属于可选开发测试（L4），用于评估效果风险，不是能力接入或可用性的前置门禁；未做真实生成时如实说明尚未真机验证，但不因此把已完整接入的官方能力标为不支持，也不虚构生成结果。HNSW 只负责帮你发现候选方案与替代方案，不参与上述技术裁决。
 
-## 2. 长镜头、连续表演与跨段续接
+## 2. 连续、续接与状态约束：先按作用阶段与创作模式区分
 
-**创作问题**：长时间连续表演（例如 20 秒情绪戏）不能出现明显的画面重启感；或需要跨段继承运动速度与身体状态，又担心多次重编码造成画质衰减。
+**创作问题**：一个镜头需要连续不断，但导演可能还没想好整段怎么演（想先看前 7 秒实际效果再接着写后 9 秒），也可能已经完整设计好 20 秒一镜到底；还有时只是需要在精确时刻出现指定姿态或构图。
 
-- **导演可见的长镜头连续能力**：`video.continuity.long_shot`。它的含义是在一个艺术长镜头里完成真实连续，而不是把长戏切成互不相关的小镜头再用文字描述“接着演”。具体生产机制因 Provider 而异：ComfyUI 的 AddGuide 链（`addguide_chain`，把上一段真实末帧/视频引导传入下一段）与 Tela 的窗口化连续采样或跨段媒体续接是 Provider 内部执行机制，不应作为并列的固定导演选项背下来。
-- **Latent Extend（潜空间直接续接，`video.latent_extend`）**：艺术价值在于直接把上一段的 latent 状态传给下一段（配合解码开关与解码步骤），跳过“先解码成 mp4 再编码回条件”的中间损耗，更适合长段连续表演的画质保持与运动延续。**Skillpack 接线**：Tela 0.6+ 的 Latent Extend 已完整接入执行链——段级 `extend_from` 紧邻源段且 `latent_extend: true` 时，Runner 让源段以 `--decode off` 产出 `latent.safetensors` 并调用 `tela decode` 交付 mp4，续接段以 `--extend <latent>:overlap` 直接跳过 VAE encode，可叠加 `prefix_noise_aug`（0..0.5）。仅 Tela CLI 通道；是否使用仍由导演比较艺术收益与成本决定。
-- **Prefix Noise Augmentation（前缀噪声增强，`prefix_noise_aug`）**：作用在参考前缀或 `--extend` 续接条件上，用于调整条件噪声分布、缓解参考条件与新生成内容的硬拼接感。与 `pins` 或 `--extend` 搭配，范围 0..0.5（0 表示关闭）；与 `--dub` / `--canvas` / `--mask` / `--facefix` 互斥。
+**核心区分**：滑动窗口（同任务内滚动推理）与 Extend/AddGuide（消费已有媒体参与后续任务）不在同一层，也不互相淘汰。按“是否存在真实导演切镜、整段是否已预先设计完、后续是否依赖前次实际出片媒体”三个问题选阶段类别（完整教材、三案例与组合边界见[生成连续性政策](generation-continuity-policy.md) §1）：
+
+| 作用阶段 | 能力 / 精确 ID 或入口 | 什么时候用（典型模式） | 关键边界 |
+|---|---|---|---|
+| **生成过程中的连续性（Intra-generation Continuity）** | Single Pass（`single_pass`）；Tela Sliding Window（`windowed_long_video` + `window_plan`）；ComfyUI Context Windows（`windowed_long_video`，Runner 注入 `MiniMaxH3ContextWindows`）；统一能力 `video.continuity.long_shot` | **预规划式创作（Plan-first）**：整段 20 秒动作/机位/声音时间轴已设计完，交给单任务内部窗口滚动融合；窗口不是剪辑点 | 不为了规避窗口而人为拆成多 Job 再拼接；Tela 窗口参数走 CLI 通道；整份时间轴由构建编译逐窗局部提示词（CF 为整段一份正文） |
+| **已有媒体条件下的后续生成（Media-conditioned Continuation）** | Tela Extend：`extend_from` + `single_pass`（默认媒体尾部桥接）；潜空间直传 **`video.latent_extend`**（`extend_from` + `latent_extend: true`）；ComfyUI AddGuide（`addguide_chain` / `addguide: true`） | **生成反馈式创作（Generate-and-refine）**：已生成一段后要看实际人物动作/构图/表演，再动态设计后续 9 秒，且前后无导演切镜；也用于基于已有素材继续发展、临时追加内容或窗口机制不满足的跨任务延长 | 后段必须真实消费前次媒体/latent（Tela `--extend`、CF `MiniMaxH3AddGuide`），文字“接着演”不算；视频条件引导不等于跨任务同步音视频 AV latent 整体延续（`native_av_latent_continuation` 不支持）；当前 Tela Extend 不与首尾帧/Pins/分窗混用，CF AddGuide 与同 Job 窗口互斥且要求同 `shot_id`（总时长 >15s 旧限制已取消） |
+| **镜头状态约束（Keyframe-conditioned Generation）** | 首帧 `video.condition.first_frame` / I2VA `video.h3.i2va`；尾帧 `video.condition.last_frame` / L2VA `video.h3.l2va`；首尾帧 `video.h3.fl2va`；时间码 Pins `video.condition.timed_keyframe` | 精确起止姿态、打斗/舞蹈关键帧编排、构图与空间调度目标、特定时刻画面变化 | 关键帧与长镜头并不天然互斥，能否组合按 Provider 合同与预检判断（Tela 0.6.1 首尾帧可与参考图及不冲突帧号 Pins 组合，但与 Extend 在当前 `extend_plan` 合同互斥）；硬 Pins 要映射到真实输入槽 |
+| **独立镜头与影视剪辑（Shot-based & Editing）** | 按真实切点独立生成（各镜头内部可选上述任一阶段能力）+ `h3av edit` / 剪辑 | **标准影视分镜剪辑**：7s 全景完整动作硬切到 9s 侧面近景，或 MV 卡点、正反打、景别跳变 | 存在真实导演切镜时不需 Extend/AddGuide，也不伪造精确姿态继承；靠人物参考一致性、轴线、动作逻辑、声音与剪辑连贯 |
+
+- **Latent Extend 接线与画质价值**：Tela `latent_extend: true`（查询 `capability list --id video.latent_extend`）已完整接入 Tela CLI 生产链：Runner 让源段以 `--decode off` 产出 `.latent.safetensors` 并调 `tela decode` 交付 mp4，续接段 `--extend <latent>:overlap` 直接跳过 VAE encode，适合分阶段连续镜头中在意前段画质损耗的场景。
+- **Prefix Noise Augmentation（`prefix_noise_aug`）**：作用于参考前缀或 `--extend` 条件，缓解前缀与新内容的衔接；范围 0..0.5（0 关闭），与 `--dub` / `--canvas` / `--mask` / `--facefix` 互斥。
 
 ## 3. 动作起止与中间姿态精确控制（FL2VA、首尾帧与 Pins）
 

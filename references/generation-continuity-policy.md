@@ -166,7 +166,86 @@
 
 ## 1. 先做镜头、剪辑与连续性决策，不要先选技术
 
-先按 §0.3–§0.4 决定镜头组织与剪辑语言（独立素材剪辑还是连续长镜头），再按本节处理跨段界要承接什么、用什么承接载体。
+先按 §0.3–§0.4 决定镜头组织与剪辑语言（独立素材剪辑还是连续长镜头），再按 §1.1–§1.5 选择连续或状态控制能力，最后按本节后半部分处理跨段界要承接什么、用什么承接载体。
+
+### 1.1 按作用阶段划分四类能力（能力不互相淘汰）
+
+滑动窗口解决**生成过程中的连续推理**，Extend 和 AddGuide 解决**已有媒体参与后续生成任务的条件生成**——它们作用阶段不同、输入条件不同，不是简单的技术替代关系，也不按技术新旧划分优先级。
+
+| 作用阶段类别 | 包含能力与本包精确入口 | 主要解决什么 | 能力边界（不冒充什么） |
+|---|---|---|---|
+| **1. 生成过程中的连续性（Intra-generation Continuity）** | **Single Pass**（`render_strategy=single_pass`）；**Tela Sliding Window**（`render_strategy=windowed_long_video` + `window_plan`，CLI `--window-frames/--window-overlap/--window-blend`）；**ComfyUI Context Windows**（`render_strategy=windowed_long_video`，Runner 自动注入 `MiniMaxH3ContextWindows`，ComfyUI ≥0.44）。统一能力查询入口：`video.continuity.long_shot` | 完整镜头已预先规划好时，在同一任务内完成连续长镜头、持续摄影机运动、连续人物表演、长时间动作发展、音视频连续生成，以及长镜头内部的分区提示词控制（Tela 整份时间轴正文由构建编译逐窗局部提示词；CF 同 Job 整段一份正文） | 窗口是底层推理单位，不是导演镜头，不产生人为剪辑点。约 5s/124 帧、15s、651 帧等只是技术与资源参考，不构成镜头拆分理由 |
+| **2. 已有媒体条件下的后续生成（Media-conditioned Continuation）** | **Tela Extend**：`extend_from` + `render_strategy=single_pass`，默认前段媒体尾部重编码桥接；可选潜空间直传变体 `latent_extend: true`（能力单元 ID **`video.latent_extend`**：源段 `--decode off` 产 `.latent.safetensors` 并 `tela decode` 成 mp4，后段 `--extend <latent>:overlap` 跳过重复 VAE encode，可配 `prefix_noise_aug` 0..0.5）。**ComfyUI AddGuide**（`addguide: true` + `video_ref` 指向前段视频，机制 ID `addguide_chain`，`MiniMaxH3AddGuide` 视频条件链） | 已生成视频的继续延长、创作过程中临时追加内容、基于已有素材继续发展动作、分阶段创作与迭代（先看前段实际出片再设计后段）、利用实际生成结果开展后续设计、原生窗口能力无法满足时的跨任务连续生成 | 不过时，也不与原生滑动窗口完全等价：它跨 Job 真实消费前次媒体。同时**视频条件引导不等于严格无缝续接，也不等于跨任务同步音视频 AV latent 整体延续**（`native_av_latent_continuation` 本包不支持；Latent Extend 消除的是视频 VAE 重编码损耗，音视频联合 latent 整体携带另是一回事） |
+| **3. 镜头状态约束（Keyframe-conditioned Generation）** | 首帧（`video.condition.first_frame` / I2VA `video.h3.i2va`）、尾帧（`video.condition.last_frame` / L2VA `video.h3.l2va`）、首尾帧（`video.h3.fl2va` / FL2VA）、中间多关键帧与 Pins（`video.condition.timed_keyframe` / Tela `pins` + `keyframe_until`）及官方参考条件 | 精确构图、复杂动作的起止状态、打斗与舞蹈编排、人物空间调度、摄影机运动目标、光影与环境变化、高精度视觉设计 | 文字描述的时间码或姿态不是硬状态约束，只有真实绑定到输入槽的关键帧/Pins 才构成状态条件。关键帧与长镜头生成并非互斥，能否组合按 §1.5 官方合同与当前预检核实 |
+| **4. 独立镜头与影视剪辑（Shot-based Generation & Editing）** | 按导演真实切点分独立 Job 生成（各镜头内部自选 Single Pass、窗口或首尾帧）+ 影视剪辑（`h3av edit` / `edit-plan.json`） | MV 卡点剪辑、多机位叙事、正反打、动作剪辑、景别切换、蒙太奇、视觉节奏与情绪变化 | 不要求独立镜头之间像素级连续，也不用伪 handoff 强制继承无法保证的精确姿态或运动惯性 |
+
+**特别区分**：`video.condition.runtime_ref`（把前段尾帧截成静态图当下一段普通软参考）只是**一张图片软参考**，不属于第 2 类的媒体条件视频续接——它没有把前段的视频流或潜空间状态送进生成条件。反过来，**分开成两个任务生成也不一定需要 Extend/AddGuide**：判断依据是两个任务之间是否存在真实的导演切镜（见 §1.2），而不是“分成了两段”这个动作本身。
+
+### 1.2 导演决策顺序与三个核心判断问题
+
+AI 必须先完成作品与镜头设计，再选择生产能力：
+
+1. 确定整片采用怎样的摄影与剪辑语言（一镜到底、连续调度、蒙太奇还是混合）；
+2. 标出哪些位置存在真实的导演切镜（真实切镜默认对应独立镜头素材生成）；
+3. 确认哪些镜头需要连续运动或一镜到底（保留完整摄影轨迹与动作发展）；
+4. 确认哪些镜头需要精确首尾状态或中间关键帧约束（把状态控制加到对应镜头）；
+5. 判断当前的创作来源：**从零按完整预规划生成**，还是**基于前一次实际生成的媒体继续创作（分阶段迭代）**；
+6. 用 `python scripts/h3av.py capability list --id <能力ID>`（通用目录 ID 与 Tela 单元 ID 均可查）与工程工作流快照核实当前 Provider 支持哪些能力及**哪些组合**，结合版本、硬件、模型权重与通道条件确认可执行性；
+7. 在可行候选中按画面质量、显存占用、生成成本和控制精度选择具体执行机制。
+
+模型默认生成时长不反向决定导演镜头，固定秒数（5s、10s、15s）不用于机械拆镜；长镜头不一律交给滑动窗口，跨任务生成也不一律视为独立剪辑。判断“窗口 / Extend·AddGuide / 独立镜头”时，用下面**三个问题**做尺子：
+
+1. **是否存在真实的导演切镜？**（有切点 → 独立镜头与影视剪辑；无切点 → 同一连续镜头目标）
+2. **是否已经完成整个连续镜头的预先设计？**（动作、机位轨迹、表演与声音时间轴已完整设计 → Plan-first 窗口推理；需要先看前段成片效果再决定后段 → Generate-and-refine 媒体续接）
+3. **后续创作是否需要依赖前一次实际生成的媒体结果？**（构图、运动细节或表演瞬间必须接着上一段真实出片 → Extend / AddGuide；不依赖前次具体出片细节且分镜已定 → 独立生成）
+
+### 1.3 三种导演工作模式对比（价值平等，不强行定一种为默认）
+
+| 维度 | 预规划式创作（Plan-first） | 生成反馈式创作（Generate-and-refine） | 标准影视分镜剪辑（Shot-based） |
+|---|---|---|---|
+| 创作模式 | 先生成完整镜头整体方案，一次把整段交给引擎规划 | 先生成一段看实际出片，再依据真实画面动态设计下一段 | 按分镜确定各个独立镜头，逐镜设计表演与构图 |
+| 生成任务 | 单任务内部推理（一个 Job，内部分窗） | 跨任务生成（多个 Job，后续任务带前次媒体条件） | 独立任务（每个 Shot 各自的 Job） |
+| 真实剪辑点 | 无 | 无（以连续为目标） | 有（导演真实切点） |
+| 依赖前次实际出片 | 否 | 是（必须实际消费前段媒体/latent） | 非必要（身份/环境参考保持一致即可） |
+| 后续设计 | 提前完成 | 可以动态调整 | 整体统筹（切点与衔接按剪辑设计固定） |
+| 优先评估能力 | Tela Sliding Window、ComfyUI Context Windows（Single Pass 用于单窗内） | Tela Extend（含 `latent_extend: true` 潜空间直传）、ComfyUI AddGuide | 各镜头内部按需 Single Pass / 窗口 / 首尾帧 / Pins，外加影视转场 |
+
+预规划式创作、生成反馈式创作和标准分镜剪辑是两种不同的 AI 导演工作模式（Plan-first 与 Generate-and-refine）加一套经典影视镜头语言。Skill 帮助导演理解三者各自的价值与代价，由作品需要决定采用哪一种或在段落间组合，具体执行始终满足 Provider 官方能力边界。
+
+### 1.4 三个典型决策案例
+
+**案例一：预先规划完整的 20 秒一镜到底（Plan-first）**
+- **情境**：导演已完整设计好一个 20 秒连续镜头，包括人物动作发展、摄影机轨迹、表演变化和声音时间轴。
+- **优先评估**：Tela Sliding Window 或 ComfyUI Context Windows（`render_strategy=windowed_long_video`，同属统一能力 `video.continuity.long_shot` 下的生成过程内连续机制）。
+- **怎么做**：AI 编写完整的单镜头设计与时间轴提示词，由底层引擎完成窗口划分、重叠与融合（Tela 由 `tools/tela_window_plan.py` 计算 `window_plan` 并把完整时间轴编译成逐窗局部提示词；CF 由 `tools/cf_window_plan.py` 计算窗口并由 Runner 注入 `MiniMaxH3ContextWindows`）。
+- **不这样做**：为了降低单次采样时长而人为拆成多个独立 Job 再通过 Extend/AddGuide 拼接——那既增加了跨任务接缝风险，也丢掉了单任务内窗口融合的连续上下文。窗口移动属于生成过程中的内部连续性，不属于影视剪辑。
+
+**案例二：分阶段生成的 7 秒＋9 秒连续镜头（Generate-and-refine）**
+- **情境**：导演决定先生成前 7 秒，观察实际生成的人物动作、摄影机位置、构图和表演结果，再根据真实画面设计后续 9 秒；两个生成任务之间**不存在导演切镜**，最终目标仍然是一个完整的 16 秒连续镜头。
+- **优先评估**：Tela Extend（默认 `extend_from` 媒体桥接；若追求减少 VAE 重编码画质损失且当前为 Tela 0.6+ CLI 通道，用 `latent_extend: true` 即 `video.latent_extend` 潜空间直传）或 ComfyUI AddGuide（`addguide_chain`）等官方支持的媒体条件续接能力。
+- **怎么做**：后段必须真实消费前一次生成的媒体条件（Tela 的 `--extend` 前缀输入、CF 的 `MiniMaxH3AddGuide` 前段视频条件链），而不是只写一段“承接上一段”的文字提示假装继承。`shot_id` 保持同一连续镜头身份，接缝按引擎机制（重叠裁切 / 22 帧引导段裁切）处理。
+- **与案例一的本质区别**：这是基于实际生成结果的分阶段创作，后续 9 秒的设计内容依赖前 7 秒的真实出片反馈；案例一是完整时间轴提前确定后交给单任务窗口滚动推理。若把案例二的两个 Job 改成互不消费的独立 Job 或用文字伪承接，就不再是媒体条件续接。
+
+**案例三：独立生成的 7 秒＋9 秒剪辑镜头（标准分镜剪辑）**
+- **情境**：导演规划了两个不同镜头——前 7 秒是人物全景，展示完整动作与环境；后 9 秒切换至侧面中近景，突出人物表情和动作细节。**两个镜头之间存在明确的影视切点。**
+- **怎么做**：分别生成两个独立镜头（各自按需要选 Single Pass、滑动窗口、首尾帧或其他参考条件），再在剪辑时间轴按设计切点拼接（需要卡点精确时用 `h3av edit`）。
+- **不需要做什么**：不需要强制使用 Extend 或 AddGuide，也不需要继承前一个镜头的精确姿态、摄影机位置和运动惯性（两段之间本来就有切镜，模型硬做无缝连接反而抹掉剪辑反差）。
+- **整体连贯靠什么**：通过人物一致性（身份与服装参考权责）、空间轴线与画面左右规则、动作逻辑、声音连续性（环境声/音乐/对白桥接）和剪辑节奏设计建立作品的整体连贯性。
+
+### 1.5 镜头状态约束与连续生成的组合边界（已核实的当前合同）
+
+关键帧约束与长镜头/窗口/续接不是笼统互斥或笼统兼容，按当前 Skillpack 代码合同核实：
+
+| 组合对象 | 当前合同边界 | 核实位置 |
+|---|---|---|
+| Tela 首尾帧（`first_frame`/`last_frame`）+ 参考图 + Pins | **可组合**：Tela 0.6.1 允许首尾帧与 `--ref` 图片/视频及不冲突帧号的 `--pins` 组合；Pins 帧号数须等于参考图数，且不得与首帧（帧号 0）或末帧（`frames-1`）碰撞 | `runner/run_all.py` `tela_preflight` |
+| Tela Extend（含 Latent Extend）+ 首尾帧 / Pins / 分窗 / 其他视频引导 | **当前合同互斥**：`extend_plan` 明确拒绝与 `first_frame`、`last_frame`、`pins`、`addguide`、`video_ref(s)` 或 `window_plan` 非 `single_pass` 混用。若镜头既需硬首尾帧又需长段延续，分段间改用关键帧交接或独立镜头转场，不硬叠加 | `tools/tela_window_plan.py` `extend_plan` |
+| Tela `windowed_long_video` 与 Extend（同段/同 Job） | 同 Job 内用 `windowed_long_video`；跨 Job 用 `extend_from` + `single_pass`，二者不在同一段叠加 | `extend_plan` 与 `apply_window_plans` |
+| ComfyUI `addguide` 与 `windowed_long_video` | **同 Job 互斥**：声明了 Context Windows 的 Job 不能再叠加跨 Job AddGuide | `templates/build.py` `apply_window_plans`（报“互斥”） |
+| ComfyUI AddGuide 政策合同 | 必须写非空 `shot_id` 表示同一无切镜镜头，`video_ref` 指向工程内 `segments/<前段>.mp4` 且前段真实存在并共享同一 `shot_id`（跨切镜镜头拒绝）；**不再要求总时长 >15 秒**（支持分阶段生成反馈迭代）；`capability_decision` 另核对紧邻前段顺序 | `templates/build.py` `addguide_policy_errors`、`tools/capability_decision.py` |
+| ComfyUI AddGuide 工作流接线 | `MiniMaxH3AddGuide` 未旁路，`CONDITIONING` 接到 `BasicGuider`，`image` 来自 `VHS_LoadVideo` 视频链并经过尾段取帧与 `ImageAddNoise`（加噪避免生硬硬贴）；尾段重复帧在合并剪辑阶段裁掉，生成端不裁 | `templates/build.py` `addguide_wiring_errors` |
+| Tela 通道与帧网格 | Tela 的 `windowed_long_video` 与 Extend/Latent Extend 均只接 **CLI 24fps** 通道（`window_*` 请求级参数会被 server 静默忽略，Latent Extend 依赖 `--decode off` + `tela decode`）；`windowed_long_video` 工程上限 600s，普通单次采样窗口上限按 `profiles.json` 权威配置 | `tools/tela_window_plan.py`、`runner/run_all.py` 预检 |
+| 镜头状态与独立镜头 | 完全兼容：每个独立镜头内部按需选 Single Pass 或首尾帧/关键帧，跨镜头不需要硬姿态继承 | Shot-First / `h3av edit` |
 
 - **首帧准备从属于全片导演设计。** 每个独立生成段都有自己的第一张可见画面，都要做该起点状态推演：不只第一段，也不是每段重新开拍。首段可做特别开场；真正一镜到底的连续段只能用真实无缝机制并承接上一段实际出口；标准影视转场的下一段按该段设计的第一帧、景别、视线和构图重建，可用派生首图建立新起点。不把“软参考/文字 handoff”当作精确姿态继承；每个起点是否需要重新生图按该段目标状态与现有参考匹配度判断。详细合同见 [首帧准备](entry-preparation.md)。
 
@@ -302,7 +381,7 @@
 
 1. 确定镜头、锁定引擎、准备 Job 和工作流草案后，在目标主机运行 `python scripts/h3av.py capability render-plan --project P`。只设计不执行时无需建工程。指定 `--job ID` 可查看单段。已有模型、画质和时长保持不变。CF 使用 `capability platform --project P --out REPORT` 后将 `--platform-report REPORT` 传给 `capability context`，按实际设备、节点与输出路径复核。
 2. Tela CLI 新工程在写提示词前加 `--write` 将候选写进原 `task/build-config.json` 的 scenes.overrides。已有明确策略、已审核、内存不足、设备不明、多镜 Job 都保留原设计。显存与像素档来自 tela_window_plan.py 的 RESOURCE_CANDIDATES，属于经验估计。单卡读 nvidia-smi，多卡无法确定目标时标为未知。窗口区间用左闭右开帧数，最后一窗贴齐末尾，动作以导演原时钟为准。每个窗口都覆盖重叠动作，按时段推进，不复写上一窗全文。
-3. 启用窗口、Tela Extend 或 AddGuide 时，给对应 Job 添加同一项硬请求 `video.continuity.long_shot`（内部机制按实际接线选择），重新 discover、resolve、decisions-check 和 build。CF 仅在同一长镜头跨 Job 时取紧邻前段真实尾部，核对加载器、取帧、加噪、有效采样路径；Tela Extend 已在跨 Job 执行路径接入，由前段真实媒体生成后段前缀并检查前段指纹；窗口化只处理同一 Tela Job 内部。不得以单图或窗口替代跨 Job 音画状态，也不得把媒体桥接称为 `native_av_latent_continuation`。
+3. 启用窗口、Tela Extend 或 AddGuide 时，给对应 Job 添加同一项硬请求 `video.continuity.long_shot`（内部机制按实际接线选择），重新 discover、resolve、decisions-check 和 build。CF 仅在同一长镜头跨 Job 时取紧邻前段真实尾部，核对加载器、取帧、加噪、有效采样路径；Tela Extend 已在跨 Job 执行路径接入，默认由前段真实媒体尾部生成后段前缀并检查前段指纹（配 `latent_extend: true` 时改走源段 `.latent.safetensors` 潜空间直传，Runner 校验文件真实存在）；窗口化只处理同一 Job 内部（Tela 与 CF 均有同 Job `windowed_long_video`）。不得以单图或窗口替代跨 Job 音画状态，也不得把媒体桥接称为 `native_av_latent_continuation`。
 4. Tela CLI 视频在实际渲染时约每两秒采样一次整卡显存，跳过缓存命中。整卡读数含其他进程，短峰可能漏采。无可识别设备时不推测峰值。H3AV_HOME/renders 按设备、模型、分辨率、时长等条件保留最近 20 次记录，规划只读取 30 天内样本。performance 给出成功率、成功平均耗时、OOM 次数及采样峰值。当前可用显存不足以覆盖上次同窗宽成功样本的整卡增量时，先复核，禁止自动写入。记录不包含提示词和素材。运行时沿用已审核参数。舞蹈母带路径只在无对白、全段有音频且清单有效时生效，帧数相符的兼容流优先复制。
 
 ### 分镜到窗口
@@ -325,7 +404,7 @@
 | 机制 | 能力标识 | 作用域 | 携带什么 | 不是什么 |
 |---|---|---|---|---|
 | 同 Job 窗口化 | `video.continuity.long_shot` | 同一 Job 内（Tela CLI / ComfyUI ≥0.44） | 重叠窗口的 latent/状态携带（依赖 `window_latent_carry`；Tela 由 `tela_window_plan.py`、ComfyUI 由 `cf_window_plan.py` 规划，CF Runner 自动注入 `MiniMaxH3ContextWindows`） | 不是跨 Job 续接；窗口边界不是剪辑点，不新增 Shot |
-| Tela 跨 Job 媒体续接 | `video.continuity.long_shot` | Tela CLI 相邻 Job 之间 | 前段交付媒体尾部重新编码为后段前缀；按规则处理重叠与音频 | 不是跨 Job 同步 AV latent 延续，也不是 AddGuide/EOS 图片链 |
+| Tela 跨 Job 媒体条件续接 | `video.continuity.long_shot`（潜空间直传变体另见 `video.latent_extend`） | Tela CLI 相邻同 `shot_id`（无切镜）Job 之间 | 默认前段交付媒体尾部重新编码为后段前缀并按规则处理重叠与音频；配 `latent_extend: true` 时直接传源段 `.latent.safetensors` 跳过 VAE 重编码 | 面向分阶段反馈迭代，不以切镜镜头互相续接；不等于跨 Job 同步音视频 AV latent 整体延续，也不是 AddGuide/普通尾帧软参考 |
 | ComfyUI AddGuide 引导 | `video.continuity.long_shot` | ComfyUI 相邻 Job 之间 | 前段真实视频尾部 22 帧（过加噪）进入 `MiniMaxH3AddGuide` 条件链 | 不是同步 AV latent 延续，不是单张尾帧软参考 |
 
 三者都是通过真实引擎参数、媒体或工作流节点实现的**媒体/条件桥接或任务内窗口携带**；本包仍不支持 `native_av_latent_continuation`（跨 Job 同时携带同步视频与音频 latent）。音频延续始终单独声明并核对。
@@ -369,7 +448,7 @@
 构建期强制项（`templates/build.py`，与接线检查同一处）：
 
 - 写了 `addguide: true` 的段必须写 `shot_id`；同一不中断镜头拆出的各 Job 共用一个值。
-- 该 `shot_id` 下所有段的 `seconds` 之和必须 **>15 秒**；不足 15 秒不许用 AddGuide。
+- 共享 `shot_id` 用于证明两个 Job 之间**没有导演切镜**、属于同一连续镜头的跨任务媒体条件续接（分阶段生成反馈迭代或基于前次媒体延长）；镜头总秒数不作为使用 AddGuide 的门槛。
 - `video_ref` 指向的上一段必须存在，且 `shot_id` 与本段一致；跨 `shot_id` 用 AddGuide 直接失败。
 - 接线（节点未 bypass、CONDITIONING→BasicGuider→采样器、image 来自视频）另由 `addguide_wiring_errors()` 校验；两者都过才算这条长镜头成立。
 
@@ -581,8 +660,8 @@ R2 统一编译只做**确定性的执行候选与参数编译**：不改写导�
 - 三种执行机制分别计算，不互相顶替：
   - `single_pass`：仅普通短片段单次生成；它不是长镜头连续生成路线，Tela 只有 ≤124 帧（普通短片段）可用 `single_pass`（651 帧仅是引擎单次采样边界，不是单窗长视频路线），CF 按 ≤15 s 判断普通生成能力。
   - `windowed_long_video`：Tela CLI 同一 Job 内自动计算 `frames` / `overlap` / `blend` / `rope` / `expected_windows` 与逐窗区间；不支持时返回原因（如 server、单窗、多镜头 Job）。
-  - `tela_extend`：Tela CLI 相邻同 Shot Job 的媒体桥接，自动计算 `source_start` / `overlap` / `keep` / `render_frames`；没有紧邻同 Shot 上一 Job 或冲突硬锚定/分窗时返回原因。
-  - `addguide_chain`：CF 相邻同 Shot Job，必须真实接通 `MiniMaxH3AddGuide` 且同 Shot 总时长 >15 s；自动计算 `source_job` / `video_ref` / `shot_id` / 单 Job 上限；未接通、节点旁路、链首/单 Job 或总时长不足时明确不支持。
+  - `tela_extend`：Tela CLI 相邻同 Shot（无切镜）Job 的媒体条件续接，自动计算 `source_start` / `overlap` / `keep` / `render_frames`；没有紧邻同 Shot 上一 Job 或冲突硬锚定/分窗时返回原因；段级另加 `latent_extend: true` 切换 `video.latent_extend` 潜空间直传。
+  - `addguide_chain`：CF 相邻同 Shot（无切镜）Job 的视频条件链，必须真实接通 `MiniMaxH3AddGuide`（不按总时长设门槛）；自动计算 `source_job` / `video_ref` / `shot_id` / 单 Job 上限；未接通、节点旁路或链首/单 Job 时明确不支持。
 - 选择规则：已声明 `extend_from` / `addguide` / `render_strategy` / `continuity_contract.generation_preference` 时按声明检查，不可用就标为 `declared_unsupported` 并写明原因，不静默替换；未声明时给出推荐 `recommended` 与 `selection`，无法形成真实跨 Job 续接时返回 `unsupported`，不得把独立 `single_pass` 伪装成连续续接。
 - `continuity_contract` 只表达导演高层意图（如 `shot_type=continuous_take`、`visual_continuity=uninterrupted`、`generation_preference`）；`templates/build.py::apply_window_plans` 可据此确定 Tela 高层策略并自动计算 `window_plan`。**AI 不需要也不应手填 Tela 的 `frames` / `overlap` / `blend` / `rope` / `expected_windows` 等底层帧参数**；CF AddGuide / Tela Extend 仍由编译结果给出需要声明的高层绑定字段。
 - R3 已实现逐窗提示词正文编译：AI 只需写完整 Shot 的带时间码正文，构建期由 `tela_window_plan.compile_window_prompts()` 按真实窗口切出每窗局部提示词；跨 Job 区间可用 `compile_prompt_blocks()`。真实 Runner 执行与媒体合并仍归 R4。

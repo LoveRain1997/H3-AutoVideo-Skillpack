@@ -596,7 +596,7 @@
         {
           "id": "video.continuity.long_shot",
           "label": "长镜头连续生成",
-          "summary": "同一不中断长镜头超过普通短片段时，由 Provider 的真实连续机制完成：Tela 用同 Job 窗口化或跨 Job 媒体续接，ComfyUI 用 AddGuide 链；不提供单窗长视频，也不把内部技术机制作为独立导演能力。",
+          "summary": "同一无切镜长镜头的物理连续机制集合，按作用阶段区分：生成过程内部连续（Intra-generation，预先整体规划 Plan-first）用 Tela 同 Job windowed_long_video（Sliding Window）或 ComfyUI windowed_long_video（MiniMaxH3ContextWindows）；已有媒体条件后续生成（Media-conditioned Continuation，跨任务分阶段反馈迭代 Generate-and-refine）用 Tela tela_extend（extend_from 默认媒体桥接，配 latent_extend: true 走视频潜空间直传 video.latent_extend）或 ComfyUI addguide_chain（AddGuide 真实视频条件链，不设总时长 >15s 人为门槛）。窗口不是剪辑点；独立剪辑镜头不使用这些机制假装继承。",
           "default_necessity": "optional",
           "produces": [
             "windowed_job_binding",
@@ -2601,7 +2601,7 @@
       "requires_capabilities": [
         "execution.video_generation"
       ],
-      "notes": "Scoped effective Job evidence required; no runtime/visual guarantee."
+      "notes": "Tela CLI 跨 Job --extend 媒体条件续接（extend_from + render_strategy=single_pass，相邻同 shot_id 无切镜任务）。默认媒体尾部桥接；段级另配 latent_extend: true（Tela 0.6+ 且 tela_transport=cli）时走 video.latent_extend 潜空间直传：源段 --decode off 产出 .latent.safetensors 并 tela decode 交付 mp4，后段 --extend <latent>:overlap 跳过 VAE encode，可配 prefix_noise_aug 0..0.5。当前 extend_plan 不与分窗或首尾帧/Pins 混用。规则见 references/generation-continuity-policy.md §1。"
     },
     {
       "id": "impl.windowed_long_video.build",

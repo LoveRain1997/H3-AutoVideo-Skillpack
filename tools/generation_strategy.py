@@ -588,14 +588,7 @@ def _addguide_candidate(view: dict, views: list[dict], group: list[dict], pos: i
         )
     if len(group) <= 1 or not any(g.get("shot_id") == view.get("shot_id") for g in group):
         return _cand("addguide_chain", False,
-                     reason=(f"没有同一 Shot 的相邻上一 Job；AddGuide 只用于 >{limits.single_pass_seconds:g}s "
-                             "同一不中断镜头的跨 Job 续接"))
-    if group_seconds <= float(limits.single_pass_seconds) + 1e-6:
-        return _cand(
-            "addguide_chain", False,
-            reason=(f"同一 Shot 总时长 {group_seconds:g}s ≤ {limits.single_pass_seconds:g}s，"
-                    f"不满足 AddGuide 政策（仅用于 >{limits.single_pass_seconds:g}s 同一不中断镜头）"),
-        )
+                     reason="没有同一 Shot 的相邻上一 Job；AddGuide 用于同一无切镜 Shot 的跨 Job 媒体条件续接")
     if pos <= 0:
         # 链首 Job 不需要 AddGuide 输入；把它作为链起点候选返回，供后续 Job 接续。
         chain_missing = [m.get("reason") for i, m in enumerate(all_group_mechs)
@@ -647,7 +640,7 @@ def _addguide_candidate(view: dict, views: list[dict], group: list[dict], pos: i
             "shot_id": view["shot_id"],
         },
         evidence=list(mech.get("evidence") or []) + [
-            f"ComfyUI 同 Shot 连续链：{prev['id']} → {view['id']}，总时长 {group_seconds:g}s > {limits.single_pass_seconds:g}s"
+            f"ComfyUI 同 Shot 跨 Job 媒体条件续接：{prev['id']} → {view['id']}，总时长 {group_seconds:g}s"
         ],
     )
 

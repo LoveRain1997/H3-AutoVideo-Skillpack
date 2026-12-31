@@ -8,7 +8,7 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 ## 输入
 
 - `cuts_manifest.json`（有音乐：audio-lyric-splitter 产出的段边界+节奏点+字位）
-- 无音乐：按动作链自然边界设计段落；**导演/规划层不设固定秒数上下限**（1 秒、3 秒、30 秒、60 秒或更长均可按创作需要），不按引擎秒数机械截断。执行层普通短片段用单次生成，长镜头按锁定引擎走窗口化或跨 Job 连续拼接：ComfyUI 普通单窗 15 秒，长镜头优先同 Job `windowed_long_video`（`MiniMaxH3ContextWindows`，工程上限 600 秒）或同 Shot 多 Job + 真实接通 AddGuide 链 / 多 Job 拼接；Tela 长镜头统一进入同一 Job 的 `windowed_long_video`（工程防呆上限 600s）或 `tela_extend`，不把整条长镜头单次直出。单窗上限只是执行能力，不是艺术拆分规则；约 5 秒只是质量参考，动作链必须做得完。
+- 无音乐：按动作链自然边界设计段落；**导演/规划层不设固定秒数上下限**（1 秒、3 秒、30 秒、60 秒或更长均可按创作需要），不按引擎秒数机械截断。执行层按作用阶段选择：普通单窗内的镜头用单次生成；预先完整规划的连续长镜头优先同 Job `windowed_long_video`（生成过程内部连续；windowed 工程上限 600 秒，支持 Tela Sliding Window 与 ComfyUI `MiniMaxH3ContextWindows`）；需要先出前段实际画面再设计后段的分阶段反馈迭代（同 `shot_id` 无切镜）用跨 Job 媒体条件续接——CF 真实接通 AddGuide 链（不限总时长 >15s），Tela `tela_extend`（含 `latent_extend` 潜空间直传）。单窗上限只是执行能力，不是艺术拆分规则；约 5 秒只是质量参考，动作链必须做得完。
 - `dance-composition.json`（唯一权威编舞源）/ `reference-map.json`
 
 ## 段边界规则

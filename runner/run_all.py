@@ -3428,7 +3428,7 @@ def tela_preflight(label, graph, mapping, *, prompt, seed, seconds, n_refs, has_
                    pins=None, keyframe_until=None, first_frame=None, last_frame=None,
                    has_voice_refs=False, canvas=None, mask=None, denoise=None):
     """Tela 静态预检：用占位输入把模板渲染一遍，核对 Tela 的硬约束——宽高 32 对齐、
-    帧在 17k+5 网格上、参考图不超槽、首尾帧与参考图互斥、音频模式与输入相符、
+    帧在 17k+5 网格上、参考图不超槽、首尾帧/Pins 帧号冲突（Tela 0.6.1 首尾帧可与参考图组合）、音频模式与输入相符、
     预量化权重上的 LoRA 必须 :branch。只收集错误，不发请求。video_ref 是本段真实的
     参考视频路径（续接依赖从它读，占位输入里没有段号）。
     warn 是提醒通道：NVFP4 专用权重与任务类型不匹配只提醒，不阻断（用户 2026-12-09 定）。"""

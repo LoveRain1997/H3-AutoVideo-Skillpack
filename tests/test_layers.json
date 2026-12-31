@@ -47,7 +47,8 @@
     "test_tela_optimizations.py",
     "test_knowledge_semantic.py",
     "test_knowledge_lifecycle.py",
-    "test_tela_061_capability_parity.py"
+    "test_tela_061_capability_parity.py",
+    "test_continuity_stage_cognition.py"
   ],
   "integration": [
     "test_action_previsualization.py",

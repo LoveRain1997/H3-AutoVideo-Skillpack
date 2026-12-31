@@ -142,15 +142,22 @@ class GenerationCompilerTests(unittest.TestCase):
         self.assertEqual(job["selection"], "recommended")
         self.assertFalse(result["unsupported"])
 
-    def test_cf_addguide_policy_requires_shot_over_15s(self):
+    def test_cf_addguide_policy_allows_stage_feedback_under_15s_but_requires_same_shot(self):
         graph = wired_cf_graph()
-        scenes = same_shot_scenes(3, 5.0)  # total exactly 15s, not >15s
+        # 4s + 4s = 8s stage-wise iteration on one uninterrupted shot (<=15s, generate-and-refine).
+        scenes = same_shot_scenes(2, 4.0)
         result = gs.compile_generation_intents(
             scenes, engine="comfyui", fps=24, graphs={s["id"]: graph for s in scenes})
         cand = result["jobs"]["B"]["candidates"]["addguide_chain"]
-        self.assertFalse(cand["available"])
-        self.assertIn(">15", cand["reason"].replace(" ", ""))
-        self.assertNotEqual(result["shots"][0]["recommended"], "addguide_chain")
+        self.assertTrue(cand["available"], cand.get("reason"))
+        built_b = dict(scenes[1], **cand["requires"])
+        self.assertEqual(build.addguide_policy_errors(built_b, [scenes[0], built_b], "test"), [])
+        # Cross-shot edit boundary (different shot_id) is not media continuation:
+        # it must still be rejected by the policy contract.
+        cross = [dict(scenes[0], id="X1", shot_id="SH_A"), dict(scenes[1], id="X2", video_ref="segments/X1.mp4", shot_id="SH_B")]
+        errs = build.addguide_policy_errors(cross[1], cross, "test")
+        self.assertTrue(errs)
+        self.assertIn("shot_id", " ".join(errs))
 
     def test_tela_server_explains_windowed_unsupported(self):
         result = gs.compile_generation_intents(

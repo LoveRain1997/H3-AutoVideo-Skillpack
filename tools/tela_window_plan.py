@@ -766,7 +766,12 @@ def advise(host, output, scene, req, transport, version, policy):
 
 
 def extend_plan(scenes, scene, fps, transport):
-    """Media mask bridge, never reuse a previous Job's latent state."""
+    """Compute Tela cross-Job --extend bridge parameters.
+
+    Default mode is media-tail bridging; the Runner sets plan["latent"]=True when the
+    scene declares latent_extend: true (video.latent_extend) to pass a real source
+    .safetensors latent instead. Neither mode mixes with windows or hard keyframes.
+    """
     ids = [item["id"] for item in scenes]
     i = ids.index(scene["id"])
     if not i or scene.get("extend_from") != ids[i-1]:

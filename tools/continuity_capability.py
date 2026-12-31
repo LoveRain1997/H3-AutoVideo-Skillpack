@@ -68,10 +68,10 @@ EXECUTION_MECHANISM_IDS = (
     "addguide_chain",
 )
 EXECUTION_MECHANISM_MEANING = {
-    "single_pass": "单个 Generation Window 直接生成",
-    "windowed_long_video": "长镜头连续生成（video.continuity.long_shot）：Tela 同一个 Job 内部携带重叠窗口状态",
-    "tela_extend": "长镜头连续生成（video.continuity.long_shot）：Tela 相邻 Job 之间用媒体尾部重编码桥接",
-    "addguide_chain": "长镜头连续生成（video.continuity.long_shot）：ComfyUI 相邻 Job 之间用尾 22 帧加噪视频条件链",
+    "single_pass": "生成过程内连续（Intra-generation）：单个 Generation Window 直接生成（Single Pass）",
+    "windowed_long_video": "生成过程内连续（Intra-generation）：Tela Sliding Window / ComfyUI Context Windows 在同一 Job 内滚动窗口推理携带，窗口不是剪辑点",
+    "tela_extend": "已有媒体条件后续生成（Media-conditioned）：Tela 跨 Job --extend 续接（默认前段媒体尾部桥接；配 latent_extend: true 时走 video.latent_extend 视频潜空间直传），用于无切镜分阶段反馈迭代",
+    "addguide_chain": "已有媒体条件后续生成（Media-conditioned）：ComfyUI 跨 Job AddGuide 尾段视频条件链（消费前段真实视频，非严格 AV latent 同步延续）",
 }
 
 # ---------------------------------------------------------------- 事实识别用的真实键名 / 类名片段
@@ -459,19 +459,19 @@ def _tela_capabilities(template_inputs: dict | None, workflow_label: str | None)
         ["Tela 上游 long-video.md 明确支持单次 render 内的窗口重叠与 latent 携带；"
          "本项目由 tools/tela_window_plan.py 生成 window_plan 并用 tela render 的 per-Job 参数执行"],
         "仅限**同一个 Tela 长视频任务内部**的窗口携带，用来接窗口接缝；"
-        "跨 Job 续接由统一长镜头能力 video.continuity.long_shot 中的 Tela 媒体桥接机制承接（读取前段媒体尾部重编码），"
-        "二者都不是跨 Run / 跨 Job 的 AV latent continuation，也不能拿来冒充"
-        " native_av_latent_continuation 或上一段末帧参考链。",
+        "窗口携带只在同一 Job 内生效；跨 Job 媒体条件续接走 --extend（默认媒体尾部桥接，"
+        "或 latent_extend: true 的 video.latent_extend 视频潜空间直传）——它续接的是视频潜空间状态，"
+        "不等于跨 Run 同步音视频整体的 native_av_latent_continuation。",
         level="interface_only",
     )
 
     native = _cap(
         False, False,
-        "Tela 公开 CLI 没有跨 Run 的 AV latent 导入 / 拼接接口",
-        ["Tela CLI --extend 重新编码前段媒体尾部（统一长镜头能力 video.continuity.long_shot 的跨 Job 媒体桥接机制）；--shots 使用末帧，窗口 carry 仅在同一任务内生效"],
-        "跨 Job 携带同步视频与音频 latent 在 Tela 上不可用；"
-        "可用的是 windowed_long_video（同 Job 窗口携带）和 tela_extend（跨 Job 媒体续接），"
-        "但都不得冒充 native_av_latent_continuation。",
+        "Tela 公开 CLI 没有跨 Run 的音视频联合 AV latent 整体导入 / 拼接接口（视频单路 latent 续接已由 video.latent_extend 接入）",
+        ["视频 latent 续接：--extend <latent.safetensors>（配 latent_extend: true，源段 --decode off 产出，video.latent_extend）；默认 --extend 媒体尾部重编码；--shots 使用末帧；窗口 carry 仅在同一任务内生效"],
+        "同步音视频联合 AV latent 跨 Run 整体延续（native_av_latent_continuation）在 Tela 上不可用；"
+        "可用的分别是 windowed_long_video（同 Job 窗口携带）、tela_extend（媒体桥接）和"
+        " video.latent_extend（跨 Job 视频潜空间直传），后两者都不得冒充音视频联合 native_av_latent_continuation。",
         level="absent",
     )
 

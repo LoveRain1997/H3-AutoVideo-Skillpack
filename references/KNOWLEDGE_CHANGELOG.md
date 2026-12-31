@@ -2,6 +2,13 @@
 
 > **历史记录**：本条以下按日期倒序记录当时的变化。文中出现的 `tools/…`、`scripts/…`、`schemas/…`、`skills/…` 路径均为**当次变更时的快照**，后来被删除或改名的文件仅作历史说明，不代表当前仓库仍存在该文件；现行文件以 `KNOWLEDGE_INDEX.md` 与仓库实际文件为准。
 
+## 连续生成能力按作用阶段分类重整与 Extend/AddGuide 认知纠偏（2027-01-01）
+
+- **按作用阶段而非技术新旧划分四类能力**（写入 `references/generation-continuity-policy.md` §1 作为单一权威，同步 `model-capability-artistic-guide.md` §2、`whole-work-first.md` 连续机制表、`director-sovereignty.md` 铁律 06 CAP01/CAP02 与运行时 CAP01/CAP02 题面）：① 生成过程中的连续性（Single Pass、Tela Sliding Window、CF Context Windows，服务 Plan-first 预规划整镜，窗口非剪辑点）；② 已有媒体条件下的后续生成（Tela Extend 默认媒体桥接 + `latent_extend: true` 走 `video.latent_extend` 视频潜空间直传、CF AddGuide，服务 Generate-and-refine 看前段实际出片再设计后段的跨任务迭代，视频条件引导≠跨任务 AV latent 整体延续）；③ 镜头状态约束（首尾帧/FL2VA/时间码 Pins，附与窗口/Extend 的真实组合互斥矩阵）；④ 独立镜头与影视剪辑（有真实导演切点时独立生成再剪辑，不强制视频续接）。
+- **三个核心判断问题与三大案例**：有无真实导演切镜、整段是否已预先设计完、后续是否依赖前次实际出片；完整收录 20s 预规划一镜到底、7s+9s 分阶段反馈连续镜头、7s+9s 有切点独立分镜三案例及三种工作模式对比表，正面说明分开生成不等于需要视频续接。
+- **纠偏与清理过时合同**：删除 ComfyUI AddGuide 人为的“总时长必须 >15s”政策门槛（`templates/build.py` `addguide_policy_errors` 与 `tools/generation_strategy.py`），同时把 `video_ref` 补严为必须显式指向工程内前段 `segments/<id>.mp4`（拒绝文字或普通软参考冒充媒体条件）；更新 `continuity_capability.py` 与 `engine-capability-contract.md` 等十余处过时描述（补 Tela 已接入的视频潜空间直传 `video.latent_extend`、区分音视频联合 latent 不可用、补上 CF Context Windows 作为预规划长镜头的优先窗口机制，修复 `generation-strategy-guide.md` 中重复三次同一能力 ID 的病句）。
+- **针对性测试**：新增 `tests/test_continuity_stage_cognition.py`（真实 `plan`/`compile_window_prompts`/`_bridge_args`/候选编译/`capability list` CLI 验证三大案例与组合互斥边界），更新 `test_generation_compiler.py` 对应合同测试；相关 237 项测试通过。
+
 ## 镜头优先生产（Shot-First）、剪辑主权与运动单元生成架构修订（2027-01-01）
 
 - **通用认知与政策单一权威**：`references/generation-continuity-policy.md` §0 重写扩展为剪辑主权、三种连续性（作品/剪辑/物理）、Scene/Shot/Generation Unit/Job/Window/Editorial Clip/Final Timeline 概念解耦、Shot-First 四条生产路线（独立镜头默认、连续长镜头、原生多镜头主动选、混合）、主动剪辑技法机会库、Motion Unit Generation（生成素材时长≠成片镜头时长；后期变速不能凭空创造缺失摄影机位移）与翻拍摄真实切点原则；§7.4 补 `h3av edit` 执行合同；修正文末重复 `## 10` 编号为 `## 13`。

@@ -104,7 +104,7 @@
 
 ## 逐 Job 连续性与 LoRA 决策证据
 
-在现有 capability context 中查看 execution_conditions 和 lora_review。CF AddGuide 是后续 Job 的真实前序视频引导；Tela 窗口是同一 Job 内的重叠窗口，不得互换，也不得宣称同步 AV latent 延续。普通状态关键帧无需启用这些能力。实际需要时使用注册的 video.continuity.long_shot、video.continuity.long_shot（媒体尾部重编码，见 generation-continuity-policy.md 的跨 Job 执行）或 video.continuity.long_shot，并对正确 Job 提出请求。原有窗口算术、prompt blocks、接线及政策由同一构建工具校验。LoRA 先比较实际选中 loader、强度、CLIP 值与同名资料和确认记录；未选分支仍查 sampling 的完整组合。decision-only 匹配不是权重哈希认证，正式构建继续执行原校验。不把实际启用的 LoRA 或连续镜头标为 not_applicable。不要为短镜头默认启用窗口化。
+在现有 capability context 中查看 execution_conditions 和 lora_review。生成过程内部连续（预先规划的连续镜头）与已有媒体条件后续生成（看前段实际出片后继续迭代，无导演切镜）分开判断：Tela Sliding Window 与 CF Context Windows（`windowed_long_video`）在同一 Job 内滚动窗口融合；CF AddGuide（`addguide_chain`）是后续 Job 真实消费前序视频的条件引导；Tela Extend（`tela_extend`）用 `--extend` 媒体桥接或 `latent_extend: true`（`video.latent_extend`）视频潜空间直传。它们不得互相冒充，也不得宣称跨任务同步音视频 AV latent 整体延续。普通状态关键帧与独立切镜镜头无需启用这些机制；确有跨任务媒体续接需求时按 `references/generation-continuity-policy.md` §1 与 §5 在对应 Job 显式声明并核实接线。原有窗口算术、prompt blocks、接线及政策由同一构建工具校验。LoRA 先比较实际选中 loader、强度、CLIP 值与同名资料和确认记录；未选分支仍查 sampling 的完整组合。decision-only 匹配不是权重哈希认证，正式构建继续执行原校验。不把实际启用的 LoRA 或连续镜头标为 not_applicable。不要为短镜头默认启用窗口化。
 
 ## 写词前决策
 

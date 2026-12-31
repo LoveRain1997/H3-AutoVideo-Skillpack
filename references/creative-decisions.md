@@ -56,7 +56,7 @@
 |---|---|---|
 | ComfyUI `single_pass` | 15 秒 | 普通短片段单次生成；超过 15 秒的同 Job 不中断长镜头优先同 Job `windowed_long_video`（`MiniMaxH3ContextWindows`）；确需跨 Job 才走 `addguide_chain`（前段真实视频尾部+加噪进引导链），并核对工作流真实接通；两者同段互斥 |
 | ComfyUI `windowed_long_video` | 单 Job 工程上限 600 秒（默认窗口 124 帧 / 重叠 39 帧，按 `17j+5` 网格） | 同一 Job 内写 `render_strategy=windowed_long_video`，构建期由 `cf_window_plan.py` 计算 `window_plan`；AI 只写一份完整单 Shot 的带时间码提示词（`prompt_blocks=1`）；Runner 自动把 `MiniMaxH3ContextWindows` 注入 `BasicGuider.model` 前，旧版缺少可选字段时按 live `object_info` 降级；窗口边界不是剪辑点 |
-| Tela `single_pass` | 普通短片段 124 帧以内；651 帧仅为引擎单次采样边界 | 不用于整条长镜头，超过即走统一长镜头能力 `video.continuity.long_shot` 的 `windowed_long_video`；需要跨 Job 时用 `tela_extend`（`extend_from` + `render_strategy=single_pass`，前段媒体尾部重编码为后段前缀，不是 AV latent 延续） |
+| Tela `single_pass` | 普通单窗内片段（常规参考 ≤124 帧；651 帧仅为引擎单次采样边界） | 单窗内的独立镜头用 `single_pass`；预先完整规划的连续长镜头用同 Job `windowed_long_video`（生成过程内窗口连续）；需要看前段实际出片再设计后段的分阶段迭代（无导演切镜）用 `tela_extend`（`extend_from` + `render_strategy=single_pass` 媒体桥接，或 `latent_extend: true` 视频潜空间直传，见 `video.latent_extend`） |
 | Tela `windowed_long_video` | 单 Job 可任意长；当前策略上限 600 秒 | 同一 Job 内写 `render_strategy=windowed_long_video`，构建期按 `17j+5` 网格分窗；AI 写一份完整单 Shot 的带时间码提示词，构建期自动编译为每窗局部提示词（preamble 共享、重叠区承接、advance 区推进，` || ` 块数由实际窗口计算）；只走 `cli` 通道，`rope=global` |
 
 单窗时长上限只用于确认执行可行性，不按秒数机械决定是否拆镜头；约 5 秒只是质量/资源实验参考，不是固定分段规则。窗口策略写 `task/build-config.json` 的 `scenes[].render_strategy`（或对应 Job 字段），由构建与编译器派生帧数与窗口数，AI 不手算帧数。
