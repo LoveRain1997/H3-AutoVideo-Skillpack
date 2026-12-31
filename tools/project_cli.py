@@ -3125,7 +3125,6 @@ def _next_payload(doc, section, brief):
         **({"storyboard": doc["storyboard"]} if "storyboard" in doc else {}),
         **({"asset_production": doc["asset_production"]} if "asset_production" in doc else {}),
         **({"audio_direction": doc["audio_direction"]} if "audio_direction" in doc else {}),
-        **({"design_patch": doc["design_authoring"]["patch_field"]} if doc.get("design_authoring") else {}),
         **({"delivery": doc["delivery"]} if "delivery" in doc else {}),
         "semantic_review": doc.get("semantic_review_head"),
         "decision_context": doc.get("decision_context"),
@@ -4216,8 +4215,6 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             f'{command} capability context --project {qproject} --job "<JOB>" --section conditions')
     if stage in ("design", "prompts", "build", "preflight", "final"):
         doc["commands"]["check"] = f'{command} check --project {qproject} --stage {stage} --json --no-write'
-    if doc.get("design_authoring"):
-        doc["commands"]["patch_design"] = doc["design_authoring"]["patch_field"]
     if doc["action"] == "CONFIRM_ENGINE":
         doc["commands"]["confirm_existing"] = f'{command} project engine confirm {qproject}'
         if not doc.get("engine_declarations") and doc["issues"][0]["code"] == "E_ENGINE_LOCK_REQUIRED":

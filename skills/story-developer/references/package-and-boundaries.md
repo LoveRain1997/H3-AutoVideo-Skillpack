@@ -12,7 +12,7 @@ story/
   04-screenplay.md         # 短剧本正文（真场景与对白）+ 末尾连续性状态小表
 ```
 
-`00-package.md` 内分小节容纳定位/一句话与梗概/人物档案与关系/世界规则/信息账本/结构情绪曲线/文风基准/事实与提案边界；`04-screenplay.md` 正文与连续性表写齐。不要为短单集把上述内容拆成 9 个分册。**`00-package.md` 是交棒索引与流程记录，必须存在**；故事核心、人物档案、关系图、世界规则、信息不对称账本的内容不能缺（指内容要素，不指文件个数）。
+`00-package.md` 内可容纳定位/一句话与梗概/人物与关系/世界规则/信息差/结构情绪/文风与边界等要点，`04-screenplay.md` 写剧本正文与必要的连续性小表。不要为短单集拆成 9 个分册。**`00-package.md` 是交棒索引与流程记录，必须存在**；内容深度随作品规模与复杂度调整：30 秒短片或单场景作品只写实际相关的核心事实、人物动机、关系与必要边界，不强迫逐项填满长篇模板；复杂多集才展开完整世界规则、信息账本与结构表。交棒仍需保留已确认事实、未确认假设和下一步。
 
 长篇连载、复杂多集 Canon、小说正文或多人协作需要按册检索时，才按需拆成 `brief.md`/`premise.md`/`characters.md`/`relationships.md`/`world.md`/`information.md`/`outline.md`/`style.md`/`state.md`/`manuscript/` 与 `screenplay/` 分册（小说状态/摘要沿用 `novel-project-state.md`）。项目已有 `task/common/canon.json`、`decisions.jsonl` 时，故事事实写回既有权威，不复制成第二套。Galgame 路线与节点最终只落 `task/galgame/story-master.json`。
 

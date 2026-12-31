@@ -2335,15 +2335,16 @@ def cmd_knowledge_browse(a) -> int:
         around = getattr(a, "around", None)
         if around and request is not None:
             raise ValueError("--around 与 --brief 分开使用：--around 看知识关系邻域，--brief 做无工程试排")
-        doc = rr.knowledge_browse(route, a.stage, root=root,
-                                  around=around, depth=getattr(a, "depth", 1))
         if request is not None:
             import capability_engine as ce
             text = sys.stdin.read() if request == "-" else request
-            doc = ce.creative_call(route, text, a.use, delivery=a.delivery, navigation=doc,
+            doc = ce.creative_call(route, text, a.use, delivery=a.delivery,
                                    music_source=getattr(a, "music_source", None),
                                    story_source=getattr(a, "story_source", None),
                                    proposal_only=getattr(a, "proposal_only", False))
+        else:
+            doc = rr.knowledge_browse(route, a.stage, root=root,
+                                      around=around, depth=getattr(a, "depth", 1))
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
