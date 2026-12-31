@@ -973,8 +973,16 @@ def resolve_project(root, doc, catalog, inventory=None):
 
 
 def _derived_axis(job, axis):
-    """Prefill only facts already proved by discovery; creative axes stay blank."""
+    """Prefill only facts already proved by discovery; creative axes stay blank.
+
+    Model, sampling and LoRA are adaptation decisions for the current work, even
+    when the locked template exposes only one practical value. Discovery may
+    report what is currently wired, but it must not pre-answer the director's
+    choice or make a single-candidate default look like a completed comparison.
+    """
     expected = job.get("expected") or {}
+    if axis in ("model", "sampling", "lora"):
+        return None, ""
     if axis in expected and expected.get(axis) is not None:
         return expected[axis], (
             f"discovery expected.{axis}={expected[axis]} 已由锁定引擎、工作流或原生采样确定；"
@@ -996,12 +1004,10 @@ def _derived_axis(job, axis):
         )
     if axis == "lora" and isinstance(job.get("lora_review"), dict):
         lora = job["lora_review"]
-        if lora.get("state") == "observed":
-            active = lora.get("active") or []
-            if active:
-                names = ", ".join(str(a.get("file") if isinstance(a, dict) else a) for a in active)
-                return "use", f"工作流已实际加载 LoRA：{names}；保持与锁定模板一致的 LoRA 路径。"
-            return "not_applicable", "工作流未加载 LoRA；无需额外 LoRA 决策。"
+        # Observed loaders still need explicit user authorization in
+        # task/lora_decision.json and an explicit director disposition; discovery
+        # must not turn "the template loaded it" into a "use" decision.
+        return None, ""
     if axis == "continuity" and "continuity_mode" in job:
         seam = job.get("continuity_review") or {}
         comparisons = (job.get("strategy_review") or {}).get("required_comparisons") or {}
@@ -1266,11 +1272,10 @@ def _lora_entries(graph, engine, video_map):
 
 
 def _lora_errors(root, entries, engine, *, decision_only=False):
-    # Only unchanged packaged acceleration baselines are exempt from effect authorization.
-    baseline = {"comfyui": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
-                "tela": "pika_h3_flex_ref2va_v1_bf16.safetensors"}[engine]
-    needed = [(name, strength, clip) for name, strength, clip in entries
-              if not (name == baseline and math.isclose(strength, 1.0, rel_tol=0, abs_tol=1e-8) and clip is None)]
+    # Every active LoRA — including a packaged acceleration baseline — is an
+    # explicit user-confirmed choice. There is no filename strength exemption:
+    # that exemption made an unconfirmed loader pass discovery and preflight.
+    needed = list(entries)
     if not needed:
         return []
     import lora_decision as ld

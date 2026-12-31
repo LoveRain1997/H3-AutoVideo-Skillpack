@@ -169,11 +169,15 @@ Unknown custom CF frame/timecode paths need specialized evidence. `video.continu
    (actual user words). Never fabricate authorization.
 4. Write task/capability-decisions.json with schema capability-decisions/v1,
    discovery_sha256 exactly as reported, and jobs keyed by actual Job ID. Each Job must
-   explicitly decide all eight axes. For workflow/model/sampling copy the selected values
-   from the Job expected object only AFTER independently comparing candidates; give a real
-   reason, including rejected relevant alternatives. For references/audio/continuity/lora/
-   postprocess choose use, retain or not_applicable, with reasons and concrete bindings.
-   Do not use not_applicable to discard existing audio/references. Example structure:
+   explicitly decide all eight axes. Discovery leaves model, sampling and LoRA choices blank:
+   copy the selected values from the Job expected object only AFTER independently checking
+   candidate bundles and the current task, and give a real reason, including rejected
+   relevant alternatives. A single feasible candidate is recorded as a capability constraint,
+   not claimed as a comparison. For references/audio/continuity/lora/postprocess choose use,
+   retain or not_applicable, with reasons and concrete bindings. Every active LoRA —
+   including a packaged acceleration baseline — needs an approved, user-confirmed entry in
+   task/lora_decision.json; discovery facts are not authorization. Do not use not_applicable
+   to discard existing audio/references. Example structure:
 
 ```json
 {
@@ -187,7 +191,7 @@ Unknown custom CF frame/timecode paths need specialized evidence. `video.continu
       "references": {"choice": "use", "reason": "<actual references and roles>"},
       "audio": {"choice": "use", "reason": "<actual audio source and route>"},
       "continuity": {"choice": "use", "reason": "<actual anchor or explicit cut>"},
-      "lora": {"choice": "retain", "reason": "<approved or unchanged built-in baseline>"},
+      "lora": {"choice": "retain", "reason": "<active loader, user confirmation and task fit>"},
       "postprocess": {"choice": "use", "reason": "<actual merge/subtitle/delivery requirements>"}
     }
   }

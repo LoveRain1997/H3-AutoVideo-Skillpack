@@ -2,6 +2,10 @@
 
 本协议用于真实独立会话，不是另一个生产门禁。自动验证只有 `python scripts/h3av.py test` 的离线冒烟。既有生产合同、独立审核、实际平台检查继续使用当前根 SKILL.md 与对应专业规则。
 
+## Skill 创作能力回归（开发测试）
+
+Skillpack 改造后需要验证“Skill 是否真正提升创意、决策、提示词与生产执行”时，开发 AI 按 `tests/cases/creative-regression/TEST_TEMPLATE.md` 执行。该模板与本节复用同一独立会话、原始输入和证据口径，并直接调用 `tools/run_behavior_cases.py`、`tests/cases.json`、`scripts/h3av.py` 与现有工程测试；支持“执行 Skill 创作回归测试 / 快速回归测试 / 决策专项测试 / 产物专项测试 / 全链路验收 / 真实生成验收”六种口令，默认全量且除真实生成验收外不启动模型。它仅供开发 AI 使用，不进入生产 Skill、知识索引或正常创作流程。
+
 ## 最小代表性验证
 
 从 `tests/cases.json` 选取真实业务场景（或使用用户自己的案例）。优先：

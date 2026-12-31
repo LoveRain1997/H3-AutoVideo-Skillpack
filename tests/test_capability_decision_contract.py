@@ -73,16 +73,65 @@ class DecisionDiagnosticsTests(unittest.TestCase):
         }}}
         axes = cd.decision_template(inv)["jobs"]["A"]
         self.assertEqual(axes["workflow"]["choice"], "wf")
-        self.assertEqual(axes["model"]["choice"], "workflow_native")
-        self.assertEqual(axes["sampling"]["choice"], "native")
+        # Model/sampling/LoRA are adaptation decisions; discovery facts alone
+        # must not pre-answer them or make a single default look confirmed.
+        self.assertIsNone(axes["model"]["choice"])
+        self.assertEqual(axes["model"]["reason"], "")
+        self.assertIsNone(axes["sampling"]["choice"])
+        self.assertEqual(axes["sampling"]["reason"], "")
+        self.assertIsNone(axes["lora"]["choice"])
+        self.assertEqual(axes["lora"]["reason"], "")
         self.assertEqual(axes["references"]["choice"], "not_applicable")
         self.assertEqual(axes["audio"]["choice"], "not_applicable")
-        self.assertEqual(axes["lora"]["choice"], "use")
         self.assertEqual(axes["continuity"]["choice"], "not_applicable")
         self.assertIsNone(axes["postprocess"]["choice"])
         self.assertTrue(all(axes[a]["reason"] for a in (
-            "workflow", "model", "sampling", "references", "audio", "lora", "continuity")))
+            "workflow", "references", "audio", "continuity")))
         self.assertEqual(axes["model"]["comparisons"], {"m1": ""})
+
+    def test_legacy_creative_context_cannot_skip_dance_music_evidence(self):
+        import check_deliverables as cdel
+        import dance_singing as ds
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "task").mkdir()
+            legacy = {"schema_version": "creative-context/v1", "route": "dance",
+                      "task_type": "full_music_mv", "materials": {},
+                      "participation": {"audio": {"participation": "performance"}}}
+            (root / "task/creative_context.json").write_text(
+                json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
+            ctx = cdel.check_route(root, cdel.load_json(cdel.CONTRACT), "dance", "design",
+                                   None, cdel.Result())
+            context = (ctx.get("context_result") or {}).get("context")
+            self.assertIsNotNone(context, "legacy creative_context must be resolved like v2")
+            codes = {row[1] for row in ds.design_inputs(root, context, ctx.get("task_type"))}
+            self.assertIn("E_DANCE_MUSIC_SOURCE", codes)
+
+    def test_packaged_acceleration_lora_is_not_exempt_from_confirmation(self):
+        import capability_decision as cd
+        with tempfile.TemporaryDirectory() as temp:
+            errors = cd._lora_errors(
+                Path(temp),
+                [("pika_h3_flex_ref2va_v1_bf16.safetensors", 1.0, None)],
+                "tela", decision_only=True)
+        self.assertTrue(any(e.startswith("E_LORA_NOT_APPROVED:") for e in errors), errors)
+
+    def test_preflight_stage_consumes_capability_gate(self):
+        import gate
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "project.json").write_text("{}", encoding="utf-8")
+            with patch.object(gate, "_gate_contract_check",
+                              return_value=("PASS", [], [], {})), \
+                    patch.object(gate, "_gate_format_check",
+                                 return_value=("PASS", [], [])), \
+                    patch("check_deliverables.check_compiled_inputs", return_value=None), \
+                    patch.object(gate, "capability_gate",
+                                 return_value=["J1: E_LORA_NOT_APPROVED: actual loader style.safetensors"]):
+                result = gate._evaluate_stage(root, "dance", "preflight", False, "full_music_mv")
+        self.assertEqual(result["status"], "BLOCKED", result)
+        self.assertTrue(any(i.get("code") == "E_CAPABILITY_PREFLIGHT" for i in result["issues"]), result)
 
     def test_template_leaves_required_continuity_blank(self):
         import capability_decision as cd

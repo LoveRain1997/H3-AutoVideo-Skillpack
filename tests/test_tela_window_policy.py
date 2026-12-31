@@ -51,7 +51,10 @@ class TelaWindowPolicyTests(unittest.TestCase):
         self.assertEqual(tw.strategy_for(tw.frames_from_seconds(4, 24), "single_pass", None), "single_pass")
         self.assertEqual(tw.strategy_for(tw.frames_from_seconds(12, 24), "windowed_long_video", None),
                          "windowed_long_video")
-        self.assertEqual(tw.strategy_for(tw.frames_from_seconds(12, 24)), "single_pass")
+        # 12 s has both single_pass and multi-window alternatives: no Python default.
+        self.assertEqual(tw.strategy_for(tw.frames_from_seconds(12, 24)), "")
+        # A short clip that fits one window has no real alternative.
+        self.assertEqual(tw.strategy_for(tw.frames_from_seconds(4, 24)), "single_pass")
         self.assertEqual(tw.strategy_for(tw.frames_from_seconds(16, 24)), "")
 
     def test_director_plan_not_rejected_by_ordinary_production_window(self):
@@ -80,7 +83,7 @@ class TelaWindowPolicyTests(unittest.TestCase):
             cfg = self._cfg(12)
             errors = []
             gbc.validate_config(root, cfg, [{"id": "S01", "seconds": 12}], errors)
-            self.assertEqual(errors, [])
+            self.assertTrue(any("不能由 Python 默认 single_pass" in e for e in errors), errors)
             self.assertNotIn("overrides", cfg["scenes"])
             # The same 12s can be single_pass or windowed; no duration rewrite.
             for strategy in ("single_pass", "windowed_long_video"):
@@ -89,6 +92,13 @@ class TelaWindowPolicyTests(unittest.TestCase):
                 errors2 = []
                 gbc.validate_config(root, cfg2, [{"id": "S01", "seconds": 12}], errors2)
                 self.assertEqual(errors2, [], (strategy, errors2))
+            # build.py must also refuse to choose single_pass on the director's behalf.
+            project = {"engine": "tela", "output": {"fps": 24}, "scenes": [
+                {"id": "S01", "seconds": 12, "shots": 1, "prompt": "body"}]}
+            with self.assertRaises(build.BuildError) as raised:
+                build.apply_window_plans(self._cfg(12), project, [])
+            self.assertIn("不能由 Python 默认 single_pass", str(raised.exception))
+            self.assertNotIn("render_strategy", project["scenes"][0])
             cfg3 = self._cfg(18)
             errors3 = []
             gbc.validate_config(root, cfg3, [{"id": "S01", "seconds": 18}], errors3)
@@ -127,12 +137,14 @@ class TelaWindowPolicyTests(unittest.TestCase):
             cfg = self._cfg(12)
             cfg["scenes"]["list"][0]["first_frame"] = "refs/f.png"
             cfg["scenes"]["list"][0]["last_frame"] = "refs/l.png"
+            cfg["scenes"]["list"][0]["render_strategy"] = "single_pass"
             errors = []
-            gbc.validate_config(root, cfg, [{"id": "S01", "seconds": 12}], errors)
+            gbc.validate_config(root, cfg, [{"id": "S01", "seconds": 12, "render_strategy": "single_pass"}], errors)
             self.assertEqual(errors, [])
-            cfg = self._cfg(9, video_ref="guides/ref.mp4")
+            cfg = self._cfg(9, video_ref="guides/ref.mp4", render_strategy="single_pass")
             errors = []
-            gbc.validate_config(root, cfg, [{"id": "S01", "seconds": 9, "video_ref": "guides/ref.mp4"}], errors)
+            gbc.validate_config(root, cfg, [{"id": "S01", "seconds": 9, "video_ref": "guides/ref.mp4",
+                                             "render_strategy": "single_pass"}], errors)
             self.assertEqual(errors, [])
 
 

@@ -142,8 +142,9 @@ class IncrementalCycleTests(unittest.TestCase):
                 (root / f"prompts/seg{n:02d}.md").write_text("## H3 BODY\n" + body, encoding="utf-8")
 
             def preflight():
-                return gate._evaluate_stage(root, "motion_transfer", "preflight", True, None,
-                                            ("PASS", [], [], {}), ("PASS", [], []))
+                with patch.object(gate, "capability_gate", return_value=[]):
+                    return gate._evaluate_stage(root, "motion_transfer", "preflight", True, None,
+                                                ("PASS", [], [], {}), ("PASS", [], []))
 
             self.assertEqual(preflight()["status"], "PASS")
             self.assertFalse(cd.review_execution_errors(root, "motion_transfer"))

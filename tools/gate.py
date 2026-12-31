@@ -451,6 +451,18 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
                               for e in compiled.errors)
                 if status == "PASS":
                     status = "BLOCKED"
+        if stage == "preflight" and route in ("dance", "drama", "motion_transfer"):
+            # preflight is the last contract gate before generation; it must consume the
+            # same capability/LoRA authorization as build, not only graph/format checks.
+            cap_issues = capability_gate(root)
+            if cap_issues:
+                for detail in cap_issues:
+                    if isinstance(detail, dict):
+                        issues.append(detail)
+                    else:
+                        issues.append(_gate_issue_of(
+                            "E_CAPABILITY_PREFLIGHT", "task/capability-decisions.json", str(detail)))
+                status = "BLOCKED"
         if stage in ("preflight", "final") and (root / ".run_state.json").is_file():
             # 上游重跑后，下游在再次运行前不会自己发现已过期；按运行记录核对。
             from run_dependencies import describe, load_state_checked, stale_units

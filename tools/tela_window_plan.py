@@ -485,13 +485,29 @@ def prompt_matches_compiled(source_body: str, scene: dict, *, fps: int | None = 
         return False
 
 
+def alternative_window_plan(seconds: float, fps: int | None = None, *,
+                            guided: bool = False) -> dict | None:
+    """Return a real multi-window alternative, or None when only single_pass exists.
+
+    A 12 s (or 8–10 s) single-shot can be generated either in one pass or as
+    overlapping windows. That is a director choice, not a Python default.
+    """
+    try:
+        planned = plan(seconds=seconds, fps=fps, render_strategy="windowed_long_video",
+                       guided=guided)
+    except ValueError:
+        return None
+    return planned if planned.get("expected_windows", 1) >= 2 else None
+
+
 def strategy_for(total, declared="", request=None, capacity=SINGLE_PASS_MAX_FRAMES):
-    """Return the declared execution strategy; never infer a window strategy from duration.
+    """Return only an explicit or unambiguous execution strategy.
 
     Explicit declarations are preserved. A window_plan request means
-    windowed_long_video. Only clips inside the ordinary single-pass production
-    ceiling may fall back to single_pass when nothing was declared; larger Jobs
-    return "" so the director must choose (or split the Shot).
+    windowed_long_video. An empty declaration falls back to single_pass only
+    when no multi-window alternative exists (a short clip that fits one
+    window); when both single_pass and windowed_long_video are feasible the
+    function returns "" so the director must choose.
     """
     if declared:
         return str(declared).strip().lower()
@@ -500,7 +516,9 @@ def strategy_for(total, declared="", request=None, capacity=SINGLE_PASS_MAX_FRAM
     fps = production_fps()
     limit = int(total) if total is not None else 0
     if limit <= ordinary_single_pass_frames(fps):
-        return "single_pass"
+        if alternative_window_plan(seconds_from_frames(limit, fps), fps) is None:
+            return "single_pass"
+        return ""
     return ""
 
 
@@ -694,7 +712,7 @@ def advise(host, output, scene, req, transport, version, policy):
     strategy = strategy_for(total, declared, request)
     # Both single_pass and windowed_long_video are viable: this is a real director
     # choice, not a duration rule. Return review_strategy with no silent override.
-    if not declared and not request and strategy == "single_pass":
+    if not declared and not request and strategy != "windowed_long_video":
         wf_candidate = choose_window_frames(total)
         if window_count(total, wf_candidate, DEFAULT_OVERLAP) >= 2:
             result["options"] = ["single_pass", "windowed_long_video"]

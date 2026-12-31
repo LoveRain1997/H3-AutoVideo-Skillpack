@@ -1354,6 +1354,14 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
                               f"（{ordinary_frames} 帧 / {fps} FPS）；请由导演显式选择 "
                               "windowed_long_video 或拆分镜头，不能由时长自动决定策略")
             continue
+        if (limits.engine == "tela" and not strategy
+                and not (override.get("extend_from") or item.get("extend_from"))):
+            alternative = tw.alternative_window_plan(sec, fps)
+            if alternative:
+                errors.append(
+                    f"段 {item['id']} 的 {sec:g}s 同时存在 single_pass 与 windowed_long_video 两个可行策略"
+                    f"（windowed 约 {alternative['expected_windows']} 窗）；请由导演显式选择 "
+                    "render_strategy 或 continuity_contract.generation_preference，不能由 Python 默认 single_pass")
         if limits.engine == "tela":
             limit = tw.production_limit_for(strategy, fps,
                                             max_segment_seconds=limits.max_segment_seconds)

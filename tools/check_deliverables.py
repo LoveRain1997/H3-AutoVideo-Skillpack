@@ -651,23 +651,25 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 res.add("creative_context", "BLOCKED",
                         f"route={declared_route!r} but checking route {route!r}",
                         "E_CONTEXT_ROUTE", error=True)
-            if cc_doc.get("schema_version") == "creative-context/v2":
-                context_result = ccr.resolve_context(root, cc, stage=scope, write=False)
-                ctx["context_result"] = context_result
-                for err in context_result.get("errors", []):
-                    res.add("creative_context", "BLOCKED",
-                            f"{err.get('code')}: {err.get('message')}",
-                            err.get("code") or "E_CONTEXT", error=True)
-                v2task = (context_result.get("context") or {}).get("task") or {}
-                ctx["task_type"] = task_type or v2task.get("task_type")
-                ctx["task_route"] = v2task.get("route")
-                ctx["task_unit"] = v2task.get("unit")
-                ctx["source_mode"] = v2task.get("source_mode")
-                ctx["participation"] = (context_result.get("context") or {}).get("participation") or {}
-                ctx["has_images"] = any(
-                    s.get("kind") == "image" for s in context_result.get("sources", []))
+            context_result = ccr.resolve_context(root, cc, stage=scope, write=False)
+            ctx["context_result"] = context_result
+            for err in context_result.get("errors", []):
+                res.add("creative_context", "BLOCKED",
+                        f"{err.get('code')}: {err.get('message')}",
+                        err.get("code") or "E_CONTEXT", error=True)
+            resolved_context = context_result.get("context") or {}
+            v2task = resolved_context.get("task") or {}
+            ctx["task_type"] = (task_type or v2task.get("task_type")
+                                or cc_doc.get("task_type"))
+            ctx["task_route"] = v2task.get("route") or cc_doc.get("route")
+            ctx["task_unit"] = v2task.get("unit") or cc_doc.get("unit")
+            ctx["source_mode"] = v2task.get("source_mode") or cc_doc.get("source_mode")
+            ctx["participation"] = (resolved_context.get("participation")
+                                    or cc_doc.get("participation") or {})
+            resolved_sources = resolved_context.get("sources") or []
+            if resolved_sources:
+                ctx["has_images"] = any(s.get("kind") == "image" for s in resolved_sources)
             else:
-                ctx["task_type"] = task_type or cc_doc.get("task_type")
                 mats = cc_doc.get("materials") or {}
                 # No schema pins this field, so both shapes are real: a registry-style
                 # {"images": [...]} mapping and a flat list of {kind, path, sha256}.
@@ -681,10 +683,10 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                         for m in mats)
                 elif isinstance(mats, dict):
                     ctx["has_images"] = bool(mats.get("images"))
-                ctx["task_route"] = cc_doc.get("route")
-                ctx["task_unit"] = cc_doc.get("unit")
-                ctx["source_mode"] = cc_doc.get("source_mode")
-                ctx["participation"] = cc_doc.get("participation") or {}
+            # Legacy v1 contexts are resolved through the same context shape as v2,
+            # so route checks below (dance music evidence, participation, assets)
+            # cannot be silently skipped just because the file predates v2.
+            ctx["legacy_context"] = cc_doc.get("schema_version") != "creative-context/v2"
     ctx["has_shared_core"] = (root / "task" / "common" / "reference-registry.json").is_file()
     ctx["has_images"] = ctx.get("has_images") or ctx["has_shared_core"]
     cap = root / "task" / "common" / "capability-registry.json"

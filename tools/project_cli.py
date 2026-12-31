@@ -3464,6 +3464,11 @@ def _advance_result(doc, details):
         groups[key]["count"] += 1
     output = {k: doc[k] for k in ("route", "director", "stage", "delivery_scope", "verified", "changes",
                                     "registered", "derived", "status", "delivery", "asset_production") if k in doc}
+    if "verified" in output:
+        output["engineering_verified"] = output.pop("verified")
+    output["readiness_note"] = (
+        "engineering_verified 只表示工程合同、绑定与编译门禁通过；不代表导演设计、"
+        "创作质量、能力授权或成片已经就绪或验收，生成前仍须完成导演判断与用户授权。")
     output.update(stop_reason=reason, action=action, issue_count=len(issues),
                   issues=issues if details or any(i.get("code") in ("E_DESIGN_TRANSACTION", "E_ADVANCE_ACTION_UNCLASSIFIED")
                                                   for i in issues)
@@ -4206,7 +4211,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["commands"]["recheck"] = doc["next_query"] + " --brief"
         return present(doc, [])
     lines = [f"{route} · {scope} · {stage} → {doc['action']}",
-             "已核对 " + (", ".join(doc["verified"]) or "无"),
+             "已核对工程门禁（不代表导演设计、创作质量或成片就绪） " + (", ".join(doc["verified"]) or "无"),
              "阶段关键产物（不是完整合同清单） " + ", ".join(doc["required_outputs"])]
     lines.extend(f"  {item['path']} · {item.get('why', '')}" for item in doc["materials"])
     if doc.get("reference_materials"):

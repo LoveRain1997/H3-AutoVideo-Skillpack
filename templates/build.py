@@ -1440,6 +1440,16 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
             errs.append(f"段 {sid}: {sec:g}s 超过 Tela 常规单窗上限 {tw.ordinary_single_pass_seconds(fps):g}s；"
                         "请由导演显式选择 windowed_long_video 或拆分镜头，不能由时长自动决定策略")
             continue
+        if not strategy and not extend_scene:
+            alternative = tw.alternative_window_plan(
+                sec, fps, guided=bool(sc.get("video_ref") or sc.get("video_refs")
+                                      or (cfg.get("source_video") and not sc.get("video_ref"))))
+            if alternative:
+                errs.append(
+                    f"段 {sid}: Tela {sec:g}s 同时存在 single_pass 与 windowed_long_video 两个可行策略"
+                    f"（windowed 约 {alternative['expected_windows']} 窗）；请导演显式选择 "
+                    "render_strategy 或 continuity_contract.generation_preference，不能由 Python 默认 single_pass")
+                continue
         if extend_scene and not strategy:
             strategy = "single_pass"
         strategy = tw.strategy_for(tw.frames_from_seconds(sec, fps), strategy, wp)

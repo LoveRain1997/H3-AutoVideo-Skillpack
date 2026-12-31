@@ -65,9 +65,21 @@ def compare_job(job, models, mode):
                              "loras": profile.get("loras"), "capabilities": profile.get("capabilities"),
                              "engine_evidence": profile.get("engine_support"), "rejections": issues,
                              "visual_evidence": "not_established_for_this_job"})
+    # A different template route is still a real alternative when the catalog
+    # supports it on this engine; excluding it left only the locked default as a
+    # "candidate" and turned the comparison into a formality.
+    model_alternatives = [p["id"] for p in profile_rows if p["state"] in
+                          ("trial_only", "requires_binding_and_platform_check",
+                           "route_change_requires_new_resolution")]
     required = {"sampling": sorted(c["id"] for c in candidates if c["id"] != expected.get("sampling")),
-                "model": sorted(p["id"] for p in profile_rows if p["state"] in
-                                ("trial_only", "requires_binding_and_platform_check"))}
+                "model": sorted(model_alternatives)}
+    viable_models = [p["id"] for p in profile_rows if p["state"] != "static_rejected"]
+    limits = ["Compare complete model/adapter/LoRA/scheduler bundles; no isolated Sigma claim from coupled paths.",
+              "Registry or topology evidence is not local platform readiness or visual superiority.",
+              "Do not change hard requirements, engine, user authorization, or effective graph by editing this report."]
+    if len(viable_models) < 2:
+        limits.append("Only one engine-compatible model profile is available; "
+                      "this is a capability constraint, not a completed model comparison.")
     return {"schema": "generation-strategy-review/v1", "questions": QUESTIONS.get(mode, []),
             "job_context": {"seconds": job.get("seconds"), "route": route,
                             "reference_count": len(job.get("ref_files") or []),
@@ -75,9 +87,7 @@ def compare_job(job, models, mode):
             "sampling": candidates, "shared_controls": sampling.get("control_coupling") or [],
             "models": profile_rows, "required_comparisons": required,
             "knowledge": "references/generation-strategy-guide.md",
-            "limits": ["Compare complete model/adapter/LoRA/scheduler bundles; no isolated Sigma claim from coupled paths.",
-                       "Registry or topology evidence is not local platform readiness or visual superiority.",
-                       "Do not change hard requirements, engine, user authorization, or effective graph by editing this report."]}
+            "limits": limits}
 
 
 def comparison_errors(review, axes):
