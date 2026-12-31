@@ -2454,8 +2454,20 @@ def cmd_knowledge_check(a) -> int:
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"knowledge check: {exc}", file=sys.stderr)
         return 2
+    idx_state = None
+    if getattr(a, "repo", False) or not getattr(a, "project", None) or getattr(a, "index", False):
+        import knowledge_semantic as ks
+        st = ks.index_status()
+        idx_state = {k: st.get(k) for k in
+                     ("status", "units", "fingerprint", "built_fingerprint", "cache_dir", "detail")}
+        if getattr(a, "index", False) and st["status"] != "ready":
+            issues.append(ka._issue(
+                "E_KNOWLEDGE_INDEX_NOT_READY", "knowledge/index",
+                f"本地语义索引状态为 {st['status']}（需 ready 才与当前语料一致）",
+                "执行 python scripts/h3av.py knowledge index --build 增量刷新；模型/切片变更用 --rebuild"))
     doc = {"status": "BLOCKED" if issues else "PASS", "scope": scope,
            "issues": issues, "count": len(issues),
+           **({"index": idx_state} if idx_state is not None else {}),
            "note": "只检查索引/文件/路由兼容/依赖/排除/镜头结构化授权等事实约束；"
                    "不判断画面风格是否成立，也不证明外部 AI 从未读取其他文件。"}
     if "repo" in scope:
@@ -2466,11 +2478,20 @@ def cmd_knowledge_check(a) -> int:
 
 def cmd_knowledge_index(a) -> int:
     import knowledge_semantic as ks
+    progress = lambda msg: print(msg, file=sys.stderr)  # noqa: E731 - keep stdout pure JSON
     try:
-        if getattr(a, "build", False):
-            doc = ks.build_index(force=getattr(a, "force", False))
+        if getattr(a, "benchmark", False):
+            doc = ks.benchmark_index(sample_size=getattr(a, "sample_size", 200) or 200)
             print(json.dumps(doc, ensure_ascii=False, indent=2))
-            return 0
+            return 0 if doc.get("status") == "OK" else 2
+        if getattr(a, "rebuild", False):
+            doc = ks.build_index(rebuild=True, force=True, progress=progress)
+            print(json.dumps(doc, ensure_ascii=False, indent=2))
+            return 0 if doc.get("status") == "ready" else 2
+        if getattr(a, "build", False):
+            doc = ks.build_index(force=getattr(a, "force", False), rebuild=False, progress=progress)
+            print(json.dumps(doc, ensure_ascii=False, indent=2))
+            return 0 if doc.get("status") == "ready" else 2
         doc = ks.index_status()
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0
@@ -2489,10 +2510,15 @@ def cmd_knowledge_search(a) -> int:
             route = getattr(a, "route", None) or (gate_detect_route(root)[0] if root else None)
             if root and a.route and route != a.route:
                 raise ValueError("unknown or conflicting project route")
-            # Each positional string is one independent retrieval intent decomposed by the AI,
-            # never a list of keywords to be concatenated into one query vector.
-            result = ks.semantic_search(a.terms, route=route, root=root, limit=a.limit,
-                                        domains=getattr(a, "domain", None))
+            # Each positional string is one independent retrieval intent decomposed by the AI;
+            # CLI batch-encodes all intents in one session and fuses ranks via RRF.
+            result = ks.semantic_search(
+                a.terms, route=route, root=root, limit=a.limit,
+                domains=getattr(a, "domain", None),
+                auto_refresh=not getattr(a, "no_auto_refresh", False),
+                mmr=getattr(a, "mmr", False),
+                exact=getattr(a, "exact", False),
+                detail=getattr(a, "detail", None) or "l1")
             rendered = json.dumps(result, ensure_ascii=False)
             if root:
                 _metric(root, "knowledge_search", bytes_out=len(rendered.encode("utf8")))
@@ -3570,9 +3596,22 @@ def main() -> int:
                                   help="定位内置专业知识的原文章节，不扫描用户目录")
     ks.add_argument("--domain", action="append", default=None, metavar="DOMAIN",
                     help="仅 --semantic：按知识域 ID 或中文名过滤候选（可重复或逗号分隔，如 --domain 动作设计 --domain camera），不填则跨域召回")
-    kidx = ksub.add_parser("index", help="本地 HNSW 语义知识索引（默认查询状态；--build 构建/增量重建）")
-    kidx.add_argument("--build", action="store_true", help="下载缺失本地 ONNX 模型并构建/更新向量与 HNSW 索引（内容未变时幂等跳过）")
-    kidx.add_argument("--force", action="store_true", help="与 --build 同用：忽略指纹一致也强制重新建图（向量仍按内容哈希复用）")
+    ks.add_argument("--no-auto-refresh", action="store_true",
+                    help="仅 --semantic：关闭检索前自动刷新，索引缺失/过期/损坏时直接返回非 OK 状态与原文降级指引")
+    ks.add_argument("--mmr", action="store_true",
+                    help="仅 --semantic：在 RRF 多查询融合后启用 MMR 多样性筛选，降低相邻主题冗余")
+    ks.add_argument("--exact", action="store_true",
+                    help="仅 --semantic：用精确余弦矩阵搜索替代 HNSW（用于对照基准或精确近邻验证）")
+    ks.add_argument("--detail", choices=("l1", "l2", "l3"), default=None,
+                    help="仅 --semantic：正文展开层级——l1 默认只给定位与摘要，l2 给命中单元原文正文，l3 给父章节完整原文")
+    kidx = ksub.add_parser("index", help="本地 HNSW 语义知识索引（默认/--status 查状态；--build 增量刷新；--rebuild 全量重编码）")
+    idx_mode = kidx.add_mutually_exclusive_group()
+    idx_mode.add_argument("--status", action="store_true", help="查询索引状态（ready/stale/not_built/incompatible/corrupt，默认行为）")
+    idx_mode.add_argument("--build", action="store_true", help="增量刷新索引：复用未变向量，只编码新增/修改文本，重建干净 HNSW 图并原子替换")
+    idx_mode.add_argument("--rebuild", action="store_true", help="完整重编码并重建索引（仅模型迁移或索引修复需要时使用；语料哈希未变也会重算向量）")
+    idx_mode.add_argument("--benchmark", action="store_true", help="对照测试 HNSW 相对精确余弦搜索的 Recall@K 与查询延迟（只输出报告不落盘）")
+    kidx.add_argument("--sample-size", type=int, default=200, help="--benchmark 抽取的查询向量样本数（默认 200）")
+    kidx.add_argument("--force", action="store_true", help="与 --build 同用：即使指纹一致也强制重新建图（仍复用内容哈希缓存向量）")
     ks.add_argument("--neighbors", type=int, choices=range(4), default=1, help="同族原文相邻动作数量（不是相似度）")
     ks.add_argument("--exclude-motion", action="append", default=[], help="仅 --motion：本次探索暂避已采用的动作 ID，可重复；不是编舞禁止项")
     kctx = ksub.add_parser("context", help="按项目 knowledge_policy 与镜头 knowledge_refs 输出镜头级知识注入（只读）")
@@ -3589,6 +3628,7 @@ def main() -> int:
     kchk.add_argument("--project", default=None)
     kchk.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), default=None)
     kchk.add_argument("--repo", action="store_true", help="检查知识索引、注册表、依赖与 L3 是否被列为必读/默认导航")
+    kchk.add_argument("--index", action="store_true", help="额外严格核对本地语义 HNSW 索引与当前语料指纹一致（非 ready 则报 BLOCKED）")
     ksub.add_parser("verify")
 
     tp = sub.add_parser("tela", help="Tela 能力位与依赖（capabilities/doctor 只读；setup ensure 可下载官方底模）")

@@ -22,7 +22,7 @@
 | 快切、闪切、负片、半色调、故障、VHS/印刷、千禧Y2K或图形化后期风格怎么写，短切片有什么收益/代价，哪些交给参考或后期 | `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` 三层执行路径、术语表、短切片收益与代价（§7）、技法识别与语义召回（§10） | 剪辑/图形设计、需读知识引用、成片后期清单 |
 | 关灯后如何保持真人摄影感，怎么选无衣人体轮廓、保留服装暗影或实心纯黑剪影 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` §0 选择光影目标，§5 真实逆光无衣人体轮廓验收写法、保留服装暗影候选与实心剪影原句 | `art-direction`、`storyboard` 任务拆分、cut/keyframe 绑定、亮场/暗场独立提示词 |
 | 慢歌为什么跳成匀速摆拍，卡点 LoRA 怎么配合动作速度曲线 | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` 四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与动作阶段词 | `dance-composition` 节奏、`storyboard` 动作时间轴、H3 动作动力学提示词 |
-| Hero/峰值/收束为什么很突兀，动作或运镜到点硬停、停驻像冻结帧 | `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` 核心运动模型、七项技法、各运动层独立收束、Hero 的“有抵达”改写与提示词边界 | `art-direction` 节奏声明、`dance-composition` 动作过程、`storyboard` 摄影落幅与镜头提示词 |
+| Hero/峰值/收束突兀，或动作机械、舞蹈没节奏、运镜没冲击、视频很丝滑但没重音、翻拍不像原片、打斗软、人物一直乱动、高级动漫 PV/时尚角色展示缺少运动设计 | [运动质感、非线性速度与时间编舞](film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md) 八层运动设计、非线性技法库、B/C/E/F 组合有效原文与边界、L1–L4 决策、语义触发与失败经验 | `art-direction` 运动语言、`dance-composition` 动作过程、`storyboard` 摄影落幅/运动渲染、H3 镜头提示词 |
 | 文案、台词、旁白、歌词、提示词正文或评审写得空、飘、像 AI 腔 | `references/writing-anti-ai-slop.md` 的 `## 2. 按任务落笔`（落笔即用，子节按任务选）、`## 3. 中文常见模式（写作线索，不是禁词表）`、`## 4. 英文提示词与英文正文`、`## 5. 按文案类型的落点`、`## 6. 落笔后自检`、`## 7. 改与不改`（也可直接传 `--locator "§2"` 按章节号读） | 直接从初稿写成的文案/提示词/台词/评审，或复改、检测式审阅的模式清单与改法 |
 | 这段戏在当前引擎和时长下能不能做 | `TELA_SETUP_GUIDE.md`、现有能力与连续性规则 | 能力请求、动作预演、未决项 |
 | 人物行为不自然（没有动机或像摆姿势） | `references/film-directing-knowledge/ACTING.md` 的「`## 2. 五个判断`」「`## 3. 可见行为：H3 真正能拍到的部分`」；动作因果查 `skills/dance-choreography/references/movement-and-continuity.md` 的「`## 身体机制清单（思考清单，不是必填项）`」 | 自然语言表演母稿与提示词中的可见行为、动作时间轴与提示词身体过程 |
@@ -170,7 +170,7 @@
 | `L2.h3_voice` | H3 发声角色与可见口型 | 歌唱、画内对白、画外回应、独白 | 非 H3 交付 | — | `skills/h3-multimodal-prompt/references/sound-and-language.md` 第 7 节 |
 | `L2.musical_phrasing` | 音乐分句与动作动力 | 喜剧停顿、武打、双人舞、灯光重音 | 无动作与节奏关系 | — | `skills/dance-choreography/references/movement-and-continuity.md`、`skills/music-director/references/media-scoring.md` |
 | `L2.slow_rhythm_accents` | 慢歌卡点与节奏层次：动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与卡点 LoRA 动作动力学 | 慢歌被写成匀速摆拍、需要慢而准的落点与卡点 LoRA 配合、用户提到慢歌卡点/节奏层次 | 快节奏纯炫技、无音乐驱动或用户明确要求完全匀速/冥想式流动 | — | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` |
-| `L2.damped_kinetic_choreography` | 阻尼式节奏编舞：快速启动→瞬间加速→非线性减速→接近静止→微小余动→下一次爆发；姿态停驻（living stillness）、惯性余动、多层独立收束、景别跳跃、前景擦镜、重音式变速与 Hero 不突兀写法 | Hero/峰值/段尾/开场英雄特写突兀，动作或运镜匀速到点硬停、停驻像冻结、头发衣摆饰品不与躯干错开；角色展示/舞蹈/MV/时尚/高密度动作需要阻尼抵达时 | 用户明确要求完全匀速/机械节拍/纯静止/反节奏流动；普通静态对话；只做后期精确变速而不涉及 H3 动作设计 | — | `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` |
+| `L2.damped_kinetic_choreography` | 运动质感、非线性速度与时间编舞（原阻尼式节奏编舞扩充）：Action/Timing/Spacing/Key Pose/Motion Hierarchy/Follow-through/Motion Rendering/Editorial Rhythm 八层；临界阻尼推进、指数缓出、速度坡道、关键姿态主导、活态停驻、延迟惯性余动、甩镜锁定、模糊转清晰；含 H3 组合实测 B/C/E/F 英文原文与边界，弹簧摄影机/过冲回弹/衰减振荡/亚秒控制不冒充已验证 | Hero/峰值/段尾/开场突兀，动作或运镜匀速到点硬停、停驻像冻结、动作机械、舞蹈没节奏、运镜没冲击、视频很丝滑但没重音、翻拍不像原片、打斗软、人物一直乱动、高级动漫 PV/时尚角色展示；需要阻尼抵达、关键姿态或速度渲染时 | 用户明确要求完全匀速/机械节拍/纯静止/反节奏流动；普通静态对话；只做后期精确变速而不涉及 H3 动作设计 | — | `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` |
 | `L2.dance_vfx` | 舞蹈特效触发、消退与曝光 | 明确选择舞蹈特效 | 未授权特效 | — | `references/film-directing-knowledge/DANCE-VFX.md` |
 | `L2.high_speed_camera` | Tracking Burst、Whip Pan、Impact Cut、Camera Lag、Reacquisition、Speed Contrast | 高速运动镜头、目标出画后重新捕捉、快慢反差 | 普通静态镜头；明确不要高速运镜 | — | `skills/h3-camera-director/references/trajectory-and-review.md` §11 |
 | `L2.explosive_momentum` | 爆发、制动、换位、动量继承、快速回脸 | 复杂动作、重拍爆发、双人接力 | 普通舒缓舞句 | — | `film-directing-knowledge/DANCE-SPACE.md` §9 |
@@ -234,9 +234,9 @@
 - `python scripts/h3av.py knowledge browse --route R [--project P]`：查看四层索引、四态、默认导航（L1）、条件技法/隔离风格与紧凑 `related_map`（仅非排除/非隔离关系目标）；不返回正文。关系边事实只存在 `knowledge_entries[].related`，本索引不重复维护。
 - `python scripts/h3av.py knowledge browse --route R [--project P] --around <知识ID...> [--depth 1或2]`：只返回这些种子知识的 `synergy/alternatives/tradeoffs/failures` 关系邻域（带来源、说明与章节 `path`/`locator`，自动过滤 `excluded`/`incompatible`/L3，合并去重并防环），不输出全量目录。
 - `python scripts/h3av.py knowledge chapter --path <文件> [--locator "<完整标题含 #>"] [--project P] [--route R]`：按精确标题返回大纲或章节完整正文（含行号与 sha256），`excluded` 条目不交付正文。
-- `python scripts/h3av.py knowledge search --semantic "<检索意图1>" "<检索意图2>" [--domain 知识域] [--route R] [--project P] [--limit K]`：本地 HNSW（cosine）语义召回候选知识小节；每个参数是 AI 独立拆解的一条完整检索意图，不按词面匹配，命中带 `locator`、知识域、来源版本与 `related`，采用前须用 `knowledge chapter` 读正文。四态与路线隔离同样生效。
-- `python scripts/h3av.py knowledge index` / `python scripts/h3av.py knowledge index --build`：查看索引新鲜度状态 / 构建或增量更新本地向量与 HNSW 索引（维护动作；知识原文更新后指纹过期需重建，查询不会静默退回词面匹配）。
+- `python scripts/h3av.py knowledge search --semantic "<检索意图1>" "<检索意图2>" [--domain 知识域] [--route R] [--project P] [--limit K] [--detail l1|l2|l3] [--mmr] [--exact] [--no-auto-refresh]`：多意图批量编码 + 本地 HNSW（cosine）召回 + RRF 融合与同小节折叠；每个参数是 AI 独立拆解的一条完整检索意图。默认自动刷新过期/缺失索引；`--detail l1` 默认只给定位与短摘要，`l2` 给命中单元原文，`l3` 给父章节完整原文。四态与路线隔离同样生效。
+- `python scripts/h3av.py knowledge index [--status]` / `--build` / `--rebuild` / `--benchmark`：查索引状态（`ready`/`stale`/`not_built`/`incompatible`/`corrupt`）/ 增量刷新（复用未变向量只编码变化块、原子替换）/ 全量重编码重建（模型迁移用）/ 对照精确余弦搜索基准。生命周期、知识质量治理与上下文增强规范唯一维护在[语义知识库与 HNSW 索引维护规范](knowledge-lifecycle-maintenance.md)。
 - `python scripts/h3av.py knowledge search --library all "术语" [--project P] [--route R]`：已知精确术语的词面子串定位；`excluded`（无论是否传 `--project`）与当前路线 `incompatible` 条目一律跳过，分别列入 `excluded_skipped`/`incompatible_skipped`，命中标 `kind_hint`（`creative_method`/`case`）。
 - `python scripts/h3av.py knowledge context --project P [--shot ID]`：按项目 `knowledge_policy` 与镜头 `knowledge_refs` 输出每镜注入清单、未注入的项目已选知识及问题。
-- `python scripts/h3av.py knowledge check [--repo] [--project P]`：事实检查——索引入口/文件存在、路由兼容、依赖可解析、排除项未加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格。
+- `python scripts/h3av.py knowledge check [--repo] [--project P] [--index]`：事实检查——索引入口/文件存在、知识域映射完整、路由兼容、依赖可解析、排除项未加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格；`--repo` 附带本地索引状态展示，加 `--index` 严格核验本地派生索引与当前语料指纹一致（非 `ready` 报 BLOCKED）。
 - 脚本只约束 Skill 自己构建的上下文、阅读计划、检索与结构化镜头引用；**不能证明外部 AI 从未自行读取其他文件**，也不按关键词判断画面是否“克苏鲁”或是否有艺术质量，不强制每镜使用视觉母题，不以 Token 数作为艺术质量指标。

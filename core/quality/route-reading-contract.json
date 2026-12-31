@@ -1264,8 +1264,8 @@
           "top_k": 8
         },
         "unitization": {
-          "soft_max_chars": 2200,
-          "min_body_chars": 50
+          "soft_max_chars": 1000,
+          "min_body_chars": 40
         },
         "embedding": {
           "provider": "onnxruntime",
@@ -1282,7 +1282,8 @@
           "dimension": 1024,
           "max_seq_length": 1024,
           "batch_size": 16,
-          "query_instruction": "Given a professional filmmaking, choreography, acting, camera, continuity, sound, adaptation, or capability-usage question, retrieve knowledge sections that explain concrete mechanisms, methods, tradeoffs, or failure lessons for video directing."
+          "query_instruction": "Given a professional filmmaking, choreography, acting, camera, continuity, sound, adaptation, or capability-usage question, retrieve knowledge sections that explain concrete mechanisms, methods, tradeoffs, or failure lessons for video directing.",
+          "embed_version": 2
         },
         "corpus": {
           "include_knowledge_entries": true,
@@ -1326,7 +1327,8 @@
             "skills/video-reverse/references/motion-fidelity.md",
             "skills/video-reverse/references/segmentation-and-prompts.md",
             "skills/video-reverse/references/source-evidence.md",
-            "references/ace-music.md"
+            "references/ace-music.md",
+            "references/knowledge-lifecycle-maintenance.md"
           ]
         },
         "domains": [
@@ -2240,8 +2242,19 @@
               "action",
               "failure"
             ]
+          },
+          {
+            "path": "references/knowledge-lifecycle-maintenance.md",
+            "domains": [
+              "execution",
+              "provider"
+            ]
           }
-        ]
+        ],
+        "retrieval": {
+          "rrf_k": 60,
+          "mmr_lambda": 0.7
+        }
       }
     },
     "director_decisions": {

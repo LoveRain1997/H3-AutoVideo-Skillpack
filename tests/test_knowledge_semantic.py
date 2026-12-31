@@ -92,13 +92,16 @@ class SemanticSearchPolicyTests(unittest.TestCase):
         graph.save(root / "graph.npz", root / "graph.json")
         (root / "units.json").write_text(json.dumps(units, ensure_ascii=False), encoding="utf-8")
         fp, _ = ks.corpus_fingerprint()
-        (root / "manifest.json").write_text(json.dumps({"fingerprint": fp}), encoding="utf-8")
+        manifest = {"schema": ks.INDEX_MANIFEST_SCHEMA, "fingerprint": fp,
+                    "index_compat": ks.index_compat(), "units": len(units), "files": {}}
+        (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     def test_not_built_stale_filtering_and_l3_exclusion(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
             missing = base / "missing"
-            out = ks.semantic_search(["alpha"], index_path=missing, embedder=_FakeEmbedder())
+            out = ks.semantic_search(["alpha"], index_path=missing, embedder=_FakeEmbedder(),
+                                     auto_refresh=False)
             self.assertEqual(out["status"], "INDEX_NOT_BUILT")
 
             # Pick real units from an L3 excluded file and an available multi-domain file.
@@ -113,7 +116,8 @@ class SemanticSearchPolicyTests(unittest.TestCase):
 
             idir = base / "idx"
             self._write_index(idir, [{k: v for k, v in u.items() if k != "_embed_text"} for u in chosen], vecs)
-            res = ks.semantic_search(["alpha ink"], index_path=idir, embedder=_FakeEmbedder())
+            res = ks.semantic_search(["alpha ink"], index_path=idir, embedder=_FakeEmbedder(),
+                                     auto_refresh=False)
             self.assertEqual(res["status"], "OK")
             returned_paths = {r["path"] for r in res["results"]}
             self.assertNotIn("references/style-packs/ink-wash-wuxia.md", returned_paths)
@@ -121,26 +125,27 @@ class SemanticSearchPolicyTests(unittest.TestCase):
             self.assertTrue(all(r["state"] not in ("excluded", "incompatible") for r in res["results"]))
             self.assertTrue(all(len(r["matched_queries"]) == 1 for r in res["results"]))
 
-            # Multi-intent merges by unit and records each matching intent.
-            multi = ks.semantic_search(["alpha ink", "camera"], index_path=idir, embedder=_FakeEmbedder())
+            # Multi-intent merges by unit and records each matching intent (RRF fusion).
+            multi = ks.semantic_search(["alpha ink", "camera"], index_path=idir, embedder=_FakeEmbedder(),
+                                       auto_refresh=False)
             self.assertEqual(multi["status"], "OK")
             ids = [r["unit_id"] for r in multi["results"]]
             self.assertEqual(len(ids), len(set(ids)))
             self.assertTrue(any(len(r["matched_queries"]) >= 2 for r in multi["results"]))
 
             # Domain filter accepts both domain id and Chinese display name.
-            by_id = ks.semantic_search(["alpha"], index_path=idir, embedder=_FakeEmbedder(), domains=["camera"])
-            by_name = ks.semantic_search(["alpha"], index_path=idir, embedder=_FakeEmbedder(), domains=["摄影设计"])
+            by_id = ks.semantic_search(["alpha"], index_path=idir, embedder=_FakeEmbedder(), domains=["camera"], auto_refresh=False)
+            by_name = ks.semantic_search(["alpha"], index_path=idir, embedder=_FakeEmbedder(), domains=["摄影设计"], auto_refresh=False)
             self.assertEqual({r["unit_id"] for r in by_id["results"]}, {r["unit_id"] for r in by_name["results"]})
             self.assertTrue(by_id["results"])
             with self.assertRaises(ValueError):
-                ks.semantic_search(["alpha"], index_path=idir, embedder=_FakeEmbedder(), domains=["不存在的域"])
+                ks.semantic_search(["alpha"], index_path=idir, embedder=_FakeEmbedder(), domains=["不存在的域"], auto_refresh=False)
 
-            # Stale fingerprint is reported explicitly, never silently served or keyword-fallback.
+            # Stale fingerprint is reported explicitly when auto-refresh is disabled.
             manifest = json.loads((idir / "manifest.json").read_text(encoding="utf-8"))
             manifest["fingerprint"] = "0" * 64
             (idir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-            stale = ks.semantic_search(["alpha"], index_path=idir, embedder=_FakeEmbedder())
+            stale = ks.semantic_search(["alpha"], index_path=idir, embedder=_FakeEmbedder(), auto_refresh=False)
             self.assertEqual(stale["status"], "INDEX_STALE")
 
 

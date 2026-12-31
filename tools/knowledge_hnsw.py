@@ -207,6 +207,24 @@ class HNSWIndex:
         found = self._search_layer(q, [ep], ef_eff, 0, allowed_mask)
         return [(idx, round(float(1.0 - dist), 6)) for dist, idx in found[:top_k]]
 
+    def exact_search(self, query_vector: np.ndarray, *, top_k: int = 8,
+                     allowed_mask: np.ndarray | None = None) -> list[tuple[int, float]]:
+        """Brute-force cosine top-k used as the exact ground-truth baseline."""
+        if not self.vectors.shape[0] or top_k < 1:
+            return []
+        if allowed_mask is not None and not np.any(allowed_mask):
+            return []
+        q = normalize_rows(np.asarray(query_vector, dtype=np.float32).reshape(1, -1))[0]
+        sims = self.vectors @ q
+        if allowed_mask is not None:
+            sims = np.where(allowed_mask, sims, -np.inf)
+        k = min(int(top_k), int(np.sum(np.isfinite(sims))))
+        if k <= 0:
+            return []
+        idxs = np.argpartition(-sims, k - 1)[:k]
+        idxs = idxs[np.argsort(-sims[idxs], kind="stable")]
+        return [(int(i), round(float(sims[i]), 6)) for i in idxs]
+
     def save(self, npz_path, graph_json_path) -> None:
         levels = np.asarray(self.levels, dtype=np.int32)
         np.savez(npz_path, vectors=self.vectors, levels=levels)

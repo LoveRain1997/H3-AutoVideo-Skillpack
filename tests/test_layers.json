@@ -45,7 +45,8 @@
     "test_prompt_compiler.py",
     "test_runner_ui_to_api.py",
     "test_tela_optimizations.py",
-    "test_knowledge_semantic.py"
+    "test_knowledge_semantic.py",
+    "test_knowledge_lifecycle.py"
   ],
   "integration": [
     "test_action_previsualization.py",

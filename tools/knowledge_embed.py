@@ -166,6 +166,7 @@ class VectorCache:
         self.path = cache_path
         self.namespace = namespace
         self._map: dict[str, np.ndarray] | None = None
+        self.last_stats: dict = {"encoded": 0, "cache_hits": 0, "pruned": 0}
 
     def _key(self, text: str) -> str:
         return hashlib.sha256((self.namespace + "\0" + text).encode("utf-8")).hexdigest()
@@ -185,23 +186,49 @@ class VectorCache:
                 self._map = {}
         return self._map
 
-    def encode_with_cache(self, texts: list[str], embedder: Qwen3OnnxEmbedder) -> np.ndarray:
-        cache = self._load()
+    def encode_with_cache(self, texts: list[str], embedder: Qwen3OnnxEmbedder, *,
+                          use_cache: bool = True) -> np.ndarray:
+        """Encode texts via content-hash cache; prune keys absent from current corpus.
+
+        ``use_cache=False`` forces fresh encoding of every text (model migration or
+        explicit full rebuild) and replaces cache contents for the active set.
+        """
+        import uuid
+        cache = self._load() if use_cache else {}
         keys = [self._key(t) for t in texts]
         missing_keys = list(dict.fromkeys(k for k in keys if k not in cache))
+        text_by_key: dict[str, str] = {}
+        for k, t in zip(keys, texts):
+            text_by_key.setdefault(k, t)
         if missing_keys:
-            text_by_key = {}
-            for k, t in zip(keys, texts):
-                if k not in cache:
-                    text_by_key[k] = t
             ordered_missing = [text_by_key[k] for k in missing_keys]
-            vecs = embedder.encode(ordered_missing)
+            vecs = np.asarray(embedder.encode(ordered_missing), dtype=np.float32)
             for k, v in zip(missing_keys, vecs):
                 cache[k] = v
+        keep = set(keys)
+        pruned = sum(1 for k in cache if k not in keep)
+        if pruned:
+            cache = {k: v for k, v in cache.items() if k in keep}
+        self._map = cache
+        if missing_keys or pruned or not use_cache:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             all_keys = list(cache)
-            arr = np.stack([cache[k] for k in all_keys]).astype(np.float32)
-            tmp = self.path.with_name(self.path.stem + ".tmp.npz")
-            np.savez(tmp, keys=np.asarray(all_keys), vectors=arr)
-            tmp.replace(self.path)
+            arr = (np.stack([cache[k] for k in all_keys]).astype(np.float32)
+                   if all_keys else np.zeros((0, 0), dtype=np.float32))
+            tmp = self.path.with_name(
+                f"{self.path.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp.npz")
+            try:
+                np.savez(tmp, keys=np.asarray(all_keys), vectors=arr)
+                tmp.replace(self.path)
+            finally:
+                if tmp.exists():
+                    tmp.unlink(missing_ok=True)
+        self.last_stats = {
+            "encoded": len(missing_keys),
+            "cache_hits": len(keys) - len(missing_keys),
+            "pruned": pruned,
+        }
+        if not keys:
+            dim = int(getattr(embedder, "emb_cfg", {}).get("dimension", 1024))
+            return np.zeros((0, dim), dtype=np.float32)
         return np.stack([cache[k] for k in keys]).astype(np.float32)

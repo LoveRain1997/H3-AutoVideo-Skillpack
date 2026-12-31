@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "created": "2026-12-06 19:56:45",
   "architecture": "三模式：dance / drama / motion_transfer 走 Runner；galgame 为独立零第三方依赖 Python 标准库启动器 + 浏览器原生 UI。双引擎：ComfyUI（用户自带 API 工作流）与 Tela（包内单节点参数模板）。引擎必须在导演设计前确认，创建时写 project.json.engine 与 engine-lock/v2；构建与运行不再默认 ComfyUI，缺 engine 或 engine:auto 直接失败，CLI --engine 仅同值兼容，project engine switch/refresh 在锁定时拒绝换引擎，换引擎只能新建项目；自动路由留下的 PROVISIONAL 锁用 project engine confirm 推进为 CONFIRMED；启动器只读锁定，不交互、不自动回退。Tela single_pass 上限 651 帧 / 27.1s，更长按 17j+5 网格窗口化，expected_windows 与 || prompt blocks 严格对账，server 只支持 single_pass、windowed 第一阶段只走 cli；CF 保持 15 秒 Job 边界与 AddGuide 链式边界。运行层参数走命令行与 project.json 的 runtime 块，不参与段指纹。",
-  "file_count": 686,
+  "file_count": 688,
   "package_version": "0.30.0",
   "files": [
     {
@@ -138,8 +138,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 13423,
-      "sha256": "cb3d7b3c2ae0f83b10eb66125353ac7eff54cb7c3d461ebf63bc5050be3e4898"
+      "bytes": 13606,
+      "sha256": "3ea9474b8f0b07c6406c8eccf46f09b18497ade99295d56efbd75d65d8b3fbc4"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -428,8 +428,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 178382,
-      "sha256": "8463c07fe747a94f7e03b5dca994717151fbea558a215a4ae5d2277d6e22ea74"
+      "bytes": 178743,
+      "sha256": "4223a620971ef168e5872d649af1d4f3d205f30eb99291cd399769af7424ed87"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -913,8 +913,8 @@
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 44549,
-      "sha256": "52072a7bba51ffb054017c43053dc76001b5a386fbe422bbfb1387becc6981d2"
+      "bytes": 45526,
+      "sha256": "cf82cb8b5301f611639ac47049e7ab39163b3f9542eb17f159d883f567d186cb"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -928,8 +928,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 43824,
-      "sha256": "0ad8739e0a3af3ed74aee0d02ec56d5c9a7fb9599e5bf074d968d4bd4ea8b72c"
+      "bytes": 44975,
+      "sha256": "c5467fd54bafc729ba9965ce79fd5652d1c14235f438b03cf7b5b08e7d1433b1"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1155,6 +1155,11 @@
       "path": "references/human-performance-expression-library.md",
       "bytes": 9938,
       "sha256": "3a990fadcdf629e80567b50ae9e551f4c4280db2fd7a410304a1ec9c788a6aab"
+    },
+    {
+      "path": "references/knowledge-lifecycle-maintenance.md",
+      "bytes": 18669,
+      "sha256": "eadabb142d40dab979681ad33845f718d9e6271e8fc0f1acaaef10d0983844b0"
     },
     {
       "path": "references/model-profiles/catalog.json",
@@ -1568,8 +1573,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 214109,
-      "sha256": "3409d124f60de5a5061322ba726a06db8c0f5352a64c38d2278dcd496406b402"
+      "bytes": 217495,
+      "sha256": "765e6740d9a8fd1b468a46ad4b511e23370699d1c3cfc9eedf65b1b156f3b1b7"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -2522,14 +2527,19 @@
       "sha256": "a8cb61571ee5c5ab65716d88734ae4f6b5696cba8ef00b45fd1fe36ff9e2a79e"
     },
     {
+      "path": "tests/test_knowledge_lifecycle.py",
+      "bytes": 22355,
+      "sha256": "996a1b5d3e6b8b7c0c143e36c20e7898881cdf0ecf9b4d4448c6abadac405242"
+    },
+    {
       "path": "tests/test_knowledge_semantic.py",
-      "bytes": 7193,
-      "sha256": "d388f7f40481d478a26ba38448ab06cdb7f7328e8a46908826d21bf924d928d6"
+      "bytes": 7599,
+      "sha256": "bc318d91d771c0c061fcd7ecbb6eb322a6c1b1e3179a7c2cf5240be6580f1359"
     },
     {
       "path": "tests/test_layers.json",
-      "bytes": 3250,
-      "sha256": "5f2f2799f2ad0fbaee5a18c3f8994c5774320cec84c533d680309878b45e66a5"
+      "bytes": 3285,
+      "sha256": "d35d37233e5de25fadb15848ce6408fe93d4e152485b46c36909cfc5de4006d4"
     },
     {
       "path": "tests/test_media_time_boundaries.py",
@@ -3143,18 +3153,18 @@
     },
     {
       "path": "tools/knowledge_embed.py",
-      "bytes": 9587,
-      "sha256": "58a6eb87b39b83c13f1331e7dfab2ca5f9bf1767e63369fe74d5053b4762a206"
+      "bytes": 10847,
+      "sha256": "d993fea8938abe40e10deb22064db8e9230eb06e424b62048114006b54a60896"
     },
     {
       "path": "tools/knowledge_hnsw.py",
-      "bytes": 10811,
-      "sha256": "eba89573c347c4cde90c19cc6e6050e6554fc59b154a1a3c010381198500f22d"
+      "bytes": 11705,
+      "sha256": "060d2315031ffaaa7ae8f86a8df4638d431add903ae8d2e3f14cf5847f6ceb8f"
     },
     {
       "path": "tools/knowledge_semantic.py",
-      "bytes": 28175,
-      "sha256": "bc0d0c9cd222cce9bf681927b93cd2d6f5f72685be0832c47d21496683ed17bb"
+      "bytes": 50792,
+      "sha256": "6c1bd90ccf1c460be24e884e5d448f7f6f74b512451534bccf2bcb002b39119c"
     },
     {
       "path": "tools/local_check.py",
