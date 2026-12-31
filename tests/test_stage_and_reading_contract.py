@@ -180,6 +180,13 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             self.assertEqual(set(task["writing"]["guidance"]), {"共通", "舞蹈"})
             self.assertNotIn("writing", project_cli.next_action(root, metadata_only=True))
             self.assertEqual(project_cli.next_action(root, brief=True)["agent_head"]["writing"], task["writing"])
+            payload = project_cli.next_action(root)
+            self.assertIn("creative_brief", payload["agent_head"])
+            self.assertNotIn("creative_brief", payload)
+            self.assertNotIn("creative_handoff", payload)
+            section = project_cli.next_action(root, section="capabilities")
+            self.assertIn("creative_brief", section)
+            self.assertNotIn("creative_brief", section["agent_head"])
             import review_coverage
             self.assertEqual(task["creative_exploration"]["questions"],
                              list(review_coverage.dance_questions().values()))
@@ -215,7 +222,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 result = project_cli.advance_stage(root)
             self.assertEqual(result["task"]["stage"], "prompts")
             brief = result["task"]["creative_brief"]
-            self.assertIn("不重启访谈", brief["instruction"])
+            self.assertNotIn("instruction", brief)
             self.assertEqual(brief["user_contract"]["constraints"][0]["statement"], "single dancer")
             self.assertFalse((root / "task/creative-brief.json").exists())
 
@@ -253,7 +260,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             with self.subTest(request=request):
                 hit = _library_search("camera", [request], 1)["results"][0]
                 self.assertIn("竖屏运镜案例", hit["heading"])
-                doc = ce.creative_call("dance", request, [], navigation=nav)
+                doc = ce.creative_call("dance", request, [])
                 self.assertEqual(doc["request"], request)
                 self.assertNotIn("camera_cases", doc)
                 self.assertNotIn("camera_method", doc)
@@ -264,12 +271,12 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                 self.assertTrue(any("线稿" in d["domain"] or "关键帧" in d["domain"] for d in nav_domains))
                 self.assertEqual(doc["execution"], "NOT_RUN")
         cam_doc = ce.creative_call("dance", "机位固定，一镜到底，运镜要丰富",
-                                   ["h3-camera-director"], navigation=nav)
+                                   ["h3-camera-director"])
         self.assertNotIn("camera_method", cam_doc)
         self.assertNotIn("phrase_rehearsal", cam_doc)
         self.assertNotIn("camera_cases", cam_doc)
         self.assertIn("h3-camera-director", [a["skill"] for a in cam_doc["planned"]])
-        ch_doc = ce.creative_call("dance", "跳一支舞", ["dance-choreography"], navigation=nav)
+        ch_doc = ce.creative_call("dance", "跳一支舞", ["dance-choreography"])
         self.assertNotIn("phrase_rehearsal", ch_doc)
         self.assertNotIn("camera_method", ch_doc)
         self.assertIn("dance-choreography", [a["skill"] for a in ch_doc["planned"]])
@@ -1482,8 +1489,9 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertNotIn("h3-multimodal-prompt", skills)
         self.assertFalse(doc["design_ready"] or doc["h3_prompt_ready"])
         self.assertNotIn("story-developer", skills)
-        self.assertLess(skills.index("music-director"), skills.index("music-analysis"))
-        # 未显式 --use dance-choreography / h3-camera-director / reference-mapper 时不自动排入
+        self.assertIn("music-director", skills)
+        self.assertNotIn("music-analysis", skills)
+        # 未显式 --use dance-choreography / h3-camera-director / reference-mapper / music-analysis 时不自动排入
         self.assertNotIn("dance-choreography", skills)
         self.assertNotIn("h3-camera-director", skills)
         self.assertNotIn("reference-mapper", skills)
@@ -1491,8 +1499,9 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         with_both = ce.creative_call("dance", request, ["music-director", "dance-choreography"])
         both_skills = [a["skill"] for a in with_both["assignments"] + with_both["planned"]]
         # Explicit selection order is preserved; no Python-imposed specialist sequencing.
-        self.assertLess(both_skills.index("dance-choreography"), both_skills.index("music-analysis"))
-        self.assertLess(both_skills.index("music-director"), both_skills.index("music-analysis"))
+        self.assertLess(both_skills.index("music-director"), both_skills.index("dance-choreography"))
+        self.assertNotIn("music-analysis", both_skills)
+        self.assertNotIn("performance_audio", doc)
         self.assertNotIn("direction", doc["music"])
         self.assertEqual(doc["music"]["direction_reference"]["path"],
                          "references/ace-music.md")
@@ -1502,9 +1511,7 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertNotIn("camera_method", with_cam)
         self.assertNotIn("phrase_rehearsal", with_cam)
         self.assertIn("h3-camera-director", [a["skill"] for a in with_cam["planned"]])
-        self.assertEqual(doc["performance_audio"]["now"], "brief")
-        self.assertFalse(doc["performance_audio"]["verified_content"])
-        self.assertNotIn("sequence", doc["performance_audio"])
+        self.assertNotIn("performance_audio", doc)
         self.assertAlmostEqual(doc["delivery"]["seconds"], 358 / 30)
         estimate = doc["delivery"]["single_take_24fps_estimate"]
         self.assertEqual((estimate["generation_frames"], estimate["trim_frames"]), (294, 286))
@@ -1588,7 +1595,11 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
             doc = dry(source)
             self.assertFalse(doc["h3_prompt_ready"])
             self.assertEqual("music" in doc, source == "original")
-            self.assertIn("music-analysis", [a["skill"] for a in doc["planned"]])
+            planned = [a["skill"] for a in doc["planned"]]
+            if source == "existing":
+                self.assertIn("music-analysis", planned)
+            else:
+                self.assertNotIn("music-analysis", planned)
         story = ce.creative_call("drama", "一次重逢", ["h3-multimodal-prompt", "story-developer"])
         self.assertEqual([a["skill"] for a in story["assignments"]], ["story-developer"])
         self.assertFalse(story["h3_prompt_ready"])
@@ -1639,7 +1650,10 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
             self.assertNotIn(field, doc)
         self.assertEqual(doc["technical_check"]["status"], "OK")
         self.assertFalse(doc["h3_prompt_ready"])
-        self.assertIn("分支", doc["director_draft"])
+        for field in ("director_draft", "parallel_design", "handoff"):
+            self.assertNotIn(field, doc)
+        self.assertIn("now", doc)
+        self.assertEqual(doc["assets"], "UNBOUND")
         with self.assertRaises(ValueError):
             ce.creative_call("galgame", "测试", [], delivery=("720x1280", 30, 90))
         with self.assertRaises(ValueError):
@@ -1846,13 +1860,22 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
                     self.assertEqual(proc.returncode, 0, proc.stderr)
                     self.assertEqual(json.loads(proc.stdout)["director"], director)
 
-    def test_creative_brief_instruction_carries_cross_domain_handoff(self):
+    def test_creative_brief_projects_authorities_without_guidance(self):
         import director_intent as di
         with tempfile.TemporaryDirectory() as tmp:
-            design = di.creative_brief(Path(tmp), "dance")
-            for fact in ("单输入创作升级入口", "音乐", "分镜预演", "H3 模式", "cross_domain_navigation"):
-                self.assertIn(fact, design["instruction"])
-            handoff = di.creative_brief(Path(tmp), "dance", handoff=True)
-            self.assertIn("不重启访谈", handoff["instruction"])
-            self.assertIn("cross_domain_navigation", handoff["instruction"])
-            self.assertIn("跨领域缺口", handoff["instruction"])
+            root = Path(tmp)
+            write_json(root / "task/common/user-contract.json", {
+                "constraints": [{"kind": "hard", "statement": "keep locked"}],
+                "approval_gates": ["upload"]})
+            write_json(root / "task/creative_context.json", {
+                "user_requirements": [{"requirement_id": "R1", "kind": "constraint",
+                                       "statement": "single dancer", "source_ids": ["u1"]}],
+                "sources": [{"source_id": "img1", "kind": "image", "role": "identity"}]})
+            brief = di.creative_brief(root, "dance")
+            for field in ("instruction", "decision"):
+                self.assertNotIn(field, brief)
+            self.assertEqual(brief["user_contract"]["constraints"][0]["statement"], "keep locked")
+            self.assertEqual(brief["requirements"][0]["statement"], "single dancer")
+            self.assertEqual(brief["material_roles"], {"img1": ["image", "identity"]})
+            # Missing/undecided facts remain projections, not Python-authored coaching.
+            self.assertFalse((root / "task/creative-brief.json").exists())

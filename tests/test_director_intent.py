@@ -36,7 +36,7 @@ class DirectorIntentContract(unittest.TestCase):
                     "schema": "director-intent/v1", "task_type": route, "creative_goal": "surprise",
                     "style_brief": "restrained", "creative_priorities": ["contrast"]}}))
                 with self.subTest(route=route):
-                    doc = di.creative_brief(root, route, handoff=True)
+                    doc = di.creative_brief(root, route)
                     self.assertEqual(doc["requirements"], requirements)
                     self.assertEqual(doc["master"], paths[0])
                     self.assertEqual(doc["director_intent"]["creative_goal"], "surprise")

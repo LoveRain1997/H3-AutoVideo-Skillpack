@@ -3143,10 +3143,20 @@ def _next_payload(doc, section, brief):
     }
     if section:
         doc = {k: doc[k] for k in ("route", "stage", "action", "delivery_scope", *section_keys[section]) if k in doc}
+    # Keep large context objects in one place only: the head for brief/head-limited
+    # navigation, or the requested body for explicit sections and full JSON.
+    context_keys = ("writing", "creative_handoff", "creative_brief", "performance_audio",
+                    "storyboard", "asset_production", "audio_direction", "delivery")
+    if section:
+        head = {k: v for k, v in head.items()
+                if not (k in context_keys and k in doc and doc.get(k) == v)}
     if brief and not section:
         head["recovery_status"] = "ON_DEMAND"
         head["source_status"] = "ON_DEMAND"
         return {"agent_head": head}
+    if not brief:
+        doc = {k: v for k, v in doc.items()
+               if not (k in context_keys and k in head and doc.get(k) == head.get(k))}
     return {"agent_head": head, **doc}
 
 
@@ -4092,7 +4102,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     doc["focus_sources"] = plan.get("focus_sources", [])
     if not metadata_only and stage in ("intake", "design", "prompts") and section in (None, "capabilities"):
         import director_intent
-        doc["creative_brief"] = director_intent.creative_brief(project, route, handoff=stage == "prompts")
+        doc["creative_brief"] = director_intent.creative_brief(project, route)
         if route in ("drama", "dance", "motion_transfer"):
             doc["creative_handoff"] = director_intent.creative_handoff(
                 route, stage=stage, design_verified=stage == "prompts" and (

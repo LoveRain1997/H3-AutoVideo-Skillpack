@@ -295,6 +295,31 @@ class TestDirectorOpportunities(unittest.TestCase):
             self.assertEqual(result["request_state"], "RECORDED_UNVERIFIED")
             self.assertEqual(result["recorded_requests"][0]["scope"], {"job_id": "S02"})
 
+    def test_route_capabilities_come_from_catalog_metadata(self):
+        import capability_engine as ce
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            galgame = ce.stage_opportunities(
+                {"route": "galgame", "stage": "design", "platform": {},
+                 "current": [{"path": "skills/intent-router/SKILL.md"}], "on_demand": []},
+                root, repo=REPO)
+            route_ids = {row["id"] for row in galgame["groups"]["route_professional"]}
+            impl_ids = {row["id"] for row in galgame["groups"]["implementation_options"]}
+            all_ids = {row["id"] for rows in galgame["groups"].values() for row in rows}
+            self.assertIn("creative.director_plan_galgame", route_ids)
+            self.assertIn("execution.galgame_runtime", impl_ids)
+            self.assertNotIn("creative.director_plan_dance", all_ids)
+            self.assertNotIn("video.h3.t2va", all_ids)
+            drama = ce.stage_opportunities(
+                {"route": "drama", "stage": "design", "platform": {},
+                 "current": [{"path": "skills/intent-router/SKILL.md"}], "on_demand": []},
+                root, repo=REPO)
+            drama_ids = {row["id"] for rows in drama["groups"].values() for row in rows}
+            self.assertNotIn("execution.galgame_runtime", drama_ids)
+            self.assertNotIn("creative.director_plan_galgame", drama_ids)
+            cross = {row["id"] for row in drama["groups"]["cross_domain"]}
+            self.assertIn("creative.music_direction", cross)
+
 
 class TestGateRepair(unittest.TestCase):
     def test_format_and_decisions_are_separate_checks(self):

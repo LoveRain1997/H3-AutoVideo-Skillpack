@@ -1996,7 +1996,7 @@
           "alternatives": [
             {
               "path": "references/generation-continuity-policy.md",
-              "locator": "## 3. 情况 A：普通连续性（时间轴截图软参考，按需选择）",
+              "locator": "## 3. 情况 A：标准影视转场（独立 Job 自足；软参考只作辅助）",
               "note": "普通接缝用尾帧软参考加文字 handoff 往往足够，不必为普通衔接上重型连续链"
             }
           ],

@@ -191,30 +191,38 @@ def stage_opportunities(plan: dict, root: Path, *, catalog=None, repo=ROOT) -> d
     for row in requests:
         row["capability_id"] = index["interfaces"].get(row["capability_id"], row["capability_id"])
     declared = {row["capability_id"] for row in requests}
+    all_route_skills = {sid for spec in units["routes"].values() for sid in spec.get("skills") or []}
     groups = {"route_professional": [], "cross_domain": [], "implementation_options": []}
     for cid, cap in index["capabilities"].items():
         category = cap["category"]
         impls = index["implementations"][cid]
-        if cid in ("creative.director_plan_galgame", "execution.galgame_runtime"):
-            continue
+        cap_owners = set(cap.get("owner_skills") or [])
+        owner_route_match = bool(cap_owners & owners)
+        owner_types = {index["skills"].get(owner, {}).get("type") for owner in cap_owners}
+        route_bound = bool(cap_owners) and cap_owners <= all_route_skills
         if category == "creative":
-            if set(cap.get("owner_skills") or []) & owners:
+            if owner_route_match:
                 group = "route_professional"
-            elif cid in ("creative.story_development", "creative.story_to_assets", "creative.video_reverse",
-                         "creative.music_analysis", "creative.music_direction", "creative.segment_planning",
-                         "creative.dance_choreography", "creative.camera_design"):
-                # Cross-route discovery only: a top director who decides to
-                # commission original music / scoring can find the music director
-                # here. Discovery is navigation, not a requirement or approval,
-                # and it does not change the project's primary route.
-                group = "cross_domain"
-            elif cid in declared:
+            elif cid.startswith("creative.director_plan_"):
+                # Another route's top-level director plan is not a cross-domain commission.
+                continue
+            elif owner_types <= {"orchestrator"}:
+                continue
+            elif owner_types & {"director", "functional"} or cid in declared:
+                # Discovery only: a director may commission another domain's
+                # professional capability without changing the primary route.
                 group = "cross_domain"
             else:
                 continue
         elif category == "visual" or cid == "reference.authority_mapping":
             group = "cross_domain"
-        elif category in ("reference", "execution", "post", "audio", "analysis", "motion"):
+        elif category == "execution":
+            # Route-bound execution capabilities (e.g. a runtime or H3 mode)
+            # stay hidden from routes that do not own that skill.
+            if route_bound and not owner_route_match:
+                continue
+            group = "implementation_options"
+        elif category in ("reference", "post", "audio", "analysis", "motion"):
             group = "implementation_options"
         elif cid in declared:
             group = "implementation_options"
@@ -368,7 +376,7 @@ def _capability_technical_check(cap_ids, index):
             "missing_prerequisites": missing, "audio_implementations": audio_engines}
 
 
-def creative_call(route, request, selected, *, delivery=None, navigation=None, music_source=None, story_source=None, proposal_only=False):
+def creative_call(route, request, selected, *, delivery=None, music_source=None, story_source=None, proposal_only=False):
     """Deliver capability info, validate explicit choices and hand off to the host AI's direction.
 
     Never maps brief words to artistic choices (lineart, LoRA, keyframes, camera style or cases).
@@ -433,9 +441,6 @@ def creative_call(route, request, selected, *, delivery=None, navigation=None, m
         story_source = "seed" if "story-developer" in selected else "none"
     story = story_source in ("seed", "undecided")
     tasks = list(dict.fromkeys((["story-developer"] if story else []) + [director, *selected]))
-    if route == "dance":
-        if "music-director" in tasks and "music-analysis" not in tasks:
-            tasks.append("music-analysis")
 
     def step(name):
         skill = catalog[name]

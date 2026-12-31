@@ -222,24 +222,13 @@ def creative_handoff(route, *, story_source=None, stage=None, design_verified=Fa
     now = ("story_intake" if story_source == "undecided" else "story_seed" if story_source == "seed"
            else "brief") if draft else stage
     view = {"now": now, "design_ready": bool(design_verified), "h3_prompt_ready": ready,
-            "assets": "UNBOUND" if unbound else "SEE_REFERENCE_MAP",
-            "director_draft": "由导演按用户锁定项与母稿讲清表演动机、镜头起落、时位、连续性与未验证项。"}
-    if route == "dance":
-        view["director_draft"] += "按实曲乐句或已明确的无音乐表演时钟串联重心、手部接触、屏幕方向、唱句和跨镜动势。"
-        if draft or stage == "design":
-            view["parallel_design"] = ["音乐来源与实听依据", "角色、场景、起态与可用构图"]
-    elif route == "galgame":
-        view["director_draft"] += "按故事母稿讲清分支因果、节点演出、角色状态承接与场景图像提示词。"
-    elif route == "music":
-        view["director_draft"] += "按歌曲或配乐目标讲清风格年代参照、曲式与编曲、歌词与声音设计及平台提示词。"
-    if ready:
-        view["handoff"] = "先展示同源自然语言导演稿，再由导演按实际分镜、音轨和图槽写模型正文。工程检查不代表艺术验收。"
+            "assets": "UNBOUND" if unbound else "SEE_REFERENCE_MAP"}
     if issues:
         view["pending"] = list(dict.fromkeys(i["code"] for i in issues if i.get("code")))[:8]
     return view
 
 
-def creative_brief(root, route, *, handoff=False, local=False):
+def creative_brief(root, route, *, local=False):
     """Project existing authorities without creating a questionnaire or a second master."""
     root = Path(root).resolve()
     issues = []
@@ -282,17 +271,6 @@ def creative_brief(root, route, *, handoff=False, local=False):
                         for row in refs if isinstance(row, dict)]
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             issues.append(f"核对导演母稿：{exc}")
-    brief["instruction"] = (
-        "沿用已定方向，不重启访谈。逐段落实用户锁定项、参考权责与母稿取舍；冲突只退回受影响决定。"
-        "先看 cross_domain_navigation 候选导航，只补真正影响当前设计且已落实的跨领域缺口，不把候选当清单。"
-        if handoff else
-        "创意推敲见 references/creator-interview-protocol.md §2A。先按 intent-router 单输入创作升级入口完成入口判断，"
-        "先看 cross_domain_navigation 候选导航（不是清单，按需选，简单作品可零跨领域调度），"
-        "查已授权素材、历史与能力，评估音乐、人物/场景资产、分镜预演与 H3 模式的实际需要（不虚构授权或素材）。"
-        "从具体证据提出更有表现力的方向，权衡观众体验与代价。明确或可自决就推进，"
-        "仅必要时问一个最影响方向的上游选择并附推荐。创意取舍写入所属母稿，留具体调度给导演。")
-    if history or contract:
-        brief["instruction"] += "提问前按来源核对历史与原话，已答不重问。导演选择和历史记录不授予执行权限。"
     try:
         roles = {s["source_id"]: [s["kind"], s.get("role")] for s in ctx.get("sources") or []
                  if isinstance(s, dict) and s.get("kind") in ("image", "video", "audio", "script", "lyrics")}
@@ -300,13 +278,11 @@ def creative_brief(root, route, *, handoff=False, local=False):
             brief["material_roles"] = dict(list(roles.items())[:16])
             if len(roles) > 16:
                 brief["all_sources"] = "task/creative_context.json#sources"
-        if route == "dance" and not handoff:
+        if route == "dance":
             import dance_reference_analysis as dra
             plan = dra.direction(root, context=ctx)
             videos = [sid for sid, (kind, _) in roles.items() if kind == "video"]
             if videos or plan.get("fusion") or plan.get("references") or plan["issues"]:
-                brief["decision"] = ("按目标乐句重组参考表演与原创舞句用 fusion；只借鉴用 reference_assisted；"
-                                     "源片时间轴保真走 motion_transfer。先读 core/quality/mv-directing.md §1A，实看后用 annotate_reference 回填。")
                 brief.update({k: plan[k] for k in ("mode", "music") if plan.get(k)})
                 if plan.get("observations"):
                     brief["examples_from_analysis"] = dict(list(plan["observations"].items())[:4])
