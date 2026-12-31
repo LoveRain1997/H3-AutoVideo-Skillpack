@@ -179,6 +179,40 @@ def _appearance_sets(job: dict, side: str) -> dict[str, frozenset[str]]:
     return out
 
 
+def _appearance_bindings(rows: list[dict], picture_slots: list[dict]) -> list[dict]:
+    """Project declared visual-state assets against the resolved Picture slots.
+
+    A state ledger entry is design intent, not model input. Only assets that
+    appear as a Picture slot (or are listed in a bound keyframe's
+    state_asset_ids) actually reach the model; report any remainder as unbound.
+    """
+    if not picture_slots:
+        return []
+    bound: set[str] = set()
+    for slot in picture_slots:
+        if not isinstance(slot, dict):
+            continue
+        for key in ("manifest_id",):
+            if slot.get(key):
+                bound.add(str(slot[key]))
+        for aid in slot.get("state_asset_ids") or []:
+            if aid:
+                bound.add(str(aid))
+    out = []
+    for row in rows or []:
+        ids = [str(x) for x in row.get("asset_ids") or [] if x]
+        if not ids:
+            continue
+        out.append({
+            "character_id": row.get("character_id"),
+            "side": row.get("side"),
+            "required_asset_ids": ids,
+            "bound_asset_ids": [aid for aid in ids if aid in bound],
+            "unbound_asset_ids": [aid for aid in ids if aid not in bound],
+        })
+    return out
+
+
 def _appearance_transition_warnings(scene: dict, job: dict) -> list[dict]:
     """Report an unexplained state change across adjacent Jobs in one Scene."""
     previous = None
@@ -511,6 +545,13 @@ def project_job(batch, job_id, *, note=lambda message: None):
         voice_references = audio_production.voice_reference_bindings(root, plan, job_id, decision=decision)
     audio_binding = batch["tracks"].get(job_id)
     projected, binding_issues = batch["pictures"]
+    appearance_bindings = _appearance_bindings(
+        appearance_state, (projected or {}).get(job["job_id"], []))
+    for row in appearance_bindings:
+        if row["unbound_asset_ids"]:
+            note(f"NOTE {job_id}: APPEARANCE_STATE_UNBOUND {row['character_id']} "
+                 f"{', '.join(row['unbound_asset_ids'])}: declared visual state is not in "
+                 "resolved Picture slots; the model will not receive it")
     combat_events = _slice_combat_events(scene.get("combat_events"), start, end)
     vfx_events = _slice_events(scene.get("vfx_events"), start, end)
     import knowledge_architecture as ka
@@ -609,6 +650,7 @@ def project_job(batch, job_id, *, note=lambda message: None):
         "voice_binding_errors": voice_binding_errors,
         "speaker_bindings": speaker_bindings,
         "appearance_state": appearance_state,
+        "appearance_state_bindings": appearance_bindings,
         "appearance_state_errors": appearance_state_errors,
         "appearance_continuity_warnings": appearance_continuity_warnings,
         "continuity_mode": job.get("continuity_mode"),

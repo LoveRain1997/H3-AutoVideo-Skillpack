@@ -170,6 +170,10 @@ def preview(root, plan):
                 for k in (
                     "picture_label",
                     "file",
+                    "asset_id",
+                    "manifest_id",
+                    "state_key",
+                    "state_asset_ids",
                     "role",
                     "character_id",
                     "subject_binding",

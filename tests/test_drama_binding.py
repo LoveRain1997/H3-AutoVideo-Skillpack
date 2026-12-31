@@ -151,6 +151,34 @@ class Binding(unittest.TestCase):
         )
 
 
+    def test_preview_projects_state_asset_identity(self):
+        self.doc["assets"].append(dict(
+            source="state.png", label="<Picture 3>", character_id="CHAR-A",
+            role="appearance_state", asset_id="AST-INJ", state_key="injured",
+            effective_scope=["all"],
+        ))
+        (self.root / "state.png").write_bytes(b"fixture")
+        slots, errors = self.preview()
+        self.assertEqual(errors, [])
+        row = next(r for r in slots["S02"] if r.get("manifest_id") == "AST-INJ")
+        self.assertEqual(row["state_key"], "injured")
+
+    def test_appearance_state_binding_projection_flags_state_not_visible_to_model(self):
+        import build_drama_job_context as ctx
+        rows = [{"character_id": "C1", "side": "handoff_in",
+                 "asset_ids": ["AST-A", "AST-B"]}]
+        bound = ctx._appearance_bindings(rows, [
+            {"manifest_id": "AST-A"},
+            {"state_asset_ids": ["AST-B"]},
+        ])
+        self.assertEqual(bound[0]["unbound_asset_ids"], [])
+        self.assertEqual(bound[0]["bound_asset_ids"], ["AST-A", "AST-B"])
+        unbound = ctx._appearance_bindings(rows, [{"manifest_id": "AST-A"}])
+        self.assertEqual(unbound[0]["bound_asset_ids"], ["AST-A"])
+        self.assertEqual(unbound[0]["unbound_asset_ids"], ["AST-B"])
+        self.assertEqual(ctx._appearance_bindings(rows, []), [])
+
+
 class DialogueContract(unittest.TestCase):
     def setUp(self):
         self.line = dict(line_id="L1", character_id="A", text="一二三四五六", vocal_mode="on_screen_dialogue")

@@ -137,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 13376,
-      "sha256": "b49c3d7a0c4ee75cd0d2077556b8f15ad4be51500cd9dec53d9b8a7f969664cc"
+      "bytes": 13802,
+      "sha256": "5f724abf100d471a2d03f892fdfa8b14523ea2e4d9227a33a72f3b0d86317653"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -302,8 +302,8 @@
     },
     {
       "path": "core/quality/README.md",
-      "bytes": 5883,
-      "sha256": "e71311214337c236d8055144bd577c106b0e96ea9d6a1cd12372cad8a6ee52fc"
+      "bytes": 8881,
+      "sha256": "140e0d45ccba19bfb5bbf7cd6c46470a90cd0497e0b153d9bb2b8e2b52c96b0b"
     },
     {
       "path": "core/quality/art-director-review.md",
@@ -377,18 +377,18 @@
     },
     {
       "path": "core/quality/final-acceptance.md",
-      "bytes": 8556,
-      "sha256": "e5e27bd9ac055f7ae20a2f46f0828e9e633caaca6581bdd157fe9529e003b852"
+      "bytes": 8764,
+      "sha256": "0ed2017a27a43d629a94328cf474c1cad652f46e49feb811449ebe57750d5256"
     },
     {
       "path": "core/quality/h3-prompt-integrity.md",
-      "bytes": 15511,
-      "sha256": "978633ff5a1a458cf0b107b6d57d91a6e6e37eeb93a81a13509ff6753392dc29"
+      "bytes": 15876,
+      "sha256": "516b4b0030ee415cc1fefd2a3de91ea259e2bc9190bd8587b63ef439b24b6605"
     },
     {
       "path": "core/quality/mv-directing.md",
-      "bytes": 30876,
-      "sha256": "b777d9fac20cb505f6e726baac4500c35ba29f3e4fe388e0040158fa62574bf6"
+      "bytes": 31033,
+      "sha256": "b70c8f4de58b4bd54fd559dfbdfd3980576bab41cade761adf80b40431a60a45"
     },
     {
       "path": "core/quality/prompt-repair.md",
@@ -407,8 +407,8 @@
     },
     {
       "path": "core/quality/reference-authority.md",
-      "bytes": 30274,
-      "sha256": "bb260d68eb04170697ff905fc69f89545598ea51d8c74ce3cc5302cf823b080f"
+      "bytes": 30513,
+      "sha256": "ba746336e65cc2ccd458ad8821e2c150eac794260d3fc3bc13ec91b8bff9b2d5"
     },
     {
       "path": "core/quality/review-prompt.md",
@@ -952,8 +952,8 @@
     },
     {
       "path": "references/capability-abstraction/capability-taxonomy.md",
-      "bytes": 5506,
-      "sha256": "a9950b340163c8829084badeecef5ce61534253b6318cca84ed8624a1a8d5999"
+      "bytes": 5815,
+      "sha256": "09c613b2a6c7f0328b9348b19957bd4a679ffa4212129f563eee9e309fbf143d"
     },
     {
       "path": "references/capability-abstraction/director-interface.md",
@@ -1087,8 +1087,8 @@
     },
     {
       "path": "references/film-directing-knowledge/LIGHTING-REVEAL.md",
-      "bytes": 21062,
-      "sha256": "f1665e34a5b8e3f96401b83c68902b27df8ffe52032c93cf1382f86d7981557c"
+      "bytes": 21173,
+      "sha256": "40b53b47bdd9585299e9b7b36986e39a2f49b14512d305743e0348fa6951cdfc"
     },
     {
       "path": "references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md",
@@ -1697,8 +1697,8 @@
     },
     {
       "path": "skills/drama-director/references/episode-workflow.md",
-      "bytes": 27781,
-      "sha256": "06a05a1ee78db5d750c0e1b60ae950983397c429ed9b0526c314a09a4ee8e681"
+      "bytes": 28121,
+      "sha256": "da9800dcf734854c8e803b3539fd249c681d389002e7d0dd1b5cb566dbe4293a"
     },
     {
       "path": "skills/drama-director/references/public-source-index.md",
@@ -1812,8 +1812,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 39821,
-      "sha256": "ebb6acdc84077dcbddc8a0369355caf82b064d46bb0b8b39575c7075fea3471b"
+      "bytes": 40048,
+      "sha256": "1954f039bdfa0f11e280a6e7e8d9e5dc39e9699e09c68c24cbb3a976258d3348"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
@@ -2002,8 +2002,8 @@
     },
     {
       "path": "skills/reference-mapper/SKILL.md",
-      "bytes": 13534,
-      "sha256": "71f8f2106cd292034742155d425df84e48af36d39d585985dff2898f08a3c960"
+      "bytes": 13780,
+      "sha256": "6e6f79fc020a7c962682f9a6be08fad2a142e94f96c34b9d85a55f96378d2d86"
     },
     {
       "path": "skills/reference-mapper/references/authority-and-asset-states.md",
@@ -2042,8 +2042,8 @@
     },
     {
       "path": "skills/storyboard-lineart/SKILL.md",
-      "bytes": 22911,
-      "sha256": "a0d78a5d7a1378ef30880b24aaa15b00d0e5d17c5436c663523730b73aac5f14"
+      "bytes": 23093,
+      "sha256": "e834e8f0dd4082ae0199759b6229e164cde677d946283e34f227459af33ee08f"
     },
     {
       "path": "skills/storyboard-lineart/references/prompt.md",
@@ -2422,8 +2422,8 @@
     },
     {
       "path": "tests/test_drama_binding.py",
-      "bytes": 34869,
-      "sha256": "728d90126590ca245f2f74a14d3314c547e02b3ee96a89c3c48280b64ca17478"
+      "bytes": 36242,
+      "sha256": "8ff761a987c749f94d03e62174b65560cd480efe5ef21d1011053a994c501404"
     },
     {
       "path": "tests/test_drama_board.py",
@@ -2792,8 +2792,8 @@
     },
     {
       "path": "tools/build_drama_job_context.py",
-      "bytes": 45975,
-      "sha256": "f564f85b4a952b61bbd476958aeb1e06e8b1c10325a9df34fb46a7b817dc90c3"
+      "bytes": 47717,
+      "sha256": "df8c9b1454b26e849600930be3dced988e2bd356515cdf45a6ed24235ef5860d"
     },
     {
       "path": "tools/build_launcher_exe.py",
@@ -2902,8 +2902,8 @@
     },
     {
       "path": "tools/drama_binding.py",
-      "bytes": 29490,
-      "sha256": "dd054c41fba9129725e371e21363fed3354d5abc36fa31de105333885fdf54f2"
+      "bytes": 29629,
+      "sha256": "23c317809534cb8bc2f051288813c147277e4a515b9cd0c8809b38cd639fad2c"
     },
     {
       "path": "tools/drama_board.py",

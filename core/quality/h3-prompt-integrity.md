@@ -101,7 +101,7 @@ OTS 与正脸细节并非天然冲突——OTS 主体背向镜头、另一人物
 
 ### 3.6 视觉状态与声音身份是两条独立的连续性轨道
 
-- **视觉状态**：身份不变，服装、妆发、年龄阶段、伤势、湿/脏/伪装可以按剧情变化。每个 Job 必须拿到当前 `appearance_state_asset_ids`；跨 Job 变化要有 `appearance_transition.kind + reason`。换机位、换灯光、上一段生成漂移都不等于换装。
+- **视觉状态**：身份不变，服装、妆发、年龄阶段、伤势、湿/脏/伪装可以按剧情变化。每个 Job 必须拿到当前 `appearance_state_asset_ids`；跨 Job 变化要有 `appearance_transition.kind + reason`。换机位、换灯光、上一段生成漂移都不等于换装。状态账本与 handoff 是设计事实，不是模型输入；只有编译进当前 Job 解析后的 Picture 槽（直接绑定，或由实际关键帧的 `state_asset_ids` 声明）才算送入模型。上下文 `appearance_state_bindings.unbound_asset_ids` 非空即表示该状态未被模型接收，必须补真实绑定，不能用提示词或旧图代替。
 - **声音身份**：一个角色同一语言只有一份基础 Voice Profile。保持同一 `voice_description` 的身份信息；导演可按具体语境同义表达，必要时原样复用，情绪变化不应擅自更换声线身份。同一 Job 同一人物跨 Shot 保持同一 `(Sx)`；`(Sx)` 可以在下一个独立 Job 按发声顺序重排，但 `VOICE-*` 不变。
 - **音色参考**：`<Audio N>` 若只提供音色/演绎，写 `reference` 并绑定目标 `(Sx)`；整段音频复制才写 `fully_copy`。没有真实音频槽位时不得假装已注入；没有参考音频时不得声称已克隆/锁定真实声纹。
 - **冲突不互相越权**：`<Picture N>` 不决定声线，`<Audio N>` 不决定服装/身份/剧情；旁白与画内对白的 `vocal_mode` 决定口型，不根据“看起来像谁”猜。

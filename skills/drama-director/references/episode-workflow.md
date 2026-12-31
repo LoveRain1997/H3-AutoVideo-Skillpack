@@ -17,14 +17,14 @@
 
 **草稿只写初态和变化。** 用现有 `task advance P --file -` 一次提交，在 `artifacts.drama_plan` 内写 `"inherit_persistent_state": true`。按播出顺序写 `blocking.state_timeline`，多场每场从 0 秒开始。以下规则只用于这种草稿，提交时展开成完整快照并移除开关。直接写正式 JSON 仍用完整快照。
 
-- 每个出场角色给出本镜调度。位置、朝向、支撑、视线、姿势由导演安排。服装伤势等持续事实按角色 ID 自动带入，`appearance_details` 只写变化的键，明确解除用 `null`。版本初次写数组，后续可写 `"appearance_state_asset_ids":{"remove":["AST-BLACK"],"add":["AST-WHITE"]}`，不会一起抹掉伤势版本。数组表示完整替换。
+- 每个出场角色给出本镜调度。位置、朝向、支撑、视线、姿势由导演安排。服装伤势等持续事实在设计层按角色 ID 自动延续，`appearance_details` 只写变化的键，明确解除用 `null`；这只是状态账本继承，不等于模型已收到图片。版本初次写数组，后续可写 `"appearance_state_asset_ids":{"remove":["AST-BLACK"],"add":["AST-WHITE"]}`，不会一起抹掉伤势版本。数组表示完整替换。
 - 道具同场自动延续，跨场自动带入本场人物持有的物件。桌上或遗落的物件再次入场只需列原 `asset_id`。交接写新持有者和新手位，原手位和接触位置不会转给新主人。放下写 `{"asset_id":"AST-SWORD","holder":null,"location":"窗台"}`，原有的损坏和所有权延续。
 - 闪回在 Scene 用稳定的 `continuity_track`（如 `past_2019`），该线首场明确当时状态，回主线省略此字段。普通切镜、换地点、过夜仍在同一条线上。上游变化时重新提交含新变化的稀疏草稿，已展开的正式快照保留明确值。
 
 - 人物始终沿用 `character_id`。在人物快照的 `appearance_details` 用稳定键记录会延续的事实，如 `{"costume":"黑衣破袖","left_arm":"前臂外侧割伤","blood":"袖口半干","bandage":"未包扎"}`。伤侧按人物自身左右。包扎改变外观，不能默认伤口已愈。发饰、妆发、年龄、污渍等按剧情加键。场内位置、姿势和目光仍用原字段。
 - 道具沿用同一个 `asset_id`。分开写 `owner`（所有者）、`holder`（当前持有者 ID）、`hand`（left/right/both）、`location`、`state`。放下时去掉持有者和手，写清落点。交给别人不等于转让所有权，碎裂、消耗、遗失、修复均保留结果。
 - 场内变化关联真实 `event_refs` 和动作的 `state_after`。跨场、跳时或离场后改变时，在生效快照的 `change_reasons` 逐项写原因，如 `{"CHAR-A.bandage":"医馆包扎","AST-SWORD.holder":"交给乙","AST-SWORD.hand":"乙右手接剑"}`。版本增删也逐项说明，如 `"CHAR-A.AST-BLACK":"脱下破衣"`。整场跳时说明不覆盖这些差异。
-- 需要模型看到的正式版本用人物 `appearance_state_asset_ids`、道具 `visual_state_asset_id`，身份图与受伤版、完好与断裂版分开登记。按生效区间限定 reference-map 的作用域，直接绑定版本图，或在实际关键帧的 `state_asset_ids` 列出它确实呈现的版本。按 Job 上下文 `world_state_intervals` 与实际 Picture 编号写动作和变化时刻，遮挡期间不要把隐藏物体写成可见。槽位不足时用真实合成关键帧或分开生成。动作宫格和上一镜截图不能替代正式版本。
+- 需要模型看到的正式版本用人物 `appearance_state_asset_ids`、道具 `visual_state_asset_id`，身份图与受伤版、完好与断裂版分开登记。按生效区间限定 reference-map 的作用域，直接绑定版本图，或在实际关键帧的 `state_asset_ids` 列出它确实呈现的版本。`drama_binding` 能从导演计划派生参考条目，但前提是资产已在 manifest 与 reference-map 中登记；编译后看 Job 上下文 `appearance_state_bindings`，`unbound_asset_ids` 非空表示模型实际收不到该状态，不是已完成绑定。按 Job 上下文 `world_state_intervals` 与实际 Picture 编号写动作和变化时刻，遮挡期间不要把隐藏物体写成可见。槽位不足时用真实合成关键帧或分开生成。动作宫格和上一镜截图不能替代正式版本。
 - 变更上游后沿同一实体复核到下一次明确变化，重做受影响的预演和片段。看片对照变化前、变化瞬间、再出场首帧与动作完成帧，检查左右手、伤侧、血迹、破损、持有者及是否生成第二件道具。版本和槽位正确只证明输入，实际画面以回放为准。
 
 分镜预演对照首、中、尾的站位、手部、视线与道具，缺关键瞬间时补预演。调整母稿后重新执行 task advance，核对变化的能力决策并重新提交，禁止手改摘要、派生配置或关闭尾音保护。全量生成按保留帧边界导出 output/EP01.mp4 等分集，局部运行只出预览。
