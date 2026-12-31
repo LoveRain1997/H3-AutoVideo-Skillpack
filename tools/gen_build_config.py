@@ -1783,6 +1783,11 @@ def generate(root: Path, write: bool = False, preflight: bool = False,
     apply_output_defaults(cfg, source_fields, warnings)
     apply_time_budget(cfg, segments, source_fields, warnings)
     try:
+        if mode in ("dance", "motion_transfer"):
+            import audio_production as audio
+            rendered = [dict(s, audio_file=a) for s, a in zip(segments, audio_files)]
+            if spec := audio.performance_spec(root, mode, rendered):
+                cfg["postprocess"]["performance_audio_sha256"] = audio.digest(spec)
         output_contract(cfg)
     except ValueError as exc:
         raise GenError(str(exc)) from exc

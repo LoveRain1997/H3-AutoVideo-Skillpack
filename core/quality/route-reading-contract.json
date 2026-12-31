@@ -1804,6 +1804,10 @@
               "path": "skills/h3-camera-director/SKILL.md",
               "locator": "## 多源素材的摄影语言继承与统一",
               "note": "多源翻拍先提炼各来源的摄影机制，再由全片摄影语法统一裁决；单镜头可组合构图与运动触发但只留一组自洽机位"
+            },
+            {
+              "id": "L2.musical_phrasing",
+              "note": "比较身体靠近与摄影机推进的节奏差"
             }
           ],
           "alternatives": [
@@ -1866,6 +1870,10 @@
               "path": "skills/drama-director/references/audio-direction.md",
               "locator": "## 4. 场景声景（audio_direction）",
               "note": "环境声退远、静默或呼吸声放大能把情绪压在场景里，而不全靠肢体加大动作"
+            },
+            {
+              "id": "L2.performance_sound",
+              "note": "对白或独白如何改变听者眼神和呼吸"
             }
           ],
           "alternatives": [
@@ -2072,6 +2080,14 @@
               "path": "skills/dance-choreography/references/composition-workflow.md",
               "locator": "#### 源动作到目标音乐的时间转换",
               "note": "源动作进目标母带前选原速/缩放/局部重定时/删过渡/延长/变奏/重编/镜头重组，按源事件到目标音乐事件的锚点排布"
+            },
+            {
+              "id": "L2.performance_sound",
+              "note": "歌唱、对白和舞句交替时找发声者与听者"
+            },
+            {
+              "id": "L2.h3_voice",
+              "note": "分清原唱、现场开口和不动嘴的听者"
             }
           ],
           "alternatives": [
@@ -2216,6 +2232,14 @@
             {
               "id": "L2.cinematic_composition",
               "note": "短剧情绪张力与人物权力关系往往需要景别距离、遮挡框景与明暗光影和表演一起作用，而非只写表演形容词"
+            },
+            {
+              "id": "L2.performance_sound",
+              "note": "画外人是否需要入画，反应能否先于答句"
+            },
+            {
+              "id": "L2.musical_phrasing",
+              "note": "追逐、仪式或喜剧停顿可按舞句发展"
             }
           ],
           "alternatives": [
@@ -2717,6 +2741,10 @@
             {
               "id": "L2.slow_rhythm_accents",
               "note": "复杂队形变化与慢歌重音配合时，队形落点比人人同步手花更有视觉规模感"
+            },
+            {
+              "id": "L2.musical_phrasing",
+              "note": "让双人重心交接成为下一乐句起点"
             }
           ],
           "alternatives": [
@@ -2776,6 +2804,14 @@
               "path": "references/film-directing-knowledge/BLOCKING.md",
               "locator": "### 2.5 门窗开合、进出场与切镜持物状态",
               "note": "兵器在哪只手、门或廊柱在退路边界的位置必须跨切保持，避免换手穿帮"
+            },
+            {
+              "id": "L2.performance_sound",
+              "note": "接触与受力的声音分给谁听"
+            },
+            {
+              "id": "L2.musical_phrasing",
+              "note": "从蓄力、冲量、制动试排攻守的节奏"
             }
           ],
           "alternatives": [
@@ -2948,6 +2984,10 @@
               "path": "skills/drama-director/references/audio-direction.md",
               "locator": "## 4. 场景声景（audio_direction）",
               "note": "近景微表情配合环境声压低与呼吸可闻度，情绪张力比堆面部形容更强"
+            },
+            {
+              "id": "L2.performance_sound",
+              "note": "比较内心声、留白与可见反应"
             }
           ],
           "alternatives": [
@@ -3453,6 +3493,10 @@
             {
               "id": "L2.color_narrative",
               "note": "跨镜明暗转变若能带动色温或色彩叙事变化，情绪落点更完整（仅限未锁定色彩时）"
+            },
+            {
+              "id": "L2.musical_phrasing",
+              "note": "比较灯光跟随重音和延后揭示"
             }
           ],
           "alternatives": [
@@ -3484,7 +3528,8 @@
         "capability": "慢歌卡点与节奏层次（方法论/待验证）：动作/停顿/运镜/剪辑卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点、音乐层映射与卡点 LoRA 动作动力学",
         "routes": [
           "dance",
-          "motion_transfer"
+          "motion_transfer",
+          "drama"
         ],
         "status": "packaged",
         "style": false,
@@ -3535,6 +3580,127 @@
               "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
               "locator": "## 6. 音乐层到视觉表现的映射",
               "note": "把慢歌唱成匀速摆拍或把歌词意象直接写成视觉特效 → 用慢起快收、局部延迟与停顿重心映射节奏"
+            }
+          ]
+        }
+      },
+      "L2.performance_sound": {
+        "layer": "L2",
+        "title": "听点、发声与反应",
+        "capability": "对白、旁白、画外音、独白、非语言声、声音桥及听者反应",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/CAMERA-EDIT-SOUND.md",
+            "locator": "## 4. 声音：先设计听点，再设计配乐"
+          }
+        ],
+        "load_when": [
+          "声音改变观众理解或镜中人的反应，需分清发声、倾听与主观声音"
+        ],
+        "exclude_when": [
+          "只需无声动作或背景音乐且听点无变化"
+        ],
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.h3_voice",
+              "note": "由当前 H3 模式承载发声时核对字段及口型归属"
+            },
+            {
+              "id": "L2.emotional_montage",
+              "note": "跨切点的声音先入、延续与反应镜"
+            }
+          ],
+          "alternatives": [
+            {
+              "id": "L2.micro_expression",
+              "note": "不拍发声者时如何用听者接住画外信息"
+            }
+          ]
+        }
+      },
+      "L2.h3_voice": {
+        "layer": "L2",
+        "title": "H3 发声与可见口型",
+        "capability": "对白、画外回应、心理声与唱句的角色、时间和声音载体",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "skills/h3-multimodal-prompt/references/sound-and-language.md",
+            "locator": "## 7. Sound field separation"
+          }
+        ],
+        "load_when": [
+          "需要把已设计的声音落实到 H3 画面或音轨"
+        ],
+        "exclude_when": [
+          "非 H3 交付或无可见表演声音需求"
+        ],
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L1.performance_directing",
+              "note": "确认发声动机、呼吸与停口后的反应"
+            }
+          ]
+        }
+      },
+      "L2.musical_phrasing": {
+        "layer": "L2",
+        "title": "身体动力与音乐分句",
+        "capability": "以重心、惯性、停顿和乐句组织独舞、双人调度、追逐、打斗、喜剧反应和灯光变化",
+        "routes": [
+          "dance",
+          "drama",
+          "motion_transfer",
+          "galgame"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "skills/dance-choreography/references/movement-and-continuity.md",
+            "locator": "## 表演命题、发展与动力连续性"
+          },
+          {
+            "path": "skills/music-director/references/media-scoring.md",
+            "locator": "## 2A. 音乐事件与动作 / 摄影 / 灯光 / 剪辑的联合设计"
+          }
+        ],
+        "load_when": [
+          "动作或反应要利用音乐重音、反拍与停顿"
+        ],
+        "exclude_when": [
+          "不需要身体与节奏关系"
+        ],
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.multi_actor_blocking",
+              "note": "双人触点、视线与越轴后的相对位置"
+            }
+          ],
+          "alternatives": [
+            {
+              "id": "L2.slow_rhythm_accents",
+              "note": "慢歌或动作滞后时比较留白和延迟重音"
             }
           ]
         }

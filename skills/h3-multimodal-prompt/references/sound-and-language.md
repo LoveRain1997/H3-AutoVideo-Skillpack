@@ -3,6 +3,13 @@
 > 原文按原章节号保留；跨章节引用查 [核心入口的章节表](../SKILL.md)。未加链接的仓库相对路径以 Skillpack 根目录为准。
 ## 7. Sound field separation
 
+所有 H3 路线先分发声、听点与嘴部，再按当前模式写词。Ref2VA 的说话人标记 (S1)/(S2) 绑定已定义主体，实际开口的台词放在对应镜时位的 `<d>` 中。画外回应写声源和画内倾听者的呼吸、视线或动作变化；独白不借画内嘴型。唱句按实唱时钟，背景歌曲不分配给画内人。其他模式只用该模式支持的字段。音乐停顿、恢复和声音桥随动作落点描述，未授权的配乐提案不当作既定声音。
+
+舞蹈与动作迁移仅在需要独立定位声音时，在当前母稿 `director_intent.performance_events[]` 写一次全片秒数 [start,end)、event_id、kind、source、production、lip_sync，按需加 character_id、text、delivery、listener、reaction。事件跨 Job 时查上下文里的 local 与续接标记，不重复起句。唱词沿用 singing_cues。短剧照用 scene_timeline，Galgame 沿用 Ren'Py 台词与语音绑定。
+
+- native 交 H3 发声，必须保证原生音轨被保留。embedded 表示已在锁定音轨里，核对实物与绑定后才使用。需要看见同步发声时保留表演时间窗，另看成片确认。
+- post 只向全片合并结果添加已确认的独立层，按 audio_asset_id、gain_db 对齐。后期层不让 H3 重说或重做音效，不提供可见口型同步。用干净底轨，不用叠录修正旧声。配音以 event_id 作 --line，用 character_id、voice_profile_id、reference_audio_id、language、text 与 delivery 对接既有 audio render 和 register；生成试听和确认登记仍分开。原声和音乐未实听时不得宣称对齐。
+
 Three fields, three sources:
 
 - Action-synchronous physical sound sits on the main timeline next to the action that makes it. A sound that happens on a visible contact (foot landing, door hinge, glass hitting the floor) is written at that moment, not only in the summary.

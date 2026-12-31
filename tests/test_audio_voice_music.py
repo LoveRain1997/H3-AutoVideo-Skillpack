@@ -150,6 +150,26 @@ class AudioVoiceMusicTests(AudioBase):
             self.assertEqual(ap.render(self.root, args)["backend"], "moss")
             launch.assert_not_called()
 
+    def test_non_drama_voices_use_existing_provider_requests_without_drama_plan(self):
+        from unittest.mock import patch
+        self.planpath.unlink()
+        event = dict(event_id="E1", start=.1, end=1.5, kind="dialogue", source="off_screen",
+                     production="post", lip_sync=False, character_id="C", voice_profile_id="V",
+                     reference_audio_id="voice", text="一起来", language="zh")
+        for route, master in (("dance", "task/art-direction.json"), ("motion_transfer", "master/transfer-plan.json")):
+            (self.root / "task/build-config.json").write_text(json.dumps({"mode": route}))
+            path = self.root / master
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"director_intent": {"performance_events": [event]}}))
+            with patch.object(ap, "locations", return_value=self.fake_paths()), patch.object(ap, "launch") as launch:
+                for backend in ("index", "qwen"):
+                    request = ap.prepare(self.root, argparse.Namespace(
+                        backend=backend, line="E1", prompt=None, seed=42, execute=False))
+                    self.assertEqual(request["request"]["text"], event["text"])
+                    self.assertEqual(request["inputs"]["line_id"], "E1")
+                    self.assertEqual(request["inputs"]["voice_id"], "V")
+                launch.assert_not_called()
+
     def test_qwen_sampling_controls_enter_request_and_fingerprint(self):
         from unittest.mock import patch
         paths = self.fake_paths()

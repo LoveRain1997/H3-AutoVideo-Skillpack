@@ -281,7 +281,7 @@ def register(root, args):
                 k: clip[k] for k in ("source_sha256", "start_sample", "end_sample")
             }
     if args.kind == "dialogue":
-        plan = read(root / PLAN)
+        plan = dialogue_plan(root)
         line = unique_line(plan, args.line)
         _, _, sample = voice(root, plan, line)
         source.update(
@@ -314,6 +314,108 @@ def register(root, args):
     if row["sha256"] != args.sha256 or row["source"] != source:
         raise ValueError("已登记记录与此次确认不一致")
     return row
+
+
+def performance_events(root, route):
+    """Only the selected director master owns timed events. Never infer them from prose."""
+    if route not in ("dance", "motion_transfer"):
+        return []
+    import director_intent
+    for rel in director_intent.ROUTE_MASTERS[route]:
+        path = local(root, rel)
+        if not path.is_file():
+            continue
+        intent = director_intent.explicit_intent(route, read(path))
+        if intent is not None:
+            if not isinstance(intent, dict):
+                raise ValueError(f"{rel}: director_intent 必须是对象")
+            return validate_events(intent.get("performance_events", []))
+    return []
+
+
+def validate_events(events):
+    if not isinstance(events, list):
+        raise ValueError("director_intent.performance_events 必须是数组")
+    if not events:
+        return []
+    schema = read(Path(__file__).resolve().parents[1] / "schemas/director-intent-v1.schema.json")
+    from jsonschema import Draft202012Validator
+    validator = Draft202012Validator(schema["properties"]["performance_events"])
+    error = next(validator.iter_errors(events), None)
+    if error:
+        raise ValueError(f"director_intent.performance_events{error.json_path[1:]}: {error.message}")
+    seen = set()
+    for index, event in enumerate(events):
+        where = f"director_intent.performance_events[{index}]"
+        if not all(math.isfinite(event.get(k, 0)) for k in ("start", "end", "gain_db")):
+            raise ValueError(f"{where}: 时间与增益必须是有限数")
+        eid = event["event_id"]
+        if not eid.strip() or eid in seen:
+            raise ValueError(f"{where} event_id 为空或重复: {eid}")
+        seen.add(eid)
+        if event["start"] < 0 or frame(event["end"]) <= frame(event["start"]):
+            raise ValueError(f"{eid}: 需要非空的全片时间窗 [start,end)")
+        if event["lip_sync"] and (event["source"] != "on_screen" or event["production"] == "post"
+                                  or event["kind"] not in ("dialogue", "vocal")):
+            raise ValueError(f"{eid}: lip_sync 需要画内发声与实际口型驱动，后期叠音不提供同步")
+        if event["kind"] in ("dialogue", "narration") and not event.get("text", "").strip():
+            raise ValueError(f"{eid}: 缺少 text")
+    return events
+
+
+def performance_windows(events, jobs):
+    """Project film seconds onto consecutive target Jobs, never source-video offsets."""
+    if not events:
+        return {}
+    elapsed = Decimal(0)
+    windows = {}
+    for jid, seconds in jobs:
+        left = frame(elapsed)
+        elapsed += Decimal(str(seconds))
+        right = frame(elapsed)
+        if right <= left or jid in windows:
+            raise ValueError(f"{jid}: 无效或重复的声音时间窗")
+        windows[jid] = []
+        for event in events:
+            start, end = frame(event["start"]), frame(event["end"])
+            if end <= left or start >= right:
+                continue
+            windows[jid].append(dict(event, local=[(max(start, left) - left) / RATE,
+                                                    (min(end, right) - left) / RATE],
+                                     continues_in=start < left, continues_out=end > right))
+    for event in events:
+        if frame(event["end"]) > frame(elapsed):
+            raise ValueError(f"{event['event_id']}: 超出全片 {elapsed}s")
+    return windows
+
+
+def performance_voices(events):
+    lines, profiles = [], {}
+    for event in events:
+        if event["production"] != "post" or event["kind"] not in ("dialogue", "narration"):
+            continue
+        eid = event["event_id"]
+        for key in ("character_id", "voice_profile_id", "reference_audio_id", "language"):
+            if not event.get(key, "").strip():
+                raise ValueError(f"{eid}: 配音缺少 {key}")
+        vid = event["voice_profile_id"]
+        profile = dict(voice_id=vid, character_id=event["character_id"],
+                       reference_audio_id=event["reference_audio_id"], language=event["language"])
+        if profiles.setdefault(vid, profile) != profile:
+            raise ValueError(f"{eid}: {vid} 音色绑定冲突")
+        lines.append(dict(line_id=eid, **{k: event[k] for k in (
+            "text", "character_id", "voice_profile_id", "delivery", "language") if k in event}))
+    return dict(dialogue_lines=lines, voice_profiles=list(profiles.values()))
+
+
+def dialogue_plan(root):
+    from contract_service import detect_route
+    route = detect_route(root)
+    if route in ("dance", "motion_transfer"):
+        return performance_voices(performance_events(root, route))
+    if route == "galgame":
+        raise ValueError("Galgame 请使用 audio galgame-voice")
+    return read(local(root, PLAN))
 
 
 def unique_line(plan, lid):
@@ -940,8 +1042,8 @@ def pcm_peak(path):
 
 
 def mix(root, spec, folder):
-    root = Path(root).resolve()
     """Mix once, then cut sample-exact Job tracks from the dialogue stem."""
+    root = Path(root).resolve()
     folder.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(dir=folder) as scratch:
         inputs, filters, voices, beds, music = [], [], [], [], []
@@ -1078,6 +1180,100 @@ def mix(root, spec, folder):
     )
     assets.write_json_atomic(folder / "mix.json", doc)
     return doc
+
+
+def performance_spec(root, route, scenes):
+    """Use the same facts in config generation and Runner preflight. No generated stems."""
+    events = performance_events(root, route)
+    if not events:
+        return {}
+    windows = performance_windows(events, ((s["id"], s["seconds"]) for s in scenes))
+    for scene in scenes:
+        for event in windows[scene["id"]]:
+            where = f"{scene['id']}/{event['event_id']}"
+            if event["production"] == "native" and scene.get("audio_file"):
+                raise ValueError(f"{where}: 外置交付轨可能覆盖原生声音，请先混入交付轨或改用独立后期层")
+            if event["production"] == "embedded" and not scene.get("audio_file"):
+                raise ValueError(f"{where}: embedded 缺少实际 audio_file")
+    plan = performance_voices(events)
+    cues = []
+    for e in events:
+        if e["production"] != "post":
+            continue
+        eid, aid = e["event_id"], e.get("audio_asset_id")
+        if not aid:
+            raise ValueError(f"{eid}: 请先试听并登记后期声音，回填 audio_asset_id")
+        kind = {"narration": "dialogue", "vocal": "sfx"}.get(e["kind"], e["kind"])
+        if kind == "dialogue":
+            path = checked_dialogue(root, plan, unique_line(plan, eid), aid)
+        else:
+            path, _ = audio_file(root, aid, kind)
+        cues.append(dict(event=eid, scene=route, kind=kind, asset_id=aid,
+                         path=path.relative_to(root).as_posix(), sha256=assets._sha256_file(path),
+                         start=frame(e["start"]), end=frame(e["end"]), gain_db=e.get("gain_db", 0)))
+    if cues and audio_implementation("audio.audio_processing", features=["mix"],
+                                     operation="compose")["provider"] != "ffmpeg":
+        raise ValueError("当前混音实现未接入")
+    return dict(events=events, cues=cues, timeline=[(s["id"], frame(s["seconds"])) for s in scenes])
+
+
+def verified_performance(root, route, scenes, cfg):
+    spec = performance_spec(root, route, scenes)
+    signature = (cfg.get("postprocess") or {}).get("performance_audio_sha256")
+    if signature != (digest(spec) if spec else None):
+        raise ValueError("表演声音或时位已变化，请重新生成配置并构建")
+    return spec
+
+
+def check_performance_clock(spec, durations, fps):
+    if len(durations) != len(spec["timeline"]) or not fps:
+        raise ValueError("缺少实际交付时间轴")
+    expected = actual = 0
+    for duration, (jid, count) in zip(durations, spec["timeline"]):
+        if not duration:
+            raise ValueError(f"{jid}: 缺少媒体时长")
+        actual += frame(duration)
+        expected += count
+        if abs(actual - expected) > math.ceil(RATE / fps):
+            raise ValueError(f"{jid}: 实际切点与声音设计偏差超过一帧，请核对交付裁切或重排事件")
+
+
+def layer_mix(root, bed, count, cues, folder):
+    layers = list(cues)
+    for cue in layers:
+        if cue["end"] > count or assets._sha256_file(local(root, cue["path"])) != cue["sha256"]:
+            raise ValueError(f"{cue['event']}: 事件超出成片或音源已变更")
+    if bed:
+        layers.insert(0, dict(kind="ambience", event="base", scene="delivery", start=0, end=count,
+                             path=str(bed), sha256=assets._sha256_file(bed), gain_db=0))
+    mix(root, dict(samples=count, cues=layers, jobs={}, peak_limit=0.89), folder)
+    return folder / "master.wav"
+
+
+def mix_performance(root, video, spec):
+    """Add each approved cue once to a freshly merged full cut, preserving the base track."""
+    root, video = Path(root).resolve(), Path(video).resolve()
+    streams = probe(video)
+    picture, = [s for s in streams if s["codec_type"] == "video"]
+    beds = [s for s in streams if s["codec_type"] == "audio"]
+    if len(beds) > 1 or (not beds and any(e["production"] != "post" for e in spec["events"])):
+        raise ValueError("成片缺少唯一的原声底轨")
+    count = frame(picture["duration"])
+    if not spec["cues"]:
+        return
+    with tempfile.TemporaryDirectory(dir=video.parent) as tmp:
+        folder = Path(tmp) / "stems"
+        layer_mix(root, video if beds else None, count, spec["cues"], folder)
+        target = Path(tmp) / video.name
+        ff("-i", video, "-i", folder / "master.wav", "-map", "0:v:0", "-map", "1:a:0",
+           "-c:v", "copy", "-c:a", "aac", target)
+        output = probe(target)
+        result, = [s for s in output if s["codec_type"] == "video"]
+        track, = [s for s in output if s["codec_type"] == "audio"]
+        if (result["nb_frames"] != picture["nb_frames"]
+                or abs(frame(track["duration"]) - count) > 1024):
+            raise ValueError("后期混音后视频帧数或音频长度异常")
+        os.replace(target, video)
 
 
 def compose(root, plan, create=False):
@@ -1254,7 +1450,7 @@ def prepare(root, args, plan=None):
         raise ValueError("独立试音须明确选择 voice_design 或 custom_voice 特性")
     elif impl["capability_id"] == "audio.voice_generation":
         if plan is None:
-            plan = read(local(root, PLAN))
+            plan = dialogue_plan(root)
         line = unique_line(plan, args.line)
         profile, path, row = voice(root, plan, line)
         emotion = args.prompt or delivery_prompt(line)

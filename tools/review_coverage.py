@@ -740,6 +740,14 @@ def dance_timed_design(root, jobs, composition):
     import dance_jobs
     import dance_singing
     designs = dance_jobs.design_by_prompt(jobs, composition, timing=True)
+    from audio_production import performance_events, performance_windows
+    if events := performance_events(root, "dance"):
+        # A writing query can supply only the current Job and its neighbours.
+        full = dance_jobs.jobs_for_storyboard(_json_doc(root, "task/storyboard.json"))
+        windows = performance_windows(events, ((job["id"], job["seconds"]) for job in full))
+        for job in jobs:
+            if local := windows[job["id"]]:
+                designs[job["prompt_file"]]["performance_events"] = local
     cuts = (_json_doc(root, "task/cuts_manifest.json") or {}).get("segments") or []
     if cuts:
         analysis = _json_doc(root, "task/music-analysis.json") or {}
@@ -893,6 +901,9 @@ def transfer_design(root, *, segment_id=None):
                 if isinstance(row, dict) and row.get("id")}
     result, sources, names = {}, {}, set()
     bindings = list(transfer_prompt_bindings(plan))
+    from audio_production import performance_events, performance_windows
+    audio = performance_windows(performance_events(root, "motion_transfer"),
+                                ((row["id"], row["end"] - row["start"]) for row, _ in bindings))
 
     def seam(i):
         left, left_prompt = bindings[i]
@@ -925,6 +936,7 @@ def transfer_design(root, *, segment_id=None):
             "segment": segment,
             **({"source_evidence": evidence} if evidence else {}),
             "source_window": windows.get(segment.get("id")),
+            **({"performance_events": audio[segment["id"]]} if audio.get(segment.get("id")) else {}),
             "physical_seams": {side: seam(j) for side, j in (("previous", i - 1), ("next", i))
                                if 0 <= j < len(bindings) - 1},
             "mode": sequence.get("mode"), "authority": sequence.get("authority"),
@@ -1252,9 +1264,28 @@ def dance_focus(shot):
                    if eid in (shot.get("knowledge_refs") or [])]
 
 
-def dance_questions(shots=None, *, singing=False):
+def performance_focus(events, start=0, end=float("inf")):
+    """Scope existing review questions to declared sources, not words in a prompt."""
+    keys = set()
+    for event in events:
+        lo, hi = event["local"]
+        if hi <= start or lo >= end:
+            continue
+        keys.add("sound")
+        if event.get("reaction") or event.get("listener"):
+            keys.add("reaction")
+        if event["kind"] in ("dialogue", "narration"):
+            keys.add({"inner": "voiceover", "narrator": "voiceover", "device": "device_playback",
+                      "off_screen": "off_screen_dialogue"}.get(event["source"], "speech"))
+            if event["continues_in"] or lo < start:
+                keys.add("carry")
+    return sorted(keys)
+
+
+def dance_questions(shots=None, *, singing=False, events=()):
     keys = ({"phrase", "dance_frame"} if shots is None
             else {key for shot in shots for key in dance_focus(shot)})
+    keys.update(performance_focus(events))
     if singing:
         keys.add("singing_cue")
     return {k: v for k, v in _QUESTIONS.items() if k in keys}
@@ -1280,6 +1311,17 @@ def dance_review(root):
               "focus": dance_focus(shot)}
              for job in jobs
              for shot in job.get("shots", [])]
+    if jobs:
+        from audio_production import performance_events, performance_windows
+        events = performance_windows(performance_events(root, "dance"),
+                                     ((job["id"], job["seconds"]) for job in jobs))
+        if events:
+            rows = {(s["job_id"], s["shot_id"]): s for s in shots}
+            for job in jobs:
+                for w in job["shot_windows"]:
+                    row = rows[job["id"], w["shot_id"]]
+                    focus = performance_focus(events[job["id"]], w["local_start"], w["local_end"])
+                    row["focus"].extend(key for key in focus if key not in row["focus"])
     bodies = {}
     jobs_by_seg = {}
     for job in jobs:

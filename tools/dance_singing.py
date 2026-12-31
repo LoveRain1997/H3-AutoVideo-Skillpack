@@ -276,7 +276,27 @@ def _alignment_fallback_message(summary):
             "或重新生成/对齐后再交付。")
 
 
-def _master_evidence(root, scenes, product):
+def master_filters(spans, index=0):
+    import dance_jobs
+    ranges = dance_jobs.master_ranges(spans)
+    filters = [f"[{index}:a]atrim=start={a:.9f}:end={b:.9f},asetpts=PTS-STARTPTS[a{i}]"
+               for i, (a, b) in enumerate(ranges)]
+    filters.append("".join(f"[a{i}]" for i in range(len(ranges))) +
+                   f"concat=n={len(ranges)}:v=0:a=1[a]")
+    return filters
+
+
+def mixed_master(root, source, spans, cues, scratch):
+    """Rebuild from the uncompressed cuts and approved layers for merge and final verification."""
+    import audio_production as audio
+    bed = Path(scratch) / "bed.wav"
+    audio.ff("-i", source, "-filter_complex", ";".join(master_filters(spans)), "-map", "[a]",
+             "-ar", audio.RATE, "-ac", 2, "-c:a", "pcm_s16le", bed)
+    count = audio.frame(sum(b - a for a, b in spans))
+    return audio.layer_mix(root, bed, count, cues, Path(scratch) / "stems")
+
+
+def _master_evidence(root, scenes, product, cues=()):
     """Compare decoded audio, not AAC bytes, against the same source intervals as merge."""
     from array import array
     import subprocess
@@ -284,11 +304,7 @@ def _master_evidence(root, scenes, product):
     problems, spans, source = dance_jobs.master_timeline(root, scenes, final=True)
     if problems or not spans or not source:
         raise ValueError("；".join(problems) or "缺少可追溯的母带切片，不能验证音乐交付")
-    ranges = dance_jobs.master_ranges(spans)
-    filters = [f"[0:a:0]atrim=start={a:.9f}:end={b:.9f},asetpts=PTS-STARTPTS[a{i}]"
-               for i, (a, b) in enumerate(ranges)]
-    filters.append("".join(f"[a{i}]" for i in range(len(ranges))) +
-                   f"concat=n={len(ranges)}:v=0:a=1[expected]")
+    filters = master_filters(spans)
 
     def decode(path, args):
         result = subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-i", str(path),
@@ -296,7 +312,12 @@ def _master_evidence(root, scenes, product):
                                 capture_output=True, check=True, timeout=180)
         return array("h", result.stdout)
 
-    expected = decode(source, ["-filter_complex", ";".join(filters), "-map", "[expected]"])
+    if cues:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            expected = decode(mixed_master(root, source, spans, cues, tmp), ["-map", "0:a:0"])
+    else:
+        expected = decode(source, ["-filter_complex", ";".join(filters), "-map", "[a]"])
     actual = decode(product, ["-map", "0:a:0"])
     elapsed = sum(b - a for a, b in spans)
     if (not expected or not actual or abs(len(expected) / 16000 - elapsed) > .025
@@ -325,7 +346,9 @@ def check_music_duration(cfg, product, delivery=None, *, root):
     if (not features.get("music_sync", True) or features.get("dialogue_lipsync")
             or not scenes or not all(s.get("audio_file") and not s.get("lines") for s in scenes)):
         return
-    expected = _master_evidence(Path(root), scenes, product)
+    import audio_production as audio
+    spec = audio.verified_performance(Path(root), "dance", scenes, cfg)
+    expected = _master_evidence(Path(root), scenes, product, spec.get("cues", ()))
     fps = float((cfg.get("output") or {}).get("fps") or (cfg.get("defaults") or {}).get("fps") or 24)
     result = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
                              "stream=codec_type,duration,start_time", "-of", "json", str(product)],

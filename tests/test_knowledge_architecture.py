@@ -91,7 +91,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
         self.assertEqual(ka.unlinked_skills(), [])
         contract = _contract()
         ents = ka.entries(contract)
-        self.assertEqual(len(ents), 42)
+        self.assertEqual(len(ents), 45)
         layers = {}
         for eid, entry in ents.items():
             layers.setdefault(entry["layer"], []).append(eid)
@@ -102,7 +102,7 @@ class KnowledgeArchitectureRepo(unittest.TestCase):
             if entry.get("style"):
                 self.assertEqual(entry["layer"], "L3", eid)
         self.assertEqual(len(layers["L1"]), 9)
-        self.assertEqual(len(layers["L2"]), 23)
+        self.assertEqual(len(layers["L2"]), 26)
         self.assertEqual(len(layers["L3"]), 10)
         arch = ka.architecture(contract)
         self.assertEqual(sorted(arch["layers"]), ["L0", "L1", "L2", "L3"])
@@ -633,6 +633,22 @@ class KnowledgeRelationNetwork(unittest.TestCase):
                 self.assertEqual(res["status"], "OK", (row["path"], row["locator"]))
         again = ka.related_neighbors(["L1.camera_directing"], route="drama")
         self.assertEqual(nb["candidates"], again["candidates"])
+
+    def test_cross_route_craft_discovery_keeps_provider_boundaries(self):
+        for seed, route, expected in (
+            ("L1.dance_directing", "dance", "L2.h3_voice"),
+            ("L2.complex_choreography", "drama", "L2.slow_rhythm_accents"),
+            ("L1.drama_directing", "drama", "L2.musical_phrasing"),
+            ("L2.combat_melee", "drama", "L2.musical_phrasing"),
+            ("L1.performance_directing", "motion_transfer", "L2.performance_sound"),
+            ("L1.performance_directing", "galgame", "L2.performance_sound"),
+        ):
+            rows = ka.related_neighbors([seed], route=route)["candidates"]
+            row = next(r for r in rows if r.get("id") == expected)
+            self.assertNotIn("text", row)
+            self.assertEqual(ka.chapter(row["path"], locator=row["locator"], route=route)["status"], "OK")
+        rows = ka.related_neighbors(["L2.performance_sound"], route="galgame")["candidates"]
+        self.assertNotIn("L2.h3_voice", [row.get("id") for row in rows])
 
     def test_related_respects_policy_exclusion_route_and_l3_isolation(self):
         root = _make_project({"exclude": ["L2.front_mid_back_negative_space", "L2.vfx_directing"]})

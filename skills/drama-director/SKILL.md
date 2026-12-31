@@ -11,6 +11,8 @@ description: Direct an established story into a complete episode, authoritative 
 
 **按创作问题与机会发现专业知识**　体验词先转成专业问题再按需读原文；没有问题信号、用户只说“做一部有创意的短剧”时，同样从创作机会进入——能否用潜台词和反应把普通对话拍出层次、能否设计人物与观众的信息差制造喜剧、能否让光影或声音承担叙事；机会发现与问题修复共用这一按需入口，不是第六种路径，也不是必读顺序。问题侧：潜台词/内心戏不可见查 [ACTING](../../references/film-directing-knowledge/ACTING.md) 与本机短剧指引 [short-drama-directing](references/short-drama-directing.md)；搞笑/节奏平淡查该短剧指引的节奏与兑现、反应镜头与切点；打斗站桩或特效因果不清查 [COMBAT-CHOREOGRAPHY](../../references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md)；光影反差查 [LIGHTING-REVEAL](../../references/film-directing-knowledge/LIGHTING-REVEAL.md)；舞台调度/遮挡查 [BLOCKING](../../references/film-directing-knowledge/BLOCKING.md)；声音与配音路线查 [audio-direction](references/audio-direction.md)；跨集连续性查 [episode-workflow](references/episode-workflow.md)。更多问题转译与 Provider 技术原文见[知识索引](../../references/KNOWLEDGE_INDEX.md)。
 
+舞蹈表演、打斗或喜剧停顿可从 L2.musical_phrasing 借动作发展与音乐分句，双人接触再查 L2.multi_actor_blocking。取舍落在短剧现有场景、动作与反应时间线，不另建舞蹈母稿。
+
 ## 导演讲戏与分析顺序
 
 进入 Scene/Shot 设计前，先在现有材料内完成分析，再把结论写回既有字段；不另建“导演分析报告”、第二套 JSON 或机器评分门禁。分析深度按场次功能分配：关键场与转折点做深，普通过场从简。

@@ -7,6 +7,8 @@ description: Reverse the complete source sequence with time-aligned evidence; tr
 
 ## 阶段执行卡
 
+涉及对白、倾听、内心声或独立音效时，按[声音与口型](../h3-multimodal-prompt/references/sound-and-language.md#7-sound-field-separation)对照目标剪辑时钟与本段 performance_audio，源片时间只定位证据。
+
 先按 `task.creative_exploration.practice` 指向的原文（`task.commands.read_source` 或 `advance --details` 读取）分清复刻与翻拍。写词用 `task.commands.segment_context`，对照 `shot_direction`、`design.source_evidence` 与目标动作。按 `design.physical_seams` 联读相邻两份词和[段界交接](../../references/segment-continuity-and-handoff.md#one-take-or-transition-not-pseudo-inheritance)。每个独立生成段都先按该段源片入点核对首帧、姿势、支撑与本段起点。段界只能是两类：① 真正的一镜到底无缝（同 Job 窗口化、Tela extend_from 或 ComfyUI AddGuide 真实接通，才写连续承接）；② 标准影视转场（写清硬切景别反差、局部特写开场、视线引导/视线匹配、动作匹配剪辑、图形/构图/色彩匹配、前景遮挡揭示、甩镜、插入/反应镜头、拍点硬切或声音桥等，下一段自足建立第一帧）。不要写“继承上一段衣摆/发丝/裙摆余势/重心/支撑脚”这类独立 H3 无法保证的伪继承。不能只处理全片第一段，也不能用同一张站姿图概括全部段。证据沿用源时钟。缺证、事件只部分落入本段或机位不明确时，回查[原片与对应事件](references/source-evidence.md#2a-逐镜物理观察与取证)。未解析的动作 ID 回查两份母稿，不能自行补写成取证事实。
 
 **任务边界**　限定到本次指定的工程、源片和最新锁定项。历史案例只用于比较手法，不沿用旧人物、服装、音轨、授权或执行状态；不遍历或打开与本次任务无关的其他本地工程。返修先核对要保留的已选段和受影响接缝，不能默认全片重抽。

@@ -3831,7 +3831,7 @@ def music_master_static_problems(scenes, *, manifest_path=None):
     return dance_jobs.master_timeline(BASE, scenes, manifest_path=manifest_path)
 
 
-def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
+def merge_music_master(outputs, merged, scenes, cfg, *, tela=False, performance=None):
     """Use the declared cut manifest, never infer music intervals from render lengths."""
     manifest = BASE / "task" / "cuts_manifest.json"
     if not manifest.is_file():
@@ -3897,16 +3897,21 @@ def merge_music_master(outputs, merged, scenes, cfg, *, tela=False):
         filters.append(f"[{i}:v]setpts=PTS-STARTPTS,fps={fps},trim=end_frame={frames},setpts=PTS-STARTPTS,format=yuv420p[v{i}]")
         labels.append(f"[v{i}]")
     filters.append("".join(labels) + f"concat=n={len(labels)}:v=1:a=0[v]")
-    import dance_jobs
-    ranges = dance_jobs.master_ranges(spans)
+    import dance_singing
     video_filter_count = len(filters)
     aidx = len(outputs)
-    inputs += ["-i", str(source)]
-    for i, (start, end) in enumerate(ranges):
-        filters.append(f"[{aidx}:a]atrim=start={start:.9f}:end={end:.9f},asetpts=PTS-STARTPTS[a{i}]")
-    filters.append("".join(f"[a{i}]" for i in range(len(ranges))) +
-                   f"concat=n={len(ranges)}:v=0:a=1[a]")
     with tempfile.TemporaryDirectory(dir=merged.parent) as tmp:
+        if performance:
+            import audio_production
+            try:
+                audio_production.check_performance_clock(performance, [b - a for a, b in spans], fps)
+                if performance["cues"]:
+                    source = dance_singing.mixed_master(BASE, source, spans, performance["cues"], tmp)
+                    spans = [(0, elapsed)]
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                fail(f"表演声音母带合成失败: {exc}")
+        inputs += ["-i", str(source)]
+        filters.extend(dance_singing.master_filters(spans, aidx))
         dest = Path(tmp) / "master.mp4"
         if len(tracks) == len(outputs) and _copyable_tela_streams(tracks, fps):
             video = Path(tmp) / "picture.mp4"
@@ -6647,6 +6652,13 @@ def main():
             and all(sc.get("audio_file") and not sc.get("lines") for sc in scenes)):
         master_problems, _, _ = music_master_static_problems(scenes)
         pre.extend(master_problems)
+    performance = {}
+    if not args.only_assets and mode in ("dance", "motion_transfer"):
+        import audio_production as performance_audio
+        try:
+            performance = performance_audio.verified_performance(BASE, mode, all_scenes, cfg)
+        except (OSError, ValueError, KeyError) as exc:
+            pre.append(f"表演声音: {exc}")
     if pre:
         fail("预检失败（" + str(len(pre)) + " 项）：\n  - " + "\n  - ".join(pre[:12]))
 
@@ -7417,6 +7429,8 @@ def main():
         merge_outputs = delivery_outputs if (job_alignment_mode and alignment_ok) else outputs
         music_master = music_sync_requested
         master_replaces_audio = music_master and (BASE / "task" / "cuts_manifest.json").is_file()
+        if performance and len(scenes) == total_scenes and job_alignment_mode and not alignment_ok:
+            fail("音频校准未通过，不能按设计时间轴叠加表演声音")
         try:
             if trim_plan:
                 _task_update(phase="trim")
@@ -7426,7 +7440,9 @@ def main():
                     guard_audio_cut=not master_replaces_audio,
                 )
             if music_master and (not job_alignment_mode or alignment_ok):
-                merged_ready = merge_music_master(merge_outputs, merged_path, scenes, cfg, tela=engine == "tela")
+                merged_ready = merge_music_master(
+                    merge_outputs, merged_path, scenes, cfg, tela=engine == "tela",
+                    performance=performance if len(scenes) == total_scenes else None)
             elif music_master:
                 # A Job whose audio alignment was unreliable must not be forced
                 # through the music-span trim either; keep its real picture and
@@ -7473,6 +7489,16 @@ def main():
                 **{k: v for k, v in trim_plan.items() if k != "segments"},
                 "segments": trim_plan["segments"],
             }
+        if merged_ready and performance and len(scenes) == total_scenes and not master_replaces_audio:
+            try:
+                rate, _, _ = tela_probe_video(merged_path)
+                durations = ([s["frames"] / trim_plan["fps"] for s in trim_plan["segments"]]
+                             if trim_plan else [(s.get("delivery_facts") or {}).get("duration")
+                                                for s in run_segments])
+                performance_audio.check_performance_clock(performance, durations, rate)
+                performance_audio.mix_performance(BASE, merged_path, performance)
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+                fail(f"表演声音交付失败: {exc}")
         if not merged_ready and (upscale_settings or subtitle_enabled(cfg)):
             fail("合并未完成，无法执行后续超分或字幕处理")
     if merged_ready:
@@ -7525,7 +7551,7 @@ def main():
                                         else outputs)
             last["delivery"]["episodes"] = export_episodes(
                 final_path, groups, cfg,
-                segment_outputs=None if trim_plan else effective_export_outputs)
+                segment_outputs=None if trim_plan or performance.get("cues") else effective_export_outputs)
         last["delivery"].update(
             run_id=run_id, status="merged", file=merged_rel, sha256=sha256_file(final_path),
             audio_alignment=alignment_summary)

@@ -614,6 +614,144 @@ class DeriveAndPromptTests(unittest.TestCase):
                               "audio_sha256": hashlib.sha256(wav.read_bytes()).hexdigest()}],
             })
 
+    def sound_master(self, events):
+        write_json(self.root / "task/creative_context.json", {"route": "dance"})
+        write_json(self.root / "task/art-direction.json", {"director_intent": {
+            "schema": "director-intent/v1", "task_type": "dance", "creative_goal": "测试",
+            "style_brief": "测试", "performance_events": events}})
+
+    def test_non_singing_audio_shares_writer_and_review_clock(self):
+        import knowledge_architecture as ka
+        import review_coverage as rc
+        import audio_production as audio
+        self.write_base()
+        line = dict(event_id="A", start=1, end=3, kind="dialogue", text="这边",
+                    production="native", source="on_screen", lip_sync=True, character_id="C1")
+        reply = dict(line, event_id="B", start=3, end=5, character_id="C2", listener="C1",
+                     reaction="回身", source="off_screen", text="等等", lip_sync=False)
+        thought = dict(line, event_id="C", start=5, end=6, source="inner", lip_sync=False,
+                       text="还来得及", production="embedded")
+        self.sound_master([line, reply, thought])
+        first, second = [ka.writing_context(self.root, "dance", job_id=j["id"]) for j in JOBS]
+        early, late = [ctx["performance_audio"]["events"] for ctx in (first, second)]
+        self.assertNotIn("还来得及", str(first))
+        self.assertEqual([e["event_id"] for e in early], ["A", "B"])
+        self.assertEqual([e["event_id"] for e in late], ["B", "C"])
+        self.assertTrue(early[0]["lip_sync"])
+        self.assertTrue(early[1]["continues_out"])
+        self.assertTrue(late[0]["continues_in"])
+        self.assertEqual(late[0]["local"], [0, 1])
+        self.assertEqual(late[0]["reaction"], reply["reaction"])
+        self.assertFalse(late[1]["lip_sync"])
+        focus = {r["shot_id"]: r["focus"] for r in rc.dance_review(self.root)["shots"]}
+        self.assertIn("speech", focus["SEG01-SH01"])
+        self.assertNotIn("voiceover", focus["SEG01-SH01"])
+        for question in ("voiceover", "off_screen_dialogue", "reaction", "carry"):
+            self.assertIn(question, focus["SEG01-SH03"])
+        jobs = dance_jobs.jobs_for_storyboard(board(JOBS))
+        designs = rc.dance_timed_design(self.root, jobs[1:], audio.read(self.root / "task/dance-composition.json"))
+        self.assertEqual(designs[jobs[1]["prompt_file"]]["performance_events"], late)
+        for invalid in ([dict(reply, lip_sync=True)], [dict(line, production="post")],
+                        [line, line], [dict(thought, end=7)], [dict(line, start="0")]):
+            with self.assertRaises(ValueError):
+                audio.performance_windows(audio.validate_events(invalid), [("job", 6)])
+        with self.assertRaisesRegex(ValueError, "audio_file"):
+            audio.performance_spec(self.root, "dance", jobs)
+        with self.assertRaisesRegex(ValueError, "原生"):
+            audio.performance_spec(self.root, "dance", [dict(j, audio_file="mix.wav") for j in jobs])
+
+    def test_task_projects_open_post_layer_without_music_plan(self):
+        import project_cli
+        self.write_base()
+        write_json(self.root / "project.manifest.json", {"mode": "dance", "project_id": "fixture", "delivery_scope": "prompts"})
+        write_json(self.root / "task/build-config.json", {"mode": "dance", "engine": "tela"})
+        self.sound_master([dict(event_id="FX1", kind="sfx", start=1, end=1.5, source="device",
+                                production="post", lip_sync=False)])
+        task = project_cli.next_action(self.root, "prompts", section="capabilities")
+        layers = task["performance_audio"]["timed_layers"]
+        self.assertEqual(layers["execution"], "NOT_RUN")
+        self.assertEqual(layers["unbound_post"], ["FX1"])
+
+    def test_transfer_audio_uses_target_order_not_source_clock(self):
+        import review_coverage as rc
+        event = dict(event_id="FX", kind="sfx", start=2, end=2.5, source="device",
+                     production="native", lip_sync=False)
+        write_json(self.root / "master/transfer-plan.json", {
+            "director_intent": {"performance_events": [event]},
+            "segments": [{"id": "J1", "start": 20, "end": 22}, {"id": "J2", "start": 0, "end": 1}]})
+        a, b = rc.transfer_design(self.root).values()
+        self.assertNotIn("performance_events", a)
+        self.assertEqual(b["performance_events"][0]["local"], [0, .5])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "media tools required")
+    def test_approved_post_line_across_cut_is_mixed_once_and_keeps_video(self):
+        import audio_production as audio
+        from types import SimpleNamespace
+        root = self.root
+        def register(kind, path, aid):
+            audio.register(root, SimpleNamespace(kind=kind, file=path, id=aid,
+                sha256=hashlib.sha256(path.read_bytes()).hexdigest(), approval="fixture",
+                character="C1", line="E1"))
+        source, speech = root / "voice.wav", root / "dialogue.wav"
+        silent_wav(source, 1)
+        audio.ff("-f", "lavfi", "-i", "sine=frequency=880:duration=0.4", speech)
+        register("voice_sample", source, "SAMPLE")
+        line = dict(event_id="E1", kind="narration", source="inner", production="post",
+                    start=.75, end=1.25, lip_sync=False, text="等一等", character_id="C1",
+                    voice_profile_id="V1", reference_audio_id="SAMPLE", language="zh")
+        self.sound_master([line])
+        scenes = [dict(id=j, seconds=1) for j in ("A", "B")]
+        with self.assertRaisesRegex(ValueError, "audio_asset_id"):
+            audio.performance_spec(root, "dance", scenes)
+        register("dialogue", speech, "SPOKEN")
+        line.update(audio_asset_id="SPOKEN")
+        self.sound_master([line])
+        spec = audio.performance_spec(root, "dance", scenes)
+        self.assertEqual(len(spec["cues"]), 1)
+        self.assertFalse((root / audio.PLAN).exists())
+        audio.check_performance_clock(spec, [1, 1], 24)
+        with self.assertRaises(ValueError):
+            audio.check_performance_clock(spec, [1.25, .75], 24)
+        video = root / "merged.mp4"
+        audio.ff("-f", "lavfi", "-i", "color=size=32x32:rate=24:duration=2",
+                 "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=2", "-c:v", "mpeg4", video)
+        audio.mix_performance(root, video, spec)
+        self.assertEqual(audio.probe(video)[0]["nb_frames"], "48")
+        output = root / "out.wav"
+        audio.decode_audio(video, output)
+        from array import array
+        with wave.open(str(output)) as wav:
+            levels = [max(array("h", wav.readframes(12000))) for _ in range(8)]
+        self.assertGreater(min(levels[3:5]), 100)
+        self.assertLess(max(levels[:2] + levels[6:]), 10)
+        # The full music route must compare the final track with the authorized
+        # mix, and still reject the very same cut with the added voice missing.
+        import dance_singing
+        from runner import run_all as runner
+        from unittest.mock import patch
+        music = root / "music.wav"
+        audio.ff("-f", "lavfi", "-i", "sine=frequency=400:duration=3:sample_rate=48000", music)
+        write_json(root / "task/cuts_manifest.json", {
+            "meta": {"source": music.name, "source_sha256": audio.assets._sha256_file(music)},
+            "segments": [dict(file=s["id"] + ".wav", start=i, end=i+1)
+                         for s, i in zip(scenes, [0, 2])]})
+        for scene in scenes:
+            scene["audio_file"] = scene["id"] + ".wav"
+        cfg = dict(scenes=scenes, postprocess={"performance_audio_sha256": audio.digest(spec)})
+        clip = root / "segment.mp4"
+        audio.ff("-f", "lavfi", "-i", "color=size=32x32:rate=24:duration=1", "-c:v", "libx264", clip)
+        with patch.object(runner, "BASE", root), patch.object(runner, "LOG_FILE", root / "runner.log"):
+            for layers in (spec, None):
+                self.assertTrue(runner.merge_music_master([clip, clip], video, scenes, cfg, performance=layers))
+                if layers:
+                    dance_singing.check_music_duration(cfg, video, root=root)
+                else:
+                    with self.assertRaisesRegex(ValueError, "交付音轨"):
+                        dance_singing.check_music_duration(cfg, video, root=root)
+        self.sound_master([dict(line, text="改词")])
+        with self.assertRaisesRegex(ValueError, "台词"):
+            audio.performance_spec(root, "dance", scenes)
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for job audio slicing")
     def test_short_audio_cannot_publish_partial_job_set(self):
         import artifact_compiler as ac

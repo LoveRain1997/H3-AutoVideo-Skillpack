@@ -209,6 +209,7 @@
       "additionalProperties": false,
       "required": ["trim_to_target", "segments"],
       "properties": {
+        "performance_audio_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "trim_to_target": {"type": "boolean"},
         "segments": {
           "type": "object",

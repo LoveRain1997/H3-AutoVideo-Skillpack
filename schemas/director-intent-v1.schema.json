@@ -21,6 +21,33 @@
       "pattern": "\\S",
       "description": "Route or task family. Must equal the owning route (drama / dance / galgame / motion_transfer / music) or begin with the route plus one of / : - . for an open subtype (e.g. music/standalone-song, drama/suspense); a different route is rejected so task-specific review cannot load the wrong lens."
     },
+    "performance_events": {
+      "description": "Optional timed sound layers on dance and motion_transfer. Film seconds, half-open. Singing stays in singing_cues.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["event_id", "start", "end", "kind", "source", "production", "lip_sync"],
+        "properties": {
+          "event_id": {"type": "string", "minLength": 1},
+          "start": {"type": "number", "minimum": 0},
+          "end": {"type": "number", "exclusiveMinimum": 0},
+          "kind": {"enum": ["dialogue", "narration", "vocal", "sfx", "ambience", "music"]},
+          "source": {"enum": ["on_screen", "off_screen", "inner", "device", "narrator", "score"]},
+          "production": {"enum": ["native", "embedded", "post"]},
+          "lip_sync": {"type": "boolean"},
+          "character_id": {"type": "string"},
+          "listener": {"type": "string"},
+          "reaction": {"type": "string"},
+          "text": {"type": "string"},
+          "delivery": {"type": "object"},
+          "voice_profile_id": {"type": "string"},
+          "reference_audio_id": {"type": "string"},
+          "language": {"type": "string"},
+          "audio_asset_id": {"type": "string"},
+          "gain_db": {"type": "number"}
+        }
+      }
+    },
     "creative_goal": {
       "description": "Who the work is for and what experience it should deliver. String or open object.",
       "oneOf": [

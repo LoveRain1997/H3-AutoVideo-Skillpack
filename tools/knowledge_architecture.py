@@ -995,6 +995,8 @@ def _writing_view(root, route, *, job_id=None, shot_id=None):
         if len(matches) != 1:
             raise ValueError(f"master/transfer-plan.json: 无法唯一定位 {shot_id}")
         local = doc["design"] = matches[0]
+        if "performance_events" in local:
+            doc["performance_audio"] = {"events": local.pop("performance_events")}
         if local["unresolved_sequence_ids"]:
             doc["issues"].append(_issue("E_SEQUENCE_REF", "master/motion-sequence.json",
                 f"未找到动作 {local['unresolved_sequence_ids']}", "核对 timeline[].id 与本段 sequence_ids。"))
@@ -1151,19 +1153,23 @@ def dance_job_context(root, route, job_id):
     if "dance_composition_segment" not in design:
         doc["issues"].append(_issue("E_DANCE_COMPOSITION", "task/dance-composition.json",
                                     f"未找到 {job['segment_id']} 的编舞", "核对段 ID 和编舞母稿。"))
-    intent = director_intent.resolve_for_project(root, route).get("intent") or {}
+    intent = dict(director_intent.resolve_for_project(root, route).get("intent") or {})
+    intent.pop("performance_events", None)
     if direction.get("references"):
         intent = {**intent, "reference_inputs": [
             r for r in intent.get("reference_inputs", []) if r.get("source_type") != "video"]}
     audio = dance_singing.project(root, board, only=job["segment_index"])
     cues = [cue for cue in audio.get("cues", [])
             if cue["local"][0] < job["end"] and cue["local"][1] > job["start"]]
-    questions = rc.dance_questions(job["shots"], singing=bool(cues))
+    questions = rc.dance_questions(job["shots"], singing=bool(cues),
+                                   events=design.get("performance_events", ()))
     doc["performance_audio"] = {
         "policy": audio.get("policy"), "segment_cues": cues,
         "warnings": audio.get("warnings", []), "errors": audio.get("errors", []),
         "vocal_overlap": [row for row in audio.get("vocal_overlap", [])
                           if job["segment"]["shots"][row["shot"]-1]["id"] in job["shot_ids"]]}
+    if "performance_events" in design:
+        doc["performance_audio"]["events"] = design.pop("performance_events")
     for error in audio.get("errors", []):
         doc["issues"].append(_issue("E_DANCE_SINGING", "task/storyboard.json", error,
                                     "核对唱句时钟与分镜。"))

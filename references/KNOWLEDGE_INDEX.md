@@ -40,6 +40,10 @@
 | 两人争吵不说话 / 内心戏不可见 | `references/film-directing-knowledge/ACTING.md` 的「`### 2.5 潜台词（Subtext）`」「`### 3.1 倾听与反应`」「`### 3.5 心理活动与内心独白`」 | 视线回避/锁定、距离与遮挡变化、手头事务中断、停顿与声景取舍；起步 `--around L1.performance_directing L2.micro_expression` |
 | 喜剧/搞笑短剧节奏平淡、笑点在切镜里丢掉 | `skills/drama-director/references/short-drama-directing.md` 的「`## 节奏与兑现`」「`## 场面试演与取舍`」；反应镜头查 `references/film-directing-knowledge/ACTING.md` 的「`### 3.1 倾听与反应`」；切点查 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的「`## 3. 视觉分句与切点`」 | 铺垫—反常—打断/停顿—反应落点的节拍分配，说话者与听者镜头的时长取舍；起步 `--around L1.drama_directing L2.emotional_montage` |
 
+### 跨专业组合
+
+舞句间有对白、心理声或停口反应，从 L2.performance_sound 连到 L2.h3_voice 或微表情。反过来，短剧追逐、仪式或喜剧兑现可从 L2.musical_phrasing 找重心和停顿。多人接触连到多人调度，揭光连到音乐分句。按问题选读，保留当前业务母稿。
+
 ### Provider 技术知识直达（选定实现后再读对应章节）
 
 `capability list --id <ID>` 给出 `owner_skills`、实现状态与 notes；已选定实现时直接读它的技术原文，不必全库盲搜，也不把其他 Provider 的文档一并加载。只读当前实际选用的一项。本表是通用 Provider 导航的唯一维护处：具体实现的技术入口由 `core/abstraction/capability-catalog.json` 的实现 `notes` / `direction_source` 承担，模式专属字段写法由所属专业 Skill 承担，`agent-knowledge-use-protocol.md` 只解释发现方法：
@@ -158,6 +162,9 @@
 | ID | 能力 | 适用 / 加载条件 | 排除条件 | 依赖 | 文件入口（章节） |
 |---|---|---|---|---|---|
 | `L2.lighting_reveal` | 光影揭示与剪影反差：真实逆光无衣人体轮廓、保留服装暗影、实心剪影、暗场原句与硬切 | 需要靠照明状态改变显隐服装/轮廓信息，或用户明确提到光影揭示/剪影反差 | 普通日常舞蹈且无照明叙事；用户明确全程看清服装/不要暗场/不要闪；无实景逆光条件 | — | `references/film-directing-knowledge/LIGHTING-REVEAL.md` |
+| `L2.performance_sound` | 听点、发声者与倾听反应 | 对白、内心声、声音桥、非语言声 | 无听点变化 | — | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 第 4 节 |
+| `L2.h3_voice` | H3 发声角色与可见口型 | 歌唱、画内对白、画外回应、独白 | 非 H3 交付 | — | `skills/h3-multimodal-prompt/references/sound-and-language.md` 第 7 节 |
+| `L2.musical_phrasing` | 音乐分句与动作动力 | 喜剧停顿、武打、双人舞、灯光重音 | 无动作与节奏关系 | — | `skills/dance-choreography/references/movement-and-continuity.md`、`skills/music-director/references/media-scoring.md` |
 | `L2.slow_rhythm_accents` | 慢歌卡点与节奏层次：动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、剪辑卡点与卡点 LoRA 动作动力学 | 慢歌被写成匀速摆拍、需要慢而准的落点与卡点 LoRA 配合、用户提到慢歌卡点/节奏层次 | 快节奏纯炫技、无音乐驱动或用户明确要求完全匀速/冥想式流动 | — | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` |
 | `L2.dance_vfx` | 舞蹈特效触发、消退与曝光 | 明确选择舞蹈特效 | 未授权特效 | — | `references/film-directing-knowledge/DANCE-VFX.md` |
 | `L2.high_speed_camera` | Tracking Burst、Whip Pan、Impact Cut、Camera Lag、Reacquisition、Speed Contrast | 高速运动镜头、目标出画后重新捕捉、快慢反差 | 普通静态镜头；明确不要高速运镜 | — | `skills/h3-camera-director/references/trajectory-and-review.md` §11 |

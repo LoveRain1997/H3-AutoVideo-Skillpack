@@ -4115,6 +4115,20 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["performance_audio"] = dance_singing.planning_audio(project, plan["platform"]["engine"])
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             doc["performance_audio"] = {"status": "NOT_RUN", "reason": str(exc)[:200]}
+    if route in ("dance", "motion_transfer") and audio_requested:
+        from audio_production import performance_events
+        status = doc.get("performance_audio") or {}
+        try:
+            if events := performance_events(project, route):
+                status["timed_layers"] = {
+                    "execution": "NOT_RUN", "events": len(events),
+                    "unbound_post": [event["event_id"] for event in events
+                                     if event["production"] == "post" and not event.get("audio_asset_id")],
+                    "guide": "skills/h3-multimodal-prompt/references/sound-and-language.md"}
+        except (OSError, ValueError) as exc:
+            status["timed_layers"] = {"execution": "NOT_RUN", "error": str(exc)}
+        if status:
+            doc["performance_audio"] = status
     brief = brief and not section
     include_full = not brief and not section
     if not metadata_only and (section == "sources" or (write and details)):
