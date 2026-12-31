@@ -149,20 +149,24 @@ def _parse_headings(lines: list[str]) -> list[dict]:
 def _line_blocks(lines: list[str], start: int, end: int, soft_max: int) -> list[tuple[int, int, str]]:
     """Group own-body lines into natural blocks (paragraphs, lists, tables, code).
 
-    ``start``/``end`` are inclusive 1-based line numbers. Never cuts mid-block at a
-    fixed character stride; oversized multi-item blocks split only at item/row
-    boundaries, and a single giant line splits only at sentence punctuation.
+    ``start``/``end`` are inclusive 1-based line numbers. Fenced code blocks (including
+    verbatim prompt examples and configs) are atomic and never split internally. Outside
+    code blocks, never cuts mid-block at a fixed character stride: oversized multi-item
+    blocks split only at item/row boundaries, and a single giant line splits only at
+    sentence punctuation.
     """
-    blocks: list[tuple[int, int, list[str]]] = []
+    blocks: list[tuple[int, int, list[str], bool]] = []
     cur: list[str] = []
     cur_start = start
     fence = None
+    cur_is_code = False
 
     def flush():
-        nonlocal cur
+        nonlocal cur, cur_is_code
         if cur:
-            blocks.append((cur_start, cur_start + len(cur) - 1, cur))
+            blocks.append((cur_start, cur_start + len(cur) - 1, cur, cur_is_code))
             cur = []
+            cur_is_code = False
 
     for ln in range(start, end + 1):
         line = lines[ln - 1]
@@ -182,15 +186,16 @@ def _line_blocks(lines: list[str], start: int, end: int, soft_max: int) -> list[
             continue
         if not cur:
             cur_start = ln
+            cur_is_code = fence is not None
         cur.append(line)
     flush()
 
     sized: list[tuple[int, int, str]] = []
-    for s, e, blines in blocks:
+    for s, e, blines, is_code in blocks:
         text = "\n".join(blines).strip()
         if not text:
             continue
-        if len(text) <= int(soft_max * 1.5):
+        if is_code or len(text) <= int(soft_max * 1.5):
             sized.append((s, e, text))
             continue
         # Oversized block: pack whole list items / table rows together.
@@ -825,16 +830,26 @@ def _source_section_text(rel: str, locator: str, corpus_root: Path | None) -> di
     return {"text": None, "text_error": f"locator not found in current file: {locator}"}
 
 
-def _source_unit_text(u: dict, corpus_root: Path | None) -> dict:
+def _source_units_text(units_list: list[dict], corpus_root: Path | None) -> dict:
+    """Read full source text for all units represented by one (possibly collapsed) result."""
+    if not units_list:
+        return {"text": None, "text_error": "no units"}
+    u0 = units_list[0]
     base = Path(corpus_root).resolve() if corpus_root else ka.REPO.resolve()
-    target = (base / u["path"]).resolve()
+    target = (base / u0["path"]).resolve()
     if not target.is_relative_to(base) or not target.is_file():
-        return {"text": None, "text_error": f"source missing: {u['path']}"}
+        return {"text": None, "text_error": f"source missing: {u0['path']}"}
     lines = target.read_bytes().replace(b"\r\n", b"\n").splitlines(keepends=True)
-    s, e = int(u["start_line"]), int(u["end_line"])
+    s = min(int(x["start_line"]) for x in units_list)
+    e = max(int(x["end_line"]) for x in units_list)
     text = b"".join(lines[s - 1:e]).decode("utf-8")
     return {"text": text, "text_start_line": s, "text_end_line": e,
+            "text_units": len(units_list),
             "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+
+
+def _source_unit_text(u: dict, corpus_root: Path | None) -> dict:
+    return _source_units_text([u], corpus_root)
 
 
 def _file_state(path: str, contract, states: dict) -> tuple[str, str]:
@@ -1099,7 +1114,8 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
                 f"--locator '{u.get('parent_locator', u['locator'])}'"),
         }
         if detail == "l2":
-            row.update(_source_unit_text(u, corpus_root))
+            member_units = [units[i] for i in group_members.get(ci, [ci])]
+            row.update(_source_units_text(member_units, corpus_root))
         elif detail == "l3":
             row.update(_source_section_text(u.get("parent_path", u["path"]),
                                             u.get("parent_locator", u["locator"]), corpus_root))

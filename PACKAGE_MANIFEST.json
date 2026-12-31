@@ -403,8 +403,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 7669,
-      "sha256": "848368a2351885588772eb13c5dc142b9812c61578a1593b93a3e9fbbdc751d1"
+      "bytes": 9938,
+      "sha256": "7eb2e7347aaf1eb1e8d1268103c64b98d27eb42e657ca43f0b7c657fc51acb96"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -428,8 +428,8 @@
     },
     {
       "path": "core/quality/route-reading-contract.json",
-      "bytes": 183798,
-      "sha256": "30b839bfdcc355d58a27c00ad18f33b9d555cc7f9f708d0eaa1c97199f86cc8d"
+      "bytes": 183341,
+      "sha256": "c16915421b43b9f7d2753a60654073c42d73a9005dbaab3d2dca1aa2dfd7d3cd"
     },
     {
       "path": "core/quality/route-units-v5-task-type-matrix.json",
@@ -908,18 +908,18 @@
     },
     {
       "path": "references/KNOWLEDGE_CHANGELOG.md",
-      "bytes": 71285,
-      "sha256": "0cbc5e164b8747115d3deb91612a1a82ef311754980da0670cacecb5b79aa04b"
+      "bytes": 72876,
+      "sha256": "931fae0b73d7263cb963b68061db4307952ca424545b2236bae7369c656ffc03"
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 43602,
-      "sha256": "5d625b4ea7047cc785bc10d8773c1a9b83dec7f78907a028ad383bb51c6415d5"
+      "bytes": 44119,
+      "sha256": "4fd8e756e640a51ddd504fdcbb5376c3d23b9376dcd342ea0909313f79853eec"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
-      "bytes": 29610,
-      "sha256": "a3d26a9dedfa548b345b5ba1bbacc9b4741b1d747a89853d89522daaa1943669"
+      "bytes": 29574,
+      "sha256": "9e909680e65914570d962207c92d99be7b06f2ff38681bf4da66f991f09218e1"
     },
     {
       "path": "references/ace-music.md",
@@ -1068,8 +1068,8 @@
     },
     {
       "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
-      "bytes": 35438,
-      "sha256": "64a4b55d8b374bfa8121cccb4f77d2d769e250f7d5a439ddde3eb1553a2e8805"
+      "bytes": 57779,
+      "sha256": "a0834117206a18a4a9932456370c6cdb19bcd6a64752b4ba0b301e429cf7fc03"
     },
     {
       "path": "references/film-directing-knowledge/DANCE-SPACE.md",
@@ -1113,8 +1113,8 @@
     },
     {
       "path": "references/film-directing-knowledge/README.md",
-      "bytes": 14617,
-      "sha256": "4e257b3eddc6ddbdaf34d31b69816c68b6d4ad0b231e2c11359bc56d6a646033"
+      "bytes": 14645,
+      "sha256": "4134b735e2b786a436163154b013ec6dd32a87adf2f3317e6acb076a58a4f1aa"
     },
     {
       "path": "references/film-directing-knowledge/SLOW-SONG-ACCENTS.md",
@@ -2533,8 +2533,8 @@
     },
     {
       "path": "tests/test_knowledge_architecture.py",
-      "bytes": 46447,
-      "sha256": "87e6913f9688fae852cee975be9f389699d4ed0764ec3af9d58abee7b4573386"
+      "bytes": 46441,
+      "sha256": "b6931096e6290478d4898f15582b0bd38805ca482f36d843e87f5069a34cb7fb"
     },
     {
       "path": "tests/test_knowledge_lifecycle.py",
@@ -2543,8 +2543,8 @@
     },
     {
       "path": "tests/test_knowledge_semantic.py",
-      "bytes": 7896,
-      "sha256": "17614c0e37db396dafaac4e829e49b9abde906b79b5501972a0df9cc18564426"
+      "bytes": 9177,
+      "sha256": "dcaa50ca7b570efcc4b77576944640ebeee9a611653236cda391a467d441f2b3"
     },
     {
       "path": "tests/test_layers.json",
@@ -3178,8 +3178,8 @@
     },
     {
       "path": "tools/knowledge_semantic.py",
-      "bytes": 53553,
-      "sha256": "7af3a619359e920fa9ab25c3c8d2fed705de853231d6efc73428c3a55e23e2ab"
+      "bytes": 54355,
+      "sha256": "bdd9cdc6ce13fdbf7f2dd1d49925c69b88612e751e37c58f8834496d03c2faa3"
     },
     {
       "path": "tools/local_check.py",

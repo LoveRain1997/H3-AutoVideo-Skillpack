@@ -1,272 +1,377 @@
-# 运动质感、非线性速度与时间编舞（Motion Dynamics & Temporal Choreography）
+# 动态摄影、运动动力学与时间编舞
 
-> L2 判断层，按需调用；原「阻尼式节奏编舞（Damped Kinetic Choreography）」模块（注册 ID 仍为 `L2.damped_kinetic_choreography`）扩充。不是固定编舞模板，不新增 Schema / Gate / JSON / 资产系统，也不替代导演。
-> 用于纠正一种常见问题：Hero、峰值姿态、段尾收束或快切在画面里“突然出现、突然停死”，动作和摄影缺少抵达过程，停驻像冻结帧，下一动作又像从零重启；也用于把“只有动作顺序、没有运动设计”的镜头升级为有速度层次、关键姿态与可读重音的时间编舞。
-> **核心不是慢，也不是后期补帧或堆高帧率**：快速启动 → 瞬间加速 → 非线性减速 → 接近静止 → 微小余动 → 下一次爆发。大运动停止，小运动继续（living stillness）。
->
-> **证据状态（2026-12-31 / 2027-01-01）**：2026-12-31 的参考视频拆解来自对一段 8.02s、1080×1620、60 FPS（481 帧）视频的抽帧观察，未做逐帧光流测量与音频拍点检测，不能确认原作者是否使用后期变速、补帧或特定生成模型。2027-01-01 的真实 H3 分段生成基准（`BENCH_MOTION_15S_6SHOT`：同一角色与参考图、固定种子 20270101、静音输入、2D 动漫白底、544×800、24 FPS、0.4MP；每组独立生成 2.5s 后取 60 帧精确拼接为 15.000s / 360 帧）验证了 B/C/E/F 四组**组合提示词写法**的可见效果：临界阻尼推进与指数缓出、速度坡道、甩镜锁定与模糊转清晰、关键姿态主导与活态停驻、头发衣物延迟惯性余动。组合验证不等于单个英文词具有独立因果；弹簧式摄影机、摄影机过冲回弹、衰减振荡在 D 组未被明确实现，亚秒级阻尼运动尚未测试。以下写法均可由导演按镜头选择，不是每镜必用公式。
+Dynamic Cinematography, Motion Dynamics & Temporal Choreography
 
-## 1. 先判断：什么时候用，什么时候不用
+运动本身是一种独立的影视表达语言。本文件整理运动设计的专业认知、技法库、创作组合方法与真实生成实证案例。阻尼、制动与停驻只是众多运动语言中的一种表现方式，不是默认公式，也不是运动必须抵达的目标。
 
-**适用信号**：
-- Hero / 峰值 / 段尾 / 开场英雄特写“太突兀”：姿态突然弹出、突然定格、突然切走，没有进入、减速与余动过程；
-- 动作或摄影一直匀速，或到点硬停；身体、头发、衣摆、饰品同时静止，停驻像凝固；
-- 高密度剪辑/宅舞/MV 看起来忙但缺少“丝滑感”“定格插画感”或重音层次；
-- 用户觉得“视频很丝滑但没有重音”“没有阻尼暂停感”“人物动作很机械”“舞蹈没有节奏感”“人物一直乱动”“运镜没有冲击力”“翻拍不像原片”“打斗软绵绵”，或想要“高级动漫 PV”“时尚角色展示”式运动质感时，先把它翻译成运动设计问题，再决定是否调用本模块；
-- 角色展示、时尚广告、动漫角色 PV、宅舞、战斗动作、高密度混剪中，需要给重音一个可记忆的视觉落点或把亚秒级运动节奏拆成可读段落。
+## 01 专业认知
 
-**排除条件（不要硬套）**：
-- 用户明确要求完全匀速、机械节拍、纯静止、冥想式流动，或作品本身就是反节奏/持续平流；
-- 普通对话、静态镜头、没有动作/摄影/剪辑节奏关系的场景；
-- 只在做后期精确变速而 H3 不参与动作设计时，本模块只作节奏判断参考，不要求写进提示词。
+### 运动是一种独立的影视表达语言
 
-**调用纪律**：导演先判断这支作品是否需要阻尼式到达与停驻、用在哪些重音/收束/转场；不要把它变成“每秒一次停顿”的配额，也不要每镜都写减速。固定机位静止、直接爆发、连续匀速流动、有意冻结都可以是合法选择。
+优秀的动态影像不仅取决于人物做了什么，还取决于人物如何运动、摄影机如何观察运动、空间如何响应运动，以及观众在什么时间看到这些变化。
 
-## 2. 核心运动模型
+相同的动作可以表现出轻盈、沉重、优雅、暴烈、俏皮、压迫、梦幻或机械感。差异来自运动轨迹、时间、速度、力量、姿态、摄影机关系、空间透视和剪辑组织。导演可以通过运动创造视觉美感、塑造人物、表达情绪、组织音乐节奏、引导注意力、改变空间感或制造叙事张力。
 
-### 2.1 一次完整的阻尼运动
+运动不必以静止结束，也不必始终保持流畅。持续运动、突然爆发、急剧截断、非线性减速、弹性回摆、缓慢漂移、机械重复、活态停驻和完全静止都是合法的艺术语言。没有任何一种运动模式天然比其他模式更高级。运动设计的价值在于扩大表现力，而不是建立统一的运动公式。
+
+面对“丝滑”“有力量”“高级 MV 感”等体验词时，先把它们理解为开放的专业创作问题：可能是速度曲线的变化，可能是多层相对运动，可能是运动渲染与透视，也可能是节奏反差；不要在进入创作判断之前就把它收敛为“阻尼减速然后停驻”。
+
+### 运动内容与轨迹
+
+Action & Trajectory：人物、摄影机、物体和环境在空间中发生什么变化。
+
+- 基本与复合路径：直线、弧线、旋转、螺旋、折返、交叉、曲线推进、垂直位移、空间穿越，以及多种路径的组合。
+- 轨迹性格：轨迹可以连续、断裂、对称、反向或有意偏离预期。
+- 空间参照：人物相对环境移动、摄影机相对人物移动、两者各自相对空间移动，是三种不同的视觉事实，应分别想清楚。
+
+### 时间与运动间距
+
+Timing & Spacing：Timing 决定动作何时发生、持续多久以及动作之间的时间关系；Spacing 决定相邻画面之间的位移变化，直接影响运动的速度感、重量感和节奏。相同的轨迹和动作时长，可以通过不同的运动间距产生完全不同的观看体验。
+
+可选择的时空组织方式包括：
+
+- 匀速与持续流动：恒定速度、稳定推进、持续环绕，营造稳定、沉浸或机械秩序感。
+- 缓入与缓出：Ease-in、Ease-out、Ease-in-out，改变起止段的加速度。
+- 非线性快速变化：指数缓出（Exponential Ease-out）、突然加速、突然制动、速度坡道（Speed Ramping）。
+- 节奏化与非常规时间：脉冲运动、周期振荡、时间悬停、弹性运动、反向回摆、急剧截断。
+
+阻尼运动是非线性速度设计的一种表现形式：速度随接近目标而递减。它是选项之一，不是所有运动的必经收尾。
+
+### 姿态与构图演变
+
+Pose & Composition Evolution：
+
+- 关键姿态可以是动作的起点、过程、峰值、接触、反转、收束或过渡瞬间，不专指结束时的摆姿。
+- 关键姿态不一定需要停驻。高速运动中的短暂清晰姿态同样具有表现力。
+- 摄影机可以主动发现、追踪、放大、遮挡或重新解释人物姿态。
+- 导演既可以从目标构图反推动作路径，也可以让构图随连续运动自然演变，不预设必须先抵达某个静止终点。
+
+### 力量与运动动力学
+
+Kinetics & Motion Dynamics：运动应体现符合当前媒介和艺术风格的力量关系。
+
+- 身体动力要素：蓄力、重心转移、支撑、动力传递（Kinetic Chain）、动量、反作用、惯性、弹性、阻力、重量感与关节运动共同塑造动作质感。
+- 身体部位时间差：人物身体不同部位可以拥有不同的启动时机、速度、方向和停止时机。
+- 次级运动：头发、衣物、饰品和柔性物体可以通过延迟、拖曳、回弹、振荡和惯性弧线形成丰富的次级运动。
+- 跨镜延续：次级运动可以延续至切镜之后，也可以成为下一个镜头的视觉连接依据。
+
+重量感不等于慢：沉重的动作也可以通过极短的爆发接触、扎实的支撑与强烈的反作用来体现，而非必须长时间减速。
+
+### 运动关系与多层协同
+
+Motion Relationships & Coordination：人物、摄影机、环境、前景、光影和物体可以同时运动。
+
+- 运动层之间可以同步、反向、交叉、错时、追随、超越、独立、交替主导或形成相对静止。
+- 运动主次（层级）只是组织视觉注意力的一种方法，不意味着每个镜头只能存在一个主要运动，更不意味着其他运动层必须服从或静止。
+- 复杂协同运动本身可以成为镜头的核心艺术表现。设计的是运动之间的关系，而不是规定谁必须服从谁。
+
+| 协同关系 | 视觉作用 | 示例 |
+|---|---|---|
+| 同向同步 | 强化动量、整齐与力量 | 人物前冲与摄影机同步推进，速度同起同落 |
+| 反向交叉 | 制造空间张力与速度倍增感 | 人物向左高速掠过，摄影机向右横移并推进 |
+| 错时追随 | 形成呼吸、惯性与弹性层次 | 躯干先转，头发与衣摆晚半拍甩出弧线 |
+| 主从交替 | 保持复杂画面中的注意力清晰 | 前段摄影机引导视线，后段人物动作接管焦点 |
+| 多层并行 | 制造高密度视觉沉浸 | 人物旋转、摄影机环绕、前景掠过、背景视差同时发生 |
+
+例如：人物高速旋转并改变身体朝向，摄影机反向环绕并快速推进，头发沿旋转方向向外甩动，衣物延迟展开形成弧线，前景快速掠过镜头，背景产生强烈视差，灯光随人物转动改变面部受光，剪辑在旋转尚未结束时切入局部特写——这些运动可以同时成立。当画面显得忙乱时，优先调整它们的空间区隔、方向关系和切入时机，而不是机械删除摄影机运动。
+
+### 运动渲染与空间感知
+
+Motion Rendering & Spatial Perception：运动的观看体验不仅取决于真实位移，还取决于画面如何表现速度和空间。
+
+- 模糊与拖影：方向性运动模糊、径向模糊、背景拖影、清晰恢复，让速度被“看见”而不只是发生。
+- 空间深度线索：运动视差、透视变化、前景遮挡、焦点变化、尺度变化和光影运动，都可以增强或改变速度感。
+- 媒介差异：动画可以使用涂抹帧、速度线和表现性形变；真人摄影可以使用真实运动模糊、透视变化、摄影机位移、景深和光影响应创造类似的速度感，而不必改变真人画风。
+- 清晰与模糊的对比：高速峰值处的短暂模糊与关键瞬间的锐利恢复是一对表现力手段；持续柔焦和全程清晰锐利也各有适用场景。
+
+### 时间编舞
+
+Temporal Choreography：人物动作、摄影机运动、构图变化、声音、音乐、光影和剪辑可以在统一时间结构中相互响应。
+
+- 它们可以同时达到重音，也可以通过提前、延迟、错拍、反拍、持续运动和突然截断形成节奏张力。
+- 音乐重音提供创作机会，不要求每次都切镜或停驻；动作可以在重音上启动、延续或完成爆发。
+- 运动密度、剪辑密度和视觉信息密度是三个不同的概念，可以分别设计。例如高运动密度配合低剪辑密度（长镜头复杂调度），或低运动密度配合高视觉信息密度（光影与微表情变化）。
+
+## 02 技法知识
+
+### 动态摄影技法
+
+摄影机不仅记录表演，也可以成为主动参与表演的运动主体。以下技法可独立使用，也可互相组合。
+
+**快速尺度变化（Punch-in、Crash Zoom、Snap Pull-back、Snap Reframe）**
+通过突然改变人物在画面中的尺度、观察距离或构图位置制造视觉冲击。真实摄影机推进、光学变焦和数字裁切具有不同的透视与空间效果：真实推进改变透视关系和前后景相对位置，光学变焦压缩或拉伸空间纵深，数字裁切保持透视只改变视场范围，应根据作品需求选择。
+
+**高速方向变化（Whip Pan、Whip Tilt、Whip-to-lock、Tracking Burst）**
+摄影机高速改变方向，可以通过运动模糊、背景掠过、构图重置和清晰恢复表现速度。高速摄影机运动可以直接进入下一次运动、在动作中切镜，也可以在目标构图处稳定——稳定只是可选出口之一。
+
+**空间运动（Orbit、Arc Push-in、Fly-through、Counter-tracking、Crane Movement）**
+通过摄影机的空间轨迹、人物与背景的相对运动、前景穿越和透视变化创造空间表现力。可以同时改变距离、高度、观察角度和运动速度，适合持续展现空间关系或保持沉浸流动。
+
+**反应式摄影（Reactive Camera、Camera Lag、Delayed Follow、Camera-led Motion）**
+摄影机可以先于人物运动，也可以对人物动作产生同步或延迟反应。摄影机的追赶、超越、重新捕捉、反向运动和短暂失去目标，都可以成为有意设计的视觉语言，而不一定是失误。
+
+**非线性摄影机运动（Ease-in、Ease-out、Exponential Ease-out、Critical Damping、Speed Ramping、Overshoot、Recoil）**
+通过摄影机速度变化创造重量、阻力、冲击、弹性或精准抵达的感觉。这些术语描述不同的运动模型，为模型与导演提供运动概念参照，但不代表 H3 能够精确执行对应的数学曲线。
+
+### 人物运动与表演技法
+
+人物动作设计可以从身体动力、姿态、表情、空间关系或音乐节奏出发。专业动画原理可用于动画、真人摄影、舞蹈、打斗和角色表演，但应适配媒介的表现边界。以下技法可以独立使用，也可以自由组合。
+
+- **Anticipation（预备动作）**：通过预备动作建立力量与期待，也可以反其道而行以无预备制造冷峻突然感。
+- **Arcs（弧线）**：利用弧线与旋转组织自然或表现性的运动轨迹；机械风格也可刻意使用直线轨迹。
+- **Kinetic Chain（动力链）**：表现力量从脚、胯、躯干到肩、臂、手之间的传递。
+- **Follow-through（随动）**：主体动作发生变化后，头发、衣物、手腕等其他部位继续响应原有动量。
+- **Overlapping Action（重叠动作）**：不同身体部位和运动层拥有不同的时间关系，不同步启动也不同步停止。
+- **Key Pose（关键姿态）**：通过有表现力的姿态强化动作可读性。
+- **Breakdown Pose（过渡姿态）**：设计关键姿态之间的运动路径、重心转换和形态变化。
+- **Moving Hold（活态保持）**：主要姿态相对稳定时，仍保留眼神、呼吸、表情或柔性物体运动。
+- **Exaggeration（夸张）**：根据媒介和艺术目标强化速度、幅度、姿态、节奏或动力关系。
+- **Impact（冲击）**：通过接触、反作用、姿态、速度变化、声音或摄影机响应表现冲击，冲击不一定伴随长时间停驻。
+
+### 阻尼、停驻与收束作为可选技法
+
+当作品需要精准构图抵达、重量收束或造型展示时，以下技法非常有效；当作品需要持续流动或爆发延续时，不必调用它们。
+
+- **临界阻尼抵达（Critically Damped Arrival）**：快速启动覆盖大部分位移，越接近目标构图速度越低，平滑精准落入落幅，无明显过冲。适合角色展示、面部特写抵达、需要稳定阅读的重音画面。
+- **指数缓出（Exponential Ease-out）**：前半程完成大部分位移，后半程速度按比例递减。可配合摄影机推进，也可配合人物转身或镜头横移。
+- **活态停驻（Moving Hold / Living Stillness）**：选择停驻构图时，让躯干保持可读轮廓而眼神、眨眼、呼吸、发丝或衣角仍有细微活动，避免画面像一张死照片。若导演明确选择纯静止、定格插画感或冻结帧，照实写静止也是完全合法的另一选择。
+- **分层收束与出口借力**：若设计了多层共同停驻，可让人物躯干先稳住、头发与衣物稍后平息，形成余韵；停驻后的下一动作可以从当前重心借力启动，也可以为了反差而刻意回站姿或硬切重置，取决于表达目的，不是必须借力。
+
+常见失效写法是只写 `smoothly` 或只写“到达后保持”，却没有速度如何变化、落在什么构图、停驻期间画面里还有什么在动。修正方向是补足可见行为事实，而不是给每个镜头都加一次减速。
+
+### 剪辑与跨镜运动
+
+运动不必在镜头结束前完成。导演可以在动作启动、加速、峰值、接触、减速、停驻或反转的任意阶段切镜。
+
+- **Match on Action（动作匹配剪辑）**：在动作过程中切换观察角度或景别，让动量在切点延续。
+- **Motion Direction Match（运动方向匹配）**：通过相邻镜头运动方向的一致或有意反转连接空间感。
+- **Velocity Match（速度匹配）**：通过前后镜头相近或递变的速度感与运动强度连接段落。
+- **Occlusion Wipe（遮挡转场）**：利用头发、身体、手部、道具或前景物体扫过画面遮挡镜头，在遮挡瞬间衔接下一构图。
+- **Shot Scale Contrast（景别反差）**：通过全身、局部（手、饰品、鞋、眼睛）、面部和极近特写之间的尺度跳跃组织节奏。
+- **Impact Cut（冲击切镜）**：在动作接触、碰撞或视觉冲击瞬间切镜，把冲击感带入下一镜。
+- **Velocity Contrast Editing（速度反差剪辑）**：通过快慢镜头之间的反差建立时间结构，而不只靠镜头内部变速。
+- **Rhythmic Negative Space（节奏留白）**：通过运动密度或剪辑密度的降低形成呼吸空间，使前后的密集段更突出。
+
+一段 8 秒高密度角色 PV 的抽帧观察示例（仅作观察参考，非固定切点模板）：眼睛极近特写、手与饰品特写、全身远景、脚步特写、转身甩发与前景发丝擦镜交替出现——其吸引力来自景别尺度跳跃、局部与全身交替、遮挡转场和动作方向承接，而不是因为每个镜头都减速停住。若原片存在后期变速、补帧或特定生成模型，仅凭抽帧不能断定其原始制作手段。
+
+**艺术匹配与真实继承的区分**：对于独立生成的镜头，艺术上的运动匹配不等于模型实际继承了上一段的姿态和运动状态。需要真实物理状态时，应使用可用的连续生成机制、参考视频或关键帧；采用独立镜头时，应设计成立的影视转场和构图关系。
+
+### 不同创作语言的适用性
+
+不同作品语言和镜头目标适配不同的运动策略。下表说明“什么情况下什么语言更可能奏效”，不是排除清单，也不是固定配方。
+
+| 创作语言 / 目标 | 常用运动策略方向 | 可以反向尝试的选择 |
+|---|---|---|
+| 沉浸观察、空间叙事 | 持续环绕、长镜头调度、连续跟拍、缓慢漂移 | 在持续运动中突然截断或硬切局部特写 |
+| 精准造型、角色展示 | 关键姿态、缓出抵达、活态保持或纯静止造型、景别跳跃 | 造型在运动中短暂一闪而过即切走 |
+| 高冲击节奏 MV | 尺度突变、速度坡道、甩镜锁定、多层协同、景别反差 | 高能量音乐下保持一镜到底的匀速高速跟拍 |
+| 轻盈、俏皮、梦幻 | 弹性回摆、弧线轨迹、夸张预备与延迟、柔和视差 | 干脆利落的直线急停形成反差萌 |
+| 力量、对抗、打斗 | 蓄力与动力链、重心支撑、冲击瞬间与反作用、摄影机震动或后撤 | 重击后立刻无缝接下一招不停顿的连续压制 |
+| 机械、秩序、冷峻 | 匀速直线、等距位移、机械重复、与节拍严丝合缝的硬切 | 机械序列中突然出现一次非线性失控 |
+| 极简、留白、内省 | 完全静止、微表情微动作、极缓慢摄影机漂移 | 静止中突然一次大幅度的视线或空间打破 |
+
+## 03 创作方法
+
+### 运动技法的创作组合方向
+
+以下是不同运动语言的组合方向示例，用于启发而非限制。导演可以混合其中几种，创造新组合，也可以有意违背常规运动关系。
+
+- **高速冲击型**：人物动作爆发、摄影机快速位移、短暂运动模糊、强透视变化与锐利构图形成视觉冲击；可以在峰值直接切走，也可在命中后短暂停顿。
+- **连续流动型**：人物持续运动，摄影机沿空间曲线跟随或反向运动，利用构图演变、光影变化和背景视差维持视觉兴趣；全程不依赖静止落点。
+- **阻尼抵达型**：运动快速接近目标构图，速度逐渐下降，形成精准抵达和具有生命力的停驻；适合需要让观众看清造型细节的时刻。
+- **弹性运动型**：通过过冲、反向回摆、弹性释放和衰减振荡表现轻盈、俏皮或机械弹性；更适用于人物肢体、头发衣物或卡通风格物体的运动表现。
+- **多层协同型**：人物、摄影机、头发、衣物、前景和环境以不同速度、方向与时机共同运动，形成复杂但具有视觉组织的动态画面。
+- **节奏混剪型**：通过局部动作、景别跳跃、速度反差、运动匹配和音乐重音形成跨镜头的时间编舞，动量依靠剪辑接力而不是单镜完成。
+- **微观表演型**：通过眼神、呼吸、表情、手部细节、细微重心变化和摄影机缓慢运动表现情绪，运动幅度小但心理信息密度高。
+- **反差型**：在持续流动与突然截断、高速运动与静止、密集剪辑与长时间观察、丝滑曲线与硬切之间建立表现力。
+
+同样一个用户感受词，例如“很丝滑、突然停住又弹出去”，在导演构思中可以对应多种不同专业语言：丝滑可以是长镜头连续跟拍的沉浸流动，也可以是缓入缓出的平滑曲线；“突然停住又弹出去”可以是弹性过冲回摆，可以是急停后的反向发力爆发，也可以靠后期时间重映射实现。先确定作品想要哪一种艺术效果，再选择对应的运动结构。
+
+### 如何设计与组合复杂运动
+
+设计复杂运动不是堆叠术语，而是把空间、时间、力量、画面和剪辑的关系想清楚。以下思考顺序可按镜头需要自由调整或跳过任何一步：
+
+1. **先定观众体验与运动语言**：这个镜头要让观众感到什么（压迫、自由、优雅、冲击、幽默、宁静）？选定主要运动语言——持续流动、速度坡道、多层协同、弹性、阻尼抵达或静止留白等，不在判断前先默认阻尼。
+2. **设计空间轨迹与相对关系**：人物沿什么路径移动？摄影机沿什么路径移动？两者是同向、反向、交错还是一静一动？前景与背景如何产生视差和遮挡？
+3. **分配时间与速度结构（Timing & Spacing）**：哪里持续加速、哪里保持匀速、哪里出现速度坡道或停顿？动作重音与音乐节拍、声音事件是同步还是错位？
+4. **安排关键姿态与构图演变**：起点、过程峰值、转折点、结束构图分别是什么？构图像素级的变化来自人物移动、摄影机移动还是两者叠加？姿态需要停驻还是在运动中掠过？
+5. **叠加次级运动与运动渲染**：头发、衣物、道具如何响应主运动（延迟、拖曳、回弹）？哪些瞬间出现运动模糊、径向拖影、清晰恢复、焦点变化或光影响应？
+6. **决定切点与跨镜承接**：这一镜在哪一刻切出去（运动中、峰值、命中、停驻后）？下一镜靠动作匹配、方向匹配、速度反差、遮挡转场还是硬切冲击接起来？独立生成镜头不要假定模型会自动继承上一镜末态。
+
+### 将运动设计表达为 H3 提示词
+
+提示词应尽可能准确地传达当前镜头的具体艺术设计，可以同时使用专业运动术语和可见行为描述。专业术语提供运动概念，可见行为描述帮助模型理解具体实现目标。
+
+根据当前镜头的实际需要，可以表达：
+
+- 人物和物体的具体运动过程（身体哪个部位先动、沿什么路径、到达什么位置）；
+- 摄影机的空间路径、方向和速度变化（推进、拉远、横移、环绕、升降、变焦及各自快慢）；
+- 人物与摄影机的相对运动（谁在靠近谁、相对速度如何变化）；
+- 动作的动力来源、身体传递和惯性响应（蓄力、重心、动力链、头发衣物的延迟弧线）；
+- 关键姿态、构图演变和视觉重音（画面尺度、主体位置、视线焦点）；
+- 运动模糊、透视、视差与清晰度变化（何时模糊、何时锐利、背景如何流动）；
+- 动作、音乐、声音和剪辑的时间关系。
+
+**密度原则**：复杂运动可以使用高密度提示词进行深入描述。描述密度应来自有效的运动信息，而不是重复形容词或堆砌近义词。写“肩部先转、头部晚半拍跟上、长发沿惯性甩向画面左侧并在峰值形成短暂模糊，抵达近景时发丝恢复清晰”，比连写三个 `smooth, fluid, graceful` 有效得多。
+
+**正反对照**：
+
+- 临界阻尼推进示例：`Critically damped camera motion. The camera surges forward, covering most of its displacement rapidly, then progressively decelerates into the intended facial composition.` 这比单独写 `smooth camera movement` 具体得多。
+- 如果作品需要连续高速环绕，则应直接描述环绕轨迹、人物与摄影机的相对运动、速度演变和空间效果（例如 `The camera orbits continuously around her at high speed, circling from her left side to directly behind her while she spins in the opposite direction, background lights streaking into parallax lines.`），不必附加阻尼或停驻。
+
+**如何使用 §04 的完整实测提示词库**：当设计相关运动效果时，应主动读取对应组的**完整原始提示词**（含共同前缀、`TIME`/`ACTION`/`CAMERA` 全段与实验尾句）作为参考母稿，理解它如何把人物动作与摄影机运动写在同一个段落结构里，再结合当前镜头改写。不要只读理论总结，也不要只摘一两个英文短语塞进正文。完整提示词范例往往比抽象原则更能帮助模型理解“这种运动在 H3 里是怎么被描述的”。
+
+### 运动设计的精度层次与实现路线
+
+严格区分四个层次，不要把模型能力边界误当成限制导演想象力的理由：
+
+| 层次 | 含义 | 谁负责 |
+|---|---|---|
+| 设计精度 | 导演把运动设想得多完整、多细（速度曲线、时间结构、关键姿态、多层关系） | AI 导演——应放手设计，不因 H3 未必精确执行就自我阉割设计 |
+| 提示词引导精度 | 文本向模型传达这些设计的清晰与具体程度 | AI 提示词创作——用专业术语+可见行为写清楚 |
+| 模型实际控制精度 | H3 当前对速度曲线、帧级时机、精确姿态的真实遵循能力 | Provider 能力边界——属于客观技术事实 |
+| 最终成片精度 | 经过生成、选片、剪辑、变速、关键帧或后期处理后达到的画面精度 | 完整生产链共同决定 |
+
+因此：
+
+- H3 不能保证精确执行复杂时间轴，**不代表 AI 不应该详细设计复杂时间轴**；H3 不能保证严格实现某条速度曲线，**不代表不能使用专业速度术语和具体时间描述进行软引导**。
+- 文本描述是方向锚定而非帧级控制器：提示词里写 `0.4s` 或 `exponential ease-out` 可以帮助模型理解节奏意图，但不能把文本描述误认为模型已经具备帧级控制能力。
+- 当成片需要精确速度曲线、关键姿态、动作时机或切点时，根据实际可执行能力选择实现组合：提示词引导、参考视频（`ref_modifiers` 或动作参考输入）、首尾帧/关键帧/Pins 状态约束、连续生成机制、独立素材分段生成后精确剪辑，或后期时间重映射/补帧/变速。具体参数写法以当前 Provider 权威配置和 `capability list` 查询为准。
+
+## 04 H3 实证知识与完整提示词库
+
+### 实证来源与统一生成条件
+
+本节完整保存 2027-01-01 真实 H3 运动基准实验 **`BENCH_MOTION_15S_6SHOT`** 的六组提示词与实测结果。
+
+**原文保真说明**：A–F 六段各自独立生成。每段实际提交的完整提示词由实验脚本 `motion_benchmark_shots.py` 严格拼接：`STYLE 共同前缀 + "\n\n" + prompt.txt 中对应 [Shot N] 块（从 [Shot N] 到 CAMERA 段末尾） + "\n\n" + 共同实验尾句`。下方各组代码块中的英文就是按该脚本逐字拼接出的**完整提交原文**（含原有换行与标点），不是片段摘录，也没有为了入库而润色改写。旧版文件曾只截取部分段落、删掉 B 的机械阻力句、C 的蓄力爆发 ACTION、E 的头发模糊清晰 ACTION 和 F 的整个 CAMERA 段——本次已从原始 `prompt.txt` 与生成脚本完整恢复。
+
+**共同生成条件（A–F 完全一致）**：
+
+| 项目 | 实际配置 |
+|---|---|
+| 生成任务与通道 | H3 Ref2VA（参考图生视频），ComfyUI API 工作流 `workflow.api.json` |
+| 角色参考图 | `<Picture 1>` = `ref01_qingling_traveler.png`（参考条件中角色为软身份参考，非强制首帧） |
+| UNET | `Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors` |
+| LoRA | `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors`（强度 1.0） |
+| CLIP / 视频 VAE | `qwen3vl_32b_minimax_h3_ultra_uncensored_heretic_int8_convrot.safetensors` / `minimax_h3_video_vae_fp16.safetensors` |
+| 采样配置 | `euler`；sigma 经开关节点选入 beta 12 步 + `ExtendIntermediateSigmas`（`start_at_sigma=0.75`、`end_at_sigma=0`、`steps=2`）分支 |
+| 种子 / 音频输入 | 固定 `noise_seed = 20270101`；静音 wav 音频输入（无声轨事件引导） |
+| 画幅与帧参数 | `2:3`、0.4MP，实测原始文件 `544×800`、24 FPS；请求 2.5s，H3 对齐输出 73 帧原始片段 |
+| 原始产物与拼接 | 每段原始文件 `raw/shotA.mp4` … `raw/shotF.mp4`（各 73 帧）；拼接脚本各取 60 帧窗口（起始帧偏移 A=0、B=0、C=13、D=0、E=13、F=0）拼成 15.000s / 360 帧的 `BENCH_MOTION_15S_6SHOT.mp4` |
+
+**阅读实验结果时注意三点**：
+
+1. 拼接成片的 `BENCH_MOTION_15S_6SHOT.mp4` 对 C 和 E 裁掉了前 13 帧（约 0.54s），因此看拼接片时 C、E 的蓄力或前段保持时间会显得比原始 `raw` 片段更短；评估单组运动时间结构应优先看未裁剪的 `raw` 片段或记住该偏移。
+2. 另有 `motion_benchmark_gen.py` 用同一份 `prompt.txt` 单次调用 15s 生成的对照文件（产物记录为 `BENCH_MOTION_15S_SINGLE_CALL_RAW.mp4`）；本节 A–F 的效果记录以**六段独立生成**为准，单次调用内多镜头连续生成与六段独立生成不是同一条件。
+3. 代码块末尾的 `One unbroken 2.5-second shot. Silent motion study...` 与开头的白底 2D 动漫 `STYLE` 是本次实验隔离条件的一部分，不是运动技法的组成部分；迁移到正片时应替换或删除。
+
+### 六组实验结果总览
+
+| 组别 | 探索方向 | 实测画面结果 | 未实现 / 关键边界 |
+|---|---|---|---|
+| A | 常规平滑推近（对照） | 平稳转身、匀速舒适推近到面部近景，动作连贯自然 | 无强速度反差，作为基线参照 |
+| B | 临界阻尼推进 + 指数缓出 | 从侧背快速转向镜头并前推，前段覆盖大部位移，抵达近景后稳定保持，发丝与表情仍有微动 | 未测试亚秒级；不保证数学级精确曲线 |
+| C | 速度坡道 + 蓄力爆发 + 悬停感 | 大角度旋转（一度转向背身再甩回镜头）、头发裙摆明显展开，后段推近至面部近景，快慢对比强烈 | `dramatic temporal deceleration` 是软引导，不等于精确后期变速 |
+| D | 弹簧式摄影机（欠阻尼） | 人物猛转头，头发甩出后段并出现回摆；人物身体有惯性层次 | **摄影机过冲、回弹与衰减振荡未明确实现**；景别停在近景而未推进到预期紧特写 |
+| E | 甩镜锁定 + 模糊转清晰 | 前段保持中景，突然极快推进出现明显方向性模糊，抵达面部近景瞬间模糊消失、眼睛与脸清晰锐利 | 高速爆发时机与持续时长非帧级可控；短镜/亚秒未验证 |
+| F | 关键姿态主导 + 多层惯性 + 同步推进尝试 | ACTION 侧最完整：蓄力—爆发转头—微笑 Hero 姿态—头发缎带衣物延迟弧线与回摆—保持期间眼神微笑活着；峰值附近有运动模糊 | CAMERA 中写的 `sharp synchronized punch-in` **未充分推进到紧面部特写**，景别主要停在中近景 |
+
+组合提示词验证的是“这一整套写法在该配置下的整体表现”，不能反推其中某个英文短语单独使用也必然有效。
+
+### A 组：常规平滑推近（对照组）
+
+- **参考用途**：作为运动设计的基线对照，帮助导演判断“平滑舒适”与“有阻尼/有速度坡道”在画面上的真实差别；也适用于本身就需要平稳、无夸张变速的镜头。
+- **实际实现的视觉效果**：人物轻轻转向镜头、对视并微笑，头发衣物自然运动；摄影机以稳定舒适的速度从中景推到面部特写，没有夸张加速、制动或过冲。
+- **未实现/边界**：刻意不含强速度反差或冲击落点；不应把 A 的平稳写法误当作所有“高级感 MV”的答案。
+- **迁移方法**：迁移到其他风格时保留 `conventional smooth push-in ... steady, comfortable speed` 的摄影机速度声明和人物自然动作描述，替换画风与角色前缀即可。
+
+**A 组完整原始提交提示词**：
 
 ```text
-快速启动 → 瞬间加速 → 非线性减速 → 接近静止 → 微小余动 → 下一次爆发
+High-key 2D anime illustration in motion, pure white seamless studio background with soft high-key lighting and a faint pale-aqua bloom, no room, no horizon, no scenery. <Subject 1> is the single anime heroine from <Picture 1>: preserve her identity, face, long pale-golden softly wavy hair with white five-petal blossoms and pale-blue ribbon above her left ear, cream-white gold-embroidered travel dress with sheer long sleeves, golden star brooch, crossed brown belts, small star-clasp pouch, layered gold-trimmed skirt over pale-blue underskirt. Clean thin warm-brown lineart, soft cel-shaded skin with airbrushed blush, luminous hair highlights, crisp glossy eyes with star catchlights, flat pearl-white and pale-gold fills, delicate watercolor bloom. Not a photograph, not live-action, not 3D, not a doll. One character only, no text, no test labels, no captions. This clip is ONE unbroken shot, no cuts.
+
+[Shot 1]
+TIME: 00:00.000–00:02.500.
+
+ACTION:
+She gently turns her shoulders and face toward
+the camera, makes eye contact and smiles.
+Her hair and clothing move naturally.
+
+CAMERA:
+A conventional smooth push-in from a medium
+shot to a facial close-up at a steady,
+comfortable speed. No exaggerated acceleration,
+braking, overshoot or motion blur.
+
+One unbroken 2.5-second shot. Silent motion study, no dialogue, no music, no sound effects. No cuts, no text or labels.
 ```
 
-像运动受到无形阻尼：越接近目标构图或目标姿态，速度越低，最终精准停在可读、漂亮、有表现力的状态。重点不在于“全程慢”，而在于**速度变化 + 抵达位置 + 停驻时的生命感**。
+### B 组：临界阻尼推进与指数缓出
 
-### 2.2 参考视频的可见节奏拆解（观察示例，不是模板）
+- **参考用途**：需要快速接近目标构图、越接近越慢并最终稳定停留在可读面部特写或造型画面的镜头（角色展示、情绪重音、海报式落幅）。旧文件遗漏的 `A distinct sensation of mechanical resistance and controlled braking.` 是本组 CAMERA 原文的一部分，完整保留。
+- **实际实现的视觉效果**：人物从偏侧背的角度快速转向镜头并配合推近，前段完成大部分位移，随后明显减速，精准落入面部近景后长时间稳定保持；停驻期间发丝和细微表情仍有活动，画面没有冻结成静态图。
+- **未实现/边界**：未验证压缩到 0.2–0.7s 亚秒镜头的表现；不保证每次严格按指数数学曲线或固定帧数停驻；需要足够时长容纳“快速位移+减速+保持”三段。
+- **迁移方法**：写这类效果时保留三层结构——`Critically damped camera motion` 概念词 + 具体位移速度事实（`lunges forward rapidly, covering most of its displacement immediately`）+ 抵达后构图与生命感（`settles precisely into ... while hair and breathing remain subtly alive`）。若只需减速落幅而不需要“机械阻力感”，可酌情删减末尾阻力句。
 
-以下时间来自按每秒四帧抽样的估计，只用于说明“高密度切镜为何不累”：不同景别与局部特写交替，动作与镜头各自有爆发/停驻，短切之间仍有呼吸。
-
-| 时间 | 画面设计 | 运动与节奏特征 |
-|---|---|---|
-| 0–0.75s | 人物摆姿，迅速进入面部近景 | 快速改变景别，短暂停驻 |
-| 0.75–1.25s | 眼睛极近特写、闭眼睁眼 | 微动作承担视觉重音 |
-| 1.25–1.75s | 手部、饰品、发饰特写 | 局部动作与细节展示 |
-| 1.75–2.5s | 突然切至全身远景 | 景别反差，姿态展示 |
-| 2.5–3s | 鞋子与脚步特写 | 局部动作重音 |
-| 3–3.5s | 抱臂姿态 | 动作收束，短暂保持 |
-| 3.5–4.5s | 转身、回眸、双马尾甩动 | 主体转动与头发惯性错位 |
-| 4.5–5s | 青色头发扫过画面 | 前景遮挡式转场 |
-| 5–5.5s | 手势、俯身、表情变化 | 快速动作与构图切换 |
-| 5.5–6.25s | 手掌伸向镜头 | 强透视、前景遮挡 |
-| 6.25–7s | 侧身笑容、手部动作 | 动作逐渐收束 |
-| 7–8.02s | 回眸面部近景 | 长于前面镜头的停驻与微表情 |
-
-**不要照抄 12 个切点或 8 秒结构**。要吸收的是：景别跳跃、局部/全身交替、动作收束与微表情停驻、遮挡转场、各层错开收尾。
-
-### 2.3 从“动作编排”升级到八层运动设计
-
-只写“人物转身、摄影机推近”停留在 Action 与 Timing；真正决定运动质感的是后六层。导演可以按作品需要只展开其中几层，但读回提示词时应能回答这些问题：
-
-| 设计层级 | AI/导演应回答的问题 | 常见落点 |
-|---|---|---|
-| Action | 人物/物体具体做什么动作？ | 转身、回眸、挥手、出拳、推近、甩镜 |
-| Timing | 动作在段内/乐句的哪一拍发生？ | 起止时间、拍点、切点、停顿位置 |
-| Spacing | 动作速度如何变化：匀速、加速、减速、突然收住？ | 慢起快收、指数缓出、速度坡道、加速间距 |
-| Key Pose | 动作抵达什么可读、可停留的关键姿态或构图？ | 落幅姿态、面部近景、Hero Pose、手部/眼神特写 |
-| Motion Hierarchy | 谁是主运动，谁服从：人物、摄影机、头发、衣物还是前景？ | 人物主导/摄影机主导/双主运动避免互抢 |
-| Follow-through | 主体停止后，哪些层次继续运动并如何衰减？ | 头发/衣摆/饰品/呼吸/眼神的延迟余动 |
-| Motion Rendering | 高速运动如何被视觉化：模糊、拖影、径向拉伸、清晰恢复？ | 峰值模糊、抵达锐利、不是全程柔焦 |
-| Editorial Rhythm | 何时切镜、停驻、变速；相邻镜头如何接上节奏？ | 景别跳跃、运动匹配剪辑、留白、节奏漂移修正 |
-
-**判断顺序**：先定关键姿态与主运动权，再排速度曲线与镜头切点，最后才写“怎么让高速运动被看见”。不要把所有运动层同时写成主运动。
-
-## 3. 可独立或叠加的运动技法
-
-### 3.1 七项核心技法
-
-| 技法 | 英文 | 要写清的事实 | 常见错误 |
-|---|---|---|---|
-| 指数缓出 | Exponential Ease-out | 快速推近/旋转/移动；前半程完成大部分位移；接近目标构图时急剧减速，平滑精准抵达 | 匀速推到点后突然停；只写 smoothly/fluidly |
-| 惯性余动 | Follow-through | 躯干/转身结束后，头发、衣摆、饰品、流苏继续运动，再逐渐平息；不同部位不同时停止 | 身体停住即全部冻结；头发像贴在头上 |
-| 姿态停驻 | Pose Hold / Living Stillness / Moving Hold | 到达表现力最强的姿态后短暂保持；躯干近乎静止，但眼神、眨眼、呼吸、发丝仍活动 | 定格成静态照片；停驻时整张画面不再呼吸 |
-| 景别跳跃 | Shot Scale Contrast | 全身、半身、面部、眼睛、手/饰品/鞋之间大幅切换；用尺度反差制造重音 | 所有镜头同一景别缓慢推拉；或只靠盲切 |
-| 前景擦镜 | Occlusion Wipe | 头发、手掌、肩背、衣摆扫过镜头遮挡画面，掩盖空间/机位跳跃，再揭示下一构图 | 遮挡太久挡住关键脸/接触点；遮挡物与揭示内容无因果 |
-| 重音式变速 | Accent-driven Speed Ramping | 动作爆发、切镜、构图抵达对应真实音乐重音/动作事件；整段不是同一速度 | 整段匀速；或每拍都塞满同一种变速 |
-| 多层运动错相 | Overlapping Action | 摄影机、躯干、手、头发、衣物、面部各有启动/停止曲线，互相错开 | 所有层同一瞬间启动、同一瞬间停止 |
-
-### 3.2 非线性速度、关键姿态与运动渲染技法库
-
-下表的“验证状态”只代表 2027-01-01 H3 分段组合实验的可见结果，不是单个英文短语的因果证明；“待验证/尚未测试”项只能作为导演备选，不得在提示词或交付说明里冒充已验证能力。
-
-| 技法 | 英文写法线索 | 验证状态 | 适用场景 | 使用边界 |
-|---|---|---|---|---|
-| 临界阻尼推进 | Critically damped camera motion | 组合实测有效（B） | 精准构图、视觉重音、快速推近后长停驻 | 不等于物理精确曲线；需配合可见的快速前冲与减速事实 |
-| 指数缓出 | Exponential ease-out | 组合实测有效（B） | 大部分位移在前段完成，后段逐渐减速 | 不写精确速度倍率或帧数硬指令 |
-| 速度坡道 | Speed ramping / Strong fast-slow velocity contrast | 组合实测有效（C） | 舞蹈转身、回眸、情绪爆发、音乐重音 | 需要足够动作过程；不一定适合单纯短促推镜 |
-| 时间减速/悬停 | Dramatic temporal deceleration | 部分有效（C） | 爆发后进入近乎悬停的停驻构图 | 组合中可见，不单列为独立已验证关键词；精确变速交后期 |
-| 甩镜锁定 | Whip-to-lock cinematography | 组合实测有效（E） | 高节奏 MV、时尚广告、重音前的快速锁定 | 高速爆发时机不保证；短镜/亚秒未验证 |
-| 模糊转清晰冲击 | Blur-to-sharp impact | 组合实测有效（E） | 视觉冲击、音乐重音、从高速运动落到清晰特写 | 只写峰值短暂模糊，不写全程柔焦；清晰恢复要绑定到达构图 |
-| 关键姿态主导 | Key-pose-driven animation | 组合实测有效（F） | 动漫 PV、MV、动作动画、角色展示 | 先设计抵达姿态；不保证自动带动摄影机推近 |
-| 活态停驻 | Moving hold | 组合实测有效（B/F） | 回眸、角色展示、停驻构图、微表情 | 需留足阅读时间；大运动停止但小运动继续，不是冻结 |
-| 延迟惯性余动 | Delayed inertial arcs | 组合实测有效（F） | 转身、甩头、跳跃、服装/饰物收势 | 组合验证；精确衰减曲线不保证，按帧看片确认 |
-| 弹性回弹（头发/衣物） | Rebound / overshoot | 部分可见（D/F） | 次级运动的轻微过冲与回摆 | 只能限定在头发、衣物等次级层；不要直接推定为摄影机轨迹 |
-| 弹簧式摄影机 | Spring-like camera movement / Inertial overshoot / Subtle recoil / Diminishing elastic oscillation | 未明确实现（D） | 概念上用于弹性运镜 | 容易转化为头发/衣物弹性而非摄影机轨迹；精确轨迹需明确可见位移、关键帧/参考或后期 |
-| 运动匹配剪辑 | Match cut on motion / speed | 本轮未测（导演技法） | 高频混剪、翻拍、相邻镜头动作方向与速度呼应 | 靠分镜、切点与剪辑控制，不归功于 H3 文本词 |
-| 亚秒级阻尼运动 | Sub-second damped motion | 尚未测试 | 0.2–0.7s 极短镜头的爆发/制动/停驻 | 不要写成 H3 文本硬保证；用独立镜头生成、分组或后期剪辑控制 |
-
-这些技法是供导演选择的创作能力，不是每个镜头都必须使用的动作公式。
-
-## 4. 阻尼暂停不等于冻结：各运动层独立收束
-
-| 运动层 | 爆发阶段 | 阻尼停驻阶段 |
-|---|---|---|
-| 摄影机 | 快速推拉、环绕、甩移 | 减速锁定构图，留出微小呼吸或稳定落幅 |
-| 人物躯干 | 快速转身、摆姿、下沉/拔起 | 保持目标姿态，重心仍压实 |
-| 手部 | 明确手势、伸向镜头 | 轻微调整、指尖余动 |
-| 头发 | 大幅甩动、扫过前景 | 惯性回摆、逐渐平息 |
-| 衣物/饰品 | 随身体运动、摆动 | 逐渐平息，晚于躯干停止 |
-| 面部 | 表情切换、睁闭眼 | 眨眼、微笑、眼神变化、呼吸 |
-| 剪辑 | 密集切换、短切重音 | 短暂留白或较长停驻，让微表情被读到 |
-
-**口诀：大运动停止，小运动继续。** 这样既有定格插画/海报式的造型美感，又保留视频的生命力。各层停驻顺序由导演按镜头设计，不必每镜七层全写；有意整镜完全静止也合法，但那是另一个明确选择，不是“阻尼停驻”的默认结果。
-
-## 5. 把 Hero 的“突兀”改成“有抵达”
-
-Hero / 峰值姿态突兀，通常不是“姿态不够美”，而是缺少以下环节中的多项：
-
-1. **进入前有原因**：姿态前有预备、加速路径、转向/下沉/起身的动力来源，不是凭空弹出；若设计就是硬切突现，则让切点有音乐/视觉因果，并明确这是选择。
-2. **抵达有减速**：身体与/或摄影机在接近目标构图时减速、精准落入落幅；不要一直匀速到点再硬停。
-3. **停驻有生命感**：躯干保持可读轮廓，但眼神锁定/变化、呼吸、眨眼、发丝余动仍在；时间长短跟乐句/重音需要走，不设固定秒数。
-4. **余动分层**：头发、衣摆、饰品晚于躯干停止；摄影机也可能先停或稍后锁定，不要所有层同一瞬间死掉。
-5. **出口接得住**：停驻后的下一动作从当前重心/朝向/姿态借力启动，或由下一重音触发新的爆发；不要默认回到站姿重置。
-6. **周围镜头让峰值可读**：用景别反差、前景遮挡、局部特写与较长的停驻镜头把峰值托起来；不是把更多动作塞在同一秒里。
-
-**反例（不要这样写）**：
-- `She snaps into the final pose and holds. The camera pushes in smoothly. Then she turns away.`
-  （没有抵达路径、没有摄影机减速、停驻时各层一起冻结、出口直接重置。）
-- 每个镜头都写 `smoothly and gracefully`，却没有速度变化、抵达位置、哪一层还在动。
-
-**改写方向（示例，不是固定模板）**：
-- `On the beat, her turn whips around; as her shoulders come square, the spin brakes sharply into a low, chest-open pose. The camera pushes in fast and eases to a stop as her face lands in frame. Her torso holds the pose while her ponytail swings past her shoulder and settles a beat later; she breathes, blinks, and locks her eyes on the lens. On the next accent she rises straight out of that pose into the next step.`
-
-## 6. 编译进现有产物（不新增字段）
-
-- **`art-direction.json`**：写进 `director_intent.rhythmic_direction` / `visual_direction` / `choreographic_arc` / `hero_visuals`（导演声明使用了哪种运动语言：阻尼式到达、关键姿态主导、速度坡道或模糊锁定；哪些重音/收束/转场采用，哪些段有意匀速/静止）。
-- **`dance-composition.json`**：写进动作 `description` / `motion_detail` 的入口动量、加速、制动、姿态收束与出口余势；`holds` 只表示导演设计的保持，不设固定时长；Hero 块仍按现有字段，阻尼节奏帮助说明它如何被进入、停驻与带出。
-- **`storyboard.json`**：摄影 `path / trigger / end framing` 写清快速启动—减速—落幅；若有主运动权切换、运动渲染（峰值模糊/清晰恢复）或匹配剪辑，写进已有镜头描述与 `transition_in/out`；切镜、景别反差与音乐事件对齐；各层收尾可分配在镜内时间轴或跨镜承接中。
-- **H3 提示词**：写观众看得到的速度变化、抵达姿态、各层余动、模糊/清晰变化与下一动作起点；导演 JSON 里保留专业术语便于决策。H3 英文正文可少量使用 §12 已验证的组合短语，但必须绑定可见动作事实，不把术语串成堆料，也不写精确帧数/精确速度曲线硬指令（见 §7、§14）。
-
-## 7. H3 提示词表达与执行边界
-
-**已验证可用的组合写法（原句见 §12）**：
-- 临界阻尼推进 + 指数缓出 + 活态停驻（B）：快速前冲覆盖大部分位移，随后明显减速并精准落入近景；最后保持构图，头发与呼吸仍有细微活动。
-- 速度坡道 + 快慢反差 + 时间减速（C）：慢蓄力、突然高速推近、后段几乎悬停但不成冻结图像。
-- 甩镜锁定 + 模糊转清晰（E）：极快轴向推进产生短暂方向性运动模糊，抵达最终构图的瞬间 blur 消失、眼睛异常锐利。
-- 关键姿态主导 + 延迟惯性余动 + 活态停驻（F）：短预备后爆发式肩头转动，躯干迅速抵达经过设计的 smiling hero pose 并收住，大运动停止后头发/缎带/织物继续延迟回摆，眼神、呼吸、微笑保持活着。
-
-**可以写**：
-- 具体的速度变化与抵达位置：`whips around ... brakes sharply into ... pose` / `pushes in fast, then eases to a stop as her face lands in frame`；
-- 各运动层的收势关系：`her torso holds the pose while her ponytail swings past and settles a beat later` / `her sleeve keeps moving after her arm stops`；
-- 停驻中的生活感：`she breathes, blinks, eyes locked on the lens` / `a small smile forms while her hair settles`；
-- 下一动作的出发：`on the next accent she rises out of the held pose into ...`；
-- 少量已验证组合短语：`Critically damped camera motion`、`Exponential ease-out`、`Strong fast-slow velocity contrast`、`Whip-to-lock cinematography`、`Blur-to-sharp impact`、`Key-pose-driven animation`、`Moving hold`、`Delayed inertial arcs`；每镜最多取与当前运动事实直接相关的少数几条，不作为装饰词堆叠；
-- `Dramatic temporal deceleration` 只在 C 类速度坡道语境中作部分有效表达，不单独当作精确时间减速保证；
-- 重音、景别/遮挡转场与真实秒点（来自 `music-analysis` / `cuts_manifest` / `storyboard`）。
-
-**不要写**：
-- 只写 `smooth / silky / fluid / graceful / high quality animation` 等空泛装饰词替代具体运动信息；
-- 一镜里同时要求多次急停、慢放、再加速的精确速度曲线或亚秒级时间表（H3 对曲线与帧级时机只作近似引导；需要精确变速/补帧/定格帧时，走成片后期或授权的 `<Video N>` 参考继承，不默认与生成叠加同一效果）；
-- 把 `settles` 当每句默认连接词（它是可观察事实时才用；平凡动作不要靠副词撑气氛）；
-- 用精确帧数或速度倍率数字冒充可执行控制；
-- 把 `Spring-like camera movement`、`Camera overshoot and recoil`、`Inertial overshoot`、`Subtle recoil`、`Diminishing elastic oscillation` 当作已验证的摄影机轨迹指令：D 组中这些描述更容易被转化为头发/衣物/身体的弹性运动，摄影机没有明确完成过冲、反向回弹与衰减振荡。需要弹簧式摄影机时，改写为明确可见的摄影机位移与落幅，或交关键帧/参考/后期控制。
-
-**模型边界**：以上是可见效果的写作方向，不代表模型能精确执行指数曲线、指定帧数的 hold 或亚秒级时间表。成片后按实际帧检查抵达落点、停驻是否冻结、头发/衣摆是否与身体错开、模糊是否在抵达时恢复清晰；若需要帧级精确的 speed ramp / freeze frame / 高频切镜，交后期或时间轴剪辑，不把 H3 提示词写成硬保证。
-
-## 8. 导演自检（按实际设计读，不做关键词打分）
-
-- [ ] Hero/峰值/收束是否有一个可见的进入或预备过程？若设计为硬切突现，是否有明确音乐或视觉因果？
-- [ ] 身体/摄影机抵达目标构图时是否减速并精准落幅，而不是匀速到点硬停？
-- [ ] 停驻时是否“大运动停止、小运动继续”？还是整张画面一起冻结成静态照片？
-- [ ] 头发、衣摆、饰品的收势是否与躯干错开，还是同时死掉？
-- [ ] 停驻后的下一动作是否从当前重心/朝向/姿态借力启动，还是重置回站姿？
-- [ ] 是否只在导演选择的重音/收束/转场使用，而不是变成每秒一次停住的机械模板？
-- [ ] 提示词是否写了具体速度变化、抵达姿态与余动，而不是只堆 smoothly/fluid/silky？
-- [ ] 若用户明确要匀速、静止、机械节拍或反节奏流动，是否尊重该选择而没有强行加阻尼停顿？
-
-### 8.1 运动设计追加自检（复用创作闭环自检）
-
-- [ ] 是否只写了动作顺序与发生时间，却没有写运动速度如何变化（Spacing）？
-- [ ] 是否明确了要抵达的关键姿态/构图，以及抵达方式（减速、制动、切镜或硬切）？
-- [ ] 人物与摄影机是否同时争夺主运动权？能否指出本镜的主运动、服从层与停顿承担者？
-- [ ] 极短镜头是否塞入过多独立动作、多次极限转体或摄影机反转？能否删减、拆镜或交给分组生成/后期？
-- [ ] 停驻是否有足够的视觉阅读时间，还是刚抵达就被切走或继续乱动？
-- [ ] 次级运动是否有合理的物理延迟（头发/衣物晚于躯干启动与停止），而不是全部同起同停？
-- [ ] 模糊、清晰、停顿与切镜是否服务于明确的视觉重音，而不是持续柔焦、无因果擦镜或平均分配？
-- [ ] 作品需要的精确速度、帧级停驻或亚秒节奏，是否超出了 H3 提示词软引导能力？若是，是否已选择参考视频、关键帧、分段生成或后期剪辑？
-
-## 9. 注册与边界
-
-- 注册 ID：`L2.damped_kinetic_choreography`（兼容旧 ID）；知识标题扩充为「运动质感、非线性速度与时间编舞（Motion Dynamics & Temporal Choreography）」，保留原阻尼式节奏编舞作为子集；路由：`dance`、`motion_transfer`、`drama`；状态 `packaged`，按需加载；语义域 `action` / `time` / `camera`。
-- 触发：Hero/峰值/段尾/开场突兀、动作或运镜匀速到点硬停、停驻像冻结、头发衣摆不与身体错开、高密度舞蹈/角色展示/时尚/战斗动作需要阻尼式收势与重音变速；也覆盖“视频很丝滑但没重音、动作机械、舞蹈没节奏、运镜没冲击、翻拍不像原片、打斗软、人物一直乱动、高级动漫 PV、时尚角色展示”等体验词背后的运动设计问题，由现有 Reframe 与 HNSW 语义召回按需命中，不建立关键词匹配表或固定触发脚本。
-- 排除：用户明确要求完全匀速/机械节拍/纯静止/反节奏流动；普通静态对话；只做后期精确变速而不涉及 H3 动作设计。
-- 落点：只写进现有 `art-direction` / `dance-composition` / `storyboard` 与 H3 提示词；不新增 Schema、Gate、JSON、资产系统或固定节奏配额。
-- 相邻模块：`L2.slow_rhythm_accents`（慢歌卡点与慢起快收）、`L2.moving_hero`（运动中完成 Hero 构图）、`L2.explosive_momentum`（爆发、制动、动量继承）、`L2.high_speed_camera`（Tracking Burst / Whip Pan / Camera Lag / Reacquisition）、`L2.combat_melee`（武打攻防链）、`L2.post_production_vfx`（精确变速/闪切/后期边界）、`L2.hero_composition`（开场英雄关键帧的构图入口）。本模块处理“运动质感、非线性速度与时间编舞的组织”，不替代这些模块各自的判断。
-
-## 10. 导演决策层级（L1–L4）
-
-运动设计不是只在写提示词时才想；应按现有导演决策层级落地：
-
-| 决策层级 | 应增加的思考 | 产物落点 |
-|---|---|---|
-| L1 整片级 | 整体运动气质、快慢结构、剪辑节奏：例如高节奏 MV 是否采用关键姿态主导的运动语言 | `director_intent.rhythmic_direction` / `visual_direction` / `choreographic_arc` |
-| L2 段落级 | 哪些音乐乐句需要蓄力、爆发、停驻或连续运动；哪一段允许安静或匀速 | 段落节拍、舞句/场景动作弧、音乐事件响应 |
-| L3 镜头级 | 主运动权、关键姿态、速度曲线、次级运动、模糊与清晰、镜头长度与停驻阅读时间 | `storyboard` 摄影路径、动作过程、段内时间轴、H3 镜头正文 |
-| L4 生产级 | 通过提示词、参考视频、关键帧、分段生成还是后期实现 | 提示词正文、参考输入、关键帧绑定、分段/剪辑/后期清单 |
-
-例如一支高节奏 MV 可以在 L1 决定采用“关键姿态主导 + 间歇甩镜锁定”的运动语言，但不能因此让所有镜头都使用快速推近和阻尼暂停；每个 L2 段落、每个 L3 镜头仍需独立判断，L4 再按控制精度选择实现方式。
-
-## 11. 语义触发与导演思考（供 Reframe / HNSW 召回）
-
-下表用于解释“体验词背后应该识别出的专业问题”，**不是关键词匹配表，也不是脚本触发规则**。继续使用现有 Reframe、导演决策与 HNSW 语义召回；命中本模块不代表必须使用某技法，导演仍需结合作品气质取舍。
-
-| 用户表达或创作需求 | AI 应识别的专业问题 | 优先阅读 |
-|---|---|---|
-| 视频很丝滑 | 非线性速度、运动间距、惯性余动是否只是匀速顺滑？ | §2.3、§3.1、§3.2 |
-| 有阻尼暂停感 | 临界阻尼、指数缓出、活态停驻如何组合？ | §2.1、§3.2、§12.1 |
-| 高级动漫 PV | 关键姿态、时间编舞、速度渲染与景别反差如何设计？ | §2.3、§10、§12.4 |
-| 运镜很有冲击力 | 快速推进、甩镜锁定、透视变化与清晰恢复如何落到构图？ | §3.2、§12.3、§14 |
-| 舞蹈没有节奏感 | 动作重音、速度反差、停顿爆发是否与乐句对应？ | §3.2、§5、§10（L2 段落级） |
-| 人物动作很机械 | 动力传递、运动错相、惯性余动与姿态抵达是否缺失？ | §2.3、§4、§8.1 |
-| 翻拍不像原片 | 时间保真、运动曲线、景别跳跃与剪辑结构是否只复刻了动作顺序？ | §2.2、§10（L3/L4）、§14 |
-| 打斗软绵绵 | 蓄力、爆发、冲击停顿、清晰恢复与动量继承是否成立？ | §3.2、§5、相邻 `L2.combat_melee` / `L2.explosive_momentum` |
-| 人物一直乱动 | 主运动权、关键姿态、活态停驻与动作过载是否失控？ | §2.3、§4、§8.1、§13 |
-| 时尚角色展示 | 姿态抵达、景别反差、摄影机表演与停驻阅读时间如何安排？ | §3.1、§3.2、§12.1、§12.4 |
-
-## 12. 特殊场景有效提示词原文（H3 组合实测）
-
-**统一实验条件（`BENCH_MOTION_15S_6SHOT`，2027-01-01）**：H3 Ref2VA；同一角色与参考图、固定种子 20270101、静音输入、2D 动漫白底、544×800、24 FPS、0.4MP；每段独立生成 2.5 秒（H3 对齐 73 帧），再取 60 帧精确拼接为 15.000 秒 / 360 帧（B、C、E、F 在成片中位于第 2、3、5、6 组）。A 组常规平滑推近为对照；D 组弹簧式摄影机未明确实现，不保留为有效原文。以下均为**实际使用的英文原文**，不为入库润色改写；每段只限本次组合测试的可见效果，不能推断为单个关键词的独立因果。
-
-### 12.1 B 组：临界阻尼推进 + 指数缓出 + 活态停驻
-
-**适用**：需要快速推近并长时间保持在面部近景、给微表情和发丝留阅读时间的角色展示/情绪重音镜头。
-**实测可见效果**：快速转身并推近，前段完成大部分构图位移，抵达面部近景后长时间稳定停驻，保留细微表情与发丝/呼吸活动；这是最接近“阻尼暂停感”的组合。
-**未实现/边界**：未测试亚秒级版本；不保证每次固定停驻帧数或精确指数曲线；需在 2.5 秒级镜头中给抵达与停驻留时间。
+**B 组完整原始提交提示词**：
 
 ```text
+High-key 2D anime illustration in motion, pure white seamless studio background with soft high-key lighting and a faint pale-aqua bloom, no room, no horizon, no scenery. <Subject 1> is the single anime heroine from <Picture 1>: preserve her identity, face, long pale-golden softly wavy hair with white five-petal blossoms and pale-blue ribbon above her left ear, cream-white gold-embroidered travel dress with sheer long sleeves, golden star brooch, crossed brown belts, small star-clasp pouch, layered gold-trimmed skirt over pale-blue underskirt. Clean thin warm-brown lineart, soft cel-shaded skin with airbrushed blush, luminous hair highlights, crisp glossy eyes with star catchlights, flat pearl-white and pale-gold fills, delicate watercolor bloom. Not a photograph, not live-action, not 3D, not a doll. One character only, no text, no test labels, no captions. This clip is ONE unbroken shot, no cuts.
+
+[Shot 2]
+TIME: 00:02.500–00:05.000.
+
+ACTION:
+She repeats the same shoulder turn and smile,
+arriving at a beautiful three-quarter facial pose.
+
+CAMERA:
 Critically damped camera motion.
+The camera lunges forward rapidly, covering most
+of its displacement immediately, followed by
+a pronounced exponential ease-out.
 
-The camera lunges forward rapidly,
-covering most of its displacement immediately,
-followed by a pronounced exponential ease-out.
-
-The movement progressively loses velocity
-and settles precisely into the final close-up.
-
+The movement progressively loses velocity and
+settles precisely into the final close-up.
 No overshoot.
 
-Hold the final composition while hair
-and breathing remain subtly alive.
+Hold the final composition while hair and
+breathing remain subtly alive.
+
+A distinct sensation of mechanical resistance
+and controlled braking.
+
+One unbroken 2.5-second shot. Silent motion study, no dialogue, no music, no sound effects. No cuts, no text or labels.
 ```
 
-### 12.2 C 组：速度坡道 + 快慢反差 + 时间减速
+### C 组：电影式速度坡道与蓄力爆发
 
-**适用**：舞蹈转身、回眸、动作爆发、情绪重音；前半段让动作过程展开，后段快速进入定格感构图。不是所有短促推镜都适合这组写法。
-**实测可见效果**：人物完成较大旋转，头发与裙摆明显展开；后半程快速推近并停驻，形成快慢反差和近乎悬停的视觉感受。
-**未实现/边界**：`Dramatic temporal deceleration` 只作部分有效的组合表达；精确 speed ramp / 时间减速仍需后期或参考控制；本轮长动作过程依赖 2.5 秒时长，短镜/亚秒未验证。
+- **参考用途**：舞蹈转身、回眸、动作爆发、情绪重音等“先蓄力—再爆发—后在峰值附近慢下来”的镜头；需要大动作弧线与强烈快慢反差的段落。注意本组的完整人物 ACTION 不是单纯摆姿，而是包含 `brief suspended anticipation`、`accelerates explosively` 和与镜头对视的 `dramatically slowed moment`，并与 CAMERA 的速度坡道呼应。
+- **实际实现的视觉效果**：人物蓄力后猛烈转身（幅度很大，一度完全转向背身并甩起长发与裙摆），随后快速回正面向镜头推近，最终停在面部近景附近；快慢反差非常鲜明，后半程画面呈现近乎悬停的时间感但没有变成纯静态冻结帧。
+- **未实现/边界**：`Dramatic temporal deceleration` 在组合中呈现为视觉上的减速感，不等于精确的后期时间重映射；大旋转动作需要足够的时长展开，亚秒短镜未验证；若只需要小幅度面部表情爆发而不需要大幅转身，应把 ACTION 里的旋转改成目标动作。
+- **迁移方法**：保留“慢蓄力—突然高速爆发—进入急剧放缓的瞬间”的动作结构与 `Aggressive cinematic speed ramping` / `Strong fast-slow velocity contrast` 的摄影机描述相呼应。真人或写实题材迁移时去掉 `hero pose` 的动漫摆拍联想（或换成具体的武打定势/表情峰值），补充真实物理发力与衣物重量描述。
+
+**C 组完整原始提交提示词**：
 
 ```text
-Aggressive cinematic speed ramping.
+High-key 2D anime illustration in motion, pure white seamless studio background with soft high-key lighting and a faint pale-aqua bloom, no room, no horizon, no scenery. <Subject 1> is the single anime heroine from <Picture 1>: preserve her identity, face, long pale-golden softly wavy hair with white five-petal blossoms and pale-blue ribbon above her left ear, cream-white gold-embroidered travel dress with sheer long sleeves, golden star brooch, crossed brown belts, small star-clasp pouch, layered gold-trimmed skirt over pale-blue underskirt. Clean thin warm-brown lineart, soft cel-shaded skin with airbrushed blush, luminous hair highlights, crisp glossy eyes with star catchlights, flat pearl-white and pale-gold fills, delicate watercolor bloom. Not a photograph, not live-action, not 3D, not a doll. One character only, no text, no test labels, no captions. This clip is ONE unbroken shot, no cuts.
 
+[Shot 3]
+TIME: 00:05.000–00:07.500.
+
+ACTION:
+The shoulder turn begins with a brief suspended
+anticipation, accelerates explosively, then enters
+a dramatically slowed moment as her eyes meet
+the lens.
+
+Her smile remains readable during the suspended
+moment.
+
+CAMERA:
+Aggressive cinematic speed ramping.
 Slow anticipation, sudden high-speed punch-in,
 dramatic temporal deceleration into the hero pose.
 
@@ -274,42 +379,102 @@ Strong fast-slow velocity contrast.
 
 The final close-up appears almost suspended
 in time without becoming a frozen image.
+
+One unbroken 2.5-second shot. Silent motion study, no dialogue, no music, no sound effects. No cuts, no text or labels.
 ```
 
-### 12.3 E 组：甩镜锁定 + 模糊转清晰冲击
+### D 组：弹簧式摄影机（未达预期案例）
 
-**适用**：高节奏 MV、时尚广告、音乐重音前的快速推进；需要“高速运动有视觉证据，抵达构图立刻锐利”的镜头。
-**实测可见效果**：中景保持后在高速推进瞬间出现明显方向性运动模糊，抵达面部近景时模糊消失、眼睛与脸恢复清晰，形成 blur-to-sharp impact。
-**未实现/边界**：本轮高速爆发出现偏晚，停驻时间不足；未证明可稳定压缩到亚秒；使用时需把高速推进前置或留足停驻，或拆成独立短镜后精确剪辑。
+- **案例价值**：D 组虽然未实现预期的弹簧式摄影机轨迹，但**完整原文具有关键诊断价值**——它展示了“把弹性词放在 CAMERA 里，模型却主要把弹性执行到人物头发上”的真实错位。
+- **完整提示词设计意图**：人物利落甩头，头发冲过最终位置后柔和回弹、弧线逐级变小；摄影机做欠阻尼弹簧运动，推进时略微冲过目标构图、回退一小段距离，再以递减弹性振荡稳定，带受控惯性与轻微后坐力。
+- **实际实现的视觉效果**：人物有快速转头，头发明显甩动并呈现一定回摆趋势；但**摄影机本身没有清晰完成“冲过构图—反向回弹—递减振荡”的轨迹**，镜头推进也停在较近景而非精确的过冲回弹轨迹。换句话说：弹性主要被画面理解成了**头发和身体的弹性**，而不是摄影机的弹性。
+- **未实现原因分析与替代方向**：抽象物理模型词（`Underdamped spring-like`、`diminishing elastic oscillation`）缺少模型容易识别的**具体摄影机位置与画面尺度变化序列**。若确实需要摄影机弹簧轨迹，可考虑：① 把过冲和回退写成明确的构图变化（例如“推进直到主体面部占满画面并略微超出安全框，随即后退露出肩部，再微推回到正中”）配合短促方向性模糊；② 用参考视频或关键帧直接给出机位轨迹；③ 生成平稳推进素材后在后期用曲线做精确弹性位移。不要把 D 组删掉 CAMERA 的残段当作有效配方复用。
+
+**D 组完整原始提交提示词**：
 
 ```text
+High-key 2D anime illustration in motion, pure white seamless studio background with soft high-key lighting and a faint pale-aqua bloom, no room, no horizon, no scenery. <Subject 1> is the single anime heroine from <Picture 1>: preserve her identity, face, long pale-golden softly wavy hair with white five-petal blossoms and pale-blue ribbon above her left ear, cream-white gold-embroidered travel dress with sheer long sleeves, golden star brooch, crossed brown belts, small star-clasp pouch, layered gold-trimmed skirt over pale-blue underskirt. Clean thin warm-brown lineart, soft cel-shaded skin with airbrushed blush, luminous hair highlights, crisp glossy eyes with star catchlights, flat pearl-white and pale-gold fills, delicate watercolor bloom. Not a photograph, not live-action, not 3D, not a doll. One character only, no text, no test labels, no captions. This clip is ONE unbroken shot, no cuts.
+
+[Shot 4]
+TIME: 00:07.500–00:10.000.
+
+ACTION:
+She turns toward the camera with a crisp head snap.
+Her hair swings beyond the final head position,
+rebounds softly and settles in progressively
+smaller arcs.
+
+CAMERA:
+Underdamped spring-like camera movement.
+A rapid punch-in slightly overshoots the intended
+framing, rebounds a small distance, then settles
+through a diminishing elastic oscillation.
+
+Controlled inertia, subtle recoil and precise
+final composition. No random handheld shaking.
+
+One unbroken 2.5-second shot. Silent motion study, no dialogue, no music, no sound effects. No cuts, no text or labels.
+```
+
+### E 组：甩镜锁定与模糊转清晰
+
+- **参考用途**：高节奏 MV、时尚广告、动作重音前的快速推进；需要“高速运动有明确视觉证据（方向性模糊/背景拉丝），抵达构图瞬间立刻恢复锐利”的镜头。
+- **实际实现的视觉效果**：前段在中景稳定保持，随后出现一次非常迅猛的轴向推进，画面产生强烈的方向性运动模糊，紧接着抵达面部近景时模糊迅速消散，眼睛和面部线条恢复清晰锐利，形成明确的 `blur-to-sharp impact`；ACTION 里写的头发先形成方向性拖影再恢复根根分明也得到了呼应。
+- **未实现/边界**：高速爆发的精确触发帧不保证；本组在原始 73 帧片段前段保持了较长时间（拼接片裁掉了前 13 帧），爆发位置需按实际原片核对；未验证压缩到极短镜头后的表现，不能预设为帧级稳定。
+- **迁移方法**：这组写法有效的关键之一是**同时写了“何时清晰”（`At the exact moment the camera reaches the final composition, the blur disappears`）和“不要什么”（`not persistent softness`）**。迁移到其他高速运镜（横甩 Whip Pan、快速后拉 Snap Pull-back、快速横移）时，可保留“峰值模糊 + 到达目标构图即清晰恢复”的结构，把 `axial push-in` 换成具体方向运动。
+
+**E 组完整原始提交提示词**：
+
+```text
+High-key 2D anime illustration in motion, pure white seamless studio background with soft high-key lighting and a faint pale-aqua bloom, no room, no horizon, no scenery. <Subject 1> is the single anime heroine from <Picture 1>: preserve her identity, face, long pale-golden softly wavy hair with white five-petal blossoms and pale-blue ribbon above her left ear, cream-white gold-embroidered travel dress with sheer long sleeves, golden star brooch, crossed brown belts, small star-clasp pouch, layered gold-trimmed skirt over pale-blue underskirt. Clean thin warm-brown lineart, soft cel-shaded skin with airbrushed blush, luminous hair highlights, crisp glossy eyes with star catchlights, flat pearl-white and pale-gold fills, delicate watercolor bloom. Not a photograph, not live-action, not 3D, not a doll. One character only, no text, no test labels, no captions. This clip is ONE unbroken shot, no cuts.
+
+[Shot 5]
+TIME: 00:10.000–00:12.500.
+
+ACTION:
+She snaps her head and shoulders toward the lens.
+The fast-moving hair briefly forms directional
+streaks, then resolves into individually sharp
+strands as the pose lands.
+
+CAMERA:
 Whip-to-lock cinematography.
 
-An extremely rapid axial push-in produces
-brief directional motion blur and radial
-background streaking.
+An extremely rapid axial push-in produces brief
+directional motion blur and radial background
+streaking.
 
-At the exact moment the camera reaches
-the final composition, the blur disappears
-and her eyes become exceptionally sharp.
+At the exact moment the camera reaches the final
+composition, the blur disappears and her eyes
+become exceptionally sharp.
 
 Hold the clean portrait.
 
-A distinct blur-to-sharp impact,
-not persistent softness.
+A distinct blur-to-sharp impact, not persistent
+softness.
+
+One unbroken 2.5-second shot. Silent motion study, no dialogue, no music, no sound effects. No cuts, no text or labels.
 ```
 
-### 12.4 F 组：关键姿态主导 + 延迟惯性余动 + 活态停驻
+### F 组：关键姿态主导与多层惯性运动
 
-**适用**：动漫 PV、MV、舞蹈/动作角色展示；需要“蓄力—爆发—漂亮关键姿态—身体停驻—头发衣物继续动”的镜头。
-**实测可见效果**：短预备后爆发式转身，峰值附近出现运动模糊，迅速抵达经过设计的 smiling hero pose 并收住主要运动；头发、缎带、衣物延迟回摆，眼神/呼吸/微笑在 moving hold 中仍有生命感，是综合表现最完整的一组。
-**未实现/边界**：本轮指定的面部推近未充分实现；key-pose 写法不能保证自动带动摄影机推近，需要摄影机推进时在正文中另写可见的镜头位移，或拆镜/后期实现；组合效果不等于单个词独立生效。
+- **参考用途**：动漫 PV、MV、舞蹈或动作角色展示中需要“蓄力—爆发动作—高可读性关键姿态—次级层延迟惯性—保持期生命感”的镜头。这组在 ACTION 侧提供了本实验最完整的人物运动模板；同时 CAMERA 原文必须完整保留，因为它同时记录了摄影机部分未充分实现的事实。
+- **实际实现的视觉效果（ACTION 侧）**：短促预备后出现爆发式肩与头部转动，峰值附近伴随短暂运动模糊，迅速进入经过设计的微笑 3/4 英雄姿态；躯干和头部的主要运动停下后，头发、缎带和衣料继续沿延迟惯性弧线运动、轻微过冲回摆并逐渐平息；整个保持期间眼睛、呼吸和微笑保持生动，主次运动分离清晰。
+- **未实现部分（CAMERA 侧，重点纠正）**：CAMERA 原文写了 `A sharp synchronized punch-in with nonlinear ease-out` 和 `Snap, brake, settle, hold`，但**实测画面中摄影机并没有同步完成充分的大幅推近到紧面部特写**，景别主要停留在中近景，推进幅度明显弱于文字描述。因此：**不能把 F 组概括为“只写人物转身和停驻就能出高级运动”**——F 是“人物多层惯性写得极成功、而附带的复合推近词未完全落地”的混合案例。这也是完整保存 CAMERA 原文的意义：让后续 AI 看到写了什么、哪里没做到，而不是拿删掉 CAMERA 的片段当纯人物成功公式。
+- **迁移方法**：① 当只需要 F 已验证的人物关键姿态与多层惯性时，重点复用 ACTION 段结构（`Key-pose-driven` + 起点可读姿态 + 短预备爆发 + 躯干到达并收住主运动 + 柔性物延迟弧线/过冲/回弹 + 眼神呼吸微笑保持），摄影机按镜头真实需要单独清楚描述；② 如果同时要求明显面部推近，不要只写 `synchronized punch-in` 一带而过，应像 B/E 组那样把摄影机的起幅尺度、位移幅度与速度过程写成主句明确交代，或用首尾帧/参考控制；③ 真人或写实迁移时把 `High-end key-pose-driven animation` 换成 `Key-pose-driven movement` 或具体表演描述，并保留物理惯性逻辑而非动漫专属词。
+
+**F 组完整原始提交提示词**：
 
 ```text
+High-key 2D anime illustration in motion, pure white seamless studio background with soft high-key lighting and a faint pale-aqua bloom, no room, no horizon, no scenery. <Subject 1> is the single anime heroine from <Picture 1>: preserve her identity, face, long pale-golden softly wavy hair with white five-petal blossoms and pale-blue ribbon above her left ear, cream-white gold-embroidered travel dress with sheer long sleeves, golden star brooch, crossed brown belts, small star-clasp pouch, layered gold-trimmed skirt over pale-blue underskirt. Clean thin warm-brown lineart, soft cel-shaded skin with airbrushed blush, luminous hair highlights, crisp glossy eyes with star catchlights, flat pearl-white and pale-gold fills, delicate watercolor bloom. Not a photograph, not live-action, not 3D, not a doll. One character only, no text, no test labels, no captions. This clip is ONE unbroken shot, no cuts.
+
+[Shot 6]
+TIME: 00:12.500–00:15.000.
+
+ACTION:
 High-end key-pose-driven animation.
 
 Begin in a beautiful readable three-quarter pose.
-
 A short anticipation precedes an explosive
 shoulder and head turn.
 
@@ -318,43 +483,66 @@ composed smiling hero pose and arrest their
 major movement.
 
 Hair, ribbons and fabric continue on delayed
-inertial arcs, overshoot slightly, rebound
-and gradually settle.
+inertial arcs, overshoot slightly, rebound and
+gradually settle.
 
 The eyes, breath and smile remain alive
 throughout the moving hold.
 
 Strong separation between primary action
 and secondary motion.
+
+CAMERA:
+A sharp synchronized punch-in with nonlinear
+ease-out, brief directional motion blur during
+peak velocity, immediate sharp recovery and
+a sustained locked facial composition.
+
+Snap, brake, settle, hold.
+
+High-end character PV animation with deliberate
+motion spacing and rhythmic visual accents.
+
+One unbroken 2.5-second shot. Silent motion study, no dialogue, no music, no sound effects. No cuts, no text or labels.
 ```
 
-## 13. 常见失败现象与修正方向（知识边界，不是硬规则）
+### 实证提示词的迁移与改写方法
 
-这些是动作设计与翻拍中常见的失败现象；写进知识是为了让导演在设计阶段避坑，不新增自动判定、评分或硬规则。
+实测完整提示词是“已经在这套模型与配置下跑通过（或部分跑通）的表达母稿”。复用时按以下原则改写，既不照抄实验环境，也不把局部成功夸大成普遍规律：
 
-| 失败现象 | 可能原因 | 改进方向 |
+1. **保留运动骨架，替换实验外壳**：保留 `ACTION` 与 `CAMERA` 的速度、轨迹、惯性、模糊/清晰结构；把开头的白底 2D 动漫 `STYLE` 与角色服装描写换成目标镜头的画风、角色、场景与光线；把结尾的 `One unbroken 2.5-second shot. Silent motion study...` 换成目标时长、声音与切镜约束（或删除实验专用声明）。
+2. **真人摄影迁移不继承动漫画风**：B 的 `Critically damped camera motion`、C 的 `speed ramping`、E 的 `Whip-to-lock` 与 `blur-to-sharp` 描述的都是物理摄影机与光学现象，可以直接迁移到真人实拍风格提示词；把角色前缀换成真实演员外貌/服装锚点与摄影质感（镜头焦段、自然景深、真实运动模糊、光影氛围），不带入 `2D anime`、`lineart`、`cel-shaded` 等词。迁移到不同动画风格时同理替换画风段，保留运动段。
+3. **按各组已验证的部分取用，未实现的部分标明边界**：B 的阻尼推进与停驻、C 的快慢坡道与大旋转、E 的模糊转清晰、F 的人物关键姿态与次级惯性都拿到了可见效果，可以作为高优先级表达参考；D 的摄影机弹簧轨迹、F 的同步紧特写推进没有充分实现，引用这些段落时必须知道它们在该写法下没完全做到，必要时改写为更具体的可见位移描述或改用参考/关键帧/后期实现。
+4. **时长与跨镜迁移边界**：在 2.5s 镜头里验证过的组合可以为 5s、10s 或更长镜头的局部段落提供设计素材，但长镜头不能简单重复同一次加速—停驻循环，应有新的运动发展和空间变化。亚秒级（0.2–0.7s）速度坡道与阻尼运动未在本次基准中验证；需要亚秒级精确切点与变速时，更可靠的做法是独立生成短素材后按帧剪辑或后期时间重映射。
+5. **参考图与首帧条件会改变结果**：本实验使用同一张软身份参考图、白底高 Key 背景和固定种子，排除了复杂场景遮挡与背景干扰。换到复杂环境、多人互动、强动态道具或首帧硬约束时，同等提示词的表现可能不同，复杂运动应结合画面看片验证，不要把白底单角色实验结论直接当成所有场景的保证。
+
+## 05 创作诊断
+
+### 运动问题的多维诊断与解决方向
+
+创作诊断的目的不是让所有作品符合某种运动公式，而是帮助导演更准确地实现当前作品所需要的运动语言。遇到问题时先定位缺失的专业维度，再从多条路径里选最适合本片的一条——很多症状有好几种截然不同的解法。
+
+| 问题现象 | 优先检查的专业维度 | 多种可选解决方向（按作品目标选择，不是唯一处方） |
 |---|---|---|
-| 人物不停运动 | 独立动作过载，多个动作并列塞入同一镜 | 深化单个动作的运动细节，删减次要动作或拆镜；保留一个主运动 |
-| 有停顿但没有阻尼感 | 缺少明显速度反差与渐进制动 | 设计快速抵达与渐进制动；必要时用 B 组阻尼推进写法 |
-| 运镜没有冲击力 | 缺少高速运动的视觉证据与清晰恢复 | 短暂运动模糊 + 抵达瞬间清晰恢复；或把甩镜与停驻拆开剪辑 |
-| 人物姿态不好看 | 只重动作过程，没有先设计关键姿态 | 先定抵达构图/关键姿态（F 组思路），再倒推动作路径 |
-| 镜头节奏漂移 | 单 Job 内短镜头时间控制不足，或提示词塞入过多时间点 | 比较独立分组生成、逐镜生成后按帧裁剪，或后期剪辑；不把精确秒表交给单条提示词 |
-| 擦镜像独立特效 | 缺少动作因果，遮挡物与人物运动脱节 | 由头发、衣物、手部、肩背或前景道具触发，并让揭示内容与遮挡连续 |
-| 弹簧运镜未实现 | `Spring-like camera movement` / `overshoot and recoil` / `diminishing elastic oscillation` 被转化为头发/衣物弹性，而非摄影机轨迹 | 改用明确可见的摄影机位移、落幅与方向描述；需要真实弹簧轨迹时走关键帧、参考循环或后期曲线控制 |
-| 补帧后依然生硬 | 原始运动设计缺少速度曲线与关键姿态 | 先修速度曲线、主运动权与姿态抵达，再考虑补帧/超分等后期增强 |
+| 画面缺少速度感 | 运动间距（Spacing）、速度变化、摄影机位移、透视、背景视差、运动渲染 | ① 加快速度坡道/峰值速度并写清位移幅度；② 增大摄影机与人物相对速度或采用反向运动；③ 强化前景掠过、背景拉丝与短暂方向性模糊；④ 通过剪辑尺度跳切与速度反差制造速度感 |
+| 动作缺少重量 | 重心、支撑、力量传递、接触、反作用、惯性 | ① 写清重心下沉/支撑脚/动力链顺序而非只写动作名称；② 加强接触瞬间的反作用与身体回弹；③ 让衣物/肌肉/道具的惯性响应体现质量；④ 用低频声音与材质反馈配合（注意重量不等于慢动作） |
+| 摄影缺少表现力 | 摄影机是否有独立的空间、时间和构图设计 | ① 给摄影机设计自己的轨迹与速度曲线而非全程死跟；② 设计反应式摄影（先动、追随、超越或重新捕捉）；③ 改变观察角度、高度或相对运动方向；④ 有意保持固定机位，用人物与空间调度制造张力 |
+| 人物动作机械 | 运动轨迹、时间关系、身体协调、动力变化、表演意图 | ① 检查是否只有动作顺序没有时间间距变化（可加入蓄力、缓出或错拍）；② 让不同身体部位错时启动与停止；③ 明确动作的心理动机与眼神视线落点；④ 若作品本来就是机械舞/机器人风格，机械重复本身就是目标，无需修改 |
+| 画面忙乱、看不清主体 | 视觉注意力、运动关系、构图变化、信息密度和剪辑组织 | ① 梳理各运动层的方向与空间区隔（例如人物前后景分层、运动方向错开），而不是直接删掉摄影机或复杂运动；② 用焦点、光线或景别把观众视线引向当前重点；③ 让各运动层交替主导而非同时争夺；④ 通过短暂相对静止区或背景简化给眼睛休息点 |
+| 停驻僵硬像定格照 | 若作品需要活态停驻：微表情、呼吸、次级运动、构图生命感 | ① 补充呼吸起伏、眼神微调、发丝余动；② 让停驻从单一全身冻结改成局部层次先后停稳；③ 若导演本来就不想要停驻，改用持续流动、运动中切镜或缓慢漂移取代停驻 |
+| 节奏平淡、一直平推 | 快慢反差、动作重音、音乐关系、运动发展、剪辑变化、节奏留白 | ① 设计速度坡道或突然加速制造反差；② 改变剪辑密度（长镜头与短切交替）；③ 用景别大跳跃或尺度突变制造重音；④ 用反拍/错拍让动作与音乐形成张力，而不是每拍都切；⑤ 安排真正的静止或留白段衬托后续爆发 |
+| 人物一直乱动停不下来 | 动作编排是否缺少清晰段落结构与视觉锚点 | ① 若希望有造型落点：设计关键姿态与收束段落让动作有发展终点；② 若希望保留活力：减少并列杂碎小动作，集中设计一个大弧线主轨迹贯穿始终；③ 用景别切换和构图转换给持续运动分段，而不必强行让人物停住 |
+| 翻拍不像原片 | 动作内容、运动轨迹、速度特征、摄影机关系、构图、运动渲染、剪辑节奏分别比对 | ① 逐维度比对差异到底在“做什么”还是“怎么动”（原片动作对但速度平，还是轨迹/机位本身就不同）；② 区分原片运动来自模型生成还是后期变速/补帧（无法确认时如实标注观察局限）；③ 复杂非线性曲线改参考视频继承或后期变速，别全靠文字硬猜 |
+| 转场与跨镜动量断裂 | 切点位置、运动方向/速度匹配、遮挡关系、真实状态继承 | ① 把切点移到动作加速或峰值段利用动量惯性；② 用头发、衣物、手掌或前景道具做遮挡擦镜；③ 相邻镜头保持运动方向一致或刻意反向制造冲击；④ 确需物理状态连续时换连续生成机制或参考输入，不靠文字描述假装继承 |
+| 精确速度与切点未实现 | 文本软引导与帧级控制的能力边界、实现路线选择 | ① 保留完整精细的导演设计，把关键曲线用更具体的构图位置变化表达；② 用参考视频、首尾帧或 Pins 提供视觉锚点；③ 分段独立生成后按帧精确剪辑拼接；④ 后期时间重映射/补帧实现精确速度曲线与定格帧 |
 
-## 14. 生产实现选择：提示词、参考、关键帧与后期
+### 模型未实现设计时的四类归因
 
-L4 生产级要按“需要多精确的控制”选择实现方式，不把所有要求都塞给提示词：
+当成片没有达到设计预期时，先判断问题属于哪一类，再采取对应方案，避免把所有问题都归结为“提示词写得不够多”或反过来“AI 设计得太复杂”：
 
-| 目标效果 | 优先实现 | 边界与替代 |
-|---|---|---|
-| 关键姿态抵达、主运动权、活态停驻、次级余动 | H3 提示词写清可见事实 + 分镜/动作设计；必要时关键帧或参考视频 | 文本对精确时序是软引导；看帧验收，不能只靠术语 |
-| 阻尼推进与指数缓出、速度坡道 | 已验证的组合提示词（§12）+ 足够镜头时长 | 需要固定曲线/精确速度倍率时改后期变速或参考视频 |
-| 甩镜锁定、短暂运动模糊→清晰 | 组合提示词（§12.3），把高速推进安排在镜头前段 | 爆发偏晚时改用独立短镜生成后精确裁切，或后期补运动模糊/速度曲线 |
-| 弹簧式摄影机、过冲回弹、衰减振荡 | 明确可见的摄影机位移描述；关键帧/轨迹参考；成片后期曲线 | 不把这些英文词当作 H3 已支持的摄影机轨迹保证 |
-| 亚秒级运动编舞、0.2–0.7s 高密度切镜 | 逐镜/分组生成 + 按帧预算精确剪辑；音乐分析给出真实拍点；后期控制 | 本轮未验证亚秒级文本控制；不要在一个短镜头里堆整套阻尼流程 |
-| 高频切镜与非线性运动融合 | 镜头独立生成/精确裁切，或授权参考视频继承节奏结构；剪辑决定切点 | 单条长提示词描述多组切镜不稳定；不以提示词替代剪辑结构 |
-| 精确帧级停驻/冻结帧 | 成片后期时间重映射/定格；或视频参考控制 | H3 文本只写“保持构图与呼吸”，不写精确帧数硬保证 |
+1. **提示词表达不足**：设计本身很好，但正文只写了抽象标签、孤立术语或全局形容（例如只写 `spring camera` 或 `epic motion`），没有写出可见的位置、速度和相对关系变化。解决方向：参考 §04 完整提示词的结构，把专业术语与可见行为写清楚，尤其写清“从哪里到哪里、谁先动谁后动、画面尺度与模糊如何变化”。
+2. **参考条件冲突**：提示词写了推近特写，但参考图或首帧锁定的是远景全身；或者参考里人物背对镜头却要求立刻正面特写。解决方向：检查参考图、首帧与运动目标是否矛盾，调整参考绑定、释放不必要参考权责，或用关键帧/参考视频对齐目标状态。
+3. **模型当前能力限制**：提示词已经写得清晰具体，但当前模型对该物理过程（如摄影机精确欠阻尼振荡曲线、亚秒级多次变速、严格帧数定格）稳定实现能力不足。解决方向：这是能力边界事实，不要无限重抽赌运气，也不要因此否定设计价值——改用参考驱动、关键帧/状态约束、分段生成或后期精确控制，或在方案比较中换用能达到同等艺术效果的镜头语言。
+4. **生产路线不适合**：试图用单次长镜头独立生成完成高密度多切点混剪、帧级精确卡点或复杂轨迹组合。解决方向：改为多镜独立生成后剪辑、分段连续生成接力、授权参考视频结构迁移或后期合成——让合适的生产环节承担合适的精度任务。
 
-**验收方式**：按帧检查抵达点、停驻是否冻结、模糊是否在目标构图消失、头发衣物是否晚于躯干停止、相邻镜头速度方向是否接上；交付时诚实注明未验证部分，不把组合测试结果夸大为单关键词或亚秒级能力。
+知识召回与方案比较中应始终记住：专业知识告诉你“有哪些运动可能”，实验经验告诉你“在这些条件下实际跑出来什么样”，技术约束告诉你“引擎当前能不能精确执行”。前三者的艺术想象力不应被最后一项提前取消。

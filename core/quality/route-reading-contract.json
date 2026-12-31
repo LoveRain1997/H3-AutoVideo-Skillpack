@@ -880,7 +880,7 @@
         "files": [
           "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md"
         ],
-        "purpose": "L2 条件技法：运动质感、非线性速度与时间编舞（原阻尼式节奏编舞）——八层运动设计、临界阻尼推进、指数缓出、速度坡道、关键姿态主导、活态停驻、延迟惯性余动、甩镜锁定、模糊转清晰冲击；含已验证 H3 组合英文原文与实验边界，未验证的弹簧摄影机/过冲回弹/亚秒控制不冒充已验证；按作品需要动态调用，不固化成每秒停顿模板；用户明确要匀速/静止/机械节奏时排除"
+        "purpose": "L2 条件专业知识：动态摄影、运动动力学与时间编舞（原阻尼式节奏编舞模块重构）；阻尼与停驻仅作可选技法，重点在运动独立语言、七维设计、多层协同与 H3 实测 A–F 完整提示词库；按作品需要选择运动语言，不设默认运动公式"
       }
     },
     "knowledge_sources_shared": [
@@ -1265,7 +1265,8 @@
         },
         "unitization": {
           "soft_max_chars": 480,
-          "min_body_chars": 30
+          "min_body_chars": 30,
+          "unitizer_version": 2
         },
         "embedding": {
           "provider": "onnxruntime",
@@ -4680,8 +4681,8 @@
       },
       "L2.damped_kinetic_choreography": {
         "layer": "L2",
-        "title": "运动质感、非线性速度与时间编舞（Motion Dynamics & Temporal Choreography）",
-        "capability": "运动设计与时间编舞（原阻尼式节奏编舞扩充）：Action/Timing/Spacing/Key Pose/Motion Hierarchy/Follow-through/Motion Rendering/Editorial Rhythm 八层；阻尼式推进、指数缓出、速度坡道、关键姿态主导、活态停驻、延迟惯性余动、甩镜锁定、模糊转清晰冲击；含 2027-01-01 H3 分段组合实测有效的 B/C/E/F 英文原文及实验条件/效果/未实现部分/适用范围；弹簧式摄影机、过冲回弹、衰减振荡未明确实现，亚秒级控制未测试",
+        "title": "动态摄影、运动动力学与时间编舞（Dynamic Cinematography, Motion Dynamics & Temporal Choreography）",
+        "capability": "运动动力学、动态摄影与时间编舞五部分：运动独立语言与七个专业维度（轨迹/时间与间距/姿态构图/力量动力/多层协同/运动渲染/时间编舞）、人物与摄影技法库、组合方法与提示词表达（区分设计/提示词引导/模型控制/成片四层精度）、H3 基准 BENCH_MOTION_15S_6SHOT A–F 六组逐字完整提交提示词（含成功、部分成功与未实现案例）与多维创作诊断；阻尼抵达与活态停驻只是可选技法之一",
         "routes": [
           "dance",
           "motion_transfer",
@@ -4692,19 +4693,18 @@
         "paths": [
           {
             "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
-            "locator": "## 2. 核心运动模型"
+            "locator": "## 01 专业认知"
           }
         ],
         "load_when": [
-          "Hero、峰值姿态、段尾或开场英雄特写突兀：姿态突然弹出/定格/切走，缺少进入、减速、停驻与余动",
-          "动作或摄影一直匀速到点硬停、停驻像冻结帧、头发衣摆饰品与躯干同时静止、下一动作从零重启",
-          "角色展示、宅舞/MV、时尚广告、动漫 PV、战斗动作或高密度混剪需要阻尼式抵达、姿态停驻与重音变速；用户提到阻尼式运动、指数缓出、pose hold、follow-through、living stillness、speed ramping",
-          "用户觉得视频很丝滑但没重音、有阻尼暂停感、高级动漫 PV、运镜没冲击力、舞蹈没节奏、人物动作机械、翻拍不像原片、打斗软绵绵、人物一直乱动或时尚角色展示，需要把体验词翻译成速度曲线、主运动权、关键姿态、运动渲染与剪辑节奏问题"
+          "需要为镜头设计人物动作、摄影机运动、空间相对关系、速度曲线、关键姿态、运动模糊/视差或跨镜动量，而不仅是动作顺序",
+          "导演想探索持续流动、速度坡道、多层协同、弹性回摆、阻尼抵达、活态停驻、匀速或静止留白等不同运动语言，并需要专业维度与技法词汇",
+          "动作显得机械、速度平、摄影机只是记录、画面忙乱、节奏平淡或跨镜动量断裂，需要从多个专业维度诊断并比较不同解决方案",
+          "希望参考 H3 真实实测过的完整提示词原文（含 ACTION、CAMERA、全局描述与效果/未实现记录）来改写当前镜头的运动提示词"
         ],
         "exclude_when": [
-          "用户明确要求完全匀速、机械节拍、纯静止或反节奏流动",
-          "普通静态对话或没有动作、摄影、剪辑节奏关系的场景",
-          "只做后期精确变速而不涉及 H3 动作设计"
+          "纯静态对话或完全不涉及动作、摄影机运动与剪辑节奏的场景",
+          "只查询精确后期变速参数或 Schema 字段而不涉及运动创意设计的纯技术参数问题（走 Provider 配置与 Schema）"
         ],
         "requires": [],
         "related": {
@@ -4748,25 +4748,25 @@
           "tradeoffs": [
             {
               "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
-              "locator": "## 7. H3 提示词表达与执行边界",
-              "note": "H3 对指数曲线/精确停驻帧只作近似引导；组合实测有效不等于单关键词独立因果；弹簧式摄影机等未明确实现，精确 speed ramp/定格交后期或授权参考继承，不双重叠加"
+              "locator": "### 将运动设计表达为 H3 提示词",
+              "note": "专业术语与可见行为结合表达复杂运动；使用完整实测提示词母稿改写而非只摘孤立英文短语"
             },
             {
               "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
-              "locator": "## 14. 生产实现选择：提示词、参考、关键帧与后期",
-              "note": "按所需控制精度选择提示词、参考、关键帧、分段生成或后期；亚秒级与精确曲线不写成 H3 硬保证"
+              "locator": "### 运动设计的精度层次与实现路线",
+              "note": "区分设计精度、提示词引导精度、模型控制精度与成片精度；模型不能精确执行曲线不取消导演设计复杂运动的权利"
             }
           ],
           "failures": [
             {
               "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
-              "locator": "## 5. 把 Hero 的“突兀”改成“有抵达”",
-              "note": "Hero 突兀常因缺少预备/减速/分层余动/出口承接；把所有层同时硬停会变成冻结帧，把每镜都加减速会变成机械模板"
+              "locator": "### 运动关系与多层协同",
+              "note": "多层运动可同步、反向、错时或交替主导，不规定谁服从谁；画面忙乱先查运动关系与区隔而非删掉摄影机或复杂运动"
             },
             {
               "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
-              "locator": "## 13. 常见失败现象与修正方向（知识边界，不是硬规则）",
-              "note": "动作过载、停顿无阻尼、运镜无冲击、关键姿态未先设计、短镜节奏漂移、擦镜无因果、弹簧运镜未实现、补帧后生硬等失败现象与修正方向"
+              "locator": "### 运动问题的多维诊断与解决方向",
+              "note": "速度感、重量、摄影表现力、动作机械、忙乱、停驻僵硬、节奏平淡、翻拍与跨镜断裂的多路径诊断；附模型未实现设计的四类归因"
             }
           ]
         }

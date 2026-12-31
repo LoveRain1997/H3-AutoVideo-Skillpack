@@ -1,5 +1,6 @@
 """Contract and behavior tests for HNSW semantic knowledge retrieval."""
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -76,6 +77,28 @@ class SemanticCorpusTests(unittest.TestCase):
             self.assertTrue(u["path"] and u["locator"])
             self.assertNotIn("body", u)
             self.assertLessEqual(len(u["excerpt"]), 200)
+
+    def test_fenced_prompt_blocks_are_atomic_units(self):
+        long_prompt = "\n\n".join(f"Paragraph {i}: " + ("Camera moves with clear velocity. " * 6) for i in range(12))
+        fenced = "```text\n" + long_prompt + "\n```"
+        src = ["## Prompt example", "Intro line.", "", *fenced.splitlines(), "", "After block."]
+        blocks = ks._line_blocks(src, 2, len(src), soft_max=480)
+        code_blocks = [b for b in blocks if "```" in b[2]]
+        self.assertEqual(len(code_blocks), 1)
+        self.assertEqual(code_blocks[0][2], fenced)
+
+        rel = "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md"
+        text = (REPO / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
+        lines = text.split("\n")
+        units = [u for u in ks.extract_units(include_body=False) if u["path"] == rel]
+        for block in re.findall(r"```text\n(.*?)\n```", text, re.S):
+            b_start = text[:text.index(block)].count("\n") + 1
+            b_end = b_start + block.count("\n")
+            self.assertTrue(
+                any(u["start_line"] <= b_start and u["end_line"] >= b_end for u in units),
+                f"prompt block lines {b_start}-{b_end} split across units",
+            )
+        self.assertTrue(lines[0].startswith("# "))
 
     def test_domain_assignments_declared_not_lexical_and_alias_matcher_removed(self):
         self.assertFalse(hasattr(rr, "search_aliases"))

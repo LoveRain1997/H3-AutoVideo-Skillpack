@@ -459,7 +459,7 @@ class FilmAestheticsKnowledge(unittest.TestCase):
             "L2.visual_scale_progression": ("VISUAL-NARRATIVE.md", "## 3. 跨镜头视觉尺度控制"),
             "L2.lighting_reveal": ("LIGHTING-REVEAL.md", "## 0. 先做实现方式选择"),
             "L2.slow_rhythm_accents": ("SLOW-SONG-ACCENTS.md", "## 1. 四种可独立或叠加的卡点"),
-            "L2.damped_kinetic_choreography": ("DAMPED-KINETIC-CHOREOGRAPHY.md", "## 2. 核心运动模型"),
+            "L2.damped_kinetic_choreography": ("DAMPED-KINETIC-CHOREOGRAPHY.md", "## 01 专业认知"),
         }
         for eid, (filename, locator) in expected.items():
             entry = ents[eid]

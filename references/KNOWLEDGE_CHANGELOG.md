@@ -2,6 +2,12 @@
 
 > **历史记录**：本条以下按日期倒序记录当时的变化。文中出现的 `tools/…`、`scripts/…`、`schemas/…`、`skills/…` 路径均为**当次变更时的快照**，后来被删除或改名的文件仅作历史说明，不代表当前仓库仍存在该文件；现行文件以 `KNOWLEDGE_INDEX.md` 与仓库实际文件为准。
 
+## 动态摄影与运动编舞知识重构、自检去偏置与完整实验原文恢复（2027-01-01）
+
+- **整体重写 `DAMPED-KINETIC-CHOREOGRAPHY.md` 认知结构**：标题改为「动态摄影、运动动力学与时间编舞」，组织为 01 专业认知、02 技法知识、03 创作方法、04 H3 实证知识与完整提示词库、05 创作诊断五部分；删除开头六阶段阻尼公式锚点、运动层级“谁服从谁”、运动以停驻为目标、JSON 字段映射、注册/路由/HNSW 触发说明与独立 16 项自检清单；阻尼与停驻降为普通可选技法，新增「运动关系与多层协同」「四种精度层次区分」。
+- **逐字恢复 A–F 六组完整 H3 提交提示词**：从本地原始运行文件 `BENCH_MOTION_15S_6SHOT` 实验项目的 `task/motion_benchmark_shots.py` 与 `output/motion_dynamics_benchmark/prompt.txt` 按脚本真实拼接公式恢复 A（对照）、B、C、D（失败）、E、F 全部完整提交文本（含共同 STYLE、完整 ACTION/CAMERA、机械阻力句与实验尾句）；记录真实模型/LoRA/采样器/sigma 分支/544×800/73 帧与拼接裁切偏移（C/E 裁掉前 13 帧）；如实记录 F 的 CAMERA 推进未充分实现。
+- **自检去艺术偏置**：重写 `core/quality/prompt-self-audit.md` 运动自检与自检原则，明确自检只检查导演选定的运动语言是否被正文实现，禁止把连续运动改成阻尼停驻；加入专业原理/艺术技法/实验经验/技术约束四类知识的自检用法区分；同步合同 locator/能力描述与相关索引。
+
 ## 运动质感、非线性速度与时间编舞知识扩充（2027-01-01）
 
 - **扩充既有 L2 `L2.damped_kinetic_choreography`**：`references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` 从阻尼式节奏编舞扩充为「运动质感、非线性速度与时间编舞（Motion Dynamics & Temporal Choreography）」，保留原 ID、文件名与核心运动模型章节，新增 Action/Timing/Spacing/Key Pose/Motion Hierarchy/Follow-through/Motion Rendering/Editorial Rhythm 八层设计、非线性速度与运动渲染技法库、L1–L4 导演决策层级、体验词语义触发表（供 Reframe/HNSW，不是关键词脚本）、失败现象与修正方向、生产实现选择（提示词/参考/关键帧/后期）。
