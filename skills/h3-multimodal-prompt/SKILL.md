@@ -5,6 +5,8 @@ description: Write or compile H3 prompts from the complete dance, drama or motio
 
 # H3 多模态提示词
 
+无工程提示词试排直接按本 Skill 与所选模式技术原文写草稿，不要求 `job.design`、`task` 或工程上下文；已有工程按下列逐 Job 上下文执行。
+
 舞蹈逐 Job 先取 `knowledge context --project P --job <JOB>`。对照 `job.design` 的身体动力、镜头和参考槽，按 `performance_audio` 区分原唱与出镜演唱。拆段看 `shot_windows` 的局部时间，延续同一动作；有 `lineart` 时用其原文。未解决的权责冲突回母稿。
 
 短剧逐 Job 先读上下文的 `direction_scope`。按 `world_state_intervals` 与 `visibility_intervals` 的局部时间交集，只写当时可见的服装、伤势、持物和动作限制。离画仍保留世界状态，揭示前不泄露。内心变化落在可观察的动作或已设计的声音上。用 axis_definition 和 adjacent_frames 对齐前后镜，same_shot 接续进行中的动作。guidance 只用于导演判断，按当前局部时窗把表演、机位和特效因果写成可见结果，不抄技法原文、不把邻镜动作提前演出。设计冲突退回母稿。

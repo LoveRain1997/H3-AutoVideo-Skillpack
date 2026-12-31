@@ -2747,7 +2747,9 @@
         "max_seconds": 0,
         "resource": "local_gpu",
         "operation": "render",
-        "quality_profile": "试听、核对内容与时长后登记绑定"
+        "quality_profile": "试听、核对内容与时长后登记绑定",
+        "direction_source": "skills/drama-director/references/audio-direction.md",
+        "direction_locator": "## 0.1 声音能力的执行层边界"
       },
       "notes": "正式台词配音（audio render --line / audio produce）：需角色已登记 voice_sample 作参考音频（spk_audio_prompt），语种取 line.language 或 --language。是四个实现里唯一支持情绪/表演指导的：--prompt 优先，未给时由 line.delivery（emotion + intensity/pace/breath/volume/articulation）自动拼成中文 emo_text；两者都没有则不启用 use_emo_text。需要表演指导的台词首选本实现（优先级 10，未锁 --backend 时默认选它）。Provider 路线边界与声线状态读 `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`；H3 原生落点读同文件 `## 0. H3 原生音画的三处落点`。"
     },
@@ -2785,7 +2787,9 @@
         "operation": "render",
         "quality_profile": "试听、核对内容与时长后登记绑定",
         "model_key": "qwen_base",
-        "voice_method": "voice_clone"
+        "voice_method": "voice_clone",
+        "direction_source": "skills/drama-director/references/audio-direction.md",
+        "direction_locator": "## 0.1 声音能力的执行层边界"
       },
       "notes": "正式台词配音（audio render --line / audio produce）：需角色已登记 voice_sample 作参考音频。纯声线克隆——x_vector_only_mode 只取音色向量、不取参考文本，也不支持情绪/表演指导：带 --prompt（或 line.delivery 推导出表演提示）会报错拒绝而不会静默忽略，需要情绪指导时改用 index。支持 --temperature 0.1–1.5 与 --seed 复现，语种由 --language/line.language 映射到模型语种（zh/en/ja/es/fr/ko/de/it/ru/pt）。三个 Qwen 包 provider 同为 qwen，靠 adapter.model_key 区分（qwen_base/qwen_design/qwen_custom），权重在 <audio_root>/models/Qwen3-TTS/<model_id>；--backend qwen 需配合特征/模型才能选出唯一实现（优先级 20）。Provider 路线边界与声线状态读 `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`；H3 原生落点读同文件 `## 0. H3 原生音画的三处落点`。"
     },
@@ -2897,7 +2901,9 @@
         "operation": "render",
         "quality_profile": "试听、核对内容与时长后登记绑定",
         "model_key": "qwen_design",
-        "voice_method": "voice_design"
+        "voice_method": "voice_design",
+        "direction_source": "skills/drama-director/references/audio-direction.md",
+        "direction_locator": "## 0.1 声音能力的执行层边界"
       },
       "notes": "试音角色声线（voice_sample 候选），不配正式台词：audio render --require-feature voice_design --character <ID> --sample-text \"试音文本\" --language zh --prompt \"声线描述\" --execute。--prompt 是声线指导且必填（缺了直接报错），不接受 --line；无参考音频。产出为 UNREVIEWED 试音候选，试听满意后 audio register --kind voice_sample 登记，再交给 index 或 qwen 克隆正式台词。优先级 21。Provider 路线边界与声线状态读 `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`；H3 原生落点读同文件 `## 0. H3 原生音画的三处落点`。"
     },
@@ -2937,7 +2943,9 @@
         "operation": "render",
         "quality_profile": "试听、核对内容与时长后登记绑定",
         "model_key": "qwen_custom",
-        "voice_method": "custom_voice"
+        "voice_method": "custom_voice",
+        "direction_source": "skills/drama-director/references/audio-direction.md",
+        "direction_locator": "## 0.1 声音能力的执行层边界"
       },
       "notes": "预设声线试音（voice_sample 候选），不配正式台词：audio render --speaker <预设名> --character <ID> --sample-text \"试音文本\" --language zh --execute。--speaker 必须是本地模型 config.json talker_config.spk_id 里已安装的预设声线名（小写；传入 --speaker 即自动要求 custom_voice 特性，名字不对的报错会列出可用值），--prompt 可选作 instruct；不接受 --line。候选试听后 audio register --kind voice_sample 登记，再交给 index 或 qwen 克隆正式台词。优先级 22。Provider 路线边界与声线状态读 `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`；H3 原生落点读同文件 `## 0. H3 原生音画的三处落点`。"
     },

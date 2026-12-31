@@ -306,6 +306,7 @@ def _capability_technical_check(cap_ids, index):
     pending = []
     selected_set = set(cap_ids)
     conflicts, missing, alternatives, audio_engines, unavailable = [], [], [], {}, []
+    provider_knowledge = {}
     impls = index["implementations"]
     for cid in cap_ids:
         cap = index["capabilities"].get(cid)
@@ -315,6 +316,21 @@ def _capability_technical_check(cap_ids, index):
                   if row.get("status", {}).get("policy") != "denied"
                   and row.get("status", {}).get("technical") in ("native", "limited", "derived")
                   and row.get("status", {}).get("executable") != "unavailable"]
+        if cap.get("owner_skills") and usable:
+            refs = []
+            for row in usable:
+                item = {"implementation": row.get("id"), "provider": row.get("provider")}
+                if row.get("notes"):
+                    item["notes"] = row["notes"]
+                adapter = row.get("adapter") or {}
+                if adapter.get("direction_source"):
+                    item["direction_reference"] = {
+                        "path": adapter["direction_source"],
+                        "locator": adapter.get("direction_locator"),
+                    }
+                refs.append(item)
+            provider_knowledge[cid] = {"owner_skills": list(cap.get("owner_skills") or []),
+                                       "implementations": refs}
         if not usable:
             unavailable.append(cid)
             fb = cap.get("fallback_capability")
@@ -358,12 +374,18 @@ def _capability_technical_check(cap_ids, index):
                     raise ValueError(f"{cid} 无唯一可用音频操作，请核对登记实现")
                 operation = operations.pop()
                 chosen = _audio_choice(viable, cid, operation)
-                audio_engines[cid] = {
+                entry = {
                     "operation": operation, "selected_provider": chosen["provider"], "selected_model": chosen["adapter"].get("model_id"),
                     "registered_options": sorted({r["provider"] for r in impls.get(cid, [])
                                                   if r.get("status", {}).get("policy") != "denied"}),
                     "note": "业务声明能力 ID 即可；换引擎只改适配层选择，H3 原生对白不被外部 TTS 默认覆盖。",
                 }
+                if chosen["adapter"].get("direction_source"):
+                    entry["direction_reference"] = {
+                        "path": chosen["adapter"]["direction_source"],
+                        "locator": chosen["adapter"].get("direction_locator"),
+                    }
+                audio_engines[cid] = entry
             except ValueError as exc:
                 if cid not in unavailable:
                     unavailable.append(cid)
@@ -373,7 +395,8 @@ def _capability_technical_check(cap_ids, index):
             "scope": "catalog_only", "execution": "NOT_RUN",
             "needs_confirmation": [cid for cid in pending if cid not in unavailable],
             "unavailable_capabilities": unavailable, "alternatives": alternatives,
-            "missing_prerequisites": missing, "audio_implementations": audio_engines}
+            "missing_prerequisites": missing, "audio_implementations": audio_engines,
+            "provider_knowledge": provider_knowledge}
 
 
 def creative_call(route, request, selected, *, delivery=None, music_source=None, story_source=None, proposal_only=False):

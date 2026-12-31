@@ -137,8 +137,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 14039,
-      "sha256": "6e6ddb1c7d67025ad0a0906b2c4ff83d468860cf7a59533d125247cfcea58f4e"
+      "bytes": 14209,
+      "sha256": "62c28987a4273c64979585fd19d8d9fab760258f41e43c9972cb6ede8ece17ff"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -287,8 +287,8 @@
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 99705,
-      "sha256": "6edc4c06accc087881f21cef9647aa7cedf03162762fd637fdb84ea46f8b4e9c"
+      "bytes": 100317,
+      "sha256": "cde2c73f831de4fe88b050c66f1ca485c15271163ec396758a1ced5c0e646d77"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -912,8 +912,8 @@
     },
     {
       "path": "references/KNOWLEDGE_INDEX.md",
-      "bytes": 39022,
-      "sha256": "4212a0f509b9e7c05ab9825bd5002ec3c98e849fbd4b631b6abf0b4f9593c778"
+      "bytes": 39626,
+      "sha256": "c9f5db385b5d8b8849c6472a51180135632dbf31127f72dcc25f8b3c9a314972"
     },
     {
       "path": "references/KNOWLEDGE_SOURCE_INDEX.md",
@@ -927,8 +927,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 37003,
-      "sha256": "3cee1065db608c07cb2139a42f298bbe0fc3f30464a9af782297c66cbfc73ed0"
+      "bytes": 36923,
+      "sha256": "7e233a7be55ecb675872c3435df6e65327647e981a1a1899b3fd1fe24fd13887"
     },
     {
       "path": "references/ai-driven-test-protocol.md",
@@ -1652,8 +1652,8 @@
     },
     {
       "path": "skills/dance-director/SKILL.md",
-      "bytes": 28606,
-      "sha256": "76ba17f4a607828929f1d1a8e2860f97154b46cfaa2196ac8440aa0f255c3896"
+      "bytes": 29430,
+      "sha256": "18599ccdd05c44d0258551d5eb02ccad8901dce2c24a64811812205476e8b249"
     },
     {
       "path": "skills/dance-director/references/deliverables.md",
@@ -1677,8 +1677,8 @@
     },
     {
       "path": "skills/drama-director/SKILL.md",
-      "bytes": 37287,
-      "sha256": "cdce3496e9cd54f4c875b42a66fc19eb05a74177dfe318611d509bb430782760"
+      "bytes": 38194,
+      "sha256": "e43839d40750aba8611b4aaf1553810eb7fb3eca9253dcb2327a05712d651caf"
     },
     {
       "path": "skills/drama-director/references/audio-direction.md",
@@ -1812,8 +1812,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 41061,
-      "sha256": "d06af977067648af080c5e6ae2e80be88fb860dd9906cfb90ce282888c324a35"
+      "bytes": 41245,
+      "sha256": "47e735071a6edb309ddfcd92b5425f4d1515f1a487b7e6dac573f38a467d4bab"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
@@ -2627,8 +2627,8 @@
     },
     {
       "path": "tests/test_stage_and_reading_contract.py",
-      "bytes": 119591,
-      "sha256": "d590b73affe093fdd80f950528bb780dcaab929c6ec492a75f172563042bcf09"
+      "bytes": 120614,
+      "sha256": "4802517656f37a19fb94789f30140bd96a8e17e65b27140bde7ea1cb82ced450"
     },
     {
       "path": "tests/test_storyboard_canvas.py",
@@ -2812,8 +2812,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 95304,
-      "sha256": "719b143f7d1688164ce27dad6cb6b2a49f995a9d7c2fb6b9d2472b6485086077"
+      "bytes": 96476,
+      "sha256": "c8eb09ff4904c2d19f3f31bbf004b657afe018787c9b4e3f82f7231767381bf7"
     },
     {
       "path": "tools/check_deliverables.py",

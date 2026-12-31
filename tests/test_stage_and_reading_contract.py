@@ -314,6 +314,18 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         voices = audio["technical_check"]["audio_implementations"]
         self.assertIn("voice_generation", str(voices))
         self.assertTrue(voices["audio.voice_generation"]["registered_options"])
+        self.assertEqual(voices["audio.voice_generation"]["direction_reference"]["path"],
+                         "skills/drama-director/references/audio-direction.md")
+        self.assertEqual(voices["audio.music_generation"]["direction_reference"]["locator"], "## 从需求到声音")
+        audio_refs = audio["technical_check"]["provider_knowledge"]["audio.voice_generation"]
+        self.assertIn("drama-director", audio_refs["owner_skills"])
+        self.assertTrue(any("audio-direction.md" in (row.get("notes") or "")
+                            or "audio-direction.md" in (row.get("direction_reference") or {}).get("path", "")
+                            for row in audio_refs["implementations"]))
+        h3 = ce.creative_call("drama", "首尾帧镜头", ["video.h3.fl2va"])
+        h3_ref = h3["technical_check"]["provider_knowledge"]["video.h3.fl2va"]
+        self.assertIn("h3-multimodal-prompt", h3_ref["owner_skills"])
+        self.assertIn("modes-and-references.md", h3_ref["implementations"][0]["notes"])
         # Unknown --use entry raises clearly instead of falling back to keyword routing.
         with self.assertRaises(ValueError):
             ce.creative_call("drama", "电影感很强", ["电影感"])
