@@ -93,7 +93,7 @@ IMAGE_GEN 是导演意图到静帧图像的专业转译层（Director-to-Image T
 
 ## 输入
 
-以 [参考权责](core/quality/reference-authority.md) 和编译出的局部参考为准。角色设定板、空间覆盖与状态设计查 [美术模块](skills/asset-art-director/SKILL.md)。角色、场景、关键帧的画幅由 `tools/asset_canvas.py` 按用途派生。图片默认 2.0MP，视频输出独立。文生图只提供文字，图生图按实际输入顺序说明各图的权责。引擎适配器检查参考容量和接线。
+以 [参考权责](core/quality/reference-authority.md) 和编译出的局部参考为准。角色设定板、空间覆盖与状态设计查 [美术模块](skills/asset-art-director/SKILL.md)。角色、场景、关键帧的画幅由 `tools/asset_canvas.py` 按用途派生。图片默认 2.0MP，视频输出独立。文生图只提供文字，图生图按实际输入顺序说明各图的权责。**图生图默认按编辑语法工作**：以已有参考图为底，写清保留的维度（身份、服装、材质、配色、画风、光线与场景逻辑）和要改变的维度（姿态、支撑、机位、透视、构图、授权状态），不重新设计整张图、不引入覆盖参考风格的风格词；改变幅度大时按 `core/quality/reference-authority.md` 与 `references/entry-preparation.md` 比较参考条件与空 latent，再由导演实际看图确认。引擎适配器检查参考容量和接线。
 
 ## 资产与候选
 

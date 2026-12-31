@@ -37,7 +37,7 @@
 - `continuity_reference` 是对执行器说的实话，写了就必须在构建输入里真有对应绑定：
   - `previous_early_frames` → `to` 段/Job 的 `runtime_refs` 中确有来自 `from` 段的参考项，否则 `entry_preparation.reference_errors` 报错；
   - `workflow_guide_video` → 本段真实接通 `addguide` 且 `video_ref` 指向 `from` 段；
-  - `visual_consistency_ref` → 静态一致性参考图；`none`（全部取 `none`）→ 明确表示该接缝不继承前段画面。`hard_cut` 或 `camera_relation=reset` 本身**不等于**不承接状态，也不能替代 `entry_preparation` 的状态来源。细节准则见 `references/generation-continuity-policy.md` §0。
+  - `visual_consistency_ref` → 静态一致性参考图；`none`（全部取 `none`）→ 明确表示该接缝不继承前段画面。硬切、局部特写开场、视线引导、动作匹配、前景遮挡、甩镜、声音桥或 `camera_relation=reset` 都属于标准影视转场；`hard_cut` 本身不代表必须继承上一段身体状态，也不能用来要求独立 H3 精确复制衣摆/发丝/重心。只有真实一镜到底无缝才绑定前段媒体；软参考只作外观辅助。细节准则见 `references/generation-continuity-policy.md` §0。
 
 ### 能力位证据要求（`workflow_capability[]`）
 

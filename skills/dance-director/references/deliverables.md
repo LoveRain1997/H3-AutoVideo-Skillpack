@@ -7,8 +7,7 @@
 - **世界观一致**：world_master 图锁定的环境/光线/风格跨段不漂移；段间只有动作
   与镜头变化。
 - **能量/结构弧线（可选）**：如导演选择传统 energy curve（如起势→推进→高潮→收束），可跨段规划；但纯舞、慢板、静止、反高潮、回环或恒定能量作品同样成立，不要求整片或每段都有峰值，也不要求编舞服从单一弧线。
-- **衔接三件套**：段首承接句/段尾交接句/局部视觉接力（见
-  `references/segment-continuity-and-handoff.md`）——交接状态写具体身体部位。
+- **段界二选一**：要么真实一镜到底无缝（同 Job 窗口化 / Tela extend_from / ComfyUI AddGuide 真实绑定），要么写清标准影视转场（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、插入/反应镜头、拍点硬切、声音桥等），两侧各自写清第一帧与切点；不要把“衣摆/发丝/重心/支撑脚继承”写成独立 H3 能保证的事实。详见 `references/segment-continuity-and-handoff.md`。
 - **诚实边界**：素材没有的信息不编造（无音乐不写 BPM，无歌词不写字位）。
 
 ## 4. 交付清单
@@ -34,7 +33,7 @@
 
 - **Segment（`storyboard.segments[]`）** 是音乐段、音频切片与整段 Shot Timeline 的权威单元；默认整段只生成一个 Job，其 id 沿用 `SEGnn`，提示词为 `prompts/segNN.md`，旧工程无需改动。
 - 需要更精细的生成窗口时，在对应 Segment 内写可选 `jobs[]`。每个 Job 用 `id`（按顺序 `SEGnn-JMM`）与 `shots`（按时间轴顺序列出本段 shot id）把镜头连续分区覆盖全段；不规定每段或每 Job 的镜数。每个 Job 自动编译为一个 Scene、独立的 `prompts/segNN-jMM.md` 与按相对时间切好的音频切片，Job 内提示词重新使用 `[Shot 1..N]`；`seconds` 由首尾镜头推导。**设计层不设固定秒数上限或下限**：1 秒、3 秒、30 秒、60 秒或更长都可按内容/音乐/剪辑设计；Tela 超单窗由构建自动进入 `windowed_long_video`（构建期生成窗口计划与逐窗提示词），跨 Job / ComfyUI 超单窗走已接通的 Extend / AddGuide / 多 Job 拼接，AI 不手填底层窗口参数。
-- **舞句完整性优先于 Job 数量**：用 `dance_phrase_id` 标记完整舞句，优先一个连续 Job 承载整句，再在 Job 内安排摄影镜头。确需跨 Job 或跨 Segment 拆分同一舞句时，后一个 Job 必须声明真实连续性承接（`continuity_mode` / `entry_preparation` / `continued_from`），由 `entry_preparation` 校验实际状态输入；没有任何承接声明、必要执行条件不成立时 `dance_jobs` 才以 `DanceJobsError` 阻断。当前 Job 编译仍以 Segment 为上级边界，跨 Segment 的完整舞句优先让段界落在自然舞句交接处，并通过真实状态输入承接，不假装已支持跨段合并 Job。
+- **舞句完整性优先于 Job 数量**：用 `dance_phrase_id` 标记完整舞句，优先一个连续 Job 承载整句，再在 Job 内安排摄影镜头。确需跨 Job 或跨 Segment 拆分同一舞句时，先选段界方案：真正一镜到底无缝（同 Job `windowed_long_video`、Tela `extend_from` 或 ComfyUI `AddGuide` 真实绑定）或标准影视转场（拍点硬切、动作匹配剪辑、局部特写开场、视线引导、前景遮挡、甩镜、声音桥等），由 `entry_preparation` 核对本段第一帧与实际绑定；不要求独立段精确继承上一段支撑脚、动作相位或衣摆/发丝。没有任何起点声明或必要执行条件不成立时 `dance_jobs` 才以 `DanceJobsError` 阻断。当前 Job 编译仍以 Segment 为上级边界，跨 Segment 的完整舞句优先让段界落在自然舞句/拍点交接处，按所选段界方案设计，不假装已支持跨段合并 Job。
 - `jobs[]` 多 Job 段落的 `action_previsualization`、`visual_dependencies`、`entry_preparation` 与 `generation_strategy` 写到具体 Job；`reference-map.per_segment` 的 scope 使用 Job id，或使用全片级素材。Job 划分不改变分镜预演口径：没有显式 `lineart_keyframes` / 真实关键帧 / 动作预演就不生成图片；需要图片时只按显式选中的关键帧及其所属 Shot 建项，不存在按全局 shot id 全量覆盖的要求。
 
 ### 镜头映射、连续性与旧段复用对账

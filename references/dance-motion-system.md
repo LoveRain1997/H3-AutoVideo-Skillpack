@@ -20,15 +20,14 @@ Do not allow the micro layer to obscure the main action or create unrelated fidg
 
 ## Chain linking
 
-`previous.out_state == next.in_state` in physical terms. State includes:
-- weight-bearing foot / weight distribution;
-- pelvis and torso direction;
-- arm/hand placement;
-- head/gaze direction;
-- prop and floor-contact status;
-- remaining momentum in hair, sleeves and skirt.
+Within one continuous shot or dance phrase, link actions through weight transfer, pelvis/torso orientation, arm/hand placement, head/gaze, prop and floor contact, with breath and costume follow-through. `previous.out_state == next.in_state` in physical terms applies to a continuous phrase inside one generated shot, not to a boundary between independent H3 Jobs.
 
-If states do not match, add a justified transition chain or revise one chain. Never silently reset to neutral.
+Across a physical segment boundary (separate Jobs), do not write text or attach a soft reference and claim exact inheritance of support foot, weight, hand position, gaze, hair, sleeve or skirt momentum — an independent H3 generation cannot guarantee those. Choose one of two legal designs:
+
+1. **True seamless one-take**: only with a real continuity mechanism — same-Job `windowed_long_video`, Tela `extend_from`, or ComfyUI `AddGuide` bound and verified. The seam is not an edit; the prompt continues one shot without re-opening or resetting.
+2. **Standard film transition (default)**: treat the seam as a real edit and name the transition in both prompts — downbeat cut / phrase-end cut, hard cut with shot-size or angle contrast, opening on a local detail close-up (hand/wrist/neck/hair/prop), eyeline match / gaze-guided cut, match cut on action or motion vector, graphic/composition/colour match, foreground wipe/occlusion reveal, whip pan, insert/reaction shot, or sound bridge (J-cut/L-cut). The next Job establishes its own first frame at the chosen edit point; it does not inherit the previous Job's exact body state or fabric motion.
+
+Never silently reset to a neutral stance inside a continuous phrase; at a standard film transition start the new shot at the chosen cut point, not at a generic introduction pose.
 
 ## Density as reference, not quota
 
@@ -56,7 +55,7 @@ These are rough observed design capacities. A short window overloaded with many 
 
 ## Segment length: complete phrases, not fixed short bars
 
-The 10 s engine limit is a ceiling, not a target, and beat subdivision is not a segmentation rule. Do not slice a continuous dance into uniform short Jobs by bar count (e.g. one Job per 6 beats / 2.88 s): frequent Job boundaries break movement flow and turn planned seams into jump cuts. Prefer 7–8 s complete dance phrases per Job when the source or choreography has enough continuity, and put the internal camera cuts at the source's own cut beats inside the same generation instead of generating one Job per cut. At each Job seam, design a physical action relay (e.g. a hair whip that lands, an arm sweeping down into open arms, a hand at the temple continuing into fingers combing through hair, a hands-on-hips freeze carrying into the hip sway) and match the exit state word-for-word to the next entry. The segment duration must equal its own audio slice and video-guide slice; when a source video guides the dance, cut one independent 24 fps slice per Job and bind it as `<Video 1>` so the choreography is restored beat by beat.
+The 10 s engine limit is a ceiling, not a target, and beat subdivision is not a segmentation rule. Do not slice a continuous dance into uniform short Jobs by bar count (e.g. one Job per 6 beats / 2.88 s): frequent Job boundaries break movement flow and turn planned seams into jump cuts. Prefer 7–8 s complete dance phrases per Job when the source or choreography has enough continuity, and put the internal camera cuts at the source's own cut beats inside the same generation instead of generating one Job per cut. At each Job seam, choose either a verified true seamless route (same-Job windowed_long_video / Tela extend_from / ComfyUI AddGuide) or a named standard film transition at the phrase end or downbeat — hard cut with shot-size contrast, opening on a local detail close-up, eyeline guide, match cut on action, foreground occlusion wipe, whip pan or sound bridge. Do not write "inherit the previous exit state in support foot, weight, direction, momentum, gaze and camera speed"; independent generation cannot guarantee exact physical or fabric-momentum inheritance from text. Each Job writes its own first frame, camera and action at the chosen cut point. The segment duration must equal its own audio slice and video-guide slice; when a source video guides the dance, cut one independent 24 fps slice per Job and bind it as `<Video 1>` so the choreography is restored beat by beat.
 
 ## Source catalog organization
 
