@@ -3143,8 +3143,10 @@ def _next_payload(doc, section, brief):
     }
     if section:
         doc = {k: doc[k] for k in ("route", "stage", "action", "delivery_scope", *section_keys[section]) if k in doc}
-    # Keep large context objects in one place only: the head for brief/head-limited
-    # navigation, or the requested body for explicit sections and full JSON.
+    # Keep each context object in its canonical place only: when a section body
+    # is requested, drop the duplicate from agent_head; when full JSON is
+    # returned, drop the duplicate from the body and keep the canonical copy in
+    # agent_head. Brief head-only responses keep the head copy and omit the body.
     context_keys = ("writing", "creative_handoff", "creative_brief", "performance_audio",
                     "storyboard", "asset_production", "audio_direction", "delivery")
     if section:

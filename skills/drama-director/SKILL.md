@@ -9,6 +9,8 @@ description: Direct an established story into a complete episode, authoritative 
 
 **入口检查**　开始设计先读 `task.creative_brief`（含 `cross_domain_navigation`，候选导航不是清单）与 `task.commands.capabilities`：按剧本、素材和导演命题判断是否需要原创配乐/配乐设计（不默认所有短剧都要配乐）、新角色/空间状态资产或动作/调度预演；需要才加载 `music-director`、`asset-art-director`、分镜预演等专业能力，并把决定写回现有母稿、`director_intent` 或 `decisions.jsonl`。普通文戏和已有图不因候选列表重复加载或生成，授权与生成门不因此放宽。
 
+**按创作问题发现专业知识**　体验词先转成专业问题再按需读原文，不按关键词匹配，也不是必读顺序：潜台词/内心戏不可见查 [ACTING](../../references/film-directing-knowledge/ACTING.md) 与本机短剧指引 [short-drama-directing](references/short-drama-directing.md)；搞笑/节奏平淡查该短剧指引的节奏与兑现、反应镜头与切点；打斗站桩或特效因果不清查 [COMBAT-CHOREOGRAPHY](../../references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md)；光影反差查 [LIGHTING-REVEAL](../../references/film-directing-knowledge/LIGHTING-REVEAL.md)；舞台调度/遮挡查 [BLOCKING](../../references/film-directing-knowledge/BLOCKING.md)；声音与配音路线查 [audio-direction](references/audio-direction.md)；跨集连续性查 [episode-workflow](references/episode-workflow.md)。更多问题转译与 Provider 技术原文见[知识索引](../../references/KNOWLEDGE_INDEX.md)。
+
 ## 导演讲戏与分析顺序
 
 进入 Scene/Shot 设计前，先在现有材料内完成分析，再把结论写回既有字段；不另建“导演分析报告”、第二套 JSON 或机器评分门禁。分析深度按场次功能分配：关键场与转折点做深，普通过场从简。

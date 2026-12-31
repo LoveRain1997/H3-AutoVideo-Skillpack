@@ -11,6 +11,8 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 **入口检查**　开始设计先读 `task.creative_brief`（含 `cross_domain_navigation`，候选导航不是清单）与 `task.commands.capabilities`：有音频先实测分析，没有音频且作品需要原创配乐/配乐设计才加载 `music-director`；缺人物身份或舞台场景锚点才走 `asset-art-director`；只有真正复杂的调度/动作过程才声明分镜预演或线稿。普通单人舞蹈不因候选列表加载多个专业 Skill，不自动触发生图、音乐或视频生成；需要时把决定写回现有母稿或 `decisions.jsonl`。
 
+**按创作问题发现专业知识**　体验词先转成专业问题再找入口，不按关键词匹配，也不是必读顺序：动作发飘/没力度看重心、支撑与动力连续（[movement-and-continuity](../dance-choreography/references/movement-and-continuity.md)）；慢歌变匀速摆拍或需要发展看 [SLOW-SONG-ACCENTS](../../references/film-directing-knowledge/SLOW-SONG-ACCENTS.md)、[composition-workflow](../dance-choreography/references/composition-workflow.md)；画面平/缺冲击力看摄影机动机、构图与剪辑（[h3-camera-director](../h3-camera-director/SKILL.md)、[COMPOSITION](../../references/film-directing-knowledge/COMPOSITION.md)、[CAMERA-EDIT-SOUND](../../references/film-directing-knowledge/CAMERA-EDIT-SOUND.md)）；人物关系与舞台空间查 [dance-choreography](../dance-choreography/SKILL.md)；参考身份与状态查 [reference-mapper](../reference-mapper/SKILL.md)。更多体验词转译与 Provider 技术原文见[知识索引](../../references/KNOWLEDGE_INDEX.md)。
+
 先按 `task advance` 的 `creative_exploration` 试演关键乐句。拿掉运镜看身体，再恢复镜头看重音能否读到。若行进只剩赶路、定点只剩摆手，回编舞母稿推演支撑、动力与回收，再决定保留、变奏或换视点。
 
 **编舞与剪辑同排**　先按乐句决定观众跟谁、哪一拍换视点，再把 Shot 放进 Job。想要多变的 MV 时，试演同一段的连续观看与动作匹配剪辑。让人物接力有可辨的发起、传递和接收，例如甲的肩停而腕继续，镜头接过腕速，乙在同向画幅位置制动。双人同框也可用前后景和焦点换主角。比较副歌再现时谁领舞、何时合拍、视角和速度如何变化。仅为保护完整动作、蓄压或观看关系才主动留长镜，不按窗口数分配镜头，也不设切镜配额。

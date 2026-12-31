@@ -7,6 +7,8 @@
 
 索引不是知识，命中也不代表已经读过。按当前分析问题找到入口后，仍按阅读协议读取适用的完整原文；不要把“查过索引”当成“已经理解”。
 
+用户常用体验词（“感染力”“高级感”“冲击力”“自然”“搞笑”“电影感”）不是检索关键词，而是需要先翻译成专业问题的线索：例如“没感染力”可能是表演没有可见行为、镜头没有观看动机、音乐重音没有落到身体或剪辑把反应切丢。按问题表或 `knowledge browse --around <知识ID>` 的关联邻域找入口，不由脚本词面匹配替导演判断。五种按需发现路径（任务 / 创作问题 / 知识关联 / 能力 / Provider）及边界见 `agent-knowledge-use-protocol.md`，它们可任选或组合，不是五道必经流程。
+
 | 分析问题 | 先看哪里 | 产出到哪 |
 |---|---|---|
 | 人物前倾还是摄影机推进，如何选择竖屏机位、处理跨镜曝光漂移 | [物理摄影机与运镜](physical-camera-and-movement.md) 的机位、朝向、竖屏反推案例与光色连续性 | 导演母稿、分镜摄影路径、提示词画面证据 |
@@ -37,6 +39,21 @@
 | 人物/画面缺少压迫感或权力张力 | `references/film-directing-knowledge/COMPOSITION.md` 的「`## 3. 尺度反差与不完整对称`」「`## 4. 光影也是构图`」；`skills/drama-director/references/audio-direction.md` 的「`## 4. 场景声景（audio_direction）`」；空间占位查 `references/film-directing-knowledge/BLOCKING.md` | 机位/焦段/遮挡/对手距离与回应延迟/声景衰减的联合设计；起步 `--around L1.space_blocking L2.cinematic_composition` |
 | 两人争吵不说话 / 内心戏不可见 | `references/film-directing-knowledge/ACTING.md` 的「`### 2.5 潜台词（Subtext）`」「`### 3.1 倾听与反应`」「`### 3.5 心理活动与内心独白`」 | 视线回避/锁定、距离与遮挡变化、手头事务中断、停顿与声景取舍；起步 `--around L1.performance_directing L2.micro_expression` |
 | 喜剧/搞笑短剧节奏平淡、笑点在切镜里丢掉 | `skills/drama-director/references/short-drama-directing.md` 的「`## 节奏与兑现`」「`## 场面试演与取舍`」；反应镜头查 `references/film-directing-knowledge/ACTING.md` 的「`### 3.1 倾听与反应`」；切点查 `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` 的「`## 3. 视觉分句与切点`」 | 铺垫—反常—打断/停顿—反应落点的节拍分配，说话者与听者镜头的时长取舍；起步 `--around L1.drama_directing L2.emotional_montage` |
+
+### Provider 技术知识直达（选定实现后再读对应章节）
+
+`capability list --id <ID>` 给出 `owner_skills`、实现状态与 notes；已选定实现时直接读它的技术原文，不必全库盲搜，也不把其他 Provider 的文档一并加载。只读当前实际选用的一项：
+
+| 已选实现 / Provider | 直接技术原文（`knowledge chapter --path ... --locator ...` 或直接 Read） | 用途 |
+|---|---|---|
+| H3 Ref2VA | `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.1 Ref2VA`；`skills/h3-multimodal-prompt/references/foundations.md` | 六字段、参考槽权责与写作准备 |
+| H3 T2VA / I2VA / FL2VA / L2VA | `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义` | 三字段结构、首尾帧/关键帧语义与可用性 |
+| H3 原生声音 / 外部配音 / 音乐音效 | `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`、`## 0. H3 原生音画的三处落点`；`skills/h3-multimodal-prompt/references/sound-and-language.md` | 声线路线、声景/配乐落点与 Provider 边界 |
+| ACE-Step | `references/ace-music.md` → `## 从需求到声音`（能力目录实现同时给出 `direction_source/direction_locator`） | 原创音乐/歌曲与复用判断 |
+| Qwen Image | `IMAGE_GEN.md`（参考权责与执行边界）+ `skills/reference-mapper/SKILL.md` | 资产、关键帧、参考维度裁权 |
+| Tela / ComfyUI | `skills/python-script-generator/references/tela-engine.md` 或 `references/model-selection-policy.md` | 引擎能力、窗口/续接与执行约束 |
+
+完整五路径协议与阶段边界见 `agent-knowledge-use-protocol.md`「五种按需发现路径」。目录/文档登记只证明技术路径存在，不证明本机可用或已出片验证。
 
 ### 九个专项领域直接章节入口（`knowledge chapter`）
 

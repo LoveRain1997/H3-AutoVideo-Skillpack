@@ -21,6 +21,8 @@ description: Write or compile H3 prompts from the complete dance, drama or motio
 4. 输出当前模式的完整 H3 正文，保留实际版本、时长、参考和段间状态。**ENTRY/HERO/EXIT 等内部选帧、分镜预演、计划 ID 与评审信息不是 H3 官方字段**，不作为新增 H3 结构输出。分镜预演另走 IMAGE_GEN.md，草稿不自动升级首帧。
 5. 按[落笔提示](../../core/quality/prompt-self-audit.md)核对实际矛盾。完成后交给 `task advance`：CLI 会在 prompts 边界从导演母稿确定性编译机械内容（Subject/Picture 声明、声线原文、逐字 `<d>` 台词、Shot 编号与时间码），AI 专注自然语言表演、摄影与声音正文；格式通过不等于阶段通过或视觉验收，NOT_RUN 不算 PASS。独立艺术评审不靠关键词。
 
+**模式专属知识（Provider 驱动）**　模式由 Job 的 `h3_mode` 决定后再读对应原文，不按参考图数量猜，也不必把全部模式文档读完：Ref2VA 读 [modes-and-references.md](references/modes-and-references.md) 的 `### 2.1 Ref2VA`；T2VA / I2VA / FL2VA / L2VA 读 `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）` 与 `### 2.3 开场英雄关键帧的输入语义`；设计准备读 [foundations.md](references/foundations.md)；声音落点读 [sound-and-language.md](references/sound-and-language.md) 及 [audio-direction.md](../drama-director/references/audio-direction.md) 的 `## 0. H3 原生音画的三处落点`、`## 0.1 声音能力的执行层边界`。T2VA 当前没有模板与构建路径，硬请求仍按 `capability list --id` 的真实状态阻断，不因字段族存在就声称可用。其他 Provider（ACE-Step、Qwen Image、Tela / ComfyUI）的直达表见 [KNOWLEDGE_INDEX.md](../../references/KNOWLEDGE_INDEX.md)「Provider 技术知识直达」。
+
 ## 核心 H3 语法
 
 由 Job 的 h3_mode（模型计划与硬需求共同决定）选择字段族，不按参考图数量猜模式。Ref2VA 六字段按顺序：

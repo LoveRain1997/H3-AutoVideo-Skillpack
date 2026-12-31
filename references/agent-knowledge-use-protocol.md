@@ -33,6 +33,31 @@
 - **工具**：`knowledge browse --route R [--project P]` 看四层索引、四态与紧凑 `related_map`（加 `--around <知识ID...>` 只看指定种子的关系邻域，不输出全目录）；`knowledge search ... [--project P]` 词面定位章节且跳过 `excluded` 与 `incompatible`；`knowledge chapter` 按精确标题读大纲或正文；`knowledge context --project P [--shot ID]` 看镜头级注入清单；`knowledge check --repo|--project P` 做事实检查（索引入口/文件存在、路由兼容、`requires` 硬依赖与 `related` 指针可解析、排除项未被加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格）。
 - **诚实边界**：脚本只约束 Skill 构建的上下文、阅读计划、检索与结构化引用，**不能证明外部 AI 从未自行读取其他文件**，也不按关键词判断画面是否克苏鲁或是否有艺术质量；不以 Token 数作为艺术质量指标。
 
+### 五种按需发现路径（任选或组合，不是五道必经流程）
+
+专业知识从五处进入；按当前创作问题选择起点，不强制同时走完，不设最低读取数量或先后门禁。Python 只提供现有索引、关系、能力目录和章节原文，不按用户原话匹配关键词，也不替 AI 判定哪条知识适用。
+
+| 路径 | 什么时候从这里进 | 现有入口 | 读完后要落到 |
+|---|---|---|---|
+| **任务驱动** | 已知当前要做舞蹈、短剧、翻拍/动作迁移或 Galgame，需要知道这项工作可能涉及哪些专业维度 | 根 `SKILL.md`、当前导演 `SKILL.md`、`task.creative_brief` 的 `cross_domain_navigation`、本索引 §0 与领域入口 | 在整片设计里判断编舞、音乐、摄影、剪辑、表演、声音、参考权责、连续性等哪些真的需要；不因目录存在就全部加载 |
+| **创作问题驱动** | 用户只说体验结果（“感染力”“高级感”“冲击力”“自然”“搞笑”“电影感”），或导演发现画面平、动作飘、没戏、节奏散 | `KNOWLEDGE_INDEX.md` §0 的人物/关系/动作/节奏/光影/声音/剪辑问题表与九个专项章节入口；`knowledge search` / `knowledge chapter` | 把体验词翻译成可分析的专业问题（如“笑点为什么在切镜里丢了”“慢歌为什么只剩匀速摆拍”），再读对应原文并把结论写进母稿与镜头 |
+| **知识关联** | 已找到一个相关知识点，想知道它的协同、替代、权衡或失败经验 | `knowledge browse --route R --around <知识ID...>`（关系邻域）、现有 Knowledge Graph、`related` / `requires` 关系 | 按当前镜头目标选择邻域里真正有用的机制；不把整张关系图当必读清单 |
+| **能力驱动** | 导演已有设计，需要找一种动画、生成、参考、分析或交付能力来实现 | `knowledge browse --brief` / `capability list --domain "<领域>"` → `owner_skills` → `capability list --id <ID>` | 先有作品目标再选能力；用所属专业 Skill 核对适用与不适用条件、组合方式及本机实现状态，不为使用目录中的能力而改创作目标 |
+| **Provider 驱动** | 已选定具体实现或模式（如 H3 Ref2VA / FL2VA / I2VA、ACE-Step、Qwen3-TTS、Qwen Image、Tela / ComfyUI） | `capability list --id <ID>` 的 `owner_skills`、实现 `notes` 与既有 `direction_source/direction_locator`（如 ACE）；或直接查下表 | 读所选实现对应的技术原文与字段/输入边界，再写提示词或执行配置；不用全库盲搜，也不必重读其他 Provider 的文档 |
+
+**已选实现 → 技术原文直达**（只读当前实际选用的一项；路径相对仓库根）：
+
+| 实现 / Provider | 技术知识入口（章节） | 先回答什么 |
+|---|---|---|
+| H3 Ref2VA | `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.1 Ref2VA`；`skills/h3-multimodal-prompt/references/foundations.md` 的设计准备 | 哪些参考槽承担身份/服装/场景/首尾帧权责，六字段如何分工 |
+| H3 T2VA / I2VA / FL2VA / L2VA | `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义` | 非 Ref2VA 三字段、首帧/尾帧/关键帧的真实输入语义与构建可用性 |
+| H3 原生声音 / 外部配音 / 音乐音效 | `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`、`## 0. H3 原生音画的三处落点`；`skills/h3-multimodal-prompt/references/sound-and-language.md` | 对白、声景、配乐分别写在哪里；何时用 H3 原生、ACE-Step、Qwen3-TTS 或 IndexTTS |
+| ACE-Step（音乐生成） | `references/ace-music.md` → `## 从需求到声音`（能力目录实现条目同时给出 `direction_source/direction_locator`） | 这首歌需要原创还是可复用；风格、结构与歌词如何进入生成 |
+| Qwen Image（图片生成） | `IMAGE_GEN.md`（参考权责与执行边界）+ `skills/reference-mapper/SKILL.md`（身份/服装/场景维度裁权） | 是缺资产、需要关键帧还是仅需参考；默认继承还是重绘 |
+| Tela / ComfyUI 执行 | `skills/python-script-generator/references/tela-engine.md` 或 `references/model-selection-policy.md`（按工程锁定引擎与当前 Job 能力核对） | 窗口/续接、首尾帧与引擎能力是否真实可用，是否需要用户授权 |
+
+Provider 技术知识只约束“怎么实现”，不反客为主改变导演意图；能力目录登记或文档存在只说明技术路径，本机是否可用、是否已验证仍以 `capability list --id` 与实测记录为准。读后若知识没有改变任何设计或技术选择，不必为凑登记而读下一项。
+
 ## 0. 通用读取协议（所有路线）
 
 读取策略是工作口径，不是新增 JSON 字段：

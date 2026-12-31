@@ -1880,7 +1880,7 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "付费生成前必须得到用户明确同意。"
+      "notes": "付费生成前必须得到用户明确同意。参考权责与执行边界读 `IMAGE_GEN.md` 与 `skills/reference-mapper/SKILL.md`。"
     },
     {
       "id": "impl.reference_authority.skill",
@@ -2157,7 +2157,7 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "六段字段族。真实 Tela 四窗一镜到底 47.68s 出片已验证；这只证明该 provider/mode 可执行，不代表任意多人、手部或复杂动作已验证。",
+      "notes": "六段字段族。真实 Tela 四窗一镜到底 47.68s 出片已验证；这只证明该 provider/mode 可执行，不代表任意多人、手部或复杂动作已验证。字段族与参考语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.1 Ref2VA`；设计准备读 `skills/h3-multimodal-prompt/references/foundations.md`。",
       "requires_capabilities": [
         "model.route_selection",
         "execution.video_generation"
@@ -2184,7 +2184,7 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "首尾帧字段族。S02 FL2VA 90 帧真机出片已验证；这不是 Ref2VA 的替代品。",
+      "notes": "首尾帧字段族。S02 FL2VA 90 帧真机出片已验证；这不是 Ref2VA 的替代品。字段族与输入语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`。",
       "requires_capabilities": [
         "model.route_selection",
         "execution.video_generation"
@@ -2211,7 +2211,7 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。",
+      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。字段族与输入语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`。",
       "requires_capabilities": [
         "model.route_selection",
         "execution.video_generation"
@@ -2238,7 +2238,7 @@
         "executable": "ready",
         "policy": "allowed"
       },
-      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。",
+      "notes": "模板与构建路径存在；未做逐模式真机出片验收，不得声称 visual_verified。字段族与输入语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`。",
       "requires_capabilities": [
         "model.route_selection",
         "execution.video_generation"
@@ -2264,7 +2264,7 @@
         "executable": "needs_derivation",
         "policy": "allowed"
       },
-      "notes": "提示词字段族有 T2VA，但 templates/build.py 的 _JOB_H3_MODES 当前只有 ref2va/i2va/l2va/fl2va，T2VA 还没有模板与构建路径；在补齐前硬请求必须 blocked，不得冒充 ready。",
+      "notes": "提示词字段族有 T2VA，但 templates/build.py 的 _JOB_H3_MODES 当前只有 ref2va/i2va/l2va/fl2va，T2VA 还没有模板与构建路径；在补齐前硬请求必须 blocked，不得冒充 ready。字段族与输入语义读 `skills/h3-multimodal-prompt/references/modes-and-references.md` → `### 2.2 非 Ref2VA（T2VA / I2VA / FL2VA / L2VA）`、`### 2.3 开场英雄关键帧的输入语义`。",
       "requires_capabilities": [
         "model.route_selection",
         "execution.video_generation"
@@ -2749,7 +2749,7 @@
         "operation": "render",
         "quality_profile": "试听、核对内容与时长后登记绑定"
       },
-      "notes": "正式台词配音（audio render --line / audio produce）：需角色已登记 voice_sample 作参考音频（spk_audio_prompt），语种取 line.language 或 --language。是四个实现里唯一支持情绪/表演指导的：--prompt 优先，未给时由 line.delivery（emotion + intensity/pace/breath/volume/articulation）自动拼成中文 emo_text；两者都没有则不启用 use_emo_text。需要表演指导的台词首选本实现（优先级 10，未锁 --backend 时默认选它）。"
+      "notes": "正式台词配音（audio render --line / audio produce）：需角色已登记 voice_sample 作参考音频（spk_audio_prompt），语种取 line.language 或 --language。是四个实现里唯一支持情绪/表演指导的：--prompt 优先，未给时由 line.delivery（emotion + intensity/pace/breath/volume/articulation）自动拼成中文 emo_text；两者都没有则不启用 use_emo_text。需要表演指导的台词首选本实现（优先级 10，未锁 --backend 时默认选它）。Provider 路线边界与声线状态读 `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`；H3 原生落点读同文件 `## 0. H3 原生音画的三处落点`。"
     },
     {
       "id": "impl.audio.voice_generation.qwen",
@@ -2787,7 +2787,7 @@
         "model_key": "qwen_base",
         "voice_method": "voice_clone"
       },
-      "notes": "正式台词配音（audio render --line / audio produce）：需角色已登记 voice_sample 作参考音频。纯声线克隆——x_vector_only_mode 只取音色向量、不取参考文本，也不支持情绪/表演指导：带 --prompt（或 line.delivery 推导出表演提示）会报错拒绝而不会静默忽略，需要情绪指导时改用 index。支持 --temperature 0.1–1.5 与 --seed 复现，语种由 --language/line.language 映射到模型语种（zh/en/ja/es/fr/ko/de/it/ru/pt）。三个 Qwen 包 provider 同为 qwen，靠 adapter.model_key 区分（qwen_base/qwen_design/qwen_custom），权重在 <audio_root>/models/Qwen3-TTS/<model_id>；--backend qwen 需配合特征/模型才能选出唯一实现（优先级 20）。"
+      "notes": "正式台词配音（audio render --line / audio produce）：需角色已登记 voice_sample 作参考音频。纯声线克隆——x_vector_only_mode 只取音色向量、不取参考文本，也不支持情绪/表演指导：带 --prompt（或 line.delivery 推导出表演提示）会报错拒绝而不会静默忽略，需要情绪指导时改用 index。支持 --temperature 0.1–1.5 与 --seed 复现，语种由 --language/line.language 映射到模型语种（zh/en/ja/es/fr/ko/de/it/ru/pt）。三个 Qwen 包 provider 同为 qwen，靠 adapter.model_key 区分（qwen_base/qwen_design/qwen_custom），权重在 <audio_root>/models/Qwen3-TTS/<model_id>；--backend qwen 需配合特征/模型才能选出唯一实现（优先级 20）。Provider 路线边界与声线状态读 `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`；H3 原生落点读同文件 `## 0. H3 原生音画的三处落点`。"
     },
     {
       "id": "impl.audio.sfx_generation.moss",
@@ -2899,7 +2899,7 @@
         "model_key": "qwen_design",
         "voice_method": "voice_design"
       },
-      "notes": "试音角色声线（voice_sample 候选），不配正式台词：audio render --require-feature voice_design --character <ID> --sample-text \"试音文本\" --language zh --prompt \"声线描述\" --execute。--prompt 是声线指导且必填（缺了直接报错），不接受 --line；无参考音频。产出为 UNREVIEWED 试音候选，试听满意后 audio register --kind voice_sample 登记，再交给 index 或 qwen 克隆正式台词。优先级 21。"
+      "notes": "试音角色声线（voice_sample 候选），不配正式台词：audio render --require-feature voice_design --character <ID> --sample-text \"试音文本\" --language zh --prompt \"声线描述\" --execute。--prompt 是声线指导且必填（缺了直接报错），不接受 --line；无参考音频。产出为 UNREVIEWED 试音候选，试听满意后 audio register --kind voice_sample 登记，再交给 index 或 qwen 克隆正式台词。优先级 21。Provider 路线边界与声线状态读 `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`；H3 原生落点读同文件 `## 0. H3 原生音画的三处落点`。"
     },
     {
       "id": "impl.audio.voice_generation.qwen.custom",
@@ -2939,7 +2939,7 @@
         "model_key": "qwen_custom",
         "voice_method": "custom_voice"
       },
-      "notes": "预设声线试音（voice_sample 候选），不配正式台词：audio render --speaker <预设名> --character <ID> --sample-text \"试音文本\" --language zh --execute。--speaker 必须是本地模型 config.json talker_config.spk_id 里已安装的预设声线名（小写；传入 --speaker 即自动要求 custom_voice 特性，名字不对的报错会列出可用值），--prompt 可选作 instruct；不接受 --line。候选试听后 audio register --kind voice_sample 登记，再交给 index 或 qwen 克隆正式台词。优先级 22。"
+      "notes": "预设声线试音（voice_sample 候选），不配正式台词：audio render --speaker <预设名> --character <ID> --sample-text \"试音文本\" --language zh --execute。--speaker 必须是本地模型 config.json talker_config.spk_id 里已安装的预设声线名（小写；传入 --speaker 即自动要求 custom_voice 特性，名字不对的报错会列出可用值），--prompt 可选作 instruct；不接受 --line。候选试听后 audio register --kind voice_sample 登记，再交给 index 或 qwen 克隆正式台词。优先级 22。Provider 路线边界与声线状态读 `skills/drama-director/references/audio-direction.md` → `## 0.1 声音能力的执行层边界`；H3 原生落点读同文件 `## 0. H3 原生音画的三处落点`。"
     },
     {
       "id": "impl.visual.image_editing",
