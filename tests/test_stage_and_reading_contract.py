@@ -882,7 +882,8 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         self.assertNotIn("D01", design_ids)
         self.assertNotIn("S01", design_ids)
         design_rows = {item["id"]: item["question"] for item in focus["items"]}
-        self.assertIn("124 帧", design_rows["CAP01"])
+        self.assertIn("单窗帧数", design_rows["CAP01"])
+        self.assertNotIn("124 帧", design_rows["CAP01"])
         self.assertIn("不支持", design_rows["CAP06"])
         self.assertIn("不设阈值", focus["instruction"])
         self.assertGreater(focus["specialized_available"], 0)

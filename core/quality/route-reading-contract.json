@@ -1223,7 +1223,7 @@
         "required": "当前路线/阶段的必读范围（L0 核心合同与核心 Skill + 当前路线 L1 导演知识）；阶段回执 current 决定强绑定范围。",
         "selected": "导演按任务与镜头意图选择加载的 L2/L3 模块；项目级来自 task/creative_context.json 的 knowledge_policy.select 或短剧用户明确要求上镜的动作/特效（drama_direction.requirement），镜头级写在镜头 knowledge_refs（必须是项目已选子集）。",
         "available": "未选择的 L2 默认只可检索。短剧已声明的 combat_events / vfx_events 按 drama_direction 触发相应非风格技法摘录，限设计和相交 Job，排除优先。摘录不代表采用或全文阅读。",
-        "excluded": "明确排除，不得主动加载或检索命中；来源为项目 knowledge_policy.exclude / exclude_layers、路由不兼容或 L3 默认隔离。"
+        "excluded": "明确排除，不得主动加载或检索命中；来源为项目 knowledge_policy.exclude / exclude_layers 或 L3 默认隔离（业务路线的 routes 标签只影响默认必读/正式镜头注入校验，不阻断跨域语义检索与阅读，跨路线命中标 cross_route）。"
       },
       "precedence": [
         "用户明确要求与禁止项",
@@ -1264,8 +1264,8 @@
           "top_k": 8
         },
         "unitization": {
-          "soft_max_chars": 1000,
-          "min_body_chars": 40
+          "soft_max_chars": 480,
+          "min_body_chars": 30
         },
         "embedding": {
           "provider": "onnxruntime",
@@ -1283,7 +1283,7 @@
           "max_seq_length": 1024,
           "batch_size": 16,
           "query_instruction": "Given a professional filmmaking, choreography, acting, camera, continuity, sound, adaptation, or capability-usage question, retrieve knowledge sections that explain concrete mechanisms, methods, tradeoffs, or failure lessons for video directing.",
-          "embed_version": 2
+          "embed_version": 3
         },
         "corpus": {
           "include_knowledge_entries": true,
@@ -1328,7 +1328,16 @@
             "skills/video-reverse/references/segmentation-and-prompts.md",
             "skills/video-reverse/references/source-evidence.md",
             "references/ace-music.md",
-            "references/knowledge-lifecycle-maintenance.md"
+            "references/knowledge-lifecycle-maintenance.md",
+            "references/model-capability-artistic-guide.md",
+            "skills/python-script-generator/references/tela-engine.md"
+          ],
+          "include_dirs": [
+            "references/film-directing-knowledge/",
+            "references/capability-abstraction/"
+          ],
+          "exclude_names": [
+            "README.md"
           ]
         },
         "domains": [
@@ -2249,6 +2258,33 @@
               "execution",
               "provider"
             ]
+          },
+          {
+            "prefix": "references/capability-abstraction/",
+            "domains": [
+              "model_capability",
+              "provider"
+            ]
+          },
+          {
+            "prefix": "references/film-directing-knowledge/",
+            "domains": [
+              "creation"
+            ]
+          },
+          {
+            "path": "references/model-capability-artistic-guide.md",
+            "domains": [
+              "model_capability",
+              "provider"
+            ]
+          },
+          {
+            "path": "skills/python-script-generator/references/tela-engine.md",
+            "domains": [
+              "provider",
+              "model_capability"
+            ]
           }
         ],
         "retrieval": {
@@ -2496,7 +2532,7 @@
         "design": {
           "CAP01": [
             "work",
-            "整片镜头怎么组织：一镜到底、节奏切镜、叙事切镜还是混合结构？须比较各路线保留的表演/反应/信息与代价，不得按 H3 单次生成时长或 124 帧生产窗口机械决定艺术切镜。`windowed_long_video` 只是在导演选定连续长镜头之后的生产执行方式，不是长镜头决策。",
+            "整片镜头怎么组织：一镜到底、节奏切镜、叙事切镜还是混合结构？须比较各路线保留的表演/反应/信息与代价，不得按引擎单窗帧数或生产窗口机械决定艺术切镜；需要比较生产续接方案时通过语义检索发现候选能力并用 capability list 核实，不把某个固定技术名当长镜头唯一答案。",
             "导演设计 / 镜头提示词（镜头组织选择，非新增强制字段）"
           ],
           "CAP02": [
@@ -2521,7 +2557,7 @@
           ],
           "CAP06": [
             "work",
-            "按作品需求主动查询现有能力目录：是否需要 LoRA、专项动作、光影、特效、长镜头或其他高级能力？确认 Provider 真实支持状态，不支持标不可用，不假定统一名称两边都支持。",
+            "按作品需求主动发起语义检索发现候选模型能力：是否需要特殊参考、局部状态控制、局部修复、高采样质量、超分或其他能力？形成候选方案后用 capability list --id 核实上游支持与 Skill 真实接线状态，不支持时改走合法替代方案；区分能力知识召回与生产可执行性，不假定统一名称两边都支持。",
             "能力目录查询结果 / model-plan / 提示词中的专项设计"
           ],
           "CAP07": [

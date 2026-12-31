@@ -114,41 +114,31 @@ class Qwen3OnnxEmbedder:
         self.pad_id = pad_id
 
     def encode(self, texts: list[str], *, batch_size: int | None = None) -> np.ndarray:
+        """Encode each text at its exact token length without cross-text padding.
+
+        This ONNX export contains per-tensor DynamicQuantizeLinear nodes whose scale
+        depends on the whole batch tensor; padding or batch neighbors otherwise shift
+        embeddings (breaking cache consistency and query/document comparability).
+        Exact unpadded single-sequence passes are also faster on int8 CPU (GEMV).
+        """
         if not texts:
             dim = int(self.emb_cfg.get("dimension", 1024))
             return np.zeros((0, dim), dtype=np.float32)
-        bs = int(batch_size or self.batch_size)
-        encodings = self.tokenizer.encode_batch(list(texts))
-        order = sorted(range(len(texts)), key=lambda i: len(encodings[i].ids))
-        result = np.zeros((len(texts), int(self.emb_cfg.get("dimension", 1024))), dtype=np.float32)
-        pos = 0
-        while pos < len(order):
-            batch_idx = order[pos:pos + bs]
-            # Keep per-batch token count bounded when several long sections coincide.
-            max_len = min(self.max_seq, max(len(encodings[i].ids) for i in batch_idx))
-            if max_len * len(batch_idx) > 16384:
-                batch_idx = batch_idx[:max(1, 16384 // max(1, max_len))]
-            bsz = len(batch_idx)
-            seq_len = max(16, ((max(len(encodings[i].ids) for i in batch_idx) + 7) // 8) * 8)
-            ids = np.full((bsz, seq_len), self.pad_id, dtype=np.int64)
-            mask = np.zeros((bsz, seq_len), dtype=np.int64)
-            for r, ti in enumerate(batch_idx):
-                tok_ids = encodings[ti].ids[:seq_len]
-                n = len(tok_ids)
-                ids[r, :n] = tok_ids
-                mask[r, :n] = 1
-            last_idx = mask.sum(axis=1) - 1
+        dim = int(self.emb_cfg.get("dimension", 1024))
+        result = np.zeros((len(texts), dim), dtype=np.float32)
+        for row, text in enumerate(texts):
+            tok_ids = self.tokenizer.encode(text).ids[:self.max_seq]
+            seq_len = len(tok_ids)
+            ids = np.array([tok_ids], dtype=np.int64)
+            mask = np.ones((1, seq_len), dtype=np.int64)
             feeds = {"input_ids": ids, "attention_mask": mask}
             if "position_ids" in self.input_names:
-                feeds["position_ids"] = np.arange(seq_len, dtype=np.int64)[None, :].repeat(bsz, axis=0)
+                feeds["position_ids"] = np.arange(seq_len, dtype=np.int64)[None, :]
             for name, kv_heads, head_dim in self.past_specs:
-                feeds[name] = np.zeros((bsz, kv_heads, 0, head_dim), dtype=np.float32)
-            hidden = self.session.run([self.output_name], feeds)[0]
-            vecs = hidden[np.arange(bsz), last_idx].astype(np.float32)
-            norms = np.linalg.norm(vecs, axis=1, keepdims=True)
-            norms[norms == 0] = 1.0
-            result[batch_idx] = vecs / norms
-            pos += bsz
+                feeds[name] = np.zeros((1, kv_heads, 0, head_dim), dtype=np.float32)
+            hidden = self.session.run([self.output_name], feeds)[0][0, seq_len - 1].astype(np.float32)
+            norm = float(np.linalg.norm(hidden)) or 1.0
+            result[row] = hidden / norm
         return result
 
     def encode_queries(self, queries: list[str]) -> np.ndarray:

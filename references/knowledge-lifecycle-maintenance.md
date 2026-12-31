@@ -85,7 +85,7 @@ Embedding 模型（`repo`/`revision`/`model_file`）、向量维度 `dimension`�
 ## 7. 检索质量、上下文增强与渐进加载
 
 1. **Contextual Retrieval（上下文增强向量输入）**：索引构建时 CLI 从标题结构与合同域标签确定性生成 `_embed_text`，格式为 `知识域：<域名列表>`、`章节：<标题面包屑>`、空行加正文。同一“停顿/收势”在舞蹈动作、摄影机制动、剪辑节奏中的语义由此区分，不依赖关键词字典，也不额外调用 LLM 生成摘要。
-2. **Qwen3 查询格式核实**：查询侧用模型推荐的 `Instruct: {query_instruction}\nQuery:{query}` 包装（`query_instruction` 在合同 `embedding.query_instruction` 统一配置），文档侧不加 instruction；池化为 `attention_mask` 最后一个非 pad token（last-token pooling），再做 L2 归一化；ONNX 推理用动态 padding、长度排序分桶和 batch 编码，`semantic_search` 一次会话内批量编码全部检索意图。
+2. **Qwen3 查询格式核实**：查询侧用模型推荐的 `Instruct: {query_instruction}\nQuery:{query}` 包装（`query_instruction` 在合同 `embedding.query_instruction` 统一配置），文档侧不加 instruction；池化为 `attention_mask` 最后一个非 pad token（last-token pooling），再做 L2 归一化；ONNX 推理采用精确 token 长度零填充的逐序列编码再统一 L2 归一化——该量化模型图内含按整批张量取激活最大值的 `DynamicQuantizeLinear` 节点，跨文本填充或批邻居会改变量化缩放系数使同段文本向量漂移；逐条无填充编码保证缓存向量与实时向量一致、查询与文档处于同一量化尺度，在 int8 CPU 上实测吞吐也高于带填充批编码。`semantic_search` 在单次模型会话内完成全部查询编码。
 3. **AI Query Rewriting（多意图拆解）**：AI 先按 Reframe 把用户生活化描述拆成不同专业视角的完整问题（例如把“丝滑、突然停住又弹出去”拆成动作动力学阻尼与回弹、节奏停顿与重音、摄影惯性跟拍与急推、姿态控制与状态转换等独立意图），作为多个位置参数传给一次 `knowledge search --semantic`。不要把所有视角压成一句话单向量，也不需要为检索启动额外 AI 子代理。
 4. **RRF 融合与同节折叠**：每个意图独立召回候选池后，CLI 用倒数排名融合 `RRF(d) = Σ 1/(rrf_k + r_i(d))`（`rrf_k` 默认 60）合并排名，同时保留每条意图的原始 `score` 与 `rank` 于 `matched_queries`；同一小节拆出的多个相邻文本块折叠为一个候选（保留最高排名块并给 `parent_locator`/`chapter_command`），避免长节相邻片段霸占 Top K。可选 `--mmr` 在 RRF 相关性基础上用向量相似度惩罚重复方向，兼顾多样性。RRF 与 MMR 都是通用数学检索算法，不参与创作意图理解。
 5. **父子检索与三级渐进加载（Parent-Child Retrieval）**：每个单元带有 `parent_locator`/`parent_title`（最近一级父标题；顶层标题则为自身）。AI 先用 L1 快速筛选，再按需展开原文：
@@ -108,9 +108,9 @@ Embedding 模型（`repo`/`revision`/`model_file`）、向量维度 `dimension`�
 
 ## 8. 发布、维护流程与自动化测试对应
 
-Git `main` 分支的 Markdown 原文、`route-reading-contract.json` 与维护规范是正式发布基准；本地模型与派生索引由安装环境按当前合同自动维护，不进 Git。新增语料文件进入语义索引需同时满足：文件在仓库内且存在、在合同 `semantic.corpus`（或 `knowledge_entries`）覆盖范围内、在 `domain_assignments` 有非空且合法的域映射。运行 `python scripts/h3av.py knowledge check --repo` 会强制核对这三点。
+Git `main` 分支的 Markdown 原文、`route-reading-contract.json` 与维护规范是正式发布基准；本地模型与派生索引由安装环境按当前合同自动维护，不进 Git。语料自动发现与分类规则（全部按路径结构，不按正文关键词）：合同 `semantic.corpus` 中的 `knowledge_entries` 路径、`extra_paths` 与 `include_dirs` 目录自动发现的 `.md` 文件共同构成语料（`exclude_names` 默认排除各目录 `README.md` 导航页）。域标签来自合同 `domain_assignments`：有精确 `path` 规则的文件采用其 `path` 规则域；没有精确 `path` 规则的新文件自动继承匹配 `prefix` 目录规则的域（`prefix` 域由维护者显式声明，不由 Python 猜词）。因此**把新 Markdown 放进已声明的 `include_dirs` 目录即可零 JSON 修改入库并继承目录默认域**；只有该文件需要区别于目录默认值的专属域标签时才补一条精确 `path` 规则。`knowledge check --repo` 会核对每个语料文件都落在精确 `path` 或合法 `prefix` 规则覆盖内。
 
-知识维护完成后的标准动作：
+知识维护完成后的标准动作（若新文件放进已自动发现的目录且沿用目录默认域，第一步无需改合同 JSON）：
 
 1. 用标准文件编辑工具修订 Markdown 并同步合同中的 `paths` / `domain_assignments`（如属新增文件或路径调整）。
 2. 运行 `python scripts/h3av.py knowledge index --build` 增量刷新（日常检索前也会自动完成）。

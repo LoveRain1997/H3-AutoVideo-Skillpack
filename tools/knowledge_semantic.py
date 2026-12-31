@@ -50,12 +50,14 @@ def _canonical_sha(obj) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def corpus_paths(contract=None) -> list[str]:
+def corpus_paths(contract=None, *, corpus_root: Path | None = None) -> list[str]:
     contract = ka._contract(contract)
     prog = ka.progressive(contract)
     cfg = semantic_cfg(contract)
+    base = Path(corpus_root).resolve() if corpus_root else ka.REPO.resolve()
+    corpus_cfg = cfg.get("corpus") or {}
     out: list[str] = []
-    if (cfg.get("corpus") or {}).get("include_knowledge_entries", True):
+    if corpus_cfg.get("include_knowledge_entries", True):
         for entry in (prog.get("knowledge_entries") or {}).values():
             for p in ka.entry_paths(entry):
                 if p not in out:
@@ -64,21 +66,41 @@ def corpus_paths(contract=None) -> list[str]:
         for p in lib.get("files") or []:
             if p not in out:
                 out.append(p)
-    for p in (cfg.get("corpus") or {}).get("extra_paths") or []:
+    for p in corpus_cfg.get("extra_paths") or []:
         if p not in out:
             out.append(p)
+    exclude_names = set(corpus_cfg.get("exclude_names") or ["README.md"])
+    for d in corpus_cfg.get("include_dirs") or []:
+        d_abs = (base / d).resolve()
+        if not d_abs.is_relative_to(base) or not d_abs.is_dir():
+            continue
+        for md in sorted(d_abs.rglob("*.md")):
+            if md.name in exclude_names:
+                continue
+            rel = md.relative_to(base).as_posix()
+            if rel not in out:
+                out.append(rel)
     return out
 
 
-def _path_rules(path: str, cfg: dict) -> list[dict]:
-    return [r for r in cfg.get("domain_assignments") or []
-            if r.get("path") == path]
+def _rules_for_file(path: str, cfg: dict) -> list[dict]:
+    """Exact path rules override directory prefix defaults for a file.
+
+    Directory prefix domains are explicitly declared by maintainers (never guessed
+    from prose keywords), so a new Markdown dropped into a declared directory gets
+    classified without editing JSON per file.
+    """
+    rules = cfg.get("domain_assignments") or []
+    exact = [r for r in rules if r.get("path") == path]
+    if exact:
+        return exact
+    return [r for r in rules if r.get("prefix") and path.startswith(r["prefix"])]
 
 
 def unit_classification(path: str, locator: str, cfg: dict, taxonomy_order: dict[str, int]):
     domains: set[str] = set()
     provider = "general"
-    for rule in _path_rules(path, cfg):
+    for rule in _rules_for_file(path, cfg):
         if "locator" in rule and rule["locator"] != locator:
             continue
         domains.update(rule.get("domains") or [])
@@ -238,7 +260,7 @@ def extract_units(contract=None, *, include_body: bool = True,
     ents = ka.entries(contract)
     units: list[dict] = []
 
-    for rel in corpus_paths(contract):
+    for rel in corpus_paths(contract, corpus_root=corpus_root):
         full = (base / rel).resolve()
         if not full.is_relative_to(base) or not full.is_file():
             raise ValueError(f"semantic corpus file missing: {rel}")
@@ -336,7 +358,7 @@ def vector_namespace(cfg: dict) -> str:
         "model_file": emb.get("model_file"),
         "dimension": int(emb.get("dimension", 1024)),
         "embed_version": int(emb.get("embed_version", 1)),
-        "pooling": "last-token-v1",
+        "pooling": "last-token-unpadded-solo-v2",
     })[:32]
 
 
@@ -360,7 +382,7 @@ def corpus_fingerprint(contract=None, *, corpus_root: Path | None = None) -> tup
     cfg = semantic_cfg(contract)
     base = Path(corpus_root).resolve() if corpus_root else ka.REPO.resolve()
     file_hashes = {}
-    for rel in corpus_paths(contract):
+    for rel in corpus_paths(contract, corpus_root=corpus_root):
         p = base / rel
         if not p.is_file():
             file_hashes[rel] = "MISSING"
@@ -501,18 +523,40 @@ def check_semantic_config(contract=None) -> list[dict]:
     paths = corpus_paths(doc)
     path_set = set(paths)
     mapped_paths = set()
+    mapped_paths = set()
+    prefix_rules = []
+    for d in (cfg.get("corpus") or {}).get("include_dirs") or []:
+        pd = (ka.REPO / d).resolve()
+        if Path(d).is_absolute() or ".." in Path(d).parts or not pd.is_relative_to(ka.REPO.resolve()) or not pd.is_dir():
+            issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
+                                    f"corpus.include_dirs 目录不存在或越界：{d}"))
     for rule in cfg.get("domain_assignments") or []:
         rpath = rule.get("path")
+        rprefix = rule.get("prefix")
         rdoms = rule.get("domains")
-        if rpath not in path_set:
+        if (rpath is None) == (rprefix is None):
+            issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
+                                    "domain_assignments 每条规则须且只须含 path 或 prefix 之一"))
+            continue
+        if rprefix is not None:
+            if "locator" in rule:
+                issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
+                                        f"prefix 规则不支持 locator：{rprefix}"))
+            pdir = (ka.REPO / rprefix).resolve()
+            if not rprefix.endswith("/") or not pdir.is_relative_to(ka.REPO.resolve()) or not pdir.is_dir():
+                issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
+                                        f"prefix 目录无效（须为仓库内以 / 结尾的目录）：{rprefix}"))
+            else:
+                prefix_rules.append(rprefix)
+        elif rpath not in path_set:
             issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
                                     f"domain_assignments 路径不在语义语料内：{rpath}"))
         else:
             mapped_paths.add(rpath)
         if not isinstance(rdoms, list) or not rdoms or any(d not in domain_set for d in rdoms):
             issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
-                                    f"domain_assignments 含未知/空知识域：{rpath} -> {rdoms}"))
-        if "locator" in rule:
+                                    f"domain_assignments 含未知/空知识域：{rpath or rprefix} -> {rdoms}"))
+        if rpath and "locator" in rule:
             loc = rule["locator"]
             target = ka.chapter_source({"path": rpath, "locator": loc}) if rpath in path_set else {}
             if target.get("status") == "locator_unresolved" or not target.get("sha256"):
@@ -522,9 +566,9 @@ def check_semantic_config(contract=None) -> list[dict]:
         p = ka.REPO / rel
         if Path(rel).is_absolute() or ".." in Path(rel).parts or not p.is_file():
             issues.append(ka._issue("E_KNOWLEDGE_FILE_MISSING", rel, f"语义语料文件不存在或越界：{rel}"))
-        if rel not in mapped_paths:
+        if rel not in mapped_paths and not any(rel.startswith(pr) for pr in prefix_rules):
             issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
-                                    f"语义语料文件缺少知识域分类：{rel}"))
+                                    f"语义语料文件缺少知识域分类（无 path 或目录 prefix 规则）：{rel}"))
     ret = cfg.get("retrieval") or {}
     for key, lo, hi in (("rrf_k", 1, 10000), ("mmr_lambda", 0.0, 1.0)):
         if key in ret and (not isinstance(ret[key], (int, float)) or isinstance(ret[key], bool)
@@ -905,7 +949,6 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
     path_state_cache: dict[str, tuple[str, str]] = {}
     allowed = np.ones(len(units), dtype=bool)
     excluded_entries: set[str] = set()
-    incompatible_entries: set[str] = set()
     for i, u in enumerate(units):
         p = u["path"]
         if p not in path_state_cache:
@@ -914,14 +957,11 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
         if domain_filter and not (set(u["domains"]) & domain_filter):
             allowed[i] = False
             continue
-        if state in ("excluded", "incompatible"):
+        if state == "excluded":
             allowed[i] = False
             for eid in u["entry_ids"]:
-                est = states_map.get(eid)
-                if est == "excluded":
+                if states_map.get(eid) == "excluded":
                     excluded_entries.add(eid)
-                elif est == "incompatible":
-                    incompatible_entries.add(eid)
 
     if embedder is None:
         embedder = _default_embedder(cfg["embedding"])
@@ -1048,6 +1088,7 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
             "entry_ids": u["entry_ids"],
             "layer": layer or u["layer"],
             "state": state,
+            "cross_route": state == "incompatible",
             "kind_hint": u["kind_hint"],
             "authority": u["authority"],
             "excerpt": u["excerpt"],
@@ -1088,8 +1129,9 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
     }
     if excluded_entries:
         out["excluded_skipped"] = sorted(excluded_entries)
-    if incompatible_entries:
-        out["incompatible_skipped"] = sorted(incompatible_entries)
+    if any(r["cross_route"] for r in results):
+        out["cross_route_note"] = ("cross_route=True 表示知识原文来自其他业务路线，业务标签不阻断跨域语义召回；"
+                                   "只借鉴机制并适配当前作品，不照搬其路线专属字段。Provider 技术支持在执行阶段用 capability list 核实。")
     if policy.get("issues"):
         out["policy_issues"] = policy["issues"]
     return out

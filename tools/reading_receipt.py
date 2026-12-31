@@ -395,15 +395,15 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
             ),
             "compare": "关键段先比较持续观看与切换视点对动作或信息的得失。意图确定后再分配 Job。",
             "problem_index": "references/KNOWLEDGE_INDEX.md",
-            "discover_hint": "按当前创作问题查 KNOWLEDGE_INDEX.md §0 问题入口表或 knowledge browse 的 L2 分类，"
-                             "选定后用 knowledge chapter 读取对应章节；knowledge search 只用于已知名称的技术、动作或案例定位。",
+            "discover_hint": "先按当前创作问题拆解语义意图并用 knowledge search --semantic 召回候选（也可查 KNOWLEDGE_INDEX.md 问题入口或 browse 分类），"
+                             "选定后用 knowledge chapter 读取对应章节；词面 search 仅用于已知确切名称的术语定位。",
             "note": "按实际目标探索，不增加创作产物或审美门禁。"
         }
     out["next"] = ("本导航已包含索引入口与四态；L2 技法按镜头需要在 knowledge_policy.select 选择，"
                    "L3 风格/案例默认隔离、明确需要才选择；项目镜头用 knowledge_refs 声明本镜所用知识，"
                    "用 knowledge context --project P 查看注入结果，knowledge check 核对排除与授权。"
-                   "确定创作问题后先看 references/KNOWLEDGE_INDEX.md §0 问题入口表并用 knowledge chapter 取对应章节；"
-                   "仅当已知具体技术或案例名称时才用 knowledge search 检索。")
+                   "确定创作问题后用 knowledge search --semantic 传入拆解出的问题召回候选，并用 knowledge chapter 读取原文；"
+                   "词面 knowledge search（不带 --semantic）只在已知确切术语名时使用。")
     if (stage in ("design", "prompts") and route in ("dance", "drama", "motion_transfer")
             and kres["entry_states"].get("L1.camera_directing") in ("required", "available", "selected")):
         out["creative_exploration"]["camera"] = {

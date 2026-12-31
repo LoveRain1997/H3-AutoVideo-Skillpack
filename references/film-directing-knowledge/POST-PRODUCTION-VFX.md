@@ -184,7 +184,7 @@
 - 只想解决“高级感、电影感、氛围感、质感”而没有具体可见剪辑/图形需求时，不默认读本库或加故障/负片；先按摄影、灯光、调色和场景设计处理。
 - 普通写实文戏、日常舞蹈、无后期语言需求的镜头不加载。
 
-不带 `--semantic` 的 `knowledge search` 只用于**已经知道确切术语名**时的词面定位（例如已知 `speed ramp`、`halftone` 或 `Title card`）；0 命中只说明该词面未出现，不代表库里没有该机制，改走 `--semantic` 或先 `knowledge browse --route <route>` 查 `L2.post_production_vfx` 再按 `chapter` 大纲读原文。`knowledge search --director` 只搜 L1 导演案例（`CAMERA-EDIT-SOUND.md`），不覆盖本库。
+不带 `--semantic` 的 `knowledge search` 只用于**已经知道确切术语名**时的词面定位（例如已知 `speed ramp`、`halftone` 或 `Title card`）；0 命中只说明该词面未出现，不代表库里没有该机制，改走 `--semantic` 或先 `knowledge browse --route <route>` 查 `L2.post_production_vfx` 再按 `chapter` 大纲读原文。查导演案例或后期联动机制同样用 `--semantic` 传独立问题召回，业务路线标签不会拦截跨域方法知识。
 
 ## 11. 三联分屏接力｜竖屏三格、分身接力、stacked triptych / staggered entrances
 

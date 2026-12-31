@@ -730,9 +730,8 @@ class KnowledgeRelationNetwork(unittest.TestCase):
         conflict = self._cli("knowledge", "browse", "--around", "L2.combat_melee", "--brief", "测试")
         self.assertEqual(conflict.returncode, 2)
 
-    def test_library_search_skips_excluded_always_and_incompatible_by_route(self):
+    def test_library_search_skips_excluded_and_allows_cross_route(self):
         from scripts.h3av import _library_search
-        # Previously without --project L3 style_packs returned lexical hits despite excluded state.
         l3 = _library_search("style_packs", ["武侠", "水墨"], 5, route="dance")
         self.assertEqual(l3["results"], [])
         self.assertEqual(l3["total"], 0)
@@ -740,9 +739,11 @@ class KnowledgeRelationNetwork(unittest.TestCase):
 
         res = _library_search("all", ["运镜"], 15, route="drama")
         self.assertTrue(res["results"])
-        self.assertTrue(all(r["state"] not in ("excluded", "incompatible") for r in res["results"]))
+        self.assertTrue(all(r["state"] != "excluded" for r in res["results"]))
         self.assertTrue(all(r["kind_hint"] in ("creative_method", "case") for r in res["results"]))
-        self.assertTrue(res.get("incompatible_skipped"))
+        self.assertFalse(res.get("incompatible_skipped"))
+        cross = [r for r in res["results"] if r.get("cross_route")]
+        self.assertTrue(all(r["state"] == "incompatible" for r in cross))
 
     def test_creative_call_compact_overview_and_domain_expansion(self):
         import capability_engine as ce

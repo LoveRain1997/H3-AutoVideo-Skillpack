@@ -2306,14 +2306,11 @@ def _library_search(library, terms, limit, project=None, route=None):
 
     skipped = []
     hits = []
-    incompatible_skipped = []
+    cross_route_hits = []
     for path in definition["files"]:
         layer, state, eids = file_state(path)
         if state == "excluded":
             skipped.extend(eids)
-            continue
-        if state == "incompatible":
-            incompatible_skipped.extend(eids)
             continue
         source = (REPO / path).resolve()
         source.relative_to(REPO.resolve())
@@ -2340,10 +2337,14 @@ def _library_search(library, terms, limit, project=None, route=None):
                             if any(term in line.casefold() for term in matched)), heading)
             kind_hint = "case" if any(ents[e].get("case") for e in eids if e in ents) else "creative_method"
             layer_rank = {"L1": 0, "L2": 1, "L3": 2}.get(layer, 3)
-            hits.append((score, layer_rank, path, start, {"path": path, "layer": layer, "state": state,
+            row = {"path": path, "layer": layer, "state": state,
+                "cross_route": state == "incompatible",
                 "kind_hint": kind_hint, "entry_ids": eids, "sha256": rr._sha(data),
                 "heading": heading, "start_line": start, "end_line": own_end,
-                "section_end_line": end, "matched_terms": matched, "excerpt": excerpt[:240]}))
+                "section_end_line": end, "matched_terms": matched, "excerpt": excerpt[:240]}
+            if state == "incompatible":
+                cross_route_hits.extend(eids)
+            hits.append((score, layer_rank, path, start, row))
     hits.sort(key=lambda x: (-x[0][0], -x[0][1], x[1], x[2], x[3]))
     out = {"library": library, "method": "lexical_section_locator",
            "query_tokens": queries,
@@ -2353,14 +2354,14 @@ def _library_search(library, terms, limit, project=None, route=None):
            "next": "Use knowledge chapter --path PATH [--locator HEADING] for exact section text (or reading page --start START_LINE --end END_LINE). "
                    "kind_hint=creative_method 是创作方法原文，case 是案例参照；命中只用于定位，不等于已阅读、已授权或已采用。"
                    "L2/L3 knowledge used in shots must be authorized in knowledge_policy.select and declared in the shot knowledge_refs."
-                   if hits else "No exact literal match (excluded or route-incompatible sections are skipped). Literal matching only locates already-known names; for creative/experience questions use knowledge search --semantic \"<专业问题>\" (HNSW 语义召回), or knowledge browse --around <相关EID> / knowledge chapter --path <文件> before concluding the technique is absent."}
+                   if hits else "No exact literal match (only project-excluded or default-isolated L3 sections are skipped; cross-route knowledge is allowed). Literal matching only locates already-known names; for creative/experience questions use knowledge search --semantic \"<专业问题>\" (HNSW 语义召回), or knowledge browse --around <相关EID> / knowledge chapter --path <文件> before concluding the technique is absent."}
     if skipped:
         out["excluded_skipped"] = sorted(set(skipped))
         out["excluded_note"] = ("excluded 状态的知识不返回检索命中（无论是否传 --project）：含项目 knowledge_policy 排除与 L3 默认隔离。"
                                 "如确需使用，须由用户明确授权并先写入 knowledge_policy.select。")
-    if incompatible_skipped:
-        out["incompatible_skipped"] = sorted(set(incompatible_skipped))
-        out["incompatible_note"] = ("当前路线不兼容（incompatible）的条目不做默认检索命中；确需跨路线借鉴时通过 knowledge browse 的 cross_route_libraries 或跨路线专业 Skill 显式读取。")
+    if cross_route_hits:
+        out["cross_route_note"] = ("cross_route=True 表示命中其他业务路线的专业知识（业务路线标签不阻断跨域借鉴）；"
+                                   "借鉴方法机制，不照搬该路线的专属字段或默认流程。")
     if root is None:
         out["state_note"] = "未提供 --project：按当前路线默认四态过滤；L3 风格/案例默认隔离（excluded）且不返回检索命中，采用前须项目选择。"
     return out
@@ -2526,22 +2527,6 @@ def cmd_knowledge_search(a) -> int:
             return 0 if result.get("status") == "OK" else 2
         except (OSError, RuntimeError, ValueError, TypeError) as exc:
             print(f"semantic search: {exc}", file=sys.stderr)
-            return 2
-    if getattr(a, "director", False):
-        import knowledge_architecture as ka
-        root = Path(a.project).resolve() if a.project else None
-        route = gate_detect_route(root)[0] if root else a.route
-        try:
-            if root and (not route or (a.route and a.route != route)):
-                raise ValueError("unknown or conflicting project route")
-            result = ka.director_search(a.terms, root=root, route=route, limit=3 if a.limit is None else a.limit)
-            rendered = json.dumps(result, ensure_ascii=False)
-            if root:
-                _metric(root, "knowledge_search", bytes_out=len(rendered.encode("utf8")))
-            print(rendered)
-            return 1 if result.get("issues") else 0
-        except (OSError, ValueError) as exc:
-            print(f"director search: {exc}", file=sys.stderr)
             return 2
     if a.limit is None:
         a.limit = 20
@@ -3586,7 +3571,6 @@ def main() -> int:
     ks.add_argument("--project", help="可选工程目录：excluded 状态的知识不返回命中")
     ks.add_argument("--route", help="可选路线（与 --project 一起用于知识策略解析）")
     knowledge_source = ks.add_mutually_exclusive_group()
-    knowledge_source.add_argument("--director", action="store_true", help="按意图查少量导演试演与实施边界")
     knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
     knowledge_source.add_argument("--semantic", action="store_true",
                                   help="本地 HNSW 语义检索：每个参数是一段独立的专业检索意图（AI 拆解后的完整问题，不是关键词串），返回候选章节定位")

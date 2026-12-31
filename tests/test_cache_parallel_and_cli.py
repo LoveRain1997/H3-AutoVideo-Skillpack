@@ -37,15 +37,6 @@ class CacheMetricsParallelTests(unittest.TestCase):
                 self.assertEqual(cut["samples"], cut["audio_driver_samples"])
                 self.assertTrue(cut["audio_driver_file"].endswith("_instrumental.wav"))
 
-    def test_director_search_is_bounded_and_scoped(self):
-        import knowledge_architecture as ka
-        for query in ("原唱", "快切", "长镜头", "多人对白", "武打", "遮挡"):
-            hit = ka.director_search([query], route="dance", limit=1)["matches"]
-            self.assertEqual(len(hit), 1)
-            self.assertFalse(hit[0]["local_verified"])
-            self.assertIn("片段", hit[0]["text"])
-        self.assertFalse(ka.director_search(["missing-example"])["matches"])
-
     def test_cut_cli_default_window_and_repeat(self):
         import shutil, zipfile, subprocess
         if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):

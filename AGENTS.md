@@ -10,7 +10,7 @@
 
 - 创作任务不修改 Skill、测试、执行回执或校验器来绕过失败。仓库开发先核对工作树及上游，保留用户与其他任务的改动。不要把本地路径、工程素材、凭据、临时脚本或执行日志加入分发。
 - 每个作品一个主责导演，以 `core/quality/route-units.json` 的 director 为准。专业能力写回所属母稿。新增 Skill 需说明独立交付物、触发条件、消费者及复用现有模块不足的原因。保持 DICI、阅读来源、真实执行入口和安装清单一致。
-- 确定性工程操作优先扩展现有 h3av 命令、编译器或 Schema。批处理应支持只读预览、局部恢复、结构化失败和重复执行，自动处理安全派生，遇到意图或授权缺口停止。不要让 AI 手填可推导字段、计算哈希、伪造审查或重复维护工程副本。正常创作项目的临时 Python 与新增代码行数指标为 0（见 [项目设计纲领](PROJECT_PRINCIPLES.md) §3.2）；若创作链反复需要临时脚本或手填机械字段，回到公共 CLI/编译器补根因能力，不在项目侧堆补丁。创作认知八原则的唯一完整表述见 [项目设计纲领](PROJECT_PRINCIPLES.md) §3.1。
+- 确定性工程操作优先扩展现有 h3av 命令、编译器或 Schema。批处理应支持只读预览、局部恢复、结构化失败和重复执行，自动处理安全派生，遇到意图或授权缺口停止。不要让 AI 手填可推导字段、计算哈希、伪造审查或重复维护工程副本。正常创作项目的临时 Python 与新增代码行数指标为 0（见 [项目设计纲领](PROJECT_PRINCIPLES.md) §3.2）；若创作链反复需要临时脚本或手填机械字段，回到公共 CLI/编译器补根因能力，不在项目侧堆补丁。创作认知十原则的唯一完整表述见 [项目设计纲领](PROJECT_PRINCIPLES.md) §3.1；架构最高裁决口径见同文件 §3.3，知识治理与语义检索原则见 §4.1。
 - 每条规则只有一处权威。删除已由程序接管的旧操作。运行资料写触发、输入、选择依据、动作和失败去向，开发记录与基准放 reports 或版本历史。按需专业知识保留原文和出处，入口按命中范围引用。艺术建议解释机制与取舍，安全、用户锁定、权限、真实证据及不兼容条件才设硬约束。
 - 入库前检查新增依赖、默认阅读成本、旧工程、安装同步与真实消费者。验收说明应指出减少的手工操作、剩余授权点、测试与未验证项。不可删失败用例、弱化审核或用无依据的例外换取通过。
 - 新分发文件先纳入 Git 跟踪，再运行 `python scripts/h3av.py manifest`。提交前执行 `python scripts/h3av.py knowledge check --repo`、`python scripts/h3av.py manifest --check`、`python -X utf8 -B -m unittest discover -s tests`、`python scripts/h3av.py test`、`python tools/doc_drift.py` 和 `git diff --check`。完整 unittest 需要 Pillow、PyYAML、pypinyin（依赖清单见 `config/requirements-test.txt` 与 `config/requirements-gate.txt`）；缺依赖会让相关用例报错或退化为弱校验，不能算通过。CI 复核入库合同。发布结论区分静态检查、集成回归和真实模型验收。

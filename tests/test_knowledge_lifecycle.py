@@ -349,6 +349,40 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(st["status"], "ready")
 
 
+    def test_cross_route_business_tags_do_not_block_semantic_recall(self):
+        # Register an entry explicitly scoped to dance only; query from drama route.
+        self.contract["progressive"]["knowledge_entries"] = {
+            "L1.dance_only_demo": {"layer": "L1", "paths": [{"path": "knowledge/camera.md"}], "routes": ["dance"]},
+            "L3.isolated_demo": {"layer": "L3", "paths": [{"path": "knowledge/damping.md"}], "style": True},
+        }
+        # L3 excluded file must stay excluded (project/default isolation) while route-tagged L1 is cross-recallable.
+        self.build()
+        res = self.search("摄影机急停后轻微推进与回稳", route="drama", limit=8)
+        self.assertEqual(res["status"], "OK")
+        cam_hits = [r for r in res["results"] if r["path"] == "knowledge/camera.md"]
+        self.assertTrue(cam_hits)
+        self.assertTrue(all(r["cross_route"] is True for r in cam_hits))
+        self.assertTrue(all(r["state"] != "excluded" for r in res["results"]))
+
+    def test_new_markdown_in_include_dirs_needs_zero_json_edit(self):
+        auto_dir = self.corpus / "knowledge" / "auto"
+        write_md(self.corpus, "knowledge/auto/seed.md",
+                 "## 目录默认种子知识\n镜头横向滑移时保持主体在视觉重心，适合交代环境层次。\n")
+        sem = self.contract["progressive"]["knowledge_architecture"]["semantic"]
+        sem["corpus"]["include_dirs"] = ["knowledge/auto/"]
+        set_corpus_paths(self.contract, ["knowledge/auto/seed.md"])
+        sem["domain_assignments"] = [{"prefix": "knowledge/auto/", "domains": ["camera"]}]
+        ks.build_index(contract=self.contract, index_path=self.idir, corpus_root=self.corpus, embedder=self.emb)
+        # Drop a brand new Markdown file into the declared directory WITHOUT editing contract JSON.
+        write_md(self.corpus, "knowledge/auto/new_note.md",
+                 "## 狭缝光斑遮挡转场\n人物穿过门缝窄光带时让前景阴影短暂吞没轮廓，再在另一侧暖光中显形完成转场。\n")
+        res = self.search("门缝窄光带阴影吞没轮廓显形转场", limit=5)
+        self.assertEqual(res["status"], "OK")
+        hits = [r for r in res["results"] if r["path"] == "knowledge/auto/new_note.md"]
+        self.assertTrue(hits)
+        self.assertEqual(hits[0]["domains"], ["camera"])
+
+
 def time_ns() -> int:
     import time
     return time.time_ns()

@@ -61,37 +61,27 @@
 
 完整五路径协议与阶段边界见 `agent-knowledge-use-protocol.md`「五种按需发现路径」。目录/文档登记只证明技术路径存在，不证明本机可用或已出片验证。
 
-### 九个专项领域直接章节入口（`knowledge chapter`）
+### 专项领域章节速查与知识域过滤
 
-确定专业问题后，用通用章节交付直接读对应小节（不给 `--locator` 先看大纲与字数，给 `--locator` 传下表精确标题）。下表右列词面检索仅用于已知精确术语；只有问题或体验描述时用 `knowledge search --semantic` 召回后用左中列文件或命中路径读原文：
+下表给已知方向时的精确章节定位；更开放的问题直接用 `knowledge search --semantic` 跨域召回（不必先对号入表）。语义语料的 17 个知识域（唯一声明在合同 `knowledge_architecture.semantic.domains`）可用于 `--domain` 收窄：
 
-`python scripts/h3av.py knowledge chapter --path <文件> --locator "<下表章节>" [--route R] [--project P]`
+`创作认知 creation`、`叙事设计 narrative`、`表演设计 performance`、`动作设计 action`、`摄影设计 camera`、`时间设计 time`、`空间设计 space`、`光影美术 lighting`、`连续性 continuity`、`参考控制 reference`、`图像资产 image_asset`、`声音设计 sound`、`翻拍与迁移 adaptation`、`模型能力 model_capability`、`Provider 知识 provider`、`失败经验 failure`、`执行规范 execution`。
 
-| 专项领域 | 直接章节定位（文件 + `--locator`） | 配合检索/工具 |
+已知模型能力的创作用途问题可用 `--domain 模型能力` 语义召回（例如 `references/model-capability-artistic-guide.md`），再用 `capability list --id` 核实。
+
+`python scripts/h3av.py knowledge chapter --path <文件> --locator "<下表章节>" [--route R] [--project P]`（下表 `chapter` 同样不阻断跨路线读取）
+
+| 专项领域 | 精确章节定位（文件 + `--locator`） | 推荐语义域（可选 `--domain`） |
 |---|---|---|
-| 表演与情绪 | `references/film-directing-knowledge/ACTING.md` → `## 2. 五个判断`、`### 3.1 倾听与反应`、`### 3.5 心理活动与内心独白` | `knowledge search "<情绪或动作名>" --library performance`（情绪素材库） |
-| 摄影与空间 | `references/physical-camera-and-movement.md` → `## Movement discipline laws`、`## 物理机位与人物朝向`；`references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` → `## 1. 摄影：只改有动机的维度` | `knowledge search "<已知机位/运镜名>" --library camera` |
-| 编舞与音乐 | `skills/dance-choreography/references/movement-and-continuity.md` → `## 表演命题、发展与动力连续性`；`references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` → `## 2. 慢歌的动作设计`；`references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` → `## 3. 七项可独立或叠加的技法` | `knowledge search "<已知动作/节奏名>" --library dance` 或 `--motion` |
-| 灯光与色彩 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` → `## 1. 核心视觉机制：视觉揭示 + 视觉隐藏`；`references/film-directing-knowledge/VISUAL-NARRATIVE.md` → `## 4. 跨镜头色彩叙事` | `knowledge search "<光色术语>" --library lighting_reveal` 或 `--library all` |
-| 剪辑与转场 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` → `## 3. 视觉分句与切点`、`## 8. 剪辑结构与实现` | `knowledge search "<已知剪辑/后期手法>" --library post_vfx` |
-| 人物与场景一致性 | `core/quality/reference-authority.md` → `### 2.1 按维度裁权（不设整图万能优先级）`；`references/film-directing-knowledge/ASSET-STATES.md` → `### 2.2 状态必须有生效范围，旧状态不会自动续期`；`skills/drama-director/references/visual-art-direction.md` → `## 三、连续性规则` | `knowledge context --project P --shot ID` |
-| 声音与对白 | `skills/drama-director/references/audio-direction.md` → `## 0. 声音导演计划（audio_production_plan）`、`## 2. 对白的六种发声方式`、`## 1. 全片声线注册（voice_profiles）`；`references/dual-track-audio.md` → `## 先决定谁在发声` | 音频通用能力与引擎映射见 `audio-direction.md` §0.1 |
-| 参考素材与视觉控制 | `core/quality/reference-authority.md` → `## 1. 默认锁定与创作空间`；`IMAGE_GEN.md` → `### 权责表`；`skills/storyboard-lineart/SKILL.md` → `## 线稿使用原则：只用于复杂镜头调度` | `h3av capability list --id visual.opening_hero_keyframe` 等 |
-| 连续生成与长镜头 | `references/generation-continuity-policy.md` → `## 5. 情况 C：真正连续镜头与三种执行机制`；`references/segment-continuity-and-handoff.md` → `### Job 交接如何派生`、`### Segment boundary: seamless one-take or standard film transition` | `knowledge search "<窗口或续接机制名>" --library continuity` |
-
-### 能力发现四层入口（不用关键词猜能力）
-
-能力候选按四层逐层展开，不一次把全部能力的 ID 与详细说明塞进上下文（`--brief` 只做无工程只读试排，不替 AI 判断艺术适用性）：
-1. **领域与问题概览**：`knowledge browse --route R --stage design --brief "<用户原话>"` 返回精简 `capability_navigation.domains`（6 个领域的名称与 `problems` 创作问题提示；只列问题不铺候选 ID 数组，也不替 AI 预选编舞/摄影 Skill）。
-2. **创作问题确认**：对照上表「分析问题」或 `domains[].problems` 确认当前真正要解决的问题；创作方法本身从上方章节入口或 `knowledge browse --around` 查，不把执行能力当艺术答案。
-3. **按领域展开候选能力**：选定相关领域后运行 `python scripts/h3av.py capability list --domain "<领域名>"` 获取该领域候选能力 ID、`summary` 与 `owner_skills` 的紧凑列表（`task advance` 工程内 `cross_domain_navigation` 已直接带 `capability_ids`）。
-4. **使用说明与技术合法性**：选定后读 `owner_skills` 指向的 `SKILL.md`，或用 `python scripts/h3av.py capability list --id <能力ID>` 查实现状态与资源前提；把选定的能力 ID 传给 `knowledge browse --brief "<需求>" --use <能力ID>` 可只做技术合法性核对（实现可用性、`conflicts_with`、`requires_capabilities`、替代实现与音频 provider），艺术判断仍归 AI 导演。详细规则见 `references/capability-abstraction/capability-taxonomy.md`。
-
-## 使用范围
-
-路线决定交付物。镜头可同时描述内容、媒介、风格、摄影、动作、特效、叙事功能及连续性，按依赖与失败代价决定深化程度。Hero 表示观看功能，Hit & Run 可用于动作、摄影或剪辑。技法与案例分开选，使用前者不授权后者的画风或实体。
-
-`knowledge context --project P --shot ID` 按真实时间轴 ID 定位，舞蹈用 shots[].id。只对本镜采用的模块读取 files 给出的 start_line 至 end_line，按 reading page 的游标续完，定位失败先重查章节。审核依据的 direction_scope 给出来源指针、授权模块和章节摘要。文件存在、读取、独立审核与模型实测分别记证。证据等级从候选机制、单例实测、同条件复现到跨工程验证逐步积累；记录引擎版本、输入摘要、参数、实测差异、失败原因假设、修复和反例。不可把文本案例当已验证成片。
+| 表演与情绪 | `references/film-directing-knowledge/ACTING.md` → `## 2. 五个判断`、`### 3.1 倾听与反应`、`### 3.5 心理活动与内心独白` | `performance`（表演设计） |
+| 摄影与空间 | `references/physical-camera-and-movement.md` → `## Movement discipline laws`、`## 物理机位与人物朝向`；`references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` → `## 1. 摄影：只改有动机的维度` | `camera`（摄影设计）、`space`（空间设计） |
+| 编舞与音乐 | `skills/dance-choreography/references/movement-and-continuity.md` → `## 表演命题、发展与动力连续性`；`references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` → `## 2. 慢歌的动作设计`；`references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` → `## 3. 七项可独立或叠加的技法`（动作机制编号另可用 `--motion` 精确查） | `action`（动作设计）、`time`（时间设计） |
+| 灯光与色彩 | `references/film-directing-knowledge/LIGHTING-REVEAL.md` → `## 1. 核心视觉机制：视觉揭示 + 视觉隐藏`；`references/film-directing-knowledge/VISUAL-NARRATIVE.md` → `## 4. 跨镜头色彩叙事` | `lighting`（光影美术） |
+| 剪辑与转场 | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` → `## 3. 视觉分句与切点`、`## 8. 剪辑结构与实现` | `time`（时间设计）、`continuity`（连续性） |
+| 人物与场景一致性 | `core/quality/reference-authority.md` → `### 2.1 按维度裁权（不设整图万能优先级）`；`references/film-directing-knowledge/ASSET-STATES.md` → `### 2.2 状态必须有生效范围，旧状态不会自动续期`；`skills/drama-director/references/visual-art-direction.md` → `## 三、连续性规则` | `continuity`（连续性）、`reference`（参考控制） |
+| 声音与对白 | `skills/drama-director/references/audio-direction.md` → `## 0. 声音导演计划（audio_production_plan）`、`## 2. 对白的六种发声方式`、`## 1. 全片声线注册（voice_profiles）`；`references/dual-track-audio.md` → `## 先决定谁在发声` | `sound`（声音设计） |
+| 参考素材与视觉控制 | `core/quality/reference-authority.md` → `## 1. 默认锁定与创作空间`；`IMAGE_GEN.md` → `### 权责表`；`skills/storyboard-lineart/SKILL.md` → `## 线稿使用原则：只用于复杂镜头调度` | `reference`（参考控制）、`image_asset`（图像资产） |
+| 连续生成与长镜头 | `references/generation-continuity-policy.md` → `## 5. 情况 C：真正连续镜头与三种执行机制`；`references/segment-continuity-and-handoff.md` → `### Job 交接如何派生`、`### Segment boundary: seamless one-take or standard film transition` | `continuity`（连续性）、`model_capability`（模型能力） |
 
 ## 1. 四层（L0–L3）
 
@@ -113,7 +103,7 @@
 | `required` | 当前路线默认必读范围（L0 + 当前路线 L1）；阶段强绑定仍以阅读计划 `current` 为准 | 路线合同决定；不需要手写 |
 | `selected` | 项目已选 | 来自 `knowledge_policy.select` 或[短剧明确需求](agent-knowledge-use-protocol.md)；镜头 `knowledge_refs` 只引用项目有效选择 |
 | `available` | 可检索但不进入当前上下文；不是推荐全读 | 不写任何字段；用 `knowledge search --semantic` 按专业问题定位（已知精确术语才用词面定位） |
-| `excluded` | 明确排除，不得主动加载或检索命中 | `knowledge_policy.exclude` / `exclude_layers`；或路由不兼容；L3 未选择时默认即为此态 |
+| `excluded` | 明确排除，不得主动加载或检索命中 | `knowledge_policy.exclude` / `exclude_layers`；或 L3 未选择时默认隔离。跨路线 `routes` 标签不拦截语义检索，跨域命中标 `cross_route` |
 
 项目级示例（普通日常舞蹈，明确不要特效/幻想/战斗）：
 
@@ -236,7 +226,7 @@
 - `python scripts/h3av.py knowledge chapter --path <文件> [--locator "<完整标题含 #>"] [--project P] [--route R]`：按精确标题返回大纲或章节完整正文（含行号与 sha256），`excluded` 条目不交付正文。
 - `python scripts/h3av.py knowledge search --semantic "<检索意图1>" "<检索意图2>" [--domain 知识域] [--route R] [--project P] [--limit K] [--detail l1|l2|l3] [--mmr] [--exact] [--no-auto-refresh]`：多意图批量编码 + 本地 HNSW（cosine）召回 + RRF 融合与同小节折叠；每个参数是 AI 独立拆解的一条完整检索意图。默认自动刷新过期/缺失索引；`--detail l1` 默认只给定位与短摘要，`l2` 给命中单元原文，`l3` 给父章节完整原文。四态与路线隔离同样生效。
 - `python scripts/h3av.py knowledge index [--status]` / `--build` / `--rebuild` / `--benchmark`：查索引状态（`ready`/`stale`/`not_built`/`incompatible`/`corrupt`）/ 增量刷新（复用未变向量只编码变化块、原子替换）/ 全量重编码重建（模型迁移用）/ 对照精确余弦搜索基准。生命周期、知识质量治理与上下文增强规范唯一维护在[语义知识库与 HNSW 索引维护规范](knowledge-lifecycle-maintenance.md)。
-- `python scripts/h3av.py knowledge search --library all "术语" [--project P] [--route R]`：已知精确术语的词面子串定位；`excluded`（无论是否传 `--project`）与当前路线 `incompatible` 条目一律跳过，分别列入 `excluded_skipped`/`incompatible_skipped`，命中标 `kind_hint`（`creative_method`/`case`）。
+- `python scripts/h3av.py knowledge search --library all "术语" [--project P] [--route R]`：已知精确术语的词面子串定位；`excluded`（无论是否传 `--project`）条目跳过并列入 `excluded_skipped`，跨路线知识允许召回并标 `cross_route`，命中标 `kind_hint`（`creative_method`/`case`）。
 - `python scripts/h3av.py knowledge context --project P [--shot ID]`：按项目 `knowledge_policy` 与镜头 `knowledge_refs` 输出每镜注入清单、未注入的项目已选知识及问题。
 - `python scripts/h3av.py knowledge check [--repo] [--project P] [--index]`：事实检查——索引入口/文件存在、知识域映射完整、路由兼容、依赖可解析、排除项未加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格；`--repo` 附带本地索引状态展示，加 `--index` 严格核验本地派生索引与当前语料指纹一致（非 `ready` 报 BLOCKED）。
 - 脚本只约束 Skill 自己构建的上下文、阅读计划、检索与结构化镜头引用；**不能证明外部 AI 从未自行读取其他文件**，也不按关键词判断画面是否“克苏鲁”或是否有艺术质量，不强制每镜使用视觉母题，不以 Token 数作为艺术质量指标。

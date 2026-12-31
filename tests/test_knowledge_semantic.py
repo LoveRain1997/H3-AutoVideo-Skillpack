@@ -79,9 +79,15 @@ class SemanticCorpusTests(unittest.TestCase):
 
     def test_domain_assignments_declared_not_lexical_and_alias_matcher_removed(self):
         self.assertFalse(hasattr(rr, "search_aliases"))
+        self.assertFalse(hasattr(ka, "director_search"))
         for md in (REPO / "references").rglob("*.md"):
             text = md.read_text(encoding="utf-8")
             self.assertNotIn("检索用语：", text, str(md))
+        import subprocess
+        proc = subprocess.run(
+            [sys.executable, str(REPO / "scripts/h3av.py"), "knowledge", "search", "--director", "test"],
+            cwd=REPO, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
 
 
 @unittest.skipIf(np is None, "numpy not installed")
@@ -122,7 +128,7 @@ class SemanticSearchPolicyTests(unittest.TestCase):
             returned_paths = {r["path"] for r in res["results"]}
             self.assertNotIn("references/style-packs/ink-wash-wuxia.md", returned_paths)
             self.assertIn("L3.ink_wash_wuxia", res["excluded_skipped"])
-            self.assertTrue(all(r["state"] not in ("excluded", "incompatible") for r in res["results"]))
+            self.assertTrue(all(r["state"] != "excluded" for r in res["results"]))
             self.assertTrue(all(len(r["matched_queries"]) == 1 for r in res["results"]))
 
             # Multi-intent merges by unit and records each matching intent (RRF fusion).
