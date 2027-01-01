@@ -32,7 +32,7 @@
 
 ## 工具与知识入口
 
-- 阅读路径以 [阅读合同](core/quality/route-reading-contract.json) 为准：`task next P --json --brief` 给出当前阶段来源；长文按需读取。
+- 阅读路径以 [阅读合同](core/quality/route-reading-contract.json) 为准：`task next P --json --section sources` 给出当前阶段来源；长文按需读取。
 - 创意问题先 `knowledge search --semantic "<完整问题>"` 或按 `knowledge browse` 查找；精确术语用 `knowledge search`；能力事实用 `capability list`。
 - [知识使用协议](references/agent-knowledge-use-protocol.md) 说明四态、L1/L2/L3 与按需读取；[导演主权](core/quality/director-sovereignty.md) 说明导演与工程的权限边界。
 - 配置、安装、排障：`SKILL_OPERATIONS.md`、`USAGE.md`、`TELA_SETUP_GUIDE.md`、`COMFYUI_SETUP_GUIDE.md`、`TROUBLESHOOTING.md`。这些是操作参考，不被默认加载进创作上下文。

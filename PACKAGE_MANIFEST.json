@@ -53,13 +53,13 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 5268,
-      "sha256": "1133eadf1190239e65db6ae90619e55ddd55633bd3c72260935772b9ea158a01"
+      "bytes": 5278,
+      "sha256": "c1cc5e92218182f4ef1a00a8a9b5af9a45ae176f70250bbe4dd406939adb74c0"
     },
     {
       "path": "AGENT_START_HERE.md",
-      "bytes": 912,
-      "sha256": "058e6bb03658f0ae41cee8aa2ed56a51754fe35df33dba1d82d551e0f6bffd65"
+      "bytes": 916,
+      "sha256": "074f12e73bcf855af2348ff621c50e7bfccc8219b5261f39f0f9b6daf6abc25c"
     },
     {
       "path": "CLAUDE.md",
@@ -123,8 +123,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 26539,
-      "sha256": "a71accb242f2b5a6518cc4171cad6ab747cbea1b75b82cb0553778d8b2c2de7e"
+      "bytes": 26558,
+      "sha256": "207c0578284cc24a656a4f0bcd742f9e8d743d2bafa17ed257cd2291eb3b6828"
     },
     {
       "path": "REVIEW_POLICY.md",
@@ -853,8 +853,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 8906,
-      "sha256": "72800a9d59515f515fe9b97df61d271db7b04d65c419b71fef801dd2f694bef8"
+      "bytes": 8907,
+      "sha256": "ae1a927d7216737afaa89b18716e138ef8ac5f56ef6d95ed961b98b862dec667"
     },
     {
       "path": "references/body-mechanics-and-costume-physics.md",

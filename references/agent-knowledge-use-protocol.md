@@ -6,7 +6,7 @@
 
 1. **先有具体问题**：把当前创作难点写成专业问题（如“单人舞蹈如何在短镜中同时给脚步和表情”“短剧对白戏如何用停顿制造压迫”），不要把整个路线目录一次读完。做创意探索时，也可把问题写成艺术机会问题（如“这段重复如何获得第二层意义”“怎样让观众改变对同一空间的感受”），不要只用工种或执行关键词检索；探索方向由当前作品决定，不按固定跨领域清单打卡。
 2. **先用路由与检索定位**：
-   - 当前阶段来源：`python scripts/h3av.py task next <工程> --json --brief` 给出 `task`、`section_queries` 与当前阶段阅读清单。
+   - 当前阶段来源：`python scripts/h3av.py task next <工程> --json --section sources` 给出 `section_queries` 与当前阶段阅读清单。
    - 探索性/经验问题：`python scripts/h3av.py knowledge search --semantic "<完整专业问题>" [--route dance|drama|motion_transfer] [-p <工程>]`；可一次给多个独立问题，默认返回少量候选章节（L1 定位与摘要）。做创意探索时可把“当前任务问题”和“从艺术效果/其他领域机制重述的问题”分开查询；命中 `cross_route: true` 表示借到其他业务路线的知识机制，可用于启发，不照搬其专属规则或字段。
    - 已知术语/编号：`python scripts/h3av.py knowledge search <术语> --library <all|...>`；精确章节：`knowledge chapter --path <文件> --locator '<完整标题>'`。
    - 关系探索：`knowledge browse --route <路线>` 或 `knowledge browse --route <路线> --around <知识条目ID>`；关系边和 `synergy` 候选是发现非直接关联的机会线索，不是必读清单。

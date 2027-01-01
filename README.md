@@ -290,7 +290,7 @@ python scripts/h3av.py capability list
 | 检查已有工程 | `python scripts/h3av.py inspect --project P` |
 | 查看状态与生效 Skill 来源 | `python scripts/h3av.py status`（`skill-source` 列出发现的来源） |
 | 推进创作与工程准备 | `python scripts/h3av.py task advance P --json` |
-| 只读查询下一步 | `python scripts/h3av.py task next P --json --brief` |
+| 只读查询当前阶段来源 | `python scripts/h3av.py task next P --json --section sources` |
 | 写词前核对生成能力 | `python scripts/h3av.py capability render-plan --project P` |
 | 查看工程准备计划 | `python scripts/h3av.py project prepare P --plan` |
 | 确定性编译派生产物 | `python scripts/h3av.py compile --project P --target segment-plan`（或 drama-job-contexts / galgame-visual-plan） |
