@@ -32,8 +32,8 @@ CF：cf-server-bootstrap.md、per-segment-api.md、workflow-to-api.md、referenc
 
 ## 能力接口（DICI）与脚本边界
 
-- **AI 负责**：`domain plan`、`reference-map`、`task/capability-requests.json`、模型决策（`task/model-plan.json`）、H3 prompts。
-- **脚本负责**：`task/capability-resolution.json`（`task advance` 能力阶段自动刷新，诊断命令 `h3av capability resolve`）、`build-config.json`（决策成立后由推进自动生成，诊断命令 `h3av config generate`）、`project.json`、工作流实际参数与参数快照。
+- **AI 负责**：`domain plan`、`reference-map`、`task/capability-requests.json`、模型决策（`task/model-plan.json`）、H3 prompts；提示词正文必须逐 Job 独立创作，不能由脚本模板、数据表或统一变量填充代写。
+- **脚本负责**：`task/capability-resolution.json`（`task advance` 能力阶段自动刷新，诊断命令 `h3av capability resolve`）、`build-config.json`（决策成立后由推进自动生成，诊断命令 `h3av config generate`）、`project.json`、工作流实际参数与参数快照；以及 `task split-prompts` 把逐 Job 追加完成的 `prompts/prompts-master.md` 机械切分为声明路径的独立提示词文件（只拆文件，不改正文）。
 - **Runner 负责**：校验、加载、逐 Job 执行、模型切换、合并与运行证据。
 
 `task advance` 自动执行同等的配置生成与门禁检查。`task/capability-resolution.json` 的硬要求必须全部 `satisfied`；`blocked` / `unknown` / `needs_confirmation` 不得进入编译。`config generate` 强制读取该文件：存在请求却没有 resolution、`hard_blocked` 或引擎不一致都直接失败，并把已选实现写入 `build-config.source.json`。脚本不判断怎么拍、怎么跳、人物怎么表演，也不替导演改写能力请求。找不到工作流映射时报告缺失实现，不让导演编造节点号。

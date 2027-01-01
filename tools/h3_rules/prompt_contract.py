@@ -487,7 +487,9 @@ def validate_design(root: Path, route: str, *, plan: dict | None = None,
                     f"build-config.prompt_file={value!r} 与契约 {pc.filename_pattern!r} 不一致"))
 
     pdir = _prompt_dir(root, pc)
-    files = sorted(pdir.glob("*.md")) if pdir.is_dir() else []
+    # prompts-master.md is the optional progressive-authoring container; never an execution prompt.
+    files = sorted(p for p in pdir.glob("*.md")
+                   if p.name.lower() != "prompts-master.md") if pdir.is_dir() else []
     if not files:
         return issues
 

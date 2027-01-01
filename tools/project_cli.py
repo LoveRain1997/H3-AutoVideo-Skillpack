@@ -4498,6 +4498,27 @@ def cmd_task(args) -> int:
             raise ValueError(f"工程目录不存在：{project}")
         _print_next(args, project)
         return 0
+    if args.task_cmd == "split-prompts":
+        if not project.is_dir():
+            raise ValueError(f"工程目录不存在：{project}")
+        import prompt_master
+        try:
+            doc = prompt_master.split_master(
+                project, master_rel=args.master or prompt_master.MASTER_REL,
+                force=args.force, check=args.check)
+        except prompt_master.PromptMasterError as exc:
+            emit(args, {"status": "BLOCKED", "reason": str(exc)}, [f"BLOCKED  {exc}"])
+            return 1
+        lines = [
+            f"提示词母文件拆分：{doc['status']}｜母文件 {doc['master']}｜Job {doc['jobs']}",
+            f"  本次写入 {len(doc['written'])}｜未变化 {len(doc['unchanged'])}｜冲突 {len(doc['conflicts'])}",
+        ]
+        if doc["written"]:
+            lines.append("  写入：" + ", ".join(doc["written"]))
+        if doc["conflicts"]:
+            lines.append("  冲突（需核对后 --force 覆盖）：" + ", ".join(doc["conflicts"]))
+        emit(args, doc, lines)
+        return 0 if doc["status"] in ("SPLIT", "IN_SYNC") else 1
     if args.task_cmd == "reconcile":
         if not project.is_dir():
             raise ValueError(f"工程目录不存在：{project}")
@@ -4851,6 +4872,11 @@ def build_parser() -> argparse.ArgumentParser:
                          help="--until 的兼容别名（design_only→design，generate→preflight，不触发 GPU 生成）；与 --until 同传时 --until 优先")
     advance.add_argument("--brief", action="store_true",
                          help="默认精简输出的显式别名，可与 --json 同传（--details 单独使用时展开完整明细）")
+    tsp = add_json(tsub.add_parser("split-prompts", help="将逐 Job 追加完成的 prompts/prompts-master.md 切分为声明的独立提示词文件"))
+    tsp.add_argument("dir")
+    tsp.add_argument("--master", help="母文件相对路径，默认 prompts/prompts-master.md")
+    tsp.add_argument("--force", action="store_true", help="目标提示词已存在且内容不同时允许覆盖")
+    tsp.add_argument("--check", action="store_true", help="只核对母文件与目标提示词是否一致，不写盘")
     trc = add_json(tsub.add_parser("reconcile", help="导演镜头→Job/提示词/分镜静帧/生成输出对账（不签发通过）"))
     trc.add_argument("dir")
     trc.add_argument("--write", action="store_true", help="写入 task/director-map.json")

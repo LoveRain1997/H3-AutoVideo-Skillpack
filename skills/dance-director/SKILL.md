@@ -36,14 +36,14 @@ description: Direct a whole dance MV from music, visual references and user inte
 5. 以 `task/director-manuscript.md` 为编舞与全片艺术唯一源，`task/storyboard.json` 记录真实 Shot 最小时间轴；母稿用自然语言写清动作来源（按需）、身体机制、舞句发展与剪辑关系，秒级表演与摄影细节在原生 H3 提示词展开。`task/dance-composition.json` 仅在显式使用动作库 ID 映射或旧工程兼容时按需保留。仅措辞或表现力度变化直接改提示词并核对相邻接点；意图、时序或绑定变化才同步母稿与 storyboard 时间轴。不另出导演卡或重复艺术时间轴。
 6. 普通镜头靠表演、构图和提示词完成；要精确限定某个状态时按 [关键帧导演](../../references/film-directing-knowledge/KEYFRAME-DIRECTING.md) 比较首尾帧、关键帧和动作分解；确需跨格表现调度时才声明 `lineart_keyframes`，按 [专业分镜](../storyboard-lineart/SKILL.md) 控制空间与机位。按 [生图与绑定](../../IMAGE_GEN.md) 处理授权和实际槽位。
 7. 先定镜头与声音切点，再按 [交付规则](references/deliverables.md) 分配 Segment 和 Job；真实时间轴交给编译器派生分段、编号与音频切片。
-8. **写词入口 · 双向创作上下文**：逐 Job 写词前取 `knowledge context --project P --job <JOB>`（返回母稿全文、当前及相邻已写提示词完整原文、邻镜设计与真实媒体引用）。N 按上下文复杂度与母题/Callback 跨度决定（`--before/--after` 可调），不机械固定为 3；后续提示词未写时读 `context_refs`/`ordered_jobs` 指向的母稿段落与 storyboard 设计，不创建空提示词，也不猜未来正文。除连续窗口外，按动作母题回归、副歌再现、Callback 从 `ordered_jobs` 主动定位非连续段落原文；综合前序、当前与后续必要时回改已写提示词。Python 只给完整原文与机械事实，不判断艺术关联；不新增阅读回执、摘要缓存或艺术关系 JSON，创作上下文不得直接拼进 H3 输入。
-9. 用 `task advance` 推进设计与提示词。初稿齐备时按音乐顺序连读；局部改词只复核改动及受影响接点，跨段结构变化再扩展范围，直接修正薄弱处、不另写自审报告。成片后用 `python scripts/h3av.py film-review <成片> --project <项目根> --route dance` 做技术抽帧与导演设计对账（只有显式 `transition_kind: hard_cut` 进入硬切对账，其他转场单独列出；对账只作证据，不签发通过），再按最终验收规则实际查看视频与接缝、试听声音完成导演创作自检（独立艺术评审仅在用户要求时执行）。
+8. **写词入口 · 双向创作上下文与渐进式创作**：逐 Job 写词前取 `knowledge context --project P --job <JOB>`（返回母稿全文、当前乐句/时间对应的 `music_facts`、当前及相邻已写提示词完整原文、邻镜设计、参考资产与已生成媒体）。N 按上下文复杂度与母题/Callback 跨度决定（`--before/--after` 可调），不机械固定为 3；后续提示词未写时读 `context_refs`/`ordered_jobs` 指向的母稿段落与 storyboard 设计，不创建空提示词，也不猜未来正文。实际查看参考图与已生成成片画面，不只看路径。除连续窗口外，按动作母题回归、副歌再现、Callback 从 `ordered_jobs` 主动定位非连续段落原文；每完成并自检当前 Job 再进入下一 Job，禁止先批量套写全部 Job；发现问题直接改正文或回改相邻/母稿，并继续按当前问题检索专业知识。Python 只给完整原文与机械事实，不判断艺术关联；不新增阅读回执、摘要缓存或艺术关系 JSON，创作上下文不得直接拼进 H3 输入。
+9. 用 `task advance` 推进设计与提示词。每个 Job 写完后先按[落笔自检](../../core/quality/prompt-self-audit.md)核对并直接修正，再进入下一 Job；全片完成后按音乐顺序连读，局部改词只复核改动及受影响接点，跨段结构变化再扩展范围，不另写自审报告。成片后用 `python scripts/h3av.py film-review <成片> --project <项目根> --route dance` 做技术抽帧与导演设计对账（只有显式 `transition_kind: hard_cut` 进入硬切对账，其他转场单独列出；对账只作证据，不签发通过），再按最终验收规则实际查看视频与接缝、试听声音完成导演创作自检（独立艺术评审仅在用户要求时执行）。
 
 ## 关键交付
 
 - 全片艺术权威：`task/director-manuscript.md`；最小执行时间轴：`task/storyboard.json`（`storyboard/v2`）。`reference-map.json` 在有参考/资产绑定时使用；`creative_context.json`、`art-direction.json`、`dance-composition.json` 仅在明确兼容或特殊工具消费时需要，不默认必填。
 - 有音频时保留实测 music-analysis 和脚本生成 cuts_manifest。
-- 原生提示词默认写 `prompts/segNN.md`（同一 Segment 拆多个 Job 时 `prompts/segNN-jMM.md`），也可显式声明 `prompt_file`/`prompt_path` 指定 `prompts/` 下文件名；`segment-plan.json`、`project.json` 等执行产物由脚本派生，不手写；禁止创建 `task/master-prompt.md`。
+- 原生提示词默认写 `prompts/segNN.md`（同一 Segment 拆多个 Job 时 `prompts/segNN-jMM.md`），也可显式声明 `prompt_file`/`prompt_path` 指定 `prompts/` 下文件名；逐 Job 渐进创作时可先追加到 `prompts/prompts-master.md`（每 Job 以独占行 `<!-- JOB: <job_id> -->` 分隔），全部完成后用 `python scripts/h3av.py task split-prompts <工程>` 切分。`segment-plan.json`、`project.json` 等执行产物由脚本派生，不手写；禁止创建 `task/master-prompt.md`（它与 `prompts/prompts-master.md` 不是同一文件）。
 - 同一世界权威跨段不漂移；身份、服装和光线不得在编译时被重设计。用户授权的变化明确记录。按身体支撑、朝向、动作状态与摄影位置设计衔接。
 
 ## 详细原文索引

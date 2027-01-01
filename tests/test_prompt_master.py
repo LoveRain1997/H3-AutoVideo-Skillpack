@@ -1,0 +1,164 @@
+# -*- coding: utf-8 -*-
+"""Progressive-authoring container split + writing-context media/music facts."""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools"))
+
+import knowledge_architecture as ka  # noqa: E402
+import prompt_master as pm  # noqa: E402
+
+
+def write_json(path: Path, doc):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def drama_root(root: Path):
+    write_json(root / "task/drama/drama-plan.json", {"scenes": [{"scene_id": "S01", "jobs": [
+        {"job_id": "J01"}, {"job_id": "J02", "prompt_file": "prompts/custom-j02.md"}]}]})
+
+
+def dance_board(jobs):
+    def shot(sid, start, end):
+        return {"id": sid, "start": start, "end": end, "motion_refs": ["M01"],
+                "subject": "舞者", "size": "full", "start_state": "站", "end_state": "转"}
+    return {"schema": "storyboard/v1", "segments": [{
+        "id": "SEG01", "seconds": 6,
+        "shots": [shot("SEG01-SH01", 0, 2), shot("SEG01-SH02", 2, 4), shot("SEG01-SH03", 4, 6)],
+        "jobs": jobs,
+    }]}
+
+
+class PromptMasterSplitTests(unittest.TestCase):
+    def test_drama_master_splits_to_declared_paths_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            drama_root(root)
+            master = root / "prompts/prompts-master.md"
+            master.parent.mkdir()
+            master.write_text(
+                "# 创作记忆\n\n<!-- JOB: J01 -->\n## H3 BODY\nfirst body\n\n"
+                "<!-- JOB: J02 -->\n## H3 BODY\nsecond body\n", encoding="utf-8")
+            res = pm.split_master(root)
+            self.assertEqual(res["status"], "SPLIT")
+            self.assertEqual(set(res["written"]), {"prompts/job01.md", "prompts/custom-j02.md"})
+            self.assertEqual((root / "prompts/job01.md").read_text(encoding="utf-8"),
+                             "## H3 BODY\nfirst body\n")
+            self.assertEqual((root / "prompts/custom-j02.md").read_text(encoding="utf-8"),
+                             "## H3 BODY\nsecond body\n")
+            again = pm.split_master(root)
+            self.assertEqual(again["status"], "SPLIT")
+            self.assertEqual(again["written"], [])
+            self.assertEqual(len(again["unchanged"]), 2)
+            chk = pm.split_master(root, check=True)
+            self.assertEqual(chk["status"], "IN_SYNC")
+
+    def test_conflicting_target_requires_force_and_check_never_writes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            drama_root(root)
+            (root / "prompts").mkdir()
+            (root / "prompts/job01.md").write_text("old hand edit\n", encoding="utf-8")
+            master = root / "prompts/prompts-master.md"
+            master.write_text("<!-- JOB: J01 -->\n## H3 BODY\nnew\n<!-- JOB: J02 -->\n## H3 BODY\nb\n",
+                              encoding="utf-8")
+            chk = pm.split_master(root, check=True)
+            self.assertEqual(chk["status"], "OUT_OF_SYNC")
+            self.assertEqual((root / "prompts/job01.md").read_text(encoding="utf-8"), "old hand edit\n")
+            self.assertFalse((root / "prompts/custom-j02.md").exists())
+            res = pm.split_master(root)
+            self.assertEqual(res["status"], "CONFLICT")
+            self.assertIn("prompts/job01.md", res["conflicts"])
+            self.assertEqual((root / "prompts/job01.md").read_text(encoding="utf-8"), "old hand edit\n")
+            forced = pm.split_master(root, force=True)
+            self.assertEqual(forced["status"], "SPLIT")
+            self.assertEqual((root / "prompts/job01.md").read_text(encoding="utf-8"),
+                             "## H3 BODY\nnew\n")
+
+    def test_incomplete_unknown_duplicate_or_empty_blocks_are_refused(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            drama_root(root)
+            master = root / "prompts/prompts-master.md"
+            master.parent.mkdir()
+            master.write_text("<!-- JOB: J01 -->\nbody\n", encoding="utf-8")
+            with self.assertRaisesRegex(pm.PromptMasterError, "尚未完成"):
+                pm.split_master(root)
+            master.write_text("<!-- JOB: J01 -->\nbody\n<!-- JOB: J02 -->\nb\n<!-- JOB: X -->\nx\n",
+                              encoding="utf-8")
+            with self.assertRaisesRegex(pm.PromptMasterError, "未声明"):
+                pm.split_master(root)
+            master.write_text("<!-- JOB: J01 -->\na\n<!-- JOB: J01 -->\nb\n", encoding="utf-8")
+            with self.assertRaisesRegex(pm.PromptMasterError, "重复"):
+                pm.split_master(root)
+            master.write_text("<!-- JOB: J01 -->\n   \n<!-- JOB: J02 -->\nb\n", encoding="utf-8")
+            with self.assertRaisesRegex(pm.PromptMasterError, "没有正文"):
+                pm.split_master(root)
+
+    def test_dance_master_uses_storyboard_declared_prompt_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            jobs = [{"id": "SEG01-J01", "shots": ["SEG01-SH01", "SEG01-SH02"]},
+                    {"id": "SEG01-J02", "shots": ["SEG01-SH03"]}]
+            write_json(root / "task/storyboard.json", dance_board(jobs))
+            master = root / "prompts/prompts-master.md"
+            master.parent.mkdir()
+            master.write_text("<!-- JOB: SEG01-J01 -->\none\n<!-- JOB: SEG01-J02 -->\ntwo\n",
+                              encoding="utf-8")
+            res = pm.split_master(root)
+            self.assertEqual(res["status"], "SPLIT")
+            self.assertEqual(set(res["written"]),
+                             {"prompts/seg01-j01.md", "prompts/seg01-j02.md"})
+
+
+class WritingContextFactsTests(unittest.TestCase):
+    def test_music_facts_filter_current_segment_and_time_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/music-analysis.json", {
+                "analysis_status": "complete", "summary": "测试曲",
+                "full_analysis": {
+                    "tempo": {"bpm": 112, "confidence": 0.9}, "meter": "4/4",
+                    "rhythmic_character": "steady",
+                    "section_readings": [
+                        {"id": "A", "label": "主歌", "interpretation": "低能量",
+                         "manifest_ranges": [{"segment_id": "SEG01", "local_start": 0, "local_end": 4}]},
+                        {"id": "B", "label": "副歌", "interpretation": "爆点",
+                         "manifest_ranges": [{"segment_id": "SEG01", "local_start": 4, "local_end": 8}]}],
+                    "phrase_readings": [
+                        {"id": "P1", "label": "乐句1", "interpretation": "抬升",
+                         "manifest_ranges": [{"segment_id": "SEG01", "local_start": 4, "local_end": 6}]}]}})
+            facts = ka._music_facts(root, segment_id="SEG01", start=4, end=6)
+            self.assertTrue(facts["available"])
+            self.assertEqual([r["id"] for r in facts["section_readings"]], ["B"])
+            self.assertEqual([r["id"] for r in facts["phrase_readings"]], ["P1"])
+            self.assertEqual(facts["tempo"]["bpm"], 112)
+
+    def test_reference_media_states_viewing_rule_and_generated_media(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "task").mkdir()
+            (root / "task/reference-map.json").write_text(json.dumps({
+                "per_segment": {}, "assets": [{"asset_id": "img_1", "role": "identity",
+                                               "source": "assets/a.png", "effective_scope": ["SEG01-J01"]}]}),
+                encoding="utf-8")
+            (root / "output").mkdir()
+            (root / "output/SEG01-J01_take1.mp4").write_bytes(b"fake")
+            (root / "output/SEG02-J01_take1.mp4").write_bytes(b"fake")
+            facts = ka._reference_media_facts(root, "SEG01-J01", scope_tokens={"SEG01-J01"})
+            self.assertIn("实际查看", facts["visual_read_rule"])
+            self.assertEqual([row["path"] for row in facts["generated_media"]],
+                             ["output/SEG01-J01_take1.mp4"])
+            self.assertFalse(facts["asset_files"][0]["file_exists"])
+            self.assertIn("只给位置与存在性", facts["visual_read_rule"])
+
+
+if __name__ == "__main__":
+    unittest.main()

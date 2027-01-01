@@ -921,14 +921,21 @@ CONTEXT_READ_RULE = (
     "director manuscript, and context_refs.current/previous/next plus adjacent_prompts / "
     "neighbor_context carry full prompt_text for prompt files that already exist (never "
     "fabricated for unwritten future prompts, which supply their design instead). Read all "
-    "of them before writing. For continuous or cross-Job handoffs, also read real preceding "
-    "visual media where media_exists/file_exists is true (reference_media) rather than "
-    "treating text as real continuity; text context is never a substitute for real media. "
+    "of them before writing this Job, then create, self-check and save/append this Job's "
+    "prompt before starting the next Job (progressive authoring: never draft all Jobs from "
+    "one template pass). Candidate professional knowledge stays dynamic: use knowledge search "
+    "for the current design problem, not a fixed reading list. Locate real reference images and "
+    "generated media, and actually view them with Read (images/frames); media exists/paths in "
+    "reference_media only locate files and never prove you saw them. For continuous or cross-Job "
+    "handoffs, read real preceding visual media where media_exists/file_exists is true rather "
+    "than treating text as real continuity; text context is never a substitute for real media. "
     "Widen --before/--after when the directing decision needs cross-shot or long-take context "
     "(not mechanically fixed to 3; ordered_jobs lists every prompt path for non-contiguous "
     "callbacks/setup-payoff). Missing future prompt files are normal and must not be created "
-    "as placeholders. This context is for the writer only; H3 receives only the current "
-    "Job's self-contained native prompt and bound references."
+    "as placeholders. Inherit prior artistic cognition and excellent design, but only bind a "
+    "previous Job's actual generated frame/state when this shot truly needs visual continuity. "
+    "This context is for the writer only; H3 receives only the current Job's self-contained "
+    "native prompt and bound references."
 )
 
 
@@ -956,6 +963,104 @@ def _attach_window_prompt_text(root, refs):
     return refs
 
 
+def _range_overlaps_job(row, *, segment_id=None, start=None, end=None):
+    ranges = row.get("manifest_ranges") if isinstance(row, dict) else None
+    if not isinstance(ranges, list):
+        return segment_id is None
+    for item in ranges:
+        if not isinstance(item, dict):
+            continue
+        if segment_id is not None and str(item.get("segment_id")) != str(segment_id):
+            continue
+        ls, le = item.get("local_start"), item.get("local_end")
+        if start is not None and end is not None and isinstance(ls, (int, float)) and isinstance(le, (int, float)):
+            if float(le) > float(start) and float(ls) < float(end):
+                return True
+        elif segment_id is not None:
+            return True
+    return False
+
+
+def _music_facts(root, *, segment_id=None, start=None, end=None):
+    """Current-Job view of the existing music-analysis authority, not a second timeline.
+
+    Returns tempo/meter/character and only the section/phrase readings whose existing
+    manifest_ranges touch this Job's segment/time. Section interpretation is creative
+    material for the director; no Python beat-to-movement mapping is performed.
+    """
+    path = Path(root) / "task/music-analysis.json"
+    out = {"source": "task/music-analysis.json", "available": False,
+           "note": ("乐句解读是可供导演取舍的音乐事实与解释；动作、转场、剪镜或特效对应仍由导演决定，"
+                    "Python 不自动编舞。精确切点/歌词时间仍以原音乐权威清单为准。")}
+    if not path.is_file():
+        return out
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return out
+    if not isinstance(doc, dict):
+        return out
+    out["available"] = True
+    for key in ("analysis_status", "summary", "audio_source_id"):
+        if doc.get(key) not in (None, ""):
+            out[key] = doc[key]
+    full = doc.get("full_analysis") if isinstance(doc.get("full_analysis"), dict) else {}
+    for key in ("tempo", "meter", "rhythmic_character"):
+        if key in full:
+            out[key] = full[key]
+    for key in ("section_readings", "phrase_readings"):
+        rows = full.get(key) or []
+        out[key] = [row for row in rows if isinstance(row, dict)
+                    and _range_overlaps_job(row, segment_id=segment_id, start=start, end=end)]
+    return out
+
+
+def _generated_media_facts(root, job_id, shot_ids=()):
+    """Locate real generated media on disk for this Job/shot as feedback evidence.
+
+    Filename discovery only (existing output directories); a match reports what exists,
+    not whether it is good or should become a visual reference.
+    """
+    root = Path(root)
+    tokens = {str(job_id or ""), *(str(s) for s in (shot_ids or []))}
+    needles = {re.sub(r"[^a-z0-9]", "", t.lower()) for t in tokens if t}
+    needles.discard("")
+    if not needles:
+        return []
+    exts = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
+    found, seen = [], set()
+    for folder in ("output", "segments", "runs", "task/outputs"):
+        base = root / folder
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in exts:
+                continue
+            try:
+                rel = path.relative_to(root)
+            except ValueError:
+                continue
+            if len(rel.parts) > 5:
+                continue
+            stem = re.sub(r"[^a-z0-9]", "", path.stem.lower())
+            if not any(n in stem for n in needles):
+                continue
+            key = rel.as_posix()
+            if key in seen:
+                continue
+            seen.add(key)
+            try:
+                st = path.stat()
+                size, mtime = st.st_size, st.st_mtime
+            except OSError:
+                size, mtime = None, None
+            found.append({"path": key, "media_exists": True, "size": size,
+                          "mtime": mtime})
+            if len(found) >= 24:
+                return found
+    return found
+
+
 def _reference_media_facts(root, job_id, *, scope_tokens=()):
     """Real reference-map / runtime media bindings with on-disk existence facts."""
     import json as _json
@@ -963,8 +1068,13 @@ def _reference_media_facts(root, job_id, *, scope_tokens=()):
     out = {
         "runtime_refs": [],
         "asset_files": [],
+        "generated_media": _generated_media_facts(root, job_id, scope_tokens),
         "dependency_rule": ("前序 Job 的真实画面/截图媒体只有在其渲染落盘后才存在（media_exists / file_exists "
                             "如实报告磁盘现状）；文本提示词上下文不代表真实视觉连续性已建立。"),
+        "visual_read_rule": ("asset_files / runtime_refs / generated_media 只给位置与存在性，不等于已看图或看片。"
+                             "写当前 Job 前必须实际查看本镜参考图及关联已生成视频画面，不能只凭文件名、role 或 JSON "
+                             "声称看见；参考图的底色、景别、姿态等条件是否影响构图由导演判断（必要时选择软参考控制），"
+                             "不把某张参考图的特征写成全局禁令。"),
     }
     path = root / "task/reference-map.json"
     if not path.is_file():
@@ -1229,7 +1339,8 @@ def _enrich_drama_writing_context(root, doc, job_id):
             "job": {k: v for k, v in item.items() if k != "timeline"},
             "scene": scene_info,
             "shot_designs": shot_designs,
-            "reference_media": _reference_media_facts(root, jid, scope_tokens=scope_tokens),
+            "reference_media": _reference_media_facts(
+                root, jid, scope_tokens=scope_tokens | {jid}),
         }
         if files["exists"] and files["readable"]:
             text = _read_text_file(root, prompt_rel)
@@ -1244,6 +1355,7 @@ def _enrich_drama_writing_context(root, doc, job_id):
     }
     cur_media = doc["neighbor_context"]["current"]["reference_media"]
     doc["reference_media"] = cur_media
+    doc["music_facts"] = _music_facts(root)
     return doc
 
 
@@ -1478,6 +1590,8 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
     doc["adjacent_prompts"] = adjacent
     doc["reference_media"] = _reference_media_facts(
         root, job["id"], scope_tokens={job["id"], job["segment_id"], *(job.get("shot_ids") or [])})
+    doc["music_facts"] = _music_facts(
+        root, segment_id=job.get("segment_id"), start=job.get("start"), end=job.get("end"))
     direction_view = dance_direction(root, jobs, [index], intent)[job["prompt_file"]]
     doc["job"] = rc._artistic_text({
         **{k: job[k] for k in ("id", "prompt_file", "segment_id", "start", "end", "seconds")},

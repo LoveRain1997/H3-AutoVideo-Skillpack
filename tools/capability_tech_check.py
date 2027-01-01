@@ -1122,6 +1122,8 @@ def make_receipt(root, writes, graphs, copies=()):
         pdir = root / folder
         if pdir.is_dir():
             for p in pdir.rglob("*.md"):
+                if p.name.lower() == "prompts-master.md":
+                    continue
                 rel = _rel_in_root(root, p.relative_to(root).as_posix())
                 if rel:
                     paths.add(rel)
@@ -1226,6 +1228,8 @@ def verify_receipt(root, config="project.json"):
         pdir = root / folder
         if pdir.is_dir():
             for p in pdir.rglob("*.md"):
+                if p.name.lower() == "prompts-master.md":
+                    continue
                 r = _rel_in_root(root, p.relative_to(root).as_posix())
                 if r:
                     optional_recorded.add(r)
