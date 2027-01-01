@@ -133,8 +133,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 10301,
-      "sha256": "9ea2213be93ce202dc06cce05e8b7d637537d6b59bb9951b571776cd694620d5"
+      "bytes": 10615,
+      "sha256": "1f35212427ec3794d93f634c4bc74a092393713c044db98f328be61fca335368"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -288,8 +288,8 @@
     },
     {
       "path": "core/abstraction/capability-catalog.json",
-      "bytes": 101884,
-      "sha256": "254ae9f3d1bdbabe939dbc878f79a861e31739a03f1c4c628dc8f0c1b885c9d9"
+      "bytes": 105719,
+      "sha256": "89af8cbf534fe86fc68ca4fd504e3506dc023c0ca083a0212c1a0729492e302c"
     },
     {
       "path": "core/abstraction/examples/opening-hero-capability-request.json",
@@ -923,8 +923,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 8088,
-      "sha256": "0f3cc721a8981105d082e73c4b334fc341a850c3bee09c9fe0f17cbdac665482"
+      "bytes": 8906,
+      "sha256": "72800a9d59515f515fe9b97df61d271db7b04d65c419b71fef801dd2f694bef8"
     },
     {
       "path": "references/body-mechanics-and-costume-physics.md",
@@ -2858,8 +2858,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 98462,
-      "sha256": "5addf0940c4d0401536cff01f9de7a0c322ec71a9d3065c193286c758a64ec24"
+      "bytes": 98699,
+      "sha256": "cbac0cb70de458d780d261167fa8ff88c5c9a6451e584305174caeabadd0fcdf"
     },
     {
       "path": "tools/capability_tech_check.py",

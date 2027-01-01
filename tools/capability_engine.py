@@ -49,10 +49,11 @@ ENGINE_VALUES = {"comfyui", "tela"}
 # domain -> creative problems -> candidate capabilities & owner skills -> full SKILL.md on demand.
 DOMAIN_NAVIGATION = (
     ("音乐与声音设计",
-     ["作品情绪与节奏基调如何建立", "对白/内心独白/环境声/音效/音乐如何分工", "音色锁定与情绪表演如何分离"],
+     ["作品情绪与节奏基调如何建立", "对白/内心独白/环境声/音效/音乐如何分工", "音色锁定与情绪表演如何分离",
+      "对白或歌唱的声线、口型与表演如何由模型原生完成"],
      ["creative.music_direction", "creative.music_analysis", "audio.music_generation",
       "audio.voice_generation", "audio.sfx_generation", "audio.audio_processing",
-      "video.condition.audio_reference"]),
+      "video.condition.audio_reference", "video.h3.native_dialogue_performance"]),
     ("摄影与空间调度",
      ["景别、机位、构图与人物距离如何表达关系", "固定机位还是运动镜头更有表现力", "多人站位、遮挡与视线如何调度"],
      ["creative.camera_design"]),
@@ -71,9 +72,10 @@ DOMAIN_NAVIGATION = (
      ["creative.dance_choreography", "motion.motion_extraction", "motion.motion_transfer",
       "creative.video_reverse", "creative.story_development", "video.condition.motion_reference_mitigation"]),
     ("剪辑、节奏与连续生成",
-     ["独立短镜头还是一镜到底", "单镜头跨窗口或跨段如何承接", "快慢切与音乐重音如何配合"],
+     ["独立短镜头还是一镜到底", "单镜头跨窗口或跨段如何承接", "快慢切与音乐重音如何配合",
+      "生成画面与原始音乐时长或局部节奏不一致时如何有限校准"],
      ["creative.segment_planning", "video.continuity.long_shot",
-      "post.merge", "post.subtitle", "post.upscale"]),
+      "post.audio_video_alignment", "post.merge", "post.subtitle", "post.upscale"]),
 )
 # Stage applicability for domain navigation (never filtered by user keywords). Keyframe/lineart
 # preproduction is decided in design and executed via capability mapping, not newly spawned at prompts.

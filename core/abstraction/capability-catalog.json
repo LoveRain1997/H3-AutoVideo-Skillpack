@@ -386,7 +386,7 @@
         {
           "id": "video.condition.audio_reference",
           "label": "外部音频参考条件",
-          "summary": "需要模型参考特定音乐、节奏或音色生成画面与表演时，把音频作为模型输入条件。",
+          "summary": "需要模型参考特定音乐、节奏或音色生成画面与表演时，把音频作为模型输入条件；不承担外部音轨对口型后处理或独立配音，H3 原生对白与口型见 video.h3.native_dialogue_performance。",
           "default_necessity": "optional",
           "produces": [
             "audio_reference_condition"
@@ -608,6 +608,24 @@
             "workflow-adapter"
           ],
           "interface_id": "video.video_extension"
+        },
+        {
+          "id": "video.h3.native_dialogue_performance",
+          "label": "H3 原生对白表演与口型",
+          "summary": "角色说对白或歌唱时，由 H3 在同一次视频生成中同时生成表演、声音与画面口型；固定声线身份可用 h3_voice_reference 音色参考，无固定声纹用 h3_native。这不是外部 TTS 配音或音轨驱动 lip-sync 后处理；实际声线稳定与口型准确仍须看成片。",
+          "default_necessity": "preferred",
+          "produces": [
+            "native_dialogue_performance",
+            "video_segments"
+          ],
+          "consumes": [
+            "job_prompts",
+            "voice_reference"
+          ],
+          "owner_skills": [
+            "drama-director",
+            "h3-multimodal-prompt"
+          ]
         }
       ]
     },
@@ -648,6 +666,24 @@
             "upscaled_video"
           ],
           "owner_skills": [
+            "python-script-generator"
+          ]
+        },
+        {
+          "id": "post.audio_video_alignment",
+          "label": "Job 音画对齐与局部变速",
+          "summary": "生成后的 Job 画面与原始音乐切片时长或节奏出现偏差时，对画面做受约束的局部变速对齐（视频时间重映射）；也可用于按原始音乐校准舞蹈/MV 段。只做 Job 级有限校准，不是任意非线性导演变速，也不是纯音频裁剪混音。",
+          "default_necessity": "optional",
+          "produces": [
+            "aligned_job_video",
+            "alignment_report"
+          ],
+          "consumes": [
+            "generated_video",
+            "original_music_slice"
+          ],
+          "owner_skills": [
+            "dance-director",
             "python-script-generator"
           ]
         }
@@ -765,7 +801,7 @@
         {
           "id": "audio.audio_processing",
           "label": "本地音频处理",
-          "summary": "通用音频处理能力（现有媒体工具/FFmpeg）：对已有或生成音轨做裁剪、对齐、混音与响度处理；后期能修的不重新生成画面。",
+          "summary": "对已有或生成音轨做裁剪、对齐、混音与响度处理；只处理声音，不包含视频变速或画面时间重映射（见 post.audio_video_alignment）。",
           "produces": [
             "mix"
           ],
@@ -966,7 +1002,8 @@
       "capabilities": [
         "creative.camera_design",
         "creative.dance_choreography",
-        "creative.director_plan_dance"
+        "creative.director_plan_dance",
+        "post.audio_video_alignment"
       ],
       "input_contract": [
         "user_request",
@@ -994,7 +1031,8 @@
       "capabilities": [
         "creative.camera_design",
         "creative.director_plan_drama",
-        "creative.music_analysis"
+        "creative.music_analysis",
+        "video.h3.native_dialogue_performance"
       ],
       "input_contract": [
         "story_package",
@@ -1237,7 +1275,8 @@
         "video.h3.i2va",
         "video.h3.l2va",
         "video.h3.ref2va",
-        "video.h3.t2va"
+        "video.h3.t2va",
+        "video.h3.native_dialogue_performance"
       ],
       "input_contract": [
         "director_plan",
@@ -1306,7 +1345,8 @@
         "model.route_selection",
         "sampling.sigma_schedule",
         "video.condition.audio_reference",
-        "video.continuity.long_shot"
+        "video.continuity.long_shot",
+        "post.audio_video_alignment"
       ],
       "input_contract": [
         "project_facts",
@@ -3402,6 +3442,59 @@
       },
       "requires_capabilities": [],
       "notes": "Optional ComfyUI >=0.35 BlockSparseAttention model patch; default spark-attn keep_percent=20 and sink_conditioning=exact_kv_and_rows (keeps audio rows dense); live object_info degrades old option names."
+    },
+    {
+      "id": "impl.h3.native_dialogue_performance.runner",
+      "capability_id": "video.h3.native_dialogue_performance",
+      "kind": "engine",
+      "provider": "runner/run_all.py",
+      "path": "runner/run_all.py",
+      "consumes": [
+        "job_prompts",
+        "voice_reference"
+      ],
+      "produces": [
+        "native_dialogue_performance",
+        "video_segments"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "native",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "notes": "H3 原生生成对白、声音与口型表演；voice_references 只锁声纹身份，不可与交付音轨 audio_file 混配。能力登记只说明执行链路；实际声线一致性与口型效果仍须成片验收。",
+      "requires_capabilities": [
+        "model.route_selection",
+        "execution.video_generation"
+      ]
+    },
+    {
+      "id": "impl.post.audio_video_alignment.job_audio_alignment",
+      "capability_id": "post.audio_video_alignment",
+      "kind": "script",
+      "provider": "job_audio_alignment",
+      "path": "tools/job_audio_alignment.py",
+      "consumes": [
+        "generated_video",
+        "original_music_slice"
+      ],
+      "produces": [
+        "aligned_job_video",
+        "alignment_report"
+      ],
+      "priority": 10,
+      "status": {
+        "technical": "derived",
+        "evidence": "source_verified",
+        "executable": "ready",
+        "policy": "allowed"
+      },
+      "notes": "runner/run_all.py 已集成：比较 H3 原生音频与该 Job 原始音乐切片，在置信度与安全速度范围内应用局部变速，否则保留原片；默认安全速度 0.75–1.15、最低置信度 0.55。能力登记不代表每条成片都适合变速或已通过节奏验收。",
+      "requires_capabilities": [
+        "execution.video_generation"
+      ]
     }
   ]
 }
