@@ -328,7 +328,7 @@ python scripts/h3av.py capability list
 | 分镜与图片 | [多格专业导演分镜](skills/storyboard-lineart/SKILL.md) / [图片能力](IMAGE_GEN.md) |
 | Galgame | [视觉小说指南](GALGAME_MODE.md) |
 | 工程操作与排错 | [USAGE.md](USAGE.md) / [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
-| 项目开发与技术架构 | [项目设计纲领](PROJECT_PRINCIPLES.md) / [能力抽象](core/abstraction/README.md) / [质量系统](core/quality/README.md) |
+| 能力架构与质量系统 | [能力抽象](core/abstraction/README.md) / [质量系统](core/quality/README.md) |
 | 版本和兼容 | [VERSION.json](VERSION.json) |
 
 ## 更新与验证

@@ -84,3 +84,6 @@ out/
 /runtime/
 /H3-AutoVideo.exe
 /.env
+
+# Local development only (never packaged or indexed)
+/.local-dev/

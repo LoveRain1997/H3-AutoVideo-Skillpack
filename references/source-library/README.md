@@ -6,4 +6,4 @@
 - `jushen-gaoda-case-index.md`：《巨神高达_提取》语料（63 条 Ref2VA 提示词：4 专项 + 59 成片镜头）的机制、适用条件与反例索引；目标水平参照，不含原文与角色场景，未做受控渲染验证。
 - `hero-actions/`：按用户反馈迭代的动作/开场案例（如 `high-angle-pov-reach-overshoot-settle.md`），保留证据等级与失败复盘。
 
-`h3av knowledge browse` 无需关键词，按阶段或路线查看专业知识与案例地图；`knowledge search --library all` 可跨库定位，`knowledge search --motion` 定位动作条目。采用时阅读完整适用原文，记录真实出处；不要把源图、服装、场景、音频或旧参数复制到其他作品。导演可原创动作，不得伪称库来源。原始动作库缺失时按 `../KNOWLEDGE_SOURCE_INDEX.md` 恢复相应版本，不以摘要冒充。
+`h3av knowledge browse` 无需关键词，按阶段或路线查看专业知识与案例地图；`knowledge search --library all` 可跨库定位，`knowledge search --motion` 定位动作条目。采用时阅读完整适用原文，记录真实出处；不要把源图、服装、场景、音频或旧参数复制到其他作品。导演可原创动作，不得伪称库来源。原始动作库缺失时按 Git 历史恢复相应版本，不以摘要冒充。

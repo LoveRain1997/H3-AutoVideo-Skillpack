@@ -1297,11 +1297,11 @@
           "M": 16,
           "ef_construction": 200,
           "ef_search": 64,
-          "top_k": 8
+          "top_k": 3
         },
         "unitization": {
-          "soft_max_chars": 480,
-          "min_body_chars": 30,
+          "soft_max_chars": 900,
+          "min_body_chars": 40,
           "unitizer_version": 2
         },
         "embedding": {
@@ -1329,23 +1329,16 @@
             "core/quality/whole-work-first.md",
             "core/quality/mv-directing.md",
             "core/quality/reference-authority.md",
-            "references/generation-continuity-policy.md",
-            "references/generation-strategy-guide.md",
-            "references/model-selection-policy.md",
             "references/narrative/story-architecture.md",
             "references/narrative/novel-writing.md",
             "references/narrative/screenplay-writing.md",
             "references/narrative/visual-novel-writing.md",
             "references/dual-track-audio.md",
             "references/music-evidence-and-onset.md",
-            "references/entry-preparation.md",
             "skills/asset-art-director/references/character-design-sheet.md",
             "skills/dance-choreography/references/composition-workflow.md",
             "skills/dance-director/references/directing-and-continuity.md",
-            "skills/dance-director/references/whole-work.md",
             "skills/drama-director/references/dramatic-design.md",
-            "skills/drama-director/references/episode-workflow.md",
-            "skills/galgame-director/references/story-and-workflow.md",
             "skills/galgame-director/references/canon-and-routes.md",
             "skills/h3-camera-director/references/viewpoint-and-coverage.md",
             "skills/h3-multimodal-prompt/references/foundations.md",
@@ -1354,27 +1347,40 @@
             "skills/h3-multimodal-prompt/references/drama.md",
             "skills/h3-multimodal-prompt/references/timeline.md",
             "skills/h3-multimodal-prompt/references/blockbuster-density.md",
-            "skills/music-analysis/references/audio-evidence.md",
-            "skills/music-analysis/references/segmentation.md",
             "skills/reference-mapper/references/authority-and-asset-states.md",
             "skills/reference-mapper/references/multi-person.md",
-            "skills/story-developer/references/story-workflow.md",
-            "skills/story-developer/references/intake-and-decisions.md",
-            "skills/storyboard-lineart/references/prompt.md",
             "skills/video-reverse/references/motion-fidelity.md",
             "skills/video-reverse/references/segmentation-and-prompts.md",
             "skills/video-reverse/references/source-evidence.md",
             "references/ace-music.md",
-            "references/knowledge-lifecycle-maintenance.md",
-            "references/model-capability-artistic-guide.md",
-            "skills/python-script-generator/references/tela-engine.md"
+            "references/model-capability-artistic-guide.md"
           ],
           "include_dirs": [
-            "references/film-directing-knowledge/",
-            "references/capability-abstraction/"
+            "references/film-directing-knowledge/"
           ],
           "exclude_names": [
             "README.md"
+          ],
+          "exclude_paths": [
+            "references/entry-preparation.md",
+            "references/generation-continuity-policy.md",
+            "references/generation-strategy-guide.md",
+            "references/knowledge-lifecycle-maintenance.md",
+            "references/model-selection-policy.md",
+            "references/segment-continuity-and-handoff.md",
+            "skills/dance-director/references/whole-work.md",
+            "skills/drama-director/references/episode-workflow.md",
+            "skills/galgame-director/references/story-and-workflow.md",
+            "skills/music-analysis/references/audio-evidence.md",
+            "skills/music-analysis/references/segmentation.md",
+            "skills/python-script-generator/references/tela-engine.md",
+            "skills/story-developer/references/intake-and-decisions.md",
+            "skills/story-developer/references/story-workflow.md",
+            "skills/storyboard-lineart/references/prompt.md"
+          ],
+          "exclude_prefixes": [
+            ".local-dev/",
+            "references/capability-abstraction/"
           ]
         },
         "domains": [
@@ -1629,13 +1635,6 @@
             ]
           },
           {
-            "path": "references/segment-continuity-and-handoff.md",
-            "domains": [
-              "continuity",
-              "time"
-            ]
-          },
-          {
             "path": "references/source-library/action-vfx-reference-patterns.md",
             "domains": [
               "action",
@@ -1832,29 +1831,6 @@
             ]
           },
           {
-            "path": "references/generation-continuity-policy.md",
-            "domains": [
-              "continuity",
-              "execution",
-              "time",
-              "camera"
-            ]
-          },
-          {
-            "path": "references/generation-strategy-guide.md",
-            "domains": [
-              "model_capability",
-              "reference"
-            ]
-          },
-          {
-            "path": "references/model-selection-policy.md",
-            "domains": [
-              "model_capability",
-              "provider"
-            ]
-          },
-          {
             "path": "references/narrative/story-architecture.md",
             "domains": [
               "narrative",
@@ -1894,14 +1870,6 @@
             ]
           },
           {
-            "path": "references/entry-preparation.md",
-            "domains": [
-              "continuity",
-              "execution",
-              "reference"
-            ]
-          },
-          {
             "path": "skills/asset-art-director/references/character-design-sheet.md",
             "domains": [
               "image_asset",
@@ -1924,32 +1892,10 @@
             ]
           },
           {
-            "path": "skills/dance-director/references/whole-work.md",
-            "domains": [
-              "creation",
-              "action",
-              "time"
-            ]
-          },
-          {
             "path": "skills/drama-director/references/dramatic-design.md",
             "domains": [
               "narrative",
               "performance"
-            ]
-          },
-          {
-            "path": "skills/drama-director/references/episode-workflow.md",
-            "domains": [
-              "narrative",
-              "continuity"
-            ]
-          },
-          {
-            "path": "skills/galgame-director/references/story-and-workflow.md",
-            "domains": [
-              "narrative",
-              "continuity"
             ]
           },
           {
@@ -2018,20 +1964,6 @@
             "provider": "h3"
           },
           {
-            "path": "skills/music-analysis/references/audio-evidence.md",
-            "domains": [
-              "sound",
-              "adaptation"
-            ]
-          },
-          {
-            "path": "skills/music-analysis/references/segmentation.md",
-            "domains": [
-              "sound",
-              "time"
-            ]
-          },
-          {
             "path": "skills/reference-mapper/references/authority-and-asset-states.md",
             "domains": [
               "reference",
@@ -2044,27 +1976,6 @@
               "reference",
               "space",
               "image_asset"
-            ]
-          },
-          {
-            "path": "skills/story-developer/references/story-workflow.md",
-            "domains": [
-              "narrative",
-              "creation"
-            ]
-          },
-          {
-            "path": "skills/story-developer/references/intake-and-decisions.md",
-            "domains": [
-              "narrative",
-              "creation"
-            ]
-          },
-          {
-            "path": "skills/storyboard-lineart/references/prompt.md",
-            "domains": [
-              "image_asset",
-              "camera"
             ]
           },
           {
@@ -2240,33 +2151,6 @@
             ]
           },
           {
-            "path": "references/model-selection-policy.md",
-            "locator": "## 9. 失败与重选",
-            "domains": [
-              "model_capability",
-              "provider",
-              "failure"
-            ]
-          },
-          {
-            "path": "references/model-selection-policy.md",
-            "locator": "### 执行前失败",
-            "domains": [
-              "model_capability",
-              "provider",
-              "failure"
-            ]
-          },
-          {
-            "path": "references/model-selection-policy.md",
-            "locator": "### 运行时失败",
-            "domains": [
-              "model_capability",
-              "provider",
-              "failure"
-            ]
-          },
-          {
             "path": "references/narrative/novel-writing.md",
             "locator": "## 10. 常见失败",
             "domains": [
@@ -2302,20 +2186,6 @@
             ]
           },
           {
-            "path": "references/knowledge-lifecycle-maintenance.md",
-            "domains": [
-              "execution",
-              "provider"
-            ]
-          },
-          {
-            "prefix": "references/capability-abstraction/",
-            "domains": [
-              "model_capability",
-              "provider"
-            ]
-          },
-          {
             "prefix": "references/film-directing-knowledge/",
             "domains": [
               "creation"
@@ -2327,20 +2197,14 @@
               "model_capability",
               "provider"
             ]
-          },
-          {
-            "path": "skills/python-script-generator/references/tela-engine.md",
-            "domains": [
-              "provider",
-              "model_capability"
-            ]
           }
         ],
         "retrieval": {
           "backend": "exact",
           "parent_max_chars": 6000,
           "rrf_k": 60,
-          "mmr_lambda": 0.7
+          "mmr_lambda": 0.7,
+          "lexical_weight": 0.35
         }
       }
     },

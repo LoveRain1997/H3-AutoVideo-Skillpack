@@ -32,8 +32,8 @@
 - 跨路线与引擎适配：`test_cross_route_consistency.py` 分别走真实 Dance 编译链（storyboard + composition → segment-plan）与 Drama 编译链（drama-plan → per-Job contexts），比较两边最终状态解释与 seam 需求；槽位不足时由引擎适配层报告 capacity overflow 并给出扩槽/换模板建议，不静默丢弃姿态、道具、环境维度。扩槽闭环测试继续经过 `analyze_workflow.intake` 重新发现，并用 `runner.render` 注入三张参考图，核对原始槽、扩出的槽和最终 ComfyUI 请求顺序；Tela 占位槽不足时渲染阶段也明确失败，不静默丢图。
 - 跨平台路径：临时工程根使用 `Path(temp).resolve()`；生产路径入口先规范化项目根，避免 Windows 8.3 短路径与长路径混用造成“路径越界”或字符串比较失败。
 - 共享夹具只构建重复的工程骨架或假后端，不隐藏业务断言，也不替测试决定预期；修改夹具不得改变无关测试的语义。
-- 工程测试通过不等于成片视觉一致性通过；真实作品对照实验归入独立艺术实验（协议见 `tests/cases/consistency/README.md`），不冒充自动化验收。
-- Skill 创作能力回归测试由开发 AI 按 `tests/cases/creative-regression/TEST_TEMPLATE.md` 执行（支持回归/快速/决策/产物/全链路/真实生成验收六种调用，默认全量且不启动模型）；它复用现有行为测试协议、`tools/run_behavior_cases.py` 与 CLI，不是 CI 检查器，不进入正常创作流程或生产工程必填字段。模板的维护与分发口径见 §13：随包归档但不进入生产 Skill 阅读计划、知识索引或日常创作触发入口。
+- 工程测试通过不等于成片视觉一致性通过；真实作品对照实验归入独立艺术实验（协议在本地开发目录维护），不冒充自动化验收。
+- Skill 创作能力回归测试由开发 AI 按本地开发目录中的测试模板执行（支持回归/快速/决策/产物/全链路/真实生成验收六种调用，默认全量且不启动模型）；它复用现有行为测试协议、`tools/run_behavior_cases.py` 与 CLI，不是 CI 检查器，不进入正常创作流程或生产工程必填字段。开发测试模板不进入生产 Skill 阅读计划、知识索引或日常创作触发入口。
 
 ## 当前拆分与基线（2026-12-31）
 

@@ -2533,6 +2533,8 @@ def cmd_knowledge_search(a) -> int:
                 mmr=getattr(a, "mmr", False),
                 exact=a.exact,
                 detail=getattr(a, "detail", None) or "l1")
+            if not getattr(a, "diagnostics", False):
+                result = ks.runtime_view(result)
             rendered = json.dumps(result, ensure_ascii=False)
             print(rendered)
             return 0 if result.get("status") == "OK" else 2
@@ -3593,6 +3595,8 @@ def main() -> int:
                              help="仅 --semantic：使用 HNSW 近似搜索，供大语料与对照实验使用")
     ks.add_argument("--detail", choices=("l1", "l2", "l3"), default=None,
                     help="仅 --semantic：l1 定位与摘要，l2 命中原文，l3 按预算展开父章节并去重，越界时仅给命中原文")
+    ks.add_argument("--diagnostics", action="store_true",
+                    help="仅 --semantic：输出完整分数、参数与索引诊断 JSON；默认只输出运行时所需的紧凑结果")
     kidx = ksub.add_parser("index", help="本地 HNSW 语义知识索引（默认/--status 查状态；--build 增量刷新；--rebuild 全量重编码）")
     idx_mode = kidx.add_mutually_exclusive_group()
     idx_mode.add_argument("--status", action="store_true", help="查询索引状态（ready/stale/not_built/incompatible/corrupt，默认行为）")

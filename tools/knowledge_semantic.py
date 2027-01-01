@@ -58,18 +58,24 @@ def corpus_paths(contract=None, *, corpus_root: Path | None = None) -> list[str]
     cfg = semantic_cfg(contract)
     base = Path(corpus_root).resolve() if corpus_root else ka.REPO.resolve()
     corpus_cfg = cfg.get("corpus") or {}
+    excluded = set(corpus_cfg.get("exclude_paths") or [])
+    excluded_prefixes = tuple(corpus_cfg.get("exclude_prefixes") or ())
+
+    def is_excluded(rel: str) -> bool:
+        return rel in excluded or any(rel.startswith(prefix) for prefix in excluded_prefixes)
+
     out: list[str] = []
     if corpus_cfg.get("include_knowledge_entries", True):
         for entry in (prog.get("knowledge_entries") or {}).values():
             for p in ka.entry_paths(entry):
-                if p not in out:
+                if p not in out and not is_excluded(p):
                     out.append(p)
     for lib in (prog.get("knowledge_libraries") or {}).values():
         for p in lib.get("files") or []:
-            if p not in out:
+            if p not in out and not is_excluded(p):
                 out.append(p)
     for p in corpus_cfg.get("extra_paths") or []:
-        if p not in out:
+        if p not in out and not is_excluded(p):
             out.append(p)
     exclude_names = set(corpus_cfg.get("exclude_names") or ["README.md"])
     for d in corpus_cfg.get("include_dirs") or []:
@@ -80,7 +86,7 @@ def corpus_paths(contract=None, *, corpus_root: Path | None = None) -> list[str]
             if md.name in exclude_names:
                 continue
             rel = md.relative_to(base).as_posix()
-            if rel not in out:
+            if rel not in out and not is_excluded(rel):
                 out.append(rel)
     return out
 
@@ -274,6 +280,82 @@ def _excerpt_of(text: str, limit: int = 200) -> str:
     return compact[:limit]
 
 
+_CJK_RUN = re.compile(r"[\u4e00-\u9fff]+")
+_ASCII_WORD = re.compile(r"[a-z0-9]+")
+_LEXICAL_STOP = frozenset({
+    "什么", "怎么", "可以", "一个", "这个", "那个", "我们", "你们", "他们",
+    "以及", "或者", "如果", "因为", "所以", "但是", "进行", "通过", "如何",
+    "the", "and", "for", "with", "from", "into", "that", "this", "are", "is",
+    "of", "to", "in", "on", "a", "an", "or", "as", "it", "be", "by", "not",
+})
+
+
+def _lexical_tokens(text: str) -> list[str]:
+    """Deterministic CJK bigram + ASCII word tokens for exact/lexical recall."""
+    text = str(text or "").lower()
+    tokens: set[str] = set()
+    for run in _CJK_RUN.findall(text):
+        if len(run) == 1:
+            tokens.add(run)
+        else:
+            tokens.update(run[i:i + 2] for i in range(len(run) - 1))
+    for word in _ASCII_WORD.findall(text):
+        if len(word) >= 2:
+            tokens.add(word)
+    return sorted(t for t in tokens if t not in _LEXICAL_STOP)
+
+
+def _lexical_hits(units: list[dict], allowed: np.ndarray, queries: list[str],
+                  limit: int, rrf_k: float) -> list[list[tuple[int, float]]]:
+    """Rank allowed units by IDF-weighted lexical overlap plus exact-phrase bonus.
+
+    This is a deterministic exact-term channel complementary to vector recall: it
+    prevents rare names/prop terms from being lost by semantic compression, while
+    IDF and a bounded RRF weight keep generic overlapping words from dominating.
+    """
+    allowed_ids = [i for i in range(len(units)) if bool(allowed[i])]
+    if not allowed_ids:
+        return [[] for _ in queries]
+    docs: list[set[str]] = []
+    for i in allowed_ids:
+        tokens = units[i].get("lexical_tokens")
+        if tokens is None:
+            tokens = _lexical_tokens(f"{units[i].get('title', '')}\n{units[i].get('heading_path', '')}\n"
+                                     f"{units[i].get('excerpt', '')}")
+        docs.append(set(tokens))
+    df: dict[str, int] = {}
+    for dtokens in docs:
+        for token in dtokens:
+            df[token] = df.get(token, 0) + 1
+    n_docs = len(allowed_ids)
+    idf = {t: float(np.log((n_docs + 1.0) / (c + 1.0)) + 1.0) for t, c in df.items()}
+    per_query: list[list[tuple[int, float]]] = []
+    for query in queries:
+        q_tokens = _lexical_tokens(query)
+        if not q_tokens:
+            per_query.append([])
+            continue
+        q_total = sum(idf.get(t, 0.0) for t in q_tokens) or 1.0
+        q_lower = re.sub(r"\s+", " ", query).strip().lower()
+        scored: list[tuple[int, float]] = []
+        for pos, i in enumerate(allowed_ids):
+            matched = [t for t in q_tokens if t in docs[pos]]
+            if not matched:
+                continue
+            raw = sum(idf.get(t, 0.0) for t in matched)
+            u = units[i]
+            hay = f"{u.get('title', '')}\n{u.get('heading_path', '')}\n{u.get('excerpt', '')}".lower()
+            if len(q_lower) >= 3 and q_lower in hay:
+                raw += q_total * 0.8
+            title_tokens = set(_lexical_tokens(f"{u.get('title', '')} {u.get('heading_path', '')}"))
+            if any(t in title_tokens for t in matched):
+                raw *= 1.35
+            scored.append((i, raw / q_total))
+        scored.sort(key=lambda item: (-item[1], item[0]))
+        per_query.append(scored[:max(1, int(limit))])
+    return per_query
+
+
 def extract_units(contract=None, *, include_body: bool = True,
                   corpus_root: Path | None = None) -> list[dict]:
     contract = ka._contract(contract)
@@ -368,6 +450,7 @@ def extract_units(contract=None, *, include_body: bool = True,
                     "authority": h["authority"] or authority,
                     "source_sha256": sha,
                     "excerpt": _excerpt_of(body),
+                    "lexical_tokens": _lexical_tokens(f"{h['title']}\n{crumb_text}\n{body}"),
                 }
                 if include_body:
                     domain_labels = [domain_name_map(contract).get(d, d) for d in domains]
@@ -420,7 +503,7 @@ def index_compat(contract=None) -> dict:
         "unitization": cfg.get("unitization") or {},
         "hnsw_m": int(hnsw.get("M", 16)),
         "hnsw_ef_construction": hnsw.get("ef_construction", 200),
-        "section_format": 2,
+        "section_format": 4,
     }
 
 
@@ -625,11 +708,16 @@ def check_semantic_config(contract=None) -> list[dict]:
     if ret.get("backend", "exact") not in ("exact", "hnsw"):
         issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
                                 "retrieval.backend 必须是 exact 或 hnsw"))
-    for key, lo, hi in (("rrf_k", 1, 10000), ("mmr_lambda", 0.0, 1.0), ("parent_max_chars", 1, 100000)):
+    for key, lo, hi in (("rrf_k", 1, 10000), ("mmr_lambda", 0.0, 1.0), ("parent_max_chars", 1, 100000),
+                        ("lexical_weight", 0.0, 2.0)):
         if key in ret and (not isinstance(ret[key], (int, float)) or isinstance(ret[key], bool)
                            or not (lo <= float(ret[key]) <= hi)):
             issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
                                     f"retrieval.{key} 取值超出允许范围 [{lo}, {hi}]"))
+    for rel in (cfg.get("corpus") or {}).get("extra_paths") or []:
+        if rel in set((cfg.get("corpus") or {}).get("exclude_paths") or []):
+            issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
+                                    f"corpus.extra_paths 仍包含已排除文件：{rel}"))
     return issues
 
 
@@ -1016,6 +1104,24 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
             matched.setdefault(idx, []).append(
                 {"query": q, "score": score, "rank": rank})
 
+    # Exact-term/lexical channel fused into the same RRF ordering. It is kept
+    # separate from ``matched_queries`` so vector diagnostics stay unambiguous.
+    lexical_weight = float(ret_cfg.get("lexical_weight", 0.0))
+    lexical_rrf: dict[int, float] = {}
+    lexical_best: dict[int, float] = {}
+    lexical_leaders: dict[str, int] = {}
+    if lexical_weight > 0:
+        lex_limit = max(top_k * 4, 12)
+        lex_per_query = _lexical_hits(units, allowed, clean_q, lex_limit, rrf_k)
+        for q, lex_hits in zip(clean_q, lex_per_query):
+            if lex_hits:
+                lexical_leaders[q] = lex_hits[0][0]
+            for rank, (idx, lex_score) in enumerate(lex_hits, 1):
+                add = lexical_weight / (rrf_k + rank)
+                rrf_scores[idx] = rrf_scores.get(idx, 0.0) + add
+                lexical_rrf[idx] = lexical_rrf.get(idx, 0.0) + add
+                lexical_best[idx] = max(lexical_best.get(idx, 0.0), float(lex_score))
+
     # Collapse multiple natural-block parts of the same heading into one section candidate
     # so a long section cannot occupy several top-k slots with adjacent fragments.
     section_groups: dict[tuple[str, int], list[int]] = {}
@@ -1025,7 +1131,8 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
     rep_for_group: list[tuple[tuple[str, int], int, list[int]]] = []
     for key, members in section_groups.items():
         ordered_members = sorted(
-            members, key=lambda i: (-rrf_scores[i], -best_score[i], best_rank[i], i))
+            members, key=lambda i: (
+                -rrf_scores[i], -best_score.get(i, -1.0), best_rank.get(i, 999999), i))
         rep_for_group.append((key, ordered_members[0], ordered_members))
 
     group_members = {rep: members for _, rep, members in rep_for_group}
@@ -1039,12 +1146,16 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
         for q, rank in q_best_rank.items():
             if rank == 1:
                 leaders[q] = rep
-        sec_rrf[rep] = sum(1.0 / (rrf_k + r) for r in q_best_rank.values())
+        sec_rrf[rep] = sum(1.0 / (rrf_k + r) for r in q_best_rank.values()) \
+            + sum(lexical_rrf.get(m, 0.0) for m in members)
     candidate_ids = [rep for _, rep, _ in rep_for_group]
     candidates_rrf = [sec_rrf[i] for i in candidate_ids]
 
     # Protect each independent question's best chapter before filling by fusion.
-    seeds = list(dict.fromkeys(leaders[q] for q in clean_q if q in leaders))[:top_k]
+    seed_order = [leaders[q] for q in clean_q if q in leaders]
+    seed_order += [lexical_leaders[q] for q in clean_q
+                   if q not in leaders and q in lexical_leaders]
+    seeds = list(dict.fromkeys(seed_order))[:top_k]
     if mmr and candidate_ids:
         lam = float(mmr_lambda if mmr_lambda is not None else ret_cfg.get("mmr_lambda", 0.7))
         max_rrf = max(candidates_rrf) or 1.0
@@ -1071,7 +1182,8 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
     else:
         ordered_reps = sorted(
             candidate_ids,
-            key=lambda i: (-sec_rrf[i], -best_score[i], best_rank[i], i))
+            key=lambda i: (-sec_rrf[i], -lexical_best.get(i, 0.0), -best_score.get(i, -1.0),
+                           best_rank.get(i, 999999), i))
         final_idxs = (seeds + [ci for ci in ordered_reps if ci not in seeds])[:top_k]
         order_ranks = {ci: rank for rank, ci in enumerate(final_idxs, 1)}
 
@@ -1103,7 +1215,8 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
         row_rrf = sec_rrf[ci]
         row = {
             "unit_id": u["unit_id"],
-            "score": round(best_score[ci], 6),
+            "score": round(best_score.get(ci, 0.0), 6),
+            "lexical_score": round(lexical_best.get(ci, 0.0), 6),
             "rrf_score": round(row_rrf, 6),
             "best_rank": order_ranks[ci],
             "matched_queries": mq_list,
@@ -1147,6 +1260,7 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
         "method": "hnsw_semantic_cosine" if not exact else "exact_cosine",
         "retrieval_backend": backend,
         "fusion": "rrf+mmr" if mmr else "rrf",
+        "lexical_weight": lexical_weight,
         "rrf_k": rrf_k,
         "detail": detail,
         "auto_refreshed": auto_refreshed,
@@ -1172,6 +1286,58 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
                                    "只借鉴机制并适配当前作品，不照搬其路线专属字段。Provider 技术支持在执行阶段用 capability list 核实。")
     if policy.get("issues"):
         out["policy_issues"] = policy["issues"]
+    return out
+
+
+def runtime_view(result: dict) -> dict:
+    """Compact runtime projection for CLI/agent consumption.
+
+    Full scores, parameters, model metadata and graph diagnostics remain in
+    ``semantic_search`` and can be requested with ``knowledge search --diagnostics``.
+    """
+    if not isinstance(result, dict):
+        return {"status": "ERROR", "reason": "invalid semantic result"}
+    if result.get("status") != "OK":
+        return {k: result[k] for k in ("status", "reason", "next", "fallback", "index_status")
+                if k in result}
+    rows = []
+    for item in result.get("results", []):
+        row = {
+            "title": item.get("title"),
+            "heading_path": item.get("heading_path"),
+            "path": item.get("path"),
+            "locator": item.get("locator"),
+            "layer": item.get("layer"),
+            "domains": item.get("domain_names") or item.get("domains") or [],
+        }
+        if item.get("text") is not None:
+            row["text"] = item["text"]
+            row["text_scope"] = item.get("text_scope", "unit")
+            if item.get("parent_skipped"):
+                row["parent_skipped"] = item["parent_skipped"]
+            if item.get("text_error"):
+                row["text_error"] = item["text_error"]
+            if item.get("text_ref"):
+                row["text_ref"] = item["text_ref"]
+        else:
+            row["excerpt"] = item.get("excerpt", "")
+        if item.get("cross_route"):
+            row["cross_route"] = True
+        if item.get("chapter_command"):
+            row["chapter_command"] = item["chapter_command"]
+        rows.append(row)
+    out = {
+        "status": "OK",
+        "detail": result.get("detail", "l1"),
+        "results": rows,
+        "next": "候选仅为定位摘要；判断前用 --detail l2/l3 读原文，完整章节用 knowledge chapter。",
+    }
+    if result.get("queries_without_top_hit"):
+        out["queries_without_top_hit"] = result["queries_without_top_hit"]
+    if result.get("cross_route_note"):
+        out["cross_route_note"] = result["cross_route_note"]
+    if result.get("policy_issues"):
+        out["policy_issues"] = result["policy_issues"]
     return out
 
 

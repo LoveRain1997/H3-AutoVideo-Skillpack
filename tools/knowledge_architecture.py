@@ -1955,7 +1955,7 @@ def check_admission(commands, subcommands=None):
     files = set(REPO.glob("*.md"))
     files.update((REPO / "skills").rglob("*.md"))
     files.update((REPO / "core/quality").glob("*.md"))
-    files.update(f for f in (REPO / "references").glob("*.md") if f.name != "KNOWLEDGE_CHANGELOG.md")
+    files.update((REPO / "references").glob("*.md"))
     costs = {}
     paragraphs = {}
     for path in sorted(files):
@@ -2005,8 +2005,7 @@ def _route_costs(rr, root, route, skills, issues):
             rel = row["path"]
             source = (REPO / rel).resolve()
             if (not source.is_relative_to(REPO) or not source.is_file()
-                    or rel.split("/")[0] in {"reports", "audit", "research-archive", "tests"}
-                    or source.name == "KNOWLEDGE_CHANGELOG.md"):
+                    or rel.split("/")[0] in {"reports", "audit", "research-archive", "tests"}):
                 issues.append(_issue("E_RUNTIME_SOURCE", rel, f"{route}/{stage}", "修正运行来源或改用专业知识原文"))
             elif rel in current:
                 size += len(source.read_text(encoding="utf-8-sig"))

@@ -15,8 +15,8 @@ no-prose 审计（2026-12-13）后，文档里仍保留四类“复述代码”�
     python tools/doc_drift.py            # 逐条列出；退出码 1 表示有漂移
     python tools/doc_drift.py --json     # 机器可读
 
-历史记录如实保留旧名，不参与检查：``reports/``、``research-archive/``、
-``references/KNOWLEDGE_CHANGELOG.md`` 与指纹保护的舞蹈动作库原文。
+历史记录如实保留旧名，不参与检查：``reports/``、``research-archive/``
+与指纹保护的舞蹈动作库原文。
 """
 from __future__ import annotations
 
@@ -34,8 +34,7 @@ import engine_limits  # noqa: E402
 
 SELF = Path(__file__).resolve()
 LIBRARY = "references/source-library/dance-motion-chain-h3-Rev1.14.md"
-HISTORY_FILES = (LIBRARY, "references/KNOWLEDGE_CHANGELOG.md",
-                 "PACKAGE_MANIFEST.json", "VERSION.json")
+HISTORY_FILES = (LIBRARY, "PACKAGE_MANIFEST.json", "VERSION.json")
 # 随包分发、会被 AI 读到的目录；venv、构建产物、基线证据不在其中
 SCAN_DIRS = (".cursor", "apps", "config", "core", "dance-quality-system", "launcher",
              "references", "schemas", "scripts", "skills", "templates", "tests", "tools")
@@ -275,7 +274,7 @@ _COMMAND = re.compile(r"^(?:python3?|py|powershell|pwsh|bash|sh)\s+(?:-[A-Za-z]+
 _SHIPPED_DIRS = ("apps", "config", "core", "dance-quality-system", "launcher", "references",
                  "runner", "schemas", "scripts", "skills", "templates", "tests", "tools")
 # 外部产品的文件名引述，路径不从本仓库解析
-PATH_EXEMPT_FILES = {"references/KNOWLEDGE_SOURCE_INDEX.md"}
+PATH_EXEMPT_FILES: set[str] = set()
 PATH_EXEMPT_LINES = re.compile(r"^来源：")
 # 文档明说“不存在”的路径，是在纠正旧说法，不算漂移
 _SAYS_ABSENT = re.compile(r"不存在|勿引用|已删除|已移除|不要再用")
